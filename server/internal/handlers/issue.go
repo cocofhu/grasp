@@ -7,6 +7,7 @@ import (
 	registryapi "github.com/cocofhu/grasp/internal/preview/api"
 
 	"github.com/cocofhu/grasp/internal/apperr"
+	"github.com/cocofhu/grasp/internal/models"
 
 	"github.com/gin-gonic/gin"
 )
@@ -19,13 +20,13 @@ type createPreviewIssueBody struct {
 	Images   []registryapi.IssueImage `json:"images"`
 }
 
-// CreatePreviewIssue records a human-reported problem against a preview-capable
-// node from the UI feedback chat. It is one-way feedback: the engine snapshots
-// the issues into the preview_issues run variable at gate resume so a
-// downstream node consumes them via {{vars.preview_issues}}.
+// CreatePreviewIssue records feedback within the authenticated chat.
 func (h *Handlers) CreatePreviewIssue(c *gin.Context) {
+	if !h.previewSession(c) {
+		return
+	}
 	runID := c.Param("id")
-	nodeID := c.Param("nodeId")
+	nodeID := models.SoloNodeID
 	if h.Issues == nil {
 		writeError(c, apperr.New(http.StatusServiceUnavailable, apperr.PreviewFeedbackUnavailable, "preview feedback unavailable", nil))
 		return
@@ -52,8 +53,11 @@ func (h *Handlers) CreatePreviewIssue(c *gin.Context) {
 
 // ListPreviewIssues returns the issues reported against a run/node for the UI.
 func (h *Handlers) ListPreviewIssues(c *gin.Context) {
+	if !h.previewSession(c) {
+		return
+	}
 	runID := c.Param("id")
-	nodeID := c.Param("nodeId")
+	nodeID := models.SoloNodeID
 	if h.Issues == nil {
 		c.JSON(http.StatusOK, gin.H{"issues": []any{}})
 		return
@@ -64,11 +68,14 @@ func (h *Handlers) ListPreviewIssues(c *gin.Context) {
 // DeletePreviewIssue hard-removes one reported issue (the user deletes their
 // own feedback from the UI).
 func (h *Handlers) DeletePreviewIssue(c *gin.Context) {
+	if !h.previewSession(c) {
+		return
+	}
 	if h.Issues == nil {
 		writeError(c, apperr.New(http.StatusServiceUnavailable, apperr.PreviewFeedbackUnavailable, "preview feedback unavailable", nil))
 		return
 	}
-	if err := h.Issues.Delete(c.Param("id"), c.Param("nodeId"), c.Param("issueId")); err != nil {
+	if err := h.Issues.Delete(c.Param("id"), models.SoloNodeID, c.Param("issueId")); err != nil {
 		writeError(c, err)
 		return
 	}

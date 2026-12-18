@@ -85,14 +85,14 @@ func TestMCPDispatcher(t *testing.T) {
 		t.Fatalf("initialize result missing protocolVersion: %v", init)
 	}
 
-	// tools/list outside an Agent node: only the tools no capability gates.
+	// No default tools before an explicit Agent grant.
 	list := call(t, h, runID, tok, `{"jsonrpc":"2.0","id":2,"method":"tools/list"}`)
 	tools, _ := list["result"].(map[string]any)["tools"].([]any)
-	if len(tools) != 15 {
-		t.Fatalf("expected 15 tools, got %d", len(tools))
+	if len(tools) != 0 {
+		t.Fatalf("expected no tools, got %d", len(tools))
 	}
 
-	// tools/call write_artifact
+	h.SetActiveNode(runID, "n1", &models.AgentCapabilities{Tools: []string{"write_artifact", "read_artifact"}}, "")
 	wr := call(t, h, runID, tok, `{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"write_artifact","arguments":{"name":"design.md","content":"hello"}}}`)
 	r := wr["result"].(map[string]any)
 	if r["isError"] == true {
@@ -151,155 +151,6 @@ func toolText(t *testing.T, resp map[string]any) (string, bool) {
 	return txt, isErr
 }
 
-func TestPlanTools(t *testing.T) {
-	store := &memStore{}
-	h := NewHost(store)
-	runID := "run-plan"
-	tok := grantScope(h, runID)
-
-	// set_plan is plan-only: rejected on a non-plan node.
-	h.SetActiveNode(runID, "impl", capsImplement, "")
-	bad := call(t, h, runID, tok, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"set_plan","arguments":{"goals":[{"title":"G1"}]}}}`)
-	if _, isErr := toolText(t, bad); !isErr {
-		t.Fatalf("set_plan should be rejected on non-plan node")
-	}
-
-	// Three-level plan is rejected (subgoals may not nest).
-	h.SetActiveNode(runID, "plan", capsWriting(models.SchemaPlan), "")
-	deep := call(t, h, runID, tok, `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"set_plan","arguments":{"goals":[{"title":"G1","subgoals":[{"title":"S1","subgoals":[{"title":"X"}]}]}]}}}`)
-	if _, isErr := toolText(t, deep); !isErr {
-		t.Fatalf("three-level plan should be rejected")
-	}
-
-	// Valid two-level plan on a plan node.
-	ok := call(t, h, runID, tok, `{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"set_plan","arguments":{"goals":[{"title":"G1","subgoals":[{"title":"S1"},{"title":"S2"}]},{"title":"G2"}]}}}`)
-	if _, isErr := toolText(t, ok); isErr {
-		t.Fatalf("valid set_plan failed: %v", ok)
-	}
-	// Incomplete right after set_plan: 2 subgoals (g1.1,g1.2) + standalone g2.
-	inc, err := h.PlanIncomplete(runID, tok)
-	if err != nil || len(inc) != 3 {
-		t.Fatalf("expected 3 incomplete items, got %d (err=%v)", len(inc), err)
-	}
-
-	// update_plan_status needs the grant: the implement Agent has it.
-	h.SetActiveNode(runID, "impl", capsImplement, "")
-	stOk := call(t, h, runID, tok, `{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"update_plan_status","arguments":{"id":"g1.1","status":"done"}}}`)
-	if _, isErr := toolText(t, stOk); isErr {
-		t.Fatalf("update_plan_status should succeed on implement node: %v", stOk)
-	}
-
-	// Move to the implement node and complete remaining leaves.
-	h.SetActiveNode(runID, "impl", capsImplement, "")
-	// Unknown id errors.
-	unk := call(t, h, runID, tok, `{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"update_plan_status","arguments":{"id":"nope","status":"done"}}}`)
-	if _, isErr := toolText(t, unk); !isErr {
-		t.Fatalf("update_plan_status with unknown id should error")
-	}
-	// Invalid status errors.
-	invalid := call(t, h, runID, tok, `{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"update_plan_status","arguments":{"id":"g1.1","status":"weird"}}}`)
-	if _, isErr := toolText(t, invalid); !isErr {
-		t.Fatalf("invalid status should error")
-	}
-	for _, id := range []string{"g1.2", "g2"} {
-		r := call(t, h, runID, tok, `{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"update_plan_status","arguments":{"id":"`+id+`","status":"done"}}}`)
-		if _, isErr := toolText(t, r); isErr {
-			t.Fatalf("update_plan_status(%s) failed: %v", id, r)
-		}
-	}
-	if inc, err := h.PlanIncomplete(runID, tok); err != nil || len(inc) != 0 {
-		t.Fatalf("plan should be complete, got %d incomplete (err=%v)", len(inc), err)
-	}
-
-	// get_plan returns the stored plan; parent goal g1 rolled up to done.
-	gp := call(t, h, runID, tok, `{"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"get_plan","arguments":{}}}`)
-	txt, isErr := toolText(t, gp)
-	if isErr {
-		t.Fatalf("get_plan failed: %v", gp)
-	}
-	var doc planDoc
-	if err := json.Unmarshal([]byte(txt), &doc); err != nil {
-		t.Fatalf("get_plan not valid json: %v", err)
-	}
-	if len(doc.Goals) != 2 || doc.Goals[0].Status != planStatusDone {
-		t.Fatalf("plan rollup wrong: %+v", doc.Goals)
-	}
-}
-
-func TestStructuredTools(t *testing.T) {
-	store := &memStore{}
-	h := NewHost(store)
-	runID := "run-struct"
-	tok := grantScope(h, runID)
-
-	// set_clarified_requirement is react-only: rejected on a non-react node.
-	h.SetActiveNode(runID, "n", capsPlain, "")
-	bad := call(t, h, runID, tok, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"set_clarified_requirement","arguments":{"summary":"s","functional_requirements":[{"title":"f"}]}}}`)
-	if _, isErr := toolText(t, bad); !isErr {
-		t.Fatalf("set_clarified_requirement should be rejected off a react node")
-	}
-
-	// On a clarify Agent it writes clarified_requirement.json and assigns ids.
-	h.SetActiveNode(runID, "clarify", capsClarify, "")
-	okArgs := `{
-		"title":"登录需求","summary":"用户可用邮箱验证码登录","background":"需要安全登录入口",
-		"goals":["完成邮箱验证码登录"],"in_scope":["邮箱验证码登录"],"out_of_scope":["第三方 OAuth"],
-		"functional_requirements":[{"title":"验证码登录","detail":"用户输入邮箱与验证码完成登录","acceptance_criteria":["5 分钟有效"]}],
-		"assumptions":["用户已有邮箱"],"dependencies":["邮件发送服务可用"],"constraints":"仅邮箱"
-	}`
-	ok := call(t, h, runID, tok, `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"set_clarified_requirement","arguments":`+okArgs+`}}`)
-	if _, isErr := toolText(t, ok); isErr {
-		t.Fatalf("set_clarified_requirement failed: %v", ok)
-	}
-	content, found := store.Get(runID, ClarifiedRequirementArtifactName)
-	if !found {
-		t.Fatalf("clarified_requirement.json not stored")
-	}
-	var cr map[string]any
-	if err := json.Unmarshal([]byte(content), &cr); err != nil {
-		t.Fatalf("clarified requirement not valid json: %v", err)
-	}
-	fr, _ := cr["functional_requirements"].([]any)
-	if len(fr) != 1 {
-		t.Fatalf("functional requirement count: %+v", fr)
-	}
-	f0, _ := fr[0].(map[string]any)
-	if f0["id"] != "f1" {
-		t.Fatalf("functional requirement id not assigned: %+v", f0)
-	}
-	constraints, _ := cr["constraints"].([]any)
-	if len(constraints) != 1 || constraints[0] != "仅邮箱" {
-		t.Fatalf("constraints not coerced: %+v", constraints)
-	}
-
-	// Thin / incomplete payload is a validation error.
-	missing := call(t, h, runID, tok, `{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"set_clarified_requirement","arguments":{"summary":"only","functional_requirements":[{"title":"f"}]}}}`)
-	if _, isErr := toolText(t, missing); !isErr {
-		t.Fatalf("thin clarified requirement should error")
-	}
-
-	// set_review normalizes verdict and sorts findings by severity.
-	h.SetActiveNode(runID, "rev", capsTestReview, "")
-	rv := call(t, h, runID, tok, `{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"set_review","arguments":{"summary":"ok","verdict":"request_changes","findings":[{"title":"low1","severity":"low"},{"title":"crit1","severity":"critical"}]}}}`)
-	if _, isErr := toolText(t, rv); isErr {
-		t.Fatalf("set_review failed: %v", rv)
-	}
-	rc, _ := store.Get(runID, ReviewArtifactName)
-	if ReviewVerdict(rc) != "request_changes" {
-		t.Fatalf("review verdict wrong: %s", rc)
-	}
-	var rvDoc map[string]any
-	_ = json.Unmarshal([]byte(rc), &rvDoc)
-	findings, _ := rvDoc["findings"].([]any)
-	if len(findings) != 2 {
-		t.Fatalf("review findings count: %+v", findings)
-	}
-	revF0, _ := findings[0].(map[string]any)
-	if revF0["severity"] != "critical" {
-		t.Fatalf("review findings not severity-sorted: %+v", findings)
-	}
-}
-
 func TestSetArtifactPreview(t *testing.T) {
 	store := &memStore{}
 	h := NewHost(store)
@@ -311,7 +162,7 @@ func TestSetArtifactPreview(t *testing.T) {
 		t.Fatal("set_artifact_preview on non-react node should fail")
 	}
 
-	h.SetActiveNode(runID, "c1", capsClarify, "")
+	h.SetActiveNode(runID, "c1", &models.AgentCapabilities{Tools: []string{"write_artifact", "set_artifact_preview"}}, "")
 	if _, isErr := toolText(t, call(t, h, runID, tok, `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"set_artifact_preview","arguments":{}}}`)); !isErr {
 		t.Fatal("set_artifact_preview without name should fail")
 	}
@@ -347,60 +198,12 @@ func TestSetArtifactPreview(t *testing.T) {
 	}
 }
 
-func TestClarifyAgentPreDevTools(t *testing.T) {
-	for _, nodeType := range []string{"clarify"} {
-		t.Run(nodeType, func(t *testing.T) {
-			store := &memStore{}
-			h := NewHost(store)
-			runID := "run-" + nodeType
-			tok := grantScope(h, runID)
-			h.SetActiveNode(runID, "pre", capsClarify, "")
-
-			aq := call(t, h, runID, tok, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"ask_question","arguments":{"questions":[{"prompt":"选哪个?","options":[{"label":"A"},{"label":"B"}]}]}}}`)
-			if _, isErr := toolText(t, aq); isErr {
-				t.Fatalf("ask_question should work on %s: %v", nodeType, aq)
-			}
-
-			okArgs := `{
-		"title":"登录需求","summary":"用户可用邮箱验证码登录","background":"需要安全登录入口","work_kind":"feature",
-		"goals":["完成邮箱验证码登录"],"in_scope":["邮箱验证码登录"],"out_of_scope":["第三方 OAuth"],
-		"functional_requirements":[{"title":"验证码登录","detail":"用户输入邮箱与验证码完成登录","acceptance_criteria":["5 分钟有效"]}],
-		"assumptions":["用户已有邮箱"],"dependencies":["邮件发送服务可用"],"constraints":"仅邮箱"
-	}`
-			cr := call(t, h, runID, tok, `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"set_clarified_requirement","arguments":`+okArgs+`}}`)
-			if _, isErr := toolText(t, cr); isErr {
-				t.Fatalf("set_clarified_requirement on %s: %v", nodeType, cr)
-			}
-			plan := call(t, h, runID, tok, `{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"set_plan","arguments":{"goals":[{"title":"G1","subgoals":[{"title":"S1"}]}]}}}`)
-			if _, isErr := toolText(t, plan); isErr {
-				t.Fatalf("set_plan on %s: %v", nodeType, plan)
-			}
-			res := call(t, h, runID, tok, `{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"set_research","arguments":{"summary":"调研概述","findings":[{"title":"F1","detail":"d"}]}}}`)
-			if _, isErr := toolText(t, res); isErr {
-				t.Fatalf("set_research on %s: %v", nodeType, res)
-			}
-			if _, err := h.WriteArtifact(runID, tok, "pre", "page.html", "<!doctype html><html></html>", "html"); err != nil {
-				t.Fatal(err)
-			}
-			prev := call(t, h, runID, tok, `{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"set_artifact_preview","arguments":{"name":"page.html"}}}`)
-			if _, isErr := toolText(t, prev); isErr {
-				t.Fatalf("set_artifact_preview on %s: %v", nodeType, prev)
-			}
-
-			impl := call(t, h, runID, tok, `{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"set_implementation_result","arguments":{"summary":"x"}}}`)
-			if _, isErr := toolText(t, impl); !isErr {
-				t.Fatalf("set_implementation_result must stay blocked on %s", nodeType)
-			}
-		})
-	}
-}
-
 func TestUploadImageArtifactSniffsContent(t *testing.T) {
 	store := &memStore{}
 	h := NewHost(store)
 	runID := "sniff-run"
 	tok := grantScope(h, runID)
-	h.SetActiveNode(runID, "tst", capsTestReview, "")
+	h.SetActiveNode(runID, "tst", &models.AgentCapabilities{Tools: []string{"upload_image_artifact"}}, "")
 
 	ok, err := h.UploadImageArtifact(runID, tok, "tst", "shot.png", pngB64())
 	if err != nil || ok == "" {

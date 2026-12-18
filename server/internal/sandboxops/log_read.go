@@ -4,7 +4,6 @@ import (
 	"context"
 
 	"github.com/cocofhu/grasp/internal/models"
-	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 )
 
 type logRecords interface {
@@ -27,26 +26,6 @@ func ReadSandboxLog(ctx context.Context, id uint, records logRecords, workloads 
 		return content, live, err
 	}
 	content, err = records.ReadSandboxArchivedLog(name)
-	return content, false, err
-}
-
-// ObserveRunNode exposes provisioning records and running workloads.
-func ObserveRunNode(ctx context.Context, record sandboxapi.RunNodeRecord, workloads liveLogs) (*sandboxapi.View, error) {
-	if !record.Provisioning && workloads.Status(ctx, record.Name) != string(models.SandboxObservationRunning) {
-		return nil, sandboxapi.ErrSandboxAbsent
-	}
-	view := record.View(ctx)
-	return &view, nil
-}
-
-// ReadNodeSandboxLog retains the original archive fallback for a node.
-func ReadNodeSandboxLog(ctx context.Context, record sandboxapi.NodeLogRecord, workloads liveLogs) (content string, live bool, err error) {
-	if record.HasWorkload {
-		if content, live, err = readRunningLog(ctx, record.Name, workloads); live || err != nil {
-			return content, live, err
-		}
-	}
-	content, err = record.Archive()
 	return content, false, err
 }
 

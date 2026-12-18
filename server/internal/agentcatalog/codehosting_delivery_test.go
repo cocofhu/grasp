@@ -1,9 +1,7 @@
 package agentcatalog_test
 
 import (
-	"crypto/sha256"
-	"encoding/json"
-	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/agentcatalog"
@@ -12,34 +10,31 @@ import (
 	"github.com/cocofhu/grasp/internal/lang"
 )
 
-func TestDeliveryRoleWorkspaceBytes(t *testing.T) {
-	const (
-		chineseFiles = "9ae12865df8936c3d270bbb8261a1bc69ecca7d4368da57890d3b0648675a191"
-		englishFiles = "58398014188c2ab152e3efbd8b7cb7d0e053a834052b2bfce0b4538e1e11ab3c"
-		skillPath    = "skills/git-mr/SKILL.md"
-	)
+func TestLocalizedDeliveryRole(t *testing.T) {
+	const skillPath = "skills/git-mr/SKILL.md"
 	for _, tc := range []struct {
 		name     string
 		language string
-		filesSHA string
+		expect   string
 	}{
-		{"default", "", chineseFiles},
-		{"Chinese", string(lang.ZH), chineseFiles},
-		{"English", string(lang.EN), englishFiles},
+		{"default", "", "用户已授权"},
+		{"Chinese", string(lang.ZH), "用户已授权"},
+		{"English", string(lang.EN), "user authorizes"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			agent := agentapi.Agent{Language: tc.language}
 			if err := agentcatalog.ApplyCreateTemplate("deliver", &agent); err != nil {
 				t.Fatal(err)
 			}
-			wire, err := json.Marshal(agent.Files)
-			if err != nil {
-				t.Fatal(err)
+			if len(agent.Files) != 2 || agent.Files[1].Path != skillPath {
+				t.Fatalf("unexpected delivery files: %v", agent.Files)
 			}
-			if got := fmt.Sprintf("%x", sha256.Sum256(wire)); got != tc.filesSHA {
-				t.Fatalf("delivery workspace SHA-256 = %s, want %s", got, tc.filesSHA)
+			skill := agent.Files[1].Content
+			for _, marker := range []string{"gh pr list", "glab mr list", tc.expect} {
+				if !strings.Contains(skill, marker) {
+					t.Fatalf("missing %q from %s", marker, skillPath)
+				}
 			}
-
 			custom := agentapi.Agent{Language: tc.language, Files: []agentapi.AgentFile{{Path: skillPath, Content: "custom delivery instructions\n"}}}
 			if err := agentcatalog.ApplyCreateTemplate("deliver", &custom); err != nil {
 				t.Fatal(err)

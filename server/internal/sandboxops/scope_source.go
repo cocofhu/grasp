@@ -9,24 +9,26 @@ import (
 	"gorm.io/gorm"
 )
 
-// SoloScopeSource resolves the resident token and its current Solo owner.
-// Starting and stopping sessions participate while the Agent initializes or
-// saves the workspace.
+// SoloScopeSource verifies the individual bearer and its folder on every request.
 func SoloScopeSource(db *gorm.DB, agents agentapi.Getter) mcp.ScopeSource {
 	residents, sessions := sandboxrecords.NewRecords(db), solo.NewRecords(db)
 	return func(runID string) (string, bool, bool) {
-		row, err := residents.SoloScopeBinding(runID)
+		row, err := sessions.Load(runID)
 		if err != nil {
 			return "", false, false
 		}
-		if row.Status == models.SandboxStatusError {
-			return row.Token, false, true
+		if row.Status != models.SoloStatusRunning || row.ToolToken == "" || row.ChatID == "" {
+			return "", false, true
+		}
+		sb, err := residents.Get(row.SandboxID)
+		if err != nil || sb.Status != models.SandboxStatusRunning || sb.CleanupPending || sb.FolderID == nil || *sb.FolderID != row.FolderID || sb.FolderOwner != row.UserID {
+			return "", false, true
 		}
 		if agents != nil {
-			if _, ok := agents.Get(row.Profile); !ok {
-				return row.Token, false, true
+			if _, ok := agents.Get(row.AgentName); !ok {
+				return "", false, true
 			}
 		}
-		return row.Token, sessions.HoldsMCPScope(row.ThreadID, row.ID, row.Profile), true
+		return row.ToolToken, true, true
 	}
 }

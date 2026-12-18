@@ -28,7 +28,7 @@ func TestLiveGatewayConfigHomeInject(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(home, "rules"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	mcpBody := `{"mcpServers":{"grasp-tool":{"url":"http://api.example.com/mcp/runs/live-inject-test","headers":{"Authorization":"Bearer live-tok"}}}}`
+	mcpBody := `{"mcpServers":{"grasp-tool":{"url":"http://api.example.com/mcp/sessions/live-inject-test","headers":{"Authorization":"Bearer live-tok"}}}}`
 	if err := os.WriteFile(filepath.Join(home, "mcp.json"), []byte(mcpBody), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -75,7 +75,7 @@ func TestLiveGatewayConfigHomeInject(t *testing.T) {
 		ConfigHome: home,
 		ConfigRoot: "/root/.cursor",
 		Env: map[string]string{
-			"GRASP_ARTIFACT_URL":   "http://api.example.com/mcp/runs/live-inject-test",
+			"GRASP_ARTIFACT_URL":   "http://api.example.com/mcp/sessions/live-inject-test",
 			"GRASP_ARTIFACT_TOKEN": "live-tok",
 			"GRASP_RUN_ID":         "live-inject-test",
 			"SKIP_INNER_DOCKER":    "1",
@@ -99,7 +99,7 @@ func TestLiveGatewayConfigHomeInject(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read mcp.json: %v\nls:\n%s\ncat:\n%s", err, listing, raw)
 	}
-	if !strings.Contains(string(raw), "api.example.com/mcp/runs/live-inject-test") {
+	if !strings.Contains(string(raw), "api.example.com/mcp/sessions/live-inject-test") {
 		t.Fatalf("mcp.json missing expected URL (inject before start failed?)\nls:\n%s\nbody:\n%s", listing, raw)
 	}
 	catRule, err := newSafeCmd("cat", "--", "/root/.cursor/rules/base.md")

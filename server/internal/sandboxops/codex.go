@@ -18,8 +18,6 @@ func NewCodexResidents(hub *runtime.CodexLoginHub) *CodexResidents {
 	return &CodexResidents{hub: hub}
 }
 
-func liveCodexKey(id uint) string { return fmt.Sprintf("sandbox:%d", id) }
-
 func codexLiveAuthPath(backend modelrouting.Backend, configRoot string) string {
 	if runtime.NormalizeBackend(string(backend)) != modelrouting.BackendCodex {
 		return ""
@@ -34,8 +32,7 @@ func (c *CodexResidents) Install(backend modelrouting.Backend, home, body string
 
 // RegisterApplied records the installed copy for pushes from the original Hub.
 // An empty version means the sandbox's copy is unknown.
-func (c *CodexResidents) RegisterApplied(id uint, sb *sandbox.Sandbox, credentialID string, backend modelrouting.Backend, configRoot, version string) {
-	key := liveCodexKey(id)
+func (c *CodexResidents) register(key string, sb *sandbox.Sandbox, credentialID string, backend modelrouting.Backend, configRoot, version string) {
 	path := codexLiveAuthPath(backend, configRoot)
 	if credentialID == "" || path == "" || sb == nil {
 		c.hub.Unregister(key)
@@ -45,20 +42,7 @@ func (c *CodexResidents) RegisterApplied(id uint, sb *sandbox.Sandbox, credentia
 }
 
 // AfterAttach binds a known registration or derives the login for a cold attach.
-func (c *CodexResidents) AfterAttach(id uint, sb *sandbox.Sandbox, backend modelrouting.Backend, configRoot string, binding *modelrouting.Binding, resolve func(string, *modelrouting.Binding) (modelrouting.Resolved, error)) {
-	key := liveCodexKey(id)
-	if c.hub.Registered(key) {
-		c.hub.Bind(key, sb)
-		return
-	}
-	backend = runtime.NormalizeBackend(string(backend))
-	credentialID := runtime.CodexLoginCredentialForBinding(backend, binding, resolve)
-	c.RegisterApplied(id, sb, credentialID, backend, configRoot, "")
-}
-
-// Turn aligns the login and retries a turn once after a login refusal.
-func (c *CodexResidents) Turn(ctx context.Context, id uint, send func() (*sandbox.ChatResult, error)) (*sandbox.ChatResult, error) {
-	key := liveCodexKey(id)
+func (c *CodexResidents) turn(ctx context.Context, key string, send func() (*sandbox.ChatResult, error)) (*sandbox.ChatResult, error) {
 	hub := c.hub
 	if !hub.Registered(key) {
 		return send()
@@ -78,14 +62,18 @@ func (c *CodexResidents) Turn(ctx context.Context, id uint, send func() (*sandbo
 	return sandbox.MergeAttemptUsage(result, retried), retryErr
 }
 
-func (c *CodexResidents) Forget(id uint) {
-	c.hub.Unregister(liveCodexKey(id))
-}
-
 func liveCodexRefused(result *sandbox.ChatResult, err error) bool {
 	errorText, failed := "", false
 	if result != nil {
 		errorText, failed = result.ErrorText, result.Failed
 	}
 	return runtime.CodexTurnAuthRejected(err, errorText, failed)
+}
+
+func (c *CodexResidents) RegisterChat(id string, sb *sandbox.Sandbox, credentialID string, backend modelrouting.Backend, configRoot, version string) {
+	c.register("chat:"+id, sb, credentialID, backend, configRoot, version)
+}
+func (c *CodexResidents) ForgetChat(id string) { c.hub.Unregister("chat:" + id) }
+func (c *CodexResidents) ChatTurn(ctx context.Context, id string, send func() (*sandbox.ChatResult, error)) (*sandbox.ChatResult, error) {
+	return c.turn(ctx, "chat:"+id, send)
 }

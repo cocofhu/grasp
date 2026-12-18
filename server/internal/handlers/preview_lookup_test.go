@@ -52,7 +52,7 @@ func TestLookupPreviewAndResolveDesktop(t *testing.T) {
 		RegisteredAt: time.Now(),
 	})
 	_ = db.Create(&models.Sandbox{
-		Name: "sb1", RunID: "r1", NodeID: "n1", Purpose: "run", Status: "running",
+		Name: "sb1", Status: "running",
 	}).Error
 
 	h := &Handlers{MCP: hostMCP, Preview: preview, Sbx: sbx}

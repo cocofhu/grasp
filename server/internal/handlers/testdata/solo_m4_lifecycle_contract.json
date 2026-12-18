@@ -9,18 +9,22 @@
       "busy": false,
       "closedAt": "\u003cpersisted-request-time\u003e",
       "createdAt": "2025-01-03T01:02:03Z",
+      "folderId": "",
       "id": "stopped",
       "keepAlive": false,
+      "lastActiveAt": "\u003cpersisted-request-time\u003e",
       "reasoningEffort": "",
       "reasoningEfforts": [],
       "restarts": 0,
       "serviceTier": "",
       "serviceTiers": [],
+      "spaceId": "",
       "status": "closed",
       "title": "",
       "updatedAt": "\u003cpersisted-request-time\u003e",
       "userId": "admin",
-      "waiting": 0
+      "waiting": 0,
+      "workDir": "/root/workspace"
     }
   },
   "close_idempotent": {
@@ -33,18 +37,22 @@
       "busy": false,
       "closedAt": "\u003cpersisted-request-time\u003e",
       "createdAt": "2025-01-03T01:02:03Z",
+      "folderId": "",
       "id": "stopped",
       "keepAlive": false,
+      "lastActiveAt": "\u003cpersisted-request-time\u003e",
       "reasoningEffort": "",
       "reasoningEfforts": [],
       "restarts": 0,
       "serviceTier": "",
       "serviceTiers": [],
+      "spaceId": "",
       "status": "closed",
       "title": "",
       "updatedAt": "\u003cpersisted-request-time\u003e",
       "userId": "admin",
-      "waiting": 0
+      "waiting": 0,
+      "workDir": "/root/workspace"
     }
   },
   "embed_model_anonymous": {
@@ -64,12 +72,13 @@
     "body": {
       "agentLanguage": "en",
       "agentName": "M4Solo",
-      "artifactRunId": "m4-solo-lifecycle-run",
+      "artifactRunId": "with-model",
       "backend": "codex",
       "busy": false,
       "createdAt": "2025-01-03T01:02:03Z",
       "currentConfigurationId": "m4-solo-model-config",
       "currentModelSet": true,
+      "folderId": "folder-with-model",
       "id": "with-model",
       "keepAlive": false,
       "model": "gpt-6.1-sol",
@@ -97,11 +106,13 @@
       "serviceTiers": [
         "fast"
       ],
+      "spaceId": "root",
       "status": "running",
       "title": "Retain next-session choice",
       "updatedAt": "\u003cpersisted-request-time\u003e",
       "userId": "admin",
-      "waiting": 0
+      "waiting": 0,
+      "workDir": "/root/workspace"
     }
   },
   "embed_model_invalid_effort": {
@@ -121,13 +132,14 @@
     "body": {
       "agentLanguage": "en",
       "agentName": "M4Solo",
-      "artifactRunId": "m4-solo-lifecycle-run",
+      "artifactRunId": "with-model",
       "backend": "codex",
       "busy": false,
       "createdAt": "2025-01-03T01:02:03Z",
       "currentConfigurationId": "m4-solo-model-config",
       "currentModelId": "gpt-6-astra",
       "currentModelSet": true,
+      "folderId": "folder-with-model",
       "id": "with-model",
       "keepAlive": false,
       "model": "gpt-6.1-sol",
@@ -155,11 +167,13 @@
       "serviceTiers": [
         "fast"
       ],
+      "spaceId": "root",
       "status": "running",
       "title": "Retain next-session choice",
       "updatedAt": "\u003cpersisted-request-time\u003e",
       "userId": "admin",
-      "waiting": 0
+      "waiting": 0,
+      "workDir": "/root/workspace"
     }
   },
   "model_malformed": {
@@ -177,9 +191,9 @@
     "contentType": "application/json; charset=utf-8",
     "cacheControl": "",
     "body": {
-      "code": "session_active",
-      "error": "session is still running",
-      "message": "session is still running"
+      "code": "session_not_stopped",
+      "error": "session is not stopped",
+      "message": "session is not stopped"
     }
   },
   "restart_agent_missing": {
@@ -238,14 +252,29 @@
       "message": "session is not running"
     }
   },
-  "stop_without_backup": {
-    "status": 503,
+  "stop_without_sandbox": {
+    "status": 200,
     "contentType": "application/json; charset=utf-8",
     "cacheControl": "",
     "body": {
-      "code": "backup_unavailable",
-      "error": "workspace backup is unavailable",
-      "message": "workspace backup is unavailable"
+      "agentLanguage": "zh-CN",
+      "agentName": "",
+      "busy": false,
+      "createdAt": "2025-01-03T01:02:03Z",
+      "folderId": "",
+      "id": "no-resident",
+      "keepAlive": false,
+      "reasoningEffort": "",
+      "reasoningEfforts": [],
+      "restarts": 0,
+      "serviceTier": "",
+      "serviceTiers": [],
+      "spaceId": "",
+      "status": "stopped",
+      "title": "",
+      "userId": "admin",
+      "waiting": 0,
+      "workDir": "/root/workspace"
     }
   },
   "wake_without_resident": {

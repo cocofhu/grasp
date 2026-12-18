@@ -9,7 +9,6 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/textutil"
 )
 
@@ -27,7 +26,7 @@ var auditTokenUsageKeys = map[string]bool{
 var sensitiveAuditKey = regexp.MustCompile(`(?:password|passwd|secret|tokens?|api_?key|access_?key|private_?key|credentials?|authorization|auth|sandbox_?env)(?:_|$)`)
 
 // valueScanParentKeys trigger extra string-value heuristics under high-risk parents
-// (gate form / MCP arguments/result / free-text fields).
+// (MCP arguments, results and free-text fields).
 var valueScanParentKeys = map[string]bool{
 	"form": true, "arguments": true, "args": true, "result": true,
 	"content": true, "prompt": true, "text": true, "body": true,
@@ -124,19 +123,4 @@ func normalizeAuditKey(key string) string {
 		previous = current
 	}
 	return strings.TrimSuffix(words.String(), "_")
-}
-
-// MaskSandboxEnvForAudit returns env entries with secret values replaced.
-func MaskSandboxEnvForAudit(env []models.EnvEntry) []map[string]any {
-	out := make([]map[string]any, 0, len(env))
-	for _, e := range env {
-		val := e.Value
-		if e.Secret {
-			val = textutil.SecretMask
-		}
-		out = append(out, map[string]any{
-			"key": e.Key, "value": val, "secret": e.Secret,
-		})
-	}
-	return out
 }

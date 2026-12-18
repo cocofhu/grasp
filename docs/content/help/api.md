@@ -1,72 +1,32 @@
 ---
-title: 用 API 触发工作流
-navTitle: 工作流 API
-description: 为已发布的工作流创建 API Key，从外部系统启动运行、查询状态、下载产物和取消运行。
+title: 文件夹与会话接口
+navTitle: 会话 API
+description: 查看客户端怎样创建目录、确认交接、核实消息送达状态与检查仓库差异。
 section: use
 order: 25
-keywords: [API, /v1, API Key, Bearer, CI, 外部触发, run_id, waiting_human, 产物下载, 取消]
+keywords: [API, OpenAPI, 文件夹, 会话, 消息回执, 子工作区, 交接]
 ---
 
-外部系统（CI、工单系统、内部平台等）可通过独立的 `/v1` 接口触发工作流。该接口与浏览器使用的 `/api` 分开鉴权，仅允许启动**已发布**的工作流版本。
+以下接口供已登录的 Grasp 客户端调用。请求使用当前账号的登录会话，接口前缀为 `/api`。不要把登录 Cookie、沙箱令牌或凭据发给其他人。请求字段与响应结构见[服务端 OpenAPI 定义](https://github.com/cocofhu/grasp/tree/main/server/openapi)。
 
-## 创建 API Key {#keys}
+## 选择工作位置 {#folders}
 
-1. 发布工作流后，在工作流编辑器中打开「访问 API」。
-2. 点击「创建 Key」，填写可辨识用途的名称（例如 `ci-pipeline`）。
-3. 复制完整 Key。明文仅展示这一次，此后列表仅显示前缀与末四位。
-
-每个 Key 仅对当前工作流有效。同一工作流可创建多个命名 Key 并分别吊销。服务端只保存 Key 哈希；请将其妥善存放在外部系统的密钥管理服务中，不要写入前端代码或公开仓库。「访问 API」页同时会根据输入节点的配置列出该工作流接受的 `inputs` 字段。
-
-## 接口 {#endpoints}
-
-所有请求均需携带 `Authorization: Bearer <API_KEY>`。鉴权失败返回 `401`；工作流 ID 与 Key 不匹配，或访问不属于该工作流的资源时返回 `404`。
-
-| 方法与路径 | 作用 |
+| 请求 | 作用 |
 | --- | --- |
-| `POST /v1/workflows/{id}/runs` | 启动一次运行，返回 `run_id` 与初始 `status` |
-| `GET /v1/runs/{id}` | 查询运行状态 |
-| `GET /v1/runs/{id}/artifacts` | 列出本次运行产出的产物 |
-| `GET /v1/artifacts/{id}/download` | 下载产物文件 |
-| `POST /v1/runs/{id}/cancel` | 取消运行 |
+| `GET /folders` | 列出当前账号的文件夹、个人空间和工作区。不会启动沙箱。 |
+| `POST /folders` | 创建文件夹和默认工作区。仓库列表可以为空。 |
+| `POST /folders/{folderId}/spaces` | 准备一个子工作区。逐一检查仓库结果和 `ready` 字段。 |
+| `POST /folders/{folderId}/spaces/{spaceId}/retry` | 重试失败仓库，保留成功的工作树。 |
+| `POST /folders/{folderId}/spaces/{spaceId}/review` | 检查指定仓库的来源、目标和差异。 |
+| `POST /folders/{folderId}/spaces/{spaceId}/merge` | 核对已审查的分支和提交后执行单仓合并。 |
 
-启动请求体中的各字段均为可选：
+对同一个创建请求重试时，保留原来的 `requestId`。即使收到 HTTP 200，也要检查各个仓库是否准备好。合并前如果任意一端已有新提交，请重新审查。参见[文件夹与子工作区](/guide/workspaces/)。
 
-| 字段 | 说明 |
-| --- | --- |
-| `inputs` | 输入变量，键名见「访问 API」页 |
-| `trigger` | `api`（默认）或 `manual` |
-| `tags` | 运行标签 |
-| `env` | 本次运行注入沙箱的环境变量，格式为 `[{"key": "…", "value": "…", "secret": true}]`；查询时密钥值会被遮盖 |
+## 交接与消息送达 {#handoff}
 
-```bash
-export GRASP=https://grasp.example.com
-curl -X POST "$GRASP/v1/workflows/wf_9f2/runs" \
-  -H "Authorization: Bearer $GRASP_KEY" -H "Content-Type: application/json" \
-  -d '{"inputs": {"requirement": "给设置页加上深色模式"}}'
-# {"run_id":"run_42","status":"queued"}
+以下路径相对于 `/api/solo/sessions/{id}`。提议属于来源会话，发送消息和查询回执使用实际收件会话的 ID。
 
-curl -H "Authorization: Bearer $GRASP_KEY" "$GRASP/v1/runs/run_42"
-# {"run_id":"run_42","status":"waiting_human","current_node":"clarify", …}
-
-curl -H "Authorization: Bearer $GRASP_KEY" "$GRASP/v1/runs/run_42/artifacts"
-# [{"artifact_id":"a_17","name":"spec.md","kind":"…","size_bytes":12700}]
-
-curl -OJ -H "Authorization: Bearer $GRASP_KEY" "$GRASP/v1/artifacts/a_17/download"
-```
-
-## 运行状态 {#status}
-
-| 状态 | 含义 |
-| --- | --- |
-| `queued` | 排队等待启动（例如等待沙箱容量） |
-| `running` | 正在执行，`current_node` 为当前节点 |
-| `waiting_human` | 等你回复。打开运行会话回答问题或确认流转 |
-| `completed` | 已完成 |
-| `failed` | 执行失败，`error` 字段说明原因 |
-| `cancelled` | 已取消 |
-
-外部系统可以继续轮询。看到 `waiting_human` 时，请通知 API Key 的创建者打开运行会话。重新提交启动请求会创建另一次运行。旧版本历史运行只读，取消请求返回 `403`。
-
-## 当前限制 {#limits}
-
-目前不支持 Webhook 回调、SSE 或 WebSocket 实时推送、通过外部接口回复运行会话、OpenAPI 导出，以及跨工作流的平台级 Key。通过 API 触发的运行会在审计日志中记录为「用户 API Key」调用。
+1. `POST /proposals` 创建交接或子工作区提议。`GET /proposals` 查看该会话的提议。
+2. 用户核对后调用 `POST /proposals/{proposalId}/confirm`，或对未处理的提议调用 `POST /proposals/{proposalId}/cancel`。确认交接会准备目标会话，消息仍是草稿。
+3. 用户发送时，用单独的 `clientMessageId` 调用 `POST /turns`。如果连接中断，先查 `GET /receipts/{clientMessageId}`。未确认送达时保留草稿，避免重复发送。
+4. `GET /artifacts` 和 `GET /preview` 查询指定会话的产物与预览。`GET /changes` 展示该会话所在工作区的文件变化，同目录内其他会话的改动也可能出现。

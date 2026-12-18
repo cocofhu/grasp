@@ -33,7 +33,7 @@ const artifacts: Artifact[] = [
     kind: 'json',
     nodeId: 'grasp',
     runId: 'run-e2e',
-    workflowName: 'wf',
+
     sizeBytes: 64,
     createdAt: '2026-10-01T00:00:00Z',
     revision: 1,

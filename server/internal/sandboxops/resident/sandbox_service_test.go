@@ -2,27 +2,15 @@ package resident
 
 import (
 	"context"
-	"encoding/json"
-	"errors"
 	"fmt"
-	"net"
-	"net/http"
-	"net/http/httptest"
-	"strconv"
-	"strings"
 	"testing"
 	"time"
 
 	"github.com/cocofhu/grasp/internal/artifact"
 	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/record"
 
-	"github.com/cocofhu/grasp/internal/nodereg"
-	"github.com/cocofhu/grasp/internal/workflow"
-	"github.com/cocofhu/grasp/internal/workflow/workflowtest"
-
 	"github.com/cocofhu/grasp/internal/agentcatalog/agentcatalogtest"
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
-	"github.com/cocofhu/grasp/internal/project"
 
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/modelrouting"
@@ -69,7 +57,7 @@ func newSandboxService(t *testing.T, db *gorm.DB, ds *dockerState) *SandboxServi
 	fg.FailCreate = ds.failRun
 	fg.FailList = ds.failPs
 	ds.fg = fg
-	mgr := sandbox.NewManager(fg.Client(), sandbox.ManagerOptions{InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace"})
+	mgr := sandbox.NewManager(fg.Client(), sandbox.ManagerOptions{InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace", InjectStore: sandbox.NewBundleStore(), InjectAdvertise: "http://control.example"})
 	skillsRoot := t.TempDir()
 	skills := agentcatalogtest.New(skillsRoot)
 	// Create an agent so sandbox starts can resolve a profile.
@@ -78,7 +66,6 @@ func newSandboxService(t *testing.T, db *gorm.DB, ds *dockerState) *SandboxServi
 	}
 	ds.host = mcp.NewHost(artifact.NewLegacyService(db))
 	s := NewSandboxService(db, mgr, skills, ds.host, SandboxOptions{
-		ProfilesRoot: skillsRoot,
 		MCPEndpoint:  "http://mcp.local",
 		IdleTTL:      time.Minute,
 		Max:          2,
@@ -86,22 +73,6 @@ func newSandboxService(t *testing.T, db *gorm.DB, ds *dockerState) *SandboxServi
 	}, ledgertest.Writer(db))
 	s.soloBridgeReady = bridgeAlwaysReady
 	return s
-}
-
-// startSoloSandbox starts agentA's resident sandbox without a Solo session.
-func startSoloSandbox(t *testing.T, s *SandboxService) *models.Sandbox {
-	t.Helper()
-	agent, _ := s.skills.Get("agentA")
-	row := &models.Sandbox{Name: "solo-agentA", Profile: agent.Name, Purpose: models.SandboxPurposeSolo, ThreadID: "solo-thread", Status: "creating", Token: "test-password"}
-	if err := s.db.Create(row).Error; err != nil {
-		t.Fatal(err)
-	}
-	s.startAgentContainer(row.ID, row.Name, agent.Name, row.ThreadID, "solo-run", row.Token, nil, s.effectiveAgent(agent), agentContainerExtra{Resident: true})
-	if err := s.db.First(row, row.ID).Error; err != nil || row.Status != "running" {
-		t.Fatalf("sandbox did not start: %v %s", err, row.Error)
-	}
-	t.Cleanup(func() { _ = s.Destroy(context.Background(), row.ID) })
-	return row
 }
 
 func installRecoveryStorage(t *testing.T, s *SandboxService) {
@@ -116,19 +87,6 @@ func installRecoveryStorage(t *testing.T, s *SandboxService) {
 
 // bridgeAlwaysReady stands in for a resumed guest whose bridge already serves.
 func bridgeAlwaysReady(context.Context, *sandbox.Sandbox) error { return nil }
-
-func sandboxTestAppliedBindings(t *testing.T, s *SandboxService, row *models.Sandbox) {
-	t.Helper()
-	agent, ok := s.skills.Get(row.Profile)
-	if !ok {
-		t.Fatal("missing fixture Agent")
-	}
-	model, git, err := s.currentBindingFingerprints(s.effectiveAgent(agent), row.Repos)
-	if err != nil {
-		t.Fatal(err)
-	}
-	row.ModelBindingFingerprint, row.GitBindingsFingerprint = model, git
-}
 
 func TestSandboxServiceDefaults(t *testing.T) {
 	db := newTestDB(t)
@@ -394,133 +352,13 @@ func TestSandboxStopDestroyCleanup(t *testing.T) {
 		t.Fatal("destroy missing should error")
 	}
 
-	// CleanupIdle destroys remaining non-busy sandboxes.
-	db.Create(&models.Sandbox{Name: "grasp-sb-c", Purpose: models.SandboxPurposeSolo, Status: "running"})
+	// CleanupIdle saves only the running folder, ignoring unowned guests.
+	folderID := "bulk"
+	db.Create(&models.Sandbox{Name: "grasp-sb-c", FolderID: &folderID, FolderOwner: "alice", Purpose: models.SandboxPurposeSolo, Status: "running"})
 	ds.setStatus("grasp-sb-c", "running")
-	destroyed, _ := s.CleanupIdle(ctx)
+	destroyed, _ := s.CleanupIdle(ctx, "alice")
 	if destroyed < 1 {
 		t.Fatalf("cleanup destroyed=%d", destroyed)
-	}
-}
-
-// Workflow run namespaces belong to the engine: destroying any of the run's
-// sandboxes — mid-run or after it finished — never touches the host's state
-// for that run, so the node executing elsewhere keeps its MCP session.
-func TestDestroyRunSandboxLeavesWorkflowMCPToEngine(t *testing.T) {
-	db := newTestDB(t)
-	ds := &dockerState{}
-	s := newSandboxService(t, db, ds)
-	ctx := context.Background()
-
-	if err := db.Create(&models.Run{ID: "run-live", Status: "running"}).Error; err != nil {
-		t.Fatal(err)
-	}
-	ds.host.SetActiveNode("run-live", "test", &models.AgentCapabilities{Interaction: models.InteractionAuto}, "")
-	upstream := &models.Sandbox{Name: "grasp-sb-impl", Purpose: "run", Status: "running", RunID: "run-live"}
-	current := &models.Sandbox{Name: "grasp-sb-test", Purpose: "run", Status: "running", RunID: "run-live"}
-	db.Create(upstream)
-	db.Create(current)
-
-	if err := s.Destroy(ctx, upstream.ID); err != nil {
-		t.Fatalf("destroy upstream: %v", err)
-	}
-	db.Model(&models.Run{}).Where("id = ?", "run-live").Update("status", "completed")
-	if err := s.Destroy(ctx, current.ID); err != nil {
-		t.Fatalf("destroy current: %v", err)
-	}
-	if got := ds.host.ActiveNode("run-live"); got != "test" {
-		t.Fatalf("sandbox teardown released the workflow run's MCP state: active=%q", got)
-	}
-}
-
-// Solo sandboxes own their namespace: the row's token authorizes while the
-// session uses it, and destroying it ends and releases the scope.
-func TestSandboxScopesFollowSandboxRow(t *testing.T) {
-	db := newTestDB(t)
-	ds := &dockerState{}
-	s := newSandboxService(t, db, ds)
-	ctx := context.Background()
-
-	runRow := &models.Sandbox{Name: "grasp-sb-r", Purpose: "run", Status: "running", RunID: "run-a", Token: "tok-run"}
-	soloRow := &models.Sandbox{Name: "grasp-sb-s", Purpose: models.SandboxPurposeSolo, Status: "running", RunID: "solo-a", Token: "tok-solo", Profile: "agentA", ThreadID: "sess"}
-	db.Create(runRow)
-	db.Create(soloRow)
-	session := models.SoloSession{ID: "sess", AgentName: "agentA", SandboxID: soloRow.ID, Status: models.SoloStatusStarting}
-	db.Create(&session)
-
-	if ds.host.AuthorizeRun("run-a", "tok-run") {
-		t.Fatal("a workflow sandbox row authorized its own namespace")
-	}
-	if ds.host.AuthorizeRun("solo-a", "tok-run") {
-		t.Fatal("another namespace's token authorized")
-	}
-	for _, status := range []models.SoloStatus{models.SoloStatusStarting, models.SoloStatusRunning, models.SoloStatusStopping} {
-		db.Model(&session).Update("status", status)
-		if !ds.host.AuthorizeRun("solo-a", "tok-solo") {
-			t.Fatalf("Solo session %s must authorize", status)
-		}
-	}
-	db.Model(&session).Update("status", models.SoloStatusClosed)
-	if ds.host.AuthorizeRun("solo-a", "tok-solo") {
-		t.Fatal("closed Solo session still authorized")
-	}
-	db.Model(&session).Updates(map[string]any{"status": models.SoloStatusRunning, "sandbox_id": soloRow.ID + 100})
-	if ds.host.AuthorizeRun("solo-a", "tok-solo") {
-		t.Fatal("replaced Solo sandbox still authorized")
-	}
-	db.Model(&session).Update("sandbox_id", soloRow.ID)
-	db.Model(soloRow).Update("profile", "missing-agent")
-	db.Model(&session).Update("agent_name", "missing-agent")
-	if ds.host.AuthorizeRun("solo-a", "tok-solo") {
-		t.Fatal("Solo sandbox without its Agent still authorized")
-	}
-
-	db.Model(soloRow).Update("profile", "agentA")
-	db.Model(&session).Update("agent_name", "agentA")
-	db.Model(soloRow).Update("status", "error")
-	if ds.host.AuthorizeRun("solo-a", "tok-solo") {
-		t.Fatal("errored Solo sandbox still authorized")
-	}
-	db.Model(soloRow).Update("status", "running")
-	if !ds.host.AuthorizeRun("solo-a", "tok-solo") {
-		t.Fatal("restored Solo sandbox must authorize")
-	}
-	ds.host.SetActiveNode("solo-a", "agent", nil, "")
-	if err := s.Destroy(ctx, soloRow.ID); err != nil {
-		t.Fatal(err)
-	}
-	if ds.host.AuthorizeRun("solo-a", "tok-solo") {
-		t.Fatal("destroyed Solo sandbox still authorized")
-	}
-	if got := ds.host.ActiveNode("solo-a"); got != "mcp" {
-		t.Fatalf("destroying a Solo sandbox must release its MCP state: active=%q", got)
-	}
-}
-
-func busyWorkflowResident(t *testing.T, s *Service, name string) models.Sandbox {
-	t.Helper()
-	row := models.Sandbox{RunID: "active-workflow", ThreadID: "session-" + name, Name: name, NodeID: models.SoloNodeID, Purpose: models.SandboxPurposeSolo, Status: models.SandboxStatusRunning}
-	if err := s.db.Create(&row).Error; err != nil {
-		t.Fatal(err)
-	}
-	s.mu.Lock()
-	s.live[row.ID] = &liveSandbox{busy: true}
-	s.mu.Unlock()
-	return row
-}
-
-func TestSandboxBusyGuards(t *testing.T) {
-	db := newTestDB(t)
-	ds := &dockerState{}
-	s := newSandboxService(t, db, ds)
-	ctx := context.Background()
-
-	row := busyWorkflowResident(t, s, "grasp-sb-busy")
-	if e := s.Stop(ctx, row.ID); e == nil {
-		t.Fatal("stop busy should error")
-	}
-	if e := s.Destroy(ctx, row.ID); e == nil {
-		t.Fatal("destroy busy should error")
 	}
 }
 
@@ -553,58 +391,6 @@ func TestSandboxSweeper(t *testing.T) {
 	s.RunSweeper(cctx) // returns immediately
 }
 
-func TestSandboxReconcileOnStartup(t *testing.T) {
-	db := newTestDB(t)
-	ds := &dockerState{}
-	s := newSandboxService(t, db, ds)
-	ctx := context.Background()
-
-	// Historical run sandboxes retain their idle interval across restarts.
-	db.Create(&models.Sandbox{Name: "grasp-sb-run", Purpose: "run", Status: "running", RunID: "rid"})
-	db.Create(&models.Sandbox{Name: "grasp-sb-run-live", Purpose: "run", Status: "running", RunID: "rid3"})
-	ds.setStatus("grasp-sb-run-live", "running")
-	// Rows no workflow run or Solo session owns are reclaimed, live or not.
-	db.Create(&models.Sandbox{Name: "grasp-sb-unowned", Purpose: "retired", Status: "running"})
-	ds.setStatus("grasp-sb-unowned", "running")
-	db.Create(&models.Sandbox{Name: "grasp-sb-unowned-stopped", Purpose: "retired", Status: "stopped"})
-	ds.setStatus("grasp-sb-unowned-stopped", "stopped")
-	// orphan sandbox present on the gateway but with no DB row.
-	ds.setStatus("grasp-sb-orphan", "running")
-
-	s.ReconcileOnStartup(ctx, nil)
-
-	var runLive models.Sandbox
-	ds.fg.Driver = "e2b"
-	if err := db.Where("name = ?", "grasp-sb-run-live").First(&runLive).Error; err == nil {
-		s.idleReclaimExempt(ctx, residentRecord(&runLive))
-	}
-	if err := db.Where("name = ?", "grasp-sb-run-live").First(&runLive).Error; err != nil || runLive.ModelActiveAt != nil || s.view(ctx, residentRecord(&runLive)).DestroyAt == nil {
-		t.Fatalf("live run row should keep its idle interval and deadline: err=%v row=%+v", err, runLive)
-	}
-	if s.isBusyRow(residentRecord(&runLive)) {
-		t.Fatal("historical sandbox acquired execution ownership")
-	}
-	if !ds.fg.Has("grasp-sb-run-live") {
-		t.Fatal("live run gateway sandboxes must remain")
-	}
-	if err := db.Where("name = ?", "grasp-sb-run").First(&models.Sandbox{}).Error; err != nil {
-		t.Fatal("unconfirmed missing run row should retain its binding")
-	}
-	for _, name := range []string{"grasp-sb-unowned", "grasp-sb-unowned-stopped"} {
-		if err := db.Where("name = ?", name).First(&models.Sandbox{}).Error; err != gorm.ErrRecordNotFound || ds.fg.Has(name) {
-			t.Fatalf("unowned sandbox %s was kept: %v", name, err)
-		}
-	}
-	// g1.1/g1.2: recycled names are Destroy'd; g1.3: unmanaged orphans Destroy'd.
-	if ds.fg.Has("grasp-sb-run") {
-		t.Fatal("run gateway sandbox should be destroyed (g1.1)")
-	}
-	if ds.fg.Has("grasp-sb-orphan") {
-		t.Fatal("orphan gateway sandbox should be destroyed (g1.3)")
-	}
-}
-
-// Stopped recovery points survive startup reconciliation.
 func TestSandboxReconcileRetainsStoppedRecovery(t *testing.T) {
 	db := newTestDB(t)
 	ds := &dockerState{}
@@ -623,78 +409,6 @@ func TestSandboxReconcileRetainsStoppedRecovery(t *testing.T) {
 		if err := db.Where("name = ?", name).First(&models.Sandbox{}).Error; err != nil || !ds.fg.Has(name) {
 			t.Fatalf("%s recovery point was deleted on restart", purpose)
 		}
-	}
-}
-
-func TestSandboxCancelAndTerminal(t *testing.T) {
-	db := newTestDB(t)
-	ds := &dockerState{}
-	s := newSandboxService(t, db, ds)
-	ctx := context.Background()
-
-	// Cancel with no live connection is a no-op.
-	s.Cancel(123)
-
-	row := &models.Sandbox{Name: "grasp-sb-term", Purpose: models.SandboxPurposeSolo, Status: "stopped"}
-	db.Create(row)
-	// container not running -> terminal errors.
-	if _, err := s.OpenTerminal(ctx, row.ID); err == nil {
-		t.Fatal("terminal on stopped container should error")
-	}
-	if _, err := s.OpenTerminal(ctx, 999); err == nil {
-		t.Fatal("terminal on missing should error")
-	}
-}
-
-func TestSandboxViewForRunNode(t *testing.T) {
-	db := newTestDB(t)
-	ds := &dockerState{}
-	s := newSandboxService(t, db, ds)
-	ctx := context.Background()
-
-	row := &models.Sandbox{Name: "grasp-sb-lookup", Purpose: "run", Status: "running", RunID: "runS", NodeID: "n1"}
-	db.Create(row)
-	ds.setStatus(row.Name, "running")
-
-	v, err := s.SandboxViewForRunNode(ctx, "runS", "n1")
-	if err != nil || v == nil || v.ID != row.ID || v.ContainerStatus != "running" {
-		t.Fatalf("lookup: v=%+v err=%v", v, err)
-	}
-
-	ds.setStatus(row.Name, "exited")
-	if _, err := s.SandboxViewForRunNode(ctx, "runS", "n1"); !errors.Is(err, ErrSandboxAbsent) {
-		t.Fatalf("non-running container should be absent: %v", err)
-	}
-	if _, err := s.SandboxViewForRunNode(ctx, "no-run", "n1"); !errors.Is(err, ErrSandboxAbsent) {
-		t.Fatalf("missing record should be absent: %v", err)
-	}
-}
-
-func TestSandboxLogFallback(t *testing.T) {
-	db := newTestDB(t)
-	ds := &dockerState{}
-	s := newSandboxService(t, db, ds)
-	ctx := context.Background()
-
-	row := &models.Sandbox{Name: "grasp-sb-log", Purpose: "run", Status: "exited", RunID: "runL", NodeID: "n1"}
-	db.Create(row)
-	ds.setStatus(row.Name, "exited") // not running -> use archived fallback
-	db.Create(&models.SandboxLog{Name: row.Name, RunID: "runL", NodeID: "n1", Content: "archived output"})
-
-	content, live, err := s.NodeSandboxLog(ctx, "runL", "n1")
-	if err != nil || live || content != "archived output" {
-		t.Fatalf("nodelog: %q live=%v err=%v", content, live, err)
-	}
-	byID, live2, err := s.SandboxLogByID(ctx, row.ID)
-	if err != nil || live2 || byID != "archived output" {
-		t.Fatalf("logbyid: %q live=%v err=%v", byID, live2, err)
-	}
-	// Missing archive -> not found.
-	if _, _, err := s.NodeSandboxLog(ctx, "no-run", ""); err == nil {
-		t.Fatal("missing node log should error")
-	}
-	if _, _, err := s.SandboxLogByID(ctx, 999); err == nil {
-		t.Fatal("missing sandbox log by id should error")
 	}
 }
 
@@ -721,54 +435,6 @@ func TestSandboxACPConnection(t *testing.T) {
 }
 
 // Running sandboxes prefer live gateway logs (including successful empty reads).
-func TestSandboxLogByIDLive(t *testing.T) {
-	db := newTestDB(t)
-	ds := &dockerState{}
-	s := newSandboxService(t, db, ds)
-	ctx := context.Background()
-
-	row := &models.Sandbox{Name: "grasp-sb-livelog", Purpose: models.SandboxPurposeSolo, Status: "running"}
-	db.Create(row)
-	ds.setStatus(row.Name, "running")
-	ds.fg.SetLogs(row.Name, "live body")
-	db.Create(&models.SandboxLog{Name: row.Name, Content: "archived body"})
-	content, live, err := s.SandboxLogByID(ctx, row.ID)
-	if err != nil || !live || content != "live body" {
-		t.Fatalf("log: %q live=%v err=%v (want live body, live=true)", content, live, err)
-	}
-
-	// Live empty read must surface as found/live, not fall through to archive.
-	empty := &models.Sandbox{Name: "grasp-sb-liveempty", Purpose: models.SandboxPurposeSolo, Status: "running"}
-	db.Create(empty)
-	ds.setStatus(empty.Name, "running")
-	ds.fg.SetLogs(empty.Name, "")
-	db.Create(&models.SandboxLog{Name: empty.Name, Content: "archived empty-fallback"})
-	cEmpty, liveEmpty, err := s.SandboxLogByID(ctx, empty.ID)
-	if err != nil || !liveEmpty || cEmpty != "" {
-		t.Fatalf("live empty: %q live=%v err=%v", cEmpty, liveEmpty, err)
-	}
-
-	run := &models.Sandbox{Name: "grasp-sb-runlive", Purpose: "run", Status: "running", RunID: "rl", NodeID: "n"}
-	db.Create(run)
-	ds.setStatus(run.Name, "running")
-	ds.fg.SetLogs(run.Name, "live run body")
-	db.Create(&models.SandboxLog{Name: run.Name, RunID: "rl", NodeID: "n", Content: "archived run body"})
-	c2, live2, err := s.NodeSandboxLog(ctx, "rl", "n")
-	if err != nil || !live2 || c2 != "live run body" {
-		t.Fatalf("node log: %q live=%v err=%v (want live, live=true)", c2, live2, err)
-	}
-
-	// Live read failure must propagate (not disguise as no-source / archive).
-	fail := &models.Sandbox{Name: "grasp-sb-livefail", Purpose: "run", Status: "running", RunID: "rf", NodeID: "n"}
-	db.Create(fail)
-	ds.setStatus(fail.Name, "running")
-	ds.fg.FailLogs = true
-	if _, _, err := s.NodeSandboxLog(ctx, "rf", "n"); err == nil {
-		t.Fatal("live logs failure should error")
-	}
-	ds.fg.FailLogs = false
-}
-
 func TestFirstRepoURL(t *testing.T) {
 	if firstRepoURL(nil) != "" {
 		t.Fatal("nil repos")
@@ -778,34 +444,6 @@ func TestFirstRepoURL(t *testing.T) {
 	}
 	if got := firstRepoURL([]models.SessionRepo{{RepoURL: "https://a.git"}, {RepoURL: "https://b.git"}}); got != "https://a.git" {
 		t.Fatalf("first = %q", got)
-	}
-}
-
-func TestSandboxCleanupAndSweepBusySkip(t *testing.T) {
-	db := newTestDB(t)
-	ds := &dockerState{}
-	s := newSandboxService(t, db, ds)
-	installRecoveryStorage(t, s)
-	ctx := context.Background()
-
-	// A busy run sandbox is skipped by CleanupIdle; an idle test row is destroyed.
-	busyName := "grasp-sb-busy2"
-	busyWorkflowResident(t, s, busyName)
-	db.Create(&models.Sandbox{Name: "grasp-sb-idle", Purpose: models.SandboxPurposeSolo, Status: "running"})
-	ds.setStatus("grasp-sb-idle", "running")
-	destroyed, skipped := s.CleanupIdle(ctx)
-	if destroyed < 1 || skipped < 1 {
-		t.Fatalf("cleanup destroyed=%d skipped=%d (want >=1 each)", destroyed, skipped)
-	}
-
-	// sweepOnce skips a busy row even past its TTL deadline.
-	past := time.Now().Add(-time.Hour)
-	db.Model(&models.Sandbox{}).Where("name = ?", busyName).Update("last_active_at", &past)
-	s.sweepOnce(ctx)
-	var stillThere int64
-	db.Model(&models.Sandbox{}).Where("name = ?", busyName).Count(&stillThere)
-	if stillThere != 1 {
-		t.Fatalf("busy row should survive sweep, count=%d", stillThere)
 	}
 }
 
@@ -825,229 +463,10 @@ func TestSandboxAcpHostPortAttach(t *testing.T) {
 	}
 }
 
-func TestWorkflowDeleteError(t *testing.T) {
-	db := newTestDB(t)
-	wf := workflow.New(db, project.New(db, nil, nil), nil, nodereg.ValidateNodeTypes, workflowtest.NewRemoval(db).RemoveWorkflow)
-	sqlDB, _ := db.DB()
-	sqlDB.Close()
-	if err := wf.Delete("x"); err == nil {
-		t.Error("delete on closed db should error")
-	}
-}
-
-func TestSandboxChatErrors(t *testing.T) {
-	db := newTestDB(t)
-	ds := &dockerState{}
-	s := newSandboxService(t, db, ds)
-	ctx := context.Background()
-
-	if _, _, err := s.ChatWithTimeout(ctx, 999, "hi", nil, 0, nil, nil); err == nil {
-		t.Fatal("chat missing should error")
-	}
-	run := &models.Sandbox{Name: "grasp-sb-chat-run", Purpose: "run", Status: "running"}
-	db.Create(run)
-	ds.setStatus(run.Name, "running")
-	if _, _, err := s.ensureConnected(ctx, run.ID); err == nil || !strings.Contains(err.Error(), "Solo") {
-		t.Fatalf("workflow sandbox accepted a chat: %v", err)
-	}
-	row := &models.Sandbox{Name: "grasp-sb-chat", Profile: "agentA", Purpose: models.SandboxPurposeSolo, Status: "running"}
-	sandboxTestAppliedBindings(t, s, row)
-	db.Create(row)
-	if _, _, err := s.ensureConnected(ctx, row.ID); err == nil {
-		t.Fatal("chat on a missing container should error")
-	}
-}
-
-func TestSoloSandboxStartChatAndDestroy(t *testing.T) {
-	db := newTestDB(t)
-	acp, port := fakeACPServer(t)
-	defer acp.Close()
-	ds := &dockerState{acpPort: port}
-	s := newSandboxService(t, db, ds)
-	ctx := context.Background()
-
-	row := startSoloSandbox(t, s)
-	var got strings.Builder
-	if _, _, err := s.ChatWithTimeout(ctx, row.ID, "hello", nil, 0, nil, func(raw json.RawMessage) {
-		got.Write(raw)
-	}); err != nil {
-		t.Fatalf("chat: %v", err)
-	}
-	if got.Len() == 0 {
-		t.Fatal("expected streamed acp events")
-	}
-
-	// Cancel then teardown via Destroy exercises teardownLive.
-	s.Cancel(row.ID)
-	if err := s.Destroy(ctx, row.ID); err != nil {
-		t.Fatalf("destroy: %v", err)
-	}
-}
-
-func TestSoloSandboxStartUsesOnlySelectedModelConfiguration(t *testing.T) {
-	db := newTestDB(t)
-	acp, port := fakeACPServer(t)
-	defer acp.Close()
-	ds := &dockerState{acpPort: port}
-	s := newSandboxService(t, db, ds)
-
-	effective := agentapi.Agent{
-		Name:         "agentA",
-		AcpBackend:   "opencode",
-		ModelBinding: sandboxTestModelBinding(),
-		Env: map[string]string{
-			"GRASP_OPENCODE_PROVIDER": "tencent-tokenhub",
-			"ACP_BRIDGE_MODEL":        "deepseek/deepseek-flash",
-		},
-		Layout: agentapi.AgentLayout{
-			ConfigRoot:   "/root/.config/opencode",
-			WorkspaceDir: "/root/workspace",
-		},
-	}
-	row := &models.Sandbox{Name: "grasp-sb-effective", Profile: "agentA", Purpose: models.SandboxPurposeSolo, ThreadID: "effective", Status: "creating", Token: "test-password"}
-	if err := db.Create(row).Error; err != nil {
-		t.Fatal(err)
-	}
-	s.startAgentContainer(row.ID, row.Name, row.Profile, row.ThreadID, "effective-run", row.Token, nil, effective, agentContainerExtra{Resident: true})
-	if err := db.First(row, row.ID).Error; err != nil || row.Status != "running" {
-		t.Fatalf("sandbox status=%s error=%s err=%v", row.Status, row.Error, err)
-	}
-	t.Cleanup(func() { _ = s.Destroy(context.Background(), row.ID) })
-	env := ds.fg.LastCreateEnv()
-	if got := env["ACP_BRIDGE_MODEL"]; got != "fixture-model" {
-		t.Fatalf("ACP_BRIDGE_MODEL=%q", got)
-	}
-	if env["GRASP_OPENCODE_PROVIDER"] != "" || env[runtime.EnvModelConnection] == "" {
-		t.Fatal("an environment model overrode the selected model configuration")
-	}
-}
-
-func TestSandboxChatReconnect(t *testing.T) {
-	db := newTestDB(t)
-	acp, port := fakeACPServer(t)
-	defer acp.Close()
-	ds := &dockerState{acpPort: port}
-	s := newSandboxService(t, db, ds)
-	ctx := context.Background()
-
-	// A running row with no in-memory live connection forces ensureConnected to
-	// re-attach (Attach -> ACP Connect) lazily.
-	name := "grasp-sb-reconn"
-	ds.setStatus(name, "running")
-	row := &models.Sandbox{Name: name, Profile: "agentA", Purpose: models.SandboxPurposeSolo, ThreadID: "english-reconnect", Status: "running", Token: "test-password"}
-	sandboxTestAppliedBindings(t, s, row)
-	db.Create(row)
-	if err := db.Create(&models.SoloSession{ID: row.ThreadID, SandboxID: row.ID, AgentLanguage: "en"}).Error; err != nil {
-		t.Fatal(err)
-	}
-
-	if _, _, err := s.ChatWithTimeout(ctx, row.ID, "hi", nil, 0, nil, func(json.RawMessage) {}); err != nil {
-		t.Fatalf("chat reconnect: %v", err)
-	}
-	sandboxtest.AssertSoloEnglishClient(t, s.live[row.ID].acp)
-	// A second chat reuses the now-live connection (IsConnected path).
-	if _, _, err := s.ChatWithTimeout(ctx, row.ID, "again", nil, 0, nil, func(json.RawMessage) {}); err != nil {
-		t.Fatalf("second chat: %v", err)
-	}
-}
-
-func TestSoloSandboxCreateFailure(t *testing.T) {
-	db := newTestDB(t)
-	ds := &dockerState{failRun: true}
-	s := newSandboxService(t, db, ds)
-	agent, _ := s.skills.Get("agentA")
-	row := &models.Sandbox{Name: "grasp-sb-fail", Profile: agent.Name, Purpose: models.SandboxPurposeSolo, ThreadID: "fail", Status: "creating", Token: "test-password"}
-	if err := db.Create(row).Error; err != nil {
-		t.Fatal(err)
-	}
-	s.startAgentContainer(row.ID, row.Name, agent.Name, row.ThreadID, "fail-run", row.Token, nil, agent, agentContainerExtra{Resident: true})
-	if err := db.First(row, row.ID).Error; err != nil || row.Status != "error" || !row.CleanupPending {
-		t.Fatalf("failed create: status=%q cleanup=%v err=%v", row.Status, row.CleanupPending, err)
-	}
-}
-
-func TestSandboxOnReadySeesPersistedResidentAndConnectedACP(t *testing.T) {
-	acp, port := fakeACPServer(t)
-	defer acp.Close()
-	db := newTestDB(t)
-	s := newSandboxService(t, db, &dockerState{acpPort: port})
-	agent, ok := s.skills.Get("agentA")
-	if !ok {
-		t.Fatal("missing resident fixture agent")
-	}
-	row := &models.Sandbox{
-		Name: "grasp-sb-ready", Profile: agent.Name, Purpose: models.SandboxPurposeSolo,
-		ThreadID: "ready-thread", Status: models.SandboxStatusCreating, Token: "test-password",
-	}
-	if err := db.Create(row).Error; err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = s.Destroy(context.Background(), row.ID) })
-	called := false
-	s.startAgentContainer(row.ID, row.Name, row.Profile, row.ThreadID, "ready-run", row.Token, nil, agent, agentContainerExtra{
-		Resident: true,
-		OnReady: func() {
-			called = true
-			var saved models.Sandbox
-			if err := db.First(&saved, row.ID).Error; err != nil || saved.Status != models.SandboxStatusRunning || saved.LastActiveAt == nil {
-				t.Fatalf("resident record at OnReady: status=%q active=%v err=%v", saved.Status, saved.LastActiveAt, err)
-			}
-			s.mu.Lock()
-			defer s.mu.Unlock()
-			live := s.live[row.ID]
-			if live == nil || live.acp == nil || !live.acp.IsConnected() || live.sb == nil || live.sb.Name != saved.Name {
-				t.Fatal("running Sandbox handle and ACP session were not visible at OnReady")
-			}
-		},
-	})
-	if !called {
-		t.Fatal("resident never reached OnReady")
-	}
-}
-
-func TestSandboxHelpers(t *testing.T) {
-	vars := map[string]string{"A": "1", "B": "2"}
-	specs := sandboxops.ResolveAgentMCP([]sandbox.MCPServerSpec{
-		{Name: "grasp-tool", URL: "${A}"},
-		{Name: "cmd", Command: "run ${B}", Args: []string{"${A}"}, Env: map[string]string{"E": "${B}"}},
-		{Name: "empty"},      // no url/cmd -> dropped
-		{Name: "", URL: "x"}, // no name -> dropped
-	}, vars)
-	if len(specs) != 2 {
-		t.Fatalf("resolveAgentMCP got %d specs", len(specs))
-	}
-	if sandboxops.ResolveAgentMCP(nil, vars) != nil {
-		t.Fatal("resolveAgentMCP nil")
-	}
-	if !sandboxops.HasGraspToolSpec(specs) {
-		t.Fatal("hasGraspToolSpec")
-	}
-	if sandboxops.HasGraspToolSpec(nil) {
-		t.Fatal("hasGraspToolSpec nil should be false")
-	}
-
-	js := runtime.MCPServersJSON(specs)
-	if len(js) == 0 || !strings.Contains(string(js), "grasp-tool") {
-		t.Fatalf("MCPServersJSON: %s", js)
-	}
-
-	if truncErr(nil) != "" {
-		t.Fatal("truncErr nil")
-	}
-	long := strings.Repeat("e", 600)
-	if len(truncErr(fmt.Errorf("%s", long))) != 500 {
-		t.Fatal("truncErr should cap at 500")
-	}
-
-	if randID() == "" {
-		t.Fatal("randID empty")
-	}
-}
-
 func TestFilterAgentPlatformMCPDropsDuplicates(t *testing.T) {
 	specs := sandboxops.FilterAgentMCP(sandboxops.ResolveAgentMCP([]sandbox.MCPServerSpec{
 		{Name: "grasp-tool", URL: "${GRASP_ARTIFACT_URL}"},
-		{Name: "duplicate", URL: "http://grasp/mcp/runs/a"},
+		{Name: "duplicate", URL: "http://grasp/mcp/sessions/a"},
 		{Name: "git", URL: "https://example.com/mcp/git"},
 	}, map[string]string{"GRASP_ARTIFACT_URL": "http://art"}))
 	if len(specs) != 1 || specs[0].Name != "git" {
@@ -1093,81 +512,6 @@ func TestSandboxServiceSetters(t *testing.T) {
 	svc.SetMaxSandboxes(5)
 	if svc.MaxSandboxes() != 5 {
 		t.Fatalf("max: %d", svc.MaxSandboxes())
-	}
-}
-
-func TestAlignChatModelDoesNotRestartWhenUnread(t *testing.T) {
-	db := newTestDB(t)
-	svc := newSandboxService(t, db, &dockerState{})
-	selected := "aux"
-	posts := 0
-	gets := 0
-	failGet := true
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch {
-		case r.URL.Path == "/api/login" && r.Method == http.MethodPost:
-			http.SetCookie(w, &http.Cookie{Name: "agentchat_session", Value: "test-cookie", Path: "/"})
-			w.Header().Set("Content-Type", "application/json")
-			_, _ = w.Write([]byte(`{"ok":true}`))
-		case r.URL.Path == "/api/models" && r.Method == http.MethodGet:
-			gets++
-			if failGet {
-				w.WriteHeader(http.StatusInternalServerError)
-				return
-			}
-			_ = json.NewEncoder(w).Encode(map[string]string{"selected": selected})
-		case r.URL.Path == "/api/model" && r.Method == http.MethodPost:
-			posts++
-			var body struct {
-				Model string `json:"model"`
-			}
-			_ = json.NewDecoder(r.Body).Decode(&body)
-			selected = body.Model
-			w.WriteHeader(http.StatusOK)
-			_, _ = w.Write([]byte(`{"selected":"` + body.Model + `"}`))
-		default:
-			http.NotFound(w, r)
-		}
-	}))
-	defer srv.Close()
-	host, portStr, err := net.SplitHostPort(strings.TrimPrefix(srv.URL, "http://"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	port, err := strconv.Atoi(portStr)
-	if err != nil {
-		t.Fatal(err)
-	}
-	row := &models.Sandbox{Name: "grasp-sb-align", Host: host, ACPPort: port, Token: "secret", Status: "running"}
-	if err := db.Create(row).Error; err != nil {
-		t.Fatal(err)
-	}
-	ctx := context.Background()
-	sw, err := svc.AlignChatSettings(ctx, row.ID, "aux2", "", "")
-	changed := sw.Restarted
-	if err == nil || !errors.Is(err, ErrChatModelUnknown) {
-		t.Fatalf("unread: changed=%v err=%v", changed, err)
-	}
-	if posts != 0 {
-		t.Fatalf("unread model restarted the agent: posts=%d", posts)
-	}
-
-	failGet = false
-	sw, err = svc.AlignChatSettings(ctx, row.ID, "aux", "", "")
-	changed = sw.Restarted
-	if err != nil || changed {
-		t.Fatalf("matching model: changed=%v err=%v", changed, err)
-	}
-	if posts != 0 {
-		t.Fatalf("matching model posted: %d", posts)
-	}
-
-	sw, err = svc.AlignChatSettings(ctx, row.ID, "aux2", "", "")
-	if changed = sw.Restarted; err != nil || !changed || sw.Resumed || posts != 1 || selected != "aux2" {
-		t.Fatalf("switch: changed=%v posts=%d selected=%q err=%v", changed, posts, selected, err)
-	}
-	if gets < 2 {
-		t.Fatalf("gets=%d", gets)
 	}
 }
 

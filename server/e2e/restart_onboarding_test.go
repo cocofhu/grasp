@@ -18,10 +18,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/lifecycle/lifecycletest"
 
-	"github.com/cocofhu/grasp/internal/nodereg"
 	"github.com/cocofhu/grasp/internal/onboarding"
-	"github.com/cocofhu/grasp/internal/workflow"
-	"github.com/cocofhu/grasp/internal/workflow/workflowtest"
 
 	"github.com/cocofhu/grasp/internal/agentcatalog/agentcatalogtest"
 	"github.com/cocofhu/grasp/internal/crypto"
@@ -30,7 +27,6 @@ import (
 	"github.com/cocofhu/grasp/internal/modelconfig"
 	modelconfighttp "github.com/cocofhu/grasp/internal/modelconfig/httpapi"
 	"github.com/cocofhu/grasp/internal/modelrouting"
-	"github.com/cocofhu/grasp/internal/project"
 	"github.com/gin-gonic/gin"
 )
 
@@ -64,7 +60,6 @@ func TestRestartReattachOnboardingContract(t *testing.T) {
 	credentials := lifecycletest.NewCredentialService(db, modelconfig.DeleteConnectionsForCredential)
 	connections := modelconfig.NewConnections(db)
 	configurations := modelconfig.NewConfigurations(db)
-	workflows := workflow.New(db, project.New(db, nil, nil), nil, nodereg.ValidateNodeTypes, workflowtest.NewRemoval(db).RemoveWorkflow)
 	agents.SetModelBindingResolver(func(backend string, binding *modelrouting.Binding) error {
 		_, err := connections.Resolve(backend, *binding)
 		return err
@@ -75,7 +70,7 @@ func TestRestartReattachOnboardingContract(t *testing.T) {
 		Credentials:         credentials,
 		ModelConnections:    connections,
 		ModelConfigurations: configurations,
-		Onboarding:          onboarding.New(agents, shared, workflows, workflows, onboarding.NewModelSelection(configurations, connections.Resolve), nil),
+		Onboarding:          onboarding.New(agents, shared, onboarding.NewModelSelection(configurations, connections.Resolve)),
 	}
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
@@ -94,7 +89,7 @@ func TestRestartReattachOnboardingContract(t *testing.T) {
 	if old.Code != http.StatusBadRequest || !strings.Contains(old.Body.String(), "modelConfigurationId is required") {
 		t.Fatalf("old bootstrap request was not rejected: %d", old.Code)
 	}
-	if len(agents.List()) != 0 || len(workflows.List()) != 0 {
+	if len(agents.List()) != 0 {
 		t.Fatal("rejected bootstrap created partial resources")
 	}
 
@@ -184,11 +179,5 @@ func TestRestartReattachOnboardingContract(t *testing.T) {
 		if err != nil || bytes.Contains(encoded, []byte(secret)) {
 			t.Fatal("saved model, Agent or resolved JSON exposed the model secret")
 		}
-		if name == "Implement" && (agent.Capabilities == nil || agent.Capabilities.Interaction != "auto") {
-			t.Fatal("Implement is not an automatic agent")
-		}
-	}
-	if len(workflows.List()) != 1 {
-		t.Fatal("onboarding did not create the default workflow")
 	}
 }

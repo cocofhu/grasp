@@ -48,7 +48,7 @@ type ChatHTTPError struct {
 func (e *ChatHTTPError) Error() string { return fmt.Sprintf("%s: status %d", e.op, e.StatusCode) }
 
 func GetChatModelSettings(ctx context.Context, host string, port int, password string) (ChatModelSettings, error) {
-	resp, err := chatRequest(ctx, http.MethodGet, host, port, password, "/api/models?chat="+defaultChatID, nil)
+	resp, err := chatRequest(ctx, http.MethodGet, host, port, password, chatURL("/api/models", chatID(ctx, defaultChatID)), nil)
 	if err != nil {
 		return ChatModelSettings{}, err
 	}
@@ -72,7 +72,7 @@ func GetChatModelSettings(ctx context.Context, host string, port int, password s
 	return settings, nil
 }
 
-// SetChatModel selects the default chat's model and restarts that chat's
+// SetChatModel selects the scoped chat's model and restarts that chat's
 // coding agent. Empty restores the primary model. The caller must not invoke
 // this while a turn is still generating. resumed reports that the restarted
 // agent continues its native conversation.
@@ -98,7 +98,7 @@ func setChatSettings(ctx context.Context, host string, port int, password string
 	if err != nil {
 		return false, err
 	}
-	resp, err := chatRequestTimeout(ctx, http.MethodPost, host, port, password, "/api/model?chat="+defaultChatID, body, chatModelTimeout)
+	resp, err := chatRequestTimeout(ctx, http.MethodPost, host, port, password, chatURL("/api/model", chatID(ctx, defaultChatID)), body, chatModelTimeout)
 	if err != nil {
 		return false, err
 	}

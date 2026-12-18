@@ -13,9 +13,7 @@ import (
 // Enabled is the contribution of the workspace changes feature plugin.
 type Enabled struct{}
 
-// Feature is provided by the workspace changes plugin. Without it the server
-// records no turn snapshots and the change views report the feature as
-// unavailable; the owned tables and owner cleanup stay in place.
+// Feature enables directory snapshots. No actor or turn is inferred from a Git diff.
 var Feature = plugin.NewSlot[Enabled]("workspace changes")
 
 // OwnerKind identifies which lifetime a workspace change belongs to.
@@ -23,17 +21,14 @@ var Feature = plugin.NewSlot[Enabled]("workspace changes")
 //grasp:enum
 type OwnerKind string
 
-const (
-	RunOwner  OwnerKind = "run"
-	SoloOwner OwnerKind = "solo"
-)
+const SpaceOwner OwnerKind = "space"
 
 // Scope describes the owner and repositories of a captured workspace.
 type Scope struct {
-	Kind                       OwnerKind
-	OwnerID, Workspace, NodeID string
-	Generation, Iteration      int
-	Repos                      []Repo
+	Kind                          OwnerKind
+	OwnerID, SessionID, Workspace string
+	Generation                    int
+	Repos                         []Repo
 }
 
 type Repo struct {
@@ -51,20 +46,15 @@ type Tree struct {
 }
 
 type Reader interface {
-	List(ctx context.Context, scope Scope, workspace, turnID string, turn bool) (View, error)
+	List(ctx context.Context, scope Scope, workspace string) (View, error)
 	File(ctx context.Context, kind OwnerKind, ownerID, snapshotID, fileID string) (File, error)
 }
 
 // Capture is bound to a single workspace by the caller's adapter.
 type Capture interface {
 	Initialize(ctx context.Context, scope Scope)
-	Begin(ctx context.Context, scope Scope) Trees
-	Finish(ctx context.Context, scope Scope, turnID string, before Trees, interrupted bool)
+	Finish(ctx context.Context, scope Scope)
 	Refresh(ctx context.Context, scope Scope) error
-}
-
-type OwnerDeleter interface {
-	DeleteOwner(ctx context.Context, kind OwnerKind, ownerID string) error
 }
 
 // ErrUnavailable describes a workspace that cannot currently be refreshed.
@@ -82,16 +72,9 @@ const (
 	ViewReady          ViewStatus = "ready"
 )
 
-type Workspace struct {
-	ID         string    `json:"id"`
-	NodeID     string    `json:"nodeId,omitempty"`
-	CapturedAt time.Time `json:"capturedAt"`
-}
-
 type View struct {
-	Status     ViewStatus  `json:"status"`
-	Snapshot   *Snapshot   `json:"snapshot,omitempty"`
-	Workspaces []Workspace `json:"workspaces,omitempty"`
+	Status   ViewStatus `json:"status"`
+	Snapshot *Snapshot  `json:"snapshot,omitempty"`
 }
 
 type File struct {
@@ -101,14 +84,10 @@ type File struct {
 }
 
 type Snapshot struct {
-	ID          string           `json:"id"`
-	Workspace   string           `json:"workspace"`
-	NodeID      string           `json:"nodeId,omitempty"`
-	Iteration   int              `json:"iteration,omitempty"`
-	TurnID      string           `json:"turnId,omitempty"`
-	Interrupted bool             `json:"interrupted,omitempty"`
-	CapturedAt  time.Time        `json:"capturedAt"`
-	Repos       []RepositoryDiff `json:"repos"`
+	ID         string           `json:"id"`
+	Workspace  string           `json:"workspace"`
+	CapturedAt time.Time        `json:"capturedAt"`
+	Repos      []RepositoryDiff `json:"repos"`
 }
 
 type RepositoryDiff struct {

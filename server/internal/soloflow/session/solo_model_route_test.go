@@ -4,8 +4,6 @@ import (
 	"context"
 	"errors"
 	"reflect"
-	"strings"
-	"sync"
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/visitmodel"
@@ -50,8 +48,6 @@ func TestSoloRouteSettingsNotifyViewersWithoutApplyingTheNextTurn(t *testing.T) 
 		t.Fatal(err)
 	}
 	solo := NewSoloService(db, nil, base.agents, project.New(db, nil, nil))
-	aligner := &recordAligner{}
-	solo.SetModelAlignerForTest(aligner)
 	row := models.SoloSession{
 		ID: "notified-settings", UserID: "alice", AgentName: "agentA", Status: models.SoloStatusRunning,
 		InitialConfigurationID: "sandbox-fixture", CurrentConfigurationID: "sandbox-fixture", AppliedConfigurationID: "sandbox-fixture",
@@ -100,7 +96,7 @@ func TestSoloRouteSettingsNotifyViewersWithoutApplyingTheNextTurn(t *testing.T) 
 	}
 	expectSelection(other.ID, aux, "codex", high, "model", []string{"low", "high"})
 	current, _ := solo.Require(row.ID, "alice")
-	if current.AppliedConfigurationID != row.AppliedConfigurationID || current.AppliedModelID != row.AppliedModelID || current.AppliedReasoningEffort != "" || aligner.count() != 0 {
+	if current.AppliedConfigurationID != row.AppliedConfigurationID || current.AppliedModelID != row.AppliedModelID || current.AppliedReasoningEffort != "" {
 		t.Fatal("announcing the selection changed the applied route before the next turn")
 	}
 	if err := db.Model(&row).Updates(map[string]any{"applied_configuration_id": other.ID, "applied_model_id": aux}).Error; err != nil {
@@ -196,24 +192,13 @@ func TestSoloGroupQualifiedSelectionKeepsDefaultAndChoosesItsTool(t *testing.T) 
 	if err != nil || view.CurrentConfigurationID != other.ID || view.CurrentModelID != "aux" {
 		t.Fatalf("model-only selection lost group: %+v %v", view, err)
 	}
-	aligner := &recordAligner{}
-	solo.SetModelAlignerForTest(aligner)
-	current, _ := solo.Require(row.ID, "alice")
-	changed, err := solo.alignSessionModel(ctx, solo.newChat(row.ID, false), 0, current)
-	if err != nil || !changed || aligner.count() != 1 {
-		t.Fatalf("group-qualified alignment: changed=%v calls=%d err=%v", changed, aligner.count(), err)
-	}
-	current, _ = solo.Require(row.ID, "alice")
-	if current.AppliedConfigurationID != other.ID || current.AppliedModelID != "aux" || !current.ModelContextPending {
-		t.Fatalf("applied group/history flag not persisted: %+v", current)
-	}
 	if err := db.Model(&other).Update("state", "disabled").Error; err != nil {
 		t.Fatal(err)
 	}
 	if _, err := solo.SetCurrentModelSettings(ctx, row.ID, "alice", new(""), nil, nil); err == nil {
 		t.Fatal("disabled selected group was accepted")
 	}
-	current, _ = solo.Require(row.ID, "alice")
+	current, _ := solo.Require(row.ID, "alice")
 	if current.CurrentConfigurationID != other.ID {
 		t.Fatal("disabled group silently fell back to another account")
 	}
@@ -233,69 +218,6 @@ func TestSoloGroupQualifiedSelectionKeepsDefaultAndChoosesItsTool(t *testing.T) 
 	view, err = solo.SetCurrentModelRouteSettings(ctx, row.ID, "alice", &defaultGroup, &primary, nil, nil)
 	if err != nil || view.CurrentConfigurationID != "sandbox-fixture" || view.Backend != "cursor" {
 		t.Fatalf("explicit default: %+v %v", view, err)
-	}
-}
-
-func TestSoloHistoryReadFailureBlocksFreshModelUntilContextCanBeLoaded(t *testing.T) {
-	acp, port := fakeACPServer(t)
-	defer acp.Close()
-	solo, _, _, db := newSoloFixture(t, port, 3)
-	insertSoloModelConfig(t, db)
-	ctx := context.Background()
-	view, err := solo.Create(ctx, "alice", SoloCreateInput{AgentName: "agentA"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	waitFor(t, "sandbox ready for context handoff", func() bool {
-		row, err := solo.Require(view.ID, "alice")
-		return err == nil && row.Status == models.SoloStatusRunning
-	})
-	gate := newGateChat(false)
-	solo.SetChatterForTest(gate)
-	aligner := &recordAligner{}
-	solo.SetModelAlignerForTest(aligner)
-	if _, err := solo.SetCurrentModelSettings(ctx, view.ID, "alice", new("aux"), nil, nil); err != nil {
-		t.Fatal(err)
-	}
-	const callback = "fail-history-handoff-query"
-	if err := db.Callback().Query().Before("gorm:query").Register(callback, func(tx *gorm.DB) {
-		if tx.Statement.Table == "solo_messages" {
-			tx.AddError(errors.New("history temporarily unavailable"))
-		}
-	}); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = db.Callback().Query().Remove(callback) })
-	if _, err := solo.SendWithReferences(view.ID, "alice", "continue after switching", nil, nil); err != nil {
-		t.Fatal(err)
-	}
-	waitFor(t, "handoff failure finishes turn", func() bool {
-		chat := solo.lookup(view.ID)
-		return aligner.count() == 1 && chat != nil && chat.sess.Ready()
-	})
-	if gate.count() != 0 {
-		t.Fatal("fresh model ran without its existing context")
-	}
-	row, _ := solo.Require(view.ID, "alice")
-	if !row.ModelContextPending {
-		t.Fatal("failed handoff dropped the context retry marker")
-	}
-	if err := db.Callback().Query().Remove(callback); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := solo.SendWithReferences(view.ID, "alice", "retry with context", nil, nil); err != nil {
-		t.Fatal(err)
-	}
-	waitFor(t, "handoff retry uses saved history", func() bool {
-		chat := solo.lookup(view.ID)
-		return gate.count() == 1 && chat != nil && chat.sess.Ready()
-	})
-	if prompt := gate.snapshot()[0]; !strings.Contains(prompt, "continue after switching") || !strings.Contains(prompt, "用户本轮消息：\nretry with context") {
-		t.Fatalf("retry lost existing dialogue: %s", prompt)
-	}
-	row, _ = solo.Require(view.ID, "alice")
-	if row.ModelContextPending {
-		t.Fatal("successful context retry kept a stale marker")
 	}
 }
 
@@ -336,72 +258,6 @@ func TestSoloKeepsRouteWhenAgentDefaultChanges(t *testing.T) {
 	view, err := solo.Get(context.Background(), old.ID, "alice")
 	if err != nil || view.CurrentConfigurationID != "sandbox-fixture" || view.Backend != "cursor" {
 		t.Fatalf("changed default moved existing session to another account: %+v %v", view, err)
-	}
-}
-
-type ambiguousSoloModelAligner struct {
-	mu    sync.Mutex
-	calls int
-}
-
-func (a *ambiguousSoloModelAligner) AlignChatSettings(context.Context, uint, string, string, string) (ChatSwitch, error) {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	a.calls++
-	if a.calls == 1 {
-		// The CLI accepted the new model but its response was lost.
-		return ChatSwitch{}, ErrChatModelUnknown
-	}
-	// The retry observes that the desired model is already selected.
-	return ChatSwitch{}, nil
-}
-
-func (a *ambiguousSoloModelAligner) count() int {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	return a.calls
-}
-
-func TestSoloAmbiguousModelSwitchStillSeedsHistoryWhenRetryIsNoop(t *testing.T) {
-	acp, port := fakeACPServer(t)
-	defer acp.Close()
-	solo, _, _, db := newSoloFixture(t, port, 3)
-	insertSoloModelConfig(t, db)
-	view, err := solo.Create(context.Background(), "alice", SoloCreateInput{AgentName: "agentA"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	waitFor(t, "sandbox ready", func() bool {
-		row, err := solo.Require(view.ID, "alice")
-		return err == nil && row.Status == models.SoloStatusRunning
-	})
-	gate := newGateChat(false)
-	solo.SetChatterForTest(gate)
-	aligner := &ambiguousSoloModelAligner{}
-	solo.SetModelAlignerForTest(aligner)
-	if _, err := solo.SetCurrentModelSettings(context.Background(), view.ID, "alice", new("aux"), nil, nil); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := solo.SendWithReferences(view.ID, "alice", "remember my task", nil, nil); err != nil {
-		t.Fatal(err)
-	}
-	waitFor(t, "uncertain switch finishes", func() bool {
-		chat := solo.lookup(view.ID)
-		return aligner.count() == 1 && chat != nil && chat.sess.Ready()
-	})
-	row, _ := solo.Require(view.ID, "alice")
-	if !row.ModelContextPending || row.CurrentModelID != "aux" || gate.count() != 0 {
-		t.Fatalf("uncertain switch lost pending handoff: %+v", row)
-	}
-	if _, err := solo.SendWithReferences(view.ID, "alice", "continue", nil, nil); err != nil {
-		t.Fatal(err)
-	}
-	waitFor(t, "no-op retry supplies context", func() bool {
-		chat := solo.lookup(view.ID)
-		return aligner.count() == 2 && gate.count() == 1 && chat != nil && chat.sess.Ready()
-	})
-	if prompt := gate.snapshot()[0]; !strings.Contains(prompt, "remember my task") || !strings.Contains(prompt, "编码模型已更换") {
-		t.Fatalf("already-applied model started from zero: %s", prompt)
 	}
 }
 

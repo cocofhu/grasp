@@ -56,7 +56,6 @@ const (
 type SandboxPurpose string
 
 const (
-	SandboxPurposeRun SandboxPurpose = "run"
 	// SandboxPurposeSolo records ownership; lifecycle policy is shared by all purposes.
 	SandboxPurposeSolo SandboxPurpose = "solo"
 )

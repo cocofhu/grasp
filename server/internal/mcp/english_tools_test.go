@@ -44,22 +44,11 @@ func TestEnglishAgentGetsEnglishToolText(t *testing.T) {
 	}
 	check("ask_question", `{"questions":[]}`, true)
 	check("ask_question", `{"questions":[{"prompt":"Which one?","options":["A","B"]}]}`, false)
-	check("set_clarified_requirement", `{"title":"Login"}`, true)
-	check("set_plan", `{}`, true)
-	check("set_plan", `{"goals":[{"title":"Build it","subgoals":[{"title":"Page"}]}]}`, false)
-	check("set_plan", `{"goals":[{"title":""}]}`, true)
-	check("update_plan_status", `{"id":"g1","status":"done"}`, true)
 	check("set_preview", `{}`, true)
 	check("set_artifact_preview", `{"name":"missing.md"}`, true)
 	check("write_artifact", `{"name":"preflight.json","content":"{}"}`, true)
-	check("set_root_cause", `{}`, true)
-	check("list_run_history", `{}`, true)
 
-	h.SetActiveNode(runID, "pf", capsPreflight, lang.EN)
+	h.SetActiveNode(runID, "pf", capsClarify, lang.EN)
 	check("ask_form", `{"fields":[]}`, true)
 	check("ask_form", `{"fields":[{"name":"db","label":"Database","type":"url"}]}`, false)
-	check("set_preflight", `{"summary":"","confirmed":true}`, true)
-	check("set_preflight", `{"summary":"ready","confirmed":true,"fields":[{"name":"db","value":"x","source":"phone"}]}`, true)
-	check("set_preflight", `{"summary":"ready","confirmed":true}`, false)
-	check("set_plan", `{}`, true)
 }

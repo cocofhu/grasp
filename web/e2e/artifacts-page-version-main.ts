@@ -22,7 +22,7 @@ const livePage: Artifact = {
   kind: 'html',
   nodeId: 'visual_1',
   runId: 'run-version-e2e',
-  workflowName: 'version-e2e',
+
   sizeBytes: 64,
   createdAt: '2026-08-21T12:00:00Z',
   revision: scenario === 'single' ? 1 : 2,
@@ -35,7 +35,7 @@ const planJson: Artifact = {
   kind: 'json',
   nodeId: 'plan_1',
   runId: 'run-version-e2e',
-  workflowName: 'version-e2e',
+
   sizeBytes: 32,
   createdAt: '2026-08-21T12:00:00Z',
   revision: 1,

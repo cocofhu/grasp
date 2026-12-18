@@ -1,5 +1,4 @@
 import { reactive } from 'vue'
-import { invalidateWorkflowCatalog } from './workflowCatalogEvents'
 import { invalidateModelCatalog } from './modelCatalogEvents'
 import { apiErrorCode, apiErrorText, readErrorBody } from './apiErrors'
 import { acceptLanguage, i18n } from '../shared/i18n'
@@ -109,17 +108,8 @@ export async function req<T>(path: string, init?: RequestInit): Promise<T> {
   if (typeof result?.code === 'string' && typeof result.error === 'string' && result.message) {
     result.error = apiErrorText(result, result.error)
   }
-  if (writesWorkflowCatalog(method, path)) invalidateWorkflowCatalog()
   if (isMutationMethod(method) && /^(?:\/workspace\/(?:model-configurations|model-connections|credentials)(?:\/|$)|\/workspace\/(?:shared-agent-config|bootstrap-onboarding)$|\/agents(?:$|\/[^/]+$|\/[^/]+\/rename$)|\/agent-teams\/bootstrap$)/.test(path)) invalidateModelCatalog()
   return result as T
-}
-
-/** Successful writes that publish or change the workflow directory. */
-function writesWorkflowCatalog(method: string, path: string): boolean {
-  if (method === 'GET') return false
-  // Onboarding creates the default workflow without touching /workflows.
-  if (path === '/workspace/bootstrap-onboarding') return true
-  return /^\/workflows(?:\/|$)/.test(path)
 }
 
 // origin resolves the API origin (absolute VITE_API_BASE, else same-origin).

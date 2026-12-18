@@ -74,18 +74,11 @@ func profile(row models.Workspace) api.Profile {
 	}
 }
 
-// TokenBreakdown sums all usage and the subtotal attributed to workflows.
+// TokenBreakdown sums all usage.
 func (s *Service) TokenBreakdown() api.TokenBreakdown {
 	rows, _ := s.ledger.SourceTotals(s.store.Context())
 	var out api.TokenBreakdown
 	for _, row := range rows {
-		// Unknown sources have historically been attributed to Workflow.
-		if row.Source != ledgerapi.SourceSolo {
-			if out.Workflow == nil {
-				out.Workflow = new(int64)
-			}
-			*out.Workflow += row.Total
-		}
 		if out.Total == nil {
 			out.Total = new(int64)
 		}

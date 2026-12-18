@@ -28,8 +28,7 @@ type Agent struct {
 	// Layout is the sandbox-injection layout (config root + workspace dir).
 	// Always returned with defaults applied so callers can use it verbatim.
 	Layout AgentLayout `json:"layout"`
-	// Capabilities is what the Agent may do and must deliver when a workflow
-	// node runs it. Nil means the Agent cannot be used by workflow nodes.
+	// Capabilities lists explicitly granted platform tools. An omitted list grants none.
 	Capabilities *agentcapabilities.AgentCapabilities `json:"capabilities,omitempty"`
 	// Icon is an optional linear identity mark. Nil means the Agent keeps the
 	// initial letter. Emoji is not stored.
@@ -87,7 +86,7 @@ type AgentIcon struct {
 }
 
 // SharedAgentConfig is the workspace Agent baseline used as the extend layer
-// at startup (workflow Run + Solo). Shape mirrors Agent without a Name.
+// at chat startup. Shape mirrors Agent without a Name.
 // Empty config is valid.
 type SharedAgentConfig struct {
 	AcpBackend   modelrouting.Backend  `json:"acpBackend,omitempty"`
@@ -98,7 +97,7 @@ type SharedAgentConfig struct {
 	Layout       AgentLayout           `json:"layout"`
 }
 
-// TeamRoleTemplate describes one built-in workflow Agent template.
+// TeamRoleTemplate describes one built-in Agent template.
 type TeamRoleTemplate struct {
 	ID          string `json:"id"`
 	EmbedName   string `json:"embedName"`

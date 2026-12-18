@@ -10,6 +10,7 @@ import (
 // PresentSession selects the saved fields that can be returned to the client.
 func PresentSession(row *models.SoloSession) api.SessionRecord {
 	return api.SessionRecord{
+		WorkDir: row.WorkDir, FolderID: row.FolderID, SpaceID: row.SpaceID, SourceSessionID: row.SourceSessionID,
 		ID: row.ID, UserID: row.UserID, Title: row.Title, AgentName: row.AgentName,
 		AgentLanguage: row.AgentLanguage, InitialModelID: row.InitialModelID, InitialConfigurationID: row.InitialConfigurationID,
 		CurrentModelID: row.CurrentModelID, CurrentModelSet: row.CurrentModelSet, CurrentConfigurationID: row.CurrentConfigurationID,

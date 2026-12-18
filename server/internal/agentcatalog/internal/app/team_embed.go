@@ -19,7 +19,7 @@ var teamEmbedFS embed.FS
 
 const teamEmbedRoot = "team_embed"
 
-// TeamEngineerTemplates are the built-in workflow Agents, in workflow order.
+// TeamEngineerTemplates are the built-in Agents in their display order.
 var TeamEngineerTemplates = []TeamRoleTemplate{
 	{ID: "clarify", EmbedName: "ClarifyAgent", RoleLabelZH: "需求澄清"},
 	{ID: "implement", EmbedName: "ImplementAgent", RoleLabelZH: "实现"},
@@ -89,10 +89,6 @@ func LoadTeamAgentTemplate(embedName string, l lang.Tag) (Agent, error) {
 	for k, v := range cfg.Env {
 		env[k] = v
 	}
-	mcp := cfg.MCP
-	if len(mcp) == 0 {
-		mcp = DefaultPlatformMCP()
-	}
 	layout := AgentLayout{}
 	if cfg.Layout != nil {
 		layout = *cfg.Layout
@@ -102,7 +98,7 @@ func LoadTeamAgentTemplate(embedName string, l lang.Tag) (Agent, error) {
 		Name:         embedName,
 		AcpBackend:   NormalizeAcpBackend(string(cfg.AcpBackend)),
 		Files:        files,
-		MCP:          mcp,
+		MCP:          cfg.MCP,
 		Env:          env,
 		Layout:       layout,
 		Capabilities: cfg.Capabilities,
@@ -144,7 +140,7 @@ func ApplyCreateTemplate(templateID string, agent *Agent) error {
 		}
 		agent.Files = upsertAgentFile(agent.Files, f.Path, f.Content)
 	}
-	if len(agent.MCP) == 0 {
+	if agent.MCP == nil {
 		agent.MCP = tmpl.MCP
 	}
 	mergedEnv := map[string]string{}
@@ -211,11 +207,6 @@ func readTeamEmbedWorkspaceFiles(root string) ([]AgentFile, error) {
 	return out, nil
 }
 
-// DefaultWorkflowSource returns the embedded starter workflow for onboarding.
-func DefaultWorkflowSource() ([]byte, error) {
-	return teamEmbedFS.ReadFile(path.Join(teamEmbedRoot, "default-workflow.json"))
-}
-
 func upsertAgentFile(files []AgentFile, path, content string) []AgentFile {
 	path = strings.TrimSpace(path)
 	for i := range files {
@@ -227,7 +218,7 @@ func upsertAgentFile(files []AgentFile, path, content string) []AgentFile {
 	return append(files, AgentFile{Path: path, Content: content})
 }
 
-// TeamTemplates returns the built-in workflow roles in stable workflow order.
+// TeamTemplates returns the built-in roles in stable display order.
 func TeamTemplates() []TeamRoleTemplate {
 	return TeamEngineerTemplates
 }

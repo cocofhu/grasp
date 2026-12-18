@@ -8,14 +8,9 @@
   "routes": [],
   "tables": [],
   "deps": [
-    "artifact",
     "credential",
     "modelconfig",
-    "preview",
     "project",
-    "run",
-    "sandbox",
-    "workflow",
     "workspacechanges"
   ]
 }

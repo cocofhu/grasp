@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 )
@@ -47,13 +49,13 @@ func bearerHeader(token string) map[string]string {
 
 func TestEmbedChatPageFrameAncestors(t *testing.T) {
 	hn := newHarness(t)
-	seedDirectPreview(t, hn, "run-emb-page", "ap1")
+	seedDirectPreview(t, hn, "run-emb-page", "solo")
 
 	for _, path := range []string{
-		"/embed/runs/run-emb-page/nodes/ap1/chat",
-		"/embed/runs/run-emb-page/nodes/ap1/artifacts",
-		"/embed/runs/run-emb-page/nodes/ap1/image",
-		"/embed/runs/run-emb-page/nodes/ap1/demo",
+		"/embed/runs/run-emb-page/nodes/solo/chat",
+		"/embed/runs/run-emb-page/nodes/solo/artifacts",
+		"/embed/runs/run-emb-page/nodes/solo/image",
+		"/embed/runs/run-emb-page/nodes/solo/demo",
 	} {
 		w := hn.doEmbed(http.MethodGet, path, nil, nil)
 		if w.Code != http.StatusOK {
@@ -78,10 +80,14 @@ func seedDirectPreview(t *testing.T, hn *harness, runID, nodeID string) {
 	hn.h.Preview = preview
 	hn.host.SetPreviewStore(preview)
 	hn.host.SetPreviewSandboxOps(preview)
-	run := models.Run{ID: runID, Graph: models.Graph{Nodes: []models.Node{{ID: nodeID, Type: models.NodeTypeAgent, Caps: testPreviewCaps}}}}
-	if err := hn.db.Create(&run).Error; err != nil {
+	preview.SetAgentsForTest(hn.h.Agents)
+	if err := hn.h.Agents.Save(agentapi.Agent{Name: "frame-agent", AcpBackend: clicatalog.BackendCursor, Capabilities: &models.AgentCapabilities{Tools: []string{models.ToolSetPreview}}}); err != nil {
 		t.Fatal(err)
 	}
+	folder := "embed-page"
+	sb := models.Sandbox{Name: "sb-" + runID + "-" + nodeID, FolderID: &folder, FolderOwner: "admin", Purpose: models.SandboxPurposeSolo, Status: models.SandboxStatusRunning}
+	seedM4HTTPRows(t, hn, &sb)
+	seedM4HTTPRows(t, hn, &models.SoloSession{ID: runID, UserID: "admin", AgentName: "frame-agent", FolderID: folder, SpaceID: "root", SandboxID: sb.ID, Status: models.SoloStatusRunning})
 	if err := preview.ReplacePreview(mcp.PreviewPort{
 		RunID: runID, NodeID: nodeID, Port: 18080, Label: "Direct", SandboxName: "sb-" + runID + "-" + nodeID,
 		Host: strings.TrimRight(embedDirectURL, "/"), Healthy: true, RegisteredAt: time.Now(),

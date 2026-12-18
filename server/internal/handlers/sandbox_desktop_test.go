@@ -104,6 +104,7 @@ func (f *desktopFixture) bridge(t *testing.T) (string, int) {
 func (f *desktopFixture) sandbox(t *testing.T, row models.Sandbox) uint {
 	t.Helper()
 	host, port := f.bridge(t)
+	row.FolderOwner, row.FolderID = "alice", new("desktop-"+strconv.Itoa(port))
 	row.Name, row.Host, row.ACPPort, row.Token = "sb-desktop-"+strconv.Itoa(port), host, port, "pw"
 	if row.Status == "" {
 		row.Status = "running"
@@ -138,7 +139,7 @@ func TestListMCPPresets(t *testing.T) {
 
 func TestSandboxDesktopStatusAndControl(t *testing.T) {
 	f := newDesktopFixture(t)
-	id := utoa(f.sandbox(t, models.Sandbox{Purpose: "agent"}))
+	id := utoa(f.sandbox(t, models.Sandbox{Purpose: models.SandboxPurposeSolo}))
 
 	w := f.do(http.MethodGet, "/api/sandboxes/"+id+"/desktop", "alice", "")
 	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"mode":"desktop"`) {
@@ -163,8 +164,8 @@ func TestSandboxDesktopStatusAndControl(t *testing.T) {
 
 func TestSandboxDesktopRejects(t *testing.T) {
 	f := newDesktopFixture(t)
-	stopped := utoa(f.sandbox(t, models.Sandbox{Purpose: "agent", Status: "stopped"}))
-	running := utoa(f.sandbox(t, models.Sandbox{Purpose: "agent"}))
+	stopped := utoa(f.sandbox(t, models.Sandbox{Purpose: models.SandboxPurposeSolo, Status: "stopped"}))
+	running := utoa(f.sandbox(t, models.Sandbox{Purpose: models.SandboxPurposeSolo}))
 	cases := []struct {
 		method, path, body string
 		code               int
@@ -194,13 +195,10 @@ func TestSandboxDesktopRejects(t *testing.T) {
 	}
 }
 
-func TestSandboxDesktopSoloOwnerOnly(t *testing.T) {
+func TestSandboxDesktopFolderOwnerOnly(t *testing.T) {
 	f := newDesktopFixture(t)
-	session := models.SoloSession{ID: "solo-desk", UserID: "alice", AgentName: "a", Status: models.SoloStatusRunning}
-	if err := f.db.Create(&session).Error; err != nil {
-		t.Fatal(err)
-	}
-	id := utoa(f.sandbox(t, models.Sandbox{Purpose: models.SandboxPurposeSolo, ThreadID: "solo-desk"}))
+
+	id := utoa(f.sandbox(t, models.Sandbox{Purpose: models.SandboxPurposeSolo}))
 
 	if w := f.do(http.MethodGet, "/api/sandboxes/"+id+"/desktop", "bob", ""); w.Code != http.StatusNotFound {
 		t.Fatalf("other user status %d", w.Code)
@@ -216,13 +214,10 @@ func TestSandboxDesktopSoloOwnerOnly(t *testing.T) {
 	}
 }
 
-func TestDesktopClipboardWriterRequiresSoloOwner(t *testing.T) {
+func TestDesktopClipboardWriterRequiresFolderOwner(t *testing.T) {
 	f := newDesktopFixture(t)
-	session := models.SoloSession{ID: "solo-clipboard", UserID: "alice", AgentName: "a", Status: models.SoloStatusRunning}
-	if err := f.db.Create(&session).Error; err != nil {
-		t.Fatal(err)
-	}
-	id := f.sandbox(t, models.Sandbox{Purpose: models.SandboxPurposeSolo, ThreadID: session.ID})
+
+	id := f.sandbox(t, models.Sandbox{Purpose: models.SandboxPurposeSolo})
 	row, err := f.h.Sbx.ConnectionRecord(id)
 	if err != nil {
 		t.Fatal(err)
@@ -247,16 +242,16 @@ func TestDesktopClipboardWriterRequiresSoloOwner(t *testing.T) {
 	default:
 		t.Fatal("owner's write did not reach the sandbox")
 	}
-	if err := f.db.Delete(&session).Error; err != nil {
+	if err := f.db.Model(&models.Sandbox{}).Where("id = ?", id).Update("folder_owner", "bob").Error; err != nil {
 		t.Fatal(err)
 	}
 	if _, err := write(t.Context(), "expired ownership"); err == nil || len(f.clipboard) != 0 {
-		t.Fatalf("writer must reject after the Solo session is removed, got %v", err)
+		t.Fatalf("writer must reject after the folder owner changes, got %v", err)
 	}
 	if _, err := opts.clipboardState(t.Context(), sandbox.DesktopClipboardState{}); err == nil {
-		t.Fatal("clipboard state must reject after the Solo session is removed")
+		t.Fatal("clipboard state must reject after the folder owner changes")
 	}
 	if f.h.desktopClipboardOptions(&sandboxapi.ConnectionRecord{Solo: true}, "alice").setClipboard != nil {
-		t.Fatal("Solo sandbox without a session received a clipboard writer")
+		t.Fatal("Sandbox without an owner received a clipboard writer")
 	}
 }

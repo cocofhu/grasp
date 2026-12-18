@@ -6,14 +6,11 @@ Artifacts, previews, and tools.
 
 ## Responsibilities
 
-Preview owns app registrations, bindings and human reports. MCP and HTTP share the same registry. The Solo resident supplies the current binding for both workflow and standalone sessions. The HTTP layer checks the caller before serving the drawer.
-
-The schema registry retains the historical Live table for database compatibility. No endpoint or execution path creates variant sessions.
+Register app previews and user feedback for an authenticated chat. HTTP and MCP resolve the same session, folder and current sandbox. The session owns its pinned artifact and preview registration. A new preview in a sibling chat uses its own published port when the folder injector is occupied.
 
 ## Owned tables
 
 <!-- BEGIN GENERATED: owned tables -->
-- `LiveSession`
 - `PreviewIssue`
 - `RunPreviewPort`
 <!-- END GENERATED: owned tables -->
@@ -26,15 +23,12 @@ The Preview contracts live in `api`. Callers use the registered preview and feed
 
 <!-- BEGIN GENERATED: allowed dependencies -->
 - `agentcatalog`
-- `run`
 - `sandbox`
 <!-- END GENERATED: allowed dependencies -->
 
 ## Invariants
 
-The preview lifecycle retains the existing authorization scope and persisted identifiers.
-
-The Lifecycle Run removal unit of work uses the [Run deletion contract](api/run_deletion.go) to remove feedback issues and registered ports in that order.
+Only the current session binding can set a preview. Agent permissions and language come from the selected chat. The preview drawer checks the authenticated owner and the active resident. Feedback remains in the selected conversation.
 
 ## In-process state
 

@@ -2,8 +2,10 @@ package session
 
 import (
 	"context"
-	"slices"
+	"path"
 	"time"
+
+	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
 
@@ -17,8 +19,7 @@ import (
 	"github.com/cocofhu/grasp/internal/workspacechanges"
 )
 
-// buildTurnInput renders the prompt: annotations, pinned references and, when
-// the coding agent lost its own history, a context preamble of the dialogue.
+// Only explicit references, commands, annotations and attachments enter the prompt.
 func (s *SoloService) buildTurnInput(sessionID string, q *soloTurn, refs []models.MessageReference, prep soloTurnPrep) soloflow.TurnInput {
 	row := prep.row
 	l := row.Language()
@@ -29,19 +30,11 @@ func (s *SoloService) buildTurnInput(sessionID string, q *soloTurn, refs []model
 	prompt := text
 	if len(q.Annotations) > 0 {
 		prompt = models.RenderAnnotatedPrompt(l, text, q.Annotations)
-	} else if prompt == "" && len(q.Images) > 0 {
-		prompt = prompts.Text(l, prompts.SoloAttachmentsPrompt, nil)
-	} else if prompt == "" && (q.Command.Name != chatcmd.Skill || len(refs) > 0) {
-		prompt = prompts.Text(l, prompts.SoloReferencesPrompt, nil)
 	}
 	if block := s.renderReferenceBlock(l, refs); block != "" {
 		prompt = block + "\n\n" + prompt
 	}
-	if q.Instruction != "" {
-		prompt = q.Instruction + "\n\n" + prompt
-	}
-	// Variable attachments belong to the instruction, not the visible transcript.
-	in := soloflow.TurnInput{Images: slices.Concat(q.InstructionImages, q.Images)}
+	in := soloflow.TurnInput{Images: q.Images}
 	if q.Command.Name == chatcmd.Skill {
 		configRoot, err := s.skillConfigRoot(prep)
 		if err != nil {
@@ -50,36 +43,18 @@ func (s *SoloService) buildTurnInput(sessionID string, q *soloTurn, refs []model
 		}
 		prompt = chatcmd.WithSkill(l, configRoot, q.Command.Skill, prompt)
 	}
-	// A recreated sandbox still uses the restart summary. A model switch only
-	// restarts the coding agent, so it must not claim the sandbox or the
-	// repository was rebuilt.
-	var pre string
-	in.UsedPreamble = row.ContextResetPending != ""
-	if row.ContextResetPending == chatcmd.Compact || row.NeedsPreamble || prep.switched || row.ModelContextPending || row.ResumeContextPending || row.SessionContextPending {
-		header := prompts.SoloModelHeader
-		if row.NeedsPreamble {
-			header = prompts.SoloRestartHeader
-		} else if row.ResumeContextPending {
-			header = prompts.SoloResumeHeader
-		} else if row.ContextResetPending == chatcmd.Compact {
-			header = prompts.SoloCompactHeader
-		} else if row.SessionContextPending && !prep.switched && !row.ModelContextPending {
-			header = prompts.SoloSessionResetHeader
-		} else if prep.switched && !row.ModelContextPending && (row.CurrentReasoningEffort != row.AppliedReasoningEffort || row.CurrentServiceTier != row.AppliedServiceTier) && chatModelID(row) == appliedChatModelID(row) && chatConfigurationID(row) == appliedChatConfigurationID(row) {
-			header = prompts.SoloSettingsHeader
+	in.ResetContext = row.ContextResetPending != ""
+	if row.ContextResetPending == chatcmd.Compact {
+		pre, images, err := s.contextPreambleChecked(l, sessionID, q.ID, prompts.Text(l, prompts.SoloCompactHeader, nil), row.ContextID, true)
+		if err != nil {
+			s.RecordSoloPromptFailure(q.ID, prompts.StoredFailureText(l, err))
+			in.Err = err
+			return in
 		}
-		var history []models.PromptImage
-		pre, history, in.Err = s.contextPreambleChecked(l, sessionID, q.ID, prompts.Text(l, header, nil), row.ContextID, row.ContextResetPending == chatcmd.Compact)
-		if len(history) > 0 {
-			in.Images = append(in.Images, history...)
+		if pre != "" {
+			prompt = pre + prompts.Text(l, prompts.SoloTurnLabel, nil) + prompt
 		}
-		if in.Err != nil {
-			s.RecordSoloPromptFailure(q.ID, prompts.StoredFailureText(l, in.Err))
-		}
-		in.UsedPreamble = true
-	}
-	if pre != "" {
-		prompt = pre + prompts.Text(l, prompts.SoloTurnLabel, nil) + prompt
+		in.Images = append(in.Images, images...)
 	}
 	in.Prompt = prompt
 	return in
@@ -100,18 +75,11 @@ func (s *SoloService) configuredSkillNames(agentName string) []string {
 }
 
 func (s *SoloService) skillConfigRoot(prep soloTurnPrep) (string, error) {
-	var configRoot string
-	if s.sbx != nil {
-		configRoot = s.sbx.LiveConfigRoot(prep.sandboxID)
+	agent, err := s.sessionAgent(prep.row)
+	if err != nil {
+		return "", err
 	}
-	if configRoot == "" {
-		agent, err := s.sessionAgent(prep.row)
-		if err != nil {
-			return "", err
-		}
-		configRoot = agent.Layout.ConfigRoot
-	}
-	return configRoot, nil
+	return sandbox.ChatConfigRoot(prep.row.ChatID, agent.Layout.ConfigRoot), nil
 }
 
 func (s *SoloService) prepareSoloCommand(agentName string, turn *soloTurn, hasReferences bool) error {
@@ -130,7 +98,7 @@ func (s *SoloService) beginWorkspaceChanges(ctx context.Context, prep soloTurnPr
 	if s.sbx == nil || s.sbx.WorkspaceCaptureBinder() == nil {
 		return func(bool) {}
 	}
-	scope := workspacechanges.SoloScope(prep.row.ID, prep.row.Restarts, prep.row.Repos)
+	scope := workspacechanges.SpaceScope(prep.row.SpaceID, prep.row.ID, prep.row.Repos)
 	if len(scope.Repos) == 0 {
 		return func(bool) {}
 	}
@@ -138,11 +106,12 @@ func (s *SoloService) beginWorkspaceChanges(ctx context.Context, prep soloTurnPr
 	if err != nil {
 		return func(bool) {}
 	}
-	scope.Workspace = sb.Name
-	before := s.sbx.WorkspaceCaptureBinder().For(sb).Begin(ctx, scope)
-	return func(interrupted bool) {
-		s.sbx.WorkspaceCaptureBinder().For(sb).Finish(ctx, scope, turnID, before, interrupted)
-	}
+	copy := *sb
+	copy.WorkspaceDir = path.Join(copy.WorkspaceDir, prep.row.WorkDir)
+	sb = &copy
+	capture := s.sbx.WorkspaceCaptureBinder().For(sb)
+	capture.Initialize(ctx, scope)
+	return func(bool) { capture.Finish(ctx, scope) }
 }
 
 func (s *SoloService) contextPreambleChecked(l lang.Tag, sessionID, exceptMsgID, header, contextID string, compact bool) (string, []models.PromptImage, error) {

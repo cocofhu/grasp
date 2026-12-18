@@ -45,8 +45,12 @@ func seedExposedSubdomainHarness(t *testing.T, baseA, baseB string, upstreamURL 
 	hn.host.SetPreviewProxyHardening(true)
 	hn.r = router.New(hn.h, config.GetConfig)
 
-	row := models.Sandbox{Name: "e2b-sb-1", RunID: "run-sub", NodeID: "app", Purpose: "run", Status: "running"}
+	folder := "folder"
+	row := models.Sandbox{Name: "e2b-sb-1", FolderID: &folder, FolderOwner: "admin", Status: "running"}
 	if err := hn.db.Create(&row).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := hn.db.Create(&models.SoloSession{ID: "run-sub", UserID: "admin", FolderID: folder, SandboxID: row.ID, Status: models.SoloStatusRunning}).Error; err != nil {
 		t.Fatal(err)
 	}
 	hn.fg.Seed(row.Name)
@@ -60,8 +64,8 @@ func seedExposedSubdomainHarness(t *testing.T, baseA, baseB string, upstreamURL 
 		t.Fatal(err)
 	}
 	if err := preview.ReplacePreview(mcp.PreviewPort{
-		RunID: "run-sub", NodeID: "app", Kind: mcp.PreviewKindPort, Port: 5173,
-		ProxyURL: "/preview/run-sub/app/5173/", Host: upstreamURL, InjectorPort: 18080,
+		RunID: "run-sub", NodeID: "solo", Kind: mcp.PreviewKindPort, Port: 5173,
+		ProxyURL: "/preview/run-sub/solo/5173/", Host: upstreamURL, InjectorPort: 18080,
 		ExposeStrategy: previewexpose.StrategySubdomain, ExposeKey: key,
 		SandboxName: row.Name, Healthy: true, RegisteredAt: time.Now(),
 	}); err != nil {

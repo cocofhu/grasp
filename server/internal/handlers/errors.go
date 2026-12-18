@@ -5,10 +5,6 @@ import (
 	"maps"
 	"net/http"
 
-	runmodule "github.com/cocofhu/grasp/internal/run"
-
-	workflowapi "github.com/cocofhu/grasp/internal/workflow/api"
-
 	"github.com/cocofhu/grasp/internal/agentcatalog"
 
 	"github.com/cocofhu/grasp/internal/apperr"
@@ -30,8 +26,6 @@ var (
 	errArtifactRecordNotFound = apperr.New(http.StatusNotFound, apperr.ArtifactRecordNotFound, "artifact not found", nil)
 	errAuthenticationRequired = apperr.New(http.StatusUnauthorized, apperr.AuthenticationRequired, "unauthorized", nil)
 	errInvalidRequestBody     = apperr.New(http.StatusBadRequest, apperr.InvalidRequestBody, "invalid request body", nil)
-	errRunNotFound            = apperr.New(http.StatusNotFound, apperr.RunNotFound, "run not found", nil)
-	errWorkflowNotFound       = apperr.New(http.StatusNotFound, apperr.WorkflowNotFound, "workflow not found", nil)
 )
 
 // A service sentinel can have different HTTP statuses at different entry points.
@@ -47,15 +41,10 @@ var serviceErrorCodes = []struct {
 	{chatsession.ErrDuplicateItemID, apperr.QueueOrderDuplicate},
 	{chatsession.ErrNotFound, apperr.TurnNotFound},
 	{chatsession.ErrItemActive, apperr.QueueItemActive},
-	{runmodule.ErrRunNotFound, apperr.RunNotFound},
-	{workflowapi.ErrWorkflowNotFound, apperr.WorkflowNotFound},
 	{artifact.ErrNotFound, apperr.ArtifactRecordNotFound},
 	{agentcatalog.ErrInvalidAgentName, apperr.AgentNameInvalid},
 	{agentcatalog.ErrInvalidAcpBackend, apperr.AgentBackendInvalid},
 	{agentcatalog.ErrInvalidAgent, apperr.AgentInvalid},
-	{artifact.ErrRunNotTerminal, apperr.ArtifactDeleteRunActive},
-	{runmodule.ErrRunNotDeletable, apperr.RunDeleteActive},
-	{workflowapi.ErrWorkflowVersionNotFound, apperr.WorkflowVersionNotFound},
 	{onboardingapi.ErrTeamValidation, apperr.TeamSetupInvalid},
 	{onboardingapi.ErrTeamAgentConflict, apperr.AgentNameTaken},
 	{onboardingapi.ErrTeamSessionNotFound, apperr.TeamSetupNotFound},
@@ -78,10 +67,9 @@ var serviceErrorCodes = []struct {
 	{reporting.ErrInvalidTokenStatsTimezone, apperr.StatsTimezoneInvalid},
 	{reporting.ErrInvalidTokenStatsRange, apperr.StatsRangeInvalid},
 	{reporting.ErrInvalidTokenPricing, apperr.TokenPricingInvalid},
-	{notificationapi.ErrRunIDRequired, apperr.NotificationRunRequired},
+	{notificationapi.ErrSessionIDRequired, apperr.NotificationRunRequired},
 	{notificationapi.ErrUsernameRequired, apperr.AuthenticationRequired},
 	{onboardingapi.ErrOnboardingModelRequired, apperr.OnboardingModelRequired},
-	{models.ErrInvalidRunTag, apperr.RunTagInvalid},
 }
 
 func knownAPIError(status int, err error) *apperr.Error {

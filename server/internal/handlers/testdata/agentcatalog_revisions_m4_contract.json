@@ -17,15 +17,7 @@
         "configRoot": "/root/.config/opencode",
         "workspaceDir": "/root/workspace"
       },
-      "mcp": [
-        {
-          "headers": {
-            "Authorization": "Bearer ${GRASP_ARTIFACT_TOKEN}"
-          },
-          "name": "grasp-tool",
-          "url": "${GRASP_ARTIFACT_URL}"
-        }
-      ],
+      "mcp": [],
       "name": "reviewer"
     }
   },
@@ -194,15 +186,7 @@
         "configRoot": "/root/.config/opencode",
         "workspaceDir": "/root/workspace"
       },
-      "mcp": [
-        {
-          "headers": {
-            "Authorization": "Bearer ${GRASP_ARTIFACT_TOKEN}"
-          },
-          "name": "grasp-tool",
-          "url": "${GRASP_ARTIFACT_URL}"
-        }
-      ],
+      "mcp": [],
       "name": "reviewer"
     }
   },
@@ -225,7 +209,7 @@
         "configRoot": "/root/.config/opencode",
         "workspaceDir": "/root/workspace"
       },
-      "mcp": null,
+      "mcp": [],
       "name": "reviewer"
     }
   },
@@ -262,7 +246,7 @@
           "configRoot": "/root/.config/opencode",
           "workspaceDir": "/root/workspace"
         },
-        "mcp": null,
+        "mcp": [],
         "name": "reviewer"
       },
       "sha": "\u003crestored-sha\u003e",

@@ -8,6 +8,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/database"
+	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/identity"
 	identityschema "github.com/cocofhu/grasp/internal/identity/schema"
 	"github.com/cocofhu/grasp/internal/models"
@@ -137,5 +138,72 @@ func TestPendingBaselineCanResume(t *testing.T) {
 	}
 	if ready, err := database.SchemaReadyForTest(db); err != nil || !ready {
 		t.Fatalf("baseline did not finish: %v", err)
+	}
+}
+
+// A v1 installation must remain readable by its original binary. Neither the
+// fresh-install path nor deployment commands may adopt or alter that schema.
+func TestPreviousInstallationIsUntouched(t *testing.T) {
+	for _, driver := range []config.DatabaseDriver{config.DatabaseDriverSQLite, config.DatabaseDriverMySQL, config.DatabaseDriverPostgres} {
+		t.Run(string(driver), func(t *testing.T) {
+			base := t.TempDir()
+			cfg := config.DatabaseConfig{Driver: driver, Path: filepath.Join(base, "old.db")}
+			switch driver {
+			case config.DatabaseDriverSQLite:
+			case config.DatabaseDriverMySQL:
+				cfg.DSN = databasetest.MySQLDSN(t)
+			case config.DatabaseDriverPostgres:
+				cfg.DSN = databasetest.PostgresDSN(t)
+			}
+			seedPreviousInstallation(t, cfg)
+			root := filepath.Join(base, "payloads")
+			if db, err := testSchema.OpenWithFiles(cfg, root); err == nil || db != nil {
+				t.Fatal("initialized over a v1 installation")
+			}
+			if db, err := database.OpenExisting(cfg); err == nil || db != nil {
+				t.Fatal("deployment command opened a v1 installation")
+			}
+			if _, err := os.Stat(root); !os.IsNotExist(err) {
+				t.Fatal("created a payload directory for an older installation")
+			}
+			assertPreviousInstallation(t, cfg)
+		})
+	}
+}
+
+func seedPreviousInstallation(t *testing.T, cfg config.DatabaseConfig) {
+	t.Helper()
+	db, err := database.ConnectForTest(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{
+		"CREATE TABLE grasp_schema_v1 (id INTEGER PRIMARY KEY)",
+		"INSERT INTO grasp_schema_v1 VALUES (1)",
+		"CREATE TABLE solo_sessions (id VARCHAR(32) PRIMARY KEY, title TEXT)",
+		"INSERT INTO solo_sessions VALUES ('saved','keep me')",
+	} {
+		if err := db.Exec(q).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := database.Close(db); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func assertPreviousInstallation(t *testing.T, cfg config.DatabaseConfig) {
+	t.Helper()
+	db, err := database.ConnectForTest(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = database.Close(db) }()
+	var title string
+	if err := db.Raw("SELECT title FROM solo_sessions WHERE id='saved'").Scan(&title).Error; err != nil || title != "keep me" {
+		t.Fatalf("legacy session data changed: %q %v", title, err)
+	}
+	if !db.Migrator().HasTable("grasp_schema_v1") || db.Migrator().HasTable("grasp_schema_v2") || db.Migrator().HasTable("folders") || db.Migrator().HasColumn(&models.SoloSession{}, "folder_id") {
+		t.Fatal("legacy schema changed")
 	}
 }

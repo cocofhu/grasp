@@ -10,7 +10,7 @@ import { isDraining } from '@/lib/composables/useShutdownState'
 import { requestNotificationsPageReset } from '@/lib/composables/useNotificationsPageEntry'
 import { locale, setLocale, type AppLocale } from '@/lib/shared/locale'
 import { relTime } from '@/lib/shared/format'
-import { useRunTerminalNotifications } from '@/lib/run/useRunTerminalNotifications'
+import { useSessionNotifications } from '@/lib/run/useSessionNotifications'
 
 /** Avoid stopPolling when a sibling chrome instance (sidebar + drawer) remains mounted. */
 let chromePollMounts = 0
@@ -40,7 +40,7 @@ const {
   markAllRead,
   startPolling,
   stopPolling,
-} = useRunTerminalNotifications()
+} = useSessionNotifications()
 
 const themeTitle = computed(() =>
   t(theme.value === 'dark' ? 'shell.theme.toLight' : 'shell.theme.toDark'),
@@ -127,22 +127,21 @@ function statusLabel(status: string) {
 function itemTitle(item: {
   title: string
   titleNeutral?: boolean
-  workflowName: string
-  runId: string
+  sessionId: string
   status: 'completed' | 'failed'
 }) {
   if (item.titleNeutral) {
-    return t('shell.runNotifications.neutralTitle', {
-      name: item.workflowName || item.runId,
+    return t('shell.notifications.neutralTitle', {
+      name: item.sessionId,
       status: statusLabel(item.status),
     })
   }
   return item.title
 }
 
-function itemContext(item: { workflowName: string; runId: string; title: string }) {
-  const wf = item.workflowName || item.title
-  return wf ? `${wf} · ${item.runId}` : item.runId
+function itemContext(item: { sessionId: string; title: string }) {
+  const wf = item.title
+  return wf ? `${wf} · ${item.sessionId}` : item.sessionId
 }
 
 async function onItemClick() {
@@ -251,7 +250,7 @@ defineExpose({
             panelOpen ? 'bg-elevated text-txt' : '',
           ]"
           data-testid="run-notifications-bell"
-          :aria-label="t('shell.runNotifications.title')"
+          :aria-label="t('shell.notifications.title')"
           aria-haspopup="true"
           :aria-expanded="panelOpen ? 'true' : 'false'"
           @click.stop="togglePanel"
@@ -278,16 +277,16 @@ defineExpose({
         v-if="panelOpen"
         class="run-notifications-panel z-[60] flex max-h-[min(420px,70vh)] flex-col rounded-xl border border-line bg-surface p-1.5"
         role="menu"
-        :aria-label="t('shell.runNotifications.title')"
+        :aria-label="t('shell.notifications.title')"
         data-testid="run-notifications-panel"
         :style="panelStyle"
         @click.stop
       >
         <div class="mb-1 flex min-h-[40px] items-center justify-between gap-2 border-b border-line px-2 pb-1.5 pt-0.5">
-          <h3 class="m-0 text-[13px] font-medium text-txt">{{ t('shell.runNotifications.title') }}</h3>
+          <h3 class="m-0 text-[13px] font-medium text-txt">{{ t('shell.notifications.title') }}</h3>
           <div class="flex items-center gap-2">
             <span v-if="unreadCount > 0" class="text-[11px] tabular-nums text-txt3" data-testid="run-notifications-unread">
-              {{ t('shell.runNotifications.unreadCount', { n: unreadCount }) }}
+              {{ t('shell.notifications.unreadCount', { n: unreadCount }) }}
             </span>
             <button
               v-if="unreadCount > 0"
@@ -296,7 +295,7 @@ defineExpose({
               data-testid="run-notifications-mark-all"
               @click="onMarkAllRead"
             >
-              {{ t('shell.runNotifications.markAllRead') }}
+              {{ t('shell.notifications.markAllRead') }}
             </button>
           </div>
         </div>
@@ -307,17 +306,17 @@ defineExpose({
             class="px-5 py-9 text-center"
             data-testid="run-notifications-empty"
           >
-            <p class="m-0 text-[13px] text-txt2">{{ t('shell.runNotifications.empty') }}</p>
-            <p class="mt-1.5 text-xs text-txt3">{{ t('shell.runNotifications.emptyHint') }}</p>
-            <p class="mt-1.5 text-xs text-txt3">{{ t('shell.runNotifications.emptyRunsHint') }}</p>
+            <p class="m-0 text-[13px] text-txt2">{{ t('shell.notifications.empty') }}</p>
+            <p class="mt-1.5 text-xs text-txt3">{{ t('shell.notifications.emptyHint') }}</p>
+            <p class="mt-1.5 text-xs text-txt3">{{ t('shell.notifications.emptyRunsHint') }}</p>
           </div>
           <button
             v-for="item in previewItems"
-            :key="item.runId"
+            :key="item.sessionId"
             type="button"
             class="run-notifications-action relative block w-full rounded-[7px] py-2 pl-2 pr-6 text-left"
             data-testid="run-notifications-item"
-            :data-run-id="item.runId"
+            :data-session-id="item.sessionId"
             :data-status="item.status"
             :data-unread="item.unread ? 'true' : 'false'"
             :data-before-baseline="item.beforeBaseline ? 'true' : 'false'"
@@ -344,7 +343,7 @@ defineExpose({
               <template v-if="item.beforeBaseline">
                 ·
                 <span data-testid="run-notifications-before-baseline">{{
-                  t('shell.runNotifications.beforeBaseline')
+                  t('shell.notifications.beforeBaseline')
                 }}</span>
               </template>
             </div>
@@ -357,7 +356,7 @@ defineExpose({
             class="px-2 pt-1 text-[11px] text-txt3"
             data-testid="run-notifications-more"
           >
-            {{ t('shell.runNotifications.moreHint', { n: remainingCount }) }}
+            {{ t('shell.notifications.moreHint', { n: remainingCount }) }}
           </div>
           <button
             type="button"
@@ -365,7 +364,7 @@ defineExpose({
             data-testid="run-notifications-view-all"
             @click="viewAll"
           >
-            {{ t('shell.runNotifications.viewAll') }}
+            {{ t('shell.notifications.viewAll') }}
           </button>
         </div>
       </div>

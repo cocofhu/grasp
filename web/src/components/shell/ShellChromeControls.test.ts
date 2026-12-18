@@ -6,7 +6,7 @@ import { nextTick, ref } from 'vue'
 import common from '@/locales/zh-CN/common.json'
 import pages from '@/locales/zh-CN/pages.json'
 import shell from '@/locales/zh-CN/shell.json'
-import type { Run } from '@/lib/shared/types'
+import { notification, type SessionEvent } from '@/test/notification'
 
 const push = vi.fn()
 
@@ -58,33 +58,26 @@ import { api } from '@/lib/api/api'
 import { setTheme } from '@/lib/shared/theme'
 import { __resetNotificationsPageEntryForTests } from '@/lib/composables/useNotificationsPageEntry'
 import {
-  __resetRunTerminalNotificationsForTests,
-  mapRunToNotification,
-  RUN_TERMINAL_PANEL_LIMIT,
-} from '@/lib/run/useRunTerminalNotifications'
-import type { RunTerminalNotificationItem } from '@/lib/run/useRunTerminalNotifications'
+  __resetSessionNotificationsForTests,
+  NOTIFICATION_PANEL_LIMIT,
+} from '@/lib/run/useSessionNotifications'
+import type { SessionNotificationItem } from '@/lib/run/useSessionNotifications'
 import ShellChromeControls from './ShellChromeControls.vue'
 
-function run(partial: Partial<Run> & Pick<Run, 'id' | 'status'>): Run {
+function run(partial: Partial<SessionEvent> & Pick<SessionEvent, 'id' | 'status'>): SessionEvent {
   return {
-    workflowId: 'wf',
-    workflowName: 'demo-wf',
     title: partial.title ?? `Run ${partial.id}`,
-    trigger: 'manual',
     startedAt: partial.startedAt ?? '2026-08-10T12:00:00Z',
     durationSec: 1,
-    progress: 100,
-    nodeRuns: {},
-    artifacts: [],
     ...partial,
   }
 }
 
-function asItem(r: Run, extra: Partial<RunTerminalNotificationItem> = {}): RunTerminalNotificationItem {
-  return { ...mapRunToNotification(r)!, unread: true, beforeBaseline: false, ...extra }
+function asItem(r: SessionEvent, extra: Partial<SessionNotificationItem> = {}): SessionNotificationItem {
+  return { ...notification(r), unread: true, beforeBaseline: false, ...extra }
 }
 
-function seedList(items: RunTerminalNotificationItem[]) {
+function seedList(items: SessionNotificationItem[]) {
   const allCount = items.length
   const unreadCount = items.filter((x) => x.unread).length
   const readCount = allCount - unreadCount
@@ -130,7 +123,7 @@ describe('ShellChromeControls notifications (g1.2)', () => {
   beforeEach(() => {
     localStorage.clear()
     setTheme('dark')
-    __resetRunTerminalNotificationsForTests()
+    __resetSessionNotificationsForTests()
     __resetNotificationsPageEntryForTests()
     push.mockReset()
     vi.mocked(api.listNotifications).mockReset()
@@ -155,8 +148,7 @@ describe('ShellChromeControls notifications (g1.2)', () => {
       name: 'summary.md',
       kind: 'markdown',
       nodeId: 'n1',
-      runId: 'ok-2',
-      workflowName: 'demo-wf',
+      sessionId: 'ok-2',
       sizeBytes: 10,
       createdAt: '2026-08-10T12:00:00Z',
       content: '# hello',
@@ -164,7 +156,7 @@ describe('ShellChromeControls notifications (g1.2)', () => {
   })
 
   afterEach(() => {
-    __resetRunTerminalNotificationsForTests()
+    __resetSessionNotificationsForTests()
     __resetNotificationsPageEntryForTests()
   })
 
@@ -229,9 +221,9 @@ describe('ShellChromeControls notifications (g1.2)', () => {
     await wrapper.find('[data-testid="run-notifications-bell"]').trigger('click')
     await nextTick()
     expect(wrapper.findAll('[data-testid="run-notifications-item"]')).toHaveLength(
-      RUN_TERMINAL_PANEL_LIMIT,
+      NOTIFICATION_PANEL_LIMIT,
     )
-    expect(RUN_TERMINAL_PANEL_LIMIT).toBe(5)
+    expect(NOTIFICATION_PANEL_LIMIT).toBe(5)
     expect(wrapper.find('[data-testid="run-notifications-more"]').text()).toContain('还有 7 条')
     expect(wrapper.find('[data-testid="run-notifications-view-all"]').text()).toBe('查看全部通知')
 
@@ -344,8 +336,7 @@ describe('ShellChromeControls notifications (g1.2)', () => {
         run({
           id: 'noisy',
           status: 'completed',
-          title: '运行中 3 / 等待 1',
-          workflowName: '自我迭代',
+          title: '自我迭代',
         }),
       ),
     ])
@@ -354,7 +345,7 @@ describe('ShellChromeControls notifications (g1.2)', () => {
     await wrapper.find('[data-testid="run-notifications-bell"]').trigger('click')
     await nextTick()
     const item = wrapper.find('[data-testid="run-notifications-item"]')
-    expect(item.text()).toContain('自我迭代 · 已完成')
+    expect(item.text()).toContain('自我迭代')
     expect(item.text()).not.toMatch(/运行中/)
     wrapper.unmount()
   })
@@ -364,7 +355,7 @@ describe('ShellChromeControls theme icon (g2.1)', () => {
   beforeEach(() => {
     localStorage.clear()
     setTheme('dark')
-    __resetRunTerminalNotificationsForTests()
+    __resetSessionNotificationsForTests()
     __resetNotificationsPageEntryForTests()
   })
 
@@ -521,7 +512,7 @@ describe('ShellChromeControls theme hover (g3)', () => {
   beforeEach(() => {
     localStorage.clear()
     setTheme('dark')
-    __resetRunTerminalNotificationsForTests()
+    __resetSessionNotificationsForTests()
     __resetNotificationsPageEntryForTests()
   })
 
@@ -681,7 +672,7 @@ describe('ShellChromeControls theme hover (g3)', () => {
 describe('ShellChromeControls unread badge pop', () => {
   function mockUnread(
     unreadCount: number,
-    items: RunTerminalNotificationItem[],
+    items: SessionNotificationItem[],
   ) {
     vi.mocked(api.listNotifications).mockResolvedValue({
       items,
@@ -703,7 +694,7 @@ describe('ShellChromeControls unread badge pop', () => {
   beforeEach(() => {
     localStorage.clear()
     setTheme('dark')
-    __resetRunTerminalNotificationsForTests()
+    __resetSessionNotificationsForTests()
     __resetNotificationsPageEntryForTests()
     vi.mocked(api.listNotifications).mockReset()
     vi.mocked(api.listNotifications).mockResolvedValue({
@@ -718,7 +709,7 @@ describe('ShellChromeControls unread badge pop', () => {
   })
 
   afterEach(() => {
-    __resetRunTerminalNotificationsForTests()
+    __resetSessionNotificationsForTests()
     __resetNotificationsPageEntryForTests()
   })
 

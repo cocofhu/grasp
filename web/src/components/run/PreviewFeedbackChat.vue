@@ -128,7 +128,7 @@ async function load() {
   const nodeId = props.nodeId
   loadError.value = null
   try {
-    const r = await api.listPreviewIssues(runId, nodeId)
+    const r = await api.listPreviewIssues(runId)
     if (generation !== issuesLoadGen || props.runId !== runId || props.nodeId !== nodeId) return
     issues.value = r.issues || []
     await nextTick()
@@ -192,7 +192,6 @@ async function send(opts?: { body?: string }): Promise<boolean> {
   try {
     const issue = await api.createPreviewIssue(
       runId,
-      nodeId,
       body,
       props.selector || '',
       props.port || 0,
@@ -232,7 +231,7 @@ async function reload(): Promise<void> {
 async function remove(id: string) {
   loadError.value = null
   try {
-    await api.deletePreviewIssue(props.runId, props.nodeId, id)
+    await api.deletePreviewIssue(props.runId, id)
     issues.value = issues.value.filter((i) => i.id !== id)
     emit('issues-changed')
   } catch (e: any) {

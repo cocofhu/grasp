@@ -7,13 +7,11 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/project"
-	solosession "github.com/cocofhu/grasp/internal/soloflow/session"
 )
 
 func TestM4SoloHTTPContract(t *testing.T) {
 	hn := newHarness(t)
-	hn.h.Solo = solosession.NewSoloService(hn.db, hn.sandboxService(), hn.h.Agents, project.New(hn.db, nil, nil))
+
 	stamp := time.Date(2025, time.January, 2, 10, 0, 0, 0, time.UTC)
 	closedAt := stamp.Add(time.Hour)
 	seedM4HTTPRows(t, hn,

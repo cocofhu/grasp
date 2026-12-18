@@ -33,8 +33,8 @@ func readAttachments(query *gorm.DB) ([]api.Attachment, error) {
 
 func ToArtifact(row models.Artifact) api.Artifact {
 	return api.Artifact{
-		ID: row.ID, RunID: row.RunID, NodeID: row.NodeID, WorkflowID: row.WorkflowID,
-		WorkflowName: row.WorkflowName, Name: row.Name, Kind: string(row.Kind),
+		ID: row.ID, RunID: row.RunID, NodeID: row.NodeID,
+		Name: row.Name, Kind: string(row.Kind),
 		SizeBytes: row.SizeBytes, Content: row.Content, MimeType: row.MimeType, SHA256: row.SHA256,
 		SessionID: row.SessionID, PrivateFile: row.PrivateFile, PathRef: row.PathRef,
 		CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt, Revision: row.Revision, RunTitle: row.RunTitle,

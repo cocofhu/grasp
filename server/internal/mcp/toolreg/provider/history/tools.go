@@ -9,51 +9,14 @@ import (
 
 // Actions supplies each tool’s existing operation.
 type Actions struct {
-	ListRunHistory   api.Handler
-	GetHistoryDetail api.Handler
-	GetHistory       api.Handler
-	ReadReference    api.Handler
+	GetHistory    api.Handler
+	ReadReference api.Handler
 }
 
 func Tools(actions Actions) []api.Tool {
 	return []api.Tool{
-		{Name: "list_run_history", Group: api.Base, Call: actions.ListRunHistory, WorkflowOnly: true, Metadata: declareListRunHistory},
-		{Name: "get_history_detail", Group: api.Base, Call: actions.GetHistoryDetail, WorkflowOnly: true, Metadata: declareGetHistoryDetail},
 		{Name: "get_history", Group: api.Conversation, Call: actions.GetHistory, Metadata: declareGetHistory},
 		{Name: "read_reference", Group: api.Conversation, Call: actions.ReadReference, Metadata: declareReadReference},
-	}
-}
-
-func declareListRunHistory(l lang.Tag) map[string]any {
-	d := func(k prompts.Key) string { return prompts.Text(l, k, nil) }
-	return map[string]any{
-
-		"description": d(prompts.ToolSpecListRunHistory),
-		"inputSchema": map[string]any{
-			"type": "object",
-			"properties": map[string]any{
-				"all":           map[string]any{"type": "boolean", "description": d(prompts.ToolSpecListRunHistoryAll)},
-				"only_feedback": map[string]any{"type": "boolean", "description": d(prompts.ToolSpecListRunHistoryOnlyFeedback)},
-				"node_id":       api.StringProperty(d(prompts.ToolSpecListRunHistoryNodeID)),
-			},
-		},
-	}
-}
-
-func declareGetHistoryDetail(l lang.Tag) map[string]any {
-	d := func(k prompts.Key) string { return prompts.Text(l, k, nil) }
-	return map[string]any{
-
-		"description": d(prompts.ToolSpecGetHistoryDetail),
-		"inputSchema": map[string]any{
-			"type": "object",
-			"properties": map[string]any{
-				"node_id":     api.StringProperty(d(prompts.ToolSpecGetHistoryDetailNodeID)),
-				"iteration":   map[string]any{"type": "integer", "description": d(prompts.ToolSpecGetHistoryDetailIteration)},
-				"include_log": map[string]any{"type": "boolean", "description": d(prompts.ToolSpecGetHistoryDetailIncludeLog)},
-			},
-			"required": []string{"node_id"},
-		},
 	}
 }
 

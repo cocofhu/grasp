@@ -7,8 +7,8 @@ import (
 	"slices"
 	"strings"
 
-	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
-	"github.com/cocofhu/grasp/internal/sandboxops"
+	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
+
 	"github.com/cocofhu/grasp/internal/visitmodel"
 
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
@@ -19,27 +19,7 @@ import (
 	modelapi "github.com/cocofhu/grasp/internal/modelconfig/api"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/prompts"
-
-	"github.com/rs/zerolog/log"
 )
-
-// soloModelAligner applies model, effort and speed tier to the sandbox
-// default chat in one switch. A restart that did not resume the native
-// conversation means the next prompt must carry the prior dialogue.
-type soloModelAligner interface {
-	AlignChatSettings(ctx context.Context, sandboxID uint, model, effort, tier string) (sandboxops.ChatSwitch, error)
-}
-
-func (s *SoloService) modelAligner() soloModelAligner {
-	if s.modelAlign != nil {
-		return s.modelAlign
-	}
-	if s.sbx != nil {
-		return s.sbx
-	}
-	return nil
-}
 
 // SetCurrentModelSettings stores the model later turns will use. Empty means
 // the primary model. The Agent configuration is not written. A turn that is
@@ -267,7 +247,7 @@ func (s *SoloService) liveReasoningEfforts(ctx context.Context, row *models.Solo
 			return nil
 		}
 	}
-	state, err := s.sbx.ChatModelSettings(ctx, row.SandboxID)
+	state, err := s.sbx.ChatModelSettings(sandbox.WithChatID(ctx, row.ChatID), row.SandboxID)
 	if err != nil {
 		return nil
 	}
@@ -300,115 +280,6 @@ func (s *SoloService) validateSessionReasoningEffort(ctx context.Context, row *m
 	return s.validateReasoningEffort(agent, model, effort)
 }
 
-// alignSessionModel pushes the session's current model to the sandbox when it
-// differs from the model already applied. Failure restores the previous model
-// and reports it to the open page. The in-flight turn is left alone; this runs
-// only at the start of a turn.
-func (s *SoloService) alignSessionModel(ctx context.Context, c *soloChat, sandboxID uint, row *models.SoloSession) (bool, error) {
-	desired, applied := chatModelID(row), appliedChatModelID(row)
-	desiredConfiguration, appliedConfiguration := chatConfigurationID(row), appliedChatConfigurationID(row)
-	defaultConfiguration := s.defaultConfigurationID(row.AgentName)
-	if desiredConfiguration == "" {
-		desiredConfiguration = defaultConfiguration
-	}
-	if appliedConfiguration == "" {
-		appliedConfiguration = defaultConfiguration
-	}
-	storedEffort := strings.TrimSpace(row.CurrentReasoningEffort)
-	desiredEffort := s.resolveChatEffort(ctx, row, desired, storedEffort)
-	appliedEffort := strings.TrimSpace(row.AppliedReasoningEffort)
-	desiredTier, appliedTier := row.CurrentServiceTier, row.AppliedServiceTier
-	var changed, resumed bool
-	var err error
-	if s.sbx != nil && s.modelAlign == nil {
-		var agent agentapi.Agent
-		agent, err = s.sessionAgent(row)
-		if err != nil {
-			return false, err
-		}
-		changed, err = s.sbx.AlignSoloModelRoute(ctx, sandboxID, agent)
-	}
-	routeChanged := changed
-	if err == nil && !changed && !row.ModelContextPending && desired == applied && desiredEffort == appliedEffort && desiredTier == appliedTier && desiredConfiguration == appliedConfiguration {
-		if err := s.PersistResolvedEffort(row, storedEffort, desiredEffort); err != nil {
-			return false, err
-		}
-		return false, nil
-	}
-	if err == nil {
-		aligner := s.modelAligner()
-		if aligner == nil {
-			return changed, nil
-		}
-		// Mark before the mutation: the bridge may restart its CLI and then lose
-		// the response. A retry must still supply the task's existing context.
-		if err := s.SetModelContextPending(row.ID, true); err != nil {
-			return false, err
-		}
-		var sw sandboxops.ChatSwitch
-		sw, err = aligner.AlignChatSettings(ctx, sandboxID, desired, desiredEffort, desiredTier)
-		changed = changed || sw.Restarted
-		resumed = sw.Resumed
-	}
-	if err != nil {
-		if ctx.Err() != nil || errors.Is(err, sandboxops.ErrChatModelUnknown) {
-			return false, err
-		}
-		if routeChanged && s.sbx != nil {
-			previous := *row
-			previous.CurrentConfigurationID = appliedConfiguration
-			previous.CurrentModelID, previous.CurrentModelSet = applied, true
-			previous.CurrentReasoningEffort, previous.CurrentServiceTier = appliedEffort, appliedTier
-			oldAgent, rollbackErr := s.sessionAgent(&previous)
-			if rollbackErr == nil {
-				_, rollbackErr = s.sbx.AlignSoloModelSelection(ctx, sandboxID, oldAgent, soloRouteSelection(&previous))
-			}
-			if rollbackErr != nil {
-				return false, prompts.NewError(prompts.StatusModelRollbackFailed, prompts.Args{"Detail": errors.Join(err, rollbackErr)})
-			}
-		}
-		if s.RestoreModelSelection(row, appliedConfiguration, applied, appliedEffort, appliedTier) {
-			c.stream.Session(string(SoloEventModel), map[string]any{
-				"currentConfigurationId": appliedConfiguration, "currentModelId": applied, "currentModelSet": true, "reasoningEffort": appliedEffort,
-				"serviceTier":  appliedTier,
-				"serviceTiers": modelconfig.NewSelection(s.db).ConfiguredServiceTiers(appliedConfiguration, applied),
-				"modelNotice":  string(apperr.ModelSwitchFailed), "error": "model switch failed; previous settings were restored",
-			}, chatsession.KeepNone)
-		}
-		log.Warn().Err(err).Str("session", row.ID).Str("configuration", desiredConfiguration).Str("model", desired).Msg("solo model switch rolled back")
-		return false, err
-	}
-	// The coding agent carried its native conversation into the new settings,
-	// so there is nothing to replay. A route change replaced the whole runtime,
-	// and a switch still pending from an earlier turn left the resumed
-	// conversation without the dialogue; both still replay it.
-	if resumed && !routeChanged && !row.ModelContextPending {
-		if err := s.SetModelContextPending(row.ID, false); err != nil {
-			return false, err
-		}
-		if err := s.PersistResolvedEffort(row, storedEffort, desiredEffort); err != nil {
-			return false, err
-		}
-		return false, s.RememberAppliedRoute(row.ID, desiredConfiguration, desired, desiredEffort, desiredTier)
-	}
-	changed = changed || row.ModelContextPending || desired != applied || desiredEffort != appliedEffort || desiredTier != appliedTier || desiredConfiguration != appliedConfiguration
-	if changed {
-		if err := s.SetModelContextPending(row.ID, true); err != nil {
-			return false, err
-		}
-	}
-	if err := s.PersistResolvedEffort(row, storedEffort, desiredEffort); err != nil {
-		return false, err
-	}
-	if err := s.RememberAppliedRoute(row.ID, desiredConfiguration, desired, desiredEffort, desiredTier); err != nil {
-		return false, err
-	}
-	return changed, nil
-}
-
-// resolveChatEffort keeps a saved level and otherwise takes the tool's own
-// default for the model, then max, falling back to the last advertised
-// choice. Models without a list stay empty.
 func (s *SoloService) resolveChatEffort(ctx context.Context, row *models.SoloSession, model, effort string) string {
 	effort = strings.TrimSpace(effort)
 	if effort != "" || row == nil {
@@ -449,11 +320,4 @@ func (s *SoloService) toolDefaultEffort(agent agentapi.Agent, requestedModel str
 		id = strings.TrimSpace(configuration.Binding.ModelID)
 	}
 	return modelrouting.DefaultReasoningEffort(string(configuration.Backend), id)
-}
-
-func soloRouteSelection(row *models.SoloSession) sandboxapi.RouteSelection {
-	return sandboxapi.RouteSelection{
-		ConfigurationID: chatConfigurationID(row), ModelID: chatModelID(row),
-		ReasoningEffort: row.CurrentReasoningEffort, ServiceTier: row.CurrentServiceTier,
-	}
 }

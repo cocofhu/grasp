@@ -112,7 +112,7 @@ func TestImportZIPReaderAcceptsLargeValidWorkspace(t *testing.T) {
 		"docs/verification.md": []byte(content),
 	}
 	source := NewAgentService(t.TempDir())
-	original := Agent{Name: "notes", AcpBackend: clicatalog.BackendClaudeCode, MCP: DefaultPlatformMCP()}
+	original := Agent{Name: "notes", AcpBackend: clicatalog.BackendClaudeCode, MCP: presetServersForTest()}
 	for path, data := range files {
 		original.Files = append(original.Files, AgentFile{Path: path, Content: string(data)})
 	}

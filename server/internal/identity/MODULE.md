@@ -15,10 +15,9 @@ Identity manages initial installation, accounts, browser sessions, workflow API 
 - `Installation`
 - `Session`
 - `UserSSHKey`
-- `WorkflowAPIKey`
 <!-- END GENERATED: owned tables -->
 
-Identity owns the installations, accounts, sessions, workflow_api_keys, and user_ssh_keys SQL rows. Tables live in internal/store. The serverschema registry assembles them through schema in the original order. First startup writes the installation seed after initializing Workspace and before sealing the schema baseline.
+Identity owns the installations, accounts, sessions, and user_ssh_keys SQL rows. Tables live in internal/store. The serverschema registry assembles them through schema in the original order. First startup writes the installation seed after initializing Workspace and before sealing the schema baseline.
 
 ## Public API
 
@@ -27,7 +26,6 @@ The composition root uses Identity to assemble installation, session, and accoun
 ### Callers
 
 - HTTP and the browser proxy use the existing origin checks, cookies, login limits, and session context. Connection checks use the original polling, timeout, and closure conditions.
-- The workflow API key management entry points validate the workflow and use Identity's key contract. The Workflow owner supplies the existence query. Separate Bearer middleware accepts tokens for the corresponding workflow.
 - Identity uses the platform's SSH public key parser. The composition root passes the Identity public key authorization result to the existing SSH gateway. Revocation closes connections with the corresponding fingerprint.
 
 ## Allowed dependencies

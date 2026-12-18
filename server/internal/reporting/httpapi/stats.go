@@ -14,8 +14,8 @@ import (
 // parseGlobalTokenStatsQuery reads the shared /stats/token filter params.
 // Query: window=24h|7d|30d|90d|all (default all), from/to=YYYY-MM-DD (custom
 // range, overrides window), granularity=hour|day|week, timezone,
-// utcOffsetMinutes, source=all|workflow|solo, status=ok|failed|cancelled,
-// phase=production|interactive|chat, modelKey, workflowId, nodeType, runId.
+// utcOffsetMinutes, source=all|solo, status=ok|failed|cancelled,
+// phase=chat, modelKey, sessionId.
 func (h *handlers) parseGlobalTokenStatsQuery(c *gin.Context) (reporting.GlobalTokenStatsQuery, bool) {
 	q := reporting.GlobalTokenStatsQuery{
 		Window:      reporting.TokenStatsWindow(c.DefaultQuery("window", string(reporting.TokenStatsWindowAll))),
@@ -27,9 +27,7 @@ func (h *handlers) parseGlobalTokenStatsQuery(c *gin.Context) (reporting.GlobalT
 		Status:      strings.TrimSpace(c.Query("status")),
 		Phase:       strings.TrimSpace(c.Query("phase")),
 		ModelKey:    strings.TrimSpace(c.Query("modelKey")),
-		WorkflowID:  strings.TrimSpace(c.Query("workflowId")),
-		NodeType:    strings.TrimSpace(c.Query("nodeType")),
-		RunID:       strings.TrimSpace(c.Query("runId")),
+		SessionID:   strings.TrimSpace(c.Query("sessionId")),
 	}
 	if raw := strings.TrimSpace(c.Query("utcOffsetMinutes")); raw != "" {
 		mins, err := strconv.Atoi(raw)

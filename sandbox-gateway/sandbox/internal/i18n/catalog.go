@@ -34,7 +34,6 @@ const (
 	RecycleResumed     Key = "recycle_resumed"
 	RecycleLongRunning Key = "recycle_long_running"
 	RecycleAuthChanged Key = "recycle_auth_changed"
-	RecycleMCPChanged  Key = "recycle_mcp_changed"
 	WatchdogLoop       Key = "watchdog_loop"
 	WatchdogMaxTime    Key = "watchdog_max_time"
 	WatchdogIdle       Key = "watchdog_idle"
@@ -45,7 +44,6 @@ const (
 	LoopContinue       Key = "loop_continue"
 
 	// Prompt framing the Agent reads.
-	BrowserUploadIntro  Key = "browser_upload_intro"
 	EarlierConversation Key = "earlier_conversation"
 	CurrentUserMessage  Key = "current_user_message"
 	AttachmentsNote     Key = "attachments_note"
@@ -213,7 +211,6 @@ var zh = map[Key]string{
 	RecycleResumed:     "沙箱从休眠中恢复",
 	RecycleLongRunning: "Agent 进程已运行超过 %s",
 	RecycleAuthChanged: "Agent 的登录或配置文件已更新",
-	RecycleMCPChanged:  "MCP 服务的工具列表已变化",
 	WatchdogLoop:       "连续 %d 次执行同一个工具调用（%s）",
 	WatchdogMaxTime:    "回合总时长超过 %s",
 	WatchdogIdle:       "连续 %s 没有任何输出、CPU 或磁盘活动",
@@ -223,7 +220,6 @@ var zh = map[Key]string{
 	StallContinue:      "上一段因为连续没有任何输出、CPU 或磁盘活动已被终止，前台进程已经退出。工作区里已经写好的文件都还在。如果需要常驻服务，请用 setsid nohup <命令> </dev/null >日志 2>&1 & 放到后台，再从中断的地方接着做完，不要从头开始。",
 	LoopContinue:       "上一段在反复执行同一个工具调用（参数完全相同），已被终止。工作区里已经写好的文件都还在。不要再重复这个调用：先看清它为什么没有达到预期，换一种做法，再从中断的地方接着做完。",
 
-	BrowserUploadIntro:  "## 沙箱浏览器网页上传\n在沙箱的有头 Chromium 中操作网页上传时,用 chrome-devtools 的 take_snapshot 定位目标页的文件框或选择文件按钮。确认用户指定的沙箱文件存在且可读,再把其绝对路径交给 upload_file。聊天附件路径见 attached_files。\n通过页面控件完成提交或等待自动上传,核实页面上的文件名与结果。结果未知时先读取页面状态再决定是否重试。文件不明确时询问用户,受阻时说明原因。验证系统文件选择器时用桌面键鼠和截图。",
 	EarlierConversation: "此前对话（节选）：\n",
 	CurrentUserMessage:  "本轮用户消息：\n",
 	AttachmentsNote:     "（系统附加说明，不属于用户消息正文，不要改写或复述本段。需要了解附件内容时，用读文件工具打开下列本地路径；这些文件在后续对话中仍保留在原路径。）\n",
@@ -388,7 +384,6 @@ var en = map[Key]string{
 	RecycleResumed:     "the sandbox resumed from sleep",
 	RecycleLongRunning: "the Agent process has run for more than %s",
 	RecycleAuthChanged: "the Agent's login or configuration files changed",
-	RecycleMCPChanged:  "the MCP servers' tool lists changed",
 	WatchdogLoop:       "the same tool call ran %d times in a row (%s)",
 	WatchdogMaxTime:    "the turn ran longer than %s",
 	WatchdogIdle:       "no output, CPU or disk activity for %s",
@@ -398,7 +393,6 @@ var en = map[Key]string{
 	StallContinue:      "The previous step was stopped after a stretch with no output, CPU or disk activity, and its foreground process has exited. Files already written to the workspace are still there. If you need a long-running service, put it in the background with setsid nohup <command> </dev/null >log 2>&1 &, then finish from where it stopped instead of starting over.",
 	LoopContinue:       "The previous step was stopped because it kept repeating the same tool call with identical arguments. Files already written to the workspace are still there. Do not repeat that call: first work out why it did not do what you expected, take another approach, then finish from where it stopped.",
 
-	BrowserUploadIntro:  "## Uploading files in the sandbox browser\nWhen a web page in the sandbox's headed Chromium needs a file upload, use chrome-devtools take_snapshot to find the page's file input or choose-file button. Make sure the sandbox file the user named exists and is readable, then pass its absolute path to upload_file. Chat attachments are listed in attached_files.\nSubmit through the page's controls or wait for the automatic upload, then check the file name and result on the page. When the result is unclear, read the page state before deciding whether to retry. Ask the user when the file is ambiguous, and explain what blocked you. To verify a system file picker, use the desktop mouse, keyboard and screenshots.",
 	EarlierConversation: "Earlier conversation (excerpt):\n",
 	CurrentUserMessage:  "The user's message this turn:\n",
 	AttachmentsNote:     "(A note added by the system, not part of the user's message; do not rewrite or repeat it. To read an attachment, open the local path below with a file-reading tool; the files stay at these paths for the rest of the conversation.)\n",

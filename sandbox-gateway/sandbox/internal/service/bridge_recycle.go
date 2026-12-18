@@ -45,7 +45,7 @@ func (b *Bridge) agent() provider.Provider {
 // recycled: for the others a new process would lose the conversation.
 func (b *Bridge) recycleStaleAgent() {
 	b.mu.Lock()
-	open := openedSession{sess: b.sess, at: b.sessOpened, thaw: b.sessThaw, config: b.sessConfig, toolsGen: b.sessToolsGen, announcedToolsGen: b.toolsGen}
+	open := openedSession{sess: b.sess, at: b.sessOpened, thaw: b.sessThaw, config: b.sessConfig}
 	b.mu.Unlock()
 	sess := open.sess
 	why := b.staleReason(open)
@@ -85,15 +85,12 @@ func (b *Bridge) recycleStaleAgent() {
 	b.Broadcast(b.ConnectedPayload(next))
 }
 
-// openedSession is what the bridge recorded when sess opened, next to the
-// MCP tool-list generation announced since.
+// openedSession is what the bridge recorded when sess opened.
 type openedSession struct {
-	sess              provider.Session
-	at                time.Time
-	thaw              int64
-	config            string
-	toolsGen          int64
-	announcedToolsGen int64
+	sess   provider.Session
+	at     time.Time
+	thaw   int64
+	config string
 }
 
 // staleReason says why the session should be replaced, or "" to keep it.
@@ -109,9 +106,6 @@ func (b *Bridge) staleReason(o openedSession) string {
 	}
 	if configStamp(o.sess) != o.config {
 		return i18n.T(i18n.RecycleAuthChanged)
-	}
-	if o.announcedToolsGen != o.toolsGen && loadsToolsAtStart(o.sess) {
-		return i18n.T(i18n.RecycleMCPChanged)
 	}
 	return ""
 }

@@ -171,7 +171,7 @@ func TestSetPreviewSwitchFailureRestoresPreviousInjector(t *testing.T) {
 	}
 }
 
-func TestSetPreviewFailureRestoresStoredSandboxPreviewOfAnotherNode(t *testing.T) {
+func TestSetPreviewSiblingSessionPreservesStoredInjector(t *testing.T) {
 	fastPreviewProbe(t)
 	store := &memPreviewStore{}
 	ops := newSwitchOps(InjectSwitch{Result: InjectSwitched, PreviewPort: 18081})
@@ -191,17 +191,17 @@ func TestSetPreviewFailureRestoresStoredSandboxPreviewOfAnotherNode(t *testing.T
 	h.SetPreviewStore(store)
 	h.SetPreviewSandboxOps(ops)
 	ops.injectOK = false
-	if _, err := h.setPreviewPort("r", "n2", 4000, "new"); err == nil {
-		t.Fatal("failed switch should return an error")
+	if _, err := h.setPreviewPort("second", "solo", 4000, "new"); err != nil {
+		t.Fatal(err)
 	}
-	if len(ops.switches) != 3 || ops.switches[2] != 5173 {
-		t.Fatalf("injector rollback switches=%v", ops.switches)
+	if len(ops.switches) != 1 {
+		t.Fatalf("switched sibling injector %v", ops.switches)
 	}
-	if active := activePreviewOrFail(t, h, "r", "n"); active.Port != 5173 {
-		t.Fatalf("previous preview was not retained=%+v", active)
+	if previous := activePreviewOrFail(t, h, "r", "n"); previous.Port != 5173 || previous.InjectorPort != 18081 {
+		t.Fatalf("lost previous preview %+v", previous)
 	}
-	if got, ok := h.ActivePreview("r", "n2"); ok {
-		t.Fatalf("failed preview registered=%+v", got)
+	if second := activePreviewOrFail(t, h, "second", "solo"); second.Port != 4000 || second.InjectorPort != 0 {
+		t.Fatalf("invalid sibling preview %+v", second)
 	}
 }
 
@@ -243,16 +243,13 @@ func TestSetPreviewReplacesPreviousRegistration(t *testing.T) {
 	if _, err := h.setPreviewPort("r", "n", 5173, "old"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := h.setPreviewPort("r", "n2", 3001, "new"); err != nil {
+	if _, err := h.setPreviewPort("r", "n", 3001, "new"); err != nil {
 		t.Fatal(err)
 	}
 	if len(store.ports) != 1 || store.ports[0].Port != 3001 || store.ports[0].Label != "new" {
 		t.Fatalf("store=%+v", store.ports)
 	}
-	if old, ok := h.ActivePreview("r", "n"); ok {
-		t.Fatalf("old sandbox preview=%+v", old)
-	}
-	active := activePreviewOrFail(t, h, "r", "n2")
+	active := activePreviewOrFail(t, h, "r", "n")
 	if active.Port != 3001 || active.Label != "new" {
 		t.Fatalf("active preview=%+v", active)
 	}

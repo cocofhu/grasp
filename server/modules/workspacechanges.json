@@ -12,7 +12,6 @@
     "plugins/workspace-changes/server"
   ],
   "routes": [
-    "/api/runs/:id/changes",
     "/api/solo/sessions/:id/changes"
   ],
   "tables": [

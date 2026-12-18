@@ -17,7 +17,6 @@ import (
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
 	refapi "github.com/cocofhu/grasp/internal/reference/api"
-	runmodule "github.com/cocofhu/grasp/internal/run"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/solo"
 	"github.com/cocofhu/grasp/internal/textutil"
@@ -245,7 +244,7 @@ const historyToolTextRunes = 200
 const historySummaryRunes = 2000
 
 // ReadReference reads a product or conversation explicitly attached to the
-// current Solo session or workflow run.
+// current conversation.
 func (s *ConversationHistoryService) ReadReference(runID, refID string, req mcp.ConversationHistoryRequest) (mcp.ConversationHistoryPage, error) {
 	ref, err := s.attachedReference(req.Language, runID, refID)
 	if err != nil {
@@ -290,18 +289,7 @@ func (s *ConversationHistoryService) attachedReference(l lang.Tag, runID, refID 
 		ref.UserID = session.UserID
 		return ref, nil
 	}
-	if db == nil || runID == "" || !runmodule.New(db).ExistsForReference(runID) {
-		return nil, err
-	}
-	refID = strings.TrimSpace(refID)
-	if refID == "" {
-		return nil, errors.New("ref is required")
-	}
-	ref, found := runmodule.New(db).AttachedReference(runID, refID)
-	if !found {
-		return nil, errors.New("ref not attached to this run")
-	}
-	return ref, nil
+	return nil, err
 }
 
 // findAttachedReference looks up refID among the references persisted on the

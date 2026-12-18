@@ -16,9 +16,8 @@ import (
 
 const (
 	defaultTurnIdle = 20 * time.Minute
-	// No total limit unless the platform sends chat.deadlineSec (workflow node
-	// budgets) or the operator sets SANDBOX_TURN_MAX_DURATION; long active
-	// turns are legitimate, stalled ones hit the idle watchdog.
+	// A platform deadline or SANDBOX_TURN_MAX_DURATION sets a total limit.
+	// Otherwise long active turns are bounded only by the idle watchdog.
 	defaultTurnMax = 0
 
 	envTurnIdle = "SANDBOX_TURN_IDLE_TIMEOUT"
@@ -196,9 +195,10 @@ const (
 	stopTimeout
 )
 
-// stopStuckOrRecover resumes the first stall of a turn and stops the next.
+// Managed chats must only send the text submitted by the user. Standalone
+// sessions may resume once after an idle stop.
 func stopStuckOrRecover(th *promptTurn, loop bool) stopKind {
-	if th.continued.Load() {
+	if os.Getenv("GRASP_CHAT_WORKER") != "" || th.continued.Load() {
 		return stopStuck
 	}
 	th.loopRecover.Store(loop)

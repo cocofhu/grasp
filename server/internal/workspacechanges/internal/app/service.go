@@ -76,16 +76,13 @@ func (s *Service) Initialize(ctx context.Context, sb treeReader, scope api.Scope
 	mu := s.ownerMutex(scope)
 	mu.Lock()
 	defer mu.Unlock()
-	if scope.Kind == api.RunOwner {
-		enabled, err := s.owners.RunEnabled(ctx, scope.OwnerID)
-		if err != nil || !enabled {
-			return
-		}
+	if scope.OwnerID == "" {
+		return
 	}
 	row := store.WorkspaceChangeBaseline{OwnerKind: models.WorkspaceChangeKind(scope.Kind), OwnerID: scope.OwnerID, Generation: scope.Generation}
 	claimed := false
 	err := s.db.For(ctx).WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := s.owners.lock(tx, scope.Kind, scope.OwnerID); err != nil {
+		if err := s.owners.LockSpace(tx, scope.OwnerID); err != nil {
 			return err
 		}
 		res := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&row)
@@ -107,23 +104,9 @@ func (s *Service) Initialize(ctx context.Context, sb treeReader, scope api.Scope
 		s.report(scope, err)
 		return
 	}
-	_, err = s.compare(captureCtx, sb, scope, trees, trees, "", false, time.Now().UTC())
+	_, err = s.compare(captureCtx, sb, scope, trees, trees, time.Now().UTC())
 	s.report(scope, err)
-	if scope.Kind == api.RunOwner {
-		s.report(scope, s.archiveBaseline(ctx, sb, scope, &row))
-	}
-}
-
-// Begin captures the real workspace before a turn, including existing local edits.
-func (s *Service) Begin(ctx context.Context, sb treeReader, scope api.Scope) api.Trees {
-	if s == nil || sb == nil || len(scope.Repos) == 0 {
-		return nil
-	}
-	ctx, cancel := context.WithTimeout(ctx, 12*time.Second)
-	defer cancel()
-	trees, err := s.capture(ctx, sb, scope, false)
-	s.report(scope, err)
-	return trees
+	s.report(scope, s.archiveBaseline(ctx, sb, scope, &row))
 }
 
 func (s *Service) capture(ctx context.Context, sb treeReader, scope api.Scope, baseline bool) (api.Trees, error) {
@@ -138,7 +121,7 @@ func (s *Service) capture(ctx context.Context, sb treeReader, scope api.Scope, b
 		queries[i].Directory = dir
 		if baseline {
 			queries[i].Pin = baselinePin(scope, dir)
-			queries[i].TreeOnly = scope.Kind == api.RunOwner
+			queries[i].TreeOnly = true
 		}
 	}
 	trees, err := sb.CaptureWorkspaceTrees(ctx, queries)
@@ -154,16 +137,14 @@ func (s *Service) capture(ctx context.Context, sb treeReader, scope api.Scope, b
 	return out, nil
 }
 
-// Finish archives a settled workspace and, when supplied, an individual turn.
-// Lifecycle callers use a bounded detached context so cancellation still
-// records the files the agent changed before it stopped.
-func (s *Service) Finish(ctx context.Context, sb treeReader, scope api.Scope, turnID string, before api.Trees, interrupted bool) {
+// Finish records the shared checkout after a chat settles or before the folder sleeps.
+func (s *Service) Finish(ctx context.Context, sb treeReader, scope api.Scope) {
 	if s == nil || sb == nil || len(scope.Repos) == 0 {
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 24*time.Second)
 	defer cancel()
-	_, err := s.record(ctx, sb, scope, turnID, before, interrupted)
+	_, err := s.record(ctx, sb, scope)
 	s.report(scope, err)
 }
 
@@ -173,11 +154,11 @@ func (s *Service) Refresh(ctx context.Context, sb treeReader, scope api.Scope) e
 	}
 	ctx, cancel := context.WithTimeout(ctx, 24*time.Second)
 	defer cancel()
-	_, err := s.record(ctx, sb, scope, "", nil, false)
+	_, err := s.record(ctx, sb, scope)
 	return archiveError(err)
 }
 
-func (s *Service) record(ctx context.Context, sb treeReader, scope api.Scope, turnID string, before api.Trees, interrupted bool) (*store.WorkspaceChangeSnapshot, error) {
+func (s *Service) record(ctx context.Context, sb treeReader, scope api.Scope) (*store.WorkspaceChangeSnapshot, error) {
 	lock := s.ownerMutex(scope)
 	lock.Lock()
 	defer lock.Unlock()
@@ -189,7 +170,7 @@ func (s *Service) record(ctx context.Context, sb treeReader, scope api.Scope, tu
 	if baselineErr != nil && !errors.Is(baselineErr, gorm.ErrRecordNotFound) {
 		return nil, baselineErr
 	}
-	if len(baseline.Trees) == 0 && turnID == "" {
+	if len(baseline.Trees) == 0 {
 		return nil, nil
 	}
 	after, err := s.capture(ctx, sb, scope, false)
@@ -197,20 +178,10 @@ func (s *Service) record(ctx context.Context, sb treeReader, scope api.Scope, tu
 		return nil, err
 	}
 	at := time.Now().UTC()
-	var turnErr error
-	if turnID != "" {
-		// Advance the last-turn record even if the new turn has no changes
-		// or its before snapshot could not be captured.
-		_, turnErr = s.compare(ctx, sb, scope, before, after, turnID, interrupted, at)
-	}
-	if len(baseline.Trees) == 0 {
-		return nil, turnErr
-	}
-	snapshot, err := s.compare(ctx, sb, scope, baseline.Trees, after, "", false, at)
-	return snapshot, errors.Join(turnErr, err)
+	return s.compare(ctx, sb, scope, baseline.Trees, after, at)
 }
 
-func (s *Service) compare(ctx context.Context, sb treeReader, scope api.Scope, before, after api.Trees, turnID string, interrupted bool, at time.Time) (*store.WorkspaceChangeSnapshot, error) {
+func (s *Service) compare(ctx context.Context, sb treeReader, scope api.Scope, before, after api.Trees, at time.Time) (*store.WorkspaceChangeSnapshot, error) {
 	release, err := s.acquire(ctx)
 	if err != nil {
 		return nil, err
@@ -218,8 +189,7 @@ func (s *Service) compare(ctx context.Context, sb treeReader, scope api.Scope, b
 	defer release()
 	item := &store.WorkspaceChangeSnapshot{
 		ID: uuid.NewString(), OwnerKind: models.WorkspaceChangeKind(scope.Kind), OwnerID: scope.OwnerID, Generation: scope.Generation,
-		Workspace: scope.Workspace, NodeID: scope.NodeID, Iteration: scope.Iteration,
-		TurnID: turnID, Interrupted: interrupted, CapturedAt: at,
+		Workspace: scope.Workspace, CapturedAt: at,
 		Repos: make([]store.WorkspaceChangeRepository, len(scope.Repos)),
 	}
 	queries := make([]sandbox.WorkspaceTreeQuery, len(scope.Repos))
@@ -236,7 +206,7 @@ func (s *Service) compare(ctx context.Context, sb treeReader, scope api.Scope, b
 			HeadSHA: to.Head, From: from.Ref, To: to.Ref, Files: []store.WorkspaceChangePath{},
 		}
 	}
-	last, readErr := s.latest(ctx, scope, scope.Workspace, turnID != "", scope.NodeID, scope.Iteration)
+	last, readErr := selectLatest(s.comparisons(s.db.For(ctx).WithContext(ctx), scope, scope.Workspace))
 	if readErr == nil && sameComparison(last, item) {
 		return last, nil
 	}
@@ -244,11 +214,9 @@ func (s *Service) compare(ctx context.Context, sb treeReader, scope api.Scope, b
 	if err != nil {
 		return nil, err
 	}
-	if turnID == "" {
-		s.recoverBaseline(ctx, sb, scope, before, queries, raw)
-	}
+	s.recoverBaseline(ctx, sb, scope, before, queries, raw)
 	content, available := collectWorkspaceComparison(item, raw)
-	if !available && turnID == "" {
+	if !available {
 		return nil, api.ErrUnavailable
 	}
 	archiveCtx, err := s.stageArchive(ctx, item.ID)
@@ -256,7 +224,7 @@ func (s *Service) compare(ctx context.Context, sb treeReader, scope api.Scope, b
 		return nil, err
 	}
 	err = s.db.For(archiveCtx).WithContext(archiveCtx).Transaction(func(tx *gorm.DB) error {
-		if err := s.owners.lock(tx, scope.Kind, scope.OwnerID); err != nil {
+		if err := s.owners.LockSpace(tx, scope.OwnerID); err != nil {
 			return err
 		}
 		if err := tx.Create(item).Error; err != nil {
@@ -270,7 +238,7 @@ func (s *Service) compare(ctx context.Context, sb treeReader, scope api.Scope, b
 		if err := tx.Delete(&store.WorkspaceChangeGarbage{ID: item.ID}).Error; err != nil {
 			return err
 		}
-		return s.prune(tx, scope, turnID != "")
+		return s.prune(tx, scope)
 	})
 	if err != nil {
 		s.abandonArchive(ctx, item.ID)
@@ -322,9 +290,7 @@ func changeFile(snapshot string, file sandbox.WorkspaceTreeFile) (store.Workspac
 }
 
 func sameComparison(last, next *store.WorkspaceChangeSnapshot) bool {
-	if last == nil || last.TurnID != next.TurnID || last.NodeID != next.NodeID ||
-		(next.TurnID != "" && last.Iteration != next.Iteration) ||
-		last.Interrupted != next.Interrupted || len(last.Repos) != len(next.Repos) {
+	if last == nil || len(last.Repos) != len(next.Repos) {
 		return false
 	}
 	for i, a := range last.Repos {

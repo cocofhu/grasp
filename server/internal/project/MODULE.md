@@ -6,7 +6,7 @@ Shared platform services.
 
 ## Responsibilities
 
-Project manages Git repositories for Solo sessions and workflows, including clone addresses, credentials, and commit authors.
+Project manages Git repositories for folder workspaces, including clone addresses, credentials, and commit authors.
 
 ## Owned tables
 

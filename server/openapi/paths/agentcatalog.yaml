@@ -102,7 +102,7 @@
   post:
     operationId: renameAgent
     tags: [agentcatalog]
-    summary: Rename an Agent and update saved workflow references
+    summary: Rename an Agent
     security: [{WorkspaceSession: []}]
     requestBody:
       required: true
@@ -115,16 +115,11 @@
               name: {type: string}
     responses:
       '200':
-        description: The renamed Agent with the number of workflows updated.
+        description: The renamed Agent.
         content:
           application/json:
             schema:
-              allOf:
-                - {$ref: '#/components/schemas/AgentCatalogAgent'}
-                - type: object
-                  required: [updatedWorkflowCount]
-                  properties:
-                    updatedWorkflowCount: {type: integer}
+              $ref: '#/components/schemas/AgentCatalogAgent'
       '400': {$ref: '#/components/responses/AgentCatalogFailure'}
       '401': {$ref: '#/components/responses/AgentCatalogFailure'}
       '403': {$ref: '#/components/responses/AgentCatalogFailure'}
@@ -224,7 +219,7 @@
   get:
     operationId: listAgentTeamTemplates
     tags: [agentcatalog]
-    summary: List built-in Agent role templates in workflow order
+    summary: List built-in Agent role templates
     security: [{WorkspaceSession: []}]
     responses:
       '200':

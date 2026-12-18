@@ -9,7 +9,7 @@ import (
 )
 
 // onboardingAgentNames are the Chinese canonical onboarding Agent names: the
-// built-in template labels, which the default workflow's agent_profile refs use.
+// the same labels used by the team selector and Agent Studio.
 var onboardingAgentNames = func() []string {
 	out := make([]string, 0, len(TeamEngineerTemplates))
 	for _, r := range TeamEngineerTemplates {
@@ -56,5 +56,5 @@ func CanonicalOnboardingNames(language lang.Tag) []string {
 }
 
 // ErrProtectedOnboardingAgent is returned when a canonical onboarding Agent
-// would be deleted or renamed. The Agent is required by workflows.
-var ErrProtectedOnboardingAgent = apperr.New(http.StatusConflict, apperr.AgentProtected, "this Agent is used by the default workflow and cannot be deleted or renamed", nil)
+// would be deleted or renamed. These names are reserved for built-in roles.
+var ErrProtectedOnboardingAgent = apperr.New(http.StatusConflict, apperr.AgentProtected, "built-in Agents cannot be deleted or renamed", nil)

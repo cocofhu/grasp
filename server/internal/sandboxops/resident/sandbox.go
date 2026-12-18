@@ -8,6 +8,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/agentcatalog"
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+	soloapi "github.com/cocofhu/grasp/internal/solo/api"
 
 	"github.com/cocofhu/grasp/internal/envauth"
 	"github.com/cocofhu/grasp/internal/lang"
@@ -15,38 +16,33 @@ import (
 	"github.com/cocofhu/grasp/internal/models"
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
+	"github.com/cocofhu/grasp/internal/sandboxops"
 	"github.com/cocofhu/grasp/internal/solobackup"
 	ledgerapi "github.com/cocofhu/grasp/internal/tokenledger/api"
 	"github.com/cocofhu/grasp/internal/workspacechanges"
 
-	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
 
-func randID() string { return uuid.NewString()[:8] }
-
 type soloSandboxScope interface {
-	ActivateSolo(runID string, capabilities *models.AgentCapabilities, language lang.Tag)
-	ReleaseSolo(purpose models.SandboxPurpose, runID, reason string)
-	TakeSoloAsks(runID string) ([]models.ReactQuestion, []models.ReactForm)
+	ActivateSolo(sessionID string, capabilities *models.AgentCapabilities, language lang.Tag)
+	ReleaseSolo(purpose models.SandboxPurpose, sessionID, reason string)
+	TakeSoloAsks(sessionID string) ([]models.ReactQuestion, []models.ReactForm)
 }
 
-type codexResidentOps interface {
-	Install(backend modelrouting.Backend, home, body string, env map[string]string) (credentialID, version string, err error)
-	RegisterApplied(id uint, sb *sandbox.Sandbox, credentialID string, backend modelrouting.Backend, configRoot, version string)
-	AfterAttach(id uint, sb *sandbox.Sandbox, backend modelrouting.Backend, configRoot string, binding *modelrouting.Binding, resolve func(string, *modelrouting.Binding) (modelrouting.Resolved, error))
-	Turn(ctx context.Context, id uint, send func() (*sandbox.ChatResult, error)) (*sandbox.ChatResult, error)
-	Forget(id uint)
-}
-
-// Service owns admission, activity, recovery and cleanup for all sandbox purposes.
+// Service owns admission, activity, recovery and cleanup for folder environments.
 // Backend differences are hidden behind the manager; capacity and idle policy are shared.
 type Service struct {
+	chatLogins              *sandboxops.CodexResidents
+	folderStarts            sync.Map
+	chatLocks               sync.Map
+	sessions                soloapi.FolderSessions
+	chats                   map[string]*sessionBridge
+	validateWorkspace       func(context.Context, string, string, *sandbox.Sandbox) error
 	db                      *gorm.DB
 	mgr                     *sandbox.Manager
 	skills                  *agentcatalog.Service
 	soloScope               soloSandboxScope
-	launcher                agentLauncher
 	removeResident          func(context.Context, uint) error
 	reclaimWithGuest        func(context.Context, sandboxapi.ReclaimTarget, bool) error
 	finishSavedGuestRelease func(context.Context, sandboxapi.ReclaimRelease, func(context.Context) error) error
@@ -55,11 +51,9 @@ type Service struct {
 	// shared provides workspace files, MCP servers and ordinary environment defaults.
 	shared *agentcatalog.Shared
 
-	profilesRoot         string
 	mcpEndpoint          string
 	env                  map[string]string
 	credentialReferences func() map[string]string
-	credentialKeys       func() map[string]struct{}
 	modelBinding         func(string, *modelrouting.Binding) (modelrouting.Resolved, error)
 	selectedCredential   envauth.SelectedCredentialFunc
 	gitCredential        envauth.GitCredentialFunc
@@ -71,7 +65,6 @@ type Service struct {
 	admission        sandboxAdmission
 	backups          solobackup.Store
 	archives         residentRecoveryArchives
-	agentLanguage    func(sandboxapi.AgentLanguageScope) lang.Tag
 	sweepRecovery    func(context.Context)
 	idleSweep        idleSweeper
 	startup          startupReconciler
@@ -95,43 +88,17 @@ type Service struct {
 	// externalEnded is when the last one closed and restarts the idle interval.
 	externalSessions map[uint]int
 	externalEnded    map[uint]time.Time
-	// sshAdmin reports accounts the SSH gateway lets into any sandbox.
-	sshAdmin    func(string) bool
-	memoryTrims map[uint]*memoryTrimState
-	memoryTrim  MemoryTrimPolicy
+	memoryTrims      map[uint]*memoryTrimState
+	memoryTrim       MemoryTrimPolicy
 	// recoveryKinds caches each sandbox's gateway recovery kind for the sweeper.
 	recoveryKinds map[uint]models.SandboxRecoveryKind
-	live          map[uint]*liveSandbox
-	runResidents  runResidents
-	// codex keeps the resident copy aligned with the platform login.
-	codex codexResidentOps
-	// soloRouteRuntime defaults to the real manager and ACP bridge. Tests can
-	// supply the same operations without requiring Docker or SSH.
-	soloRouteRuntime soloRouteOps
-	soloResident     soloResidentPorts
 	// soloBridgeReady defaults to sandbox.WaitForACPReady; tests replace it.
 	soloBridgeReady func(context.Context, *sandbox.Sandbox) error
-}
-
-// liveSandbox is the in-memory connection state for a running sandbox.
-type liveSandbox struct {
-	modelBindingFingerprint string
-	gitBindingsFingerprint  string
-	sb                      *sandbox.Sandbox
-	acp                     *sandbox.ACPClient
-	home                    string
-	prepared                *sandboxapi.PreparedLaunch
-	// soloRouteAgent identifies the applied route between re-prime completion
-	// and Solo's persistence write. It never changes the saved Agent profile.
-	soloRouteAgent *agentapi.Agent
-	switching      bool
-	busy           bool
 }
 
 // Options configures the service.
 type Options struct {
 	ModelBinding func(string, *modelrouting.Binding) (modelrouting.Resolved, error)
-	ProfilesRoot string
 	MCPEndpoint  string
 	// Env is the vendor-neutral sandbox env (e.g. CURSOR_API_KEY for the
 	// reference image), injected into Solo sandboxes.
@@ -147,7 +114,6 @@ type Options struct {
 	// CredentialReferences resolves ${credential:<id>} values for MCP
 	// templates without placing those values in the process environment.
 	CredentialReferences func() map[string]string
-	CredentialKeys       func() map[string]struct{}
 	// SelectedCredential resolves an explicitly selected extra environment credential.
 	// A missing id returns ok=false and must not fall back to another row.
 	SelectedCredential envauth.SelectedCredentialFunc
@@ -167,17 +133,14 @@ func newSandboxState(db *gorm.DB, mgr *sandbox.Manager, skills *agentcatalog.Ser
 	s := &Service{
 		db: db, mgr: mgr, skills: skills, ledger: ledger,
 		shared:               opts.SharedAgent,
-		profilesRoot:         opts.ProfilesRoot,
 		mcpEndpoint:          opts.MCPEndpoint,
 		env:                  opts.Env,
 		credentialReferences: opts.CredentialReferences,
-		credentialKeys:       opts.CredentialKeys,
 		modelBinding:         opts.ModelBinding,
 		soloBridgeReady:      opts.BridgeReady,
 		selectedCredential:   opts.SelectedCredential,
 		gitCredential:        opts.GitCredential,
 		project:              opts.Project,
-		live:                 map[uint]*liveSandbox{},
 		modelActive:          map[uint]time.Time{},
 		memoryTrims:          map[uint]*memoryTrimState{},
 		memoryTrim:           opts.MemoryTrim,

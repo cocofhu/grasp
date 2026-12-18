@@ -148,7 +148,7 @@ watch(
       return
     }
     stack.value = props.path.filter((p) => isDrillable(p))
-    tab.value = current.value?.dim === 'run' ? 'events' : 'overview'
+    tab.value = current.value?.dim === 'session' ? 'events' : 'overview'
   },
   { immediate: true },
 )
@@ -195,7 +195,7 @@ const miniKpis = computed(() => {
     { id: 'output', label: t('pages.executionTimeline.partOutput'), value: fmtCompactTokenCount(k.outputTokens), title: fmtTokenCount(k.outputTokens) },
     { id: 'cache', label: t('pages.tokenAnalytics.cacheHit'), value: fmtHitRatePct(k.cacheHitRate), title: `${fmtTokenCount(k.cacheReadTokens)} / ${fmtTokenCount(k.cacheWriteTokens)}` },
     { id: 'cost', label: t('pages.tokenAnalytics.kpiCost'), value: fmtCost(k.cost, stats.value?.currency), title: '' },
-    { id: 'runs', label: t('pages.tokenAnalytics.drill.calls'), value: String(k.eventCount ?? 0), title: t('pages.tokenAnalytics.kpiRuns', { n: k.runCount }) },
+    { id: 'sessions', label: t('pages.tokenAnalytics.drill.calls'), value: String(k.eventCount ?? 0), title: t('pages.tokenAnalytics.kpiSessions', { n: k.threadCount }) },
     { id: 'failed', label: t('pages.tokenAnalytics.kpiFailed'), value: fmtCompactTokenCount(k.failedTotal || 0), title: fmtTokenCount(k.failedTotal || 0) },
   ]
 })
@@ -264,10 +264,10 @@ function onEventDrill(step: DrillTarget) {
 }
 
 function exportEvents() {
-  const header = ['time', 'source', 'phase', 'status', 'workflow', 'run', 'node_type', 'model', 'total', 'input', 'output', 'cache_read', 'cache_write', 'cost']
+  const header = ['time', 'source', 'phase', 'status', 'session', 'model', 'total', 'input', 'output', 'cache_read', 'cache_write', 'cost']
   const rows = events.value.map((r) => [
-    r.at, r.source, r.phase || '', r.status, r.workflowName || '', r.runTitle || r.runId || '',
-    r.nodeType || '', r.modelKey, r.total, r.inputTokens, r.outputTokens, r.cacheReadTokens, r.cacheWriteTokens, r.priced ? r.cost : '',
+    r.at, r.source, r.phase || '', r.status, r.sessionId || '',
+    r.modelKey, r.total, r.inputTokens, r.outputTokens, r.cacheReadTokens, r.cacheWriteTokens, r.priced ? r.cost : '',
   ])
   downloadCsv(`token-usage-events-p${eventsPage.value}.csv`, toCsv(header, rows))
 }
@@ -278,9 +278,9 @@ function applyToPage() {
 
 function openRun() {
   const s = current.value
-  if (s?.dim !== 'run') return
+  if (s?.dim !== 'session') return
   emit('close')
-  void router.push(`/runs/${s.key}`)
+  void router.push(`/solo/${encodeURIComponent(s.key)}`)
 }
 
 </script>
@@ -403,7 +403,7 @@ function openRun() {
         @click="exportEvents"
       >{{ t('pages.tokenAnalytics.exportCsv') }}</button>
       <button
-        v-if="current?.dim === 'run'"
+        v-if="current?.dim === 'session'"
         type="button"
         class="rounded-md border border-line px-3 py-1.5 text-xs text-txt2 hover:bg-elevated"
         data-testid="token-drill-open-run"

@@ -23,9 +23,7 @@ The [module factory](module.go) wires the [onboarding contract](api/onboarding.g
 <!-- BEGIN GENERATED: allowed dependencies -->
 - `agentcatalog`
 - `modelconfig`
-- `project`
 - `runtime`
-- `workflow`
 - `workspace`
 <!-- END GENERATED: allowed dependencies -->
 

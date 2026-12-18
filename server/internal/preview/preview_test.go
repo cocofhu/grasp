@@ -65,15 +65,16 @@ func TestPreviewServiceCRUD(t *testing.T) {
 	}
 }
 
-func TestPreviewServiceKeepsOneRegistrationPerSandbox(t *testing.T) {
+func TestPreviewServiceKeepsRegistrationsPerChat(t *testing.T) {
 	db := databasetest.TemporarySQLite(t)
 	svc := previewtest.New(db, nil, preview.Options{})
 	first := mcp.PreviewPort{
-		RunID: "r1", NodeID: "node-a", SandboxName: "sb-1", Port: 3000,
+		RunID: "r1", NodeID: "solo", SandboxName: "sb-1", Port: 3000, InjectorPort: 18081,
 		ProxyURL: "/preview/r1/node-a/3000/", Healthy: true, RegisteredAt: time.Now(),
 	}
 	second := first
-	second.NodeID = "node-b"
+	second.RunID = "r2"
+	second.InjectorPort = 0
 	second.Port = 4000
 	second.ProxyURL = "/preview/r1/node-b/4000/"
 	second.RegisteredAt = time.Now().Add(time.Second)
@@ -83,16 +84,16 @@ func TestPreviewServiceKeepsOneRegistrationPerSandbox(t *testing.T) {
 	if err := svc.ReplacePreview(second); err != nil {
 		t.Fatal(err)
 	}
-	old, err := svc.ActivePreview("r1", "node-a")
-	if err != nil || old != nil {
+	old, err := svc.ActivePreview("r1", "solo")
+	if err != nil || old == nil || old.Port != 3000 {
 		t.Fatalf("old sandbox registration=%+v err=%v", old, err)
 	}
-	current, err := svc.ActivePreview("r1", "node-b")
+	current, err := svc.ActivePreview("r2", "solo")
 	if err != nil || current == nil || current.Port != 4000 {
 		t.Fatalf("current sandbox registration=%+v err=%v", current, err)
 	}
 	active, err := svc.ActivePreviewForSandbox("sb-1")
-	if err != nil || active == nil || active.NodeID != "node-b" || active.Port != 4000 {
+	if err != nil || active == nil || active.RunID != "r1" || active.Port != 3000 {
 		t.Fatalf("active sandbox registration=%+v err=%v", active, err)
 	}
 	if none, err := svc.ActivePreviewForSandbox(""); err != nil || none != nil {
@@ -186,14 +187,15 @@ func TestPreviewServiceWithFakeGateway(t *testing.T) {
 		t.Logf("detached check (may need exec hook): %v", err)
 	}
 
-	row := models.Sandbox{
-		Name: "sb-prev", RunID: "run-p", NodeID: "node-p",
-		Purpose: "run", Status: "running",
-	}
+	folder := "f"
+	row := models.Sandbox{Name: "sb-prev", FolderID: &folder, FolderOwner: "user", Status: "running"}
 	if err := db.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}
-	name, ok := svc.SandboxForRunNode("run-p", "node-p")
+	if err := db.Create(&models.SoloSession{ID: "session", UserID: "user", FolderID: folder, SandboxID: row.ID, Status: models.SoloStatusRunning}).Error; err != nil {
+		t.Fatal(err)
+	}
+	name, ok := svc.SandboxForRunNode("session", "solo")
 	if !ok || name != "sb-prev" {
 		t.Fatalf("SandboxForRunNode = %q ok=%v", name, ok)
 	}
@@ -201,30 +203,6 @@ func TestPreviewServiceWithFakeGateway(t *testing.T) {
 	svc.ShowPreviewOnDesktop("sb-prev", 0) // no port: no-op
 	svc.ShowPreviewOnDesktop("sb-prev", 3000)
 	time.Sleep(50 * time.Millisecond)
-}
-
-func TestPreviewServiceDirectPreview(t *testing.T) {
-	db := databasetest.TemporarySQLite(t)
-	svc := previewtest.New(db, nil, preview.Options{})
-	run := models.Run{
-		ID: "run-d", Status: "running",
-		Graph: models.Graph{Nodes: []models.Node{
-			agentNode("n1", "预览", testReviewCaps),
-			agentNode("n2", "实现", testAutoCaps),
-		}},
-	}
-	if err := db.Create(&run).Error; err != nil {
-		t.Fatal(err)
-	}
-	if !svc.DirectPreview("run-d", "n1") {
-		t.Fatal("set_preview Agent should be direct")
-	}
-	if svc.DirectPreview("run-d", "n2") {
-		t.Fatal("Agent without set_preview is not direct")
-	}
-	if svc.DirectPreview("missing", "n1") {
-		t.Fatal("missing run")
-	}
 }
 
 type previewSbxExec struct{}

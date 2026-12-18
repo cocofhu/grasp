@@ -104,7 +104,7 @@ GRASP_SOLO_BACKUP_S3_SECRET_ACCESS_KEY=CHANGE_ME
 
 Grant the key minimum IAM permissions on `bucket/prefix/*`: `s3:PutObject`, `s3:GetObject`, `s3:DeleteObject`, and `s3:AbortMultipartUpload`. Grasp uploads in `8 MiB` parts and never lists the bucket. Provision the bucket beforehand; manage bucket versioning or lifecycle rules in your object store while Grasp prunes its own older restore points according to `keep`.
 
-Restart Grasp after saving configuration. To verify, stop a Solo session on Docker or Kubernetes, confirm a new object appears under `prefix/`, then restore the session and verify workspace files are intact. Access-denied errors usually point to endpoint, region, `path_style`, or credential mismatches.
+Restart Grasp after changing the configuration. Choose an idle test folder and stop its Docker or Kubernetes sandbox. Verify a new object under `prefix/`. After restoring, check files, branches and uncommitted changes in the default directory and child workspaces. One archive covers all workspaces in that sandbox. Keep it intact when backing up and restoring. For access errors, check endpoint, region, `path_style` and credentials.
 
 ## Backup and restore {#backup}
 

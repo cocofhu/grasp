@@ -43,7 +43,7 @@ func FilterAgentMCP(in []sandbox.MCPServerSpec) []sandbox.MCPServerSpec {
 	out := make([]sandbox.MCPServerSpec, 0, len(in))
 	for _, sp := range in {
 		name := strings.ToLower(strings.TrimSpace(sp.Name))
-		if name == sandbox.GraspToolMCP || strings.Contains(sp.URL, "/mcp/runs/") {
+		if name == sandbox.GraspToolMCP || strings.Contains(sp.URL, "/mcp/sessions/") {
 			continue
 		}
 		out = append(out, sp)

@@ -1,40 +1,9 @@
 package models
 
 import (
-	"github.com/cocofhu/grasp/internal/agentcapabilities"
 	previewtypes "github.com/cocofhu/grasp/internal/preview/types"
-	workflowgraph "github.com/cocofhu/grasp/internal/workflowgraph/models"
 )
 
-type VariableType = workflowgraph.VariableType
-
-const (
-	VariableTypeUnset     = workflowgraph.VariableTypeUnset
-	VariableTypeString    = workflowgraph.VariableTypeString
-	VariableTypeParagraph = workflowgraph.VariableTypeParagraph
-	VariableTypeNumber    = workflowgraph.VariableTypeNumber
-	VariableTypeBool      = workflowgraph.VariableTypeBool
-	VariableTypeSelect    = workflowgraph.VariableTypeSelect
-)
-
-// RunVariableType records the type of a variable stored for a run. It also
-// includes the historical numeric label generated for runtime-only values.
-//
-//grasp:enum
-type RunVariableType string
-
-const (
-	RunVariableTypeUnset     RunVariableType = ""
-	RunVariableTypeString    RunVariableType = "string"
-	RunVariableTypeParagraph RunVariableType = "paragraph"
-	RunVariableTypeNumber    RunVariableType = "number"
-	RunVariableTypeBool      RunVariableType = "bool"
-	RunVariableTypeSelect    RunVariableType = "select"
-	RunVariableTypeInt       RunVariableType = "int"
-)
-
-// FormFieldType identifies the input control in a ReactFormField.
-//
 //grasp:enum
 type FormFieldType string
 
@@ -44,13 +13,7 @@ const (
 	FormFieldTypeURL   FormFieldType = "url"
 )
 
-type Interaction = agentcapabilities.Interaction
-
-const (
-	InteractionUnset   = agentcapabilities.InteractionUnset
-	InteractionAuto    = agentcapabilities.InteractionAuto
-	InteractionClarify = agentcapabilities.InteractionClarify
-)
+const ()
 
 // AuditOutcome is the recorded result in AuditEvent.Outcome.
 //
@@ -107,8 +70,7 @@ const (
 type WorkspaceChangeKind string
 
 const (
-	WorkspaceChangesSolo WorkspaceChangeKind = "solo"
-	WorkspaceChangesRun  WorkspaceChangeKind = "run"
+	WorkspaceChangesSpace WorkspaceChangeKind = "space"
 )
 
 // WorkspaceChangeStatus is the raw Git diff status letter in WorkspaceChangePath.Status.

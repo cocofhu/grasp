@@ -13,12 +13,11 @@ import (
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/filestore"
 	"github.com/cocofhu/grasp/internal/models"
-	runowner "github.com/cocofhu/grasp/internal/run/workspaceowner"
+
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/workspacechanges/api"
 	changesstore "github.com/cocofhu/grasp/internal/workspacechanges/internal/store"
 	"github.com/google/uuid"
-	"gorm.io/gorm"
 )
 
 func TestArchiveCleanupFollowsRetentionAndOwnerCommit(t *testing.T) {
@@ -32,10 +31,7 @@ func TestArchiveCleanupFollowsRetentionAndOwnerCommit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	scope := api.Scope{Kind: api.RunOwner, OwnerID: "cleanup-run", Workspace: "sandbox", Repos: []api.Repo{{RepoDirName: "project"}}}
-	if err := db.Create(&models.Run{ID: scope.OwnerID, Repos: []models.SessionRepo{{RepoDirName: "project"}}, StartedAt: time.Now()}).Error; err != nil {
-		t.Fatal(err)
-	}
+	scope := api.Scope{Kind: api.SpaceOwner, OwnerID: "cleanup-run", Workspace: "sandbox", Repos: []api.Repo{{RepoDirName: "project"}}}
 	base := changesstore.WorkspaceChangeBaseline{OwnerKind: models.WorkspaceChangeKind(scope.Kind), OwnerID: scope.OwnerID, Trees: api.Trees{"project": {Ref: "initial"}}}
 	if err := db.Create(&base).Error; err != nil {
 		t.Fatal(err)
@@ -49,7 +45,7 @@ func TestArchiveCleanupFollowsRetentionAndOwnerCommit(t *testing.T) {
 	var refs [][]string
 	for _, value := range []string{"change-one", "change-two", "change-three"} {
 		fixture.after = sandbox.WorkspaceTree{Ref: value}
-		snapshot, err := service.record(ctx, fixture, scope, "", nil, false)
+		snapshot, err := service.record(ctx, fixture, scope)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -73,35 +69,12 @@ func TestArchiveCleanupFollowsRetentionAndOwnerCommit(t *testing.T) {
 			t.Fatalf("archive object exists=%v, want %v (%v)", err == nil, exists, err)
 		}
 	}
-	// Merely enqueuing a deletion must not remove files if SQL rolls back.
-	rollback := errors.New("fixture rollback")
-	if err := db.Transaction(func(tx *gorm.DB) error {
-		if err := Deletion(tx, runowner.Lock).DeleteOwner(ctx, scope.Kind, scope.OwnerID); err != nil {
-			return err
-		}
-		return rollback
-	}); !errors.Is(err, rollback) {
-		t.Fatalf("owner deletion rollback: %v", err)
-	}
 	if err := service.collectArchives(ctx); err != nil {
 		t.Fatal(err)
 	}
 	for i, group := range refs {
 		for _, ref := range group {
 			assertRef(ref, i > 0)
-		}
-	}
-	if err := db.Transaction(func(tx *gorm.DB) error {
-		return Deletion(tx, runowner.Lock).DeleteOwner(ctx, scope.Kind, scope.OwnerID)
-	}); err != nil {
-		t.Fatal(err)
-	}
-	if err := service.collectArchives(ctx); err != nil {
-		t.Fatal(err)
-	}
-	for _, group := range refs[1:] {
-		for _, ref := range group {
-			assertRef(ref, false)
 		}
 	}
 	assertRef(shared, true)

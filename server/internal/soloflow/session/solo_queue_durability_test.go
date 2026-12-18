@@ -76,7 +76,6 @@ func restoredQueuePrompts(t *testing.T, solo *SoloService, db *gorm.DB, id strin
 	restarted := NewSoloService(db, solo.sbx, solo.agents, solo.projects)
 	after := newRestoreChat(false)
 	restarted.SetChatterForTest(after)
-	restarted.SetModelAlignerForTest(&recordAligner{})
 	restarted.RestoreQueuedTurns()
 	if next := restarted.findQueue(id); next != nil {
 		waitFor(t, "restored worker idle", next.Idle)
@@ -126,7 +125,6 @@ func newSoloForQueueEdit(t *testing.T, before soloChatter, failSave func() bool)
 		return err == nil && row.Status == models.SoloStatusRunning
 	})
 	solo.SetChatterForTest(before)
-	solo.SetModelAlignerForTest(&recordAligner{})
 	t.Cleanup(func() {
 		if c := solo.lookup(id); c != nil {
 			c.sess.Cancel(true)

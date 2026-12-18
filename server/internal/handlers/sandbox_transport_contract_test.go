@@ -2,7 +2,6 @@ package handlers_test
 
 import (
 	"context"
-	"encoding/json"
 	"io"
 	"net"
 	"net/http"
@@ -22,26 +21,18 @@ import (
 func TestM4SandboxTerminalHandshakeContract(t *testing.T) {
 	hn := newHarness(t)
 	badID := hn.do(http.MethodGet, "/api/sandboxes/unparseable/terminal", nil)
-	if badID.Code != http.StatusOK || badID.Body.Len() != 0 {
-		t.Fatalf("invalid terminal record: status=%d body=%q", badID.Code, badID.Body.String())
+	if badID.Code != http.StatusBadRequest {
+		t.Fatalf("invalid terminal record: %d", badID.Code)
 	}
 	server := httptest.NewServer(hn.r)
 	t.Cleanup(server.Close)
-	conn, response, err := websocket.DefaultDialer.Dial(wsURL(server.URL, "/api/sandboxes/531/terminal"), hn.wsHeader())
-	if err != nil {
-		t.Fatal(err)
+	conn, response, err := websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(server.URL, "http")+"/api/sandboxes/531/terminal", hn.wsHeader())
+	if err == nil {
+		_ = conn.Close()
+		t.Fatal("upgraded terminal before verifying ownership")
 	}
-	t.Cleanup(func() { _ = conn.Close() })
-	if response.StatusCode != http.StatusSwitchingProtocols {
-		t.Fatalf("terminal upgrade: status %d", response.StatusCode)
-	}
-	if err := conn.SetReadDeadline(time.Now().Add(3 * time.Second)); err != nil {
-		t.Fatal(err)
-	}
-	var frame struct{ Type, Data string }
-	kind, msg, err := conn.ReadMessage()
-	if err != nil || kind != websocket.TextMessage || json.Unmarshal(msg, &frame) != nil || frame.Type != "error" || frame.Data != "not found" {
-		t.Fatalf("missing terminal text frame: opcode=%d body=%q err=%v", kind, msg, err)
+	if response == nil || response.StatusCode != http.StatusNotFound {
+		t.Fatalf("missing terminal: %v", response)
 	}
 }
 
@@ -102,7 +93,7 @@ func TestM4SandboxProxyStandardMethodsContract(t *testing.T) {
 	hn.fg.Seed(name)
 	hn.fg.SetEndpoints(name, map[string]string{"ide": address, "session": address})
 	seedM4HTTPRows(t, hn, &models.Sandbox{
-		ID: 532, Name: name, Purpose: models.SandboxPurposeRun,
+		ID: 532, FolderID: new("folder-532"), FolderOwner: "admin", Name: name, Purpose: models.SandboxPurposeSolo,
 		Status: models.SandboxStatusRunning, CodeServerPort: port, ACPPort: port,
 	})
 	server := httptest.NewServer(hn.r)

@@ -551,14 +551,10 @@
     operationId: startSoloTurn
     tags: [soloflow]
     summary: Submit a turn to the Solo worker
-    description: The worker preserves the turn after the submitting request returns. A running automatic workflow step accepts supplementary input without granting completion permission. Set steer to try delivering the turn into the running conversation now.
+    description: The worker preserves the turn after the submitting request returns. Set steer to try delivering the turn into the running conversation now.
     security: [{WorkspaceSession: []}]
     parameters:
       - {$ref: '#/components/parameters/SoloQueueSessionID'}
-      - in: header
-        name: X-Workflow-Visit
-        description: Reject the request if the workflow has moved to another visit.
-        schema: {type: string}
     requestBody:
       required: true
       content:
@@ -596,18 +592,10 @@
     operationId: cancelSoloTurn
     tags: [soloflow]
     summary: Stop the active turn
-    description: Workflow sessions preserve queued messages. Personal Solo sessions clear the waiting queue.
+    description: Cancel only this session and clear its waiting queue.
     security: [{WorkspaceSession: []}]
     parameters:
       - {$ref: '#/components/parameters/SoloQueueSessionID'}
-      - in: header
-        name: X-Workflow-Visit
-        description: Reject the request if the workflow has moved to another visit.
-        schema: {type: string}
-      - in: header
-        name: X-Workflow-Turn
-        description: Stop only this active workflow delivery, identified by the userMsgId from the stream.
-        schema: {type: string}
     responses:
       '200':
         description: The stop request was accepted. The stream reports subsequent queue state.
@@ -622,7 +610,7 @@
           application/json:
             schema: {$ref: '#/components/schemas/ArtifactError'}
       '409':
-        description: The workflow visit or target turn is no longer current.
+        description: The target turn is no longer current.
         content:
           application/json:
             schema: {$ref: '#/components/schemas/ArtifactError'}
@@ -720,3 +708,88 @@
           application/json:
             schema: {$ref: '#/components/schemas/ArtifactError'}
       '503': {$ref: '#/components/responses/SoloQueueUnavailable'}
+/solo/sessions/{id}/receipts/{clientMessageId}:
+  parameters:
+    - {name: id, in: path, required: true, schema: {type: string}}
+    - {name: clientMessageId, in: path, required: true, schema: {type: string}}
+  get:
+    operationId: getSessionReceipt
+    tags: [soloflow]
+    summary: Check delivery before retrying. Keep the draft when delivery is unknown.
+    security: [{WorkspaceSession: []}]
+    responses:
+      '200':
+        description: Current persisted state
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SessionReceipt'}
+      default: {$ref: '#/components/responses/FolderFailure'}
+/solo/sessions/{id}/proposals:
+  parameters:
+    - {name: id, in: path, required: true, schema: {type: string}}
+  get:
+    operationId: listSessionProposals
+    tags: [soloflow]
+    summary: List proposals for this conversation
+    security: [{WorkspaceSession: []}]
+    responses:
+      '200':
+        description: Current persisted state
+        content:
+          application/json:
+            schema: {type: array, items: {$ref: '#/components/schemas/SessionProposal'}}
+      default: {$ref: '#/components/responses/FolderFailure'}
+  post:
+    operationId: createSessionProposal
+    tags: [soloflow]
+    summary: Request preparation without executing an Agent
+    security: [{WorkspaceSession: []}]
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ProposalInput'}
+    responses:
+      '200':
+        description: Current persisted state
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SessionProposal'}
+      default: {$ref: '#/components/responses/FolderFailure'}
+/solo/sessions/{id}/proposals/{proposalId}/confirm:
+  parameters:
+    - {name: id, in: path, required: true, schema: {type: string}}
+    - {name: proposalId, in: path, required: true, schema: {type: string}}
+  post:
+    operationId: confirmSessionProposal
+    tags: [soloflow]
+    summary: Prepare a workspace or open an empty session. Sending requires a separate action.
+    security: [{WorkspaceSession: []}]
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ProposalEdits'}
+    responses:
+      '200':
+        description: Current persisted state
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SessionProposal'}
+      default: {$ref: '#/components/responses/FolderFailure'}
+/solo/sessions/{id}/proposals/{proposalId}/cancel:
+  parameters:
+    - {name: id, in: path, required: true, schema: {type: string}}
+    - {name: proposalId, in: path, required: true, schema: {type: string}}
+  post:
+    operationId: cancelSessionProposal
+    tags: [soloflow]
+    summary: Cancel an unclaimed proposal
+    security: [{WorkspaceSession: []}]
+    responses:
+      '200':
+        description: Current persisted state
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SessionProposal'}
+      default: {$ref: '#/components/responses/FolderFailure'}

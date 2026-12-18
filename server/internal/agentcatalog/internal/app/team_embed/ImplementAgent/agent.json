@@ -12,19 +12,8 @@
     }
   ],
   "capabilities": {
-    "interaction": "auto",
     "tools": [
-      "set_preview",
-      "update_plan_status"
-    ],
-    "reads": [
-      "*"
-    ],
-    "writes": [
-      {
-        "schema": "implementation_result",
-        "required": true
-      }
+      "set_preview"
     ]
   }
 }

@@ -83,10 +83,8 @@ let logGen = 0
 let logAbort: AbortController | null = null
 
 async function fetchLog() {
-  const rid = String(props.runId || '').trim()
-  const nid = String(props.nodeId || '').trim()
-  const sid = Number(props.sandboxId)
-  if ((!rid || !nid) && (!Number.isFinite(sid) || sid <= 0)) {
+  const sid = Number(props.sandboxId || props.sandbox?.id)
+  if (!Number.isFinite(sid) || sid <= 0) {
     log.value = null
     logLoading.value = false
     return
@@ -96,10 +94,7 @@ async function fetchLog() {
   logAbort = new AbortController()
   logLoading.value = true
   try {
-    // A standalone sandbox has no run-node row; its run/node ids only scope artifacts.
-    const next = Number.isFinite(sid) && sid > 0
-      ? await api.sandboxLog(sid, { signal: logAbort.signal })
-      : await api.nodeSandboxLog(rid, nid, { signal: logAbort.signal })
+    const next = await api.sandboxLog(sid, { signal: logAbort.signal })
     if (gen !== logGen) return
     log.value = next
   } catch (e) {

@@ -6,12 +6,14 @@ import (
 	"github.com/cocofhu/grasp/internal/artifact"
 	artifactapi "github.com/cocofhu/grasp/internal/artifact/api"
 	"github.com/cocofhu/grasp/internal/databasetest"
+	"github.com/cocofhu/grasp/internal/models"
 )
 
 func TestArtifactListsHideHistoricalFeedbackNames(t *testing.T) {
 	db := databasetest.TemporarySQLite(t)
 	svc := artifact.NewLegacyService(db)
 	runID := "run-vis"
+	db.Create(&models.SoloSession{ID: runID, UserID: "alice"})
 	for _, name := range []string{"research.json", "feedback_index.json", "feedback.clarify.c1.i1.json", "plan.json"} {
 		if _, err := svc.Save(runID, "n1", name, "json", `{"name":"`+name+`"}`); err != nil {
 			t.Fatal(err)
@@ -38,11 +40,11 @@ func TestArtifactListsHideHistoricalFeedbackNames(t *testing.T) {
 		t.Fatal("formal product must still be readable")
 	}
 
-	page, total := svc.AllPage(artifactapi.Filter{Q: "feedback"}, 1, 20)
+	page, total := svc.AllPage(artifactapi.Filter{UserID: "alice", Q: "feedback"}, 1, 20)
 	if total != 0 || len(page) != 0 {
 		t.Fatalf("search must not find feedback files: total=%d page=%d", total, len(page))
 	}
-	page, total = svc.AllPage(artifactapi.Filter{Q: "research"}, 1, 20)
+	page, total = svc.AllPage(artifactapi.Filter{UserID: "alice", Q: "research"}, 1, 20)
 	if total != 1 || len(page) != 1 || page[0].Name != "research.json" {
 		t.Fatalf("formal search: total=%d page=%+v", total, page)
 	}

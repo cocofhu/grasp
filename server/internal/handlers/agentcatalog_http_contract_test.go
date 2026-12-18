@@ -184,3 +184,21 @@ func m4NormalizeAgentRevisions(t *testing.T, history []any, labels map[string]st
 		row["createdAt"] = "<git-commit-time>"
 	}
 }
+
+func TestCreateAgentPreservesExplicitEmptyGrants(t *testing.T) {
+	hn := newHarness(t)
+	for _, template := range []string{"", "clarify"} {
+		name := "empty" + template
+		w := hn.do(http.MethodPost, "/api/agents", map[string]any{
+			"name": name, "inheritModel": false, "acpBackend": "cursor", "templateId": template,
+			"mcp": []any{}, "capabilities": map[string]any{"tools": []string{}},
+		})
+		if w.Code != http.StatusCreated {
+			t.Fatalf("create %s: %d %s", name, w.Code, w.Body)
+		}
+		agent, ok := hn.h.Agents.Get(name)
+		if !ok || len(agent.MCP) != 0 || agent.Capabilities == nil || len(agent.Capabilities.Tools) > 0 {
+			t.Fatalf("unexpected grants for %s: %+v", name, agent)
+		}
+	}
+}

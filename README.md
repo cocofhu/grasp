@@ -7,7 +7,7 @@
 
 <h3>From a task description to a pull request ready for review.</h3>
 
-<p>A self-hosted workspace for coding agents. Clarify the request, follow each stage on the canvas,<br/>and inspect code changes, test results and deliverables from the same conversation.</p>
+<p>A self-hosted workspace for coding Agents. Share changes, branch when needed and review handoffs before sending.</p>
 
 [![Release](https://img.shields.io/github/v/release/cocofhu/grasp?style=flat-square)](https://github.com/cocofhu/grasp/releases)
 [![License](https://img.shields.io/github/license/cocofhu/grasp?style=flat-square)](LICENSE)
@@ -28,58 +28,38 @@
 [Website](https://www.approving-ai.com/) ·
 [Two ways to work](#two-ways-to-work) ·
 [Quick start](#quick-start) ·
-[Workflows](#how-workflows-work) ·
+[Handoff](#handoff) ·
 [Features](#features) ·
 [FAQ](#faq) ·
 [Docs](#documentation)
 
 </div>
 
-**Grasp** is a self-hosted workspace for software delivery with coding agents. Use a **workflow** for repeatable stages such as clarification, implementation, test and review, and delivery. Start a **Solo session** to explore, debug or make a one-off change. Both modes use question cards, structured artifacts and interactive previews.
-
-Coding-agent CLIs do the work. Grasp runs **Cursor, Claude Code, Codex, CodeBuddy, Trae, OpenCode, DeepSeek Harness and Kimi Code** in Docker, Kubernetes or E2B sandboxes and adds the canvas and run history. It runs on your infrastructure under the MIT license.
-
-<p align="center">
-  <img src="media/screenshots/home.webp" alt="Grasp home: describe a task in one sentence, then run it as a workflow or a Solo session" width="100%" />
-</p>
-
-<p align="center"><sub>The home page. Type a request, pick a workflow or switch to Solo, and choose the model. Every session stays in the sidebar, so you always know what is running and where it stopped.</sub></p>
+**Grasp** brings coding Agents, terminals, previews and code together in a folder. Each account starts with a personal space. You can chat without a Git repository.
 
 ## Two ways to work
 
-| | **Run a workflow** | **Start a Solo session** |
+| Task | Location | Result |
 | --- | --- | --- |
-| Best for | Repeatable delivery with fixed stages and checks | Exploring, debugging, one-off changes |
-| How it runs | Agents take turns in one conversation and sandbox workspace. Test failures can send work back to implementation | One agent in a sandbox with an IDE, terminal and browser. Idle sandboxes are saved and resumed on your next message |
-| You stay in control by | Answering clarification cards, annotating previews and confirming the transition to implementation. Inspect later results on the run page | Answering question cards or steering queued messages into the running turn (Codex, Claude Code, CodeBuddy, OpenCode and Pi take them in place. Other agents pick them up after stopping the current turn) |
-| Delivers | Spec, plan, page mock, test results, review and a PR / MR | Code changes, artifacts and previews in the side panel |
+| Ask another Agent to check uncommitted work | Current workspace | Both Agents see the files immediately. Concurrent edits to the same file can overwrite each other. |
+| Compare two implementations | New child workspace | Each selected repository gets its own Git worktree from the current commit by default. |
 
-Both modes share the same agents, credentials, artifact panel and token accounting.
-
-## Why Grasp
-
-Over the past two years I built 150+ personal projects with coding agents, and two problems kept slowing me down: **switching between projects** (which IDE is running what, and where did it stop?) and **reviewing agent output** (the actual changes and open questions buried in long chat logs). Grasp is the workspace I wanted:
-
-- **Clarify before coding.** A clarify agent asks one question at a time, with a recommended answer, then writes a spec, a plan and a clickable `page.html` mock you can annotate.
-- **Explicit, versioned workflows.** The canvas shows each stage and transition. A rollback edge determines where work returns after a failed review.
-- **Confirm the scope before coding.** Answer clarification questions, annotate the preview and confirm implementation in one conversation. Review and merge the delivered pull request under your repository's usual rules.
-- **Structured output, not prose.** Specs, plans, test results, reviews and HTML previews are versioned artifacts. A node can't finish until it submits the ones it declares as required.
-- **Your stack, your servers.** Eight agent CLIs, per-repository Git credentials, and Docker, Kubernetes or E2B sandboxes. Credentials are stored in the workspace and injected per run.
+One active sandbox serves the entire folder. Conversations manage their own model, tools, messages, cancellation and usage. Child workspaces may have children of their own. Merging keeps branches and worktrees. See [Multi-repository workspaces](docs/content/en/guide/workspaces.md).
 
 ## Quick start
 
 Requirements: a **Linux** host with Git, Docker and Docker Compose (services use host networking).
 
 > [!WARNING]
-> **Before upgrading from 5.1**, stop all Grasp instances. Back up the database and files together and test the restore before starting 5.2. The first start cancels unfinished legacy runs and deletes old approvals, node conversations and visitor records. See the [upgrade and rollback guide](docs/dev/workflow-session-upgrade.md).
+> This version requires a fresh database and separate storage. Existing conversations and workflows are not migrated. Retain the old database, files and keys together and use them with the previous version for rollback.
 
 ```bash
 git clone https://github.com/cocofhu/grasp.git
 cd grasp
-./start.sh -d
+./start.sh dev -d
 ```
 
-`./start.sh` pulls the published GHCR images, so nothing is built locally. Once it is up:
+The development command builds the checked-out source. Once it is up, use these endpoints.
 
 | | |
 | --- | --- |
@@ -92,131 +72,25 @@ The sandbox runtime image is pulled when the first sandbox is created, or ahead 
 > [!IMPORTANT]
 > For a fresh install, start with empty Grasp and Gateway databases and data volumes. Use `./start.sh dev -d` to try this checkout before its release images are published.
 
-### What you need
+### Send a first message
 
-| I want to… | You need |
-| --- | --- |
-| Look around the workspace and the canvas | Nothing beyond the quick start |
-| Run a workflow or a Solo session | A credential for one coding tool: an API key, a model service key, or a ChatGPT `~/.codex/auth.json` for Codex |
-| Have agents push branches and open PRs / MRs | A Git repository plus a credential for `gh`, `glab` or SSH |
+1. Use `./start.sh setup-code` and create the first administrator account.
+2. Save a tool credential or model API account, create a model configuration and select it for an Agent.
+3. Select a folder, Agent and model on the home page. Write a task and send it. To work with Git, register the repository URL and credential first.
 
-### Your first run
+## Handoff
 
-1. **Create the first administrator.** Run `./start.sh setup-code` and enter the installation code, username, and password in the browser. The first visit opens the setup wizard: preferences, credentials, coding tool and model, Git (optional), and the agent team. It previews the default workflow, `Clarify → Implement → Test & review → Deliver`, before publishing it.
-
-   <img src="media/screenshots/setup-wizard.webp" alt="First-time setup wizard previewing the default workflow" width="100%" />
-
-2. **Start a run** from the home page with a single prompt, or switch to **Solo**.
-3. **Clarify the task.** Answer question cards and annotate the preview. Choose **Confirm and continue** when you are ready to start implementation.
-4. **Inspect the result.** Open the tests, review and workspace changes from the run page. With Git credentials configured, open the pull request in your Git host.
-
-<details>
-<summary><b>More setup details</b>: credentials, commands, bundled roles</summary>
-
-<br>
-
-- **Credentials and models.** In **Settings → Credentials**, save a tool platform credential or a model service key with a preset or custom API base. In the **Models** tab, save a named combination of coding tool, credential and model, then pick it in Agent Studio. Third-party protocols are filtered by what each tool supports; Codex accepts a ChatGPT login file or a Responses connection.
-- **Common commands.**
-
-  ```bash
-  ./start.sh logs        # follow logs
-  ./start.sh gw-logs     # gateway logs only
-  ./start.sh restart     # restart in background
-  ./start.sh down        # stop and remove containers
-  ./start.sh pull        # update service images and pre-pull sandbox runtime
-  ./start.sh dev -d      # run source stack (Go + Vite HMR)
-  ```
-
-  Image tags and digests can be overridden in `.env`; see [`.env.example`](.env.example).
-- **Bundled role agents.** `ClarifyAgent`, `ImplementAgent`, `TestReviewAgent` and `DeliverAgent` live in `server/internal/agentcatalog/internal/app/team_embed/`, in Chinese and English. Run `./agents/pack.sh` (or `./agents/pack.sh --lang en ClarifyAgent`) to build ZIPs in `agents/dist/`, then import them in Agent Studio. ZIP import defaults `acpBackend` to `cursor`; change the backend in the UI if needed.
-
-</details>
-
-## How workflows work
-
-The default workflow clarifies the request, implements it, runs tests and review, and delivers the result. After you confirm the scope, agents hand off in the same conversation and sandbox workspace. With Git credentials configured, delivery opens a pull request.
-
-```mermaid
-flowchart LR
-    R([Input]) --> C[Clarify]
-    C -- Confirm and continue --> I[Implement]
-    I --> T[Test and review]
-    T -- success --> D[Deliver]
-    T -. rollback .-> I
-    D --> O([Output])
-```
-
-| Node | What it does |
-| --- | --- |
-| **Input / Output** | Accepts the run inputs and gathers the delivered artifacts. |
-| **Agent** | Runs the selected role, model and rules for one stage. |
-
-A success edge advances the run. A rollback edge sends the review result back to the implementation agent. If the rollback limit is reached, the run fails and the initiator can see the reason in the run history. Edit and publish workflows from the canvas. Each run keeps the workflow version it started with.
+Use the conversation’s overflow menu to hand off to another Agent. Select the Agent and location, confirm preparation, then review the new conversation’s draft. The receiving Agent starts only when you press Send. The source conversation remains available. Agents can propose these actions through one MCP service with independent `workspace_create` and `agent_handoff` grants. No transcript, terminal output or attachments are added automatically.
 
 ## Features
 
-| Area | What you get |
-| --- | --- |
-| **Visual clarification** | One question at a time as option cards with a recommended answer; a structured spec and plan; a clickable `page.html` mock for desktop and mobile, with element annotations sent back as feedback. |
-| **Workflow canvas** | Input, Agent and Output nodes with success and rollback edges, version history and publishing. The canvas shows node progress during a run. |
-| **Solo sessions** | A one-off agent chat with its own sandbox, IDE, terminal and browser, sharing the question cards and artifact panel with workflows. Type `@` to reference a session, GitHub issue, pull request, discussion, or a saved artifact. |
-| **Structured artifacts** | Specs, plans, test results, reviews and HTML previews submitted through Artifact MCP and versioned per run; required artifacts gate node completion. |
-| **Run conversation** | Workflows share Solo's conversation, preview and artifact panel. Agents hand off within the same sandbox workspace. |
-| **Git delivery** | Agents push branches and open PRs / MRs via `gh`, `glab` or SSH, with a credential per repository. |
-| **Agent Studio** | Reusable roles with a backend, model, rules and skills, grouped into teams and shared across workflows. |
-| **Observability & cost** | State timeline, node handoff notes, sandbox logs, and token / cost tracking by workflow, source and model. |
-| **Sandboxes** | Docker, Kubernetes or E2B through one gateway; idle sandboxes are saved and released automatically. |
-
-### Agent chat commands
-
-Type `/` in an Agent conversation to open the command menu. Select a command with the mouse or arrow keys, then send it.
-
-- `/new` or `/new chat` starts a fresh conversation context in the current workspace. Earlier messages stay visible.
-- `/compact` starts a fresh context with a bounded excerpt of the recent conversation. Workflow turns also carry the current node's task and delivery requirements.
-- `/skill <name> [task]` selects a configured skill for the next turn. When the skill list is available, choose a name from the menu.
-
-<p align="center">
-  <img src="media/screenshots/visual-clarify.webp" alt="Clarify conversation with an option card and a live page preview" width="100%" />
-</p>
-
-<p align="center"><sub>Clarification: the agent asks with a recommended answer while the page mock updates beside the chat.</sub></p>
-
-<p align="center">
-  <img src="media/screenshots/solo.webp" alt="Solo session: the agent profiles a slow page and asks how to fix it" width="100%" />
-</p>
-
-<p align="center"><sub>A Solo session: the agent profiles a slow page, shows its tool calls, and asks how to fix it.</sub></p>
-
-<table>
-  <tr>
-    <td width="50%"><img src="media/screenshots/artifacts.webp" alt="Artifact library with an HTML preview" /></td>
-    <td width="50%"><img src="media/screenshots/token-analytics.webp" alt="Token usage and cost by model" /></td>
-  </tr>
-  <tr align="center">
-    <td><sub>Artifact library with live HTML preview</sub></td>
-    <td><sub>Token usage and cost by model</sub></td>
-  </tr>
-</table>
+- Use the terminal, IDE, preview and chat together. Inspect each repository’s changes and choose its merge destination.
+- Track artifacts, messages and model usage per conversation. Delivery receipts support recovery after a disconnect.
+- Use `/new` for a fresh context, `/compact` for an explicit context summary or `/skill` to select a skill.
 
 ## Architecture
 
-```mermaid
-flowchart LR
-    UI["Web UI<br/>Vue 3 + Vue Flow"] <--> S["Go server<br/>FSM engine · API · MCP · SQLite"]
-    S <--> G["sandbox-gateway<br/>sandbox control plane"]
-    G --> B["Sandbox (Docker / Kubernetes / E2B)<br/>ACP bridge + agent CLI"]
-    B -- "artifacts (Artifact MCP)" --> S
-```
-
-| Directory | Contents |
-| --- | --- |
-| `web/` | Vue 3 + Vue Flow frontend: home, canvas, clarification, run details, Solo, artifacts, Agent Studio |
-| `server/` | Go backend: FSM engine, HTTP API, SQLite, Artifact MCP, audit |
-| `sandbox-gateway/` | Sandbox lifecycle control plane (`gateway/`) and the universal sandbox image and runtime (`sandbox/`) |
-| `agents/` | Importable role agent workspaces |
-| `docs/` | Project website and bilingual help docs |
-
-Configuration precedence is environment variables > mounted config file > code defaults. Runtime secrets (agent API keys, Git tokens, SSH keys) live only in the workspace credentials settings and are injected per run, never read from the server's process environment.
+The web app connects to the Go server over HTTP and WebSocket. The folder service manages directories and Git worktrees. The gateway allocates and restores sandboxes. Each conversation gets a distinct chat connection and tool token. See [Architecture](docs/content/en/guide/architecture.md).
 
 ## Deployment
 
@@ -241,23 +115,9 @@ Configuration precedence is environment variables > mounted config file > code d
 
 ## FAQ
 
-**Do I need an API key?**
-Yes, for anything an agent does: one credential for the coding tool you pick (Codex can use a ChatGPT login file instead). Model usage is not included; you bring your own credentials.
+**Do I need a repository?** A tool credential and a configured model are enough for chat. Add repositories to a folder when you need Git branches.
 
-**Do I need a Git repository?**
-No. Skip the Git step in the wizard and agents work inside the sandbox. Add a repository and credential when you want them to push branches and open PRs / MRs.
-
-**Workflow or Solo?**
-Use Solo to explore, debug or make a quick change. Use a workflow when tasks should consistently follow clarification, implementation, test and review, and delivery.
-
-**How is this different from using Cursor, Claude Code or Codex directly?**
-Each workflow node or Solo turn runs one of those CLIs in a sandbox. Grasp coordinates roles, stages and test-and-review rollbacks and keeps a versioned record of the artifacts.
-
-**How is this different from Dify, n8n or Flowise?**
-Grasp is built for software delivery with coding agents. It provides sandboxes with real repositories, clarification with page mockups, test-and-review loops and Git delivery.
-
-**Is it safe to expose on the internet?**
-For remote deployments, use HTTPS, configure a unique gateway key, and read [SECURITY.md](SECURITY.md) first. Report vulnerabilities privately through the security policy.
+**Does closing a chat delete my files?** The workspace and branches remain. Put only mutually trusted tasks in one folder since the filesystem is shared. For remote deployments read [SECURITY.md](SECURITY.md).
 
 ## Documentation
 
@@ -271,7 +131,7 @@ For remote deployments, use HTTPS, configure a unique gateway key, and read [SEC
 
 ## Contributing
 
-Issues and pull requests are welcome: share a use case, report a bug, or improve workflows, agents and the UI. Read [CONTRIBUTING.md](CONTRIBUTING.md), [AGENTS.md](AGENTS.md) and the [Code of Conduct](CODE_OF_CONDUCT.md) for lint, test and E2E commands before submitting changes.
+Issues and pull requests are welcome: share a use case, report a bug, or improve workspaces, agents and the UI. Read [CONTRIBUTING.md](CONTRIBUTING.md), [AGENTS.md](AGENTS.md) and the [Code of Conduct](CODE_OF_CONDUCT.md) for lint, test and E2E commands before submitting changes.
 
 ## License
 

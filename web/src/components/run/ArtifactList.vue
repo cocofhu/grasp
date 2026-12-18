@@ -378,8 +378,7 @@ watch(
             <div class="artifact-file-name" :title="a.name">{{ artifactDisplayName(a) }}</div>
             <div class="artifact-file-meta">
               <span v-if="artifactFriendlyName(a)">{{ artifactTechnicalDisplayName(a.name) }} · </span>
-              <span v-if="scope === 'platform' && a.workflowName" class="text-txt2">{{ a.workflowName }}</span>
-              <span v-if="scope === 'platform' && a.workflowName"> · </span>{{ a.nodeId }} · {{ fmtTime(a.createdAt).slice(5) }}
+              {{ fmtTime(a.createdAt).slice(5) }}
             </div>
           </div>
         </button>

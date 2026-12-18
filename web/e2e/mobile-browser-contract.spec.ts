@@ -6,7 +6,6 @@ const MOBILE_VIEWS = [
   '/login',
   '/dashboard',
   '/stats',
-  '/workflows',
   '/solo',
   '/settings/projects',
   '/settings/account',
@@ -17,10 +16,6 @@ const MOBILE_VIEWS = [
   '/settings',
   '/settings/credentials',
   '/settings/audit',
-  '/runs',
-  '/runs/run-1',
-  '/runs/run-1/live',
-  '/workflows/wf-1/edit',
   '/sandboxes/1/console',
 ] as const
 
@@ -127,7 +122,7 @@ test.describe('mobile browser contract', () => {
   for (const mode of ['automatic', 'manual']) {
     test(`Solo sync verifies a delayed ${mode} history retry after subscription`, async ({ page }) => {
       await installSoloComposer(page)
-      const session = { id: 'retry', title: 'Solo', agentName: 'Demo', status: 'running', busy: true }
+      const session = { folderId:'personal', spaceId:'root', id: 'retry', title: 'Solo', agentName: 'Demo', status: 'running', busy: true }
       const question = { id: 'first', role: 'user', content: 'question' }
       let reads = 0
       let release!: () => void
@@ -166,7 +161,7 @@ test.describe('mobile browser contract', () => {
   for (const later of [9, 10]) {
     test(`Solo sync restores the interrupted reply after a failed offline read and ${later} later turns`, async ({ page }) => {
       await installSoloComposer(page)
-      const session = { id: 'paged', title: '会议记录', agentName: 'Demo', status: 'running', busy: false, waiting: 0 }
+      const session = { folderId:'personal', spaceId:'root', id: 'paged', title: '会议记录', agentName: 'Demo', status: 'running', busy: false, waiting: 0 }
       const first = { id: 'A', text: '汇总会议纪要', clientMessageId: '' }
       const tail = Array.from({ length: later }, (_, i) => ({ id: 'B' + i, text: '进度查询 ' + (i + 1) }))
       const history = [first, ...tail].flatMap((item, i) => [
@@ -245,7 +240,7 @@ test.describe('mobile browser contract', () => {
   for (const first of ['queue', 'http']) {
     test(`Solo sync keeps one user row when history precedes ${first} confirmation`, async ({ page }) => {
       await installSoloComposer(page)
-      const session = { id: 'sync', title: 'Solo', agentName: 'Demo', status: 'running', busy: false }
+      const session = { folderId:'personal', spaceId:'root', id: 'sync', title: 'Solo', agentName: 'Demo', status: 'running', busy: false }
       const file = { artifactId: 'report', revision: 1, kind: 'file', name: 'one.pdf', sizeBytes: 100 }
       let posts = 0
       let release!: () => void
@@ -325,7 +320,7 @@ test.describe('mobile browser contract', () => {
       const items = outcome === 'empty' || sendHere ? [] : [{ id: next.id, text: next.content }]
       const completed = outcome.startsWith('completed')
       const history = completed ? [question, reply, next, answer] : [question, reply]
-      const session = { id: 'partial', title: 'Solo', agentName: 'Demo', status: 'running', busy: true, waiting: items.length }
+      const session = { folderId:'personal', spaceId:'root', id: 'partial', title: 'Solo', agentName: 'Demo', status: 'running', busy: true, waiting: items.length }
       let idleChecks = 0
       await routeApi(page, '**/api/solo/sessions**', async route => {
         const path = new URL(route.request().url()).pathname
@@ -384,7 +379,7 @@ test.describe('mobile browser contract', () => {
 
   test('Solo sync preserves the next draft when the previous send is confirmed after a network error', async ({ page }) => {
     await installSoloComposer(page)
-    const session = { id: 'draft', title: 'Draft', agentName: 'Demo', status: 'running', busy: true }
+    const session = { folderId:'personal', spaceId:'root', id: 'draft', title: 'Draft', agentName: 'Demo', status: 'running', busy: true }
     const next = { ...session, id: 'next', title: 'Next session', busy: false }
     let release!: () => void
     const response = new Promise<void>(resolve => { release = resolve })
@@ -454,7 +449,7 @@ test.describe('mobile browser contract', () => {
   for (const next of ['', 'draft C']) {
     test(`Solo sync lets the user retrieve a rejected A after B succeeds (${next || 'empty input'})`, async ({ page }) => {
       await installSoloComposer(page)
-      const session = { id: 'overlap', title: 'Chat', agentName: 'Demo', status: 'running', busy: true }
+      const session = { folderId:'personal', spaceId:'root', id: 'overlap', title: 'Chat', agentName: 'Demo', status: 'running', busy: true }
       const posts: string[] = []
       let release!: () => void
       const rejected = new Promise<void>(resolve => { release = resolve })
@@ -514,7 +509,7 @@ test.describe('mobile browser contract', () => {
   test('Solo sync ignores a late withdrawal conflict after the queued turn has finished', async ({ page }) => {
     await installSoloComposer(page)
     await page.setViewportSize({ width: 390, height: 844 })
-    const session = { id: 'late-delete', title: 'Queue', agentName: 'Demo', status: 'running', busy: true, waiting: 1 }
+    const session = { folderId:'personal', spaceId:'root', id: 'late-delete', title: 'Queue', agentName: 'Demo', status: 'running', busy: true, waiting: 1 }
     const item = { id: 'queued', text: 'second task', images: [] }
     const history = [
       { id: item.id, role: 'user', content: item.text },
@@ -561,7 +556,7 @@ test.describe('mobile browser contract', () => {
   })
 
   async function checkWithdrawnReceipt(page: Page, other: Page, receiptLast: boolean) {
-    const session = { id: 'withdraw', title: 'Queue', agentName: 'Demo', status: 'running', busy: true, waiting: 0 }
+    const session = { folderId:'personal', spaceId:'root', id: 'withdraw', title: 'Queue', agentName: 'Demo', status: 'running', busy: true, waiting: 0 }
     const item = { id: 'queued', text: 'cancel this', clientMessageId: '' }
     let release!: () => void
     const receipt = new Promise<void>(resolve => { release = resolve })
@@ -634,7 +629,7 @@ test.describe('mobile browser contract', () => {
 
   async function checkEarlySend(page: Page, result: 409 | 503 | 'offline' | 'queued' | 'history' | 'fresh') {
     const waiting = result === 409 ? 16 : 1
-    const session = { id: 'early-send', title: 'Solo', agentName: 'Demo', status: 'running', busy: true, waiting }
+    const session = { folderId:'personal', spaceId:'root', id: 'early-send', title: 'Solo', agentName: 'Demo', status: 'running', busy: true, waiting }
     const items = Array.from({ length: waiting }, (_, i) => ({ id: `old-${i}`, text: i ? `queued ${i}` : 'continue', images: [] }))
     const activeItem = { id: 'active', text: 'earlier turn', images: [] }
     const history = [
@@ -738,7 +733,7 @@ test.describe('mobile browser contract', () => {
   })
 
   async function checkReadingPosition(page: Page, position: 'previous message' | 'above text' | 'below text') {
-    const session = { id: 'slow-image', title: 'Solo', agentName: 'Demo', status: 'running' }
+    const session = { folderId:'personal', spaceId:'root', id: 'slow-image', title: 'Solo', agentName: 'Demo', status: 'running' }
     const image = '![report](/api/blobs/tall)'
     const marker = '**Reading here**'
     const reply = position === 'previous message' ? `${image}\n\nEnd of report`
@@ -794,7 +789,7 @@ test.describe('mobile browser contract', () => {
   }
 
   test('Solo scrolls wide content locally without shifting the entire transcript', async ({ page }) => {
-    const session = { id: 'mobile-transcript', title: 'Solo', agentName: 'Demo', status: 'running' }
+    const session = { folderId:'personal', spaceId:'root', id: 'mobile-transcript', title: 'Solo', agentName: 'Demo', status: 'running' }
     const title = 'Checking the results of the most recent changes to the workspace configuration'
     const command = '/bin/bash -lc "echo ' + 'example'.repeat(30) + '"'
     const error = 'Check https://example.com/settings/organization/status-and-access?request=' + 'a'.repeat(120) + ' before retrying.'
@@ -854,7 +849,7 @@ test.describe('mobile browser contract', () => {
   })
 
   test('Solo reference types stay visible and can be selected in one tap on a phone', async ({ page }) => {
-    const session = { id: 'mobile-references', title: 'Solo references', agentName: 'Solo', status: 'running' }
+    const session = { folderId:'personal', spaceId:'root', id: 'mobile-references', title: 'Solo references', agentName: 'Solo', status: 'running' }
     const candidates = {
       discussion: [{ kind: 'github_discussion', target: 'demo/web#23', title: 'Preview review', state: 'open', comments: 2, repo: 'demo/web', number: 23 }],
       artifact: [{ kind: 'artifact', target: 'art-checklist', title: 'Checklist.md', fileKind: 'markdown' }],
@@ -944,14 +939,13 @@ test.describe('mobile browser contract', () => {
     await routeApi(page, '**/api/projects', route => route.fulfill({ json: [] }))
     const pageErrors: string[] = []
     page.on('pageerror', error => pageErrors.push(error.message))
-    await page.addInitScript(() => localStorage.setItem('grasp.home.mode', 'solo'))
-    await routeApi(page, '**/api/solo/references/search?*', route => {
+      await routeApi(page, '**/api/solo/references/search?*', route => {
       const lane = new URL(route.request().url()).searchParams.get('lane')
       const items = lane === 'artifact' ? [{ kind: 'artifact', target: 'doc', title: 'Review.md', fileKind: 'markdown' }] : []
       return route.fulfill({ json: { lane, items, total: items.length } })
     })
     await page.goto('/workspace-config.html?view=/dashboard&lang=en')
-    const input = page.getByTestId('home-composer-input')
+    const input = page.getByTestId('home-input')
     const picker = page.getByTestId('solo-reference-picker')
     await input.fill('@')
     await expect(picker).toHaveClass(/ref-picker--down/)

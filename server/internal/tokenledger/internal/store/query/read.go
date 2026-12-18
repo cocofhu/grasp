@@ -34,8 +34,6 @@ func Events(ctx context.Context, db *gorm.DB, filter api.EventFilter, cursor api
 		out = append(out, api.Event{
 			ID: event.ID, ReportID: event.ReportID, CreatedAt: event.CreatedAt,
 			Source: api.Source(event.Source), Phase: api.Phase(event.Phase), Status: api.Status(event.Status),
-			WorkflowID: event.WorkflowID, WorkflowName: event.WorkflowName,
-			RunID: event.RunID, RunTitle: event.RunTitle, NodeID: event.NodeID, NodeType: event.NodeType,
 			ThreadID: event.ThreadID, SandboxID: event.SandboxID,
 			ModelKey: event.ModelKey, ModelSource: api.ModelSource(event.ModelSource), ModelFilled: event.ModelFilled,
 			InputTokens: event.InputTokens, OutputTokens: event.OutputTokens,
@@ -54,8 +52,8 @@ func CountIncomplete(ctx context.Context, db *gorm.DB, filter api.ReceiptFilter)
 		q = q.Where("created_at <= ?", filter.Through.UTC())
 	}
 	for _, field := range []struct{ key, value string }{
-		{"source", string(filter.Source)}, {"run_id", filter.RunID}, {"workflow_id", filter.WorkflowID},
-		{"node_type", filter.NodeType}, {"phase", string(filter.Phase)}, {"status", string(filter.Status)},
+		{"source", string(filter.Source)}, {"thread_id", filter.ThreadID},
+		{"phase", string(filter.Phase)}, {"status", string(filter.Status)},
 	} {
 		if field.value != "" {
 			q = q.Where(field.key+" = ?", field.value)

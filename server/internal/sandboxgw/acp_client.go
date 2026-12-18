@@ -51,23 +51,21 @@ const (
 )
 
 var (
+	ErrTurnUnavailable    = acp.ErrTurnUnavailable
 	ErrConnClosed         = acp.ErrConnClosed
 	ErrChatIdle           = acp.ErrChatIdle
 	ErrAgentStuck         = acp.ErrAgentStuck
 	ErrSandboxTurnTimeout = acp.ErrSandboxTurnTimeout
 )
 
+// WithTurnID correlates a stored user message with its bridge operation.
+func WithTurnID(ctx context.Context, id string) context.Context {
+	return acp.WithTurnID(ctx, id)
+}
+
 // NewACPClient prepares a sandbox bridge client. Connect opens the connection.
 func NewACPClient(host string, port int) *ACPClient {
 	return acp.NewACPClient(host, port)
-}
-
-func WithTurnToolsGeneration(ctx context.Context, generation uint) context.Context {
-	return acp.WithTurnToolsGeneration(ctx, generation)
-}
-
-func WithSoloChat(ctx context.Context) context.Context {
-	return acp.WithSoloChat(ctx)
 }
 
 // WaitForACPReady waits for the bridge to serve an authenticated ACP session.

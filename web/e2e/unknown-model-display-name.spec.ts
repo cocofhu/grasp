@@ -6,7 +6,6 @@ test.beforeEach(async ({ page }) => { await installWorkspaceApiDefaults(page) })
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { dismissOnboardingIfOpen, seedOnboardingDismissed } from './helpers/onboarding'
-import { RESEARCH_CAPS } from '../src/test/capsFixtures'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const shotDir = path.join(__dirname, '..', 'test-results', 'unknown-model-display-shots')
@@ -29,7 +28,6 @@ function aliasedTokenStats() {
       {
         bucket: '2026-07-20',
         total: 180,
-        workflowTotal: 180,
         soloTotal: 0,
         inputTokens: 80,
         outputTokens: 60,
@@ -44,7 +42,6 @@ function aliasedTokenStats() {
       cacheWriteTokens: 20,
       total: 180,
     },
-    workflows: [{ workflowId: 'wf-a', name: 'approve-main', total: 180, kind: 'workflow' }],
     // Backend buildModelStats: Name=alias, ModelKey stays 未知/未分桶, Unknown=true
     modelComposition: [
       { modelKey: 'gpt-5', name: 'gpt-5', total: 100 },
@@ -83,28 +80,6 @@ test.describe('未知模型显示名', () => {
           status: 200,
           contentType: 'application/json',
           body: JSON.stringify(workspace),
-        })
-        return
-      }
-      await route.continue()
-    })
-    await routeApi(page, '**/api/workflows**', async (route) => {
-      if (route.request().method() === 'GET') {
-        await route.fulfill({
-          status: 200,
-          contentType: 'application/json',
-          body: JSON.stringify([]),
-        })
-        return
-      }
-      await route.continue()
-    })
-    await routeApi(page, '**/api/runs**', async (route) => {
-      if (route.request().method() === 'GET') {
-        await route.fulfill({
-          status: 200,
-          contentType: 'application/json',
-          body: JSON.stringify({ items: [], total: 0, page: 1, pageSize: 20, hasMore: false }),
         })
         return
       }
@@ -173,9 +148,9 @@ test.describe('未知模型显示名', () => {
   function globalModelStats(stats: ReturnType<typeof aliasedTokenStats>) {
     return {
       ...stats,
-      kpi: { total: 180, inputTokens: 80, outputTokens: 60, cacheReadTokens: 20, cacheWriteTokens: 20, workflowTotal: 180, soloTotal: 0, runCount: 1, modelCount: 2 },
-      sources: [{ key: 'workflow', name: 'workflow', total: 180 }],
-      nodeTypes: [], topRuns: [], prevTrend: [], modelTrends: [],
+      kpi: { total: 180, inputTokens: 80, outputTokens: 60, cacheReadTokens: 20, cacheWriteTokens: 20, soloTotal: 180, threadCount: 1, modelCount: 2 },
+      sources: [{ key: 'solo', name:'solo', total: 180 }],
+      tree: [], prevTrend: [], modelTrends: [],
       filterOptions: { models: stats.modelRanking.map((model) => ({ key: model.modelKey, name: model.name })) },
     }
   }
@@ -212,155 +187,5 @@ test.describe('未知模型显示名', () => {
     await expect(unknownRow.getByTestId('unknown-model-badge')).toHaveCount(1)
     await expect(unknownRow.locator('.token-model-swatch')).toHaveCSS('background-color', 'rgb(113, 113, 122)')
     await expect(page.getByTestId('token-analytics-model-share').locator('canvas')).toBeVisible()
-  })
-
-  test('Run 按模型明细：显示别名且无未知角标，来源列仍为未知模型', async ({ page }) => {
-    await page.setViewportSize({ width: 1280, height: 900 })
-
-    const nodes = [
-      { id: 'start', type: 'input', label: '开始', position: { x: 0, y: 0 }, config: {} },
-      { id: 'research', type: 'agent', caps: RESEARCH_CAPS, label: '调研', position: { x: 180, y: 0 }, config: {} },
-    ]
-    const usage = {
-      inputTokens: 100,
-      outputTokens: 50,
-      cacheReadTokens: 10,
-      cacheWriteTokens: 5,
-    }
-    const usageByModel = {
-      gpt_5: {
-        inputTokens: 60,
-        outputTokens: 30,
-        cacheReadTokens: 5,
-        cacheWriteTokens: 2,
-        source: 'upstream',
-      },
-      '未知/未分桶': {
-        inputTokens: 40,
-        outputTokens: 20,
-        cacheReadTokens: 5,
-        cacheWriteTokens: 3,
-        source: 'unknown',
-      },
-    }
-    // API keys are model names; adjust to match TOKEN_USAGE_UNKNOWN_MODEL constant
-    const byModel = {
-      'gpt-5': usageByModel.gpt_5,
-      '未知/未分桶': usageByModel['未知/未分桶'],
-    }
-    const run = {
-      id: 'run-responsive-e2e',
-      workflowId: 'wf-alias',
-      workflowName: 'alias-demo',
-      workflowVersion: 1,
-      status: 'completed',
-      trigger: 'manual',
-      startedAt: '2026-07-24T00:00:00Z',
-      durationSec: 120,
-      progress: 1,
-      nodeRuns: {
-        research: {
-          nodeId: 'research',
-          status: 'completed',
-          startedAt: '2026-07-24T00:00:01Z',
-          durationSec: 100,
-          outputs: {},
-          usage,
-          usageByModel: byModel,
-        },
-      },
-      nodeExecutions: {
-        research: [
-          {
-            nodeId: 'research',
-            iteration: 1,
-            status: 'completed',
-            startedAt: '2026-07-24T00:00:01Z',
-            durationSec: 100,
-            outputs: {},
-            usage,
-            usageByModel: byModel,
-          },
-        ],
-      },
-      artifacts: [],
-      trace: [],
-      vars: [],
-      nodes,
-      edges: [{ id: 'e1', source: 'start', target: 'research' }],
-    }
-
-    await routeApi(page, '**/api/runs**', async (route) => {
-      const url = new URL(route.request().url())
-      const pathName = url.pathname
-      if (pathName.endsWith('/events')) {
-        await route.fulfill({ json: { events: [], nextCursor: '', hasMore: false, live: false } })
-        return
-      }
-      if (pathName.endsWith('/sandbox-log')) {
-        await route.fulfill({ json: { content: '', live: false, found: false } })
-        return
-      }
-      if (pathName === '/api/runs' || pathName === '/api/runs/') {
-        await route.fulfill({
-          json: {
-            items: [{ id: run.id, status: run.status, workflowId: run.workflowId, workflowName: run.workflowName }],
-            total: 1,
-          },
-        })
-        return
-      }
-      if (pathName.includes(`/api/runs/${run.id}`)) {
-        await route.fulfill({ json: run })
-        return
-      }
-      await route.fulfill({ status: 404, json: { error: 'not mocked' } })
-    })
-    await routeApi(page, '**/api/workflows/**', async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({
-          id: 'wf-alias',
-          name: 'alias-demo',
-          status: 'published',
-          version: 1,
-          nodes,
-          edges: [{ id: 'e1', source: 'start', target: 'research' }],
-        }),
-      })
-    })
-    await routeApi(page, '**/api/workspace', async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({ ...BASE_WORKSPACE, unknownModelDisplayName: 'gpt-5' }),
-      })
-    })
-
-    await page.goto('/run-detail-real.html')
-    await expect(page.getByTestId('run-detail-root')).toBeVisible({ timeout: 15_000 })
-    await page.getByTestId('view-mode-stats').click()
-    await expect(page.getByTestId('execution-stats-panel')).toBeVisible()
-
-    const table = page.getByTestId('run-token-by-model')
-    await expect(table).toBeVisible({ timeout: 10_000 })
-    const unkRow = table.locator('[data-unknown="1"]')
-    await expect(unkRow).toHaveCount(1)
-    await expect(unkRow).toContainText('gpt-5')
-    // 已设名：模型列无「未知」角标
-    await expect(unkRow.getByTestId('unknown-model-badge')).toHaveCount(0)
-    // 来源徽章属性标签不随显示名改变
-    await expect(unkRow).toContainText('未知模型')
-    await expect(unkRow).not.toContainText('未知/未分桶')
-    // 模型名区域不显示默认桶名（已被别名覆盖）；来源徽章显示新默认名
-    await expect(unkRow.locator('[title="gpt-5"]')).toContainText('gpt-5')
-    await expect(unkRow.locator('[title="gpt-5"]')).not.toContainText('未知模型')
-    await expect(unkRow.locator('[title="gpt-5"]')).not.toContainText('未知/未分桶')
-
-    await page.screenshot({
-      path: path.join(shotDir, '04-run-table-alias.png'),
-      fullPage: false,
-    })
   })
 })

@@ -19,16 +19,16 @@ import (
 )
 
 const (
-	deliveryRunID  = "delivery-run"
+	deliveryRunID  = "solo-session"
 	deliveryNodeID = "delivery-node"
 	deliveryAsset  = "delivery-artifact"
 
 	insertReceipt = "INSERT INTO artifact_deliveries"
 	selectReceipt = "SELECT * FROM artifact_deliveries"
-	updateState   = "UPDATE state_runs"
-	selectReply   = "SELECT * FROM solo_messages"
-	updateReply   = "UPDATE solo_messages"
-	insertReply   = "INSERT INTO solo_messages"
+
+	selectReply = "SELECT * FROM solo_messages"
+	updateReply = "UPDATE solo_messages"
+	insertReply = "INSERT INTO solo_messages"
 )
 
 func TestArtifactDeliveryPersistence(t *testing.T) {
@@ -56,7 +56,7 @@ func TestArtifactDeliveryPersistence(t *testing.T) {
 				}
 			})
 			f := newDeliveryFixture(t, db)
-			f.checkRunDelivery()
+
 			f.checkSoloDelivery()
 		})
 	}
@@ -152,57 +152,6 @@ func (f *deliveryFixture) assertReceipts(db *gorm.DB, turnID string, want int64)
 	err := db.Model(&models.ArtifactDelivery{}).Where("turn_id = ?", turnID).Count(&n).Error
 	if err != nil || n != want {
 		f.t.Errorf("turn %q receipt count = %d, want %d (error %v)", turnID, n, want, err)
-	}
-}
-
-func (f *deliveryFixture) checkRunDelivery() {
-	f.t.Helper()
-	state := models.StateRun{ID: 7, RunID: deliveryRunID, NodeID: deliveryNodeID, Iteration: 2, Status: models.NodeRunStatusCompleted}
-	other := models.StateRun{ID: 9, RunID: deliveryRunID, NodeID: deliveryNodeID, Iteration: state.Iteration + 1, Status: models.NodeRunStatusRunning}
-	for _, row := range []*models.StateRun{&state, &other} {
-		if err := f.db.Create(row).Error; err != nil {
-			f.t.Fatal(err)
-		}
-	}
-	if err := f.db.Table("state_runs").Where("run_id = ?", deliveryRunID).UpdateColumn("has_file_deliveries", false).Error; err != nil {
-		f.t.Fatal(err)
-	}
-	f.turn = ArtifactTurn{SessionID: "workflow-session", TurnID: "run-turn", StateRunID: state.ID, Iteration: state.Iteration}
-	failure := errors.New("last Run conversation write failed")
-	reject := true
-	if err := f.db.Callback().Create().Before("gorm:create").Register("test:reject_delivery_conversation", func(tx *gorm.DB) {
-		if reject && tx.Statement.Table == "solo_messages" {
-			read := tx.Session(&gorm.Session{NewDB: true, Logger: logger.Discard})
-			f.assertReceipts(read, f.turn.TurnID, 1)
-			f.assertDeliveryFlag(read, "state_runs", state.ID, true)
-			_ = tx.AddError(failure)
-		}
-	}); err != nil {
-		f.t.Fatal(err)
-	}
-	f.send("run-rollback", " original ", failure, false, insertReceipt, updateState, selectReply, updateReply)
-	f.assertReceipts(f.db, f.turn.TurnID, 0)
-	f.assertDeliveryFlag(f.db, "state_runs", state.ID, false)
-	f.assertDeliveryFlag(f.db, "state_runs", other.ID, false)
-	reject = false
-	f.send("run-commit", " original ", nil, true, insertReceipt, updateState, selectReply, updateReply, insertReply)
-	f.send("run-duplicate", "different caption", nil, false, insertReceipt, selectReceipt)
-	f.assertReceipts(f.db, f.turn.TurnID, 1)
-	f.assertDeliveryFlag(f.db, "state_runs", state.ID, true)
-	f.assertDeliveryFlag(f.db, "state_runs", other.ID, false)
-	f.assertReply("reply:"+f.turn.TurnID, "", "", f.withCaption("original"))
-	var visit models.StateRun
-	if err := f.db.First(&visit, state.ID).Error; err != nil || !slices.Equal(visit.Files, []models.ArtifactAttachment{f.withCaption("original")}) {
-		f.t.Fatalf("visit and assistant reply disagree: %v (%v)", visit.Files, err)
-	}
-}
-
-func (f *deliveryFixture) assertDeliveryFlag(db *gorm.DB, table string, id uint, want bool) {
-	f.t.Helper()
-	var got bool
-	err := db.Table(table).Select("has_file_deliveries").Where("id = ?", id).Row().Scan(&got)
-	if err != nil || got != want {
-		f.t.Errorf("%s %d file delivery flag = %t, want %t (error %v)", table, id, got, want, err)
 	}
 }
 

@@ -1,5 +1,0 @@
-{
-  "cancelled_unfinished": "The run was cancelled before the node finished",
-  "input_validated": "Input validated.",
-  "no_executor": "Node type \"{{.Type}}\" has no executor"
-}

@@ -10,8 +10,6 @@ import (
 	"time"
 
 	solosession "github.com/cocofhu/grasp/internal/soloflow/session"
-	"github.com/cocofhu/grasp/internal/workflow"
-	"github.com/cocofhu/grasp/internal/workflow/workflowtest"
 
 	auditapi "github.com/cocofhu/grasp/internal/audit/api"
 	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
@@ -24,7 +22,7 @@ import (
 
 func TestM4ProjectHTTPContract(t *testing.T) {
 	hn := newHarness(t)
-	removal := lifecycle.NewProjectRemoval(hn.db, project.NewRowDeletion(hn.db), workflow.NewProjectDefaultsCleaner(hn.db))
+	removal := lifecycle.NewProjectRemoval(hn.db, project.NewRowDeletion(hn.db))
 	projects := project.New(hn.db, nil, removal)
 	hn.h.Solo = solosession.NewSoloService(hn.db, nil, hn.h.Agents, projects)
 	contract := newM4HTTPContract(t, hn)
@@ -126,12 +124,7 @@ func TestM4ProjectHTTPContract(t *testing.T) {
 func assertM4ProjectRemoval(t *testing.T, hn *harness, contract *m4HTTPContract, path, recent, other string) {
 	t.Helper()
 	frozen := models.SessionRepo{Position: 0, ProjectID: recent, Name: "Recently used", RepoURL: "https://example.com/recent.git", RepoDirName: "recent", Branch: "pinned"}
-	variables := []models.WorkspaceVariable{{Name: "REGION", Type: models.VariableTypeString, Value: "west"}}
-	defaults := &models.WorkflowDefaults{Variables: variables, Repos: []models.RepoChoice{{ProjectID: recent, Branch: "first"}, {ProjectID: other, Branch: "untouched"}, {ProjectID: recent, Branch: "again"}}}
 	seedM4HTTPRows(t, hn,
-		&workflowtest.Definition{ID: "project-workflow", Name: "Bound workflow", Defaults: defaults},
-		&workflowtest.Definition{ID: "project-unrelated", Name: "Unbound workflow"},
-		&models.Run{ID: "project-run", WorkflowID: "project-workflow", Status: models.RunStatusRunning, Repos: []models.SessionRepo{frozen}},
 		&models.SoloSession{ID: "project-starting", UserID: "another", Status: models.SoloStatusStarting, Repos: []models.SessionRepo{frozen}},
 		&models.SoloSession{ID: "project-running", UserID: "admin", Status: models.SoloStatusRunning, Repos: []models.SessionRepo{frozen, frozen}},
 		&models.SoloSession{ID: "project-closed", UserID: "admin", Status: models.SoloStatusClosed, Repos: []models.SessionRepo{frozen}},
@@ -142,45 +135,23 @@ func assertM4ProjectRemoval(t *testing.T, hn *harness, contract *m4HTTPContract,
 	if active["activeSessions"] != json.Number("2") {
 		t.Fatalf("activeSessions = %v", active["activeSessions"])
 	}
-	readWorkflow := func(id string) workflowtest.Definition {
-		t.Helper()
-		var def workflowtest.Definition
-		if err := hn.db.First(&def, "id = ?", id).Error; err != nil {
-			t.Fatal(err)
-		}
-		return def
-	}
 	if err := hn.db.Exec(`CREATE TRIGGER reject_project_deletion BEFORE DELETE ON projects
 		WHEN OLD.id = 'project-recent' BEGIN SELECT RAISE(ABORT, 'fixture delete failure'); END`).Error; err != nil {
 		t.Fatal(err)
 	}
 	contract.request("failed_delete", http.MethodDelete, recentPath, nil, http.StatusInternalServerError)
 	contract.request("detail_after_rollback", http.MethodGet, recentPath, nil, http.StatusOK)
-	if def := readWorkflow("project-workflow"); !reflect.DeepEqual(def.Defaults, defaults) {
-		t.Fatalf("workflow defaults after rollback = %+v, want %+v", def.Defaults, defaults)
-	}
 	if err := hn.db.Exec("DROP TRIGGER reject_project_deletion").Error; err != nil {
 		t.Fatal(err)
 	}
 	contract.request("delete", http.MethodDelete, recentPath, nil, http.StatusOK)
 	contract.request("deleted_detail", http.MethodGet, recentPath, nil, http.StatusNotFound)
-	wantDefaults := &models.WorkflowDefaults{Variables: variables, Repos: []models.RepoChoice{{ProjectID: other, Branch: "untouched"}}}
-	if def := readWorkflow("project-workflow"); !reflect.DeepEqual(def.Defaults, wantDefaults) {
-		t.Fatalf("workflow defaults after delete = %+v, want %+v", def.Defaults, wantDefaults)
-	}
-	if def := readWorkflow("project-unrelated"); def.Defaults != nil {
-		t.Fatalf("unrelated workflow defaults changed: %+v", def.Defaults)
-	}
-	var run models.Run
 	var solo models.SoloSession
-	if err := hn.db.First(&run, "id = ?", "project-run").Error; err != nil {
-		t.Fatal(err)
-	}
 	if err := hn.db.First(&solo, "id = ?", "project-starting").Error; err != nil {
 		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(run.Repos, []models.SessionRepo{frozen}) || !reflect.DeepEqual(solo.Repos, []models.SessionRepo{frozen}) {
-		t.Fatalf("frozen Run/Solo repositories changed: %+v, %+v", run.Repos, solo.Repos)
+	if !reflect.DeepEqual(solo.Repos, []models.SessionRepo{frozen}) {
+		t.Fatalf("frozen Solo repositories changed: %+v", solo.Repos)
 	}
 }
 

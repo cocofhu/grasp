@@ -100,15 +100,7 @@ func (s *Service) reclaimTarget(id uint, row *sandboxrecord.Resident) sandboxapi
 			}
 			return err
 		},
-		NotifySolo: func(automatic bool) {
-			if row.Purpose != models.SandboxPurposeSolo {
-				return
-			}
-			// The conversation stays open after an idle reclaim. A manual stop
-			// changes the session state explicitly.
-			if !automatic {
-				s.soloResident.records.ConfirmManualSandboxStop(id)
-			}
+		NotifySolo: func(bool) {
 			s.invokeSoloPausedHook(id)
 		},
 	}

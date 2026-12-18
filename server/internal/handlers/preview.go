@@ -30,9 +30,23 @@ const (
 	opaqueOriginNull = "null"
 )
 
-// GetNodePreview returns the active preview for a run/node (null when none).
-func (h *Handlers) GetNodePreview(c *gin.Context) {
-	c.JSON(http.StatusOK, gin.H{"preview": h.activePreview(c.Param("id"), c.Param("nodeId"))})
+// previewSession verifies the authenticated owner before exposing chat metadata.
+func (h *Handlers) previewSession(c *gin.Context) bool {
+	user, ok := h.soloReady(c)
+	if !ok {
+		return false
+	}
+	if _, err := h.Solo.SessionRecord(c.Param("id"), user); err != nil {
+		writeError(c, err)
+		return false
+	}
+	return true
+}
+
+func (h *Handlers) GetSessionPreview(c *gin.Context) {
+	if h.previewSession(c) {
+		c.JSON(http.StatusOK, gin.H{"preview": h.activePreview(c.Param("id"), models.SoloNodeID)})
+	}
 }
 
 // activePreview is the JSON value of a run/node's active preview: nil when none.

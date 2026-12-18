@@ -3,89 +3,81 @@ package sandboxops
 import (
 	"context"
 	"errors"
+	"path"
 
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/run/sandboxrecovery"
 	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox"
 	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/record"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
-	"github.com/cocofhu/grasp/internal/solo"
+	soloapi "github.com/cocofhu/grasp/internal/solo/api"
 	"github.com/cocofhu/grasp/internal/workspacechanges"
 	changesapi "github.com/cocofhu/grasp/internal/workspacechanges/api"
 	"gorm.io/gorm"
 )
 
-// WorkspaceChanges connects the capture service to the original resident and its owner.
+// WorkspaceChanges connects directory comparisons to their folder resident.
 type WorkspaceChanges struct {
-	Records *sandboxrecords.Records
-	Runs    *sandboxrecovery.Reader
-	Solo    *solo.Records
-	Bind    func() workspacechanges.BindCapture
-	Attach  func(context.Context, uint) (*sandbox.Sandbox, error)
+	Records  *sandboxrecords.Records
+	Sessions soloapi.FolderSessions
+	Bind     func() workspacechanges.BindCapture
+	Attach   func(context.Context, uint) (*sandbox.Sandbox, error)
 }
 
-func (p WorkspaceChanges) InitializeSolo(ctx context.Context, sb *sandbox.Sandbox, sessionID string) {
+func (p WorkspaceChanges) capture(sb *sandbox.Sandbox, dir string) changesapi.Capture {
+	copy := *sb
+	copy.WorkspaceDir = path.Join(copy.WorkspaceDir, dir)
+	return p.Bind().For(&copy)
+}
+
+func (p WorkspaceChanges) Archive(ctx context.Context, id uint, sb *sandbox.Sandbox) {
 	if p.Bind() == nil {
 		return
 	}
-	row, err := p.Solo.InitialWorkspaceCapture(ctx, sessionID)
-	if err != nil {
+	guest, err := p.Records.Get(id)
+	if err != nil || guest.FolderID == nil || guest.FolderOwner == "" {
 		return
 	}
-	scope := workspacechanges.SoloScope(row.ID, row.Restarts, row.Repos)
-	scope.Workspace = sb.Name
-	p.Bind().For(sb).Initialize(ctx, scope)
+	_ = p.Sessions.VisitWorkspaces(ctx, id, *guest.FolderID, guest.FolderOwner, func(spaceID, dir string, repos []models.SessionRepo) error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if sb == nil {
+			sb, err = p.Attach(ctx, id)
+			if err != nil {
+				return err
+			}
+		}
+		p.capture(sb, dir).Finish(ctx, workspacechanges.SpaceScope(spaceID, "", repos))
+		return nil
+	})
 }
 
-func (p WorkspaceChanges) scope(ctx context.Context, row sandboxrecord.WorkspaceCapture) changesapi.Scope {
-	switch row.Purpose {
-	case models.SandboxPurposeSolo:
-		if session, err := p.Solo.ResidentWorkspaceCapture(ctx, row.ThreadID, row.ID); err == nil {
-			scope := workspacechanges.SoloScope(session.ID, session.Restarts, session.Repos)
-			scope.Workspace = row.Name
-			return scope
-		}
-	case models.SandboxPurposeRun:
-		if repos, err := p.Runs.CaptureRepos(ctx, row.RunID); err == nil {
-			return workspacechanges.RunScope(row.RunID, row.Name, row.NodeID, 0, repos)
-		}
-	}
-	return changesapi.Scope{}
-}
-
-func (p WorkspaceChanges) Archive(ctx context.Context, row sandboxrecord.WorkspaceCapture, sb *sandbox.Sandbox) {
-	if p.Bind() == nil || row.Status != models.SandboxStatusRunning {
-		return
-	}
-	scope := p.scope(ctx, row)
-	if len(scope.Repos) == 0 {
-		return
-	}
-	if sb == nil {
-		var err error
-		sb, err = p.Attach(ctx, row.ID)
-		if err != nil {
-			return
-		}
-	}
-	p.Bind().For(sb).Finish(ctx, scope, "", nil, false)
-}
-
-// Resolve looks up the owned workspace without waking its resident.
+// Resolve never wakes the folder and cannot be redirected by a query parameter.
 func (p WorkspaceChanges) Resolve(ctx context.Context, scope changesapi.Scope, workspace string) (*sandboxrecord.WorkspaceResident, error) {
-	var currentID uint
-	if scope.Kind == changesapi.SoloOwner && workspace == "" {
-		var err error
-		currentID, err = p.Solo.CurrentWorkspaceID(ctx, scope.OwnerID)
-		if err != nil {
-			return nil, err
-		}
+	if workspace != "" && workspace != scope.OwnerID {
+		return nil, changesapi.ErrUnavailable
 	}
-	row, err := p.Records.WorkspaceResident(ctx, scope, workspace, currentID)
+	bound, err := p.Sessions.ChatBinding(ctx, scope.SessionID)
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, changesapi.ErrUnavailable
+		}
+		return nil, err
+	}
+	if bound.SpaceID == "" || bound.SpaceID != scope.OwnerID || bound.FolderID == "" || bound.UserID == "" || bound.SandboxID == 0 {
+		return nil, changesapi.ErrUnavailable
+	}
+	row, err := p.Records.Get(bound.SandboxID)
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, changesapi.ErrUnavailable
 	}
-	return row, err
+	if err != nil {
+		return nil, err
+	}
+	if row.FolderID == nil || *row.FolderID != bound.FolderID || row.FolderOwner != bound.UserID {
+		return nil, changesapi.ErrUnavailable
+	}
+	return &sandboxrecord.WorkspaceResident{ID: row.ID, Name: row.Name, Status: row.Status, CleanupPending: row.CleanupPending, WorkDir: bound.WorkDir}, nil
 }
 
 func (p WorkspaceChanges) Refresh(ctx context.Context, scope changesapi.Scope, workspace string) error {
@@ -100,6 +92,5 @@ func (p WorkspaceChanges) Refresh(ctx context.Context, scope changesapi.Scope, w
 	if err != nil {
 		return changesapi.ErrUnavailable
 	}
-	scope.Workspace, scope.NodeID = sb.Name, row.NodeID
-	return p.Bind().For(sb).Refresh(ctx, scope)
+	return p.capture(sb, row.WorkDir).Refresh(ctx, scope)
 }

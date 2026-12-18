@@ -6,7 +6,7 @@ Sandbox and execution.
 
 ## Responsibilities
 
-Provide gateway, SSH, and browser transport clients for sandbox operations.
+Provide gateway, SSH, browser and ACP clients for folder environments. Build private Agent configuration trees from explicit settings.
 
 ## Owned tables
 
@@ -16,7 +16,7 @@ None.
 
 ## Public API
 
-The client exposes sandbox lifecycle calls and the shared remote connection and workspace archive operations.
+[Spec.ForFolder, OpenChat and CloseChat](folder_chat.go) separate guest lifecycle from chat configuration. [Chat scope](acp/chat_scope.go) carries the chat ID and binding generation. [Configuration assembly](confighome/confighome.go) stages user files and authorized MCP transports for the selected provider.
 
 ## Allowed dependencies
 
@@ -26,7 +26,7 @@ None.
 
 ## Invariants
 
-Existing gateway identifiers and connection settings bind calls to their sandbox.
+A shared guest is provisioned without provider credentials. Turns, cancellation, model settings and event recovery target the selected chat. The gateway rejects unbound requests in folder mode. A stale platform MCP entry in Agent files is removed when the grant is empty and its credentials are replaced when the grant changes.
 
 ## In-process state
 
@@ -34,4 +34,4 @@ Connection clients and archive operations reuse their current gateway configurat
 
 ## Tests
 
-Run `go test ./internal/sandboxgw/...` from `server/`.
+Run `go test ./internal/sandboxgw/...` from `server/`. [TestFolderChatNative](folder_chat_integration_test.go) exercises two native CLIs against a deterministic local model when `GRASP_FOLDER_E2E=1`.

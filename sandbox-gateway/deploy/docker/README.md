@@ -8,7 +8,7 @@
 
 ## 前提与拓扑
 
-> **从 5.1 升级时**，请先停掉所有 Grasp 实例，并验证同一时刻备份的数据库和附件能一起恢复。5.2 首次启动会取消未完成的旧引擎运行，并删除旧审批、节点对话和访客记录。详见[升级与回滚手册](../../../docs/dev/workflow-session-upgrade.md)。
+> **本版要求空库和独立存储。** 文件夹版不迁移旧运行或会话。保留原来的数据库、密钥、附件与卷，使用新目录和独立的网关资源启动。参阅[部署和回退说明](../../../docs/dev/folder-release.md)。
 
 - 安装 Git、Docker Engine、Compose v2；部署账号能访问 Docker socket。准备域名、TLS 反向代理及有足够空间的持久磁盘。
 - Grasp 和 gateway 使用 `network_mode: host`。`GRASP_PORT` 默认 8080，gateway 默认 8899；端口不能与已有进程冲突。这里不使用 Compose `ports:` 映射。

@@ -16,7 +16,6 @@ import (
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/share"
-	solosession "github.com/cocofhu/grasp/internal/soloflow/session"
 )
 
 func shareContractJSON(t *testing.T, w *httptest.ResponseRecorder, status int) map[string]any {
@@ -99,24 +98,24 @@ func redeemShareContractTicket(t *testing.T, hn *harness, ticket, runID, nodeID 
 
 func TestSoloEmbedHTTPContracts(t *testing.T) {
 	hn := newHarness(t)
-	hn.h.Solo = solosession.NewSoloService(hn.db, hn.sandboxService(), hn.h.Agents, nil)
+
 	preview := newPreviewFixture(hn.db, hn.mgr)
 	preview.SetAgentsForTest(hn.h.Agents)
 	hn.h.Preview = preview
 	hn.host.SetPreviewStore(preview)
 	hn.host.SetPreviewSandboxOps(preview)
-	const runID, nodeID, sessionID = "contract-solo-run", "solo", "contract-solo-session"
+	const runID, nodeID = "contract-solo-run", "solo"
+	folder := "contract-folder"
 	sb := models.Sandbox{
-		Name: "contract-share-box", RunID: runID, ThreadID: sessionID, Purpose: models.SandboxPurposeSolo,
-		Profile: "share-agent", Status: models.SandboxStatusRunning,
+		Name: "contract-share-box", FolderOwner: "admin", FolderID: &folder, Purpose: models.SandboxPurposeSolo, Status: models.SandboxStatusRunning,
 	}
 	if err := hn.db.Create(&sb).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := hn.db.Create(&models.SoloSession{ID: sessionID, UserID: "admin", AgentName: sb.Profile, SandboxID: sb.ID, Status: models.SoloStatusRunning}).Error; err != nil {
+	if err := hn.db.Create(&models.SoloSession{ID: runID, UserID: "admin", AgentName: "share-agent", FolderID: folder, SpaceID: "root", SandboxID: sb.ID, Status: models.SoloStatusRunning}).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := hn.h.Agents.Save(agentapi.Agent{Name: sb.Profile, AcpBackend: clicatalog.BackendCursor, Capabilities: testPreviewCaps}); err != nil {
+	if err := hn.h.Agents.Save(agentapi.Agent{Name: "share-agent", AcpBackend: clicatalog.BackendCursor, Capabilities: testPreviewCaps}); err != nil {
 		t.Fatal(err)
 	}
 	if err := preview.ReplacePreview(mcp.PreviewPort{
@@ -126,7 +125,7 @@ func TestSoloEmbedHTTPContracts(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	manage := "/api/solo/sessions/" + sessionID
+	manage := "/api/solo/sessions/" + runID
 	start := time.Now()
 	w := hn.do(http.MethodPost, manage+"/embed-ticket", nil)
 	body := shareContractJSON(t, w, http.StatusOK)

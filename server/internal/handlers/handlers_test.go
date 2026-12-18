@@ -27,19 +27,17 @@ import (
 	credential "github.com/cocofhu/grasp/internal/credential"
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/internal/engine"
+	"github.com/cocofhu/grasp/internal/folders"
 	"github.com/cocofhu/grasp/internal/handlers"
 	"github.com/cocofhu/grasp/internal/identity"
 	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
 	lang "github.com/cocofhu/grasp/internal/lang"
-	"github.com/cocofhu/grasp/internal/lifecycle"
 	"github.com/cocofhu/grasp/internal/lifecycle/lifecycletest"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/mcp/mcptest"
 	"github.com/cocofhu/grasp/internal/modelconfig"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/nodereg"
 	"github.com/cocofhu/grasp/internal/onboarding"
 	"github.com/cocofhu/grasp/internal/plugintest"
 	preview "github.com/cocofhu/grasp/internal/preview"
@@ -48,20 +46,15 @@ import (
 	"github.com/cocofhu/grasp/internal/project"
 	"github.com/cocofhu/grasp/internal/reporting"
 	"github.com/cocofhu/grasp/internal/router"
-	runmodule "github.com/cocofhu/grasp/internal/run"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
 	"github.com/cocofhu/grasp/internal/sandboxops"
 	"github.com/cocofhu/grasp/internal/sandboxops/resident"
 	"github.com/cocofhu/grasp/internal/share"
 	"github.com/cocofhu/grasp/internal/shutdown"
-	"github.com/cocofhu/grasp/internal/soloflow"
+	"github.com/cocofhu/grasp/internal/solo"
 	solosession "github.com/cocofhu/grasp/internal/soloflow/session"
 	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
-	"github.com/cocofhu/grasp/internal/workflow"
-	"github.com/cocofhu/grasp/internal/workflow/keyowner"
-	"github.com/cocofhu/grasp/internal/workflow/workflowtest"
-	"github.com/cocofhu/grasp/internal/workflow/workspaceview"
 	"github.com/cocofhu/grasp/internal/workspace"
 	workspaceapi "github.com/cocofhu/grasp/internal/workspace/api"
 )
@@ -83,28 +76,17 @@ type harness struct {
 }
 
 // The test fixtures are concrete where setup needs operations outside the HTTP port.
-func (h *harness) engine() *engine.Engine { return h.h.Eng.(*engine.Engine) }
 
-func (h *harness) sandboxService() *resident.Service { return h.h.Sbx.(*resident.Service) }
+func (hn *harness) sandboxService() *resident.Service { return hn.h.Sbx.(*resident.Service) }
 
-func (h *harness) soloService() *solosession.SoloService { return h.h.Solo.(*solosession.SoloService) }
-
-func (h *harness) credentials() *credential.Service { return h.h.Credentials.(*credential.Service) }
-
-func (h *harness) shutdownCoordinator() *shutdown.Coordinator {
-	return h.h.Shutdown.(*shutdown.Coordinator)
+func (hn *harness) soloService() *solosession.SoloService {
+	return hn.h.Solo.(*solosession.SoloService)
 }
 
-// runToken persists a fresh MCP token on an existing workflow run, the token
-// the engine's run scope authorizes.
-func runToken(t *testing.T, hn *harness, runID string) string {
-	t.Helper()
-	tok := mcp.NewToken()
-	res := hn.db.Model(&models.Run{}).Where("id = ?", runID).UpdateColumn("mcp_token", tok)
-	if res.Error != nil || res.RowsAffected != 1 {
-		t.Fatalf("set run token for %s: %v", runID, res.Error)
-	}
-	return tok
+func (hn *harness) credentials() *credential.Service { return hn.h.Credentials.(*credential.Service) }
+
+func (hn *harness) shutdownCoordinator() *shutdown.Coordinator {
+	return hn.h.Shutdown.(*shutdown.Coordinator)
 }
 
 func newPreviewFixture(db *gorm.DB, mgr *sandbox.Manager) *preview.Service {
@@ -119,7 +101,8 @@ func newHarness(t *testing.T) *harness {
 	if err != nil {
 		t.Fatalf("db: %v", err)
 	}
-	artifactModule := artifact.NewWithFileSave(db, 0, sandboxops.NewArtifactFileSave(db))
+	artifactModule := artifact.New(db, 0)
+	artifactModule.Legacy().LockSession = solo.NewRecords(db).LockSession
 	artifactStore := mcp.NewArtifactStore(artifactModule.API())
 	host := mcp.NewHost(artifactStore)
 	exposePolicy, _, err := previewexpose.NewPolicy(previewexpose.PolicyOptions{
@@ -143,50 +126,47 @@ func newHarness(t *testing.T) *harness {
 		},
 	}, ledgertest.Writer(db))
 	issues := previewtest.NewIssues(db, nil)
-	eng := engine.New(db, host, artifactStore, 5, modelconfig.NewSelection(db), project.New(db, nil, nil), workflow.NewLaunchCatalog(db))
-	eng.SessionRecords = runmodule.NewSessionExecution(db)
-	eng.Start()
 	auditSvc := audit.New(db)
-	eng.SetAuditRecorder(auditSvc.Record)
 	embedStore := share.EmbeddingFor(db)
 	t.Cleanup(func() {
-		eng.Close()
 		_ = database.Close(db)
 	})
 	authtest.SeedAccount(t, db, "admin", "fixture-password", false)
 	config.StoreConfig(&config.Config{})
 	authSvc := auth.NewHTTP(identity.NewAuth(db, config.GetConfig).Ports)
 	workspaceSvc := workspace.New(db)
-	sessionCleanup := lifecycle.WithSessionCleanup(soloflow.WorkflowTurnDeletion(db), solosession.WorkflowSessionDeletion(db), sbx.CancelSandbox)
-	runSvc := lifecycle.NewRunService(db, sessionCleanup)
-	wfSvc := workflow.New(db, project.New(db, nil, nil), nil, nodereg.ValidateNodeTypes, workflowtest.NewSessionRemoval(db, sessionCleanup).RemoveWorkflow)
 	sharedAgent := agentcatalogtest.NewShared(t.TempDir())
 	onboardingCredentials := lifecycletest.NewCredentialService(db, modelconfig.DeleteConnectionsForCredential)
 	onboardingProjects := project.New(db, onboardingCredentials.ResolveGitValue, nil)
 	onboardingModels := onboarding.NewModelSelection(modelconfig.NewConfigurations(db), modelconfig.NewConnections(db).Resolve)
-	h := &handlers.Handlers{
-		WF:              wfSvc,
-		WorkflowEdit:    wfSvc,
-		WorkflowHistory: wfSvc,
-		Workspace:       reporting.NewWorkspaceView(workspaceSvc, workspaceview.New(db)),
-		Reporting:       reporting.New(db),
-		Runs:            runSvc,
-		Arts:            artifactModule.API(),
-		APIKeys:         identity.NewWorkflowAPIKeys(db, keyowner.New(db).Check),
-		Agents:          skills,
-		AgentWorkspace:  skills,
-		SharedAgent:     sharedAgent,
-		Dash:            reporting.NewDashboard(db, true),
-		Sbx:             sbx,
-		Eng:             eng,
-		MCP:             host,
+	folderSvc := folders.New(db, onboardingProjects, sbx.AcquireFolder, sbx.GitCredentialResolver())
+	sbx.SetFolderValidator(folderSvc.Validate)
+	soloSvc := solosession.NewSoloService(db, sbx, skills, onboardingProjects)
+	soloSvc.SetFolders(folderSvc, sbx)
+	host.SetProposalTool(soloSvc.ProposeTool)
+	h := &handlers.Handlers{Ping: func(ctx context.Context) error {
+		sqlDB, err := db.DB()
+		if err != nil {
+			return err
+		}
+		return sqlDB.PingContext(ctx)
+	}, Solo: soloSvc, Folders: folderSvc,
+		Workspace:      workspaceSvc,
+		Reporting:      reporting.New(db),
+		Arts:           artifactModule.API(),
+		Agents:         skills,
+		AgentWorkspace: skills,
+		SharedAgent:    sharedAgent,
+		Dash:           reporting.NewDashboard(db, true),
+		Sbx:            sbx,
+		MCP:            host,
 		PreviewLanguage: func(solo bool, threadID, runID, nodeID string) lang.Tag {
-			return sandboxops.PreviewAgentLanguage(db, solo, threadID, runID, nodeID)
+			return sandboxops.PreviewAgentLanguage(db, threadID)
 		},
 		Auth:          authSvc,
 		Issues:        issues,
 		Audit:         auditSvc,
-		Onboarding:    onboarding.New(skills, sharedAgent, wfSvc, wfSvc, onboardingModels, onboardingProjects),
+		Onboarding:    onboarding.New(skills, sharedAgent, onboardingModels),
 		Embed:         embedStore,
 		PreviewExpose: exposePolicy,
 		Plugins:       plugintest.Host(t, db),
@@ -268,7 +248,7 @@ func TestHealthAndDashboard(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &st); err != nil {
 		t.Fatal(err)
 	}
-	for _, key := range []string{"runningCount", "queuedCount", "asOf", "timezone", "cumulativeTokens", "todayTokens"} {
+	for _, key := range []string{"runningCount", "asOf", "timezone", "cumulativeTokens", "todayTokens"} {
 		if _, ok := st[key]; !ok {
 			t.Fatalf("platform-status missing %s: %v", key, st)
 		}
@@ -277,12 +257,12 @@ func TestHealthAndDashboard(t *testing.T) {
 
 func TestAuthEndpoints(t *testing.T) {
 	h := newHarness(t)
-	if w := h.doWithCookie("GET", "/api/workflows", nil, ""); w.Code != http.StatusUnauthorized {
-		t.Fatalf("unauth workflows: %d", w.Code)
+	if w := h.doWithCookie("GET", "/api/solo/sessions", nil, ""); w.Code != http.StatusUnauthorized {
+		t.Fatalf("unauth sessions: %d", w.Code)
 	}
 	cookie := h.cookie
-	if w := h.doWithCookie("GET", "/api/workflows", nil, cookie); w.Code != 200 {
-		t.Fatalf("auth workflows: %d %s", w.Code, w.Body.String())
+	if w := h.doWithCookie("GET", "/api/solo/sessions", nil, cookie); w.Code != 200 {
+		t.Fatalf("auth sessions: %d %s", w.Code, w.Body.String())
 	}
 	if w := h.doWithCookie("POST", "/api/auth/logout", nil, cookie); w.Code != 200 {
 		t.Fatalf("logout: %d", w.Code)
@@ -327,373 +307,6 @@ func (hn *harness) doWithCookie(method, path string, body any, cookie string) *h
 	w := httptest.NewRecorder()
 	hn.r.ServeHTTP(w, req)
 	return w
-}
-
-func TestWorkflowEndpoints(t *testing.T) {
-	h := newHarness(t)
-
-	// Empty list.
-	if w := h.do("GET", "/api/workflows", nil); w.Code != 200 {
-		t.Fatalf("list: %d", w.Code)
-	}
-	// Bad body.
-	if w := h.do("POST", "/api/workflows", "not-json"); w.Code != 400 {
-		t.Fatalf("bad body: %d", w.Code)
-	}
-	// Create.
-	body := map[string]any{
-		"name": "WF",
-		"nodes": []map[string]any{
-			{"id": "in", "type": "input"},
-			{"id": "out", "type": "output"},
-		},
-		"edges": []map[string]any{{"id": "e", "source": "in", "target": "out"}},
-	}
-	w := h.do("POST", "/api/workflows", body)
-	if w.Code != 200 {
-		t.Fatalf("create: %d %s", w.Code, w.Body)
-	}
-	var created map[string]any
-	json.Unmarshal(w.Body.Bytes(), &created)
-	id, _ := created["id"].(string)
-
-	if id == "" {
-		t.Fatal("no id")
-	}
-
-	if w := h.do("GET", "/api/workflows/"+id, nil); w.Code != 200 {
-		t.Fatalf("get: %d", w.Code)
-	}
-	if w := h.do("GET", "/api/workflows/ghost", nil); w.Code != 404 {
-		t.Fatalf("get missing: %d", w.Code)
-	}
-	// Update via PUT.
-	if w := h.do("PUT", "/api/workflows/"+id, body); w.Code != 200 {
-		t.Fatalf("put: %d", w.Code)
-	}
-	// Publish.
-	if w := h.do("POST", "/api/workflows/"+id+"/publish", nil); w.Code != 200 {
-		t.Fatalf("publish: %d %s", w.Code, w.Body)
-	}
-	if w := h.do("GET", "/api/workflows/"+id+"/versions", nil); w.Code != 200 {
-		t.Fatalf("versions: %d", w.Code)
-	}
-	if w := h.do("POST", "/api/workflows/"+id+"/versions/1/restore", nil); w.Code != 200 {
-		t.Fatalf("restore: %d", w.Code)
-	}
-	if w := h.do("POST", "/api/workflows/"+id+"/versions/bad/restore", nil); w.Code != 400 {
-		t.Fatalf("restore bad ver: %d", w.Code)
-	}
-	if w := h.do("POST", "/api/workflows/ghost/publish", nil); w.Code != 404 {
-		t.Fatalf("publish missing: %d", w.Code)
-	}
-
-	// Start a run against the published workflow.
-	if w := h.do("POST", "/api/workflows/"+id+"/runs", map[string]any{"trigger": "manual"}); w.Code != 200 {
-		t.Fatalf("start run: %d %s", w.Code, w.Body)
-	}
-	// Start against missing workflow.
-	if w := h.do("POST", "/api/workflows/ghost/runs", nil); w.Code != 400 {
-		t.Fatalf("start missing: %d", w.Code)
-	}
-
-	// Delete.
-	if w := h.do("DELETE", "/api/workflows/"+id, nil); w.Code != 200 {
-		t.Fatalf("delete: %d", w.Code)
-	}
-}
-
-func TestRunEndpoints(t *testing.T) {
-	h := newHarness(t)
-	// Seed a run + dependents directly.
-	now := time.Now()
-	h.db.Create(&models.Run{ExecutionVersion: models.RunExecutionSession, SessionFlow: &models.RunSessionFlow{Owner: "admin", NodeID: "in"}, ID: "r1", Status: "completed", StartedAt: now, Graph: models.Graph{
-		Nodes: []models.Node{{ID: "in", Type: "input"}, {ID: "out", Type: "output"}},
-	}})
-	h.db.Create(&models.StateRun{RunID: "r1", NodeID: "in", Iteration: 1, Status: "completed", Events: []models.AcpEvent{{Kind: "message", Text: "hi"}}})
-	h.db.Create(&models.RunVariable{RunID: "r1", Name: "x", Value: "y"})
-	h.db.Create(&models.Artifact{ID: "a1", RunID: "r1", Name: "doc", Content: "c"})
-
-	for _, tc := range []struct {
-		path string
-		want int
-	}{
-		{"/api/runs", 200},
-		{"/api/runs/r1", 200},
-		{"/api/runs/ghost", 404},
-		{"/api/runs/r1/variables", 200},
-		{"/api/runs/r1/artifacts", 200},
-		{"/api/runs/r1/nodes/in/events", 200},
-		{"/api/runs/r1/nodes/ghost/events", 200},
-		{"/api/runs/r1/nodes/in/sandbox-log", 200},
-	} {
-		if w := h.do("GET", tc.path, nil); w.Code != tc.want {
-			t.Fatalf("%s = %d, want %d", tc.path, w.Code, tc.want)
-		}
-	}
-
-	// completed stays rejected; cancelled/failed accept idempotent cancellation (200).
-	if w := h.do("POST", "/api/runs/r1/cancel", nil); w.Code != 400 {
-		t.Fatalf("cancel completed run: %d, want 400", w.Code)
-	}
-	active := models.StateRun{RunID: "r2", NodeID: "in", Iteration: 1, Status: models.NodeRunStatusRunning}
-	if err := h.db.Create(&active).Error; err != nil {
-		t.Fatal(err)
-	}
-	h.db.Create(&models.Run{ExecutionVersion: models.RunExecutionSession, SessionFlow: &models.RunSessionFlow{Owner: "admin", NodeID: "in", VisitID: active.ID}, ID: "r2", Status: "running", StartedAt: now, Graph: models.Graph{
-		Nodes: []models.Node{{ID: "in", Type: "input"}, {ID: "out", Type: "output"}},
-	}})
-	if w := h.do("POST", "/api/runs/r2/cancel", nil); w.Code != 200 {
-		t.Fatalf("cancel running run: %d", w.Code)
-	}
-	// Re-cancel after cancelled preserves the terminal status.
-	if w := h.do("POST", "/api/runs/r2/cancel", nil); w.Code != 200 {
-		t.Fatalf("idempotent cancel on cancelled run: %d, want 200", w.Code)
-	}
-	var visits []models.StateRun
-	if err := h.db.Where("run_id = ?", "r2").Find(&visits).Error; err != nil || len(visits) != 1 || visits[0].ID != active.ID || visits[0].Status != models.NodeRunStatusCancelled {
-		t.Fatalf("repeated cancellation did not close exactly the current visit: %+v (%v)", visits, err)
-	}
-	h.db.Create(&models.Run{ExecutionVersion: models.RunExecutionSession, SessionFlow: &models.RunSessionFlow{Owner: "admin", NodeID: "in"}, ID: "r-failed", Status: "failed", StartedAt: now, Graph: models.Graph{
-		Nodes: []models.Node{{ID: "in", Type: "input"}},
-	}})
-	h.db.Create(&models.StateRun{RunID: "r-failed", NodeID: "in", Iteration: 1, Status: "failed"})
-	if w := h.do("POST", "/api/runs/r-failed/cancel", nil); w.Code != 200 {
-		t.Fatalf("idempotent cancel on failed run: %d, want 200", w.Code)
-	}
-	var sr models.StateRun
-	h.db.Where("run_id = ? AND node_id = ?", "r-failed", "in").First(&sr)
-	if sr.Status != "failed" {
-		t.Fatalf("retained StateRun status = %q, want failed", sr.Status)
-	}
-	if w := h.do("POST", "/api/runs/ghost/cancel", nil); w.Code != 404 {
-		t.Fatalf("cancel unknown run: %d", w.Code)
-	}
-	if w := h.do("POST", "/api/runs/r1/nodes/n/reply", "bad"); w.Code != 400 {
-		t.Fatalf("react bad body: %d", w.Code)
-	}
-	if w := h.do("POST", "/api/runs/ghost/nodes/n/reply", map[string]any{"text": "hi"}); w.Code != 400 {
-		t.Fatalf("react unknown: %d", w.Code)
-	}
-}
-
-func TestRunPriorityEndpoints(t *testing.T) {
-	h := newHarness(t)
-	now := time.Now()
-	g := minimalGraph()
-	h.db.Create(&workflowtest.Definition{ID: "wf-pri", Name: "pri", Version: 1, PublishedVersion: 1, Graph: g})
-	h.db.Create(&models.Run{ExecutionVersion: models.RunExecutionSession, SessionFlow: &models.RunSessionFlow{Owner: "admin"},
-		ID: "rp-q", Status: "queued", Priority: models.PriorityNormal, StartedAt: now, Graph: g,
-	})
-	h.db.Create(&models.Run{ExecutionVersion: models.RunExecutionSession, SessionFlow: &models.RunSessionFlow{Owner: "admin"},
-		ID: "rp-done", Status: "completed", Priority: models.PriorityHigh, StartedAt: now, Graph: g,
-	})
-
-	w := h.do("PATCH", "/api/runs/rp-q/priority", map[string]any{"priority": "high"})
-	if w.Code != 200 {
-		t.Fatalf("patch queued priority: %d %s", w.Code, w.Body)
-	}
-	var okBody map[string]any
-	if err := json.Unmarshal(w.Body.Bytes(), &okBody); err != nil {
-		t.Fatalf("decode: %v", err)
-	}
-	if okBody["priority"] != "high" {
-		t.Fatalf("priority = %v, want high", okBody["priority"])
-	}
-
-	w = h.do("PATCH", "/api/runs/rp-done/priority", map[string]any{"priority": "low"})
-	if w.Code != 400 {
-		t.Fatalf("terminal priority: %d, want 400", w.Code)
-	}
-
-	w = h.do("PATCH", "/api/runs/rp-q/priority", map[string]any{"priority": "urgent"})
-	if w.Code != 400 {
-		t.Fatalf("invalid priority: %d, want 400", w.Code)
-	}
-
-	w = h.do("PATCH", "/api/runs/ghost/priority", map[string]any{"priority": "high"})
-	if w.Code != 404 {
-		t.Fatalf("missing run: %d, want 404", w.Code)
-	}
-
-	// Start run with high priority via internal API.
-	w = h.do("POST", "/api/workflows/wf-pri/runs", map[string]any{"trigger": "manual", "priority": "high"})
-	if w.Code != 200 {
-		t.Fatalf("start with priority: %d %s", w.Code, w.Body)
-	}
-	var startBody map[string]any
-	_ = json.Unmarshal(w.Body.Bytes(), &startBody)
-	if startBody["priority"] != "high" {
-		t.Fatalf("start priority = %v, want high", startBody["priority"])
-	}
-
-	// List/detail DTO includes priority string.
-	w = h.do("GET", "/api/runs/rp-q", nil)
-	if w.Code != 200 {
-		t.Fatalf("get run: %d", w.Code)
-	}
-	var detail map[string]any
-	_ = json.Unmarshal(w.Body.Bytes(), &detail)
-	if detail["priority"] != "high" {
-		t.Fatalf("detail priority = %v, want high", detail["priority"])
-	}
-}
-
-func TestDeleteRun(t *testing.T) {
-	h := newHarness(t)
-	now := time.Now()
-
-	if w := h.do(http.MethodDelete, "/api/runs/ghost", nil); w.Code != http.StatusNotFound {
-		t.Fatalf("missing: %d %s", w.Code, w.Body)
-	}
-
-	for _, status := range []string{"queued", "running", "waiting_human"} {
-		id := "del-blocked-" + status
-
-		h.db.Create(&models.Run{ExecutionVersion: models.RunExecutionSession, SessionFlow: &models.RunSessionFlow{Owner: "admin"}, ID: id, WorkflowID: "wf-del", Status: models.RunStatus(status), StartedAt: now})
-		w := h.do(http.MethodDelete, "/api/runs/"+id, nil)
-		if w.Code != http.StatusConflict {
-			t.Fatalf("status %s: %d %s", status, w.Code, w.Body)
-		}
-		if w := h.do("GET", "/api/runs/"+id, nil); w.Code != 200 {
-			t.Fatalf("status %s still gettable: %d", status, w.Code)
-		}
-	}
-
-	for _, status := range []string{"completed", "failed", "cancelled"} {
-		id := "del-ok-" + status
-
-		h.db.Create(&models.Run{ExecutionVersion: models.RunExecutionSession, SessionFlow: &models.RunSessionFlow{Owner: "admin"}, ID: id, WorkflowID: "wf-del", Status: models.RunStatus(status), StartedAt: now})
-		h.db.Create(&models.Artifact{ID: "art-" + id, RunID: id, Name: "doc", Content: "x", CreatedAt: now})
-		h.db.Create(&models.PreviewIssue{ID: "pi-" + id, RunID: id, NodeID: "p", Body: "x"})
-
-		w := h.do(http.MethodDelete, "/api/runs/"+id, nil)
-		if w.Code != http.StatusOK {
-			t.Fatalf("status %s delete: %d %s", status, w.Code, w.Body)
-		}
-		var body map[string]any
-		if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
-			t.Fatalf("status %s body: %v", status, err)
-		}
-		if body["status"] != "deleted" {
-			t.Fatalf("status %s response: %#v", status, body)
-		}
-		if w := h.do("GET", "/api/runs/"+id, nil); w.Code != http.StatusNotFound {
-			t.Fatalf("status %s detail after delete: %d", status, w.Code)
-		}
-		// Second delete is a safe not-found.
-		if w := h.do(http.MethodDelete, "/api/runs/"+id, nil); w.Code != http.StatusNotFound {
-			t.Fatalf("status %s second delete: %d", status, w.Code)
-		}
-		var n int64
-		h.db.Model(&models.Artifact{}).Where("run_id = ?", id).Count(&n)
-		if n != 0 {
-			t.Fatalf("status %s artifacts orphaned: %d", status, n)
-		}
-		h.db.Model(&models.PreviewIssue{}).Where("run_id = ?", id).Count(&n)
-		if n != 0 {
-			t.Fatalf("status %s preview issues orphaned: %d", status, n)
-		}
-	}
-
-	// Deleted run must not appear in the runs list.
-	list := h.do("GET", "/api/runs?wf=wf-del", nil)
-	if list.Code != 200 {
-		t.Fatalf("list: %d", list.Code)
-	}
-	if strings.Contains(list.Body.String(), "del-ok-completed") ||
-		strings.Contains(list.Body.String(), "del-ok-failed") ||
-		strings.Contains(list.Body.String(), "del-ok-cancelled") {
-		t.Fatalf("deleted runs still listed: %s", list.Body.String())
-	}
-}
-
-func TestDeleteArtifact(t *testing.T) {
-	h := newHarness(t)
-	now := time.Now()
-	for _, status := range []string{"completed", "failed", "cancelled"} {
-		runID := "run-" + status
-		artID := "art-" + status
-		h.db.Create(&models.Run{ExecutionVersion: models.RunExecutionSession, SessionFlow: &models.RunSessionFlow{Owner: "admin"}, ID: runID, Status: models.RunStatus(status), StartedAt: now})
-		h.db.Create(&models.Artifact{
-			ID: artID, RunID: runID, Name: "doc.md", Content: "x-" + status, Kind: "markdown", CreatedAt: now,
-		})
-		w := h.do(http.MethodDelete, "/api/artifacts/"+artID, nil)
-		if w.Code != http.StatusNoContent {
-			t.Fatalf("delete %s: %d %s", status, w.Code, w.Body)
-		}
-		if w.Body.Len() != 0 {
-			t.Fatalf("204 must have empty body for %s, got %q", status, w.Body.String())
-		}
-		if w := h.do("GET", "/api/artifacts/"+artID+"/content", nil); w.Code != 404 {
-			t.Fatalf("content after delete %s: %d", status, w.Code)
-		}
-		if w := h.do("GET", "/api/artifacts/"+artID+"/download", nil); w.Code != 404 {
-			t.Fatalf("download after delete %s: %d", status, w.Code)
-		}
-	}
-
-	if w := h.do(http.MethodDelete, "/api/artifacts/ghost", nil); w.Code != http.StatusNotFound {
-		t.Fatalf("delete missing: %d %s", w.Code, w.Body)
-	}
-
-	// Unrelated artifact still listed / readable.
-	h.db.Create(&models.Run{ID: "run-keep", Status: "completed", StartedAt: now})
-	h.db.Create(&models.Artifact{
-		ID: "art-keep", RunID: "run-keep", Name: "keep.md", Content: "stay", Kind: "markdown", CreatedAt: now,
-	})
-	w := h.do("GET", "/api/artifacts", nil)
-	if w.Code != 200 {
-		t.Fatalf("list: %d", w.Code)
-	}
-	if !strings.Contains(w.Body.String(), "art-keep") {
-		t.Fatalf("list should still include art-keep: %s", w.Body)
-	}
-	if strings.Contains(w.Body.String(), "art-completed") {
-		t.Fatalf("list must not include deleted art-completed: %s", w.Body)
-	}
-	if w := h.do("GET", "/api/artifacts/art-keep/content", nil); w.Code != 200 {
-		t.Fatalf("keep content: %d", w.Code)
-	}
-}
-
-func TestListArtifactsRunTitle(t *testing.T) {
-	h := newHarness(t)
-	now := time.Now()
-	h.db.Create(&models.Run{ID: "run-titled", Title: "需求澄清 Run", StartedAt: now})
-	h.db.Create(&models.Run{ID: "run-empty", StartedAt: now})
-	h.db.Create(&models.Artifact{ID: "art-titled", RunID: "run-titled", Name: "a.json", Kind: "json", CreatedAt: now})
-	h.db.Create(&models.Artifact{ID: "art-empty", RunID: "run-empty", Name: "b.json", Kind: "json", CreatedAt: now})
-	h.db.Create(&models.Artifact{ID: "art-orphan", RunID: "run-deleted", Name: "c.json", Kind: "json", CreatedAt: now})
-
-	w := h.do("GET", "/api/artifacts", nil)
-	if w.Code != 200 {
-		t.Fatalf("artifacts: %d", w.Code)
-	}
-	var body struct {
-		Items []map[string]any `json:"items"`
-	}
-	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
-		t.Fatalf("decode: %v", err)
-	}
-	if len(body.Items) != 3 {
-		t.Fatalf("want 3 artifacts, got %d", len(body.Items))
-	}
-	byID := map[string]map[string]any{}
-	for _, it := range body.Items {
-		id, _ := it["id"].(string)
-
-		byID[id] = it
-	}
-	if got, _ := byID["art-titled"]["runTitle"].(string); got != "需求澄清 Run" {
-		t.Fatalf("art-titled runTitle = %q, want 需求澄清 Run", got)
-	}
-	if _, ok := byID["art-empty"]["runTitle"]; ok {
-		t.Fatalf("art-empty should omit empty runTitle, got %v", byID["art-empty"]["runTitle"])
-	}
-	if _, ok := byID["art-orphan"]["runTitle"]; ok {
-		t.Fatalf("art-orphan should omit runTitle when run is missing, got %v", byID["art-orphan"]["runTitle"])
-	}
 }
 
 func TestAgentEndpoints(t *testing.T) {
@@ -816,14 +429,14 @@ func TestSandboxEndpoints(t *testing.T) {
 	if w := h.do("POST", "/api/sandboxes/abc/stop", nil); w.Code != 400 {
 		t.Fatalf("stop bad id: %d", w.Code)
 	}
-	if w := h.do("DELETE", "/api/sandboxes/abc", nil); w.Code != 400 {
+	if w := h.do("DELETE", "/api/sandboxes/abc", nil); w.Code != 404 {
 		t.Fatalf("destroy bad id: %d", w.Code)
 	}
-	// Seed a stopped sandbox and exercise stop/destroy/log endpoints.
-	h.db.Create(&models.Sandbox{Name: "grasp-sb-h1", Purpose: "solo", Status: "stopped"})
+	// Seed a stopped sandbox and exercise stop/log endpoints.
+	h.db.Create(&models.Sandbox{FolderID: new("test-folder"), FolderOwner: "admin", Name: "grasp-sb-h1", Purpose: "solo", Status: "stopped"})
 	var row models.Sandbox
 	h.db.Where("name = ?", "grasp-sb-h1").First(&row)
-	if w := h.do("GET", "/api/sandboxes/999/log", nil); w.Code != 200 {
+	if w := h.do("GET", "/api/sandboxes/999/log", nil); w.Code != 404 {
 		t.Fatalf("log missing: %d", w.Code)
 	}
 	// Log endpoint (not found archive -> found:false but 200).
@@ -835,7 +448,7 @@ func TestSandboxEndpoints(t *testing.T) {
 	if w := h.do("POST", path+"/stop", nil); w.Code != 200 {
 		t.Fatalf("stop: %d %s", w.Code, w.Body)
 	}
-	if w := h.do("DELETE", path, nil); w.Code != 200 {
+	if w := h.do("DELETE", path, nil); w.Code != 404 {
 		t.Fatalf("destroy: %d", w.Code)
 	}
 }
@@ -852,7 +465,7 @@ func TestSandboxProxyEndpoints(t *testing.T) {
 		t.Fatalf("removed /sandbox-acp mount: %d", w.Code)
 	}
 	// No code-server / no acp -> 404.
-	h.db.Create(&models.Sandbox{Name: "grasp-sb-p1", Purpose: "solo", Status: "running"})
+	h.db.Create(&models.Sandbox{FolderID: new("test-folder"), FolderOwner: "admin", Name: "grasp-sb-p1", Purpose: "solo", Status: "running"})
 	var row models.Sandbox
 	h.db.Where("name = ?", "grasp-sb-p1").First(&row)
 	if w := h.do("GET", "/sandbox/"+uintToStr(row.ID)+"/", nil); w.Code != 404 {
@@ -860,29 +473,6 @@ func TestSandboxProxyEndpoints(t *testing.T) {
 	}
 	if w := h.do("GET", "/sandbox-bridge/"+uintToStr(row.ID)+"/", nil); w.Code != 404 {
 		t.Fatalf("bridge proxy no acp: %d", w.Code)
-	}
-}
-
-func TestWorkflowInputVariablesLift(t *testing.T) {
-	h := newHarness(t)
-	// An input node carrying a `variables` block in config exercises the
-	// editor-DTO lift into Graph.Variables.
-	body := map[string]any{
-		"name": "WFV",
-		"nodes": []map[string]any{
-			{"id": "in", "type": "input", "config": map[string]any{
-				"variables": []map[string]any{{"name": "idea", "type": "string", "ask": true}},
-			}},
-			{"id": "out", "type": "output"},
-		},
-		"edges": []map[string]any{{"id": "e", "source": "in", "target": "out"}},
-	}
-	w := h.do("POST", "/api/workflows", body)
-	if w.Code != 200 {
-		t.Fatalf("create with vars: %d %s", w.Code, w.Body)
-	}
-	if !strings.Contains(w.Body.String(), "idea") {
-		t.Fatalf("variables not lifted: %s", w.Body)
 	}
 }
 
@@ -905,7 +495,7 @@ func TestSandboxProxySuccess(t *testing.T) {
 		"session": upHost,
 		"ssh":     "127.0.0.1:2222",
 	})
-	h.db.Create(&models.Sandbox{Name: sbName, Purpose: "solo", Status: "running", CodeServerPort: port, ACPPort: port})
+	h.db.Create(&models.Sandbox{FolderID: new("test-folder"), FolderOwner: "admin", Name: sbName, Purpose: "solo", Status: "running", CodeServerPort: port, ACPPort: port})
 	var row models.Sandbox
 	h.db.Where("name = ?", sbName).First(&row)
 
@@ -964,7 +554,7 @@ func TestSandboxProxyAutoLogin(t *testing.T) {
 		"session": upHost,
 		"ssh":     "127.0.0.1:2222",
 	})
-	h.db.Create(&models.Sandbox{
+	h.db.Create(&models.Sandbox{FolderID: new("test-folder"), FolderOwner: "admin",
 		Name: sbName, Purpose: "solo", Status: "running",
 		CodeServerPort: port, ACPPort: port, Token: "tok-secret",
 	})
@@ -1022,7 +612,7 @@ func TestSandboxProxyDialsGatewayHostPort(t *testing.T) {
 		"session": wantACP,
 		"ssh":     "10.42.9.9:22",
 	})
-	h.db.Create(&models.Sandbox{
+	h.db.Create(&models.Sandbox{FolderID: new("test-folder"), FolderOwner: "admin",
 		Name: sbName, Purpose: "solo", Status: "running",
 		Host: "10.42.9.10", CodeServerPort: port, ACPPort: port,
 	})
@@ -1078,7 +668,7 @@ func TestSandboxProxyErrorHandler(t *testing.T) {
 		"session": dialACP,
 		"ssh":     "127.0.0.1:1",
 	})
-	h.db.Create(&models.Sandbox{
+	h.db.Create(&models.Sandbox{FolderID: new("test-folder"), FolderOwner: "admin",
 		Name: sbName, Purpose: "solo", Status: "running",
 		Host: "127.0.0.1", CodeServerPort: 1, ACPPort: 1,
 	})
@@ -1120,12 +710,12 @@ func TestSandboxProxyErrorHandler(t *testing.T) {
 func TestMCPRPCEndpoint(t *testing.T) {
 	h := newHarness(t)
 	// Unauthorized (no token).
-	if w := h.do("POST", "/mcp/runs/run1", map[string]any{}); w.Code != 401 {
+	if w := h.do("POST", "/mcp/sessions/run1", map[string]any{}); w.Code != 401 {
 		t.Fatalf("mcp unauthorized: %d", w.Code)
 	}
 	tok := mcptest.Grant(h.host, "run1")
 	// GET requires a session created by initialize.
-	req := httptest.NewRequest("GET", "/mcp/runs/run1", nil)
+	req := httptest.NewRequest("GET", "/mcp/sessions/run1", nil)
 	req.Header.Set("Authorization", "Bearer "+tok)
 	w := httptest.NewRecorder()
 	h.r.ServeHTTP(w, req)
@@ -1133,7 +723,7 @@ func TestMCPRPCEndpoint(t *testing.T) {
 		t.Fatalf("mcp GET without session: %d", w.Code)
 	}
 	// POST JSON-RPC ping.
-	req = httptest.NewRequest("POST", "/mcp/runs/run1", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"ping"}`))
+	req = httptest.NewRequest("POST", "/mcp/sessions/run1", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"ping"}`))
 	req.Header.Set("Authorization", "Bearer "+tok)
 	req.Header.Set("Content-Type", "application/json")
 	w = httptest.NewRecorder()
@@ -1158,294 +748,8 @@ func TestSPAFallback(t *testing.T) {
 	h.do("GET", "/some/spa/route", nil)
 }
 
-func TestListRunsCurrentNodeLabel(t *testing.T) {
-	h := newHarness(t)
-	// Prevent the FIFO dispatcher from admitting the synthetic "queued" run
-	// before we list — otherwise status flips to running and a label appears.
-	h.engine().Halt()
-	graph := models.Graph{Nodes: []models.Node{
-		{ID: "impl", Label: "实现"},
-		{ID: "react", Label: "澄清"},
-		{ID: "blank", Label: "   "},
-	}}
-	h.db.Create(&models.Run{ID: "run-running", Status: "running", WorkflowID: "wf-1", Graph: graph})
-	h.db.Create(&models.Run{ID: "run-react", Status: "waiting_human", WorkflowID: "wf-1", Graph: graph})
-	h.db.Create(&models.Run{ID: "run-blank", Status: "running", WorkflowID: "wf-1", Graph: graph})
-	h.db.Create(&models.Run{ID: "run-sandbox-fail", Status: "running", WorkflowID: "wf-1", Graph: graph})
-	h.db.Create(&models.Run{ID: "run-done", Status: "completed", WorkflowID: "wf-1", Graph: graph})
-	h.db.Create(&models.Run{ID: "run-queued", Status: "queued", WorkflowID: "wf-1", Graph: graph})
-
-	h.db.Create(&models.StateRun{RunID: "run-running", NodeID: "impl", Iteration: 1, Status: "running"})
-	h.db.Create(&models.StateRun{RunID: "run-react", NodeID: "react", Iteration: 1, Status: "waiting_human"})
-	h.db.Create(&models.StateRun{RunID: "run-blank", NodeID: "blank", Iteration: 1, Status: "running"})
-	h.db.Create(&models.StateRun{RunID: "run-sandbox-fail", NodeID: "impl", Iteration: 1, Status: "failed",
-		Error: "sandbox setup failed: docker pull failed"})
-
-	w := h.do("GET", "/api/runs", nil)
-	if w.Code != 200 {
-		t.Fatalf("list runs: %d %s", w.Code, w.Body)
-	}
-	var rows []map[string]any
-	if err := decodePageItems(w.Body.Bytes(), &rows); err != nil {
-		t.Fatalf("decode: %v", err)
-	}
-	byID := map[string]map[string]any{}
-	for _, row := range rows {
-		byID[row["id"].(string)] = row
-	}
-
-	assertLabel := func(id, want string) {
-		t.Helper()
-		row, ok := byID[id]
-		if !ok {
-			t.Fatalf("missing run %s", id)
-		}
-		got, ok := row["currentNodeLabel"].(string)
-		if want == "" {
-			if ok && got != "" {
-				t.Fatalf("%s: want no label, got %q", id, got)
-			}
-			return
-		}
-		if !ok || got != want {
-			t.Fatalf("%s: label = %q, want %q", id, got, want)
-		}
-	}
-
-	assertLabel("run-running", "实现")
-	assertLabel("run-react", "澄清")
-	assertLabel("run-blank", "")
-	assertLabel("run-sandbox-fail", "")
-	assertLabel("run-done", "")
-	assertLabel("run-queued", "")
-}
-
-func TestListRunsStatusFilter(t *testing.T) {
-	h := newHarness(t)
-	base := time.Date(2026, 7, 4, 18, 30, 0, 0, time.UTC)
-	h.db.Create(&models.Run{ID: "run-a", Status: "running", WorkflowID: "wf-1", StartedAt: base.Add(12 * time.Second), CreatedAt: base})
-	h.db.Create(&models.Run{ID: "run-b", Status: "completed", WorkflowID: "wf-1", StartedAt: base.Add(10 * time.Second), CreatedAt: base})
-	h.db.Create(&models.Run{ID: "run-c", Status: "failed", WorkflowID: "wf-2", StartedAt: base.Add(8 * time.Second), CreatedAt: base})
-
-	// Single value.
-	w := h.do("GET", "/api/runs?status=running", nil)
-	if w.Code != 200 {
-		t.Fatalf("single status: %d", w.Code)
-	}
-	var single []map[string]any
-	if err := decodePageItems(w.Body.Bytes(), &single); err != nil {
-		t.Fatalf("decode: %v", err)
-	}
-	if len(single) != 1 || single[0]["id"] != "run-a" {
-		t.Fatalf("single status filter: got %v", single)
-	}
-
-	// Multi-value OR.
-	w = h.do("GET", "/api/runs?status=running,failed", nil)
-	if w.Code != 200 {
-		t.Fatalf("multi status: %d", w.Code)
-	}
-	var multi []map[string]any
-	if err := decodePageItems(w.Body.Bytes(), &multi); err != nil {
-		t.Fatalf("decode: %v", err)
-	}
-	if len(multi) != 2 {
-		t.Fatalf("multi status OR: want 2, got %d", len(multi))
-	}
-
-	// Invalid values stripped; all invalid → no filter.
-	w = h.do("GET", "/api/runs?status=running,bogus", nil)
-	_ = decodePageItems(w.Body.Bytes(), &multi)
-	if len(multi) != 1 {
-		t.Fatalf("partial invalid: want 1, got %d", len(multi))
-	}
-	w = h.do("GET", "/api/runs?status=bogus,unknown", nil)
-	_ = decodePageItems(w.Body.Bytes(), &multi)
-	if len(multi) != 3 {
-		t.Fatalf("all invalid should return all runs: got %d", len(multi))
-	}
-
-	// Multi status AND wf.
-	w = h.do("GET", "/api/runs?status=running,failed&wf=wf-2", nil)
-	_ = decodePageItems(w.Body.Bytes(), &multi)
-	if len(multi) != 1 || multi[0]["id"] != "run-c" {
-		t.Fatalf("multi AND wf: got %v", multi)
-	}
-}
-
 func uintToStr(u uint) string {
 	return strconv.FormatUint(uint64(u), 10)
-}
-
-// TestRunDetailRichBranches checks Git delivery, failures and duration.
-func TestRunDetailRichBranches(t *testing.T) {
-	h := newHarness(t)
-	h.db.Create(&models.Run{ID: "rd", Status: "waiting_human", StartedAt: time.Now().Add(-time.Minute), Graph: models.Graph{
-		Nodes: []models.Node{{ID: "impl", Type: "agent", Caps: testAutoCaps}, {ID: "verify", Type: "agent", Caps: testAutoCaps}},
-	}})
-	// A node execution carrying git push info -> git block.
-	h.db.Create(&models.StateRun{RunID: "rd", NodeID: "impl", Iteration: 1, Status: "completed",
-		Outputs: map[string]any{"pushed_sha": "abc123", "branch": "feature/x", "mr_url": "http://mr/1"}})
-	// Failed node with error text -> nodeRuns.error.
-	h.db.Create(&models.StateRun{RunID: "rd", NodeID: "verify", Iteration: 1, Status: "failed",
-		Error: "sandbox setup failed: docker pull registry.example/sandbox:latest: exit status 1"})
-	w := h.do("GET", "/api/runs/rd", nil)
-	if w.Code != 200 {
-		t.Fatalf("get run: %d", w.Code)
-	}
-	body := w.Body.String()
-	for _, want := range []string{`"git"`, "abc123", "docker pull registry.example"} {
-		if !strings.Contains(body, want) {
-			t.Errorf("run detail missing %q", want)
-		}
-	}
-	// Artifacts must be metadata-only (no inlined content).
-	h.db.Create(&models.Artifact{
-		ID: "art-rd", RunID: "rd", NodeID: "impl", Name: "plan.json", Kind: "json",
-		Content: `{"secret":"big-body"}`, SizeBytes: 99, Revision: 2,
-	})
-	w = h.do("GET", "/api/runs/rd", nil)
-	if w.Code != 200 {
-		t.Fatalf("get run with artifact: %d", w.Code)
-	}
-	body = w.Body.String()
-	if strings.Contains(body, `"secret"`) || strings.Contains(body, "big-body") {
-		t.Error("run detail artifacts must not inline content")
-	}
-	if !strings.Contains(body, `"artifacts"`) || !strings.Contains(body, "plan.json") {
-		t.Error("run detail should still list artifact metadata")
-	}
-	if !strings.Contains(body, `"revision":2`) {
-		t.Error("run detail artifacts should include revision")
-	}
-}
-
-// TestRunDetailKeepsPerExecutionJSON: each execution's conclusion snapshot
-// stays on nodeRuns and nodeExecutions. The product panel binds that body;
-// dropping it forces every visit to read the single live artifact.
-func TestRunDetailKeepsPerExecutionJSON(t *testing.T) {
-	h := newHarness(t)
-	h.db.Create(&models.Run{ID: "rd-json", Status: "running", StartedAt: time.Now().Add(-time.Minute), Graph: models.Graph{
-		Nodes: []models.Node{{ID: "test", Type: "agent", Caps: testAutoCaps}},
-	}})
-	body := `{"summary":"ITER1_TEST_RESULT_BODY","failed":1}`
-	h.db.Create(&models.StateRun{RunID: "rd-json", NodeID: "test", Iteration: 1, Status: "failed",
-		Outputs: map[string]any{"test_result_json": body, "test_result": "md-iter1"}})
-	h.db.Create(&models.StateRun{RunID: "rd-json", NodeID: "test", Iteration: 2, Status: "running"})
-
-	w := h.do("GET", "/api/runs/rd-json", nil)
-	if w.Code != 200 {
-		t.Fatalf("get run: %d %s", w.Code, w.Body)
-	}
-	raw := w.Body.String()
-	// nodeRuns is the latest execution (iteration 2, no snapshot). The body
-	// lives only on iteration 1 inside nodeExecutions.
-	if strings.Count(raw, "ITER1_TEST_RESULT_BODY") != 1 {
-		t.Fatalf("iteration-1 snapshot count = %d, want 1 (kept on that execution only)", strings.Count(raw, "ITER1_TEST_RESULT_BODY"))
-	}
-}
-
-// TestRunDetailFailedExposesRunLevelError ensures failed runs lift a human
-// reason to the detail DTO (banner / API) without requiring a node click.
-func TestRunDetailFailedExposesRunLevelError(t *testing.T) {
-	h := newHarness(t)
-	h.db.Create(&models.Run{ID: "rd-fail", Status: "failed", StartedAt: time.Now().Add(-time.Minute), Graph: models.Graph{
-		Nodes: []models.Node{{ID: "research", Type: "agent", Caps: testReviewCaps}, {ID: "out", Type: "output"}},
-	}})
-	h.db.Create(&models.StateRun{RunID: "rd-fail", NodeID: "research", Iteration: 1, Status: "failed",
-		Error: "sandbox setup failed: create timeout"})
-
-	w := h.do("GET", "/api/runs/rd-fail", nil)
-	if w.Code != 200 {
-		t.Fatalf("get run: %d %s", w.Code, w.Body)
-	}
-	body := w.Body.String()
-	for _, want := range []string{`"error"`, `"failedReason"`, "sandbox setup failed", `"failedNode":"research"`} {
-		if !strings.Contains(body, want) {
-			t.Errorf("failed run detail missing %q in %s", want, body)
-		}
-	}
-
-	// Completed runs must not carry misleading failure fields.
-	h.db.Create(&models.Run{ID: "rd-ok", Status: "completed", Progress: 1, StartedAt: time.Now().Add(-time.Minute), Graph: models.Graph{
-		Nodes: []models.Node{{ID: "out", Type: "output"}},
-	}})
-	w = h.do("GET", "/api/runs/rd-ok", nil)
-	if w.Code != 200 {
-		t.Fatalf("get ok run: %d", w.Code)
-	}
-	okBody := w.Body.String()
-	if strings.Contains(okBody, `"failedReason"`) || strings.Contains(okBody, `"noSandboxLog"`) {
-		t.Fatalf("completed run must omit failure fields: %s", okBody)
-	}
-}
-
-// TestSandboxLogFoundBranches drives the "found" path of the sandbox log
-// endpoints by seeding an archived log alongside a stopped sandbox row.
-func TestSandboxLogFoundBranches(t *testing.T) {
-	h := newHarness(t)
-	row := &models.Sandbox{Name: "grasp-sb-logh", Purpose: "run", Status: "exited", RunID: "runH", NodeID: "n1"}
-	h.db.Create(row)
-	h.db.Create(&models.SandboxLog{Name: row.Name, RunID: "runH", NodeID: "n1", Content: "archived"})
-
-	// By id.
-	w := h.do("GET", "/api/sandboxes/"+uintToStr(row.ID)+"/log", nil)
-	if w.Code != 200 || !strings.Contains(w.Body.String(), `"found":true`) {
-		t.Fatalf("sandbox log by id: %d %s", w.Code, w.Body)
-	}
-	// By run node.
-	w = h.do("GET", "/api/runs/runH/nodes/n1/sandbox-log", nil)
-	if w.Code != 200 || !strings.Contains(w.Body.String(), `"found":true`) {
-		t.Fatalf("node sandbox log: %d %s", w.Code, w.Body)
-	}
-	// GetSandbox view + Events (dead port -> error) exercise more branches.
-	if w := h.do("GET", "/api/sandboxes/"+uintToStr(row.ID), nil); w.Code != 200 {
-		t.Fatalf("get sandbox: %d", w.Code)
-	}
-}
-
-// TestSandboxLogLiveErrorSurfaced ensures a live logs read failure returns an
-// error field (found=false) rather than the empty "no source" disguise.
-func TestSandboxLogLiveErrorSurfaced(t *testing.T) {
-	h := newHarness(t)
-	row := &models.Sandbox{Name: "grasp-sb-logerr", Purpose: "run", Status: "running", RunID: "runE", NodeID: "n1"}
-	h.db.Create(row)
-	h.fg.SetStatus(row.Name, "running")
-	h.fg.FailLogs = true
-
-	w := h.do("GET", "/api/runs/runE/nodes/n1/sandbox-log", nil)
-	if w.Code != 200 {
-		t.Fatalf("code=%d body=%s", w.Code, w.Body)
-	}
-	body := w.Body.String()
-	if !strings.Contains(body, `"found":false`) || !strings.Contains(body, `"error"`) {
-		t.Fatalf("want found=false with error, got %s", body)
-	}
-	if strings.Contains(body, "暂无沙箱日志") {
-		t.Fatal("error must not use empty-state copy")
-	}
-}
-
-// TestHandlerDBErrorBranches closes the DB connection and exercises the
-// error/500 branches of the read/delete handlers that talk to the database.
-func TestHandlerDBErrorBranches(t *testing.T) {
-	h := newHarness(t)
-	sqlDB, err := h.db.DB()
-	if err != nil {
-		t.Fatalf("db handle: %v", err)
-	}
-	sqlDB.Close() // subsequent queries fail
-
-	// Exercise handlers against a dead DB; they must degrade to an error status
-	// (or an empty-but-OK response for the ones that swallow read errors) rather
-	// than panic. DeleteWorkflow propagates the DB error as a 500.
-	if w := h.do("DELETE", "/api/workflows/x", nil); w.Code < 400 {
-		t.Errorf("delete workflow on dead db: expected error status, got %d", w.Code)
-	}
-	// These just need to not panic (read handlers swallow errors).
-	h.do("GET", "/api/workflows", nil)
-	h.do("GET", "/api/sandboxes", nil)
-	h.do("GET", "/api/runs", nil)
 }
 
 // TestAgentErrorBranches covers the 400 validation branches of the agent
@@ -1471,265 +775,6 @@ func TestAgentErrorBranches(t *testing.T) {
 	// RenameAgent onto an existing name -> conflict/error.
 	if w := h.do("POST", "/api/agents/keep/rename", map[string]any{"name": "taken"}); w.Code < 400 {
 		t.Errorf("rename conflict: %d", w.Code)
-	}
-}
-
-func TestListRunsPagination(t *testing.T) {
-	h := newHarness(t)
-	base := time.Date(2026, 7, 9, 10, 0, 0, 0, time.UTC)
-	for i := 0; i < 5; i++ {
-		h.db.Create(&models.Run{
-			ID: "run-pg-" + strconv.Itoa(i), Status: "completed", WorkflowID: "wf-1",
-			StartedAt: base.Add(time.Duration(i) * time.Second), CreatedAt: base,
-		})
-	}
-
-	// No pagination params → default page envelope.
-	w := h.do("GET", "/api/runs", nil)
-	if w.Code != 200 {
-		t.Fatalf("default list: %d", w.Code)
-	}
-	var def map[string]any
-	if err := json.Unmarshal(w.Body.Bytes(), &def); err != nil {
-		t.Fatalf("decode default: %v", err)
-	}
-	if items, _ := def["items"].([]any); len(items) != 5 || def["page"] != float64(1) || def["pageSize"] != float64(20) || def["total"] != float64(5) {
-		t.Fatalf("default envelope: %v", def)
-	}
-
-	// Paginated wrapper.
-	w = h.do("GET", "/api/runs?page=1&pageSize=2", nil)
-	if w.Code != 200 {
-		t.Fatalf("paged list: %d", w.Code)
-	}
-	var body map[string]any
-	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
-		t.Fatalf("decode paged: %v", err)
-	}
-	items, _ := body["items"].([]any)
-	if len(items) != 2 {
-		t.Fatalf("page items want 2, got %d", len(items))
-	}
-	if int(body["total"].(float64)) != 5 {
-		t.Fatalf("total want 5, got %v", body["total"])
-	}
-	if body["hasMore"] != true {
-		t.Fatal("hasMore want true on page 1")
-	}
-
-	// pageSize over limit -> 400.
-	w = h.do("GET", "/api/runs?page=1&pageSize=101", nil)
-	if w.Code != 400 {
-		t.Fatalf("oversize pageSize: %d %s", w.Code, w.Body)
-	}
-}
-
-func TestListRunsSortParams(t *testing.T) {
-	h := newHarness(t)
-	base := time.Date(2026, 7, 9, 10, 0, 0, 0, time.UTC)
-	h.db.Create(&models.Run{
-		ID: "run-hi", Status: "completed", WorkflowID: "wf-1",
-		Priority: models.PriorityHigh, StartedAt: base, CreatedAt: base,
-	})
-	h.db.Create(&models.Run{
-		ID: "run-lo", Status: "completed", WorkflowID: "wf-1",
-		Priority: models.PriorityLow, StartedAt: base.Add(time.Second), CreatedAt: base,
-	})
-
-	w := h.do("GET", "/api/runs?page=1&pageSize=10&sort=priority&order=desc", nil)
-	if w.Code != 200 {
-		t.Fatalf("priority desc: %d %s", w.Code, w.Body)
-	}
-	var body map[string]any
-	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
-		t.Fatalf("decode: %v", err)
-	}
-	items := body["items"].([]any)
-	if len(items) != 2 {
-		t.Fatalf("want 2 items, got %d", len(items))
-	}
-	if items[0].(map[string]any)["id"] != "run-hi" {
-		t.Fatalf("priority desc first want run-hi, got %v", items[0])
-	}
-
-	// Illegal sort falls back to default hybrid-time DESC (run-lo started later).
-	w = h.do("GET", "/api/runs?page=1&pageSize=10&sort=duration&order=desc", nil)
-	if w.Code != 200 {
-		t.Fatalf("illegal sort: %d %s", w.Code, w.Body)
-	}
-	json.Unmarshal(w.Body.Bytes(), &body)
-	items = body["items"].([]any)
-	if items[0].(map[string]any)["id"] != "run-lo" {
-		t.Fatalf("illegal sort fallback first want run-lo, got %v", items[0])
-	}
-}
-
-func TestListArtifactsPaginationAndWf(t *testing.T) {
-	h := newHarness(t)
-	now := time.Now()
-	h.db.Create(&models.Run{ID: "run-art", WorkflowID: "wf-a", WorkflowName: "A", Title: "Plan Sprint"})
-	h.db.Create(&models.Run{ID: "run-art2", WorkflowID: "wf-b", WorkflowName: "B", Title: "Other Run"})
-	h.db.Create(&models.Run{ID: "run-u", WorkflowID: "", WorkflowName: "", Title: "Loose Run"})
-	h.db.Create(&models.Artifact{ID: "art-1", RunID: "run-art", WorkflowID: "wf-a", NodeID: "plan", Name: "plan.json", CreatedAt: now})
-	h.db.Create(&models.Artifact{ID: "art-2", RunID: "run-art2", WorkflowID: "wf-b", NodeID: "research", Name: "b.json", CreatedAt: now.Add(time.Second)})
-	h.db.Create(&models.Artifact{ID: "art-u", RunID: "run-u", WorkflowID: "", NodeID: "implement", Name: "unnamed.json", CreatedAt: now.Add(2 * time.Second)})
-
-	w := h.do("GET", "/api/artifacts?page=1&pageSize=1&workflowId=wf-a", nil)
-	if w.Code != 200 {
-		t.Fatalf("paged artifacts: %d", w.Code)
-	}
-	var body map[string]any
-	json.Unmarshal(w.Body.Bytes(), &body)
-	items := body["items"].([]any)
-	if len(items) != 1 {
-		t.Fatalf("wf filter want 1 item, got %d", len(items))
-	}
-	if int(body["total"].(float64)) != 1 {
-		t.Fatalf("wf total want 1, got %v", body["total"])
-	}
-
-	w = h.do("GET", "/api/artifacts?page=1&pageSize=20&workflowId=wf-a&q=plan", nil)
-	if w.Code != 200 {
-		t.Fatalf("q search: %d", w.Code)
-	}
-	json.Unmarshal(w.Body.Bytes(), &body)
-	items = body["items"].([]any)
-	if len(items) != 1 {
-		t.Fatalf("q search want 1 item, got %d", len(items))
-	}
-	first := items[0].(map[string]any)
-	if first["name"] != "plan.json" {
-		t.Fatalf("q search name want plan.json, got %v", first["name"])
-	}
-
-	w = h.do("GET", "/api/artifacts?page=1&pageSize=20&workflowId=wf-a&q=Sprint", nil)
-	if w.Code != 200 {
-		t.Fatalf("q run title search: %d", w.Code)
-	}
-	json.Unmarshal(w.Body.Bytes(), &body)
-	if int(body["total"].(float64)) != 1 {
-		t.Fatalf("q run title total want 1, got %v", body["total"])
-	}
-
-	w = h.do("GET", "/api/artifacts?page=1&pageSize=20&session=1", nil)
-	if w.Code != 200 {
-		t.Fatalf("unnamed wf: %d", w.Code)
-	}
-	json.Unmarshal(w.Body.Bytes(), &body)
-	items = body["items"].([]any)
-	if len(items) != 1 {
-		t.Fatalf("__unnamed__ want 1 item, got %d", len(items))
-	}
-	first = items[0].(map[string]any)
-	if first["name"] != "unnamed.json" {
-		t.Fatalf("__unnamed__ name want unnamed.json, got %v", first["name"])
-	}
-
-	w = h.do("GET", "/api/artifacts?page=1&pageSize=20&workflowId=wf-a&q=zzznomatch999", nil)
-	if w.Code != 200 {
-		t.Fatalf("q no match: %d", w.Code)
-	}
-	json.Unmarshal(w.Body.Bytes(), &body)
-	if body["items"] == nil {
-		t.Fatal("q no match items must be [] not null")
-	}
-	items = body["items"].([]any)
-	if len(items) != 0 {
-		t.Fatalf("q no match want 0 items, got %d", len(items))
-	}
-	if int(body["total"].(float64)) != 0 {
-		t.Fatalf("q no match total want 0, got %v", body["total"])
-	}
-}
-
-func TestListArtifactsGroupByRun(t *testing.T) {
-	h := newHarness(t)
-	now := time.Now()
-	h.db.Create(&models.Run{ID: "run-a", WorkflowID: "wf-a", WorkflowName: "A", Title: "Run A"})
-	h.db.Create(&models.Run{ID: "run-b", WorkflowID: "wf-a", WorkflowName: "A", Title: "Run B"})
-	// run-a: two artifacts; newer than run-b's single artifact.
-	h.db.Create(&models.Artifact{ID: "art-a1", RunID: "run-a", WorkflowID: "wf-a", NodeID: "plan", Name: "plan.json", CreatedAt: now.Add(-time.Minute)})
-	h.db.Create(&models.Artifact{ID: "art-a2", RunID: "run-a", WorkflowID: "wf-a", NodeID: "research", Name: "research.json", CreatedAt: now})
-	h.db.Create(&models.Artifact{ID: "art-b1", RunID: "run-b", WorkflowID: "wf-a", NodeID: "plan", Name: "other.json", CreatedAt: now.Add(-time.Hour)})
-
-	// Default path (no groupBy): pageSize=1 still means 1 artifact row.
-	w := h.do("GET", "/api/artifacts?page=1&pageSize=1&workflowId=wf-a", nil)
-	if w.Code != 200 {
-		t.Fatalf("default page: %d", w.Code)
-	}
-	var body map[string]any
-	json.Unmarshal(w.Body.Bytes(), &body)
-	if int(body["total"].(float64)) != 3 {
-		t.Fatalf("default total want 3 artifacts, got %v", body["total"])
-	}
-	if len(body["items"].([]any)) != 1 {
-		t.Fatalf("default pageSize=1 want 1 artifact, got %d", len(body["items"].([]any)))
-	}
-
-	// groupBy=run: pageSize=1 → 1 Run, but whole-Run expands to 2 items for run-a.
-	w = h.do("GET", "/api/artifacts?page=1&pageSize=1&workflowId=wf-a&groupBy=run", nil)
-	if w.Code != 200 {
-		t.Fatalf("groupBy=run: %d %s", w.Code, w.Body.String())
-	}
-	json.Unmarshal(w.Body.Bytes(), &body)
-	if int(body["total"].(float64)) != 2 {
-		t.Fatalf("groupBy=run total want 2 Runs, got %v", body["total"])
-	}
-	items := body["items"].([]any)
-	if len(items) != 2 {
-		t.Fatalf("groupBy=run page1 want 2 arts (whole run-a), got %d", len(items))
-	}
-	for _, it := range items {
-		if it.(map[string]any)["runId"] != "run-a" {
-			t.Fatalf("page1 should only be run-a, got %v", it)
-		}
-	}
-
-	w = h.do("GET", "/api/artifacts?page=2&pageSize=1&workflowId=wf-a&groupBy=run", nil)
-	json.Unmarshal(w.Body.Bytes(), &body)
-	items = body["items"].([]any)
-	if len(items) != 1 || items[0].(map[string]any)["runId"] != "run-b" {
-		t.Fatalf("page2 want run-b only, got %v", items)
-	}
-
-	// Search hit research.json → whole run-a (plan.json included); total=1 Run.
-	w = h.do("GET", "/api/artifacts?page=1&pageSize=20&workflowId=wf-a&groupBy=run&q=research", nil)
-	json.Unmarshal(w.Body.Bytes(), &body)
-	if int(body["total"].(float64)) != 1 {
-		t.Fatalf("search Run total want 1, got %v", body["total"])
-	}
-	items = body["items"].([]any)
-	if len(items) != 2 {
-		t.Fatalf("search whole-Run want 2 items, got %d", len(items))
-	}
-}
-
-func TestNodeEventsPaginationPersisted(t *testing.T) {
-	h := newHarness(t)
-	events := make([]models.AcpEvent, 25)
-	for i := range events {
-		events[i] = models.AcpEvent{T: i, Kind: "message", Text: "e"}
-	}
-	h.db.Create(&models.Run{ID: "run-ev", Status: "completed", StartedAt: time.Now()})
-	h.db.Create(&models.StateRun{RunID: "run-ev", NodeID: "n1", Iteration: 1, Status: "completed", Events: events})
-
-	w := h.do("GET", "/api/runs/run-ev/nodes/n1/events?limit=20", nil)
-	if w.Code != 200 {
-		t.Fatalf("paged events: %d", w.Code)
-	}
-	var body map[string]any
-	json.Unmarshal(w.Body.Bytes(), &body)
-	evs := body["events"].([]any)
-	if len(evs) != 20 {
-		t.Fatalf("want 20 events, got %d", len(evs))
-	}
-	if body["hasMore"] != true {
-		t.Fatal("hasMore want true")
-	}
-
-	w = h.do("GET", "/api/runs/run-ev/nodes/n1/events?limit=101", nil)
-	if w.Code != 400 {
-		t.Fatalf("oversize limit: %d", w.Code)
 	}
 }
 

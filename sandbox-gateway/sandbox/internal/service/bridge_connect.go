@@ -7,7 +7,6 @@ import (
 	"log"
 	"os"
 	"reflect"
-	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -195,10 +194,13 @@ func mcpEmpty(m json.RawMessage) bool {
 }
 
 // mcpChanged reports whether a connect brings MCP servers the session does
-// not have yet. An empty list keeps the current servers.
+// not have yet. Omission is a passive observer. An explicit empty list revokes.
 func mcpChanged(current, incoming json.RawMessage) bool {
-	if mcpEmpty(incoming) {
+	if len(incoming) == 0 {
 		return false
+	}
+	if mcpEmpty(incoming) {
+		return !mcpEmpty(current)
 	}
 	if mcpEmpty(current) {
 		return true
@@ -239,7 +241,7 @@ func mcpServerSummary(mcp json.RawMessage) (count int, names []string) {
 
 // connect 启动或替换 Agent 会话（由 AGENT_PROVIDER 选定的 provider 负责拉起对应 transport）。
 func (b *Bridge) connect(spec openSpec) (provider.Session, error) {
-	cwd, fsRoot, mcp := b.inheritFromDefault(spec.cwd, spec.fsRoot, spec.mcp)
+	cwd, fsRoot, mcp := spec.cwd, spec.fsRoot, spec.mcp
 	auto := spec.auto
 	if cwd == "" {
 		wd, err := os.Getwd()
@@ -330,9 +332,7 @@ func (b *Bridge) connect(spec openSpec) (provider.Session, error) {
 	}
 	b.sess, b.reviving, b.opened = sess, false, true
 	b.sessHistory = spec.resumeHistory && spec.resumeID != "" && sess.SessionID() == spec.resumeID
-	b.browserUploadPending = slices.Contains(names, "chrome-devtools")
 	b.sessConfig = configStamp(sess)
-	b.sessToolsGen = b.toolsGen
 	b.sessOpened, b.sessThaw = time.Now(), thawCount()
 	if len(mcp) > 0 && string(mcp) != "null" {
 		b.lastMCP = append(json.RawMessage(nil), mcp...)

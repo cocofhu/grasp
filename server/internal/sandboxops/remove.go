@@ -3,7 +3,6 @@ package sandboxops
 import (
 	"context"
 	"net/http"
-	"os"
 
 	"github.com/cocofhu/grasp/internal/prompts"
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
@@ -48,11 +47,6 @@ func (r Remover) Remove(ctx context.Context, id uint) error {
 	}
 	if err := target.Prune(ctx); err != nil {
 		return target.CleanupFailure(err, true)
-	}
-	if target.HomeDir != "" {
-		if err := os.RemoveAll(target.HomeDir); err != nil {
-			return target.CleanupFailure(err, true)
-		}
 	}
 	if target.Solo {
 		defer target.NotifySolo()

@@ -20,6 +20,7 @@ import (
 // bridge does not create a new authenticated session every time history is read.
 // Cookies remain scoped to this reader and are refreshed once on a 401 response.
 type EventLogReader struct {
+	chatID  string
 	target  bridgeTarget
 	session BridgeSession
 	// language is the Agent's language for the turns read back.
@@ -44,10 +45,15 @@ func (r *EventLogReader) dial(ctx context.Context) (*websocket.Conn, error) {
 	if err != nil {
 		return nil, err
 	}
-	url := fmt.Sprintf("ws://%s:%d/ws", r.target.host, r.target.port)
+	uri := chatURL("/ws", chatID(ctx, r.chatID))
+	url := fmt.Sprintf("ws://%s:%d%s", r.target.host, r.target.port, uri)
 	dialer := websocket.Dialer{HandshakeTimeout: 10 * time.Second}
 	for attempt := 0; ; attempt++ {
-		conn, resp, err := dialer.DialContext(ctx, url, eventLogHeaders(cookie))
+		headers := eventLogHeaders(cookie)
+		if headers != nil {
+			signChat(headers, r.target.password, http.MethodGet, uri, nil)
+		}
+		conn, resp, err := dialer.DialContext(ctx, url, headers)
 		if err == nil {
 			return conn, nil
 		}
@@ -144,7 +150,7 @@ func (r *EventLogReader) Raw(ctx context.Context) ([]json.RawMessage, string, er
 
 // fetchEventsBefore pages older history, reusing the WS login cookie.
 func (r *EventLogReader) fetchEventsBefore(ctx context.Context, before, limit int) ([]json.RawMessage, bool, error) {
-	path := fmt.Sprintf("/api/events?before=%d&limit=%d", before, limit)
+	path := chatURL(fmt.Sprintf("/api/events?before=%d&limit=%d", before, limit), chatID(ctx, r.chatID))
 	resp, err := r.session.request(ctx, r.target, http.MethodGet, path, nil)
 	if err != nil {
 		return nil, false, fmt.Errorf("acp events GET: %w", err)

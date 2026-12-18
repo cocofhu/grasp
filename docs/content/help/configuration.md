@@ -12,12 +12,11 @@ keywords: [配置, YAML, env, .env, CONFIG_PATH, Compose, SBGW_CONFIG, 生产部
 | 配置内容 | 配置入口 | 生效时机 |
 | --- | --- | --- |
 | API 账号与工具平台授权 | 「设置 → 凭据」 | Agent 运行时按绑定解析凭据；更新后按提示重开受影响的会话。 |
-| 模型、编码工具与推理参数 | 「设置 → 凭据 → 模型组」，再绑定至智能体 | 会话中切换从下一轮生效；工作流自动执行采用默认组。 |
+| 模型、编码工具与推理参数 | 「设置 → 凭据 → 模型组」，再绑定至智能体 | 会话中切换从下一轮生效。 |
 | Git 仓库、克隆授权与提交身份 | 「设置 → 仓库」 | 沙箱下次启动或恢复时解析。 |
 | 沙箱容量、空闲回收、内存与 Agent 无活动超时 | 「设置 → 常规」 | 保存后由运行时应用，各字段时机见[常规设置](/help/settings/)。 |
 | 端口、数据库、用户与网关连接 | Grasp YAML 或服务端环境变量 | 修改后重启对应服务。 |
 | 镜像、模板、CPU、内存、磁盘与网络 | 对应后端的沙箱网关 YAML | 重启网关后新建沙箱验证。 |
-| 节点指令、时限与回退次数 | 工作流画布 | 保存并发布后对新运行生效。 |
 
 Grasp 通过 `CONFIG_PATH` 指定配置文件，默认读取 `config.yaml`；沙箱网关通过 `-config` 或 `SBGW_CONFIG` 指定配置。每次部署需准备一份 Grasp 服务端配置和一份与目标后端匹配的网关配置。
 
@@ -46,7 +45,6 @@ Grasp 通过 `CONFIG_PATH` 指定配置文件，默认读取 `config.yaml`；沙
 | --- | --- |
 | `sandbox.idle_ttl_minutes`（默认 `360` 分钟） | E2B 沙箱在完整模型回合结束且队列为空后开始计时，到期后自动保存快照并回收。 |
 | `sandbox.chat_idle_timeout_seconds`（默认 `1200` 秒） | 对话回合执行期间持续无输出与无活动时，用于判定回合是否卡住。 |
-| 画布节点总时限（留空回退 `sandbox.agent_node_hard_cap_hours`，默认 `24` 小时） | 限制单个 Agent 节点的累计执行时长。 |
 | `sandbox.sandbox_create_timeout_seconds`（默认 `1200` 秒） | 等待沙箱网关报告沙箱就绪（含冷启动初始化），需与网关的初始化超时（`server.finalizeTimeoutSeconds`）配合设置。 |
 
 ## 凭据、入口与备份 {#secrets}
@@ -61,7 +59,6 @@ Grasp 通过 `CONFIG_PATH` 指定配置文件，默认读取 `config.yaml`；沙
 
 | 配置 | 默认值 | 作用 |
 | --- | --- | --- |
-| `engine.node_auto_retry_max` / `GRASP_NODE_AUTO_RETRY` | `3` | 节点遇到可重试故障时的自动重试次数 |
 | `sandbox.sandbox_max_attempts` / `sandbox.sandbox_retry_backoff_seconds`（`GRASP_SANDBOX_MAX_ATTEMPTS` / `GRASP_SANDBOX_RETRY_BACKOFF_SEC`） | `3` / `2` 秒 | 沙箱可重试故障的重试次数与退避基数 |
 | `sandbox.env` / `GRASP_SANDBOX_ENV` | 空 | 注入所有沙箱的通用环境变量（环境变量格式为 `K=V,K2=V2`）；敏感密钥请放入凭据页，切勿配置于此 |
 | `sandbox.opencode_catalog_url` / `GRASP_OPENCODE_CATALOG_URL` | `https://models.dev/api.json` | OpenCode 模型目录地址，出网受限时可指向内网镜像 |

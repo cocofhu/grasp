@@ -2,23 +2,22 @@ package handlers
 
 import (
 	"encoding/json"
-	"errors"
 	"io"
 	"net/http"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/cocofhu/grasp/internal/apperr"
 	auditapi "github.com/cocofhu/grasp/internal/audit/api"
-	"github.com/cocofhu/grasp/internal/handlers/internal/runview"
-	"github.com/cocofhu/grasp/internal/handlers/internal/workflowchat"
+	"github.com/cocofhu/grasp/internal/handlers/internal/chatsocket"
 	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/plugin"
 	projectapi "github.com/cocofhu/grasp/internal/project/api"
-	"github.com/cocofhu/grasp/internal/prompts"
 	refapi "github.com/cocofhu/grasp/internal/reference/api"
 	soloflowapi "github.com/cocofhu/grasp/internal/soloflow/api"
 	soloflowhttp "github.com/cocofhu/grasp/internal/soloflow/httpapi"
@@ -44,17 +43,6 @@ func (h *Handlers) sessionUser(c *gin.Context) (string, bool) {
 	return sess.Username, true
 }
 
-// Desktop WebSockets are outside the API group. Bind their cookie before
-// checking workflow ownership. A display name fallback cannot prove login.
-func (h *Handlers) workflowSessionUser(c *gin.Context) (string, bool) {
-	if _, bound := auth.GetSession(c); !bound && h.Auth != nil {
-		if _, ok := h.Auth.RequireSession(c); !ok {
-			return "", false
-		}
-	}
-	return h.sessionUser(c)
-}
-
 func (h *Handlers) soloReady(c *gin.Context) (string, bool) {
 	if h.Solo == nil {
 		writeError(c, apperr.New(http.StatusServiceUnavailable, apperr.SoloUnavailable, "solo unavailable", nil))
@@ -62,9 +50,6 @@ func (h *Handlers) soloReady(c *gin.Context) (string, bool) {
 	}
 	if user := c.GetString(soloEmbedUserKey); user != "" {
 		return user, true
-	}
-	if access, ok := workflowchat.From(c); ok {
-		return access.Owner, true
 	}
 	return h.sessionUser(c)
 }
@@ -205,9 +190,6 @@ func (h *Handlers) GetSoloSession(c *gin.Context) {
 		writeError(c, err)
 		return
 	}
-	if access, ok := workflowchat.From(c); ok && view != nil && c.Request.Method == http.MethodGet {
-		access.AddReplyStates(view)
-	}
 	c.JSON(http.StatusOK, view)
 }
 
@@ -236,17 +218,11 @@ func (h *Handlers) GetSoloResources(c *gin.Context) {
 		writeError(c, err)
 		return
 	}
-	access, scoped := workflowchat.From(c)
-	if scoped {
-		sb.RunID = access.Run.ID
-	}
-	artifacts := runview.SessionArtifacts(c.Request.Context(), h.Arts, c.Param("id"), sb.RunID, scoped)
+	artifacts := h.Arts.BySession(c.Request.Context(), c.Param("id"))
 	var preview *mcp.PreviewPort
 	if sb.RunID != "" && sb.Running {
 		preview = h.activePreview(sb.RunID, models.SoloNodeID)
-		if preview == nil && scoped {
-			preview = h.activePreview(sb.RunID, access.Run.SessionFlow.NodeID)
-		}
+
 	}
 	c.JSON(http.StatusOK, gin.H{"runId": sb.RunID, "artifacts": artifacts, "previewArtifact": sb.PreviewArtifact, "preview": preview})
 }
@@ -331,10 +307,6 @@ func (h *Handlers) SetSoloSessionModel(c *gin.Context) {
 
 // DeleteSoloSession handles DELETE /api/solo/sessions/:id.
 func (h *Handlers) DeleteSoloSession(c *gin.Context) {
-	if _, scoped := workflowchat.From(c); scoped {
-		writeErrorStatus(c, http.StatusConflict, prompts.NewError(prompts.SessionFlowDeleteWithRun, nil))
-		return
-	}
 	user, ok := h.soloReady(c)
 	if !ok {
 		return
@@ -348,14 +320,6 @@ func (h *Handlers) DeleteSoloSession(c *gin.Context) {
 
 // CloseSoloSession handles POST /api/solo/sessions/:id/close.
 func (h *Handlers) CloseSoloSession(c *gin.Context) {
-	if access, scoped := workflowchat.From(c); scoped && !access.Run.Status.IsTerminal() {
-		if err := h.Eng.Cancel(access.Run.ID); err != nil {
-			writeError(c, err)
-			return
-		}
-		h.GetSoloSession(c)
-		return
-	}
 	user, ok := h.soloReady(c)
 	if !ok {
 		return
@@ -537,8 +501,18 @@ func (h *Handlers) StartSoloTurn(c *gin.Context) {
 		writeError(c, apperr.New(http.StatusBadRequest, apperr.ClientMessageIDInvalid, "clientMessageId must be a UUID", nil))
 		return
 	}
-	if access, scoped := workflowchat.From(c); scoped {
-		h.workflowSoloTurn(c, access, body)
+	if body.Steer && body.ClientMessageID != "" {
+		queued, err := h.Solo.QueueTurn(c.Param("id"), user, body)
+		if err != nil {
+			writeErrorStatus(c, http.StatusConflict, err)
+			return
+		}
+		outcome, err := h.Solo.SteerQueued(c.Request.Context(), c.Param("id"), user, queued.UserMsgID)
+		if err != nil {
+			writeErrorStatus(c, http.StatusConflict, err)
+			return
+		}
+		c.JSON(http.StatusOK, soloflowapi.QueueSteered{Steer: outcome})
 		return
 	}
 	if body.Steer {
@@ -564,12 +538,7 @@ func (h *Handlers) CancelSoloTurn(c *gin.Context) {
 	if !ok {
 		return
 	}
-	if err := h.cancelSoloSessionTurn(c, c.Param("id"), user); err != nil {
-		var changed *prompts.Error
-		if errors.As(err, &changed) && changed.Key == prompts.SessionFlowVisitChanged {
-			writeErrorStatus(c, http.StatusConflict, err)
-			return
-		}
+	if err := h.Solo.Cancel(c.Param("id"), user); err != nil {
 		writeError(c, err)
 		return
 	}
@@ -660,9 +629,43 @@ func (h *Handlers) serveSoloChat(c *gin.Context, user string, socketUpgrader web
 		writeError(c, err)
 		return
 	}
-	workflowchat.Socket{
+	chatsocket.Socket{
 		Upgrader: socketUpgrader, ExpiresAt: expiresAt, SandboxID: sandboxID,
 		Tickers: &h.tickers, Events: ch, Unsubscribe: unsub, Pump: pumpChatSubscription,
-		Write: writeChatJSON, Cancel: h.soloSocketCancel(c, id, user),
+		Write: writeChatJSON, Cancel: func(string) error { return h.Solo.Cancel(id, user) },
 	}.Serve(c)
+}
+
+// SoloReceipt resolves a request ID separately from a persisted turn ID.
+func (h *Handlers) SoloReceipt(c *gin.Context) {
+	user, ok := h.soloReady(c)
+	if !ok {
+		return
+	}
+	key := c.Param("clientMessageId")
+	if key == "" || !validClientMessageID(key) {
+		writeError(c, apperr.New(http.StatusBadRequest, apperr.ClientMessageIDInvalid, "clientMessageId must be a UUID", nil))
+		return
+	}
+	receipt, err := h.Solo.MessageReceipt(c.Request.Context(), c.Param("id"), user, key)
+	if err != nil {
+		writeError(c, err)
+		return
+	}
+	c.Header("Cache-Control", "no-store")
+	c.JSON(http.StatusOK, receipt)
+}
+
+func (h *Handlers) RegisterFolders(routes gin.IRoutes) {
+	if h.Folders != nil {
+		h.Folders.Register(routes, h.sessionUser, writeError)
+	}
+}
+
+func validClientMessageID(id string) bool {
+	if id == "" {
+		return true
+	}
+	_, err := uuid.Parse(id)
+	return err == nil && len(id) <= 64
 }

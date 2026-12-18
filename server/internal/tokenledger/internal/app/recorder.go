@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/database"
-	"github.com/cocofhu/grasp/internal/tokenledger/api"
 	"github.com/rs/zerolog/log"
 	"gorm.io/gorm"
 )
@@ -23,13 +22,12 @@ const recorderName = "grasp-token-ledger"
 // database availability. Files contain accounting metadata only, never prompts
 // or credentials. SQL receipts make replay safe after an uncertain commit.
 type Recorder struct {
-	db     database.Handle
-	lookup api.RunLookup
-	dir    string
-	mu     sync.Mutex
-	stop   chan struct{}
-	done   chan struct{}
-	once   sync.Once
+	db   database.Handle
+	dir  string
+	mu   sync.Mutex
+	stop chan struct{}
+	done chan struct{}
+	once sync.Once
 	// Preserve reports in memory as a last resort when both stores fail. Such
 	// a failure is logged at Error; it cannot be made durable without storage.
 	unsaved map[string]pendingReport
@@ -44,14 +42,14 @@ func (r *Recorder) Initialize(db *gorm.DB) error {
 
 // Start installs the recorder before workers begin, replays the journal and
 // keeps retrying pending reports. dir must be on persistent storage.
-func Start(db *gorm.DB, dir string, lookup api.RunLookup) (*Recorder, error) {
+func Start(db *gorm.DB, dir string) (*Recorder, error) {
 	if strings.TrimSpace(dir) == "" {
 		return nil, errors.New("token ledger journal directory required")
 	}
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
-	r := &Recorder{dir: dir, lookup: lookup, stop: make(chan struct{}), done: make(chan struct{}), unsaved: map[string]pendingReport{}}
+	r := &Recorder{dir: dir, stop: make(chan struct{}), done: make(chan struct{}), unsaved: map[string]pendingReport{}}
 	if err := db.Use(r); err != nil {
 		return nil, err
 	}
@@ -109,7 +107,7 @@ func (r *Recorder) record(report pendingReport) {
 func (r *Recorder) commit(report pendingReport) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
-	return commitReport(r.db.For(ctx).WithContext(ctx), report, r.lookup)
+	return commitReport(r.db.For(ctx).WithContext(ctx), report)
 }
 
 func (r *Recorder) journal(path string, report pendingReport) error {

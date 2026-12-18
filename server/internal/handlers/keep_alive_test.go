@@ -44,36 +44,3 @@ func TestSoloKeepAliveEndpoint(t *testing.T) {
 		t.Fatalf("other user's session: %d %s", res.Code, res.Body)
 	}
 }
-
-func TestRunKeepAliveEndpoint(t *testing.T) {
-	hn := newHarness(t)
-	if err := hn.db.Create(&models.Run{ExecutionVersion: models.RunExecutionSession, SessionFlow: &models.RunSessionFlow{Owner: "admin"}, ID: "run-1", Status: "waiting_human"}).Error; err != nil {
-		t.Fatal(err)
-	}
-	if res := hn.do(http.MethodPut, "/api/runs/run-1/keep-alive", map[string]bool{"keepAlive": true}); res.Code != http.StatusOK {
-		t.Fatalf("enable: %d %s", res.Code, res.Body)
-	}
-	var run models.Run
-	hn.db.First(&run, "id = ?", "run-1")
-	if !run.KeepAlive {
-		t.Fatal("run keep-alive not persisted")
-	}
-	res := hn.do(http.MethodGet, "/api/runs?status=waiting_human", nil)
-	var list struct {
-		Items []struct {
-			KeepAlive bool `json:"keepAlive"`
-		} `json:"items"`
-	}
-	if res.Code != http.StatusOK || json.Unmarshal(res.Body.Bytes(), &list) != nil || len(list.Items) != 1 || !list.Items[0].KeepAlive {
-		t.Fatalf("list must expose keepAlive: %d %s", res.Code, res.Body)
-	}
-	if res := hn.do(http.MethodPut, "/api/runs/run-1/keep-alive", map[string]bool{"keepAlive": false}); res.Code != http.StatusOK {
-		t.Fatalf("disable: %d %s", res.Code, res.Body)
-	}
-	if res := hn.do(http.MethodPut, "/api/runs/run-1/keep-alive", "x"); res.Code != http.StatusBadRequest {
-		t.Fatalf("invalid body: %d %s", res.Code, res.Body)
-	}
-	if res := hn.do(http.MethodPut, "/api/runs/missing/keep-alive", map[string]bool{"keepAlive": true}); res.Code != http.StatusNotFound {
-		t.Fatalf("missing run: %d %s", res.Code, res.Body)
-	}
-}

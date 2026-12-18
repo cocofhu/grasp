@@ -103,9 +103,9 @@ async function loadSandbox(gen: number) {
   }
   const runId = props.runId
   const nodeId = props.nodeId
-  const sbx = await api.getRunNodeSandbox(runId, nodeId)
+  const sbx = await api.getSoloSession(runId)
   if (gen !== loadGen || props.runId !== runId || props.nodeId !== nodeId) return
-  applySandboxView(sbx)
+  applySandboxView(sbx.sandbox || null)
 }
 
 function onPick(payload: AppPreviewPickPayload) {
@@ -130,7 +130,7 @@ async function loadPreview(opts?: { silent?: boolean }) {
   }
   try {
     const [r] = await Promise.all([
-      api.nodePreview(props.runId, props.nodeId, { signal: loadAbort.signal }),
+      api.sessionPreview(props.runId, { signal: loadAbort.signal }),
       loadSandbox(gen),
     ])
     if (gen !== loadGen) return

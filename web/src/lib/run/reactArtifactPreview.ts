@@ -1,22 +1,10 @@
-import type { Artifact, Run, WFNode } from '@/lib/shared/types'
-import { schemaByName } from '@/lib/workflow/agentCapabilities'
-import {
-  findGraphNode,
-  isClarifyNode,
-  isPreviewNode,
-  type CapsNode,
-} from '@/lib/shared/clarifyInteractive'
-
-const NODE_COMPLETE_ARTIFACT = 'node_complete.json'
+import type { Artifact } from '@/lib/shared/types'
 const FEEDBACK_INDEX_NAME = 'feedback_index.json'
 const FEEDBACK_PREFIX = 'feedback.'
-const RUN_ERROR_ARTIFACT = 'run_error.json'
 const PREVIEW_ANNOTATIONS_ARTIFACT = 'preview_annotations.json'
 
 const BOOKKEEPING_EXACT_NAMES = new Set([
-  NODE_COMPLETE_ARTIFACT,
   FEEDBACK_INDEX_NAME,
-  RUN_ERROR_ARTIFACT,
   PREVIEW_ANNOTATIONS_ARTIFACT,
 ])
 
@@ -58,7 +46,7 @@ export function isHistoricalStageArtifact(artifact: Partial<Pick<Artifact, 'id'>
 }
 
 function visualProductPageName(): string {
-  return schemaByName('page')?.artifactName || 'page.html'
+  return 'page.html'
 }
 
 /** Physical copy written by finalizeVisual: `{nodeId}.page.html`. */
@@ -131,8 +119,6 @@ export function buildArtifactVersionChoices(
  */
 export function expandStageArtifacts(
   artifacts: Artifact[],
-  _run?: Run | null,
-  _node?: WFNode | null,
 ): Artifact[] {
   const list = artifacts.filter((a) => !isHistoricalStageArtifact(a))
   const page = list.find((a) => a.name === visualProductPageName())
@@ -158,20 +144,9 @@ export function isFeedbackArtifactName(name: string | null | undefined): boolean
   return isFeedbackStageArtifactName(gridArtifactBaseName(n))
 }
 
-function isHumanGateBodySnapshot(
-  name: string,
-  run?: Run | null,
-): boolean {
-  if (!name.endsWith('.md') || !run?.nodes?.length) return false
-  const nodeId = name.slice(0, -'.md'.length)
-  if (!nodeId) return false
-  return run.nodes.some((n) => n.id === nodeId && n.type === 'human_gate')
-}
-
-/** Platform bookkeeping — hidden from the workflow grid. Everything else stays. */
+/** Platform bookkeeping — hidden from the artifact grid. Everything else stays. */
 export function isBookkeepingArtifact(
   artifact: Pick<Artifact, 'name' | 'nodeId'> | null | undefined,
-  run?: Run | null,
 ): boolean {
   if (!artifact) return false
   const name = String(artifact.name || '').trim()
@@ -179,25 +154,23 @@ export function isBookkeepingArtifact(
   const base = gridArtifactBaseName(name)
   if (BOOKKEEPING_EXACT_NAMES.has(base) || isFeedbackStageArtifactName(base)) return true
   if (parseVisualNodePageName(base)) return true
-  if (isHumanGateBodySnapshot(base, run)) return true
   return false
 }
 
-/** Workflow-grid subset; preview tabs / pins still use the unfiltered stage list. */
-export function filterStageGridArtifacts(artifacts: Artifact[], run?: Run | null): Artifact[] {
-  return artifacts.filter((a) => !isBookkeepingArtifact(a, run))
+/** Artifact grid subset; preview tabs / pins still use the unfiltered stage list. */
+export function filterStageGridArtifacts(artifacts: Artifact[]): Artifact[] {
+  return artifacts.filter((a) => !isBookkeepingArtifact(a))
 }
 
 /**
  * Grid cards: known products, plus the effective pin so a closed auto-pin
- * (e.g. react demo HTML) remains reopenable from the workflow grid.
+ * (e.g. react demo HTML) remains reopenable from the artifact grid.
  */
 export function stageGridArtifactsWithPin(
   artifacts: Artifact[],
-  run?: Run | null,
   pin?: string | null,
 ): Artifact[] {
-  const filtered = filterStageGridArtifacts(artifacts, run)
+  const filtered = filterStageGridArtifacts(artifacts)
   const name = String(pin || '').trim()
   if (!name || filtered.some((a) => a.name === name)) return filtered
   const pinned = artifacts.find((a) => a.name === name)
@@ -266,56 +239,9 @@ export function findArtifactByName(artifacts: Artifact[], name: string | null | 
   return artifacts.find((a) => a.name === n) || null
 }
 
-const VISUAL_LIVE_PAGE = visualProductPageName()
-
-/** HTML kind, or .html/.htm name (runtime.artifactKind). History cards excluded by name. */
-function isHtmlStageArtifact(artifact: Pick<Artifact, 'kind' | 'name'> | null | undefined): boolean {
-  if (!artifact) return false
-  if (artifact.kind === 'html') return true
-  const n = String(artifact.name || '').toLowerCase()
-  return n.endsWith('.html') || n.endsWith('.htm')
-}
-
-function isIterSnapshotName(name: string | null | undefined): boolean {
-  return String(name || '').includes('#iter-')
-}
-
-function artifactTimeMs(a: Pick<Artifact, 'updatedAt' | 'createdAt'>): number {
-  const t = Date.parse(String(a.updatedAt || a.createdAt || ''))
-  return Number.isFinite(t) ? t : 0
-}
-
-/** Clarify fallback: newest own-node live HTML. Empty nodeId → no guess (avoid upstream page.html). */
-export function latestOwnNodeHtmlName(artifacts: Artifact[], nodeId?: string | null): string {
-  const own = String(nodeId || '').trim()
-  if (!own) return ''
-  const candidates = artifacts.filter((a) => {
-    if (!isOwnNodeArtifact(a, own)) return false
-    if (isHistoricalStageArtifact(a)) return false
-    if (isIterSnapshotName(a.name)) return false
-    return isHtmlStageArtifact(a)
-  })
-  if (!candidates.length) return ''
-  candidates.sort((a, b) => {
-    const dt = artifactTimeMs(b) - artifactTimeMs(a)
-    if (dt !== 0) return dt
-    return artifactRevision(b) - artifactRevision(a)
-  })
-  return String(candidates[0]?.name || '').trim()
-}
-
-/**
- * Effective default pin for Inbox / RunClarify / RunReview:
- * 1. previewArtifact if the name is already on the stage
- * 2. clarify → newest own-node HTML
- * 3. writes the page schema → live page.html only (never {node}.page.html or #iter- snapshots)
- * 4. else empty (stay on workflow grid)
- */
 export function resolveEffectivePreviewPin(opts: {
   previewArtifact?: string | null
   artifacts: Artifact[]
-  node?: CapsNode
-  nodeId?: string | null
 }): string {
   const artifacts = opts.artifacts || []
   const names = artifacts.map((a) => a.name)
@@ -323,61 +249,13 @@ export function resolveEffectivePreviewPin(opts: {
   if (pin) {
     return names.includes(pin) ? pin : ''
   }
-  if (isClarifyNode(opts.node)) {
-    return latestOwnNodeHtmlName(artifacts, opts.nodeId)
-  }
-  if (opts.node?.type === 'agent' && writesPage(opts.node)) {
-    const live = artifacts.find(
-      (a) => a.name === VISUAL_LIVE_PAGE && isOwnNodeArtifact(a, opts.nodeId) && !isHistoricalStageArtifact(a),
-    )
-    return live ? VISUAL_LIVE_PAGE : ''
-  }
   return ''
 }
 
-function writesPage(node: CapsNode): boolean {
-  return !!node?.caps?.writes?.some((w) => w.schema === 'page')
+function isHtmlStageArtifact(artifact: Pick<Artifact, 'kind' | 'name'>) {
+  return artifact.kind === 'html' || /\.html?$/i.test(artifact.name)
 }
 
-/** Auto Agents with set_preview expose the remote app tab. Clarification waits for registration. */
-export function isAppPreviewRemoteNode(node: CapsNode): boolean {
-  return node?.caps?.interaction === 'auto' && isPreviewNode(node)
-}
-
-/** Clarify only upgrades to app after set_preview registers a port/URL. */
-export function clarifyStageRemoteKind(hasRegisteredPreview: boolean): ReactStageRemoteKind {
-  return hasRegisteredPreview ? 'app' : 'off'
-}
-
-export function inboxStageRemoteKind(opts: {
-  appPreview: boolean
-  run?: Run | null
-  nodeId?: string | null
-  /** When the active node is a clarify Agent: true once set_preview has registered a preview. */
-  hasRegisteredPreview?: boolean
-}): ReactStageRemoteKind {
-  if (opts.appPreview) return 'app'
-  const n = findGraphNode(opts.run?.nodes, opts.nodeId)
-  if (isAppPreviewRemoteNode(n)) return 'app'
-  if (isClarifyNode(n)) {
-    // A clarify Agent that may register a preview must not default to sandbox without one.
-    return isPreviewNode(n) ? clarifyStageRemoteKind(!!opts.hasRegisteredPreview) : 'sandbox'
-  }
-  return 'off'
-}
-
-export function applyPreviewArtifactName(current: Run, nodeId: string, name: string): Run {
-  const n = String(name || '').trim()
-  if (!n || !nodeId) return current
-  const byNode = { ...(current.clarifyByNode || {}) }
-  const fromClarify = current.clarify?.nodeId === nodeId ? current.clarify : undefined
-  const cur = byNode[nodeId] || fromClarify
-  if (cur) byNode[nodeId] = { ...cur, previewArtifact: n }
-  const clarify = fromClarify ? { ...fromClarify, previewArtifact: n } : current.clarify
-  return { ...current, clarifyByNode: byNode, clarify }
-}
-
-/** Open/focus the pinned tab when the pin changes or the named artifact first appears. */
 export function shouldActivatePinnedPreview(
   pin: string,
   names: string[],
@@ -395,89 +273,6 @@ export function shouldActivatePinnedPreview(
 export function artifactFingerprint(a: Artifact | null | undefined): string {
   if (!a) return ''
   return `${a.id}:${a.updatedAt || ''}:${a.revision ?? ''}:${a.sizeBytes}:${a.content?.length ?? ''}`
-}
-
-/** Clarify stages auto-pin visible own-node artifacts on create/update. */
-export function isAutoPinStageNode(node: CapsNode): boolean {
-  return isClarifyNode(node)
-}
-
-/**
- * User-reviewable stage artifacts: drop process files, feedback, historical
- * mirrors, and same-preview visual_{node}.page.html aliases.
- */
-export function isVisibleAutoPinArtifact(
-  artifact: Pick<Artifact, 'name' | 'id' | 'nodeId'> | null | undefined,
-  artifacts: Pick<Artifact, 'name' | 'nodeId'>[] = [],
-  run?: Run | null,
-): boolean {
-  if (!artifact) return false
-  const name = String(artifact.name || '').trim()
-  if (!name) return false
-  if (isBookkeepingArtifact(artifact, run)) return false
-  if (isHistoricalStageArtifact(artifact)) return false
-  if (isIterSnapshotName(name)) return false
-  if (isSamePreviewVisualCopy(artifact, artifacts)) return false
-  return true
-}
-
-/** Visible products shown on the clarify workflow grid (incl. custom names). */
-export function filterVisibleStageArtifacts(artifacts: Artifact[], run?: Run | null): Artifact[] {
-  return artifacts.filter((a) => isVisibleAutoPinArtifact(a, artifacts, run))
-}
-
-/**
- * Grid cards for the current stage node.
- * Clarify: every visible product (so custom HTML stays reopenable).
- * Other nodes: known contract products + effective pin.
- */
-export function stageGridArtifactsForNode(
-  artifacts: Artifact[],
-  run?: Run | null,
-  pin?: string | null,
-  node?: CapsNode,
-): Artifact[] {
-  if (isAutoPinStageNode(node)) {
-    return filterVisibleStageArtifacts(artifacts, run)
-  }
-  return stageGridArtifactsWithPin(artifacts, run, pin)
-}
-
-export type ArtifactFingerprintMap = Record<string, string>
-
-export function buildArtifactFingerprintMap(
-  artifacts: Pick<Artifact, 'name' | 'id' | 'updatedAt' | 'revision' | 'sizeBytes' | 'content'>[],
-): ArtifactFingerprintMap {
-  const out: ArtifactFingerprintMap = {}
-  for (const a of artifacts) {
-    const name = String(a.name || '').trim()
-    if (!name) continue
-    out[name] = artifactFingerprint(a as Artifact)
-  }
-  return out
-}
-
-type ArtifactFingerprintDiff = {
-  created: string[]
-  updated: string[]
-}
-
-/** Diff name→fingerprint maps; created = first seen, updated = fingerprint changed. */
-export function diffArtifactFingerprints(
-  prev: ArtifactFingerprintMap | null | undefined,
-  next: ArtifactFingerprintMap,
-): ArtifactFingerprintDiff {
-  const created: string[] = []
-  const updated: string[] = []
-  if (!prev) return { created, updated }
-  for (const [name, fp] of Object.entries(next)) {
-    if (!(name in prev)) {
-      created.push(name)
-      continue
-    }
-    if (prev[name] !== fp) updated.push(name)
-  }
-  return { created, updated }
 }
 
 export type StageTabUnreadKind = 'new' | 'updated'

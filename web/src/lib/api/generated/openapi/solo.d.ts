@@ -15,7 +15,7 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** Read usage and linked workflow runs for an owned Solo session */
+        /** Read usage for an owned Solo session */
         get: operations["getSoloTaskInfo"];
         put?: never;
         post?: never;
@@ -35,7 +35,7 @@ export interface paths {
         /** List owned Solo sessions and sandbox capacity */
         get: operations["listSoloSessions"];
         put?: never;
-        /** Start a Solo session */
+        /** Create an empty session without sending a message */
         post: operations["createSoloSession"];
         delete?: never;
         options?: never;
@@ -212,7 +212,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Usage across the session's sandboxes, including completeness and known costs, and linked workflow runs. */
+            /** @description Usage across the session's sandboxes, including completeness and known costs. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -316,13 +316,9 @@ export interface operations {
                 "application/json": {
                     agentName?: string;
                     title?: string;
-                    text?: string;
-                    repos?: {
-                        projectId?: string;
-                        branch?: string;
-                    }[] | null;
-                    images?: components["schemas"]["SoloSubmitImage"][] | null;
-                    references?: components["schemas"]["SoloSubmitReference"][] | null;
+                    folderId?: string;
+                    spaceId?: string;
+                    requestId?: string;
                     initialModelId?: string;
                     initialConfigurationId?: string;
                     reasoningEffort?: string;
@@ -702,7 +698,7 @@ export interface operations {
                         runId: string;
                         artifacts: components["schemas"]["ArtifactListItem"][] | null;
                         previewArtifact: string;
-                        preview: components["schemas"]["RunNodePreview"];
+                        preview: components["schemas"]["SessionPreview"];
                     };
                 };
             };

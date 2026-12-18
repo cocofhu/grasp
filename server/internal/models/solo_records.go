@@ -20,13 +20,19 @@ type (
 // SoloSession is a direct CLI chat with one Agent. Its sandbox follows the
 // shared idle-recovery policy; saved environments wake before the next turn.
 type SoloSession struct {
-	ID        string `gorm:"primaryKey" json:"id"`
-	UserID    string `gorm:"index" json:"userId"`
-	Title     string `json:"title"`
-	AgentName string `gorm:"index" json:"agentName"`
-	// RunID is set only for workflow sessions. The unique index allows a
-	// single session per run while personal sessions retain a NULL association.
-	RunID *string `gorm:"size:191;uniqueIndex" json:"-"`
+	FolderID        string `gorm:"size:64;index" json:"folderId"`
+	SpaceID         string `gorm:"size:64;index" json:"spaceId"`
+	SourceSessionID string `json:"sourceSessionId,omitempty"`
+	// A sandbox is shared, but every conversation owns its bridge and grants.
+	ChatID          string `gorm:"size:64" json:"-"`
+	ToolToken       string `json:"-"`
+	WorkDir         string `json:"-"`
+	PreviewArtifact string `json:"-"`
+	CreateDigest    string `json:"-"`
+	ID              string `gorm:"primaryKey" json:"id"`
+	UserID          string `gorm:"index" json:"userId"`
+	Title           string `json:"title"`
+	AgentName       string `gorm:"index" json:"agentName"`
 	// AgentLanguage pins the Agent language when the session is created.
 	AgentLanguage string `json:"agentLanguage"`
 	// InitialModelID is the model chosen for this session's first chat.
@@ -55,15 +61,6 @@ type SoloSession struct {
 	AppliedServiceTier     string `json:"-"`
 	// ModelNotice is a stable error code shown after a switch is rolled back.
 	ModelNotice apperr.Code `json:"modelNotice,omitempty"`
-	// ModelContextPending survives a cancelled switch after the coding tool was
-	// restarted, so the next turn still receives the existing task history.
-	ModelContextPending bool `json:"-"`
-	// ResumeContextPending restores dialogue context after a cold start while
-	// accurately retaining the workspace and uncommitted changes.
-	ResumeContextPending bool `json:"-"`
-	// SessionContextPending restores dialogue context after the coding tool
-	// replaced its native session in an otherwise unchanged sandbox.
-	SessionContextPending bool `json:"-"`
 	// ContextID changes on /new. Empty denotes the original conversation.
 	ContextID string `json:"-"`
 	// ContextResetPending asks the next turn to open a fresh native session.
@@ -83,14 +80,11 @@ type SoloSession struct {
 	// (platform | agent | project | credential | system). Values are never stored.
 	EnvSources map[string]string `gorm:"serializer:json" json:"-"`
 	// Restarts counts sandbox re-creations.
-	Restarts int `json:"restarts"`
-	// NeedsPreamble is set on restart: the CLI session was lost, so the next
-	// prompt carries a summary of the persisted history.
-	NeedsPreamble bool       `json:"-"`
-	LastActiveAt  *time.Time `json:"lastActiveAt,omitempty"`
-	ClosedAt      *time.Time `json:"closedAt,omitempty"`
-	CreatedAt     time.Time  `json:"createdAt"`
-	UpdatedAt     time.Time  `json:"updatedAt"`
+	Restarts     int        `json:"restarts"`
+	LastActiveAt *time.Time `json:"lastActiveAt,omitempty"`
+	ClosedAt     *time.Time `json:"closedAt,omitempty"`
+	CreatedAt    time.Time  `json:"createdAt"`
+	UpdatedAt    time.Time  `json:"updatedAt"`
 }
 
 // Language is the session's pinned Agent language, defaulting older sessions

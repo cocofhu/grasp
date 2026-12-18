@@ -41,7 +41,7 @@ export const agentsClient = {
       modelConfigurationId: string
       language?: string
       region?: string
-      /** Registers this repository with its credential and commit author, bound to the default workflow. */
+      /** Registers this repository with its credential and commit author, for use in folders. */
       repoUrl?: string
       repoBranch?: string
       repoCredentialId?: string
@@ -75,7 +75,7 @@ export const agentsClient = {
       body: JSON.stringify({ ...agent, reason: opts?.reason }),
     }),
   renameAgent: (name: string, newName: string) =>
-    req<Agent & { updatedWorkflowCount?: number }>(`/agents/${encodeURIComponent(name)}/rename`, {
+    req<Agent>(`/agents/${encodeURIComponent(name)}/rename`, {
       method: 'POST',
       body: JSON.stringify({ name: newName }),
     }),

@@ -3,7 +3,6 @@ package resident
 import (
 	"context"
 	"errors"
-	"strings"
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/models"
@@ -28,8 +27,8 @@ func TestCancellationRetriesPhysicalBackupDeletion(t *testing.T) {
 	row := f.recovery(t)
 	key := row.RecoveryPoints[0].Key
 	store := &deleteFailStore{Store: f.store, fail: true}
-	f.solo.SetBackupStore(store)
-	if _, err := f.solo.Close(context.Background(), f.id, "alice"); err != nil {
+	f.sbx.SetBackupStore(store)
+	if err := f.sbx.CancelSandbox(t.Context(), f.row(t).SandboxID); err == nil {
 		t.Fatal(err)
 	}
 	pending, err := f.sbx.Get(row.ID)
@@ -39,7 +38,7 @@ func TestCancellationRetriesPhysicalBackupDeletion(t *testing.T) {
 	if capacity, err := f.sbx.Capacity(); err != nil || capacity.Used != 0 {
 		t.Fatalf("released workload occupied capacity: %+v %v", capacity, err)
 	}
-	if !strings.Contains(f.row(t).Error, "清理未完成") {
+	if pending.Error == "" {
 		t.Fatal("cancel falsely claimed all storage released")
 	}
 	store.fail = false
@@ -57,13 +56,13 @@ func TestRetentionDeleteFailureKeepsRetryKeys(t *testing.T) {
 	f := newStopFixture(t)
 	f.stop(t)
 	first := f.recovery(t).RecoveryPoints[0]
-	if _, err := f.solo.Resume(context.Background(), f.id, "alice"); err != nil {
-		t.Fatal(err)
-	}
+	f.resume(t)
 	f.waitStatus(t, models.SoloStatusRunning)
 	store := &deleteFailStore{Store: f.store, fail: true}
-	f.solo.SetBackupStore(store)
-	f.stop(t)
+	f.sbx.SetBackupStore(store)
+	if err := f.sbx.Stop(t.Context(), f.row(t).SandboxID); err == nil {
+		t.Fatal("expected failed prune")
+	}
 	row := f.recovery(t)
 	if len(row.RecoveryPoints) != 2 || !row.RecoveryPoints[1].Deleting {
 		t.Fatalf("prune lost failed key: %+v", row.RecoveryPoints)

@@ -8,9 +8,7 @@ export const settingsNavItems: SettingsNavItem[] = [
   { to: '/sandboxes', icon: 'terminal', labelKey: 'nav.sandboxes' },
   { to: '/settings/projects', icon: 'git', labelKey: 'nav.projects' },
   { to: '/settings/credentials', icon: 'key', labelKey: 'nav.credentials' },
-  { to: '/runs', icon: 'runs', labelKey: 'nav.runs', groupKey: 'nav.groupWorkspaceTools' },
-  { to: '/workflows', icon: 'workflow', labelKey: 'nav.workflows' },
-  { to: '/artifacts', icon: 'artifact', labelKey: 'nav.artifacts' },
+  { to: '/artifacts', icon: 'artifact', labelKey: 'nav.artifacts', groupKey: 'nav.groupWorkspaceTools' },
   { to: '/notifications', icon: 'bell', labelKey: 'nav.notifications', groupKey: 'nav.groupActivity' },
   { to: '/settings/audit', icon: 'history', labelKey: 'nav.audit' },
 ]

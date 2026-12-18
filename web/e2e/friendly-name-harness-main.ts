@@ -34,7 +34,7 @@ const notesArt: Artifact = {
   kind: 'json',
   nodeId: 'react',
   runId: 'run-friendly-e2e',
-  workflowName: 'wf',
+
   sizeBytes: 12,
   createdAt: '2026-09-09T00:00:00Z',
 }
@@ -45,7 +45,7 @@ const clarifiedArt: Artifact = {
   kind: 'json',
   nodeId: 'react',
   runId: 'run-friendly-e2e',
-  workflowName: 'wf',
+
   sizeBytes: 100,
   createdAt: '2026-09-09T00:00:00Z',
 }
@@ -56,7 +56,7 @@ const planArt: Artifact = {
   kind: 'json',
   nodeId: 'approve',
   runId: 'run-friendly-e2e',
-  workflowName: 'wf',
+
   sizeBytes: 32,
   createdAt: '2026-09-09T00:00:00Z',
 }

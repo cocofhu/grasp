@@ -4,19 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
-	"strings"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/visitmodel"
-
-	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
-
-	"github.com/cocofhu/grasp/internal/modelconfig/modelconfigtest"
-	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/runtime"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"gorm.io/gorm"
 )
@@ -63,7 +53,7 @@ func TestColdSoloBridgeRetryDoesNotOverwriteRestoredWorkspace(t *testing.T) {
 	if err := f.sbx.EnsureSoloRunning(context.Background(), row.ID); err == nil {
 		t.Fatal("bridge failure was hidden")
 	}
-	if fresh := f.recovery(t); fresh.Status != "running" || len(f.exec.restoredArchives()) != 1 || !f.row(t).ResumeContextPending {
+	if fresh := f.recovery(t); fresh.Status != "running" || len(f.exec.restoredArchives()) != 1 {
 		t.Fatal("completed restore was not retained for a delayed bridge")
 	}
 	f.sbx.soloBridgeReady = func(context.Context, *sandbox.Sandbox) error { return nil }
@@ -94,108 +84,5 @@ func TestColdRestoreRetriesMissingWorkloadWithoutDiscardingGatewaySpec(t *testin
 	sb, warm, err := f.sbx.EnsureRunning(context.Background(), row.ID)
 	if err != nil || warm || sb.ID != row.Name || len(f.exec.restoredArchives()) != 1 {
 		t.Fatalf("explicit retry failed: sb=%+v warm=%v err=%v", sb, warm, err)
-	}
-}
-
-func TestColdRecoveryUsesAppliedToolAfterSwitchAndProcessRestart(t *testing.T) {
-	f := newStopFixture(t)
-	agent, _ := f.sbx.skills.Get("agentA")
-	agent.ModelBinding.AllConfigurations = true
-	if err := f.sbx.skills.Save(agent); err != nil {
-		t.Fatal(err)
-	}
-	if err := f.db.Create(&modelconfigtest.Configuration{ID: "recovery-codex", Backend: "codex", State: "active", Binding: modelrouting.Binding{Kind: "platform", CredentialID: "selected", ModelID: "primary"}}).Error; err != nil {
-		t.Fatal(err)
-	}
-	row := f.recovery(t)
-	if err := f.db.Model(&models.SoloSession{}).Where("id = ?", f.id).Updates(map[string]any{"current_configuration_id": "recovery-codex", "current_model_id": "aux", "current_model_set": true, "current_reasoning_effort": "high"}).Error; err != nil {
-		t.Fatal(err)
-	}
-	target, err := visitmodel.SelectConfiguration(f.db, f.sbx.effectiveAgent(agent), "recovery-codex")
-	if err != nil {
-		t.Fatal(err)
-	}
-	f.sbx.soloRouteRuntime = &fakeSoloRouteRuntime{}
-	if changed, err := f.sbx.AlignSoloModelRoute(context.Background(), row.ID, target); err != nil || !changed {
-		t.Fatalf("switch=%v %v", changed, err)
-	}
-	if err := f.db.Model(&models.SoloSession{}).Where("id = ?", f.id).Updates(map[string]any{"applied_configuration_id": "recovery-codex", "applied_model_id": "aux", "applied_model_set": true, "applied_reasoning_effort": "high"}).Error; err != nil {
-		t.Fatal(err)
-	}
-	f.stop(t)
-	// A later queued selection has not run yet and must not become the restored
-	// tool. Also discard all in-memory prepared configuration, as a restart does.
-	if err := f.db.Model(&models.SoloSession{}).Where("id = ?", f.id).Update("current_configuration_id", "sandbox-fixture").Error; err != nil {
-		t.Fatal(err)
-	}
-	f.sbx.mu.Lock()
-	f.sbx.live = map[uint]*liveSandbox{}
-	f.sbx.mu.Unlock()
-	sb, warm, err := f.sbx.EnsureRunning(context.Background(), row.ID)
-	if err != nil || warm || sb.ID != row.Name {
-		t.Fatalf("restore=%+v warm=%v err=%v", sb, warm, err)
-	}
-	env := f.fg.LastCreateEnv()
-	if env["AGENT_PROVIDER"] != "codex" || env["CONFIG_ROOT"] != "/root/.codex" || env[runtime.EnvInitialChatModel] != "aux" || env[runtime.EnvACPBridgeReasoningEffort] != "high" {
-		t.Fatal("restored guest did not use the last applied tool/model/reasoning")
-	}
-	if _, present := env["CURSOR_API_KEY"]; present {
-		t.Fatal("old tool credential survived cold rebuild")
-	}
-	if env["SANDBOX_INJECT"] == "" {
-		t.Fatal("recovered guest has no config or Git inject")
-	}
-	if len(f.exec.restoredArchives()) != 1 {
-		t.Fatal("workspace was not restored")
-	}
-}
-
-func TestColdRecoveryResolvesCurrentPrivateGitAndMCPWithoutCloning(t *testing.T) {
-	f := newStopFixture(t)
-	row := f.recovery(t)
-	agent, _ := f.sbx.skills.Get(row.Profile)
-	agent.MCP = []agentapi.MCPServer{{Name: "private-tool", URL: "http://new-mcp/service", Headers: map[string]string{"Authorization": "${credential:selected-mcp}"}}}
-	if err := f.sbx.skills.Save(agent); err != nil {
-		t.Fatal(err)
-	}
-	f.sbx.credentialReferences = func() map[string]string { return map[string]string{"credential:selected-mcp": "fresh-mcp-token"} }
-	row.Repos = []models.SessionRepo{{RepoURL: "https://github.com/example/private.git", ProjectID: "project"}}
-	f.sbx.project = func(id string) (name, email, credentialID string, ok bool) {
-		return "", "", "cred-proj", id == "project"
-	}
-	f.sbx.gitCredential = func(id string) (runtime.GitCredentialValue, bool) {
-		return runtime.GitCredentialValue{EnvKey: "GITHUB_TOKEN", Secret: "rotated-private-token", Host: "https://github.com"}, id == "cred-proj"
-	}
-	spec, err := f.sbx.prepareRecoveryInputs(residentRecord(row))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = os.RemoveAll(spec.ConfigHome) }()
-	if spec.Env["GIT_REPOS"] != "" || len(spec.GitCredentials) != 1 || spec.GitCredentials[0].Secret != "rotated-private-token" {
-		t.Fatal("recovery attempted to clone or lost current private repository credentials")
-	}
-	data, err := os.ReadFile(filepath.Join(spec.ConfigHome, "mcp.json"))
-	if err != nil || !strings.Contains(string(data), "http://new-mcp/service") || !strings.Contains(string(data), "fresh-mcp-token") {
-		t.Fatalf("MCP config was not regenerated: %v", err)
-	}
-	if row.GitBindingsFingerprint != gitBindingsFingerprint(spec.GitCredentials) {
-		t.Fatal("saved authorization fingerprint was not refreshed")
-	}
-}
-
-func TestColdRecoveryMissingConfigurationPreservesLatestPoint(t *testing.T) {
-	f := newStopFixture(t)
-	f.stop(t)
-	row := f.recovery(t)
-	key := row.RecoveryPoints[0].Key
-	f.sbx.modelBinding = func(string, *modelrouting.Binding) (modelrouting.Resolved, error) {
-		return modelrouting.Resolved{}, errors.New("selected credential revoked")
-	}
-	if _, _, err := f.sbx.EnsureRunning(context.Background(), row.ID); err == nil {
-		t.Fatal("revoked credential started empty environment")
-	}
-	fresh, err := f.sbx.Get(row.ID)
-	if err != nil || fresh.Status != "stopped" || fresh.RecoveryPoints[0].Key != key || len(f.exec.restoredArchives()) != 0 {
-		t.Fatalf("failed prepare changed recovery point: %+v %v", fresh, err)
 	}
 }

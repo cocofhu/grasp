@@ -15,7 +15,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Configure the built-in Agents and publish the default workflow */
+        /** Configure the built-in Agents */
         post: operations["bootstrapOnboarding"];
         delete?: never;
         options?: never;
@@ -95,7 +95,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The default workflow and its Agents are available. */
+            /** @description The default Agents are available. */
             200: {
                 headers: {
                     [name: string]: unknown;

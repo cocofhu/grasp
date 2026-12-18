@@ -7,16 +7,11 @@ import (
 	previewtest "github.com/cocofhu/grasp/internal/preview/previewtest"
 
 	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/internal/models"
 )
 
 func TestIssueServiceCRUD(t *testing.T) {
 	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "issue.db"))
 	if err != nil {
-		t.Fatal(err)
-	}
-	run := models.Run{ID: "run-1", WorkflowID: "wf-1", WorkflowName: "Demo", Status: "running"}
-	if err := db.Create(&run).Error; err != nil {
 		t.Fatal(err)
 	}
 	svc := previewtest.NewIssues(db, nil)
@@ -25,7 +20,7 @@ func TestIssueServiceCRUD(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
-	if iss.ID == "" || iss.WorkflowID != "wf-1" || iss.Status != "open" {
+	if iss.ID == "" || iss.RunID != "run-1" || iss.Status != "open" {
 		t.Fatalf("issue = %+v", iss)
 	}
 	list := svc.ListByRunNode("run-1", "preview")

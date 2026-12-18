@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/mcp/mcptest"
-	"github.com/cocofhu/grasp/internal/models"
 )
 
 type mcpHTTPClient struct {
@@ -27,7 +26,7 @@ func newMCPHTTPClient(t *testing.T, srv *httptest.Server, runID, token string) *
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	t.Cleanup(cancel)
-	c := &mcpHTTPClient{t: t, ctx: ctx, http: srv.Client(), url: srv.URL + "/mcp/runs/" + runID, token: token}
+	c := &mcpHTTPClient{t: t, ctx: ctx, http: srv.Client(), url: srv.URL + "/mcp/sessions/" + runID, token: token}
 	resp := c.request(http.MethodPost, `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}`, "")
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
@@ -135,34 +134,34 @@ func expectToolsChanged(t *testing.T, scan *bufio.Scanner) {
 	t.Fatalf("SSE ended before notification: %v", scan.Err())
 }
 
-func TestMCPStreamRefreshesCachedPhase1Tools(t *testing.T) {
+func TestMCPStreamRefreshesCachedUngrantedTools(t *testing.T) {
 	h := newHarness(t)
 	token := mcptest.Grant(h.host, "run-stream")
-	h.host.SetActiveNode("run-stream", "clarify", &models.AgentCapabilities{Interaction: models.InteractionClarify}, "")
+	h.host.SetActiveNode("run-stream", "solo", nil, "")
 	srv := httptest.NewServer(h.r)
 	defer srv.Close()
 	c := newMCPHTTPClient(t, srv, "run-stream", token)
 	cached := c.tools()
-	if cached["node_complete"] {
-		t.Fatal("Phase1 must hide node_complete")
+	if cached["ask_question"] {
+		t.Fatal("Ungranted must hide ask_question")
 	}
 	_, scan := c.listen()
-	h.host.SetOutcomeAllowed("run-stream", true)
+	h.host.SetActiveNode("run-stream", "solo", testClarifyCaps, "")
 	expectToolsChanged(t, scan)
 	// The simulated client only refreshes its cache in response to the SSE
 	// notification, then permits the tool call through that refreshed cache.
 	cached = c.tools()
-	if !cached["node_complete"] {
-		t.Fatal("notification did not lead to Phase2 tool discovery")
+	if !cached["ask_question"] {
+		t.Fatal("notification did not lead to Granted tool discovery")
 	}
-	call := `{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"node_complete","arguments":{"status":"success","summary":"confirmed"}}}`
-	if out := c.rpc(call); out["isError"] == true || !h.host.HasOutcome("run-stream", "clarify") {
-		t.Fatalf("Phase2 tool call failed: %v", out)
+	call := `{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"ask_question","arguments":{"questions":[{"prompt":"Continue?"}]}}}`
+	if out := c.rpc(call); out["isError"] == true {
+		t.Fatalf("Granted tool call failed: %v", out)
 	}
-	h.host.SetOutcomeAllowed("run-stream", false)
+	h.host.SetActiveNode("run-stream", "solo", nil, "")
 	expectToolsChanged(t, scan)
-	if c.tools()["node_complete"] || c.rpc(call)["isError"] != true {
-		t.Fatal("revoking Phase2 must hide and reject node_complete")
+	if c.tools()["ask_question"] || c.rpc(call)["isError"] != true {
+		t.Fatal("revoking Granted must hide and reject ask_question")
 	}
 	mcptest.End(h.host, "run-stream")
 	if scan.Scan() {
@@ -187,7 +186,7 @@ func TestMCPStreamSessionsReconnectAndDelete(t *testing.T) {
 	}
 	_, other := b.listen()
 
-	h.host.SetOutcomeAllowed("run-stream", true)
+	h.host.SetActiveNode("run-stream", "solo", testClarifyCaps, "")
 	expectToolsChanged(t, current)
 	expectToolsChanged(t, other)
 	resp := a.request(http.MethodDelete, "", "")
@@ -202,13 +201,13 @@ func TestMCPStreamSessionsReconnectAndDelete(t *testing.T) {
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("reused session ID should be re-adopted, got %d", resp.StatusCode)
 	}
-	h.host.SetOutcomeAllowed("run-stream", false)
+	h.host.SetActiveNode("run-stream", "solo", nil, "")
 	expectToolsChanged(t, other)
 	// Disconnect B, change the surface offline, and reconnect. The new GET
 	// must invalidate even though no stream existed when the change occurred.
 	resp = b.request(http.MethodGet, "", "text/event-stream")
 	_ = resp.Body.Close()
-	h.host.SetOutcomeAllowed("run-stream", true)
+	h.host.SetActiveNode("run-stream", "solo", testClarifyCaps, "")
 	_, reconnected := b.listen()
 	expectToolsChanged(t, reconnected)
 	mcptest.End(h.host, "run-stream")
@@ -243,7 +242,7 @@ func TestMCPStreamRunIsolationAndAuthorization(t *testing.T) {
 	if resp.StatusCode != http.StatusNotAcceptable {
 		t.Fatalf("GET without SSE Accept must be 406, got %d", resp.StatusCode)
 	}
-	h.host.SetOutcomeAllowed("run-a", true)
+	h.host.SetActiveNode("run-a", "solo", testClarifyCaps, "")
 	_, stream := a.listen()
 	expectToolsChanged(t, stream) // catches a change made before the first GET
 	mcptest.End(h.host, "run-a")

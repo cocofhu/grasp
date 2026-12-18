@@ -1,0 +1,282 @@
+package sandboxgw
+
+import (
+	"bufio"
+	"context"
+	"crypto/rand"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+)
+
+// TestFolderChatNative runs the real sandbox backend and two real coding CLIs
+// against the repository's deterministic model endpoint. Run with
+// GRASP_FOLDER_E2E=1 after installing Codex, OpenCode and Node. No vendor
+// API keys, user configuration or external model requests are needed.
+func TestFolderChatNative(t *testing.T) {
+	if os.Getenv("GRASP_FOLDER_E2E") != "1" {
+		t.Skip("set GRASP_FOLDER_E2E=1 for native CLI integration")
+	}
+	sandboxRoot, err := filepath.Abs("../../../sandbox-gateway/sandbox")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	gateway := os.Getenv("GRASP_LIVE_GATEWAY")
+	spec := nativeTestSpec(t, sandboxRoot, dir, gateway)
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Minute)
+	defer cancel()
+	var sb *Sandbox
+	if gateway == "" {
+		sb = startLocalFolder(t, sandboxRoot, dir)
+	} else {
+		sb = startGatewayFolder(t, ctx, gateway)
+	}
+	cwd := sb.WorkspaceDir
+	if err := WaitForACPReady(ctx, sb.Host, sb.Port, sb.Password, time.Minute); err != nil {
+		t.Fatal(err)
+	}
+	if err := sb.CloseChat(ctx, "never-opened"); err != nil {
+		t.Fatalf("release empty chat: %v", err)
+	}
+	if _, err := GetChatModelSettings(ctx, sb.Host, sb.Port, sb.Password); err == nil {
+		t.Fatal("folder accepted an unbound model request")
+	}
+	open := func(id string, spec Spec) *ACPClient {
+		c, err := sb.OpenChat(ctx, id, spec, cwd, nil, nil)
+		if err != nil {
+			t.Fatalf("open %s: %v", id, err)
+		}
+		t.Cleanup(c.Close)
+		return c
+	}
+	assertReply := func(c *ACPClient, turn, want string) {
+		reply, err := c.ChatStructured(ctx, "[GRASP_MOCK run=folder turn="+turn+"] Check this workspace.", nil)
+		if err != nil {
+			t.Fatalf("send %s: %v", turn, err)
+		}
+		if !strings.Contains(reply.VisibleText(), want) {
+			t.Fatalf("%s: %q", turn, reply.VisibleText())
+		}
+	}
+	a := open("writer", spec("codex", "openai-responses"))
+	reviewer := spec("opencode", "openai-chat-completions")
+	b := open("reviewer", reviewer)
+	assertReply(a, "write", "WRITE_SUCCESS")
+	assertReply(b, "read", "READ_SUCCESS")
+	sid := b.SessionID()
+	if sid == "" || sid == a.SessionID() {
+		t.Fatal("provider session ids must be independent")
+	}
+	a.Close()
+	if err := sb.CloseChat(ctx, "writer"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := GetChatModelSettings(WithChatID(ctx, "writer"), sb.Host, sb.Port, sb.Password); err == nil {
+		t.Fatal("closed session reachable")
+	}
+	if _, err := GetChatModelSettings(WithChatID(ctx, "reviewer"), sb.Host, sb.Port, sb.Password); err != nil {
+		t.Fatal(err)
+	}
+	page, err := NewEventLogReader(sb.Host, sb.Port, sb.Password).WithChatID("reviewer").Page(ctx, "", 5)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := json.Marshal(page)
+	if strings.Contains(string(raw), "WRITE_SUCCESS") || !strings.Contains(string(raw), "READ_SUCCESS") {
+		t.Fatal("cross-chat or missing history")
+	}
+	b.Close()
+	b = open("reviewer", reviewer)
+	if b.SessionID() != sid {
+		t.Fatal("reconnect discarded the native session")
+	}
+	b.Close()
+	if err := sb.CloseChat(ctx, "reviewer"); err != nil {
+		t.Fatal(err)
+	}
+	b = open("reviewer", reviewer)
+	if b.SessionID() != sid {
+		t.Fatal("worker restart discarded the native session")
+	}
+	assertReply(b, "continued", "RESUME_SUCCESS")
+	if gateway == "" {
+		checkLocalActivity(t, sb, false)
+		job := exec.Command("sleep", "10")
+		job.Dir = cwd
+		startTestService(t, job)
+		checkLocalActivity(t, sb, true)
+		return
+	}
+	checkGatewayActivity(t, ctx, sb)
+}
+
+func nativeTestSpec(t *testing.T, sandboxRoot, dir, gateway string) func(string, string) Spec {
+	t.Helper()
+	listen, target := "127.0.0.1", "127.0.0.1"
+	if gateway != "" {
+		listen, target = "0.0.0.0", "host.docker.internal"
+	}
+	script := filepath.Join(sandboxRoot, "..", "scripts", "mock-agent-model.mjs")
+	scenario := filepath.Join(dir, "scenario.json")
+	err := os.WriteFile(scenario, []byte(`{
+		"id":"folder",
+		"turns":[
+			{"id":"write","actions":[{"kind":"shell","command":"printf folder-shared > checkpoint.txt; cat checkpoint.txt","expect":["folder-shared"]}],"reply":"WRITE_SUCCESS"},
+			{"id":"read","actions":[{"kind":"shell","command":"cat checkpoint.txt","expect":["folder-shared"]}],"reply":"READ_SUCCESS"},
+			{"id":"continued","assert":[{"source":"prior_context","contains":"READ_SUCCESS"}],"reply":"RESUME_SUCCESS"}
+		]
+	}`), 0600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	model := exec.Command("node", script, "--scenario-file", scenario, "--listen", listen)
+	model.Env = []string{"HOME=" + dir, "PATH=" + os.Getenv("PATH")}
+	out, err := model.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	startTestService(t, model)
+	line, err := bufio.NewReader(out).ReadString('\n')
+	if err != nil {
+		t.Fatal(err)
+	}
+	port, err := strconv.Atoi(strings.TrimSpace(strings.TrimPrefix(line, "MOCK_AGENT_PORT=")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return func(agent, protocol string) Spec {
+		cfg := fmt.Sprintf(`{"connectionId":"%s","providerId":"local","protocol":"%s","baseUrl":"http://%s:%d/v1","auth":{"scheme":"bearer"},"models":[{"id":"gpt-5","capabilities":{"toolCalls":true}},{"id":"gpt-5-mini"}],"selectedModelId":"gpt-5"}`, agent, protocol, target, port)
+		return Spec{Env: map[string]string{
+			"GRASP_MODEL_CONNECTION": cfg, "AGENT_PROVIDER": agent,
+			"GRASP_MODEL_API_KEY": "local-test-only-" + agent, "ACP_BRIDGE_MODEL": "gpt-5",
+			"OPENCODE_DISABLE_MODELS_FETCH": "true", "OPENCODE_DISABLE_AUTOUPDATE": "true",
+		}}
+	}
+}
+
+func startLocalFolder(t *testing.T, sandboxRoot, dir string) *Sandbox {
+	t.Helper()
+	binary := filepath.Join(dir, "backend")
+	build := exec.Command("go", "build", "-o", binary, "./cmd/backend")
+	build.Dir = sandboxRoot
+	if out, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("build runtime: %s: %v", out, err)
+	}
+	cwd := filepath.Join(dir, "workspace")
+	if err := os.Mkdir(cwd, 0700); err != nil {
+		t.Fatal(err)
+	}
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	address := ln.Addr().(*net.TCPAddr)
+	if err := ln.Close(); err != nil {
+		t.Fatal(err)
+	}
+	const password = "test-folder-password"
+	runtime := exec.Command(binary, "-web", filepath.Join(sandboxRoot, "web"), "-listen", address.String(), "-gin-mode", "release")
+	runtime.Dir = cwd
+	runtime.Env = []string{"HOME=" + dir, "PATH=" + os.Getenv("PATH"), "WORKSPACE_DIR=" + cwd, "GRASP_FOLDER_RUNTIME=1", "ACP_BRIDGE_PASSWORD=" + password}
+	runtime.Stdout = os.Stderr
+	startTestService(t, runtime)
+	return &Sandbox{WorkspaceDir: cwd, Host: "127.0.0.1", Port: address.Port, Password: password}
+}
+
+func startGatewayFolder(t *testing.T, ctx context.Context, gateway string) *Sandbox {
+	t.Helper()
+	bundle := os.Getenv("GRASP_RUNTIME_BUNDLE")
+	if bundle == "" {
+		t.Fatal("GRASP_RUNTIME_BUNDLE must point to the built sandbox-runtime.tgz")
+	}
+	store := NewBundleStore()
+	ln, err := net.Listen("tcp", "0.0.0.0:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	mux.HandleFunc("/sandbox-inject/", func(w http.ResponseWriter, r *http.Request) {
+		store.ServeHTTP(w, r, strings.TrimPrefix(r.URL.Path, "/sandbox-inject/"))
+	})
+	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second}
+	go func() { _ = srv.Serve(ln) }()
+	t.Cleanup(func() { _ = srv.Close() })
+	advertise := fmt.Sprintf("http://host.docker.internal:%d", ln.Addr().(*net.TCPAddr).Port)
+	m := NewManager(NewGatewayClient(gateway, os.Getenv("GRASP_SANDBOX_GATEWAY_API_KEY")), ManagerOptions{
+		InstallationID: testInstallationID, WorkspaceDir: "/root/workspace",
+		Runtime: NewRuntimeBundle(bundle), InjectStore: store, InjectAdvertise: advertise,
+	})
+	env := map[string]string{"SKIP_INNER_DOCKER": "1"}
+	ApplyPasswords(env, rand.Text())
+	sb, err := m.Create(ctx, Spec{Name: NewContainerName(), Env: env, Resources: &GWResources{CPUCores: 2, MemoryMB: 4096, DiskGi: 25}}.ForFolder())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { sb.Destroy(context.Background()) })
+	t.Logf("created isolated gateway sandbox %s", sb.ID)
+	return sb
+}
+
+func checkLocalActivity(t *testing.T, sb *Sandbox, want bool) {
+	t.Helper()
+	response, err := http.Get(fmt.Sprintf("http://%s:%d/api/runtime/activity", sb.Host, sb.Port))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = response.Body.Close() }()
+	state, err := io.ReadAll(response.Body)
+	if err != nil || !strings.Contains(string(state), fmt.Sprintf(`"busy":%t`, want)) {
+		t.Fatalf("activity = %s, err=%v", state, err)
+	}
+}
+
+func checkGatewayActivity(t *testing.T, ctx context.Context, sb *Sandbox) {
+	t.Helper()
+	assertBusy := func(want bool) {
+		t.Helper()
+		var err error
+		var busy bool
+		for deadline := time.Now().Add(8 * time.Second); time.Now().Before(deadline); {
+			busy, err = sb.RuntimeActivity(ctx)
+			if err == nil && busy == want {
+				return
+			}
+			time.Sleep(250 * time.Millisecond)
+		}
+		procs, _ := sb.ExecScript(ctx, 5*time.Second, "bash", `for p in /proc/[0-9]*; do
+			case "$(readlink "$p/cwd")" in /root/workspace*) cat "$p/stat" | cut -d' ' -f1-7 ;; esac
+		done`)
+		t.Fatalf("activity=%v err=%v workspace jobs=%s", busy, err, procs)
+	}
+	assertBusy(false)
+	if _, err := sb.ExecScript(ctx, 5*time.Second, "bash", `cd /root/workspace && { nohup sleep 4 </dev/null >/dev/null 2>&1 & }`); err != nil {
+		t.Fatal(err)
+	}
+	assertBusy(true)
+	assertBusy(false)
+}
+
+func startTestService(t *testing.T, cmd *exec.Cmd) {
+	t.Helper()
+	cmd.Stderr = os.Stderr
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_ = cmd.Process.Signal(syscall.SIGTERM)
+		timer := time.AfterFunc(20*time.Second, func() { _ = cmd.Process.Kill() })
+		defer timer.Stop()
+		_ = cmd.Wait()
+	})
+}

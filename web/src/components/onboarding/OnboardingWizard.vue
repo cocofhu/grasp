@@ -6,31 +6,21 @@ import Icon from '@/components/ui/Icon.vue'
 import AppButton from '@/components/ui/AppButton.vue'
 import { api, type CredentialItem, type ModelBinding, type ModelConfiguration } from '@/lib/api/api'
 import ModelBindingEditor from '@/components/agent/ModelBindingEditor.vue'
-import RepoCredentialSelect from '@/components/workspace/RepoCredentialSelect.vue'
 import WorkspaceCredentialsPanel from '@/components/workspace/WorkspaceCredentialsPanel.vue'
-import { credentialFitsRepo, usableGitCredential } from '@/lib/workspace/gitCredentials'
-import { validCommitEmail, validCommitName } from '@/lib/solo/projectForm'
 import { bindingProblem, credentialUsable, useRoutingCopy } from '@/lib/agent/modelRouting'
 import type { AgentTemplate } from '@/lib/api/apiTypes'
 import OnboardingTeamCard from './OnboardingTeamCard.vue'
-import OnboardingWorkflowPreview from './OnboardingWorkflowPreview.vue'
 import { setLocale } from '@/lib/shared/locale'
 import { setTheme, type ThemeName } from '@/lib/shared/theme'
 import type { AppLocale } from '@/lib/shared/loadLocaleMessages'
 import { useToast } from '@/lib/composables/useToast'
-import { useWorkflowRunLaunch } from '@/lib/run/useWorkflowRunLaunch'
 import {
   ONBOARDING_STEPS,
   ONBOARDING_SOLO_AGENT_NAME,
   applyDefaultTeamNames,
   assembleBootstrapBody,
-  buildOnboardingWorkflowPreview,
   deriveOnboardingAgentNames,
   freshOnboardingDraft,
-  gitConfigured,
-  gitIdentityConfigured,
-  repoConfigured,
-  repoNameFromUrl,
   suppressOnboarding,
   teamNameIssues,
   teamValid,
@@ -61,7 +51,6 @@ const emit = defineEmits<{
 const { t } = useI18n()
 const toast = useToast()
 const router = useRouter()
-const launch = useWorkflowRunLaunch()
 
 const draft = ref<OnboardingDraft>(freshOnboardingDraft())
 const creating = ref(false)
@@ -84,7 +73,6 @@ const c = useRoutingCopy()
 const templates = ref<AgentTemplate[]>([])
 const templatesState = ref<'loading' | 'ready' | 'error'>('loading')
 const showTeamErrors = ref(false)
-const leaving = ref(false)
 
 const steps = ONBOARDING_STEPS
 const wizardStepCount = steps.length - 1
@@ -100,7 +88,6 @@ const themeOptions: { id: ThemeName; labelKey: string }[] = [
 ]
 const selectedModel = computed(() => models.value.find((row) => row.id === draft.value.modelConfigurationId))
 const backendSummary = computed(() => selectedModel.value?.name || draft.value.modelConfigurationId)
-const gitCredLabel = computed(() => credentials.value.find((item) => item.id === draft.value.repoCredentialId)?.name || draft.value.repoCredentialId)
 const modelBinding = computed<ModelBinding>({ get: () => ({ kind: 'configuration' as const, configurationId: draft.value.modelConfigurationId }), set: (value) => { draft.value.modelConfigurationId = value.configurationId } })
 async function refreshResources() {
   const request = ++resourceRequest
@@ -134,7 +121,7 @@ function selectSavedModel(model: ModelConfiguration) {
   models.value = [...models.value.filter(row => row.id !== model.id), model]
   modelBinding.value = { kind: 'configuration', configurationId: model.id }
   resourceEditing.value = false
-  if (props.open && currentStep.value.id === 'model') goToStep('gitCredentials')
+  if (props.open && currentStep.value.id === 'model') goToStep('team')
   void refreshResources()
 }
 function completeCredentialStep(credential: CredentialItem) {
@@ -145,10 +132,6 @@ function completeCredentialStep(credential: CredentialItem) {
   }
   void refreshResources()
 }
-function selectSavedGit(credential: CredentialItem) {
-  if (usableGitCredential(credential) && !draft.value.repoCredentialId) draft.value.repoCredentialId = credential.id
-  void refreshResources()
-}
 watch([activeIndex, () => props.open], async () => {
   await nextTick()
   if (!props.open) return
@@ -157,26 +140,16 @@ watch([activeIndex, () => props.open], async () => {
 }, { immediate: true })
 const summaryItems = computed(() => [
   { id: 'backend', label: t('pages.onboarding.steps.model'), value: backendSummary.value, ok: true },
-  { id: 'repo', label: t('pages.onboarding.repo.chip'), value: repoOk.value ? repoDirName.value : t('pages.onboarding.workflow.repoSkip'), ok: repoOk.value },
-  { id: 'git-user', label: t('pages.onboarding.gitUser.chip'), value: identityOk.value ? draft.value.commitName : t('pages.onboarding.gitUser.default'), ok: identityOk.value },
-  { id: 'git-cred', label: t('pages.onboarding.workflow.gitCred'), value: gitOk.value ? gitCredLabel.value : t('pages.onboarding.workflow.gitSkip'), ok: gitOk.value },
-  { id: 'agents', label: 'Agent', value: t('pages.onboarding.workflow.agentsWithSolo', { n: enabledTeam.value.length }), ok: true },
-  { id: 'workflow', label: t('pages.onboarding.workflow.wfLabel'), value: t('pages.onboarding.workflow.wfValue'), ok: true, wide: true },
+  { id: 'agents', label: 'Agent', value: t('pages.onboarding.summary.agentsWithSolo', { n: enabledTeam.value.length }), ok: true },
 ])
 const wizardTitle = computed(() => {
   if ((props.mode || 'firstInstall') === 'retry') return t('pages.onboarding.titleRetry')
   return t('pages.onboarding.title')
 })
-const gitOk = computed(() => gitConfigured(draft.value))
-const identityOk = computed(() => gitIdentityConfigured(draft.value))
-const repoOk = computed(() => repoConfigured(draft.value))
-const repoDirName = computed(() => repoNameFromUrl(draft.value.repoUrl))
 
 /** Names the server would derive for the chosen language. */
 const defaultAgentNames = computed<string[]>(() => deriveOnboardingAgentNames(draft.value.language))
 const nameIssues = computed(() => teamNameIssues(draft.value.team))
-const workflowPreview = computed(() => buildOnboardingWorkflowPreview(draft.value.team))
-const reviewIncluded = computed(() => workflowPreview.value.nodes.some((n) => n.id === 'test_review'))
 const enabledTeam = computed(() => draft.value.team.filter((m) => m.enabled))
 const successAgentNames = computed(() => {
   const team = result.value?.agentIds?.length ? result.value.agentIds : enabledTeam.value.map(member => member.name).filter(Boolean)
@@ -202,7 +175,6 @@ watch(
     modelValid.value = false
     showTeamErrors.value = false
     resourceEditing.value = false
-    leaving.value = false
     applyDefaultTeamNames(draft.value.team, defaultAgentNames.value)
     stepAnimKey.value++
     void loadTemplates()
@@ -227,7 +199,6 @@ function templateFor(id: OnboardingTemplateId): AgentTemplate | undefined {
   return templates.value.find((x) => x.id === id)
 }
 
-/** Dismissing stops automatic re-opening in this browser; the create-workflow gate still opens it. */
 function closeWizard() {
   if (creating.value || resourceEditing.value) return
   if (phase.value === 'wizard') {
@@ -250,11 +221,6 @@ function selectTheme(name: ThemeName) {
   setTheme(name)
 }
 
-function toggleGitSkipped() {
-  draft.value.gitSkipped = !draft.value.gitSkipped
-}
-
-
 function validatePrefs(): boolean { return true }
 
 function validateCredentials(): boolean {
@@ -267,20 +233,6 @@ function validateModel(): boolean {
   if (!resourcesLoading.value && !resourcesError.value && modelValid.value && draft.value.modelConfigurationId) return true
   toast.error(c.value.selectConfiguration)
   return false
-}
-
-function validateGit(): boolean {
-  if (!repoConfigured(draft.value)) return true
-  if (!validCommitName(draft.value.commitName) || !validCommitEmail(draft.value.commitEmail)) {
-    toast.error(t('pages.onboarding.toastBadGitUser'))
-    return false
-  }
-  const id = draft.value.repoCredentialId
-  if (id && !resourcesLoading.value && !credentialFitsRepo(draft.value.repoUrl, credentials.value.find((item) => item.id === id))) {
-    toast.error(t('pages.onboarding.gitCredentials.invalid'))
-    return false
-  }
-  return true
 }
 
 function validateTeam(): boolean {
@@ -313,9 +265,8 @@ function goNext() {
   if (id === 'prefs' && !validatePrefs()) return
   if (id === 'credentials' && !validateCredentials()) return
   if (id === 'model' && !validateModel()) return
-  if (id === 'git' && !validateGit()) return
   if (id === 'team' && !validateTeam()) return
-  if (id === 'workflow') {
+  if (id === 'summary') {
     void submitBootstrap()
     return
   }
@@ -336,7 +287,6 @@ async function submitBootstrap() {
     ['prefs', validatePrefs],
     ['credentials', validateCredentials],
     ['model', validateModel],
-    ['git', validateGit],
     ['team', validateTeam],
   ]
   const failed = checks.find(([, ok]) => !ok())
@@ -356,35 +306,12 @@ async function submitBootstrap() {
   }
 }
 
-function goToWorkflows() {
-  void router.push({ path: '/workflows' })
-}
-
 function finish() {
-  goToWorkflows()
+  void router.push('/dashboard')
   emit('close')
 }
-
-async function runOnce() {
-  const id = result.value?.workflowId
-  if (!id || leaving.value) return
-  leaving.value = true
-  try {
-    const wf = await api.getWorkflow(id)
-    goToWorkflows()
-    emit('close')
-    await launch.openLaunch(wf)
-  } catch (e: any) {
-    toast.error(e?.message || String(e))
-  } finally {
-    leaving.value = false
-  }
-}
-
-function editWorkflow() {
-  const id = result.value?.workflowId
-  if (!id) return
-  void router.push({ path: `/workflows/${id}/edit` })
+function editAgents() {
+  void router.push('/agents')
   emit('close')
 }
 </script>
@@ -470,10 +397,6 @@ function editWorkflow() {
                       <span class="onb-avatar">{{ n.slice(0, 1) }}</span
                       ><span>{{ n }}<span v-if="n === result?.soloAgentId" class="ml-2 text-[11px] text-txt3">{{ t('pages.onboarding.solo.emptyShort') }}</span></span>
                     </li>
-                    <li class="flex items-center gap-2.5 text-[13px] text-txt">
-                      <span class="onb-avatar is-flow"><Icon name="workflow" :size="13" /></span
-                      >{{ t('pages.onboarding.success.publishedLine') }}
-                    </li>
                   </ul>
                 </section>
                 <section class="onb-card">
@@ -485,29 +408,6 @@ function editWorkflow() {
                       <Icon name="alert" :size="14" />
                       <span>{{ t('pages.onboarding.solo.languageKept') }}</span>
                     </li>
-                    <li class="onb-status" :class="repoOk ? 'is-ok' : 'is-warn'" data-testid="onboarding-success-repo">
-                      <Icon :name="repoOk ? 'check' : 'alert'" :size="14" />
-                      <span>{{
-                        repoOk
-                          ? t('pages.onboarding.success.repoOk', {
-                              dir: repoDirName,
-                            })
-                          : t('pages.onboarding.success.limit')
-                      }}</span>
-                    </li>
-                    <li class="onb-status" :class="gitOk ? 'is-ok' : 'is-warn'" data-testid="onboarding-success-git">
-                      <Icon :name="gitOk ? 'check' : 'alert'" :size="14" />
-                      <span>{{ gitOk ? t('pages.onboarding.success.gitOk') : t('pages.onboarding.success.gitSkip') }}</span>
-                    </li>
-                    <li v-if="identityOk" class="onb-status is-ok" data-testid="onboarding-success-git-user">
-                      <Icon name="check" :size="14" />
-                      <span>{{
-                        t('pages.onboarding.success.gitUserOk', {
-                          name: draft.commitName,
-                          email: draft.commitEmail,
-                        })
-                      }}</span>
-                    </li>
                     <li class="onb-status is-ok" data-testid="onboarding-success-preview">
                       <Icon name="check" :size="14" />
                       <span>{{ t('pages.onboarding.success.preview') }}</span>
@@ -517,19 +417,19 @@ function editWorkflow() {
               </div>
 
               <div class="mt-6 grid gap-3 sm:grid-cols-2">
-                <button type="button" class="onb-action is-primary" :disabled="leaving" data-testid="onboarding-run-once" @click="runOnce">
+                <button type="button" class="onb-action is-primary" data-testid="onboarding-start-chat" @click="finish">
                   <span class="onb-action-icon"><Icon name="play" :size="16" /></span>
                   <span class="min-w-0 flex-1">
-                    <strong class="block text-[14px]">{{ t('pages.onboarding.success.runOnce') }}</strong>
-                    <span class="mt-0.5 block text-[12px] leading-5 opacity-80">{{ t('pages.onboarding.success.runOnceHint') }}</span>
+                    <strong class="block text-[14px]">{{ t('pages.onboarding.success.startChat') }}</strong>
+                    <span class="mt-0.5 block text-[12px] leading-5 opacity-80">{{ t('pages.onboarding.success.startChatHint') }}</span>
                   </span>
                   <Icon name="chevron-right" :size="16" class="opacity-70" />
                 </button>
-                <button type="button" class="onb-action" data-testid="onboarding-edit-workflow" @click="editWorkflow">
+                <button type="button" class="onb-action" data-testid="onboarding-edit-agents" @click="editAgents">
                   <span class="onb-action-icon"><Icon name="edit" :size="16" /></span>
                   <span class="min-w-0 flex-1">
-                    <strong class="block text-[14px] text-txt">{{ t('pages.onboarding.success.editWorkflow') }}</strong>
-                    <span class="mt-0.5 block text-[12px] leading-5 text-txt3">{{ t('pages.onboarding.success.editWorkflowHint') }}</span>
+                    <strong class="block text-[14px] text-txt">{{ t('pages.onboarding.success.editAgents') }}</strong>
+                    <span class="mt-0.5 block text-[12px] leading-5 text-txt3">{{ t('pages.onboarding.success.editAgentsHint') }}</span>
                   </span>
                   <Icon name="chevron-right" :size="16" class="text-txt3" />
                 </button>
@@ -628,90 +528,6 @@ function editWorkflow() {
                   </section>
                 </template>
 
-                <template v-else-if="currentStep.id === 'git'">
-                  <p class="onb-lede">{{ t('pages.onboarding.git.meta') }}</p>
-                  <section class="mt-6" data-testid="onboarding-section-git">
-                    <div class="flex items-center gap-3">
-                      <div class="onb-sub flex-1">
-                        {{ t('pages.onboarding.git.repoCredSection') }}
-                      </div>
-                      <AppButton size="sm" variant="ghost" :disabled="resourceEditing" data-testid="onboarding-git-skip" @click="toggleGitSkipped">
-                        {{ draft.gitSkipped ? t('pages.onboarding.git.unskip') : t('pages.onboarding.git.skip') }}
-                      </AppButton>
-                    </div>
-                    <p v-if="draft.gitSkipped" class="onb-note mt-2" data-testid="onboarding-git-skipped">
-                      {{ t('pages.onboarding.git.skippedHint') }}
-                    </p>
-                    <template v-else>
-                      <div class="mt-2 grid gap-3 sm:grid-cols-[2fr_1fr]">
-                        <label class="block">
-                          <span class="onb-label">{{ t('pages.onboarding.repo.urlLabel') }}</span>
-                          <input
-                            v-model="draft.repoUrl"
-                            type="text"
-                            autocomplete="off"
-                            placeholder="https://github.com/org/repo.git"
-                            class="onb-input font-mono"
-                            data-testid="onboarding-repo-url"
-                          />
-                        </label>
-                        <label class="block">
-                          <span class="onb-label">{{ t('pages.onboarding.repo.branchLabel') }}</span>
-                          <input
-                            v-model="draft.repoBranch"
-                            type="text"
-                            autocomplete="off"
-                            :placeholder="t('pages.onboarding.repo.branchPlaceholder')"
-                            class="onb-input font-mono"
-                            data-testid="onboarding-repo-branch"
-                          />
-                        </label>
-                      </div>
-                      <p v-if="repoDirName" class="onb-hint" data-testid="onboarding-repo-hint">
-                        {{ t('pages.onboarding.repo.cloneTo', { dir: repoDirName }) }}
-                      </p>
-                      <div class="mt-4 block" data-testid="onboarding-repo-credential">
-                        <span class="onb-label">{{ t('pages.projects.form.credential.label') }}</span>
-                        <RepoCredentialSelect v-model="draft.repoCredentialId" :repo-url="draft.repoUrl" :items="credentials" :disabled="resourcesLoading" />
-                      </div>
-                      <div class="onb-sub mt-5">
-                        {{ t('pages.onboarding.gitUser.section') }}
-                      </div>
-                      <div class="mt-2 grid gap-3 sm:grid-cols-2">
-                        <label class="block">
-                          <span class="onb-label">{{ t('pages.onboarding.gitUser.nameLabel') }}</span>
-                          <input
-                            v-model="draft.commitName"
-                            type="text"
-                            autocomplete="off"
-                            maxlength="120"
-                            :placeholder="t('pages.onboarding.gitUser.namePlaceholder')"
-                            class="onb-input"
-                            data-testid="onboarding-git-user-name"
-                          />
-                        </label>
-                        <label class="block">
-                          <span class="onb-label">{{ t('pages.onboarding.gitUser.emailLabel') }}</span>
-                          <input
-                            v-model="draft.commitEmail"
-                            type="email"
-                            autocomplete="off"
-                            :placeholder="t('pages.onboarding.gitUser.emailPlaceholder')"
-                            class="onb-input"
-                            data-testid="onboarding-git-user-email"
-                          />
-                        </label>
-                      </div>
-                      <p class="onb-hint">{{ t('pages.projects.form.commitHint') }}</p>
-                    </template>
-                  </section>
-                </template>
-
-                <template v-else-if="currentStep.id === 'gitCredentials'">
-                  <p class="onb-lede">{{ t('pages.onboarding.gitCredentials.meta') }}</p>
-                  <WorkspaceCredentialsPanel class="mt-6" inline scope="git" view="credentials" @changed="refreshResources" @credential-saved="selectSavedGit" @editing="resourceEditing = $event" />
-                </template>
-
                 <template v-else-if="currentStep.id === 'team'">
                   <p class="onb-lede">{{ t('pages.onboarding.team.meta') }}</p>
                   <p v-if="templatesState === 'loading'" class="onb-note mt-4" data-testid="onboarding-team-loading">
@@ -760,20 +576,13 @@ function editWorkflow() {
                   </section>
                 </template>
 
-                <template v-else-if="currentStep.id === 'workflow'">
+                <template v-else-if="currentStep.id === 'summary'">
                   <p class="onb-lede">
-                    {{ t('pages.onboarding.workflow.meta') }}
+                    {{ t('pages.onboarding.summary.meta') }}
                   </p>
-                  <section class="onb-card onb-canvas mt-6">
-                    <OnboardingWorkflowPreview :preview="workflowPreview" />
-                    <p class="mt-3 flex items-center gap-1.5 text-[12px] text-txt3" data-testid="onboarding-workflow-note">
-                      {{ reviewIncluded ? t('pages.onboarding.workflow.failLoop') : t('pages.onboarding.workflow.noReview') }}
-                    </p>
-                  </section>
-
                   <section class="onb-card mt-4">
                     <div class="onb-card-title">
-                      {{ t('pages.onboarding.workflow.summary') }}
+                      {{ t('pages.onboarding.summary.summary') }}
                     </div>
                     <dl class="onb-summary mt-3">
                       <div
@@ -809,11 +618,11 @@ function editWorkflow() {
                 {{
                   creating
                     ? t('pages.onboarding.generating')
-                    : currentStep.id === 'workflow'
+                    : currentStep.id === 'summary'
                       ? t('pages.onboarding.generate')
                       : t('pages.onboarding.next')
                 }}
-                <Icon v-if="!creating" :name="currentStep.id === 'workflow' ? 'sparkles' : 'chevron-right'" :size="14" />
+                <Icon v-if="!creating" :name="currentStep.id === 'summary' ? 'sparkles' : 'chevron-right'" :size="14" />
               </AppButton>
             </footer>
           </template>

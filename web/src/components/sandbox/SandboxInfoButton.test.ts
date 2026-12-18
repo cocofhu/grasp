@@ -179,8 +179,6 @@ describe('SandboxInfoButton', () => {
     expect(Array.from(valueBreakdown.querySelectorAll('dd'), dd => dd.textContent)).toEqual(['1,625,000', '12,345'])
     valueTrigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
     expect(q('sandbox-info-task-references')).toBeNull()
-    expect(q('sandbox-info-workflow-runs')!.querySelector('a')!.getAttribute('href')).toBe('/runs/linked-run')
-    expect(q('sandbox-info-workflow-runs')!.textContent!.trim()).toBe('发布检查')
     expect(q('sandbox-info-token-breakdown')).toBeNull()
     q('sandbox-info-token-trigger')!.dispatchEvent(new MouseEvent('mouseenter'))
     await flushPromises()

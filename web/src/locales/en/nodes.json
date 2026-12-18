@@ -1,160 +1,10 @@
 {
   "nodes": {
-    "categories": {
-      "control": "Control",
-      "agent": "Agent",
-      "collaboration": "Collaboration"
-    },
-    "input": {
-      "label": "Input",
-      "desc": "Workflow entry: define and validate inputs",
-      "fields": {
-        "variables": {
-          "label": "Global variables (shared · persisted by engine)"
-        }
-      },
-      "outputs": {
-        "validated": {
-          "desc": "Validated input passthrough"
-        }
-      },
-      "defaults": {
-        "featureDesc": "Feature description"
-      }
-    },
-    "output": {
-      "label": "Output",
-      "desc": "Workflow exit: aggregate and emit final result (workflow ends here)",
-      "fields": {
-        "results": {
-          "label": "Final result sources",
-          "help": "Select upstream products as output card sources; drag to reorder. Each source can only be added once."
-        }
-      },
-      "outputs": {
-        "outputCards": {
-          "desc": "Structured multi-card display metadata"
-        },
-        "results": {
-          "desc": "Configured product source template list"
-        }
-      }
-    },
-    "agent": {
-      "label": "Agent",
-      "desc": "Run the selected Agent toward a goal using its declared tools, products and interaction mode.",
-      "fields": {
-        "agent_profile": {
-          "label": "Agent"
-        },
-        "prompt": {
-          "label": "Goal",
-          "placeholder": "What this step should achieve; reference variables with {'{{vars.feature}}'}"
-        },
-        "timeout": {
-          "label": "Node time limit (minutes)"
-        }
-      },
-      "outputs": {
-        "content": {
-          "desc": "Text / structured output"
-        },
-        "narration_summary": {
-          "desc": "Agent work summary"
-        },
-        "branch": {
-          "desc": "Current branch (sandbox change report)"
-        },
-        "commit_sha": {
-          "desc": "Current HEAD commit SHA"
-        },
-        "pushed": {
-          "desc": "Whether pushed to remote (affects CI/MR)"
-        },
-        "changed_files": {
-          "desc": "Changed files (path/status/additions/deletions)"
-        },
-        "diff_stat": {
-          "desc": "Diff summary (files / +/- lines)"
-        }
-      },
-      "help": "### Agent node (agent)\n\nA node only sets three things: which Agent, the goal and a timeout.\n\n**Capabilities belong to the Agent**: interaction (multi-turn clarify / one autonomous run), granted tools and readable/writable products are declared on the Agent Studio **Capabilities** tab. Every node using the same Agent has the same capabilities; nodes differ only by goal.\n\n**Outlets**: when the Agent writes a verdict product (test result, review verdict) the node has **Pass** and **Fail** outlets; otherwise a single outlet.\n\n**Products**: every product the Agent declares appears in the node outputs (rendered Markdown and raw JSON)."
-    },
-    "human_gate": {
-      "label": "Human gate"
-    },
-    "branch": {
-      "label": "Branch"
-    },
-    "set_var": {
-      "label": "Set variable"
-    },
-    "outlets": {
-      "default": "Next",
-      "pass": "Pass",
-      "fail": "Fail",
-      "else": "Else"
-    },
-    "schemas": {
-      "clarified_requirement": {
-        "label": "Requirement spec",
-        "markdown": "Requirement spec (Markdown)",
-        "json": "Requirement spec raw JSON"
-      },
-      "plan": {
-        "label": "Plan",
-        "markdown": "Plan (Markdown)",
-        "json": "Plan raw JSON"
-      },
-      "research": {
-        "label": "Research",
-        "markdown": "Research (Markdown)",
-        "json": "Research raw JSON"
-      },
-      "root_cause": {
-        "label": "Root cause",
-        "markdown": "Root cause (Markdown)",
-        "json": "Root cause raw JSON"
-      },
-      "implementation_result": {
-        "label": "Implementation result",
-        "markdown": "Implementation result (Markdown)",
-        "json": "Implementation result raw JSON"
-      },
-      "test_result": {
-        "label": "Test result",
-        "markdown": "Test result (Markdown)",
-        "json": "Test result raw JSON"
-      },
-      "review": {
-        "label": "Review verdict",
-        "markdown": "Review verdict (Markdown)",
-        "json": "Review verdict raw JSON"
-      },
-      "merge_request": {
-        "label": "Merge request",
-        "markdown": "Merge request (Markdown)",
-        "json": "Merge request raw JSON"
-      },
-      "preflight": {
-        "label": "Environment check",
-        "markdown": "Environment check (Markdown)",
-        "json": "Environment check raw JSON"
-      },
-      "page": {
-        "label": "Page draft",
-        "markdown": "Page draft (Markdown)"
-      }
-    },
     "capabilities": {
-      "interaction": {
-        "auto": "Autonomous run",
-        "clarify": "Multi-turn clarify"
-      },
       "tools": {
         "ask_question": {
           "label": "Ask questions",
-          "desc": "Ask the human multiple-choice questions (required for clarify)"
+          "desc": "Ask a question with choices for the user."
         },
         "ask_form": {
           "label": "Collect form",
@@ -168,23 +18,53 @@
           "label": "App preview",
           "desc": "Start a service in the sandbox for live preview and element picking"
         },
-        "update_plan_status": {
-          "label": "Plan progress",
-          "desc": "Mark plan items done; once granted, every plan item must be done before finishing"
+        "workspace_create": {
+          "label": "Propose a child workspace",
+          "desc": "Prepare selected repositories and branches after confirmation. Does not start a chat or send a message."
+        },
+        "agent_handoff": {
+          "label": "Propose a handoff",
+          "desc": "Suggest an editable handoff. Confirmation opens a new draft. A new workspace requires a separate grant."
+        },
+        "read_artifact": {
+          "label": "Read artifacts",
+          "desc": "Open artifacts from this chat."
+        },
+        "write_artifact": {
+          "label": "Write artifacts",
+          "desc": "Create or update artifacts in this chat."
+        },
+        "list_artifacts": {
+          "label": "List artifacts",
+          "desc": "See the list of artifacts in this chat."
+        },
+        "upload_image_artifact": {
+          "label": "Upload images",
+          "desc": "Save images as chat artifacts."
+        },
+        "get_history": {
+          "label": "Read history",
+          "desc": "Look up earlier messages in this chat."
+        },
+        "read_reference": {
+          "label": "Read references",
+          "desc": "Open references added by the user."
+        },
+        "send_file": {
+          "label": "Send files",
+          "desc": "Send files to this chat."
+        },
+        "upload_file_artifact": {
+          "label": "Upload files",
+          "desc": "Save files as chat artifacts."
+        },
+        "send_artifact": {
+          "label": "Send artifacts",
+          "desc": "Send existing artifacts to this chat."
         }
       },
-      "readsAll": "All products",
-      "required": "Required",
-      "optional": "Optional",
-      "gated": "Pass / Fail outlets",
       "errors": {
-        "missing": "No capabilities declared",
-        "interaction": "Invalid interaction \"{value}\" (auto / clarify)",
-        "tool": "Tool \"{value}\" cannot be granted",
-        "clarifyNeedsAskQuestion": "Clarify interaction must grant the ask_question tool",
-        "maxRounds": "Max rounds cannot be negative",
-        "unknownSchema": "Unknown product \"{value}\"",
-        "duplicateSchema": "Product \"{value}\" declared twice"
+        "tool": "Tool \"{value}\" cannot be granted"
       }
     }
   }

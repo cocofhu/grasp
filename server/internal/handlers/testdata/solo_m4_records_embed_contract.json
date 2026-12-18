@@ -271,21 +271,34 @@
     "body": {
       "agentLanguage": "en",
       "agentName": "saved-agent",
+      "artifactRunId": "record-embed-session",
       "busy": false,
       "createdAt": "2025-01-02T10:00:00Z",
+      "folderId": "record-embed-folder",
       "id": "record-embed-session",
       "keepAlive": false,
       "reasoningEffort": "",
       "reasoningEfforts": [],
       "restarts": 0,
+      "sandbox": {
+        "connected": false,
+        "containerStatus": "not_found",
+        "createdAt": "2025-01-02T10:00:00Z",
+        "hasCodeServer": false,
+        "id": 1,
+        "name": "record-embed-box",
+        "status": "running"
+      },
       "sandboxId": 1,
       "serviceTier": "",
       "serviceTiers": [],
+      "spaceId": "root",
       "status": "running",
       "title": "Embedded",
       "updatedAt": "2025-01-02T10:00:00Z",
       "userId": "admin",
-      "waiting": 0
+      "waiting": 0,
+      "workDir": "/root/workspace"
     }
   },
   "session_wrong_run": {

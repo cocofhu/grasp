@@ -4,13 +4,8 @@ import (
 	"context"
 	"io"
 
-	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
-	"github.com/cocofhu/grasp/internal/soloflow"
-
-	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
-	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/record"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 )
 
@@ -60,54 +55,16 @@ var ErrSoloSandboxGone = sandboxapi.ErrSoloSandboxGone
 
 // soloHandle returns an SSH handle to a running Solo sandbox.
 func (s *Service) soloHandle(ctx context.Context, id uint) (*sandbox.Sandbox, error) {
-	s.mu.Lock()
-	live := s.live[id]
-	s.mu.Unlock()
-	if live != nil && live.sb != nil {
-		return live.sb, nil
-	}
 	row, err := s.Get(id)
 	if err != nil {
 		return nil, err
 	}
-	return s.mgr.AttachNoEnsure(ctx, row.Name)
-}
-
-// soloRouteOps keeps the workspace-preserving operation separate from session
-// selection. The Solo FIFO invokes it only before a new turn starts.
-type soloRouteOps interface {
-	SwitchTool(context.Context, *sandbox.Sandbox, sandbox.Spec, []string) error
-	Ready(context.Context, *sandbox.Sandbox) error
-	Connect(context.Context, *sandbox.Sandbox, []sandbox.MCPServerSpec, lang.Tag) (*sandbox.ACPClient, error)
-}
-
-// soloResidentPorts uses the Solo-specific policy while manipulating the shared resident.
-type soloRecovery interface {
-	EnsureSoloRunning(context.Context, uint) error
-	RecoverSoloSandboxes(context.Context)
-	RunSoloRecovery(context.Context, func())
-	ReleaseVanishedSoloSandboxes(context.Context)
-	ResumeSolo(context.Context, uint) (bool, error)
-}
-
-type soloResidentRecords interface {
-	SandboxSessionStatus(uint) (models.SoloStatus, error)
-	OwnsSandbox(uint, string) bool
-	RecoverSandboxSession(string, uint) (sandboxrecord.SoloRecoverySession, error)
-	MarkSandboxSessionReset(uint)
-	ConfirmManualSandboxStop(uint)
-}
-
-type soloResidentPorts struct {
-	records      soloResidentRecords
-	recovery     soloRecovery
-	align        func(context.Context, uint, agentapi.Agent, *sandboxapi.RouteSelection) (bool, error)
-	useAgent     func(context.Context, uint, string, lang.Tag) (bool, error)
-	open         func(context.Context, soloflow.SoloSandboxOptions) (*sandboxrecord.Resident, error)
-	workflowEnv  func(context.Context, string) ([]models.EnvEntry, bool, error)
-	appliedAgent func(*sandboxrecord.Resident, *liveSandbox, agentapi.Agent) (agentapi.Agent, error)
-	platformMCP  func(*sandboxrecord.Resident) []sandbox.MCPServerSpec
-	reconcile    func(context.Context, *sandboxrecord.Resident, map[string]bool, map[string]bool)
+	sb, err := s.mgr.AttachNoEnsure(ctx, row.Name)
+	if err != nil {
+		return nil, err
+	}
+	sb.Password = row.Token
+	return sb, nil
 }
 
 // residentRecoveryArchives performs archive I/O while Sandbox holds the lock

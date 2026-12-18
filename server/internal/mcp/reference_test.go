@@ -26,6 +26,7 @@ func (f *referenceFake) ReadReference(runID, refID string, req ConversationHisto
 func TestReadReferenceAuthorizesAndValidates(t *testing.T) {
 	h := NewHost(&memStore{})
 	token := grantScope(h, "current")
+	h.SetActiveNode("current", "solo", capsHistory, "")
 	if text, failed := h.runTool("current", token, "read_reference", map[string]any{"ref": "ref-1"}); !failed || !strings.Contains(text, "不可用") {
 		t.Fatalf("missing reader must fail: %s", text)
 	}
@@ -44,7 +45,7 @@ func TestReadReferenceAuthorizesAndValidates(t *testing.T) {
 		{"negative limit", token, map[string]any{"ref": "ref-1", "limit": -2}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if text, failed := h.runTool("current", tc.token, "read_reference", tc.args); !failed || !strings.Contains(text, "read_reference failed") {
+			if text, failed := h.runTool("current", tc.token, "read_reference", tc.args); !failed || text == "" || (tc.token == token && !strings.Contains(text, "read_reference failed")) {
 				t.Fatalf("accepted: %s", text)
 			}
 		})
@@ -72,7 +73,7 @@ func TestReadReferenceAuthorizesAndValidates(t *testing.T) {
 func TestReadReferenceAlwaysListedForSolo(t *testing.T) {
 	h := NewHost(&memStore{})
 	grantScope(h, "current")
-	h.SetActiveNode("current", "solo", nil, "")
+	h.SetActiveNode("current", "solo", capsHistory, "")
 	listed := func() bool {
 		for _, tool := range h.listedTools("current") {
 			if tool["name"] == "read_reference" {
@@ -89,14 +90,9 @@ func TestReadReferenceAlwaysListedForSolo(t *testing.T) {
 	if !listed() {
 		t.Fatal("read_reference must be listed before the first @")
 	}
-	h.SetActiveNode("current", "workflow-node", nil, "")
-	if !listed() {
-		t.Fatal("read_reference must be listed on workflow nodes")
-	}
-	for _, tool := range h.listedTools("current") {
-		if tool["name"] == "get_history" {
-			t.Fatal("get_history advertised outside Solo")
-		}
+	h.SetActiveNode("current", "solo", nil, "")
+	if listed() {
+		t.Fatal("revoked access")
 	}
 	grantScope(h, "idle")
 	for _, tool := range h.listedTools("idle") {
@@ -115,7 +111,7 @@ func TestHistoryToolsFollowTheReadingAgentLanguage(t *testing.T) {
 	token := grantScope(h, runID)
 	f := &referenceFake{}
 	h.SetConversationHistoryProvider(f)
-	h.SetActiveNode(runID, "solo", nil, lang.EN)
+	h.SetActiveNode(runID, "solo", capsHistory, lang.EN)
 	if _, failed := h.runTool(runID, token, "get_history", nil); failed || f.req.Language != lang.EN {
 		t.Fatalf("get_history language = %q", f.req.Language)
 	}
@@ -134,16 +130,14 @@ func TestHistoryToolsFollowTheReadingAgentLanguage(t *testing.T) {
 	}
 }
 
-type boundWorkflowHistory struct{ conversationHistoryFake }
-
-func (*boundWorkflowHistory) CanReadConversationHistory(id string) bool { return id == "bound" }
-
-func TestWorkflowHistoryDiscoveryFollowsBinding(t *testing.T) {
+func TestHistoryDiscoveryFollowsGrants(t *testing.T) {
 	h := NewHost(&memStore{})
-	h.SetConversationHistoryProvider(&boundWorkflowHistory{})
+	h.SetConversationHistoryProvider(&conversationHistoryFake{})
 	for _, id := range []string{"bound", "unbound"} {
 		token := grantScope(h, id)
-		h.SetActiveNode(id, "implement", nil, lang.EN)
+		if id == "bound" {
+			h.SetActiveNode(id, "implement", capsHistory, lang.EN)
+		}
 		listed := false
 		for _, tool := range h.listedTools(id) {
 			if tool["name"] == "get_history" {

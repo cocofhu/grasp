@@ -2,11 +2,12 @@ package soloflow
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
-	"strings"
 	"sync"
 	"time"
 
@@ -21,22 +22,19 @@ import (
 type RestoreTarget struct {
 	Status    models.SoloStatus
 	SandboxID uint
-	RunID     *string
 }
 
 // RuntimePorts supply the existing chat, stored records and resident access.
 type RuntimePorts[C any] struct {
-	NewChat         func(id string, workflow bool) *C
-	QueueOf         func(*C) *chatsession.Session[*Turn]
-	ChatReady       func() bool
-	IngestImages    func(context.Context, []models.PromptImage) ([]models.PromptImage, error)
-	LoadSession     func(string) (RestoreTarget, error)
-	SessionIDs      func(uint) []string
-	SandboxState    func(uint) (models.SandboxStatus, error)
-	Settle          func(sessionID, turnID string) (bool, error)
-	Workflow        *chatsession.WorkflowTurns
-	SettleWorkflow  func(context.Context, chatsession.WorkflowReceipt) error
-	RecoverWorkflow func(context.Context, chatsession.WorkflowReceipt) (bool, error)
+	NewChat      func(id string) *C
+	QueueOf      func(*C) *chatsession.Session[*Turn]
+	ChatReady    func() bool
+	IngestImages func(context.Context, []models.PromptImage) ([]models.PromptImage, error)
+	LoadSession  func(string) (RestoreTarget, error)
+	SessionIDs   func(uint) []string
+	SandboxState func(uint) (models.SandboxStatus, error)
+	Settle       func(sessionID, turnID string) (bool, error)
+	ResumeStart  func(sessionID, turnID string) (time.Time, error)
 }
 
 // Runtime owns the worker registry and recovery of persisted Solo turns.
@@ -46,19 +44,16 @@ type Runtime[C any] struct {
 	ports   RuntimePorts[C]
 	pending *chatsession.PendingStore
 
-	restoreMu          sync.Mutex
-	deferredRestores   map[string]bool
-	deferredSteers     map[string]map[string]SteerRecovery
-	restoreEnabled     bool
-	soloScanFailed     bool
-	workflowScanFailed bool
+	restoreMu        sync.Mutex
+	deferredRestores map[string]bool
+	restoreEnabled   bool
+	soloScanFailed   bool
 }
 
 // NewRuntime records the previous process's pending queues before new turns can enter.
 func NewRuntime[C any](mu *sync.Mutex, pending *chatsession.PendingStore, ports RuntimePorts[C]) *Runtime[C] {
 	r := &Runtime[C]{mu: mu, chats: make(map[string]*C), ports: ports, pending: pending}
 	r.deferredRestores = make(map[string]bool)
-	r.deferredSteers = make(map[string]map[string]SteerRecovery)
 	if _, keys, err := r.loadSoloQueues(); err == nil {
 		for _, id := range keys {
 			r.deferredRestores[id] = true
@@ -66,16 +61,6 @@ func NewRuntime[C any](mu *sync.Mutex, pending *chatsession.PendingStore, ports 
 	} else {
 		r.soloScanFailed = true
 		log.Error().Err(err).Msg("scan Solo queues before admission")
-	}
-	if ports.Workflow != nil {
-		if rows, err := ports.Workflow.Unfinished(context.Background()); err == nil {
-			for _, row := range rows {
-				r.deferredRestores[row.SessionID] = true
-			}
-		} else {
-			r.workflowScanFailed = true
-			log.Error().Err(err).Msg("scan workflow queues before admission")
-		}
 	}
 	return r
 }
@@ -91,12 +76,12 @@ func (r *Runtime[C]) Lookup(id string) *C {
 }
 
 // Acquire creates the chat and its worker once, under the registry lock.
-func (r *Runtime[C]) Acquire(id string, workflow bool) *C {
+func (r *Runtime[C]) Acquire(id string) *C {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	c := r.chats[id]
 	if c == nil {
-		c = r.ports.NewChat(id, workflow)
+		c = r.ports.NewChat(id)
 		r.chats[id] = c
 	}
 	return c
@@ -134,21 +119,56 @@ func (r *Runtime[C]) Deferred(id string) bool {
 func (r *Runtime[C]) SoloRecoveryPending(id string) bool {
 	r.restoreMu.Lock()
 	defer r.restoreMu.Unlock()
-	return r.recoveryPendingLocked(id, false)
+	return r.recoveryPendingLocked(id)
 }
 
-func (r *Runtime[C]) recoveryPendingLocked(id string, workflow bool) bool {
-	if workflow {
-		return r.workflowScanFailed || r.deferredRestores[id]
-	}
+func (r *Runtime[C]) recoveryPendingLocked(id string) bool {
 	return r.soloScanFailed || r.deferredRestores[id]
+}
+
+// ContentDigest fingerprints the original input before server-side enrichment.
+func ContentDigest(v any) (string, error) {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return "", err
+	}
+	sum := sha256.Sum256(b)
+	return hex.EncodeToString(sum[:]), nil
+}
+
+// LookupReceipt serializes the absence check with admission. A failed recovery
+// scan must never tell the browser to retry an ambiguous request.
+func (r *Runtime[C]) LookupReceipt(ctx context.Context, id, requestID, digest string) (string, bool, error) {
+	r.restoreMu.Lock()
+	defer r.restoreMu.Unlock()
+	turn, err := r.pending.Receipt(ctx, id, requestID, digest)
+	return turn, turn != "" || (err == nil && !r.recoveryPendingLocked(id)), err
 }
 
 // Enqueue admits a turn after the previous queue has recovered.
 func (r *Runtime[C]) Enqueue(id string, turn *Turn) (int, error) {
 	r.restoreMu.Lock()
 	defer r.restoreMu.Unlock()
-	if r.recoveryPendingLocked(id, turn.Workflow != nil) {
+	if key, _ := turn.ReceiptKey(); key != "" {
+		if turn.RequestDigest == "" {
+			payload := *turn
+			payload.ID = ""
+			digest, err := ContentDigest(payload)
+			if err != nil {
+				return 0, err
+			}
+			turn.RequestDigest = digest
+		}
+		original, err := r.pending.Receipt(context.Background(), id, key, turn.RequestDigest)
+		if err != nil {
+			return 0, err
+		}
+		if original != "" {
+			turn.ID = original
+			return 0, nil
+		}
+	}
+	if r.recoveryPendingLocked(id) {
 		return 0, apperr.New(http.StatusServiceUnavailable, apperr.SessionRecovering, "workspace and message queue are recovering; retry shortly", nil)
 	}
 	images, err := r.ports.IngestImages(context.Background(), turn.Images)
@@ -158,16 +178,9 @@ func (r *Runtime[C]) Enqueue(id string, turn *Turn) (int, error) {
 	if !r.ports.ChatReady() {
 		return 0, errors.New("solo chat unavailable")
 	}
-	if turn.Workflow == nil {
-		turn.ID = uuid.NewString()
-	}
-	turn.Text = strings.TrimSpace(turn.Text)
+	turn.ID = uuid.NewString()
 	turn.Images = images
-	n, err := r.ports.QueueOf(r.Acquire(id, turn.Workflow != nil)).Enqueue(turn, nil)
-	if errors.Is(err, errAcceptanceUnknown) {
-		// Hold off later inputs until the committed queue tail is known.
-		r.deferredRestores[id] = true
-	}
+	n, err := r.ports.QueueOf(r.Acquire(id)).Enqueue(turn, nil)
 	return n, err
 }
 
@@ -178,19 +191,10 @@ func (r *Runtime[C]) RestoreQueuedTurns() {
 	if !r.ports.ChatReady() {
 		return
 	}
-	if r.restoreEnabled && !r.soloScanFailed && !r.workflowScanFailed && len(r.deferredRestores) == 0 {
+	if r.restoreEnabled && !r.soloScanFailed && len(r.deferredRestores) == 0 {
 		return
 	}
-	// The workflow receipts have their own store. An unavailable Solo
-	// pending queue must not disable workflow recovery or future retries.
 	r.restoreEnabled = true
-	r.restoreWorkflowQueuesLocked(nil)
-	// Both startup reads can fail before we know any session IDs. Give a
-	// brief outage time to clear, then let polling or admission retry.
-	for retry := 1; r.workflowScanFailed && retry < 3; retry++ {
-		time.Sleep(time.Duration(retry) * 25 * time.Millisecond)
-		r.restoreWorkflowQueuesLocked(nil)
-	}
 	r.restoreSoloQueuesLocked()
 }
 
@@ -236,7 +240,7 @@ func (r *Runtime[C]) restoreSessionLocked(id string, stored []chatsession.Pendin
 			return
 		}
 	}
-	if err != nil || target.Status == models.SoloStatusClosed || target.Status == models.SoloStatusError {
+	if err != nil || target.Status == models.SoloStatusStopped || target.Status == models.SoloStatusClosed || target.Status == models.SoloStatusError {
 		_ = r.clearDeferredLocked(id)
 		return
 	}
@@ -255,7 +259,7 @@ func (r *Runtime[C]) restoreSessionLocked(id string, stored []chatsession.Pendin
 		return
 	}
 	delete(r.deferredRestores, id)
-	r.ports.QueueOf(r.Acquire(id, target.RunID != nil)).Restore(turns)
+	r.ports.QueueOf(r.Acquire(id)).Restore(turns)
 	log.Info().Str("session", id).Int("turns", len(turns)).Msg("solo: queued turns restored")
 }
 
@@ -274,8 +278,8 @@ func (r *Runtime[C]) interruptedTurns(id string, stored []chatsession.PendingTur
 				Msg("solo: skip steering with unknown delivery outcome")
 			continue
 		}
-		if t.Started {
-			settled, err := r.ports.Settle(id, q.ID)
+		if t.Started || !q.ResumeStartedAt.IsZero() {
+			settled, err := r.reconcileStarted(id, &q)
 			if err != nil {
 				return nil, err
 			}
@@ -288,6 +292,22 @@ func (r *Runtime[C]) interruptedTurns(id string, stored []chatsession.PendingTur
 	return turns, nil
 }
 
+// A persisted input may already be running on the guest. Only the worker
+// reconnects, outside the admission lock and ahead of later turns.
+func (r *Runtime[C]) reconcileStarted(id string, q *Turn) (bool, error) {
+	if r.ports.ResumeStart != nil && !q.Command.ChangesContext() {
+		started, err := r.ports.ResumeStart(id, q.ID)
+		if err != nil {
+			return false, err
+		}
+		if !started.IsZero() {
+			q.ResumeStartedAt = started
+			return false, nil
+		}
+	}
+	return r.ports.Settle(id, q.ID)
+}
+
 // RetryDeferredRestores restores queues waiting on the newly recovered resident.
 func (r *Runtime[C]) RetryDeferredRestores(sandboxID uint) {
 	r.restoreMu.Lock()
@@ -298,20 +318,11 @@ func (r *Runtime[C]) RetryDeferredRestores(sandboxID uint) {
 	if r.soloScanFailed {
 		r.restoreSoloQueuesLocked()
 	}
-	if !r.workflowScanFailed && len(r.deferredRestores) == 0 {
+	if len(r.deferredRestores) == 0 {
 		return
 	}
-	targets := make(map[string]bool)
 	for _, id := range r.ports.SessionIDs(sandboxID) {
 		if !r.deferredRestores[id] {
-			continue
-		}
-		target, err := r.ports.LoadSession(id)
-		if err != nil {
-			continue
-		}
-		if target.RunID != nil {
-			targets[id] = true
 			continue
 		}
 		stored, _, err := r.pending.Load(PendingSurface)
@@ -319,7 +330,6 @@ func (r *Runtime[C]) RetryDeferredRestores(sandboxID uint) {
 			r.restoreSessionLocked(id, stored[id])
 		}
 	}
-	r.restoreWorkflowQueuesLocked(targets)
 }
 
 // ClearDeferred drops the saved queue before an ended session can recover it.
@@ -338,7 +348,6 @@ func (r *Runtime[C]) clearDeferredLocked(id string) error {
 		return apperr.Wrap(err, http.StatusServiceUnavailable, apperr.APIServiceUnavailable, "could not clear the message queue", nil)
 	}
 	delete(r.deferredRestores, id)
-	delete(r.deferredSteers, id)
 	return nil
 }
 

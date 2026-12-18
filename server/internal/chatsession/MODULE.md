@@ -16,7 +16,7 @@ Workflow receipts keep dispatch evidence separate from a user's stop request. A 
 
 <!-- BEGIN GENERATED: owned tables -->
 - `ChatPendingTurn`
-- `WorkflowTurn`
+- `ChatReceipt`
 <!-- END GENERATED: owned tables -->
 
 ## Public API

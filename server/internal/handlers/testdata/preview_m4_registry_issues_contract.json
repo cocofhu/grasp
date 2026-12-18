@@ -27,13 +27,11 @@
       "body": "layout is misaligned",
       "createdAt": "\u003cpersisted-request-time\u003e",
       "id": "\u003cpersisted-preview-issue-id\u003e",
-      "nodeId": "node",
+      "nodeId": "solo",
       "port": 3001,
       "runId": "m4-preview",
       "selector": ".card",
-      "status": "open",
-      "workflowId": "wf-preview",
-      "workflowName": "Preview fixture"
+      "status": "open"
     }
   },
   "issue_delete": {
@@ -77,9 +75,9 @@
     "contentType": "application/json; charset=utf-8",
     "cacheControl": "",
     "body": {
-      "code": "run_not_found",
-      "error": "run not found",
-      "message": "run not found"
+      "code": "session_not_found",
+      "error": "solo session not found",
+      "message": "solo session not found"
     }
   },
   "issues_after_delete": {
@@ -108,13 +106,11 @@
           "body": "layout is misaligned",
           "createdAt": "\u003cpersisted-request-time\u003e",
           "id": "\u003cpersisted-preview-issue-id\u003e",
-          "nodeId": "node",
+          "nodeId": "solo",
           "port": 3001,
           "runId": "m4-preview",
           "selector": ".card",
-          "status": "open",
-          "workflowId": "wf-preview",
-          "workflowName": "Preview fixture"
+          "status": "open"
         }
       ]
     }
@@ -144,9 +140,9 @@
         "healthy": true,
         "kind": "port",
         "label": "Initial",
-        "nodeId": "node",
+        "nodeId": "solo",
         "port": 3000,
-        "proxyUrl": "/preview/m4-preview/node/3000/",
+        "proxyUrl": "/preview/m4-preview/solo/3000/",
         "registeredAt": "2025-01-02T12:00:00Z",
         "runId": "m4-preview"
       }
@@ -161,9 +157,9 @@
         "healthy": false,
         "kind": "port",
         "label": "Replacement",
-        "nodeId": "node",
+        "nodeId": "solo",
         "port": 3001,
-        "proxyUrl": "/preview/m4-preview/node/3001/",
+        "proxyUrl": "/preview/m4-preview/solo/3001/",
         "registeredAt": "2025-01-02T12:01:00Z",
         "runId": "m4-preview"
       }

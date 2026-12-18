@@ -74,7 +74,7 @@ configure_vnc_clipboard() {
 }
 
 start_backend() {
-  local port pid_file="$RUN_DIR/backend.pid" pw
+  local port pid_file="$RUN_DIR/backend.pid"
   port="$(backend_port)"
   if pid_alive "$(read_pid "$pid_file")"; then
     echo "services: backend already running"
@@ -86,8 +86,7 @@ start_backend() {
   fi
   configure_vnc_clipboard
   local args=(-listen "0.0.0.0:${port}" -web "$SHARE_DIR/web" -gin-mode release)
-  pw="${ACP_BRIDGE_PASSWORD:-}"
-  [ -n "$pw" ] && args+=(-password "$pw")
+  # The backend reads ACP_BRIDGE_PASSWORD directly. Keep it out of argv.
   (
     service_log_redirect
     cd "${WORKSPACE_DIR:-/root/workspace}" || exit 1

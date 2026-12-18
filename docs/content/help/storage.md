@@ -104,7 +104,7 @@ GRASP_SOLO_BACKUP_S3_SECRET_ACCESS_KEY=CHANGE_ME
 
 为该组密钥分配最小权限即可：仅需对 `bucket/prefix/*` 授予 `s3:PutObject`、`s3:GetObject`、`s3:DeleteObject` 和 `s3:AbortMultipartUpload`。Grasp 采用 `8 MiB` 分片上传，不需要列举存储桶权限。存储桶需预先创建；如需版本控制或对象生命周期策略请在存储服务侧配置，Grasp 仅按 `keep` 上限清理自身写入的旧恢复点。
 
-修改配置后重启 Grasp。验证方式：在 Docker 或 Kubernetes 后端停止一个 Solo 会话，确认存储桶 `prefix/` 下生成了新对象，随后恢复该会话并核对工作区文件完好。如遇鉴权报错，请优先检查端点、区域、`path_style` 与密钥。
+修改配置后重启 Grasp。选择一个没有活动任务的测试文件夹，在 Docker 或 Kubernetes 后端停止该文件夹的沙箱。确认存储桶 `prefix/` 下生成新对象，恢复后核对默认目录和子工作区的文件、分支与未提交改动。一次备份包括同一沙箱中的多个工作区。保存或恢复时不要按单个会话拆分归档。若鉴权失败，检查端点、区域、`path_style` 与凭据。
 
 ## 备份与恢复 {#backup}
 

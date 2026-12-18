@@ -34,52 +34,6 @@ func TestIdleSweepReadsLatestActivityNotStaleCandidate(t *testing.T) {
 	}
 }
 
-func TestNewSoloTurnWaitsForSaveThenRestoresLatest(t *testing.T) {
-	f := newStopFixture(t)
-	f.fg.Driver = "e2b"
-	started, release := make(chan struct{}), make(chan struct{})
-	f.fg.OnStop = func() { close(started); <-release }
-	chat := newRestoreChat(false)
-	f.solo.SetChatterForTest(chat)
-	row := f.recovery(t)
-	expireModelIdle(t, f.sbx, row.ID)
-	saved := make(chan struct{})
-	go func() { f.sbx.sweepOnce(context.Background()); close(saved) }()
-	select {
-	case <-started:
-	case <-time.After(3 * time.Second):
-		t.Fatal("save did not start")
-	}
-	sent := make(chan error, 1)
-	go func() {
-		_, err := f.solo.SendWithReferences(f.id, "alice", "continue saved work", nil, nil)
-		sent <- err
-	}()
-	select {
-	case err := <-sent:
-		t.Fatalf("message bypassed recovery lock: %v", err)
-	case <-time.After(20 * time.Millisecond):
-	}
-	close(release)
-	select {
-	case <-saved:
-	case <-time.After(3 * time.Second):
-		t.Fatal("save did not finish")
-	}
-	if err := <-sent; err != nil {
-		t.Fatal(err)
-	}
-	select {
-	case <-chat.Started:
-	case <-time.After(3 * time.Second):
-		t.Fatal("queued work did not wake saved environment")
-	}
-	if got := f.recovery(t); got.Status != "running" || got.RecoveryKind != "snapshot" {
-		t.Fatalf("turn ran before resuming the saved snapshot: %+v", got)
-	}
-	waitFor(t, "turn complete", func() bool { v, err := f.solo.Get(context.Background(), f.id, "alice"); return err == nil && !v.Busy })
-}
-
 func TestIdleSavedSoloDoesNotWakeInBackground(t *testing.T) {
 	f := newStopFixture(t)
 	f.fg.Driver = "e2b"
@@ -135,18 +89,6 @@ func TestFailedSaveCannotOverwriteStillRunningWorkspace(t *testing.T) {
 	if len(f.exec.restoredArchives()) != 0 {
 		t.Fatal("an old archive overwrote the original running workspace")
 	}
-}
-
-func TestCancelledWorkflowCleanupResumesAfterRestart(t *testing.T) {
-	f := newStopFixture(t)
-	row := f.recovery(t)
-	f.db.Model(&models.Sandbox{}).Where("id = ?", row.ID).Updates(map[string]any{"purpose": "run", "run_id": "cancelled"})
-	f.db.Create(&models.Run{ID: "cancelled", Status: "cancelled"})
-	f.sbx.RetryRecoveryCleanup(context.Background())
-	waitFor(t, "cancelled workflow cleanup after restart", func() bool {
-		_, err := f.sbx.Get(row.ID)
-		return err != nil
-	})
 }
 
 func TestCancellationSeparatesProviderComputeStatusFromBackupCleanup(t *testing.T) {

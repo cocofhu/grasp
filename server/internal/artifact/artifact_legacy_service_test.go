@@ -8,13 +8,11 @@ import (
 	artifactapi "github.com/cocofhu/grasp/internal/artifact/api"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/workflow/workflowtest"
 )
 
 func TestArtifactService(t *testing.T) {
 	db := databasetest.TemporarySQLite(t)
-	db.Create(&workflowtest.Definition{ID: "wf", Name: "WF"})
-	db.Create(&models.Run{ID: "r1", WorkflowID: "wf", WorkflowName: "WF"})
+	db.Create(&models.SoloSession{ID: "r1", UserID: "alice"})
 	s := artifact.NewLegacyService(db)
 
 	id, err := s.Save("r1", "n1", "doc", "markdown", "hello")
@@ -49,7 +47,7 @@ func TestArtifactService(t *testing.T) {
 			t.Fatalf("ByRun meta incomplete: %+v", a)
 		}
 	}
-	all, total := s.AllPage(artifactapi.Filter{}, 1, 10)
+	all, total := s.AllPage(artifactapi.Filter{UserID: "alice"}, 1, 10)
 	if total != 2 || len(all) != 2 {
 		t.Fatal("all")
 	}
@@ -62,7 +60,7 @@ func TestArtifactService(t *testing.T) {
 		}
 	}
 	rec, ok := s.GetByID(id)
-	if !ok || rec.WorkflowName != "WF" {
+	if !ok || rec.SessionID != "r1" {
 		t.Fatalf("getbyid: %+v %v", rec, ok)
 	}
 	if rec.Content != "updated" {
@@ -76,47 +74,13 @@ func TestArtifactService(t *testing.T) {
 func TestArtifactServiceDeleteByID(t *testing.T) {
 	db := databasetest.TemporarySQLite(t)
 	s := artifact.NewLegacyService(db)
-	db.Create(&workflowtest.Definition{ID: "wf", Name: "WF"})
 
 	if err := s.DeleteByID("ghost"); !errors.Is(err, artifact.ErrNotFound) {
 		t.Fatalf("missing id: %v", err)
 	}
 
-	for _, status := range []string{"completed", "failed", "cancelled"} {
-		runID := "r-" + status
-		db.Create(&models.Run{ID: runID, Status: models.RunStatus(status), WorkflowID: "wf", WorkflowName: "WF"})
-		artID, err := s.Save(runID, "n1", "doc-"+status, "text", "body")
-		if err != nil {
-			t.Fatalf("save %s: %v", status, err)
-		}
-		if err := s.DeleteByID(artID); err != nil {
-			t.Fatalf("delete terminal %s: %v", status, err)
-		}
-		if _, ok := s.GetByID(artID); ok {
-			t.Fatalf("artifact %s should be gone after delete", artID)
-		}
-		if _, ok := s.Get(runID, "doc-"+status); ok {
-			t.Fatalf("Get should miss deleted %s", status)
-		}
-	}
-
-	for _, status := range []string{"running", "waiting_human"} {
-		runID := "r-" + status
-		db.Create(&models.Run{ID: runID, Status: models.RunStatus(status), WorkflowID: "wf"})
-		artID, err := s.Save(runID, "n1", "keep", "text", "x")
-		if err != nil {
-			t.Fatalf("save %s: %v", status, err)
-		}
-		if err := s.DeleteByID(artID); !errors.Is(err, artifact.ErrRunNotTerminal) {
-			t.Fatalf("non-terminal %s: %v", status, err)
-		}
-		if _, ok := s.GetByID(artID); !ok {
-			t.Fatalf("artifact must remain for non-terminal %s", status)
-		}
-	}
-
 	// Same-name Save after hard delete creates a new id.
-	db.Create(&models.Run{ID: "r-rewrite", Status: "completed", WorkflowID: "wf"})
+	db.Create(&models.SoloSession{ID: "r-rewrite", UserID: "alice"})
 	oldID, err := s.Save("r-rewrite", "n1", "doc", "text", "v1")
 	if err != nil {
 		t.Fatal(err)

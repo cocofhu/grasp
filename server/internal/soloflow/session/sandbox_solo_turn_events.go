@@ -24,7 +24,7 @@ func (c *soloChat) publish(event string, payload map[string]any) {
 		sid := c.sandboxID
 		c.mu.Unlock()
 		if c.svc.sbx != nil && sid != 0 {
-			payload["steerable"] = c.svc.sbx.SupportsSteer(sid)
+			payload["steerable"] = c.svc.steerable(c.id)
 		}
 	case chatsession.EventTurnBegin:
 		keep = chatsession.KeepBegin
@@ -61,7 +61,7 @@ func (c *soloChat) publishPhase() {
 	sid := c.sandboxID
 	c.mu.Unlock()
 	if c.svc.sbx != nil && sid != 0 {
-		payload["steerable"] = c.svc.sbx.SupportsSteer(sid)
+		payload["steerable"] = c.svc.steerable(c.id)
 	}
 	c.stream.Session(string(SoloEventPhase), payload, chatsession.KeepAppend)
 }
@@ -97,7 +97,7 @@ func (s *SoloService) publishStatus(id string) {
 	if err != nil {
 		return
 	}
-	c := s.runtime.Acquire(id, row.RunID != nil)
+	c := s.runtime.Acquire(id)
 	c.stream.Session(string(SoloEventStatus), map[string]any{
 		"status": string(row.Status), "error": row.Error, "sandboxId": row.SandboxID,
 	}, chatsession.KeepNone)
@@ -107,15 +107,21 @@ func (s *SoloService) CurrentArtifactTurn(runID, nodeID string) (artifact.Turn, 
 	if nodeID != models.SoloNodeID {
 		return artifact.Turn{}, errors.New("invalid Solo node")
 	}
-	sb, err := s.residentRecords.RunningSoloResidentForRun(runID)
+	session, err := s.Load(runID)
 	if err != nil {
 		return artifact.Turn{}, err
 	}
-	session, err := s.RunningResidentSession(sb.ThreadID, sb.ID)
+	if session.Status != models.SoloStatusRunning {
+		return artifact.Turn{}, errors.New("inactive session")
+	}
+	sb, err := s.ResourceSandbox(runID, session.UserID)
 	if err != nil {
 		return artifact.Turn{}, err
 	}
-	c := s.lookup(sb.ThreadID)
+	if sb.Status != models.SandboxStatusRunning {
+		return artifact.Turn{}, errors.New("inactive sandbox")
+	}
+	c := s.lookup(runID)
 	if c == nil {
 		return artifact.Turn{}, errors.New("there is no active Solo turn")
 	}

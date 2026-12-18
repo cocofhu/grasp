@@ -9,7 +9,7 @@ import (
 	"github.com/cocofhu/grasp/internal/notification"
 	"github.com/cocofhu/grasp/internal/notification/api"
 	"github.com/cocofhu/grasp/internal/notification/notificationtest"
-	"github.com/cocofhu/grasp/internal/run"
+	"github.com/cocofhu/grasp/internal/solo"
 )
 
 func TestNotificationServiceContract(t *testing.T) {
@@ -22,7 +22,7 @@ func TestNotificationServiceContract(t *testing.T) {
 				}
 			})
 			return notificationtest.Fixture{
-				Service: notification.New(db, run.New(db)),
+				Service: notification.New(db, solo.NewRecords(db)),
 				Publish: func(item api.Item) error {
 					startedAt, err := time.Parse(time.RFC3339Nano, item.StartedAt)
 					if err != nil {
@@ -32,10 +32,10 @@ func TestNotificationServiceContract(t *testing.T) {
 					if err != nil {
 						return err
 					}
-					return db.Create(&models.Run{
-						ID: item.RunID, Status: models.RunStatus(item.Status),
-						Title: item.Title, WorkflowName: item.WorkflowName,
-						StartedAt: startedAt, DurationSec: int(finishedAt.Sub(startedAt) / time.Second),
+					return db.Create(&models.SoloSession{UserID: "alice",
+						ID: item.SessionID, Status: models.SoloStatus(item.Status),
+						Title:     item.Title,
+						CreatedAt: startedAt, UpdatedAt: finishedAt,
 					}).Error
 				},
 			}
@@ -47,7 +47,7 @@ func TestNotificationServiceContract(t *testing.T) {
 			return notificationtest.Fixture{
 				Service: fake,
 				Publish: func(item api.Item) error {
-					fake.Publish(item)
+					fake.Publish("alice", item)
 					return nil
 				},
 			}

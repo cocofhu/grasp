@@ -42,14 +42,11 @@ type Details struct {
 	TotalTokens             *int64    `json:"totalTokens"`
 	UnknownModelDisplayName string    `json:"unknownModelDisplayName"`
 	UpdatedAt               time.Time `json:"updatedAt"`
-	WorkflowCount           int64     `json:"workflowCount"`
-	WorkflowTokens          *int64    `json:"workflowTokens"`
 }
 
 // TokenBreakdown distinguishes unreported usage (nil) from a reported zero.
 type TokenBreakdown struct {
-	Total    *int64
-	Workflow *int64
+	Total *int64
 }
 
 type ProfileReader interface {

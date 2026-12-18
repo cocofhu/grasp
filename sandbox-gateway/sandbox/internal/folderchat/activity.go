@@ -1,0 +1,77 @@
+package folderchat
+
+import (
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+)
+
+// workspaceJobs catches terminal commands and detached dev services in any
+// checkout of this folder. The resident runtime, IDE, idle interactive shells
+// and the CLI hosts themselves are infrastructure, not background jobs.
+func workspaceJobs(workspace string, live []*worker) bool {
+	workers := map[int]bool{os.Getpid(): true}
+	for _, w := range live {
+		workers[w.cmd.Process.Pid] = true
+	}
+	return activeJobs("/proc", workspace, workers)
+}
+
+func activeJobs(proc, workspace string, workers map[int]bool) bool {
+	entries, err := os.ReadDir(proc)
+	if err != nil {
+		return true
+	}
+	for _, entry := range entries {
+		pid, err := strconv.Atoi(entry.Name())
+		if err != nil || pid == 1 || workers[pid] {
+			continue
+		}
+		dir := filepath.Join(proc, entry.Name())
+		cwd, err := os.Readlink(filepath.Join(dir, "cwd"))
+		if err != nil || !inside(workspace, cwd) {
+			continue
+		}
+		raw, err := os.ReadFile(filepath.Join(dir, "stat"))
+		if err != nil {
+			continue
+		}
+		stat := string(raw)
+		end := strings.LastIndexByte(stat, ')')
+		begin := strings.IndexByte(stat, '(')
+		if begin < 0 || end <= begin {
+			return true
+		}
+		fields := strings.Fields(stat[end+1:])
+		if len(fields) < 5 {
+			return true
+		}
+		parent, err := strconv.Atoi(fields[1])
+		if err != nil {
+			return true
+		}
+		if workers[parent] {
+			continue
+		}
+		name := stat[begin+1 : end]
+		args, _ := os.ReadFile(filepath.Join(dir, "cmdline"))
+		if isInfrastructure(name, string(args), fields[4]) {
+			continue
+		}
+		return true
+	}
+	return false
+}
+
+func isInfrastructure(name, command, tty string) bool {
+	switch name {
+	case "code-server", "grasp-bootstrap", "sshd", "Xvfb", "x11vnc":
+		return true
+	case "node", "nodejs", "MainThread":
+		return strings.Contains(command, "/code-server/") || strings.Contains(command, "/codex/bin/codex")
+	case "sh", "bash", "dash", "zsh", "fish":
+		return tty != "0" && !strings.Contains(command, "\x00-c\x00")
+	}
+	return false
+}

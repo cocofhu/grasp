@@ -3,9 +3,8 @@ package app
 import (
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/agentcapabilities"
 	"github.com/cocofhu/grasp/internal/lang"
-	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/nodereg"
 )
 
 func TestAllCreateTemplates_BuiltInAgentsDeclareCapabilities(t *testing.T) {
@@ -21,60 +20,24 @@ func TestAllCreateTemplates_BuiltInAgentsDeclareCapabilities(t *testing.T) {
 		if r.Capabilities == nil {
 			t.Fatalf("%s: missing capabilities", r.ID)
 		}
-		if err := nodereg.ValidateCapabilities(r.ID, r.Capabilities); err != nil {
+		if err := agentcapabilities.Validate(r.ID, r.Capabilities); err != nil {
 			t.Fatalf("%s: invalid capabilities: %v", r.ID, err)
 		}
 		if _, ok := TeamRoleByID(r.ID); !ok {
 			t.Fatalf("TeamRoleByID(%s) missing", r.ID)
 		}
 	}
-	if !all[0].Capabilities.Clarify() || all[1].Capabilities.Clarify() || all[2].Capabilities.Clarify() || all[3].Capabilities.Clarify() {
-		t.Fatal("only 需求澄清 is a clarify Agent")
-	}
-	if !all[1].Capabilities.CommitsCode() {
-		t.Fatal("实现 must write implementation_result")
-	}
-	for _, r := range all[:3] {
-		if !r.Capabilities.CanPreview() {
-			t.Fatalf("%s must be granted set_preview", r.ID)
-		}
-	}
-	deliver := all[3].Capabilities
-	if deliver.CanPreview() || len(deliver.Writes) != 1 || deliver.Writes[0].Schema != models.SchemaMergeRequest || !deliver.Writes[0].Required {
-		t.Fatalf("交付 must only require merge_request: %+v", deliver)
-	}
 }
-
-func TestBuiltInTemplates_AutoExceptClarify(t *testing.T) {
-	for _, r := range TeamEngineerTemplates {
-		tmpl, err := LoadTeamAgentTemplate(r.EmbedName, lang.ZH)
-		if err != nil {
-			t.Fatalf("%s: %v", r.ID, err)
-		}
-		caps := tmpl.Capabilities
-		if caps == nil {
-			t.Fatalf("%s: missing capabilities", r.ID)
-		}
-		if r.ID == "clarify" {
-			if caps.Interaction != models.InteractionClarify {
-				t.Fatalf("clarify interaction = %q, want clarify", caps.Interaction)
+func TestBuiltInTemplateGrants(t *testing.T) {
+	for _, role := range TeamEngineerTemplates {
+		for _, l := range []lang.Tag{lang.ZH, lang.EN} {
+			tmpl, err := LoadTeamAgentTemplate(role.EmbedName, l)
+			if err != nil {
+				t.Fatal(err)
 			}
-			continue
-		}
-		if caps.Interaction != models.InteractionAuto {
-			t.Fatalf("%s: must run automatically", r.ID)
-		}
-		ag := Agent{Name: r.ID}
-		if err := ApplyCreateTemplate(r.ID, &ag); err != nil {
-			t.Fatalf("%s: %v", r.ID, err)
-		}
-		if ag.Capabilities == nil || ag.Capabilities.Interaction != models.InteractionAuto {
-			t.Fatalf("%s: created Agent must run automatically: %+v", r.ID, ag.Capabilities)
-		}
-	}
-	for _, r := range AllCreateTemplates() {
-		if r.ID != "clarify" && r.Capabilities != nil && r.Capabilities.Interaction != models.InteractionAuto {
-			t.Fatalf("%s: listed template must run automatically", r.ID)
+			if err = agentcapabilities.Validate(role.ID, tmpl.Capabilities); err != nil {
+				t.Fatalf("%s: %v", role.ID, err)
+			}
 		}
 	}
 }

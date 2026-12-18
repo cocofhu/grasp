@@ -2,7 +2,6 @@ package handlers
 
 import (
 	"context"
-	"strconv"
 
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/workspacechanges"
@@ -21,18 +20,7 @@ func (h *Handlers) SoloWorkspaceChanges(c *gin.Context) {
 		writeError(c, err)
 		return
 	}
-	h.serveWorkspaceChanges(c, workspacechanges.SoloScope(session.ID, session.Restarts, session.Repos), true)
-}
-
-func (h *Handlers) RunWorkspaceChanges(c *gin.Context) {
-	run, ok := h.Runs.Get(c.Param("id"))
-	if !ok {
-		writeError(c, errRunNotFound)
-		return
-	}
-	iteration, _ := strconv.Atoi(c.Query("iteration"))
-	live := run.Status != models.RunStatusCompleted && run.Status != models.RunStatusFailed && run.Status != models.RunStatusCancelled
-	h.serveWorkspaceChanges(c, workspacechanges.RunScope(run.ID, "", c.Query("nodeId"), iteration, run.Repos), live)
+	h.serveWorkspaceChanges(c, workspacechanges.SpaceScope(session.SpaceID, session.ID, session.Repos), true)
 }
 
 func (h *Handlers) serveWorkspaceChanges(c *gin.Context, scope changesapi.Scope, live bool) {
@@ -44,7 +32,7 @@ func (h *Handlers) serveWorkspaceChanges(c *gin.Context, scope changesapi.Scope,
 			if current == nil {
 				return "", false
 			}
-			return current.Name, current.Status == models.SandboxStatusRunning && !current.CleanupPending
+			return scope.OwnerID, current.Status == models.SandboxStatusRunning && !current.CleanupPending
 		}
 	}
 	changeshttp.Serve(c, scope, live, opts)

@@ -22,7 +22,7 @@ const taskInfo: SoloTaskInfo = {
       '未知/未分桶': { inputTokens: 25_000, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 },
     },
   },
-  workflowRuns: [{ id: 'verify-sandbox', workflowName: '发布检查' }],
+
 }
 window.fetch = async (input, init) => {
   if (String(input).endsWith('/api/ssh-gateway')) {

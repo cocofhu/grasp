@@ -119,7 +119,7 @@ func TestRecordConcurrentReplayAndIncompleteUpgrade(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	entry := ledgertest.Entry{ID: "one-op", Source: "workflow", Partial: true}
+	entry := ledgertest.Entry{ID: "one-op", Source: "solo", Partial: true}
 	ledgertest.Record(db, entry)
 	assertLedgerTotal(t, db, 0, 0)
 	entry.Usage = &models.TokenUsage{InputTokens: 10}
@@ -134,7 +134,7 @@ func TestRecordConcurrentReplayAndIncompleteUpgrade(t *testing.T) {
 	wg.Wait()
 	assertLedgerTotal(t, db, 1, 37)
 	// A stale provisional report must never overwrite the completed one.
-	ledgertest.Record(db, ledgertest.Entry{ID: "one-op", Source: "workflow", Partial: true, Usage: &models.TokenUsage{InputTokens: 10}})
+	ledgertest.Record(db, ledgertest.Entry{ID: "one-op", Source: "solo", Partial: true, Usage: &models.TokenUsage{InputTokens: 10}})
 	assertLedgerTotal(t, db, 1, 37)
 	var receipts []store.TokenUsageReport
 	if err := db.Find(&receipts).Error; err != nil {

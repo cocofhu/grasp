@@ -5,27 +5,19 @@ import {
   ONBOARDING_AGENT_NAMES,
   ONBOARDING_REQUIRED_TEMPLATE_IDS,
   ONBOARDING_STEPS,
-  ONBOARDING_WORKFLOW_NAMES,
   applyDefaultTeamNames,
   assembleBootstrapBody,
-  buildOnboardingWorkflowPreview,
   deriveOnboardingAgentNames,
   onboardingRoleNames,
   detectSystemLocale,
   suppressOnboarding,
   freshOnboardingDraft,
   freshOnboardingTeam,
-  gitConfigured,
   isOnboardingSuppressed,
   isProtectedOnboardingAgentName,
-  missingOnboardingNames,
   needsOnboarding,
-  onboardingAgentsReady,
   teamNameIssues,
   teamValid,
-  gitIdentityConfigured,
-  repoConfigured,
-  repoNameFromUrl,
   shouldAutoOpenOnboarding,
 } from './onboardingWizard'
 import { i18n } from '@/lib/shared/i18n'
@@ -47,7 +39,7 @@ describe('onboardingWizard', () => {
   })
 
   it('has one topic per step and defaults language from the system', () => {
-    expect(ONBOARDING_STEPS.map((s) => s.id)).toEqual(['prefs', 'credentials', 'model', 'gitCredentials', 'git', 'team', 'workflow', 'done'])
+    expect(ONBOARDING_STEPS.map((s) => s.id)).toEqual(['prefs', 'credentials', 'model', 'team', 'summary', 'done'])
     vi.stubGlobal('navigator', { language: 'zh-CN' })
     expect(detectSystemLocale()).toBe('zh-CN')
     expect(freshOnboardingDraft().language).toBe('zh-CN')
@@ -61,14 +53,12 @@ describe('onboardingWizard', () => {
     expect(freshOnboardingDraft().theme).toBe('dark')
   })
 
-  it('submits the model configuration and repository credential reference without secrets', () => {
+  it('submits the model configuration without a default repository without secrets', () => {
     const d = freshOnboardingDraft()
     d.modelConfigurationId = 'model-main'
-    d.repoUrl = 'https://github.com/org/web.git'
-    d.repoCredentialId = 'git-team'
     const body = assembleBootstrapBody(d)
     expect(body.modelConfigurationId).toBe('model-main')
-    expect(body.repoCredentialId).toBe('git-team')
+    expect(body).not.toHaveProperty('repoCredentialId')
     for (const field of [
       'gitBindings',
       'apiKey',
@@ -83,56 +73,12 @@ describe('onboardingWizard', () => {
       expect(body).not.toHaveProperty(field)
   })
 
-  it('sends the wizard language so the server names the workflow in it', () => {
+  it('sends the wizard language so the server names agents in it', () => {
     const d = freshOnboardingDraft()
     d.language = 'en'
     expect(assembleBootstrapBody(d).language).toBe('en')
     d.language = 'zh-CN'
     expect(assembleBootstrapBody(d).language).toBe('zh-CN')
-  })
-
-  it('sends the repository commit identity without preview flags', () => {
-    const d = freshOnboardingDraft()
-    expect(gitIdentityConfigured(d)).toBe(false)
-    d.commitName = ' Ada Lovelace '
-    d.commitEmail = ' ada@example.com '
-    expect(gitIdentityConfigured(d)).toBe(false)
-    expect(assembleBootstrapBody(d)).not.toHaveProperty('commitName')
-    d.repoUrl = 'https://github.com/org/web.git'
-    expect(gitIdentityConfigured(d)).toBe(true)
-    const body = assembleBootstrapBody(d)
-    expect(body.commitName).toBe('Ada Lovelace')
-    expect(body.commitEmail).toBe('ada@example.com')
-    expect(body).not.toHaveProperty('vncPreview')
-    expect(body).not.toHaveProperty('browserMcp')
-  })
-
-  it('sends the repo only when a URL is given, branch only alongside it', () => {
-    const d = freshOnboardingDraft()
-    expect(assembleBootstrapBody(d)).not.toHaveProperty('repoUrl')
-
-    d.repoBranch = 'develop'
-    expect(assembleBootstrapBody(d)).not.toHaveProperty('repoBranch')
-
-    d.repoUrl = '  https://github.com/org/web.git  '
-    const body = assembleBootstrapBody(d)
-    expect(body.repoUrl).toBe('https://github.com/org/web.git')
-    expect(body.repoBranch).toBe('develop')
-  })
-
-  it('skipping Git drops the repository with its credential and identity', () => {
-    const d = freshOnboardingDraft()
-    d.repoUrl = 'https://github.com/org/web.git'
-    d.repoCredentialId = 'git-team'
-    d.commitName = 'Ada'
-    d.commitEmail = 'ada@example.com'
-    expect(gitConfigured(d)).toBe(true)
-    d.gitSkipped = true
-    expect(gitConfigured(d)).toBe(false)
-    expect(repoConfigured(d)).toBe(false)
-    const body = assembleBootstrapBody(d)
-    for (const field of ['repoUrl', 'repoCredentialId', 'commitName', 'commitEmail', 'gitCredentialType', 'githubToken'])
-      expect(body).not.toHaveProperty(field)
   })
 
   it('sends every canonical name and a per-agent model', () => {
@@ -178,66 +124,15 @@ describe('onboardingWizard', () => {
     expect(teamNameIssues(team).implement).toBe('')
   })
 
-  it('treats either complete quartet as ready and lists the current language gaps', () => {
+  it('treats canonical agent names as protected', () => {
     expect(isProtectedOnboardingAgentName('需求澄清')).toBe(true)
     expect(isProtectedOnboardingAgentName(' Clarify ')).toBe(true)
     expect(isProtectedOnboardingAgentName('自建')).toBe(false)
-    expect(onboardingAgentsReady(['需求澄清', '实现'])).toBe(false)
-    expect(onboardingAgentsReady(['需求澄清', '实现', '测试评审', '交付', 'extra'])).toBe(true)
-    expect(onboardingAgentsReady(['Clarify', 'Implement', 'TestReview', 'Deliver'])).toBe(true)
-    expect(missingOnboardingNames(['需求澄清', '实现'], 'zh-CN')).toEqual(['测试评审', '交付'])
-    expect(missingOnboardingNames(['需求澄清'], 'en')).toEqual(['Clarify', 'Implement', 'TestReview', 'Deliver'])
   })
 
-  it('previews the default workflow with every role and the fail loop', () => {
-    const team = freshOnboardingTeam()
-    applyDefaultTeamNames(team, [...ONBOARDING_AGENT_NAMES])
-    const full = buildOnboardingWorkflowPreview(team)
-    expect(full.nodes.map((n) => n.id)).toEqual(['input', 'clarify', 'implement', 'test_review', 'deliver', 'output'])
-    expect(full.nodes.find((n) => n.id === 'implement')?.name).toBe('实现')
-    expect(full.edges).toEqual([
-      { from: 'input', to: 'clarify' },
-      { from: 'clarify', to: 'implement' },
-      { from: 'implement', to: 'test_review' },
-      { from: 'test_review', to: 'deliver', handle: 'pass' },
-      { from: 'deliver', to: 'output' },
-      { from: 'test_review', to: 'implement', handle: 'fail' },
-    ])
-  })
-
-  it('derives the clone dir the same way the server does', () => {
-    expect(repoNameFromUrl('https://github.com/org/web.git')).toBe('web')
-    expect(repoNameFromUrl('https://git.host.cc/org/web')).toBe('web')
-    expect(repoNameFromUrl('git@github.com:org/api.git')).toBe('api')
-    expect(repoNameFromUrl('ssh://git@host/org/infra.git/')).toBe('infra')
-    expect(repoNameFromUrl('   ')).toBe('')
-  })
-
-  it('repoConfigured tracks a non-blank URL', () => {
-    const d = freshOnboardingDraft()
-    expect(repoConfigured(d)).toBe(false)
-    d.repoUrl = '   '
-    expect(repoConfigured(d)).toBe(false)
-    d.repoUrl = 'https://github.com/org/web.git'
-    expect(repoConfigured(d)).toBe(true)
-  })
-
-  it('Git availability needs a repository with a credential and respects skip', () => {
-    const d = freshOnboardingDraft()
-    expect(gitConfigured(d)).toBe(false)
-    d.repoCredentialId = 'git-team'
-    expect(gitConfigured(d)).toBe(false)
-    d.repoUrl = 'https://github.com/org/web.git'
-    expect(gitConfigured(d)).toBe(true)
-    d.gitSkipped = true
-    expect(gitConfigured(d)).toBe(false)
-    expect(assembleBootstrapBody(d)).not.toHaveProperty('repoCredentialId')
-  })
-
-  it('treats only a workspace without workflows or agents as needing onboarding', () => {
-    expect(needsOnboarding([], [])).toBe(true)
-    expect(needsOnboarding([{ name: '我的流程' }], [])).toBe(false)
-    expect(needsOnboarding([], [{ name: '实现' }])).toBe(false)
+  it('treats only a workspace without agents as needing onboarding', () => {
+    expect(needsOnboarding([])).toBe(true)
+    expect(needsOnboarding([{ name: '实现' }])).toBe(false)
   })
 
   it('derives role names independently of the workspace name', () => {
@@ -270,17 +165,10 @@ describe('onboardingWizard', () => {
   })
 
   it('auto-opens only in an empty workspace', () => {
-    expect(shouldAutoOpenOnboarding([], [])).toBe(true)
-    expect(shouldAutoOpenOnboarding([{ name: ONBOARDING_WORKFLOW_NAMES[0] }], [])).toBe(false)
-    // Any existing workflow keeps automatic prompting closed.
-    expect(shouldAutoOpenOnboarding([{ name: '我的流程' }], [])).toBe(false)
+    expect(shouldAutoOpenOnboarding([])).toBe(true)
     // Existing agents (including default role names) keep it closed too.
-    expect(shouldAutoOpenOnboarding([], [{ name: '实现' }])).toBe(false)
-    expect(shouldAutoOpenOnboarding([], [{ name: 'Clarify' }])).toBe(false)
-  })
-
-  it('an English first install also counts as finished', () => {
-    expect(shouldAutoOpenOnboarding([{ name: 'Default Workflow' }], [])).toBe(false)
+    expect(shouldAutoOpenOnboarding([{ name: '实现' }])).toBe(false)
+    expect(shouldAutoOpenOnboarding([{ name: 'Clarify' }])).toBe(false)
   })
 
   it('the storage escape hatch suppresses auto-open for tests and debugging', () => {
@@ -289,6 +177,6 @@ describe('onboardingWizard', () => {
     expect(isOnboardingSuppressed()).toBe(true)
     expect(ONBOARDING_SUPPRESS_KEY).toBe('grasp-onboarding-suppress')
     expect(localStorage.getItem(ONBOARDING_SUPPRESS_KEY)).toBe('1')
-    expect(shouldAutoOpenOnboarding([], [])).toBe(false)
+    expect(shouldAutoOpenOnboarding([])).toBe(false)
   })
 })

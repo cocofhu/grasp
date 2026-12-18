@@ -6,14 +6,13 @@
 import Icon from '@/components/ui/Icon.vue'
 import RefreshStrip from '@/components/run/RefreshStrip.vue'
 import HardLoadLayer from '@/components/run/HardLoadLayer.vue'
-import type { NodeRunStatus } from '@/lib/shared/types'
 import type { SandboxView } from '@/lib/api/api'
 import { useI18n } from 'vue-i18n'
 
 defineProps<{
   loading: boolean
   sbxLog: { content: string; live: boolean; found: boolean; error?: string } | null
-  selStatus?: NodeRunStatus | string | null
+  selStatus?: string | null
   sandboxLookup?: SandboxView | null
 }>()
 

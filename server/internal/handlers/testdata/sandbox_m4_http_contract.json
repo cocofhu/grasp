@@ -8,16 +8,6 @@
       "used": 1
     }
   },
-  "destroy_missing": {
-    "status": 409,
-    "contentType": "application/json; charset=utf-8",
-    "cacheControl": "",
-    "body": {
-      "code": "request_conflict",
-      "error": "Conflict",
-      "message": "Conflict"
-    }
-  },
   "get_bad_id": {
     "status": 400,
     "contentType": "application/json; charset=utf-8",
@@ -42,19 +32,16 @@
         "session": "127.0.0.1:4170",
         "ssh": "127.0.0.1:4172"
       },
+      "folderId": "folder-101",
       "hasAcp": true,
       "hasCodeServer": true,
       "id": 101,
       "lastActiveAt": "2025-01-02T11:00:00Z",
       "name": "m4-live",
-      "nodeId": "step",
       "profile": "fixture-agent",
-      "purpose": "run",
-      "runId": "run-live",
+      "purpose": "solo",
       "status": "running",
-      "updatedAt": "2025-01-02T11:00:00Z",
-      "workflowId": "fixture-workflow",
-      "workflowName": "Fixture workflow"
+      "updatedAt": "2025-01-02T11:00:00Z"
     }
   },
   "get_missing": {
@@ -62,9 +49,12 @@
     "contentType": "application/json; charset=utf-8",
     "cacheControl": "",
     "body": {
-      "code": "resource_not_found",
-      "error": "Not Found",
-      "message": "Not Found"
+      "code": "sandbox_not_found",
+      "error": "sandbox not found",
+      "message": "sandbox not found",
+      "params": {
+        "sandbox": 999
+      }
     }
   },
   "get_stopped": {
@@ -76,6 +66,7 @@
       "connected": false,
       "containerStatus": "not_found",
       "createdAt": "2025-01-02T12:00:00Z",
+      "folderId": "folder-102",
       "hasAcp": false,
       "hasCodeServer": false,
       "id": 102,
@@ -83,7 +74,6 @@
       "profile": "fixture-agent",
       "purpose": "solo",
       "status": "stopped",
-      "threadId": "solo-archived",
       "updatedAt": "2025-01-02T12:00:00Z"
     }
   },
@@ -103,6 +93,7 @@
         "connected": false,
         "containerStatus": "not_found",
         "createdAt": "2025-01-02T12:00:00Z",
+        "folderId": "folder-102",
         "hasAcp": false,
         "hasCodeServer": false,
         "id": 102,
@@ -110,7 +101,6 @@
         "profile": "fixture-agent",
         "purpose": "solo",
         "status": "stopped",
-        "threadId": "solo-archived",
         "updatedAt": "2025-01-02T12:00:00Z"
       },
       {
@@ -118,19 +108,16 @@
         "connected": false,
         "containerStatus": "running",
         "createdAt": "2025-01-02T11:00:00Z",
+        "folderId": "folder-101",
         "hasAcp": true,
         "hasCodeServer": true,
         "id": 101,
         "lastActiveAt": "2025-01-02T11:00:00Z",
         "name": "m4-live",
-        "nodeId": "step",
         "profile": "fixture-agent",
-        "purpose": "run",
-        "runId": "run-live",
+        "purpose": "solo",
         "status": "running",
-        "updatedAt": "2025-01-02T11:00:00Z",
-        "workflowId": "fixture-workflow",
-        "workflowName": "Fixture workflow"
+        "updatedAt": "2025-01-02T11:00:00Z"
       }
     ]
   },
@@ -155,23 +142,29 @@
     }
   },
   "log_missing": {
-    "status": 200,
+    "status": 404,
     "contentType": "application/json; charset=utf-8",
     "cacheControl": "",
     "body": {
-      "content": "",
-      "found": false,
-      "live": false
+      "code": "sandbox_not_found",
+      "error": "sandbox not found",
+      "message": "sandbox not found",
+      "params": {
+        "sandbox": 999
+      }
     }
   },
   "stop_missing": {
-    "status": 409,
+    "status": 404,
     "contentType": "application/json; charset=utf-8",
     "cacheControl": "",
     "body": {
-      "code": "request_conflict",
-      "error": "Conflict",
-      "message": "Conflict"
+      "code": "sandbox_not_found",
+      "error": "sandbox not found",
+      "message": "sandbox not found",
+      "params": {
+        "sandbox": 999
+      }
     }
   }
 }

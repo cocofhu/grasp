@@ -16,6 +16,7 @@ import (
 
 	"backend/internal/auth"
 	"backend/internal/desktop"
+	"backend/internal/folderchat"
 	"backend/internal/handler"
 	"backend/internal/service"
 
@@ -26,6 +27,7 @@ import (
 type Dependencies struct {
 	WebRoot       string // 含 index.html 与 static/ 的目录（绝对路径）
 	Chats         *service.ChatManager
+	Folder        *folderchat.Manager
 	Auth          *auth.Guard // 非 nil 且 Enabled() 时启用口令与登录页
 	LoginHTMLPath string      // login.html 绝对路径（启用 Auth 时必填）
 }
@@ -39,9 +41,13 @@ func New(deps *Dependencies) *gin.Engine {
 	r.Use(gin.Recovery(), gin.Logger())
 	r.Use(corsMiddleware())
 
+	var activity handler.Runtime = deps.Chats
+	if deps.Folder != nil {
+		activity = deps.Folder
+	}
 	// Registered before the password guard: loopback-only, see handler.RuntimeBusy.
-	r.GET("/api/runtime/busy", handler.RuntimeBusy(deps.Chats))
-	r.GET("/api/runtime/activity", handler.RuntimeActivity(deps.Chats))
+	r.GET("/api/runtime/busy", handler.RuntimeBusy(activity))
+	r.GET("/api/runtime/activity", handler.RuntimeActivity(activity))
 
 	if deps.Auth != nil && deps.Auth.Enabled() {
 		r.Use(deps.Auth.Middleware())
@@ -55,20 +61,24 @@ func New(deps *Dependencies) *gin.Engine {
 
 	indexFile := handler.IndexPath(deps.WebRoot)
 	r.GET("/", handler.IndexHTML(indexFile))
-	r.GET("/ws", handler.WebSocket(deps.Chats))
-	r.GET("/api/chats", handler.ChatsList(deps.Chats))
-	r.POST("/api/chats", handler.ChatsCreate(deps.Chats))
-	r.PATCH("/api/chats/:id", handler.ChatsRename(deps.Chats))
-	r.DELETE("/api/chats/:id", handler.ChatsDelete(deps.Chats))
-	r.GET("/api/prompt_queue", handler.PromptQueue(deps.Chats))
-	r.GET("/api/events", handler.EventsBefore(deps.Chats))
-	r.GET("/api/capabilities", handler.Capabilities(deps.Chats.Default()))
-	r.GET("/api/models", handler.ModelsGET(deps.Chats))
-	r.POST("/api/model", handler.ModelPOST(deps.Chats))
+	if folder := deps.Folder; folder != nil {
+		r.PUT("/api/chat-bindings/:id", folder.Binding)
+		r.DELETE("/api/chat-bindings/:id", folder.Binding)
+		for _, path := range []string{"/ws", "/api/prompt_queue", "/api/events", "/api/capabilities", "/api/models"} {
+			r.GET(path, folder.Proxy)
+		}
+		r.POST("/api/model", folder.Proxy)
+	} else {
+		registerChat(r, deps.Chats)
+		r.GET("/api/chats", handler.ChatsList(deps.Chats))
+		r.POST("/api/chats", handler.ChatsCreate(deps.Chats))
+		r.PATCH("/api/chats/:id", handler.ChatsRename(deps.Chats))
+		r.DELETE("/api/chats/:id", handler.ChatsDelete(deps.Chats))
+	}
 	desktopPaths := desktop.DefaultPaths()
 	desktopControl := desktop.NewControlStore(desktopPaths, nil)
-	r.GET("/api/desktop/status", handler.DesktopStatus(deps.Chats, desktopPaths, desktopControl))
-	r.PUT("/api/desktop/control", handler.DesktopControl(deps.Chats, desktopPaths, desktopControl))
+	r.GET("/api/desktop/status", handler.DesktopStatus(activity, desktopPaths, desktopControl))
+	r.PUT("/api/desktop/control", handler.DesktopControl(activity, desktopPaths, desktopControl))
 	var clipboard handler.ClipboardMonitor
 	r.GET("/api/desktop/clipboard", clipboard.State)
 	r.PUT("/api/desktop/clipboard", clipboard.Set(handler.WriteDesktopClipboard))
@@ -110,6 +120,10 @@ func Serve(addr string, e *gin.Engine) error {
 		return fmt.Errorf("listen on %s: %w", addr, err)
 	}
 
+	return serve(ln, e)
+}
+
+func serve(ln net.Listener, e *gin.Engine) error {
 	srv := &http.Server{
 		Handler: e,
 	}
@@ -124,10 +138,11 @@ func Serve(addr string, e *gin.Engine) error {
 		errCh <- nil
 	}()
 
-	log.Printf("acp-bridge started at http://%s (web: disk · Ctrl+C exits gracefully)", addr)
+	log.Printf("acp-bridge started at http://%s (web: disk · Ctrl+C exits gracefully)", ln.Addr())
 
 	quit := make(chan os.Signal, 1)
 	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
+	defer signal.Stop(quit)
 
 	select {
 	case err := <-errCh:

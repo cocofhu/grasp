@@ -65,32 +65,6 @@
       '401': {$ref: '#/components/responses/SandboxReadFailure'}
       '403': {$ref: '#/components/responses/SandboxReadFailure'}
       '404': {$ref: '#/components/responses/SandboxReadFailure'}
-  delete:
-    operationId: destroySandbox
-    tags: [sandbox]
-    summary: Remove a sandbox and its recovery points
-    security: [{WorkspaceSession: []}]
-    parameters:
-      - {$ref: '#/components/parameters/SandboxReadID'}
-    responses:
-      '200':
-        description: The sandbox was removed.
-        content:
-          application/json:
-            schema: {$ref: '#/components/schemas/SandboxDestroyResult'}
-      '400':
-        description: The sandbox record ID is invalid.
-        content:
-          application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
-      '401': {$ref: '#/components/responses/IdentitySessionUnauthorized'}
-      '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
-      '409':
-        description: The sandbox is missing, busy, or could not complete removal.
-        content:
-          application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
-      '503': {$ref: '#/components/responses/ArtifactServerHalting'}
 /sandboxes/{id}/stop:
   post:
     operationId: stopSandbox
@@ -204,40 +178,6 @@
       '409': {$ref: '#/components/responses/SandboxReadFailure'}
       '502': {$ref: '#/components/responses/SandboxReadFailure'}
       '503': {$ref: '#/components/responses/SandboxReadFailure'}
-/runs/{id}/nodes/{nodeId}/sandbox:
-  get:
-    operationId: getRunNodeSandbox
-    tags: [sandbox]
-    summary: Observe the sandbox assigned to a run node
-    security: [{WorkspaceSession: []}]
-    parameters:
-      - {name: id, in: path, required: true, schema: {type: string}}
-      - {name: nodeId, in: path, required: true, schema: {type: string}}
-    responses:
-      '200':
-        description: The live or provisioning sandbox view, or a confirmed absence.
-        content:
-          application/json:
-            schema: {$ref: '#/components/schemas/RunNodeSandboxResult'}
-      '401': {$ref: '#/components/responses/IdentitySessionUnauthorized'}
-      '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
-/runs/{id}/nodes/{nodeId}/sandbox-log:
-  get:
-    operationId: getRunNodeSandboxLog
-    tags: [sandbox]
-    summary: Read the live or archived log of a run node sandbox
-    security: [{WorkspaceSession: []}]
-    parameters:
-      - {name: id, in: path, required: true, schema: {type: string}}
-      - {name: nodeId, in: path, required: true, schema: {type: string}}
-    responses:
-      '200':
-        description: Logs, a confirmed absence, or a coded log read failure.
-        content:
-          application/json:
-            schema: {$ref: '#/components/schemas/SandboxLogView'}
-      '401': {$ref: '#/components/responses/IdentitySessionUnauthorized'}
-      '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
 /sandbox-inject/{id}:
   servers: [{url: /}]
   parameters:

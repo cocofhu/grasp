@@ -18,15 +18,14 @@ import (
 type memoryRecords struct {
 	mu             sync.RWMutex
 	nextResidentID uint
-	nextArchiveID  uint
 	residents      map[uint]record.Resident
-	archives       map[string]api.ArchivedLog
+	archives       map[string]string
 }
 
 func newMemoryRecords() *memoryRecords {
 	return &memoryRecords{
 		residents: make(map[uint]record.Resident),
-		archives:  make(map[string]api.ArchivedLog),
+		archives:  make(map[string]string),
 	}
 }
 
@@ -103,33 +102,6 @@ func (f *memoryRecords) List() ([]record.Resident, error) {
 	return result, nil
 }
 
-func (f *memoryRecords) RunNode(runID, nodeID string) (record.Resident, error) {
-	f.mu.RLock()
-	defer f.mu.RUnlock()
-	row, ok := f.latestRunResident(runID, func(row record.Resident) bool { return row.NodeID == nodeID })
-	if !ok && runID != "" {
-		row, ok = f.latestRunResident(runID, func(row record.Resident) bool { return row.Shared })
-	}
-	if !ok {
-		return record.Resident{}, gorm.ErrRecordNotFound
-	}
-	return copyResident(row), nil
-}
-
-func (f *memoryRecords) latestRunResident(runID string, matches func(record.Resident) bool) (record.Resident, bool) {
-	var latest record.Resident
-	for _, row := range f.residents {
-		if row.Purpose != models.SandboxPurposeRun || row.RunID != runID || !matches(row) {
-			continue
-		}
-		if latest.ID == 0 || row.UpdatedAt.After(latest.UpdatedAt) ||
-			(row.UpdatedAt.Equal(latest.UpdatedAt) && row.ID < latest.ID) {
-			latest = row
-		}
-	}
-	return latest, latest.ID != 0
-}
-
 func (f *memoryRecords) Delete(id uint) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -147,7 +119,7 @@ func (f *memoryRecords) UpdateCreating(id uint) error {
 	return nil
 }
 
-func (f *memoryRecords) CompleteStart(id uint, name, home string, endpoint api.ResidentEndpoint, modelFingerprint, gitFingerprint string, at time.Time) (bool, error) {
+func (f *memoryRecords) CompleteStart(id uint, name string, endpoint api.ResidentEndpoint, gitFingerprint string, at time.Time) (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	row, ok := f.residents[id]
@@ -158,11 +130,9 @@ func (f *memoryRecords) CompleteStart(id uint, name, home string, endpoint api.R
 		return false, errors.New("sandbox name already exists")
 	}
 	row.Name = name
-	row.HomeDir = home
 	row.Host = endpoint.Host
 	row.ACPPort = endpoint.ACPPort
 	row.CodeServerPort = endpoint.CodeServerPort
-	row.ModelBindingFingerprint = modelFingerprint
 	row.GitBindingsFingerprint = gitFingerprint
 	row.Status = models.SandboxStatusRunning
 	row.Error = ""

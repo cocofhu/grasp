@@ -27,7 +27,7 @@ The MCP host exposes its tool registry, request scopes, and structured tool resu
 
 ## Invariants
 
-Scoped tool calls resolve their authorized active run, visit, or session before dispatch.
+Before dispatch, the host verifies the live session token and current tool grant. An empty grant set exposes no tools. Workspace and handoff tools submit proposals. They cannot approve a proposal or send a message.
 
 ## In-process state
 

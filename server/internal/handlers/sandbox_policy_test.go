@@ -13,10 +13,10 @@ import (
 	workspaceapi "github.com/cocofhu/grasp/internal/workspace/api"
 )
 
-func TestCapacityEndpointCountsAllPurposesAndUncertainCleanup(t *testing.T) {
+func TestCapacityEndpointCountsAllFoldersAndUncertainCleanup(t *testing.T) {
 	h := newHarness(t)
-	for i, status := range []models.SandboxStatus{"creating", "running", "saving", "error", "stopped"} {
-		row := models.Sandbox{Name: string(status), Status: status, Purpose: []models.SandboxPurpose{"run", "solo", "run", "solo", "solo"}[i]}
+	for _, status := range []models.SandboxStatus{"creating", "running", "saving", "error", "stopped"} {
+		row := models.Sandbox{Name: string(status), Status: status, Purpose: models.SandboxPurposeSolo, FolderID: new(string(status)), FolderOwner: "admin"}
 		if err := h.db.Create(&row).Error; err != nil {
 			t.Fatal(err)
 		}
@@ -39,7 +39,7 @@ func TestCapacityEndpointCountsAllPurposesAndUncertainCleanup(t *testing.T) {
 
 func TestSettingsRejectsRetiredPolicyKeysAtomically(t *testing.T) {
 	h := newHarness(t)
-	h.h.Settings = workspace.NewSettingsService(h.db, h.engine(), h.sandboxService(), config.GetConfig)
+	h.h.Settings = workspace.NewSettingsService(h.db, nil, h.sandboxService(), config.GetConfig)
 	for _, key := range []string{"max_test_sandboxes", "max_solo_sandboxes", "run_sandbox_ttl_minutes", "run_sandbox_max_retention_hours", "test_sandbox_ttl_minutes"} {
 		w := h.do(http.MethodPut, "/api/settings", map[string]int{key: 20, workspaceapi.KeyMaxSandboxes: 30})
 		if w.Code != http.StatusBadRequest {

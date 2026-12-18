@@ -15,11 +15,11 @@
   ],
   "tables": [
     "SoloMessage",
+    "SessionProposal",
     "SoloSession"
   ],
   "deps": [
     "artifact",
-    "sandbox",
     "tokenledger"
   ]
 }

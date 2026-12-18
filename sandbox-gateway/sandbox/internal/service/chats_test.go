@@ -209,7 +209,7 @@ func TestDeletedChatRejectsClientsAndConnect(t *testing.T) {
 func TestMaxChatsFromEnvInvalid(t *testing.T) {
 	for _, v := range []string{"0", "-2", "abc"} {
 		t.Setenv("SANDBOX_MAX_CHATS", v)
-		if got := maxChatsFromEnv(); got != DefaultMaxChats {
+		if got := MaxChatsFromEnv(); got != DefaultMaxChats {
 			t.Fatalf("SANDBOX_MAX_CHATS=%q -> %d", v, got)
 		}
 	}
@@ -348,34 +348,18 @@ func TestRestartOnlyRestartsThatChat(t *testing.T) {
 	}
 }
 
-func TestInheritFromDefault(t *testing.T) {
-	m := NewChatManager()
-	def := m.Default()
-	tab, _ := m.Create("", "")
-
-	// Default not connected yet: nothing to inherit.
-	cwd, fs, mcp := tab.inheritFromDefault("", "", nil)
-	if cwd != "" || fs != "" || mcp != nil {
-		t.Fatalf("got %q %q %s", cwd, fs, mcp)
+func TestSessionManagerRejectsDefaultFallback(t *testing.T) {
+	m := NewSessionManager("chat-a")
+	t.Cleanup(m.Close)
+	if b, ok := m.Get("chat-a"); !ok || b != m.Default() || b.ID() != "chat-a" {
+		t.Fatal("missing primary binding")
 	}
-
-	attach(def, &stubSess{id: "s-def"})
-	def.mu.Lock()
-	def.lastMCP = json.RawMessage(`[{"name":"grasp-tool"}]`)
-	def.mu.Unlock()
-
-	cwd, fs, mcp = tab.inheritFromDefault("", "", json.RawMessage(`null`))
-	if cwd != "/tmp" || fs != "/tmp" || string(mcp) != `[{"name":"grasp-tool"}]` {
-		t.Fatalf("inherit got %q %q %s", cwd, fs, mcp)
+	for _, invalid := range []string{"", " ", "default", "chat-b"} {
+		if _, ok := m.Get(invalid); ok {
+			t.Fatalf("invalid route %q", invalid)
+		}
 	}
-	// Explicit values win.
-	cwd, _, mcp = tab.inheritFromDefault("/work", "", json.RawMessage(`[{"name":"x"}]`))
-	if cwd != "/work" || string(mcp) != `[{"name":"x"}]` {
-		t.Fatalf("explicit got %q %s", cwd, mcp)
-	}
-	// The default chat never inherits from itself.
-	cwd, _, mcp = def.inheritFromDefault("", "", nil)
-	if cwd != "" || mcp != nil {
-		t.Fatalf("default inherit got %q %s", cwd, mcp)
+	if !errors.Is(m.Delete("chat-a"), ErrDefaultChatDel) {
+		t.Fatal("primary must be managed by supervisor")
 	}
 }

@@ -78,13 +78,13 @@ const session = (over: Record<string, unknown> = {}) => ({
   ...over,
 })
 
-function mountChat(workflowVisit?: () => string | undefined) {
+function mountChat() {
   let chat!: ReturnType<typeof useSoloChat>
   const id = ref('s1')
   const app = createApp(
     defineComponent({
       setup() {
-        chat = useSoloChat(id, undefined, workflowVisit)
+        chat = useSoloChat(id)
         return () => null
       },
     }),
@@ -175,100 +175,6 @@ describe('useSoloChat', () => {
       app.unmount()
       vi.useRealTimers()
     }
-  })
-
-  it('targets the current workflow turn and waits for queue state before clearing busy', async () => {
-    let visit = '1'
-    const { chat, app } = mountChat(() => visit)
-    await flushPromises()
-    const socket = FakeSocket.all[0]!
-    socket.open()
-    await flushPromises()
-    visit = '2'
-    const turn = { id: 'workflow-active', text: 'implement', images: [] }
-    const pending = { id: 'workflow-extra', text: 'extra', images: [] }
-    socket.emit({ type: 'session', event: 'queue_state', busy: true, activeItem: turn, items: [pending] })
-    mocks.cancelSoloTurn.mockRejectedValueOnce(new Error('stale visit'))
-    await chat.cancel()
-    expect(mocks.cancelSoloTurn).toHaveBeenCalledWith('s1', turn.id, '2')
-    expect(socket.sent).toEqual([])
-    expect(chat.actionError.value).toContain('stale visit')
-    expect(chat.busy.value).toBe(true)
-    expect(chat.queued.value[0]?.id).toBe(pending.id)
-    await chat.cancel()
-    expect(chat.actionError.value).toBe('')
-    expect(chat.busy.value).toBe(true)
-    expect(chat.queued.value[0]?.id).toBe(pending.id)
-    socket.emit({ type: 'session', event: 'queue_state', busy: false, items: [] })
-    expect(chat.busy.value).toBe(false)
-    app.unmount()
-  })
-
-  it('waits for the workflow visit before submitting a message during handoff', async () => {
-    const visit = ref<string>()
-    const { chat, app } = mountChat(() => visit.value)
-    try {
-      await flushPromises()
-      const ws = FakeSocket.all[0]!
-      ws.open()
-      await flushPromises()
-      ws.emit({ type: 'session', event: 'queue_state', busy: false, items: [], echoesClientMessageId: true })
-      expect(chat.canSend.value).toBe(false)
-      expect(await chat.send('keep this draft')).toBe(false)
-      expect(mocks.sendSoloTurn).not.toHaveBeenCalled()
-      expect(chat.queued.value).toHaveLength(0)
-      expect(chat.turns.value).toHaveLength(0)
-      visit.value = '12'
-      expect(chat.canSend.value).toBe(true)
-      await chat.send('keep this draft')
-      expect(mocks.sendSoloTurn).toHaveBeenCalledExactlyOnceWith('s1', expect.objectContaining({ text: 'keep this draft' }), '12')
-    } finally {
-      app.unmount()
-    }
-  })
-
-  it('binds workflow messages to a visit and never sends a local stop id', async () => {
-    const { chat, app } = mountChat(() => '12')
-    await flushPromises()
-    FakeSocket.all[0]!.open()
-    await flushPromises()
-    await chat.send('supplement')
-    expect(mocks.sendSoloTurn).toHaveBeenCalledWith('s1', { clientMessageId: expect.any(String), text: 'supplement', images: [] }, '12')
-    expect(chat.canCancel.value).toBe(false)
-    await chat.cancel()
-    expect(mocks.cancelSoloTurn).not.toHaveBeenCalled()
-    app.unmount()
-  })
-
-  it('stops only the confirmed workflow turn and ignores a stale cancellation error', async () => {
-    let visit = '12'
-    const { chat, app } = mountChat(() => visit)
-    await flushPromises()
-    const ws = FakeSocket.all[0]!
-    ws.open()
-    await flushPromises()
-    await chat.send('follow up')
-    const clientMessageId = mocks.sendSoloTurn.mock.calls[0]![1].clientMessageId
-    expect(clientMessageId).toMatch(/^[0-9a-f-]{36}$/)
-    await chat.cancel()
-    expect(mocks.cancelSoloTurn).not.toHaveBeenCalled()
-    const item = { id: 'server-active', text: 'follow up', clientMessageId }
-    ws.emit({ type: 'session', event: 'queue_state', busy: true, items: [item] })
-    expect(chat.canCancel.value).toBe(false)
-    ws.emit({ type: 'session', event: 'turn_begin', item })
-    let reject!: (err: Error) => void
-    mocks.cancelSoloTurn.mockImplementationOnce(() => new Promise((_, fail) => { reject = fail }))
-    const stopping = chat.cancel()
-    expect(mocks.cancelSoloTurn).toHaveBeenCalledWith('s1', item.id, '12')
-    visit = '13'
-    reject(new Error('obsolete visit'))
-    await stopping
-    expect(chat.actionError.value).toBe('')
-    ws.close()
-    ws.onclose?.()
-    await chat.cancel()
-    expect(mocks.cancelSoloTurn).toHaveBeenCalledOnce()
-    app.unmount()
   })
 
   it('deduplicates file delivery, rejects another turn and retains files after reload', async () => {
@@ -1245,27 +1151,6 @@ describe('useSoloChat', () => {
       { id: 'reply:' + id, turnId: id, role: 'assistant', content: 'answer ' + id, status: 'ok' },
     ]
 
-    it('keeps a first workflow reply until both the outbox and Solo confirm its absence', async () => {
-      const { chat, app, ws } = await openChat(() => '12')
-      try {
-        ws.emit({ type: 'session', event: 'queue_state', echoesClientMessageId: true, busy: false, items: [] })
-        mocks.sendSoloTurn.mockResolvedValueOnce({ waiting: 0, userMsgId: 'B' })
-        await chat.send('ask B')
-        mocks.getSoloSession.mockResolvedValue(session({ busy: false, waiting: 0, workflowPendingIds: ['B'] }))
-        ws.onclose?.()
-        await flushPromises()
-        expect(chat.queued.value).toMatchObject([{ text: 'ask B', local: true }])
-        mocks.getSoloSession.mockResolvedValue(session({ busy: false, waiting: 0, workflowPendingIds: [] }))
-        await chat.retryHistory()
-        await flushPromises()
-        expect(chat.queued.value).toHaveLength(0)
-        expect(chat.turns.value).toHaveLength(0)
-        expect(mocks.sendSoloTurn).toHaveBeenCalledOnce()
-      } finally {
-        app.unmount()
-      }
-    })
-
     it('retires an optimistic first send withdrawn before this tab saw the other active turn', async () => {
       const { chat, app, ws } = await openChat()
       try {
@@ -1357,8 +1242,8 @@ describe('useSoloChat', () => {
     })
   })
 
-  async function openChat(workflowVisit?: () => string) {
-    const context = mountChat(workflowVisit)
+  async function openChat() {
+    const context = mountChat()
     await flushPromises()
     const ws = FakeSocket.all[0]!
     ws.open()
@@ -1622,14 +1507,12 @@ describe('useSoloChat', () => {
   })
 
   const arrivalOrders = ['history queue http', 'history http queue', 'http history queue', 'queue history http', 'queue http history', 'http queue history']
-  it.each(arrivalOrders.flatMap(order => ['solo', 'workflow'].map(kind => ({ order, kind }))))(
-    'merges a single $kind POST with saved and live rows in order $order', async ({ order, kind }) => {
-      const workflow = kind === 'workflow'
-      const { chat, app, ws } = await openChat(workflow ? () => '12' : undefined)
-      if (workflow) ws.emit({ type: 'session', event: 'queue_state', echoesClientMessageId: true, busy: false, items: [] })
+  it.each(arrivalOrders.map(order => ({ order })))(
+    'merges a single POST with saved and live rows in order $order', async ({ order }) => {
+      const { chat, app, ws } = await openChat()
       let accept!: () => void
       mocks.sendSoloTurn.mockImplementationOnce(() => new Promise(resolve => {
-        accept = () => resolve({ waiting: workflow ? 0 : 1, userMsgId: 'new' })
+        accept = () => resolve({ waiting: 1, userMsgId: 'new' })
       }))
       const images = [{ mimeType: 'image/png', data: 'inline', name: 'image.png' }]
       const ref = { kind: 'github_pr' as const, target: 'acme/web#7', title: 'Picked' }
@@ -1732,89 +1615,6 @@ describe('useSoloChat', () => {
       expect(chat.confirmedActiveId.value).toBe('')
       expect(chat.busy.value).toBe(false)
       expect(chat.session.value?.waiting).toBe(0)
-    } finally {
-      app.unmount()
-      vi.useRealTimers()
-    }
-  })
-
-  it.each(['timer', 'snapshot', 'legacy', 'unavailable'])('keeps a workflow receipt until dispatch despite an idle Solo queue (%s)', async source => {
-    vi.useFakeTimers()
-    const { chat, app, ws } = await openChat(() => '12')
-    try {
-      const idle = { type: 'session', event: 'queue_state', echoesClientMessageId: true, busy: false, items: [] }
-      ws.emit(idle)
-      await flushPromises()
-      const id = 'workflow-queued'
-      mocks.sendSoloTurn.mockResolvedValueOnce({ waiting: 0, userMsgId: id })
-      expect(await chat.send('awaiting dispatch')).toBe(true)
-      const { clientMessageId } = mocks.sendSoloTurn.mock.calls[0]![1]
-      if (source === 'unavailable') mocks.getSoloSession.mockRejectedValue(new Error('offline'))
-      else if (source !== 'legacy') mocks.getSoloSession.mockResolvedValue(session({ workflowPendingIds: [id] }))
-      if (source === 'snapshot') ws.emit(idle)
-      await vi.advanceTimersByTimeAsync(1500)
-      await flushPromises()
-      expect(chat.queued.value).toMatchObject([{ id: clientMessageId, local: true, awaitingDispatch: true }])
-      expect(chat.turns.value.filter(row => row.role === 'user').map(row => row.text)).toEqual(['awaiting dispatch'])
-      const item = { id, clientMessageId, text: 'awaiting dispatch', images: [] }
-      ws.emit({ ...idle, busy: true, activeItem: item })
-      ws.emit({ type: 'session', event: 'turn_begin', item })
-      await vi.advanceTimersByTimeAsync(5000)
-      expect(chat.queued.value).toEqual([])
-      expect(chat.turns.value.map(row => row.id)).toEqual(['u:' + id, 'live:' + id])
-      expect(mocks.sendSoloTurn).toHaveBeenCalledOnce()
-    } finally {
-      app.unmount()
-      vi.useRealTimers()
-    }
-  })
-
-  it('uses keyed workflow receipts even when the scheduler outbox is stale', async () => {
-    vi.useFakeTimers()
-    const { chat, app, ws } = await openChat(() => '12')
-    try {
-      mocks.sendSoloTurn.mockResolvedValueOnce({ waiting: 0, userMsgId: 'reply', admission: 'scheduler' })
-      mocks.getSoloSession.mockResolvedValue(session({ workflowPendingIds: [], turnStates: { reply: 'pending' } }))
-      await chat.send('supplement')
-      ws.emit({ type: 'session', event: 'queue_state', busy: false, items: [] })
-      await vi.advanceTimersByTimeAsync(1100)
-      expect(mocks.getSoloSession).toHaveBeenLastCalledWith('s1', expect.anything(), ['reply'])
-      expect(chat.queued.value).toMatchObject([{ text: 'supplement', awaitingDispatch: true }])
-      mocks.getSoloSession.mockResolvedValue(session({ workflowPendingIds: ['reply'], turnStates: { reply: 'stopped' } }))
-      await vi.advanceTimersByTimeAsync(2100)
-      expect(chat.queued.value).toEqual([])
-      expect(chat.session.value?.waiting).toBe(0)
-      expect(mocks.sendSoloTurn).toHaveBeenCalledOnce()
-    } finally {
-      app.unmount()
-      vi.useRealTimers()
-    }
-  })
-
-  it('clears only workflow receipts absent from both queues and subsequent history', async () => {
-    vi.useFakeTimers()
-    const { chat, app, ws } = await openChat(() => '12')
-    try {
-      ws.emit({ type: 'session', event: 'queue_state', busy: false, items: [], echoesClientMessageId: true })
-      await flushPromises()
-      for (const id of ['withdrawn', 'waiting', 'completed']) {
-        mocks.sendSoloTurn.mockResolvedValueOnce({ waiting: 0, userMsgId: id })
-        await chat.send(id)
-      }
-      mocks.getSoloSession.mockResolvedValue(session({ workflowPendingIds: ['waiting'] }))
-      mocks.listSoloMessages.mockResolvedValue([{ id: 'completed', role: 'user', content: 'completed' }])
-      await vi.advanceTimersByTimeAsync(1500)
-      expect(chat.queued.value.map(row => row.text)).toEqual(['waiting'])
-      expect(chat.turns.value.map(row => row.text)).toEqual(['completed'])
-      // A failed or cancelled run may never produce a Solo queue event.
-      mocks.getSoloSession.mockRejectedValueOnce(new Error('temporary read failure'))
-      await vi.advanceTimersByTimeAsync(2000)
-      expect(chat.queued.value.map(row => row.text)).toEqual(['waiting'])
-      mocks.getSoloSession.mockResolvedValue(session({ workflowPendingIds: [] }))
-      await vi.advanceTimersByTimeAsync(6000)
-      expect(chat.queued.value).toEqual([])
-      expect(chat.session.value?.waiting).toBe(0)
-      expect(mocks.sendSoloTurn).toHaveBeenCalledTimes(3)
     } finally {
       app.unmount()
       vi.useRealTimers()
@@ -2749,10 +2549,9 @@ describe('useSoloChat', () => {
     app.unmount()
   })
 
-  it.each(['withdrawn', 'unconfirmed', 'workflow pending', 'workflow removed', 'legacy'])(
+  it.each(['withdrawn', 'unconfirmed'])(
     'checks a send disconnected before its first queue snapshot (%s)', async state => {
-      const workflow = state.startsWith('workflow') || state === 'legacy'
-      const { chat, app, ws } = await openChat(workflow ? () => '12' : undefined)
+      const { chat, app, ws } = await openChat()
       ws.emit({ type: 'session', event: 'turn_begin', item: { id: 'q1', text: 'ask' } })
       ws.emit(acp('first'))
       if (state !== 'unconfirmed') mocks.sendSoloTurn.mockResolvedValueOnce({ waiting: 1, userMsgId: 'q2' })
@@ -2761,12 +2560,9 @@ describe('useSoloChat', () => {
         { id: 'q1', role: 'user', content: 'ask' },
         { id: 'reply:q1', turnId: 'q1', role: 'assistant', content: 'first complete', status: 'ok' },
       ])
-      if (workflow && state !== 'legacy') {
-        mocks.getSoloSession.mockResolvedValue(session({ workflowPendingIds: state === 'workflow pending' ? ['q2'] : [] }))
-      }
       ws.onclose?.()
       await flushPromises()
-      const removed = state === 'withdrawn' || state === 'workflow removed'
+      const removed = state === 'withdrawn'
       expect(chat.queued.value.map(item => item.text)).toEqual(removed ? [] : ['next'])
       expect(chat.turns.value[1]?.text).toBe(removed ? 'first complete' : 'first')
       expect(chat.busy.value).toBe(!removed)

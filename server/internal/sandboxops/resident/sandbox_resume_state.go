@@ -31,6 +31,9 @@ func (s *Service) ensureRunningLocked(ctx context.Context, id uint) (*sandbox.Sa
 	if err != nil {
 		return nil, false, err
 	}
+	if row.FolderID == nil || row.FolderOwner == "" {
+		return nil, false, errors.New("sandbox has no folder owner")
+	}
 	if row.CleanupPending || row.Status == models.SandboxStatusDeleting {
 		return nil, false, errors.New("sandbox cancellation cleanup is in progress")
 	}
@@ -48,6 +51,12 @@ func (s *Service) ensureRunningLocked(ctx context.Context, id uint) (*sandbox.Sa
 func (s *Service) resumeTarget(id uint, row *sandboxrecord.Resident) sandboxapi.ResumeTarget {
 	records := sandboxrecords.NewRecords(s.db)
 	return sandboxapi.ResumeTarget{
+		Validate: func(ctx context.Context, sb *sandbox.Sandbox) error {
+			if row.FolderID == nil || s.validateWorkspace == nil {
+				return nil
+			}
+			return s.validateWorkspace(ctx, row.FolderOwner, *row.FolderID, sb)
+		},
 		Name: row.Name, Password: row.Token,
 		RecordedRunning: row.Status == models.SandboxStatusRunning,
 		InterruptedSave: row.Status == models.SandboxStatusSaving,
@@ -70,7 +79,7 @@ func (s *Service) resumeTarget(id uint, row *sandboxrecord.Resident) sandboxapi.
 				return sandboxapi.ResumePoint{}, false
 			}
 			return sandboxapi.ResumePoint{
-				Verify: func(ctx context.Context) error { return s.verifyRecoveryPoint(ctx, point) },
+				Key: point.Key, Verify: func(ctx context.Context) error { return s.verifyRecoveryPoint(ctx, point) },
 				Restore: func(ctx context.Context, extract func(context.Context, io.Reader) error) error {
 					return s.restoreWorkspace(ctx, extract, point)
 				},
@@ -83,11 +92,11 @@ func (s *Service) resumeTarget(id uint, row *sandboxrecord.Resident) sandboxapi.
 			if stopped {
 				failedStatus = "stopped"
 			}
-			message := prompts.StoredFailureText(s.rowLanguage(row), prompts.NewError(prompts.StatusRestoreIncompleteKept, prompts.Args{"Detail": err}))
+			message := prompts.StoredFailureText(s.Language(row.ID), prompts.NewError(prompts.StatusRestoreIncompleteKept, prompts.Args{"Detail": err}))
 			_ = records.RecordResumeFailure(id, failedStatus, message)
 		},
 		RecordRunning: func(endpoint sandboxapi.ResidentEndpoint) error {
-			return records.RecordResumed(id, endpoint, row.ModelBindingFingerprint, row.GitBindingsFingerprint, time.Now())
+			return records.RecordResumed(id, endpoint, row.GitBindingsFingerprint, time.Now())
 		},
 	}
 }

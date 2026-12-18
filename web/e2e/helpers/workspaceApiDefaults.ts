@@ -15,9 +15,10 @@ export async function installWorkspaceApiDefaults(page: Page) {
     else if (path === '/api/admin/accounts') body = []
     else if (path === '/api/health') body = { status: 'ok', accepting: true }
     else if (path === '/api/settings/brand') body = { productName: 'Grasp' }
-    else if (path === '/api/workflows' || path === '/api/workflows/catalog' || path === '/api/agents') body = []
+    else if (path === '/api/agents') body = []
     else if (path === '/api/workspace/shared-agent-config') body = { env: {}, mcp: [], files: [], layout: {} }
-    else if (path === '/api/workspace/run-tags') body = { tags: [] }
+    else if (path === '/api/folders') body = {folders:[{id:'personal',name:'',personal:true,defaultSpaceId:'root',spaces:[{id:'root',folderId:'personal',name:'default',repos:[],ready:true}]}]}
+    else if(path === '/api/solo/sessions') body = {sessions:[],maxSandboxes:15,usedSandboxes:0}
     await route.fulfill({ json: body })
   })
 }

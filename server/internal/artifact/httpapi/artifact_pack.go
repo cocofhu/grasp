@@ -20,23 +20,20 @@ import (
 
 const artifactDirectoryFallbackFolder = "folder"
 
-// PackRunArtifacts streams a zip of every artifact belonging to the run.
-// GET /api/runs/:id/artifacts/pack — session auth; 404 when the run is missing.
-func (h *artifactRoutes) PackRunArtifacts(c *gin.Context) {
-	runID := c.Param("id")
-	run, ok := h.Run(runID)
+// PackSessionArtifacts spools only products from this authorized conversation.
+func (h *artifactRoutes) PackSessionArtifacts(c *gin.Context) {
+	sessionID := c.Param("id")
+	title, created, ok := h.Session(c, sessionID)
 	if !ok {
-		h.WriteError(c, h.RunNotFound)
 		return
 	}
-
-	dirLabel := strings.TrimSpace(run.Title)
+	dirLabel := strings.TrimSpace(title)
 	if dirLabel == "" {
-		dirLabel = runID
+		dirLabel = sessionID
 	}
 	dirName := textutil.SanitizeDownloadFilename(dirLabel)
 	if dirName == "" || dirName == artifactDirectoryFallbackFolder {
-		dirName = textutil.SanitizeDownloadFilename(runID)
+		dirName = textutil.SanitizeDownloadFilename(sessionID)
 	}
 	downloadName := dirName + "-artifacts.zip"
 
@@ -48,8 +45,8 @@ func (h *artifactRoutes) PackRunArtifacts(c *gin.Context) {
 		return
 	}
 	defer func() { _ = archive.Close(); _ = os.Remove(archive.Name()) }()
-	arts := h.Artifacts().ByRun(c.Request.Context(), runID)
-	err = h.writeRunArtifactsZIP(c, archive, dirName, arts)
+	arts := h.Artifacts().BySession(c.Request.Context(), sessionID)
+	err = h.writeArtifactsZIP(c, archive, dirName, arts)
 	if err != nil {
 		_ = c.Error(err)
 		h.WritePublicError(c, apperr.New(http.StatusServiceUnavailable, apperr.ArtifactPackUnavailable, "The artifact archive could not be prepared", nil), nil)
@@ -63,10 +60,10 @@ func (h *artifactRoutes) PackRunArtifacts(c *gin.Context) {
 		c.Status(http.StatusInternalServerError)
 		return
 	}
-	http.ServeContent(c.Writer, c.Request, downloadName, run.StartedAt, archive)
+	http.ServeContent(c.Writer, c.Request, downloadName, created, archive)
 }
 
-func (h *artifactRoutes) writeRunArtifactsZIP(c *gin.Context, dest io.Writer, dir string, arts []api.Artifact) error {
+func (h *artifactRoutes) writeArtifactsZIP(c *gin.Context, dest io.Writer, dir string, arts []api.Artifact) error {
 	zw := zip.NewWriter(dest)
 	used := map[string]int{}
 	for _, a := range arts {
@@ -124,7 +121,7 @@ func zipMemberBaseName(raw string) string {
 func safeZipEntry(dirName, fileName string) string {
 	dir := textutil.SanitizeDownloadFilename(dirName)
 	if dir == "" || dir == artifactDirectoryFallbackFolder {
-		dir = "run"
+		dir = "session"
 	}
 	file := zipMemberBaseName(fileName)
 	entry := path.Join(dir, file)

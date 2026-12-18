@@ -102,29 +102,17 @@ func seedWorkspaceChangesHTTPContract(t *testing.T, hn *harness) {
 	stamp := time.Date(2025, time.January, 2, 11, 0, 0, 0, time.UTC)
 	repos := []models.SessionRepo{{Name: "Project", RepoDirName: "project"}}
 	trees := map[string]workspacechangestest.Tree{"project": {Ref: "base-tree", Head: "base-head", Branch: "main"}}
-	runSandbox := models.Sandbox{
-		Name: "run-checkout", Purpose: models.SandboxPurposeRun, RunID: "changes-run", NodeID: "review",
-		Status: models.SandboxStatusRunning, CreatedAt: stamp, UpdatedAt: stamp,
-	}
-	soloSandbox := models.Sandbox{
-		Name: "solo-checkout", Purpose: models.SandboxPurposeSolo, ThreadID: "changes-solo",
-		Status: models.SandboxStatusRunning, CreatedAt: stamp, UpdatedAt: stamp,
-	}
-	seedWorkspaceChangesContractRows(t, hn, &runSandbox, &soloSandbox,
-		&models.Run{ExecutionVersion: models.RunExecutionSession, SessionFlow: &models.RunSessionFlow{Owner: "admin"}, ID: "changes-run", Status: models.RunStatusRunning, Repos: repos, StartedAt: stamp},
-		&models.Run{ExecutionVersion: models.RunExecutionSession, SessionFlow: &models.RunSessionFlow{Owner: "admin"}, ID: "changes-finished", Status: models.RunStatusCompleted, Repos: repos, StartedAt: stamp},
-		&models.Run{ExecutionVersion: models.RunExecutionSession, SessionFlow: &models.RunSessionFlow{Owner: "admin"}, ID: "changes-pending", Status: models.RunStatusRunning, Repos: repos, StartedAt: stamp},
-		&models.Run{ExecutionVersion: models.RunExecutionSession, SessionFlow: &models.RunSessionFlow{Owner: "admin"}, ID: "changes-unavailable", Status: models.RunStatusRunning, Repos: repos, StartedAt: stamp},
-		&models.Run{ExecutionVersion: models.RunExecutionSession, SessionFlow: &models.RunSessionFlow{Owner: "admin"}, ID: "changes-no-repos", Status: models.RunStatusCompleted, StartedAt: stamp},
-		&workspacechangestest.Baseline{OwnerKind: models.WorkspaceChangesRun, OwnerID: "changes-run", Trees: trees},
-		&workspacechangestest.Baseline{OwnerKind: models.WorkspaceChangesRun, OwnerID: "changes-pending", Trees: trees},
-	)
+	folder := "folder"
+	soloSandbox := models.Sandbox{Name: "solo-checkout", FolderID: &folder, FolderOwner: "admin", Status: models.SandboxStatusRunning, CreatedAt: stamp, UpdatedAt: stamp}
+	seedWorkspaceChangesContractRows(t, hn, &soloSandbox)
 	seedWorkspaceChangesContractRows(t, hn,
-		&models.SoloSession{ID: "changes-solo", UserID: "admin", SandboxID: soloSandbox.ID, Restarts: 2, Repos: repos, Status: models.SoloStatusRunning},
-		&models.SoloSession{ID: "changes-hidden", UserID: "other-account", Repos: repos, Status: models.SoloStatusRunning},
-		&workspacechangestest.Baseline{OwnerKind: models.WorkspaceChangesSolo, OwnerID: "changes-solo", Generation: 2, Trees: trees},
+		&models.SoloSession{ID: "changes-solo", UserID: "admin", FolderID: folder, SpaceID: "shared", SandboxID: soloSandbox.ID, Repos: repos, Status: models.SoloStatusRunning},
+		&models.SoloSession{ID: "sibling", UserID: "admin", FolderID: folder, SpaceID: "shared", SandboxID: soloSandbox.ID, Repos: repos, Status: models.SoloStatusRunning},
+		&models.SoloSession{ID: "child", UserID: "admin", FolderID: folder, SpaceID: "child", SandboxID: soloSandbox.ID, Repos: repos, Status: models.SoloStatusRunning},
+		&models.SoloSession{ID: "empty", UserID: "admin", FolderID: folder, SpaceID: "empty", Status: models.SoloStatusRunning},
+		&models.SoloSession{ID: "changes-hidden", UserID: "other-account", FolderID: "other", SpaceID: "other", Repos: repos, Status: models.SoloStatusRunning},
+		&workspacechangestest.Baseline{OwnerKind: "space", OwnerID: "shared", Trees: trees},
 	)
-	hn.fg.Seed(runSandbox.Name)
 	hn.fg.Seed(soloSandbox.Name)
 
 	linesAdded, linesDeleted := 2, 0
@@ -138,28 +126,12 @@ func seedWorkspaceChangesHTTPContract(t *testing.T, hn *harness) {
 			{ID: "changed-binary", Path: "assets/binary.dat", Status: models.WorkspaceChangeStatusModified},
 		},
 	}
-	run := workspacechangestest.Snapshot{
-		ID: "run-snapshot", OwnerKind: models.WorkspaceChangesRun, OwnerID: "changes-run",
-		Workspace: runSandbox.Name, NodeID: runSandbox.NodeID, CapturedAt: stamp,
-		Repos: []workspacechangestest.Repository{project},
-	}
-	turn := run
-	turn.ID, turn.TurnID, turn.Iteration, turn.Interrupted = "turn-snapshot", "review-turn", 3, true
-	turn.CapturedAt = stamp.Add(time.Minute)
-	finished := run
-	finished.ID, finished.OwnerID, finished.Workspace = "finished-snapshot", "changes-finished", "retired-checkout"
-	finished.Repos = []workspacechangestest.Repository{project, {Name: "Unavailable", Directory: "unavailable", Unavailable: true, Files: []workspacechangestest.Path{}}}
 	solo := workspacechangestest.Snapshot{
-		ID: "solo-current", OwnerKind: models.WorkspaceChangesSolo, OwnerID: "changes-solo", Generation: 2,
-		Workspace: soloSandbox.Name, CapturedAt: stamp, Repos: []workspacechangestest.Repository{project},
+		ID: "solo-current", OwnerKind: "space", OwnerID: "shared",
+		Workspace: "shared", CapturedAt: stamp, Repos: []workspacechangestest.Repository{project},
 	}
-	oldSolo := solo
-	oldSolo.ID, oldSolo.Generation, oldSolo.Workspace = "solo-history", 1, "previous-checkout"
-	oldSolo.CapturedAt = stamp.Add(time.Hour) // A later date cannot bypass the list's generation filter.
-	seedWorkspaceChangesContractRows(t, hn, &run, &turn, &finished, &solo, &oldSolo,
-		&workspacechangestest.Content{SnapshotID: run.ID, FileID: "changed-text", Patch: []byte("@@ -0,0 +1 @@\n+new\n"), After: []byte("new\n")},
+	seedWorkspaceChangesContractRows(t, hn, &solo,
 		&workspacechangestest.Content{SnapshotID: solo.ID, FileID: "changed-text", Patch: []byte("@@ -0,0 +1 @@\n+solo\n"), After: []byte("solo\n")},
-		&workspacechangestest.Content{SnapshotID: oldSolo.ID, FileID: "changed-text", Patch: []byte("@@ -1 +1 @@\n-old\n+historic\n"), Before: []byte("old\n"), After: []byte("historic\n")},
 	)
 }
 
@@ -185,32 +157,22 @@ func TestWorkspaceChangesHTTPContracts(t *testing.T) {
 		return []byte(`[{"ref":"new-tree","head":"new-head","branch":"topic"}]`), nil
 	}))
 
-	const runPath = "/api/runs/changes-run/changes"
-	const finishedPath = "/api/runs/changes-finished/changes"
+	const siblingPath = "/api/solo/sessions/sibling/changes"
 	const soloPath = "/api/solo/sessions/changes-solo/changes"
 	const hiddenPath = "/api/solo/sessions/changes-hidden/changes"
 	for _, tc := range []struct {
 		sample, method, path string
 		status               int
 	}{
-		{"run_ready", http.MethodGet, runPath + "?nodeId=review", http.StatusOK},
-		{"run_ready", http.MethodPost, runPath + "/refresh?workspace=run-checkout", http.StatusOK},
-		{"run_archived", http.MethodGet, finishedPath, http.StatusOK},
-		{"run_turn", http.MethodGet, runPath + "?scope=turn&turnId=review-turn&nodeId=review&iteration=3", http.StatusOK},
-		{"unavailable", http.MethodGet, runPath + "?scope=turn&turnId=review-turn&nodeId=review&iteration=2", http.StatusOK},
-		{"pending", http.MethodGet, "/api/runs/changes-pending/changes", http.StatusOK},
-		{"unavailable", http.MethodGet, "/api/runs/changes-unavailable/changes", http.StatusOK},
-		{"no_repositories", http.MethodGet, "/api/runs/changes-no-repos/changes", http.StatusOK},
-		{"run_file", http.MethodGet, runPath + "/run-snapshot/files/changed-text", http.StatusOK},
-		{"empty_file", http.MethodGet, runPath + "/run-snapshot/files/changed-binary", http.StatusOK},
-		{"change_not_found", http.MethodGet, runPath + "/run-snapshot/files/missing", http.StatusNotFound},
-		{"change_not_found", http.MethodGet, finishedPath + "/run-snapshot/files/changed-text", http.StatusNotFound},
-		{"refresh_blocked", http.MethodPost, finishedPath + "/refresh", http.StatusConflict},
-		{"refresh_blocked", http.MethodPost, runPath + "/refresh?scope=turn", http.StatusConflict},
+		{"solo_ready", http.MethodGet, siblingPath, http.StatusOK},
+		{"solo_ready", http.MethodPost, siblingPath + "/refresh", http.StatusOK},
+		{"no_repositories", http.MethodGet, "/api/solo/sessions/empty/changes", http.StatusOK},
+		{"empty_file", http.MethodGet, siblingPath + "/solo-current/files/changed-binary", http.StatusOK},
+		{"change_not_found", http.MethodGet, "/api/solo/sessions/child/changes/solo-current/files/changed-text", http.StatusNotFound},
+		{"refresh_blocked", http.MethodGet, siblingPath + "?scope=turn&turnId=user-1", http.StatusConflict},
 		{"solo_ready", http.MethodGet, soloPath, http.StatusOK},
 		{"solo_ready", http.MethodPost, soloPath + "/refresh", http.StatusOK},
 		{"solo_file", http.MethodGet, soloPath + "/solo-current/files/changed-text", http.StatusOK},
-		{"solo_history_file", http.MethodGet, soloPath + "/solo-history/files/changed-text", http.StatusOK},
 		{"change_not_found", http.MethodGet, soloPath + "/run-snapshot/files/changed-text", http.StatusNotFound},
 		{"refresh_blocked", http.MethodPost, soloPath + "/refresh?workspace=run-checkout", http.StatusConflict},
 	} {
@@ -222,14 +184,13 @@ func TestWorkspaceChangesHTTPContracts(t *testing.T) {
 		t.Fatalf("capture requests = %d, want one for each successful refresh", captures)
 	}
 	captureFailed = true
-	requireWorkspaceChangesContract(t, hn.do(http.MethodPost, runPath+"/refresh", nil), "changes_unavailable", http.StatusServiceUnavailable, changesPrivateCache)
+	requireWorkspaceChangesContract(t, hn.do(http.MethodPost, siblingPath+"/refresh", nil), "changes_unavailable", http.StatusServiceUnavailable, changesPrivateCache)
 	if captures != 3 {
 		t.Fatalf("capture requests = %d after the failed refresh, want 3", captures)
 	}
-	requireWorkspaceChangesContract(t, hn.do(http.MethodGet, "/api/runs/missing/changes", nil), "run_not_found", http.StatusNotFound, "")
 	requireWorkspaceChangesContract(t, hn.do(http.MethodGet, hiddenPath, nil), "session_not_found", http.StatusNotFound, "")
 	requireWorkspaceChangesContract(t, hn.do(http.MethodGet, hiddenPath+"/solo-history/files/changed-text", nil), "session_not_found", http.StatusNotFound, "")
-	requireWorkspaceChangesContract(t, hn.doWithCookie(http.MethodGet, runPath, nil, ""), "session_required", http.StatusUnauthorized, "")
+	requireWorkspaceChangesContract(t, hn.doWithCookie(http.MethodGet, siblingPath, nil, ""), "session_required", http.StatusUnauthorized, "")
 	hn.h.Changes = nil
 	requireWorkspaceChangesContract(t, hn.do(http.MethodGet, soloPath, nil), "changes_unavailable", http.StatusServiceUnavailable, "")
 }

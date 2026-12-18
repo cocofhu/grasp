@@ -203,7 +203,7 @@ GRASP_MCP_ADVERTISE=https://grasp-callback.example.com
 ```
 
 - `E2B_API_KEY` holds the AGS API key used by the gateway.
-- `GRASP_MCP_ADVERTISE` must be an internet-reachable HTTPS URL exposing only `/mcp/`, `/sandbox-inject/`, and `GET /embed-api/origin/<runID>`; see [E2B deployment boundary](/en/help/deploy-e2b/#boundary).
+- `GRASP_MCP_ADVERTISE` must be an internet-reachable HTTPS URL exposing only `/mcp/`, `/sandbox-inject/`, and `GET /embed-api/origin/<sessionId>`; see [E2B deployment boundary](/en/help/deploy-e2b/#boundary).
 - You can alternatively supply `E2B_DIALECT=tencent-ags` and `E2B_API_URL=https://api.ap-guangzhou.tencentags.com` via environment variables, which take precedence over YAML.
 
 Start the stack and issue an installation code:

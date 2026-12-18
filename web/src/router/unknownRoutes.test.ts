@@ -29,7 +29,7 @@ describe('unknown routes', () => {
     expect(router.currentRoute.value.fullPath).not.toContain('/nodes/')
   })
 
-  it.each(['/board', '/runs/run-1/nodes/clarify', '/public/approvals', '/public/approvals/app'])(
+  it.each(['/board', '/runs/run-1', '/runs/run-1/live', '/workflows', '/runs/run-1/nodes/clarify', '/public/approvals', '/public/approvals/app'])(
     'does not expose %s', async (path) => {
       const router = createAppRouter(createMemoryHistory())
       await router.push(path + '?share=secret')
@@ -37,12 +37,9 @@ describe('unknown routes', () => {
     },
   )
 
-  it('keeps the conversation and canvas under the run id', async () => {
+  it('opens a session directly by id', async () => {
     const router = createAppRouter(createMemoryHistory())
-    await router.push('/runs/run-1')
-    expect(router.currentRoute.value.name).toBe('run-detail')
-    await router.push('/runs/run-1/live?wf=wf-1&tag=urgent')
-    expect(router.currentRoute.value.name).toBe('run-live')
-    expect(router.currentRoute.value.query).toMatchObject({ wf: 'wf-1', tag: 'urgent' })
+    await router.push('/solo/s-1')
+    expect(router.currentRoute.value.name).toBe('solo-session')
   })
 })

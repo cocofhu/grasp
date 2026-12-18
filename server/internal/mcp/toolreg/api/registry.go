@@ -22,13 +22,11 @@ const (
 type ProviderName string
 
 const (
+	Proposals   ProviderName = "proposals"
 	Artifacts   ProviderName = "artifact"
 	History     ProviderName = "history"
 	Interaction ProviderName = "interaction"
-	Plans       ProviderName = "plan"
-	Structured  ProviderName = "structured"
 	Preview     ProviderName = "preview"
-	Outcome     ProviderName = "outcome"
 	File        ProviderName = "file"
 )
 
@@ -46,11 +44,10 @@ type Handler func(ctx context.Context, call Invocation) (text string, isError bo
 type Metadata func(lang.Tag) map[string]any
 
 type Tool struct {
-	Name         ToolName
-	Group        Group
-	WorkflowOnly bool
-	Metadata     Metadata
-	Call         Handler
+	Name     ToolName
+	Group    Group
+	Metadata Metadata
+	Call     Handler
 }
 
 // Describe builds the protocol declaration for a listed tool.

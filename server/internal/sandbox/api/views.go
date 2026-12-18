@@ -4,18 +4,14 @@ import "time"
 
 // View carries the public sandbox record and its current gateway observation.
 type View struct {
+	FolderID          *string           `json:"folderId,omitempty"`
+	FolderOwner       string            `json:"-"`
 	ID                uint              `json:"id"`
 	Name              string            `json:"name"`
 	Profile           string            `json:"profile"`
 	Purpose           string            `json:"purpose"`
 	Status            string            `json:"status"`
 	RepoURL           string            `json:"repoUrl,omitempty"`
-	RunID             string            `json:"runId,omitempty"`
-	WorkflowID        string            `json:"workflowId,omitempty"`
-	WorkflowName      string            `json:"workflowName,omitempty"`
-	NodeID            string            `json:"nodeId,omitempty"`
-	ThreadID          string            `json:"threadId,omitempty"`
-	Shared            bool              `json:"shared,omitempty"`
 	Error             string            `json:"error,omitempty"`
 	LastActiveAt      *time.Time        `json:"lastActiveAt,omitempty"`
 	ModelActiveAt     *time.Time        `json:"modelActiveAt,omitempty"`

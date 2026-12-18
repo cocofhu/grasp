@@ -207,7 +207,6 @@ function resDot(v: string) {
   if (v.startsWith('mcp/') || v === 'mcp') return 'mcp'
   if (v.startsWith('run/')) return 'run'
   if (v.startsWith('gate/')) return 'gate'
-  if (v.startsWith('workflow/')) return 'wf'
   if (v.startsWith('workspace/') || v === 'workspace') return 'ws'
   if (v.startsWith('audit/')) return 'aud'
   return ''

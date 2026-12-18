@@ -108,9 +108,6 @@ func (h *Handlers) CreateAgent(c *gin.Context) {
 		}
 	}
 
-	if len(agent.MCP) == 0 {
-		agent.MCP = agentcatalog.DefaultPlatformMCP()
-	}
 	if err := h.Agents.Save(agent); err != nil {
 		writeErrorStatus(c, agentSaveStatus(err), err)
 		return
@@ -152,10 +149,8 @@ func (h *Handlers) DeleteAgent(c *gin.Context) {
 }
 
 // renameAgentResp is the RenameAgent success payload: agent fields plus the
-// count of WorkflowDef rows whose Def and/or Version graphs were rewritten.
 type renameAgentResp struct {
 	agentapi.Agent
-	UpdatedWorkflowCount int `json:"updatedWorkflowCount"`
 }
 
 // RenameAgent atomically renames an existing Agent to the name in the body.
@@ -193,25 +188,8 @@ func (h *Handlers) RenameAgent(c *gin.Context) {
 		writeError(c, err)
 		return
 	}
-	updatedWorkflowCount := 0
-	if h.WF != nil && name != old {
-		n, err := h.WorkflowEdit.RenameAgentProfileRefs(old, name)
-		if err != nil {
-
-			if rbErr := h.Agents.Rename(name, old); rbErr != nil {
-				_ = c.Error(err)
-				_ = c.Error(rbErr)
-				writeError(c, apperr.New(http.StatusInternalServerError, apperr.AgentRenameRollbackFailed, "agent rename rollback failed", nil))
-				return
-			}
-			_ = c.Error(err)
-			writeError(c, apperr.Wrap(err, http.StatusInternalServerError, apperr.WorkflowReferenceRenameFailed, "rename workflow references: "+err.Error(), map[string]any{"detail": err.Error()}))
-			return
-		}
-		updatedWorkflowCount = n
-	}
 	a, _ := h.Agents.Get(name)
-	c.JSON(http.StatusOK, renameAgentResp{Agent: a, UpdatedWorkflowCount: updatedWorkflowCount})
+	c.JSON(http.StatusOK, renameAgentResp{Agent: a})
 }
 
 // ExportAgent streams a ZIP export of one agent (on-disk state only).

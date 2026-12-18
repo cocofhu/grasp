@@ -6,54 +6,6 @@
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
-        EngineNodeAnnotation: {
-            jsonPath?: string;
-            selector?: string;
-            url?: string;
-            label?: string;
-            note?: string;
-            quote?: string;
-            truncated?: boolean;
-            tagName?: string;
-            text?: string;
-            outerHTML?: string;
-        };
-        /** @enum {string} */
-        EngineNodeReferenceKind: "solo" | "github_issue" | "github_pr" | "github_discussion" | "artifact";
-        EngineNodeReplyInput: {
-            text?: string;
-            images?: {
-                data?: string;
-                ref?: string;
-                mimeType?: string;
-                name?: string;
-                /** Format: int64 */
-                sizeBytes?: number;
-                history?: boolean;
-            }[];
-            annotations?: components["schemas"]["EngineNodeAnnotation"][];
-            /** @description Confirms the dialogue and continues the workflow. */
-            force?: boolean;
-            /** @description Interrupts the active session turn before submitting the reply. */
-            abortRunning?: boolean;
-            /** @description Empty or a client-generated UUID. */
-            clientMessageId?: string;
-            references?: {
-                kind: components["schemas"]["EngineNodeReferenceKind"];
-                target: string;
-                /** @description Zero or omitted selects the latest revision of an artifact. */
-                revision?: number;
-            }[];
-        };
-        EngineNodeTurnAcknowledged: {
-            /** @enum {string} */
-            status: "ok";
-        };
-        EngineNodeUnavailable: components["schemas"]["ArtifactError"] & {
-            /** @enum {string} */
-            status?: "shutting_down";
-            grace_remaining_seconds?: number;
-        };
         RootReadinessReady: {
             /** @enum {string} */
             status: "ok";
@@ -81,10 +33,9 @@ export interface components {
             /** @enum {string} */
             status: "alive";
         };
-        /** @description The assembled server supplies the four listed fields. The handler preserves additional fields and null values returned by the registered callback. */
+        /** @description The assembled server supplies the listed fields. The handler preserves additional fields and null values returned by the registered callback. */
         RootWorkspaceMaintenanceStatus: ({
             draining?: boolean;
-            workflowDrivers?: number;
             soloTurns?: number;
             safeToStop?: boolean;
         } & {
@@ -165,7 +116,7 @@ export interface components {
             allowed: boolean;
             hasKey: boolean;
         };
-        McpRunRequest: {
+        McpSessionRequest: {
             jsonrpc?: string;
             /** @description JSON-RPC request ID. A missing or null ID identifies a notification. */
             id?: unknown;
@@ -173,7 +124,7 @@ export interface components {
             /** @description Parameters for the requested MCP method. */
             params?: unknown;
         };
-        McpRunResponse: {
+        McpSessionResponse: {
             /** @enum {string} */
             jsonrpc: "2.0";
             /** @description JSON-RPC request ID, when available. */
@@ -184,81 +135,6 @@ export interface components {
                 code: number;
                 message: string;
             };
-        };
-        WorkflowCatalogItem: {
-            id: string;
-            name: string;
-            description: string;
-            /** @enum {string} */
-            status: "draft" | "published";
-            version: number;
-            publishedVersion: number;
-            needsRepo: boolean;
-            showOnHome: boolean;
-            /** Format: date-time */
-            updatedAt: string;
-            /** Format: date-time */
-            lastRunAt: string | null;
-        };
-        WorkflowView: components["schemas"]["WorkflowCatalogItem"] & {
-            nodes: components["schemas"]["ImportedWorkflowNode"][];
-            edges: components["schemas"]["StoredWorkflowEdge"][] | null;
-            variables: components["schemas"]["PortableWorkflowVariable"][] | null;
-            language: string;
-            defaults: components["schemas"]["PortableWorkflowDefaults"];
-            publishedSnapshot?: components["schemas"]["WorkflowPublishedSnapshot"];
-        };
-        WorkflowPublishedSnapshot: {
-            version: number;
-            name: string;
-            description: string;
-            nodes: components["schemas"]["ImportedWorkflowNode"][];
-            edges: components["schemas"]["StoredWorkflowEdge"][] | null;
-            language: string;
-        };
-        /** @description Only input, agent and output nodes and success or rollback edges are accepted. Conditional edges are rejected on save, publish and launch. */
-        WorkflowSaveInput: {
-            nodes?: components["schemas"]["PortableWorkflowNode"][] | null;
-            edges?: components["schemas"]["PortableWorkflowEdge"][] | null;
-            variables?: components["schemas"]["PortableWorkflowVariable"][] | null;
-            language?: string;
-            id?: string;
-            name: string;
-            description?: string;
-            needsRepo?: boolean;
-            showOnHome?: boolean;
-            defaults?: components["schemas"]["PortableWorkflowDefaults"];
-        };
-        WorkflowHomeVisibilityInput: {
-            showOnHome: boolean;
-        };
-        WorkflowCopyInput: {
-            name: string;
-        };
-        WorkflowCopyPreview: {
-            suggestedName: string;
-            sourceName: string;
-            sourceId: string;
-        };
-        WorkflowSavedGraph: {
-            nodes: components["schemas"]["ImportedWorkflowNode"][];
-            edges: components["schemas"]["StoredWorkflowEdge"][] | null;
-            variables: components["schemas"]["PortableWorkflowVariable"][] | null;
-            language: string;
-        };
-        WorkflowVersionMetadata: {
-            workflowId: string;
-            name: string;
-            description: string;
-            version: number;
-            nodeCount: number;
-            /** @enum {string} */
-            source: "save" | "restore" | "import";
-            restoredFrom?: number;
-            /** Format: date-time */
-            createdAt: string;
-            /** Format: date-time */
-            publishedAt?: string;
         };
         ProjectInput: {
             /** @description Repository name, at most 80 characters after trimming. */
@@ -305,11 +181,6 @@ export interface components {
             modelConfigurationIds?: string[];
             language?: string;
             region?: string;
-            repoUrl?: string;
-            repoBranch?: string;
-            repoCredentialId?: string;
-            commitName?: string;
-            commitEmail?: string;
             agents?: {
                 templateId: string;
                 name?: string;
@@ -321,8 +192,6 @@ export interface components {
             agentIds: string[];
             soloAgentId: string;
             soloLanguageKept?: boolean;
-            workflowId: string;
-            published: boolean;
         };
         TeamBootstrapRequest: {
             prefix: string;
@@ -384,14 +253,7 @@ export interface components {
             color: string;
         };
         AgentCatalogCapabilities: {
-            interaction: string;
             tools?: string[];
-            reads?: string[];
-            writes?: {
-                schema: string;
-                required?: boolean;
-            }[];
-            maxRounds?: number;
         };
         /** @description Saved execution uses configuration references. Read representations can include existing legacy binding fields. */
         AgentCatalogModelBinding: {
@@ -493,13 +355,12 @@ export interface components {
             }[] | null;
         };
         NotificationItem: {
-            runId: string;
+            sessionId: string;
             /** @enum {string} */
             status: "completed" | "failed";
             title: string;
-            /** @description The display title substitutes the workflow or run identifier for progress wording. */
+            /** @description The display title substitutes the session identifier for progress wording. */
             titleNeutral: boolean;
-            workflowName: string;
             /** @description RFC 3339 timestamp, or an empty string when unavailable. */
             startedAt: string;
             /** @description RFC 3339 approximation based on the start and recorded duration, or an empty string when unavailable. */
@@ -525,8 +386,8 @@ export interface components {
             readCount: number;
         };
         MarkNotificationReadInput: {
-            /** @description Run identifier with surrounding whitespace removed. A nonempty identifier is required. */
-            runId: string;
+            /** @description Session identifier with surrounding whitespace removed. A nonempty identifier is required. */
+            sessionId: string;
         };
         NotificationMarkResult: {
             /** @enum {string} */
@@ -593,6 +454,10 @@ export interface components {
             resources: components["schemas"]["AuditFacetResource"][];
         };
         SoloSessionRecord: {
+            folderId: string;
+            spaceId: string;
+            workDir: string;
+            sourceSessionId?: string;
             id: string;
             userId: string;
             title: string;
@@ -748,6 +613,10 @@ export interface components {
          */
         SoloTurnState: "unknown" | "pending" | "queued" | "active" | "recorded" | "succeeded" | "failed" | "stopped" | "joined" | "absent";
         SoloSessionView: {
+            folderId: string;
+            spaceId: string;
+            workDir: string;
+            sourceSessionId?: string;
             id: string;
             userId: string;
             title: string;
@@ -778,8 +647,6 @@ export interface components {
             updatedAt: string;
             busy: boolean;
             waiting: number;
-            /** @description Delivery IDs of user replies awaiting workflow dispatch. Present on session detail reads by a workflow writer. An empty array confirms none are pending. */
-            workflowPendingIds?: string[];
             /** @description Present only when turnId is supplied. Keys are server user message IDs. */
             turnStates?: {
                 [key: string]: components["schemas"]["SoloTurnState"];
@@ -827,15 +694,7 @@ export interface components {
             externalSessions?: number;
         };
         SoloAgentCapabilities: {
-            /** @enum {string} */
-            interaction: "clarify" | "auto";
             tools?: string[];
-            reads?: string[];
-            writes?: {
-                schema: string;
-                required?: boolean;
-            }[];
-            maxRounds?: number;
         };
         /** @description An empty body or empty JSON value. The operation uses the newest successful backup. */
         SoloResumeInput: Record<string, never> | null;
@@ -849,7 +708,7 @@ export interface components {
         SoloSubmitInput: {
             /**
              * Format: uuid
-             * @description Optional correlation ID echoed in queued and active items for a regular turn.
+             * @description Idempotency key scoped to the session. Look up its receipt before retrying an interrupted submission.
              */
             clientMessageId?: string;
             text?: string;
@@ -923,12 +782,7 @@ export interface components {
             purpose: string;
             status: string;
             repoUrl?: string;
-            runId?: string;
-            workflowId?: string;
-            workflowName?: string;
-            nodeId?: string;
-            threadId?: string;
-            shared?: boolean;
+            folderId?: string;
             error?: string;
             /** Format: date-time */
             lastActiveAt?: string;
@@ -970,14 +824,6 @@ export interface components {
         SandboxCleanupResult: {
             destroyed: number;
             skipped: number;
-        };
-        SandboxDestroyResult: {
-            /** @enum {string} */
-            status: "deleted";
-        };
-        RunNodeSandboxResult: components["schemas"]["SandboxView"] | {
-            /** @enum {boolean} */
-            found: false;
         };
         SandboxDesktopStatus: {
             /** @description Current bundle mode such as desktop or browser. */
@@ -1166,18 +1012,6 @@ export interface components {
             /** @description One authorized-keys public key line. */
             publicKey: string;
         };
-        IdentityWorkflowAPIKey: {
-            id: string;
-            name: string;
-            /** @description Display prefix with the final four characters of the key. */
-            key_prefix: string;
-            /** Format: date-time */
-            created_at: string;
-        };
-        IdentityCreatedWorkflowAPIKey: components["schemas"]["IdentityWorkflowAPIKey"] & {
-            /** @description Plaintext workflow API key returned at creation. Save it before leaving this response. */
-            key: string;
-        };
         EmbedTicket: {
             ticket: string;
             runId: string;
@@ -1226,19 +1060,14 @@ export interface components {
             /** Format: int64 */
             cacheWriteTokens: number;
             /** Format: int64 */
-            workflowTotal: number;
-            /** Format: int64 */
             soloTotal: number;
             /** Format: int64 */
             failedTotal: number;
-            runCount: number;
             threadCount: number;
             modelCount: number;
             eventCount: number;
             /** Format: double */
             cacheHitRate: number;
-            /** Format: double */
-            avgPerRun: number;
             /** Format: double */
             cost: number;
             /** Format: double */
@@ -1247,30 +1076,6 @@ export interface components {
             costDeltaPct?: number;
             /** Format: int64 */
             unpricedTotal: number;
-        };
-        GlobalTokenStatsRunRow: {
-            runId: string;
-            title: string;
-            workflowId?: string;
-            workflowName: string;
-            modelKey: string;
-            modelName: string;
-            /** Format: int64 */
-            total: number;
-            /** Format: int64 */
-            inputTokens: number;
-            /** Format: int64 */
-            outputTokens: number;
-            /** Format: int64 */
-            cacheReadTokens: number;
-            /** Format: int64 */
-            cacheWriteTokens: number;
-            /** Format: double */
-            cost: number;
-            nodeCount: number;
-            status: string;
-            /** Format: date-time */
-            firstAt: string;
         };
         GlobalTokenStatsNamedBucket: {
             key?: string;
@@ -1311,8 +1116,6 @@ export interface components {
         };
         GlobalTokenStatsFilterOptions: {
             models: components["schemas"]["GlobalTokenStatsFilterOption"][];
-            workflows: components["schemas"]["GlobalTokenStatsFilterOption"][];
-            nodeTypes: components["schemas"]["GlobalTokenStatsFilterOption"][];
         };
         GlobalTokenStatsRange: {
             /** Format: date-time */
@@ -1336,15 +1139,12 @@ export interface components {
             prevTrend: components["schemas"]["TokenStatsTrendBucket"][];
             composition: components["schemas"]["TokenStatsComposition"];
             modelRanking: components["schemas"]["TokenStatsModel"][];
-            nodeTypes: components["schemas"]["GlobalTokenStatsNamedBucket"][];
             sources: components["schemas"]["GlobalTokenStatsNamedBucket"][];
             statuses: components["schemas"]["GlobalTokenStatsNamedBucket"][];
             phases: components["schemas"]["GlobalTokenStatsNamedBucket"][];
-            workflows: components["schemas"]["TokenStatsWorkflow"][];
             /** @description Seven weekdays, starting Monday, each containing 24 local-hour totals. */
             weekHour: number[][];
             tree: components["schemas"]["GlobalTokenStatsTreeNode"][];
-            topRuns: components["schemas"]["GlobalTokenStatsRunRow"][];
             modelTrends: components["schemas"]["GlobalTokenStatsSeries"][];
             unpricedModels: string[];
             filterOptions: components["schemas"]["GlobalTokenStatsFilterOptions"];
@@ -1353,8 +1153,6 @@ export interface components {
             bucket: string;
             /** Format: int64 */
             total: number;
-            /** Format: int64 */
-            workflowTotal: number;
             /** Format: int64 */
             inputTokens: number;
             /** Format: int64 */
@@ -1381,24 +1179,6 @@ export interface components {
             cacheWriteTokens: number;
             /** Format: int64 */
             total: number;
-        };
-        TokenStatsWorkflow: {
-            workflowId?: string;
-            name: string;
-            /** Format: int64 */
-            total: number;
-            /** Format: int64 */
-            inputTokens?: number;
-            /** Format: int64 */
-            outputTokens?: number;
-            /** Format: int64 */
-            cacheReadTokens?: number;
-            /** Format: int64 */
-            cacheWriteTokens?: number;
-            other?: boolean;
-            kind?: string;
-            /** Format: double */
-            cost?: number;
         };
         TokenStatsModel: {
             modelKey: string;
@@ -1441,13 +1221,7 @@ export interface components {
             source: string;
             phase?: string;
             status: string;
-            workflowId?: string;
-            workflowName?: string;
-            runId?: string;
-            runTitle?: string;
-            nodeId?: string;
-            nodeType?: string;
-            threadId?: string;
+            sessionId?: string;
             modelKey: string;
             /** Format: int64 */
             total: number;
@@ -1487,8 +1261,6 @@ export interface components {
             todayTokens: number | null;
             /** Format: int64 */
             runningCount: number;
-            /** Format: int64 */
-            queuedCount: number;
             /** Format: date-time */
             asOf: string;
             timezone: string;
@@ -1496,11 +1268,6 @@ export interface components {
         };
         SoloTaskInfo: {
             usage: components["schemas"]["SoloTaskUsage"];
-            workflowRuns: components["schemas"]["SoloTaskRun"][];
-        };
-        SoloTaskRun: {
-            id: string;
-            workflowName: string;
         };
         SoloTaskUsage: {
             /** Format: int64 */
@@ -1545,18 +1312,11 @@ export interface components {
         WorkspaceDetails: {
             name: string;
             description: string;
-            /** Format: int64 */
-            workflowCount: number;
             /**
              * Format: int64
              * @description Token total for all sources. Null if nothing was reported.
              */
             totalTokens: number | null;
-            /**
-             * Format: int64
-             * @description Token total for workflows. Null if workflows have no reported usage.
-             */
-            workflowTokens: number | null;
             unknownModelDisplayName: string;
             /** Format: date-time */
             createdAt: string;
@@ -1681,28 +1441,10 @@ export interface components {
                 [key: string]: unknown;
             };
         };
-        ArtifactTree: {
-            /** Format: int64 */
-            count: number;
-            /**
-             * Format: int64
-             * @description Artifacts without an associated workflow
-             */
-            sessionCount: number;
-            workflows: components["schemas"]["ArtifactTreeWorkflow"][];
-        };
-        ArtifactTreeWorkflow: {
-            workflowId: string;
-            workflowName: string;
-            /** Format: int64 */
-            count: number;
-        };
         ArtifactMetadata: {
             id: string;
             runId: string;
             nodeId: string;
-            workflowId: string;
-            workflowName: string;
             name: string;
             kind: string;
             sizeBytes: number;
@@ -1720,8 +1462,6 @@ export interface components {
             id: string;
             runId: string;
             nodeId: string;
-            workflowId: string;
-            workflowName: string;
             name: string;
             kind: string;
             sizeBytes: number;
@@ -1760,82 +1500,10 @@ export interface components {
             createdAt: string;
             content: string;
         };
-        V1Error: components["schemas"]["Error"] & {
-            /** @description Registered apperr.Code identifier */
-            code: string;
-            /** @description Diagnostic message */
-            message: string;
-            /** @description Error parameters, present when non-empty */
-            params?: {
-                [key: string]: unknown;
-            };
-        };
-        V1StartRunRequest: {
-            /** @description Value map for inputs defined by the published workflow */
-            inputs?: {
-                [key: string]: unknown;
-            } | null;
-            /**
-             * @description Omitted or blank defaults to api. Otherwise manual or api, after trimming surrounding whitespace.
-             * @default api
-             */
-            trigger: string | null;
-            /** @description Tags are trimmed, empty entries dropped, and duplicates removed before the limit of eight. Each normalized tag permits up to 32 Unicode letters, digits or punctuation from _ - . /. */
-            tags?: (string | null)[] | null;
-            /** @description Run-scoped sandbox environment. Empty rows are ignored, and duplicate or restricted keys are rejected. */
-            env?: components["schemas"]["V1RunEnvInput"][] | null;
-        } | null;
-        V1RunEnvInput: {
-            key?: string | null;
-            value?: string | null;
-            secret?: boolean | null;
-        } | null;
-        V1StartRunResponse: {
-            run_id: string;
-            /** @enum {string} */
-            status: "queued";
-        };
-        V1Run: {
-            run_id: string;
-            /**
-             * @description The status waiting_human means the workflow is waiting for your reply or confirmation in the run conversation. Poll until completed, failed or cancelled.
-             * @enum {string}
-             */
-            status: "queued" | "running" | "waiting_human" | "completed" | "failed" | "cancelled";
-            /** @description Stored run trigger. Current codes are manual and api. */
-            trigger: string;
-            /** @description Run-scoped environment, with secrets masked and an empty array when absent */
-            sandbox_env: components["schemas"]["V1RunEnv"][];
-            /** @description Current resolved node ID, when available */
-            current_node?: string;
-            /** @description Display reason for a failed run, when present */
-            error?: string;
-        };
-        V1RunEnv: {
-            key: string;
-            /** @description Value or the mask '****' for a secret */
-            value: string;
-            /**
-             * @description Present when the environment entry is secret
-             * @enum {boolean}
-             */
-            secret?: true;
-        };
-        V1Artifact: {
-            artifact_id: string;
-            name: string;
-            kind: string;
-            /** Format: int64 */
-            size_bytes: number;
-        };
-        V1CancelResponse: {
-            /** @enum {string} */
-            status: "cancelled";
-        };
         Error: {
             error: string;
         };
-        WorkspaceWorkflowCredentialError: {
+        CredentialError: {
             /** @description Legacy message or symbolic error alias. */
             error: string;
             /** @description Registered apperr.Code identifier. */
@@ -1844,115 +1512,6 @@ export interface components {
             params?: {
                 [key: string]: unknown;
             };
-        };
-        PortableWorkflowImport: {
-            /** @enum {integer} */
-            schemaVersion: 1;
-            /** Format: date-time */
-            exportedAt?: string | null;
-            name: string;
-            description?: string;
-            needsRepo?: boolean;
-            defaults?: components["schemas"]["PortableWorkflowDefaults"];
-            graph: {
-                nodes: components["schemas"]["PortableWorkflowNode"][];
-                edges: components["schemas"]["PortableWorkflowEdge"][];
-                variables?: components["schemas"]["PortableWorkflowVariable"][] | null;
-                language?: string;
-            };
-        };
-        PortableWorkflowNode: {
-            id: string;
-            /** @enum {string} */
-            type: "input" | "agent" | "output";
-            label?: string;
-            position?: {
-                x?: number;
-                y?: number;
-            };
-            config?: {
-                [key: string]: unknown;
-            } | null;
-            checkpoint?: boolean;
-            language?: string;
-            caps?: components["schemas"]["SoloAgentCapabilities"];
-        };
-        /** @description A saved edge may contain unsupported settings from an older installation. Edit the canvas before starting the workflow. */
-        StoredWorkflowEdge: {
-            id: string;
-            source: string;
-            sourceHandle?: string;
-            target: string;
-            when?: string;
-            label?: string;
-            kind?: string;
-            carry?: string[];
-            maxAttempts?: number;
-        };
-        /** @description An omitted kind means success. Conditions (when) are unsupported. */
-        PortableWorkflowEdge: {
-            id: string;
-            source: string;
-            sourceHandle?: string;
-            target: string;
-            label?: string;
-            /** @enum {string} */
-            kind?: "success" | "rollback";
-            carry?: string[];
-            maxAttempts?: number;
-        };
-        PortableWorkflowVariable: {
-            name: string;
-            type: string;
-            value?: unknown;
-            desc?: string;
-            ask?: boolean;
-            required?: boolean;
-            editable?: boolean;
-            options?: string;
-        };
-        PortableWorkflowDefaults: {
-            variables: (components["schemas"]["PortableWorkflowVariable"] & {
-                secret?: boolean;
-            })[] | null;
-            repos?: {
-                projectId: string;
-                branch?: string;
-            }[];
-        } | null;
-        ImportedWorkflow: {
-            id: string;
-            name: string;
-            description: string;
-            /** @enum {string} */
-            status: "draft";
-            version: number;
-            publishedVersion: number;
-            defaults: components["schemas"]["PortableWorkflowDefaults"];
-            needsRepo: boolean;
-            showOnHome: boolean;
-            /** Format: date-time */
-            updatedAt: string;
-            /** Format: date-time */
-            lastRunAt: string | null;
-            nodes: components["schemas"]["ImportedWorkflowNode"][];
-            edges: components["schemas"]["StoredWorkflowEdge"][];
-            variables: components["schemas"]["PortableWorkflowVariable"][] | null;
-            language: string;
-        };
-        ImportedWorkflowNode: {
-            id: string;
-            type: string;
-            label: string;
-            position: {
-                x: number;
-                y: number;
-            };
-            config: {
-                [key: string]: unknown;
-            };
-            checkpoint: boolean;
-            caps?: components["schemas"]["SoloAgentCapabilities"];
         };
         WorkspaceDeviceLoginInput: {
             /** @description Display name used when creating a new credential. */
@@ -2075,25 +1634,6 @@ export interface components {
                 status: string;
             };
         };
-        CreateBaselineWorkflowRequest: {
-            /** @description Required workflow display name; trimmed and unique */
-            name: string;
-            /** @description Registered repositories bound to the new workflow, in clone order */
-            repos: {
-                /** @description Repository id from /api/projects */
-                projectId: string;
-                /** @description Branch to check out; empty uses the repository's default branch */
-                branch?: string;
-            }[];
-        };
-        BaselineWorkflow: {
-            id: string;
-            name: string;
-            /** @enum {string} */
-            status: "published";
-            /** @description Always true on a successful from-baseline create */
-            showOnHome?: boolean;
-        };
         /**
          * @description Lightweight artifact metadata for list endpoints. Does **not** include
          *     `content` (use GET /artifacts/{id}/content for full body).
@@ -2102,8 +1642,6 @@ export interface components {
             id: string;
             runId: string;
             nodeId: string;
-            workflowId?: string;
-            workflowName?: string;
             name: string;
             kind: string;
             sizeBytes: number;
@@ -2343,128 +1881,7 @@ export interface components {
             };
             unavailableConfigurationIds: string[];
         };
-        RunCurrentNode: {
-            id: string;
-            name: string;
-            iteration: number;
-            kind: string;
-            mode: string;
-            state: string;
-            task?: string;
-        };
-        /** @description Session execution binding and the signed-in member's permissions. Omitted on legacy runs. */
-        WorkflowRunSession: {
-            /** @description Session ID, available after the session is opened. */
-            id?: string;
-            canWrite: boolean;
-            /** @description Current node that the member may confirm and continue. */
-            confirmNodeId?: string;
-            /** @description Delivery ownership in the run detail. No message bodies or private instructions. */
-            transcript?: {
-                agentReady?: boolean;
-                nodeId: string;
-                visitId: number;
-                /** @description Indexed by the stable session delivery ID. */
-                turns: {
-                    [key: string]: {
-                        nodeId: string;
-                        visitId: number;
-                        /** @description The engine generated the input. User-authored confirmations remain visible. */
-                        control?: boolean;
-                    };
-                };
-            };
-        };
-        RunBrowserSummary: {
-            workflowSession?: components["schemas"]["WorkflowRunSession"];
-            id: string;
-            workflowId: string;
-            workflowName: string;
-            workflowVersion: number;
-            status: string;
-            trigger: string;
-            /** Format: date-time */
-            startedAt: string;
-            /** Format: date-time */
-            lastActivityAt: string;
-            durationSec: number;
-            progress: number;
-            branch: string;
-            title: string;
-            priority: string;
-            tags: string[];
-            /** Format: date-time */
-            createdAt: string;
-            keepAlive: boolean;
-            idleReclaimExempt?: boolean;
-            currentNodeLabel?: string;
-            currentNode?: components["schemas"]["RunCurrentNode"];
-        };
-        RunBrowserPage: {
-            items: components["schemas"]["RunBrowserSummary"][];
-            total: number;
-            page: number;
-            pageSize: number;
-            hasMore: boolean;
-        };
-        RunBrowserDetail: {
-            id: string;
-            workflowSession?: components["schemas"]["WorkflowRunSession"];
-            workflowId: string;
-            workflowName: string;
-            workflowVersion: number;
-            status: string;
-            trigger: string;
-            /** Format: date-time */
-            startedAt: string;
-            /** Format: date-time */
-            lastActivityAt: string;
-            durationSec: number;
-            progress: number;
-            branch: string;
-            title: string;
-            priority: string;
-            tags: string[];
-            attempt: number;
-            nodeRuns: {
-                [key: string]: components["schemas"]["RunExecutionView"];
-            };
-            nodeExecutions: {
-                [key: string]: components["schemas"]["RunExecutionView"][];
-            };
-            artifacts: {
-                [key: string]: unknown;
-            }[];
-            vars: {
-                [key: string]: unknown;
-            }[];
-            trace: {
-                [key: string]: unknown;
-            }[] | null;
-            sandboxEnv: {
-                key: string;
-                value: string;
-                secret?: boolean;
-            }[];
-            nodes: {
-                [key: string]: unknown;
-            }[];
-            edges: {
-                [key: string]: unknown;
-            }[] | null;
-            repos?: components["schemas"]["SoloSessionRepository"][];
-            git?: {
-                [key: string]: unknown;
-            };
-            error?: string;
-            failedReason?: string;
-            failedNode?: string;
-            noSandboxLog?: boolean;
-            failureNeedsCredentials?: boolean;
-            logSummaryOrRef?: string;
-            currentNode?: components["schemas"]["RunCurrentNode"];
-        };
-        RunNodePreview: {
+        SessionPreview: {
             runId: string;
             nodeId: string;
             kind?: string;
@@ -2479,12 +1896,10 @@ export interface components {
             /** Format: date-time */
             registeredAt: string;
         } | null;
-        RunNodePreviewIssue: {
+        SessionPreviewIssue: {
             id: string;
             runId: string;
             nodeId: string;
-            workflowId: string;
-            workflowName: string;
             body: string;
             selector?: string;
             port?: number;
@@ -2493,154 +1908,146 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
         };
-        RunLaunchInput: {
-            inputs?: {
-                [key: string]: unknown;
-            };
-            trigger?: string;
-            priority?: string;
-            tags?: string[];
-            env?: {
-                key: string;
-                value: string;
-                secret?: boolean;
-            }[];
-            title?: string;
-            publishedSnapshot?: boolean;
-            launchConfigurationId?: string;
-            launchModelId?: string;
-            launchReasoningEffort?: string;
-            launchServiceTier?: string;
+        Folder: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            personal: boolean;
+            /** Format: uuid */
+            defaultSpaceId: string;
+            spaces: components["schemas"]["TaskSpace"][];
+        };
+        FolderInput: {
+            /** Format: uuid */
+            requestId: string;
+            name: string;
             repos?: {
                 projectId: string;
                 branch?: string;
             }[];
-            firstMessage?: {
-                text?: string;
-                images?: {
-                    data?: string;
-                    ref?: string;
-                    mimeType?: string;
-                    name?: string;
-                    sizeBytes?: number;
-                    history?: boolean;
-                }[];
-                references?: components["schemas"]["SoloSubmitReference"][];
-            };
         };
-        RunPriorityResult: {
+        TaskSpace: {
+            /** Format: uuid */
             id: string;
-            status: string;
-            priority: string;
-        };
-        RunPriorityInput: {
-            priority?: string;
-        };
-        RunTitleInput: {
-            title: string;
-        };
-        RunTitleResult: {
-            id: string;
-            title: string;
-        };
-        RunKeepAliveInput: {
-            keepAlive: boolean;
-        };
-        RunKeepAliveResult: {
-            id: string;
-            keepAlive: boolean;
-        };
-        RunResumeInput: {
-            nodeId?: string;
-        };
-        RunTagsResult: {
-            tags: string[];
-        };
-        RunVariable: {
-            runId: string;
+            /** Format: uuid */
+            folderId: string;
+            /** Format: uuid */
+            parentId?: string;
             name: string;
-            type: string;
-            value: unknown;
-            secret?: boolean;
+            /** @description False until every selected checkout is available. Do not dispatch tasks to a partial workspace. */
+            ready: boolean;
+            repos: components["schemas"]["SpaceRepository"][];
         };
-        RunAgentEvent: {
-            t: number;
-            kind: string;
-            title?: string;
-            text?: string;
-            status?: string;
-            artifact?: {
-                [key: string]: unknown;
-            };
-            at?: string;
-            usage?: {
-                [key: string]: unknown;
-            };
+        SpaceRepository: {
+            projectId: string;
+            name: string;
+            repoDirName: string;
+            branch: string;
+            baseRef?: string;
+            baseSha?: string;
+            ready: boolean;
+            /** @enum {string} */
+            error?: "branchConflict" | "invalidBranch" | "missingBase" | "unsafeDirectory" | "cloneFailed" | "unavailable" | "gitFailed";
+            skippedChanges?: boolean;
+            skippedFiles?: string[];
+            skippedTruncated?: boolean;
         };
-        RunExecutionView: {
-            /** @description Stable execution ID matching the visitId of the session's transcript turns. */
-            visitId?: number;
-            id?: number;
-            nodeId: string;
-            nodeType?: string;
-            iteration: number;
-            status: string;
-            durationSec: number;
-            events: components["schemas"]["RunAgentEvent"][] | null;
-            mcpCalls: {
-                [key: string]: unknown;
-            }[] | null;
-            mode?: string;
-            outputMd?: string;
-            outputs?: {
-                [key: string]: unknown;
-            } | null;
-            varsSnapshot?: {
-                [key: string]: unknown;
-            } | null;
+        SpaceRepositoryInput: {
+            projectId: string;
+            /** @description Overrides the common new branch name. */
+            branch?: string;
+            /** @description A branch, tag or commit. */
+            baseRef?: string;
+        };
+        TaskSpaceInput: {
+            /** Format: uuid */
+            requestId: string;
+            /** @description Defaults to the folder's default workspace. */
+            parentId?: string;
+            name: string;
+            /** @description New branch name for repositories without per-project overrides. */
+            branch?: string;
+            /** @description Omit to inherit the parent's repositories. An explicit empty list prepares an empty directory. */
+            repos?: components["schemas"]["SpaceRepositoryInput"][];
+        };
+        TaskSpaceRetryInput: {
+            /** @description Optional corrections for failed members. Successful checkouts are never recreated. */
+            repos?: components["schemas"]["SpaceRepositoryInput"][];
+        };
+        SpaceReviewInput: {
+            projectId: string;
+            /**
+             * Format: uuid
+             * @description Target workspace in the same folder.
+             */
+            targetId: string;
+        };
+        SpaceReview: {
+            projectId: string;
+            /** Format: uuid */
+            targetId: string;
+            headSha: string;
+            targetSha: string;
+            branch: string;
+            targetBranch: string;
+            /** @description Committed changes since the merge base. */
+            diff: string;
+            dirty: boolean;
+            targetDirty: boolean;
+            truncated: boolean;
+        };
+        SpaceMergeInput: {
+            projectId: string;
+            /** Format: uuid */
+            targetId: string;
+            headSha: string;
+            targetSha: string;
+            branch: string;
+            targetBranch: string;
+        };
+        SpaceMergeResult: {
+            merged: boolean;
+            /** @description The target retains a conflicted merge for manual resolution. */
+            conflict: boolean;
+            /** @description Target HEAD after the attempt. */
+            sha: string;
+        };
+        SessionReceipt: {
+            /** @enum {string} */
+            state: "accepted" | "absent" | "unknown";
+            userMsgId?: string;
+        };
+        ProposalEdits: {
+            agentName?: string;
+            prompt?: string;
+            spaceId?: string;
+            workspace?: components["schemas"]["TaskSpaceInput"];
+            initialModelId?: string;
+            initialConfigurationId?: string;
+            reasoningEffort?: string;
+            serviceTier?: string;
+        };
+        ProposalInput: components["schemas"]["ProposalEdits"] & {
+            /** @enum {string} */
+            kind?: "workspace_create" | "agent_handoff";
+            requestId?: string;
+            workspaceProposalId?: string;
+        };
+        SessionProposal: components["schemas"]["ProposalInput"] & {
+            id: string;
+            sessionId: string;
+            /** @enum {string} */
+            state: "pending" | "accepted" | "cancelled" | "expired";
+            fromAgent: boolean;
+            claimed: boolean;
+            targetSessionId?: string;
             /** Format: date-time */
-            startedAt?: string;
-            usage?: {
-                [key: string]: unknown;
-            };
-            usageByModel?: {
-                [key: string]: unknown;
-            };
-            execution?: {
-                [key: string]: unknown;
-            };
-            error?: string;
-            /** Format: date-time */
-            takenOverAt?: string;
-            files?: {
-                [key: string]: unknown;
-            }[];
-        };
-        RunLlmTranscript: {
-            executions: components["schemas"]["RunExecutionView"][];
-            inflight?: {
-                [key: string]: {
-                    prompt: string;
-                    imageCount?: number;
-                    at: string;
-                };
-            };
-        };
-        RunNodeEvents: {
-            events: components["schemas"]["RunAgentEvent"][] | null;
-            live: boolean;
-            nextCursor?: string;
-            hasMore?: boolean;
-            task?: string;
-            unavailable?: boolean;
-            code?: string;
-            message?: string;
-            error?: string;
+            createdAt: string;
         };
     };
     responses: {
         /** @description Missing, invalid or out-of-scope run credential. The optional MCP host returns an application error when unavailable. */
-        McpRunUnauthorized: {
+        McpSessionUnauthorized: {
             headers: {
                 [name: string]: unknown;
             };
@@ -2650,7 +2057,7 @@ export interface components {
             };
         };
         /** @description The supplied Origin is invalid for this endpoint. */
-        McpRunInvalidOrigin: {
+        McpSessionInvalidOrigin: {
             headers: {
                 [name: string]: unknown;
             };
@@ -2659,7 +2066,7 @@ export interface components {
             };
         };
         /** @description The session could not be found or adopted for this run. */
-        McpRunSessionNotFound: {
+        McpSessionSessionNotFound: {
             headers: {
                 [name: string]: unknown;
             };
@@ -2778,26 +2185,13 @@ export interface components {
                 "*/*": string;
             };
         };
-        /** @description The workflow request could not be completed. */
-        WorkflowOperationFailure: {
+        /** @description Request refused. A missing or unauthorized folder or workspace is reported identically. */
+        FolderFailure: {
             headers: {
                 [name: string]: unknown;
             };
             content: {
                 "application/json": components["schemas"]["ArtifactError"];
-            };
-        };
-        /** @description The server is draining workflow writes. */
-        WorkflowWriteUnavailable: {
-            headers: {
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["ArtifactError"] & {
-                    /** @enum {string} */
-                    status?: "shutting_down";
-                    grace_remaining_seconds?: number;
-                };
             };
         };
         /** @description The request, session or repository could not be accepted. The error code identifies the reason. */
@@ -2905,12 +2299,12 @@ export interface components {
             };
         };
         /** @description Request could not be completed */
-        WorkspaceWorkflowCredentialError: {
+        CredentialError: {
             headers: {
                 [name: string]: unknown;
             };
             content: {
-                "application/json": components["schemas"]["WorkspaceWorkflowCredentialError"];
+                "application/json": components["schemas"]["CredentialError"];
             };
         };
         /** @description The resulting credential metadata and masked value */
@@ -3113,15 +2507,6 @@ export interface components {
                 "application/json": components["schemas"]["ArtifactError"];
             };
         };
-        /** @description The workflow was not found (workflow_not_found). */
-        IdentityWorkflowNotFound: {
-            headers: {
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["ArtifactError"];
-            };
-        };
         /** @description SSH key storage is disabled (ssh_keys_unavailable). */
         IdentitySSHKeysUnavailable: {
             headers: {
@@ -3260,22 +2645,6 @@ export interface components {
                  *       "code": "workspace_unavailable",
                  *       "message": "workspace is unavailable",
                  *       "error": "workspace is unavailable"
-                 *     }
-                 */
-                "application/json": components["schemas"]["ArtifactError"];
-            };
-        };
-        /** @description Run unavailable (run_not_found). */
-        WorkspaceChangesOwnerRunMissing: {
-            headers: {
-                [name: string]: unknown;
-            };
-            content: {
-                /**
-                 * @example {
-                 *       "code": "run_not_found",
-                 *       "message": "run not found",
-                 *       "error": "run not found"
                  *     }
                  */
                 "application/json": components["schemas"]["ArtifactError"];
@@ -3556,31 +2925,6 @@ export interface components {
             };
             content?: never;
         };
-        /** @description Missing, invalid or revoked workflow Bearer credentials, or an absent workflow binding */
-        V1Unauthorized: {
-            headers: {
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["V1Error"];
-            };
-        };
-        /** @description Run missing or outside the API key's workflow */
-        V1RunNotFound: {
-            headers: {
-                [name: string]: unknown;
-            };
-            content: {
-                /**
-                 * @example {
-                 *       "code": "run_not_found",
-                 *       "message": "run not found",
-                 *       "error": "run not found"
-                 *     }
-                 */
-                "application/json": components["schemas"]["V1Error"];
-            };
-        };
     };
     parameters: {
         AgentCatalogName: string;
@@ -3648,20 +2992,16 @@ export interface components {
         TokenStatsTimezoneQuery: string;
         /** @description Timezone fallback in minutes east of UTC. */
         TokenStatsOffsetQuery: number;
-        /** @description Filter by workflow, solo, or all sources. */
+        /** @description Filter by solo or all sources. */
         TokenStatsSourceQuery: string;
         /** @description Filter by recorded status, such as ok, failed, or cancelled. */
         TokenStatsStatusQuery: string;
-        /** @description Filter by production, interactive, or chat phase. */
+        /** @description Filter by chat phase. */
         TokenStatsPhaseQuery: string;
         /** @description Filter by the effective model key. */
         TokenStatsModelKeyQuery: string;
-        /** @description Filter by workflow ID. */
-        TokenStatsWorkflowIDQuery: string;
-        /** @description Filter by workflow node type. */
-        TokenStatsNodeTypeQuery: string;
-        /** @description Filter by recorded run ID. */
-        TokenStatsRunIDQuery: string;
+        /** @description Filter by chat session ID. */
+        TokenStatsSessionIDQuery: string;
         /** @description Run or Solo session ID for the requested workspace. */
         WorkspaceChangesOwnerID: string;
         /** @description ID of a snapshot belonging to the owner in the path. */
@@ -3674,10 +3014,6 @@ export interface components {
         WorkspaceChangesScopeQuery: string;
         /** @description Optional turn ID for the recorded comparison. */
         WorkspaceChangesTurnIDQuery: string;
-        /** @description Select a run node for the default workspace or the requested turn. */
-        WorkspaceChangesNodeIDQuery: string;
-        /** @description Run iteration for a turn comparison. An omitted or invalid value uses zero. */
-        WorkspaceChangesIterationQuery: number;
         ArtifactID: string;
         ArtifactRunID: string;
         /** @description Positive revision number. Omission or an empty value selects the current revision. */
@@ -3688,10 +3024,6 @@ export interface components {
         ArtifactIfNoneMatch: string;
         ArtifactIfModifiedSince: string;
         ArtifactIfUnmodifiedSince: string;
-        /** @description ID of the workflow, run or artifact in the path */
-        V1PathID: string;
-        /** @description Preferred language for localizable error parameters */
-        V1AcceptLanguage: string;
         /**
          * @description 1-based page index. Defaults to `1`.
          *     Must be a positive integer (≥ 1).
@@ -3702,20 +3034,6 @@ export interface components {
          *     Maximum `100`; values above 100 return HTTP 400.
          */
         PageSizeQuery: number;
-        /** @description Filter by workflow ID. Cannot be combined with `session=1`. */
-        ArtifactWorkflowIdQuery: string;
-        /**
-         * @description `1` lists artifacts with no workflow (`workflow_id` IS NULL or empty),
-         *     i.e. Agent-session artifacts. Any other value is ignored. Cannot be
-         *     combined with `workflowId`.
-         */
-        ArtifactSessionQuery: string;
-        /**
-         * @deprecated
-         * @description Not read by the server; earlier versions of this document listed it by
-         *     mistake. Use `workflowId`, or `session=1` for artifacts with no workflow.
-         */
-        WfQuery: string;
         /**
          * @description Case-insensitive substring search against artifact `name`, `nodeId`,
          *     and associated run `title` (SQL `LOWER LIKE` with `%` wildcards).
@@ -3765,15 +3083,12 @@ export interface components {
         ArtifactNoStore: "no-store";
         /** @description Attachment disposition with the artifact filename */
         V1ArtifactDisposition: string;
-        /** @description Number of bytes in the response body */
-        V1ArtifactLength: number;
         /** @description Quoted digest when the stored revision has one */
         V1ArtifactETag: string;
         /** @description Stored revision's last modification time as an HTTP date, when available */
         V1ArtifactLastModified: string;
         V1ArtifactAcceptRanges: "bytes";
         V1ArtifactCacheControl: "private, no-cache";
-        V1ArtifactCSP: "sandbox; default-src 'none'";
         V1ArtifactContentTypeOptions: "nosniff";
     };
     pathItems: never;

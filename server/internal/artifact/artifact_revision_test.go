@@ -6,8 +6,6 @@ import (
 	"github.com/cocofhu/grasp/internal/artifact"
 	"github.com/cocofhu/grasp/internal/databasetest"
 
-	"github.com/cocofhu/grasp/internal/workflow/workflowtest"
-
 	"github.com/cocofhu/grasp/internal/models"
 )
 
@@ -18,8 +16,7 @@ func countVersions(t *testing.T, s *artifact.LegacyService, artifactID string) i
 
 func TestArtifactSaveBumpsRevision(t *testing.T) {
 	db := databasetest.TemporarySQLite(t)
-	db.Create(&workflowtest.Definition{ID: "wf", Name: "wf"})
-	db.Create(&models.Run{ID: "r1", WorkflowID: "wf", WorkflowName: "wf"})
+	db.Create(&models.SoloSession{ID: "r1", UserID: "alice"})
 	s := artifact.NewLegacyService(db)
 
 	id1, err := s.Save("r1", "n1", "page.html", "html", "<p>1</p>")
@@ -54,8 +51,7 @@ func TestArtifactSaveBumpsRevision(t *testing.T) {
 
 func TestArtifactSaveIdenticalContentDoesNotArchive(t *testing.T) {
 	db := databasetest.TemporarySQLite(t)
-	db.Create(&workflowtest.Definition{ID: "wf", Name: "wf"})
-	db.Create(&models.Run{ID: "r1", WorkflowID: "wf", WorkflowName: "wf"})
+	db.Create(&models.SoloSession{ID: "r1", UserID: "alice"})
 	s := artifact.NewLegacyService(db)
 
 	id, err := s.Save("r1", "n1", "page.html", "html", "<p>same</p>")
@@ -80,8 +76,7 @@ func TestArtifactSaveIdenticalContentDoesNotArchive(t *testing.T) {
 
 func TestArtifactSaveThreeDistinctOverwrites(t *testing.T) {
 	db := databasetest.TemporarySQLite(t)
-	db.Create(&workflowtest.Definition{ID: "wf", Name: "wf"})
-	db.Create(&models.Run{ID: "r1", WorkflowID: "wf", WorkflowName: "wf"})
+	db.Create(&models.SoloSession{ID: "r1", UserID: "alice"})
 	s := artifact.NewLegacyService(db)
 
 	if _, err := s.Save("r1", "n1", "plan.json", "json", `{"v":1}`); err != nil {
@@ -113,9 +108,8 @@ func TestArtifactSaveThreeDistinctOverwrites(t *testing.T) {
 
 func TestArtifactDeleteCascadesVersions(t *testing.T) {
 	db := databasetest.TemporarySQLite(t)
-	db.Create(&workflowtest.Definition{ID: "wf", Name: "wf"})
-	db.Create(&models.Run{ID: "r1", WorkflowID: "wf", WorkflowName: "wf", Status: "completed"})
-	db.Create(&models.Run{ID: "r2", WorkflowID: "wf", WorkflowName: "wf", Status: "completed"})
+	db.Create(&models.SoloSession{ID: "r1", UserID: "alice"})
+	db.Create(&models.SoloSession{ID: "r2", UserID: "alice"})
 	s := artifact.NewLegacyService(db)
 
 	id1, err := s.Save("r1", "n1", "page.html", "html", "<p>1</p>")

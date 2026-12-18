@@ -40,7 +40,7 @@ func TestSandboxConnectContract(t *testing.T) {
 	hn.fg.Seed(name)
 	hn.fg.SetEndpoints(name, map[string]string{"ide": address, "session": address})
 	seedM4HTTPRows(t, hn, &models.Sandbox{
-		ID: 532, Name: name, Purpose: models.SandboxPurposeRun,
+		ID: 532, FolderID: new("folder-532"), FolderOwner: "admin", Name: name, Purpose: models.SandboxPurposeSolo,
 		Status: models.SandboxStatusRunning, CodeServerPort: port, ACPPort: port,
 	})
 	server := httptest.NewServer(hn.r)

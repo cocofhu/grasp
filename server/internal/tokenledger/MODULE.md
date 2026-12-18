@@ -27,11 +27,11 @@ The SQL tables are `token_usage_events` and `token_usage_reports`. Their definit
 None.
 <!-- END GENERATED: allowed dependencies -->
 
-The composition root supplies the [run attribution query](api/attribution.go) for writes. Reporting and Solo own pricing, time windows, page output, and API responses. The ledger exposes events, aggregate usage, and receipt status.
+Reporting and Solo own pricing, time windows, page output, and API responses. The ledger exposes events, aggregate usage, and receipt status.
 
 ## Invariants
 
-Persist the journal before committing the receipt and event in one transaction. Replay deduplicates by operation ID, and completed reports remain stable. Unmeasured and reported-zero values retain distinct meanings. Run and workflow names are write-time snapshots. Solo queries use the caller's existing read-only transaction.
+Persist the journal before committing the receipt and event in one transaction. Replay deduplicates by source, conversation ID and operation ID, and completed reports remain stable. Unmeasured and reported-zero values retain distinct meanings. Solo queries use the caller's existing read-only transaction.
 
 ## In-process state
 
@@ -39,4 +39,4 @@ Each database binds one recorder. Its retry loop processes uncommitted reports a
 
 ## Tests
 
-Run `go test ./internal/tokenledger/...` from `server/`. The in-memory fake and SQLite run the same contracts. Tests also cover old journal replay and recovery from database failures.
+Run `go test ./internal/tokenledger/...` from `server/`. The in-memory fake and SQLite run the same contracts. Tests also cover replay across server restarts and recovery from database failures.

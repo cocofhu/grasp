@@ -14,7 +14,6 @@ table "artifact_deliveries"
   column "caption" type="TEXT" nullable=true default=none
   column "created_at" type="datetime" nullable=true default=none
   column "id" type="TEXT" nullable=true default=none
-  column "iteration" type="INTEGER" nullable=true default=none
   column "kind" type="TEXT" nullable=true default=none
   column "mime_type" type="TEXT" nullable=true default=none
   column "name" type="TEXT" nullable=true default=none
@@ -23,11 +22,9 @@ table "artifact_deliveries"
   column "run_id" type="TEXT" nullable=true default=none
   column "session_id" type="TEXT" nullable=true default=none
   column "size_bytes" type="INTEGER" nullable=true default=none
-  column "state_run_id" type="INTEGER" nullable=true default=none
   column "turn_id" type="TEXT" nullable=true default=none
   primary key ("id")
   index "idx_artifact_deliveries_session_id" ("session_id") unique=false
-  index "idx_artifact_deliveries_state_run_id" ("state_run_id") unique=false
   index "idx_delivery_turn" ("run_id", "node_id", "turn_id") unique=false
   index "sqlite_autoindex_artifact_deliveries_1" ("id") unique=true
 
@@ -43,10 +40,10 @@ table "artifact_versions"
   column "run_id" type="TEXT" nullable=true default=none
   column "sha256" type="TEXT" nullable=true default=none
   column "size_bytes" type="INTEGER" nullable=true default=none
-  column "workflow_turn_id" type="TEXT" nullable=true default=none
+  column "turn_id" type="TEXT" nullable=true default=none
   primary key ("id")
   index "idx_artifact_versions_run_id" ("run_id") unique=false
-  index "idx_artifact_versions_workflow_turn_id" ("workflow_turn_id") unique=false
+  index "idx_artifact_versions_turn_id" ("turn_id") unique=false
   index "idx_artver_art_rev" ("artifact_id", "revision") unique=false
 
 table "artifacts"
@@ -64,15 +61,12 @@ table "artifacts"
   column "session_id" type="TEXT" nullable=true default=none
   column "sha256" type="TEXT" nullable=true default=none
   column "size_bytes" type="INTEGER" nullable=true default=none
+  column "turn_id" type="TEXT" nullable=true default=none
   column "updated_at" type="datetime" nullable=true default=none
-  column "workflow_id" type="TEXT" nullable=true default=none
-  column "workflow_name" type="TEXT" nullable=true default=none
-  column "workflow_turn_id" type="TEXT" nullable=true default=none
   primary key ("id")
   index "idx_artifacts_run_id" ("run_id") unique=false
   index "idx_artifacts_session_id" ("session_id") unique=false
-  index "idx_artifacts_workflow_id" ("workflow_id") unique=false
-  index "idx_artifacts_workflow_turn_id" ("workflow_turn_id") unique=false
+  index "idx_artifacts_turn_id" ("turn_id") unique=false
   index "sqlite_autoindex_artifacts_1" ("id") unique=true
 
 table "audit_events"
@@ -112,6 +106,15 @@ table "chat_pending_turns"
   primary key ("id")
   index "idx_chat_pending_session" ("surface", "session_key") unique=false
   index "sqlite_autoindex_chat_pending_turns_1" ("id") unique=true
+
+table "chat_receipts"
+  column "created_at" type="datetime" nullable=true default=none
+  column "digest" type="TEXT" nullable=false default=none
+  column "request_id" type="TEXT" nullable=true default=none
+  column "session_id" type="TEXT" nullable=true default=none
+  column "turn_id" type="TEXT" nullable=false default=none
+  primary key ("session_id", "request_id")
+  index "sqlite_autoindex_chat_receipts_1" ("session_id", "request_id") unique=true
 
 table "credentials"
   column "builtin_slot" type="TEXT" nullable=true default=none
@@ -174,7 +177,23 @@ table "embed_tickets"
   index "idx_embed_tickets_run_id" ("run_id") unique=false
   index "idx_embed_tickets_ticket_hash" ("ticket_hash") unique=true
 
-table "grasp_schema_v1"
+table "folders"
+  column "created_at" type="datetime" nullable=true default=none
+  column "default_space_id" type="TEXT" nullable=false default=none
+  column "digest" type="TEXT" nullable=false default=none
+  column "id" type="TEXT" nullable=true default=none
+  column "name" type="TEXT" nullable=false default=none
+  column "owner" type="TEXT" nullable=false default=none
+  column "personal" type="numeric" nullable=false default=none
+  column "repos" type="TEXT" nullable=false default=none
+  column "request_id" type="TEXT" nullable=false default=none
+  column "revision" type="INTEGER" nullable=false default=none
+  column "updated_at" type="datetime" nullable=true default=none
+  primary key ("id")
+  index "folder_request" ("owner", "request_id") unique=true
+  index "sqlite_autoindex_folders_1" ("id") unique=true
+
+table "grasp_schema_v2"
   column "id" type="INTEGER" nullable=true default=none
   primary key ("id")
 
@@ -186,33 +205,6 @@ table "installations"
   column "setup_code_hash" type="TEXT" nullable=false default="\"\""
   column "setup_expires_at" type="datetime" nullable=true default=none
   primary key ("id")
-
-table "live_sessions"
-  column "action" type="TEXT" nullable=true default=none
-  column "count" type="INTEGER" nullable=true default=none
-  column "created_at" type="datetime" nullable=true default=none
-  column "error" type="TEXT" nullable=true default=none
-  column "file" type="TEXT" nullable=true default=none
-  column "final_params" type="TEXT" nullable=true default=none
-  column "id" type="TEXT" nullable=true default=none
-  column "mode" type="TEXT" nullable=true default=none
-  column "mount_auto_reported" type="numeric" nullable=true default=none
-  column "node_id" type="TEXT" nullable=false default=none
-  column "owner" type="TEXT" nullable=true default=none
-  column "prompt" type="TEXT" nullable=true default=none
-  column "retry_accept" type="numeric" nullable=true default=none
-  column "run_id" type="TEXT" nullable=false default=none
-  column "selected" type="INTEGER" nullable=true default=none
-  column "selector" type="TEXT" nullable=true default=none
-  column "state" type="TEXT" nullable=true default=none
-  column "summary" type="TEXT" nullable=true default=none
-  column "updated_at" type="datetime" nullable=true default=none
-  column "url" type="TEXT" nullable=true default=none
-  column "variants" type="TEXT" nullable=true default=none
-  primary key ("id")
-  index "idx_live_run_node" ("run_id", "node_id") unique=false
-  index "idx_live_sessions_state" ("state") unique=false
-  index "sqlite_autoindex_live_sessions_1" ("id") unique=true
 
 table "model_configurations"
   column "backend" type="TEXT" nullable=true default=none
@@ -254,10 +246,10 @@ table "notification_baselines"
 table "notification_reads"
   column "id" type="INTEGER" nullable=true default=none
   column "read_at" type="datetime" nullable=true default=none
-  column "run_id" type="TEXT" nullable=false default=none
+  column "session_id" type="TEXT" nullable=false default=none
   column "username" type="TEXT" nullable=false default=none
   primary key ("id")
-  index "idx_notif_read_user_run" ("username", "run_id") unique=true
+  index "idx_notif_read_user_session" ("username", "session_id") unique=true
 
 table "preview_issues"
   column "body" type="TEXT" nullable=true default=none
@@ -269,11 +261,8 @@ table "preview_issues"
   column "run_id" type="TEXT" nullable=true default=none
   column "selector" type="TEXT" nullable=true default=none
   column "status" type="TEXT" nullable=true default=none
-  column "workflow_id" type="TEXT" nullable=true default=none
-  column "workflow_name" type="TEXT" nullable=true default=none
   primary key ("id")
   index "idx_preview_issues_run_id" ("run_id") unique=false
-  index "idx_preview_issues_workflow_id" ("workflow_id") unique=false
   index "sqlite_autoindex_preview_issues_1" ("id") unique=true
 
 table "projects"
@@ -315,84 +304,14 @@ table "run_preview_ports"
   index "idx_preview_expose_key" ("expose_key") unique=true
   index "idx_preview_run_node" ("run_id", "node_id") unique=true
 
-table "run_references"
-  column "anchor" type="TEXT" nullable=true default=none
-  column "created_at" type="datetime" nullable=true default=none
-  column "id" type="TEXT" nullable=true default=none
-  column "kind" type="TEXT" nullable=true default=none
-  column "node_id" type="TEXT" nullable=true default=none
-  column "run_id" type="TEXT" nullable=true default=none
-  column "target" type="TEXT" nullable=true default=none
-  column "title" type="TEXT" nullable=true default=none
-  column "user_id" type="TEXT" nullable=true default=none
-  primary key ("id")
-  index "idx_run_references_run_id" ("run_id") unique=false
-  index "sqlite_autoindex_run_references_1" ("id") unique=true
-
-table "run_variables"
-  column "id" type="INTEGER" nullable=true default=none
-  column "name" type="TEXT" nullable=true default=none
-  column "run_id" type="TEXT" nullable=true default=none
-  column "secret" type="numeric" nullable=true default=none
-  column "type" type="TEXT" nullable=true default=none
-  column "value" type="TEXT" nullable=true default=none
-  primary key ("id")
-  index "idx_run_variables_run_id" ("run_id") unique=false
-
-table "runs"
-  column "attempt" type="INTEGER" nullable=true default=none
-  column "branch" type="TEXT" nullable=true default=none
-  column "checkpoints" type="TEXT" nullable=true default=none
-  column "created_at" type="datetime" nullable=true default=none
-  column "duration_sec" type="INTEGER" nullable=true default=none
-  column "execution_version" type="INTEGER" nullable=false default="0"
-  column "first_message" type="TEXT" nullable=true default=none
-  column "first_message_delivered_at" type="datetime" nullable=true default=none
-  column "graph" type="TEXT" nullable=true default=none
-  column "id" type="TEXT" nullable=true default=none
-  column "inputs" type="TEXT" nullable=true default=none
-  column "keep_alive" type="numeric" nullable=false default="false"
-  column "last_activity_at" type="datetime" nullable=true default=none
-  column "launch_configuration_id" type="TEXT" nullable=true default=none
-  column "launch_model_id" type="TEXT" nullable=true default=none
-  column "launch_model_set" type="numeric" nullable=true default=none
-  column "launch_reasoning_effort" type="TEXT" nullable=true default=none
-  column "launch_service_tier" type="TEXT" nullable=true default=none
-  column "mcp_token" type="TEXT" nullable=true default=none
-  column "priority" type="INTEGER" nullable=false default="2"
-  column "progress" type="REAL" nullable=true default=none
-  column "repos" type="TEXT" nullable=true default=none
-  column "sandbox_env" type="TEXT" nullable=true default=none
-  column "session_flow" type="TEXT" nullable=true default=none
-  column "session_id" type="TEXT" nullable=true default=none
-  column "started_at" type="datetime" nullable=true default=none
-  column "status" type="TEXT" nullable=true default=none
-  column "tags" type="TEXT" nullable=true default=none
-  column "title" type="TEXT" nullable=true default=none
-  column "trace" type="TEXT" nullable=true default=none
-  column "trigger" type="TEXT" nullable=true default=none
-  column "workflow_id" type="TEXT" nullable=true default=none
-  column "workflow_name" type="TEXT" nullable=true default=none
-  column "workflow_version" type="INTEGER" nullable=true default=none
-  column "workspace_changes_enabled" type="numeric" nullable=true default=none
-  primary key ("id")
-  index "idx_runs_last_activity_at" ("last_activity_at") unique=false
-  index "idx_runs_priority" ("priority") unique=false
-  index "idx_runs_workflow_id" ("workflow_id") unique=false
-  index "sqlite_autoindex_runs_1" ("id") unique=true
-
 table "sandbox_logs"
   column "content" type="TEXT" nullable=true default=none
   column "created_at" type="datetime" nullable=true default=none
   column "id" type="INTEGER" nullable=true default=none
   column "name" type="TEXT" nullable=true default=none
-  column "node_id" type="TEXT" nullable=true default=none
-  column "profile" type="TEXT" nullable=true default=none
-  column "run_id" type="TEXT" nullable=true default=none
   column "updated_at" type="datetime" nullable=true default=none
   primary key ("id")
   index "idx_sandbox_logs_name" ("name") unique=true
-  index "idx_sandbox_logs_run_id" ("run_id") unique=false
 
 table "sandboxes"
   column "acp_port" type="INTEGER" nullable=true default=none
@@ -400,15 +319,14 @@ table "sandboxes"
   column "code_server_port" type="INTEGER" nullable=true default=none
   column "created_at" type="datetime" nullable=true default=none
   column "error" type="TEXT" nullable=true default=none
+  column "folder_id" type="TEXT" nullable=true default=none
+  column "folder_owner" type="TEXT" nullable=true default=none
   column "git_bindings_fingerprint" type="TEXT" nullable=true default=none
-  column "home_dir" type="TEXT" nullable=true default=none
   column "host" type="TEXT" nullable=true default=none
   column "id" type="INTEGER" nullable=true default=none
   column "last_active_at" type="datetime" nullable=true default=none
   column "model_active_at" type="datetime" nullable=true default=none
-  column "model_binding_fingerprint" type="TEXT" nullable=true default=none
   column "name" type="TEXT" nullable=true default=none
-  column "node_id" type="TEXT" nullable=true default=none
   column "preview_artifact" type="TEXT" nullable=true default=none
   column "profile" type="TEXT" nullable=true default=none
   column "purpose" type="TEXT" nullable=true default=none
@@ -417,18 +335,33 @@ table "sandboxes"
   column "recovery_points" type="TEXT" nullable=true default=none
   column "repo_url" type="TEXT" nullable=true default=none
   column "repos" type="TEXT" nullable=true default=none
-  column "run_id" type="TEXT" nullable=true default=none
-  column "shared" type="numeric" nullable=true default=none
   column "status" type="TEXT" nullable=true default=none
-  column "thread_id" type="TEXT" nullable=true default=none
   column "token" type="TEXT" nullable=true default=none
   column "updated_at" type="datetime" nullable=true default=none
-  column "workflow_id" type="TEXT" nullable=true default=none
-  column "workflow_name" type="TEXT" nullable=true default=none
   primary key ("id")
   index "idx_sandboxes_cleanup_pending" ("cleanup_pending") unique=false
+  index "idx_sandboxes_folder_id" ("folder_id") unique=true
   index "idx_sandboxes_last_active_at" ("last_active_at") unique=false
   index "idx_sandboxes_name" ("name") unique=true
+
+table "session_proposals"
+  column "chat_id" type="TEXT" nullable=true default=none
+  column "claim" type="TEXT" nullable=true default=none
+  column "created_at" type="datetime" nullable=true default=none
+  column "digest" type="TEXT" nullable=true default=none
+  column "expires_at" type="datetime" nullable=true default=none
+  column "from_agent" type="numeric" nullable=true default=none
+  column "id" type="TEXT" nullable=true default=none
+  column "kind" type="TEXT" nullable=true default=none
+  column "payload" type="TEXT" nullable=true default=none
+  column "session_id" type="TEXT" nullable=true default=none
+  column "space_id" type="TEXT" nullable=true default=none
+  column "state" type="TEXT" nullable=true default=none
+  column "target_session_id" type="TEXT" nullable=true default=none
+  column "version" type="INTEGER" nullable=true default=none
+  primary key ("id")
+  index "idx_session_proposals_session_id" ("session_id") unique=false
+  index "sqlite_autoindex_session_proposals_1" ("id") unique=true
 
 table "sessions"
   column "account_version" type="INTEGER" nullable=false default=none
@@ -483,9 +416,11 @@ table "solo_sessions"
   column "applied_model_set" type="numeric" nullable=true default=none
   column "applied_reasoning_effort" type="TEXT" nullable=true default=none
   column "applied_service_tier" type="TEXT" nullable=true default=none
+  column "chat_id" type="TEXT" nullable=true default=none
   column "closed_at" type="datetime" nullable=true default=none
   column "context_id" type="TEXT" nullable=true default=none
   column "context_reset_pending" type="TEXT" nullable=true default=none
+  column "create_digest" type="TEXT" nullable=true default=none
   column "created_at" type="datetime" nullable=true default=none
   column "current_configuration_id" type="TEXT" nullable=true default=none
   column "current_model_id" type="TEXT" nullable=true default=none
@@ -494,61 +429,49 @@ table "solo_sessions"
   column "current_service_tier" type="TEXT" nullable=true default=none
   column "env_sources" type="TEXT" nullable=true default=none
   column "error" type="TEXT" nullable=true default=none
+  column "folder_id" type="TEXT" nullable=true default=none
   column "id" type="TEXT" nullable=true default=none
   column "initial_configuration_id" type="TEXT" nullable=true default=none
   column "initial_model_id" type="TEXT" nullable=true default=none
   column "keep_alive" type="numeric" nullable=false default="false"
   column "last_active_at" type="datetime" nullable=true default=none
-  column "model_context_pending" type="numeric" nullable=true default=none
   column "model_notice" type="TEXT" nullable=true default=none
-  column "needs_preamble" type="numeric" nullable=true default=none
+  column "preview_artifact" type="TEXT" nullable=true default=none
   column "repos" type="TEXT" nullable=true default=none
   column "restarts" type="INTEGER" nullable=true default=none
-  column "resume_context_pending" type="numeric" nullable=true default=none
-  column "run_id" type="TEXT" nullable=true default=none
   column "sandbox_id" type="INTEGER" nullable=true default=none
-  column "session_context_pending" type="numeric" nullable=true default=none
+  column "source_session_id" type="TEXT" nullable=true default=none
+  column "space_id" type="TEXT" nullable=true default=none
   column "status" type="TEXT" nullable=true default=none
   column "title" type="TEXT" nullable=true default=none
+  column "tool_token" type="TEXT" nullable=true default=none
   column "updated_at" type="datetime" nullable=true default=none
   column "user_id" type="TEXT" nullable=true default=none
+  column "work_dir" type="TEXT" nullable=true default=none
   primary key ("id")
   index "idx_solo_sessions_agent_name" ("agent_name") unique=false
-  index "idx_solo_sessions_run_id" ("run_id") unique=true
+  index "idx_solo_sessions_folder_id" ("folder_id") unique=false
   index "idx_solo_sessions_sandbox_id" ("sandbox_id") unique=false
+  index "idx_solo_sessions_space_id" ("space_id") unique=false
   index "idx_solo_sessions_status" ("status") unique=false
   index "idx_solo_sessions_user_id" ("user_id") unique=false
   index "sqlite_autoindex_solo_sessions_1" ("id") unique=true
 
-table "state_runs"
-  column "artifact_base_rev" type="TEXT" nullable=true default=none
-  column "artifact_base_set" type="numeric" nullable=true default=none
-  column "artifact_visit_writes" type="TEXT" nullable=true default=none
-  column "attempt" type="INTEGER" nullable=true default=none
-  column "duration_sec" type="INTEGER" nullable=true default=none
-  column "error" type="TEXT" nullable=true default=none
-  column "events" type="TEXT" nullable=true default=none
-  column "execution" type="TEXT" nullable=true default=none
-  column "has_file_deliveries" type="numeric" nullable=true default=none
-  column "id" type="INTEGER" nullable=true default=none
-  column "iteration" type="INTEGER" nullable=true default=none
-  column "mcp_calls" type="TEXT" nullable=true default=none
-  column "mode" type="TEXT" nullable=true default="\"auto\""
-  column "node_id" type="TEXT" nullable=true default=none
-  column "node_type" type="TEXT" nullable=true default=none
-  column "output_md" type="TEXT" nullable=true default=none
-  column "outputs" type="TEXT" nullable=true default=none
-  column "run_id" type="TEXT" nullable=true default=none
-  column "sandbox_ready_at" type="datetime" nullable=true default=none
-  column "started_at" type="datetime" nullable=true default=none
-  column "status" type="TEXT" nullable=true default=none
-  column "taken_over_at" type="datetime" nullable=true default=none
-  column "usage" type="TEXT" nullable=true default=none
-  column "usage_by_model" type="TEXT" nullable=true default=none
-  column "vars_before" type="TEXT" nullable=true default=none
-  column "vars_snapshot" type="TEXT" nullable=true default=none
+table "task_spaces"
+  column "created_at" type="datetime" nullable=true default=none
+  column "digest" type="TEXT" nullable=false default=none
+  column "folder_id" type="TEXT" nullable=false default=none
+  column "id" type="TEXT" nullable=true default=none
+  column "name" type="TEXT" nullable=false default=none
+  column "parent_id" type="TEXT" nullable=false default=none
+  column "ready" type="numeric" nullable=false default=none
+  column "repos" type="TEXT" nullable=false default=none
+  column "request_id" type="TEXT" nullable=false default=none
+  column "revision" type="INTEGER" nullable=false default=none
+  column "updated_at" type="datetime" nullable=true default=none
   primary key ("id")
-  index "idx_state_runs_run_id" ("run_id") unique=false
+  index "space_request" ("folder_id", "request_id") unique=true
+  index "sqlite_autoindex_task_spaces_1" ("id") unique=true
 
 table "token_usage_events"
   column "cache_read_tokens" type="INTEGER" nullable=true default=none
@@ -559,51 +482,37 @@ table "token_usage_events"
   column "model_filled" type="numeric" nullable=true default=none
   column "model_key" type="TEXT" nullable=true default=none
   column "model_source" type="TEXT" nullable=true default=none
-  column "node_id" type="TEXT" nullable=true default=none
-  column "node_type" type="TEXT" nullable=true default=none
   column "output_tokens" type="INTEGER" nullable=true default=none
   column "phase" type="TEXT" nullable=true default=none
   column "report_id" type="TEXT" nullable=true default=none
-  column "run_id" type="TEXT" nullable=true default=none
-  column "run_title" type="TEXT" nullable=true default=none
   column "sandbox_id" type="INTEGER" nullable=true default=none
   column "source" type="TEXT" nullable=true default=none
   column "status" type="TEXT" nullable=true default=none
   column "thread_id" type="TEXT" nullable=true default=none
-  column "workflow_id" type="TEXT" nullable=true default=none
-  column "workflow_name" type="TEXT" nullable=true default=none
   primary key ("id")
   index "idx_token_usage_events_created_at" ("created_at") unique=false
   index "idx_token_usage_events_model_key" ("model_key") unique=false
   index "idx_token_usage_events_report_id" ("report_id") unique=false
-  index "idx_token_usage_events_run_id" ("run_id") unique=false
   index "idx_token_usage_events_source" ("source") unique=false
   index "idx_token_usage_events_status" ("status") unique=false
   index "idx_token_usage_events_thread_id" ("thread_id") unique=false
-  index "idx_token_usage_events_workflow_id" ("workflow_id") unique=false
 
 table "token_usage_reports"
   column "committed" type="numeric" nullable=false default="false"
   column "created_at" type="datetime" nullable=true default=none
   column "id" type="TEXT" nullable=true default=none
-  column "node_id" type="TEXT" nullable=true default=none
-  column "node_type" type="TEXT" nullable=true default=none
   column "partial" type="numeric" nullable=true default=none
   column "phase" type="TEXT" nullable=true default=none
   column "reported" type="numeric" nullable=true default=none
-  column "run_id" type="TEXT" nullable=true default=none
   column "source" type="TEXT" nullable=true default=none
   column "status" type="TEXT" nullable=true default=none
   column "thread_id" type="TEXT" nullable=true default=none
   column "total" type="INTEGER" nullable=true default=none
-  column "workflow_id" type="TEXT" nullable=true default=none
   primary key ("id")
   index "idx_token_usage_reports_created_at" ("created_at") unique=false
   index "idx_token_usage_reports_reported" ("reported") unique=false
-  index "idx_token_usage_reports_run_id" ("run_id") unique=false
   index "idx_token_usage_reports_source" ("source") unique=false
   index "idx_token_usage_reports_thread_id" ("thread_id") unique=false
-  index "idx_token_usage_reports_workflow_id" ("workflow_id") unique=false
   index "sqlite_autoindex_token_usage_reports_1" ("id") unique=true
 
 table "user_ssh_keys"
@@ -617,71 +526,6 @@ table "user_ssh_keys"
   primary key ("id")
   index "idx_user_ssh_keys_fingerprint" ("fingerprint") unique=true
   index "idx_user_ssh_keys_username" ("username") unique=false
-
-table "workflow_api_keys"
-  column "created_at" type="datetime" nullable=true default=none
-  column "created_by" type="TEXT" nullable=true default=none
-  column "id" type="TEXT" nullable=true default=none
-  column "key_hash" type="TEXT" nullable=true default=none
-  column "key_prefix" type="TEXT" nullable=true default=none
-  column "name" type="TEXT" nullable=true default=none
-  column "revoked_at" type="datetime" nullable=true default=none
-  column "workflow_id" type="TEXT" nullable=true default=none
-  primary key ("id")
-  index "idx_workflow_api_keys_workflow_id" ("workflow_id") unique=false
-  index "sqlite_autoindex_workflow_api_keys_1" ("id") unique=true
-
-table "workflow_defs"
-  column "created_at" type="datetime" nullable=true default=none
-  column "defaults" type="TEXT" nullable=true default=none
-  column "description" type="TEXT" nullable=true default=none
-  column "graph" type="TEXT" nullable=true default=none
-  column "id" type="TEXT" nullable=true default=none
-  column "last_run_at" type="datetime" nullable=true default=none
-  column "name" type="TEXT" nullable=true default=none
-  column "needs_repo" type="numeric" nullable=true default=none
-  column "published_version" type="INTEGER" nullable=true default="0"
-  column "show_on_home" type="numeric" nullable=true default=none
-  column "updated_at" type="datetime" nullable=true default=none
-  column "version" type="INTEGER" nullable=true default=none
-  primary key ("id")
-  index "idx_wf_name" ("name") unique=true
-  index "sqlite_autoindex_workflow_defs_1" ("id") unique=true
-
-table "workflow_turns"
-  column "active_session" type="TEXT" nullable=true default=none
-  column "created_at" type="datetime" nullable=true default=none
-  column "id" type="TEXT" nullable=true default=none
-  column "node_id" type="TEXT" nullable=true default=none
-  column "payload" type="TEXT" nullable=true default=none
-  column "position" type="INTEGER" nullable=true default=none
-  column "result" type="TEXT" nullable=true default=none
-  column "run_id" type="TEXT" nullable=true default=none
-  column "session_id" type="TEXT" nullable=true default=none
-  column "state_run_id" type="INTEGER" nullable=true default=none
-  column "status" type="TEXT" nullable=true default=none
-  column "updated_at" type="datetime" nullable=true default=none
-  primary key ("id")
-  index "idx_workflow_turn_session_status" ("session_id", "status") unique=false
-  index "idx_workflow_turns_active_session" ("active_session") unique=true
-  index "idx_workflow_turns_run_id" ("run_id") unique=false
-  index "sqlite_autoindex_workflow_turns_1" ("id") unique=true
-
-table "workflow_versions"
-  column "created_at" type="datetime" nullable=true default=none
-  column "description" type="TEXT" nullable=true default=none
-  column "graph" type="TEXT" nullable=true default=none
-  column "id" type="INTEGER" nullable=true default=none
-  column "name" type="TEXT" nullable=true default=none
-  column "node_count" type="INTEGER" nullable=true default="0"
-  column "published_at" type="datetime" nullable=true default=none
-  column "restored_from" type="INTEGER" nullable=true default=none
-  column "source" type="TEXT" nullable=true default=none
-  column "version" type="INTEGER" nullable=true default=none
-  column "workflow_id" type="TEXT" nullable=true default=none
-  primary key ("id")
-  index "idx_wf_version" ("workflow_id", "version") unique=true
-  index "idx_workflow_versions_workflow_id" ("workflow_id") unique=false
 
 table "workspace_change_baselines"
   column "archive_id" type="TEXT" nullable=true default=none
@@ -712,13 +556,9 @@ table "workspace_change_snapshots"
   column "captured_at" type="datetime" nullable=true default=none
   column "generation" type="INTEGER" nullable=true default=none
   column "id" type="TEXT" nullable=true default=none
-  column "interrupted" type="numeric" nullable=true default=none
-  column "iteration" type="INTEGER" nullable=true default=none
-  column "node_id" type="TEXT" nullable=true default=none
   column "owner_id" type="TEXT" nullable=true default=none
   column "owner_kind" type="TEXT" nullable=true default=none
   column "repos" type="TEXT" nullable=true default=none
-  column "turn_id" type="TEXT" nullable=true default=none
   column "workspace" type="TEXT" nullable=true default=none
   primary key ("id")
   index "idx_change_owner" ("owner_kind", "owner_id", "generation") unique=false

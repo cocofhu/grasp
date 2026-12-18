@@ -5,32 +5,7 @@ import (
 	"time"
 )
 
-// Key describes a workflow API key. It never carries the stored hash.
-type Key struct {
-	ID        string
-	Name      string
-	KeyPrefix string
-	CreatedAt time.Time
-	RevokedAt *time.Time
-}
-
-// CreatedKey includes the plaintext returned only from creation.
-type CreatedKey struct {
-	Key       Key
-	Plaintext string
-}
-
-type WorkflowBearerValidator interface {
-	ValidateBearer(ctx context.Context, plaintext string) (workflowID string, ok bool)
-}
-
-type WorkflowAPIKeys interface {
-	WorkflowBearerValidator
-	Create(ctx context.Context, workflowID, name string, creator ...string) (CreatedKey, error)
-	List(ctx context.Context, workflowID string) []Key
-	Revoke(ctx context.Context, workflowID, keyID string) bool
-}
-
+// SSHKey identifies an account’s registered public SSH key.
 type SSHKey struct {
 	ID          uint       `json:"id"`
 	Name        string     `json:"name"`

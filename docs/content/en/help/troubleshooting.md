@@ -9,21 +9,21 @@ keywords: [401, 403, 404, clone failed, timeout, capacity, OOM, failed, model un
 
 ## Identify the failing stage {#diagnose}
 
-Open run details or the Solo sandbox info panel and record the first failing stage, exact error text, active agent and model group, sandbox gateway backend, and whether the sandbox was freshly created or restored. Preserve surrounding log context while redacting secrets and credentials, then follow the matching row below:
+Open the sandbox info panel in the chat and record the first failing stage, exact error text, active agent and model group, sandbox gateway backend, and whether the sandbox was freshly created or restored. Preserve surrounding log context while redacting secrets and credentials, then follow the matching row below:
 
 | Symptom | Check first | Next step |
 | --- | --- | --- |
 | Unavailable model group, empty model list, or API 401 | Credential validity, API endpoint and protocol, agent bindings | Refresh the account in Credentials or pick another active group, then verify with a short turn. [Model groups and agents](/en/help/agents-models/) |
 | Clone 401, 403, or missing branch | Clone URL, host, protocol, and repository permissions | Verify the stored credential and retry against an accessible branch. [Repositories and Git access](/en/help/repositories/) |
 | Sandbox stuck preparing | First-time image pull, template config, bootstrap logs, and gateway `/healthz` | Inspect the first error in gateway logs, then verify readiness timeout and template resources. [Gateway and previews](/en/help/gateway/) |
-| Capacity error or queued run | Live slot usage vs. limit, sandboxes still tearing down | Stop unused sessions or raise the limit; Docker and Kubernetes hold slots until explicitly released. [General settings](/en/help/settings/#sandbox-capacity) |
+| Sandbox capacity limit | Current usage, limit and sandboxes still terminating | Confirm all chats in the folder are idle before stopping its sandbox, or raise the limit. [General settings](/en/help/settings/#sandbox-capacity) |
 | Preview unavailable | Listening process, `set_preview` registration, exposure policy | Verify the server from a sandbox terminal, then check gateway exposure rules. [Gateway and previews](/en/help/gateway/#preview) |
 | Saved setting seems ineffective | Active value source, env lock state, runtime vs. startup scope | Verify configuration precedence and test with a fresh sandbox when required. [Deployment configuration](/en/help/configuration/#precedence) |
 | Attachments missing after restoring a backup | Database and attachment directory backup timestamps | Restore both from the same backup set and verify any custom `storage.blobs_root` path. [Storage and backups](/en/help/storage/#backup) |
 
 ## A turn stalls or ends early {#timeouts}
 
-Open run details. If the session is waiting for your reply, answer in the conversation. Otherwise, check sandbox provisioning, agent inactivity and the node time limit. Active builds and shell commands generate CPU and disk I/O that count toward agent activity. If a turn has ended, save the relevant logs and artifacts before re-running a minimal step in a healthy sandbox. See [Deployment configuration](/en/help/configuration/#time-limits) for all four limits.
+If the agent asked a question, answer in chat. Otherwise check sandbox readiness, the current turn and the queue. Builds and long commands can run quietly, so check CPU and disk activity. Handoff drafts need to be sent before the recipient starts work.
 
 ## Check idle reclaim and restore {#restore}
 

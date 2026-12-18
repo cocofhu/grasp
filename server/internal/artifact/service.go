@@ -43,10 +43,6 @@ func (s serviceAdapter) ByRun(_ context.Context, runID string) []api.Artifact {
 	return artifacts(s.legacy.ByRun(runID))
 }
 
-func (s serviceAdapter) ByRunWithContent(_ context.Context, runID string) []api.Artifact {
-	return artifacts(s.legacy.ByRunWithContent(runID))
-}
-
 func (s serviceAdapter) BySession(_ context.Context, id string) []api.Artifact {
 	return artifacts(s.legacy.BySession(id))
 }
@@ -83,8 +79,8 @@ func (s serviceAdapter) AllPageByRun(_ context.Context, filter api.Filter, page,
 	return artifacts(rows), total
 }
 
-func (s serviceAdapter) Tree(_ context.Context) (api.Tree, error) {
-	return s.legacy.Tree()
+func (s serviceAdapter) Owned(ctx context.Context, id, userID string) bool {
+	return s.legacy.Owned(ctx, id, userID)
 }
 
 func (s serviceAdapter) Save(ctx context.Context, runID, nodeID, name, kind, content string) (string, error) {
@@ -106,8 +102,6 @@ func (s serviceAdapter) DeleteByID(_ context.Context, id string) error {
 	switch {
 	case errors.Is(err, ErrNotFound):
 		return apperr.Wrap(err, http.StatusNotFound, apperr.ArtifactRecordNotFound, ErrNotFound.Error(), nil)
-	case errors.Is(err, ErrRunNotTerminal):
-		return apperr.Wrap(err, http.StatusConflict, apperr.ArtifactDeleteRunActive, ErrRunNotTerminal.Error(), nil)
 	default:
 		return err
 	}
@@ -170,8 +164,8 @@ type referenceAccess struct {
 	api.Files
 }
 
-func (r referenceAccess) ArtifactReferenceRecord(ctx context.Context, id string) (api.Artifact, error) {
-	record, err := r.ReferenceReader.ArtifactReferenceRecord(ctx, id)
+func (r referenceAccess) ArtifactReferenceRecord(ctx context.Context, userID, id string) (api.Artifact, error) {
+	record, err := r.ReferenceReader.ArtifactReferenceRecord(ctx, userID, id)
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		err = fmt.Errorf("%w: %w", api.ErrReferenceNotFound, err)
 	}

@@ -16,9 +16,7 @@
       - {$ref: '#/components/parameters/TokenStatsStatusQuery'}
       - {$ref: '#/components/parameters/TokenStatsPhaseQuery'}
       - {$ref: '#/components/parameters/TokenStatsModelKeyQuery'}
-      - {$ref: '#/components/parameters/TokenStatsWorkflowIDQuery'}
-      - {$ref: '#/components/parameters/TokenStatsNodeTypeQuery'}
-      - {$ref: '#/components/parameters/TokenStatsRunIDQuery'}
+      - {$ref: '#/components/parameters/TokenStatsSessionIDQuery'}
     responses:
       '200':
         description: Token rollups, ranked dimensions, estimated cost, and receipt completeness for the selected window.
@@ -48,9 +46,7 @@
       - {$ref: '#/components/parameters/TokenStatsStatusQuery'}
       - {$ref: '#/components/parameters/TokenStatsPhaseQuery'}
       - {$ref: '#/components/parameters/TokenStatsModelKeyQuery'}
-      - {$ref: '#/components/parameters/TokenStatsWorkflowIDQuery'}
-      - {$ref: '#/components/parameters/TokenStatsNodeTypeQuery'}
-      - {$ref: '#/components/parameters/TokenStatsRunIDQuery'}
+      - {$ref: '#/components/parameters/TokenStatsSessionIDQuery'}
       - name: page
         in: query
         description: Invalid or nonpositive pages resolve to 1.

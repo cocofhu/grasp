@@ -21,7 +21,7 @@ func TestWorkspaceArchiveCommands(t *testing.T) {
 	var restored string
 	restore := SetExecHook(func(_ context.Context, _ string, _ int, command string, stdin io.Reader) ([]byte, error) {
 		commands = append(commands, command)
-		if stdin != nil {
+		if stdin != nil && strings.Contains(command, "-xzf") {
 			b, _ := io.ReadAll(stdin)
 			restored = string(b)
 		}
@@ -41,10 +41,10 @@ func TestWorkspaceArchiveCommands(t *testing.T) {
 	if string(data) != "archive" {
 		t.Fatalf("archive: %q", data)
 	}
-	if err := sb.RestoreWorkspace(context.Background(), strings.NewReader("archive")); err != nil {
+	if err := sb.RestoreWorkspace(context.Background(), "backup", strings.NewReader("archive")); err != nil {
 		t.Fatal(err)
 	}
-	if len(commands) != 4 || restored != "archive" {
+	if len(commands) != 5 || restored != "archive" {
 		t.Fatalf("commands %q restored %q", commands, restored)
 	}
 	archive := commands[0]
@@ -53,7 +53,7 @@ func TestWorkspaceArchiveCommands(t *testing.T) {
 			t.Fatalf("archive command %q lacks %q", archive, want)
 		}
 	}
-	if !strings.Contains(commands[1], "mkdir") || !strings.Contains(commands[2], "-delete") || !strings.Contains(commands[3], "-xzf") {
+	if !strings.Contains(commands[1], "mkdir") || !strings.Contains(commands[2], "prepare") || !strings.Contains(commands[4], "publish") || !strings.Contains(commands[3], "-xzf") {
 		t.Fatalf("restore commands: %q", commands[1:])
 	}
 }
@@ -86,7 +86,23 @@ func TestWorkspaceRestorePreservesDeletionsAndHiddenFiles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := (&Sandbox{WorkspaceDir: target}).RestoreWorkspace(context.Background(), bytes.NewReader(data)); err != nil {
+	sb := &Sandbox{WorkspaceDir: target}
+	if err := sb.RestoreWorkspace(t.Context(), "backup", bytes.NewReader(data)); err == nil {
+		t.Fatal("replaced an existing workspace")
+	}
+	if original, err := os.ReadFile(filepath.Join(target, "deleted-in-snapshot")); err != nil || string(original) != "fresh clone" {
+		t.Fatal("pre-existing data changed")
+	}
+	if err := os.Remove(filepath.Join(target, "deleted-in-snapshot")); err != nil {
+		t.Fatal(err)
+	}
+	if err := sb.RestoreWorkspace(t.Context(), "backup", bytes.NewReader(data[:len(data)/2])); err == nil {
+		t.Fatal("restored truncated archive")
+	}
+	if _, err := os.Stat(filepath.Join(target, ".saved")); !os.IsNotExist(err) {
+		t.Fatal("partial restore leaked into workspace")
+	}
+	if err := sb.RestoreWorkspace(context.Background(), "backup", bytes.NewReader(data)); err != nil {
 		t.Fatal(err)
 	}
 	if data, err := os.ReadFile(filepath.Join(target, ".saved")); err != nil || string(data) != "uncommitted work" {
@@ -95,6 +111,15 @@ func TestWorkspaceRestorePreservesDeletionsAndHiddenFiles(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(target, "deleted-in-snapshot")); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("restore resurrected deleted file: %v", err)
 	}
+	if err := os.WriteFile(filepath.Join(target, ".saved"), []byte("changed after restore"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := sb.RestoreWorkspace(t.Context(), "backup", bytes.NewReader(data)); err != nil {
+		t.Fatal(err)
+	}
+	if after, err := os.ReadFile(filepath.Join(target, ".saved")); err != nil || string(after) != "changed after restore" {
+		t.Fatal("retry overwrote post-restore work")
+	}
 }
 
 func TestWorkspaceArchiveFailures(t *testing.T) {
@@ -102,14 +127,14 @@ func TestWorkspaceArchiveFailures(t *testing.T) {
 	if _, err := empty.ArchiveWorkspace(context.Background()); err == nil {
 		t.Fatal("archived without a workspace")
 	}
-	if err := empty.RestoreWorkspace(context.Background(), strings.NewReader("")); err == nil {
+	if err := empty.RestoreWorkspace(context.Background(), "backup", strings.NewReader("")); err == nil {
 		t.Fatal("restored without a workspace")
 	}
 	bad := &Sandbox{WorkspaceDir: "/root/work space"}
 	if _, err := bad.ArchiveWorkspace(context.Background()); err == nil {
 		t.Fatal("unsafe workspace path accepted")
 	}
-	if err := bad.RestoreWorkspace(context.Background(), strings.NewReader("")); err == nil {
+	if err := bad.RestoreWorkspace(context.Background(), "backup", strings.NewReader("")); err == nil {
 		t.Fatal("unsafe workspace path accepted for restore")
 	}
 
@@ -127,7 +152,7 @@ func TestWorkspaceArchiveFailures(t *testing.T) {
 	if _, err := sb.ArchiveWorkspace(context.Background()); err == nil {
 		t.Fatal("archive error swallowed")
 	}
-	if err := sb.RestoreWorkspace(context.Background(), strings.NewReader("x")); err == nil || err.Error() != "restore workspace: tar: unexpected end of file" {
+	if err := sb.RestoreWorkspace(context.Background(), "backup", strings.NewReader("x")); err == nil || err.Error() != "restore workspace: tar: unexpected end of file" {
 		t.Fatalf("restore error: %v", err)
 	}
 	restoreMkdir := SetExecHook(func(_ context.Context, _ string, _ int, command string, _ io.Reader) ([]byte, error) {
@@ -137,7 +162,7 @@ func TestWorkspaceArchiveFailures(t *testing.T) {
 		return nil, errors.New("plain failure")
 	})
 	defer restoreMkdir()
-	if err := sb.RestoreWorkspace(context.Background(), strings.NewReader("x")); err == nil || !strings.Contains(err.Error(), "read-only") {
+	if err := sb.RestoreWorkspace(context.Background(), "backup", strings.NewReader("x")); err == nil || !strings.Contains(err.Error(), "read-only") {
 		t.Fatalf("mkdir error: %v", err)
 	}
 }

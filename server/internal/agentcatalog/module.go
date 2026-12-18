@@ -60,8 +60,6 @@ func NormalizeAcpBackend(raw string) modelrouting.Backend { return app.Normalize
 
 func ParseAcpBackend(raw string) (modelrouting.Backend, error) { return app.ParseAcpBackend(raw) }
 
-func DefaultPlatformMCP() []api.MCPServer { return app.DefaultPlatformMCP() }
-
 func ExtendOverlay(shared api.SharedAgentConfig, agent api.Agent) api.Agent {
 	return app.ExtendOverlay(shared, agent)
 }
@@ -95,8 +93,6 @@ func ApplyCreateTemplate(id string, agent *api.Agent) error {
 func LoadTeamAgentTemplate(name string, language lang.Tag) (api.Agent, error) {
 	return app.LoadTeamAgentTemplate(name, language)
 }
-
-func DefaultWorkflowSource() ([]byte, error) { return app.DefaultWorkflowSource() }
 
 func MCPPresets() []api.MCPPreset { return app.MCPPresets() }
 

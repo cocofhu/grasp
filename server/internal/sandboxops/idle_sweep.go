@@ -28,12 +28,19 @@ type IdleSweeper struct {
 }
 
 // CleanupIdle saves and releases all currently idle environments.
-func (s IdleSweeper) CleanupIdle(ctx context.Context) (destroyed, skipped int) {
+func (s IdleSweeper) CleanupIdle(ctx context.Context, owner string) (destroyed, skipped int) {
 	rows, err := s.Records.RunningResidents()
 	if err != nil {
 		return 0, 0
 	}
 	for _, row := range rows {
+		if owner == "" || row.FolderOwner != owner {
+			continue
+		}
+		if s.ExternalBusy(row.ID) || s.KeepAlive(&row) {
+			skipped++
+			continue
+		}
 		if err := s.Reclaim(ctx, row.ID); err != nil {
 			skipped++
 		} else {

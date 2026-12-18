@@ -76,7 +76,6 @@ describe('global.css JSON code tokens (g3.1 / g1.1)', () => {
 describe('Vue consumers no longer hardcode JSON palette (g3.1 / g2)', () => {
   const files = [
     join(vueDir, 'run/ArtifactPreview.vue'),
-    join(vueDir, 'run/UpstreamRequirementContext.vue'),
     join(vueDir, 'workspace/WorkspaceAuditPanel.vue'),
   ]
 
@@ -89,10 +88,7 @@ describe('Vue consumers no longer hardcode JSON palette (g3.1 / g2)', () => {
 
   it('keeps .json-code-view class on ArtifactPreview and UpstreamRequirementContext', () => {
     const preview = readFileSync(join(vueDir, 'run/ArtifactPreview.vue'), 'utf8')
-    const upstream = readFileSync(join(vueDir, 'run/UpstreamRequirementContext.vue'), 'utf8')
     expect(preview).toContain('class="json-code-view')
-    expect(upstream).toContain('class="json-code-view')
     expect(preview).toContain('fallback-tag')
-    expect(upstream).toContain('fallback-tag')
   })
 })

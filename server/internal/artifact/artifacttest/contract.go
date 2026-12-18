@@ -207,7 +207,7 @@ func checkFileRevisions(t *testing.T, store Store) {
 	)
 	importFile := func(content string, revision int) api.Artifact {
 		t.Helper()
-		row, err := store.SaveFile(ctx, activeRun, "writer", name, "session", strings.NewReader(content))
+		row, err := store.SaveFile(ctx, activeRun, "writer", name, activeRun, strings.NewReader(content))
 		if err != nil || row.ID == "" || row.Content != "" || row.Revision != revision ||
 			models.ArtifactKind(row.Kind) != models.ArtifactKindPDF || row.MimeType != "application/pdf" || row.SizeBytes != len(content) {
 			t.Fatalf("SaveFile revision %d = %+v, %v", revision, row, err)
@@ -231,7 +231,7 @@ func checkFileRevisions(t *testing.T, store Store) {
 		{"oversize", strings.NewReader(strings.Repeat("x", int(fileLimit)+1))},
 		{"read error", io.MultiReader(strings.NewReader("partial"), iotest.ErrReader(io.ErrUnexpectedEOF))},
 	} {
-		if _, err := store.SaveFile(ctx, activeRun, "writer", name, "session", failure.reader); err == nil {
+		if _, err := store.SaveFile(ctx, activeRun, "writer", name, activeRun, failure.reader); err == nil {
 			t.Errorf("%s upload succeeded", failure.name)
 		}
 	}
@@ -321,12 +321,6 @@ func checkDeletion(t *testing.T, store Store) {
 	terminal := save(t, store, terminalRun, "writer", name, "text", "terminal updated")
 	if active == terminal {
 		t.Fatal("same-name artifacts in different runs share an ID")
-	}
-	if err := store.DeleteByID(ctx, active); err == nil {
-		t.Error("DeleteByID removed an artifact for an active run")
-	}
-	if row, ok := store.GetByID(ctx, active); !ok || row.Revision != 2 || row.Content != "active updated" {
-		t.Fatalf("rejected deletion changed the active artifact: %+v, found=%v", row, ok)
 	}
 	if err := store.DeleteByID(ctx, terminal); err != nil {
 		t.Fatalf("DeleteByID terminal artifact: %v", err)

@@ -1,4 +1,4 @@
-// Package httpapi writes the shared Run and Solo workspace changes responses.
+// Package httpapi serves comparisons for one authorized directory.
 package httpapi
 
 import (
@@ -11,8 +11,6 @@ import (
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 )
-
-const turnQueryScope = "turn"
 
 type Options struct {
 	Reader           api.Reader
@@ -37,11 +35,14 @@ func Serve(c *gin.Context, scope api.Scope, live bool, opts Options) {
 		c.JSON(http.StatusOK, file)
 		return
 	}
-	turn := c.Query("scope") == turnQueryScope
+	if c.Query("scope") != "" || c.Query("turnId") != "" {
+		opts.WriteError(c, api.ErrUnavailable)
+		return
+	}
 	workspace := c.Query("workspace")
 	var current string
 	var canRefresh bool
-	if live && !turn && opts.CurrentWorkspace != nil && len(scope.Repos) > 0 {
+	if live && opts.CurrentWorkspace != nil && len(scope.Repos) > 0 {
 		current, canRefresh = opts.CurrentWorkspace(ctx, scope, workspace)
 	}
 	if c.Request.Method == http.MethodPost {
@@ -57,7 +58,7 @@ func Serve(c *gin.Context, scope api.Scope, live bool, opts Options) {
 	} else if canRefresh && workspace == "" {
 		workspace = current
 	}
-	view, err := opts.Reader.List(ctx, scope, workspace, c.Query("turnId"), turn)
+	view, err := opts.Reader.List(ctx, scope, workspace)
 	if err != nil {
 		writeLookupError(c, err, opts.WriteError)
 		return

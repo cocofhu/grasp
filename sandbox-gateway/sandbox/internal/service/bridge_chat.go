@@ -146,10 +146,6 @@ func addAttachmentPreview(data map[string]any, images []PromptImage) {
 	}
 }
 
-// soloChatAction marks a normal Solo message from the platform. Skills and
-// workflow prompts use the plain chat action.
-const soloChatAction = "solo_chat"
-
 func (b *Bridge) continueAfterStall(p provider.Session, item queuedPrompt, th *promptTurn) (provider.TurnResult, error) {
 	th.continued.Store(true)
 	th.recover.Store(false)
@@ -238,18 +234,10 @@ func (b *Bridge) executePrompt(p provider.Session, turnCtx context.Context, item
 	}
 
 	b.mu.Lock()
-	introduceBrowserUpload := item.Action == soloChatAction && b.sess == p && b.browserUploadPending
 	compactPreamble := b.compactPreamble
 	b.mu.Unlock()
-	var promptContext string
-	if introduceBrowserUpload {
-		promptContext = i18n.T(i18n.BrowserUploadIntro) + "\n\n"
-	}
 	if compactPreamble != "" {
-		promptContext += i18n.T(i18n.EarlierConversation) + compactPreamble + "\n\n"
-	}
-	if promptContext != "" {
-		text = promptContext + i18n.T(i18n.CurrentUserMessage) + text
+		text = i18n.T(i18n.EarlierConversation) + compactPreamble + "\n\n" + i18n.T(i18n.CurrentUserMessage) + text
 	}
 	idle, max := b.turnLimits(item)
 	stopWatch := b.watchTurn(p, th, idle, max)
@@ -258,9 +246,6 @@ func (b *Bridge) executePrompt(p provider.Session, turnCtx context.Context, item
 	b.mu.Lock()
 	if b.sess == p {
 		b.sessHistory = true
-		if introduceBrowserUpload && err == nil {
-			b.browserUploadPending = false
-		}
 	}
 	b.mu.Unlock()
 	if err == nil && res.StopReason == "end_turn" {

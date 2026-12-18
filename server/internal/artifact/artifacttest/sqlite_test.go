@@ -8,7 +8,6 @@ import (
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/sandboxops"
 )
 
 func TestSQLiteContract(t *testing.T) {
@@ -23,15 +22,11 @@ func TestSQLiteContract(t *testing.T) {
 				t.Error(err)
 			}
 		})
-		for id, terminal := range runs {
-			status := models.RunStatusRunning
-			if terminal {
-				status = models.RunStatusCompleted
-			}
-			if err := db.Create(&models.Run{ID: id, Status: status}).Error; err != nil {
+		for id := range runs {
+			if err := db.Create(&models.SoloSession{ID: id, UserID: "owner"}).Error; err != nil {
 				t.Fatal(err)
 			}
 		}
-		return artifact.NewWithFileSave(db, limit, sandboxops.NewArtifactFileSave(db)).API()
+		return artifact.New(db, limit).API()
 	})
 }

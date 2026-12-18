@@ -1,22 +1,21 @@
-// Package handlers implements the REST + WS API binding services and the
-// FSM engine to HTTP. Response shapes mirror the frontend types so the Vue
-// app maps responses to its view models with minimal transformation.
+// Package handlers binds the application services to HTTP and WebSocket routes.
 package handlers
 
 import (
 	"context"
 	"sync"
 
+	"github.com/gin-gonic/gin"
+
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
 	"github.com/cocofhu/grasp/internal/artifact/api"
 	auditapi "github.com/cocofhu/grasp/internal/audit/api"
 	"github.com/cocofhu/grasp/internal/blob"
 	deviceapi "github.com/cocofhu/grasp/internal/credential/api/device"
+	folderapi "github.com/cocofhu/grasp/internal/folders/api"
 	"github.com/cocofhu/grasp/internal/handlers/internal/ports"
-	"github.com/cocofhu/grasp/internal/handlers/internal/workflowchat"
 	identityapi "github.com/cocofhu/grasp/internal/identity/api"
 	modelconfigapi "github.com/cocofhu/grasp/internal/modelconfig/api"
-	"github.com/cocofhu/grasp/internal/models"
 	notificationapi "github.com/cocofhu/grasp/internal/notification/api"
 	onboardingapi "github.com/cocofhu/grasp/internal/onboarding/api"
 	"github.com/cocofhu/grasp/internal/plugin"
@@ -25,22 +24,25 @@ import (
 	reportinghttp "github.com/cocofhu/grasp/internal/reporting/httpapi"
 	shareapi "github.com/cocofhu/grasp/internal/share/api"
 	"github.com/cocofhu/grasp/internal/shutdown"
-	workflowapi "github.com/cocofhu/grasp/internal/workflow/api"
 	workspaceapi "github.com/cocofhu/grasp/internal/workspace/api"
 	changesapi "github.com/cocofhu/grasp/internal/workspacechanges/api"
 )
 
+// FolderRoutes adds route registration at the HTTP boundary. Applications
+// that only resolve workspaces depend on the transport-neutral service.
+type FolderRoutes interface {
+	folderapi.Service
+	Register(gin.IRoutes, func(*gin.Context) (string, bool), func(*gin.Context, error))
+}
+
 // Handlers bundles dependencies for route handlers.
 type Handlers struct {
+	Ping                func(context.Context) error
+	Folders             FolderRoutes
 	Maintenance         func(context.Context, bool) (map[string]any, error)
-	WF                  workflowapi.Catalog
-	WorkflowEdit        workflowapi.Editor
-	WorkflowHistory     workflowapi.History
 	Workspace           ports.Workspace
 	Reporting           reportinghttp.TokenStats
-	Runs                ports.Runs
 	Arts                api.Service
-	APIKeys             identityapi.WorkflowAPIKeys
 	Agents              agentapi.Profiles
 	AgentWorkspace      agentapi.Workspace
 	SharedAgent         agentapi.SharedSettings
@@ -48,11 +50,8 @@ type Handlers struct {
 	Sbx                 ports.Sandbox
 	Changes             changesapi.Reader
 	Plugins             *plugin.Host // the router serves the routes the selected plugins register
-	Eng                 ports.Engine
 	MCP                 ports.MCP
 	Solo                ports.Solo
-	WorkflowSessionLink func(string) (models.Run, string, error)
-	WorkflowTranscript  workflowchat.TranscriptReader
 	Preview             registryapi.Access
 	PreviewLanguage     registryapi.SandboxLanguage
 	Issues              registryapi.Feedback

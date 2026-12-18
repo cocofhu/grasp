@@ -27,7 +27,7 @@ const a1: Artifact = {
   kind: 'json',
   nodeId: 'plan',
   runId: 'run-filled',
-  workflowName: '产物页打包',
+
   sizeBytes: 128,
   createdAt: '2026-09-13T12:00:00Z',
 }
@@ -37,7 +37,7 @@ const a2: Artifact = {
   kind: 'html',
   nodeId: 'approve',
   runId: 'run-filled',
-  workflowName: '产物页打包',
+
   sizeBytes: 4096,
   createdAt: '2026-09-13T12:05:00Z',
 }

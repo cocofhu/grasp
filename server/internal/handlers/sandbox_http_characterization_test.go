@@ -15,11 +15,10 @@ func TestM4SandboxHTTPContract(t *testing.T) {
 	c.request("list_empty", http.MethodGet, sandboxes, nil, http.StatusOK)
 	stamp := time.Date(2025, time.January, 2, 11, 0, 0, 0, time.UTC)
 	seedM4HTTPRows(t, hn,
-		&models.Sandbox{ID: 101, Name: "m4-live", Profile: "fixture-agent", Purpose: models.SandboxPurposeRun, Status: models.SandboxStatusRunning,
-			RunID: "run-live", NodeID: "step", WorkflowID: "fixture-workflow", WorkflowName: "Fixture workflow",
+		&models.Sandbox{ID: 101, FolderID: new("folder-101"), FolderOwner: "admin", Name: "m4-live", Profile: "fixture-agent", Purpose: models.SandboxPurposeSolo, Status: models.SandboxStatusRunning,
 			ACPPort: 4170, CodeServerPort: 4171, CreatedAt: stamp, UpdatedAt: stamp, LastActiveAt: &stamp},
-		&models.Sandbox{ID: 102, Name: "m4-archived", Profile: "fixture-agent", Purpose: models.SandboxPurposeSolo, Status: models.SandboxStatusStopped,
-			ThreadID: "solo-archived", CreatedAt: stamp.Add(time.Hour), UpdatedAt: stamp.Add(time.Hour)},
+		&models.Sandbox{ID: 102, FolderID: new("folder-102"), FolderOwner: "admin", Name: "m4-archived", Profile: "fixture-agent", Purpose: models.SandboxPurposeSolo, Status: models.SandboxStatusStopped,
+			CreatedAt: stamp.Add(time.Hour), UpdatedAt: stamp.Add(time.Hour)},
 		&models.SandboxLog{Name: "m4-archived", Content: "archived line\n", CreatedAt: stamp, UpdatedAt: stamp},
 	)
 	hn.fg.Seed("m4-live")
@@ -36,8 +35,7 @@ func TestM4SandboxHTTPContract(t *testing.T) {
 	c.request("get_missing", http.MethodGet, sandboxes+"/999", nil, http.StatusNotFound)
 	c.request("log_live", http.MethodGet, sandboxes+"/101/log", nil, http.StatusOK)
 	c.request("log_archived", http.MethodGet, sandboxes+"/102/log", nil, http.StatusOK)
-	c.request("log_missing", http.MethodGet, sandboxes+"/999/log", nil, http.StatusOK)
-	c.request("stop_missing", http.MethodPost, sandboxes+"/999/stop", nil, http.StatusConflict)
-	c.request("destroy_missing", http.MethodDelete, sandboxes+"/999", nil, http.StatusConflict)
+	c.request("log_missing", http.MethodGet, sandboxes+"/999/log", nil, http.StatusNotFound)
+	c.request("stop_missing", http.MethodPost, sandboxes+"/999/stop", nil, http.StatusNotFound)
 	c.assertGolden("sandbox_m4_http_contract.json")
 }

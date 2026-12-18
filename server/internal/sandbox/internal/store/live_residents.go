@@ -8,23 +8,15 @@ import (
 )
 
 func (s *Records) RunningResidents() ([]sandboxrecord.Resident, error) {
-	return readResidents(s.connection().Where("status = ?", models.SandboxStatusRunning))
+	return readResidents(s.connection().Where("folder_id IS NOT NULL AND status = ?", models.SandboxStatusRunning))
 }
 
 func (s *Records) IdleSweepResidents() ([]sandboxrecord.Resident, error) {
-	return readResidents(s.connection().Where("status = ? AND cleanup_pending = ?", models.SandboxStatusRunning, false))
+	return readResidents(s.connection().Where("folder_id IS NOT NULL AND status = ? AND cleanup_pending = ?", models.SandboxStatusRunning, false))
 }
 
 func (s *Records) StartupResidents() ([]sandboxrecord.Resident, error) {
-	return readResidents(s.connection())
-}
-
-func (s *Records) InteractiveResidents() ([]sandboxrecord.Resident, error) {
-	return readResidents(s.connection().Where("purpose <> ?", "run"))
-}
-
-func (s *Records) ForRuns(runIDs []string) ([]sandboxrecord.Resident, error) {
-	return readResidents(s.connection().Where("run_id IN ? AND purpose = ?", runIDs, "run"))
+	return readResidents(s.connection().Where("folder_id IS NOT NULL"))
 }
 
 func (s *Records) UpdatePulling(id uint) error {
@@ -47,12 +39,12 @@ func (s *Records) RecordCleanupFailure(id uint, message string, workloadReleased
 }
 
 func (s *Records) SoloRecovering() ([]sandboxrecord.Resident, error) {
-	return readResidents(s.connection().Where("purpose = ? AND status NOT IN ?", models.SandboxPurposeSolo,
+	return readResidents(s.connection().Where("folder_id IS NOT NULL AND purpose = ? AND status NOT IN ?", models.SandboxPurposeSolo,
 		[]string{string(models.SandboxStatusRunning), string(models.SandboxStatusCreating), string(models.SandboxStatusPulling)}))
 }
 
 func (s *Records) SoloRunning() ([]sandboxrecord.Resident, error) {
-	return readResidents(s.connection().Where("purpose = ? AND status = ?", models.SandboxPurposeSolo, models.SandboxStatusRunning))
+	return readResidents(s.connection().Where("folder_id IS NOT NULL AND purpose = ? AND status = ?", models.SandboxPurposeSolo, models.SandboxStatusRunning))
 }
 
 func (s *Records) AdoptResidentName(row *sandboxrecord.Resident, name string) error {
@@ -77,22 +69,4 @@ func (s *Records) RecordSoloRecoveryFailure(id uint, message string) {
 
 func (s *Records) RecordBridgePending(id uint, message string) {
 	s.connection().Model(&models.Sandbox{}).Where("id = ?", id).Update("error", message)
-}
-
-func (s *Records) SoloScopeBinding(runID string) (sandboxrecord.MCPScopeBinding, error) {
-	var row models.Sandbox
-	err := s.connection().Select("id", "token", "purpose", "status", "thread_id", "profile").
-		Where("run_id = ? AND purpose = ?", runID, models.SandboxPurposeSolo).
-		Order("id desc").First(&row).Error
-	return sandboxrecord.MCPScopeBinding{
-		ID: row.ID, Token: row.Token, Status: row.Status, ThreadID: row.ThreadID, Profile: row.Profile,
-	}, err
-}
-
-func (s *Records) RememberRouteEndpoint(id uint, host string, port int) error {
-	return s.connection().Model(&models.Sandbox{}).Where("id = ?", id).Updates(map[string]any{"host": host, "acp_port": port}).Error
-}
-
-func (s *Records) ClearRouteFingerprint(id uint) {
-	_ = s.connection().Model(&models.Sandbox{}).Where("id = ?", id).Update("model_binding_fingerprint", "").Error
 }

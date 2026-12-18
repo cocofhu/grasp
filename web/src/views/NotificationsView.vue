@@ -5,13 +5,12 @@ import { useI18n } from 'vue-i18n'
 import Icon from '@/components/ui/Icon.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
 import Pagination from '@/components/ui/Pagination.vue'
-import RunOutputPptModal from '@/components/shell/RunOutputPptModal.vue'
 import { useNotificationsPageEntry } from '@/lib/composables/useNotificationsPageEntry'
 import { relTime } from '@/lib/shared/format'
 import {
   NOTIFICATION_PAGE_SIZE,
-  useRunTerminalNotifications,
-} from '@/lib/run/useRunTerminalNotifications'
+  useSessionNotifications,
+} from '@/lib/run/useSessionNotifications'
 import type { NotificationReadFilter } from '@/lib/api/clients/notificationsClient'
 
 type ReadFilter = NotificationReadFilter
@@ -34,16 +33,13 @@ const {
   ensureUsername,
   loading,
   pageLoading,
-} = useRunTerminalNotifications()
+} = useSessionNotifications()
 
 const filter = ref<ReadFilter>('all')
 const page = ref(1)
-const outputOpen = ref(false)
 
 /** Whole-list fade when filter/page changes (g3.2). */
 const listFadeKey = computed(() => `${filter.value}|${page.value}`)
-const outputRunId = ref<string | null>(null)
-const outputContext = ref('')
 
 const filterCounts = computed<Record<ReadFilter, number>>(() => ({
   all: allCount.value,
@@ -108,50 +104,21 @@ function statusLabel(status: string) {
 function itemTitle(item: {
   title: string
   titleNeutral?: boolean
-  workflowName: string
-  runId: string
+  sessionId: string
   status: 'completed' | 'failed'
 }) {
   if (item.titleNeutral) {
-    return t('shell.runNotifications.neutralTitle', {
-      name: item.workflowName || item.runId,
+    return t('shell.notifications.neutralTitle', {
+      name: item.sessionId,
       status: statusLabel(item.status),
     })
   }
   return item.title
 }
 
-function itemContext(item: { workflowName: string; runId: string; title: string }) {
-  const wf = item.workflowName || item.title
-  return wf ? `${wf} · ${item.runId}` : item.runId
-}
-
-async function onItemClick(item: {
-  runId: string
-  status: 'completed' | 'failed'
-  title: string
-  workflowName: string
-}) {
-  if (item.status === 'failed') {
-    markRead(item.runId)
-    await router.push(`/runs/${item.runId}`)
-    return
-  }
-  // completed: defer markRead until user clicks「标记已读」in the output modal
-  outputContext.value = itemContext(item)
-  outputRunId.value = item.runId
-  outputOpen.value = true
-}
-
-function closeOutputModal() {
-  outputOpen.value = false
-  outputRunId.value = null
-  outputContext.value = ''
-}
-
-function onOutputMarkRead() {
-  if (outputRunId.value) markRead(outputRunId.value)
-  closeOutputModal()
+async function onItemClick(item: { sessionId: string }) {
+  markRead(item.sessionId)
+  await router.push('/solo/' + encodeURIComponent(item.sessionId))
 }
 
 onMounted(() => {
@@ -187,14 +154,14 @@ defineExpose({
       <div class="notifications-actions">
         <span class="notification-unread-summary" data-testid="notifications-unread-count">
           <span v-if="unreadCount" class="notification-summary-dot" aria-hidden="true" />
-          {{ t('shell.runNotifications.unreadCount', { n: unreadCount }) }}
+          {{ t('shell.notifications.unreadCount', { n: unreadCount }) }}
         </span>
         <button
           type="button"
           class="notification-mark-all h-8 max-md:min-h-11 rounded-md border border-line bg-transparent px-3 text-[12px] font-medium text-txt2 enabled:hover:border-accent/60 enabled:hover:bg-accent/5 enabled:hover:text-accent disabled:cursor-not-allowed disabled:opacity-40"
           data-testid="notifications-mark-all" :disabled="unreadCount === 0" @click="markAllRead()"
         >
-          <Icon name="check" :size="14" />{{ t('shell.runNotifications.markAllRead') }}
+          <Icon name="check" :size="14" />{{ t('shell.notifications.markAllRead') }}
         </button>
       </div>
     </div>
@@ -206,17 +173,17 @@ defineExpose({
         </div>
         <div v-else-if="!pagedItems.length" class="flex h-full items-center justify-center px-6 py-14">
           <EmptyState icon="bell"
-            :title="filter === 'all' ? t('shell.runNotifications.empty') : t('pages.notifications.filterEmpty')"
-            :desc="filter === 'all' ? `${t('shell.runNotifications.emptyHint')} ${t('shell.runNotifications.emptyRunsHint')}` : t('pages.notifications.filterEmptyHint')"
+            :title="filter === 'all' ? t('shell.notifications.empty') : t('pages.notifications.filterEmpty')"
+            :desc="filter === 'all' ? `${t('shell.notifications.emptyHint')} ${t('shell.notifications.emptyRunsHint')}` : t('pages.notifications.filterEmptyHint')"
           />
         </div>
         <div v-else>
           <Transition name="ui-fade" mode="out-in">
             <div :key="listFadeKey" data-testid="notifications-list-fade">
               <button
-                v-for="item in pagedItems" :key="item.runId" type="button" class="notification-row"
+                v-for="item in pagedItems" :key="item.sessionId" type="button" class="notification-row"
                 :class="{ 'is-unread': item.unread }" data-testid="notifications-item"
-                :data-run-id="item.runId" :data-status="item.status" :data-unread="item.unread ? 'true' : 'false'"
+                :data-session-id="item.sessionId" :data-status="item.status" :data-unread="item.unread ? 'true' : 'false'"
                 :data-before-baseline="item.beforeBaseline ? 'true' : 'false'" @click="onItemClick(item)"
               >
                 <span class="notification-signal" aria-hidden="true" />
@@ -227,15 +194,15 @@ defineExpose({
                     <span class="notification-status">
                       <Icon :key="item.status" :name="item.status === 'failed' ? 'alert' : 'check'" :size="12" />{{ statusLabel(item.status) }}
                     </span>
-                    <span class="notification-source" :title="item.workflowName || item.title">{{ item.workflowName || item.title }}</span>
-                    <span class="notification-run-id" :title="item.runId">{{ item.runId }}</span>
-                    <span v-if="item.beforeBaseline" class="notification-baseline" data-testid="notifications-before-baseline">{{ t('shell.runNotifications.beforeBaseline') }}</span>
+                    <span class="notification-source" :title="item.sessionId">{{ item.sessionId }}</span>
+                    <span class="notification-run-id" :title="item.sessionId">{{ item.sessionId }}</span>
+                    <span v-if="item.beforeBaseline" class="notification-baseline" data-testid="notifications-before-baseline">{{ t('shell.notifications.beforeBaseline') }}</span>
                   </span>
                 </span>
                 <span class="notification-trailing">
                   <time class="notification-time" :datetime="item.finishedApprox || item.startedAt" :title="item.finishedApprox || item.startedAt">{{ relTime(item.finishedApprox || item.startedAt) }}</time>
                   <span class="notification-open">
-                    {{ item.status === 'completed' ? t('shell.runNotifications.clickForOutput') : t('shell.runNotifications.clickForDetail') }}
+                    {{ t('shell.notifications.clickForDetail') }}
                     <Icon name="arrow-right" :size="12" />
                   </span>
                 </span>
@@ -249,7 +216,6 @@ defineExpose({
       />
     </div>
 
-    <RunOutputPptModal :open="outputOpen" :run-id="outputRunId" :context-label="outputContext" @close="closeOutputModal" @mark-read="onOutputMarkRead" />
   </div>
 </template>
 

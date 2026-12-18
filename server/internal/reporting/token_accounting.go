@@ -27,8 +27,7 @@ func loadTokenAccountingStatus(ctx context.Context, db *gorm.DB, filter GlobalTo
 		return v
 	}
 	receipts := ledgerapi.ReceiptFilter{
-		Source: ledgerapi.Source(value(string(filter.Source))),
-		RunID:  value(filter.RunID), WorkflowID: value(filter.WorkflowID), NodeType: value(filter.NodeType),
+		Source: ledgerapi.SourceSolo, ThreadID: strings.TrimSpace(filter.SessionID),
 		Phase: ledgerapi.Phase(value(filter.Phase)), Status: ledgerapi.Status(value(filter.Status)),
 	}
 	if window.hasStart {

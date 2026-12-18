@@ -1,0 +1,310 @@
+package resident
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/cocofhu/grasp/internal/agentcatalog/agentcatalogtest"
+	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+	"github.com/cocofhu/grasp/internal/folders"
+	folderapi "github.com/cocofhu/grasp/internal/folders/api"
+	"github.com/cocofhu/grasp/internal/modelrouting"
+	"github.com/cocofhu/grasp/internal/models"
+	projectapi "github.com/cocofhu/grasp/internal/project/api"
+	"github.com/cocofhu/grasp/internal/repository"
+	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
+	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
+	"github.com/cocofhu/grasp/internal/solo"
+	"github.com/cocofhu/grasp/internal/solobackup"
+)
+
+type integrationRepos map[string]*projectapi.Project
+
+func (p integrationRepos) Get(id string) (*projectapi.Project, error) {
+	if project := p[id]; project != nil {
+		return project, nil
+	}
+	return nil, errors.New("unknown repository")
+}
+
+func (p integrationRepos) Snapshot(choices []repository.RepoChoice) ([]repository.SessionRepo, error) {
+	repos := make([]repository.SessionRepo, len(choices))
+	for i, c := range choices {
+		r, err := p.Get(c.ProjectID)
+		if err != nil {
+			return nil, err
+		}
+		repos[i] = repository.SessionRepo{Position: i, ProjectID: r.ID, Name: r.Name, RepoURL: r.RepoURL, RepoDirName: r.RepoDirName, Branch: "main"}
+	}
+	return repos, nil
+}
+
+// FolderIntegration starts two real CLI providers through a dedicated Docker
+// gateway. Git and model responses are hosted locally and carry no user data.
+func TestFolderIntegration(t *testing.T) {
+	if os.Getenv("GRASP_FOLDER_E2E") != "1" || os.Getenv("GRASP_LIVE_GATEWAY") == "" {
+		t.Skip("set GRASP_FOLDER_E2E=1, GRASP_LIVE_GATEWAY, GRASP_SANDBOX_GATEWAY_API_KEY and GRASP_RUNTIME_BUNDLE")
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Minute)
+	defer cancel()
+	db := newTestDB(t)
+	manager, repos := folderGateway(t)
+	modelURL := folderModel(t)
+	agents := agentcatalogtest.New(t.TempDir())
+	opts := Options{Env: map[string]string{"SKIP_INNER_DOCKER": "1", "OPENCODE_DISABLE_MODELS_FETCH": "true", "OPENCODE_DISABLE_AUTOUPDATE": "true"}, ModelBinding: func(backend string, binding *modelrouting.Binding) (modelrouting.Resolved, error) {
+		r, err := sandboxtest.ResolveFixtureModel(backend, binding)
+		if err != nil {
+			return modelrouting.Resolved{}, err
+		}
+		r.Connection.BaseURL = modelURL
+		r.Secret = "fixture-" + backend
+		r.Connection.Models[0].ID = "gpt-5"
+		r.Connection.Models[0].Capabilities.ToolCalls = new(true)
+		r.Binding.ModelID = "gpt-5"
+		return r, nil
+	}}
+	store, err := solobackup.NewLocal(t.TempDir(), 100<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	open := func() (*Service, *folders.Service) {
+		svc := New(db, manager, agents, nil, opts, nil)
+		svc.SetBackupStore(store)
+		fs := folders.New(db, repos, svc.AcquireFolder, nil)
+		svc.SetFolderValidator(fs.Validate)
+		return svc, fs
+	}
+	svc, fs := open()
+	id, loc := createNestedWorkspace(t, ctx, svc, fs, manager)
+	chat := func(name string, backend modelrouting.Backend) models.SoloSession {
+		agent := agentapi.Agent{Name: name, AcpBackend: backend, ModelBinding: sandboxtest.FixtureModelBinding()}
+		if err := agents.Save(agent); err != nil {
+			t.Fatal(err)
+		}
+		c := models.SoloSession{ID: uuid.NewString(), UserID: "alice", SandboxID: id, AgentName: name, FolderID: loc.FolderID, SpaceID: loc.SpaceID, WorkDir: loc.Dir, Status: models.SoloStatusRunning, ChatID: uuid.NewString(), ToolToken: uuid.NewString()}
+		if err := db.Create(&c).Error; err != nil {
+			t.Fatal(err)
+		}
+		if _, err := svc.BindChat(ctx, solo.BindingFor(&c), agent); err != nil {
+			t.Fatalf("bind %s: %v", name, err)
+		}
+		return c
+	}
+	a, b := chat("writer", modelrouting.BackendCodex), chat("reviewer", modelrouting.BackendOpenCode)
+	verifySharedCheckout(t, ctx, svc, a, b)
+	svc.disconnectSessions(id)
+	svc, _ = open()
+	var replay strings.Builder
+	agent := agentapi.Agent{Name: b.AgentName, AcpBackend: modelrouting.BackendOpenCode, ModelBinding: sandboxtest.FixtureModelBinding()}
+	_, _, err = svc.ResumeTurn(ctx, solo.BindingFor(&b), agent, "continue", nil, func(raw json.RawMessage) { replay.Write(raw) })
+	if err != nil || !strings.Contains(replay.String(), "verified-continue") || strings.Contains(replay.String(), "verified-read") {
+		t.Fatalf("replay after server restart did not recover the exact operation: %v", err)
+	}
+	t.Log("fresh server recovered only the completed operation without resending")
+	verifyColdFolder(t, ctx, svc, id, loc, open)
+}
+
+func createNestedWorkspace(t *testing.T, ctx context.Context, svc *Service, fs *folders.Service, manager *sandbox.Manager) (uint, folderapi.Location) {
+	t.Helper()
+	root, err := fs.CreateFolder(ctx, "alice", folderapi.FolderInput{RequestID: uuid.NewString(), Name: "shop", Repos: []repository.RepoChoice{{ProjectID: "web"}, {ProjectID: "api"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	loc, err := fs.Resolve(ctx, "alice", root.ID, root.DefaultSpaceID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := assertConcurrentFolderStart(t, svc, root.ID, loc.Repos)
+	if err := svc.WaitReady(ctx, id, nil); err != nil {
+		t.Fatal(err)
+	}
+	row, err := svc.Get(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := manager.DestroyByName(context.Background(), row.Name); err != nil {
+			t.Error(err)
+		}
+	})
+	if row.Profile != "" || row.ThreadID != "" {
+		t.Fatal("folder depends on a specific agent or session")
+	}
+	t.Logf("shared sandbox %s, folder %s", row.Name, root.ID)
+	for _, branch := range []string{"feature", "review"} {
+		sp, err := fs.CreateSpace(ctx, "alice", root.ID, folderapi.SpaceInput{ParentID: loc.SpaceID, RequestID: uuid.NewString(), Name: branch, Branch: branch})
+		if err != nil || !sp.Ready || len(sp.Repos) != 2 {
+			t.Fatalf("create %s: %+v err=%v", branch, sp, err)
+		}
+		loc, err = fs.Resolve(ctx, "alice", root.ID, sp.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Logf("created %s at %s", branch, loc.Dir)
+	}
+	return id, loc
+}
+
+func verifySharedCheckout(t *testing.T, ctx context.Context, svc *Service, a, b models.SoloSession) {
+	t.Helper()
+	turn := func(c models.SoloSession, step string) error {
+		var events strings.Builder
+		_, _, err := svc.RunChat(sandbox.WithTurnID(ctx, step), solo.BindingFor(&c), "[GRASP_MOCK run=workspaces turn="+step+"] Verify this directory.", nil, nil, func(raw json.RawMessage) { events.Write(raw) })
+		if err != nil {
+			return err
+		}
+		if !strings.Contains(events.String(), "verified-"+step) {
+			return fmt.Errorf("missing expected reply for %s", step)
+		}
+		return nil
+	}
+	out := make(chan error, 2)
+	go func() { out <- turn(a, "write") }()
+	go func() { out <- turn(b, "read") }()
+	if err := errors.Join(<-out, <-out); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.CloseChat(ctx, solo.BindingFor(&a)); err != nil {
+		t.Fatal(err)
+	}
+	if err := turn(b, "continue"); err != nil {
+		t.Fatal(err)
+	}
+	t.Log("concurrent writers both saw the other CLI's uncommitted changes, reviewer continued after closing writer")
+}
+
+func verifyColdFolder(t *testing.T, ctx context.Context, svc *Service, id uint, loc folderapi.Location, open func() (*Service, *folders.Service)) {
+	t.Helper()
+	if err := svc.Stop(ctx, id); err != nil {
+		t.Fatal(err)
+	}
+	svc, fs := open()
+	if err := svc.EnsureSoloRunning(ctx, id); err != nil {
+		t.Fatal(err)
+	}
+	sb, err := svc.AttachResident(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := fs.Validate(ctx, "alice", loc.FolderID, sb); err != nil {
+		t.Fatal(err)
+	}
+	for rel, want := range map[string]string{"web/tracked": "writer", "api/untracked": "reviewer", "api/continued": "ok"} {
+		content, err := sb.ReadFile(ctx, loc.Dir+"/"+rel)
+		if err != nil || strings.TrimSpace(string(content)) != want {
+			t.Fatalf("%s after recovery: %q %v", rel, content, err)
+		}
+	}
+	if content, err := sb.ReadFile(ctx, "web/tracked"); err != nil || strings.TrimSpace(string(content)) != "base" {
+		t.Fatal("modified parent checkout")
+	}
+	t.Log("cold restore validated all Git identities, worktree paths, tracked edits and untracked files")
+}
+
+func assertConcurrentFolderStart(t *testing.T, svc *Service, folderID string, repos []repository.SessionRepo) uint {
+	t.Helper()
+	var wg sync.WaitGroup
+	var ids [2]uint
+	for i := range ids {
+		wg.Go(func() {
+			row, err := svc.FolderSandbox(t.Context(), "alice", folderID, repos)
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			ids[i] = row.ID
+		})
+	}
+	wg.Wait()
+	if ids[0] == 0 || ids[0] != ids[1] {
+		t.Fatalf("multiple allocations: %v", ids)
+	}
+	return ids[0]
+}
+
+func folderGateway(t *testing.T) (*sandbox.Manager, integrationRepos) {
+	t.Helper()
+	ln, err := net.Listen("tcp", "0.0.0.0:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	advertise := fmt.Sprintf("http://host.docker.internal:%d", ln.Addr().(*net.TCPAddr).Port)
+	base := t.TempDir()
+	repos := integrationRepos{}
+	git := func(dir string, args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", args...)
+		cmd.Dir = dir
+		cmd.Env = []string{"HOME=" + base, "PATH=" + os.Getenv("PATH"), "GIT_CONFIG_NOSYSTEM=1"}
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git: %v %s", err, out)
+		}
+	}
+	for _, name := range []string{"web", "api"} {
+		git(base, "init", "-b", "main", name)
+		src := filepath.Join(base, name)
+		if err := os.WriteFile(filepath.Join(src, "tracked"), []byte("base"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		git(src, "add", "tracked")
+		git(src, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.org", "commit", "-m", "initial")
+		git(base, "clone", "--bare", name, name+".git")
+		git(filepath.Join(base, name+".git"), "update-server-info")
+		repos[name] = &projectapi.Project{ID: name, Name: name, RepoDirName: name, DefaultBranch: "main", RepoURL: advertise + "/" + name + ".git"}
+	}
+	inject := sandbox.NewBundleStore()
+	mux := http.NewServeMux()
+	mux.Handle("/", http.FileServer(http.Dir(base)))
+	mux.HandleFunc("/sandbox-inject/", func(w http.ResponseWriter, r *http.Request) {
+		inject.ServeHTTP(w, r, strings.TrimPrefix(r.URL.Path, "/sandbox-inject/"))
+	})
+	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second}
+	go func() { _ = srv.Serve(ln) }()
+	t.Cleanup(func() { _ = srv.Close() })
+	gw := sandbox.NewGatewayClient(os.Getenv("GRASP_LIVE_GATEWAY"), os.Getenv("GRASP_SANDBOX_GATEWAY_API_KEY"))
+	mgr := sandbox.NewManager(gw, sandbox.ManagerOptions{InstallationID: uuid.NewString(), InjectStore: inject, InjectAdvertise: advertise, Runtime: sandbox.NewRuntimeBundle(os.Getenv("GRASP_RUNTIME_BUNDLE"))})
+	return mgr, repos
+}
+
+func folderModel(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	scenario := filepath.Join(dir, "scenario.json")
+	if err := os.WriteFile(scenario, []byte(`{
+	"id":"workspaces","turns":[
+	{"id":"write","actions":[{"kind":"shell","command":"printf writer > web/tracked; for i in $(seq 1 50); do test -f api/untracked && break; sleep 0.2; done; cat api/untracked","expect":["reviewer"]}],"reply":"verified-write"},
+	{"id":"read","actions":[{"kind":"shell","command":"printf reviewer > api/untracked; for i in $(seq 1 50); do grep -q writer web/tracked && break; sleep 0.2; done; cat web/tracked","expect":["writer"]}],"reply":"verified-read"},
+	{"id":"continue","actions":[{"kind":"shell","command":"printf ok > api/continued; cat web/tracked","expect":["writer"]}],"reply":"verified-continue"}]}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	model := exec.CommandContext(t.Context(), "node", "../../../../sandbox-gateway/scripts/mock-agent-model.mjs", "--listen", "0.0.0.0", "--scenario-file", scenario)
+	model.Env = []string{"HOME=" + dir, "PATH=" + os.Getenv("PATH")}
+	out, err := model.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	model.Stderr = os.Stderr
+	if err := model.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = model.Process.Kill(); _ = model.Wait() })
+	line, err := bufio.NewReader(out).ReadString('\n')
+	if err != nil {
+		t.Fatal(err)
+	}
+	return "http://host.docker.internal:" + strings.TrimSpace(strings.TrimPrefix(line, "MOCK_AGENT_PORT=")) + "/v1"
+}

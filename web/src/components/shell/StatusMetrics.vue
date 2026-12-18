@@ -87,7 +87,6 @@ function fmtFull(n: number | null | undefined): string {
 const cumulative = computed(() => metrics.value?.cumulativeTokens ?? null)
 const today = computed(() => metrics.value?.todayTokens ?? null)
 const running = computed(() => metrics.value?.runningCount ?? 0)
-const queued = computed(() => metrics.value?.queuedCount ?? 0)
 const accountingIncomplete = computed(() => metrics.value?.accounting?.incomplete ?? false)
 const accountingHint = computed(() => accountingIncomplete.value ? t('shell.statusMetrics.accountingIncomplete') : undefined)
 
@@ -99,8 +98,8 @@ function statsAria(label: string): string {
   return `${label} · ${t('shell.statusMetrics.openStats')}${accountingHint.value ? ` · ${accountingHint.value}` : ''}`
 }
 
-function runsAria(label: string): string {
-  return `${label} · ${t('shell.statusMetrics.openRuns')}`
+function chatsAria(label: string): string {
+  return `${label} · ${t('shell.statusMetrics.openChats')}`
 }
 
 function tokenZoneAria(): string {
@@ -108,7 +107,7 @@ function tokenZoneAria(): string {
 }
 
 function runZoneAria(): string {
-  return `${t('shell.statusMetrics.running')}: ${running.value} · ${t('shell.statusMetrics.queued')}: ${queued.value} · ${t('shell.statusMetrics.openRuns')}`
+  return `${t('shell.statusMetrics.running')}: ${running.value} · ${t('shell.statusMetrics.openChats')}`
 }
 
 function goToStats() {
@@ -117,17 +116,17 @@ function goToStats() {
   void router.push({ name: 'stats' })
 }
 
-/** plan g1.1: run-zone hotspots navigate to name=runs (not stats). */
-function goToRuns() {
+
+function goToChats() {
   suppressCompactTip.value = true
   activeCompactZone.value = null
-  void router.push({ name: 'runs' })
+  void router.push({ name: 'solo' })
 }
 
-function onActivateKey(ev: KeyboardEvent, dest: 'stats' | 'runs' = 'stats') {
+function onActivateKey(ev: KeyboardEvent, dest: 'stats' | 'solo' = 'stats') {
   if (ev.key !== 'Enter' && ev.key !== ' ') return
   ev.preventDefault()
-  if (dest === 'runs') goToRuns()
+  if (dest === 'solo') goToChats()
   else goToStats()
 }
 
@@ -210,9 +209,9 @@ function onCompactStripFocusOut(ev: FocusEvent) {
         type="button"
         class="sm-item relative inline-flex items-center gap-1.5 border-0 bg-transparent px-1.5 py-1 text-inherit hover:bg-elevated hover:text-txt focus-visible:bg-elevated focus-visible:text-txt focus-visible:outline-none"
         data-testid="status-metrics-running"
-        :aria-label="runsAria(t('shell.statusMetrics.running'))"
-        @click="goToRuns"
-        @keydown="onActivateKey($event, 'runs')"
+        :aria-label="chatsAria(t('shell.statusMetrics.running'))"
+        @click="goToChats"
+        @keydown="onActivateKey($event, 'solo')"
       >
         <Icon name="runs" :size="14" class="sm-ico block h-3.5 w-3.5 shrink-0 text-txt3" aria-hidden="true" />
         <span class="sm-val text-xs leading-none text-txt">{{ running }}</span>
@@ -224,29 +223,6 @@ function onCompactStripFocusOut(ev: FocusEvent) {
           <div class="sm-kpi-row">
             <span class="sm-kpi-lab">{{ t('shell.statusMetrics.running') }}</span>
             <span class="sm-kpi-num font-mono tabular-nums">{{ running }}</span>
-          </div>
-        </span>
-      </button>
-      <span class="mx-0.5 h-3.5 w-px shrink-0 bg-line-strong" aria-hidden="true" />
-
-      <button
-        type="button"
-        class="sm-item relative inline-flex items-center gap-1.5 border-0 bg-transparent px-1.5 py-1 text-inherit hover:bg-elevated hover:text-txt focus-visible:bg-elevated focus-visible:text-txt focus-visible:outline-none"
-        data-testid="status-metrics-queued"
-        :aria-label="runsAria(t('shell.statusMetrics.queued'))"
-        @click="goToRuns"
-        @keydown="onActivateKey($event, 'runs')"
-      >
-        <Icon name="queue" :size="14" class="sm-ico block h-3.5 w-3.5 shrink-0 text-txt3" aria-hidden="true" />
-        <span class="sm-val text-xs leading-none text-txt">{{ queued }}</span>
-        <span
-          class="sm-tip sm-kpi pointer-events-none absolute left-1/2 top-[calc(100%+6px)] z-40 hidden min-w-[160px] -translate-x-1/2 border border-line-strong bg-surface px-3 py-2.5 text-left font-sans shadow-card"
-          role="tooltip"
-        >
-          <div class="sm-kpi-title">{{ t('shell.statusMetrics.queued') }}</div>
-          <div class="sm-kpi-row">
-            <span class="sm-kpi-lab">{{ t('shell.statusMetrics.queued') }}</span>
-            <span class="sm-kpi-num font-mono tabular-nums">{{ queued }}</span>
           </div>
         </span>
       </button>
@@ -306,8 +282,8 @@ function onCompactStripFocusOut(ev: FocusEvent) {
         data-testid="status-metrics-compact-run"
         :data-active="running > 0 ? 'true' : 'false'"
         :aria-label="runZoneAria()"
-        @click="goToRuns"
-        @keydown="onActivateKey($event, 'runs')"
+        @click="goToChats"
+        @keydown="onActivateKey($event, 'solo')"
         @mouseenter="onCompactZoneEnter('run')"
         @focus="onCompactZoneEnter('run')"
       >
@@ -328,14 +304,6 @@ function onCompactStripFocusOut(ev: FocusEvent) {
           >{{ running }}</span>
           <span class="sm-lab font-sans text-[11px] leading-none text-txt3">{{ t('shell.statusMetrics.running') }}</span>
         </span>
-        <span class="text-txt3/60" aria-hidden="true">·</span>
-        <span class="inline-flex items-baseline gap-1 truncate">
-          <span
-            class="sm-val text-xs font-semibold leading-none"
-            :class="queued > 0 ? 'text-txt' : 'text-txt2'"
-          >{{ queued }}</span>
-          <span class="sm-lab font-sans text-[11px] leading-none text-txt3">{{ t('shell.statusMetrics.queued') }}</span>
-        </span>
         <span
           v-if="!usePortaledCompactTip"
           class="sm-tip sm-kpi pointer-events-none absolute left-1/2 top-[calc(100%+6px)] z-40 hidden min-w-[180px] -translate-x-1/2 border border-line-strong bg-surface px-3 py-2.5 text-left font-sans shadow-card"
@@ -349,10 +317,6 @@ function onCompactStripFocusOut(ev: FocusEvent) {
           <div class="sm-kpi-row">
             <span class="sm-kpi-lab">{{ t('shell.statusMetrics.running') }}</span>
             <span class="sm-kpi-num font-mono tabular-nums">{{ running }}</span>
-          </div>
-          <div class="sm-kpi-row">
-            <span class="sm-kpi-lab">{{ t('shell.statusMetrics.queued') }}</span>
-            <span class="sm-kpi-num font-mono tabular-nums">{{ queued }}</span>
           </div>
         </span>
       </button>
@@ -392,10 +356,6 @@ function onCompactStripFocusOut(ev: FocusEvent) {
           <div class="sm-kpi-row">
             <span class="sm-kpi-lab">{{ t('shell.statusMetrics.running') }}</span>
             <span class="sm-kpi-num font-mono tabular-nums">{{ running }}</span>
-          </div>
-          <div class="sm-kpi-row">
-            <span class="sm-kpi-lab">{{ t('shell.statusMetrics.queued') }}</span>
-            <span class="sm-kpi-num font-mono tabular-nums">{{ queued }}</span>
           </div>
         </template>
       </div>

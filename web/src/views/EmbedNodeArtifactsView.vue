@@ -36,7 +36,7 @@ const loadErr = ref('')
 let pollTimer: ReturnType<typeof setInterval> | null = null
 let previewAbort: AbortController | null = null
 
-/** Preview Artifacts window: workflow products only — drop feedback.* / feedback_index.json. */
+/** Preview Artifacts window: session artifacts only — drop feedback.* / feedback_index.json. */
 const stageArtifacts = computed(() => artifacts.value.filter((a) => !isFeedbackArtifactName(a.name)))
 const previewPin = computed(() => stageArtifacts.value[0]?.name || '')
 

@@ -345,20 +345,6 @@ async function stubWorkspaceApis(page: Page) {
     }
     await route.continue()
   })
-  await routeApi(page, '**/api/workflows**', async (route) => {
-    await route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify([]),
-    })
-  })
-  await routeApi(page, '**/api/runs**', async (route) => {
-    await route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({ items: [], total: 0, page: 1, pageSize: 100, hasMore: false }),
-    })
-  })
 
   await routeApi(page, '**/api/workspace/audit/facets**', async (route) => {
     const url = new URL(route.request().url())

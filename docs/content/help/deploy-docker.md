@@ -13,7 +13,7 @@ Docker 驱动适用于单台 Linux 主机：Grasp 与沙箱网关同机运行，
 
 ## 部署前确认 {#before}
 
-> **从 5.1 升级时**，请先停掉所有 Grasp 实例，并验证同一时刻备份的数据库和附件能一起恢复。5.2 首次启动会取消未完成的旧引擎运行，并删除旧审批、节点对话和访客记录。详见[升级与回滚手册](https://github.com/cocofhu/grasp/blob/main/docs/dev/workflow-session-upgrade.md)。
+> 升级前，请停止写入并备份数据库、附件与产物、工作区归档和凭据加密主密钥。在隔离环境验证恢复后再升级。参见[备份与恢复](/help/storage/)。
 
 - 一台 Linux amd64 主机，已安装 Git、Docker Engine 与 Compose v2，部署账号具备访问 Docker socket 的权限。
 - 已准备域名、TLS 反向代理及容量充足的持久磁盘。

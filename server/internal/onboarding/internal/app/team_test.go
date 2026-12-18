@@ -21,6 +21,7 @@ import (
 	"github.com/cocofhu/grasp/internal/workspace"
 	"github.com/cocofhu/grasp/internal/workspace/workspacetest"
 
+	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/filestore"
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
@@ -69,7 +70,6 @@ func TestTeamBootstrap_CreatesRoster(t *testing.T) {
 		Prefix:                "Demo",
 		ModelConfigurationID:  "model-team",
 		ModelConfigurationIDs: []string{"model-team", "model-team-alt"},
-		MCP:                   agentcatalog.DefaultPlatformMCP(),
 		Env:                   map[string]string{"FEATURE": "on"},
 	})
 	if err != nil {
@@ -135,7 +135,6 @@ func TestCreateAgentFromTemplate_Conflict(t *testing.T) {
 		TemplateID:           "implement",
 		Name:                 "X实现工程师",
 		ModelConfigurationID: "model-team",
-		MCP:                  agentcatalog.DefaultPlatformMCP(),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -173,14 +172,18 @@ func initTeamModel(t *testing.T, team *TeamService, db *gorm.DB) {
 	})
 }
 func TestTeamRequiresSavedModel(t *testing.T) {
-	db := openOnboardingTestDB(t)
+	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "team.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	closeOnCleanup(t, db)
 	if err := workspacetest.SeedProfile(db, "Team", ""); err != nil {
 		t.Fatal(err)
 	}
 	agents := agentcatalogtest.New(t.TempDir())
 	models := NewModelSelection(modelconfig.NewConfigurations(db), modelconfig.NewConnections(db).Resolve)
 	team := NewTeamService(workspace.New(db), agents, models)
-	_, err := team.Bootstrap(api.TeamBootstrapRequest{Prefix: "Demo"})
+	_, err = team.Bootstrap(api.TeamBootstrapRequest{Prefix: "Demo"})
 	if !errors.Is(err, api.ErrTeamValidation) {
 		t.Fatalf("want model selection error, got %v", err)
 	}

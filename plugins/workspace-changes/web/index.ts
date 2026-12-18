@@ -10,10 +10,6 @@ const widget = {
 
 export function register(registry: FeatureRegistry) {
   registry.registerConversationWidget('toolbar', {
-    ...widget, id: 'workspace-changes', order: 10, surfaces: ['solo', 'run-detail', 'clarify'],
-  })
-  // The latest completed Solo turn's changes sit above the composer.
-  registry.registerConversationWidget('composer', {
-    ...widget, id: 'workspace-turn-changes', order: 10, surfaces: ['solo'],
+    ...widget, id: 'workspace-changes', order: 10, surfaces: ['solo'],
   })
 }

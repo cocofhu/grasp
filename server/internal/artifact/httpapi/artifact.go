@@ -20,18 +20,13 @@ const artifactGroupingRun = "run"
 
 type artifactRoutes struct{ transport.Config }
 
-// ListArtifacts pages artifacts across the workspace;
-// workflowId narrows to one workflow, session=1 to workflow-less artifacts.
+// ListArtifacts pages only the requesting user's conversations.
 func (h *artifactRoutes) ListArtifacts(c *gin.Context) {
-	f := api.Filter{
-		WorkflowID: c.Query("workflowId"),
-		Session:    c.Query("session") == "1",
-		Q:          c.Query("q"),
-	}
-	if f.Session && f.WorkflowID != "" {
-		h.WriteError(c, apperr.New(http.StatusBadRequest, apperr.ArtifactFilterConflict, "workflowId and session are mutually exclusive", nil))
+	user, ok := h.User(c)
+	if !ok {
 		return
 	}
+	f := api.Filter{UserID: user, SessionID: c.Query("sessionId"), Q: c.Query("q")}
 	page, size, ok := h.Page(c)
 	if !ok {
 		return
@@ -45,15 +40,18 @@ func (h *artifactRoutes) ListArtifacts(c *gin.Context) {
 	c.JSON(http.StatusOK, h.Envelope(arts, int(total), page, size))
 }
 
-// ArtifactTree returns per-workflow artifact counts for the
-// Artifacts page sidebar.
-func (h *artifactRoutes) ArtifactTree(c *gin.Context) {
-	tree, err := h.Artifacts().Tree(c.Request.Context())
-	if err != nil {
-		h.WriteError(c, err)
+// authorize checks every artifact, including stream and revision requests,
+// without loading its content.
+func (h *artifactRoutes) authorize(c *gin.Context) {
+	user, ok := h.User(c)
+	if !ok {
+		c.Abort()
 		return
 	}
-	c.JSON(http.StatusOK, tree)
+	if !h.Artifacts().Owned(c.Request.Context(), c.Param("id"), user) {
+		h.WriteError(c, h.ArtifactNotFound)
+		c.Abort()
+	}
 }
 
 // ArtifactContent returns a single artifact's full record including its
@@ -72,7 +70,7 @@ func (h *artifactRoutes) ArtifactContent(c *gin.Context) {
 	}
 	etag := artifactETag(content, a.SizeBytes, a.UpdatedAt)
 	out := gin.H{
-		"id": a.ID, "runId": a.RunID, "nodeId": a.NodeID, "workflowId": a.WorkflowID, "workflowName": a.WorkflowName,
+		"id": a.ID, "runId": a.RunID, "nodeId": a.NodeID, "sessionId": a.SessionID,
 		"name": a.Name, "kind": a.Kind, "sizeBytes": a.SizeBytes,
 		"mimeType": a.MimeType, "sha256": a.SHA256,
 		"createdAt": a.CreatedAt, "content": content, "etag": etag,
@@ -141,19 +139,19 @@ func (h *artifactRoutes) DownloadArtifact(c *gin.Context) {
 // preview types are inline; active documents use the existing isolated preview.
 func (h *artifactRoutes) ArtifactRaw(c *gin.Context) { h.ServeFile(c, false) }
 
-func (h *artifactRoutes) RunArtifacts(c *gin.Context) {
-	c.JSON(http.StatusOK, h.Artifacts().ByRun(c.Request.Context(), c.Param("id")))
+func (h *artifactRoutes) SessionArtifacts(c *gin.Context) {
+	id := c.Param("id")
+	if _, _, ok := h.Session(c, id); !ok {
+		return
+	}
+	c.JSON(http.StatusOK, h.Artifacts().BySession(c.Request.Context(), id))
 }
 
-// DeleteArtifact hard-deletes one artifact by id. Success is 204 No Content
-// (no body). Missing id → 404; owning run not terminal → 409.
 func (h *artifactRoutes) DeleteArtifact(c *gin.Context) {
 	if err := h.Artifacts().DeleteByID(c.Request.Context(), c.Param("id")); err != nil {
 		switch {
 		case errors.Is(err, artifact.ErrNotFound):
 			h.WriteError(c, h.ArtifactNotFound)
-		case errors.Is(err, artifact.ErrRunNotTerminal):
-			h.WriteErrorStatus(c, http.StatusConflict, err)
 		default:
 			h.WriteError(c, err)
 		}

@@ -1,0 +1,151 @@
+/folders:
+  get:
+    operationId: listFolders
+    tags: [folders]
+    summary: List the signed-in account’s folders and workspaces
+    security: [{WorkspaceSession: []}]
+    responses:
+      '200':
+        description: Folders including the personal space. Listing does not start a sandbox.
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [folders]
+              properties:
+                folders:
+                  type: array
+                  items: {$ref: '#/components/schemas/Folder'}
+      '401': {$ref: '#/components/responses/FolderFailure'}
+      '500': {$ref: '#/components/responses/FolderFailure'}
+      '503': {$ref: '#/components/responses/FolderFailure'}
+  post:
+    operationId: createFolder
+    tags: [folders]
+    summary: Create a folder and its default workspace
+    security: [{WorkspaceSession: []}]
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/FolderInput'}
+    responses:
+      '200':
+        description: A new folder or the original result for the same request ID.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Folder'}
+      '400': {$ref: '#/components/responses/FolderFailure'}
+      '401': {$ref: '#/components/responses/FolderFailure'}
+      '403': {$ref: '#/components/responses/FolderFailure'}
+      '404': {$ref: '#/components/responses/FolderFailure'}
+      '409': {$ref: '#/components/responses/FolderFailure'}
+      '500': {$ref: '#/components/responses/FolderFailure'}
+      '503': {$ref: '#/components/responses/FolderFailure'}
+/folders/{folderId}/spaces:
+  parameters:
+    - {name: folderId, in: path, required: true, schema: {type: string, format: uuid}}
+  post:
+    operationId: createSpace
+    tags: [folders]
+    summary: Prepare one child workspace without sending an Agent task
+    security: [{WorkspaceSession: []}]
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/TaskSpaceInput'}
+    responses:
+      '200':
+        description: Per-repository results. Inspect ready before opening a session.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/TaskSpace'}
+      '400': {$ref: '#/components/responses/FolderFailure'}
+      '401': {$ref: '#/components/responses/FolderFailure'}
+      '403': {$ref: '#/components/responses/FolderFailure'}
+      '404': {$ref: '#/components/responses/FolderFailure'}
+      '409': {$ref: '#/components/responses/FolderFailure'}
+      '500': {$ref: '#/components/responses/FolderFailure'}
+      '503': {$ref: '#/components/responses/FolderFailure'}
+/folders/{folderId}/spaces/{spaceId}/retry:
+  parameters:
+    - {name: folderId, in: path, required: true, schema: {type: string, format: uuid}}
+    - {name: spaceId, in: path, required: true, schema: {type: string, format: uuid}}
+  post:
+    operationId: retrySpace
+    tags: [folders]
+    summary: Retry only failed checkouts in this child workspace
+    security: [{WorkspaceSession: []}]
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/TaskSpaceRetryInput'}
+    responses:
+      '200':
+        description: Updated readiness and previously prepared checkouts.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/TaskSpace'}
+      '400': {$ref: '#/components/responses/FolderFailure'}
+      '401': {$ref: '#/components/responses/FolderFailure'}
+      '403': {$ref: '#/components/responses/FolderFailure'}
+      '404': {$ref: '#/components/responses/FolderFailure'}
+      '409': {$ref: '#/components/responses/FolderFailure'}
+      '500': {$ref: '#/components/responses/FolderFailure'}
+      '503': {$ref: '#/components/responses/FolderFailure'}
+/folders/{folderId}/spaces/{spaceId}/review:
+  parameters:
+    - {name: folderId, in: path, required: true, schema: {type: string, format: uuid}}
+    - {name: spaceId, in: path, required: true, schema: {type: string, format: uuid}}
+  post:
+    operationId: reviewSpace
+    tags: [folders]
+    summary: Compare a selected repository against another workspace in this folder
+    security: [{WorkspaceSession: []}]
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/SpaceReviewInput'}
+    responses:
+      '200':
+        description: Diff and the source and target identities required for merge.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SpaceReview'}
+      '400': {$ref: '#/components/responses/FolderFailure'}
+      '401': {$ref: '#/components/responses/FolderFailure'}
+      '403': {$ref: '#/components/responses/FolderFailure'}
+      '404': {$ref: '#/components/responses/FolderFailure'}
+      '409': {$ref: '#/components/responses/FolderFailure'}
+      '500': {$ref: '#/components/responses/FolderFailure'}
+      '503': {$ref: '#/components/responses/FolderFailure'}
+/folders/{folderId}/spaces/{spaceId}/merge:
+  parameters:
+    - {name: folderId, in: path, required: true, schema: {type: string, format: uuid}}
+    - {name: spaceId, in: path, required: true, schema: {type: string, format: uuid}}
+  post:
+    operationId: mergeSpace
+    tags: [folders]
+    summary: Merge exactly one reviewed repository into its chosen target
+    security: [{WorkspaceSession: []}]
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/SpaceMergeInput'}
+    responses:
+      '200':
+        description: The result of a clean merge or a conflict preserved for manual resolution.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SpaceMergeResult'}
+      '400': {$ref: '#/components/responses/FolderFailure'}
+      '401': {$ref: '#/components/responses/FolderFailure'}
+      '403': {$ref: '#/components/responses/FolderFailure'}
+      '404': {$ref: '#/components/responses/FolderFailure'}
+      '409': {$ref: '#/components/responses/FolderFailure'}
+      '500': {$ref: '#/components/responses/FolderFailure'}
+      '503': {$ref: '#/components/responses/FolderFailure'}

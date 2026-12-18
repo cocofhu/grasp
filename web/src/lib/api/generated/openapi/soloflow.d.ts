@@ -264,7 +264,7 @@ export interface paths {
         put?: never;
         /**
          * Submit a turn to the Solo worker
-         * @description The worker preserves the turn after the submitting request returns. A running automatic workflow step accepts supplementary input without granting completion permission. Set steer to try delivering the turn into the running conversation now.
+         * @description The worker preserves the turn after the submitting request returns. Set steer to try delivering the turn into the running conversation now.
          */
         post: operations["startSoloTurn"];
         delete?: never;
@@ -284,7 +284,7 @@ export interface paths {
         put?: never;
         /**
          * Stop the active turn
-         * @description Workflow sessions preserve queued messages. Personal Solo sessions clear the waiting queue.
+         * @description Cancel only this session and clear its waiting queue.
          */
         post: operations["cancelSoloTurn"];
         delete?: never;
@@ -338,6 +338,86 @@ export interface paths {
         put?: never;
         /** Steer a waiting Solo turn into the active worker */
         post: operations["steerSoloQueuedTurn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/solo/sessions/{id}/receipts/{clientMessageId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                clientMessageId: string;
+            };
+            cookie?: never;
+        };
+        /** Check delivery before retrying. Keep the draft when delivery is unknown. */
+        get: operations["getSessionReceipt"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/solo/sessions/{id}/proposals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** List proposals for this conversation */
+        get: operations["listSessionProposals"];
+        put?: never;
+        /** Request preparation without executing an Agent */
+        post: operations["createSessionProposal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/solo/sessions/{id}/proposals/{proposalId}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                proposalId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Prepare a workspace or open an empty session. Sending requires a separate action. */
+        post: operations["confirmSessionProposal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/solo/sessions/{id}/proposals/{proposalId}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                proposalId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel an unclaimed proposal */
+        post: operations["cancelSessionProposal"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1223,10 +1303,7 @@ export interface operations {
     startSoloTurn: {
         parameters: {
             query?: never;
-            header?: {
-                /** @description Reject the request if the workflow has moved to another visit. */
-                "X-Workflow-Visit"?: string;
-            };
+            header?: never;
             path: {
                 /** @description The owned Solo session. */
                 id: components["parameters"]["SoloQueueSessionID"];
@@ -1283,12 +1360,7 @@ export interface operations {
     cancelSoloTurn: {
         parameters: {
             query?: never;
-            header?: {
-                /** @description Reject the request if the workflow has moved to another visit. */
-                "X-Workflow-Visit"?: string;
-                /** @description Stop only this active workflow delivery, identified by the userMsgId from the stream. */
-                "X-Workflow-Turn"?: string;
-            };
+            header?: never;
             path: {
                 /** @description The owned Solo session. */
                 id: components["parameters"]["SoloQueueSessionID"];
@@ -1317,7 +1389,7 @@ export interface operations {
                     "application/json": components["schemas"]["ArtifactError"];
                 };
             };
-            /** @description The workflow visit or target turn is no longer current. */
+            /** @description The target turn is no longer current. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -1476,6 +1548,132 @@ export interface operations {
                 };
             };
             503: components["responses"]["SoloQueueUnavailable"];
+        };
+    };
+    getSessionReceipt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                clientMessageId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current persisted state */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionReceipt"];
+                };
+            };
+            default: components["responses"]["FolderFailure"];
+        };
+    };
+    listSessionProposals: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current persisted state */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionProposal"][];
+                };
+            };
+            default: components["responses"]["FolderFailure"];
+        };
+    };
+    createSessionProposal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProposalInput"];
+            };
+        };
+        responses: {
+            /** @description Current persisted state */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionProposal"];
+                };
+            };
+            default: components["responses"]["FolderFailure"];
+        };
+    };
+    confirmSessionProposal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                proposalId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProposalEdits"];
+            };
+        };
+        responses: {
+            /** @description Current persisted state */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionProposal"];
+                };
+            };
+            default: components["responses"]["FolderFailure"];
+        };
+    };
+    cancelSessionProposal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                proposalId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current persisted state */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionProposal"];
+                };
+            };
+            default: components["responses"]["FolderFailure"];
         };
     };
 }

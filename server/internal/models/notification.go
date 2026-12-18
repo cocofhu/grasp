@@ -3,12 +3,12 @@ package models
 import "time"
 
 // NotificationRead records that a user has marked one terminal run as read.
-// Table: notification_reads. One row per (username, run_id); insert-ignore.
+// Table: notification_reads. One row per (username, session_id); insert-ignore.
 type NotificationRead struct {
-	ID       uint      `gorm:"primaryKey" json:"-"`
-	Username string    `gorm:"size:191;not null;uniqueIndex:idx_notif_read_user_run" json:"username"`
-	RunID    string    `gorm:"size:191;not null;uniqueIndex:idx_notif_read_user_run" json:"runId"`
-	ReadAt   time.Time `json:"readAt"`
+	ID        uint      `gorm:"primaryKey" json:"-"`
+	Username  string    `gorm:"size:191;not null;uniqueIndex:idx_notif_read_user_session" json:"username"`
+	SessionID string    `gorm:"size:191;not null;uniqueIndex:idx_notif_read_user_session" json:"sessionId"`
+	ReadAt    time.Time `json:"readAt"`
 }
 
 func (NotificationRead) TableName() string {

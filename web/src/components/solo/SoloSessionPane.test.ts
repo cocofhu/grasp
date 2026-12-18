@@ -2,7 +2,9 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { computed, ref } from 'vue'
 import { createI18n } from 'vue-i18n'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { discardDrafts } from '@/lib/solo/sessionDrafts'
+beforeEach(discardDrafts)
 import type { SoloTurn } from '@/lib/solo/acpTurn'
 import { turnsFromMessages } from '@/lib/solo/acpTurn'
 import type { SoloResources } from '@/lib/api/apiTypes'
@@ -179,6 +181,7 @@ describe('SoloSessionPane', () => {
     try {
       await flushPromises()
       expect(toolbarIds()).toEqual([
+        'conversation-options-trigger',
         'workspace-changes',
         'sandbox-info-toggle',
         'conversation-resource-toggle',
@@ -187,6 +190,7 @@ describe('SoloSessionPane', () => {
       sessionState.value = { ...sessionState.value, repos: [] }
       await flushPromises()
       expect(toolbarIds()).toEqual([
+        'conversation-options-trigger',
         'sandbox-info-toggle',
         'conversation-resource-toggle',
         'conversation-panel-toggle',
@@ -738,7 +742,7 @@ describe('SoloSessionPane', () => {
     await flushPromises()
     expect(wrapper.find('[data-testid="solo-stop-modal"]').exists()).toBe(false)
     await wrapper.get('[data-testid="solo-stop-sandbox"]').trigger('click')
-    expect(wrapper.text()).toContain('保存失败会保留原沙箱')
+    expect(wrapper.text()).toContain(pages.pages.solo.stop.body)
     await wrapper.get('[data-testid="solo-stop-confirm"]').trigger('click')
     await flushPromises()
     expect(box.stop).toHaveBeenCalledTimes(1)

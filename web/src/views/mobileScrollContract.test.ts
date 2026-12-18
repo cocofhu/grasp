@@ -36,8 +36,8 @@ describe('mobile scroll contract — list A (plan g1 / g3.1)', () => {
 
   it('DashboardView: always h-full + content overflow-y-auto (g1.4)', () => {
     const src = read('DashboardView.vue')
-    expect(src).toMatch(/data-testid="dashboard-view"[^>]*h-full min-h-0/)
-    expect(src).toMatch(/home-shell__content[^>]*overflow-y-auto/)
+    expect(src).toMatch(/fd-home scroll-area/)
+    expect(src).toMatch(/overflow-y:\s*auto/)
   })
 })
 
@@ -56,7 +56,6 @@ describe('mobile scroll contract — shell single-exit lock (plan g3.2)', () => 
   })
 
   it('sampling fill pages still declare internal overflow-y-auto', () => {
-    expect(read('RunListView.vue')).toMatch(/overflow-y-auto/)
     expect(read('NotificationsView.vue')).toMatch(/min-h-0 flex-1 overflow-y-auto/)
     // The artifact canvas delegates independent scrolling to its file and
     // preview panes; the view must keep both height-constrained.

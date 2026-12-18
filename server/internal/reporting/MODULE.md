@@ -15,7 +15,7 @@ defaults, and Tokenledger supplies usage and accounting.
 event and pricing routes. The HTTP layer supplies the admin check for pricing
 writes and the count of busy waiting runs from the active workflow visits.
 
-The dashboard reads running workflows, queued workflows and active Solo
+The dashboard reads running workflows, queued active Solo
 sessions in that order before it reads usage. Its constructor specifies
 whether the caller needs token totals. The authenticated Solo task endpoint
 keeps its ownership check before Reporting starts the existing read-only
@@ -38,10 +38,8 @@ Reporting provides dashboard, usage, and pricing views to authenticated handlers
 ## Allowed dependencies
 
 <!-- BEGIN GENERATED: allowed dependencies -->
-- `run`
 - `solo`
 - `tokenledger`
-- `workflow`
 - `workspace`
 <!-- END GENERATED: allowed dependencies -->
 

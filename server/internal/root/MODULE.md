@@ -27,21 +27,19 @@ None.
 - `browser`
 - `codexlogin`
 - `credential`
-- `engine`
+- `folders`
 - `history`
 - `http`
 - `identity`
 - `lifecycle`
 - `mcp`
 - `modelconfig`
-- `nodereg`
 - `notification`
 - `onboarding`
 - `preview`
 - `project`
 - `reference`
 - `reporting`
-- `run`
 - `runtime`
 - `sandbox`
 - `sandboxops`
@@ -50,7 +48,6 @@ None.
 - `soloflow`
 - `sshgateway`
 - `tokenledger`
-- `workflow`
 - `workspace`
 - `workspacechanges`
 <!-- END GENERATED: allowed dependencies -->

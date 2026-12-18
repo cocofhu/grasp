@@ -29,7 +29,7 @@ func (h *Handlers) SandboxInject(c *gin.Context) {
 // Streamable-HTTP: POST carries JSON-RPC, GET streams server notifications,
 // and DELETE terminates only the identified MCP session.
 func (h *Handlers) MCPRPC(c *gin.Context) {
-	runID := c.Param("runId")
+	runID := mcpSessionParam(c)
 	token := bearer(c.GetHeader("Authorization"))
 	if h.MCP == nil {
 		writeError(c, apperr.New(http.StatusUnauthorized, apperr.AuthenticationRequired, "unauthorized", nil))
@@ -67,9 +67,9 @@ func (h *Handlers) Health(c *gin.Context) {
 		c.JSON(http.StatusServiceUnavailable, response)
 		return
 	}
-	if h.Runs != nil {
+	if h.Ping != nil {
 		ctx, cancel := context.WithTimeout(c.Request.Context(), 2*time.Second)
-		err := h.Runs.Ping(ctx)
+		err := h.Ping(ctx)
 		cancel()
 		if err != nil {
 			_ = c.Error(err)
@@ -90,4 +90,11 @@ func (h *Handlers) Health(c *gin.Context) {
 // Live is the liveness probe: always 200 while the process is up.
 func (h *Handlers) Live(c *gin.Context) {
 	c.JSON(http.StatusOK, serverProbeResponse{Status: models.ServerProbeStatusAlive})
+}
+
+func mcpSessionParam(c *gin.Context) string {
+	if id := c.Param("sessionId"); id != "" {
+		return id
+	}
+	return c.Param("runId")
 }

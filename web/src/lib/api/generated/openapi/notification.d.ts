@@ -14,7 +14,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List terminal-run notifications for the signed-in account
+         * List session notifications for the signed-in account
          * @description First access establishes the account baseline. Counts describe the full inbox independently of the selected filter and page.
          */
         get: operations["listNotifications"];
@@ -35,7 +35,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Mark one run as read for the signed-in account */
+        /** Mark one session as read for the signed-in account */
         post: operations["markNotificationRead"];
         delete?: never;
         options?: never;
@@ -52,7 +52,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Mark all unread terminal runs as read for the signed-in account */
+        /** Mark all unread terminal sessions as read for the signed-in account */
         post: operations["markAllNotificationsRead"];
         delete?: never;
         options?: never;
@@ -78,7 +78,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description A page of completed and failed runs with account-specific read state. */
+            /** @description A page of completed and failed sessions with account-specific read state. */
             200: {
                 headers: {
                     [name: string]: unknown;

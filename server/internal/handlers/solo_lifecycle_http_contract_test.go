@@ -8,17 +8,15 @@ import (
 	"time"
 
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
-	solosession "github.com/cocofhu/grasp/internal/soloflow/session"
 
 	"github.com/cocofhu/grasp/internal/modelconfig/modelconfigtest"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/project"
 )
 
 func TestM4SoloLifecycleHTTPContract(t *testing.T) {
 	hn := newHarness(t)
-	hn.h.Solo = solosession.NewSoloService(hn.db, hn.sandboxService(), hn.h.Agents, project.New(hn.db, nil, nil))
+
 	hn.h.Preview = newPreviewFixture(hn.db, hn.mgr)
 	stamp := time.Date(2025, time.January, 3, 1, 2, 3, 0, time.UTC)
 	config := modelconfigtest.Configuration{
@@ -31,14 +29,15 @@ func TestM4SoloLifecycleHTTPContract(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
+	folder := "folder-with-model"
 	sandbox := models.Sandbox{
-		Name: "m4-solo-lifecycle", RunID: "m4-solo-lifecycle-run", ThreadID: "with-model",
+		Name: "m4-solo-lifecycle", FolderID: &folder, FolderOwner: "admin",
 		Profile: "M4Solo", Purpose: models.SandboxPurposeSolo, Status: models.SandboxStatusRunning, CreatedAt: stamp, UpdatedAt: stamp,
 	}
 	seedM4HTTPRows(t, hn, &sandbox)
 	hn.fg.Seed(sandbox.Name)
 	session := models.SoloSession{
-		ID: sandbox.ThreadID, UserID: "admin", Title: "Retain next-session choice", AgentName: "M4Solo", AgentLanguage: "en",
+		ID: "with-model", FolderID: folder, SpaceID: "root", ChatID: "fixture-chat", UserID: "admin", Title: "Retain next-session choice", AgentName: "M4Solo", AgentLanguage: "en",
 		SandboxID: sandbox.ID, Status: models.SoloStatusRunning, CreatedAt: stamp, UpdatedAt: stamp,
 		CurrentModelSet: true, CurrentModelID: "gpt-6-astra", CurrentReasoningEffort: "high",
 		AppliedConfigurationID: config.ID, AppliedModelSet: true, AppliedModelID: "gpt-6-astra", AppliedReasoningEffort: "high",
@@ -52,7 +51,9 @@ func TestM4SoloLifecycleHTTPContract(t *testing.T) {
 	base := "/api/solo/sessions/"
 	contract.request("restart_active", http.MethodPost, base+"no-resident/restart", nil, http.StatusConflict)
 	contract.request("restart_agent_missing", http.MethodPost, base+"stopped/restart", nil, http.StatusBadRequest)
-	contract.request("stop_without_backup", http.MethodPost, base+"no-resident/stop", nil, http.StatusServiceUnavailable)
+	stop := contract.request("stop_without_sandbox", http.MethodPost, base+"no-resident/stop", nil, http.StatusOK).(map[string]any)
+	delete(stop, "updatedAt")
+	delete(stop, "lastActiveAt")
 	contract.request("resume_agent_missing", http.MethodPost, base+"stopped/resume", nil, http.StatusBadRequest)
 	contract.request("resume_obsolete_option", http.MethodPost, base+"stopped/resume", map[string]any{"backupId": 12}, http.StatusBadRequest)
 	contract.request("wake_without_resident", http.MethodPost, base+"no-resident/wake", nil, http.StatusConflict)
@@ -80,14 +81,16 @@ func TestM4SoloLifecycleHTTPContract(t *testing.T) {
 	}
 	m4HTTPRequestTime(t, closed, "closedAt", *stopped.ClosedAt, closeBefore, closeAfter)
 	m4HTTPRequestTime(t, closed, "updatedAt", stopped.UpdatedAt, closeBefore, closeAfter)
+	m4HTTPRequestTime(t, closed, "lastActiveAt", *stopped.LastActiveAt, closeBefore, closeAfter)
 	closedAgain := contract.request("close_idempotent", http.MethodPost, base+"stopped/close", nil, http.StatusOK)
 	m4HTTPRequestTime(t, closedAgain, "closedAt", *stopped.ClosedAt, closeBefore, closeAfter)
 	m4HTTPRequestTime(t, closedAgain, "updatedAt", stopped.UpdatedAt, closeBefore, closeAfter)
+	m4HTTPRequestTime(t, closedAgain, "lastActiveAt", *stopped.LastActiveAt, closeBefore, closeAfter)
 	contract.request("stop_closed", http.MethodPost, base+"stopped/stop", nil, http.StatusConflict)
 
 	model := base + session.ID + "/model"
-	embed := "/embed-api/solo/" + sandbox.RunID + "/model"
-	valid := m4SoloQueueBearer(t, hn, sandbox.RunID, session.UserID)
+	embed := "/embed-api/solo/" + session.ID + "/model"
+	valid := m4SoloQueueBearer(t, hn, session.ID, session.UserID)
 	contract.request("model_malformed", http.MethodPost, model, "bad body", http.StatusBadRequest)
 	contract.record("embed_model_anonymous", hn.doEmbed(http.MethodPost, embed, map[string]any{}, nil), http.StatusUnauthorized)
 	contract.record("embed_model_invalid_effort", hn.doEmbed(http.MethodPost, embed, map[string]any{"reasoningEffort": "invalid"}, valid), http.StatusBadRequest)

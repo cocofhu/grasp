@@ -223,13 +223,10 @@ func TestDataPlanePathsCarrySandboxToken(t *testing.T) {
 	if err := sb.WriteFile(context.Background(), "a.txt", []byte("x")); err != nil {
 		t.Fatal(err)
 	}
-	if err := (&Manager{}).Reprime(context.Background(), sb, Spec{}, nil); err != nil {
-		t.Fatal(err)
-	}
 	mu.Lock()
 	defer mu.Unlock()
 	if !containsString(seen, token) {
-		t.Fatal("file, exec, or reprime dial omitted the sandbox token")
+		t.Fatal("file or exec dial omitted the sandbox token")
 	}
 	for _, p := range seen {
 		if p != "" && p != token {

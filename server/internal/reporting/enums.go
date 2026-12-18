@@ -28,26 +28,15 @@ const (
 	TokenStatsBucketUnset TokenStatsBucket = ""
 )
 
-// TokenStatsKind identifies a workflow rank row or its aggregate remainder.
-//
-//grasp:enum
-type TokenStatsKind string
-
-const (
-	TokenStatsKindWorkflow TokenStatsKind = "workflow"
-	TokenStatsKindOther    TokenStatsKind = "other"
-)
-
 // GlobalTokenStatsSource filters aggregate token statistics by source.
 //
 //grasp:enum
 type GlobalTokenStatsSource string
 
 const (
-	GlobalTokenStatsSourceAll      GlobalTokenStatsSource = "all"
-	GlobalTokenStatsSourceWorkflow GlobalTokenStatsSource = "workflow"
-	GlobalTokenStatsSourceSolo     GlobalTokenStatsSource = "solo"
-	GlobalTokenStatsSourceUnset    GlobalTokenStatsSource = ""
+	GlobalTokenStatsSourceAll   GlobalTokenStatsSource = "all"
+	GlobalTokenStatsSourceSolo  GlobalTokenStatsSource = "solo"
+	GlobalTokenStatsSourceUnset GlobalTokenStatsSource = ""
 )
 
 // tokenUsageOrder selects the ordering of token usage events.

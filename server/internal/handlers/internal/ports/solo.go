@@ -4,7 +4,6 @@ import (
 	"context"
 
 	"github.com/cocofhu/grasp/internal/chatsession"
-	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	projectapi "github.com/cocofhu/grasp/internal/project/api"
 	referenceapi "github.com/cocofhu/grasp/internal/reference/api"
@@ -19,12 +18,20 @@ import (
 type Solo interface {
 	SoloSessions
 	SoloResidents
-	SoloIdlePolicy
+	SoloProposals
 	SoloTranscript
 	SoloTurnQueue
 	SoloPreview
 	SoloModels
 	SoloReferences
+}
+
+// SoloProposals records explicit workspace and handoff decisions.
+type SoloProposals interface {
+	ListProposals(context.Context, string, string) ([]session.Proposal, error)
+	Propose(context.Context, string, string, session.ProposalInput) (session.Proposal, error)
+	ConfirmProposal(context.Context, string, string, string, session.ProposalEdits) (session.Proposal, error)
+	CancelProposal(context.Context, string, string, string) (session.Proposal, error)
 }
 
 // SoloSessions manages owned Solo sessions and their metadata.
@@ -39,14 +46,9 @@ type SoloSessions interface {
 	SessionRecord(id string, user string) (soloapi.SessionRecord, error)
 }
 
-// SoloIdlePolicy reads and updates the idle policy of session sandboxes.
-type SoloIdlePolicy interface {
-	WorkflowKeepAlive(ctx context.Context, sessions map[string]string) (map[string]bool, error)
-	SetKeepAlive(ctx context.Context, id string, user string, on bool) (*session.SoloSessionView, error)
-}
-
 // SoloResidents controls and observes the sandbox used by a session.
 type SoloResidents interface {
+	SetKeepAlive(ctx context.Context, id string, user string, on bool) (*session.SoloSessionView, error)
 	Close(ctx context.Context, id string, user string) (*session.SoloSessionView, error)
 	Restart(ctx context.Context, id string, user string) (*session.SoloSessionView, error)
 	Resume(ctx context.Context, id string, user string) (*session.SoloSessionView, error)
@@ -68,6 +70,7 @@ type SoloTranscript interface {
 
 // SoloTurnQueue submits and controls the owner’s queued turns.
 type SoloTurnQueue interface {
+	MessageReceipt(context.Context, string, string, string) (soloflowapi.Receipt, error)
 	Cancel(id string, user string) error
 	QueueTurn(id, user string, input session.SoloTurnInput) (soloflowapi.TurnWaiting, error)
 	RemoveQueued(id string, user string, turnID string) error
@@ -95,8 +98,6 @@ type SoloModels interface {
 
 // SoloReferences resolves references for a Solo turn.
 type SoloReferences interface {
-	PrepareScopedReferences(ctx context.Context, scope referenceapi.Scope, inputs []session.ReferenceInput) ([]models.MessageReference, error)
-	RenderReferenceBlock(l lang.Tag, refs []models.MessageReference) string
 	SessionReferenceScope(id string, user string) (referenceapi.Scope, error)
 	LaunchReferenceScope(user string, agentName string, projectIDs []string) (referenceapi.Scope, error)
 }

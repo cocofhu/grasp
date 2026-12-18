@@ -25,11 +25,6 @@ func (s *Service) AttachResident(ctx context.Context, id uint) (*sandbox.Sandbox
 	return s.soloHandle(ctx, id)
 }
 
-// RestartSoloAgent restarts the coding session within its current resident.
-func (s *Service) RestartSoloAgent(ctx context.Context, id uint) error {
-	return s.restartSoloAgent(ctx, id)
-}
-
 func (s *Service) WorkspaceCaptureBinder() workspacechanges.BindCapture {
 	return s.changes
 }
@@ -42,18 +37,10 @@ func (s *Service) ProjectCommitLookup() func(id string) (name, email, credential
 	return s.project
 }
 
-func (s *Service) SoloAskNamespace(id uint) string {
-	if s.soloScope == nil || id == 0 {
-		return ""
-	}
-	row, err := s.Get(id)
-	if err != nil {
-		return ""
-	}
-	return row.RunID
-}
-
 func (s *Service) TakeSandboxAsks(runID string) ([]models.ReactQuestion, []models.ReactForm) {
+	if s.soloScope == nil {
+		return nil, nil
+	}
 	return s.soloScope.TakeSoloAsks(runID)
 }
 

@@ -5,8 +5,6 @@ import (
 
 	artifactapi "github.com/cocofhu/grasp/internal/artifact/api"
 	"github.com/cocofhu/grasp/internal/database"
-	"github.com/cocofhu/grasp/internal/run"
-	runapi "github.com/cocofhu/grasp/internal/run/api"
 	"github.com/cocofhu/grasp/internal/solo"
 	soloapi "github.com/cocofhu/grasp/internal/solo/api"
 	"gorm.io/gorm"
@@ -14,13 +12,13 @@ import (
 
 // FileDelivery coordinates the receipt and its receiving conversation.
 type FileDelivery struct {
-	db   database.Handle
-	run  runapi.FileDeliveryFlags
+	db database.Handle
+
 	solo soloapi.FileDeliveryReplies
 }
 
 func NewFileDelivery(db *gorm.DB) *FileDelivery {
-	return &FileDelivery{db: database.NewHandle(db), run: run.NewFileDeliveryFlags(db), solo: solo.NewFileDeliveryReplies(db)}
+	return &FileDelivery{db: database.NewHandle(db), solo: solo.NewFileDeliveryReplies(db)}
 }
 
 func (s *FileDelivery) CommitDelivery(ctx context.Context, target artifactapi.DeliveryTarget, file artifactapi.Attachment, receipt artifactapi.DeliveryReceiptWriter) (bool, error) {
@@ -31,11 +29,6 @@ func (s *FileDelivery) CommitDelivery(ctx context.Context, target artifactapi.De
 		inserted, err = receipt.InsertDelivery(ctx)
 		if err != nil || !inserted {
 			return err
-		}
-		if target.StateRunID != 0 {
-			if err := s.run.MarkStateFileDelivery(ctx, target.StateRunID); err != nil {
-				return err
-			}
 		}
 		return s.solo.AppendDeliveryToReply(ctx, target.SessionID, target.TurnID, target.ContextID, file)
 	})

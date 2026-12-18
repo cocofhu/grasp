@@ -4,7 +4,6 @@ import (
 	"context"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/tokenledger"
 )
 
@@ -23,7 +22,6 @@ type PlatformStatusMetrics struct {
 	CumulativeTokens *int64                `json:"cumulativeTokens"`
 	TodayTokens      *int64                `json:"todayTokens"`
 	RunningCount     int64                 `json:"runningCount"`
-	QueuedCount      int64                 `json:"queuedCount"`
 	AsOf             time.Time             `json:"asOf"`
 	Timezone         string                `json:"timezone"`
 	Accounting       TokenAccountingStatus `json:"accounting"`
@@ -47,14 +45,6 @@ func (s *Dashboard) PlatformStatus(ctx context.Context, q PlatformStatusQuery) (
 		now = time.Now().UTC()
 	}
 	out := PlatformStatusMetrics{AsOf: now, Timezone: label}
-	out.RunningCount, err = s.runs.CountByStatus(ctx, models.RunStatusRunning)
-	if err != nil {
-		return PlatformStatusMetrics{}, err
-	}
-	out.QueuedCount, err = s.runs.CountByStatus(ctx, models.RunStatusQueued)
-	if err != nil {
-		return PlatformStatusMetrics{}, err
-	}
 	solos, err := s.solo.CountActiveForPlatform(ctx)
 	if err != nil {
 		return PlatformStatusMetrics{}, err

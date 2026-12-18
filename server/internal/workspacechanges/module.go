@@ -50,22 +50,10 @@ func (bind BindCapture) For(sb *sandbox.Sandbox) api.Capture {
 	return bind(sb)
 }
 
-// NewOwnerDeletion binds the workspace changes cleanup to its owning row lock.
-func NewOwnerDeletion(db *gorm.DB, lockOwner func(context.Context, string) error) api.OwnerDeleter {
-	return app.NewOwnerDeletion(db, lockOwner)
-}
-
-// Deletion binds the workspace changes API to the owner's existing transaction.
-func Deletion(tx *gorm.DB, lockOwner func(*gorm.DB, string) error) api.OwnerDeleter {
-	return app.Deletion(tx, lockOwner)
-}
-
-func RunScope(runID, workspace, nodeID string, iteration int, repos []models.SessionRepo) api.Scope {
-	return api.Scope{Kind: api.RunOwner, OwnerID: runID, Workspace: workspace, NodeID: nodeID, Iteration: iteration, Repos: repoRefs(repos)}
-}
-
-func SoloScope(sessionID string, generation int, repos []models.SessionRepo) api.Scope {
-	return api.Scope{Kind: api.SoloOwner, OwnerID: sessionID, Generation: generation, Repos: repoRefs(repos)}
+// SpaceScope identifies a physical checkout independently of a conversation
+// and of the current sandbox generation.
+func SpaceScope(spaceID, sessionID string, repos []models.SessionRepo) api.Scope {
+	return api.Scope{Kind: api.SpaceOwner, OwnerID: spaceID, SessionID: sessionID, Workspace: spaceID, Repos: repoRefs(repos)}
 }
 
 func repoRefs(repos []models.SessionRepo) []api.Repo {

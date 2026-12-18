@@ -2,7 +2,7 @@ import type { MessageReference, QueueSteerMark, SoloSession } from '@/lib/api/ap
 import type { ClarifyImage, ReactAnnotation } from '@/lib/shared/types'
 import type { SoloTurn } from './acpTurn'
 
-export type SoloQueueItem = { id: string; clientMessageId?: string; text: string; images: ClarifyImage[]; annotations?: ReactAnnotation[]; references?: MessageReference[]; local?: boolean; awaitingDispatch?: boolean; steer?: QueueSteerMark }
+export type SoloQueueItem = { id: string; clientMessageId?: string; text: string; images: ClarifyImage[]; annotations?: ReactAnnotation[]; references?: MessageReference[]; local?: boolean; steer?: QueueSteerMark }
 
 export type LocalSend = {
   localId: string
@@ -134,10 +134,8 @@ export function mergeQueue(current: SoloQueueItem[], sends: LocalSend[], { items
 // A terminal delivery or a verified absence can retire an acknowledged
 // placeholder after the corresponding history read. Never infer a withdrawal
 // from one page of history or from a missing key in a partial response.
-export function receiptResolved(row: SoloSession, key: string, workflow = false): boolean {
+export function receiptResolved(row: SoloSession, key: string): boolean {
   if (!row.turnStates) {
-    // A legacy Solo snapshot cannot see undispatched workflow replies.
-    if (workflow && (!row.workflowPendingIds || row.workflowPendingIds.includes(key))) return false
     return row.busy === false && row.waiting === 0
   }
   switch (row.turnStates[key]) {

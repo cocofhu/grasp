@@ -33,6 +33,7 @@ func chatRequestTimeout(ctx context.Context, method, host string, port int, pass
 		return nil, err
 	}
 	req.Header.Set("Accept", "application/json")
+	signChat(req.Header, password, method, path, body)
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}

@@ -16,7 +16,7 @@ E2B 驱动支持接入 E2B Cloud、自托管 E2B / Embed 以及腾讯云 Agent S
 - Linux amd64 宿主机，模板与宿主机架构保持一致。
 - Grasp 与沙箱网关**必须在同一台宿主机**共享网络（`network_mode: host`）。沙箱实例（guest）的 SSH、会话、IDE、CDP、noVNC 及应用端口均由网关映射为宿主机 `127.0.0.1` 端口，不能拆分至两台主机部署。
 - E2B API Key 与沙箱实例访问凭据仅保存在网关侧；浏览器仅通过 Grasp 的 `/preview/...` 访问预览。
-- 沙箱实例回连 Grasp 的入口仅应转发 `/mcp/`、`/sandbox-inject/` 与 `GET /embed-api/origin/<runID>`，切勿暴露 `/api/` 或完整 Web 界面；用户入口与沙箱回连入口建议分开配置。
+- 沙箱实例回连 Grasp 的入口仅应转发 `/mcp/`、`/sandbox-inject/` 与 `GET /embed-api/origin/<sessionId>`，切勿暴露 `/api/` 或完整 Web 界面；用户入口与沙箱回连入口建议分开配置。
 - 网关控制面仅监听 loopback，严禁将 E2B 管理端口、中继服务、CDP 或动态端口暴露至公网。
 
 ## 1. 从固定镜像构建模板 {#template}

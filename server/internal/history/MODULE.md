@@ -23,7 +23,6 @@ None.
 <!-- BEGIN GENERATED: allowed dependencies -->
 - `mcp`
 - `reference`
-- `run`
 - `sandbox`
 - `solo`
 <!-- END GENERATED: allowed dependencies -->

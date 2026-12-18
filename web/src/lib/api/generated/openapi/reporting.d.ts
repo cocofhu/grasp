@@ -95,20 +95,16 @@ export interface operations {
                 timezone?: components["parameters"]["TokenStatsTimezoneQuery"];
                 /** @description Timezone fallback in minutes east of UTC. */
                 utcOffsetMinutes?: components["parameters"]["TokenStatsOffsetQuery"];
-                /** @description Filter by workflow, solo, or all sources. */
+                /** @description Filter by solo or all sources. */
                 source?: components["parameters"]["TokenStatsSourceQuery"];
                 /** @description Filter by recorded status, such as ok, failed, or cancelled. */
                 status?: components["parameters"]["TokenStatsStatusQuery"];
-                /** @description Filter by production, interactive, or chat phase. */
+                /** @description Filter by chat phase. */
                 phase?: components["parameters"]["TokenStatsPhaseQuery"];
                 /** @description Filter by the effective model key. */
                 modelKey?: components["parameters"]["TokenStatsModelKeyQuery"];
-                /** @description Filter by workflow ID. */
-                workflowId?: components["parameters"]["TokenStatsWorkflowIDQuery"];
-                /** @description Filter by workflow node type. */
-                nodeType?: components["parameters"]["TokenStatsNodeTypeQuery"];
-                /** @description Filter by recorded run ID. */
-                runId?: components["parameters"]["TokenStatsRunIDQuery"];
+                /** @description Filter by chat session ID. */
+                sessionId?: components["parameters"]["TokenStatsSessionIDQuery"];
             };
             header?: never;
             path?: never;
@@ -147,20 +143,16 @@ export interface operations {
                 timezone?: components["parameters"]["TokenStatsTimezoneQuery"];
                 /** @description Timezone fallback in minutes east of UTC. */
                 utcOffsetMinutes?: components["parameters"]["TokenStatsOffsetQuery"];
-                /** @description Filter by workflow, solo, or all sources. */
+                /** @description Filter by solo or all sources. */
                 source?: components["parameters"]["TokenStatsSourceQuery"];
                 /** @description Filter by recorded status, such as ok, failed, or cancelled. */
                 status?: components["parameters"]["TokenStatsStatusQuery"];
-                /** @description Filter by production, interactive, or chat phase. */
+                /** @description Filter by chat phase. */
                 phase?: components["parameters"]["TokenStatsPhaseQuery"];
                 /** @description Filter by the effective model key. */
                 modelKey?: components["parameters"]["TokenStatsModelKeyQuery"];
-                /** @description Filter by workflow ID. */
-                workflowId?: components["parameters"]["TokenStatsWorkflowIDQuery"];
-                /** @description Filter by workflow node type. */
-                nodeType?: components["parameters"]["TokenStatsNodeTypeQuery"];
-                /** @description Filter by recorded run ID. */
-                runId?: components["parameters"]["TokenStatsRunIDQuery"];
+                /** @description Filter by chat session ID. */
+                sessionId?: components["parameters"]["TokenStatsSessionIDQuery"];
                 /** @description Invalid or nonpositive pages resolve to 1. */
                 page?: number;
                 /** @description Invalid or nonpositive sizes resolve to 50. Values above 200 are capped at 200. */

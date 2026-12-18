@@ -42,18 +42,9 @@
       "published": "已发布",
       "draft": "草稿"
     },
-    "priority": {
-      "label": "优先级",
-      "high": "高",
-      "normal": "普通",
-      "low": "低"
-    },
     "runTrigger": {
       "manual": "手动",
       "api": "API"
-    },
-    "statusFilter": {
-      "selectedCount": "已选 {n} 项"
     },
     "pagination": {
       "rangeSummary": "{from}–{to} / {total}",
@@ -97,7 +88,6 @@
       "viewRun": "查看运行",
       "stayOnPage": "留在当前页",
       "startRun": "开始运行",
-      "newWorkflow": "新建工作流",
       "newAgent": "新建 Agent",
       "cleanupIdle": "清理空闲",
       "console": "控制台",
@@ -126,7 +116,6 @@
       "cleaning": "清理中…"
     },
     "search": {
-      "workflowPlaceholder": "搜索工作流…",
       "optionPlaceholder": "搜索…",
       "useTypedValue": "使用「{value}」",
       "loadingOptions": "正在加载选项…"
@@ -142,7 +131,6 @@
     },
     "table": {
       "run": "运行",
-      "workflow": "工作流",
       "trigger": "触发",
       "start": "开始",
       "startTime": "开始时间",
@@ -163,10 +151,8 @@
       "permissionDeniedDesc": "你没有查看此资源的权限，可重试或联系管理员。"
     },
     "empty": {
-      "noWorkflows": "暂无工作流",
       "noRuns": "暂无运行记录",
       "noMatchingRuns": "无匹配运行记录",
-      "noMatchingWorkflows": "无匹配工作流",
       "noMatchingAgents": "无匹配 Agent",
       "noMatchingOptions": "无匹配项",
       "selectNode": "选择一个节点",
@@ -208,45 +194,6 @@
       "textOutput": "文本输出",
       "custom": "自定义 · {value}"
     },
-    "varTypes": {
-      "string": "文本",
-      "paragraph": "段落",
-      "number": "数字",
-      "bool": "布尔",
-      "select": "下拉"
-    },
-    "edgeKinds": {
-      "success": {
-        "label": "成功转移",
-        "desc": "节点成功后,guard 为真则走此边"
-      },
-      "failure": {
-        "label": "失败转移",
-        "desc": "节点失败(异常/契约未满足/CI 不过)时走此边"
-      },
-      "rollback": {
-        "label": "回滚转移",
-        "desc": "回到目标 checkpoint 重跑,恢复变量快照并注入错误"
-      }
-    },
-    "workflowFilter": {
-      "all": "全部工作流",
-      "noMatch": "无匹配工作流",
-      "loadFailed": "工作流列表加载失败"
-    },
-    "tagFilter": {
-      "label": "标签",
-      "searchPlaceholder": "搜索或输入标签，回车添加",
-      "selectedLabel": "已选（AND）",
-      "suggestionsLabel": "存量建议",
-      "selectedMark": "已选",
-      "noStock": "暂无存量标签，可输入后回车添加",
-      "noMatchHint": "无匹配建议，回车可将「{tag}」加入筛选（须合法）",
-      "tagInvalid": "标签仅允许字母、数字、_ - . /，支持中文",
-      "tagTooLong": "单个标签最多 {max} 个字符",
-      "removeTag": "移除标签 {tag}",
-      "loadFailed": "标签建议加载失败"
-    },
     "bool": {
       "yes": "是",
       "no": "否",
@@ -259,8 +206,6 @@
       "hoursAgo": "{n} 小时前",
       "daysAgo": "{n} 天前"
     },
-    "emptyParen": "(空)",
-    "iterationN": "第{n}次",
     "uploadFolder": "上传文件夹",
     "foldersOnly": "仅文件夹",
     "uploadTo": "→ {path}/",
@@ -269,7 +214,6 @@
       "imageCountFull": "{n}张图",
       "imageCountChip": "{n}图",
       "imageCountBadge": "{n} 张图",
-      "pinnedVersionTitle": "本次运行固化执行的工作流版本",
       "lines": "{n} 行",
       "chars": "{n} 字符"
     },
@@ -302,20 +246,10 @@
       "cannotDisplay": "无法显示",
       "attachmentUnavailable": "附件不可用"
     },
-    "repoChoices": {
-      "loading": "正在加载仓库…",
-      "empty": "还没有登记仓库。先到「设置 → 仓库」添加，并在那里配置凭据和提交身份。",
-      "deleted": "仓库已删除",
-      "defaultBranch": "默认分支",
-      "branch": "{name} 的分支",
-      "manage": "管理仓库"
-    },
     "agentLanguage": {
       "label": "Agent 语言",
-      "followAgents": "跟随各 Agent",
-      "agentHint": "平台给这个 Agent 的说明、工具描述和内置角色包使用这个语言。工作流设置了 Agent 语言时，以工作流为准。修改只影响之后启动的 Run 和 Solo 会话。",
+      "agentHint": "此语言用于新会话中的工具说明和内置角色。",
       "createHint": "决定平台给这个 Agent 的说明使用哪种语言，创建后可在 Agent 设置中修改。",
-      "workflowHint": "设置后，所有 Agent 节点都使用这个语言；选择「跟随各 Agent」时，每个节点使用自己 Agent 的语言。修改只影响之后启动的 Run。",
       "overridden": "这些 Agent 自己的语言不同，它们工作区里的文件仍是原来的语言：{agents}",
       "current": "Agent 语言：{language}"
     },
@@ -351,7 +285,7 @@
       "allConfigurations": "使用全部已启用配置",
       "allConfigurationsHint": "包含系统中所有已启用的模型配置，可跨工具切换；之后新增的配置也会自动加入。",
       "startupDefault": "默认使用的模型配置",
-      "startupDefaultHint": "新会话和工作流节点默认使用此配置中的工具和模型。",
+      "startupDefaultHint": "新会话默认使用此配置中的工具和模型。",
       "availableGroups": "允许切换的配置",
       "availableGroupsHint": "选择会话中可切换到的模型配置，可包含不同工具。",
       "scopeLabel": "允许切换的配置范围",

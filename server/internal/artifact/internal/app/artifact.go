@@ -3,7 +3,7 @@ package app
 import (
 	"context"
 	"errors"
-	"fmt"
+
 	"strings"
 	"time"
 
@@ -19,10 +19,7 @@ import (
 )
 
 // Sentinel errors for ArtifactService.DeleteByID (mapped by HTTP handlers).
-var (
-	ErrArtifactNotFound       = errors.New("artifact not found")
-	ErrArtifactRunNotTerminal = errors.New("cannot delete artifact: owning run has not ended")
-)
+var ErrArtifactNotFound = errors.New("artifact not found")
 
 // visibleArtifactName reports whether a stored name is a product callers may
 // list, search, or read. Historical feedback-ledger files stay in the table
@@ -43,19 +40,12 @@ func excludeHiddenArtifacts(db *gorm.DB, column string) *gorm.DB {
 type ArtifactService struct {
 	db           database.Handle
 	maxFileBytes int64
-	fileSave     api.FileSaveTransaction
+	LockSession  func(context.Context, string) error
 }
 
 // NewArtifactService builds the service.
 func NewArtifactService(db *gorm.DB) *ArtifactService {
 	return &ArtifactService{db: database.NewHandle(db), maxFileBytes: MaxArtifactFileBytes}
-}
-
-// NewArtifactServiceWithFileSave builds the store for sandbox file imports.
-func NewArtifactServiceWithFileSave(db *gorm.DB, fileSave api.FileSaveTransaction) *ArtifactService {
-	service := NewArtifactService(db)
-	service.fileSave = fileSave
-	return service
 }
 
 // SetFileSizeLimit is called during startup, before serving imports.
@@ -74,7 +64,7 @@ func (s *ArtifactService) Save(runID, nodeID, name, kind, content string) (strin
 func (s *ArtifactService) SaveWithContext(ctx context.Context, runID, nodeID, name, kind, content string) (string, error) {
 	var id string
 	err := s.db.For(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := lockArtifactNamespace(tx, runID); err != nil {
+		if err := s.lockArtifactNamespace(ctx, tx, runID); err != nil {
 			return err
 		}
 		writer := &ArtifactService{db: database.NewHandle(tx), maxFileBytes: s.maxFileBytes}
@@ -88,23 +78,27 @@ func (s *ArtifactService) SaveWithContext(ctx context.Context, runID, nodeID, na
 func (s *ArtifactService) save(ctx context.Context, runID, nodeID, name string, kind models.ArtifactKind, content string) (string, error) {
 	db := s.db.Connection()
 	now := time.Now()
-	turnID := models.WorkflowTurnScopeFromContext(ctx).TurnID
+	turnID := api.TurnID(ctx)
 	// Replace an existing same-named artifact within the run (idempotent writes).
 	var existing models.Artifact
-	if err := db.Where("run_id = ? AND name = ?", runID, name).First(&existing).Error; err == nil {
+	err := db.Where("run_id = ? AND name = ?", runID, name).First(&existing).Error
+	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+		return "", err
+	}
+	if err == nil {
 		if existing.Revision < 1 {
 			existing.Revision = 1
 		}
 		// Identical content within the same turn retains its revision. A
 		// different turn owns a different version even if the bytes match.
-		if existing.Content != content || existing.Kind != kind || existing.WorkflowTurnID != turnID {
+		if existing.Content != content || existing.Kind != kind || existing.TurnID != turnID {
 			ver := models.ArtifactVersion{
 				ArtifactID: existing.ID, RunID: existing.RunID, NodeID: existing.NodeID,
 				Revision: existing.Revision, Kind: existing.Kind,
 				SizeBytes: existing.SizeBytes, Content: existing.Content,
 				MimeType: existing.MimeType, SHA256: existing.SHA256,
-				WorkflowTurnID: existing.WorkflowTurnID,
-				CreatedAt:      existing.UpdatedAt,
+				TurnID:    existing.TurnID,
+				CreatedAt: existing.UpdatedAt,
 			}
 			if existing.PathRef != "" {
 				ver.Content = existing.PathRef
@@ -119,7 +113,7 @@ func (s *ArtifactService) save(ctx context.Context, runID, nodeID, name string, 
 		existing.MimeType = ""
 		existing.Kind = kind
 		existing.NodeID = nodeID
-		existing.WorkflowTurnID = turnID
+		existing.TurnID = turnID
 		existing.SizeBytes = len(content)
 		existing.UpdatedAt = now
 		if err := db.Save(&existing).Error; err != nil {
@@ -128,12 +122,10 @@ func (s *ArtifactService) save(ctx context.Context, runID, nodeID, name string, 
 		return existing.ID, nil
 	}
 
-	var run models.Run
-	db.Select("workflow_id", "workflow_name").Limit(1).Find(&run, "id = ?", runID)
 	a := models.Artifact{
 		ID: "art-" + uuid.NewString()[:8], RunID: runID, NodeID: nodeID,
-		WorkflowID: run.WorkflowID, WorkflowName: run.WorkflowName, Name: name, Kind: kind,
-		SizeBytes: len(content), Content: content, CreatedAt: now, UpdatedAt: now, Revision: 1, WorkflowTurnID: turnID,
+		SessionID: runID, Name: name, Kind: kind,
+		SizeBytes: len(content), Content: content, CreatedAt: now, UpdatedAt: now, Revision: 1, TurnID: turnID,
 	}
 	if err := db.Create(&a).Error; err != nil {
 		return "", err
@@ -200,8 +192,7 @@ func (s *ArtifactService) List(runID string) []api.Info {
 	return out
 }
 
-// Delete removes a named artifact within a run (idempotent). Used to drop stale
-// node_complete.json when ClearOutcome starts a new attempt/iteration.
+// Delete removes a named artifact within a session.
 func (s *ArtifactService) Delete(runID, name string) error {
 	if runID == "" || name == "" {
 		return nil
@@ -227,13 +218,6 @@ func (s *ArtifactService) ByRun(runID string) []models.Artifact {
 	return arts
 }
 
-// ByRunWithContent returns all artifacts for a run including Content (for pack/download).
-func (s *ArtifactService) ByRunWithContent(runID string) []models.Artifact {
-	var arts []models.Artifact
-	excludeHiddenArtifacts(s.db.For(context.Background()).Where("run_id = ?", runID), "name").Order("created_at").Find(&arts)
-	return arts
-}
-
 // DeleteForRuns removes artifacts belonging to ephemeral internal checks.
 // Callers must supply server-minted run IDs rather than user input.
 func (s *ArtifactService) DeleteForRuns(runIDs ...string) error {
@@ -247,22 +231,20 @@ func (s *ArtifactService) DeleteForRuns(runIDs ...string) error {
 	return db.Delete(&models.Artifact{}, "run_id IN ?", runIDs).Error
 }
 
-// ArtifactFilter scopes artifact list queries. Session selects workflow-less
-// artifacts (Agent test / session runs) and is exclusive with WorkflowID.
+// ArtifactFilter selects a user catalog.
 type ArtifactFilter = api.Filter
 
 func (s *ArtifactService) allQuery(f ArtifactFilter) *gorm.DB {
 	db := s.db.Connection()
 	query := db.Table("artifacts").
-		Select(`artifacts.id, artifacts.run_id, artifacts.node_id, artifacts.workflow_id, artifacts.workflow_name,
+		Select(`artifacts.id, artifacts.run_id, artifacts.node_id,
 			artifacts.name, artifacts.kind, artifacts.size_bytes, artifacts.created_at, artifacts.updated_at, artifacts.revision,
 			artifacts.mime_type, artifacts.sha256, artifacts.session_id, artifacts.private_file,
-			runs.title as run_title`).
-		Joins("LEFT JOIN runs ON runs.id = artifacts.run_id")
-	if f.Session {
-		query = query.Where("(artifacts.workflow_id IS NULL OR artifacts.workflow_id = '')")
-	} else if f.WorkflowID != "" {
-		query = query.Where("artifacts.workflow_id = ?", f.WorkflowID)
+			solo_sessions.title as run_title`).
+		Joins("JOIN solo_sessions ON solo_sessions.id = artifacts.session_id AND artifacts.run_id = solo_sessions.id").
+		Where("solo_sessions.user_id = ? AND solo_sessions.user_id <> ''", f.UserID)
+	if f.SessionID != "" {
+		query = query.Where("artifacts.session_id = ?", f.SessionID)
 	}
 	if q := strings.TrimSpace(f.Q); q != "" {
 		pattern := "%" + strings.ToLower(textutil.EscapeLikePattern(q)) + "%"
@@ -275,19 +257,29 @@ func (s *ArtifactService) allQuery(f ArtifactFilter) *gorm.DB {
 		query = query.Where(
 			"(LOWER(artifacts.name"+collation+")"+like+
 				" OR LOWER(artifacts.node_id"+collation+")"+like+
-				" OR LOWER(COALESCE(runs.title, '')"+collation+")"+like+")",
+				" OR LOWER(COALESCE(solo_sessions.title, '')"+collation+")"+like+")",
 			pattern, pattern, pattern,
 		)
 	}
 	return excludeHiddenArtifacts(query, "artifacts.name")
 }
 
-// BySession retains imported files across sandbox generations. The caller
-// must first authorize the stable Solo session, including stopped sessions.
+// BySession returns products for a session already authorized by the caller.
 func (s *ArtifactService) BySession(id string) []models.Artifact {
 	var rows []models.Artifact
-	s.allQuery(ArtifactFilter{}).Where("artifacts.session_id = ?", id).Order("artifacts.created_at").Scan(&rows)
+	excludeHiddenArtifacts(s.db.For(context.Background()).Where("run_id = ? AND session_id = ?", id, id), "name").
+		Omit("Content").Order("created_at, id").Find(&rows)
 	return rows
+}
+
+// Owned authorizes a revision without reading the payload.
+func (s *ArtifactService) Owned(ctx context.Context, id, userID string) bool {
+	if userID == "" || id == "" {
+		return false
+	}
+	var count int64
+	err := s.allQuery(ArtifactFilter{UserID: userID}).WithContext(ctx).Where("artifacts.id = ?", id).Count(&count).Error
+	return err == nil && count == 1
 }
 
 // AllPage returns a page of artifacts plus total count.
@@ -346,38 +338,6 @@ func (s *ArtifactService) AllPageByRun(f ArtifactFilter, page, pageSize int) ([]
 	return arts, total
 }
 
-// ArtifactTreeWorkflow is one workflow bucket of the artifact tree.
-type ArtifactTreeWorkflow = api.TreeWorkflow
-type ArtifactTree = api.Tree
-
-// Tree aggregates artifact counts per workflow, ordered by workflow name.
-// Workflow-less artifacts are counted in SessionCount.
-func (s *ArtifactService) Tree() (ArtifactTree, error) {
-	var buckets []ArtifactTreeWorkflow
-	query := s.db.For(context.Background()).Table("artifacts").
-		Select(`COALESCE(artifacts.workflow_id, '') AS workflow_id,
-			COALESCE(MAX(workflow_defs.name), MAX(artifacts.workflow_name), '') AS workflow_name,
-			COUNT(*) AS count`).
-		Joins("LEFT JOIN workflow_defs ON workflow_defs.id = artifacts.workflow_id")
-	err := excludeHiddenArtifacts(query, "artifacts.name").
-		Group("COALESCE(artifacts.workflow_id, '')").
-		Order("workflow_name").
-		Scan(&buckets).Error
-	if err != nil {
-		return ArtifactTree{}, err
-	}
-	out := ArtifactTree{Workflows: []ArtifactTreeWorkflow{}}
-	for _, b := range buckets {
-		out.Count += b.Count
-		if b.WorkflowID == "" {
-			out.SessionCount += b.Count
-			continue
-		}
-		out.Workflows = append(out.Workflows, b)
-	}
-	return out, nil
-}
-
 // Get loads one artifact by id (for download).
 func (s *ArtifactService) GetByID(id string) (models.Artifact, bool) {
 	var a models.Artifact
@@ -390,28 +350,21 @@ func (s *ArtifactService) GetByID(id string) (models.Artifact, bool) {
 	return a, true
 }
 
-// DeleteByID hard-deletes one artifact by id when its owning run is terminal
-// (completed / failed / cancelled). Existence is checked first so missing ids
-// map to 404; non-terminal runs map to 409.
+// DeleteByID removes an authorized artifact and its revisions atomically.
 func (s *ArtifactService) DeleteByID(id string) error {
 	a, ok := s.GetByID(id)
 	if !ok {
 		return ErrArtifactNotFound
 	}
-	var run models.Run
-	db := s.db.For(context.Background())
-	err := db.Select("status").First(&run, "id = ?", a.RunID).Error
-	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
-		return err
-	}
-	// Missing run (orphan artifact): no active execution to protect — allow delete.
-	if err == nil && !run.Status.IsTerminal() {
-		return fmt.Errorf("%w (status %q; allowed: completed, failed, cancelled)", ErrArtifactRunNotTerminal, run.Status)
-	}
-	if err := s.deleteVersionsForArtifact(id); err != nil {
-		return err
-	}
-	return db.Delete(&models.Artifact{}, "id = ?", id).Error
+	return s.db.Connection().Transaction(func(tx *gorm.DB) error {
+		if err := s.lockArtifactNamespace(context.Background(), tx, a.RunID); err != nil {
+			return err
+		}
+		if err := tx.Where("artifact_id = ?", id).Delete(&models.ArtifactVersion{}).Error; err != nil {
+			return err
+		}
+		return tx.Delete(&models.Artifact{}, "id = ?", id).Error
+	})
 }
 
 func (s *ArtifactService) deleteVersionsForArtifact(artifactID string) error {

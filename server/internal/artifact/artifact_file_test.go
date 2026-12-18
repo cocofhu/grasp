@@ -19,10 +19,10 @@ import (
 
 func TestArtifactFileImportVersionsAndSQLReferences(t *testing.T) {
 	db := databasetest.TemporarySQLite(t)
-	s := artifact.NewWithFileSave(db, 0, sandboxops.NewArtifactFileSave(db)).Legacy()
+	s := artifact.New(db, 0).Legacy()
 	ctx := context.Background()
 	first := []byte("%PDF-1.7\noriginal PDF bytes\n")
-	a, err := s.SaveFile(ctx, "run", "writer", "报告.pdf", "session", bytes.NewReader(first))
+	a, err := s.SaveFile(ctx, "session", "writer", "报告.pdf", "session", bytes.NewReader(first))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -36,12 +36,12 @@ func TestArtifactFileImportVersionsAndSQLReferences(t *testing.T) {
 	if !filestore.IsRef(raw) {
 		t.Fatalf("SQL contains file: %q", raw)
 	}
-	unchanged, err := s.SaveFile(ctx, "run", "writer", "报告.pdf", "session", bytes.NewReader(first))
+	unchanged, err := s.SaveFile(ctx, "session", "writer", "报告.pdf", "session", bytes.NewReader(first))
 	if err != nil || unchanged.ID != a.ID || unchanged.Revision != 1 {
 		t.Fatalf("idempotent write=%+v err=%v", unchanged, err)
 	}
 	second := []byte("%PDF-1.7\nupdated PDF bytes\n")
-	a, err = s.SaveFile(ctx, "run", "writer", "报告.pdf", "session", bytes.NewReader(second))
+	a, err = s.SaveFile(ctx, "session", "writer", "报告.pdf", "session", bytes.NewReader(second))
 	if err != nil || a.Revision != 2 {
 		t.Fatalf("update=%+v err=%v", a, err)
 	}
@@ -60,8 +60,8 @@ func TestArtifactFileImportVersionsAndSQLReferences(t *testing.T) {
 	if len(versions) != 1 || versions[0].Revision != 1 {
 		t.Fatalf("versions=%+v", versions)
 	}
-	for _, name := range []string{"../bad.pdf", "plan.json", "bad\nname.pdf"} {
-		if _, err = s.SaveFile(ctx, "run", "writer", name, "", bytes.NewReader(first)); err == nil {
+	for _, name := range []string{"../bad.pdf", "", "bad\nname.pdf"} {
+		if _, err = s.SaveFile(ctx, "session", "writer", name, "session", bytes.NewReader(first)); err == nil {
 			t.Fatalf("accepted %q", name)
 		}
 	}
@@ -70,7 +70,7 @@ func TestArtifactFileImportVersionsAndSQLReferences(t *testing.T) {
 func TestArtifactDeliveryDurableIdempotentAndTurnBound(t *testing.T) {
 	db := databasetest.TemporarySQLite(t)
 	var source *preview.Service
-	arts := artifact.NewWithFileSave(db, 0, sandboxops.NewArtifactFileSave(db)).Legacy()
+	arts := artifact.New(db, 0).Legacy()
 	s := artifact.NewLegacyDelivery(db, arts, source.OpenArtifactSource, sandboxops.NewFileDelivery(db))
 	turn := artifact.Turn{SessionID: "solo-session", TurnID: "human-1", SandboxID: 3}
 	s.CurrentTurn = func(string, string) (artifact.Turn, error) { return turn, nil }
@@ -78,11 +78,11 @@ func TestArtifactDeliveryDurableIdempotentAndTurnBound(t *testing.T) {
 		return io.NopCloser(strings.NewReader("%PDF-1.7\nreport")), "solo-session", nil
 	}
 	ctx := context.Background()
-	a, err := s.SendFile(ctx, "solo-run", "solo", "report.pdf", "", "Result")
+	a, err := s.SendFile(ctx, "solo-session", "solo", "report.pdf", "", "Result")
 	if err != nil {
 		t.Fatal(err)
 	}
-	duplicate, err := s.SendFile(ctx, "solo-run", "solo", "report.pdf", "", "Result")
+	duplicate, err := s.SendFile(ctx, "solo-session", "solo", "report.pdf", "", "Result")
 	if err != nil || a != duplicate {
 		t.Fatalf("duplicate=%+v err=%v", duplicate, err)
 	}
@@ -106,7 +106,7 @@ func TestArtifactDeliveryDurableIdempotentAndTurnBound(t *testing.T) {
 		turn.TurnID = "human-2"
 		return io.NopCloser(strings.NewReader("%PDF-1.7\nnew report")), "solo-session", nil
 	}
-	if _, err = s.SendFile(ctx, "solo-run", "solo", "new.pdf", "", "late"); err == nil {
+	if _, err = s.SendFile(ctx, "solo-session", "solo", "new.pdf", "", "late"); err == nil {
 		t.Fatal("late import attached to another turn")
 	}
 	db.Model(&models.ArtifactDelivery{}).Count(&count)
@@ -114,7 +114,7 @@ func TestArtifactDeliveryDurableIdempotentAndTurnBound(t *testing.T) {
 		t.Fatalf("late delivery count=%d", count)
 	}
 	s.CurrentTurn = func(string, string) (artifact.Turn, error) { return artifact.Turn{}, errors.New("turn ended") }
-	if _, err = s.SendExisting(ctx, "solo-run", "solo", a.ArtifactID, 1, ""); err == nil {
+	if _, err = s.SendExisting(ctx, "solo-session", "solo", a.ArtifactID, 1, ""); err == nil {
 		t.Fatal("sent without active turn")
 	}
 }

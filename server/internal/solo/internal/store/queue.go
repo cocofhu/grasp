@@ -2,6 +2,7 @@ package store
 
 import (
 	"errors"
+	"time"
 
 	"gorm.io/gorm"
 
@@ -17,6 +18,23 @@ func (s *Records) SessionsUsingSandbox(sandboxID uint) []string {
 		ids = append(ids, session.ID)
 	}
 	return ids
+}
+
+// UnfinishedTurnStart permits observation only after the input was stored
+// and before a final reply was committed. An attachment placeholder is not
+// a completed reply, and must survive reconnection.
+func (s *Records) UnfinishedTurnStart(sessionID, turnID string) (time.Time, error) {
+	db := s.connection()
+	var user models.SoloMessage
+	err := db.Select("created_at").Where("session_id = ? AND id = ? AND role = ?", sessionID, turnID, models.SoloMessageRoleUser).
+		Where("status IS NULL OR status = ?", models.SoloMessageStatusUnset).
+		Where("NOT EXISTS (?)", db.Model(&models.SoloMessage{}).Select("1").
+			Where("session_id = ? AND turn_id = ? AND role = ? AND status <> ?", sessionID, turnID, models.SoloMessageRoleAssistant, models.SoloMessageStatusUnset)).
+		Take(&user).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return time.Time{}, nil
+	}
+	return user.CreatedAt, err
 }
 
 // SettleInterruptedTurn closes a turn the restart cut off. It reports false

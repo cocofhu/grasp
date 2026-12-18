@@ -3,7 +3,7 @@ package session
 import (
 	"context"
 	"crypto/rand"
-	"errors"
+	"time"
 
 	"github.com/cocofhu/grasp/internal/acpchunk"
 	"github.com/cocofhu/grasp/internal/blob"
@@ -18,7 +18,7 @@ func (s *SoloService) newSoloRuntime() *soloflow.Runtime[soloChat] {
 	ports := soloflow.RuntimePorts[soloChat]{
 		NewChat:   s.newChat,
 		QueueOf:   func(c *soloChat) *chatsession.Session[*soloTurn] { return c.sess },
-		ChatReady: func() bool { return s.chat != nil },
+		ChatReady: func() bool { return s.chat != nil || s.env != nil },
 		IngestImages: func(ctx context.Context, images []models.PromptImage) ([]models.PromptImage, error) {
 			return blob.IngestPromptImages(ctx, s.blobs, images)
 		},
@@ -27,13 +27,16 @@ func (s *SoloService) newSoloRuntime() *soloflow.Runtime[soloChat] {
 			if err != nil {
 				return soloflow.RestoreTarget{}, err
 			}
-			return soloflow.RestoreTarget{Status: row.Status, SandboxID: row.SandboxID, RunID: row.RunID}, nil
+			return soloflow.RestoreTarget{Status: row.Status, SandboxID: row.SandboxID}, nil
 		},
-		SessionIDs:      s.SessionsUsingSandbox,
-		Settle:          s.SettleInterruptedTurn,
-		Workflow:        s.workflowTurns,
-		SettleWorkflow:  s.settleInterruptedWorkflowTurn,
-		RecoverWorkflow: s.canRecoverWorkflowTurn,
+		SessionIDs: s.SessionsUsingSandbox,
+		Settle:     s.SettleInterruptedTurn,
+		ResumeStart: func(sessionID, turnID string) (time.Time, error) {
+			if s.env == nil || s.chat != nil {
+				return time.Time{}, nil
+			}
+			return s.UnfinishedTurnStart(sessionID, turnID)
+		},
 	}
 	if s.sbx != nil {
 		ports.SandboxState = func(id uint) (models.SandboxStatus, error) {
@@ -67,7 +70,7 @@ func (s *SoloService) clearDeferredQueue(id string) {
 	_ = s.runtime.ClearDeferred(id) // Closed sessions retry cleanup at recovery.
 }
 
-func (s *SoloService) newChat(id string, workflow bool) *soloChat {
+func (s *SoloService) newChat(id string) *soloChat {
 	c := &soloChat{svc: s, id: id, streamID: rand.Text()}
 	hooks := soloflow.QueueHooks{
 		Execute: c.execute,
@@ -82,6 +85,13 @@ func (s *SoloService) newChat(id string, workflow bool) *soloChat {
 			c.mu.Unlock()
 		},
 		CancelTurn: func() {
+			if s.env != nil && s.chat == nil {
+				if client := s.env.SessionClient(id); client != nil {
+					_ = client.Cancel()
+				}
+				return
+			}
+
 			c.mu.Lock()
 			sid := c.sandboxID
 			c.mu.Unlock()
@@ -95,12 +105,15 @@ func (s *SoloService) newChat(id string, workflow bool) *soloChat {
 			c.mu.Unlock()
 			return sid, running
 		},
-		Backend: func() any { return s.chat },
-	}
-	// Queue identity comes from the validated session, never a best-effort read.
-	if workflow {
-		hooks.Workflow = s.workflowTurns
-		hooks.DeferSteer = s.runtime.DeferSteer
+		Backend: func() any {
+			if s.env != nil && s.chat == nil {
+				if client := s.env.SessionClient(id); client != nil {
+					return sessionSteerer{client}
+				}
+				return nil
+			}
+			return s.chat
+		},
 	}
 	c.sess, c.stream = soloflow.NewQueue(id, s.SessionLanguage(id), s.runtime.PendingStore(), hooks)
 	return c
@@ -140,6 +153,19 @@ func (s *SoloService) QueueTurn(id, user string, input SoloTurnInput) (soloflowa
 		return soloflowapi.TurnWaiting{}, err
 	}
 	turn := &soloTurn{ClientMessageID: input.ClientMessageID, Text: input.Text, Images: input.Images, Annotations: input.Annotations}
+	if input.ClientMessageID != "" {
+		turn.RequestDigest, err = soloflow.ContentDigest(input)
+		if err != nil {
+			return soloflowapi.TurnWaiting{}, err
+		}
+		original, _, err := s.runtime.LookupReceipt(context.Background(), id, input.ClientMessageID, turn.RequestDigest)
+		if err != nil {
+			return soloflowapi.TurnWaiting{}, err
+		}
+		if original != "" {
+			return soloflowapi.TurnWaiting{UserMsgID: original, Admission: soloflowapi.AdmissionQueue}, nil
+		}
+	}
 	waiting, err := s.sendSoloTurn(row, turn, input.References)
 	if err != nil {
 		return soloflowapi.TurnWaiting{}, err
@@ -163,9 +189,6 @@ func (s *SoloService) SendPreview(id, user, text string, images []models.PromptI
 }
 
 func (s *SoloService) sendSoloTurn(row *models.SoloSession, turn *soloTurn, inputs []ReferenceInput) (int, error) {
-	if (row.RunID != nil) != (turn.Workflow != nil) {
-		return 0, errors.New("turn does not match session ownership")
-	}
 	submitter := soloflow.Submitter{
 		Reload: func() (soloflow.SubmitTarget, error) {
 			if err := s.ReloadSession(row); err != nil {
@@ -248,7 +271,7 @@ func (s *SoloService) Subscribe(id, user string, afterSeq int, streamID ...strin
 	if err != nil {
 		return nil, nil, err
 	}
-	c := s.runtime.Acquire(id, row.RunID != nil)
+	c := s.runtime.Acquire(id)
 	// The sequence and session generation both restart with the process.
 	// Match the cursor against the acquired stream before filtering its replay.
 	if len(streamID) > 0 && streamID[0] != "" && streamID[0] != c.streamID {
@@ -267,7 +290,7 @@ func (s *SoloService) Subscribe(id, user string, afterSeq int, streamID ...strin
 	}, func(qs map[string]any) {
 		applySoloResumeSnapshot(qs, row)
 		if s.sbx != nil && row.SandboxID != 0 {
-			qs["steerable"] = s.sbx.SupportsSteer(row.SandboxID)
+			qs["steerable"] = s.steerable(row.ID)
 		}
 		// A client that supplied a correlation ID can distinguish its
 		// turns from untagged inputs from shared previews or older clients.
@@ -275,4 +298,34 @@ func (s *SoloService) Subscribe(id, user string, afterSeq int, streamID ...strin
 		qs["streamId"] = c.streamID
 	})
 	return ch, unsub, nil
+}
+
+// MessageReceipt checks admission without waking the session or its sandbox.
+func (s *SoloService) MessageReceipt(ctx context.Context, id, user, requestID string) (soloflowapi.Receipt, error) {
+	if _, err := s.Require(id, user); err != nil {
+		return soloflowapi.Receipt{}, err
+	}
+	turn, known, err := s.runtime.LookupReceipt(ctx, id, requestID, "")
+	receipt := soloflowapi.Receipt{State: soloflowapi.ReceiptUnknown}
+	if err == nil && known {
+		receipt.State = soloflowapi.ReceiptAbsent
+		if turn != "" {
+			receipt.State = soloflowapi.ReceiptAccepted
+			receipt.UserMsgID = turn
+		}
+	}
+	return receipt, err
+}
+
+type sessionSteerer struct{ client *sandbox.ACPClient }
+
+func (s sessionSteerer) Steer(ctx context.Context, _ uint, text string, images []models.PromptImage) (sandbox.SteerStatus, error) {
+	return s.client.Steer(ctx, text, images)
+}
+func (s *SoloService) steerable(id string) bool {
+	if s.env == nil {
+		return false
+	}
+	c := s.env.SessionClient(id)
+	return c != nil && c.IsConnected() && c.SupportsSteer()
 }

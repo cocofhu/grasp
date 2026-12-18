@@ -6,12 +6,10 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/artifact"
+	"github.com/cocofhu/grasp/internal/chatsession"
 	"github.com/cocofhu/grasp/internal/models"
 	sandboxmodule "github.com/cocofhu/grasp/internal/sandbox"
 	"github.com/cocofhu/grasp/internal/solo"
-	"github.com/cocofhu/grasp/internal/solo/workspaceowner"
-	"github.com/cocofhu/grasp/internal/workspacechanges"
-	changesapi "github.com/cocofhu/grasp/internal/workspacechanges/api"
 	"gorm.io/gorm"
 )
 
@@ -30,17 +28,9 @@ func (s *soloRows) deleteSessionRows(ctx context.Context, id string) error {
 	return s.DeleteSessionRows(ctx, id, deleteSessionChanges)
 }
 
-func deleteSessionChanges(ctx context.Context, tx *gorm.DB, id string) error {
-	return workspacechanges.Deletion(tx, workspaceowner.Lock).DeleteOwner(ctx, changesapi.SoloOwner, id)
-}
-
-// WorkflowSessionDeletion retires workspace archives in the same transaction
-// as workflow messages and sessions, while the owner row is still available.
-func WorkflowSessionDeletion(db *gorm.DB) func(context.Context, []string) error {
-	rows := solo.NewRecords(db)
-	return func(ctx context.Context, ids []string) error {
-		return rows.DeleteWorkflowSessions(ctx, ids, deleteSessionChanges)
-	}
+// The workspace baseline belongs to the directory and survives a chat ending.
+func deleteSessionChanges(_ context.Context, tx *gorm.DB, id string) error {
+	return chatsession.DeleteReceipts(tx, id)
 }
 
 func (s *soloRows) deliveredTurnFiles(ctx context.Context, sessionID, turnID string) ([]models.ArtifactAttachment, error) {

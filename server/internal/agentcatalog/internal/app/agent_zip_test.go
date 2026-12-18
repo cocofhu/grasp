@@ -21,7 +21,7 @@ func TestExportImportZIPRoundTrip(t *testing.T) {
 		AcpBackend: clicatalog.BackendClaudeCode,
 		Language:   "en",
 		Env:        map[string]string{"APP_URL": "https://gl.example"},
-		MCP:        DefaultPlatformMCP(),
+		MCP:        presetServersForTest(),
 		Files: []AgentFile{
 			{Path: "rules/trip.md", Content: "# trip"},
 			{Path: "assets/logo.bin", Content: string(binary)},
@@ -177,5 +177,24 @@ func TestImportZIPMissingAgentJSON(t *testing.T) {
 	_ = zw.Close()
 	if _, err := s.ImportZIP(buf.Bytes(), "x", ImportZIPCreate); err == nil {
 		t.Fatal("expected missing agent.json error")
+	}
+}
+
+func TestImportedAgentKeepsEmptyToolsAndMCP(t *testing.T) {
+	src := NewAgentService(t.TempDir())
+	if err := src.Save(Agent{Name: "empty", AcpBackend: clicatalog.BackendCursor}); err != nil {
+		t.Fatal(err)
+	}
+	data, err := src.ExportZIP("empty")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dst := NewAgentService(t.TempDir())
+	imported, err := dst.ImportZIP(data, "empty", ImportZIPCreate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(imported.MCP) != 0 || imported.Capabilities != nil {
+		t.Fatalf("unexpected grants after import: %+v", imported)
 	}
 }

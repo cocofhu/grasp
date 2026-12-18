@@ -85,7 +85,7 @@ func TestProductionSandboxVNCValidSessionEntersHandler(t *testing.T) {
 	assertNoWSUpgrade(t, w)
 }
 
-func TestProductionSandboxACPClipboardRequiresSoloOwner(t *testing.T) {
+func TestProductionSandboxACPClipboardRequiresFolderOwner(t *testing.T) {
 	hn := newHarness(t)
 	hn.h.Solo = solosession.NewSoloService(hn.db, nil, hn.h.Agents, nil)
 	platform := httptest.NewServer(hn.r)
@@ -117,7 +117,7 @@ func TestProductionSandboxACPClipboardRequiresSoloOwner(t *testing.T) {
 		if err := hn.db.Create(&session).Error; err != nil {
 			t.Fatal(err)
 		}
-		row := models.Sandbox{Name: session.ID, Host: host, ACPPort: port, Status: "running", Purpose: models.SandboxPurposeSolo, ThreadID: session.ID}
+		row := models.Sandbox{Name: session.ID, Host: host, ACPPort: port, Status: "running", Purpose: models.SandboxPurposeSolo, FolderID: new(session.ID), FolderOwner: owner}
 		if err := hn.db.Create(&row).Error; err != nil {
 			t.Fatal(err)
 		}
@@ -161,7 +161,7 @@ func TestProductionPreviewOriginCannotUseWorkspaceCookie(t *testing.T) {
 		path   string
 	}{
 		{http.MethodGet, "/api/auth/me"},
-		{http.MethodGet, "/api/runs/other-run/events"},
+		{http.MethodGet, "/api/solo/sessions/other-session/chat"},
 		{http.MethodGet, "/api/sandboxes/1/terminal"},
 		{http.MethodGet, "/sandbox-vnc/1/ws"},
 		{http.MethodPost, "/api/auth/logout"},
@@ -187,7 +187,7 @@ func TestProductionWorkspaceSocketRejectsPreviewOrigin(t *testing.T) {
 	hn := newHarness(t)
 	srv := httptest.NewServer(hn.r)
 	defer srv.Close()
-	address := "ws" + strings.TrimPrefix(srv.URL, "http") + "/api/runs/other-run/events"
+	address := "ws" + strings.TrimPrefix(srv.URL, "http") + "/api/solo/sessions/other-session/chat"
 	headers := http.Header{
 		"Origin": {"http://127.0.0.1:19000"},
 		"Cookie": {(&http.Cookie{Name: auth.CookieName, Value: hn.cookie}).String()},

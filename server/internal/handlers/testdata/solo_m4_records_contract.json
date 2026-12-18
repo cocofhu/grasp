@@ -136,6 +136,7 @@
       "agentName": "records-agent",
       "busy": false,
       "createdAt": "2025-01-02T10:00:00Z",
+      "folderId": "",
       "id": "records-stopped",
       "keepAlive": true,
       "lastActiveAt": "2025-01-02T10:00:00Z",
@@ -144,11 +145,13 @@
       "restarts": 0,
       "serviceTier": "",
       "serviceTiers": [],
+      "spaceId": "",
       "status": "stopped",
       "title": "Stopped",
       "updatedAt": "\u003cpersisted-request-time\u003e",
       "userId": "admin",
-      "waiting": 0
+      "waiting": 0,
+      "workDir": "/root/workspace"
     }
   },
   "resources_foreign": {
@@ -166,7 +169,7 @@
     "contentType": "application/json; charset=utf-8",
     "cacheControl": "",
     "body": {
-      "artifacts": null,
+      "artifacts": [],
       "preview": null,
       "previewArtifact": "",
       "runId": ""

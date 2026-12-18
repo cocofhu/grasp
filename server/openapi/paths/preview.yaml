@@ -1,11 +1,10 @@
-/runs/{id}/nodes/{nodeId}/preview:
+/solo/sessions/{id}/preview:
   parameters:
     - {name: id, in: path, required: true, schema: {type: string}}
-    - {name: nodeId, in: path, required: true, schema: {type: string}}
   get:
-    operationId: getRunNodePreview
+    operationId: getSessionPreview
     tags: [preview]
-    summary: Read the node's current preview registration
+    summary: Read the session's current preview registration
     security: [{WorkspaceSession: []}]
     responses:
       '200':
@@ -16,16 +15,15 @@
               type: object
               required: [preview]
               properties:
-                preview: {$ref: '#/components/schemas/RunNodePreview'}
+                preview: {$ref: '#/components/schemas/SessionPreview'}
       '401': {$ref: '#/components/responses/IdentitySessionUnauthorized'}
-/runs/{id}/nodes/{nodeId}/preview-issues:
+/solo/sessions/{id}/preview-issues:
   parameters:
     - {name: id, in: path, required: true, schema: {type: string}}
-    - {name: nodeId, in: path, required: true, schema: {type: string}}
   get:
-    operationId: listRunNodePreviewIssues
+    operationId: listSessionPreviewIssues
     tags: [preview]
-    summary: List reported feedback for the node in creation order
+    summary: List reported feedback for the session in creation order
     security: [{WorkspaceSession: []}]
     responses:
       '200':
@@ -39,12 +37,12 @@
                 issues:
                   type: array
                   nullable: true
-                  items: {$ref: '#/components/schemas/RunNodePreviewIssue'}
+                  items: {$ref: '#/components/schemas/SessionPreviewIssue'}
       '401': {$ref: '#/components/responses/IdentitySessionUnauthorized'}
   post:
-    operationId: createRunNodePreviewIssue
+    operationId: createSessionPreviewIssue
     tags: [preview]
-    summary: Record feedback for the node
+    summary: Record feedback for the session
     description: Supply nonblank text, at least one image, or both. The API trims text and selector.
     security: [{WorkspaceSession: []}]
     requestBody:
@@ -66,19 +64,18 @@
         description: The saved feedback item.
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/RunNodePreviewIssue'}
+            schema: {$ref: '#/components/schemas/SessionPreviewIssue'}
       '400': {$ref: '#/components/responses/PreviewFeedbackInvalid'}
       '401': {$ref: '#/components/responses/IdentitySessionUnauthorized'}
       '404': {$ref: '#/components/responses/PreviewFeedbackRunMissing'}
       '500': {$ref: '#/components/responses/PreviewFeedbackWriteFailed'}
       '503': {$ref: '#/components/responses/PreviewFeedbackUnavailable'}
-/runs/{id}/nodes/{nodeId}/preview-issues/{issueId}:
+/solo/sessions/{id}/preview-issues/{issueId}:
   parameters:
     - {name: id, in: path, required: true, schema: {type: string}}
-    - {name: nodeId, in: path, required: true, schema: {type: string}}
     - {name: issueId, in: path, required: true, schema: {type: string}}
   delete:
-    operationId: deleteRunNodePreviewIssue
+    operationId: deleteSessionPreviewIssue
     tags: [preview]
     summary: Remove feedback within the specified run and node
     security: [{WorkspaceSession: []}]

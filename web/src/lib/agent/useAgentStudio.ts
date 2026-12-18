@@ -17,7 +17,7 @@ import {
   fromDraft, hydrateStudioDraft, draftPayloadJson,
   type AgentStudioDraft as Draft,
 } from '@/lib/agent/agentStudioDraft'
-import { capabilityIssueKey, validateCapabilities } from '@/lib/workflow/agentCapabilities'
+import { capabilityIssueKey, validateCapabilities } from '@/lib/agent/agentCapabilities'
 import { isProtectedOnboardingAgentName } from '@/lib/onboarding/onboardingWizard'
 
 type StudioTab = 'files' | 'mcp' | 'env' | 'capabilities' | 'meta'
@@ -715,9 +715,7 @@ function openRenameAgent(name: string) {
     submit: async (v) => {
       const normalized = normalizeAgentName(v)
       if (normalized === name) return
-      const updated = await api.renameAgent(name, normalized)
-      const n = updated.updatedWorkflowCount ?? 0
-      const { updatedWorkflowCount: _count, ...agent } = updated
+      const agent = await api.renameAgent(name, normalized)
       const wasActive = activeName.value === name
       agents.value = agents.value.filter((a) => a.name !== name)
       agents.value.push(agent)
@@ -725,8 +723,7 @@ function openRenameAgent(name: string) {
       // Only the agent currently open should follow the new name. Selecting
       // any other row would replace the open draft.
       if (wasActive) select(agent.name)
-      if (n > 0) showToast(t('pages.agentStudio.dialogs.renameSuccessWithWorkflows', { n }))
-      else showToast(t('pages.agentStudio.dialogs.renameSuccess'))
+      showToast(t('pages.agentStudio.dialogs.renameSuccess'))
     },
   }
   refreshPromptFeedback()

@@ -70,8 +70,6 @@ describe('scrollbar exceptions stay put', () => {
   })
 
   it('keeps the workflow rail and conversation rail scrollbars hidden', () => {
-    const home = read('../views/DashboardView.vue')
-    expect(home).toMatch(/\.home-workflow-rail\s*\{[^}]*scrollbar-width:\s*none/)
     const chat = read('../components/chat/ChatMessageRail.vue')
     expect(chat).toMatch(/\.chat-message-rail-track\s*\{[^}]*scrollbar-width:\s*none/)
   })

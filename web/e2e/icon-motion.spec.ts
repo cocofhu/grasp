@@ -81,14 +81,13 @@ test('keyboard and nearest host work while disabled and read-only icons stay qui
   expect(await animationCount(page.getByTestId('outer-icon'))).toBe(0)
 })
 
-test('copy, delete, folder, terminal and workflow animate their parts without moving their frames', async ({ page }) => {
+test('copy, delete, folder, terminal animate their parts without moving their frames', async ({ page }) => {
   await page.goto('/icon-motion.html')
   const samples = [
     { name: 'copy', moving: '.front', fixed: null },
     { name: 'trash', moving: '.lid', fixed: '.bin' },
     { name: 'folder', moving: '.front', fixed: 'path:not(.front)' },
     { name: 'terminal', moving: '.prompt,.cursor', fixed: 'rect' },
-    { name: 'workflow', moving: '.signal', fixed: 'path:not(.signal)' },
   ]
   for (const sample of samples) {
     const host = page.getByTestId(`icon-${sample.name}`)

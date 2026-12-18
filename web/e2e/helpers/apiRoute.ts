@@ -2,8 +2,8 @@ import type { Page, Route } from '@playwright/test'
 
 /**
  * True only for backend HTTP paths (/api/...), never Vite modules
- * such as /src/lib/api/clients/runsClient.ts that collide with loose
- * Playwright globs matching the substring "/api/runs" inside module URLs.
+ * such as /src/lib/api/clients/foldersClient.ts that collide with loose
+ * Playwright globs matching the substring "/api/folders" inside module URLs.
  */
 function isBackendApiRequest(url: string): boolean {
   try {

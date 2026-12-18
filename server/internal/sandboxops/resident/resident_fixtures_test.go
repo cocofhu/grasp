@@ -20,9 +20,8 @@ type SandboxOptions = Options
 type ErrSandboxLimit = sandboxops.ErrSandboxLimit
 
 var (
-	NewSandboxService   = New
-	ErrChatModelUnknown = sandboxops.ErrChatModelUnknown
-	newRestoreChat      = sandboxtest.NewRestoreChat
+	NewSandboxService = New
+	newRestoreChat    = sandboxtest.NewRestoreChat
 )
 
 var (

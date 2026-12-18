@@ -8,15 +8,9 @@ import (
 	"testing"
 	"time"
 
-	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
-
 	"github.com/cocofhu/grasp/internal/chatsession"
-	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/modelconfig/modelconfigtest"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/runtime"
-	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
-	"github.com/cocofhu/grasp/internal/sandboxops"
 )
 
 type executionSnapshotChat struct {
@@ -62,7 +56,6 @@ func TestSoloExecutionSnapshotSurvivesSelectionChangesAndFailures(t *testing.T) 
 			})
 			gate := &executionSnapshotChat{started: make(chan struct{}), release: make(chan struct{}), fail: status == "failed"}
 			solo.SetChatterForTest(gate)
-			solo.SetModelAlignerForTest(&recordAligner{})
 			frames, unsubscribe, err := solo.Subscribe(view.ID, "alice", 0)
 			if err != nil {
 				t.Fatal(err)
@@ -135,34 +128,6 @@ func TestSoloExecutionSnapshotSurvivesSelectionChangesAndFailures(t *testing.T) 
 				t.Fatal("later configuration edit relabeled the saved execution")
 			}
 		})
-	}
-}
-
-type preparedSoloResident struct {
-	SoloResidents
-	launch sandboxapi.PreparedLaunch
-}
-
-func (r preparedSoloResident) PreparedExecution(_ uint, selected string) (sandboxops.PreparedExecution, bool) {
-	model := selected
-	if model == "" {
-		model = r.launch.Spec.Env[runtime.EnvACPBridgeModel]
-	}
-	return sandboxops.PreparedExecution{Backend: r.launch.Backend, ModelID: model}, true
-}
-
-func TestSoloExecutionSnapshotUsesActualPreparedPrimary(t *testing.T) {
-	solo, _, _, _ := newSoloFixture(t, 0, 3)
-	row := &models.SoloSession{AgentName: "agentA", CurrentModelSet: true, CurrentConfigurationID: "sandbox-fixture", CurrentReasoningEffort: "high"}
-	solo.sbx = preparedSoloResident{SoloResidents: solo.sbx, launch: sandboxapi.PreparedLaunch{Backend: clicatalog.BackendCodex,
-		Spec: sandbox.Spec{Env: map[string]string{runtime.EnvACPBridgeModel: "actual-applied-primary"}}}}
-	actual := solo.turnExecutionSnapshot(row, 41, time.Now())
-	if actual.Backend != "codex" || actual.ModelID != "actual-applied-primary" || actual.ReasoningEffort != "high" {
-		t.Fatalf("prepared route snapshot = %+v", actual)
-	}
-	row.CurrentModelID = "selected-aux"
-	if actual := solo.turnExecutionSnapshot(row, 41, time.Now()); actual.ModelID != "selected-aux" {
-		t.Fatal("explicit aligned chat model was replaced by the group primary")
 	}
 }
 

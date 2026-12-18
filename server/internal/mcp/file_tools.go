@@ -44,7 +44,7 @@ func (h *Host) runFileTool(runID, token, name string, args map[string]any) (stri
 			return "artifact metadata is unavailable", true
 		}
 		a, ok := metadata.LookupArtifactByID(asString(args["artifact_id"]))
-		if !ok || a.RunID != runID || !h.readAllowed(runID, token, a.Name) {
+		if !ok || a.RunID != runID {
 			return "artifact not found or not readable in current scope", true
 		}
 	}

@@ -63,14 +63,13 @@ export function createSoloChatClient(req: <T>(path: string, init?: RequestInit) 
       const page = await req<SoloMessagePage | SoloMessage[]>(`${path(id)}/messages?limit=${limit}${cursor ? `&cursor=${enc(cursor)}` : ''}`, { signal })
       return Array.isArray(page) ? { messages: cursor ? [] : page, hasMore: false } : page
     },
-    sendSoloTurn: (id: string, body: { clientMessageId?: string; text: string; images?: ClarifyImage[]; annotations?: ReactAnnotation[]; references?: ReferenceInput[] }, visit?: string) =>
-      req<SoloSubmitWaiting>(`${path(id)}/turns`, { method: 'POST', ...(visit && { headers: { 'X-Workflow-Visit': visit } }), body: JSON.stringify(body satisfies SoloSubmitInput) }),
+    sendSoloTurn: (id: string, body: { clientMessageId?: string; text: string; images?: ClarifyImage[]; annotations?: ReactAnnotation[]; references?: ReferenceInput[] }) =>
+      req<SoloSubmitWaiting>(`${path(id)}/turns`, { method: 'POST', body: JSON.stringify(body satisfies SoloSubmitInput) }),
     searchSoloReferences: <T>(id: string, params: ReferenceSearchParams, signal?: AbortSignal) =>
       req<ReferenceSearchResult<T>>(`${path(id)}/references/search?${referenceQuery(params)}`, { signal }),
-    cancelSoloTurn: (id: string, turnId?: string, visit?: string) =>
+    cancelSoloTurn: (id: string) =>
       req<SoloQueueAcknowledged>(`${path(id)}/turns/cancel`, {
         method: 'POST',
-        ...(turnId && { headers: { 'X-Workflow-Turn': turnId, ...(visit && { 'X-Workflow-Visit': visit }) } }),
       }),
     removeSoloQueued: (id: string, turnId: string) =>
       req<SoloQueueAcknowledged>(`${path(id)}/queue/${enc(turnId)}`, { method: 'DELETE' }),
@@ -129,12 +128,6 @@ export const soloClient = {
   /** Resumes the same sandbox of a running session after the platform paused it. */
   wakeSoloSession: (id: string) =>
     req<SoloSession>(`/solo/sessions/${enc(id)}/wake`, { method: 'POST' }),
-  /** Home workflow composer: the workflow's default repos and first clarify Agent. */
-  searchWorkflowReferences: <T>(workflowId: string, params: ReferenceSearchParams, signal?: AbortSignal) =>
-    req<ReferenceSearchResult<T>>(`/workflows/${enc(workflowId)}/references/search?${referenceQuery(params)}`, { signal }),
-  /** Run-node chats: the run's repos and the node's Agent. */
-  searchRunNodeReferences: <T>(runId: string, nodeId: string, params: ReferenceSearchParams, signal?: AbortSignal) =>
-    req<ReferenceSearchResult<T>>(`/runs/${enc(runId)}/nodes/${enc(nodeId)}/references/search?${referenceQuery(params)}`, { signal }),
   /** Before a session exists: agent and picked projects stand in for it. */
   searchLaunchReferences: <T>(params: ReferenceSearchParams & { agent: string; projects: string[] }, signal?: AbortSignal) => {
     const qs = new URLSearchParams({ lane: params.lane, q: params.q, agent: params.agent })

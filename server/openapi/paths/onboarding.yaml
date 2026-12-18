@@ -2,7 +2,7 @@
   post:
     operationId: bootstrapOnboarding
     tags: [onboarding]
-    summary: Configure the built-in Agents and publish the default workflow
+    summary: Configure the built-in Agents
     security: [{WorkspaceSession: []}]
     requestBody:
       required: true
@@ -11,7 +11,7 @@
           schema: {$ref: '#/components/schemas/OnboardingBootstrapRequest'}
     responses:
       '200':
-        description: The default workflow and its Agents are available.
+        description: The default Agents are available.
         content:
           application/json:
             schema: {$ref: '#/components/schemas/OnboardingBootstrapResult'}

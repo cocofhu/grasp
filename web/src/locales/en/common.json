@@ -42,18 +42,9 @@
       "published": "Published",
       "draft": "Draft"
     },
-    "priority": {
-      "label": "Priority",
-      "high": "High",
-      "normal": "Normal",
-      "low": "Low"
-    },
     "runTrigger": {
       "manual": "Manual",
       "api": "API"
-    },
-    "statusFilter": {
-      "selectedCount": "{n} selected"
     },
     "pagination": {
       "rangeSummary": "{from}–{to} / {total}",
@@ -97,7 +88,6 @@
       "viewRun": "View run",
       "stayOnPage": "Stay on this page",
       "startRun": "Start run",
-      "newWorkflow": "New workflow",
       "newAgent": "New agent",
       "cleanupIdle": "Clean up idle",
       "console": "Console",
@@ -126,7 +116,6 @@
       "cleaning": "Cleaning…"
     },
     "search": {
-      "workflowPlaceholder": "Search workflows…",
       "optionPlaceholder": "Search…",
       "useTypedValue": "Use \"{value}\"",
       "loadingOptions": "Loading options…"
@@ -142,7 +131,6 @@
     },
     "table": {
       "run": "Run",
-      "workflow": "Workflow",
       "trigger": "Trigger",
       "start": "Started",
       "startTime": "Start time",
@@ -163,10 +151,8 @@
       "permissionDeniedDesc": "You do not have access to this resource. Retry or contact an admin."
     },
     "empty": {
-      "noWorkflows": "No workflows yet",
       "noRuns": "No runs yet",
       "noMatchingRuns": "No matching runs",
-      "noMatchingWorkflows": "No matching workflows",
       "noMatchingAgents": "No matching Agents",
       "noMatchingOptions": "No matching options",
       "selectNode": "Select a node",
@@ -208,45 +194,6 @@
       "textOutput": "Text output",
       "custom": "Custom · {value}"
     },
-    "varTypes": {
-      "string": "Text",
-      "paragraph": "Paragraph",
-      "number": "Number",
-      "bool": "Boolean",
-      "select": "Select"
-    },
-    "edgeKinds": {
-      "success": {
-        "label": "Success transition",
-        "desc": "After node success, route here when the guard is true"
-      },
-      "failure": {
-        "label": "Failure transition",
-        "desc": "Taken when the node fails (error, contract breach, CI failure, etc.)"
-      },
-      "rollback": {
-        "label": "Rollback transition",
-        "desc": "Return to a checkpoint, restore variable snapshot, inject error context"
-      }
-    },
-    "workflowFilter": {
-      "all": "All workflows",
-      "noMatch": "No matching workflows",
-      "loadFailed": "Failed to load workflows"
-    },
-    "tagFilter": {
-      "label": "Tags",
-      "searchPlaceholder": "Search or type a tag, Enter to add",
-      "selectedLabel": "Selected (AND)",
-      "suggestionsLabel": "Suggestions",
-      "selectedMark": "Selected",
-      "noStock": "No existing tags yet — type one and press Enter to add",
-      "noMatchHint": "No matching suggestions; press Enter to add “{tag}” if valid",
-      "tagInvalid": "Tags allow letters, numbers, _ - . /, including Chinese",
-      "tagTooLong": "Each tag can be at most {max} characters",
-      "removeTag": "Remove tag {tag}",
-      "loadFailed": "Failed to load tag suggestions"
-    },
     "bool": {
       "yes": "Yes",
       "no": "No",
@@ -259,8 +206,6 @@
       "hoursAgo": "{n} h ago",
       "daysAgo": "{n} d ago"
     },
-    "emptyParen": "(empty)",
-    "iterationN": "Run {n}",
     "uploadFolder": "Upload folder",
     "foldersOnly": "Folders only",
     "uploadTo": "→ {path}/",
@@ -269,7 +214,6 @@
       "imageCountFull": "{n} image(s)",
       "imageCountChip": "{n} img",
       "imageCountBadge": "{n} images",
-      "pinnedVersionTitle": "Workflow version pinned for this run",
       "lines": "{n} lines",
       "chars": "{n} chars"
     },
@@ -302,20 +246,10 @@
       "cannotDisplay": "Cannot display",
       "attachmentUnavailable": "Attachment unavailable"
     },
-    "repoChoices": {
-      "loading": "Loading repositories…",
-      "empty": "No repositories yet. Add one in Settings → Repositories and set its credential and commit author there.",
-      "deleted": "Repository deleted",
-      "defaultBranch": "Default branch",
-      "branch": "Branch for {name}",
-      "manage": "Manage repositories"
-    },
     "agentLanguage": {
       "label": "Agent language",
-      "followAgents": "Follow each Agent",
-      "agentHint": "Platform instructions, tool descriptions and built-in role packs for this Agent use this language. A workflow's Agent language takes precedence. Changes apply to runs and Solo sessions started afterwards.",
+      "agentHint": "This language applies to tool descriptions and built-in roles in new chats.",
       "createHint": "Sets the language of the platform instructions this Agent receives. You can change it later in the Agent settings.",
-      "workflowHint": "When set, every Agent node uses this language. With Follow each Agent, each node uses its own Agent's language. Changes apply to runs started afterwards.",
       "overridden": "These Agents use another language, and their own workspace files stay in it: {agents}",
       "current": "Agent language: {language}"
     },
@@ -351,7 +285,7 @@
       "allConfigurations": "Use all active configurations",
       "allConfigurationsHint": "Includes every active model configuration in the system, across coding tools. Newly added configurations are included automatically.",
       "startupDefault": "Default model configuration",
-      "startupDefaultHint": "New sessions and workflow nodes start with the tool and model in this configuration.",
+      "startupDefaultHint": "New chats use the tool and model from this configuration by default.",
       "availableGroups": "Configurations allowed for switching",
       "availableGroupsHint": "Model configurations a session can switch to, including other coding tools.",
       "scopeLabel": "Configuration switching scope",

@@ -1,7 +1,5 @@
 import type { Component } from 'vue'
 import type { SandboxInfoToolbarProps } from '@/components/sandbox/sandboxInfoToolbar'
-import { registerWorkflowConversationWidgets } from '@/components/run/workflowConversationWidgets'
-import { createFeatureRegistry } from '@/plugins/api'
 import type { ConversationSurface, ConversationWidget, ConversationWidgetContext, ConversationWorkspace } from '@/plugins/api'
 import { featurePlugins } from '@/plugins/registry.generated'
 import { conversationPanels, type ConversationPanel } from './conversationPanelRegistry'
@@ -46,9 +44,7 @@ function featureWidget(widget: ConversationWidget): ConversationToolbarWidget {
 }
 
 const featureToolbarWidgets = featurePlugins.toolbarWidgets.map(featureWidget)
-const coreWidgets = createFeatureRegistry()
-registerWorkflowConversationWidgets(coreWidgets)
-const composerWidgets = [...featurePlugins.composerWidgets, ...coreWidgets.features().composerWidgets]
+const composerWidgets = featurePlugins.composerWidgets
 
 /** Feature widgets above the composer whose bindings have data in this context. */
 export function resolveComposerWidgets(context: ConversationWidgetContext) {

@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"backend/internal/desktop"
-	"backend/internal/service"
 
 	"github.com/gin-gonic/gin"
 	"golang.design/x/clipboard"
@@ -59,7 +58,7 @@ func WriteDesktopClipboard(ctx context.Context, text string) error {
 
 // DesktopStatus answers GET /api/desktop/status: mode, shell readiness,
 // whether an agent turn is running and who holds the keyboard and mouse.
-func DesktopStatus(chats *service.ChatManager, paths desktop.Paths, store *desktop.ControlStore) gin.HandlerFunc {
+func DesktopStatus(chats Runtime, paths desktop.Paths, store *desktop.ControlStore) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		busy := false
 		if chats != nil {
@@ -71,7 +70,7 @@ func DesktopStatus(chats *service.ChatManager, paths desktop.Paths, store *deskt
 
 // DesktopControl answers PUT /api/desktop/control {holder, client}. A user
 // hold lasts desktop.ControlTTL and must be renewed.
-func DesktopControl(chats *service.ChatManager, paths desktop.Paths, store *desktop.ControlStore) gin.HandlerFunc {
+func DesktopControl(chats Runtime, paths desktop.Paths, store *desktop.ControlStore) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		var body struct {
 			Holder string `json:"holder"`

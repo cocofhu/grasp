@@ -79,7 +79,7 @@ describe('PreviewFeedbackChat', () => {
   it('loads and renders issue history', async () => {
     const wrapper = mountChat()
     await flushPromises()
-    expect(apiMocks.listPreviewIssues).toHaveBeenCalledWith('run-1', 'preview-1')
+    expect(apiMocks.listPreviewIssues).toHaveBeenCalledWith('run-1')
     expect(wrapper.text()).toContain('按钮颜色不对')
     wrapper.unmount()
   })
@@ -186,7 +186,6 @@ describe('PreviewFeedbackChat', () => {
     await flushPromises()
     expect(apiMocks.createPreviewIssue).toHaveBeenCalledWith(
       'run-1',
-      'gate-1',
       '问题正文',
       'h1.title',
       0,

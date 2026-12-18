@@ -38,12 +38,11 @@ func TestGatewayTransportRefreshesPersistedPortsAndNeverFallsBackWhenUnavailable
 	t.Cleanup(func() { _ = g.Close() })
 	s := newSandboxService(t, newTestDB(t), &dockerState{})
 	s.mgr = sandbox.NewManager(g, sandbox.ManagerOptions{InstallationID: sandboxtest.InstallationID})
-	row := models.Sandbox{Status: "running", Name: "retained", Token: "persisted-token", Host: "127.0.0.1", ACPPort: 9, CodeServerPort: 9}
+	row := models.Sandbox{FolderOwner: "alice", FolderID: new("transport"), Status: "running", Name: "retained", Token: "persisted-token", Host: "127.0.0.1", ACPPort: 9, CodeServerPort: 9}
 	if err := s.db.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}
 	// Even an old live object must not override the newly resolved endpoint.
-	s.live[row.ID] = &liveSandbox{sb: &sandbox.Sandbox{Host: "127.0.0.1", Port: 9, Password: "stale-token"}}
 	host, port, token, err := s.acpConnection(context.Background(), row.ID)
 	if err != nil || host != "127.0.0.1" || port == 9 || port == 0 || token != row.Token {
 		t.Fatalf("stale ACP connection retained: %s:%d token-match=%t err=%v", host, port, token == row.Token, err)

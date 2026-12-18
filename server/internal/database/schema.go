@@ -16,7 +16,7 @@ type schemaBaseline struct {
 	ID uint `gorm:"primaryKey;autoIncrement:false"`
 }
 
-func (schemaBaseline) TableName() string { return "grasp_schema_v1" }
+func (schemaBaseline) TableName() string { return "grasp_schema_v2" }
 
 func schemaReady(db *gorm.DB) (bool, error) {
 	if !db.Migrator().HasTable(&schemaBaseline{}) {
@@ -57,7 +57,7 @@ func (s *Schema) initializeSchema(db *gorm.DB, freshDirs []string) error {
 		return fmt.Errorf("apply Grasp schema: %w", err)
 	}
 	if ready {
-		return s.upgrade(db)
+		return nil
 	}
 	if err := ensureWorkspace(db); err != nil {
 		return err

@@ -21,15 +21,3 @@ func Measurements(usage *models.TokenUsage, byModel models.TokenUsageByModel) (*
 	}
 	return (*api.Usage)(usage), buckets
 }
-
-// StatusFromNode maps a StateRun or node outcome status to a ledger status.
-func StatusFromNode(status models.NodeRunStatus) api.Status {
-	switch status {
-	case models.NodeRunStatusFailed:
-		return api.StatusFailed
-	case models.NodeRunStatusCancelled:
-		return api.StatusCancelled
-	default:
-		return api.StatusOK
-	}
-}

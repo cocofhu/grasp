@@ -49,7 +49,7 @@ func TestColdResumeRebuildsConfigurationGitAndRuntimeInputs(t *testing.T) {
 					t.Error("configuration bundle is not downloadable at start")
 					continue
 				}
-				files := untarReprime(t, data)
+				files := untarRuntime(t, data)
 				if pair[1] == "/root/.codex" {
 					if !strings.Contains(files["mcp.json"], "http://current/mcp") {
 						t.Error("MCP configuration is missing")
@@ -81,8 +81,8 @@ func TestColdResumeRebuildsConfigurationGitAndRuntimeInputs(t *testing.T) {
 		t.Fatalf("restored=%+v starts=%d err=%v", sb, started, err)
 	}
 	for _, id := range published {
-		if _, ok := store.items[id]; ok {
-			t.Error("completed cold-start bundle was not cleaned up")
+		if _, ok := store.items[id]; !ok {
+			t.Error("cold-start bundle expired before asynchronous bootstrap could fetch it")
 		}
 	}
 }

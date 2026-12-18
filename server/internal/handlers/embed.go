@@ -41,7 +41,7 @@ func (h *Handlers) directPreviewOrigin(runID, nodeID string) string {
 		return ""
 	}
 	p, ok := h.MCP.ActivePreview(runID, nodeID)
-	if !ok || p.Mode != mcp.PreviewModeDirect {
+	if !ok || p.Mode != mcp.PreviewModeDirect || !h.privatePreviewBound(p) {
 		return ""
 	}
 	return originOf(p.DirectURL)
@@ -126,14 +126,14 @@ func (h *Handlers) RedeemEmbedSession(c *gin.Context) {
 // GET /embed/runs/:runId/nodes/:nodeId/image
 // GET /embed/runs/:runId/nodes/:nodeId/demo
 func (h *Handlers) EmbedChatPage(c *gin.Context) {
-	previewrouting.ServeEmbedPage(c, h.directPreviewOrigin(c.Param("runId"), c.Param("nodeId")))
+	previewrouting.ServeEmbedPage(c, h.directPreviewOrigin(mcpSessionParam(c), c.Param("nodeId")))
 }
 
 // MCPEmbedOrigin lets the sandbox learn which Grasp origin serves the drawer
 // for a ticket, without consuming it.
-// GET /mcp/runs/:runId/embed-origin?ticket=&nodeId=
+// GET /mcp/sessions/:sessionId/embed-origin?ticket=&nodeId=
 func (h *Handlers) MCPEmbedOrigin(c *gin.Context) {
-	runID := c.Param("runId")
+	runID := mcpSessionParam(c)
 	if h.MCP == nil || !h.MCP.AuthorizeRun(runID, bearer(c.GetHeader("Authorization"))) {
 		writeError(c, errAuthenticationRequired)
 		return
@@ -151,7 +151,7 @@ func (h *Handlers) EmbedTicketOrigin(c *gin.Context) {
 		writeLegacyError(c, errEmbedTicketInvalid, "invalid_ticket", nil)
 		return
 	}
-	h.writeEmbedTicketOrigin(c, c.Param("runId"), nodeID)
+	h.writeEmbedTicketOrigin(c, mcpSessionParam(c), nodeID)
 }
 
 func (h *Handlers) writeEmbedTicketOrigin(c *gin.Context, runID, nodeID string) {

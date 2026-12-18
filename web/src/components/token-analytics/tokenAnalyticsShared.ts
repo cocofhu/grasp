@@ -2,7 +2,7 @@ import type { GlobalTokenStatsParams } from '@/lib/api/clients/statsClient'
 import type { TokenStatsWindow } from '@/lib/shared/types'
 import { clientTimezoneParams } from '@/components/token-analytics/tokenStatsShared'
 
-/** Categorical palette for model/workflow series (distinct hues, purple first). */
+/** Categorical palette for model series (distinct hues, purple first). */
 const TOKEN_CHART_PALETTE = [
   '#5b4dff',
   '#22a6b3',
@@ -21,7 +21,6 @@ export function paletteColor(i: number): string {
 }
 
 export const TOKEN_LEDGER_SOURCE_COLORS: Record<string, string> = {
-  workflow: '#6d5cff',
   solo: '#f59e0b',
 }
 
@@ -37,7 +36,7 @@ export const TOKEN_LEDGER_PHASE_COLORS: Record<string, string> = {
   chat: '#22a6b3',
 }
 
-export type TokenSourceFilter = 'all' | 'workflow' | 'solo'
+export type TokenSourceFilter = 'all' | 'solo'
 export type TokenStatusFilter = '' | 'ok' | 'failed' | 'cancelled'
 export type TokenPhaseFilter = '' | 'production' | 'interactive' | 'chat'
 export type TokenGranularityFilter = '' | 'hour' | 'day' | 'week'
@@ -52,9 +51,7 @@ export interface TokenStatsFilters {
   status: TokenStatusFilter
   phase: TokenPhaseFilter
   modelKey: string
-  workflowId: string
-  nodeType: string
-  runId: string
+  sessionId: string
 }
 
 export function defaultTokenStatsFilters(): TokenStatsFilters {
@@ -67,9 +64,7 @@ export function defaultTokenStatsFilters(): TokenStatsFilters {
     status: '',
     phase: '',
     modelKey: '',
-    workflowId: '',
-    nodeType: '',
-    runId: '',
+    sessionId: '',
   }
 }
 
@@ -87,9 +82,7 @@ export function filtersToParams(f: TokenStatsFilters): GlobalTokenStatsParams {
     status: f.status || undefined,
     phase: f.phase || undefined,
     modelKey: f.modelKey || undefined,
-    workflowId: f.workflowId || undefined,
-    nodeType: f.nodeType || undefined,
-    runId: f.runId || undefined,
+    sessionId: f.sessionId || undefined,
   }
 }
 
@@ -100,13 +93,11 @@ export function activeFilterCount(f: TokenStatsFilters): number {
     !!f.status,
     !!f.phase,
     !!f.modelKey,
-    !!f.workflowId,
-    !!f.nodeType,
-    !!f.runId,
+    !!f.sessionId,
   ].filter(Boolean).length
 }
 
-export type DrillDim = 'model' | 'workflow' | 'nodeType' | 'source' | 'status' | 'phase' | 'run' | 'bucket'
+export type DrillDim = 'model' | 'source' | 'status' | 'phase' | 'session' | 'bucket'
 
 /** One step of a drill-down path (clicked chart element / table row). */
 export interface DrillTarget {
@@ -151,13 +142,6 @@ export function applyDrill(base: TokenStatsFilters, path: DrillTarget[]): TokenS
       case 'model':
         out.modelKey = step.key
         break
-      case 'workflow':
-        out.workflowId = step.key
-        out.source = 'workflow'
-        break
-      case 'nodeType':
-        out.nodeType = step.key
-        break
       case 'source':
         out.source = (step.key as TokenSourceFilter) || 'all'
         break
@@ -167,8 +151,8 @@ export function applyDrill(base: TokenStatsFilters, path: DrillTarget[]): TokenS
       case 'phase':
         out.phase = (step.key as TokenPhaseFilter) || ''
         break
-      case 'run':
-        out.runId = step.key
+      case 'session':
+        out.sessionId = step.key
         break
       case 'bucket': {
         const r = bucketDateRange(step.key, step.bucketWidth || 'day')

@@ -31,44 +31,15 @@ func TestFailureTextRendersInTheRecordLanguage(t *testing.T) {
 	}
 }
 
-func TestSandboxLanguageFollowsTheAgentItServes(t *testing.T) {
+func TestPreviewLanguageBelongsToSession(t *testing.T) {
 	db := newTestDB(t)
-	s := NewSandboxService(db, nil, nil, nil, SandboxOptions{}, nil)
-	graph := models.Graph{Nodes: []models.Node{
-		{ID: "en", Type: "agent", Language: "en"},
-		{ID: "zh", Type: "agent", Language: "zh-CN"},
-		{ID: "gate", Type: "human_gate"},
-	}}
-	rows := []any{
-		&models.SoloSession{ID: "solo-en", AgentLanguage: "en"},
-		&models.Run{ID: "mixed", Graph: graph},
-		&models.Run{ID: "english", Graph: models.Graph{Nodes: graph.Nodes[:1]}},
-	}
-	for _, row := range rows {
-		if err := db.Create(row).Error; err != nil {
+	for _, language := range []lang.Tag{lang.EN, lang.ZH} {
+		row := models.SoloSession{ID: string(language), SandboxID: 1, AgentLanguage: string(language)}
+		if err := db.Create(&row).Error; err != nil {
 			t.Fatal(err)
 		}
-	}
-	for name, tc := range map[string]struct {
-		row  models.Sandbox
-		want lang.Tag
-	}{
-		"solo session":        {models.Sandbox{Purpose: models.SandboxPurposeSolo, ThreadID: "solo-en"}, lang.EN},
-		"missing solo":        {models.Sandbox{Purpose: models.SandboxPurposeSolo, ThreadID: "gone"}, lang.ZH},
-		"run node":            {models.Sandbox{RunID: "mixed", NodeID: "en"}, lang.EN},
-		"shared, agreed":      {models.Sandbox{RunID: "english"}, lang.EN},
-		"shared, disagreeing": {models.Sandbox{RunID: "mixed"}, lang.ZH},
-		"missing run":         {models.Sandbox{RunID: "gone", NodeID: "en"}, lang.ZH},
-	} {
-		if got := s.rowLanguage(residentRecord(&tc.row)); got != tc.want {
-			t.Errorf("%s: language %q, want %q", name, got, tc.want)
+		if got := sandboxops.PreviewAgentLanguage(db, row.ID); got != language {
+			t.Fatalf("language=%q", got)
 		}
-		preview := sandboxops.PreviewAgentLanguage(db, tc.row.Purpose == models.SandboxPurposeSolo, tc.row.ThreadID, tc.row.RunID, tc.row.NodeID)
-		if preview != tc.want {
-			t.Errorf("%s: preview language %q, want %q", name, preview, tc.want)
-		}
-	}
-	if got := sandboxops.PreviewAgentLanguage(nil, false, "", "english", "en"); got != lang.Default {
-		t.Fatalf("preview without a database returned %q", got)
 	}
 }

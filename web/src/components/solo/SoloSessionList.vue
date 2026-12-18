@@ -17,11 +17,13 @@ const { t } = useI18n()
 const store = useSoloSessions()
 
 const filter = ref<'active' | 'all'>('active')
+const search = ref('')
 const activeCount = computed(() => store.active.value.length)
 const listed = computed(() => {
   const all = store.sessions.value
   const rows = filter.value === 'active' ? all.filter(isSoloActive) : all
-  return [...rows].sort((a, b) => Date.parse(b.lastActiveAt || b.createdAt) - Date.parse(a.lastActiveAt || a.createdAt))
+  const query = search.value.toLowerCase().trim()
+  return rows.filter(s => !query || [s.title, s.agentName, sessionRepoLabel(s)].some(value => value?.toLowerCase().includes(query))).sort((a, b) => Date.parse(b.lastActiveAt || b.createdAt) - Date.parse(a.lastActiveAt || a.createdAt))
 })
 
 watch(
@@ -42,12 +44,13 @@ function repoMeta(session: SoloSession) {
   <section class="solo-list" :class="{ 'solo-list--embedded': embedded }" data-testid="solo-list">
     <header v-if="!embedded" class="solo-list__head">
       <div class="min-w-0 flex-1">
-        <h1 class="text-[15px] font-semibold text-txt">{{ t('pages.solo.title') }}</h1>
+        <h1 class="text-[15px] font-semibold text-txt">{{ t('folders.showAll') }}</h1>
         <p class="truncate text-[11.5px] text-txt3">{{ t('pages.solo.capacity', { n: store.usedSandboxes.value, max: store.maxSandboxes.value }) }}</p>
       </div>
       <AppButton size="sm" variant="primary" icon="plus" data-testid="solo-new" @click="emit('create')">{{ t('pages.solo.newSession') }}</AppButton>
     </header>
 
+    <input v-model="search" type="search" class="input mb-3 w-full" :placeholder="t('folders.search')" :aria-label="t('folders.search')" />
     <div class="solo-list__tabs" role="tablist">
       <button
         v-for="f in (['active', 'all'] as const)"

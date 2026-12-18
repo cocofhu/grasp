@@ -22,14 +22,14 @@ type fakeArtifacts struct {
 	files     map[string]artifactapi.File
 }
 
-func (f fakeArtifacts) SearchArtifactReferences(_ context.Context, query string, page int) (artifactapi.ReferencePage, error) {
+func (f fakeArtifacts) SearchArtifactReferences(_ context.Context, _, query string, page int) (artifactapi.ReferencePage, error) {
 	return artifactapi.ReferencePage{Items: []artifactapi.Artifact{
-		{ID: "a1", Name: query, Kind: "markdown", RunTitle: "Run title", WorkflowName: "Flow", RunID: "run-1"},
+		{ID: "a1", Name: query, Kind: "markdown", RunTitle: "Run title", RunID: "run-1"},
 		{ID: "a2", Name: "plain", Kind: "image", RunID: "run-2"},
 	}, Total: 2, NextPage: page + 1}, nil
 }
 
-func (f fakeArtifacts) ArtifactReferenceRecord(_ context.Context, id string) (artifactapi.Artifact, error) {
+func (f fakeArtifacts) ArtifactReferenceRecord(_ context.Context, _, id string) (artifactapi.Artifact, error) {
 	if a, ok := f.records[id]; ok {
 		return a, nil
 	}
@@ -54,7 +54,7 @@ func (readSeekCloser) Close() error { return nil }
 
 func artifactFixture() fakeArtifacts {
 	return fakeArtifacts{
-		records:   map[string]artifactapi.Artifact{"a1": {ID: "a1", Name: "Report", Revision: 3}, "new": {ID: "new", Name: "Draft"}},
+		records:   map[string]artifactapi.Artifact{"img": {ID: "img", Name: "Chart", Revision: 1}, "a1": {ID: "a1", Name: "Report", Revision: 3}, "new": {ID: "new", Name: "Draft"}},
 		revisions: map[string]bool{"a1@2": true},
 		files: map[string]artifactapi.File{
 			"a1@2":  {Artifact: artifactapi.Artifact{Name: "Report", Kind: "markdown"}, MimeType: "text/markdown", Reader: readSeekCloser{strings.NewReader(strings.Repeat("x", artifactExcerptBytes+5))}},

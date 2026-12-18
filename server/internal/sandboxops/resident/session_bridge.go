@@ -1,0 +1,292 @@
+package resident
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"os"
+	"path"
+	"strings"
+
+	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/runtime"
+	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/record"
+	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
+	"github.com/cocofhu/grasp/internal/sandboxops"
+	soloapi "github.com/cocofhu/grasp/internal/solo/api"
+	"github.com/cocofhu/grasp/internal/soloflow"
+)
+
+var _ sandboxops.FolderRuntime = (*Service)(nil)
+
+type sessionBridge struct {
+	sandboxID uint
+	client    *sandbox.ACPClient
+}
+
+// SessionClient is only used for operations on an already-authorized session.
+func (s *Service) SessionClient(sessionID string) *sandbox.ACPClient {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if b := s.chats[sessionID]; b != nil {
+		return b.client
+	}
+	return nil
+}
+
+// detachSession only unlinks the selected incarnation. A delayed cleanup
+// callback must not tear down a replacement chat with the same session ID.
+func (s *Service) detachSession(id string, client *sandbox.ACPClient) {
+	s.mu.Lock()
+	b := s.chats[id]
+	if b == nil || b.client != client {
+		s.mu.Unlock()
+		return
+	}
+	delete(s.chats, id)
+	s.mu.Unlock()
+	b.client.Close()
+	if s.chatLogins != nil {
+		s.chatLogins.ForgetChat(client.ChatID())
+	}
+}
+
+func (s *Service) disconnectSessions(sandboxID uint) {
+	s.mu.Lock()
+	keys := make(map[string]*sandbox.ACPClient)
+	for id, b := range s.chats {
+		if b.sandboxID == sandboxID {
+			keys[id] = b.client
+		}
+	}
+	s.mu.Unlock()
+	for id, client := range keys {
+		s.detachSession(id, client)
+	}
+}
+
+func (s *Service) chatLocation(row soloapi.ChatBinding) (*sandboxrecord.Resident, error) {
+	sb, err := s.Get(row.SandboxID)
+	if err != nil {
+		return nil, err
+	}
+	if row.ChatID == "" || row.ToolToken == "" || row.FolderID == "" || sb.FolderID == nil || *sb.FolderID != row.FolderID || sb.FolderOwner != row.UserID || sb.CleanupPending {
+		return nil, errors.New("session does not own the selected environment")
+	}
+	return sb, nil
+}
+
+// authorizedChat attaches to an existing guest only. The caller holds this
+// chat's lifecycle lock, so a close cannot pass admission concurrently.
+func (s *Service) authorizedChat(ctx context.Context, row soloapi.ChatBinding, agent agentapi.Agent) (*sandbox.Sandbox, error) {
+	if current, err := s.sessions.ChatBinding(ctx, row.ID); err != nil || current != row || !current.Running || agent.Name != row.AgentName {
+		return nil, errors.New("agent session no longer current")
+	}
+	owner, err := s.chatLocation(row)
+	if err != nil {
+		return nil, err
+	}
+	if owner.Status != models.SandboxStatusRunning {
+		return nil, errors.New("folder environment is not running")
+	}
+	if row.WorkDir == "" || path.IsAbs(row.WorkDir) || path.Clean(row.WorkDir) != row.WorkDir || row.WorkDir == ".." || strings.HasPrefix(row.WorkDir, "../") {
+		return nil, errors.New("invalid session directory")
+	}
+	sb, err := s.soloHandle(ctx, owner.ID)
+	if err != nil {
+		return nil, err
+	}
+	sb.Password = owner.Token
+	return sb, nil
+}
+
+func (s *Service) trackChat(row soloapi.ChatBinding, client *sandbox.ACPClient) {
+	s.mu.Lock()
+	if s.chats == nil {
+		s.chats = make(map[string]*sessionBridge)
+	}
+	s.chats[row.ID] = &sessionBridge{sandboxID: row.SandboxID, client: client}
+	s.mu.Unlock()
+}
+
+// BindChat resolves current authorization on every turn. Preparing files in
+// the host's private temporary directory cannot mutate the shared workspace.
+func (s *Service) BindChat(ctx context.Context, row soloapi.ChatBinding, agent agentapi.Agent) (map[string]string, error) {
+	unlock, err := s.lockChat(ctx, row.ID)
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
+	sb, err := s.authorizedChat(ctx, row, agent)
+	if err != nil {
+		return nil, err
+	}
+	var platform []sandbox.MCPServerSpec
+	if agent.Capabilities != nil && len(agent.Capabilities.Tools) > 0 {
+		platform = soloflow.PlatformMCP(s.mcpEndpoint, row.ID, row.ToolToken)
+	}
+	var sources map[string]string
+	prepared, err := (sandboxLaunchAdapter{service: s}).planner().Prepare(sandboxops.LaunchRequest{
+		Profile: row.AgentName, Agent: launchAgentInput(agent), PlatformMCP: platform, Language: row.Language,
+		InitialChatModel: row.CurrentModelID, InitialChatReasoningEffort: &row.CurrentReasoningEffort, InitialChatServiceTier: &row.CurrentServiceTier,
+		OnEnv: func(m map[string]string) { sources = m },
+	})
+	if err != nil {
+		return nil, err
+	}
+	spec := prepared.Spec
+	defer func() { _ = os.RemoveAll(spec.ConfigHome) }()
+	// Stage the complete configuration atomically on the session runtime.
+	// The gateway reuses the provider for identical configuration.
+	if s.soloScope != nil {
+		s.soloScope.ActivateSolo(row.ID, agent.Capabilities, row.Language)
+	}
+	if prior := s.SessionClient(row.ID); prior != nil {
+		id := prior.ChatID()
+		s.detachSession(row.ID, prior)
+		if id != row.ChatID {
+			if err := sb.CloseChat(ctx, id); err != nil {
+				return nil, err
+			}
+		}
+	}
+	var grants []string
+	if agent.Capabilities != nil {
+		grants = agent.Capabilities.Tools
+	}
+	client, err := sb.OpenChat(ctx, row.ChatID, spec, path.Join(sb.WorkspaceDir, row.WorkDir), runtime.MCPServersJSON(prepared.MCP), grants)
+	if err != nil {
+		return nil, err
+	}
+	if row.ContextResetPending != "" {
+		if err = client.RestartChatContext(ctx); err != nil {
+			client.Close()
+			return nil, err
+		}
+	}
+	if s.chatLogins != nil {
+		s.chatLogins.RegisterChat(row.ChatID, sb, prepared.CodexCredentialID, prepared.Backend, sandbox.ChatConfigRoot(row.ChatID, spec.ConfigRoot), prepared.CodexVersion)
+	}
+	s.trackChat(row, client)
+	// The owner could have cancelled while provider initialization was in flight.
+	current, err := s.sessions.ChatBinding(ctx, row.ID)
+	if err != nil || current != row || ctx.Err() != nil {
+		s.detachSession(row.ID, client)
+		if err == nil && current != row {
+			_ = sb.CloseChat(context.WithoutCancel(ctx), row.ChatID)
+		}
+		return nil, errors.New("agent session changed during start")
+	}
+	return sources, nil
+}
+
+// RunChat uses the exact bridge incarnation prepared for this queue item.
+func (s *Service) RunChat(ctx context.Context, row soloapi.ChatBinding, text string, images []models.PromptImage, execution *models.ChatExecution, onEvent func(json.RawMessage)) (*models.TokenUsage, models.TokenUsageByModel, error) {
+	client := s.SessionClient(row.ID)
+	if client == nil || client.ChatID() != row.ChatID {
+		return nil, nil, errors.New("agent session expired")
+	}
+	defer s.MarkModelActivity(row.SandboxID)
+	send := func() (*sandbox.ChatResult, error) {
+		client.WithExecution(execution)
+		result, err := client.ChatStream(ctx, text, images, onEvent)
+		recordTurnUsage(ctx, s.ledger, sandboxChatUsage(row.ID, row.SandboxID), result, err)
+		return result, err
+	}
+	var result *sandbox.ChatResult
+	var err error
+	if s.chatLogins != nil {
+		result, err = s.chatLogins.ChatTurn(ctx, row.ChatID, send)
+	} else {
+		result, err = send()
+	}
+	return chatUsageResult(ctx, client, result, err)
+}
+
+// ResumeTurn observes the exact operation submitted before a server restart.
+// It never provisions a CLI, sends another prompt or retries a login failure.
+func (s *Service) ResumeTurn(ctx context.Context, row soloapi.ChatBinding, agent agentapi.Agent, turnID string, execution *models.ChatExecution, onEvent func(json.RawMessage)) (*models.TokenUsage, models.TokenUsageByModel, error) {
+	if turnID == "" {
+		return nil, nil, errors.New("missing operation ID")
+	}
+	client, err := s.reconnectChat(ctx, row, agent, execution)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer s.MarkModelActivity(row.SandboxID)
+	result, err := client.ResumeTurn(ctx, turnID, onEvent)
+	if err != nil {
+		s.detachSession(row.ID, client)
+	}
+	recordTurnUsage(ctx, s.ledger, sandboxChatUsage(row.ID, row.SandboxID), result, err)
+	return chatUsageResult(ctx, client, result, err)
+}
+
+// Keep the chat available for cancellation and steering while waiting. Only
+// admission is serialized. An in-progress turn must never block CloseChat.
+func (s *Service) reconnectChat(ctx context.Context, row soloapi.ChatBinding, agent agentapi.Agent, execution *models.ChatExecution) (*sandbox.ACPClient, error) {
+	unlock, err := s.lockChat(ctx, row.ID)
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
+	sb, err := s.authorizedChat(ctx, row, agent)
+	if err != nil {
+		return nil, err
+	}
+	if s.SessionClient(row.ID) != nil {
+		return nil, errors.New("agent session already attached")
+	}
+	if s.soloScope != nil {
+		s.soloScope.ActivateSolo(row.ID, agent.Capabilities, row.Language)
+	}
+	client := sb.ACP(row.Language).WithChatID(row.ChatID).WithExecution(execution)
+	if execution != nil {
+		client.WithBridgeModel(execution.ModelID)
+	}
+	s.trackChat(row, client)
+	return client, nil
+}
+
+// CloseChat revokes the session's scope without waking a sleeping folder.
+func (s *Service) CloseChat(ctx context.Context, row soloapi.ChatBinding) error {
+	if row.SandboxID == 0 || row.ChatID == "" || row.ToolToken == "" {
+		return nil
+	}
+	unlock, err := s.lockChat(ctx, row.ID)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	current, err := s.sessions.ChatBinding(ctx, row.ID)
+	if err != nil {
+		return err
+	}
+	// A delayed close must not terminate a freshly resumed worker or revoke its tools.
+	if current.ChatID != row.ChatID || current.SandboxID != row.SandboxID || current.UserID != row.UserID || (current.ToolToken != "" && current.ToolToken != row.ToolToken) {
+		return nil
+	}
+	if client := s.SessionClient(row.ID); client != nil && client.ChatID() == row.ChatID {
+		s.detachSession(row.ID, client)
+	}
+	s.releaseSandboxScope(models.SandboxPurposeSolo, row.ID, "session closed")
+	release, err := s.lockSoloRecovery(ctx, row.SandboxID)
+	if err != nil {
+		return err
+	}
+	defer release()
+	owner, err := s.chatLocation(row)
+	if err != nil {
+		return err
+	}
+	if owner.Status != models.SandboxStatusRunning {
+		return nil
+	}
+	sb, err := s.soloHandle(ctx, row.SandboxID)
+	if err != nil {
+		return err
+	}
+	sb.Password = owner.Token
+	return sb.CloseChat(ctx, row.ChatID)
+}

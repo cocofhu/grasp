@@ -1,9 +1,20 @@
 package resident
 
-import "context"
+import (
+	"context"
+	"sync"
+)
 
 func (s *Service) lockSoloRecovery(ctx context.Context, id uint) (func(), error) {
-	value, _ := s.soloRecoveryLocks.LoadOrStore(id, make(chan struct{}, 1))
+	return acquireLock(ctx, &s.soloRecoveryLocks, id)
+}
+
+func (s *Service) lockChat(ctx context.Context, id string) (func(), error) {
+	return acquireLock(ctx, &s.chatLocks, id)
+}
+
+func acquireLock(ctx context.Context, locks *sync.Map, id any) (func(), error) {
+	value, _ := locks.LoadOrStore(id, make(chan struct{}, 1))
 	lock := value.(chan struct{})
 	select {
 	case lock <- struct{}{}:

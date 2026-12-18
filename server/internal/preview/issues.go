@@ -6,7 +6,6 @@ import (
 	"time"
 
 	previewapi "github.com/cocofhu/grasp/internal/preview/api"
-	runapi "github.com/cocofhu/grasp/internal/run/api"
 
 	"github.com/cocofhu/grasp/internal/blob"
 	"github.com/cocofhu/grasp/internal/models"
@@ -19,20 +18,15 @@ import (
 type Issues struct {
 	db    *gorm.DB
 	blobs blob.Store
-	runs  runapi.PreviewCatalog
 }
 
-// NewIssues uses the existing database, workflow catalog and attachment store.
-func NewIssues(db *gorm.DB, runs runapi.PreviewCatalog, blobs blob.Store) *Issues {
-	return &Issues{db: db, runs: runs, blobs: blobs}
+// NewIssues uses the existing database and attachment store.
+func NewIssues(db *gorm.DB, blobs blob.Store) *Issues {
+	return &Issues{db: db, blobs: blobs}
 }
 
-// Create checks the run and attributes the feedback to its workflow before saving attachments.
+// Create records feedback within the session authorized by the HTTP handler.
 func (s *Issues) Create(runID, nodeID, body, selector string, port int, images []previewapi.IssueImage) (previewapi.Issue, error) {
-	workflowID, workflowName, err := s.runs.PreviewWorkflow(runID)
-	if err != nil {
-		return previewapi.Issue{}, fmt.Errorf("look up preview feedback run: %w", err)
-	}
 	var attachments []models.PromptImage
 	if images != nil {
 		attachments = make([]models.PromptImage, len(images))
@@ -40,14 +34,14 @@ func (s *Issues) Create(runID, nodeID, body, selector string, port int, images [
 			attachments[i] = models.PromptImage(image)
 		}
 	}
-	attachments, err = blob.IngestPromptImages(context.Background(), s.blobs, attachments)
+	attachments, err := blob.IngestPromptImages(context.Background(), s.blobs, attachments)
 	if err != nil {
 		return previewapi.Issue{}, fmt.Errorf("ingest attachments: %w", err)
 	}
 
 	issue := models.PreviewIssue{
 		ID: "iss-" + uuid.NewString()[:8], RunID: runID, NodeID: nodeID,
-		WorkflowID: workflowID, WorkflowName: workflowName,
+
 		Body: body, Selector: selector, Port: port, Images: attachments,
 		Status: models.PreviewIssueStatusOpen, CreatedAt: time.Now(),
 	}
@@ -85,7 +79,7 @@ func issueValue(row models.PreviewIssue) previewapi.Issue {
 	}
 	return previewapi.Issue{
 		ID: row.ID, RunID: row.RunID, NodeID: row.NodeID,
-		WorkflowID: row.WorkflowID, WorkflowName: row.WorkflowName,
+
 		Body: row.Body, Selector: row.Selector, Port: row.Port, Images: attachments,
 		Status: row.Status, CreatedAt: row.CreatedAt,
 	}

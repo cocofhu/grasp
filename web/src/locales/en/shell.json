@@ -1,7 +1,7 @@
 {
   "shell": {
     "appName": "Grasp",
-    "tagline": "Dev workflow orchestration",
+    "tagline": "Build with your agents",
     "logout": "Log out",
     "langSelect": "Language / 语言",
     "theme": {
@@ -21,7 +21,18 @@
       "navShown": "Navigation shown",
       "backToList": "Back to list"
     },
-    "runNotifications": {
+    "statusMetrics": {
+      "accountingIncomplete": "Some usage is incomplete, pending or from unverified historical records. Values show recorded usage.",
+      "aria": "Platform status metrics",
+      "tokens": "Cumulative tokens",
+      "today": "Today's tokens",
+      "running": "Running",
+      "cardTokenTitle": "Token",
+      "cardRunTitle": "Active chats",
+      "openStats": "Open statistics",
+      "openChats": "Open chats"
+    },
+    "notifications": {
       "title": "Notifications",
       "unreadCount": "{n} unread",
       "empty": "No notifications",
@@ -31,8 +42,7 @@
       "viewAll": "View all notifications",
       "markAllRead": "Mark all read",
       "beforeBaseline": "Before baseline · not unread",
-      "clickForOutput": "Click to view outputs",
-      "clickForDetail": "Click to view details",
+      "clickForDetail": "Open conversation",
       "neutralTitle": "{name} · {status}",
       "outputTitle": "Run outputs",
       "markAsRead": "Mark as read",
@@ -46,18 +56,6 @@
       "focusOutputSource": "Final result sources → cards",
       "focusOutputAligned": "Aligned with run detail",
       "loadingOutputs": "Loading outputs…"
-    },
-    "statusMetrics": {
-      "accountingIncomplete": "Some usage is incomplete, pending or from unverified historical records. Values show recorded usage.",
-      "aria": "Platform status metrics",
-      "tokens": "Cumulative tokens",
-      "today": "Today's tokens",
-      "running": "Running",
-      "queued": "Queued",
-      "cardTokenTitle": "Token",
-      "cardRunTitle": "Runs",
-      "openStats": "Open statistics",
-      "openRuns": "Open runs"
     }
   }
 }

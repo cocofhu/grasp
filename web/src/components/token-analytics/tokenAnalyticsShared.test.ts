@@ -29,12 +29,12 @@ describe('tokenAnalyticsShared', () => {
   it('narrows filters along a drill path; later steps win on the same dimension', () => {
     const base = { ...defaultTokenStatsFilters(), window: '30d' as const, source: 'solo' as const }
     const out = applyDrill(base, [
-      { dim: 'workflow', key: 'w1', name: 'W1' },
+      { dim: 'session', key: 'w1', name: 'W1' },
       { dim: 'bucket', key: '2026-07-02', name: '07-02', bucketWidth: 'day' },
     ])
     expect(out).toMatchObject({
-      workflowId: 'w1',
-      source: 'workflow',
+      sessionId: 'w1',
+      source: 'solo',
       window: 'custom',
       from: '2026-07-02',
       to: '2026-07-02',
@@ -52,7 +52,7 @@ describe('tokenAnalyticsShared', () => {
   })
 
   it('validates drill targets', () => {
-    expect(isDrillable({ dim: 'workflow', key: '', name: '' })).toBe(false)
+    expect(isDrillable({ dim: 'session', key: '', name: '' })).toBe(false)
     expect(isDrillable({ dim: 'bucket', key: 'W30', name: '' })).toBe(false)
     expect(isDrillable({ dim: 'model', key: 'm', name: 'm' })).toBe(true)
   })
@@ -132,10 +132,7 @@ describe('tokenAnalyticsCharts', () => {
         { modelKey: 'a', name: 'A', total: 8, inputTokens: 5, outputTokens: 3 },
         { modelKey: 'b', name: 'B', total: 6, inputTokens: 3, outputTokens: 3 },
       ],
-      workflows: [],
-      nodeTypes: [{ key: 'agent', name: 'agent', total: 10, inputTokens: 6, outputTokens: 4 }],
       sources: [
-        { key: 'workflow', name: 'workflow', total: 9, inputTokens: 5, outputTokens: 4 },
         { key: 'solo', name: 'solo', total: 5, inputTokens: 3, outputTokens: 2 },
       ],
       statuses: [
@@ -146,26 +143,21 @@ describe('tokenAnalyticsCharts', () => {
         { key: 'production', name: 'production', total: 7, inputTokens: 4, outputTokens: 3 },
         { key: 'chat', name: 'chat', total: 7, inputTokens: 4, outputTokens: 3 },
       ],
-      topRuns: [
-        { runId: 'r1', title: 'R1', total: 6, inputTokens: 4, outputTokens: 2 },
-        { runId: 'r2', title: 'R2', total: 4, inputTokens: 2, outputTokens: 2 },
-      ],
     } as unknown as GlobalTokenStats
     const openBreakdowns = listDrillBreakdowns(rich, {}, t)
     const open = openBreakdowns.map((b) => b.id)
-    expect(open).toEqual(expect.arrayContaining(['source', 'model', 'status', 'phase', 'run']))
-    expect(open).not.toContain('nodeType')
+    expect(open).toEqual(expect.arrayContaining(['model', 'status', 'phase']))
     const phaseRows = openBreakdowns.find((b) => b.id === 'phase')?.rows ?? []
     expect(phaseRows.map((r) => r.drill)).toEqual([
       { dim: 'phase', key: 'production', name: 'pages.tokenAnalytics.phases.production' },
       { dim: 'phase', key: 'chat', name: 'pages.tokenAnalytics.phases.chat' },
     ])
-    const locked = listDrillBreakdowns(rich, { source: 'workflow', status: 'ok', runId: 'r1' }, t).map((b) => b.id)
-    for (const id of ['source', 'status', 'run']) expect(locked).not.toContain(id)
+    const locked = listDrillBreakdowns(rich, { source: 'solo', status: 'ok', sessionId: 'r1' }, t).map((b) => b.id)
+    for (const id of ['status']) expect(locked).not.toContain(id)
     expect(locked).toEqual(expect.arrayContaining(['model', 'phase']))
     const phaseLocked = listDrillBreakdowns(rich, { phase: 'chat' }, t).map((b) => b.id)
     expect(phaseLocked).not.toContain('phase')
-    expect(phaseLocked).toEqual(expect.arrayContaining(['source', 'status']))
+    expect(phaseLocked).toEqual(expect.arrayContaining(['status']))
   })
 
   it('extracts drill paths from chart click events', () => {

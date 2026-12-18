@@ -48,7 +48,6 @@ func TestSoloReplyKeepsQuestionsRaisedThisTurn(t *testing.T) {
 	host.SetPendingQuestions(runID, "solo", []models.ReactQuestion{{ID: "stale", Prompt: "Stale?"}})
 	host.SetPendingForms("other-run", "solo", []models.ReactForm{{Fields: []models.ReactFormField{{Name: "unrelated"}}}})
 	solo.SetChatterForTest(&askChat{host: host, runID: runID})
-	solo.SetModelAlignerForTest(&recordAligner{})
 	if _, err := solo.SendWithReferences(view.ID, "alice", "set up storage", nil, nil); err != nil {
 		t.Fatal(err)
 	}

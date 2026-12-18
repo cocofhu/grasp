@@ -1,72 +1,32 @@
 ---
-title: Trigger workflows by API
-navTitle: Workflow API
-description: Create API keys for a published workflow, then start runs, check status, download artifacts, and cancel runs from external systems.
+title: Folder and chat endpoints
+navTitle: Chat API
+description: Prepare workspaces, review handoff proposals, verify message delivery and inspect Git changes in the Grasp client.
 section: use
 order: 25
-keywords: [API, /v1, API key, Bearer, CI, external trigger, run_id, waiting_human, artifact download, cancel]
+keywords: [API, OpenAPI, folders, chats, message receipts, workspaces, handoff]
 ---
 
-External systems such as CI pipelines, ticketing tools, and internal portals can start workflows through the standalone `/v1` API. It authenticates separately from the browser `/api` endpoints and triggers **published** versions only.
+These endpoints serve the signed-in Grasp client. Requests use the current account's login session and the `/api` prefix. Keep session cookies, sandbox tokens and credentials private. See the [server OpenAPI definitions](https://github.com/cocofhu/grasp/tree/main/server/openapi) for request and response formats.
 
-## Create an API key {#keys}
+## Choose a workspace {#folders}
 
-1. Publish the workflow, then open API access in the workflow editor.
-2. Select Create key and enter a descriptive name (for example `ci-pipeline`).
-3. Copy the full key immediately. Plaintext is displayed once; afterwards the list shows only the prefix and last four characters.
-
-Each key is scoped to a single workflow. A workflow can hold multiple named keys that can be revoked individually. Only key hashes are stored; keep keys in your external system's secret store rather than front-end code or public repositories. The API access page also lists the workflow's expected `inputs` keys derived from its input node.
-
-## Endpoints {#endpoints}
-
-Include `Authorization: Bearer <API_KEY>` with every request. Authentication failures return `401`; a workflow ID that does not match the key, or a resource belonging to another workflow, returns `404`.
-
-| Method and path | Purpose |
+| Request | Purpose |
 | --- | --- |
-| `POST /v1/workflows/{id}/runs` | Start a run; returns `run_id` and initial `status` |
-| `GET /v1/runs/{id}` | Fetch run status |
-| `GET /v1/runs/{id}/artifacts` | List artifacts produced by the run |
-| `GET /v1/artifacts/{id}/download` | Download an artifact file |
-| `POST /v1/runs/{id}/cancel` | Cancel the run |
+| `GET /folders` | List this account's folders, personal space and workspaces without starting a sandbox. |
+| `POST /folders` | Create a folder and its default workspace. Repositories are optional. |
+| `POST /folders/{folderId}/spaces` | Prepare a child workspace. Check each repository and the `ready` flag. |
+| `POST /folders/{folderId}/spaces/{spaceId}/retry` | Retry failed repositories while retaining prepared worktrees. |
+| `POST /folders/{folderId}/spaces/{spaceId}/review` | Inspect the source, target and diff for one repository. |
+| `POST /folders/{folderId}/spaces/{spaceId}/merge` | Verify the reviewed branches and commits, then merge one repository. |
 
-All fields in the start payload are optional:
+Keep the same `requestId` when retrying the same creation request. Check repository readiness even after HTTP 200. Review again if either branch has advanced. See [Folders and child workspaces](/en/guide/workspaces/).
 
-| Field | Meaning |
-| --- | --- |
-| `inputs` | Input variables; valid keys are listed on the API access page |
-| `trigger` | `api` (default) or `manual` |
-| `tags` | Run tags |
-| `env` | Environment variables injected into this run's sandbox, formatted as `[{"key": "…", "value": "…", "secret": true}]`; secret values are masked on read |
+## Handoff and message delivery {#handoff}
 
-```bash
-export GRASP=https://grasp.example.com
-curl -X POST "$GRASP/v1/workflows/wf_9f2/runs" \
-  -H "Authorization: Bearer $GRASP_KEY" -H "Content-Type: application/json" \
-  -d '{"inputs": {"requirement": "Add dark mode to settings"}}'
-# {"run_id":"run_42","status":"queued"}
+These paths are relative to `/api/solo/sessions/{id}`. Use the source chat ID for proposals and the receiving chat ID when sending a message or checking its receipt.
 
-curl -H "Authorization: Bearer $GRASP_KEY" "$GRASP/v1/runs/run_42"
-# {"run_id":"run_42","status":"waiting_human","current_node":"clarify", …}
-
-curl -H "Authorization: Bearer $GRASP_KEY" "$GRASP/v1/runs/run_42/artifacts"
-# [{"artifact_id":"a_17","name":"spec.md","kind":"…","size_bytes":12700}]
-
-curl -OJ -H "Authorization: Bearer $GRASP_KEY" "$GRASP/v1/artifacts/a_17/download"
-```
-
-## Run status {#status}
-
-| Status | Meaning |
-| --- | --- |
-| `queued` | Waiting to start, for example for sandbox capacity |
-| `running` | Actively executing; `current_node` identifies the active node |
-| `waiting_human` | Waiting for your reply. Answer questions or confirm the next step in the run conversation. |
-| `completed` | Completed |
-| `failed` | Failed; `error` explains the cause |
-| `cancelled` | Cancelled |
-
-Keep polling and notify the API key creator to open the conversation when the status is `waiting_human`. A new launch request creates another run. The cancellation endpoint returns `403` for read-only historical runs.
-
-## Current limitations {#limits}
-
-Webhook callbacks, SSE or WebSocket event streams, conversation replies via the external API, OpenAPI export, and cross-workflow platform keys are not yet supported. Runs triggered via `/v1` are recorded in the audit log with the user API key as caller.
+1. Use `POST /proposals` to suggest a workspace or handoff. Use `GET /proposals` to list proposals for this chat.
+2. After the user reviews a proposal, call `POST /proposals/{proposalId}/confirm` or cancel a pending proposal with `POST /proposals/{proposalId}/cancel`. Confirming a handoff prepares the destination chat. The message remains a draft.
+3. When the user sends it, call `POST /turns` with a distinct `clientMessageId`. If disconnected, check `GET /receipts/{clientMessageId}` first. Keep the draft while delivery is uncertain to avoid duplicates.
+4. Use `GET /artifacts` and `GET /preview` for the chat's own artifacts and preview. `GET /changes` shows files in its workspace. Other chats using that directory may have contributed changes.

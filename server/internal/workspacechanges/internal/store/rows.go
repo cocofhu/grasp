@@ -20,17 +20,13 @@ func (WorkspaceChangeBaseline) TableName() string { return "workspace_change_bas
 // WorkspaceChangeSnapshot identifies an immutable comparison. Payload bytes
 // are stored separately so listing snapshots never loads file content.
 type WorkspaceChangeSnapshot struct {
-	ID          string                      `gorm:"primaryKey;size:36" json:"id"`
-	OwnerKind   models.WorkspaceChangeKind  `gorm:"index:idx_change_owner,priority:1;size:8" json:"-"`
-	OwnerID     string                      `gorm:"index:idx_change_owner,priority:2;size:128" json:"-"`
-	Generation  int                         `gorm:"index:idx_change_owner,priority:3" json:"-"`
-	Workspace   string                      `gorm:"size:255" json:"workspace"`
-	NodeID      string                      `gorm:"size:128" json:"nodeId,omitempty"`
-	Iteration   int                         `json:"iteration,omitempty"`
-	TurnID      string                      `gorm:"size:128" json:"turnId,omitempty"`
-	Interrupted bool                        `json:"interrupted,omitempty"`
-	CapturedAt  time.Time                   `json:"capturedAt"`
-	Repos       []WorkspaceChangeRepository `gorm:"serializer:filejson" json:"repos"`
+	ID         string                      `gorm:"primaryKey;size:36" json:"id"`
+	OwnerKind  models.WorkspaceChangeKind  `gorm:"index:idx_change_owner,priority:1;size:8" json:"-"`
+	OwnerID    string                      `gorm:"index:idx_change_owner,priority:2;size:128" json:"-"`
+	Generation int                         `gorm:"index:idx_change_owner,priority:3" json:"-"`
+	Workspace  string                      `gorm:"size:255" json:"workspace"`
+	CapturedAt time.Time                   `json:"capturedAt"`
+	Repos      []WorkspaceChangeRepository `gorm:"serializer:filejson" json:"repos"`
 }
 
 func (WorkspaceChangeSnapshot) TableName() string { return "workspace_change_snapshots" }

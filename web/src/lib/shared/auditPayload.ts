@@ -26,6 +26,5 @@ export function formatAuditSummary(event: AuditEvent): string {
   if (!te(key)) return event.summary
   const summary = t(key, { detail: typeof detail === 'string' ? detail : '' }).trimEnd()
   if (event.outcome !== 'fail' || typeof reason !== 'string' || !reason) return summary
-  return t(action === 'node_complete' || action === 'node_complete_status'
-    ? 'pages.workspace.audit.summaryReason' : 'pages.workspace.audit.summaryFailed', { summary, reason })
+  return t('pages.workspace.audit.summaryFailed', { summary, reason })
 }

@@ -4,7 +4,7 @@ import "context"
 
 // Removal describes the Sandbox record and its operations during one deletion.
 type Removal struct {
-	Name, HomeDir    string
+	Name             string
 	Solo             bool
 	Busy             func() bool
 	ArchiveWorkspace func(context.Context)

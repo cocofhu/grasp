@@ -1,0 +1,23 @@
+package sandboxops
+
+import (
+	"context"
+	"encoding/json"
+
+	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+	"github.com/cocofhu/grasp/internal/models"
+	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/record"
+	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
+	soloapi "github.com/cocofhu/grasp/internal/solo/api"
+)
+
+// FolderRuntime separates compute ownership from a chat's native execution.
+// A caller must resolve the folder and authorize the conversation first.
+type FolderRuntime interface {
+	FolderSandbox(ctx context.Context, user, folderID string, repos []models.SessionRepo) (*sandboxrecord.Resident, error)
+	BindChat(context.Context, soloapi.ChatBinding, agentapi.Agent) (map[string]string, error)
+	CloseChat(context.Context, soloapi.ChatBinding) error
+	SessionClient(sessionID string) *sandbox.ACPClient
+	ResumeTurn(context.Context, soloapi.ChatBinding, agentapi.Agent, string, *models.ChatExecution, func(json.RawMessage)) (*models.TokenUsage, models.TokenUsageByModel, error)
+	RunChat(context.Context, soloapi.ChatBinding, string, []models.PromptImage, *models.ChatExecution, func(json.RawMessage)) (*models.TokenUsage, models.TokenUsageByModel, error)
+}

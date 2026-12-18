@@ -4,32 +4,44 @@ import (
 	"context"
 
 	"github.com/cocofhu/grasp/internal/models"
-	"gorm.io/gorm"
+	"github.com/cocofhu/grasp/internal/solo/api"
 )
 
-// WorkspaceCapture contains the persistent owner inputs used for capture.
-type WorkspaceCapture struct {
-	ID       string
-	Restarts int
-	Repos    []models.SessionRepo
+func BindingFor(row *models.SoloSession) api.ChatBinding {
+	return api.ChatBinding{
+		ID: row.ID, FolderID: row.FolderID, SpaceID: row.SpaceID, UserID: row.UserID, WorkDir: row.WorkDir,
+		AgentName: row.AgentName, ChatID: row.ChatID, ToolToken: row.ToolToken, SandboxID: row.SandboxID,
+		CurrentModelID: row.CurrentModelID, CurrentReasoningEffort: row.CurrentReasoningEffort, CurrentServiceTier: row.CurrentServiceTier,
+		ContextResetPending: row.ContextResetPending, Language: row.Language(), Running: row.Status == models.SoloStatusRunning,
+	}
 }
 
-func (s *Records) InitialWorkspaceCapture(ctx context.Context, id string) (WorkspaceCapture, error) {
-	return readWorkspaceCapture(s.connection().WithContext(ctx).Where("id = ?", id))
-}
-
-func (s *Records) ResidentWorkspaceCapture(ctx context.Context, threadID string, sandboxID uint) (WorkspaceCapture, error) {
-	return readWorkspaceCapture(s.connection().WithContext(ctx).Where("id = ? AND sandbox_id = ?", threadID, sandboxID))
-}
-
-func readWorkspaceCapture(q *gorm.DB) (WorkspaceCapture, error) {
+func (s *Records) ChatBinding(ctx context.Context, id string) (api.ChatBinding, error) {
 	var row models.SoloSession
-	err := q.Take(&row).Error
-	return WorkspaceCapture{ID: row.ID, Restarts: row.Restarts, Repos: row.Repos}, err
+	if err := s.connection().WithContext(ctx).Where("id = ?", id).Take(&row).Error; err != nil {
+		return api.ChatBinding{}, err
+	}
+	return BindingFor(&row), nil
 }
 
-func (s *Records) CurrentWorkspaceID(ctx context.Context, id string) (uint, error) {
-	var row models.SoloSession
-	err := s.connection().WithContext(ctx).Select("sandbox_id").Where("id = ?", id).Take(&row).Error
-	return row.SandboxID, err
+// VisitWorkspaces captures each physical checkout once, even with several agents
+// working in the same directory. The guest owner must match every session.
+func (s *Records) VisitWorkspaces(ctx context.Context, id uint, folderID, user string, visit func(spaceID, dir string, repos []models.SessionRepo) error) error {
+	var rows []models.SoloSession
+	err := s.connection().WithContext(ctx).Where("sandbox_id = ? AND folder_id = ? AND user_id = ? AND space_id <> ''", id, folderID, user).
+		Select("space_id", "work_dir", "repos").Order("updated_at desc").Find(&rows).Error
+	if err != nil {
+		return err
+	}
+
+	seen := map[string]bool{}
+	for _, row := range rows {
+		if !seen[row.SpaceID] && len(row.Repos) > 0 {
+			seen[row.SpaceID] = true
+			if err := visit(row.SpaceID, row.WorkDir, row.Repos); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }

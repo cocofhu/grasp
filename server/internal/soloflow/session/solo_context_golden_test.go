@@ -142,9 +142,9 @@ func soloContextSnapshot(t *testing.T, l lang.Tag) map[string]string {
 		{ID: "r11", Kind: models.ReferenceKindGitHubIssue, Target: "acme/web#10", Access: models.ReferenceAccessDenied, Error: say("GitHub 404：仓库不可见或编号不存在", "GitHub 404")},
 		{ID: "r12", Kind: models.ReferenceKindSolo, Target: "long", Title: say("长会话", "Long"), Anchor: "long-session-message-02-0123456789abcdef", Messages: 3},
 	}
-	out["reference_block"] = solo.RenderReferenceBlock(l, block)
+	out["reference_block"] = solo.renderReferenceBlock(l, block)
 	full := []models.MessageReference{{ID: "big", Kind: models.ReferenceKindSolo, Target: "other", Title: strings.Repeat(say("长", "x"), referenceBlockBudget), Anchor: "o1"}}
-	out["reference_block_full"] = solo.RenderReferenceBlock(l, full)
+	out["reference_block_full"] = solo.renderReferenceBlock(l, full)
 	out["reference_hints"] = refapi.GitHubHint(l, block[7]) + "\n---\n" + refapi.GitHubHint(l, models.MessageReference{Kind: models.ReferenceKindGitHubDiscussion, Target: "acme/web#9"})
 
 	out["turn_texts"] = strings.Join(soloTurnTexts(l), "\n---\n")
@@ -167,8 +167,7 @@ func emptySummary(t *testing.T, l lang.Tag, title, contextID string) string {
 
 func soloTurnTexts(l lang.Tag) []string {
 	var out []string
-	for _, key := range []prompts.Key{prompts.SoloResumeHeader, prompts.SoloSessionResetHeader, prompts.SoloRestartHeader, prompts.SoloCompactHeader,
-		prompts.SoloModelHeader, prompts.SoloSettingsHeader, prompts.SoloAttachmentsPrompt, prompts.SoloReferencesPrompt, prompts.SoloTurnLabel} {
+	for _, key := range []prompts.Key{prompts.SoloCompactHeader, prompts.SoloTurnLabel} {
 		out = append(out, prompts.Text(l, key, nil))
 	}
 	return out

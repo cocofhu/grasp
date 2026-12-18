@@ -10,17 +10,31 @@ import (
 	"strings"
 	"testing"
 
+	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
 	"github.com/cocofhu/grasp/internal/artifact"
+	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/filestore"
-	"github.com/cocofhu/grasp/internal/mcp/mcptest"
+	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/preview"
 	"github.com/cocofhu/grasp/internal/sandboxops"
+	"github.com/cocofhu/grasp/internal/solo"
 )
 
 func TestArtifactFileMCPDeliveryAndHTTPRange(t *testing.T) {
 	h := newHarness(t)
-	arts := artifact.NewWithFileSave(h.db, 0, sandboxops.NewArtifactFileSave(h.db)).Legacy()
+	caps := &models.AgentCapabilities{Tools: []string{"send_file", "send_artifact"}}
+	if err := h.h.Agents.Save(agentapi.Agent{Name: "files", AcpBackend: clicatalog.BackendCursor, Capabilities: caps}); err != nil {
+		t.Fatal(err)
+	}
+	folder := "deliveries"
+	sb := models.Sandbox{Name: "delivery-sandbox", FolderID: &folder, FolderOwner: "admin", Status: models.SandboxStatusRunning, Purpose: models.SandboxPurposeSolo}
+	seedArtifactContractRows(t, h, &sb)
+	token := mcp.NewToken()
+	seedArtifactContractRows(t, h, &models.SoloSession{ID: "solo-files", UserID: "admin", AgentName: "files", ChatID: "chat-files", ToolToken: token,
+		FolderID: folder, SpaceID: "root", Status: models.SoloStatusRunning, SandboxID: sb.ID})
+	arts := artifact.New(h.db, 0).Legacy()
+	arts.LockSession = solo.NewRecords(h.db).LockSession
 	var source *preview.Service
 	delivery := artifact.NewLegacyDelivery(h.db, arts, source.OpenArtifactSource, sandboxops.NewFileDelivery(h.db))
 	body := []byte("%PDF-1.7\noriginal report bytes\n")
@@ -28,18 +42,17 @@ func TestArtifactFileMCPDeliveryAndHTTPRange(t *testing.T) {
 		if runID != "solo-files" || nodeID != "solo" || path != "output/report.pdf" {
 			t.Errorf("unexpected source: %s %s %s", runID, nodeID, path)
 		}
-		return io.NopCloser(bytes.NewReader(body)), "session-files", nil
+		return io.NopCloser(bytes.NewReader(body)), "solo-files", nil
 	}
 	delivery.CurrentTurn = func(string, string) (artifact.Turn, error) {
-		return artifact.Turn{SessionID: "session-files", TurnID: "user-1", SandboxID: 4}, nil
+		return artifact.Turn{SessionID: "solo-files", TurnID: "user-1", SandboxID: sb.ID}, nil
 	}
 	h.host.SetArtifactFiles(delivery)
-	token := mcptest.Grant(h.host, "solo-files")
-	h.host.SetActiveNode("solo-files", "solo", nil, "")
+	h.host.SetActiveNode("solo-files", "solo", caps, "")
 	call := func(tool string, args map[string]any, credential string) (models.ArtifactAttachment, bool, int) {
 		t.Helper()
 		request, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": map[string]any{"name": tool, "arguments": args}})
-		r := httptest.NewRequest("POST", "/mcp/runs/solo-files", bytes.NewReader(request))
+		r := httptest.NewRequest("POST", "/mcp/sessions/solo-files", bytes.NewReader(request))
 		r.Header.Set("Authorization", "Bearer "+credential)
 		r.Header.Set("Content-Type", "application/json")
 		w := httptest.NewRecorder()
@@ -82,6 +95,31 @@ func TestArtifactFileMCPDeliveryAndHTTPRange(t *testing.T) {
 	if isErr || duplicate != file {
 		t.Fatalf("duplicate=%+v error=%v", duplicate, isErr)
 	}
+	requireArtifactRanges(t, h, file, body)
+	first := append([]byte(nil), body...)
+	body = []byte("%PDF-1.7\nupdated report bytes\n")
+	updated, isErr, _ := call("send_file", args, token)
+	if isErr || updated.ArtifactID != file.ArtifactID || updated.Revision != 2 {
+		t.Fatalf("updated=%+v error=%v", updated, isErr)
+	}
+	w := h.do("GET", "/api/artifacts/"+file.ArtifactID+"/download?revision=1", nil)
+	if w.Code != 200 || !bytes.Equal(w.Body.Bytes(), first) {
+		t.Fatalf("historical download=%d %q", w.Code, w.Body.Bytes())
+	}
+	if !strings.Contains(w.Header().Get("Content-Disposition"), "attachment") {
+		t.Fatalf("disposition=%s", w.Header().Get("Content-Disposition"))
+	}
+	if _, isErr, _ = call("send_artifact", map[string]any{"artifact_id": "missing"}, token); !isErr {
+		t.Fatal("sent unknown artifact")
+	}
+	var reply models.SoloMessage
+	if err := h.db.First(&reply, "id = ?", "reply:user-1").Error; err != nil || len(reply.Files) != 2 {
+		t.Fatalf("reply=%+v err=%v", reply, err)
+	}
+}
+
+func requireArtifactRanges(t *testing.T, h *harness, file models.ArtifactAttachment, body []byte) {
+	t.Helper()
 	var raw string
 	if err := h.db.Table("artifacts").Select("content").Where("id = ?", file.ArtifactID).Row().Scan(&raw); err != nil || !filestore.IsRef(raw) {
 		t.Fatalf("stored=%q err=%v", raw, err)
@@ -100,25 +138,5 @@ func TestArtifactFileMCPDeliveryAndHTTPRange(t *testing.T) {
 	w = h.do("HEAD", "/api/artifacts/"+file.ArtifactID+"/raw?revision=1", nil)
 	if w.Code != 200 || w.Body.Len() != 0 || w.Header().Get("Content-Length") == "" {
 		t.Fatalf("HEAD=%d %s", w.Code, w.Body.String())
-	}
-	first := append([]byte(nil), body...)
-	body = []byte("%PDF-1.7\nupdated report bytes\n")
-	updated, isErr, _ := call("send_file", args, token)
-	if isErr || updated.ArtifactID != file.ArtifactID || updated.Revision != 2 {
-		t.Fatalf("updated=%+v error=%v", updated, isErr)
-	}
-	w = h.do("GET", "/api/artifacts/"+file.ArtifactID+"/download?revision=1", nil)
-	if w.Code != 200 || !bytes.Equal(w.Body.Bytes(), first) {
-		t.Fatalf("historical download=%d %q", w.Code, w.Body.Bytes())
-	}
-	if !strings.Contains(w.Header().Get("Content-Disposition"), "attachment") {
-		t.Fatalf("disposition=%s", w.Header().Get("Content-Disposition"))
-	}
-	if _, isErr, _ = call("send_artifact", map[string]any{"artifact_id": "missing"}, token); !isErr {
-		t.Fatal("sent unknown artifact")
-	}
-	var reply models.SoloMessage
-	if err := h.db.First(&reply, "id = ?", "reply:user-1").Error; err != nil || len(reply.Files) != 2 {
-		t.Fatalf("reply=%+v err=%v", reply, err)
 	}
 }

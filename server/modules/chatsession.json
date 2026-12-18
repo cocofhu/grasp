@@ -7,7 +7,7 @@
   ],
   "tables": [
     "ChatPendingTurn",
-    "WorkflowTurn"
+    "ChatReceipt"
   ],
   "deps": []
 }

@@ -11,7 +11,7 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description Workflow run ID or Solo session ID, as named by the path. */
+                /** @description Session ID or Solo session ID, as named by the path. */
                 id: string;
             };
             cookie?: never;
@@ -31,9 +31,9 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description Workflow run ID. */
+                /** @description Session ID. */
                 runId: string;
-                /** @description Workflow node ID. */
+                /** @description Conversation channel. */
                 nodeId: string;
             };
             cookie?: never;
@@ -56,9 +56,9 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description Workflow run ID. */
+                /** @description Session ID. */
                 runId: string;
-                /** @description Workflow node ID. */
+                /** @description Conversation channel. */
                 nodeId: string;
             };
             cookie?: never;
@@ -81,9 +81,9 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description Workflow run ID. */
+                /** @description Session ID. */
                 runId: string;
-                /** @description Workflow node ID. */
+                /** @description Conversation channel. */
                 nodeId: string;
             };
             cookie?: never;
@@ -106,9 +106,9 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description Workflow run ID. */
+                /** @description Session ID. */
                 runId: string;
-                /** @description Workflow node ID. */
+                /** @description Conversation channel. */
                 nodeId: string;
             };
             cookie?: never;
@@ -137,7 +137,7 @@ export interface paths {
         put?: never;
         /**
          * Redeem an authenticated preview drawer ticket
-         * @description Consumes a one-time ticket for a Solo session, including the session attached to a workflow run. Public approval and preview credentials are invalid.
+         * @description Consumes a one-time ticket for a Solo session. Public approval and preview credentials are invalid.
          */
         post: operations["redeemShareEmbedTicket"];
         delete?: never;
@@ -151,7 +151,7 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description Workflow run ID. */
+                /** @description Session ID. */
                 runId: string;
             };
             cookie?: never;
@@ -166,13 +166,13 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/mcp/runs/{runId}/embed-origin": {
+    "/mcp/sessions/{sessionId}/embed-origin": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                /** @description Workflow run ID. */
-                runId: string;
+                /** @description Session ID. */
+                sessionId: string;
             };
             cookie?: never;
         };
@@ -193,7 +193,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description Workflow run ID or Solo session ID, as named by the path. */
+                /** @description Session ID or Solo session ID, as named by the path. */
                 id: string;
             };
             cookie?: never;
@@ -258,9 +258,9 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description Workflow run ID. */
+                /** @description Session ID. */
                 runId: string;
-                /** @description Workflow node ID. */
+                /** @description Conversation channel. */
                 nodeId: string;
             };
             cookie?: never;
@@ -275,9 +275,9 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description Workflow run ID. */
+                /** @description Session ID. */
                 runId: string;
-                /** @description Workflow node ID. */
+                /** @description Conversation channel. */
                 nodeId: string;
             };
             cookie?: never;
@@ -292,9 +292,9 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description Workflow run ID. */
+                /** @description Session ID. */
                 runId: string;
-                /** @description Workflow node ID. */
+                /** @description Conversation channel. */
                 nodeId: string;
             };
             cookie?: never;
@@ -309,9 +309,9 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description Workflow run ID. */
+                /** @description Session ID. */
                 runId: string;
-                /** @description Workflow node ID. */
+                /** @description Conversation channel. */
                 nodeId: string;
             };
             cookie?: never;
@@ -413,7 +413,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                /** @description Workflow run ID. */
+                /** @description Session ID. */
                 runId: string;
             };
             cookie?: never;
@@ -462,8 +462,8 @@ export interface operations {
             };
             header?: never;
             path: {
-                /** @description Workflow run ID. */
-                runId: string;
+                /** @description Session ID. */
+                sessionId: string;
             };
             cookie?: never;
         };

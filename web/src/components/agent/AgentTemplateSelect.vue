@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * Template picker for Agent create wizard basics.
- * Interaction mirrors HomeWorkflowSelect: Teleport to body, pinned search,
+ * Selection menu: Teleport to body, pinned search,
  * list-only scroll (max-height 220px), 4px ghost scrollbar — no create footer.
  * Selecting a row never writes draft.name (plan g1.4).
  */

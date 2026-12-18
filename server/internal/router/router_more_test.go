@@ -22,13 +22,13 @@ func TestIsDrainBlocked(t *testing.T) {
 		method, path string
 		want         bool
 	}{
-		{http.MethodGet, "/api/workflows", false},
+		{http.MethodGet, "/api/solo/sessions", false},
 		{http.MethodHead, "/api/x", false},
 		{http.MethodOptions, "/api/x", false},
 		{http.MethodPost, "/api/health", false},
 		{http.MethodPost, "/api/live", false},
-		{http.MethodPost, "/api/workflows", true},
-		{http.MethodDelete, "/api/workflows/1", true},
+		{http.MethodPost, "/api/solo/sessions", true},
+		{http.MethodDelete, "/api/solo/sessions/1", true},
 		{http.MethodPost, "/v1/workflows/1/runs", false},
 	}
 	for _, tc := range cases {
@@ -46,7 +46,7 @@ func TestDrainMiddleware(t *testing.T) {
 	r := New(h, config.GetConfig)
 
 	w := httptest.NewRecorder()
-	r.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/api/workflows", nil))
+	r.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/api/solo/sessions", nil))
 	if w.Code != http.StatusServiceUnavailable {
 		t.Fatalf("draining POST: %d %s", w.Code, w.Body.String())
 	}
@@ -67,7 +67,7 @@ func TestDrainMiddleware(t *testing.T) {
 	}
 
 	w = httptest.NewRecorder()
-	r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/workflows", nil))
+	r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/live", nil))
 	// GET is allowed through drain middleware; may 401 without auth
 	if w.Code == http.StatusServiceUnavailable {
 		t.Fatalf("GET should not be drain-blocked: %d", w.Code)

@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/artifact/api"
+	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/filestore"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/google/uuid"
@@ -26,16 +27,11 @@ const MaxArtifactFileBytes int64 = 128 << 20
 
 // Lock a persistent namespace owner before looking up a possibly absent name.
 // Locking just the artifact row does not serialize two first-time MySQL imports.
-func lockArtifactNamespace(tx *gorm.DB, runID string) error {
-	var owner struct{ ID string }
-	if err := tx.Table("runs").Select("id").Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ?", runID).Find(&owner).Error; err != nil {
-		return err
-	}
-	if owner.ID != "" {
+func (s *ArtifactService) lockArtifactNamespace(ctx context.Context, tx *gorm.DB, id string) error {
+	if s.LockSession == nil {
 		return nil
 	}
-	var sandbox struct{ ID uint }
-	return tx.Table("sandboxes").Select("id").Clauses(clause.Locking{Strength: "UPDATE"}).Where("run_id = ?", runID).Order("id desc").Limit(1).Find(&sandbox).Error
+	return s.LockSession(database.WithTx(ctx, tx), id)
 }
 
 func artifactFileKind(name, media string) models.ArtifactKind {
@@ -60,12 +56,6 @@ func artifactFileKind(name, media string) models.ArtifactKind {
 	}
 }
 
-type fileRevisionWrite func(context.Context, api.FileWorkflowReader) error
-
-func (save fileRevisionWrite) WriteFileRevision(ctx context.Context, readWorkflow api.FileWorkflowReader) error {
-	return save(ctx, readWorkflow)
-}
-
 // SaveFile imports bytes from an already-authorized sandbox. File paths never
 // come from the client when serving a download; only the owning record does.
 func (s *ArtifactService) SaveFile(ctx context.Context, runID, nodeID, name, sessionID string, reader io.Reader) (models.Artifact, error) {
@@ -73,11 +63,8 @@ func (s *ArtifactService) SaveFile(ctx context.Context, runID, nodeID, name, ses
 	if name == "" || strings.ContainsAny(name, "/\\\x00\r\n") || strings.Contains(name, "..") {
 		return models.Artifact{}, errors.New("invalid artifact name")
 	}
-	if _, reserved := api.ExpectedKindForReservedName(name); reserved {
-		return models.Artifact{}, errors.New("reserved contract artifacts must use their existing artifact tools")
-	}
-	if s.fileSave == nil {
-		return models.Artifact{}, errors.New("artifact file save transaction is not configured")
+	if sessionID != runID || sessionID == "" {
+		return models.Artifact{}, errors.New("file does not belong to this session")
 	}
 	store, err := filestore.FromDB(s.db.Connection())
 	if err != nil {
@@ -111,10 +98,12 @@ func (s *ArtifactService) SaveFile(ctx context.Context, runID, nodeID, name, ses
 		return models.Artifact{}, err
 	}
 	_, digest, _ := filestore.Parse(ref)
-	turnID := models.WorkflowTurnScopeFromContext(ctx).TurnID
+	turnID := api.TurnID(ctx)
 	var out models.Artifact
-	err = s.fileSave.SaveFileRevision(ctx, runID, fileRevisionWrite(func(txCtx context.Context, readWorkflow api.FileWorkflowReader) error {
-		tx := s.db.For(txCtx)
+	err = s.db.For(ctx).WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := s.lockArtifactNamespace(ctx, tx, sessionID); err != nil {
+			return err
+		}
 		var existing models.Artifact
 		findErr := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("run_id = ? AND name = ?", runID, name).First(&existing).Error
 		if findErr != nil && !errors.Is(findErr, gorm.ErrRecordNotFound) {
@@ -126,7 +115,7 @@ func (s *ArtifactService) SaveFile(ctx context.Context, runID, nodeID, name, ses
 			if previousDigest == "" && filestore.IsRef(existing.PathRef) {
 				_, previousDigest, _ = filestore.Parse(existing.PathRef)
 			}
-			if previousDigest == digest && existing.Kind == kind && existing.WorkflowTurnID == turnID {
+			if previousDigest == digest && existing.Kind == kind && existing.TurnID == turnID {
 				if err := tx.Model(&existing).UpdateColumns(map[string]any{"private_file": true, "session_id": sessionID}).Error; err != nil {
 					return err
 				}
@@ -137,7 +126,7 @@ func (s *ArtifactService) SaveFile(ctx context.Context, runID, nodeID, name, ses
 				existing.Revision = 1
 			}
 			version := models.ArtifactVersion{ArtifactID: existing.ID, RunID: runID, NodeID: existing.NodeID, Revision: existing.Revision, Kind: existing.Kind, SizeBytes: existing.SizeBytes, Content: existing.Content, MimeType: existing.MimeType, SHA256: previousDigest, CreatedAt: existing.UpdatedAt}
-			version.WorkflowTurnID = existing.WorkflowTurnID
+			version.TurnID = existing.TurnID
 			if existing.PathRef != "" {
 				version.Content = existing.PathRef
 			}
@@ -147,18 +136,14 @@ func (s *ArtifactService) SaveFile(ctx context.Context, runID, nodeID, name, ses
 			existing.Revision++
 			out = existing
 		} else {
-			workflowID, workflowName, err := readWorkflow(txCtx, runID)
-			if err != nil {
-				return err
-			}
-			out = models.Artifact{ID: "art-" + uuid.NewString(), RunID: runID, WorkflowID: workflowID, WorkflowName: workflowName, Name: name, Revision: 1, CreatedAt: now}
+			out = models.Artifact{ID: "art-" + uuid.NewString(), RunID: runID, Name: name, Revision: 1, CreatedAt: now}
 		}
 		out.NodeID, out.Kind, out.Content, out.PathRef = nodeID, kind, ref, ref
-		out.WorkflowTurnID = turnID
+		out.TurnID = turnID
 		out.MimeType, out.SHA256, out.SizeBytes, out.UpdatedAt, out.SessionID = media, digest, int(size), now, sessionID
 		out.PrivateFile = true
 		return tx.WithContext(filestore.WithReferences(ctx)).Save(&out).Error
-	}))
+	})
 	out.Content = ""
 	return out, err
 }

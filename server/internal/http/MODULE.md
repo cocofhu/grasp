@@ -27,7 +27,7 @@ Router supplies route groups and middleware. Handlers use the bound module reade
 - `browser`
 - `chatsession`
 - `credential`
-- `engine`
+- `folders`
 - `identity`
 - `mcp`
 - `modelconfig`
@@ -37,13 +37,11 @@ Router supplies route groups and middleware. Handlers use the bound module reade
 - `project`
 - `reference`
 - `reporting`
-- `run`
 - `sandbox`
 - `sandboxops`
 - `share`
 - `solo`
 - `soloflow`
-- `workflow`
 - `workspace`
 - `workspacechanges`
 <!-- END GENERATED: allowed dependencies -->

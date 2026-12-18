@@ -30,7 +30,7 @@ Consumers use the `api` notification view and read-marker operations.
 ## Allowed dependencies
 
 <!-- BEGIN GENERATED: allowed dependencies -->
-- `run`
+- `solo`
 <!-- END GENERATED: allowed dependencies -->
 
 ## Invariants

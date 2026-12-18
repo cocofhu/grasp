@@ -1,12 +1,7 @@
 // Package mcp implements the built-in grasp-tool MCP host.
 //
-// Isolation model (see PLAN.md section 6): the MCP is NOT a global
-// singleton. Each run gets its own scoped endpoint and a run-bound token
-// at run start; sandboxes connect in using an injected mcp.json. Every
-// write/read/list is scoped to that run's namespace and authorized by a
-// token whose binding to run_id is verified, so run A can never see run
-// B's artifacts. A token is valid exactly while the namespace's owner (the
-// workflow run or Solo session) is live; see ScopeSource.
+// Each conversation has its own endpoint, grants and revocable token.
+// A shared folder sandbox never identifies the caller of a tool.
 package mcp
 
 import (
@@ -70,14 +65,13 @@ type Store interface {
 	List(runID string) []ArtifactInfo
 }
 
-// ArtifactDeleter is an optional Store capability used to drop stale
-// node_complete.json when ClearOutcome runs for a new attempt/iteration.
 type ArtifactDeleter interface {
 	Delete(runID, name string) error
 }
 
 // Host manages per-run scoped endpoints and tokens.
 type Host struct {
+	propose       ProposalTool
 	tools         *toolapi.Registry
 	mu            sync.RWMutex
 	active        map[string]string                    // runID -> currently-executing nodeID
@@ -96,18 +90,12 @@ type Host struct {
 	// execution, keyed runID -> nodeID. The engine drains them (TakeMcpCalls)
 	// in saveState so each StateRun row carries its own tool-call trace.
 	calls map[string]map[string][]models.McpCall
-	// history exposes read-only run history to the list_run_history /
-	// get_history_detail tools (injected in main). Nil ⇒ tools unavailable.
-	history HistoryProvider
 	// conversationHistory reads the current Solo conversation from its original
 	// message store. The run token supplies scope; callers never choose a thread.
 	conversationHistory ConversationHistoryProvider
 	// scopes are consulted in order by authorize; the first that owns a runID
 	// decides. No scope source ⇒ every token is rejected.
 	scopes []ScopeSource
-	// downstreamSrc resolves a node's handoff consumers for node_complete.
-	// Nil ⇒ no handoff requirement.
-	downstreamSrc DownstreamSource
 	// activeSrc is the persistence-backed fallback for the active node:
 	// given a runID it resolves the run's current node id, capabilities and language from
 	// the DB. When the in-memory SetActiveNode registration is missing —
@@ -126,37 +114,16 @@ type Host struct {
 	previewOps            PreviewSandboxOps
 	// previewLocks serializes preview replacement per node and sandbox. Switching
 	// the injector and writing the single active registration must not interleave.
-	previewLocks map[string]*sync.Mutex
-	// outcomes buffers node_complete marks keyed runID -> nodeID. The engine
-	// drains them via TakeOutcome after the agent turn (destructive).
-	outcomes map[string]map[string]NodeOutcome
-	// markSeq / changeSeq order node_complete marks against product and code
-	// changes (keyed runID|nodeID, stamped from seq), so a mark left before
-	// the node changed again reads as stale.
-	markSeq   map[string]uint64
-	changeSeq map[string]uint64
-	seq       uint64
-	// outcomeAllowed gates clarify-dialogue visibility of node_complete: while
-	// the active Agent is a clarify Agent and this flag is false, tools/list
-	// omits the tool and tools/call treats it as unknown. Auto Agents ignore it.
-	// toolsListGen increments whenever the flag flips; HTTP sessions receive
-	// notifications/tools/list_changed and use the generation to recover on reconnect.
-	outcomeAllowed map[string]bool
-	outcomeSource  func(runID string) (allowed, owned bool)
-	toolsListGen   map[string]int
-	toolSessions   map[string]map[string]*toolSession // runID -> MCP session ID -> subscription
-	streamTickers  shutdown.Tickers
-	// outcomeValidator is DefaultThenRPC (see ChainedOutcomeValidator). Nil
-	// means DefaultOutcomeValidator only.
-	outcomeValidator OutcomeValidator
+	previewLocks  map[string]*sync.Mutex
+	toolsListGen  map[string]int
+	toolSessions  map[string]map[string]*toolSession // runID -> MCP session ID -> subscription
+	streamTickers shutdown.Tickers
 	// afterWrite is an optional hook invoked after a successful store.Save from
 	// WriteArtifact (e.g. engine syncs mapped primary outputs + pending BodyMd).
 	// Nil ⇒ no-op. Must not call back into WriteArtifact.
 	afterWrite AfterWriteFunc
-	// artifactPreview pins a run artifact onto the react conversation (set_artifact_preview).
-	artifactPreview     ArtifactPreviewFunc
-	soloArtifactPreview ArtifactPreviewFunc
-	workflowPreview     func(string) bool
+	// artifactPreview pins an artifact to its conversation.
+	artifactPreview ArtifactPreviewFunc
 	// auditHook records structured, redacted MCP tool calls into the workspace audit log.
 	// Nil ⇒ no audit (debug McpCalls still recorded separately).
 	auditHook AuditHook
@@ -180,9 +147,6 @@ type AuditHook func(runID, nodeID, tool string, args map[string]any, resultText 
 // revoking it.
 type ScopeSource func(runID string) (token string, live, owned bool)
 
-// DownstreamSource resolves the handoff consumers of a run's node.
-type DownstreamSource func(runID, nodeID string) []models.HandoffTarget
-
 // ActiveNodeSource resolves a run's current node ID, capabilities and language from
 // persistence. ok is false when the run has no resolvable active node.
 type ActiveNodeSource func(runID string) (nodeID string, caps *models.AgentCapabilities, l lang.Tag, ok bool)
@@ -190,42 +154,26 @@ type ActiveNodeSource func(runID string) (nodeID string, caps *models.AgentCapab
 // NewHost builds a host backed by the given store.
 func NewHost(store Store) *Host {
 	host := &Host{
-		active:         map[string]string{},
-		activeCaps:     map[string]*models.AgentCapabilities{},
-		activeLang:     map[string]lang.Tag{},
-		pending:        map[string]map[string][]models.ReactQuestion{},
-		pendingForms:   map[string]map[string][]models.ReactForm{},
-		calls:          map[string]map[string][]models.McpCall{},
-		previewMem:     map[string]PreviewPort{},
-		outcomes:       map[string]map[string]NodeOutcome{},
-		outcomeAllowed: map[string]bool{},
-		toolsListGen:   map[string]int{},
-		toolSessions:   map[string]map[string]*toolSession{},
-		store:          store,
-		outcomeValidator: ChainedOutcomeValidator{
-			Default: DefaultOutcomeValidator{},
-		},
+		active:       map[string]string{},
+		activeCaps:   map[string]*models.AgentCapabilities{},
+		activeLang:   map[string]lang.Tag{},
+		pending:      map[string]map[string][]models.ReactQuestion{},
+		pendingForms: map[string]map[string][]models.ReactForm{},
+		calls:        map[string]map[string][]models.McpCall{},
+		previewMem:   map[string]PreviewPort{},
+		toolsListGen: map[string]int{},
+		toolSessions: map[string]map[string]*toolSession{},
+		store:        store,
 	}
 	host.tools = newToolRegistry(host)
 	return host
 }
-
-// SetHistoryProvider wires the read-only run-history source used by the
-// list_run_history / get_history_detail tools.
-func (h *Host) SetHistoryProvider(p HistoryProvider) { h.history = p }
 
 // AddScopeSource registers a namespace owner's authorization rule. Call
 // during wiring, before the host serves requests.
 func (h *Host) AddScopeSource(src ScopeSource) {
 	h.mu.Lock()
 	h.scopes = append(h.scopes, src)
-	h.mu.Unlock()
-}
-
-// SetDownstreamSource wires the handoff-consumer lookup used by node_complete.
-func (h *Host) SetDownstreamSource(src DownstreamSource) {
-	h.mu.Lock()
-	h.downstreamSrc = src
 	h.mu.Unlock()
 }
 
@@ -247,20 +195,6 @@ func (h *Host) SetAfterWriteArtifact(fn AfterWriteFunc) {
 func (h *Host) SetArtifactPreviewHook(fn ArtifactPreviewFunc) {
 	h.mu.Lock()
 	h.artifactPreview = fn
-	h.mu.Unlock()
-}
-
-// SetSoloArtifactPreviewHook wires artifact pinning for resident Solo sandboxes.
-func (h *Host) SetSoloArtifactPreviewHook(fn ArtifactPreviewFunc) {
-	h.mu.Lock()
-	h.soloArtifactPreview = fn
-	h.mu.Unlock()
-}
-
-// SetWorkflowPreviewScope identifies workflows whose preview belongs to the session.
-func (h *Host) SetWorkflowPreviewScope(fn func(string) bool) {
-	h.mu.Lock()
-	h.workflowPreview = fn
 	h.mu.Unlock()
 }
 
@@ -321,7 +255,7 @@ func (h *Host) TakeMcpCalls(runID, nodeID string) []models.McpCall {
 }
 
 // PeekMcpCalls returns the buffered tool-call trace for (runID, nodeID) without
-// clearing (CAPA A7: distinguish empty MCP tool surface vs missing node_complete).
+// clearing when a conversation ends.
 func (h *Host) PeekMcpCalls(runID, nodeID string) []models.McpCall {
 	h.mu.RLock()
 	defer h.mu.RUnlock()
@@ -338,8 +272,7 @@ func (h *Host) PeekMcpCalls(runID, nodeID string) []models.McpCall {
 	return out
 }
 
-// SetActiveNode records which node a run is currently executing and that
-// node's Agent capabilities and language. Runs execute one node at a time.
+// SetActiveNode records the local binding for a conversation.
 func (h *Host) SetActiveNode(runID, nodeID string, caps *models.AgentCapabilities, l lang.Tag) {
 	h.mu.Lock()
 	h.setActiveNodeLocked(runID, nodeID, caps, l)
@@ -347,6 +280,12 @@ func (h *Host) SetActiveNode(runID, nodeID string, caps *models.AgentCapabilitie
 }
 
 func (h *Host) setActiveNodeLocked(runID, nodeID string, caps *models.AgentCapabilities, l lang.Tag) {
+	previous := h.activeCaps[runID]
+	changed := (previous == nil) != (caps == nil) || (caps != nil && previous != nil && !slices.Equal(previous.Tools, caps.Tools))
+	if changed || h.activeLang[runID] != l {
+		h.toolsListGen[runID]++
+		h.notifyToolSessionsLocked(runID)
+	}
 	h.active[runID] = nodeID
 	h.activeCaps[runID] = caps
 	h.activeLang[runID] = l
@@ -374,31 +313,19 @@ func (h *Host) ActiveLanguage(runID string) lang.Tag {
 	return lang.OrDefault(l)
 }
 
-// activeBinding restores and caches a binding after restart or on replicas
-// that did not execute the node. A concurrent engine registration wins over
-// the persistence lookup.
-func (h *Host) activeBinding(runID string) (string, *models.AgentCapabilities, lang.Tag) {
+// Use current grants on every tool invocation, including after revocation.
+func (h *Host) activeBinding(id string) (string, *models.AgentCapabilities, lang.Tag) {
 	h.mu.RLock()
-	nodeID, caps, l := h.active[runID], h.activeCaps[runID], h.activeLang[runID]
-	src := h.activeSrc
+	node, caps, l, src := h.active[id], h.activeCaps[id], h.activeLang[id], h.activeSrc
 	h.mu.RUnlock()
-	if nodeID != "" {
-		return nodeID, caps, l
-	}
 	if src == nil {
-		return "", nil, ""
+		return node, caps, l
 	}
-	id, restoredCaps, restoredLang, ok := src(runID)
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	if h.active[runID] != "" {
-		return h.active[runID], h.activeCaps[runID], h.activeLang[runID]
+	current, grants, language, ok := src(id)
+	if !ok {
+		return "", nil, lang.Default
 	}
-	if ok && id != "" {
-		h.setActiveNodeLocked(runID, id, restoredCaps, restoredLang)
-		return id, restoredCaps, restoredLang
-	}
-	return "", nil, ""
+	return current, grants, language
 }
 
 // SetPendingQuestions records the structured questions the agent raised this
@@ -514,28 +441,14 @@ func (h *Host) ReleaseRun(runID, reason string) {
 	delete(h.pending, runID)
 	delete(h.pendingForms, runID)
 	delete(h.calls, runID)
-	delete(h.outcomes, runID)
 	h.closeToolSessionsLocked(runID)
-	delete(h.outcomeAllowed, runID)
 	delete(h.toolsListGen, runID)
-	for _, m := range []map[string]uint64{h.markSeq, h.changeSeq} {
-		for key := range m {
-			if strings.HasPrefix(key, runID+"|") {
-				delete(m, key)
-			}
-		}
-	}
 	h.mu.Unlock()
 	log.Info().Str("run_id", runID).Str("reason", reason).Msg("mcp run released")
 }
 
-// WriteArtifact persists content under the run namespace. nodeID records
-// which state produced it. Returns the artifact id.
-//
-// Before Save: empty kind is inferred (reserved name → expected kind, else
-// extension); kind=image is always rejected (use artifact-upload →
-// upload_image_artifact); an explicit kind that disagrees with a
-// reserved/contract name fails without writing.
+// WriteArtifact writes to the authenticated session. A missing kind is
+// inferred from the extension. Image uploads use upload_image_artifact.
 func (h *Host) WriteArtifact(runID, token, nodeID, name, content, kind string) (string, error) {
 	if !h.authorize(runID, token) {
 		return "", ErrUnauthorized
@@ -548,9 +461,6 @@ func (h *Host) WriteArtifact(runID, token, nodeID, name, content, kind string) (
 	id, err := h.store.Save(runID, nodeID, name, kind, content)
 	if err != nil {
 		return "", err
-	}
-	if name != NodeOutcomeArtifactName {
-		h.NoteNodeChange(runID, nodeID)
 	}
 	h.mu.RLock()
 	hook := h.afterWrite
@@ -599,20 +509,6 @@ func (h *Host) UploadImageArtifact(runID, token, nodeID, name, content string) (
 	return id, nil
 }
 
-// artifactWriterNode returns the last recorded writer for name, or "".
-func (h *Host) artifactWriterNode(runID, token, name string) string {
-	infos, err := h.ListArtifacts(runID, token)
-	if err != nil {
-		return ""
-	}
-	for _, info := range infos {
-		if info.Name == name && strings.TrimSpace(info.Node) != "" {
-			return info.Node
-		}
-	}
-	return ""
-}
-
 // ReadArtifact returns a previously-written artifact within the same run.
 func (h *Host) ReadArtifact(runID, token, name string) (string, error) {
 	if !h.authorize(runID, token) {
@@ -638,25 +534,6 @@ func (h *Host) ReadArtifact(runID, token, name string) (string, error) {
 	return content, nil
 }
 
-// deleteArtifactIfPresent drops name when the store supports ArtifactDeleter.
-// Used to clear leftover root_cause.json after work_kind leaves bug.
-func (h *Host) deleteArtifactIfPresent(runID, token, name string) {
-	if !h.authorize(runID, token) {
-		return
-	}
-	h.DeleteArtifact(runID, name)
-}
-
-// DeleteArtifact removes a stored artifact by name when the store supports it.
-// No-op when unauthorized capability is missing or the name is absent.
-func (h *Host) DeleteArtifact(runID, name string) {
-	d, ok := h.store.(ArtifactDeleter)
-	if !ok {
-		return
-	}
-	_ = d.Delete(runID, name)
-}
-
 // ListArtifacts lists products of the current run. Historical feedback-ledger
 // names are omitted, the same as files that were never stored.
 func (h *Host) ListArtifacts(runID, token string) ([]ArtifactInfo, error) {
@@ -672,30 +549,6 @@ func (h *Host) ListArtifacts(runID, token string) ([]ArtifactInfo, error) {
 		out = append(out, a)
 	}
 	return out, nil
-}
-
-// PlanIncomplete returns descriptions of the run plan's not-yet-done leaf items
-// (empty when the plan is complete). It errors when there is no plan or it does
-// not parse; the implement-node completion loop treats those as "nothing to
-// enforce".
-func (h *Host) PlanIncomplete(runID, token string) ([]string, error) {
-	if !h.authorize(runID, token) {
-		return nil, ErrUnauthorized
-	}
-	content, ok := h.store.Get(runID, PlanArtifactName)
-	if !ok {
-		return nil, errors.New("mcp: no plan")
-	}
-	return IncompletePlanItems(content)
-}
-
-// IncompletePlanItems lists unfinished leaf goals in a stored plan.
-func IncompletePlanItems(content string) ([]string, error) {
-	var doc planDoc
-	if err := json.Unmarshal([]byte(content), &doc); err != nil {
-		return nil, err
-	}
-	return planIncomplete(doc), nil
 }
 
 // NewToken mints a per-run MCP bearer token. crypto/rand failing is

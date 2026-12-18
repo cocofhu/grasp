@@ -974,56 +974,6 @@ html.theme-color-motion .app-sidebar-card {
   transform: translateY(-6px);
 }
 
-/* ---------- Vue Flow theme overrides ---------- */
-.vue-flow__background {
-  background-color: rgb(var(--c-base));
-}
-.vue-flow__edge-path {
-  stroke: var(--flow-edge);
-  stroke-width: 1.5;
-}
-.vue-flow__edge.selected .vue-flow__edge-path,
-.vue-flow__edge:focus .vue-flow__edge-path {
-  stroke: var(--flow-edge-active);
-}
-.vue-flow__edge.animated .vue-flow__edge-path {
-  stroke: #7b61ff;
-  stroke-dasharray: 6 6;
-  animation: dash 0.6s linear infinite;
-}
-.vue-flow__handle {
-  width: 9px;
-  height: 9px;
-  background: rgb(var(--c-base));
-  border: 2px solid rgb(var(--c-line-strong));
-  border-radius: 9999px;
-}
-.vue-flow__handle:hover {
-  border-color: #7b61ff;
-}
-.vue-flow__minimap {
-  background: rgb(var(--c-surface)) !important;
-  border: 1px solid rgb(var(--c-line));
-  border-radius: 12px;
-  overflow: hidden;
-}
-.vue-flow__controls {
-  border: 1px solid rgb(var(--c-line));
-  border-radius: 12px;
-  overflow: hidden;
-  box-shadow: none;
-}
-.vue-flow__controls-button {
-  background: rgb(var(--c-surface));
-  border-bottom: 1px solid rgb(var(--c-line));
-  color: rgb(var(--c-txt2));
-  fill: rgb(var(--c-txt2));
-}
-.vue-flow__controls-button:hover {
-  background: rgb(var(--c-elevated));
-  color: rgb(var(--c-txt));
-}
-
 /* markdown */
 .md {
   @apply text-sm leading-relaxed text-txt2;

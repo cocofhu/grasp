@@ -3,13 +3,9 @@ import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { mount } from '@vue/test-utils'
-import { createI18n } from 'vue-i18n'
 import { describe, expect, it } from 'vitest'
-import common from '@/locales/zh-CN/common.json'
-import pages from '@/locales/zh-CN/pages.json'
-import commonEn from '@/locales/en/common.json'
-import pagesEn from '@/locales/en/pages.json'
-import ClarifyThinkingRow from './ClarifyThinkingRow.vue'
+
+import ThinkingBusyCue from './ThinkingBusyCue.vue'
 
 const here = dirname(fileURLToPath(import.meta.url))
 
@@ -17,84 +13,14 @@ function readSrc(rel: string) {
   return readFileSync(join(here, rel), 'utf8')
 }
 
-function mountRow(props: Record<string, unknown> = {}, locale: 'zh-CN' | 'en' = 'zh-CN') {
-  const i18n = createI18n({
-    legacy: false,
-    locale,
-    messages: {
-      'zh-CN': { ...common, ...pages },
-      en: { ...commonEn, ...pagesEn },
-    },
-  })
-  return mount(ClarifyThinkingRow, { props, global: { plugins: [i18n] } })
-}
-
-function expectThinkingCue(root: ReturnType<typeof mountRow>, copy: string) {
-  const lamp = root.get('[data-testid="thinking-lamp"]')
-  const core = root.get('[data-testid="thinking-lamp-core"]')
-  const halo = root.get('[data-testid="thinking-lamp-halo"]')
-  const sheen = root.get('[data-testid="thinking-sheen"]')
-  expect(lamp.attributes('aria-hidden')).toBe('true')
-  expect(core.classes()).toContain('thinking-lamp-core')
-  expect(halo.classes()).toContain('thinking-lamp-halo')
-  expect(sheen.classes()).toContain('thinking-sheen')
-  expect(sheen.text()).toBe(copy)
-  expect(root.find('[data-testid="thinking-lamp"]').exists()).toBe(true)
-  expect(root.findAll('[data-testid="thinking-lamp"]')).toHaveLength(1)
-}
-
 describe('ThinkingBusyCue', () => {
-  it('clarify placeholder and step tail share the lamp and gray sheen', () => {
-    const placeholder = mountRow()
-    const placeholderRow = placeholder.get('[data-testid="clarify-busy-placeholder"]')
-    expect(placeholderRow.text()).toBe('思考中…')
-    expect(placeholderRow.classes()).toEqual(expect.arrayContaining(['gap-2.5', 'py-2']))
-    expect(placeholderRow.classes()).not.toContain('clarify-thinking')
-    expectThinkingCue(placeholder, '思考中…')
-
-    const tail = mountRow({ variant: 'status' })
-    const tailRow = tail.get('[data-testid="clarify-busy-status"]')
-    expect(tailRow.attributes('data-state')).toBe('thinking')
-    expect(tailRow.classes()).toContain('clarify-thinking')
-    expectThinkingCue(tail, '思考中…')
-    expect(tail.find('.clarify-outputting').exists()).toBe(false)
-
-    const english = mountRow({}, 'en')
-    expectThinkingCue(english, 'Thinking…')
-    placeholder.unmount()
-    tail.unmount()
-    english.unmount()
-  })
-
-  it('message streaming keeps the thinking lamp and does not read 输出中', () => {
-    const w = mountRow({ variant: 'status', outputting: true })
-    const row = w.get('[data-testid="clarify-busy-status"]')
-    expect(row.attributes('data-state')).toBe('thinking')
-    expect(row.classes()).toContain('clarify-thinking')
-    expect(row.classes()).not.toContain('clarify-outputting')
-    expect(row.text()).toBe('思考中…')
-    expectThinkingCue(w, '思考中…')
-    const src = readSrc('ClarifyThinkingRow.vue')
-    expect(src).not.toMatch(/pages\.clarify\.outputting/)
-    expect(src).not.toMatch(/\.clarify-outputting/)
-    const english = mountRow({ variant: 'status', outputting: true }, 'en')
-    expect(english.get('[data-testid="clarify-busy-status"]').text()).toBe('Thinking…')
-    expect(english.text()).not.toContain('Writing')
-    w.unmount()
-    english.unmount()
-  })
-
-  it('scopes timeline geometry to the thinking tail and keeps the shared 8px default', () => {
-    const row = readSrc('ClarifyThinkingRow.vue')
-    expect(row).toContain('.clarify-thinking { padding-inline: 2px; }')
-    expect(row).toContain('.clarify-thinking :deep(.thinking-busy) { gap: 12px; font-size: 14px; line-height: 32px; }')
-    expect(row).not.toMatch(/clarify-outputting/)
-    expect(row).not.toMatch(/clarify-busy-placeholder[^\n]*clarify-thinking/)
-
-    const css = readSrc('ThinkingBusyCue.vue')
-    const shared = css.slice(css.indexOf('.thinking-busy {'), css.indexOf('/* 12px inline slot.'))
-    expect(shared).toMatch(/gap:\s*8px/)
-    expect(shared).not.toMatch(/gap:\s*6px/)
+  it('uses an optional lamp for standalone and inline progress labels', async () => {
+    const cue = mount(ThinkingBusyCue, { props: { label: 'Thinking' } })
+    expect(cue.get('[data-testid="thinking-sheen"]').text()).toBe('Thinking')
+    expect(cue.find('[data-testid="thinking-lamp"]').exists()).toBe(true)
+    await cue.setProps({ lamp: false, label: 'Writing' })
+    expect(cue.text()).toBe('Writing')
+    expect(cue.find('[data-testid="thinking-lamp"]').exists()).toBe(false)
   })
 
   it('sizes the core at 4px, keeps the halo within 10px, and cycles at 0.8s / 1s', () => {
@@ -152,7 +78,5 @@ describe('ThinkingBusyCue', () => {
     expect(motion).toMatch(/@keyframes iconBusyCore \{ 0%,100% \{ transform: scale\(1\); \} 50% \{ transform: scale\(1\.06\); \} \}/)
     expect(motion).toMatch(/@keyframes iconBusyRing \{ 0% \{ transform: scale\(1\); opacity: \.5; \} 100% \{ transform: scale\(2\.1\); opacity: 0; \} \}/)
 
-    const row = readSrc('ClarifyThinkingRow.vue')
-    expect(row).not.toMatch(/breath-dot|iconBusyCore|InboxMotionMark/)
   })
 })

@@ -67,7 +67,7 @@ type Filter struct {
 	To         *time.Time
 	Actor      string // exact actor username
 	CallerKind string // member | apikey | system | external
-	Action     string // exact or prefix (e.g. "workflow" matches workflow.*)
+	Action     string // exact or prefix (e.g. "mcp" matches mcp.*)
 	Resource   string // substring match on resource_type, resource_id, or summary
 	RunID      string // first-class run association
 	NodeID     string // first-class node association

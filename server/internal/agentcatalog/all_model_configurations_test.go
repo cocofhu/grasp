@@ -147,7 +147,7 @@ func TestAllModelConfigurationsResolveLiveRoutesWithoutDefaultFallback(t *testin
 			t.Fatalf("unavailable dynamic group was selectable: %s", id)
 		}
 		if _, _, _, _, err := selection.Accept(agent.ModelBinding, id, "", ""); err == nil {
-			t.Fatalf("workflow accepted unavailable dynamic group: %s", id)
+			t.Fatalf("Agent accepted unavailable dynamic group: %s", id)
 		}
 	}
 	if err := configurations.Delete(primary.ID); err != nil {

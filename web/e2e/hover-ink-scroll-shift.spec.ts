@@ -15,14 +15,8 @@ async function mockApi(page: Page) {
       return
     }
     const p = new URL(route.request().url()).pathname
-    if (p.includes('/workflows')) {
-      await route.fulfill({ json: [] })
-      return
-    }
-    if (p.includes('/runs')) {
-      await route.fulfill({ json: { items: [], total: 0, page: 1, pageSize: 20, hasMore: false } })
-      return
-    }
+    if (p.includes('/folders')) return route.fulfill({ json: { folders: [] } })
+    if (p.includes('/solo/sessions')) return route.fulfill({ json: { sessions: [] } })
     if (p.includes('/health') || p.includes('/live')) {
       await route.fulfill({ json: { status: 'ok', ready: true } })
       return
@@ -87,8 +81,8 @@ test.describe('hover-ink scroll-shift fix', () => {
     })
 
     // Left-edge pointerenter on active「新需求」— max left overflow for ink circle.
-    const dashrunsLink = page.locator('[data-testid="nav-workspace-chrome"] a.nav-item').first()
-    const box = await dashrunsLink.boundingBox()
+    const dashsoloLink = page.locator('[data-testid="nav-workspace-chrome"] a.nav-item').first()
+    const box = await dashsoloLink.boundingBox()
     expect(box).toBeTruthy()
     await page.mouse.move(box!.x + 2, box!.y + box!.height / 2)
     await page.waitForTimeout(80)
@@ -105,15 +99,15 @@ test.describe('hover-ink scroll-shift fix', () => {
     })
 
     // Primary destinations now live in the outer rail; inner Home keeps hover ink.
-    const runsLink = page.getByTestId('sidebar-app-rail').locator('a[href="/runs"]')
-    const runsBox = await runsLink.boundingBox()
-    expect(runsBox).toBeTruthy()
-    await page.mouse.click(runsBox!.x + 2, runsBox!.y + runsBox!.height / 2)
-    await expect(page.getByTestId('page-runs')).toBeVisible({ timeout: PAGE_READY_MS })
+    const soloLink = page.getByTestId('sidebar-app-rail').locator('a[href="/solo"]')
+    const soloBox = await soloLink.boundingBox()
+    expect(soloBox).toBeTruthy()
+    await page.mouse.click(soloBox!.x + 2, soloBox!.y + soloBox!.height / 2)
+    await expect(page.getByTestId('page-solo')).toBeVisible({ timeout: PAGE_READY_MS })
     await page.waitForTimeout(100)
     // Leave the item so ink retracts; sticky shift must not remain.
     // Move into the main pane; just right of the rail is the inner nav, where Runs lines up with Home.
-    await page.mouse.move(900, runsBox!.y + runsBox!.height / 2)
+    await page.mouse.move(900, soloBox!.y + soloBox!.height / 2)
     await page.waitForTimeout(400)
 
     const afterBoardLeave = await measure()
@@ -123,7 +117,7 @@ test.describe('hover-ink scroll-shift fix', () => {
     expect(Math.abs(homeRow!.iconLeft - active!.iconLeft)).toBeLessThanOrEqual(1)
     expect(homeRow!.scrollLeft).toBe(0)
     expect(homeRow!.inkD === '' || homeRow!.inkD === '0px').toBe(true)
-    await expect(runsLink).toHaveAttribute('aria-current', 'page')
+    await expect(soloLink).toHaveAttribute('aria-current', 'page')
 
     await page.screenshot({
       path: path.join(shotDir, 'hover-ink-after-runs-leave.png'),

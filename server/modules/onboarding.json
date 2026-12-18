@@ -15,9 +15,7 @@
   "deps": [
     "agentcatalog",
     "modelconfig",
-    "project",
     "runtime",
-    "workflow",
     "workspace"
   ]
 }

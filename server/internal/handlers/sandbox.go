@@ -15,6 +15,8 @@ import (
 	"strings"
 	"time"
 
+	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
+
 	"github.com/cocofhu/grasp/internal/models"
 
 	"github.com/cocofhu/grasp/internal/apperr"
@@ -58,44 +60,6 @@ func (h *Handlers) SandboxLog(c *gin.Context) {
 	c.JSON(http.StatusOK, sandboxapi.LogView{Content: content, Live: live, Found: true})
 }
 
-// RunNodeSandbox returns the sandbox for a workflow run's node.
-// creating and pulling return the sandbox view. A missing record, or a
-// container that is not running, is a confirmed absence: HTTP 200 with
-// found:false, matching NodeSandboxLog, so the browser does not log a failed
-// fetch. Other errors stay 5xx.
-func (h *Handlers) RunNodeSandbox(c *gin.Context) {
-	runID := c.Param("id")
-	nodeID := c.Param("nodeId")
-	v, err := h.Sbx.SandboxViewForRunNode(c.Request.Context(), runID, nodeID)
-	if err != nil {
-		if errors.Is(err, sandboxapi.ErrSandboxAbsent) {
-			c.JSON(http.StatusOK, sandboxapi.RunNodeAbsent{})
-			return
-		}
-		writeError(c, err)
-		return
-	}
-	c.JSON(http.StatusOK, v)
-}
-
-// NodeSandboxLog returns the container logs for a workflow run's node sandbox,
-// live if still running, otherwise the archived snapshot. Read failures include
-// an `error` field (found=false) so the UI can show an error state instead of
-// the empty "no source" placeholder.
-func (h *Handlers) NodeSandboxLog(c *gin.Context) {
-	runID := c.Param("id")
-	nodeID := c.Param("nodeId")
-	content, live, err := h.Sbx.NodeSandboxLog(c.Request.Context(), runID, nodeID)
-	if err != nil {
-		writeSandboxLogErr(c, err)
-		return
-	}
-	c.JSON(http.StatusOK, sandboxapi.LogView{Content: content, Live: live, Found: true})
-}
-
-// writeSandboxLogErr distinguishes "no log source" from control-plane read
-// failures while keeping HTTP 200 so clients can map six UI states without
-// treating a logs read error as a global API outage.
 func writeSandboxLogErr(c *gin.Context, err error) {
 	if isSandboxLogNoSource(err) {
 		c.JSON(http.StatusOK, sandboxapi.LogView{})
@@ -148,7 +112,17 @@ func (h *Handlers) ListSandboxes(c *gin.Context) {
 		writeError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, views)
+	user, ok := h.sessionUser(c)
+	if !ok {
+		return
+	}
+	owned := make([]sandboxapi.View, 0, len(views))
+	for _, v := range views {
+		if v.FolderOwner == user {
+			owned = append(owned, v)
+		}
+	}
+	c.JSON(http.StatusOK, owned)
 }
 
 // StopSandbox saves a recovery point and releases runtime resources.
@@ -165,23 +139,12 @@ func (h *Handlers) StopSandbox(c *gin.Context) {
 	c.JSON(http.StatusOK, sandboxapi.StopResult{Status: string(models.SandboxStatusStopped)})
 }
 
-// DestroySandbox removes runtime resources and all recovery points.
-func (h *Handlers) DestroySandbox(c *gin.Context) {
-	id, ok := parseUintParam(c, "id")
-	if !ok {
-		writeError(c, errSandboxIDInvalid)
-		return
-	}
-	if err := h.Sbx.Destroy(c.Request.Context(), id); err != nil {
-		writeErrorStatus(c, http.StatusConflict, err)
-		return
-	}
-	c.JSON(http.StatusOK, gin.H{"status": deletionResultDeleted})
-}
-
-// CleanupSandboxes saves and releases idle sandboxes across every purpose.
 func (h *Handlers) CleanupSandboxes(c *gin.Context) {
-	destroyed, skipped := h.Sbx.CleanupIdle(c.Request.Context())
+	user, ok := h.sessionUser(c)
+	if !ok {
+		return
+	}
+	destroyed, skipped := h.Sbx.CleanupIdle(c.Request.Context(), user)
 	c.JSON(http.StatusOK, sandboxapi.CleanupResult{Destroyed: destroyed, Skipped: skipped})
 }
 
@@ -310,7 +273,7 @@ func (h *Handlers) SandboxACPProxy(c *gin.Context) {
 				return
 			}
 		}
-		if !h.canWriteSandboxClipboard(row, sandboxSessionUsername(c)) {
+		if !h.canWriteSandboxClipboard(row, sessionUsername(c)) {
 			c.String(http.StatusNotFound, "sandbox not found")
 			return
 		}
@@ -483,4 +446,35 @@ code{background:#1a2332;color:#9ecbff;padding:.12rem .4rem;border-radius:4px;fon
 		`<p>` + text(prompts.PageProxyUnreachableBody) + `</p>` +
 		`<p class="muted">` + why + `</p>` +
 		`</div></body></html>`
+}
+
+// FolderSandboxAccess binds interactive and proxy requests to the same
+// account check as chat, including upgrades outside the normal API group.
+func (h *Handlers) FolderSandboxAccess(c *gin.Context) {
+	if _, bound := auth.GetSession(c); !bound && h.Auth != nil {
+		if _, ok := h.Auth.RequireSession(c); !ok {
+			c.Abort()
+			return
+		}
+	}
+	user, ok := h.sessionUser(c)
+	if !ok {
+		c.Abort()
+		return
+	}
+	param := "id"
+	if c.Param("sandboxId") != "" {
+		param = "sandboxId"
+	}
+	id, ok := parseUintParam(c, param)
+	if !ok {
+		writeError(c, errSandboxIDInvalid)
+		c.Abort()
+		return
+	}
+	row, err := h.Sbx.ConnectionRecord(id)
+	if err != nil || row == nil || user == "" || row.FolderOwner != user {
+		writeError(c, apperr.New(http.StatusNotFound, apperr.SandboxNotFound, "sandbox not found", map[string]any{"sandbox": id}))
+		c.Abort()
+	}
 }

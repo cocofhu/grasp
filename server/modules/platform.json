@@ -31,7 +31,6 @@
     "internal/logging",
     "internal/mcp/mermaidvalidate",
     "internal/models",
-    "internal/nodetype",
     "internal/opencodecatalog",
     "internal/plugin",
     "internal/preview/types",
@@ -47,8 +46,7 @@
     "internal/solobackup",
     "internal/sshkey",
     "internal/textutil",
-    "internal/version",
-    "internal/workflowgraph/models"
+    "internal/version"
   ],
   "tables": [],
   "deps": []

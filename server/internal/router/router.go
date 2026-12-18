@@ -14,7 +14,6 @@ import (
 	"github.com/cocofhu/grasp/internal/config"
 	credentialhttp "github.com/cocofhu/grasp/internal/credential/httpapi"
 	"github.com/cocofhu/grasp/internal/handlers"
-	"github.com/cocofhu/grasp/internal/identity/httpapi/apikey"
 	"github.com/cocofhu/grasp/internal/lang"
 	modelconfighttp "github.com/cocofhu/grasp/internal/modelconfig/httpapi"
 	notificationhttp "github.com/cocofhu/grasp/internal/notification/httpapi"
@@ -70,7 +69,6 @@ func newPlatform(h *handlers.Handlers, getConfig func() *config.Config) *gin.Eng
 		if strings.HasPrefix(p, "/assets/") ||
 			strings.HasPrefix(p, "/fonts/") ||
 			strings.HasPrefix(p, "/api/") ||
-			strings.HasPrefix(p, "/v1/") ||
 			strings.HasPrefix(p, "/mcp/") ||
 			strings.HasPrefix(p, "/sandbox/") ||
 			strings.HasPrefix(p, "/sandbox-bridge/") ||
@@ -101,8 +99,6 @@ func registerSessionAPI(r *gin.Engine, h *handlers.Handlers, plugins *pluginRout
 	registerWorkspaceRoutes(api, h)
 	registerProjectRoutes(api, h)
 	registerSoloRoutes(api, h, plugins)
-	registerWorkflowRoutes(api, h, plugins)
-	registerRunRoutes(api, h, plugins)
 	registerCatalogRoutes(api, h)
 	registerSandboxRoutes(api, h)
 	plugins.mountNew(api)
@@ -147,7 +143,6 @@ func registerWorkspaceRoutes(api *gin.RouterGroup, h *handlers.Handlers) {
 	api.GET("/workspace/maintenance", h.WorkspaceMaintenance)
 	api.POST("/workspace/maintenance", h.WorkspaceMaintenance)
 	api.GET("/workspace", h.GetWorkspace)
-	api.GET("/workspace/run-tags", h.ListRunTags)
 	audithttp.Register(api, h.AuditRouteConfig())
 	api.PUT("/workspace", h.UpdateWorkspace)
 	api.PATCH("/workspace", h.UpdateWorkspace)
@@ -182,10 +177,15 @@ func registerProjectRoutes(api *gin.RouterGroup, h *handlers.Handlers) {
 }
 
 func registerSoloRoutes(api *gin.RouterGroup, h *handlers.Handlers, plugins *pluginRoutes) {
+	h.RegisterFolders(api)
 	api.GET("/solo/sessions", h.ListSoloSessions)
 	api.POST("/solo/sessions", h.CreateSoloSession)
+	api.GET("/solo/sessions/:id/proposals", h.ListProposals)
+	api.POST("/solo/sessions/:id/proposals", h.CreateProposal)
+	api.POST("/solo/sessions/:id/proposals/:proposalId/confirm", h.ConfirmProposal)
+	api.POST("/solo/sessions/:id/proposals/:proposalId/cancel", h.CancelProposal)
 	plugins.claim(api, http.MethodGet, "/solo/references/search", h.LaunchReferenceScope)
-	session := api.Group("/solo/sessions/:id", h.WorkflowSoloAccess)
+	session := api.Group("/solo/sessions/:id")
 	session.GET("", h.GetSoloSession)
 	session.PATCH("", h.PatchSoloSession)
 	session.DELETE("", h.DeleteSoloSession)
@@ -197,6 +197,11 @@ func registerSoloRoutes(api *gin.RouterGroup, h *handlers.Handlers, plugins *plu
 	session.PUT("/keep-alive", h.SetSoloKeepAlive)
 	session.GET("/messages", h.ListSoloMessages)
 	session.GET("/resources", h.GetSoloResources)
+	httpapi.RegisterSessionArtifacts(session, h.ArtifactRouteConfig())
+	session.GET("/preview", h.GetSessionPreview)
+	session.GET("/preview-issues", h.ListPreviewIssues)
+	session.POST("/preview-issues", h.CreatePreviewIssue)
+	session.DELETE("/preview-issues/:issueId", h.DeletePreviewIssue)
 	session.GET("/changes", h.SoloWorkspaceChanges)
 	session.POST("/changes/refresh", h.SoloWorkspaceChanges)
 	session.GET("/changes/:snapshotId/files/:fileId", h.SoloWorkspaceChanges)
@@ -205,65 +210,13 @@ func registerSoloRoutes(api *gin.RouterGroup, h *handlers.Handlers, plugins *plu
 	session.GET("/env", h.GetSoloEnv)
 	plugins.claim(session, http.MethodGet, "/references/search", h.SoloReferenceScope)
 	session.POST("/model", h.SetSoloSessionModel)
+	session.GET("/receipts/:clientMessageId", h.SoloReceipt)
 	session.POST("/turns", h.StartSoloTurn)
 	session.POST("/turns/cancel", h.CancelSoloTurn)
 	session.PUT("/queue", h.ReorderSoloQueue)
 	session.DELETE("/queue/:turnId", h.RemoveSoloQueued)
 	session.POST("/queue/:turnId/steer", h.SteerSoloQueued)
 	session.GET("/chat", h.SoloChat)
-}
-
-func registerWorkflowRoutes(api *gin.RouterGroup, h *handlers.Handlers, plugins *pluginRoutes) {
-	api.GET("/workflows/catalog", h.ListWorkflowCatalog)
-	api.GET("/workflows", h.ListWorkflows)
-	api.POST("/workflows", h.SaveWorkflow)
-	api.POST("/workflows/import", h.ImportWorkflow)
-	api.POST("/workflows/from-baseline", h.CreateWorkflowFromBaseline)
-	api.GET("/workflows/:id", h.GetWorkflow)
-	api.PUT("/workflows/:id", h.SaveWorkflow)
-	api.PATCH("/workflows/:id/home-visibility", h.PatchWorkflowHomeVisibility)
-	api.DELETE("/workflows/:id", h.DeleteWorkflow)
-	api.GET("/workflows/:id/copy-preview", h.CopyWorkflowPreview)
-	api.POST("/workflows/:id/copy", h.CopyWorkflow)
-	api.POST("/workflows/:id/publish", h.PublishWorkflow)
-	api.GET("/workflows/:id/versions", h.WorkflowVersions)
-	api.GET("/workflows/:id/versions/:version/graph", h.WorkflowVersionGraph)
-	api.POST("/workflows/:id/versions/:version/restore", h.RestoreWorkflowVersion)
-	api.POST("/workflows/:id/runs", h.StartRun)
-	plugins.claim(api, http.MethodGet, "/workflows/:id/references/search", h.WorkflowReferenceScope)
-	api.GET("/workflows/:id/api-keys", h.ListAPIKeys)
-	api.POST("/workflows/:id/api-keys", h.CreateAPIKey)
-	api.DELETE("/workflows/:id/api-keys/:keyId", h.RevokeAPIKey)
-}
-
-func registerRunRoutes(api *gin.RouterGroup, h *handlers.Handlers, plugins *pluginRoutes) {
-	api.GET("/runs", h.ListRuns)
-	run := api.Group("/runs/:id", h.WorkflowRunWriteAccess)
-	run.GET("", h.GetRun)
-	run.GET("/changes", h.RunWorkspaceChanges)
-	run.POST("/changes/refresh", h.RunWorkspaceChanges)
-	run.GET("/changes/:snapshotId/files/:fileId", h.RunWorkspaceChanges)
-	run.DELETE("", h.DeleteRun)
-	run.POST("/cancel", h.CancelRun)
-	run.POST("/resume", h.ResumeRun)
-	run.PATCH("/priority", h.UpdateRunPriority)
-	run.PATCH("/title", h.UpdateRunTitle)
-	run.PUT("/keep-alive", h.SetRunKeepAlive)
-	run.GET("/variables", h.RunVariables)
-	httpapi.RegisterRunArtifacts(api, h.ArtifactRouteConfig())
-	run.GET("/logs/export", h.ExportRunLogs)
-	run.GET("/llm-transcript", h.RunLlmTranscript)
-	run.GET("/nodes/:nodeId/events", h.NodeEvents)
-	plugins.claim(run, http.MethodGet, "/nodes/:nodeId/references/search", h.RunNodeReferenceScope)
-	run.GET("/nodes/:nodeId/sandbox-log", h.NodeSandboxLog)
-	run.GET("/nodes/:nodeId/sandbox", h.RunNodeSandbox)
-	run.GET("/nodes/:nodeId/preview", h.GetNodePreview)
-	run.GET("/nodes/:nodeId/preview-issues", h.ListPreviewIssues)
-	run.POST("/nodes/:nodeId/preview-issues", h.CreatePreviewIssue)
-	run.DELETE("/nodes/:nodeId/preview-issues/:issueId", h.DeletePreviewIssue)
-	run.POST("/nodes/:nodeId/reply", h.NodeReply)
-	run.POST("/nodes/:nodeId/cancel", h.NodeCancel)
-	run.GET("/events", h.RunEvents)
 }
 
 func registerCatalogRoutes(api *gin.RouterGroup, h *handlers.Handlers) {
@@ -288,10 +241,9 @@ func registerSandboxRoutes(api *gin.RouterGroup, h *handlers.Handlers) {
 	api.GET("/sandboxes", h.ListSandboxes)
 	api.GET("/sandboxes/capacity", h.SandboxCapacity)
 	api.POST("/sandboxes/cleanup", h.CleanupSandboxes)
-	sandbox := api.Group("/sandboxes/:id", h.WorkflowSandboxAccess)
+	sandbox := api.Group("/sandboxes/:id", h.FolderSandboxAccess)
 	sandbox.GET("", h.GetSandbox)
 	sandbox.POST("/stop", h.StopSandbox)
-	sandbox.DELETE("", h.DestroySandbox)
 	sandbox.GET("/terminal", h.SandboxTerminal)
 	sandbox.GET("/log", h.SandboxLog)
 	sandbox.GET("/desktop", h.SandboxDesktopStatus)
@@ -299,14 +251,14 @@ func registerSandboxRoutes(api *gin.RouterGroup, h *handlers.Handlers) {
 }
 
 func registerMCPAndEmbedRoutes(r *gin.Engine, h *handlers.Handlers, plugins *pluginRoutes) {
-	// Run-scoped grasp-tool MCP (outside /api): the in-container
+	// Session-scoped grasp-tool MCP (outside /api): the in-container
 	// Cursor agent connects here via host.docker.internal with a per-run
 	// Bearer token. Streamable-HTTP over POST; GET/DELETE are no-ops.
-	r.POST("/mcp/runs/:runId", h.MCPRPC)
-	r.GET("/mcp/runs/:runId", h.MCPRPC)
-	r.DELETE("/mcp/runs/:runId", h.MCPRPC)
-	r.GET("/mcp/runs/:runId/embed-origin", h.MCPEmbedOrigin)
-	r.GET("/mcp/runs/:runId/references/:refId", h.MCPReferenceArtifact)
+	r.POST("/mcp/sessions/:sessionId", h.MCPRPC)
+	r.GET("/mcp/sessions/:sessionId", h.MCPRPC)
+	r.DELETE("/mcp/sessions/:sessionId", h.MCPRPC)
+	r.GET("/mcp/sessions/:sessionId/embed-origin", h.MCPEmbedOrigin)
+	r.GET("/mcp/sessions/:sessionId/references/:refId", h.MCPReferenceArtifact)
 
 	// Preview-page chat drawer, artifact modal, and image preview frame (outside /api:
 	// no cf_session, which a cross-site iframe never carries). The ticket is
@@ -346,18 +298,6 @@ func registerInfrastructureRoutes(r *gin.Engine, h *handlers.Handlers) {
 	r.GET("/sandbox-inject/:id", h.SandboxInject)
 	r.HEAD("/sandbox-inject/:id", h.SandboxInject)
 
-	// External /v1 API (Bearer workflow API Key, separate from /api Session auth).
-	if h.APIKeys != nil {
-		v1 := r.Group("/v1")
-		v1.Use(apikey.Middleware(h.APIKeys))
-		{
-			v1.POST("/workflows/:id/runs", h.V1StartRun)
-			v1.GET("/runs/:id", h.V1GetRun)
-			v1.GET("/runs/:id/artifacts", h.V1RunArtifacts)
-			v1.GET("/artifacts/:id/download", h.V1DownloadArtifact)
-			v1.POST("/runs/:id/cancel", h.V1CancelRun)
-		}
-	}
 }
 
 func registerSandboxTransportRoutes(r *gin.Engine, h *handlers.Handlers) {
@@ -366,8 +306,8 @@ func registerSandboxTransportRoutes(r *gin.Engine, h *handlers.Handlers) {
 	if h.Auth != nil {
 		sandboxRoutes.Use(h.Auth.SandboxRedirectMiddleware())
 	}
-	sandboxRoutes.Any("/sandbox/:id/*path", h.WorkflowSandboxAccess, h.SandboxProxy)
-	sandboxRoutes.Any("/sandbox-bridge/:id/*path", h.WorkflowSandboxAccess, h.SandboxACPProxy)
+	sandboxRoutes.Any("/sandbox/:id/*path", h.FolderSandboxAccess, h.SandboxProxy)
+	sandboxRoutes.Any("/sandbox-bridge/:id/*path", h.FolderSandboxAccess, h.SandboxACPProxy)
 
 	// Preview proxy is intentionally outside SandboxRedirectMiddleware: iframe
 	// requests cannot carry cf_session; runId+nodeId+port acts as the credential.
@@ -378,9 +318,9 @@ func registerSandboxTransportRoutes(r *gin.Engine, h *handlers.Handlers) {
 
 	// The one VNC address of a sandbox desktop (WebSocket): noVNC RFB proxy +
 	// CDP Pick/navigate control. App ports are pages on this desktop.
-	r.GET("/sandbox-vnc/:sandboxId/ws", h.WorkflowSandboxAccess, h.SandboxVNC)
+	r.GET("/sandbox-vnc/:sandboxId/ws", h.FolderSandboxAccess, h.SandboxVNC)
 	// Sound of that desktop (raw PCM over WebSocket), opened next to the VNC socket.
-	r.GET("/sandbox-audio/:sandboxId/ws", h.WorkflowSandboxAccess, h.SandboxAudio)
+	r.GET("/sandbox-audio/:sandboxId/ws", h.FolderSandboxAccess, h.SandboxAudio)
 }
 
 // workspaceFramingMeta tells the SPA that a framed workspace page is allowed;

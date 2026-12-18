@@ -2,7 +2,7 @@
   get:
     operationId: listProjects
     tags: [project]
-    summary: List repositories available to Solo sessions and workflows
+    summary: List repositories available to folders and workspaces
     description: Repositories with recent use come first, followed by unused repositories in reverse update order.
     security: [{WorkspaceSession: []}]
     responses:
@@ -79,8 +79,7 @@
   delete:
     operationId: deleteProject
     tags: [project]
-    summary: Remove a repository and clear its workflow defaults
-    description: Workflow defaults and the repository are updated in one transaction. Prior run and session selections remain available.
+    summary: Remove a repository
     security: [{WorkspaceSession: []}]
     responses:
       '200':

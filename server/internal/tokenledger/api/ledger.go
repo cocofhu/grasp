@@ -41,14 +41,12 @@ type EventCursor struct {
 // ReceiptFilter selects operation receipts. Time bounds are inclusive and
 // empty dimensions leave the corresponding filter unset.
 type ReceiptFilter struct {
-	Since      *time.Time
-	Through    *time.Time
-	Source     Source
-	RunID      string
-	WorkflowID string
-	NodeType   string
-	Phase      Phase
-	Status     Status
+	ThreadID string
+	Since    *time.Time
+	Through  *time.Time
+	Source   Source
+	Phase    Phase
+	Status   Status
 }
 
 // AccountingStatus describes unavailable and provisional token measurements.

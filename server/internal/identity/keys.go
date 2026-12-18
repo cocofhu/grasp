@@ -1,20 +1,12 @@
 package identity
 
 import (
-	"context"
-
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/identity/api"
 	"github.com/cocofhu/grasp/internal/identity/internal/keys"
 	"gorm.io/gorm"
 )
 
-// NewWorkflowAPIKeys binds the lifecycle to the owning workflow lookup.
-func NewWorkflowAPIKeys(db *gorm.DB, checkWorkflow func(context.Context, string) error) api.WorkflowAPIKeys {
-	return keys.NewAPIKeyService(db, checkWorkflow)
-}
-
-// SSHKeys binds key management and gateway authorization to the same key store.
 type SSHKeys struct {
 	api.SSHKeys
 	api.SSHKeyAuthorizer

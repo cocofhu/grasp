@@ -718,9 +718,7 @@ describe('useAgentFilesPanel explorer', () => {
 describe('other history entries stay collapsed by default (plan g3.1 / g3.3)', () => {
   it('WorkflowEditorView showVersions defaults false; PreviewFeedbackChat historyExpanded defaults false', () => {
     const root = join(dirname(fileURLToPath(import.meta.url)), '../..')
-    const wf = readFileSync(join(root, 'views/WorkflowEditorView.vue'), 'utf8')
     const fb = readFileSync(join(root, 'components/run/PreviewFeedbackChat.vue'), 'utf8')
-    expect(wf).toMatch(/const showVersions = ref\(false\)/)
     expect(fb).toMatch(/const historyExpanded = ref\(false\)/)
   })
 })

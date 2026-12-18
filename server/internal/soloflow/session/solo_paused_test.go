@@ -10,23 +10,30 @@ import (
 )
 
 type pausedTurnFixture struct {
-	gateway *sandboxtest.FakeGateway
-	svc     *SandboxService
-	solo    *SoloService
-	row     models.Sandbox
+	gateway   *sandboxtest.FakeGateway
+	svc       *SandboxService
+	solo      *SoloService
+	row       models.Sandbox
+	sessionID string
 }
 
 func newPausedTurnFixture(t *testing.T, status models.SoloStatus) pausedTurnFixture {
 	t.Helper()
 	solo, svc, gateway, db := newSoloFixture(t, 0, 2)
-	box := models.Sandbox{Name: "paused-resident", Purpose: models.SandboxPurposeSolo, Profile: "agentA", Status: "running", ThreadID: "session", Token: "token"}
-	if err := db.Create(&box).Error; err != nil {
+	view, err := solo.Create(t.Context(), "alice", SoloCreateInput{AgentName: "agentA"})
+	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Create(&models.SoloSession{ID: "session", AgentName: "agentA", UserID: "alice", Status: status, SandboxID: box.ID}).Error; err != nil {
+	waitFor(t, "running", func() bool { r, err := solo.Load(view.ID); return err == nil && r.Status == status })
+	c, err := solo.Load(view.ID)
+	if err != nil {
 		t.Fatal(err)
 	}
-	return pausedTurnFixture{gateway: gateway, svc: svc, solo: solo, row: box}
+	var box models.Sandbox
+	if err := db.First(&box, c.SandboxID).Error; err != nil {
+		t.Fatal(err)
+	}
+	return pausedTurnFixture{gateway: gateway, svc: svc, solo: solo, row: box, sessionID: view.ID}
 }
 
 func TestSoloTurnRetriesFailedWake(t *testing.T) {
@@ -38,7 +45,7 @@ func TestSoloTurnRetriesFailedWake(t *testing.T) {
 		f := newPausedTurnFixture(t, models.SoloStatusRunning)
 		f.gateway.SetStatus(f.row.Name, "stopped")
 		f.gateway.FailStartTimes = 1
-		id, _, err := f.solo.runtime.Acquire("session", false).waitSandbox(context.Background())
+		id, _, err := f.solo.runtime.Acquire(f.sessionID).waitSandbox(context.Background())
 		if err != nil {
 			t.Fatalf("first message failed on a transient wake error: %v", err)
 		}
@@ -53,7 +60,7 @@ func TestSoloTurnRetriesFailedWake(t *testing.T) {
 		f := newPausedTurnFixture(t, models.SoloStatusRunning)
 		f.gateway.SetStatus(f.row.Name, "stopped")
 		f.gateway.FailStart = true
-		if _, _, err := f.solo.runtime.Acquire("session", false).waitSandbox(context.Background()); err == nil {
+		if _, _, err := f.solo.runtime.Acquire(f.sessionID).waitSandbox(context.Background()); err == nil {
 			t.Fatal("turn waited forever on a sandbox that cannot resume")
 		}
 		if !f.gateway.Has(f.row.Name) {

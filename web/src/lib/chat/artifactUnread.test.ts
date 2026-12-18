@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { formatUnreadBadge } from '@/lib/run/useRunTerminalNotifications'
+import { formatUnreadBadge } from '@/lib/run/useSessionNotifications'
 import {
   artifactButtonAriaLabel,
   createCitationUnreadState,

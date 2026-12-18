@@ -19,14 +19,11 @@ func (h *Handlers) ListMCPPresets(c *gin.Context) {
 }
 
 func (h *Handlers) canWriteSandboxClipboard(row *sandboxapi.ConnectionRecord, username string) bool {
-	if !row.Solo {
-		return true
-	}
-	if h.Solo == nil || row.ThreadID == "" {
+	if row == nil || username == "" || row.FolderOwner != username {
 		return false
 	}
-	_, err := h.Solo.SessionRecord(row.ThreadID, username)
-	return err == nil
+	current, err := h.Sbx.ConnectionRecord(row.ID)
+	return err == nil && current != nil && current.FolderOwner == username && current.Name == row.Name && current.Running
 }
 
 // desktopSandbox resolves the sandbox for the desktop routes. Solo sandboxes
@@ -46,11 +43,9 @@ func (h *Handlers) desktopSandbox(c *gin.Context) (*sandboxapi.ConnectionRecord,
 		writeError(c, apperr.New(http.StatusNotFound, apperr.SandboxNotFound, "sandbox not found", map[string]any{"sandbox": id}))
 		return nil, false
 	}
-	if row.Solo && row.ThreadID != "" && h.Solo != nil {
-		if _, err := h.Solo.SessionRecord(row.ThreadID, sandboxSessionUsername(c)); err != nil {
-			writeError(c, apperr.New(http.StatusNotFound, apperr.SandboxNotFound, "sandbox not found", map[string]any{"sandbox": id}))
-			return nil, false
-		}
+	if user := sessionUsername(c); row.FolderOwner == "" || row.FolderOwner != user {
+		writeError(c, apperr.New(http.StatusNotFound, apperr.SandboxNotFound, "sandbox not found", map[string]any{"sandbox": id}))
+		return nil, false
 	}
 	if !row.Running {
 		writeError(c, apperr.New(http.StatusConflict, apperr.SandboxNotRunning, "sandbox not running", map[string]any{"status": row.Status}))

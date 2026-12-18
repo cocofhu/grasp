@@ -15,7 +15,7 @@ import (
 
 func TestRunMCPTransportHTTPContract(t *testing.T) {
 	const runID = "mcp-contract"
-	const path = "/mcp/runs/" + runID
+	const path = "/mcp/sessions/" + runID
 	const sessionHeader = "Mcp-Session-Id"
 
 	hn := newHarness(t)

@@ -30,11 +30,7 @@ import (
 //	<root>/<agent>/workspace/<path...>   -- the agent's working dir (file tree)
 //	<root>/<agent>/agent.json         -- MCP servers + environment vars
 //
-// Workflow nodes reference an agent by name via agent_profile. At run time the
-// runtime copies the whole workspace/ tree into the sandbox config root (rules,
-// skills, AGENTS.md, scripts, …), layers the platform base rules + the resolved
-// mcp.json on top, and injects the env vars. Files the agent authors are loaded
-// natively by the in-container ACP agent.
+// Each chat loads its selected Agent's own configuration and files.
 type AgentService struct {
 	root                      string
 	mu                        sync.Mutex
@@ -143,15 +139,6 @@ type agentConfig struct {
 	Icon               *AgentIcon                           `json:"icon,omitempty"`
 }
 
-// DefaultPlatformMCP returns the platform's built-in MCP server (the run-scoped
-// grasp-tool) wired via template vars — the run URL/token are resolved per
-// run (see runtime.mcpVars), so no secret is persisted. New agents get this by
-// default so they can read/write artifacts and use plan/ask tools out of the box.
-func DefaultPlatformMCP() []MCPServer {
-	m, _ := MCPPresetServer(MCPPresetGraspTool)
-	return []MCPServer{m}
-}
-
 // List returns all agents, sorted by name.
 func (s *AgentService) List() []Agent {
 	out := []Agent{}
@@ -187,6 +174,9 @@ func (s *AgentService) Get(name string) (Agent, bool) {
 		layout.ConfigRoot = DefaultConfigRootForBackend(backend)
 	}
 	layout = layoutWithDefaults(layout)
+	if cfg.MCP == nil {
+		cfg.MCP = []MCPServer{}
+	}
 	env := cfg.Env
 	if env == nil {
 		env = map[string]string{}

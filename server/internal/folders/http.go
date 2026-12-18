@@ -1,0 +1,64 @@
+package folders
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"strings"
+
+	"github.com/gin-gonic/gin"
+
+	"github.com/cocofhu/grasp/internal/apperr"
+	"github.com/cocofhu/grasp/internal/folders/api"
+)
+
+// Register mounts authenticated account operations under the server's API
+// group. There is deliberately no workspace deletion or automatic send route.
+func (s *Service) Register(routes gin.IRoutes, user func(*gin.Context) (string, bool), writeError func(*gin.Context, error)) {
+	auth := func(handler action) gin.HandlerFunc {
+		return func(c *gin.Context) {
+			name, ok := user(c)
+			if !ok || strings.TrimSpace(name) == "" {
+				writeError(c, unauthorized())
+				return
+			}
+			result, err := handler(c, name)
+			if err != nil {
+				writeError(c, err)
+				return
+			}
+			c.JSON(http.StatusOK, result)
+		}
+	}
+	routes.GET("/folders", auth(func(c *gin.Context, user string) (any, error) {
+		folders, err := s.List(c.Request.Context(), user)
+		return struct {
+			Folders []api.Folder `json:"folders"`
+		}{folders}, err
+	}))
+	routes.POST("/folders", auth(post(func(ctx context.Context, user, _, _ string, in api.FolderInput) (api.Folder, error) {
+		return s.CreateFolder(ctx, user, in)
+	})))
+	const spaces = "/folders/:folderId/spaces"
+	routes.POST(spaces, auth(post(func(ctx context.Context, user, folderID, _ string, in api.SpaceInput) (api.Space, error) {
+		return s.CreateSpace(ctx, user, folderID, in)
+	})))
+	routes.POST(spaces+"/:spaceId/retry", auth(post(s.Retry)))
+	routes.POST(spaces+"/:spaceId/review", auth(post(s.Review)))
+	routes.POST(spaces+"/:spaceId/merge", auth(post(s.Merge)))
+}
+
+type action func(*gin.Context, string) (any, error)
+
+func post[In, Out any](fn func(context.Context, string, string, string, In) (Out, error)) action {
+	return func(c *gin.Context, user string) (any, error) {
+		var in *In
+		d := json.NewDecoder(http.MaxBytesReader(c.Writer, c.Request.Body, 1<<20))
+		d.DisallowUnknownFields()
+		if err := d.Decode(&in); err != nil || in == nil || d.Decode(new(any)) != io.EOF {
+			return nil, apperr.New(http.StatusBadRequest, apperr.InvalidRequestBody, "invalid folder request", nil)
+		}
+		return fn(c.Request.Context(), user, c.Param("folderId"), c.Param("spaceId"), *in)
+	}
+}

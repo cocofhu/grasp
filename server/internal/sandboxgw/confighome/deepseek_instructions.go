@@ -48,8 +48,11 @@ func writeDeepSeekInstructions(dir string) error {
 			parts = append(parts, "# Rule: "+filepath.ToSlash(rel)+"\n\n"+strings.TrimSpace(body))
 		}
 		return nil
-	}); err != nil {
+	}); err != nil && !os.IsNotExist(err) {
 		return fmt.Errorf("build DeepSeek Harness instructions: %w", err)
+	}
+	if len(parts) == 0 {
+		return nil
 	}
 	return os.WriteFile(path, []byte(strings.Join(parts, "\n\n")+"\n"), 0o644)
 }

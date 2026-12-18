@@ -48,7 +48,7 @@ func TestPaginatedResponseNilSlice(t *testing.T) {
 	if out["items"] == nil {
 		t.Fatal("items should be empty slice")
 	}
-	var runs []models.Run
+	var runs []models.SoloSession
 	out2 := paginatedResponse(runs, 0, 1, 20)
 	if out2["hasMore"] != false {
 		t.Fatal("hasMore")

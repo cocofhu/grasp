@@ -32,12 +32,9 @@
       "currency": "USD",
       "empty": true,
       "filterOptions": {
-        "models": [],
-        "nodeTypes": [],
-        "workflows": []
+        "models": []
       },
       "kpi": {
-        "avgPerRun": 0,
         "cacheHitRate": 0,
         "cacheReadTokens": 0,
         "cacheWriteTokens": 0,
@@ -47,16 +44,13 @@
         "inputTokens": 0,
         "modelCount": 0,
         "outputTokens": 0,
-        "runCount": 0,
         "soloTotal": 0,
         "threadCount": 0,
         "total": 0,
-        "unpricedTotal": 0,
-        "workflowTotal": 0
+        "unpricedTotal": 0
       },
       "modelRanking": [],
       "modelTrends": [],
-      "nodeTypes": [],
       "phases": [],
       "prevTrend": [],
       "range": {
@@ -66,7 +60,6 @@
       "sources": [],
       "statuses": [],
       "timezone": "UTC",
-      "topRuns": [],
       "tree": [],
       "trend": [],
       "unpricedModels": [],
@@ -254,8 +247,7 @@
           0
         ]
       ],
-      "window": "custom",
-      "workflows": []
+      "window": "custom"
     }
   },
   "events_offset_invalid": {
@@ -290,7 +282,6 @@
       },
       "asOf": "\u003crequest-time\u003e",
       "cumulativeTokens": null,
-      "queuedCount": 0,
       "runningCount": 0,
       "timezone": "UTC+480",
       "todayTokens": null

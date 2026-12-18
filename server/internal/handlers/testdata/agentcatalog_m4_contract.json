@@ -63,15 +63,7 @@
         "configRoot": "/root/.config/opencode",
         "workspaceDir": "/root/workspace"
       },
-      "mcp": [
-        {
-          "headers": {
-            "Authorization": "Bearer ${GRASP_ARTIFACT_TOKEN}"
-          },
-          "name": "grasp-tool",
-          "url": "${GRASP_ARTIFACT_URL}"
-        }
-      ],
+      "mcp": [],
       "name": "reviewer"
     }
   },
@@ -88,15 +80,7 @@
         "configRoot": "/root/.config/opencode",
         "workspaceDir": "/root/workspace"
       },
-      "mcp": [
-        {
-          "headers": {
-            "Authorization": "Bearer ${GRASP_ARTIFACT_TOKEN}"
-          },
-          "name": "grasp-tool",
-          "url": "${GRASP_ARTIFACT_URL}"
-        }
-      ],
+      "mcp": [],
       "name": "analyst"
     }
   },
@@ -178,15 +162,7 @@
           "configRoot": "/root/.config/opencode",
           "workspaceDir": "/root/workspace"
         },
-        "mcp": [
-          {
-            "headers": {
-              "Authorization": "Bearer ${GRASP_ARTIFACT_TOKEN}"
-            },
-            "name": "grasp-tool",
-            "url": "${GRASP_ARTIFACT_URL}"
-          }
-        ],
+        "mcp": [],
         "name": "analyst"
       }
     ]
@@ -299,15 +275,7 @@
         "configRoot": "/root/.config/opencode",
         "workspaceDir": "/root/workspace"
       },
-      "mcp": [
-        {
-          "headers": {
-            "Authorization": "Bearer ${GRASP_ARTIFACT_TOKEN}"
-          },
-          "name": "grasp-tool",
-          "url": "${GRASP_ARTIFACT_URL}"
-        }
-      ],
+      "mcp": [],
       "name": "reviewer"
     }
   },
@@ -329,15 +297,7 @@
         "configRoot": "/root/.config/opencode",
         "workspaceDir": "/root/workspace"
       },
-      "mcp": [
-        {
-          "headers": {
-            "Authorization": "Bearer ${GRASP_ARTIFACT_TOKEN}"
-          },
-          "name": "grasp-tool",
-          "url": "${GRASP_ARTIFACT_URL}"
-        }
-      ],
+      "mcp": [],
       "name": "review"
     }
   },
@@ -412,17 +372,8 @@
         "configRoot": "/root/.config/opencode",
         "workspaceDir": "/root/workspace"
       },
-      "mcp": [
-        {
-          "headers": {
-            "Authorization": "Bearer ${GRASP_ARTIFACT_TOKEN}"
-          },
-          "name": "grasp-tool",
-          "url": "${GRASP_ARTIFACT_URL}"
-        }
-      ],
-      "name": "review",
-      "updatedWorkflowCount": 0
+      "mcp": [],
+      "name": "review"
     }
   },
   "rename_missing": {
@@ -466,17 +417,8 @@
         "configRoot": "/root/.config/opencode",
         "workspaceDir": "/root/workspace"
       },
-      "mcp": [
-        {
-          "headers": {
-            "Authorization": "Bearer ${GRASP_ARTIFACT_TOKEN}"
-          },
-          "name": "grasp-tool",
-          "url": "${GRASP_ARTIFACT_URL}"
-        }
-      ],
-      "name": "reviewer",
-      "updatedWorkflowCount": 0
+      "mcp": [],
+      "name": "reviewer"
     }
   },
   "role_templates": {
@@ -487,33 +429,10 @@
       "items": [
         {
           "capabilities": {
-            "interaction": "clarify",
-            "reads": [
-              "*"
-            ],
             "tools": [
               "ask_question",
               "set_artifact_preview",
               "set_preview"
-            ],
-            "writes": [
-              {
-                "required": true,
-                "schema": "clarified_requirement"
-              },
-              {
-                "required": true,
-                "schema": "plan"
-              },
-              {
-                "schema": "research"
-              },
-              {
-                "schema": "root_cause"
-              },
-              {
-                "schema": "page"
-              }
             ]
           },
           "embedName": "ClarifyAgent",
@@ -522,19 +441,8 @@
         },
         {
           "capabilities": {
-            "interaction": "auto",
-            "reads": [
-              "*"
-            ],
             "tools": [
-              "set_preview",
-              "update_plan_status"
-            ],
-            "writes": [
-              {
-                "required": true,
-                "schema": "implementation_result"
-              }
+              "set_preview"
             ]
           },
           "embedName": "ImplementAgent",
@@ -543,22 +451,8 @@
         },
         {
           "capabilities": {
-            "interaction": "auto",
-            "reads": [
-              "*"
-            ],
             "tools": [
               "set_preview"
-            ],
-            "writes": [
-              {
-                "required": true,
-                "schema": "test_result"
-              },
-              {
-                "required": true,
-                "schema": "review"
-              }
             ]
           },
           "embedName": "TestReviewAgent",
@@ -567,16 +461,7 @@
         },
         {
           "capabilities": {
-            "interaction": "auto",
-            "reads": [
-              "*"
-            ],
-            "writes": [
-              {
-                "required": true,
-                "schema": "merge_request"
-              }
-            ]
+            "tools": []
           },
           "embedName": "DeliverAgent",
           "id": "deliver",
@@ -665,15 +550,7 @@
           "configRoot": "/root/.config/opencode",
           "workspaceDir": "/root/workspace"
         },
-        "mcp": [
-          {
-            "headers": {
-              "Authorization": "Bearer ${GRASP_ARTIFACT_TOKEN}"
-            },
-            "name": "grasp-tool",
-            "url": "${GRASP_ARTIFACT_URL}"
-          }
-        ],
+        "mcp": [],
         "name": "analyst"
       },
       {
@@ -690,15 +567,7 @@
           "configRoot": "/root/.config/opencode",
           "workspaceDir": "/root/workspace"
         },
-        "mcp": [
-          {
-            "headers": {
-              "Authorization": "Bearer ${GRASP_ARTIFACT_TOKEN}"
-            },
-            "name": "grasp-tool",
-            "url": "${GRASP_ARTIFACT_URL}"
-          }
-        ],
+        "mcp": [],
         "name": "reviewer"
       }
     ]

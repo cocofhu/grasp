@@ -8,10 +8,6 @@ import { initLocale } from './lib/shared/locale'
 import { installIdleScrollbar } from './lib/shared/idleScrollbar'
 import { vHoverInk } from './lib/shared/hoverInkDirective'
 
-import '@vue-flow/core/dist/style.css'
-import '@vue-flow/core/dist/theme-default.css'
-import '@vue-flow/controls/dist/style.css'
-import '@vue-flow/minimap/dist/style.css'
 import './styles/global.css'
 import './lib/shared/theme'
 

@@ -14,7 +14,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List repositories available to Solo sessions and workflows
+         * List repositories available to folders and workspaces
          * @description Repositories with recent use come first, followed by unused repositories in reverse update order.
          */
         get: operations["listProjects"];
@@ -47,10 +47,7 @@ export interface paths {
          */
         put: operations["updateProject"];
         post?: never;
-        /**
-         * Remove a repository and clear its workflow defaults
-         * @description Workflow defaults and the repository are updated in one transaction. Prior run and session selections remain available.
-         */
+        /** Remove a repository */
         delete: operations["deleteProject"];
         options?: never;
         head?: never;

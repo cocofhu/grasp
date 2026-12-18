@@ -79,16 +79,3 @@ func assertArtifactLookup(t *testing.T, store mcp.Store, runID string) {
 		t.Fatalf("LookupArtifactByID returned %#v, %t", byID, found)
 	}
 }
-
-func TestMCPStructuredNamesUseReservedKind(t *testing.T) {
-	for _, name := range []string{
-		mcp.PlanArtifactName, mcp.ClarifiedRequirementArtifactName, mcp.ResearchArtifactName,
-		mcp.RootCauseArtifactName, mcp.TestResultArtifactName, mcp.ReviewArtifactName,
-		mcp.ImplementationResultArtifactName, mcp.MergeRequestArtifactName, mcp.PreflightArtifactName,
-		mcp.NodeOutcomeArtifactName,
-	} {
-		if kind, reserved := mcp.ExpectedKindForReservedName(name); !reserved || kind != "json" {
-			t.Errorf("reserved kind for %q = %q, %t", name, kind, reserved)
-		}
-	}
-}

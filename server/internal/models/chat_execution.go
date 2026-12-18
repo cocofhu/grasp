@@ -37,8 +37,3 @@ func NewReplyMetadata(execution *ChatExecution, usage *TokenUsage, byModel Token
 	}
 	return out
 }
-
-// ReplyMetadata is the visit as one reply: an automatic run nobody talked to.
-func (sr StateRun) ReplyMetadata() ReplyMetadata {
-	return NewReplyMetadata(sr.Execution, sr.Usage, sr.UsageByModel, int64(sr.DurationSec)*1000)
-}

@@ -25,9 +25,6 @@ func (m *memPreviewStore) ReplacePreview(rec PreviewPort) error {
 		if p.RunID == rec.RunID && p.NodeID == rec.NodeID {
 			continue
 		}
-		if rec.SandboxName != "" && p.SandboxName == rec.SandboxName {
-			continue
-		}
 		kept = append(kept, p)
 	}
 	m.ports = append(kept, rec)
@@ -46,7 +43,7 @@ func (m *memPreviewStore) ActivePreview(runID, nodeID string) (*PreviewPort, err
 }
 func (m *memPreviewStore) ActivePreviewForSandbox(sandboxName string) (*PreviewPort, error) {
 	for i, p := range m.ports {
-		if p.SandboxName == sandboxName {
+		if p.SandboxName == sandboxName && p.InjectorPort > 0 {
 			return &m.ports[i], nil
 		}
 	}

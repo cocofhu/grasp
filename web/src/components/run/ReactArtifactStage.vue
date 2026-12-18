@@ -1,8 +1,6 @@
 <script setup lang="ts">
-import { findGraphNode, isClarifyNode, isPreviewNode, type CapsNode } from '@/lib/shared/clarifyInteractive'
-import { computed, inject, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { workflowSessionRun } from './workflowSessionContext'
 import Icon from '@/components/ui/Icon.vue'
 import HtmlPreview from '@/components/ui/HtmlPreview.vue'
 import ArtifactPreview from '@/components/run/ArtifactPreview.vue'
@@ -12,7 +10,6 @@ import AppPreviewPanel from '@/components/run/AppPreviewPanel.vue'
 import SandboxStageSurface from '@/components/run/SandboxStageSurface.vue'
 import SandboxPausedPlaceholder from '@/components/run/SandboxPausedPlaceholder.vue'
 import ResourceCardIllustration from '@/components/run/ResourceCardIllustration.vue'
-import StageWorkflow from '@/components/run/StageWorkflow.vue'
 import { api, type PreviewPort } from '@/lib/api/api'
 import { relTime } from '@/lib/shared/format'
 import { isAbortError } from '@/lib/run/liveLogRehydrate'
@@ -21,22 +18,17 @@ import { useDesktopImage } from '@/lib/composables/useDesktopImage'
 import { provideReviewAnnotate, useReviewAnnotate } from '@/lib/inbox/reviewAnnotate'
 import { addClarifyAnnotation } from '@/lib/inbox/useClarifyDraft'
 import type { AppPreviewPickPayload } from '@/lib/shared/previewPickUrl'
-import type { Artifact, ReactAnnotation, Run } from '@/lib/shared/types'
+import type { Artifact, ReactAnnotation } from '@/lib/shared/types'
 import {
   REACT_STAGE_TAB_GRID,
   REACT_STAGE_TAB_NOVNC,
-  clarifyStageRemoteKind,
   artifactFriendlyNameKey,
   artifactKindLabelKey,
   artifactTechnicalDisplayName,
-  buildArtifactFingerprintMap,
   buildStageCardThumb,
   clearStageTabUnread,
   closeStagePreviewTab,
-  diffArtifactFingerprints,
   findArtifactByName,
-  isAutoPinStageNode,
-  isVisibleAutoPinArtifact,
   markStageTabUnread,
   openStagePreviewTab,
   previewTabId,
@@ -55,9 +47,8 @@ import {
   saveStageOpenState,
   shouldActivatePinnedPreview,
   shouldFocusPinnedOrAutoTab,
-  stageGridArtifactsForNode,
+  stageGridArtifactsWithPin,
   wantsTextSummaryThumb,
-  type ArtifactFingerprintMap,
   type ReactStageRemoteKind,
   type StageCardThumb,
   type StageTabUnreadKind,
@@ -65,7 +56,6 @@ import {
 } from '@/lib/run/reactArtifactPreview'
 import { useArtifactVersions } from '@/lib/run/useArtifactVersions'
 import { registerStageLinks } from '@/lib/run/stageLinks'
-import { bootLiveCount } from '@/lib/run/bootRecord'
 import { peekConversationDrawer } from '@/lib/chat/conversationDrawer'
 
 const props = withDefaults(
@@ -73,10 +63,7 @@ const props = withDefaults(
     artifacts: Artifact[]
     previewArtifact?: string | null
     runId?: string
-    run?: Run | null
     nodeId?: string
-    /** Graph node (type + caps snapshot). Fallback: run.nodes lookup by nodeId. */
-    node?: CapsNode
     /** When true, ArtifactPreview will not fetch (content already inlined). */
     inlineContent?: boolean
     /** Enable 取点 / 划选 / ⤴ 标注 on the current node's artifacts. */
@@ -90,23 +77,16 @@ const props = withDefaults(
     /** Solo: the provider paused the sandbox; sandbox tabs show a resume placeholder. */
     sandboxPaused?: boolean
     sandboxWaking?: boolean
-    /** Log source for a standalone sandbox without a workflow node. */
+    /** Sandbox that owns the logs. */
     sandboxLogId?: number
-    /** Review stage of a non-clarify node: show the app tab once set_preview registers. */
-    probeRegisteredPreview?: boolean
     /** Standalone conversations fetch the active preview with their artifacts (null when none). */
     registeredPreview?: PreviewPort | null
     soloSessionId?: string
-    /** Live conversation busy flag from the host; null when the host has no chat. */
-    sessionBusy?: boolean | null
   }>(),
   {
-    sessionBusy: null,
     previewArtifact: '',
     runId: '',
-    run: null,
     nodeId: '',
-    node: null,
     inlineContent: false,
     annotatable: false,
     hideAppPreview: false,
@@ -115,7 +95,6 @@ const props = withDefaults(
     sandboxPaused: false,
     sandboxWaking: false,
     sandboxLogId: 0,
-    probeRegisteredPreview: false,
   },
 )
 
@@ -129,7 +108,6 @@ const emit = defineEmits<{
 const { t } = useI18n()
 const toast = useToast()
 const parentAnnotate = useReviewAnnotate()
-const workflow = inject(workflowSessionRun, undefined)
 
 function stageAnnotation(ann: ReactAnnotation) {
   if (!props.annotatable) return
@@ -156,7 +134,7 @@ const initialOpen = restoreStageOpenState(
   loadStageOpenState(props.runId, props.nodeId),
   (props.artifacts || []).map((a) => a.name),
 )
-/** Default to workflow artifacts grid (no standalone preview chrome Tab). */
+/** Default to session artifacts grid (no standalone preview chrome Tab). */
 const activeTab = ref(initialOpen?.activeTab || REACT_STAGE_TAB_GRID)
 type ResourceView = 'home' | 'ide' | 'terminal' | 'browser' | 'computer' | 'log' | 'app'
 const resourceView = ref<ResourceView>('home')
@@ -176,8 +154,6 @@ const userMoved = ref(!!initialOpen)
 const openNames = ref<string[]>(initialOpen?.openNames || [])
 /** Session-local 「新 / 已更新」 marks on non-active preview tabs. */
 const tabUnread = ref<Record<string, StageTabUnreadKind>>({})
-/** Seeded fingerprint map for clarify auto-pin; null until first observe. */
-const autoPinFingerprints = ref<ArtifactFingerprintMap | null>(null)
 type CachedSummary = { fingerprint: string; thumb: StageCardThumb }
 const summaryThumbs = ref<Record<string, CachedSummary>>({})
 const novncOpen = ref(!!initialOpen?.novncOpen)
@@ -189,8 +165,8 @@ const newTabOpen = ref(false)
 const browserOpenRequest = ref<{ url: string; seq: number } | null>(null)
 let browserOpenSeq = 0
 for (const id of fixedOpen.value) fixedMounted.value[id] = true
-const sandboxView = ref<{ id: number; hasCodeServer?: boolean } | null>(null)
-const sandboxLoadingState = ref(false)
+const sandboxView = computed(() => props.hideAppPreview ? null : props.sandbox)
+const sandboxLoadingState = computed(() => !props.hideAppPreview && props.sandboxLoading)
 const sandboxId = computed(() => {
   const id = sandboxView.value?.id
   if (typeof id === 'number' && Number.isFinite(id) && id > 0) return id
@@ -199,7 +175,7 @@ const sandboxId = computed(() => {
 })
 /** Desktop image: a 电脑 tab shows the whole desktop in place of the browser tab. */
 const { desktopImage } = useDesktopImage(() => sandboxId.value, {
-  refreshKey: () => bootLiveCount(props.runId, props.nodeId),
+  refreshKey: () => props.sandbox?.id,
   onBrowser: () => {
     removeFixed('computer')
     fixedMounted.value = { ...fixedMounted.value, computer: false }
@@ -218,88 +194,23 @@ const resolvedRemoteKind = computed(() =>
     inlineContent: props.inlineContent,
   }),
 )
-const stageNode = computed(() => findGraphNode(props.run?.nodes, props.nodeId) || null)
-const resolvedNode = computed<CapsNode>(() => props.node || stageNode.value)
-const clarifyPreview = computed(() => isClarifyNode(resolvedNode.value) && isPreviewNode(resolvedNode.value))
-
-/** Clarify with set_preview, or a review stage that opts in: silent probe for set_preview registrations. */
-const REGISTERED_PREVIEW_POLL_MS = 2500
-const previewRegistered = ref(false)
-let previewProbeTimer: ReturnType<typeof setInterval> | null = null
-let previewProbeAbort: AbortController | null = null
-let previewProbeGen = 0
-const probesRegisteredPreview = computed(() => clarifyPreview.value || props.probeRegisteredPreview)
-
-function stopRegisteredPreviewProbe() {
-  if (previewProbeTimer) {
-    clearInterval(previewProbeTimer)
-    previewProbeTimer = null
-  }
-  previewProbeAbort?.abort()
-  previewProbeAbort = null
-  previewProbeGen++
-}
-
-async function pollRegisteredPreview() {
-  if (!probesRegisteredPreview.value) return
-  const rid = String(props.runId || '').trim()
-  const nid = String(props.nodeId || '').trim()
-  if (!rid || !nid) {
-    previewRegistered.value = false
-    return
-  }
-  previewProbeAbort?.abort()
-  const gen = ++previewProbeGen
-  previewProbeAbort = new AbortController()
-  try {
-    const r = await api.nodePreview(rid, nid, { signal: previewProbeAbort.signal })
-    if (gen !== previewProbeGen) return
-    previewRegistered.value = r.preview != null
-  } catch (e) {
-    if (gen !== previewProbeGen || isAbortError(e)) return
-    // Keep last known registration on transient errors.
-  }
-}
-
-watch(
-  () => `${probesRegisteredPreview.value}|${props.runId}|${props.nodeId}|${props.hideAppPreview}`,
-  () => {
-    stopRegisteredPreviewProbe()
-    previewRegistered.value = false
-    if (props.hideAppPreview) return
-    if (!probesRegisteredPreview.value) return
-    void pollRegisteredPreview()
-    previewProbeTimer = setInterval(() => void pollRegisteredPreview(), REGISTERED_PREVIEW_POLL_MS)
-  },
-  { immediate: true },
-)
-
 const effectiveRemoteKind = computed(() => {
   if (props.hideAppPreview) return 'off'
   if (props.registeredPreview) return 'app'
-  if (clarifyPreview.value) {
-    return clarifyStageRemoteKind(previewRegistered.value)
-  }
-  if (props.probeRegisteredPreview && previewRegistered.value) return 'app'
   return resolvedRemoteKind.value
 })
 
-const stageArtifacts = computed(() => expandStageArtifacts(props.artifacts, props.run, stageNode.value))
+const stageArtifacts = computed(() => expandStageArtifacts(props.artifacts))
 const effectivePin = computed(() =>
   resolveEffectivePreviewPin({
     previewArtifact: props.previewArtifact,
     artifacts: stageArtifacts.value,
-    node: resolvedNode.value,
-    nodeId: props.nodeId,
   }),
 )
-const autoPinEnabled = computed(() => isAutoPinStageNode(resolvedNode.value))
 const gridArtifacts = computed(() => {
-  const artifacts = stageGridArtifactsForNode(
+  const artifacts = stageGridArtifactsWithPin(
     stageArtifacts.value,
-    props.run,
     effectivePin.value,
-    resolvedNode.value,
   )
   if (props.registeredPreview === undefined || !effectivePin.value) return artifacts
   const pinned = artifacts.find((a) => a.name === effectivePin.value)
@@ -314,7 +225,7 @@ const showAppCard = computed(
     effectiveRemoteKind.value === 'app',
 )
 const showGridCards = computed(() => showFixedCards.value || gridArtifacts.value.length > 0)
-/** Fixed resources are visible and this run has no workflow artifact cards yet. */
+/** Fixed resources are visible and this run has no session artifact cards yet. */
 const showNoArtifactHint = computed(
   () => showFixedCards.value && gridArtifacts.value.length === 0,
 )
@@ -714,7 +625,6 @@ function resetSplitHome() {
   tabUnread.value = {}
   resourceView.value = 'home'
   artifactView.value = 'home'
-  autoPinFingerprints.value = null
 }
 
 function syncDrawerMode(next: 'resources' | 'artifacts') {
@@ -754,30 +664,9 @@ const activePreviewName = computed(() => previewTabName(activeTab.value))
 const drawer = computed(() => peekConversationDrawer(props.runId))
 const splitActive = computed(() => !!drawer.value?.split && !props.hideAppPreview)
 const drawerMode = computed(() => (splitActive.value ? drawer.value?.mode ?? null : null))
-// A workflow starts on its registered app, or on the sandbox browser
-// while there is no app. A restored or explicitly chosen tab always wins.
-if (workflow) {
-  watch([drawerMode, sandboxId, browserPanel, showAppCard, () => props.sandboxPaused], ([mode, id, panel, app, paused]) => {
-    if (mode !== 'resources' || !id || paused || userMoved.value || !workflow.value.workflowSession?.canWrite) return
-    if (!fixedOpen.value.includes(panel)) fixedOpen.value = [...fixedOpen.value, panel]
-    fixedMounted.value = { ...fixedMounted.value, [panel]: true }
-    novncOpen.value = app
-    resourceView.value = app ? 'app' : panel
-    activeTab.value = app ? REACT_STAGE_TAB_NOVNC : panel
-  }, { immediate: true })
-}
-
-// Both tabs display the same desktop. Do not start a competing viewer
-// in an inactive workflow tab or wake a sandbox behind a closed drawer.
-function mountDesktop(tab: string) {
-  return !workflow || (drawerMode.value === 'resources' && activeTab.value === tab)
-}
 
 const showResourceCards = computed(() => showFixedCards.value && (!splitActive.value || drawerMode.value === 'resources'))
 const showArtifactCards = computed(() => !splitActive.value || drawerMode.value === 'artifacts')
-const showWorkflow = computed(
-  () => splitActive.value && drawerMode.value === 'artifacts' && showingGrid.value && (props.run?.nodes?.length || 0) > 0,
-)
 const showSplitArtifactEmpty = computed(
   () => splitActive.value && drawerMode.value === 'artifacts' && showingGrid.value && gridArtifacts.value.length === 0,
 )
@@ -850,68 +739,6 @@ watch(
     if (prev !== undefined) {
       ensurePreviewTab(pinName, 'new')
     }
-  },
-  { immediate: true },
-)
-
-/** Clarify: auto-pin visible own-node artifacts on create/overwrite. */
-watch(
-  () => {
-    if (!autoPinEnabled.value) return 'off'
-    const own = String(props.nodeId || '').trim()
-    const fps = stageArtifacts.value
-      .filter(
-        (a) =>
-          isVisibleAutoPinArtifact(a, stageArtifacts.value, props.run) &&
-          isOwnNodeArtifact(a, own || undefined),
-      )
-      .map((a) => `${a.name}\0${artifactFingerprint(a)}`)
-      .join('\n')
-    return `${props.runId}\0${props.nodeId}\0${fps}`
-  },
-  (key, prevKey) => {
-    if (!autoPinEnabled.value) {
-      autoPinFingerprints.value = null
-      return
-    }
-    const own = String(props.nodeId || '').trim()
-    const visible = stageArtifacts.value.filter(
-      (a) =>
-        isVisibleAutoPinArtifact(a, stageArtifacts.value, props.run) &&
-        isOwnNodeArtifact(a, own || undefined),
-    )
-    const nextMap = buildArtifactFingerprintMap(visible)
-    const scope = key.split('\0').slice(0, 2).join('\0')
-    const prevScope = prevKey ? prevKey.split('\0').slice(0, 2).join('\0') : ''
-    const prevMap = autoPinFingerprints.value
-    autoPinFingerprints.value = nextMap
-    // First observation or run/node switch: seed only (do not open every existing product).
-    if (!prevMap || scope !== prevScope) return
-    const { created, updated } = diffArtifactFingerprints(prevMap, nextMap)
-    if (!created.length && !updated.length) return
-    if (splitActive.value) return
-
-    const pinName = String(effectivePin.value || '').trim()
-    const changed = [...created, ...updated]
-    for (const name of created) {
-      ensurePreviewTab(name, 'new')
-    }
-    for (const name of updated) {
-      ensurePreviewTab(name, 'updated')
-    }
-
-    const canFocus = shouldFocusPinnedOrAutoTab({
-      userMoved: userMoved.value,
-      activeTab: activeTab.value,
-      onlyIdle: true,
-    })
-    if (!canFocus) return
-    // Prefer explicit set_artifact_preview pin when it is among this batch.
-    const focusName =
-      (pinName && changed.includes(pinName) ? pinName : '') ||
-      changed[changed.length - 1] ||
-      ''
-    if (focusName) activatePreview(focusName)
   },
   { immediate: true },
 )
@@ -993,7 +820,6 @@ watch(
       fixedMounted.value = {}
       userMoved.value = false
       tabUnread.value = {}
-      autoPinFingerprints.value = null
       return
     }
     if (
@@ -1011,7 +837,6 @@ watch(
       userMoved.value = false
       tabUnread.value = {}
     }
-    autoPinFingerprints.value = null
   },
 )
 
@@ -1074,126 +899,6 @@ watch(
 onMounted(() => {
   const mode = drawerMode.value
   if (splitActive.value && (mode === 'resources' || mode === 'artifacts')) syncDrawerMode(mode)
-})
-
-let sandboxGen = 0
-watch(
-  () => `${props.runId}|${props.nodeId}|${props.hideAppPreview ? 1 : 0}|${props.sandbox?.id || 0}|${props.sandbox?.hasCodeServer ? 1 : 0}|${props.sandboxLoading ? 1 : 0}`,
-  async () => {
-    const gen = ++sandboxGen
-    sandboxView.value = null
-    sandboxLoadingState.value = !!props.sandboxLoading
-    if (props.hideAppPreview) {
-      sandboxLoadingState.value = false
-      return
-    }
-    if (props.sandbox) {
-      sandboxView.value = props.sandbox
-      sandboxLoadingState.value = false
-      return
-    }
-    if (props.registeredPreview !== undefined) return
-    const rid = String(props.runId || '').trim()
-    const nid = String(props.nodeId || '').trim()
-    if (!rid || !nid) return
-    sandboxLoadingState.value = true
-    try {
-      const sbx = await api.getRunNodeSandbox(rid, nid)
-      if (gen !== sandboxGen) return
-      // null is confirmed absence: leave the stage empty, do not open a desktop.
-      sandboxView.value = sbx
-    } catch (e) {
-      if (gen !== sandboxGen || isAbortError(e)) return
-      sandboxView.value = null
-    } finally {
-      if (gen === sandboxGen) sandboxLoadingState.value = false
-    }
-  },
-  { immediate: true },
-)
-
-// A workflow node sandbox can be rebuilt without any push to this page. Re-resolve
-// it quietly on chat turns, lost connections and while a sandbox tab has none.
-const SANDBOX_BUSY_REFRESH_MS = 3_000
-const SANDBOX_POLL_MS = 5_000
-const SANDBOX_POLL_LIMIT_MS = 120_000
-const SANDBOX_TABS = new Set(['ide', 'terminal', 'browser', 'computer', 'log'])
-const nodeSandboxRefreshable = computed(
-  () =>
-    !props.hideAppPreview &&
-    !props.sandbox &&
-    props.registeredPreview === undefined &&
-    !!String(props.runId || '').trim() &&
-    !!String(props.nodeId || '').trim(),
-)
-let nodeSandboxRefreshing = false
-async function refreshNodeSandbox() {
-  if (!nodeSandboxRefreshable.value || sandboxLoadingState.value || nodeSandboxRefreshing) return
-  const gen = sandboxGen
-  const rid = String(props.runId).trim()
-  const nid = String(props.nodeId).trim()
-  nodeSandboxRefreshing = true
-  try {
-    const sbx = await api.getRunNodeSandbox(rid, nid)
-    if (gen !== sandboxGen) return
-    const cur = sandboxView.value
-    if ((cur?.id || 0) !== (sbx?.id || 0) || !!cur?.hasCodeServer !== !!sbx?.hasCodeServer) sandboxView.value = sbx
-  } catch {
-    // Keep the current sandbox; the next trigger reads again.
-  } finally {
-    nodeSandboxRefreshing = false
-  }
-}
-
-const stageSessionBusy = computed(() => !!props.sessionBusy)
-let busyRefreshTimer: ReturnType<typeof setTimeout> | undefined
-watch(stageSessionBusy, (busy) => {
-  if (busyRefreshTimer) clearTimeout(busyRefreshTimer)
-  busyRefreshTimer = undefined
-  if (!nodeSandboxRefreshable.value) return
-  if (!busy) {
-    void refreshNodeSandbox()
-    return
-  }
-  busyRefreshTimer = setTimeout(() => {
-    busyRefreshTimer = undefined
-    void refreshNodeSandbox()
-  }, SANDBOX_BUSY_REFRESH_MS)
-})
-
-function onSandboxLost() {
-  void refreshNodeSandbox()
-}
-
-const sandboxPollWanted = computed(
-  () => nodeSandboxRefreshable.value && SANDBOX_TABS.has(activeTab.value) && !sandboxView.value && !sandboxLoadingState.value,
-)
-let sandboxPollTimer: ReturnType<typeof setInterval> | undefined
-function stopSandboxPoll() {
-  if (sandboxPollTimer) clearInterval(sandboxPollTimer)
-  sandboxPollTimer = undefined
-}
-watch(sandboxPollWanted, (wanted) => {
-  stopSandboxPoll()
-  if (!wanted) return
-  const started = Date.now()
-  sandboxPollTimer = setInterval(() => {
-    if (Date.now() - started > SANDBOX_POLL_LIMIT_MS) {
-      stopSandboxPoll()
-      return
-    }
-    if (document.visibilityState !== 'visible') return
-    void refreshNodeSandbox()
-  }, SANDBOX_POLL_MS)
-}, { immediate: true })
-function onStageVisibility() {
-  if (document.visibilityState === 'visible' && sandboxPollWanted.value) void refreshNodeSandbox()
-}
-onMounted(() => document.addEventListener('visibilitychange', onStageVisibility))
-onBeforeUnmount(() => {
-  document.removeEventListener('visibilitychange', onStageVisibility)
-  stopSandboxPoll()
-  if (busyRefreshTimer) clearTimeout(busyRefreshTimer)
 })
 
 // A split drawer stays mounted while hidden. Avoid a request per artifact
@@ -1264,7 +969,6 @@ watch(
 )
 
 onBeforeUnmount(() => {
-  stopRegisteredPreviewProbe()
   summaryThumbGen++
   summaryThumbAbort?.abort()
 })
@@ -1293,7 +997,7 @@ onBeforeUnmount(() => {
         @click="selectGridTab"
       >
         <Icon name="dashboard" :size="15" />
-        <span class="truncate">{{ t('pages.reactArtifactStage.workflowTab') }}</span>
+        <span class="truncate">{{ t('pages.reactArtifactStage.libraryTab') }}</span>
       </button>
       <div
         v-for="name in displayedPreviewNames"
@@ -1482,7 +1186,6 @@ onBeforeUnmount(() => {
         {{ t('pages.reactArtifactStage.gridEmpty') }}
       </div>
       <template v-else>
-      <StageWorkflow v-if="showWorkflow" :run="run" :current-node-id="nodeId" />
       <p
         v-if="showSplitArtifactEmpty"
         class="py-6 text-center text-[12px] text-txt3"
@@ -1590,7 +1293,7 @@ onBeforeUnmount(() => {
         class="mt-4 rounded-lg border border-dashed border-line px-3 py-[22px] text-center"
         data-testid="react-artifact-grid-empty-hint"
       >
-        <div class="text-[12px] font-semibold text-txt2">{{ t('pages.reactArtifactStage.workflowTab') }}</div>
+        <div class="text-[12px] font-semibold text-txt2">{{ t('pages.reactArtifactStage.libraryTab') }}</div>
         <p class="mt-1.5 text-[12px] text-txt3">{{ t('pages.reactArtifactStage.gridEmpty') }}</p>
       </div>
       </template>
@@ -1631,7 +1334,6 @@ onBeforeUnmount(() => {
         :loading="sandboxLoadingState"
         :active="activeTab === 'ide'"
         class="min-h-0 flex-1"
-        @lost="onSandboxLost"
       />
     </div>
     <div
@@ -1648,11 +1350,10 @@ onBeforeUnmount(() => {
         :loading="sandboxLoadingState"
         :active="activeTab === 'terminal'"
         class="min-h-0 flex-1"
-        @lost="onSandboxLost"
       />
     </div>
     <div
-      v-if="fixedMounted.browser && mountDesktop('browser')"
+      v-if="fixedMounted.browser"
       v-show="activeTab === 'browser'"
       class="flex min-h-0 flex-1 flex-col"
       data-testid="react-artifact-preview-browser"
@@ -1679,7 +1380,7 @@ onBeforeUnmount(() => {
       </div>
     </div>
     <div
-      v-if="fixedMounted.computer && mountDesktop('computer')"
+      v-if="fixedMounted.computer"
       v-show="activeTab === 'computer'"
       class="flex min-h-0 flex-1 flex-col"
       data-testid="react-artifact-preview-computer"
@@ -1707,7 +1408,7 @@ onBeforeUnmount(() => {
       </div>
     </div>
     <div
-      v-if="novncOpen && showAppCard && mountDesktop(REACT_STAGE_TAB_NOVNC)"
+      v-if="novncOpen && showAppCard"
       v-show="showingNovnc"
       class="flex min-h-0 flex-1 flex-col"
       data-testid="react-artifact-preview-novnc"

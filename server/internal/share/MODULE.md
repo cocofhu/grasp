@@ -6,7 +6,7 @@ Artifacts, previews, and tools.
 
 ## Responsibilities
 
-Share issues single-use preview tickets and bearer credentials for authenticated Solo and workflow drawers.
+Share issues single-use preview tickets and bearer credentials for authenticated Agent drawers.
 
 ## Owned tables
 

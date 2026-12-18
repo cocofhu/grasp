@@ -17,3 +17,13 @@ type ChatPendingTurn struct {
 	Payload   []byte `gorm:"serializer:filebytes;type:text"`
 	CreatedAt time.Time
 }
+
+// ChatReceipt survives changes to the FIFO, including completion and cancellation.
+// Only the content digest is retained, never a second copy of attachments.
+type ChatReceipt struct {
+	SessionID string `gorm:"primaryKey;size:191"`
+	RequestID string `gorm:"primaryKey;size:64"`
+	TurnID    string `gorm:"size:191;not null"`
+	Digest    string `gorm:"size:64;not null"`
+	CreatedAt time.Time
+}

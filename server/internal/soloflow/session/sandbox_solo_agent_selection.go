@@ -25,22 +25,3 @@ func (s *SoloService) sessionAgent(row *models.SoloSession) (agentapi.Agent, err
 	}
 	return visitmodel.SelectConfiguration(s.db, agent, chatConfigurationID(row))
 }
-
-func (s *SoloService) defaultConfigurationID(name string) string {
-	if s.agents == nil {
-		return ""
-	}
-	agent, ok := s.agents.Get(name)
-	if !ok {
-		return ""
-	}
-	if s.sbx != nil {
-		agent = s.sbx.EffectiveAgent(agent)
-	} else {
-		agent = s.agents.Effective(agent)
-	}
-	if agent.ModelBinding == nil {
-		return ""
-	}
-	return agent.ModelBinding.ConfigurationID
-}

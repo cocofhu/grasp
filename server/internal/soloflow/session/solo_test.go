@@ -10,6 +10,10 @@ import (
 	"testing"
 	"time"
 
+	folderapi "github.com/cocofhu/grasp/internal/folders/api"
+
+	"github.com/cocofhu/grasp/internal/folders"
+
 	"github.com/cocofhu/grasp/internal/plugintest"
 
 	"github.com/cocofhu/grasp/internal/artifact"
@@ -116,7 +120,7 @@ func newSoloFixtureWithManager(t *testing.T, acpPort, maxSolo int, makeManager f
 	host := mcp.NewHost(artifact.NewLegacyService(db))
 	fixture := &soloFixtureResident{resolve: sandboxTestModelResolver}
 	sbx := NewSandboxService(db, mgr, skills, host, SandboxOptions{
-		ProfilesRoot: root, MCPEndpoint: "http://mcp.local", IdleTTL: time.Minute, Max: maxSolo,
+		MCPEndpoint: "http://mcp.local", IdleTTL: time.Minute, Max: maxSolo,
 		BridgeReady: func(context.Context, *sandbox.Sandbox) error { return nil },
 		ModelBinding: func(backend string, binding *modelrouting.Binding) (modelrouting.Resolved, error) {
 			return fixture.resolve(backend, binding)
@@ -130,6 +134,10 @@ func newSoloFixtureWithManager(t *testing.T, acpPort, maxSolo int, makeManager f
 	}, ledgertest.Writer(db))
 	fixture.SandboxService = sbx
 	solo := NewSoloService(db, fixture, skills, project.New(db, nil, nil))
+	folderSvc := folders.New(db, project.New(db, nil, nil), sbx.AcquireFolder, sbx.GitCredentialResolver())
+	sbx.SetFolderValidator(folderSvc.Validate)
+	solo.SetFolders(folderSvc, sbx)
+	host.SetProposalTool(solo.ProposeTool)
 	plugintest.UseReferences(t, db, solo)
 	return solo, sbx, fg, db, host
 }
@@ -179,8 +187,8 @@ func TestSoloCreateValidation(t *testing.T) {
 	if _, err := solo.Create(ctx, "alice", SoloCreateInput{AgentName: "nope"}); err == nil {
 		t.Fatal("unknown agent should fail")
 	}
-	if _, err := solo.Create(ctx, "alice", SoloCreateInput{AgentName: "agentA", Repos: []SoloRepoChoice{{ProjectID: "missing"}}}); err == nil {
-		t.Fatal("unknown project should fail")
+	if _, err := solo.Create(ctx, "alice", SoloCreateInput{AgentName: "agentA", FolderID: "missing"}); err == nil {
+		t.Fatal("unknown folder should fail")
 	}
 }
 
@@ -219,13 +227,8 @@ func TestSoloMultiRepoCreate(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	v, err := solo.Create(ctx, "alice", SoloCreateInput{
-		AgentName: "agentA",
-		Repos: []SoloRepoChoice{
-			{ProjectID: app.ID},
-			{ProjectID: api.ID, Branch: "feat/pay"},
-		},
-	})
+	folderID := testRepositoryFolder(t, solo, []models.RepoChoice{{ProjectID: app.ID}, {ProjectID: api.ID, Branch: "feat/pay"}})
+	v, err := solo.Create(ctx, "alice", SoloCreateInput{AgentName: "agentA", FolderID: folderID})
 	if err != nil {
 		t.Fatalf("create: %v", err)
 	}
@@ -280,120 +283,22 @@ func TestSoloMultiRepoCreate(t *testing.T) {
 	}
 }
 
-func TestSoloCreateRejectsConflicts(t *testing.T) {
-	solo, _, _, db := newSoloFixture(t, 0, 4)
-	ctx := context.Background()
-	ps := solo.Projects()
-	web, err := ps.Create(projectapi.Input{
-		Name: "webapp", RepoURL: "https://github.com/acme/webapp.git", RepoDirName: "webapp",
-	}, "alice")
+func testRepositoryFolder(t *testing.T, s *SoloService, repos []models.RepoChoice) string {
+	t.Helper()
+	folder, err := s.folders.(*folders.Service).CreateFolder(context.Background(), "alice", folderapi.FolderInput{RequestID: "fafb269a-b46c-4edc-859e-61279a1b5fad", Name: "App", Repos: repos})
 	if err != nil {
 		t.Fatal(err)
 	}
-	checkout, err := ps.Create(projectapi.Input{
-		Name: "checkout", RepoURL: "https://github.com/acme/checkout.git", RepoDirName: "webapp",
-	}, "alice")
-	if err != nil {
-		t.Fatal(err)
-	}
-	upper, err := ps.Create(projectapi.Input{
-		Name: "upper", RepoURL: "https://github.com/acme/same.git", RepoDirName: "WebApp",
-	}, "alice")
-	if err != nil {
-		t.Fatal(err)
-	}
-	lower, err := ps.Create(projectapi.Input{
-		Name: "lower", RepoURL: "https://github.com/acme/same.git", RepoDirName: "webapp",
-	}, "alice")
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	assertRejected := func(in SoloCreateInput, code apperr.Code, parts ...string) {
-		t.Helper()
-		beforeS, beforeB := counts(t, db)
-		_, err := solo.Create(ctx, "alice", in)
-		var se *SoloError
-		if !errors.As(err, &se) || se.Code != code {
-			t.Fatalf("code %s: got %v", code, err)
-		}
-		for _, part := range parts {
-			if !strings.Contains(se.Msg, part) {
-				t.Fatalf("message %q missing %q", se.Msg, part)
-			}
-		}
-		if names, ok := se.Params["repos"].([]string); ok {
-			for _, part := range parts {
-				if part == "webapp" || part == "SHARED" || part == "APP_ENV" {
-					continue
-				}
-				found := false
-				for _, name := range names {
-					if name == part {
-						found = true
-					}
-				}
-				if !found && (part == "checkout" || part == "billing" || part == "one" || part == "two" || part == "three") {
-					t.Fatalf("params repos %+v missing %s", names, part)
-				}
-			}
-		}
-		afterS, afterB := counts(t, db)
-		if afterS != beforeS || afterB != beforeB {
-			t.Fatalf("rejected create left session=%d sandbox=%d (was %d/%d)", afterS, afterB, beforeS, beforeB)
-		}
-	}
-
-	assertRejected(SoloCreateInput{AgentName: "agentA", Repos: []SoloRepoChoice{{ProjectID: web.ID}, {ProjectID: checkout.ID}}},
-		"repo_dir_conflict", "webapp", "checkout")
-	assertRejected(SoloCreateInput{AgentName: "agentA", Repos: []SoloRepoChoice{{ProjectID: web.ID, Branch: "bad branch"}}},
-		"branch_invalid_repo", "webapp")
-
-	if _, err := solo.Create(ctx, "alice", SoloCreateInput{
-		AgentName: "agentA",
-		Repos:     []SoloRepoChoice{{ProjectID: upper.ID}, {ProjectID: lower.ID}},
-	}); err != nil {
-		t.Fatalf("directory names that differ only by case should start: %v", err)
-	}
+	return folder.ID
 }
 
-func TestSoloSingleRepoSessionRestart(t *testing.T) {
-	acp, port := fakeACPServer(t)
-	defer acp.Close()
-	solo, _, fg, db := newSoloFixture(t, port, 3)
-	ctx := context.Background()
-	p, err := solo.Projects().Create(projectapi.Input{
-		Name: "app", RepoURL: "https://github.com/acme/app.git", DefaultBranch: "main",
-	}, "alice")
+func startWithMessage(s *SoloService, text string) (*SoloSessionView, error) {
+	v, err := s.Create(context.Background(), "alice", SoloCreateInput{AgentName: "agentA"})
 	if err != nil {
-		t.Fatal(err)
+		return nil, err
 	}
-	row := &models.SoloSession{
-		ID: "old-session", UserID: "alice", AgentName: "agentA", Status: models.SoloStatusClosed,
-		Repos: []models.SessionRepo{project.FromProject(p, "release", 0)},
-	}
-	if err := db.Create(row).Error; err != nil {
-		t.Fatal(err)
-	}
-	if _, err := solo.Projects().Update(p.ID, projectapi.Input{
-		Name: "app", RepoURL: p.RepoURL, DefaultBranch: "dev",
-	}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := solo.Restart(ctx, row.ID, "alice"); err != nil {
-		t.Fatalf("restart: %v", err)
-	}
-	want := "app|https://github.com/acme/app.git|release"
-	waitFor(t, "frozen clone", func() bool {
-		return fg.LastCreateEnv()["GIT_REPOS"] == want && fg.LastCreateEnv()["APP_ENV"] == ""
-	})
-	got, err := solo.Get(ctx, row.ID, "alice")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(got.Repos) != 1 || got.Repos[0].Branch != "release" || got.Repos[0].Name != "app" {
-		t.Fatalf("legacy read model: %+v", got.Repos)
-	}
+	_, err = s.QueueTurn(v.ID, "alice", SoloTurnInput{Text: text})
+	return v, err
 }
 
 func TestSoloActiveSessionsCountsEverySnapshotRepo(t *testing.T) {
@@ -436,7 +341,7 @@ func TestSoloEmptyWorkspace(t *testing.T) {
 	defer acp.Close()
 	solo, _, fg, _ := newSoloFixture(t, port, 3)
 	v, err := solo.Create(context.Background(), "alice", SoloCreateInput{
-		AgentName: "agentA", Repos: []SoloRepoChoice{},
+		AgentName: "agentA",
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -555,7 +460,7 @@ func TestSoloSendExternalizesImages(t *testing.T) {
 	chat.mu.Lock()
 	gotText, gotImages := chat.text, chat.images
 	chat.mu.Unlock()
-	if gotText != "（见附件）" {
+	if gotText != "" {
 		t.Fatalf("prompt = %q", gotText)
 	}
 	if len(gotImages) != 1 || !strings.HasPrefix(gotImages[0].Ref, "blob:") || gotImages[0].Data != "" || gotImages[0].Name != "shot.png" || gotImages[0].MimeType != "image/png" {

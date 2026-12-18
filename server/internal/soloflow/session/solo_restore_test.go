@@ -48,7 +48,6 @@ func TestSoloQueuedTurnsSurviveRestart(t *testing.T) {
 	})
 	before := newRestoreChat(true)
 	solo.SetChatterForTest(before)
-	solo.SetModelAlignerForTest(&recordAligner{})
 	if _, err := solo.SendWithReferences(id, "alice", "first", nil, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -68,9 +67,9 @@ func TestSoloQueuedTurnsSurviveRestart(t *testing.T) {
 
 	// A new service on the same database stands in for the next process.
 	restarted := NewSoloService(db, sbx, solo.agents, solo.projects)
+	restarted.SetFolders(solo.folders, sbx)
 	after := newRestoreChat(false)
 	restarted.SetChatterForTest(after)
-	restarted.SetModelAlignerForTest(&recordAligner{})
 	if _, err := restarted.SendWithReferences(id, "alice", "must not overwrite saved queue", nil, nil); err == nil {
 		t.Fatal("new messages must not overwrite a queue awaiting startup restore")
 	}
@@ -103,11 +102,8 @@ func TestSoloQueuedTurnsSurviveRestart(t *testing.T) {
 		}
 		return n == 2
 	})
-	if got := after.seen(); len(got) != 2 || !strings.HasSuffix(got[0], "second") || !strings.HasSuffix(got[1], "third") {
+	if got := after.seen(); len(got) != 2 || got[0] != "second" || got[1] != "third" {
 		t.Fatalf("restored prompts = %q, want second then third", got)
-	}
-	if got := after.seen()[0]; !strings.HasPrefix(got, prompts.Text(lang.ZH, prompts.SoloResumeHeader, nil)) || !strings.Contains(got, "first") || strings.Contains(got, "未提交的改动已丢失") {
-		t.Fatalf("recovered turn lost history or falsely reported data loss: %q", got)
 	}
 	msgs, _ := restarted.Messages(id, "alice")
 	var order []string
@@ -219,7 +215,6 @@ func TestSoloStartupRestoreDoesNotInterruptNewTurns(t *testing.T) {
 	})
 	chat := newRestoreChat(true)
 	solo.SetChatterForTest(chat)
-	solo.SetModelAlignerForTest(&recordAligner{})
 	if _, err := solo.SendWithReferences(view.ID, "alice", "new after startup", nil, nil); err != nil {
 		t.Fatal(err)
 	}

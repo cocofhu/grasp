@@ -16,6 +16,9 @@ import { relTime } from '@/lib/shared/format'
 import { repoShort } from '@/lib/solo/soloPrefs'
 import { soloErrorText } from '@/lib/solo/soloErrors'
 
+import { useFolders } from '@/lib/solo/useFolders'
+
+const { manager } = useFolders()
 const { t, te } = useI18n()
 const route = useRoute()
 const router = useRouter()
@@ -189,9 +192,9 @@ onMounted(load)
               <Icon name="clock" :size="12" :interactive="false" />
               {{ p.lastUsedAt ? t('pages.projects.lastUsed', { time: relTime(p.lastUsedAt) }) : t('pages.projects.neverUsed') }}
             </span>
-            <RouterLink :to="`/solo?new=1&project=${encodeURIComponent(p.id)}`" class="project-card__start" :data-testid="`project-start-${p.id}`">
-              <Icon name="terminal" :size="13" />{{ t('pages.projects.start') }}
-            </RouterLink>
+            <button type="button" @click="manager = { kind: 'folder', projectId: p.id }"  class="project-card__start" :data-testid="`project-start-${p.id}`">
+              <Icon name="folder" :size="13" />{{ t('folders.newFolder') }}
+            </button>
           </div>
         </article>
       </div>

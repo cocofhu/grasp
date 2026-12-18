@@ -9,9 +9,6 @@ import (
 
 	toolapi "github.com/cocofhu/grasp/internal/mcp/toolreg/api"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/prompts"
-
-	"github.com/rs/zerolog/log"
 )
 
 const (
@@ -24,80 +21,13 @@ const (
 // in/out observable in one place.
 func (h *Host) runTool(runID, token, name string, args map[string]any) (string, bool) {
 	tool, ok := h.tools.Lookup(toolapi.ToolName(name))
-	if !ok || (tool.WorkflowOnly && strings.HasPrefix(runID, models.SoloArtifactRunPrefix)) {
+	if !ok {
 		return "unknown tool: " + name, true
 	}
+	if !h.authorize(runID, token) || !h.nodeToolAllowed(runID, name) {
+		return h.toolDeniedMsg(runID, name), true
+	}
 	return tool.Call(context.Background(), toolapi.Invocation{RunID: runID, Token: token, Arguments: args})
-}
-
-// toolHandler runs one built-in tool. Authorization and capability checks are
-// the handler's own, so each tool keeps its exact error wording.
-type toolHandler func(h *Host, runID, token string, args map[string]any) (string, bool)
-
-// toolNodeComplete treats node_complete as unknown during a clarify dialogue
-// before the human confirmed it.
-func (h *Host) toolNodeComplete(runID, token string, args map[string]any) (string, bool) {
-	if h.hideNodeComplete(runID) {
-		return "unknown tool: node_complete", true
-	}
-	return h.nodeComplete(runID, token, args)
-}
-
-// nodeComplete records the agent's completion mark for the active node.
-// Payload shape is validated by DefaultOutcomeValidator; business RPC is NOT
-// invoked here — engine DefaultChecks (artifacts/gates) must pass first, then
-// Host.ValidateOutcome runs the full Default→RPC chain at finalize time.
-func (h *Host) nodeComplete(runID, token string, args map[string]any) (string, bool) {
-	if !h.authorize(runID, token) {
-		return "node_complete failed: " + h.message(runID, ErrUnauthorized), true
-	}
-	nodeID := h.ActiveNode(runID)
-	if nodeID == "" || nodeID == syntheticScopeNodeMCP {
-		return h.text(runID, prompts.McpNodeCompleteNoActiveNode, nil), true
-	}
-	o, err := ParseNodeOutcome(args)
-	if err != nil {
-		return "node_complete failed: " + h.message(runID, err), true
-	}
-	if err := validateHandoff(o, h.ActiveDownstream(runID, nodeID)); err != nil {
-		return "node_complete failed: " + h.message(runID, err), true
-	}
-	// Shape-only default check at mark time (not the full engine DefaultChecks).
-	out, verr := (DefaultOutcomeValidator{}).Validate(context.Background(), OutcomeValidateIn{
-		RunID: runID, NodeID: nodeID, Outcome: o, Language: h.ActiveLanguage(runID),
-	})
-	if verr != nil {
-		return "node_complete failed: " + h.message(runID, verr), true
-	}
-	if !out.Accept {
-		msg := out.Message
-		if msg == "" {
-			msg = h.text(runID, prompts.McpOutcomeNotAccepted, nil)
-		}
-		return "node_complete failed: " + msg, true
-	}
-	h.storeOutcome(runID, nodeID, o)
-	// A session advances from the persisted revision, never the in-memory mark.
-	if _, err := h.WriteArtifact(runID, token, nodeID, NodeOutcomeArtifactName, OutcomeJSON(o), "json"); err != nil {
-		h.TakeOutcome(runID, nodeID)
-		log.Warn().Err(err).Str("run_id", runID).Str("node_id", nodeID).Msg("persist node_complete")
-		return "node_complete failed: " + h.text(runID, prompts.McpOutcomeNotAccepted, nil), true
-	}
-	if o.Status == OutcomeFailed {
-		errMsg := o.Error
-		if errMsg == "" {
-			errMsg = o.Summary
-		}
-		if errMsg == "" {
-			errMsg = "agent reported failure"
-		}
-		return h.text(runID, prompts.McpNodeCompleteFailedOk, prompts.Args{"Error": errMsg}), false
-	}
-	sum := o.Summary
-	if sum == "" {
-		sum = "success"
-	}
-	return h.text(runID, prompts.McpNodeCompleteOk, prompts.Args{"Summary": sum}), false
 }
 
 // nodeToolAllowed gates a tool by the active Agent's capabilities.

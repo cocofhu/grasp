@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, onUpdated, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import VChart from 'vue-echarts'
 import { registerECharts } from '@/components/charts/echartsSetup'
@@ -9,12 +8,9 @@ import type {
   GlobalTokenStats,
   TokenStatsModel,
   TokenStatsWindow,
-  TokenStatsWorkflow,
   GlobalTokenStatsNamedBucket,
 } from '@/lib/shared/types'
 import { fmtCompactTokenCount, fmtTokenCount } from '@/lib/run/tokenUsage'
-import { displayRunTitle } from '@/lib/run/runTitle'
-import { truncateText } from '@/lib/shared/format'
 import { TOKEN_PART_COLORS, TOKEN_PART_KEYS } from '@/components/token-analytics/tokenStatsShared'
 import { useToast } from '@/lib/composables/useToast'
 import { useAuth } from '@/lib/composables/useAuth'
@@ -28,7 +24,6 @@ import TokenDrillDownModal from '@/components/token-analytics/TokenDrillDownModa
 import TokenPricingModal from '@/components/token-analytics/TokenPricingModal.vue'
 import {
   TOKEN_LEDGER_PHASE_COLORS,
-  TOKEN_LEDGER_SOURCE_COLORS,
   TOKEN_LEDGER_STATUS_COLORS,
   activeFilterCount,
   defaultTokenStatsFilters,
@@ -41,7 +36,6 @@ import {
   paletteColor,
   toCsv,
   type DrillTarget,
-  type TokenSourceFilter,
   type TokenStatsFilters,
 } from '@/components/token-analytics/tokenAnalyticsShared'
 import {
@@ -52,7 +46,6 @@ import {
   drillPieOption,
   partLabel,
   phaseLabel,
-  sourceLabel,
   stackedBarOption,
   statusLabel,
   trendChartOption,
@@ -66,22 +59,20 @@ import {
 registerECharts()
 
 const { t } = useI18n()
-const router = useRouter()
 const toast = useToast()
 const { user } = useAuth()
 const isAdmin = computed(() => !!user.value?.isAdmin)
 
 const WINDOWS: TokenStatsWindow[] = ['24h', '7d', '30d', '90d', 'all']
-const SOURCES: TokenSourceFilter[] = ['all', 'workflow', 'solo']
 
 const filters = ref<TokenStatsFilters>(defaultTokenStatsFilters())
 const lineMode = ref<TrendMode>('total')
-const areaMode = ref<AreaMode>('source')
-type BarDimension = 'workflow' | 'model' | 'nodeType' | 'source' | 'status' | 'phase' | 'run'
-const BAR_DIMENSIONS: BarDimension[] = ['workflow', 'model', 'nodeType', 'source', 'status', 'phase', 'run']
-const barDimension = ref<BarDimension>('workflow')
-type CostDimension = 'model' | 'workflow' | 'source' | 'nodeType' | 'status' | 'phase'
-const COST_DIMENSIONS: CostDimension[] = ['model', 'workflow', 'source', 'nodeType', 'status', 'phase']
+const areaMode = ref<AreaMode>('comp')
+type BarDimension = 'model' | 'status' | 'phase'
+const BAR_DIMENSIONS: BarDimension[] = ['model', 'status', 'phase']
+const barDimension = ref<BarDimension>('model')
+type CostDimension = 'model' | 'status' | 'phase'
+const COST_DIMENSIONS: CostDimension[] = ['model', 'status', 'phase']
 const costDimension = ref<CostDimension>('model')
 const loading = ref(true)
 const failed = ref(false)
@@ -146,14 +137,6 @@ const modelOptions = computed(() => [
   { value: '', label: t('pages.tokenAnalytics.modelAll') },
   ...(data.value?.filterOptions.models ?? []).map((m) => ({ value: m.key, label: m.name })),
 ])
-const workflowOptions = computed(() => [
-  { value: '', label: t('pages.tokenAnalytics.workflowAll') },
-  ...(data.value?.filterOptions.workflows ?? []).map((w) => ({ value: w.key, label: w.name })),
-])
-const nodeTypeOptions = computed(() => [
-  { value: '', label: t('pages.tokenAnalytics.nodeTypeAll') },
-  ...(data.value?.filterOptions.nodeTypes ?? []).map((n) => ({ value: n.key, label: n.name })),
-])
 const statusOptions = computed(() => [
   { value: '', label: t('pages.tokenAnalytics.statusAll') },
   ...(['ok', 'failed', 'cancelled'] as const).map((s) => ({ value: s, label: statusLabel(t, s) })),
@@ -185,7 +168,7 @@ function namedSlices(
   rows: GlobalTokenStatsNamedBucket[] | undefined,
   label: (k: string) => string,
   colors: Record<string, string>,
-  dim: 'source' | 'status' | 'phase' | null,
+  dim: 'status' | 'phase' | null,
 ): DrillPieSlice[] {
   return (rows ?? []).filter((r) => r.total > 0).map((r, i) => {
     const key = r.key || r.name
@@ -201,16 +184,9 @@ function namedSlices(
 
 const pieSlices = computed(() => {
   const d = data.value
-  if (!d || d.empty) return { source: [], comp: [], model: [], node: [], wf: [], status: [], phase: [] }
+  if (!d || d.empty) return { comp: [], model: [], status: [], phase: [] }
   const c = d.composition
-  const sources = d.sources?.length
-    ? d.sources
-    : [
-        { key: 'workflow', name: 'workflow', total: d.kpi.workflowTotal },
-        { key: 'solo', name: 'solo', total: d.kpi.soloTotal || 0 },
-      ]
   return {
-    source: namedSlices(sources, (k) => sourceLabel(t, k), TOKEN_LEDGER_SOURCE_COLORS, 'source'),
     comp: TOKEN_PART_KEYS.map((key) => ({
       name: partLabel(t, key),
       value: bucketPart(c, key),
@@ -224,20 +200,6 @@ const pieSlices = computed(() => {
       color: isUnnamedModel(m) ? '#71717a' : paletteColor(i),
       drill: m.modelKey ? { dim: 'model' as const, key: m.modelKey, name: modelLabel(m) } : undefined,
     })),
-    node: d.nodeTypes.map((n, i) => ({
-      name: n.name,
-      value: n.total,
-      key: n.key,
-      color: paletteColor(i),
-      drill: n.key && n.key !== 'unknown' && !n.other ? { dim: 'nodeType' as const, key: n.key, name: n.name } : undefined,
-    })),
-    wf: d.workflows.filter((w) => !w.other && w.kind === 'workflow').slice(0, 8).map((w, i) => ({
-      name: w.name,
-      value: w.total,
-      key: w.workflowId,
-      color: paletteColor(i),
-      drill: w.workflowId ? { dim: 'workflow' as const, key: w.workflowId, name: w.name } : undefined,
-    })),
     status: namedSlices(d.statuses, (k) => statusLabel(t, k), TOKEN_LEDGER_STATUS_COLORS, 'status'),
     phase: namedSlices(d.phases, (k) => phaseLabel(t, k), TOKEN_LEDGER_PHASE_COLORS, 'phase'),
   }
@@ -245,13 +207,10 @@ const pieSlices = computed(() => {
 
 type PieKey = keyof typeof pieSlices.value
 const TOP_PIES: Array<{ key: PieKey; label: string; donut: boolean }> = [
-  { key: 'source', label: 'sourcePie', donut: true },
   { key: 'comp', label: 'compPie', donut: false },
   { key: 'model', label: 'modelPie', donut: true },
 ]
 const DETAIL_PIES: Array<{ key: PieKey; label: string; donut: boolean }> = [
-  { key: 'node', label: 'nodePie', donut: true },
-  { key: 'wf', label: 'wfPie', donut: false },
   { key: 'status', label: 'statusPie', donut: true },
   { key: 'phase', label: 'phasePie', donut: true },
 ]
@@ -270,11 +229,6 @@ function partsOf(row: { inputTokens?: number; outputTokens?: number; cacheReadTo
     cacheRead: row.cacheReadTokens || 0,
     cacheWrite: row.cacheWriteTokens || 0,
   }
-}
-
-function workflowDrill(w: TokenStatsWorkflow): DrillTarget | undefined {
-  if (w.other) return undefined
-  return w.workflowId ? { dim: 'workflow', key: w.workflowId, name: w.name } : undefined
 }
 
 function namedBarRows(
@@ -297,9 +251,6 @@ function namedBarRows(
 function normalizeBarRows(dimension: BarDimension): StackedBarRow[] {
   const d = data.value
   if (!d) return []
-  if (dimension === 'workflow') {
-    return d.workflows.map((w) => ({ name: w.name, ...partsOf(w), other: !!w.other, drill: workflowDrill(w) }))
-  }
   if (dimension === 'model') {
     return d.modelRanking.map((m: TokenStatsModel) => ({
       name: m.name,
@@ -308,23 +259,9 @@ function normalizeBarRows(dimension: BarDimension): StackedBarRow[] {
       drill: m.modelKey && !m.other ? { dim: 'model', key: m.modelKey, name: m.name } : undefined,
     }))
   }
-  if (dimension === 'nodeType') {
-    return d.nodeTypes.map((n) => ({
-      name: n.name,
-      ...partsOf(n),
-      other: !!n.other,
-      drill: n.key && n.key !== 'unknown' && !n.other ? { dim: 'nodeType', key: n.key, name: n.name } : undefined,
-    }))
-  }
-  if (dimension === 'source') return namedBarRows(d.sources, (k) => sourceLabel(t, k), 'source')
   if (dimension === 'status') return namedBarRows(d.statuses, (k) => statusLabel(t, k), 'status')
   if (dimension === 'phase') return namedBarRows(d.phases, (k) => phaseLabel(t, k), 'phase')
-  return (d.topRuns ?? []).slice(0, 10).map((r) => ({
-    name: r.title || r.runId,
-    ...partsOf(r),
-    other: false,
-    drill: r.runId ? { dim: 'run' as const, key: r.runId, name: r.title || r.runId } : undefined,
-  }))
+  return []
 }
 
 const barRowsByDimension = computed(() => {
@@ -382,11 +319,6 @@ function costRowsFor(dim: CostDimension): CostBarRow[] {
       drill: m.modelKey ? { dim: 'model' as const, key: m.modelKey, name: m.name } : undefined,
     }))
   }
-  if (dim === 'workflow') {
-    return d.workflows.filter((w) => !w.other && (w.cost || 0) > 0).map((w) => ({ name: w.name, cost: w.cost || 0, total: w.total, drill: workflowDrill(w) }))
-  }
-  if (dim === 'source') return namedCostRows(d.sources, (k) => sourceLabel(t, k), 'source')
-  if (dim === 'nodeType') return namedCostRows(d.nodeTypes, (k) => k, 'nodeType')
   if (dim === 'status') return namedCostRows(d.statuses, (k) => statusLabel(t, k), 'status')
   return namedCostRows(d.phases, (k) => phaseLabel(t, k), 'phase')
 }
@@ -421,7 +353,7 @@ const lineModes = computed(() =>
     disabled: m === 'cost' && !kpiCostPriced.value && !(data.value?.kpi.cacheReadTokens),
   })),
 )
-const areaModes = computed(() => (['source', 'comp', 'status'] as const).map((m) => ({ id: m, label: t(`pages.tokenAnalytics.areaModes.${m}`) })))
+const areaModes = computed(() => (['comp', 'status'] as const).map((m) => ({ id: m, label: t(`pages.tokenAnalytics.areaModes.${m}`) })))
 const barModes = computed(() =>
   BAR_DIMENSIONS.map((dim) => ({
     id: dim,
@@ -493,17 +425,10 @@ function onDrillApply(next: TokenStatsFilters) {
   toast.show(t('pages.tokenAnalytics.filterApplied', { name: drillPath.value.map((p) => p.name).join(' / ') }))
 }
 
-function goRun(runId: string) {
-  void router.push(`/runs/${runId}`)
-}
 
 // ---------- Tables ----------
 
 const modelRows = computed(() => (data.value?.modelRanking ?? []).filter((m) => m.total > 0))
-const detailTable = ref<'models' | 'workflows'>('models')
-const runsExpanded = ref(false)
-const RUNS_PREVIEW_COUNT = 8
-const visibleRuns = computed(() => runsExpanded.value ? data.value?.topRuns ?? [] : (data.value?.topRuns ?? []).slice(0, RUNS_PREVIEW_COUNT))
 
 function shareWidth(total: number): string {
   return `${Math.min(100, Math.max(0, data.value?.kpi.total ? total / data.value.kpi.total * 100 : 0))}%`
@@ -521,83 +446,6 @@ function exportModels() {
   downloadCsv('token-usage-models.csv', toCsv(['model', 'model_key', 'total', 'input', 'output', 'cache_read', 'cache_write', 'cost'], rows))
 }
 
-function exportRuns() {
-  const rows = (data.value?.topRuns ?? []).map((r) => [
-    runTitleReadable(r.title), r.runId, r.workflowName, r.modelName || r.modelKey, r.status || '', r.nodeCount || 0,
-    r.total, r.inputTokens || 0, r.outputTokens || 0, r.cacheReadTokens || 0, r.cacheWriteTokens || 0, r.cost || 0, r.firstAt || '',
-  ])
-  downloadCsv(
-    'token-usage-runs.csv',
-    toCsv(['run', 'run_id', 'workflow', 'model', 'status', 'nodes', 'total', 'input', 'output', 'cache_read', 'cache_write', 'cost', 'first_at'], rows),
-  )
-}
-
-const RUN_TITLE_MAX_DISPLAY = 60
-
-/** Session-only widths for the "highest-usage runs" table (g1.2). Refresh restores defaults. */
-type RunsColKey = 'run' | 'workflow' | 'model' | 'total' | 'cost'
-
-const RUNS_COL_DEFS = [
-  { key: 'run' as const, labelKey: 'pages.tokenAnalytics.tables.colRun', align: 'left' as const, defaultWidth: 220, minWidth: 80 },
-  { key: 'workflow' as const, labelKey: 'pages.tokenAnalytics.colWorkflow', align: 'left' as const, defaultWidth: 140, minWidth: 64 },
-  { key: 'model' as const, labelKey: 'pages.tokenAnalytics.tables.colModel', align: 'left' as const, defaultWidth: 140, minWidth: 64 },
-  { key: 'total' as const, labelKey: 'pages.tokenAnalytics.tables.colTotal', align: 'right' as const, defaultWidth: 88, minWidth: 56 },
-  { key: 'cost' as const, labelKey: 'pages.tokenAnalytics.tables.colCost', align: 'right' as const, defaultWidth: 80, minWidth: 56 },
-] as const
-
-const RUNS_COL_MIN: Record<RunsColKey, number> = Object.fromEntries(RUNS_COL_DEFS.map((c) => [c.key, c.minWidth])) as Record<RunsColKey, number>
-
-const runsColWidths = ref<Record<RunsColKey, number>>(
-  Object.fromEntries(RUNS_COL_DEFS.map((c) => [c.key, c.defaultWidth])) as Record<RunsColKey, number>,
-)
-const runsTableWidth = computed(() => Object.values(runsColWidths.value).reduce((total, width) => total + width, 56))
-const runsColDragging = ref<RunsColKey | null>(null)
-let runsColDragStartX = 0
-let runsColDragStartW = 0
-
-function clampRunsColWidth(key: RunsColKey, width: number): number {
-  return Math.max(RUNS_COL_MIN[key], width)
-}
-
-function runsColSashLabel(key: RunsColKey): string {
-  const def = RUNS_COL_DEFS.find((c) => c.key === key)!
-  return t('pages.tokenAnalytics.tables.resizeCol', { col: t(def.labelKey) })
-}
-
-function onRunsColSashPointerDown(key: RunsColKey, e: PointerEvent) {
-  runsColDragging.value = key
-  runsColDragStartX = e.clientX
-  runsColDragStartW = runsColWidths.value[key]
-  const el = e.currentTarget as HTMLElement
-  if (typeof el.setPointerCapture === 'function') el.setPointerCapture(e.pointerId)
-  e.preventDefault()
-  e.stopPropagation()
-}
-
-function onRunsColSashPointerMove(e: PointerEvent) {
-  const key = runsColDragging.value
-  if (!key) return
-  runsColWidths.value[key] = clampRunsColWidth(key, runsColDragStartW + (e.clientX - runsColDragStartX))
-  e.preventDefault()
-}
-
-function onRunsColSashPointerUp() {
-  runsColDragging.value = null
-}
-
-function runTitleReadable(raw: string): string {
-  return displayRunTitle(raw).replace(/\s+/g, ' ').trim()
-}
-
-function runTitleDisplay(raw: string): string {
-  return truncateText(runTitleReadable(raw), RUN_TITLE_MAX_DISPLAY)
-}
-
-function runTitleTooltip(raw: string): string | undefined {
-  const readable = runTitleReadable(raw)
-  return readable.length > RUN_TITLE_MAX_DISPLAY ? readable : undefined
-}
-
 const pricingKnownModels = computed(() => {
   const keys = new Set<string>()
   for (const m of data.value?.filterOptions.models ?? []) if (m.key) keys.add(m.key)
@@ -611,15 +459,12 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   abort?.abort()
-  runsColDragging.value = null
 })
 
 watch(() => JSON.stringify(filters.value), () => {
-  runsExpanded.value = false
   void load()
 })
 
-/* ── redesign: filter popover + chips, workflow table (restores the old 项目明细表 slot) ── */
 const fxOpen = ref(false)
 /**
  * The filter button is the last item of a wrapping toolbar: on one line it sits
@@ -645,20 +490,15 @@ onUpdated(() => { if (fxOpen.value) void nextTick(syncFxAlign) })
 function onFxResize() { if (fxOpen.value) syncFxAlign() }
 onMounted(() => window.addEventListener('resize', onFxResize))
 onBeforeUnmount(() => window.removeEventListener('resize', onFxResize))
-type FxKey = 'modelKey' | 'workflowId' | 'nodeType' | 'status' | 'phase'
+type FxKey = 'modelKey' | 'status' | 'phase'
 const FX_FIELDS: { key: FxKey; labelKey: string }[] = [
   { key: 'modelKey', labelKey: 'pages.tokenAnalytics.fxModel' },
-  { key: 'workflowId', labelKey: 'pages.tokenAnalytics.fxWorkflow' },
-  { key: 'nodeType', labelKey: 'pages.tokenAnalytics.fxNodeType' },
   { key: 'status', labelKey: 'pages.tokenAnalytics.fxStatus' },
   { key: 'phase', labelKey: 'pages.tokenAnalytics.fxPhase' },
 ]
 function fxOptions(key: FxKey) {
-  const src = key === 'modelKey' ? modelOptions.value : key === 'workflowId' ? workflowOptions.value : key === 'nodeType' ? nodeTypeOptions.value : key === 'status' ? statusOptions.value : phaseOptions.value
+  const src = key === 'modelKey' ? modelOptions.value : key === 'status' ? statusOptions.value : phaseOptions.value
   return src.map((o) => (o.value ? o : { value: '', label: t('pages.tokenAnalytics.fxAll') }))
-}
-function sourceName(s: TokenSourceFilter) {
-  return s === 'all' ? t('pages.tokenAnalytics.fxAllSources') : sourceLabel(t, s)
 }
 const fxChips = computed(() => {
   const out: { key: string; label: string; clear: () => void }[] = []
@@ -666,14 +506,8 @@ const fxChips = computed(() => {
     const v = filters.value[f.key] as string
     if (v) out.push({ key: f.key, label: t('pages.tokenAnalytics.fxChipLabel', { name: t(f.labelKey), value: fxOptions(f.key).find((o) => o.value === v)?.label || v }), clear: () => setFilter(f.key, '' as never) })
   }
-  if (filters.value.runId) out.push({ key: 'runId', label: t('pages.tokenAnalytics.fxChipLabel', { name: t('pages.tokenAnalytics.drill.dims.run'), value: filters.value.runId.slice(0, 8) }), clear: () => setFilter('runId', '') })
   return out
 })
-const workflowRows = computed(() => (data.value?.workflows ?? []).filter((w) => w.total > 0))
-function exportWorkflows() {
-  const rows = workflowRows.value.map((w) => [w.name, w.workflowId || '', w.kind || '', w.total, w.inputTokens || 0, w.outputTokens || 0, w.cacheReadTokens || 0, w.cacheWriteTokens || 0, w.cost || 0])
-  downloadCsv('token-usage-workflows.csv', toCsv(['workflow', 'workflow_id', 'kind', 'total', 'input', 'output', 'cache_read', 'cache_write', 'cost'], rows))
-}
 onMounted(() => document.addEventListener('click', closeFx))
 onBeforeUnmount(() => document.removeEventListener('click', closeFx))
 function closeFx() { fxOpen.value = false }
@@ -759,18 +593,6 @@ const fxCount = computed(() => fxChips.value.length)
                   @change="setRange('to', ($event.target as HTMLInputElement).value)"
                 />
               </div>
-              <SlidingTabs :value="filters.source" class="usage-seg flex gap-1 rounded-lg bg-elevated p-1" role="group" :aria-label="t('pages.tokenAnalytics.sourceLabel')">
-                <button
-                  v-for="s in SOURCES"
-                  :key="s"
-                  type="button"
-                  class="whitespace-nowrap rounded-md px-2.5 py-1 text-[12px] leading-5 transition"
-                  :class="filters.source === s ? 'font-semibold text-txt' : 'text-txt3 hover:text-txt2'"
-                  :data-testid="`token-analytics-source-${s}`"
-                  :aria-pressed="filters.source === s"
-                  @click="setFilter('source', s)"
-                >{{ sourceName(s) }}</button>
-              </SlidingTabs>
             </div>
             <div class="usage-toolbar-group">
               <div class="relative" @click.stop>
@@ -799,24 +621,6 @@ const fxCount = computed(() => fxChips.value.length)
                         :options="fxOptions('modelKey')"
                         :aria-label="t('pages.tokenAnalytics.fxModel')"
                         @update:model-value="setFilter('modelKey', $event)"
-                      />
-                      <span class="text-xs text-txt3">{{ t('pages.tokenAnalytics.fxWorkflow') }}</span>
-                      <AppSelect
-                        size="sm"
-                        data-testid="token-analytics-filter-workflow"
-                        :model-value="filters.workflowId"
-                        :options="fxOptions('workflowId')"
-                        :aria-label="t('pages.tokenAnalytics.fxWorkflow')"
-                        @update:model-value="setFilter('workflowId', $event)"
-                      />
-                      <span class="text-xs text-txt3">{{ t('pages.tokenAnalytics.fxNodeType') }}</span>
-                      <AppSelect
-                        size="sm"
-                        data-testid="token-analytics-filter-node-type"
-                        :model-value="filters.nodeType"
-                        :options="fxOptions('nodeType')"
-                        :aria-label="t('pages.tokenAnalytics.fxNodeType')"
-                        @update:model-value="setFilter('nodeType', $event)"
                       />
                       <span class="text-xs text-txt3">{{ t('pages.tokenAnalytics.fxStatus') }}</span>
                       <AppSelect
@@ -961,12 +765,9 @@ const fxCount = computed(() => fxChips.value.length)
               </div>
               <div class="usage-metric" data-testid="token-analytics-kpi-scope">
                 <div class="text-[11px] text-txt3">{{ t('pages.tokenAnalytics.kpiScope') }}</div>
-                <div class="mt-1 text-[26px] font-semibold tracking-tight tabular-nums">{{ fmtTokenCount(data.kpi.runCount) }}</div>
+                <div class="mt-1 text-[26px] font-semibold tracking-tight tabular-nums">{{ fmtTokenCount(data.kpi.threadCount) }}</div>
                 <div class="mt-1 text-[11px] text-txt3">
                   {{ t('pages.tokenAnalytics.kpiModels', { n: data.kpi.modelCount }) }}
-                </div>
-                <div v-if="data.kpi.avgPerRun" class="mt-0.5 text-[11px] text-txt3">
-                  {{ t('pages.tokenAnalytics.kpiAvgPerRun', { n: fmtCompactTokenCount(Math.round(data.kpi.avgPerRun)) }) }}
                 </div>
               </div>
               <div
@@ -1132,20 +933,12 @@ const fxCount = computed(() => fxChips.value.length)
             <div class="usage-table-panel">
               <div class="usage-table-toolbar">
                 <h3 class="m-0 text-sm font-semibold">{{ t('pages.tokenAnalytics.tables.breakdown') }}</h3>
-                <button v-show="detailTable === 'models'" type="button" class="usage-export" data-testid="token-analytics-export-models" @click="exportModels">
-                  <Icon name="download" :size="14" />{{ t('pages.tokenAnalytics.exportCsv') }}
-                </button>
-                <button v-show="detailTable === 'workflows'" type="button" class="usage-export" data-testid="token-analytics-export-workflows" @click="exportWorkflows">
+                <button type="button" class="usage-export" data-testid="token-analytics-export-models" @click="exportModels">
                   <Icon name="download" :size="14" />{{ t('pages.tokenAnalytics.exportCsv') }}
                 </button>
               </div>
-              <SlidingTabs :value="detailTable" class="usage-detail-tabs" indicator-class="rounded-md bg-surface shadow-sm" role="group" :aria-label="t('pages.tokenAnalytics.tables.breakdown')">
-                <button v-for="tab in (['models', 'workflows'] as const)" :key="tab" type="button" class="usage-detail-tab" :class="detailTable === tab ? 'font-semibold text-txt' : 'text-txt3'" :aria-pressed="detailTable === tab" :data-testid="`token-analytics-detail-tab-${tab}`" @click="detailTable = tab">
-                  {{ t(`pages.tokenAnalytics.tables.${tab}Tab`) }}<span class="usage-tab-count">{{ tab === 'models' ? modelRows.length : workflowRows.length }}</span>
-                </button>
-              </SlidingTabs>
               <div class="usage-table-grid">
-                <div v-show="detailTable === 'models'" data-testid="token-analytics-models-table" role="region" :aria-label="t('pages.tokenAnalytics.tables.models')">
+                <div data-testid="token-analytics-models-table" role="region" :aria-label="t('pages.tokenAnalytics.tables.models')">
                   <div class="token-analytics-table-scroll mt-2 min-w-0 max-w-full overflow-x-auto">
                     <table class="w-full border-collapse text-xs">
                       <thead class="sticky top-0 bg-surface">
@@ -1189,141 +982,6 @@ const fxCount = computed(() => fxChips.value.length)
                     </table>
                   </div>
                 </div>
-                <div v-show="detailTable === 'workflows'" data-testid="token-analytics-workflows-table" role="region" :aria-label="t('pages.tokenAnalytics.workflowsTable')">
-                  <div class="token-analytics-table-scroll mt-2 min-w-0 max-w-full overflow-x-auto">
-                    <table class="w-full border-collapse text-xs">
-                      <thead class="sticky top-0 bg-surface">
-                        <tr class="text-txt3">
-                          <th class="whitespace-nowrap border-b border-line py-1.5 text-left font-semibold">{{ t('pages.tokenAnalytics.colWorkflow') }}</th>
-                          <th class="whitespace-nowrap border-b border-line py-1.5 text-right font-semibold">{{ t('pages.tokenAnalytics.tables.colTotal') }}</th>
-                          <th class="whitespace-nowrap border-b border-line py-1.5 text-right font-semibold">{{ t('pages.tokenAnalytics.tables.colShare') }}</th>
-                          <th class="whitespace-nowrap border-b border-line py-1.5 text-right font-semibold">{{ t('pages.tokenAnalytics.tables.colInput') }}</th>
-                          <th class="whitespace-nowrap border-b border-line py-1.5 text-right font-semibold">{{ t('pages.tokenAnalytics.tables.colOutput') }}</th>
-                          <th class="whitespace-nowrap border-b border-line py-1.5 text-right font-semibold">{{ t('pages.tokenAnalytics.tables.colCache') }}</th>
-                          <th class="whitespace-nowrap border-b border-line py-1.5 text-right font-semibold">{{ t('pages.tokenAnalytics.tables.colCost') }}</th>
-                          <th class="w-12 border-b border-line" />
-                        </tr>
-                      </thead>
-                      <tbody>
-                        <tr v-if="!workflowRows.length"><td colspan="8" class="usage-table-empty text-center text-txt3">{{ t('pages.tokenAnalytics.noData') }}</td></tr>
-                        <tr v-for="(w, index) in workflowRows" :key="(w.kind || '') + (w.workflowId || w.name)" class="hover:bg-accent-dim/40" data-testid="token-analytics-workflow-row">
-                          <td class="border-b border-line/60 py-1.5">
-                            <div class="flex min-w-0 max-w-[320px] items-center gap-2 pr-3">
-                              <span class="h-1.5 w-1.5 shrink-0 rounded-full" :style="{ backgroundColor: w.other ? '#71717a' : paletteColor(index) }" aria-hidden="true" />
-                              <span class="min-w-0 truncate" :class="w.other ? 'text-txt3' : ''" :title="w.name">{{ w.name }}</span>
-                            </div>
-                          </td>
-                          <td class="whitespace-nowrap border-b border-line/60 py-1.5 text-right font-semibold tabular-nums" :title="fmtTokenCount(w.total)">{{ fmtCompactTokenCount(w.total) }}</td>
-                          <td class="whitespace-nowrap border-b border-line/60 py-1.5 text-right tabular-nums text-txt3"><div class="usage-share"><span class="usage-share-track" aria-hidden="true"><span :style="{ width: shareWidth(w.total) }" /></span><span>{{ share(w.total) }}</span></div></td>
-                          <td class="whitespace-nowrap border-b border-line/60 py-1.5 text-right tabular-nums">{{ fmtCompactTokenCount(w.inputTokens || 0) }}</td>
-                          <td class="whitespace-nowrap border-b border-line/60 py-1.5 text-right tabular-nums">{{ fmtCompactTokenCount(w.outputTokens || 0) }}</td>
-                          <td class="whitespace-nowrap border-b border-line/60 py-1.5 text-right tabular-nums">{{ fmtCompactTokenCount(w.cacheReadTokens || 0) }} / {{ fmtCompactTokenCount(w.cacheWriteTokens || 0) }}</td>
-                          <td class="whitespace-nowrap border-b border-line/60 py-1.5 text-right tabular-nums">{{ w.cost ? fmtCost(w.cost, currency) : '—' }}</td>
-                          <td class="whitespace-nowrap border-b border-line/60 py-1.5 text-right">
-                            <button v-if="workflowDrill(w)" type="button" class="text-[11px] text-txt3 hover:text-accent-2" data-testid="token-analytics-workflow-detail" @click="openDrill([workflowDrill(w)!])">{{ t('pages.tokenAnalytics.tables.details') }}</button>
-                          </td>
-                        </tr>
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-              </div>
-            </div>
-            <div class="usage-table-panel usage-runs-panel" data-testid="token-analytics-runs-table">
-              <div class="usage-table-toolbar">
-                <div class="flex min-w-0 flex-wrap items-center gap-2">
-                  <h3 class="m-0 text-sm font-semibold">{{ t('pages.tokenAnalytics.tables.runs') }}</h3>
-                  <span class="usage-tab-count">{{ data.topRuns.length }}</span>
-                </div>
-                <button type="button" class="usage-export" data-testid="token-analytics-export-runs" @click="exportRuns">
-                  <Icon name="download" :size="14" />{{ t('pages.tokenAnalytics.exportCsv') }}
-                </button>
-              </div>
-              <div class="token-analytics-table-scroll min-w-0 max-w-full overflow-x-auto">
-                <!-- plan coverage: g1.1 / g1.2 / g1.3 — header sashes, session col widths, truncate without misfire -->
-                <table
-                  class="token-analytics-runs-grid min-w-full border-collapse text-xs"
-                  :class="runsColDragging ? 'select-none' : ''"
-                  :style="{ width: `${runsTableWidth}px`, minWidth: '100%' }"
-                  data-testid="token-analytics-runs-grid"
-                >
-                  <colgroup>
-                    <col
-                      v-for="col in RUNS_COL_DEFS"
-                      :key="col.key"
-                      :data-testid="`token-analytics-runs-col-${col.key}`"
-                      :style="{ width: `${runsColWidths[col.key]}px` }"
-                    />
-                    <col style="width: 56px" />
-                  </colgroup>
-                  <thead>
-                    <tr class="text-txt3">
-                      <th
-                        v-for="col in RUNS_COL_DEFS"
-                        :key="col.key"
-                        class="relative select-none border-b border-line py-1.5 font-semibold"
-                        :class="col.align === 'right' ? 'text-right' : 'text-left'"
-                      >
-                        {{ t(col.labelKey) }}
-                        <div
-                          class="token-analytics-runs-col-sash absolute top-0 z-[2] h-full w-1.5 cursor-col-resize touch-none hover:bg-accent"
-                          :class="runsColDragging === col.key ? 'bg-accent' : ''"
-                          role="separator"
-                          aria-orientation="vertical"
-                          :aria-valuemin="col.minWidth"
-                          :aria-valuenow="runsColWidths[col.key]"
-                          :aria-label="runsColSashLabel(col.key)"
-                          :title="runsColSashLabel(col.key)"
-                          :data-testid="`token-analytics-runs-col-sash-${col.key}`"
-                          @pointerdown="onRunsColSashPointerDown(col.key, $event)"
-                          @pointermove="onRunsColSashPointerMove"
-                          @pointerup="onRunsColSashPointerUp"
-                          @pointercancel="onRunsColSashPointerUp"
-                        />
-                      </th>
-                      <th class="border-b border-line" />
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <tr v-if="!visibleRuns.length"><td colspan="6" class="usage-table-empty text-center text-txt3">{{ t('pages.tokenAnalytics.noData') }}</td></tr>
-                    <tr v-for="(r, index) in visibleRuns" :key="r.runId" class="hover:bg-accent-dim/40" data-testid="token-analytics-run-row">
-                      <td class="overflow-hidden text-ellipsis whitespace-nowrap border-b border-line/60 py-1.5">
-                        <div class="flex min-w-0 items-center gap-3">
-                          <span class="usage-run-index" aria-hidden="true">{{ String(index + 1).padStart(2, '0') }}</span>
-                          <button
-                            type="button"
-                            class="usage-run-title block w-full max-w-full truncate text-left text-accent-2"
-                            :title="runTitleTooltip(r.title)"
-                            @click="goRun(r.runId)"
-                          >{{ runTitleDisplay(r.title) }}</button>
-                        </div>
-                      </td>
-                      <td class="overflow-hidden text-ellipsis whitespace-nowrap border-b border-line/60 py-1.5" :title="r.workflowName" data-testid="token-analytics-run-workflow">{{ r.workflowName || '—' }}</td>
-                      <td class="overflow-hidden text-ellipsis whitespace-nowrap border-b border-line/60 py-1.5" :title="r.modelName || r.modelKey">{{ r.modelName || r.modelKey }}</td>
-                      <td class="overflow-hidden whitespace-nowrap border-b border-line/60 py-1.5 text-right tabular-nums" :title="fmtTokenCount(r.total)">
-                        {{ fmtCompactTokenCount(r.total) }}
-                      </td>
-                      <td class="overflow-hidden whitespace-nowrap border-b border-line/60 py-1.5 text-right tabular-nums">
-                        {{ r.cost ? fmtCost(r.cost, currency) : '—' }}
-                      </td>
-                      <td class="whitespace-nowrap border-b border-line/60 py-1.5 text-right">
-                        <button
-                          type="button"
-                          class="text-[11px] text-txt3 hover:text-accent-2"
-                          :data-testid="`token-analytics-run-detail-${r.runId}`"
-                          @click="openDrill([{ dim: 'run', key: r.runId, name: runTitleDisplay(r.title) }])"
-                        >{{ t('pages.tokenAnalytics.tables.details') }}</button>
-                      </td>
-                    </tr>
-                  </tbody>
-                </table>
-              </div>
-              <div v-if="data.topRuns.length > RUNS_PREVIEW_COUNT" class="usage-table-footer">
-                <span>{{ t('pages.tokenAnalytics.tables.visibleRuns', { shown: visibleRuns.length, total: data.topRuns.length }) }}</span>
-                <button type="button" class="usage-expand" data-testid="token-analytics-runs-toggle" :aria-expanded="runsExpanded" @click="runsExpanded = !runsExpanded">
-                  {{ runsExpanded ? t('pages.tokenAnalytics.structure.showLess') : t('pages.tokenAnalytics.structure.showMore', { count: data.topRuns.length }) }}
-                  <Icon name="chevron-down" :size="14" :class="runsExpanded ? 'rotate-180' : ''" />
-                </button>
               </div>
             </div>
           </section>

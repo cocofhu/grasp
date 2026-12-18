@@ -31,37 +31,6 @@ func queueStateFrame(busy bool, runningOpID string, waiting int) map[string]any 
 	return f
 }
 
-func TestChatActionMarksOnlyOrdinarySoloTurns(t *testing.T) {
-	actions := make(chan string, 2)
-	h, p := wsServer(t, func(conn *websocket.Conn, op string, msg map[string]any) {
-		switch op {
-		case "connect":
-			_ = conn.WriteJSON(map[string]any{"op": "connected", "sessionId": "s"})
-		case "chat":
-			action, _ := msg["action"].(string)
-			actions <- action
-			opID, _ := msg["opId"].(string)
-			_ = conn.WriteJSON(tagged(doneFrame(), opID))
-		}
-	})
-	c := connectAndClient(t, h, p)
-	ctx := context.Background()
-	for _, turn := range []struct {
-		ctx    context.Context
-		action string
-	}{
-		{WithSoloChat(ctx), "solo_chat"},
-		{ctx, ""},
-	} {
-		if _, err := c.ChatStructured(turn.ctx, "upload", nil); err != nil {
-			t.Fatal(err)
-		}
-		if got := <-actions; got != turn.action {
-			t.Fatalf("action = %q, want %q", got, turn.action)
-		}
-	}
-}
-
 // A tagging bridge still streaming a stale turn: frames of the other opId must
 // neither leak into this turn nor end it.
 func TestRunTurnIgnoresOtherOpFrames(t *testing.T) {
@@ -498,7 +467,7 @@ func TestRunTurnStuckDefaultReason(t *testing.T) {
 
 type budgetCause struct{}
 
-func (budgetCause) Error() string { return "节点运行超过总时限 1 分钟" }
+func (budgetCause) Error() string { return "本轮运行超过总时限 1 分钟" }
 
 // A ctx deadline carrying a cause reports that cause, not a generic message.
 func TestRunTurnDeadlineCauseReason(t *testing.T) {
@@ -518,7 +487,7 @@ func TestRunTurnDeadlineCauseReason(t *testing.T) {
 	ctx, cancel := context.WithDeadlineCause(context.Background(), time.Now().Add(150*time.Millisecond), budgetCause{})
 	defer cancel()
 	res, err := c.ChatStructured(ctx, "hi", nil)
-	if err != nil || !res.Interrupted || !strings.Contains(res.ErrorText, "节点运行超过总时限") {
+	if err != nil || !res.Interrupted || !strings.Contains(res.ErrorText, "本轮运行超过总时限") {
 		t.Fatalf("res=%+v err=%v", res, err)
 	}
 

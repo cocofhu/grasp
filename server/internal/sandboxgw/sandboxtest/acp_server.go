@@ -56,10 +56,22 @@ func ACPServerGatedStream(t *testing.T, onChat func([]byte), closeAfterChat bool
 	// Mirror the real bridge's unified-auth login: hand out a session cookie so
 	// the platform's WaitForACPReady / ACP client can authenticate before /ws.
 	mux.HandleFunc("/api/login", func(w http.ResponseWriter, r *http.Request) {
-		http.SetCookie(w, &http.Cookie{Name: "agentchat_session", Value: "test-cookie", Path: "/"})
+		http.SetCookie(w, &http.Cookie{Name: "agentchat_session", Value: "test-cookie", Path: "/", HttpOnly: true, Secure: true})
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{"ok":true,"next":"/"}`))
 	})
+	mux.HandleFunc("PUT /api/chat-bindings/{chatID}", func(w http.ResponseWriter, r *http.Request) {
+		var binding struct {
+			CWD string `json:"cwd"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&binding); err != nil || binding.CWD == "" {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		w.Header().Set("X-Grasp-Generation", "fixture-"+r.PathValue("chatID"))
+		w.WriteHeader(http.StatusNoContent)
+	})
+	mux.HandleFunc("DELETE /api/chat-bindings/{chatID}", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
 	mux.HandleFunc("/ws", func(w http.ResponseWriter, r *http.Request) {
 		c, err := up.Upgrade(w, r, nil)
 		if err != nil {

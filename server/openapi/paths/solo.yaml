@@ -7,12 +7,12 @@
   get:
     operationId: getSoloTaskInfo
     tags: [solo]
-    summary: Read usage and linked workflow runs for an owned Solo session
+    summary: Read usage for an owned Solo session
     security:
       - {WorkspaceSession: []}
     responses:
       '200':
-        description: Usage across the session's sandboxes, including completeness and known costs, and linked workflow runs.
+        description: Usage across the session's sandboxes, including completeness and known costs.
         content:
           application/json:
             schema: {$ref: '#/components/schemas/SoloTaskInfo'}
@@ -84,7 +84,7 @@
     operationId: createSoloSession
     tags:
     - solo
-    summary: Start a Solo session
+    summary: Create an empty session without sending a message
     security:
     - WorkspaceSession: []
     requestBody:
@@ -98,28 +98,9 @@
                 type: string
               title:
                 type: string
-              text:
-                type: string
-              repos:
-                type: array
-                nullable: true
-                items:
-                  type: object
-                  properties:
-                    projectId:
-                      type: string
-                    branch:
-                      type: string
-              images:
-                type: array
-                nullable: true
-                items:
-                  $ref: '#/components/schemas/SoloSubmitImage'
-              references:
-                type: array
-                nullable: true
-                items:
-                  $ref: '#/components/schemas/SoloSubmitReference'
+              folderId: {type: string}
+              spaceId: {type: string}
+              requestId: {type: string}
               initialModelId:
                 type: string
               initialConfigurationId:
@@ -458,7 +439,7 @@
                 previewArtifact:
                   type: string
                 preview:
-                  $ref: '#/components/schemas/RunNodePreview'
+                  $ref: '#/components/schemas/SessionPreview'
       '401':
         $ref: '#/components/responses/IdentitySessionUnauthorized'
       '404':

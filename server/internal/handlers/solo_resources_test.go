@@ -20,19 +20,19 @@ func TestSoloResourcesUseCurrentOwnedSandbox(t *testing.T) {
 	hn.h.Solo = solosession.NewSoloService(hn.db, nil, hn.h.Agents, nil)
 	preview := newPreviewFixture(hn.db, nil)
 	hn.host.SetPreviewStore(preview)
-	hn.host.SetSoloArtifactPreviewHook(preview.PinSoloArtifact)
+	hn.host.SetArtifactPreviewHook(preview.PinSoloArtifact)
 
 	if err := hn.h.Agents.Save(agentapi.Agent{Name: "agent", AcpBackend: clicatalog.BackendCursor}); err != nil {
 		t.Fatal(err)
 	}
-	const runID = "solo-current"
+	const runID = "current"
 	token := mcp.NewToken()
 	hn.host.SetActiveNode(runID, "solo", &models.AgentCapabilities{Tools: []string{models.ToolSetArtifactPreview}}, "")
-	sb := models.Sandbox{Name: "current-sandbox", RunID: runID, Token: token, ThreadID: "current", Profile: "agent", Purpose: models.SandboxPurposeSolo, Status: "running"}
+	sb := models.Sandbox{Name: "current-sandbox", FolderID: new("current-folder"), FolderOwner: "admin", Token: "guest", Purpose: models.SandboxPurposeSolo, Status: "running"}
 	if err := hn.db.Create(&sb).Error; err != nil {
 		t.Fatal(err)
 	}
-	row := models.SoloSession{ID: sb.ThreadID, UserID: "admin", AgentName: sb.Profile, SandboxID: sb.ID, Status: models.SoloStatusRunning}
+	row := models.SoloSession{ID: runID, UserID: "admin", FolderID: *sb.FolderID, ChatID: "worker", ToolToken: token, AgentName: "agent", SandboxID: sb.ID, Status: models.SoloStatusRunning}
 	if err := hn.db.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -76,22 +76,23 @@ func TestSoloResourcesUseCurrentOwnedSandbox(t *testing.T) {
 		t.Fatalf("resources: %d %s (%v)", res.Code, res.Body, err)
 	}
 
-	next := models.Sandbox{Name: "next-sandbox", RunID: "solo-next", ThreadID: row.ID, Profile: row.AgentName, Purpose: models.SandboxPurposeSolo, Status: "running"}
+	next := row
+	next.ID, next.ToolToken, next.ChatID = "solo-next", mcp.NewToken(), "second-worker"
 	if err := hn.db.Create(&next).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := hn.db.Model(&row).Update("sandbox_id", next.ID).Error; err != nil {
+	if err := hn.db.Model(&row).Update("tool_token", mcp.NewToken()).Error; err != nil {
 		t.Fatal(err)
 	}
-	if pin() {
-		t.Fatal("a superseded sandbox must not pin an artifact")
+	if _, err := hn.host.WriteArtifact(runID, token, models.SoloNodeID, "rejected.txt", "revoked", "text"); err == nil {
+		t.Fatal("the replaced session token still authorized")
 	}
-	if _, err := hn.h.Arts.SaveFile(context.Background(), runID, "solo", "retained.txt", row.ID, strings.NewReader("retained file")); err != nil {
+	if _, err := hn.h.Arts.SaveFile(context.Background(), next.ID, "solo", "retained.txt", next.ID, strings.NewReader("retained file")); err != nil {
 		t.Fatal(err)
 	}
-	res = hn.do(http.MethodGet, path, nil)
+	res = hn.do(http.MethodGet, "/api/solo/sessions/solo-next/resources", nil)
 	if res.Code != http.StatusOK || !strings.Contains(res.Body.String(), "solo-next") || strings.Contains(res.Body.String(), "demo.html") || !strings.Contains(res.Body.String(), "retained.txt") {
-		t.Fatalf("resources after replacement: %d %s", res.Code, res.Body)
+		t.Fatalf("other conversation in shared sandbox: %d %s", res.Code, res.Body)
 	}
 
 	if err := hn.db.Model(&row).Update("user_id", "other-user").Error; err != nil {

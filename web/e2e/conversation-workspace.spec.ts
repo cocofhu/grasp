@@ -239,7 +239,11 @@ test('a direct Solo preview streams the reply to a message with a picked element
     return route.fulfill({ json: { origin: grasp, runId, nodeId: 'solo', kind: 'solo' } })
   })
   await context.route(`${grasp}/embed/runs/${runId}/nodes/solo/chat`, async (route) => {
-    await route.fulfill({ response: await route.fetch({ url: grasp + '/live-entry-chat.html' }) })
+    const entry = fileURLToPath(new URL('../src/main.ts', import.meta.url))
+    await route.fulfill({
+      contentType: 'text/html',
+      body: `<div id="app"></div><script type="module" src="/@fs${entry}"></script>`,
+    })
   })
   await context.route(grasp + '/embed-api/session', (route) => {
     expect(route.request().postDataJSON()).toEqual({ ticket: ticket.ticket })
@@ -280,7 +284,8 @@ test('a direct Solo preview streams the reply to a message with a picked element
   const preview = await popup
   const toolbar = preview.locator('grasp-preview-pick')
   const drawer = toolbar.frameLocator('[data-role="drawer"] iframe')
-  await expect(drawer.getByText('Previous Solo message')).toBeVisible()
+  // The iframe mounts the production router and loads the conversation bundle on a cold cache.
+  await expect(drawer.getByText('Previous Solo message')).toBeVisible({ timeout: 20_000 })
   await expectMessageRailGap(drawer.getByTestId('chat-message-rail-mark').first(), drawer.locator('[data-testid="solo-transcript"] > .chat-pane-column'))
   await expect(drawer.getByRole('img', { name: 'preview.png' })).toHaveAttribute('src', /^blob:/)
   await choosePreviewModel(drawer, 'model-b', 'Model B')

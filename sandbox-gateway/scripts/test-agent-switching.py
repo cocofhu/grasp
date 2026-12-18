@@ -282,7 +282,8 @@ class E2E:
             prompt = f'[GRASP_MOCK run={self.run} turn={step["id"]}] Continue the existing task.'
             if index == 0:
                 prompt += ' Remember the task nonce '+self.nonce+'.'
-                session = self.request('/api/solo/sessions', {'agentName': 'AgentMatrixE2E', 'initialConfigurationId': self.groups[step['backend']], 'initialModelId': next(tool['model'] for tool in self.tools if tool['id'] == step['backend']), 'text': prompt, 'title': 'Credential-free all-agent switch matrix'})
+                folder = next(f for f in self.request('/api/folders')['folders'] if f['personal'])
+                session = self.request('/api/solo/sessions', {'folderId': folder['id'], 'spaceId': folder['defaultSpaceId'], 'agentName': 'AgentMatrixE2E', 'initialConfigurationId': self.groups[step['backend']], 'initialModelId': next(tool['model'] for tool in self.tools if tool['id'] == step['backend']), 'text': prompt, 'title': 'Credential-free all-agent switch matrix'})
                 session_id = session['id']; self.sessions.append(session_id)
             else:
                 self.request('/api/solo/sessions/'+session_id+'/model', {'configurationId': self.groups[step['backend']], 'modelId': step.get('model', ''), 'reasoningEffort': step.get('effort', '')})

@@ -50,17 +50,3 @@ const (
 	ChangedFileCopied     ChangedFileStatus = "copied"
 	ChangedFileTypeChange ChangedFileStatus = "typechange"
 )
-
-// BranchSyncResult reports how SyncBranch handled a shared sandbox repository.
-//
-//grasp:enum
-type BranchSyncResult string
-
-const (
-	BranchSyncUnset    BranchSyncResult = ""
-	BranchSyncMissing  BranchSyncResult = "missing"
-	BranchSyncCurrent  BranchSyncResult = "current"
-	BranchSyncDirty    BranchSyncResult = "dirty"
-	BranchSyncSwitched BranchSyncResult = "switched"
-	BranchSyncAbsent   BranchSyncResult = "absent"
-)

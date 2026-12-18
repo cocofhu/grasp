@@ -39,47 +39,6 @@
       '404': {$ref: '#/components/responses/ReferenceSearchFailure'}
       '500': {$ref: '#/components/responses/ReferenceSearchFailure'}
       '503': {$ref: '#/components/responses/ReferenceSearchFailure'}
-/workflows/{id}/references/search:
-  get:
-    operationId: searchWorkflowReferences
-    tags: [reference]
-    summary: Search references from a workflow before launch
-    security: [{WorkspaceSession: []}]
-    parameters:
-      - {name: id, in: path, required: true, description: Workflow ID, schema: {type: string}}
-      - {$ref: '#/components/parameters/ReferenceLaneQuery'}
-      - {$ref: '#/components/parameters/ReferenceQuery'}
-      - {$ref: '#/components/parameters/ReferenceKindQuery'}
-      - {$ref: '#/components/parameters/ReferenceStateQuery'}
-      - {$ref: '#/components/parameters/ReferencePageQuery'}
-    responses:
-      '200': {$ref: '#/components/responses/ReferenceSearchResult'}
-      '400': {$ref: '#/components/responses/ReferenceSearchFailure'}
-      '401': {$ref: '#/components/responses/ReferenceSearchFailure'}
-      '404': {$ref: '#/components/responses/ReferenceSearchFailure'}
-      '500': {$ref: '#/components/responses/ReferenceSearchFailure'}
-      '503': {$ref: '#/components/responses/ReferenceSearchFailure'}
-/runs/{id}/nodes/{nodeId}/references/search:
-  get:
-    operationId: searchRunNodeReferences
-    tags: [reference]
-    summary: Search references for the node's run conversation
-    security: [{WorkspaceSession: []}]
-    parameters:
-      - {name: id, in: path, required: true, description: Run ID, schema: {type: string}}
-      - {name: nodeId, in: path, required: true, description: Node ID, schema: {type: string}}
-      - {$ref: '#/components/parameters/ReferenceLaneQuery'}
-      - {$ref: '#/components/parameters/ReferenceQuery'}
-      - {$ref: '#/components/parameters/ReferenceKindQuery'}
-      - {$ref: '#/components/parameters/ReferenceStateQuery'}
-      - {$ref: '#/components/parameters/ReferencePageQuery'}
-    responses:
-      '200': {$ref: '#/components/responses/ReferenceSearchResult'}
-      '400': {$ref: '#/components/responses/ReferenceSearchFailure'}
-      '401': {$ref: '#/components/responses/ReferenceSearchFailure'}
-      '404': {$ref: '#/components/responses/ReferenceSearchFailure'}
-      '500': {$ref: '#/components/responses/ReferenceSearchFailure'}
-      '503': {$ref: '#/components/responses/ReferenceSearchFailure'}
 /embed-api/solo/{runId}/references/search:
   servers: [{url: /}]
   get:

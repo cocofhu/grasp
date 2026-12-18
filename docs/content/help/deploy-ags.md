@@ -203,7 +203,7 @@ GRASP_MCP_ADVERTISE=https://grasp-callback.example.com
 ```
 
 - `E2B_API_KEY` 填写 AGS API Key，供沙箱网关调用 AGS 控制面。
-- `GRASP_MCP_ADVERTISE` 必须为 AGS 沙箱公网可达的 HTTPS 地址，且仅放行 `/mcp/`、`/sandbox-inject/` 与 `GET /embed-api/origin/<runID>`，详见 [E2B 部署边界](/help/deploy-e2b/#boundary)。
+- `GRASP_MCP_ADVERTISE` 必须为 AGS 沙箱公网可达的 HTTPS 地址，且仅放行 `/mcp/`、`/sandbox-inject/` 与 `GET /embed-api/origin/<sessionId>`，详见 [E2B 部署边界](/help/deploy-e2b/#boundary)。
 - `dialect` 与 `apiURL` 也可改由环境文件通过 `E2B_DIALECT=tencent-ags` 和 `E2B_API_URL=https://api.ap-guangzhou.tencentags.com` 传入；同时配置时以环境变量为准。
 
 启动服务并签发安装码：

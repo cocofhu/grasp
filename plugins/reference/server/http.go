@@ -16,8 +16,6 @@ import (
 var searchRoutes = []string{
 	"/api/solo/sessions/:id/references/search",
 	"/api/solo/references/search",
-	"/api/workflows/:id/references/search",
-	"/api/runs/:id/nodes/:nodeId/references/search",
 	"/embed-api/solo/:runId/references/search",
 }
 

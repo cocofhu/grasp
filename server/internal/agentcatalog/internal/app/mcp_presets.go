@@ -3,7 +3,7 @@ package app
 import sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 
 // Built-in MCP preset ids. The MCP tab offers each preset as a quick-add
-// entry; DefaultPlatformMCP and onboarding read the same definitions.
+// entry. Onboarding reads the same definitions.
 const (
 	MCPPresetGraspTool = "grasp-tool"
 	MCPPresetBrowser   = "browser"

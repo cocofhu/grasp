@@ -13,9 +13,10 @@ import (
 
 // PendingTurn is one stored unfinished turn of a session.
 type PendingTurn struct {
-	ID      string
-	Started bool
-	Payload []byte
+	RequestID, Digest string
+	ID                string
+	Started           bool
+	Payload           []byte
 	// EnqueuedAt is when the turn was first stored; rewrites keep it.
 	EnqueuedAt time.Time
 }
@@ -64,6 +65,13 @@ func (p *PendingStore) Save(surface, key string, turns []PendingTurn) error {
 			at, ok := enqueued[t.ID]
 			if !ok {
 				at = now
+				if t.RequestID != "" {
+					// Insert before replacing the FIFO, in this same transaction.
+					receipt := models.ChatReceipt{SessionID: key, RequestID: t.RequestID, TurnID: t.ID, Digest: t.Digest}
+					if err := tx.Create(&receipt).Error; err != nil {
+						return err
+					}
+				}
 			}
 			rows = append(rows, models.ChatPendingTurn{ID: t.ID, Surface: surface, SessionKey: key,
 				Position: i, Started: t.Started, Payload: t.Payload, CreatedAt: at})
@@ -148,7 +156,11 @@ func Persister[T any](p *PendingStore, surface, key string, id func(T) string) f
 			if err != nil {
 				return err
 			}
-			turns = append(turns, PendingTurn{ID: id(item), Started: started, Payload: payload})
+			entry := PendingTurn{ID: id(item), Started: started, Payload: payload}
+			if keyed, ok := any(item).(KeyedInput); ok {
+				entry.RequestID, entry.Digest = keyed.ReceiptKey()
+			}
+			turns = append(turns, entry)
 			return nil
 		}
 		if hasActive {

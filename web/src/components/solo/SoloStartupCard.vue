@@ -7,7 +7,7 @@ import { isSoloSandboxPulling, soloBootPhase, soloBootStepStates } from '@/lib/s
 import { serverNow } from '@/lib/api/httpCore'
 import type { SoloSession } from '@/lib/api/apiTypes'
 
-/** Boot progress of a session's sandbox, in the workflow boot checklist's look. */
+/** Boot progress of a session's sandbox, in the sandbox boot checklist's look. */
 const props = defineProps<{ session: SoloSession }>()
 const { t } = useI18n()
 

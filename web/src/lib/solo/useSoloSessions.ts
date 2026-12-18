@@ -1,4 +1,5 @@
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
+import { useAuth } from '@/lib/composables/useAuth'
 import { api } from '@/lib/api/api'
 import type { SoloSession } from '@/lib/api/apiTypes'
 
@@ -11,6 +12,17 @@ const error = ref('')
 let inflight: Promise<void> | null = null
 /** Local renames (session) and deletes (null) made while a refresh is in flight; its older snapshot must not undo them. */
 let flightEdits: Map<string, SoloSession | null> | null = null
+
+const { user } = useAuth()
+watch(() => user.value?.username, () => {
+  inflight = null
+  flightEdits = null
+  sessions.value = []
+  error.value = ''
+  loaded.value = loading.value = false
+  usedSandboxes.value = 0
+  maxSandboxes.value = 15
+}, { flush: 'sync' })
 
 /** Matches SoloService title truncation (Unicode code points); explicit rename must reject past this. */
 export const SOLO_TITLE_MAX = 60
@@ -40,6 +52,7 @@ export function useSoloSessions() {
     inflight = (async () => {
       try {
         const r = await api.listSoloSessions()
+        if (flightEdits !== edits) return
         let next = r.sessions ?? []
         if (edits.size) {
           next = next.filter((s) => edits.get(s.id) !== null).map((s) => {
@@ -54,12 +67,13 @@ export function useSoloSessions() {
         usedSandboxes.value = r.usedSandboxes ?? 0
         error.value = ''
       } catch (e: any) {
-        error.value = String(e?.message || e)
+        if (flightEdits === edits) error.value = String(e?.message || e)
       } finally {
-        loaded.value = true
-        loading.value = false
-        inflight = null
-        if (flightEdits === edits) flightEdits = null
+        if (flightEdits === edits) {
+          loaded.value = true
+          loading.value = false
+          inflight = flightEdits = null
+        }
       }
     })()
     return inflight

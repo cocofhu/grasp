@@ -34,8 +34,7 @@ type TurnResult struct {
 	Status       models.SoloMessageStatus
 	ErrorText    string
 	Failed       bool
-	UsedPreamble bool
-	PersistEmpty bool
+	ResetContext bool
 }
 
 type Instruction struct {

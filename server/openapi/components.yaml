@@ -20,28 +20,24 @@ securitySchemes:
     type: http
     scheme: bearer
     description: A redeemed Solo drawer session for the requested run
-  McpRunBearer:
+  McpSessionBearer:
     type: http
     scheme: bearer
     description: MCP credential scoped to the requesting run
-  WorkflowBearer:
-    type: http
-    scheme: bearer
-    description: Workflow-scoped API key.
 responses:
-  McpRunUnauthorized:
+  McpSessionUnauthorized:
     description: Missing, invalid or out-of-scope run credential. The optional MCP host returns an application error when unavailable.
     content:
       text/plain:
         schema: {type: string}
       application/json:
         schema: {$ref: '#/components/schemas/ArtifactError'}
-  McpRunInvalidOrigin:
+  McpSessionInvalidOrigin:
     description: The supplied Origin is invalid for this endpoint.
     content:
       text/plain:
         schema: {type: string}
-  McpRunSessionNotFound:
+  McpSessionSessionNotFound:
     description: The session could not be found or adopted for this run.
     content:
       text/plain:
@@ -110,27 +106,11 @@ responses:
     content:
       '*/*':
         schema: {type: string, format: binary}
-  WorkflowOperationFailure:
-    description: The workflow request could not be completed.
+  FolderFailure:
+    description: Request refused. A missing or unauthorized folder or workspace is reported identically.
     content:
       application/json:
-        schema:
-          $ref: '#/components/schemas/ArtifactError'
-  WorkflowWriteUnavailable:
-    description: The server is draining workflow writes.
-    content:
-      application/json:
-        schema:
-          allOf:
-          - $ref: '#/components/schemas/ArtifactError'
-          - type: object
-            properties:
-              status:
-                type: string
-                enum:
-                - shutting_down
-              grace_remaining_seconds:
-                type: integer
+        schema: {$ref: '#/components/schemas/ArtifactError'}
   ProjectFailure:
     description: The request, session or repository could not be accepted. The error code identifies the reason.
     content:
@@ -205,12 +185,12 @@ responses:
     content:
       application/json:
         schema: {$ref: '#/components/schemas/NotificationMarkResult'}
-  WorkspaceWorkflowCredentialError:
+  CredentialError:
     description: Request could not be completed
     content:
       application/json:
         schema:
-          $ref: '#/components/schemas/WorkspaceWorkflowCredentialError'
+          $ref: '#/components/schemas/CredentialError'
   WorkspaceCredentialView:
     description: The resulting credential metadata and masked value
     content:
@@ -345,11 +325,6 @@ responses:
     content:
       application/json:
         schema: {$ref: '#/components/schemas/ArtifactError'}
-  IdentityWorkflowNotFound:
-    description: The workflow was not found (workflow_not_found).
-    content:
-      application/json:
-        schema: {$ref: '#/components/schemas/ArtifactError'}
   IdentitySSHKeysUnavailable:
     description: SSH key storage is disabled (ssh_keys_unavailable).
     content:
@@ -432,12 +407,6 @@ responses:
       application/json:
         schema: {$ref: '#/components/schemas/ArtifactError'}
         example: {code: workspace_unavailable, message: workspace is unavailable, error: workspace is unavailable}
-  WorkspaceChangesOwnerRunMissing:
-    description: Run unavailable (run_not_found).
-    content:
-      application/json:
-        schema: {$ref: '#/components/schemas/ArtifactError'}
-        example: {code: run_not_found, message: run not found, error: run not found}
   WorkspaceChangesOwnerSoloMissing:
     description: The session does not exist or belongs to another account (session_not_found).
     content:
@@ -570,24 +539,6 @@ responses:
   ArtifactHeadRange:
     description: Headers that would be returned for the requested byte range
     headers: *artifactFileRangeHeaders
-  V1Unauthorized:
-    description: Missing, invalid or revoked workflow Bearer credentials, or an absent workflow binding
-    content:
-      application/json:
-        schema:
-          $ref: '#/components/schemas/V1Error'
-        examples:
-          authenticationRequired:
-            value: { code: authentication_required, message: unauthorized, error: unauthorized }
-          workflowBindingRequired:
-            value: { code: api_key_required, message: unauthorized, error: unauthorized }
-  V1RunNotFound:
-    description: Run missing or outside the API key's workflow
-    content:
-      application/json:
-        schema:
-          $ref: '#/components/schemas/V1Error'
-        example: { code: run_not_found, message: run not found, error: run not found }
 headers:
   IdentityNoStore:
     description: Prevent storage of this identity response.
@@ -639,9 +590,6 @@ headers:
   V1ArtifactDisposition:
     description: Attachment disposition with the artifact filename
     schema: { type: string }
-  V1ArtifactLength:
-    description: Number of bytes in the response body
-    schema: { type: integer, format: int64 }
   V1ArtifactETag:
     description: Quoted digest when the stored revision has one
     schema: { type: string }
@@ -652,8 +600,6 @@ headers:
     schema: { type: string, enum: [bytes] }
   V1ArtifactCacheControl:
     schema: { type: string, enum: ['private, no-cache'] }
-  V1ArtifactCSP:
-    schema: { type: string, enum: ["sandbox; default-src 'none'"] }
   V1ArtifactContentTypeOptions:
     schema: { type: string, enum: [nosniff] }
 parameters:
@@ -858,7 +804,7 @@ parameters:
   TokenStatsSourceQuery:
     name: source
     in: query
-    description: Filter by workflow, solo, or all sources.
+    description: Filter by solo or all sources.
     schema: {type: string, default: all}
   TokenStatsStatusQuery:
     name: status
@@ -868,27 +814,17 @@ parameters:
   TokenStatsPhaseQuery:
     name: phase
     in: query
-    description: Filter by production, interactive, or chat phase.
+    description: Filter by chat phase.
     schema: {type: string}
   TokenStatsModelKeyQuery:
     name: modelKey
     in: query
     description: Filter by the effective model key.
     schema: {type: string}
-  TokenStatsWorkflowIDQuery:
-    name: workflowId
+  TokenStatsSessionIDQuery:
+    name: sessionId
     in: query
-    description: Filter by workflow ID.
-    schema: {type: string}
-  TokenStatsNodeTypeQuery:
-    name: nodeType
-    in: query
-    description: Filter by workflow node type.
-    schema: {type: string}
-  TokenStatsRunIDQuery:
-    name: runId
-    in: query
-    description: Filter by recorded run ID.
+    description: Filter by chat session ID.
     schema: {type: string}
   WorkspaceChangesOwnerID:
     name: id
@@ -923,16 +859,6 @@ parameters:
     in: query
     description: Optional turn ID for the recorded comparison.
     schema: {type: string}
-  WorkspaceChangesNodeIDQuery:
-    name: nodeId
-    in: query
-    description: Select a run node for the default workspace or the requested turn.
-    schema: {type: string}
-  WorkspaceChangesIterationQuery:
-    name: iteration
-    in: query
-    description: Run iteration for a turn comparison. An omitted or invalid value uses zero.
-    schema: {type: integer}
   ArtifactID:
     name: id
     in: path
@@ -973,17 +899,6 @@ parameters:
     name: If-Unmodified-Since
     in: header
     schema: { type: string }
-  V1PathID:
-    name: id
-    in: path
-    required: true
-    description: ID of the workflow, run or artifact in the path
-    schema: { type: string }
-  V1AcceptLanguage:
-    name: Accept-Language
-    in: header
-    description: Preferred language for localizable error parameters
-    schema: { type: string }
   PageQuery:
     name: page
     in: query
@@ -1007,36 +922,6 @@ parameters:
       minimum: 1
       maximum: 100
       default: 20
-  ArtifactWorkflowIdQuery:
-    name: workflowId
-    in: query
-    required: false
-    description: |
-      Filter by workflow ID. Cannot be combined with `session=1`.
-    schema:
-      type: string
-      example: wf-product
-  ArtifactSessionQuery:
-    name: session
-    in: query
-    required: false
-    description: |
-      `1` lists artifacts with no workflow (`workflow_id` IS NULL or empty),
-      i.e. Agent-session artifacts. Any other value is ignored. Cannot be
-      combined with `workflowId`.
-    schema:
-      type: string
-      example: '1'
-  WfQuery:
-    name: wf
-    in: query
-    required: false
-    deprecated: true
-    description: |
-      Not read by the server; earlier versions of this document listed it by
-      mistake. Use `workflowId`, or `session=1` for artifacts with no workflow.
-    schema:
-      type: string
   ArtifactSearchQuery:
     name: q
     in: query
@@ -1065,65 +950,6 @@ parameters:
       example: run
 
 schemas:
-  EngineNodeAnnotation:
-    type: object
-    properties:
-      jsonPath: {type: string}
-      selector: {type: string}
-      url: {type: string}
-      label: {type: string}
-      note: {type: string}
-      quote: {type: string}
-      truncated: {type: boolean}
-      tagName: {type: string}
-      text: {type: string}
-      outerHTML: {type: string}
-  EngineNodeReferenceKind:
-    type: string
-    enum: [solo, github_issue, github_pr, github_discussion, artifact]
-  EngineNodeReplyInput:
-    type: object
-    properties:
-      text: {type: string}
-      images:
-        type: array
-        items:
-          type: object
-          properties:
-            data: {type: string}
-            ref: {type: string}
-            mimeType: {type: string}
-            name: {type: string}
-            sizeBytes: {type: integer, format: int64}
-            history: {type: boolean}
-      annotations:
-        type: array
-        items: {$ref: '#/components/schemas/EngineNodeAnnotation'}
-      force: {type: boolean, description: Confirms the dialogue and continues the workflow.}
-      abortRunning: {type: boolean, description: Interrupts the active session turn before submitting the reply.}
-      clientMessageId: {type: string, maxLength: 64, description: Empty or a client-generated UUID.}
-      references:
-        type: array
-        items:
-          type: object
-          required: [kind, target]
-          properties:
-            kind: {$ref: '#/components/schemas/EngineNodeReferenceKind'}
-            target: {type: string}
-            revision: {type: integer, description: Zero or omitted selects the latest revision of an artifact.}
-
-  EngineNodeTurnAcknowledged:
-    type: object
-    required: [status]
-    properties:
-      status: {type: string, enum: [ok]}
-  EngineNodeUnavailable:
-    allOf:
-      - {$ref: '#/components/schemas/ArtifactError'}
-      - type: object
-        properties:
-          status: {type: string, enum: [shutting_down]}
-          grace_remaining_seconds: {type: integer}
   RootReadinessReady:
     type: object
     required: [status, ready, vnc_preview]
@@ -1157,11 +983,10 @@ schemas:
   RootWorkspaceMaintenanceStatus:
     type: object
     nullable: true
-    description: The assembled server supplies the four listed fields. The handler preserves additional fields and null values returned by the registered callback.
+    description: The assembled server supplies the listed fields. The handler preserves additional fields and null values returned by the registered callback.
     additionalProperties: true
     properties:
       draining: {type: boolean}
-      workflowDrivers: {type: integer, minimum: 0}
       soloTurns: {type: integer, minimum: 0}
       safeToStop: {type: boolean}
   RootWorkspaceMaintenanceConflict:
@@ -1248,7 +1073,7 @@ schemas:
       adminsOnly: {type: boolean}
       allowed: {type: boolean}
       hasKey: {type: boolean}
-  McpRunRequest:
+  McpSessionRequest:
     type: object
     properties:
       jsonrpc: {type: string}
@@ -1257,7 +1082,7 @@ schemas:
       method: {type: string}
       params:
         description: Parameters for the requested MCP method.
-  McpRunResponse:
+  McpSessionResponse:
     type: object
     required: [jsonrpc]
     properties:
@@ -1272,225 +1097,6 @@ schemas:
         properties:
           code: {type: integer}
           message: {type: string}
-  WorkflowCatalogItem:
-    type: object
-    required:
-    - id
-    - name
-    - description
-    - status
-    - version
-    - publishedVersion
-    - needsRepo
-    - showOnHome
-    - updatedAt
-    - lastRunAt
-    properties:
-      id:
-        type: string
-      name:
-        type: string
-      description:
-        type: string
-      status:
-        type: string
-        enum:
-        - draft
-        - published
-      version:
-        type: integer
-      publishedVersion:
-        type: integer
-      needsRepo:
-        type: boolean
-      showOnHome:
-        type: boolean
-      updatedAt:
-        type: string
-        format: date-time
-      lastRunAt:
-        type: string
-        format: date-time
-        nullable: true
-  WorkflowView:
-    allOf:
-    - $ref: '#/components/schemas/WorkflowCatalogItem'
-    - type: object
-      required:
-      - nodes
-      - edges
-      - variables
-      - language
-      - defaults
-      properties:
-        nodes:
-          type: array
-          items:
-            $ref: '#/components/schemas/ImportedWorkflowNode'
-        edges:
-          type: array
-          items:
-            $ref: '#/components/schemas/StoredWorkflowEdge'
-          nullable: true
-        variables:
-          type: array
-          items:
-            $ref: '#/components/schemas/PortableWorkflowVariable'
-          nullable: true
-        language:
-          type: string
-        defaults:
-          $ref: '#/components/schemas/PortableWorkflowDefaults'
-        publishedSnapshot:
-          $ref: '#/components/schemas/WorkflowPublishedSnapshot'
-  WorkflowPublishedSnapshot:
-    type: object
-    required:
-    - version
-    - name
-    - description
-    - nodes
-    - edges
-    - language
-    properties:
-      version:
-        type: integer
-      name:
-        type: string
-      description:
-        type: string
-      nodes:
-        type: array
-        items:
-          $ref: '#/components/schemas/ImportedWorkflowNode'
-      edges:
-        type: array
-        items:
-          $ref: '#/components/schemas/StoredWorkflowEdge'
-        nullable: true
-      language:
-        type: string
-  WorkflowSaveInput:
-    type: object
-    description: Only input, agent and output nodes and success or rollback edges are accepted. Conditional edges are rejected on save, publish and launch.
-    required:
-    - name
-    properties:
-      nodes:
-        type: array
-        items:
-          $ref: '#/components/schemas/PortableWorkflowNode'
-        nullable: true
-      edges:
-        type: array
-        items:
-          $ref: '#/components/schemas/PortableWorkflowEdge'
-        nullable: true
-      variables:
-        type: array
-        items:
-          $ref: '#/components/schemas/PortableWorkflowVariable'
-        nullable: true
-      language:
-        type: string
-      id:
-        type: string
-      name:
-        type: string
-      description:
-        type: string
-      needsRepo:
-        type: boolean
-      showOnHome:
-        type: boolean
-      defaults:
-        $ref: '#/components/schemas/PortableWorkflowDefaults'
-  WorkflowHomeVisibilityInput:
-    type: object
-    required:
-    - showOnHome
-    properties:
-      showOnHome:
-        type: boolean
-  WorkflowCopyInput:
-    type: object
-    required:
-    - name
-    properties:
-      name:
-        type: string
-  WorkflowCopyPreview:
-    type: object
-    required:
-    - suggestedName
-    - sourceName
-    - sourceId
-    properties:
-      suggestedName:
-        type: string
-      sourceName:
-        type: string
-      sourceId:
-        type: string
-  WorkflowSavedGraph:
-    type: object
-    required:
-    - nodes
-    - edges
-    - variables
-    - language
-    properties:
-      nodes:
-        type: array
-        items:
-          $ref: '#/components/schemas/ImportedWorkflowNode'
-      edges:
-        type: array
-        items:
-          $ref: '#/components/schemas/StoredWorkflowEdge'
-        nullable: true
-      variables:
-        type: array
-        items:
-          $ref: '#/components/schemas/PortableWorkflowVariable'
-        nullable: true
-      language:
-        type: string
-  WorkflowVersionMetadata:
-    type: object
-    required:
-    - workflowId
-    - name
-    - description
-    - version
-    - nodeCount
-    - source
-    - createdAt
-    properties:
-      workflowId:
-        type: string
-      name:
-        type: string
-      description:
-        type: string
-      version:
-        type: integer
-      nodeCount:
-        type: integer
-      source:
-        type: string
-        enum:
-        - save
-        - restore
-        - import
-      restoredFrom:
-        type: integer
-      createdAt:
-        type: string
-        format: date-time
-      publishedAt:
-        type: string
-        format: date-time
   ProjectInput:
     type: object
     required: [name, repoUrl]
@@ -1546,11 +1152,6 @@ schemas:
       modelConfigurationIds: {type: array, items: {type: string}}
       language: {type: string}
       region: {type: string}
-      repoUrl: {type: string}
-      repoBranch: {type: string}
-      repoCredentialId: {type: string}
-      commitName: {type: string}
-      commitEmail: {type: string}
       agents:
         type: array
         items:
@@ -1564,14 +1165,11 @@ schemas:
 
   OnboardingBootstrapResult:
     type: object
-    required: [agentIds, soloAgentId, workflowId, published]
+    required: [agentIds, soloAgentId]
     properties:
       agentIds: {type: array, items: {type: string}}
       soloAgentId: {type: string}
       soloLanguageKept: {type: boolean}
-      workflowId: {type: string}
-      published: {type: boolean}
-
   TeamBootstrapRequest:
     type: object
     required: [prefix, modelConfigurationId]
@@ -1652,20 +1250,8 @@ schemas:
       color: {type: string}
   AgentCatalogCapabilities:
     type: object
-    required: [interaction]
     properties:
-      interaction: {type: string}
       tools: {type: array, items: {type: string}}
-      reads: {type: array, items: {type: string}}
-      writes:
-        type: array
-        items:
-          type: object
-          required: [schema]
-          properties:
-            schema: {type: string}
-            required: {type: boolean}
-      maxRounds: {type: integer}
   AgentCatalogModelBinding:
     type: object
     nullable: true
@@ -1810,15 +1396,14 @@ schemas:
 
   NotificationItem:
     type: object
-    required: [runId, status, title, titleNeutral, workflowName, startedAt, finishedApprox, unread, beforeBaseline]
+    required: [sessionId, status, title, titleNeutral, startedAt, finishedApprox, unread, beforeBaseline]
     properties:
-      runId: {type: string}
+      sessionId: {type: string}
       status: {type: string, enum: [completed, failed]}
       title: {type: string}
       titleNeutral:
         type: boolean
-        description: The display title substitutes the workflow or run identifier for progress wording.
-      workflowName: {type: string}
+        description: The display title substitutes the session identifier for progress wording.
       startedAt:
         type: string
         description: RFC 3339 timestamp, or an empty string when unavailable.
@@ -1847,11 +1432,11 @@ schemas:
       readCount: {type: integer, format: int64}
   MarkNotificationReadInput:
     type: object
-    required: [runId]
+    required: [sessionId]
     properties:
-      runId:
+      sessionId:
         type: string
-        description: Run identifier with surrounding whitespace removed. A nonempty identifier is required.
+        description: Session identifier with surrounding whitespace removed. A nonempty identifier is required.
   NotificationMarkResult:
     type: object
     required: [status]
@@ -2013,6 +1598,9 @@ schemas:
   SoloSessionRecord:
     type: object
     required:
+    - folderId
+    - spaceId
+    - workDir
     - id
     - userId
     - title
@@ -2026,6 +1614,10 @@ schemas:
     - createdAt
     - updatedAt
     properties:
+      folderId: {type: string}
+      spaceId: {type: string}
+      workDir: {type: string}
+      sourceSessionId: {type: string}
       id:
         type: string
       userId:
@@ -2387,8 +1979,12 @@ schemas:
     enum: [unknown, pending, queued, active, recorded, succeeded, failed, stopped, joined, absent]
   SoloSessionView:
     type: object
-    required: [id, userId, title, agentName, agentLanguage, reasoningEffort, serviceTier, status, keepAlive, restarts, createdAt, updatedAt, busy, waiting, reasoningEfforts, serviceTiers]
+    required: [folderId, spaceId, workDir, id, userId, title, agentName, agentLanguage, reasoningEffort, serviceTier, status, keepAlive, restarts, createdAt, updatedAt, busy, waiting, reasoningEfforts, serviceTiers]
     properties:
+      folderId: {type: string}
+      spaceId: {type: string}
+      workDir: {type: string}
+      sourceSessionId: {type: string}
       id: {type: string}
       userId: {type: string}
       title: {type: string}
@@ -2414,10 +2010,6 @@ schemas:
       updatedAt: {type: string, format: date-time}
       busy: {type: boolean}
       waiting: {type: integer}
-      workflowPendingIds:
-        type: array
-        items: {type: string}
-        description: Delivery IDs of user replies awaiting workflow dispatch. Present on session detail reads by a workflow writer. An empty array confirms none are pending.
       turnStates:
         description: Present only when turnId is supplied. Keys are server user message IDs.
         type: object
@@ -2464,20 +2056,8 @@ schemas:
       externalSessions: {type: integer}
   SoloAgentCapabilities:
     type: object
-    required: [interaction]
     properties:
-      interaction: {type: string, enum: [clarify, auto]}
       tools: {type: array, items: {type: string}}
-      reads: {type: array, items: {type: string}}
-      writes:
-        type: array
-        items:
-          type: object
-          required: [schema]
-          properties:
-            schema: {type: string}
-            required: {type: boolean}
-      maxRounds: {type: integer}
   SoloResumeInput:
     type: object
     nullable: true
@@ -2499,7 +2079,7 @@ schemas:
       clientMessageId:
         type: string
         format: uuid
-        description: Optional correlation ID echoed in queued and active items for a regular turn.
+        description: Idempotency key scoped to the session. Look up its receipt before retrying an interrupted submission.
       text: {type: string}
       images:
         type: array
@@ -2595,12 +2175,7 @@ schemas:
       purpose: {type: string}
       status: {type: string}
       repoUrl: {type: string}
-      runId: {type: string}
-      workflowId: {type: string}
-      workflowName: {type: string}
-      nodeId: {type: string}
-      threadId: {type: string}
-      shared: {type: boolean}
+      folderId: {type: string}
       error: {type: string}
       lastActiveAt: {type: string, format: date-time}
       modelActiveAt: {type: string, format: date-time}
@@ -2642,18 +2217,6 @@ schemas:
     properties:
       destroyed: {type: integer, minimum: 0}
       skipped: {type: integer, minimum: 0}
-  SandboxDestroyResult:
-    type: object
-    required: [status]
-    properties:
-      status: {type: string, enum: [deleted]}
-  RunNodeSandboxResult:
-    oneOf:
-      - {$ref: '#/components/schemas/SandboxView'}
-      - type: object
-        required: [found]
-        properties:
-          found: {type: boolean, enum: [false]}
   SandboxDesktopStatus:
     type: object
     required: [mode, shellReady, agentActive, holder, apps]
@@ -2885,25 +2448,6 @@ schemas:
       publicKey:
         type: string
         description: One authorized-keys public key line.
-  IdentityWorkflowAPIKey:
-    type: object
-    required: [id, name, key_prefix, created_at]
-    properties:
-      id: {type: string}
-      name: {type: string}
-      key_prefix:
-        type: string
-        description: Display prefix with the final four characters of the key.
-      created_at: {type: string, format: date-time}
-  IdentityCreatedWorkflowAPIKey:
-    allOf:
-    - {$ref: '#/components/schemas/IdentityWorkflowAPIKey'}
-    - type: object
-      required: [key]
-      properties:
-        key:
-          type: string
-          description: Plaintext workflow API key returned at creation. Save it before leaving this response.
   EmbedTicket:
     type: object
     required: [ticket, runId, nodeId, expiresAt]
@@ -2941,8 +2485,8 @@ schemas:
       history: {type: boolean}
   GlobalTokenStatsKPI:
     type: object
-    required: [total, inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens, workflowTotal, soloTotal, failedTotal, runCount,
-      threadCount, modelCount, eventCount, cacheHitRate, avgPerRun, cost, unpricedTotal]
+    required: [total, inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens, soloTotal, failedTotal, runCount,
+      threadCount, modelCount, eventCount, cacheHitRate, cost, unpricedTotal]
     properties:
       total: {type: integer, format: int64}
       prevTotal: {type: integer, format: int64}
@@ -2951,39 +2495,16 @@ schemas:
       outputTokens: {type: integer, format: int64}
       cacheReadTokens: {type: integer, format: int64}
       cacheWriteTokens: {type: integer, format: int64}
-      workflowTotal: {type: integer, format: int64}
       soloTotal: {type: integer, format: int64}
       failedTotal: {type: integer, format: int64}
-      runCount: {type: integer}
       threadCount: {type: integer}
       modelCount: {type: integer}
       eventCount: {type: integer}
       cacheHitRate: {type: number, format: double}
-      avgPerRun: {type: number, format: double}
       cost: {type: number, format: double}
       prevCost: {type: number, format: double}
       costDeltaPct: {type: number, format: double}
       unpricedTotal: {type: integer, format: int64}
-  GlobalTokenStatsRunRow:
-    type: object
-    required: [runId, title, workflowName, modelKey, modelName, total, inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens,
-      cost, nodeCount, status, firstAt]
-    properties:
-      runId: {type: string}
-      title: {type: string}
-      workflowId: {type: string}
-      workflowName: {type: string}
-      modelKey: {type: string}
-      modelName: {type: string}
-      total: {type: integer, format: int64}
-      inputTokens: {type: integer, format: int64}
-      outputTokens: {type: integer, format: int64}
-      cacheReadTokens: {type: integer, format: int64}
-      cacheWriteTokens: {type: integer, format: int64}
-      cost: {type: number, format: double}
-      nodeCount: {type: integer}
-      status: {type: string}
-      firstAt: {type: string, format: date-time}
   GlobalTokenStatsNamedBucket:
     type: object
     required: [name, total]
@@ -3023,11 +2544,9 @@ schemas:
       name: {type: string}
   GlobalTokenStatsFilterOptions:
     type: object
-    required: [models, workflows, nodeTypes]
+    required: [models]
     properties:
       models: {type: array, items: {$ref: '#/components/schemas/GlobalTokenStatsFilterOption'}}
-      workflows: {type: array, items: {$ref: '#/components/schemas/GlobalTokenStatsFilterOption'}}
-      nodeTypes: {type: array, items: {$ref: '#/components/schemas/GlobalTokenStatsFilterOption'}}
   GlobalTokenStatsRange:
     type: object
     required: [end]
@@ -3040,7 +2559,7 @@ schemas:
   GlobalTokenStats:
     type: object
     required: [accounting, window, bucketWidth, timezone, range, currency, empty, kpi, trend, prevTrend, composition, modelRanking,
-      nodeTypes, sources, statuses, phases, workflows, weekHour, tree, topRuns, modelTrends, unpricedModels, filterOptions]
+      sources, statuses, phases, weekHour, tree, modelTrends, unpricedModels, filterOptions]
     properties:
       accounting: {$ref: '#/components/schemas/TokenAccountingStatus'}
       window: {type: string}
@@ -3054,27 +2573,23 @@ schemas:
       prevTrend: {type: array, items: {$ref: '#/components/schemas/TokenStatsTrendBucket'}}
       composition: {$ref: '#/components/schemas/TokenStatsComposition'}
       modelRanking: {type: array, items: {$ref: '#/components/schemas/TokenStatsModel'}}
-      nodeTypes: {type: array, items: {$ref: '#/components/schemas/GlobalTokenStatsNamedBucket'}}
       sources: {type: array, items: {$ref: '#/components/schemas/GlobalTokenStatsNamedBucket'}}
       statuses: {type: array, items: {$ref: '#/components/schemas/GlobalTokenStatsNamedBucket'}}
       phases: {type: array, items: {$ref: '#/components/schemas/GlobalTokenStatsNamedBucket'}}
-      workflows: {type: array, items: {$ref: '#/components/schemas/TokenStatsWorkflow'}}
       weekHour:
         type: array
         items: {type: array, items: {type: integer, format: int64}}
         description: Seven weekdays, starting Monday, each containing 24 local-hour totals.
       tree: {type: array, items: {$ref: '#/components/schemas/GlobalTokenStatsTreeNode'}}
-      topRuns: {type: array, items: {$ref: '#/components/schemas/GlobalTokenStatsRunRow'}}
       modelTrends: {type: array, items: {$ref: '#/components/schemas/GlobalTokenStatsSeries'}}
       unpricedModels: {type: array, items: {type: string}}
       filterOptions: {$ref: '#/components/schemas/GlobalTokenStatsFilterOptions'}
   TokenStatsTrendBucket:
     type: object
-    required: [bucket, total, workflowTotal, inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens]
+    required: [bucket, total, inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens]
     properties:
       bucket: {type: string}
       total: {type: integer, format: int64}
-      workflowTotal: {type: integer, format: int64}
       inputTokens: {type: integer, format: int64}
       outputTokens: {type: integer, format: int64}
       cacheReadTokens: {type: integer, format: int64}
@@ -3091,20 +2606,6 @@ schemas:
       cacheReadTokens: {type: integer, format: int64}
       cacheWriteTokens: {type: integer, format: int64}
       total: {type: integer, format: int64}
-  TokenStatsWorkflow:
-    type: object
-    required: [name, total]
-    properties:
-      workflowId: {type: string}
-      name: {type: string}
-      total: {type: integer, format: int64}
-      inputTokens: {type: integer, format: int64}
-      outputTokens: {type: integer, format: int64}
-      cacheReadTokens: {type: integer, format: int64}
-      cacheWriteTokens: {type: integer, format: int64}
-      other: {type: boolean}
-      kind: {type: string}
-      cost: {type: number, format: double}
   TokenStatsModel:
     type: object
     required: [modelKey, name, total]
@@ -3147,13 +2648,7 @@ schemas:
       source: {type: string}
       phase: {type: string}
       status: {type: string}
-      workflowId: {type: string}
-      workflowName: {type: string}
-      runId: {type: string}
-      runTitle: {type: string}
-      nodeId: {type: string}
-      nodeType: {type: string}
-      threadId: {type: string}
+      sessionId: {type: string}
       modelKey: {type: string}
       total: {type: integer, format: int64}
       inputTokens: {type: integer, format: int64}
@@ -3178,7 +2673,7 @@ schemas:
       items: {type: array, items: {$ref: '#/components/schemas/TokenUsageEventRow'}}
   PlatformStatusMetrics:
     type: object
-    required: [cumulativeTokens, todayTokens, runningCount, queuedCount, asOf, timezone, accounting]
+    required: [cumulativeTokens, todayTokens, runningCount, asOf, timezone, accounting]
     properties:
       cumulativeTokens:
         type: integer
@@ -3191,22 +2686,14 @@ schemas:
         nullable: true
         description: Token total for the current calendar day in the selected timezone. Null until any usage is reported.
       runningCount: {type: integer, format: int64}
-      queuedCount: {type: integer, format: int64}
       asOf: {type: string, format: date-time}
       timezone: {type: string}
       accounting: {$ref: '#/components/schemas/TokenAccountingStatus'}
   SoloTaskInfo:
     type: object
-    required: [usage, workflowRuns]
+    required: [usage]
     properties:
       usage: {$ref: '#/components/schemas/SoloTaskUsage'}
-      workflowRuns: {type: array, items: {$ref: '#/components/schemas/SoloTaskRun'}}
-  SoloTaskRun:
-    type: object
-    required: [id, workflowName]
-    properties:
-      id: {type: string}
-      workflowName: {type: string}
   SoloTaskUsage:
     type: object
     required: [inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens, total, reported, incomplete, currency]
@@ -3242,21 +2729,15 @@ schemas:
       filled: {type: boolean}
   WorkspaceDetails:
     type: object
-    required: [name, description, workflowCount, totalTokens, workflowTokens, unknownModelDisplayName, createdAt, updatedAt]
+    required: [name, description, totalTokens, unknownModelDisplayName, createdAt, updatedAt]
     properties:
       name: {type: string}
       description: {type: string}
-      workflowCount: {type: integer, format: int64}
       totalTokens:
         type: integer
         format: int64
         nullable: true
         description: Token total for all sources. Null if nothing was reported.
-      workflowTokens:
-        type: integer
-        format: int64
-        nullable: true
-        description: Token total for workflows. Null if workflows have no reported usage.
       unknownModelDisplayName: {type: string}
       createdAt: {type: string, format: date-time}
       updatedAt: {type: string, format: date-time}
@@ -3424,34 +2905,13 @@ schemas:
         type: object
         additionalProperties: true
         description: Error parameters when present
-  ArtifactTree:
-    type: object
-    required: [count, sessionCount, workflows]
-    properties:
-      count: { type: integer, format: int64 }
-      sessionCount:
-        type: integer
-        format: int64
-        description: Artifacts without an associated workflow
-      workflows:
-        type: array
-        items: { $ref: '#/components/schemas/ArtifactTreeWorkflow' }
-  ArtifactTreeWorkflow:
-    type: object
-    required: [workflowId, workflowName, count]
-    properties:
-      workflowId: { type: string }
-      workflowName: { type: string }
-      count: { type: integer, format: int64 }
   ArtifactMetadata:
     type: object
-    required: [id, runId, nodeId, workflowId, workflowName, name, kind, sizeBytes, createdAt, updatedAt, revision]
+    required: [id, runId, nodeId, name, kind, sizeBytes, createdAt, updatedAt, revision]
     properties:
       id: { type: string }
       runId: { type: string }
       nodeId: { type: string }
-      workflowId: { type: string }
-      workflowName: { type: string }
       name: { type: string }
       kind: { type: string }
       sizeBytes: { type: integer }
@@ -3464,13 +2924,11 @@ schemas:
       revision: { type: integer }
   ArtifactContent:
     type: object
-    required: [id, runId, nodeId, workflowId, workflowName, name, kind, sizeBytes, mimeType, sha256, createdAt, content, etag, revision]
+    required: [id, runId, nodeId, name, kind, sizeBytes, mimeType, sha256, createdAt, content, etag, revision]
     properties:
       id: { type: string }
       runId: { type: string }
       nodeId: { type: string }
-      workflowId: { type: string }
-      workflowName: { type: string }
       name: { type: string }
       kind: { type: string }
       sizeBytes: { type: integer }
@@ -3509,113 +2967,6 @@ schemas:
       sizeBytes: { type: integer }
       createdAt: { type: string, format: date-time }
       content: { type: string }
-  V1Error:
-    allOf:
-      - $ref: '#/components/schemas/Error'
-      - type: object
-        required: [code, message]
-        properties:
-          code:
-            type: string
-            description: Registered apperr.Code identifier
-          message:
-            type: string
-            description: Diagnostic message
-          params:
-            type: object
-            additionalProperties: true
-            description: Error parameters, present when non-empty
-
-  V1StartRunRequest:
-    type: object
-    nullable: true
-    properties:
-      inputs:
-        type: object
-        nullable: true
-        additionalProperties: true
-        description: Value map for inputs defined by the published workflow
-      trigger:
-        type: string
-        nullable: true
-        default: api
-        description: Omitted or blank defaults to api. Otherwise manual or api, after trimming surrounding whitespace.
-      tags:
-        type: array
-        nullable: true
-        description: Tags are trimmed, empty entries dropped, and duplicates removed before the limit of eight. Each normalized tag permits up to 32 Unicode letters, digits or punctuation from _ - . /.
-        items:
-          type: string
-          nullable: true
-      env:
-        type: array
-        nullable: true
-        description: Run-scoped sandbox environment. Empty rows are ignored, and duplicate or restricted keys are rejected.
-        items:
-          $ref: '#/components/schemas/V1RunEnvInput'
-
-  V1RunEnvInput:
-    type: object
-    nullable: true
-    properties:
-      key: { type: string, nullable: true }
-      value: { type: string, nullable: true }
-      secret: { type: boolean, nullable: true }
-
-  V1StartRunResponse:
-    type: object
-    required: [run_id, status]
-    properties:
-      run_id: { type: string, pattern: '^run-[0-9a-f]{8}$' }
-      status: { type: string, enum: [queued] }
-
-  V1Run:
-    type: object
-    required: [run_id, status, trigger, sandbox_env]
-    properties:
-      run_id: { type: string }
-      status:
-        type: string
-        description: The status waiting_human means the workflow is waiting for your reply or confirmation in the run conversation. Poll until completed, failed or cancelled.
-        enum: [queued, running, waiting_human, completed, failed, cancelled]
-      trigger:
-        type: string
-        description: Stored run trigger. Current codes are manual and api.
-      sandbox_env:
-        type: array
-        items:
-          $ref: '#/components/schemas/V1RunEnv'
-        description: Run-scoped environment, with secrets masked and an empty array when absent
-      current_node:
-        type: string
-        description: Current resolved node ID, when available
-      error:
-        type: string
-        description: Display reason for a failed run, when present
-
-  V1RunEnv:
-    type: object
-    required: [key, value]
-    properties:
-      key: { type: string }
-      value: { type: string, description: Value or the mask '****' for a secret }
-      secret: { type: boolean, enum: [true], description: Present when the environment entry is secret }
-
-  V1Artifact:
-    type: object
-    required: [artifact_id, name, kind, size_bytes]
-    properties:
-      artifact_id: { type: string }
-      name: { type: string }
-      kind: { type: string }
-      size_bytes: { type: integer, format: int64 }
-
-  V1CancelResponse:
-    type: object
-    required: [status]
-    properties:
-      status: { type: string, enum: [cancelled] }
-
   Error:
     type: object
     properties:
@@ -3623,7 +2974,7 @@ schemas:
         type: string
     required: [error]
 
-  WorkspaceWorkflowCredentialError:
+  CredentialError:
     type: object
     required:
     - code
@@ -3641,279 +2992,6 @@ schemas:
       params:
         type: object
         additionalProperties: true
-  PortableWorkflowImport:
-    type: object
-    required:
-    - schemaVersion
-    - name
-    - graph
-    properties:
-      schemaVersion:
-        type: integer
-        enum:
-        - 1
-      exportedAt:
-        type: string
-        format: date-time
-        nullable: true
-      name:
-        type: string
-      description:
-        type: string
-      needsRepo:
-        type: boolean
-      defaults:
-        $ref: '#/components/schemas/PortableWorkflowDefaults'
-      graph:
-        type: object
-        required:
-        - nodes
-        - edges
-        properties:
-          nodes:
-            type: array
-            items:
-              $ref: '#/components/schemas/PortableWorkflowNode'
-          edges:
-            type: array
-            items:
-              $ref: '#/components/schemas/PortableWorkflowEdge'
-          variables:
-            type: array
-            items:
-              $ref: '#/components/schemas/PortableWorkflowVariable'
-            nullable: true
-          language:
-            type: string
-  PortableWorkflowNode:
-    type: object
-    required:
-    - id
-    - type
-    properties:
-      id:
-        type: string
-      type:
-        type: string
-        enum: [input, agent, output]
-      label:
-        type: string
-      position:
-        type: object
-        properties:
-          x:
-            type: number
-          y:
-            type: number
-      config:
-        type: object
-        additionalProperties: true
-        nullable: true
-      checkpoint:
-        type: boolean
-      language:
-        type: string
-      caps:
-        $ref: '#/components/schemas/SoloAgentCapabilities'
-  StoredWorkflowEdge:
-    description: A saved edge may contain unsupported settings from an older installation. Edit the canvas before starting the workflow.
-    type: object
-    required:
-    - id
-    - source
-    - target
-    properties:
-      id:
-        type: string
-      source:
-        type: string
-      sourceHandle:
-        type: string
-      target:
-        type: string
-      when:
-        type: string
-      label:
-        type: string
-      kind:
-        type: string
-      carry:
-        type: array
-        items:
-          type: string
-      maxAttempts:
-        type: integer
-  PortableWorkflowEdge:
-    description: An omitted kind means success. Conditions (when) are unsupported.
-    type: object
-    required:
-    - id
-    - source
-    - target
-    properties:
-      id:
-        type: string
-      source:
-        type: string
-      sourceHandle:
-        type: string
-      target:
-        type: string
-      label:
-        type: string
-      kind:
-        type: string
-        enum:
-        - success
-        - rollback
-      carry:
-        type: array
-        items:
-          type: string
-      maxAttempts:
-        type: integer
-  PortableWorkflowVariable:
-    type: object
-    required:
-    - name
-    - type
-    properties:
-      name:
-        type: string
-      type:
-        type: string
-      value: {}
-      desc:
-        type: string
-      ask:
-        type: boolean
-      required:
-        type: boolean
-      editable:
-        type: boolean
-      options:
-        type: string
-  PortableWorkflowDefaults:
-    type: object
-    nullable: true
-    required:
-    - variables
-    properties:
-      variables:
-        type: array
-        items:
-          allOf:
-          - $ref: '#/components/schemas/PortableWorkflowVariable'
-          - type: object
-            properties:
-              secret:
-                type: boolean
-        nullable: true
-      repos:
-        type: array
-        items:
-          type: object
-          required:
-          - projectId
-          properties:
-            projectId:
-              type: string
-            branch:
-              type: string
-  ImportedWorkflow:
-    type: object
-    required:
-    - id
-    - name
-    - description
-    - status
-    - version
-    - publishedVersion
-    - defaults
-    - needsRepo
-    - showOnHome
-    - updatedAt
-    - lastRunAt
-    - nodes
-    - edges
-    - variables
-    - language
-    properties:
-      id:
-        type: string
-      name:
-        type: string
-      description:
-        type: string
-      status:
-        type: string
-        enum:
-        - draft
-      version:
-        type: integer
-      publishedVersion:
-        type: integer
-      defaults:
-        $ref: '#/components/schemas/PortableWorkflowDefaults'
-      needsRepo:
-        type: boolean
-      showOnHome:
-        type: boolean
-      updatedAt:
-        type: string
-        format: date-time
-      lastRunAt:
-        type: string
-        format: date-time
-        nullable: true
-      nodes:
-        type: array
-        items:
-          $ref: '#/components/schemas/ImportedWorkflowNode'
-      edges:
-        type: array
-        items:
-          $ref: '#/components/schemas/StoredWorkflowEdge'
-      variables:
-        type: array
-        items:
-          $ref: '#/components/schemas/PortableWorkflowVariable'
-        nullable: true
-      language:
-        type: string
-  ImportedWorkflowNode:
-    type: object
-    required:
-    - id
-    - type
-    - label
-    - position
-    - config
-    - checkpoint
-    properties:
-      id:
-        type: string
-      type:
-        type: string
-      label:
-        type: string
-      position:
-        type: object
-        required:
-        - x
-        - y
-        properties:
-          x:
-            type: number
-          y:
-            type: number
-      config:
-        type: object
-        additionalProperties: true
-      checkpoint:
-        type: boolean
-      caps:
-        $ref: '#/components/schemas/SoloAgentCapabilities'
   WorkspaceDeviceLoginInput:
     type: object
     properties:
@@ -4159,44 +3237,6 @@ schemas:
             format: date-time
           status:
             type: string
-  CreateBaselineWorkflowRequest:
-    type: object
-    required: [name, repos]
-    properties:
-      name:
-        type: string
-        minLength: 1
-        description: Required workflow display name; trimmed and unique
-      repos:
-        type: array
-        minItems: 1
-        description: Registered repositories bound to the new workflow, in clone order
-        items:
-          type: object
-          required: [projectId]
-          properties:
-            projectId:
-              type: string
-              description: Repository id from /api/projects
-            branch:
-              type: string
-              description: Branch to check out; empty uses the repository's default branch
-
-  BaselineWorkflow:
-    type: object
-    required: [id, name, status]
-    properties:
-      id:
-        type: string
-      name:
-        type: string
-      status:
-        type: string
-        enum: [published]
-      showOnHome:
-        type: boolean
-        description: Always true on a successful from-baseline create
-
   ArtifactListItem:
     type: object
     description: |
@@ -4208,10 +3248,6 @@ schemas:
       runId:
         type: string
       nodeId:
-        type: string
-      workflowId:
-        type: string
-      workflowName:
         type: string
       name:
         type: string
@@ -4817,290 +3853,7 @@ schemas:
         type: array
         items:
           type: string
-  RunCurrentNode:
-    type: object
-    properties:
-      id:
-        type: string
-      name:
-        type: string
-      iteration:
-        type: integer
-      kind:
-        type: string
-      mode:
-        type: string
-      state:
-        type: string
-      task:
-        type: string
-    required:
-    - id
-    - name
-    - iteration
-    - kind
-    - mode
-    - state
-  WorkflowRunSession:
-    type: object
-    description: Session execution binding and the signed-in member's permissions. Omitted on legacy runs.
-    required: [canWrite]
-    properties:
-      id:
-        type: string
-        description: Session ID, available after the session is opened.
-      canWrite:
-        type: boolean
-      confirmNodeId:
-        type: string
-        description: Current node that the member may confirm and continue.
-      transcript:
-        type: object
-        description: Delivery ownership in the run detail. No message bodies or private instructions.
-        required: [nodeId, visitId, turns]
-        properties:
-          agentReady:
-            type: boolean
-          nodeId:
-            type: string
-          visitId:
-            type: integer
-          turns:
-            type: object
-            description: Indexed by the stable session delivery ID.
-            additionalProperties:
-              type: object
-              required: [nodeId, visitId]
-              properties:
-                nodeId:
-                  type: string
-                visitId:
-                  type: integer
-                control:
-                  type: boolean
-                  description: The engine generated the input. User-authored confirmations remain visible.
-  RunBrowserSummary:
-    type: object
-    properties:
-      workflowSession:
-        $ref: '#/components/schemas/WorkflowRunSession'
-      id:
-        type: string
-      workflowId:
-        type: string
-      workflowName:
-        type: string
-      workflowVersion:
-        type: integer
-      status:
-        type: string
-      trigger:
-        type: string
-      startedAt:
-        type: string
-        format: date-time
-      lastActivityAt:
-        type: string
-        format: date-time
-      durationSec:
-        type: integer
-      progress:
-        type: number
-      branch:
-        type: string
-      title:
-        type: string
-      priority:
-        type: string
-      tags:
-        type: array
-        items:
-          type: string
-      createdAt:
-        type: string
-        format: date-time
-      keepAlive:
-        type: boolean
-      idleReclaimExempt:
-        type: boolean
-      currentNodeLabel:
-        type: string
-      currentNode:
-        $ref: '#/components/schemas/RunCurrentNode'
-    required:
-    - id
-    - workflowId
-    - workflowName
-    - workflowVersion
-    - status
-    - trigger
-    - startedAt
-    - lastActivityAt
-    - durationSec
-    - progress
-    - branch
-    - title
-    - priority
-    - tags
-    - createdAt
-    - keepAlive
-  RunBrowserPage:
-    type: object
-    properties:
-      items:
-        type: array
-        items:
-          $ref: '#/components/schemas/RunBrowserSummary'
-      total:
-        type: integer
-      page:
-        type: integer
-      pageSize:
-        type: integer
-      hasMore:
-        type: boolean
-    required:
-    - items
-    - total
-    - page
-    - pageSize
-    - hasMore
-  RunBrowserDetail:
-    type: object
-    properties:
-      id:
-        type: string
-      workflowSession:
-        $ref: '#/components/schemas/WorkflowRunSession'
-      workflowId:
-        type: string
-      workflowName:
-        type: string
-      workflowVersion:
-        type: integer
-      status:
-        type: string
-      trigger:
-        type: string
-      startedAt:
-        type: string
-        format: date-time
-      lastActivityAt:
-        type: string
-        format: date-time
-      durationSec:
-        type: integer
-      progress:
-        type: number
-      branch:
-        type: string
-      title:
-        type: string
-      priority:
-        type: string
-      tags:
-        type: array
-        items:
-          type: string
-      attempt:
-        type: integer
-      nodeRuns:
-        type: object
-        additionalProperties:
-          $ref: '#/components/schemas/RunExecutionView'
-      nodeExecutions:
-        type: object
-        additionalProperties:
-          type: array
-          items:
-            $ref: '#/components/schemas/RunExecutionView'
-      artifacts:
-        type: array
-        items:
-          type: object
-          additionalProperties: true
-      vars:
-        type: array
-        items:
-          type: object
-          additionalProperties: true
-      trace:
-        type: array
-        items:
-          type: object
-          additionalProperties: true
-        nullable: true
-      sandboxEnv:
-        type: array
-        items:
-          type: object
-          properties:
-            key:
-              type: string
-            value:
-              type: string
-            secret:
-              type: boolean
-          required:
-          - key
-          - value
-      nodes:
-        type: array
-        items:
-          type: object
-          additionalProperties: true
-      edges:
-        type: array
-        items:
-          type: object
-          additionalProperties: true
-        nullable: true
-      repos:
-        type: array
-        items:
-          $ref: '#/components/schemas/SoloSessionRepository'
-      git:
-        type: object
-        additionalProperties: true
-      error:
-        type: string
-      failedReason:
-        type: string
-      failedNode:
-        type: string
-      noSandboxLog:
-        type: boolean
-      failureNeedsCredentials:
-        type: boolean
-      logSummaryOrRef:
-        type: string
-      currentNode:
-        $ref: '#/components/schemas/RunCurrentNode'
-    required:
-    - id
-    - workflowId
-    - workflowName
-    - workflowVersion
-    - status
-    - trigger
-    - startedAt
-    - lastActivityAt
-    - durationSec
-    - progress
-    - branch
-    - title
-    - priority
-    - tags
-    - attempt
-    - nodeRuns
-    - nodeExecutions
-    - artifacts
-    - vars
-    - trace
-    - sandboxEnv
-    - nodes
-    - edges
-  RunNodePreview:
+  SessionPreview:
     type: object
     nullable: true
     required: [runId, nodeId, port, proxyUrl, healthy, registeredAt]
@@ -5117,15 +3870,13 @@ schemas:
       healthy: {type: boolean}
       keepalivePid: {type: integer}
       registeredAt: {type: string, format: date-time}
-  RunNodePreviewIssue:
+  SessionPreviewIssue:
     type: object
-    required: [id, runId, nodeId, workflowId, workflowName, body, status, createdAt]
+    required: [id, runId, nodeId, body, status, createdAt]
     properties:
       id: {type: string}
       runId: {type: string}
       nodeId: {type: string}
-      workflowId: {type: string}
-      workflowName: {type: string}
       body: {type: string}
       selector: {type: string}
       port: {type: integer}
@@ -5134,308 +3885,169 @@ schemas:
         items: {$ref: '#/components/schemas/SharePromptImage'}
       status: {type: string}
       createdAt: {type: string, format: date-time}
-  RunLaunchInput:
+  Folder:
     type: object
+    required: [id, name, personal, defaultSpaceId, spaces]
     properties:
-      inputs:
-        type: object
-        additionalProperties: true
-      trigger:
-        type: string
-      priority:
-        type: string
-      tags:
+      id: {type: string, format: uuid}
+      name: {type: string}
+      personal: {type: boolean}
+      defaultSpaceId: {type: string, format: uuid}
+      spaces:
         type: array
-        items:
-          type: string
-      env:
-        type: array
-        items:
-          type: object
-          properties:
-            key:
-              type: string
-            value:
-              type: string
-            secret:
-              type: boolean
-          required:
-          - key
-          - value
-      title:
-        type: string
-      publishedSnapshot:
-        type: boolean
-      launchConfigurationId:
-        type: string
-      launchModelId:
-        type: string
-      launchReasoningEffort:
-        type: string
-      launchServiceTier:
-        type: string
+        items: {$ref: '#/components/schemas/TaskSpace'}
+  FolderInput:
+    type: object
+    additionalProperties: false
+    required: [requestId, name]
+    properties:
+      requestId: {type: string, format: uuid}
+      name: {type: string, minLength: 1, maxLength: 160}
       repos:
         type: array
         items:
           type: object
+          additionalProperties: false
+          required: [projectId]
           properties:
-            projectId:
-              type: string
-            branch:
-              type: string
-          required:
-          - projectId
-      firstMessage:
-        type: object
+            projectId: {type: string}
+            branch: {type: string}
+  TaskSpace:
+    type: object
+    required: [id, name, folderId, ready, repos]
+    properties:
+      id: {type: string, format: uuid}
+      folderId: {type: string, format: uuid}
+      parentId: {type: string, format: uuid}
+      name: {type: string}
+      ready:
+        type: boolean
+        description: False until every selected checkout is available. Do not dispatch tasks to a partial workspace.
+      repos:
+        type: array
+        items: {$ref: '#/components/schemas/SpaceRepository'}
+  SpaceRepository:
+    type: object
+    required: [projectId, name, repoDirName, branch, ready]
+    properties:
+      projectId: {type: string}
+      name: {type: string}
+      repoDirName: {type: string}
+      branch: {type: string}
+      baseRef: {type: string}
+      baseSha: {type: string}
+      ready: {type: boolean}
+      error:
+        type: string
+        enum: [branchConflict, invalidBranch, missingBase, unsafeDirectory, cloneFailed, unavailable, gitFailed]
+      skippedChanges: {type: boolean}
+      skippedFiles:
+        type: array
+        items: {type: string}
+      skippedTruncated: {type: boolean}
+  SpaceRepositoryInput:
+    type: object
+    additionalProperties: false
+    required: [projectId]
+    properties:
+      projectId: {type: string}
+      branch: {type: string, description: Overrides the common new branch name.}
+      baseRef: {type: string, description: "A branch, tag or commit."}
+  TaskSpaceInput:
+    type: object
+    additionalProperties: false
+    required: [name, requestId]
+    properties:
+      requestId: {type: string, format: uuid}
+      parentId: {type: string, description: Defaults to the folder's default workspace.}
+      name: {type: string, minLength: 1, maxLength: 160}
+      branch: {type: string, description: New branch name for repositories without per-project overrides.}
+      repos:
+        type: array
+        description: Omit to inherit the parent's repositories. An explicit empty list prepares an empty directory.
+        items: {$ref: '#/components/schemas/SpaceRepositoryInput'}
+  TaskSpaceRetryInput:
+    type: object
+    additionalProperties: false
+    properties:
+      repos:
+        type: array
+        description: Optional corrections for failed members. Successful checkouts are never recreated.
+        items: {$ref: '#/components/schemas/SpaceRepositoryInput'}
+  SpaceReviewInput:
+    type: object
+    additionalProperties: false
+    required: [projectId, targetId]
+    properties:
+      projectId: {type: string}
+      targetId: {type: string, format: uuid, description: Target workspace in the same folder.}
+  SpaceReview:
+    type: object
+    required: [projectId, targetId, headSha, targetSha, branch, targetBranch, diff, dirty, targetDirty, truncated]
+    properties:
+      projectId: {type: string}
+      targetId: {type: string, format: uuid}
+      headSha: {type: string}
+      targetSha: {type: string}
+      branch: {type: string}
+      targetBranch: {type: string}
+      diff: {type: string, description: Committed changes since the merge base.}
+      dirty: {type: boolean}
+      targetDirty: {type: boolean}
+      truncated: {type: boolean}
+  SpaceMergeInput:
+    type: object
+    additionalProperties: false
+    required: [projectId, targetId, headSha, targetSha, branch, targetBranch]
+    properties:
+      projectId: {type: string}
+      targetId: {type: string, format: uuid}
+      headSha: {type: string}
+      targetSha: {type: string}
+      branch: {type: string}
+      targetBranch: {type: string}
+  SpaceMergeResult:
+    type: object
+    required: [merged, conflict, sha]
+    properties:
+      merged: {type: boolean}
+      conflict: {type: boolean, description: The target retains a conflicted merge for manual resolution.}
+      sha: {type: string, description: Target HEAD after the attempt.}
+  SessionReceipt:
+    type: object
+    required: [state]
+    properties:
+      state: {type: string, enum: [accepted, absent, unknown]}
+      userMsgId: {type: string}
+  ProposalEdits:
+    type: object
+    properties:
+      agentName: {type: string}
+      prompt: {type: string}
+      spaceId: {type: string}
+      workspace: {$ref: '#/components/schemas/TaskSpaceInput'}
+      initialModelId: {type: string}
+      initialConfigurationId: {type: string}
+      reasoningEffort: {type: string}
+      serviceTier: {type: string}
+  ProposalInput:
+    allOf:
+      - {$ref: '#/components/schemas/ProposalEdits'}
+      - type: object
         properties:
-          text:
-            type: string
-          images:
-            type: array
-            items:
-              type: object
-              properties:
-                data:
-                  type: string
-                ref:
-                  type: string
-                mimeType:
-                  type: string
-                name:
-                  type: string
-                sizeBytes:
-                  type: integer
-                history:
-                  type: boolean
-          references:
-            type: array
-            items:
-              $ref: '#/components/schemas/SoloSubmitReference'
-  RunPriorityResult:
-    type: object
-    properties:
-      id:
-        type: string
-      status:
-        type: string
-      priority:
-        type: string
-    required:
-    - id
-    - status
-    - priority
-  RunPriorityInput:
-    type: object
-    properties:
-      priority:
-        type: string
-  RunTitleInput:
-    type: object
-    properties:
-      title:
-        type: string
-    required:
-    - title
-  RunTitleResult:
-    type: object
-    properties:
-      id:
-        type: string
-      title:
-        type: string
-    required:
-    - id
-    - title
-  RunKeepAliveInput:
-    type: object
-    properties:
-      keepAlive:
-        type: boolean
-    required:
-    - keepAlive
-  RunKeepAliveResult:
-    type: object
-    properties:
-      id:
-        type: string
-      keepAlive:
-        type: boolean
-    required:
-    - id
-    - keepAlive
-  RunResumeInput:
-    type: object
-    properties:
-      nodeId:
-        type: string
-  RunTagsResult:
-    type: object
-    properties:
-      tags:
-        type: array
-        items:
-          type: string
-    required:
-    - tags
-  RunVariable:
-    type: object
-    properties:
-      runId:
-        type: string
-      name:
-        type: string
-      type:
-        type: string
-      value:
-        nullable: true
-      secret:
-        type: boolean
-    required:
-    - runId
-    - name
-    - type
-    - value
-  RunAgentEvent:
-    type: object
-    properties:
-      t:
-        type: integer
-      kind:
-        type: string
-      title:
-        type: string
-      text:
-        type: string
-      status:
-        type: string
-      artifact:
-        type: object
-        additionalProperties: true
-      at:
-        type: string
-      usage:
-        type: object
-        additionalProperties: true
-    required:
-    - t
-    - kind
-  RunExecutionView:
-    type: object
-    properties:
-      visitId:
-        type: integer
-        description: Stable execution ID matching the visitId of the session's transcript turns.
-      id:
-        type: integer
-      nodeId:
-        type: string
-      nodeType:
-        type: string
-      iteration:
-        type: integer
-      status:
-        type: string
-      durationSec:
-        type: integer
-      events:
-        type: array
-        items:
-          $ref: '#/components/schemas/RunAgentEvent'
-        nullable: true
-      mcpCalls:
-        type: array
-        items:
-          type: object
-          additionalProperties: true
-        nullable: true
-      mode:
-        type: string
-      outputMd:
-        type: string
-      outputs:
-        type: object
-        additionalProperties: true
-        nullable: true
-      varsSnapshot:
-        type: object
-        additionalProperties: true
-        nullable: true
-      startedAt:
-        type: string
-        format: date-time
-      usage:
-        type: object
-        additionalProperties: true
-      usageByModel:
-        type: object
-        additionalProperties: true
-      execution:
-        type: object
-        additionalProperties: true
-      error:
-        type: string
-      takenOverAt:
-        type: string
-        format: date-time
-      files:
-        type: array
-        items:
-          type: object
-          additionalProperties: true
-    required:
-    - nodeId
-    - iteration
-    - status
-    - durationSec
-    - events
-    - mcpCalls
-  RunLlmTranscript:
-    type: object
-    properties:
-      executions:
-        type: array
-        items:
-          $ref: '#/components/schemas/RunExecutionView'
-      inflight:
-        type: object
-        additionalProperties:
-          type: object
-          properties:
-            prompt:
-              type: string
-            imageCount:
-              type: integer
-            at:
-              type: string
-          required:
-          - prompt
-          - at
-    required:
-    - executions
-  RunNodeEvents:
-    type: object
-    properties:
-      events:
-        type: array
-        items:
-          $ref: '#/components/schemas/RunAgentEvent'
-        nullable: true
-      live:
-        type: boolean
-      nextCursor:
-        type: string
-      hasMore:
-        type: boolean
-      task:
-        type: string
-      unavailable:
-        type: boolean
-      code:
-        type: string
-      message:
-        type: string
-      error:
-        type: string
-    required:
-    - events
-    - live
+          kind: {type: string, enum: [workspace_create, agent_handoff]}
+          requestId: {type: string}
+          workspaceProposalId: {type: string}
+  SessionProposal:
+    allOf:
+      - {$ref: '#/components/schemas/ProposalInput'}
+      - type: object
+        required: [id, sessionId, state, fromAgent, claimed, createdAt]
+        properties:
+          id: {type: string}
+          sessionId: {type: string}
+          state: {type: string, enum: [pending, accepted, cancelled, expired]}
+          fromAgent: {type: boolean}
+          claimed: {type: boolean}
+          targetSessionId: {type: string}
+          createdAt: {type: string, format: date-time}

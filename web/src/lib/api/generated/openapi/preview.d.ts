@@ -6,18 +6,17 @@
 import type { components } from './components';
 
 export interface paths {
-    "/runs/{id}/nodes/{nodeId}/preview": {
+    "/solo/sessions/{id}/preview": {
         parameters: {
             query?: never;
             header?: never;
             path: {
                 id: string;
-                nodeId: string;
             };
             cookie?: never;
         };
-        /** Read the node's current preview registration */
-        get: operations["getRunNodePreview"];
+        /** Read the session's current preview registration */
+        get: operations["getSessionPreview"];
         put?: never;
         post?: never;
         delete?: never;
@@ -26,37 +25,35 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/runs/{id}/nodes/{nodeId}/preview-issues": {
+    "/solo/sessions/{id}/preview-issues": {
         parameters: {
             query?: never;
             header?: never;
             path: {
                 id: string;
-                nodeId: string;
             };
             cookie?: never;
         };
-        /** List reported feedback for the node in creation order */
-        get: operations["listRunNodePreviewIssues"];
+        /** List reported feedback for the session in creation order */
+        get: operations["listSessionPreviewIssues"];
         put?: never;
         /**
-         * Record feedback for the node
+         * Record feedback for the session
          * @description Supply nonblank text, at least one image, or both. The API trims text and selector.
          */
-        post: operations["createRunNodePreviewIssue"];
+        post: operations["createSessionPreviewIssue"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/runs/{id}/nodes/{nodeId}/preview-issues/{issueId}": {
+    "/solo/sessions/{id}/preview-issues/{issueId}": {
         parameters: {
             query?: never;
             header?: never;
             path: {
                 id: string;
-                nodeId: string;
                 issueId: string;
             };
             cookie?: never;
@@ -65,7 +62,7 @@ export interface paths {
         put?: never;
         post?: never;
         /** Remove feedback within the specified run and node */
-        delete: operations["deleteRunNodePreviewIssue"];
+        delete: operations["deleteSessionPreviewIssue"];
         options?: never;
         head?: never;
         patch?: never;
@@ -144,13 +141,12 @@ export interface paths {
     };
 }
 export interface operations {
-    getRunNodePreview: {
+    getSessionPreview: {
         parameters: {
             query?: never;
             header?: never;
             path: {
                 id: string;
-                nodeId: string;
             };
             cookie?: never;
         };
@@ -163,20 +159,19 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        preview: components["schemas"]["RunNodePreview"];
+                        preview: components["schemas"]["SessionPreview"];
                     };
                 };
             };
             401: components["responses"]["IdentitySessionUnauthorized"];
         };
     };
-    listRunNodePreviewIssues: {
+    listSessionPreviewIssues: {
         parameters: {
             query?: never;
             header?: never;
             path: {
                 id: string;
-                nodeId: string;
             };
             cookie?: never;
         };
@@ -189,20 +184,19 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        issues: components["schemas"]["RunNodePreviewIssue"][] | null;
+                        issues: components["schemas"]["SessionPreviewIssue"][] | null;
                     };
                 };
             };
             401: components["responses"]["IdentitySessionUnauthorized"];
         };
     };
-    createRunNodePreviewIssue: {
+    createSessionPreviewIssue: {
         parameters: {
             query?: never;
             header?: never;
             path: {
                 id: string;
-                nodeId: string;
             };
             cookie?: never;
         };
@@ -223,7 +217,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["RunNodePreviewIssue"];
+                    "application/json": components["schemas"]["SessionPreviewIssue"];
                 };
             };
             400: components["responses"]["PreviewFeedbackInvalid"];
@@ -233,13 +227,12 @@ export interface operations {
             503: components["responses"]["PreviewFeedbackUnavailable"];
         };
     };
-    deleteRunNodePreviewIssue: {
+    deleteSessionPreviewIssue: {
         parameters: {
             query?: never;
             header?: never;
             path: {
                 id: string;
-                nodeId: string;
                 issueId: string;
             };
             cookie?: never;

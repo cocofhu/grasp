@@ -5,7 +5,7 @@ import Icon from '@/components/ui/Icon.vue'
 import AppSelect from '@/components/ui/AppSelect.vue'
 import CredentialProviderLogo from '@/components/workspace/CredentialProviderLogo.vue'
 import type { AgentCapabilities, ModelConfiguration } from '@/lib/api/apiTypes'
-import { summarizeCapabilities } from '@/lib/workflow/agentCapabilities'
+import AgentCapabilitySummary from '@/components/agent/AgentCapabilitySummary.vue'
 import { type OnboardingTeamMember, type TeamNameIssue } from '@/lib/onboarding/onboardingWizard'
 
 const props = defineProps<{
@@ -18,7 +18,7 @@ const props = defineProps<{
   defaultModelBackend?: string
   modelConfigurations: ModelConfiguration[]
   issue?: TeamNameIssue
-  /** Position in the workflow, 0-based. */
+  /** Position in the team, 0-based. */
   index: number
 }>()
 
@@ -28,11 +28,8 @@ const emit = defineEmits<{
 
 const { t, te } = useI18n()
 
-const caps = computed(() => summarizeCapabilities(props.capabilities))
 const keyBase = computed(() => `pages.onboarding.team.templates.${props.member.templateId}`)
 const title = computed(() => t(`${keyBase.value}.title`))
-const requiredWrites = computed(() => caps.value?.writes.filter((w) => w.required) ?? [])
-const optionalWrites = computed(() => caps.value?.writes.filter((w) => !w.required) ?? [])
 const desc = computed(() => (te(`${keyBase.value}.desc`) ? t(`${keyBase.value}.desc`) : ''))
 const activeModelGroups = computed(() => props.modelConfigurations.filter((row) => row.state === 'active'))
 /** Shown selection. An unset card still points at the wizard default without storing that id. */
@@ -48,10 +45,6 @@ function onModel(value: string) {
   emit('update:model', value === props.defaultModelId ? '' : value)
 }
 
-function schemaLabel(schema: string) {
-  const key = `pages.onboarding.team.schemaNames.${schema}`
-  return t(te(key) ? key : `nodes.schemas.${schema}.label`)
-}
 </script>
 
 <template>
@@ -69,30 +62,7 @@ function schemaLabel(schema: string) {
 
     <p class="mt-3 text-[12.5px] leading-[1.65] text-txt2">{{ desc }}</p>
 
-    <ul v-if="caps" class="team-caps" :data-testid="`onboarding-team-caps-${member.templateId}`">
-      <li>
-        <Icon :name="caps.interaction === 'clarify' ? 'chat' : 'play'" :size="13" />
-        {{ caps.interaction === 'clarify' ? t('pages.onboarding.team.interactionClarify') : t('pages.onboarding.team.interactionAuto') }}
-      </li>
-      <li :class="{ 'is-muted': !caps.preview }">
-        <Icon name="monitor" :size="13" />
-        <span :data-testid="`onboarding-team-preview-${member.templateId}`">{{
-          caps.preview ? t('pages.onboarding.team.preview') : t('pages.onboarding.team.noPreview')
-        }}</span>
-      </li>
-      <li v-if="requiredWrites.length">
-        <Icon name="artifact" :size="13" />
-        <span>
-          {{ requiredWrites.map((w) => schemaLabel(w.name)).join(t('pages.onboarding.team.listSep')) }}
-          <span
-            v-if="optionalWrites.length"
-            class="text-txt3"
-            :title="optionalWrites.map((w) => schemaLabel(w.name)).join(t('pages.onboarding.team.listSep'))"
-            >{{ t('pages.onboarding.team.moreWrites', { n: optionalWrites.length }) }}</span
-          >
-        </span>
-      </li>
-    </ul>
+    <AgentCapabilitySummary :caps="capabilities" class="mt-3" />
 
     <div v-if="member.enabled" class="team-fields">
       <label class="team-field" :class="{ 'is-invalid': issue }">

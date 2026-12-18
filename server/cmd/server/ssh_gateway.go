@@ -60,20 +60,16 @@ func startSSHGateway(c config.SSHGatewayConfig, keys *identity.SSHKeys, sbx *res
 	}, nil
 }
 
-func workflowSSHAudit(sandbox func(uint) (*sandboxrecord.Resident, error), run func(string) (models.Run, bool), recorder auditapi.Recorder) func(sshgateway.Identity, uint) {
+func folderSSHAudit(sandbox func(uint) (*sandboxrecord.Resident, error), recorder auditapi.Recorder) func(sshgateway.Identity, uint) {
 	return func(who sshgateway.Identity, id uint) {
 		row, err := sandbox(id)
-		if err != nil || row.Purpose != models.SandboxPurposeSolo || row.ThreadID == "" || row.RunID == "" {
-			return
-		}
-		workflowRun, ok := run(row.RunID)
-		if !ok || workflowRun.ExecutionVersion != models.RunExecutionSession || workflowRun.SessionID != row.ThreadID {
+		if err != nil || row.Purpose != models.SandboxPurposeSolo || row.FolderOwner != who.Username {
 			return
 		}
 		recorder.Record(auditapi.Record{
 			Actor: audit.ActorFromUsername(who.Username), Action: models.AuditActionRunSSH,
 			ResourceType: "sandbox", ResourceID: strconv.FormatUint(uint64(id), 10),
-			RunID: workflowRun.ID, Outcome: string(models.AuditOutcomeOK),
+			Outcome: string(models.AuditOutcomeOK),
 		})
 	}
 }

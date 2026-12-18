@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"io"
+
+	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 )
 
 // ErrSoloSandboxGone identifies a missing workload with no saved file recovery.
@@ -11,6 +13,7 @@ var ErrSoloSandboxGone = errors.New("solo sandbox no longer exists")
 
 // ResumePoint represents the verified backup source for a workspace.
 type ResumePoint struct {
+	Key     string
 	Verify  func(context.Context) error
 	Restore func(context.Context, func(context.Context, io.Reader) error) error
 }
@@ -24,6 +27,7 @@ type ResidentEndpoint struct {
 
 // ResumeTarget uses the original record under the existing per-resident lock.
 type ResumeTarget struct {
+	Validate        func(context.Context, *sandbox.Sandbox) error
 	Name, Password  string
 	RecordedRunning bool
 	InterruptedSave bool

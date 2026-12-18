@@ -1,4 +1,4 @@
-import { formatUnreadBadge } from '@/lib/run/useRunTerminalNotifications'
+import { formatUnreadBadge } from '@/lib/run/useSessionNotifications'
 
 /** A progress citation the project-manager thread may carry. */
 export type ArtifactCitationLike = {

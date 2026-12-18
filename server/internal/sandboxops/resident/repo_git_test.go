@@ -11,8 +11,6 @@ import (
 	"strings"
 	"testing"
 
-	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
-
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/models"
 	projectapi "github.com/cocofhu/grasp/internal/project/api"
@@ -51,12 +49,13 @@ func TestRepoCredentialsStageEachRepository(t *testing.T) {
 	defer config.StoreConfig(previous)
 	store := sandbox.NewBundleStore()
 	s.mgr = sandbox.NewManager(ds.fg.Client(), sandbox.ManagerOptions{InstallationID: sandboxtest.InstallationID, InjectStore: store, InjectAdvertise: "http://control.example", WorkspaceDir: "/root/workspace"})
-	agent := agentapi.Agent{Name: "agentA", AcpBackend: "cursor", ModelBinding: sandboxTestModelBinding(), Env: map[string]string{"GITLAB_TOKEN": "unselected"}}
-	row := models.Sandbox{Name: "git-stage", Profile: agent.Name, Purpose: models.SandboxPurposeSolo, Status: "creating", Token: "test-password"}
-	if err := db.Create(&row).Error; err != nil {
+	row, err := s.FolderSandbox(t.Context(), "alice", "git-stage", repos)
+	if err != nil {
 		t.Fatal(err)
 	}
-	s.startAgentContainer(row.ID, row.Name, agent.Name, "git-thread", "git-run", row.Token, nil, agent, agentContainerExtra{Repos: repos})
+	if err := s.WaitReady(t.Context(), row.ID, nil); err != nil {
+		t.Fatal(err)
+	}
 	var saved models.Sandbox
 	if err := db.First(&saved, row.ID).Error; err != nil {
 		t.Fatal(err)
@@ -118,12 +117,13 @@ func TestRepoCredentialFailureBlocksSandboxStart(t *testing.T) {
 	s.gitCredential = serviceGitValue
 	s.project = serviceRepoLookup(projectapi.Project{ID: "p", CredentialID: "gone"})
 	repos := []models.SessionRepo{{ProjectID: "p", RepoURL: "https://github.com/team/web.git", RepoDirName: "web"}}
-	agent := agentapi.Agent{Name: "agentA", AcpBackend: "cursor", ModelBinding: sandboxTestModelBinding()}
-	row := models.Sandbox{Name: "git-invalid", Status: "creating"}
-	if err := db.Create(&row).Error; err != nil {
+	row, err := s.FolderSandbox(t.Context(), "alice", "git-invalid", repos)
+	if err != nil {
 		t.Fatal(err)
 	}
-	s.startAgentContainer(row.ID, row.Name, agent.Name, "thread", "run", "token", nil, agent, agentContainerExtra{Repos: repos})
+	if err := s.WaitReady(t.Context(), row.ID, nil); err == nil {
+		t.Fatal("unexpected success")
+	}
 	var saved models.Sandbox
 	if err := db.First(&saved, row.ID).Error; err != nil {
 		t.Fatal(err)

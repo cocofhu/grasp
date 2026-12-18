@@ -57,8 +57,8 @@ describe('MCP audit summaries', () => {
       mcpSummary: { action: 'set_preview_port', detail: '8080' }, arguments: { label: 'private' },
     } })).toBe('注册预览 · 端口 8080')
     expect(formatAuditSummary({ ...event, payload: {
-      mcpSummary: { action: 'node_complete_status', detail: 'failed', reason: 'timeout' },
-    } })).toBe('节点完成 · failed · timeout')
+      mcpSummary: { action: 'unsupported', detail: 'failed', reason: 'timeout' },
+    } })).toBe('stored summary')
   })
 
   it('keeps recorded text for historical, unknown and non-MCP events', () => {

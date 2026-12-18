@@ -210,7 +210,7 @@ func (s *Records) HasDialogue(id string) bool { return s.messageCount(id) > 0 }
 
 // ListOwned returns up to 200 personal sessions in descending update order.
 func (s *Records) ListOwned(user string, activeOnly bool) ([]models.SoloSession, error) {
-	q := s.db.For(context.Background()).Where("user_id = ? AND run_id IS NULL", user)
+	q := s.db.For(context.Background()).Where("user_id = ?", user)
 	if activeOnly {
 		q = q.Where("status IN ?", []models.SoloStatus{models.SoloStatusStarting, models.SoloStatusRunning,
 			models.SoloStatusStopping, models.SoloStatusStopped})

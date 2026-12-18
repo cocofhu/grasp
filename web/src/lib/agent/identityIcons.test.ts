@@ -36,11 +36,6 @@ describe('identity icon catalog', () => {
 
   it('leaves letter avatars on surfaces outside the Solo selector', () => {
     const untouched = [
-      'components/canvas/inspector/AgentPicker.vue',
-      'components/canvas/nodes/AgentNode.vue',
-      'components/canvas/NodePalette.vue',
-      'components/canvas/chrome/QuickAdd.vue',
-      'components/canvas/NodeInspector.vue',
       'components/agent/AgentSidebar.vue',
       'components/agent/CreateAgentTeamWizard.vue',
     ]
@@ -50,6 +45,5 @@ describe('identity icon catalog', () => {
       expect(source, rel).not.toContain('AgentIconPicker')
       expect(source, rel).not.toContain('AgentIdentityGlyph')
     }
-    expect(readFileSync(join(srcRoot, 'components/canvas/nodes/AgentNode.vue'), 'utf8')).toContain('agentInitial')
   })
 })

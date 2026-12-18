@@ -68,7 +68,7 @@ func TestSandboxAudioEarlyFailures(t *testing.T) {
 
 func TestServeDesktopAudioRelaysBinary(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	viewerLeft := make(chan struct{})
+	viewerLeft := make(chan struct{}, 1)
 	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/audio" {
 			http.NotFound(w, r)
@@ -82,7 +82,7 @@ func TestServeDesktopAudioRelaysBinary(t *testing.T) {
 		_ = c.WriteMessage(websocket.TextMessage, []byte("ignored"))
 		_ = c.WriteMessage(websocket.BinaryMessage, []byte{1, 2, 3, 4})
 		if _, _, err := c.ReadMessage(); err != nil {
-			close(viewerLeft)
+			viewerLeft <- struct{}{}
 		}
 	}))
 	defer up.Close()

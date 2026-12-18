@@ -12,27 +12,27 @@ import (
 	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/models"
 	shareapi "github.com/cocofhu/grasp/internal/share/api"
-	solosession "github.com/cocofhu/grasp/internal/soloflow/session"
 )
 
 func TestM4SoloRecordEmbedReads(t *testing.T) {
 	hn := newHarness(t)
-	hn.h.Solo = solosession.NewSoloService(hn.db, nil, hn.h.Agents, nil)
+
 	hn.h.Preview = newPreviewFixture(hn.db, hn.mgr)
 	hn.h.Blobs = blob.NewMemory()
 	ref, err := hn.h.Blobs.Put(context.Background(), strings.NewReader("saved attachment"), blob.Meta{MimeType: "text/plain", Name: "notes.txt"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	const runID, sessionID = "record-embed-run", "record-embed-session"
+	const sessionID = "record-embed-session"
+	folder := "record-embed-folder"
 	now := time.Date(2025, time.January, 2, 10, 0, 0, 0, time.UTC)
 	sb := &models.Sandbox{
-		Name: "record-embed-box", RunID: runID, ThreadID: sessionID, Profile: "saved-agent",
+		Name: "record-embed-box", FolderID: &folder, FolderOwner: "admin",
 		Purpose: models.SandboxPurposeSolo, Status: models.SandboxStatusRunning, CreatedAt: now, UpdatedAt: now,
 	}
 	seedM4HTTPRows(t, hn, sb)
 	seedM4HTTPRows(t, hn, &models.SoloSession{
-		ID: sessionID, UserID: "admin", SandboxID: sb.ID, AgentName: sb.Profile,
+		ID: sessionID, UserID: "admin", SandboxID: sb.ID, AgentName: "saved-agent", FolderID: folder, SpaceID: "root",
 		Status: models.SoloStatusRunning, Title: "Embedded", AgentLanguage: "en",
 		CreatedAt: now, UpdatedAt: now,
 	})
@@ -61,7 +61,7 @@ func TestM4SoloRecordEmbedReads(t *testing.T) {
 		},
 	})
 	ticket, _, err := hn.h.Embed.IssueTicket(context.Background(), shareapi.EmbedClaims{
-		Kind: shareapi.EmbedSolo, RunID: runID, NodeID: models.SoloNodeID, Username: "admin", GraspOrigin: "http://" + publicHost,
+		Kind: shareapi.EmbedSolo, RunID: sessionID, NodeID: models.SoloNodeID, Username: "admin", GraspOrigin: "http://" + publicHost,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -70,7 +70,7 @@ func TestM4SoloRecordEmbedReads(t *testing.T) {
 	if !ok || token == "" {
 		t.Fatal("missing embed token")
 	}
-	path := "/embed-api/solo/" + runID
+	path := "/embed-api/solo/" + sessionID
 	embed := newM4HTTPContract(t, hn)
 	headers := bearerHeader(token)
 	embed.record("session_owner", hn.doEmbed(http.MethodGet, path, nil, headers), http.StatusOK)

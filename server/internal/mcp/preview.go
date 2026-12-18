@@ -33,13 +33,11 @@ const (
 // PreviewPort is the preview registration carried by MCP.
 type PreviewPort = registryapi.PreviewPort
 
-// PreviewStore persists the active preview registration. A registration
-// replaces any other registration of the same run/node or sandbox.
+// PreviewStore persists one registration per session.
 type PreviewStore interface {
 	ReplacePreview(rec PreviewPort) error
 	ActivePreview(runID, nodeID string) (*PreviewPort, error)
-	// ActivePreviewForSandbox finds the registration a new node replaces when
-	// workflow nodes share one sandbox.
+	// ActivePreviewForSandbox resolves the current injector owner.
 	ActivePreviewForSandbox(sandboxName string) (*PreviewPort, error)
 }
 
@@ -350,36 +348,25 @@ func (h *Host) replacePreviewMem(rec PreviewPort) {
 	if h.previewMem == nil {
 		h.previewMem = map[string]PreviewPort{}
 	}
-	for key, current := range h.previewMem {
-		if key == previewKey(rec.RunID, rec.NodeID) ||
-			(rec.SandboxName != "" && current.SandboxName == rec.SandboxName) {
-			delete(h.previewMem, key)
-		}
-	}
 	h.previewMem[previewKey(rec.RunID, rec.NodeID)] = rec
 }
 
 // sandboxPreview returns the registration currently owning sandboxName's
 // injector, whichever run/node registered it.
-func (h *Host) sandboxPreview(sandboxName string) *PreviewPort {
+func (h *Host) sandboxPreview(sandboxName string) (*PreviewPort, error) {
 	h.mu.RLock()
 	store := h.previewStore
 	for _, candidate := range h.previewMem {
-		if candidate.SandboxName == sandboxName {
+		if candidate.SandboxName == sandboxName && candidate.InjectorPort > 0 {
 			h.mu.RUnlock()
-			return &candidate
+			return &candidate, nil
 		}
 	}
 	h.mu.RUnlock()
 	if store == nil {
-		return nil
+		return nil, nil
 	}
-	stored, err := store.ActivePreviewForSandbox(sandboxName)
-	if err != nil {
-		log.Warn().Err(err).Str("sandbox", sandboxName).Msg("load sandbox preview from store failed")
-		return nil
-	}
-	return stored
+	return store.ActivePreviewForSandbox(sandboxName)
 }
 
 // PreviewRegistration is what a healthy set_preview(port) registered.
@@ -454,20 +441,10 @@ func (h *Host) setPreviewPort(runID, nodeID string, port int, label string) (Pre
 	defer h.lockPreviewKey("sandbox:" + sandboxName)()
 
 	direct := h.previewDirect(runID, nodeID)
-	sw := InjectSwitch{}
-	switcher, canSwitch := ops.(previewInjectSwitcher)
-	var previous *PreviewPort
-	if canSwitch {
-		previous = h.sandboxPreview(sandboxName)
-	}
-	if direct && canSwitch {
-		res, err := switcher.SwitchInjectUpstream(ctx, sandboxName, port)
-		if err != nil {
-			log.Warn().Err(err).Str("run_id", runID).Str("node_id", nodeID).
-				Int("port", port).Msg("preview inject switch failed")
-			res = InjectSwitch{Result: InjectUnsupported}
-		}
-		sw = res
+	switcher, _ := ops.(previewInjectSwitcher)
+	sw, previous, err := h.switchFolderPreview(ctx, switcher, runID, nodeID, sandboxName, port, direct)
+	if err != nil {
+		return PreviewRegistration{}, err
 	}
 	switch sw.Result {
 	case InjectDenied:
@@ -604,20 +581,17 @@ func (h *Host) savePreviewPort(ctx context.Context, ops PreviewSandboxOps, runID
 	store := h.previewStore
 	h.mu.RUnlock()
 
-	displaced := h.displacedPreviews(runID, nodeID, sandboxName)
+	previous, found := h.activePreviewRaw(runID, nodeID)
 	exp := h.previewExposer(ctx, sandboxName)
 	strategy := previewview.StrategyName(exp)
 	target := previewapi.Target{Upstream: host}
 
 	binding := previewapi.Binding{Strategy: previewapi.None}
 	reused := false
-	for _, old := range displaced {
-		if old.SandboxName == sandboxName && old.Port == port &&
-			old.ExposeStrategy == strategy && old.ExposeKey != "" {
-			binding = previewapi.Binding{Strategy: previewapi.Name(old.ExposeStrategy), Key: old.ExposeKey}
-			reused = true
-			break
-		}
+	if found && previous.SandboxName == sandboxName && previous.Port == port &&
+		previous.ExposeStrategy == strategy && previous.ExposeKey != "" {
+		binding = previewapi.Binding{Strategy: previewapi.Name(previous.ExposeStrategy), Key: previous.ExposeKey}
+		reused = true
 	}
 	var bindNote string
 	if exp != nil && !reused {
@@ -658,26 +632,6 @@ func (h *Host) savePreviewPort(ctx context.Context, ops PreviewSandboxOps, runID
 		reg.PublicURL = exp.URL(ctx, target, binding)
 	}
 	return reg, nil
-}
-
-func (h *Host) displacedPreviews(runID, nodeID, sandboxName string) []PreviewPort {
-	var out []PreviewPort
-	if sb := h.sandboxPreview(sandboxName); sb != nil {
-		out = append(out, *sb)
-	}
-	if nodePrev, ok := h.activePreviewRaw(runID, nodeID); ok {
-		dup := false
-		for _, existing := range out {
-			if existing.RunID == nodePrev.RunID && existing.NodeID == nodePrev.NodeID && existing.SandboxName == nodePrev.SandboxName {
-				dup = true
-				break
-			}
-		}
-		if !dup {
-			out = append(out, nodePrev)
-		}
-	}
-	return out
 }
 
 func (h *Host) setPreviewURL(runID, nodeID, rawURL, label string) (string, error) {
@@ -790,4 +744,24 @@ func (h *Host) annotatePreviewTransport(p PreviewPort) PreviewPort {
 	binding := previewapi.Binding{Strategy: previewapi.Name(p.ExposeStrategy), Key: p.ExposeKey}
 	p.DirectURL = previewview.RecordURL(ctx, exp, previewapi.Target{Upstream: p.Host}, binding, p.DirectURL)
 	return p
+}
+
+func (h *Host) switchFolderPreview(ctx context.Context, switcher previewInjectSwitcher, runID, nodeID, sandboxName string, port int, direct bool) (InjectSwitch, *PreviewPort, error) {
+	if !direct || switcher == nil {
+		return InjectSwitch{}, nil, nil
+	}
+	previous, err := h.sandboxPreview(sandboxName)
+	if err != nil {
+		return InjectSwitch{}, nil, err
+	}
+	// Only the owning session can repoint the folder's shared injector.
+	if previous != nil && (previous.RunID != runID || previous.NodeID != nodeID) {
+		return InjectSwitch{}, nil, nil
+	}
+	result, err := switcher.SwitchInjectUpstream(ctx, sandboxName, port)
+	if err != nil {
+		log.Warn().Err(err).Str("run_id", runID).Str("node_id", nodeID).Int("port", port).Msg("preview inject switch failed")
+		result = InjectSwitch{Result: InjectUnsupported}
+	}
+	return result, previous, nil
 }

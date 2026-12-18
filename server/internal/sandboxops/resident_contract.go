@@ -1,9 +1,6 @@
 package sandboxops
 
 import (
-	"errors"
-
-	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
@@ -35,38 +32,14 @@ type SandboxView struct {
 // PublicView projects the public fields of the sandbox record and its live status.
 func (v SandboxView) PublicView() sandboxapi.View {
 	return sandboxapi.View{
-		ID: v.ID, Name: v.Name, Profile: v.Profile, Purpose: string(v.Purpose), Status: string(v.Status),
-		RepoURL: v.RepoURL, RunID: v.RunID, WorkflowID: v.WorkflowID, WorkflowName: v.WorkflowName,
-		NodeID: v.NodeID, ThreadID: v.ThreadID, Shared: v.Shared, Error: v.Error,
+		ID: v.ID, FolderID: v.FolderID, FolderOwner: v.FolderOwner, Name: v.Name, Profile: v.Profile, Purpose: string(v.Purpose), Status: string(v.Status),
+		RepoURL: v.RepoURL, Error: v.Error,
 		LastActiveAt: v.LastActiveAt, ModelActiveAt: v.ModelActiveAt, RecoveryKind: string(v.RecoveryKind),
 		CleanupPending: v.CleanupPending, DestroyAt: v.DestroyAt, CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt,
 		ContainerStatus: string(v.ContainerStatus), Busy: v.Busy, Connected: v.Connected,
 		HasCodeServer: v.HasCodeServer, HasACP: v.HasACP, Password: v.Password,
 		Endpoints: v.Endpoints, EndpointTransport: v.EndpointTransport,
 	}
-}
-
-// ErrChatModelUnknown means the sandbox did not report its current chat model.
-// AlignChatSettings must not call POST /api/model in that case: that call
-// restarts the coding agent. The caller keeps the already applied model for
-// this turn and retries on a later one.
-var ErrChatModelUnknown = errors.New("chat model unknown")
-
-// ChatSwitch is the outcome of aligning a chat's model settings.
-type ChatSwitch struct {
-	// Restarted: the settings differed, so the coding agent was restarted.
-	Restarted bool
-	// Resumed: the restarted agent continues its native conversation and
-	// still has the dialogue.
-	Resumed bool
-}
-
-// PreparedExecution is the resident's applied Agent route.
-type PreparedExecution struct {
-	Backend          clicatalog.Backend
-	ModelID          string
-	ConfigurationID  string
-	HasConfiguration bool
 }
 
 // ErrSandboxLimit rejects admission without changing any existing workload.

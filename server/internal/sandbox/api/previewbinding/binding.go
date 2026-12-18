@@ -9,6 +9,7 @@ type Binding struct {
 	RunID    string
 	NodeID   string
 	ThreadID string
+	WorkDir  string
 	Token    string `json:"-"`
 	Running  bool
 	Solo     bool

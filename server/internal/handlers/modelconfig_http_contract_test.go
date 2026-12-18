@@ -15,7 +15,6 @@ import (
 
 	credentialapi "github.com/cocofhu/grasp/internal/credential/api"
 	preview "github.com/cocofhu/grasp/internal/preview"
-	solosession "github.com/cocofhu/grasp/internal/soloflow/session"
 
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
 
@@ -226,7 +225,8 @@ func TestM4ModelconfigSharedCatalogHTTPContract(t *testing.T) {
 	hn.h.Preview = newPreviewFixture(hn.db, hn.mgr)
 	hn.host.SetPreviewStore(hn.h.Preview.(*preview.Service))
 	hn.host.SetPreviewSandboxOps(hn.h.Preview.(*preview.Service))
-	const soloRun, soloID = "model-catalog-solo-run", "model-catalog-solo"
+	const soloID = "model-catalog-solo"
+	folder := "catalog-folder"
 	if err := hn.h.Agents.Save(agentapi.Agent{Name: visitWireAgent, AcpBackend: modelrouting.BackendCodex,
 		Capabilities: testPreviewCaps, ModelBinding: modelrouting.ConfigurationReference(visitWireGroup),
 	}); err != nil {
@@ -249,17 +249,17 @@ func TestM4ModelconfigSharedCatalogHTTPContract(t *testing.T) {
 	}))
 	t.Cleanup(bridge.Close)
 	address := bridge.Listener.Addr().(*net.TCPAddr)
-	sandbox := models.Sandbox{Name: "catalog-solo-sandbox", RunID: soloRun, ThreadID: soloID,
+	sandbox := models.Sandbox{Name: "catalog-solo-sandbox", FolderID: &folder, FolderOwner: "admin",
 		Profile: visitWireAgent, Purpose: models.SandboxPurposeSolo, Status: models.SandboxStatusRunning,
 		Host: address.IP.String(), ACPPort: address.Port, Token: bridgePassword}
 	seedM4HTTPRows(t, hn, &sandbox)
-	seedM4HTTPRows(t, hn, &models.SoloSession{ID: soloID, UserID: "admin", AgentName: sandbox.Profile,
+	seedM4HTTPRows(t, hn, &models.SoloSession{ID: soloID, FolderID: folder, SpaceID: "root", UserID: "admin", AgentName: sandbox.Profile,
 		SandboxID: sandbox.ID, Status: models.SoloStatusRunning})
-	hn.h.Solo = solosession.NewSoloService(hn.db, nil, hn.h.Agents, nil)
+
 	preview := hn.h.Preview.(*preview.Service)
 	preview.SetAgentsForTest(hn.h.Agents)
 	if err := preview.ReplacePreview(mcp.PreviewPort{
-		RunID: soloRun, NodeID: "solo", Port: 18080, SandboxName: sandbox.Name, Host: strings.TrimRight(embedDirectURL, "/"),
+		RunID: soloID, NodeID: "solo", Port: 18080, SandboxName: sandbox.Name, Host: strings.TrimRight(embedDirectURL, "/"),
 		Healthy: true, Mode: mcp.PreviewModeDirect, DirectURL: embedDirectURL,
 	}); err != nil {
 		t.Fatal(err)
@@ -269,7 +269,7 @@ func TestM4ModelconfigSharedCatalogHTTPContract(t *testing.T) {
 		t.Fatalf("issue Solo embed token: %d %s", issued.Code, issued.Body)
 	}
 	soloToken := redeem(t, hn, parseJSON(t, issued)["ticket"].(string))["token"].(string)
-	soloPath := "/embed-api/solo/" + soloRun + "/model-catalog"
+	soloPath := "/embed-api/solo/" + soloID + "/model-catalog"
 	wire.record("solo_owner", hn.doEmbed(http.MethodGet, soloPath, nil, bearerHeader(soloToken)), http.StatusOK)
 	wire.record("solo_wrong_token_kind", hn.doEmbed(http.MethodGet, soloPath, nil, bearerHeader(parseJSON(t, issued)["ticket"].(string))), http.StatusUnauthorized)
 

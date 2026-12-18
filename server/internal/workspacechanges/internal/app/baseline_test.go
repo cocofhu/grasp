@@ -3,27 +3,22 @@ package app
 import (
 	"bytes"
 	"context"
-	"errors"
+
 	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/internal/filestore"
-	"github.com/cocofhu/grasp/internal/models"
-	runowner "github.com/cocofhu/grasp/internal/run/workspaceowner"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/workspacechanges/api"
 	"github.com/cocofhu/grasp/internal/workspacechanges/internal/store"
-	"gorm.io/gorm"
 )
 
-func TestRunBaselineSurvivesIndependentClone(t *testing.T) {
+func TestSpaceBaselineSurvivesIndependentClone(t *testing.T) {
 	for _, tool := range []string{"git", "python3", "bash"} {
 		if _, err := exec.LookPath(tool); err != nil {
 			t.Skipf("%s is required by the sandbox", tool)
@@ -70,11 +65,8 @@ func TestRunBaselineSurvivesIndependentClone(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = database.Close(db) })
-	scope := api.Scope{Kind: api.RunOwner, OwnerID: "run-baseline", Workspace: "sandbox-a", NodeID: "build",
+	scope := api.Scope{Kind: api.SpaceOwner, OwnerID: "run-baseline", Workspace: "workspace",
 		Repos: []api.Repo{{RepoDirName: repoName}}}
-	if err := db.Create(&models.Run{ID: scope.OwnerID, Repos: []models.SessionRepo{{RepoDirName: repoName}}, WorkspaceChangesEnabled: true, StartedAt: time.Now()}).Error; err != nil {
-		t.Fatal(err)
-	}
 	service := New(db, 0, testOwners(db))
 	service.Initialize(ctx, &sandbox.Sandbox{WorkspaceDir: first}, scope)
 	var baseline store.WorkspaceChangeBaseline
@@ -102,10 +94,10 @@ func TestRunBaselineSurvivesIndependentClone(t *testing.T) {
 	if err := check.Run(); err == nil {
 		t.Fatal("new clone unexpectedly contains the original tree")
 	}
-	scope.Workspace, scope.NodeID = "sandbox-b", "verify"
+	scope.SessionID = "second-chat"
 	sb := &sandbox.Sandbox{WorkspaceDir: second}
 	service.Initialize(ctx, sb, scope)
-	before := service.Begin(ctx, sb, scope)
+
 	repo := filepath.Join(second, repoName)
 	indexPath := filepath.Join(repo, ".git", "index")
 	indexBefore, err := os.ReadFile(indexPath)
@@ -113,43 +105,19 @@ func TestRunBaselineSurvivesIndependentClone(t *testing.T) {
 		t.Fatal(err)
 	}
 	write(repo, "new work from the second sandbox\n")
-	archived, err := service.record(ctx, sb, scope, "turn-b", before, false)
+	archived, err := service.record(ctx, sb, scope)
 	if err != nil || archived == nil {
 		t.Fatalf("cumulative archive: %+v (%v)", archived, err)
 	}
 	if repo := archived.Repos[0]; repo.BaseSHA != firstHead || repo.From != tree.Ref || repo.FileCount != 1 {
 		t.Fatalf("comparison used the wrong tree: %+v", repo)
 	}
-	turn, err := service.List(ctx, scope, "", "turn-b", true)
-	if err != nil || turn.Snapshot == nil {
-		t.Fatalf("turn archive: %+v (%v)", turn, err)
-	}
-	for _, check := range []struct {
-		snapshot *api.Snapshot
-		before   string
-	}{{snapshotView(archived), "original run checkout\n"}, {turn.Snapshot, "unrelated remote checkout\n"}} {
-		snap := check.snapshot
-		file, err := service.File(ctx, scope.Kind, scope.OwnerID, snap.ID, snap.Repos[0].Files[0].ID)
-		if err != nil || file.Before == nil || file.After == nil || *file.Before != check.before || *file.After != "new work from the second sandbox\n" {
-			t.Fatalf("incorrect archived versions: %+v (%v)", file, err)
-		}
+	snap := snapshotView(archived)
+	file, err := service.File(ctx, scope.Kind, scope.OwnerID, snap.ID, snap.Repos[0].Files[0].ID)
+	if err != nil || file.Before == nil || file.After == nil || *file.Before != "original run checkout\n" || *file.After != "new work from the second sandbox\n" {
+		t.Fatalf("incorrect archive %+v (%v)", file, err)
 	}
 	if indexAfter, err := os.ReadFile(indexPath); err != nil || !bytes.Equal(indexBefore, indexAfter) {
 		t.Fatalf("restoring the baseline changed the real index: %v", err)
-	}
-	if err := db.Transaction(func(tx *gorm.DB) error {
-		return Deletion(tx, runowner.Lock).DeleteOwner(ctx, scope.Kind, scope.OwnerID)
-	}); err != nil {
-		t.Fatal(err)
-	}
-	if err := service.collectArchives(ctx); err != nil {
-		t.Fatal(err)
-	}
-	store, err := filestore.FromDB(db)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := store.Read(ctx, tree.Pack); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("owner deletion left the baseline pack: %v", err)
 	}
 }

@@ -435,7 +435,6 @@ const htmlCanvasOverlay = computed(
     <component v-else-if="displayArtifact" :is="zoomTextPreview" :content="activeContent" class="md mx-auto max-w-3xl" />
     <template #footer>
       <span class="mr-auto text-[11px] text-txt3">
-        <template v-if="scope === 'platform' && displayArtifact?.workflowName">{{ displayArtifact.workflowName }} · </template>
         {{ displayArtifact?.nodeId }} · {{ displayArtifact ? fmtTime(displayArtifact.createdAt) : '' }}
       </span>
       <button

@@ -22,7 +22,7 @@ func baselinePin(scope api.Scope, directory string) string {
 
 func (s *Service) saveBaseline(ctx context.Context, scope api.Scope, row *store.WorkspaceChangeBaseline) error {
 	return s.db.For(ctx).WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := s.owners.lock(tx, scope.Kind, scope.OwnerID); err != nil {
+		if err := s.owners.LockSpace(tx, scope.OwnerID); err != nil {
 			return err
 		}
 		res := s.scoped(tx.Model(&store.WorkspaceChangeBaseline{}), scope).Select("Trees", "ArchiveID").Updates(row)

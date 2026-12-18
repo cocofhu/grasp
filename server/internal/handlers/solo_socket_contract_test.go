@@ -12,8 +12,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
+
 	"github.com/cocofhu/grasp/internal/models"
-	solosession "github.com/cocofhu/grasp/internal/soloflow/session"
 	"github.com/gorilla/websocket"
 	"gorm.io/gorm"
 )
@@ -21,22 +22,13 @@ import (
 func TestM4SoloSocketContract(t *testing.T) {
 	hn := newHarness(t)
 	rejectStop := installM4SoloStopFailure(t, hn)
-	hn.h.Solo = solosession.NewSoloService(hn.db, hn.sandboxService(), hn.h.Agents, nil)
+
 	hn.h.Preview = newPreviewFixture(hn.db, hn.mgr)
 	chatter := &m4SoloSocketChatter{begin: make(chan m4SoloSocketCall, 1)}
 	hn.soloService().SetChatterForTest(chatter)
-	hn.soloService().SetModelAlignerForTest(m4SoloQueueModelAligner{})
-	sandbox := models.Sandbox{
-		Name: "m4-solo-socket", RunID: "m4-solo-socket-run", ThreadID: "m4-solo-socket-session",
-		Purpose: models.SandboxPurposeSolo, Status: models.SandboxStatusRunning,
-	}
-	seedM4HTTPRows(t, hn, &sandbox)
-	hn.fg.Seed(sandbox.Name)
-	session := models.SoloSession{ID: sandbox.ThreadID, UserID: "admin", SandboxID: sandbox.ID, Status: models.SoloStatusRunning}
-	seedM4HTTPRows(t, hn, &session, &models.SoloSession{ID: "wrong-owner", UserID: "different-user", Status: models.SoloStatusRunning})
-	t.Cleanup(func() { _ = hn.h.Solo.Cancel(session.ID, session.UserID) })
+	session := seedSocketFolder(t, hn)
 	browserURI := "/api/solo/sessions/" + session.ID
-	drawerURI := "/embed-api/solo/" + sandbox.RunID + "/chat"
+	drawerURI := "/embed-api/solo/" + session.ID + "/chat"
 	server := httptest.NewServer(hn.r)
 	defer server.Close()
 	withOrigin := http.Header{"Origin": {server.URL}}
@@ -49,7 +41,7 @@ func TestM4SoloSocketContract(t *testing.T) {
 		return &websocket.Dialer{HandshakeTimeout: 3 * time.Second, Subprotocols: []string{"grasp-solo-embed", token}}
 	}
 	plain := &websocket.Dialer{HandshakeTimeout: 3 * time.Second}
-	drawer := newDrawerDialer(sandbox.RunID)
+	drawer := newDrawerDialer(session.ID)
 	drawerHeaders := withOrigin.Clone()
 	drawerHeaders.Set("Sec-WebSocket-Protocol", strings.Join(drawer.Subprotocols, ", "))
 	for _, invalid := range []struct {
@@ -89,7 +81,7 @@ func TestM4SoloSocketContract(t *testing.T) {
 	if initial.StreamID == "" || !initial.EchoesClientMessageID {
 		t.Fatal("missing Solo message ID capability on subscribe")
 	}
-	if initial.Event != "queue_state" || initial.Busy || initial.Status != "running" || initial.SandboxID != sandbox.ID {
+	if initial.Event != "queue_state" || initial.Busy || initial.Status != "running" || initial.SandboxID != session.SandboxID {
 		t.Fatalf("initial Solo queue state: %+v", initial)
 	}
 	const clientMessageID = "10bfcf5e-5007-4b56-a63b-daf75771598f"
@@ -375,3 +367,20 @@ func (c *m4SoloSocketChatter) ChatWithTimeout(ctx context.Context, _ uint, _ str
 }
 
 func (*m4SoloSocketChatter) Cancel(uint) {}
+
+func seedSocketFolder(t *testing.T, hn *harness) models.SoloSession {
+	acp, port := sandboxtest.ACPServer(t)
+	t.Cleanup(acp.Close)
+	hn.fg.ACPPort = port
+	folder := "folder-m4-solo-socket-session"
+	sandbox := models.Sandbox{
+		Name: "m4-solo-socket", FolderID: &folder, FolderOwner: "admin", Token: "test-password", Host: "127.0.0.1", ACPPort: port,
+		Purpose: models.SandboxPurposeSolo, Status: models.SandboxStatusRunning,
+	}
+	seedM4HTTPRows(t, hn, &sandbox)
+	hn.fg.Seed(sandbox.Name)
+	session := models.SoloSession{ID: "m4-solo-socket-session", FolderID: folder, SpaceID: "root", ChatID: "fixture-chat", UserID: "admin", SandboxID: sandbox.ID, Status: models.SoloStatusRunning}
+	seedM4HTTPRows(t, hn, &session, &models.SoloSession{ID: "wrong-owner", UserID: "different-user", Status: models.SoloStatusRunning})
+	t.Cleanup(func() { _ = hn.h.Solo.Cancel(session.ID, session.UserID) })
+	return session
+}

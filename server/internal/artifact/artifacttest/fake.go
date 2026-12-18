@@ -172,8 +172,8 @@ func (f *Fake) SaveFile(ctx context.Context, runID, nodeID, name, sessionID stri
 	if name == "" || strings.ContainsAny(name, "/\\\x00\r\n") || strings.Contains(name, "..") {
 		return api.Artifact{}, errors.New("invalid artifact name")
 	}
-	if _, reserved := api.ExpectedKindForReservedName(name); reserved {
-		return api.Artifact{}, errors.New("reserved contract artifacts must use their existing artifact tools")
+	if runID != sessionID || sessionID == "" {
+		return api.Artifact{}, errors.New("wrong artifact session")
 	}
 	if err := ctx.Err(); err != nil {
 		return api.Artifact{}, err
@@ -389,9 +389,6 @@ func (f *Fake) DeleteByID(_ context.Context, id string) error {
 	row, ok := visible(f.byID[id])
 	if !ok {
 		return errors.New("artifact not found")
-	}
-	if terminal, known := f.runs[row.RunID]; known && !terminal {
-		return errors.New("cannot delete artifact: owning run has not ended")
 	}
 	delete(f.byName, artifactKey{runID: row.RunID, name: row.Name})
 	delete(f.byID, id)

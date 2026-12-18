@@ -352,6 +352,33 @@ repo_name_from_url() {
     printf '%s' "${u%.git}"
 }
 
+# Base checkouts and linked worktrees share this check. Only initialize a
+# missing or empty directory. Never reset the branch of an existing checkout.
+prepare_repo_checkout() {
+    local dest="$1" url="$2" branch="$3" current origin
+    if [ -L "$dest" ] || [ -L "$dest/.git" ]; then
+        echo "Refusing a repository symlink: $dest" >&2
+        return 1
+    fi
+    if [ -f "$dest/.git" ] || [ -d "$dest/.git" ]; then
+        current=$(git -C "$dest" rev-parse --show-toplevel) || return 1
+        origin=$(git -C "$dest" config --get remote.origin.url) || return 1
+        if [ "$current" != "$(cd "$dest" && pwd -P)" ] || [ "$origin" != "$url" ]; then
+            echo "Existing checkout does not match repository: $dest" >&2
+            return 1
+        fi
+        return 0
+    fi
+    # git clone itself refuses nonempty directories and cleans only files
+    # it created. A failure must leave pre-existing files and symlinks intact.
+    git clone -- "$url" "$dest" || return 1
+    if [ -n "$branch" ]; then
+        git -C "$dest" fetch origin "$branch" 2>/dev/null || true
+        git -C "$dest" checkout "$branch" 2>/dev/null || echo "Requested branch not found, keeping default" >&2
+    fi
+    return 0
+}
+
 # GIT_REPO_AUTHORS 是 JSON 数组 [{"name","userName","userEmail"}]，name 为克隆目录名。
 # 命中的仓库写入自己的 user.name / user.email，未配置的字段沿用全局默认。
 apply_repo_author() {
@@ -493,26 +520,9 @@ if [ -n "$GIT_REPOS" ]; then
             */*|*\\*|.|..) echo "startup.sh: 跳过不安全的仓名: ${_name}" >&2; continue ;;
         esac
         _dest="$WORKSPACE_DIR/$_name"
-        if [ -d "$_dest/.git" ]; then
-            echo "Repo ${_name} already exists in ${_dest}, skipping clone"
-        else
-            echo "Cloning ${_name} from ${_url}..."
-            rm -rf "$_dest"; mkdir -p "$_dest"
-            if ! git clone "$_url" "$_dest"; then
-                echo "Failed to clone ${_name} from ${_url}" >&2
-                rm -rf "$_dest"
-                # 任一仓库 clone 失败都 fail-fast：继续启动会让沙箱显示就绪而工作区缺仓。
-                echo "startup.sh: clone ${_name} 失败，fail-fast" >&2
-                exit 1
-            fi
-        fi
-        if [ -n "$_branch" ] && git -C "$_dest" rev-parse --git-dir >/dev/null 2>&1; then
-            git -C "$_dest" fetch origin "$_branch" 2>/dev/null || true
-            if git -C "$_dest" checkout "$_branch" 2>/dev/null; then
-                echo "  ${_name} on branch ${_branch}"
-            else
-                echo "  ${_name}: branch ${_branch} not found on remote; staying on default"
-            fi
+        if ! prepare_repo_checkout "$_dest" "$_url" "$_branch"; then
+            echo "startup.sh: clone ${_name} 失败，fail-fast" >&2
+            exit 1
         fi
         if git -C "$_dest" rev-parse --git-dir >/dev/null 2>&1; then
             apply_repo_author "$_name" "$_dest"

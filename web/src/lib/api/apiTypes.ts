@@ -1,12 +1,9 @@
 import type {
-  AcpEvent,
   AgentLanguage,
   Artifact,
   ArtifactAttachment,
   ClarifyImage,
   ChatExecution,
-  McpCall,
-  NodeRunStatus,
   ReactAnnotation,
   ReactForm,
   ReactQuestion,
@@ -16,8 +13,6 @@ import type {
 import type { BackendId } from '../shared/regionPolicy'
 import type { components } from './generated/openapi'
 
-export type ArtifactTreeWorkflow = components['schemas']['ArtifactTreeWorkflow']
-export type ArtifactTree = components['schemas']['ArtifactTree']
 export type TokenAccountingStatus = components['schemas']['TokenAccountingStatus']
 export type TokenUsageEventRow = components['schemas']['TokenUsageEventRow']
 export type TokenUsageEventsPage = components['schemas']['TokenUsageEventsPage']
@@ -59,53 +54,6 @@ export interface PreviewIssue {
   createdAt: string
 }
 
-export interface EventPaginatedResponse {
-  events: AcpEvent[]
-  nextCursor: string
-  hasMore: boolean
-  live?: boolean
-  /** Live sandbox registered but bridge read failed transiently. */
-  unavailable?: boolean
-  error?: string
-}
-
-export interface NodeEventsResponse {
-  events: AcpEvent[]
-  live: boolean
-  /** Agent node's task preview (same helper as currentNode.task); absent on paging requests. */
-  task?: string
-  unavailable?: boolean
-  error?: string
-}
-
-/** One node execution as served by GET /runs/:id/llm-transcript. */
-export interface LlmTranscriptExecution {
-  id: number
-  nodeId: string
-  nodeType?: string
-  iteration: number
-  status: NodeRunStatus
-  startedAt?: string
-  durationSec?: number
-  events?: AcpEvent[] | null
-  mcpCalls?: McpCall[] | null
-  usage?: TokenUsage | null
-  usageByModel?: TokenUsageByModel | null
-  error?: string
-}
-
-export interface LlmInflightPrompt {
-  prompt: string
-  imageCount?: number
-  at: string
-}
-
-export interface LlmTranscriptResponse {
-  /** Oldest first (by startedAt). */
-  executions: LlmTranscriptExecution[]
-  /** Prompt of the turn currently streaming, keyed by node id. */
-  inflight?: Record<string, LlmInflightPrompt>
-}
 
 export interface MCPServer {
   name: string
@@ -152,28 +100,10 @@ export interface AgentLayout {
   workspaceDir?: string
 }
 
-export type AgentInteraction = 'auto' | 'clarify'
-
-/** Platform tools an Agent may be granted (set_* product tools follow from writes). */
-export type GrantableTool = 'ask_question' | 'ask_form' | 'set_artifact_preview' | 'set_preview' | 'update_plan_status'
-
-/** One structured product an Agent writes (schema name from the node manifest). */
-export interface ProductWrite {
-  schema: string
-  required?: boolean
-}
-
-/** What an Agent may do and must deliver when a workflow node runs it (agent.json `capabilities`). */
 export interface AgentCapabilities {
-  interaction: AgentInteraction
   tools?: string[]
-  /** Readable artifact names; "*" reads all. */
-  reads?: string[]
-  writes?: ProductWrite[]
-  maxRounds?: number
 }
 
-/** Built-in workflow Agent template (GET /agent-teams/templates). */
 export interface AgentTemplate {
   id: string
   embedName: string
@@ -235,7 +165,6 @@ export interface Agent {
   mcp?: MCPServer[]
   env?: Record<string, string>
   layout?: AgentLayout
-  /** Absent = the Agent cannot run workflow nodes ("Agent X 未声明能力"). */
   capabilities?: AgentCapabilities
   /** Optional linear identity icon. Omitted when the Agent uses its initial. */
   icon?: AgentIcon | null
@@ -370,12 +299,6 @@ export interface TeamBootstrapRequest {
 export type SandboxCapacity = components['schemas']['SandboxCapacity']
 export type SandboxView = components['schemas']['SandboxView']
 export type SandboxLogView = components['schemas']['SandboxLogView']
-export type RunNodeSandboxResult = components['schemas']['RunNodeSandboxResult']
-export type RunKeepAliveResult = components['schemas']['RunKeepAliveResult']
-export type RunPriorityResult = components['schemas']['RunPriorityResult']
-export type RunTagsResult = components['schemas']['RunTagsResult']
-export type RunTitleResult = components['schemas']['RunTitleResult']
-export type SandboxDestroyResult = components['schemas']['SandboxDestroyResult']
 export type SandboxStopResult = components['schemas']['SandboxStopResult']
 export type SandboxCleanupResult = components['schemas']['SandboxCleanupResult']
 
@@ -387,7 +310,6 @@ export interface PlatformStatusMetrics {
   /** Client-timezone calendar-day token sum; null when unavailable. */
   todayTokens: number | null
   runningCount: number
-  queuedCount: number
   asOf: string
   timezone?: string
 }
@@ -539,6 +461,10 @@ export interface SessionRepo {
 }
 
 export interface SoloSession {
+  folderId?: string
+  workDir?: string
+  spaceId?: string
+  sourceSessionId?: string
   turnStates?: Record<string, components['schemas']['SoloTurnState']>
   id: string
   userId: string
@@ -584,7 +510,6 @@ export interface SoloSession {
   updatedAt: string
   busy: boolean
   waiting: number
-  workflowPendingIds?: string[]
   steerable?: boolean
   sandbox?: SoloSandboxInfo
   backend?: BackendId | string
@@ -612,7 +537,6 @@ export interface SoloTaskInfo {
     currency?: string
     unpricedTotal?: number
   }
-  workflowRuns: Array<{ id: string; workflowName: string }>
 }
 
 export interface SoloSessionList {
@@ -622,7 +546,7 @@ export interface SoloSessionList {
   usedSandboxes?: number
 }
 
-/** A registered repository picked for a Solo session, workflow binding or run. */
+/** A registered repository picked for a folder or workspace. */
 export interface RepoChoice {
   projectId: string
   /** Empty uses the repository's default branch. */
@@ -631,17 +555,16 @@ export interface RepoChoice {
 
 export interface SoloCreateBody {
   agentName: string
-  /** Ordered selection. An empty list starts an empty workspace. */
-  repos?: RepoChoice[]
+  folderId: string
+  spaceId: string
+  requestId: string
+  sourceSessionId?: string
   /** Empty follows the Agent configuration's primary model. */
   initialModelId?: string
   initialConfigurationId?: string
   reasoningEffort?: string
   serviceTier?: string
   title?: string
-  text?: string
-  images?: ClarifyImage[]
-  references?: ReferenceInput[]
 }
 
 export type ReferenceKind = 'solo' | 'github_issue' | 'github_pr' | 'github_discussion' | 'artifact'

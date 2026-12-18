@@ -12,10 +12,8 @@
     "plugins/reference/server/source/solo"
   ],
   "routes": [
-    "/api/runs/:id/nodes/:nodeId/references/search",
     "/api/solo/references/search",
     "/api/solo/sessions/:id/references/search",
-    "/api/workflows/:id/references/search",
     "/embed-api/solo/:runId/references/search"
   ],
   "tables": [],

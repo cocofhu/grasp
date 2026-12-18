@@ -74,15 +74,10 @@ func (s *Records) SaveTurnResult(sessionID, turnID string, started time.Time, ou
 	}
 	reply.Files = append(reply.Files, deliveries...)
 	var persistErr error
-	if out.PersistEmpty || out.Text != "" || len(out.Events) > 0 || out.Failed || len(reply.Files) > 0 || len(out.Questions) > 0 || len(out.Forms) > 0 {
+	if out.Text != "" || len(out.Events) > 0 || out.Failed || len(reply.Files) > 0 || len(out.Questions) > 0 || len(out.Forms) > 0 {
 		// Delivery owns the placeholder's files. A tool may finish between the
 		// delivery query above and this upsert; never overwrite its attachments.
 		columns := []string{"content", "events", "questions", "forms", "status", "error", "usage", "usage_by_model", "execution", "duration_ms", "turn_id"}
-		if out.PersistEmpty {
-			// A workflow uses the final reply timestamp to recover its budget.
-			// A delivery placeholder may have been created much earlier.
-			columns = append(columns, "created_at")
-		}
 		persistErr = db.Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "id"}}, DoUpdates: clause.AssignmentColumns(columns)}).Create(&reply).Error
 		if persistErr != nil {
 			log.Warn().Err(persistErr).Str("session", sessionID).Msg("solo reply persist failed")
@@ -91,10 +86,9 @@ func (s *Records) SaveTurnResult(sessionID, turnID string, started time.Time, ou
 	if out.Status != models.SoloMessageStatusOK {
 		db.Model(&models.SoloMessage{}).Where("id = ?", turnID).Update("status", out.Status)
 	}
-	if out.UsedPreamble && out.Status == models.SoloMessageStatusOK {
+	if out.ResetContext && out.Status == models.SoloMessageStatusOK {
 		db.Model(&models.SoloSession{}).Where("id = ?", sessionID).Updates(map[string]any{
-			"needs_preamble": false, "model_context_pending": false, "resume_context_pending": false,
-			"session_context_pending": false, "context_reset_pending": "",
+			"context_reset_pending": "",
 		})
 	}
 	// A switch that failed on an earlier turn leaves model_notice set. Once a

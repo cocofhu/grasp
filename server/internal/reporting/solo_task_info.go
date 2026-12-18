@@ -2,22 +2,15 @@ package reporting
 
 import (
 	"context"
-	"database/sql"
-
-	runmodule "github.com/cocofhu/grasp/internal/run"
 
 	"github.com/cocofhu/grasp/internal/models"
-	runapi "github.com/cocofhu/grasp/internal/run/api"
 	"github.com/cocofhu/grasp/internal/tokenledger"
 	"gorm.io/gorm"
 )
 
 type SoloTaskInfo struct {
-	Usage        SoloTaskUsage `json:"usage"`
-	WorkflowRuns []SoloTaskRun `json:"workflowRuns"`
+	Usage SoloTaskUsage `json:"usage"`
 }
-
-type SoloTaskRun = runapi.PinnedWorkflowRun
 
 type SoloTaskUsage struct {
 	models.TokenUsage
@@ -32,17 +25,8 @@ type SoloTaskUsage struct {
 
 // ReadSoloTask summarizes an authorized session across its sandboxes.
 func ReadSoloTask(ctx context.Context, db *gorm.DB, sessionID, userID string) (SoloTaskInfo, error) {
-	out := SoloTaskInfo{WorkflowRuns: []SoloTaskRun{}}
-	err := db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		usage, err := soloTaskUsage(tx, sessionID)
-		if err != nil {
-			return err
-		}
-		out.Usage = usage
-
-		return runmodule.ReadPinnedSoloWorkflowRuns(tx, sessionID, userID, &out.WorkflowRuns)
-	}, &sql.TxOptions{ReadOnly: true})
-	return out, err
+	usage, err := soloTaskUsage(db.WithContext(ctx), sessionID)
+	return SoloTaskInfo{Usage: usage}, err
 }
 
 func soloTaskUsage(db *gorm.DB, id string) (SoloTaskUsage, error) {

@@ -1,10 +1,9 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, beforeEach, afterEach } from 'vitest'
-import type { Artifact, Run } from '@/lib/shared/types'
+import type { Artifact } from '@/lib/shared/types'
 import {
   REACT_STAGE_TAB_GRID,
   REACT_STAGE_TAB_NOVNC,
-  applyPreviewArtifactName,
   artifactFingerprint,
   artifactFriendlyNameKey,
   artifactTechnicalDisplayName,
@@ -14,9 +13,7 @@ import {
   extractVisualHtmlSummary,
   buildArtifactVersionChoices,
   filterStageGridArtifacts,
-  inboxStageRemoteKind,
   isBookkeepingArtifact,
-  isFeedbackArtifactName,
   isSamePreviewVisualCopy,
   isVisualPreviewArtifactName,
   loadStageOpenState,
@@ -32,37 +29,18 @@ import {
   closeStagePreviewTab,
   findArtifactByName,
   isOwnNodeArtifact,
-  isAppPreviewRemoteNode,
-  latestOwnNodeHtmlName,
   openStagePreviewTab,
   previewTabId,
-  clarifyStageRemoteKind,
   resolveEffectivePreviewPin,
   resolveStageRemoteKind,
   stageGridArtifactsWithPin,
-  stageGridArtifactsForNode,
   stageOpenStateStorageKey,
   wantsTextSummaryThumb,
-  isAutoPinStageNode,
-  isVisibleAutoPinArtifact,
-  filterVisibleStageArtifacts,
-  buildArtifactFingerprintMap,
-  diffArtifactFingerprints,
   isIdleStageTab,
   shouldFocusPinnedOrAutoTab,
   markStageTabUnread,
   clearStageTabUnread,
 } from './reactArtifactPreview'
-import type { AgentCapabilities } from '@/lib/api/apiTypes'
-import { ASK_CAPS, CLARIFY_CAPS, PREVIEW_REVIEW_CAPS, writesCaps } from '@/test/capsFixtures'
-
-function gnode(id: string, label: string, caps?: AgentCapabilities) {
-  return { id, type: 'agent' as const, label, position: { x: 0, y: 0 }, config: {}, caps }
-}
-
-const CLARIFY_NODE = gnode('react', '澄清', CLARIFY_CAPS)
-const PAGE_NODE = gnode('visual_bqc5', '视觉', writesCaps('page'))
-const RESEARCH_NODE = gnode('research', '调研', writesCaps('research'))
 
 function art(partial: Partial<Artifact> & Pick<Artifact, 'id' | 'name'>): Artifact {
   return {
@@ -90,17 +68,22 @@ describe('reactArtifactPreview helpers', () => {
     expect(artifactFingerprint(a)).toBe('a1:t2:2:8:')
   })
 
+  it('opens only explicit pins present in the session, including hidden files', () => {
+    const page = art({ id: 'a', name: 'report.html', kind: 'html' })
+    const internal = art({ id: 'b', name: 'visual_1.page.html', kind: 'html' })
+    const artifacts = [page,internal]
+    expect(resolveEffectivePreviewPin({ artifacts })).toBe('')
+    expect(resolveEffectivePreviewPin({ artifacts, previewArtifact: 'absent.html' })).toBe('')
+    expect(resolveEffectivePreviewPin({ artifacts, previewArtifact: ' report.html ' })).toBe('report.html')
+    expect(filterStageGridArtifacts(artifacts)).toEqual([page])
+    expect(stageGridArtifactsWithPin(artifacts, internal.name)).toEqual(artifacts)
+    expect(stageGridArtifactsWithPin(artifacts, 'absent')).toEqual([page])
+    expect(isBookkeepingArtifact(internal)).toBe(true)
+  })
+
   it('maps kind to i18n keys', () => {
     expect(artifactKindLabelKey('html')).toContain('kindHtml')
     expect(artifactKindLabelKey('unknown')).toContain('kindFile')
-  })
-
-  it('detects clarify graph nodes from caps', () => {
-    expect(isAppPreviewRemoteNode(gnode('p', '预览', PREVIEW_REVIEW_CAPS))).toBe(true)
-    expect(isAppPreviewRemoteNode(gnode('c', '澄清', CLARIFY_CAPS))).toBe(false)
-    expect(isAppPreviewRemoteNode({ type: 'human_gate', caps: PREVIEW_REVIEW_CAPS })).toBe(false)
-    expect(clarifyStageRemoteKind(false)).toBe('off')
-    expect(clarifyStageRemoteKind(true)).toBe('app')
   })
 
   it('treats foreign-node artifacts as read-only unless nodeId is empty', () => {
@@ -113,23 +96,6 @@ describe('reactArtifactPreview helpers', () => {
     expect(canAnnotateStageArtifact(false, { nodeId: 'research' }, 'research')).toBe(false)
     expect(canAnnotateStageArtifact(true, { id: 'historical-page:visual:1', nodeId: 'visual' }, 'visual')).toBe(false)
     expect(isHistoricalStageArtifact({ id: 'historical-page:visual:1' })).toBe(true)
-  })
-
-  it('does not flatten historical visual snapshots into extra grid cards', () => {
-    const live = art({ id: 'live', name: 'page.html', nodeId: 'visual_1', content: '<p>new</p>' })
-    const run = {
-      id: 'r1',
-      nodes: [gnode('visual_1', '视觉', writesCaps('page'))],
-      nodeExecutions: {
-        visual_1: [
-          { nodeId: 'visual_1', iteration: 1, status: 'completed', outputs: { page: '<p>old</p>' } },
-          { nodeId: 'visual_1', iteration: 2, status: 'waiting_human', outputs: { page: '<p>new</p>' } },
-        ],
-      },
-    } as unknown as Run
-    const node = run.nodes![0]
-    expect(expandStageArtifacts([live], run, node).map((a) => a.name)).toEqual(['page.html'])
-    expect(expandStageArtifacts([live], run, { ...node, caps: writesCaps('research') }).map((a) => a.name)).toEqual(['page.html'])
   })
 
   it('hides the same-preview visual node page copy when page.html is present', () => {
@@ -170,23 +136,6 @@ describe('reactArtifactPreview helpers', () => {
     ])
   })
 
-  it('uses sandbox remote only for clarify Agents without set_preview', () => {
-    const run = {
-      nodes: [gnode('c1', '澄清', ASK_CAPS), gnode('visual', '视觉', writesCaps('page'))],
-    } as unknown as Run
-    expect(inboxStageRemoteKind({ appPreview: true, run, nodeId: 'preview' })).toBe('app')
-    expect(inboxStageRemoteKind({ appPreview: false, run, nodeId: 'c1' })).toBe('sandbox')
-    expect(inboxStageRemoteKind({ appPreview: false, run, nodeId: 'visual' })).toBe('off')
-    const previewClarifyRun = { nodes: [gnode('a1', '澄清', CLARIFY_CAPS)] } as unknown as Run
-    // Clarify with set_preview but no registered preview stays off (not app/sandbox).
-    expect(inboxStageRemoteKind({ appPreview: false, run: previewClarifyRun, nodeId: 'a1' })).toBe('off')
-    expect(
-      inboxStageRemoteKind({ appPreview: false, run: previewClarifyRun, nodeId: 'a1', hasRegisteredPreview: true }),
-    ).toBe('app')
-    const reviewRun = { nodes: [gnode('p1', '实现', PREVIEW_REVIEW_CAPS)] } as unknown as Run
-    expect(inboxStageRemoteKind({ appPreview: false, run: reviewRun, nodeId: 'p1' })).toBe('app')
-  })
-
   it('resolves remoteKind with explicit override over sandbox default', () => {
     expect(resolveStageRemoteKind({ runId: 'r', nodeId: 'n' })).toBe('sandbox')
     expect(resolveStageRemoteKind({ runId: 'r', nodeId: 'n', inlineContent: true })).toBe('off')
@@ -200,50 +149,6 @@ describe('reactArtifactPreview helpers', () => {
     expect(openStagePreviewTab(['a.html'], 'b.md')).toEqual(['a.html', 'b.md'])
     expect(openStagePreviewTab(['a.html', 'b.md'], 'a.html')).toEqual(['a.html', 'b.md'])
     expect(closeStagePreviewTab(['a.html', 'b.md'], 'a.html')).toEqual(['b.md'])
-  })
-
-  it('diffs fingerprints for create/update and filters auto-pin visibility (g1.1)', () => {
-    expect(isAutoPinStageNode(CLARIFY_NODE)).toBe(true)
-    expect(isAutoPinStageNode(gnode('c', '澄清', ASK_CAPS))).toBe(true)
-    expect(isAutoPinStageNode(PAGE_NODE)).toBe(false)
-    expect(isFeedbackArtifactName('feedback_index.json')).toBe(true)
-    expect(isFeedbackArtifactName('feedback.clarify.x.json')).toBe(true)
-    expect(isFeedbackArtifactName('clarified_requirement.json')).toBe(false)
-    const research = art({ id: 'r', name: 'research.json', kind: 'json', nodeId: 'approve_1' })
-    const complete = art({ id: 'n', name: 'node_complete.json', kind: 'json', nodeId: 'approve_1' })
-    const feedback = art({ id: 'f', name: 'feedback.clarify.x.json', kind: 'json', nodeId: 'approve_1' })
-    const index = art({ id: 'i', name: 'feedback_index.json', kind: 'json', nodeId: 'approve_1' })
-    const page = art({ id: 'p', name: 'page.html', kind: 'html', nodeId: 'visual_1' })
-    const alias = art({ id: 'a', name: visualNodePageName('visual_1'), kind: 'html', nodeId: 'visual_1' })
-    const hist = art({
-      id: 'historical-page:visual_1:1',
-      name: 'page.html#iter-1',
-      kind: 'html',
-      nodeId: 'visual_1',
-    })
-    const demo = art({ id: 'd', name: 'brand-row-preview.html', kind: 'html', nodeId: 'approve_1' })
-    const list = [research, complete, feedback, index, page, alias, hist, demo]
-    expect(filterVisibleStageArtifacts(list).map((a) => a.name)).toEqual([
-      'research.json',
-      'page.html',
-      'brand-row-preview.html',
-    ])
-    expect(isVisibleAutoPinArtifact(complete, list)).toBe(false)
-    expect(isVisibleAutoPinArtifact(feedback, list)).toBe(false)
-    expect(isVisibleAutoPinArtifact(alias, list)).toBe(false)
-    expect(isVisibleAutoPinArtifact(hist, list)).toBe(false)
-
-    const prev = buildArtifactFingerprintMap([research, demo])
-    const next = buildArtifactFingerprintMap([
-      { ...research, revision: 2, updatedAt: 't2', sizeBytes: 99 },
-      demo,
-      art({ id: 'p1', name: 'plan.json', kind: 'json', nodeId: 'approve_1' }),
-    ])
-    expect(diffArtifactFingerprints(null, next)).toEqual({ created: [], updated: [] })
-    expect(diffArtifactFingerprints(prev, next)).toEqual({
-      created: ['plan.json'],
-      updated: ['research.json'],
-    })
   })
 
   it('keeps unread marks and idle focus helpers for auto-pin (g1.3 / g2.1)', () => {
@@ -280,51 +185,6 @@ describe('reactArtifactPreview helpers', () => {
     expect(marks['plan.json']).toBeUndefined()
   })
 
-  it('shows all visible products on clarify grids including custom names (g1.2 / f5)', () => {
-    const run = {
-      nodes: [gnode('approve_1', '需求澄清', CLARIFY_CAPS)],
-    } as unknown as Run
-    const requirement = art({
-      id: 'c',
-      name: 'clarified_requirement.json',
-      kind: 'json',
-      nodeId: 'approve_1',
-    })
-    const demo = art({ id: 'd', name: 'brand-row-preview.html', kind: 'html', nodeId: 'approve_1' })
-    const complete = art({ id: 'n', name: 'node_complete.json', kind: 'json', nodeId: 'approve_1' })
-    expect(
-      stageGridArtifactsForNode([requirement, demo, complete], run, '', run.nodes![0]).map((a) => a.name),
-    ).toEqual(['clarified_requirement.json', 'brand-row-preview.html'])
-    expect(
-      stageGridArtifactsForNode([requirement, demo, complete], run, 'brand-row-preview.html', PAGE_NODE).map(
-        (a) => a.name,
-      ),
-    ).toEqual(['clarified_requirement.json', 'brand-row-preview.html'])
-  })
-
-  it('patches previewArtifact without replacing turns', () => {
-    const current = {
-      id: 'r1',
-      artifacts: [art({ id: 'a1', name: 'old.html' })],
-      clarify: { nodeId: 'c1', turns: [{ role: 'agent', text: 'hi', at: 't' }], done: false },
-      clarifyByNode: {
-        c1: { nodeId: 'c1', turns: [{ role: 'agent', text: 'hi', at: 't' }], done: false },
-      },
-    } as unknown as Run
-    const named = applyPreviewArtifactName(current, 'c1', 'page.html')
-    expect(named.clarify?.previewArtifact).toBe('page.html')
-    expect(named.clarifyByNode?.c1.turns).toHaveLength(1)
-
-    const onlyTop = {
-      id: 'r2',
-      artifacts: [],
-      clarify: { nodeId: 'c2', turns: [{ role: 'agent', text: 'keep', at: 't' }], done: false },
-    } as unknown as Run
-    const filled = applyPreviewArtifactName(onlyTop, 'c2', 'note.md')
-    expect(filled.clarifyByNode?.c2.previewArtifact).toBe('note.md')
-    expect(filled.clarifyByNode?.c2.turns[0].text).toBe('keep')
-  })
-
   it('activates a pin when it changes or the named artifact first appears', () => {
     expect(shouldActivatePinnedPreview('page.html', ['note.md'])).toBe(false)
     expect(shouldActivatePinnedPreview('page.html', ['page.html'])).toBe(true)
@@ -336,218 +196,6 @@ describe('reactArtifactPreview helpers', () => {
     )
     expect(shouldActivatePinnedPreview('page.html', ['page.html'], '', [], true)).toBe(false)
     expect(shouldActivatePinnedPreview('page.html', ['page.html'], undefined, undefined, true)).toBe(false)
-  })
-
-  it('prefers an on-stage pin, then page-schema page.html, then newest own-node HTML', () => {
-    const pin = art({ id: 'pin', name: 'brief.md', kind: 'markdown', nodeId: 'react' })
-    const live = art({ id: 'live', name: 'page.html', kind: 'html', nodeId: 'visual_bqc5' })
-    const copy = art({ id: 'copy', name: 'visual_bqc5.page.html', kind: 'html', nodeId: 'visual_bqc5' })
-    const hist = art({ id: 'hist', name: 'page.html#iter-1', kind: 'html', nodeId: 'visual_bqc5' })
-    expect(
-      resolveEffectivePreviewPin({
-        previewArtifact: 'brief.md',
-        artifacts: [live, pin],
-        node: PAGE_NODE,
-        nodeId: 'visual_bqc5',
-      }),
-    ).toBe('brief.md')
-    expect(
-      resolveEffectivePreviewPin({
-        previewArtifact: 'missing.html',
-        artifacts: [live],
-        node: PAGE_NODE,
-        nodeId: 'visual_bqc5',
-      }),
-    ).toBe('')
-    expect(
-      resolveEffectivePreviewPin({
-        previewArtifact: '',
-        artifacts: [copy, hist, live],
-        node: PAGE_NODE,
-        nodeId: 'visual_bqc5',
-      }),
-    ).toBe('page.html')
-    expect(
-      resolveEffectivePreviewPin({
-        previewArtifact: '',
-        artifacts: [copy],
-        node: PAGE_NODE,
-        nodeId: 'visual_bqc5',
-      }),
-    ).toBe('')
-  })
-
-  it('picks the newest own-node HTML for unpinned clarify and ignores upstream page.html', () => {
-    const upstream = art({
-      id: 'up',
-      name: 'page.html',
-      kind: 'html',
-      nodeId: 'visual_bqc5',
-      updatedAt: '2026-08-19T20:00:00Z',
-      revision: 9,
-    })
-    const older = art({
-      id: 'old',
-      name: 'a.html',
-      kind: 'html',
-      nodeId: 'react_ymx0',
-      updatedAt: '2026-08-19T10:00:00Z',
-      revision: 2,
-    })
-    const newer = art({
-      id: 'new',
-      name: 'brand-row-preview.html',
-      kind: 'html',
-      nodeId: 'react_ymx0',
-      updatedAt: '2026-08-19T12:00:00Z',
-      revision: 1,
-    })
-    const json = art({ id: 'j', name: 'research.json', kind: 'json', nodeId: 'react_ymx0' })
-    expect(latestOwnNodeHtmlName([upstream, older, newer, json], 'react_ymx0')).toBe('brand-row-preview.html')
-    expect(
-      resolveEffectivePreviewPin({
-        previewArtifact: '',
-        artifacts: [upstream, older, newer, json],
-        node: CLARIFY_NODE,
-        nodeId: 'react_ymx0',
-      }),
-    ).toBe('brand-row-preview.html')
-    expect(
-      resolveEffectivePreviewPin({
-        previewArtifact: 'research.json',
-        artifacts: [upstream, older, newer, json],
-        node: CLARIFY_NODE,
-        nodeId: 'react_ymx0',
-      }),
-    ).toBe('research.json')
-    expect(
-      resolveEffectivePreviewPin({
-        previewArtifact: '',
-        artifacts: [json],
-        node: CLARIFY_NODE,
-        nodeId: 'react_ymx0',
-      }),
-    ).toBe('')
-    expect(
-      resolveEffectivePreviewPin({
-        previewArtifact: '',
-        artifacts: [newer],
-        node: RESEARCH_NODE,
-        nodeId: 'research',
-      }),
-    ).toBe('')
-    expect(latestOwnNodeHtmlName([newer], '')).toBe('')
-  })
-
-  it('hides bookkeeping artifacts and keeps agent-written products on the workflow grid', () => {
-    const run = {
-      nodes: [
-        PAGE_NODE,
-        gnode('react_ymx0', '澄清', ASK_CAPS),
-        RESEARCH_NODE,
-        gnode('clarify', '需求', ASK_CAPS),
-        gnode('approve_7gl6', '需求澄清', CLARIFY_CAPS),
-        { id: 'human_gate_x1', type: 'human_gate', label: '门禁', position: { x: 0, y: 0 }, config: {} },
-      ],
-    } as unknown as Run
-    const research = art({ id: 'r', name: 'research.json', kind: 'json', nodeId: 'research' })
-    const requirement = art({
-      id: 'c',
-      name: 'clarified_requirement.json',
-      kind: 'json',
-      nodeId: 'clarify',
-    })
-    const page = art({ id: 'p', name: 'page.html', kind: 'html', nodeId: 'visual_bqc5' })
-    const approvePage = art({ id: 'ap', name: 'page.html', kind: 'html', nodeId: 'approve_7gl6' })
-    const hist = art({
-      id: 'historical-page:visual_bqc5:1',
-      name: 'page.html#iter-1',
-      kind: 'html',
-      nodeId: 'visual_bqc5',
-    })
-    const complete = art({ id: 'n', name: 'node_complete.json', kind: 'json', nodeId: 'visual_bqc5' })
-    const feedback = art({ id: 'f', name: 'feedback_index.json', kind: 'json', nodeId: 'react_ymx0' })
-    const feedbackRound = art({
-      id: 'fr',
-      name: 'feedback.clarify.approve_7gl6.i1.json',
-      kind: 'json',
-      nodeId: 'approve_7gl6',
-    })
-    const runError = art({ id: 're', name: 'run_error.json', kind: 'json', nodeId: 'approve_7gl6' })
-    const annotations = art({
-      id: 'pa',
-      name: 'preview_annotations.json',
-      kind: 'json',
-      nodeId: 'human_gate_x1',
-    })
-    const copy = art({ id: 'v', name: visualNodePageName('visual_bqc5'), kind: 'html', nodeId: 'visual_bqc5' })
-    const otherCopy = art({
-      id: 'vo',
-      name: visualNodePageName('visual_other'),
-      kind: 'html',
-      nodeId: 'visual_other',
-    })
-    const gateBody = art({ id: 'gm', name: 'human_gate_x1.md', kind: 'markdown', nodeId: 'human_gate_x1' })
-    const designMd = art({ id: 'dm', name: 'design.md', kind: 'markdown', nodeId: 'approve_7gl6' })
-    const demo = art({ id: 'd', name: 'brand-row-preview.html', kind: 'html', nodeId: 'react_ymx0' })
-    const screenshot = art({
-      id: 's',
-      name: 'screenshot-home.html',
-      kind: 'html',
-      nodeId: 'approve_7gl6',
-    })
-    const names = filterStageGridArtifacts(
-      [
-        research,
-        requirement,
-        page,
-        approvePage,
-        hist,
-        complete,
-        feedback,
-        feedbackRound,
-        runError,
-        annotations,
-        copy,
-        otherCopy,
-        gateBody,
-        designMd,
-        demo,
-        screenshot,
-      ],
-      run,
-    ).map((a) => a.name)
-    expect(names).toEqual([
-      'research.json',
-      'clarified_requirement.json',
-      'page.html',
-      'page.html',
-      'page.html#iter-1',
-      'design.md',
-      'brand-row-preview.html',
-      'screenshot-home.html',
-    ])
-    expect(isBookkeepingArtifact(complete, run)).toBe(true)
-    expect(isBookkeepingArtifact(feedbackRound, run)).toBe(true)
-    expect(isBookkeepingArtifact(runError, run)).toBe(true)
-    expect(isBookkeepingArtifact(annotations, run)).toBe(true)
-    expect(isBookkeepingArtifact(copy, run)).toBe(true)
-    expect(isBookkeepingArtifact(otherCopy, run)).toBe(true)
-    expect(isBookkeepingArtifact(gateBody, run)).toBe(true)
-    expect(isBookkeepingArtifact(designMd, run)).toBe(false)
-    expect(isBookkeepingArtifact(demo, run)).toBe(false)
-    expect(isBookkeepingArtifact(approvePage, run)).toBe(false)
-    expect(isBookkeepingArtifact(page)).toBe(false)
-    expect(
-      stageGridArtifactsWithPin(
-        [research, requirement, page, complete, feedback, copy, demo],
-        run,
-        'brand-row-preview.html',
-      ).map((a) => a.name),
-    ).toEqual(['research.json', 'clarified_requirement.json', 'page.html', 'brand-row-preview.html'])
-    expect(
-      stageGridArtifactsWithPin([research, requirement, page, demo], run, 'page.html').map((a) => a.name),
-    ).toEqual(['research.json', 'clarified_requirement.json', 'page.html', 'brand-row-preview.html'])
   })
 
   it('maps every reserved product to the shared friendly display-name keys', () => {
@@ -684,7 +332,7 @@ describe('reactArtifactPreview helpers', () => {
       ).toBeNull()
     })
 
-    it('treats an empty saved tab as the workflow grid', () => {
+    it('treats an empty saved tab as the artifact grid', () => {
       expect(
         restoreStageOpenState({ openNames: [], activeTab: '', novncOpen: false }, ['page.html']),
       ).toBeNull()

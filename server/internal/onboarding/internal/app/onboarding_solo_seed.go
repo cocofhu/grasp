@@ -19,9 +19,9 @@ func ensureOnboardingSolo(agentCatalog *agentcatalog.Service, loc onboardingLoca
 			Language:     string(loc.Language),
 			AcpBackend:   configuration.Backend,
 			ModelBinding: &modelrouting.Binding{Kind: modelrouting.BindingConfiguration, ConfigurationID: configuration.ID, ConfigurationIDs: append([]string(nil), ids...)},
-			Capabilities: &models.AgentCapabilities{Interaction: models.InteractionAuto, Tools: []string{
+			Capabilities: &models.AgentCapabilities{Tools: []string{
 				models.ToolAskQuestion, models.ToolAskForm, models.ToolSetArtifactPreview, models.ToolSetPreview,
-			}, Reads: []string{"*"}},
+				"read_artifact", "write_artifact", "list_artifacts", "upload_image_artifact", "get_history", "read_reference", "send_file", "upload_file_artifact", "send_artifact"}},
 			Files: []agentapi.AgentFile{{Path: "AGENTS.md", Content: loc.SoloAgentsMD}},
 			MCP:   soloDefaultMCP(),
 			Env:   map[string]string{},

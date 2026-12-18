@@ -285,3 +285,10 @@ func ConfigRoot() string {
 
 // RuntimeLabel is capabilities.agent.runtime for the given provider.
 func RuntimeLabel(n Name) string { return Get(n).Runtime() }
+
+// Lookup resolves an explicit managed chat provider. Unknown identities must
+// fail before the runtime creates a process or installs any configuration.
+func Lookup(n Name) (provider.Provider, bool) {
+	p, ok := registry[n]
+	return p, ok
+}

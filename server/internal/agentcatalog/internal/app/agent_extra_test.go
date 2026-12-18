@@ -17,7 +17,7 @@ func TestAgentServiceCRUD(t *testing.T) {
 		t.Fatal("exists false")
 	}
 
-	if err := s.Save(Agent{AcpBackend: clicatalog.BackendCursor, Name: "a1", MCP: DefaultPlatformMCP()}); err != nil {
+	if err := s.Save(Agent{AcpBackend: clicatalog.BackendCursor, Name: "a1", MCP: presetServersForTest()}); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.Save(Agent{AcpBackend: clicatalog.BackendCursor, Name: "a2"}); err != nil {
@@ -118,9 +118,7 @@ func TestSafeRel(t *testing.T) {
 	}
 }
 
-func TestDefaultPlatformMCP(t *testing.T) {
-	mcps := DefaultPlatformMCP()
-	if len(mcps) != 1 || mcps[0].Name != GraspToolMCP {
-		t.Fatalf("default mcp: %+v", mcps)
-	}
+func presetServersForTest() []MCPServer {
+	m, _ := MCPPresetServer(MCPPresetGraspTool)
+	return []MCPServer{m}
 }

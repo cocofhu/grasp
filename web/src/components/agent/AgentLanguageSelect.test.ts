@@ -22,15 +22,4 @@ describe('AgentLanguageSelect', () => {
     expect(w.emitted('update:modelValue')?.[0]).toEqual(['en'])
     w.unmount()
   })
-
-  it('maps follow each Agent to an empty workflow language', async () => {
-    const w = render({ modelValue: 'en', followAgents: true })
-    await w.get('[data-test="app-select-trigger"]').trigger('click')
-    expect(w.findAll('[role="option"]').map((o) => o.text())).toEqual([common.common.agentLanguage.followAgents, '中文', 'English'])
-    await w.get('[data-test="app-select-option-follow"]').trigger('click')
-    expect(w.emitted('update:modelValue')?.[0]).toEqual([''])
-    await w.setProps({ modelValue: '' })
-    expect(w.get('[data-test="app-select-trigger"]').text()).toContain(common.common.agentLanguage.followAgents)
-    w.unmount()
-  })
 })

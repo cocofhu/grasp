@@ -14,35 +14,35 @@ func TestM4PreviewRegistryAndIssues(t *testing.T) {
 	hn := newHarness(t)
 	stamp := time.Date(2025, time.January, 2, 12, 0, 0, 0, time.UTC)
 	const run = "m4-preview"
-	seedM4HTTPRows(t, hn, &models.Run{ExecutionVersion: models.RunExecutionSession, SessionFlow: &models.RunSessionFlow{Owner: "admin"}, ID: run, WorkflowID: "wf-preview", WorkflowName: "Preview fixture", Status: models.RunStatusRunning})
+	seedM4HTTPRows(t, hn, &models.SoloSession{ID: run, UserID: "admin"}, &models.SoloSession{ID: "other", UserID: "admin"})
 	preview := newPreviewFixture(hn.db, hn.h.Sbx.Manager())
 	hn.h.Preview = preview
 	hn.host.SetPreviewStore(preview)
 	contract := newM4HTTPContract(t, hn)
-	const node = "/api/runs/" + run + "/nodes/node"
+	const node = "/api/solo/sessions/" + run
 	const issues = node + "/preview-issues"
 	contract.request("preview_empty", http.MethodGet, node+"/preview", nil, http.StatusOK)
 	if err := preview.ReplacePreview(mcp.PreviewPort{
-		RunID: run, NodeID: "node", Port: 3000, Label: "Initial",
-		Host: "http://127.0.0.1:3000", ProxyURL: "/preview/m4-preview/node/3000/", Healthy: true, RegisteredAt: stamp,
+		RunID: run, NodeID: "solo", Port: 3000, Label: "Initial",
+		Host: "http://127.0.0.1:3000", ProxyURL: "/preview/m4-preview/solo/3000/", Healthy: true, RegisteredAt: stamp,
 	}); err != nil {
 		t.Fatal(err)
 	}
 	contract.request("preview_registered", http.MethodGet, node+"/preview", nil, http.StatusOK)
 	if err := preview.ReplacePreview(mcp.PreviewPort{
-		RunID: run, NodeID: "node", Port: 3001, Label: "Replacement",
-		Host: "http://127.0.0.1:3001", ProxyURL: "/preview/m4-preview/node/3001/", Healthy: false, RegisteredAt: stamp.Add(time.Minute),
+		RunID: run, NodeID: "solo", Port: 3001, Label: "Replacement",
+		Host: "http://127.0.0.1:3001", ProxyURL: "/preview/m4-preview/solo/3001/", Healthy: false, RegisteredAt: stamp.Add(time.Minute),
 	}); err != nil {
 		t.Fatal(err)
 	}
 	contract.request("preview_replaced", http.MethodGet, node+"/preview", nil, http.StatusOK)
-	if _, found := preview.GetPreviewPort(run, "node", 3000); found {
+	if _, found := preview.GetPreviewPort(run, "solo", 3000); found {
 		t.Fatal("replaced port remains registered")
 	}
 	contract.request("issues_empty", http.MethodGet, issues, nil, http.StatusOK)
 	contract.request("issue_empty", http.MethodPost, issues, map[string]string{"body": "   "}, http.StatusBadRequest)
 	contract.request("issue_bad_json", http.MethodPost, issues, "invalid object", http.StatusBadRequest)
-	contract.request("issue_run_missing", http.MethodPost, "/api/runs/missing/nodes/node/preview-issues", map[string]string{"body": "note"}, http.StatusNotFound)
+	contract.request("issue_run_missing", http.MethodPost, "/api/solo/sessions/missing/preview-issues", map[string]string{"body": "note"}, http.StatusNotFound)
 	var missingCount int64
 	if err := hn.db.Model(&models.PreviewIssue{}).Where("run_id = ?", "missing").Count(&missingCount).Error; err != nil || missingCount != 0 {
 		t.Fatalf("feedback rows for missing run = %d, err = %v", missingCount, err)
@@ -69,7 +69,7 @@ func TestM4PreviewRegistryAndIssues(t *testing.T) {
 	}
 	m4HTTPRequestTime(t, createdMap, "createdAt", row.CreatedAt, before, after)
 	createdMap["id"] = "<persisted-preview-issue-id>"
-	contract.request("issue_other_node_delete", http.MethodDelete, "/api/runs/"+run+"/nodes/other/preview-issues/"+id, nil, http.StatusOK)
+	contract.request("issue_other_node_delete", http.MethodDelete, "/api/solo/sessions/other/preview-issues/"+id, nil, http.StatusOK)
 	list := contract.request("issues_list", http.MethodGet, issues, nil, http.StatusOK).(map[string]any)
 	items, ok := list["issues"].([]any)
 	if !ok || len(items) != 1 {

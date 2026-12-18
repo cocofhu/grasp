@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Server coverage gate: core unit-testable packages
-# (identity/authcore and HTTP / agentcapabilities / config / crypto / textutil / logging / nodereg / models / workflowgraph / shutdown / router / mcp / chatsession).
-# Excludes handlers/services/engine/sandbox/runtime/database/browser/cmd
+# (identity/authcore and HTTP / agentcapabilities / config / crypto / textutil / logging / models / shutdown / router / mcp / chatsession).
+# Excludes handlers/services/sandbox/runtime/database/browser/cmd
 # (integration/IO surfaces covered via go test ./... and e2e subsets).
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -10,7 +10,6 @@ cd "$ROOT"
 COVER="$(mktemp)"; trap 'rm -f "$COVER"' EXIT
 PKGS=(
   ./internal/identity/httpapi
-  ./internal/identity/httpapi/apikey
   ./internal/identity/internal/authcore
   ./internal/agentcapabilities
   ./internal/config
@@ -18,9 +17,7 @@ PKGS=(
   ./internal/textutil
   ./internal/version
   ./internal/logging
-  ./internal/nodereg
   ./internal/models/...
-  ./internal/workflowgraph/models
   ./internal/shutdown
   ./internal/router
   ./internal/mcp/...

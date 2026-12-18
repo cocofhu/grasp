@@ -2,7 +2,7 @@
 
 ## Capability
 
-Register the declarations and actions exposed by the run-scoped grasp-tool
+Register the declarations and actions exposed by the session-scoped grasp-tool
 JSON-RPC server. The `mcp` module owns `mcp-tools` in `server/architecture.json`.
 
 ## Roles
@@ -11,22 +11,20 @@ JSON-RPC server. The `mcp` module owns `mcp-tools` in `server/architecture.json`
 | --- | --- | --- |
 | Definition | [`toolreg/api`](registry.go) | Provider and tool names, registration, localized declarations, and the action signature |
 | Provider | [`provider/artifact`](../provider/artifact/tools.go) | Text artifacts and the image upload operation used by the sandbox CLI |
-| Provider | [`provider/history`](../provider/history/tools.go) | Run history, conversation history, and pinned references |
+| Provider | [`provider/history`](../provider/history/tools.go) | Conversation history, and pinned references |
 | Provider | [`provider/interaction`](../provider/interaction/tools.go) | Clarification questions and forms |
-| Provider | [`provider/plan`](../provider/plan/tools.go) | Plan documents and status |
-| Provider | [`provider/structured`](../provider/structured/tools.go) | Structured workflow artifacts |
+| Provider | [`provider/proposal`](../provider/proposal/tools.go) | Request a workspace or a handoff for human review |
 | Provider | [`provider/preview`](../provider/preview/tools.go) | Preview registration |
-| Provider | [`provider/outcome`](../provider/outcome/tools.go) | Node completion |
 | Provider | [`provider/file`](../provider/file/tools.go) | File and artifact transfers |
 | Consumer | [`mcp`](../../rpc.go) | List visible tools, dispatch calls, and record the existing audit events |
 
 [`mcp/module.go`](../../module.go) binds the existing host actions and
-registers all ten providers when a host is constructed. Each provider supplies
+registers all six providers when a host is constructed. Each provider supplies
 the tool names, declaration factories and action bindings for its domain.
-The host applies the existing run, capability, language and connection
+The host applies the session, capability, language and connection
 rules in the existing list order. The bound operations enforce authorization
 and own their error responses. The CLI image upload can be called with an
-authorized run token and has no list declaration.
+authorized session token and has no list declaration.
 
 ## Contract tests
 
@@ -34,7 +32,7 @@ Each provider calls [`toolregtest.RunContractTests`](../toolregtest/contract.go)
 to validate both language declarations and verify that invoking a registered
 action forwards its scoped input and returns its result. The production
 registry test checks the same declaration contract for each registered
-provider and verifies the 40 listable and 41 callable tools. The JSON-RPC
+provider and verifies the 14 listable and 15 callable tools. The JSON-RPC
 snapshots also cover workflow and Solo listing, authorization, scope and
 error responses at the server entry point.
 

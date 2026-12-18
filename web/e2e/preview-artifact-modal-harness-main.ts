@@ -12,7 +12,6 @@ import ReactArtifactStage from '../src/components/run/ReactArtifactStage.vue'
 import type { Artifact } from '../src/lib/shared/types'
 import { api } from '../src/lib/api/api'
 import { resetStageOpenStateForTests } from '../src/lib/run/reactArtifactPreview'
-import { CLARIFY_CAPS } from '../src/test/capsFixtures'
 
 const params = new URLSearchParams(location.search)
 const mode = params.get('mode') || 'stage'
@@ -29,7 +28,7 @@ const research: Artifact = {
   kind: 'json',
   nodeId: 'approve_1',
   runId: 'run-1',
-  workflowName: '产物弹窗',
+
   sizeBytes: 120,
   createdAt: '2026-09-29T00:00:00Z',
   revision: 2,
@@ -43,7 +42,7 @@ const plan: Artifact = {
   kind: 'json',
   nodeId: 'approve_1',
   runId: 'run-1',
-  workflowName: '产物弹窗',
+
   sizeBytes: 80,
   createdAt: '2026-09-29T00:05:00Z',
   revision: 1,
@@ -87,7 +86,6 @@ async function mountStage() {
               artifacts: artifacts.value,
               runId: 'run-1',
               nodeId: 'approve_1',
-              node: { type: 'agent', caps: CLARIFY_CAPS },
               hideAppPreview: true,
               remoteKind: 'app',
               annotatable: false,

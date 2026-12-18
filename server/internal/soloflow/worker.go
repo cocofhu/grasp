@@ -24,21 +24,17 @@ const (
 
 // Turn is the persisted payload of one waiting Solo turn.
 type Turn struct {
-	ID                string
-	ClientMessageID   string `json:",omitempty"`
-	Text              string
-	Images            []models.PromptImage
-	Annotations       []models.ReactAnnotation  `json:",omitempty"`
-	PreviewShared     bool                      `json:",omitempty"`
-	Command           chatcmd.Command           `json:",omitzero"`
-	Workflow          *models.WorkflowTurnScope `json:",omitempty"`
-	Instruction       string                    `json:",omitempty"`
-	InstructionImages []models.PromptImage      `json:",omitempty"`
-	WorkflowCaps      *models.AgentCapabilities `json:",omitempty"`
-	WorkflowLang      lang.Tag                  `json:",omitempty"`
-	AllowCompletion   bool                      `json:",omitempty"`
-	// RecoveredAt marks a claimed workflow input that must attach without sending.
-	RecoveredAt time.Time `json:"-"`
+	// Keep a restored active operation identifiable even across a second
+	// restart while the worker is still taking the item out of the queue.
+	ResumeStartedAt time.Time `json:",omitzero"`
+	RequestDigest   string    `json:",omitempty"`
+	ID              string
+	ClientMessageID string `json:",omitempty"`
+	Text            string
+	Images          []models.PromptImage
+	Annotations     []models.ReactAnnotation `json:",omitempty"`
+	PreviewShared   bool                     `json:",omitempty"`
+	Command         chatcmd.Command          `json:",omitzero"`
 	// References were validated at send time; Solo anchors are pinned when
 	// the turn begins.
 	References []models.MessageReference `json:",omitempty"`
@@ -51,7 +47,7 @@ type Turn struct {
 // can take as is. Commands, references and preview picks are rendered and
 // recorded per turn, so they run as a turn of their own.
 func (q *Turn) joinsRunningTurn() bool {
-	return q.Command.Name == "" && q.Instruction == "" && len(q.InstructionImages) == 0 && len(q.References) == 0 && len(q.Annotations) == 0 && !q.PreviewShared
+	return q.Command.Name == "" && len(q.References) == 0 && len(q.Annotations) == 0 && !q.PreviewShared
 }
 
 // QueueHooks access the live chat and resident used by the original session.
@@ -62,8 +58,6 @@ type QueueHooks struct {
 	CancelTurn  func()
 	SteerTarget func() (sandboxID uint, running bool)
 	Backend     func() any
-	Workflow    *chatsession.WorkflowTurns
-	DeferSteer  func(sessionID, id string, recovery SteerRecovery)
 }
 
 // NewQueue builds the single FIFO and replay stream for a Solo session.
@@ -93,11 +87,6 @@ func NewQueue(id string, language lang.Tag, pending *chatsession.PendingStore, h
 			if !q.joinsRunningTurn() {
 				return chatsession.SteerRejected
 			}
-			if hooks.Workflow != nil {
-				return steerWorkflowTurn(ctx, hooks, id, active, q, func() chatsession.SteerResult {
-					return SteerSandboxTurn(ctx, hooks.Backend(), sid, q.Text, q.Images)
-				})
-			}
 			return steerSandboxTurn(ctx, hooks.Backend(), sid, q.Text, q.Images, func() bool {
 				marked := *q
 				marked.SteerTargetID = active.ID
@@ -105,8 +94,10 @@ func NewQueue(id string, language lang.Tag, pending *chatsession.PendingStore, h
 			})
 		},
 	}
-	if hooks.Workflow != nil {
-		bindWorkflowQueue(id, hooks.Workflow, &cfg)
-	}
 	return chatsession.New(cfg), stream
+}
+
+// ReceiptKey attaches the admission key only to direct user submissions.
+func (q *Turn) ReceiptKey() (string, string) {
+	return q.ClientMessageID, q.RequestDigest
 }

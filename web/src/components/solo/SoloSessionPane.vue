@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import ConversationActions from '@/components/folders/ConversationActions.vue'
+import { useDraftDelivery } from '@/lib/solo/useDraftDelivery'
 import ArtifactFileAttachments from '@/components/chat/ArtifactFileAttachments.vue'
 import ChatFileAttachment from '@/components/chat/ChatFileAttachment.vue'
 import ConversationToolbarWidgets from '@/components/chat/ConversationToolbarWidgets.vue'
@@ -56,15 +58,14 @@ import type { SoloResources } from '@/lib/api/apiTypes'
 import type { MessageReference } from '@/lib/api/apiTypes'
 import { formatBytes, relTime } from '@/lib/shared/format'
 
-import type { TurnGroup, TurnPresentation } from './turnPresentation'
 
-const props = defineProps<{ sessionId: string; embedded?: ReturnType<typeof soloEmbedClient>; presentation?: TurnPresentation }>()
+const props = defineProps<{ sessionId: string; embedded?: ReturnType<typeof soloEmbedClient> }>()
 const emit = defineEmits<{ back: []; ready: [] }>()
 const { t, te, locale } = useI18n()
 const router = useRouter()
 const store = useSoloSessions()
 const toast = useToast()
-const chat = useSoloChat(toRef(props, 'sessionId'), props.embedded, props.presentation ? () => props.presentation?.revision : undefined)
+const chat = useSoloChat(toRef(props, 'sessionId'), props.embedded)
 const { historyState, historySyncFailed } = chat
 const { session, turns, queued, displayQueued, busy, phase, link, loading, loadError, actionError, status, closed, stopped, canSend, sandboxPaused, sandboxWaking, currentModelId, currentReasoningEffort, currentServiceTier, modelChangePending, setCurrentModel, setCurrentReasoningEffort, setCurrentServiceTier, hasOlder, loadingOlder } = chat
 const steerable = computed(() => busy.value && chat.steerable.value)
@@ -270,16 +271,9 @@ const showStartup = computed(() => status.value === 'starting' && !!session.valu
 // --- transcript scroll ----------------------------------------------------
 watch(turns, () => scrollDown(), { deep: true })
 
-const turnGroups = computed<TurnGroup[]>(() =>
-  props.presentation?.groups(turns.value) ?? [{ id: 'chat', rows: turns.value }],
-)
-watch(() => props.presentation?.revision, (revision) => {
-  if (revision) void chat.refreshSession()
-})
-
 // --- message rail: one tick per user turn, previewing the last agent reply ----
 const messageRailItems = computed(() => {
-  const rows = turnGroups.value.flatMap(group => group.rows)
+  const rows = turns.value
   return rows.flatMap((turn, index) => {
     if (turn.role !== 'user') return []
     let preview = ''
@@ -287,7 +281,6 @@ const messageRailItems = computed(() => {
       const reply = rows[i]!
       if (reply.role !== 'agent') continue
       // A folded group can contain automated replies without a user bubble.
-      if (props.presentation && reply.turnId && 'u:' + reply.turnId !== turn.id) break
       const text = lastMessageText(reply.steps, reply.text)
       if (text.trim()) preview = text
     }
@@ -299,9 +292,6 @@ const messageRailItems = computed(() => {
 })
 function onMessageNavigate(id: string) {
   followBottom.value = false
-  if (!props.presentation?.expand) return
-  const group = turnGroups.value.find(group => group.collapsed && group.rows.some(row => row.id === id))
-  if (group) props.presentation.expand(group.id)
 }
 watch(
   () => props.sessionId,
@@ -311,10 +301,6 @@ watch(
     closeChatImagePreview()
     readingAnchor = undefined
     followBottom.value = true
-    failedDrafts.clear()
-    mention.clear()
-    attach.clearAttachments()
-    picks.value = []
     scrollDown(true)
   },
 )
@@ -359,40 +345,8 @@ function asideReferences(turn: { text?: string; references?: MessageReference[] 
 const picks = ref<ReactAnnotation[]>([])
 const canSubmit = computed(() => !!input.value.trim() || !!attach.attachments.value.length || !!mention.refs.value.length || !!picks.value.length)
 
-// An empty composer can also be the result of an edit or of a second send.
-// Only the revision cleared by this attempt belongs to its failure handler.
-let draftRevision = 0
-let restored: { id: string; revision: number } | undefined
-watch([() => props.sessionId, input, mention.refs, () => attach.attachments.value.slice(), () => picks.value.slice()], () => {
-  draftRevision++
-  restored = undefined
-}, { flush: 'sync' })
-
-function clearComposer() {
-  mention.clear()
-  attach.clearAttachments()
-  picks.value = []
-}
-
-// A failed send may belong to an older edit. Keep the original token positions,
-// attachments and preview picks until the user retrieves it or the server confirms it.
-type FailedDraft = { id: string; title: string; error: string; uncertain: boolean; restore?: () => void }
-const failedDrafts = shallowReactive(new Map<string, FailedDraft>())
-const composerOccupied = computed(() => !!input.value || canSubmit.value)
-
-function recoverDraft(id: string) {
-  const failure = failedDrafts.get(id)
-  if (!failure?.restore || composerOccupied.value) return
-  failure.restore()
-  failedDrafts.set(id, { ...failure, restore: undefined })
-  restored = { id, revision: draftRevision }
-  void nextTick(() => textareaComponent.value?.resize())
-}
-
-function confirmDraft(id: string) {
-  failedDrafts.delete(id)
-  if (restored?.id === id && restored.revision === draftRevision) clearComposer()
-}
+const delivery = useDraftDelivery(toRef(props, 'sessionId'), draft, picks, chat, !!embedded)
+const { failed: failedDrafts, occupied: composerOccupied, blocked: deliveryBlocked } = delivery
 
 function addPick(payload: AppPreviewPickPayload) {
   appendPreviewPick(picks.value, payload, 8)
@@ -400,33 +354,9 @@ function addPick(payload: AppPreviewPickPayload) {
 defineExpose({ addPick })
 
 async function send() {
-  const text = input.value.trim()
-  const images = attach.attachments.value.slice()
-  const refs = mention.refs.value
-  const selected = picks.value
-  if (!canSubmit.value || !canSend.value || selectionInvalid.value) return
-  if (attach.blockSendIfOversized(images)) return
-  const restoreText = mention.snapshot()
-  const restore = () => {
-    restoreText()
-    attach.attachments.value = images
-    picks.value = selected
-  }
-  for (const [id, failed] of failedDrafts) {
-    if (!failed.restore) failedDrafts.delete(id)
-  }
-  clearComposer()
+  if (!canSubmit.value || !canSend.value || selectionInvalid.value || deliveryBlocked.value) return
   followBottom.value = true
-  const revision = draftRevision
-  const ok = await chat.send(text, images, refs, selected, {
-    failed(id, error, uncertain) {
-      const title = text || images[0]?.name || refs[0]?.title || selected[0]?.label || t('pages.solo.chat.unsent')
-      failedDrafts.set(id, { id, title, error, uncertain, restore })
-      if (revision === draftRevision) recoverDraft(id)
-    },
-    confirmed: confirmDraft,
-  })
-  if (!ok && revision === draftRevision) restore()
+  await delivery.submit()
   scrollDown(true)
 }
 
@@ -524,13 +454,6 @@ async function doClose() {
   if (ok) confirmClose.value = false
 }
 
-async function pushThenStay() {
-  confirmClose.value = false
-  mention.clear()
-  await chat.send(t('pages.solo.close.pushPrompt'))
-  scrollDown(true)
-}
-
 async function doRestart() {
   restarting.value = true
   actionError.value = ''
@@ -622,12 +545,7 @@ const toolbar = computed<ConversationToolbarContext>(() => ({
   } : undefined,
 }))
 
-const composerWidgets = computed(() => resolveComposerWidgets({
-  surface: 'solo',
-  workspace: !embedded && repos.value.length && latestChangeTurn.value ? {
-    target: { kind: 'solo', id: props.sessionId, turnId: latestChangeTurn.value },
-  } : undefined,
-}))
+const composerWidgets = computed(() => resolveComposerWidgets({ surface: 'solo' }))
 
 function onLimitFreed() {
   limitOpen.value = false
@@ -698,6 +616,13 @@ function turnInterrupted(turn: { status?: string; error?: string; streaming: boo
       :panel-memory-key="`solo:${props.sessionId}`"
       class="solo-workspace min-h-0 min-w-0 flex-1"
     >
+      <template v-if="!embedded && session" #actions>
+        <ConversationActions :key="session.id" :session="session" :turns="turns"
+          :can-summarize="!!canSend && !selectionInvalid && !busy && !queued.length" :request-summary="chat.send"
+          @recover="text => { if (!input.includes(text)) input = [input, text].filter(Boolean).join('\n\n') }"
+          @close="confirmClose = true" @remove="confirmDelete = true"
+        />
+      </template>
       <template #stage>
         <ReactArtifactStage
           :artifacts="resources?.artifacts || []"
@@ -725,7 +650,6 @@ function turnInterrupted(turn: { status?: string; error?: string; streaming: boo
       <div class="relative flex min-h-0 flex-1 flex-col">
       <ChatMessageRail
         :items="messageRailItems"
-        :track-mounted-only="!!presentation?.expand"
         :scroller="scroller"
         :scope-key="`solo:${props.sessionId}`"
         :has-more="hasOlder"
@@ -787,9 +711,7 @@ function turnInterrupted(turn: { status?: string; error?: string; streaming: boo
             </div>
           </div>
 
-          <template v-for="group in turnGroups" :key="group.id">
-            <slot v-if="group.label" name="turn-group" :group="group" />
-            <template v-for="turn in (group.collapsed ? [] : group.rows)" :key="turn.id">
+            <template v-for="turn in turns" :key="turn.id">
             <ContextCommandNotice v-if="turn.contextCommand" :command="turn.contextCommand" />
             <div v-else-if="turn.role === 'system'" class="solo-system">
               <span>{{ turn.text }}</span>
@@ -881,7 +803,6 @@ function turnInterrupted(turn: { status?: string; error?: string; streaming: boo
               </div>
             </div>
             </template>
-          </template>
         </div>
       </div>
 
@@ -890,25 +811,29 @@ function turnInterrupted(turn: { status?: string; error?: string; streaming: boo
         <AppButton size="sm" @click="chat.retryHistory()">{{ t('common.buttons.retry') }}</AppButton>
       </div>
 
-      <div v-if="failedDrafts.size" class="chat-pane-composer max-h-32 shrink-0 overflow-y-auto pt-2">
+      <div v-if="delivery.sendError.value" class="chat-pane-composer shrink-0 pt-2">
+        <p class="chat-pane-column solo-error-text text-[12px] text-err" role="alert">{{ delivery.sendError.value }}</p>
+      </div>
+      <div v-if="failedDrafts.length" class="chat-pane-composer max-h-32 shrink-0 overflow-y-auto pt-2">
         <div class="chat-pane-column space-y-2">
-          <div v-for="failure in failedDrafts.values()" :key="failure.id" class="flex min-w-0 items-center gap-2" data-testid="solo-send-failure">
+          <div v-for="failure in failedDrafts" :key="failure.id" class="flex min-w-0 items-center gap-2" data-testid="solo-send-failure">
             <div class="min-w-0 flex-1">
-              <p class="truncate text-[12px] text-txt2" :title="failure.title">{{ failure.title }}</p>
+              <p class="truncate text-[12px] text-txt2" :title="delivery.title(failure.draft)">{{ delivery.title(failure.draft) }}</p>
               <p class="solo-error-text text-[12px] text-err" role="alert">
-                <span v-if="failure.uncertain">{{ t('pages.solo.chat.sendUnconfirmed') }} </span>
+                <span v-if="failure.unknown">{{ t('pages.solo.chat.sendUnconfirmed') }} </span>
                 <span>{{ failure.error }}</span>
               </p>
             </div>
+            <AppButton v-if="failure.unknown && !embedded" size="sm" variant="outline" :loading="delivery.checking.value.has(failure.id)" @click="delivery.check(failure.id)">{{ t('folders.check') }}</AppButton>
             <AppButton
-              v-if="failure.restore"
+              v-if="!failure.unknown || embedded"
               size="sm"
               variant="outline"
               data-testid="solo-recover-draft"
               :disabled="composerOccupied"
-              @click="recoverDraft(failure.id)"
+              @click="delivery.recover(failure.id)"
             >{{ t(composerOccupied ? 'pages.solo.chat.recoverWhenEmpty' : 'pages.solo.chat.recover') }}</AppButton>
-            <button type="button" class="shrink-0 p-2 text-txt3" :aria-label="t('common.buttons.close')" @click="failedDrafts.delete(failure.id)">
+            <button v-if="!failure.unknown || embedded" type="button" class="shrink-0 p-2 text-txt3" :aria-label="t('common.buttons.close')" @click="delivery.dismiss(failure.id)">
               <Icon name="close" :size="14" />
             </button>
           </div>
@@ -929,9 +854,6 @@ function turnInterrupted(turn: { status?: string; error?: string; streaming: boo
             @reorder="(from: number, to: number) => chat.reorderQueued(from, to)"
           >
             <template #row-extra="{ index }">
-              <span v-if="displayQueued[index]?.awaitingDispatch" class="shrink-0 text-[11px] text-txt3">
-                {{ t('pages.solo.chat.awaitingDispatch') }}
-              </span>
               <span v-if="displayQueued[index]?.references?.length" class="flex shrink-0 gap-1">
                 <ReferenceChip v-for="r in displayQueued[index]!.references" :key="r.target" :reference="r" :default-repo="defaultRepo" />
               </span>
@@ -982,7 +904,7 @@ function turnInterrupted(turn: { status?: string; error?: string; streaming: boo
             :draft="draft"
             :command-skills="session.skills || []"
             :picks="picks"
-            :placeholder="t('pages.solo.chat.placeholder', { agent: presentation?.agentLabel || session.agentName })"
+            :placeholder="t('pages.solo.chat.placeholder', { agent: session.agentName })"
             :scope="{ sessionId: props.sessionId }"
             :scoped-search="embedded?.searchSoloReferences"
             :disabled="!canSend"
@@ -1036,16 +958,15 @@ function turnInterrupted(turn: { status?: string; error?: string; streaming: boo
             </template>
             <template #actions>
               <ComposerPrimaryAction
-                v-if="busy || (!presentation && !embedded && queued.some(item => !item.local))"
+                v-if="busy || (!embedded && queued.some(item => !item.local))"
                 kind="stop"
                 :label="t('pages.solo.chat.stop')"
                 testid="solo-stop"
-                :disabled="!!presentation && !chat.canCancel.value"
                 @click="chat.cancel()"
               />
               <ComposerPrimaryAction
                 kind="send"
-                :disabled="!canSend || selectionInvalid || !canSubmit"
+                :disabled="!canSend || selectionInvalid || !canSubmit || deliveryBlocked"
                 :label="t('pages.solo.chat.send')"
                 testid="solo-send"
                 @click="send"
@@ -1081,20 +1002,6 @@ function turnInterrupted(turn: { status?: string; error?: string; streaming: boo
             <span>{{ t('pages.solo.close.body') }}</span>
           </div>
           <p v-if="busy">{{ t('pages.solo.close.busy') }}</p>
-          <button
-            v-if="repos.length && status === 'running'"
-            type="button"
-            class="solo-push-hint"
-            data-testid="solo-close-push"
-            @click="pushThenStay"
-          >
-            <Icon name="git" :size="15" class="shrink-0 text-accent" />
-            <span class="min-w-0 flex-1 text-left">
-              <span class="block font-medium text-txt">{{ t('pages.solo.close.pushFirst') }}</span>
-              <span class="block text-[11.5px] text-txt3">{{ t('pages.solo.close.pushFirstHint') }}</span>
-            </span>
-            <Icon name="chevron-right" :size="14" class="shrink-0 text-txt3" />
-          </button>
         </div>
         <template #footer>
           <AppButton variant="ghost" @click="confirmClose = false">{{ t('common.buttons.cancel') }}</AppButton>
@@ -1217,19 +1124,5 @@ function turnInterrupted(turn: { status?: string; error?: string; streaming: boo
   border: 1px dashed rgb(var(--c-line));
   border-radius: 12px;
   padding: 12px 14px;
-}
-.solo-push-hint {
-  display: flex;
-  width: 100%;
-  align-items: center;
-  gap: 10px;
-  border: 1px solid rgb(var(--c-line));
-  border-radius: 10px;
-  padding: 10px 12px;
-  transition: border-color 0.15s ease, background 0.15s ease;
-}
-.solo-push-hint:hover {
-  border-color: rgb(var(--c-accent) / 0.4);
-  background: rgb(var(--c-accent) / 0.05);
 }
 </style>

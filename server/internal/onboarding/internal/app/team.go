@@ -40,7 +40,7 @@ func NewTeamService(workspace workspaceapi.ProfileReader, skills *agentcatalog.S
 	}
 }
 
-// ListTemplates returns the built-in workflow Agent templates.
+// ListTemplates returns the built-in Agent templates.
 func (s *TeamService) ListTemplates() []agentapi.TeamRoleTemplate {
 	return agentcatalog.AllCreateTemplates()
 }
@@ -146,9 +146,7 @@ func (s *TeamService) normalizeRequest(req api.TeamBootstrapRequest) (normalized
 		return normalizedTeamReq{}, fmt.Errorf("%w: %v", api.ErrTeamValidation, err)
 	}
 	mcp := req.MCP
-	if len(mcp) == 0 {
-		mcp = agentcatalog.DefaultPlatformMCP()
-	}
+
 	env := map[string]string{}
 	for k, v := range req.Env {
 		k = strings.TrimSpace(k)
@@ -333,11 +331,9 @@ func (s *TeamService) CreateAgentFromTemplate(args CreateFromTemplateArgs) (agen
 	applyOnboardingAgentRegion(mergedEnv, string(backend), args.Region)
 	tmpl.Env = envauth.StripTemplateSecrets(mergedEnv)
 
-	// MCP: prefer request list when provided, else template
-	if len(args.MCP) > 0 {
+	// An explicitly empty selection disables all template servers.
+	if args.MCP != nil {
 		tmpl.MCP = args.MCP
-	} else if len(tmpl.MCP) == 0 {
-		tmpl.MCP = agentcatalog.DefaultPlatformMCP()
 	}
 
 	if err := s.Skills.Save(tmpl); err != nil {

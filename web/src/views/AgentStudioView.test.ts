@@ -562,7 +562,7 @@ describe('AgentStudio list context actions', () => {
     await openRowAction(wrapper, 'legacy', 'rename')
     expect(wrapper.get('[data-resource-key="legacy"]').attributes('aria-current')).toBe('true')
     expect(wrapper.text()).not.toContain('工作流引用不会自动更新')
-    expect(wrapper.text()).toContain('将同步更新目录，以及工作流中的 Agent 配置引用')
+    expect(wrapper.text()).toContain('同时更新助手目录')
     await wrapper.findAll('button').find((b) => b.text() === '取消')!.trigger('click')
     await flushPromises()
     expect(mocks.renameAgent).not.toHaveBeenCalled()
@@ -573,7 +573,7 @@ describe('AgentStudio list context actions', () => {
       { ...agent('public'), name: 'legacy' },
       { ...agent('public'), name: 'other' },
     ])
-    mocks.renameAgent.mockResolvedValueOnce({ ...agent('public'), name: 'other2', updatedWorkflowCount: 0 })
+    mocks.renameAgent.mockResolvedValueOnce({ ...agent('public'), name: 'other2' })
     const wrapper = await mountRenameStudio()
     await flushPromises()
     expect(wrapper.get('[data-resource-key="legacy"]').attributes('aria-current')).toBe('true')
@@ -590,11 +590,11 @@ describe('AgentStudio list context actions', () => {
     expect(wrapper.get('[data-testid="agent-switcher-trigger"]').text()).toBe('legacy')
   })
 
-  it('rename success toast shows workflow count when N>0 and omits count when N=0', async () => {
+  it('shows a confirmation after each successful rename', async () => {
     mocks.listAgents.mockResolvedValue([agent('public')])
     mocks.renameAgent
-      .mockResolvedValueOnce({ ...agent('public'), name: 'legacy2', updatedWorkflowCount: 3 })
-      .mockResolvedValueOnce({ ...agent('public'), name: 'legacy3', updatedWorkflowCount: 0 })
+      .mockResolvedValueOnce({ ...agent('public'), name: 'legacy2' })
+      .mockResolvedValueOnce({ ...agent('public'), name: 'legacy3' })
 
     const wrapper = await mountRenameStudio()
     await flushPromises()
@@ -610,7 +610,7 @@ describe('AgentStudio list context actions', () => {
     await wrapper.findAll('button').find((b) => b.text() === '确定')!.trigger('click')
     await flushPromises()
     expect(mocks.renameAgent).toHaveBeenCalledWith('legacy', 'legacy2')
-    expect(document.body.textContent || '').toContain('改名成功，已更新 3 个工作流')
+    expect(document.body.textContent || '').toContain('改名成功')
     expect(document.body.textContent || '').not.toContain('已更新 0 个工作流')
 
     await openRowAction(wrapper, 'legacy2', 'rename')

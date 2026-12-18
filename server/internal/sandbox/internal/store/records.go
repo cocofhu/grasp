@@ -55,34 +55,6 @@ func readResidents(q *gorm.DB) ([]sandboxrecord.Resident, error) {
 	return residents, err
 }
 
-func (s *Records) LatestForRun(runID string) (sandboxrecord.Resident, error) {
-	var row models.Sandbox
-	err := s.connection().Where("run_id = ? AND purpose = ?", runID, "run").Order("updated_at desc").First(&row).Error
-	return sandboxrecord.Resident(row), err
-}
-
-// RunNode selects the most recent record specific to the node. When none is
-// present, it looks for the run's shared sandbox.
-func (s *Records) RunNode(runID, nodeID string) (sandboxrecord.Resident, error) {
-	row, err := s.runNode(runID, nodeID)
-	return sandboxrecord.Resident(row), err
-}
-
-func (s *Records) runNode(runID, nodeID string) (models.Sandbox, error) {
-	var row models.Sandbox
-	err := s.connection().Where("run_id = ? AND node_id = ? AND purpose = ?", runID, nodeID, "run").
-		Order("updated_at desc").First(&row).Error
-	if err == nil || runID == "" {
-		return row, err
-	}
-	var shared models.Sandbox
-	if s.connection().Where("run_id = ? AND purpose = ? AND shared = ?", runID, "run", true).
-		Order("updated_at desc").First(&shared).Error != nil {
-		return row, err
-	}
-	return shared, nil
-}
-
 func (s *Records) IDByName(name string) uint {
 	var row models.Sandbox
 	if s.connection().Select("id").Where("name = ?", name).First(&row).Error != nil {

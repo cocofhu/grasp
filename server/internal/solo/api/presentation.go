@@ -14,6 +14,10 @@ import (
 
 // SessionRecord is the saved portion of a Solo session returned to clients.
 type SessionRecord struct {
+	WorkDir                string                   `json:"workDir"`
+	FolderID               string                   `json:"folderId"`
+	SpaceID                string                   `json:"spaceId"`
+	SourceSessionID        string                   `json:"sourceSessionId,omitempty"`
 	ID                     string                   `json:"id"`
 	UserID                 string                   `json:"userId"`
 	Title                  string                   `json:"title"`
@@ -46,7 +50,6 @@ type SessionView struct {
 
 	Busy                   bool                                 `json:"busy"`
 	Waiting                int                                  `json:"waiting"`
-	WorkflowPendingIDs     []string                             `json:"workflowPendingIds,omitzero"`
 	Sandbox                *SandboxView                         `json:"sandbox,omitempty"`
 	ArtifactRunID          string                               `json:"artifactRunId,omitempty"`
 	Capabilities           *agentcapabilities.AgentCapabilities `json:"capabilities,omitempty"`

@@ -20,20 +20,18 @@ type IssueImage struct {
 
 // Issue is a human-reported preview problem shown in the UI and review flow.
 type Issue struct {
-	ID           string                          `json:"id"`
-	RunID        string                          `json:"runId"`
-	NodeID       string                          `json:"nodeId"`
-	WorkflowID   string                          `json:"workflowId"`
-	WorkflowName string                          `json:"workflowName"`
-	Body         string                          `json:"body"`
-	Selector     string                          `json:"selector,omitempty"`
-	Port         int                             `json:"port,omitempty"`
-	Images       []IssueImage                    `json:"images,omitempty"`
-	Status       previewtypes.PreviewIssueStatus `json:"status"` // open | resolved
-	CreatedAt    time.Time                       `json:"createdAt"`
+	ID        string                          `json:"id"`
+	RunID     string                          `json:"runId"`
+	NodeID    string                          `json:"nodeId"`
+	Body      string                          `json:"body"`
+	Selector  string                          `json:"selector,omitempty"`
+	Port      int                             `json:"port,omitempty"`
+	Images    []IssueImage                    `json:"images,omitempty"`
+	Status    previewtypes.PreviewIssueStatus `json:"status"` // open | resolved
+	CreatedAt time.Time                       `json:"createdAt"`
 }
 
-// Feedback creates, reads and deletes preview issues for a run node.
+// Feedback creates, reads and deletes preview issues for a session.
 type Feedback interface {
 	Create(runID, nodeID, body, selector string, port int, images []IssueImage) (Issue, error)
 	ListByRunNode(runID, nodeID string) []Issue

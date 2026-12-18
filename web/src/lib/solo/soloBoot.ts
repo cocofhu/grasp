@@ -11,7 +11,7 @@
  *   agent      sandbox `running` (stamped after ACP connect) until the session
  *              itself turns `running`
  *
- * Steps match the workflow boot checklist (lib/run/bootRecord.ts).
+ * Steps match the sandbox boot checklist (lib/run/bootRecord.ts).
  */
 import { isContainerReady } from '@/lib/run/liveLogBootPhase'
 import type { SoloSession } from '@/lib/api/apiTypes'

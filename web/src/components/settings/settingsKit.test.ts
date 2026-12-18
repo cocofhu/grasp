@@ -5,7 +5,6 @@ import { describe, expect, it } from 'vitest'
 import SettingsPageHeader from './SettingsPageHeader.vue'
 import SettingsStatStrip from './SettingsStatStrip.vue'
 import SettingsSection from './SettingsSection.vue'
-import SettingsRow from './SettingsRow.vue'
 
 describe('SettingsPageHeader', () => {
   it('renders a static emblem icon, title, description and actions', () => {
@@ -77,7 +76,7 @@ describe('SettingsSection', () => {
   it('renders a card header with an optional static icon and count', () => {
     const wrapper = mount(SettingsSection, {
       props: { title: 'Packs', description: 'Open capabilities', icon: 'layers', count: '3 / 5' },
-      slots: { default: () => [h(SettingsRow, { label: 'A' }), h(SettingsRow, { label: 'B' })], footer: 'Read only' },
+      slots: { default: () => [h('span', { class: 'settings-row' }, 'A'), h('span', { class: 'settings-row' }, 'B')], footer: 'Read only' },
     })
     expect(wrapper.get('h2').text()).toBe('Packs')
     expect(wrapper.get('[data-testid="settings-section-count"]').text()).toBe('3 / 5')

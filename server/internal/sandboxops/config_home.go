@@ -2,7 +2,6 @@ package sandboxops
 
 import (
 	"github.com/cocofhu/grasp/internal/envauth"
-	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/runtime"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
@@ -29,9 +28,7 @@ type residentConfigHome struct {
 	Backend       modelrouting.Backend
 	WorkDir       string
 	SharedWorkDir string
-	Language      lang.Tag
 	MCP           []sandbox.MCPServerSpec
-	Workflow      bool
 	// Settings is the CodeBuddy settings.json overlay derived from the launch
 	// environment. A reconnect must pass the same overlay: the rebuilt tree
 	// replaces the live settings.json.
@@ -41,18 +38,13 @@ type residentConfigHome struct {
 func (h residentConfigHome) spec() sandbox.ConfigHomeSpec {
 	backend := runtime.NormalizeBackend(string(h.Backend))
 	return sandbox.ConfigHomeSpec{
-		BaseWorkDirSrc:   h.SharedWorkDir,
-		WorkDirSrc:       h.WorkDir,
-		Language:         h.Language,
-		IncludeGraspTool: HasGraspToolSpec(h.MCP),
-		// Solo and workflows share the resident but expose different tools.
-		OmitOutcomeRule:         !h.Workflow,
-		OmitWorkflowHistoryRule: !h.Workflow,
-		MCP:                     h.MCP,
-		OpenCode:                backend == modelrouting.BackendOpenCode,
-		Codex:                   backend == modelrouting.BackendCodex,
-		DeepSeekHarness:         backend == modelrouting.BackendDeepSeekHarness,
-		Settings:                h.Settings,
+		BaseWorkDirSrc:  h.SharedWorkDir,
+		WorkDirSrc:      h.WorkDir,
+		MCP:             h.MCP,
+		OpenCode:        backend == modelrouting.BackendOpenCode,
+		Codex:           backend == modelrouting.BackendCodex,
+		DeepSeekHarness: backend == modelrouting.BackendDeepSeekHarness,
+		Settings:        h.Settings,
 	}
 }
 

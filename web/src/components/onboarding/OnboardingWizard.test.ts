@@ -13,7 +13,6 @@ const mocks = vi.hoisted(() => ({
   listToolCapabilities: vi.fn(),
   listAgentTeamTemplates: vi.fn(),
   bootstrapOnboarding: vi.fn(),
-  getWorkflow: vi.fn(),
   openLaunch: vi.fn(),
   error: vi.fn(),
 }))
@@ -25,10 +24,8 @@ vi.mock('@/lib/api/api', () => ({
     listToolCapabilities: mocks.listToolCapabilities,
     listAgentTeamTemplates: mocks.listAgentTeamTemplates,
     bootstrapOnboarding: mocks.bootstrapOnboarding,
-    getWorkflow: mocks.getWorkflow,
   },
 }))
-vi.mock('@/lib/run/useWorkflowRunLaunch', () => ({ useWorkflowRunLaunch: () => ({ openLaunch: mocks.openLaunch }) }))
 vi.mock('@/lib/composables/useToast', () => ({
   useToast: () => ({ success: vi.fn(), error: mocks.error, warn: vi.fn(), show: vi.fn() }),
 }))
@@ -41,12 +38,6 @@ const ModelPicker = {
   props: ['modelValue'],
   emits: ['update:modelValue', 'validity'],
   template: '<div class="model-picker-stub" />',
-}
-const RepoPicker = {
-  name: 'RepoCredentialSelect',
-  props: ['modelValue', 'repoUrl', 'items', 'disabled'],
-  emits: ['update:modelValue'],
-  template: '<div class="repo-credential-stub" />',
 }
 const githubToken = { id: 'gh', name: 'GitHub', purpose: 'git', provider: 'github', type: 'git', secretKind: 'token', configured: true, enabled: true }
 const ResourcesPanel = {
@@ -86,8 +77,8 @@ async function mountWizard(props: Record<string, unknown> = {}) {
     history: createMemoryHistory(),
     routes: [
       { path: '/', component: { template: '<div />' } },
-      { path: '/workflows', component: { template: '<div />' } },
-      { path: '/workflows/:id/edit', component: { template: '<div />' } },
+      { path: '/dashboard', component: { template: '<div />' } },
+      { path: '/agents', component: { template: '<div />' } },
     ],
   })
   await router.push('/')
@@ -100,7 +91,6 @@ async function mountWizard(props: Record<string, unknown> = {}) {
         Icon: true,
         AppButton: { props: { disabled: Boolean }, template: '<button type="button" :disabled="disabled" v-bind="$attrs"><slot /></button>' },
         ModelBindingEditor: ModelPicker,
-        RepoCredentialSelect: RepoPicker,
         WorkspaceCredentialsPanel: ResourcesPanel,
       },
     },
@@ -121,25 +111,10 @@ async function chooseModel(w: Wrapper, id = 'model-main', valid = true) {
   w.findComponent(ModelPicker).vm.$emit('validity', valid)
   await flushPromises()
 }
-async function identity(w: Wrapper) {
-  await w.get('[data-testid="onboarding-git-user-name"]').setValue('Ada Lovelace')
-  await w.get('[data-testid="onboarding-git-user-email"]').setValue('ada@example.com')
-}
-async function toGitCredentials(w: Wrapper) {
+async function toTeam(w: Wrapper) {
   await next(w)
   await next(w)
   await chooseModel(w)
-  await next(w)
-  expect(activeStep(w)).toBe('onboarding-rail-gitCredentials')
-}
-async function toGit(w: Wrapper) {
-  await toGitCredentials(w)
-  await next(w)
-  expect(activeStep(w)).toBe('onboarding-rail-git')
-}
-async function toTeam(w: Wrapper) {
-  await toGit(w)
-  await identity(w)
   await next(w)
   expect(activeStep(w)).toBe('onboarding-rail-team')
 }
@@ -178,10 +153,7 @@ beforeEach(async () => {
   mocks.bootstrapOnboarding.mockResolvedValue({
     agentIds: ['需求澄清', '实现', '测试评审', '交付'],
     soloAgentId: 'Solo',
-    workflowId: 'wf-1',
-    published: true,
   })
-  mocks.getWorkflow.mockImplementation(async (id: string) => ({ id, name: '默认工作流' }))
 })
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -190,7 +162,7 @@ describe('OnboardingWizard', () => {
   it('shows credentials before model configuration in one outer onboarding dialog', async () => {
     const w = await mountWizard()
     expect(activeStep(w)).toBe('onboarding-rail-prefs')
-    for (const id of ['prefs', 'credentials', 'model', 'gitCredentials', 'git', 'team', 'workflow', 'done'])
+    for (const id of ['prefs', 'credentials', 'model', 'team', 'summary', 'done'])
       expect(w.find(`[data-testid="onboarding-rail-${id}"]`).exists()).toBe(true)
     expect(w.find('[data-testid="onboarding-rail-key"]').exists()).toBe(false)
     expect(w.findAll('[role="dialog"]')).toHaveLength(1)
@@ -226,7 +198,7 @@ describe('OnboardingWizard', () => {
     modelPanel.vm.$emit('modelSaved', modelRows[0])
     await flushPromises()
     expect((w.vm as any).draft.modelConfigurationId).toBe('model-main')
-    expect(activeStep(w)).toBe('onboarding-rail-gitCredentials')
+    expect(activeStep(w)).toBe('onboarding-rail-team')
     w.unmount()
   })
   it.each([
@@ -257,27 +229,7 @@ describe('OnboardingWizard', () => {
     expect(w.get('[data-testid="onboarding-prev"]').attributes('disabled')).toBeUndefined()
     w.unmount()
   })
-  it('adds Git credentials on their own step before the repository and author', async () => {
-    const w = await mountWizard()
-    await toGitCredentials(w)
-    const panel = w.getComponent(ResourcesPanel)
-    expect(panel.props()).toMatchObject({ inline: true, scope: 'git', view: 'credentials' })
-    expect(w.findAll('[role="dialog"]')).toHaveLength(1)
-    expect(w.findComponent(RepoPicker).exists()).toBe(false)
-    const credential = { id: 'new-git', purpose: 'git', provider: 'github', type: 'git', secretKind: 'token', configured: true, enabled: true }
-    panel.vm.$emit('credentialSaved', credential)
-    await flushPromises()
-    expect((w.vm as any).draft.repoCredentialId).toBe('new-git')
-    await next(w)
-    expect(activeStep(w)).toBe('onboarding-rail-git')
-    expect(w.findComponent(ResourcesPanel).exists()).toBe(false)
-    expect(w.getComponent(RepoPicker).props('modelValue')).toBe('new-git')
-    await w.get('[data-testid="onboarding-prev"]').trigger('click')
-    await flushPromises()
-    expect((w.vm as any).draft.repoCredentialId).toBe('new-git')
-    w.unmount()
-  })
-  it('blocks missing or invalid model configuration before Git', async () => {
+  it('blocks missing or invalid model configuration before the team step', async () => {
     const w = await mountWizard()
     await next(w)
     await next(w)
@@ -288,103 +240,12 @@ describe('OnboardingWizard', () => {
     expect(activeStep(w)).toBe('onboarding-rail-model')
     await chooseModel(w)
     await next(w)
-    expect(activeStep(w)).toBe('onboarding-rail-gitCredentials')
-    w.unmount()
-  })
-  it('checks the commit identity and credential only when cloning a repository', async () => {
-    mocks.listCredentials.mockResolvedValue({ items: [{ id: 'model-key', purpose: 'model_api', configured: true }, githubToken] })
-    const w = await mountWizard()
-    await toGit(w)
-    const vm = w.vm as any
-    vm.draft.commitEmail = 'not-an-email'
-    vm.draft.repoCredentialId = 'gh'
-    await next(w)
     expect(activeStep(w)).toBe('onboarding-rail-team')
-    await w.get('[data-testid="onboarding-prev"]').trigger('click')
-    await flushPromises()
-    await w.get('[data-testid="onboarding-repo-url"]').setValue('https://github.com/team/repo.git')
-    await next(w)
-    expect(activeStep(w)).toBe('onboarding-rail-git')
-    expect(mocks.error).toHaveBeenCalledWith('pages.onboarding.toastBadGitUser')
-    await identity(w)
-    await w.get('[data-testid="onboarding-repo-url"]').setValue('git@github.com:team/repo.git')
-    await next(w)
-    expect(activeStep(w)).toBe('onboarding-rail-git')
-    expect(mocks.error).toHaveBeenLastCalledWith('pages.onboarding.gitCredentials.invalid')
-    await w.get('[data-testid="onboarding-repo-url"]').setValue('https://github.com/team/repo.git')
-    await next(w)
-    expect(activeStep(w)).toBe('onboarding-rail-team')
-    w.unmount()
-  })
-  it.each(['configuration', 'credential', 'connection'])(
-    'returns to model selection when the selected %s becomes unavailable in the resource manager',
-    async (resource) => {
-      const w = await mountWizard()
-      await toGitCredentials(w)
-      if (resource === 'configuration')
-        mocks.listModelConfigurations.mockResolvedValue({
-          items: modelRows.map((model) => ({ ...model, state: 'disabled' })),
-        })
-      if (resource === 'credential')
-        mocks.listCredentials.mockResolvedValue({
-          items: [{ id: 'model-key', purpose: 'model_api', configured: true, enabled: false }],
-        })
-      if (resource === 'connection') mocks.listModelConnections.mockResolvedValue({ items: [] })
-      const vm = w.vm as any
-      const refreshing = vm.refreshResources()
-      expect(vm.modelValid).toBe(false)
-      await refreshing
-      await flushPromises()
-      expect(activeStep(w)).toBe('onboarding-rail-model')
-      expect(vm.draft.modelConfigurationId).toBe('model-main')
-      expect(vm.modelValid).toBe(false)
-      await next(w)
-      expect(activeStep(w)).toBe('onboarding-rail-model')
-      expect(mocks.bootstrapOnboarding).not.toHaveBeenCalled()
-      w.unmount()
-    },
-  )
-  it('keeps a healthy platform configuration and current Git inputs after resource management', async () => {
-    mocks.listModelConfigurations.mockResolvedValue({
-      items: [
-        {
-          ...modelRows[0],
-          backend: 'cursor',
-          binding: { kind: 'platform', credentialId: 'cursor-key' },
-        },
-      ],
-    })
-    mocks.listCredentials.mockResolvedValue({
-      items: [{ id: 'cursor-key', purpose: 'tool_auth', toolId: 'cursor', configured: true }],
-    })
-    const w = await mountWizard()
-    await toGit(w)
-    await identity(w)
-    expect(mocks.listCredentials).toHaveBeenCalledTimes(1)
-    await w.get('[data-testid="onboarding-repo-url"]').setValue('https://github.com/team/repo.git')
-    await w.get('[data-testid="onboarding-prev"]').trigger('click')
-    await flushPromises()
-    const vm = w.vm as any
-    await vm.refreshResources()
-    await flushPromises()
-    expect(activeStep(w)).toBe('onboarding-rail-gitCredentials')
-    expect(vm.modelValid).toBe(true)
-    expect(vm.draft.modelConfigurationId).toBe('model-main')
-    expect(vm.draft.repoUrl).toBe('https://github.com/team/repo.git')
-    expect(vm.draft.commitName).toBe('Ada Lovelace')
-    expect(mocks.listCredentials).toHaveBeenCalledTimes(2)
-    expect(mocks.listModelConnections).toHaveBeenCalledTimes(2)
-    expect(mocks.listToolCapabilities).toHaveBeenCalledTimes(2)
-    await next(w)
-    await next(w)
-    await next(w)
-    await next(w)
-    expect(mocks.bootstrapOnboarding.mock.calls[0][0].modelConfigurationId).toBe('model-main')
     w.unmount()
   })
   it('blocks a previously valid model when resource refresh fails', async () => {
     const w = await mountWizard()
-    await toGitCredentials(w)
+    await toTeam(w)
     mocks.listCredentials.mockRejectedValueOnce(new Error('offline'))
     const vm = w.vm as any
     await vm.refreshResources()
@@ -396,29 +257,19 @@ describe('OnboardingWizard', () => {
     expect(mocks.bootstrapOnboarding).not.toHaveBeenCalled()
     w.unmount()
   })
-  it('submits configuration and the repository credential reference without inline secrets', async () => {
+  it('submits configuration without a repository without inline secrets', async () => {
     mocks.listCredentials.mockResolvedValue({ items: [{ id: 'model-key', purpose: 'model_api', configured: true }, githubToken] })
     const w = await mountWizard()
-    await toGit(w)
-    await identity(w)
-    await w.get('[data-testid="onboarding-repo-url"]').setValue('https://github.com/team/repo.git')
-    await w.get('[data-testid="onboarding-repo-branch"]').setValue('main')
-    w.getComponent(RepoPicker).vm.$emit('update:modelValue', 'gh')
-    await next(w)
+    await toTeam(w)
     await next(w)
     await next(w)
     const body = mocks.bootstrapOnboarding.mock.calls[0][0]
     expect(body).toMatchObject({
       modelConfigurationId: 'model-main',
-      repoUrl: 'https://github.com/team/repo.git',
-      repoBranch: 'main',
-      repoCredentialId: 'gh',
-      commitName: 'Ada Lovelace',
-      commitEmail: 'ada@example.com',
     })
     for (const field of [
       'apiKey',
-      'githubToken',
+      'repoUrl','repoBranch','repoCredentialId','commitEmail','commitName','githubToken',
       'gitlabToken',
       'acpBackend',
       'cliModel',
@@ -432,22 +283,6 @@ describe('OnboardingWizard', () => {
     expect(w.emitted('completed')).toHaveLength(1)
     w.unmount()
   })
-  it('skipping Git drops the repository with its credential and identity', async () => {
-    const w = await mountWizard()
-    await toGit(w)
-    await identity(w)
-    await w.get('[data-testid="onboarding-repo-url"]').setValue('https://github.com/team/repo.git')
-    ;(w.vm as any).draft.repoCredentialId = 'gh'
-    await w.get('[data-testid="onboarding-git-skip"]').trigger('click')
-    await next(w)
-    expect(activeStep(w)).toBe('onboarding-rail-team')
-    await next(w)
-    await next(w)
-    const body = mocks.bootstrapOnboarding.mock.calls[0][0]
-    for (const field of ['repoUrl', 'repoCredentialId', 'commitName', 'commitEmail', 'gitBindings'])
-      expect(body).not.toHaveProperty(field)
-    w.unmount()
-  })
   it('keeps canonical names read-only and sends every role with its model', async () => {
     const w = await mountWizard()
     await toTeam(w)
@@ -458,7 +293,7 @@ describe('OnboardingWizard', () => {
     await w.get('[data-testid="onboarding-team-model-implement"] [data-test="app-select-trigger"]').trigger('click')
     await w.get('[data-test="app-select-option-model-review"]').trigger('click')
     await next(w)
-    expect(w.find('[data-testid="onboarding-preview-node-test_review"]').exists()).toBe(true)
+    expect(w.find('[data-testid="onboarding-review-agents"]').exists()).toBe(true)
     await next(w)
     expect(mocks.bootstrapOnboarding.mock.calls[0][0].agents).toEqual([
       { templateId: 'clarify', name: '需求澄清' },
@@ -485,14 +320,10 @@ describe('OnboardingWizard', () => {
     await w.get('[data-test="app-select-option-model-main"]').trigger('click')
     expect(implement()?.modelConfigurationId).toBe('')
     expect(trigger().text()).toContain('Main model')
-    for (let step = 0; step < 3; step++) {
       await w.get('[data-testid="onboarding-prev"]').trigger('click')
       await flushPromises()
-    }
     expect(activeStep(w)).toBe('onboarding-rail-model')
     await chooseModel(w, 'model-review')
-    await next(w)
-    await next(w)
     await next(w)
     expect(activeStep(w)).toBe('onboarding-rail-team')
     expect(implement()?.modelConfigurationId).toBe('')
@@ -504,7 +335,7 @@ describe('OnboardingWizard', () => {
     expect(mocks.bootstrapOnboarding.mock.calls[0][0].modelConfigurationId).toBe('model-review')
     w.unmount()
   })
-  it('creates an empty Solo separately from the four workflow roles', async () => {
+  it('creates an empty Solo separately from the four roles', async () => {
     const w = await mountWizard()
     await toTeam(w)
     expect(w.get('[data-testid="onboarding-solo-agent"]').text()).toContain('Solo')
@@ -519,13 +350,13 @@ describe('OnboardingWizard', () => {
     expect(agents.text()).toContain('Solo')
     expect(agents.text()).toContain('pages.onboarding.solo.emptyShort')
     expect(w.find('[data-testid="onboarding-success-solo-language"]').exists()).toBe(false)
-    expect(agents.findAll('li')).toHaveLength(6)
+    expect(agents.findAll('li')).toHaveLength(5)
     expect(w.emitted('completed')?.[0]?.[0]).toMatchObject({ soloAgentId: 'Solo', agentIds: ['需求澄清', '实现', '测试评审', '交付'] })
     w.unmount()
   })
   it('explains how to change the language of a customized Solo after onboarding', async () => {
     mocks.bootstrapOnboarding.mockResolvedValueOnce({
-      agentIds: [], workflowId: 'wf-1', published: true, soloAgentId: 'Solo', soloLanguageKept: true,
+      agentIds: [], soloAgentId: 'Solo', soloLanguageKept: true,
     })
     const w = await mountWizard()
     await complete(w)
@@ -539,7 +370,7 @@ describe('OnboardingWizard', () => {
     expect(name.attributes('readonly')).toBeDefined()
     expect((name.element as HTMLInputElement).value).toBe('测试评审')
     await next(w)
-    expect(activeStep(w)).toBe('onboarding-rail-workflow')
+    expect(activeStep(w)).toBe('onboarding-rail-summary')
     expect(w.find('[data-testid="onboarding-team-name-error-test_review"]').exists()).toBe(false)
     w.unmount()
   })
@@ -551,7 +382,7 @@ describe('OnboardingWizard', () => {
     for (const id of ['clarify', 'implement', 'test_review', 'deliver'])
       expect(w.find(`[data-testid="onboarding-team-card-${id}"]`).exists()).toBe(true)
     await next(w)
-    expect(activeStep(w)).toBe('onboarding-rail-workflow')
+    expect(activeStep(w)).toBe('onboarding-rail-summary')
     w.unmount()
   })
   it('surfaces bootstrap failures and does not emit completion', async () => {
@@ -565,17 +396,15 @@ describe('OnboardingWizard', () => {
     expect(w.find('[data-testid="onboarding-success"]').exists()).toBe(false)
     w.unmount()
   })
-  it('opens the created workflow launcher and editor from success', async () => {
+  it('opens the dashboard and agent studio from success', async () => {
     const w = await mountWizard()
     await complete(w)
-    await w.get('[data-testid="onboarding-run-once"]').trigger('click')
+    await w.get('[data-testid="onboarding-start-chat"]').trigger('click')
     await flushPromises()
-    expect(mocks.getWorkflow).toHaveBeenCalledWith('wf-1')
-    expect(mocks.openLaunch).toHaveBeenCalledWith({ id: 'wf-1', name: '默认工作流' })
     expect(w.emitted('close')).toHaveLength(1)
-    await w.get('[data-testid="onboarding-edit-workflow"]').trigger('click')
+    await w.get('[data-testid="onboarding-edit-agents"]').trigger('click')
     await flushPromises()
-    expect(w.router.currentRoute.value.path).toBe('/workflows/wf-1/edit')
+    expect(w.router.currentRoute.value.path).toBe('/agents')
     w.unmount()
   })
   it('closing or later stops automatic re-opening in this browser', async () => {

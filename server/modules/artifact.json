@@ -10,12 +10,9 @@
   ],
   "routes": [
     "/api/artifacts",
-    "/api/runs/:id/artifacts",
-    "/api/runs/:id/nodes/:nodeId/artifacts",
+    "/api/solo/sessions/:id/artifacts",
     "/embed-api/solo/:runId/artifacts",
-    "/mcp/runs/:runId/references/:refId",
-    "/v1/artifacts/:id/download",
-    "/v1/runs/:id/artifacts"
+    "/mcp/sessions/:sessionId/references/:refId"
   ],
   "tables": [
     "Artifact",

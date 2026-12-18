@@ -22,7 +22,7 @@ func (h *Host) toolSetPreview(runID, token string, args map[string]any) (string,
 		return h.text(runID, prompts.McpPreviewPortOrURL, nil), true
 	}
 	label := asString(args["label"])
-	nodeID, _ := h.previewNode(runID)
+	nodeID := h.ActiveNode(runID)
 	if hasURL {
 		display, err := h.setPreviewURL(runID, nodeID, urlRaw, label)
 		if err != nil {
@@ -56,29 +56,16 @@ func (h *Host) toolSetArtifactPreview(runID, token string, args map[string]any) 
 	if _, ok := h.store.Get(runID, aname); !ok {
 		return h.text(runID, prompts.McpArtifactPreviewMissing, prompts.Args{"Name": aname}), true
 	}
-	nodeID, solo := h.previewNode(runID)
+	nodeID := h.ActiveNode(runID)
 	h.mu.RLock()
 	hook := h.artifactPreview
-	if solo {
-		hook = h.soloArtifactPreview
-	}
 	h.mu.RUnlock()
 	if hook != nil {
 		if err := hook(runID, nodeID, aname); err != nil {
 			return "set_artifact_preview failed: " + h.message(runID, err), true
 		}
-	} else if solo {
+	} else {
 		return h.text(runID, prompts.McpArtifactPreviewSoloUnavailable, nil), true
 	}
 	return h.text(runID, prompts.McpArtifactPreviewOk, prompts.Args{"Name": aname}), false
-}
-
-func (h *Host) previewNode(runID string) (string, bool) {
-	h.mu.RLock()
-	workflow := h.workflowPreview
-	h.mu.RUnlock()
-	if workflow != nil && workflow(runID) {
-		return models.SoloNodeID, true
-	}
-	return h.ActiveNode(runID), strings.HasPrefix(runID, models.SoloArtifactRunPrefix)
 }

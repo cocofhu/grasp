@@ -14,19 +14,6 @@ import ReactArtifactStage from './ReactArtifactStage.vue'
 import Icon from '@/components/ui/Icon.vue'
 import { api } from '@/lib/api/api'
 import { stageLinksFor } from '@/lib/run/stageLinks'
-import type { AgentCapabilities } from '@/lib/api/apiTypes'
-import { ASK_CAPS, CLARIFY_CAPS, IMPLEMENT_CAPS, PREVIEW_REVIEW_CAPS, writesCaps } from '@/test/capsFixtures'
-
-function gn(id: string, label: string, caps: AgentCapabilities) {
-  return { id, type: 'agent' as const, label, position: { x: 0, y: 0 }, config: {}, caps }
-}
-
-const CLARIFY_NODE = { type: 'agent' as const, caps: CLARIFY_CAPS }
-const ASK_NODE = { type: 'agent' as const, caps: ASK_CAPS }
-const PAGE_NODE = { type: 'agent' as const, caps: writesCaps('page') }
-const RESEARCH_NODE = { type: 'agent' as const, caps: writesCaps('research') }
-const IMPLEMENT_NODE = { type: 'agent' as const, caps: IMPLEMENT_CAPS }
-const PREVIEW_NODE = { type: 'agent' as const, caps: PREVIEW_REVIEW_CAPS }
 
 const { mockAddClarifyAnnotation } = vi.hoisted(() => ({
   mockAddClarifyAnnotation: vi.fn(() => 'added'),
@@ -40,14 +27,12 @@ vi.mock('@/lib/api/api', () => ({
       kind: 'html',
       nodeId: 'react',
       runId: 'run-1',
-      workflowName: 'wf',
       sizeBytes: 18,
       createdAt: '2026-08-01T00:00:00Z',
       content: '<html>thumb</html>',
     })),
-    getRunNodeSandbox: vi.fn(async () => ({ id: 42 })),
     nodePreview: vi.fn(async () => ({ preview: null })),
-    nodeSandboxLog: vi.fn(async () => ({ content: 'stdout line', live: true, found: true })),
+    sandboxLog: vi.fn(async () => ({ content: 'stdout line', live: true, found: true })),
     sandboxIdeUrl: (id: number) => `about:blank#ide-${id}`,
     sandboxTerminalWsUrl: (id: number) => `ws://test.local/sandboxes/${id}/terminal`,
     artifactVersions: vi.fn(async () => []),
@@ -113,7 +98,6 @@ function art(partial: Partial<Artifact> & Pick<Artifact, 'id' | 'name'>): Artifa
     kind: 'json',
     nodeId: 'react',
     runId: 'run-1',
-    workflowName: 'wf',
     sizeBytes: 12,
     createdAt: '2026-08-01T00:00:00Z',
     revision: 1,
@@ -168,8 +152,7 @@ describe('ReactArtifactStage', () => {
       content: '<p>old</p>',
     })
     vi.mocked(api.nodePreview).mockResolvedValue({ preview: null })
-    vi.mocked(api.getRunNodeSandbox).mockResolvedValue({ id: 42 } as never)
-    vi.mocked(api.nodeSandboxLog).mockResolvedValue({ content: 'stdout line', live: true, found: true })
+    vi.mocked(api.sandboxLog).mockResolvedValue({ content: 'stdout line', live: true, found: true })
   })
   afterEach(() => {
     resetStageOpenStateForTests(':run-')
@@ -396,7 +379,7 @@ describe('ReactArtifactStage', () => {
     })
     await flushPromises()
     expect(wrapper.get('[data-testid="react-artifact-tabs"]').isVisible()).toBe(true)
-    expect(wrapper.get('[data-testid="react-artifact-tab-grid"]').text()).toContain('工作流产物')
+    expect(wrapper.get('[data-testid="react-artifact-tab-grid"]').text()).toContain('产物')
     expect(wrapper.get('[data-testid="react-artifact-tab-page.html"]').attributes('aria-selected')).toBe('true')
     wrapper.unmount()
   })
@@ -493,6 +476,7 @@ describe('ReactArtifactStage', () => {
   it('opens a browser tab from the workflow card without replacing artifact tabs', async () => {
     const wrapper = mount(ReactArtifactStage, {
       props: {
+        sandbox: { id: 42 },
         artifacts: [art({ id: 'a1', name: 'research.json', kind: 'json' })],
         runId: 'run-1',
         nodeId: 'clarify',
@@ -519,6 +503,7 @@ describe('ReactArtifactStage', () => {
   it('keeps four fixed cards on an empty grid and opens the container log once', async () => {
     const wrapper = mount(ReactArtifactStage, {
       props: {
+        sandbox: { id: 42 }, sandboxLogId: 42,
         artifacts: [],
         runId: 'run-fixed-empty',
         nodeId: 'clarify',
@@ -529,8 +514,8 @@ describe('ReactArtifactStage', () => {
     await flushPromises()
     expect(wrapper.find('[data-testid="react-artifact-grid-empty"]').exists()).toBe(false)
     const hint = wrapper.get('[data-testid="react-artifact-grid-empty-hint"]')
-    expect(hint.text()).toContain('工作流产物')
-    expect(hint.text()).toContain('本次运行还没有产物')
+    expect(hint.text()).toContain('产物')
+    expect(hint.text()).toContain('本次会话还没有产物')
     expect(wrapper.text()).not.toContain('远程桌面')
     expect(wrapper.find('[data-testid="react-artifact-card-app"]').exists()).toBe(false)
     const titles = ['ide', 'terminal', 'browser', 'log'].map((id) =>
@@ -579,7 +564,7 @@ describe('ReactArtifactStage', () => {
       global: { plugins: [i18n()], stubs },
     })
     await flushPromises()
-    expect(wrapper.get('[data-testid="react-artifact-grid-empty"]').text()).toContain('本次运行还没有产物')
+    expect(wrapper.get('[data-testid="react-artifact-grid-empty"]').text()).toContain('本次会话还没有产物')
     expect(wrapper.find('[data-testid="react-artifact-grid-empty-hint"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="react-artifact-kind-badge"]').exists()).toBe(false)
     wrapper.unmount()
@@ -617,7 +602,7 @@ describe('ReactArtifactStage', () => {
     expect(artifactCard.classes()).toContain('bg-surface')
     expect(artifactCard.get('[data-testid="react-artifact-card-readonly"]').text()).toBe('只读')
     expect(wrapper.find('[data-testid="react-artifact-grid-empty-hint"]').exists()).toBe(false)
-    expect(wrapper.text()).not.toContain('本次运行还没有产物')
+    expect(wrapper.text()).not.toContain('本次会话还没有产物')
 
     await wrapper.get('[data-testid="react-artifact-card-ide"]').trigger('click')
     await flushPromises()
@@ -684,7 +669,7 @@ describe('ReactArtifactStage', () => {
     expect(
       wrapper.get('[data-testid="react-artifact-card-research.json"] [data-testid="react-artifact-kind-badge"]').text(),
     ).toBe('Artifact')
-    expect(wrapper.get('[data-testid="react-artifact-tab-grid"]').text()).toContain('Workflow artifacts')
+    expect(wrapper.get('[data-testid="react-artifact-tab-grid"]').text()).toContain('Artifacts')
     wrapper.unmount()
 
     const empty = mount(ReactArtifactStage, {
@@ -698,8 +683,8 @@ describe('ReactArtifactStage', () => {
     })
     await flushPromises()
     const hint = empty.get('[data-testid="react-artifact-grid-empty-hint"]')
-    expect(hint.text()).toContain('Workflow artifacts')
-    expect(hint.text()).toContain('This run has no artifacts yet')
+    expect(hint.text()).toContain('Artifacts')
+    expect(hint.text()).toContain('This chat has no artifacts yet')
     expect(empty.get('[data-testid="react-artifact-card-log"] [data-testid="react-artifact-kind-badge"]').text()).toBe(
       'Resource',
     )
@@ -766,7 +751,6 @@ describe('ReactArtifactStage', () => {
   })
 
   it('uses a no-sandbox message until a sandbox exists, and code-server copy only when the image lacks it', async () => {
-    vi.mocked(api.getRunNodeSandbox).mockResolvedValue(null)
     const missing = mount(ReactArtifactStage, {
       props: {
         artifacts: [],
@@ -789,9 +773,9 @@ describe('ReactArtifactStage', () => {
     expect(term.text()).not.toContain('连接已断开')
     missing.unmount()
 
-    vi.mocked(api.getRunNodeSandbox).mockResolvedValue({ id: 7, hasCodeServer: false } as never)
     const image = mount(ReactArtifactStage, {
       props: {
+        sandbox: { id:7,hasCodeServer:false },
         artifacts: [],
         runId: 'run-fixed-no-codeserver',
         nodeId: 'clarify',
@@ -806,9 +790,9 @@ describe('ReactArtifactStage', () => {
     expect(image.find('iframe[title="code-server"]').exists()).toBe(false)
     image.unmount()
 
-    vi.mocked(api.getRunNodeSandbox).mockResolvedValue({ id: 8, hasCodeServer: true } as never)
     const ready = mount(ReactArtifactStage, {
       props: {
+        sandbox: { id:8,hasCodeServer:true },
         artifacts: [],
         runId: 'run-fixed-ide-ready',
         nodeId: 'clarify',
@@ -827,6 +811,7 @@ describe('ReactArtifactStage', () => {
   it('inserts app preview between browser and log and keeps their panels distinct', async () => {
     const wrapper = mount(ReactArtifactStage, {
       props: {
+        sandbox: {id: 42}, sandboxLogId: 42,
         artifacts: [],
         runId: 'run-fixed-app',
         nodeId: 'preview',
@@ -907,183 +892,12 @@ describe('ReactArtifactStage', () => {
     wrapper.unmount()
   })
 
-  it('hides app preview tab for a clarify Agent when no preview is registered (plan g1.4 / g2.3)', async () => {
-    vi.mocked(api.nodePreview).mockResolvedValue({ preview: null })
-    const wrapper = mount(ReactArtifactStage, {
-      props: {
-        artifacts: [art({ id: 'a1', name: 'research.json', kind: 'json', nodeId: 'approve_1' })],
-        runId: 'run-approve-empty',
-        nodeId: 'approve_1',
-        node: CLARIFY_NODE,
-        // Even if a parent still passes app, stage must stay off until registration.
-        remoteKind: 'app',
-      },
-      global: { plugins: [i18n()], stubs },
-    })
-    await flushPromises()
-    expect(api.nodePreview).toHaveBeenCalled()
-    expect(wrapper.find('[data-testid="react-artifact-tab-novnc"]').exists()).toBe(false)
-    expect(wrapper.find('[data-testid="app-preview-stub"]').exists()).toBe(false)
-    expect(wrapper.text()).not.toMatch(/尚未注册预览端口/)
-    wrapper.unmount()
-  })
-
-  it('honors hideAppPreview even when a clarify preview is registered (artifact embed modal)', async () => {
-    vi.mocked(api.nodePreview).mockClear()
-    vi.mocked(api.nodePreview).mockResolvedValue({
-      preview: {
-        port: 5173,
-        label: '前端',
-        runId: 'run-approve-hide',
-        nodeId: 'approve_1',
-        proxyUrl: '/p',
-        healthy: true,
-      },
-    })
-    const wrapper = mount(ReactArtifactStage, {
-      props: {
-        artifacts: [art({ id: 'a1', name: 'research.json', kind: 'json', nodeId: 'approve_1' })],
-        runId: 'run-approve-hide',
-        nodeId: 'approve_1',
-        node: CLARIFY_NODE,
-        hideAppPreview: true,
-        remoteKind: 'app',
-      },
-      global: { plugins: [i18n()], stubs },
-    })
-    await flushPromises()
-    expect(api.nodePreview).not.toHaveBeenCalled()
-    expect(wrapper.find('[data-testid="react-artifact-card-novnc"]').exists()).toBe(false)
-    expect(wrapper.find('[data-testid="react-artifact-card-ide"]').exists()).toBe(false)
-    expect(wrapper.find('[data-testid="react-artifact-tab-novnc"]').exists()).toBe(false)
-    expect(wrapper.find('[data-testid="app-preview-stub"]').exists()).toBe(false)
-    expect(wrapper.find('[data-testid="react-artifact-card-research.json"]').exists()).toBe(true)
-    const badge = wrapper.get(
-      '[data-testid="react-artifact-card-research.json"] [data-testid="react-artifact-kind-badge"]',
-    )
-    expect(badge.text()).toBe('产物')
-    expect(wrapper.find('[data-testid="react-artifact-grid-empty-hint"]').exists()).toBe(false)
-    expect(wrapper.text()).not.toContain('本次运行还没有产物')
-    wrapper.unmount()
-  })
-
-  it('shows app preview tab for a clarify Agent after silent probe finds a preview (plan g2.2)', async () => {
-    vi.mocked(api.nodePreview).mockResolvedValue({
-      preview: {
-        port: 5173,
-        label: '前端',
-        runId: 'run-approve-ports',
-        nodeId: 'approve_1',
-        proxyUrl: '/p',
-        healthy: true,
-      },
-    })
-    const wrapper = mount(ReactArtifactStage, {
-      props: {
-        artifacts: [art({ id: 'a1', name: 'research.json', kind: 'json', nodeId: 'approve_1' })],
-        runId: 'run-approve-ports',
-        nodeId: 'approve_1',
-        node: CLARIFY_NODE,
-        remoteKind: 'off',
-      },
-      global: { plugins: [i18n()], stubs },
-    })
-    await flushPromises()
-    expect(wrapper.find('[data-testid="react-artifact-tab-novnc"]').exists()).toBe(true)
-    expect(wrapper.find('[data-testid="app-preview-stub"]').exists()).toBe(true)
-    expect(wrapper.get('[data-testid="react-artifact-tab-novnc"]').attributes('aria-selected')).toBe('true')
-    wrapper.unmount()
-  })
-
-  it('upgrades a review stage of a non-clarify node to the app tab once set_preview registers', async () => {
-    vi.mocked(api.nodePreview).mockResolvedValue({
-      preview: { port: 5173, label: '前端', runId: 'run-impl-review', nodeId: 'impl_1', proxyUrl: '/p', healthy: true },
-    })
-    const wrapper = mount(ReactArtifactStage, {
-      props: {
-        artifacts: [art({ id: 'a1', name: 'plan.json', kind: 'json', nodeId: 'impl_1' })],
-        runId: 'run-impl-review',
-        nodeId: 'impl_1',
-        node: IMPLEMENT_NODE,
-        remoteKind: 'off',
-        probeRegisteredPreview: true,
-      },
-      global: { plugins: [i18n()], stubs },
-    })
-    await flushPromises()
-    expect(api.nodePreview).toHaveBeenCalledWith('run-impl-review', 'impl_1', expect.anything())
-    expect(wrapper.find('[data-testid="app-preview-stub"]').exists()).toBe(true)
-    wrapper.unmount()
-  })
-
-  it('keeps the remote kind for a non-clarify node without the review probe', async () => {
-    vi.mocked(api.nodePreview).mockClear()
-    const wrapper = mount(ReactArtifactStage, {
-      props: {
-        artifacts: [art({ id: 'a1', name: 'plan.json', kind: 'json', nodeId: 'impl_1' })],
-        runId: 'run-impl-plain',
-        nodeId: 'impl_1',
-        node: IMPLEMENT_NODE,
-        remoteKind: 'off',
-      },
-      global: { plugins: [i18n()], stubs },
-    })
-    await flushPromises()
-    expect(api.nodePreview).not.toHaveBeenCalled()
-    expect(wrapper.find('[data-testid="react-artifact-tab-novnc"]').exists()).toBe(false)
-    wrapper.unmount()
-  })
-
-
-
-  it('does not steal focus when a clarify preview arrives after userMoved (plan g2.2)', async () => {
-    vi.useFakeTimers()
-    vi.mocked(api.nodePreview).mockResolvedValue({ preview: null })
-    const wrapper = mount(ReactArtifactStage, {
-      props: {
-        artifacts: [art({ id: 'a1', name: 'research.json', kind: 'json', nodeId: 'approve_1' })],
-        runId: 'run-approve-moved',
-        nodeId: 'approve_1',
-        node: CLARIFY_NODE,
-        remoteKind: 'off',
-      },
-      global: { plugins: [i18n()], stubs },
-    })
-    await flushPromises()
-    await wrapper.get('[data-testid="react-artifact-card-research.json"]').trigger('click')
-    await flushPromises()
-    expect(wrapper.get('[data-testid="react-artifact-tab-research.json"]').attributes('aria-selected')).toBe(
-      'true',
-    )
-
-    vi.mocked(api.nodePreview).mockResolvedValue({
-      preview: {
-        port: 5173,
-        label: '前端',
-        runId: 'run-approve-moved',
-        nodeId: 'approve_1',
-        proxyUrl: '/p',
-        healthy: true,
-      },
-    })
-    await vi.advanceTimersByTimeAsync(2500)
-    await flushPromises()
-    expect(wrapper.find('[data-testid="react-artifact-tab-novnc"]').exists()).toBe(true)
-    expect(wrapper.get('[data-testid="react-artifact-tab-research.json"]').attributes('aria-selected')).toBe(
-      'true',
-    )
-    expect(wrapper.get('[data-testid="react-artifact-tab-novnc"]').attributes('aria-selected')).toBe('false')
-    wrapper.unmount()
-    vi.useRealTimers()
-  })
-
   it('keeps the reviewed preview Agent remote tab even when the port list is still empty (plan g2.3)', async () => {
     const wrapper = mount(ReactArtifactStage, {
       props: {
         artifacts: [],
         runId: 'run-app-preview',
         nodeId: 'preview_1',
-        node: PREVIEW_NODE,
         remoteKind: 'app',
       },
       global: { plugins: [i18n()], stubs },
@@ -1133,7 +947,7 @@ describe('ReactArtifactStage', () => {
       content: '<p>new</p>',
     })
     const json = art({ id: 'json', name: 'research.json', kind: 'json', nodeId: 'research' })
-    const complete = art({ id: 'nc', name: 'node_complete.json', kind: 'json', nodeId: 'visual_1' })
+    const complete = art({ id: 'nc', name: 'summary.json', kind: 'json', nodeId: 'visual_1' })
     const other = art({
       id: 'other',
       name: 'visual_other.page.html',
@@ -1145,19 +959,6 @@ describe('ReactArtifactStage', () => {
       props: {
         artifacts: [live, alias, json, complete, other],
         runId: 'run-1',
-        run: {
-          id: 'run-1',
-          nodes: [
-            gn('visual_1', '视觉', writesCaps('page')),
-            gn('visual_other', '另一页', writesCaps('page')),
-          ],
-          nodeExecutions: {
-            visual_1: [
-              { nodeId: 'visual_1', iteration: 1, status: 'completed', outputs: { page: '<p>old</p>' } },
-              { nodeId: 'visual_1', iteration: 2, status: 'waiting_human', outputs: { page: '<p>new</p>' } },
-            ],
-          },
-        } as any,
         nodeId: 'visual_1',
         annotatable: true,
         remoteKind: 'off',
@@ -1170,7 +971,7 @@ describe('ReactArtifactStage', () => {
     expect(wrapper.find('[data-testid="react-artifact-card-visual_1.page.html"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="react-artifact-card-page.html#iter-1"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="react-artifact-card-research.json"]').exists()).toBe(true)
-    expect(wrapper.find('[data-testid="react-artifact-card-node_complete.json"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="react-artifact-card-summary.json"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="react-artifact-card-visual_other.page.html"]').exists()).toBe(false)
     expect(wrapper.findAll('[data-testid="react-artifact-card-page.html"]').length).toBe(1)
     expect(wrapper.get('[data-testid="react-artifact-version-chip-btn-page.html"]').text()).toContain('v2 · 最新')
@@ -1197,18 +998,11 @@ describe('ReactArtifactStage', () => {
   it('hides the version chip for a single snapshot and still shows json cards', async () => {
     const live = art({ id: 'live', name: 'page.html', kind: 'html', nodeId: 'visual_1', content: '<p>only</p>' })
     const json = art({ id: 'json', name: 'research.json', kind: 'json', nodeId: 'research' })
-    const complete = art({ id: 'nc', name: 'node_complete.json', kind: 'json', nodeId: 'visual_1' })
+    const complete = art({ id: 'nc', name: 'summary.json', kind: 'json', nodeId: 'visual_1' })
     const wrapper = mount(ReactArtifactStage, {
       props: {
         artifacts: [live, json, complete],
         runId: 'run-1',
-        run: {
-          id: 'run-1',
-          nodes: [gn('visual_1', '视觉', writesCaps('page'))],
-          nodeExecutions: {
-            visual_1: [{ nodeId: 'visual_1', iteration: 1, status: 'completed', outputs: { page: '<p>only</p>' } }],
-          },
-        } as any,
         nodeId: 'visual_1',
         remoteKind: 'off',
       },
@@ -1217,7 +1011,7 @@ describe('ReactArtifactStage', () => {
     await flushPromises()
     expect(wrapper.find('[data-testid="react-artifact-version-chip"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="react-artifact-card-research.json"]').exists()).toBe(true)
-    expect(wrapper.find('[data-testid="react-artifact-card-node_complete.json"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="react-artifact-card-summary.json"]').exists()).toBe(true)
     wrapper.unmount()
   })
 
@@ -1235,10 +1029,6 @@ describe('ReactArtifactStage', () => {
       props: {
         artifacts: [live],
         runId: 'run-1',
-        run: {
-          id: 'run-1',
-          nodes: [gn('visual_1', '视觉', writesCaps('page'))],
-        } as any,
         nodeId: 'visual_1',
         annotatable: true,
         remoteKind: 'off',
@@ -1258,103 +1048,14 @@ describe('ReactArtifactStage', () => {
     wrapper.unmount()
   })
 
-  it('keeps clarify page.html and agent-named HTML on the workflow grid', async () => {
-    const approvePage = art({ id: 'ap', name: 'page.html', kind: 'html', nodeId: 'approve_7gl6' })
-    const demo = art({ id: 'd', name: 'brand-row-preview.html', kind: 'html', nodeId: 'approve_7gl6' })
-    const complete = art({ id: 'nc', name: 'node_complete.json', kind: 'json', nodeId: 'approve_7gl6' })
-    const wrapper = mount(ReactArtifactStage, {
-      props: {
-        artifacts: [approvePage, demo, complete],
-        runId: 'run-1',
-        run: {
-          id: 'run-1',
-          nodes: [gn('approve_7gl6', 'Approve', CLARIFY_CAPS)],
-        } as any,
-        nodeId: 'approve_7gl6',
-        node: CLARIFY_NODE,
-        remoteKind: 'off',
-      },
-      global: { plugins: [i18n()], stubs },
-    })
-    await flushPromises()
-    expect(wrapper.find('[data-testid="react-artifact-card-page.html"]').exists()).toBe(true)
-    expect(wrapper.find('[data-testid="react-artifact-card-brand-row-preview.html"]').exists()).toBe(true)
-    expect(wrapper.find('[data-testid="react-artifact-card-node_complete.json"]').exists()).toBe(false)
-    wrapper.unmount()
-  })
-
-  it('hides a standalone visual_*.page.html card from the known-product grid', async () => {
-    const alias = art({
-      id: 'alias',
-      name: 'visual_1.page.html',
-      kind: 'html',
-      nodeId: 'visual_1',
-      content: '<p>new</p>',
-    })
-    const wrapper = mount(ReactArtifactStage, {
-      props: {
-        artifacts: [alias],
-        runId: 'run-1',
-        run: {
-          id: 'run-1',
-          nodes: [gn('visual_1', '视觉', writesCaps('page'))],
-          nodeExecutions: {
-            visual_1: [
-              { nodeId: 'visual_1', iteration: 1, status: 'completed', outputs: { page: '<p>old</p>' } },
-              { nodeId: 'visual_1', iteration: 2, status: 'waiting_human', outputs: { page: '<p>new</p>' } },
-            ],
-          },
-        } as any,
-        nodeId: 'visual_1',
-        remoteKind: 'off',
-      },
-      global: { plugins: [i18n()], stubs },
-    })
-    await flushPromises()
-    expect(wrapper.find('[data-testid="react-artifact-card-page.html"]').exists()).toBe(false)
-    expect(wrapper.find('[data-testid="react-artifact-card-visual_1.page.html"]').exists()).toBe(false)
-    expect(wrapper.find('[data-testid="react-artifact-grid-empty"]').exists()).toBe(false)
-    expect(wrapper.find('[data-testid="react-artifact-card-ide"]').exists()).toBe(true)
-    expect(wrapper.find('[data-testid="react-artifact-card-log"]').exists()).toBe(true)
-    const hint = wrapper.get('[data-testid="react-artifact-grid-empty-hint"]')
-    expect(hint.text()).toContain('工作流产物')
-    expect(hint.text()).toContain('本次运行还没有产物')
-    wrapper.unmount()
-  })
-
-  it('defaults to page.html preview for page-writing nodes and hides duplicate visual_*.page.html (s1)', async () => {
-    const live = art({ id: 'live', name: 'page.html', kind: 'html', nodeId: 'visual_bqc5' })
-    const copy = art({ id: 'copy', name: 'visual_bqc5.page.html', kind: 'html', nodeId: 'visual_bqc5' })
-    const wrapper = mount(ReactArtifactStage, {
-      props: {
-        artifacts: [copy, live],
-        runId: 'run-1',
-        nodeId: 'visual_bqc5',
-        node: PAGE_NODE,
-        remoteKind: 'off',
-      },
-      global: { plugins: [i18n()], stubs },
-    })
-    await flushPromises()
-    expect(wrapper.get('[data-testid="react-artifact-tab-page.html"]').attributes('aria-selected')).toBe('true')
-    expect(wrapper.find('[data-testid="react-artifact-tab-visual_bqc5.page.html"]').exists()).toBe(false)
-    expect(wrapper.find('[data-testid="react-artifact-tab-grid"]').exists()).toBe(true)
-    await wrapper.get('[data-testid="react-artifact-tab-grid"]').trigger('click')
-    await flushPromises()
-    // #356 merges/hides same-node visual_*.page.html when page.html is present
-    expect(wrapper.find('[data-testid="react-artifact-card-visual_bqc5.page.html"]').exists()).toBe(false)
-    expect(wrapper.find('[data-testid="react-artifact-card-page.html"]').exists()).toBe(true)
-    wrapper.unmount()
-  })
-
   it('tells the web preview when its tab is hidden and selected again', async () => {
     const live = art({ id: 'live', name: 'page.html', kind: 'html', nodeId: 'visual_bqc5' })
     const wrapper = mount(ReactArtifactStage, {
       props: {
+        previewArtifact: live.name,
         artifacts: [live],
         runId: 'run-1',
         nodeId: 'visual_bqc5',
-        node: PAGE_NODE,
         remoteKind: 'off',
       },
       global: { plugins: [i18n()], stubs },
@@ -1373,49 +1074,6 @@ describe('ReactArtifactStage', () => {
     wrapper.unmount()
   })
 
-  it('defaults to the newest own-node HTML for unpinned clarify and ignores upstream page.html (s2)', async () => {
-    const upstream = art({
-      id: 'up',
-      name: 'page.html',
-      kind: 'html',
-      nodeId: 'visual_bqc5',
-      updatedAt: '2026-08-19T20:00:00Z',
-    })
-    const older = art({
-      id: 'old',
-      name: 'a.html',
-      kind: 'html',
-      nodeId: 'react_ymx0',
-      updatedAt: '2026-08-19T10:00:00Z',
-    })
-    const newer = art({
-      id: 'new',
-      name: 'brand-row-preview.html',
-      kind: 'html',
-      nodeId: 'react_ymx0',
-      updatedAt: '2026-08-19T12:00:00Z',
-    })
-    const wrapper = mount(ReactArtifactStage, {
-      props: {
-        artifacts: [upstream, older, newer],
-        runId: 'run-1',
-        nodeId: 'react_ymx0',
-        node: ASK_NODE,
-        remoteKind: 'off',
-      },
-      global: { plugins: [i18n()], stubs },
-    })
-    await flushPromises()
-    expect(wrapper.get('[data-testid="react-artifact-tab-brand-row-preview.html"]').attributes('aria-selected')).toBe(
-      'true',
-    )
-    expect(wrapper.find('[data-testid="react-artifact-tab-page.html"]').exists()).toBe(false)
-    expect(wrapper.find('[data-testid="react-artifact-card-brand-row-preview.html"]').exists()).toBe(true)
-    // react/approve grid lists all visible products (incl. older own-node HTML).
-    expect(wrapper.find('[data-testid="react-artifact-card-a.html"]').exists()).toBe(true)
-    wrapper.unmount()
-  })
-
   it('keeps a clarify pin ahead of newest-HTML fallback (s2)', async () => {
     const html = art({ id: 'h', name: 'brand-row-preview.html', kind: 'html', nodeId: 'react_ymx0' })
     const md = art({ id: 'm', name: 'note.md', kind: 'markdown', nodeId: 'react_ymx0' })
@@ -1425,7 +1083,6 @@ describe('ReactArtifactStage', () => {
         previewArtifact: 'note.md',
         runId: 'run-1',
         nodeId: 'react_ymx0',
-        node: ASK_NODE,
         remoteKind: 'off',
       },
       global: { plugins: [i18n()], stubs },
@@ -1435,14 +1092,13 @@ describe('ReactArtifactStage', () => {
     wrapper.unmount()
   })
 
-  it('stays on workflow grid when only JSON is on stage and still opens on click (s4 g2.1)', async () => {
+  it('stays on artifact grid when only JSON is on stage and still opens on click (s4 g2.1)', async () => {
     const json = art({ id: 'j', name: 'research.json', kind: 'json', nodeId: 'research' })
     const wrapper = mount(ReactArtifactStage, {
       props: {
         artifacts: [json],
         runId: 'run-1',
         nodeId: 'research',
-        node: RESEARCH_NODE,
         remoteKind: 'off',
       },
       global: { plugins: [i18n()], stubs },
@@ -1455,137 +1111,6 @@ describe('ReactArtifactStage', () => {
     await wrapper.get('[data-testid="react-artifact-card-research.json"]').trigger('click')
     await flushPromises()
     expect(wrapper.get('[data-testid="react-artifact-tab-research.json"]').attributes('aria-selected')).toBe('true')
-    wrapper.unmount()
-  })
-
-  it('opens page.html once when it arrives while the user is still on the default workflow grid (s5 g2.1)', async () => {
-    const json = art({ id: 'j', name: 'research.json', kind: 'json', nodeId: 'visual_bqc5' })
-    const page = art({ id: 'p', name: 'page.html', kind: 'html', nodeId: 'visual_bqc5' })
-    const wrapper = mount(ReactArtifactStage, {
-      props: {
-        artifacts: [json],
-        runId: 'run-1',
-        nodeId: 'visual_bqc5',
-        node: PAGE_NODE,
-        remoteKind: 'off',
-      },
-      global: { plugins: [i18n()], stubs },
-    })
-    await flushPromises()
-    expect(wrapper.get('[data-testid="react-artifact-tab-grid"]').attributes('aria-selected')).toBe('true')
-    expect(wrapper.find('[data-testid="hard-load-layer"]').exists()).toBe(false)
-    await wrapper.setProps({ artifacts: [json, page] })
-    await flushPromises()
-    expect(wrapper.get('[data-testid="react-artifact-tab-page.html"]').attributes('aria-selected')).toBe('true')
-    wrapper.unmount()
-  })
-
-  it('does not steal focus after the user leaves the default tab, including same-name revisions (s3)', async () => {
-    const page = art({ id: 'p', name: 'page.html', kind: 'html', nodeId: 'visual_bqc5', revision: 1, updatedAt: 't1' })
-    const wrapper = mount(ReactArtifactStage, {
-      props: {
-        artifacts: [page],
-        runId: 'run-1',
-        nodeId: 'visual_bqc5',
-        node: PAGE_NODE,
-        remoteKind: 'off',
-      },
-      global: { plugins: [i18n()], stubs },
-    })
-    await flushPromises()
-    expect(wrapper.get('[data-testid="react-artifact-tab-page.html"]').attributes('aria-selected')).toBe('true')
-    await wrapper.get('[data-testid="react-artifact-tab-grid"]').trigger('click')
-    await wrapper.setProps({
-      artifacts: [{ ...page, revision: 2, updatedAt: 't2', sizeBytes: 80 }],
-    })
-    await flushPromises()
-    expect(wrapper.get('[data-testid="react-artifact-tab-grid"]').attributes('aria-selected')).toBe('true')
-    expect(wrapper.get('[data-testid="react-artifact-preview-page.html"]').text()).toContain('page.html')
-    wrapper.unmount()
-  })
-
-  it('shows only known products on the visual workflow grid and pins page.html (s6)', async () => {
-    const research = art({ id: 'r', name: 'research.json', kind: 'json', nodeId: 'research' })
-    const requirement = art({
-      id: 'c',
-      name: 'clarified_requirement.json',
-      kind: 'json',
-      nodeId: 'react_ymx0',
-    })
-    const page = art({ id: 'p', name: 'page.html', kind: 'html', nodeId: 'visual_bqc5' })
-    const complete = art({ id: 'n', name: 'node_complete.json', kind: 'json', nodeId: 'visual_bqc5' })
-    const feedback = art({ id: 'f', name: 'feedback_index.json', kind: 'json', nodeId: 'react_ymx0' })
-    const copy = art({ id: 'v', name: 'visual_bqc5.page.html', kind: 'html', nodeId: 'visual_bqc5' })
-    const demo = art({ id: 'd', name: 'brand-row-preview.html', kind: 'html', nodeId: 'react_ymx0' })
-    const wrapper = mount(ReactArtifactStage, {
-      props: {
-        artifacts: [research, requirement, page, complete, feedback, copy, demo],
-        runId: 'run-1',
-        run: {
-          id: 'run-1',
-          nodes: [
-            gn('visual_bqc5', '视觉', writesCaps('page')),
-            gn('react_ymx0', '澄清', ASK_CAPS),
-            gn('research', '调研', writesCaps('research')),
-          ],
-        } as any,
-        nodeId: 'visual_bqc5',
-        node: PAGE_NODE,
-        remoteKind: 'off',
-      },
-      global: { plugins: [i18n()], stubs },
-    })
-    await flushPromises()
-    expect(wrapper.find('[data-testid="react-artifact-card-research.json"]').exists()).toBe(true)
-    expect(wrapper.find('[data-testid="react-artifact-card-clarified_requirement.json"]').exists()).toBe(true)
-    expect(wrapper.find('[data-testid="react-artifact-card-page.html"]').exists()).toBe(true)
-    expect(wrapper.find('[data-testid="react-artifact-card-node_complete.json"]').exists()).toBe(false)
-    expect(wrapper.find('[data-testid="react-artifact-card-feedback_index.json"]').exists()).toBe(false)
-    expect(wrapper.find('[data-testid="react-artifact-card-visual_bqc5.page.html"]').exists()).toBe(false)
-    expect(wrapper.find('[data-testid="react-artifact-card-brand-row-preview.html"]').exists()).toBe(true)
-    expect(wrapper.get('[data-testid="react-artifact-tab-page.html"]').attributes('aria-selected')).toBe('true')
-    wrapper.unmount()
-  })
-
-  it('keeps the clarify auto-pin on the grid so closing the tab remains reopenable', async () => {
-    const requirement = art({
-      id: 'c',
-      name: 'clarified_requirement.json',
-      kind: 'json',
-      nodeId: 'react_ymx0',
-    })
-    const demo = art({ id: 'd', name: 'brand-row-preview.html', kind: 'html', nodeId: 'react_ymx0' })
-    const complete = art({ id: 'n', name: 'node_complete.json', kind: 'json', nodeId: 'react_ymx0' })
-    const wrapper = mount(ReactArtifactStage, {
-      props: {
-        artifacts: [requirement, demo, complete],
-        runId: 'run-1',
-        run: {
-          id: 'run-1',
-          nodes: [gn('react_ymx0', '澄清', ASK_CAPS)],
-        } as any,
-        nodeId: 'react_ymx0',
-        node: ASK_NODE,
-        remoteKind: 'off',
-      },
-      global: { plugins: [i18n()], stubs },
-    })
-    await flushPromises()
-    expect(wrapper.get('[data-testid="react-artifact-tab-brand-row-preview.html"]').attributes('aria-selected')).toBe(
-      'true',
-    )
-    expect(wrapper.find('[data-testid="react-artifact-card-brand-row-preview.html"]').exists()).toBe(true)
-    expect(wrapper.find('[data-testid="react-artifact-card-node_complete.json"]').exists()).toBe(false)
-    await wrapper.get('[data-testid="react-artifact-tab-close-brand-row-preview.html"]').trigger('click')
-    await flushPromises()
-    expect(wrapper.find('[data-testid="react-artifact-tab-brand-row-preview.html"]').exists()).toBe(false)
-    expect(wrapper.get('[data-testid="react-artifact-tab-grid"]').attributes('aria-selected')).toBe('true')
-    expect(wrapper.find('[data-testid="react-artifact-card-brand-row-preview.html"]').exists()).toBe(true)
-    await wrapper.get('[data-testid="react-artifact-card-brand-row-preview.html"]').trigger('click')
-    await flushPromises()
-    expect(wrapper.get('[data-testid="react-artifact-tab-brand-row-preview.html"]').attributes('aria-selected')).toBe(
-      'true',
-    )
     wrapper.unmount()
   })
 
@@ -1615,16 +1140,7 @@ describe('ReactArtifactStage', () => {
       props: {
         artifacts: [research, clarified, page],
         runId: 'run-friendly',
-        run: {
-          id: 'run-friendly',
-          nodes: [
-            gn('visual_bqc5', '视觉', writesCaps('page')),
-            gn('research', '调研', writesCaps('research')),
-            gn('clarify', '澄清', ASK_CAPS),
-          ],
-        } as any,
         nodeId: 'visual_bqc5',
-        node: PAGE_NODE,
         remoteKind: 'off',
         inlineContent: true,
       },
@@ -1651,7 +1167,7 @@ describe('ReactArtifactStage', () => {
       name: 'research.json',
       kind: 'json',
       nodeId: 'research',
-      content: JSON.stringify({ title: '工作流产物卡片「简单预览」技术调研', summary: '上游诉求对照截图。' }),
+      content: JSON.stringify({ title: '产物卡片「简单预览」技术调研', summary: '上游诉求对照截图。' }),
     })
     const empty = art({
       id: 'e',
@@ -1682,16 +1198,7 @@ describe('ReactArtifactStage', () => {
           { ...page, content: undefined },
         ],
         runId: 'run-summary',
-        run: {
-          id: 'run-summary',
-          nodes: [
-            gn('visual_bqc5', '视觉', writesCaps('page')),
-            gn('research', '调研', writesCaps('research')),
-            gn('plan', '计划', writesCaps('plan')),
-          ],
-        } as any,
         nodeId: 'visual_bqc5',
-        node: PAGE_NODE,
         remoteKind: 'off',
       },
       global: { plugins: [i18n()], stubs },
@@ -1700,7 +1207,7 @@ describe('ReactArtifactStage', () => {
     const researchSummary = wrapper.get(
       '[data-testid="react-artifact-card-research.json"] [data-testid="react-artifact-card-summary"]',
     )
-    expect(researchSummary.text()).toContain('工作流产物卡片「简单预览」技术调研')
+    expect(researchSummary.text()).toContain('产物卡片「简单预览」技术调研')
     expect(researchSummary.text()).toContain('上游诉求对照截图。')
     expect(
       wrapper.find('[data-testid="react-artifact-card-plan.json"] [data-testid="react-artifact-card-summary"]').exists(),
@@ -1726,16 +1233,7 @@ describe('ReactArtifactStage', () => {
     const stageProps = {
       artifacts: [research, clarified, page],
       runId: 'run-restore',
-      run: {
-        id: 'run-restore',
-        nodes: [
-          gn('visual_bqc5', '视觉', writesCaps('page')),
-          gn('research', '调研', writesCaps('research')),
-          gn('clarify', '澄清', ASK_CAPS),
-        ],
-      } as any,
       nodeId: 'visual_bqc5',
-      node: PAGE_NODE,
       remoteKind: 'off' as const,
     }
     const first = mount(ReactArtifactStage, {
@@ -1790,15 +1288,7 @@ describe('ReactArtifactStage', () => {
       props: {
         artifacts: [research, page],
         runId: 'run-gone',
-        run: {
-          id: 'run-gone',
-          nodes: [
-            gn('visual_bqc5', '视觉', writesCaps('page')),
-            gn('research', '调研', writesCaps('research')),
-          ],
-        } as any,
         nodeId: 'visual_bqc5',
-        node: PAGE_NODE,
         remoteKind: 'off',
       },
       global: { plugins: [i18n()], stubs },
@@ -1812,190 +1302,10 @@ describe('ReactArtifactStage', () => {
     resetStageOpenStateForTests()
   })
 
-  it('auto-pins clarified_requirement and plan on clarify without set_artifact_preview (g1.1 / g1.2)', async () => {
-    const wrapper = mount(ReactArtifactStage, {
-      props: {
-        artifacts: [],
-        runId: 'run-auto-pin',
-        nodeId: 'approve_1',
-        node: CLARIFY_NODE,
-        remoteKind: 'off',
-      },
-      global: { plugins: [i18n()], stubs },
-    })
-    await flushPromises()
-    const clarified = art({
-      id: 'c1',
-      name: 'clarified_requirement.json',
-      kind: 'json',
-      nodeId: 'approve_1',
-      revision: 1,
-    })
-    await wrapper.setProps({ artifacts: [clarified] })
-    await flushPromises()
-    expect(wrapper.get('[data-testid="react-artifact-tab-clarified_requirement.json"]').attributes('aria-selected')).toBe(
-      'true',
-    )
-    const plan = art({ id: 'p1', name: 'plan.json', kind: 'json', nodeId: 'approve_1', revision: 1 })
-    await wrapper.setProps({ artifacts: [clarified, plan] })
-    await flushPromises()
-    expect(wrapper.find('[data-testid="react-artifact-tab-clarified_requirement.json"]').exists()).toBe(true)
-    expect(wrapper.find('[data-testid="react-artifact-tab-plan.json"]').exists()).toBe(true)
-    // Already viewing clarified — plan pins with unread, does not steal focus (g2.1).
-    expect(wrapper.get('[data-testid="react-artifact-tab-clarified_requirement.json"]').attributes('aria-selected')).toBe(
-      'true',
-    )
-    expect(wrapper.get('[data-testid="react-artifact-tab-unread-plan.json"]').attributes('data-unread')).toBe('new')
-    wrapper.unmount()
-  })
-
-  it('focuses the latest auto-pinned artifact when still on empty/grid (g2.1)', async () => {
-    const wrapper = mount(ReactArtifactStage, {
-      props: {
-        artifacts: [],
-        runId: 'run-auto-idle',
-        nodeId: 'approve_1',
-        node: CLARIFY_NODE,
-        remoteKind: 'off',
-      },
-      global: { plugins: [i18n()], stubs },
-    })
-    await flushPromises()
-    const clarified = art({
-      id: 'c1',
-      name: 'clarified_requirement.json',
-      kind: 'json',
-      nodeId: 'approve_1',
-    })
-    const plan = art({ id: 'p1', name: 'plan.json', kind: 'json', nodeId: 'approve_1' })
-    await wrapper.setProps({ artifacts: [clarified, plan] })
-    await flushPromises()
-    expect(wrapper.find('[data-testid="react-artifact-tab-clarified_requirement.json"]').exists()).toBe(true)
-    expect(wrapper.get('[data-testid="react-artifact-tab-plan.json"]').attributes('aria-selected')).toBe('true')
-    wrapper.unmount()
-  })
-
-  it('marks updated tabs without stealing focus, and reopens closed tabs on change (g1.2 / g1.3 / g2.1)', async () => {
-    const clarified = art({
-      id: 'c1',
-      name: 'clarified_requirement.json',
-      kind: 'json',
-      nodeId: 'approve_1',
-      revision: 1,
-      updatedAt: 't1',
-    })
-    const plan = art({
-      id: 'p1',
-      name: 'plan.json',
-      kind: 'json',
-      nodeId: 'approve_1',
-      revision: 1,
-      updatedAt: 't1',
-    })
-    const wrapper = mount(ReactArtifactStage, {
-      props: {
-        artifacts: [clarified, plan],
-        runId: 'run-auto-unread',
-        nodeId: 'approve_1',
-        node: CLARIFY_NODE,
-        remoteKind: 'off',
-      },
-      global: { plugins: [i18n()], stubs },
-    })
-    await flushPromises()
-    // Seed fingerprints with both present; open clarified manually.
-    await wrapper.get('[data-testid="react-artifact-tab-grid"]').trigger('click')
-    await wrapper.get('[data-testid="react-artifact-card-clarified_requirement.json"]').trigger('click')
-    await flushPromises()
-    expect(wrapper.get('[data-testid="react-artifact-tab-clarified_requirement.json"]').attributes('aria-selected')).toBe(
-      'true',
-    )
-    await wrapper.setProps({
-      artifacts: [clarified, { ...plan, revision: 2, updatedAt: 't2', sizeBytes: 40 }],
-    })
-    await flushPromises()
-    expect(wrapper.find('[data-testid="react-artifact-tab-plan.json"]').exists()).toBe(true)
-    expect(wrapper.get('[data-testid="react-artifact-tab-clarified_requirement.json"]').attributes('aria-selected')).toBe(
-      'true',
-    )
-    expect(wrapper.get('[data-testid="react-artifact-tab-unread-plan.json"]').attributes('data-unread')).toBe('updated')
-    await wrapper.get('[data-testid="react-artifact-tab-plan.json"]').trigger('click')
-    await flushPromises()
-    expect(wrapper.find('[data-testid="react-artifact-tab-unread-plan.json"]').exists()).toBe(false)
-
-    await wrapper.get('[data-testid="react-artifact-tab-close-plan.json"]').trigger('click')
-    await flushPromises()
-    expect(wrapper.find('[data-testid="react-artifact-tab-plan.json"]').exists()).toBe(false)
-    await wrapper.setProps({
-      artifacts: [
-        clarified,
-        { ...plan, revision: 3, updatedAt: 't3', sizeBytes: 50 },
-      ],
-    })
-    await flushPromises()
-    expect(wrapper.find('[data-testid="react-artifact-tab-plan.json"]').exists()).toBe(true)
-    expect(wrapper.get('[data-testid="react-artifact-tab-unread-plan.json"]').attributes('data-unread')).toBe('updated')
-    wrapper.unmount()
-  })
-
-  it('does not auto-pin internal names and keeps custom HTML reopenable from the grid (g1.1 / g2.2)', async () => {
-    const demo = art({
-      id: 'd1',
-      name: 'brand-row-preview.html',
-      kind: 'html',
-      nodeId: 'react_1',
-      content: '<html>demo</html>',
-    })
-    const complete = art({ id: 'n1', name: 'node_complete.json', kind: 'json', nodeId: 'react_1' })
-    const feedback = art({ id: 'f1', name: 'feedback_index.json', kind: 'json', nodeId: 'react_1' })
-    const wrapper = mount(ReactArtifactStage, {
-      props: {
-        artifacts: [demo, complete, feedback],
-        runId: 'run-auto-grid',
-        run: {
-          id: 'run-auto-grid',
-          nodes: [gn('react_1', '澄清', ASK_CAPS)],
-        } as any,
-        nodeId: 'react_1',
-        node: ASK_NODE,
-        remoteKind: 'off',
-      },
-      global: { plugins: [i18n()], stubs },
-    })
-    await flushPromises()
-    expect(wrapper.find('[data-testid="react-artifact-tab-node_complete.json"]').exists()).toBe(false)
-    expect(wrapper.find('[data-testid="react-artifact-tab-feedback_index.json"]').exists()).toBe(false)
-    expect(wrapper.find('[data-testid="react-artifact-card-brand-row-preview.html"]').exists()).toBe(true)
-    await wrapper.get('[data-testid="react-artifact-tab-close-brand-row-preview.html"]').trigger('click')
-    await flushPromises()
-    expect(wrapper.find('[data-testid="react-artifact-card-brand-row-preview.html"]').exists()).toBe(true)
-    await wrapper.get('[data-testid="react-artifact-card-brand-row-preview.html"]').trigger('click')
-    await flushPromises()
-    expect(wrapper.get('[data-testid="react-artifact-tab-brand-row-preview.html"]').attributes('aria-selected')).toBe(
-      'true',
-    )
-    wrapper.unmount()
-  })
 })
 
 describe('ReactArtifactStage split drawer', () => {
-  const longName = '需求澄清这是一个非常非常非常非常非常非常非常非常长的节点名称需要完整换行'
-  function graphRun() {
-    return {
-      id: 'run-split',
-      nodes: [
-        { id: 'in', type: 'input', label: '输入', position: { x: 0, y: 0 }, config: {} },
-        { id: 'clarify', type: 'agent', label: longName, position: { x: 0, y: 0 }, config: {} },
-        { id: 'out', type: 'output', label: '输出', position: { x: 0, y: 0 }, config: {} },
-      ],
-      nodeRuns: {
-        in: { nodeId: 'in', status: 'completed' },
-        clarify: { nodeId: 'clarify', status: 'waiting_human' },
-      },
-      artifacts: [],
-    }
-  }
-  function mountSplit(mode: 'resources' | 'artifacts', extra: { locale?: 'zh-CN' | 'en'; artifacts?: ReturnType<typeof art>[]; run?: object; nodeId?: string } = {}) {
+  function mountSplit(mode: 'resources' | 'artifacts', extra: { locale?: 'zh-CN' | 'en'; artifacts?: ReturnType<typeof art>[]; nodeId?: string } = {}) {
     const entry = ensureConversationDrawer('run-split')
     entry!.split = true
     entry!.mode = mode
@@ -2007,7 +1317,6 @@ describe('ReactArtifactStage split drawer', () => {
         ],
         runId: 'run-split',
         nodeId: extra.nodeId ?? 'clarify',
-        run: (extra.run ?? graphRun()) as never,
       },
       global: { plugins: [i18n(extra.locale || 'zh-CN')], stubs },
     })
@@ -2114,55 +1423,6 @@ describe('ReactArtifactStage split drawer', () => {
     }
   })
 
-  it('shows a read-only timeline and artifact cards without a second product title', async () => {
-    const wrapper = mountSplit('artifacts')
-    await flushPromises()
-    expect(wrapper.find('[data-testid="react-artifact-tab-grid"]').exists()).toBe(false)
-    expect(wrapper.find('[data-testid="react-artifact-grid-empty-hint"]').exists()).toBe(false)
-    expect(wrapper.text()).not.toContain('工作流产物')
-    expect(wrapper.get('[data-testid="stage-workflow-heading"]').text()).toBe('工作流')
-    expect(wrapper.get('[data-testid="stage-workflow-progress"]').text()).toBe('1 / 3 已完成')
-    expect(wrapper.find('[data-testid="stage-workflow-index"]').exists()).toBe(false)
-    expect(wrapper.get('[data-testid="stage-workflow"]').text()).not.toContain('02 / 03')
-    expect(wrapper.get('[data-testid="stage-workflow"]').text()).not.toContain('当前查看')
-    expect(wrapper.get('[data-testid="react-artifact-grid"]').classes()).toContain('overflow-x-hidden')
-    const nodes = wrapper.findAll('[data-testid="stage-workflow-node"]')
-    expect(nodes).toHaveLength(3)
-    expect(nodes[1].attributes('data-current')).toBe('true')
-    expect(nodes[1].attributes('data-status')).toBe('waiting_human')
-    expect(nodes[1].classes()).toContain('is-current')
-    expect(nodes[1].classes().join(' ')).not.toContain('hover:')
-    expect(nodes[0].classes()).not.toContain('is-current')
-    expect(nodes[1].element.tagName).toBe('DIV')
-    expect(nodes[1].text()).toContain(longName)
-    expect(nodes[1].text()).toContain('当前')
-    expect(nodes[1].text()).toContain('等待人工')
-    expect(nodes[1].text()).not.toContain('tokens')
-    expect(nodes[0].text()).toContain('已完成')
-    expect(nodes[0].get('[data-testid="stage-workflow-mark"]').attributes('data-mark')).toBe('icon')
-    expect(nodes[0].get('[data-testid="stage-workflow-mark"]').attributes('data-glyph')).toBe('check-draw')
-    expect(nodes[1].get('[data-testid="stage-workflow-mark"]').attributes('data-mark')).toBe('icon')
-    expect(nodes[1].get('[data-testid="stage-workflow-mark"]').attributes('data-glyph')).toBe('user-hold')
-    expect(nodes[1].get('[data-testid="stage-workflow-status"]').findComponent(Icon).props('name')).toBe('user-hold')
-    expect(nodes[1].get('[data-testid="stage-workflow-status"]').findComponent(Icon).props('busy')).not.toBe(true)
-    expect(nodes[2].get('[data-testid="stage-workflow-mark"]').attributes('data-mark')).toBe('index')
-    expect(nodes[2].get('[data-testid="stage-workflow-mark"]').text()).toBe('03')
-    expect(nodes[2].get('[data-testid="stage-workflow-status"]').text()).toContain('等待中')
-    expect(nodes[2].get('[data-testid="stage-workflow-status"]').findComponent(Icon).props('name')).toBe('quiet-dot')
-    expect(wrapper.get('[data-testid="stage-workflow"]').find('.rounded-full').exists()).toBe(false)
-    const step = nodes[1].element.closest('[data-icon-motion-host]')
-    expect(step?.classList.contains('cursor-default')).toBe(true)
-    expect(step?.className).not.toContain('cursor-pointer')
-    expect(wrapper.get('[data-testid="stage-workflow"]').findAllComponents(Icon).some((icon) => icon.props('name') === 'spinner')).toBe(false)
-    expect(wrapper.get('[data-testid="stage-workflow-label"]').classes().join(' ')).toContain('overflow-wrap:anywhere')
-    expect(wrapper.find('[data-testid="react-artifact-card-ide"]').exists()).toBe(false)
-    expect(wrapper.get('[data-testid="react-artifact-card-notes.md"]').text()).toContain('产物')
-    expect(wrapper.get('[data-testid="react-artifact-card-upstream.json"]').text()).toContain('只读')
-    await nodes[1].trigger('click')
-    expect(wrapper.find('[data-testid="react-artifact-tab-notes.md"]').exists()).toBe(false)
-    wrapper.unmount()
-  })
-
   it('uses the plain empty copy when the run has no artifacts and invents no nodes without a graph', async () => {
     const entry = ensureConversationDrawer('run-split')
     entry!.split = true
@@ -2172,14 +1432,12 @@ describe('ReactArtifactStage split drawer', () => {
         artifacts: [],
         runId: 'run-split',
         nodeId: 'clarify',
-        run: { id: 'run-split', nodeRuns: { ghost: { nodeId: 'ghost', status: 'running' } } } as never,
       },
       global: { plugins: [i18n()], stubs },
     })
     await flushPromises()
-    expect(wrapper.find('[data-testid="stage-workflow"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="react-artifact-grid-empty-hint"]').exists()).toBe(false)
-    expect(wrapper.get('[data-testid="react-artifact-split-empty"]').text()).toBe('本次运行还没有产物')
+    expect(wrapper.get('[data-testid="react-artifact-split-empty"]').text()).toBe('本次会话还没有产物')
     expect(wrapper.text()).not.toContain('ghost')
     wrapper.unmount()
   })
@@ -2193,13 +1451,11 @@ describe('ReactArtifactStage split drawer', () => {
         artifacts: [art({ id: 'own', name: 'notes.md', kind: 'markdown', nodeId: 'clarify', runId: 'run-split' })],
         runId: 'run-split',
         nodeId: 'clarify',
-        run: graphRun() as never,
         remoteKind: 'app',
       },
       global: { plugins: [i18n()], stubs },
     })
     await flushPromises()
-    expect(wrapper.find('[data-testid="stage-workflow"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="react-artifact-tab-grid"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="react-artifact-card-notes.md"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="react-artifact-tab-novnc"]').exists()).toBe(false)
@@ -2240,13 +1496,11 @@ describe('ReactArtifactStage split drawer', () => {
     expect((wrapper.get('[data-testid="react-artifact-preview-ide"]').element as HTMLElement).style.display).not.toBe('none')
     entry!.mode = 'artifacts'
     await flushPromises()
-    expect(wrapper.find('[data-testid="stage-workflow"]').exists()).toBe(true)
     expect((wrapper.get('[data-testid="react-artifact-preview-ide"]').element as HTMLElement).style.display).toBe('none')
     await wrapper.get('[data-testid="react-artifact-card-notes.md"]').trigger('click')
     await flushPromises()
     expect(wrapper.get('[data-testid="react-artifact-tab-notes.md"]').text()).toContain('notes.md')
     expect(wrapper.get('[data-testid="react-artifact-tab-notes.md"]').text()).not.toContain('产物')
-    expect(wrapper.find('[data-testid="stage-workflow"]').exists()).toBe(false)
     await wrapper.get('[data-testid="react-artifact-tab-close-notes.md"]').trigger('click')
     await flushPromises()
     expect(wrapper.find('[data-testid="react-artifact-tab-notes.md"]').exists()).toBe(false)
@@ -2264,199 +1518,6 @@ describe('ReactArtifactStage split drawer', () => {
     expect(wrapper.get('[data-testid="react-artifact-card-notes.md"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="react-artifact-preview-ide"]').exists()).toBe(false)
     wrapper.unmount()
-  })
-
-  it('keeps the artifact home when a clarify pin is already set', async () => {
-    const entry = ensureConversationDrawer('run-split')
-    entry!.split = true
-    entry!.mode = null
-    const page = art({
-      id: 'page',
-      name: 'page.html',
-      kind: 'html',
-      nodeId: 'clarify',
-      runId: 'run-split',
-      content: '<html>page</html>',
-    })
-    const note = art({ id: 'own', name: 'notes.md', kind: 'markdown', nodeId: 'clarify', runId: 'run-split' })
-    const wrapper = mount(ReactArtifactStage, {
-      props: {
-        artifacts: [page, note],
-        previewArtifact: 'page.html',
-        runId: 'run-split',
-        nodeId: 'clarify',
-        node: CLARIFY_NODE,
-        run: graphRun() as never,
-      },
-      global: { plugins: [i18n()], stubs },
-    })
-    await flushPromises()
-    expect(wrapper.find('[data-testid="react-artifact-tab-page.html"]').exists()).toBe(false)
-    entry!.mode = 'artifacts'
-    await flushPromises()
-    expect(wrapper.find('[data-testid="stage-workflow"]').exists()).toBe(true)
-    expect(wrapper.find('[data-testid="react-artifact-tab-page.html"]').exists()).toBe(false)
-    expect(wrapper.find('[data-testid="react-artifact-card-page.html"]').exists()).toBe(true)
-    await wrapper.setProps({
-      previewArtifact: 'page.html',
-      artifacts: [note, { ...page, revision: 2, content: '<html>next</html>' }],
-    })
-    await flushPromises()
-    expect(wrapper.find('[data-testid="stage-workflow"]').exists()).toBe(true)
-    expect(wrapper.find('[data-testid="react-artifact-tab-page.html"]').exists()).toBe(false)
-    await wrapper.get('[data-testid="react-artifact-card-page.html"]').trigger('click')
-    await flushPromises()
-    expect(wrapper.get('[data-testid="react-artifact-tab-page.html"]').text()).toContain('网页预览')
-    expect(wrapper.get('[data-testid="react-artifact-tab-page.html"]').text()).not.toContain('产物')
-    expect(wrapper.find('[data-testid="stage-workflow"]').exists()).toBe(false)
-    stageLinksFor('run-split')?.openArtifact('notes.md')
-    await flushPromises()
-    expect(wrapper.get('[data-testid="react-artifact-tab-notes.md"]').text()).toContain('notes.md')
-    entry!.mode = null
-    await flushPromises()
-    entry!.mode = 'artifacts'
-    await flushPromises()
-    expect(wrapper.get('[data-testid="react-artifact-tab-notes.md"]').attributes('aria-selected')).toBe('true')
-    wrapper.unmount()
-  })
-
-  it('does not invent pending workflow rows when execution status is missing', async () => {
-    const entry = ensureConversationDrawer('run-split')
-    entry!.split = true
-    entry!.mode = 'artifacts'
-    const wrapper = mount(ReactArtifactStage, {
-      props: {
-        artifacts: [],
-        runId: 'run-split',
-        nodeId: 'clarify',
-        run: { ...graphRun(), nodeRuns: {}, nodeExecutions: {} } as never,
-      },
-      global: { plugins: [i18n()], stubs },
-    })
-    await flushPromises()
-    expect(wrapper.find('[data-testid="stage-workflow"]').exists()).toBe(false)
-    expect(wrapper.find('[data-testid="stage-workflow-node"]').exists()).toBe(false)
-    expect(wrapper.get('[data-testid="react-artifact-stage"]').text()).not.toContain('等待中')
-    wrapper.unmount()
-  })
-
-  it('labels the current mark and empty state in English without a second Artifacts tab', async () => {
-    const wrapper = mountSplit('artifacts', { locale: 'en', artifacts: [] })
-    await flushPromises()
-    expect(wrapper.find('[data-testid="react-artifact-tab-grid"]').exists()).toBe(false)
-    expect(wrapper.get('[data-testid="stage-workflow-heading"]').text()).toBe('Workflow')
-    expect(wrapper.get('[data-testid="stage-workflow-current"]').text()).toBe('Current')
-    expect(wrapper.get('[data-testid="stage-workflow-progress"]').text()).toBe('1 / 3 completed')
-    expect(wrapper.find('[data-testid="stage-workflow-index"]').exists()).toBe(false)
-    expect(wrapper.get('[data-testid="stage-workflow"]').text()).not.toContain('02 / 03')
-    expect(wrapper.get('[data-testid="stage-workflow"]').text()).not.toContain('当前查看')
-    expect(wrapper.get('[data-testid="react-artifact-split-empty"]').text()).toBe('This run has no artifacts yet')
-    expect(wrapper.text()).toContain('Waiting for human')
-    wrapper.unmount()
-  })
-
-  it('paints a running step with arc-spinner and keeps the list mounted when status changes', async () => {
-    const run = {
-      id: 'run-split',
-      nodes: [
-        { id: 'in', type: 'input', label: '输入', position: { x: 0, y: 0 }, config: {} },
-        { id: 'clarify', type: 'agent', label: '实现', position: { x: 0, y: 0 }, config: {} },
-        { id: 'review', type: 'agent', label: '测试评审', position: { x: 0, y: 0 }, config: {} },
-        { id: 'out', type: 'output', label: '输出', position: { x: 0, y: 0 }, config: {} },
-      ],
-      nodeRuns: {
-        in: { nodeId: 'in', status: 'completed' },
-        clarify: { nodeId: 'clarify', status: 'running' },
-        review: { nodeId: 'review', status: 'failed' },
-      },
-    }
-    const wrapper = mountSplit('artifacts', { run })
-    await flushPromises()
-    expect(wrapper.get('[data-testid="stage-workflow-progress"]').text()).toBe('1 / 4 已完成')
-    expect(wrapper.find('[data-testid="stage-workflow-index"]').exists()).toBe(false)
-    expect(wrapper.get('[data-testid="stage-workflow"]').text()).not.toContain('02 / 04')
-    const nodes = wrapper.findAll('[data-testid="stage-workflow-node"]')
-    const currentMark = nodes[1].get('[data-testid="stage-workflow-mark"]')
-    expect(currentMark.attributes('data-mark')).toBe('icon')
-    expect(currentMark.attributes('data-glyph')).toBe('arc-spinner')
-    expect(currentMark.classes()).toContain('is-run')
-    expect(currentMark.classes()).not.toContain('is-index')
-    expect(currentMark.text()).not.toMatch(/\d/)
-    const spinning = nodes[1].findAllComponents(Icon)
-    expect(spinning.map((icon) => icon.props('name'))).toEqual(['arc-spinner', 'arc-spinner'])
-    expect(spinning.every((icon) => icon.props('busy') === true)).toBe(true)
-    expect(wrapper.get('[data-testid="stage-workflow"]').findAllComponents(Icon).some((icon) => icon.props('name') === 'spinner')).toBe(false)
-    const failedMark = nodes[2].get('[data-testid="stage-workflow-mark"]')
-    expect(failedMark.attributes('data-mark')).toBe('index')
-    expect(failedMark.text()).toBe('03')
-    expect(failedMark.classes()).toContain('is-err')
-    expect(nodes[2].get('[data-testid="stage-workflow-status"]').text()).toContain('失败')
-    expect(nodes[1].element.closest('[data-icon-motion-host]')?.classList.contains('cursor-default')).toBe(true)
-    const section = wrapper.get('[data-testid="stage-workflow"]').element
-    await wrapper.setProps({
-      run: {
-        ...run,
-        nodeRuns: {
-          ...run.nodeRuns,
-          clarify: { nodeId: 'clarify', status: 'failed' },
-        },
-      },
-    })
-    await flushPromises()
-    expect(wrapper.get('[data-testid="stage-workflow"]').element).toBe(section)
-    const stillCurrent = wrapper.findAll('[data-testid="stage-workflow-node"]')[1]
-    expect(stillCurrent.get('[data-testid="stage-workflow-mark"]').attributes('data-glyph')).toBe('alert')
-    expect(wrapper.get('[data-testid="stage-workflow-progress"]').text()).toBe('1 / 4 已完成')
-    wrapper.unmount()
-  })
-
-  it('counts success and does not show a padded position counter', async () => {
-    const finished = {
-      id: 'run-split',
-      nodes: [
-        { id: 'in', type: 'input', label: '输入', position: { x: 0, y: 0 }, config: {} },
-        { id: 'clarify', type: 'agent', label: '实现', position: { x: 0, y: 0 }, config: {} },
-      ],
-      nodeRuns: {
-        in: { nodeId: 'in', status: 'success' },
-        clarify: { nodeId: 'clarify', status: 'completed' },
-      },
-    }
-    const wrapper = mountSplit('artifacts', { run: finished })
-    await flushPromises()
-    expect(wrapper.get('[data-testid="stage-workflow-progress"]').text()).toBe('2 / 2 已完成')
-    expect(wrapper.find('[data-testid="stage-workflow-index"]').exists()).toBe(false)
-    expect(wrapper.get('[data-testid="stage-workflow"]').text()).not.toContain('02 / 02')
-    const current = wrapper.findAll('[data-testid="stage-workflow-node"]')[1]
-    expect(current.classes()).toContain('is-current')
-    expect(current.get('[data-testid="stage-workflow-mark"]').attributes('data-mark')).toBe('icon')
-    expect(current.get('[data-testid="stage-workflow-mark"]').attributes('data-glyph')).toBe('check-draw')
-    expect(current.get('[data-testid="stage-workflow-status"]').text()).toContain('已完成')
-    wrapper.unmount()
-
-    const alone = mountSplit('artifacts', {
-      nodeId: 'only',
-      run: {
-        id: 'run-split',
-        nodes: [{ id: 'only', type: 'agent', label: '实现', position: { x: 0, y: 0 }, config: {} }],
-        nodeRuns: { only: { nodeId: 'only', status: 'running' } },
-      },
-    })
-    await flushPromises()
-    expect(alone.get('[data-testid="stage-workflow-progress"]').text()).toBe('0 / 1 已完成')
-    expect(alone.find('[data-testid="stage-workflow-index"]').exists()).toBe(false)
-    expect(alone.get('[data-testid="stage-workflow"]').text()).not.toContain('01 / 01')
-    expect(alone.findAll('.stage-workflow-step')).toHaveLength(1)
-    expect(alone.get('[data-testid="stage-workflow-mark"]').attributes('data-glyph')).toBe('arc-spinner')
-    alone.unmount()
-
-    const unfocused = mountSplit('artifacts', { nodeId: 'missing' })
-    await flushPromises()
-    expect(unfocused.find('[data-testid="stage-workflow-index"]').exists()).toBe(false)
-    expect(unfocused.get('[data-testid="stage-workflow"]').text()).not.toContain('02 / 03')
-    expect(unfocused.find('.is-current').exists()).toBe(false)
-    expect(unfocused.get('[data-testid="stage-workflow-progress"]').text()).toBe('1 / 3 已完成')
-    unfocused.unmount()
   })
 
   it('does not lift unselected stage tabs on hover', async () => {

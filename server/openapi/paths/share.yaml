@@ -4,7 +4,7 @@
     in: path
     required: true
     schema: {type: string}
-    description: Workflow run ID or Solo session ID, as named by the path.
+    description: Session ID or Solo session ID, as named by the path.
   post:
     operationId: issueSoloEmbedTicket
     tags: [share]
@@ -56,12 +56,12 @@
     in: path
     required: true
     schema: {type: string}
-    description: Workflow run ID.
+    description: Session ID.
   - name: nodeId
     in: path
     required: true
     schema: {type: string}
-    description: Workflow node ID.
+    description: Conversation channel.
   get:
     operationId: openShareEmbedChat
     tags: [share]
@@ -77,12 +77,12 @@
     in: path
     required: true
     schema: {type: string}
-    description: Workflow run ID.
+    description: Session ID.
   - name: nodeId
     in: path
     required: true
     schema: {type: string}
-    description: Workflow node ID.
+    description: Conversation channel.
   get:
     operationId: openShareEmbedArtifacts
     tags: [share]
@@ -98,12 +98,12 @@
     in: path
     required: true
     schema: {type: string}
-    description: Workflow run ID.
+    description: Session ID.
   - name: nodeId
     in: path
     required: true
     schema: {type: string}
-    description: Workflow node ID.
+    description: Conversation channel.
   get:
     operationId: openShareEmbedImage
     tags: [share]
@@ -119,12 +119,12 @@
     in: path
     required: true
     schema: {type: string}
-    description: Workflow run ID.
+    description: Session ID.
   - name: nodeId
     in: path
     required: true
     schema: {type: string}
-    description: Workflow node ID.
+    description: Conversation channel.
   get:
     operationId: openShareEmbedDemo
     tags: [share]
@@ -139,7 +139,7 @@
     operationId: redeemShareEmbedTicket
     tags: [share]
     summary: Redeem an authenticated preview drawer ticket
-    description: Consumes a one-time ticket for a Solo session, including the session attached to a workflow run. Public approval and preview credentials are invalid.
+    description: Consumes a one-time ticket for a Solo session. Public approval and preview credentials are invalid.
     parameters:
     - name: X-Grasp-Embed
       in: header
@@ -204,7 +204,7 @@
     in: path
     required: true
     schema: {type: string}
-    description: Workflow run ID.
+    description: Session ID.
   get:
     operationId: getShareEmbedOrigin
     tags: [share]
@@ -241,21 +241,21 @@
             schema: {$ref: '#/components/schemas/ArtifactError'}
         headers:
           Cache-Control: {$ref: '#/components/headers/ShareNoStore'}
-/mcp/runs/{runId}/embed-origin:
+/mcp/sessions/{sessionId}/embed-origin:
   servers:
   - {url: /}
   parameters:
-  - name: runId
+  - name: sessionId
     in: path
     required: true
     schema: {type: string}
-    description: Workflow run ID.
+    description: Session ID.
   get:
     operationId: getMcpShareEmbedOrigin
     tags: [share]
     summary: Read the embed origin under an MCP run credential
     security:
-    - McpRunBearer: []
+    - McpSessionBearer: []
     parameters:
     - name: ticket
       in: query

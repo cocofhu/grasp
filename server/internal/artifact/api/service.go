@@ -11,7 +11,6 @@ type Reader interface {
 	GetRecord(ctx context.Context, runID, name string) (Artifact, bool)
 	Get(ctx context.Context, runID, name string) (string, bool)
 	ByRun(ctx context.Context, runID string) []Artifact
-	ByRunWithContent(ctx context.Context, runID string) []Artifact
 	BySession(ctx context.Context, id string) []Artifact
 	GetByID(ctx context.Context, id string) (Artifact, bool)
 	ListVersions(ctx context.Context, artifactID string) []Version
@@ -22,7 +21,7 @@ type Reader interface {
 type Catalog interface {
 	AllPage(ctx context.Context, filter Filter, page, pageSize int) ([]Artifact, int64)
 	AllPageByRun(ctx context.Context, filter Filter, page, pageSize int) ([]Artifact, int64)
-	Tree(ctx context.Context) (Tree, error)
+	Owned(ctx context.Context, id, userID string) bool
 }
 
 // Writer creates and removes artifacts and their revisions.

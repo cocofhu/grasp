@@ -2,70 +2,119 @@ package session
 
 import (
 	"context"
-	"errors"
-	"time"
+	"crypto/rand"
+	"net/http"
 
-	"github.com/cocofhu/grasp/internal/sandboxops"
-
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
+	"github.com/cocofhu/grasp/internal/solo"
 	"github.com/cocofhu/grasp/internal/soloflow"
+	"github.com/google/uuid"
 )
 
 func soloLifecycleTarget(row *models.SoloSession) soloflow.SessionTarget {
 	return soloflow.SessionTarget{Status: row.Status, SandboxID: row.SandboxID}
 }
 
-func (s *SoloService) checkLifecycleAgent(name string) error {
-	if _, ok := s.agents.Get(name); !ok {
-		return agentNotFound(name)
-	}
-	return nil
-}
-
-// Stop starts archiving the session and returns its persisted stopping view.
-func (s *SoloService) Stop(ctx context.Context, id, user string) (*SoloSessionView, error) {
+// stopChat revokes access in storage before interrupting the native process.
+// The folder (including its uncommitted files) is never a teardown target.
+func (s *SoloService) stopChat(ctx context.Context, id, user string, status models.SoloStatus) (*SoloSessionView, error) {
 	row, err := s.Require(id, user)
 	if err != nil {
 		return nil, err
 	}
-	snapshot := *row
-	err = soloflow.StopSession(soloLifecycleTarget(row), soloflow.StopSteps{
-		SandboxAvailable: s.sbx != nil,
-		Busy: func() bool {
-			if c := s.lookup(id); c != nil {
-				sn := c.sess.Snapshot()
-				return sn.Busy || sn.Waiting > 0
-			}
-			return false
-		},
-		MarkStopping: func() (bool, error) { return s.MarkSoloStopping(id) },
-		Publish:      func() { s.publishStatus(id) },
-		Finish:       func() { s.finishStop(snapshot) },
-	})
+	if row.Status == status {
+		return s.Get(ctx, id, user)
+	}
+	if status == models.SoloStatusStopped && row.Status != models.SoloStatusRunning && row.Status != models.SoloStatusStarting {
+		return nil, soloErr(http.StatusConflict, apperr.SessionNotRunning, "session is not running")
+	}
+	next := *row
+	next.Status = status
+	next.ToolToken = ""
+	changed, err := s.TransitionChat(row, &next)
 	if err != nil {
 		return nil, err
+	}
+	if changed {
+		if c := s.lookup(id); c != nil {
+			c.sess.Cancel(true)
+		}
+		s.clearDeferredQueue(id)
+		s.publishStatus(id)
+		if s.env != nil && row.ToolToken != "" {
+			if err := s.env.CloseChat(ctx, solo.BindingFor(row)); err != nil {
+				s.SaveSoloCloseError(id, prompts.StoredFailureText(row.Language(), err))
+				return nil, err
+			}
+		}
 	}
 	return s.Get(ctx, id, user)
 }
 
-// Resume starts restoring the latest successful recovery point.
+func (s *SoloService) Stop(ctx context.Context, id, user string) (*SoloSessionView, error) {
+	return s.stopChat(ctx, id, user, models.SoloStatusStopped)
+}
+
+func (s *SoloService) Close(ctx context.Context, id, user string) (*SoloSessionView, error) {
+	return s.stopChat(ctx, id, user, models.SoloStatusClosed)
+}
+
 func (s *SoloService) Resume(ctx context.Context, id, user string) (*SoloSessionView, error) {
+	return s.reopenChat(ctx, id, user, false)
+}
+
+func (s *SoloService) Restart(ctx context.Context, id, user string) (*SoloSessionView, error) {
+	return s.reopenChat(ctx, id, user, true)
+}
+
+func (s *SoloService) reopenChat(ctx context.Context, id, user string, restart bool) (*SoloSessionView, error) {
 	row, err := s.Require(id, user)
 	if err != nil {
 		return nil, err
 	}
-	snapshot := *row
-	err = soloflow.ResumeSession(row.Status, soloflow.ResumeSteps{
-		ServicesAvailable: s.sbx != nil && s.agents != nil,
-		CheckAgent:        func() error { return s.checkLifecycleAgent(row.AgentName) },
-		MarkStarting:      func(now time.Time) (bool, error) { return s.MarkSoloStarting(id, now) },
-		Publish:           func() { s.publishStatus(id) },
-		Finish:            func() { s.finishResume(snapshot) },
-	})
+	if row.Status != models.SoloStatusStopped && (!restart || (row.Status != models.SoloStatusClosed && row.Status != models.SoloStatusError)) {
+		return nil, soloErr(http.StatusConflict, apperr.SessionNotStopped, "session is not stopped")
+	}
+	if c := s.lookup(id); c != nil && !c.sess.Ready() {
+		return nil, soloErr(http.StatusConflict, apperr.SessionBusy, "session is still stopping")
+	}
+	if _, err := s.sessionAgent(row); err != nil {
+		return nil, err
+	}
+	loc, err := s.folders.Resolve(ctx, user, row.FolderID, row.SpaceID)
 	if err != nil {
 		return nil, err
+	}
+	if !loc.Ready || loc.Dir != row.WorkDir {
+		return nil, soloErr(http.StatusConflict, apperr.RequestConflict, "workspace is not ready")
+	}
+	sb, err := s.env.FolderSandbox(ctx, user, loc.FolderID, loc.Repos)
+	if err != nil {
+		return nil, err
+	}
+	next := *row
+	next.Status = models.SoloStatusRunning
+	if starting(sb.Status) {
+		next.Status = models.SoloStatusStarting
+	}
+	next.SandboxID = sb.ID
+	next.ToolToken = rand.Text() + rand.Text()
+	if restart {
+		next.ChatID = uuid.NewString()
+		next.Restarts++
+	}
+	changed, err := s.TransitionChat(row, &next)
+	if err != nil {
+		return nil, err
+	}
+	if changed {
+		if next.Status == models.SoloStatusStarting {
+			s.syncStartup(&next)
+		}
+		s.publishStatus(id)
 	}
 	return s.Get(ctx, id, user)
 }
@@ -81,71 +130,6 @@ func (s *SoloService) Wake(ctx context.Context, id, user string) (*SoloSessionVi
 		wake = s.sbx.EnsureSoloRunning
 	}
 	err = soloflow.WakeSession(ctx, soloLifecycleTarget(row), wake, func(err error) string { return prompts.StoredFailureText(lang.EN, err) })
-	if err != nil {
-		return nil, err
-	}
-	return s.Get(ctx, id, user)
-}
-
-// Close stops turns, destroys the sandbox and keeps the history read-only.
-func (s *SoloService) Close(ctx context.Context, id, user string) (*SoloSessionView, error) {
-	row, err := s.Require(id, user)
-	if err != nil {
-		return nil, err
-	}
-	err = soloflow.CloseSession(ctx, soloLifecycleTarget(row), soloflow.CloseSteps{
-		MarkClosed: func(now time.Time) error { return s.MarkSoloClosed(id, now) },
-		CancelQueue: func() {
-			if c := s.lookup(id); c != nil {
-				c.sess.Cancel(true)
-			}
-		},
-		ClearDeferred: func() { s.clearDeferredQueue(id) },
-		Destroy:       s.destroySandbox,
-		CleanupAccepted: func(sandboxID uint) bool {
-			resident, err := s.residentRecords.Get(sandboxID)
-			// A busy resident can still occupy the last slot after the intent
-			// was saved. Keep workflow cleanup active until compute is free.
-			return err == nil && resident.CleanupPending && (row.RunID == nil || resident.Status == models.SandboxStatusStopped)
-		},
-		RecordFailure: func(err error) {
-			s.SaveSoloCloseError(id, prompts.StoredFailureText(row.Language(), prompts.NewError(prompts.StatusCloseCleanupPending, prompts.Args{"Detail": err})))
-		},
-		AppendNotice: func(key prompts.Key) { s.AppendSystem(id, key, nil) },
-		Publish:      func() { s.publishStatus(id) },
-	})
-	if err != nil {
-		return nil, err
-	}
-	return s.Get(ctx, id, user)
-}
-
-// Restart opens a fresh resident and retains the conversation for its next turn.
-func (s *SoloService) Restart(ctx context.Context, id, user string) (*SoloSessionView, error) {
-	row, err := s.Require(id, user)
-	if err != nil {
-		return nil, err
-	}
-	err = soloflow.RestartSession(ctx, soloLifecycleTarget(row), soloflow.RestartSteps{
-		CheckAgent:  func() error { return s.checkLifecycleAgent(row.AgentName) },
-		Destroy:     s.destroySandbox,
-		HasDialogue: func() bool { return s.HasDialogue(id) },
-		RecordRestart: func(now time.Time, hasDialogue bool) {
-			s.SaveSoloRestart(id, row.Restarts+1, hasDialogue, now)
-			row.Restarts++
-		},
-		Open:          func(ctx context.Context) error { return s.openSandbox(ctx, row) },
-		RecordFailure: func(err error) { s.SaveSoloRestartError(id, prompts.StoredFailureText(row.Language(), err)) },
-		OpenError: func(err error) error {
-			var limit sandboxops.ErrSandboxLimit
-			if errors.As(err, &limit) {
-				return sandboxLimit(limit)
-			}
-			return err
-		},
-		AppendNotice: func() { s.AppendSystem(id, prompts.StatusRestarted, nil) },
-		Publish:      func() { s.publishStatus(id) },
-	})
 	if err != nil {
 		return nil, err
 	}

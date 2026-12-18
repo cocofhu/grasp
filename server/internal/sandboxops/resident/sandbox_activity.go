@@ -38,12 +38,6 @@ func (s *Service) MarkModelActivity(id uint) {
 	_ = sandboxrecords.NewRecords(s.db).MarkModelActivity(id, now)
 }
 
-func (s *Service) MarkModelActivityByName(name string) {
-	if id := s.sandboxIDByName(name); id != 0 {
-		s.MarkModelActivity(id)
-	}
-}
-
 func (s *Service) sandboxIDByName(name string) uint {
 	if s == nil || strings.TrimSpace(name) == "" {
 		return 0
@@ -129,41 +123,6 @@ func (s *Service) RecoveryKindForView(row *sandboxrecord.Resident) models.Sandbo
 	return s.mgr.KnownRecoveryKind(row.Name)
 }
 
-// RunsIdleReclaimExempt reports true for known file-based sandboxes and false
-// when at least one sandbox supports reclaim. Unresolved runs are omitted.
-func (s *Service) RunsIdleReclaimExempt(runIDs []string) map[string]bool {
-	out := map[string]bool{}
-	if s == nil || len(runIDs) == 0 {
-		return out
-	}
-	rows, err := sandboxrecords.NewRecords(s.db).ForRuns(runIDs)
-	if err != nil {
-		return out
-	}
-	kinds := make(map[string]models.SandboxRecoveryKind, len(runIDs))
-	for i := range rows {
-		row := &rows[i]
-		kind := s.RecoveryKindForView(row)
-		previous, seen := kinds[row.RunID]
-		// A snapshot establishes support. Unknown residents leave exemption
-		// unresolved unless another resident already established support.
-		if !seen || previous == models.SandboxRecoveryKindFiles || kind == models.SandboxRecoveryKindSnapshot {
-			kinds[row.RunID] = kind
-		}
-	}
-	defaultKind := s.RecoveryKindForView(nil)
-	for _, id := range runIDs {
-		kind, seen := kinds[id]
-		if !seen {
-			kind = defaultKind
-		}
-		if kind != models.SandboxRecoveryKindUnset {
-			out[id] = kind == models.SandboxRecoveryKindFiles
-		}
-	}
-	return out
-}
-
 func (s *Service) cachedRecoveryKind(row *sandboxrecord.Resident) (models.SandboxRecoveryKind, bool) {
 	if row.RecoveryKind != models.SandboxRecoveryKindUnset {
 		return row.RecoveryKind, true
@@ -174,8 +133,9 @@ func (s *Service) cachedRecoveryKind(row *sandboxrecord.Resident) (models.Sandbo
 	return kind, ok
 }
 
-// keepAlive reports whether the owning Solo session or run disabled automatic
-// idle reclaim. Lookup failures keep the environment.
+// Every active conversation can keep the folder awake. A store outage
+// must not be mistaken for permission to reclaim it.
 func (s *Service) keepAlive(row *sandboxrecord.Resident) bool {
-	return s.runResidents.KeepAlive(row.Purpose, row.ID, row.RunID)
+	n, err := s.sessions.SandboxKeepAlive(row.ID)
+	return err != nil || n > 0
 }

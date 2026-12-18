@@ -6,21 +6,8 @@ import (
 	"github.com/cocofhu/grasp/internal/models"
 )
 
-// SessionForResident reads the session used to check resident activity.
-func (s *Records) SessionForResident(sandboxID uint) (models.SoloSession, error) {
-	var row models.SoloSession
-	err := s.connection().Where("sandbox_id = ?", sandboxID).First(&row).Error
-	return row, err
-}
-
 func (s *Records) ReloadSession(row *models.SoloSession) error {
 	return s.connection().First(row, "id = ?", row.ID).Error
-}
-
-func (s *Records) RunningResidentSession(id string, sandboxID uint) (models.SoloSession, error) {
-	var row models.SoloSession
-	err := s.connection().Where("id = ? AND sandbox_id = ? AND status = ?", id, sandboxID, models.SoloStatusRunning).First(&row).Error
-	return row, err
 }
 
 func (s *Records) SaveOpeningEnvironment(id string, sources map[string]string) {

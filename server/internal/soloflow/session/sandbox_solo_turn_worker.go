@@ -31,7 +31,7 @@ func (c *soloChat) waitSandbox(ctx context.Context) (uint, *models.SoloSession, 
 			return 0, nil, err
 		}
 		if row.SandboxID != 0 {
-			if row.Status == models.SoloStatusRunning && s.modelAlign == nil {
+			if row.Status == models.SoloStatusRunning {
 				if err := s.sbx.EnsureSoloRunning(ctx, row.SandboxID); err != nil {
 					wakeFailures++
 					if !c.retrySandboxWake(ctx, err, wakeFailures) {
@@ -89,14 +89,10 @@ func soloSandboxSessionError(row *models.SoloSession) error {
 // message, prepare the sandbox and model, build the prompt, call the Agent and
 // save the result. The bool reports a turn stopped by its context.
 func (c *soloChat) execute(ctx context.Context, q *soloTurn) (bool, error) {
-	if q.Workflow != nil {
-		return c.executeWorkflow(ctx, q)
+	if !q.ResumeStartedAt.IsZero() {
+		return c.resumeTurn(ctx, q)
 	}
-	return c.executeTurn(ctx, q, nil)
-}
-
-func (c *soloChat) executeTurn(ctx context.Context, q *soloTurn, receipt *models.WorkflowTurnResult) (bool, error) {
-	return soloflow.ExecuteTurn(ctx, q, soloflow.ExecutionSteps[soloTurnPrep]{
+	return soloflow.ExecuteTurn(sandbox.WithTurnID(ctx, q.ID), q, soloflow.ExecutionSteps[soloTurnPrep]{
 		ContextCommand: c.executeContextCommand,
 		SaveUser: func(q *soloTurn, started time.Time) (soloflow.SavedTurn, error) {
 			row, err := c.svc.SaveUserMessage(c.id, solo.UserTurn{
@@ -114,30 +110,62 @@ func (c *soloChat) executeTurn(ctx context.Context, q *soloTurn, receipt *models
 		},
 		BeginChanges: c.svc.beginWorkspaceChanges,
 		RunAgent: func(ctx context.Context, prep soloTurnPrep, in soloflow.TurnInput) soloflow.TurnOutput {
-			if q.Workflow != nil {
-				ctx = sandbox.WithTurnToolsGeneration(ctx, workflowToolsGeneration(q))
-			}
-			return c.runAgent(ctx, prep, in, q.Workflow)
+			return c.runAgent(ctx, prep, in)
 		},
-		SaveResult: func(turnID string, started time.Time, prep soloTurnPrep, in soloflow.TurnInput, out soloflow.TurnOutput) error {
-			err := c.svc.SaveTurnResult(c.id, turnID, started, solo.TurnResult{
-				ContextID: prep.row.ContextID, NoticeBefore: prep.noticeBefore, Execution: prep.execution,
-				Text: out.Text, Events: out.Events, Usage: out.Usage, ByModel: out.ByModel,
-				Questions: out.Questions, Forms: out.Forms, Status: out.Status, ErrorText: out.ErrorText,
-				Failed: out.Err != nil, UsedPreamble: in.UsedPreamble, PersistEmpty: receipt != nil,
-			}, c.svc.deliveredTurnFiles)
-			if receipt == nil {
-				return nil
-			}
-			*receipt = models.WorkflowTurnResult{Text: out.Text, Usage: out.Usage, UsageByModel: out.ByModel, Error: out.ErrorText}
-			return err
-		},
+		SaveResult: c.saveResult,
 	})
+}
+
+func (c *soloChat) saveResult(turnID string, started time.Time, prep soloTurnPrep, in soloflow.TurnInput, out soloflow.TurnOutput) error {
+	return c.svc.SaveTurnResult(c.id, turnID, started, solo.TurnResult{
+		ContextID: prep.row.ContextID, NoticeBefore: prep.noticeBefore, Execution: prep.execution,
+		Text: out.Text, Events: out.Events, Usage: out.Usage, ByModel: out.ByModel,
+		Questions: out.Questions, Forms: out.Forms, Status: out.Status, ErrorText: out.ErrorText,
+		Failed: out.Err != nil, ResetContext: in.ResetContext,
+	}, c.svc.deliveredTurnFiles)
+}
+
+// resumeTurn observes one durable operation on the existing bridge. It must
+// never rebuild the prompt, write another input or configure a new provider.
+func (c *soloChat) resumeTurn(ctx context.Context, q *soloTurn) (bool, error) {
+	s := c.svc
+	row, err := s.Load(c.id)
+	if err != nil {
+		return false, err
+	}
+	if row.Status != models.SoloStatusRunning || row.ChatID == "" || row.SandboxID == 0 || s.env == nil {
+		_, err = s.SettleInterruptedTurn(c.id, q.ID)
+		return true, err
+	}
+	applied := *row
+	if row.AppliedModelSet {
+		applied.CurrentConfigurationID = row.AppliedConfigurationID
+		applied.CurrentModelID = row.AppliedModelID
+		applied.CurrentModelSet = true
+		applied.CurrentReasoningEffort = row.AppliedReasoningEffort
+		applied.CurrentServiceTier = row.AppliedServiceTier
+	}
+	prep := soloTurnPrep{sandboxID: row.SandboxID, row: row, resumeID: q.ID, execution: s.turnExecutionSnapshot(&applied, row.SandboxID, q.ResumeStartedAt)}
+	c.mu.Lock()
+	c.sandboxID, c.execution = row.SandboxID, prep.execution
+	c.mu.Unlock()
+	c.setPhase(SoloPhaseRunning)
+	in := soloflow.TurnInput{}
+	out := c.runAgent(ctx, prep, in)
+	if errors.Is(out.Err, sandbox.ErrTurnUnavailable) {
+		_, err = s.SettleInterruptedTurn(c.id, q.ID)
+		return true, err
+	}
+	if err = c.saveResult(q.ID, q.ResumeStartedAt, prep, in, out); err != nil {
+		return ctx.Err() != nil, err
+	}
+	return ctx.Err() != nil, out.Err
 }
 
 // soloTurnPrep is what preparing a turn settled: the running sandbox, the
 // session row read after any concurrent switch, and the applied model.
 type soloTurnPrep struct {
+	resumeID  string
 	sandboxID uint
 	row       *models.SoloSession
 	// switched reports that alignment restarted the coding agent.
@@ -172,17 +200,24 @@ func (c *soloChat) prepareTurn(ctx context.Context, turnID string, started time.
 	c.setPhase(SoloPhaseRunning)
 
 	prep = soloTurnPrep{sandboxID: sandboxID, row: row, noticeBefore: strings.TrimSpace(string(row.ModelNotice))}
-	if prep.switched, err = s.alignSessionModel(ctx, c, sandboxID, row); err != nil {
-		return prep, ctx.Err() != nil, err
+	if s.chat == nil {
+		a, err := s.sessionAgent(row)
+		if err != nil {
+			return prep, false, err
+		}
+		sources, err := s.env.BindChat(ctx, solo.BindingFor(row), a)
+		if err != nil {
+			return prep, ctx.Err() != nil, err
+		}
+		s.SaveOpeningEnvironment(row.ID, sources)
+		prep.switched = chatModelID(row) != appliedChatModelID(row) || chatConfigurationID(row) != appliedChatConfigurationID(row) || row.CurrentReasoningEffort != row.AppliedReasoningEffort || row.CurrentServiceTier != row.AppliedServiceTier
+		if err := s.RememberAppliedRoute(row.ID, chatConfigurationID(row), chatModelID(row), row.CurrentReasoningEffort, row.CurrentServiceTier); err != nil {
+			return prep, false, err
+		}
 	}
 	if prep.switched {
 		// The switch reconnected the agent, which may steer differently.
 		c.publishPhase()
-	}
-	if row.ContextResetPending != "" {
-		if err := s.sbx.RestartSoloAgent(ctx, sandboxID); err != nil {
-			return prep, ctx.Err() != nil, prompts.NewError(prompts.StatusReopenFailed, prompts.Args{"Detail": err})
-		}
 	}
 	prep.execution = s.turnExecutionSnapshot(row, sandboxID, started)
 	c.mu.Lock()
@@ -194,40 +229,22 @@ func (c *soloChat) prepareTurn(ctx context.Context, turnID string, started time.
 	return prep, false, nil
 }
 
-// Each visit has a frozen tool set with two variants. A confirmation adds
-// node_complete, and a retry may return to the restricted conversation.
-// The same visit and permission survive reconnects without a process counter.
-func workflowToolsGeneration(q *soloTurn) uint {
-	generation := q.Workflow.StateRunID << 1
-	if q.AllowCompletion {
-		generation++
-	}
-	return generation
-}
-
-// runAgent sends the prompt (unless building it failed), collects the asks and
-// streamed reply, and classifies how the turn ended.
-func (c *soloChat) runAgent(ctx context.Context, prep soloTurnPrep, in soloflow.TurnInput, scope *models.WorkflowTurnScope) soloflow.TurnOutput {
-	return c.collectAgentReply(ctx, prep, in, scope,
-		func(ctx context.Context, id uint, prompt string, images []models.PromptImage) (*models.TokenUsage, models.TokenUsageByModel, error) {
-			if scope != nil {
-				if err := c.startWorkflowInput(ctx, *scope); err != nil {
-					return nil, nil, err
-				}
-			}
-			return c.svc.chat.ChatWithTimeout(ctx, id, prompt, images, 0, prep.execution, c.onAcp)
-		})
-}
-
-func (c *soloChat) collectAgentReply(ctx context.Context, prep soloTurnPrep, in soloflow.TurnInput, scope *models.WorkflowTurnScope, chat func(context.Context, uint, string, []models.PromptImage) (*models.TokenUsage, models.TokenUsageByModel, error)) soloflow.TurnOutput {
+func (c *soloChat) runAgent(ctx context.Context, prep soloTurnPrep, in soloflow.TurnInput) soloflow.TurnOutput {
 	s := c.svc
-	askRunID, takeAsks := s.soloAskRunID, s.takeSoloAsks
-	if scope != nil && s.workflowTools != nil {
-		askRunID = func(uint) string { return scope.RunID }
-		takeAsks = func(runID string) ([]models.ReactQuestion, []models.ReactForm) {
-			return s.workflowTools.TakePendingQuestions(runID, scope.NodeID), s.workflowTools.TakePendingForms(runID, scope.NodeID)
+	chat := func(ctx context.Context, id uint, prompt string, images []models.PromptImage) (*models.TokenUsage, models.TokenUsageByModel, error) {
+		if s.chat != nil {
+			return s.chat.ChatWithTimeout(ctx, id, prompt, images, 0, prep.execution, c.onAcp)
 		}
+		if prep.resumeID != "" {
+			a, err := s.sessionAgent(prep.row)
+			if err != nil {
+				return nil, nil, err
+			}
+			return s.env.ResumeTurn(ctx, solo.BindingFor(prep.row), a, prep.resumeID, prep.execution, c.onAcp)
+		}
+		return s.env.RunChat(ctx, solo.BindingFor(prep.row), prompt, images, prep.execution, c.onAcp)
 	}
+	askRunID, takeAsks := func(uint) string { return c.id }, s.takeSoloAsks
 	return soloflow.RunAgent(ctx, prep.sandboxID, in, soloflow.AgentSteps{
 		AskRunID: askRunID,
 		TakeAsks: takeAsks,

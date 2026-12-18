@@ -1,2 +1,2 @@
-// Package keys implements workflow credentials and registered SSH keys.
+// Package keys implements registered SSH keys.
 package keys

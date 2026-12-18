@@ -10,7 +10,7 @@ import (
 	"time"
 
 	previewapi "github.com/cocofhu/grasp/internal/preview/api"
-	runapi "github.com/cocofhu/grasp/internal/run/api"
+
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
@@ -32,8 +32,8 @@ type Service struct {
 
 // Options supplies the owners of preview inputs and optional desktop support.
 type Options struct {
-	Agents         agentapi.Getter
-	Runs           runapi.PreviewCatalog
+	Agents agentapi.Getter
+
 	Sandboxes      sandboxapi.PreviewRecords
 	ShowDesktopURL func(ctx context.Context, sandboxName, ip, url string) error
 }
@@ -67,12 +67,6 @@ func (s *Service) ReplacePreview(rec previewapi.PreviewPort) error {
 	}
 	return s.db.Transaction(func(tx *gorm.DB) error {
 		selector := tx.Where("run_id = ? AND node_id = ?", rec.RunID, rec.NodeID)
-		if strings.TrimSpace(rec.SandboxName) != "" {
-			selector = tx.Where(
-				"sandbox_name = ? OR (run_id = ? AND node_id = ?)",
-				rec.SandboxName, rec.RunID, rec.NodeID,
-			)
-		}
 		if err := selector.Delete(&models.RunPreviewPort{}).Error; err != nil {
 			return err
 		}
@@ -85,13 +79,12 @@ func (s *Service) ActivePreview(runID, nodeID string) (*previewapi.PreviewPort, 
 	return s.findPreview(s.db.Where("run_id = ? AND node_id = ?", runID, nodeID))
 }
 
-// ActivePreviewForSandbox returns the sandbox's registration, whichever
-// run/node owns it, or nil when none.
+// ActivePreviewForSandbox returns the sole owner of the shared injector.
 func (s *Service) ActivePreviewForSandbox(sandboxName string) (*previewapi.PreviewPort, error) {
 	if strings.TrimSpace(sandboxName) == "" {
 		return nil, nil
 	}
-	return s.findPreview(s.db.Where("sandbox_name = ?", sandboxName))
+	return s.findPreview(s.db.Where("sandbox_name = ? AND injector_port > 0", sandboxName))
 }
 
 // GetPreviewPort returns the run/node's registration when it serves port.
@@ -162,23 +155,13 @@ func (s *Service) SandboxForRunNode(runID, nodeID string) (string, bool) {
 	return row.Name, ok
 }
 
-// PreviewSandbox resolves the current sandbox of a workflow node or Solo app.
+// PreviewSandbox resolves the current sandbox of a session.
 func (s *Service) PreviewSandbox(runID, nodeID string) (sandboxapi.PreviewBinding, bool) {
 	if s.opts.Sandboxes == nil || runID == "" || nodeID == "" {
 		return sandboxapi.PreviewBinding{}, false
 	}
-	row, err := s.opts.Sandboxes.RunNode(runID, nodeID)
-	if err != nil {
-		if !errors.Is(err, gorm.ErrRecordNotFound) {
-			return sandboxapi.PreviewBinding{}, false
-		}
-		var ok bool
-		row, _, ok = s.opts.Sandboxes.SoloNode(runID, nodeID)
-		if !ok {
-			return sandboxapi.PreviewBinding{}, false
-		}
-	}
-	return row, strings.TrimSpace(row.Name) != ""
+	row, _, ok := s.opts.Sandboxes.SoloNode(runID, nodeID)
+	return row, ok && strings.TrimSpace(row.Name) != ""
 }
 
 // SoloPreviewSession checks the current Solo sandbox against its owner.
@@ -241,22 +224,13 @@ func (s *Service) PreviewUpstream(ctx context.Context, sandboxName string, port 
 	return "http://" + addr, true
 }
 
-// DirectPreview reports whether the node's Agent previews IP-direct, which is
-// every Agent granted set_preview.
-func (s *Service) DirectPreview(runID, nodeID string) bool {
-	if s.opts.Runs == nil || runID == "" || nodeID == "" {
+// DirectPreview checks the current session's Agent permission.
+func (s *Service) DirectPreview(sessionID, nodeID string) bool {
+	if nodeID != models.SoloNodeID {
 		return false
 	}
-	canPreview, err := s.opts.Runs.NodeCanPreview(runID, nodeID)
-	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
-		return false
-	}
-	if nodeID == models.SoloNodeID {
-		if _, caps, _, ok := s.SoloMCPBinding(runID); ok {
-			return caps.CanPreview()
-		}
-	}
-	return err == nil && canPreview
+	_, caps, _, ok := s.SoloMCPBinding(sessionID)
+	return ok && caps.CanPreview()
 }
 
 // EnsurePublishedPort asks the gateway to map port onto the K8s Service/LB

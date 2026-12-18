@@ -9,39 +9,26 @@ keywords: [architecture, control plane, sandbox-gateway, sandbox, WSP, ACP, MCP,
 
 Grasp has three layers. The **Grasp control plane** serves the interface, runs orchestration and keeps the data. **sandbox-gateway** creates and reclaims sandboxes. **Sandboxes** run the agent CLIs and the development environment. Users only reach the control plane; IDEs, previews and remote desktops are proxied through it. For a package-by-package breakdown, see [Module architecture](/en/guide/modules/).
 
-![Grasp architecture: browsers, local IDEs and external systems connect to the Grasp control plane. The control plane manages sandboxes through one sandbox-gateway per driver and reaches sandbox services directly or through an authenticated channel. Sandboxes call back to the control plane through mcp_advertise.](/assets/help/architecture-en.svg)
 
 ## Components {#components}
 
 | Component | Source | Responsibility |
 | --- | --- | --- |
-| Web interface | `web/` | Vue 3 and the Vue Flow canvas. The release image serves it from the Grasp server on the same `8080` port as the API |
-| Grasp server | `server/` | Go service with the REST and WebSocket API, workflow engine, session control, Artifact MCP, browser proxies and SSH gateway |
+| Web interface | `web/` | Vue 3 folder and conversation views. The release image serves it from the Grasp server on the same `8080` port as the API |
 | sandbox-gateway | `sandbox-gateway/gateway/` | Sandbox control plane. Creates, stops, starts, reinstalls and deletes sandboxes and returns their port addresses. Each deployment runs one driver |
 | Sandbox image | `sandbox-gateway/sandbox/` | Environment only: system packages, agent CLIs, toolchains, code-server, sshd, the preview stack and the `grasp-bootstrap.sh` launcher |
 | Runtime bundle | `scripts/`, `cmd/`, `internal/`, and `web/` under `sandbox-gateway/sandbox/` | Grasp's in-sandbox logic: `startup.sh`, the ACP bridge `backend`, preview injection, and more, served by the Grasp server |
 
-## Inside the control plane {#control-plane}
+## Control plane {#control-plane}
 
-- The **workflow engine** moves between input, agent and output nodes along success and rollback edges. It records each visit and transition in the database. The session runs the agents in one sandbox, so the engine can resume from saved turn results after a restart.
-- **Session control** keeps one queue of pending turns per conversation and runs them in order with a single worker. A browser disconnect never fails a turn; after reconnecting, the interface is rebuilt from the server's dialogue state. Every agent conversation uses this mechanism.
-- The **agent runtime** picks the coding tool, credential and model from the agent's model group and starts that CLI in the sandbox. See [Model groups and agents](/en/help/agents-models/).
-- **Artifact MCP** is the built-in `grasp-tool` server. Each run or session gets its own endpoint and token, valid only while that run is live, so one run cannot read another run's artifacts.
-- **Browser proxies** forward sandbox services to signed-in users: `/sandbox/:id/` is code-server with automatic login, `/sandbox-bridge/:id/` is the agent session, `/preview/...` is the app preview and `/sandbox-vnc/:id/ws` is the sandbox desktop.
-- The **SSH gateway** lets local IDEs connect to sandboxes with registered public keys. See [Local IDE](/en/help/local-ide/).
-- The **external API** under `/v1` uses workflow API keys to start runs, check status, download artifacts and cancel runs. It is authenticated separately from browser sessions.
+Folders own workspaces and per-repository preparation. Conversations hold messages and reviewable proposals. The sandbox service allocates compute per folder, then binds each chat’s coding tool, directory, credentials and MCP token.
 
-## One agent turn {#turn}
+## One Agent turn {#turn}
 
-![Animation: the six steps of one agent turn: request, create a sandbox, start the environment, start the turn, call back to MCP, push results.](/assets/help/video/turn-en.mp4)
-
-1. A user sends a Solo message, or a workflow reaches an agent node.
-2. When no sandbox is available, Grasp calls the gateway's `POST /api/v1/sandboxes` with environment such as the runtime bundle URL `GRASP_RUNTIME_URL`. The gateway chooses the image or template.
-3. On start, `grasp-bootstrap.sh` downloads and verifies the runtime bundle and runs `startup.sh`. It injects credentials and configuration, clones repositories, then starts `backend`, code-server, sshd and the preview stack.
-4. Grasp connects to the sandbox session endpoint (WSP/1, default `8765`) and starts the turn. `backend` drives the selected CLI over ACP: long-running CLIs use JSON-RPC over stdio, others start a process per turn and resume the previous one.
-5. While working, the agent calls back to Grasp's Artifact MCP through the injected `mcp.json` to submit artifacts, present interactive question cards, and register previews. It drives the sandbox browser through the `chrome-devtools` MCP.
-6. Events flow back to Grasp, are persisted and pushed to the browser. Token usage is written to the ledger.
-7. To show workspace changes, Grasp runs git in the sandbox over SSH. Neither the sandbox nor the gateway offers a changes endpoint.
+1. Check account ownership, workspace membership and request ID.
+2. Save the message and receipt together. Process the queue in order while other conversations run independently.
+3. Deliver input over the chat connection. Check the token and grants on every MCP call.
+4. Record the reply and usage against the source conversation. A handoff only prepares its destination after review. Sending is a separate user action.
 
 ## Network and connection direction {#network}
 
@@ -77,7 +64,6 @@ As a result, the image only needs updating when system packages, agent CLIs, too
 
 | Data | Location |
 | --- | --- |
-| Workflows, runs, conversations, artifact records, sessions, encrypted credentials | Grasp database: `database.driver` supports SQLite, MySQL and PostgreSQL |
 | Credential encryption master key | `security.secrets_key`. Changing it makes existing credentials undecryptable |
 | Attachments and artifact files | `storage.blobs_root` |
 | Workspace archives of stopped sandboxes | `solo_backup.local_dir` or the configured S3-compatible store |

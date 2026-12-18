@@ -50,6 +50,5 @@ type Shutdown interface {
 type Workspace interface {
 	TokenBreakdown() workspaceapi.TokenBreakdown
 	Update(workspaceapi.WorkspacePatch) (workspaceapi.Profile, error)
-	WorkflowCount() int64
 	Workspace() (workspaceapi.Profile, error)
 }

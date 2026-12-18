@@ -13,7 +13,7 @@ The Docker driver is designed for a single Linux host: Grasp and the sandbox gat
 
 ## Before you start {#before}
 
-> **Before upgrading from 5.1**, stop all Grasp instances. Back up the database and files together and test the restore before starting 5.2. The first start cancels unfinished legacy runs and deletes old approvals, node conversations and visitor records. See the [upgrade and rollback guide](https://github.com/cocofhu/grasp/blob/main/docs/dev/workflow-session-upgrade.md).
+> Before upgrading, stop writes and back up the database, attachments, artifacts, workspace archives and credential encryption key. Verify the restore in isolation. See [Storage and backups](/en/help/storage/).
 
 - A Linux amd64 host with Git, Docker Engine, and Compose v2 installed, plus an operator account with Docker socket access.
 - A domain name, a TLS reverse proxy, and persistent disk storage with adequate capacity.

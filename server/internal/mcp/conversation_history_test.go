@@ -22,6 +22,7 @@ func (f *conversationHistoryFake) ReadConversationHistory(runID string, req Conv
 func TestGetHistoryAuthorizesScopeAndValidatesInput(t *testing.T) {
 	h := NewHost(&memStore{})
 	token := grantScope(h, "current")
+	h.SetActiveNode("current", "solo", capsHistory, "")
 	f := &conversationHistoryFake{}
 	h.SetConversationHistoryProvider(f)
 	for _, tc := range []struct {
@@ -37,7 +38,7 @@ func TestGetHistoryAuthorizesScopeAndValidatesInput(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			text, failed := h.runTool("current", tc.token, "get_history", tc.args)
-			if !failed || !strings.Contains(text, "get_history failed") {
+			if !failed || text == "" || (tc.token == token && !strings.Contains(text, "get_history failed")) {
 				t.Fatalf("invalid request accepted: %s", text)
 			}
 		})
@@ -67,7 +68,7 @@ func TestGetHistoryIsListedOnlyForSoloWithProvider(t *testing.T) {
 	h := NewHost(&memStore{})
 	const runID = "solo-current"
 	grantScope(h, runID)
-	h.SetActiveNode(runID, "solo", nil, "")
+	h.SetActiveNode(runID, "solo", capsHistory, "")
 	listed := func() bool {
 		for _, tool := range h.listedTools(runID) {
 			if tool["name"] == "get_history" {
@@ -87,9 +88,9 @@ func TestGetHistoryIsListedOnlyForSoloWithProvider(t *testing.T) {
 	if !listed() {
 		t.Fatal("Solo cannot discover history")
 	}
-	h.SetActiveNode(runID, "workflow-node", nil, "")
+	h.SetActiveNode(runID, "solo", nil, "")
 	if listed() {
-		t.Fatal("Solo-only history advertised to workflow")
+		t.Fatal("history advertised after revocation")
 	}
 	if got := DescribeMCPAudit("get_history", nil, "private conversation", false).Text; got != "read session history" {
 		t.Fatalf("audit summary: %q", got)

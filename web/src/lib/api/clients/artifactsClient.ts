@@ -8,7 +8,7 @@ import {
   shutdownState,
 } from '../../composables/useShutdownState'
 import { apiState, BASE, blobContentUrl, origin, redirectToLogin, req } from '../httpCore'
-import type { ArtifactTree, PaginatedResponse } from '../apiTypes'
+import type { PaginatedResponse } from '../apiTypes'
 
 function filenameFromContentDisposition(header: string | null, fallback: string): string {
   if (!header) return fallback
@@ -27,30 +27,22 @@ function filenameFromContentDisposition(header: string | null, fallback: string)
   return fallback
 }
 
-/** Scope of one artifacts page: everything, one workflow, or the Agent-session bucket. */
-export type ArtifactListScope =
-  | { workflowId?: undefined; session?: undefined }
-  | { workflowId: string; session?: undefined }
-  | { workflowId?: undefined; session: true }
-
-type ListArtifactsParams = ArtifactListScope & {
+type ListArtifactsParams = {
+  groupBy?: 'run'
+  sessionId?: string
   page?: number
   pageSize?: number
   q?: string
-  /** Page by Run (total/pageSize = Run count; items = whole-Run flat list). */
-  groupBy?: 'run'
 }
 
 export const artifactsClient = {
-  getArtifactTree: () => req<ArtifactTree>('/artifacts/tree'),
   listArtifacts: (params: ListArtifactsParams) => {
     const qs = new URLSearchParams()
-    if (params.workflowId) qs.set('workflowId', params.workflowId)
-    if (params.session) qs.set('session', '1')
+    if (params.sessionId) qs.set('sessionId', params.sessionId)
+    if (params.groupBy) qs.set('groupBy', params.groupBy)
     if (params.q) qs.set('q', params.q)
     if (params.page != null) qs.set('page', String(params.page))
     if (params.pageSize != null) qs.set('pageSize', String(params.pageSize))
-    if (params.groupBy) qs.set('groupBy', params.groupBy)
     return req<PaginatedResponse<Artifact>>(`/artifacts?${qs.toString()}`)
   },
   artifactContent: (id: string, opts?: { signal?: AbortSignal }) =>
@@ -85,7 +77,7 @@ export const artifactsClient = {
   artifactDownloadUrl: (id: string, revision?: number) => `${origin()}/api/artifacts/${encodeURIComponent(id)}/download${revision ? `?revision=${revision}` : ''}`,
   artifactRawUrl: (id: string, revision?: number) => `${origin()}/api/artifacts/${encodeURIComponent(id)}/raw${revision ? `?revision=${revision}` : ''}`,
   packRunArtifacts: async (runId: string): Promise<{ blob: Blob; filename: string }> => {
-    const res = await fetch(`${BASE}/runs/${encodeURIComponent(runId)}/artifacts/pack`, {
+    const res = await fetch(`${BASE}/solo/sessions/${encodeURIComponent(runId)}/artifacts/pack`, {
       credentials: 'include',
       headers: acceptLanguage(),
     })

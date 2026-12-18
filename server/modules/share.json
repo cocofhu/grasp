@@ -14,7 +14,7 @@
     "/embed/runs/:runId/nodes/:nodeId",
     "/embed-api/origin",
     "/embed-api/session",
-    "/mcp/runs/:runId/embed-origin"
+    "/mcp/sessions/:sessionId/embed-origin"
   ],
   "tables": [
     "EmbedSession",

@@ -15,17 +15,15 @@ type TeamService = app.TeamService
 type ModelSelection = app.ModelSelection
 
 const (
-	OnboardingWorkflowName   = app.OnboardingWorkflowName
-	OnboardingWorkflowNameEN = app.OnboardingWorkflowNameEN
-	OnboardingSoloAgentName  = app.OnboardingSoloAgentName
+	OnboardingSoloAgentName = app.OnboardingSoloAgentName
 )
 
 func NewModelSelection(configurations modelconfigapi.ConfigurationReader, resolve func(string, modelrouting.Binding) (modelrouting.Resolved, error)) *ModelSelection {
 	return app.NewModelSelection(configurations, resolve)
 }
 
-func New(agents *agentcatalog.Service, shared *agentcatalog.Shared, workflows app.WorkflowBootstrap, input app.WorkflowBaselineInput, models *ModelSelection, projects app.Projects) *Service {
-	return app.NewService(agents, shared, workflows, input, models, projects)
+func New(agents *agentcatalog.Service, shared *agentcatalog.Shared, models *ModelSelection) *Service {
+	return app.NewService(agents, shared, models)
 }
 
 func NewTeam(workspace workspaceapi.ProfileReader, agents *agentcatalog.Service, models *ModelSelection) *TeamService {

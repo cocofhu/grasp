@@ -2,7 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { AgentIcon } from '@/lib/api/api'
-import { agentHueVar, agentInitial } from '@/components/canvas/composables/agentAvatar'
+import { agentHueVar, agentInitial } from '@/lib/agent/agentAvatar'
 import AgentIdentityGlyph from './AgentIdentityGlyph.vue'
 import {
   IDENTITY_COLORS,

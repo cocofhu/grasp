@@ -25,11 +25,9 @@ func TestBuildDeepSeekConfigHomePreservesOverlayRulesAndSkills(t *testing.T) {
 	write(agent, "rules/conditional.md", "---\nglobs: '**/*.go'\nalwaysApply: false\n---\nconditional Go rule")
 	write(agent, "skills/review/SKILL.md", "review skill")
 	write(agent, "skills/review/scripts/check.sh", "#!/bin/sh\necho review")
-	for _, omitOutcome := range []bool{false, true} {
+	{
 		dir, err := BuildConfigHome(ConfigHomeSpec{
 			BaseWorkDirSrc: base, WorkDirSrc: agent, DeepSeekHarness: true,
-			IncludeGraspTool: true, OmitOutcomeRule: omitOutcome,
-			EmbeddedSkills: []string{"skills/live-variants"},
 		})
 		if err != nil {
 			t.Fatal(err)
@@ -40,7 +38,7 @@ func TestBuildDeepSeekConfigHomePreservesOverlayRulesAndSkills(t *testing.T) {
 			t.Fatal(err)
 		}
 		text := string(data)
-		for _, required := range []string{"agent delivery contract", "team-wide rule", "基础约定", "grasp-tool MCP"} {
+		for _, required := range []string{"agent delivery contract", "team-wide rule"} {
 			if !strings.Contains(text, required) {
 				t.Errorf("missing instructions %q", required)
 			}
@@ -50,10 +48,7 @@ func TestBuildDeepSeekConfigHomePreservesOverlayRulesAndSkills(t *testing.T) {
 				t.Errorf("unexpected global instructions %q", excluded)
 			}
 		}
-		if strings.Contains(text, "## 完成标记") == omitOutcome {
-			t.Errorf("clarify outcome omission = %v", omitOutcome)
-		}
-		for _, rel := range []string{"rules/conditional.md", "skills/review/scripts/check.sh", "skills/live-variants/SKILL.md"} {
+		for _, rel := range []string{"rules/conditional.md", "skills/review/scripts/check.sh"} {
 			if _, err := os.Stat(filepath.Join(dir, rel)); err != nil {
 				t.Errorf("lost %s: %v", rel, err)
 			}

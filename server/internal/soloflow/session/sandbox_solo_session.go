@@ -2,13 +2,17 @@ package session
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"net/http"
+	"path"
 	"slices"
 	"strings"
 	"sync"
 	"time"
+
+	folderapi "github.com/cocofhu/grasp/internal/folders/api"
 
 	"github.com/cocofhu/grasp/internal/sandboxops"
 	"github.com/cocofhu/grasp/internal/visitmodel"
@@ -27,14 +31,13 @@ import (
 	"github.com/cocofhu/grasp/internal/models"
 	projectapi "github.com/cocofhu/grasp/internal/project/api"
 	refapi "github.com/cocofhu/grasp/internal/reference/api"
-	runmodule "github.com/cocofhu/grasp/internal/run"
 	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/record"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/solo/workspaceowner"
 	"github.com/cocofhu/grasp/internal/soloflow"
 
 	"github.com/google/uuid"
-	"github.com/rs/zerolog/log"
+
 	"gorm.io/gorm"
 )
 
@@ -47,19 +50,18 @@ const (
 // soloWakeRetryDelay separates wake attempts of one turn; tests shrink it.
 var soloWakeRetryDelay = 3 * time.Second
 
-// SoloCreateInput starts a session. Repos is the ordered selection; an empty
-// list starts an empty workspace.
+// SoloCreateInput reserves an empty conversation. Sending is a separate action.
 type SoloCreateInput struct {
-	AgentName              string               `json:"agentName"`
-	Repos                  []SoloRepoChoice     `json:"repos"`
-	Title                  string               `json:"title"`
-	Text                   string               `json:"text"`
-	Images                 []models.PromptImage `json:"images"`
-	References             []ReferenceInput     `json:"references,omitempty"`
-	InitialModelID         string               `json:"initialModelId,omitempty"`
-	InitialConfigurationID string               `json:"initialConfigurationId,omitempty"`
-	ReasoningEffort        string               `json:"reasoningEffort,omitempty"`
-	ServiceTier            string               `json:"serviceTier,omitempty"`
+	FolderID               string `json:"folderId"`
+	SpaceID                string `json:"spaceId"`
+	SourceSessionID        string `json:"-"`
+	RequestID              string `json:"requestId"`
+	AgentName              string `json:"agentName"`
+	Title                  string `json:"title"`
+	InitialModelID         string `json:"initialModelId,omitempty"`
+	InitialConfigurationID string `json:"initialConfigurationId,omitempty"`
+	ReasoningEffort        string `json:"reasoningEffort,omitempty"`
+	ServiceTier            string `json:"serviceTier,omitempty"`
 }
 
 // SoloSandboxInfo is the sandbox state shown on a session.
@@ -91,9 +93,7 @@ type SoloSessionView struct {
 	Busy    bool             `json:"busy"`
 	Waiting int              `json:"waiting"`
 	Sandbox *SoloSandboxInfo `json:"sandbox,omitempty"`
-	// ArtifactRunID is the run-scoped namespace used by the Agent's artifact
-	// MCP. It is exposed so Solo can render the same artifact drawer as a
-	// workflow conversation.
+	// ArtifactRunID identifies the conversation in the artifact drawer.
 	ArtifactRunID    string                    `json:"artifactRunId,omitempty"`
 	Capabilities     *models.AgentCapabilities `json:"capabilities,omitempty"`
 	ReasoningEfforts []string                  `json:"reasoningEfforts"`
@@ -125,6 +125,8 @@ type soloAgentCatalog interface {
 // SoloService runs Solo sessions: one Agent, an optional project, a resident
 // sandbox and a FIFO of chat turns per session.
 type SoloService struct {
+	folders folderapi.Service
+	env     sandboxops.FolderRuntime
 	soloRows
 	blobs blob.Store
 
@@ -132,13 +134,7 @@ type SoloService struct {
 	agents   soloAgentCatalog
 	projects projectapi.Repositories
 	chat     soloChatter
-	// modelAlign overrides the sandbox when tests need to record or fail a
-	// switch without calling the bridge. Nil uses the sandbox service.
-	modelAlign    soloModelAligner
-	runtime       *soloflow.Runtime[soloChat]
-	workflowTurns *chatsession.WorkflowTurns
-	workflowLocks [64]sync.Mutex
-	workflowTools WorkflowTools
+	runtime  *soloflow.Runtime[soloChat]
 
 	// mu guards the chat registry, github and pausedSandboxes.
 	mu     sync.Mutex
@@ -178,30 +174,28 @@ func NewSoloService(db *gorm.DB, sbx SoloResidents, agents soloAgentCatalog, pro
 	s := &SoloService{
 		soloRows: newSoloRows(db), sbx: sbx, agents: agents, projects: projects,
 		pausedSandboxes: map[uint]bool{},
-		workflowTurns:   chatsession.NewWorkflowTurns(db).WithRunFilter(runmodule.DispatchableRuns),
 	}
 	s.runtime = s.newSoloRuntime()
 	if sbx != nil {
-		s.chat = sbx
+
 		sbx.SetSoloSandboxDestroyHook(s.onSandboxGone)
 		sbx.SetSoloSandboxRecoveredHook(s.onSandboxRecovered)
 		sbx.SetSoloSandboxPausedHook(s.onSandboxPaused)
 		sbx.SetSoloBusyLookup(func(id uint) bool {
-			row, err := s.SessionForResident(id)
-			if err != nil {
-				return false
-			}
-			if c := s.lookup(row.ID); c != nil {
-				sn := c.sess.Snapshot()
-				if sn.Busy || sn.Waiting > 0 {
+			for _, sessionID := range s.SessionsUsingSandbox(id) {
+				if c := s.lookup(sessionID); c != nil {
+					snapshot := c.sess.Snapshot()
+					if snapshot.Busy || snapshot.Waiting > 0 {
+						return true
+					}
+				}
+				if s.runtime.Deferred(sessionID) {
 					return true
 				}
 			}
-			return s.runtime.Deferred(row.ID)
+			return false
 		})
 	}
-	// In-flight stops are reconciled by the common recovery worker after the
-	// backup store is wired; never assume that a paused snapshot is durable.
 	return s
 }
 
@@ -211,10 +205,6 @@ func (s *SoloService) SetBlobStore(store blob.Store) { s.blobs = store }
 // SetChatterForTest replaces the sandbox chat backend.
 func (s *SoloService) SetChatterForTest(c soloChatter) { s.chat = c }
 
-// SetModelAlignerForTest replaces the sandbox model switch.
-func (s *SoloService) SetModelAlignerForTest(a soloModelAligner) { s.modelAlign = a }
-
-// Projects returns the repository catalog used by Solo.
 func (s *SoloService) Projects() projectapi.Repositories { return s.projects }
 
 // ActiveProjectSessionCount counts active Solo sessions with this repository.
@@ -230,12 +220,19 @@ func (s *SoloService) ResourceSandbox(id, user string) (models.Sandbox, error) {
 	if err != nil || row.SandboxID == 0 {
 		return sb, err
 	}
-	resident, err := s.residentRecords.SoloResidentResource(row.SandboxID, row.ID)
-	sb = models.Sandbox(resident)
+	resident, err := s.residentRecords.Get(row.SandboxID)
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return sb, nil
 	}
-	return sb, err
+	if err != nil {
+		return sb, err
+	}
+	if resident.FolderID == nil || *resident.FolderID != row.FolderID || resident.FolderOwner != user {
+		return sb, soloErr(http.StatusNotFound, apperr.SessionNotFound, "session resource unavailable")
+	}
+	sb = models.Sandbox(*resident)
+	sb.ThreadID, sb.RunID, sb.Profile, sb.PreviewArtifact = row.ID, row.ID, row.AgentName, row.PreviewArtifact
+	return sb, nil
 }
 
 // acceptInitialModel checks a Solo start selection against the Agent's current
@@ -335,9 +332,10 @@ func (s *SoloService) view(ctx context.Context, row *models.SoloSession, live bo
 	if s.sbx == nil {
 		return v
 	}
+	v.WorkDir = path.Join(s.sbx.WorkspaceDir(), row.WorkDir)
 	var sb *sandboxrecord.Resident
 	if row.SandboxID != 0 {
-		v.Steerable = s.sbx.SupportsSteer(row.SandboxID)
+		v.Steerable = s.steerable(row.ID)
 		var err error
 		sb, err = s.sbx.Get(row.SandboxID)
 		if err != nil {
@@ -352,7 +350,7 @@ func (s *SoloService) view(ctx context.Context, row *models.SoloSession, live bo
 	if sb == nil {
 		return v
 	}
-	v.ArtifactRunID = sb.RunID
+	v.ArtifactRunID = row.ID
 	if point, ok := sb.LatestRecoveryPoint(); ok {
 		v.BackupSize, v.BackupAt = point.Size, &point.CreatedAt
 	}
@@ -405,9 +403,6 @@ func soloTitle(in SoloCreateInput, agent string) string {
 	if t := strings.TrimSpace(in.Title); t != "" {
 		return truncRunes(t, 60)
 	}
-	if t := strings.Join(strings.Fields(in.Text), " "); t != "" {
-		return truncRunes(t, 30)
-	}
 	return agent + " · " + time.Now().Format("01-02 15:04")
 }
 
@@ -419,11 +414,45 @@ func truncRunes(s string, n int) string {
 	return string(r[:n]) + "…"
 }
 
-// Create persists a session, opens its resident sandbox and queues the first
-// message (if any) to run once the sandbox is ready.
+func (s *SoloService) SetFolders(folders folderapi.Service, env sandboxops.FolderRuntime) {
+	s.folders, s.env = folders, env
+}
+
+// Creation is idempotent even when the response is lost before the first
+// message is sent. The key is scoped to the authenticated account.
 func (s *SoloService) Create(ctx context.Context, user string, in SoloCreateInput) (*SoloSessionView, error) {
-	if s.sbx == nil || s.agents == nil {
-		return nil, errors.New("solo unavailable")
+	if s.sbx == nil || s.agents == nil || s.folders == nil || s.env == nil {
+		return nil, errors.New("folder service unavailable")
+	}
+	digest, err := soloflow.ContentDigest(in)
+	if err != nil {
+		return nil, err
+	}
+	id, err := conversationID(user, in.RequestID)
+	if err != nil {
+		return nil, err
+	}
+	if in.RequestID != "" {
+		existing, err := s.existingSession(ctx, id, user, in.SourceSessionID, digest)
+		if existing != nil || err != nil {
+			return existing, err
+		}
+	}
+	loc, err := s.folders.Resolve(ctx, user, in.FolderID, in.SpaceID)
+	if err != nil {
+		return nil, err
+	}
+	if !loc.Ready {
+		return nil, soloErr(http.StatusConflict, apperr.RequestConflict, "workspace is not ready")
+	}
+	if in.SourceSessionID != "" {
+		source, err := s.Require(in.SourceSessionID, user)
+		if err != nil {
+			return nil, err
+		}
+		if source.FolderID != loc.FolderID {
+			return nil, soloErr(http.StatusConflict, apperr.RequestConflict, "source belongs to another folder")
+		}
 	}
 	agentName := strings.TrimSpace(in.AgentName)
 	agent, ok := s.agents.Get(agentName)
@@ -434,47 +463,59 @@ func (s *SoloService) Create(ctx context.Context, user string, in SoloCreateInpu
 		return nil, soloErrParams(http.StatusBadRequest, apperr.AgentNoBackend, "agent %q has no coding CLI configured",
 			map[string]any{"agent": agentName}, agentName)
 	}
-	snaps, err := s.projects.Snapshot(in.Repos)
+	row, err := s.openingSession(user, in, agent, loc.SpaceRepos)
 	if err != nil {
 		return nil, err
 	}
-	row, err := s.openingSession(user, in, agent, snaps)
+	row.ID, row.CreateDigest = id, digest
+	row.FolderID, row.SpaceID, row.SourceSessionID, row.WorkDir = loc.FolderID, loc.SpaceID, in.SourceSessionID, loc.Dir
+	row.ToolToken, row.ChatID = rand.Text()+rand.Text(), uuid.NewString()
+	sb, err := s.env.FolderSandbox(ctx, user, loc.FolderID, loc.Repos)
 	if err != nil {
-		return nil, err
-	}
-	first := &soloTurn{Text: in.Text, Images: in.Images}
-	if err := s.prepareSoloCommand(agentName, first, len(in.References) > 0); err != nil {
-		return nil, err
-	}
-	// Checked before anything is created so a bad pick costs no sandbox.
-	references, err := s.prepareReferences(ctx, row, in.References)
-	if err != nil {
-		return nil, err
-	}
-	if strings.TrimSpace(in.Title) == "" && strings.TrimSpace(in.Text) == "" && len(references) > 0 {
-		row.Title = truncRunes("@"+references[0].Title, 30)
-	}
-	if err := s.CreateSession(row); err != nil {
-		return nil, err
-	}
-	if err := s.openSandbox(ctx, row); err != nil {
-		s.RemoveFailedStart(row.ID)
 		var lim sandboxops.ErrSandboxLimit
 		if errors.As(err, &lim) {
 			return nil, sandboxLimit(lim)
 		}
 		return nil, err
 	}
-	for _, repo := range snaps {
-		s.projects.Touch(repo.ProjectID)
+	row.SandboxID = sb.ID
+	if !starting(sb.Status) {
+		row.Status = models.SoloStatusRunning
 	}
-	if strings.TrimSpace(in.Text) != "" || len(in.Images) > 0 || len(references) > 0 {
-		first.References = references
-		if _, err := s.runtime.Enqueue(row.ID, first); err != nil {
-			log.Warn().Err(err).Str("session", row.ID).Msg("solo first message enqueue failed")
+	if err := s.CreateSession(row); err != nil {
+		if in.RequestID != "" {
+			existing, lookupErr := s.existingSession(ctx, id, user, in.SourceSessionID, digest)
+			if existing != nil || lookupErr != nil {
+				return existing, lookupErr
+			}
+		}
+		return nil, err
+	}
+	if s.projects != nil {
+		for _, repo := range loc.SpaceRepos {
+			s.projects.Touch(repo.ProjectID)
 		}
 	}
-	return s.Get(ctx, row.ID, user)
+	// A very fast launch can finish between reservation and insertion.
+	if row.Status == models.SoloStatusStarting {
+		s.syncStartup(row)
+	}
+	return s.Get(ctx, id, user)
+}
+
+func starting(status models.SandboxStatus) bool {
+	return status == models.SandboxStatusCreating || status == models.SandboxStatusPulling
+}
+
+func (s *SoloService) syncStartup(row *models.SoloSession) {
+	if sb, err := s.sbx.Get(row.SandboxID); err == nil {
+		switch {
+		case sb.Status == models.SandboxStatusRunning:
+			s.MarkResidentReady(row.ID, sb.ID)
+		case sb.Status == models.SandboxStatusError:
+			s.MarkResidentStartFailed(row.ID, sb.ID, sb.Error)
+		}
+	}
 }
 
 func (s *SoloService) openingSession(user string, in SoloCreateInput, agent agentapi.Agent, snaps []models.SessionRepo) (*models.SoloSession, error) {
@@ -563,9 +604,6 @@ func (s *SoloService) Delete(ctx context.Context, id, user string) error {
 	if row.Status == models.SoloStatusStarting || row.Status == models.SoloStatusRunning || row.Status == models.SoloStatusStopping {
 		return soloErr(http.StatusConflict, apperr.SessionCloseRequired, "close the session before deleting it")
 	}
-	if err := s.destroySandbox(ctx, row.SandboxID); err != nil {
-		return err
-	}
 	s.runtime.Forget(id)
 	return s.deleteSessionRows(ctx, id)
 }
@@ -626,4 +664,30 @@ func (s *SoloService) PreviewPending(id string) []SoloPreviewMessage {
 // ActiveCount reports sessions with a running or queued turn (maintenance).
 func (s *SoloService) ActiveCount() int {
 	return s.runtime.ActiveCount()
+}
+
+// Request identifiers are scoped to their owner and never supplied as database IDs.
+func conversationID(user, requestID string) (string, error) {
+	if requestID == "" {
+		return models.SoloArtifactRunPrefix + uuid.NewString(), nil
+	}
+	if len(requestID) > 128 || strings.TrimSpace(requestID) == "" {
+		return "", soloErr(http.StatusBadRequest, apperr.RequestConflict, "invalid creation id")
+	}
+	return models.SoloArtifactRunPrefix + uuid.NewSHA1(uuid.NameSpaceURL, []byte("session/"+user+"\x00"+requestID)).String(), nil
+}
+
+func (s *SoloService) existingSession(ctx context.Context, id, user, source, digest string) (*SoloSessionView, error) {
+	prev, err := s.Require(id, user)
+	if err != nil {
+		var failure *apperr.Error
+		if errors.As(err, &failure) && failure.Code == apperr.SessionNotFound {
+			return nil, nil
+		}
+		return nil, err
+	}
+	if prev.CreateDigest != digest || prev.SourceSessionID != source {
+		return nil, soloErr(http.StatusConflict, apperr.RequestConflict, "creation id already used")
+	}
+	return s.Get(ctx, id, user)
 }

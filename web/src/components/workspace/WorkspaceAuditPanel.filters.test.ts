@@ -175,7 +175,6 @@ describe('WorkspaceAuditPanel filters and grouping', () => {
     expect(vm.resDot('mcp/tool')).toBe('mcp')
     expect(vm.resDot('run/1')).toBe('run')
     expect(vm.resDot('gate/1')).toBe('gate')
-    expect(vm.resDot('workflow/1')).toBe('wf')
     expect(vm.resDot('workspace/default')).toBe('ws')
     expect(vm.resDot('audit/1')).toBe('aud')
     expect(vm.resDot('other/1')).toBe('')

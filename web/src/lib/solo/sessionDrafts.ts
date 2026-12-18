@@ -1,0 +1,105 @@
+import { ref, watch, onBeforeUnmount, type Ref } from 'vue'
+import type { ChatComposerDraft } from '@/lib/chat/useChatComposerDraft'
+import type { ClarifyImage, ReactAnnotation } from '@/lib/shared/types'
+import type { ReferenceToken } from './referenceTokens'
+import { useAuth } from '@/lib/composables/useAuth'
+
+export interface Draft {
+  text: string
+  tokens: ReferenceToken[]
+  images: ClarifyImage[]
+  picks: ReactAnnotation[]
+  restoredId?: string
+}
+export interface Delivery {
+  id: string
+  draft: Draft
+  unknown?: boolean
+  error?: string
+}
+
+// User-entered text and attachments stay in memory, never in shared localStorage.
+// Store the attachment array itself so pending FileReader callbacks finish on
+// the original draft even after a navigation.
+export const drafts = new Map<string, Draft>()
+export const deliveries = ref(new Map<string, Delivery[]>())
+let epoch = 0
+export function discardDrafts() {
+  epoch++
+  drafts.clear()
+  deliveries.value.clear()
+}
+const { user } = useAuth()
+watch(() => user.value?.username, discardDrafts, { flush: 'sync' })
+
+export function composeInto(sessionId: string, text: string) {
+  if (!text) return
+  const old = drafts.get(sessionId)
+  drafts.set(sessionId, {
+    text: old?.text ? old.text + '\n\n' + text : text,
+    tokens: old?.tokens ?? [],
+    images: old?.images ?? [],
+    picks: old?.picks ?? [],
+  })
+}
+
+export function useSessionDraft(
+  key: Ref<string>,
+  { input, mention, attach, textareaComponent }: ChatComposerDraft,
+  picks = ref<ReactAnnotation[]>([]),
+) {
+  const owner = epoch
+  const restored = ref('')
+  watch(
+    [input, mention.refs, () => attach.attachments.value.slice(), () => picks.value.slice()],
+    () => {
+      restored.value = ''
+    },
+    { flush: 'sync' },
+  )
+  function capture(): Draft {
+    return {
+      text: input.value,
+      tokens: mention.tokens.value.slice(),
+      images: attach.attachments.value,
+      picks: picks.value,
+      restoredId: restored.value || undefined,
+    }
+  }
+  function preserve(id: string) {
+    if (!id || owner !== epoch) return
+    const row = capture()
+    if (row.text || row.images.length || row.tokens.length || row.picks.length) drafts.set(id, row)
+    else drafts.delete(id)
+  }
+  function restore(row?: Draft) {
+    mention.trigger.value = null
+    mention.set(row?.text ?? '', row?.tokens ?? [])
+    attach.attachments.value = row?.images ?? []
+    attach.notice.value = null
+    picks.value = row?.picks ?? []
+    restored.value = row?.restoredId ?? ''
+    textareaComponent.value?.resize()
+  }
+  watch(
+    key,
+    (id, previous) => {
+      if (previous) preserve(previous)
+      restore(drafts.get(id))
+    },
+    { immediate: true },
+  )
+  onBeforeUnmount(() => preserve(key.value))
+  return { capture, restore, restored, current: () => owner === epoch }
+}
+
+export function recordDelivery(sessionId: string, row: Delivery) {
+  const list = deliveries.value.get(sessionId) || []
+  deliveries.value.set(sessionId, [...list.filter((item) => item.id !== row.id), row])
+}
+
+export function clearDelivery(sessionId: string, id: string) {
+  const list = (deliveries.value.get(sessionId) || []).filter((item) => item.id !== id)
+  if (list.length) deliveries.value.set(sessionId, list)
+  else deliveries.value.delete(sessionId)
+}

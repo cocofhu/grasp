@@ -7,16 +7,16 @@ order: 35
 keywords: [Agent Studio, agents, AGENTS.md, skill, skills, MCP, mcp.json, environment variables, capabilities, import, export, ZIP, team]
 ---
 
-Open Settings → Agent studio to manage agents. The **defaults** entry sits at the top of the list; other agents can inherit its model groups, MCP servers, and shared skills. Agents referenced by a workflow cannot be deleted or renamed. For model group bindings, see [Model groups and agents](/en/help/agents-models/).
+Open Settings → Agent Studio to manage agents. The defaults entry provides inheritable model groups, MCP servers and skills. See [Model groups and agents](/en/help/agents-models/).
 
 ## Create an agent or a team {#create}
 
-- **New agent** creates a blank agent bound to the current workspace for Solo or a single workflow node.
-- **Create agent team** takes a team name, name prefix, MCP configuration, and environment variables, then creates four engineer agents from the built-in team template (clarify, implement, test review, deliver) with grasp-tool enabled by default.
+- **New agent** lets you configure a role, models, services and tool grants.
+- **Create agent team** creates four agents from templates for clarification, implementation, test review and delivery. Edit their instructions and grants individually and choose them in different chats.
 
 ## Working directory: rules and skills {#files}
 
-The working directory holds the agent's configuration files. At runtime it is written to the selected coding tool's configuration root inside the sandbox (for example `/root/.claude` or `/root/.codex`). Typical contents include:
+Each chat has its own tool configuration directory in the sandbox. Studio manages agent configuration files. Project files stay in the workspace selected for the chat. Typical configuration files include the following.
 
 - rule files such as `AGENTS.md` describing the role, constraints, and delivery standards;
 - `skills/<name>/SKILL.md`, one folder per skill, invoked in chat with `/skill <name>`; see [Solo chat commands](/en/guide/solo/#commands);
@@ -26,28 +26,21 @@ Every Studio save or MCP write records a revision. History on the right displays
 
 ## MCP {#mcp}
 
-You maintain `mcp.json` directly. At runtime it is written to the configuration root and injected into the session; OpenCode and Codex convert it into `opencode.json` and `config.toml` respectively. New agents include the platform's grasp-tool by default, which workflow roles use to read and write artifacts, ask questions, and register previews. The defaults also include `chrome-devtools` for controlling the sandbox browser. Use Quick add to restore common entries, or add a same-named entry to override an inherited one.
+Manage the agent's servers in `mcp.json`. OpenCode and Codex use `opencode.json` and `config.toml` respectively. Quick add includes presets such as `grasp-tool`. Check inherited settings and local overrides.
 
 For the tools `grasp-tool` provides and when they are available, see the [built-in MCP tool catalog](/en/help/grasp-tool/).
 
 ## Environment variables {#env}
 
-Plain environment variables are injected into the agent's sandbox, and values can reference run-level and global variables via `${vars.<name>}`. Secrets such as API keys, Git tokens, and SSH keys **cannot** be stored here; configure them under Settings → Credentials or Settings → Repositories. `GITHUB_TOKEN` and `GITLAB_TOKEN` are rejected.
+Keep only ordinary values in the agent environment. Manage API keys, Git tokens and SSH keys in Settings → Credentials or Settings → Repositories.
 
-## Capabilities: workflow permissions {#capabilities}
+## Grant platform tools {#capabilities}
 
-Workflow nodes can only run agents with declared capabilities; otherwise the run fails with an undeclared-capabilities error. Capabilities apply to every node referencing the agent:
+After adding `grasp-tool`, select only the tools the agent needs. An empty grant list gives no platform tools.
 
-| Item | Effect |
-| --- | --- |
-| Interaction | **Auto**: runs to completion without human prompts. **Clarify**: multi-turn dialogue that ends upon human confirmation |
-| Review | After execution, enters human review with the session kept online for annotation-driven revisions; cannot be combined with Clarify |
-| Reads | Upstream artifacts accessible to the agent through `list_artifacts` / `read_artifact` |
-| Writes | Grants the matching `set_*` tools; omitting a required artifact fails the node. Verdict artifacts give the node pass and fail outlets |
-| Platform tools | Additional grasp-tool capabilities to grant |
-| Max nudge rounds | Maximum follow-up prompts when a plan remains unfinished; defaults to 3 |
-
-Changes take effect the next time a node starts (including resumes); nodes already in review are unaffected.
+- An artifact reviewer might use `list_artifacts` and `read_artifact`. To send a saved artifact, also grant `send_artifact`.
+- Grant `agent_handoff` to let an agent suggest a handoff. Grant `workspace_create` separately if it should also propose independent worktrees. Users review and confirm proposals in chat.
+- Review other MCP servers and coding tool permissions too. A shell in the shared sandbox can still read and write files. Platform tool grants do not isolate the filesystem.
 
 ## Import and export {#import-export}
 

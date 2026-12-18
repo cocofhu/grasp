@@ -12,7 +12,6 @@ function mountStructure(tree: GlobalTokenStatsTreeNode[], total = tree.reduce((s
     messages: {
       en: {
         pages: {
-          board: { tokenStats: { workflow: 'Workflow' } },
           tokenAnalytics: {
             sourceSolo: 'Solo',
             structure: { shareLabel: 'Share', showMore: 'Show all ({count})', showLess: 'Show less' },
@@ -25,13 +24,13 @@ function mountStructure(tree: GlobalTokenStatsTreeNode[], total = tree.reduce((s
 }
 
 describe('TokenUsageStructure', () => {
-  it('keeps tiny categories readable beside a dominant workflow and sorts by usage', () => {
+  it('keeps tiny categories readable beside a dominant session and sorts by usage', () => {
     const wrapper = mountStructure([
       { kind: 'solo', key: 'solo', name: 'solo', value: 9 },
-      { kind: 'workflow', key: 'w2', name: 'Side workflow', value: 1 },
-      { kind: 'workflow', key: 'w1', name: 'Main workflow', value: 999_990 },
-      { kind: 'workflow', key: 'empty', name: 'Empty', value: 0 },
-      { kind: 'workflow', key: 'negative', name: 'Negative', value: -2 },
+      { kind: 'session', key: 'w2', name: 'Side session', value: 1 },
+      { kind: 'session', key: 'w1', name: 'Main session', value: 999_990 },
+      { kind: 'session', key: 'empty', name: 'Empty', value: 0 },
+      { kind: 'session', key: 'negative', name: 'Negative', value: -2 },
     ], 1_000_000)
     const rows = wrapper.findAll('[data-testid="token-structure-row"]')
     expect(rows.map((row) => row.attributes('data-key'))).toEqual(['w1', 'solo', 'w2'])
@@ -39,35 +38,35 @@ describe('TokenUsageStructure', () => {
     expect(rows[1].text()).toContain('Solo')
     expect(rows[1].find('[data-testid="token-structure-total"]').text()).toBe('9')
     expect(rows[1].find('[data-testid="token-structure-share"]').text()).toBe('<0.1%')
-    expect(rows[2].text()).toContain('Side workflow')
+    expect(rows[2].text()).toContain('Side session')
     expect(rows[2].find('[data-testid="token-structure-total"]').text()).toBe('1')
     wrapper.unmount()
   })
 
-  it('drills into a workflow and retains its scope when selecting a node type', async () => {
+  it('drills into a session and retains its parent scope', async () => {
     const wrapper = mountStructure([{
-      kind: 'workflow', key: 'w1', name: 'Main workflow', value: 100,
-      children: [{ kind: 'nodeType', key: 'agent', name: 'Agent', value: 100 }],
+      kind: 'session', key: 'w1', name: 'Main session', value: 100,
+      children: [{ kind: 'session', key: 'agent', name: 'Agent', value: 100 }],
     }])
     const source = wrapper.find('[data-testid="token-structure-source"]')
     expect(source.element.tagName).toBe('BUTTON')
     await source.trigger('click')
     await wrapper.find('[data-testid="token-structure-node"]').trigger('click')
     expect(wrapper.emitted('drill')).toEqual([
-      [[{ dim: 'workflow', key: 'w1', name: 'Main workflow' }]],
-      [[{ dim: 'workflow', key: 'w1', name: 'Main workflow' }, { dim: 'nodeType', key: 'agent', name: 'Agent' }]],
+      [[{ dim: 'session', key: 'w1', name: 'Main session' }]],
+      [[{ dim: 'session', key: 'w1', name: 'Main session' }, { dim: 'session', key: 'agent', name: 'Agent' }]],
     ])
     wrapper.unmount()
   })
 
-  it('retains the source scope for solo node types', async () => {
+  it('retains the source scope for a chat', async () => {
     const wrapper = mountStructure([{
       kind: 'solo', key: 'solo', name: 'solo', value: 100,
-      children: [{ kind: 'nodeType', key: 'llm', name: 'LLM', value: 100 }],
+      children: [{ kind: 'session', key: 'llm', name: 'LLM', value: 100 }],
     }])
     await wrapper.find('[data-testid="token-structure-node"]').trigger('click')
     expect(wrapper.emitted('drill')).toEqual([
-      [[{ dim: 'source', key: 'solo', name: 'Solo' }, { dim: 'nodeType', key: 'llm', name: 'LLM' }]],
+      [[{ dim: 'source', key: 'solo', name: 'Solo' }, { dim: 'session', key: 'llm', name: 'LLM' }]],
     ])
     wrapper.unmount()
   })
@@ -75,12 +74,12 @@ describe('TokenUsageStructure', () => {
   it('keeps aggregate and unknown buckets visible without emitting invalid filters', async () => {
     const wrapper = mountStructure([
       {
-        kind: 'workflow', key: '_other', name: 'Other workflows', value: 100,
-        children: [{ kind: 'nodeType', key: 'unknown', name: 'Unknown', value: 100 }],
+        kind: 'other', key: '_other', name: 'Other sessions', value: 100,
+        children: [{ kind: 'unknown', key: 'unknown', name: 'Unknown', value: 100 }],
       },
       {
-        kind: 'workflow', key: 'w1', name: 'Main workflow', value: 50,
-        children: [{ kind: 'nodeType', key: 'unknown', name: 'Unknown', value: 50 }],
+        kind: 'session', key: 'w1', name: 'Main session', value: 50,
+        children: [{ kind: 'unknown', key: 'unknown', name: 'Unknown', value: 50 }],
       },
     ])
     const rows = wrapper.findAll('[data-testid="token-structure-row"]')
@@ -90,12 +89,12 @@ describe('TokenUsageStructure', () => {
     await rows[0].find('[data-testid="token-structure-node"]').trigger('click')
     expect(wrapper.emitted('drill')).toBeUndefined()
     await rows[1].find('[data-testid="token-structure-node"]').trigger('click')
-    expect(wrapper.emitted('drill')).toEqual([[[{ dim: 'workflow', key: 'w1', name: 'Main workflow' }]]])
+    expect(wrapper.emitted('drill')).toEqual([[[{ dim: 'session', key: 'w1', name: 'Main session' }]]])
     wrapper.unmount()
   })
 
   it('expands long rankings without losing the remaining categories', async () => {
-    const wrapper = mountStructure(Array.from({ length: 7 }, (_, i) => ({ kind: 'workflow', key: `w${i}`, name: `Workflow ${i}`, value: 10 - i })))
+    const wrapper = mountStructure(Array.from({ length: 7 }, (_, i) => ({ kind: 'session', key: `w${i}`, name: `Workflow ${i}`, value: 10 - i })))
     expect(wrapper.findAll('[data-testid="token-structure-row"]')).toHaveLength(5)
     const toggle = wrapper.find('[data-testid="token-structure-expand"]')
     expect(toggle.text()).toBe('Show all (7)')

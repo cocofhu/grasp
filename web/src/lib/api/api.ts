@@ -5,21 +5,20 @@ import { authRedirectPath } from '../composables/useAuth'
 import { req } from './httpCore'
 import type { AuthLoginResponse, AuthMeResponse, Account } from './apiTypes'
 import { workspaceClient } from './clients/workspaceClient'
-import { workflowsClient } from './clients/workflowsClient'
-import { runsClient } from './clients/runsClient'
+import { previewClient } from './clients/previewClient'
 import { agentsClient } from './clients/agentsClient'
 import { sandboxesClient } from './clients/sandboxesClient'
 import { artifactsClient } from './clients/artifactsClient'
 import { settingsClient } from './clients/settingsClient'
 import { statsClient } from './clients/statsClient'
 import { notificationsClient } from './clients/notificationsClient'
+import { foldersClient } from './clients/foldersClient'
 import { soloClient } from './clients/soloClient'
 import { sshClient } from './clients/sshClient'
 
 export const api = {
   ...workspaceClient,
-  ...workflowsClient,
-  ...runsClient,
+  ...previewClient,
   ...agentsClient,
   ...sandboxesClient,
   ...artifactsClient,
@@ -27,6 +26,7 @@ export const api = {
   ...statsClient,
   ...notificationsClient,
   ...soloClient,
+  ...foldersClient,
   ...sshClient,
 }
 

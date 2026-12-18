@@ -18,6 +18,7 @@ const (
 )
 
 type entry struct {
+	owner      string
 	item       api.Item
 	finishedAt time.Time
 }
@@ -27,7 +28,7 @@ type reader struct {
 	marked    map[string]bool
 }
 
-// Fake serves projected terminal runs and tracks each reader's state in memory.
+// Fake serves projected chat notifications and tracks each reader's state in memory.
 type Fake struct {
 	mu      sync.Mutex
 	items   map[string]entry
@@ -40,8 +41,8 @@ func NewFake() *Fake {
 	return &Fake{items: make(map[string]entry), readers: make(map[string]*reader)}
 }
 
-// Publish makes a projected run visible to the inbox.
-func (f *Fake) Publish(item api.Item) {
+// Publish makes a projected chat visible to the inbox.
+func (f *Fake) Publish(user string, item api.Item) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 
@@ -49,7 +50,7 @@ func (f *Fake) Publish(item api.Item) {
 	if err != nil {
 		finishedAt, _ = time.Parse(time.RFC3339Nano, item.StartedAt)
 	}
-	f.items[item.RunID] = entry{item, finishedAt}
+	f.items[item.SessionID] = entry{user, item, finishedAt}
 }
 
 func (f *Fake) ListPage(username, filter string, page, pageSize int) (api.Page, error) {
@@ -66,12 +67,12 @@ func (f *Fake) ListPage(username, filter string, page, pageSize int) (api.Page, 
 	defer f.mu.Unlock()
 
 	history := f.reader(username)
-	runs := slices.Collect(maps.Values(f.items))
+	runs := slices.DeleteFunc(slices.Collect(maps.Values(f.items)), func(e entry) bool { return e.owner != username })
 	slices.SortFunc(runs, func(left, right entry) int {
 		if order := cmp.Compare(right.finishedAt.UnixMilli(), left.finishedAt.UnixMilli()); order != 0 {
 			return order
 		}
-		return cmp.Compare(right.item.RunID, left.item.RunID)
+		return cmp.Compare(right.item.SessionID, left.item.SessionID)
 	})
 
 	filter = strings.ToLower(strings.TrimSpace(filter))
@@ -97,19 +98,21 @@ func (f *Fake) ListPage(username, filter string, page, pageSize int) (api.Page, 
 	return result, nil
 }
 
-func (f *Fake) MarkRead(username, runID string) error {
+func (f *Fake) MarkRead(username, sessionID string) error {
 	username = strings.TrimSpace(username)
-	runID = strings.TrimSpace(runID)
+	sessionID = strings.TrimSpace(sessionID)
 	if username == "" {
 		return api.ErrUsernameRequired
 	}
-	if runID == "" {
-		return api.ErrRunIDRequired
+	if sessionID == "" {
+		return api.ErrSessionIDRequired
 	}
 
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.reader(username).marked[runID] = true
+	if f.items[sessionID].owner == username {
+		f.reader(username).marked[sessionID] = true
+	}
 	return nil
 }
 
@@ -123,7 +126,7 @@ func (f *Fake) MarkAllRead(username string) error {
 	defer f.mu.Unlock()
 	history := f.reader(username)
 	for id, run := range f.items {
-		if history.item(run).Unread {
+		if run.owner == username && history.item(run).Unread {
 			history.marked[id] = true
 		}
 	}
@@ -140,6 +143,6 @@ func (f *Fake) reader(username string) *reader {
 func (r *reader) item(run entry) api.Item {
 	item := run.item
 	item.BeforeBaseline = !run.finishedAt.IsZero() && !run.finishedAt.After(r.enabledAt)
-	item.Unread = run.finishedAt.After(r.enabledAt) && !r.marked[item.RunID]
+	item.Unread = run.finishedAt.After(r.enabledAt) && !r.marked[item.SessionID]
 	return item
 }

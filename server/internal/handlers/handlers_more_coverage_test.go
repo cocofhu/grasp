@@ -6,40 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 )
-
-func TestCopyWorkflowPreviewAndCopyErrors(t *testing.T) {
-	hn := newHarness(t)
-	seedPublishedWorkflow(t, hn, "src-wf")
-
-	w := hn.do(http.MethodGet, "/api/workflows/missing/copy-preview", nil)
-	if w.Code != http.StatusNotFound {
-		t.Fatalf("preview missing: %d", w.Code)
-	}
-	w = hn.do(http.MethodGet, "/api/workflows/src-wf/copy-preview", nil)
-	if w.Code != http.StatusOK {
-		t.Fatalf("preview ok: %d %s", w.Code, w.Body.String())
-	}
-
-	w = hn.do(http.MethodPost, "/api/workflows/missing/copy", map[string]any{"name": "copy"})
-	if w.Code != http.StatusNotFound {
-		t.Fatalf("copy missing: %d", w.Code)
-	}
-	w = hn.do(http.MethodPost, "/api/workflows/src-wf/copy", map[string]any{"name": ""})
-	if w.Code != http.StatusBadRequest {
-		t.Fatalf("copy empty name: %d", w.Code)
-	}
-	w = hn.do(http.MethodPost, "/api/workflows/src-wf/copy", map[string]any{"name": "src-wf-copy"})
-	if w.Code != http.StatusCreated {
-		t.Fatalf("copy ok: %d %s", w.Code, w.Body.String())
-	}
-	w = hn.do(http.MethodPost, "/api/workflows/src-wf/copy", map[string]any{"name": "src-wf-copy"})
-	if w.Code != http.StatusConflict {
-		t.Fatalf("copy duplicate: %d", w.Code)
-	}
-}
 
 func TestRenameAgentBranches(t *testing.T) {
 	hn := newHarness(t)
@@ -77,11 +45,11 @@ func TestArtifactContentReturnsETag(t *testing.T) {
 	hn := newHarness(t)
 	seedArtifactOwner(t, hn.db, "run-et")
 	content := `{"summary":"x"}`
-	if _, err := hn.h.Arts.Save(context.Background(), "run-et", "node", mcp.ResearchArtifactName, "json", content); err != nil {
+	if _, err := hn.h.Arts.Save(context.Background(), "run-et", "node", "report.md", "json", content); err != nil {
 		t.Fatal(err)
 	}
 	var art models.Artifact
-	if err := hn.db.Where("run_id = ? AND name = ?", "run-et", mcp.ResearchArtifactName).First(&art).Error; err != nil {
+	if err := hn.db.Where("run_id = ? AND name = ?", "run-et", "report.md").First(&art).Error; err != nil {
 		t.Fatal(err)
 	}
 	w := hn.do(http.MethodGet, "/api/artifacts/"+art.ID+"/content", nil)
@@ -99,14 +67,14 @@ func TestArtifactContentReturnsETag(t *testing.T) {
 func TestArtifactVersionListAndContent(t *testing.T) {
 	hn := newHarness(t)
 	seedArtifactOwner(t, hn.db, "run-ver")
-	if _, err := hn.h.Arts.Save(context.Background(), "run-ver", "node", mcp.ResearchArtifactName, "json", `{"v":1}`); err != nil {
+	if _, err := hn.h.Arts.Save(context.Background(), "run-ver", "node", "report.md", "json", `{"v":1}`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := hn.h.Arts.Save(context.Background(), "run-ver", "node", mcp.ResearchArtifactName, "json", `{"v":2}`); err != nil {
+	if _, err := hn.h.Arts.Save(context.Background(), "run-ver", "node", "report.md", "json", `{"v":2}`); err != nil {
 		t.Fatal(err)
 	}
 	var art models.Artifact
-	if err := hn.db.Where("run_id = ? AND name = ?", "run-ver", mcp.ResearchArtifactName).First(&art).Error; err != nil {
+	if err := hn.db.Where("run_id = ? AND name = ?", "run-ver", "report.md").First(&art).Error; err != nil {
 		t.Fatal(err)
 	}
 

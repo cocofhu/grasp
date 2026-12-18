@@ -269,9 +269,7 @@ func (s *AgentService) applyAgentExport(export agentExportJSON, files []AgentFil
 		Capabilities:       export.Capabilities,
 		Icon:               cloneAgentIcon(export.Icon),
 	}
-	if mode == ImportZIPCreate && len(agent.MCP) == 0 {
-		agent.MCP = DefaultPlatformMCP()
-	}
+
 	if err := s.saveUnlocked(agent); err != nil {
 		return Agent{}, err
 	}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	guestpath "path"
 )
 
 // OpenArtifactSource opens a file in the current authorized sandbox.
@@ -19,10 +20,10 @@ func (preview *Service) OpenArtifactSource(ctx context.Context, runID, nodeID, p
 	if err != nil {
 		return nil, "", err
 	}
-	r, err := sb.OpenArtifactFile(ctx, path)
-	session := ""
-	if row.Solo {
-		session = row.ThreadID
+	if !guestpath.IsAbs(path) {
+		path = guestpath.Join(row.WorkDir, path)
 	}
+	r, err := sb.OpenArtifactFile(ctx, path)
+	session := row.ThreadID
 	return r, session, err
 }

@@ -7,7 +7,7 @@
 
 <h3>从一句需求，到可供审查的拉取请求。</h3>
 
-<p>自托管的 Coding Agent 工作区。先和 Agent 澄清需求，在画布上跟进进度，<br/>在同一场对话里查看实现、测试结果和交付产物。</p>
+<p>自托管编程助手工作区。共享改动，按需创建独立分支，交接前由你确认。</p>
 
 [![Release](https://img.shields.io/github/v/release/cocofhu/grasp?style=flat-square)](https://github.com/cocofhu/grasp/releases)
 [![License](https://img.shields.io/github/license/cocofhu/grasp?style=flat-square)](LICENSE)
@@ -28,58 +28,38 @@
 [项目站](https://www.approving-ai.com/) ·
 [两种工作方式](#两种工作方式) ·
 [快速开始](#快速开始) ·
-[工作流](#工作流如何运转) ·
+[任务交接](#任务交接) ·
 [功能一览](#功能一览) ·
 [常见问题](#常见问题) ·
 [文档](#文档)
 
 </div>
 
-**Grasp** 是用 Coding Agent 交付软件的自托管工作区。重复交付可以用**工作流**编排需求澄清、实现、测试评审和交付。探索、排查问题或快速修改时，可以开 **Solo 会话**。两种方式都支持提问卡片、结构化产物和可交互的页面预览。
-
-真正干活的是各家 Coding Agent CLI：**Cursor、Claude Code、Codex、CodeBuddy、Trae、OpenCode、DeepSeek Harness、Kimi Code**。Grasp 提供画布、沙箱环境（Docker、Kubernetes 或 E2B）和运行记录，全部跑在你自己的基础设施上，MIT 协议开源。
-
-<p align="center">
-  <img src="media/screenshots/home-zh.webp" alt="Grasp 首页：一句话描述任务，以工作流或 Solo 会话运行" width="100%" />
-</p>
-
-<p align="center"><sub>首页。输入需求，选择工作流或切到 Solo，再选模型。所有会话都留在侧边栏，哪个在跑、停在哪一步一目了然。</sub></p>
+**Grasp** 把编程助手、终端、预览和代码放在同一个文件夹中。账户首次使用时已有「个人空间」。无需 Git 仓库即可聊天。
 
 ## 两种工作方式
 
-| | **跑工作流** | **开 Solo 会话** |
+| 任务 | 选择 | 结果 |
 | --- | --- | --- |
-| 适合 | 有固定阶段和复验要求的重复交付 | 探索、排查问题、一次性改动 |
-| 怎么运行 | 一次运行共用一个对话和沙箱工作区。Agent 按画布顺序接手，测试失败可回到实现 | 单个 Agent 在独立沙箱里工作，带 IDE、终端和浏览器。空闲沙箱自动保存，下次发消息时恢复 |
-| 你如何掌控 | 回答澄清问题，为预览添加标注，准备好后点「确认并流转」。在同一运行页查看后续产物 | 回答 Agent 的提问卡片，或把排队消息「立即引导」进当前回合（Codex、Claude Code、CodeBuddy、OpenCode、Pi 原生并入，其他 Agent 先中断再接着处理） |
-| 交付什么 | 规格、计划、页面原型、测试结果、评审意见和 PR / MR | 代码改动，以及侧边面板里的产物和预览 |
+| 让测试助手检查刚改的文件 | 当前工作区 | 直接看到尚未提交的改动。并发编辑同一文件可能互相覆盖。 |
+| 比较两种实现 | 新建子工作区 | 每个仓库使用独立 Git 工作树，默认从当前提交开始。 |
 
-两种方式共用同一套 Agent、凭据、产物面板和 Token 统计。
-
-## 为什么做 Grasp
-
-近两年我用 Coding Agent 做了 150 多个个人项目，一直卡在两个问题上：**多项目切换**（哪个 IDE 在跑什么、停在哪一步？）和**读不懂 Agent 输出**（关键改动和待确认的问题淹没在大段对话里）。Grasp 就是我想要的那个工作区：
-
-- **先澄清，再写代码。** 澄清 Agent 一次只问一题并给出推荐答案，然后写出规格、计划和可点击、可批注的 `page.html` 页面原型。
-- **显式、可版本化的流程。** 每个阶段和流转都在画布上。回滚边决定测试失败后退回哪一步。
-- **由你确认需求。** 在同一场对话里回答问题、给页面预览加标注并确认需求。交付后可以打开 Git 平台上的拉取请求，按仓库的规则审查和合并。
-- **结构化产出，而非长篇大论。** 规格、计划、测试结果、评审和 HTML 预览都是有版本的产物；节点不交齐声明的必填产物就无法完成。
-- **你的技术栈，你的服务器。** 8 种 Agent CLI，按仓库独立配置 Git 凭据，沙箱可选 Docker、Kubernetes 或 E2B；凭据保存在工作区，按次注入。
+一个文件夹共用一个活动沙箱。会话分别管理模型、工具权限、消息、取消和用量。子工作区可以继续派生，合并后工作树和分支保留。详见[多仓库与子工作区](docs/content/guide/workspaces.md)。
 
 ## 快速开始
 
 环境要求：**Linux** 主机，已安装 Git、Docker 和 Docker Compose（服务使用 host 网络模式）。
 
 > [!WARNING]
-> **从 5.1 升级时**，请先停掉所有 Grasp 实例，并验证同一时刻备份的数据库和附件能一起恢复。5.2 首次启动会取消未完成的旧引擎运行，并删除旧审批、节点对话和访客记录。详见[升级与回滚手册](docs/dev/workflow-session-upgrade.md)。
+> 本版需要全新的数据库和独立的数据目录。旧会话和工作流不会迁移。保留旧实例的数据库、文件和密钥，回退时使用原版本及其原有数据。
 
 ```bash
 git clone https://github.com/cocofhu/grasp.git
 cd grasp
-./start.sh -d
+./start.sh dev -d
 ```
 
-`./start.sh` 拉取 GHCR 已发布镜像，无需本地构建。启动后：
+开发模式从当前源码构建，启动后可访问以下地址。
 
 | | |
 | --- | --- |
@@ -92,123 +72,25 @@ cd grasp
 > [!IMPORTANT]
 > 全新安装请使用空数据库和空数据目录。启动后执行 `./start.sh setup-code`，在网页登录页使用安装码创建首位管理员。源码栈使用 `./start.sh dev -d` 启动，再运行 `./start.sh dev setup-code`。
 
-### 你需要准备什么
+### 发送第一条消息
 
-| 我想… | 需要 |
-| --- | --- |
-| 先看看工作区和画布 | 完成快速开始即可 |
-| 跑工作流或 Solo 会话 | 一个编码工具的凭据：API Key、模型服务 Key，或 Codex 的 ChatGPT `~/.codex/auth.json` |
-| 让 Agent 推送分支、创建 PR / MR | 再加一个 Git 仓库，以及 `gh`、`glab` 或 SSH 凭据 |
+1. 用 `./start.sh setup-code` 获取安装码，创建首个管理员账户。
+2. 在设置中保存工具登录凭据或模型 API 账号，创建模型组并为助手选择它。
+3. 在首页选择文件夹、助手和模型，输入任务并发送。如需访问 Git，先登记仓库地址和相应凭据。
 
-### 跑通第一次
+## 任务交接
 
-1. **登录。** 首次进入会打开安装向导，依次配置偏好、凭据、编码工具与模型、Git（可跳过）和 Agent 团队，最后预览并发布默认工作流：`需求澄清 → 实现 → 测试评审 → 交付`。
-
-   <img src="media/screenshots/setup-wizard.webp" alt="首次安装向导：预览默认工作流" width="100%" />
-
-2. **发起运行：** 在首页输入一句需求，或切到 **Solo**。
-3. **澄清需求。** 回答提问卡片，可在预览中标注。准备好后点「确认并流转」开始实现。
-4. **查看交付。** 在运行页查看测试结果、评审和改动。配置了 Git 凭据时，可在 Git 平台打开 Agent 创建的拉取请求。
-
-<details>
-<summary><b>更多配置说明</b>：凭据、常用命令、预置角色</summary>
-
-<br>
-
-- **凭据与模型。** 在「设置 → 凭据」中保存工具平台凭据，或带预设 / 自定义 API 地址的模型服务 Key；在「模型」页把编码工具、凭据和模型保存为一个命名组合，然后在 Agent Studio 里选用。第三方协议会按各工具的支持情况过滤；Codex 支持 ChatGPT 登录文件或 Responses 连接。
-- **常用命令。**
-
-  ```bash
-  ./start.sh logs        # 查看日志
-  ./start.sh gw-logs     # 仅查看 Gateway 日志
-  ./start.sh restart     # 重启服务（后台）
-  ./start.sh down        # 停止并移除容器
-  ./start.sh pull        # 更新服务镜像并预拉沙箱镜像
-  ./start.sh dev -d      # 启动源码开发栈（Go + Vite HMR）
-  ```
-
-  如需指定镜像版本或 digest，可在 `.env` 中覆盖，参考 [`.env.example`](.env.example)。
-- **预置角色包。** `ClarifyAgent`、`ImplementAgent`、`TestReviewAgent`、`DeliverAgent` 四个角色放在 `server/internal/agentcatalog/internal/app/team_embed/`，有中文和英文两版。执行 `./agents/pack.sh`（或 `./agents/pack.sh --lang en ClarifyAgent`）在 `agents/dist/` 生成 ZIP，再到 Agent Studio 导入。ZIP 导入后 `acpBackend` 默认为 `cursor`，可在界面中修改。
-
-</details>
-
-## 工作流如何运转
-
-默认工作流先澄清需求，再实现和测试评审。确认需求后，Agent 在同一场对话和沙箱工作区中依次接手。配置 Git 凭据后，交付阶段会创建拉取请求。
-
-```mermaid
-flowchart LR
-    R([输入]) --> C[需求澄清]
-    C -- 确认并流转 --> I[实现]
-    I --> T[测试评审]
-    T -- success --> D[交付]
-    T -. rollback .-> I
-    D --> O([输出])
-```
-
-| 节点 | 作用 |
-| --- | --- |
-| **输入 / 输出** | 接收运行输入并汇总交付产物。 |
-| **Agent** | 用指定角色、模型和规则完成一个阶段。 |
-
-成功连线进入下一阶段。回滚连线把评审结果交回实现 Agent。达到回滚次数上限时，运行以失败结束，发起人可以从运行记录中查看原因。工作流在画布上编辑和发布，每次运行保留对应版本。
+聊天右上角选择「⋯ → 交给其他助手」。选择助手和位置，确认后检查新会话的草稿。点击「发送」才让接手助手执行。原会话仍可使用。助手可以通过同一个 MCP 服务提出建议，`workspace_create` 和 `agent_handoff` 分开授权。默认不会附带聊天历史、终端内容或附件。
 
 ## 功能一览
 
-| 方面 | 能力 |
-| --- | --- |
-| **可视化澄清** | 一次一题的选项卡片，附推荐答案；结构化规格和计划；可切换桌面 / 手机的 `page.html` 原型，可圈选元素写批注发回给 Agent。 |
-| **FSM 画布** | 输入、Agent、输出三种节点，支持成功和回滚连线、版本历史与发布。运行时展示每个节点的进度。 |
-| **Solo 会话** | 带独立沙箱、IDE、终端和浏览器的一次性 Agent 会话，提问卡片和产物面板与工作流一致。输入 `@` 可引用其他会话、GitHub Issue、PR、Discussion 或工作区产物。 |
-| **结构化产物** | 规格、计划、测试结果、评审和 HTML 预览通过 Artifact MCP 提交，按运行分版本保存；未交齐必填产物的节点无法完成。 |
-| **运行对话** | 工作流沿用 Solo 的对话、预览和产物面板。节点切换时延续同一个沙箱工作区。 |
-| **Git 交付** | Agent 通过 `gh`、`glab` 或 SSH 推送分支、创建 PR / MR，每个仓库可配置独立凭据。 |
-| **Agent Studio** | 可复用的角色（后端、模型、规则、技能），组成团队并在多个工作流间共享。 |
-| **观测与成本** | 状态时间线、节点交接说明、沙箱日志，以及按工作流、来源和模型统计的 Token 用量与成本。 |
-| **沙箱** | 通过同一个 Gateway 管理 Docker、Kubernetes 或 E2B 沙箱；空闲沙箱自动保存并释放。 |
-
-<p align="center">
-  <img src="media/screenshots/visual-clarify.webp" alt="澄清对话：选项卡片与实时页面预览" width="100%" />
-</p>
-
-<p align="center"><sub>需求澄清：Agent 给出推荐答案提问，旁边的页面原型同步更新。</sub></p>
-
-<p align="center">
-  <img src="media/screenshots/solo.webp" alt="Solo 会话：Agent 定位页面慢的原因并询问修复方案" width="100%" />
-</p>
-
-<p align="center"><sub>Solo 会话：Agent 分析页面为什么慢，展示工具调用过程，再询问怎么修。</sub></p>
-
-<table>
-  <tr>
-    <td width="50%"><img src="media/screenshots/artifacts.webp" alt="产物库与 HTML 预览" /></td>
-    <td width="50%"><img src="media/screenshots/token-analytics.webp" alt="按模型统计的 Token 用量与成本" /></td>
-  </tr>
-  <tr align="center">
-    <td><sub>产物库与实时 HTML 预览</sub></td>
-    <td><sub>按模型统计的 Token 用量与成本</sub></td>
-  </tr>
-</table>
+- 在终端、IDE、浏览器预览和对话之间切换，核对逐仓差异并选择合并目标。
+- 查看每个会话的产物、消息和模型用量。网络中断时先按请求编号查回执。
+- 通过 `/new` 建立新上下文，使用 `/compact` 明确要求压缩上下文，或用 `/skill` 选择技能。
 
 ## 系统架构
 
-```mermaid
-flowchart LR
-    UI["Web UI<br/>Vue 3 + Vue Flow"] <--> S["Go 后端<br/>FSM 引擎 · API · MCP · SQLite"]
-    S <--> G["sandbox-gateway<br/>沙箱控制面"]
-    G --> B["沙箱（Docker / Kubernetes / E2B）<br/>ACP bridge + Agent CLI"]
-    B -- "产物（Artifact MCP）" --> S
-```
-
-| 目录 | 内容 |
-| --- | --- |
-| `web/` | Vue 3 + Vue Flow 前端：首页、画布、需求澄清、运行详情、Solo、产物库、Agent Studio |
-| `server/` | Go 后端：FSM 引擎、HTTP API、SQLite、Artifact MCP 与审计 |
-| `sandbox-gateway/` | 沙箱生命周期控制面（`gateway/`）与通用沙箱镜像及运行时（`sandbox/`） |
-| `agents/` | 可打包导入的预置角色工作区 |
-| `docs/` | 项目主页与中英文帮助文档 |
-
-服务端配置优先级：环境变量 > 挂载配置文件 > 代码默认值。运行时凭据（各后端 API Key、Git Token、SSH 私钥）只保存在「设置 → 凭据」中，按次注入沙箱，不通过服务端进程环境变量下发。
+网页通过 HTTP 和 WebSocket 连接 Go 服务。文件夹服务管理目录和 Git 工作树。沙箱网关负责分配与恢复环境，聊天服务为每个助手会话建立单独的连接和令牌。详见[架构](docs/content/guide/architecture.md)。
 
 ## 部署
 
@@ -233,23 +115,9 @@ flowchart LR
 
 ## 常见问题
 
-**需要 API Key 吗？**
-需要，凡是 Agent 干的活都需要：为你选的编码工具准备一个凭据即可（Codex 可以用 ChatGPT 登录文件代替）。Grasp 不提供模型额度，凭据自备。
+**第一次使用需要仓库吗？** 普通对话只需配置编码工具的凭据和模型。需要独立分支时，再把仓库加入文件夹。
 
-**一定要有 Git 仓库吗？**
-不用。向导里跳过 Git 这一步，Agent 就在沙箱里工作。想让 Agent 推送分支、创建 PR / MR 时，再添加仓库和凭据。
-
-**用工作流还是 Solo？**
-探索、排查或小改动用 Solo。希望每个任务都经过同样的澄清、实现、测试评审和交付阶段时，使用工作流。
-
-**和直接用 Cursor、Claude Code、Codex 有什么区别？**
-每个 Agent 节点和每轮 Solo 对话都在沙箱里运行这些 CLI 之一。Grasp 负责角色和阶段编排、测试评审回滚，以及产物的版本记录。
-
-**和 Dify、n8n、Flowise 有什么区别？**
-Grasp 面向用 Coding Agent 交付软件的团队，提供真实代码仓库的沙箱、带页面原型的需求澄清、测试评审回路和 Git 交付。
-
-**可以直接暴露到公网吗？**
-默认配置下不行。先创建管理员、加上 HTTPS，并阅读 [SECURITY.md](SECURITY.md)。安全漏洞请按安全策略私下报告。
+**关闭会话会删除文件吗？** 关闭会话保留工作区和分支。多个助手共享文件系统，请将互相信任的任务放在同一文件夹。远程部署请参阅 [SECURITY.md](SECURITY.md)。
 
 ## 文档
 
@@ -263,7 +131,7 @@ Grasp 面向用 Coding Agent 交付软件的团队，提供真实代码仓库的
 
 ## 参与贡献
 
-欢迎提交 Issue 和 Pull Request：分享使用场景、报告问题，或改进工作流、Agent 和界面。提交前请阅读 [CONTRIBUTING.md](CONTRIBUTING.md)、[AGENTS.md](AGENTS.md) 和 [行为准则](CODE_OF_CONDUCT.md)，各模块的 lint、单元测试与 E2E 命令详见其中。
+欢迎提交 Issue 和 Pull Request：分享使用场景、报告问题，或改进工作区、Agent 和界面。提交前请阅读 [CONTRIBUTING.md](CONTRIBUTING.md)、[AGENTS.md](AGENTS.md) 和 [行为准则](CODE_OF_CONDUCT.md)，各模块的 lint、单元测试与 E2E 命令详见其中。
 
 ## 许可证
 
