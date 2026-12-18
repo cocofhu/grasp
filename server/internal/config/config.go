@@ -335,13 +335,6 @@ type DatabaseConfig struct {
 type EngineConfig struct {
 	// ProfilesRoot is where skill profiles (rules) are stored.
 	ProfilesRoot string `yaml:"profiles_root"`
-	// NodeAutoRetryMax caps how many times a node that fails with a transient /
-	// contract-style fault (structured-product contract miss, plan-incomplete,
-	// agent/sandbox execution error) and has no explicit failure/rollback edge
-	// is auto-retried from its failure position before the run is failed. 0
-	// disables auto-retry. Default 3 (see setDefaults). Set via the settings
-	// page (DB override) can also express an explicit 0 to disable.
-	NodeAutoRetryMax int `yaml:"node_auto_retry_max"`
 }
 
 // SandboxConfig has no image setting: the gateway owns its default image and
@@ -381,15 +374,6 @@ type SandboxConfig struct {
 	// ends a turn that has shown no output, CPU or IO for this long (after one
 	// resume). 0 = default 1200. The settings page can override it at runtime.
 	ChatIdleTimeoutSeconds int `yaml:"chat_idle_timeout_seconds"`
-	// AgentNodeHardCapHours is the total time limit of an Agent node whose
-	// canvas timeout is empty. 0 = default 24.
-	AgentNodeHardCapHours int `yaml:"agent_node_hard_cap_hours"`
-	// MaxAttempts caps how many times a node is (re)attempted on a retryable
-	// sandbox/ACP fault (create/ACP-ready/connect/mid-turn crash/idle). 0 = 3.
-	MaxAttempts int `yaml:"sandbox_max_attempts"`
-	// RetryBackoffSeconds is the base backoff between sandbox retries (grows
-	// exponentially, capped). 0 = default 2.
-	RetryBackoffSeconds int `yaml:"sandbox_retry_backoff_seconds"`
 	// CreateTimeoutSeconds bounds how long approving waits for the gateway to
 	// report a running sandbox (cold-start: image pull + PVC attach + git clone
 	// + boot). Must stay >= the gateway's FinalizeTimeout, else approving gives
@@ -445,16 +429,6 @@ func (c *Config) SandboxMemoryTrim() (idleAfter, interval time.Duration, minCach
 // ChatIdleTimeout returns the per-turn idle (no-activity) window as a duration.
 func (c *Config) ChatIdleTimeout() time.Duration {
 	return time.Duration(c.Sandbox.ChatIdleTimeoutSeconds) * time.Second
-}
-
-// AgentNodeHardCap returns the limit for an Agent node with no canvas timeout.
-func (c *Config) AgentNodeHardCap() time.Duration {
-	return time.Duration(c.Sandbox.AgentNodeHardCapHours) * time.Hour
-}
-
-// SandboxRetryBackoff returns the base backoff between sandbox retries.
-func (c *Config) SandboxRetryBackoff() time.Duration {
-	return time.Duration(c.Sandbox.RetryBackoffSeconds) * time.Second
 }
 
 // SandboxCreateTimeout returns how long Create waits for the gateway to report
@@ -687,15 +661,6 @@ func applyEnvOverrides(c *Config) {
 	if v := envInt("GRASP_CHAT_IDLE_SEC"); v != 0 {
 		c.Sandbox.ChatIdleTimeoutSeconds = v
 	}
-	if v := envInt("GRASP_AGENT_NODE_HARD_CAP_HOURS"); v != 0 {
-		c.Sandbox.AgentNodeHardCapHours = v
-	}
-	if v := envInt("GRASP_SANDBOX_MAX_ATTEMPTS"); v != 0 {
-		c.Sandbox.MaxAttempts = v
-	}
-	if v := envInt("GRASP_SANDBOX_RETRY_BACKOFF_SEC"); v != 0 {
-		c.Sandbox.RetryBackoffSeconds = v
-	}
 	if v := envInt("GRASP_SANDBOX_CREATE_TIMEOUT_SEC"); v != 0 {
 		c.Sandbox.CreateTimeoutSeconds = v
 	}
@@ -837,9 +802,6 @@ func setDefaults(c *Config) {
 	if c.Storage.MaxFileBytes <= 0 {
 		c.Storage.MaxFileBytes = 128 << 20
 	}
-	if c.Engine.NodeAutoRetryMax == 0 {
-		c.Engine.NodeAutoRetryMax = 3
-	}
 	if c.Sandbox.GatewayURL == "" {
 		c.Sandbox.GatewayURL = "http://127.0.0.1:8899"
 	}
@@ -854,15 +816,6 @@ func setDefaults(c *Config) {
 	mergeAcpEnv(c)
 	if c.Sandbox.ChatIdleTimeoutSeconds == 0 {
 		c.Sandbox.ChatIdleTimeoutSeconds = 1200
-	}
-	if c.Sandbox.AgentNodeHardCapHours == 0 {
-		c.Sandbox.AgentNodeHardCapHours = 24
-	}
-	if c.Sandbox.MaxAttempts == 0 {
-		c.Sandbox.MaxAttempts = 3
-	}
-	if c.Sandbox.RetryBackoffSeconds == 0 {
-		c.Sandbox.RetryBackoffSeconds = 2
 	}
 	if c.Sandbox.CreateTimeoutSeconds == 0 {
 		c.Sandbox.CreateTimeoutSeconds = 1200
@@ -1047,9 +1000,6 @@ func validateSoloBackup(b SoloBackupConfig) error {
 func applyEngineEnv(engine *EngineConfig) {
 	if v := env("GRASP_PROFILES_ROOT"); v != "" {
 		engine.ProfilesRoot = v
-	}
-	if v := envInt("GRASP_NODE_AUTO_RETRY"); v != 0 {
-		engine.NodeAutoRetryMax = v
 	}
 }
 

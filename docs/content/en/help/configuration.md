@@ -59,7 +59,6 @@ Production deployments require explicit admin accounts, a persisted `GRASP_SECRE
 
 | Setting | Default | Effect |
 | --- | --- | --- |
-| `sandbox.sandbox_max_attempts` / `sandbox.sandbox_retry_backoff_seconds` (`GRASP_SANDBOX_MAX_ATTEMPTS` / `GRASP_SANDBOX_RETRY_BACKOFF_SEC`) | `3` / `2` s | Attempt count and base backoff for retryable sandbox faults |
 | `sandbox.env` / `GRASP_SANDBOX_ENV` | empty | Shared environment variables injected into every sandbox (`K=V,K2=V2` in env form); keep secrets in Credentials instead |
 | `sandbox.opencode_catalog_url` / `GRASP_OPENCODE_CATALOG_URL` | `https://models.dev/api.json` | OpenCode model catalog URL; point to an internal mirror when egress is restricted |
 | `github.oauth_client_id` / `GRASP_GITHUB_OAUTH_CLIENT_ID` | empty | Client ID of a GitHub OAuth App with Device Flow enabled; unlocks Sign in with GitHub, see [Repositories and Git access](/en/help/repositories/#github-login) |

@@ -18,7 +18,7 @@ func TestM4WorkspaceSettingsHTTPContract(t *testing.T) {
 	hn := newHarness(t)
 	contract := newM4HTTPContract(t, hn)
 	const path = "/api/settings"
-	for _, key := range []string{"GRASP_NODE_AUTO_RETRY", "GRASP_SANDBOX_MEMORY_MB", "GRASP_CHAT_IDLE_SEC"} {
+	for _, key := range []string{"GRASP_SANDBOX_MEMORY_MB", "GRASP_CHAT_IDLE_SEC"} {
 		t.Setenv(key, "")
 	}
 	memoryLimit, idleTimeout := sandboxgw.DefaultMemoryMB(), sandboxgw.AgentIdleTimeout()
@@ -27,10 +27,9 @@ func TestM4WorkspaceSettingsHTTPContract(t *testing.T) {
 		sandboxgw.SetAgentIdleTimeout(idleTimeout)
 	})
 	cfg := &config.Config{
-		Engine:  config.EngineConfig{NodeAutoRetryMax: 2},
 		Sandbox: config.SandboxConfig{IdleTTLMinutes: 60, MaxSandboxes: 15, MemoryMB: 8192, ChatIdleTimeoutSeconds: 1201},
 	}
-	hn.h.Settings = workspace.NewSettingsService(hn.db, nil, nil, func() *config.Config { return cfg })
+	hn.h.Settings = workspace.NewSettingsService(hn.db, nil, func() *config.Config { return cfg })
 	anonymous := httptest.NewRecorder()
 	hn.r.ServeHTTP(anonymous, httptest.NewRequest(http.MethodGet, path, nil))
 	contract.record("anonymous", anonymous, http.StatusUnauthorized)
@@ -65,19 +64,19 @@ func TestM4WorkspaceSettingsHTTPContract(t *testing.T) {
 	if err := hn.db.Exec("DROP TRIGGER reject_subtitle").Error; err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("GRASP_NODE_AUTO_RETRY", "2")
+	t.Setenv("GRASP_CHAT_IDLE_SEC", "1201")
 	contract.request("persist_and_ignore_locked", http.MethodPut, path, map[string]any{
-		"max_sandboxes": 8, "node_auto_retry_max": 5, "sandbox_memory_mb": 0,
+		"max_sandboxes": 8, "agent_idle_timeout_minutes": 5, "sandbox_memory_mb": 0,
 		"brand_product_name": " Acme ", "brand_home_subtitle": " Studio ",
 	}, http.StatusOK)
 	if idle := sandboxgw.AgentIdleTimeout(); idle != 1201*time.Second || sandboxgw.DefaultMemoryMB() != 0 {
 		t.Fatalf("runtime defaults after settings update: idle=%s memory=%d", idle, sandboxgw.DefaultMemoryMB())
 	}
 	var lockedRows int64
-	if err := hn.db.Model(&models.Setting{}).Where(map[string]any{"key": "node_auto_retry_max"}).Count(&lockedRows).Error; err != nil || lockedRows != 0 {
+	if err := hn.db.Model(&models.Setting{}).Where(map[string]any{"key": "agent_idle_timeout_minutes"}).Count(&lockedRows).Error; err != nil || lockedRows != 0 {
 		t.Fatalf("env-locked value written: rows=%d err=%v", lockedRows, err)
 	}
-	t.Setenv("GRASP_NODE_AUTO_RETRY", "")
+	t.Setenv("GRASP_CHAT_IDLE_SEC", "")
 	contract.request("empty_brand_and_db_idle", http.MethodPut, path, map[string]any{"brand_product_name": "   ", "agent_idle_timeout_minutes": 25}, http.StatusOK)
 	if idle := sandboxgw.AgentIdleTimeout(); idle != 25*time.Minute {
 		t.Fatalf("runtime DB idle timeout = %s", idle)

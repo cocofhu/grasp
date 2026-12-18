@@ -17,21 +17,6 @@ import (
 	"gorm.io/gorm"
 )
 
-// ConcurrencyController is the slice of the engine the settings layer drives:
-// changing the live run cap, which follows max_sandboxes. Defined here (consumer side) so the
-// engine need not import services.
-type ConcurrencyController interface {
-	SetMaxConcurrent(n int)
-}
-
-// AutoRetryController is the optional slice of the engine that accepts the live
-// node auto-retry cap. The concrete engine implements it; the settings layer
-// type-asserts its ConcurrencyController to this so no constructor signature
-// changes and test fakes that don't implement it are simply skipped.
-type AutoRetryController interface {
-	SetAutoRetryMax(n int)
-}
-
 // SandboxTuner is the slice of the sandbox service the settings layer drives.
 type SandboxTuner interface {
 	SetIdleTTL(time.Duration)
@@ -40,16 +25,15 @@ type SandboxTuner interface {
 
 // SettingsService is the DB override layer for platform scheduling params. It
 // resolves effective values (env > DB > config-file > default), persists UI
-// edits, and applies them to the running engine / sandbox service.
+// edits, and applies them to the sandbox service.
 type SettingsService struct {
 	store     store.Store
-	conc      ConcurrencyController
 	sbx       SandboxTuner
 	getConfig func() *config.Config
 }
 
-func NewSettingsService(db *gorm.DB, conc ConcurrencyController, sbx SandboxTuner, getConfig func() *config.Config) *SettingsService {
-	return &SettingsService{store: store.New(db), conc: conc, sbx: sbx, getConfig: getConfig}
+func NewSettingsService(db *gorm.DB, sbx SandboxTuner, getConfig func() *config.Config) *SettingsService {
+	return &SettingsService{store: store.New(db), sbx: sbx, getConfig: getConfig}
 }
 
 var _ api.Settings = (*SettingsService)(nil)
@@ -70,8 +54,6 @@ func knobs() []knob {
 			func(c *config.Config) int { return c.Sandbox.IdleTTLMinutes }},
 		{api.KeyMaxSandboxes, 1, 0, "",
 			func(c *config.Config) int { return c.Sandbox.MaxSandboxes }},
-		{api.KeyNodeAutoRetryMax, 0, 0, "GRASP_NODE_AUTO_RETRY",
-			func(c *config.Config) int { return c.Engine.NodeAutoRetryMax }},
 		{api.KeySandboxMemoryMB, 0, 0, "GRASP_SANDBOX_MEMORY_MB",
 			func(c *config.Config) int { return c.Sandbox.MemoryMB }},
 		{api.KeyAgentIdleMin, 2, 120, "GRASP_CHAT_IDLE_SEC",
@@ -204,8 +186,8 @@ func validateBrandPatch(patch api.BrandPatch) error {
 
 // Bind attaches runtime components after startup and pushes the
 // effective values onto them.
-func (s *SettingsService) Bind(conc ConcurrencyController, sbx SandboxTuner) {
-	s.conc, s.sbx = conc, sbx
+func (s *SettingsService) Bind(sbx SandboxTuner) {
+	s.sbx = sbx
 	s.apply()
 }
 
@@ -217,13 +199,6 @@ func (s *SettingsService) apply() {
 		m[it.Key] = it.Value
 		if it.Key == api.KeyAgentIdleMin {
 			idleFromCfg = it.Source != api.SettingSourceDB
-		}
-	}
-	if s.conc != nil {
-		s.conc.SetMaxConcurrent(m[api.KeyMaxSandboxes])
-		// The concrete engine also accepts the live node auto-retry cap.
-		if ar, ok := s.conc.(AutoRetryController); ok {
-			ar.SetAutoRetryMax(m[api.KeyNodeAutoRetryMax])
 		}
 	}
 	if s.sbx != nil {

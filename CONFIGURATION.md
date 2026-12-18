@@ -160,21 +160,17 @@ YAML 中在各自的 `database` 段设置 `driver: postgres` 和 `dsn`。DSN 支
 | YAML 路径 | 环境变量 | 程序默认值 | 含义 / 设置页 |
 | --- | --- | --- | --- |
 | `sandbox.sandbox_memory_mb` | `GRASP_SANDBOX_MEMORY_MB` | `0` | 跟随网关/模板；非零覆盖至少 `1024 MiB`，环境变量会锁定设置页 |
-| `engine.node_auto_retry_max` | `GRASP_NODE_AUTO_RETRY` | `3` | 节点自动重试次数。通过部署配置或设置 API 调整 |
 | `sandbox.max_sandboxes` | — | `15` | 所有用途和后端共用的同时运行上限；创建和恢复都计入，同时也是 workflow 并发运行上限（超出排队），设置页可改 |
 | `sandbox.idle_ttl_minutes` | — | `360 分钟` | 仅 E2B：模型回合结束且无排队请求后开始计时，到期保存并释放运行资源；页面、预览和普通终端访问不续期。Grasp SSH 网关上的 IDE 连接会延后回收，最后一个连接断开后重新计时。设置页可改，会话/运行可单独开启「永不自动回收」。Docker/K8s 不因空闲回收 |
 | `sandbox.memory_trim_idle_minutes` | `GRASP_SANDBOX_MEMORY_TRIM_IDLE_MIN` | `10 分钟` | 仅 E2B：模型回合结束后多久首次清理沙箱页面缓存并整理内存，让空闲内存还给主机大页池；负数关闭 |
 | `sandbox.memory_trim_interval_minutes` | `GRASP_SANDBOX_MEMORY_TRIM_INTERVAL_MIN` | `30 分钟` | 沙箱持续空闲时再次清理的间隔 |
 | `sandbox.memory_trim_min_cache_mb` | `GRASP_SANDBOX_MEMORY_TRIM_MIN_CACHE_MB` | `1024` | 页面缓存低于该值（MiB）时跳过清理 |
 | `sandbox.chat_idle_timeout_seconds` | `GRASP_CHAT_IDLE_SEC` | `1200 秒` | Agent 无输出且无 CPU/IO 活动的时限；设置页以分钟显示，默认 `20 分钟` |
-| `sandbox.agent_node_hard_cap_hours` | `GRASP_AGENT_NODE_HARD_CAP_HOURS` | `24 小时` | 画布未设节点总时限时的兜底上限 |
 | `sandbox.sandbox_create_timeout_seconds` | `GRASP_SANDBOX_CREATE_TIMEOUT_SEC` | `1200 秒` | Grasp 等待沙箱创建就绪的时限，应不小于 gateway 的 finalize 时限 |
-| `sandbox.sandbox_max_attempts` | `GRASP_SANDBOX_MAX_ATTEMPTS` | `3` | 可重试沙箱故障的最大尝试次数 |
-| `sandbox.sandbox_retry_backoff_seconds` | `GRASP_SANDBOX_RETRY_BACKOFF_SEC` | `2 秒` | 沙箱重试基础退避时长 |
 
 Grasp 默认不覆盖 CPU、内存或磁盘。设置页将内存填回 `0` 会清除覆盖，后续创建跟随网关；已存在的沙箱不会调整规格。E2B 的非零内存必须等于选中模板的规格，Docker/K8s 则受各自的 `resources.max` 限制。
 
-空闲时长和容量在设置页统一配置，不再按测试、Solo 或 workflow 区分。同一全局值也用于工作流并发限制，沙箱占用与工作流运行数各自计数。后台探测失败时保留资源。
+可在设置页调整沙箱空闲时长和容量。一个文件夹中的会话共享沙箱，后台探测失败时保留资源。
 
 Docker/K8s 只在手动停止时保存并校验工作区归档，再删除运行资源（K8s 包括 PVC），空闲不回收；E2B 空闲到期或停止时等完整快照持久化后暂停，不重复打包文件。`solo_backup.keep` 默认 1；运行中无周期备份，恢复始终使用最新成功版本。完整失败、恢复和取消语义见 [沙箱生命周期](docs/content/help/sandbox-lifecycle.md)。
 

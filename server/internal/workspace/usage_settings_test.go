@@ -38,7 +38,7 @@ func TestWorkspaceTotalsDistinguishAbsentAndReportedUsage(t *testing.T) {
 }
 
 func TestWorkspaceRejectsUnknownSettingAndLongSubtitle(t *testing.T) {
-	s := NewSettingsService(databasetest.TemporarySQLite(t), nil, nil, func() *config.Config { return &config.Config{} })
+	s := NewSettingsService(databasetest.TemporarySQLite(t), nil, func() *config.Config { return &config.Config{} })
 	if s.Value("unsupported") != 0 {
 		t.Fatal("unregistered setting has a value")
 	}

@@ -261,7 +261,7 @@ func main() {
 	changes := workspacechanges.New(db, cfg.Storage.MaxFileBytes, workspacechanges.Owners{
 		LockSpace: folders.LockSpace,
 	})
-	settingsSvc := workspace.NewSettingsService(db, nil, nil, config.GetConfig)
+	settingsSvc := workspace.NewSettingsService(db, nil, config.GetConfig)
 	maxSandboxes := settingsSvc.Value(workspaceapi.KeyMaxSandboxes)
 	embedStore := share.EmbeddingFor(db)
 	host.SetAuditHook(func(runID, nodeID, tool string, args map[string]any, resultText string, isError bool) {
@@ -387,7 +387,7 @@ func main() {
 	references := refapi.Bind(plugins, refapi.Bindings{})
 	soloSvc.UseReferences(references)
 	conversationHistory.UseReferences(references)
-	settingsSvc.Bind(nil, sbxSvc)
+	settingsSvc.Bind(sbxSvc)
 	soloSvc.Records.Start()
 	soloSvc.SetBlobStore(blobStore)
 	soloBackups, err := solobackup.New(cfg.SoloBackup)

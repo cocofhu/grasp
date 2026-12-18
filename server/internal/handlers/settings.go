@@ -39,7 +39,6 @@ func (h *Handlers) UpdateSettings(c *gin.Context) {
 	for key, value := range map[string]*int{
 		workspaceapi.KeySandboxIdleTTLMin: body.SandboxIdleTTLMin,
 		workspaceapi.KeyMaxSandboxes:      body.MaxSandboxes,
-		workspaceapi.KeyNodeAutoRetryMax:  body.NodeAutoRetryMax,
 		workspaceapi.KeySandboxMemoryMB:   body.SandboxMemoryMB,
 		workspaceapi.KeyAgentIdleMin:      body.AgentIdleMin,
 	} {

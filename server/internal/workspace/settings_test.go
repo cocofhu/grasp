@@ -14,14 +14,6 @@ import (
 	"github.com/cocofhu/grasp/internal/workspace/api"
 )
 
-type fakeConc struct {
-	max int
-	ar  int
-}
-
-func (f *fakeConc) SetMaxConcurrent(n int) { f.max = n }
-func (f *fakeConc) SetAutoRetryMax(n int)  { f.ar = n }
-
 type fakeSbxTuner struct {
 	idleTTL time.Duration
 	max     int
@@ -36,22 +28,19 @@ func TestSettingsServiceEffectiveAndUpdate(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg := &config.Config{
-		Engine:  config.EngineConfig{NodeAutoRetryMax: 2},
 		Sandbox: config.SandboxConfig{IdleTTLMinutes: 60, MaxSandboxes: 15, MemoryMB: 8192, ChatIdleTimeoutSeconds: 1200},
 	}
 	config.StoreConfig(cfg)
-	conc := &fakeConc{}
 	sbx := &fakeSbxTuner{}
-	svc := NewSettingsService(db, conc, sbx, config.GetConfig)
+	svc := NewSettingsService(db, sbx, config.GetConfig)
 
 	items := svc.Effective()
-	if len(items) != 5 {
+	if len(items) != 4 {
 		t.Fatalf("items: %d", len(items))
 	}
 	updated, err := svc.UpdateWithBrand(map[string]int{
 		api.KeySandboxIdleTTLMin: 45,
 		api.KeyMaxSandboxes:      8,
-		api.KeyNodeAutoRetryMax:  3,
 		api.KeySandboxMemoryMB:   12288,
 		api.KeyAgentIdleMin:      30,
 	}, api.BrandPatch{})
@@ -59,11 +48,11 @@ func TestSettingsServiceEffectiveAndUpdate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(updated) != 5 {
+	if len(updated) != 4 {
 		t.Fatalf("updated: %d", len(updated))
 	}
-	if conc.max != 8 || conc.ar != 3 || sbx.max != 8 || sbx.idleTTL != 45*time.Minute {
-		t.Fatalf("apply: conc=%+v sbx=%+v", conc, sbx)
+	if sbx.max != 8 || sbx.idleTTL != 45*time.Minute {
+		t.Fatalf("apply: sbx=%+v", sbx)
 	}
 	if got := sandbox.DefaultMemoryMB(); got != 12288 {
 		t.Fatalf("sandbox memory default: got %d, want 12288", got)
@@ -71,14 +60,14 @@ func TestSettingsServiceEffectiveAndUpdate(t *testing.T) {
 	if got := sandbox.AgentIdleTimeout(); got != 30*time.Minute {
 		t.Fatalf("agent idle: got %s, want 30m", got)
 	}
-	late := NewSettingsService(db, nil, nil, config.GetConfig)
+	late := NewSettingsService(db, nil, config.GetConfig)
 	if got := late.Value(api.KeyMaxSandboxes); got != 8 {
 		t.Fatalf("value before bind: %d", got)
 	}
-	lateConc, lateSbx := &fakeConc{}, &fakeSbxTuner{}
-	late.Bind(lateConc, lateSbx)
-	if lateConc.max != 8 || lateSbx.max != 8 || lateSbx.idleTTL != 45*time.Minute {
-		t.Fatalf("bind: conc=%+v sbx=%+v", lateConc, lateSbx)
+	lateSbx := &fakeSbxTuner{}
+	late.Bind(lateSbx)
+	if lateSbx.max != 8 || lateSbx.idleTTL != 45*time.Minute {
+		t.Fatalf("bind: sbx=%+v", lateSbx)
 	}
 	svc.apply()
 	if _, err := svc.UpdateWithBrand(map[string]int{api.KeyAgentIdleMin: 121}, api.BrandPatch{}); !hasCode(err, apperr.SettingAboveMax) || err.(*apperr.Error).Params["max"] != 120 {
@@ -108,14 +97,15 @@ func TestSettingsServiceEnvLocked(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	config.StoreConfig(&config.Config{Engine: config.EngineConfig{NodeAutoRetryMax: 5}})
-	t.Setenv("GRASP_NODE_AUTO_RETRY", "5")
-	conc := &fakeConc{}
-	svc := NewSettingsService(db, conc, nil, config.GetConfig)
+	config.StoreConfig(&config.Config{Sandbox: config.SandboxConfig{MemoryMB: 4096}})
+	before := sandbox.DefaultMemoryMB()
+	t.Cleanup(func() { sandbox.SetDefaultMemoryMB(before) })
+	t.Setenv("GRASP_SANDBOX_MEMORY_MB", "4096")
+	svc := NewSettingsService(db, nil, config.GetConfig)
 	items := svc.Effective()
 	var locked bool
 	for _, it := range items {
-		if it.Key == api.KeyNodeAutoRetryMax {
+		if it.Key == api.KeySandboxMemoryMB {
 			locked = it.Locked
 			if it.Source != "env" {
 				t.Fatalf("env item: %+v", it)
@@ -125,11 +115,11 @@ func TestSettingsServiceEnvLocked(t *testing.T) {
 	if !locked {
 		t.Fatal("expected env locked")
 	}
-	if _, err := svc.UpdateWithBrand(map[string]int{api.KeyNodeAutoRetryMax: 1}, api.BrandPatch{}); err != nil {
+	if _, err := svc.UpdateWithBrand(map[string]int{api.KeySandboxMemoryMB: 8192}, api.BrandPatch{}); err != nil {
 		t.Fatal(err)
 	}
-	if conc.ar != 5 {
-		t.Fatalf("apply should keep env value, got %d", conc.ar)
+	if got := sandbox.DefaultMemoryMB(); got != 4096 {
+		t.Fatalf("apply should keep env value, got %d", got)
 	}
 }
 
@@ -140,7 +130,7 @@ func TestSettingsServiceAgentIdleFromConfigKeepsSeconds(t *testing.T) {
 	}
 	config.StoreConfig(&config.Config{Sandbox: config.SandboxConfig{ChatIdleTimeoutSeconds: 90}})
 	t.Setenv("GRASP_CHAT_IDLE_SEC", "90")
-	svc := NewSettingsService(db, nil, nil, config.GetConfig)
+	svc := NewSettingsService(db, nil, config.GetConfig)
 	for _, it := range svc.Effective() {
 		if it.Key == api.KeyAgentIdleMin && (it.Value != 2 || !it.Locked || it.Max != 120) {
 			t.Fatalf("idle item: %+v", it)
@@ -165,7 +155,7 @@ func TestSettingsServiceReadsLiveConfig(t *testing.T) {
 	})
 
 	current := &config.Config{Sandbox: config.SandboxConfig{ChatIdleTimeoutSeconds: 90}}
-	svc := NewSettingsService(db, nil, nil, func() *config.Config { return current })
+	svc := NewSettingsService(db, nil, func() *config.Config { return current })
 	if got := svc.Value(api.KeyAgentIdleMin); got != 2 {
 		t.Fatalf("initial agent idle: got %d minutes, want 2", got)
 	}
@@ -185,7 +175,7 @@ func TestSettingsServiceDBOverride(t *testing.T) {
 		t.Fatal(err)
 	}
 	config.StoreConfig(&config.Config{Sandbox: config.SandboxConfig{MaxSandboxes: 5}})
-	svc := NewSettingsService(db, nil, nil, config.GetConfig)
+	svc := NewSettingsService(db, nil, config.GetConfig)
 	if err := svc.setInt(api.KeyMaxSandboxes, 12); err != nil {
 		t.Fatal(err)
 	}
@@ -210,7 +200,7 @@ func TestSettingsServiceBrandUpdateFallbackAndValidation(t *testing.T) {
 		t.Fatal(err)
 	}
 	config.StoreConfig(&config.Config{})
-	svc := NewSettingsService(db, nil, nil, config.GetConfig)
+	svc := NewSettingsService(db, nil, config.GetConfig)
 	name, subtitle := "  Acme Flow  ", "  Clarify before coding  "
 	if _, err := svc.UpdateWithBrand(nil, api.BrandPatch{
 		ProductName: &name, HomeSubtitle: &subtitle,

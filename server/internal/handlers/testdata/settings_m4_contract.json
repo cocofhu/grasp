@@ -24,13 +24,6 @@
           "value": 5
         },
         {
-          "key": "node_auto_retry_max",
-          "locked": false,
-          "min": 0,
-          "source": "config",
-          "value": 2
-        },
-        {
           "key": "sandbox_memory_mb",
           "locked": false,
           "min": 0,
@@ -81,13 +74,6 @@
           "min": 1,
           "source": "db",
           "value": 5
-        },
-        {
-          "key": "node_auto_retry_max",
-          "locked": false,
-          "min": 0,
-          "source": "config",
-          "value": 2
         },
         {
           "key": "sandbox_memory_mb",
@@ -152,13 +138,6 @@
           "value": 15
         },
         {
-          "key": "node_auto_retry_max",
-          "locked": false,
-          "min": 0,
-          "source": "config",
-          "value": 2
-        },
-        {
           "key": "sandbox_memory_mb",
           "locked": false,
           "min": 0,
@@ -199,13 +178,6 @@
           "min": 1,
           "source": "db",
           "value": 8
-        },
-        {
-          "key": "node_auto_retry_max",
-          "locked": false,
-          "min": 0,
-          "source": "config",
-          "value": 2
         },
         {
           "key": "sandbox_memory_mb",
@@ -274,13 +246,6 @@
           "value": 8
         },
         {
-          "key": "node_auto_retry_max",
-          "locked": false,
-          "min": 0,
-          "source": "config",
-          "value": 2
-        },
-        {
           "key": "sandbox_memory_mb",
           "locked": false,
           "min": 0,
@@ -331,13 +296,6 @@
           "min": 1,
           "source": "db",
           "value": 5
-        },
-        {
-          "key": "node_auto_retry_max",
-          "locked": false,
-          "min": 0,
-          "source": "config",
-          "value": 2
         },
         {
           "key": "sandbox_memory_mb",
@@ -395,13 +353,6 @@
           "value": 8
         },
         {
-          "key": "node_auto_retry_max",
-          "locked": true,
-          "min": 0,
-          "source": "env",
-          "value": 2
-        },
-        {
           "key": "sandbox_memory_mb",
           "locked": false,
           "min": 0,
@@ -410,10 +361,10 @@
         },
         {
           "key": "agent_idle_timeout_minutes",
-          "locked": false,
+          "locked": true,
           "max": 120,
           "min": 2,
-          "source": "config",
+          "source": "env",
           "value": 21
         }
       ]

@@ -2770,7 +2770,7 @@ schemas:
     properties:
       key:
         type: string
-        enum: [sandbox_idle_ttl_minutes, max_sandboxes, node_auto_retry_max, sandbox_memory_mb, agent_idle_timeout_minutes]
+        enum: [sandbox_idle_ttl_minutes, max_sandboxes, sandbox_memory_mb, agent_idle_timeout_minutes]
       value: {type: integer}
       min: {type: integer}
       max:
@@ -2793,7 +2793,6 @@ schemas:
     properties:
       sandbox_idle_ttl_minutes: {type: integer, nullable: true, minimum: 1}
       max_sandboxes: {type: integer, nullable: true, minimum: 1}
-      node_auto_retry_max: {type: integer, nullable: true, minimum: 0}
       sandbox_memory_mb:
         type: integer
         nullable: true
@@ -3266,8 +3265,8 @@ schemas:
   PaginatedResponseBase:
     type: object
     description: |
-      Shared pagination envelope used by GET /api/artifacts, GET /api/runs,
-      and GET /api/workspace/audit (see pagination.go).
+      Shared pagination envelope used by GET /api/artifacts and
+      GET /api/workspace/audit (see pagination.go).
     properties:
       total:
         type: integer

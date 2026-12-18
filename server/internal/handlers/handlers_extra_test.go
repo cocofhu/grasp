@@ -14,7 +14,7 @@ import (
 
 func TestSettingsAndLiveEndpoints(t *testing.T) {
 	h := newHarness(t)
-	h.h.Settings = workspace.NewSettingsService(h.db, nil, h.sandboxService(), config.GetConfig)
+	h.h.Settings = workspace.NewSettingsService(h.db, h.sandboxService(), config.GetConfig)
 	h.h.Shutdown = shutdown.New(600 * time.Second)
 
 	if w := h.do("GET", "/api/live", nil); w.Code != 200 {

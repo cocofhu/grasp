@@ -23,7 +23,6 @@ configured as workspace credentials, not in this platform config table.
 | `GRASP_DB_DRIVER` | `database.driver` | enum | `sqlite` | Public | Database driver: sqlite, mysql, or postgres |
 | `GRASP_DB_DSN` | `database.dsn` | string | `Not set` | Sensitive | MySQL or PostgreSQL connection string |
 | `GRASP_PROFILES_ROOT` | `engine.profiles_root` | path | `data/profiles` | Public | Agent profile root |
-| `GRASP_NODE_AUTO_RETRY` | `engine.node_auto_retry_max` | integer | `3` | Public | Node automatic retry limit |
 | `GRASP_SANDBOX_IMAGE` | `sandbox.image` | image | `Not set` | Public | Deprecated and ignored (including sandbox.images.* and GRASP_SANDBOX_IMAGE_*): sandbox-gateway owns the image (docker/kubernetes image or profiles, E2B defaultTemplate or templates); Grasp reads it from GET /api/v1/capabilities |
 | `GRASP_SANDBOX_GATEWAY_URL` | `sandbox.gateway_url` | URL | `http://127.0.0.1:8899` | Public | sandbox-gateway control-plane URL |
 | `GRASP_SANDBOX_GATEWAY_API_KEY` | `sandbox.gateway_api_key` | string | `Not set` | Sensitive | Gateway bearer token |
@@ -33,9 +32,6 @@ configured as workspace credentials, not in this platform config table.
 | `GRASP_OPENCODE_CATALOG_URL` | `sandbox.opencode_catalog_url` | URL | `https://models.dev/api.json` | Public | OpenCode model catalog URL; point at a mirror when egress is restricted |
 | `GRASP_SANDBOX_ENV` | `sandbox.env` | key-value list | `Not set` | Sensitive | Generic environment injected into every sandbox |
 | `GRASP_CHAT_IDLE_SEC` | `sandbox.chat_idle_timeout_seconds` | integer | `1200` | Public | Agent no-activity limit in seconds: after this long with no output, CPU or IO the turn is resumed once, then stopped; locks the settings page value |
-| `GRASP_AGENT_NODE_HARD_CAP_HOURS` | `sandbox.agent_node_hard_cap_hours` | integer | `24` | Public | Total limit in hours for an Agent node whose canvas time limit is empty |
-| `GRASP_SANDBOX_MAX_ATTEMPTS` | `sandbox.sandbox_max_attempts` | integer | `3` | Public | Maximum attempts for retryable sandbox faults |
-| `GRASP_SANDBOX_RETRY_BACKOFF_SEC` | `sandbox.sandbox_retry_backoff_seconds` | integer | `2` | Public | Base sandbox retry backoff in seconds |
 | `GRASP_SANDBOX_CREATE_TIMEOUT_SEC` | `sandbox.sandbox_create_timeout_seconds` | integer | `1200` | Public | Timeout waiting for sandbox readiness in seconds |
 | `GRASP_SANDBOX_MEMORY_TRIM_IDLE_MIN` | `sandbox.memory_trim_idle_minutes` | integer | `10` | Public | Minutes after the last model turn before an E2B guest's page cache is first dropped and its memory compacted, returning it to the host; negative disables |
 | `GRASP_SANDBOX_MEMORY_TRIM_INTERVAL_MIN` | `sandbox.memory_trim_interval_minutes` | integer | `30` | Public | Minutes between later trims while an E2B guest stays idle |
@@ -68,5 +64,5 @@ configured as workspace credentials, not in this platform config table.
 | `GRASP_SSH_GATEWAY_HOST_KEY_PATH` | `ssh_gateway.host_key_path` | path | `data/ssh-gateway/host_ed25519_key` | Sensitive | Gateway host private key, generated on first start; keep it on a persistent volume shared by all replicas or clients will warn that the host key changed |
 | `GRASP_SSH_GATEWAY_MAX_CONNS` | `ssh_gateway.max_conns` | integer | `200` | Public | Maximum concurrent gateway connections |
 | `GRASP_SSH_GATEWAY_MAX_CONNS_PER_SANDBOX` | `ssh_gateway.max_conns_per_sandbox` | integer | `10` | Public | Maximum concurrent connections per sandbox |
-| `GRASP_SSH_GATEWAY_ADMINS_ONLY` | `ssh_gateway.admins_only` | boolean | `false` | Public | Restrict SSH gateway access to admins. When disabled, owners of Solo sessions and session-backed workflow runs may connect to their sandboxes |
+| `GRASP_SSH_GATEWAY_ADMINS_ONLY` | `ssh_gateway.admins_only` | boolean | `false` | Public | Restrict SSH gateway access to admins. When disabled, folder owners can connect to their sandboxes |
 | `GRASP_CODEX_LOGIN_AUTH_BASE_URL` | `codex_login.auth_base_url` | URL | `https://auth.openai.com` | Public | OpenAI auth server for Codex login renewal and device-code sign-in; requests honor HTTPS_PROXY |

@@ -39,7 +39,7 @@ func TestCapacityEndpointCountsAllFoldersAndUncertainCleanup(t *testing.T) {
 
 func TestSettingsRejectsRetiredPolicyKeysAtomically(t *testing.T) {
 	h := newHarness(t)
-	h.h.Settings = workspace.NewSettingsService(h.db, nil, h.sandboxService(), config.GetConfig)
+	h.h.Settings = workspace.NewSettingsService(h.db, h.sandboxService(), config.GetConfig)
 	for _, key := range []string{"max_test_sandboxes", "max_solo_sandboxes", "run_sandbox_ttl_minutes", "run_sandbox_max_retention_hours", "test_sandbox_ttl_minutes"} {
 		w := h.do(http.MethodPut, "/api/settings", map[string]int{key: 20, workspaceapi.KeyMaxSandboxes: 30})
 		if w.Code != http.StatusBadRequest {

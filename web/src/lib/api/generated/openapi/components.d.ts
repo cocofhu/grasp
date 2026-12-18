@@ -1337,7 +1337,7 @@ export interface components {
         };
         WorkspaceSettingItem: {
             /** @enum {string} */
-            key: "sandbox_idle_ttl_minutes" | "max_sandboxes" | "node_auto_retry_max" | "sandbox_memory_mb" | "agent_idle_timeout_minutes";
+            key: "sandbox_idle_ttl_minutes" | "max_sandboxes" | "sandbox_memory_mb" | "agent_idle_timeout_minutes";
             value: number;
             min: number;
             /** @description Omitted for settings without a maximum. */
@@ -1354,7 +1354,6 @@ export interface components {
         WorkspaceSettingsPatch: {
             sandbox_idle_ttl_minutes?: number | null;
             max_sandboxes?: number | null;
-            node_auto_retry_max?: number | null;
             /** @description Zero follows the gateway, or specify at least 1024 MiB. */
             sandbox_memory_mb?: number | null;
             agent_idle_timeout_minutes?: number | null;
@@ -1651,8 +1650,8 @@ export interface components {
             runTitle?: string;
         };
         /**
-         * @description Shared pagination envelope used by GET /api/artifacts, GET /api/runs,
-         *     and GET /api/workspace/audit (see pagination.go).
+         * @description Shared pagination envelope used by GET /api/artifacts and
+         *     GET /api/workspace/audit (see pagination.go).
          */
         PaginatedResponseBase: {
             /** @description Total matching rows before paging */

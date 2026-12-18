@@ -59,7 +59,6 @@ Grasp 通过 `CONFIG_PATH` 指定配置文件，默认读取 `config.yaml`；沙
 
 | 配置 | 默认值 | 作用 |
 | --- | --- | --- |
-| `sandbox.sandbox_max_attempts` / `sandbox.sandbox_retry_backoff_seconds`（`GRASP_SANDBOX_MAX_ATTEMPTS` / `GRASP_SANDBOX_RETRY_BACKOFF_SEC`） | `3` / `2` 秒 | 沙箱可重试故障的重试次数与退避基数 |
 | `sandbox.env` / `GRASP_SANDBOX_ENV` | 空 | 注入所有沙箱的通用环境变量（环境变量格式为 `K=V,K2=V2`）；敏感密钥请放入凭据页，切勿配置于此 |
 | `sandbox.opencode_catalog_url` / `GRASP_OPENCODE_CATALOG_URL` | `https://models.dev/api.json` | OpenCode 模型目录地址，出网受限时可指向内网镜像 |
 | `github.oauth_client_id` / `GRASP_GITHUB_OAUTH_CLIENT_ID` | 空 | 已启用 Device Flow 的 GitHub OAuth App Client ID，用于开启「用 GitHub 登录」，见[仓库与 Git 授权](/help/repositories/#github-login) |

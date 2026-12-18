@@ -13,18 +13,10 @@ import (
 
 func TestTTLAndDurationGetters(t *testing.T) {
 	c := &Config{}
-	c.Sandbox.AgentNodeHardCapHours = 3
 	c.Sandbox.ChatIdleTimeoutSeconds = 40
-	c.Sandbox.RetryBackoffSeconds = 5
 
-	if c.AgentNodeHardCap() != 3*time.Hour {
-		t.Error("AgentNodeHardCap")
-	}
 	if c.ChatIdleTimeout() != 40*time.Second {
 		t.Error("ChatIdleTimeout")
-	}
-	if c.SandboxRetryBackoff() != 5*time.Second {
-		t.Error("SandboxRetryBackoff")
 	}
 }
 
@@ -56,8 +48,6 @@ func TestApplyAllEnvOverrides(t *testing.T) {
 	t.Setenv("GRASP_DB", "/db")
 	t.Setenv("GRASP_PROFILES_ROOT", "/pr")
 	t.Setenv("GRASP_CHAT_IDLE_SEC", "12")
-	t.Setenv("GRASP_SANDBOX_MAX_ATTEMPTS", "4")
-	t.Setenv("GRASP_SANDBOX_RETRY_BACKOFF_SEC", "3")
 	t.Setenv("GRASP_SANDBOX_WORK_DIR", "/wd")
 	t.Setenv("GRASP_STORAGE_DRIVER", "local")
 	t.Setenv("GRASP_BLOBS_ROOT", "/blobs")
@@ -65,7 +55,7 @@ func TestApplyAllEnvOverrides(t *testing.T) {
 	if c.Server.MCPAdvertise != "http://adv" || c.Database.Path != "/db" ||
 		c.Engine.ProfilesRoot != "/pr" ||
 		c.Sandbox.ChatIdleTimeoutSeconds != 12 ||
-		c.Sandbox.MaxAttempts != 4 || c.Sandbox.RetryBackoffSeconds != 3 || c.Sandbox.WorkDir != "/wd" ||
+		c.Sandbox.WorkDir != "/wd" ||
 		c.Storage.Driver != "local" || c.Storage.BlobsRoot != "/blobs" {
 		t.Fatalf("env overrides not fully applied: %+v", c)
 	}
