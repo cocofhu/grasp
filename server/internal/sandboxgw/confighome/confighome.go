@@ -56,6 +56,11 @@ type ConfigHomeSpec struct {
 	// DeepSeekHarness folds alwaysApply rules into the global AGENTS.md that dsh
 	// loads. The copied role files and complete skills tree remain intact.
 	DeepSeekHarness bool
+	// MemoryFile names the user memory file of a tool that does not read a
+	// user-level AGENTS.md (CLAUDE.md for Claude Code, CODEBUDDY.md for
+	// CodeBuddy). It gains an @AGENTS.md import, which the CLI expands before
+	// the first model request.
+	MemoryFile string
 	// Settings, when non-nil, is written as settings.json under the config
 	// home (CodeBuddy staging needs envRouteMode+endpoint here; BASE_URL alone
 	// hits the wrong chat path).
@@ -130,6 +135,11 @@ func Build(baseDir string, spec ConfigHomeSpec) (string, error) {
 	}
 	if spec.DeepSeekHarness {
 		if err := writeDeepSeekInstructions(dir); err != nil {
+			return "", err
+		}
+	}
+	if spec.MemoryFile != "" {
+		if err := writeAgentsImport(dir, spec.MemoryFile); err != nil {
 			return "", err
 		}
 	}
@@ -513,6 +523,14 @@ func copyTree(src, dst string) error {
 		rel, err := filepath.Rel(src, p)
 		if err != nil {
 			return err
+		}
+		// The sync marker describes the completed overlay. Never accept an
+		// ownership claim copied in from an Agent or shared workspace.
+		if rel == AgentsImportState {
+			if d.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
 		}
 		target := filepath.Join(dst, rel)
 		if d.IsDir() {
