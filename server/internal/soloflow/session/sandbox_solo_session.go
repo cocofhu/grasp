@@ -418,6 +418,26 @@ func (s *SoloService) SetFolders(folders folderapi.Service, env sandboxops.Folde
 	s.folders, s.env = folders, env
 }
 
+func (s *SoloService) resolveSessionLocation(ctx context.Context, user string, in SoloCreateInput) (folderapi.Location, error) {
+	loc, err := s.folders.Resolve(ctx, user, in.FolderID, in.SpaceID)
+	if err != nil {
+		return folderapi.Location{}, err
+	}
+	if !loc.Ready {
+		return folderapi.Location{}, soloErr(http.StatusConflict, apperr.RequestConflict, "workspace is not ready")
+	}
+	if in.SourceSessionID != "" {
+		source, err := s.Require(in.SourceSessionID, user)
+		if err != nil {
+			return folderapi.Location{}, err
+		}
+		if source.FolderID != loc.FolderID {
+			return folderapi.Location{}, soloErr(http.StatusConflict, apperr.RequestConflict, "source belongs to another folder")
+		}
+	}
+	return loc, nil
+}
+
 // Creation is idempotent even when the response is lost before the first
 // message is sent. The key is scoped to the authenticated account.
 func (s *SoloService) Create(ctx context.Context, user string, in SoloCreateInput) (*SoloSessionView, error) {
@@ -438,21 +458,9 @@ func (s *SoloService) Create(ctx context.Context, user string, in SoloCreateInpu
 			return existing, err
 		}
 	}
-	loc, err := s.folders.Resolve(ctx, user, in.FolderID, in.SpaceID)
+	loc, err := s.resolveSessionLocation(ctx, user, in)
 	if err != nil {
 		return nil, err
-	}
-	if !loc.Ready {
-		return nil, soloErr(http.StatusConflict, apperr.RequestConflict, "workspace is not ready")
-	}
-	if in.SourceSessionID != "" {
-		source, err := s.Require(in.SourceSessionID, user)
-		if err != nil {
-			return nil, err
-		}
-		if source.FolderID != loc.FolderID {
-			return nil, soloErr(http.StatusConflict, apperr.RequestConflict, "source belongs to another folder")
-		}
 	}
 	agentName := strings.TrimSpace(in.AgentName)
 	agent, ok := s.agents.Get(agentName)
