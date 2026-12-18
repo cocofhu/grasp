@@ -144,7 +144,7 @@ describe('SoloSessionPane @ references', () => {
 
     await key(w, 'Enter')
     await flushPromises()
-    expect(box.send).toHaveBeenCalledWith('看看 @登录重构', [], [{ kind: 'solo', target: 's2', title: '登录重构' }], [], expect.any(Object))
+    expect(box.send).toHaveBeenCalledWith('看看 @登录重构 ', [], [{ kind: 'solo', target: 's2', title: '登录重构' }], [], expect.any(Object))
     expect(ta.value).toBe('')
   })
 
@@ -210,7 +210,7 @@ describe('SoloSessionPane @ references', () => {
     await new Promise((resolve) => setTimeout(resolve, 160))
     await w.get('[data-testid="solo-reference-option-art-design"]').trigger('click')
     await key(w, 'Enter')
-    expect(box.send).toHaveBeenCalledWith('@#24 @design.md', [], [
+    expect(box.send).toHaveBeenCalledWith('@#24 @design.md ', [], [
       { kind: 'github_discussion', target: 'acme/web#24', title: '' },
       { kind: 'artifact', target: 'art-design', title: 'design.md' },
     ], [], expect.any(Object))

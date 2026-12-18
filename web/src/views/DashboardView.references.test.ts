@@ -162,7 +162,7 @@ describe('home Solo composer @ references', () => {
       )
       expect(mocks.sendSoloTurn).toHaveBeenCalledWith(
         'new',
-        expect.objectContaining({ text: '参考 @登录重构', references: [{ kind: 'solo', target: 's2' }] }),
+        expect.objectContaining({ text: '参考 @登录重构 ', references: [{ kind: 'solo', target: 's2' }] }),
       )
       expect((ta.element as HTMLTextAreaElement).value).toBe('')
     },
@@ -202,7 +202,7 @@ describe('home Solo composer @ references', () => {
     await flushPromises()
     expect(mocks.sendSoloTurn).toHaveBeenCalledWith(
       'new',
-      expect.objectContaining({ text: '打完 @登录重构', references: [{ kind: 'solo', target: 's2' }] }),
+      expect.objectContaining({ text: '打完 @登录重构 ', references: [{ kind: 'solo', target: 's2' }] }),
     )
   })
 

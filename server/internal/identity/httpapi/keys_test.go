@@ -7,9 +7,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/gin-gonic/gin"
+
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/identity/api"
-	"github.com/gin-gonic/gin"
 )
 
 type recordingSSHKeys struct {
@@ -36,14 +37,16 @@ func (s *recordingSSHKeys) Delete(_ context.Context, username string, id uint) e
 	return s.err
 }
 
+type keyRequestCase struct {
+	name, method, path, body string
+	status                   int
+	response                 string
+}
+
 func TestSSHKeyHandlers(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	const body = `{"name":"travel","publicKey":"ssh-ed25519 sample","username":"mallory"}`
-	tests := []struct {
-		name, method, path, body string
-		status                   int
-		response                 string
-	}{
+	tests := []keyRequestCase{
 		{"list", http.MethodGet, "/keys", "", 200, `"keys":[{"id":17,`},
 		{"add", http.MethodPost, "/keys", body, 201, `"id":18,"name":"travel","publicKey":"ssh-ed25519 sample"`},
 		{"delete", http.MethodDelete, "/keys/17", "", 200, `"status":"ok"`},
@@ -57,61 +60,71 @@ func TestSSHKeyHandlers(t *testing.T) {
 				continue
 			}
 			t.Run(tc.name+"/"+mode, func(t *testing.T) {
-				svc := &recordingSSHKeys{}
-				h := KeyHandlers{
-					SSHKeys: svc,
-					Username: func(c *gin.Context) (string, bool) {
-						if mode == "unauthenticated" {
-							c.AbortWithStatus(http.StatusUnauthorized)
-							return "", false
-						}
-						return "alice", true
-					},
-					WriteError: func(c *gin.Context, err error) {
-						appErr, ok := err.(*apperr.Error)
-						if !ok {
-							t.Fatalf("unexpected key error %v", err)
-						}
-						c.JSON(appErr.Status, gin.H{"code": appErr.Code})
-					},
-					InvalidRequestBody: apperr.New(400, apperr.InvalidRequestBody, "bad body", nil),
-				}
-				status, response := tc.status, tc.response
-				switch mode {
-				case "unauthenticated":
-					status, response = 401, ""
-				case "disabled":
-					h.SSHKeys = nil
-					status, response = 503, string(apperr.SSHKeysUnavailable)
-				case "failure":
-					svc.err = apperr.New(503, apperr.SSHKeysUnavailable, "store offline", nil)
-					status, response = 503, string(apperr.SSHKeysUnavailable)
-				}
-				router := gin.New()
-				router.GET("/keys", h.ListSSHKeys)
-				router.POST("/keys", h.AddSSHKey)
-				router.DELETE("/keys/:id", h.DeleteSSHKey)
-				out := httptest.NewRecorder()
-				router.ServeHTTP(out, httptest.NewRequest(tc.method, tc.path, strings.NewReader(tc.body)))
-				if out.Code != status || !strings.Contains(out.Body.String(), response) {
-					t.Fatalf("got %d %s, want %d containing %q", out.Code, out.Body.String(), status, response)
-				}
-				if status >= 400 && mode != "failure" {
-					if svc.username != "" {
-						t.Fatalf("rejected request reached store as %q", svc.username)
-					}
-					return
-				}
-				if svc.username != "alice" {
-					t.Fatalf("key owner %q", svc.username)
-				}
-				if tc.method == http.MethodPost && (svc.name != "travel" || svc.line != "ssh-ed25519 sample") {
-					t.Fatalf("incorrect add request: %+v", svc)
-				}
-				if tc.method == http.MethodDelete && svc.id != 17 {
-					t.Fatalf("deleted key %d", svc.id)
-				}
+				tc.check(t, mode)
 			})
 		}
+	}
+}
+
+func (tc keyRequestCase) check(t *testing.T, mode string) {
+	t.Helper()
+	svc := &recordingSSHKeys{}
+	h := KeyHandlers{
+		SSHKeys: svc,
+		Username: func(c *gin.Context) (string, bool) {
+			if mode == "unauthenticated" {
+				c.AbortWithStatus(http.StatusUnauthorized)
+				return "", false
+			}
+			return "alice", true
+		},
+		WriteError: func(c *gin.Context, err error) {
+			appErr, ok := err.(*apperr.Error)
+			if !ok {
+				t.Fatalf("unexpected key error %v", err)
+			}
+			c.JSON(appErr.Status, gin.H{"code": appErr.Code})
+		},
+		InvalidRequestBody: apperr.New(400, apperr.InvalidRequestBody, "bad body", nil),
+	}
+	status, response := tc.status, tc.response
+	switch mode {
+	case "unauthenticated":
+		status, response = 401, ""
+	case "disabled":
+		h.SSHKeys = nil
+		status, response = 503, string(apperr.SSHKeysUnavailable)
+	case "failure":
+		svc.err = apperr.New(503, apperr.SSHKeysUnavailable, "store offline", nil)
+		status, response = 503, string(apperr.SSHKeysUnavailable)
+	}
+	router := gin.New()
+	router.GET("/keys", h.ListSSHKeys)
+	router.POST("/keys", h.AddSSHKey)
+	router.DELETE("/keys/:id", h.DeleteSSHKey)
+	out := httptest.NewRecorder()
+	router.ServeHTTP(out, httptest.NewRequest(tc.method, tc.path, strings.NewReader(tc.body)))
+	if out.Code != status || !strings.Contains(out.Body.String(), response) {
+		t.Fatalf("got %d %s, want %d containing %q", out.Code, out.Body.String(), status, response)
+	}
+	svc.verify(t, tc.method, status >= 400 && mode != "failure")
+}
+
+func (s *recordingSSHKeys) verify(t *testing.T, method string, rejected bool) {
+	t.Helper()
+	if rejected {
+		if s.username != "" {
+			t.Fatalf("rejected request reached store as %q", s.username)
+		}
+		return
+	}
+	if s.username != "alice" {
+		t.Fatalf("key owner %q", s.username)
+	}
+	if method == http.MethodPost && (s.name != "travel" || s.line != "ssh-ed25519 sample") {
+		t.Fatalf("incorrect add request: %+v", s)
+	}
+	if method == http.MethodDelete && s.id != 17 {
+		t.Fatalf("deleted key %d", s.id)
 	}
 }
