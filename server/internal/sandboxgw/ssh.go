@@ -340,18 +340,6 @@ func (c sshCreds) authorizeCurrentKey(ctx context.Context, cli *ssh.Client) erro
 	}
 }
 
-// waitReady polls until sshd accepts an authenticated connection or maxWait
-// elapses. Used after create so the first exec doesn't race the sandbox boot.
-// When execHook is installed (unit tests), dial is skipped — the hook answers
-// subsequent run/runInput immediately.
-func (c sshCreds) waitReady(ctx context.Context, maxWait time.Duration) error {
-	cli, err := c.dialReady(ctx, maxWait)
-	if cli != nil {
-		_ = cli.Close()
-	}
-	return err
-}
-
 // dialReady retains the successful readiness connection for callers that have
 // work to do immediately. Probing and then dialing again repeats SSH auth.
 func (c sshCreds) dialReady(ctx context.Context, maxWait time.Duration) (*ssh.Client, error) {

@@ -3,7 +3,7 @@
 All notable public-release changes are documented here.
 
 ## Unreleased
-- 使用 Claude Code 或 CodeBuddy 的 Agent 现在会加载自己的 `AGENTS.md`。这两个工具不读取配置目录中的 `AGENTS.md`，此前内置角色和自定义 Agent 写在其中的职责说明都没有进入模型上下文。Grasp 会在配置目录的 `CLAUDE.md` / `CODEBUDDY.md` 末尾加入 `@AGENTS.md` 导入；Agent 自己编写的 `CLAUDE.md` / `CODEBUDDY.md` 内容保持不变。
+- Claude Code 和 CodeBuddy 现在会通过 `CLAUDE.md` 或 `CODEBUDDY.md` 加载 Agent 的 `AGENTS.md`，保留原有说明。代码块中的导入示例不影响角色加载。删除 `AGENTS.md` 后，重连会清理上次下发且未被修改的角色文件，并撤销 Grasp 自动添加的导入。
 
 ## 5.2.0 — 2026-12-16
 

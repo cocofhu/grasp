@@ -40,6 +40,26 @@ func TestMemoryFileImportsAgentsMD(t *testing.T) {
 		{name: "shared instructions", base: map[string]string{"AGENTS.md": "# Team\n"}, memory: "CODEBUDDY.md", want: "@AGENTS.md\n", wantFile: true},
 		{name: "agent memory file keeps content", work: map[string]string{"AGENTS.md": "# Role\n", "CLAUDE.md": "Own notes.\r\n\r\n"}, memory: "CLAUDE.md", want: "Own notes.\n\n@AGENTS.md\n", wantFile: true},
 		{name: "existing import", work: map[string]string{"AGENTS.md": "# Role\n", "CLAUDE.md": "Own notes.\n  @AGENTS.md  \nMore.\n"}, memory: "CLAUDE.md", want: "Own notes.\n  @AGENTS.md  \nMore.\n", wantFile: true},
+		{
+			name: "fenced example only", memory: "CLAUDE.md", wantFile: true,
+			work: map[string]string{"AGENTS.md": "# Role\n", "CLAUDE.md": "Example:\n```md\n@AGENTS.md\n```\n"},
+			want: "Example:\n```md\n@AGENTS.md\n```\n\n@AGENTS.md\n",
+		},
+		{
+			name: "fenced example and live import", memory: "CODEBUDDY.md", wantFile: true,
+			work: map[string]string{"AGENTS.md": "# Role\n", "CODEBUDDY.md": "~~~md\r\n@AGENTS.md\r\n~~~\r\n@AGENTS.md\r\n"},
+			want: "~~~md\r\n@AGENTS.md\r\n~~~\r\n@AGENTS.md\r\n",
+		},
+		{
+			name: "long tilde fence and shorter inner fence", memory: "CODEBUDDY.md", wantFile: true,
+			work: map[string]string{"AGENTS.md": "# Role\n", "CODEBUDDY.md": "~~~~\n~~~\n@AGENTS.md\n~~~~\n"},
+			want: "~~~~\n~~~\n@AGENTS.md\n~~~~\n\n@AGENTS.md\n",
+		},
+		{
+			name: "unterminated fence", memory: "CLAUDE.md", wantFile: true,
+			work: map[string]string{"AGENTS.md": "# Role\n", "CLAUDE.md": "Example:\n```md\n@AGENTS.md\n"},
+			want: "@AGENTS.md\n\nExample:\n```md\n@AGENTS.md\n",
+		},
 		{name: "no instructions", work: map[string]string{"rules/a.md": "rule"}, memory: "CLAUDE.md"},
 		{name: "no instructions keeps memory file", work: map[string]string{"CODEBUDDY.md": "Own notes.\n"}, memory: "CODEBUDDY.md", want: "Own notes.\n", wantFile: true},
 		{name: "other tools", work: map[string]string{"AGENTS.md": "# Role\n"}},
@@ -89,10 +109,24 @@ func assertNoOtherMemoryFile(t *testing.T, home, memory string, authored map[str
 func TestMemoryFileRejectsPaths(t *testing.T) {
 	work := t.TempDir()
 	writeFixture(t, work, "AGENTS.md", "# Role\n")
-	for _, name := range []string{"../CLAUDE.md", "nested/CLAUDE.md", "AGENTS.md"} {
+	for _, name := range []string{"../CLAUDE.md", "nested/CLAUDE.md", "AGENTS.md", AgentsImportState} {
 		if home, err := Build("", ConfigHomeSpec{WorkDirSrc: work, MemoryFile: name}); err == nil {
 			_ = os.RemoveAll(home)
 			t.Fatalf("memory file %q accepted", name)
 		}
+	}
+}
+
+func TestWorkspaceCannotSupplyImportState(t *testing.T) {
+	base, work := t.TempDir(), t.TempDir()
+	writeFixture(t, base, AgentsImportState, "shared marker")
+	writeFixture(t, work, filepath.Join(AgentsImportState, "claim"), "agent marker")
+	home, err := Build("", ConfigHomeSpec{BaseWorkDirSrc: base, WorkDirSrc: work, MemoryFile: "CLAUDE.md"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(home) })
+	if _, err := os.Stat(filepath.Join(home, AgentsImportState)); !os.IsNotExist(err) {
+		t.Fatalf("workspace supplied the import marker: %v", err)
 	}
 }

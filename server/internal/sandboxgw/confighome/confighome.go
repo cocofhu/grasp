@@ -524,6 +524,14 @@ func copyTree(src, dst string) error {
 		if err != nil {
 			return err
 		}
+		// The sync marker describes the completed overlay. Never accept an
+		// ownership claim copied in from an Agent or shared workspace.
+		if rel == AgentsImportState {
+			if d.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
+		}
 		target := filepath.Join(dst, rel)
 		if d.IsDir() {
 			return os.MkdirAll(target, 0o755)
