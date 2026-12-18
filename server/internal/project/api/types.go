@@ -8,17 +8,19 @@ import (
 	"github.com/cocofhu/grasp/internal/repository"
 )
 
-// Removal executes the complete project removal work unit.
-type Removal interface {
-	RemoveProject(ctx context.Context, projectID string) error
+// Lifecycle serializes catalog deletion with publication of folder references.
+type Lifecycle interface {
+	RemoveProject(ctx context.Context, projectID, user string) error
+	PublishReferences(ctx context.Context, ids []string, publish func(context.Context) error) error
 }
 
-// RowDeletion removes the project row after other owners have cleared references.
-type RowDeletion interface {
+// Rows participates in the application transaction through the context.
+type Rows interface {
+	LockProjects(ctx context.Context, ids []string) error
 	DeleteProject(ctx context.Context, projectID string) error
 }
 
-// Project is one Git repository shared by Solo sessions and workflows. It owns
+// Project is one Git repository shared by folder workspaces. It owns
 // the clone location, the credential that authorizes it and the commit author.
 // Other environment still comes from the Agent.
 type Project struct {
@@ -61,7 +63,7 @@ type Repositories interface {
 	Get(id string) (*Project, error)
 	Create(Input, string) (*Project, error)
 	Update(string, Input) (*Project, error)
-	Delete(id string) error
+	Delete(ctx context.Context, id, user string) error
 	Snapshot([]repository.RepoChoice) ([]repository.SessionRepo, error)
 	Touch(id string)
 }
@@ -71,7 +73,7 @@ type Lookup interface {
 	Lookup(id string) (Project, bool, error)
 }
 
-// Existence checks whether a workflow's repository selection still exists.
+// Existence checks whether a repository selection still exists.
 type Existence interface {
 	Exists(id string) (bool, error)
 }

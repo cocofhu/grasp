@@ -11,6 +11,7 @@ import (
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/runtime"
+	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox"
 	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/record"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/sandboxops"
@@ -71,7 +72,7 @@ func (s *Service) chatLocation(row soloapi.ChatBinding) (*sandboxrecord.Resident
 	if err != nil {
 		return nil, err
 	}
-	if row.ChatID == "" || row.ToolToken == "" || row.FolderID == "" || sb.FolderID == nil || *sb.FolderID != row.FolderID || sb.FolderOwner != row.UserID || sb.CleanupPending {
+	if row.ChatID == "" || (row.ToolToken == "" && !row.Closing) || row.FolderID == "" || sb.FolderID == nil || *sb.FolderID != row.FolderID || sb.FolderOwner != row.UserID || sb.CleanupPending {
 		return nil, errors.New("session does not own the selected environment")
 	}
 	return sb, nil
@@ -254,7 +255,7 @@ func (s *Service) reconnectChat(ctx context.Context, row soloapi.ChatBinding, ag
 
 // CloseChat revokes the session's scope without waking a sleeping folder.
 func (s *Service) CloseChat(ctx context.Context, row soloapi.ChatBinding) error {
-	if row.SandboxID == 0 || row.ChatID == "" || row.ToolToken == "" {
+	if row.SandboxID == 0 || row.ChatID == "" || (row.ToolToken == "" && !row.Closing) {
 		return nil
 	}
 	unlock, err := s.lockChat(ctx, row.ID)
@@ -267,7 +268,8 @@ func (s *Service) CloseChat(ctx context.Context, row soloapi.ChatBinding) error 
 		return err
 	}
 	// A delayed close must not terminate a freshly resumed worker or revoke its tools.
-	if current.ChatID != row.ChatID || current.SandboxID != row.SandboxID || current.UserID != row.UserID || (current.ToolToken != "" && current.ToolToken != row.ToolToken) {
+	if current.ChatID != row.ChatID || current.SandboxID != row.SandboxID || current.UserID != row.UserID ||
+		current.ChatVersion != row.ChatVersion || current.Closing != row.Closing || current.ToolToken != row.ToolToken {
 		return nil
 	}
 	if client := s.SessionClient(row.ID); client != nil && client.ChatID() == row.ChatID {
@@ -281,6 +283,11 @@ func (s *Service) CloseChat(ctx context.Context, row soloapi.ChatBinding) error 
 	defer release()
 	owner, err := s.chatLocation(row)
 	if err != nil {
+		// A destroyed resident has already released every worker. Keep the
+		// stop pending on a failed lookup or an ownership mismatch.
+		if exists, checkErr := sandboxrecords.NewRecords(s.db).HasResident(row.SandboxID); checkErr == nil && !exists {
+			return nil
+		}
 		return err
 	}
 	if owner.Status != models.SandboxStatusRunning {

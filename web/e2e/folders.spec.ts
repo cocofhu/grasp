@@ -109,6 +109,8 @@ test('folder expansion is independent of drafts and a handoff needs a separate s
   await page.getByTestId('handoff-confirm').click()
   const composer = page.getByTestId('solo-input')
   await expect(composer).toHaveValue('Review totals')
+  const targetRow = page.getByTestId('folder-chat-target')
+  if (page.viewportSize()!.width > 940) await expect(targetRow).toContainText('草稿')
   expect(requests.map((item) => item.path)).toEqual([
     '/api/solo/sessions',
     '/api/solo/sessions/source/turns',
@@ -122,6 +124,10 @@ test('folder expansion is independent of drafts and a handoff needs a separate s
   await composer.fill('    Review tax rounding  \n')
   await page.getByTestId('solo-send').click()
   await expect.poll(() => requests.length).toBe(5)
+  if (page.viewportSize()!.width > 940) {
+    await expect(targetRow).toContainText('Review')
+    await expect(targetRow).not.toContainText('草稿')
+  }
   expect(requests[4]?.path).toBe('/api/solo/sessions/target/turns')
   expect(requests[4]?.data).toEqual({ text: '    Review tax rounding  \n', images: [], clientMessageId: expect.any(String) })
 })

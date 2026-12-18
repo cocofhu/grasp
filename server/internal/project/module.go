@@ -12,11 +12,11 @@ import (
 
 type Service = app.Service
 
-func New(db *gorm.DB, resolve envauth.GitCredentialFunc, remove api.Removal) *Service {
-	return app.New(store.New(db), resolve, remove)
+func New(db *gorm.DB, resolve envauth.GitCredentialFunc, lifecycle api.Lifecycle) *Service {
+	return app.New(store.New(db), resolve, lifecycle)
 }
 
-func NewRowDeletion(db *gorm.DB) api.RowDeletion { return store.New(db) }
+func NewRows(db *gorm.DB) api.Rows { return store.New(db) }
 
 func FromProject(p *api.Project, branch string, position int) repository.SessionRepo {
 	return app.FromProject(p, branch, position)

@@ -130,11 +130,12 @@ type SoloService struct {
 	soloRows
 	blobs blob.Store
 
-	sbx      SoloResidents
-	agents   soloAgentCatalog
-	projects projectapi.Repositories
-	chat     soloChatter
-	runtime  *soloflow.Runtime[soloChat]
+	sbx       SoloResidents
+	agents    soloAgentCatalog
+	projects  projectapi.Repositories
+	chat      soloChatter
+	runtime   *soloflow.Runtime[soloChat]
+	releasing sync.Map // concurrent user and recovery attempts, keyed by session ID
 
 	// mu guards the chat registry, github and pausedSandboxes.
 	mu     sync.Mutex
@@ -448,12 +449,12 @@ func (s *SoloService) Create(ctx context.Context, user string, in SoloCreateInpu
 	if err != nil {
 		return nil, err
 	}
-	id, err := conversationID(user, in.RequestID)
+	key, err := creationKey(user, in.RequestID)
 	if err != nil {
 		return nil, err
 	}
 	if in.RequestID != "" {
-		existing, err := s.existingSession(ctx, id, user, in.SourceSessionID, digest)
+		existing, err := s.existingSession(ctx, key, user, in.SourceSessionID, digest)
 		if existing != nil || err != nil {
 			return existing, err
 		}
@@ -475,7 +476,7 @@ func (s *SoloService) Create(ctx context.Context, user string, in SoloCreateInpu
 	if err != nil {
 		return nil, err
 	}
-	row.ID, row.CreateDigest = id, digest
+	row.CreateDigest = digest
 	row.FolderID, row.SpaceID, row.SourceSessionID, row.WorkDir = loc.FolderID, loc.SpaceID, in.SourceSessionID, loc.Dir
 	row.ToolToken, row.ChatID = rand.Text()+rand.Text(), uuid.NewString()
 	sb, err := s.env.FolderSandbox(ctx, user, loc.FolderID, loc.Repos)
@@ -490,9 +491,9 @@ func (s *SoloService) Create(ctx context.Context, user string, in SoloCreateInpu
 	if !starting(sb.Status) {
 		row.Status = models.SoloStatusRunning
 	}
-	if err := s.CreateSession(row); err != nil {
+	if err := s.CreateSessionWithKey(ctx, key, row); err != nil {
 		if in.RequestID != "" {
-			existing, lookupErr := s.existingSession(ctx, id, user, in.SourceSessionID, digest)
+			existing, lookupErr := s.existingSession(ctx, key, user, in.SourceSessionID, digest)
 			if existing != nil || lookupErr != nil {
 				return existing, lookupErr
 			}
@@ -508,7 +509,7 @@ func (s *SoloService) Create(ctx context.Context, user string, in SoloCreateInpu
 	if row.Status == models.SoloStatusStarting {
 		s.syncStartup(row)
 	}
-	return s.Get(ctx, id, user)
+	return s.Get(ctx, row.ID, user)
 }
 
 func starting(status models.SandboxStatus) bool {
@@ -555,7 +556,7 @@ func (s *SoloService) openingSession(user string, in SoloCreateInput, agent agen
 
 	now := time.Now()
 	return &models.SoloSession{
-		ID: uuid.NewString(), UserID: user, Title: soloTitle(in, agentName), AgentName: agentName,
+		ID: models.SoloArtifactRunPrefix + uuid.NewString(), UserID: user, Title: soloTitle(in, agentName), AgentName: agentName,
 		AgentLanguage: string(lang.OrDefault(lang.Tag(agent.Language))),
 		Repos:         snaps, InitialModelID: initialModel, Status: models.SoloStatusStarting, LastActiveAt: &now,
 		InitialConfigurationID: initialConfiguration, CurrentConfigurationID: initialConfiguration, AppliedConfigurationID: initialConfiguration,
@@ -612,8 +613,11 @@ func (s *SoloService) Delete(ctx context.Context, id, user string) error {
 	if row.Status == models.SoloStatusStarting || row.Status == models.SoloStatusRunning || row.Status == models.SoloStatusStopping {
 		return soloErr(http.StatusConflict, apperr.SessionCloseRequired, "close the session before deleting it")
 	}
+	if err := s.deleteSessionRows(ctx, row); err != nil {
+		return err
+	}
 	s.runtime.Forget(id)
-	return s.deleteSessionRows(ctx, id)
+	return nil
 }
 
 // PreviewTranscript combines saved messages with the current turn for the
@@ -675,23 +679,23 @@ func (s *SoloService) ActiveCount() int {
 }
 
 // Request identifiers are scoped to their owner and never supplied as database IDs.
-func conversationID(user, requestID string) (string, error) {
+func creationKey(user, requestID string) (string, error) {
 	if requestID == "" {
-		return models.SoloArtifactRunPrefix + uuid.NewString(), nil
+		return "", nil
 	}
 	if len(requestID) > 128 || strings.TrimSpace(requestID) == "" {
 		return "", soloErr(http.StatusBadRequest, apperr.RequestConflict, "invalid creation id")
 	}
-	return models.SoloArtifactRunPrefix + uuid.NewSHA1(uuid.NameSpaceURL, []byte("session/"+user+"\x00"+requestID)).String(), nil
+	return soloflow.ContentDigest([2]string{user, requestID})
 }
 
-func (s *SoloService) existingSession(ctx context.Context, id, user, source, digest string) (*SoloSessionView, error) {
+func (s *SoloService) existingSession(ctx context.Context, key, user, source, digest string) (*SoloSessionView, error) {
+	id, err := s.CreationSessionID(ctx, key)
+	if err != nil || id == "" {
+		return nil, err
+	}
 	prev, err := s.Require(id, user)
 	if err != nil {
-		var failure *apperr.Error
-		if errors.As(err, &failure) && failure.Code == apperr.SessionNotFound {
-			return nil, nil
-		}
 		return nil, err
 	}
 	if prev.CreateDigest != digest || prev.SourceSessionID != source {

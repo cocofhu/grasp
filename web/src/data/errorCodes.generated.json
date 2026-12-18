@@ -210,6 +210,7 @@
   "page_size_too_large",
   "pause_pending",
   "preview_feedback_unavailable",
+  "project_in_use",
   "project_not_found",
   "provider_required",
   "queue_full",

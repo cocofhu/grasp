@@ -18,7 +18,7 @@ Project manages Git repositories for folder workspaces, including clone addresse
 
 ## Public API
 
-- `api` provides repository values and catalog operations. Workflow validates bindings through the existence port. Engine freezes selected repositories through the read port. Solo uses the same catalog to read and write repositories and freeze its choices.
+- `api` provides repository values and catalog operations. Folders uses the catalog to freeze repository selections. Solo reads and writes the same catalog.
 - `internal/app` normalizes inputs, sorts repositories, and freezes repository values. Git credential validation and Runtime share the Codehosting protocol, origin, and scope matching rules. Runtime and Sandbox query the current commit author and credential.
 - Solo reads activity counts from tables owned by Solo. HTTP project details compute counts from the same frozen repository list.
 
@@ -30,7 +30,7 @@ None.
 
 ## Invariants
 
-- The Lifecycle unit of work first has Workflow clean default bindings and then has Project delete the repository. Started Runs and Solo sessions keep their own repository snapshots from clone time.
+- The Lifecycle unit of work serializes new folder references with project deletion. Referenced projects remain available for cold restores. Credentials are resolved again when needed, so a frozen selection cannot undo a revocation.
 
 ## In-process state
 

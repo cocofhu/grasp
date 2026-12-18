@@ -2,6 +2,8 @@ package resident
 
 import (
 	"context"
+	"errors"
+	"time"
 
 	"github.com/cocofhu/grasp/internal/models"
 	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox"
@@ -33,9 +35,23 @@ func (s *Service) createSandboxRow(row *sandboxrecord.Resident) error {
 }
 
 func (s *Service) admitSandbox(insert func(context.Context) error) error {
-	s.capacityMu.Lock()
-	defer s.capacityMu.Unlock()
-	return s.admission.Create(insert)
+	attempt := func() error {
+		s.capacityMu.Lock()
+		defer s.capacityMu.Unlock()
+		return s.admission.Create(insert)
+	}
+	err := attempt()
+	if !errors.Is(err, sandboxapi.ErrCapacity) {
+		return err
+	}
+	// A gateway outage may have left an uncertain reservation. Recheck
+	// outside both the quota lock and the transaction before rejecting.
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	if s.startup.RetryStarts(ctx) {
+		return attempt()
+	}
+	return err
 }
 
 // reserveSandbox includes recovery in the same quota as creation. Its caller

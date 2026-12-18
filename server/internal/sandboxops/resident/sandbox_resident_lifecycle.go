@@ -85,6 +85,8 @@ type idleSweeper interface {
 
 type startupReconciler interface {
 	ReconcileOnStartup(context.Context)
+	CheckAllocation(context.Context, sandboxrecord.Resident, string)
+	RetryStarts(context.Context) bool
 }
 
 func (s *Service) CleanupIdle(ctx context.Context, owner string) (destroyed, skipped int) {

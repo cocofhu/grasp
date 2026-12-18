@@ -121,11 +121,12 @@ func (h *Handlers) UpdateProject(c *gin.Context) {
 
 // DeleteProject handles DELETE /api/projects/:id.
 func (h *Handlers) DeleteProject(c *gin.Context) {
-	if _, ok := h.soloReady(c); !ok {
+	user, ok := h.soloReady(c)
+	if !ok {
 		return
 	}
 	id := c.Param("id")
-	if err := h.Solo.Projects().Delete(id); err != nil {
+	if err := h.Solo.Projects().Delete(c.Request.Context(), id, user); err != nil {
 		writeError(c, err)
 		return
 	}

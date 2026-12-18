@@ -144,6 +144,38 @@ describe('child workspaces', () => {
     expect(w.findAllComponents(RepoReview)).toHaveLength(2)
     w.unmount()
   })
+  it('submits an explicit empty base after the user removes an ambiguous ref', async () => {
+    const space = structuredClone(partial)
+    const failed = space.repos[1]!
+    failed.baseRef = 'main'
+    failed.error = 'ambiguousBase'
+    tree.save(space)
+    tree.manager.value = { kind: 'inspect', folderId: folder.id, spaceId: space.id }
+    const retry = vi.spyOn(api, 'retrySpace').mockResolvedValue({ ...space, ready: true, repos: child.repos })
+    const w = mount(FolderManager, { global })
+    await flushPromises()
+    const panel = w.get('[data-testid="space-retry"]')
+    expect(panel.text()).toContain(t('ambiguousBase'))
+    const base = panel.get<HTMLInputElement>('input')
+    expect(base.element.value).toBe('main')
+    await base.setValue('')
+    await panel.get('button').trigger('click')
+    await flushPromises()
+    expect(retry).toHaveBeenCalledWith(space, [{ projectId: 'web', baseRef: '', branch: 'cart' }])
+    w.unmount()
+  })
+
+  it('lists both default checkouts without offering an unsupported review or merge', async () => {
+    tree.manager.value = { kind: 'inspect', folderId: folder.id, spaceId: root.id }
+    const w = mount(FolderManager, { global })
+    await flushPromises()
+    expect(w.findAllComponents(RepoReview)).toHaveLength(2)
+    for (const repo of root.repos) expect(w.text()).toContain(repo.name)
+    expect(w.find('select').exists()).toBe(false)
+    for (const key of ['reviewNeeded', 'review', 'noTarget']) expect(w.text()).not.toContain(t(key))
+    w.unmount()
+  })
+
   it('binds merge confirmation to a clean, complete per-repository review', async () => {
     const review: MergeReview = {
       projectId: 'api',

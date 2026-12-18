@@ -32,8 +32,8 @@ type SessionProposal struct {
 	State           ProposalState
 	FromAgent       bool
 	Digest          string
-	Payload         string `gorm:"type:text"`
-	Claim           string `gorm:"type:text"`
+	Payload         string
+	Claim           string
 	SpaceID         string
 	TargetSessionID string
 	CreatedAt       time.Time

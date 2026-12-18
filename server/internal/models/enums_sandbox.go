@@ -50,6 +50,18 @@ const (
 	SandboxStatusDeleting SandboxStatus = "deleting"
 )
 
+// SandboxStartState tracks initial reservations outside the normal create path.
+// Checking retains capacity until an authoritative gateway lookup settles the start.
+//
+//grasp:enum
+type SandboxStartState string
+
+const (
+	SandboxStartNormal   SandboxStartState = ""
+	SandboxStartChecking SandboxStartState = "checking"
+	SandboxStartReleased SandboxStartState = "released"
+)
+
 // SandboxPurpose identifies the owner of a Sandbox.
 //
 //grasp:enum

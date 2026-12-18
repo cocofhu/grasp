@@ -30,9 +30,15 @@ export function useDraftDelivery(
   const occupied = computed(
     () => !!(input.value || attach.attachments.value.length || mention.refs.value.length || picks.value.length),
   )
-  const blocked = computed(
-    () => !embedded && failed.value.some((item) => item.unknown && item.draft.text.trim() === input.value.trim()),
-  )
+  const blocked = computed(() => {
+    if (embedded) return false
+    return failed.value.some(({ unknown, draft: sent }) =>
+      unknown && sent.text === input.value &&
+      JSON.stringify(sent.tokens) === JSON.stringify(mention.tokens.value) &&
+      JSON.stringify(sent.picks) === JSON.stringify(picks.value) &&
+      JSON.stringify(sent.images) === JSON.stringify(attach.attachments.value),
+    )
+  })
 
   watch(
     [key, input, mention.refs, () => attach.attachments.value.slice(), () => picks.value.slice()],
@@ -103,7 +109,10 @@ export function useDraftDelivery(
     const owner = key.value
     const snapshot = capture()
     const references = mention.refs.value
-    const clientMessageId = newClientMessageId()
+    // An absent receipt can race the original POST. An unedited recovery
+    // must replay the same id, including after navigation to another chat.
+    const clientMessageId = snapshot.restoredId || newClientMessageId()
+    drafts.delete(owner)
     restore()
     const sendingRevision = revision
     let failure = false

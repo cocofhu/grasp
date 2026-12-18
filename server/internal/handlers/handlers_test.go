@@ -32,6 +32,7 @@ import (
 	"github.com/cocofhu/grasp/internal/identity"
 	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
 	lang "github.com/cocofhu/grasp/internal/lang"
+	"github.com/cocofhu/grasp/internal/lifecycle"
 	"github.com/cocofhu/grasp/internal/lifecycle/lifecycletest"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/mcp/mcptest"
@@ -137,7 +138,8 @@ func newHarness(t *testing.T) *harness {
 	workspaceSvc := workspace.New(db)
 	sharedAgent := agentcatalogtest.NewShared(t.TempDir())
 	onboardingCredentials := lifecycletest.NewCredentialService(db, modelconfig.DeleteConnectionsForCredential)
-	onboardingProjects := project.New(db, onboardingCredentials.ResolveGitValue, nil)
+	projects := lifecycle.NewProjectLifecycle(db, project.NewRows(db), folders.NewProjectReferences(db))
+	onboardingProjects := project.New(db, onboardingCredentials.ResolveGitValue, projects)
 	onboardingModels := onboarding.NewModelSelection(modelconfig.NewConfigurations(db), modelconfig.NewConnections(db).Resolve)
 	folderSvc := folders.New(db, onboardingProjects, sbx.AcquireFolder, sbx.GitCredentialResolver())
 	sbx.SetFolderValidator(folderSvc.Validate)

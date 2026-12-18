@@ -4,10 +4,12 @@ import (
 	"context"
 	"time"
 
+	"github.com/rs/zerolog/log"
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
+
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/rs/zerolog/log"
-	"gorm.io/gorm/clause"
 )
 
 // RecordPreparationFailure leaves a reply even when the CLI never starts. The
@@ -42,13 +44,21 @@ func (s *Records) SaveUserMessage(sessionID string, input UserTurn, started time
 	if len(input.References) > 0 {
 		userMsg.References = pin(row, input.References)
 	}
-	err = s.connection().Create(&userMsg).Error
-	user := SavedUser{ID: userMsg.ID, ContextID: userMsg.ContextID, References: userMsg.References}
-	if err != nil {
-		return user, err
-	}
-	s.connection().Model(&models.SoloSession{}).Where("id = ?", sessionID).Update("last_active_at", &started)
-	return user, nil
+	// A resumed operation observes the saved user turn without rebinding the
+	// agent. Make ownership of its pending reset durable before dispatch.
+	err = s.connection().Transaction(func(tx *gorm.DB) error {
+		if err := tx.Create(&userMsg).Error; err != nil {
+			return err
+		}
+		updates := map[string]any{"last_active_at": &started}
+		session := tx.Model(&models.SoloSession{}).Where("id = ?", sessionID)
+		if row.ContextResetPending != "" {
+			updates["context_reset_turn_id"] = input.ID
+			session = session.Where("context_id = ? AND context_reset_pending = ?", row.ContextID, row.ContextResetPending)
+		}
+		return session.Updates(updates).Error
+	})
+	return SavedUser{ID: userMsg.ID, ContextID: userMsg.ContextID, References: userMsg.References}, err
 }
 
 func (s *Records) RecordSoloPromptFailure(turnID, message string) {
@@ -73,31 +83,36 @@ func (s *Records) SaveTurnResult(sessionID, turnID string, started time.Time, ou
 		log.Warn().Err(deliveryErr).Msg("read delivered files")
 	}
 	reply.Files = append(reply.Files, deliveries...)
-	var persistErr error
-	if out.Text != "" || len(out.Events) > 0 || out.Failed || len(reply.Files) > 0 || len(out.Questions) > 0 || len(out.Forms) > 0 {
-		// Delivery owns the placeholder's files. A tool may finish between the
-		// delivery query above and this upsert; never overwrite its attachments.
-		columns := []string{"content", "events", "questions", "forms", "status", "error", "usage", "usage_by_model", "execution", "duration_ms", "turn_id"}
-		persistErr = db.Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "id"}}, DoUpdates: clause.AssignmentColumns(columns)}).Create(&reply).Error
-		if persistErr != nil {
-			log.Warn().Err(persistErr).Str("session", sessionID).Msg("solo reply persist failed")
+	return db.Transaction(func(tx *gorm.DB) error {
+		if out.Text != "" || len(out.Events) > 0 || out.Failed || len(reply.Files) > 0 || len(out.Questions) > 0 || len(out.Forms) > 0 {
+			// Delivery owns the placeholder's files. A tool may finish between the
+			// delivery query above and this upsert; never overwrite its attachments.
+			columns := []string{"content", "events", "questions", "forms", "status", "error", "usage", "usage_by_model", "execution", "duration_ms", "turn_id"}
+			if err := tx.Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "id"}}, DoUpdates: clause.AssignmentColumns(columns)}).Create(&reply).Error; err != nil {
+				return err
+			}
 		}
-	}
-	if out.Status != models.SoloMessageStatusOK {
-		db.Model(&models.SoloMessage{}).Where("id = ?", turnID).Update("status", out.Status)
-	}
-	if out.ResetContext && out.Status == models.SoloMessageStatusOK {
-		db.Model(&models.SoloSession{}).Where("id = ?", sessionID).Updates(map[string]any{
-			"context_reset_pending": "",
-		})
-	}
-	// A switch that failed on an earlier turn leaves model_notice set. Once a
-	// later turn succeeds on the model that is already applied, the banner is
-	// stale. A failure from this turn's own alignment never reaches here.
-	if out.Status == models.SoloMessageStatusOK && out.NoticeBefore != "" {
-		db.Model(&models.SoloSession{}).Where("id = ? AND model_notice = ?", sessionID, out.NoticeBefore).Update("model_notice", "")
-	}
-	now := time.Now()
-	db.Model(&models.SoloSession{}).Where("id = ?", sessionID).Update("last_active_at", &now)
-	return persistErr
+		if out.Status != models.SoloMessageStatusOK {
+			if err := tx.Model(&models.SoloMessage{}).Where("id = ?", turnID).Update("status", out.Status).Error; err != nil {
+				return err
+			}
+		}
+		if out.ResetContext && out.Status == models.SoloMessageStatusOK {
+			if err := tx.Model(&models.SoloSession{}).
+				Where("id = ? AND context_id = ? AND context_reset_turn_id = ?", sessionID, out.ContextID, turnID).
+				Updates(map[string]any{"context_reset_pending": "", "context_reset_turn_id": ""}).Error; err != nil {
+				return err
+			}
+		}
+		// A switch that failed on an earlier turn leaves model_notice set. Once a
+		// later turn succeeds on the model that is already applied, the banner is
+		// stale. A failure from this turn's own alignment never reaches here.
+		if out.Status == models.SoloMessageStatusOK && out.NoticeBefore != "" {
+			if err := tx.Model(&models.SoloSession{}).Where("id = ? AND model_notice = ?", sessionID, out.NoticeBefore).Update("model_notice", "").Error; err != nil {
+				return err
+			}
+		}
+		now := time.Now()
+		return tx.Model(&models.SoloSession{}).Where("id = ?", sessionID).Update("last_active_at", &now).Error
+	})
 }

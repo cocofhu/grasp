@@ -90,7 +90,7 @@ function startChat() {
         <SpaceRetry v-if="!space.ready" :space="space" @busy="busy = $event" />
         <p v-else-if="!space.repos.length" class="text-sm text-txt2">{{ t('folders.noRepo') }}</p>
         <template v-else>
-          <p class="text-xs text-txt3">{{ t('folders.reviewNeeded') }}</p>
+          <p v-if="space.id !== folder.defaultSpaceId" class="text-xs text-txt3">{{ t('folders.reviewNeeded') }}</p>
           <RepoReview v-for="repo in space.repos" :key="repo.projectId" :folder="folder" :space="space" :repo="repo" />
         </template>
       </template>

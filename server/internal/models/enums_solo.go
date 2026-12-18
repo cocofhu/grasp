@@ -10,8 +10,8 @@ const (
 	SoloStatusRunning  SoloStatus = "running"
 	SoloStatusClosed   SoloStatus = "closed"
 	SoloStatusError    SoloStatus = "error"
-	// Stopping archives the workspace, then stops the sandbox. Stopped holds
-	// no compute; Resume starts the same sandbox or restores the archive.
+	// Stopping revokes this chat's grants while its worker is released.
+	// Stopped chats can resume without disturbing the rest of the folder.
 	SoloStatusStopping SoloStatus = "stopping"
 	SoloStatusStopped  SoloStatus = "stopped"
 )

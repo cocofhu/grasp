@@ -8,7 +8,9 @@ Solo and sessions.
 
 The session service resolves a folder and workspace, selects an Agent and creates an empty conversation. The folder owns the sandbox. Each chat binds its own worker, working directory, credentials, model, and revocable tool token. Closing a chat leaves the sandbox and other conversations intact.
 
-One FIFO and one worker process a conversation’s turns. The chat queue stores the user request ID and receipt atomically. After reconnection clients query the receipt before deciding whether to retry.
+One FIFO and one worker process a conversation’s turns. The chat queue stores the user request ID and receipt atomically. An in-flight submission reserves its ID before waiting on the resident or resolving references. A receipt query reports unknown until the queue accepts or rejects it. After reconnection an unchanged retry uses the same ID, even when the first receipt query reported no record.
+
+A successful resumed turn consumes only the context reset associated with its saved user input. Closing revokes tool access immediately. A conversation remains in the stopping state until the sandbox acknowledges worker release. The next recovery sweep or an explicit retry continues the same release. A stale request cannot stop a newer chat incarnation.
 
 The proposal service handles manual and MCP requests. It validates the source conversation, owner and current grants, freezes reviewed fields with a version check and checkpoints workspace preparation. The resulting session remains empty until the user sends a message. Partial workspace preparation never starts a chat.
 

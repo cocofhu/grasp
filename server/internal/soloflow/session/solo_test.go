@@ -13,6 +13,7 @@ import (
 	folderapi "github.com/cocofhu/grasp/internal/folders/api"
 
 	"github.com/cocofhu/grasp/internal/folders"
+	"github.com/cocofhu/grasp/internal/lifecycle"
 
 	"github.com/cocofhu/grasp/internal/plugintest"
 
@@ -133,8 +134,9 @@ func newSoloFixtureWithManager(t *testing.T, acpPort, maxSolo int, makeManager f
 		},
 	}, ledgertest.Writer(db))
 	fixture.SandboxService = sbx
-	solo := NewSoloService(db, fixture, skills, project.New(db, nil, nil))
-	folderSvc := folders.New(db, project.New(db, nil, nil), sbx.AcquireFolder, sbx.GitCredentialResolver())
+	projects := project.New(db, nil, lifecycle.NewProjectLifecycle(db, project.NewRows(db), folders.NewProjectReferences(db)))
+	solo := NewSoloService(db, fixture, skills, projects)
+	folderSvc := folders.New(db, projects, sbx.AcquireFolder, sbx.GitCredentialResolver())
 	sbx.SetFolderValidator(folderSvc.Validate)
 	solo.SetFolders(folderSvc, sbx)
 	host.SetProposalTool(solo.ProposeTool)

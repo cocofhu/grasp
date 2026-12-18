@@ -91,7 +91,11 @@ def base_repo(row, allow_clone=False):
 
 
 def branch(repo):
-    return git(repo, "symbolic-ref", "--short", "HEAD")
+    # --short changes its spelling when a tag has the same name.
+    ref = git(repo, "symbolic-ref", "HEAD")
+    prefix = "refs/heads/"
+    require(ref.startswith(prefix))
+    return ref[len(prefix):]
 
 
 def commit(repo, ref="HEAD"):
@@ -168,20 +172,44 @@ def validate(trees):
         linked(base_repo(row), row, repair=True)
 
 
+def resolve_commit(repo, ref):
+    return git(repo, "rev-parse", "--verify", "--end-of-options", ref + "^{commit}", allow_failure=True)
+
+
 def start_commit(row, source):
     if row["base"]:
         return commit(source, row["base"])
     ref = row["ref"]
+    if not ref and not row["newRepo"]:
+        return commit(source)
     if not ref:
-        if not row["newRepo"]:
-            return commit(source)
-        ref = row["defaultBranch"] or "refs/remotes/origin/HEAD"
-    require(not ref.startswith("-") and "\x00" not in ref, "missingBase")
-    if ref != "HEAD" and not re.fullmatch("[a-fA-F0-9]{7,64}", ref):
-        require(git(source, "check-ref-format", "--allow-onelevel", ref, allow_failure=True) is not None,
+        # A configured default always denotes a branch. Never let Git's
+        # shorthand lookup pick a similarly named, possibly older tag.
+        name = row["defaultBranch"]
+        candidates = (["refs/heads/" + name, "refs/remotes/origin/" + name]
+                      if name else ["refs/remotes/origin/HEAD"])
+    else:
+        require(not ref.startswith("-") and "\x00" not in ref and
+                git(source, "check-ref-format", "--allow-onelevel", ref, allow_failure=True) is not None,
                 "missingBase")
-    for name in (ref, "refs/remotes/origin/" + ref):
-        sha = git(source, "rev-parse", "--verify", "--end-of-options", name + "^{commit}", allow_failure=True)
+        if ref.startswith("refs/") or ref == "HEAD":
+            candidates = [ref]
+        else:
+            # The local branch and its origin tracking ref are one choice,
+            # with the local branch preferred. A tag requires disambiguation.
+            local = "refs/heads/" + ref
+            remote = "refs/remotes/origin/" + ref
+            tree = resolve_commit(source, local) or resolve_commit(source, remote)
+            tag = resolve_commit(source, "refs/tags/" + ref)
+            tracking = resolve_commit(source, "refs/remotes/" + ref) if "/" in ref else None
+            choices = [sha for sha in (tree, tag, tracking) if sha]
+            require(len(choices) <= 1, "ambiguousBase")
+            if choices:
+                return choices[0]
+            require(re.fullmatch("[a-fA-F0-9]{7,64}", ref), "missingBase")
+            candidates = [ref]
+    for name in candidates:
+        sha = resolve_commit(source, name)
         if sha:
             return sha
     raise Failure("missingBase")
@@ -252,13 +280,20 @@ def compare(data, merge):
     for field in ("headSha", "targetSha", "branch", "targetBranch"):
         require(snapshot[field] == data["review"][field], "stale")
     require(git(target, "rev-parse", "--verify", "MERGE_HEAD", allow_failure=True) is None, "dirty")
-    out = git(target, "merge", "--no-edit", "--no-overwrite-ignore", "--no-autostash",
+    out = git(target, "merge", "--no-squash", "--commit", "--no-edit", "--no-overwrite-ignore", "--no-autostash",
               source_sha, allow_failure=True)
     if out is None:
         require(git(target, "rev-parse", "--verify", "MERGE_HEAD", allow_failure=True) == source_sha,
                 "gitFailed")
         return dict(conflict=True, sha=commit(target))
-    return dict(conflict=False, sha=commit(target))
+    # A successful exit is insufficient if a branch-local merge option
+    # left a staged merge. Report success only for the reviewed history.
+    merged = commit(target)
+    require(branch(target) == snapshot["targetBranch"] and
+            git(target, "rev-parse", "--verify", "MERGE_HEAD", allow_failure=True) is None and
+            git(target, "merge-base", "--is-ancestor", source_sha, merged, allow_failure=True) is not None,
+            "gitFailed")
+    return dict(conflict=False, sha=merged)
 
 
 def run():

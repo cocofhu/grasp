@@ -25,6 +25,7 @@ The sandbox owner supplies a temporary lease for Git operations.
   tables to the migration registry.
 - Resolve returns relative directories and separates folder clone inputs from
   the workspace's selected repositories. Callers check readiness before use.
+- CheckSpace validates confirmed inputs before reserving a workspace.
 - Validate checks restored Git metadata before resuming agents.
 
 ## Allowed dependencies
@@ -39,8 +40,13 @@ The sandbox owner supplies a temporary lease for Git operations.
   workspace belongs to the same folder as its parent and target.
 - A child is addressable in its own directory, regardless of nesting depth.
   It is ready only after every selected repository has been prepared.
+- A missing retry base preserves its resolved commit. Explicitly clearing the
+  base resolves the parent commit or the new repository's default branch.
 - Retries preserve successful checkouts. A merge targets one repository and
   the exact source and destination branches and commits shown for review.
+  Only a completed merge containing the reviewed source counts as success.
+- The folder's clone catalog includes descendant repositories. A project
+  cannot be deleted while any folder still references it.
 - No operation deletes a workspace or silently transfers conversation data.
 
 ## In-process state

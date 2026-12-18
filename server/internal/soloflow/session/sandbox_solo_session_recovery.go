@@ -6,10 +6,13 @@ import (
 )
 
 func (s *SoloService) onSandboxRecovered(sandboxID uint) {
-	rows := s.SessionsWithResidentStatus(sandboxID, models.SoloStatusStarting)
 	sb, err := s.sbx.Get(sandboxID)
+	if err != nil || (sb.Status != models.SandboxStatusRunning && sb.Status != models.SandboxStatusError) {
+		return
+	}
+	rows := s.SessionsWithResidentStatus(sandboxID, models.SoloStatusStarting)
 	for _, row := range rows {
-		if err == nil && sb.Status == models.SandboxStatusError {
+		if sb.Status == models.SandboxStatusError {
 			if s.MarkResidentStartFailed(row.ID, sandboxID, sb.Error) {
 				s.publishStatus(row.ID)
 			}
@@ -18,6 +21,9 @@ func (s *SoloService) onSandboxRecovered(sandboxID uint) {
 		if s.MarkResidentRecovered(row.ID) {
 			s.publishStatus(row.ID)
 		}
+	}
+	if sb.Status != models.SandboxStatusRunning {
+		return
 	}
 	if s.setSandboxPaused(sandboxID, false) {
 		s.publishRunningStatus(sandboxID)
@@ -84,8 +90,15 @@ func (s *SoloService) ReconcileSandboxReferences() {
 	rows := s.StartingOrRunningWithResident()
 	for _, row := range rows {
 		exists, err := s.residentRecords.HasResident(row.SandboxID)
-		if err == nil && !exists {
+		if err != nil {
+			continue
+		}
+		if !exists {
 			s.onSandboxGone(row.SandboxID)
+		} else if row.Status == models.SoloStatusStarting && s.sbx != nil {
+			// A crash can also land between committing the resident and
+			// notifying its sessions. Re-read the durable result on startup.
+			s.syncStartup(&row)
 		}
 	}
 }

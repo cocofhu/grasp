@@ -343,6 +343,7 @@ table "sandboxes"
   column "recovery_points" type="longtext" nullable=true default=none
   column "repo_url" type="longtext" nullable=true default=none
   column "repos" type="longtext" nullable=true default=none
+  column "start_state" type="varchar(16)" nullable=false default=""
   column "status" type="longtext" nullable=true default=none
   column "token" type="longtext" nullable=true default=none
   column "updated_at" type="datetime(3)" nullable=true default=none
@@ -355,14 +356,14 @@ table "sandboxes"
 
 table "session_proposals"
   column "chat_id" type="longtext" nullable=true default=none
-  column "claim" type="text" nullable=true default=none
+  column "claim" type="longtext" nullable=true default=none
   column "created_at" type="datetime(3)" nullable=true default=none
   column "digest" type="longtext" nullable=true default=none
   column "expires_at" type="datetime(3)" nullable=true default=none
   column "from_agent" type="tinyint(1)" nullable=true default=none
   column "id" type="varchar(64)" nullable=false default=none
   column "kind" type="longtext" nullable=true default=none
-  column "payload" type="text" nullable=true default=none
+  column "payload" type="longtext" nullable=true default=none
   column "session_id" type="varchar(191)" nullable=true default=none
   column "space_id" type="longtext" nullable=true default=none
   column "state" type="longtext" nullable=true default=none
@@ -389,6 +390,13 @@ table "settings"
   column "value" type="longtext" nullable=true default=none
   primary key ("key")
   index "PRIMARY" ("key") unique=true
+
+table "solo_creation_keys"
+  column "digest" type="varchar(64)" nullable=false default=none
+  column "session_id" type="varchar(64)" nullable=true default=none
+  primary key ("digest")
+  index "PRIMARY" ("digest") unique=true
+  index "idx_solo_creation_keys_session_id" ("session_id") unique=true
 
 table "solo_messages"
   column "annotations" type="longtext" nullable=true default=none
@@ -426,9 +434,12 @@ table "solo_sessions"
   column "applied_reasoning_effort" type="longtext" nullable=true default=none
   column "applied_service_tier" type="longtext" nullable=true default=none
   column "chat_id" type="varchar(64)" nullable=true default=none
+  column "chat_version" type="bigint unsigned" nullable=false default="0"
+  column "close_requested" type="tinyint(1)" nullable=false default="0"
   column "closed_at" type="datetime(3)" nullable=true default=none
   column "context_id" type="longtext" nullable=true default=none
   column "context_reset_pending" type="longtext" nullable=true default=none
+  column "context_reset_turn_id" type="longtext" nullable=true default=none
   column "create_digest" type="longtext" nullable=true default=none
   column "created_at" type="datetime(3)" nullable=true default=none
   column "current_configuration_id" type="longtext" nullable=true default=none

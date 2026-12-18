@@ -2632,8 +2632,8 @@ export interface components {
                 "application/json": components["schemas"]["WorkspaceChangeFile"];
             };
         };
-        /** @description The requested workspace cannot be refreshed (workspace_unavailable). */
-        WorkspaceChangesRefreshBlocked: {
+        /** @description The workspace cannot be refreshed or a retired scope or turnId filter was supplied. Changes belong to the shared directory (workspace_unavailable). */
+        WorkspaceChangesBlocked: {
             headers: {
                 "Cache-Control": components["headers"]["WorkspaceChangesCacheControl"];
                 [name: string]: unknown;
@@ -3009,10 +3009,6 @@ export interface components {
         WorkspaceChangesFileID: string;
         /** @description Workspace name. Omit it to let the server choose the current workspace or a recorded one. */
         WorkspaceChangesWorkspaceQuery: string;
-        /** @description Use turn to select a turn comparison. Refresh is available for workspace comparisons. */
-        WorkspaceChangesScopeQuery: string;
-        /** @description Optional turn ID for the recorded comparison. */
-        WorkspaceChangesTurnIDQuery: string;
         ArtifactID: string;
         ArtifactRunID: string;
         /** @description Positive revision number. Omission or an empty value selects the current revision. */

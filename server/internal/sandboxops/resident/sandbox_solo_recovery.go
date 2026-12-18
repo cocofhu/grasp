@@ -48,6 +48,7 @@ func (s *Service) waitFolderBridge(ctx context.Context, sb *sandbox.Sandbox) err
 // RecoverSoloSandboxes retries durable queued work. Saved folders with no
 // pending turns stay asleep until an explicit access.
 func (s *Service) RecoverSoloSandboxes(ctx context.Context) {
+	s.startup.RetryStarts(ctx)
 	if s.soloBusy == nil || s.mgr == nil {
 		return
 	}

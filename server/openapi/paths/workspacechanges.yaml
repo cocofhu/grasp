@@ -9,13 +9,12 @@
       - {WorkspaceSession: []}
     parameters:
       - {$ref: '#/components/parameters/WorkspaceChangesWorkspaceQuery'}
-      - {$ref: '#/components/parameters/WorkspaceChangesScopeQuery'}
-      - {$ref: '#/components/parameters/WorkspaceChangesTurnIDQuery'}
     responses:
       '200': {$ref: '#/components/responses/WorkspaceChangesViewResponse'}
       '401': {$ref: '#/components/responses/ArtifactUnauthorized'}
       '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
       '404': {$ref: '#/components/responses/WorkspaceChangesOwnerSoloMissing'}
+      '409': {$ref: '#/components/responses/WorkspaceChangesBlocked'}
       '503': {$ref: '#/components/responses/WorkspaceChangesServiceUnavailable'}
 /solo/sessions/{id}/changes/refresh:
   parameters:
@@ -28,14 +27,12 @@
       - {WorkspaceSession: []}
     parameters:
       - {$ref: '#/components/parameters/WorkspaceChangesWorkspaceQuery'}
-      - {$ref: '#/components/parameters/WorkspaceChangesScopeQuery'}
-      - {$ref: '#/components/parameters/WorkspaceChangesTurnIDQuery'}
     responses:
       '200': {$ref: '#/components/responses/WorkspaceChangesViewResponse'}
       '401': {$ref: '#/components/responses/ArtifactUnauthorized'}
       '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
       '404': {$ref: '#/components/responses/WorkspaceChangesOwnerSoloMissing'}
-      '409': {$ref: '#/components/responses/WorkspaceChangesRefreshBlocked'}
+      '409': {$ref: '#/components/responses/WorkspaceChangesBlocked'}
       '503': {$ref: '#/components/responses/WorkspaceChangesRefreshUnavailable'}
 /solo/sessions/{id}/changes/{snapshotId}/files/{fileId}:
   parameters:

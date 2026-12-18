@@ -16,7 +16,7 @@ func (s *Records) Occupied() (int64, error) {
 
 func (s *Records) CountOccupied(ctx context.Context) (int64, error) {
 	var used int64
-	err := s.db.For(ctx).Model(&models.Sandbox{}).Where("status <> ?", models.SandboxStatusStopped).Count(&used).Error
+	err := s.db.For(ctx).Model(&models.Sandbox{}).Where("status <> ? AND start_state <> ?", models.SandboxStatusStopped, models.SandboxStartReleased).Count(&used).Error
 	return used, err
 }
 

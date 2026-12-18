@@ -206,8 +206,8 @@ func main() {
 	credentialRemoval := lifecycle.NewCredentialRemoval(db, credential.NewRemoval(db), modelconfig.DeleteConnectionsForCredential)
 	credentialSvc := credential.New(db, credentialRemoval.RemoveCredential)
 	credentialSvc.Start()
-	projectRemoval := lifecycle.NewProjectRemoval(db, project.NewRowDeletion(db))
-	projectSvc := project.New(db, credentialSvc.ResolveGitValue, projectRemoval)
+	projectLifecycle := lifecycle.NewProjectLifecycle(db, project.NewRows(db), folders.NewProjectReferences(db))
+	projectSvc := project.New(db, credentialSvc.ResolveGitValue, projectLifecycle)
 	projectSvc.Start()
 	projectLookup := func(id string) (name, email, credentialID string, ok bool) {
 		p, err := projectSvc.Get(id)
@@ -567,8 +567,10 @@ func main() {
 		}
 	}()
 	// Resume cold residents only after their bootstrap/MCP URLs are reachable.
-	// Recovery must not delay workflow resume or shutdown signal handling.
-	soloRecovery := soloflow.NewRecoveryProcess(sbxSvc, soloSvc.RestoreQueuedTurns)
+	// Retry pending chat releases after restart and on each recovery sweep.
+	soloRecovery := soloflow.NewRecoveryProcess(sbxSvc, func() {
+		soloSvc.RecoverSessions(sweeperCtx)
+	})
 	soloRecovery.Start(sweeperCtx)
 
 	sig := <-quit

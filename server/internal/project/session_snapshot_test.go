@@ -40,7 +40,7 @@ func TestWorkspaceSnapshotsRejectAmbiguousRepositories(t *testing.T) {
 	if _, err = svc.Update(fork.ID, in); projectErrCode(err) != apperr.NameTooLong {
 		t.Fatalf("overlong name: %v", err)
 	}
-	if err = svc.Delete(fork.ID); err == nil {
+	if err = svc.Delete(t.Context(), fork.ID, "owner"); err == nil {
 		t.Fatal("removed without a removal service")
 	}
 	if p, found, e := svc.Lookup(fork.ID); e != nil || !found || p.Name != fork.Name {

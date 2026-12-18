@@ -40,6 +40,10 @@ func (p projects) Get(id string) (*projectapi.Project, error) {
 	return nil, apperr.New(http.StatusNotFound, apperr.ProjectNotFound, "test project missing", nil)
 }
 
+func (p projects) PublishReferences(ctx context.Context, _ []string, publish func(context.Context) error) error {
+	return publish(ctx)
+}
+
 func (p projects) Snapshot(in []repository.RepoChoice) ([]repository.SessionRepo, error) {
 	repos := make([]repository.SessionRepo, len(in))
 	for i, c := range in {
@@ -335,9 +339,9 @@ func TestMultiRepositoryPartialRecovery(t *testing.T) {
 	in.ParentID = child.ID
 	request(t, f.router, "alice", "POST", f.spaces(), in, 409, nil)
 	retry := f.spaces() + "/" + child.ID + "/retry"
-	request(t, f.router, "alice", "POST", retry, api.RetryInput{Repos: []api.Pick{{ProjectID: "web", Branch: "different"}}}, 400, nil)
+	request(t, f.router, "alice", "POST", retry, api.RetryInput{Repos: []api.RetryPick{{ProjectID: "web", Branch: "different"}}}, 400, nil)
 	var ready api.Space
-	request(t, f.router, "alice", "POST", retry, api.RetryInput{Repos: []api.Pick{{ProjectID: "api", Branch: "new-test"}}}, 200, &ready)
+	request(t, f.router, "alice", "POST", retry, api.RetryInput{Repos: []api.RetryPick{{ProjectID: "api", Branch: "new-test"}}}, 200, &ready)
 	if ready.ID != child.ID || !ready.Ready || ready.Repos[1].Branch != "new-test" || ready.Repos[1].BaseRef != "release" || ready.Repos[1].BaseSHA != child.Repos[1].BaseSHA || read(t, filepath.Join(created, "keep")) != "already edited" {
 		t.Fatalf("retry %+v", ready)
 	}
@@ -534,7 +538,7 @@ func TestWorktreeGuardrails(t *testing.T) {
 	}
 	var recovered api.Space
 	request(t, f.router, "alice", "POST", f.spaces()+"/"+retry.ID+"/retry", api.RetryInput{
-		Repos: []api.Pick{{ProjectID: "web", BaseRef: "release"}}}, 200, &recovered)
+		Repos: []api.RetryPick{{ProjectID: "web", BaseRef: new("release")}}}, 200, &recovered)
 	if !recovered.Ready {
 		t.Fatalf("corrected base failed %+v", recovered)
 	}

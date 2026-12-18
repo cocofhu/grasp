@@ -10,6 +10,7 @@ import Icon from '@/components/ui/Icon.vue'
 
 const { folder, space, repo } = defineProps<{ folder: Folder; space: Space; repo: SpaceRepo }>()
 const { t, te, locale } = useI18n()
+const source = computed(() => space.ready && space.id !== folder.defaultSpaceId)
 const targets = computed(() =>
   folder.spaces.filter((s) => s.id !== space.id && s.ready && s.repos.some((r) => r.projectId === repo.projectId)),
 )
@@ -63,7 +64,7 @@ async function act(confirm: boolean) {
       <li v-for="path in repo.skippedFiles" :key="path">{{ path }}</li>
       <li v-if="repo.skippedTruncated">{{ t('folders.skippedMore') }}</li>
     </ul>
-    <div v-if="targets.length" class="flex flex-wrap items-end gap-2">
+    <div v-if="source && targets.length" class="flex flex-wrap items-end gap-2">
       <label class="grid min-w-0 flex-1 gap-1 text-xs text-txt3"
         >{{ t('folders.target') }}
         <select v-model="targetId" class="input w-full min-w-0 !text-xs" :disabled="busy">
@@ -74,7 +75,7 @@ async function act(confirm: boolean) {
       </label>
       <AppButton size="sm" variant="outline" :loading="busy" @click="act(false)">{{ t('folders.review') }}</AppButton>
     </div>
-    <p v-else class="text-xs text-txt3">{{ t('folders.noTarget') }}</p>
+    <p v-else-if="source" class="text-xs text-txt3">{{ t('folders.noTarget') }}</p>
     <p v-if="result" class="text-xs text-ok" role="status">{{ result }}</p>
     <p v-if="error" class="text-xs text-err" role="alert">{{ error }}</p>
     <div v-if="review" class="space-y-2 text-xs">

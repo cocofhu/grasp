@@ -1,10 +1,11 @@
 package store
 
 import (
+	"context"
+
 	"github.com/cocofhu/grasp/internal/models"
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/record"
-	"gorm.io/gorm"
 )
 
 func (s *Records) RunningResidents() ([]sandboxrecord.Resident, error) {
@@ -39,7 +40,7 @@ func (s *Records) RecordCleanupFailure(id uint, message string, workloadReleased
 }
 
 func (s *Records) SoloRecovering() ([]sandboxrecord.Resident, error) {
-	return readResidents(s.connection().Where("folder_id IS NOT NULL AND purpose = ? AND status NOT IN ?", models.SandboxPurposeSolo,
+	return readResidents(s.connection().Where("folder_id IS NOT NULL AND purpose = ? AND start_state = ? AND status NOT IN ?", models.SandboxPurposeSolo, models.SandboxStartNormal,
 		[]string{string(models.SandboxStatusRunning), string(models.SandboxStatusCreating), string(models.SandboxStatusPulling)}))
 }
 
@@ -47,24 +48,21 @@ func (s *Records) SoloRunning() ([]sandboxrecord.Resident, error) {
 	return readResidents(s.connection().Where("folder_id IS NOT NULL AND purpose = ? AND status = ?", models.SandboxPurposeSolo, models.SandboxStatusRunning))
 }
 
-func (s *Records) AdoptResidentName(row *sandboxrecord.Resident, name string) error {
-	return s.connection().Model((*models.Sandbox)(row)).Update("name", name).Error
+func (s *Records) PendingStarts() ([]sandboxrecord.Resident, error) {
+	return readResidents(s.db.For(context.Background()).Where("folder_id IS NOT NULL AND start_state = ? AND cleanup_pending = ?", models.SandboxStartChecking, false))
 }
 
-func (s *Records) RecordSoloRecovered(id uint, endpoint sandboxapi.ResidentEndpoint) error {
-	return s.connection().Model(&models.Sandbox{}).Where("id = ?", id).Updates(map[string]any{
-		"status": models.SandboxStatusRunning, "error": "",
+func (s *Records) RecordSoloRecovered(id uint, name string, endpoint sandboxapi.ResidentEndpoint) error {
+	return s.db.For(context.Background()).Model(&models.Sandbox{}).Where("id = ? AND status = ? AND cleanup_pending = ?", id, models.SandboxStatusRunning, false).Updates(map[string]any{
+		"error": "", "name": name,
 		"host": endpoint.Host, "acp_port": endpoint.ACPPort, "code_server_port": endpoint.CodeServerPort,
 	}).Error
 }
 
-func (s *Records) RecordSoloRecoveryFailure(id uint, message string) {
-	s.connection().Model(&models.Sandbox{}).Where("id = ?", id).Updates(map[string]any{
-		// A user-facing error must preserve durable recovery intent and released quota.
-		"status": gorm.Expr("CASE WHEN status IN ? OR cleanup_pending = ? THEN status ELSE ? END",
-			[]string{"saving", "resuming", "stopped", "deleting"}, true, "error"),
-		"error": message,
-	})
+func (s *Records) RecordSoloRecoveryFailure(id uint, message string) error {
+	return s.db.For(context.Background()).Model(&models.Sandbox{}).Where("id = ? AND status = ? AND cleanup_pending = ?", id, models.SandboxStatusRunning, false).Updates(map[string]any{
+		"status": models.SandboxStatusError, "error": message,
+	}).Error
 }
 
 func (s *Records) RecordBridgePending(id uint, message string) {

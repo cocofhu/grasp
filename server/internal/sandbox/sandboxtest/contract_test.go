@@ -80,7 +80,7 @@ func checkStart(t *testing.T, store records) {
 
 	endpoint := api.ResidentEndpoint{Host: "sandbox.test", ACPPort: 5555, CodeServerPort: 4200}
 	now := epoch.Add(time.Hour)
-	stored, err := store.CompleteStart(row.ID, "running-box", endpoint, "git-binding", now)
+	stored, err := store.CompleteStart(row.ID, row.Name, "running-box", endpoint, "git-binding", now)
 	if err != nil || !stored {
 		t.Fatalf("CompleteStart = %t, %v", stored, err)
 	}
@@ -98,7 +98,7 @@ func checkStart(t *testing.T, store records) {
 	}
 	_, err = store.ByName(row.Name)
 	requireNotFound(t, err)
-	stored, err = store.CompleteStart(absentID, "absent", endpoint, "", now)
+	stored, err = store.CompleteStart(absentID, "placeholder", "absent", endpoint, "", now)
 	if err != nil || stored {
 		t.Fatalf("CompleteStart on missing resident = %t, %v", stored, err)
 	}

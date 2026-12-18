@@ -343,6 +343,7 @@ table "sandboxes"
   column "recovery_points" type="text" nullable=true default=none
   column "repo_url" type="text" nullable=true default=none
   column "repos" type="text" nullable=true default=none
+  column "start_state" type="character varying(16)" nullable=false default="''::character varying"
   column "status" type="text" nullable=true default=none
   column "token" type="text" nullable=true default=none
   column "updated_at" type="timestamp with time zone" nullable=true default=none
@@ -390,6 +391,13 @@ table "settings"
   primary key ("key")
   index "settings_pkey" ("key") unique=true
 
+table "solo_creation_keys"
+  column "digest" type="character varying(64)" nullable=false default=none
+  column "session_id" type="character varying(64)" nullable=true default=none
+  primary key ("digest")
+  index "idx_solo_creation_keys_session_id" ("session_id") unique=true
+  index "solo_creation_keys_pkey" ("digest") unique=true
+
 table "solo_messages"
   column "annotations" type="text" nullable=true default=none
   column "content" type="text" nullable=true default=none
@@ -426,9 +434,12 @@ table "solo_sessions"
   column "applied_reasoning_effort" type="text" nullable=true default=none
   column "applied_service_tier" type="text" nullable=true default=none
   column "chat_id" type="character varying(64)" nullable=true default=none
+  column "chat_version" type="bigint" nullable=false default="0"
+  column "close_requested" type="boolean" nullable=false default="false"
   column "closed_at" type="timestamp with time zone" nullable=true default=none
   column "context_id" type="text" nullable=true default=none
   column "context_reset_pending" type="text" nullable=true default=none
+  column "context_reset_turn_id" type="text" nullable=true default=none
   column "create_digest" type="text" nullable=true default=none
   column "created_at" type="timestamp with time zone" nullable=true default=none
   column "current_configuration_id" type="text" nullable=true default=none

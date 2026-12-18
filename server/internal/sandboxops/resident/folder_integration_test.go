@@ -41,6 +41,10 @@ func (p integrationRepos) Get(id string) (*projectapi.Project, error) {
 	return nil, errors.New("unknown repository")
 }
 
+func (p integrationRepos) PublishReferences(ctx context.Context, _ []string, publish func(context.Context) error) error {
+	return publish(ctx)
+}
+
 func (p integrationRepos) Snapshot(choices []repository.RepoChoice) ([]repository.SessionRepo, error) {
 	repos := make([]repository.SessionRepo, len(choices))
 	for i, c := range choices {

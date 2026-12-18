@@ -12,6 +12,7 @@ import (
 	solosession "github.com/cocofhu/grasp/internal/soloflow/session"
 
 	auditapi "github.com/cocofhu/grasp/internal/audit/api"
+	"github.com/cocofhu/grasp/internal/folders"
 	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
 	"github.com/cocofhu/grasp/internal/lifecycle"
 	"github.com/cocofhu/grasp/internal/models"
@@ -22,7 +23,7 @@ import (
 
 func TestM4ProjectHTTPContract(t *testing.T) {
 	hn := newHarness(t)
-	removal := lifecycle.NewProjectRemoval(hn.db, project.NewRowDeletion(hn.db))
+	removal := lifecycle.NewProjectLifecycle(hn.db, project.NewRows(hn.db), folders.NewProjectReferences(hn.db))
 	projects := project.New(hn.db, nil, removal)
 	hn.h.Solo = solosession.NewSoloService(hn.db, nil, hn.h.Agents, projects)
 	contract := newM4HTTPContract(t, hn)

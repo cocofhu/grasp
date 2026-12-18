@@ -105,19 +105,3 @@ func (s *Records) ReconcileRecovery(id uint, previous models.SandboxStatus, kind
 		"status": status, "recovery_kind": kind, "recovery_phase": "", "error": message,
 	}).Error
 }
-
-func (s *Records) FailStart(id uint, message string, at time.Time) error {
-	return s.connection().Model(&models.Sandbox{}).Where("id = ? AND status IN ? AND cleanup_pending = ?", id, []models.SandboxStatus{models.SandboxStatusCreating, models.SandboxStatusPulling}, false).Updates(map[string]any{
-		"status": models.SandboxStatusError, "error": message, "updated_at": at,
-	}).Error
-}
-
-func (s *Records) CompleteStart(id uint, name string, endpoint sandboxapi.ResidentEndpoint, gitFingerprint string, at time.Time) (bool, error) {
-	result := s.connection().Model(&models.Sandbox{}).Where("id = ? AND status IN ? AND cleanup_pending = ?", id, []models.SandboxStatus{models.SandboxStatusCreating, models.SandboxStatusPulling}, false).Updates(map[string]any{
-		"git_bindings_fingerprint": gitFingerprint,
-		"status":                   models.SandboxStatusRunning, "name": name, "host": endpoint.Host, "acp_port": endpoint.ACPPort,
-		"code_server_port": endpoint.CodeServerPort, "error": "",
-		"last_active_at": at, "model_active_at": at, "updated_at": at,
-	})
-	return result.RowsAffected != 0, result.Error
-}

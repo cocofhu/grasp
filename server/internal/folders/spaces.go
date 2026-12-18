@@ -2,6 +2,7 @@ package folders
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"slices"
 	"strings"
@@ -43,43 +44,82 @@ func (s *Service) mutate(ctx context.Context, user, id string) (store.Folder, fu
 	}
 }
 
-func (s *Service) CreateSpace(ctx context.Context, user, folderID string, in api.SpaceInput) (api.Space, error) {
+// CheckSpace validates a proposed directory without locking a decision or
+// acquiring a sandbox. Recheck at publication since a project can disappear.
+func (s *Service) CheckSpace(ctx context.Context, user, folderID string, in api.SpaceInput) error {
+	f, err := s.folder(ctx, user, folderID)
+	if err != nil {
+		return err
+	}
+	_, err = s.planSpace(ctx, &f, in)
+	return err
+}
+
+type spacePlan struct {
+	parent   store.TaskSpace
+	child    store.TaskSpace
+	existing bool
+}
+
+func (s *Service) planSpace(ctx context.Context, f *store.Folder, in api.SpaceInput) (spacePlan, error) {
 	in.Name = strings.TrimSpace(in.Name)
 	if !validRequest(in.RequestID, in.Name) {
-		return api.Space{}, invalid("expected request UUID and workspace name")
+		return spacePlan{}, invalid("expected request UUID and workspace name")
 	}
+	existing, ok, err := s.store.ByRequest(ctx, f.ID, in.RequestID)
+	if err != nil {
+		return spacePlan{}, err
+	}
+	if ok {
+		if existing.Digest != digest(in) {
+			return spacePlan{}, conflict("request ID reused for a different workspace")
+		}
+		return spacePlan{child: existing, existing: true}, nil
+	}
+	// Only report a releasable rejection once the idempotency lookup
+	// proves that no previous attempt published this workspace.
+	parent, err := s.space(ctx, *f, in.ParentID)
+	if err != nil {
+		return spacePlan{}, &api.SpaceRejected{Cause: err}
+	}
+	if !parent.Ready {
+		return spacePlan{}, &api.SpaceRejected{Cause: conflict("parent workspace is not ready")}
+	}
+	t := store.TaskSpace{FolderID: f.ID, RequestID: in.RequestID, Digest: digest(in), ParentID: parent.ID, Name: in.Name}
+	t.Repos, err = s.members(f, parent, in)
+	if err != nil {
+		return spacePlan{}, &api.SpaceRejected{Cause: err}
+	}
+	return spacePlan{parent: parent, child: t}, nil
+}
+
+func (s *Service) CreateSpace(ctx context.Context, user, folderID string, in api.SpaceInput) (api.Space, error) {
 	f, unlock, err := s.mutate(ctx, user, folderID)
 	if err != nil {
 		return api.Space{}, err
 	}
 	defer unlock()
-	existing, ok, err := s.store.ByRequest(ctx, f.ID, in.RequestID)
+	plan, err := s.planSpace(ctx, &f, in)
 	if err != nil {
 		return api.Space{}, err
 	}
-	if ok {
-		if existing.Digest != digest(in) {
-			return api.Space{}, conflict("request ID reused for a different workspace")
+	if plan.existing {
+		return spaceView(plan.child), nil
+	}
+	t := plan.child
+	t.ID = uuid.NewString()
+	if err := s.publish(ctx, t.Repos, func(tx context.Context) error {
+		return s.store.AddSpace(tx, &f, &t)
+	}); err != nil {
+		// A missing catalog row means the transaction never reached AddSpace.
+		// Keep any other (possibly ambiguous) commit outcome pinned for replay.
+		var failure *apperr.Error
+		if errors.As(err, &failure) && failure.Code == apperr.ProjectNotFound {
+			return api.Space{}, &api.SpaceRejected{Cause: err}
 		}
-		return spaceView(existing), nil
-	}
-	parent, err := s.space(ctx, f, in.ParentID)
-	if err != nil {
 		return api.Space{}, err
 	}
-	if !parent.Ready {
-		return api.Space{}, conflict("parent workspace is not ready")
-	}
-	t := store.TaskSpace{ID: uuid.NewString(), FolderID: f.ID, RequestID: in.RequestID, Digest: digest(in),
-		ParentID: parent.ID, Name: in.Name}
-	t.Repos, err = s.members(&f, parent, in)
-	if err != nil {
-		return api.Space{}, err
-	}
-	if err := s.store.AddSpace(ctx, &f, &t); err != nil {
-		return api.Space{}, err
-	}
-	return s.prepare(ctx, f, parent, &t)
+	return s.prepare(ctx, f, plan.parent, &t)
 }
 
 func (s *Service) members(f *store.Folder, parent store.TaskSpace, in api.SpaceInput) ([]api.Repo, error) {
@@ -152,9 +192,12 @@ func (s *Service) Retry(ctx context.Context, user, folderID, spaceID string, in 
 		if branch := strings.TrimSpace(pick.Branch); branch != "" {
 			member.Branch = branch
 		}
-		if ref := strings.TrimSpace(pick.BaseRef); ref != "" && ref != member.BaseRef {
-			member.BaseRef = ref
-			member.BaseSHA = ""
+		if pick.BaseRef != nil {
+			ref := strings.TrimSpace(*pick.BaseRef)
+			if ref == "" || ref != member.BaseRef {
+				member.BaseRef = ref
+				member.BaseSHA = ""
+			}
 		}
 	}
 	parent, err := s.space(ctx, f, t.ParentID)

@@ -16,12 +16,13 @@ None.
 
 ## Public API
 
-ProjectRemoval.RemoveProject and CredentialRemoval.RemoveCredential implement the transaction boundary for their respective catalogs.
+ProjectLifecycle.RemoveProject and CredentialRemoval.RemoveCredential implement the transaction boundary for their respective catalogs. ProjectLifecycle.PublishReferences locks the selected repository rows while Folders records a new checkout.
 
 ## Allowed dependencies
 
 <!-- BEGIN GENERATED: allowed dependencies -->
 - `credential`
+- `folders`
 - `modelconfig`
 - `project`
 - `workspacechanges`
@@ -29,7 +30,7 @@ ProjectRemoval.RemoveProject and CredentialRemoval.RemoveCredential implement th
 
 ## Invariants
 
-A failed operation must roll back all writes. Removing a catalog entry must not remove a workspace, branch or existing checkout.
+A failed operation must roll back all writes. A project cannot be removed while a root or descendant workspace needs it, including an unfinished checkout. Only the requesting user's workspace names appear in the conflict response.
 
 ## In-process state
 

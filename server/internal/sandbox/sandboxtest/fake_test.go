@@ -119,17 +119,18 @@ func (f *memoryRecords) UpdateCreating(id uint) error {
 	return nil
 }
 
-func (f *memoryRecords) CompleteStart(id uint, name string, endpoint api.ResidentEndpoint, gitFingerprint string, at time.Time) (bool, error) {
+func (f *memoryRecords) CompleteStart(id uint, reservation, name string, endpoint api.ResidentEndpoint, gitFingerprint string, at time.Time) (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	row, ok := f.residents[id]
-	if !ok {
+	if !ok || row.Name != reservation || row.CleanupPending || (row.Status != models.SandboxStatusCreating && row.Status != models.SandboxStatusPulling && !(row.Status == models.SandboxStatusError && row.StartState == models.SandboxStartChecking)) {
 		return false, nil
 	}
 	if conflict, exists := f.byName(name); exists && conflict.ID != id {
 		return false, errors.New("sandbox name already exists")
 	}
 	row.Name = name
+	row.StartState = models.SandboxStartNormal
 	row.Host = endpoint.Host
 	row.ACPPort = endpoint.ACPPort
 	row.CodeServerPort = endpoint.CodeServerPort
@@ -148,7 +149,7 @@ func (f *memoryRecords) Occupied() (int64, error) {
 	defer f.mu.RUnlock()
 	var used int64
 	for _, row := range f.residents {
-		if row.Status != models.SandboxStatusStopped {
+		if row.Status != models.SandboxStatusStopped && row.StartState != models.SandboxStartReleased {
 			used++
 		}
 	}

@@ -122,7 +122,51 @@ describe('session composer and delivery recovery', () => {
     send.mockResolvedValueOnce(true)
     await delivery.submit()
     expect(send).toHaveBeenCalledTimes(2)
+    expect(send.mock.calls[1]![4]!.clientMessageId).toBe(id)
     expect(deliveries.value.size).toBe(0)
+    wrapper.unmount()
+  })
+
+  it.each(['none', 'text', 'image', 'reference', 'annotation'])(
+    'retries only an unchanged delivery under its original key after navigation (edit %s)',
+    async (edit) => {
+      send.mockResolvedValueOnce(false).mockResolvedValueOnce(true)
+      const { draft, delivery, picks, session, wrapper } = render()
+      draft.mention.set('Read @notes', [{ start: 5, end: 11, ref: { kind: 'solo', target: 'old', title: 'notes' } }])
+      draft.attach.attachments.value = [{ name: 'readme.txt', mimeType: 'text/plain', data: 'MQ==' }]
+      picks.value = [{ label: 'header' }]
+      await delivery.submit()
+      await flushPromises()
+      const id = send.mock.calls[0]![4]!.clientMessageId
+      expect(delivery.blocked.value).toBe(true)
+      vi.mocked(api.deliveryReceipt).mockResolvedValueOnce({ state: 'absent' })
+      await delivery.check(id)
+      session.value = 's2'
+      await flushPromises()
+      session.value = 's1'
+      await flushPromises()
+      expect(delivery.restored.value).toBe(id)
+      if (edit === 'text') draft.input.value += ' '
+      if (edit === 'image') draft.attach.attachments.value = [{ mimeType: 'text/plain', data: 'Mg==' }]
+      if (edit === 'reference') draft.mention.set('Read @notes', [{ start: 5, end: 11, ref: { kind: 'solo', target: 'new', title: 'notes' } }])
+      if (edit === 'annotation') picks.value[0]!.label = 'footer'
+      await delivery.submit()
+      expect(send).toHaveBeenCalledTimes(2)
+      const retry = send.mock.calls[1]![4]!.clientMessageId
+      if (edit === 'none') expect(retry).toBe(id)
+      else expect(retry).not.toBe(id)
+      wrapper.unmount()
+    },
+  )
+
+  it('removes the handoff draft marker as soon as the draft is sent', async () => {
+    composeInto('s1', 'Check the amended files')
+    const { draft, delivery, wrapper } = render()
+    expect(drafts.has('s1')).toBe(true)
+    expect(draft.input.value).toBe('Check the amended files')
+    send.mockResolvedValueOnce(true)
+    await delivery.submit()
+    expect(drafts.has('s1')).toBe(false)
     wrapper.unmount()
   })
 

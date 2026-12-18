@@ -1,4 +1,4 @@
-import { ref, watch, onBeforeUnmount, type Ref } from 'vue'
+import { ref, shallowReactive, watch, onBeforeUnmount, type Ref } from 'vue'
 import type { ChatComposerDraft } from '@/lib/chat/useChatComposerDraft'
 import type { ClarifyImage, ReactAnnotation } from '@/lib/shared/types'
 import type { ReferenceToken } from './referenceTokens'
@@ -21,7 +21,7 @@ export interface Delivery {
 // User-entered text and attachments stay in memory, never in shared localStorage.
 // Store the attachment array itself so pending FileReader callbacks finish on
 // the original draft even after a navigation.
-export const drafts = new Map<string, Draft>()
+export const drafts = shallowReactive(new Map<string, Draft>())
 export const deliveries = ref(new Map<string, Delivery[]>())
 let epoch = 0
 export function discardDrafts() {
@@ -55,7 +55,7 @@ export function useSessionDraft(
     () => {
       restored.value = ''
     },
-    { flush: 'sync' },
+    { flush: 'sync', deep: true },
   )
   function capture(): Draft {
     return {

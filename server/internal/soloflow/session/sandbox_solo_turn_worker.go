@@ -150,7 +150,7 @@ func (c *soloChat) resumeTurn(ctx context.Context, q *soloTurn) (bool, error) {
 	c.sandboxID, c.execution = row.SandboxID, prep.execution
 	c.mu.Unlock()
 	c.setPhase(SoloPhaseRunning)
-	in := soloflow.TurnInput{}
+	in := soloflow.TurnInput{ResetContext: row.ContextResetPending != "" && row.ContextResetTurnID == q.ID}
 	out := c.runAgent(ctx, prep, in)
 	if errors.Is(out.Err, sandbox.ErrTurnUnavailable) {
 		_, err = s.SettleInterruptedTurn(c.id, q.ID)

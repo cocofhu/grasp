@@ -45,6 +45,7 @@ type Runtime[C any] struct {
 	pending *chatsession.PendingStore
 
 	restoreMu        sync.Mutex
+	preparing        map[submission]chan struct{}
 	deferredRestores map[string]bool
 	restoreEnabled   bool
 	soloScanFailed   bool
@@ -53,6 +54,7 @@ type Runtime[C any] struct {
 // NewRuntime records the previous process's pending queues before new turns can enter.
 func NewRuntime[C any](mu *sync.Mutex, pending *chatsession.PendingStore, ports RuntimePorts[C]) *Runtime[C] {
 	r := &Runtime[C]{mu: mu, chats: make(map[string]*C), ports: ports, pending: pending}
+	r.preparing = make(map[submission]chan struct{})
 	r.deferredRestores = make(map[string]bool)
 	if _, keys, err := r.loadSoloQueues(); err == nil {
 		for _, id := range keys {
@@ -136,13 +138,45 @@ func ContentDigest(v any) (string, error) {
 	return hex.EncodeToString(sum[:]), nil
 }
 
+type submission struct{ sessionID, requestID string }
+
+// BeginSubmission reserves the request before recovery locks or reference
+// resolution. An identical retry waits for the durable receipt or rejection.
+// Never hold the registry lock while waiting for the first submitter.
+func (r *Runtime[C]) BeginSubmission(id, requestID, digest string) (string, func(), error) {
+	key := submission{id, requestID}
+	for {
+		r.restoreMu.Lock()
+		if done := r.preparing[key]; done != nil {
+			r.restoreMu.Unlock()
+			<-done
+			continue
+		}
+		original, err := r.pending.Receipt(context.Background(), id, requestID, digest)
+		if err != nil || original != "" {
+			r.restoreMu.Unlock()
+			return original, nil, err
+		}
+		done := make(chan struct{})
+		r.preparing[key] = done
+		r.restoreMu.Unlock()
+		return "", func() {
+			r.restoreMu.Lock()
+			delete(r.preparing, key)
+			close(done)
+			r.restoreMu.Unlock()
+		}, nil
+	}
+}
+
 // LookupReceipt serializes the absence check with admission. A failed recovery
 // scan must never tell the browser to retry an ambiguous request.
 func (r *Runtime[C]) LookupReceipt(ctx context.Context, id, requestID, digest string) (string, bool, error) {
 	r.restoreMu.Lock()
 	defer r.restoreMu.Unlock()
 	turn, err := r.pending.Receipt(ctx, id, requestID, digest)
-	return turn, turn != "" || (err == nil && !r.recoveryPendingLocked(id)), err
+	pending := r.preparing[submission{id, requestID}] != nil || r.recoveryPendingLocked(id)
+	return turn, turn != "" || (err == nil && !pending), err
 }
 
 // Enqueue admits a turn after the previous queue has recovered.
@@ -240,7 +274,7 @@ func (r *Runtime[C]) restoreSessionLocked(id string, stored []chatsession.Pendin
 			return
 		}
 	}
-	if err != nil || target.Status == models.SoloStatusStopped || target.Status == models.SoloStatusClosed || target.Status == models.SoloStatusError {
+	if err != nil || target.Status == models.SoloStatusStopping || target.Status == models.SoloStatusStopped || target.Status == models.SoloStatusClosed || target.Status == models.SoloStatusError {
 		_ = r.clearDeferredLocked(id)
 		return
 	}

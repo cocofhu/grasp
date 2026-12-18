@@ -83,6 +83,7 @@
     "unchangeable": "Files and workspace directories are kept. Other chats keep running.",
     "branchConflict": "This branch already exists or is in use. Choose another name.",
     "invalidBranch": "Invalid branch name.",
+    "ambiguousBase": "A branch and a tag share this name. Enter a full reference such as refs/heads/main.",
     "missingBase": "Check the starting branch or commit.",
     "unsafeDirectory": "Cannot safely use the target directory.",
     "cloneFailed": "Could not clone. Check the repository and its credentials.",

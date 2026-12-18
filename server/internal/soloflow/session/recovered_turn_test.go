@@ -39,14 +39,14 @@ func (g *recoveringGuest) ResumeTurn(ctx context.Context, row soloapi.ChatBindin
 	}
 }
 
-func savedGuestOperation(t *testing.T, result error) (*SoloService, models.SoloSession, *recoveringGuest) {
+func savedGuestOperation(t *testing.T, result error, reset string) (*SoloService, models.SoloSession, *recoveringGuest) {
 	t.Helper()
 	old, sbx, _, db := newSoloFixture(t, 0, 3)
 	guest := models.Sandbox{Name: "shared", FolderID: new("folder"), FolderOwner: "alice", Status: models.SandboxStatusRunning, Purpose: models.SandboxPurposeSolo}
 	if err := db.Create(&guest).Error; err != nil {
 		t.Fatal(err)
 	}
-	row := models.SoloSession{ID: "recovery", AgentName: "agentA", UserID: "alice", FolderID: "folder", SpaceID: "root", ContextID: "current",
+	row := models.SoloSession{ID: "recovery", AgentName: "agentA", UserID: "alice", FolderID: "folder", SpaceID: "root", ContextID: "current", ContextResetPending: reset,
 		SandboxID: guest.ID, ChatID: "chat", ToolToken: "authorization", Status: models.SoloStatusRunning,
 		AppliedModelSet: true, AppliedConfigurationID: "sandbox-fixture", CurrentConfigurationID: "sandbox-fixture",
 		AppliedReasoningEffort: "high", CurrentReasoningEffort: "low"}
@@ -81,7 +81,7 @@ func TestRecoveredGuestOperation(t *testing.T) {
 
 func checkRecoveredGuest(t *testing.T, result error) {
 	t.Helper()
-	svc, row, g := savedGuestOperation(t, result)
+	svc, row, g := savedGuestOperation(t, result, "")
 	unblock := sync.OnceFunc(func() { close(g.proceed) })
 	defer unblock()
 	svc.RestoreQueuedTurns()
@@ -136,7 +136,7 @@ func checkRecoveredScope(t *testing.T, svc *SoloService, row models.SoloSession,
 }
 
 func TestArtifactsRefuseInactiveOrUnrelatedOperation(t *testing.T) {
-	svc, row, _ := savedGuestOperation(t, nil)
+	svc, row, _ := savedGuestOperation(t, nil, "")
 	for _, scope := range []struct{ id, node string }{{row.ID, "different"}, {row.ID, models.SoloNodeID}, {"missing", models.SoloNodeID}} {
 		if _, err := svc.CurrentArtifactTurn(scope.id, scope.node); err == nil {
 			t.Fatalf("inactive operation %+v accepted", scope)
@@ -152,5 +152,46 @@ func TestArtifactsRefuseInactiveOrUnrelatedOperation(t *testing.T) {
 		if _, err := svc.CurrentArtifactTurn(row.ID, models.SoloNodeID); err == nil {
 			t.Fatal("accepted an unattached guest")
 		}
+	}
+}
+
+func TestReattachedTurnConsumesOnlyItsOwnSuccessfulReset(t *testing.T) {
+	for _, tc := range []struct {
+		name, reset string
+		replace     bool
+		failure     error
+		want        string
+	}{
+		{"new", models.ContextCommandNew, false, nil, ""},
+		{"compact", models.ContextCommandCompact, false, nil, ""},
+		{"failed", models.ContextCommandCompact, false, sandbox.ErrTurnUnavailable, models.ContextCommandCompact},
+		{"newer compact", models.ContextCommandCompact, true, nil, models.ContextCommandCompact},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			svc, row, g := savedGuestOperation(t, tc.failure, tc.reset)
+			resume := sync.OnceFunc(func() { close(g.proceed) })
+			defer resume()
+			svc.RestoreQueuedTurns()
+			select {
+			case <-g.entered:
+			case <-time.After(5 * time.Second):
+				t.Fatal("no operation resumed")
+			}
+			if tc.replace {
+				change := soloapi.ContextChange{TurnID: "replacement", Pending: models.ContextCommandCompact, Text: "compact again"}
+				if err := svc.WriteContextChange(t.Context(), row.ID, change, time.Now()); err != nil {
+					t.Fatal(err)
+				}
+			}
+			resume()
+			waitFor(t, "reattach completion", func() bool { return svc.lookup(row.ID).sess.Ready() })
+			after, err := svc.Load(row.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if after.ContextResetPending != tc.want || (tc.failure == nil && after.ContextResetTurnID != "") {
+				t.Fatalf("reset = %q, owner = %q", after.ContextResetPending, after.ContextResetTurnID)
+			}
+		})
 	}
 }

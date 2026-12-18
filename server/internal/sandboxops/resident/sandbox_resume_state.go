@@ -34,6 +34,9 @@ func (s *Service) ensureRunningLocked(ctx context.Context, id uint) (*sandbox.Sa
 	if row.FolderID == nil || row.FolderOwner == "" {
 		return nil, false, errors.New("sandbox has no folder owner")
 	}
+	if row.StartState != models.SandboxStartNormal {
+		return nil, false, errors.New("folder allocation not ready")
+	}
 	if row.CleanupPending || row.Status == models.SandboxStatusDeleting {
 		return nil, false, errors.New("sandbox cancellation cleanup is in progress")
 	}

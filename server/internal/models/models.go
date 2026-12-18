@@ -388,16 +388,17 @@ type Sandbox struct {
 	FolderOwner string  `gorm:"size:191" json:"-"`
 
 	// The fingerprint identifies which Git credentials were installed.
-	GitBindingsFingerprint string         `json:"-"`
-	ID                     uint           `gorm:"primaryKey" json:"id"`
-	Name                   string         `gorm:"size:191;uniqueIndex" json:"name"` // docker container name
-	Profile                string         `json:"profile"`
-	Purpose                SandboxPurpose `json:"purpose"`
-	Status                 SandboxStatus  `json:"status"` // pulling|creating|running|stopped|error
-	Host                   string         `json:"-"`
-	ACPPort                int            `json:"-"`
-	CodeServerPort         int            `json:"-"`
-	RepoURL                string         `json:"repoUrl,omitempty"`
+	GitBindingsFingerprint string            `json:"-"`
+	ID                     uint              `gorm:"primaryKey" json:"id"`
+	Name                   string            `gorm:"size:191;uniqueIndex" json:"name"` // docker container name
+	Profile                string            `json:"profile"`
+	Purpose                SandboxPurpose    `json:"purpose"`
+	Status                 SandboxStatus     `json:"status"` // pulling|creating|running|stopped|error
+	StartState             SandboxStartState `gorm:"size:16;not null;default:''" json:"-"`
+	Host                   string            `json:"-"`
+	ACPPort                int               `json:"-"`
+	CodeServerPort         int               `json:"-"`
+	RepoURL                string            `json:"repoUrl,omitempty"`
 	// Repos holds initial repository bindings for the default workspace.
 	Repos []SessionRepo `gorm:"serializer:json" json:"-"`
 	// Resource projections populate these from their owning session.

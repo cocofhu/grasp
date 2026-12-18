@@ -3,7 +3,12 @@ package session
 import (
 	"context"
 	"crypto/rand"
+	"errors"
 	"net/http"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/rs/zerolog/log"
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/lang"
@@ -11,15 +16,14 @@ import (
 	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/solo"
 	"github.com/cocofhu/grasp/internal/soloflow"
-	"github.com/google/uuid"
 )
 
 func soloLifecycleTarget(row *models.SoloSession) soloflow.SessionTarget {
 	return soloflow.SessionTarget{Status: row.Status, SandboxID: row.SandboxID}
 }
 
-// stopChat revokes access in storage before interrupting the native process.
-// The folder (including its uncommitted files) is never a teardown target.
+// stopChat publishes the terminal state only after the guest acknowledged
+// release. The stopping row is the durable retry record, including its target.
 func (s *SoloService) stopChat(ctx context.Context, id, user string, status models.SoloStatus) (*SoloSessionView, error) {
 	row, err := s.Require(id, user)
 	if err != nil {
@@ -28,30 +32,121 @@ func (s *SoloService) stopChat(ctx context.Context, id, user string, status mode
 	if row.Status == status {
 		return s.Get(ctx, id, user)
 	}
-	if status == models.SoloStatusStopped && row.Status != models.SoloStatusRunning && row.Status != models.SoloStatusStarting {
-		return nil, soloErr(http.StatusConflict, apperr.SessionNotRunning, "session is not running")
-	}
-	next := *row
-	next.Status = status
-	next.ToolToken = ""
-	changed, err := s.TransitionChat(row, &next)
-	if err != nil {
-		return nil, err
-	}
-	if changed {
-		if c := s.lookup(id); c != nil {
-			c.sess.Cancel(true)
+	closing := status == models.SoloStatusClosed
+	if row.Status == models.SoloStatusStopping {
+		if row.CloseRequested != closing {
+			return nil, soloErr(http.StatusConflict, apperr.SessionBusy, "a different stop is pending")
 		}
-		s.clearDeferredQueue(id)
-		s.publishStatus(id)
-		if s.env != nil && row.ToolToken != "" {
-			if err := s.env.CloseChat(ctx, solo.BindingFor(row)); err != nil {
-				s.SaveSoloCloseError(id, prompts.StoredFailureText(row.Language(), err))
-				return nil, err
-			}
+	} else {
+		if !closing && row.Status != models.SoloStatusRunning && row.Status != models.SoloStatusStarting {
+			return nil, soloErr(http.StatusConflict, apperr.SessionNotRunning, "session is not running")
+		}
+		next := *row
+		next.ToolToken = ""
+		if row.Status == models.SoloStatusStopped {
+			// Stop already released this worker.
+			next.Status = models.SoloStatusClosed
+		} else {
+			next.Status = models.SoloStatusStopping
+			next.CloseRequested = closing
+		}
+		if err := s.changeChat(row, &next); err != nil {
+			return nil, err
+		}
+		row = &next
+	}
+	if row.Status == models.SoloStatusStopping {
+		if err := s.finishStop(ctx, row); err != nil {
+			return nil, err
 		}
 	}
 	return s.Get(ctx, id, user)
+}
+
+// changeChat treats a lost comparison as a conflict, never as a successful
+// operation on the new incarnation.
+func (s *SoloService) changeChat(row, next *models.SoloSession) error {
+	changed, err := s.TransitionChat(row, next)
+	if err != nil {
+		return err
+	}
+	if !changed {
+		current, err := s.Require(row.ID, row.UserID)
+		if err != nil {
+			return err
+		}
+		// A competing release may already have committed this exact result.
+		if (next.Status == models.SoloStatusClosed || next.Status == models.SoloStatusStopped) &&
+			current.Status == next.Status && current.ChatVersion == row.ChatVersion+1 && current.ChatID == row.ChatID {
+			return nil
+		}
+		return soloErr(http.StatusConflict, apperr.RequestConflict, "session changed during transition")
+	}
+	if next.Status == models.SoloStatusStarting {
+		s.syncStartup(next)
+	}
+	s.publishStatus(row.ID)
+	return nil
+}
+
+func (s *SoloService) finishStop(ctx context.Context, pending *models.SoloSession) error {
+	// Serialize cancellation of the in-memory queue with both manual and
+	// background release. A stale snapshot must never cancel a new turn.
+	if _, busy := s.releasing.LoadOrStore(pending.ID, struct{}{}); busy {
+		return soloErr(http.StatusConflict, apperr.SessionBusy, "session is still stopping")
+	}
+	defer s.releasing.Delete(pending.ID)
+	row, err := s.Load(pending.ID)
+	if err != nil {
+		return err
+	}
+	if row.Status != models.SoloStatusStopping || row.ChatVersion != pending.ChatVersion {
+		return soloErr(http.StatusConflict, apperr.RequestConflict, "stale cleanup request")
+	}
+	if c := s.lookup(row.ID); c != nil {
+		c.sess.Cancel(true)
+	}
+	s.clearDeferredQueue(row.ID)
+	if row.SandboxID != 0 && row.ChatID != "" {
+		if s.env == nil {
+			return errors.New("folder runtime unavailable")
+		}
+		if err := s.env.CloseChat(ctx, solo.BindingFor(row)); err != nil {
+			stored := s.SaveSoloCloseError(row, prompts.StoredFailureText(row.Language(), err))
+			s.publishStatus(row.ID)
+			return errors.Join(err, stored)
+		}
+	}
+	next := *row
+	next.Status = models.SoloStatusStopped
+	if row.CloseRequested {
+		next.Status = models.SoloStatusClosed
+	}
+	next.CloseRequested = false
+	return s.changeChat(row, &next)
+}
+
+// RecoverSessions retries unfinished releases after a crash or a transient
+// gateway failure. Restore queued turns first so an unreachable guest does
+// not delay unrelated sessions.
+func (s *SoloService) RecoverSessions(ctx context.Context) {
+	s.RestoreQueuedTurns()
+	rows, err := s.PendingChatStops(ctx)
+	if err != nil {
+		log.Warn().Err(err).Msg("solo: cannot read pending chat releases")
+		return
+	}
+	for i := range rows {
+		if ctx.Err() != nil {
+			return
+		}
+		attempt, cancel := context.WithTimeout(ctx, 10*time.Second)
+		err := s.finishStop(attempt, &rows[i])
+		cancel()
+		if err != nil {
+			log.Warn().Err(err).Str("session", rows[i].ID).Msg("solo: chat release deferred")
+		}
+	}
 }
 
 func (s *SoloService) Stop(ctx context.Context, id, user string) (*SoloSessionView, error) {
@@ -106,15 +201,8 @@ func (s *SoloService) reopenChat(ctx context.Context, id, user string, restart b
 		next.ChatID = uuid.NewString()
 		next.Restarts++
 	}
-	changed, err := s.TransitionChat(row, &next)
-	if err != nil {
+	if err := s.changeChat(row, &next); err != nil {
 		return nil, err
-	}
-	if changed {
-		if next.Status == models.SoloStatusStarting {
-			s.syncStartup(&next)
-		}
-		s.publishStatus(id)
 	}
 	return s.Get(ctx, id, user)
 }

@@ -21,11 +21,11 @@ import (
 type Service struct {
 	store         *store.Store
 	gitCredential envauth.GitCredentialFunc
-	remove        api.Removal
+	lifecycle     api.Lifecycle
 }
 
-func New(store *store.Store, resolve envauth.GitCredentialFunc, remove api.Removal) *Service {
-	return &Service{store: store, gitCredential: resolve, remove: remove}
+func New(store *store.Store, resolve envauth.GitCredentialFunc, lifecycle api.Lifecycle) *Service {
+	return &Service{store: store, gitCredential: resolve, lifecycle: lifecycle}
 }
 
 // SetGitCredentialResolver wires credential resolution for catalog saves.
@@ -235,15 +235,20 @@ func (s *Service) Update(id string, in api.Input) (*api.Project, error) {
 	return &value, nil
 }
 
-// Delete removes a project and clears any workflow defaults referencing it.
-func (s *Service) Delete(id string) error {
-	if _, err := s.get(id); err != nil {
-		return err
+// Delete rejects removal of any project still needed for a folder restore.
+func (s *Service) Delete(ctx context.Context, id, user string) error {
+	if s.lifecycle == nil {
+		return errors.New("project lifecycle is not configured")
 	}
-	if s.remove == nil {
-		return errors.New("project removal is not configured")
+	return s.lifecycle.RemoveProject(ctx, id, user)
+}
+
+// PublishReferences rechecks the selected projects under the same lock as deletion.
+func (s *Service) PublishReferences(ctx context.Context, ids []string, publish func(context.Context) error) error {
+	if s.lifecycle == nil {
+		return errors.New("project lifecycle is not configured")
 	}
-	return s.remove.RemoveProject(context.Background(), id)
+	return s.lifecycle.PublishReferences(ctx, ids, publish)
 }
 
 // Snapshot freezes the chosen repositories in order, each on its chosen

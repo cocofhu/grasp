@@ -38,7 +38,7 @@ None.
 
 A folder launch contains only shared settings and repository credentials. The server prepares an Agent’s environment, model, tools and private configuration home on each chat binding. A missing grant leaves the platform tool list empty. A close revokes only that chat. The folder recovery lock protects changes to the guest lifecycle and Git setup. Independent chat turns can run concurrently in the same directory.
 
-Idle suspension checks every active conversation, external connection and guest job. A failed activity probe blocks release. Snapshot providers can suspend automatically. File-backed providers save a verified workspace archive on explicit suspension and restore the archive before publishing readiness. Interrupted saves leave the original guest intact. The [startup reconciler](startup_reconcile.go) can adopt an interrupted allocation by its gateway correlation name.
+Idle suspension checks every active conversation, external connection and guest job. A failed activity probe blocks release. Snapshot providers can suspend automatically. File-backed providers save a verified workspace archive on explicit suspension and restore the archive before publishing readiness. Interrupted saves leave the original guest intact. The [startup reconciler](startup_reconcile.go) adopts an interrupted allocation by its gateway correlation name. It records uncertain allocations before probing, retries incomplete observations separately from live launches and notifies every starting chat after readiness or confirmed failure. A missing create response alone cannot authorize another guest.
 
 ## In-process state
 

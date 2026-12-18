@@ -1,0 +1,52 @@
+package store_test
+
+import (
+	"context"
+	"errors"
+	"testing"
+
+	"gorm.io/gorm"
+
+	"github.com/cocofhu/grasp/internal/models"
+)
+
+func TestCreationKeyFollowsSessionTransaction(t *testing.T) {
+	ctx := t.Context()
+	store := folderRecords(t)
+	row := models.SoloSession{ID: "a", UserID: "u", Status: models.SoloStatusClosed}
+	if err := store.CreateSessionWithKey(ctx, "key", &row); err == nil {
+		t.Fatal("duplicate session ID committed")
+	}
+	if id, err := store.CreationSessionID(ctx, "key"); id != "" || err != nil {
+		t.Fatalf("failed creation reserved the key: %q %v", id, err)
+	}
+	row.ID = "fresh"
+	if err := store.CreateSessionWithKey(ctx, "key", &row); err != nil {
+		t.Fatal(err)
+	}
+	rejected := errors.New("receipt delete failed")
+	fail := func(context.Context, *gorm.DB, string) error { return rejected }
+	if err := store.DeleteSessionRows(ctx, &row, fail); !errors.Is(err, rejected) {
+		t.Fatalf("expected rollback, got %v", err)
+	}
+	if id, err := store.CreationSessionID(ctx, "key"); id != row.ID || err != nil {
+		t.Fatalf("failed deletion invalidated the key: %q %v", id, err)
+	}
+	if _, err := store.Require(row.ID, row.UserID); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestRevokedGrantBlocksStaleTransition(t *testing.T) {
+	store := folderRecords(t)
+	row, err := store.Load("a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	next := *row
+	next.Status = models.SoloStatusClosed
+	row.ToolToken = "different"
+	if changed, err := store.TransitionChat(row, &next); err != nil || changed {
+		t.Fatalf("wrong tool grant changed the session: %t %v", changed, err)
+	}
+}

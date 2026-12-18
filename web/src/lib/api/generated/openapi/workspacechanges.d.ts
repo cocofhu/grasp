@@ -77,10 +77,6 @@ export interface operations {
             query?: {
                 /** @description Workspace name. Omit it to let the server choose the current workspace or a recorded one. */
                 workspace?: components["parameters"]["WorkspaceChangesWorkspaceQuery"];
-                /** @description Use turn to select a turn comparison. Refresh is available for workspace comparisons. */
-                scope?: components["parameters"]["WorkspaceChangesScopeQuery"];
-                /** @description Optional turn ID for the recorded comparison. */
-                turnId?: components["parameters"]["WorkspaceChangesTurnIDQuery"];
             };
             header?: never;
             path: {
@@ -95,6 +91,7 @@ export interface operations {
             401: components["responses"]["ArtifactUnauthorized"];
             403: components["responses"]["ArtifactCrossOrigin"];
             404: components["responses"]["WorkspaceChangesOwnerSoloMissing"];
+            409: components["responses"]["WorkspaceChangesBlocked"];
             503: components["responses"]["WorkspaceChangesServiceUnavailable"];
         };
     };
@@ -103,10 +100,6 @@ export interface operations {
             query?: {
                 /** @description Workspace name. Omit it to let the server choose the current workspace or a recorded one. */
                 workspace?: components["parameters"]["WorkspaceChangesWorkspaceQuery"];
-                /** @description Use turn to select a turn comparison. Refresh is available for workspace comparisons. */
-                scope?: components["parameters"]["WorkspaceChangesScopeQuery"];
-                /** @description Optional turn ID for the recorded comparison. */
-                turnId?: components["parameters"]["WorkspaceChangesTurnIDQuery"];
             };
             header?: never;
             path: {
@@ -121,7 +114,7 @@ export interface operations {
             401: components["responses"]["ArtifactUnauthorized"];
             403: components["responses"]["ArtifactCrossOrigin"];
             404: components["responses"]["WorkspaceChangesOwnerSoloMissing"];
-            409: components["responses"]["WorkspaceChangesRefreshBlocked"];
+            409: components["responses"]["WorkspaceChangesBlocked"];
             503: components["responses"]["WorkspaceChangesRefreshUnavailable"];
         };
     };

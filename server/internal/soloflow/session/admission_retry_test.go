@@ -1,0 +1,63 @@
+package session
+
+import (
+	"sync"
+	"testing"
+
+	"github.com/google/uuid"
+
+	"github.com/cocofhu/grasp/internal/models"
+	soloflowapi "github.com/cocofhu/grasp/internal/soloflow/api"
+)
+
+func TestReceiptDuringResidentLockAndIdenticalRetry(t *testing.T) {
+	s, row := readySource(t)
+	s.SetChatterForTest(newRestoreChat(false))
+	unlock, err := s.sbx.LockRecovery(t.Context(), row.SandboxID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	release := sync.OnceFunc(unlock)
+	defer release()
+	in := SoloTurnInput{ClientMessageID: uuid.NewString(), Text: "review", References: []ReferenceInput{}}
+	read := func() soloflowapi.Receipt {
+		got, err := s.MessageReceipt(t.Context(), row.ID, row.UserID, in.ClientMessageID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	type admission struct {
+		response soloflowapi.TurnWaiting
+		err      error
+	}
+	results := make(chan admission, 2)
+	submit := func(input SoloTurnInput) {
+		response, err := s.QueueTurn(row.ID, row.UserID, input)
+		results <- admission{response, err}
+	}
+	go submit(in)
+	waitFor(t, "request registered before reference preparation", func() bool { return read().State == soloflowapi.ReceiptUnknown })
+	// The launcher sends [] and the chat composer omits empty references.
+	retry := in
+	retry.References = nil
+	go submit(retry)
+	release()
+	first, second := <-results, <-results
+	if first.err != nil || second.err != nil || first.response.UserMsgID == "" || first.response.UserMsgID != second.response.UserMsgID {
+		t.Fatalf("admissions: %+v %+v", first, second)
+	}
+	if got := read(); got.State != soloflowapi.ReceiptAccepted || got.UserMsgID != first.response.UserMsgID {
+		t.Fatalf("receipt: %+v", got)
+	}
+	waitFor(t, "one response", s.findQueue(row.ID).Idle)
+	msgs, err := s.Messages(row.ID, row.UserID)
+	if err != nil || len(msgs) != 2 || msgs[0].Role != models.SoloMessageRoleUser {
+		t.Fatalf("unexpected transcript: %d %v", len(msgs), err)
+	}
+	in.ClientMessageID = uuid.NewString()
+	in.Text = " "
+	if _, err := s.QueueTurn(row.ID, row.UserID, in); err == nil || read().State != soloflowapi.ReceiptAbsent {
+		t.Fatal("rejected submission remained in flight")
+	}
+}

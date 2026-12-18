@@ -221,6 +221,7 @@ const (
 	PageSizeTooLarge               Code = "page_size_too_large"
 	PausePending                   Code = "pause_pending"
 	PreviewFeedbackUnavailable     Code = "preview_feedback_unavailable"
+	ProjectInUse                   Code = "project_in_use"
 	ProjectNotFound                Code = "project_not_found"
 	ProviderRequired               Code = "provider_required"
 	QueueFull                      Code = "queue_full"
@@ -562,6 +563,7 @@ var codes = []Code{
 	PageSizeTooLarge,
 	PausePending,
 	PreviewFeedbackUnavailable,
+	ProjectInUse,
 	ProjectNotFound,
 	ProviderRequired,
 	QueueFull,

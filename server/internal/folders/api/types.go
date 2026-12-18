@@ -14,6 +14,12 @@ import (
 type Catalog interface {
 	Snapshot([]repository.RepoChoice) ([]repository.SessionRepo, error)
 	Get(string) (*projectapi.Project, error)
+	PublishReferences(ctx context.Context, ids []string, publish func(context.Context) error) error
+}
+
+// ProjectReferences checks all owners but only discloses the caller's locations.
+type ProjectReferences interface {
+	CheckProjectRemoval(ctx context.Context, projectID, user string) error
 }
 
 // Acquire wakes a folder's sandbox for a Git operation and temporarily inhibits
@@ -24,6 +30,7 @@ type Acquire func(ctx context.Context, user, folderID string, repos []repository
 // proposals. No caller supplies an absolute directory or an arbitrary Git URL.
 type Service interface {
 	Resolve(ctx context.Context, user, folderID, spaceID string) (Location, error)
+	CheckSpace(ctx context.Context, user, folderID string, in SpaceInput) error
 	CreateSpace(ctx context.Context, user, folderID string, in SpaceInput) (Space, error)
 	Validate(ctx context.Context, user, folderID string, sandbox *sandboxgw.Sandbox) error
 	List(ctx context.Context, user string) ([]Folder, error)
@@ -78,6 +85,13 @@ type FolderInput struct {
 	Repos     []repository.RepoChoice `json:"repos,omitempty"`
 }
 
+// SpaceRejected signals a pre-publication failure. Callers may release a
+// pending decision only for this error, never after checkout has started.
+type SpaceRejected struct{ Cause error }
+
+func (e *SpaceRejected) Error() string { return e.Cause.Error() }
+func (e *SpaceRejected) Unwrap() error { return e.Cause }
+
 // SpaceInput.Repos distinguishes inheritance (nil) from an explicit empty
 // working directory. Preserve that distinction in stored proposal payloads.
 type SpaceInput struct {
@@ -95,7 +109,15 @@ type Pick struct {
 }
 
 type RetryInput struct {
-	Repos []Pick `json:"repos"`
+	Repos []RetryPick `json:"repos"`
+}
+
+// RetryPick distinguishes an omitted base (keep the last resolution) from
+// an explicitly cleared one (resolve the parent or default branch again).
+type RetryPick struct {
+	ProjectID string  `json:"projectId"`
+	BaseRef   *string `json:"baseRef,omitempty"`
+	Branch    string  `json:"branch,omitempty"`
 }
 
 type ReviewInput struct {

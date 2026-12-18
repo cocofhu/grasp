@@ -130,9 +130,9 @@ func (s *SoloService) findQueue(id string) *chatsession.Session[*soloTurn] {
 type SoloTurnInput struct {
 	ClientMessageID string                   `json:"clientMessageId"`
 	Text            string                   `json:"text"`
-	Images          []models.PromptImage     `json:"images"`
-	Annotations     []models.ReactAnnotation `json:"annotations"`
-	References      []ReferenceInput         `json:"references"`
+	Images          []models.PromptImage     `json:"images,omitempty"`
+	Annotations     []models.ReactAnnotation `json:"annotations,omitempty"`
+	References      []ReferenceInput         `json:"references,omitempty"`
 	// Steer handles the turn now instead of in queue order.
 	Steer bool `json:"steer"`
 }
@@ -158,13 +158,14 @@ func (s *SoloService) QueueTurn(id, user string, input SoloTurnInput) (soloflowa
 		if err != nil {
 			return soloflowapi.TurnWaiting{}, err
 		}
-		original, _, err := s.runtime.LookupReceipt(context.Background(), id, input.ClientMessageID, turn.RequestDigest)
+		original, release, err := s.runtime.BeginSubmission(id, input.ClientMessageID, turn.RequestDigest)
 		if err != nil {
 			return soloflowapi.TurnWaiting{}, err
 		}
 		if original != "" {
 			return soloflowapi.TurnWaiting{UserMsgID: original, Admission: soloflowapi.AdmissionQueue}, nil
 		}
+		defer release()
 	}
 	waiting, err := s.sendSoloTurn(row, turn, input.References)
 	if err != nil {

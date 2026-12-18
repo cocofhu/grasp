@@ -45,6 +45,23 @@ func New(db *gorm.DB, projects api.Catalog, acquire api.Acquire, resolve envauth
 	return &Service{store: store.New(db), projects: projects, acquire: acquire, resolve: resolve}
 }
 
+func NewProjectReferences(db *gorm.DB) api.ProjectReferences {
+	return store.New(db)
+}
+
+// publish holds catalog locks only while recording durable references.
+// The subsequent clone and worktree operations run after the transaction.
+func (s *Service) publish(ctx context.Context, members []api.Repo, save func(context.Context) error) error {
+	if len(members) == 0 {
+		return save(ctx)
+	}
+	ids := make([]string, len(members))
+	for i, member := range members {
+		ids[i] = member.ProjectID
+	}
+	return s.projects.PublishReferences(ctx, ids, save)
+}
+
 func digest(v any) string {
 	// The request DTOs contain only strings and slices.
 	payload, _ := json.Marshal(v)
@@ -137,7 +154,13 @@ func (s *Service) newFolder(ctx context.Context, user string, in api.FolderInput
 	for _, r := range repos {
 		root.Repos = append(root.Repos, api.Repo{ProjectID: r.ProjectID, Name: r.Name, RepoDirName: r.RepoDirName, Branch: r.Branch, Ready: true})
 	}
-	return s.store.Create(ctx, f, root)
+	var created store.Folder
+	err = s.publish(ctx, root.Repos, func(tx context.Context) error {
+		var err error
+		created, err = s.store.Create(tx, f, root)
+		return err
+	})
+	return created, err
 }
 
 func (s *Service) folder(ctx context.Context, user, folderID string) (store.Folder, error) {

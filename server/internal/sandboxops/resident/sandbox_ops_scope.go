@@ -38,7 +38,9 @@ func New(db *gorm.DB, mgr *sandbox.Manager, skills *agentcatalog.Service, host *
 		MarkActivity: s.MarkModelActivity, ExternalBusy: s.externalBusy, Due: s.idleDue, KeepAlive: s.keepAlive,
 		Trim: s.maybeTrimMemory, LockResident: s.lockSoloRecovery, Reclaim: s.Reclaim, ReclaimLocked: s.reclaimLocked,
 	}
-	s.startup = sandboxops.StartupReconciler{Records: sandboxRows, Gateway: s.Manager}
+	s.startup = sandboxops.StartupReconciler{
+		Records: sandboxRows, Gateway: s.Manager, Ready: s.waitFolderBridge, Settled: s.invokeSoloRecoveredHook,
+	}
 	s.removeResident = (sandboxops.Remover{
 		LockResident: s.lockSoloRecovery, Load: s.loadRemoval,
 		Gateway: s.Manager, WorkloadReleased: workloadReleasedStatus,

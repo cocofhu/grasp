@@ -38,8 +38,8 @@ func (s *Service) FolderSandbox(ctx context.Context, user, folderID string, repo
 	if err != nil {
 		return nil, err
 	}
-	if row != nil && (row.Status != models.SandboxStatusError || row.ACPPort != 0 || len(row.RecoveryPoints) > 0) {
-		if row.CleanupPending || row.Status == models.SandboxStatusDeleting {
+	if row != nil && row.StartState != models.SandboxStartReleased {
+		if row.CleanupPending || row.Status == models.SandboxStatusDeleting || (row.Status == models.SandboxStatusError && row.StartState == models.SandboxStartChecking) {
 			return nil, errors.New("folder environment unavailable")
 		}
 		return row, nil
@@ -53,8 +53,12 @@ func (s *Service) FolderSandbox(ctx context.Context, user, folderID string, repo
 			return nil, err
 		}
 	} else {
+		previous := row.Name
 		row.Name, row.Token, row.Status = sandbox.NewContainerName(), mcp.NewToken(), models.SandboxStatusCreating
-		if err := records.RetryFolderStart(ctx, row); err != nil {
+		row.StartState, row.Error = models.SandboxStartNormal, ""
+		if err := s.admitSandbox(func(txCtx context.Context) error {
+			return records.RetryFolderStart(txCtx, previous, row)
+		}); err != nil {
 			return nil, err
 		}
 	}
@@ -86,35 +90,44 @@ func (s *Service) startFolder(row sandboxrecord.Resident) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Minute)
 	defer cancel()
 	records := sandboxrecords.NewRecords(s.db)
-	fail := func(err error) {
-		_ = records.FailStart(row.ID, truncErr(err), time.Now())
-		s.invokeSoloRecoveredHook(row.ID)
+	fail := func(cause error) {
+		if changed, err := records.FailStart(row.ID, row.Name, truncErr(cause), true); err == nil && changed {
+			s.invokeSoloRecoveredHook(row.ID)
+		}
+	}
+	check := func(cause error) {
+		probe, stop := context.WithTimeout(context.Background(), 10*time.Second)
+		defer stop()
+		s.startup.CheckAllocation(probe, row, truncErr(cause))
 	}
 	spec, err := s.folderSpec(&row, false)
 	if err != nil {
 		fail(err)
 		return
 	}
+	row.GitBindingsFingerprint = gitBindingsFingerprint(spec.GitCredentials)
 	sb, err := s.mgr.Create(ctx, spec)
 	if err != nil {
-		fail(err)
+		check(err)
 		return
 	}
-	err = s.waitFolderBridge(ctx, sb)
-	if err == nil {
-		endpoint := sandboxapi.ResidentEndpoint{Host: sb.Host, ACPPort: sb.Port, CodeServerPort: sb.CodeServerPort}
-		var saved bool
-		saved, err = records.CompleteStart(row.ID, sb.Name, endpoint, gitBindingsFingerprint(spec.GitCredentials), time.Now())
-		if err == nil && !saved {
-			err = errors.New("folder reservation lost")
+	if err := s.waitFolderBridge(ctx, sb); err != nil {
+		if destroyErr := s.mgr.DestroyByName(context.Background(), sb.ID); destroyErr != nil {
+			check(err)
+		} else {
+			fail(err)
 		}
-	}
-	if err != nil {
-		sb.Destroy(context.Background())
-		fail(err)
 		return
 	}
-	s.invokeSoloRecoveredHook(row.ID)
+	endpoint := sandboxapi.ResidentEndpoint{Host: sb.Host, ACPPort: sb.Port, CodeServerPort: sb.CodeServerPort}
+	saved, err := records.CompleteStart(row.ID, row.Name, sb.Name, endpoint, row.GitBindingsFingerprint, time.Now())
+	if err != nil {
+		check(err)
+		return
+	}
+	if saved {
+		s.invokeSoloRecoveredHook(row.ID)
+	}
 }
 
 // AcquireFolder holds the lifecycle lock only for a Git operation. Running

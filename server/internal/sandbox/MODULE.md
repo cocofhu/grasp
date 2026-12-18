@@ -28,7 +28,7 @@ The [record store](internal/store/records.go) tracks folder allocations, capacit
 
 ## Invariants
 
-Admission reserves capacity in the same transaction that inserts a guest. A failed initial reservation can retry without changing the folder ID. Previously running guests require recovery. A save commits its verified point before workload release. A failed release retains the intent and its saved point. Sweeps skip unbound rows. Stopping a chat has no effect on the allocation.
+Admission reserves capacity in the same transaction that inserts a guest. The [start record](internal/store/start.go) keeps an uncertain initial allocation in quota while the gateway is being checked. A confirmed unallocated folder releases its slot. Retrying it reserves capacity under the same lock and rotates the reservation name, so delayed results cannot settle a new attempt. Previously running guests require recovery. A save commits its verified point before workload release. A failed release retains the intent and its saved point. Sweeps skip unbound rows. Stopping a chat has no effect on the allocation.
 
 ## In-process state
 

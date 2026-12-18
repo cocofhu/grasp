@@ -83,6 +83,7 @@
     "unchangeable": "工作区目录和文件不会被删除，其他会话可继续运行。",
     "branchConflict": "分支名已存在或已被占用，请更换名称。",
     "invalidBranch": "分支名无效。",
+    "ambiguousBase": "分支和标签同名，请填写完整引用，例如 refs/heads/main。",
     "missingBase": "没有找到代码起点，请检查分支或提交。",
     "unsafeDirectory": "目标目录无法安全使用，已停止操作。",
     "cloneFailed": "克隆失败，请检查仓库和访问权限。",

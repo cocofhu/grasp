@@ -3,10 +3,14 @@ package store
 import (
 	"context"
 	"errors"
+	"net/http"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/database"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
+
+	"github.com/cocofhu/grasp/internal/apperr"
+	"github.com/cocofhu/grasp/internal/database"
 )
 
 type Store struct {
@@ -50,6 +54,28 @@ func (s *Store) Create(row *Project) error {
 
 func (s *Store) Save(row *Project) error {
 	return s.db.For(context.Background()).Save(row).Error
+}
+
+// LockProjects takes catalog locks in a stable order before either publishing
+// new references or checking that a deletion cannot invalidate a workspace.
+func (s *Store) LockProjects(ctx context.Context, ids []string) error {
+	var rows []Project
+	err := s.db.For(ctx).Select("id").Clauses(clause.Locking{Strength: "UPDATE"}).
+		Where("id IN ?", ids).Order("id").Find(&rows).Error
+	if err != nil {
+		return err
+	}
+	// References use exact IDs even when the database collation folds case.
+	found := make(map[string]bool, len(rows))
+	for _, row := range rows {
+		found[row.ID] = true
+	}
+	for _, id := range ids {
+		if !found[id] {
+			return apperr.New(http.StatusNotFound, apperr.ProjectNotFound, "repository not found", nil)
+		}
+	}
+	return nil
 }
 
 func (s *Store) DeleteProject(ctx context.Context, id string) error {

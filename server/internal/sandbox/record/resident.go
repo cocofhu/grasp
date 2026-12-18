@@ -19,6 +19,7 @@ type Resident struct {
 	Profile                string                        `json:"profile"`
 	Purpose                models.SandboxPurpose         `json:"purpose"`
 	Status                 models.SandboxStatus          `json:"status"`
+	StartState             models.SandboxStartState      `json:"-"`
 	Host                   string                        `json:"-"`
 	ACPPort                int                           `json:"-"`
 	CodeServerPort         int                           `json:"-"`

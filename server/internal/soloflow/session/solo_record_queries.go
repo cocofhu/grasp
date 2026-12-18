@@ -24,8 +24,8 @@ func newSoloRows(db *gorm.DB) soloRows {
 	return soloRows{db: db, Records: solo.NewRecords(db), residentRecords: sandboxmodule.NewRecords(db)}
 }
 
-func (s *soloRows) deleteSessionRows(ctx context.Context, id string) error {
-	return s.DeleteSessionRows(ctx, id, deleteSessionChanges)
+func (s *soloRows) deleteSessionRows(ctx context.Context, row *models.SoloSession) error {
+	return s.DeleteSessionRows(ctx, row, deleteSessionChanges)
 }
 
 // The workspace baseline belongs to the directory and survives a chat ending.

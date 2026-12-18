@@ -16,25 +16,66 @@ import (
 type StartupReconciler struct {
 	Records *sandboxrecords.Records
 	Gateway func() *sandbox.Manager
+	Ready   func(context.Context, *sandbox.Sandbox) error
+	Settled func(uint)
 }
 
 func (s StartupReconciler) ReconcileOnStartup(ctx context.Context) {
-	if s.Gateway() == nil {
-		return
-	}
 	rows, err := s.Records.StartupResidents()
 	if err != nil {
 		return
 	}
-	guests, err := s.Gateway().ListManaged(ctx)
+	// Persist recovery intent before network I/O. A failed list must not
+	// strand an interrupted allocation or include a later, live create.
+	for i := range rows {
+		row := &rows[i]
+		if row.CleanupPending || row.RecoveryPhase != models.SandboxRecoveryPhaseUnset {
+			continue
+		}
+		if row.Status == models.SandboxStatusCreating || row.Status == models.SandboxStatusPulling {
+			if err := s.Records.CheckStart(row.ID, row.Name, row.Error); err == nil {
+				row.StartState = models.SandboxStartChecking
+			}
+		}
+	}
+	s.reconcile(ctx, rows)
+}
+
+// CheckAllocation handles a lost create response. Keep the original name and
+// its quota until the gateway accounts for the reservation.
+func (s StartupReconciler) CheckAllocation(ctx context.Context, row sandboxrecord.Resident, cause string) {
+	if err := s.Records.CheckStart(row.ID, row.Name, cause); err != nil {
+		return
+	}
+	row.StartState, row.Error = models.SandboxStartChecking, cause
+	s.reconcile(ctx, []sandboxrecord.Resident{row})
+}
+
+// RetryStarts reports whether any uncertain reservations needed a recheck.
+func (s StartupReconciler) RetryStarts(ctx context.Context) bool {
+	rows, err := s.Records.PendingStarts()
+	if err != nil || len(rows) == 0 {
+		return false
+	}
+	s.reconcile(ctx, rows)
+	return true
+}
+
+func (s StartupReconciler) reconcile(ctx context.Context, rows []sandboxrecord.Resident) {
+	mgr := s.Gateway()
+	if mgr == nil || mgr.Gateway() == nil || ctx.Err() != nil {
+		return
+	}
+	guests, err := mgr.ListManaged(ctx)
 	if err != nil {
 		return
 	}
-	actual := map[string]string{}
-	for _, guest := range guests {
-		actual[guest.ID] = guest.ID
+	actual := map[string]*sandbox.GWSandbox{}
+	for i := range guests {
+		guest := &guests[i]
+		actual[guest.ID] = guest
 		if alias := guest.Labels[sandbox.CorrelationNameKey()]; alias != "" {
-			actual[alias] = guest.ID
+			actual[alias] = guest
 		}
 	}
 	for i := range rows {
@@ -45,38 +86,71 @@ func (s StartupReconciler) ReconcileOnStartup(ctx context.Context) {
 		if row.FolderID == nil || row.CleanupPending || row.RecoveryPhase != models.SandboxRecoveryPhaseUnset {
 			continue
 		}
-		starting := row.Status == models.SandboxStatusCreating || row.Status == models.SandboxStatusPulling
-		if !starting && row.Status != models.SandboxStatusRunning {
+		if row.StartState != models.SandboxStartChecking && row.Status != models.SandboxStatusRunning {
 			continue
 		}
-		// The gateway may have started the container before the application
-		// could replace the temporary name with its durable ID.
-		name := actual[row.Name]
-		if name == "" {
-			if starting {
-				_ = s.Records.FailStart(row.ID, "interrupted folder allocation", time.Now())
-			}
-			continue
+		if s.observe(ctx, mgr, row, actual[row.Name]) && s.Settled != nil {
+			s.Settled(row.ID)
 		}
-		if name != row.Name && s.Records.AdoptResidentName(row, name) != nil {
-			continue
-		}
-		s.observe(ctx, row, name)
 	}
 }
 
-func (s StartupReconciler) observe(ctx context.Context, row *sandboxrecord.Resident, name string) {
-	status, err := s.Gateway().ProbeStatus(ctx, name)
+func (s StartupReconciler) observe(ctx context.Context, mgr *sandbox.Manager, row *sandboxrecord.Resident, guest *sandbox.GWSandbox) bool {
+	checking := row.StartState == models.SandboxStartChecking
+	if guest == nil {
+		if !checking {
+			return false
+		}
+		reason := row.Error
+		if reason == "" {
+			reason = "interrupted folder allocation"
+		}
+		changed, err := s.Records.FailStart(row.ID, row.Name, reason, true)
+		return err == nil && changed
+	}
+	if guest.Status == models.SandboxGatewayPulling || guest.Status == models.SandboxGatewayCreating {
+		return false
+	}
+	status, err := mgr.ProbeStatus(ctx, guest.ID)
 	if err != nil {
-		return
+		return false
 	}
-	if status != string(models.SandboxObservationRunning) {
-		s.Records.RecordSoloRecoveryFailure(row.ID, "guest status: "+status)
-		return
+	switch status {
+	case string(models.SandboxObservationRunning):
+		return s.attach(ctx, mgr, row, guest.ID)
+	case string(models.SandboxObservationStopped), string(models.SandboxObservationExited), string(models.SandboxObservationNotFound), string(models.SandboxObservationError):
+		reason := "guest status: " + status
+		if !checking {
+			return s.Records.RecordSoloRecoveryFailure(row.ID, reason) == nil
+		}
+		released := status == string(models.SandboxObservationNotFound)
+		if !released && row.Status == models.SandboxStatusError {
+			return false
+		}
+		changed, err := s.Records.FailStart(row.ID, row.Name, reason, released)
+		return err == nil && changed
 	}
-	sb, err := s.Gateway().AttachNoEnsure(ctx, name)
+	return false
+}
+
+func (s StartupReconciler) attach(ctx context.Context, mgr *sandbox.Manager, row *sandboxrecord.Resident, name string) bool {
+	sb, err := mgr.AttachNoEnsure(ctx, name)
 	if err != nil {
-		return
+		return false
 	}
-	_ = s.Records.RecordSoloRecovered(row.ID, sandboxapi.ResidentEndpoint{Host: sb.Host, ACPPort: sb.Port, CodeServerPort: sb.CodeServerPort})
+	endpoint := sandboxapi.ResidentEndpoint{Host: sb.Host, ACPPort: sb.Port, CodeServerPort: sb.CodeServerPort}
+	if row.StartState != models.SandboxStartChecking {
+		return s.Records.RecordSoloRecovered(row.ID, name, endpoint) == nil
+	}
+	// A running provider guest may still be preparing its checkout.
+	if s.Ready != nil {
+		probe, cancel := context.WithTimeout(ctx, 3*time.Second)
+		defer cancel()
+		sb.Password = row.Token
+		if s.Ready(probe, sb) != nil {
+			return false
+		}
+	}
+	changed, err := s.Records.CompleteStart(row.ID, row.Name, name, endpoint, row.GitBindingsFingerprint, time.Now())
+	return err == nil && changed
 }

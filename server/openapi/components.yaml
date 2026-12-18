@@ -399,8 +399,8 @@ responses:
     content:
       application/json:
         schema: {$ref: '#/components/schemas/WorkspaceChangeFile'}
-  WorkspaceChangesRefreshBlocked:
-    description: The requested workspace cannot be refreshed (workspace_unavailable).
+  WorkspaceChangesBlocked:
+    description: The workspace cannot be refreshed or a retired scope or turnId filter was supplied. Changes belong to the shared directory (workspace_unavailable).
     headers:
       Cache-Control: {$ref: '#/components/headers/WorkspaceChangesCacheControl'}
     content:
@@ -848,16 +848,6 @@ parameters:
     name: workspace
     in: query
     description: Workspace name. Omit it to let the server choose the current workspace or a recorded one.
-    schema: {type: string}
-  WorkspaceChangesScopeQuery:
-    name: scope
-    in: query
-    description: Use turn to select a turn comparison. Refresh is available for workspace comparisons.
-    schema: {type: string}
-  WorkspaceChangesTurnIDQuery:
-    name: turnId
-    in: query
-    description: Optional turn ID for the recorded comparison.
     schema: {type: string}
   ArtifactID:
     name: id

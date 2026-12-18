@@ -18,7 +18,7 @@ func (s *Records) WriteContextChange(ctx context.Context, sessionID string, chan
 			Where("id = ? AND status IN ?", sessionID, []models.SoloStatus{models.SoloStatusStarting, models.SoloStatusRunning}).Take(&row).Error; err != nil {
 			return err
 		}
-		updates := map[string]any{"context_reset_pending": change.Pending, "last_active_at": &started}
+		updates := map[string]any{"context_reset_pending": change.Pending, "context_reset_turn_id": "", "last_active_at": &started}
 		status := models.SoloMessageStatusContextCompact
 		if change.NewContext {
 			status = models.SoloMessageStatusContextNew

@@ -211,6 +211,7 @@
     "page_size_too_large": "每页最多可包含 100 条记录。",
     "pause_pending": "沙箱正在保存快照，请稍后重试",
     "preview_feedback_unavailable": "预览反馈暂不可用。",
+    "project_in_use": "仓库仍被工作区引用，无法删除。{locations}",
     "project_not_found": "仓库不存在",
     "provider_required": "请选择模型提供方。",
     "queue_full": "消息队列已满，请稍候",

@@ -17,6 +17,13 @@ type (
 	SessionRepo = repository.SessionRepo
 )
 
+// SoloCreationKey binds an owner-scoped request digest to a random session ID.
+// A nil session ID is a tombstone and must never identify another conversation.
+type SoloCreationKey struct {
+	Digest    string  `gorm:"primaryKey;size:64"`
+	SessionID *string `gorm:"size:64;uniqueIndex"`
+}
+
 // SoloSession is a direct CLI chat with one Agent. Its sandbox follows the
 // shared idle-recovery policy; saved environments wake before the next turn.
 type SoloSession struct {
@@ -24,8 +31,12 @@ type SoloSession struct {
 	SpaceID         string `gorm:"size:64;index" json:"spaceId"`
 	SourceSessionID string `json:"sourceSessionId,omitempty"`
 	// A sandbox is shared, but every conversation owns its bridge and grants.
-	ChatID          string `gorm:"size:64" json:"-"`
-	ToolToken       string `json:"-"`
+	ChatID    string `gorm:"size:64" json:"-"`
+	ToolToken string `json:"-"`
+	// ChatVersion fences lifecycle changes even when a resume reuses ChatID.
+	ChatVersion uint64 `gorm:"not null;default:0" json:"-"`
+	// During stopping, release this exact binding before publishing closed or stopped.
+	CloseRequested  bool   `gorm:"not null;default:false" json:"-"`
 	WorkDir         string `json:"-"`
 	PreviewArtifact string `json:"-"`
 	CreateDigest    string `json:"-"`
@@ -65,6 +76,8 @@ type SoloSession struct {
 	ContextID string `json:"-"`
 	// ContextResetPending asks the next turn to open a fresh native session.
 	ContextResetPending string `json:"-"`
+	// ContextResetTurnID identifies the only turn allowed to consume this reset.
+	ContextResetTurnID string `json:"-"`
 	// Repos is the ordered repository snapshot. Empty means an empty workspace
 	// when the list is empty.
 	Repos     []SessionRepo `gorm:"serializer:json" json:"repos,omitempty"`

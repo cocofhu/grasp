@@ -507,7 +507,8 @@ func (m *Manager) Create(ctx context.Context, spec Spec) (*Sandbox, error) {
 	}
 	created, err := m.gw.Create(ctx, req)
 	if err != nil {
-		m.deleteInjectBundles(bundleIDs)
+		// A lost response may hide an accepted create. Let the normal TTL
+		// cover bootstrap while the caller reconciles by reservation name.
 		return nil, fmt.Errorf("gateway create: %w", err)
 	}
 	log.Info().Str("id", created.ID).Str("cf_name", spec.Name).
@@ -515,8 +516,9 @@ func (m *Manager) Create(ctx context.Context, spec Spec) (*Sandbox, error) {
 
 	running, err := m.gw.WaitRunning(ctx, created.ID, m.createTimeout)
 	if err != nil {
-		_ = m.gw.Destroy(context.Background(), created.ID)
-		m.deleteInjectBundles(bundleIDs)
+		if destroyErr := m.gw.Destroy(context.Background(), created.ID); destroyErr == nil {
+			m.deleteInjectBundles(bundleIDs)
+		}
 		return nil, fmt.Errorf("sandbox not ready: %w", err)
 	}
 	sb := m.sandboxFromGW(running, workspaceDir)
@@ -530,7 +532,6 @@ func (m *Manager) Create(ctx context.Context, spec Spec) (*Sandbox, error) {
 	// startup.sh finishes SANDBOX_INJECT fetch; early Delete → 401 and no
 	// mcp.json. Images without sshd also cannot SSH-heal. Bundles expire via
 	// DefaultInjectBundleTTL instead.
-	_ = bundleIDs
 	// If bundleUrl inject was skipped or failed in-image, SSH-sync as heal
 	// (no-op when the sandbox image has no sshd).
 	if spec.ConfigHome != "" && !m.configHomePresent(ctx, sb, configRoot) {
@@ -540,7 +541,7 @@ func (m *Manager) Create(ctx context.Context, spec Spec) (*Sandbox, error) {
 	return sb, nil
 }
 
-// deleteInjectBundles removes all pre-start inject bundle ids on Create failure.
+// deleteInjectBundles revokes unpublished inputs or inputs for a discarded guest.
 func (m *Manager) deleteInjectBundles(ids []string) {
 	if m == nil || m.bundles == nil {
 		return

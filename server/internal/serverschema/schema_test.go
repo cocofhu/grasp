@@ -44,6 +44,7 @@ func TestTableRegistrationOrder(t *testing.T) {
     folders
     task_spaces
     solo_sessions
+    solo_creation_keys
     solo_messages
     session_proposals
     chat_pending_turns

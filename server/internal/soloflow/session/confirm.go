@@ -3,6 +3,7 @@ package session
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"reflect"
 
 	folderapi "github.com/cocofhu/grasp/internal/folders/api"
@@ -100,6 +101,15 @@ func (s *SoloService) prepareProposal(ctx context.Context, source *models.SoloSe
 	if p.Workspace != nil {
 		space, ready, err := s.prepareWorkspace(ctx, source, p)
 		if err != nil {
+			var rejected *folderapi.SpaceRejected
+			if errors.As(err, &rejected) && row.SpaceID == "" {
+				// The project may have disappeared after validation. CAS protects
+				// any later checkpoint by a concurrent confirmation.
+				row.Claim = ""
+				if _, releaseErr := s.AdvanceProposal(ctx, &row); releaseErr != nil {
+					return Proposal{}, releaseErr
+				}
+			}
 			return Proposal{}, err
 		}
 		row.SpaceID = space
@@ -122,11 +132,7 @@ func (s *SoloService) prepareProposal(ctx context.Context, source *models.SoloSe
 		if err := s.checkProposal(current, p.ProposalInput, row.FromAgent); err != nil {
 			return Proposal{}, err
 		}
-		target, err := s.Create(ctx, source.UserID, SoloCreateInput{
-			RequestID: "handoff/" + row.ID, FolderID: source.FolderID, SpaceID: row.SpaceID, SourceSessionID: source.ID,
-			AgentName: p.AgentName, InitialModelID: p.InitialModelID, InitialConfigurationID: p.InitialConfigurationID,
-			ReasoningEffort: p.ReasoningEffort, ServiceTier: p.ServiceTier,
-		})
+		target, err := s.Create(ctx, source.UserID, handoffTarget(source, p, row.SpaceID))
 		if err != nil {
 			return Proposal{}, err
 		}
@@ -175,10 +181,31 @@ func (s *SoloService) prepareWorkspace(ctx context.Context, source *models.SoloS
 	return space.ID, space.Ready, err
 }
 
+func handoffTarget(source *models.SoloSession, p Proposal, spaceID string) SoloCreateInput {
+	return SoloCreateInput{
+		RequestID: "handoff/" + p.ID, FolderID: source.FolderID, SpaceID: spaceID, SourceSessionID: source.ID,
+		AgentName: p.AgentName, InitialModelID: p.InitialModelID, InitialConfigurationID: p.InitialConfigurationID,
+		ReasoningEffort: p.ReasoningEffort, ServiceTier: p.ServiceTier,
+	}
+}
+
 // claimProposal freezes the reviewed inputs before doing work outside the
 // database. Concurrent confirmations may only resume the same decision.
 func (s *SoloService) claimProposal(ctx context.Context, source *models.SoloSession, row *solo.ProposalRecord, p Proposal) error {
-	if p.Workspace == nil {
+	if p.Kind == models.ProposalHandoff {
+		agent, ok := s.agents.Get(p.AgentName)
+		if !ok {
+			return agentNotFound(p.AgentName)
+		}
+		if _, err := s.openingSession(source.UserID, handoffTarget(source, p, p.SpaceID), agent, nil); err != nil {
+			return err
+		}
+	}
+	if p.Workspace != nil {
+		if err := s.folders.CheckSpace(ctx, source.UserID, source.FolderID, *p.Workspace); err != nil {
+			return err
+		}
+	} else {
 		loc, err := s.folders.Resolve(ctx, source.UserID, source.FolderID, p.SpaceID)
 		if err != nil {
 			return err

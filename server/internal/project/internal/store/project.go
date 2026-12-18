@@ -2,7 +2,7 @@ package store
 
 import "time"
 
-// Project is one Git repository shared by Solo sessions and workflows. It owns
+// Project is one Git repository shared by folder workspaces. It owns
 // the clone location, the credential that authorizes it and the commit author.
 // Other environment still comes from the Agent.
 type Project struct {

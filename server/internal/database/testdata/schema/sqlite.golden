@@ -335,6 +335,7 @@ table "sandboxes"
   column "recovery_points" type="TEXT" nullable=true default=none
   column "repo_url" type="TEXT" nullable=true default=none
   column "repos" type="TEXT" nullable=true default=none
+  column "start_state" type="TEXT" nullable=false default="\"\""
   column "status" type="TEXT" nullable=true default=none
   column "token" type="TEXT" nullable=true default=none
   column "updated_at" type="datetime" nullable=true default=none
@@ -381,6 +382,13 @@ table "settings"
   primary key ("key")
   index "sqlite_autoindex_settings_1" ("key") unique=true
 
+table "solo_creation_keys"
+  column "digest" type="TEXT" nullable=true default=none
+  column "session_id" type="TEXT" nullable=true default=none
+  primary key ("digest")
+  index "idx_solo_creation_keys_session_id" ("session_id") unique=true
+  index "sqlite_autoindex_solo_creation_keys_1" ("digest") unique=true
+
 table "solo_messages"
   column "annotations" type="TEXT" nullable=true default=none
   column "content" type="TEXT" nullable=true default=none
@@ -417,9 +425,12 @@ table "solo_sessions"
   column "applied_reasoning_effort" type="TEXT" nullable=true default=none
   column "applied_service_tier" type="TEXT" nullable=true default=none
   column "chat_id" type="TEXT" nullable=true default=none
+  column "chat_version" type="INTEGER" nullable=false default="0"
+  column "close_requested" type="numeric" nullable=false default="false"
   column "closed_at" type="datetime" nullable=true default=none
   column "context_id" type="TEXT" nullable=true default=none
   column "context_reset_pending" type="TEXT" nullable=true default=none
+  column "context_reset_turn_id" type="TEXT" nullable=true default=none
   column "create_digest" type="TEXT" nullable=true default=none
   column "created_at" type="datetime" nullable=true default=none
   column "current_configuration_id" type="TEXT" nullable=true default=none

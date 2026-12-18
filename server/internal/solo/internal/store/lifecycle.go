@@ -1,23 +1,45 @@
 package store
 
 import (
+	"context"
 	"time"
 
 	"github.com/cocofhu/grasp/internal/models"
 )
 
-func (s *Records) SaveSoloCloseError(id, message string) {
-	s.connection().Model(&models.SoloSession{}).Where("id = ?", id).Update("error", message)
+// PendingChatStops retains the incarnation, not just the session ID, so a
+// delayed retry cannot terminate a conversation that has since been resumed.
+func (s *Records) PendingChatStops(ctx context.Context) ([]models.SoloSession, error) {
+	var rows []models.SoloSession
+	err := s.db.For(ctx).WithContext(ctx).
+		Where("status = ?", models.SoloStatusStopping).Order("updated_at, id").Find(&rows).Error
+	return rows, err
 }
 
-// TransitionChat changes a specific session incarnation. Concurrent closes
-// cannot disable a later restart, even when it uses the same sandbox.
+func (s *Records) SaveSoloCloseError(row *models.SoloSession, message string) error {
+	return s.connection().Model(&models.SoloSession{}).
+		Where("id = ? AND chat_version = ? AND status = ?", row.ID, row.ChatVersion, models.SoloStatusStopping).
+		Update("error", message).Error
+}
+
+// TransitionChat changes a specific session incarnation. A resume rotates the
+// tool grant without replacing the native conversation or incrementing Restarts.
 func (s *Records) TransitionChat(old, next *models.SoloSession) (bool, error) {
 	now := time.Now()
-	values := map[string]any{"status": next.Status, "tool_token": next.ToolToken, "chat_id": next.ChatID, "sandbox_id": next.SandboxID, "error": "", "closed_at": nil, "last_active_at": now, "restarts": next.Restarts}
+	values := map[string]any{
+		"status": next.Status, "tool_token": next.ToolToken, "chat_id": next.ChatID,
+		"sandbox_id": next.SandboxID, "error": "", "closed_at": nil, "last_active_at": now,
+		"restarts": next.Restarts, "chat_version": old.ChatVersion + 1, "close_requested": next.CloseRequested,
+	}
 	if next.Status == models.SoloStatusClosed {
 		values["closed_at"] = now
 	}
-	result := s.connection().Model(&models.SoloSession{}).Where("id = ? AND chat_id = ? AND status = ? AND restarts = ?", old.ID, old.ChatID, old.Status, old.Restarts).Updates(values)
-	return result.RowsAffected == 1, result.Error
+	result := s.connection().Model(&models.SoloSession{}).
+		Where("id = ? AND chat_id = ? AND status = ? AND restarts = ?", old.ID, old.ChatID, old.Status, old.Restarts).
+		Where("chat_version = ? AND tool_token = ? AND sandbox_id = ?", old.ChatVersion, old.ToolToken, old.SandboxID).Updates(values)
+	if result.Error != nil || result.RowsAffected != 1 {
+		return false, result.Error
+	}
+	next.ChatVersion = old.ChatVersion + 1
+	return true, nil
 }
