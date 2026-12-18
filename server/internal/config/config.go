@@ -911,7 +911,7 @@ func setDefaults(c *Config) {
 // RewriteMisconfiguredMCPAdvertise normalizes mcp_advertise input. Historically
 // this rewrote deployment-specific SPA hosts to an API ingress; that map is
 // empty for the public tree, so the value is returned trimmed and unchanged.
-// Callers should set mcp_advertise to a URL that actually serves /mcp/runs/:id
+// Callers should set mcp_advertise to a URL that actually serves /mcp/sessions/:id
 // (for local compose, typically host.docker.internal or the server listen address).
 func RewriteMisconfiguredMCPAdvertise(raw string) string {
 	return strings.TrimSpace(raw)

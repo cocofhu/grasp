@@ -430,7 +430,6 @@ func main() {
 		return row, ok
 	}
 	host.SetConversationHistoryProvider(conversationHistory)
-	wireArtifactMCPPersistence(host, previewSvc)
 	host.SetArtifactPreviewHook(previewSvc.PinSoloArtifact)
 	previewExposePolicy := cfg.PreviewExposePolicy()
 	for _, s := range previewExposePolicy.Summaries() {
@@ -512,6 +511,7 @@ func main() {
 		Onboarding:          onboarding.New(agentSvc, sharedAgentSvc, onboardingModels),
 		Team:                onboarding.NewTeam(workspaceSvc, agentSvc, onboardingModels),
 	}
+	wireArtifactMCPPersistence(host, h, previewSvc)
 	var maintenancePrepared atomic.Bool
 	var maintenanceMu sync.Mutex
 	h.Maintenance = func(ctx context.Context, begin bool) (map[string]any, error) {
