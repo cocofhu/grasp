@@ -9,18 +9,21 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/apperr"
-	artifacthttpapi "github.com/cocofhu/grasp/internal/artifact/httpapi"
-	"github.com/cocofhu/grasp/internal/mcp"
-	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
-	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+
+	"github.com/cocofhu/grasp/internal/apperr"
+	artifacthttpapi "github.com/cocofhu/grasp/internal/artifact/httpapi"
+	"github.com/cocofhu/grasp/internal/lang"
+	"github.com/cocofhu/grasp/internal/mcp"
+	"github.com/cocofhu/grasp/internal/models"
+	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
+	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 )
 
 const (
-	doctorSessionTTL = 5 * time.Minute
-	doctorRunPrefix  = "doctor-"
+	doctorSessionTTL    = 5 * time.Minute
+	doctorSessionPrefix = "doctor-"
 )
 
 type doctorArtifactSession struct {
@@ -28,7 +31,7 @@ type doctorArtifactSession struct {
 	timer   *time.Timer
 }
 
-// DoctorArtifactSession provisions short-lived run credentials for the local
+// DoctorArtifactSession provisions short-lived session credentials for the local
 // doctor process. The caller then exercises the normal /mcp HTTP endpoint.
 func (h *Handlers) DoctorArtifactSession(c *gin.Context) {
 	if !isLoopbackRequest(c.Request) || !validDoctorToken(c.GetHeader("Authorization")) {
@@ -102,9 +105,9 @@ func (h *Handlers) startDoctorArtifactSession(c *gin.Context) {
 	session := doctorArtifactSession{
 		created: artifacthttpapi.DoctorArtifactSessionCreated{
 			ID:           id,
-			RunA:         doctorRunPrefix + "a-" + uuid.NewString(),
+			RunA:         doctorSessionPrefix + "a-" + uuid.NewString(),
 			TokenA:       mcp.NewToken(),
-			RunB:         doctorRunPrefix + "b-" + uuid.NewString(),
+			RunB:         doctorSessionPrefix + "b-" + uuid.NewString(),
 			TokenB:       mcp.NewToken(),
 			CleanupToken: uuid.NewString(),
 		},
@@ -149,16 +152,16 @@ func (h *Handlers) cleanupDoctorArtifactSession(id, cleanupToken string) error {
 	return h.Arts.DeleteForRuns(context.Background(), session.created.RunA, session.created.RunB)
 }
 
-// doctorScope authorizes the diagnostic run namespaces while their session
+// doctorScope authorizes the diagnostic namespaces while their session
 // exists; cleanup or the session TTL ends them.
-func (h *Handlers) doctorScope(runID string) (string, bool, bool) {
-	if !strings.HasPrefix(runID, doctorRunPrefix) {
+func (h *Handlers) doctorScope(sessionID string) (string, bool, bool) {
+	if !strings.HasPrefix(sessionID, doctorSessionPrefix) {
 		return "", false, false
 	}
 	h.doctorMu.Lock()
 	defer h.doctorMu.Unlock()
 	for _, session := range h.doctorSessions {
-		switch runID {
+		switch sessionID {
 		case session.created.RunA:
 			return session.created.TokenA, true, true
 		case session.created.RunB:
@@ -166,6 +169,21 @@ func (h *Handlers) doctorScope(runID string) (string, bool, bool) {
 		}
 	}
 	return "", false, true
+}
+
+// WithDoctorSessions gives live local diagnostics only the two artifact
+// operations they exercise. Scope authentication still checks each token.
+func (h *Handlers) WithDoctorSessions(next mcp.ActiveNodeSource) mcp.ActiveNodeSource {
+	return func(id string) (string, *models.AgentCapabilities, lang.Tag, bool) {
+		_, live, owned := h.doctorScope(id)
+		if !owned {
+			return next(id)
+		}
+		if !live {
+			return "", nil, lang.Default, false
+		}
+		return models.SoloNodeID, &models.AgentCapabilities{Tools: []string{"write_artifact", "read_artifact"}}, lang.Default, true
+	}
 }
 
 func validDoctorToken(header string) bool {

@@ -102,13 +102,13 @@ class ProxyProcessTests(unittest.TestCase):
         self.assertEqual(code, 0, error)
         pid = self.pid_file.read_text()
         request = urllib.request.Request(
-            f"http://127.0.0.1:{port}/mcp/runs/test?scope=artifact",
+            f"http://127.0.0.1:{port}/mcp/sessions/test?scope=artifact",
             data=b'{"method":"tools/list"}',
             headers={"Host": "mcp.test", "Authorization": "Bearer test-only"},
         )
         with urllib.request.urlopen(request, timeout=3) as response:
             self.assertEqual(json.load(response), {
-                "path": "/mcp/runs/test?scope=artifact", "host": upstream_host,
+                "path": "/mcp/sessions/test?scope=artifact", "host": upstream_host,
                 "auth": "Bearer test-only", "body": '{"method":"tools/list"}',
             })
         code, error = self.ensure(mapping, port)

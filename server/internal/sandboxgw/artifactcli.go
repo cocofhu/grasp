@@ -5,7 +5,11 @@ import (
 	"bytes"
 	"context"
 	_ "embed"
+	"encoding/json"
 	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -20,19 +24,47 @@ const artifactUploadPath = "/usr/local/bin/artifact-upload"
 // empty (no-op).
 const mcpSpaProxyPath = "/usr/local/bin/grasp-mcp-spa-proxy"
 
-const mcpAdvertiseProfilePath = "/etc/profile.d/grasp-mcp-advertise.sh"
+const uploadGrant = ".grasp-upload.json"
+
+// ConfigureImageUpload stores a helper credential only in a granted chat's
+// temporary config overlay. The folder environment and shell never receive it.
+func ConfigureImageUpload(home string, platform []MCPServerSpec, tools []string) error {
+	if home == "" {
+		return nil
+	}
+	name := filepath.Join(home, uploadGrant)
+	if err := os.Remove(name); err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	if !slices.Contains(tools, "upload_image_artifact") {
+		return nil
+	}
+	for _, server := range platform {
+		auth := server.Headers["Authorization"]
+		if server.Name != GraspToolMCP || server.URL == "" || auth == "" {
+			continue
+		}
+		out, err := os.OpenFile(name, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+		if err != nil {
+			return err
+		}
+		if err = json.NewEncoder(out).Encode(map[string]string{"url": server.URL, "authorization": auth}); err != nil {
+			_ = out.Close()
+			return err
+		}
+		return out.Close()
+	}
+	return nil
+}
 
 //go:embed seedhelpers/artifact-upload
 var artifactUploadScript string
 
-//go:embed seedhelpers/grasp-mcp-advertise.sh
-var mcpAdvertiseProfileScript string
-
 //go:embed seedhelpers/grasp-mcp-spa-proxy.py
 var mcpSpaProxyScript string
 
-// EnsureHelpers re-seeds sandbox helper CLIs (artifact-upload, mcp advertise
-// profile.d, optional mcp host proxy). Safe to call on Attach/reconnect so
+// EnsureHelpers installs the upload CLI and optional MCP host proxy.
+// It is safe to call when reattaching to a sandbox so
 // sandboxes created by an older control plane (or whose seed failed) heal after
 // upgrade without requiring container recreate. No-op when InstallHelpers is off
 // (unit tests). Best-effort; never fatal.
@@ -43,12 +75,8 @@ func (m *Manager) EnsureHelpers(ctx context.Context, sb *Sandbox) {
 	m.seedHelpers(ctx, sb)
 }
 
-// seedHelpers installs approving's sandbox-side helper CLIs over SSH. The
-// universal-sandbox image ships no artifact-upload command, so approving writes
-// it in itself (rather than extending the image): test/UI nodes tell the agent
-// to run `artifact-upload <file>` to push screenshots into the run's artifact
-// store. Best-effort — a failure only means screenshot upload is unavailable,
-// it never blocks sandbox creation.
+// The binaries are shared, but credentials belong to an authorized chat.
+// An unavailable helper must not block the rest of the workspace.
 func (m *Manager) seedHelpers(ctx context.Context, sb *Sandbox) {
 	if sb == nil {
 		return
@@ -104,7 +132,6 @@ func packSeedHelpers() ([]byte, error) {
 		mode          int64
 	}{
 		{artifactUploadPath, artifactUploadScript, 0o755},
-		{mcpAdvertiseProfilePath, mcpAdvertiseProfileScript, 0o644},
 		{mcpSpaProxyPath, mcpSpaProxyScript, 0o755},
 	} {
 		if err := tw.WriteHeader(&tar.Header{

@@ -232,19 +232,19 @@ func verifyArtifactIsolation(ctx context.Context, apiURL, doctorToken string) er
 		"name": name, "content": content, "kind": "text",
 	})
 	if err != nil || status != http.StatusOK || write.Result.IsError {
-		return fmt.Errorf("same-run write failed")
+		return fmt.Errorf("same-session write failed")
 	}
 	read, status, err := callMCP(ctx, apiURL, session.RunA, session.TokenA, 2, "read_artifact", map[string]any{"name": name})
 	if err != nil || status != http.StatusOK || read.Result.IsError || len(read.Result.Content) == 0 || read.Result.Content[0].Text != content {
-		return errors.New("same-run read failed")
+		return errors.New("same-session read failed")
 	}
 	_, status, err = callMCP(ctx, apiURL, session.RunB, session.TokenA, 3, "read_artifact", map[string]any{"name": name})
 	if err != nil || status != http.StatusUnauthorized {
-		return errors.New("cross-run token was not rejected")
+		return errors.New("cross-session token was not rejected")
 	}
 	read, status, err = callMCP(ctx, apiURL, session.RunB, session.TokenB, 4, "read_artifact", map[string]any{"name": name})
 	if err != nil || status != http.StatusOK || !read.Result.IsError {
-		return errors.New("artifact was visible in another run")
+		return errors.New("artifact was visible in another session")
 	}
 	if err := cleanupArtifactSession(ctx, apiURL, doctorToken, session); err != nil {
 		return err
@@ -297,7 +297,7 @@ func cleanupArtifactSession(ctx context.Context, apiURL, doctorToken string, ses
 	return nil
 }
 
-func callMCP(ctx context.Context, apiURL, runID, token string, id int, tool string, arguments map[string]any) (rpcResponse, int, error) {
+func callMCP(ctx context.Context, apiURL, sessionID, token string, id int, tool string, arguments map[string]any) (rpcResponse, int, error) {
 	body, err := json.Marshal(map[string]any{
 		"jsonrpc": "2.0",
 		"id":      id,
@@ -310,7 +310,7 @@ func callMCP(ctx context.Context, apiURL, runID, token string, id int, tool stri
 	if err != nil {
 		return rpcResponse{}, 0, err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, apiURL+"/mcp/runs/"+runID, bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, apiURL+"/mcp/sessions/"+sessionID, bytes.NewReader(body))
 	if err != nil {
 		return rpcResponse{}, 0, err
 	}

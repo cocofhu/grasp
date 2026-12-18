@@ -137,6 +137,13 @@ func (s *Service) BindChat(ctx context.Context, row soloapi.ChatBinding, agent a
 	}
 	spec := prepared.Spec
 	defer func() { _ = os.RemoveAll(spec.ConfigHome) }()
+	var grants []string
+	if agent.Capabilities != nil {
+		grants = agent.Capabilities.Tools
+	}
+	if err := sandbox.ConfigureImageUpload(spec.ConfigHome, platform, grants); err != nil {
+		return nil, err
+	}
 	// Stage the complete configuration atomically on the session runtime.
 	// The gateway reuses the provider for identical configuration.
 	if s.soloScope != nil {
@@ -150,10 +157,6 @@ func (s *Service) BindChat(ctx context.Context, row soloapi.ChatBinding, agent a
 				return nil, err
 			}
 		}
-	}
-	var grants []string
-	if agent.Capabilities != nil {
-		grants = agent.Capabilities.Tools
 	}
 	client, err := sb.OpenChat(ctx, row.ChatID, spec, path.Join(sb.WorkspaceDir, row.WorkDir), runtime.MCPServersJSON(prepared.MCP), grants)
 	if err != nil {

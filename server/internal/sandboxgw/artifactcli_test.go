@@ -62,7 +62,6 @@ func TestSeedHelpersReusesOneSSHConnection(t *testing.T) {
 		mode          os.FileMode
 	}{
 		{artifactUploadPath, artifactUploadScript, 0o755},
-		{mcpAdvertiseProfilePath, mcpAdvertiseProfileScript, 0o644},
 		{mcpSpaProxyPath, mcpSpaProxyScript, 0o755},
 	} {
 		path := filepath.Join(root, file.path)
@@ -142,13 +141,6 @@ func TestSeedHelperScriptsHaveNoHardcodedSPAHosts(t *testing.T) {
 				"rewrite_spa_mcp_url",
 				"_SPA_MCP_HOSTS = {}",
 				"upload_image_artifact",
-			},
-		},
-		{
-			name: "profile.d",
-			body: mcpAdvertiseProfileScript,
-			want: []string{
-				"GRASP_ARTIFACT_URL",
 			},
 		},
 		{

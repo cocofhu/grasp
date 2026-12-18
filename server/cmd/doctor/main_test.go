@@ -20,8 +20,8 @@ func TestVerifyArtifactIsolation(t *testing.T) {
 			}
 			w.WriteHeader(http.StatusCreated)
 			_ = json.NewEncoder(w).Encode(artifactSession{
-				ID: "session", RunA: "run-a", TokenA: "token-a",
-				RunB: "run-b", TokenB: "token-b", CleanupToken: "cleanup",
+				ID: "session", RunA: "session-a", TokenA: "token-a",
+				RunB: "session-b", TokenB: "token-b", CleanupToken: "cleanup",
 			})
 		case r.Method == http.MethodDelete && r.URL.Path == "/_internal/doctor/artifact-sessions/session":
 			if r.Header.Get("X-Grasp-Doctor-Cleanup") != "cleanup" {
@@ -29,8 +29,8 @@ func TestVerifyArtifactIsolation(t *testing.T) {
 			}
 			cleaned = true
 			w.WriteHeader(http.StatusNoContent)
-		case strings.HasPrefix(r.URL.Path, "/mcp/runs/"):
-			if r.URL.Path == "/mcp/runs/run-b" && r.Header.Get("Authorization") == "Bearer token-a" {
+		case strings.HasPrefix(r.URL.Path, "/mcp/sessions/"):
+			if r.URL.Path == "/mcp/sessions/session-b" && r.Header.Get("Authorization") == "Bearer token-a" {
 				w.WriteHeader(http.StatusUnauthorized)
 				return
 			}
@@ -46,7 +46,7 @@ func TestVerifyArtifactIsolation(t *testing.T) {
 				_, _ = w.Write([]byte(`{"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"ok"}]}}`))
 				return
 			}
-			if r.URL.Path == "/mcp/runs/run-b" {
+			if r.URL.Path == "/mcp/sessions/session-b" {
 				_, _ = w.Write([]byte(`{"jsonrpc":"2.0","id":4,"result":{"isError":true,"content":[{"type":"text","text":"not found"}]}}`))
 				return
 			}
