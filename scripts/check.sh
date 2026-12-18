@@ -176,6 +176,11 @@ if touched 'server/*' 'plugins/*/server/*' 'codingtools/*' 'plugins.yaml' 'plugi
     run "server: gen-codingtools -check" server go run ./cmd/gen-codingtools -check
     run "server: gen-plugins -check" server go run ./cmd/gen-plugins -check
     run "server: architecture guards" server go test -count=1 ./internal/archguard ./internal/enumguard ./internal/i18nguard ./internal/docguard ./internal/router ./internal/apperr
+    # The restart suite lives behind the e2ereal tag. Exercise its local
+    # contracts separately without launching the full Docker stack.
+    if touched 'server/e2e/*'; then
+      run "server: restart contracts" server go test -tags=e2ereal -run '^TestRestartReattach(ComposeReadsOnlyStdout|OnboardingContract)$' ./e2e
+    fi
     if [[ "$full" -eq 1 ]]; then
       run "server: go test ./... (SQLite)" server go test ./...
     else
@@ -185,7 +190,12 @@ if touched 'server/*' 'plugins/*/server/*' 'codingtools/*' 'plugins.yaml' 'plugi
       done < <(
         for path in ${changed[@]+"${changed[@]}"}; do
           [[ "$path" == server/*.go ]] || continue
-          [[ -d "$(dirname "$path")" ]] && echo "./$(dirname "${path#server/}")"
+          [[ "$path" != server/e2e/* ]] || continue
+          # A removed package can still have a directory on disk. Keep a
+          # package in scope when only some of its Go files were deleted.
+          dir=$(dirname "$path")
+          compgen -G "$dir/*.go" >/dev/null || continue
+          echo "./$(dirname "${path#server/}")"
         done | sort -u
       )
       if [[ -n "${go_pkgs[0]:-}" ]]; then
