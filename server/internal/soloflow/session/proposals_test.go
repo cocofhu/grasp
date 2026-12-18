@@ -229,3 +229,61 @@ func TestCombinedProposalRetriesOnlyTheClaimedWorkspace(t *testing.T) {
 		t.Fatal("retry changed workspace identity")
 	}
 }
+
+func TestLinkedHandoffsRequireTheSameWorkspaceDecision(t *testing.T) {
+	s, source := readySource(t)
+	f := &partialSpace{Service: s.folders, source: source, calls: map[string]folderapi.SpaceInput{}}
+	s.folders = f
+	setGrants(t, s, "agent_handoff", "workspace_create")
+	ctx := t.Context()
+	propose := func(in ProposalInput) Proposal {
+		t.Helper()
+		p, err := s.newProposal(ctx, source, in, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	workspace := propose(ProposalInput{Kind: models.ProposalWorkspace, Workspace: &folderapi.SpaceInput{Name: "feature", Branch: "original"}})
+	input := ProposalInput{Kind: models.ProposalHandoff, AgentName: source.AgentName, WorkspaceProposalID: workspace.ID}
+	first, second := propose(input), propose(input)
+	approve := func(p Proposal, name string) (Proposal, error) {
+		return s.ConfirmProposal(ctx, source.UserID, source.ID, p.ID, ProposalEdits{Workspace: &folderapi.SpaceInput{Name: "feature", Branch: name}})
+	}
+	// Both reviews began while the workspace was open to editing.
+	stale := second
+	if err := (ProposalEdits{Workspace: &folderapi.SpaceInput{Name: "feature", Branch: "branch-b"}}).apply(&stale, source); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.checkLinkedWorkspace(ctx, source, stale); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := approve(first, "branch-a"); err != nil || got.State != models.ProposalPending || got.SpaceID != "child" {
+		t.Fatalf("failed to checkpoint the workspace: %+v %v", got, err)
+	}
+	if _, err := approve(second, "branch-b"); err == nil {
+		t.Fatal("shared a partial checkout with a different branch")
+	}
+	f.ready = true
+	a, err := approve(first, "branch-a")
+	if err != nil || a.State != models.ProposalAccepted || a.TargetSessionID == "" {
+		t.Fatalf("failed to complete first handoff: %+v %v", a, err)
+	}
+	// Model a second tab entering preparation just after the winner committed.
+	if id, ready, err := s.prepareWorkspace(ctx, source, stale); err == nil || ready || id != "" {
+		t.Fatal("a concurrent decision replaced the reviewed workspace")
+	}
+	if _, err := approve(second, "branch-b"); err == nil {
+		t.Fatal("used branch A for a handoff approved for branch B")
+	}
+	if rows, err := s.List(ctx, source.UserID, ""); err != nil || len(rows) != 2 {
+		t.Fatalf("stale review created a target: %d sessions, %v", len(rows), err)
+	}
+	b, err := approve(second, "branch-a")
+	if err != nil || b.State != models.ProposalAccepted || b.TargetSessionID == "" || b.TargetSessionID == a.TargetSessionID || b.SpaceID != a.SpaceID {
+		t.Fatalf("matching review failed: %+v %v", b, err)
+	}
+	if len(f.calls) != 1 || f.calls[workspace.ID].Branch != "branch-a" {
+		t.Fatalf("changed checkout decision: %+v", f.calls)
+	}
+}

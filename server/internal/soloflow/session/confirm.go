@@ -3,6 +3,7 @@ package session
 import (
 	"context"
 	"encoding/json"
+	"reflect"
 
 	folderapi "github.com/cocofhu/grasp/internal/folders/api"
 	"github.com/cocofhu/grasp/internal/models"
@@ -79,6 +80,11 @@ func (s *SoloService) ConfirmProposal(ctx context.Context, user, id, key string,
 	if err := s.checkProposal(source, p.ProposalInput, row.FromAgent); err != nil {
 		return Proposal{}, err
 	}
+	if p.WorkspaceProposalID != "" {
+		if err := s.checkLinkedWorkspace(ctx, source, p); err != nil {
+			return Proposal{}, err
+		}
+	}
 	if row.Claim == "" {
 		if err := s.claimProposal(ctx, source, &row, p); err != nil {
 			return Proposal{}, err
@@ -130,17 +136,36 @@ func (s *SoloService) prepareProposal(ctx context.Context, source *models.SoloSe
 	return s.finishProposal(ctx, &row)
 }
 
+// Check before freezing the handoff so a stale review can still be edited.
+// A nil repository list inherits the parent, while an empty one opts out.
+func (s *SoloService) checkLinkedWorkspace(ctx context.Context, source *models.SoloSession, p Proposal) error {
+	linked, err := s.Proposal(ctx, source.ID, p.WorkspaceProposalID)
+	if err != nil || linked.Kind != models.ProposalWorkspace || !linked.FromAgent || linked.ChatID != source.ChatID {
+		return deniedProposal()
+	}
+	approved, err := proposalView(linked)
+	if err != nil {
+		return err
+	}
+	if approved.State != models.ProposalPending && approved.State != models.ProposalAccepted {
+		return proposalConflict()
+	}
+	if approved.Claimed && !reflect.DeepEqual(approved.Workspace, p.Workspace) {
+		return proposalConflict()
+	}
+	return nil
+}
+
 func (s *SoloService) prepareWorkspace(ctx context.Context, source *models.SoloSession, p Proposal) (string, bool, error) {
 	if p.WorkspaceProposalID != "" {
-		// Only a workspace proposal from this session can be linked. No nested
-		// handoff is accepted, and the independent create grant is checked again.
-		linked, err := s.Proposal(ctx, source.ID, p.WorkspaceProposalID)
-		if err != nil || linked.Kind != models.ProposalWorkspace || !linked.FromAgent || linked.ChatID != source.ChatID {
-			return "", false, deniedProposal()
-		}
-		prepared, err := s.ConfirmProposal(ctx, source.UserID, source.ID, linked.ID, ProposalEdits{Workspace: p.Workspace})
+		prepared, err := s.ConfirmProposal(ctx, source.UserID, source.ID, p.WorkspaceProposalID, ProposalEdits{Workspace: p.Workspace})
 		if err != nil {
 			return "", false, err
+		}
+		// Another confirmation can win after the review check. Compare the
+		// durable decision before attributing its workspace to this handoff.
+		if !reflect.DeepEqual(prepared.Workspace, p.Workspace) {
+			return "", false, proposalConflict()
 		}
 		return prepared.SpaceID, prepared.State == models.ProposalAccepted, nil
 	}
