@@ -501,25 +501,9 @@ func (m *Manager) Create(ctx context.Context, spec Spec) (*Sandbox, error) {
 			Msg("sandbox config inject via bundleUrl")
 	}
 
-	repoCount := 0
-	if r := strings.TrimSpace(env["GIT_REPOS"]); r != "" {
-		repoCount = strings.Count(r, ",") + 1
-	}
-	created, err := m.gw.Create(ctx, req)
+	running, err := m.launchGuest(ctx, spec.Name, req, bundleIDs)
 	if err != nil {
-		// A lost response may hide an accepted create. Let the normal TTL
-		// cover bootstrap while the caller reconciles by reservation name.
-		return nil, fmt.Errorf("gateway create: %w", err)
-	}
-	log.Info().Str("id", created.ID).Str("cf_name", spec.Name).
-		Int("repos", repoCount).Int("env_vars", len(env)).Msg("sandbox create (gateway)")
-
-	running, err := m.gw.WaitRunning(ctx, created.ID, m.createTimeout)
-	if err != nil {
-		if destroyErr := m.gw.Destroy(context.Background(), created.ID); destroyErr == nil {
-			m.deleteInjectBundles(bundleIDs)
-		}
-		return nil, fmt.Errorf("sandbox not ready: %w", err)
+		return nil, err
 	}
 	sb := m.sandboxFromGW(running, workspaceDir)
 	sb.ConfigRoot = configRoot
@@ -539,6 +523,32 @@ func (m *Manager) Create(ctx context.Context, spec Spec) (*Sandbox, error) {
 	}
 	m.EnsureHelpers(ctx, sb)
 	return sb, nil
+}
+
+// launchGuest owns the gateway request and any cleanup after an acknowledged
+// creation. If the result is uncertain, the guest may still need its inputs.
+func (m *Manager) launchGuest(ctx context.Context, name string, req GWCreateRequest, bundleIDs []string) (*GWSandbox, error) {
+	repoCount := 0
+	if r := strings.TrimSpace(req.Env["GIT_REPOS"]); r != "" {
+		repoCount = strings.Count(r, ",") + 1
+	}
+	created, err := m.gw.Create(ctx, req)
+	if err != nil {
+		// A lost response may hide an accepted create. Let the normal TTL
+		// cover bootstrap while the caller reconciles by reservation name.
+		return nil, fmt.Errorf("gateway create: %w", err)
+	}
+	log.Info().Str("id", created.ID).Str("cf_name", name).
+		Int("repos", repoCount).Int("env_vars", len(req.Env)).Msg("sandbox create (gateway)")
+
+	running, err := m.gw.WaitRunning(ctx, created.ID, m.createTimeout)
+	if err != nil {
+		if destroyErr := m.gw.Destroy(context.Background(), created.ID); destroyErr == nil {
+			m.deleteInjectBundles(bundleIDs)
+		}
+		return nil, fmt.Errorf("sandbox not ready: %w", err)
+	}
+	return running, nil
 }
 
 // deleteInjectBundles revokes unpublished inputs or inputs for a discarded guest.
