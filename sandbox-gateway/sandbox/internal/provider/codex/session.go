@@ -107,6 +107,9 @@ func (s *session) handshake(ctx context.Context, opts provider.OpenOptions) erro
 	if opts.ResumeSessionID != "" {
 		resume := maps.Clone(params)
 		resume["threadId"] = opts.ResumeSessionID
+		// openThread only reads the thread ID and model. Returning every turn
+		// in one JSON-RPC line can exceed the ACP reader's size limit.
+		resume["excludeTurns"] = true
 		s.applyProcessSettings(ctx, resume)
 		err := s.openThread(ctx, "thread/resume", resume)
 		var rpcErr *acp.RPCError

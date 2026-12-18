@@ -5,6 +5,8 @@ All notable public-release changes are documented here.
 ## Unreleased
 - Claude Code 和 CodeBuddy 现在会通过 `CLAUDE.md` 或 `CODEBUDDY.md` 加载 Agent 的 `AGENTS.md`，保留原有说明。代码块中的导入示例不影响角色加载。删除 `AGENTS.md` 后，重连会清理上次下发且未被修改的角色文件，并撤销 Grasp 自动添加的导入。
 
+- 修复 Codex 在重建 Agent 进程时可能因一次返回过多对话历史而无法恢复原会话的问题。
+
 ## 5.2.0 — 2026-12-16
 
 - **升级前请停止所有 Grasp 实例，并验证数据库和附件的同步备份可恢复。** 未结束的旧引擎运行会取消，历史运行、节点和产物保留供查阅，旧审批、节点对话和访客记录会删除。`/v1` 的 `waiting_human` 现在表示「等你回复」。详见[升级与回滚手册](docs/dev/workflow-session-upgrade.md)。
