@@ -32,6 +32,7 @@ type session struct {
 	turnMu sync.Mutex
 
 	mu        sync.Mutex
+	closing   bool
 	turn      *activeTurn
 	cumUsage  map[string]provider.TokenUsage
 	openTools map[string]bool
@@ -46,11 +47,12 @@ type session struct {
 
 // activeTurn is the running turn as seen through bridge events.
 type activeTurn struct {
-	done   chan struct{}
-	cancel context.CancelFunc
-	ended  bool
-	end    runEnd
-	inputs []string
+	done    chan struct{}
+	cancel  context.CancelFunc
+	started bool // the bridge acknowledged send
+	ended   bool
+	end     runEnd
+	inputs  []string
 	// calls sums model-call-completed until run_end reports the total.
 	calls provider.TokenUsage
 }
@@ -193,32 +195,73 @@ func (s *session) Prompt(ctx context.Context, text string, images []provider.Pro
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	s.mu.Lock()
+	if s.closing {
+		s.mu.Unlock()
+		return s.finishFailed(ctx, errors.New(i18n.T(i18n.CursorExited)))
+	}
 	// The replayed input rides on this turn, so a run Cursor drops again
 	// replays it again.
 	t := &activeTurn{done: make(chan struct{}), cancel: cancel, inputs: append(slices.Clone(s.lost), text)}
 	message := withLost(s.lost, text)
 	s.turn = t
 	s.mu.Unlock()
-	// call writes send before it observes cancellation. If only the wait was
-	// interrupted, the bridge still owns this turn until cancel settles it.
-	_, err = s.proc.call(ctx, map[string]any{"type": "send", "text": message})
-	if err != nil && !errors.Is(err, ctx.Err()) {
-		s.endTurn()
-		if errors.Is(err, errExited) {
+	reply, err := s.send(ctx, message)
+	if err != nil {
+		switch {
+		case reply != nil && ctx.Err() != nil:
+			// The bridge rejected send. Include its inputs in the next turn.
+			log.Printf("cursor: send rejected while stopping: %s", provider.RedactDiagnostic(reply.Error, s.env))
+			s.mu.Lock()
+			s.lost = t.inputs
+			s.mu.Unlock()
+		case errors.Is(err, context.Canceled):
+			log.Printf("cursor: SDK did not return a run handle within %s of stop, ending the bridge process", startGrace)
+			s.proc.stop(0)
+		case errors.Is(err, errExited):
 			err = fmt.Errorf(i18n.F(i18n.CursorBridgeExited), s.proc.exitText())
 		}
+		if ctx.Err() != nil {
+			return s.finishTurn(ctx, t)
+		}
+		s.endTurn()
 		return s.finishFailed(ctx, err)
 	}
+	s.mu.Lock()
+	t.started = true
+	s.mu.Unlock()
 	select {
 	case <-t.done:
-		return s.finishTurn(ctx, t)
 	case <-ctx.Done():
 		s.cancelRun(t)
-		return s.finishTurn(ctx, t)
 	case <-s.proc.done:
-		s.endTurn()
-		return s.finishFailed(ctx, fmt.Errorf(i18n.F(i18n.CursorBridgeTurnExit), s.proc.exitText()))
+		// Close may have delivered run_end immediately before exiting.
+		select {
+		case <-t.done:
+		default:
+			s.endTurn()
+			return s.finishFailed(ctx, fmt.Errorf(i18n.F(i18n.CursorBridgeTurnExit), s.proc.exitText()))
+		}
 	}
+	return s.finishTurn(ctx, t)
+}
+
+// startGrace bounds the wait for an outstanding SDK send after a stop.
+// Once the handle arrives, cancelRun gets its own interrupt grace.
+var startGrace = 15 * time.Second
+
+func (s *session) send(ctx context.Context, message string) (*response, error) {
+	startCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
+	defer cancel()
+	grace := startGrace
+	stop := context.AfterFunc(ctx, func() {
+		select {
+		case <-startCtx.Done():
+		case <-time.After(grace):
+			cancel()
+		}
+	})
+	defer stop()
+	return s.proc.call(startCtx, map[string]any{"type": "send", "text": message})
 }
 
 // withLost puts input Cursor dropped ahead of the new message.
@@ -237,18 +280,18 @@ func (s *session) cancelRun(t *activeTurn) {
 	defer cancel()
 	reply, err := s.proc.call(ctx, map[string]any{"type": "cancel"})
 	if err == nil && string(reply.Data) == "false" {
-		// The send was rejected or run_end was already emitted.
+		// The bridge already emitted run_end.
 		return
 	}
 	if err != nil && !errors.Is(err, errExited) {
-		log.Printf("cursor: interrupt failed: %v", err)
+		log.Printf("cursor: interrupt failed: %s", provider.RedactDiagnostic(err.Error(), s.env))
 	}
 	select {
 	case <-t.done:
 	case <-s.proc.done:
 	case <-ctx.Done():
 		log.Printf("cursor: the turn did not stop within %s, ending the bridge process", provider.InterruptGrace)
-		s.proc.stop()
+		s.proc.stop(0)
 	}
 }
 
@@ -402,7 +445,16 @@ func (s *session) endTurn() {
 func (s *session) Done() <-chan struct{} { return s.proc.done }
 
 func (s *session) Close() error {
-	s.closeOnce.Do(s.proc.stop)
+	s.closeOnce.Do(func() {
+		s.mu.Lock()
+		s.closing = true
+		var startWait time.Duration
+		if s.turn != nil && !s.turn.started {
+			startWait = startGrace
+		}
+		s.mu.Unlock()
+		s.proc.stop(startWait)
+	})
 	return nil
 }
 
