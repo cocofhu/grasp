@@ -24,7 +24,7 @@ func usesErrorCodes() {
 	_ = apperr.New(400, apperr.RequestInvalid, "m", nil)
 }
 
-func usesEnums(run models.SoloSession, node models.SessionProposal, db *gorm.DB, n int) {
+func usesEnums(run models.SoloSession, node struct{ Kind models.WorkspaceToolKind }, db *gorm.DB, n int) {
 	_ = run.Status == "running" // want
 	switch run.Status {
 	case "error": // want
@@ -56,7 +56,7 @@ func usesEnums(run models.SoloSession, node models.SessionProposal, db *gorm.DB,
 	db.Where("status = ?", string(models.SoloStatusStarting))
 	db.Where("status NOT IN ?", []models.SoloStatus{models.SoloStatusRunning, models.SoloStatusStopped})
 	_ = map[string]any{"type": "agent_handoff"}
-	_ = gin.H{"kind": models.ProposalHandoff}
+	_ = gin.H{"kind": models.WorkspaceToolHandoff}
 	_ = map[string]any{"status": "agent_handoff"}
 	_ = fmt.Sprintf("running %d", n)
 }
@@ -133,8 +133,8 @@ func comparesInterfaces() {
 	_ = v == models.SoloStatusRunning // want
 	_ = models.SoloStatusRunning != v // want
 	switch v {
-	case models.ProposalHandoff: // want
-	case "x", models.ProposalWorkspace: // want
+	case models.WorkspaceToolHandoff: // want
+	case "x", models.WorkspaceToolCreate: // want
 	}
 
 	type value interface{ any }
@@ -148,9 +148,9 @@ func comparesInterfaces() {
 	_ = v == nil
 	_ = v.(models.SoloStatus) == models.SoloStatusRunning
 	switch v.(type) {
-	case models.ProposalKind:
+	case models.WorkspaceToolKind:
 	}
 	switch v {
-	case string(models.ProposalHandoff):
+	case string(models.WorkspaceToolHandoff):
 	}
 }

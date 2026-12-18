@@ -8,20 +8,14 @@ import { soloErrorText } from '@/lib/solo/soloErrors'
 import ProjectDrawer from '@/components/solo/ProjectDrawer.vue'
 import Icon from '@/components/ui/Icon.vue'
 
-const { parent, initial, projectId } = defineProps<{ parent?: Space; initial?: SpaceInput; projectId?: string }>()
+const { parent, projectId } = defineProps<{ parent?: Space; projectId?: string }>()
 const { t, te, locale } = useI18n()
-const name = ref(initial?.name || '')
-const branch = ref(initial?.branch || '')
+const name = ref('')
+const branch = ref('')
 const projects = ref<Project[]>([])
-const selected = ref(
-  initial?.repos?.map((r) => r.projectId) ?? parent?.repos?.map((r) => r.projectId) ?? (projectId ? [projectId] : []),
-)
+const selected = ref(parent?.repos?.filter((r) => r.ready).map((r) => r.projectId) ?? (projectId ? [projectId] : []))
 const bases = ref<Record<string, string>>({})
 const overrides = ref<Record<string, string>>({})
-for (const repo of initial?.repos || []) {
-  if (repo.baseRef) bases.value[repo.projectId] = repo.baseRef
-  if (repo.branch) overrides.value[repo.projectId] = repo.branch
-}
 const drawer = ref(false)
 const error = ref('')
 const loading = ref(false)
@@ -41,9 +35,7 @@ const input = computed<SpaceInput>(() => ({
     ...(overrides.value[id]?.trim() && { branch: overrides.value[id]!.trim() }),
   })),
 }))
-const valid = computed(
-  () => !!input.value.name && (!parent || !input.value.repos?.some((r) => !r.branch && !input.value.branch)),
-)
+const valid = computed(() => !!input.value.name)
 async function load() {
   error.value = ''
   loading.value = true
@@ -104,13 +96,7 @@ defineExpose({ input, valid })
           <div v-if="selected.includes(item.id)" class="mt-2 grid gap-2" :class="{ 'sm:grid-cols-2': parent }">
             <label v-if="parent" class="grid min-w-0 gap-1 text-xs text-txt3"
               >{{ t('folders.base') }}
-              <input
-                v-model="bases[item.id]"
-                class="input !text-xs"
-                :placeholder="
-                  t(parent.repos.some((r) => r.projectId === item.id) ? 'folders.baseCurrent' : 'folders.baseDefault')
-                "
-              />
+              <input v-model="bases[item.id]" class="input !text-xs" :placeholder="t('folders.baseMain')" />
             </label>
             <label class="grid min-w-0 gap-1 text-xs text-txt3"
               >{{ t(parent ? 'folders.branch' : 'folders.folderBranch') }}

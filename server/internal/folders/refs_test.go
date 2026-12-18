@@ -95,7 +95,11 @@ func TestMergeOverridesNoCommitAndVerifiesHistory(t *testing.T) {
 	f.git(target, "add", "another.txt")
 	f.git(target, "commit", "-m", "diverge")
 	f.git(target, "config", "branch.main.mergeOptions", "--no-commit")
-	out := f.merge(child, f.review(child, "web"), 200)
+	review := f.review(child, "web")
+	if review.Conflict || !review.Mergeable {
+		t.Fatalf("clean divergence should merge: %+v", review)
+	}
+	out := f.merge(child, review, 200)
 	if !out.Merged || out.SHA != f.git(target, "rev-parse", "HEAD") {
 		t.Fatalf("not merged: %+v", out)
 	}

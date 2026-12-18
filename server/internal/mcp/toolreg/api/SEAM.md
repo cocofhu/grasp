@@ -13,7 +13,7 @@ JSON-RPC server. The `mcp` module owns `mcp-tools` in `server/architecture.json`
 | Provider | [`provider/artifact`](../provider/artifact/tools.go) | Text artifacts and the image upload operation used by the sandbox CLI |
 | Provider | [`provider/history`](../provider/history/tools.go) | Conversation history, and pinned references |
 | Provider | [`provider/interaction`](../provider/interaction/tools.go) | Clarification questions and forms |
-| Provider | [`provider/proposal`](../provider/proposal/tools.go) | Request a workspace or a handoff for human review |
+| Provider | [`provider/workspace`](../provider/workspace/tools.go) | Prepare a workspace or start an independent conversation with one explicit task |
 | Provider | [`provider/preview`](../provider/preview/tools.go) | Preview registration |
 | Provider | [`provider/file`](../provider/file/tools.go) | File and artifact transfers |
 | Consumer | [`mcp`](../../rpc.go) | List visible tools, dispatch calls, and record the existing audit events |

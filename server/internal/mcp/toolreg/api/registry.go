@@ -22,7 +22,7 @@ const (
 type ProviderName string
 
 const (
-	Proposals   ProviderName = "proposals"
+	Workspaces  ProviderName = "workspaces"
 	Artifacts   ProviderName = "artifact"
 	History     ProviderName = "history"
 	Interaction ProviderName = "interaction"

@@ -24,4 +24,4 @@ Select Personal space, an Agent and a model on the home page. Send “List the c
 
 ## Ask a second Agent to review changes {#handoff}
 
-Use the conversation’s overflow menu to hand off to another Agent. Choose the current workspace and enter instructions. Confirming opens an editable draft. Check the text and attachments and press Send. For isolated development, see [Folders and child workspaces](/en/guide/workspaces/).
+Open a new, empty chat in the same workspace, pick a second agent and send “Review my latest changes without editing any files.” The chats share files and keep separate histories. An agent with [MCP handoff permission](/en/help/grasp-tool/#handoff) can also start the task directly. Open the new chat from the notification. For independent development, see [Folders and child workspaces](/en/guide/workspaces/).

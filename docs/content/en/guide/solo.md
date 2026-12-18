@@ -13,7 +13,9 @@ Personal space is preselected. Choose a folder on the home page and send a messa
 
 ## Select a model or hand off a task {#switch-model}
 
-Select the model for this conversation independently. To involve someone else, use the overflow menu to hand off to another Agent. Write the instructions or ask the original Agent to summarize and review its draft. Choose the current workspace, an existing one, or a new child. Review the destination draft and press Send to start the task.
+Choose a model independently for each chat. Manually opening another chat starts an empty conversation. Use the same workspace to share files or a [child workspace](/en/guide/workspaces/) for independent edits.
+
+An authorized agent can use [`agent_handoff`](/en/help/grasp-tool/#handoff) to start a new chat immediately. Only the explicit task goes to the recipient. History and attachments stay in the original chat. Use the notification or **Open conversation** in the original chat to follow progress, stop the task or continue the conversation. Stopping the original chat leaves the recipient running.
 
 After a disconnect the client checks the receipt by conversation and request ID. An accepted request executes once. When its status is unknown, keep the draft until delivery can be verified.
 
@@ -41,3 +43,5 @@ Send `/new` and `/compact` by themselves without attachments, references, or ann
 ## Stop, restore, or close {#lifecycle}
 
 Stopping or closing affects only this conversation. Other chats, worktrees and branches stay in place. The sandbox can be reclaimed when the entire folder is idle. Recovery verifies repositories and worktree links. If an identity or path differs, preserve the files and investigate the error.
+
+After a workspace is deleted, retained conversations remain available as read-only history. See [Hide or delete a workspace](/en/guide/workspaces/#remove).

@@ -23,7 +23,9 @@ Open the sandbox info panel in the chat and record the first failing stage, exac
 
 ## A turn stalls or ends early {#timeouts}
 
-If the agent asked a question, answer in chat. Otherwise check sandbox readiness, the current turn and the queue. Builds and long commands can run quietly, so check CPU and disk activity. Handoff drafts need to be sent before the recipient starts work.
+If the agent asked a question, answer in chat. Otherwise check sandbox readiness, the current turn and the queue. Builds and long commands can run quietly, so check CPU and disk activity.
+
+A handoff runs in a separate conversation. Choose **Open conversation** from the notification or source chat to check the recipient's queue and output. If no chat opened, check the [`agent_handoff` grant](/en/help/grasp-tool/#handoff). Creating a workspace also needs `workspace_create`. For `ready: false`, [fix or exclude failed repositories](/en/guide/workspaces/#retry) and retry the handoff with the same arguments.
 
 ## Check idle reclaim and restore {#restore}
 

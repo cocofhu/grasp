@@ -61,7 +61,7 @@ func describeAuditAction(tool string, args map[string]any) MCPAuditSummary {
 			return action("set_preview_port", "register preview · port", port)
 		}
 		return action(tool, "register preview", "")
-	case string(models.ProposalWorkspace), string(models.ProposalHandoff):
+	case string(models.WorkspaceToolCreate), string(models.WorkspaceToolHandoff):
 		return action(tool, tool, "")
 	}
 	return action("call", "call", tool)

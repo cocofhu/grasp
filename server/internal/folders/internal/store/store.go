@@ -46,7 +46,10 @@ func (s *Store) Spaces(ctx context.Context, folders []string) ([]TaskSpace, erro
 
 func (s *Store) ByRequest(ctx context.Context, folderID, requestID string) (TaskSpace, bool, error) {
 	var row TaskSpace
-	err := s.dbFor(ctx).Where("folder_id = ? AND request_id = ?", folderID, requestID).Take(&row).Error
+	err := s.dbFor(ctx).Unscoped().Where("folder_id = ? AND request_id = ?", folderID, requestID).Take(&row).Error
+	if err == nil && (row.DeletedAt.Valid || row.RemovalID != "") {
+		return TaskSpace{}, false, changed()
+	}
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return TaskSpace{}, false, nil
 	}
@@ -96,8 +99,12 @@ func (s *Store) AddSpace(ctx context.Context, f *Folder, t *TaskSpace) error {
 }
 
 func (s *Store) SaveProgress(ctx context.Context, t *TaskSpace) error {
+	return saveProgress(s.dbFor(ctx), t)
+}
+
+func saveProgress(db *gorm.DB, t *TaskSpace) error {
 	next := t.Revision + 1
-	change := s.dbFor(ctx).Model(&TaskSpace{}).Where("id = ? AND folder_id = ? AND revision = ?", t.ID, t.FolderID, t.Revision).
+	change := db.Model(&TaskSpace{}).Where("id = ? AND folder_id = ? AND revision = ? AND removal_id = ?", t.ID, t.FolderID, t.Revision, "").
 		Select("Repos", "Revision", "Ready").Updates(&TaskSpace{Repos: t.Repos, Revision: next, Ready: t.Ready})
 	if change.Error != nil {
 		return change.Error

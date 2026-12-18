@@ -188,6 +188,7 @@ table "folders"
   column "repos" type="TEXT" nullable=false default=none
   column "request_id" type="TEXT" nullable=false default=none
   column "revision" type="INTEGER" nullable=false default=none
+  column "setup_scripts" type="TEXT" nullable=true default=none
   column "updated_at" type="datetime" nullable=true default=none
   primary key ("id")
   index "folder_request" ("owner", "request_id") unique=true
@@ -345,25 +346,6 @@ table "sandboxes"
   index "idx_sandboxes_last_active_at" ("last_active_at") unique=false
   index "idx_sandboxes_name" ("name") unique=true
 
-table "session_proposals"
-  column "chat_id" type="TEXT" nullable=true default=none
-  column "claim" type="TEXT" nullable=true default=none
-  column "created_at" type="datetime" nullable=true default=none
-  column "digest" type="TEXT" nullable=true default=none
-  column "expires_at" type="datetime" nullable=true default=none
-  column "from_agent" type="numeric" nullable=true default=none
-  column "id" type="TEXT" nullable=true default=none
-  column "kind" type="TEXT" nullable=true default=none
-  column "payload" type="TEXT" nullable=true default=none
-  column "session_id" type="TEXT" nullable=true default=none
-  column "space_id" type="TEXT" nullable=true default=none
-  column "state" type="TEXT" nullable=true default=none
-  column "target_session_id" type="TEXT" nullable=true default=none
-  column "version" type="INTEGER" nullable=true default=none
-  primary key ("id")
-  index "idx_session_proposals_session_id" ("session_id") unique=false
-  index "sqlite_autoindex_session_proposals_1" ("id") unique=true
-
 table "sessions"
   column "account_version" type="INTEGER" nullable=false default=none
   column "created_at" type="datetime" nullable=true default=none
@@ -459,6 +441,7 @@ table "solo_sessions"
   column "updated_at" type="datetime" nullable=true default=none
   column "user_id" type="TEXT" nullable=true default=none
   column "work_dir" type="TEXT" nullable=true default=none
+  column "workspace_deleted" type="numeric" nullable=false default="false"
   primary key ("id")
   index "idx_solo_sessions_agent_name" ("agent_name") unique=false
   index "idx_solo_sessions_folder_id" ("folder_id") unique=false
@@ -470,12 +453,15 @@ table "solo_sessions"
 
 table "task_spaces"
   column "created_at" type="datetime" nullable=true default=none
+  column "deleted_at" type="datetime" nullable=true default=none
   column "digest" type="TEXT" nullable=false default=none
   column "folder_id" type="TEXT" nullable=false default=none
+  column "hidden" type="numeric" nullable=false default="false"
   column "id" type="TEXT" nullable=true default=none
   column "name" type="TEXT" nullable=false default=none
   column "parent_id" type="TEXT" nullable=false default=none
   column "ready" type="numeric" nullable=false default=none
+  column "removal_id" type="TEXT" nullable=false default="\"\""
   column "repos" type="TEXT" nullable=false default=none
   column "request_id" type="TEXT" nullable=false default=none
   column "revision" type="INTEGER" nullable=false default=none

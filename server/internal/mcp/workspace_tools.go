@@ -1,0 +1,42 @@
+package mcp
+
+import (
+	"context"
+	"strings"
+
+	toolapi "github.com/cocofhu/grasp/internal/mcp/toolreg/api"
+	"github.com/cocofhu/grasp/internal/models"
+)
+
+type WorkspaceTool func(context.Context, string, string, string, map[string]any) (string, error)
+
+// SetWorkspaceTool registers the authenticated workspace and handoff executor.
+func (h *Host) SetWorkspaceTool(workspaceTool WorkspaceTool) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.workspaceTool = workspaceTool
+}
+
+func (h *Host) workspaceHandler(name string) toolapi.Handler {
+	return func(ctx context.Context, call toolapi.Invocation) (string, bool) {
+		h.mu.RLock()
+		workspaceTool := h.workspaceTool
+		h.mu.RUnlock()
+		if workspaceTool == nil || !h.authorize(call.RunID, call.Token) || !h.nodeToolAllowed(call.RunID, name) {
+			return h.toolDeniedMsg(call.RunID, name), true
+		}
+		if name == string(models.WorkspaceToolHandoff) {
+			// Match the decoder's case-insensitive struct field handling.
+			for key := range call.Arguments {
+				if strings.EqualFold(key, "workspace") && !h.nodeToolAllowed(call.RunID, string(models.WorkspaceToolCreate)) {
+					return h.toolDeniedMsg(call.RunID, string(models.WorkspaceToolCreate)), true
+				}
+			}
+		}
+		result, err := workspaceTool(ctx, call.RunID, call.Token, name, call.Arguments)
+		if err != nil {
+			return err.Error(), true
+		}
+		return result, false
+	}
+}

@@ -19,11 +19,12 @@ const (
 type SoloEvent string
 
 const (
-	SoloEventStatus    SoloEvent = "status"
-	SoloEventPhase     SoloEvent = "phase"
-	SoloEventModel     SoloEvent = "model"
-	SoloEventExecution SoloEvent = "execution"
-	SoloEventArtifact  SoloEvent = "artifact"
+	SoloEventStatus           SoloEvent = "status"
+	SoloEventPhase            SoloEvent = "phase"
+	SoloEventModel            SoloEvent = "model"
+	SoloEventExecution        SoloEvent = "execution"
+	SoloEventArtifact         SoloEvent = "artifact"
+	SoloEventWorkspaceChanged SoloEvent = "workspace_changed"
 )
 
 const referenceHintNoRepo = conversationwire.NoRepository

@@ -19,6 +19,7 @@ const box = vi.hoisted(() => ({
     agentName: string
     status: string
     artifactRunId: string
+    workspaceDeleted?: boolean
     projectId: string
     project?: { name?: string }
     repos: Array<{ position: number; projectId: string; name: string; repoUrl: string; repoDirName: string; branch: string }>
@@ -41,6 +42,7 @@ const box = vi.hoisted(() => ({
   stop: vi.fn(async () => true),
   send: vi.fn(async (..._args: unknown[]) => true),
   resumeSoloSession: vi.fn(),
+  deleteSoloSession: vi.fn(),
   load: vi.fn(),
   historyState: undefined as undefined | import('vue').Ref<string>,
   historySyncFailed: undefined as undefined | import('vue').Ref<boolean>,
@@ -61,6 +63,7 @@ vi.mock('vue-router', () => ({
 vi.mock('@/lib/api/api', () => ({
   api: {
     getSoloResources: box.getResources,
+    deleteSoloSession: box.deleteSoloSession,
     resumeSoloSession: (...args: unknown[]) => box.resumeSoloSession(...args),
     listAgents: vi.fn(async () => []),
     listModelConfigurations: vi.fn(async () => ({ items: [] })),
@@ -68,7 +71,7 @@ vi.mock('@/lib/api/api', () => ({
     cliModels: vi.fn(async () => ({ models: [] })),
   },
 }))
-vi.mock('@/lib/solo/useSoloSessions', () => ({ useSoloSessions: () => ({ upsert: vi.fn(), remove: vi.fn(), refresh: vi.fn(async () => undefined) }) }))
+vi.mock('@/lib/solo/useSoloSessions', () => ({ useSoloSessions: () => ({ sessions: ref([]), upsert: vi.fn(), remove: vi.fn(), refresh: vi.fn(async () => undefined) }) }))
 vi.mock('@/lib/solo/useSoloChat', () => ({
   useSoloChat: () => ({
     session: box.session,
@@ -920,6 +923,41 @@ describe('SoloSessionPane', () => {
     wrapper.unmount()
     sessionState.value = initial
     statusState.value = 'running'
+  })
+
+  it('shows retained history with deletion available and no sandbox or restart controls', async () => {
+    const initial = sessionState.value
+    sessionState.value = { ...initial, status: 'closed', workspaceDeleted: true }
+    statusState.value = 'closed'
+    turns.value = [turn('u:1', 'user', 'Saved request')]
+    const wrapper = mountPane(pages, {
+      ReviewShell: false,
+      AppModal: { props: ['open'], template: '<div v-if="open"><slot /><slot name="footer" /></div>' },
+    })
+    try {
+      await flushPromises()
+      expect(wrapper.get('[data-testid="solo-closed-bar"]').text()).toContain(pages.pages.solo.closedBar.workspaceDeleted)
+      expect(wrapper.get('[data-testid="solo-transcript"]').text()).toContain('Saved request')
+      for (const id of ['solo-send', 'solo-resume', 'sandbox-info-toggle', 'conversation-panel-toggle', 'workspace-changes']) {
+        expect(wrapper.find(`[data-testid="${id}"]`).exists()).toBe(false)
+      }
+      expect(wrapper.find('[data-testid="solo-closed-bar"] button').exists()).toBe(false)
+      await wrapper.get('[data-testid="conversation-options-trigger"]').trigger('click')
+      await flushPromises()
+      const remove = Array.from(document.body.querySelectorAll('button[data-picker-opt]')).find(button =>
+        button.textContent?.includes(pages.pages.solo.delete.title),
+      )
+      expect(remove).toBeTruthy()
+      ;(remove as HTMLButtonElement).click()
+      await flushPromises()
+      await wrapper.get('[data-testid="solo-delete-confirm"]').trigger('click')
+      expect(box.deleteSoloSession).toHaveBeenCalledWith('s1')
+    } finally {
+      wrapper.unmount()
+      sessionState.value = initial
+      statusState.value = 'running'
+      turns.value = []
+    }
   })
 
   it('hides the selector on a closed session and disables it when sending is blocked', async () => {

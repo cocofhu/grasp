@@ -2,12 +2,14 @@ package chatsession
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"sort"
 	"time"
 
 	"gorm.io/gorm"
 
+	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/models"
 )
 
@@ -34,6 +36,16 @@ func NewPendingStore(db *gorm.DB) *PendingStore {
 }
 
 func (p *PendingStore) enabled() bool { return p != nil && p.db != nil }
+
+// SaveFirst joins the caller's session creation transaction. The first
+// receipt and FIFO snapshot become visible with their new conversation.
+func (p *PendingStore) SaveFirst(ctx context.Context, surface, key string, first PendingTurn) error {
+	if !p.enabled() {
+		return ErrPendingSave
+	}
+	db := database.NewHandle(p.db).For(ctx).WithContext(ctx)
+	return NewPendingStore(db).Save(surface, key, []PendingTurn{first})
+}
 
 // Save replaces the stored turns of one session with turns, in order.
 func (p *PendingStore) Save(surface, key string, turns []PendingTurn) error {

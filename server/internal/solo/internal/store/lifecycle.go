@@ -24,7 +24,7 @@ func (s *Records) SaveSoloCloseError(row *models.SoloSession, message string) er
 
 // TransitionChat changes a specific session incarnation. A resume rotates the
 // tool grant without replacing the native conversation or incrementing Restarts.
-func (s *Records) TransitionChat(old, next *models.SoloSession) (bool, error) {
+func (s *Records) TransitionChat(ctx context.Context, old, next *models.SoloSession) (bool, error) {
 	now := time.Now()
 	values := map[string]any{
 		"status": next.Status, "tool_token": next.ToolToken, "chat_id": next.ChatID,
@@ -34,7 +34,7 @@ func (s *Records) TransitionChat(old, next *models.SoloSession) (bool, error) {
 	if next.Status == models.SoloStatusClosed {
 		values["closed_at"] = now
 	}
-	result := s.connection().Model(&models.SoloSession{}).
+	result := s.db.For(ctx).WithContext(ctx).Model(&models.SoloSession{}).
 		Where("id = ? AND chat_id = ? AND status = ? AND restarts = ?", old.ID, old.ChatID, old.Status, old.Restarts).
 		Where("chat_version = ? AND tool_token = ? AND sandbox_id = ?", old.ChatVersion, old.ToolToken, old.SandboxID).Updates(values)
 	if result.Error != nil || result.RowsAffected != 1 {

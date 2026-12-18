@@ -5,26 +5,28 @@ type Schemas = components['schemas']
 export type Folder = Schemas['Folder']
 export type Space = Schemas['TaskSpace']
 export type SpaceRepo = Schemas['SpaceRepository']
-export type RepositoryChoice = Schemas['SpaceRepositoryInput']
 export type MergeReview = Schemas['SpaceReview']
 export type MergeTarget = Schemas['SpaceReviewInput']
-// The server supplies the workspace request ID when claiming a proposal.
 export type SpaceInput = Omit<Schemas['TaskSpaceInput'], 'requestId'>
-export type HandoffInput = Omit<Schemas['ProposalEdits'], 'workspace'> & { workspace?: SpaceInput }
-export type Proposal = Schemas['SessionProposal']
 
 const enc = encodeURIComponent
 const spaces = (folderId: string) => `/folders/${enc(folderId)}/spaces`
 const space = (row: Space) => `${spaces(row.folderId)}/${enc(row.id)}`
-const proposals = (id: string) => `/solo/sessions/${enc(id)}/proposals`
-const proposal = (row: Proposal) => `${proposals(row.sessionId)}/${enc(row.id)}`
 const post = <T>(path: string, body: object) => req<T>(path, { method: 'POST', body: JSON.stringify(body) })
+const patch = <T>(path: string, body: object) => req<T>(path, { method: 'PATCH', body: JSON.stringify(body) })
 
 export const foldersClient = {
   listFolders: () => req<{ folders: Folder[] }>('/folders'),
   createFolder: (input: Schemas['FolderInput']) => post<Folder>('/folders', input),
   createSpace: (folderId: string, input: Schemas['TaskSpaceInput']) => post<Space>(spaces(folderId), input),
-  retrySpace: (row: Space, repos: RepositoryChoice[]) => post<Space>(space(row) + '/retry', { repos }),
+  retrySpace: (row: Space, repos: Schemas['TaskSpaceRetryInput']['repos'], exclude?: string[]) =>
+    post<Space>(space(row) + '/retry', { repos, exclude }),
+  configureSetup: (folderId: string, input: Schemas['FolderSetupInput']) =>
+    patch<Folder>(`/folders/${enc(folderId)}/setup`, input),
+  retrySetup: (row: Space, projectId: string) => post<Space>(space(row) + '/setup', { projectId }),
+  setSpaceVisibility: (row: Space, hidden: boolean) => patch<Space>(space(row) + '/visibility', { hidden }),
+  previewSpaceRemoval: (row: Space) => req<Schemas['SpaceRemovalPreview']>(space(row) + '/removal-preview'),
+  deleteSpace: (row: Space, options: Schemas['SpaceDeleteInput']) => post<Folder>(space(row) + '/delete', options),
   reviewSpace: (row: Space, target: MergeTarget) => post<MergeReview>(space(row) + '/review', target),
   mergeSpace: (row: Space, { projectId, targetId, headSha, targetSha, branch, targetBranch }: MergeReview) =>
     post<Schemas['SpaceMergeResult']>(space(row) + '/merge', {
@@ -35,11 +37,6 @@ export const foldersClient = {
       branch,
       targetBranch,
     }),
-  listProposals: (sessionId: string, signal?: AbortSignal) => req<Proposal[]>(proposals(sessionId), { signal }),
-  proposeHandoff: (sessionId: string, input: HandoffInput & { requestId: string }) =>
-    post<Proposal>(proposals(sessionId), { ...input, kind: 'agent_handoff' }),
-  confirmProposal: (row: Proposal, input: HandoffInput) => post<Proposal>(proposal(row) + '/confirm', input),
-  cancelProposal: (row: Proposal) => post<void>(proposal(row) + '/cancel', {}),
   deliveryReceipt: (sessionId: string, clientId: string) =>
     req<Schemas['SessionReceipt']>(`/solo/sessions/${enc(sessionId)}/receipts/${enc(clientId)}`),
 }

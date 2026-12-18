@@ -7,7 +7,7 @@ import (
 )
 
 func (s *Records) SaveCurrentModelSelection(id, configuration, model, effort, tier string) error {
-	return s.connection().Model(&models.SoloSession{}).Where("id = ?", id).Updates(map[string]any{
+	return s.connection().Model(&models.SoloSession{}).Where("id = ? AND workspace_deleted = ?", id, false).Updates(map[string]any{
 		"current_configuration_id": configuration, "current_model_id": model, "current_model_set": true,
 		"current_reasoning_effort": effort, "current_service_tier": tier, "model_notice": "",
 	}).Error

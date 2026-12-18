@@ -32,17 +32,6 @@ export function discardDrafts() {
 const { user } = useAuth()
 watch(() => user.value?.username, discardDrafts, { flush: 'sync' })
 
-export function composeInto(sessionId: string, text: string) {
-  if (!text) return
-  const old = drafts.get(sessionId)
-  drafts.set(sessionId, {
-    text: old?.text ? old.text + '\n\n' + text : text,
-    tokens: old?.tokens ?? [],
-    images: old?.images ?? [],
-    picks: old?.picks ?? [],
-  })
-}
-
 export function useSessionDraft(
   key: Ref<string>,
   { input, mention, attach, textareaComponent }: ChatComposerDraft,

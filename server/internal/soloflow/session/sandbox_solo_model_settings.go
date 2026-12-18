@@ -34,7 +34,7 @@ func (s *SoloService) SetCurrentModelSettings(ctx context.Context, id, user stri
 // the active turn. Omitted group keeps the current group; empty selects the default.
 // An omitted speed tier is kept while the selected model still offers it.
 func (s *SoloService) SetCurrentModelRouteSettings(ctx context.Context, id, user string, requestedConfiguration, requested, requestedEffort, requestedServiceTier *string) (*SoloSessionView, error) {
-	row, err := s.Require(id, user)
+	row, err := s.requireWritable(id, user)
 	if err != nil {
 		return nil, err
 	}

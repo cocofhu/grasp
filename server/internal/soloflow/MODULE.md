@@ -12,7 +12,9 @@ One FIFO and one worker process a conversation’s turns. The chat queue stores 
 
 A successful resumed turn consumes only the context reset associated with its saved user input. Closing revokes tool access immediately. A conversation remains in the stopping state until the sandbox acknowledges worker release. The next recovery sweep or an explicit retry continues the same release. A stale request cannot stop a newer chat incarnation.
 
-The proposal service handles manual and MCP requests. It validates the source conversation, owner and current grants, freezes reviewed fields with a version check and checkpoints workspace preparation. The resulting session remains empty until the user sends a message. Partial workspace preparation never starts a chat.
+Manual session creation opens an empty conversation. An authorized MCP `agent_handoff` call starts a separate conversation and queues the supplied task immediately. The target uses its own Agent configuration in the current workspace or another ready workspace in the same folder. An inline child workspace requires both `workspace_create` and `agent_handoff` grants. The service rechecks the source token and grants after checkout. If the workspace is unavailable, the receiving Agent cannot start.
+
+The browser receives a `workspace_changed` event to refresh its own workspace and session lists. A notification opens the new conversation, where the owner can cancel the task. The caller receives the workspace and target identifiers without waiting for a reply. Users can still read conversations from deleted workspaces unless they chose to remove the history as well. Those conversations cannot start a worker.
 
 ## Owned tables
 
@@ -22,7 +24,9 @@ None.
 
 ## Public API
 
-The browser and preview drawer use the same authenticated turn and cancellation operations. The browser also exposes proposals and receipt lookup. The [session service](session/sandbox_solo_session.go) and [confirmation service](session/confirm.go) call storage through the Solo module.
+The workspace removal preview returns the IDs, workspace IDs and titles of every selected conversation owned by the caller, across all statuses and beyond the sidebar page limit.
+
+The browser and preview drawer use the same authenticated turn and cancellation operations. The browser also supports receipt lookup. The [session service](session/sandbox_solo_session.go) and [workspace tools](session/workspace_tools.go) call storage through the Solo module.
 
 ## Allowed dependencies
 
@@ -46,7 +50,7 @@ The browser and preview drawer use the same authenticated turn and cancellation 
 
 ## Invariants
 
-Creation and sending have separate idempotency keys. An uncertain submission retains its draft. Preparation never forwards the source transcript, attachments, terminal output or a platform prompt. Retrying a partial preparation only retries failed repositories. Concurrent conversations in the same folder can run independently.
+An MCP request ID is scoped to its source conversation and tool. If omitted, identical inputs deduplicate by content. The session creation key binds the complete request, including its prompt. The [session publication transaction](session/solo_record_queries.go) rechecks the workspace, locks the source conversation and writes the new conversation, creation key, first turn and FIFO receipt together. Only the caller that commits its own session ID starts the receiving worker. A failed write leaves the session list unchanged. Startup recovery can load any committed first turn that has yet to run. The only content sent is the explicit prompt of up to 2,048 Unicode code points. Source history, references, attachments, and terminal output stay out of the handoff. The receiver’s reply stays in its own conversation. Concurrent conversations in the same folder can run independently.
 
 ## In-process state
 

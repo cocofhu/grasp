@@ -7,8 +7,8 @@ Solo conversations and shared execution.
 ## Responsibilities
 
 Manage user-owned folders, the default working directory, nested task
-workspaces and repository membership. Coordinate confirmed checkout, review
-and merge operations with the Git client. Sessions own their conversations.
+workspaces and repository membership. Coordinate checkout, setup, review,
+merge and removal operations with the Git client. Sessions own their conversations.
 The sandbox owner supplies a temporary lease for Git operations.
 
 ## Owned tables
@@ -25,7 +25,13 @@ The sandbox owner supplies a temporary lease for Git operations.
   tables to the migration registry.
 - Resolve returns relative directories and separates folder clone inputs from
   the workspace's selected repositories. Callers check readiness before use.
-- CheckSpace validates confirmed inputs before reserving a workspace.
+- CreateSpace validates inputs before reserving a workspace. LockSession
+  rechecks the selection and locks the workspace in the same transaction
+  that admits a new or resumed chat.
+- SetVisibility changes only the sidebar preference. RemovalPreview reads
+  all chat IDs, workspace IDs and titles in the selected subtree, including
+  hidden descendants, without waking a sandbox. DeleteSpace asks the
+  conversation owner to check active sessions and handle retained history.
 - Validate checks restored Git metadata before resuming agents.
 
 ## Allowed dependencies
@@ -39,15 +45,32 @@ The sandbox owner supplies a temporary lease for Git operations.
 - The folder owner is derived from the authenticated identity. A selected
   workspace belongs to the same folder as its parent and target.
 - A child is addressable in its own directory, regardless of nesting depth.
-  It is ready only after every selected repository has been prepared.
+  A nonempty selection needs all required checkouts and at least one
+  successful checkout. Sessions see only successful members. An explicitly
+  empty selection still needs a prepared directory.
 - A missing retry base preserves its resolved commit. Explicitly clearing the
-  base resolves the parent commit or the new repository's default branch.
+  base selects main or the configured default branch. Automatic branch
+  names come from the workspace name and avoid collisions.
 - Retries preserve successful checkouts. A merge targets one repository and
   the exact source and destination branches and commits shown for review.
   Only a completed merge containing the reviewed source counts as success.
 - The folder's clone catalog includes descendant repositories. A project
   cannot be deleted while any folder still references it.
-- No operation deletes a workspace or silently transfers conversation data.
+- Setup is tracked per repository independently of checkout readiness.
+  The owner configures commands per folder. Agents cannot inject a command
+  into a workspace creation request.
+- Removal requires a non-root workspace with no active setup or open chat.
+  By default direct children move to the folder root and session history
+  remains read-only. Removing descendants or chats requires separate choices.
+  Git branches remain available, including any unmerged commits.
+- DeleteSpace compares supplied workspace IDs and, for explicit chat
+  deletion, supplied conversation IDs against the actual selection. Even
+  an empty list is a confirmation. The service checks chats again after
+  reserving the workspaces and before touching any files.
+- An interrupted removal reserves the selected workspaces and options for
+  retry. If chat deletion already committed, a retry can finish with the
+  original confirmation. A deleted workspace keeps its creation request key
+  so a delayed retry cannot recreate it.
 
 ## In-process state
 

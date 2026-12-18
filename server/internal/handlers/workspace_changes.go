@@ -20,6 +20,10 @@ func (h *Handlers) SoloWorkspaceChanges(c *gin.Context) {
 		writeError(c, err)
 		return
 	}
+	if session.WorkspaceDeleted {
+		writeError(c, changesapi.ErrUnavailable)
+		return
+	}
 	h.serveWorkspaceChanges(c, workspacechanges.SpaceScope(session.SpaceID, session.ID, session.Repos), true)
 }
 

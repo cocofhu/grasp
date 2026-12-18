@@ -330,7 +330,7 @@ func (s *SoloService) view(ctx context.Context, row *models.SoloSession, live bo
 		sn := c.sess.Snapshot()
 		v.Busy, v.Waiting = sn.Busy, sn.Waiting
 	}
-	if s.sbx == nil {
+	if s.sbx == nil || row.WorkspaceDeleted {
 		return v
 	}
 	v.WorkDir = path.Join(s.sbx.WorkspaceDir(), row.WorkDir)
@@ -428,7 +428,7 @@ func (s *SoloService) resolveSessionLocation(ctx context.Context, user string, i
 		return folderapi.Location{}, soloErr(http.StatusConflict, apperr.RequestConflict, "workspace is not ready")
 	}
 	if in.SourceSessionID != "" {
-		source, err := s.Require(in.SourceSessionID, user)
+		source, err := s.requireWritable(in.SourceSessionID, user)
 		if err != nil {
 			return folderapi.Location{}, err
 		}
@@ -442,12 +442,22 @@ func (s *SoloService) resolveSessionLocation(ctx context.Context, user string, i
 // Creation is idempotent even when the response is lost before the first
 // message is sent. The key is scoped to the authenticated account.
 func (s *SoloService) Create(ctx context.Context, user string, in SoloCreateInput) (*SoloSessionView, error) {
-	if s.sbx == nil || s.agents == nil || s.folders == nil || s.env == nil {
-		return nil, errors.New("folder service unavailable")
-	}
 	digest, err := soloflow.ContentDigest(in)
 	if err != nil {
 		return nil, err
+	}
+	row, err := s.reserveSession(ctx, user, in, digest, nil)
+	if err != nil {
+		return nil, err
+	}
+	return s.Get(ctx, row.ID, user)
+}
+
+// reserveSession binds the complete request digest to the new session.
+// For a handoff the first turn is part of the same database transaction.
+func (s *SoloService) reserveSession(ctx context.Context, user string, in SoloCreateInput, digest string, first *handoffTask) (*models.SoloSession, error) {
+	if s.sbx == nil || s.agents == nil || s.folders == nil || s.env == nil {
+		return nil, errors.New("folder service unavailable")
 	}
 	key, err := creationKey(user, in.RequestID)
 	if err != nil {
@@ -491,7 +501,14 @@ func (s *SoloService) Create(ctx context.Context, user string, in SoloCreateInpu
 	if !starting(sb.Status) {
 		row.Status = models.SoloStatusRunning
 	}
-	if err := s.CreateSessionWithKey(ctx, key, row); err != nil {
+	if first == nil {
+		err = s.publishSession(ctx, user, loc, func(txCtx context.Context) error {
+			return s.CreateSessionWithKey(txCtx, key, row)
+		})
+	} else {
+		err = s.publishHandoff(ctx, loc, key, row, first)
+	}
+	if err != nil {
 		if in.RequestID != "" {
 			existing, lookupErr := s.existingSession(ctx, key, user, in.SourceSessionID, digest)
 			if existing != nil || lookupErr != nil {
@@ -509,7 +526,7 @@ func (s *SoloService) Create(ctx context.Context, user string, in SoloCreateInpu
 	if row.Status == models.SoloStatusStarting {
 		s.syncStartup(row)
 	}
-	return s.Get(ctx, row.ID, user)
+	return row, nil
 }
 
 func starting(status models.SandboxStatus) bool {
@@ -569,7 +586,7 @@ func (s *SoloService) openingSession(user string, in SoloCreateInput, agent agen
 
 // Rename changes a session title.
 func (s *SoloService) Rename(id, user, title string) (*models.SoloSession, error) {
-	row, err := s.Require(id, user)
+	row, err := s.requireWritable(id, user)
 	if err != nil {
 		return nil, err
 	}
@@ -588,7 +605,7 @@ func (s *SoloService) Rename(id, user, title string) (*models.SoloSession, error
 // environment. Turning it back on restarts the full idle interval. A stopped
 // environment stays stopped and uses the choice when it resumes.
 func (s *SoloService) SetKeepAlive(ctx context.Context, id, user string, on bool) (*SoloSessionView, error) {
-	row, err := s.Require(id, user)
+	row, err := s.requireWritable(id, user)
 	if err != nil {
 		return nil, err
 	}
@@ -689,7 +706,7 @@ func creationKey(user, requestID string) (string, error) {
 	return soloflow.ContentDigest([2]string{user, requestID})
 }
 
-func (s *SoloService) existingSession(ctx context.Context, key, user, source, digest string) (*SoloSessionView, error) {
+func (s *SoloService) existingSession(ctx context.Context, key, user, source, digest string) (*models.SoloSession, error) {
 	id, err := s.CreationSessionID(ctx, key)
 	if err != nil || id == "" {
 		return nil, err
@@ -701,5 +718,5 @@ func (s *SoloService) existingSession(ctx context.Context, key, user, source, di
 	if prev.CreateDigest != digest || prev.SourceSessionID != source {
 		return nil, soloErr(http.StatusConflict, apperr.RequestConflict, "creation id already used")
 	}
-	return s.Get(ctx, id, user)
+	return prev, nil
 }

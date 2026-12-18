@@ -16,7 +16,6 @@
   "tables": [
     "SoloCreationKey",
     "SoloMessage",
-    "SessionProposal",
     "SoloSession"
   ],
   "deps": [

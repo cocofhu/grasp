@@ -71,7 +71,7 @@ type ArtifactDeleter interface {
 
 // Host manages per-run scoped endpoints and tokens.
 type Host struct {
-	propose       ProposalTool
+	workspaceTool WorkspaceTool
 	tools         *toolapi.Registry
 	mu            sync.RWMutex
 	active        map[string]string                    // runID -> currently-executing nodeID

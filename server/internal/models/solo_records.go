@@ -27,9 +27,10 @@ type SoloCreationKey struct {
 // SoloSession is a direct CLI chat with one Agent. Its sandbox follows the
 // shared idle-recovery policy; saved environments wake before the next turn.
 type SoloSession struct {
-	FolderID        string `gorm:"size:64;index" json:"folderId"`
-	SpaceID         string `gorm:"size:64;index" json:"spaceId"`
-	SourceSessionID string `json:"sourceSessionId,omitempty"`
+	WorkspaceDeleted bool   `gorm:"not null;default:false" json:"workspaceDeleted,omitempty"`
+	FolderID         string `gorm:"size:64;index" json:"folderId"`
+	SpaceID          string `gorm:"size:64;index" json:"spaceId"`
+	SourceSessionID  string `json:"sourceSessionId,omitempty"`
 	// A sandbox is shared, but every conversation owns its bridge and grants.
 	ChatID    string `gorm:"size:64" json:"-"`
 	ToolToken string `json:"-"`

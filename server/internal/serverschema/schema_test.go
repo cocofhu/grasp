@@ -46,7 +46,6 @@ func TestTableRegistrationOrder(t *testing.T) {
     solo_sessions
     solo_creation_keys
     solo_messages
-    session_proposals
     chat_pending_turns
     chat_receipts
     user_ssh_keys

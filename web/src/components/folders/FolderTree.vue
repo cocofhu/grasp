@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/components/ui/Icon.vue'
 import { useAuth } from '@/lib/composables/useAuth'
-import { useFolders } from '@/lib/solo/useFolders'
+import { spacePath, useFolders } from '@/lib/solo/useFolders'
 import { useSoloSessions } from '@/lib/solo/useSoloSessions'
+import WorkspaceVisibility from './WorkspaceVisibility.vue'
 import FolderBranch from './FolderBranch.vue'
 
 defineEmits<{ navigate: [] }>()
@@ -19,6 +20,16 @@ const roots = computed(() =>
     const root = folder.spaces.find((s) => s.id === folder.defaultSpaceId)
     return root ? [{ folder, root }] : []
   }),
+)
+const showHidden = ref(false)
+const query = ref('')
+const hidden = computed(() =>
+  folders.value.flatMap((folder) =>
+    folder.spaces.filter((s) => s.hidden).map((space) => ({ space, path: spacePath(folder, space) })),
+  ),
+)
+const matches = computed(() =>
+  hidden.value.filter((row) => row.path.toLocaleLowerCase().includes(query.value.trim().toLocaleLowerCase())),
 )
 const chatSpace = computed(
   () => route.params.id && sessions.sessions.value.find((s) => s.id === route.params.id)?.spaceId,
@@ -64,6 +75,37 @@ onBeforeUnmount(() => {
     <button v-if="error || sessions.error.value" class="my-1 px-3 text-xs text-err" @click="refreshAll">
       {{ error || sessions.error.value }} · {{ t('common.buttons.retry') }}
     </button>
+    <div v-if="hidden.length" class="mx-3 mb-2 space-y-2 text-xs text-txt3">
+      <button type="button" data-testid="hidden-spaces" :aria-expanded="showHidden" @click="showHidden = !showHidden">
+        {{ t('folders.hidden', { count: hidden.length }) }}
+      </button>
+      <template v-if="showHidden">
+        <input
+          v-model="query"
+          class="input w-full !text-xs"
+          type="search"
+          :aria-label="t('folders.findHidden')"
+          :placeholder="t('folders.findHidden')"
+        />
+        <p v-if="!matches.length">{{ t('folders.noMatch') }}</p>
+        <div v-for="{ space, path } in matches" :key="space.id" class="flex items-center justify-between gap-2">
+          <button
+            class="truncate text-txt2"
+            :title="path"
+            @click="
+              manager = {
+                kind: space.removalPending ? 'delete' : 'inspect',
+                folderId: space.folderId,
+                spaceId: space.id,
+              }
+            "
+          >
+            {{ path }}
+          </button>
+          <WorkspaceVisibility v-if="!space.removalPending" :space="space" class="shrink-0 text-accent-2" />
+        </div>
+      </template>
+    </div>
     <FolderBranch
       v-for="{ folder, root } in roots"
       :key="root.id"

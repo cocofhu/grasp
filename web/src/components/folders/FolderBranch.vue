@@ -14,6 +14,8 @@ import { drafts } from '@/lib/solo/sessionDrafts'
 import { startReferenceDrag } from '@/lib/solo/referenceDrag'
 import { useSidebarPins, orderWithPins } from '@/lib/inbox/sidebarPins'
 import OptionsMenu from './OptionsMenu.vue'
+import { visibleChildren } from './workspaceTree'
+import WorkspaceVisibility from './WorkspaceVisibility.vue'
 import FolderMark from './FolderMark.vue'
 
 const { folder, space, activeSpaceId } = defineProps<{ folder: Folder; space: Space; activeSpaceId?: string }>()
@@ -26,7 +28,7 @@ const { pins, isPinned, pin, unpin } = useSidebarPins()
 const root = computed(() => space.id === folder.defaultSpaceId)
 const name = computed(() => (root.value ? (folder.personal ? t('folders.personal') : folder.name) : space.name))
 const expanded = computed(() => !collapsed.value.has(space.id))
-const children = computed(() => folder.spaces.filter((s) => s.parentId === space.id))
+const children = computed(() => visibleChildren(folder, space))
 const rows = computed(() =>
   orderWithPins(
     store.active.value.filter((s) => s.folderId === folder.id && s.spaceId === space.id),
@@ -56,7 +58,7 @@ async function commitRename(row: SoloSession) {
     saving.value = false
   }
 }
-function manage(kind: 'child' | 'inspect') {
+function manage(kind: 'child' | 'inspect' | 'delete') {
   manager.value = { kind, folderId: folder.id, spaceId: space.id }
 }
 </script>
@@ -86,7 +88,11 @@ function manage(kind: 'child' | 'inspect') {
       >
         <Icon name="new-request" :size="16" />
       </RouterLink>
-      <button v-else class="flex shrink-0 gap-1 text-xs text-warn" @click="manage('inspect')">
+      <button
+        v-else
+        class="flex shrink-0 gap-1 text-xs text-warn"
+        @click="manage(space.removalPending ? 'delete' : 'inspect')"
+      >
         <Icon name="alert" :size="15" />{{ t('folders.notReady') }}
       </button>
       <OptionsMenu :test-id="'folder-actions-' + space.id" :label="t('folders.more') + ' · ' + name" v-slot="{ close }">
@@ -105,6 +111,18 @@ function manage(kind: 'child' | 'inspect') {
         >
           <Icon name="info" :size="15" />{{ t(root ? 'folders.inspectFolder' : 'folders.inspect') }}
         </button>
+        <template v-if="!root">
+          <WorkspaceVisibility v-if="!space.removalPending" data-picker-opt :space="space" @done="close(false)" />
+          <button
+            type="button"
+            data-picker-opt
+            :data-testid="'delete-space-' + space.id"
+            class="text-err"
+            @click="close(false); manage('delete')"
+          >
+            <Icon name="trash" :size="15" />{{ t('folders.deleteSpace') }}
+          </button>
+        </template>
       </OptionsMenu>
     </div>
     <div v-if="expanded && (children.length || rows.length)" class="tree">

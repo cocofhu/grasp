@@ -1,6 +1,6 @@
 {
-  "agent_handoff": "Propose a visible, editable task summary for another agent. Omit spaceId for the current workspace or specify a pending workspaceProposalId with create permission. Approval opens a draft. Only the user can send it.",
-  "workspace_create": "Propose a child workspace for user approval. Omit repos to inherit the parent repositories, or pass an empty array for no repositories. Each baseRef defaults to the parent commit. No conversation or task is sent.",
+  "agent_handoff": "Start another agent immediately with one explicit task of up to 2048 characters. Only prompt is sent. Do not include history, logs or attachments. Omit spaceId for the current workspace, supply a ready spaceId in this folder, or supply workspace to create a child with workspace_create permission. Keep requestId stable on retries. If ready is false, no conversation started. No reply or result is returned.",
+  "workspace_create": "Prepare a child workspace here. Reuse requestId on retries. Use the returned spaceId for agent_handoff once ready. Omit repos to inherit the parent’s ready repositories, or use [] for none. Each baseRef accepts a branch or commit and defaults to main, falling back to the project default. Omit branch to derive a new branch from the workspace name. Each repository is required by default. Set required to false for optional repositories. If all checkouts fail, work pauses. No conversation or task is sent.",
   "ask_form": "Collect explicit input in a form. Explain what the requested fields will be used for.",
   "ask_form_fields": "Form fields",
   "ask_form_fields_item_label": "Label shown to people",

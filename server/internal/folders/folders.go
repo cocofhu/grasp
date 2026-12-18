@@ -32,6 +32,7 @@ const (
 )
 
 type Service struct {
+	sessions  api.WorkspaceSessions
 	mutations sync.Map // Folder Git metadata operations only, never Agent writes.
 	store     *store.Store
 	projects  api.Catalog
@@ -179,11 +180,16 @@ func (s *Service) space(ctx context.Context, f store.Folder, id string) (store.T
 		id = f.DefaultSpaceID
 	}
 	sp, err := s.store.Space(ctx, f.ID, id)
+	if err == nil && sp.RemovalID != "" {
+		return store.TaskSpace{}, conflict("workspace removal in progress")
+	}
 	return sp, lookupError(err)
 }
 
 func spaceView(t store.TaskSpace) api.Space {
-	return api.Space{ID: t.ID, Name: t.Name, FolderID: t.FolderID, ParentID: t.ParentID, Ready: t.Ready, Repos: t.Repos}
+	exposeSetupProgress(&t)
+	return api.Space{ID: t.ID, Name: t.Name, FolderID: t.FolderID, ParentID: t.ParentID, Ready: t.Ready && t.RemovalID == "", Repos: t.Repos,
+		Hidden: t.Hidden, RemovalPending: t.RemovalID != ""}
 }
 
 func (s *Service) views(ctx context.Context, rows []store.Folder) ([]api.Folder, error) {
@@ -193,7 +199,7 @@ func (s *Service) views(ctx context.Context, rows []store.Folder) ([]api.Folder,
 	for i, f := range rows {
 		ids[i] = f.ID
 		indexes[f.ID] = i
-		list[i] = api.Folder{ID: f.ID, Name: f.Name, Personal: f.Personal, DefaultSpaceID: f.DefaultSpaceID, Spaces: []api.Space{}}
+		list[i] = api.Folder{ID: f.ID, SetupScripts: f.SetupScripts, Name: f.Name, Personal: f.Personal, DefaultSpaceID: f.DefaultSpaceID, Spaces: []api.Space{}}
 	}
 	spaces, err := s.store.Spaces(ctx, ids)
 	if err != nil {
@@ -240,12 +246,15 @@ func baseOf(f store.Folder, id string) (repository.SessionRepo, bool) {
 
 func spaceRepos(f store.Folder, sp store.TaskSpace) ([]repository.SessionRepo, error) {
 	repos := make([]repository.SessionRepo, 0, len(sp.Repos))
-	for i, member := range sp.Repos {
+	for _, member := range sp.Repos {
+		if sp.Ready && !member.Ready {
+			continue
+		}
 		r, ok := baseOf(f, member.ProjectID)
 		if !ok {
 			return nil, conflict("workspace references an unknown repository")
 		}
-		r.Branch, r.Position = member.Branch, i
+		r.Branch, r.Position = member.Branch, len(repos)
 		repos = append(repos, r)
 	}
 	return repos, nil

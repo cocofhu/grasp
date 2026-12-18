@@ -1,0 +1,511 @@
+package session
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/google/uuid"
+
+	folderapi "github.com/cocofhu/grasp/internal/folders/api"
+	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/sandboxgw"
+)
+
+func readySource(t *testing.T) (*SoloService, *models.SoloSession) {
+	t.Helper()
+	acp, port := fakeACPServer(t)
+	t.Cleanup(acp.Close)
+	s, _, _, _ := newSoloFixture(t, port, 1)
+	v, err := s.Create(t.Context(), "alice", SoloCreateInput{RequestID: uuid.NewString(), AgentName: "agentA"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "initial folder", func() bool { r, err := s.Load(v.ID); return err == nil && r.Status != models.SoloStatusStarting })
+	r, err := s.Load(v.ID)
+	if err != nil || r.Status != models.SoloStatusRunning {
+		t.Fatalf("open: %v %s", err, r.Error)
+	}
+	return s, r
+}
+
+func TestConcurrentConversationsShareOneFolder(t *testing.T) {
+	acp, port := fakeACPServer(t)
+	defer acp.Close()
+	s, _, _, db := newSoloFixture(t, port, 1)
+	var wg sync.WaitGroup
+	ids := make([]string, 8)
+	for i := range ids {
+		wg.Go(func() {
+			v, err := s.Create(t.Context(), "alice", SoloCreateInput{RequestID: []string{"x", "y"}[i%2], AgentName: "agentA"})
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			ids[i] = v.ID
+		})
+	}
+	wg.Wait()
+	for i, id := range ids {
+		if id == "" || id != ids[i%2] {
+			t.Fatal("non-idempotent open")
+		}
+	}
+	a, b := counts(t, db)
+	if a != 2 || b != 1 {
+		t.Fatalf("sessions=%d sandboxes=%d", a, b)
+	}
+	waitFor(t, "both ready", func() bool {
+		a, _ := s.Load(ids[0])
+		b, _ := s.Load(ids[1])
+		return a != nil && b != nil && a.Status == models.SoloStatusRunning && b.Status == models.SoloStatusRunning
+	})
+}
+
+func setGrants(t *testing.T, s *SoloService, grants ...string) {
+	t.Helper()
+	a, _ := s.agents.Get("agentA")
+	a.Capabilities = &models.AgentCapabilities{Tools: grants}
+	if err := soloFixtureAgentCatalog(s).Save(a); err != nil {
+		t.Fatal(err)
+	}
+}
+
+type partialSpace struct {
+	folderapi.Service
+	ready   bool
+	calls   map[string]folderapi.SpaceInput
+	created func()
+}
+
+func (f *partialSpace) CreateSpace(_ context.Context, _, _ string, in folderapi.SpaceInput) (folderapi.Space, error) {
+	f.calls[in.RequestID] = in
+	if f.created != nil {
+		f.created()
+	}
+	return folderapi.Space{ID: "child", Ready: f.ready}, nil
+}
+func (f *partialSpace) Resolve(ctx context.Context, user, folder, space string) (folderapi.Location, error) {
+	if space == "child" {
+		return folderapi.Location{FolderID: folder, SpaceID: space, Ready: f.ready, Dir: ".grasp-spaces/child"}, nil
+	}
+	return f.Service.Resolve(ctx, user, folder, space)
+}
+
+func runWorkspaceTool(t *testing.T, s *SoloService, source *models.SoloSession, tool string, args map[string]any) workspaceResult {
+	t.Helper()
+	out, err := s.WorkspaceTool(t.Context(), source.ID, source.ToolToken, tool, args)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var result workspaceResult
+	if err := json.Unmarshal([]byte(out), &result); err != nil {
+		t.Fatal(err)
+	}
+	if result.SpaceID == "" || strings.Contains(out, "prompt") || strings.Contains(out, "reply") || strings.Contains(out, "token") {
+		t.Fatalf("unexpected tool response %q", out)
+	}
+	return result
+}
+
+func TestHandoffStartsOrdinaryCancellableTurnWithOnlyExplicitPrompt(t *testing.T) {
+	s, source := readySource(t)
+	setGrants(t, s, "agent_handoff")
+	receiver, _ := s.agents.Get("agentA")
+	receiver.Name, receiver.Capabilities = "reviewer", nil
+	if err := soloFixtureAgentCatalog(s).Save(receiver); err != nil {
+		t.Fatal(err)
+	}
+	if rows, err := s.Messages(source.ID, source.UserID); err != nil || len(rows) != 0 || s.ActiveCount() != 0 {
+		t.Fatal("manual creation must open an empty session")
+	}
+	s.SetChatterForTest(newRestoreChat(false))
+	if _, err := s.QueueTurn(source.ID, source.UserID, SoloTurnInput{Text: "private source history"}); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "source done", s.findQueue(source.ID).Idle)
+	gate := newGateChat(true)
+	defer gate.release()
+	s.SetChatterForTest(gate)
+	events, unsubscribe, err := s.Subscribe(source.ID, source.UserID, -1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unsubscribe()
+	<-events
+	const prompt = "  Inspect @notes and report the issue.\n"
+	args := map[string]any{"agentName": "reviewer", "prompt": prompt}
+	out := runWorkspaceTool(t, s, source, "agent_handoff", args)
+	if !out.Ready || out.SpaceID != source.SpaceID || out.TargetSessionID == "" {
+		t.Fatalf("no handoff: %+v", out)
+	}
+	select {
+	case event := <-events:
+		if event.Event != string(SoloEventWorkspaceChanged) || len(event.Payload) != 0 {
+			t.Fatalf("unexpected workspace event: %+v", event)
+		}
+	default:
+		t.Fatal("missing refresh notification")
+	}
+	waitFor(t, "new agent executing", gate.started)
+	if len(gate.snapshot()) != 1 || gate.snapshot()[0] != prompt {
+		t.Fatalf("unexpected prompt %#v", gate.snapshot())
+	}
+	target, err := s.Require(out.TargetSessionID, source.UserID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if target.AgentName != "reviewer" || target.SourceSessionID != source.ID || target.ChatID == source.ChatID || target.ToolToken == source.ToolToken ||
+		target.SandboxID != source.SandboxID || target.SpaceID != source.SpaceID {
+		t.Fatal("incorrect target, isolation or location")
+	}
+	if _, err := s.WorkspaceTool(t.Context(), target.ID, target.ToolToken, "agent_handoff", args); err == nil {
+		t.Fatal("target inherited the source tool grants")
+	}
+	if _, err := s.Require(out.TargetSessionID, "bob"); err == nil {
+		t.Fatal("foreign target access")
+	}
+	if _, err := s.Close(t.Context(), source.ID, source.UserID); err != nil {
+		t.Fatal(err)
+	}
+	if s.findQueue(target.ID).Idle() {
+		t.Fatal("closing the parent stopped the target")
+	}
+	if err := s.Cancel(target.ID, target.UserID); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "normal user cancellation", s.findQueue(target.ID).Idle)
+	if rows, err := s.Messages(target.ID, target.UserID); err != nil || len(rows) == 0 || rows[0].Content != prompt || len(rows[0].References)+len(rows[0].Images)+len(rows[0].Annotations) != 0 {
+		t.Fatalf("wrong first message: %+v, %v", rows, err)
+	}
+	if rows, err := s.Messages(source.ID, source.UserID); err != nil || len(rows) != 2 {
+		t.Fatalf("target sent back to source: %d, %v", len(rows), err)
+	}
+}
+
+func TestHandoffConcurrentAndRestartReplay(t *testing.T) {
+	s, source := readySource(t)
+	setGrants(t, s, "agent_handoff")
+	gate := newRestoreChat(false)
+	s.SetChatterForTest(gate)
+	args := map[string]any{"agentName": source.AgentName, "prompt": "review"}
+	var wg sync.WaitGroup
+	results := make([]string, 8)
+	for i := range results {
+		wg.Go(func() {
+			out, err := s.WorkspaceTool(t.Context(), source.ID, source.ToolToken, "agent_handoff", args)
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			results[i] = out
+		})
+	}
+	wg.Wait()
+	for _, result := range results {
+		if result == "" || result != results[0] {
+			t.Fatalf("non-idempotent dispatch: %+v", results)
+		}
+	}
+	result := runWorkspaceTool(t, s, source, "agent_handoff", args)
+	waitFor(t, "first handoff settled", s.findQueue(result.TargetSessionID).Idle)
+	restarted := NewSoloService(s.db, s.sbx, s.agents, s.projects)
+	restarted.SetFolders(s.folders, s.env)
+	restarted.SetChatterForTest(gate)
+	restarted.RestoreQueuedTurns()
+	if replay := runWorkspaceTool(t, restarted, source, "agent_handoff", args); replay != result {
+		t.Fatal("restart lost target")
+	}
+	if len(gate.seen()) != 1 || restarted.ActiveCount() != 0 {
+		t.Fatalf("unexpected execution count %d", len(gate.seen()))
+	}
+	if n, guests := counts(t, s.db); n != 2 || guests != 1 {
+		t.Fatalf("sessions=%d guests=%d", n, guests)
+	}
+	if rows, err := restarted.Messages(result.TargetSessionID, source.UserID); err != nil || len(rows) != 2 {
+		t.Fatalf("transcript: %v, %v", rows, err)
+	}
+	if rows, err := restarted.Messages(source.ID, source.UserID); err != nil || len(rows) != 0 {
+		t.Fatal("the receiver's reply reached the source")
+	}
+	if _, err := restarted.Close(t.Context(), result.TargetSessionID, source.UserID); err != nil {
+		t.Fatal(err)
+	}
+	if err := restarted.Delete(t.Context(), result.TargetSessionID, source.UserID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := restarted.WorkspaceTool(t.Context(), source.ID, source.ToolToken, "agent_handoff", args); err == nil {
+		t.Fatal("recreated deleted conversation")
+	}
+}
+
+func TestHandoffRollsBackCreationOnAdmissionFailure(t *testing.T) {
+	gate := newGateChat(false)
+	fail := true
+	s, db, id := newSoloForQueueEdit(t, gate, func() bool { prev := fail; fail = false; return prev })
+	source, err := s.Require(id, "alice")
+	if err != nil {
+		t.Fatal(err)
+	}
+	setGrants(t, s, "agent_handoff")
+	args := map[string]any{"requestId": "stable", "agentName": source.AgentName, "prompt": "review"}
+	if _, err := s.WorkspaceTool(t.Context(), id, source.ToolToken, "agent_handoff", args); err == nil {
+		t.Fatal("admission fault ignored")
+	}
+	if n, _ := counts(t, db); n != 1 || gate.count() != 0 {
+		t.Fatalf("failed admission published a target: sessions=%d turns=%d", n, gate.count())
+	}
+	result := runWorkspaceTool(t, s, source, "agent_handoff", args)
+	waitFor(t, "resumed first turn", s.findQueue(result.TargetSessionID).Idle)
+	args["prompt"] = "changed"
+	if _, err := s.WorkspaceTool(t.Context(), id, source.ToolToken, "agent_handoff", args); err == nil {
+		t.Fatal("changed payload reused the reserved session")
+	}
+	if n, _ := counts(t, db); n != 2 || gate.count() != 1 {
+		t.Fatalf("sessions=%d turns=%d", n, gate.count())
+	}
+}
+
+func TestWorkspaceToolsValidateScopeAndInputBeforeEffects(t *testing.T) {
+	s, source := readySource(t)
+	f := &partialSpace{Service: s.folders, ready: true, calls: map[string]folderapi.SpaceInput{}}
+	s.folders = f
+	deny := func(token, tool string, args map[string]any) {
+		t.Helper()
+		if _, err := s.WorkspaceTool(t.Context(), source.ID, token, tool, args); err == nil {
+			t.Fatalf("accepted %s %+v", tool, args)
+		}
+	}
+	workspace := map[string]any{"name": "new"}
+	both := map[string]any{"agentName": source.AgentName, "prompt": "review", "workspace": workspace}
+	handoff := map[string]any{"agentName": source.AgentName, "prompt": "review"}
+	setGrants(t, s, "agent_handoff")
+	deny(source.ToolToken, "workspace_create", workspace)
+	deny(source.ToolToken, "agent_handoff", both)
+	setGrants(t, s, "workspace_create")
+	deny(source.ToolToken, "agent_handoff", both)
+	deny(source.ToolToken, "agent_handoff", handoff)
+	setGrants(t, s, "workspace_create", "agent_handoff")
+	deny("wrong", "agent_handoff", handoff)
+	deny("", "workspace_create", workspace)
+	deny(source.ToolToken, "unknown", nil)
+	for _, args := range []map[string]any{
+		{}, {"name": " "}, {"name": "new", "parentId": "foreign"}, {"name": "new", "prompt": "hidden"}, {"name": make(chan int)},
+		{"name": "new", "repos": []any{map[string]any{"projectId": "id", "url": "other"}}},
+	} {
+		deny(source.ToolToken, "workspace_create", args)
+	}
+	for _, args := range []map[string]any{
+		{"agentName": " "}, {"agentName": "missing", "prompt": "review", "workspace": workspace},
+		{"spaceId": "foreign"}, {"workspace": workspace, "spaceId": source.SpaceID},
+		{"workspace": map[string]any{"name": "new", "parentId": "other"}},
+		{"workspace": map[string]any{"name": "new", "requestId": "forged"}},
+		{"userId": "bob"}, {"folderId": "foreign"}, {"confirm": true}, {"workspaceProposalId": "obsolete"},
+		{"references": []any{}}, {"images": []any{}}, {"initialModelId": "other"}, {"sourceSessionId": "other"},
+		{"requestId": strings.Repeat("a", 129)}, {"requestId": " "}, {"prompt": ""}, {"prompt": "\t "},
+		{"prompt": strings.Repeat("ø", models.HandoffPromptLimit+1)}, {"prompt": "/compact"}, {"prompt": "/new"}, {"prompt": "/skill review"},
+	} {
+		for key, value := range handoff {
+			if _, ok := args[key]; !ok {
+				args[key] = value
+			}
+		}
+		deny(source.ToolToken, "agent_handoff", args)
+	}
+	if err := s.db.Model(source).Update("workspace_deleted", true).Error; err != nil {
+		t.Fatal(err)
+	}
+	deny(source.ToolToken, "agent_handoff", handoff)
+	deny(source.ToolToken, "workspace_create", workspace)
+	if n, _ := counts(t, s.db); n != 1 || len(f.calls) > 0 || s.ActiveCount() != 0 {
+		t.Fatal("rejected tool had effects")
+	}
+}
+
+func TestCreateWorkspaceOnlyAndHandoffToExistingSpace(t *testing.T) {
+	s, source := readySource(t)
+	gate := newGateChat(false)
+	s.SetChatterForTest(gate)
+	f := &partialSpace{Service: s.folders, ready: true, calls: map[string]folderapi.SpaceInput{}}
+	s.folders = f
+	setGrants(t, s, "workspace_create")
+	args := map[string]any{"name": "feature", "repos": []any{}, "requestId": "workspace"}
+	space := runWorkspaceTool(t, s, source, "workspace_create", args)
+	if !space.Ready || space.TargetSessionID != "" || space.SpaceID != "child" {
+		t.Fatalf("unexpected result %+v", space)
+	}
+	if retry := runWorkspaceTool(t, s, source, "workspace_create", args); retry != space || len(f.calls) != 1 {
+		t.Fatal("new workspace after retry")
+	}
+	for key, in := range f.calls {
+		if uuid.Validate(key) != nil || in.ParentID != source.SpaceID || in.Repos == nil || len(in.Repos) != 0 {
+			t.Fatalf("incorrect checkout: %+v", in)
+		}
+	}
+	if n, _ := counts(t, s.db); n != 1 || gate.count() != 0 {
+		t.Fatal("workspace_create sent a message")
+	}
+	setGrants(t, s, "agent_handoff")
+	out := runWorkspaceTool(t, s, source, "agent_handoff", map[string]any{
+		"agentName": source.AgentName, "prompt": strings.Repeat("ø", models.HandoffPromptLimit), "spaceId": space.SpaceID,
+	})
+	waitFor(t, "existing workspace turn", s.findQueue(out.TargetSessionID).Idle)
+	if row, err := s.Require(out.TargetSessionID, source.UserID); err != nil || row.SpaceID != space.SpaceID || len(f.calls) != 1 || gate.count() != 1 {
+		t.Fatalf("wrong workspace %v", err)
+	}
+}
+
+func TestInlineWorkspaceHandoffNeedsReadyCheckoutAndLiveGrants(t *testing.T) {
+	s, source := readySource(t)
+	gate := newGateChat(false)
+	s.SetChatterForTest(gate)
+	f := &partialSpace{Service: s.folders, calls: map[string]folderapi.SpaceInput{}}
+	s.folders = f
+	setGrants(t, s, "agent_handoff", "workspace_create")
+	args := map[string]any{"agentName": source.AgentName, "prompt": "review", "requestId": "combined", "workspace": map[string]any{"name": "feature"}}
+	blocked := runWorkspaceTool(t, s, source, "agent_handoff", args)
+	if blocked.Ready || blocked.SpaceID != "child" || blocked.TargetSessionID != "" {
+		t.Fatalf("premature admission %+v", blocked)
+	}
+	f.ready = true
+	f.created = func() { setGrants(t, s, "agent_handoff") }
+	if _, err := s.WorkspaceTool(t.Context(), source.ID, source.ToolToken, "agent_handoff", args); err == nil {
+		t.Fatal("ignored grant revoked during checkout")
+	}
+	if n, _ := counts(t, s.db); n != 1 || gate.count() != 0 {
+		t.Fatal("started a partial or unauthorized task")
+	}
+	f.created = nil
+	setGrants(t, s, "agent_handoff", "workspace_create")
+	got := runWorkspaceTool(t, s, source, "agent_handoff", args)
+	if got.TargetSessionID == "" || !got.Ready || got.SpaceID != blocked.SpaceID {
+		t.Fatalf("missing admission %+v", got)
+	}
+	if again := runWorkspaceTool(t, s, source, "agent_handoff", args); again != got {
+		t.Fatal("retry returned another session")
+	}
+	waitFor(t, "combined handoff settled", s.findQueue(got.TargetSessionID).Idle)
+	if n, _ := counts(t, s.db); n != 2 || gate.count() != 1 || len(f.calls) != 1 {
+		t.Fatalf("sessions=%d turns=%d workspaces=%d", n, gate.count(), len(f.calls))
+	}
+	for _, in := range f.calls {
+		if in.ParentID != source.SpaceID || in.Repos != nil {
+			t.Fatal("incorrect repository inheritance")
+		}
+	}
+}
+
+func (f *partialSpace) LockSession(context.Context, string, folderapi.Location) error {
+	return nil
+}
+
+func TestHandoffIndependentControllersShareOneAdmission(t *testing.T) {
+	s, source := readySource(t)
+	setGrants(t, s, "agent_handoff")
+	gate := newGateChat(true)
+	defer gate.release()
+	s.SetChatterForTest(gate)
+	peer := NewSoloService(s.db, s.sbx, s.agents, s.projects)
+	peer.SetFolders(s.folders, s.env)
+	peer.SetChatterForTest(gate)
+	peer.RestoreQueuedTurns()
+
+	var wg sync.WaitGroup
+	var responses [2]string
+	start := make(chan struct{})
+	args := map[string]any{"requestId": "same", "agentName": source.AgentName, "prompt": "review"}
+	for index, service := range []*SoloService{s, peer} {
+		wg.Go(func() {
+			<-start
+			out, err := service.WorkspaceTool(t.Context(), source.ID, source.ToolToken, "agent_handoff", args)
+			if err != nil {
+				t.Error(err)
+			}
+			responses[index] = out
+		})
+	}
+	close(start)
+	wg.Wait()
+	if responses[0] == "" || responses[0] != responses[1] {
+		t.Fatalf("two controllers disagreed: %v", responses)
+	}
+	waitFor(t, "one receiving worker", gate.started)
+	if n, _ := counts(t, s.db); n != 2 || gate.count() != 1 || s.ActiveCount()+peer.ActiveCount() != 1 {
+		t.Fatal("controllers started duplicate targets or turns")
+	}
+	gate.release()
+	waitFor(t, "both controllers idle", func() bool { return s.ActiveCount()+peer.ActiveCount() == 0 })
+}
+
+func TestWorkspaceToolsRPC(t *testing.T) {
+	acp, port := fakeACPServer(t)
+	defer acp.Close()
+	s, _, _, db, host := newSoloFixtureWithHost(t, port, 1)
+	setGrants(t, s, "workspace_create", "agent_handoff")
+	v, err := s.Create(t.Context(), "alice", SoloCreateInput{AgentName: "agentA"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "running source", func() bool { r, err := s.Load(v.ID); return err == nil && r.Status == models.SoloStatusRunning })
+	source, err := s.Load(v.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	host.SetActiveNode(source.ID, models.SoloNodeID, &models.AgentCapabilities{Tools: []string{"workspace_create", "agent_handoff"}}, "")
+	gate := newGateChat(false)
+	s.SetChatterForTest(gate)
+	t.Cleanup(sandboxgw.SetExecHook(func(_ context.Context, _ string, _ int, command string, _ io.Reader) ([]byte, error) {
+		if !strings.Contains(command, "python3") {
+			t.Errorf("unexpected guest command %s", command)
+		}
+		return []byte(`{"result":{}}`), nil
+	}))
+	call := func(token, name string, args map[string]any, denied bool) workspaceResult {
+		t.Helper()
+		request, err := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": map[string]any{"name": name, "arguments": args}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		status, body := host.ServeRPC(source.ID, token, request)
+		var reply struct {
+			Result struct {
+				IsError bool
+				Content []struct{ Text string }
+			}
+		}
+		if status != 200 || json.Unmarshal(body, &reply) != nil || reply.Result.IsError != denied || len(reply.Result.Content) != 1 {
+			t.Fatalf("unexpected RPC response %s", body)
+		}
+		var out workspaceResult
+		if !denied && json.Unmarshal([]byte(reply.Result.Content[0].Text), &out) != nil {
+			t.Fatalf("bad tool response %s", body)
+		}
+		return out
+	}
+	space := call(source.ToolToken, "workspace_create", map[string]any{"name": "clean", "repos": []any{}}, false)
+	if n, _ := counts(t, db); n != 1 || !space.Ready || space.SpaceID == source.SpaceID || space.TargetSessionID != "" {
+		t.Fatalf("unexpected workspace response %+v", space)
+	}
+	const task = "private request to recipient"
+	args := map[string]any{"spaceId": space.SpaceID, "agentName": source.AgentName, "prompt": task}
+	call("foreign", "agent_handoff", args, true)
+	if n, _ := counts(t, db); n != 1 {
+		t.Fatal("unauthorized RPC created a conversation")
+	}
+	got := call(source.ToolToken, "agent_handoff", args, false)
+	if !got.Ready || got.SpaceID != space.SpaceID || got.TargetSessionID == "" || call(source.ToolToken, "agent_handoff", args, false) != got {
+		t.Fatalf("unexpected handoff result %+v", got)
+	}
+	waitFor(t, "receiving chat finished", s.findQueue(got.TargetSessionID).Idle)
+	if n, _ := counts(t, db); n != 2 || gate.count() != 1 || gate.snapshot()[0] != task {
+		t.Fatalf("wrong RPC execution, sessions=%d turns=%d", n, gate.count())
+	}
+	traces := host.TakeMcpCalls(source.ID, models.SoloNodeID)
+	raw, err := json.Marshal(traces)
+	if err != nil || len(traces) != 4 || strings.Contains(string(raw), task) {
+		t.Fatal("private handoff task leaked into a source trace or trace missing")
+	}
+}

@@ -5,7 +5,7 @@
 ## 沙箱与会话
 
 - [文件夹和子工作区](../docs/content/guide/workspaces.md)说明并发编辑、代码起点、部分重试与恢复策略。
-- [内置工具](../docs/content/help/grasp-tool.md)说明工具授权。每个会话只可使用已授权的工具，提议确认与发送是独立操作。
+- [内置工具](../docs/content/help/grasp-tool.md)说明工具授权。创建工作区和交接任务分别授权。授权后助手可以直接调用，无需用户再次确认。
 - [模块边界](../docs/content/guide/modules.md)及 `modules/` 定义运行时服务和持久化职责。
 
 ## ACP 后端怎么用
@@ -254,7 +254,11 @@ go run ./cmd/server
 先在工作区凭据 UI 保存 `acpBackend` 对应的鉴权，可附带 Git 凭据。
 CodeBuddy / Trae 站点等非敏感选项的 env 写法见上文「ACP 后端怎么用」。
 
-通过 `POST /api/solo/sessions` 创建会话。准备交接后，再由用户发送已检查的正文、引用和附件。发送请求带唯一标识，重连后先查回执。
+手动调用 `POST /api/solo/sessions` 创建空会话。用户发送消息时带上唯一标识，重连后先查回执。
+
+MCP 的 `workspace_create` 只准备工作区，返回 `spaceId` 和 `ready`。`agent_handoff` 使用 `agentName` 和 `prompt`，在当前工作区或同一文件夹内指定的 `spaceId` 中启动另一个会话。也可传入 `workspace` 新建子工作区，这时需同时具备两项授权。工作区未就绪时不会启动助手。重试时沿用同一 `requestId`，省略时相同输入视为同一请求。
+
+接手助手只收到明确提供的任务说明，最多 2048 个字符。消息入队后立即返回 `targetSessionId`，无须等待执行结束。用户可以从通知打开新会话并停止执行。结果只保留在新会话中。
 
 ## Git 接入
 

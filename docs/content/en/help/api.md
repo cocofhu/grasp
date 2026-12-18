@@ -1,7 +1,7 @@
 ---
 title: Folder and chat endpoints
 navTitle: Chat API
-description: Prepare workspaces, review handoff proposals, verify message delivery and inspect Git changes in the Grasp client.
+description: Prepare workspaces, track handoffs, verify message delivery and inspect Git changes in the Grasp client.
 section: use
 order: 25
 keywords: [API, OpenAPI, folders, chats, message receipts, workspaces, handoff]
@@ -16,17 +16,25 @@ These endpoints serve the signed-in Grasp client. Requests use the current accou
 | `GET /folders` | List this account's folders, personal space and workspaces without starting a sandbox. |
 | `POST /folders` | Create a folder and its default workspace. Repositories are optional. |
 | `POST /folders/{folderId}/spaces` | Prepare a child workspace. Check each repository and the `ready` flag. |
-| `POST /folders/{folderId}/spaces/{spaceId}/retry` | Retry failed repositories while retaining prepared worktrees. |
-| `POST /folders/{folderId}/spaces/{spaceId}/review` | Inspect the source, target and diff for one repository. |
-| `POST /folders/{folderId}/spaces/{spaceId}/merge` | Verify the reviewed branches and commits, then merge one repository. |
+| `PATCH /folders/{folderId}/setup` | Set the `script` for a `projectId` in this folder. An empty script disables future runs. |
 
-Keep the same `requestId` when retrying the same creation request. Check repository readiness even after HTTP 200. Review again if either branch has advanced. See [Folders and child workspaces](/en/guide/workspaces/).
+The following paths are relative to `/api/folders/{folderId}/spaces/{spaceId}`.
+
+| Request | Purpose |
+| --- | --- |
+| `POST /retry` | Send `{}` for all failures, `repos` to retry selected failures or `exclude` to remove failed project IDs. Already prepared worktrees stay intact. |
+| `POST /setup` | Retry failed setup for a child checkout using its `projectId`. Running and successful jobs are left alone. |
+| `POST /review` | Send `projectId` and `targetId`. Use `summaryOnly: true` for status, then request the full diff for review. |
+| `POST /merge` | Supply the same pair and the reviewed `branch`, `targetBranch`, `headSha` and `targetSha` to merge one repository locally. |
+| `PATCH /visibility` | Set `hidden` to hide a child workspace or show it again. |
+| `GET /removal-preview` | List all chats for the current workspace and descendants. Supply the reviewed `expectedSpaceIds` on deletion and the selected workspaces’ `expectedSessionIds` for permanent chat removal to reject stale previews. |
+| `POST /delete` | Remove worktrees and keep branches. By default, direct children move to the folder root and chats become read-only. Opt in separately to `deleteChildren` and `deleteSessions`. |
+
+Keep the same `requestId` when retrying a creation request. HTTP 200 can include individual checkout failures. A ready workspace may still have failed optional repositories or a setup script in progress. Review again if either branch or commit has changed. See [Folders and child workspaces](/en/guide/workspaces/).
 
 ## Handoff and message delivery {#handoff}
 
-These paths are relative to `/api/solo/sessions/{id}`. Use the source chat ID for proposals and the receiving chat ID when sending a message or checking its receipt.
+`POST /api/solo/sessions` opens an empty chat. An authorized [MCP handoff](/en/help/grasp-tool/#handoff) opens a separate chat and queues its first message automatically. The following paths use the receiving chat’s ID and are relative to `/api/solo/sessions/{id}`.
 
-1. Use `POST /proposals` to suggest a workspace or handoff. Use `GET /proposals` to list proposals for this chat.
-2. After the user reviews a proposal, call `POST /proposals/{proposalId}/confirm` or cancel a pending proposal with `POST /proposals/{proposalId}/cancel`. Confirming a handoff prepares the destination chat. The message remains a draft.
-3. When the user sends it, call `POST /turns` with a distinct `clientMessageId`. If disconnected, check `GET /receipts/{clientMessageId}` first. Keep the draft while delivery is uncertain to avoid duplicates.
-4. Use `GET /artifacts` and `GET /preview` for the chat's own artifacts and preview. `GET /changes` shows files in its workspace. Other chats using that directory may have contributed changes.
+1. For each message the user sends, call `POST /turns` with a distinct `clientMessageId`. After disconnection, check `GET /receipts/{clientMessageId}` first and keep the draft while delivery is uncertain.
+2. Use `GET /artifacts` and `GET /preview` for the chat's own artifacts and preview. `GET /changes` shows files in its workspace. Other chats using that directory may have contributed changes.

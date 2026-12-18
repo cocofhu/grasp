@@ -1,7 +1,7 @@
 {
   "artifact": [
     {
-      "description": "Propose a child workspace for user approval. Omit repos to inherit the parent repositories, or pass an empty array for no repositories. Each baseRef defaults to the parent commit. No conversation or task is sent.",
+      "description": "Prepare a child workspace here. Reuse requestId on retries. Use the returned spaceId for agent_handoff once ready. Omit repos to inherit the parent’s ready repositories, or use [] for none. Each baseRef accepts a branch or commit and defaults to main, falling back to the project default. Omit branch to derive a new branch from the workspace name. Each repository is required by default. Set required to false for optional repositories. If all checkouts fail, work pauses. No conversation or task is sent.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -23,6 +23,10 @@
                 },
                 "projectId": {
                   "type": "string"
+                },
+                "required": {
+                  "default": true,
+                  "type": "boolean"
                 }
               },
               "required": [
@@ -44,7 +48,7 @@
       "name": "workspace_create"
     },
     {
-      "description": "Propose a visible, editable task summary for another agent. Omit spaceId for the current workspace or specify a pending workspaceProposalId with create permission. Approval opens a draft. Only the user can send it.",
+      "description": "Start another agent immediately with one explicit task of up to 2048 characters. Only prompt is sent. Do not include history, logs or attachments. Omit spaceId for the current workspace, supply a ready spaceId in this folder, or supply workspace to create a child with workspace_create permission. Keep requestId stable on retries. If ready is false, no conversation started. No reply or result is returned.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -52,6 +56,8 @@
             "type": "string"
           },
           "prompt": {
+            "maxLength": 2048,
+            "minLength": 1,
             "type": "string"
           },
           "requestId": {
@@ -60,8 +66,45 @@
           "spaceId": {
             "type": "string"
           },
-          "workspaceProposalId": {
-            "type": "string"
+          "workspace": {
+            "additionalProperties": false,
+            "properties": {
+              "branch": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "repos": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "baseRef": {
+                      "type": "string"
+                    },
+                    "branch": {
+                      "type": "string"
+                    },
+                    "projectId": {
+                      "type": "string"
+                    },
+                    "required": {
+                      "default": true,
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "projectId"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "name"
+            ],
+            "type": "object"
           }
         },
         "required": [

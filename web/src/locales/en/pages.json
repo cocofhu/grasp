@@ -507,8 +507,8 @@
           "set_merge_request": "write merge request {detail}",
           "get_preflight": "read preflight",
           "set_preflight": "write preflight {detail}",
-          "workspace_create": "Proposed workspace {detail}",
-          "agent_handoff": "Proposed handoff {detail}"
+          "workspace_create": "Create workspace {detail}",
+          "agent_handoff": "Hand off task {detail}"
         },
         "summaryReason": "{summary} · {reason}",
         "summaryFailed": "{summary} failed · {reason}"
@@ -1353,7 +1353,7 @@
         "declare": "Select tools",
         "invalid": "Invalid capabilities: {reason}",
         "toolsTitle": "Tools",
-        "toolsDesc": "Grant workspace creation and handoff separately. You decide whether to accept each proposal."
+        "toolsDesc": "Grant workspace creation and handoff separately. Authorized tools run immediately without asking for confirmation."
       },
       "cliModel": {
         "label": "Model",
@@ -2339,6 +2339,8 @@
         "plan": "Plan"
       },
       "closedBar": {
+        "readOnly": "Read-only",
+        "workspaceDeleted": "This workspace was deleted. You can still read this chat or delete it.",
         "text": "The session is closed and its environment can no longer be restored. Restart creates a new environment and clones the repository, with earlier messages supplied as context.",
         "restart": "Restart"
       },

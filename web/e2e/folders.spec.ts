@@ -1,42 +1,41 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import { routeApi } from './helpers/apiRoute'
 import { installWorkspaceApiDefaults } from './helpers/workspaceApiDefaults'
 
-test('folder expansion is independent of drafts and a handoff needs a separate send', async ({ page }) => {
+const root = { id: 'root', name: 'root', folderId: 'shop', ready: true, repos: [] }
+const mobile = { ...root, id: 'mobile', name: 'Mobile', parentId: root.id }
+const shop = { id: 'shop', name: 'Shop', personal: false, defaultSpaceId: root.id, spaces: [root, mobile] }
+
+async function openSidebar(page: Page) {
+  if (page.viewportSize()!.width > 940) return page.getByTestId('app-shell-sidebar-slot')
+  await page.getByTestId('floating-nav-ball').click()
+  return page.getByTestId('mobile-nav-drawer')
+}
+
+test('folder expansion preserves the draft and an agent-created conversation opens without resending its task', async ({ page }) => {
   await installWorkspaceApiDefaults(page)
-  const folder = {
-    id: 'shop',
-    name: 'Shop',
-    personal: false,
-    defaultSpaceId: 'root',
-    spaces: [
-      { id: 'root', name: 'root', folderId: 'shop', ready: true, repos: [] },
-      { id: 'mobile', name: 'Mobile', folderId: 'shop', parentId: 'root', ready: true, repos: [] },
-    ],
-  }
   const source = {
     id: 'source',
     title: 'Checkout',
+    userId: 'workspace-config-test',
     agentName: 'Solo',
-    folderId: 'shop',
-    spaceId: 'root',
+    folderId: shop.id,
+    spaceId: root.id,
     status: 'running',
     busy: false,
     waiting: 0,
   }
-  const target = { ...source, id: 'target', sourceSessionId: 'source', agentName: 'Reviewer', title: 'Review' }
-  const proposal = {
-    id: 'handoff',
-    sessionId: 'source',
-    state: 'pending',
-    kind: 'agent_handoff',
+  const target = {
+    ...source,
+    id: 'target',
+    spaceId: mobile.id,
+    sourceSessionId: source.id,
     agentName: 'Reviewer',
-    spaceId: 'root',
-    prompt: 'Review totals',
+    title: 'Review',
   }
   const requests: Array<{ path: string; data: Record<string, unknown> }> = []
-  let accepted = false
-  await routeApi(page, '**/api/folders', (route) => route.fulfill({ json: { folders: [folder] } }))
+  let started = false
+  await routeApi(page, '**/api/folders', (route) => route.fulfill({ json: { folders: [shop] } }))
   const modelBinding = { kind: 'configuration', configurationId: 'shared' }
   await routeApi(page, '**/api/workspace/credentials', (route) =>
     route.fulfill({ json: { items: [{ id: 'key', configured: true }] } }),
@@ -62,8 +61,8 @@ test('folder expansion is independent of drafts and a handoff needs a separate s
   await routeApi(page, '**/api/agents', (route) =>
     route.fulfill({
       json: [
-        { name: 'Solo', modelBinding },
-        { name: 'Reviewer', modelBinding, capabilities: { tools: ['read_artifact'] } },
+        { name: 'Solo', modelBinding, capabilities: { tools: ['agent_handoff'] } },
+        { name: 'Reviewer', modelBinding },
       ],
     }),
   )
@@ -74,19 +73,27 @@ test('folder expansion is independent of drafts and a handoff needs a separate s
     if (path === '/api/solo/sessions') {
       if (post) return route.fulfill({ json: source })
       return route.fulfill({
-        json: { sessions: accepted ? [target, source] : [source], maxSandboxes: 5, usedSandboxes: 1 },
+        json: { sessions: started ? [target, source] : [source], maxSandboxes: 5, usedSandboxes: 1 },
       })
+    }
+    if (path.endsWith('/target/messages')) {
+      return route.fulfill({ json: [{ id: 'task', role: 'user', content: 'Review totals' }] })
     }
     if (path.endsWith('/messages')) return route.fulfill({ json: [] })
     if (path.endsWith('/turns')) return route.fulfill({ json: { userMsgId: 'sent', waiting: 0 } })
-    if (path.endsWith('/proposals')) return route.fulfill({ json: post ? proposal : [] })
-    if (path.endsWith('/confirm')) {
-      accepted = true
-      return route.fulfill({ json: { ...proposal, state: 'accepted', targetSessionId: 'target' } })
-    }
     return route.fulfill({ json: path.endsWith('/source') ? source : target })
   })
-  await page.routeWebSocket('**/api/solo/sessions/*/chat*', () => {})
+
+  let announce: (() => void) | undefined
+  await page.routeWebSocket('**/api/solo/sessions/*/chat*', (socket) => {
+    if (socket.url().includes('/source/')) {
+      announce = () => {
+        started = true
+        socket.send(JSON.stringify({ type: 'session', event: 'workspace_changed' }))
+      }
+    }
+    socket.send(JSON.stringify({ type: 'session', event: 'queue_state', busy: false, items: [] }))
+  })
   await page.goto('/workspace-config.html?view=/dashboard')
   const home = page.getByTestId('home-input')
   await expect(home).toBeEnabled()
@@ -101,33 +108,149 @@ test('folder expansion is independent of drafts and a handoff needs a separate s
     await expect(page.getByTestId('folder-chat-source')).toBeVisible()
   }
   await page.getByTestId('home-send').click()
-  await page.getByTestId('conversation-options-trigger').click()
-  await page.getByTestId('manual-handoff').click()
-  await expect(page.getByTestId('handoff')).toContainText('read_artifact')
-  await expect(page.locator('#handoff-notes')).toHaveValue('')
-  await page.locator('#handoff-notes').fill('Review totals')
-  await page.getByTestId('handoff-confirm').click()
   const composer = page.getByTestId('solo-input')
-  await expect(composer).toHaveValue('Review totals')
-  const targetRow = page.getByTestId('folder-chat-target')
-  if (page.viewportSize()!.width > 940) await expect(targetRow).toContainText('草稿')
-  expect(requests.map((item) => item.path)).toEqual([
-    '/api/solo/sessions',
-    '/api/solo/sessions/source/turns',
-    '/api/solo/sessions/source/proposals',
-    '/api/solo/sessions/source/proposals/handoff/confirm',
-  ])
+  await expect(composer).toBeEnabled()
+  await expect.poll(() => requests.length).toBe(2)
+  await expect.poll(() => !!announce).toBe(true)
+  await composer.fill('Keep this source note')
+  announce!()
+  const link = page.getByTestId('handoff-target')
+  await expect(link).toContainText('Reviewer')
+  await expect(composer).toHaveValue('Keep this source note')
+  await page.getByTestId('conversation-options-trigger').click()
+  await expect(page.getByTestId('handoff-conversation')).toContainText('Review')
+  await expect(page.getByTestId('manual-handoff')).toHaveCount(0)
+  await page.getByTestId('conversation-options-trigger').click()
+  await link.click()
+  await expect(page.getByTestId('solo-transcript').getByText('Review totals')).toBeVisible()
+  await expect(composer).toHaveValue('')
+  await expect(link).toHaveCount(0)
+  expect(requests.map((item) => item.path)).toEqual(['/api/solo/sessions', '/api/solo/sessions/source/turns'])
   expect(requests[0]?.data).toMatchObject({ folderId: 'shop', spaceId: 'root' })
   expect(requests[0]?.data).not.toHaveProperty('text')
   expect(requests[1]?.data.text).toBe('    Inspect totals  \n')
-  expect(requests[3]?.data).toMatchObject({ spaceId: 'root', prompt: 'Review totals', agentName: 'Reviewer' })
   await composer.fill('    Review tax rounding  \n')
   await page.getByTestId('solo-send').click()
-  await expect.poll(() => requests.length).toBe(5)
-  if (page.viewportSize()!.width > 940) {
-    await expect(targetRow).toContainText('Review')
-    await expect(targetRow).not.toContainText('草稿')
-  }
-  expect(requests[4]?.path).toBe('/api/solo/sessions/target/turns')
-  expect(requests[4]?.data).toEqual({ text: '    Review tax rounding  \n', images: [], clientMessageId: expect.any(String) })
+  await expect.poll(() => requests.length).toBe(3)
+  expect(requests[2]?.path).toBe('/api/solo/sessions/target/turns')
+  expect(requests[2]?.data).toEqual({ text: '    Review tax rounding  \n', images: [], clientMessageId: expect.any(String) })
+})
+
+test('a hidden child stays out of the folder until restored after a refresh', async ({ page }) => {
+  await installWorkspaceApiDefaults(page)
+  let child = { ...mobile, hidden: false }
+  const changes: unknown[] = []
+  await routeApi(page, '**/api/folders', (route) =>
+    route.fulfill({ json: { folders: [{ ...shop, spaces: [root, child] }] } }),
+  )
+  await routeApi(page, '**/api/folders/shop/spaces/mobile/visibility', async (route) => {
+    const input = route.request().postDataJSON()
+    changes.push({ method: route.request().method(), input })
+    child = { ...child, hidden: input.hidden }
+    await route.fulfill({ json: child })
+  })
+  await page.goto('/workspace-config.html?view=/dashboard')
+  const sidebar = await openSidebar(page)
+  const toggle = sidebar.getByTestId('space-toggle-mobile')
+  await expect(toggle).toHaveText('Mobile')
+  if (page.viewportSize()!.width > 940) await toggle.hover()
+  await sidebar.getByTestId('folder-actions-mobile-trigger').click()
+  await page.getByTestId('hide-space-mobile').click()
+  await expect(toggle).toHaveCount(0)
+  await expect(sidebar.getByTestId('space-toggle-root')).toBeVisible()
+
+  await page.reload()
+  const refreshed = await openSidebar(page)
+  await refreshed.getByTestId('hidden-spaces').click()
+  await expect(refreshed.getByTestId('space-toggle-mobile')).toHaveCount(0)
+  await page.getByTestId('restore-space-mobile').filter({ visible: true }).click()
+  await expect(refreshed.getByTestId('space-toggle-mobile')).toBeVisible()
+  expect(changes).toEqual([
+    { method: 'PATCH', input: { hidden: true } },
+    { method: 'PATCH', input: { hidden: false } },
+  ])
+})
+
+test('workspace review checks each repository and merges only an explicitly reviewed clean diff', async ({ page }) => {
+  await installWorkspaceApiDefaults(page)
+  const repos = ['web', 'api'].map((projectId) => ({
+    projectId, repoDirName: projectId, name: projectId, branch: 'main', ready: true,
+  }))
+  const child = { ...mobile, repos: repos.map((repo) => ({ ...repo, branch: 'cart' })) }
+  const folder = { ...shop, spaces: [{ ...root, repos }, child] }
+  const checks: string[] = []
+  const merges: unknown[] = []
+  await routeApi(page, '**/api/folders', (route) => route.fulfill({ json: { folders: [folder] } }))
+  await routeApi(page, '**/api/folders/shop/spaces/mobile/review', async (route) => {
+    const { projectId, targetId, summaryOnly } = route.request().postDataJSON()
+    const conflict = projectId === 'api'
+    checks.push(projectId + (summaryOnly ? '-check' : '-diff'))
+    await route.fulfill({ json: {
+      projectId, targetId, summaryOnly, branch: 'cart', targetBranch: 'main',
+      headSha: '1234567890', targetSha: 'abcdef1234',
+      mergeable: !conflict, conflict, dirty: false, targetDirty: false, truncated: false,
+      diff: summaryOnly ? '' : '+price = 120',
+    } })
+  })
+  await routeApi(page, '**/api/folders/shop/spaces/mobile/merge', async (route) => {
+    merges.push(route.request().postDataJSON())
+    await route.fulfill({ json: { merged: true, conflict: false, sha: '1234567890' } })
+  })
+  await page.goto('/workspace-config.html?view=/dashboard&lang=en')
+  const sidebar = await openSidebar(page)
+  if (page.viewportSize()!.width > 940) await sidebar.getByTestId('space-toggle-mobile').hover()
+  await sidebar.getByTestId('folder-actions-mobile-trigger').click()
+  await page.getByRole('button', { name: 'View workspace', exact: true }).click()
+  const status = page.getByTestId('merge-status')
+  await expect(status).toHaveText(['Ready to merge', 'Conflicts detected'])
+  expect([...checks].sort()).toEqual(['api-check', 'web-check'])
+  await expect(page.getByTestId('merge-confirm')).toHaveCount(0)
+  await page.getByTestId('merge-review').first().click()
+  await expect(page.getByText('+price = 120', { exact: true })).toBeVisible()
+  expect(merges).toEqual([])
+  await page.getByTestId('merge-confirm').click()
+  await expect(status).toHaveText(['Merged', 'Conflicts detected'])
+  expect(checks.at(-1)).toBe('web-diff')
+  expect(merges).toEqual([{
+    projectId: 'web', targetId: 'root', headSha: '1234567890', targetSha: 'abcdef1234',
+    branch: 'cart', targetBranch: 'main',
+  }])
+})
+
+test('removal previews chats outside the sidebar and keeps children and history by default', async ({ page }) => {
+  await installWorkspaceApiDefaults(page)
+  const nested = { ...mobile, id: 'nested', name: 'Release', parentId: mobile.id }
+  let folder = { ...shop, spaces: [root, mobile, nested] }
+  const requests: unknown[] = []
+  await routeApi(page, '**/api/folders', route => route.fulfill({ json: { folders: [folder] } }))
+  await routeApi(page, '**/api/folders/shop/spaces/mobile/removal-preview', route =>
+    route.fulfill({ json: { sessions: [
+      { id: 'old', spaceId: 'mobile', title: 'Old notes' },
+      { id: 'keep', spaceId: 'nested', title: 'Child notes' },
+    ] } }),
+  )
+  await routeApi(page, '**/api/folders/shop/spaces/mobile/delete', async route => {
+    requests.push(route.request().postDataJSON())
+    folder = { ...shop, spaces: [root, { ...nested, parentId: root.id }] }
+    await route.fulfill({ json: folder })
+  })
+  await page.goto('/workspace-config.html?view=/dashboard&lang=en')
+  const sidebar = await openSidebar(page)
+  if (page.viewportSize()!.width > 940) await sidebar.getByTestId('space-toggle-mobile').hover()
+  await sidebar.getByTestId('folder-actions-mobile-trigger').click()
+  await page.getByTestId('delete-space-mobile').click()
+  await expect(page.getByTestId('delete-list')).toHaveText('Shop / Mobile')
+  await expect(page.getByText('Old notes', { exact: true })).toBeVisible()
+  await expect(page.getByText('Child notes', { exact: true })).toHaveCount(0)
+  await expect(page.getByTestId('delete-children')).not.toBeChecked()
+  await expect(page.getByTestId('delete-sessions')).not.toBeChecked()
+  await page.getByTestId('delete-children').check()
+  await expect(page.getByText('Child notes', { exact: true })).toBeVisible()
+  await page.getByTestId('delete-children').uncheck()
+  expect(requests).toEqual([])
+  await page.getByTestId('confirm-delete-space').click()
+  await expect(page.getByTestId('confirm-delete-space')).toHaveCount(0)
+  expect(requests).toEqual([{ expectedSpaceIds: ['mobile'], deleteChildren: false, deleteSessions: false }])
+  await expect(sidebar.getByTestId('space-toggle-mobile')).toHaveCount(0)
+  await expect(sidebar.getByTestId('space-toggle-nested')).toBeVisible()
 })

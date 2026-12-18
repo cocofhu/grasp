@@ -21,7 +21,7 @@ Workflow receipts keep dispatch evidence separate from a user's stop request. A 
 
 ## Public API
 
-The session, pending queue, and stream types expose the current turn state to workflow and Solo callers.
+The session, pending queue, and stream types expose the current turn state to workflow and Solo callers. For an MCP handoff, `PendingStore.SaveFirst` writes the first turn and receipt in the caller’s conversation creation transaction. The worker restores that turn only after commit.
 
 ## Allowed dependencies
 

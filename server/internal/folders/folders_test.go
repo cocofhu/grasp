@@ -311,7 +311,7 @@ func TestMultiRepositoryPartialRecovery(t *testing.T) {
 	write(t, filepath.Join(web, ".env"), "local")
 	f.git(filepath.Join(f.workspace, "api"), "branch", "test/coupon")
 	in := api.SpaceInput{Name: "QA", RequestID: uuid.NewString(), ParentID: f.root.DefaultSpaceID, Branch: "test/coupon",
-		Repos: []api.Pick{{ProjectID: "web"}, {ProjectID: "api", BaseRef: "release"}}}
+		Repos: []api.Pick{{ProjectID: "web", BaseRef: "feature"}, {ProjectID: "api", BaseRef: "release"}}}
 	child := f.create(in)
 	if child.Ready || !child.Repos[0].Ready || child.Repos[1].Error != "branchConflict" || !child.Repos[0].SkippedChanges || len(child.Repos[0].SkippedFiles) != 2 {
 		t.Fatalf("partial: %+v", child)
@@ -415,10 +415,19 @@ func TestReviewAndMerge(t *testing.T) {
 	if len(child.Repos) != 2 || !child.Ready {
 		t.Fatalf("default selection %+v", child)
 	}
+	if preview := f.review(child, "web"); preview.Conflict || preview.Mergeable || preview.Diff != "" {
+		t.Fatalf("unchanged tree %+v", preview)
+	}
 	f.commit(child.ID, "web", "110")
 	f.commit(child.ID, "api", "111")
+	var summary api.Review
+	request(t, f.router, "alice", "POST", f.spaces()+"/"+child.ID+"/review",
+		api.ReviewInput{ProjectID: "web", TargetID: f.root.DefaultSpaceID, SummaryOnly: true}, 200, &summary)
+	if !summary.SummaryOnly || !summary.Mergeable || summary.Diff != "" || summary.Conflict || summary.Truncated {
+		t.Fatalf("summary should skip the patch without changing the verdict: %+v", summary)
+	}
 	review := f.review(child, "web")
-	if !strings.Contains(review.Diff, "+110") || review.Dirty || review.TargetDirty || review.Truncated || review.TargetBranch != "main" || review.Branch != "work" {
+	if !strings.Contains(review.Diff, "+110") || review.Dirty || review.TargetDirty || review.Truncated || review.TargetBranch != "main" || review.Branch != "work" || !review.Mergeable || review.Conflict {
 		t.Fatalf("review %+v", review)
 	}
 
@@ -428,7 +437,7 @@ func TestReviewAndMerge(t *testing.T) {
 	f.merge(child, review, 409)
 	f.git(f.path("", "web"), "switch", "main")
 	write(t, f.path(child.ID, "web", "new"), "unsaved")
-	if !f.review(child, "web").Dirty {
+	if dirty := f.review(child, "web"); !dirty.Dirty || dirty.Mergeable {
 		t.Fatal("dirty source not shown")
 	}
 	f.merge(child, review, 409)
@@ -444,8 +453,15 @@ func TestReviewAndMerge(t *testing.T) {
 		t.Fatalf("merge %+v", out)
 	}
 	f.merge(child, review, 409)
-	f.commit("", "api", "125")
+	target := f.commit("", "api", "125")
+	apiPath := f.path("", "api")
+	before := f.git(apiPath, "count-objects", "-v")
 	review = f.review(child, "api")
+	if !review.Conflict || review.Mergeable || review.TargetDirty || review.Dirty || review.TargetSHA != target ||
+		f.git(apiPath, "rev-parse", "HEAD") != target || f.git(apiPath, "count-objects", "-v") != before ||
+		f.git(apiPath, "status", "--porcelain") != "" || read(t, filepath.Join(apiPath, "price.txt")) != "125\n" {
+		t.Fatalf("conflict preview changed the target or reported the wrong state %+v", review)
+	}
 	out = f.merge(child, review, 200)
 	if out.Merged || !out.Conflict || f.git(f.path(child.ID, "api"), "branch", "--show-current") != "work" ||
 		read(t, f.path(child.ID, "api", "price.txt")) != "111\n" || !strings.Contains(f.git(f.path("", "api"), "status", "--porcelain"), "UU") {
@@ -477,7 +493,7 @@ func TestEmptySpaceAndFolderScope(t *testing.T) {
 	}
 	request(t, f.router, "alice", "POST", path+"/review", api.ReviewInput{ProjectID: "web", TargetID: child.ID}, 400, nil)
 	request(t, f.router, "alice", "POST", path+"/merge", api.MergeInput{}, 400, nil)
-	request(t, f.router, "alice", "POST", f.spaces(), api.SpaceInput{Name: "bad", RequestID: uuid.NewString()}, 400, nil)
+	request(t, f.router, "alice", "POST", f.spaces(), api.SpaceInput{Name: " ", RequestID: uuid.NewString()}, 400, nil)
 	request(t, f.router, "alice", "POST", f.spaces(), api.SpaceInput{Name: "bad", RequestID: uuid.NewString(), Branch: "some",
 		Repos: []api.Pick{{ProjectID: "web"}, {ProjectID: "web"}}}, 400, nil)
 	request(t, f.router, "alice", "POST", path+"/retry", api.RetryInput{}, 200, nil)

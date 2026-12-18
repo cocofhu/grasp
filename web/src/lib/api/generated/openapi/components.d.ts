@@ -458,6 +458,7 @@ export interface components {
             spaceId: string;
             workDir: string;
             sourceSessionId?: string;
+            workspaceDeleted?: boolean;
             id: string;
             userId: string;
             title: string;
@@ -617,6 +618,7 @@ export interface components {
             spaceId: string;
             workDir: string;
             sourceSessionId?: string;
+            workspaceDeleted?: boolean;
             id: string;
             userId: string;
             title: string;
@@ -1914,6 +1916,9 @@ export interface components {
             personal: boolean;
             /** Format: uuid */
             defaultSpaceId: string;
+            setupScripts?: {
+                [key: string]: string;
+            };
             spaces: components["schemas"]["TaskSpace"][];
         };
         FolderInput: {
@@ -1933,7 +1938,9 @@ export interface components {
             /** Format: uuid */
             parentId?: string;
             name: string;
-            /** @description False until every selected checkout is available. Do not dispatch tasks to a partial workspace. */
+            hidden?: boolean;
+            removalPending?: boolean;
+            /** @description All required checkouts are ready and at least one checkout succeeded, or the workspace is intentionally empty. */
             ready: boolean;
             repos: components["schemas"]["SpaceRepository"][];
         };
@@ -1944,18 +1951,24 @@ export interface components {
             branch: string;
             baseRef?: string;
             baseSha?: string;
+            /** @description Defaults to true. */
+            required?: boolean;
+            autoBranch?: boolean;
+            setup?: components["schemas"]["WorktreeSetup"];
             ready: boolean;
             /** @enum {string} */
-            error?: "branchConflict" | "invalidBranch" | "missingBase" | "unsafeDirectory" | "cloneFailed" | "unavailable" | "gitFailed";
+            error?: "branchConflict" | "invalidBranch" | "ambiguousBase" | "missingBase" | "unsafeDirectory" | "cloneFailed" | "unavailable" | "gitFailed";
             skippedChanges?: boolean;
             skippedFiles?: string[];
             skippedTruncated?: boolean;
         };
         SpaceRepositoryInput: {
             projectId: string;
+            /** @description Defaults to true. */
+            required?: boolean;
             /** @description Overrides the common new branch name. */
             branch?: string;
-            /** @description A branch, tag or commit. */
+            /** @description A branch, tag or commit. Defaults to main or the configured project default. */
             baseRef?: string;
         };
         TaskSpaceInput: {
@@ -1964,14 +1977,20 @@ export interface components {
             /** @description Defaults to the folder's default workspace. */
             parentId?: string;
             name: string;
-            /** @description New branch name for repositories without per-project overrides. */
+            /** @description New branch name for repositories without overrides. Omit to generate a unique branch from the workspace name. */
             branch?: string;
             /** @description Omit to inherit the parent's repositories. An explicit empty list prepares an empty directory. */
             repos?: components["schemas"]["SpaceRepositoryInput"][];
         };
         TaskSpaceRetryInput: {
+            /** @description Remove failed repository IDs from the workspace. */
+            exclude?: string[];
             /** @description Optional corrections for failed members. Successful checkouts are never recreated. */
-            repos?: components["schemas"]["SpaceRepositoryInput"][];
+            repos?: {
+                projectId: string;
+                baseRef?: string;
+                branch?: string;
+            }[];
         };
         SpaceReviewInput: {
             projectId: string;
@@ -1980,6 +1999,8 @@ export interface components {
              * @description Target workspace in the same folder.
              */
             targetId: string;
+            /** @description Check merge readiness without computing the diff. */
+            summaryOnly?: boolean;
         };
         SpaceReview: {
             projectId: string;
@@ -1993,6 +2014,9 @@ export interface components {
             diff: string;
             dirty: boolean;
             targetDirty: boolean;
+            summaryOnly?: boolean;
+            conflict: boolean;
+            mergeable: boolean;
             truncated: boolean;
         };
         SpaceMergeInput: {
@@ -2016,32 +2040,41 @@ export interface components {
             state: "accepted" | "absent" | "unknown";
             userMsgId?: string;
         };
-        ProposalEdits: {
-            agentName?: string;
-            prompt?: string;
-            spaceId?: string;
-            workspace?: components["schemas"]["TaskSpaceInput"];
-            initialModelId?: string;
-            initialConfigurationId?: string;
-            reasoningEffort?: string;
-            serviceTier?: string;
-        };
-        ProposalInput: components["schemas"]["ProposalEdits"] & {
+        WorktreeSetup: {
             /** @enum {string} */
-            kind?: "workspace_create" | "agent_handoff";
-            requestId?: string;
-            workspaceProposalId?: string;
-        };
-        SessionProposal: components["schemas"]["ProposalInput"] & {
-            id: string;
-            sessionId: string;
-            /** @enum {string} */
-            state: "pending" | "accepted" | "cancelled" | "expired";
-            fromAgent: boolean;
-            claimed: boolean;
-            targetSessionId?: string;
+            state: "queued" | "running" | "succeeded" | "failed";
             /** Format: date-time */
-            createdAt: string;
+            startedAt: string;
+            log?: string;
+            copied?: number;
+        };
+        FolderSetupInput: {
+            projectId: string;
+            /** @description Bash command for future worktrees. An empty string clears it. */
+            script: string;
+        };
+        WorktreeSetupInput: {
+            projectId: string;
+        };
+        SpaceVisibilityInput: {
+            hidden: boolean;
+        };
+        SpaceDeleteInput: {
+            /** @description For permanent deletion, reject a change in the previewed chat IDs. */
+            expectedSessionIds?: string[];
+            /** @description Reject removal if the previewed set of workspaces changed. */
+            expectedSpaceIds?: string[];
+            /** @description Remove all descendants. By default direct children move to the folder root. */
+            deleteChildren?: boolean;
+            /** @description Delete chats of removed workspaces. By default retain read-only history. */
+            deleteSessions?: boolean;
+        };
+        SpaceRemovalPreview: {
+            sessions: {
+                id: string;
+                spaceId: string;
+                title: string;
+            }[];
         };
     };
     responses: {

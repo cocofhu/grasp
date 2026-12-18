@@ -103,6 +103,105 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/folders/{folderId}/setup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                folderId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Configure a setup script for one project in this folder */
+        patch: operations["configureSetup"];
+        trace?: never;
+    };
+    "/folders/{folderId}/spaces/{spaceId}/setup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                folderId: string;
+                spaceId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Retry failed initialization without recreating the checkout */
+        post: operations["retrySetup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/folders/{folderId}/spaces/{spaceId}/visibility": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                folderId: string;
+                spaceId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Hide or restore one workspace in the sidebar */
+        patch: operations["setSpaceVisibility"];
+        trace?: never;
+    };
+    "/folders/{folderId}/spaces/{spaceId}/delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                folderId: string;
+                spaceId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Remove the selected worktrees and keep their Git branches */
+        post: operations["deleteSpace"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/folders/{folderId}/spaces/{spaceId}/removal-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                folderId: string;
+                spaceId: string;
+            };
+            cookie?: never;
+        };
+        /** List all conversations of this workspace and its descendants before removal */
+        get: operations["previewSpaceRemoval"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export interface operations {
     listFolders: {
@@ -285,6 +384,171 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SpaceMergeResult"];
+                };
+            };
+            400: components["responses"]["FolderFailure"];
+            401: components["responses"]["FolderFailure"];
+            403: components["responses"]["FolderFailure"];
+            404: components["responses"]["FolderFailure"];
+            409: components["responses"]["FolderFailure"];
+            500: components["responses"]["FolderFailure"];
+            503: components["responses"]["FolderFailure"];
+        };
+    };
+    configureSetup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                folderId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FolderSetupInput"];
+            };
+        };
+        responses: {
+            /** @description Updated Folder. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Folder"];
+                };
+            };
+            400: components["responses"]["FolderFailure"];
+            401: components["responses"]["FolderFailure"];
+            403: components["responses"]["FolderFailure"];
+            404: components["responses"]["FolderFailure"];
+            409: components["responses"]["FolderFailure"];
+            500: components["responses"]["FolderFailure"];
+            503: components["responses"]["FolderFailure"];
+        };
+    };
+    retrySetup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                folderId: string;
+                spaceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorktreeSetupInput"];
+            };
+        };
+        responses: {
+            /** @description Updated TaskSpace. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskSpace"];
+                };
+            };
+            400: components["responses"]["FolderFailure"];
+            401: components["responses"]["FolderFailure"];
+            403: components["responses"]["FolderFailure"];
+            404: components["responses"]["FolderFailure"];
+            409: components["responses"]["FolderFailure"];
+            500: components["responses"]["FolderFailure"];
+            503: components["responses"]["FolderFailure"];
+        };
+    };
+    setSpaceVisibility: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                folderId: string;
+                spaceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SpaceVisibilityInput"];
+            };
+        };
+        responses: {
+            /** @description Updated TaskSpace. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskSpace"];
+                };
+            };
+            400: components["responses"]["FolderFailure"];
+            401: components["responses"]["FolderFailure"];
+            403: components["responses"]["FolderFailure"];
+            404: components["responses"]["FolderFailure"];
+            409: components["responses"]["FolderFailure"];
+            500: components["responses"]["FolderFailure"];
+            503: components["responses"]["FolderFailure"];
+        };
+    };
+    deleteSpace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                folderId: string;
+                spaceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SpaceDeleteInput"];
+            };
+        };
+        responses: {
+            /** @description Updated Folder. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Folder"];
+                };
+            };
+            400: components["responses"]["FolderFailure"];
+            401: components["responses"]["FolderFailure"];
+            403: components["responses"]["FolderFailure"];
+            404: components["responses"]["FolderFailure"];
+            409: components["responses"]["FolderFailure"];
+            500: components["responses"]["FolderFailure"];
+            503: components["responses"]["FolderFailure"];
+        };
+    };
+    previewSpaceRemoval: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                folderId: string;
+                spaceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Owner-scoped list including hidden descendants and closed conversations. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpaceRemovalPreview"];
                 };
             };
             400: components["responses"]["FolderFailure"];

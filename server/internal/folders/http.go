@@ -14,7 +14,7 @@ import (
 )
 
 // Register mounts authenticated account operations under the server's API
-// group. There is deliberately no workspace deletion or automatic send route.
+// group. Destructive choices require an explicit request to the delete route.
 func (s *Service) Register(routes gin.IRoutes, user func(*gin.Context) (string, bool), writeError func(*gin.Context, error)) {
 	auth := func(handler action) gin.HandlerFunc {
 		return func(c *gin.Context) {
@@ -40,11 +40,18 @@ func (s *Service) Register(routes gin.IRoutes, user func(*gin.Context) (string, 
 	routes.POST("/folders", auth(post(func(ctx context.Context, user, _, _ string, in api.FolderInput) (api.Folder, error) {
 		return s.CreateFolder(ctx, user, in)
 	})))
+	routes.PATCH("/folders/:folderId/setup", auth(post(s.ConfigureSetup)))
 	const spaces = "/folders/:folderId/spaces"
 	routes.POST(spaces, auth(post(func(ctx context.Context, user, folderID, _ string, in api.SpaceInput) (api.Space, error) {
 		return s.CreateSpace(ctx, user, folderID, in)
 	})))
 	routes.POST(spaces+"/:spaceId/retry", auth(post(s.Retry)))
+	routes.POST(spaces+"/:spaceId/setup", auth(post(s.RetrySetup)))
+	routes.PATCH(spaces+"/:spaceId/visibility", auth(post(s.SetVisibility)))
+	routes.GET(spaces+"/:spaceId/removal-preview", auth(func(c *gin.Context, user string) (any, error) {
+		return s.RemovalPreview(c.Request.Context(), user, c.Param("folderId"), c.Param("spaceId"))
+	}))
+	routes.POST(spaces+"/:spaceId/delete", auth(post(s.DeleteSpace)))
 	routes.POST(spaces+"/:spaceId/review", auth(post(s.Review)))
 	routes.POST(spaces+"/:spaceId/merge", auth(post(s.Merge)))
 }

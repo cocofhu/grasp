@@ -7,12 +7,12 @@ import (
 	"github.com/cocofhu/grasp/internal/models"
 )
 
-func TestProposalToolGrants(t *testing.T) {
+func TestWorkspaceToolGrants(t *testing.T) {
 	h := NewHost(nil)
 	const id = "child-of-child"
 	token := grantScope(h, id)
 	calls := 0
-	h.SetProposalTool(func(_ context.Context, sid, secret, name string, args map[string]any) (string, error) {
+	h.SetWorkspaceTool(func(_ context.Context, sid, secret, name string, args map[string]any) (string, error) {
 		if sid != id || secret != token {
 			t.Fatal("invoked with foreign identity")
 		}
@@ -45,6 +45,13 @@ func TestProposalToolGrants(t *testing.T) {
 			}
 			if _, denied := h.runTool(id, "foreign", name, nil); !denied {
 				t.Fatalf("unauthorized %s", name)
+			}
+		}
+		for _, key := range []string{"workspace", "Workspace"} {
+			before := calls
+			_, denied := h.runTool(id, token, "agent_handoff", map[string]any{key: map[string]any{"name": "review"}})
+			if denied != (mask != 3) || denied && calls != before {
+				t.Fatalf("grants %d, inline creation denied %t, calls %d", mask, denied, calls)
 			}
 		}
 	}

@@ -23,4 +23,4 @@ Admins can configure per-million-token pricing under Model pricing for input, ou
 
 ## Audit log {#audit}
 
-Settings → Audit lets you review operations by time, action and caller and export the records. Check MCP tool calls here when investigating a proposal, then open the source chat to see what the user decided.
+Settings → Audit lets you review operations by time, action and caller and export the records. To investigate a handoff, check calls to `workspace_create` and `agent_handoff`. Follow the link in the source chat to see progress and results in the receiving chat.

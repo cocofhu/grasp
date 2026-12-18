@@ -7,7 +7,7 @@ import { api } from '@/lib/api/api'
 import { useAuth } from '@/lib/composables/useAuth'
 import { useChatComposerDraft } from '@/lib/chat/useChatComposerDraft'
 import { loadAppMessages } from '@/test/appMessages'
-import { composeInto, deliveries, discardDrafts, drafts } from './sessionDrafts'
+import { deliveries, discardDrafts, drafts } from './sessionDrafts'
 import { useDraftDelivery } from './useDraftDelivery'
 import type { ReactAnnotation } from '@/lib/shared/types'
 import type { useSoloChat } from './useSoloChat'
@@ -56,11 +56,10 @@ describe('session composer and delivery recovery', () => {
     expect(draft.mention.refs.value).toEqual([])
     expect(draft.attach.attachments.value).toEqual([])
     expect(picks.value).toEqual([])
-    composeInto('s1', 'Additional feedback')
     draft.input.value = 'Separate notes'
     session.value = 's1'
     await flushPromises()
-    expect(draft.input.value).toBe('Read @notes\n\nAdditional feedback')
+    expect(draft.input.value).toBe('Read @notes')
     expect(draft.mention.refs.value[0]?.target).toBe('s3')
     expect(draft.attach.attachments.value[0]?.name).toBe('report.pdf')
     expect(picks.value[0]?.label).toBe('header')
@@ -159,8 +158,8 @@ describe('session composer and delivery recovery', () => {
     },
   )
 
-  it('removes the handoff draft marker as soon as the draft is sent', async () => {
-    composeInto('s1', 'Check the amended files')
+  it('removes the saved draft marker as soon as the draft is sent', async () => {
+    drafts.set('s1', { text: 'Check the amended files', tokens: [], images: [], picks: [] })
     const { draft, delivery, wrapper } = render()
     expect(drafts.has('s1')).toBe(true)
     expect(draft.input.value).toBe('Check the amended files')

@@ -11,7 +11,7 @@
     "internal/mcp/toolreg/provider/history",
     "internal/mcp/toolreg/provider/interaction",
     "internal/mcp/toolreg/provider/preview",
-    "internal/mcp/toolreg/provider/proposal"
+    "internal/mcp/toolreg/provider/workspace"
   ],
   "routes": [
     "/mcp/sessions/:sessionId"

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import AppButton from '@/components/ui/AppButton.vue'
@@ -10,9 +10,11 @@ import { spacePath, useFolders } from '@/lib/solo/useFolders'
 import { soloErrorText } from '@/lib/solo/soloErrors'
 import SpaceFields from './SpaceFields.vue'
 import SpaceRetry from './SpaceRetry.vue'
+import WorkspaceDelete from './WorkspaceDelete.vue'
+import WorktreeSetup from './WorktreeSetup.vue'
 import RepoReview from './RepoReview.vue'
 
-const { folders, manager, save } = useFolders()
+const { folders, manager, save, refresh } = useFolders()
 const { t, te, locale } = useI18n()
 const router = useRouter()
 const folder = computed(() => {
@@ -24,6 +26,19 @@ const space = computed(() => {
   return target && target.kind !== 'folder' ? folder.value?.spaces.find((s) => s.id === target.spaceId) : undefined
 })
 const inspect = computed(() => manager.value?.kind === 'inspect')
+const readyRepos = computed(() => space.value?.repos.filter((repo) => repo.ready) ?? [])
+watch(
+  () =>
+    inspect.value && readyRepos.value.some((repo) => repo.setup?.state === 'queued' || repo.setup?.state === 'running'),
+  (active, _old, onCleanup) => {
+    if (!active) return
+    const timer = window.setInterval(() => {
+      if (!document.hidden) void refresh()
+    }, 2500)
+    onCleanup(() => window.clearInterval(timer))
+  },
+  { immediate: true },
+)
 const title = computed(() =>
   inspect.value
     ? space.value?.name || t('folders.inspect')
@@ -72,8 +87,14 @@ function startChat() {
 </script>
 
 <template>
+  <WorkspaceDelete
+    v-if="manager?.kind === 'delete' && folder && space"
+    :key="space.id"
+    :folder="folder"
+    :space="space"
+  />
   <AppModal
-    v-if="manager"
+    v-else-if="manager && (manager.kind === 'folder' || space)"
     open
     :width="inspect ? 680 : 546"
     :title="title"
@@ -87,11 +108,21 @@ function startChat() {
         {{ t(inspect ? 'folders.location' : 'folders.parent') }} · {{ spacePath(folder, space) }}
       </p>
       <template v-if="inspect && space && folder">
-        <SpaceRetry v-if="!space.ready" :space="space" @busy="busy = $event" />
-        <p v-else-if="!space.repos.length" class="text-sm text-txt2">{{ t('folders.noRepo') }}</p>
+        <p v-if="space.removalPending" class="text-warn">{{ t('folders.resumeRemoval') }}</p>
         <template v-else>
-          <p v-if="space.id !== folder.defaultSpaceId" class="text-xs text-txt3">{{ t('folders.reviewNeeded') }}</p>
-          <RepoReview v-for="repo in space.repos" :key="repo.projectId" :folder="folder" :space="space" :repo="repo" />
+          <SpaceRetry
+            v-if="!space.ready || space.repos.some((repo) => !repo.ready)"
+            :space="space"
+            @busy="busy = $event"
+          />
+          <p v-if="space.ready && !space.repos.length" class="text-sm text-txt2">{{ t('folders.noRepo') }}</p>
+          <p v-if="space.ready && readyRepos.length && space.id !== folder.defaultSpaceId" class="text-xs text-txt3">
+            {{ t('folders.reviewNeeded') }}
+          </p>
+          <div v-for="repo in readyRepos" :key="space.id + ':' + repo.projectId" class="space-y-2">
+            <RepoReview :folder="folder" :space="space" :repo="repo" />
+            <WorktreeSetup :folder="folder" :space="space" :repo="repo" />
+          </div>
         </template>
       </template>
       <SpaceFields

@@ -1,7 +1,7 @@
 {
   "artifact": [
     {
-      "description": "提议在当前位置创建子工作区，等待用户确认。省略 repos 继承父级仓库，空数组表示不带仓库。可逐仓指定起点，默认使用父级提交。不传递对话或任务。",
+      "description": "在当前位置创建子工作区。重试时沿用 requestId。工作区就绪后可将返回的 spaceId 用于 agent_handoff。省略 repos 继承父级已就绪的仓库，空数组表示不带仓库。可逐仓用 baseRef 指定分支或提交，默认从 main 开始，若不存在则使用项目默认分支。省略 branch 时根据工作区名称生成新分支。仓库默认必需，可将可选仓库的 required 设为 false。若所有仓库都创建失败，任务将暂停。不传递对话或任务。",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -23,6 +23,10 @@
                 },
                 "projectId": {
                   "type": "string"
+                },
+                "required": {
+                  "default": true,
+                  "type": "boolean"
                 }
               },
               "required": [
@@ -44,7 +48,7 @@
       "name": "workspace_create"
     },
     {
-      "description": "向用户提议交接任务，提供可编辑的说明。省略 spaceId 表示当前位置。获得创建权限后也可用 workspaceProposalId 指向待确认的创建提议。确认只打开草稿，由用户发送。",
+      "description": "立即让另一个助手执行一条明确的任务说明，最多 2048 个字符。只发送 prompt，不要附加历史、日志或附件。省略 spaceId 使用当前位置，或指定当前文件夹中已就绪的 spaceId。有 workspace_create 权限时也可用 workspace 创建子工作区。重试时沿用 requestId。若 ready 为 false，则未启动新会话。不会返回接手助手的回复或结果。",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -52,6 +56,8 @@
             "type": "string"
           },
           "prompt": {
+            "maxLength": 2048,
+            "minLength": 1,
             "type": "string"
           },
           "requestId": {
@@ -60,8 +66,45 @@
           "spaceId": {
             "type": "string"
           },
-          "workspaceProposalId": {
-            "type": "string"
+          "workspace": {
+            "additionalProperties": false,
+            "properties": {
+              "branch": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "repos": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "baseRef": {
+                      "type": "string"
+                    },
+                    "branch": {
+                      "type": "string"
+                    },
+                    "projectId": {
+                      "type": "string"
+                    },
+                    "required": {
+                      "default": true,
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "projectId"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "name"
+            ],
+            "type": "object"
           }
         },
         "required": [

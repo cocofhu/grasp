@@ -465,6 +465,7 @@ export interface SoloSession {
   workDir?: string
   spaceId?: string
   sourceSessionId?: string
+  workspaceDeleted?: boolean
   turnStates?: Record<string, components['schemas']['SoloTurnState']>
   id: string
   userId: string
@@ -558,7 +559,6 @@ export interface SoloCreateBody {
   folderId: string
   spaceId: string
   requestId: string
-  sourceSessionId?: string
   /** Empty follows the Agent configuration's primary model. */
   initialModelId?: string
   initialConfigurationId?: string

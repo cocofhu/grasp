@@ -46,7 +46,7 @@ func TestRevokedGrantBlocksStaleTransition(t *testing.T) {
 	next := *row
 	next.Status = models.SoloStatusClosed
 	row.ToolToken = "different"
-	if changed, err := store.TransitionChat(row, &next); err != nil || changed {
+	if changed, err := store.TransitionChat(t.Context(), row, &next); err != nil || changed {
 		t.Fatalf("wrong tool grant changed the session: %t %v", changed, err)
 	}
 }

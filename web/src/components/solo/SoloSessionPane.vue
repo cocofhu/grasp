@@ -68,10 +68,11 @@ const toast = useToast()
 const chat = useSoloChat(toRef(props, 'sessionId'), props.embedded)
 const { historyState, historySyncFailed } = chat
 const { session, turns, queued, displayQueued, busy, phase, link, loading, loadError, actionError, status, closed, stopped, canSend, sandboxPaused, sandboxWaking, currentModelId, currentReasoningEffort, currentServiceTier, modelChangePending, setCurrentModel, setCurrentReasoningEffort, setCurrentServiceTier, hasOlder, loadingOlder } = chat
+const historyOnly = computed(() => !!session.value?.workspaceDeleted)
 const steerable = computed(() => busy.value && chat.steerable.value)
 /** The turn still waits for its sandbox; the server defers steering until it runs. */
 const steerPending = computed(() => busy.value && phase.value === 'preparing')
-const modelCatalog = useSessionModelCatalog(computed(() => session.value?.agentName || ''), props.embedded?.modelCatalog)
+const modelCatalog = useSessionModelCatalog(computed(() => historyOnly.value ? '' : session.value?.agentName || ''), props.embedded?.modelCatalog)
 const modelChoices = modelCatalog.choices
 const modelCatalogReady = modelCatalog.ready
 const modelCatalogBlocked = modelCatalog.blocked
@@ -455,6 +456,7 @@ async function doClose() {
 }
 
 async function doRestart() {
+  if (historyOnly.value) return
   restarting.value = true
   actionError.value = ''
   try {
@@ -555,6 +557,7 @@ function onLimitFreed() {
 }
 
 async function doResume() {
+  if (historyOnly.value) return
   resuming.value = true
   actionError.value = ''
   try {
@@ -575,7 +578,7 @@ async function doDelete() {
   try {
     await api.deleteSoloSession(props.sessionId)
     store.remove(props.sessionId)
-    void router.push('/dashboard')
+    void router.push(historyOnly.value ? '/solo' : '/dashboard')
   } catch (e) {
     actionError.value = soloErrorText(e, t, te, locale.value)
   }
@@ -609,17 +612,15 @@ function turnInterrupted(turn: { status?: string; error?: string; streaming: boo
       :scope-key="`solo:${props.sessionId}:${session.artifactRunId || 'pending'}`"
       :run-id="session.artifactRunId || ''"
       :run-name="title"
-      :toolbar="toolbar"
-      :chat-only="!!embedded"
+      :toolbar="historyOnly ? undefined : toolbar"
+      :chat-only="!!embedded || historyOnly"
       split-drawer
       remember-artifact-panel
       :panel-memory-key="`solo:${props.sessionId}`"
       class="solo-workspace min-h-0 min-w-0 flex-1"
     >
       <template v-if="!embedded && session" #actions>
-        <ConversationActions :key="session.id" :session="session" :turns="turns"
-          :can-summarize="!!canSend && !selectionInvalid && !busy && !queued.length" :request-summary="chat.send"
-          @recover="text => { if (!input.includes(text)) input = [input, text].filter(Boolean).join('\n\n') }"
+        <ConversationActions :key="session.id" :session="session"
           @close="confirmClose = true" @remove="confirmDelete = true"
         />
       </template>
@@ -778,7 +779,7 @@ function turnInterrupted(turn: { status?: string; error?: string; streaming: boo
                 message-test-id="solo-agent-message"
               />
               <ArtifactFileAttachments :files="turn.files" />
-              <div v-if="turn.id === askTurn?.id" class="space-y-3" data-testid="solo-ask-card">
+              <div v-if="!historyOnly && turn.id === askTurn?.id" class="space-y-3" data-testid="solo-ask-card">
                 <ClarifyQuestionDeck v-if="askQuestions.length" :deck="askDeck" :busy="askBusy" @submit="submitAskChoices" @enlarge="openAskDemo" />
                 <ClarifyFormCard v-if="askForms.length" :forms="askForms" :draft="askDraft" :busy="askBusy" @submit="submitAskForms" />
               </div>
@@ -811,10 +812,10 @@ function turnInterrupted(turn: { status?: string; error?: string; streaming: boo
         <AppButton size="sm" @click="chat.retryHistory()">{{ t('common.buttons.retry') }}</AppButton>
       </div>
 
-      <div v-if="delivery.sendError.value" class="chat-pane-composer shrink-0 pt-2">
+      <div v-if="!historyOnly && delivery.sendError.value" class="chat-pane-composer shrink-0 pt-2">
         <p class="chat-pane-column solo-error-text text-[12px] text-err" role="alert">{{ delivery.sendError.value }}</p>
       </div>
-      <div v-if="failedDrafts.length" class="chat-pane-composer max-h-32 shrink-0 overflow-y-auto pt-2">
+      <div v-if="!historyOnly && failedDrafts.length" class="chat-pane-composer max-h-32 shrink-0 overflow-y-auto pt-2">
         <div class="chat-pane-column space-y-2">
           <div v-for="failure in failedDrafts" :key="failure.id" class="flex min-w-0 items-center gap-2" data-testid="solo-send-failure">
             <div class="min-w-0 flex-1">
@@ -864,11 +865,12 @@ function turnInterrupted(turn: { status?: string; error?: string; streaming: boo
       </div>
 
       <!-- composer / closed bar -->
-      <div v-if="closed" class="chat-pane-composer py-3" data-testid="solo-closed-bar">
+      <div v-if="closed || historyOnly" class="chat-pane-composer py-3" data-testid="solo-closed-bar">
+        <p v-if="actionError" class="chat-pane-column solo-error-text mb-2 text-[12px] text-err" role="alert">{{ actionError }}</p>
         <div class="chat-pane-column solo-closed">
           <Icon name="lock" :size="15" class="mt-0.5 shrink-0 text-txt3" />
-          <p class="min-w-0 flex-1 text-[12.5px] leading-relaxed text-txt2">{{ t('pages.solo.closedBar.text') }}</p>
-          <AppButton v-if="!embedded" size="sm" variant="primary" icon="refresh" :loading="restarting" @click="doRestart">{{ t('pages.solo.closedBar.restart') }}</AppButton>
+          <p class="min-w-0 flex-1 text-[12.5px] leading-relaxed text-txt2">{{ t(historyOnly ? 'pages.solo.closedBar.workspaceDeleted' : 'pages.solo.closedBar.text') }}</p>
+          <AppButton v-if="!embedded && !historyOnly" size="sm" variant="primary" icon="refresh" :loading="restarting" @click="doRestart">{{ t('pages.solo.closedBar.restart') }}</AppButton>
         </div>
       </div>
       <div v-else-if="stopped" class="chat-pane-composer py-3" data-testid="solo-stopped-bar">

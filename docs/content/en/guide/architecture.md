@@ -21,14 +21,14 @@ Grasp has three layers. The **Grasp control plane** serves the interface, runs o
 
 ## Control plane {#control-plane}
 
-Folders own workspaces and per-repository preparation. Conversations hold messages and reviewable proposals. The sandbox service allocates compute per folder, then binds each chat’s coding tool, directory, credentials and MCP token.
+Folders own workspaces, checkouts and setup status for each repository. Conversations record their messages and, for a handoff, the source conversation ID. The sandbox service allocates compute per folder, then binds each chat’s coding tool, directory, credentials and MCP token.
 
 ## One Agent turn {#turn}
 
 1. Check account ownership, workspace membership and request ID.
 2. Save the message and receipt together. Process the queue in order while other conversations run independently.
 3. Deliver input over the chat connection. Check the token and grants on every MCP call.
-4. Record the reply and usage against the source conversation. A handoff only prepares its destination after review. Sending is a separate user action.
+4. Record replies and usage in each conversation. An authorized `agent_handoff` opens a separate chat and queues only the explicit task. The caller receives a queue acknowledgment without waiting for or forwarding the recipient’s reply.
 
 ## Network and connection direction {#network}
 

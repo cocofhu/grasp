@@ -7,7 +7,7 @@
 
 <h3>From a task description to a pull request ready for review.</h3>
 
-<p>A self-hosted workspace for coding Agents. Share changes, branch when needed and review handoffs before sending.</p>
+<p>A self-hosted workspace for coding Agents. Share changes, branch when needed and authorize Agents to hand off work.</p>
 
 [![Release](https://img.shields.io/github/v/release/cocofhu/grasp?style=flat-square)](https://github.com/cocofhu/grasp/releases)
 [![License](https://img.shields.io/github/license/cocofhu/grasp?style=flat-square)](LICENSE)
@@ -42,9 +42,9 @@
 | Task | Location | Result |
 | --- | --- | --- |
 | Ask another Agent to check uncommitted work | Current workspace | Both Agents see the files immediately. Concurrent edits to the same file can overwrite each other. |
-| Compare two implementations | New child workspace | Each selected repository gets its own Git worktree from the current commit by default. |
+| Compare two implementations | New child workspace | Each selected repository gets a separate Git worktree. Branches start from `main` by default and receive a unique name. You can override both per repository. |
 
-One active sandbox serves the entire folder. Conversations manage their own model, tools, messages, cancellation and usage. Child workspaces may have children of their own. Merging keeps branches and worktrees. See [Multi-repository workspaces](docs/content/en/guide/workspaces.md).
+One active sandbox serves the entire folder. Conversations manage their own model, tools, messages, cancellation and usage. Child workspaces can be nested. Projects can use setup scripts and `.worktreeinclude`. Review and merge repositories individually. Merging keeps branches and worktrees. You can hide, show or delete a workspace manually. See [Multi-repository workspaces](docs/content/en/guide/workspaces.md).
 
 ## Quick start
 
@@ -80,7 +80,7 @@ The sandbox runtime image is pulled when the first sandbox is created, or ahead 
 
 ## Handoff
 
-Use the conversation’s overflow menu to hand off to another Agent. Select the Agent and location, confirm preparation, then review the new conversation’s draft. The receiving Agent starts only when you press Send. The source conversation remains available. Agents can propose these actions through one MCP service with independent `workspace_create` and `agent_handoff` grants. No transcript, terminal output or attachments are added automatically.
+A conversation you start manually opens blank. Agents have two independent MCP grants. `workspace_create` prepares a workspace. `agent_handoff` starts the receiving Agent with a short, explicit task description. Creating a workspace during a handoff requires both grants. Open the notification to view the conversation or stop the task. The source conversation stays available without waiting. Transcripts, terminal output, attachments and results are never forwarded automatically.
 
 ## Features
 

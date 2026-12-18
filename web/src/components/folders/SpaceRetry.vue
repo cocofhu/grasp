@@ -27,7 +27,7 @@ watch(
   },
   { immediate: true },
 )
-async function retry() {
+async function retry(exclude?: string) {
   if (busy.value) return
   busy.value = true
   emit('busy', true)
@@ -35,11 +35,14 @@ async function retry() {
   try {
     const next = await api.retrySpace(
       space,
-      failed.value.map(({ projectId }) => ({
-        projectId,
-        branch: branches.value[projectId]?.trim(),
-        baseRef: bases.value[projectId]?.trim(),
-      })),
+      exclude
+        ? undefined
+        : failed.value.map(({ projectId, branch, baseRef }) => ({
+            projectId,
+            ...(branches.value[projectId]?.trim() !== branch && { branch: branches.value[projectId]?.trim() }),
+            ...(bases.value[projectId]?.trim() !== (baseRef || '') && { baseRef: bases.value[projectId]?.trim() }),
+          })),
+      exclude ? [exclude] : undefined,
     )
     save(next)
     if (next.ready) emit('ready', next)
@@ -54,28 +57,40 @@ async function retry() {
 
 <template>
   <section class="space-y-3 text-[13px]" data-testid="space-retry">
-    <p class="text-warn" role="status">{{ t('folders.retryNotice') }}</p>
-    <div v-for="repo in space.repos" :key="repo.projectId" class="space-y-2 rounded-lg border border-line p-3">
+    <p class="text-warn" role="status">
+      {{ t(!failed.length ? 'folders.notReady' : space.ready ? 'folders.optionalNotice' : 'folders.retryNotice') }}
+    </p>
+    <div v-for="repo in failed" :key="repo.projectId" class="space-y-2 rounded-lg border border-line p-3">
       <div class="flex items-center gap-2">
-        <Icon :name="repo.ready ? 'check' : 'alert'" :size="15" :class="repo.ready ? 'text-ok' : 'text-warn'" />
+        <Icon name="alert" :size="15" class="text-warn" />
         <strong class="truncate">{{ repo.name }}</strong>
-        <code v-if="repo.ready" class="truncate text-xs text-txt3">{{ repo.branch }}</code>
+        <span v-if="repo.required === false" class="text-xs text-txt3">{{ t('folders.optional') }}</span>
       </div>
-      <template v-if="!repo.ready">
-        <p class="text-xs text-err">
-          {{ t(te('folders.' + repo.error) ? 'folders.' + repo.error : 'folders.gitFailed') }}
-        </p>
-        <div class="grid gap-2 text-xs sm:grid-cols-2">
-          <label class="grid gap-1"
-            >{{ t('folders.base') }}<input v-model="bases[repo.projectId]" class="input min-w-0 !text-xs"
-          /></label>
-          <label class="grid gap-1"
-            >{{ t('folders.branch') }}<input v-model="branches[repo.projectId]" class="input min-w-0 !text-xs"
-          /></label>
-        </div>
-      </template>
+
+      <p class="text-xs text-err">
+        {{ t(te('folders.' + repo.error) ? 'folders.' + repo.error : 'folders.gitFailed') }}
+      </p>
+      <div class="grid gap-2 text-xs sm:grid-cols-2">
+        <label class="grid gap-1"
+          >{{ t('folders.base') }}<input v-model="bases[repo.projectId]" class="input min-w-0 !text-xs"
+        /></label>
+        <label class="grid gap-1"
+          >{{ t('folders.branch') }}<input v-model="branches[repo.projectId]" class="input min-w-0 !text-xs"
+        /></label>
+      </div>
+      <AppButton
+        v-if="space.repos.length > 1"
+        variant="ghost"
+        size="sm"
+        :disabled="busy"
+        :data-testid="'exclude-' + repo.projectId"
+        @click="retry(repo.projectId)"
+        >{{ t('folders.exclude') }}</AppButton
+      >
     </div>
     <p v-if="error" role="alert" class="text-err">{{ error }}</p>
-    <AppButton size="sm" icon="refresh" :loading="busy" @click="retry">{{ t('folders.retry') }}</AppButton>
+    <AppButton size="sm" icon="refresh" :loading="busy" data-testid="retry-checkouts" @click="retry()">{{
+      t(failed.length ? 'folders.retry' : 'common.buttons.retry')
+    }}</AppButton>
   </section>
 </template>

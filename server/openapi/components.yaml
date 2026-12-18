@@ -1608,6 +1608,7 @@ schemas:
       spaceId: {type: string}
       workDir: {type: string}
       sourceSessionId: {type: string}
+      workspaceDeleted: {type: boolean}
       id:
         type: string
       userId:
@@ -1975,6 +1976,7 @@ schemas:
       spaceId: {type: string}
       workDir: {type: string}
       sourceSessionId: {type: string}
+      workspaceDeleted: {type: boolean}
       id: {type: string}
       userId: {type: string}
       title: {type: string}
@@ -3882,6 +3884,7 @@ schemas:
       name: {type: string}
       personal: {type: boolean}
       defaultSpaceId: {type: string, format: uuid}
+      setupScripts: {type: object, additionalProperties: {type: string}}
       spaces:
         type: array
         items: {$ref: '#/components/schemas/TaskSpace'}
@@ -3909,9 +3912,11 @@ schemas:
       folderId: {type: string, format: uuid}
       parentId: {type: string, format: uuid}
       name: {type: string}
+      hidden: {type: boolean}
+      removalPending: {type: boolean}
       ready:
         type: boolean
-        description: False until every selected checkout is available. Do not dispatch tasks to a partial workspace.
+        description: All required checkouts are ready and at least one checkout succeeded, or the workspace is intentionally empty.
       repos:
         type: array
         items: {$ref: '#/components/schemas/SpaceRepository'}
@@ -3925,10 +3930,13 @@ schemas:
       branch: {type: string}
       baseRef: {type: string}
       baseSha: {type: string}
+      required: {type: boolean, description: Defaults to true.}
+      autoBranch: {type: boolean}
+      setup: {$ref: '#/components/schemas/WorktreeSetup'}
       ready: {type: boolean}
       error:
         type: string
-        enum: [branchConflict, invalidBranch, missingBase, unsafeDirectory, cloneFailed, unavailable, gitFailed]
+        enum: [branchConflict, invalidBranch, ambiguousBase, missingBase, unsafeDirectory, cloneFailed, unavailable, gitFailed]
       skippedChanges: {type: boolean}
       skippedFiles:
         type: array
@@ -3940,8 +3948,9 @@ schemas:
     required: [projectId]
     properties:
       projectId: {type: string}
+      required: {type: boolean, description: Defaults to true.}
       branch: {type: string, description: Overrides the common new branch name.}
-      baseRef: {type: string, description: "A branch, tag or commit."}
+      baseRef: {type: string, description: "A branch, tag or commit. Defaults to main or the configured project default."}
   TaskSpaceInput:
     type: object
     additionalProperties: false
@@ -3950,7 +3959,7 @@ schemas:
       requestId: {type: string, format: uuid}
       parentId: {type: string, description: Defaults to the folder's default workspace.}
       name: {type: string, minLength: 1, maxLength: 160}
-      branch: {type: string, description: New branch name for repositories without per-project overrides.}
+      branch: {type: string, description: New branch name for repositories without overrides. Omit to generate a unique branch from the workspace name.}
       repos:
         type: array
         description: Omit to inherit the parent's repositories. An explicit empty list prepares an empty directory.
@@ -3959,10 +3968,21 @@ schemas:
     type: object
     additionalProperties: false
     properties:
+      exclude:
+        type: array
+        description: Remove failed repository IDs from the workspace.
+        items: {type: string}
       repos:
         type: array
         description: Optional corrections for failed members. Successful checkouts are never recreated.
-        items: {$ref: '#/components/schemas/SpaceRepositoryInput'}
+        items:
+          type: object
+          additionalProperties: false
+          required: [projectId]
+          properties:
+            projectId: {type: string}
+            baseRef: {type: string}
+            branch: {type: string}
   SpaceReviewInput:
     type: object
     additionalProperties: false
@@ -3970,9 +3990,10 @@ schemas:
     properties:
       projectId: {type: string}
       targetId: {type: string, format: uuid, description: Target workspace in the same folder.}
+      summaryOnly: {type: boolean, description: Check merge readiness without computing the diff.}
   SpaceReview:
     type: object
-    required: [projectId, targetId, headSha, targetSha, branch, targetBranch, diff, dirty, targetDirty, truncated]
+    required: [projectId, targetId, headSha, targetSha, branch, targetBranch, diff, dirty, targetDirty, conflict, mergeable, truncated]
     properties:
       projectId: {type: string}
       targetId: {type: string, format: uuid}
@@ -3983,6 +4004,9 @@ schemas:
       diff: {type: string, description: Committed changes since the merge base.}
       dirty: {type: boolean}
       targetDirty: {type: boolean}
+      summaryOnly: {type: boolean}
+      conflict: {type: boolean}
+      mergeable: {type: boolean}
       truncated: {type: boolean}
   SpaceMergeInput:
     type: object
@@ -4008,35 +4032,57 @@ schemas:
     properties:
       state: {type: string, enum: [accepted, absent, unknown]}
       userMsgId: {type: string}
-  ProposalEdits:
+  WorktreeSetup:
     type: object
+    required: [state, startedAt]
     properties:
-      agentName: {type: string}
-      prompt: {type: string}
-      spaceId: {type: string}
-      workspace: {$ref: '#/components/schemas/TaskSpaceInput'}
-      initialModelId: {type: string}
-      initialConfigurationId: {type: string}
-      reasoningEffort: {type: string}
-      serviceTier: {type: string}
-  ProposalInput:
-    allOf:
-      - {$ref: '#/components/schemas/ProposalEdits'}
-      - type: object
-        properties:
-          kind: {type: string, enum: [workspace_create, agent_handoff]}
-          requestId: {type: string}
-          workspaceProposalId: {type: string}
-  SessionProposal:
-    allOf:
-      - {$ref: '#/components/schemas/ProposalInput'}
-      - type: object
-        required: [id, sessionId, state, fromAgent, claimed, createdAt]
-        properties:
-          id: {type: string}
-          sessionId: {type: string}
-          state: {type: string, enum: [pending, accepted, cancelled, expired]}
-          fromAgent: {type: boolean}
-          claimed: {type: boolean}
-          targetSessionId: {type: string}
-          createdAt: {type: string, format: date-time}
+      state: {type: string, enum: [queued, running, succeeded, failed]}
+      startedAt: {type: string, format: date-time}
+      log: {type: string}
+      copied: {type: integer}
+  FolderSetupInput:
+    type: object
+    additionalProperties: false
+    required: [projectId, script]
+    properties:
+      projectId: {type: string}
+      script: {type: string, maxLength: 8192, description: Bash command for future worktrees. An empty string clears it.}
+  WorktreeSetupInput:
+    type: object
+    additionalProperties: false
+    required: [projectId]
+    properties:
+      projectId: {type: string}
+  SpaceVisibilityInput:
+    type: object
+    additionalProperties: false
+    required: [hidden]
+    properties:
+      hidden: {type: boolean}
+  SpaceDeleteInput:
+    type: object
+    additionalProperties: false
+    properties:
+      expectedSessionIds:
+        type: array
+        description: For permanent deletion, reject a change in the previewed chat IDs.
+        items: {type: string}
+      expectedSpaceIds:
+        type: array
+        description: Reject removal if the previewed set of workspaces changed.
+        items: {type: string, format: uuid}
+      deleteChildren: {type: boolean, description: Remove all descendants. By default direct children move to the folder root.}
+      deleteSessions: {type: boolean, description: Delete chats of removed workspaces. By default retain read-only history.}
+  SpaceRemovalPreview:
+    type: object
+    required: [sessions]
+    properties:
+      sessions:
+        type: array
+        items:
+          type: object
+          required: [id, spaceId, title]
+          properties:
+            id: {type: string}
+            spaceId: {type: string}
+            title: {type: string}

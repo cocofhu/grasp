@@ -39,7 +39,7 @@ Keep only ordinary values in the agent environment. Manage API keys, Git tokens 
 After adding `grasp-tool`, select only the tools the agent needs. An empty grant list gives no platform tools.
 
 - An artifact reviewer might use `list_artifacts` and `read_artifact`. To send a saved artifact, also grant `send_artifact`.
-- Grant `agent_handoff` to let an agent suggest a handoff. Grant `workspace_create` separately if it should also propose independent worktrees. Users review and confirm proposals in chat.
+- Grant [`agent_handoff`](/en/help/grasp-tool/#handoff) to let an agent start another agent in the current or an existing workspace without further confirmation. Grant `workspace_create` separately to prepare child workspaces. Creating a workspace and dispatching a task in one call requires both grants.
 - Review other MCP servers and coding tool permissions too. A shell in the shared sandbox can still read and write files. Platform tool grants do not isolate the filesystem.
 
 ## Import and export {#import-export}

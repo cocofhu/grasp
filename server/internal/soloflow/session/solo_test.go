@@ -139,7 +139,7 @@ func newSoloFixtureWithManager(t *testing.T, acpPort, maxSolo int, makeManager f
 	folderSvc := folders.New(db, projects, sbx.AcquireFolder, sbx.GitCredentialResolver())
 	sbx.SetFolderValidator(folderSvc.Validate)
 	solo.SetFolders(folderSvc, sbx)
-	host.SetProposalTool(solo.ProposeTool)
+	host.SetWorkspaceTool(solo.WorkspaceTool)
 	plugintest.UseReferences(t, db, solo)
 	return solo, sbx, fg, db, host
 }

@@ -144,8 +144,9 @@ func newHarness(t *testing.T) *harness {
 	folderSvc := folders.New(db, onboardingProjects, sbx.AcquireFolder, sbx.GitCredentialResolver())
 	sbx.SetFolderValidator(folderSvc.Validate)
 	soloSvc := solosession.NewSoloService(db, sbx, skills, onboardingProjects)
+	folderSvc.SetWorkspaceSessions(soloSvc)
 	soloSvc.SetFolders(folderSvc, sbx)
-	host.SetProposalTool(soloSvc.ProposeTool)
+	host.SetWorkspaceTool(soloSvc.WorkspaceTool)
 	h := &handlers.Handlers{Ping: func(ctx context.Context) error {
 		sqlDB, err := db.DB()
 		if err != nil {

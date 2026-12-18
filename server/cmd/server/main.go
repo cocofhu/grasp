@@ -361,8 +361,9 @@ func main() {
 	folderSvc := folders.New(db, projectSvc, sbxSvc.AcquireFolder, sbxSvc.GitCredentialResolver())
 	sbxSvc.SetFolderValidator(folderSvc.Validate)
 	soloSvc := solosession.NewSoloService(db, sbxSvc, agentSvc, projectSvc)
+	folderSvc.SetWorkspaceSessions(soloSvc)
 	soloSvc.SetFolders(folderSvc, sbxSvc)
-	host.SetProposalTool(soloSvc.ProposeTool)
+	host.SetWorkspaceTool(soloSvc.WorkspaceTool)
 
 	// Feature plugins load once the services behind their core capabilities
 	// exist. Bind turn capture before restoring the session queues.

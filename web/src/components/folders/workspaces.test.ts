@@ -6,14 +6,11 @@ import { loadAppMessages } from '@/test/appMessages'
 import { vHoverInk } from '@/lib/shared/hoverInkDirective'
 import { i18n } from '@/lib/shared/i18n'
 import { api } from '@/lib/api/api'
-import type { Folder, MergeReview, Proposal, Space } from '@/lib/api/clients/foldersClient'
+import type { Folder, Space } from '@/lib/api/clients/foldersClient'
 import type { SoloSession } from '@/lib/api/apiTypes'
-import { drafts, discardDrafts } from '@/lib/solo/sessionDrafts'
 import { resetFolders, useFolders } from '@/lib/solo/useFolders'
 import FolderManager from './FolderManager.vue'
 import RepoReview from './RepoReview.vue'
-import HandoffDialog from './HandoffDialog.vue'
-import ConversationActions from './ConversationActions.vue'
 
 const router = createRouter({
   history: createMemoryHistory(),
@@ -57,34 +54,22 @@ const session = {
   folderId: folder.id,
   status: 'running',
 } as SoloSession
-const proposal: Proposal = {
-  id: 'proposal',
-  sessionId: 'source',
-  kind: 'agent_handoff',
-  state: 'pending',
-  agentName: 'Tester',
-  spaceId: child.id,
-  prompt: 'Review cart',
-  createdAt: '',
-}
-const accepted: Proposal = { ...proposal, state: 'accepted', targetSessionId: 'target' }
 const tree = useFolders()
-const source = { session, canSummarize: true, turns: [], requestSummary: vi.fn(async () => true) }
-function dialog(row?: Proposal) {
-  return mount(HandoffDialog, {
-    props: { ...source, proposal: row, folder: tree.folders.value[0]!, current: child },
-    global,
-  })
-}
-
 beforeAll(() => loadAppMessages())
 beforeEach(async () => {
   await router.push('/solo/source')
   resetFolders()
-  discardDrafts()
   tree.save(structuredClone(folder))
   vi.spyOn(api, 'listFolders').mockResolvedValue({ folders: [structuredClone(folder)] })
   vi.spyOn(api, 'listSoloSessions').mockResolvedValue({ sessions: [session], maxSandboxes: 4, usedSandboxes: 1 })
+  vi.spyOn(api, 'reviewSpace').mockRejectedValue(new Error('unavailable'))
+  vi.spyOn(api, 'previewSpaceRemoval').mockResolvedValue({
+    sessions: [
+      { id: 'source', spaceId: child.id, title: 'Cart logic' },
+      { id: 'sibling', spaceId: root.id, title: 'Unaffected' },
+      { id: 'old-chat', spaceId: 'deep', title: 'Older than sidebar' },
+    ],
+  })
   vi.spyOn(api, 'listAgents').mockResolvedValue([
     { name: 'Owner' },
     { name: 'Tester', capabilities: { tools: ['read_artifact'] } },
@@ -95,12 +80,9 @@ beforeEach(async () => {
   vi.spyOn(api, 'listCredentials').mockResolvedValue({ items: [] })
   vi.spyOn(api, 'createSoloSession').mockRejectedValue(new Error('unexpected create'))
   vi.spyOn(api, 'sendSoloTurn').mockRejectedValue(new Error('unexpected send'))
-  vi.spyOn(api, 'proposeHandoff').mockResolvedValue(proposal)
-  vi.spyOn(api, 'confirmProposal').mockResolvedValue(accepted)
 })
 afterEach(() => {
   vi.restoreAllMocks()
-  source.requestSummary.mockClear()
 })
 
 describe('child workspaces', () => {
@@ -115,7 +97,7 @@ describe('child workspaces', () => {
     expect(checkboxes.map((row) => row.element.checked)).toEqual([true, true, false])
     await checkboxes[2]!.setValue(true)
     await checkboxes[2]!.setValue(false)
-    expect(w.get('[data-testid="workspace-create"]').attributes('disabled')).toBeDefined()
+    expect(w.get('[data-testid="workspace-create"]').attributes('disabled')).toBeUndefined()
     await w.get('[data-testid="workspace-branch"]').setValue('fix')
     const inputs = w.findAll('input:not([type=checkbox]):not([data-testid])')
     await inputs[0]!.setValue('stable')
@@ -136,9 +118,9 @@ describe('child workspaces', () => {
     expect(panel.text()).toContain(t('branchConflict'))
     expect(panel.findAll('input')).toHaveLength(2)
     await panel.findAll('input')[1]!.setValue('fix-web')
-    await panel.get('button').trigger('click')
+    await panel.get('[data-testid=retry-checkouts]').trigger('click')
     await flushPromises()
-    expect(retry).toHaveBeenCalledWith(partial, [{ projectId: 'web', branch: 'fix-web', baseRef: '' }])
+    expect(retry).toHaveBeenCalledWith(partial, [{ projectId: 'web', branch: 'fix-web' }], undefined)
     expect(w.find('[data-testid="space-retry"]').exists()).toBe(false)
     expect(api.createSoloSession).not.toHaveBeenCalled()
     expect(w.findAllComponents(RepoReview)).toHaveLength(2)
@@ -159,9 +141,9 @@ describe('child workspaces', () => {
     const base = panel.get<HTMLInputElement>('input')
     expect(base.element.value).toBe('main')
     await base.setValue('')
-    await panel.get('button').trigger('click')
+    await panel.get('[data-testid=retry-checkouts]').trigger('click')
     await flushPromises()
-    expect(retry).toHaveBeenCalledWith(space, [{ projectId: 'web', baseRef: '', branch: 'cart' }])
+    expect(retry).toHaveBeenCalledWith(space, [{ projectId: 'web', baseRef: '' }], undefined)
     w.unmount()
   })
 
@@ -176,128 +158,122 @@ describe('child workspaces', () => {
     w.unmount()
   })
 
-  it('binds merge confirmation to a clean, complete per-repository review', async () => {
-    const review: MergeReview = {
-      projectId: 'api',
-      targetId: 'root',
-      branch: 'cart',
-      targetBranch: 'main',
-      dirty: false,
-      targetDirty: false,
-      headSha: 'a1',
-      targetSha: 'b2',
-      diff: '+ok',
-      truncated: false,
-    }
-    vi.spyOn(api, 'reviewSpace')
-      .mockResolvedValueOnce({ ...review, dirty: true })
-      .mockResolvedValue(review)
-    const merge = vi.spyOn(api, 'mergeSpace').mockResolvedValue({ merged: false, conflict: true, sha: '' })
-    const w = mount(RepoReview, {
-      global,
-      props: { folder, space: child, repo: { ...child.repos[0]!, skippedChanges: true, skippedFiles: ['local.txt'] } },
+  it('omits branch and start reference so nested workspaces use the project defaults', async () => {
+    const create = vi.spyOn(api, 'createSpace').mockResolvedValue(child)
+    tree.manager.value = { kind: 'child', folderId: folder.id, spaceId: child.id }
+    const w = mount(FolderManager, { global })
+    await flushPromises()
+    await w.get('[data-testid=workspace-name]').setValue('Test cart')
+    await w.get('[data-testid=workspace-create]').trigger('click')
+    await flushPromises()
+    expect(create).toHaveBeenCalledWith('f', {
+      parentId: 'child',
+      name: 'Test cart',
+      requestId: expect.any(String),
+      repos: [{ projectId: 'api' }, { projectId: 'web' }],
     })
-    expect(w.text()).toContain('local.txt')
-    await w.get('button').trigger('click')
-    await flushPromises()
-    expect(w.text()).toContain(t('mergeBlocked'))
-    expect(w.findAll('button')).toHaveLength(1)
-    await w.get('button').trigger('click')
-    await flushPromises()
-    expect(w.get('pre').text()).toBe('+ok')
-    expect(merge).not.toHaveBeenCalled()
-    await w.findAll('button')[1]!.trigger('click')
-    await flushPromises()
-    expect(merge).toHaveBeenCalledWith(child, review)
-    expect(w.get('[role=alert]').text()).toBe(t('conflict'))
-    expect(w.find('pre').exists()).toBe(false)
     w.unmount()
   })
-})
 
-describe('handoff confirmation', () => {
-  it.each(['child', 'root'])('uses an existing location %s and prepares an editable draft only', async (spaceId) => {
-    const w = dialog()
+  it('keeps an optional failure visible, lets the user chat and excludes it without another checkout', async () => {
+    const space = structuredClone(partial)
+    space.repos[1]!.required = false
+    space.ready = true
+    tree.save(space)
+    tree.manager.value = { kind: 'inspect', folderId: folder.id, spaceId: space.id }
+    const retry = vi.spyOn(api, 'retrySpace').mockResolvedValue({ ...space, repos: [space.repos[0]!] })
+    const w = mount(FolderManager, { global })
     await flushPromises()
-    const notes = w.get<HTMLTextAreaElement>('#handoff-notes')
-    expect(notes.element.value).toBe('')
-    expect(w.text()).toContain('read_artifact')
-    await w.get('[data-testid="handoff-target"]').setValue(spaceId)
-    await notes.setValue('Review cart')
-    await w.get('[data-testid="handoff-confirm"]').trigger('click')
+    expect(w.get('[data-testid=space-retry]').text()).toContain(t('optionalNotice'))
+    expect(w.findAll('button').find((button) => button.text() === t('chat'))?.element.disabled).toBe(false)
+    await w.get('[data-testid=exclude-web]').trigger('click')
     await flushPromises()
-    expect(api.proposeHandoff).toHaveBeenCalledWith(
-      'source',
-      expect.objectContaining({ requestId: expect.any(String), spaceId, prompt: 'Review cart', agentName: 'Tester' }),
-    )
-    expect(api.confirmProposal).toHaveBeenCalledWith(proposal, { agentName: 'Tester', spaceId, prompt: 'Review cart' })
-    expect(api.sendSoloTurn).not.toHaveBeenCalled()
-    expect(source.requestSummary).not.toHaveBeenCalled()
-    expect(router.currentRoute.value.path).toBe('/solo/target')
-    expect(drafts.get('target')).toEqual({ text: 'Review cart', tokens: [], images: [], picks: [] })
+    expect(retry).toHaveBeenCalledWith(space, undefined, ['web'])
+    expect(w.find('[data-testid=space-retry]').exists()).toBe(false)
+    expect(w.findAllComponents(RepoReview)).toHaveLength(1)
     w.unmount()
   })
-  it('keeps prepared files and resumes an interrupted composite confirmation', async () => {
-    const row = {
-      ...proposal,
-      spaceId: undefined,
-      workspace: { parentId: 'child', name: 'Fix', branch: 'cart' },
-      fromAgent: true,
+
+  it('saves commands per project, renders logs as text and retries a failed setup independently', async () => {
+    const space = structuredClone(child)
+    space.repos[0]!.setup = { state: 'failed', startedAt: '2026-12-18T00:00:00Z', log: '<em>error</em>' }
+    tree.save(space)
+    tree.manager.value = { kind: 'inspect', folderId: folder.id, spaceId: space.id }
+    const configure = vi.spyOn(api, 'configureSetup').mockResolvedValue({
+      ...folder,
+      spaces: [root, space],
+      setupScripts: { api: 'npm ci' },
+    })
+    const retry = vi.spyOn(api, 'retrySetup').mockResolvedValue(child)
+    const w = mount(FolderManager, { global })
+    await flushPromises()
+    expect(w.get('pre').text()).toBe('<em>error</em>')
+    expect(w.find('em').exists()).toBe(false)
+    await w.get('textarea').setValue('npm ci')
+    expect(w.get('[data-testid=retry-setup]').attributes('disabled')).toBeDefined()
+    await w.get('[data-testid=save-setup]').trigger('click')
+    await flushPromises()
+    expect(configure).toHaveBeenCalledWith('f', { projectId: 'api', script: 'npm ci' })
+    await w.get('[data-testid=retry-setup]').trigger('click')
+    await flushPromises()
+    expect(retry).toHaveBeenCalledWith(space, 'api')
+    expect(w.find('[data-testid=retry-setup]').exists()).toBe(false)
+    expect(api.sendSoloTurn).not.toHaveBeenCalled()
+    w.unmount()
+  })
+
+  it.each([false, true])('previews exactly the workspaces to remove, cascade = %s', async (cascade) => {
+    tree.save({ ...partial, hidden: true })
+    tree.save({ ...partial, id: 'deep', name: 'Deep', parentId: partial.id })
+    tree.manager.value = { kind: 'delete', folderId: folder.id, spaceId: child.id }
+    const remove = vi.spyOn(api, 'deleteSpace').mockResolvedValue({ ...folder, spaces: [root] })
+    const w = mount(FolderManager, { global })
+    await flushPromises()
+    expect(w.get('[data-testid=delete-list]').text()).toBe('Shop / Cart')
+    expect(w.text()).toContain(t('promote'))
+    expect(w.text()).toContain(t('readOnly'))
+    expect(w.text()).toContain('Cart logic')
+    expect(w.text()).not.toContain('Older than sidebar')
+    if (cascade) {
+      await w.get('[data-testid=delete-children]').setValue(true)
+      await w.get('[data-testid=delete-sessions]').setValue(true)
+      expect(w.get('[data-testid=delete-list]').text()).toContain('Shop / Cart / Fix / Deep')
+      expect(w.text()).not.toContain(t('promote'))
+      expect(w.text()).toContain('Older than sidebar')
+      expect(w.text()).not.toContain('Unaffected')
     }
-    const pending = { ...row, spaceId: partial.id, claimed: true }
-    vi.mocked(api.listFolders).mockResolvedValue({ folders: [{ ...folder, spaces: [root, child, partial] }] })
-    vi.mocked(api.confirmProposal).mockResolvedValueOnce(pending)
-    const retry = vi.spyOn(api, 'retrySpace').mockResolvedValue({ ...partial, ready: true, repos: child.repos })
-    const w = dialog(row)
+    tree.save({ ...partial, id: 'later', name: 'Later' })
+    await w.get('[data-testid=confirm-delete-space]').trigger('click')
     await flushPromises()
-    const submit = w.get('[data-testid="handoff-confirm"]')
-    await submit.trigger('click')
-    await flushPromises()
-    await w.setProps({ folder: tree.folders.value[0] })
-    expect(w.find('[data-testid="space-retry"]').exists()).toBe(true)
-    expect(drafts.size).toBe(0)
-    expect(submit.attributes('disabled')).toBeDefined()
-    await w.get('[data-testid="space-retry"] button').trigger('click')
-    await flushPromises()
-    expect(retry).toHaveBeenCalledTimes(1)
-    await submit.trigger('click')
-    await flushPromises()
-    expect(api.confirmProposal).toHaveBeenLastCalledWith(pending, {})
-    expect(api.proposeHandoff).not.toHaveBeenCalled()
-    expect(drafts.get('target')?.text).toBe('Review cart')
-    expect(api.sendSoloTurn).not.toHaveBeenCalled()
+    expect(remove).toHaveBeenCalledWith(child, {
+      deleteChildren: cascade,
+      deleteSessions: cascade,
+      ...(cascade && { expectedSessionIds: ['source', 'old-chat'] }),
+      expectedSpaceIds: cascade ? ['child', 'partial', 'deep'] : ['child'],
+    })
+    expect(tree.manager.value).toBeUndefined()
     w.unmount()
   })
-  it('does not act on a dismissed MCP proposal, and sends no data on expiry', async () => {
-    vi.mocked(api.confirmProposal).mockResolvedValue({ ...proposal, state: 'expired' })
-    const w = dialog({ ...proposal, fromAgent: true })
+
+  it('requires a complete preview even if the sidebar already has conversations', async () => {
+    tree.manager.value = { kind: 'delete', folderId: folder.id, spaceId: child.id }
+    vi.mocked(api.previewSpaceRemoval).mockRejectedValueOnce(new Error('offline'))
+    const w = mount(FolderManager, { global })
     await flushPromises()
-    await w.get('[data-testid="handoff-confirm"]').trigger('click')
-    await flushPromises()
-    expect(w.get('[role=alert]').text()).toBe(t('inactiveProposal'))
-    expect(api.proposeHandoff).not.toHaveBeenCalled()
-    expect(api.sendSoloTurn).not.toHaveBeenCalled()
-    expect(drafts.size).toBe(0)
+    expect(w.get('[data-testid=confirm-delete-space]').attributes('disabled')).toBeDefined()
+    expect(w.find('[role=alert]').exists()).toBe(true)
     w.unmount()
   })
-  it('combines linked tool requests into one review, and cancellation has no side effects', async () => {
-    const ws: Proposal = { ...proposal, kind: 'workspace_create', id: 'ws', agentName: undefined }
-    const combined = { ...proposal, workspaceProposalId: 'ws' }
-    vi.spyOn(api, 'listProposals').mockResolvedValueOnce([ws, combined]).mockResolvedValue([])
-    vi.spyOn(api, 'cancelProposal').mockResolvedValue()
-    const w = mount(ConversationActions, { global, props: source })
+
+  it('retains the preview on local changes and does not remove the workspace from the tree', async () => {
+    tree.manager.value = { kind: 'delete', folderId: folder.id, spaceId: child.id }
+    vi.spyOn(api, 'deleteSpace').mockRejectedValue({ status: 409 })
+    const w = mount(FolderManager, { global })
     await flushPromises()
-    expect(w.get('[data-testid="proposal-review"]').text()).toContain('1')
-    await w.get('[data-testid="conversation-options-trigger"]').trigger('click')
+    await w.get('[data-testid=confirm-delete-space]').trigger('click')
     await flushPromises()
-    await w
-      .findAll('button')
-      .find((row) => row.text().includes(t('reject')))!
-      .trigger('click')
-    await flushPromises()
-    expect(api.cancelProposal).toHaveBeenCalledWith(combined)
-    expect(api.confirmProposal).not.toHaveBeenCalled()
-    expect(api.sendSoloTurn).not.toHaveBeenCalled()
+    expect(w.get('[role=alert]').text()).toContain(t('deleteBlocked'))
+    expect(tree.folders.value[0]?.spaces).toHaveLength(2)
     w.unmount()
   })
 })

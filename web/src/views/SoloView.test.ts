@@ -11,6 +11,7 @@ const store = vi.hoisted(() => {
   const now = new Date().toISOString()
   const sessions = [
     { id: 's-run', title: '进行中的会话', agentName: 'dev', status: 'stopped', busy: false, waiting: 0, createdAt: now, lastActiveAt: now },
+    { id: 'retained', title: 'Archived design notes', agentName: 'dev', status: 'closed', workspaceDeleted: true, busy: false, waiting: 0, createdAt: now, lastActiveAt: now },
     { id: 's-end', title: '已结束的会话', agentName: 'dev', status: 'closed', busy: false, waiting: 0, createdAt: now, lastActiveAt: now },
   ]
   return {
@@ -57,6 +58,16 @@ describe('SoloView', () => {
 
     await wrapper.find('[data-testid="solo-filter-all"]').trigger('click')
     expect(wrapper.find('[data-testid="solo-row-s-end"]').exists()).toBe(true)
+  })
+
+  it('finds retained read-only chats when searching from the default view', async () => {
+    const { wrapper } = await mountAt('/solo')
+    await wrapper.get('input[type="search"]').setValue('design notes')
+    const link = wrapper.get('[data-testid="solo-row-retained"]')
+    expect(link.text()).toContain(pages.pages.solo.closedBar.readOnly)
+    expect(link.attributes('href')).toBe('/solo/retained')
+    expect(wrapper.find('[data-testid="solo-row-s-run"]').exists()).toBe(false)
+    wrapper.unmount()
   })
 
   it('opens the conversation for /solo/:id', async () => {

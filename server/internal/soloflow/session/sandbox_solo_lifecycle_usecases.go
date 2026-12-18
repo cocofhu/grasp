@@ -25,7 +25,7 @@ func soloLifecycleTarget(row *models.SoloSession) soloflow.SessionTarget {
 // stopChat publishes the terminal state only after the guest acknowledged
 // release. The stopping row is the durable retry record, including its target.
 func (s *SoloService) stopChat(ctx context.Context, id, user string, status models.SoloStatus) (*SoloSessionView, error) {
-	row, err := s.Require(id, user)
+	row, err := s.requireWritable(id, user)
 	if err != nil {
 		return nil, err
 	}
@@ -50,7 +50,7 @@ func (s *SoloService) stopChat(ctx context.Context, id, user string, status mode
 			next.Status = models.SoloStatusStopping
 			next.CloseRequested = closing
 		}
-		if err := s.changeChat(row, &next); err != nil {
+		if err := s.changeChat(ctx, row, &next); err != nil {
 			return nil, err
 		}
 		row = &next
@@ -65,8 +65,8 @@ func (s *SoloService) stopChat(ctx context.Context, id, user string, status mode
 
 // changeChat treats a lost comparison as a conflict, never as a successful
 // operation on the new incarnation.
-func (s *SoloService) changeChat(row, next *models.SoloSession) error {
-	changed, err := s.TransitionChat(row, next)
+func (s *SoloService) changeChat(ctx context.Context, row, next *models.SoloSession) error {
+	changed, err := s.TransitionChat(ctx, row, next)
 	if err != nil {
 		return err
 	}
@@ -81,9 +81,6 @@ func (s *SoloService) changeChat(row, next *models.SoloSession) error {
 			return nil
 		}
 		return soloErr(http.StatusConflict, apperr.RequestConflict, "session changed during transition")
-	}
-	if next.Status == models.SoloStatusStarting {
-		s.syncStartup(next)
 	}
 	s.publishStatus(row.ID)
 	return nil
@@ -123,7 +120,7 @@ func (s *SoloService) finishStop(ctx context.Context, pending *models.SoloSessio
 		next.Status = models.SoloStatusClosed
 	}
 	next.CloseRequested = false
-	return s.changeChat(row, &next)
+	return s.changeChat(ctx, row, &next)
 }
 
 // RecoverSessions retries unfinished releases after a crash or a transient
@@ -166,7 +163,7 @@ func (s *SoloService) Restart(ctx context.Context, id, user string) (*SoloSessio
 }
 
 func (s *SoloService) reopenChat(ctx context.Context, id, user string, restart bool) (*SoloSessionView, error) {
-	row, err := s.Require(id, user)
+	row, err := s.requireWritable(id, user)
 	if err != nil {
 		return nil, err
 	}
@@ -201,15 +198,25 @@ func (s *SoloService) reopenChat(ctx context.Context, id, user string, restart b
 		next.ChatID = uuid.NewString()
 		next.Restarts++
 	}
-	if err := s.changeChat(row, &next); err != nil {
+	if err := s.publishSession(ctx, user, loc, func(txCtx context.Context) error {
+		changed, err := s.TransitionChat(txCtx, row, &next)
+		if err == nil && !changed {
+			return soloErr(http.StatusConflict, apperr.RequestConflict, "session changed during transition")
+		}
+		return err
+	}); err != nil {
 		return nil, err
 	}
+	if next.Status == models.SoloStatusStarting {
+		s.syncStartup(&next)
+	}
+	s.publishStatus(row.ID)
 	return s.Get(ctx, id, user)
 }
 
 // Wake resumes the current resident with the same recovery lock as a running turn.
 func (s *SoloService) Wake(ctx context.Context, id, user string) (*SoloSessionView, error) {
-	row, err := s.Require(id, user)
+	row, err := s.requireWritable(id, user)
 	if err != nil {
 		return nil, err
 	}

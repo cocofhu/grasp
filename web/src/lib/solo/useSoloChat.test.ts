@@ -10,6 +10,8 @@ import pages from '@/locales/zh-CN/pages.json'
 const mocks = vi.hoisted(() => {
   const listSoloMessages = vi.fn()
   return {
+    listSoloSessions: vi.fn(),
+    listFolders: vi.fn(),
     getSoloSession: vi.fn(),
     listSoloMessages,
     listSoloMessagePage: vi.fn(),
@@ -110,6 +112,84 @@ describe('useSoloChat', () => {
     mocks.listSoloMessagePage.mockImplementation(async (id: string) => ({ messages: await mocks.listSoloMessages(id), hasMore: false }))
   })
   afterEach(() => vi.unstubAllGlobals())
+
+  it('loads retained messages without a live subscription or write access', async () => {
+    mocks.getSoloSession.mockResolvedValue(session({ status: 'closed', workspaceDeleted: true }))
+    mocks.listSoloMessages.mockResolvedValue([{ id: 'm', role: 'user', content: 'History' }])
+    const { chat, app } = mountChat()
+    try {
+      await flushPromises()
+      expect(chat.turns.value.map(turn => turn.text)).toEqual(['History'])
+      expect(chat.closed.value).toBe(true)
+      expect(chat.canSend.value).toBe(false)
+      expect(await chat.send('send')).toBe(false)
+      expect(await chat.setCurrentModel('other')).toBe(false)
+      expect(await chat.wake()).toBeUndefined()
+      expect(FakeSocket.all).toHaveLength(0)
+      expect(mocks.sendSoloTurn).not.toHaveBeenCalled()
+      expect(mocks.wakeSoloSession).not.toHaveBeenCalled()
+    } finally {
+      app.unmount()
+    }
+  })
+
+  it('switches an open stopped chat to read-only after its workspace is removed', async () => {
+    const { useSoloSessions } = await import('./useSoloSessions')
+    mocks.getSoloSession.mockResolvedValue(session({ status: 'stopped' }))
+    const { chat, app } = mountChat()
+    try {
+      await flushPromises()
+      const socket = FakeSocket.all[0]!
+      socket.open()
+      await flushPromises()
+      const store = useSoloSessions()
+      store.upsert({ ...chat.session.value!, status: 'closed', workspaceDeleted: true })
+      await flushPromises()
+      expect(chat.session.value?.workspaceDeleted).toBe(true)
+      expect(chat.closed.value).toBe(true)
+      expect(socket.readyState).toBe(3)
+      expect(chat.link.value).toBe('idle')
+    } finally {
+      app.unmount()
+    }
+  })
+
+  it('refreshes workspace and target links without adding a turn to the source', async () => {
+    mocks.listSoloSessions.mockResolvedValue({ sessions: [session(), session({ id: 'child', sourceSessionId: 's1' })] })
+    mocks.listFolders.mockResolvedValue({ folders: [] })
+    const { chat, app } = mountChat()
+    await flushPromises()
+    const socket = FakeSocket.all[0]!
+    socket.open()
+    socket.emit({ type: 'session', event: 'workspace_changed' })
+    await flushPromises()
+    expect(mocks.listSoloSessions).toHaveBeenCalledTimes(1)
+    expect(mocks.listFolders).toHaveBeenCalledTimes(1)
+    expect(mocks.sendSoloTurn).not.toHaveBeenCalled()
+    expect(chat.turns.value).toEqual([])
+    app.unmount()
+  })
+
+  it('gets the new target even when an earlier checkout refresh is still loading', async () => {
+    const { useSoloSessions } = await import('./useSoloSessions')
+    mocks.listSoloSessions.mockResolvedValueOnce({ sessions: [session()] })
+      .mockResolvedValue({ sessions: [session(), session({ id: 'target', sourceSessionId: 's1' })] })
+    mocks.listFolders.mockResolvedValue({ folders: [] })
+    const { app } = mountChat()
+    try {
+      await flushPromises()
+      const socket = FakeSocket.all[0]!
+      socket.open()
+      socket.emit({ type: 'session', event: 'workspace_changed' })
+      socket.emit({ type: 'session', event: 'workspace_changed' })
+      await flushPromises()
+      expect(useSoloSessions().sessions.value.some((row) => row.id === 'target')).toBe(true)
+      expect(mocks.listSoloSessions).toHaveBeenCalledTimes(2)
+      expect(mocks.listFolders).toHaveBeenCalledTimes(2)
+    } finally {
+      app.unmount()
+    }
+  })
 
   it('recovers a missing prefix from the same finalized turn on a legacy socket', async () => {
     vi.useFakeTimers()

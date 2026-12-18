@@ -19,12 +19,12 @@
           "desc": "Start a service in the sandbox for live preview and element picking"
         },
         "workspace_create": {
-          "label": "Propose a child workspace",
-          "desc": "Prepare selected repositories and branches after confirmation. Does not start a chat or send a message."
+          "label": "Create a child workspace",
+          "desc": "Prepare the selected repositories and branches without starting a conversation or sending a message."
         },
         "agent_handoff": {
-          "label": "Propose a handoff",
-          "desc": "Suggest an editable handoff. Confirmation opens a new draft. A new workspace requires a separate grant."
+          "label": "Hand off a task",
+          "desc": "Start another agent with one short message in a new conversation. You can open it and stop the task. Creating a workspace requires a separate grant."
         },
         "read_artifact": {
           "label": "Read artifacts",

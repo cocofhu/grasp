@@ -129,7 +129,7 @@ func TestOldCloseCannotStopResumedConversation(t *testing.T) {
 	}
 	closed := *old
 	closed.ToolToken, closed.Status = "", models.SoloStatusClosed
-	if changed, err := s.TransitionChat(old, &closed); err != nil || changed {
+	if changed, err := s.TransitionChat(ctx, old, &closed); err != nil || changed {
 		t.Fatalf("old close won against new grant: %t %v", changed, err)
 	}
 	if err := s.deleteSessionRows(ctx, stopped); err == nil {
@@ -182,7 +182,7 @@ func TestCleanupCompletesWhenResidentAlreadyGone(t *testing.T) {
 	s, row := readySource(t)
 	pending := *row
 	pending.Status, pending.ToolToken, pending.CloseRequested = models.SoloStatusStopping, "", true
-	if err := s.changeChat(row, &pending); err != nil {
+	if err := s.changeChat(t.Context(), row, &pending); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.db.Delete(&models.Sandbox{}, row.SandboxID).Error; err != nil {

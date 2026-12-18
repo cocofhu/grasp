@@ -185,6 +185,7 @@
       "soloPrefs.ts",
       "useDraftDelivery.ts",
       "useFolders.ts",
+      "useHandoffNotifications.ts",
       "useReferenceComposer.ts",
       "useReferenceSearch.ts",
       "useSessionModelCatalog.ts",
@@ -212,7 +213,7 @@
     "run": 21,
     "sandbox": 3,
     "shared": 42,
-    "solo": 22,
+    "solo": 23,
     "workspace": 5
   }
 }

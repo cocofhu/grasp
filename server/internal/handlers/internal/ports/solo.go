@@ -18,20 +18,11 @@ import (
 type Solo interface {
 	SoloSessions
 	SoloResidents
-	SoloProposals
 	SoloTranscript
 	SoloTurnQueue
 	SoloPreview
 	SoloModels
 	SoloReferences
-}
-
-// SoloProposals records explicit workspace and handoff decisions.
-type SoloProposals interface {
-	ListProposals(context.Context, string, string) ([]session.Proposal, error)
-	Propose(context.Context, string, string, session.ProposalInput) (session.Proposal, error)
-	ConfirmProposal(context.Context, string, string, string, session.ProposalEdits) (session.Proposal, error)
-	CancelProposal(context.Context, string, string, string) (session.Proposal, error)
 }
 
 // SoloSessions manages owned Solo sessions and their metadata.

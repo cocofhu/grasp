@@ -39,7 +39,7 @@ vi.mock('@/lib/solo/useSessionModelCatalog', () => ({
     modelInConfiguration: () => undefined,
   }),
 }))
-vi.mock('@/lib/solo/useSoloSessions', () => ({ useSoloSessions: () => ({ upsert: vi.fn(), remove: vi.fn() }) }))
+vi.mock('@/lib/solo/useSoloSessions', () => ({ useSoloSessions: () => ({ sessions: ref([]), upsert: vi.fn(), remove: vi.fn() }) }))
 vi.mock('@/lib/solo/useSoloChat', () => ({
   useSoloChat: () => ({
     session: ref({

@@ -80,7 +80,7 @@ keywords: [模块, modules, 包, package, server/internal, engine, runtime, sand
 
 ### 编排与会话层 {#server-orchestration}
 
-文件夹与代码目录归 `folders` 管理。`sandboxops` 按文件夹分配运行环境并按会话绑定聊天进程。`solo` 保存会话和交接提议，`soloflow` 负责确认和执行，`chatsession` 维护消息队列与回执。`mcp` 按会话检查工具授权。
+文件夹与仓库的签出、初始化、合并及移除归 `folders` 管理。`sandboxops` 按文件夹分配运行环境并按会话绑定聊天进程。`solo` 保存会话与来源编号，`soloflow` 负责创建会话和派发交接任务，`chatsession` 维护消息队列与回执。`mcp` 按会话检查工具授权。
 
 
 | 包 | 职责 |

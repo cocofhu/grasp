@@ -12,7 +12,9 @@ import (
 )
 
 //go:embed worktree.py
-var worktreeScript string
+var worktreeCoreScript string
+
+var worktreeScript = worktreeSetupScript + "\n" + worktreeRemovalScript + "\n" + worktreeCoreScript
 
 // Worktree identifies a trusted checkout under the sandbox workspace. The
 // empty space ID designates the base clone, never a synthetic worktree.
@@ -29,6 +31,7 @@ type CheckoutInput struct {
 	From          *Worktree `json:"from"`
 	AllowClone    bool      `json:"allowClone"`
 	BaseRef       string    `json:"ref"`
+	AutoBranch    bool      `json:"autoBranch"`
 	NewRepo       bool      `json:"newRepo"`
 	DefaultBranch string    `json:"defaultBranch"`
 	CommitName    string    `json:"commitName"`
@@ -37,14 +40,16 @@ type CheckoutInput struct {
 
 type CheckoutResult struct {
 	BaseSHA   string   `json:"base"`
+	Branch    string   `json:"branch"`
 	Skipped   []string `json:"skipped"`
 	Truncated bool     `json:"truncated"`
 	Error     string   `json:"error"`
 }
 
 type WorktreePair struct {
-	Source Worktree `json:"source"`
-	Target Worktree `json:"target"`
+	Source      Worktree `json:"source"`
+	Target      Worktree `json:"target"`
+	SummaryOnly bool     `json:"summaryOnly,omitempty"`
 }
 
 type WorktreeReview struct {
@@ -54,6 +59,8 @@ type WorktreeReview struct {
 	TargetBranch string `json:"targetBranch"`
 	Dirty        bool   `json:"dirty"`
 	TargetDirty  bool   `json:"targetDirty"`
+	Conflict     bool   `json:"conflict"`
+	Mergeable    bool   `json:"mergeable"`
 	Truncated    bool   `json:"truncated"`
 	Diff         string `json:"diff"`
 }
@@ -106,6 +113,19 @@ func (s *Sandbox) worktreeCommand(ctx context.Context, op string, data, dest any
 func (s *Sandbox) PrepareWorktree(ctx context.Context, in CheckoutInput) (CheckoutResult, error) {
 	var out CheckoutResult
 	err := s.worktreeCommand(ctx, "prepare", in, &out)
+	if err != nil && in.RepoDir != "" && ctx.Err() == nil {
+		if recovered, checkErr := s.CheckoutReceipt(ctx, in); checkErr == nil && recovered.BaseSHA != "" {
+			return recovered, nil
+		}
+	}
+	return out, err
+}
+
+// CheckoutReceipt returns an empty result only for a missing directory. An
+// existing checkout must prove its recorded identity even after a lost reply.
+func (s *Sandbox) CheckoutReceipt(ctx context.Context, in CheckoutInput) (CheckoutResult, error) {
+	var out CheckoutResult
+	err := s.worktreeCommand(ctx, "checkoutReceipt", in, &out)
 	return out, err
 }
 

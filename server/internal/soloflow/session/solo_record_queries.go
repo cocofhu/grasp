@@ -7,6 +7,8 @@ import (
 
 	"github.com/cocofhu/grasp/internal/artifact"
 	"github.com/cocofhu/grasp/internal/chatsession"
+	"github.com/cocofhu/grasp/internal/database"
+	folderapi "github.com/cocofhu/grasp/internal/folders/api"
 	"github.com/cocofhu/grasp/internal/models"
 	sandboxmodule "github.com/cocofhu/grasp/internal/sandbox"
 	"github.com/cocofhu/grasp/internal/solo"
@@ -22,6 +24,18 @@ type soloRows struct {
 
 func newSoloRows(db *gorm.DB) soloRows {
 	return soloRows{db: db, Records: solo.NewRecords(db), residentRecords: sandboxmodule.NewRecords(db)}
+}
+
+// publishSession serializes session changes with workspace deletion. The
+// callback only writes records. Sandbox preparation and workers run outside.
+func (s *SoloService) publishSession(ctx context.Context, user string, loc folderapi.Location, publish func(context.Context) error) error {
+	return database.NewHandle(s.db).For(ctx).WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		txCtx := database.WithTx(ctx, tx)
+		if err := s.folders.LockSession(txCtx, user, loc); err != nil {
+			return err
+		}
+		return publish(txCtx)
+	})
 }
 
 func (s *soloRows) deleteSessionRows(ctx context.Context, row *models.SoloSession) error {

@@ -149,7 +149,7 @@ defineExpose({
       :toolbar="toolbar"
       :scope-key="scopeKey"
       :panel-enabled="!chatOnly"
-      :show-toolbar="!chatOnly"
+      :show-toolbar="!chatOnly || !!$slots.actions"
       class="min-h-0 min-w-0 flex-1"
     >
       <div class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden" data-testid="review-shell-sidebar" @click="onSidebarClick">

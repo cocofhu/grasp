@@ -10,12 +10,12 @@ import (
 	"github.com/cocofhu/grasp/internal/mcp/toolreg/provider/history"
 	"github.com/cocofhu/grasp/internal/mcp/toolreg/provider/interaction"
 	"github.com/cocofhu/grasp/internal/mcp/toolreg/provider/preview"
-	"github.com/cocofhu/grasp/internal/mcp/toolreg/provider/proposal"
+	"github.com/cocofhu/grasp/internal/mcp/toolreg/provider/workspace"
 )
 
 func newToolRegistry(host *Host) *toolapi.Registry {
 	registry := &toolapi.Registry{}
-	registry.Register(toolapi.Proposals, proposal.Tools(host.proposalHandler(agentcapabilities.ToolWorkspaceCreate), host.proposalHandler(agentcapabilities.ToolAgentHandoff)))
+	registry.Register(toolapi.Workspaces, workspace.Tools(host.workspaceHandler(agentcapabilities.ToolWorkspaceCreate), host.workspaceHandler(agentcapabilities.ToolAgentHandoff)))
 	registry.Register(toolapi.Artifacts, artifact.Tools(artifact.Actions{
 		WriteArtifact:       bindTool(host.toolWriteArtifact),
 		ReadArtifact:        bindTool(host.toolReadArtifact),

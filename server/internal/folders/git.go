@@ -36,6 +36,10 @@ func (s *Service) Validate(ctx context.Context, user, folderID string, sb *sandb
 	}
 	var checks []sandboxgw.Worktree
 	for _, sp := range spaces {
+		// An interrupted removal can have already removed some members.
+		if sp.RemovalID != "" {
+			continue
+		}
 		if len(sp.Repos) == 0 && sp.Ready && sp.ID != f.DefaultSpaceID {
 			checks = append(checks, sandboxgw.Worktree{SpaceID: sp.ID})
 		}
@@ -103,17 +107,18 @@ func (s *Service) Review(ctx context.Context, user, folderID, spaceID string, in
 		return api.Review{}, err
 	}
 	defer release()
+	pair.SummaryOnly = in.SummaryOnly
 	view, err := sb.ReviewWorktree(ctx, pair)
 	if err != nil {
 		return api.Review{}, conflict("workspace comparison failed")
 	}
 	return api.Review{ReviewInput: in, HeadSHA: view.HeadSHA, TargetSHA: view.TargetSHA,
 		Branch: view.Branch, TargetBranch: view.TargetBranch, Dirty: view.Dirty, TargetDirty: view.TargetDirty,
-		Diff: view.Diff, Truncated: view.Truncated}, nil
+		Diff: view.Diff, Truncated: view.Truncated, Conflict: view.Conflict, Mergeable: view.Mergeable}, nil
 }
 
 func (s *Service) Merge(ctx context.Context, user, folderID, spaceID string, in api.MergeInput) (api.MergeResult, error) {
-	if in.HeadSHA == "" || in.TargetSHA == "" || in.Branch == "" || in.TargetBranch == "" {
+	if in.SummaryOnly || in.HeadSHA == "" || in.TargetSHA == "" || in.Branch == "" || in.TargetBranch == "" {
 		return api.MergeResult{}, invalid("merge requires the exact reviewed branches and commits")
 	}
 	f, unlock, err := s.mutate(ctx, user, folderID)

@@ -9,6 +9,7 @@ import FloatingNavBall from './FloatingNavBall.vue'
 import ShellChromeControls from './ShellChromeControls.vue'
 import Icon from '../ui/Icon.vue'
 import FolderManager from '@/components/folders/FolderManager.vue'
+import { useHandoffNotifications } from '@/lib/solo/useHandoffNotifications'
 import { useFolders } from '@/lib/solo/useFolders'
 import {
   drainToast,
@@ -29,6 +30,7 @@ import { loadBrandSettings } from '@/lib/composables/useBrandSettings'
 import { provideSidebarNavigation } from '@/lib/composables/useSidebarNavigation'
 
 const { settingsChrome } = provideSidebarNavigation()
+useHandoffNotifications()
 
 const route = useRoute()
 const { manager } = useFolders()

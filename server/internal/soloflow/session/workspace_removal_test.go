@@ -1,0 +1,247 @@
+package session
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"testing"
+
+	"github.com/cocofhu/grasp/internal/apperr"
+	"github.com/cocofhu/grasp/internal/folders"
+	folderapi "github.com/cocofhu/grasp/internal/folders/api"
+	"github.com/cocofhu/grasp/internal/models"
+)
+
+func TestWorkspaceRemovalPreviewExceedsSidebarLimit(t *testing.T) {
+	s := NewSoloService(newTestDB(t), nil, nil, nil)
+	ids := []string{"target", "child"}
+	statuses := []models.SoloStatus{models.SoloStatusRunning, models.SoloStatusStarting, models.SoloStatusStopping,
+		models.SoloStatusStopped, models.SoloStatusClosed, models.SoloStatusError}
+	want := make([]folderapi.RemovalSession, 201)
+	for i := range want {
+		row := models.SoloSession{ID: fmt.Sprintf("chat-%03d", i), UserID: "alice", FolderID: "work", SpaceID: ids[i%len(ids)],
+			Title: fmt.Sprintf("Chat %d", i), Status: statuses[i%len(statuses)]}
+		if err := s.CreateSession(&row); err != nil {
+			t.Fatal(err)
+		}
+		want[i] = folderapi.RemovalSession{ID: row.ID, SpaceID: row.SpaceID, Title: row.Title}
+	}
+	for _, row := range []models.SoloSession{
+		{ID: "sibling", UserID: "alice", FolderID: "work", SpaceID: "other"},
+		{ID: "private", UserID: "bob", FolderID: "work", SpaceID: "child"},
+		{ID: "outside", UserID: "alice", FolderID: "elsewhere", SpaceID: "target"},
+	} {
+		if err := s.CreateSession(&row); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := s.PreviewWorkspaceSessions(t.Context(), "alice", "work", ids)
+	if err != nil || !slices.Equal(got, want) {
+		t.Fatalf("preview did not match all 201 selected chats: %d rows, %v", len(got), err)
+	}
+	empty, err := s.PreviewWorkspaceSessions(t.Context(), "alice", "work", []string{"empty"})
+	if err != nil || empty == nil || len(empty) != 0 {
+		t.Fatalf("wrong empty preview: %+v %v", empty, err)
+	}
+}
+
+func TestWorkspaceAdmissionRollsBackSessionReopen(t *testing.T) {
+	ctx := t.Context()
+	db := newTestDB(t)
+	s := NewSoloService(db, nil, nil, nil)
+	s.SetFolders(folders.New(db, nil, nil, nil), nil)
+	loc, err := s.folders.Resolve(ctx, "alice", "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	row := models.SoloSession{ID: "stopped", UserID: "alice", FolderID: loc.FolderID, SpaceID: loc.SpaceID, Status: models.SoloStatusStopped}
+	if err := s.CreateSession(&row); err != nil {
+		t.Fatal(err)
+	}
+	abort := errors.New("abort before publishing")
+	err = s.publishSession(ctx, row.UserID, loc, func(txCtx context.Context) error {
+		next := row
+		next.Status, next.ToolToken = models.SoloStatusRunning, "new grant"
+		changed, err := s.TransitionChat(txCtx, &row, &next)
+		if err != nil || !changed {
+			t.Fatalf("reopen rejected: %v", err)
+		}
+		return abort
+	})
+	if !errors.Is(err, abort) {
+		t.Fatal(err)
+	}
+	got, err := s.Load(row.ID)
+	if err != nil || got.Status != row.Status || got.ToolToken != row.ToolToken || got.ChatVersion != row.ChatVersion {
+		t.Fatalf("reopen outlived workspace admission: %+v %v", got, err)
+	}
+	err = s.publishSession(ctx, "bob", loc, func(context.Context) error {
+		t.Fatal("published in someone else's workspace")
+		return nil
+	})
+	if err == nil {
+		t.Fatal("expected workspace access error")
+	}
+}
+
+func TestWorkspaceRetirementPreservesSearchableReadOnlyHistory(t *testing.T) {
+	ctx := t.Context()
+	db := newTestDB(t)
+	s := NewSoloService(db, nil, nil, nil)
+	const user, folder, space, id = "alice", "work", "target", "retained"
+	row := models.SoloSession{ID: id, FolderID: folder, SpaceID: space, UserID: user, Status: models.SoloStatusStopped,
+		Title: "Find this transcript", SandboxID: 42, WorkDir: "somewhere", ToolToken: "grant", ChatID: "binding", KeepAlive: true}
+	if err := s.CreateSessionWithKey(ctx, "reserved", &row); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Create(&models.SoloMessage{ID: "m", SessionID: id, Role: models.SoloMessageRoleUser, Content: "saved text"}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Create(&models.ChatReceipt{SessionID: id, RequestID: "request", TurnID: "m", Digest: "digest"}).Error; err != nil {
+		t.Fatal(err)
+	}
+	for _, other := range []models.SoloSession{
+		{ID: "other-folder", UserID: user, FolderID: "other", SpaceID: space, Status: models.SoloStatusRunning},
+		{ID: "child", UserID: user, FolderID: folder, SpaceID: "child", Status: models.SoloStatusRunning},
+		{ID: "another-owner", UserID: "bob", FolderID: folder, SpaceID: space, Status: models.SoloStatusRunning},
+	} {
+		if err := s.CreateSession(&other); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s.runtime.Acquire(id)
+	spaces := []string{space}
+	if err := s.CheckWorkspaceSessions(ctx, user, folder, spaces); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := s.RetireWorkspaceSessions(ctx, user, folder, spaces, false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	saved, err := s.Require(id, user)
+	if err != nil || !saved.WorkspaceDeleted || saved.SpaceID != space || saved.FolderID != folder || saved.Status != models.SoloStatusClosed ||
+		saved.SandboxID != 0 || saved.ToolToken != "" || saved.ChatID != "" || saved.KeepAlive || saved.WorkDir != "" || saved.ClosedAt == nil || saved.ChatVersion != 1 {
+		t.Fatalf("unsafe history: %+v %v", saved, err)
+	}
+	view, err := s.Get(ctx, id, user)
+	if err != nil || view.Sandbox != nil || !view.WorkspaceDeleted {
+		t.Fatalf("history view %+v %v", view, err)
+	}
+	record, err := s.SessionRecord(id, user)
+	if err != nil || !record.WorkspaceDeleted {
+		t.Fatalf("missing marker %+v %v", record, err)
+	}
+	page, err := s.Transcript(id, user)
+	if err != nil || len(page) != 1 || page[0].Content != "saved text" {
+		t.Fatalf("lost transcript: %+v %v", page, err)
+	}
+	if _, err := s.Transcript(id, "bob"); err == nil {
+		t.Fatal("history leaked to another user")
+	}
+	result, err := s.ReadReferenceCandidatePage(user, "", "Find this", 1)
+	if err != nil || len(result) != 1 || result[0].ID != id {
+		t.Fatalf("search lost history: %+v %v", result, err)
+	}
+	for _, other := range []string{"other-folder", "child", "another-owner"} {
+		got, err := s.Load(other)
+		if err != nil || got.WorkspaceDeleted || got.Status != models.SoloStatusRunning {
+			t.Fatalf("unrelated session changed: %+v %v", got, err)
+		}
+	}
+	readOnly := func(err error) {
+		t.Helper()
+		var app *apperr.Error
+		if !errors.As(err, &app) || app.Code != apperr.WorkspaceUnavailable {
+			t.Fatalf("expected read-only rejection, got %v", err)
+		}
+	}
+	_, err = s.Resume(ctx, id, user)
+	readOnly(err)
+	_, err = s.Restart(ctx, id, user)
+	readOnly(err)
+	_, err = s.Wake(ctx, id, user)
+	readOnly(err)
+	_, err = s.Close(ctx, id, user)
+	readOnly(err)
+	_, err = s.SetKeepAlive(ctx, id, user, true)
+	readOnly(err)
+	_, err = s.SetCurrentModelSettings(ctx, id, user, nil, nil, nil)
+	readOnly(err)
+	_, err = s.Rename(id, user, "different")
+	readOnly(err)
+	_, err = s.QueueTurn(id, user, SoloTurnInput{Text: "hello"})
+	readOnly(err)
+	readOnly(s.Cancel(id, user))
+	if err := s.Delete(ctx, id, user); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.CreationSessionID(ctx, "reserved"); err == nil {
+		t.Fatal("deleted session key could be reused")
+	}
+	for _, model := range []any{&models.SoloMessage{}, &models.ChatReceipt{}} {
+		var count int64
+		if err := db.Model(model).Where("session_id = ?", id).Count(&count).Error; err != nil || count != 0 {
+			t.Fatalf("left %d rows: %v", count, err)
+		}
+	}
+}
+
+func TestWorkspaceRetirementRequiresClosedSessionsBeforeDeletingChats(t *testing.T) {
+	ctx := t.Context()
+	db := newTestDB(t)
+	s := NewSoloService(db, nil, nil, nil)
+	ids := []string{"first", "second"}
+	for _, id := range ids {
+		session := models.SoloSession{ID: id, UserID: "user", FolderID: "folder", SpaceID: id, Status: models.SoloStatusError}
+		if err := s.CreateSessionWithKey(ctx, "key-"+id, &session); err != nil {
+			t.Fatal(err)
+		}
+		if err := db.Create(&models.SoloMessage{ID: "m-" + id, SessionID: id, Content: "hello"}).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	set := func(status models.SoloStatus) {
+		t.Helper()
+		if err := db.Model(&models.SoloSession{}).Where("id = ?", "second").Update("status", status).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, status := range []models.SoloStatus{models.SoloStatusStarting, models.SoloStatusRunning, models.SoloStatusStopping} {
+		set(status)
+		if err := s.CheckWorkspaceSessions(ctx, "user", "folder", ids); err == nil {
+			t.Fatalf("accepted %s", status)
+		}
+		if err := s.RetireWorkspaceSessions(ctx, "user", "folder", ids, true); err == nil {
+			t.Fatalf("deleted %s", status)
+		}
+	}
+	set(models.SoloStatusClosed)
+	rows, err := s.WorkspaceSessions(ctx, "user", "folder", ids)
+	if err != nil || len(rows) != 2 {
+		t.Fatalf("partial deletion before final check: %v %v", rows, err)
+	}
+	set(models.SoloStatusRunning)
+	if err := s.RetireWorkspaceRows(ctx, rows, true, deleteSessionChanges); err == nil {
+		t.Fatal("stale snapshot deleted reopened session")
+	}
+	if messages, err := s.Messages("first", "user"); err != nil || len(messages) != 1 {
+		t.Fatalf("partial deletion after rollback: %+v %v", messages, err)
+	}
+	set(models.SoloStatusStopped)
+	if err := s.RetireWorkspaceSessions(ctx, "user", "folder", ids, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.RetireWorkspaceSessions(ctx, "user", "folder", ids, true); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range ids {
+		if _, err := s.Load(id); err == nil {
+			t.Fatal("session retained", id)
+		}
+		if _, err := s.CreationSessionID(ctx, "key-"+id); err == nil {
+			t.Fatal("released creation key", id)
+		}
+	}
+}

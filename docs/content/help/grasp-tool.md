@@ -11,16 +11,18 @@ keywords: [MCP, grasp-tool, 工具目录, 产物, 预览, 对话历史, workspac
 
 ## 建立工作区与交接任务 {#handoff}
 
-假设前端助手希望另一位助手尝试接口重构。它可以建议创建独立的代码目录、交接任务，或者把两项建议关联起来。**同一个 MCP 服务提供两个独立授权的工具**，文件夹的默认目录与各级子工作区都适用。
+两个工具分别授权，调用后直接执行。它们使用发起会话所在的文件夹，在默认目录和各级子工作区都可用。
 
-| 工具 | 何时使用 |
+| 工具 | 作用 |
 | --- | --- |
-| `workspace_create(name, branch?, repos?, requestId?)` | 在当前工作区下提议创建子工作区。每个仓库用 `projectId` 指定，可分别设置 `baseRef` 和 `branch`。仅准备目录时只需这个工具。 |
-| `agent_handoff(agentName, prompt, spaceId?, workspaceProposalId?, requestId?)` | 提议把 `prompt` 作为给指定助手的交接草稿。默认在当前工作区，指定 `spaceId` 可选择已有工作区。 |
+| `workspace_create(name, branch?, repos?, requestId?)` | 在当前工作区下准备子工作区并返回 `spaceId` 与 `ready`。不会新建会话或发送消息。 |
+| `agent_handoff(agentName, prompt, spaceId?, workspace?, requestId?)` | 直接为指定助手开启独立会话，将 `prompt` 作为第一条消息加入队列。任务说明最多 2,048 个字符。 |
 
-要在新目录交接，先调用 `workspace_create`，再把返回的 `id` 放入同一会话的 `agent_handoff.workspaceProposalId`，此时不要再指定 `spaceId`。需要同时授予两个工具。调用成功只代表提议已提交。用户可以取消，或者检查目标、仓库与交接说明后确认。用户发送草稿后，接收方才开始执行。原会话的历史不会随草稿自动转发。
+检查本地改动时，省略位置参数即可使用当前工作区。要使用已准备好的目录，传入它的 `spaceId`。也可以传入 `workspace`，用 `name` 和可选的 `branch`、`repos` 新建工作区并交接，这种方式需要同时获得两项权限。`spaceId` 和 `workspace` 不能同时指定。
 
-也可以直接在聊天中选择「交给其他助手」，手动填写交接说明或请当前助手整理，再核对内容。位置选择见[文件夹与子工作区](/guide/workspaces/)。
+省略 `repos` 时沿用上级已就绪的仓库，传入 `[]` 可创建空目录。也可逐仓指定 `projectId`，按需填写 `baseRef`、`branch`、`required`（默认为 `true`）。如果 `ready` 为假，任务尚未启动，请先[处理失败的仓库](/guide/workspaces/#retry)再重试。重试时沿用原 `requestId` 和参数。省略编号时，同一会话中对同一工具使用完全相同的参数会被视为重试。如需再次执行相同任务，请使用新的编号。
+
+交接成功后，消息一入队就返回 `spaceId`、`ready: true` 和 `targetSessionId`。只发送明确写出的任务说明。新会话有独立的历史、附件和工具权限。发起方不会等待接收方完成，也不会自动收到执行结果。用户可以从通知或原会话打开接收方会话，查看进度或停止任务。
 
 ## 产物与文件交付 {#artifacts}
 

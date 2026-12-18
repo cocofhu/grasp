@@ -23,13 +23,16 @@ def require(condition, error="unsafeDirectory"):
         raise Failure(error)
 
 
-def git(cwd, *args, allow_failure=False, limit=0):
+def git(cwd, *args, allow_failure=False, limit=0, exit_code=False):
     # Server-initiated checks must not launch project hooks, diff programs or
     # text converters. Keep stdout bounded for large patches and path lists.
     cmd = ["git", "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", *args]
     with tempfile.TemporaryFile() as output:
         ret = subprocess.run(cmd, cwd=cwd, env=GIT_ENV, stdin=subprocess.DEVNULL,
-                             stdout=output, stderr=subprocess.DEVNULL, timeout=240)
+                             stdout=subprocess.DEVNULL if exit_code else output,
+                             stderr=subprocess.DEVNULL, timeout=240)
+        if exit_code:
+            return ret.returncode
         if ret.returncode:
             if allow_failure:
                 return None
@@ -144,7 +147,14 @@ def linked(base, row, repair=False, receipt=None):
     marker = meta / "grasp.json"
     require(marker.is_file() and not marker.is_symlink() and marker.stat().st_size <= 1024 * 1024)
     record = json.loads(marker.read_text())
-    require(record["space"] == row["space"] and record["branch"] == row["branch"])
+    expected = row["branch"]
+    if receipt is not None and row.get("autoBranch"):
+        # A lost response may predate persisting the collision suffix. Only
+        # recover the generated name from a receipt for the same request.
+        require(record["requestedBranch"] == expected and
+                re.fullmatch(re.escape(expected) + r"(?:-[0-9]+)?", record["branch"]))
+        expected = record["branch"]
+    require(record["space"] == row["space"] and record["branch"] == expected)
     require(not row["base"] or record["base"] == row["base"])
     require(re.fullmatch(r"(?:[0-9a-f]{40}|[0-9a-f]{64})", record["base"]))
     require(commit(base, record["base"]) == record["base"])
@@ -155,12 +165,12 @@ def linked(base, row, repair=False, receipt=None):
         require(not link_metadata(base, tree)[1])
     require(git(tree, "rev-parse", "--show-toplevel") == str(tree))
     require(git(tree, "rev-parse", "--path-format=absolute", "--git-common-dir") == str(base / ".git"))
-    require(branch(tree) == row["branch"])
+    require(branch(tree) == expected)
     commit(tree)
     if receipt is not None:
         paths = record["skipped"]
         require(isinstance(paths, list) and len(paths) <= 100 and all(isinstance(p, str) for p in paths))
-        receipt.update(base=record["base"], skipped=paths, truncated=bool(record["truncated"]))
+        receipt.update(base=record["base"], branch=expected, skipped=paths, truncated=bool(record["truncated"]))
     return tree
 
 
@@ -180,14 +190,15 @@ def start_commit(row, source):
     if row["base"]:
         return commit(source, row["base"])
     ref = row["ref"]
-    if not ref and not row["newRepo"]:
-        return commit(source)
     if not ref:
-        # A configured default always denotes a branch. Never let Git's
-        # shorthand lookup pick a similarly named, possibly older tag.
+        # UI lineage is independent of Git history. Even a nested workspace
+        # prefers main to its parent's HEAD. Avoid same-named tags.
+        candidates = ["refs/heads/main", "refs/remotes/origin/main"]
         name = row["defaultBranch"]
-        candidates = (["refs/heads/" + name, "refs/remotes/origin/" + name]
-                      if name else ["refs/remotes/origin/HEAD"])
+        if name and name != "main":
+            candidates.extend(["refs/heads/" + name, "refs/remotes/origin/" + name])
+        elif not name:
+            candidates.append("refs/remotes/origin/HEAD")
     else:
         require(not ref.startswith("-") and "\x00" not in ref and
                 git(source, "check-ref-format", "--allow-onelevel", ref, allow_failure=True) is not None,
@@ -219,6 +230,50 @@ def status(repo):
     return git(repo, "status", "--porcelain=v1", "-z", "--no-renames", "--untracked-files=normal", limit=65536)
 
 
+def occupied(base, name):
+    # A branch like task/docs also prevents creating a branch named task.
+    return bool(git(base, "for-each-ref", "--count=1", "--format=%(refname)",
+                    "refs/heads/" + name, "refs/remotes/origin/" + name, "refs/tags/" + name))
+
+
+def add_worktree(base, target, sha, row):
+    stem = row["branch"]
+    require(stem and not stem.startswith("-") and stem != "HEAD" and "\x00" not in stem and
+            git(base, "check-ref-format", "refs/heads/" + stem, allow_failure=True) is not None,
+            "invalidBranch")
+    if not row["autoBranch"]:
+        require(git(base, "show-ref", "--verify", "--quiet", "refs/heads/" + stem,
+                    allow_failure=True) is None, "branchConflict")
+        git(base, "worktree", "add", "--quiet", "-b", stem, "--", str(target), sha)
+        return stem
+
+    # Git's -b is the final arbiter if another checkout wins between listing
+    # and creating the ref. Never force a ref or reuse an occupied directory.
+    for number in range(1, 1001):
+        name = stem if number == 1 else f"{stem}-{number}"
+        if occupied(base, name):
+            continue
+        if git(base, "worktree", "add", "--quiet", "-b", name, "--", str(target), sha,
+               allow_failure=True) is not None:
+            return name
+        require(not target.exists() and not target.is_symlink() and occupied(base, name), "gitFailed")
+    raise Failure("branchConflict")
+
+
+def checkout_receipt(row):
+    # Read only. A transport failure can hide a successful git worktree add.
+    require(UUID.fullmatch(row["space"]))
+    require(re.fullmatch(r"[A-Za-z0-9._-]+", row["repo"]) and
+            row["repo"] not in (".", "..", ".git", SPACES))
+    target = ROOT / SPACES / row["space"] / row["repo"]
+    require(target.resolve() == target and not target.is_symlink())
+    if not target.exists():
+        return {}
+    result = {}
+    linked(base_repo(row), row, receipt=result)
+    return result
+
+
 def checkout(row, result):
     require(row["space"])
     parent = space(row["space"], create=True)
@@ -235,15 +290,10 @@ def checkout(row, result):
     sha = start_commit(row, source)
     changed = status(source)
     paths = [entry[3:].decode("utf-8", "replace") for entry in changed.split(b"\0") if entry]
-    result.update(space=row["space"], branch=row["branch"], base=sha,
+    result.update(space=row["space"], requestedBranch=row["branch"], base=sha,
                   skipped=paths[:100], truncated=len(paths) > 100 or len(changed) > 65536)
-    name = row["branch"]
-    require(not name.startswith("-") and name != "HEAD" and
-            git(base, "check-ref-format", "refs/heads/" + name, allow_failure=True) is not None,
-            "invalidBranch")
-    require(git(base, "show-ref", "--verify", "--quiet", "refs/heads/" + name,
-                allow_failure=True) is None, "branchConflict")
-    git(base, "worktree", "add", "--quiet", "-b", name, "--", str(target), sha)
+    name = add_worktree(base, target, sha, row)
+    result["branch"] = name
     meta, moved = link_metadata(base, target)
     require(not moved and branch(target) == name and commit(target) == sha)
     with (meta / "grasp.json").open("x", encoding="utf-8") as marker:
@@ -261,6 +311,34 @@ def prepare(row):
     return result
 
 
+def merge_conflicts(base, target_sha, source_sha):
+    # Simulate divergent histories in a disposable Git directory. Only read
+    # objects from the real repository, never touch either checkout or index.
+    with tempfile.TemporaryDirectory() as scratch:
+        fmt = "sha256" if len(source_sha) == 64 else "sha1"
+        git(scratch, "init", "--quiet", "--template=", "--object-format=" + fmt)
+        objects = directory(base / ".git" / "objects")
+        require("\n" not in str(objects))
+        Path(scratch, ".git/objects/info/alternates").write_text(str(objects) + "\n")
+        code = git(scratch, "merge-tree", "--write-tree", target_sha, source_sha, exit_code=True)
+        if code in (0, 1):
+            return code == 1
+        # Ubuntu 22.04's Git predates merge-tree --write-tree. Run Git's
+        # merge strategy against only the temporary index and working tree.
+        require(code in (128, 129), "gitFailed")
+        git(scratch, "checkout", "--quiet", "--detach", target_sha)
+        out = git(scratch, "-c", "user.name=Review", "-c", "user.email=review@example.invalid",
+                  "merge", "--no-commit", "--no-ff", source_sha, allow_failure=True)
+        if out is not None:
+            return False
+        require(git(scratch, "ls-files", "--unmerged", limit=1), "gitFailed")
+        return True
+
+
+def dirty(repo):
+    return bool(status(repo)) or git(repo, "rev-parse", "--verify", "MERGE_HEAD", allow_failure=True) is not None
+
+
 def compare(data, merge):
     origin, dest = data["source"], data["target"]
     require(origin["space"] and origin["space"] != dest["space"] and
@@ -270,16 +348,21 @@ def compare(data, merge):
     target = linked(base, dest)
     source_sha, target_sha = commit(source), commit(target)
     snapshot = dict(headSha=source_sha, targetSha=target_sha, branch=branch(source),
-                    targetBranch=branch(target), dirty=bool(status(source)), targetDirty=bool(status(target)))
+                    targetBranch=branch(target), dirty=dirty(source), targetDirty=dirty(target))
     if not merge:
         cap = 512 * 1024
-        patch = git(source, "diff", "--no-color", "--no-ext-diff", "--no-textconv",
-                    target_sha + "..." + source_sha, "--", limit=cap)
-        return dict(snapshot, diff=patch[:cap].decode("utf-8", "replace"), truncated=len(patch) > cap)
+        patch = b""
+        if not data.get("summaryOnly"):
+            patch = git(source, "diff", "--no-color", "--no-ext-diff", "--no-textconv",
+                        target_sha + "..." + source_sha, "--", limit=cap)
+        ancestor = git(base, "merge-base", target_sha, source_sha)
+        conflict = ancestor not in (source_sha, target_sha) and merge_conflicts(base, target_sha, source_sha)
+        mergeable = ancestor != source_sha and not conflict and not snapshot["dirty"] and not snapshot["targetDirty"]
+        return dict(snapshot, diff=patch[:cap].decode("utf-8", "replace"), truncated=len(patch) > cap,
+                    conflict=conflict, mergeable=mergeable)
     require(not snapshot["dirty"] and not snapshot["targetDirty"], "dirty")
     for field in ("headSha", "targetSha", "branch", "targetBranch"):
         require(snapshot[field] == data["review"][field], "stale")
-    require(git(target, "rev-parse", "--verify", "MERGE_HEAD", allow_failure=True) is None, "dirty")
     out = git(target, "merge", "--no-squash", "--commit", "--no-edit", "--no-overwrite-ignore", "--no-autostash",
               source_sha, allow_failure=True)
     if out is None:
@@ -300,7 +383,9 @@ def run():
     directory(ROOT)
     require(ROOT.is_absolute() and ROOT != Path("/"))
     data = request["data"]
-    operations = {"prepare": prepare, "validate": validate, "catalog": catalog,
+    operations = {"prepare": prepare, "checkoutReceipt": checkout_receipt,
+                  "validate": validate, "catalog": catalog,
+                  "setup": inspect_setup, "runSetup": run_setup, "remove": remove_worktrees,
                   "review": lambda pair: compare(pair, False), "merge": lambda pair: compare(pair, True)}
     return operations[request["operation"]](data)
 

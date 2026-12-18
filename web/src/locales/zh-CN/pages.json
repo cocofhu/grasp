@@ -507,8 +507,8 @@
           "set_merge_request": "写入合并请求 {detail}",
           "get_preflight": "读取环境确认",
           "set_preflight": "写入环境确认 {detail}",
-          "workspace_create": "提议创建工作区 {detail}",
-          "agent_handoff": "提议交接任务 {detail}"
+          "workspace_create": "创建工作区 {detail}",
+          "agent_handoff": "交接任务 {detail}"
         },
         "summaryReason": "{summary} · {reason}",
         "summaryFailed": "{summary} 失败 · {reason}"
@@ -1353,7 +1353,7 @@
         "declare": "选择工具",
         "invalid": "能力配置有误:{reason}",
         "toolsTitle": "工具",
-        "toolsDesc": "创建工作区和交接任务需要分别授权。助手的提议由你确认。"
+        "toolsDesc": "创建工作区和交接任务需要分别授权。授权后助手可以直接执行，无需逐次确认。"
       },
       "cliModel": {
         "label": "模型",
@@ -2339,6 +2339,8 @@
         "plan": "计划"
       },
       "closedBar": {
+        "readOnly": "只读",
+        "workspaceDeleted": "工作区已删除。你仍可查看或删除这段会话记录。",
         "text": "会话已关闭，环境不再可恢复。重新启动会创建新环境并克隆仓库，之前的对话会作为上下文发给 Agent。",
         "restart": "重新启动"
       },

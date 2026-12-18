@@ -160,10 +160,12 @@ func (h *Host) callTool(runID, token string, req rpcRequest) (int, []byte) {
 	return h.ok(req, toolResult(text, isErr))
 }
 
-// redactToolArgs prevents file contents and retired page-tool arguments from
-// entering the run trace, including when an old client calls an unknown tool.
+// Keep private tasks, file contents and retired page-tool arguments out of
+// the trace and audit callbacks, including for rejected calls.
 func redactToolArgs(name string, args map[string]any) map[string]any {
 	switch name {
+	case string(models.WorkspaceToolHandoff), string(models.WorkspaceToolCreate):
+		return nil
 	case string(toolNameUploadImageArtifact), string(toolNameWriteArtifact):
 		if content, ok := args["content"].(string); ok {
 			out := maps.Clone(args)

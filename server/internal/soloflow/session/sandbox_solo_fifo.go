@@ -148,7 +148,7 @@ func (s *SoloService) SendWithReferences(id, user, text string, images []models.
 // QueueTurn keeps the caller's correlation ID separate from the server-assigned
 // user message ID used by the queue and saved history.
 func (s *SoloService) QueueTurn(id, user string, input SoloTurnInput) (soloflowapi.TurnWaiting, error) {
-	row, err := s.Require(id, user)
+	row, err := s.requireWritable(id, user)
 	if err != nil {
 		return soloflowapi.TurnWaiting{}, err
 	}
@@ -181,7 +181,7 @@ func (s *SoloService) QueueTurn(id, user string, input SoloTurnInput) (soloflowa
 
 // SendPreview queues a share turn with references already validated without the owner's credentials.
 func (s *SoloService) SendPreview(id, user, text string, images []models.PromptImage, refs []models.MessageReference, picks []models.ReactAnnotation) error {
-	row, err := s.Require(id, user)
+	row, err := s.requireWritable(id, user)
 	if err != nil {
 		return err
 	}
@@ -216,7 +216,7 @@ func soloSubmitTarget(row *models.SoloSession) soloflow.SubmitTarget {
 func (s *SoloService) queueActions() soloflow.QueueActions {
 	return soloflow.QueueActions{
 		RequireOwner: func(id, user string) error {
-			_, err := s.Require(id, user)
+			_, err := s.requireWritable(id, user)
 			return err
 		},
 		Lookup:        s.findQueue,
@@ -237,7 +237,7 @@ func (s *SoloService) CancelPreviewTurn(id, user, turnID string) error {
 
 // SendAndSteer queues a user turn and handles it at once (SteerQueued).
 func (s *SoloService) SendAndSteer(ctx context.Context, id, user, text string, images []models.PromptImage, refs []ReferenceInput, picks ...models.ReactAnnotation) (chatsession.SteerOutcome, error) {
-	row, err := s.Require(id, user)
+	row, err := s.requireWritable(id, user)
 	if err != nil {
 		return chatsession.SteerOutcomeUnset, err
 	}

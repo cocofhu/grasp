@@ -16,7 +16,7 @@ func (h *Host) ToolsListGeneration(id string) int {
 func (h *Host) listedTools(id string) []map[string]any {
 	caps, l := h.ActiveCaps(id), h.ActiveLanguage(id)
 	h.mu.RLock()
-	history, files, propose := h.conversationHistory, h.artifactFiles, h.propose
+	history, files, workspaceTool := h.conversationHistory, h.artifactFiles, h.workspaceTool
 	h.mu.RUnlock()
 	list := make([]map[string]any, 0)
 	for _, group := range []toolapi.Group{toolapi.Base, toolapi.Files, toolapi.Conversation} {
@@ -35,7 +35,7 @@ func (h *Host) listedTools(id string) []map[string]any {
 					continue
 				}
 			default:
-				if propose == nil && (name == string(models.ProposalWorkspace) || name == string(models.ProposalHandoff)) {
+				if workspaceTool == nil && (name == string(models.WorkspaceToolCreate) || name == string(models.WorkspaceToolHandoff)) {
 					continue
 				}
 			}

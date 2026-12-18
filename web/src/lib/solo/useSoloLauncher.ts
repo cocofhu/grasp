@@ -17,8 +17,8 @@ import { toReferenceInput } from './referenceTokens'
 import { ONBOARDING_SOLO_AGENT_NAME } from '@/lib/onboarding/onboardingWizard'
 import { firstInstallCompletedAt } from '@/lib/onboarding/firstInstall'
 
-/** Loads the available agent/model catalog for a new chat or handoff. */
-export function useSoloLauncher(remember = true) {
+/** Loads the available agent/model catalog for a new chat. */
+export function useSoloLauncher() {
   const { t, te, locale } = useI18n()
   const store = useSoloSessions()
 
@@ -46,7 +46,7 @@ export function useSoloLauncher(remember = true) {
   }))
   const canStart = computed(() => !!agent.value && !creating.value)
 
-  if (remember) watch(agentName, (v) => soloPrefs.setLastAgent(v))
+  watch(agentName, (v) => soloPrefs.setLastAgent(v))
   watch(agentName, () => { initialModelId.value = ''; reasoningEffort.value = ''; serviceTier.value = '' })
   watch([initialModelId, modelChoices], ([modelId, choices]) => {
     const selected = modelId ? choices.find(choice => choice.id === modelId) : choices[0]

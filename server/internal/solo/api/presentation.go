@@ -14,6 +14,7 @@ import (
 
 // SessionRecord is the saved portion of a Solo session returned to clients.
 type SessionRecord struct {
+	WorkspaceDeleted       bool                     `json:"workspaceDeleted,omitempty"`
 	WorkDir                string                   `json:"workDir"`
 	FolderID               string                   `json:"folderId"`
 	SpaceID                string                   `json:"spaceId"`

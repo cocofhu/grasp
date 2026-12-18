@@ -16,6 +16,7 @@ import { emptyAgentTurn, turnsFromMessages, type SoloTurn } from './acpTurn'
 import { soloErrorText } from './soloErrors'
 import { defaultReasoningEffort, listedEfforts } from './configuredModels'
 import { useSoloSessions } from './useSoloSessions'
+import { useFolders } from './useFolders'
 import { toReferenceInput } from './referenceTokens'
 
 export type { SoloQueueItem } from './soloMessageSync'
@@ -98,6 +99,7 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
   }
   const toolFallback = () => t('pages.solo.toolFallback')
   const sessions = useSoloSessions()
+  const folders = useFolders()
 
   const session = shallowRef<SoloSession | null>(null)
   const turns = ref<SoloTurn[]>([])
@@ -189,10 +191,10 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
 
   const reconnect = createWsReconnectController({
     connect: () => openWs(),
-    shouldReconnect: () => !disposed && !!sessionId.value,
+    shouldReconnect: () => !disposed && !!sessionId.value && !session.value?.workspaceDeleted,
   })
 
-  const status = computed(() => session.value?.status ?? 'starting')
+  const status = computed(() => session.value?.workspaceDeleted ? 'closed' : session.value?.status ?? 'starting')
   const closed = computed(() => status.value === 'closed')
   const stopped = computed(() => status.value === 'stopping' || status.value === 'stopped')
   const sessionOpen = computed(() => !!session.value && (status.value === 'starting' || status.value === 'running'))
@@ -229,6 +231,10 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
     const row = verifyingWaiters ? { ...v, waiting: queued.value.length } : v
     const next = preserveSelection ? { ...row, ...modelSettings(session.value!) } : row
     session.value = next
+    if (next.workspaceDeleted && link.value !== 'idle') {
+      closeWs()
+      link.value = 'idle'
+    }
     steerable.value = next.steerable === true
     if (!preserveSelection) confirmedSettings = modelSettings(v)
     sessions.upsert(next)
@@ -277,7 +283,7 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
   function schedulePoll() {
     if (pollTimer) clearTimeout(pollTimer)
     pollTimer = undefined
-    if (disposed) return
+    if (disposed || session.value?.workspaceDeleted) return
     const st = session.value?.status
     const boot = st === 'starting'
     const retrySync = historySyncFailures.value > 0 && historySyncFailures.value <= HISTORY_SYNC_RETRIES
@@ -877,6 +883,14 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
     orderOverlay.value = null
   }
 
+  // Both stores join in-flight requests. A checkout followed immediately by
+  // dispatch must refresh once more if the earlier snapshot is still loading.
+  async function refreshAfterChange(store: { loading: Ref<boolean>; refresh: () => Promise<void> }) {
+    const epoch = chatEpoch
+    if (store.loading.value) await store.refresh()
+    if (epoch === chatEpoch && !disposed) await store.refresh()
+  }
+
   function onFrame(frame: any, firstFrame: boolean, through: number) {
     frameCount++
     if (!frame || typeof frame !== 'object') return
@@ -950,6 +964,12 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
       case 'phase':
         phase.value = frame.phase || ''
         if (typeof frame.steerable === 'boolean') steerable.value = frame.steerable
+        break
+      case 'workspace_changed':
+        if (!transport.soloChatProtocols) {
+          void refreshAfterChange(sessions)
+          void refreshAfterChange(folders)
+        }
         break
       case 'artifact': {
         if (!frame.userMsgId || frame.userMsgId !== activeId.value) break
@@ -1215,8 +1235,12 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
       const v = await readWithTimeout(controller, signal => transport.getSoloSession(id, signal))
       if (id !== sessionId.value || generation !== sessionGeneration || disposed) return
       setSession(v)
-      if (v.modelNotice) showModelNotice(v.modelNotice)
-      openWs()
+      if (v.workspaceDeleted) {
+        void refetchMessages()
+      } else {
+        if (v.modelNotice) showModelNotice(v.modelNotice)
+        openWs()
+      }
     } catch (e: any) {
       if (!disposed && id === sessionId.value && generation === sessionGeneration) {
         loadError.value = controller.signal.aborted ? t('common.loading.timeout') : String(e?.message || e)
@@ -1324,7 +1348,7 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
   async function wake(): Promise<SoloSession | undefined> {
     const id = sessionId.value
     const epoch = chatEpoch
-    if (!id || disposed || wakeRequests) return undefined
+    if (!id || disposed || wakeRequests || session.value?.workspaceDeleted) return undefined
     actionError.value = ''
     wakeRequests++
     sandboxWaking.value = true
@@ -1557,6 +1581,14 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
     if (v) setSession(v)
     return !!v
   }
+
+  // The folder manager can delete a stopped workspace while this chat is
+  // still open. Its refreshed session list takes precedence over an old view.
+  watch(() => sessions.sessions.value.find(row => row.id === sessionId.value), row => {
+    if (transport.soloChatProtocols || !row?.workspaceDeleted || session.value?.id !== row.id || session.value.workspaceDeleted) return
+    sessionGeneration++
+    setSession(row)
+  })
 
   watch(sessionId, () => void load(), { immediate: true })
   watch([busy, link], scheduleStallCheck)

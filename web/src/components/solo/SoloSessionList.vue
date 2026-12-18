@@ -26,6 +26,11 @@ const listed = computed(() => {
   return rows.filter(s => !query || [s.title, s.agentName, sessionRepoLabel(s)].some(value => value?.toLowerCase().includes(query))).sort((a, b) => Date.parse(b.lastActiveAt || b.createdAt) - Date.parse(a.lastActiveAt || a.createdAt))
 })
 
+// A search from the default view includes retained workspace history.
+watch(search, (query, previous) => {
+  if (query.trim() && !previous.trim()) filter.value = 'all'
+})
+
 watch(
   () => store.loaded.value,
   (ok) => {
@@ -90,6 +95,9 @@ function repoMeta(session: SoloSession) {
       >
         <SoloStatusDot :status="s.status" :busy="s.busy" />
         <span class="min-w-0 flex-1 truncate text-[13px] text-txt">{{ s.title || t('pages.solo.untitled') }}</span>
+        <span v-if="s.workspaceDeleted" class="flex shrink-0 items-center gap-1 text-[11px] text-txt2">
+          <Icon name="lock" :size="12" />{{ t('pages.solo.closedBar.readOnly') }}
+        </span>
         <span v-if="s.waiting" class="shrink-0 rounded-full bg-elevated px-1.5 text-[10px] text-txt3">+{{ s.waiting }}</span>
         <span class="hidden min-w-0 max-w-[40%] truncate text-[11.5px] text-txt3 sm:block">{{ repoMeta(s) }}</span>
         <span class="shrink-0 text-[11px] text-txt3">{{ relTime(s.lastActiveAt || s.createdAt) }}</span>

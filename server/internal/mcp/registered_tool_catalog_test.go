@@ -31,7 +31,7 @@ func referenceTool(l lang.Tag) map[string]any {
 func TestProductionToolRegistry(t *testing.T) {
 	registry := NewHost(nil).tools
 	providers := []toolapi.ProviderName{
-		toolapi.Proposals, toolapi.Artifacts, toolapi.History, toolapi.Interaction,
+		toolapi.Workspaces, toolapi.Artifacts, toolapi.History, toolapi.Interaction,
 		toolapi.Preview, toolapi.File,
 	}
 	if got := registry.Providers(); !slices.Equal(got, providers) {

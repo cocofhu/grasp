@@ -13,9 +13,6 @@ import (
 // Records holds the Solo session and message operations used by the application.
 type Records = store.Records
 
-// ProposalRecord is the versioned result of an owned proposal read.
-type ProposalRecord = store.ProposalRecord
-
 // Storage inputs keep the existing turn fields used by the Solo application.
 type (
 	UserTurn    = store.UserTurn

@@ -18,7 +18,9 @@ export function spacePath(folder: Folder, space: Space) {
   return [folder.personal ? i18n.global.t('folders.personal') : folder.name, ...names].join(' / ')
 }
 
-type Manager = { kind: 'folder'; projectId?: string } | { kind: 'child' | 'inspect'; folderId: string; spaceId: string }
+type Manager =
+  | { kind: 'folder'; projectId?: string }
+  | { kind: 'child' | 'inspect' | 'delete'; folderId: string; spaceId: string }
 
 const folders = ref<Folder[]>([])
 const selection = ref('')
@@ -78,8 +80,12 @@ function save(row: Folder | Space) {
   loading.value = false
   error.value = ''
   if ('spaces' in row) {
-    folders.value = [...folders.value.filter((f) => f.id !== row.id), row]
-    selection.value = row.id
+    const index = folders.value.findIndex((folder) => folder.id === row.id)
+    if (index >= 0) folders.value.splice(index, 1, row)
+    else {
+      folders.value.push(row)
+      selection.value = row.id
+    }
     return
   }
   const target = folders.value.find((f) => f.id === row.folderId)

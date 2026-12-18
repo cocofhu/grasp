@@ -24,30 +24,51 @@ A workspace sets the starting directory. A child workspace can still access othe
 ## Prepare a child workspace {#create}
 
 1. Open **More actions** on a folder or existing child workspace and choose **New child workspace**.
-2. Name the workspace, for example “Try a new checkout API”. The parent repositories are selected by default. Remove any you do not need or add others.
-3. Enter a shared branch name such as `experiment/checkout`. Override the name in any repository that already has that branch.
-4. Review **Base branch or commit** for each repository. Leave it blank to start from the current parent commit or, for an added repository, its default branch. You can also enter a branch or commit available in that repository.
-5. Choose **Create** and check each result. Start a chat once all repositories are ready.
+2. Name it, for example “Try a new checkout API”. Keep the parent’s ready repositories, change the selection or select none for an empty directory. The web form treats selected repositories as required. You can exclude a failed repository after creation.
+3. Leave **New branch** empty to generate a name from the workspace name. If the name is taken, Grasp tries suffixes such as `-2` and `-3`. You can also specify a shared name such as `experiment/checkout` or override it per repository.
+4. Check **Base branch or commit** for each repository. Leaving it blank tries local `main`, then `origin/main`, then the project’s default branch. Enter a branch or commit explicitly if you need to build on an earlier workspace’s work.
+5. Choose **Create**. If you selected repositories, you can chat when all required repositories and at least one repository overall are ready.
 
-A new worktree checks out committed files only. Staged changes, unstaged edits and untracked files stay in the original directory. Ignored local secrets, configuration and installed dependencies stay there too. The workspace view shows a summary of skipped changes. If the list is truncated, run `git status --short` in the original repository.
+A new worktree starts from a Git commit. Staged changes, local edits and untracked files stay in the original directory. Check the skipped changes in the workspace view or run `git status --short` in the original repository for the complete list.
 
-To pass a task to another agent, choose **Hand off to another agent** in the chat. Check the workspace, agent, tool permissions and handoff notes before opening the draft. Creating a directory sends no message. The receiving agent starts work after you send the draft.
+Creating a workspace sends no message. You can open an empty chat yourself or ask an authorized agent to [hand off a task](/en/help/grasp-tool/#handoff). The receiving agent starts immediately and receives only the explicit instructions. Open the notification to see the new conversation or stop the task.
+
+## Copy local files and run setup {#setup}
+
+To copy selected ignored files, add a UTF-8 `.worktreeinclude` file to the repository in the folder’s **default directory**. Use one literal relative path per line. A directory includes its contents. For example, a project might list local test data and a generated configuration file.
+
+```text
+test-data/local/
+config/dev.local.json
+```
+
+Only regular files ignored by Git in both checkouts are copied. Existing files are preserved. Avoid secrets, absolute paths, `..`, `.git`, symbolic links, wildcards and negated patterns. Blank lines and lines starting with `#` are ignored. Keep the list within 64 KiB and 256 entries, with at most 1,024 files and 32 MiB of copied data.
+
+For dependency installation, open **View folder** or **View workspace**, find the repository, and save a trusted command such as `npm ci` under **Setup Script**. It applies to new worktrees of this repository in this folder. Clear and save to disable it. Keep secrets out of commands and logs.
+
+After file copying, the script runs in the new worktree using Bash with `-e` and `pipefail`. `GRASP_REPO_ROOT` points to the default checkout and `GRASP_WORKTREE_ROOT` to the new worktree. Scripts can contain up to 8 KiB and run for up to four minutes. The setup log shows the last 4 KiB of output. You can chat while setup runs or after a failure. Wait for it to finish before running dependent commands.
 
 ## Recover from a failed setup {#retry}
 
-Suppose the client is ready but the API branch name is taken. Change the API branch name and choose **Retry failed repositories only**. The existing client worktree and its local edits stay in place. You can start a chat there once every repository is ready.
-
-- **Missing base**. Check that the repository has the selected branch or commit. Try a specific commit ID.
-- **Clone failed**. Check the repository URL and credentials before retrying.
-- **Unsafe directory**. Inspect the original directory and its Git links first. After restoring a sandbox, run `git worktree list`, `git branch --show-current` and `git status --short` in the affected repository to verify paths, branches and local edits. Keep the original directory intact.
+- **Branch name taken**. If the client is ready but the API checkout failed, change the API branch and choose **Retry failed repositories only**. The client worktree and its edits stay in place. Choose **Exclude** to drop a failed repository you no longer need. You cannot exclude the last repository.
+- **Optional checkout failed**. Agents creating workspaces over MCP can set `required: false` on individual repositories. If all required checkouts are ready, continue in the successful repositories and fix the optional one later. If every checkout failed, recover at least one first.
+- **Missing or ambiguous base**. Enter a commit ID or a full reference such as `refs/heads/main`. For clone failures, check the URL and credentials.
+- **Unsafe directory**. Preserve the files and inspect the Git links. After a restore, run `git worktree list`, `git branch --show-current` and `git status --short` in the affected repository to verify paths, branches and local changes.
+- **Setup script or copy failed**. Check the log, the include file, and any files the script already created. Correct the issue and choose **Retry setup**. This repeats copying and the configured commands in the existing worktree.
 
 ## Review and merge one repository at a time {#merge}
 
-1. Review and commit the changes you want to merge in each child repository. Check that both the source and destination working trees are clean.
-2. Open **View workspace** on the child workspace. Under **Merge into**, choose another workspace in the same folder that has the same repository. Select **Review changes**.
-3. Check both branch names and commit IDs. The diff shows source changes since the common ancestor. For a truncated diff, run `git diff TARGET...SOURCE` in the repository, replacing both placeholders with the commit IDs.
-4. Choose **Confirm merge** for that repository. Review again if either branch or commit has changed.
+1. Commit the changes to merge. Open **View workspace** on the child and choose a ready destination containing the same repository in this folder under **Merge into**.
+2. Check the repository’s status. Clean up local changes on both sides. If a conflict is predicted, reconcile the branches and review again. A conflict check leaves both worktrees untouched.
+3. Select **Review changes**. Check both branch names and commit IDs. The diff shows committed source changes since the common ancestor. If the diff is truncated, inspect it with `git diff TARGET...SOURCE` using the displayed commit IDs. The web client requires a complete review to enable merging.
+4. Choose **Confirm merge** for this repository. Review again if either branch or commit changed. The merge updates the local target branch and may create a merge commit. Push separately when ready.
 
-The merge updates the local target branch. Git may create a merge commit. Grasp does not push automatically. On conflict, both branches and worktrees are retained. Run `git status` in the **target repository**, resolve the conflicts and stage the resolved files, then run `git merge --continue`. To abandon the merge, first check for work that others may have added to the target directory, then run `git merge --abort`.
+If Git encounters a conflict during the merge itself, run `git status` in the **target repository**. For a merge in progress, resolve conflicts, stage the files and run `git merge --continue`. To abandon the merge, check for others’ work in the target before using `git merge --abort`.
 
-You can keep using the child workspace after merging. This release offers no workspace deletion action.
+## Hide or delete a workspace {#remove}
+
+Choose **Hide workspace** to tidy the sidebar and keep the files and conversations. Search **Hidden workspaces** and choose **Show in sidebar** to restore it. The folder’s default directory stays visible and cannot be deleted.
+
+**Delete workspace** removes the selected working directories and keeps Git branches. Close active chats and wait for setup to finish. Commit or back up local work, including untracked and ignored files. Deletion stops on unverified paths or local changes. Recognized ignored dependency and cache directories may be removed.
+
+Check the affected list before confirming. By default, direct children move to the top of the folder with their descendants intact, and conversations in removed workspaces become read-only. You can separately opt to delete all nested workspaces and to permanently delete affected chats. If removal is interrupted, retry with the original choices.

@@ -22,9 +22,9 @@ import (
 )
 
 const (
-	serverModule   = "github.com/cocofhu/grasp"
-	proposalKindID = serverModule + "/internal/models.ProposalKind"
-	errorCodeID    = serverModule + "/internal/apperr.Code"
+	serverModule        = "github.com/cocofhu/grasp"
+	workspaceToolKindID = serverModule + "/internal/models.WorkspaceToolKind"
+	errorCodeID         = serverModule + "/internal/apperr.Code"
 )
 
 type rule int
@@ -234,7 +234,7 @@ func newGuard(t *testing.T, pkgs []*packages.Package) enumGuard {
 				continue // the zero value is not a persisted status
 			}
 			switch {
-			case typeID == proposalKindID:
+			case typeID == workspaceToolKindID:
 				guard.columns["kind"][value] = true
 			case strings.HasSuffix(typeID, "Status"), strings.HasSuffix(typeID, "State"):
 				guard.columns["status"][value] = true

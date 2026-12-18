@@ -11,16 +11,18 @@ Configure `grasp-tool` and individual grants in [Agent Studio](/en/help/agent-st
 
 ## Prepare a workspace and hand off a task {#handoff}
 
-A frontend agent might want a colleague to try an API refactor. It can propose a separate checkout, hand off the task, or link the two proposals. **One MCP service offers two separately granted tools** in the folder's default directory and at any depth of child workspaces.
+The two tools have separate grants and run immediately. They use the calling chat’s folder, including when it is already in a child workspace.
 
-| Tool | When to use it |
+| Tool | Effect |
 | --- | --- |
-| `workspace_create(name, branch?, repos?, requestId?)` | Propose a child workspace under the current workspace. Each repository has a `projectId` and optional `baseRef` and `branch`. Use this tool alone to prepare a directory. |
-| `agent_handoff(agentName, prompt, spaceId?, workspaceProposalId?, requestId?)` | Suggest `prompt` as a draft for the named agent. The current workspace is the default. Use `spaceId` to select an existing workspace. |
+| `workspace_create(name, branch?, repos?, requestId?)` | Prepare a child of the current workspace and return `spaceId` and `ready`. This opens no chat and sends no message. |
+| `agent_handoff(agentName, prompt, spaceId?, workspace?, requestId?)` | Start a new conversation with the named agent and queue the explicit `prompt` as its first message. Limit the task to 2,048 characters. |
 
-To hand off into a new directory, call `workspace_create` first. Supply its returned `id` as `workspaceProposalId` to `agent_handoff` in the same chat, omitting `spaceId`. This requires both grants. Success means the proposal is pending. The user can cancel or review the destination, repositories and notes before confirming. The recipient starts work only after the user sends the draft. Chat history stays in the original chat.
+To review local changes, omit both location arguments. To use a prepared checkout, pass its `spaceId`. For a fresh checkout, pass `workspace` with `name` and optional `branch` and `repos`. This last option requires both grants. Supply at most one of `spaceId` and `workspace`.
 
-Users can also choose **Hand off to another agent** directly in chat, write notes or ask the current agent to summarize, then review the draft. See [Folders and child workspaces](/en/guide/workspaces/).
+Omitting `repos` selects the parent’s ready repositories. Pass `[]` for an empty directory or list entries with `projectId` and optional `baseRef`, `branch` and `required` (default `true`). If `ready` is false, no task has started. [Recover the checkout](/en/guide/workspaces/#retry) and retry. Keep the same `requestId` and arguments on retry. Without a key, identical calls to the same tool in this chat count as retries. Use a fresh key to intentionally repeat a task.
+
+A successful handoff returns `spaceId`, `ready: true` and `targetSessionId` once the message is queued. Only the task text is sent. The new chat has its own history, attachments and tool permissions. The caller neither waits for a reply nor receives the result automatically. Users can open the destination from the notification or the source chat to inspect progress and stop the task.
 
 ## Artifacts and file delivery {#artifacts}
 

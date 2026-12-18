@@ -13,7 +13,6 @@
     "/api/solo/sessions/:id/chat",
     "/api/solo/sessions/:id/close",
     "/api/solo/sessions/:id/model",
-    "/api/solo/sessions/:id/proposals",
     "/api/solo/sessions/:id/queue",
     "/api/solo/sessions/:id/receipts/:clientMessageId",
     "/api/solo/sessions/:id/restart",

@@ -179,6 +179,30 @@ func (r *Runtime[C]) LookupReceipt(ctx context.Context, id, requestID, digest st
 	return turn, turn != "" || (err == nil && !pending), err
 }
 
+// AdmitFirst commits a new conversation and its initial plain-text task
+// together. Only the creator starts a worker. A crash after commit leaves
+// the complete FIFO for the ordinary startup recovery path.
+func (r *Runtime[C]) AdmitFirst(id string, turn *Turn, publish func(save func(context.Context) error) error) error {
+	r.restoreMu.Lock()
+	defer r.restoreMu.Unlock()
+	if r.recoveryPendingLocked(id) || !r.ports.ChatReady() {
+		return apperr.New(http.StatusServiceUnavailable, apperr.SessionRecovering, "message queue is unavailable", nil)
+	}
+	turn.ID = uuid.NewString()
+	payload, err := json.Marshal(turn)
+	if err != nil {
+		return err
+	}
+	entry := chatsession.PendingTurn{ID: turn.ID, Payload: payload, RequestID: turn.ClientMessageID, Digest: turn.RequestDigest}
+	if err := publish(func(ctx context.Context) error {
+		return r.pending.SaveFirst(ctx, PendingSurface, id, entry)
+	}); err != nil {
+		return err
+	}
+	r.ports.QueueOf(r.Acquire(id)).Restore([]*Turn{turn})
+	return nil
+}
+
 // Enqueue admits a turn after the previous queue has recovered.
 func (r *Runtime[C]) Enqueue(id string, turn *Turn) (int, error) {
 	r.restoreMu.Lock()
