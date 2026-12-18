@@ -471,7 +471,7 @@ test('Agent defaults distinguish the default configuration from the configuratio
   const startupDefault = page.getByTestId('model-binding-startup-default')
   const defaultSelect = startupDefault.locator('[data-test="app-select-trigger"]')
   await expect(defaultSelect).toHaveAccessibleName('默认使用的模型配置')
-  await expect(startupDefault).toContainText('新会话和工作流节点默认使用此配置中的工具和模型。')
+  await expect(startupDefault).toContainText('新会话默认使用此配置中的工具和模型。')
   await expect(page.getByTestId('model-binding-available')).toContainText('选择会话中可切换到的模型配置，可包含不同工具。')
   await expect(page.getByTestId('model-binding-default-row')).toContainText('Team Codex default')
   await expect(page.getByTestId('model-binding-default-row').getByTestId('model-binding-startup-tag')).toHaveText('默认使用')
@@ -551,7 +551,6 @@ test('Agent defaults distinguish the default configuration from the configuratio
   // A group created after the defaults were saved must be inherited too.
   state.configurations.push({ id: 'team-later', name: 'Team later model', backend: 'deepseek_harness', binding: { kind: 'connection', connectionId: later.id, modelId: later.models[0]!.id }, state: 'active', revision: 1 })
   await page.goto('/workspace-config.html?view=/dashboard')
-  await page.getByRole('tab', { name: 'Solo', exact: true }).click()
   const trigger = page.getByTestId('solo-model-select-trigger')
   await trigger.click()
   const option = (id: string, modelId: string) => page.getByTestId(`solo-model-option-@group:${JSON.stringify([id, modelId])}`)

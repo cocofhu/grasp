@@ -1,6 +1,6 @@
 import '../src/styles/global.css'
 import { createApp, h } from 'vue'
-import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
+import { createMemoryHistory, createRouter, RouterView, useRoute } from 'vue-router'
 import { i18n } from '../src/lib/shared/i18n'
 import { initLocale, setLocale } from '../src/lib/shared/locale'
 import { installIdleScrollbar } from '../src/lib/shared/idleScrollbar'
@@ -12,6 +12,13 @@ installIdleScrollbar()
 
 function stub(testid: string, label: string) {
   return { render: () => h('div', { 'data-testid': testid }, label) }
+}
+
+const ConsolePage = {
+  setup() {
+    const route = useRoute()
+    return () => h('div', { 'data-testid': 'page-console' }, route.fullPath)
+  },
 }
 
 async function bootstrap() {
@@ -26,9 +33,7 @@ async function bootstrap() {
     history: createMemoryHistory(),
     routes: [
       { path: '/solo/:id', component: stub('page-live', '会话') },
-      { path: '/sandboxes/:id/console', component: stub('page-run', '终端'), meta: { full: true } },
-      { path: '/sandboxes/:id/desktop', component: stub('page-editor', '桌面'), meta: { full: true } },
-      { path: '/sandboxes/:id/console', component: stub('page-console', '沙箱控制台'), meta: { full: true } },
+      { path: '/sandboxes/:id/console', component: ConsolePage, meta: { full: true } },
     ],
   })
   await router.push(start)
