@@ -81,7 +81,7 @@ func TestFolderWorkersShareOnlyTheirWorkspace(t *testing.T) {
 		if err := db.Create(&row).Error; err != nil {
 			t.Fatal(err)
 		}
-		if _, err := svc.BindChat(ctx, solo.BindingFor(&row), agent); err != nil {
+		if _, err := svc.BindChat(ctx, solo.BindingFor(&row), agent, ""); err != nil {
 			t.Fatal(err)
 		}
 		return row
@@ -96,7 +96,7 @@ func TestFolderWorkersShareOnlyTheirWorkspace(t *testing.T) {
 	if err := db.Model(&a).Update("context_reset_pending", a.ContextResetPending).Error; err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.BindChat(ctx, solo.BindingFor(&a), agent); err != nil {
+	if _, err := svc.BindChat(ctx, solo.BindingFor(&a), agent, ""); err != nil {
 		t.Fatal(err)
 	}
 	if svc.SessionClient(a.ID) == previous || svc.SessionClient(b.ID) != sibling || svc.SessionClient(a.ID).SessionID() == sibling.SessionID() {
@@ -152,7 +152,7 @@ func TestFolderBridgeRejectsMisboundDirectories(t *testing.T) {
 			t.Fatal(err)
 		}
 		fresh := f.row(t)
-		if _, err := f.sbx.BindChat(t.Context(), solo.BindingFor(&fresh), agent); err == nil {
+		if _, err := f.sbx.BindChat(t.Context(), solo.BindingFor(&fresh), agent, ""); err == nil {
 			t.Fatalf("admitted %v", change)
 		}
 	}
@@ -166,7 +166,7 @@ func TestFolderBridgeRejectsMisboundDirectories(t *testing.T) {
 	defer unlock()
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	if _, err = f.sbx.BindChat(ctx, solo.BindingFor(&row), agent); !errors.Is(err, context.Canceled) {
+	if _, err = f.sbx.BindChat(ctx, solo.BindingFor(&row), agent, ""); !errors.Is(err, context.Canceled) {
 		t.Fatalf("blocked bind %v", err)
 	}
 }

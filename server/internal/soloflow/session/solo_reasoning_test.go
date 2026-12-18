@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/cocofhu/grasp/internal/modelconfig/modelconfigtest"
 	"github.com/cocofhu/grasp/internal/modelrouting"
@@ -317,11 +318,20 @@ func TestSoloCursorEffortDefaultsToCursorsOwnLevel(t *testing.T) {
 	if err := solo.db.Create(row).Error; err != nil {
 		t.Fatal(err)
 	}
-	if got := solo.resolveChatEffort(context.Background(), row, "", ""); got != "medium" {
-		t.Fatalf("empty effort resolved to %q, want Cursor's default medium", got)
+	auto := solo.newTurnExecution(t.Context(), row, time.Now())
+	if auto == nil || auto.ReasoningEffort != "medium" || row.CurrentReasoningEffort != "" {
+		t.Fatal("missing provider default or changed user's Auto selection")
 	}
-	if got := solo.resolveChatEffort(context.Background(), row, "", "xhigh"); got != "xhigh" {
-		t.Fatalf("saved effort replaced: %q", got)
+	other := *row
+	other.ID = "cursor-explicit"
+	other.CurrentReasoningEffort = "xhigh"
+	explicit := solo.newTurnExecution(t.Context(), &other, time.Now())
+	if explicit == nil || explicit.ReasoningEffort != "xhigh" || auto.ReasoningEffort != "medium" {
+		t.Fatal("reasoning choice leaked between sessions")
+	}
+	recovered := solo.turnExecutionSnapshot(&other, time.Now())
+	if recovered == nil || recovered.ReasoningEffort != "xhigh" {
+		t.Fatal("recovery changed a frozen effort")
 	}
 	view, err := solo.Get(context.Background(), row.ID, "alice")
 	if err != nil {

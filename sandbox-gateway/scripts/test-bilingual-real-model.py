@@ -222,11 +222,12 @@ class Run:
 
     def solo(self):
         folder = next(f for f in self.req('/api/folders')['folders'] if f['personal'])
-        s = self.req('/api/solo/sessions', {'agentName': self.solo_agent, 'text': self.copy['solo'], 'title': 'Solo session',
+        s = self.req('/api/solo/sessions', {'agentName': self.solo_agent, 'title': 'Solo session',
                                              'folderId': folder['id'], 'spaceId': folder['defaultSpaceId']})
         if s.get('folderId') != folder['id'] or s.get('spaceId') != folder['defaultSpaceId']:
             raise AssertionError('Solo session was not bound to its selected folder and workspace')
         sid = s['id']
+        self.req('/api/solo/sessions/'+sid+'/turns', {'text': self.copy['solo']})
 
         def done():
             st = self.req('/api/solo/sessions/'+sid)

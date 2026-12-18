@@ -13,6 +13,7 @@ type ChatBinding struct {
 	ID, FolderID, SpaceID, UserID, WorkDir, AgentName          string
 	ChatID, ToolToken                                          string
 	SandboxID                                                  uint
+	CurrentConfigurationID                                     string
 	CurrentModelID, CurrentReasoningEffort, CurrentServiceTier string
 	ContextResetPending                                        string
 	Language                                                   lang.Tag

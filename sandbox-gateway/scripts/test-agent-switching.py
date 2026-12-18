@@ -215,7 +215,7 @@ class E2E:
                     binding['auxiliaryModelIds'] = tool['auxiliaryModels']
             self.groups[tool['id']] = self.request('/api/workspace/model-configurations', {'name': 'CI '+tool['id'], 'backend': tool['id'], 'binding': binding, 'state': 'active'})['id']
         ids = list(self.groups.values())
-        self.request('/api/agents', {'name': 'AgentMatrixE2E', 'inheritModel': False, 'acpBackend': self.tools[0]['id'], 'modelBinding': {'kind': 'configuration', 'configurationId': ids[0], 'configurationIds': ids}, 'env': {'SKIP_INNER_DOCKER': '1', 'IS_SANDBOX': '1', 'GRASP_CI_MOCK_URL': self.sandbox_model}, 'files': [{'path': 'AGENTS.md', 'content': 'This is an isolated deterministic CI task. Use only the local model and scoped grasp-tool. Do not access other workspaces, deploy, or submit Git changes.'}]})
+        self.request('/api/agents', {'name': 'AgentMatrixE2E', 'capabilities': {'tools': ['get_history']}, 'inheritModel': False, 'acpBackend': self.tools[0]['id'], 'modelBinding': {'kind': 'configuration', 'configurationId': ids[0], 'configurationIds': ids}, 'env': {'SKIP_INNER_DOCKER': '1', 'IS_SANDBOX': '1', 'GRASP_CI_MOCK_URL': self.sandbox_model}, 'files': [{'path': 'AGENTS.md', 'content': 'This is an isolated deterministic CI task. Use only the local model and scoped grasp-tool. Do not access other workspaces, deploy, or submit Git changes.'}]})
 
     def scenario(self, walk):
         turns = []
@@ -232,7 +232,9 @@ class E2E:
             turn_id = 't'+str(index)
             current = f'{self.nonce}:step={index}'
             actions = []
-            assertions = [{'source': 'current_user' if index == 0 else 'prior_context', 'contains': seed_phrase}]
+            # A fresh provider must retrieve earlier turns through the
+            # explicitly granted session MCP tool, without a history preamble.
+            assertions = [{'source': 'current_user', 'contains': seed_phrase if not index else 'Continue the existing task.'}]
             if index:
                 actions.append({'kind': 'history', 'paginate': True, 'expectRole': 'user', 'maxPages': 10, 'arguments': {'view': 'messages', 'limit': 50}, 'expect': [seed_phrase]})
                 actions.append({'kind': 'shell', 'command': 'cat '+self.marker, 'expect': [self.nonce+':step='+str(index-1)]})
@@ -283,11 +285,11 @@ class E2E:
             if index == 0:
                 prompt += ' Remember the task nonce '+self.nonce+'.'
                 folder = next(f for f in self.request('/api/folders')['folders'] if f['personal'])
-                session = self.request('/api/solo/sessions', {'folderId': folder['id'], 'spaceId': folder['defaultSpaceId'], 'agentName': 'AgentMatrixE2E', 'initialConfigurationId': self.groups[step['backend']], 'initialModelId': next(tool['model'] for tool in self.tools if tool['id'] == step['backend']), 'text': prompt, 'title': 'Credential-free all-agent switch matrix'})
+                session = self.request('/api/solo/sessions', {'folderId': folder['id'], 'spaceId': folder['defaultSpaceId'], 'agentName': 'AgentMatrixE2E', 'initialConfigurationId': self.groups[step['backend']], 'initialModelId': next(tool['model'] for tool in self.tools if tool['id'] == step['backend']), 'title': 'Credential-free all-agent switch matrix'})
                 session_id = session['id']; self.sessions.append(session_id)
             else:
                 self.request('/api/solo/sessions/'+session_id+'/model', {'configurationId': self.groups[step['backend']], 'modelId': step.get('model', ''), 'reasoningEffort': step.get('effort', '')})
-                self.request('/api/solo/sessions/'+session_id+'/turns', {'text': prompt})
+            self.request('/api/solo/sessions/'+session_id+'/turns', {'text': prompt})
             # The first turn also creates and boots the sandbox.
             timeout = self.args.start_timeout if index == 0 else self.args.turn_timeout
             state, message = self.wait(lambda: self.completed(session_id, index+1), 'turn '+step['id']+' / '+step['backend'], timeout)

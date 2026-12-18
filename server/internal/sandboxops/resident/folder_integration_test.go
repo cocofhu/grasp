@@ -99,7 +99,7 @@ func TestFolderIntegration(t *testing.T) {
 		if err := db.Create(&c).Error; err != nil {
 			t.Fatal(err)
 		}
-		if _, err := svc.BindChat(ctx, solo.BindingFor(&c), agent); err != nil {
+		if _, err := svc.BindChat(ctx, solo.BindingFor(&c), agent, ""); err != nil {
 			t.Fatalf("bind %s: %v", name, err)
 		}
 		return c

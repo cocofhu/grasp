@@ -15,7 +15,7 @@ import (
 // A caller must resolve the folder and authorize the conversation first.
 type FolderRuntime interface {
 	FolderSandbox(ctx context.Context, user, folderID string, repos []models.SessionRepo) (*sandboxrecord.Resident, error)
-	BindChat(context.Context, soloapi.ChatBinding, agentapi.Agent) (map[string]string, error)
+	BindChat(context.Context, soloapi.ChatBinding, agentapi.Agent, string) (map[string]string, error)
 	CloseChat(context.Context, soloapi.ChatBinding) error
 	SessionClient(sessionID string) *sandbox.ACPClient
 	ResumeTurn(context.Context, soloapi.ChatBinding, agentapi.Agent, string, *models.ChatExecution, func(json.RawMessage)) (*models.TokenUsage, models.TokenUsageByModel, error)

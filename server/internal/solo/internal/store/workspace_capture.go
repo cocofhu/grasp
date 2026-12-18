@@ -11,7 +11,7 @@ func BindingFor(row *models.SoloSession) api.ChatBinding {
 	return api.ChatBinding{
 		ID: row.ID, FolderID: row.FolderID, SpaceID: row.SpaceID, UserID: row.UserID, WorkDir: row.WorkDir,
 		AgentName: row.AgentName, ChatID: row.ChatID, ToolToken: row.ToolToken, SandboxID: row.SandboxID,
-		CurrentModelID: row.CurrentModelID, CurrentReasoningEffort: row.CurrentReasoningEffort, CurrentServiceTier: row.CurrentServiceTier,
+		CurrentConfigurationID: row.CurrentConfigurationID, CurrentModelID: row.CurrentModelID, CurrentReasoningEffort: row.CurrentReasoningEffort, CurrentServiceTier: row.CurrentServiceTier,
 		ContextResetPending: row.ContextResetPending, Language: row.Language(), Running: row.Status == models.SoloStatusRunning,
 	}
 }

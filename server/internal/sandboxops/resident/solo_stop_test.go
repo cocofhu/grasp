@@ -158,6 +158,18 @@ func (f *stopFixture) recovery(t *testing.T) *models.Sandbox {
 	return (*models.Sandbox)(row)
 }
 
+func TestChatRejectsStaleModelGroupWithSameModelName(t *testing.T) {
+	f := newStopFixture(t)
+	row := f.row(t)
+	before := solo.BindingFor(&row)
+	if err := f.db.Model(&row).Update("current_configuration_id", "other-group").Error; err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.sbx.BindChat(t.Context(), before, agentapi.Agent{Name: row.AgentName}, "medium"); err == nil || !strings.Contains(err.Error(), "no longer current") {
+		t.Fatalf("bound a stale model group: %v", err)
+	}
+}
+
 func TestRotatedChatRejectsDelayedBindAndIgnoresDelayedClose(t *testing.T) {
 	f := newStopFixture(t)
 	row := f.row(t)
@@ -165,7 +177,7 @@ func TestRotatedChatRejectsDelayedBindAndIgnoresDelayedClose(t *testing.T) {
 	if err := f.db.Model(&row).Update("tool_token", "rotated").Error; err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.sbx.BindChat(t.Context(), old, agentapi.Agent{Name: row.AgentName}); err == nil || !strings.Contains(err.Error(), "no longer current") {
+	if _, err := f.sbx.BindChat(t.Context(), old, agentapi.Agent{Name: row.AgentName}, ""); err == nil || !strings.Contains(err.Error(), "no longer current") {
 		t.Fatalf("bound a stale grant: %v", err)
 	}
 	if err := f.sbx.CloseChat(t.Context(), old); err != nil {

@@ -1,6 +1,7 @@
 package session
 
 import (
+	"context"
 	"strings"
 	"time"
 
@@ -9,9 +10,17 @@ import (
 	"github.com/cocofhu/grasp/internal/models"
 )
 
-// turnExecutionSnapshot is called once after alignment. row is this turn's
-// frozen selection, which may already differ from the next queued turn's choice.
-func (s *SoloService) turnExecutionSnapshot(row *models.SoloSession, sandboxID uint, started time.Time) *models.ChatExecution {
+// Resolve tool defaults once for this turn. Do not overwrite the user's
+// Auto selection, or recalculate a completed turn during recovery.
+func (s *SoloService) newTurnExecution(ctx context.Context, row *models.SoloSession, started time.Time) *models.ChatExecution {
+	result := s.turnExecutionSnapshot(row, started)
+	if result != nil {
+		result.ReasoningEffort = s.resolveChatEffort(ctx, row, result.ModelID, result.ReasoningEffort)
+	}
+	return result
+}
+
+func (s *SoloService) turnExecutionSnapshot(row *models.SoloSession, started time.Time) *models.ChatExecution {
 	result := &models.ChatExecution{AgentName: row.AgentName, ConfigurationID: chatConfigurationID(row),
 		ModelID: chatModelID(row), ReasoningEffort: strings.TrimSpace(row.CurrentReasoningEffort), ServiceTier: strings.TrimSpace(row.CurrentServiceTier), StartedAt: started.UTC()}
 	if agent, err := s.sessionAgent(row); err == nil {

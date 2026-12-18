@@ -112,7 +112,7 @@ func (s *Service) trackChat(row soloapi.ChatBinding, client *sandbox.ACPClient) 
 
 // BindChat resolves current authorization on every turn. Preparing files in
 // the host's private temporary directory cannot mutate the shared workspace.
-func (s *Service) BindChat(ctx context.Context, row soloapi.ChatBinding, agent agentapi.Agent) (map[string]string, error) {
+func (s *Service) BindChat(ctx context.Context, row soloapi.ChatBinding, agent agentapi.Agent, effort string) (map[string]string, error) {
 	unlock, err := s.lockChat(ctx, row.ID)
 	if err != nil {
 		return nil, err
@@ -129,7 +129,7 @@ func (s *Service) BindChat(ctx context.Context, row soloapi.ChatBinding, agent a
 	var sources map[string]string
 	prepared, err := (sandboxLaunchAdapter{service: s}).planner().Prepare(sandboxops.LaunchRequest{
 		Profile: row.AgentName, Agent: launchAgentInput(agent), PlatformMCP: platform, Language: row.Language,
-		InitialChatModel: row.CurrentModelID, InitialChatReasoningEffort: &row.CurrentReasoningEffort, InitialChatServiceTier: &row.CurrentServiceTier,
+		InitialChatModel: row.CurrentModelID, InitialChatReasoningEffort: &effort, InitialChatServiceTier: &row.CurrentServiceTier,
 		OnEnv: func(m map[string]string) { sources = m },
 	})
 	if err != nil {

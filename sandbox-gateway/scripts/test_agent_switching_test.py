@@ -22,6 +22,31 @@ class MatrixContracts(unittest.TestCase):
         self.assertEqual(len(set(edges)), 56)
         self.assertEqual(set(edges), set(itertools.permutations(names, 2)))
 
+    def test_first_prompt_is_a_turn_and_later_history_is_requested(self):
+        tools = json.loads(Path(__file__).with_name('agent-e2e-matrix.json').read_text())['tools']
+        test = runner.E2E.__new__(runner.E2E)
+        test.tools = [tool for tool in tools if tool['id'] == 'cursor']
+        test.nonce, test.marker, test.run, test.model = 'task-matrix', 'checkpoint.txt', 'unit-test', 'http://localhost'
+        test.args, test.sessions, test.groups = SimpleNamespace(start_timeout=5), [], {'cursor': 'choice'}
+        test.request = Mock(side_effect=[
+            None,
+            {'folders': [{'personal': True, 'id': 'folder', 'defaultSpaceId': 'space'}]},
+            {'id': 'chat'},
+            None,
+        ])
+        test.wait = Mock(side_effect=StopIteration)
+        with self.assertRaises(StopIteration):
+            test.run_matrix()
+        scenario, _, created, submitted = test.request.call_args_list
+        self.assertEqual(created.args[0], '/api/solo/sessions')
+        self.assertEqual(created.args[1]['spaceId'], 'space')
+        self.assertNotIn('text', created.args[1])
+        self.assertEqual(submitted.args[0], '/api/solo/sessions/chat/turns')
+        self.assertIn(test.nonce, submitted.args[1]['text'])
+        history = scenario.args[1]['turns'][1]['actions'][0]
+        self.assertEqual(history['kind'], 'history')
+        self.assertIn(test.nonce, history['expect'][0])
+
     def test_new_product_agent_without_case_fails(self):
         tools = [{'id': 'opencode', 'mode': 'native-cli'}]
         with self.assertRaisesRegex(AssertionError, 'missing=.*new_agent'):
@@ -180,11 +205,14 @@ class BilingualRegressionTests(unittest.TestCase):
                 run.req = Mock(side_effect=[
                     {'folders': [{'personal': True, 'id': 'personal', 'defaultSpaceId': 'space'}]},
                     {'id': 'solo', 'folderId': 'personal', 'spaceId': 'space'},
+                    {'status': 'queued'},
                     {'agentLanguage': language}, [{'role': 'assistant', 'status': 'ok', 'content': sample}],
                 ])
                 run.solo()
                 self.assertEqual(run.req.call_args_list[1].args[1]['folderId'], 'personal')
                 self.assertEqual(run.req.call_args_list[1].args[1]['spaceId'], 'space')
+                self.assertNotIn('text', run.req.call_args_list[1].args[1])
+                self.assertEqual(run.req.call_args_list[2].args, ('/api/solo/sessions/solo/turns', {'text': run.copy['solo']}))
                 self.assertEqual(run.report['solo']['reply'], sample)
 
     def test_missing_folder_binding_fails(self):

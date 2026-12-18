@@ -145,7 +145,7 @@ func (c *soloChat) resumeTurn(ctx context.Context, q *soloTurn) (bool, error) {
 		applied.CurrentReasoningEffort = row.AppliedReasoningEffort
 		applied.CurrentServiceTier = row.AppliedServiceTier
 	}
-	prep := soloTurnPrep{sandboxID: row.SandboxID, row: row, resumeID: q.ID, execution: s.turnExecutionSnapshot(&applied, row.SandboxID, q.ResumeStartedAt)}
+	prep := soloTurnPrep{sandboxID: row.SandboxID, row: row, resumeID: q.ID, execution: s.turnExecutionSnapshot(&applied, q.ResumeStartedAt)}
 	c.mu.Lock()
 	c.sandboxID, c.execution = row.SandboxID, prep.execution
 	c.mu.Unlock()
@@ -200,18 +200,23 @@ func (c *soloChat) prepareTurn(ctx context.Context, turnID string, started time.
 	c.setPhase(SoloPhaseRunning)
 
 	prep = soloTurnPrep{sandboxID: sandboxID, row: row, noticeBefore: strings.TrimSpace(string(row.ModelNotice))}
+	prep.execution = s.newTurnExecution(ctx, row, started)
 	if s.chat == nil {
 		a, err := s.sessionAgent(row)
 		if err != nil {
 			return prep, false, err
 		}
-		sources, err := s.env.BindChat(ctx, solo.BindingFor(row), a)
+		if prep.execution == nil {
+			return prep, false, errors.New("no selected session model")
+		}
+		effort := prep.execution.ReasoningEffort
+		sources, err := s.env.BindChat(ctx, solo.BindingFor(row), a, effort)
 		if err != nil {
 			return prep, ctx.Err() != nil, err
 		}
 		s.SaveOpeningEnvironment(row.ID, sources)
-		prep.switched = chatModelID(row) != appliedChatModelID(row) || chatConfigurationID(row) != appliedChatConfigurationID(row) || row.CurrentReasoningEffort != row.AppliedReasoningEffort || row.CurrentServiceTier != row.AppliedServiceTier
-		if err := s.RememberAppliedRoute(row.ID, chatConfigurationID(row), chatModelID(row), row.CurrentReasoningEffort, row.CurrentServiceTier); err != nil {
+		prep.switched = chatModelID(row) != appliedChatModelID(row) || chatConfigurationID(row) != appliedChatConfigurationID(row) || effort != row.AppliedReasoningEffort || row.CurrentServiceTier != row.AppliedServiceTier
+		if err := s.RememberAppliedRoute(row.ID, chatConfigurationID(row), chatModelID(row), effort, row.CurrentServiceTier); err != nil {
 			return prep, false, err
 		}
 	}
@@ -219,7 +224,6 @@ func (c *soloChat) prepareTurn(ctx context.Context, turnID string, started time.
 		// The switch reconnected the agent, which may steer differently.
 		c.publishPhase()
 	}
-	prep.execution = s.turnExecutionSnapshot(row, sandboxID, started)
 	c.mu.Lock()
 	c.execution = prep.execution
 	c.mu.Unlock()
