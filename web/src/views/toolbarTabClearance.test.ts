@@ -54,7 +54,7 @@ describe('same-row toolbars leave the border-b (g1.3)', () => {
     expect(mcpSrc).toMatch(/class="toolbar-inline-row flex items-center gap-2 border-b border-line px-4"/)
     expect(envSrc).toMatch(/class="toolbar-inline-row flex items-center gap-2 border-b border-line px-4"/)
     expect(capsSrc).toMatch(
-      /class="toolbar-inline-row flex items-center justify-between gap-2 border-b border-line px-4"/,
+      /<header class="toolbar-inline-row flex flex-wrap items-center justify-between gap-3"/,
     )
   })
 })

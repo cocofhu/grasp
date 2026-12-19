@@ -23,8 +23,8 @@ function mountPanel(capabilities: AgentCapabilities | null) {
 
 async function check(wrapper: ReturnType<typeof mountPanel>['wrapper'], testid: string, on: boolean) {
   const el = wrapper.get(`[data-testid="${testid}"]`)
-  ;(el.element as HTMLInputElement).checked = on
-  await el.trigger('change')
+  if (el.attributes('aria-checked') !== String(on)) await el.trigger('click')
+  expect(el.attributes('aria-checked')).toBe(String(on))
 }
 
 describe('Agent tool permissions', () => {
@@ -37,6 +37,42 @@ describe('Agent tool permissions', () => {
       await check(wrapper, 'caps-tool-agent_handoff', handoff!)
       expect(draft.capabilities?.tools).toEqual([workspace && 'workspace_create', handoff && 'agent_handoff'].filter(Boolean))
     }
+    wrapper.unmount()
+  })
+
+  it('shows every grant once and keeps tool IDs out of the visible labels', () => {
+    const { wrapper } = mountPanel({})
+    const switches = wrapper.findAll('[role="switch"]')
+    const tools = capabilityLabels.agentCapabilities.tools
+    expect(switches.map(el => el.attributes('data-testid')).sort()).toEqual(
+      Object.keys(tools).map(name => 'caps-tool-' + name).sort(),
+    )
+    for (const [name, { label, desc }] of Object.entries(tools)) {
+      const control = wrapper.get('[data-testid="caps-tool-' + name + '"]')
+      expect(control.attributes('aria-label')).toBe(label)
+      expect(wrapper.get('#' + control.attributes('aria-describedby')).text()).toBe(desc)
+      expect(control.element.closest('label')?.title).toBe(name)
+      expect(wrapper.text()).not.toContain(name)
+    }
+    wrapper.unmount()
+  })
+
+  it('filters grants without editing the draft and updates counts after changes', async () => {
+    const { wrapper, draft } = mountPanel({ tools: ['agent_handoff', 'get_history'] })
+    const enabled = wrapper.get('[data-testid="caps-enabled"]')
+    await enabled.trigger('click')
+    expect(enabled.attributes('aria-pressed')).toBe('true')
+    expect(enabled.text()).toContain('2')
+    expect(wrapper.findAll('[role="switch"]')).toHaveLength(2)
+    expect(draft.capabilities?.tools).toEqual(['agent_handoff', 'get_history'])
+    await wrapper.get('[data-testid="caps-tool-agent_handoff"]').trigger('keydown', { key: ' ' })
+    expect(wrapper.find('[data-testid="caps-tool-agent_handoff"]').exists()).toBe(false)
+    expect(enabled.text()).toContain('1')
+    await wrapper.get('[data-testid="caps-tool-get_history"]').trigger('click')
+    expect(wrapper.get('[role="status"]').text()).toContain('还没有开启')
+    await wrapper.get('[data-testid="caps-all"]').trigger('click')
+    expect(wrapper.findAll('[role="switch"]')).toHaveLength(15)
+    expect(draft.capabilities?.tools).toEqual([])
     wrapper.unmount()
   })
 

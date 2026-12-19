@@ -9,6 +9,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import common from '@/locales/zh-CN/common.json'
 import pages from '@/locales/zh-CN/pages.json'
+import capabilities from '@/locales/zh-CN/agentCapabilities.json'
 import nav from '@/locales/zh-CN/nav.json'
 import enCommon from '@/locales/en/common.json'
 import enPages from '@/locales/en/pages.json'
@@ -834,12 +835,12 @@ describe('AgentStudio mobile core path', () => {
     expect(wrapper.text()).not.toContain('建议在桌面使用')
   })
 
-  it('keeps mcp/env/capabilities desktop-only', async () => {
+  it('keeps multi-pane mcp/env editors desktop-only', async () => {
     mocks.listAgents.mockResolvedValue([agentWithFiles()])
     const wrapper = await mountMobileStudio()
     await flushPromises()
 
-    for (const label of ['MCP', '环境变量', '能力']) {
+    for (const label of ['MCP', '环境变量']) {
       const btn = wrapper.findAll('button').find((b) => b.text().startsWith(label))
       expect(btn).toBeTruthy()
       await btn!.trigger('click')
@@ -848,12 +849,12 @@ describe('AgentStudio mobile core path', () => {
     }
   })
 
-  it('deep-links to capabilities on mobile with desktop-only empty state and back to Files', async () => {
-    mocks.listAgents.mockResolvedValue([{ ...agentWithFiles(), name: 'alpha' }])
+  it('deep-links to editable tool permissions on mobile and retains changes across tabs', async () => {
+    mocks.listAgents.mockResolvedValue([{ ...agentWithFiles(), name: 'alpha', capabilities: { tools: ['agent_handoff'] } }])
     const i18n = createI18n({
       legacy: false,
       locale: 'zh-CN',
-      messages: { 'zh-CN': { ...common, ...pages } },
+      messages: { 'zh-CN': { ...common, ...pages, ...capabilities } },
     })
     const router = await createStudioRouter({ agent: 'alpha', studioTab: 'capabilities' })
     const wrapper = trackMount(
@@ -875,8 +876,21 @@ describe('AgentStudio mobile core path', () => {
       }),
     )
     await flushPromises()
-    expect(wrapper.text()).toContain('建议在桌面使用')
-    expect(wrapper.find('[data-testid="studio-mobile-back-files"]').exists()).toBe(true)
+    expect(wrapper.text()).not.toContain('建议在桌面使用')
+    const handoff = '[data-testid="caps-tool-agent_handoff"]'
+    expect(wrapper.get(handoff).attributes('aria-checked')).toBe('true')
+    await wrapper.get(handoff).trigger('click')
+    expect(wrapper.find('[data-test="studio-save"]').exists()).toBe(true)
+    await wrapper.get('[data-studio-tab="files"]').trigger('click')
+    await flushPromises()
+    await wrapper.get('[data-studio-tab="capabilities"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get(handoff).attributes('aria-checked')).toBe('false')
+    mocks.saveAgent.mockResolvedValueOnce({ ...agentWithFiles(), name: 'alpha', capabilities: {} })
+    await wrapper.get('[data-test="studio-save"]').trigger('click')
+    await flushPromises()
+    expect(mocks.saveAgent.mock.calls.at(-1)?.[0]).toMatchObject({ name: 'alpha', capabilities: {} })
+    expect(wrapper.find('[data-test="studio-save"]').exists()).toBe(false)
     wrapper.unmount()
   })
 
@@ -1800,7 +1814,7 @@ describe('AgentStudioView entry assembly (g3 / Demo main path)', () => {
     expect(src).toMatch(/v-else-if="tab === 'capabilities'/)
     expect(src).toMatch(/tab === 'meta'/)
     expect(src).toMatch(/const STUDIO_TABS[\s\S]*?=\s*\[[^\]]*\]/)
-    expect(viewSrc).toMatch(/v-if="tab !== 'files' && isMobile"/)
+    expect(viewSrc).toMatch(/v-if="tab !== 'files' && tab !== 'capabilities' && isMobile"/)
     expect(viewSrc).not.toContain('AgentDataPanel')
   })
 

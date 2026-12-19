@@ -845,6 +845,20 @@ watch(activeName, () => {
   nextTick(measureAgentNameTruncation)
 })
 
+watch([tabStripEl, tab, isMobile], ([strip, , mobile]) => {
+  if (!strip || !mobile || strip.scrollWidth <= strip.clientWidth) return
+  const selected = strip.querySelector<HTMLElement>('[aria-selected="true"]')
+  if (!selected) return
+  // Center a clipped selection without scrolling the surrounding settings page.
+  const bounds = strip.getBoundingClientRect()
+  const item = selected.getBoundingClientRect()
+  const fade = 40
+  if (item.left < bounds.left + fade || item.right > bounds.right - fade) {
+    strip.scrollLeft += (item.left + item.right - bounds.left - bounds.right) / 2
+    syncTabFade()
+  }
+}, { flush: 'post' })
+
 watch(tabStripEl, () => {
   bindTabStripObserver()
   nextTick(syncTabFade)

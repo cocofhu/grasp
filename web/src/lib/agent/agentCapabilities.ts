@@ -1,24 +1,14 @@
 import type { AgentCapabilities } from '@/lib/api/apiTypes'
 
-export const GRANTABLE_TOOLS = [
-  'ask_question',
-  'ask_form',
-  'set_artifact_preview',
-  'set_preview',
-  'workspace_create',
-  'agent_handoff',
-  'read_artifact',
-  'write_artifact',
-  'list_artifacts',
-  'upload_image_artifact',
-  'get_history',
-  'read_reference',
-  'send_file',
-  'upload_file_artifact',
-  'send_artifact',
+export const TOOL_GROUPS = [
+  { key: 'collaboration', tools: ['workspace_create', 'agent_handoff', 'set_preview', 'set_artifact_preview'] },
+  { key: 'conversation', tools: ['ask_question', 'ask_form', 'get_history', 'read_reference'] },
+  { key: 'artifacts', tools: ['list_artifacts', 'read_artifact', 'write_artifact', 'send_artifact'] },
+  { key: 'files', tools: ['upload_file_artifact', 'upload_image_artifact', 'send_file'] },
 ] as const
 
-export type GrantableTool = (typeof GRANTABLE_TOOLS)[number]
+export type GrantableTool = (typeof TOOL_GROUPS)[number]['tools'][number]
+export const GRANTABLE_TOOLS = TOOL_GROUPS.flatMap<GrantableTool>(group => group.tools)
 
 type CapabilityIssue = { code: 'tool'; value: string }
 

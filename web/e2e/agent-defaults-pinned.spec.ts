@@ -35,8 +35,8 @@ const MODEL_CONFIGURATION = {
   binding: { kind: 'connection', connectionId: MODEL_CONNECTION.id, modelId: 'deepseek-chat' }, state: 'active', revision: 1,
 }
 
-async function openStudio(page: Page, view: string) {
-  await page.setViewportSize({ width: 1440, height: 900 })
+async function openStudio(page: Page, view: string, width = 1440) {
+  await page.setViewportSize({ width, height: 900 })
   await installWorkspaceApiDefaults(page)
   await routeApi(page, '**/api/workspace/credentials', async (route) => route.fulfill({ json: { items: [MODEL_KEY] } }))
   await routeApi(page, '**/api/workspace/model-connections', async (route) => route.fulfill({ json: { items: [MODEL_CONNECTION] } }))
@@ -90,7 +90,29 @@ test('switching back from Agent 默认配置 keeps the Agent tab', async ({ page
   await expect(page.locator('[data-test="mcp-custom-name"]').first()).toHaveValue('alpha-fs')
 })
 
-
+test('tool permissions stay visible on narrow screens and save only the selected grants', async ({ page }) => {
+  await openStudio(page, '/agents?agent=alpha&studioTab=capabilities', 320)
+  await routeApi(page, '**/api/agents/alpha', route => route.fulfill({ json: { status: 'ok' } }))
+  const panel = page.getByTestId('agent-capabilities-panel')
+  await expect(panel).toBeVisible()
+  await expect(page.locator('[data-studio-tab="capabilities"]')).toBeInViewport({ ratio: 0.99 })
+  await panel.getByTestId('caps-declare').click()
+  await expect(panel.getByRole('switch')).toHaveCount(15)
+  await expect(panel.getByRole('switch', { checked: true })).toHaveCount(0)
+  expect(await panel.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+  await panel.getByText('创建子工作区', { exact: true }).click()
+  const handoff = panel.getByTestId('caps-tool-agent_handoff')
+  await handoff.press('Space')
+  await panel.getByTestId('caps-enabled').click()
+  await expect(panel.getByRole('switch')).toHaveCount(2)
+  await handoff.click()
+  await expect(panel.getByRole('switch')).toHaveCount(1)
+  await expect(panel.getByTestId('caps-tool-workspace_create')).toBeChecked()
+  const saved = page.waitForRequest(r => r.method() === 'PUT' && r.url().endsWith('/api/agents/alpha'))
+  await page.locator('[data-test="studio-save"]').click()
+  expect((await saved).postDataJSON().capabilities).toEqual({ tools: ['workspace_create'] })
+  await expect(page.locator('[data-test="studio-save"]')).toHaveCount(0)
+})
 
 test('with no Agents the empty state still opens Agent 默认配置, and the old link lands there', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })

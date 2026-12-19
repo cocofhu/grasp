@@ -1276,13 +1276,21 @@
         }
       },
       "capabilities": {
-        "subtitle": "Set which platform tools this agent can use.",
         "undeclaredTitle": "No tools granted",
         "undeclaredDesc": "An empty selection grants no platform tools.",
         "declare": "Select tools",
         "invalid": "Invalid capabilities: {reason}",
-        "toolsTitle": "Tools",
-        "toolsDesc": "Grant workspace creation and handoff separately. Authorized tools run immediately without asking for confirmation."
+        "toolsTitle": "Tool permissions",
+        "toolsDesc": "Enabled tools run without confirmation. Workspace creation and handoff require separate permissions.",
+        "all": "All",
+        "enabled": "Enabled",
+        "empty": "No tools enabled",
+        "groups": {
+          "collaboration": "Collaboration & previews",
+          "conversation": "Conversation & context",
+          "artifacts": "Chat artifacts",
+          "files": "File transfers"
+        }
       },
       "cliModel": {
         "label": "Model",

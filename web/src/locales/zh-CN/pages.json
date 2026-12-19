@@ -1276,13 +1276,21 @@
         }
       },
       "capabilities": {
-        "subtitle": "单独配置此助手可以使用的平台工具。",
         "undeclaredTitle": "未授权工具",
         "undeclaredDesc": "留空时不会授予任何平台工具。",
         "declare": "选择工具",
         "invalid": "能力配置有误:{reason}",
-        "toolsTitle": "工具",
-        "toolsDesc": "创建工作区和交接任务需要分别授权。授权后助手可以直接执行，无需逐次确认。"
+        "toolsTitle": "工具权限",
+        "toolsDesc": "开启后，助手可直接使用工具，无需逐次确认。创建工作区和交接任务需分别授权。",
+        "all": "全部",
+        "enabled": "已开启",
+        "empty": "还没有开启任何工具",
+        "groups": {
+          "collaboration": "协作与预览",
+          "conversation": "对话与上下文",
+          "artifacts": "会话产物",
+          "files": "文件传输"
+        }
       },
       "cliModel": {
         "label": "模型",

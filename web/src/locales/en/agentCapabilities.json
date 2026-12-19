@@ -3,27 +3,27 @@
     "tools": {
       "ask_question": {
         "label": "Ask questions",
-        "desc": "Ask a question with choices for the user."
+        "desc": "Ask the user to choose from a list of options."
       },
       "ask_form": {
-        "label": "Collect form",
-        "desc": "Have the human fill plaintext fields such as environment URLs or accounts"
+        "label": "Collect form responses",
+        "desc": "Collect plain text, such as environment URLs, in a form."
       },
       "set_artifact_preview": {
-        "label": "Product preview",
-        "desc": "Show a product or page draft next to the conversation"
+        "label": "Artifact preview",
+        "desc": "Show an artifact or page draft beside the chat."
       },
       "set_preview": {
         "label": "App preview",
-        "desc": "Start a service in the sandbox for live preview and element picking"
+        "desc": "Run an app in the sandbox and inspect page elements."
       },
       "workspace_create": {
         "label": "Create a child workspace",
-        "desc": "Prepare the selected repositories and branches without starting a conversation or sending a message."
+        "desc": "Prepare code and branches without starting a chat."
       },
       "agent_handoff": {
         "label": "Hand off a task",
-        "desc": "Start another agent with one short message in a new conversation. You can open it and stop the task. Creating a workspace requires a separate grant."
+        "desc": "Start another agent in a new chat. Stop it at any time."
       },
       "read_artifact": {
         "label": "Read artifacts",
@@ -59,7 +59,7 @@
       },
       "send_artifact": {
         "label": "Send artifacts",
-        "desc": "Send existing artifacts to this chat."
+        "desc": "Send an existing artifact to this chat."
       }
     },
     "errors": {
