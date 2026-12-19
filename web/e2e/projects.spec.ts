@@ -55,10 +55,10 @@ test('the home composer keeps room for a multiline request and grows with longer
   const toolbar = page.getByTestId('composer-shell-toolbar')
   const initial = await input.evaluate(el => el.clientHeight)
   const toolbarTop = (await toolbar.boundingBox())!.y
-  await input.fill('One\nTwo\nThree\nFour\nFive')
+  await input.fill('One\nTwo\nThree\nFour')
   await expect.poll(() => input.evaluate(el => el.scrollHeight)).toBeLessThanOrEqual(initial + 1)
   expect((await toolbar.boundingBox())!.y).toBeCloseTo(toolbarTop, 0)
-  await input.fill('One\nTwo\nThree\nFour\nFive\nSix\nSeven')
+  await input.fill('One\nTwo\nThree\nFour\nFive')
   await expect.poll(() => input.evaluate(el => el.clientHeight)).toBeGreaterThan(initial)
   await input.clear()
   await expect.poll(() => input.evaluate(el => el.clientHeight)).toBe(initial)
