@@ -39,7 +39,7 @@ async function mockApi(page: Page) {
 }
 
 test.describe('hover-ink scroll-shift fix', () => {
-  test('drawer Home stays aligned through left-edge hover and navigation', async ({ page }) => {
+  test('drawer New request stays aligned through left-edge hover and navigation', async ({ page }) => {
     await mockApi(page)
     // A narrow window with a mouse still uses hover ink in the drawer.
     await page.setViewportSize({ width: 640, height: 800 })
@@ -47,31 +47,31 @@ test.describe('hover-ink scroll-shift fix', () => {
     await expect(page.getByTestId('page-dashboard')).toBeVisible({ timeout: PAGE_READY_MS })
     const toggle = page.getByTestId('floating-nav-ball')
     const drawer = page.getByTestId('mobile-nav-drawer')
-    const home = drawer.locator('a[href="/dashboard"]')
-    const icon = home.locator('svg').first()
+    const action = drawer.getByTestId('nav-new-request')
+    const icon = action.locator('svg').first()
     const offset = () => icon.evaluate(el =>
-      el.getBoundingClientRect().left - el.closest('a')!.getBoundingClientRect().left)
+      el.getBoundingClientRect().left - el.closest('button')!.getBoundingClientRect().left)
 
     await toggle.click()
-    await expect(home).toHaveAttribute('aria-current', 'page')
-    await expect(home).toHaveCSS('overflow', 'clip')
+    await expect(action).toHaveAccessibleName('新需求')
+    await expect(action).toHaveCSS('overflow', 'clip')
     await expect(drawer).toBeInViewport({ ratio: 1 })
     const before = await offset()
-    await home.hover({ position: { x: 2, y: 18 } })
-    await expect(home).toHaveClass(/is-hover-ink/)
-    expect(await home.evaluate(el => el.scrollLeft)).toBe(0)
+    await action.hover({ position: { x: 2, y: 18 } })
+    await expect(action).toHaveClass(/is-hover-ink/)
+    expect(await action.evaluate(el => el.scrollLeft)).toBe(0)
     expect(Math.abs(await offset() - before)).toBeLessThanOrEqual(1)
     await page.mouse.move(500, 400)
-    await expect.poll(() => home.evaluate(el => el.style.getPropertyValue('--ink-d'))).toBe('0px')
+    await expect.poll(() => action.evaluate(el => el.style.getPropertyValue('--ink-d'))).toBe('0px')
     expect(Math.abs(await offset() - before)).toBeLessThanOrEqual(1)
 
     await drawer.locator('a[href="/solo"]').click()
     await expect(page.getByTestId('page-solo')).toBeVisible()
     await expect(drawer).toHaveCount(0)
     await toggle.click()
-    await expect(home).not.toHaveClass(/active/)
+    await expect(action).toBeVisible()
     expect(Math.abs(await offset() - before)).toBeLessThanOrEqual(1)
-    await home.click()
+    await action.click()
     await expect(page.getByTestId('page-dashboard')).toBeVisible()
     await expect(drawer).toHaveCount(0)
   })

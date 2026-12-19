@@ -44,6 +44,29 @@ test('the home project stays beside Send and keeps drafts separate even with a l
   await expect(input).toHaveValue('Notes draft')
 })
 
+test('New request focuses the composer and keeps its draft and project across navigation', async ({ page }) => {
+  await installWorkspaceApiDefaults(page)
+  const notes = { id: 'notes', name: 'Notes', defaultSpaceId: 'home', spaces: [{ ...root, id: 'home', projectId: 'notes' }] }
+  await routeApi(page, '**/api/projects', route => route.fulfill({ json: { projects: [shop, notes] } }))
+  await page.goto('/workspace-config.html?view=/dashboard&lang=en')
+  const input = page.getByTestId('home-input')
+  await page.getByTestId('project-card').filter({ hasText: 'Notes' }).click()
+  await input.fill('Save for later')
+  const sidebar = await openSidebar(page)
+  const action = sidebar.getByRole('button', { name: 'New request', exact: true })
+  await action.click()
+  await expect(input).toBeFocused()
+  await expect(input).toHaveValue('Save for later')
+  await openSidebar(page)
+  await sidebar.locator('a[href="/solo"]').click()
+  await expect(page.getByTestId('solo-new')).toBeVisible()
+  await openSidebar(page)
+  await action.click()
+  await expect(input).toBeFocused()
+  await expect(input).toHaveValue('Save for later')
+  await expect(page.getByTestId('home-project-trigger')).toContainText('Notes')
+})
+
 test('the first project is opt-in and opens an empty, usable composer', async ({ page }) => {
   await installWorkspaceApiDefaults(page)
   const requests: unknown[] = []
@@ -59,6 +82,12 @@ test('the first project is opt-in and opens an empty, usable composer', async ({
   const create = page.getByTestId('home-new-project')
   await expect(create).toBeVisible()
   await expect(page.getByTestId('home-input')).toHaveCount(0)
+  expect(requests).toEqual([])
+  const emptySidebar = await openSidebar(page)
+  await emptySidebar.getByTestId('nav-new-request').click()
+  await expect(page.getByTestId('workspace-name')).toBeEditable()
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('workspace-name')).toHaveCount(0)
   expect(requests).toEqual([])
   await create.click()
   await page.getByTestId('workspace-name').fill('Shop')

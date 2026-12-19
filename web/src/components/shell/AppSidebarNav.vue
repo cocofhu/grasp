@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { RouterLink, useRoute } from 'vue-router'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { computed, ref, watch, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Icon from '../ui/Icon.vue'
@@ -13,8 +13,9 @@ defineProps<{ rail?: boolean; workspaceLists?: boolean }>()
 const emit = defineEmits<{ (e: 'navigate'): void }>()
 const { t } = useI18n()
 const route = useRoute()
+const router = useRouter()
 const { unreadCount } = useSessionNotifications()
-const { settingsChrome, requestMode } = useSidebarNavigation()
+const { settingsChrome, requestMode, newRequestPending } = useSidebarNavigation()
 const navRoot = ref<HTMLElement | null>(null)
 
 function badgeFor(to: string) {
@@ -46,7 +47,13 @@ function onNavigate() {
   emit('navigate')
 }
 
-const primaryGroup = sidebarNavGroups[0]
+async function startRequest() {
+  onNavigate()
+  if (route.path !== '/dashboard') await router.push('/dashboard')
+  if (route.path === '/dashboard') newRequestPending.value = true
+}
+
+const drawerLinks = sidebarNavGroups[0]?.items.filter(item => item.to !== '/dashboard') ?? []
 </script>
 
 <template>
@@ -100,9 +107,20 @@ const primaryGroup = sidebarNavGroups[0]
     </div>
 
     <div v-else key="workspace" class="nav-chrome-pane" data-testid="nav-workspace-chrome">
-    <div v-if="!rail && primaryGroup" class="workspace-links">
+    <button
+      v-if="workspaceLists"
+      v-hover-ink
+      type="button"
+      class="nav-item nav-create-action"
+      data-testid="nav-new-request"
+      @click="startRequest"
+    >
+      <Icon name="new-request" :size="rail ? 17 : 20" />
+      <span>{{ t('nav.dashboard') }}</span>
+    </button>
+    <div v-if="!rail" class="workspace-links">
       <RouterLink
-        v-for="item in primaryGroup.items"
+        v-for="item in drawerLinks"
         :key="item.to"
         v-hover-ink
         :to="item.to"
@@ -165,6 +183,20 @@ const primaryGroup = sidebarNavGroups[0]
 @media (max-width: 767px) {
   .settings-directory .nav-item { min-height: 44px; }
   .settings-directory .settings-group-heading { margin-top: 18px; }
+}
+.nav-create-action {
+  width: 100%;
+  min-height: 40px;
+  margin-bottom: 12px;
+  padding: 0 10px;
+  gap: 8px;
+  color: rgb(var(--c-txt));
+  font-weight: 600;
+  --hover-ink-color: rgb(var(--c-txt) / .045);
+}
+.nav-create-action .app-icon { color: rgb(var(--c-txt2)); }
+@media (max-width: 767px) {
+  .nav-create-action { min-height: 44px; margin-bottom: 2px; gap: 10px; }
 }
 .workspace-links {
   margin-bottom: 9px;

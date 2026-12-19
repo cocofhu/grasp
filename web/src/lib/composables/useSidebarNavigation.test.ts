@@ -25,6 +25,18 @@ async function setup(path = '/settings') {
 }
 
 describe('sidebar navigation context', () => {
+  it('cancels a pending composer focus when leaving the dashboard or switching accounts', async () => {
+    const { router, navigation } = await setup('/dashboard')
+    navigation.newRequestPending.value = true
+    await router.push('/solo')
+    expect(navigation.newRequestPending.value).toBe(false)
+    await router.push('/dashboard')
+    navigation.newRequestPending.value = true
+    useAuth().setUser({ username: 'another-user', expiresAt: '2099-01-01T00:00:00Z' })
+    await nextTick()
+    expect(navigation.newRequestPending.value).toBe(false)
+  })
+
   it('keeps settings across shared tools, drawer remounts and full editor round trips', async () => {
     const { router, navigation, wrapper, showChild } = await setup()
     expect(navigation.settingsToggleTo.value).toBe('/dashboard')

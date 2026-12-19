@@ -1,4 +1,4 @@
-import { computed, inject, onScopeDispose, provide, ref, watch, type ComputedRef, type InjectionKey } from 'vue'
+import { computed, inject, onScopeDispose, provide, ref, watch, type ComputedRef, type InjectionKey, type Ref } from 'vue'
 import { isNavigationFailure, NavigationFailureType, useRoute, useRouter, type RouteLocationRaw } from 'vue-router'
 import { isSettingsChrome, settingsNavItems } from '@/data/settingsNav'
 import { useAuth } from './useAuth'
@@ -7,6 +7,7 @@ type NavigationMode = 'workspace' | 'settings'
 interface SidebarNavigation {
   settingsChrome: ComputedRef<boolean>
   settingsToggleTo: ComputedRef<string>
+  newRequestPending: Ref<boolean>
   requestMode: (event: MouseEvent | undefined, to: RouteLocationRaw, mode: NavigationMode) => void
 }
 const sidebarNavigationKey: InjectionKey<SidebarNavigation> = Symbol('sidebar-navigation')
@@ -21,11 +22,13 @@ export function provideSidebarNavigation(): SidebarNavigation {
   let requested: { path: string; mode: NavigationMode } | undefined
   const settingsChrome = computed(() => mode.value === 'settings' && route.meta.full !== true)
   const settingsToggleTo = computed(() => settingsChrome.value ? lastWorkspacePath.value : '/settings')
+  const newRequestPending = ref(false)
 
   const removeHook = router.afterEach((to, _from, failure) => {
     const intent = requested
     if (intent?.path === to.fullPath) requested = undefined
     if (failure && !isNavigationFailure(failure, NavigationFailureType.duplicated)) return
+    if (to.path !== '/dashboard') newRequestPending.value = false
     if (intent?.path === to.fullPath) {
       mode.value = intent.mode
     } else if (!failure) {
@@ -42,6 +45,7 @@ export function provideSidebarNavigation(): SidebarNavigation {
   onScopeDispose(removeHook)
   watch(() => user.value?.username, () => {
     requested = undefined
+    newRequestPending.value = false
     lastWorkspacePath.value = '/dashboard'
     mode.value = user.value && isSettingsChrome(route.path) ? 'settings' : 'workspace'
   })
@@ -49,6 +53,7 @@ export function provideSidebarNavigation(): SidebarNavigation {
   const navigation: SidebarNavigation = {
     settingsChrome,
     settingsToggleTo,
+    newRequestPending,
     requestMode(event, to, targetMode) {
       // New-tab clicks keep the current tab's navigation context.
       if (!event || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
@@ -66,6 +71,7 @@ export function useSidebarNavigation(): SidebarNavigation {
   return inject(sidebarNavigationKey, {
     settingsChrome,
     settingsToggleTo: computed(() => settingsChrome.value ? '/dashboard' : '/settings'),
+    newRequestPending: ref(false),
     requestMode: () => undefined,
   })
 }

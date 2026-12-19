@@ -24,6 +24,7 @@ vi.mock('@/lib/composables/useWorkspaceContext', async () => {
   }
 })
 vi.mock('vue-router', () => ({
+  useRoute: () => ({ path: '/dashboard', meta: {} }),
   useRouter: () => ({ push: mocks.push }),
   RouterLink: { props: ['to'], template: '<a><slot /></a>' },
 }))

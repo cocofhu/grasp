@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watchPostEffect } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import HomeYumeCharacter from '@/components/dashboard/HomeYumeCharacter.vue'
@@ -16,6 +16,7 @@ import SoloStatusDot from '@/components/solo/SoloStatusDot.vue'
 import SoloLimitModal from '@/components/solo/SoloLimitModal.vue'
 import { useChatComposerDraft } from '@/lib/chat/useChatComposerDraft'
 import { useBrandSettings } from '@/lib/composables/useBrandSettings'
+import { useSidebarNavigation } from '@/lib/composables/useSidebarNavigation'
 import { useChatImagePreview } from '@/lib/composables/useChatImagePreview'
 import { useSoloLauncher } from '@/lib/solo/useSoloLauncher'
 import { useSoloSessions } from '@/lib/solo/useSoloSessions'
@@ -53,6 +54,16 @@ const scope = computed(() => ({
 const draft = useChatComposerDraft()
 const draftKey = computed(() => (space.value ? 'home:' + space.value.id : ''))
 const { capture, restore } = useSessionDraft(draftKey, draft)
+const { newRequestPending } = useSidebarNavigation()
+// The sidebar can be used before the project list and composer have mounted.
+watchPostEffect(() => {
+  if (!newRequestPending.value) return
+  const input = draft.textarea.value
+  if (!input && !empty.value && !projectError.value) return
+  newRequestPending.value = false
+  if (empty.value) manager.value = { kind: 'project' }
+  else input?.focus()
+})
 const canSubmit = computed(
   () =>
     !!space.value?.ready &&
