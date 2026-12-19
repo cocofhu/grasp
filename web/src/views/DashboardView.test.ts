@@ -10,6 +10,7 @@ import { discardDrafts } from '@/lib/solo/sessionDrafts'
 import { resetProjects, useProjects } from '@/lib/solo/useProjects'
 import type { Project, Space } from '@/lib/api/clients/projectsClient'
 import type { SoloSession } from '@/lib/api/apiTypes'
+import SoloModelSelect from '@/components/solo/SoloModelSelect.vue'
 import DashboardView from './DashboardView.vue'
 import ProjectTree from '@/components/projects/ProjectTree.vue'
 import ProjectManager from '@/components/projects/ProjectManager.vue'
@@ -246,6 +247,46 @@ describe('project dashboard', () => {
     if (!edit) await wrapper.get('[data-testid="home-send"]').trigger('click')
     expect(api.sendSoloTurn).toHaveBeenCalledTimes(1)
     expect(api.sendSoloTurn).toHaveBeenCalledWith('new', expect.objectContaining({ text: 'Original' }))
+    wrapper.unmount()
+  })
+
+  it.each([true, false])('recovers the selected model and create ID unless explicitly changed (change=%s)', async (change) => {
+    vi.mocked(api.listAgents).mockResolvedValue([{
+      name: 'Solo', acpBackend: 'codex', modelBinding: { kind: 'configuration', configurationId: 'config' },
+    }] as never)
+    vi.mocked(api.listModelConfigurations).mockResolvedValue({ items: [{
+      id: 'config', backend: 'codex', state: 'active', name: 'Example',
+      binding: { kind: 'connection', connectionId: 'provider', modelId: 'primary', auxiliaryModelIds: ['aux'] },
+    }] } as never)
+    vi.mocked(api.listCredentials).mockResolvedValue({ items: [{ id: 'key', configured: true }] } as never)
+    vi.mocked(api.listModelConnections).mockResolvedValue({ items: [{
+      id: 'provider', state: 'active', credentialId: 'key', models: [{ id: 'primary' }, { id: 'aux', reasoningEfforts: ['low', 'high'] }],
+      modelServiceTiers: { aux: ['fast'] },
+    }] } as never)
+    vi.mocked(api.createSoloSession).mockRejectedValueOnce(new Error('lost response'))
+    const first = await render()
+    const picker = first.wrapper.getComponent(SoloModelSelect)
+    picker.vm.$emit('update:modelValue', 'aux')
+    picker.vm.$emit('update:reasoningEffort', 'low')
+    picker.vm.$emit('update:serviceTier', 'fast')
+    await first.wrapper.get('[data-testid="home-input"]').setValue('Original')
+    await first.wrapper.get('[data-testid="home-send"]').trigger('click')
+    await flushPromises()
+    first.wrapper.unmount()
+    const { wrapper } = await render()
+    const restored = wrapper.getComponent(SoloModelSelect)
+    expect(restored.props()).toMatchObject({ modelValue: 'aux', reasoningEffort: 'low', serviceTier: 'fast' })
+    if (change) restored.vm.$emit('update:reasoningEffort', 'high')
+    await wrapper.get('[data-testid="home-send"]').trigger('click')
+    await flushPromises()
+    const calls = vi.mocked(api.createSoloSession).mock.calls
+    expect(calls).toHaveLength(2)
+    expect(calls[0]![0]).toMatchObject({ initialModelId: 'aux', reasoningEffort: 'low', serviceTier: 'fast' })
+    if (change) {
+      expect(calls[1]![0].requestId).not.toBe(calls[0]![0].requestId)
+      expect(calls[1]![0].reasoningEffort).toBe('high')
+    } else expect(calls[1]).toEqual(calls[0])
+    expect(api.sendSoloTurn).toHaveBeenCalledTimes(1)
     wrapper.unmount()
   })
 

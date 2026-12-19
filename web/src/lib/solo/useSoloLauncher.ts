@@ -46,9 +46,25 @@ export function useSoloLauncher() {
   }))
   const canStart = computed(() => !!agent.value && !creating.value)
 
+  let restored: HomeSubmission['attempt']
+  function restoreAttempt(attempt: HomeSubmission['attempt']) {
+    restored = attempt
+    if (!attempt) return
+    agentName.value = attempt.body.agentName
+    initialModelId.value = attempt.modelRoute
+    reasoningEffort.value = attempt.body.reasoningEffort ?? ''
+    serviceTier.value = attempt.body.serviceTier ?? ''
+  }
+  function unchanged(attempt: HomeSubmission['attempt']) {
+    return attempt && attempt.body.agentName === agentName.value && attempt.modelRoute === initialModelId.value &&
+      (attempt.body.reasoningEffort ?? '') === reasoningEffort.value && (attempt.body.serviceTier ?? '') === serviceTier.value
+  }
+
   watch(agentName, (v) => soloPrefs.setLastAgent(v))
-  watch(agentName, () => { initialModelId.value = ''; reasoningEffort.value = ''; serviceTier.value = '' })
+  watch(agentName, () => { initialModelId.value = ''; reasoningEffort.value = ''; serviceTier.value = '' }, { flush: 'sync' })
   watch([initialModelId, modelChoices], ([modelId, choices]) => {
+    // A catalog can be temporarily empty during remount or refresh.
+    if (unchanged(restored)) return
     const selected = modelId ? choices.find(choice => choice.id === modelId) : choices[0]
     const listed = listedEfforts(selected?.efforts)
     if (selected && !selected.serviceTiers?.includes(serviceTier.value)) serviceTier.value = ''
@@ -103,7 +119,7 @@ export function useSoloLauncher() {
       configurations.value = configs.items
       connections.value = services.items
       if (keys !== undefined) credentials.value = keys
-      if (agentName.value && !a.some((x) => x.name === agentName.value)) agentName.value = ''
+      if (!unchanged(restored) && agentName.value && !a.some((x) => x.name === agentName.value)) agentName.value = ''
       if (!agentName.value) {
         const defaultAgent = a.find((item) => item.name === ONBOARDING_SOLO_AGENT_NAME)
         agentName.value = defaultAgent?.name || (a.length === 1 ? a[0]!.name : '')
@@ -159,23 +175,26 @@ export function useSoloLauncher() {
 
   // Keep a create request stable after a lost response. The first turn always
   // has a separate id and delivery receipt, even when the session is new.
-  let attempt: { key: string; requestId: string } | undefined
+  let attempt: HomeSubmission['attempt']
   const { user } = useAuth()
   async function start(space: Space, draft?: Draft, title = '', submission?: HomeSubmission) {
     if (creating.value || !space.ready) return null
     error.value = ''
-    const settings = prepare()
-    if (!settings) return null
     const owner = user.value?.username
-    const input = { ...settings, projectId: space.projectId, spaceId: space.id, title: title.trim() || undefined }
-    const key = JSON.stringify(input)
     const previous = submission ? submission.attempt : attempt
-    const request = previous?.key === key ? previous : { key, requestId: newClientMessageId() }
+    const placement = { projectId: space.projectId, spaceId: space.id, title: title.trim() || undefined }
+    let request = previous
+    if (!request || !unchanged(request) || request.body.projectId !== placement.projectId ||
+        request.body.spaceId !== placement.spaceId || request.body.title !== placement.title) {
+      const settings = prepare()
+      if (!settings) return null
+      request = { body: { ...settings, ...placement, requestId: newClientMessageId() }, modelRoute: initialModelId.value }
+    }
     if (submission) submission.attempt = request
     else attempt = request
     creating.value = true
     try {
-      const row = await api.createSoloSession({ ...input, requestId: request.requestId })
+      const row = await api.createSoloSession(request.body)
       attempt = undefined
       if (user.value?.username !== owner) return null
       store.upsert(row)
@@ -208,6 +227,6 @@ export function useSoloLauncher() {
 
   return {
     agents, agentName, initialModelId, reasoningEffort, serviceTier, modelChoices, agent,
-    loading, creating, error, limitOpen, canStart, load, prepare, preselect, start,
+    loading, creating, error, limitOpen, canStart, load, prepare, preselect, restoreAttempt, start,
   }
 }

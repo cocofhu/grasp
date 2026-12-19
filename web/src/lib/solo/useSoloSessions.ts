@@ -63,6 +63,7 @@ export function useSoloSessions() {
           next = [...added, ...next]
         }
         sessions.value = next
+        loaded.value = true
         if (r.maxSandboxes > 0) maxSandboxes.value = r.maxSandboxes
         usedSandboxes.value = r.usedSandboxes ?? 0
         error.value = ''
@@ -70,7 +71,6 @@ export function useSoloSessions() {
         if (flightEdits === edits) error.value = String(e?.message || e)
       } finally {
         if (flightEdits === edits) {
-          loaded.value = true
           loading.value = false
           inflight = flightEdits = null
         }

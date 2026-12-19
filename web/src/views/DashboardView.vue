@@ -54,6 +54,10 @@ const draft = useChatComposerDraft()
 const draftKey = computed(() => (space.value ? 'home:' + space.value.projectId + ':' + space.value.id : ''))
 const { capture, restore, restored, current } = useSessionDraft(draftKey, draft)
 const submission = computed(() => homeSubmissions.get(draftKey.value))
+watch(draftKey, () => {
+  const saved = submission.value
+  launcher.restoreAttempt(saved && saved.id === restored.value ? saved.attempt : undefined)
+}, { immediate: true })
 // A different mount may own the request. Only clear the original version.
 watch(submission, (next, prior) => {
   if (!next && prior && restored.value === prior.id && current()) restore()

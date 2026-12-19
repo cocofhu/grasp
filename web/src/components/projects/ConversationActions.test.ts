@@ -58,6 +58,36 @@ afterEach(() => {
 })
 
 describe('one-way agent handoffs', () => {
+  it('baselines the first successful response and ignores returning or older history', async () => {
+    const wrapper = mount(defineComponent({ setup() { useHandoffNotifications(); return () => null } }), { global })
+    const old = { ...target, id: 'old', createdAt: '2025-01-01T00:00:00Z' }
+    const recent = { ...target, id: 'recent', createdAt: '2025-01-02T00:00:00Z' }
+    vi.spyOn(api, 'listSoloSessions').mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce({ sessions: [old, recent], maxSandboxes: 1 })
+    await store.refresh()
+    expect(store.loaded.value).toBe(false)
+    await store.refresh()
+    await nextTick()
+    expect(toast.toasts.value).toEqual([])
+    store.remove(old.id)
+    await nextTick()
+    store.upsert(old)
+    store.upsert({ ...old, id: 'archived' })
+    store.upsert({ ...recent, id: 'closed', status: 'closed' })
+    await nextTick()
+    expect(toast.toasts.value).toEqual([])
+    const fresh = { ...target, createdAt: '2025-01-03T00:00:00Z' }
+    store.upsert(fresh)
+    await nextTick()
+    expect(toast.toasts.value).toHaveLength(1)
+    store.remove(fresh.id)
+    await nextTick()
+    store.upsert(fresh)
+    await nextTick()
+    expect(toast.toasts.value).toEqual([])
+    wrapper.unmount()
+  })
+
   it('announces a new destination once, without navigation, sending or modifying a draft', async () => {
     const wrapper = mount(defineComponent({ setup() { useHandoffNotifications(); return () => null } }), { global })
     const previous = { ...target, id: 'old' }

@@ -1,4 +1,5 @@
 import { ref, shallowReactive, watch, onBeforeUnmount, type Ref } from 'vue'
+import type { SoloCreateBody } from '@/lib/api/apiTypes'
 import type { ChatComposerDraft } from '@/lib/chat/useChatComposerDraft'
 import type { ClarifyImage, ReactAnnotation } from '@/lib/shared/types'
 import type { ReferenceToken } from './referenceTokens'
@@ -29,7 +30,7 @@ export interface HomeSubmission {
   id: string
   snapshot: Draft
   pending: boolean
-  attempt?: { key: string; requestId: string }
+  attempt?: { body: SoloCreateBody; modelRoute: string }
   error?: string
 }
 export const homeSubmissions = shallowReactive(new Map<string, HomeSubmission>())
