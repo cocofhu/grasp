@@ -301,6 +301,46 @@ func TestCodexLoginManagerUserReloginWinsOverRenewal(t *testing.T) {
 	}
 }
 
+type storedLoginResult struct {
+	CredentialLogins
+	login credentialapi.StoredCodexLogin
+	err   error
+}
+
+func (s storedLoginResult) ReadCodexLogin(string) (credentialapi.StoredCodexLogin, error) {
+	return s.login, s.err
+}
+
+func TestCodexLoginManagerInvalidStoredLogin(t *testing.T) {
+	fx := newCodexMgrFixture(t, credentialtest.CodexAccess(0, time.Now().Add(240*time.Hour)))
+	fx.m.creds = storedLoginResult{CredentialLogins: fx.creds, login: credentialapi.StoredCodexLogin{Body: "invalid JSON"}}
+	if info := fx.m.Status(fx.id); info == nil || info.Status != credentialapi.CodexLoginNeedsRelogin {
+		t.Fatal("malformed login should require re-login")
+	}
+	fx.m.Tick(context.Background())
+	if _, _, err := fx.m.ForceRefresh(context.Background(), fx.id, ""); !errors.Is(err, runtime.ErrCodexLoginRejected) {
+		t.Fatalf("expected rejection for malformed login, got %v", err)
+	}
+	if fx.api.Calls() != 0 {
+		t.Fatal("malformed login reached the renewal endpoint")
+	}
+}
+
+func TestCodexLoginManagerStoreOutage(t *testing.T) {
+	fx := newCodexMgrFixture(t, credentialtest.CodexAccess(0, time.Now().Add(240*time.Hour)))
+	files := fx.sandboxes(t, 1)
+	unavailable := errors.New("store unavailable")
+	fx.m.creds = storedLoginResult{CredentialLogins: fx.creds, err: unavailable}
+	fx.m.CodexLoginSaved(fx.id)
+	fx.m.bg.Wait()
+	if _, _, err := fx.m.EnsureFresh(context.Background(), fx.id); !errors.Is(err, unavailable) {
+		t.Fatalf("expected the storage error, got %v", err)
+	}
+	if _, writes := files[0].Contents(); writes != 0 || fx.api.Calls() != 0 {
+		t.Fatal("a failed read must leave the running sandbox unchanged")
+	}
+}
+
 func TestCodexLoginManagerGoneCredential(t *testing.T) {
 	fx := newCodexMgrFixture(t, credentialtest.CodexAccess(0, time.Now().Add(240*time.Hour)))
 	files := fx.sandboxes(t, 1)
