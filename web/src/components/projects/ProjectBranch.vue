@@ -259,7 +259,7 @@ function manage(kind: 'child' | 'inspect' | 'delete') {
   font-size: 13px;
 }
 .nested .space-icon { color: rgb(var(--c-txt2)); }
-.nested.current .space-icon { color: rgb(var(--c-accent-2)); }
+.nested.current .space-icon { color: rgb(var(--c-txt)); }
 .space-heading:hover,
 .chat-row:hover {
   background: rgb(var(--c-txt) / 0.043);
@@ -317,9 +317,10 @@ function manage(kind: 'child' | 'inspect' | 'delete') {
   margin-block: 1px;
 }
 .chat-row.selected {
-  background: rgb(var(--c-accent) / .095);
-  color: rgb(var(--c-accent-2));
+  background: var(--sidebar-active-bg);
+  color: rgb(var(--c-txt));
 }
+.chat-row.selected .chat-title { font-weight: 550; }
 .chat-link {
   min-height: 32px;
   gap: 6px;

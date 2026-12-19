@@ -131,9 +131,8 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   gap: 3px;
-  margin: 10px 4px 3px;
-  border-top: 1px solid rgb(var(--c-line) / .7);
-  padding: 9px 0 0 6px;
+  margin: 0 4px 3px;
+  padding-left: 6px;
 }
 .project-heading h2 { margin-right: auto; }
 .project-action {

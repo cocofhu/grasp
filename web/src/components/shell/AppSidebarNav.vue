@@ -9,7 +9,7 @@ import { useSessionNotifications } from '@/lib/run/useSessionNotifications'
 import { useSidebarNavigation } from '@/lib/composables/useSidebarNavigation'
 import ProjectTree from '@/components/projects/ProjectTree.vue'
 
-const props = defineProps<{ drawer?: boolean; rail?: boolean; workspaceLists?: boolean }>()
+defineProps<{ rail?: boolean; workspaceLists?: boolean }>()
 const emit = defineEmits<{ (e: 'navigate'): void }>()
 const { t } = useI18n()
 const route = useRoute()
@@ -47,9 +47,6 @@ function onNavigate() {
 }
 
 const primaryGroup = sidebarNavGroups[0]
-const primaryItems = computed(() => props.rail
-  ? primaryGroup?.items.filter((item) => item.to === '/dashboard') ?? []
-  : primaryGroup?.items ?? [])
 </script>
 
 <template>
@@ -102,11 +99,10 @@ const primaryItems = computed(() => props.rail
       </template>
     </div>
 
-    <!-- Primary navigation and the project tree. -->
-    <div v-else-if="primaryGroup" key="workspace" class="nav-chrome-pane">
-    <div class="workspace-links" data-testid="nav-workspace-chrome">
+    <div v-else key="workspace" class="nav-chrome-pane" data-testid="nav-workspace-chrome">
+    <div v-if="!rail && primaryGroup" class="workspace-links">
       <RouterLink
-        v-for="item in primaryItems"
+        v-for="item in primaryGroup.items"
         :key="item.to"
         v-hover-ink
         :to="item.to"
@@ -151,9 +147,10 @@ const primaryItems = computed(() => props.rail
   line-height: 20px;
   --hover-ink-color: rgb(var(--c-txt) / .045);
 }
-.settings-directory .nav-item.active {
+.settings-directory .nav-item.active,
+.workspace-links .nav-item.active {
   color: rgb(var(--c-txt));
-  background: light-dark(#f1f1f1, rgb(var(--c-txt) / .065));
+  background: var(--sidebar-active-bg);
   font-weight: 500;
 }
 .settings-directory .settings-back-link {
@@ -169,6 +166,11 @@ const primaryItems = computed(() => props.rail
   .settings-directory .nav-item { min-height: 44px; }
   .settings-directory .settings-group-heading { margin-top: 18px; }
 }
+.workspace-links {
+  margin-bottom: 9px;
+  border-bottom: 1px solid rgb(var(--c-line) / .7);
+  padding-bottom: 8px;
+}
 .workspace-links .nav-item {
   min-height: 38px;
   padding: 0 10px;
@@ -178,10 +180,6 @@ const primaryItems = computed(() => props.rail
 }
 .workspace-links .nav-item:not(.active) .app-icon {
   color: rgb(var(--c-txt2));
-}
-.workspace-links .nav-item.active {
-  background: rgb(var(--c-accent) / .095);
-  color: rgb(var(--c-accent-2));
 }
 @media (pointer: coarse) {
   .workspace-links .nav-item { min-height: 44px; }

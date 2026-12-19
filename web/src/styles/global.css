@@ -285,6 +285,7 @@ html:not(.light) *.is-scrolling::-webkit-scrollbar {
 
 /* Radius + overflow + bg + shadow on same layer (no square parent clip → gray corner). */
 .app-sidebar-card {
+  --sidebar-active-bg: light-dark(#f1f1f1, rgb(var(--c-txt) / .065));
   border-radius: 16px !important;
   overflow: hidden;
   box-shadow:
