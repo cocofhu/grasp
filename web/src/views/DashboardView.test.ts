@@ -105,7 +105,19 @@ describe('project dashboard', () => {
     wrapper.unmount()
   })
 
-  it('summarizes distinct branches beside the workspace name without adding an empty level', async () => {
+  it('omits the primary branch regardless of its name, even without child workspaces', async () => {
+    const repos = [{ repositoryId: 'web', name: 'web', repoDirName: 'web', ready: true, branch: 'trunk' }]
+    const project = { ...shop, spaces: [{ ...root, repos }] }
+    vi.mocked(api.listProjects).mockResolvedValue({ projects: [project] })
+    const { wrapper } = await render()
+    const toggle = wrapper.get('[data-testid="space-toggle-root"]')
+    expect(toggle.text()).toBe(shop.name)
+    expect(toggle.find('.space-branch').exists()).toBe(false)
+    expect(toggle.html()).not.toContain('trunk')
+    wrapper.unmount()
+  })
+
+  it('summarizes distinct branches only on child workspaces', async () => {
     const repos = ['web', 'api', 'docs'].map((name, index) => ({
       repositoryId: name, name, repoDirName: name, ready: true, branch: index === 1 ? 'release' : 'main',
     }))
@@ -119,8 +131,11 @@ describe('project dashboard', () => {
     expect(child.attributes('aria-description')).toBe(summary.attributes('title'))
     expect(child.attributes('aria-expanded')).toBeUndefined()
     expect(child.find('[data-icon="chevron-down"]').exists()).toBe(false)
-    await wrapper.get('[data-testid="space-toggle-root"]').trigger('click')
-    expect(wrapper.find('[data-testid="space-branches-root"]').exists()).toBe(true)
+    const toggle = wrapper.get('[data-testid="space-toggle-root"]')
+    expect(toggle.text()).toBe(shop.name)
+    expect(toggle.find('[data-icon="git"]').exists()).toBe(false)
+    await toggle.trigger('click')
+    expect(wrapper.find('[data-testid="space-branches-root"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="space-toggle-home"]').exists()).toBe(false)
     wrapper.unmount()
   })

@@ -118,10 +118,11 @@ test('New chat offers project creation when the account has no projects', async 
   await expect(page.getByTestId('chat-new-project')).toHaveCount(0)
 })
 
-test('the sidebar keeps the branch inline and gives the chat title the space used by models', async ({ page }) => {
+test('the sidebar shows branches only on child workspaces and omits chat models', async ({ page }) => {
   await installWorkspaceApiDefaults(page)
   const repos = ['web', 'api'].map(name => ({ repositoryId: name, repoDirName: name, name, branch: 'main', ready: true }))
-  const project = { ...shop, name: '周末咖啡馆', spaces: [{ ...root, repos }] }
+  const child = { ...mobile, name: '菜单改版', repos: repos.map(repo => ({ ...repo, branch: 'menu-v2' })) }
+  const project = { ...shop, name: '周末咖啡馆', spaces: [{ ...root, repos }, child] }
   const chat = {
     id: 'intro', projectId: shop.id, spaceId: root.id, title: '从这里开始 · 网页和菜单', agentName: 'Builder',
     status: 'running', backend: 'opencode', initialModelId: 'deepseek/deepseek-flash', createdAt: new Date().toISOString(),
@@ -131,12 +132,15 @@ test('the sidebar keeps the branch inline and gives the chat title the space use
   await page.goto('/workspace-config.html?view=/dashboard')
   const sidebar = await openSidebar(page)
   const toggle = sidebar.getByTestId('space-toggle-root')
-  const branch = toggle.getByTestId('space-branches-root')
-  await expect(branch).toHaveText('main')
-  await expect(branch).toHaveAttribute('title', 'web · main\napi · main')
+  await expect(toggle.getByTestId('space-branches-root')).toHaveCount(0)
+  await expect(toggle).toHaveText(project.name)
   await expect(toggle).toHaveAccessibleName(project.name)
+  const childToggle = sidebar.getByTestId('space-toggle-mobile')
+  const branch = childToggle.getByTestId('space-branches-mobile')
+  await expect(branch).toHaveText('menu-v2')
+  await expect(branch).toHaveAttribute('title', 'web · menu-v2\napi · menu-v2')
   await page.evaluate(() => document.fonts.ready)
-  const bounds = await toggle.evaluate(el => {
+  const bounds = await childToggle.evaluate(el => {
     const title = el.querySelector<HTMLElement>('.space-title')!
     const badge = el.querySelector('.space-branch')!.getBoundingClientRect()
     const rect = title.getBoundingClientRect()
@@ -150,6 +154,9 @@ test('the sidebar keeps the branch inline and gives the chat title the space use
   await expect(link.locator('time')).toBeVisible()
   await toggle.click()
   await expect(link).toHaveCount(0)
+  await expect(toggle).toHaveText(project.name)
+  await expect(childToggle).toHaveCount(0)
+  await toggle.click()
   await expect(branch).toBeVisible()
 })
 

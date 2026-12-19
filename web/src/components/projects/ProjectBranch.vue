@@ -39,7 +39,7 @@ const rows = computed(() =>
 )
 const target = computed(() => ({ path: '/solo', query: { new: '1', space: space.id } }))
 const expandable = computed(() => children.value.length > 0 || rows.value.length > 0)
-const branchRepos = computed(() => space.repos.filter((repo) => repo.branch))
+const branchRepos = computed(() => (root.value ? [] : space.repos.filter((repo) => repo.branch)))
 const branches = computed(() => [...new Set(branchRepos.value.map((repo) => repo.branch))])
 const branchDetails = computed(() => {
   const details = branchRepos.value.map((repo) => repo.name + ' · ' + repo.branch)
@@ -114,7 +114,7 @@ function manage(kind: 'child' | 'inspect' | 'delete') {
           :title="branchDetails"
           :data-testid="'space-branches-' + space.id"
         >
-          <Icon v-if="root || branches.length > 1" name="git" :size="12" :interactive="false" class="shrink-0" />
+          <Icon v-if="branches.length > 1" name="git" :size="12" :interactive="false" class="shrink-0" />
           <span class="truncate">{{ branches.length === 1 ? branches[0] : branches.length }}</span>
         </span>
       </button>
