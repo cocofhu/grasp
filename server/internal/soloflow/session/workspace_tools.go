@@ -196,6 +196,7 @@ func (s *SoloService) publishHandoff(ctx context.Context, loc folderapi.Location
 	if _, err := s.toolSource(first.source.ID, first.source.ToolToken, models.WorkspaceToolHandoff, first.create); err != nil {
 		return err
 	}
+	first.turn.HandoffContextID = new(row.ContextID)
 	return s.runtime.AdmitFirst(row.ID, &first.turn, func(save func(context.Context) error) error {
 		err := s.publishSession(ctx, row.UserID, loc, func(txCtx context.Context) error {
 			if err := s.LockHandoffSource(txCtx, first.source); err != nil {
@@ -204,7 +205,10 @@ func (s *SoloService) publishHandoff(ctx context.Context, loc folderapi.Location
 			if err := s.CreateSessionWithKey(txCtx, key, row); err != nil {
 				return err
 			}
-			return save(txCtx)
+			if err := save(txCtx); err != nil {
+				return err
+			}
+			return s.SaveHandoffMessage(txCtx, row, first.turn.ID, first.turn.Text)
 		})
 		if err != nil {
 			// COMMIT may have succeeded without an acknowledgment. The

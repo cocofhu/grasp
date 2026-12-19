@@ -1,7 +1,9 @@
 package chatsession
 
 import (
+	"context"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -184,6 +186,34 @@ func TestPendingStoreKeepsOrderAndEnqueueTime(t *testing.T) {
 	}
 	if other, _, _ := store.Load("other"); len(other["k1"]) != 1 {
 		t.Fatal("surfaces must not share rows")
+	}
+}
+
+func TestPendingStoreDiscardsOnlyRemovedWaiters(t *testing.T) {
+	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "pending.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var discarded []string
+	store := NewPendingStore(db).WithDiscard(func(_ context.Context, key string, ids []string) error {
+		if key != "session" {
+			t.Fatalf("wrong session %q", key)
+		}
+		slices.Sort(ids)
+		discarded = append(discarded, ids...)
+		return nil
+	})
+	for _, turns := range [][]PendingTurn{
+		{{ID: "running", Started: true}, {ID: "waiting"}, {ID: "removed"}},
+		{{ID: "waiting", Started: true}, {ID: "new"}, {ID: "last"}},
+		nil,
+	} {
+		if err := store.Save("solo", "session", turns); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := strings.Join(discarded, ","); got != "removed,last,new" {
+		t.Fatalf("unexpected discarded waiters %v", discarded)
 	}
 }
 

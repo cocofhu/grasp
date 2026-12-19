@@ -27,12 +27,39 @@ type PendingTurn struct {
 // restarted server can restore them. A nil store, or one without a database,
 // stores nothing.
 type PendingStore struct {
-	db *gorm.DB
+	db        *gorm.DB
+	onDiscard func(context.Context, string, []string) error
 }
 
 // NewPendingStore wraps db.
 func NewPendingStore(db *gorm.DB) *PendingStore {
 	return &PendingStore{db: db}
+}
+
+// WithDiscard returns a store that settles removed waiters in the same
+// transaction as the FIFO edit. Active turns settle through their worker.
+func (p *PendingStore) WithDiscard(fn func(context.Context, string, []string) error) *PendingStore {
+	return &PendingStore{db: p.db, onDiscard: fn}
+}
+
+func (p *PendingStore) discardWaiters(ctx context.Context, key string, before []models.ChatPendingTurn, after []PendingTurn) error {
+	if p.onDiscard == nil || len(before) == 0 {
+		return nil
+	}
+	kept := make(map[string]bool, len(after))
+	for _, turn := range after {
+		kept[turn.ID] = true
+	}
+	var removed []string
+	for _, row := range before {
+		if !row.Started && !kept[row.ID] {
+			removed = append(removed, row.ID)
+		}
+	}
+	if len(removed) == 0 {
+		return nil
+	}
+	return p.onDiscard(ctx, key, removed)
 }
 
 func (p *PendingStore) enabled() bool { return p != nil && p.db != nil }
@@ -55,8 +82,11 @@ func (p *PendingStore) Save(surface, key string, turns []PendingTurn) error {
 	var staged bool
 	err := p.db.Transaction(func(tx *gorm.DB) error {
 		var existing []models.ChatPendingTurn
-		if err := tx.Select("id", "created_at").Where("surface = ? AND session_key = ?", surface, key).
+		if err := tx.Select("id", "created_at", "started").Where("surface = ? AND session_key = ?", surface, key).
 			Find(&existing).Error; err != nil {
+			return err
+		}
+		if err := p.discardWaiters(database.WithTx(tx.Statement.Context, tx), key, existing, turns); err != nil {
 			return err
 		}
 		enqueued := make(map[string]time.Time, len(existing))

@@ -95,6 +95,9 @@ func (c *soloChat) execute(ctx context.Context, q *soloTurn) (bool, error) {
 	return soloflow.ExecuteTurn(sandbox.WithTurnID(ctx, q.ID), q, soloflow.ExecutionSteps[soloTurnPrep]{
 		ContextCommand: c.executeContextCommand,
 		SaveUser: func(q *soloTurn, started time.Time) (soloflow.SavedTurn, error) {
+			if q.HandoffContextID != nil {
+				return soloflow.SavedTurn{ID: q.ID, ContextID: *q.HandoffContextID}, nil
+			}
 			row, err := c.svc.SaveUserMessage(c.id, solo.UserTurn{
 				ID: q.ID, Text: q.Text, Images: q.Images, Annotations: q.Annotations,
 				PreviewShared: q.PreviewShared, References: q.References,

@@ -1,6 +1,7 @@
 package store
 
 import (
+	"context"
 	"errors"
 	"time"
 
@@ -9,6 +10,15 @@ import (
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
 )
+
+// StopDiscardedInputs closes pre-recorded inputs withdrawn before dispatch.
+// Ordinary waiters have no user row yet.
+func (s *Records) StopDiscardedInputs(ctx context.Context, sessionID string, ids []string) error {
+	return s.db.For(ctx).WithContext(ctx).Model(&models.SoloMessage{}).
+		Where("session_id = ? AND role = ? AND id IN ?", sessionID, models.SoloMessageRoleUser, ids).
+		Where("status IS NULL OR status = ?", models.SoloMessageStatusUnset).
+		Update("status", models.SoloMessageStatusStopped).Error
+}
 
 func (s *Records) SessionsUsingSandbox(sandboxID uint) []string {
 	var sessions []models.SoloSession

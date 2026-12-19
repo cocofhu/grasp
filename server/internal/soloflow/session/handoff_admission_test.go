@@ -1,0 +1,129 @@
+package session
+
+import (
+	"errors"
+	"sync/atomic"
+	"testing"
+
+	"gorm.io/gorm"
+
+	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/soloflow"
+)
+
+func TestHandoffUserMessageFailureRollsBackAndRetriesAfterRestart(t *testing.T) {
+	s, source := readySource(t)
+	setGrants(t, s, "agent_handoff")
+	chat := newRestoreChat(false)
+	s.SetChatterForTest(chat)
+	var injected atomic.Bool
+	if err := s.db.Callback().Create().Before("gorm:create").Register("test:fail-first-user", func(tx *gorm.DB) {
+		msg, ok := tx.Statement.Dest.(*models.SoloMessage)
+		if ok && msg.Role == models.SoloMessageRoleUser && injected.CompareAndSwap(false, true) {
+			_ = tx.AddError(errors.New("user message insert failed"))
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	const prompt = "review"
+	args := map[string]any{"requestId": "stable", "agentName": source.AgentName, "prompt": prompt}
+	out, err := s.WorkspaceTool(t.Context(), source.ID, source.ToolToken, "agent_handoff", args)
+	waitFor(t, "failed handoff idle", func() bool { return s.ActiveCount() == 0 })
+	if !injected.Load() || err == nil || out != "" {
+		t.Fatalf("user insert failure injected=%t, handoff returned %q, %v", injected.Load(), out, err)
+	}
+	assertSettledHandoffRows(t, s.db, 0)
+	if seen := chat.seen(); len(seen) != 0 {
+		t.Fatalf("failed handoff ran %v", seen)
+	}
+
+	restarted := NewSoloService(s.db, s.sbx, s.agents, s.projects)
+	restarted.SetFolders(s.folders, s.env)
+	restarted.SetChatterForTest(chat)
+	restarted.RestoreQueuedTurns()
+	result := runWorkspaceTool(t, restarted, source, "agent_handoff", args)
+	queue := restarted.findQueue(result.TargetSessionID)
+	if !result.Ready || result.TargetSessionID == source.ID || queue == nil {
+		t.Fatalf("retry did not start a new target: %+v", result)
+	}
+	waitFor(t, "retried handoff idle", queue.Idle)
+	if replay := runWorkspaceTool(t, restarted, source, "agent_handoff", args); replay != result {
+		t.Fatalf("replay returned %+v, want %+v", replay, result)
+	}
+	waitFor(t, "replayed handoff idle", queue.Idle)
+	assertCompletedHandoff(t, restarted, result.TargetSessionID, source.UserID, prompt, chat.seen())
+}
+
+func TestHandoffRestoresCommittedPromptBeforeWorkerStarts(t *testing.T) {
+	s, source := readySource(t)
+	setGrants(t, s, "agent_handoff")
+	// Stop at the first worker acquisition, after the real transaction has
+	// committed and before the queue can mark the turn as started.
+	crash := errors.New("process exit before dispatch")
+	publisher := &SoloService{soloRows: s.soloRows, sbx: s.sbx, agents: s.agents, folders: s.folders, env: s.env}
+	publisher.runtime = soloflow.NewRuntime(&publisher.mu, s.runtime.PendingStore(), soloflow.RuntimePorts[soloChat]{
+		ChatReady: func() bool { return true },
+		NewChat:   func(string) *soloChat { panic(crash) },
+	})
+	const prompt = "review after restart"
+	args := map[string]any{"requestId": "stable", "agentName": source.AgentName, "prompt": prompt}
+	func() {
+		defer func() {
+			if got := recover(); got != crash {
+				t.Fatalf("expected exit before dispatch, got %v", got)
+			}
+		}()
+		runWorkspaceTool(t, publisher, source, "agent_handoff", args)
+	}()
+	var user models.SoloMessage
+	if err := s.db.Where("role = ?", models.SoloMessageRoleUser).Take(&user).Error; err != nil || user.Content != prompt {
+		t.Fatalf("missing committed prompt: %v, %v", user, err)
+	}
+	if total, started := pendingTurnCount(t, s, user.SessionID); total != 1 || started != 0 {
+		t.Fatalf("expected one waiting turn, got %d turns, %d started", total, started)
+	}
+
+	restarted := NewSoloService(s.db, s.sbx, s.agents, s.projects)
+	restarted.SetFolders(s.folders, s.env)
+	chat := newRestoreChat(false)
+	restarted.SetChatterForTest(chat)
+	restarted.RestoreQueuedTurns()
+	result := runWorkspaceTool(t, restarted, source, "agent_handoff", args)
+	queue := restarted.findQueue(user.SessionID)
+	if !result.Ready || result.TargetSessionID != user.SessionID || queue == nil {
+		t.Fatalf("replay lost committed target: %+v", result)
+	}
+	waitFor(t, "restored handoff idle", queue.Idle)
+	assertCompletedHandoff(t, restarted, user.SessionID, source.UserID, prompt, chat.seen())
+}
+
+func assertCompletedHandoff(t *testing.T, s *SoloService, target, owner, prompt string, seen []string) {
+	t.Helper()
+	assertSettledHandoffRows(t, s.db, 1)
+	if len(seen) != 1 || seen[0] != prompt {
+		t.Fatalf("unexpected executions %v", seen)
+	}
+	rows, err := s.Messages(target, owner)
+	if err != nil || len(rows) != 2 || rows[0].Role != models.SoloMessageRoleUser || rows[0].Content != prompt ||
+		rows[1].Role != models.SoloMessageRoleAssistant || rows[1].TurnID != rows[0].ID || rows[1].Status != models.SoloMessageStatusOK {
+		t.Fatalf("unexpected transcript %+v, %v", rows, err)
+	}
+}
+
+func assertSettledHandoffRows(t *testing.T, db *gorm.DB, targets int64) {
+	t.Helper()
+	check := func(model any, want int64) {
+		t.Helper()
+		var n int64
+		if err := db.Model(model).Count(&n).Error; err != nil || n != want {
+			t.Fatalf("%T count = %d, want %d, err=%v", model, n, want, err)
+		}
+	}
+	// Only the source session and its creation key predate the handoff.
+	check(&models.SoloSession{}, 1+targets)
+	check(&models.SoloCreationKey{}, 1+targets)
+	check(&models.SoloMessage{}, 2*targets)
+	check(&models.ChatPendingTurn{}, 0)
+	check(&models.ChatReceipt{}, targets)
+}

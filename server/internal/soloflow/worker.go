@@ -41,6 +41,9 @@ type Turn struct {
 	// SteerTargetID marks delivery to an active turn whose outcome might
 	// be unknown after a crash. Only the pending payload carries this copy.
 	SteerTargetID string `json:",omitempty"`
+	// A handoff commits the user row with its queue entry, before dispatch.
+	// A non-nil pointer also identifies the initial empty context on restore.
+	HandoffContextID *string `json:",omitempty"`
 }
 
 // joinsRunningTurn reports whether the turn is plain input the running turn

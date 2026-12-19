@@ -32,6 +32,16 @@ func (s *Records) RecordPreparationFailure(ctx context.Context, sessionID, turnI
 	}
 }
 
+// SaveHandoffMessage records the plain-text first turn in the transaction
+// opening the session. The new session already has its activity timestamp
+// and has no references to pin or pending context reset.
+func (s *Records) SaveHandoffMessage(ctx context.Context, row *models.SoloSession, turnID, text string) error {
+	return s.db.For(ctx).WithContext(ctx).Create(&models.SoloMessage{
+		ID: turnID, SessionID: row.ID, ContextID: row.ContextID,
+		Role: models.SoloMessageRoleUser, Content: text,
+	}).Error
+}
+
 // SaveUserMessage persists the user row, pinning its references first.
 func (s *Records) SaveUserMessage(sessionID string, input UserTurn, started time.Time,
 	pin func(*models.SoloSession, []models.MessageReference) []models.MessageReference,

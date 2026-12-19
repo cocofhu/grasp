@@ -48,7 +48,8 @@ func (s *SoloService) newSoloRuntime() *soloflow.Runtime[soloChat] {
 			return row.Status, nil
 		}
 	}
-	return soloflow.NewRuntime(&s.mu, chatsession.NewPendingStore(s.db), ports)
+	pending := chatsession.NewPendingStore(s.db).WithDiscard(s.StopDiscardedInputs)
+	return soloflow.NewRuntime(&s.mu, pending, ports)
 }
 
 const soloPendingSurface = soloflow.PendingSurface
