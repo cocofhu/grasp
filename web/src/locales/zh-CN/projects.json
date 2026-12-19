@@ -2,6 +2,7 @@
   "projects": {
     "title": "项目",
     "primary": "主工作区",
+    "branchCount": "{count} 个分支",
     "now": "刚刚",
     "minutes": "{n}分",
     "hours": "{n}时",

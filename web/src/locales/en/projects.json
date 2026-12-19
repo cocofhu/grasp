@@ -2,6 +2,7 @@
   "projects": {
     "title": "Projects",
     "primary": "primary",
+    "branchCount": "{count} branches",
     "now": "now",
     "minutes": "{n}m",
     "hours": "{n}h",

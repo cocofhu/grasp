@@ -86,9 +86,9 @@ afterEach(() => {
 })
 
 describe('project dashboard', () => {
-  it('lists peer projects directly under the heading and keeps the full model in the tooltip', async () => {
+  it('lists peer projects and omits models and vendor logos from chat rows and tooltips', async () => {
     vi.spyOn(api, 'listSoloSessions').mockResolvedValue({
-      sessions: [{ ...chat, initialModelId: 'deepseek/deepseek-flash' }],
+      sessions: [{ ...chat, initialModelId: 'deepseek/deepseek-flash', currentModelSet: true, currentModelId: 'openai/gpt-5' }],
       maxSandboxes: 4,
     })
     const { wrapper } = await render()
@@ -99,8 +99,29 @@ describe('project dashboard', () => {
     expect(roots.map((row) => row.text())).toEqual(['Notes', 'Shop'])
     for (const row of roots) expect(row.get('svg').attributes('data-icon')).toBe('project')
     const link = wrapper.get('[data-testid="project-chat-chat"]')
-    expect(link.get('.chat-model').text()).toBe('flash')
-    expect(link.attributes('title')).toContain('deepseek/deepseek-flash')
+    expect(link.attributes('title')).toBe('Audit · OpenCode')
+    expect(link.html()).not.toMatch(/deepseek|flash|openai|gpt-5|vendor-mark/i)
+    expect(link.find('.solo-dot').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('summarizes distinct branches beside the workspace name without adding an empty level', async () => {
+    const repos = ['web', 'api', 'docs'].map((name, index) => ({
+      repositoryId: name, name, repoDirName: name, ready: true, branch: index === 1 ? 'release' : 'main',
+    }))
+    const project = { ...shop, spaces: [{ ...root, repos }, { ...notes, projectId: shop.id, parentId: root.id, repos }] }
+    vi.mocked(api.listProjects).mockResolvedValue({ projects: [project] })
+    const { wrapper } = await render()
+    const child = wrapper.get('[data-testid="space-toggle-home"]')
+    const summary = child.get('[data-testid="space-branches-home"]')
+    expect(summary.text()).toBe('2')
+    expect(summary.attributes('title')).toContain('web · main\napi · release\ndocs · main')
+    expect(child.attributes('aria-description')).toBe(summary.attributes('title'))
+    expect(child.attributes('aria-expanded')).toBeUndefined()
+    expect(child.find('[data-icon="chevron-down"]').exists()).toBe(false)
+    await wrapper.get('[data-testid="space-toggle-root"]').trigger('click')
+    expect(wrapper.find('[data-testid="space-branches-root"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="space-toggle-home"]').exists()).toBe(false)
     wrapper.unmount()
   })
 

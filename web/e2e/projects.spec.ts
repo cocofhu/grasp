@@ -118,6 +118,41 @@ test('New chat offers project creation when the account has no projects', async 
   await expect(page.getByTestId('chat-new-project')).toHaveCount(0)
 })
 
+test('the sidebar keeps the branch inline and gives the chat title the space used by models', async ({ page }) => {
+  await installWorkspaceApiDefaults(page)
+  const repos = ['web', 'api'].map(name => ({ repositoryId: name, repoDirName: name, name, branch: 'main', ready: true }))
+  const project = { ...shop, name: '周末咖啡馆', spaces: [{ ...root, repos }] }
+  const chat = {
+    id: 'intro', projectId: shop.id, spaceId: root.id, title: '从这里开始 · 网页和菜单', agentName: 'Builder',
+    status: 'running', backend: 'opencode', initialModelId: 'deepseek/deepseek-flash', createdAt: new Date().toISOString(),
+  }
+  await routeApi(page, '**/api/projects', route => route.fulfill({ json: { projects: [project] } }))
+  await routeApi(page, '**/api/solo/sessions', route => route.fulfill({ json: { sessions: [chat] } }))
+  await page.goto('/workspace-config.html?view=/dashboard')
+  const sidebar = await openSidebar(page)
+  const toggle = sidebar.getByTestId('space-toggle-root')
+  const branch = toggle.getByTestId('space-branches-root')
+  await expect(branch).toHaveText('main')
+  await expect(branch).toHaveAttribute('title', 'web · main\napi · main')
+  await expect(toggle).toHaveAccessibleName(project.name)
+  await page.evaluate(() => document.fonts.ready)
+  const bounds = await toggle.evaluate(el => {
+    const title = el.querySelector<HTMLElement>('.space-title')!
+    const badge = el.querySelector('.space-branch')!.getBoundingClientRect()
+    const rect = title.getBoundingClientRect()
+    return { fullName: title.scrollWidth <= title.clientWidth, inline: rect.right < badge.left && badge.top < rect.bottom && badge.bottom > rect.top }
+  })
+  expect(bounds).toEqual({ fullName: true, inline: true })
+  const link = sidebar.getByTestId('project-chat-intro')
+  await expect(link).toHaveAttribute('title', chat.title + ' · OpenCode')
+  await expect(link.locator('.vendor-mark')).toHaveCount(0)
+  await expect(link).not.toContainText(/deepseek|flash/i)
+  await expect(link.locator('time')).toBeVisible()
+  await toggle.click()
+  await expect(link).toHaveCount(0)
+  await expect(branch).toBeVisible()
+})
+
 test('project expansion preserves the draft and an agent-created conversation opens without resending its task', async ({ page }) => {
   await installWorkspaceApiDefaults(page)
   const source = {
@@ -216,7 +251,7 @@ test('project expansion preserves the draft and an agent-created conversation op
     await expect(page.getByTestId('project-chat-source')).toHaveCount(0)
     await expect(home).toHaveValue('    Inspect totals  \n')
     await toggle.click()
-    await expect(page.getByTestId('project-chat-source').locator('[data-icon="chat"]')).toBeVisible()
+    await expect(page.getByTestId('project-chat-source').locator('.solo-dot')).toBeVisible()
   }
   await page.getByTestId('home-send').click()
   const composer = page.getByTestId('solo-input')

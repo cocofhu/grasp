@@ -4,8 +4,6 @@ import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 import ProjectIcon from '@/components/projects/ProjectIcon.vue'
 import Icon from '@/components/ui/Icon.vue'
-import VendorMark from '@/components/agent/VendorMark.vue'
-import { modelVendor } from '@/lib/agent/cliModelView'
 import { serverNow } from '@/lib/api/httpCore'
 import SoloStatusDot from '@/components/solo/SoloStatusDot.vue'
 import { api } from '@/lib/api/api'
@@ -40,21 +38,15 @@ const rows = computed(() =>
   ),
 )
 const target = computed(() => ({ path: '/solo', query: { new: '1', space: space.id } }))
-const branches = computed(() => [...new Set(space.repos.map((repo) => repo.branch).filter(Boolean))].join(' · '))
-const branchDetails = computed(() => space.repos.map((repo) => repo.name + ' · ' + repo.branch).join('\n'))
-function modelName(row: SoloSession) {
-  const chosen = row.currentModelSet ? row.currentModelId : row.initialModelId
-  return chosen || row.model || ''
-}
-function modelLabel(row: SoloSession) {
-  const id = modelName(row)
-  const name = id.split('/').pop() || id
-  const vendor = modelVendor(id)
-  // A long provider prefix repeats the logo. Keep the full ID in the link title.
-  return name.length > 11 && vendor && name.toLowerCase().startsWith(vendor + '-')
-    ? name.slice(vendor.length + 1)
-    : name
-}
+const expandable = computed(() => children.value.length > 0 || rows.value.length > 0)
+const branchRepos = computed(() => space.repos.filter((repo) => repo.branch))
+const branches = computed(() => [...new Set(branchRepos.value.map((repo) => repo.branch))])
+const branchDetails = computed(() => {
+  const details = branchRepos.value.map((repo) => repo.name + ' · ' + repo.branch)
+  if (branches.value.length > 1) details.unshift(t('projects.branchCount', { count: branches.value.length }))
+  if (root.value && children.value.length) details.unshift(t('projects.primary'))
+  return details.join('\n')
+})
 function recentTime(row: SoloSession) {
   const elapsed = serverNow() - Date.parse(row.lastActiveAt || row.updatedAt || row.createdAt)
   if (!Number.isFinite(elapsed)) return ''
@@ -64,7 +56,7 @@ function recentTime(row: SoloSession) {
   return t('projects.days', { n: Math.floor(elapsed / 86400000) })
 }
 function chatLabel(row: SoloSession) {
-  return [row.title || t('pages.solo.untitled'), backendLabel(row.backend) || row.agentName, modelName(row)].filter(Boolean).join(' · ')
+  return [row.title || t('pages.solo.untitled'), backendLabel(row.backend) || row.agentName].filter(Boolean).join(' · ')
 }
 const renaming = ref('')
 const title = ref('')
@@ -98,21 +90,33 @@ function manage(kind: 'child' | 'inspect' | 'delete') {
       <button
         type="button"
         class="space-name"
-        :aria-expanded="expanded"
+        :aria-label="name"
+        :aria-description="branchDetails || undefined"
+        :aria-expanded="expandable ? expanded : undefined"
+        :disabled="!expandable"
         :title="spacePath(project, space)"
         :data-testid="'space-toggle-' + space.id"
         @click="expanded ? collapsed.add(space.id) : collapsed.delete(space.id)"
       >
         <ProjectIcon v-if="root" />
         <Icon v-else name="git" :size="15" class="space-icon shrink-0" />
-        <span class="truncate">{{ name }}</span>
+        <span class="space-title truncate">{{ name }}</span>
         <Icon
-          v-if="children.length || rows.length || branches"
+          v-if="expandable"
           :name="expanded ? 'chevron-down' : 'chevron-right'"
           :size="14"
           :interactive="false"
-          class="-ml-1 shrink-0 text-txt3"
+          class="space-chevron shrink-0 text-txt3"
         />
+        <span
+          v-if="branches.length"
+          class="space-branch"
+          :title="branchDetails"
+          :data-testid="'space-branches-' + space.id"
+        >
+          <Icon v-if="root || branches.length > 1" name="git" :size="12" :interactive="false" class="shrink-0" />
+          <span class="truncate">{{ branches.length === 1 ? branches[0] : branches.length }}</span>
+        </span>
       </button>
       <RouterLink
         v-if="space.ready"
@@ -161,15 +165,10 @@ function manage(kind: 'child' | 'inspect' | 'delete') {
         </template>
       </OptionsMenu>
     </div>
-    <div v-if="expanded && (children.length || rows.length || branches)" class="tree">
-      <div v-if="branches || rows.length" class="space-chats">
-        <div v-if="branches" class="branch-line" :title="branchDetails" :data-testid="'space-branches-' + space.id">
-          <Icon name="git" :size="14" class="shrink-0" />
-          <span class="truncate">{{ branches }}</span>
-          <span v-if="root && children.length" class="primary-label">{{ t('projects.primary') }}</span>
-        </div>
+    <div v-if="expanded && expandable" class="tree">
+      <div v-if="rows.length" class="space-chats">
         <div v-for="row in rows" :key="row.id" class="chat-row" :class="{ selected: route.params.id === row.id }">
-          <form v-if="renaming === row.id" class="flex-1" @submit.prevent="commitRename(row)">
+          <form v-if="renaming === row.id" class="min-w-0 flex-1" @submit.prevent="commitRename(row)">
             <input
               :ref="(el) => (el as HTMLInputElement | null)?.focus()"
               v-model="title"
@@ -193,12 +192,9 @@ function manage(kind: 'child' | 'inspect' | 'delete') {
               @dragstart="startReferenceDrag($event, { kind: 'solo', target: row.id, title: row.title })"
             >
               <SoloStatusDot :status="row.status" :busy="row.busy" />
-              <VendorMark v-if="modelVendor(modelName(row))" :vendor="modelVendor(modelName(row))" :size="18" flat />
-              <Icon v-else name="chat" :size="15" class="shrink-0" />
               <span class="chat-title truncate">{{ row.title || t('pages.solo.untitled') }}</span>
               <Icon v-if="isPinned('solo:' + row.id)" name="pin" :size="12" />
               <span v-if="drafts.has(row.id)" class="shrink-0 text-[11px] text-accent-2">{{ t('projects.draft') }}</span>
-              <span v-else-if="modelName(row)" class="chat-model truncate">{{ modelLabel(row) }}</span>
               <time :datetime="row.lastActiveAt || row.updatedAt || row.createdAt">{{ recentTime(row) }}</time>
             </RouterLink>
             <OptionsMenu
@@ -252,7 +248,7 @@ function manage(kind: 'child' | 'inspect' | 'delete') {
   height: 36px;
   font-size: 14px;
   padding-right: 7px;
-  font-weight: 550;
+  font-weight: 600;
 }
 .space-heading.nested {
   height: 35px;
@@ -272,9 +268,26 @@ function manage(kind: 'child' | 'inspect' | 'delete') {
   flex: 1;
   height: 100%;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   padding: 0 5px 0 10px;
   text-align: left;
+}
+.space-name:disabled { cursor: default; }
+.space-chevron { margin-left: -4px; }
+.space-branch {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  max-width: min(38%, 96px);
+  min-width: 0;
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: rgb(var(--c-txt) / .048);
+  color: rgb(var(--c-txt2) / .85);
+  font-size: 11px;
+  font-weight: 450;
+  line-height: 15px;
 }
 .compose {
   flex: none;
@@ -289,26 +302,12 @@ function manage(kind: 'child' | 'inspect' | 'delete') {
   background: rgb(var(--c-txt) / 0.075);
 }
 .tree {
-  margin: 0 0 6px 16px;
+  margin: 1px 0 8px 19px;
+  padding-left: 7px;
+  border-left: 1px solid rgb(var(--c-line) / .85);
 }
-.tree .tree { margin-left: 9px; }
-.tree .tree .tree .tree { margin-left: 3px; }
-.branch-line {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  padding: 1px 9px 5px;
-  font-size: 12px;
-  color: rgb(var(--c-txt3));
-}
-.primary-label {
-  flex: none;
-  padding: 1px 6px;
-  border-radius: 5px;
-  font-size: 10.5px;
-  font-weight: 550;
-  background: rgb(var(--c-txt) / .065);
-}
+.tree .tree { margin-left: 17px; }
+.tree .tree .tree { margin-left: 4px; padding-left: 4px; }
 .chat-row {
   position: relative;
   padding: 0 2px 0 0;
@@ -322,23 +321,22 @@ function manage(kind: 'child' | 'inspect' | 'delete') {
 }
 .chat-row.selected .chat-title { font-weight: 550; }
 .chat-link {
-  min-height: 32px;
-  gap: 6px;
-  padding-inline: 9px 5px;
-  font-size: 12.5px;
+  min-height: 34px;
+  gap: 9px;
+  padding-inline: 9px;
 }
-.chat-title { flex: 1; }
-.chat-model,
+.chat-link :deep(.solo-dot) {
+  width: 6px;
+  height: 6px;
+}
+.chat-title {
+  flex: 1;
+  min-width: 0;
+}
 .chat-link time {
-  color: rgb(var(--c-txt2) / .8);
-  font-size: 10.5px;
+  color: rgb(var(--c-txt2) / .75);
+  font-size: 11px;
   font-variant-numeric: tabular-nums;
-}
-.chat-model {
-  max-width: 30%;
-  font-weight: 550;
-}
-.chat-link time {
   flex: none;
   min-width: 24px;
   text-align: right;
@@ -350,8 +348,16 @@ function manage(kind: 'child' | 'inspect' | 'delete') {
     min-height: 44px;
   }
 }
-@media (hover: none), (pointer: coarse) {
-  .chat-model { display: none; }
+@media (max-width: 767px) {
+  .space-heading { padding-right: 2px; }
+  .space-name { gap: 5px; padding-inline: 7px 2px; }
+  .space-chevron { margin-left: -2px; }
+  .space-branch { gap: 2px; padding-inline: 4px; }
+  .tree { margin-left: 16px; padding-left: 4px; }
+  .tree .tree { margin-left: 8px; }
+  .chat-row { padding-right: 0; }
+  .chat-link { gap: 5px; padding-inline: 4px 2px; }
+  .chat-link time { min-width: 0; }
 }
 @media (hover: hover) and (pointer: fine) {
   .chat-row :deep(.options) {
