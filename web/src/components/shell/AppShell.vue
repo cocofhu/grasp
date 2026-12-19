@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { useRoute } from 'vue-router'
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AppSidebar from './AppSidebar.vue'
 import AppSidebarNav from './AppSidebarNav.vue'
@@ -29,10 +29,12 @@ import { provideMobileNavOpener } from '@/lib/shared/mobileNav'
 import { loadBrandSettings } from '@/lib/composables/useBrandSettings'
 import { provideSidebarNavigation } from '@/lib/composables/useSidebarNavigation'
 
-const { settingsChrome } = provideSidebarNavigation()
+const SoloCreateModal = defineAsyncComponent(() => import('@/components/solo/SoloCreateModal.vue'))
+const { settingsChrome, chatFilter } = provideSidebarNavigation()
 useHandoffNotifications()
 
 const route = useRoute()
+const router = useRouter()
 const { manager } = useProjects()
 const { t } = useI18n()
 const full = computed(() => route.meta.full === true)
@@ -67,6 +69,7 @@ watch(
 )
 
 function closeDrawer() {
+  chatFilter.value = null
   drawerOpen.value = false
 }
 
@@ -208,6 +211,13 @@ onUnmounted(() => stopShutdownPolling())
       </Transition>
     </Teleport>
 
+    <SoloCreateModal
+      v-if="(route.name === 'dashboard' || route.name === 'solo-session') && route.query.new === '1'"
+      :key="route.fullPath"
+      :preset-agent="typeof route.query.agent === 'string' ? route.query.agent : undefined"
+      :space-id="typeof route.query.space === 'string' ? route.query.space : undefined"
+      @close="router.replace({ path: route.path })"
+    />
     <ProjectManager v-if="manager" :key="manager.kind" />
   </div>
 </template>

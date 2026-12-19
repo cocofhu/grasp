@@ -1,13 +1,15 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/components/ui/Icon.vue'
+import { useSidebarNavigation } from '@/lib/composables/useSidebarNavigation'
 import { useAuth } from '@/lib/composables/useAuth'
 import { spacePath, useProjects } from '@/lib/solo/useProjects'
 import { useSoloSessions } from '@/lib/solo/useSoloSessions'
 import WorkspaceVisibility from './WorkspaceVisibility.vue'
 import ProjectBranch from './ProjectBranch.vue'
+import SidebarChatSearch from './SidebarChatSearch.vue'
 
 defineEmits<{ navigate: [] }>()
 const { t } = useI18n()
@@ -15,6 +17,12 @@ const { user } = useAuth()
 const route = useRoute()
 const { refresh, projects, error, manager, reveal } = useProjects()
 const sessions = useSoloSessions()
+const { chatFilter } = useSidebarNavigation()
+const searchButton = ref<HTMLButtonElement>()
+function closeSearch() {
+  chatFilter.value = null
+  void nextTick(() => searchButton.value?.focus())
+}
 const roots = computed(() =>
   projects.value.flatMap((project) => {
     const root = project.spaces.find((s) => s.id === project.defaultSpaceId)
@@ -59,8 +67,26 @@ onBeforeUnmount(() => {
 
 <template>
   <div>
-    <header class="project-heading">
-      <h2 class="text-xs font-semibold text-txt3">{{ t('projects.title') }}</h2>
+    <SidebarChatSearch
+      v-if="chatFilter"
+      :key="chatFilter"
+      :running="chatFilter === 'running'"
+      @close="closeSearch"
+      @navigate="$emit('navigate')"
+    />
+    <header v-else class="project-heading">
+      <h2 class="mr-auto text-xs font-semibold text-txt3">{{ t('projects.title') }}</h2>
+      <button
+        ref="searchButton"
+        type="button"
+        class="project-action"
+        :title="t('projects.search')"
+        data-testid="search-chats"
+        :aria-label="t('projects.search')"
+        @click="chatFilter = 'search'"
+      >
+        <Icon name="search" :size="16" />
+      </button>
       <button
         type="button"
         class="project-action"
@@ -75,7 +101,7 @@ onBeforeUnmount(() => {
     <button v-if="error || sessions.error.value" class="my-1 px-3 text-xs text-err" @click="refreshAll">
       {{ error || sessions.error.value }} · {{ t('common.buttons.retry') }}
     </button>
-    <div v-if="hidden.length" class="mx-3 mb-2 space-y-2 text-xs text-txt3">
+    <div v-if="!chatFilter && hidden.length" class="mx-3 mb-2 space-y-2 text-xs text-txt3">
       <button type="button" data-testid="hidden-spaces" :aria-expanded="showHidden" @click="showHidden = !showHidden">
         {{ t('projects.hidden', { count: hidden.length }) }}
       </button>
@@ -106,14 +132,16 @@ onBeforeUnmount(() => {
         </div>
       </template>
     </div>
-    <ProjectBranch
-      v-for="{ project, root } in roots"
-      :key="root.id"
-      :project="project"
-      :space="root"
-      :active-space-id="chatSpace"
-      @navigate="$emit('navigate')"
-    />
+    <template v-if="!chatFilter">
+      <ProjectBranch
+        v-for="{ project, root } in roots"
+        :key="root.id"
+        :project="project"
+        :space="root"
+        :active-space-id="chatSpace"
+        @navigate="$emit('navigate')"
+      />
+    </template>
   </div>
 </template>
 
@@ -121,7 +149,7 @@ onBeforeUnmount(() => {
 .project-heading {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  gap: 2px;
   margin: 0 4px 3px;
   padding-left: 6px;
 }

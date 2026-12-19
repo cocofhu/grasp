@@ -36,7 +36,7 @@ const rows = computed(() =>
     pins.value,
   ),
 )
-const target = computed(() => ({ path: '/solo', query: { new: '1', space: space.id } }))
+const target = computed(() => ({ path: '/dashboard', query: { new: '1', space: space.id } }))
 const expandable = computed(() => children.value.length > 0 || rows.value.length > 0)
 const branchRepos = computed(() => (root.value ? [] : space.repos.filter((repo) => repo.branch)))
 const branches = computed(() => [...new Set(branchRepos.value.map((repo) => repo.branch))])

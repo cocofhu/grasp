@@ -82,7 +82,7 @@ async function create() {
 }
 function startChat() {
   if (!space.value?.ready) return
-  void router.push({ path: '/solo', query: { new: '1', space: space.value.id } })
+  void router.push({ path: '/dashboard', query: { new: '1', space: space.value.id } })
   dismiss()
 }
 </script>

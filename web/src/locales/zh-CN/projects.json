@@ -57,7 +57,7 @@
     "none": "无",
     "requestFailed": "操作失败，请稍后重试",
     "sessionTitle": "会话标题",
-    "showAll": "所有会话",
+    "history": "已结束的会话",
     "goHome": "首页",
     "unchangeable": "工作区目录和文件不会被删除，其他会话可继续运行。",
     "branchConflict": "分支名已存在或已被占用，请更换名称。",

@@ -584,7 +584,7 @@ async function doDelete() {
   try {
     await api.deleteSoloSession(props.sessionId)
     store.remove(props.sessionId)
-    void router.push(historyOnly.value ? '/solo' : '/dashboard')
+    void router.push('/dashboard')
   } catch (e) {
     actionError.value = soloErrorText(e, t, te, locale.value)
   }

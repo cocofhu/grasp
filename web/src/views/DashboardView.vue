@@ -12,7 +12,6 @@ import ChatComposer from '@/components/chat/ChatComposer.vue'
 import ComposerPrimaryAction from '@/components/conversation/ComposerPrimaryAction.vue'
 import SoloAgentSelect from '@/components/solo/SoloAgentSelect.vue'
 import SoloModelSelect from '@/components/solo/SoloModelSelect.vue'
-import SoloStatusDot from '@/components/solo/SoloStatusDot.vue'
 import SoloLimitModal from '@/components/solo/SoloLimitModal.vue'
 import { useChatComposerDraft } from '@/lib/chat/useChatComposerDraft'
 import { newClientMessageId } from '@/lib/chat/clientMessageId'
@@ -22,14 +21,13 @@ import { useChatImagePreview } from '@/lib/composables/useChatImagePreview'
 import { useSoloLauncher } from '@/lib/solo/useSoloLauncher'
 import { useSoloSessions } from '@/lib/solo/useSoloSessions'
 import { useSessionDraft, drafts, homeSubmissions, type HomeSubmission } from '@/lib/solo/sessionDrafts'
-import { spacePath, useProjects } from '@/lib/solo/useProjects'
-import { relTime } from '@/lib/shared/format'
+import { useProjects } from '@/lib/solo/useProjects'
 
 const { t } = useI18n()
 const router = useRouter()
 const { preview, openChatImagePreview, closeChatImagePreview } = useChatImagePreview()
-const { projects, manager, home, selection, spaces, refresh, empty, error: projectError } = useProjects()
-const { active, usedSandboxes, maxSandboxes } = useSoloSessions()
+const { projects, manager, home, selection, refresh, empty, error: projectError } = useProjects()
+const { active } = useSoloSessions()
 const launcher = useSoloLauncher()
 const {
   agents,
@@ -77,12 +75,6 @@ const canSubmit = computed(
     !submission.value?.pending &&
     !!(draft.input.value.trim() || draft.attach.attachments.value.length || draft.mention.refs.value.length),
 )
-const recent = computed(() =>
-  [...active.value]
-    .sort((a, b) => Date.parse(b.lastActiveAt || b.createdAt) - Date.parse(a.lastActiveAt || a.createdAt))
-    .slice(0, 3),
-)
-const paths = computed(() => new Map(spaces.value.map(({ project, space }) => [space.id, spacePath(project, space)])))
 const counts = computed(() => {
   const map = new Map<string, number>()
   for (const row of active.value) if (row.projectId) map.set(row.projectId, (map.get(row.projectId) || 0) + 1)
@@ -200,23 +192,6 @@ onBeforeUnmount(() => {
         {{ error || submission?.error || projectError }}
         <button v-if="projectError" @click="refresh()">{{ t('common.buttons.retry') }}</button>
       </p>
-      <section v-if="recent.length" class="group-block">
-        <div class="section-title">
-          <h2>{{ t('pages.solo.home.recent') }}</h2>
-          <span class="usage">{{ t('pages.solo.capacity', { n: usedSandboxes, max: maxSandboxes }) }}</span>
-          <RouterLink to="/solo" class="more"
-            >{{ t('projects.showAll') }}<Icon name="chevron-right" :size="13"
-          /></RouterLink>
-        </div>
-        <div class="recent">
-          <button v-for="row in recent" :key="row.id" @click="router.push('/solo/' + row.id)">
-            <SoloStatusDot :status="row.status" :busy="row.busy" />
-            <span class="min-w-0 flex-1 truncate">{{ row.title || t('pages.solo.untitled') }}</span>
-            <span class="metadata truncate">{{ row.agentName }} · {{ paths.get(row.spaceId || '') }}</span>
-            <time>{{ relTime(row.lastActiveAt || row.createdAt) }}</time>
-          </button>
-        </div>
-      </section>
       <section v-if="projects.length" class="group-block">
         <div class="section-title">
           <h2>{{ t('projects.title') }}</h2>
@@ -323,12 +298,6 @@ h1 {
   font-weight: 650;
   letter-spacing: 0.035em;
 }
-.usage {
-  padding: 1px 7px;
-  font-size: 11px;
-  border-radius: 10px;
-  background: rgb(var(--c-elevated));
-}
 .more {
   display: flex;
   align-items: center;
@@ -337,39 +306,6 @@ h1 {
 }
 .section-title button:hover {
   color: rgb(var(--c-accent-2));
-}
-.recent {
-  border: 1px solid rgb(var(--c-line));
-  border-radius: 12px;
-  overflow: hidden;
-  font-size: 13px;
-}
-.recent button {
-  display: flex;
-  width: 100%;
-  align-items: center;
-  text-align: left;
-  gap: 11px;
-  padding: 12px 14px;
-}
-.recent button:hover {
-  background: rgb(var(--c-accent) / 0.045);
-}
-.recent button + button {
-  border-top: 1px solid rgb(var(--c-line) / 0.65);
-}
-.metadata,
-time {
-  font-size: 11.5px;
-  color: rgb(var(--c-txt3));
-}
-.metadata {
-  max-width: 39%;
-}
-time {
-  flex: none;
-  min-width: 58px;
-  text-align: right;
 }
 .project-cards {
   display: grid;
@@ -428,9 +364,6 @@ time {
   h1 {
     margin: 4px 0 17px;
   }
-  .recent button {
-    padding-block: 9px;
-  }
 }
 @media (max-width: 700px) {
   .home-content {
@@ -444,22 +377,12 @@ time {
     font-size: 17px;
     margin-bottom: 18px;
   }
-  .metadata {
-    display: none;
-  }
   .group-block {
     margin-top: 21px;
-  }
-  .recent button {
-    gap: 8px;
-    padding: 11px 10px;
   }
   .project-cards button {
     padding: 10px;
     gap: 5px;
-  }
-  .usage {
-    font-size: 10px;
   }
 }
 </style>

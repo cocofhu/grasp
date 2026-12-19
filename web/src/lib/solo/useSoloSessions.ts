@@ -37,12 +37,12 @@ export function isSoloComputing(s: Pick<SoloSession, 'status' | 'sandbox'>): boo
   return !s.sandbox?.paused && (s.status === 'starting' || s.status === 'running' || s.status === 'stopping')
 }
 
-/** Closed (cancelled) or failed sessions; the sidebar lists them under「历史执行」. */
+/** Closed or failed sessions shown in sidebar search before a query is entered. */
 function isSoloEnded(s: Pick<SoloSession, 'status'>): boolean {
   return s.status === 'closed' || s.status === 'error'
 }
 
-/** Workspace-wide Solo session list shared by the sidebar, home and /solo. */
+/** Shared session data for the project tree, sidebar search and session details. */
 export function useSoloSessions() {
   async function refresh() {
     if (inflight) return inflight

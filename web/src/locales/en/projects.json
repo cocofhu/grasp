@@ -57,7 +57,7 @@
     "none": "None",
     "requestFailed": "The action failed. Please try again.",
     "sessionTitle": "Chat title",
-    "showAll": "All chats",
+    "history": "Past chats",
     "goHome": "Home",
     "unchangeable": "Files and workspace directories are kept. Other chats keep running.",
     "branchConflict": "This branch already exists or is in use. Choose another name.",

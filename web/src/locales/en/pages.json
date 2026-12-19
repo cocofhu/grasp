@@ -1957,13 +1957,7 @@
     },
     "solo": {
       "title": "Solo chats",
-      "capacity": "All sandbox usage: {n} / {max}",
-      "newSession": "New session",
-      "filterActive": "Running",
-      "filterAll": "All",
       "emptyActive": "No running sessions",
-      "emptyList": "No Solo sessions yet",
-      "showAll": "Show all sessions",
       "untitled": "Untitled session",
       "closeSession": "Close",
       "limitTitle": "Sandbox limit reached",
@@ -2041,8 +2035,6 @@
         ],
         "start": "Start Solo chat",
         "noAgent": "Choose an Agent first",
-        "recent": "Running Solo sessions",
-        "viewAll": "All sessions",
         "repositories": "Repositories",
         "repositoriesEmpty": "Add Git repositories you use often and pick them at launch."
       },

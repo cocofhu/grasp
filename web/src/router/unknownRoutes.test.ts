@@ -35,6 +35,14 @@ describe('unknown routes', () => {
     },
   )
 
+  it('retires the session list while preserving workspace-specific creation links', async () => {
+    const router = createAppRouter(createMemoryHistory())
+    await router.push('/solo?q=past#list')
+    expect(router.currentRoute.value.fullPath).toBe('/dashboard')
+    await router.push('/solo?new=1&space=branch&agent=Builder')
+    expect(router.currentRoute.value.fullPath).toBe('/dashboard?new=1&space=branch&agent=Builder')
+  })
+
   it('opens a session directly by id', async () => {
     const router = createAppRouter(createMemoryHistory())
     await router.push('/solo/s-1')

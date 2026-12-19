@@ -15,7 +15,8 @@ const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const { unreadCount } = useSessionNotifications()
-const { settingsChrome, requestMode, newRequestPending } = useSidebarNavigation()
+const { settingsChrome: inSettings, requestMode, newRequestPending, chatFilter } = useSidebarNavigation()
+const settingsChrome = computed(() => inSettings.value && !chatFilter.value)
 const navRoot = ref<HTMLElement | null>(null)
 
 function badgeFor(to: string) {
@@ -44,6 +45,7 @@ watch(settingsChrome, (now) => {
 const chromeUseCss = computed(() => chromeSlideName.value !== 'chrome-none')
 
 function onNavigate() {
+  chatFilter.value = null
   emit('navigate')
 }
 

@@ -10,6 +10,10 @@ import StatusMetrics from './StatusMetrics.vue'
 
 const platformStatus = vi.fn()
 const isMobile = ref(false)
+const chatFilter = ref<string | null>(null)
+vi.mock('@/lib/composables/useSidebarNavigation', () => ({
+  useSidebarNavigation: () => ({ chatFilter }),
+}))
 
 vi.mock('@/lib/api/api', () => ({
   api: {
@@ -40,9 +44,9 @@ function makeRouter() {
         component: { template: '<div data-testid="token-analytics-page" />' },
       },
       {
-        path: '/solo',
-        name: 'solo',
-        component: { template: '<div data-testid="run-list-page" />' },
+        path: '/solo/:id',
+        name: 'solo-session',
+        component: { template: '<div />' },
       },
     ],
   })
@@ -78,6 +82,7 @@ describe('StatusMetrics', () => {
   beforeEach(() => {
     vi.useFakeTimers()
     isMobile.value = false
+    chatFilter.value = null
     platformStatus.mockReset()
     platformStatus.mockResolvedValue({
       cumulativeTokens: 1240582,
@@ -318,9 +323,8 @@ describe('StatusMetrics', () => {
 
     await runZone.trigger('click')
     await flushPromises()
-    // plan g1.1 / g2.1: compact-run → name=runs
-    expect(router.currentRoute.value.name).toBe('solo')
-    expect(router.currentRoute.value.path).toBe('/solo')
+    expect(chatFilter.value).toBe('running')
+    expect(router.currentRoute.value.path).toBe('/')
     const afterClick = document.body.querySelector(
       '[data-testid="status-metrics-compact-tip"]',
     ) as HTMLElement | null
@@ -331,7 +335,7 @@ describe('StatusMetrics', () => {
     document.body.innerHTML = ''
   })
 
-  it('click compact token navigates to stats; run zone to runs (plan g1.1/g1.2/g1.3)', async () => {
+  it('click compact token navigates to stats; run zone filters the sidebar (plan g1.1/g1.2/g1.3)', async () => {
     const { w, router } = await mountMetrics({ variant: 'compact' })
     await flushPromises()
     const tokenZone = w.find('[data-testid="status-metrics-compact-token"]')
@@ -350,12 +354,12 @@ describe('StatusMetrics', () => {
     const runZone = w.find('[data-testid="status-metrics-compact-run"]')
     await runZone.trigger('click')
     await flushPromises()
-    expect(router.currentRoute.value.name).toBe('solo')
-    expect(router.currentRoute.value.path).toBe('/solo')
+    expect(chatFilter.value).toBe('running')
+    expect(router.currentRoute.value.path).toBe('/')
     w.unmount()
   })
 
-  it('Enter/Space: token→stats, run→runs (plan g1.1/g2.1)', async () => {
+  it('Enter/Space: token→stats, run→sidebar (plan g1.1/g2.1)', async () => {
     const { w, router } = await mountMetrics({ variant: 'compact' })
     await flushPromises()
     await w.find('[data-testid="status-metrics-compact-token"]').trigger('keydown', { key: 'Enter' })
@@ -367,12 +371,12 @@ describe('StatusMetrics', () => {
     await flushPromises()
     await again.w.find('[data-testid="status-metrics-compact-run"]').trigger('keydown', { key: ' ' })
     await flushPromises()
-    expect(again.router.currentRoute.value.name).toBe('solo')
-    expect(again.router.currentRoute.value.path).toBe('/solo')
+    expect(chatFilter.value).toBe('running')
+    expect(again.router.currentRoute.value.path).toBe('/')
     again.w.unmount()
   })
 
-  it('desktop: token/today→stats; running/queued→runs (plan g1.1/g1.2/g2.1)', async () => {
+  it('desktop: token/today→stats; running→sidebar (plan g1.1/g1.2/g2.1)', async () => {
     const statsIds = ['status-metrics-tokens', 'status-metrics-today'] as const
     for (const id of statsIds) {
       const { w, router } = await mountMetrics()
@@ -393,8 +397,8 @@ describe('StatusMetrics', () => {
       expect(aria).not.toMatch(/进入统计/)
       await w.find(`[data-testid="${id}"]`).trigger('click')
       await flushPromises()
-      expect(router.currentRoute.value.name).toBe('solo')
-      expect(router.currentRoute.value.path).toBe('/solo')
+      expect(chatFilter.value).toBe('running')
+      expect(router.currentRoute.value.path).toBe('/')
       expect(w.find(`[data-testid="${id}"]`).classes()).not.toContain('tip-open')
       w.unmount()
     }
@@ -411,25 +415,25 @@ describe('StatusMetrics', () => {
     w.unmount()
   })
 
-  it('from stats, run zone navigates to runs (edge)', async () => {
+  it('from stats the running filter leaves the current page intact', async () => {
     const { w, router } = await mountMetrics()
     await router.push({ name: 'stats' })
     await flushPromises()
     await w.find('[data-testid="status-metrics-running"]').trigger('click')
     await flushPromises()
-    expect(router.currentRoute.value.name).toBe('solo')
-    expect(router.currentRoute.value.path).toBe('/solo')
+    expect(chatFilter.value).toBe('running')
+    expect(router.currentRoute.value.path).toBe('/stats')
     w.unmount()
   })
 
-  it('stays on runs when already there for run click (edge)', async () => {
+  it('the running filter leaves the current chat intact', async () => {
     const { w, router } = await mountMetrics()
-    await router.push({ name: 'solo' })
+    await router.push('/solo/current')
     await flushPromises()
     await w.find('[data-testid="status-metrics-running"]').trigger('click')
     await flushPromises()
-    expect(router.currentRoute.value.name).toBe('solo')
-    expect(router.currentRoute.value.path).toBe('/solo')
+    expect(chatFilter.value).toBe('running')
+    expect(router.currentRoute.value.path).toBe('/solo/current')
     w.unmount()
   })
 

@@ -3,6 +3,7 @@ import Icon from '@/components/ui/Icon.vue'
 import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
+import { useSidebarNavigation } from '@/lib/composables/useSidebarNavigation'
 import { useBreakpoint } from '@/lib/composables/useBreakpoint'
 import {
   placeFixedOverlayAbove,
@@ -22,6 +23,7 @@ const props = withDefaults(
 
 const { t } = useI18n()
 const router = useRouter()
+const { chatFilter } = useSidebarNavigation()
 const { isMobile } = useBreakpoint()
 const { metrics, stale } = usePlatformStatusMetrics()
 
@@ -120,13 +122,13 @@ function goToStats() {
 function goToChats() {
   suppressCompactTip.value = true
   activeCompactZone.value = null
-  void router.push({ name: 'solo' })
+  chatFilter.value = 'running'
 }
 
-function onActivateKey(ev: KeyboardEvent, dest: 'stats' | 'solo' = 'stats') {
+function onActivateKey(ev: KeyboardEvent, dest: 'stats' | 'running' = 'stats') {
   if (ev.key !== 'Enter' && ev.key !== ' ') return
   ev.preventDefault()
-  if (dest === 'solo') goToChats()
+  if (dest === 'running') goToChats()
   else goToStats()
 }
 
@@ -211,7 +213,7 @@ function onCompactStripFocusOut(ev: FocusEvent) {
         data-testid="status-metrics-running"
         :aria-label="chatsAria(t('shell.statusMetrics.running'))"
         @click="goToChats"
-        @keydown="onActivateKey($event, 'solo')"
+        @keydown="onActivateKey($event, 'running')"
       >
         <Icon name="runs" :size="14" class="sm-ico block h-3.5 w-3.5 shrink-0 text-txt3" aria-hidden="true" />
         <span class="sm-val text-xs leading-none text-txt">{{ running }}</span>
@@ -283,7 +285,7 @@ function onCompactStripFocusOut(ev: FocusEvent) {
         :data-active="running > 0 ? 'true' : 'false'"
         :aria-label="runZoneAria()"
         @click="goToChats"
-        @keydown="onActivateKey($event, 'solo')"
+        @keydown="onActivateKey($event, 'running')"
         @mouseenter="onCompactZoneEnter('run')"
         @focus="onCompactZoneEnter('run')"
       >

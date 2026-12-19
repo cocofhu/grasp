@@ -1957,13 +1957,7 @@
     },
     "solo": {
       "title": "Solo 对话",
-      "capacity": "全部沙箱占用 {n} / {max}",
-      "newSession": "新建会话",
-      "filterActive": "运行中",
-      "filterAll": "全部",
       "emptyActive": "没有运行中的会话",
-      "emptyList": "还没有 Solo 会话",
-      "showAll": "查看全部会话",
       "untitled": "未命名会话",
       "closeSession": "关闭",
       "limitTitle": "沙箱已达上限",
@@ -2041,8 +2035,6 @@
         ],
         "start": "开始 Solo 对话",
         "noAgent": "请先选择一个 Agent",
-        "recent": "进行中的 Solo",
-        "viewAll": "全部会话",
         "repositories": "仓库",
         "repositoriesEmpty": "把常用的 Git 仓库添加进来，下次启动时直接选择。"
       },

@@ -4,7 +4,9 @@ import { isSettingsChrome, settingsNavItems } from '@/data/settingsNav'
 import { useAuth } from './useAuth'
 
 type NavigationMode = 'workspace' | 'settings'
+type ChatFilter = 'search' | 'running' | null
 interface SidebarNavigation {
+  chatFilter: Ref<ChatFilter>
   settingsChrome: ComputedRef<boolean>
   settingsToggleTo: ComputedRef<string>
   newRequestPending: Ref<boolean>
@@ -20,6 +22,7 @@ export function provideSidebarNavigation(): SidebarNavigation {
   const mode = ref<NavigationMode>(isSettingsChrome(route.path) ? 'settings' : 'workspace')
   const lastWorkspacePath = ref(mode.value === 'workspace' ? route.fullPath || route.path : '/dashboard')
   let requested: { path: string; mode: NavigationMode } | undefined
+  const chatFilter = ref<ChatFilter>(null)
   const settingsChrome = computed(() => mode.value === 'settings' && route.meta.full !== true)
   const settingsToggleTo = computed(() => settingsChrome.value ? lastWorkspacePath.value : '/settings')
   const newRequestPending = ref(false)
@@ -28,6 +31,7 @@ export function provideSidebarNavigation(): SidebarNavigation {
     const intent = requested
     if (intent?.path === to.fullPath) requested = undefined
     if (failure && !isNavigationFailure(failure, NavigationFailureType.duplicated)) return
+    chatFilter.value = null
     if (to.path !== '/dashboard') newRequestPending.value = false
     if (intent?.path === to.fullPath) {
       mode.value = intent.mode
@@ -45,6 +49,7 @@ export function provideSidebarNavigation(): SidebarNavigation {
   onScopeDispose(removeHook)
   watch(() => user.value?.username, () => {
     requested = undefined
+    chatFilter.value = null
     newRequestPending.value = false
     lastWorkspacePath.value = '/dashboard'
     mode.value = user.value && isSettingsChrome(route.path) ? 'settings' : 'workspace'
@@ -52,6 +57,7 @@ export function provideSidebarNavigation(): SidebarNavigation {
 
   const navigation: SidebarNavigation = {
     settingsChrome,
+    chatFilter,
     settingsToggleTo,
     newRequestPending,
     requestMode(event, to, targetMode) {
@@ -70,6 +76,7 @@ export function useSidebarNavigation(): SidebarNavigation {
   const settingsChrome = computed(() => isSettingsChrome(route.path, route.meta.full === true))
   return inject(sidebarNavigationKey, {
     settingsChrome,
+    chatFilter: ref<ChatFilter>(null),
     settingsToggleTo: computed(() => settingsChrome.value ? '/dashboard' : '/settings'),
     newRequestPending: ref(false),
     requestMode: () => undefined,
