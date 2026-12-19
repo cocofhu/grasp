@@ -182,7 +182,6 @@ describe('SoloSessionPane', () => {
     try {
       await flushPromises()
       expect(toolbarIds()).toEqual([
-        'conversation-options-trigger',
         'workspace-changes',
         'sandbox-info-toggle',
         'conversation-resource-toggle',
@@ -191,7 +190,6 @@ describe('SoloSessionPane', () => {
       sessionState.value = { ...sessionState.value, repos: [] }
       await flushPromises()
       expect(toolbarIds()).toEqual([
-        'conversation-options-trigger',
         'sandbox-info-toggle',
         'conversation-resource-toggle',
         'conversation-panel-toggle',

@@ -15,7 +15,7 @@ Create or choose a project on the home page and send a message, with or without 
 
 Choose a model independently for each chat. Manually opening another chat starts an empty conversation. Use the same workspace to share files or a [child workspace](/en/guide/workspaces/) for independent edits.
 
-An authorized agent can use [`agent_handoff`](/en/help/grasp-tool/#handoff) to start a new chat immediately. Only the explicit task goes to the recipient. History and attachments stay in the original chat. Choose **Open conversation** in the notification or select the recipient’s chat from **More actions** (…) in the original chat. There you can follow progress, stop the task or continue the conversation. Stopping the original chat leaves the recipient running.
+An authorized agent can use [`agent_handoff`](/en/help/grasp-tool/#handoff) to start a new chat immediately. Only the explicit task goes to the recipient. History and attachments stay in the original chat. Choose **Open conversation** in the notification or select the recipient’s chat from **Sandbox info** in the original chat. There you can follow progress, stop the task or continue the conversation. Stopping the original chat leaves the recipient running.
 
 After a disconnect the client checks the receipt by conversation and request ID. An accepted request executes once. When its status is unknown, keep the draft until delivery can be verified.
 
@@ -41,6 +41,8 @@ Send these commands on their own line in the composer:
 Send `/new` and `/compact` by themselves without attachments, references, or annotations. They apply at the start of the next turn and stay marked pending until that turn succeeds. External guest preview chats cannot reset context. Unknown skill names return an error; manage skills in [Agent Studio](/en/help/agent-studio/#files).
 
 ## Stop, restore, or close {#lifecycle}
+
+Open **Sandbox info** in the upper right to view the workspace, create a child workspace or close the chat. Once the chat is closed, you can delete it from the same panel.
 
 Stopping or closing affects only this conversation. Other chats, worktrees and branches stay in place. The sandbox can be reclaimed when the entire project is idle. Recovery verifies repositories and worktree links. If an identity or path differs, preserve the files and investigate the error.
 

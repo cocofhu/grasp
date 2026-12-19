@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import ConversationActions from '@/components/projects/ConversationActions.vue'
+import OptionsMenu from '@/components/projects/OptionsMenu.vue'
 import { useDraftDelivery } from '@/lib/solo/useDraftDelivery'
 import ArtifactFileAttachments from '@/components/chat/ArtifactFileAttachments.vue'
 import ChatFileAttachment from '@/components/chat/ChatFileAttachment.vue'
@@ -231,6 +232,10 @@ function onTranscriptScroll() {
 
 const confirmClose = ref(false)
 const confirmDelete = ref(false)
+const conversationActions = {
+  close: () => { confirmClose.value = true },
+  remove: () => { confirmDelete.value = true },
+}
 const moreOpen = ref(false)
 const limitOpen = ref(false)
 const closing = ref(false)
@@ -539,6 +544,7 @@ const toolbar = computed<ConversationToolbarContext>(() => ({
     paused: sandboxPaused.value,
     waking: sandboxWaking.value,
     readonly: !!embedded,
+    conversationActions: embedded ? undefined : conversationActions,
     pending: pendingSandboxAction.value,
     keepAliveSaving: keepAliveSaving.value,
     onAction: onSandboxAction,
@@ -619,10 +625,11 @@ function turnInterrupted(turn: { status?: string; error?: string; streaming: boo
       :panel-memory-key="`solo:${props.sessionId}`"
       class="solo-workspace min-h-0 min-w-0 flex-1"
     >
-      <template v-if="!embedded && session" #actions>
-        <ConversationActions :key="session.id" :session="session"
-          @close="confirmClose = true" @remove="confirmDelete = true"
-        />
+      <template v-if="!embedded && historyOnly && session" #actions>
+        <!-- Retained history has no sandbox or workspace toolbar. -->
+        <OptionsMenu :key="session.id" v-slot="{ close }" test-id="conversation-options">
+          <ConversationActions :session="session" v-on="conversationActions" @dismiss="close(false)" />
+        </OptionsMenu>
       </template>
       <template #stage>
         <ReactArtifactStage

@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
+import ConversationActions from '@/components/projects/ConversationActions.vue'
 import { fmtCost } from '@/components/token-analytics/tokenAnalyticsShared'
 import Icon from '@/components/ui/Icon.vue'
 import AppButton from '@/components/ui/AppButton.vue'
@@ -29,6 +30,7 @@ const props = withDefaults(defineProps<{
   waking: boolean
   /** Embedded views show state only. */
   readonly?: boolean
+  conversationActions?: { close: () => void; remove: () => void }
   /** The action whose request is in flight. */
   pending?: SandboxAction
   keepAliveSaving?: boolean
@@ -242,6 +244,8 @@ function onKeydown(e: KeyboardEvent) {
   }
 }
 
+watch(() => props.session.id, () => hide())
+
 watch(open, (value) => {
   if (value) {
     document.addEventListener('pointerdown', onDocPointer, true)
@@ -378,6 +382,13 @@ function onIDELaunch() {
               <span class="text-right tabular-nums text-txt2">{{ backupText }}</span>
             </div>
           </section>
+          <ConversationActions
+            v-if="!readonly && conversationActions"
+            class="sandbox-info-conversation"
+            :session="session"
+            v-on="conversationActions"
+            @dismiss="hide(true)"
+          />
         </div>
 
         <footer class="sandbox-info-footer">
@@ -554,6 +565,7 @@ function onIDELaunch() {
 }
 .sandbox-info-row-label { flex: none; color: rgb(var(--c-txt2)); }
 .sandbox-info-runtime .sandbox-info-note { margin: -1px 0 4px; }
+.sandbox-info-conversation { margin-top: 6px; padding-top: 6px; border-top: 1px solid rgb(var(--c-line)); }
 .sandbox-info-footer {
   display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 43px;
   padding: 5px 10px 5px 9px; border-top: 1px solid rgb(var(--c-line));

@@ -86,6 +86,7 @@
     "nameRequired": "Enter a chat title",
     "started": "{agent} started a new conversation",
     "openTarget": "Open conversation",
+    "handoffChat": "Handoff chat",
     "mergeChecking": "Checking…",
     "mergeReady": "Ready to merge",
     "mergeDirty": "Uncommitted changes",

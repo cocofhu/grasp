@@ -22,7 +22,7 @@ To review local changes, omit both location arguments. To use a prepared checkou
 
 Omitting `repos` selects the parent’s ready repositories. Pass `[]` for an empty directory or list entries with `repositoryId` and optional `baseRef`, `branch` and `required` (default `true`). If `ready` is false, no task has started. [Recover the checkout](/en/guide/workspaces/#retry) and retry. Keep the same `requestId` and arguments on retry. Without a key, identical calls to the same tool in this chat count as retries. Use a fresh key to intentionally repeat a task.
 
-A successful handoff returns `spaceId`, `ready: true` and `targetSessionId` once the message is queued. Only the task text is sent. The new chat has its own history, attachments and tool permissions. The caller neither waits for a reply nor receives the result automatically. Users can open the destination from the notification or the **More actions** (…) menu in the source chat to inspect progress and stop the task.
+A successful handoff returns `spaceId`, `ready: true` and `targetSessionId` once the message is queued. Only the task text is sent. The new chat has its own history, attachments and tool permissions. The caller neither waits for a reply nor receives the result automatically. Users can open the destination from the notification or **Sandbox info** in the source chat to inspect progress and stop the task.
 
 ## Artifacts and file delivery {#artifacts}
 

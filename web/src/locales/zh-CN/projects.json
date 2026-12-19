@@ -86,6 +86,7 @@
     "nameRequired": "请输入会话标题",
     "started": "「{agent}」已开始新对话",
     "openTarget": "查看对话",
+    "handoffChat": "交接会话",
     "mergeChecking": "检查中…",
     "mergeReady": "可合并",
     "mergeDirty": "有未提交的改动",
