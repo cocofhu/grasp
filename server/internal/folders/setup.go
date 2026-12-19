@@ -6,10 +6,11 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/rs/zerolog/log"
+
 	"github.com/cocofhu/grasp/internal/folders/api"
 	"github.com/cocofhu/grasp/internal/folders/internal/store"
 	"github.com/cocofhu/grasp/internal/sandboxgw"
-	"github.com/rs/zerolog/log"
 )
 
 // ConfigureSetup stores commands in the owner's folder, never in a global

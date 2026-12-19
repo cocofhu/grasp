@@ -205,17 +205,7 @@ func (s *Service) Retry(ctx context.Context, user, folderID, spaceID string, in 
 			return api.Space{}, invalid("retry must select failed members only")
 		}
 		retry[pick.ProjectID] = true
-		if branch := strings.TrimSpace(pick.Branch); branch != "" {
-			member.Branch = branch
-			member.AutoBranch = false
-		}
-		if pick.BaseRef != nil {
-			ref := strings.TrimSpace(*pick.BaseRef)
-			if ref == "" || ref != member.BaseRef {
-				member.BaseRef = ref
-				member.BaseSHA = ""
-			}
-		}
+		applyRetryPick(member, pick)
 	}
 	parent, err := s.space(ctx, f, t.ParentID)
 	if err != nil {
@@ -235,6 +225,21 @@ func (s *Service) Retry(ctx context.Context, user, folderID, spaceID string, in 
 		}
 	}
 	return s.prepare(ctx, f, parent, &t, retry)
+}
+
+func applyRetryPick(member *api.Repo, pick api.RetryPick) {
+	if branch := strings.TrimSpace(pick.Branch); branch != "" {
+		member.Branch = branch
+		member.AutoBranch = false
+	}
+	if pick.BaseRef == nil {
+		return
+	}
+	ref := strings.TrimSpace(*pick.BaseRef)
+	if ref == "" || ref != member.BaseRef {
+		member.BaseRef = ref
+		member.BaseSHA = ""
+	}
 }
 
 // Only uncertain checkouts need a sandbox read. A confirmed branch or base
@@ -391,22 +396,9 @@ func (s *Service) prepare(ctx context.Context, f store.Folder, parent store.Task
 		if err != nil {
 			r.Error = checkoutUnavailable
 		} else {
-			r.Error = result.Error
-			if result.BaseSHA != "" {
-				r.BaseSHA = result.BaseSHA
-			}
-			r.SkippedFiles = result.Skipped
-			r.SkippedTruncated = result.Truncated
-			r.SkippedChanges = len(result.Skipped) > 0
-			r.Ready = result.Error == "" && result.BaseSHA != ""
-			if !r.Ready && r.Error == "" {
-				r.Error = checkoutFailed
-			}
+			applyCheckoutResult(r, result)
 		}
 		if r.Ready {
-			if result.Branch != "" {
-				r.Branch = result.Branch
-			}
 			ready[r.ProjectID] = true
 			s.planSetup(ctx, f, t, r, sb)
 		}
@@ -417,6 +409,23 @@ func (s *Service) prepare(ctx context.Context, f store.Folder, parent store.Task
 	}
 	s.launchSetups(f, *t)
 	return spaceView(*t), nil
+}
+
+func applyCheckoutResult(r *api.Repo, result sandboxgw.CheckoutResult) {
+	r.Error = result.Error
+	if result.BaseSHA != "" {
+		r.BaseSHA = result.BaseSHA
+	}
+	r.SkippedFiles = result.Skipped
+	r.SkippedTruncated = result.Truncated
+	r.SkippedChanges = len(result.Skipped) > 0
+	r.Ready = result.Error == "" && result.BaseSHA != ""
+	if !r.Ready && r.Error == "" {
+		r.Error = checkoutFailed
+	}
+	if r.Ready && result.Branch != "" {
+		r.Branch = result.Branch
+	}
 }
 
 func (s *Service) recordFailure(ctx context.Context, t *store.TaskSpace, retry map[string]bool) (api.Space, error) {

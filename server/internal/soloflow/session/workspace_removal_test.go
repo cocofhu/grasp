@@ -125,7 +125,31 @@ func TestWorkspaceRetirementPreservesSearchableReadOnlyHistory(t *testing.T) {
 		saved.SandboxID != 0 || saved.ToolToken != "" || saved.ChatID != "" || saved.KeepAlive || saved.WorkDir != "" || saved.ClosedAt == nil || saved.ChatVersion != 1 {
 		t.Fatalf("unsafe history: %+v %v", saved, err)
 	}
-	view, err := s.Get(ctx, id, user)
+	assertRetiredHistoryReadable(t, s, id, user)
+	for _, other := range []string{"other-folder", "child", "another-owner"} {
+		got, err := s.Load(other)
+		if err != nil || got.WorkspaceDeleted || got.Status != models.SoloStatusRunning {
+			t.Fatalf("unrelated session changed: %+v %v", got, err)
+		}
+	}
+	assertRetiredHistoryReadOnly(t, s, id, user)
+	if err := s.Delete(ctx, id, user); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.CreationSessionID(ctx, "reserved"); err == nil {
+		t.Fatal("deleted session key could be reused")
+	}
+	for _, model := range []any{&models.SoloMessage{}, &models.ChatReceipt{}} {
+		var count int64
+		if err := db.Model(model).Where("session_id = ?", id).Count(&count).Error; err != nil || count != 0 {
+			t.Fatalf("left %d rows: %v", count, err)
+		}
+	}
+}
+
+func assertRetiredHistoryReadable(t *testing.T, s *SoloService, id, user string) {
+	t.Helper()
+	view, err := s.Get(t.Context(), id, user)
 	if err != nil || view.Sandbox != nil || !view.WorkspaceDeleted {
 		t.Fatalf("history view %+v %v", view, err)
 	}
@@ -144,12 +168,11 @@ func TestWorkspaceRetirementPreservesSearchableReadOnlyHistory(t *testing.T) {
 	if err != nil || len(result) != 1 || result[0].ID != id {
 		t.Fatalf("search lost history: %+v %v", result, err)
 	}
-	for _, other := range []string{"other-folder", "child", "another-owner"} {
-		got, err := s.Load(other)
-		if err != nil || got.WorkspaceDeleted || got.Status != models.SoloStatusRunning {
-			t.Fatalf("unrelated session changed: %+v %v", got, err)
-		}
-	}
+}
+
+func assertRetiredHistoryReadOnly(t *testing.T, s *SoloService, id, user string) {
+	t.Helper()
+	ctx := t.Context()
 	readOnly := func(err error) {
 		t.Helper()
 		var app *apperr.Error
@@ -157,7 +180,7 @@ func TestWorkspaceRetirementPreservesSearchableReadOnlyHistory(t *testing.T) {
 			t.Fatalf("expected read-only rejection, got %v", err)
 		}
 	}
-	_, err = s.Resume(ctx, id, user)
+	_, err := s.Resume(ctx, id, user)
 	readOnly(err)
 	_, err = s.Restart(ctx, id, user)
 	readOnly(err)
@@ -174,18 +197,6 @@ func TestWorkspaceRetirementPreservesSearchableReadOnlyHistory(t *testing.T) {
 	_, err = s.QueueTurn(id, user, SoloTurnInput{Text: "hello"})
 	readOnly(err)
 	readOnly(s.Cancel(id, user))
-	if err := s.Delete(ctx, id, user); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := s.CreationSessionID(ctx, "reserved"); err == nil {
-		t.Fatal("deleted session key could be reused")
-	}
-	for _, model := range []any{&models.SoloMessage{}, &models.ChatReceipt{}} {
-		var count int64
-		if err := db.Model(model).Where("session_id = ?", id).Count(&count).Error; err != nil || count != 0 {
-			t.Fatalf("left %d rows: %v", count, err)
-		}
-	}
 }
 
 func TestWorkspaceRetirementRequiresClosedSessionsBeforeDeletingChats(t *testing.T) {

@@ -280,6 +280,47 @@ func (s *SoloService) agentMeta(name string) (backend modelrouting.Backend, mode
 	return a.AcpBackend, strings.TrimSpace(a.Env["ACP_BRIDGE_MODEL"])
 }
 
+func (s *SoloService) populateAgentView(ctx context.Context, v *SoloSessionView, live bool) {
+	row := &v.SoloSession
+	v.Backend, v.Model = s.agentMeta(row.AgentName)
+	if s.agents == nil {
+		return
+	}
+	agent, ok := s.agents.Get(row.AgentName)
+	if !ok {
+		return
+	}
+	if agent.Capabilities != nil {
+		v.Capabilities = agent.Capabilities.Clone()
+	}
+	if s.sbx != nil {
+		agent = s.sbx.EffectiveAgent(agent)
+	}
+	v.Skills = soloSkills(agent.Files)
+
+	selected, err := s.sessionAgent(row)
+	if err != nil {
+		v.Backend, v.Model = modelrouting.BackendUnset, ""
+		return
+	}
+	v.Backend = selected.AcpBackend
+	if cfg, err := modelconfig.NewConfigurations(s.db).Get(selected.ModelBinding.ConfigurationID); err == nil {
+		v.Model = cfg.Binding.ModelID
+	}
+	model := chatModelID(row)
+	if choices := s.reasoningEfforts(selected, model); choices != nil {
+		v.ReasoningEfforts = choices
+	}
+	if live {
+		if choices := s.liveReasoningEfforts(ctx, row, selected, model); choices != nil {
+			v.ReasoningEfforts = choices
+		}
+	}
+	if def := s.toolDefaultEffort(selected, model); slices.Contains(v.ReasoningEfforts, def) {
+		v.DefaultReasoningEffort = def
+	}
+}
+
 // soloLiveViewBudget bounds every guest probe behind one session detail read.
 // A busy or unreachable sandbox must not hold the saved session and history
 // hostage: once it is spent the view keeps the persisted values and reports
@@ -294,38 +335,7 @@ func (s *SoloService) view(ctx context.Context, row *models.SoloSession, live bo
 	}
 	v := SoloSessionView{SoloSession: *row, ReasoningEfforts: []string{}, ServiceTiers: s.ServiceTiers(row)}
 	v.AgentLanguage = string(row.Language())
-	v.Backend, v.Model = s.agentMeta(row.AgentName)
-	if s.agents != nil {
-		if agent, ok := s.agents.Get(row.AgentName); ok {
-			if agent.Capabilities != nil {
-				v.Capabilities = agent.Capabilities.Clone()
-			}
-			if s.sbx != nil {
-				agent = s.sbx.EffectiveAgent(agent)
-			}
-			v.Skills = soloSkills(agent.Files)
-			if selected, err := s.sessionAgent(row); err == nil {
-				agent = selected
-				v.Backend = selected.AcpBackend
-				if cfg, err := modelconfig.NewConfigurations(s.db).Get(selected.ModelBinding.ConfigurationID); err == nil {
-					v.Model = cfg.Binding.ModelID
-				}
-				if choices := s.reasoningEfforts(agent, chatModelID(row)); choices != nil {
-					v.ReasoningEfforts = choices
-				}
-				if live {
-					if choices := s.liveReasoningEfforts(ctx, row, agent, chatModelID(row)); choices != nil {
-						v.ReasoningEfforts = choices
-					}
-				}
-				if def := s.toolDefaultEffort(agent, chatModelID(row)); slices.Contains(v.ReasoningEfforts, def) {
-					v.DefaultReasoningEffort = def
-				}
-			} else {
-				v.Backend, v.Model = modelrouting.BackendUnset, ""
-			}
-		}
-	}
+	s.populateAgentView(ctx, &v, live)
 	if c := s.lookup(row.ID); c != nil {
 		sn := c.sess.Snapshot()
 		v.Busy, v.Waiting = sn.Busy, sn.Waiting

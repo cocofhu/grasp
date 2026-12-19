@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"context"
+	"slices"
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/models"
@@ -19,47 +20,46 @@ func TestWorkspaceToolGrants(t *testing.T) {
 		calls++
 		return name, nil
 	})
-	names := []string{"workspace_create", "agent_handoff"}
-	for mask := range 4 {
-		caps := &models.AgentCapabilities{}
-		for i, name := range names {
-			if mask&(1<<i) != 0 {
-				caps.Tools = append(caps.Tools, name)
+	checkCall := func(secret, name string, args map[string]any, allowed bool) {
+		t.Helper()
+		before := calls
+		value, denied := h.runTool(id, secret, name, args)
+		if allowed {
+			if denied || value != name || calls != before+1 {
+				t.Fatalf("expected one call to %s(%v), denied %t, result %q, calls %d", name, args, denied, value, calls-before)
 			}
+		} else if !denied || calls != before {
+			t.Fatalf("expected %s(%v) to be blocked, denied %t, calls %d", name, args, denied, calls-before)
 		}
-		h.SetActiveNode(id, models.SoloNodeID, caps, "")
-		listed := h.listedTools(id)
-		if len(listed) != len(caps.Tools) {
-			t.Fatalf("grants %d listed %v", mask, listed)
+	}
+
+	const create = string(models.WorkspaceToolCreate)
+	const handoff = string(models.WorkspaceToolHandoff)
+	for _, grants := range [][]string{nil, {create}, {handoff}, {create, handoff}} {
+		h.SetActiveNode(id, models.SoloNodeID, &models.AgentCapabilities{Tools: grants}, "")
+		checkWorkspaceToolsListed(t, h.listedTools(id), grants)
+		for _, name := range []string{create, handoff} {
+			checkCall(token, name, nil, slices.Contains(grants, name))
+			checkCall("foreign", name, nil, false)
 		}
-		for i, name := range names {
-			shown := false
-			for _, tool := range listed {
-				shown = shown || tool["name"] == name
-			}
-			allowed := mask&(1<<i) != 0
-			before := calls
-			value, denied := h.runTool(id, token, name, nil)
-			if shown != allowed || denied == allowed || allowed && (value != name || calls != before+1) || !allowed && calls != before {
-				t.Fatalf("grants %d, tool %s, listed %t, denied %t, result %s", mask, name, shown, denied, value)
-			}
-			if _, denied := h.runTool(id, "foreign", name, nil); !denied {
-				t.Fatalf("unauthorized %s", name)
-			}
-		}
+		bothGranted := slices.Contains(grants, create) && slices.Contains(grants, handoff)
 		for _, key := range []string{"workspace", "Workspace"} {
-			before := calls
-			_, denied := h.runTool(id, token, "agent_handoff", map[string]any{key: map[string]any{"name": "review"}})
-			if denied != (mask != 3) || denied && calls != before {
-				t.Fatalf("grants %d, inline creation denied %t, calls %d", mask, denied, calls)
-			}
+			checkCall(token, handoff, map[string]any{key: map[string]any{"name": "review"}}, bothGranted)
 		}
 	}
 	h.SetActiveNode(id, models.SoloNodeID, nil, "")
-	if len(h.listedTools(id)) != 0 {
-		t.Fatal("revoked tools are visible")
+	checkWorkspaceToolsListed(t, h.listedTools(id), nil)
+	checkCall(token, handoff, nil, false)
+}
+
+func checkWorkspaceToolsListed(t *testing.T, listed []map[string]any, grants []string) {
+	t.Helper()
+	if len(listed) != len(grants) {
+		t.Fatalf("grants %v listed %v", grants, listed)
 	}
-	if _, denied := h.runTool(id, token, "agent_handoff", nil); !denied {
-		t.Fatal("stale authorization")
+	for _, name := range grants {
+		if !slices.ContainsFunc(listed, func(tool map[string]any) bool { return tool["name"] == name }) {
+			t.Fatalf("granted tool %s missing from %v", name, listed)
+		}
 	}
 }
