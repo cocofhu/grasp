@@ -131,3 +131,24 @@ func TestSessionFrameSource(t *testing.T) {
 		t.Fatalf("session frame path = %q", frame)
 	}
 }
+
+func TestEmbedOriginUsesOnlyConfiguredServer(t *testing.T) {
+	const ticket = "a+b & c"
+	grasp := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/embed-api/origin/chat-a" || r.URL.Query().Get("ticket") != ticket {
+			t.Errorf("unexpected lookup %s", r.URL)
+			return
+		}
+		http.Redirect(w, r, "/elsewhere", http.StatusFound)
+	}))
+	defer grasp.Close()
+	client := grasp.Client()
+	lookup := EmbedLookup{RuntimeURL: grasp.URL, Client: client}
+	injector := httptest.NewServer(http.HandlerFunc(lookup.serve))
+	defer injector.Close()
+
+	code, _ := getEmbed(t, injector.URL, "?ticket="+url.QueryEscape(ticket)+"&sessionId=chat-a")
+	if code != http.StatusNotFound || client.CheckRedirect != nil {
+		t.Fatalf("expected a rejected redirect and an unchanged shared client, got status %d", code)
+	}
+}

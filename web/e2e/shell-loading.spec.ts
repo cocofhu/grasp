@@ -8,7 +8,7 @@ for (const theme of ['light', 'dark'] as const) {
     await page.addInitScript(value => localStorage.setItem('grasp-theme', value), preference)
     // Leave the production HTML on screen: the application cannot fix its colors.
     await page.route('**/src/main.ts', route => route.abort())
-    await page.route('**/embed/sessions/boot-theme/chat', route => route.fulfill({ contentType: 'text/html', body: html }))
+    await page.route('**/embed/sessions/*/chat', route => route.fulfill({ contentType: 'text/html', body: html }))
     await page.goto(`/embed/sessions/boot-theme/chat#theme=${theme}`)
     const shell = page.locator('[data-boot-shell]')
     await expect(shell).toBeVisible()
@@ -22,7 +22,9 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(page.locator('body')).toHaveCSS('background-color', color)
     await expect(page.locator('html')).toHaveCSS('color-scheme', theme)
     expect(await page.evaluate(() => localStorage.getItem('grasp-theme'))).toBe(preference)
-    await page.goto('/embed/sessions/boot-theme/chat')
+    // Only a different session should fall back to the account preference.
+    await page.goto('/embed/sessions/other/chat')
+    await expect(shell).toBeVisible()
     const fallback = preference === 'light' ? 'rgb(250, 250, 251)' : 'rgb(10, 10, 11)'
     await expect(page.locator('body')).toHaveCSS('background-color', fallback)
   })

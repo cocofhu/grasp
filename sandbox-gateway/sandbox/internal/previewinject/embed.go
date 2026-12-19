@@ -73,21 +73,23 @@ func (l EmbedLookup) lookup(r *http.Request, ticket, sessionID string) (embedOri
 	if target == "" {
 		return embedOrigin{}, false
 	}
-	if token == "" {
-		target += url.PathEscape(sessionID)
-	}
-	q := url.Values{"ticket": {ticket}}
-	req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, target+"?"+q.Encode(), nil)
+	// Parse only the bootstrap endpoint. The page supplies one path segment
+	// and a query value, never the request authority.
+	req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, target, nil)
 	if err != nil {
 		return embedOrigin{}, false
 	}
-	if token != "" {
+	req.URL.RawQuery = url.Values{"ticket": {ticket}}.Encode()
+	if token == "" {
+		req.URL.Path += sessionID
+	} else {
 		req.Header.Set("Authorization", "Bearer "+token)
 	}
-	client := l.Client
-	if client == nil {
-		client = &http.Client{Timeout: embedLookupTimeout}
+	client := http.Client{Timeout: embedLookupTimeout}
+	if l.Client != nil {
+		client = *l.Client
 	}
+	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	resp, err := client.Do(req)
 	if err != nil {
 		return embedOrigin{}, false
