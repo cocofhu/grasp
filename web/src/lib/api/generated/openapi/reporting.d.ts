@@ -13,7 +13,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Read workspace-wide token analytics */
+        /** Read installation-wide token analytics */
         get: operations["getGlobalTokenStats"];
         put?: never;
         post?: never;
@@ -51,7 +51,7 @@ export interface paths {
         get: operations["getTokenPricing"];
         /**
          * Replace the model token price table
-         * @description A workspace administrator supplies the complete table. Existing usage totals use the current table when costs are calculated.
+         * @description A platform administrator supplies the complete table. Existing usage totals use the current table when costs are calculated.
          */
         put: operations["replaceTokenPricing"];
         post?: never;
@@ -68,7 +68,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Read workspace execution counts and token totals */
+        /** Read installation-wide execution counts and token totals */
         get: operations["getPlatformStatus"];
         put?: never;
         post?: never;

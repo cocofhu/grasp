@@ -759,7 +759,7 @@
         "busy": "对话中",
         "creating": "创建中",
         "instances": "个实例",
-        "totalHint": "当前工作区",
+        "totalHint": "整个平台",
         "runningHint": "资源正在使用",
         "busyHint": "Agent 正在工作",
         "creatingHint": "正在准备资源"
@@ -1049,7 +1049,7 @@
       "mobile": {
         "back": "返回",
         "switch": "切换",
-        "switchTitle": "切换 Agent / 工作区",
+        "switchTitle": "切换 Agent",
         "switchAria": "打开平台 Agent 列表",
         "sheetTitle": "平台 Agent",
         "desktopOnlyTitle": "建议在桌面使用",
@@ -1104,7 +1104,7 @@
         "bundleExportSuccess": "已下载 {name}.zip",
         "bundleImportSuccess": "平台 Agent 导入成功",
         "bundleSecrets": {
-          "title": "导出工作区将带走密钥",
+          "title": "导出全部 Agent 会包含密钥",
           "body": "导出包内含环境变量/密钥。下载后文件将离开本环境，请仅发送给受信任的接收方。",
           "confirm": "确认并下载"
         },
@@ -2335,7 +2335,7 @@
     },
     "settingsOverview": {
       "desc": {
-        "audit": "查看工作区内 Agent 的工具调用与 MCP 访问记录。"
+        "audit": "查看平台上 Agent 的工具调用与 MCP 访问记录。"
       },
       "stats": {
         "credentialsTotal": "凭据总数",

@@ -17,7 +17,7 @@ Identity manages initial installation, accounts, browser sessions and user SSH p
 - `UserSSHKey`
 <!-- END GENERATED: owned tables -->
 
-Identity owns the installations, accounts, sessions, and user_ssh_keys SQL rows. Tables live in internal/store. The serverschema registry assembles them through schema in the original order. First startup writes the installation seed after initializing Workspace and before sealing the schema baseline.
+Identity owns the installations, accounts, sessions, and user_ssh_keys SQL rows. Tables live in internal/store. The schema registry includes these tables at bootstrap. First startup writes the installation seed after creating the installation profile.
 
 ## Public API
 

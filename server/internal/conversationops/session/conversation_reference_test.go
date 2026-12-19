@@ -136,7 +136,7 @@ func referenceFixture(t *testing.T) (*ConversationService, *gorm.DB, *codehostin
 	conversation, _, _, db := newConversationFixture(t, port, 3)
 	gh, srv := codehostingtest.NewGitHub(t)
 	conversation.SetGitHubAPIForTest(srv.URL, srv.Client())
-	p, err := conversation.Repositories().Create(repositoryapi.Input{Name: "web", RepoURL: "https://github.com/acme/web.git", DefaultBranch: "main"}, "alice")
+	p, err := conversation.repositories.Create(repositoryapi.Input{Name: "web", RepoURL: "https://github.com/acme/web.git", DefaultBranch: "main"}, "alice")
 	if err != nil {
 		t.Fatal(err)
 	}

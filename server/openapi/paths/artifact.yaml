@@ -164,9 +164,9 @@
       '400':
         description: Invalid revision (artifact_revision_invalid)
       '401':
-        description: Missing or invalid workspace session (authentication_required)
+        description: Missing or invalid login session (authentication_required)
       '403':
-        description: Cross-origin workspace session request rejected (cross_origin_session_request)
+        description: Cross-origin login session request rejected (cross_origin_session_request)
       '404':
         description: File or requested revision missing (artifact_record_not_found)
       '412':
@@ -216,9 +216,9 @@
       '400':
         description: Invalid revision (artifact_revision_invalid)
       '401':
-        description: Missing or invalid workspace session (authentication_required)
+        description: Missing or invalid login session (authentication_required)
       '403':
-        description: Cross-origin workspace session request rejected (cross_origin_session_request)
+        description: Cross-origin login session request rejected (cross_origin_session_request)
       '404':
         description: File or requested revision missing (artifact_record_not_found)
       '412':

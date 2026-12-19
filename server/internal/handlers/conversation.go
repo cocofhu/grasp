@@ -11,17 +11,14 @@ import (
 	"github.com/gorilla/websocket"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	auditapi "github.com/cocofhu/grasp/internal/audit/api"
 	conversationopsapi "github.com/cocofhu/grasp/internal/conversationops/api"
 	conversationopshttp "github.com/cocofhu/grasp/internal/conversationops/httpapi"
 	sessionapp "github.com/cocofhu/grasp/internal/conversationops/session"
 	"github.com/cocofhu/grasp/internal/handlers/internal/chatsocket"
 	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
 	"github.com/cocofhu/grasp/internal/mcp"
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/plugin"
 	refapi "github.com/cocofhu/grasp/internal/reference/api"
-	repositoryapi "github.com/cocofhu/grasp/internal/repositories/api"
 )
 
 const conversationEmbedUserKey = "conversation_embed_user"
@@ -49,94 +46,6 @@ func (h *Handlers) conversationReady(c *gin.Context) (string, bool) {
 		return user, true
 	}
 	return h.sessionUser(c)
-}
-
-// ListRepositories handles GET /api/repositories.
-func (h *Handlers) ListRepositories(c *gin.Context) {
-	if _, ok := h.conversationReady(c); !ok {
-		return
-	}
-	rows, err := h.Conversation.Repositories().List()
-	if err != nil {
-		writeError(c, err)
-		return
-	}
-	c.JSON(http.StatusOK, rows)
-}
-
-// GetRepository handles GET /api/repositories/:id.
-func (h *Handlers) GetRepository(c *gin.Context) {
-	if _, ok := h.conversationReady(c); !ok {
-		return
-	}
-	p, err := h.Conversation.Repositories().Get(c.Param("id"))
-	if err != nil {
-		writeError(c, err)
-		return
-	}
-	c.JSON(http.StatusOK, gin.H{"repository": p, "activeSessions": h.Conversation.ActiveRepositorySessionCount(p.ID)})
-}
-
-// CreateRepository handles POST /api/repositories.
-func (h *Handlers) CreateRepository(c *gin.Context) {
-	user, ok := h.conversationReady(c)
-	if !ok {
-		return
-	}
-	var in repositoryapi.Input
-	if err := c.ShouldBindJSON(&in); err != nil {
-		writeError(c, errInvalidRequestBody)
-		return
-	}
-	p, err := h.Conversation.Repositories().Create(in, user)
-	if err != nil {
-		writeError(c, err)
-		return
-	}
-	h.recordRepositoryAudit(c, p.ID, "create repository", p.Name)
-	c.JSON(http.StatusOK, p)
-}
-
-// UpdateRepository handles PUT /api/repositories/:id.
-func (h *Handlers) UpdateRepository(c *gin.Context) {
-	if _, ok := h.conversationReady(c); !ok {
-		return
-	}
-	var in repositoryapi.Input
-	if err := c.ShouldBindJSON(&in); err != nil {
-		writeError(c, errInvalidRequestBody)
-		return
-	}
-	p, err := h.Conversation.Repositories().Update(c.Param("id"), in)
-	if err != nil {
-		writeError(c, err)
-		return
-	}
-	h.recordRepositoryAudit(c, p.ID, "update repository", p.Name)
-	c.JSON(http.StatusOK, p)
-}
-
-// DeleteRepository handles DELETE /api/repositories/:id.
-func (h *Handlers) DeleteRepository(c *gin.Context) {
-	user, ok := h.conversationReady(c)
-	if !ok {
-		return
-	}
-	id := c.Param("id")
-	if err := h.Conversation.Repositories().Delete(c.Request.Context(), id, user); err != nil {
-		writeError(c, err)
-		return
-	}
-	h.recordRepositoryAudit(c, id, "delete repository", "")
-	c.JSON(http.StatusOK, gin.H{"ok": true})
-}
-
-func (h *Handlers) recordRepositoryAudit(c *gin.Context, id, summary, name string) {
-	h.recordAudit(auditapi.Record{
-		Actor: h.auditActorFromContext(c), Action: models.AuditActionInstallationConfig,
-		ResourceType: "repository", ResourceID: id, Outcome: string(models.AuditOutcomeOK),
-		Summary: summary, Payload: map[string]any{"name": name},
-	})
 }
 
 // ListConversations handles GET /api/conversations?status=active.

@@ -5,7 +5,7 @@ for (const theme of ['light', 'dark']) for (const width of [1440, 1024, 768, 390
     const errors: string[] = []
     page.on('pageerror', error => errors.push(error.message))
     await page.setViewportSize({ width, height: 900 })
-    await page.goto(`/workspace.html?view=/artifacts&theme=${theme}`)
+    await page.goto(`/installation.html?view=/artifacts&theme=${theme}`)
     const rows = page.getByTestId('artifact-list-row')
     await expect(rows).toHaveCount(23)
     await expect(page.getByTestId('artifacts-tree-pane')).toHaveCount(0)
@@ -38,7 +38,7 @@ for (const theme of ['light', 'dark']) for (const width of [1440, 1024, 768, 390
 }
 
 test('source chooser supports Escape, empty search and session sources', async ({ page }) => {
-  await page.goto('/workspace.html?view=/artifacts')
+  await page.goto('/installation.html?view=/artifacts')
   const trigger = page.getByTestId('artifacts-tree-toggle')
   await trigger.click()
   const dialog = page.getByRole('dialog', { name: '筛选来源' })
@@ -57,7 +57,7 @@ test('source chooser supports Escape, empty search and session sources', async (
 
 test('search restores files and deletion refreshes counts and preview', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
-  await page.goto('/workspace.html?view=/artifacts')
+  await page.goto('/installation.html?view=/artifacts')
   const search = page.getByRole('searchbox', { name: /搜索文件或会话/ })
   await search.fill('does-not-exist')
   await expect(page.getByTestId('artifact-list-row')).toHaveCount(0)
@@ -74,7 +74,7 @@ test('search restores files and deletion refreshes counts and preview', async ({
 })
 
 for (const state of ['empty', 'fail']) test(`artifact ${state} state is distinct`, async ({ page }) => {
-  await page.goto(`/workspace.html?view=/artifacts&artifacts=${state}`)
+  await page.goto(`/installation.html?view=/artifacts&artifacts=${state}`)
   if (state === 'empty') {
     await expect(page.getByTestId('artifacts-empty')).toBeVisible()
     await expect(page.getByTestId('artifact-preview')).toHaveCount(0)

@@ -12,8 +12,8 @@ import (
 	"github.com/cocofhu/grasp/internal/handlers"
 )
 
-func TestWorkspaceRootHTTPContract(t *testing.T) {
-	snapshot := newHTTPContractSnapshot(t, "workspace_root_http_contract.json")
+func TestApplicationRootHTTPContract(t *testing.T) {
+	snapshot := newHTTPContractSnapshot(t, "application_root_http_contract.json")
 	t.Chdir(t.TempDir())
 	const dist = "./web/dist"
 	const original = "<!doctype html><html><head><title>Fixture</title></head><body>root test</body></html>"

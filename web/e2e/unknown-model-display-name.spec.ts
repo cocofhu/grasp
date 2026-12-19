@@ -1,8 +1,8 @@
-import { installWorkspaceApiDefaults } from './helpers/workspaceApiDefaults'
+import { mockInstallationApi } from './helpers/installationApiDefaults'
 import { routeApi } from './helpers/apiRoute'
 import { test, expect } from '@playwright/test'
 
-test.beforeEach(async ({ page }) => { await installWorkspaceApiDefaults(page) })
+test.beforeEach(async ({ page }) => { await mockInstallationApi(page) })
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { dismissOnboardingIfOpen, seedOnboardingDismissed } from './helpers/onboarding'
@@ -10,9 +10,9 @@ import { dismissOnboardingIfOpen, seedOnboardingDismissed } from './helpers/onbo
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const shotDir = path.join(__dirname, '..', 'test-results', 'unknown-model-display-shots')
 
-const BASE_WORKSPACE = {
-  name: 'Demo Workspace',
-  description: 'Workspace for unknown-model display e2e',
+const BASE_INSTALLATION = {
+  name: 'Demo Installation',
+  description: 'Installation for unknown-model display e2e',
   variables: [],
   createdAt: '2026-01-01T00:00:00Z',
   updatedAt: '2026-01-01T00:00:00Z',
@@ -59,7 +59,7 @@ test.describe('未知模型显示名', () => {
     await seedOnboardingDismissed(page)
     await page.setViewportSize({ width: 1280, height: 900 })
 
-    let workspace = { ...BASE_WORKSPACE, unknownModelDisplayName: '' as string }
+    let installation = { ...BASE_INSTALLATION, unknownModelDisplayName: '' as string }
     let lastPatch: Record<string, unknown> | null = null
 
     await routeApi(page, '**/api/installation', async (route) => {
@@ -68,18 +68,18 @@ test.describe('未知模型显示名', () => {
         await route.fulfill({
           status: 200,
           contentType: 'application/json',
-          body: JSON.stringify(workspace),
+          body: JSON.stringify(installation),
         })
         return
       }
       if (method === 'PATCH') {
         lastPatch = route.request().postDataJSON() as Record<string, unknown>
         const next = String(lastPatch.unknownModelDisplayName ?? '')
-        workspace = { ...workspace, unknownModelDisplayName: next, name: String(lastPatch.name ?? workspace.name) }
+        installation = { ...installation, unknownModelDisplayName: next, name: String(lastPatch.name ?? installation.name) }
         await route.fulfill({
           status: 200,
           contentType: 'application/json',
-          body: JSON.stringify(workspace),
+          body: JSON.stringify(installation),
         })
         return
       }
@@ -111,7 +111,7 @@ test.describe('未知模型显示名', () => {
       await route.fulfill({ json: [] })
     })
 
-    await page.goto('/workspace-config.html?view=/settings')
+    await page.goto('/installation-config.html?view=/settings')
     await dismissOnboardingIfOpen(page)
     await expect(page.getByRole('heading', { name: '常规', exact: true })).toBeVisible({ timeout: 15_000 })
     await expect(page.getByTestId('settings-save-actions')).toBeVisible()
@@ -158,7 +158,7 @@ test.describe('未知模型显示名', () => {
   test('用量统计：模型别名无未知角标、非未知灰，同名两行不合并', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 900 })
     await routeApi(page, '**/api/stats/token**', async (route) => route.fulfill({ json: globalModelStats(aliasedTokenStats()) }))
-    await page.goto('/workspace-config.html?view=/stats')
+    await page.goto('/installation-config.html?view=/stats')
     const table = page.getByTestId('token-analytics-models-table')
     await expect(table).toBeVisible()
     const rows = table.locator('tbody tr')
@@ -179,7 +179,7 @@ test.describe('未知模型显示名', () => {
     const stats = aliasedTokenStats()
     stats.modelRanking[1] = { modelKey: '未知/未分桶', name: '未知模型', total: 80, unknown: true }
     await routeApi(page, '**/api/stats/token**', async (route) => route.fulfill({ json: globalModelStats(stats) }))
-    await page.goto('/workspace-config.html?view=/stats')
+    await page.goto('/installation-config.html?view=/stats')
     const table = page.getByTestId('token-analytics-models-table')
     const unknownRow = table.locator('[data-unknown="1"]')
     await expect(unknownRow).toContainText('未知模型')

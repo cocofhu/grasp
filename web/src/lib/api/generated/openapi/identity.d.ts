@@ -139,13 +139,13 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List workspace accounts
+         * List local accounts
          * @description Requires an administrator session.
          */
         get: operations["listIdentityAccounts"];
         put?: never;
         /**
-         * Create a workspace account
+         * Create a local account
          * @description Requires an administrator session.
          */
         post: operations["createIdentityAccount"];
@@ -640,7 +640,7 @@ export interface operations {
             401: components["responses"]["IdentitySessionUnauthorized"];
             403: components["responses"]["IdentityAdminForbidden"];
             404: components["responses"]["IdentityAccountNotFound"];
-            /** @description The workspace must retain an active administrator (last_admin). */
+            /** @description The installation must retain an active administrator (last_admin). */
             409: {
                 headers: {
                     "Cache-Control": components["headers"]["IdentityNoStore"];

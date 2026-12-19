@@ -17,7 +17,7 @@ type Installation struct {
 
 func (Installation) TableName() string { return "installations" }
 
-// Account is a workspace identity. Username is immutable, including when disabled.
+// Account is an installation identity. Username is immutable, including when disabled.
 type Account struct {
 	Username     string    `gorm:"size:32;primaryKey" json:"username"`
 	PasswordHash string    `gorm:"size:60;not null" json:"-"`

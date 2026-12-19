@@ -1,4 +1,4 @@
-// Package audit binds the audit application to workspace callers.
+// Package audit binds the audit application to installation callers.
 package audit
 
 import (

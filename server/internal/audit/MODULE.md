@@ -6,11 +6,11 @@ Shared platform services.
 
 ## Responsibilities
 
-Audit records append-only workspace events and supplies the filtered timeline, facets and export views. The public contracts in `api` use masked events, filters and aggregates. The module uses the incoming audit record's explicit time and attribution when provided and applies the existing fallback otherwise.
+Audit records append-only installation events and supplies the filtered timeline, facets and export views. The public contracts in `api` use masked events, filters and aggregates. The module uses the incoming audit record's explicit time and attribution when provided and applies the existing fallback otherwise.
 
 `internal/store` owns all SQL for `AuditEvent`. The schema catalog registers the table. A file-backed serializer stores the event payload. Records use one insert and log a database error before returning to the caller. Reads keep the existing query order, paging limits and dialect-specific matching. Audit acquires no application locks and starts no background workers.
 
-[`httpapi`](httpapi/routes.go) serves the workspace timeline, facets and export. The HTTP layer supplies workspace authorization, actor attribution, pagination and the API error writer. The export handler writes an audit event after generating the attachment. Other callers can depend on `api.Reader` and `api.Recorder` when composing directly.
+[`httpapi`](httpapi/routes.go) serves the audit timeline, facets and export. The HTTP layer supplies account authorization, actor attribution, pagination and the API error writer. The export handler writes an audit event after generating the attachment. Other callers can depend on `api.Reader` and `api.Recorder` when composing directly.
 
 `internal/app` applies attribution and masking. Session events use `sessionId` for both recording and filtering. `audittest` supplies the read and filter contract, exercised against the SQLite implementation. Run `go test ./internal/audit/...` from `server`. `TestM4AuditHTTPContract` in `internal/handlers` covers browser responses and export side effects against the captured Gin behavior.
 

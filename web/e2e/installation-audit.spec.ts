@@ -1,14 +1,14 @@
-import { installWorkspaceApiDefaults } from './helpers/workspaceApiDefaults'
+import { mockInstallationApi } from './helpers/installationApiDefaults'
 import { routeApi } from './helpers/apiRoute'
 import { test, expect, type Page } from '@playwright/test'
 
-test.beforeEach(async ({ page }) => { await installWorkspaceApiDefaults(page) })
+test.beforeEach(async ({ page }) => { await mockInstallationApi(page) })
 import path from 'node:path'
 import fs from 'node:fs'
 import { dismissOnboardingIfOpen, seedOnboardingDismissed } from './helpers/onboarding'
 
-const MOCK_WORKSPACE = {
-  name: 'Grasp Workspace',
+const MOCK_INSTALLATION = {
+  name: 'Grasp Installation',
   description: 'Audit dual-mode e2e',
   variables: [],
   createdAt: '2026-01-01T00:00:00Z',
@@ -141,9 +141,9 @@ const MOCK_EVENTS = [
     unattributable: false,
     callerKind: 'apikey',
     action: 'installation.config',
-    resourceType: 'workspace',
+    resourceType: 'installation',
     resourceId: '',
-    resource: 'workspace',
+    resource: 'installation',
     sessionId: '',
     outcome: 'ok',
     summary: '修改可见性',
@@ -221,9 +221,9 @@ const MOCK_EVENTS = [
     unattributable: true,
     callerKind: 'system',
     action: 'installation.config',
-    resourceType: 'workspace',
+    resourceType: 'installation',
     resourceId: '',
-    resource: 'workspace',
+    resource: 'installation',
     sessionId: SESSION_D,
     outcome: 'ok',
     summary: '配置变更',
@@ -311,14 +311,14 @@ function filterEvents(url: URL) {
   }
 }
 
-async function stubWorkspaceApis(page: Page) {
+async function stubInstallationApis(page: Page) {
   await seedOnboardingDismissed(page)
   await routeApi(page, '**/api/installation', async (route) => {
     if (route.request().method() === 'GET') {
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
-        body: JSON.stringify(MOCK_WORKSPACE),
+        body: JSON.stringify(MOCK_INSTALLATION),
       })
       return
     }
@@ -360,24 +360,24 @@ test.describe('审计 Tab 双模式 Demo 验收', () => {
 
   test('会话审计支持分页、资源筛选及查看详情', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 900 })
-    await stubWorkspaceApis(page)
-    await page.goto('/workspace-config.html?view=/settings/audit&theme=light')
+    await stubInstallationApis(page)
+    await page.goto('/installation-config.html?view=/settings/audit&theme=light')
     await dismissOnboardingIfOpen(page)
 
-    const panel = page.getByTestId('workspace-audit-panel')
+    const panel = page.getByTestId('installation-audit-panel')
     await expect(panel).toBeVisible({ timeout: 15_000 })
 
-    await expect(page.getByTestId('workspace-audit-mode-session')).toHaveClass(/on/)
+    await expect(page.getByTestId('installation-audit-mode-session')).toHaveClass(/on/)
     await expect(page.getByRole('button', { name: '按会话' })).toBeVisible()
     await expect(page.getByRole('button', { name: '全部日志' })).toBeVisible()
     await expect(page.locator('body')).not.toContainText('张三')
     await expect(page.locator('body')).not.toContainText('动作类型')
     await expect(page.locator('body')).not.toContainText('旧摘要')
 
-    await expect(page.getByTestId('workspace-audit-stats')).toBeVisible()
-    await expect(page.getByTestId('workspace-audit-page-size')).toBeVisible()
+    await expect(page.getByTestId('installation-audit-stats')).toBeVisible()
+    await expect(page.getByTestId('installation-audit-page-size')).toBeVisible()
 
-    const list = page.getByTestId('workspace-audit-list')
+    const list = page.getByTestId('installation-audit-list')
     await expect(list).toBeVisible()
     await expect(list).toHaveAttribute('data-layout', 'table')
     const columnLabels = list.locator('thead')
@@ -389,33 +389,33 @@ test.describe('审计 Tab 双模式 Demo 验收', () => {
     await expect(page.getByRole('columnheader', { name: '动作' })).toHaveCount(0)
     await expect(page.getByRole('columnheader', { name: '资源' })).toHaveCount(0)
     await expect(page.getByText('mcp.call')).toHaveCount(0)
-    await expect(page.getByTestId('workspace-audit-stats')).toContainText('MCP')
-    await expect(page.getByTestId('workspace-audit-stats')).toContainText('成功')
+    await expect(page.getByTestId('installation-audit-stats')).toContainText('MCP')
+    await expect(page.getByTestId('installation-audit-stats')).toContainText('成功')
 
-    await expect(page.getByTestId('workspace-audit-session')).toContainText('会话')
-    await expect(page.getByTestId('workspace-audit-session')).toContainText('2026-07-26 18:42 · 8f2a1111')
-    await expect(page.getByTestId('workspace-audit-resource')).toContainText('资源')
-    await expect(page.getByTestId('workspace-audit-time')).toContainText('时间')
+    await expect(page.getByTestId('installation-audit-session')).toContainText('会话')
+    await expect(page.getByTestId('installation-audit-session')).toContainText('2026-07-26 18:42 · 8f2a1111')
+    await expect(page.getByTestId('installation-audit-resource')).toContainText('资源')
+    await expect(page.getByTestId('installation-audit-time')).toContainText('时间')
     await expect(panel.locator('h4')).toHaveCount(0)
     await expect(panel.locator('.chip').filter({ hasText: /^会话\b/ })).toHaveCount(0)
 
-    const exportBtn = page.getByTestId('workspace-audit-export')
+    const exportBtn = page.getByTestId('installation-audit-export')
     await expect(exportBtn).toHaveText('导出')
     await expect(page.getByRole('button', { name: '导出 JSON' })).toHaveCount(0)
 
     await page.screenshot({ path: path.join(SHOT_DIR, '01-session-mode-mcp.png'), fullPage: true })
 
-    await page.getByTestId('workspace-audit-resource').locator('button.audit-dd-trig').click()
+    await page.getByTestId('installation-audit-resource').locator('button.audit-dd-trig').click()
     const resPanel = page.locator('.audit-dd-panel').filter({ visible: true })
     await expect(resPanel).toBeVisible()
     await resPanel.locator('.audit-dd-opt', { hasText: 'mcp/read_artifact' }).first().click()
-    await expect(page.getByTestId('workspace-audit-list').locator('tbody tr.row')).toHaveCount(1)
+    await expect(page.getByTestId('installation-audit-list').locator('tbody tr.row')).toHaveCount(1)
     await expect(page.getByText('读取产物 research.json')).toBeVisible()
     await expect(page.getByText('mcp / read_artifact').first()).toBeVisible()
-    await expect(page.getByTestId('workspace-audit-chips')).toContainText('mcp/read_artifact')
+    await expect(page.getByTestId('installation-audit-chips')).toContainText('mcp/read_artifact')
 
-    await page.getByTestId('workspace-audit-event-e2').click()
-    await expect(page.getByTestId('workspace-audit-payload')).toBeVisible()
+    await page.getByTestId('installation-audit-event-e2').click()
+    await expect(page.getByTestId('installation-audit-payload')).toBeVisible()
     await expect(page.locator('.detail-meta code').filter({ hasText: 'mcp.call' })).toBeVisible()
 
     await page.screenshot({ path: path.join(SHOT_DIR, '01b-resource-narrow.png'), fullPage: true })
@@ -423,19 +423,19 @@ test.describe('审计 Tab 双模式 Demo 验收', () => {
 
   test('全部日志：四列扁表时间/调用者/摘要/结果；保留调用者筛选与分页', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 900 })
-    await stubWorkspaceApis(page)
-    await page.goto('/workspace-config.html?view=/settings/audit&theme=light')
+    await stubInstallationApis(page)
+    await page.goto('/installation-config.html?view=/settings/audit&theme=light')
     await dismissOnboardingIfOpen(page)
-    await expect(page.getByTestId('workspace-audit-panel')).toBeVisible({ timeout: 15_000 })
+    await expect(page.getByTestId('installation-audit-panel')).toBeVisible({ timeout: 15_000 })
 
-    await page.getByTestId('workspace-audit-mode-all').click()
-    await expect(page.getByTestId('workspace-audit-mode-all')).toHaveClass(/on/)
-    await expect(page.getByTestId('workspace-audit-caller')).toBeVisible()
-    await expect(page.getByTestId('workspace-audit-session')).toHaveCount(0)
-    await expect(page.getByTestId('workspace-audit-page-size')).toBeVisible()
-    await expect(page.getByTestId('workspace-audit-pager-info')).toBeVisible()
+    await page.getByTestId('installation-audit-mode-all').click()
+    await expect(page.getByTestId('installation-audit-mode-all')).toHaveClass(/on/)
+    await expect(page.getByTestId('installation-audit-caller')).toBeVisible()
+    await expect(page.getByTestId('installation-audit-session')).toHaveCount(0)
+    await expect(page.getByTestId('installation-audit-page-size')).toBeVisible()
+    await expect(page.getByTestId('installation-audit-pager-info')).toBeVisible()
 
-    const wrap = page.getByTestId('workspace-audit-list')
+    const wrap = page.getByTestId('installation-audit-list')
     await expect(wrap).toHaveAttribute('data-layout', 'table')
     await expect(page.getByRole('columnheader', { name: '时间' })).toBeVisible()
     await expect(page.getByRole('columnheader', { name: '调用者' })).toBeVisible()
@@ -444,7 +444,7 @@ test.describe('审计 Tab 双模式 Demo 验收', () => {
     await expect(page.getByRole('columnheader', { name: '动作' })).toHaveCount(0)
     await expect(page.getByText('读取产物 research.json').first()).toBeVisible()
 
-    await page.getByTestId('workspace-audit-caller').locator('button.audit-dd-trig').click()
+    await page.getByTestId('installation-audit-caller').locator('button.audit-dd-trig').click()
     const callerPanel = page.locator('.audit-dd-panel').filter({ visible: true })
     await expect(callerPanel).toBeVisible()
     await expect(callerPanel.locator('.audit-dd-opt', { hasText: '成员' })).toBeVisible()
@@ -458,7 +458,7 @@ test.describe('审计 Tab 双模式 Demo 验收', () => {
 
   test('无会话空态可切全部日志', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 900 })
-    await stubWorkspaceApis(page)
+    await stubInstallationApis(page)
     await routeApi(page, '**/api/installation/audit/facets**', async (route) => {
       await route.fulfill({
         status: 200,
@@ -466,44 +466,44 @@ test.describe('审计 Tab 双模式 Demo 验收', () => {
         body: JSON.stringify({ sessions: [], resources: [] }),
       })
     })
-    await page.goto('/workspace-config.html?view=/settings/audit&theme=light')
+    await page.goto('/installation-config.html?view=/settings/audit&theme=light')
     await dismissOnboardingIfOpen(page)
-    await expect(page.getByTestId('workspace-audit-empty-sessions')).toBeVisible({ timeout: 15_000 })
-    await page.getByTestId('workspace-audit-empty-sessions').getByRole('button', { name: '全部日志' }).click()
-    await expect(page.getByTestId('workspace-audit-mode-all')).toHaveClass(/on/)
+    await expect(page.getByTestId('installation-audit-empty-sessions')).toBeVisible({ timeout: 15_000 })
+    await page.getByTestId('installation-audit-empty-sessions').getByRole('button', { name: '全部日志' }).click()
+    await expect(page.getByTestId('installation-audit-mode-all')).toHaveClass(/on/)
     await page.screenshot({ path: path.join(SHOT_DIR, '03-empty-runs.png'), fullPage: true })
   })
 
   test('移动视口 ~390px：筛选摘要默认收起 + 事件卡片（plan g5.2）', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })
-    await stubWorkspaceApis(page)
-    await page.goto('/workspace-config.html?view=/settings/audit&theme=light')
+    await stubInstallationApis(page)
+    await page.goto('/installation-config.html?view=/settings/audit&theme=light')
     await dismissOnboardingIfOpen(page)
 
-    const panel = page.getByTestId('workspace-audit-panel')
+    const panel = page.getByTestId('installation-audit-panel')
     await expect(panel).toBeVisible({ timeout: 15_000 })
 
     // Default: one-line summary, not four stacked dropdowns
-    const summary = page.getByTestId('workspace-audit-filter-summary')
+    const summary = page.getByTestId('installation-audit-filter-summary')
     await expect(summary).toBeVisible()
     await expect(summary).toContainText('会话')
-    await expect(page.getByTestId('workspace-audit-filters-editor')).toBeHidden()
-    await expect(page.getByTestId('workspace-audit-search')).toBeVisible()
-    await expect(page.getByTestId('workspace-audit-export')).toBeVisible()
-    await expect(page.getByTestId('workspace-audit-mode-session')).toBeVisible()
+    await expect(page.getByTestId('installation-audit-filters-editor')).toBeHidden()
+    await expect(page.getByTestId('installation-audit-search')).toBeVisible()
+    await expect(page.getByTestId('installation-audit-export')).toBeVisible()
+    await expect(page.getByTestId('installation-audit-mode-session')).toBeVisible()
 
     // Event cards (no wide table)
-    const list = page.getByTestId('workspace-audit-list')
+    const list = page.getByTestId('installation-audit-list')
     await expect(list).toHaveAttribute('data-layout', 'cards')
     await expect(list.locator('table')).toHaveCount(0)
-    await expect(page.getByTestId('workspace-audit-event-e1')).toBeVisible()
-    await expect(page.getByTestId('workspace-audit-event-e2')).toBeVisible()
+    await expect(page.getByTestId('installation-audit-event-e1')).toBeVisible()
+    await expect(page.getByTestId('installation-audit-event-e2')).toBeVisible()
 
     // Collapsed filters keep panel chrome compact (search/export/meta only — not 4 stacked dropdowns).
     // Measure gap from summary to the first event card (newest), not a specific id.
     const layoutGap = await page.evaluate(() => {
-      const s = document.querySelector('[data-testid="workspace-audit-filter-summary"]')
-      const c = document.querySelector('[data-testid="workspace-audit-list"] .event-card')
+      const s = document.querySelector('[data-testid="installation-audit-filter-summary"]')
+      const c = document.querySelector('[data-testid="installation-audit-list"] .event-card')
       if (!s || !c) return -1
       return c.getBoundingClientRect().top - s.getBoundingClientRect().top
     })
@@ -514,14 +514,14 @@ test.describe('审计 Tab 双模式 Demo 验收', () => {
 
     // Expand filters → full-width triggers align with search
     await summary.click()
-    const editor = page.getByTestId('workspace-audit-filters-editor')
+    const editor = page.getByTestId('installation-audit-filters-editor')
     await expect(editor).toBeVisible()
-    await expect(page.getByTestId('workspace-audit-session')).toBeVisible()
-    await expect(page.getByTestId('workspace-audit-resource')).toBeVisible()
-    await expect(page.getByTestId('workspace-audit-time')).toBeVisible()
+    await expect(page.getByTestId('installation-audit-session')).toBeVisible()
+    await expect(page.getByTestId('installation-audit-resource')).toBeVisible()
+    await expect(page.getByTestId('installation-audit-time')).toBeVisible()
 
-    const searchBox = page.getByTestId('workspace-audit-search')
-    const sessionTrig = page.getByTestId('workspace-audit-session').locator('button.audit-dd-trig')
+    const searchBox = page.getByTestId('installation-audit-search')
+    const sessionTrig = page.getByTestId('installation-audit-session').locator('button.audit-dd-trig')
     const searchW = await searchBox.evaluate((el) => {
       const wrap = el.closest('.search') || el
       return wrap.getBoundingClientRect().width
@@ -542,63 +542,63 @@ test.describe('审计 Tab 双模式 Demo 验收', () => {
     await page.screenshot({ path: path.join(SHOT_DIR, '04b-mobile-filters-open.png'), fullPage: true })
 
     // Card inline expand
-    await page.getByTestId('workspace-audit-event-e2').click()
-    await expect(page.getByTestId('workspace-audit-payload')).toBeVisible()
-    await expect(page.getByTestId('workspace-audit-event-e2')).toContainText('调用者')
+    await page.getByTestId('installation-audit-event-e2').click()
+    await expect(page.getByTestId('installation-audit-payload')).toBeVisible()
+    await expect(page.getByTestId('installation-audit-event-e2')).toContainText('调用者')
 
     // All-logs mode shares card layout
-    await page.getByTestId('workspace-audit-mode-all').click()
-    await expect(page.getByTestId('workspace-audit-mode-all')).toHaveClass(/on/)
-    await expect(page.getByTestId('workspace-audit-list')).toHaveAttribute('data-layout', 'cards')
-    await expect(page.getByTestId('workspace-audit-filter-summary')).toContainText('调用者')
+    await page.getByTestId('installation-audit-mode-all').click()
+    await expect(page.getByTestId('installation-audit-mode-all')).toHaveClass(/on/)
+    await expect(page.getByTestId('installation-audit-list')).toHaveAttribute('data-layout', 'cards')
+    await expect(page.getByTestId('installation-audit-filter-summary')).toContainText('调用者')
 
     await page.screenshot({ path: path.join(SHOT_DIR, '04c-mobile-all-mode.png'), fullPage: true })
   })
 
   test('宽屏仍为表 + 横向筛选（plan g4.1 / g5.2）', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 900 })
-    await stubWorkspaceApis(page)
-    await page.goto('/workspace-config.html?view=/settings/audit&theme=light')
+    await stubInstallationApis(page)
+    await page.goto('/installation-config.html?view=/settings/audit&theme=light')
     await dismissOnboardingIfOpen(page)
-    await expect(page.getByTestId('workspace-audit-panel')).toBeVisible({ timeout: 15_000 })
+    await expect(page.getByTestId('installation-audit-panel')).toBeVisible({ timeout: 15_000 })
 
-    await expect(page.getByTestId('workspace-audit-filter-summary')).toHaveCount(0)
-    await expect(page.getByTestId('workspace-audit-list')).toHaveAttribute('data-layout', 'table')
-    await expect(page.getByTestId('workspace-audit-session')).toBeVisible()
-    await expect(page.getByTestId('workspace-audit-search')).toBeVisible()
+    await expect(page.getByTestId('installation-audit-filter-summary')).toHaveCount(0)
+    await expect(page.getByTestId('installation-audit-list')).toHaveAttribute('data-layout', 'table')
+    await expect(page.getByTestId('installation-audit-session')).toBeVisible()
+    await expect(page.getByTestId('installation-audit-search')).toBeVisible()
   })
 
   test('切换会话加载对应的审计事件', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 900 })
-    await stubWorkspaceApis(page)
-    await page.goto('/workspace-config.html?view=/settings/audit&theme=light')
+    await stubInstallationApis(page)
+    await page.goto('/installation-config.html?view=/settings/audit&theme=light')
     await dismissOnboardingIfOpen(page)
-    await expect(page.getByTestId('workspace-audit-panel')).toBeVisible({ timeout: 15_000 })
+    await expect(page.getByTestId('installation-audit-panel')).toBeVisible({ timeout: 15_000 })
 
     async function pickSession(label: string) {
-      await page.getByTestId('workspace-audit-session').locator('button.audit-dd-trig').click()
+      await page.getByTestId('installation-audit-session').locator('button.audit-dd-trig').click()
       const panel = page.locator('.audit-dd-panel').filter({ visible: true })
       await expect(panel).toBeVisible()
       await panel.locator('.audit-dd-opt', { hasText: label }).first().click()
     }
 
     await pickSession('2026-07-26 16:10 · aa11cccc')
-    await expect(page.getByTestId('workspace-audit-event-e10')).toBeVisible()
-    await expect(page.getByTestId('workspace-audit-event-e11')).toBeVisible()
-    await expect(page.getByTestId('workspace-audit-event-e12')).toBeVisible()
+    await expect(page.getByTestId('installation-audit-event-e10')).toBeVisible()
+    await expect(page.getByTestId('installation-audit-event-e11')).toBeVisible()
+    await expect(page.getByTestId('installation-audit-event-e12')).toBeVisible()
     await expect(page.getByText('会话 C 开始')).toBeVisible()
 
     await pickSession('2026-07-26 17:00 · bb22dddd')
-    await expect(page.getByTestId('workspace-audit-event-e20')).toBeVisible()
-    await expect(page.getByTestId('workspace-audit-event-e21')).toBeVisible()
+    await expect(page.getByTestId('installation-audit-event-e20')).toBeVisible()
+    await expect(page.getByTestId('installation-audit-event-e21')).toBeVisible()
     await expect(page.getByText('配置变更')).toBeVisible()
-    await expect(page.getByTestId('workspace-audit-panel').locator('h4')).toHaveCount(0)
-    await expect(page.getByTestId('workspace-audit-panel').locator('.chip').filter({ hasText: /^会话\b/ })).toHaveCount(0)
+    await expect(page.getByTestId('installation-audit-panel').locator('h4')).toHaveCount(0)
+    await expect(page.getByTestId('installation-audit-panel').locator('.chip').filter({ hasText: /^会话\b/ })).toHaveCount(0)
   })
 
   test('有权但 0 条事件时空态可切全部日志', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 900 })
-    await stubWorkspaceApis(page)
+    await stubInstallationApis(page)
     await routeApi(page, '**/api/installation/audit?**', async (route) => {
       await route.fulfill({
         status: 200,
@@ -613,12 +613,12 @@ test.describe('审计 Tab 双模式 Demo 验收', () => {
         }),
       })
     })
-    await page.goto('/workspace-config.html?view=/settings/audit&theme=light')
+    await page.goto('/installation-config.html?view=/settings/audit&theme=light')
     await dismissOnboardingIfOpen(page)
-    await expect(page.getByTestId('workspace-audit-empty')).toBeVisible({ timeout: 15_000 })
-    await expect(page.getByTestId('workspace-audit-empty-all')).toBeVisible()
-    await expect(page.getByTestId('workspace-audit-list')).toHaveCount(0)
-    await page.getByTestId('workspace-audit-empty-all').click()
-    await expect(page.getByTestId('workspace-audit-mode-all')).toHaveClass(/on/)
+    await expect(page.getByTestId('installation-audit-empty')).toBeVisible({ timeout: 15_000 })
+    await expect(page.getByTestId('installation-audit-empty-all')).toBeVisible()
+    await expect(page.getByTestId('installation-audit-list')).toHaveCount(0)
+    await page.getByTestId('installation-audit-empty-all').click()
+    await expect(page.getByTestId('installation-audit-mode-all')).toHaveClass(/on/)
   })
 })

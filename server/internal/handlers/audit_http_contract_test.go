@@ -46,7 +46,7 @@ func TestM4AuditHTTPContract(t *testing.T) {
 	normalizeAuditFacetTime(t, contract.request("global_facets", http.MethodGet, facets+"?time=all", nil, 200), latest)
 
 	jsonExport := hn.do(http.MethodGet, export+"?time=all&format=JSON&sessionId=chat-a&pageSize=1", nil)
-	if got := jsonExport.Header().Get("Content-Disposition"); got != `attachment; filename="workspace-audit.json"` {
+	if got := jsonExport.Header().Get("Content-Disposition"); got != `attachment; filename="installation-audit.json"` {
 		t.Fatalf("JSON export attachment = %q", got)
 	}
 	contract.record("json_export", jsonExport, 200)
@@ -54,7 +54,7 @@ func TestM4AuditHTTPContract(t *testing.T) {
 	before := time.Now()
 	textExport := hn.do(http.MethodGet, export+"?time=all&format=txt&sessionId=chat-a", nil)
 	after := time.Now()
-	if got := textExport.Header().Get("Content-Disposition"); got != `attachment; filename="workspace-audit.txt"` {
+	if got := textExport.Header().Get("Content-Disposition"); got != `attachment; filename="installation-audit.txt"` {
 		t.Fatalf("text export attachment = %q", got)
 	}
 	if textExport.Code != 200 {

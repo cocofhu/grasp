@@ -18,7 +18,7 @@ type GitCredentialValue = envauth.GitCredentialValue
 // GitCredentialFunc returns one selected Git/SSH credential with its metadata.
 type GitCredentialFunc = envauth.GitCredentialFunc
 
-// CredentialEnvKeyForBackend is the workspace-credential env key for a coding
+// CredentialEnvKeyForBackend is the installation credential environment key for a coding
 // backend. Every platform credential is bound to its selected coding tool.
 func CredentialEnvKeyForBackend(backend string) string {
 	switch clicatalog.Backend(strings.TrimSpace(backend)) {

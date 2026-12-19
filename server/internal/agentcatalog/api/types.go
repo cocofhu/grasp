@@ -86,7 +86,7 @@ type AgentIcon struct {
 	Color  string `json:"color"`
 }
 
-// SharedAgentConfig is the workspace Agent baseline used as the extend layer
+// SharedAgentConfig is the installation-wide Agent baseline used as the extend layer
 // at chat startup. Shape mirrors Agent without a Name.
 // Empty config is valid.
 type SharedAgentConfig struct {
@@ -131,7 +131,7 @@ const (
 	ImportInstallationAgentsOverwrite ImportInstallationAgentsMode = "overwrite"
 )
 
-// ImportInstallationAgentsResult is returned after a successful workspace import.
+// ImportInstallationAgentsResult is returned after a successful installation import.
 type ImportInstallationAgentsResult struct {
 	Created     []string          `json:"created,omitempty"`
 	Overwritten []string          `json:"overwritten,omitempty"`

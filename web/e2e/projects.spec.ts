@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { routeApi } from './helpers/apiRoute'
-import { installWorkspaceApiDefaults } from './helpers/workspaceApiDefaults'
+import { mockInstallationApi } from './helpers/installationApiDefaults'
 
 const root = { id: 'root', name: 'root', projectId: 'shop', ready: true, repos: [] }
 const mobile = { ...root, id: 'mobile', name: 'Mobile', parentId: root.id }
@@ -13,7 +13,7 @@ async function openSidebar(page: Page) {
 }
 
 test('the home project stays beside Send and keeps drafts separate even with a long name', async ({ page }) => {
-  await installWorkspaceApiDefaults(page)
+  await mockInstallationApi(page)
   const notes = { ...root, id: 'home', name: 'Notes', projectId: 'notes' }
   const name = 'Shop · checkout and payment integration for the mobile storefront'
   const projects = [
@@ -21,7 +21,7 @@ test('the home project stays beside Send and keeps drafts separate even with a l
     { ...shop, name },
   ]
   await routeApi(page, '**/api/projects', (route) => route.fulfill({ json: { projects } }))
-  await page.goto('/workspace-config.html?view=/dashboard')
+  await page.goto('/installation-config.html?view=/dashboard')
   const input = page.getByTestId('home-input')
   const toolbar = page.getByTestId('composer-shell-toolbar')
   const picker = toolbar.getByTestId('home-project-trigger')
@@ -46,9 +46,9 @@ test('the home project stays beside Send and keeps drafts separate even with a l
 
 test('the home composer keeps room for a multiline request and grows with longer drafts', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 })
-  await installWorkspaceApiDefaults(page)
+  await mockInstallationApi(page)
   await routeApi(page, '**/api/projects', route => route.fulfill({ json: { projects: [shop] } }))
-  await page.goto('/workspace-config.html?view=/dashboard')
+  await page.goto('/installation-config.html?view=/dashboard')
   const input = page.getByTestId('home-input')
   await expect(input).toBeEditable()
   await page.evaluate(() => document.fonts.ready)
@@ -66,10 +66,10 @@ test('the home composer keeps room for a multiline request and grows with longer
 
 test('a short phone leaves room for the navigation button below the last project', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 568 })
-  await installWorkspaceApiDefaults(page)
+  await mockInstallationApi(page)
   const notes = { id: 'notes', name: 'Notes', defaultSpaceId: 'home', spaces: [{ ...root, id: 'home', projectId: 'notes' }] }
   await routeApi(page, '**/api/projects', route => route.fulfill({ json: { projects: [shop, notes] } }))
-  await page.goto('/workspace-config.html?view=/dashboard')
+  await page.goto('/installation-config.html?view=/dashboard')
   const create = page.getByTestId('dashboard').locator('.project-cards .create')
   const ball = page.getByTestId('floating-nav-ball')
   await expect(create).toBeVisible()
@@ -82,10 +82,10 @@ test('a short phone leaves room for the navigation button below the last project
 })
 
 test('New request focuses the composer and keeps its draft and project across navigation', async ({ page }) => {
-  await installWorkspaceApiDefaults(page)
+  await mockInstallationApi(page)
   const notes = { id: 'notes', name: 'Notes', defaultSpaceId: 'home', spaces: [{ ...root, id: 'home', projectId: 'notes' }] }
   await routeApi(page, '**/api/projects', route => route.fulfill({ json: { projects: [shop, notes] } }))
-  await page.goto('/workspace-config.html?view=/dashboard&lang=en')
+  await page.goto('/installation-config.html?view=/dashboard&lang=en')
   const input = page.getByTestId('home-input')
   await page.getByTestId('project-card').filter({ hasText: 'Notes' }).click()
   await input.fill('Save for later')
@@ -106,7 +106,7 @@ test('New request focuses the composer and keeps its draft and project across na
 })
 
 test('the first project is opt-in and opens an empty, usable composer', async ({ page }) => {
-  await installWorkspaceApiDefaults(page)
+  await mockInstallationApi(page)
   const requests: unknown[] = []
   await routeApi(page, '**/api/projects', async route => {
     if (route.request().method() === 'POST') {
@@ -116,7 +116,7 @@ test('the first project is opt-in and opens an empty, usable composer', async ({
     return route.fulfill({ json: { projects: requests.length ? [shop] : [] } })
   })
   await routeApi(page, '**/api/repositories', route => route.fulfill({ json: [] }))
-  await page.goto('/workspace-config.html?view=/dashboard')
+  await page.goto('/installation-config.html?view=/dashboard')
   const create = page.getByTestId('home-new-project')
   await expect(create).toBeVisible()
   await expect(page.getByTestId('home-input')).toHaveCount(0)
@@ -145,10 +145,10 @@ test('the first project is opt-in and opens an empty, usable composer', async ({
 })
 
 test('New chat offers project creation when the account has no projects', async ({ page }) => {
-  await installWorkspaceApiDefaults(page)
+  await mockInstallationApi(page)
   await routeApi(page, '**/api/projects', route => route.fulfill({ json: { projects: [] } }))
   await routeApi(page, '**/api/repositories', route => route.fulfill({ json: [] }))
-  await page.goto('/workspace-config.html?view=' + encodeURIComponent('/dashboard?new=1'))
+  await page.goto('/installation-config.html?view=' + encodeURIComponent('/dashboard?new=1'))
   await expect(page.getByTestId('conversation-create-modal')).toHaveCount(0)
   await page.getByTestId('chat-new-project').click()
   await expect(page.getByTestId('workspace-name')).toBeEditable()
@@ -156,12 +156,12 @@ test('New chat offers project creation when the account has no projects', async 
 })
 
 test('chat search stays in the sidebar, and the retired list opens home', async ({ page }) => {
-  await installWorkspaceApiDefaults(page)
+  await mockInstallationApi(page)
   const chat = { id: 'abc', projectId: shop.id, spaceId: root.id, title: 'Current chat', agentName: 'Builder', status: 'running', busy: true }
   const history = { ...chat, id: 'old', title: 'Old notes', status: 'closed', busy: false, workspaceDeleted: true }
   await routeApi(page, '**/api/projects', route => route.fulfill({ json: { projects: [shop] } }))
   await routeApi(page, '**/api/conversations', route => route.fulfill({ json: { sessions: [chat, history] } }))
-  await page.goto('/workspace-config.html?view=/conversations')
+  await page.goto('/installation-config.html?view=/conversations')
   const home = page.getByTestId('dashboard')
   await expect(home).toBeVisible()
   await page.getByTestId('home-input').fill('Unsent draft')
@@ -195,7 +195,7 @@ test('chat search stays in the sidebar, and the retired list opens home', async 
 })
 
 test('the sidebar shows branches only on child workspaces and omits chat models and times', async ({ page }) => {
-  await installWorkspaceApiDefaults(page)
+  await mockInstallationApi(page)
   const repos = ['web', 'api'].map(name => ({ repositoryId: name, repoDirName: name, name, branch: 'main', ready: true }))
   const child = { ...mobile, name: '菜单改版', repos: repos.map(repo => ({ ...repo, branch: 'menu-v2' })) }
   const project = { ...shop, name: '周末咖啡馆', spaces: [{ ...root, repos }, child] }
@@ -205,7 +205,7 @@ test('the sidebar shows branches only on child workspaces and omits chat models 
   }
   await routeApi(page, '**/api/projects', route => route.fulfill({ json: { projects: [project] } }))
   await routeApi(page, '**/api/conversations', route => route.fulfill({ json: { sessions: [chat] } }))
-  await page.goto('/workspace-config.html?view=/dashboard')
+  await page.goto('/installation-config.html?view=/dashboard')
   const sidebar = await openSidebar(page)
   const toggle = sidebar.getByTestId('space-toggle-root')
   await expect(toggle.getByTestId('space-branches-root')).toHaveCount(0)
@@ -248,11 +248,11 @@ test('the sidebar shows branches only on child workspaces and omits chat models 
 })
 
 test('project expansion preserves the draft and an agent-created conversation opens without resending its task', async ({ page }) => {
-  await installWorkspaceApiDefaults(page)
+  await mockInstallationApi(page)
   const source = {
     id: 'source',
     title: 'Checkout',
-    userId: 'workspace-config-test',
+    userId: 'installation-config-test',
     agentName: 'Assistant',
     projectId: shop.id,
     spaceId: root.id,
@@ -329,7 +329,7 @@ test('project expansion preserves the draft and an agent-created conversation op
     }
     socket.send(JSON.stringify({ type: 'session', event: 'queue_state', streamId: 'stream', sessionGeneration: 1, revision: 1, busy: false, items: [] }))
   })
-  await page.goto('/workspace-config.html?view=/dashboard')
+  await page.goto('/installation-config.html?view=/dashboard')
   const home = page.getByTestId('home-input')
   await expect(home).toBeEnabled()
   await home.fill('    Inspect totals  \n')
@@ -388,7 +388,7 @@ test('project expansion preserves the draft and an agent-created conversation op
 })
 
 test('a hidden child stays out of the project until restored after a refresh', async ({ page }) => {
-  await installWorkspaceApiDefaults(page)
+  await mockInstallationApi(page)
   let child = { ...mobile, hidden: false }
   const changes: unknown[] = []
   await routeApi(page, '**/api/projects', (route) =>
@@ -400,7 +400,7 @@ test('a hidden child stays out of the project until restored after a refresh', a
     child = { ...child, hidden: input.hidden }
     await route.fulfill({ json: child })
   })
-  await page.goto('/workspace-config.html?view=/dashboard')
+  await page.goto('/installation-config.html?view=/dashboard')
   const sidebar = await openSidebar(page)
   const toggle = sidebar.getByTestId('space-toggle-mobile')
   await expect(toggle).toHaveText('Mobile')
@@ -423,7 +423,7 @@ test('a hidden child stays out of the project until restored after a refresh', a
 })
 
 test('workspace review checks each repository and merges only an explicitly reviewed clean diff', async ({ page }) => {
-  await installWorkspaceApiDefaults(page)
+  await mockInstallationApi(page)
   const repos = ['web', 'api'].map((repositoryId) => ({
     repositoryId, repoDirName: repositoryId, name: repositoryId, branch: 'main', ready: true,
   }))
@@ -447,7 +447,7 @@ test('workspace review checks each repository and merges only an explicitly revi
     merges.push(route.request().postDataJSON())
     await route.fulfill({ json: { merged: true, conflict: false, sha: '1234567890' } })
   })
-  await page.goto('/workspace-config.html?view=/dashboard&lang=en')
+  await page.goto('/installation-config.html?view=/dashboard&lang=en')
   const sidebar = await openSidebar(page)
   if (page.viewportSize()!.width > 940) await sidebar.getByTestId('space-toggle-mobile').hover()
   await sidebar.getByTestId('project-actions-mobile-trigger').click()
@@ -469,7 +469,7 @@ test('workspace review checks each repository and merges only an explicitly revi
 })
 
 test('removal previews chats outside the sidebar and keeps children and history by default', async ({ page }) => {
-  await installWorkspaceApiDefaults(page)
+  await mockInstallationApi(page)
   const nested = { ...mobile, id: 'nested', name: 'Release', parentId: mobile.id }
   let project = { ...shop, spaces: [root, mobile, nested] }
   const requests: unknown[] = []
@@ -485,7 +485,7 @@ test('removal previews chats outside the sidebar and keeps children and history 
     project = { ...shop, spaces: [root, { ...nested, parentId: root.id }] }
     await route.fulfill({ json: project })
   })
-  await page.goto('/workspace-config.html?view=/dashboard&lang=en')
+  await page.goto('/installation-config.html?view=/dashboard&lang=en')
   const sidebar = await openSidebar(page)
   if (page.viewportSize()!.width > 940) await sidebar.getByTestId('space-toggle-mobile').hover()
   await sidebar.getByTestId('project-actions-mobile-trigger').click()
@@ -507,14 +507,14 @@ test('removal previews chats outside the sidebar and keeps children and history 
 })
 
 test('wake and keep-alive affect the project sandbox while close and restart target only the chat', async ({ page }) => {
-  await installWorkspaceApiDefaults(page)
+  await mockInstallationApi(page)
   await routeApi(page, '**/api/projects', route => route.fulfill({ json: { projects: [shop] } }))
   const sandbox = {
     id: 72, name: 'shop-runtime', status: 'stopped', containerStatus: 'exited',
     recoveryKind: 'snapshot', keepAlive: false, connected: false, hasCodeServer: false,
   }
   const chat = {
-    id: 'checkout', title: 'Checkout', agentName: 'Assistant', userId: 'workspace-config-test',
+    id: 'checkout', title: 'Checkout', agentName: 'Assistant', userId: 'installation-config-test',
     projectId: shop.id, spaceId: root.id, status: 'running', sandboxId: sandbox.id, busy: false, waiting: 0,
   }
   const snapshot = () => ({ ...chat, sandbox: { ...sandbox, paused: sandbox.status === 'stopped' } })
@@ -546,7 +546,7 @@ test('wake and keep-alive affect the project sandbox while close and restart tar
   await page.routeWebSocket('**/api/conversations/*/chat*', socket => {
     socket.send(JSON.stringify({ type: 'session', event: 'queue_state', streamId: 'stream', sessionGeneration: 1, revision: 1, busy: false, items: [] }))
   })
-  await page.goto('/workspace-config.html?view=/conversations/checkout')
+  await page.goto('/installation-config.html?view=/conversations/checkout')
   await page.getByTestId('conversation-wake-sandbox').click()
   await expect(page.getByTestId('conversation-wake-sandbox')).toHaveCount(0)
   await page.getByTestId('sandbox-info-toggle').click()

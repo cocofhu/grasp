@@ -10,14 +10,14 @@ import (
 
 	artifactapi "github.com/cocofhu/grasp/internal/artifact/api"
 	hostingapi "github.com/cocofhu/grasp/internal/codehosting/api"
+	conversationapi "github.com/cocofhu/grasp/internal/conversation/api"
 	"github.com/cocofhu/grasp/internal/plugin"
 	"github.com/cocofhu/grasp/internal/reference/api"
-	conversationapi "github.com/cocofhu/grasp/internal/conversation/api"
 	"github.com/cocofhu/grasp/plugins/reference/source/artifact"
+	"github.com/cocofhu/grasp/plugins/reference/source/conversation"
 	"github.com/cocofhu/grasp/plugins/reference/source/githubdiscussion"
 	"github.com/cocofhu/grasp/plugins/reference/source/githubissue"
 	"github.com/cocofhu/grasp/plugins/reference/source/githubpr"
-	"github.com/cocofhu/grasp/plugins/reference/source/conversation"
 )
 
 const maxReferences = 5
@@ -49,11 +49,11 @@ func (feature) Register(h *plugin.Host) error {
 		return errors.New("the core did not provide the conversation history references capability")
 	}
 	module := newModule(sourceActions{
-		Conversation:       conversationActions(sessions, history),
-		Issue:      githubActions(github, api.IssueReference),
-		Pull:       githubActions(github, api.PullReference),
-		Discussion: githubActions(github, api.DiscussionReference),
-		Artifact:   artifactActions(artifacts),
+		Conversation: conversationActions(sessions, history),
+		Issue:        githubActions(github, api.IssueReference),
+		Pull:         githubActions(github, api.PullReference),
+		Discussion:   githubActions(github, api.DiscussionReference),
+		Artifact:     artifactActions(artifacts),
 	})
 	if err := module.handleSearch(h); err != nil {
 		return err

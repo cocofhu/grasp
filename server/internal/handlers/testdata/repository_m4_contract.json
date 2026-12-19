@@ -15,6 +15,24 @@
       }
     }
   },
+  "activity_read_error": {
+    "status": 500,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "request_failed",
+      "message": "Internal Server Error"
+    }
+  },
+  "activity_unavailable": {
+    "status": 503,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "conversation_unavailable",
+      "message": "conversation unavailable"
+    }
+  },
   "anonymous": {
     "status": 401,
     "contentType": "application/json; charset=utf-8",
@@ -168,21 +186,6 @@
       "message": "Internal Server Error"
     }
   },
-  "ignore_activity_read_error": {
-    "status": 200,
-    "contentType": "application/json; charset=utf-8",
-    "cacheControl": "",
-    "body": {
-      "activeSessions": 0,
-      "repository": {
-        "createdAt": "2026-08-01T00:00:00Z",
-        "id": "repository-other",
-        "name": "Updated",
-        "repoUrl": "https://example.com/updated.git",
-        "updatedAt": "2026-08-01T01:00:00Z"
-      }
-    }
-  },
   "malformed_create": {
     "status": 400,
     "contentType": "application/json; charset=utf-8",
@@ -233,8 +236,8 @@
     "contentType": "application/json; charset=utf-8",
     "cacheControl": "",
     "body": {
-      "code": "conversation_unavailable",
-      "message": "conversation unavailable"
+      "code": "api_service_unavailable",
+      "message": "repository catalog unavailable"
     }
   },
   "sorted_repositories": {

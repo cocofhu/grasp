@@ -1,4 +1,4 @@
-// Package httpapi serves the workspace audit timeline and exports.
+// Package httpapi serves the installation audit timeline and exports.
 package httpapi
 
 import (
@@ -187,7 +187,7 @@ func (h *handlers) export(c *gin.Context) {
 		return
 	}
 
-	filename := fmt.Sprintf("workspace-audit.%s", map[string]string{"json": "json", "text": "txt"}[format])
+	filename := fmt.Sprintf("installation-audit.%s", map[string]string{"json": "json", "text": "txt"}[format])
 	var body []byte
 	var contentType string
 	if format == string(auditExportFormatJSON) {

@@ -1,13 +1,13 @@
-import { installWorkspaceApiDefaults } from './helpers/workspaceApiDefaults'
+import { mockInstallationApi } from './helpers/installationApiDefaults'
 import { routeApi } from './helpers/apiRoute'
 import { test, expect } from '@playwright/test'
 
-test.beforeEach(async ({ page }) => { await installWorkspaceApiDefaults(page) })
+test.beforeEach(async ({ page }) => { await mockInstallationApi(page) })
 import { dismissOnboardingIfOpen, seedOnboardingDismissed } from './helpers/onboarding'
 
-const MOCK_WORKSPACE = {
-  name: 'Demo Workspace',
-  description: 'Workspace for e2e',
+const MOCK_INSTALLATION = {
+  name: 'Demo Installation',
+  description: 'Installation for e2e',
   variables: [],
   createdAt: '2026-01-01T00:00:00Z',
   updatedAt: '2026-01-01T00:00:00Z',
@@ -32,7 +32,7 @@ async function gotoSharedAgentEnv(page: import('@playwright/test').Page) {
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
-        body: JSON.stringify(MOCK_WORKSPACE),
+        body: JSON.stringify(MOCK_INSTALLATION),
       })
       return
     }
@@ -62,7 +62,7 @@ async function gotoSharedAgentEnv(page: import('@playwright/test').Page) {
     await route.continue()
   })
   // Agent 默认配置 is the pinned first item of the Agent switcher in Agent Studio.
-  await page.goto(`/workspace-config.html?view=${encodeURIComponent('/agents')}`)
+  await page.goto(`/installation-config.html?view=${encodeURIComponent('/agents')}`)
   await dismissOnboardingIfOpen(page)
   await page.getByTestId('agent-switcher-trigger').click()
   await page.getByTestId('resource-list-pinned').getByRole('button', { name: '默认配置', exact: true }).click()
@@ -75,7 +75,7 @@ test.describe('工作区共享 Agent env', () => {
     await gotoSharedAgentEnv(page)
 
     await expect(page.getByRole('button', { name: '沙箱环境变量' })).toHaveCount(0)
-    await expect(page.getByTestId('workspace-shared-agent-panel')).toBeVisible()
+    await expect(page.getByTestId('installation-shared-agent-panel')).toBeVisible()
     await expect(page.getByPlaceholder('KEY').first()).toHaveValue('APP_NAME')
     await expect(page.getByPlaceholder('KEY').nth(1)).toHaveValue('API_URL')
     await expect(page.getByRole('button', { name: '合并规则' })).toHaveCount(0)

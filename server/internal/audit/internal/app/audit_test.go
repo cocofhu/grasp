@@ -41,8 +41,8 @@ func TestAuditMaskAndRecord(t *testing.T) {
 	s.Record(api.Record{
 		Actor:        api.ActorFromUsername("alice"),
 		Action:       models.AuditActionInstallationConfig,
-		ResourceType: "workspace",
-		ResourceID:   "workspace",
+		ResourceType: "installation",
+		ResourceID:   "installation",
 		Outcome:      string(models.AuditOutcomeOK),
 		Summary:      "update vars",
 		Payload: map[string]any{

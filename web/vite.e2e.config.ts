@@ -342,7 +342,7 @@ export default defineConfig({
         main: fileURLToPath(new URL('./e2e/index.html', import.meta.url)),
         console: fileURLToPath(new URL('./e2e/console.html', import.meta.url)),
         'sandbox-list': fileURLToPath(new URL('./e2e/sandbox-list.html', import.meta.url)),
-        'workspace-config': fileURLToPath(new URL('./e2e/workspace-config.html', import.meta.url)),
+        'installation-config': fileURLToPath(new URL('./e2e/installation-config.html', import.meta.url)),
         'dashboard-home-chat': fileURLToPath(
           new URL('./e2e/dashboard-home-chat.html', import.meta.url),
         ),

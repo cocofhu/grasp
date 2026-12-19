@@ -24,16 +24,16 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Read a built workspace asset
+         * Read a built application asset
          * @description Static files support byte ranges and date-based cache validation using the file modification time.
          */
-        get: operations["getWorkspaceStaticAsset"];
+        get: operations["getApplicationStaticAsset"];
         put?: never;
         post?: never;
         delete?: never;
         options?: never;
-        /** Read headers for a built workspace asset */
-        head: operations["headWorkspaceStaticAsset"];
+        /** Read headers for a built application asset */
+        head: operations["headApplicationStaticAsset"];
         patch?: never;
         trace?: never;
     };
@@ -54,14 +54,14 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** Read a self-hosted workspace font */
-        get: operations["getWorkspaceStaticFont"];
+        /** Read a self-hosted application font */
+        get: operations["getApplicationStaticFont"];
         put?: never;
         post?: never;
         delete?: never;
         options?: never;
-        /** Read headers for a self-hosted workspace font */
-        head: operations["headWorkspaceStaticFont"];
+        /** Read headers for a self-hosted application font */
+        head: operations["headApplicationStaticFont"];
         patch?: never;
         trace?: never;
     };
@@ -79,14 +79,14 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Read the workspace favicon */
-        get: operations["getWorkspaceFavicon"];
+        /** Read the application favicon */
+        get: operations["getApplicationFavicon"];
         put?: never;
         post?: never;
         delete?: never;
         options?: never;
-        /** Read headers for the workspace favicon */
-        head: operations["headWorkspaceFavicon"];
+        /** Read headers for the application favicon */
+        head: operations["headApplicationFavicon"];
         patch?: never;
         trace?: never;
     };
@@ -137,22 +137,22 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Read the workspace application shell
-         * @description The default file response supports byte ranges and HTTP preconditions. With configured frame ancestors, the server returns the HTML with its workspace framing marker, including on requests with conditional or range headers.
+         * Read the application shell
+         * @description The default file response supports byte ranges and HTTP preconditions. With configured frame ancestors, the server returns the HTML with its framing marker, including on requests with conditional or range headers.
          */
-        get: operations["getWorkspaceRootPage"];
+        get: operations["getApplicationRootPage"];
         put?: never;
         post?: never;
         delete?: never;
         options?: never;
-        /** Read response headers for the workspace application shell */
-        head: operations["headWorkspaceRootPage"];
+        /** Read response headers for the application shell */
+        head: operations["headApplicationRootPage"];
         patch?: never;
         trace?: never;
     };
 }
 export interface operations {
-    getWorkspaceStaticAsset: {
+    getApplicationStaticAsset: {
         parameters: {
             query?: never;
             header?: {
@@ -276,7 +276,7 @@ export interface operations {
             };
         };
     };
-    headWorkspaceStaticAsset: {
+    headApplicationStaticAsset: {
         parameters: {
             query?: never;
             header?: {
@@ -390,7 +390,7 @@ export interface operations {
             };
         };
     };
-    getWorkspaceStaticFont: {
+    getApplicationStaticFont: {
         parameters: {
             query?: never;
             header?: {
@@ -514,7 +514,7 @@ export interface operations {
             };
         };
     };
-    headWorkspaceStaticFont: {
+    headApplicationStaticFont: {
         parameters: {
             query?: never;
             header?: {
@@ -628,7 +628,7 @@ export interface operations {
             };
         };
     };
-    getWorkspaceFavicon: {
+    getApplicationFavicon: {
         parameters: {
             query?: never;
             header?: {
@@ -644,7 +644,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Bytes of the workspace icon. */
+            /** @description Bytes of the application icon. */
             200: {
                 headers: {
                     "Access-Control-Allow-Origin"?: "*";
@@ -737,7 +737,7 @@ export interface operations {
             };
         };
     };
-    headWorkspaceFavicon: {
+    headApplicationFavicon: {
         parameters: {
             query?: never;
             header?: {
@@ -1094,7 +1094,7 @@ export interface operations {
             };
         };
     };
-    getWorkspaceRootPage: {
+    getApplicationRootPage: {
         parameters: {
             query?: never;
             header?: {
@@ -1110,10 +1110,10 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Workspace application shell. */
+            /** @description Application shell. */
             200: {
                 headers: {
-                    /** @description Frame ancestor policy from workspace configuration. */
+                    /** @description Frame ancestor policy from installation settings. */
                     "Content-Security-Policy"?: string;
                     /** @description Set when the default frame policy denies framing. */
                     "X-Frame-Options"?: "DENY";
@@ -1131,7 +1131,7 @@ export interface operations {
             /** @description Selected HTML byte range or multipart byte ranges from the file. */
             206: {
                 headers: {
-                    /** @description Frame ancestor policy from workspace configuration. */
+                    /** @description Frame ancestor policy from installation settings. */
                     "Content-Security-Policy"?: string;
                     /** @description Set when the default frame policy denies framing. */
                     "X-Frame-Options"?: "DENY";
@@ -1152,7 +1152,7 @@ export interface operations {
             /** @description The file met an HTTP cache precondition. The body is empty. */
             304: {
                 headers: {
-                    /** @description Frame ancestor policy from workspace configuration. */
+                    /** @description Frame ancestor policy from installation settings. */
                     "Content-Security-Policy"?: string;
                     /** @description Set when the default frame policy denies framing. */
                     "X-Frame-Options"?: "DENY";
@@ -1162,10 +1162,10 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description The built workspace HTML file could not be found. */
+            /** @description The built application HTML file could not be found. */
             404: {
                 headers: {
-                    /** @description Frame ancestor policy from workspace configuration. */
+                    /** @description Frame ancestor policy from installation settings. */
                     "Content-Security-Policy"?: string;
                     /** @description Set when the default frame policy denies framing. */
                     "X-Frame-Options"?: "DENY";
@@ -1179,7 +1179,7 @@ export interface operations {
             /** @description A file precondition failed. The body is empty. */
             412: {
                 headers: {
-                    /** @description Frame ancestor policy from workspace configuration. */
+                    /** @description Frame ancestor policy from installation settings. */
                     "Content-Security-Policy"?: string;
                     /** @description Set when the default frame policy denies framing. */
                     "X-Frame-Options"?: "DENY";
@@ -1192,7 +1192,7 @@ export interface operations {
             /** @description The requested byte range is invalid or unsatisfiable. */
             416: {
                 headers: {
-                    /** @description Frame ancestor policy from workspace configuration. */
+                    /** @description Frame ancestor policy from installation settings. */
                     "Content-Security-Policy"?: string;
                     /** @description Set when the default frame policy denies framing. */
                     "X-Frame-Options"?: "DENY";
@@ -1207,7 +1207,7 @@ export interface operations {
             };
         };
     };
-    headWorkspaceRootPage: {
+    headApplicationRootPage: {
         parameters: {
             query?: never;
             header?: {
@@ -1223,10 +1223,10 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Headers for the workspace shell. */
+            /** @description Headers for the application shell. */
             200: {
                 headers: {
-                    /** @description Frame ancestor policy from workspace configuration. */
+                    /** @description Frame ancestor policy from installation settings. */
                     "Content-Security-Policy"?: string;
                     /** @description Set when the default frame policy denies framing. */
                     "X-Frame-Options"?: "DENY";
@@ -1242,7 +1242,7 @@ export interface operations {
             /** @description Headers for a single or multipart byte range. */
             206: {
                 headers: {
-                    /** @description Frame ancestor policy from workspace configuration. */
+                    /** @description Frame ancestor policy from installation settings. */
                     "Content-Security-Policy"?: string;
                     /** @description Set when the default frame policy denies framing. */
                     "X-Frame-Options"?: "DENY";
@@ -1260,7 +1260,7 @@ export interface operations {
             /** @description The file met an HTTP cache precondition. The body is empty. */
             304: {
                 headers: {
-                    /** @description Frame ancestor policy from workspace configuration. */
+                    /** @description Frame ancestor policy from installation settings. */
                     "Content-Security-Policy"?: string;
                     /** @description Set when the default frame policy denies framing. */
                     "X-Frame-Options"?: "DENY";
@@ -1270,10 +1270,10 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description The built workspace HTML file could not be found. */
+            /** @description The built application HTML file could not be found. */
             404: {
                 headers: {
-                    /** @description Frame ancestor policy from workspace configuration. */
+                    /** @description Frame ancestor policy from installation settings. */
                     "Content-Security-Policy"?: string;
                     /** @description Set when the default frame policy denies framing. */
                     "X-Frame-Options"?: "DENY";
@@ -1285,7 +1285,7 @@ export interface operations {
             /** @description A file precondition failed. The body is empty. */
             412: {
                 headers: {
-                    /** @description Frame ancestor policy from workspace configuration. */
+                    /** @description Frame ancestor policy from installation settings. */
                     "Content-Security-Policy"?: string;
                     /** @description Set when the default frame policy denies framing. */
                     "X-Frame-Options"?: "DENY";
@@ -1298,7 +1298,7 @@ export interface operations {
             /** @description The requested byte range is invalid or unsatisfiable. */
             416: {
                 headers: {
-                    /** @description Frame ancestor policy from workspace configuration. */
+                    /** @description Frame ancestor policy from installation settings. */
                     "Content-Security-Policy"?: string;
                     /** @description Set when the default frame policy denies framing. */
                     "X-Frame-Options"?: "DENY";

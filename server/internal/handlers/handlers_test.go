@@ -153,7 +153,7 @@ func newHarness(t *testing.T) *harness {
 			return err
 		}
 		return sqlDB.PingContext(ctx)
-	}, Conversation: conversationSvc, Projects: projectSvc,
+	}, Repositories: onboardingRepositories, Conversation: conversationSvc, Projects: projectSvc,
 		Installation:   installationSvc,
 		Reporting:      reporting.New(db),
 		Arts:           artifactModule.API(),

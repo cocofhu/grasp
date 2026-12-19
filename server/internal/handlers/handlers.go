@@ -23,6 +23,7 @@ import (
 	previewapi "github.com/cocofhu/grasp/internal/previewexpose/api"
 	projectapi "github.com/cocofhu/grasp/internal/projects/api"
 	reportinghttp "github.com/cocofhu/grasp/internal/reporting/httpapi"
+	repositoryapi "github.com/cocofhu/grasp/internal/repositories/api"
 	shareapi "github.com/cocofhu/grasp/internal/share/api"
 	"github.com/cocofhu/grasp/internal/shutdown"
 	changesapi "github.com/cocofhu/grasp/internal/workspacechanges/api"
@@ -51,6 +52,7 @@ type Handlers struct {
 	Changes        changesapi.Reader
 	Plugins        *plugin.Host // the router serves the routes the selected plugins register
 	MCP            ports.MCP
+	Repositories   repositoryapi.Repositories
 	Conversation   ports.Conversation
 	Preview        registryapi.Access
 
@@ -73,7 +75,7 @@ type Handlers struct {
 	PublicAdvertise string
 	// PreviewExpose maps gateway connections to browser preview exposure strategies.
 	PreviewExpose previewapi.Selector
-	// FrameAncestors are the origins allowed to embed workspace pages.
+	// FrameAncestors are the origins allowed to embed application pages.
 	FrameAncestors []string
 	Team           onboardingapi.Team
 	SSHKeys        identityapi.SSHKeys

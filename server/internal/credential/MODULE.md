@@ -8,7 +8,7 @@ Agents and models.
 
 Credential owns installation credential validation, encrypted persistence, device authorization sessions, and explicitly selected credentials used at runtime. Database registration uses the original position of `credentials`.
 
-[`httpapi`](httpapi/device_routes.go) serves GitHub and Codex device login. The workspace HTTP layer supplies the signed-in owner, audit attribution and shared credential error mapping. Device services return the masked credential view for a completed poll.
+[`httpapi`](httpapi/device_routes.go) serves GitHub and Codex device login. The application HTTP layer supplies the signed-in owner, audit attribution and shared credential error mapping. Device services return the masked credential view for a completed poll.
 
 ## Owned tables
 

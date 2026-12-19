@@ -99,25 +99,25 @@ describe('InstallationAuditPanel', () => {
   it('loads session mode events, expands payload, exports, and switches to all mode', async () => {
     const w = mountPanel()
     await flushPromises()
-    expect(w.get('[data-testid="workspace-audit-panel"]').exists()).toBe(true)
+    expect(w.get('[data-testid="installation-audit-panel"]').exists()).toBe(true)
     expect(apiMocks.listAuditFacets).toHaveBeenCalled()
     expect(apiMocks.listAudit).toHaveBeenCalled()
     expect(w.text()).toContain('called tool')
 
-    await w.get('[data-testid="workspace-audit-event-e1"]').trigger('click')
+    await w.get('[data-testid="installation-audit-event-e1"]').trigger('click')
     await flushPromises()
-    expect(w.find('[data-testid="workspace-audit-payload"]').exists()).toBe(true)
+    expect(w.find('[data-testid="installation-audit-payload"]').exists()).toBe(true)
 
-    await w.get('[data-testid="workspace-audit-export"]').trigger('click')
+    await w.get('[data-testid="installation-audit-export"]').trigger('click')
     await flushPromises()
     expect(apiMocks.exportAuditUrl).toHaveBeenCalled()
     expect(toast.success).toHaveBeenCalled()
 
-    await w.get('[data-testid="workspace-audit-mode-all"]').trigger('click')
+    await w.get('[data-testid="installation-audit-mode-all"]').trigger('click')
     await flushPromises()
     expect(apiMocks.listAudit).toHaveBeenCalled()
 
-    const search = w.findAll('[data-testid="workspace-audit-search"]').at(0)
+    const search = w.findAll('[data-testid="installation-audit-search"]').at(0)
     await search!.setValue('tool')
     await search!.trigger('input')
     await flushPromises()
@@ -127,7 +127,7 @@ describe('InstallationAuditPanel', () => {
   it('shows denied state without fetching when forceDenied', async () => {
     const w = mountPanel({ forceDenied: true })
     await flushPromises()
-    expect(w.find('[data-testid="workspace-audit-denied"]').exists()).toBe(true)
+    expect(w.find('[data-testid="installation-audit-denied"]').exists()).toBe(true)
     expect(apiMocks.listAudit).not.toHaveBeenCalled()
     w.unmount()
   })
@@ -136,7 +136,7 @@ describe('InstallationAuditPanel', () => {
     apiMocks.listAuditFacets.mockRejectedValue(Object.assign(new Error('no'), { status: 403 }))
     const w = mountPanel()
     await flushPromises()
-    expect(w.find('[data-testid="workspace-audit-denied"]').exists()).toBe(true)
+    expect(w.find('[data-testid="installation-audit-denied"]').exists()).toBe(true)
     w.unmount()
   })
 
@@ -156,9 +156,9 @@ describe('InstallationAuditPanel', () => {
     const w = mountPanel()
     await flushPromises()
     expect(
-      w.find('[data-testid="workspace-audit-empty-sessions"]').exists()
+      w.find('[data-testid="installation-audit-empty-sessions"]').exists()
         || w.find('[data-testid="audit-empty"]').exists()
-        || w.find('[data-testid="workspace-audit-empty"]').exists(),
+        || w.find('[data-testid="installation-audit-empty"]').exists(),
     ).toBe(true)
     w.unmount()
   })
@@ -182,7 +182,7 @@ describe('InstallationAuditPanel', () => {
     const d = new Date(at)
     const p = (n: number) => String(n).padStart(2, '0')
     const expected = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:07`
-    expect(w.get('[data-testid="workspace-audit-event-e1"] .time-main').text()).toBe(expected)
+    expect(w.get('[data-testid="installation-audit-event-e1"] .time-main').text()).toBe(expected)
 
     w.unmount()
   })
@@ -196,10 +196,10 @@ describe('InstallationAuditPanel', () => {
     expect(src).toContain('pages.installation.audit.emptyTitle')
     const w = mountPanel()
     await flushPromises()
-    expect(w.get('[data-testid="workspace-audit-mode-session"]').text()).toContain('按会话')
-    expect(w.get('[data-testid="workspace-audit-mode-all"]').text()).toContain('全部日志')
-    expect(w.get('[data-testid="workspace-audit-search"]').exists()).toBe(true)
-    expect(w.get('[data-testid="workspace-audit-export"]').text()).toContain('导出')
+    expect(w.get('[data-testid="installation-audit-mode-session"]').text()).toContain('按会话')
+    expect(w.get('[data-testid="installation-audit-mode-all"]').text()).toContain('全部日志')
+    expect(w.get('[data-testid="installation-audit-search"]').exists()).toBe(true)
+    expect(w.get('[data-testid="installation-audit-export"]').text()).toContain('导出')
     w.unmount()
   })
 
@@ -209,8 +209,8 @@ describe('InstallationAuditPanel', () => {
     expect(src).not.toMatch(/\.seg button:hover[^{]*\{[^}]*--c-txt\)/)
     const w = mountPanel()
     await flushPromises()
-    expect(w.get('[data-testid="workspace-audit-mode-session"]').classes()).toContain('on')
-    expect(w.get('[data-testid="workspace-audit-mode-all"]').classes()).not.toContain('on')
+    expect(w.get('[data-testid="installation-audit-mode-session"]').classes()).toContain('on')
+    expect(w.get('[data-testid="installation-audit-mode-all"]').classes()).not.toContain('on')
     w.unmount()
   })
 })

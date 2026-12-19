@@ -86,8 +86,8 @@ func TestInstallationUpdateUnknownModelDisplayName(t *testing.T) {
 	if p.UnknownModelDisplayName != "" {
 		t.Fatalf("new default name should clear, got %q", p.UnknownModelDisplayName)
 	}
-	sameAsLegacy := models.TokenUsageModelUnknown
-	p, err = s.Update(installationapi.InstallationPatch{UnknownModelDisplayName: &sameAsLegacy})
+	bucketKey := models.TokenUsageModelUnknown
+	p, err = s.Update(installationapi.InstallationPatch{UnknownModelDisplayName: &bucketKey})
 	if err != nil {
 		t.Fatal(err)
 	}

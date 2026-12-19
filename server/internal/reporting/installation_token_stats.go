@@ -62,7 +62,7 @@ type TokenStatsModel struct {
 	OutputTokens     int64  `json:"outputTokens,omitempty"`
 	CacheReadTokens  int64  `json:"cacheReadTokens,omitempty"`
 	CacheWriteTokens int64  `json:"cacheWriteTokens,omitempty"`
-	// Unknown marks the「未知/未分桶」bucket. It is a normal model bucket:
+	// Unknown marks usage with no known model. Like any other bucket,
 	// it appears in ranking only when its total places it in Top10; otherwise
 	// its usage is folded into other. other.Unknown must stay false.
 	Unknown bool `json:"unknown,omitempty"`
@@ -264,10 +264,10 @@ type tokenModelAgg struct {
 }
 
 // buildModelStats builds model composition (all buckets desc by total) and
-// Top10 + other ranking. 「未知/未分桶」is a normal bucket: it competes by
+// The unknown bucket competes with all named models by
 // total, appears in ranking only when it ranks in Top10, and is otherwise
 // folded into other. other.Unknown is always false.
-// unknownAlias (workspace UnknownModelDisplayName) only replaces Name for the
+// unknownAlias (installation UnknownModelDisplayName) only replaces Name for the
 // unknown row; ModelKey stays TokenUsageModelUnknown and Unknown stays true.
 func buildModelStats(totals map[string]*tokenModelAgg, unknownAlias string) (composition []TokenStatsModel, ranking []TokenStatsModel) {
 	unknownName := pricingconfig.ResolveUnknownModelDisplayName(unknownAlias)

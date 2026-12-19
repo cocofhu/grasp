@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url'
 import type { ConversationMessage } from '../src/lib/api/apiTypes'
 import type { Locator } from '@playwright/test'
 import { routeApi } from './helpers/apiRoute'
-import { installWorkspaceApiDefaults } from './helpers/workspaceApiDefaults'
+import { mockInstallationApi } from './helpers/installationApiDefaults'
 import { dropTextFile, waveFixture } from './helpers/attachmentFiles'
 import { withoutReference } from './helpers/plugins'
 
@@ -42,7 +42,7 @@ async function expectMessageRailGap(rail: Locator, content: Locator) {
 }
 
 test('Conversation opens a registered app and the pinned HTML from its thumbnail', async ({ page }) => {
-  await installWorkspaceApiDefaults(page)
+  await mockInstallationApi(page)
   const session = { id: 'preview-check', title: 'Conversation preview', agentName: 'Demo', status: 'running', sandboxId: 42 }
   const sessionId = session.id
   const content = '<!doctype html><html><body><h1>Conversation preview smoke</h1></body></html>'
@@ -63,7 +63,7 @@ test('Conversation opens a registered app and the pinned HTML from its thumbnail
   await page.routeWebSocket('**/sandbox-vnc/42/ws', (ws) => ws.send(JSON.stringify({ type: 'ready', url: 'http://127.0.0.1:8899/' })))
 
   await page.setViewportSize({ width: 1440, height: 950 })
-  await page.goto(`/workspace-config.html?view=/conversations/${session.id}`)
+  await page.goto(`/installation-config.html?view=/conversations/${session.id}`)
   await page.getByTestId('conversation-resource-toggle').click()
   await page.getByTestId('react-artifact-card-app').click()
   await expect(page.getByTestId('app-preview')).toBeVisible()
@@ -77,7 +77,7 @@ test('Conversation opens a registered app and the pinned HTML from its thumbnail
 })
 
 test('mobile Conversation shows pending history and fetches thumbnails as the reader scrolls', async ({ page }) => {
-  await installWorkspaceApiDefaults(page)
+  await mockInstallationApi(page)
   const session = { id: 'slow-history', title: 'Conversation', agentName: 'Demo', status: 'running' }
   let release!: () => void
   const pending = new Promise<void>(resolve => { release = resolve })
@@ -120,7 +120,7 @@ test('mobile Conversation shows pending history and fetches thumbnails as the re
   })
   await page.routeWebSocket('**/api/conversations/*/chat*', ws => ws.send(JSON.stringify({ type: 'session', event: 'queue_state', streamId: 'stream', sessionGeneration: 1, revision: 1, busy: false, items: [] })))
   await page.setViewportSize({ width: 390, height: 844 })
-  await page.goto(`/workspace-config.html?view=/conversations/${session.id}`)
+  await page.goto(`/installation-config.html?view=/conversations/${session.id}`)
   const transcript = page.getByTestId('conversation-transcript')
   await expect(page.getByTestId('conversation-history-loading')).toBeVisible()
   await expect(page.getByTestId('conversation-input')).toBeDisabled()
@@ -148,7 +148,7 @@ test('mobile Conversation shows pending history and fetches thumbnails as the re
 })
 
 test('390px Conversation keeps composer actions on one row and moves navigation into the header', async ({ page }) => {
-  await installWorkspaceApiDefaults(page)
+  await mockInstallationApi(page)
   const session = { id: 'mobile-composer', title: 'Conversation', agentName: 'Conversation', status: 'running', sandboxId: 42 }
   await routeApi(page, '**/api/conversations**', async (route) => {
     const path = new URL(route.request().url()).pathname
@@ -159,7 +159,7 @@ test('390px Conversation keeps composer actions on one row and moves navigation 
   let chat: WebSocketRoute | undefined
   await page.routeWebSocket('**/api/conversations/*/chat*', (ws) => { chat = ws })
   await page.setViewportSize({ width: 390, height: 844 })
-  await page.goto(`/workspace-config.html?view=/conversations/${session.id}`)
+  await page.goto(`/installation-config.html?view=/conversations/${session.id}`)
   const plus = page.getByTestId('conversation-plus')
   const send = page.getByTestId('conversation-send')
   await expect(send).toBeVisible()
@@ -174,7 +174,7 @@ test('390px Conversation keeps composer actions on one row and moves navigation 
 })
 
 test('Conversation slash commands open in the composer and support keyboard and pointer selection', async ({ page }) => {
-  await installWorkspaceApiDefaults(page)
+  await mockInstallationApi(page)
   const session = { id: 'slash-commands', title: 'Conversation', agentName: 'Demo', status: 'running', skills: ['review'] }
   await routeApi(page, '**/api/conversations**', async (route) => {
     const path = new URL(route.request().url()).pathname
@@ -184,7 +184,7 @@ test('Conversation slash commands open in the composer and support keyboard and 
   })
   await page.routeWebSocket('**/api/conversations/*/chat*', (ws) => ws.send(JSON.stringify({ type: 'session', event: 'queue_state', streamId: 'stream', sessionGeneration: 1, revision: 1, busy: false, items: [] })))
   await page.setViewportSize({ width: 390, height: 844 })
-  await page.goto(`/workspace-config.html?view=/conversations/${session.id}`)
+  await page.goto(`/installation-config.html?view=/conversations/${session.id}`)
   const input = page.getByTestId('conversation-input')
   const menu = page.getByRole('listbox', { name: '斜杠命令' })
   await input.fill('/')
@@ -207,7 +207,7 @@ test('Conversation slash commands open in the composer and support keyboard and 
 
 test('a direct Conversation preview streams the reply to a message with a picked element', async ({ page, context, baseURL }) => {
   test.setTimeout(60_000)
-  await installWorkspaceApiDefaults(page)
+  await mockInstallationApi(page)
   const grasp = new URL(baseURL!).origin
   const direct = grasp
   const session = { id: 'conversation-chat-check', title: 'Conversation preview', agentName: 'Demo', status: 'running', sandboxId: 42 }
@@ -274,7 +274,7 @@ test('a direct Conversation preview streams the reply to a message with a picked
   })
 
   await page.setViewportSize({ width: 1440, height: 950 })
-  await page.goto(`${grasp}/workspace-config.html?view=/conversations/${session.id}`)
+  await page.goto(`${grasp}/installation-config.html?view=/conversations/${session.id}`)
   await page.getByTestId('conversation-resource-toggle').click()
   await page.getByTestId('react-artifact-card-app').click()
   await expect(page.getByTestId('app-preview-share')).toHaveCount(0)

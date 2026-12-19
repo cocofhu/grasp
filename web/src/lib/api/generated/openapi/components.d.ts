@@ -2182,7 +2182,7 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
-        /** @description Conversation or credential resolution is unavailable, or the server is draining writes. */
+        /** @description The repository catalog or credential resolution is unavailable, or the server is draining writes. */
         RepositoryUnavailable: {
             headers: {
                 [name: string]: unknown;

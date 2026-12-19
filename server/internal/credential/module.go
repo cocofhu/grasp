@@ -1,12 +1,13 @@
-// Package credential owns the workspace secret and device authorization store.
+// Package credential owns the installation secret and device authorization store.
 package credential
 
 import (
 	"context"
 
+	"gorm.io/gorm"
+
 	"github.com/cocofhu/grasp/internal/credential/api"
 	"github.com/cocofhu/grasp/internal/credential/internal/app"
-	"gorm.io/gorm"
 )
 
 type Service = app.CredentialService

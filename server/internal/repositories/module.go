@@ -1,4 +1,4 @@
-// Package repositories assembles the workspace's repository catalog.
+// Package repositories assembles the repository catalog.
 package repositories
 
 import (

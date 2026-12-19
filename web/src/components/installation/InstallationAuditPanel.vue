@@ -174,7 +174,7 @@ function resDot(v: string) {
   if (!v) return ''
   if (v.startsWith('mcp/') || v === 'mcp') return 'mcp'
   if (v.startsWith('session/')) return 'session'
-  if (v.startsWith('workspace/') || v === 'workspace') return 'ws'
+  if (v.startsWith('installation/') || v === 'installation') return 'installation'
   if (v.startsWith('audit/')) return 'aud'
   return ''
 }
@@ -450,11 +450,11 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="audit-panel" data-testid="workspace-audit-panel">
+  <div class="audit-panel" data-testid="installation-audit-panel">
     <div
       v-if="denied || forceDenied"
       class="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 px-6 py-16 text-center"
-      data-testid="workspace-audit-denied"
+      data-testid="installation-audit-denied"
     >
       <div class="text-sm font-semibold text-txt">{{ t('pages.installation.audit.deniedTitle') }}</div>
       <p class="max-w-md text-[13px] text-txt3">{{ t('pages.installation.audit.deniedDesc') }}</p>
@@ -462,45 +462,45 @@ onUnmounted(() => {
 
     <template v-else>
       <div class="audit-toolbar">
-        <div class="seg" role="group" :aria-label="t('pages.installation.audit.title')" data-testid="workspace-audit-mode">
-          <button type="button" :class="{ on: mode === 'session' }" :aria-pressed="mode === 'session'" data-testid="workspace-audit-mode-session" @click="setMode('session')">
+        <div class="seg" role="group" :aria-label="t('pages.installation.audit.title')" data-testid="installation-audit-mode">
+          <button type="button" :class="{ on: mode === 'session' }" :aria-pressed="mode === 'session'" data-testid="installation-audit-mode-session" @click="setMode('session')">
             {{ t('pages.installation.audit.modeSession') }}
           </button>
-          <button type="button" :class="{ on: mode === 'all' }" :aria-pressed="mode === 'all'" data-testid="workspace-audit-mode-all" @click="setMode('all')">
+          <button type="button" :class="{ on: mode === 'all' }" :aria-pressed="mode === 'all'" data-testid="installation-audit-mode-all" @click="setMode('all')">
             {{ t('pages.installation.audit.modeAll') }}
           </button>
         </div>
         <div class="toolbar-end">
-          <div class="toolbar-stats" data-testid="workspace-audit-stats">
-            <span class="stat-chip" data-testid="workspace-audit-session-count">{{ t('pages.installation.audit.statTotal') }} <b>{{ stats.total }}</b></span>
+          <div class="toolbar-stats" data-testid="installation-audit-stats">
+            <span class="stat-chip" data-testid="installation-audit-session-count">{{ t('pages.installation.audit.statTotal') }} <b>{{ stats.total }}</b></span>
             <span class="stat-chip ok">{{ t('pages.installation.audit.statOk') }} <b>{{ statOk }}</b></span>
             <span class="stat-chip" :class="{ fail: stats.fail }">{{ t('pages.installation.audit.statFail') }} <b>{{ stats.fail }}</b></span>
             <span class="stat-chip">MCP <b>{{ stats.mcp }}</b></span>
           </div>
-          <button type="button" class="btn export-btn" data-testid="workspace-audit-export" @click="exportAudit">
+          <button type="button" class="btn export-btn" data-testid="installation-audit-export" @click="exportAudit">
             <Icon name="download" :size="14" />{{ t('pages.installation.audit.export') }}
           </button>
         </div>
       </div>
-      <div class="filters" :class="{ 'filters-mobile': isMobile }" data-testid="workspace-audit-filters">
+      <div class="filters" :class="{ 'filters-mobile': isMobile }" data-testid="installation-audit-filters">
         <div class="search">
           <Icon name="search" :size="14" />
-          <input v-model="search" type="search" :aria-label="t('pages.installation.audit.filterSearch')" :placeholder="t('pages.installation.audit.searchPlaceholder')" autocomplete="off" data-testid="workspace-audit-search" @input="onSearchInput" />
+          <input v-model="search" type="search" :aria-label="t('pages.installation.audit.filterSearch')" :placeholder="t('pages.installation.audit.searchPlaceholder')" autocomplete="off" data-testid="installation-audit-search" @input="onSearchInput" />
         </div>
-        <button v-if="isMobile" type="button" class="filter-summary" data-testid="workspace-audit-filter-summary" :aria-expanded="filtersExpanded" @click="toggleFiltersExpanded">
+        <button v-if="isMobile" type="button" class="filter-summary" data-testid="installation-audit-filter-summary" :aria-expanded="filtersExpanded" @click="toggleFiltersExpanded">
           <Icon name="filter" :size="14" />
           <span class="sum-text">{{ filterSummaryText }}</span>
           <span class="sum-action">{{ filtersExpanded ? t('pages.installation.audit.filterCollapse') : t('pages.installation.audit.filterExpand') }}</span>
         </button>
-        <div v-show="!isMobile || filtersExpanded" class="filters-editor" :class="{ 'session-filters': mode === 'session' }" data-testid="workspace-audit-filters-editor">
-          <AuditFilterDropdown v-if="mode === 'session'" :model-value="sessionId" :label-key="t('pages.installation.audit.colSession')" :options="sessionDdOptions" searchable :width="320" :block="isMobile" :empty-label="t('pages.installation.audit.noSession')" test-id="workspace-audit-session" @update:model-value="onSessionChange" />
-          <AuditFilterDropdown v-if="mode === 'all'" :model-value="callerKind" :label-key="t('pages.installation.audit.colCaller')" :options="callerDdOptions" :block="isMobile" :empty-label="t('pages.installation.audit.filterAll')" test-id="workspace-audit-caller" @update:model-value="(v) => { callerKind = v; onFilterChange() }" />
-          <AuditFilterDropdown :model-value="resource" :label-key="t('pages.installation.audit.colResource')" :options="resourceDdOptions" searchable :width="320" :block="isMobile" :empty-label="t('pages.installation.audit.filterAll')" :group-by="resGroup" test-id="workspace-audit-resource" @update:model-value="(v) => { resource = v; onFilterChange() }" />
-          <AuditFilterDropdown :model-value="timeWindow" :label-key="t('pages.installation.audit.filterTime')" :options="timeDdOptions" :block="isMobile" test-id="workspace-audit-time" @update:model-value="onTimeChange" />
+        <div v-show="!isMobile || filtersExpanded" class="filters-editor" :class="{ 'session-filters': mode === 'session' }" data-testid="installation-audit-filters-editor">
+          <AuditFilterDropdown v-if="mode === 'session'" :model-value="sessionId" :label-key="t('pages.installation.audit.colSession')" :options="sessionDdOptions" searchable :width="320" :block="isMobile" :empty-label="t('pages.installation.audit.noSession')" test-id="installation-audit-session" @update:model-value="onSessionChange" />
+          <AuditFilterDropdown v-if="mode === 'all'" :model-value="callerKind" :label-key="t('pages.installation.audit.colCaller')" :options="callerDdOptions" :block="isMobile" :empty-label="t('pages.installation.audit.filterAll')" test-id="installation-audit-caller" @update:model-value="(v) => { callerKind = v; onFilterChange() }" />
+          <AuditFilterDropdown :model-value="resource" :label-key="t('pages.installation.audit.colResource')" :options="resourceDdOptions" searchable :width="320" :block="isMobile" :empty-label="t('pages.installation.audit.filterAll')" :group-by="resGroup" test-id="installation-audit-resource" @update:model-value="(v) => { resource = v; onFilterChange() }" />
+          <AuditFilterDropdown :model-value="timeWindow" :label-key="t('pages.installation.audit.filterTime')" :options="timeDdOptions" :block="isMobile" test-id="installation-audit-time" @update:model-value="onTimeChange" />
         </div>
       </div>
 
-      <div v-if="!isMobile && chips.length" class="chips" data-testid="workspace-audit-chips">
+      <div v-if="!isMobile && chips.length" class="chips" data-testid="installation-audit-chips">
         <span v-for="ch in chips" :key="ch.key" class="chip">
           <em>{{ ch.label }}</em>
           <b>{{ ch.value }}</b>
@@ -509,7 +509,7 @@ onUnmounted(() => {
             type="button"
             class="x"
             :aria-label="`${t('common.buttons.close')} ${ch.label}`"
-            :data-testid="`workspace-audit-chip-clear-${ch.key}`"
+            :data-testid="`installation-audit-chip-clear-${ch.key}`"
             @click="clearChip(ch.key)"
           >
             <Icon name="close" :size="12" />
@@ -519,7 +519,7 @@ onUnmounted(() => {
           v-if="clearableChips.length"
           type="button"
           class="linkish"
-          data-testid="workspace-audit-clear"
+          data-testid="installation-audit-clear"
           @click="clearOptional"
         >
           {{ t('pages.installation.audit.clearFilters') }}
@@ -532,7 +532,7 @@ onUnmounted(() => {
       <div
         v-else-if="noSessions"
         class="empty list-placeholder"
-        data-testid="workspace-audit-empty-sessions"
+        data-testid="installation-audit-empty-sessions"
       >
         <div class="big">{{ t('pages.installation.audit.emptySessionsTitle') }}</div>
         <div>
@@ -545,7 +545,7 @@ onUnmounted(() => {
       <EmptyState
         v-else-if="!events.length"
         class="list-placeholder"
-        data-testid="workspace-audit-empty"
+        data-testid="installation-audit-empty"
         :title="t('pages.installation.audit.emptyTitle')"
         :desc="t('pages.installation.audit.emptyDesc')"
       >
@@ -553,7 +553,7 @@ onUnmounted(() => {
           v-if="mode === 'session'"
           type="button"
           class="linkish"
-          data-testid="workspace-audit-empty-all"
+          data-testid="installation-audit-empty-all"
           @click="setMode('all')"
         >
           {{ t('pages.installation.audit.modeAll') }}
@@ -563,7 +563,7 @@ onUnmounted(() => {
       <div
         v-else-if="isMobile"
         class="event-cards"
-        data-testid="workspace-audit-list"
+        data-testid="installation-audit-list"
         data-layout="cards"
       >
         <button
@@ -572,7 +572,7 @@ onUnmounted(() => {
           type="button"
           class="event-card"
           :class="{ open: openId === ev.id, fail: ev.outcome === 'fail' }"
-          :data-testid="`workspace-audit-event-${ev.id}`"
+          :data-testid="`installation-audit-event-${ev.id}`"
           :aria-expanded="openId === ev.id"
           :aria-controls="`${detailId}-${ev.id}`"
           @click="toggleOpen(ev.id)"
@@ -606,7 +606,7 @@ onUnmounted(() => {
             </div>
             <pre
               class="payload"
-              data-testid="workspace-audit-payload"
+              data-testid="installation-audit-payload"
               v-html="prettyAuditPayload(ev.payload)"
             />
           </div>
@@ -622,7 +622,7 @@ onUnmounted(() => {
       <div
         v-else
         class="table-wrap"
-        data-testid="workspace-audit-list"
+        data-testid="installation-audit-list"
         data-layout="table"
       >
         <table>
@@ -640,7 +640,7 @@ onUnmounted(() => {
               <tr
                 class="row"
                 :class="{ open: openId === ev.id, fail: ev.outcome === 'fail' }"
-                :data-testid="`workspace-audit-event-${ev.id}`"
+                :data-testid="`installation-audit-event-${ev.id}`"
                 @click="toggleOpen(ev.id)"
               >
                 <td>
@@ -668,7 +668,7 @@ onUnmounted(() => {
                     </div>
                     <pre
                       class="payload"
-                      data-testid="workspace-audit-payload"
+                      data-testid="installation-audit-payload"
                       v-html="prettyAuditPayload(ev.payload)"
                     />
                   </div>
@@ -687,8 +687,8 @@ onUnmounted(() => {
         :total="total"
         :loading="loading"
         :page-size-options="AUDIT_PAGE_SIZE_OPTIONS"
-        summary-test-id="workspace-audit-pager-info"
-        page-size-test-id="workspace-audit-page-size"
+        summary-test-id="installation-audit-pager-info"
+        page-size-test-id="installation-audit-page-size"
         @update:page="onPageChange"
         @update:page-size="onPageSizeChange"
       />

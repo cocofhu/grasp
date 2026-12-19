@@ -463,7 +463,7 @@ func main() {
 		Issues:         issueSvc,
 		Notifications:  notificationSvc,
 		MCP:            host,
-		Projects:       projectSvc, Conversation: conversationSvc,
+		Repositories:   repositorySvc, Projects: projectSvc, Conversation: conversationSvc,
 		Settings:            settingsSvc,
 		Shutdown:            coord,
 		Auth:                authHTTP,

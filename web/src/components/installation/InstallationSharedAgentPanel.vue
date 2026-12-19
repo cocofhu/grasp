@@ -54,7 +54,7 @@ const subTabs = computed(() => {
 
 function sharedToDraft(cfg: SharedAgentConfig): AgentStudioDraft {
   return hydrateStudioDraft({
-    name: '__workspace_shared__',
+    name: '__installation_shared__',
     acpBackend: cfg.acpBackend || 'cursor',
     modelBinding: cfg.modelBinding,
     files: cfg.files || [],
@@ -132,7 +132,7 @@ defineExpose({ dirty, save })
 <template>
   <div
     class="flex min-h-0 flex-1 flex-col overflow-hidden"
-    data-testid="workspace-shared-agent-panel"
+    data-testid="installation-shared-agent-panel"
   >
     <div
       v-if="loading"

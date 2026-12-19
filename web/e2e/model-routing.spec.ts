@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page, type TestInfo, type WebSocketRou
 import { mkdir } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import codingTools from '../src/data/codingtools.generated.json' with { type: 'json' }
-import { installWorkspaceApiDefaults } from './helpers/workspaceApiDefaults'
+import { mockInstallationApi } from './helpers/installationApiDefaults'
 import { routeApi } from './helpers/apiRoute'
 
 const key = { id: 'key-model', name: 'Shared model key', purpose: 'model_api', issuer: 'custom', secretKind: 'api_key', type: 'ai', configured: true, enabled: true, masked: '••••1234' }
@@ -18,7 +18,7 @@ type ConfigurationRow = { id: string; name: string; backend: string; binding: { 
 const connection = (id: string, protocol: string, modelId: string) => ({ id, name: id, providerId: 'same-vendor', protocol, baseUrl: `https://${id}.example/v1`, credentialId: key.id, auth: { scheme: 'bearer' }, models: [{ id: modelId, name: modelId, source: 'manual' }], state: 'active', revision: 1 })
 
 async function setup(page: Page, initial = [] as ReturnType<typeof connection>[]) {
-  await installWorkspaceApiDefaults(page)
+  await mockInstallationApi(page)
   const credentials: Record<string, unknown>[] = [key]
   const rows = [...initial]
   const keyWrites: Record<string, unknown>[] = []
@@ -119,8 +119,8 @@ async function setup(page: Page, initial = [] as ReturnType<typeof connection>[]
 }
 
 async function openCredentials(page: Page) {
-  await page.goto('/workspace-config.html?view=/settings/credentials')
-  await expect(page.getByTestId('workspace-credentials-panel')).toBeVisible()
+  await page.goto('/installation-config.html?view=/settings/credentials')
+  await expect(page.getByTestId('installation-credentials-panel')).toBeVisible()
 }
 
 async function chooseCredential(page: Page, value: string) {
@@ -152,8 +152,8 @@ async function chooseBoundConfiguration(page: Page, value: string) {
 }
 
 async function addModelConfiguration(page: Page) {
-  await page.getByTestId('workspace-credential-create').click()
-  await page.getByTestId('workspace-add-model').click()
+  await page.getByTestId('installation-credential-create').click()
+  await page.getByTestId('installation-add-model').click()
   await expect(page.getByTestId('model-configuration-form')).toBeVisible()
 }
 
@@ -179,15 +179,15 @@ test('API accounts edit Base on one page without a separate connections list or 
   state.credentials[0] = { ...key, issuer: 'deepseek', provider: 'deepseek' }
   state.credentials.push({ id: 'cli-key', name: 'CursorDefault', purpose: 'tool_auth', toolId: 'cursor', secretKind: 'api_key', type: 'ai', configured: true, enabled: true })
   await openCredentials(page)
-  await expect(page.getByTestId('workspace-credential-section-coding').getByRole('heading', { name: 'Agent CLI', level: 3 })).toBeVisible()
-  await expect(page.getByTestId('workspace-credential-section-api').getByRole('heading', { name: 'API 账号', level: 3 })).toBeVisible()
+  await expect(page.getByTestId('installation-credential-section-coding').getByRole('heading', { name: 'Agent CLI', level: 3 })).toBeVisible()
+  await expect(page.getByTestId('installation-credential-section-api').getByRole('heading', { name: 'API 账号', level: 3 })).toBeVisible()
   await expect(page.getByTestId('model-connections-manager')).toHaveCount(0)
   await expect(page.getByTestId('model-connection-add')).toHaveCount(0)
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 960 })
     await page.screenshot({ path: testInfo.outputPath(`credential-categories-${width}.png`), fullPage: true, animations: 'disabled' })
   }
-  await page.getByTestId('workspace-credential-edit-key-model').click()
+  await page.getByTestId('installation-credential-edit-key-model').click()
   await page.getByTestId('model-credential-edit-service-account-api').click()
   await expect(page.getByTestId('api-account-identity')).toContainText(key.name)
   await expect(page.getByTestId('api-account-identity').locator('[data-provider-logo="deepseek"]')).toBeVisible()
@@ -203,7 +203,7 @@ test('API accounts edit Base on one page without a separate connections list or 
   expect(state.connectionWrites[0]).toMatchObject({ credentialId: key.id, name: initial.name, providerId: initial.providerId, models: initial.models, state: initial.state, baseUrl: 'https://updated.example.test/v1' })
   expect(state.connectionWrites[0]).not.toHaveProperty('value')
   await page.reload()
-  await page.getByTestId('workspace-credential-edit-key-model').click()
+  await page.getByTestId('installation-credential-edit-key-model').click()
   await page.getByTestId('model-credential-edit-service-account-api').click()
   await expect(page.getByTestId('model-connection-base-url')).toHaveValue('https://updated.example.test/v1')
 })
@@ -228,12 +228,12 @@ test('create credentials, then save a reusable tool-credential-model configurati
   const state = await setup(page)
   await openCredentials(page)
   await expect(page.getByRole('tab').locator('.credentials-tab-label')).toHaveText(['凭据', '模型组'])
-  await expect(page.getByTestId('workspace-credential-stats').getByTestId('settings-stat-total')).toBeVisible()
-  await page.getByTestId('workspace-credential-create').click()
-  await page.getByTestId('workspace-add-credential').click()
+  await expect(page.getByTestId('installation-credential-stats').getByTestId('settings-stat-total')).toBeVisible()
+  await page.getByTestId('installation-credential-create').click()
+  await page.getByTestId('installation-add-credential').click()
   await page.getByTestId('credential-kind-model_api').click()
-  await page.getByTestId('workspace-credential-create-next').click()
-  await page.getByTestId('workspace-credential-create-alias').fill('Team gateway key')
+  await page.getByTestId('installation-credential-create-next').click()
+  await page.getByTestId('installation-credential-create-alias').fill('Team gateway key')
   await page.getByTestId('model-credential-issuer').locator('[data-test="app-select-trigger"]').click()
   await page.getByRole('option', { name: 'OpenAI', exact: true }).click()
   await expect(page.getByTestId('model-credential-create-connection')).toHaveAttribute('aria-checked', 'true')
@@ -246,12 +246,12 @@ test('create credentials, then save a reusable tool-credential-model configurati
   await page.getByTestId('model-credential-connection-base-url').fill('https://gateway.example/v1')
   await page.getByTestId('model-credential-connection-protocol').locator('[data-test="app-select-trigger"]').click()
   await page.getByRole('option', { name: 'openai-responses', exact: true }).click()
-  await page.getByTestId('workspace-credential-create-value').fill('test-key-no-provider-access')
+  await page.getByTestId('installation-credential-create-value').fill('test-key-no-provider-access')
   await expect(page.getByTestId('model-credential-connection-models')).toHaveCount(0)
-  await page.getByTestId('workspace-credential-review-next').click()
+  await page.getByTestId('installation-credential-review-next').click()
   await expect(page.getByRole('dialog')).toContainText('https://gateway.example/v1')
   await expect(page.getByRole('dialog')).not.toContainText('test-key-no-provider-access')
-  await page.getByTestId('workspace-credential-create-submit').click()
+  await page.getByTestId('installation-credential-create-submit').click()
   await expect.poll(() => state.rows.length).toBe(1)
   expect(state.keyWrites).toHaveLength(1)
   expect(state.keyWrites[0]).toMatchObject({ purpose: 'model_api', issuer: 'Team gateway', provider: 'custom', value: 'test-key-no-provider-access' })
@@ -358,7 +358,7 @@ test('Agent defaults save a model, and a new Agent inherits it after reload', as
     { id: 'gitlab-team', name: 'GitLab team', purpose: 'git', type: 'git', provider: 'gitlab', host: 'https://git.example.test', configured: true, enabled: true },
     { id: 'github-team', name: 'GitHub team', purpose: 'git', type: 'git', provider: 'github', host: 'https://github.com', configured: true, enabled: true },
   )
-  await page.goto(`/workspace-config.html?view=${encodeURIComponent('/agents?view=defaults')}`)
+  await page.goto(`/installation-config.html?view=${encodeURIComponent('/agents?view=defaults')}`)
   await page.getByTestId('shared-agent-subtab-meta').click()
   await expect(page.getByTestId('coding-tool-picker')).toHaveCount(0)
   await chooseBoundConfiguration(page, 'team-codex')
@@ -396,7 +396,7 @@ test('Agent defaults save a model, and a new Agent inherits it after reload', as
   expect(JSON.stringify(state.agentWrites[0])).not.toContain('vendor/raw/responses')
   expect(JSON.stringify(state.agentWrites[0])).not.toContain('gitlab-team')
 
-  await page.goto(`/workspace-config.html?view=${encodeURIComponent('/agents?agent=inherits-team-defaults&studioTab=meta')}`)
+  await page.goto(`/installation-config.html?view=${encodeURIComponent('/agents?agent=inherits-team-defaults&studioTab=meta')}`)
   await expect(page.getByTestId('agent-inherit-default-switch')).toHaveAttribute('aria-checked', 'true')
   await expect(page.getByTestId('agent-inherit-default')).toHaveCount(1)
   const inheritedCard = page.getByTestId('agent-inherit-default').getByTestId('model-binding-inherited-summary')
@@ -448,7 +448,7 @@ test('Agent defaults distinguish the default configuration from the configuratio
   )
   state.agents.push({ name: 'Conversation', acpBackend: 'codex', inheritModel: true, files: [], mcp: [], env: {}, layout: {} })
   const openDefaults = async (theme = 'light', lang = 'zh-CN') => {
-    await page.goto(`/workspace-config.html?view=${encodeURIComponent('/agents?view=defaults')}&theme=${theme}&lang=${lang}`)
+    await page.goto(`/installation-config.html?view=${encodeURIComponent('/agents?view=defaults')}&theme=${theme}&lang=${lang}`)
     await page.getByTestId('shared-agent-subtab-meta').click()
   }
   await page.setViewportSize({ width: 1440, height: 960 })
@@ -541,7 +541,7 @@ test('Agent defaults distinguish the default configuration from the configuratio
   }
   await page.setViewportSize({ width: 1440, height: 960 })
 
-  await page.goto(`/workspace-config.html?view=${encodeURIComponent('/agents?agent=Conversation&studioTab=meta')}`)
+  await page.goto(`/installation-config.html?view=${encodeURIComponent('/agents?agent=Conversation&studioTab=meta')}`)
   const inherited = page.getByTestId('agent-inherit-default').getByTestId('model-binding-inherited-summary')
   await expect(inherited.getByTestId('model-binding-all-summary')).toHaveText('使用全部已启用配置')
   await expect(inherited.locator('[data-icon="layers"]')).toBeVisible()
@@ -550,7 +550,7 @@ test('Agent defaults distinguish the default configuration from the configuratio
 
   // A group created after the defaults were saved must be inherited too.
   state.configurations.push({ id: 'team-later', name: 'Team later model', backend: 'deepseek_harness', binding: { kind: 'connection', connectionId: later.id, modelId: later.models[0]!.id }, state: 'active', revision: 1 })
-  await page.goto('/workspace-config.html?view=/dashboard')
+  await page.goto('/installation-config.html?view=/dashboard')
   const trigger = page.getByTestId('conversation-model-select-trigger')
   await trigger.click()
   const option = (id: string, modelId: string) => page.getByTestId(`conversation-model-option-@group:${JSON.stringify([id, modelId])}`)
@@ -577,7 +577,7 @@ test('Agent defaults distinguish the default configuration from the configuratio
   await page.getByTestId('shared-agent-save').click()
   await expect.poll(() => state.sharedWrites.length).toBe(2)
   expect(state.sharedWrites[1]!.modelBinding).toEqual({ kind: 'configuration', configurationId: 'team-codex' })
-  await page.goto('/workspace-config.html?view=/dashboard')
+  await page.goto('/installation-config.html?view=/dashboard')
   await trigger.click()
   await expect(page.getByTestId(`conversation-model-option-${primary.models[0]!.id}`)).toBeEnabled()
   await expect(page.getByTestId('conversation-model-select-panel').getByRole('option')).toHaveCount(1)
@@ -726,24 +726,24 @@ for (const backend of ['opencode', 'deepseek_harness']) {
   test(`${backend} saves its official authorization and binds an Agent without an API connection`, async ({ page }) => {
     const state = await setup(page)
     await openCredentials(page)
-    await page.getByTestId('workspace-credential-create').click()
-    await page.getByTestId('workspace-add-credential').click()
+    await page.getByTestId('installation-credential-create').click()
+    await page.getByTestId('installation-add-credential').click()
     await page.getByTestId(`credential-kind-${backend}`).click()
-    await page.getByTestId('workspace-credential-create-next').click()
+    await page.getByTestId('installation-credential-create-next').click()
     await expect(page.getByTestId('model-credential-issuer')).toHaveCount(0)
     await expect(page.getByTestId('model-credential-create-connection')).toHaveCount(0)
     await expect(page.getByTestId('model-credential-connection-base-url')).toHaveCount(0)
-    await expect(page.getByTestId('workspace-credential-create-value')).toHaveAttribute('type', 'password')
-    await page.getByTestId('workspace-credential-create-alias').fill(`Team ${backend} official account`)
-    await page.getByTestId('workspace-credential-create-value').fill('test-official-tool-key')
-    await page.getByTestId('workspace-credential-review-next').click()
+    await expect(page.getByTestId('installation-credential-create-value')).toHaveAttribute('type', 'password')
+    await page.getByTestId('installation-credential-create-alias').fill(`Team ${backend} official account`)
+    await page.getByTestId('installation-credential-create-value').fill('test-official-tool-key')
+    await page.getByTestId('installation-credential-review-next').click()
     await expect(page.getByRole('dialog')).not.toContainText('test-official-tool-key')
-    await page.getByTestId('workspace-credential-create-submit').click()
+    await page.getByTestId('installation-credential-create-submit').click()
     await expect(page.getByTestId('credentials-tab-credentials')).toHaveAttribute('aria-selected', 'true')
     await expect(page.getByTestId('model-configuration-form')).toHaveCount(0)
-    const saved = page.getByTestId('workspace-credential-section-coding').getByTestId('workspace-credential-row').filter({ hasText: `Team ${backend} official account` })
+    const saved = page.getByTestId('installation-credential-section-coding').getByTestId('installation-credential-row').filter({ hasText: `Team ${backend} official account` })
     await expect(saved).toBeVisible()
-    await expect(page.getByTestId('workspace-credential-section-api')).not.toContainText(`Team ${backend} official account`)
+    await expect(page.getByTestId('installation-credential-section-api')).not.toContainText(`Team ${backend} official account`)
     expect(state.keyWrites).toEqual([{ type: 'ai', purpose: 'tool_auth', toolId: backend, provider: backend, secretKind: 'api_key', envKey: backend === 'opencode' ? 'GRASP_OPENCODE_API_KEY' : 'GRASP_DEEPSEEK_API_KEY', name: `Team ${backend} official account`, value: 'test-official-tool-key' }])
     expect(state.connectionWrites).toHaveLength(0)
 
@@ -810,7 +810,7 @@ test('model wizard preserves selections on Back and handles an incompatible tool
   await expect(page.getByTestId('model-configuration-next')).toBeDisabled()
   await page.getByTestId('model-configuration-add-credential').click()
   await expect(page.getByTestId('credentials-tab-models')).toHaveAttribute('aria-selected', 'true')
-  await expect(page.getByTestId('workspace-credential-create-form')).toHaveAttribute('data-credential-step', '1')
+  await expect(page.getByTestId('installation-credential-create-form')).toHaveAttribute('data-credential-step', '1')
   await expect(page.getByTestId('model-configuration-form')).toHaveCount(0)
   await page.getByRole('dialog').locator('button[aria-label="关闭"]').click()
   await expect(page.getByTestId('model-configuration-form')).toHaveAttribute('data-step', '2')
@@ -834,16 +834,16 @@ for (const backend of ['cursor', 'opencode', 'deepseek_harness']) {
     await expect(page.getByTestId('model-configuration-credentials-empty')).toBeVisible()
     await page.getByTestId('model-configuration-add-credential').click()
     await expect(page.getByTestId('credentials-tab-models')).toHaveAttribute('aria-selected', 'true')
-    await expect(page.getByTestId('workspace-credential-create-form')).toHaveAttribute('data-credential-step', '2')
+    await expect(page.getByTestId('installation-credential-create-form')).toHaveAttribute('data-credential-step', '2')
     await page.getByRole('dialog').locator('button[aria-label="关闭"]').click()
     await expect(page.getByTestId('model-configuration-form')).toHaveAttribute('data-step', '2')
     await page.getByTestId('model-configuration-add-credential').click()
-    await page.getByTestId('workspace-credential-create-alias').fill(`New ${backend} credential`)
+    await page.getByTestId('installation-credential-create-alias').fill(`New ${backend} credential`)
     await expect(page.getByTestId('model-credential-issuer')).toHaveCount(0)
     await expect(page.getByTestId('model-credential-connection-base-url')).toHaveCount(0)
-    await page.getByTestId('workspace-credential-create-value').fill('test-new-compatible-key')
-    await page.getByTestId('workspace-credential-review-next').click()
-    await page.getByTestId('workspace-credential-create-submit').click()
+    await page.getByTestId('installation-credential-create-value').fill('test-new-compatible-key')
+    await page.getByTestId('installation-credential-review-next').click()
+    await page.getByTestId('installation-credential-create-submit').click()
     await expect(page.getByTestId('model-configuration-form')).toHaveAttribute('data-step', '2')
     await expect(page.getByTestId('model-configuration-credential-choice').locator('[data-test="app-select-trigger"]')).toContainText(`New ${backend} credential`)
     await page.getByTestId('model-configuration-back').click()
@@ -889,7 +889,7 @@ test('Conversation Fast mode keeps the icons steady and persists independently o
   })
   await page.routeWebSocket('**/api/conversations/*/chat*', ws => ws.send(JSON.stringify({ type: 'session', event: 'queue_state', streamId: 'stream', sessionGeneration: 1, revision: 1, busy: false, items: [] })))
   await page.setViewportSize({ width: 1280, height: 900 })
-  await page.goto('/workspace-config.html?view=/conversations/conversation-fast')
+  await page.goto('/installation-config.html?view=/conversations/conversation-fast')
   const trigger = page.getByTestId('conversation-model-select-trigger')
   await trigger.click()
   await settleVisualTransitions(page)
@@ -1102,7 +1102,7 @@ test('Conversation uses real model names and sends exact model IDs and advertise
   })
   await page.routeWebSocket('**/api/conversations/*/chat*', ws => ws.send(JSON.stringify({ type: 'session', event: 'queue_state', streamId: 'stream', sessionGeneration: 1, revision: 1, busy: false, items: [] })))
   await page.setViewportSize({ width: 1280, height: 900 })
-  await page.goto('/workspace-config.html?view=/dashboard')
+  await page.goto('/installation-config.html?view=/dashboard')
   const trigger = page.getByTestId('conversation-model-select-trigger')
   const expectModelPill = async (framed = true) => {
     await expect(trigger.locator('[data-vendor-mark="kimi"] img')).toBeVisible()
@@ -1234,7 +1234,7 @@ for (const scenario of [
       })
     })
     await page.setViewportSize({ width: scenario.width, height: 820 })
-    await page.goto(`/workspace-config.html?view=/conversations/${session.id}&theme=${scenario.theme}`)
+    await page.goto(`/installation-config.html?view=/conversations/${session.id}&theme=${scenario.theme}`)
     await expect(page.getByTestId('conversation-session-pane')).toBeVisible()
     await expect.poll(() => connections).toBe(1)
     const activity = page.getByTestId('conversation-agent-activity')
@@ -1324,7 +1324,7 @@ test('Conversation distinguishes equal model IDs across tools and synchronizes s
     await target.routeWebSocket('**/api/conversations/*/chat*', ws => ws.send(JSON.stringify({ type: 'session', event: 'queue_state', streamId: 'stream', sessionGeneration: 1, revision: 1, busy: false, items: [] })))
   }
   await mockSession(page)
-  await page.goto('/workspace-config.html?view=/conversations/multi-group')
+  await page.goto('/installation-config.html?view=/conversations/multi-group')
   const trigger = page.getByTestId('conversation-model-select-trigger')
   await trigger.click()
   await expect(page.getByRole('option').filter({ hasText: 'Shared real model' })).toHaveCount(2)
@@ -1346,7 +1346,7 @@ test('Conversation distinguishes equal model IDs across tools and synchronizes s
     await route.fulfill({ json: state.configurations[1] })
   })
   await mockSession(sibling)
-  await sibling.goto('/workspace-config.html?view=/conversations/multi-group')
+  await sibling.goto('/installation-config.html?view=/conversations/multi-group')
   const siblingTrigger = sibling.getByTestId('conversation-model-select-trigger')
   await siblingTrigger.click()
   const siblingOption = sibling.getByTestId(optionId)

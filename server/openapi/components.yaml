@@ -117,7 +117,7 @@ responses:
       application/json:
         schema: {$ref: '#/components/schemas/Error'}
   RepositoryUnavailable:
-    description: Conversation or credential resolution is unavailable, or the server is draining writes.
+    description: The repository catalog or credential resolution is unavailable, or the server is draining writes.
     content:
       application/json:
         schema:
@@ -1078,6 +1078,7 @@ schemas:
           message: {type: string}
   RepositoryInput:
     type: object
+    additionalProperties: false
     required: [name, repoUrl]
     properties:
       name: {type: string, description: "Repository name, at most 80 characters after trimming."}

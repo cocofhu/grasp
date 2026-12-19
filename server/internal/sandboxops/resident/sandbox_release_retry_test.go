@@ -96,7 +96,7 @@ func TestConversationWakeFailureKeepsReleaseIntentRetryable(t *testing.T) {
 	}
 }
 
-func TestReleaseIntentSurvivesLegacyErrorStatus(t *testing.T) {
+func TestReleaseIntentSurvivesErrorStatus(t *testing.T) {
 	f := newStopFixture(t)
 	row := f.recovery(t)
 	f.fg.FailStop = true
@@ -104,7 +104,7 @@ func TestReleaseIntentSurvivesLegacyErrorStatus(t *testing.T) {
 	if err := f.sbx.Reclaim(context.Background(), row.ID); err == nil {
 		t.Fatal("partial release reported success")
 	}
-	// An older error reporter changed presentation state but not the durable
+	// A failed stop can change presentation state without changing the durable
 	// release phase. A restart must still finish that exact operation.
 	if err := f.db.Model(&models.Sandbox{}).Where("id = ?", row.ID).Update("status", "error").Error; err != nil {
 		t.Fatal(err)
@@ -112,7 +112,7 @@ func TestReleaseIntentSurvivesLegacyErrorStatus(t *testing.T) {
 	f.fg.FailStop = false
 	f.sbx.RetryRecoveryCleanup(context.Background())
 	if fresh := f.recovery(t); fresh.Status != "stopped" || fresh.RecoveryPhase != "" {
-		t.Fatalf("legacy error lost release retry: status=%s phase=%s", fresh.Status, fresh.RecoveryPhase)
+		t.Fatalf("error status lost release retry: status=%s phase=%s", fresh.Status, fresh.RecoveryPhase)
 	}
 }
 

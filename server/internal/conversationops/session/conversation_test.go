@@ -220,7 +220,7 @@ func TestConversationMultiRepoCreate(t *testing.T) {
 	defer acp.Close()
 	conversation, _, fg, db := newConversationFixture(t, port, 4)
 	ctx := context.Background()
-	ps := conversation.Repositories()
+	ps := conversation.repositories
 	app, err := ps.Create(repositoryapi.Input{
 		Name: "app", RepoURL: "https://github.com/acme/app.git", DefaultBranch: "main",
 	}, "alice")

@@ -6,7 +6,7 @@ import (
 	"github.com/cocofhu/grasp/internal/models"
 )
 
-// Credential is a workspace secret managed from the settings UI.
+// Credential is an installation secret managed from the settings UI.
 // ValueEnc is AES-GCM ciphertext and is never serialized to API responses.
 type Credential struct {
 	ID             string                      `gorm:"primaryKey" json:"id"`

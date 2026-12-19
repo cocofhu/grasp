@@ -82,7 +82,7 @@ var (
 	// ErrCodexDeviceSessionNotFound covers unknown, finished and foreign sessions.
 	ErrCodexDeviceSessionNotFound = errors.New("Codex sign-in session not found")
 	// ErrCodexDeviceTarget rejects re-login onto a credential that is not a
-	// current workspace Codex login.
+	// current installation Codex login.
 	ErrCodexDeviceTarget = errors.New("only a Codex ChatGPT login credential can be signed in again")
 	// ErrCodexDeviceNotEnabled means the account cannot use device-code sign-in.
 	ErrCodexDeviceNotEnabled = errors.New("device-code sign-in is not enabled for this ChatGPT account; enable it in ChatGPT security settings or paste ~/.codex/auth.json")

@@ -1,4 +1,4 @@
-// Package httpapi serves credential device login in the workspace.
+// Package httpapi serves credential device login in the installation.
 package httpapi
 
 import (
@@ -8,7 +8,7 @@ import (
 	deviceapi "github.com/cocofhu/grasp/internal/credential/api/device"
 )
 
-// DeviceConfig connects credential services to workspace sessions, auditing, and API errors.
+// DeviceConfig connects credential services to login sessions, auditing, and API errors.
 type DeviceConfig struct {
 	GitHub               func() deviceapi.GitHubDeviceFlow
 	Codex                func() deviceapi.CodexDeviceFlow

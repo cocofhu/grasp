@@ -548,7 +548,7 @@ defineExpose({ close })
 .audit-dd-opt .dot.wf {
   background: rgb(var(--c-info));
 }
-.audit-dd-opt .dot.ws {
+.audit-dd-opt .dot.installation {
   background: rgb(var(--c-ok));
 }
 .audit-dd-opt .dot.aud {

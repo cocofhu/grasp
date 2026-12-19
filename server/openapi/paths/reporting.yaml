@@ -2,7 +2,7 @@
   get:
     operationId: getGlobalTokenStats
     tags: [reporting]
-    summary: Read workspace-wide token analytics
+    summary: Read installation-wide token analytics
     security:
       - {InstallationSession: []}
     parameters:
@@ -89,7 +89,7 @@
     operationId: replaceTokenPricing
     tags: [reporting]
     summary: Replace the model token price table
-    description: A workspace administrator supplies the complete table. Existing usage totals use the current table when costs are calculated.
+    description: A platform administrator supplies the complete table. Existing usage totals use the current table when costs are calculated.
     security: [{InstallationSession: []}]
     requestBody:
       required: true
@@ -119,7 +119,7 @@
   get:
     operationId: getPlatformStatus
     tags: [reporting]
-    summary: Read workspace execution counts and token totals
+    summary: Read installation-wide execution counts and token totals
     security:
       - {InstallationSession: []}
     parameters:

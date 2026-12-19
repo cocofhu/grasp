@@ -1,8 +1,6 @@
 package handlers
 
 import (
-	"encoding/json"
-	"io"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
@@ -22,14 +20,8 @@ func (h *Handlers) GetSettings(c *gin.Context) {
 // UpdateSettings persists a patch of platform scheduling params and applies
 // them at runtime. Only keys present are changed; env-locked keys are ignored.
 func (h *Handlers) UpdateSettings(c *gin.Context) {
-	var body installationapi.SettingsPatch
-	decoder := json.NewDecoder(http.MaxBytesReader(c.Writer, c.Request.Body, 16<<10))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&body); err != nil {
-		writeError(c, errInvalidRequestBody)
-		return
-	}
-	if err := decoder.Decode(new(any)); err != io.EOF {
+	body, ok := decodeObject[installationapi.SettingsPatch](http.MaxBytesReader(c.Writer, c.Request.Body, 16<<10))
+	if !ok {
 		writeError(c, errInvalidRequestBody)
 		return
 	}

@@ -13,7 +13,7 @@ import (
 	"github.com/cocofhu/grasp/internal/apperr"
 )
 
-func TestWriteErrorPreservesStatusParamsAndLegacyMessage(t *testing.T) {
+func TestWriteErrorPreservesStatusParamsAndMessage(t *testing.T) {
 	cause := errors.New("invalid branch")
 	failure := apperr.Wrap(cause, http.StatusBadRequest, apperr.BranchInvalidRepo,
 		"branch name of repository Demo must not contain spaces, | or ,", map[string]any{"repo": "Demo"})

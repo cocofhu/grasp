@@ -53,7 +53,7 @@ func newModelconfigHTTPHarness(t *testing.T) *harness {
 	return hn
 }
 
-func TestM4ModelconfigWorkspaceHTTPContract(t *testing.T) {
+func TestM4ModelconfigInstallationHTTPContract(t *testing.T) {
 	hn := newModelconfigHTTPHarness(t)
 	wire := newM4HTTPContract(t, hn)
 	const privateKey = "model-config-contract-private-key"
@@ -142,7 +142,7 @@ func TestM4ModelconfigWorkspaceHTTPContract(t *testing.T) {
 	for _, response := range wire.responses {
 		normalizeModelconfigFields(response.Body, replacements)
 	}
-	wire.assertGolden("modelconfig_workspace_m4_contract.json")
+	wire.assertGolden("modelconfig_installation_m4_contract.json")
 }
 
 func modelconfigID(t *testing.T, body map[string]any, prefix string) string {

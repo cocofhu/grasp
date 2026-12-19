@@ -507,14 +507,14 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Missing or invalid workspace session (authentication_required) */
+            /** @description Missing or invalid login session (authentication_required) */
             401: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description Cross-origin workspace session request rejected (cross_origin_session_request) */
+            /** @description Cross-origin login session request rejected (cross_origin_session_request) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -622,14 +622,14 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Missing or invalid workspace session (authentication_required) */
+            /** @description Missing or invalid login session (authentication_required) */
             401: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description Cross-origin workspace session request rejected (cross_origin_session_request) */
+            /** @description Cross-origin login session request rejected (cross_origin_session_request) */
             403: {
                 headers: {
                     [name: string]: unknown;

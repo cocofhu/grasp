@@ -44,7 +44,7 @@ func assertRankConservesComposition(t *testing.T, comp, rank []TokenStatsModel) 
 }
 
 // TestBuildModelStatsDemoScenes locks Demo s2/s3/s4: unknown competes by total,
-// qualifies as「未知/未分桶」, otherwise folds into other; ranking Σ = composition Σ.
+// keeps its identity in the top ten and otherwise contributes to other.
 func TestBuildModelStatsDemoScenes(t *testing.T) {
 	t.Parallel()
 

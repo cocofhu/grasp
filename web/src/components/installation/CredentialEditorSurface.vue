@@ -37,7 +37,7 @@ watch(() => [props.open, props.returnFocus] as const, async ([open, returnFocus]
   await nextTick()
   if (generation !== focusGeneration) return
   if (open) {
-    panel = surface.value?.closest<HTMLElement>('[data-testid="workspace-credentials-panel"]') || surface.value?.parentElement || null
+    panel = surface.value?.closest<HTMLElement>('[data-testid="installation-credentials-panel"]') || surface.value?.parentElement || null
     const target = content.value?.querySelector<HTMLElement>('[autofocus], input:not([disabled]), [role="radio"][tabindex="0"]') || content.value?.querySelector<HTMLElement>('button:not([disabled])')
     target?.focus({ preventScroll: true })
   } else if (returnFocus) {

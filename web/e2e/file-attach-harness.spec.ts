@@ -24,7 +24,7 @@ test.describe('Shared attachment inputs', () => {
     await dropFiles(page, zone)
     await expect(zone.getByRole('button', { name: '预览附件：语音.wav' })).toBeEnabled()
     await expect(zone.getByRole('button', { name: '预览附件：notes.txt' })).toBeVisible()
-    await page.goto('/workspace.html?view=/dashboard')
+    await page.goto('/installation.html?view=/dashboard')
     await expect(page.getByTestId('home-input')).toBeEnabled()
     const home = page.getByTestId('home-input').locator('xpath=ancestor::*[@data-attachment-drop-zone][1]')
     await dropFiles(page, home)

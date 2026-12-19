@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { routeApi } from './helpers/apiRoute'
-import { installWorkspaceApiDefaults } from './helpers/workspaceApiDefaults'
+import { mockInstallationApi } from './helpers/installationApiDefaults'
 
 const MOBILE_VIEWS = [
   '/login',
@@ -26,7 +26,7 @@ const TEXT_CONTROL = [
 ].join(',')
 
 async function waitForWorkspace(page: Page, view: string) {
-  await page.goto(`/workspace.html?view=${encodeURIComponent(view)}`, { waitUntil: 'domcontentloaded' })
+  await page.goto(`/installation.html?view=${encodeURIComponent(view)}`, { waitUntil: 'domcontentloaded' })
   await expect(page.locator('#app')).toBeVisible()
   if (view === '/login') {
     await expect(page.locator('#username')).toBeVisible()
@@ -85,7 +85,7 @@ test.describe('mobile browser contract', () => {
   }
 
   async function installConversationComposer(page: Page) {
-    await installWorkspaceApiDefaults(page)
+    await mockInstallationApi(page)
     const modelBinding = { kind: 'configuration', configurationId: 'demo' }
     await routeApi(page, '**/api/agents', route => route.fulfill({ json: [{ name: 'Demo', modelBinding }] }))
     await routeApi(page, '**/api/installation/credentials', route => route.fulfill({ json: { items: [{ id: 'demo-key', configured: true }] } }))
@@ -144,7 +144,7 @@ test.describe('mobile browser contract', () => {
       })
       const open = await holdConversationHandshake(page)
       await page.setViewportSize({ width: 390, height: 844 })
-      await page.goto('/workspace-config.html?view=/conversations/retry&lang=zh-CN')
+      await page.goto('/installation-config.html?view=/conversations/retry&lang=zh-CN')
       if (mode === 'manual') await page.getByTestId('conversation-history-error').getByRole('button').tap()
       await expect.poll(() => reads, { timeout: 15_000 }).toBe(2)
       session.busy = false
@@ -214,7 +214,7 @@ test.describe('mobile browser contract', () => {
         }
       })
       await page.setViewportSize({ width: 390, height: 844 })
-      await page.goto('/workspace-config.html?view=/conversations/paged&lang=zh-CN')
+      await page.goto('/installation-config.html?view=/conversations/paged&lang=zh-CN')
       const transcript = page.getByTestId('conversation-transcript')
       await expect(page.getByTestId('conversation-input')).toBeEnabled({ timeout: 15000 })
       await expect.poll(() => connections).toBe(1)
@@ -279,7 +279,7 @@ test.describe('mobile browser contract', () => {
       })
       const open = await holdConversationHandshake(page)
       await page.setViewportSize({ width: 390, height: 844 })
-      await page.goto('/workspace-config.html?view=/conversations/sync&lang=zh-CN')
+      await page.goto('/installation-config.html?view=/conversations/sync&lang=zh-CN')
       await page.getByTestId('conversation-input').fill('second task')
       const post = page.waitForRequest('**/api/conversations/*/turns')
       await page.getByTestId('conversation-send').tap()
@@ -354,7 +354,7 @@ test.describe('mobile browser contract', () => {
       })
       const open = await holdConversationHandshake(page)
       await page.setViewportSize({ width: 390, height: 844 })
-      await page.goto('/workspace-config.html?view=/conversations/partial&lang=zh-CN')
+      await page.goto('/installation-config.html?view=/conversations/partial&lang=zh-CN')
       const transcript = page.getByTestId('conversation-transcript')
       const queue = page.getByTestId('conversation-queue')
       await expect(transcript.getByText(question.content, { exact: true })).toBeVisible({ timeout: 15_000 })
@@ -423,7 +423,7 @@ test.describe('mobile browser contract', () => {
       }
     })
     await page.setViewportSize({ width: 390, height: 844 })
-    await page.goto('/workspace-config.html?view=/conversations/draft&lang=zh-CN')
+    await page.goto('/installation-config.html?view=/conversations/draft&lang=zh-CN')
     const input = page.getByTestId('conversation-input')
     const error = page.locator('.conversation-error-text[role="alert"]')
     await input.fill('A')
@@ -481,7 +481,7 @@ test.describe('mobile browser contract', () => {
         publish(clientMessageId)
       })
       await page.setViewportSize({ width: 390, height: 844 })
-      await page.goto('/workspace-config.html?view=/conversations/overlap&lang=zh-CN')
+      await page.goto('/installation-config.html?view=/conversations/overlap&lang=zh-CN')
       const input = page.getByTestId('conversation-input')
       for (const text of ['A', 'B']) {
         await input.fill(text)
@@ -546,7 +546,7 @@ test.describe('mobile browser contract', () => {
         send('queue_state', { busy: false, items: [] })
       }
     })
-    await page.goto('/workspace-config.html?view=/conversations/late-delete&lang=zh-CN')
+    await page.goto('/installation-config.html?view=/conversations/late-delete&lang=zh-CN')
     const request = page.waitForRequest('**/queue/queued')
     await page.getByTestId('clarify-queue-cancel').tap()
     expect((await request).method()).toBe('DELETE')
@@ -602,7 +602,7 @@ test.describe('mobile browser contract', () => {
       })
     }
     const open = await holdConversationHandshake(page)
-    const url = '/workspace-config.html?view=/conversations/withdraw&lang=zh-CN'
+    const url = '/installation-config.html?view=/conversations/withdraw&lang=zh-CN'
     await page.goto(url)
     await page.getByTestId('conversation-input').fill(item.text)
     const accepted = page.waitForResponse('**/api/conversations/*/turns')
@@ -672,7 +672,7 @@ test.describe('mobile browser contract', () => {
       }
     })
     await page.setViewportSize({ width: 390, height: 844 })
-    await page.goto(`/workspace-config.html?view=/conversations/${session.id}&lang=zh-CN`)
+    await page.goto(`/installation-config.html?view=/conversations/${session.id}&lang=zh-CN`)
     const input = page.getByTestId('conversation-input')
     await input.fill(result === 'queued' ? 'next task' : 'continue')
     await expect(page.getByTestId('conversation-send')).toBeEnabled()
@@ -755,7 +755,7 @@ test.describe('mobile browser contract', () => {
     ]
     let release!: () => void
     const pending = new Promise<void>(resolve => { release = resolve })
-    await installWorkspaceApiDefaults(page)
+    await mockInstallationApi(page)
     await routeApi(page, '**/api/conversations**', async route => {
       const path = new URL(route.request().url()).pathname
       if (path === '/api/conversations') return route.fulfill({ json: { sessions: [session], maxSandboxes: 8 } })
@@ -768,7 +768,7 @@ test.describe('mobile browser contract', () => {
     })
     await page.routeWebSocket('**/api/conversations/*/chat*', ws => ws.send(JSON.stringify({ type: 'session', event: 'queue_state', streamId: 'stream', sessionGeneration: 1, revision: 1, busy: false, items: [] })))
     await page.setViewportSize({ width: 390, height: 844 })
-    await page.goto(`/workspace-config.html?view=/conversations/${session.id}`)
+    await page.goto(`/installation-config.html?view=/conversations/${session.id}`)
     const transcript = page.getByTestId('conversation-transcript')
     await expect(transcript).toHaveAttribute('aria-busy', 'false')
     await expect(transcript.locator('[data-chat-message-id="u:anchor"]')).toBeAttached()
@@ -807,7 +807,7 @@ test.describe('mobile browser contract', () => {
       { id: 'example', role: 'assistant', content: ['```sh', command, '```', '', ...table].join('\n') },
       { id: 'failed', role: 'assistant', status: 'failed', content: 'Request failed.', error },
     ]
-    await installWorkspaceApiDefaults(page)
+    await mockInstallationApi(page)
     await routeApi(page, '**/api/conversations**', async route => {
       const path = new URL(route.request().url()).pathname
       if (path === '/api/conversations') return route.fulfill({ json: { sessions: [session], maxSandboxes: 8 } })
@@ -822,7 +822,7 @@ test.describe('mobile browser contract', () => {
       update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: '正在检查任务的处理情况。'.repeat(8) } })
       update({ sessionUpdate: 'tool_call', toolCallId: 'cmd', title: command, status: 'completed', rawInput: { command } })
     })
-    await page.goto(`/workspace-config.html?view=/conversations/${session.id}`)
+    await page.goto(`/installation-config.html?view=/conversations/${session.id}`)
     const transcript = page.getByTestId('conversation-transcript')
     await expect(transcript).toHaveAttribute('aria-busy', 'false')
     await expect(transcript.getByTestId('agent-thought-label')).toHaveText(title)
@@ -862,7 +862,7 @@ test.describe('mobile browser contract', () => {
       discussion: [{ kind: 'github_discussion', target: 'demo/web#23', title: 'Preview review', state: 'open', comments: 2, repo: 'demo/web', number: 23 }],
       artifact: [{ kind: 'artifact', target: 'art-checklist', title: 'Checklist.md', fileKind: 'markdown' }],
     }
-    await installWorkspaceApiDefaults(page)
+    await mockInstallationApi(page)
     await routeApi(page, '**/api/conversations**', async (route) => {
       const url = new URL(route.request().url())
       if (url.pathname === '/api/conversations') return route.fulfill({ json: { sessions: [session], maxSandboxes: 8 } })
@@ -878,7 +878,7 @@ test.describe('mobile browser contract', () => {
     await page.routeWebSocket('**/api/conversations/*/chat*', ws => ws.send(JSON.stringify({ type: 'session', event: 'queue_state', streamId: 'stream', sessionGeneration: 1, revision: 1, busy: false, items: [] })))
 
     for (const [locale, label] of [['zh-CN', '讨论'], ['en', 'Discussion']] as const) {
-      await page.goto(`/workspace-config.html?view=/conversations/${session.id}&lang=${locale}`)
+      await page.goto(`/installation-config.html?view=/conversations/${session.id}&lang=${locale}`)
       const input = page.getByTestId('conversation-input')
       const picker = page.getByTestId('conversation-reference-picker')
       const types = picker.getByRole('group')
@@ -943,7 +943,7 @@ test.describe('mobile browser contract', () => {
 
   test('home references follow the caret when only the visual viewport gets shorter', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })
-    await installWorkspaceApiDefaults(page)
+    await mockInstallationApi(page)
     await routeApi(page, '**/api/repositories', route => route.fulfill({ json: [] }))
     const pageErrors: string[] = []
     page.on('pageerror', error => pageErrors.push(error.message))
@@ -952,7 +952,7 @@ test.describe('mobile browser contract', () => {
       const items = lane === 'artifact' ? [{ kind: 'artifact', target: 'doc', title: 'Review.md', fileKind: 'markdown' }] : []
       return route.fulfill({ json: { lane, items, total: items.length } })
     })
-    await page.goto('/workspace-config.html?view=/dashboard&lang=en')
+    await page.goto('/installation-config.html?view=/dashboard&lang=en')
     const input = page.getByTestId('home-input')
     const picker = page.getByTestId('conversation-reference-picker')
     await input.fill('@')

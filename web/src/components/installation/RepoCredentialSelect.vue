@@ -11,7 +11,7 @@ const props = withDefaults(
   defineProps<{
     repoUrl: string
     modelValue: string
-    /** Preloaded credentials; omitted loads them from the workspace. */
+    /** Preloaded credentials; omitted loads them from the installation. */
     items?: CredentialItem[]
     disabled?: boolean
   }>(),

@@ -4,6 +4,7 @@ All notable public-release changes are documented here.
 
 ## Unreleased
 
+- 仓库新建与更新只接受仓库配置字段，遇到未知字段或多段 JSON 会返回 400。查询关联会话失败时会报告错误。平台审计文件使用 `installation-audit` 文件名。
 - 会话提供关闭和重启。唤醒和保活统一作用于项目共享的沙箱，关闭一个会话不影响其他会话。Docker 沙箱在不限额策略下可以按原规格恢复。
 - 删除工作区时会在同一事务里核对会话清单。保留的工作树计入备份配额，可在沙箱中使用 `retained-worktrees.py` 逐个确认清理，原分支会保留。服务退出时取消并等待工作区初始化任务。
 - **破坏性变更**　会话接口统一为 `/api/conversations`，平台设置使用 `/api/installation`，账号初始化使用 `setupCode`，备份配置使用 `sandbox_backup`。交接工具的可选 `workspace` 为 `null` 时无需创建工作区的权限。

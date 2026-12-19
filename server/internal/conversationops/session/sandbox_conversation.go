@@ -204,12 +204,10 @@ func (s *ConversationService) SetBlobStore(store blob.Store) { s.blobs = store }
 // SetChatterForTest replaces the sandbox chat backend.
 func (s *ConversationService) SetChatterForTest(c conversationChatter) { s.chat = c }
 
-func (s *ConversationService) Repositories() repositoryapi.Repositories { return s.repositories }
-
 // ActiveRepositorySessionCount counts active Conversations with this repository.
-func (s *ConversationService) ActiveRepositorySessionCount(id string) int {
-	active, _ := workspaceowner.ActiveRepositorySessions(s.db, id)
-	return len(active)
+func (s *ConversationService) ActiveRepositorySessionCount(ctx context.Context, id string) (int, error) {
+	active, err := workspaceowner.ActiveRepositorySessions(s.db.WithContext(ctx), id)
+	return len(active), err
 }
 
 // sessionSandboxRunning verifies the project binding before allowing live access.

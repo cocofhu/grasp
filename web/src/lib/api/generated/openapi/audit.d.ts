@@ -109,7 +109,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description A workspace session is required. */
+            /** @description A login session is required. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -183,7 +183,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description A workspace session is required. */
+            /** @description A login session is required. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -259,7 +259,7 @@ export interface operations {
             200: {
                 headers: {
                     /** @description Attachment filename for the selected format. */
-                    "Content-Disposition"?: "attachment; filename=\"workspace-audit.json\"" | "attachment; filename=\"workspace-audit.txt\"";
+                    "Content-Disposition"?: "attachment; filename=\"installation-audit.json\"" | "attachment; filename=\"installation-audit.txt\"";
                     [name: string]: unknown;
                 };
                 content: {
@@ -276,7 +276,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description A workspace session is required. */
+            /** @description A login session is required. */
             401: {
                 headers: {
                     [name: string]: unknown;

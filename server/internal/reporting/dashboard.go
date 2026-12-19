@@ -6,7 +6,7 @@ import (
 	conversation "github.com/cocofhu/grasp/internal/conversation/api/storage"
 )
 
-// Service reads token analytics, events and pricing for the workspace.
+// Service reads token analytics, events and pricing for the installation.
 type Service struct{ db *gorm.DB }
 
 func New(db *gorm.DB) *Service { return &Service{db: db} }

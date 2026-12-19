@@ -23,16 +23,16 @@ tags:
     description: Agent profiles, shared defaults, templates, workspace history and ZIP exchange
 
   - name: reporting
-    description: Workspace analytics and platform status
+    description: Installation analytics and platform status
   - name: conversation
     description: Conversations and usage
   - name: repositories
     description: Git repositories available to Conversations
   - name: installation
-    description: Workspace settings and totals
+    description: Installation settings and totals
 
   - name: audit
-    description: Workspace audit events, filters and export
+    description: Installation audit events, filters and export
 
   - name: notification
     description: Session notifications and account-specific read state
@@ -62,9 +62,9 @@ tags:
   - name: root
     description: Server status and local diagnostics
   - name: http
-    description: Workspace HTTP shell and browser attachment transport
+    description: Application shell and browser attachment transport
   - name: sshgateway
-    description: Workspace SSH gateway connection information
+    description: Installation SSH gateway connection information
 
   - name: onboarding
     description: First-install Agent team provisioning

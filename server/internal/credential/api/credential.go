@@ -1,4 +1,4 @@
-// Package api defines the workspaces' credential and device login contracts.
+// Package api defines the installation's credential and device login contracts.
 package api
 
 import (

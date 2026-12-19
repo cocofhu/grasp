@@ -76,7 +76,7 @@ func CheckSessionFilter(t *testing.T, s Service) {
 		Action: models.AuditActionMCPCall, ResourceType: "mcp", ResourceID: "other",
 		SessionID: "session-b", Outcome: string(models.AuditOutcomeOK), Summary: "other session mcp",
 	})
-	// Workspace-level MCP without sessionId must not appear under selected session.
+	// Installation-level MCP without sessionId must not appear under selected session.
 	s.Record(api.Record{
 		Actor:  api.Actor{Username: "system", Unattributable: true},
 		Action: models.AuditActionMCPCall, ResourceType: "mcp", ResourceID: "list_artifacts",

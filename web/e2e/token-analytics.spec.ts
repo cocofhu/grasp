@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
-import { installWorkspaceApiDefaults } from './helpers/workspaceApiDefaults'
+import { mockInstallationApi } from './helpers/installationApiDefaults'
 import { routeApi } from './helpers/apiRoute'
 
 const MOCK_STATS = {
@@ -97,7 +97,7 @@ const MOCK_EVENTS = {
 }
 
 async function openStatsPage(page: Page, overrides: Record<string, unknown> = {}) {
-  await installWorkspaceApiDefaults(page)
+  await mockInstallationApi(page)
   await routeApi(page, '**/api/stats/token**', route => {
     const url = new URL(route.request().url())
     if (url.pathname.endsWith('/events')) return route.fulfill({json: MOCK_EVENTS})
@@ -106,7 +106,7 @@ async function openStatsPage(page: Page, overrides: Record<string, unknown> = {}
     }
     return route.fulfill({json: { ...MOCK_STATS, ...overrides, window:url.searchParams.get('window') || '30d' }})
   })
-  await page.goto('/workspace-config.html?view=/dashboard')
+  await page.goto('/installation-config.html?view=/dashboard')
   const statsLink = page.getByTestId('sidebar-app-rail').locator('a[href="/stats"]')
   await statsLink.click()
   await expect(page.getByTestId('token-analytics-page')).toBeVisible({timeout:15000})

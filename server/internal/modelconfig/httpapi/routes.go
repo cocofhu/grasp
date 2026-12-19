@@ -1,4 +1,4 @@
-// Package httpapi serves the workspace model connections and configurations.
+// Package httpapi serves the installation model connections and configurations.
 package httpapi
 
 import (
@@ -17,7 +17,7 @@ type Config struct {
 	WriteErrorStatus func(*gin.Context, int, error)
 }
 
-// Register adds the model configuration routes to the workspace session group.
+// Register adds the model configuration routes to the authenticated route group.
 func Register(api gin.IRoutes, cfg Config) {
 	h := handlers{cfg}
 	api.GET("/installation/model-connections", h.listConnections)

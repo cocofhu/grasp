@@ -16,7 +16,7 @@ async function bootstrap() {
   await initLocale()
   await setLocale(params.get('lang') === 'en' ? 'en' : 'zh-CN')
   setTheme(params.get('theme') === 'dark' ? 'dark' : 'light')
-  useAuth().setUser({ username: 'workspace-config-test', isAdmin: true, expiresAt: '2099-01-01T00:00:00Z' })
+  useAuth().setUser({ username: 'installation-config-test', isAdmin: true, expiresAt: '2099-01-01T00:00:00Z' })
   const router = createAppRouter(createMemoryHistory())
   await router.push(params.get('view') || '/settings')
   await router.isReady()

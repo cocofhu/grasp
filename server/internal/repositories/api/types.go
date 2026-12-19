@@ -57,7 +57,7 @@ type Input struct {
 	CommitEmail   string `json:"commitEmail"`
 }
 
-// Repositories reads and modifies workspace repositories.
+// Repositories reads and modifies the repository catalog.
 type Repositories interface {
 	List() ([]Repository, error)
 	Get(id string) (*Repository, error)

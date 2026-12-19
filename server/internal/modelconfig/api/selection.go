@@ -11,7 +11,7 @@ import (
 	"github.com/cocofhu/grasp/internal/modelconfig/api/toolpolicy"
 )
 
-// Selection validates a model choice using the workspace catalog, without
+// Selection validates a model choice using the installation catalog, without
 // requiring a running session or persisting a per-visit override.
 type Selection struct {
 	Configuration func(string) (modelrouting.Configuration, error)

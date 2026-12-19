@@ -1,10 +1,10 @@
 import { expect, test, type Page } from '@playwright/test'
 import { notification } from '../src/test/notification'
-import { installWorkspaceApiDefaults } from './helpers/workspaceApiDefaults'
+import { mockInstallationApi } from './helpers/installationApiDefaults'
 import { routeApi } from './helpers/apiRoute'
 
 async function openNotifications(page: Page, count: number) {
-  await installWorkspaceApiDefaults(page)
+  await mockInstallationApi(page)
   const items = Array.from({ length: count }, (_, index) => ({
     ...notification({ id: 's' + index, title: 'Conversation ' + index, status: index % 2 ? 'failed' : 'completed' }),
     unread: index !== 2,
@@ -30,7 +30,7 @@ async function openNotifications(page: Page, count: number) {
       items: filtered.slice((page - 1) * pageSize, page * pageSize),
     } })
   })
-  await page.goto('/workspace-config.html?view=/notifications')
+  await page.goto('/installation-config.html?view=/notifications')
   await expect(page.getByTestId('notifications-page')).toBeVisible({ timeout: 15_000 })
 }
 

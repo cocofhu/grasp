@@ -223,7 +223,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Workspace authentication is required. */
+            /** @description Authentication is required. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -232,7 +232,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The workspace rejected the cross-origin request. */
+            /** @description The server rejected the cross-origin request. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -283,7 +283,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Workspace authentication is required. */
+            /** @description Authentication is required. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -292,7 +292,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The workspace rejected the cross-origin request. */
+            /** @description The server rejected the cross-origin request. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -342,7 +342,7 @@ export interface operations {
                     "application/json": components["schemas"]["ModelconfigConnection"];
                 };
             };
-            /** @description Workspace authentication is required. */
+            /** @description Authentication is required. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -351,7 +351,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The workspace rejected the cross-origin request. */
+            /** @description The server rejected the cross-origin request. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -414,7 +414,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Workspace authentication is required. */
+            /** @description Authentication is required. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -423,7 +423,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The workspace rejected the cross-origin request. */
+            /** @description The server rejected the cross-origin request. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -476,7 +476,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Workspace authentication is required. */
+            /** @description Authentication is required. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -485,7 +485,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The workspace rejected the cross-origin request. */
+            /** @description The server rejected the cross-origin request. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -548,7 +548,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Workspace authentication is required. */
+            /** @description Authentication is required. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -557,7 +557,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The workspace rejected the cross-origin request. */
+            /** @description The server rejected the cross-origin request. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -609,7 +609,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Workspace authentication is required. */
+            /** @description Authentication is required. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -618,7 +618,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The workspace rejected the cross-origin request. */
+            /** @description The server rejected the cross-origin request. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -676,7 +676,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Workspace authentication is required. */
+            /** @description Authentication is required. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -685,7 +685,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The workspace rejected the cross-origin request. */
+            /** @description The server rejected the cross-origin request. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -736,7 +736,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Workspace authentication is required. */
+            /** @description Authentication is required. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -745,7 +745,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The workspace rejected the cross-origin request. */
+            /** @description The server rejected the cross-origin request. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -786,7 +786,7 @@ export interface operations {
                     "application/json": components["schemas"]["ModelconfigConfiguration"];
                 };
             };
-            /** @description Workspace authentication is required. */
+            /** @description Authentication is required. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -795,7 +795,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The workspace rejected the cross-origin request. */
+            /** @description The server rejected the cross-origin request. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -858,7 +858,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Workspace authentication is required. */
+            /** @description Authentication is required. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -867,7 +867,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The workspace rejected the cross-origin request. */
+            /** @description The server rejected the cross-origin request. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -920,7 +920,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Workspace authentication is required. */
+            /** @description Authentication is required. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -929,7 +929,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The workspace rejected the cross-origin request. */
+            /** @description The server rejected the cross-origin request. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -978,7 +978,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Workspace authentication is required. */
+            /** @description Authentication is required. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -987,7 +987,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The workspace rejected the cross-origin request. */
+            /** @description The server rejected the cross-origin request. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -1024,7 +1024,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Workspace authentication is required. */
+            /** @description Authentication is required. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -1033,7 +1033,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The workspace rejected the cross-origin request. */
+            /** @description The server rejected the cross-origin request. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -1075,7 +1075,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Workspace authentication is required. */
+            /** @description Authentication is required. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -1084,7 +1084,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The workspace rejected the cross-origin request. */
+            /** @description The server rejected the cross-origin request. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -1148,7 +1148,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Workspace authentication is required. */
+            /** @description Authentication is required. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -1157,7 +1157,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The workspace rejected the cross-origin request. */
+            /** @description The server rejected the cross-origin request. */
             403: {
                 headers: {
                     [name: string]: unknown;

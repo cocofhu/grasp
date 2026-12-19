@@ -8,7 +8,7 @@ import (
 	"github.com/cocofhu/grasp/internal/installation/installationtest"
 )
 
-func createWorkspaceFixture(db *gorm.DB, name, description string) (installationapi.Profile, error) {
+func createInstallationFixture(db *gorm.DB, name, description string) (installationapi.Profile, error) {
 	if err := installationtest.SeedProfile(db, name, description); err != nil {
 		return installationapi.Profile{}, err
 	}

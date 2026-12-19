@@ -5,14 +5,14 @@ import (
 	"strings"
 	"time"
 
+	"gorm.io/gorm"
+
 	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/credential/api"
 	"github.com/cocofhu/grasp/internal/credential/internal/store"
-
 	"github.com/cocofhu/grasp/internal/crypto"
 	"github.com/cocofhu/grasp/internal/envauth"
 	"github.com/cocofhu/grasp/internal/models"
-	"gorm.io/gorm"
 )
 
 // SetCodexLoginHooks wires the Codex login manager.
@@ -20,7 +20,7 @@ func (s *CredentialService) SetCodexLoginHooks(h CodexLoginHooks) {
 	s.codexHooks = h
 }
 
-// codexLoginRow reports whether row is a workspace Codex ChatGPT login.
+// codexLoginRow reports whether row is an installation Codex ChatGPT login.
 func codexLoginRow(row store.Credential) bool {
 	return currentCredential(row) && row.Purpose == models.CredentialPurposeToolAuth && row.ToolID == string(clicatalog.BackendCodex) && row.EnvKey == envauth.EnvCodexAuthFile
 }

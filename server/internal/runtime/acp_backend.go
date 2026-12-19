@@ -152,7 +152,7 @@ func ResolveAuthWorkDir(agentWorkDir, sharedWorkDir string, backend clicatalog.B
 
 // PrepareAuthEnv merges auth keys from workspace settings.json.env into env
 // (explicit env wins, including empty overrides), then normalizes via mergeAuthEnv.
-// Optional sharedWorkDir is the workspace-shared Agent workspace (extend layer);
+// Optional sharedWorkDir is the shared Agent directory (extend layer);
 // when the Agent directory has no settings.json, the shared root is used instead.
 // When settings.json exists in either layer, the auth gate passes without requiring
 // Env keys; content is left to the backend/CLI.

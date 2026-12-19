@@ -249,7 +249,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Owned sessions and workspace sandbox capacity. */
+            /** @description Owned sessions and installation-wide sandbox capacity. */
             200: {
                 headers: {
                     [name: string]: unknown;

@@ -261,7 +261,7 @@
   get:
     operationId: getSharedAgent
     tags: [agentcatalog]
-    summary: Read the shared workspace Agent defaults
+    summary: Read the shared Agent defaults for the installation
     security: [{InstallationSession: []}]
     responses:
       '200':
@@ -275,7 +275,7 @@
   put:
     operationId: putSharedAgent
     tags: [agentcatalog]
-    summary: Replace the shared workspace Agent defaults
+    summary: Replace the shared Agent defaults for the installation
     security: [{InstallationSession: []}]
     requestBody:
       required: true
@@ -298,11 +298,11 @@
   get:
     operationId: exportInstallationAgents
     tags: [agentcatalog]
-    summary: Export every workspace Agent as one ZIP
+    summary: Export all Agents in this installation as one ZIP
     description: |
       Downloads an installation package (`installation.json` with
       `kind: installation-agents`, `schemaVersion: 1` + `agents/{name}/`)
-      containing every Agent. Filename is `<workspace name>-agents.zip`.
+      containing every Agent. Filename is `<installation name>-agents.zip`.
     responses:
       '200':
         description: ZIP attachment
@@ -322,7 +322,7 @@
     tags: [agentcatalog]
     summary: Import an installation Agent package (atomic)
     description: |
-      Multipart import of a `installation-agents` ZIP (max 64MiB). `mode` is
+      Multipart import of an `installation-agents` ZIP (max 64MiB). `mode` is
       `rename` (default, name conflicts get a new name) or `overwrite`.
       Single-agent ZIPs are rejected. Failures roll back the whole import.
     requestBody:

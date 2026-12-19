@@ -3,14 +3,14 @@ import { routeApi } from './apiRoute'
 import { seedOnboardingDismissed } from './onboarding'
 
 /** Shell defaults; tests register their behavior-specific API handlers afterwards. */
-export async function installWorkspaceApiDefaults(page: Page) {
+export async function mockInstallationApi(page: Page) {
   await seedOnboardingDismissed(page)
   await routeApi(page, '**/api/**', async (route) => {
     const path = new URL(route.request().url()).pathname
     const pageResult = { items: [], total: 0, page: 1, pageSize: 20, hasMore: false }
     let body: unknown = pageResult
     if (path === '/api/installation') body = { name: '工作区', description: '', variables: [] }
-    else if (path === '/api/auth/me') body = { username: 'workspace-config-test', expires_at: '2099-01-01T00:00:00Z', is_admin: true }
+    else if (path === '/api/auth/me') body = { username: 'installation-config-test', expires_at: '2099-01-01T00:00:00Z', is_admin: true }
     else if (path === '/api/auth/setup') body = { required: false }
     else if (path === '/api/admin/accounts') body = []
     else if (path === '/api/health') body = { status: 'ok', accepting: true }

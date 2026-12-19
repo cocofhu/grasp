@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test'
 
 test('settings keeps the app rail and a centered document without search', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 960 })
-  await page.goto('/workspace.html?view=/settings')
+  await page.goto('/installation.html?view=/settings')
   const sidebar = page.getByTestId('app-desktop-sidebar')
   await expect(sidebar.getByTestId('sidebar-settings-title')).toHaveText('设置')
   await expect(page.getByTestId('sidebar-app-rail')).toBeVisible()
@@ -33,11 +33,11 @@ test('settings keeps the app rail and a centered document without search', async
   const field = page.locator('#installation-meta-name')
   await field.fill('清晰的设置布局')
   await page.getByTestId('settings-save-actions').getByRole('button', { name: '保存', exact: true }).click()
-  await expect.poll(() => page.evaluate(() => (window as any).__workspaceFixture.workspace.name)).toBe('清晰的设置布局')
+  await expect.poll(() => page.evaluate(() => (window as any).__installationFixture.installation.name)).toBe('清晰的设置布局')
 })
 
 test('one idle timeout and global sandbox limit share saved capacity across polling', async ({ page }) => {
-  await page.goto('/workspace.html?view=/settings')
+  await page.goto('/installation.html?view=/settings')
   await expect(page.locator('#setting-sandbox_idle_ttl_minutes')).toHaveValue('60')
   await expect(page.locator('#setting-max_sandboxes')).toHaveValue('15')
   await expect(page.getByTestId('sandbox-capacity-total')).toHaveText('0 / 15')
@@ -45,17 +45,17 @@ test('one idle timeout and global sandbox limit share saved capacity across poll
 
   await page.locator('#setting-sandbox_idle_ttl_minutes').fill('90')
   await page.locator('#setting-max_sandboxes').fill('20')
-  await expect.poll(() => page.evaluate(() => (window as any).__workspaceFixture.calls.filter((call: any) => call.path === '/api/sandboxes/capacity').length), { timeout: 8000 }).toBeGreaterThan(1)
+  await expect.poll(() => page.evaluate(() => (window as any).__installationFixture.calls.filter((call: any) => call.path === '/api/sandboxes/capacity').length), { timeout: 8000 }).toBeGreaterThan(1)
   await expect(page.locator('#setting-max_sandboxes')).toHaveValue('20')
   await expect(page.getByTestId('sandbox-capacity-total')).toHaveText('0 / 15')
   await page.getByTestId('settings-save-actions').getByRole('button', { name: '保存', exact: true }).click()
-  const saved = await page.evaluate(() => (window as any).__workspaceFixture.calls.findLast((call: any) => call.path === '/api/settings' && call.method === 'PUT'))
+  const saved = await page.evaluate(() => (window as any).__installationFixture.calls.findLast((call: any) => call.path === '/api/settings' && call.method === 'PUT'))
   expect(saved.body).toEqual({ sandbox_idle_ttl_minutes: 90, max_sandboxes: 20 })
   await expect(page.getByTestId('sandbox-capacity-total')).toHaveText('0 / 20', { timeout: 7000 })
 })
 
 test('general settings saves editable rows and keeps environment values locked', async ({ page }) => {
-  await page.goto('/workspace.html?view=/settings')
+  await page.goto('/installation.html?view=/settings')
   await expect(page.getByRole('heading', { name: '常规', exact: true })).toBeVisible()
   await expect(page.locator('#setting-sandbox_memory_mb')).toBeDisabled()
   const help = page.getByTestId('sandbox-settings-group').locator('details')
@@ -68,8 +68,8 @@ test('general settings saves editable rows and keeps environment values locked',
   await page.locator('#setting-sandbox_idle_ttl_minutes').fill('45')
   await page.getByTestId('brand-product-name').fill('Grasp Studio')
   await page.getByTestId('settings-save-actions').getByRole('button', { name: '保存', exact: true }).click()
-  await expect.poll(() => page.evaluate(() => (window as any).__workspaceFixture.settingsItems.find((item: any) => item.key === 'sandbox_idle_ttl_minutes').value)).toBe(45)
-  const saved = await page.evaluate(() => (window as any).__workspaceFixture.calls.findLast((call: any) => call.path === '/api/settings' && call.method === 'PUT'))
+  await expect.poll(() => page.evaluate(() => (window as any).__installationFixture.settingsItems.find((item: any) => item.key === 'sandbox_idle_ttl_minutes').value)).toBe(45)
+  const saved = await page.evaluate(() => (window as any).__installationFixture.calls.findLast((call: any) => call.path === '/api/settings' && call.method === 'PUT'))
   expect(saved.body.brand_product_name).toBe('Grasp Studio')
   expect(saved.body).not.toHaveProperty('sandbox_memory_mb')
   await page.setViewportSize({ width: 390, height: 844 })
@@ -77,21 +77,21 @@ test('general settings saves editable rows and keeps environment values locked',
 })
 
 test('template-managed sandbox memory stays disabled when saving other settings', async ({ page }) => {
-  await page.goto('/workspace.html?view=/settings&memory=template')
+  await page.goto('/installation.html?view=/settings&memory=template')
   const memory = page.getByLabel('单个沙箱内存', { exact: true })
   await expect(memory).toBeDisabled()
   await expect(memory).toHaveValue('由模板决定')
   await expect(page.locator('#unit-sandbox_memory_mb')).toHaveCount(0)
   await page.getByLabel('沙箱数量上限', { exact: true }).fill('18')
   await page.getByTestId('settings-save-actions').getByRole('button', { name: '保存', exact: true }).click()
-  await expect.poll(() => page.evaluate(() => (window as any).__workspaceFixture.calls.findLast((call: any) => call.path === '/api/settings' && call.method === 'PUT')?.body)).toEqual({ max_sandboxes: 18 })
+  await expect.poll(() => page.evaluate(() => (window as any).__installationFixture.calls.findLast((call: any) => call.path === '/api/settings' && call.method === 'PUT')?.body)).toEqual({ max_sandboxes: 18 })
   await expect(memory).toBeDisabled()
   await expect(memory).toHaveValue('由模板决定')
 })
 
 for (const theme of ['light', 'dark']) test(`long settings pages scroll by wheel and retain a visible scrollbar (${theme})`, async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 720 })
-  await page.goto(`/workspace.html?view=/settings&theme=${theme}`)
+  await page.goto(`/installation.html?view=/settings&theme=${theme}`)
   const scroll = page.getByTestId('shell-page-scroll')
   await expect(page.getByTestId('settings-save-actions')).toBeAttached()
   const layout = await scroll.evaluate(el => ({ client: el.clientHeight, content: el.scrollHeight, color: getComputedStyle(el).scrollbarColor }))
@@ -112,7 +112,7 @@ for (const theme of ['light', 'dark']) test(`long settings pages scroll by wheel
 })
 
 test('an old integrations link opens General with the reorganized settings sidebar', async ({ page }) => {
-  await page.goto('/workspace.html?view=/settings%3Fintegrations%3D1')
+  await page.goto('/installation.html?view=/settings%3Fintegrations%3D1')
   const sidebar = page.getByTestId('nav-settings-chrome')
   await expect(sidebar).toBeVisible()
   await expect(sidebar.getByRole('link', { name: '常规', exact: true })).toHaveAttribute('aria-current', 'page')
@@ -128,12 +128,12 @@ test('an old integrations link opens General with the reorganized settings sideb
   await expect(page.getByTestId('installation-meta-delete')).toHaveCount(0)
   await page.locator('#installation-meta-name').fill('共享研发工作区')
   await page.getByTestId('settings-save-actions').getByRole('button', { name: '保存', exact: true }).click()
-  await expect.poll(async () => page.evaluate(() => (window as any).__workspaceFixture.workspace.name)).toBe('共享研发工作区')
+  await expect.poll(async () => page.evaluate(() => (window as any).__installationFixture.installation.name)).toBe('共享研发工作区')
 })
 
 test('390px drawer offers projects and directory navigation', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
-  await page.goto('/workspace.html')
+  await page.goto('/installation.html')
   const toggle = page.getByTestId('floating-nav-ball')
   if (await toggle.count()) await toggle.click()
   else await page.getByRole('button', { name: /打开导航|显示导航/ }).first().click()
@@ -149,7 +149,7 @@ test('390px drawer offers projects and directory navigation', async ({ page }) =
 })
 
 test('settings tool links keep the settings directory until explicitly leaving it', async ({ page }) => {
-  await page.goto('/workspace.html?view=/settings')
+  await page.goto('/installation.html?view=/settings')
   for (const path of ['/artifacts', '/settings/repositories', '/settings/audit']) {
     const settings = page.getByTestId('nav-settings-chrome')
     await settings.locator(`a[href="${path}"]`).click()
@@ -178,7 +178,7 @@ test('settings tool links keep the settings directory until explicitly leaving i
 
 test('mobile settings tool navigation survives closing and reopening the drawer', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
-  await page.goto('/workspace.html?view=/settings')
+  await page.goto('/installation.html?view=/settings')
   await page.getByTestId('floating-nav-ball').click()
   const drawer = page.getByTestId('mobile-nav-drawer')
   await expect(drawer.getByTestId('mobile-settings-title')).toHaveText('设置')
@@ -197,7 +197,7 @@ test('mobile settings tool navigation survives closing and reopening the drawer'
 
 for (const [lang, title] of [['zh-CN', '智能体'], ['en', 'Agents']]) test(`Agent list keeps its complete title and secondary actions (${lang})`, async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 })
-  await page.goto(`/workspace.html?view=/agents&lang=${lang}`)
+  await page.goto(`/installation.html?view=/agents&lang=${lang}`)
   await page.getByTestId('agent-switcher-trigger').click()
   const sidebar = page.getByTestId('agent-resource-sidebar')
   const heading = sidebar.getByTestId('resource-list-title')
@@ -218,7 +218,7 @@ for (const [lang, title] of [['zh-CN', '智能体'], ['en', 'Agents']]) test(`Ag
 })
 
 test('settings and workspace retain the same app rail while changing directory', async ({ page }) => {
-  await page.goto('/workspace.html')
+  await page.goto('/installation.html')
   const rail = page.getByTestId('sidebar-app-rail')
   await expect(rail).toBeVisible()
   const railAppearance = () => rail.evaluate((nav) => {

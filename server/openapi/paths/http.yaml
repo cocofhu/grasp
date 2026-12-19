@@ -13,9 +13,9 @@
     - {$ref: '#/components/parameters/ArtifactIfModifiedSince'}
     - {$ref: '#/components/parameters/ArtifactIfUnmodifiedSince'}
   get:
-    operationId: getWorkspaceStaticAsset
+    operationId: getApplicationStaticAsset
     tags: [http]
-    summary: Read a built workspace asset
+    summary: Read a built application asset
     description: Static files support byte ranges and date-based cache validation using the file modification time.
     responses: &platformStaticGetResponses
       '200':
@@ -94,9 +94,9 @@
           text/plain:
             schema: {type: string}
   head:
-    operationId: headWorkspaceStaticAsset
+    operationId: headApplicationStaticAsset
     tags: [http]
-    summary: Read headers for a built workspace asset
+    summary: Read headers for a built application asset
     responses: &platformStaticHeadResponses
       '200':
         description: Headers for the full file.
@@ -117,14 +117,14 @@
   servers: [{url: /}]
   parameters: *platformStaticPathParameters
   get:
-    operationId: getWorkspaceStaticFont
+    operationId: getApplicationStaticFont
     tags: [http]
-    summary: Read a self-hosted workspace font
+    summary: Read a self-hosted application font
     responses: *platformStaticGetResponses
   head:
-    operationId: headWorkspaceStaticFont
+    operationId: headApplicationStaticFont
     tags: [http]
-    summary: Read headers for a self-hosted workspace font
+    summary: Read headers for a self-hosted application font
     responses: *platformStaticHeadResponses
 /favicon.ico:
   servers: [{url: /}]
@@ -136,12 +136,12 @@
     - {$ref: '#/components/parameters/ArtifactIfModifiedSince'}
     - {$ref: '#/components/parameters/ArtifactIfUnmodifiedSince'}
   get:
-    operationId: getWorkspaceFavicon
+    operationId: getApplicationFavicon
     tags: [http]
-    summary: Read the workspace favicon
+    summary: Read the application favicon
     responses:
       '200':
-        description: Bytes of the workspace icon.
+        description: Bytes of the application icon.
         headers: *platformStaticFullHeaders
         content:
           image/vnd.microsoft.icon:
@@ -173,9 +173,9 @@
       '412': *platformStaticPreconditionFailed
       '416': *platformStaticBadRange
   head:
-    operationId: headWorkspaceFavicon
+    operationId: headApplicationFavicon
     tags: [http]
-    summary: Read headers for the workspace favicon
+    summary: Read headers for the application favicon
     responses:
       '200':
         description: Headers for the full icon.
@@ -322,21 +322,21 @@
     - {$ref: '#/components/parameters/ArtifactIfModifiedSince'}
     - {$ref: '#/components/parameters/ArtifactIfUnmodifiedSince'}
   get:
-    operationId: getWorkspaceRootPage
+    operationId: getApplicationRootPage
     tags: [http]
-    summary: Read the workspace application shell
-    description: The default file response supports byte ranges and HTTP preconditions. With configured frame ancestors, the server returns the HTML with its workspace framing marker, including on requests with conditional or range headers.
+    summary: Read the application shell
+    description: The default file response supports byte ranges and HTTP preconditions. With configured frame ancestors, the server returns the HTML with its framing marker, including on requests with conditional or range headers.
     responses:
       '200':
-        description: Workspace application shell.
-        headers: &workspaceRootFullHeaders
-          Content-Security-Policy: &workspaceRootFramePolicy
-            description: Frame ancestor policy from workspace configuration.
+        description: Application shell.
+        headers: &applicationRootFullHeaders
+          Content-Security-Policy: &applicationRootFramePolicy
+            description: Frame ancestor policy from installation settings.
             schema: {type: string}
-          X-Frame-Options: &workspaceRootNoFrames
+          X-Frame-Options: &applicationRootNoFrames
             description: Set when the default frame policy denies framing.
             schema: {type: string, enum: [DENY]}
-          Last-Modified: &workspaceRootFileDate
+          Last-Modified: &applicationRootFileDate
             description: Build file modification time in the file-backed response.
             schema: {type: string}
           Content-Length:
@@ -349,8 +349,8 @@
             schema: {type: string}
       '206':
         description: Selected HTML byte range or multipart byte ranges from the file.
-        headers: &workspaceRootPartialHeaders
-          <<: *workspaceRootFullHeaders
+        headers: &applicationRootPartialHeaders
+          <<: *applicationRootFullHeaders
           Content-Range:
             description: Range selected in a single-range response.
             schema: {type: string}
@@ -359,29 +359,29 @@
             schema: {type: string}
           multipart/byteranges:
             schema: {type: string, format: binary}
-      '304': &workspaceRootNotModified
+      '304': &applicationRootNotModified
         description: The file met an HTTP cache precondition. The body is empty.
-        headers: &workspaceRootConditionalHeaders
-          Content-Security-Policy: *workspaceRootFramePolicy
-          X-Frame-Options: *workspaceRootNoFrames
-          Last-Modified: *workspaceRootFileDate
+        headers: &applicationRootConditionalHeaders
+          Content-Security-Policy: *applicationRootFramePolicy
+          X-Frame-Options: *applicationRootNoFrames
+          Last-Modified: *applicationRootFileDate
       '404':
-        description: The built workspace HTML file could not be found.
-        headers: &workspaceRootFileErrorHeaders
-          Content-Security-Policy: *workspaceRootFramePolicy
-          X-Frame-Options: *workspaceRootNoFrames
+        description: The built application HTML file could not be found.
+        headers: &applicationRootFileErrorHeaders
+          Content-Security-Policy: *applicationRootFramePolicy
+          X-Frame-Options: *applicationRootNoFrames
           X-Content-Type-Options:
             schema: {type: string, enum: [nosniff]}
         content:
           text/plain:
             schema: {type: string}
-      '412': &workspaceRootPreconditionFailed
+      '412': &applicationRootPreconditionFailed
         description: A file precondition failed. The body is empty.
-        headers: *workspaceRootConditionalHeaders
+        headers: *applicationRootConditionalHeaders
       '416':
         description: The requested byte range is invalid or unsatisfiable.
-        headers: &workspaceRootRangeErrorHeaders
-          <<: *workspaceRootFileErrorHeaders
+        headers: &applicationRootRangeErrorHeaders
+          <<: *applicationRootFileErrorHeaders
           Content-Range:
             description: File size when the requested range does not overlap the file.
             schema: {type: string}
@@ -389,21 +389,21 @@
           text/plain:
             schema: {type: string}
   head:
-    operationId: headWorkspaceRootPage
+    operationId: headApplicationRootPage
     tags: [http]
-    summary: Read response headers for the workspace application shell
+    summary: Read response headers for the application shell
     responses:
       '200':
-        description: Headers for the workspace shell.
-        headers: *workspaceRootFullHeaders
+        description: Headers for the application shell.
+        headers: *applicationRootFullHeaders
       '206':
         description: Headers for a single or multipart byte range.
-        headers: *workspaceRootPartialHeaders
-      '304': *workspaceRootNotModified
+        headers: *applicationRootPartialHeaders
+      '304': *applicationRootNotModified
       '404':
-        description: The built workspace HTML file could not be found.
-        headers: *workspaceRootFileErrorHeaders
-      '412': *workspaceRootPreconditionFailed
+        description: The built application HTML file could not be found.
+        headers: *applicationRootFileErrorHeaders
+      '412': *applicationRootPreconditionFailed
       '416':
         description: The requested byte range is invalid or unsatisfiable.
-        headers: *workspaceRootRangeErrorHeaders
+        headers: *applicationRootRangeErrorHeaders

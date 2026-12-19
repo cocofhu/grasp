@@ -90,7 +90,7 @@ func (s *CredentialService) githubLoginOnce(ctx context.Context, token string) f
 	}
 }
 
-// validCredentialType lists the credential types supported by the workspace.
+// validCredentialType lists the credential types supported by the installation.
 func validCredentialType(t models.CredentialType) bool {
 	switch models.CredentialType(strings.ToLower(strings.TrimSpace(string(t)))) {
 	case models.CredentialTypeAI, models.CredentialTypeGit, models.CredentialTypeSSH, models.CredentialTypeMCP, models.CredentialTypeCustom:
@@ -637,9 +637,9 @@ func rejectCodexLoginValue(provider, envKey, value string) error {
 	return codexoauth.ValidateLoginFile(value)
 }
 
-// CredentialEnvKeys returns the environment keys bound by active workspace
+// CredentialEnvKeys returns the environment keys bound by active installation
 // credentials that carry a value. Callers use this set
-// to prevent a per-session environment snapshot from shadowing a workspace
+// to prevent a per-session environment snapshot from shadowing an installation
 // credential binding. Cleared credentials do not block Run env values.
 // The values themselves are intentionally not resolved here.
 func (s *CredentialService) CredentialEnvKeys() map[string]struct{} {

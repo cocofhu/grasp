@@ -15,7 +15,7 @@ import (
 	"github.com/cocofhu/grasp/internal/repositories"
 )
 
-func TestRepositoryHTTPIgnoresLegacyRuntimeFields(t *testing.T) {
+func TestRepositoryHTTPAcceptsOnlyCatalogFields(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "repositories.db"))
 	if err != nil {
@@ -27,7 +27,7 @@ func TestRepositoryHTTPIgnoresLegacyRuntimeFields(t *testing.T) {
 			_ = sqlDB.Close()
 		}
 	})
-	h := &Handlers{Conversation: sessionapp.NewConversationService(db, nil, nil, repositories.New(db, nil, nil))}
+	h := &Handlers{Repositories: repositories.New(db, nil, nil), Conversation: sessionapp.NewConversationService(db, nil, nil, nil)}
 	r := gin.New()
 	r.POST("/api/repositories", h.CreateRepository)
 	r.PUT("/api/repositories/:id", h.UpdateRepository)
@@ -38,13 +38,9 @@ func TestRepositoryHTTPIgnoresLegacyRuntimeFields(t *testing.T) {
 		"description":"clone only",
 		"repoUrl":"https://github.com/acme/app.git",
 		"defaultBranch":"main",
-		"repoDirName":"app",
-		"gitCredentialType":"github_https",
-		"gitCredentialId":"cred-1",
-		"sshHostsCredentialId":"hosts-1",
-		"env":{"APP_ENV":"dev","GITHUB_TOKEN":"nope"},
-		"credentialBindings":{"NPM_TOKEN":"cred-2"}
+		"repoDirName":"app"
 	}`
+	rejectRepositoryFields(t, r, http.MethodPost, "/api/repositories")
 	created := doRepository(t, r, http.MethodPost, "/api/repositories", body)
 	if created["name"] != "app" || created["repoUrl"] != "https://github.com/acme/app.git" || created["defaultBranch"] != "main" || created["repoDirName"] != "app" || created["description"] != "clone only" {
 		t.Fatalf("create response lost clone fields: %#v", created)
@@ -58,22 +54,28 @@ func TestRepositoryHTTPIgnoresLegacyRuntimeFields(t *testing.T) {
 	updated := doRepository(t, r, http.MethodPut, "/api/repositories/"+id, `{
 		"name":"app",
 		"repoUrl":"git@github.com:acme/app.git",
-		"defaultBranch":"dev",
-		"gitCredentialType":"ssh",
-		"gitCredentialId":"key",
-		"env":{"APP_ENV":"prod"},
-		"credentialBindings":{"API_TOKEN":"cred-3"}
+		"defaultBranch":"dev"
 	}`)
 	if updated["repoUrl"] != "git@github.com:acme/app.git" || updated["defaultBranch"] != "dev" {
 		t.Fatalf("update did not keep clone fields: %#v", updated)
 	}
 	assertNoRuntimeFields(t, updated)
+	rejectRepositoryFields(t, r, http.MethodPut, "/api/repositories/"+id)
 	got := doRepository(t, r, http.MethodGet, "/api/repositories/"+id, "")
 	repository, _ := got["repository"].(map[string]any)
 	if repository["repoUrl"] != "git@github.com:acme/app.git" || repository["name"] != "app" {
 		t.Fatalf("readback: %#v", got)
 	}
 	assertNoRuntimeFields(t, repository)
+
+	if err := db.Migrator().DropTable("conversations"); err != nil {
+		t.Fatal(err)
+	}
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/repositories/"+id, nil))
+	if w.Code != http.StatusInternalServerError || strings.Contains(w.Body.String(), "activeSessions") {
+		t.Fatalf("failed session lookup appeared successful: %d %s", w.Code, w.Body)
+	}
 
 	columns, err := db.Migrator().ColumnTypes("repositories")
 	if err != nil {
@@ -83,6 +85,25 @@ func TestRepositoryHTTPIgnoresLegacyRuntimeFields(t *testing.T) {
 		switch column.Name() {
 		case "git_credential_type", "git_credential_id", "ssh_hosts_credential_id", "env", "credential_bindings":
 			t.Errorf("unexpected persisted column %s", column.Name())
+		}
+	}
+}
+
+func rejectRepositoryFields(t *testing.T, r http.Handler, method, path string) {
+	t.Helper()
+	for _, body := range []string{
+		`{"name":"other","repoUrl":"https://example.com/app.git","gitCredentialId":"key"}`,
+		`{"name":"other","repoUrl":"https://example.com/app.git","env":{"APP_ENV":"prod"}}`,
+		`{"name":"other","repoUrl":"https://example.com/app.git","credentialBindings":{}}`,
+		`{"name":"other","repoUrl":"https://example.com/app.git"} {}`,
+		`null`,
+	} {
+		req := httptest.NewRequest(method, path, strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, req)
+		if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), `"code":"invalid_request_body"`) {
+			t.Errorf("%s %s returned %d for %s: %s", method, path, w.Code, body, w.Body)
 		}
 	}
 }

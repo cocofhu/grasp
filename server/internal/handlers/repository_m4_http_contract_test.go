@@ -9,9 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/repositories/api/reporef"
-
-	sessionapp "github.com/cocofhu/grasp/internal/conversationops/session"
+	"github.com/google/uuid"
 
 	auditapi "github.com/cocofhu/grasp/internal/audit/api"
 	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
@@ -19,15 +17,15 @@ import (
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/projects"
 	"github.com/cocofhu/grasp/internal/repositories"
+	"github.com/cocofhu/grasp/internal/repositories/api/reporef"
 	"github.com/cocofhu/grasp/internal/repositories/repositorytest"
-	"github.com/google/uuid"
 )
 
 func TestM4RepositoryHTTPContract(t *testing.T) {
 	hn := newHarness(t)
 	removal := lifecycle.NewRepositoryLifecycle(hn.db, repositories.NewRows(hn.db), projects.NewRepositoryReferences(hn.db))
 	repositories := repositories.New(hn.db, nil, removal)
-	hn.h.Conversation = sessionapp.NewConversationService(hn.db, nil, hn.h.Agents, repositories)
+	hn.h.Repositories = repositories
 	contract := newM4HTTPContract(t, hn)
 	const path = "/api/repositories"
 	const recent = "repository-recent"
@@ -74,7 +72,6 @@ func TestM4RepositoryHTTPContract(t *testing.T) {
 	created := contract.request("create", http.MethodPost, path, map[string]any{
 		"name": " Sample ", "description": " clone only ", "repoUrl": "https://example.com/demo.git",
 		"defaultBranch": " main ", "commitName": " Ada ", "commitEmail": " ada@example.com ",
-		"gitCredentialId": "obsolete", "env": map[string]string{"OLD_FIELD": "ignored"},
 	}, http.StatusOK).(map[string]any)
 	createdID, _ := created["id"].(string)
 	if _, err := uuid.Parse(createdID); err != nil {
@@ -118,8 +115,10 @@ func TestM4RepositoryHTTPContract(t *testing.T) {
 	if err := hn.db.Migrator().DropTable(&models.Conversation{}); err != nil {
 		t.Fatal(err)
 	}
-	contract.request("ignore_activity_read_error", http.MethodGet, path+"/"+other, nil, http.StatusOK)
+	contract.request("activity_read_error", http.MethodGet, path+"/"+other, nil, http.StatusInternalServerError)
 	hn.h.Conversation = nil
+	contract.request("activity_unavailable", http.MethodGet, path+"/"+other, nil, http.StatusServiceUnavailable)
+	hn.h.Repositories = nil
 	contract.request("service_unavailable", http.MethodGet, path, nil, http.StatusServiceUnavailable)
 	contract.assertGolden("repository_m4_contract.json")
 }

@@ -16,7 +16,7 @@ import (
 	"github.com/cocofhu/grasp/internal/handlers"
 )
 
-func TestWorkspaceStaticAssetsHTTPContract(t *testing.T) {
+func TestApplicationStaticAssetsHTTPContract(t *testing.T) {
 	snapshot := newHTTPContractSnapshot(t, "static_assets_http_contract.json")
 	read := func(name string) []byte {
 		t.Helper()

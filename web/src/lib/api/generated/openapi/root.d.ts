@@ -52,13 +52,13 @@ export interface paths {
         };
         /**
          * Read the installation maintenance status
-         * @description Requires a workspace administrator. Reads the status without asking the server to begin draining.
+         * @description Requires a platform administrator. Reads the status without asking the server to begin draining.
          */
         get: operations["getInstallationMaintenance"];
         put?: never;
         /**
          * Request installation maintenance
-         * @description Requires a workspace administrator. Requests drain and prepares eligible idle interactive sandboxes when the server is safe to stop.
+         * @description Requires a platform administrator. Requests drain and prepares eligible idle interactive sandboxes when the server is safe to stop.
          */
         post: operations["requestInstallationMaintenance"];
         delete?: never;
@@ -217,7 +217,7 @@ export interface operations {
                     "application/json": components["schemas"]["RootInstallationMaintenanceStatus"];
                 };
             };
-            /** @description A workspace session is required. */
+            /** @description A login session is required. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -226,7 +226,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The request was rejected or the workspace member is not an administrator. */
+            /** @description The request was rejected or the signed-in user is not an administrator. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -273,7 +273,7 @@ export interface operations {
                     "application/json": components["schemas"]["RootInstallationMaintenanceStatus"];
                 };
             };
-            /** @description A workspace session is required. */
+            /** @description A login session is required. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -282,7 +282,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The request was rejected or the workspace member is not an administrator. */
+            /** @description The request was rejected or the signed-in user is not an administrator. */
             403: {
                 headers: {
                     [name: string]: unknown;

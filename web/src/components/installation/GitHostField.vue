@@ -48,13 +48,13 @@ function reset() {
       <span class="git-host-field__prefix">
         <svg v-if="provider === 'github' && status !== 'custom'" class="git-host-field__mark" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" :d="GITHUB_MARK" /></svg>
         <Icon v-else name="globe" :size="14" :interactive="false" class="git-host-field__mark" />
-        <span data-testid="workspace-credential-create-host-scheme">{{ scheme }}</span>
+        <span data-testid="installation-credential-create-host-scheme">{{ scheme }}</span>
       </span>
       <input
         :id="inputId"
         :value="bare"
         class="git-host-field__input"
-        data-testid="workspace-credential-create-host"
+        data-testid="installation-credential-create-host"
         :aria-invalid="status === 'invalid'"
         :disabled="disabled"
         :placeholder="defaultHost"
@@ -63,8 +63,8 @@ function reset() {
         @input="onInput"
       />
       <span class="git-host-field__suffix">
-        <span class="git-host-field__pill" :class="`is-${status}`" data-testid="workspace-credential-host-status">{{ t(status === 'invalid' ? 'pages.installation.credentials.githubDevice.siteInvalid' : status === 'official' ? 'pages.installation.credentials.githubDevice.siteOfficial' : 'pages.installation.credentials.githubDevice.siteCustom') }}</span>
-        <button v-if="!official && defaultHost && !disabled" type="button" class="git-host-field__reset" data-testid="workspace-credential-host-reset" @click="reset">{{ t('pages.installation.credentials.githubDevice.siteReset') }}</button>
+        <span class="git-host-field__pill" :class="`is-${status}`" data-testid="installation-credential-host-status">{{ t(status === 'invalid' ? 'pages.installation.credentials.githubDevice.siteInvalid' : status === 'official' ? 'pages.installation.credentials.githubDevice.siteOfficial' : 'pages.installation.credentials.githubDevice.siteCustom') }}</span>
+        <button v-if="!official && defaultHost && !disabled" type="button" class="git-host-field__reset" data-testid="installation-credential-host-reset" @click="reset">{{ t('pages.installation.credentials.githubDevice.siteReset') }}</button>
       </span>
     </div>
     <p v-if="status === 'invalid'" class="mb-0 mt-1.5 text-xs text-err">{{ t('pages.installation.credentials.invalidHost') }}</p>

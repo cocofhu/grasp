@@ -19,7 +19,7 @@ import (
 func TestInstallationCredentialsCRUDAndResolution(t *testing.T) {
 	credentialtest.SetKey(t)
 	db := databasetest.TemporarySQLite(t)
-	_, err := createWorkspaceFixture(db, "Credential workspace", "")
+	_, err := createInstallationFixture(db, "Credential settings", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -74,7 +74,7 @@ func TestInstallationCredentialsCRUDAndResolution(t *testing.T) {
 func TestInstallationCredentialEmptyStoreDoesNotCreateSlots(t *testing.T) {
 	credentialtest.SetKey(t)
 	db := databasetest.TemporarySQLite(t)
-	_, err := createWorkspaceFixture(db, "Empty slots", "")
+	_, err := createInstallationFixture(db, "Empty slots", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -95,7 +95,7 @@ func TestInstallationCredentialEmptyStoreDoesNotCreateSlots(t *testing.T) {
 func TestInstallationCredentialRejectsReservedAndInvalidKeys(t *testing.T) {
 	credentialtest.SetKey(t)
 	db := databasetest.TemporarySQLite(t)
-	_, err := createWorkspaceFixture(db, "Reserved keys", "")
+	_, err := createInstallationFixture(db, "Reserved keys", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -126,7 +126,7 @@ func TestInstallationCredentialRejectsReservedAndInvalidKeys(t *testing.T) {
 func TestInstallationCredentialEnvKeysIgnoreEmptySlots(t *testing.T) {
 	credentialtest.SetKey(t)
 	db := databasetest.TemporarySQLite(t)
-	_, err := createWorkspaceFixture(db, "Empty slots", "")
+	_, err := createInstallationFixture(db, "Empty slots", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -156,7 +156,7 @@ func TestInstallationCredentialEnvKeysIgnoreEmptySlots(t *testing.T) {
 func TestCodexLoginFileCredentialMaskRejectAndSave(t *testing.T) {
 	credentialtest.SetKey(t)
 	db := databasetest.TemporarySQLite(t)
-	_, err := createWorkspaceFixture(db, "Codex login", "")
+	_, err := createInstallationFixture(db, "Codex login", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -225,7 +225,7 @@ func TestCodexLoginFileCredentialMaskRejectAndSave(t *testing.T) {
 func TestCredentialAliasIsUniqueWithinKind(t *testing.T) {
 	credentialtest.SetKey(t)
 	db := databasetest.TemporarySQLite(t)
-	_, err := createWorkspaceFixture(db, "Alias workspace", "")
+	_, err := createInstallationFixture(db, "Alias settings", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -257,7 +257,7 @@ func TestCredentialAliasIsUniqueWithinKind(t *testing.T) {
 
 func TestInstallationCredentialRequiresMasterKey(t *testing.T) {
 	db := databasetest.TemporarySQLite(t)
-	_, err := createWorkspaceFixture(db, "No key", "")
+	_, err := createInstallationFixture(db, "No key", "")
 	if err != nil {
 		t.Fatal(err)
 	}

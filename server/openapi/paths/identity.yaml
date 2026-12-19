@@ -187,7 +187,7 @@
   get:
     operationId: listIdentityAccounts
     tags: [identity]
-    summary: List workspace accounts
+    summary: List local accounts
     description: Requires an administrator session.
     security:
     - {InstallationSession: []}
@@ -207,7 +207,7 @@
   post:
     operationId: createIdentityAccount
     tags: [identity]
-    summary: Create a workspace account
+    summary: Create a local account
     description: Requires an administrator session.
     security:
     - {InstallationSession: []}
@@ -276,7 +276,7 @@
       '403': {$ref: '#/components/responses/IdentityAdminForbidden'}
       '404': {$ref: '#/components/responses/IdentityAccountNotFound'}
       '409':
-        description: The workspace must retain an active administrator (last_admin).
+        description: The installation must retain an active administrator (last_admin).
         headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
         content:
           application/json:

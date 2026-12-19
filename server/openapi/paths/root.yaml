@@ -32,7 +32,7 @@
   get:
     operationId: getInstallationMaintenance
     summary: Read the installation maintenance status
-    description: Requires a workspace administrator. Reads the status without asking the server to begin draining.
+    description: Requires a platform administrator. Reads the status without asking the server to begin draining.
     tags: [root]
     security: [{InstallationSession: []}]
     responses: &rootInstallationMaintenanceResponses
@@ -42,12 +42,12 @@
           application/json:
             schema: {$ref: '#/components/schemas/RootInstallationMaintenanceStatus'}
       '401':
-        description: A workspace session is required.
+        description: A login session is required.
         content:
           application/json:
             schema: {$ref: '#/components/schemas/Error'}
       '403':
-        description: The request was rejected or the workspace member is not an administrator.
+        description: The request was rejected or the signed-in user is not an administrator.
         content:
           application/json:
             schema: {$ref: '#/components/schemas/Error'}
@@ -64,7 +64,7 @@
   post:
     operationId: requestInstallationMaintenance
     summary: Request installation maintenance
-    description: Requires a workspace administrator. Requests drain and prepares eligible idle interactive sandboxes when the server is safe to stop.
+    description: Requires a platform administrator. Requests drain and prepares eligible idle interactive sandboxes when the server is safe to stop.
     tags: [root]
     security: [{InstallationSession: []}]
     responses: *rootInstallationMaintenanceResponses

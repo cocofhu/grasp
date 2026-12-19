@@ -48,7 +48,7 @@
       description: Use active for starting, running and closing sessions. Other values return the full owned list.
     responses:
       '200':
-        description: Owned sessions and workspace sandbox capacity.
+        description: Owned sessions and installation-wide sandbox capacity.
         content:
           application/json:
             schema:

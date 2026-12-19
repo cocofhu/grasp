@@ -54,7 +54,7 @@ func (h *handlers) writeTokenStatsError(c *gin.Context, err error) {
 	}
 }
 
-// globalTokenStats returns workspace-wide token analytics for /stats.
+// globalTokenStats returns installation-wide token analytics for /stats.
 func (h *handlers) globalTokenStats(c *gin.Context) {
 	svc := h.Stats()
 	if svc == nil {

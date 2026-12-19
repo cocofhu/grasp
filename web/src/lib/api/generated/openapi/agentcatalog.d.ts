@@ -164,9 +164,9 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Read the shared workspace Agent defaults */
+        /** Read the shared Agent defaults for the installation */
         get: operations["getSharedAgent"];
-        /** Replace the shared workspace Agent defaults */
+        /** Replace the shared Agent defaults for the installation */
         put: operations["putSharedAgent"];
         post?: never;
         delete?: never;
@@ -183,10 +183,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Export every workspace Agent as one ZIP
+         * Export all Agents in this installation as one ZIP
          * @description Downloads an installation package (`installation.json` with
          *     `kind: installation-agents`, `schemaVersion: 1` + `agents/{name}/`)
-         *     containing every Agent. Filename is `<workspace name>-agents.zip`.
+         *     containing every Agent. Filename is `<installation name>-agents.zip`.
          */
         get: operations["exportInstallationAgents"];
         put?: never;
@@ -208,7 +208,7 @@ export interface paths {
         put?: never;
         /**
          * Import an installation Agent package (atomic)
-         * @description Multipart import of a `installation-agents` ZIP (max 64MiB). `mode` is
+         * @description Multipart import of an `installation-agents` ZIP (max 64MiB). `mode` is
          *     `rename` (default, name conflicts get a new name) or `overwrite`.
          *     Single-agent ZIPs are rejected. Failures roll back the whole import.
          */

@@ -171,7 +171,7 @@ describe('InstallationAuditPanel filters and grouping', () => {
     expect(vm.resDot('mcp')).toBe('mcp')
     expect(vm.resDot('mcp/tool')).toBe('mcp')
     expect(vm.resDot('session/1')).toBe('session')
-    expect(vm.resDot('workspace/default')).toBe('ws')
+    expect(vm.resDot('installation/default')).toBe('installation')
     expect(vm.resDot('audit/1')).toBe('aud')
     expect(vm.resDot('other/1')).toBe('')
 
@@ -209,7 +209,7 @@ describe('InstallationAuditPanel filters and grouping', () => {
     const vm = w.vm as any
     expect(vm.total).toBe(900)
     expect(apiMocks.listAudit).toHaveBeenCalledTimes(1)
-    expect(w.get('[data-testid="workspace-audit-stats"]').text()).toContain('740')
+    expect(w.get('[data-testid="installation-audit-stats"]').text()).toContain('740')
     vm.onPageChange(2)
     await flushPromises()
     expect(apiMocks.listAudit).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2, sessionId: 'run-1' }))
@@ -399,7 +399,7 @@ describe('InstallationAuditPanel filters and grouping', () => {
     await flushPromises()
     expect(vm.denied).toBe(true)
     expect(vm.events).toEqual([])
-    expect(w.find('[data-testid="workspace-audit-denied"]').exists()).toBe(true)
+    expect(w.find('[data-testid="installation-audit-denied"]').exists()).toBe(true)
     w.unmount()
   })
 
@@ -474,10 +474,10 @@ describe('InstallationAuditPanel filters and grouping', () => {
     await flushPromises()
     const vm = w.vm as any
 
-    expect(w.find('[data-testid="workspace-audit-filter-summary"]').exists()).toBe(true)
+    expect(w.find('[data-testid="installation-audit-filter-summary"]').exists()).toBe(true)
     expect(vm.filtersExpanded).toBe(false)
 
-    await w.get('[data-testid="workspace-audit-filter-summary"]').trigger('click')
+    await w.get('[data-testid="installation-audit-filter-summary"]').trigger('click')
     expect(vm.filtersExpanded).toBe(true)
 
     // All mode summarises the caller instead of the run.

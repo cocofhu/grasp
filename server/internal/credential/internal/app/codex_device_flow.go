@@ -47,7 +47,7 @@ type codexDeviceSession struct {
 	busy         bool
 }
 
-// CodexDeviceFlowService signs a workspace in to ChatGPT with the Codex device
+// CodexDeviceFlowService signs an installation in to ChatGPT with the Codex device
 // code flow and stores the full login (with its refresh token) as a Codex
 // credential. Sessions live in process memory and are bound to the user who
 // started them.

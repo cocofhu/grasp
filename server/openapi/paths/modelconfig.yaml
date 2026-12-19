@@ -21,13 +21,13 @@
                   items:
                     $ref: '#/components/schemas/ModelconfigConnection'
       '401':
-        description: Workspace authentication is required.
+        description: Authentication is required.
         content:
           application/json:
             schema:
               $ref: '#/components/schemas/Error'
       '403':
-        description: The workspace rejected the cross-origin request.
+        description: The server rejected the cross-origin request.
         content:
           application/json:
             schema:
@@ -65,13 +65,13 @@
             schema:
               $ref: '#/components/schemas/Error'
       '401':
-        description: Workspace authentication is required.
+        description: Authentication is required.
         content:
           application/json:
             schema:
               $ref: '#/components/schemas/Error'
       '403':
-        description: The workspace rejected the cross-origin request.
+        description: The server rejected the cross-origin request.
         content:
           application/json:
             schema:
@@ -111,13 +111,13 @@
             schema:
               $ref: '#/components/schemas/ModelconfigConnection'
       '401':
-        description: Workspace authentication is required.
+        description: Authentication is required.
         content:
           application/json:
             schema:
               $ref: '#/components/schemas/Error'
       '403':
-        description: The workspace rejected the cross-origin request.
+        description: The server rejected the cross-origin request.
         content:
           application/json:
             schema:
@@ -161,13 +161,13 @@
             schema:
               $ref: '#/components/schemas/Error'
       '401':
-        description: Workspace authentication is required.
+        description: Authentication is required.
         content:
           application/json:
             schema:
               $ref: '#/components/schemas/Error'
       '403':
-        description: The workspace rejected the cross-origin request.
+        description: The server rejected the cross-origin request.
         content:
           application/json:
             schema:
@@ -211,13 +211,13 @@
             schema:
               $ref: '#/components/schemas/Error'
       '401':
-        description: Workspace authentication is required.
+        description: Authentication is required.
         content:
           application/json:
             schema:
               $ref: '#/components/schemas/Error'
       '403':
-        description: The workspace rejected the cross-origin request.
+        description: The server rejected the cross-origin request.
         content:
           application/json:
             schema:
@@ -256,13 +256,13 @@
                   enum:
                   - ok
       '401':
-        description: Workspace authentication is required.
+        description: Authentication is required.
         content:
           application/json:
             schema:
               $ref: '#/components/schemas/Error'
       '403':
-        description: The workspace rejected the cross-origin request.
+        description: The server rejected the cross-origin request.
         content:
           application/json:
             schema:
@@ -315,13 +315,13 @@
             schema:
               $ref: '#/components/schemas/Error'
       '401':
-        description: Workspace authentication is required.
+        description: Authentication is required.
         content:
           application/json:
             schema:
               $ref: '#/components/schemas/Error'
       '403':
-        description: The workspace rejected the cross-origin request.
+        description: The server rejected the cross-origin request.
         content:
           application/json:
             schema:
@@ -361,13 +361,13 @@
                   items:
                     $ref: '#/components/schemas/ModelconfigConfiguration'
       '401':
-        description: Workspace authentication is required.
+        description: Authentication is required.
         content:
           application/json:
             schema:
               $ref: '#/components/schemas/Error'
       '403':
-        description: The workspace rejected the cross-origin request.
+        description: The server rejected the cross-origin request.
         content:
           application/json:
             schema:
@@ -405,13 +405,13 @@
             schema:
               $ref: '#/components/schemas/Error'
       '401':
-        description: Workspace authentication is required.
+        description: Authentication is required.
         content:
           application/json:
             schema:
               $ref: '#/components/schemas/Error'
       '403':
-        description: The workspace rejected the cross-origin request.
+        description: The server rejected the cross-origin request.
         content:
           application/json:
             schema:
@@ -445,13 +445,13 @@
             schema:
               $ref: '#/components/schemas/ModelconfigConfiguration'
       '401':
-        description: Workspace authentication is required.
+        description: Authentication is required.
         content:
           application/json:
             schema:
               $ref: '#/components/schemas/Error'
       '403':
-        description: The workspace rejected the cross-origin request.
+        description: The server rejected the cross-origin request.
         content:
           application/json:
             schema:
@@ -495,13 +495,13 @@
             schema:
               $ref: '#/components/schemas/Error'
       '401':
-        description: Workspace authentication is required.
+        description: Authentication is required.
         content:
           application/json:
             schema:
               $ref: '#/components/schemas/Error'
       '403':
-        description: The workspace rejected the cross-origin request.
+        description: The server rejected the cross-origin request.
         content:
           application/json:
             schema:
@@ -540,13 +540,13 @@
                   enum:
                   - ok
       '401':
-        description: Workspace authentication is required.
+        description: Authentication is required.
         content:
           application/json:
             schema:
               $ref: '#/components/schemas/Error'
       '403':
-        description: The workspace rejected the cross-origin request.
+        description: The server rejected the cross-origin request.
         content:
           application/json:
             schema:
@@ -586,13 +586,13 @@
                   items:
                     $ref: '#/components/schemas/ModelconfigToolCapability'
       '401':
-        description: Workspace authentication is required.
+        description: Authentication is required.
         content:
           application/json:
             schema:
               $ref: '#/components/schemas/Error'
       '403':
-        description: The workspace rejected the cross-origin request.
+        description: The server rejected the cross-origin request.
         content:
           application/json:
             schema:
@@ -640,13 +640,13 @@
             schema:
               $ref: '#/components/schemas/Error'
       '401':
-        description: Workspace authentication is required.
+        description: Authentication is required.
         content:
           application/json:
             schema:
               $ref: '#/components/schemas/Error'
       '403':
-        description: The workspace rejected the cross-origin request.
+        description: The server rejected the cross-origin request.
         content:
           application/json:
             schema:
@@ -683,13 +683,13 @@
             schema:
               $ref: '#/components/schemas/Error'
       '401':
-        description: Workspace authentication is required.
+        description: Authentication is required.
         content:
           application/json:
             schema:
               $ref: '#/components/schemas/Error'
       '403':
-        description: The workspace rejected the cross-origin request.
+        description: The server rejected the cross-origin request.
         content:
           application/json:
             schema:
@@ -750,13 +750,13 @@
             schema:
               $ref: '#/components/schemas/Error'
       '401':
-        description: Workspace authentication is required.
+        description: Authentication is required.
         content:
           application/json:
             schema:
               $ref: '#/components/schemas/Error'
       '403':
-        description: The workspace rejected the cross-origin request.
+        description: The server rejected the cross-origin request.
         content:
           application/json:
             schema:

@@ -24,7 +24,7 @@ const settingsItems = [
   lockReason: key === 'sandbox_memory_mb' && templateMemory ? 'template' : undefined,
 }))
 const brand = { product_name: 'Grasp', home_subtitle: '让团队协调每一次交付' }
-const workspace: any = { name: '工作区', description: '团队共用的团队与执行配置', unknownModelDisplayName: '' }
+const installation: any = { name: '工作区', description: '团队共用的团队与执行配置', unknownModelDisplayName: '' }
 const artifactFiles: any[] = params.get('artifacts') === 'empty' ? [] : Array.from({ length: 24 }, (_, index) => ({
   id: `artifact-${index + 1}`, name: index === 0 ? 'release-notes.md' : index === 1 ? 'review.json' : index === 2 ? 'page.html' : index === 3 ? 'feedback_index.json' : `implementation-${index + 1}.md`,
   kind: index === 2 ? 'html' : [1, 3].includes(index) ? 'json' : 'markdown',
@@ -45,7 +45,7 @@ function artifactContent(file: any) {
 }
 let artifactTreeAttempts = 0
 const calls: { path: string; method: string; body?: any }[] = []
-;(window as any).__workspaceFixture = { workspace, calls, settingsItems, brand, artifactFiles }
+;(window as any).__installationFixture = { installation, calls, settingsItems, brand, artifactFiles }
 const fetchActual = window.fetch.bind(window)
 window.fetch = async (input, init) => {
   const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url, window.location.origin)
@@ -56,7 +56,7 @@ window.fetch = async (input, init) => {
   try { body = typeof init?.body === 'string' ? JSON.parse(init.body) : undefined } catch { /* fixture request has no JSON body */ }
   calls.push({ path: url.pathname, method, body })
   let data: any = { status: 'ok' }
-  if (path === '/installation') { if (method !== 'GET') Object.assign(workspace, body); data = workspace }
+  if (path === '/installation') { if (method !== 'GET') Object.assign(installation, body); data = installation }
   else if (path === '/projects') data = {projects:[{ id: 'notes', name: 'Notes', defaultSpaceId: 'root', spaces: [{ id: 'root', projectId: 'notes', name: 'Notes', repos: [], ready: true }] }]}
   else if (path === '/artifacts') {
     if (params.get('artifacts') === 'fail' && artifactTreeAttempts++ === 0) return new Response('{}',{status:503})
@@ -84,11 +84,11 @@ window.fetch = async (input, init) => {
   else if (path === '/sandboxes/capacity') data = { used: 0, limit: settingsItems.find(item => item.key === 'max_sandboxes')?.value || 15 }
   else if (path === '/sandboxes') data = []
   else if (path === '/notifications') data = { items: [], total: 0, allCount: 0, unreadCount: 0, readCount: 0, page: 1, pageSize: 20 }
-  else if (path.startsWith('/workspace/')) data = { items: [], total: 0, page: 1, pageSize: 20 }
+  else if (path.startsWith('/installation/')) data = { items: [], total: 0, page: 1, pageSize: 20 }
   else if (path === '/auth/me' && view === '/login') return new Response(null, { status: 401 })
-  else if (path === '/auth/me') data = { username: 'workspace-preview', expires_at: '2099-01-01T00:00:00Z', is_admin: true }
+  else if (path === '/auth/me') data = { username: 'installation-preview', expires_at: '2099-01-01T00:00:00Z', is_admin: true }
   else if (path === '/auth/setup') data = { required: false }
-  else if (path === '/admin/accounts') data = [{ username: 'workspace-preview', is_admin: true, disabled: false }]
+  else if (path === '/admin/accounts') data = [{ username: 'installation-preview', is_admin: true, disabled: false }]
   else if (path === '/health') data = { status: 'ok', accepting: true }
   return new Response(JSON.stringify(data), { status: 200, headers: { 'content-type': 'application/json' } })
 }
@@ -98,7 +98,7 @@ async function bootstrap() {
   await initLocale()
   await setLocale(params.get('lang') === 'en' ? 'en' : 'zh-CN')
   setTheme(params.get('theme') === 'dark' ? 'dark' : 'light')
-  if (view !== '/login') useAuth().setUser({ username: 'workspace-preview', expiresAt: '2099-01-01T00:00:00Z', isAdmin: true })
+  if (view !== '/login') useAuth().setUser({ username: 'installation-preview', expiresAt: '2099-01-01T00:00:00Z', isAdmin: true })
   const router = createAppRouter(createMemoryHistory())
   await router.push(view)
   await router.isReady()

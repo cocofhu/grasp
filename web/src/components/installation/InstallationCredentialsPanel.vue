@@ -555,7 +555,7 @@ async function pasteCodexRelogin() {
   if (!item) return
   startEdit(item)
   await nextTick()
-  panel.value?.querySelector<HTMLElement>(`[data-testid="workspace-credential-input-${item.id}"]`)?.focus()
+  panel.value?.querySelector<HTMLElement>(`[data-testid="installation-credential-input-${item.id}"]`)?.focus()
 }
 
 function reloginAuthorized(out: GitHubDeviceLoginPoll) {
@@ -849,7 +849,7 @@ watch(showCreate, (open) => {
     ref="panel"
     class="flex min-h-0 flex-1 flex-col"
     :class="inline ? 'credentials-inline' : 'credentials-page overflow-hidden'"
-    data-testid="workspace-credentials-panel"
+    data-testid="installation-credentials-panel"
   >
     <div v-if="loading" class="flex flex-1 items-center justify-center text-[13px] text-txt3">
       {{ t('common.loading.inProgress') }}
@@ -876,7 +876,7 @@ watch(showCreate, (open) => {
               variant="primary"
               icon="plus"
               class="credentials-create shrink-0"
-              data-testid="workspace-credential-create"
+              data-testid="installation-credential-create"
               aria-haspopup="menu"
               :aria-expanded="addMenuOpen"
               :aria-controls="addMenuOpen ? addMenuId : undefined"
@@ -895,16 +895,16 @@ watch(showCreate, (open) => {
             </div>
           </div>
           <div class="flex flex-wrap gap-2">
-            <AppButton v-if="scope !== 'git' && view !== 'credentials'" size="sm" variant="primary" icon="plus" data-testid="workspace-add-model" data-editor-trigger @click="openModelCreate">{{ t('pages.installation.credentials.addModel') }}</AppButton>
-            <AppButton v-if="view !== 'models'" size="sm" :variant="scope === 'git' || view === 'credentials' ? 'primary' : 'outline'" icon="key" data-testid="workspace-add-credential" data-editor-trigger @click="openCreate">{{ t('pages.installation.credentials.create') }}</AppButton>
+            <AppButton v-if="scope !== 'git' && view !== 'credentials'" size="sm" variant="primary" icon="plus" data-testid="installation-add-model" data-editor-trigger @click="openModelCreate">{{ t('pages.installation.credentials.addModel') }}</AppButton>
+            <AppButton v-if="view !== 'models'" size="sm" :variant="scope === 'git' || view === 'credentials' ? 'primary' : 'outline'" icon="key" data-testid="installation-add-credential" data-editor-trigger @click="openCreate">{{ t('pages.installation.credentials.create') }}</AppButton>
           </div>
         </header>
-        <Teleport to="body"><div v-if="addMenuOpen" :id="addMenuId" ref="addMenu" role="menu" :aria-label="t('pages.installation.credentials.add')" class="credentials-add-menu" :style="addMenuStyle" data-testid="workspace-add-menu" @keydown="addMenuKeydown"><button type="button" role="menuitem" tabindex="-1" data-testid="workspace-add-credential" @click="addFromMenu('credential')"><Icon name="key" :size="16" :interactive="false" />{{ t('pages.installation.credentials.create') }}</button><button type="button" role="menuitem" tabindex="-1" data-testid="workspace-add-model" @click="addFromMenu('model')"><Icon name="sparkles" :size="16" :interactive="false" />{{ t('pages.installation.credentials.addModel') }}</button></div></Teleport>
+        <Teleport to="body"><div v-if="addMenuOpen" :id="addMenuId" ref="addMenu" role="menu" :aria-label="t('pages.installation.credentials.add')" class="credentials-add-menu" :style="addMenuStyle" data-testid="installation-add-menu" @keydown="addMenuKeydown"><button type="button" role="menuitem" tabindex="-1" data-testid="installation-add-credential" @click="addFromMenu('credential')"><Icon name="key" :size="16" :interactive="false" />{{ t('pages.installation.credentials.create') }}</button><button type="button" role="menuitem" tabindex="-1" data-testid="installation-add-model" @click="addFromMenu('model')"><Icon name="sparkles" :size="16" :interactive="false" />{{ t('pages.installation.credentials.addModel') }}</button></div></Teleport>
 
         <nav v-if="!view" v-show="(!inline || !editorActive) && tabs.length > 1" class="mb-6 mt-5 flex flex-wrap gap-1 border-b border-line" role="tablist" :aria-label="routingCopy.credentials"><button v-for="tab in tabs" :key="tab" type="button" role="tab" class="border-b-2 px-3 py-3 text-[13px] transition" :class="activeTab === tab ? 'border-accent font-semibold text-accent-2' : 'border-transparent text-txt3 hover:text-txt'" :aria-selected="activeTab === tab" :data-testid="`credentials-tab-${tab}`" @click="activeTab = tab"><span class="credentials-tab-label">{{ tab === 'credentials' ? routingCopy.credentials : routingCopy.modelsTab }}</span><span v-if="tabCount(tab) !== undefined" class="credentials-tab-count" :data-testid="`credentials-tab-count-${tab}`">{{ tabCount(tab) }}</span></button></nav>
         <div v-if="activeTab === 'credentials'">
         <div v-show="!inline || (!connectionEditorOpen && !reloginTarget)">
-        <SettingsStatStrip v-if="!inline" class="mb-6" :items="credentialStats" data-testid="workspace-credential-stats" />
+        <SettingsStatStrip v-if="!inline" class="mb-6" :items="credentialStats" data-testid="installation-credential-stats" />
         <div v-if="!orderedItems.length" class="credentials-empty">
           <Icon name="key" :size="28" class="mb-3 text-txt3" aria-hidden="true" />
           <p class="m-0 text-[13px] text-txt3">{{ t('pages.installation.credentials.empty') }}</p>
@@ -915,7 +915,7 @@ watch(showCreate, (open) => {
             :key="section.id"
             class="credentials-section"
             :aria-labelledby="`credential-section-${section.id}`"
-            :data-testid="`workspace-credential-section-${section.id}`"
+            :data-testid="`installation-credential-section-${section.id}`"
           >
             <div class="credentials-section-heading">
               <div class="flex min-w-0 items-center gap-2.5">
@@ -929,16 +929,16 @@ watch(showCreate, (open) => {
                 v-for="group in section.groups"
                 :key="group.id"
                 class="credentials-provider-group"
-                :data-testid="`workspace-credential-group-${group.id}`"
+                :data-testid="`installation-credential-group-${group.id}`"
               >
                 <template v-for="item in group.items" :key="item.id">
                   <article
                     class="credential-row"
                     :class="{ 'credential-row--editing': editing[item.id] }"
-                    data-testid="workspace-credential-row"
+                    data-testid="installation-credential-row"
                     :data-credential-kind="kindOfItem(item)?.id || 'other'"
                   >
-                    <div class="credential-row-headline" data-testid="workspace-credential-headline">
+                    <div class="credential-row-headline" data-testid="installation-credential-headline">
                       <div class="credential-identity flex min-w-0 items-center gap-3">
                         <CredentialProviderLogo
                           :provider="isModelCredential(item) ? item.issuer || item.provider : kindOfItem(item)?.logoProvider || item.provider"
@@ -948,23 +948,23 @@ watch(showCreate, (open) => {
                         />
                         <div class="min-w-0 flex-1">
                           <div class="flex min-w-0 flex-wrap items-center gap-1.5">
-                            <h4 class="m-0 text-[13px] font-semibold leading-5 text-txt" :title="itemLabel(item)" data-testid="workspace-credential-alias">{{ itemLabel(item) }}</h4>
-                            <span v-if="githubLogin(item)" class="credential-tag" :data-testid="`workspace-credential-github-login-${item.id}`">@{{ githubLogin(item) }}</span>
+                            <h4 class="m-0 text-[13px] font-semibold leading-5 text-txt" :title="itemLabel(item)" data-testid="installation-credential-alias">{{ itemLabel(item) }}</h4>
+                            <span v-if="githubLogin(item)" class="credential-tag" :data-testid="`installation-credential-github-login-${item.id}`">@{{ githubLogin(item) }}</span>
                             <span v-if="signedInWithGitHub(item)" class="credential-tag">{{ t('pages.installation.credentials.githubDevice.authMethodTag') }}</span>
-                            <span v-if="item.codexLogin?.email" class="credential-tag" :data-testid="`workspace-credential-codex-email-${item.id}`">{{ item.codexLogin.email }}</span>
+                            <span v-if="item.codexLogin?.email" class="credential-tag" :data-testid="`installation-credential-codex-email-${item.id}`">{{ item.codexLogin.email }}</span>
                             <span v-if="signedInWithCodexDevice(item)" class="credential-tag">{{ t('pages.installation.credentials.codexDevice.authMethodTag') }}</span>
                           </div>
-                          <p v-if="itemLabel(item) !== typeLabel(item)" class="m-0 mt-0.5 text-[11px] text-txt3" data-testid="workspace-credential-kind">{{ typeLabel(item) }}</p>
-                          <p v-if="kindOfItem(item)?.type === 'git'" class="m-0 mt-0.5 truncate font-mono text-[11px] text-txt3" :data-testid="`workspace-credential-host-label-${item.id}`">{{ displayHost(item) }}</p>
-                          <p v-if="isCodexLogin(item) && item.codexLogin" class="m-0 mt-0.5 text-[11px]" :class="codexStatusClass(item)" :data-testid="`workspace-credential-codex-status-${item.id}`">{{ t(`pages.installation.credentials.codexDevice.status.${item.codexLogin.status}`) }}<template v-if="item.codexLogin.lastRefresh"> · {{ t('pages.installation.credentials.codexDevice.lastRefresh', { time: fmtTime(item.codexLogin.lastRefresh) }) }}</template></p>
-                          <p v-if="hasKnownHosts(item)" class="m-0 mt-0.5 text-[11px]" :class="item.knownHosts ? 'text-ok' : 'text-txt3'" :data-testid="`workspace-credential-known-hosts-label-${item.id}`">{{ t(item.knownHosts ? 'pages.installation.credentials.knownHostsConfigured' : 'pages.installation.credentials.knownHostsNotConfigured') }}</p>
+                          <p v-if="itemLabel(item) !== typeLabel(item)" class="m-0 mt-0.5 text-[11px] text-txt3" data-testid="installation-credential-kind">{{ typeLabel(item) }}</p>
+                          <p v-if="kindOfItem(item)?.type === 'git'" class="m-0 mt-0.5 truncate font-mono text-[11px] text-txt3" :data-testid="`installation-credential-host-label-${item.id}`">{{ displayHost(item) }}</p>
+                          <p v-if="isCodexLogin(item) && item.codexLogin" class="m-0 mt-0.5 text-[11px]" :class="codexStatusClass(item)" :data-testid="`installation-credential-codex-status-${item.id}`">{{ t(`pages.installation.credentials.codexDevice.status.${item.codexLogin.status}`) }}<template v-if="item.codexLogin.lastRefresh"> · {{ t('pages.installation.credentials.codexDevice.lastRefresh', { time: fmtTime(item.codexLogin.lastRefresh) }) }}</template></p>
+                          <p v-if="hasKnownHosts(item)" class="m-0 mt-0.5 text-[11px]" :class="item.knownHosts ? 'text-ok' : 'text-txt3'" :data-testid="`installation-credential-known-hosts-label-${item.id}`">{{ t(item.knownHosts ? 'pages.installation.credentials.knownHostsConfigured' : 'pages.installation.credentials.knownHostsNotConfigured') }}</p>
                         </div>
                       </div>
                       <div class="credential-row-value">
                         <p
                           v-if="item.configured && item.masked"
                           class="m-0 truncate font-mono text-[12px] tracking-wide text-txt2"
-                          data-testid="workspace-credential-masked"
+                          data-testid="installation-credential-masked"
                         >{{ item.masked }}</p>
                         <p v-else class="m-0 text-[12px] text-txt3">{{ t(item.configured ? 'pages.installation.credentials.configured' : 'pages.installation.credentials.noValue') }}</p>
                         <p v-if="item.updatedAt && editing[item.id]" class="credential-updated mb-0 mt-1 text-[10px] leading-4 text-txt3">
@@ -972,11 +972,11 @@ watch(showCreate, (open) => {
                         </p>
                         <div v-if="isModelCredential(item) && editing[item.id]" class="mt-1"><button v-if="!servicesFor(item).length" type="button" class="credential-service-link" :data-testid="`model-credential-configure-service-${item.id}`" @click="configureService(item.id)">{{ routingCopy.configureConnectionNow }}</button><div v-for="service in servicesFor(item)" :key="service.id" class="min-w-0" :data-testid="`model-credential-service-${service.id}`"><button type="button" class="credential-service-link" :title="`${routingCopy.editService} · ${service.name}`" :data-testid="`model-credential-edit-service-${service.id}`" @click="editService(item.id, service.id)"><span class="truncate">{{ service.baseUrl || service.name }}</span><Icon name="edit" :size="11" class="shrink-0" /></button></div></div>
                       </div>
-                      <div class="credential-row-controls" data-testid="workspace-credential-actions">
+                      <div class="credential-row-controls" data-testid="installation-credential-actions">
                         <span
                           class="credential-status"
                           :class="item.configured ? 'text-ok' : 'text-txt3'"
-                          data-testid="workspace-credential-status"
+                          data-testid="installation-credential-status"
                         >
                           <span class="credential-status-dot" :class="item.configured ? 'bg-ok' : 'bg-txt3/40'" aria-hidden="true" />
                           <span class="sr-only">{{ configuredText(item) }}</span>
@@ -987,7 +987,7 @@ watch(showCreate, (open) => {
                               v-if="canRelogin(item)"
                               size="sm"
                               variant="outline"
-                              :data-testid="`workspace-credential-relogin-${item.id}`"
+                              :data-testid="`installation-credential-relogin-${item.id}`"
                               :aria-label="t(isCodexLogin(item) ? 'pages.installation.credentials.codexDevice.reloginLabel' : 'pages.installation.credentials.githubDevice.reloginLabel')"
                               :title="t(isCodexLogin(item) ? 'pages.installation.credentials.codexDevice.reloginLabel' : 'pages.installation.credentials.githubDevice.reloginLabel')"
                               @click="openRelogin(item)"
@@ -996,7 +996,7 @@ watch(showCreate, (open) => {
                               v-if="item.configured"
                               size="sm"
                               variant="outline"
-                              :data-testid="`workspace-credential-edit-${item.id}`"
+                              :data-testid="`installation-credential-edit-${item.id}`"
                               :aria-label="t('pages.installation.credentials.edit')"
                               :title="t('pages.installation.credentials.edit')"
                               @click="startEdit(item)"
@@ -1005,7 +1005,7 @@ watch(showCreate, (open) => {
                               v-else
                               size="sm"
                               variant="outline"
-                              :data-testid="`workspace-credential-fill-${item.id}`"
+                              :data-testid="`installation-credential-fill-${item.id}`"
                               @click="startEdit(item)"
                             >{{ t('pages.installation.credentials.fillIn') }}</AppButton>
                           </template>
@@ -1016,7 +1016,7 @@ watch(showCreate, (open) => {
                             class="credential-delete"
                             :disabled="!!removing[item.id]"
                             :loading="!!removing[item.id]"
-                            :data-testid="`workspace-credential-delete-${item.id}`"
+                            :data-testid="`installation-credential-delete-${item.id}`"
                             :aria-label="t('pages.installation.credentials.delete')"
                             :title="t('pages.installation.credentials.delete')"
                             @click="removeCredentialRow(item)"
@@ -1027,11 +1027,11 @@ watch(showCreate, (open) => {
                     <div
                       v-if="editing[item.id]"
                       class="credential-editor mt-3 flex min-w-0 flex-col gap-3 border-t border-line/70 pt-3"
-                      :data-testid="`workspace-credential-editor-${item.id}`"
+                      :data-testid="`installation-credential-editor-${item.id}`"
                     >
                       <label v-if="hasGitHost(item)" class="block">
                         <span class="label">Host</span>
-                        <input v-model="hostDrafts[item.id]" class="input w-full font-mono" :data-testid="`workspace-credential-host-${item.id}`" :aria-invalid="!normalizeGitCredentialHost(hostDrafts[item.id] || '')" spellcheck="false" :placeholder="defaultGitCredentialHost(item.provider || '')" />
+                        <input v-model="hostDrafts[item.id]" class="input w-full font-mono" :data-testid="`installation-credential-host-${item.id}`" :aria-invalid="!normalizeGitCredentialHost(hostDrafts[item.id] || '')" spellcheck="false" :placeholder="defaultGitCredentialHost(item.provider || '')" />
                         <p v-if="!normalizeGitCredentialHost(hostDrafts[item.id] || '')" class="mb-0 mt-1 text-xs text-err">{{ t('pages.installation.credentials.invalidHost') }}</p>
                       </label>
                       <label class="sr-only" :for="`credential-value-${item.id}`">{{ t('pages.installation.credentials.value') }} · {{ itemLabel(item) }}</label>
@@ -1042,7 +1042,7 @@ watch(showCreate, (open) => {
                         :rows="isCodexLogin(item) ? 8 : 3"
                         class="min-h-[80px] w-full min-w-0 resize-y rounded-lg border border-line bg-base px-3 py-2 font-mono text-[12px] text-txt outline-none transition placeholder:text-txt3 focus:border-accent focus:ring-2 focus:ring-accent/15"
                         :placeholder="item.configured ? t('pages.installation.credentials.replacePlaceholder') : t('pages.installation.credentials.valuePlaceholder')"
-                        :data-testid="`workspace-credential-input-${item.id}`"
+                        :data-testid="`installation-credential-input-${item.id}`"
                         autocomplete="off"
                         style="-webkit-text-security: disc;"
                       />
@@ -1053,7 +1053,7 @@ watch(showCreate, (open) => {
                         type="password"
                         class="w-full min-w-0 rounded-lg border border-line bg-base px-3 py-2 font-mono text-[12px] text-txt outline-none transition placeholder:text-txt3 focus:border-accent focus:ring-2 focus:ring-accent/15"
                         :placeholder="item.configured ? t('pages.installation.credentials.replacePlaceholder') : t('pages.installation.credentials.valuePlaceholder')"
-                        :data-testid="`workspace-credential-input-${item.id}`"
+                        :data-testid="`installation-credential-input-${item.id}`"
                         autocomplete="new-password"
                       />
                       <label v-if="hasKnownHosts(item)" class="block">
@@ -1063,17 +1063,17 @@ watch(showCreate, (open) => {
                           rows="3"
                           class="min-h-[80px] w-full min-w-0 resize-y rounded-lg border border-line bg-base px-3 py-2 font-mono text-[12px] text-txt outline-none transition placeholder:text-txt3 focus:border-accent focus:ring-2 focus:ring-accent/15"
                           placeholder="github.com ssh-ed25519 AAAA…"
-                          :data-testid="`workspace-credential-known-hosts-${item.id}`"
+                          :data-testid="`installation-credential-known-hosts-${item.id}`"
                           autocomplete="off"
                           spellcheck="false"
                         />
                         <p class="mb-0 mt-1 text-xs leading-5 text-txt3">{{ t('pages.installation.credentials.knownHostsHint') }}</p>
                       </label>
                       <div class="flex flex-wrap justify-end gap-2">
-                        <AppButton size="sm" variant="ghost" :disabled="!!saving[item.id]" :data-testid="`workspace-credential-cancel-${item.id}`" @click="cancelEdit(item)">
+                        <AppButton size="sm" variant="ghost" :disabled="!!saving[item.id]" :data-testid="`installation-credential-cancel-${item.id}`" @click="cancelEdit(item)">
                           {{ t('common.buttons.cancel') }}
                         </AppButton>
-                        <AppButton size="sm" variant="primary" :disabled="!canSave(item) || !!saving[item.id]" :loading="!!saving[item.id]" :data-testid="`workspace-credential-save-${item.id}`" @click="save(item)">
+                        <AppButton size="sm" variant="primary" :disabled="!canSave(item) || !!saving[item.id]" :loading="!!saving[item.id]" :data-testid="`installation-credential-save-${item.id}`" @click="save(item)">
                           {{ t('pages.installation.credentials.save') }}
                         </AppButton>
                       </div>
@@ -1115,7 +1115,7 @@ watch(showCreate, (open) => {
       </ol>
       <div
         class="credential-step-shell"
-        data-testid="workspace-credential-create-form"
+        data-testid="installation-credential-create-form"
         :data-credential-step="createStep"
         :data-step-motion="stepMotion"
         :data-step-locked="stepLock ? 'true' : 'false'"
@@ -1153,14 +1153,14 @@ watch(showCreate, (open) => {
               <input
                 v-model="createAlias"
                 class="input w-full"
-                data-testid="workspace-credential-create-alias"
+                data-testid="installation-credential-create-alias"
                 autofocus
                 autocomplete="off"
                 :disabled="!!savedCredential || anyDeviceLocked"
                 :placeholder="t('pages.installation.credentials.aliasPlaceholder')"
                 @input="aliasError = ''"
               />
-              <p v-if="aliasError" class="mb-0 mt-1 text-[12px] text-err" data-testid="workspace-credential-alias-error">{{ aliasError }}</p>
+              <p v-if="aliasError" class="mb-0 mt-1 text-[12px] text-err" data-testid="installation-credential-alias-error">{{ aliasError }}</p>
             </label>
             <GitHostField v-if="createHasHost && selectedKind" v-model="createHost" :provider="selectedKind.provider" :disabled="deviceLoginLocked" @reset="resetCreateHost" />
             <div v-if="deviceLoginOffered || codexDeviceOffered">
@@ -1209,7 +1209,7 @@ watch(showCreate, (open) => {
             <label v-if="!anyDeviceActive" class="block">
               <span class="label flex items-center justify-between gap-2">
                 <span>{{ createSecretLabel }}</span>
-                <button type="button" class="text-[11px] font-medium text-accent-2" data-testid="workspace-credential-secret-toggle" @click="revealSecret = !revealSecret">
+                <button type="button" class="text-[11px] font-medium text-accent-2" data-testid="installation-credential-secret-toggle" @click="revealSecret = !revealSecret">
                   {{ revealSecret ? t('pages.installation.credentials.hideSecret') : t('pages.installation.credentials.showSecret') }}
                 </button>
               </span>
@@ -1220,7 +1220,7 @@ watch(showCreate, (open) => {
                 :disabled="!!savedCredential"
                 rows="6"
                 class="input min-h-[120px] w-full resize-y font-mono"
-                data-testid="workspace-credential-create-value"
+                data-testid="installation-credential-create-value"
                 autocomplete="off"
                 :placeholder="t('pages.installation.credentials.valuePlaceholder')"
                 :class="revealSecret ? undefined : 'credential-secret-mask'"
@@ -1232,7 +1232,7 @@ watch(showCreate, (open) => {
                 :disabled="!!savedCredential"
                 :type="revealSecret ? 'text' : 'password'"
                 class="input w-full font-mono"
-                data-testid="workspace-credential-create-value"
+                data-testid="installation-credential-create-value"
                 autocomplete="new-password"
                 :placeholder="t('pages.installation.credentials.valuePlaceholder')"
               />
@@ -1244,15 +1244,15 @@ watch(showCreate, (open) => {
                 :disabled="!!savedCredential"
                 rows="4"
                 class="input min-h-[120px] w-full resize-y font-mono"
-                data-testid="workspace-credential-create-known-hosts"
+                data-testid="installation-credential-create-known-hosts"
                 autocomplete="off"
                 spellcheck="false"
                 placeholder="github.com ssh-ed25519 AAAA…"
               />
               <p class="mb-0 mt-1 text-xs leading-5 text-txt3">{{ t('pages.installation.credentials.knownHostsHint') }}</p>
             </label>
-            <p v-if="selectedKind?.id === 'codex' && !anyDeviceActive" class="m-0 text-xs leading-5 text-txt3" data-testid="workspace-credential-codex-paste-hint">{{ t('pages.installation.credentials.codexDevice.pasteHint') }}</p>
-            <p v-if="selectedKind?.id === 'opencode'" class="m-0 text-xs leading-5 text-txt3" data-testid="workspace-credential-opencode-family">{{ t('pages.installation.credentials.opencodeFamilyHint') }}</p>
+            <p v-if="selectedKind?.id === 'codex' && !anyDeviceActive" class="m-0 text-xs leading-5 text-txt3" data-testid="installation-credential-codex-paste-hint">{{ t('pages.installation.credentials.codexDevice.pasteHint') }}</p>
+            <p v-if="selectedKind?.id === 'opencode'" class="m-0 text-xs leading-5 text-txt3" data-testid="installation-credential-opencode-family">{{ t('pages.installation.credentials.opencodeFamilyHint') }}</p>
             <template v-if="createKind === 'model_api'">
               <label v-if="!modelCredentialBackend" :for="`${addMenuId}-connection`" class="flex items-center gap-2 text-xs font-medium text-txt2"><AppSwitch :id="`${addMenuId}-connection`" v-model="createConnectionAfter" :disabled="creating" :aria-label="routingCopy.configureConnectionNow" data-testid="model-credential-create-connection" />{{ routingCopy.configureConnectionNow }}</label>
               <div v-if="createConnectionAfter" class="space-y-3">
@@ -1266,7 +1266,7 @@ watch(showCreate, (open) => {
               <p v-else class="m-0 text-xs leading-5 text-txt3">{{ routingCopy.keyOnlyHint }}</p>
             </template>
           </div>
-          <div v-else key="review" ref="stepPane" class="credential-step-pane space-y-4"><dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-3 rounded-xl border border-line p-4 text-xs"><dt class="text-txt3">{{ routingCopy.credentials }}</dt><dd class="m-0 text-txt">{{ createKind === 'model_api' ? routingCopy.modelKeys : selectedKind ? t(`pages.installation.credentials.kinds.${selectedKind.id}`) : '' }}</dd><dt class="text-txt3">{{ routingCopy.name }}</dt><dd class="m-0 break-words text-txt">{{ createAlias }}</dd><template v-if="createKind === 'model_api'"><dt class="text-txt3">{{ routingCopy.issuer }}</dt><dd class="m-0 break-words text-txt">{{ providerLabel }} · {{ effectiveIssuer }}</dd><template v-if="inlineConnection"><dt class="text-txt3">{{ routingCopy.connectionName }}</dt><dd class="m-0 break-words text-txt">{{ connectionName }}</dd><dt class="text-txt3">API Base URL</dt><dd class="m-0 break-all font-mono text-txt">{{ connectionForm.baseUrl }}</dd><dt class="text-txt3">{{ routingCopy.protocol }}</dt><dd class="m-0 break-all text-txt">{{ connectionForm.protocol }} · {{ connectionForm.scheme }}</dd></template></template><template v-if="createHasHost"><dt class="text-txt3">Host</dt><dd class="m-0 break-all font-mono text-txt" data-testid="workspace-credential-review-host">{{ createHost }}</dd></template><dt class="text-txt3">{{ createSecretLabel }}</dt><dd class="m-0 font-mono text-txt">••••••••</dd><template v-if="createHasKnownHosts"><dt class="text-txt3">{{ t('pages.installation.credentials.secretKnownHosts') }}</dt><dd class="m-0 text-txt" data-testid="workspace-credential-review-known-hosts">{{ createKnownHostsLines ? t('pages.installation.credentials.knownHostsLines', createKnownHostsLines) : t('pages.installation.credentials.knownHostsEmpty') }}</dd></template></dl></div>
+          <div v-else key="review" ref="stepPane" class="credential-step-pane space-y-4"><dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-3 rounded-xl border border-line p-4 text-xs"><dt class="text-txt3">{{ routingCopy.credentials }}</dt><dd class="m-0 text-txt">{{ createKind === 'model_api' ? routingCopy.modelKeys : selectedKind ? t(`pages.installation.credentials.kinds.${selectedKind.id}`) : '' }}</dd><dt class="text-txt3">{{ routingCopy.name }}</dt><dd class="m-0 break-words text-txt">{{ createAlias }}</dd><template v-if="createKind === 'model_api'"><dt class="text-txt3">{{ routingCopy.issuer }}</dt><dd class="m-0 break-words text-txt">{{ providerLabel }} · {{ effectiveIssuer }}</dd><template v-if="inlineConnection"><dt class="text-txt3">{{ routingCopy.connectionName }}</dt><dd class="m-0 break-words text-txt">{{ connectionName }}</dd><dt class="text-txt3">API Base URL</dt><dd class="m-0 break-all font-mono text-txt">{{ connectionForm.baseUrl }}</dd><dt class="text-txt3">{{ routingCopy.protocol }}</dt><dd class="m-0 break-all text-txt">{{ connectionForm.protocol }} · {{ connectionForm.scheme }}</dd></template></template><template v-if="createHasHost"><dt class="text-txt3">Host</dt><dd class="m-0 break-all font-mono text-txt" data-testid="installation-credential-review-host">{{ createHost }}</dd></template><dt class="text-txt3">{{ createSecretLabel }}</dt><dd class="m-0 font-mono text-txt">••••••••</dd><template v-if="createHasKnownHosts"><dt class="text-txt3">{{ t('pages.installation.credentials.secretKnownHosts') }}</dt><dd class="m-0 text-txt" data-testid="installation-credential-review-known-hosts">{{ createKnownHostsLines ? t('pages.installation.credentials.knownHostsLines', createKnownHostsLines) : t('pages.installation.credentials.knownHostsEmpty') }}</dd></template></dl></div>
         </Transition>
         <p v-if="createError" role="alert" class="mb-0 mt-4 text-xs leading-5 text-err" :data-testid="savedCredential ? 'model-credential-partial-error' : 'credential-create-error'"><template v-if="savedCredential">{{ routingCopy.keySavedConnectionFailed }}<br /></template>{{ createError }}</p>
       </div>
@@ -1276,7 +1276,7 @@ watch(showCreate, (open) => {
           v-if="createStep === 1"
           variant="primary"
           :disabled="stepLock || !createKind"
-          data-testid="workspace-credential-create-next"
+          data-testid="installation-credential-create-next"
           @click="goNext"
         >
           {{ t('pages.installation.credentials.next') }}
@@ -1285,7 +1285,7 @@ watch(showCreate, (open) => {
           v-if="createStep > 1"
           variant="ghost"
           :disabled="creating || stepLock || (!!savedCredential && createStep === 2) || (createStep === 2 && anyDeviceLocked)"
-          data-testid="workspace-credential-create-back"
+          data-testid="installation-credential-create-back"
           @click="goBack"
         >
           {{ t('pages.installation.credentials.back') }}
@@ -1294,13 +1294,13 @@ watch(showCreate, (open) => {
         <AppButton v-if="createStep === 2 && deviceLoginActive && deviceLoginState === 'authorized'" variant="primary" data-testid="github-device-done" @click="closeCreate">{{ t('pages.installation.credentials.githubDevice.done') }}</AppButton>
         <AppButton v-if="createStep === 2 && codexDeviceLocked && codexDeviceState !== 'success'" variant="ghost" data-testid="codex-device-cancel" @click="closeCreate">{{ t('common.buttons.cancel') }}</AppButton>
         <AppButton v-if="createStep === 2 && codexDeviceActive && codexDeviceState === 'success'" variant="primary" data-testid="codex-device-done" @click="closeCreate">{{ t('pages.installation.credentials.githubDevice.done') }}</AppButton>
-        <AppButton v-if="createStep === 2 && !anyDeviceActive" variant="primary" :disabled="creating || stepLock || !createAlias.trim() || !secretReady || !connectionReady || !createHostValid" data-testid="workspace-credential-review-next" @click="goNext">{{ routingCopy.next }}</AppButton>
+        <AppButton v-if="createStep === 2 && !anyDeviceActive" variant="primary" :disabled="creating || stepLock || !createAlias.trim() || !secretReady || !connectionReady || !createHostValid" data-testid="installation-credential-review-next" @click="goNext">{{ routingCopy.next }}</AppButton>
         <AppButton
           v-if="createStep === 3"
           variant="primary"
           :disabled="creating || stepLock || !createAlias.trim() || !secretReady || !connectionReady || !createHostValid"
           :loading="creating"
-          data-testid="workspace-credential-create-submit"
+          data-testid="installation-credential-create-submit"
           @click="create"
         >
           {{ savedCredential && inlineConnection ? routingCopy.retryConnection : t('pages.installation.credentials.create') }}
@@ -1338,7 +1338,7 @@ watch(showCreate, (open) => {
         @authorized="reloginAuthorized"
       />
       <template #footer>
-        <AppButton :variant="reloginDone ? 'primary' : 'ghost'" data-testid="workspace-credential-relogin-close" @click="closeRelogin">{{ reloginDone ? t('pages.installation.credentials.githubDevice.done') : t('common.buttons.cancel') }}</AppButton>
+        <AppButton :variant="reloginDone ? 'primary' : 'ghost'" data-testid="installation-credential-relogin-close" @click="closeRelogin">{{ reloginDone ? t('pages.installation.credentials.githubDevice.done') : t('common.buttons.cancel') }}</AppButton>
       </template>
     </CredentialEditorSurface>
   </div>

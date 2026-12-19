@@ -10,7 +10,6 @@ import (
 	"github.com/cocofhu/grasp/internal/models"
 	referenceapi "github.com/cocofhu/grasp/internal/reference/api"
 	"github.com/cocofhu/grasp/internal/reporting"
-	repositoryapi "github.com/cocofhu/grasp/internal/repositories/api"
 )
 
 // Conversation exposes session commands and views needed by the HTTP transport.
@@ -26,12 +25,11 @@ type Conversation interface {
 
 // Conversations manages owned Conversations and their metadata.
 type Conversations interface {
-	ActiveRepositorySessionCount(id string) int
+	ActiveRepositorySessionCount(ctx context.Context, id string) (int, error)
 	Create(ctx context.Context, user string, in session.ConversationCreateInput) (*session.ConversationView, error)
 	Delete(ctx context.Context, id string, user string) error
 	Get(ctx context.Context, id string, user string) (*session.ConversationView, error)
 	List(ctx context.Context, user string, status string) ([]session.ConversationView, error)
-	Repositories() repositoryapi.Repositories
 	RenameSession(id string, user string, title string) (conversationapi.SessionRecord, error)
 	SessionRecord(id string, user string) (conversationapi.SessionRecord, error)
 }

@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { routeApi } from './helpers/apiRoute'
-import { installWorkspaceApiDefaults } from './helpers/workspaceApiDefaults'
+import { mockInstallationApi } from './helpers/installationApiDefaults'
 
 test('creates the first administrator, manages accounts and signs in again', async ({ page }) => {
   const owner = { username: 'owner', is_admin: true, disabled: false }
@@ -8,7 +8,7 @@ test('creates the first administrator, manages accounts and signs in again', asy
   const accounts = [owner]
   let initialized = false
   let signedIn = false
-  await installWorkspaceApiDefaults(page)
+  await mockInstallationApi(page)
   await page.addInitScript(() => localStorage.setItem('grasp-locale', 'en'))
   await routeApi(page, '**/api/auth/me', async (route) => {
     if (!signedIn) await route.fulfill({ status: 401, json: { code: 'authentication_required', message: 'unauthorized' } })

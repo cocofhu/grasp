@@ -6,9 +6,9 @@ Agents and models.
 
 ## Responsibilities
 
-Modelconfig manages workspace model connections, model configurations, binding resolution, and upstream discovery.
+Modelconfig manages installation model connections, model configurations, binding resolution, and upstream discovery.
 
-[`httpapi`](httpapi/routes.go) serves connection and configuration metadata, connection model discovery, and tool capabilities within the workspace session group. It uses the modelconfig API contracts for request and response data and shares the API error writers with the workspace routes.
+[`httpapi`](httpapi/routes.go) serves connection and configuration metadata, connection model discovery, and tool capabilities within the authenticated route group. It uses the modelconfig API contracts for request and response data and shares the API error writers with the workspace routes.
 
 ## Owned tables
 

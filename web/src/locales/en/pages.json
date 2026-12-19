@@ -759,7 +759,7 @@
         "busy": "In chat",
         "creating": "Creating",
         "instances": "instances",
-        "totalHint": "Current workspace",
+        "totalHint": "Entire installation",
         "runningHint": "Resources in use",
         "busyHint": "Agent is working",
         "creatingHint": "Preparing resources"
@@ -1049,8 +1049,8 @@
       "mobile": {
         "back": "Back",
         "switch": "Switch",
-        "switchTitle": "Switch agent / workspace",
-        "switchAria": "Open workspace agent list",
+        "switchTitle": "Switch agent",
+        "switchAria": "Open the agent list",
         "sheetTitle": "Workspace agents",
         "desktopOnlyTitle": "Use on desktop",
         "desktopOnlyDesc": "\"{tab}\" needs a multi-pane workspace. Mobile only shows this guide and does not provide an editing UI.",
@@ -1104,7 +1104,7 @@
         "bundleExportSuccess": "Downloaded {name}.zip",
         "bundleImportSuccess": "Workspace agents imported",
         "bundleSecrets": {
-          "title": "Exporting a workspace takes secrets with it",
+          "title": "Exporting all agents includes secrets",
           "body": "The package includes environment variables/secrets. After download it leaves this environment; only share with trusted recipients.",
           "confirm": "Confirm and download"
         },
@@ -1186,7 +1186,7 @@
           "meta": "Written to every engineer on creation."
         },
         "review": {
-          "meta": "Create four engineers from the reference roster in this workspace.",
+          "meta": "Create four engineers from the reference roster for this installation.",
           "team": "Team",
           "none": "None",
           "roster": "Roster: 4 engineers",
@@ -1198,7 +1198,7 @@
         },
         "progress": {
           "title": "Team setup · {name}",
-          "sub": "Auto-provision: workspace / engineer agents",
+          "sub": "Set up the installation and engineer agents",
           "starting": "starting…",
           "running": "running",
           "ready": "team ready · {n} agents",
@@ -2335,7 +2335,7 @@
     },
     "settingsOverview": {
       "desc": {
-        "audit": "Review tool calls and MCP access made by Agents in this workspace."
+        "audit": "Review tool calls and MCP access across the installation."
       },
       "stats": {
         "credentialsTotal": "Credentials",

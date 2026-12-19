@@ -1702,7 +1702,7 @@ describe('AgentStudio sidebar actions', () => {
     await flushPromises()
     await wrapper.get('[data-test="header-export"]').trigger('click')
     await flushPromises()
-    expect(wrapper.text()).toContain('导出工作区将带走密钥')
+    expect(wrapper.text()).toContain('导出全部 Agent 会包含密钥')
     expect(mocks.exportInstallationAgents).not.toHaveBeenCalled()
     await wrapper.findAll('button').find((b) => b.text() === '确认并下载')!.trigger('click')
     await flushPromises()
