@@ -70,6 +70,11 @@ test('the first project is opt-in and opens an empty, usable composer', async ({
   await expect(sidebar.getByTestId('project-group')).toHaveCount(0)
   await expect(sidebar.getByTestId('space-toggle-root')).toHaveText('Shop')
   await expect(sidebar.getByTestId('space-toggle-root').locator('[data-icon=project]')).toBeVisible()
+  const heading = sidebar.locator('.project-heading')
+  await expect(heading.getByRole('link')).toHaveCount(0)
+  await expect(heading.getByRole('button')).toHaveAttribute('data-testid', 'new-project-action')
+  await heading.getByRole('button').click()
+  await expect(page.getByTestId('workspace-name')).toBeEditable()
 })
 
 test('New chat offers project creation when the account has no projects', async ({ page }) => {

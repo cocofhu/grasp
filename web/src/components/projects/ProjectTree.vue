@@ -61,15 +61,6 @@ onBeforeUnmount(() => {
   <div>
     <header class="project-heading">
       <h2 class="text-xs font-semibold text-txt3">{{ t('projects.title') }}</h2>
-      <RouterLink
-        to="/settings/repositories"
-        class="project-action"
-        :aria-label="t('projects.manage')"
-        :title="t('projects.manage')"
-        @click="$emit('navigate')"
-      >
-        <Icon name="settings" :size="16" />
-      </RouterLink>
       <button
         type="button"
         class="project-action"
@@ -130,11 +121,10 @@ onBeforeUnmount(() => {
 .project-heading {
   display: flex;
   align-items: center;
-  gap: 3px;
+  justify-content: space-between;
   margin: 0 4px 3px;
   padding-left: 6px;
 }
-.project-heading h2 { margin-right: auto; }
 .project-action {
   display: grid;
   place-items: center;
@@ -145,8 +135,8 @@ onBeforeUnmount(() => {
 }
 .project-action:hover,
 .project-action:focus-visible {
-  color: rgb(var(--c-accent-2));
-  background: rgb(var(--c-accent) / .08);
+  color: rgb(var(--c-txt));
+  background: rgb(var(--c-txt) / .075);
 }
 @media (pointer: coarse) {
   .project-action { width: 36px; height: 36px; }
