@@ -201,7 +201,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onPointerDown,
           </ComposerReferenceChips>
         </template>
         <template #toolbar-start>
-          <div class="flex min-w-0 flex-1 items-center gap-2">
+          <div class="composer-tools flex min-w-0 flex-1 items-center gap-2">
             <div ref="plus" class="relative shrink-0">
               <button
                 type="button"
@@ -220,6 +220,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onPointerDown,
             </div>
             <slot name="model" />
           </div>
+          <slot name="context" />
         </template>
         <template #toolbar-end>
           <ComposerPrimaryAction

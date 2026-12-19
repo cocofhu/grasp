@@ -3,12 +3,11 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import HomeYumeCharacter from '@/components/dashboard/HomeYumeCharacter.vue'
-import FolderMark from '@/components/folders/FolderMark.vue'
+import HomeFolderPicker from '@/components/dashboard/HomeFolderPicker.vue'
 import Icon from '@/components/ui/Icon.vue'
 import ChatImagePreviewModal from '@/components/ui/ChatImagePreviewModal.vue'
 import ChatComposer from '@/components/chat/ChatComposer.vue'
 import ComposerPrimaryAction from '@/components/run/ComposerPrimaryAction.vue'
-import SoloPickerShell from '@/components/solo/SoloPickerShell.vue'
 import SoloAgentSelect from '@/components/solo/SoloAgentSelect.vue'
 import SoloModelSelect from '@/components/solo/SoloModelSelect.vue'
 import SoloStatusDot from '@/components/solo/SoloStatusDot.vue'
@@ -98,7 +97,7 @@ onBeforeUnmount(() => {
         <HomeYumeCharacter :attentive="attentive" :typing-tick="typingTick" :cheer-tick="cheerTick" />
         <h1>{{ homeSubtitle || t('pages.dashboard.heroSubtitle') }}</h1>
       </div>
-      <div class="relative" @focusin="attentive = true" @focusout="attentive = false" @input="typingTick++">
+      <div class="home-composer relative" @focusin="attentive = true" @focusout="attentive = false" @input="typingTick++">
         <ChatComposer
           :draft="draft"
           :picks="[]"
@@ -127,6 +126,9 @@ onBeforeUnmount(() => {
               :disabled="creating"
             />
           </template>
+          <template #context>
+            <HomeFolderPicker :disabled="creating" :counts="counts" />
+          </template>
           <template #actions>
             <ComposerPrimaryAction
               kind="send"
@@ -139,40 +141,7 @@ onBeforeUnmount(() => {
           </template>
         </ChatComposer>
       </div>
-      <div class="mt-2 flex items-center justify-between">
-        <SoloPickerShell
-          test-id="home-folder"
-          :label="home?.personal ? t('folders.personal') : home?.name || t('folders.pick')"
-          :disabled="creating"
-          :search-placeholder="t('folders.pick')"
-          flat
-        >
-          <template #trigger><FolderMark v-if="home" :folder="home" :size="19" /></template>
-          <template #default="{ close, query }">
-            <button
-              v-for="folder in folders.filter((f) =>
-                (f.personal ? t('folders.personal') : f.name).toLowerCase().includes(query),
-              )"
-              :key="folder.id"
-              class="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-sm hover:bg-elevated"
-              role="option"
-              data-picker-opt
-              :aria-selected="home?.id === folder.id"
-              @click="selection = folder.id; close()"
-            >
-              <FolderMark :folder="folder" :size="19" />{{ folder.personal ? t('folders.personal') : folder.name }}
-              <Icon v-if="home?.id === folder.id" name="check" :size="14" class="ml-auto text-accent" />
-            </button>
-          </template>
-          <template #footer="{ close }">
-            <button
-              class="flex w-full items-center gap-2 rounded-lg p-2 text-sm hover:bg-elevated"
-              @click="close(false); manager = { kind: 'folder' }"
-            >
-              <Icon name="plus" :size="14" />{{ t('folders.newFolder') }}
-            </button>
-          </template>
-        </SoloPickerShell>
+      <div v-if="(!loading && !agents.length) || (space && !space.ready)" class="mt-2 flex items-center justify-between">
         <RouterLink v-if="!loading && !agents.length" to="/agents" class="text-xs text-accent-2">{{
           t('nav.agents')
         }}</RouterLink>
@@ -222,7 +191,7 @@ onBeforeUnmount(() => {
             @click="selection = folder.id"
           >
             <span class="flex min-w-0 items-center gap-2">
-              <FolderMark :folder="folder" :size="22" />
+              <Icon name="folder" :size="18" class="shrink-0" :class="folder.id === home?.id ? 'text-accent-2' : 'text-txt2'" />
               <b class="truncate">{{ folder.personal ? t('folders.personal') : folder.name }}</b>
               <Icon v-if="folder.id === home?.id" name="check" :size="14" class="ml-auto shrink-0 text-accent" />
             </span>
@@ -255,6 +224,29 @@ onBeforeUnmount(() => {
   width: min(100% - 48px, 768px);
   margin: 0 auto;
   padding: clamp(8px, calc(19vh - 140px), 90px) 0 42px;
+}
+.home-composer {
+  container: home-composer / inline-size;
+}
+@container home-composer (max-width: 520px) {
+  .home-composer :deep(.composer-tools) {
+    flex-basis: 100%;
+    gap: 5px;
+  }
+  .home-composer :deep(.composer-tools .solo-picker__trigger) {
+    gap: 4px;
+    padding-inline: 6px;
+    min-height: 38px;
+  }
+}
+@container home-composer (max-width: 310px) {
+  .home-composer :deep(.composer-tools .solo-agent-avatar),
+  .home-composer :deep(.composer-tools .vendor-mark) {
+    display: none;
+  }
+  .home-composer :deep(.composer-tools .solo-picker__trigger) {
+    padding-inline: 4px;
+  }
 }
 .mascot {
   display: flex;

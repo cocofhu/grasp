@@ -12,6 +12,36 @@ async function openSidebar(page: Page) {
   return page.getByTestId('mobile-nav-drawer')
 }
 
+test('the home folder stays beside Send and keeps drafts separate even with a long name', async ({ page }) => {
+  await installWorkspaceApiDefaults(page)
+  const personal = { ...root, id: 'home', folderId: 'personal' }
+  const name = 'Shop · checkout and payment integration for the mobile storefront'
+  const folders = [
+    { id: 'personal', name: '', personal: true, defaultSpaceId: personal.id, spaces: [personal] },
+    { ...shop, name },
+  ]
+  await routeApi(page, '**/api/folders', (route) => route.fulfill({ json: { folders } }))
+  await page.goto('/workspace-config.html?view=/dashboard')
+  const input = page.getByTestId('home-input')
+  const toolbar = page.getByTestId('composer-shell-toolbar')
+  const picker = toolbar.getByTestId('home-folder-trigger')
+  await input.fill('Personal draft')
+  await picker.click()
+  const panel = page.getByTestId('home-folder-panel')
+  await expect(panel).toBeInViewport({ ratio: 1 })
+  await panel.getByRole('option').filter({ hasText: name }).click()
+  await expect(picker).toContainText(name)
+  await expect(input).toHaveValue('')
+  const folder = (await picker.boundingBox())!
+  const send = (await toolbar.getByTestId('home-send').boundingBox())!
+  expect(folder.x + folder.width).toBeLessThanOrEqual(send.x)
+  expect(Math.abs(folder.y + folder.height / 2 - send.y - send.height / 2)).toBeLessThan(2)
+  expect(await toolbar.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+  await picker.click()
+  await panel.getByRole('option').first().click()
+  await expect(input).toHaveValue('Personal draft')
+})
+
 test('folder expansion preserves the draft and an agent-created conversation opens without resending its task', async ({ page }) => {
   await installWorkspaceApiDefaults(page)
   const source = {
