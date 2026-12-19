@@ -38,6 +38,7 @@ const chat = {
   spaceId: 'root',
   title: 'Audit',
   agentName: 'Solo',
+  backend: 'opencode',
   status: 'running',
 } as SoloSession
 
@@ -86,6 +87,18 @@ afterEach(() => {
 })
 
 describe('folder dashboard', () => {
+  it('marks the current chat and its workspace, keeping the tool name on the chat link', async () => {
+    const { wrapper: w, router } = await render()
+    expect(w.find('.space-heading.current').exists()).toBe(false)
+    await router.push('/solo/chat')
+    await flushPromises()
+    expect(w.get('.space-heading.current .space-name').text()).toBe('Shop')
+    const link = w.get('[data-testid="folder-chat-chat"]')
+    expect(link.attributes('aria-current')).toBe('page')
+    expect(link.attributes('title')).toBe('Audit · OpenCode')
+    w.unmount()
+  })
+
   it('keeps folder expansion independent of the send target and draft', async () => {
     const { wrapper: w, router } = await render()
     const input = w.get('[data-testid="home-input"]')

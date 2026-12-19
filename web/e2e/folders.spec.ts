@@ -101,11 +101,16 @@ test('folder expansion preserves the draft and an agent-created conversation ope
   if (page.viewportSize()!.width > 940) {
     const toggle = page.getByTestId('space-toggle-root')
     await expect(toggle).toHaveText('Shop')
+    await expect(toggle.locator('[data-icon="folder"]')).toBeVisible()
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    await expect(toggle.locator('[data-icon="chevron-down"]')).toBeVisible()
     await toggle.click()
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    await expect(toggle.locator('[data-icon="chevron-right"]')).toBeVisible()
     await expect(page.getByTestId('folder-chat-source')).toHaveCount(0)
     await expect(home).toHaveValue('    Inspect totals  \n')
     await toggle.click()
-    await expect(page.getByTestId('folder-chat-source')).toBeVisible()
+    await expect(page.getByTestId('folder-chat-source').locator('[data-icon="chat"]')).toBeVisible()
   }
   await page.getByTestId('home-send').click()
   const composer = page.getByTestId('solo-input')

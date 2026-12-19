@@ -13,7 +13,7 @@ defineEmits<{ navigate: [] }>()
 const { t } = useI18n()
 const { user } = useAuth()
 const route = useRoute()
-const { refresh, folders, error, manager, home, reveal } = useFolders()
+const { refresh, folders, error, manager, reveal } = useFolders()
 const sessions = useSoloSessions()
 const roots = computed(() =>
   folders.value.flatMap((folder) => {
@@ -31,9 +31,7 @@ const hidden = computed(() =>
 const matches = computed(() =>
   hidden.value.filter((row) => row.path.toLocaleLowerCase().includes(query.value.trim().toLocaleLowerCase())),
 )
-const chatSpace = computed(
-  () => route.params.id && sessions.sessions.value.find((s) => s.id === route.params.id)?.spaceId,
-)
+const chatSpace = computed(() => sessions.sessions.value.find((s) => s.id === route.params.id)?.spaceId)
 watch(
   [chatSpace, () => roots.value.length],
   ([id]) => {
@@ -111,7 +109,7 @@ onBeforeUnmount(() => {
       :key="root.id"
       :folder="folder"
       :space="root"
-      :active-space-id="chatSpace || (route.path === '/dashboard' ? home?.defaultSpaceId : undefined)"
+      :active-space-id="chatSpace"
       @navigate="$emit('navigate')"
     />
   </div>
@@ -122,24 +120,27 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin: 22px 8px 9px 12px;
+  margin: 10px 4px 4px 10px;
+  border-top: 1px solid rgb(var(--c-line) / 0.7);
+  padding-top: 10px;
 }
 .new-folder {
   display: flex;
   align-items: center;
-  height: 26px;
-  padding: 0 9px 0 7px;
-  gap: 3px;
+  height: 28px;
+  padding: 0 7px;
+  gap: 4px;
   font-size: 12px;
   font-weight: 500;
   border-radius: 8px;
-  color: rgb(var(--c-txt));
-  border: 1px solid rgb(var(--c-txt) / 0.09);
-  background: rgb(var(--c-surface));
-  box-shadow: 0 1px 2px rgb(21 23 44 / 0.045);
+  color: rgb(var(--c-txt2));
 }
-.new-folder:hover {
+.new-folder:hover,
+.new-folder:focus-visible {
   color: rgb(var(--c-accent-2));
-  border-color: rgb(var(--c-accent) / 0.35);
+  background: rgb(var(--c-accent) / 0.08);
+}
+@media (pointer: coarse) {
+  .new-folder { height: 36px; }
 }
 </style>

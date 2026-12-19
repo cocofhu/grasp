@@ -3,12 +3,12 @@ import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 import Icon from '@/components/ui/Icon.vue'
-import VendorMark from '@/components/agent/VendorMark.vue'
 import SoloStatusDot from '@/components/solo/SoloStatusDot.vue'
 import { api } from '@/lib/api/api'
 import type { Folder, Space } from '@/lib/api/clients/foldersClient'
 import type { SoloSession } from '@/lib/api/apiTypes'
 import { spacePath, useFolders } from '@/lib/solo/useFolders'
+import { backendLabel } from '@/lib/solo/soloPrefs'
 import { SOLO_TITLE_MAX, useSoloSessions } from '@/lib/solo/useSoloSessions'
 import { drafts } from '@/lib/solo/sessionDrafts'
 import { startReferenceDrag } from '@/lib/solo/referenceDrag'
@@ -16,7 +16,6 @@ import { useSidebarPins, orderWithPins } from '@/lib/inbox/sidebarPins'
 import OptionsMenu from './OptionsMenu.vue'
 import { visibleChildren } from './workspaceTree'
 import WorkspaceVisibility from './WorkspaceVisibility.vue'
-import FolderMark from './FolderMark.vue'
 
 const { folder, space, activeSpaceId } = defineProps<{ folder: Folder; space: Space; activeSpaceId?: string }>()
 const emit = defineEmits<{ navigate: [] }>()
@@ -37,6 +36,9 @@ const rows = computed(() =>
   ),
 )
 const target = computed(() => ({ path: '/solo', query: { new: '1', space: space.id } }))
+function chatLabel(row: SoloSession) {
+  return [row.title || t('pages.solo.untitled'), backendLabel(row.backend) || row.agentName].filter(Boolean).join(' · ')
+}
 const renaming = ref('')
 const title = ref('')
 const renameError = ref('')
@@ -65,7 +67,7 @@ function manage(kind: 'child' | 'inspect' | 'delete') {
 
 <template>
   <section class="folder-branch">
-    <div class="space-heading" :class="{ current: root && activeSpaceId === space.id, nested: !root }">
+    <div class="space-heading" :class="{ current: activeSpaceId === space.id, nested: !root }">
       <button
         type="button"
         class="space-name"
@@ -74,9 +76,15 @@ function manage(kind: 'child' | 'inspect' | 'delete') {
         :data-testid="'space-toggle-' + space.id"
         @click="expanded ? collapsed.add(space.id) : collapsed.delete(space.id)"
       >
-        <FolderMark v-if="root" :folder="folder" :open="expanded" />
-        <Icon v-else name="git" :size="15" class="shrink-0 text-txt3" />
+        <Icon :name="root ? 'folder' : 'git'" :size="root ? 20 : 16" class="space-icon shrink-0" />
         <span class="truncate">{{ name }}</span>
+        <Icon
+          v-if="children.length || rows.length"
+          :name="expanded ? 'chevron-down' : 'chevron-right'"
+          :size="14"
+          :interactive="false"
+          class="-ml-1 shrink-0 text-txt3"
+        />
       </button>
       <RouterLink
         v-if="space.ready"
@@ -144,13 +152,13 @@ function manage(kind: 'child' | 'inspect' | 'delete') {
           <RouterLink
             class="chat-link"
             :to="'/solo/' + row.id"
-            :title="row.title"
+            :title="chatLabel(row)"
             :data-testid="'folder-chat-' + row.id"
             @click="emit('navigate')"
             @keydown.f2.prevent="rename(row)"
             @dragstart="startReferenceDrag($event, { kind: 'solo', target: row.id, title: row.title })"
           >
-            <VendorMark :vendor="row.backend || row.agentName" backend flat :size="17" />
+            <Icon name="chat" :size="16" class="shrink-0" />
             <span class="truncate">{{ row.title || t('pages.solo.untitled') }}</span>
             <Icon v-if="isPinned('solo:' + row.id)" name="pin" :size="12" />
             <SoloStatusDot v-if="row.busy || row.status !== 'running'" :status="row.status" :busy="row.busy" />
@@ -191,7 +199,7 @@ function manage(kind: 'child' | 'inspect' | 'delete') {
 <style scoped>
 .folder-branch {
   min-width: 0;
-  margin-bottom: 3px;
+  margin-bottom: 2px;
 }
 .space-heading,
 .chat-row {
@@ -203,7 +211,7 @@ function manage(kind: 'child' | 'inspect' | 'delete') {
   transition: background 0.15s;
 }
 .space-heading {
-  height: 41px;
+  height: 38px;
   font-size: 14px;
   padding-right: 7px;
   font-weight: 500;
@@ -212,11 +220,11 @@ function manage(kind: 'child' | 'inspect' | 'delete') {
   height: 35px;
   font-size: 13px;
 }
-.space-heading.current {
-  background: rgb(var(--c-surface));
-  box-shadow:
-    0 1px 3px rgb(20 22 46 / 0.055),
-    inset 0 0 0 1px rgb(var(--c-txt) / 0.08);
+.space-icon {
+  color: rgb(var(--c-txt2));
+}
+.space-heading.current .space-icon {
+  color: rgb(var(--c-accent-2));
 }
 .space-heading:hover,
 .chat-row:hover {
@@ -231,7 +239,7 @@ function manage(kind: 'child' | 'inspect' | 'delete') {
   height: 100%;
   align-items: center;
   gap: 10px;
-  padding: 0 5px 0 9px;
+  padding: 0 5px 0 10px;
   text-align: left;
 }
 .compose {
@@ -252,7 +260,7 @@ function manage(kind: 'child' | 'inspect' | 'delete') {
   border-left: 1px solid rgb(var(--c-line) / 0.85);
 }
 .tree .tree {
-  margin-left: 15px;
+  margin-left: 18px;
 }
 .tree .tree .tree .tree {
   margin-left: 4px;
@@ -263,6 +271,9 @@ function manage(kind: 'child' | 'inspect' | 'delete') {
   min-height: 34px;
   margin-block: 1px;
 }
+.chat-row:not(.selected) .chat-link [data-icon="chat"] {
+  color: rgb(var(--c-txt3));
+}
 .chat-row.selected {
   background: rgb(var(--c-accent) / 0.095);
   color: rgb(var(--c-accent-2));
@@ -270,6 +281,13 @@ function manage(kind: 'child' | 'inspect' | 'delete') {
 .chat-link {
   min-height: 34px;
   gap: 8px;
+}
+@media (pointer: coarse) {
+  .space-heading,
+  .space-heading.nested,
+  .chat-link {
+    min-height: 44px;
+  }
 }
 @media (hover: hover) and (pointer: fine) {
   :is(.space-heading, .chat-row):not(:hover, :has(:focus-visible, .solo-picker--open)) :is(.compose, .options) {

@@ -104,18 +104,18 @@ const primaryItems = computed(() => props.rail
 
     <!-- Primary navigation and the folder tree. -->
     <div v-else-if="primaryGroup" key="workspace" class="nav-chrome-pane">
-    <div class="mb-3" data-testid="nav-workspace-chrome">
+    <div class="workspace-links" data-testid="nav-workspace-chrome">
       <RouterLink
         v-for="item in primaryItems"
         :key="item.to"
         v-hover-ink
         :to="item.to"
         class="nav-item mb-0.5"
-        :class="{ active: isActive(item.to), 'nav-create-action': item.to === '/dashboard' }"
+        :class="{ active: isActive(item.to) }"
         @click.capture="requestMode($event, item.to, item.to === '/settings' ? 'settings' : 'workspace')"
         @click="onNavigate"
       >
-        <Icon :name="item.to === '/dashboard' ? 'dashboard' : item.icon" :size="17" />
+        <Icon :name="item.icon" :size="20" />
         <span class="flex-1">{{ t(item.labelKey) }}</span>
         <span
           v-if="badgeFor(item.to)"
@@ -169,17 +169,22 @@ const primaryItems = computed(() => props.rail
   .settings-directory .nav-item { min-height: 44px; }
   .settings-directory .settings-group-heading { margin-top: 18px; }
 }
-.sidebar-workspace-nav .nav-create-action {
-  height: 40px;
-  margin-bottom: 8px;
-  gap: 8px;
+.workspace-links .nav-item {
+  min-height: 38px;
   padding: 0 10px;
-  border: 0;
   color: rgb(var(--c-txt));
-  background: transparent;
-  box-shadow: none;
   font-weight: 500;
   --hover-ink-color: rgb(var(--c-txt) / .045);
+}
+.workspace-links .nav-item:not(.active) .app-icon {
+  color: rgb(var(--c-txt2));
+}
+.workspace-links .nav-item.active {
+  background: rgb(var(--c-accent) / .095);
+  color: rgb(var(--c-accent-2));
+}
+@media (pointer: coarse) {
+  .workspace-links .nav-item { min-height: 44px; }
 }
 .nav-chrome-viewport {
   position: relative;

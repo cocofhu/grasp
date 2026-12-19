@@ -82,7 +82,7 @@ async function onHideNav() {
         :title="t(item.labelKey)"
         :aria-current="isRailActive(item.to) ? 'page' : undefined"
       >
-        <Icon :name="item.to === '/dashboard' ? 'home-start' : item.icon" :size="20" />
+        <Icon :name="item.icon" :size="20" />
       </RouterLink>
       <div class="sidebar-app-rail__bottom">
         <RouterLink
