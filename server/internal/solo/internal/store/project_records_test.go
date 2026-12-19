@@ -7,7 +7,10 @@ import (
 	"testing"
 	"time"
 
+	"gorm.io/gorm"
+
 	"github.com/cocofhu/grasp/internal/databasetest"
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/solo/api"
 	"github.com/cocofhu/grasp/internal/solo/internal/store"
@@ -141,6 +144,42 @@ func TestRecoveryOnlyObservesMatchingUnfinishedMessages(t *testing.T) {
 	}
 	if start, err := r.UnfinishedTurnStart("a", "turn"); err != nil || !start.IsZero() {
 		t.Fatalf("completed turn: %v %v", start, err)
+	}
+	if ok, err := r.SettleInterruptedTurn("a", "turn"); err != nil || !ok {
+		t.Fatalf("repeat recovery reopened a settled turn: %v %v", ok, err)
+	}
+}
+
+func TestPermanentDeletionRejectsLateInputAndPreparation(t *testing.T) {
+	r := projectRecords(t)
+	ctx := t.Context()
+	row := models.SoloSession{ID: "closed", UserID: "alice", Status: models.SoloStatusClosed}
+	if err := r.CreateSessionWithKey(ctx, "key", &row); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.SaveHandoffMessage(ctx, &row, "first", "review"); err != nil || !r.HasDialogue(row.ID) {
+		t.Fatalf("missing initial handoff: %v", err)
+	}
+
+	// Reference pinning happens after loading the session but before the
+	// input transaction. Let deletion commit in that exact interval.
+	input := store.UserTurn{ID: "next", Text: "follow up", References: []models.MessageReference{{}}}
+	_, err := r.SaveUserMessage(row.ID, input, time.Now(), func(session *models.SoloSession, refs []models.MessageReference) []models.MessageReference {
+		if err := r.DeleteSessionRows(ctx, session, func(context.Context, *gorm.DB, string) error { return nil }); err != nil {
+			t.Fatal(err)
+		}
+		return refs
+	})
+	if !errors.Is(err, gorm.ErrRecordNotFound) {
+		t.Fatalf("late input after deletion: %v", err)
+	}
+	if err := r.StopPreparingInput(row.ID, "first"); !errors.Is(err, gorm.ErrRecordNotFound) {
+		t.Fatalf("late cancellation after deletion: %v", err)
+	}
+	r.RecordPreparationFailure(ctx, row.ID, "first", "", time.Now(), errors.New("setup failed"),
+		func(_ lang.Tag, err error) string { return err.Error() })
+	if r.HasDialogue(row.ID) {
+		t.Fatal("late input or preparation failure recreated deleted history")
 	}
 }
 
