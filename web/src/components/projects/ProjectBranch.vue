@@ -4,7 +4,6 @@ import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 import ProjectIcon from '@/components/projects/ProjectIcon.vue'
 import Icon from '@/components/ui/Icon.vue'
-import { serverNow } from '@/lib/api/httpCore'
 import SoloStatusDot from '@/components/solo/SoloStatusDot.vue'
 import { api } from '@/lib/api/api'
 import type { Project, Space } from '@/lib/api/clients/projectsClient'
@@ -47,14 +46,6 @@ const branchDetails = computed(() => {
   if (root.value && children.value.length) details.unshift(t('projects.primary'))
   return details.join('\n')
 })
-function recentTime(row: SoloSession) {
-  const elapsed = serverNow() - Date.parse(row.lastActiveAt || row.updatedAt || row.createdAt)
-  if (!Number.isFinite(elapsed)) return ''
-  if (elapsed < 60000) return t('projects.now')
-  if (elapsed < 3600000) return t('projects.minutes', { n: Math.floor(elapsed / 60000) })
-  if (elapsed < 86400000) return t('projects.hours', { n: Math.floor(elapsed / 3600000) })
-  return t('projects.days', { n: Math.floor(elapsed / 86400000) })
-}
 function chatLabel(row: SoloSession) {
   return [row.title || t('pages.solo.untitled'), backendLabel(row.backend) || row.agentName].filter(Boolean).join(' · ')
 }
@@ -195,7 +186,6 @@ function manage(kind: 'child' | 'inspect' | 'delete') {
               <span class="chat-title truncate">{{ row.title || t('pages.solo.untitled') }}</span>
               <Icon v-if="isPinned('solo:' + row.id)" name="pin" :size="12" />
               <span v-if="drafts.has(row.id)" class="shrink-0 text-[11px] text-accent-2">{{ t('projects.draft') }}</span>
-              <time :datetime="row.lastActiveAt || row.updatedAt || row.createdAt">{{ recentTime(row) }}</time>
             </RouterLink>
             <OptionsMenu
               :test-id="'chat-actions-' + row.id"
@@ -333,14 +323,6 @@ function manage(kind: 'child' | 'inspect' | 'delete') {
   flex: 1;
   min-width: 0;
 }
-.chat-link time {
-  color: rgb(var(--c-txt2) / .75);
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
-  flex: none;
-  min-width: 24px;
-  text-align: right;
-}
 @media (pointer: coarse) {
   .space-heading,
   .space-heading.nested,
@@ -357,15 +339,11 @@ function manage(kind: 'child' | 'inspect' | 'delete') {
   .tree .tree { margin-left: 8px; }
   .chat-row { padding-right: 0; }
   .chat-link { gap: 5px; padding-inline: 4px 2px; }
-  .chat-link time { min-width: 0; }
 }
 @media (hover: hover) and (pointer: fine) {
-  .chat-row :deep(.options) {
+  .chat-row:not(:hover, :has(:focus-visible, .solo-picker--open)) :deep(.options) {
     position: absolute;
     right: 2px;
-  }
-  .chat-row:is(:hover, :has(:focus-visible, .solo-picker--open)) time {
-    visibility: hidden;
   }
   :is(.space-heading, .chat-row):not(:hover, :has(:focus-visible, .solo-picker--open)) :is(.compose, .options) {
     opacity: 0;

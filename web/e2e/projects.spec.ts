@@ -118,7 +118,7 @@ test('New chat offers project creation when the account has no projects', async 
   await expect(page.getByTestId('chat-new-project')).toHaveCount(0)
 })
 
-test('the sidebar shows branches only on child workspaces and omits chat models', async ({ page }) => {
+test('the sidebar shows branches only on child workspaces and omits chat models and times', async ({ page }) => {
   await installWorkspaceApiDefaults(page)
   const repos = ['web', 'api'].map(name => ({ repositoryId: name, repoDirName: name, name, branch: 'main', ready: true }))
   const child = { ...mobile, name: '菜单改版', repos: repos.map(repo => ({ ...repo, branch: 'menu-v2' })) }
@@ -151,7 +151,18 @@ test('the sidebar shows branches only on child workspaces and omits chat models'
   await expect(link).toHaveAttribute('title', chat.title + ' · OpenCode')
   await expect(link.locator('.vendor-mark')).toHaveCount(0)
   await expect(link).not.toContainText(/deepseek|flash/i)
-  await expect(link.locator('time')).toBeVisible()
+  await expect(link.locator('time')).toHaveCount(0)
+  await expect(link).toHaveText(chat.title)
+  const actions = sidebar.getByTestId('chat-actions-intro-trigger')
+  if (await page.evaluate(() => matchMedia('(hover: hover) and (pointer: fine)').matches)) {
+    const initialWidth = await link.locator('.chat-title').evaluate(el => el.clientWidth)
+    await link.hover()
+    await expect(actions).toHaveCSS('opacity', '1')
+    await expect.poll(() => link.locator('.chat-title').evaluate(el => el.clientWidth)).toBeLessThan(initialWidth)
+  }
+  const titleBox = await link.locator('.chat-title').boundingBox()
+  const menuBox = await actions.boundingBox()
+  expect(titleBox!.x + titleBox!.width).toBeLessThanOrEqual(menuBox!.x)
   await toggle.click()
   await expect(link).toHaveCount(0)
   await expect(toggle).toHaveText(project.name)
