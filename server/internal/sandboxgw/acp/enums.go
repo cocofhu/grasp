@@ -47,19 +47,17 @@ const (
 type ACPSessionUpdate string
 
 const (
-	acpUpdateUnset                ACPSessionUpdate = ""
-	acpUpdateToolCall             ACPSessionUpdate = "tool_call"
-	acpUpdateToolCallUpdate       ACPSessionUpdate = "tool_call_update"
-	acpUpdateToolCallLegacy       ACPSessionUpdate = "toolcall"
-	acpUpdateToolCallUpdateLegacy ACPSessionUpdate = "toolcall_update"
-	acpUpdateMCPToolCall          ACPSessionUpdate = "mcp_tool_call"
-	acpUpdateMCPToolCallUpdate    ACPSessionUpdate = "mcp_tool_call_update"
-	acpUpdateMessage              ACPSessionUpdate = "agent_message_chunk"
-	acpUpdateThought              ACPSessionUpdate = "agent_thought_chunk"
-	acpUpdatePlan                 ACPSessionUpdate = "plan"
-	acpUpdateCommands             ACPSessionUpdate = "available_commands_update"
-	acpUpdateMode                 ACPSessionUpdate = "current_mode_update"
-	acpUpdateSessionInfo          ACPSessionUpdate = "session_info_update"
+	acpUpdateUnset             ACPSessionUpdate = ""
+	acpUpdateToolCall          ACPSessionUpdate = "tool_call"
+	acpUpdateToolCallUpdate    ACPSessionUpdate = "tool_call_update"
+	acpUpdateMCPToolCall       ACPSessionUpdate = "mcp_tool_call"
+	acpUpdateMCPToolCallUpdate ACPSessionUpdate = "mcp_tool_call_update"
+	acpUpdateMessage           ACPSessionUpdate = "agent_message_chunk"
+	acpUpdateThought           ACPSessionUpdate = "agent_thought_chunk"
+	acpUpdatePlan              ACPSessionUpdate = "plan"
+	acpUpdateCommands          ACPSessionUpdate = "available_commands_update"
+	acpUpdateMode              ACPSessionUpdate = "current_mode_update"
+	acpUpdateSessionInfo       ACPSessionUpdate = "session_info_update"
 )
 
 // ACPStopReason names stop reasons interpreted by the server; other bridge values pass through.
@@ -77,22 +75,15 @@ const (
 	stopReasonStuck   ACPStopReason = "stuck"
 )
 
-// acpPlanStatus identifies plan entry statuses and their legacy aliases.
+// acpPlanStatus identifies plan entry statuses.
 //
 //grasp:enum
 type acpPlanStatus string
 
 const (
-	acpPlanUnset            acpPlanStatus = ""
-	acpPlanPending          acpPlanStatus = "pending"
-	acpPlanInProgress       acpPlanStatus = "in_progress"
-	acpPlanCompleted        acpPlanStatus = "completed"
-	acpPlanCancelled        acpPlanStatus = "cancelled"
-	acpPlanInProgressLegacy acpPlanStatus = "in-progress"
-	acpPlanRunning          acpPlanStatus = "running"
-	acpPlanExecuting        acpPlanStatus = "executing"
-	acpPlanComplete         acpPlanStatus = "complete"
-	acpPlanSuccess          acpPlanStatus = "success"
-	acpPlanDone             acpPlanStatus = "done"
-	acpPlanCanceledLegacy   acpPlanStatus = "canceled"
+	acpPlanUnset      acpPlanStatus = ""
+	acpPlanPending    acpPlanStatus = "pending"
+	acpPlanInProgress acpPlanStatus = "in_progress"
+	acpPlanCompleted  acpPlanStatus = "completed"
+	acpPlanCancelled  acpPlanStatus = "cancelled"
 )

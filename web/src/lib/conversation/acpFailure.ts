@@ -1,6 +1,5 @@
 /** A provider failure from a bridge frame; empty text means no detail was sent. */
-export function acpFailureText(envelope: any): string | null {
-  const ev = envelope?.data ?? envelope
+export function acpFailureText(ev: any): string | null {
   if (ev?.type === 'error_text') {
     const text = typeof ev.text === 'string' ? ev.text.trim() : ''
     return text || null

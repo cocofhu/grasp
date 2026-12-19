@@ -58,7 +58,7 @@ func (feature) Register(h *plugin.Host) error {
 	if err := module.handleSearch(h); err != nil {
 		return err
 	}
-	return api.Implementation.Provide(h, func(api.Bindings) api.Module { return module })
+	return api.Implementation.Provide(h, module)
 }
 
 // sourceActions binds each registered source to its data.

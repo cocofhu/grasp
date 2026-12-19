@@ -17,24 +17,14 @@ import (
 	"github.com/cocofhu/grasp/internal/models"
 )
 
-// ArtifactTurn is frozen before starting an import and revalidated before
-// publishing. A late upload must never attach itself to the next human turn.
-type ArtifactTurn struct {
-	SessionID string
-	TurnID    string
-	ContextID string
-
-	SandboxID uint
-}
-
 type ArtifactDeliveryService struct {
 	db         database.Handle
 	commit     api.DeliveryCommitter
 	Arts       *ArtifactService
 	OpenSource func(context.Context, string, string) (io.ReadCloser, string, error)
 
-	CurrentTurn func(string) (ArtifactTurn, error)
-	Published   func(ArtifactTurn, models.ArtifactAttachment)
+	CurrentTurn func(string) (api.Turn, error)
+	Published   func(api.Turn, models.ArtifactAttachment)
 }
 
 // NewDelivery uses the same database handle and file limits as the session store.
@@ -44,9 +34,6 @@ func (s *ArtifactService) NewDelivery(open func(context.Context, string, string)
 
 func attachmentOf(a models.Artifact) models.ArtifactAttachment {
 	rev := a.Revision
-	if rev < 1 {
-		rev = 1
-	}
 	return models.ArtifactAttachment{ArtifactID: a.ID, Revision: rev, Name: a.Name, Kind: a.Kind, MimeType: a.MimeType, SizeBytes: a.SizeBytes}
 }
 
@@ -76,9 +63,9 @@ func (s *ArtifactDeliveryService) Import(ctx context.Context, sessionID, path, n
 	return attachmentOf(a), err
 }
 
-func (s *ArtifactDeliveryService) current(sessionID string) (ArtifactTurn, error) {
+func (s *ArtifactDeliveryService) current(sessionID string) (api.Turn, error) {
 	if s.CurrentTurn == nil {
-		return ArtifactTurn{}, errors.New("file delivery has no active conversation")
+		return api.Turn{}, errors.New("file delivery has no active conversation")
 	}
 	turn, err := s.CurrentTurn(sessionID)
 	if err != nil {
@@ -123,7 +110,7 @@ func (s *ArtifactDeliveryService) SendExisting(ctx context.Context, sessionID, i
 	return s.deliver(ctx, sessionID, turn, a, caption)
 }
 
-func (s *ArtifactDeliveryService) deliver(ctx context.Context, sessionID string, turn ArtifactTurn, a models.ArtifactAttachment, caption string) (models.ArtifactAttachment, error) {
+func (s *ArtifactDeliveryService) deliver(ctx context.Context, sessionID string, turn api.Turn, a models.ArtifactAttachment, caption string) (models.ArtifactAttachment, error) {
 	current, err := s.current(sessionID)
 	if err != nil || current != turn {
 		return a, errors.New("the originating turn ended; file was saved but was not sent to another turn")

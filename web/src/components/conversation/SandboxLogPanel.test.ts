@@ -15,6 +15,7 @@ function mountPanel(loading: boolean) {
   return mount(SandboxLogPanel, {
     props: {
       loading,
+      failure: '',
       sbxLog: { content: 'line1\nline2', live: true, found: true },
       selStatus: 'running',
     },
@@ -26,6 +27,14 @@ function mountPanel(loading: boolean) {
 }
 
 describe('SandboxLogPanel', () => {
+  it('keeps output visible alongside a log read failure', async () => {
+    const panel = mountPanel(false)
+    await panel.setProps({ failure: 'read failed' })
+    expect(panel.get('[data-testid="sandbox-log-error"]').text()).toContain('read failed')
+    expect(panel.text()).toContain('line1')
+    panel.unmount()
+  })
+
   it('shows refresh-strip only for visible loading with existing content', () => {
     const visible = mountPanel(true)
     expect(visible.find('[data-testid="refresh-strip"]').exists()).toBe(true)

@@ -177,7 +177,7 @@ setup_https_credentials() {
             cred_line="https://x-access-token:${GITHUB_TOKEN}@${host}"; provider="GitHub (self-hosted)"; gh_cli_host="$ghe_host"
         fi
     elif [ -n "$GITLAB_TOKEN" ]; then
-        local gl_url="${GITLAB_URL:-https://${host}}"
+        local gl_url="${GITLAB_URL:-https://gitlab.com}"
         local gl_host; gl_host=$(url_host "$gl_url")
         if [ "$host" = "$gl_host" ]; then
             cred_line="https://oauth2:${GITLAB_TOKEN}@${host}"; provider="GitLab"; glab_host="$gl_host"
@@ -185,17 +185,16 @@ setup_https_credentials() {
     fi
 
     if [ -n "$cred_line" ]; then
-        prepare_git_credentials_file "$cred_line"
+        prepare_git_credentials_file "$cred_line" || return 1
         echo "Git ${provider} HTTPS token configured for ${host}"
         [ -n "$gh_cli_host" ] && gh_auth_login "$gh_cli_host" "$GITHUB_TOKEN"
         [ -n "$glab_host" ] && glab_auth_login "$glab_host" "$GITLAB_TOKEN"
         return 0
     fi
 
-    echo "startup.sh: HTTPS clone 未找到匹配凭据 (host=${host})" >&2
-    echo "  支持: GitHub (GITHUB_TOKEN) / GitLab (GITLAB_TOKEN + GITLAB_URL); 自建实例配 GITHUB_URL / GITLAB_URL" >&2
-    echo "  其它托管商请改用 SSH: 在工作区凭据中配置 SSH 私钥 + known_hosts" >&2
-    return 1
+    # Public HTTPS checkouts require no credential. Git reports an error if
+    # the remote actually requires authentication.
+    return 0
 }
 
 setup_ssh_credentials() {
@@ -283,7 +282,7 @@ setup_bare_github_credentials() {
 setup_repo_credentials() {
     local url="$1"
     case "$(repo_scheme "$url")" in
-        https) setup_https_credentials "$url" || true ;;
+        https) setup_https_credentials "$url" || return 1 ;;
         # SSH: 缺私钥/known_hosts 必须 fail-fast（验收 f4），不可 || true 软吞。
         ssh)
             if ! setup_ssh_credentials "$url"; then
@@ -296,12 +295,12 @@ setup_repo_credentials() {
 }
 
 # 先按仓库 URL 配置 clone 所需凭据，再为所有已配置 token 补齐对端平台。
-# SSH 凭据失败时 return 1（set -e 下中止 startup）；HTTPS 仍软失败以兼容旧行为。
+# A public HTTPS checkout may be anonymous. Credential setup errors abort startup.
 # 末尾必须 return 0：set -e 下函数最后一行若是 `[ -n "$empty" ] && ...` 会以 1 退出，
 # 导致 startup.sh 在 glab 配置后直接崩掉（remote-dev 只注入 GITLAB_TOKEN 时必现）。
 configure_git_credentials() {
     # The explicit catalog owns both Git transport and per-host CLI defaults.
-    # Never reintroduce legacy host-wide env or try another account on failure.
+    # A managed guest uses only the selected accounts, even for an empty catalog.
     [ "${_GIT_CATALOG_CONFIGURED:-0}" = "1" ] && return 0
     if [ -n "$GIT_REPOS" ]; then
         IFS=',' read -ra _entries <<< "$GIT_REPOS"

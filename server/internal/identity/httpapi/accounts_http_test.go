@@ -58,8 +58,8 @@ func TestAccountHTTPSetupAndManagement(t *testing.T) {
 			Message string `json:"message"`
 			Error   string `json:"error"`
 		}
-		if err := json.Unmarshal(w.Body.Bytes(), &failure); err != nil || failure.Message != message || failure.Error != message {
-			t.Fatalf("%s %s: got %s, want error and message %q", method, path, w.Body, message)
+		if err := json.Unmarshal(w.Body.Bytes(), &failure); err != nil || failure.Message != message || failure.Error != "" {
+			t.Fatalf("%s %s: got %s, want only message %q", method, path, w.Body, message)
 		}
 	}
 	do("GET", "/auth/setup", "", nil, 200, `"required":true`)

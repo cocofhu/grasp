@@ -41,7 +41,7 @@ export interface components {
         } & {
             [key: string]: unknown;
         }) | null;
-        RootWorkspaceMaintenanceConflict: components["schemas"]["ArtifactError"] & {
+        RootWorkspaceMaintenanceConflict: components["schemas"]["Error"] & {
             status: components["schemas"]["RootWorkspaceMaintenanceStatus"];
         };
         RootDoctorArtifactSession: {
@@ -255,26 +255,13 @@ export interface components {
         AgentCatalogCapabilities: {
             tools?: string[];
         };
-        /** @description Saved execution uses configuration references. Read representations can include existing legacy binding fields. */
+        /** @description A reference to saved model configurations for this agent. */
         AgentCatalogModelBinding: {
-            kind: string;
-            configurationId?: string;
+            /** @enum {string} */
+            kind: "configuration";
+            configurationId: string;
             configurationIds?: string[];
             allConfigurations?: boolean;
-            credentialId?: string;
-            connectionId?: string;
-            modelId?: string;
-            auxiliaryModelIds?: string[];
-            toolSettings?: {
-                modelRoles?: {
-                    [key: string]: string;
-                };
-                routeProfile?: string;
-                modelEfforts?: {
-                    [key: string]: string;
-                };
-                site?: string;
-            };
         } | null;
         AgentCatalogAgent: {
             name: string;
@@ -399,8 +386,11 @@ export interface components {
             occurredAt: string;
             actor: string;
             unattributable: boolean;
-            /** @description Attribution class such as member, apikey, system or external. Old entries may carry an empty string. */
-            callerKind: string;
+            /**
+             * @description Attribution class resolved when the event is recorded.
+             * @enum {string}
+             */
+            callerKind: "member" | "apikey" | "system" | "external";
             action: string;
             resourceType: string;
             resourceId: string;
@@ -459,8 +449,8 @@ export interface components {
             agentLanguage: string;
             initialModelId?: string;
             initialConfigurationId?: string;
+            /** @description An empty or omitted ID selects the primary model. */
             currentModelId?: string;
-            currentModelSet?: boolean;
             currentConfigurationId?: string;
             reasoningEffort: string;
             serviceTier: string;
@@ -499,7 +489,6 @@ export interface components {
             annotations?: components["schemas"]["SoloSubmitAnnotation"][];
             /** @description Original ACP event JSON in saved order. Payloads are provider-specific. */
             events?: unknown[];
-            eventsTruncated?: boolean;
             files?: components["schemas"]["SoloDeliveredAttachment"][];
             references?: components["schemas"]["SoloSavedReference"][];
             questions?: components["schemas"]["SoloSavedQuestion"][];
@@ -619,8 +608,8 @@ export interface components {
             agentLanguage: string;
             initialModelId?: string;
             initialConfigurationId?: string;
+            /** @description An empty or omitted ID selects the primary model. */
             currentModelId?: string;
-            currentModelSet?: boolean;
             currentConfigurationId?: string;
             reasoningEffort: string;
             serviceTier: string;
@@ -742,12 +731,10 @@ export interface components {
         };
         SoloSubmitWaiting: {
             /**
-             * @description Admission stage for a correlated request. The scheduler can accept a request before the queue sees it.
-             * @enum {string}
+             * Format: uuid
+             * @description Server-assigned message ID, stable across retries with the same clientMessageId.
              */
-            admission?: "queue" | "scheduler";
-            /** @description Server-assigned user message ID when the request supplied a clientMessageId. */
-            userMsgId?: string;
+            userMsgId: string;
             /** @description Pending count when this turn joins the queue. It includes this turn and excludes the active turn. */
             waiting: number;
         };
@@ -765,8 +752,6 @@ export interface components {
         SoloQueueEmbedInvalid: {
             /** @enum {string} */
             code: "embed_session_invalid";
-            /** @enum {string} */
-            error: "invalid_session";
             message: string;
         };
         SandboxView: {
@@ -815,8 +800,9 @@ export interface components {
             status: "stopped";
         };
         SandboxCleanupResult: {
-            destroyed: number;
+            stopped: number;
             skipped: number;
+            failed: number;
         };
         SandboxDesktopStatus: {
             /** @description Current bundle mode such as desktop or browser. */
@@ -833,13 +819,6 @@ export interface components {
             content: string;
             live: boolean;
             found: boolean;
-            /**
-             * @description Registered apperr.Code present on a log read failure.
-             * @enum {string}
-             */
-            code?: "sandbox_log_unavailable";
-            message?: string;
-            error?: string;
         };
         /** @enum {string} */
         ReferenceSearchLane: "solo" | "github" | "discussion" | "artifact";
@@ -1352,7 +1331,7 @@ export interface components {
             /** @description Up to 80 characters after trimming. An empty value restores the default. */
             brand_home_subtitle?: string | null;
         } | null;
-        TokenStatsRetryableError: components["schemas"]["ArtifactError"] & {
+        TokenStatsRetryableError: components["schemas"]["Error"] & {
             /** @enum {boolean} */
             retryable: true;
         };
@@ -1413,20 +1392,9 @@ export interface components {
             /** @description Recorded new content when present. A recorded empty file is an empty string. */
             after?: string;
         };
-        WorkspaceChangesRefreshError: components["schemas"]["ArtifactError"] & {
+        WorkspaceChangesRefreshError: components["schemas"]["Error"] & {
             status?: string;
             grace_remaining_seconds?: number;
-        };
-        ArtifactError: {
-            /** @description Registered apperr.Code identifier */
-            code: string;
-            message: string;
-            /** @description Legacy message or symbolic error alias */
-            error: string;
-            /** @description Error parameters when present */
-            params?: {
-                [key: string]: unknown;
-            };
         };
         ArtifactMetadata: {
             id: string;
@@ -1457,7 +1425,6 @@ export interface components {
             updatedAt?: string;
             content: string;
             etag: string;
-            /** @description Legacy unset revisions appear as 1 */
             revision: number;
         };
         ArtifactVersion: {
@@ -1484,11 +1451,6 @@ export interface components {
             content: string;
         };
         Error: {
-            error: string;
-        };
-        CredentialError: {
-            /** @description Legacy message or symbolic error alias. */
-            error: string;
             /** @description Registered apperr.Code identifier. */
             code: string;
             message: string;
@@ -1795,7 +1757,6 @@ export interface components {
             name: string;
             vendor: string;
             tags?: string[];
-            aliases?: string[];
             context?: number;
             recommended?: boolean;
             efforts?: string[];
@@ -2037,15 +1998,27 @@ export interface components {
             hidden: boolean;
         };
         SpaceDeleteInput: {
-            /** @description For permanent deletion, reject a change in the previewed chat IDs. */
+            /** @description Required when deleteSessions is true. List all affected chat IDs. Send [] to confirm there are none. */
             expectedSessionIds?: string[];
-            /** @description Reject removal if the previewed set of workspaces changed. */
+            /** @description Required when deleteChildren is true. Include the selected workspace and every descendant to be removed. */
             expectedSpaceIds?: string[];
             /** @description Remove all descendants. By default direct children move to the project root. */
             deleteChildren?: boolean;
             /** @description Delete chats of removed workspaces. By default retain read-only history. */
             deleteSessions?: boolean;
-        };
+        } & (({
+            /** @enum {boolean} */
+            deleteChildren?: false;
+        } | {
+            /** @description Required when deleteChildren is true. Include the selected workspace and every descendant to be removed. */
+            expectedSpaceIds: string[];
+        }) & ({
+            /** @enum {boolean} */
+            deleteSessions?: false;
+        } | {
+            /** @description Required when deleteSessions is true. List all affected chat IDs. Send [] to confirm there are none. */
+            expectedSessionIds: string[];
+        }));
         SpaceRemovalPreview: {
             sessions: {
                 id: string;
@@ -2062,7 +2035,7 @@ export interface components {
             };
             content: {
                 "text/plain": string;
-                "application/json": components["schemas"]["ArtifactError"];
+                "application/json": components["schemas"]["Error"];
             };
         };
         /** @description The supplied Origin is invalid for this endpoint. */
@@ -2101,7 +2074,7 @@ export interface components {
                 [name: string]: unknown;
             };
             content: {
-                "application/json": components["schemas"]["ArtifactError"];
+                "application/json": components["schemas"]["Error"];
             };
         };
         /** @description The requested session was not found. */
@@ -2110,7 +2083,7 @@ export interface components {
                 [name: string]: unknown;
             };
             content: {
-                "application/json": components["schemas"]["ArtifactError"];
+                "application/json": components["schemas"]["Error"];
             };
         };
         /** @description Could not read attachments or persist the requested feedback change. */
@@ -2119,7 +2092,7 @@ export interface components {
                 [name: string]: unknown;
             };
             content: {
-                "application/json": components["schemas"]["ArtifactError"];
+                "application/json": components["schemas"]["Error"];
             };
         };
         /** @description The feedback service is unavailable (preview_feedback_unavailable). */
@@ -2128,7 +2101,7 @@ export interface components {
                 [name: string]: unknown;
             };
             content: {
-                "application/json": components["schemas"]["ArtifactError"];
+                "application/json": components["schemas"]["Error"];
             };
         };
         /** @description The port was missing or invalid (bad port). */
@@ -2200,7 +2173,7 @@ export interface components {
                 [name: string]: unknown;
             };
             content: {
-                "application/json": components["schemas"]["ArtifactError"];
+                "application/json": components["schemas"]["Error"];
             };
         };
         /** @description The request, session or repository could not be accepted. The error code identifies the reason. */
@@ -2209,7 +2182,7 @@ export interface components {
                 [name: string]: unknown;
             };
             content: {
-                "application/json": components["schemas"]["ArtifactError"];
+                "application/json": components["schemas"]["Error"];
             };
         };
         /** @description Solo or credential resolution is unavailable, or the server is draining writes. */
@@ -2218,7 +2191,7 @@ export interface components {
                 [name: string]: unknown;
             };
             content: {
-                "application/json": components["schemas"]["ArtifactError"] & {
+                "application/json": components["schemas"]["Error"] & {
                     /** @enum {string} */
                     status?: "shutting_down";
                     grace_remaining_seconds?: number;
@@ -2240,7 +2213,7 @@ export interface components {
                 [name: string]: unknown;
             };
             content: {
-                "application/json": components["schemas"]["ArtifactError"];
+                "application/json": components["schemas"]["Error"];
             };
         };
         /** @description The service is unavailable or the server is draining. */
@@ -2249,7 +2222,7 @@ export interface components {
                 [name: string]: unknown;
             };
             content: {
-                "application/json": components["schemas"]["ArtifactError"] & {
+                "application/json": components["schemas"]["Error"] & {
                     grace_remaining_seconds?: number;
                 };
             };
@@ -2260,7 +2233,7 @@ export interface components {
                 [name: string]: unknown;
             };
             content: {
-                "application/json": components["schemas"]["ArtifactError"];
+                "application/json": components["schemas"]["Error"];
             };
         };
         /** @description The server is draining and cannot accept an Agent catalog write. */
@@ -2269,7 +2242,7 @@ export interface components {
                 [name: string]: unknown;
             };
             content: {
-                "application/json": components["schemas"]["ArtifactError"] & {
+                "application/json": components["schemas"]["Error"] & {
                     /** @enum {string} */
                     status: "shutting_down";
                     grace_remaining_seconds: number;
@@ -2282,7 +2255,7 @@ export interface components {
                 [name: string]: unknown;
             };
             content: {
-                "application/json": components["schemas"]["ArtifactError"];
+                "application/json": components["schemas"]["Error"];
             };
         };
         /** @description The notification service is unavailable or the server is draining writes. */
@@ -2291,7 +2264,7 @@ export interface components {
                 [name: string]: unknown;
             };
             content: {
-                "application/json": components["schemas"]["ArtifactError"] & {
+                "application/json": components["schemas"]["Error"] & {
                     /** @enum {string} */
                     status?: "shutting_down";
                     grace_remaining_seconds?: number;
@@ -2313,7 +2286,7 @@ export interface components {
                 [name: string]: unknown;
             };
             content: {
-                "application/json": components["schemas"]["CredentialError"];
+                "application/json": components["schemas"]["Error"];
             };
         };
         /** @description The resulting credential metadata and masked value */
@@ -2331,7 +2304,7 @@ export interface components {
                 [name: string]: unknown;
             };
             content: {
-                "application/json": components["schemas"]["ArtifactError"] & {
+                "application/json": components["schemas"]["Error"] & {
                     /** @enum {string} */
                     status?: "shutting_down";
                     grace_remaining_seconds?: number;
@@ -2363,7 +2336,7 @@ export interface components {
                 [name: string]: unknown;
             };
             content: {
-                "application/json": components["schemas"]["ArtifactError"] & {
+                "application/json": components["schemas"]["Error"] & {
                     /** @enum {string} */
                     status?: "shutting_down";
                     grace_remaining_seconds?: number;
@@ -2412,7 +2385,7 @@ export interface components {
                 [name: string]: unknown;
             };
             content: {
-                "application/json": components["schemas"]["ArtifactError"];
+                "application/json": components["schemas"]["Error"];
             };
         };
         /** @description Candidates and pagination for the requested picker lane. Upstream failures can appear in the lane's error field. */
@@ -2430,7 +2403,7 @@ export interface components {
                 [name: string]: unknown;
             };
             content: {
-                "application/json": components["schemas"]["ArtifactError"];
+                "application/json": components["schemas"]["Error"];
             };
         };
         /** @description The browser session is missing, invalid or ambiguous (authentication_required). An ambiguous session can clear cookie copies. */
@@ -2440,7 +2413,7 @@ export interface components {
                 [name: string]: unknown;
             };
             content: {
-                "application/json": components["schemas"]["ArtifactError"];
+                "application/json": components["schemas"]["Error"];
             };
         };
         /** @description Administrator access is required (access_denied), or the browser origin check failed (cross_origin_session_request). */
@@ -2450,7 +2423,7 @@ export interface components {
                 [name: string]: unknown;
             };
             content: {
-                "application/json": components["schemas"]["ArtifactError"];
+                "application/json": components["schemas"]["Error"];
             };
         };
         /** @description The JSON request body could not be read (request_invalid). */
@@ -2459,7 +2432,7 @@ export interface components {
                 [name: string]: unknown;
             };
             content: {
-                "application/json": components["schemas"]["ArtifactError"];
+                "application/json": components["schemas"]["Error"];
             };
         };
         /** @description The request body exceeds the 4 KiB authentication endpoint limit (body_too_large). */
@@ -2468,7 +2441,7 @@ export interface components {
                 [name: string]: unknown;
             };
             content: {
-                "application/json": components["schemas"]["ArtifactError"];
+                "application/json": components["schemas"]["Error"];
             };
         };
         /** @description Too many authentication attempts (rate_limited). */
@@ -2479,7 +2452,7 @@ export interface components {
                 [name: string]: unknown;
             };
             content: {
-                "application/json": components["schemas"]["ArtifactError"];
+                "application/json": components["schemas"]["Error"];
             };
         };
         /** @description Authentication storage is unavailable (auth_unavailable). */
@@ -2489,7 +2462,7 @@ export interface components {
                 [name: string]: unknown;
             };
             content: {
-                "application/json": components["schemas"]["ArtifactError"];
+                "application/json": components["schemas"]["Error"];
             };
         };
         /** @description Authentication storage is unavailable (auth_unavailable), or the server is shutting down (server_halting). */
@@ -2499,11 +2472,11 @@ export interface components {
                 [name: string]: unknown;
             };
             content: {
-                "application/json": (components["schemas"]["ArtifactError"] & {
+                "application/json": (components["schemas"]["Error"] & {
                     /** @enum {string} */
                     status: "shutting_down";
                     grace_remaining_seconds: number;
-                }) | components["schemas"]["ArtifactError"];
+                }) | components["schemas"]["Error"];
             };
         };
         /** @description No such account (account_not_found). */
@@ -2513,7 +2486,7 @@ export interface components {
                 [name: string]: unknown;
             };
             content: {
-                "application/json": components["schemas"]["ArtifactError"];
+                "application/json": components["schemas"]["Error"];
             };
         };
         /** @description SSH key storage is disabled (ssh_keys_unavailable). */
@@ -2522,7 +2495,7 @@ export interface components {
                 [name: string]: unknown;
             };
             content: {
-                "application/json": components["schemas"]["ArtifactError"];
+                "application/json": components["schemas"]["Error"];
             };
         };
         /** @description SSH key storage is disabled (ssh_keys_unavailable), or the server is shutting down (server_halting). */
@@ -2531,11 +2504,11 @@ export interface components {
                 [name: string]: unknown;
             };
             content: {
-                "application/json": (components["schemas"]["ArtifactError"] & {
+                "application/json": (components["schemas"]["Error"] & {
                     /** @enum {string} */
                     status: "shutting_down";
                     grace_remaining_seconds: number;
-                }) | components["schemas"]["ArtifactError"];
+                }) | components["schemas"]["Error"];
             };
         };
         /** @description Browser session issued and redirect path returned. */
@@ -2580,11 +2553,10 @@ export interface components {
                 /**
                  * @example {
                  *       "code": "stats_range_invalid",
-                 *       "message": "invalid token-stats range",
-                 *       "error": "invalid token-stats range"
+                 *       "message": "invalid token-stats range"
                  *     }
                  */
-                "application/json": components["schemas"]["ArtifactError"];
+                "application/json": components["schemas"]["Error"];
             };
         };
         /** @description The token-statistics query exceeded its deadline. Clients can retry. */
@@ -2597,7 +2569,6 @@ export interface components {
                  * @example {
                  *       "code": "token_stats_timeout",
                  *       "message": "token-stats aggregation timed out",
-                 *       "error": "token-stats aggregation timed out",
                  *       "retryable": true
                  *     }
                  */
@@ -2610,7 +2581,7 @@ export interface components {
                 [name: string]: unknown;
             };
             content: {
-                "application/json": components["schemas"]["ArtifactError"];
+                "application/json": components["schemas"]["Error"];
             };
         };
         /** @description Workspace unavailable (workspace_unavailable), or a storage error. */
@@ -2619,7 +2590,7 @@ export interface components {
                 [name: string]: unknown;
             };
             content: {
-                "application/json": components["schemas"]["ArtifactError"];
+                "application/json": components["schemas"]["Error"];
             };
         };
         /** @description Workspace change availability, refresh eligibility, and snapshot information when available. */
@@ -2652,11 +2623,10 @@ export interface components {
                 /**
                  * @example {
                  *       "code": "workspace_unavailable",
-                 *       "message": "workspace is unavailable",
-                 *       "error": "workspace is unavailable"
+                 *       "message": "workspace is unavailable"
                  *     }
                  */
-                "application/json": components["schemas"]["ArtifactError"];
+                "application/json": components["schemas"]["Error"];
             };
         };
         /** @description The session does not exist or belongs to another account (session_not_found). */
@@ -2668,11 +2638,10 @@ export interface components {
                 /**
                  * @example {
                  *       "code": "session_not_found",
-                 *       "message": "solo session not found",
-                 *       "error": "solo session not found"
+                 *       "message": "solo session not found"
                  *     }
                  */
-                "application/json": components["schemas"]["ArtifactError"];
+                "application/json": components["schemas"]["Error"];
             };
         };
         /** @description Workspace changes could not be read (workspace_changes_unavailable), or the Solo service is unavailable (solo_unavailable). */
@@ -2685,11 +2654,10 @@ export interface components {
                 /**
                  * @example {
                  *       "code": "workspace_changes_unavailable",
-                 *       "message": "workspace changes unavailable",
-                 *       "error": "workspace changes unavailable"
+                 *       "message": "workspace changes unavailable"
                  *     }
                  */
-                "application/json": components["schemas"]["ArtifactError"];
+                "application/json": components["schemas"]["Error"];
             };
         };
         /** @description Workspace changes could not be read (workspace_changes_unavailable), the Solo service is unavailable (solo_unavailable), or the server is draining (server_halting). */
@@ -2702,8 +2670,7 @@ export interface components {
                 /**
                  * @example {
                  *       "code": "workspace_changes_unavailable",
-                 *       "message": "workspace changes unavailable",
-                 *       "error": "workspace changes unavailable"
+                 *       "message": "workspace changes unavailable"
                  *     }
                  */
                 "application/json": components["schemas"]["WorkspaceChangesRefreshError"];
@@ -2718,11 +2685,10 @@ export interface components {
                 /**
                  * @example {
                  *       "code": "authentication_required",
-                 *       "message": "unauthorized",
-                 *       "error": "unauthorized"
+                 *       "message": "unauthorized"
                  *     }
                  */
-                "application/json": components["schemas"]["ArtifactError"];
+                "application/json": components["schemas"]["Error"];
             };
         };
         /** @description Cross-origin workspace session request rejected (cross_origin_session_request) */
@@ -2731,7 +2697,7 @@ export interface components {
                 [name: string]: unknown;
             };
             content: {
-                "application/json": components["schemas"]["ArtifactError"];
+                "application/json": components["schemas"]["Error"];
             };
         };
         /** @description Operation failed (request_failed) */
@@ -2740,7 +2706,7 @@ export interface components {
                 [name: string]: unknown;
             };
             content: {
-                "application/json": components["schemas"]["ArtifactError"];
+                "application/json": components["schemas"]["Error"];
             };
         };
         /** @description The server is shutting down and accepts no new writes (server_halting) */
@@ -2749,7 +2715,7 @@ export interface components {
                 [name: string]: unknown;
             };
             content: {
-                "application/json": components["schemas"]["ArtifactError"] & {
+                "application/json": components["schemas"]["Error"] & {
                     status?: string;
                     grace_remaining_seconds?: number;
                 };
@@ -2764,11 +2730,10 @@ export interface components {
                 /**
                  * @example {
                  *       "code": "artifact_record_not_found",
-                 *       "message": "artifact not found",
-                 *       "error": "artifact not found"
+                 *       "message": "artifact not found"
                  *     }
                  */
-                "application/json": components["schemas"]["ArtifactError"];
+                "application/json": components["schemas"]["Error"];
             };
         };
         /** @description File or requested revision was not found after resolving the artifact */
@@ -2780,11 +2745,10 @@ export interface components {
                 /**
                  * @example {
                  *       "code": "artifact_record_not_found",
-                 *       "message": "artifact not found",
-                 *       "error": "artifact_not_found"
+                 *       "message": "artifact not found"
                  *     }
                  */
-                "application/json": components["schemas"]["ArtifactError"];
+                "application/json": components["schemas"]["Error"];
             };
         };
         /** @description The requested bytes could not be opened (artifact_file_unavailable) */
@@ -2796,14 +2760,13 @@ export interface components {
                 /**
                  * @example {
                  *       "code": "artifact_file_unavailable",
-                 *       "message": "The artifact file is unavailable",
-                 *       "error": "artifact_file_unavailable"
+                 *       "message": "The artifact file is unavailable"
                  *     }
                  */
-                "application/json": components["schemas"]["ArtifactError"];
+                "application/json": components["schemas"]["Error"];
             };
         };
-        /** @description Invalid artifact revision (artifact_revision_invalid, legacy error invalid_revision) */
+        /** @description Invalid artifact revision (artifact_revision_invalid) */
         ArtifactBadFileRevision: {
             headers: {
                 [name: string]: unknown;
@@ -2812,11 +2775,10 @@ export interface components {
                 /**
                  * @example {
                  *       "code": "artifact_revision_invalid",
-                 *       "message": "The artifact revision must be a positive integer",
-                 *       "error": "invalid_revision"
+                 *       "message": "The artifact revision must be a positive integer"
                  *     }
                  */
-                "application/json": components["schemas"]["ArtifactError"];
+                "application/json": components["schemas"]["Error"];
             };
         };
         /** @description Cached representation is current */
@@ -2960,7 +2922,7 @@ export interface components {
         AuditPageNumber: number;
         /** @description Maximum events on a list page. Export validates the value and returns every match up to its cap. */
         AuditPageSize: number;
-        /** @description Stream identifier from the previous queue_state snapshot. A mismatch ignores after and replays the entire active turn. */
+        /** @description Stream identifier from the previous queue_state snapshot. A missing or mismatched streamId ignores after and replays the entire active turn. */
         SoloChatStreamID: string;
         /** @description Skip active-turn frames at or before this sequence. A missing or malformed value leaves the full active replay available. */
         SoloChatAfter: number;

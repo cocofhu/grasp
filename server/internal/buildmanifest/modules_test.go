@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"os"
 	"reflect"
-	"strings"
 	"testing"
 	"testing/fstest"
 )
@@ -31,10 +30,7 @@ func TestModulesJSONMergesTheSplitManifests(t *testing.T) {
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("merged = %s", data)
 	}
-	if data, err := ModulesJSON(fsys, "legacy"); err != nil || !strings.Contains(string(data), `"old"`) {
-		t.Fatalf("legacy layout = %s, %v", data, err)
-	}
-	for _, dir := range []string{"both", "stray", "nested", "absent"} {
+	for _, dir := range []string{"legacy", "both", "stray", "nested", "absent"} {
 		if _, err := ModulesJSON(fsys, dir); err == nil {
 			t.Errorf("%s: expected an error", dir)
 		}
@@ -42,8 +38,8 @@ func TestModulesJSONMergesTheSplitManifests(t *testing.T) {
 }
 
 func TestRepositoryManifestHasNoLegacyFile(t *testing.T) {
-	if _, err := os.Stat("../../" + LegacyModulesFile); err == nil {
-		t.Fatalf("server/%s is no longer used; edit server/%s/<name>.json and server/%s", LegacyModulesFile, ModulesDir, ArchitectureFile)
+	if _, err := os.Stat("../../modules.json"); err == nil {
+		t.Fatalf("server/%s is no longer used; edit server/%s/<name>.json and server/%s", "modules.json", ModulesDir, ArchitectureFile)
 	}
 	if _, err := ModulesJSON(os.DirFS("../.."), "."); err != nil {
 		t.Fatal(err)

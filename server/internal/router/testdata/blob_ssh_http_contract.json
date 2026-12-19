@@ -4,13 +4,12 @@
     "method": "GET",
     "status": 401,
     "headers": {
-      "Content-Length": "82",
+      "Content-Length": "59",
       "Content-Type": "application/json; charset=utf-8"
     },
     "body": {
       "code": "authentication_required",
-      "message": "unauthorized",
-      "error": "unauthorized"
+      "message": "unauthorized"
     }
   },
   {
@@ -18,13 +17,12 @@
     "method": "GET",
     "status": 403,
     "headers": {
-      "Content-Length": "119",
+      "Content-Length": "80",
       "Content-Type": "application/json; charset=utf-8"
     },
     "body": {
       "code": "cross_origin_session_request",
-      "message": "cross_origin_session_request",
-      "error": "cross_origin_session_request"
+      "message": "cross_origin_session_request"
     }
   },
   {
@@ -44,13 +42,12 @@
     "method": "GET",
     "status": 401,
     "headers": {
-      "Content-Length": "82",
+      "Content-Length": "59",
       "Content-Type": "application/json; charset=utf-8"
     },
     "body": {
       "code": "authentication_required",
-      "message": "unauthorized",
-      "error": "unauthorized"
+      "message": "unauthorized"
     }
   },
   {
@@ -58,13 +55,12 @@
     "method": "GET",
     "status": 403,
     "headers": {
-      "Content-Length": "119",
+      "Content-Length": "80",
       "Content-Type": "application/json; charset=utf-8"
     },
     "body": {
       "code": "cross_origin_session_request",
-      "message": "cross_origin_session_request",
-      "error": "cross_origin_session_request"
+      "message": "cross_origin_session_request"
     }
   },
   {
@@ -72,13 +68,12 @@
     "method": "GET",
     "status": 400,
     "headers": {
-      "Content-Length": "80",
+      "Content-Length": "54",
       "Content-Type": "application/json; charset=utf-8"
     },
     "body": {
       "code": "blob_id_invalid",
-      "message": "invalid blob id",
-      "error": "invalid blob id"
+      "message": "invalid blob id"
     }
   },
   {
@@ -86,13 +81,12 @@
     "method": "GET",
     "status": 404,
     "headers": {
-      "Content-Length": "83",
+      "Content-Length": "58",
       "Content-Type": "application/json; charset=utf-8"
     },
     "body": {
       "code": "attachment_not_found",
-      "message": "blob not found",
-      "error": "blob not found"
+      "message": "blob not found"
     }
   },
   {
@@ -133,7 +127,7 @@
       "Content-Disposition": "inline; filename=voice.mp3",
       "Content-Length": "316",
       "Content-Security-Policy": "sandbox; default-src 'none'",
-      "Content-Type": "multipart/byteranges; boundary=<dynamic>",
+      "Content-Type": "multipart/byteranges; boundary=\u003cdynamic\u003e",
       "X-Content-Type-Options": "nosniff"
     },
     "body": [
@@ -219,7 +213,7 @@
     "method": "HEAD",
     "status": 401,
     "headers": {
-      "Content-Length": "82",
+      "Content-Length": "59",
       "Content-Type": "application/json; charset=utf-8"
     },
     "body": ""
@@ -229,7 +223,7 @@
     "method": "HEAD",
     "status": 403,
     "headers": {
-      "Content-Length": "119",
+      "Content-Length": "80",
       "Content-Type": "application/json; charset=utf-8"
     },
     "body": ""
@@ -239,7 +233,7 @@
     "method": "HEAD",
     "status": 400,
     "headers": {
-      "Content-Length": "80",
+      "Content-Length": "54",
       "Content-Type": "application/json; charset=utf-8"
     },
     "body": ""
@@ -249,7 +243,7 @@
     "method": "HEAD",
     "status": 404,
     "headers": {
-      "Content-Length": "83",
+      "Content-Length": "58",
       "Content-Type": "application/json; charset=utf-8"
     },
     "body": ""
@@ -292,7 +286,7 @@
       "Content-Disposition": "inline; filename=voice.mp3",
       "Content-Length": "316",
       "Content-Security-Policy": "sandbox; default-src 'none'",
-      "Content-Type": "multipart/byteranges; boundary=<dynamic>",
+      "Content-Type": "multipart/byteranges; boundary=\u003cdynamic\u003e",
       "X-Content-Type-Options": "nosniff"
     },
     "body": ""
@@ -402,13 +396,12 @@
     "method": "GET",
     "status": 503,
     "headers": {
-      "Content-Length": "101",
+      "Content-Length": "68",
       "Content-Type": "application/json; charset=utf-8"
     },
     "body": {
       "code": "blob_store_unavailable",
-      "message": "blob store unavailable",
-      "error": "blob store unavailable"
+      "message": "blob store unavailable"
     }
   },
   {
@@ -416,7 +409,7 @@
     "method": "HEAD",
     "status": 503,
     "headers": {
-      "Content-Length": "101",
+      "Content-Length": "68",
       "Content-Type": "application/json; charset=utf-8"
     },
     "body": ""
@@ -444,15 +437,14 @@
     "method": "GET",
     "status": 500,
     "headers": {
-      "Content-Length": "83",
+      "Content-Length": "56",
       "Content-Security-Policy": "sandbox; default-src 'none'",
       "Content-Type": "application/json; charset=utf-8",
       "X-Content-Type-Options": "nosniff"
     },
     "body": {
       "code": "blob_read_failed",
-      "message": "blob read failed",
-      "error": "blob read failed"
+      "message": "blob read failed"
     }
   },
   {
@@ -460,7 +452,7 @@
     "method": "HEAD",
     "status": 500,
     "headers": {
-      "Content-Length": "83",
+      "Content-Length": "56",
       "Content-Security-Policy": "sandbox; default-src 'none'",
       "Content-Type": "application/json; charset=utf-8",
       "X-Content-Type-Options": "nosniff"

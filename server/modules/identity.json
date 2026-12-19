@@ -5,8 +5,8 @@
   "paths": [
     "internal/identity",
     "internal/identity/api",
+    "internal/identity/api/accountname",
     "internal/identity/fixtures",
-    "internal/identity/internal/accountname",
     "internal/identity/internal/authcore",
     "internal/identity/internal/keys",
     "internal/identity/internal/store",

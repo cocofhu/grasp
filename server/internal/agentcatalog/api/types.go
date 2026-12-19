@@ -3,20 +3,21 @@ package api
 
 import (
 	"github.com/cocofhu/grasp/internal/agentcapabilities"
+	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/lang"
-	"github.com/cocofhu/grasp/internal/modelrouting"
+	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
 )
 
 // Agent is a reusable, user-defined Agent identity: a working directory (file
 // tree) plus the MCP servers and environment variables it runs with.
 type Agent struct {
-	InheritModel       bool                  `json:"inheritModel"`
-	ModelBinding       *modelrouting.Binding `json:"modelBinding,omitempty"`
-	Name               string                `json:"name"`
-	CredentialBindings map[string]*string    `json:"credentialBindings,omitempty"`
+	InheritModel       bool                       `json:"inheritModel"`
+	ModelBinding       *modelrouting.AgentBinding `json:"modelBinding,omitempty"`
+	Name               string                     `json:"name"`
+	CredentialBindings map[string]*string         `json:"credentialBindings,omitempty"`
 	// AcpBackend selects the ACP bridge (cursor | claude_code | codebuddy | trae | opencode | codex | deepseek_harness | kimi_code).
 	// Required on save.
-	AcpBackend modelrouting.Backend `json:"acpBackend"`
+	AcpBackend clicatalog.Backend `json:"acpBackend"`
 	// Language describes the Agent's workspace and sets its Solo language.
 	Language string `json:"language,omitempty"`
 	// Files is the agent's working directory, copied into ConfigRoot at run.
@@ -89,12 +90,12 @@ type AgentIcon struct {
 // at chat startup. Shape mirrors Agent without a Name.
 // Empty config is valid.
 type SharedAgentConfig struct {
-	AcpBackend   modelrouting.Backend  `json:"acpBackend,omitempty"`
-	ModelBinding *modelrouting.Binding `json:"modelBinding,omitempty"`
-	Files        []AgentFile           `json:"files"`
-	MCP          []MCPServer           `json:"mcp"`
-	Env          map[string]string     `json:"env"`
-	Layout       AgentLayout           `json:"layout"`
+	AcpBackend   clicatalog.Backend         `json:"acpBackend,omitempty"`
+	ModelBinding *modelrouting.AgentBinding `json:"modelBinding,omitempty"`
+	Files        []AgentFile                `json:"files"`
+	MCP          []MCPServer                `json:"mcp"`
+	Env          map[string]string          `json:"env"`
+	Layout       AgentLayout                `json:"layout"`
 }
 
 // TeamRoleTemplate describes one built-in Agent template.

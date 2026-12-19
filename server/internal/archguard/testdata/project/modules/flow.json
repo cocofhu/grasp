@@ -1,0 +1,8 @@
+{
+  "layer": "app",
+  "context": "Fixture",
+  "summary": "Application orchestration",
+  "paths": [
+    "internal/services/flow*.go"
+  ]
+}

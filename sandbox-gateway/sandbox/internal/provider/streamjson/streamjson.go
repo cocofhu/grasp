@@ -294,8 +294,7 @@ func (u *wireUsage) UnmarshalJSON(b []byte) error {
 	if len(b) == 0 || string(b) == "null" {
 		return nil
 	}
-	// Legacy CLIs / older mirrors typed usage as a bare number. Ignore it
-	// rather than failing the enclosing event (we cannot split in/out).
+	// A malformed usage object must not discard the enclosing result.
 	if b[0] != '{' {
 		return nil
 	}
@@ -439,8 +438,8 @@ func (d *codec) ParseLine(line []byte) oneshot.ParseResult {
 				CacheWriteTokens: ev.Usage.CacheCreationTokens,
 			}
 		}
-		// Prefer per-model breakdown when Claude Code emits modelUsage; fall
-		// back to the flat usage object (often the only field older CLIs send).
+		// Claude Code reports per-model totals. Other stream-json adapters
+		// can report a single aggregate usage object.
 		if len(ev.ModelUsage) > 0 {
 			for model, u := range ev.ModelUsage {
 				uu := u

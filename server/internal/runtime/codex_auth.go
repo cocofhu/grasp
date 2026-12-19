@@ -7,9 +7,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/codexoauth"
 	"github.com/cocofhu/grasp/internal/envauth"
-	"github.com/cocofhu/grasp/internal/modelrouting"
+	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
 )
@@ -50,8 +51,8 @@ func ValidateCodexLoginFile(raw string) error { return codexoauth.ValidateLoginF
 
 // CodexLoginFileFromEnv returns the credential body when backend is Codex.
 // The caller must read it before mergeAuthEnv strips the key from the sandbox env.
-func CodexLoginFileFromEnv(backend modelrouting.Backend, env map[string]string) string {
-	if NormalizeBackend(string(backend)) != modelrouting.BackendCodex || env == nil {
+func CodexLoginFileFromEnv(backend clicatalog.Backend, env map[string]string) string {
+	if NormalizeBackend(string(backend)) != clicatalog.BackendCodex || env == nil {
 		return ""
 	}
 	return env[envauth.EnvCodexAuthFile]
@@ -69,8 +70,8 @@ func CodexAuthPath(configRoot string) string {
 // InstallCodexLoginFile writes the login file into the host config-home tree
 // so the inject bundle places it at {configRoot}/auth.json. Other backends are
 // a no-op. The body is not logged.
-func InstallCodexLoginFile(backend modelrouting.Backend, home, body string) error {
-	if NormalizeBackend(string(backend)) != modelrouting.BackendCodex {
+func InstallCodexLoginFile(backend clicatalog.Backend, home, body string) error {
+	if NormalizeBackend(string(backend)) != clicatalog.BackendCodex {
 		return nil
 	}
 	if strings.TrimSpace(body) == "" {
@@ -94,8 +95,8 @@ var codexPrepareTimeout = 45 * time.Second
 // first. It returns the credential and copy version to register with hub, or
 // empty strings when the platform does not manage this login (another backend,
 // a Responses connection, or no login).
-func InstallCodexLoginCopy(ctx context.Context, hub *CodexLoginHub, backend modelrouting.Backend, home, body string, env map[string]string) (credentialID, version string, err error) {
-	if NormalizeBackend(string(backend)) != modelrouting.BackendCodex || env[EnvModelConnection] != "" || strings.TrimSpace(body) == "" {
+func InstallCodexLoginCopy(ctx context.Context, hub *CodexLoginHub, backend clicatalog.Backend, home, body string, env map[string]string) (credentialID, version string, err error) {
+	if NormalizeBackend(string(backend)) != clicatalog.BackendCodex || env[EnvModelConnection] != "" || strings.TrimSpace(body) == "" {
 		return "", "", InstallBoundCodexLoginFile(backend, home, body, env)
 	}
 	credentialID = CodexLoginCredentialID(env)
@@ -113,8 +114,8 @@ func InstallCodexLoginCopy(ctx context.Context, hub *CodexLoginHub, backend mode
 
 // CodexLoginCredentialForBinding is the workspace Codex login a reattached
 // sandbox runs on, or "" when the binding does not use one.
-func CodexLoginCredentialForBinding(backend modelrouting.Backend, binding *modelrouting.Binding, resolve ModelBindingResolver) string {
-	if NormalizeBackend(string(backend)) != modelrouting.BackendCodex || binding == nil {
+func CodexLoginCredentialForBinding(backend clicatalog.Backend, binding *modelrouting.AgentBinding, resolve ModelBindingResolver) string {
+	if NormalizeBackend(string(backend)) != clicatalog.BackendCodex || binding == nil {
 		return ""
 	}
 	env := map[string]string{}

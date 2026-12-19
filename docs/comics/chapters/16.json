@@ -287,7 +287,7 @@
         "summary": "同机同网用direct直连模式，零网关中转更丝滑！",
         "dialogue": [
           [["DeepSeek娘", "控制面和Docker沙箱都在同一台机子，怎么连延迟最低？"]],
-          [["GPT娘", "配`gateway_transport: direct`，直连沙箱端点！"]],
+          [["GPT娘", "配`transport: direct`，直连沙箱端点！"]],
           [["豆包娘", "哇！连网关中转那一步都省掉了，速度快一截！"]],
           [["GPT娘", "同机同网就图直截了当，能直连别绕路，稳又快！"]]
         ]
@@ -297,7 +297,7 @@
         "summary": "Use direct mode on the same host or network for zero-relay speed!",
         "dialogue": [
           [["DeepSeek-chan", "Control plane and Docker live on one box—what gives lowest latency?"]],
-          [["GPT-chan", "Set gateway_transport: direct to connect straight to sandbox endpoints."]],
+          [["GPT-chan", "Set transport: direct to connect straight to sandbox endpoints."]],
           [["Doubao-chan", "Whoa! It skips the gateway relay hop completely—way snappier!"]],
           [["GPT-chan", "Same host, same network—go straight, skip detours, stay fast and steady."]]
         ]

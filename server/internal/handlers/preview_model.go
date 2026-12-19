@@ -9,7 +9,7 @@ import (
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
 
 	"github.com/cocofhu/grasp/internal/clicatalog"
-	"github.com/cocofhu/grasp/internal/modelrouting"
+	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
 	"github.com/gin-gonic/gin"
 )
 
@@ -77,16 +77,9 @@ func (h *Handlers) writePreviewModelCatalog(c *gin.Context, agent agentapi.Agent
 		config.Binding.ToolSettings = modelrouting.ToolSettings{Site: site}
 		allowed = append(allowed, config)
 	}
-	var agentBinding *modelrouting.Binding
-	if binding := agent.ModelBinding; binding != nil && binding.Kind == modelrouting.BindingConfiguration {
-		agentBinding = &modelrouting.Binding{
-			Kind: binding.Kind, ConfigurationID: binding.ConfigurationID,
-			ConfigurationIDs: binding.ConfigurationIDs, AllConfigurations: binding.AllConfigurations,
-		}
-	}
 	c.Header("Cache-Control", "no-store")
 	c.JSON(http.StatusOK, gin.H{
-		"agent":          gin.H{"name": agent.Name, "modelBinding": agentBinding},
+		"agent":          gin.H{"name": agent.Name, "modelBinding": agent.ModelBinding},
 		"configurations": allowed, "connections": connections.List(), "cliModels": cli,
 		"cliFailed": cliFailed, "efforts": efforts, "unavailableConfigurationIds": unavailable,
 	})

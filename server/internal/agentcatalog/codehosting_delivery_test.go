@@ -6,7 +6,6 @@ import (
 
 	"github.com/cocofhu/grasp/internal/agentcatalog"
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
-
 	"github.com/cocofhu/grasp/internal/lang"
 )
 
@@ -23,7 +22,7 @@ func TestLocalizedDeliveryRole(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			agent := agentapi.Agent{Language: tc.language}
-			if err := agentcatalog.ApplyCreateTemplate("deliver", &agent); err != nil {
+			if err := (&agentcatalog.Service{}).Builtins().ApplyCreateTemplate("deliver", &agent); err != nil {
 				t.Fatal(err)
 			}
 			if len(agent.Files) != 2 || agent.Files[1].Path != skillPath {
@@ -36,7 +35,7 @@ func TestLocalizedDeliveryRole(t *testing.T) {
 				}
 			}
 			custom := agentapi.Agent{Language: tc.language, Files: []agentapi.AgentFile{{Path: skillPath, Content: "custom delivery instructions\n"}}}
-			if err := agentcatalog.ApplyCreateTemplate("deliver", &custom); err != nil {
+			if err := (&agentcatalog.Service{}).Builtins().ApplyCreateTemplate("deliver", &custom); err != nil {
 				t.Fatal(err)
 			}
 			if len(custom.Files) != 2 || custom.Files[1] != (agentapi.AgentFile{Path: skillPath, Content: "custom delivery instructions\n"}) {

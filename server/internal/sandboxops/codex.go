@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/cocofhu/grasp/internal/modelrouting"
+	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/runtime"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 )
@@ -18,21 +18,21 @@ func NewCodexResidents(hub *runtime.CodexLoginHub) *CodexResidents {
 	return &CodexResidents{hub: hub}
 }
 
-func codexLiveAuthPath(backend modelrouting.Backend, configRoot string) string {
-	if runtime.NormalizeBackend(string(backend)) != modelrouting.BackendCodex {
+func codexLiveAuthPath(backend clicatalog.Backend, configRoot string) string {
+	if runtime.NormalizeBackend(string(backend)) != clicatalog.BackendCodex {
 		return ""
 	}
 	return runtime.CodexAuthPath(configRoot)
 }
 
 // Install writes the token-free Codex login copy into home.
-func (c *CodexResidents) Install(backend modelrouting.Backend, home, body string, env map[string]string) (credentialID, version string, err error) {
+func (c *CodexResidents) Install(backend clicatalog.Backend, home, body string, env map[string]string) (credentialID, version string, err error) {
 	return runtime.InstallCodexLoginCopy(context.Background(), c.hub, backend, home, body, env)
 }
 
 // RegisterApplied records the installed copy for pushes from the original Hub.
 // An empty version means the sandbox's copy is unknown.
-func (c *CodexResidents) register(key string, sb *sandbox.Sandbox, credentialID string, backend modelrouting.Backend, configRoot, version string) {
+func (c *CodexResidents) register(key string, sb *sandbox.Sandbox, credentialID string, backend clicatalog.Backend, configRoot, version string) {
 	path := codexLiveAuthPath(backend, configRoot)
 	if credentialID == "" || path == "" || sb == nil {
 		c.hub.Unregister(key)
@@ -70,7 +70,7 @@ func liveCodexRefused(result *sandbox.ChatResult, err error) bool {
 	return runtime.CodexTurnAuthRejected(err, errorText, failed)
 }
 
-func (c *CodexResidents) RegisterChat(id string, sb *sandbox.Sandbox, credentialID string, backend modelrouting.Backend, configRoot, version string) {
+func (c *CodexResidents) RegisterChat(id string, sb *sandbox.Sandbox, credentialID string, backend clicatalog.Backend, configRoot, version string) {
 	c.register("chat:"+id, sb, credentialID, backend, configRoot, version)
 }
 func (c *CodexResidents) ForgetChat(id string) { c.hub.Unregister("chat:" + id) }

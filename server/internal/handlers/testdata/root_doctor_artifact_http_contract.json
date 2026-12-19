@@ -18,7 +18,6 @@
     "cacheControl": "",
     "body": {
       "code": "authentication_required",
-      "error": "unauthorized",
       "message": "unauthorized"
     }
   },
@@ -28,7 +27,6 @@
     "cacheControl": "",
     "body": {
       "code": "authentication_required",
-      "error": "unauthorized",
       "message": "unauthorized"
     }
   },
@@ -38,7 +36,6 @@
     "cacheControl": "",
     "body": {
       "code": "artifact_service_unavailable",
-      "error": "artifact service unavailable",
       "message": "artifact service unavailable"
     }
   },
@@ -48,7 +45,6 @@
     "cacheControl": "",
     "body": {
       "code": "authentication_required",
-      "error": "unauthorized",
       "message": "unauthorized"
     }
   },
@@ -58,7 +54,6 @@
     "cacheControl": "",
     "body": {
       "code": "doctor_session_not_found",
-      "error": "session not found",
       "message": "session not found"
     }
   },
@@ -68,7 +63,6 @@
     "cacheControl": "",
     "body": {
       "code": "doctor_session_not_found",
-      "error": "session not found",
       "message": "session not found"
     }
   },
@@ -78,7 +72,6 @@
     "cacheControl": "",
     "body": {
       "code": "artifact_service_unavailable",
-      "error": "artifact service unavailable",
       "message": "artifact service unavailable"
     }
   },
@@ -88,7 +81,6 @@
     "cacheControl": "",
     "body": {
       "code": "doctor_session_not_found",
-      "error": "session not found",
       "message": "session not found"
     }
   }

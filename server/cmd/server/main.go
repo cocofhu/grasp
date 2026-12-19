@@ -13,30 +13,12 @@ import (
 	"path/filepath"
 	"sort"
 	"strconv"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"syscall"
 	"time"
 
-	"gorm.io/gorm"
-
 	"github.com/cocofhu/grasp/internal/agentcapabilities"
-
-	"github.com/cocofhu/grasp/internal/history"
-	"github.com/cocofhu/grasp/internal/plugin"
-	refapi "github.com/cocofhu/grasp/internal/reference/api"
-	"github.com/cocofhu/grasp/internal/solo"
-	soloapi "github.com/cocofhu/grasp/internal/solo/api"
-
-	"github.com/cocofhu/grasp/internal/sandboxops/resident"
-
-	"github.com/cocofhu/grasp/internal/lifecycle"
-	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox"
-	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
-
-	preview "github.com/cocofhu/grasp/internal/preview"
-
 	"github.com/cocofhu/grasp/internal/agentcatalog"
 	"github.com/cocofhu/grasp/internal/artifact"
 	artifactapi "github.com/cocofhu/grasp/internal/artifact/api"
@@ -51,26 +33,37 @@ import (
 	"github.com/cocofhu/grasp/internal/crypto"
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/handlers"
+	"github.com/cocofhu/grasp/internal/history"
 	"github.com/cocofhu/grasp/internal/identity"
 	authhttp "github.com/cocofhu/grasp/internal/identity/httpapi"
+	"github.com/cocofhu/grasp/internal/lifecycle"
 	"github.com/cocofhu/grasp/internal/logging"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/modelconfig"
-	"github.com/cocofhu/grasp/internal/modelrouting"
+	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/notification"
 	"github.com/cocofhu/grasp/internal/onboarding"
 	"github.com/cocofhu/grasp/internal/opencodecatalog"
+	"github.com/cocofhu/grasp/internal/plugin"
+	preview "github.com/cocofhu/grasp/internal/preview"
 	"github.com/cocofhu/grasp/internal/projects"
+	refapi "github.com/cocofhu/grasp/internal/reference/api"
 	"github.com/cocofhu/grasp/internal/reporting"
 	"github.com/cocofhu/grasp/internal/repositories"
 	"github.com/cocofhu/grasp/internal/router"
 	"github.com/cocofhu/grasp/internal/runtime"
+	sandboxmodule "github.com/cocofhu/grasp/internal/sandbox"
+	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
+	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox/api/storage"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/sandboxops"
+	"github.com/cocofhu/grasp/internal/sandboxops/resident"
 	"github.com/cocofhu/grasp/internal/serverschema"
 	"github.com/cocofhu/grasp/internal/share"
 	"github.com/cocofhu/grasp/internal/shutdown"
+	soloapi "github.com/cocofhu/grasp/internal/solo/api"
+	solo "github.com/cocofhu/grasp/internal/solo/api/storage"
 	"github.com/cocofhu/grasp/internal/solobackup"
 	"github.com/cocofhu/grasp/internal/soloflow"
 	solosession "github.com/cocofhu/grasp/internal/soloflow/session"
@@ -79,9 +72,11 @@ import (
 	workspaceapi "github.com/cocofhu/grasp/internal/workspace/api"
 	"github.com/cocofhu/grasp/internal/workspacechanges"
 	changesapi "github.com/cocofhu/grasp/internal/workspacechanges/api"
+	"github.com/cocofhu/grasp/internal/workspacechanges/api/capture"
 
 	"github.com/gin-gonic/gin"
 	"github.com/rs/zerolog/log"
+	"gorm.io/gorm"
 )
 
 const (
@@ -222,13 +217,13 @@ func main() {
 	modelConfigModule.Start()
 	modelConnectionSvc := modelConfigModule.Connections
 	modelConfigurationSvc := modelConfigModule.Configurations
-	resolveModelBinding := func(backend string, binding *modelrouting.Binding) (modelrouting.Resolved, error) {
+	resolveModelBinding := func(backend string, binding *modelrouting.AgentBinding) (modelrouting.Resolved, error) {
 		if err := modelrouting.ValidateConfigurationReference(binding); err != nil {
 			return modelrouting.Resolved{}, err
 		}
-		return modelConnectionSvc.Resolve(backend, *binding)
+		return modelConnectionSvc.ResolveConfiguration(backend, *binding)
 	}
-	resolveModelConfiguration := func(binding *modelrouting.Binding) (string, error) {
+	resolveModelConfiguration := func(binding *modelrouting.AgentBinding) (string, error) {
 		if err := modelrouting.ValidateConfigurationReference(binding); err != nil {
 			return "", err
 		}
@@ -245,17 +240,6 @@ func main() {
 	sshKeyPath := sandbox.DataPlaneKeyPath(cfg.SecretsKeyFile())
 	sandbox.SetDataPlaneKeyFile(sshKeyPath)
 	log.Info().Str("path", sshKeyPath).Msg("data-plane ssh key file")
-	sandboxToken := func(id string) string {
-		id = strings.TrimSpace(id)
-		if id == "" {
-			return ""
-		}
-		var row models.Sandbox
-		if err := db.Select("token").Where("name = ?", id).First(&row).Error; err != nil {
-			return ""
-		}
-		return row.Token
-	}
 	changes := workspacechanges.New(db, cfg.Storage.MaxFileBytes, workspacechanges.Owners{
 		LockSpace: projects.LockSpace,
 		Members:   workspaceChangeMembers,
@@ -275,7 +259,7 @@ func main() {
 		}
 		summary := mcp.DescribeMCPAudit(tool, args, resultText, isError)
 		auditSvc.Record(auditapi.Record{
-			Actor:        audit.SystemActor(), // MCP host has no Session
+			Actor:        auditapi.SystemActor(), // MCP host has no Session
 			CallerKind:   string(models.CallerKindSystem),
 			Action:       models.AuditActionMCPCall,
 			ResourceType: "mcp",
@@ -303,7 +287,7 @@ func main() {
 	agentSvc := agentcatalog.New(cfg.Engine.ProfilesRoot, agentcatalog.Options{
 		Shared: sharedAgentSvc, ValidateCapabilities: agentcapabilities.Validate,
 		ResolveModelConfiguration: resolveModelConfiguration,
-		ValidateModelBinding: func(backend string, binding *modelrouting.Binding) error {
+		ValidateModelBinding: func(backend string, binding *modelrouting.AgentBinding) error {
 			_, err := resolveModelBinding(backend, binding)
 			return err
 		},
@@ -320,10 +304,10 @@ func main() {
 		Blobs:             blobStore,
 		Runtime:           runtimeBundle,
 		SSHKeyFile:        sshKeyPath,
-		DataPlanePassword: sandboxToken,
+		DataPlanePassword: sandboxrecords.NewRecords(db).DataPlanePassword,
 	})
-	log.Info().Str("gateway", cfg.Sandbox.GatewayURL).Str("default_gateway", cfg.Sandbox.DefaultGateway).
-		Int("named_gateways", len(cfg.Sandbox.Gateways)).Msg("sandbox connections configured")
+	log.Info().Str("default_gateway", cfg.Sandbox.DefaultGateway).
+		Int("gateways", len(cfg.Sandbox.Gateways)).Msg("sandbox connections configured")
 	trimIdle, trimEvery, trimCache := cfg.SandboxMemoryTrim()
 	sbxSvc := resident.New(db, sbxMgr, agentSvc, host, resident.Options{
 		MCPEndpoint:          cfg.Server.MCPAdvertise,
@@ -331,7 +315,6 @@ func main() {
 		IdleTTL:              time.Duration(settingsSvc.Value(workspaceapi.KeySandboxIdleTTLMin)) * time.Minute,
 		MemoryTrim:           resident.MemoryTrimPolicy{IdleAfter: trimIdle, Interval: trimEvery, MinCacheMiB: trimCache},
 		Max:                  maxSandboxes,
-		SharedAgent:          sharedAgentSvc,
 		CredentialReferences: credentialSvc.ResolveReferences,
 		ModelBinding:         resolveModelBinding,
 		SelectedCredential:   credentialSvc.ResolveSelectedValue,
@@ -343,7 +326,7 @@ func main() {
 	// Conversation history resolves Solo MCP bindings through the preview
 	// service, which is assembled after Solo.
 	var soloMCPBinding func(string) (sandboxapi.PreviewBinding, bool)
-	conversationHistory := history.New(db, func(sessionID string) (sandboxapi.PreviewBinding, bool) {
+	conversationHistory := history.New(solo.NewRecords(db), func(sessionID string) (sandboxapi.PreviewBinding, bool) {
 		if soloMCPBinding == nil {
 			return sandboxapi.PreviewBinding{}, false
 		}
@@ -372,13 +355,13 @@ func main() {
 	if err := plugins.Load(featurePlugins()...); err != nil {
 		log.Fatal().Err(err).Msg("feature plugins")
 	}
-	var captureChanges workspacechanges.BindCapture
+	var captureChanges capture.BindCapture
 	var changesReader changesapi.Reader
 	if _, ok := changesapi.Feature.Get(plugins); ok {
 		captureChanges, changesReader = changes.Bind, changes.Reader()
 	}
 	sbxSvc.SetWorkspaceChanges(captureChanges)
-	references := refapi.Bind(plugins, refapi.Bindings{})
+	references := refapi.Bind(plugins)
 	soloSvc.UseReferences(references)
 	conversationHistory.UseReferences(references)
 	settingsSvc.Bind(sbxSvc)
@@ -393,7 +376,7 @@ func main() {
 	log.Info().Str("store", soloBackups.Kind()).Int("keep", cfg.SoloBackup.Keep).Msg("sandbox recovery storage")
 	// Reconcile DB ↔ gateway on boot and start the idle-TTL sweeper. The
 	// gateway owns image lifecycle now, so there is no local image pre-pull.
-	sbxSvc.ReconcileOnStartup(context.Background(), nil)
+	sbxSvc.ReconcileOnStartup(context.Background())
 	soloSvc.ReconcileSandboxReferences()
 	sweeperCtx, stopSweeper := context.WithCancel(context.Background())
 	sweeper := resident.NewSweeper(sbxSvc)
@@ -412,7 +395,7 @@ func main() {
 	browserSvc.Start()
 	log.Info().Int("max_tabs", cfg.Browser.MaxTabs).Msg("in-sandbox vnc preview enabled")
 
-	sandboxModule := sandboxrecords.New(db, solo.NewRecords(db))
+	sandboxModule := sandboxmodule.New(db, solo.NewRecords(db))
 	sandboxModule.Start()
 	previewSvc := preview.New(db, sbxMgr, preview.Options{
 		Agents: agentSvc, Sandboxes: sandboxModule.PreviewRecords,
@@ -427,11 +410,7 @@ func main() {
 	host.SetArtifactPreviewHook(previewSvc.PinSoloArtifact)
 	previewExposePolicy := cfg.PreviewExposePolicy()
 	for _, s := range previewExposePolicy.Summaries() {
-		conn := s.ConnID
-		if conn == "" {
-			conn = "legacy"
-		}
-		ev := log.Info().Str("connection", conn).Str("strategy", s.Strategy)
+		ev := log.Info().Str("connection", s.ConnID).Str("strategy", s.Strategy)
 		if s.BaseURL != "" {
 			ev = ev.Str("base_url", s.BaseURL)
 		}
@@ -451,12 +430,12 @@ func main() {
 	fileDelivery := artifactModule.Store.NewDelivery(previewSvc.OpenArtifactSource, sandboxops.NewFileDelivery(db))
 	fileDelivery.CurrentTurn = soloSvc.CurrentArtifactTurn
 	fileDelivery.Published = soloSvc.ArtifactDelivered
-	host.SetArtifactFiles(mcp.NewArtifactFiles(artifact.DeliveryOf(fileDelivery), artifact.ToMessageAttachment))
+	host.SetArtifactFiles(mcp.NewArtifactFiles(artifact.DeliveryOf(fileDelivery), solo.MessageAttachment))
 
 	frameAncestors, _ := cfg.Server.FrameAncestorOrigins()
 	githubDevice := credential.NewGitHubDeviceFlow(credentialSvc, func() string { return config.GetConfig().GitHubOAuthClientID() })
 	credentialSvc.SetGitHubLoginLookup(githubDevice.LookupLogin)
-	onboardingModels := onboarding.NewModelSelection(modelConfigurationSvc, modelConnectionSvc.Resolve)
+	onboardingModels := onboarding.NewModelSelection(modelConfigurationSvc, modelConnectionSvc.ResolveConfiguration)
 	authHTTP := authhttp.NewHTTP(authModule.Ports)
 	authHTTP.Start()
 	h := &handlers.Handlers{

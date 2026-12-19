@@ -14,11 +14,12 @@ import (
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
-	"github.com/cocofhu/grasp/internal/solo"
+	soloapi "github.com/cocofhu/grasp/internal/solo/api"
+	solo "github.com/cocofhu/grasp/internal/solo/api/storage"
 	"github.com/cocofhu/grasp/internal/soloflow"
 )
 
-func soloLifecycleTarget(row *models.SoloSession) soloflow.SessionTarget {
+func soloLifecycleTarget(row *soloapi.Session) soloflow.SessionTarget {
 	return soloflow.SessionTarget{Status: row.Status, SandboxID: row.SandboxID}
 }
 
@@ -65,7 +66,7 @@ func (s *SoloService) stopChat(ctx context.Context, id, user string, status mode
 
 // changeChat treats a lost comparison as a conflict, never as a successful
 // operation on the new incarnation.
-func (s *SoloService) changeChat(ctx context.Context, row, next *models.SoloSession) error {
+func (s *SoloService) changeChat(ctx context.Context, row, next *soloapi.Session) error {
 	changed, err := s.TransitionChat(ctx, row, next)
 	if err != nil {
 		return err
@@ -86,7 +87,7 @@ func (s *SoloService) changeChat(ctx context.Context, row, next *models.SoloSess
 	return nil
 }
 
-func (s *SoloService) finishStop(ctx context.Context, pending *models.SoloSession) error {
+func (s *SoloService) finishStop(ctx context.Context, pending *soloapi.Session) error {
 	// Serialize cancellation of the in-memory queue with both manual and
 	// background release. A stale snapshot must never cancel a new turn.
 	if _, busy := s.releasing.LoadOrStore(pending.ID, struct{}{}); busy {
@@ -100,13 +101,18 @@ func (s *SoloService) finishStop(ctx context.Context, pending *models.SoloSessio
 	if row.Status != models.SoloStatusStopping || row.ChatVersion != pending.ChatVersion {
 		return soloErr(http.StatusConflict, apperr.RequestConflict, "stale cleanup request")
 	}
-	if c := s.lookup(row.ID); c != nil {
+	c := s.lookup(row.ID)
+	if c != nil {
 		if err := c.sess.CancelChecked(true); err != nil {
 			return err
 		}
 	}
-	if err := s.runtime.ClearStopped(row.ID); err != nil {
-		return err
+	// A draining worker still needs its durable claim to save partial output.
+	// It removes the active row after committing the transcript.
+	if c == nil || c.sess.Ready() {
+		if err := s.runtime.ClearStopped(row.ID); err != nil {
+			return err
+		}
 	}
 	if row.SandboxID != 0 && row.ChatID != "" {
 		if s.env == nil {

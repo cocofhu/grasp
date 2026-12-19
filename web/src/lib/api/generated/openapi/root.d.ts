@@ -223,7 +223,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description The request was rejected or the workspace member is not an administrator. */
@@ -232,7 +232,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description The callback reports a maintenance conflict and includes the current state. */
@@ -250,7 +250,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
         };
@@ -279,7 +279,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description The request was rejected or the workspace member is not an administrator. */
@@ -288,7 +288,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description The callback reports a maintenance conflict and includes the current state. */
@@ -306,7 +306,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
         };
@@ -335,7 +335,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description The artifact service is unavailable. */
@@ -344,7 +344,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
         };
@@ -376,7 +376,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description The session was not found or its cleanup credential was invalid. */
@@ -385,7 +385,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description The artifact service is unavailable. */
@@ -394,7 +394,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
         };
@@ -425,7 +425,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description The sandbox gateway could not create the diagnostic sandbox. */
@@ -434,7 +434,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description The sandbox manager is unavailable. */
@@ -443,7 +443,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
         };
@@ -472,7 +472,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description Diagnostic authorization is required. */
@@ -481,7 +481,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description The sandbox gateway could not complete cleanup. */
@@ -490,7 +490,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description The sandbox manager is unavailable. */
@@ -499,7 +499,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
         };

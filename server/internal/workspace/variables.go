@@ -28,18 +28,3 @@ func NormalizeUnknownModelDisplayName(raw string) (string, error) {
 	}
 	return v, nil
 }
-
-// ResolveUnknownModelDisplayName returns the configured alias or the default display label.
-func ResolveUnknownModelDisplayName(alias string) string {
-	v := strings.TrimSpace(alias)
-	if v == "" || v == models.TokenUsageModelUnknown || v == models.TokenUsageModelUnknownDisplay {
-		return models.TokenUsageModelUnknownDisplay
-	}
-	return v
-}
-
-// IsConfiguredUnknownAlias reports whether alias is a real workspace override (not empty/default labels).
-func IsConfiguredUnknownAlias(alias string) bool {
-	v := strings.TrimSpace(alias)
-	return v != "" && v != models.TokenUsageModelUnknown && v != models.TokenUsageModelUnknownDisplay
-}

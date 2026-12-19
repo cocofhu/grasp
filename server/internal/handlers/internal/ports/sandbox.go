@@ -4,7 +4,7 @@ import (
 	"context"
 
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
-	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/record"
+	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/api/record"
 	"github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/sandboxops"
 	changesapi "github.com/cocofhu/grasp/internal/workspacechanges/api"
@@ -31,7 +31,7 @@ type SandboxCatalog interface {
 
 // SandboxCommands controls the lifetime and availability of sandbox guests.
 type SandboxCommands interface {
-	CleanupIdle(ctx context.Context, owner string) (destroyed int, skipped int)
+	CleanupIdle(ctx context.Context, owner string) (sandboxapi.CleanupResult, error)
 	EnsureRunning(ctx context.Context, id uint) (*sandboxgw.Sandbox, bool, error)
 	EnsureRunningByName(ctx context.Context, name string) error
 	Stop(ctx context.Context, id uint) error

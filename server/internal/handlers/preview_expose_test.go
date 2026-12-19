@@ -16,6 +16,7 @@ import (
 	"github.com/cocofhu/grasp/internal/previewexpose"
 	"github.com/cocofhu/grasp/internal/previewexpose/origin"
 	"github.com/cocofhu/grasp/internal/router"
+	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
 	"github.com/gorilla/websocket"
 )
 
@@ -23,7 +24,7 @@ func seedExposedSubdomainHarness(t *testing.T, baseA, baseB string, upstreamURL 
 	t.Helper()
 	hn := newHarness(t)
 	conns := []previewexpose.ConnSpec{
-		{ConnID: "", Transport: "gateway", BaseURL: baseA},
+		{ConnID: "local", Transport: "gateway", BaseURL: baseA},
 	}
 	if baseB != "" {
 		conns = append(conns, previewexpose.ConnSpec{ConnID: "other", Transport: "gateway", BaseURL: baseB})
@@ -46,7 +47,7 @@ func seedExposedSubdomainHarness(t *testing.T, baseA, baseB string, upstreamURL 
 	hn.r = router.New(hn.h, config.GetConfig)
 
 	project := "project"
-	row := models.Sandbox{Name: "e2b-sb-1", ProjectID: &project, ProjectOwner: "admin", Status: "running"}
+	row := models.Sandbox{Name: sandboxtest.LocalID("e2b-sb-1"), ProjectID: &project, ProjectOwner: "admin", Status: "running"}
 	if err := hn.db.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -226,7 +227,7 @@ func TestSubdomainInboundProxySecurityAndBehavior(t *testing.T) {
 	upstreamPort = "5173"
 
 	// 7. Generation mismatch returns 410 Gone.
-	if err := hn.db.Model(&models.Sandbox{}).Where("name = ?", "e2b-sb-1").Update("name", "e2b-sb-2").Error; err != nil {
+	if err := hn.db.Model(&models.Sandbox{}).Where("name = ?", sandboxtest.LocalID("e2b-sb-1")).Update("name", sandboxtest.LocalID("e2b-sb-2")).Error; err != nil {
 		t.Fatal(err)
 	}
 	staleReq := httptest.NewRequest(http.MethodGet, "/app/check", nil)
@@ -236,10 +237,10 @@ func TestSubdomainInboundProxySecurityAndBehavior(t *testing.T) {
 	}
 
 	// 8. Non-running sandbox triggers EnsureRunningByName wake path (not blindly proxied).
-	if err := hn.db.Model(&models.Sandbox{}).Where("name = ?", "e2b-sb-2").Update("name", "e2b-sb-1").Error; err != nil {
+	if err := hn.db.Model(&models.Sandbox{}).Where("name = ?", sandboxtest.LocalID("e2b-sb-2")).Update("name", sandboxtest.LocalID("e2b-sb-1")).Error; err != nil {
 		t.Fatal(err)
 	}
-	hn.fg.SetStatus("e2b-sb-1", "stopped")
+	hn.fg.SetStatus(sandboxtest.LocalID("e2b-sb-1"), "stopped")
 	wakeCtx, cancelWake := context.WithTimeout(context.Background(), 200*time.Millisecond)
 	defer cancelWake()
 	pausedReq := httptest.NewRequest(http.MethodGet, "/app/check", nil).WithContext(wakeCtx)

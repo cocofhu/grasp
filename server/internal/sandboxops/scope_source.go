@@ -1,11 +1,13 @@
 package sandboxops
 
 import (
+	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox/api/storage"
+
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
-	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox"
-	"github.com/cocofhu/grasp/internal/solo"
+
+	solo "github.com/cocofhu/grasp/internal/solo/api/storage"
 	"gorm.io/gorm"
 )
 

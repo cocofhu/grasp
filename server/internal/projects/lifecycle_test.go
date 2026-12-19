@@ -13,7 +13,9 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/apperr"
+	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/database"
+	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/projects"
 	"github.com/cocofhu/grasp/internal/projects/api"
 )
@@ -195,7 +197,7 @@ func TestWorkspaceRemovalPreservesChildrenAndBranches(t *testing.T) {
 	request(t, f.router, "bob", "POST", remove, "{}", 404, nil)
 	request(t, f.router, "alice", "POST", f.spaces()+"/"+f.root.DefaultSpaceID+"/delete", "{}", 400, nil)
 	request(t, f.router, "alice", "POST", remove, `{"force":true}`, 400, nil)
-	request(t, f.router, "alice", "POST", remove, `{"deleteChildren":true}`, 409, nil)
+	request(t, f.router, "alice", "POST", remove, api.DeleteInput{DeleteChildren: true, ExpectedSpaceIDs: []string{parent.ID, child.ID, grand.ID}}, 409, nil)
 	if _, err := os.Stat(parentPath); err != nil || sessions.retired != nil {
 		t.Fatal("active descendant did not prevent cascade")
 	}
@@ -231,16 +233,50 @@ func TestWorkspaceRemovalPreservesChildrenAndBranches(t *testing.T) {
 	status(t, err, 404)
 }
 
+func forWorkspaceDatabases(t *testing.T, run func(*testing.T, *gorm.DB)) {
+	t.Helper()
+	t.Run(string(config.DatabaseDriverSQLite), func(t *testing.T) {
+		run(t, projectDB(t))
+	})
+	for _, backend := range []struct {
+		driver config.DatabaseDriver
+		dsn    func(*testing.T) string
+	}{
+		{config.DatabaseDriverMySQL, databasetest.MySQLDSN},
+		{config.DatabaseDriverPostgres, databasetest.PostgresDSN},
+	} {
+		t.Run(string(backend.driver), func(t *testing.T) {
+			cfg := config.DatabaseConfig{Driver: backend.driver, DSN: backend.dsn(t)}
+			db, err := databasetest.OpenWithFiles(cfg, filepath.Join(t.TempDir(), "files"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = database.Close(db) })
+			run(t, db)
+		})
+	}
+}
+
 func TestWorkspaceAdmissionHoldsLockUntilCommit(t *testing.T) {
-	f := newFixture(t)
+	forWorkspaceDatabases(t, checkWorkspaceAdmissionLock)
+}
+
+func checkWorkspaceAdmissionLock(t *testing.T, db *gorm.DB) {
+	f := newFixtureWithDB(t, db)
 	space := f.create(api.SpaceInput{Name: "Concurrent"})
 	loc, err := f.service.Resolve(t.Context(), "alice", f.root.ID, space.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
 	err = f.db.Connection(func(conn *gorm.DB) error {
-		// Fail immediately on contention so the test needs no timing guesses.
-		if err := conn.Exec("PRAGMA busy_timeout = 0").Error; err != nil {
+		// The admission transaction stays open until removal returns.
+		// Bound the database lock wait without racing a timer in the test.
+		timeout := map[config.DatabaseDriver]string{
+			config.DatabaseDriverSQLite:   "PRAGMA busy_timeout = 0",
+			config.DatabaseDriverMySQL:    "SET SESSION innodb_lock_wait_timeout = 1",
+			config.DatabaseDriverPostgres: "SET lock_timeout = '100ms'",
+		}
+		if err := conn.Exec(timeout[config.DatabaseDriver(conn.Name())]).Error; err != nil {
 			return err
 		}
 		remover := projects.New(conn, f.repositories, f.acquire, nil)
@@ -269,7 +305,11 @@ func TestWorkspaceAdmissionHoldsLockUntilCommit(t *testing.T) {
 }
 
 func TestWorkspaceRemovalRechecksSessionsAcrossControllers(t *testing.T) {
-	f := newFixture(t, "web")
+	forWorkspaceDatabases(t, checkWorkspaceRemovalAcrossControllers)
+}
+
+func checkWorkspaceRemovalAcrossControllers(t *testing.T, db *gorm.DB) {
+	f := newFixtureWithDB(t, db, "web")
 	space := f.create(api.SpaceInput{Name: "Concurrent"})
 	path := f.path(space.ID, "web", "price.txt")
 	publisher := projects.New(f.db, f.repositories, f.acquire, nil)
@@ -315,7 +355,7 @@ func TestWorkspaceRemovalPreflightsEntireCascade(t *testing.T) {
 	peer := f.create(api.SpaceInput{Name: "Sibling"})
 	dirs := []string{f.path(parent.ID), f.path(child.ID), f.path(grand.ID)}
 	for _, repository := range []string{"web", "extra"} {
-		if _, err := f.service.ConfigureSetup(t.Context(), "alice", f.root.ID, "", api.SetupConfig{RepositoryID: repository, Script: new("echo setup")}); err != nil {
+		if _, err := f.service.ConfigureSetup(t.Context(), "alice", f.root.ID, api.SetupConfig{RepositoryID: repository, Script: new("echo setup")}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -429,7 +469,7 @@ func TestWorkspaceRemovalDoesNotFollowLinksAndCanResume(t *testing.T) {
 		t.Fatalf("lost interrupted state: %+v %v", list, err)
 	}
 	router := httpHandler(svc)
-	request(t, router, "alice", "POST", route, `{"deleteSessions":true}`, 409, nil)
+	request(t, router, "alice", "POST", route, `{"deleteSessions":true,"expectedSessionIds":[]}`, 409, nil)
 	request(t, router, "alice", "POST", route, "{}", 200, nil)
 	if sessions.remove || !slices.Equal(sessions.retired, []string{space.ID}) {
 		t.Fatalf("wrong retry %+v", sessions)
@@ -468,5 +508,31 @@ func TestWorkspaceRemovalChecksIgnoredSetupCopies(t *testing.T) {
 	request(t, f.router, "alice", "POST", route, "{}", 200, nil)
 	if read(t, filepath.Join(base, "config", "settings")) != "defaults" || read(t, filepath.Join(base, ".env")) != "original" {
 		t.Fatal("changed the base during removal")
+	}
+}
+
+func TestWorkspaceRemovalRequiresExplicitScopeForDestructiveOptions(t *testing.T) {
+	f := newFixture(t)
+	parent := f.create(api.SpaceInput{Name: "Parent"})
+	child := f.create(api.SpaceInput{Name: "Child", ParentID: parent.ID})
+	route := f.spaces() + "/" + parent.ID + "/delete"
+	sessions := &sessionRemoval{chats: []api.RemovalSession{{ID: "one", SpaceID: parent.ID}}}
+	f.service.SetWorkspaceSessions(sessions)
+	for _, body := range []string{
+		`{"deleteChildren":true}`, `{"deleteChildren":true,"expectedSpaceIds":null}`,
+		`{"deleteSessions":true}`, `{"deleteSessions":true,"expectedSessionIds":null}`,
+		`{"deleteChildren":true,"deleteSessions":true,"expectedSessionIds":["one"]}`,
+	} {
+		request(t, f.router, "alice", "POST", route, body, 409, nil)
+	}
+	if sessions.checked != nil || sessions.retired != nil {
+		t.Fatal("incomplete confirmation reached session handling")
+	}
+	sessions.chats = nil
+	request(t, f.router, "alice", "POST", route, api.DeleteInput{
+		DeleteChildren: true, DeleteSessions: true, ExpectedSpaceIDs: []string{parent.ID, child.ID}, ExpectedSessionIDs: []string{},
+	}, 200, nil)
+	if !sessions.remove || !slices.Equal(sessions.retired, []string{parent.ID, child.ID}) {
+		t.Fatalf("wrong scope after explicit confirmation: %+v", sessions)
 	}
 }

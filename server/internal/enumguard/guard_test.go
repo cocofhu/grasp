@@ -94,7 +94,7 @@ func (f finding) canAllow() bool { return f.rule == plainBinding }
 func TestGuardSample(t *testing.T) {
 	root := serverRoot(t)
 	const fixture = "./internal/enumguard/testdata/sample"
-	pkgs := load(t, root, "./internal/models", "./internal/apperr", fixture)
+	pkgs := load(t, root, "./internal/models", "./internal/sessionstate", "./internal/apperr", fixture)
 	guard := newGuard(t, pkgs)
 	for _, pkg := range pkgs {
 		if pkg.PkgPath != serverModule+strings.TrimPrefix(fixture, ".") {

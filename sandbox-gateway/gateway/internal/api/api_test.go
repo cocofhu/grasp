@@ -24,6 +24,12 @@ func init() { gin.SetMode(gin.TestMode) }
 
 func testRouter(t *testing.T, apiKeys []string) (*gin.Engine, *fake.Driver, *service.SandboxService) {
 	t.Helper()
+	r, drv, svc, _ := testRouterWithStore(t, apiKeys)
+	return r, drv, svc
+}
+
+func testRouterWithStore(t *testing.T, apiKeys []string) (*gin.Engine, *fake.Driver, *service.SandboxService, *store.Store) {
+	t.Helper()
 	db, err := database.Open(config.DBConfig{Driver: "sqlite", Path: filepath.Join(t.TempDir(), "api.db")})
 	if err != nil {
 		t.Fatalf("db: %v", err)
@@ -58,7 +64,7 @@ func testRouter(t *testing.T, apiKeys []string) (*gin.Engine, *fake.Driver, *ser
 	cfg := config.Default()
 	cfg.Driver = "fake"
 	cfg.Auth.APIKeys = apiKeys
-	return NewRouter(h, cfg), drv, svc
+	return NewRouter(h, cfg), drv, svc, st
 }
 
 func TestAPIKeyAuthDisabled(t *testing.T) {
@@ -112,8 +118,8 @@ func TestCreateAndHost(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if sb.Env()["SANDBOX_INJECT"] != "http://x/b.tgz|/root/.cursor" {
-		t.Fatalf("inject not persisted: %v", sb.Env())
+	if env, err := sb.Env(); err != nil || env["SANDBOX_INJECT"] != "http://x/b.tgz|/root/.cursor" {
+		t.Fatalf("inject not persisted: %v, %v", env, err)
 	}
 
 	deadline := time.Now().Add(3 * time.Second)

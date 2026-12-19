@@ -1,15 +1,21 @@
 package resident
 
 import (
+	sandboxmodule "github.com/cocofhu/grasp/internal/sandbox"
+
 	"context"
 	"errors"
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/models"
-	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox"
+	changes "github.com/cocofhu/grasp/internal/workspacechanges/api/capture"
+
+	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox/api/storage"
+
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
-	"github.com/cocofhu/grasp/internal/solo"
-	"github.com/cocofhu/grasp/internal/workspacechanges"
+
+	solo "github.com/cocofhu/grasp/internal/solo/api/storage"
+
 	changesapi "github.com/cocofhu/grasp/internal/workspacechanges/api"
 )
 
@@ -62,7 +68,7 @@ func TestProjectSnapshotsBelongToTheCheckout(t *testing.T) {
 			t.Fatalf("snapshot leaked owner %+v", scope)
 		}
 	}
-	scope := workspacechanges.SpaceScope("other-space", "child", row.Repos)
+	scope := changes.SpaceScope("other-space", "child", row.Repos)
 	if err := f.sbx.RefreshWorkspaceChanges(ctx, scope, scope.OwnerID); err != nil {
 		t.Fatal(err)
 	}
@@ -72,7 +78,7 @@ func TestProjectSnapshotsBelongToTheCheckout(t *testing.T) {
 	for _, bad := range []struct{ session, space, query string }{
 		{"foreign", "hidden", "hidden"}, {"missing", "other-space", "other-space"}, {"child", "other-space", "default"}, {"child", "default", ""},
 	} {
-		if _, err := f.sbx.WorkspaceForChanges(ctx, workspacechanges.SpaceScope(bad.space, bad.session, nil), bad.query); !errors.Is(err, changesapi.ErrUnavailable) {
+		if _, err := f.sbx.WorkspaceForChanges(ctx, changes.SpaceScope(bad.space, bad.session, nil), bad.query); !errors.Is(err, changesapi.ErrUnavailable) {
 			t.Fatalf("redirected snapshot %v: %v", bad, err)
 		}
 	}
@@ -82,7 +88,7 @@ func TestPendingProjectCleanupCannotStartAnotherSave(t *testing.T) {
 	f := newStopFixture(t)
 	row := f.row(t)
 	records := sandboxrecords.NewRecords(f.db)
-	module := sandboxrecords.New(f.db, solo.NewRecords(f.db))
+	module := sandboxmodule.New(f.db, solo.NewRecords(f.db))
 	module.Start()
 	defer module.Stop()
 	if ok, err := records.HasResident(row.SandboxID); err != nil || !ok {

@@ -93,22 +93,15 @@ func TestListOpenCodeProviderModelsUnknownProvider(t *testing.T) {
 	}
 }
 
-// An unreachable catalog must not fail the form: the picker degrades to typing.
 func TestListOpenCodeProvidersUpstreamFailure(t *testing.T) {
 	hn := catalogHarness(t, "", http.StatusInternalServerError)
 	w := hn.do(http.MethodGet, "/api/opencode/providers", nil)
-	if w.Code != http.StatusOK {
-		t.Fatalf("status %d: %s", w.Code, w.Body.String())
-	}
-	var got struct {
-		Providers []any  `json:"providers"`
-		Error     string `json:"error"`
-	}
+	var got map[string]any
 	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil {
-		t.Fatalf("decode: %v", err)
+		t.Fatal(err)
 	}
-	if len(got.Providers) != 0 || got.Error == "" {
-		t.Fatalf("want empty list plus a reason, got %+v", got)
+	if _, ok := got["providers"]; ok || w.Code != http.StatusBadGateway || got["code"] != "opencode_catalog_unavailable" || got["message"] == "" {
+		t.Fatalf("unexpected catalog failure: %s", w.Body.String())
 	}
 }
 

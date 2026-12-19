@@ -119,7 +119,7 @@ async function mockOnboardingApi(page: Page, empty = false) {
   if (pathname.startsWith('/api/workspace/model-connections/')) {
    const id = pathname.split('/').at(-1)
    const index = state.connections.findIndex((row) => row.id === id)
-   if (index < 0) return json({ error: 'Missing connection' }, 404)
+   if (index < 0) return json({ code: 'model_connection_not_found', message: 'Missing connection' }, 404)
    if (route.request().method() === 'PUT') {
     const body = route.request().postDataJSON()
     state.connectionWrites.push(body)
@@ -141,8 +141,8 @@ async function mockOnboardingApi(page: Page, empty = false) {
   if (pathname === '/api/workspace') return json({ name: 'Workspace' })
   if (pathname.endsWith('/bootstrap-onboarding')) {
    state.body = route.request().postDataJSON() as BootstrapBody
-   if (state.failure) return json({ error: state.failure }, 400)
-   if (!state.body.modelConfigurationId) return json({ error: 'Select a saved model' }, 400)
+   if (state.failure) return json({ code: 'onboarding_failure', message: state.failure }, 400)
+   if (!state.body.modelConfigurationId) return json({ code: 'model_configuration_required', message: 'Select a saved model' }, 400)
    return json({ agentIds: state.body.agents?.map((row) => row.name), soloAgentId: 'Solo',  })
   }
   return json({ items: [] })

@@ -6,7 +6,7 @@ import (
 
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
 	"github.com/cocofhu/grasp/internal/models"
-	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/record"
+	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/api/record"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	soloapi "github.com/cocofhu/grasp/internal/solo/api"
 )

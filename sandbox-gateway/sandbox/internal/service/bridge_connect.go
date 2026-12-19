@@ -17,39 +17,6 @@ import (
 	"backend/internal/provider"
 )
 
-// ConnectPayload 与前端 WebSocket `op: connect` 对齐（argv 由服务端固定，仅解析目录与 MCP）。
-type ConnectPayload struct {
-	Op             string          `json:"op"`
-	Cwd            string          `json:"cwd"`
-	FsRoot         string          `json:"fsRoot"`
-	McpServers     json.RawMessage `json:"mcpServers"`
-	AutoPermission *bool           `json:"autoPermission"`
-	Params         json.RawMessage `json:"params"`
-}
-
-type connectInner struct {
-	Cwd            string          `json:"cwd"`
-	FsRoot         string          `json:"fsRoot"`
-	McpServers     json.RawMessage `json:"mcpServers"`
-	AutoPermission *bool           `json:"autoPermission"`
-}
-
-// ParseConnect 解析连接参数（支持扁平或 params 嵌套）。
-func ParseConnect(raw []byte) (cwd, fsRoot string, mcp json.RawMessage, auto *bool, err error) {
-	var body ConnectPayload
-	if err = json.Unmarshal(raw, &body); err != nil {
-		return
-	}
-	if len(body.Params) > 0 && string(body.Params) != "null" {
-		var inner connectInner
-		if err = json.Unmarshal(body.Params, &inner); err != nil {
-			return
-		}
-		return inner.Cwd, inner.FsRoot, inner.McpServers, inner.AutoPermission, nil
-	}
-	return body.Cwd, body.FsRoot, body.McpServers, body.AutoPermission, nil
-}
-
 // ConnectedPayload 返回 op:connected 元数据 + PromptQueueSnapshot()（队列与 userTimeline 单一路径，避免重复字段与双算时间线）。
 func (b *Bridge) ConnectedPayload(p provider.Session) map[string]any {
 	info := p.Info()
@@ -308,17 +275,15 @@ func (b *Bridge) connect(spec openSpec) (provider.Session, error) {
 	}
 	autoPerm := auto != nil && *auto
 	sess, err := b.agent().Open(ctx, handshakeCtx, provider.OpenOptions{
-		Cwd:                cwd,
-		FSRoot:             fsEff,
-		Model:              m,
-		ReasoningEffort:    b.ReasoningEffort(),
-		ReasoningEffortSet: true,
-		ServiceTier:        b.ServiceTier(),
-		ServiceTierSet:     true,
-		McpServers:         mcp,
-		AutoPermission:     autoPerm,
-		ResumeSessionID:    spec.resumeID,
-		StateDir:           b.stateDir(),
+		Cwd:             cwd,
+		FSRoot:          fsEff,
+		Model:           m,
+		ReasoningEffort: b.ReasoningEffort(),
+		ServiceTier:     b.ServiceTier(),
+		McpServers:      mcp,
+		AutoPermission:  autoPerm,
+		ResumeSessionID: spec.resumeID,
+		StateDir:        b.stateDir(),
 	}, onEvent, perm)
 	if err != nil {
 		return nil, err

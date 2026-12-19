@@ -113,14 +113,14 @@ async function turn(chat, label, fast, effort, expectedModel = primary) {
   await new Promise((resolve, reject) => {
     const timer = setTimeout(() => { ws.close(); reject(new Error(`native CLI turn timed out: ${label}`)) }, 45000)
     let sent = false
-    ws.onopen = () => ws.send(JSON.stringify({op: 'connect', cwd, fsRoot: cwd, autoPermission: true}))
+    ws.onopen = () => ws.send(JSON.stringify({op: 'connect', connectId: label, cwd, fsRoot: cwd, autoPermission: true}))
     ws.onerror = () => { clearTimeout(timer); reject(new Error(`websocket failed: ${label}`)) }
     ws.onmessage = event => {
       try {
         const frame = JSON.parse(event.data)
         frames.push(frame)
         if (frame.op === 'error') throw new Error(frame.message)
-        if (frame.op === 'connected' && !sent) {
+        if (frame.op === 'connected' && frame.connectId === label && !sent) {
           sent = true
           assert.equal(frame.serviceTier, tier(fast))
           ws.send(JSON.stringify({op: 'chat', opId: label, text: `[GRASP_MOCK run=${run} turn=${label}] Return the fixture response.`}))

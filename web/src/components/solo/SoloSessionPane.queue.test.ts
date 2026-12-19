@@ -197,6 +197,18 @@ describe('SoloSessionPane queue', () => {
     expect(box.send).toHaveBeenCalledWith('修一下 @#3', [image], [issue], [pick], expect.any(Object))
   })
 
+  it('preserves a literal selector example when editing a queued message', async () => {
+    const text = 'Example\n\nSelected page elements:\n/page · #title'
+    box.takeQueued.mockResolvedValueOnce({ id: 'qa', text, images: [] })
+    const w = mountPane()
+    await flushPromises()
+    await rows(w)[1]!.find('[data-testid="clarify-queue-edit"]').trigger('click')
+    await flushPromises()
+    expect(textarea(w).value).toBe(text)
+    expect(w.find('[data-testid="solo-preview-pick"]').exists()).toBe(false)
+    w.unmount()
+  })
+
   it('queues an unsent draft before withdrawing the target', async () => {
     const w = mountPane()
     await flushPromises()

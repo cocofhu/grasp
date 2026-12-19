@@ -30,7 +30,7 @@ Grasp reads its YAML file from `CONFIG_PATH` (default `config.yaml`), while the 
 
 Follow the deployment guide for your chosen backend: [Docker](/en/help/deploy-docker/) · [Kubernetes](/en/help/deploy-kubernetes/) · [E2B](/en/help/deploy-e2b/) · [Public cloud sandboxes](/en/help/deploy-cloud/).
 
-The sandbox gateway owns image and template selection. Release Compose maps `SANDBOX_IMAGE` into the Docker gateway image setting, while legacy server-side `sandbox.image` and `GRASP_SANDBOX_IMAGE` keys are retired. Docker and Kubernetes sandboxes keep running until stopped, closed, or cancelled; E2B sandboxes reclaim after `360` minutes of inactivity by default. See [Sandbox lifecycle](/en/help/sandbox-lifecycle/).
+The sandbox gateway owns image and template selection. Release Compose maps `SANDBOX_IMAGE` into the Docker gateway image setting. Docker and Kubernetes sandboxes keep running until stopped, closed, or cancelled; E2B sandboxes reclaim after `360` minutes of inactivity by default. See [Sandbox lifecycle](/en/help/sandbox-lifecycle/).
 
 ## Determine the effective value {#precedence}
 

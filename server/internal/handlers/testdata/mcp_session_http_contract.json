@@ -26,7 +26,6 @@
     "cacheControl": "",
     "body": {
       "code": "authentication_required",
-      "error": "unauthorized",
       "message": "unauthorized"
     }
   },

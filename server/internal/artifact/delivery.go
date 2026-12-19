@@ -5,7 +5,6 @@ import (
 
 	"github.com/cocofhu/grasp/internal/artifact/api"
 	"github.com/cocofhu/grasp/internal/artifact/internal/app"
-	"github.com/cocofhu/grasp/internal/models"
 )
 
 type deliveryAdapter struct {
@@ -30,11 +29,4 @@ func (d deliveryAdapter) SendFile(ctx context.Context, sessionID, path, name, ca
 func (d deliveryAdapter) SendExisting(ctx context.Context, sessionID, id string, revision int, caption string) (api.Attachment, error) {
 	file, err := d.service.SendExisting(ctx, sessionID, id, revision, caption)
 	return app.ToAttachment(file), err
-}
-
-func ToMessageAttachment(file api.Attachment) models.ArtifactAttachment {
-	return models.ArtifactAttachment{
-		ArtifactID: file.ArtifactID, Revision: file.Revision, Name: file.Name, Kind: models.ArtifactKind(file.Kind),
-		MimeType: file.MimeType, SizeBytes: file.SizeBytes, Caption: file.Caption,
-	}
 }

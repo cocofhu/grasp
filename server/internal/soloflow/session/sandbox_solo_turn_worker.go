@@ -12,15 +12,20 @@ import (
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
+	soloturn "github.com/cocofhu/grasp/internal/solo/api/turn"
+
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
-	"github.com/cocofhu/grasp/internal/solo"
+
+	soloapi "github.com/cocofhu/grasp/internal/solo/api"
+
+	solo "github.com/cocofhu/grasp/internal/solo/api/storage"
 	"github.com/cocofhu/grasp/internal/soloflow"
 	"github.com/rs/zerolog/log"
 )
 
 // waitSandbox blocks until the session's sandbox is running. A failed wake is
 // retried: the provider may finish resuming after the gateway call timed out.
-func (c *soloChat) waitSandbox(ctx context.Context) (uint, *models.SoloSession, error) {
+func (c *soloChat) waitSandbox(ctx context.Context) (uint, *soloapi.Session, error) {
 	s := c.svc
 	wakeFailures := 0
 	for {
@@ -69,7 +74,7 @@ func (c *soloChat) retrySandboxWake(ctx context.Context, err error, failures int
 	}
 }
 
-func soloSandboxSessionError(row *models.SoloSession) error {
+func soloSandboxSessionError(row *soloapi.Session) error {
 	l := row.Language()
 	switch row.Status {
 	case models.SoloStatusClosed:
@@ -99,8 +104,8 @@ func (c *soloChat) execute(ctx context.Context, q *soloTurn) (bool, error) {
 			if q.HandoffContextID != nil {
 				return soloflow.SavedTurn{ID: q.ID, ContextID: *q.HandoffContextID}, nil
 			}
-			row, err := c.svc.SaveUserMessage(c.id, solo.UserTurn{
-				ID: q.ID, Text: q.Text, Images: q.Images, Annotations: q.Annotations,
+			row, err := c.svc.SaveUserMessage(c.id, soloturn.UserTurn{
+				Claim: q.Claim, ID: q.ID, Text: q.Text, Images: q.Images, Annotations: q.Annotations,
 				PreviewShared: q.PreviewShared, References: q.References,
 			}, started, c.svc.pinReferences)
 			return soloflow.SavedTurn{ID: row.ID, ContextID: row.ContextID, References: row.References}, err
@@ -114,9 +119,9 @@ func (c *soloChat) execute(ctx context.Context, q *soloTurn) (bool, error) {
 		},
 		BeginChanges: c.svc.beginWorkspaceChanges,
 		RunAgent: func(ctx context.Context, prep soloTurnPrep, in soloflow.TurnInput) soloflow.TurnOutput {
-			if q.HandoffContextID != nil && in.Err == nil {
-				// Once dispatch is possible, recovery must only reconnect or
-				// settle. A failed checkpoint prevents the agent call.
+			if in.Err == nil {
+				// Preparation can outlive our controller. Verify ownership before
+				// every dispatch and clear the handoff marker in the same edit.
 				dispatch := *q
 				dispatch.HandoffContextID = nil
 				in.Err = c.sess.CheckpointActive(&dispatch)
@@ -133,7 +138,7 @@ func (c *soloChat) execute(ctx context.Context, q *soloTurn) (bool, error) {
 }
 
 func (c *soloChat) saveResult(turnID string, started time.Time, prep soloTurnPrep, in soloflow.TurnInput, out soloflow.TurnOutput, claim string) error {
-	return c.svc.SaveTurnResult(c.id, turnID, started, solo.TurnResult{
+	return c.svc.SaveTurnResult(c.id, turnID, started, soloturn.TurnResult{
 		Claim:     claim,
 		ContextID: prep.row.ContextID, NoticeBefore: prep.noticeBefore, Execution: prep.execution,
 		Text: out.Text, Events: out.Events, Usage: out.Usage, ByModel: out.ByModel,
@@ -172,13 +177,10 @@ func (c *soloChat) observeTurn(ctx context.Context, q *soloTurn) (bool, error) {
 		return true, err
 	}
 	applied := *row
-	if row.AppliedModelSet {
-		applied.CurrentConfigurationID = row.AppliedConfigurationID
-		applied.CurrentModelID = row.AppliedModelID
-		applied.CurrentModelSet = true
-		applied.CurrentReasoningEffort = row.AppliedReasoningEffort
-		applied.CurrentServiceTier = row.AppliedServiceTier
-	}
+	applied.CurrentConfigurationID = row.AppliedConfigurationID
+	applied.CurrentModelID = row.AppliedModelID
+	applied.CurrentReasoningEffort = row.AppliedReasoningEffort
+	applied.CurrentServiceTier = row.AppliedServiceTier
 	prep := soloTurnPrep{sandboxID: row.SandboxID, row: row, resumeID: q.ID, execution: s.turnExecutionSnapshot(&applied, q.ResumeStartedAt)}
 	c.mu.Lock()
 	c.reply = sandbox.Reply{}
@@ -214,7 +216,7 @@ func (c *soloChat) observeTurn(ctx context.Context, q *soloTurn) (bool, error) {
 type soloTurnPrep struct {
 	resumeID  string
 	sandboxID uint
-	row       *models.SoloSession
+	row       *soloapi.Session
 	// switched reports that alignment restarted the coding agent.
 	switched bool
 	// noticeBefore is the model notice an earlier turn left in place.

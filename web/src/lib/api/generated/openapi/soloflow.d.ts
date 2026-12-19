@@ -371,7 +371,7 @@ export interface operations {
             query?: {
                 /** @description Skip active-turn frames at or before this sequence. A missing or malformed value leaves the full active replay available. */
                 after?: components["parameters"]["SoloChatAfter"];
-                /** @description Stream identifier from the previous queue_state snapshot. A mismatch ignores after and replays the entire active turn. */
+                /** @description Stream identifier from the previous queue_state snapshot. A missing or mismatched streamId ignores after and replays the entire active turn. */
                 streamId?: components["parameters"]["SoloChatStreamID"];
             };
             header: {
@@ -421,7 +421,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
         };
@@ -459,7 +459,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             401: components["responses"]["SoloQueueEmbedUnauthorized"];
@@ -470,7 +470,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description The session is closed or its resident is unavailable. */
@@ -480,7 +480,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description The session operation could not be completed. */
@@ -490,7 +490,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
         };
@@ -528,7 +528,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             401: components["responses"]["SoloQueueEmbedUnauthorized"];
@@ -539,7 +539,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description The session is closed, unavailable or stopped, the queue is full, or the turn cannot be admitted. */
@@ -549,7 +549,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description The session is recovering or the queue could not be saved. */
@@ -559,7 +559,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
         };
@@ -594,7 +594,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description The queue change could not be saved. */
@@ -604,7 +604,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
         };
@@ -642,7 +642,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             401: components["responses"]["SoloQueueEmbedUnauthorized"];
@@ -653,7 +653,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description The submitted order does not list exactly the current waiting turns of an existing worker. */
@@ -663,7 +663,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description The queue change could not be saved. */
@@ -673,7 +673,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
         };
@@ -710,7 +710,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description The turn is active or absent from an existing worker queue. */
@@ -720,7 +720,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description The queue change could not be saved. */
@@ -730,7 +730,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
         };
@@ -767,7 +767,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description The queue transition could not be applied. */
@@ -777,7 +777,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description The queue change could not be saved. */
@@ -787,7 +787,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
         };
@@ -797,7 +797,7 @@ export interface operations {
             query?: {
                 /** @description Skip active-turn frames at or before this sequence. A missing or malformed value leaves the full active replay available. */
                 after?: components["parameters"]["SoloChatAfter"];
-                /** @description Stream identifier from the previous queue_state snapshot. A mismatch ignores after and replays the entire active turn. */
+                /** @description Stream identifier from the previous queue_state snapshot. A missing or mismatched streamId ignores after and replays the entire active turn. */
                 streamId?: components["parameters"]["SoloChatStreamID"];
             };
             header?: never;
@@ -825,7 +825,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description Solo is unavailable. */
@@ -834,7 +834,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
         };
@@ -868,7 +868,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description The session operation could not be completed. */
@@ -877,7 +877,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description Solo is unavailable or the server is draining. */
@@ -886,7 +886,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
         };
@@ -918,7 +918,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             401: components["responses"]["IdentitySessionUnauthorized"];
@@ -929,7 +929,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description The session is still active or Sandbox capacity prevents a new resident. */
@@ -938,7 +938,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description The session operation could not be completed. */
@@ -947,7 +947,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description Solo is unavailable or the server is draining. */
@@ -956,7 +956,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
         };
@@ -990,7 +990,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description The session is not running or a turn is still active or queued. */
@@ -999,7 +999,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description The session operation could not be completed. */
@@ -1008,7 +1008,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description The backup facility is unavailable, Solo is unavailable, or the server is draining. */
@@ -1017,7 +1017,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
         };
@@ -1053,7 +1053,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             401: components["responses"]["IdentitySessionUnauthorized"];
@@ -1064,7 +1064,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description The session is not stopped. */
@@ -1073,7 +1073,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description The session operation could not be completed. */
@@ -1082,7 +1082,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description Solo is unavailable or the server is draining. */
@@ -1091,7 +1091,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
         };
@@ -1125,7 +1125,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description There is no resumable running resident for this conversation. */
@@ -1134,7 +1134,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description The session operation could not be completed. */
@@ -1143,7 +1143,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description The original resident could not be woken. */
@@ -1152,7 +1152,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description The resident is still being saved, Solo is unavailable, or the server is draining. */
@@ -1161,7 +1161,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
         };
@@ -1197,7 +1197,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             401: components["responses"]["IdentitySessionUnauthorized"];
@@ -1208,7 +1208,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description The session is closed or its resident is unavailable. */
@@ -1217,7 +1217,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description The session operation could not be completed. */
@@ -1226,7 +1226,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description Solo is unavailable or the server is draining. */
@@ -1235,7 +1235,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
         };
@@ -1271,7 +1271,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             401: components["responses"]["IdentitySessionUnauthorized"];
@@ -1282,7 +1282,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description The session is closed, unavailable or stopped, the queue is full, or the turn cannot be admitted. */
@@ -1291,7 +1291,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             503: components["responses"]["SoloSubmitUnavailable"];
@@ -1326,7 +1326,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description The target turn is no longer current. */
@@ -1335,7 +1335,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             503: components["responses"]["SoloQueueUnavailable"];
@@ -1372,7 +1372,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             401: components["responses"]["IdentitySessionUnauthorized"];
@@ -1383,7 +1383,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description The submitted order does not list exactly the current waiting turns of an existing worker. */
@@ -1392,7 +1392,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             503: components["responses"]["SoloQueueUnavailable"];
@@ -1429,7 +1429,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description The turn is active or absent from an existing worker queue. */
@@ -1438,7 +1438,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             503: components["responses"]["SoloQueueUnavailable"];
@@ -1475,7 +1475,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description The queue transition could not be applied. */
@@ -1484,7 +1484,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             503: components["responses"]["SoloQueueUnavailable"];

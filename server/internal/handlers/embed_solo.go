@@ -53,7 +53,7 @@ func (h *Handlers) authorizeSoloEmbed(c *gin.Context, token string) (*shareapi.E
 		}
 	}
 	c.Abort()
-	writeLegacyError(c, errEmbedSessionInvalid, "invalid_session", nil)
+	writeError(c, errEmbedSessionInvalid)
 	return nil, sandboxapi.PreviewBinding{}
 }
 
@@ -69,7 +69,7 @@ func (h *Handlers) SoloEmbedChat(c *gin.Context) {
 	// request subprotocol and only echo the fixed protocol name.
 	protocols := websocket.Subprotocols(c.Request)
 	if !sameOriginRequest(c) || len(protocols) != 2 || protocols[0] != soloEmbedProtocol {
-		writeLegacyError(c, errEmbedSessionInvalid, "invalid_session", nil)
+		writeError(c, errEmbedSessionInvalid)
 		return
 	}
 	claims, sb := h.authorizeSoloEmbed(c, protocols[1])

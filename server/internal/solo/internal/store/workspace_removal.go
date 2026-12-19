@@ -9,21 +9,22 @@ import (
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/solo/api"
 )
 
 // WorkspaceSessions reads every matching session, including those older than
 // the sidebar's page limit. No work directory or sandbox ID is used as a key.
-func (s *Records) WorkspaceSessions(ctx context.Context, user, projectID string, ids []string) ([]models.SoloSession, error) {
+func (s *Records) WorkspaceSessions(ctx context.Context, user, projectID string, ids []string) ([]api.Session, error) {
 	var rows []models.SoloSession
 	err := s.db.For(ctx).WithContext(ctx).Select("id", "space_id", "title", "status", "chat_version", "workspace_deleted").
 		Where("user_id = ? AND project_id = ? AND space_id IN ?", user, projectID, ids).
 		Order("id").Find(&rows).Error
-	return rows, err
+	return sessionsFromRows(rows), err
 }
 
 // RetireWorkspaceRows atomically detaches history or deletes it using the
 // normal conversation cleanup. A stale session incarnation aborts the batch.
-func (s *Records) RetireWorkspaceRows(ctx context.Context, rows []models.SoloSession, remove bool, deleteChanges func(context.Context, *gorm.DB, string) error, retire func(*gorm.DB) error) error {
+func (s *Records) RetireWorkspaceRows(ctx context.Context, rows []api.Session, remove bool, deleteChanges func(context.Context, *gorm.DB, string) error, retire func(*gorm.DB) error) error {
 	return s.db.For(ctx).WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		for i := range rows {
 			row := &rows[i]

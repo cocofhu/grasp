@@ -94,8 +94,9 @@ func streamACPFrames(c *websocket.Conn, r *http.Request, onChat func([]byte), cl
 			return
 		}
 		var m struct {
-			Op   string `json:"op"`
-			OpID string `json:"opId"`
+			Op        string `json:"op"`
+			OpID      string `json:"opId"`
+			ConnectID string `json:"connectId"`
 		}
 		_ = json.Unmarshal(msg, &m)
 		const connect, restart, chat = "connect", "restart_agent", "chat"
@@ -108,10 +109,10 @@ func streamACPFrames(c *websocket.Conn, r *http.Request, onChat func([]byte), cl
 					return
 				}
 			}
-			_ = c.WriteJSON(map[string]any{"op": "connected", "sessionId": fmt.Sprintf("sess-%d", generation)})
+			_ = c.WriteJSON(map[string]any{"op": "connected", "connectId": m.ConnectID, "resumed": false, "sessionId": fmt.Sprintf("sess-%d", generation)})
 		case restart:
 			generation++
-			_ = c.WriteJSON(map[string]any{"op": "connected", "sessionId": fmt.Sprintf("sess-%d", generation)})
+			_ = c.WriteJSON(map[string]any{"op": "connected", "connectId": m.ConnectID, "resumed": false, "sessionId": fmt.Sprintf("sess-%d", generation)})
 		case chat:
 			if onChat != nil {
 				onChat(msg)

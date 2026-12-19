@@ -4,8 +4,7 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/cocofhu/grasp/internal/agentcatalog"
-
+	"github.com/cocofhu/grasp/internal/agentcatalog/api/profile"
 	"github.com/cocofhu/grasp/internal/apperr"
 	onboardingapi "github.com/cocofhu/grasp/internal/onboarding/api"
 
@@ -31,8 +30,8 @@ func (h *Handlers) BootstrapAgentTeam(c *gin.Context) {
 		switch {
 		case errors.Is(err, onboardingapi.ErrTeamAgentConflict):
 			status = http.StatusConflict
-		case errors.Is(err, onboardingapi.ErrTeamValidation), errors.Is(err, agentcatalog.ErrInvalidAgentName),
-			errors.Is(err, agentcatalog.ErrInvalidAcpBackend):
+		case errors.Is(err, onboardingapi.ErrTeamValidation), errors.Is(err, profile.ErrInvalidAgentName),
+			errors.Is(err, profile.ErrInvalidAcpBackend):
 			status = http.StatusBadRequest
 		default:
 			status = http.StatusInternalServerError
@@ -83,7 +82,7 @@ func (h *Handlers) RetryAgentTeamBootstrap(c *gin.Context) {
 // Includes solo extras (preflight).
 func (h *Handlers) ListAgentTeamTemplates(c *gin.Context) {
 	if h.Team == nil {
-		c.JSON(http.StatusOK, gin.H{"items": agentcatalog.AllCreateTemplates()})
+		c.JSON(http.StatusOK, gin.H{"items": h.Agents.Builtins().AllCreateTemplates()})
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"items": h.Team.ListTemplates()})

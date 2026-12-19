@@ -7,7 +7,7 @@ import { highlightJson } from './highlightJson'
  * Pretty-print audit payload JSON for v-html display.
  * Always HTML-escapes first (via highlightJson) so stored payloads cannot XSS.
  */
-export function prettyAuditPayload(payload: Record<string, unknown> | undefined): string {
+export function prettyAuditPayload(payload: AuditEvent['payload']): string {
   const json = JSON.stringify(payload ?? {}, null, 2)
   return highlightJson(json).replace(
     /(&quot;)(\*{4})(&quot;)/g,
@@ -15,7 +15,7 @@ export function prettyAuditPayload(payload: Record<string, unknown> | undefined)
   )
 }
 
-/** Older events and events from a newer, unknown action keep their stored wording. */
+/** Localize structured MCP actions and preserve the recorded summary for other events. */
 export function formatAuditSummary(event: AuditEvent): string {
   const message = event.payload?.mcpSummary
   if (event.action !== 'mcp.call' || !message || typeof message !== 'object') return event.summary

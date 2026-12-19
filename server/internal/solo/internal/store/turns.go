@@ -5,12 +5,14 @@ import (
 	"errors"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/database"
+	"github.com/cocofhu/grasp/internal/lang"
+	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/solo/api"
+	soloturn "github.com/cocofhu/grasp/internal/solo/api/turn"
 	"github.com/rs/zerolog/log"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
-
-	"github.com/cocofhu/grasp/internal/lang"
-	"github.com/cocofhu/grasp/internal/models"
 )
 
 // Serialize transcript writes with permanent deletion, including workers
@@ -22,39 +24,41 @@ func lockTurnSession(tx *gorm.DB, id string) error {
 
 // WithTurnGuard lets the queue owner validate the active turn inside
 // transcript transactions without exposing its tables to the Solo store.
-func (s *Records) WithTurnGuard(guard func(*gorm.DB, string, string, string) (bool, error)) *Records {
+func (s *Records) WithTurnGuard(guard func(*gorm.DB, string, string, string) error) *Records {
 	s.turnGuard = guard
 	return s
 }
 
-func (s *Records) ownsTurn(tx *gorm.DB, sessionID, turnID string, claim []string) (bool, error) {
-	if len(claim) == 0 || claim[0] == "" {
-		return true, nil
-	}
+func (s *Records) checkTurn(tx *gorm.DB, sessionID, turnID, claim string) error {
 	if s.turnGuard == nil {
-		return false, errors.New("turn owner unavailable")
+		return errors.New("turn owner unavailable")
 	}
-	return s.turnGuard(tx, sessionID, turnID, claim[0])
+	return s.turnGuard(tx, sessionID, turnID, claim)
 }
 
 // RecordPreparationFailure leaves a reply even when the CLI never starts. The
 // transcript renders failures on assistant rows, including after a reload.
-func (s *Records) RecordPreparationFailure(ctx context.Context, sessionID, turnID, contextID string, started time.Time, err error, render func(lang.Tag, error) string, claim ...string) {
+func (s *Records) RecordPreparationFailure(ctx context.Context, sessionID, turnID, contextID string, started time.Time, err error, render func(lang.Tag, error) string, claim string) {
 	status := models.SoloMessageStatusFailed
 	if ctx.Err() != nil {
 		status = models.SoloMessageStatusStopped
 	}
-	errText := render(s.SessionLanguage(sessionID), err)
-	reply := models.SoloMessage{
-		ID: "reply:" + turnID, TurnID: turnID, SessionID: sessionID, ContextID: contextID, Role: models.SoloMessageRoleAssistant,
-		Status: status, Error: errText, DurationMs: time.Since(started).Milliseconds(),
-	}
-	if perr := s.connection().Transaction(func(tx *gorm.DB) error {
-		if err := lockTurnSession(tx, sessionID); err != nil {
+	// A cancelled worker must still commit its terminal reply independently.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(database.WithTx(ctx, nil)), 10*time.Second)
+	defer cancel()
+	if perr := s.db.For(ctx).WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var session models.SoloSession
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("id", "agent_language").
+			Take(&session, "id = ?", sessionID).Error; err != nil {
 			return err
 		}
-		if ok, err := s.ownsTurn(tx, sessionID, turnID, claim); err != nil || !ok {
+		if err := s.checkTurn(tx, sessionID, turnID, claim); err != nil {
 			return err
+		}
+		errText := render(session.Language(), err)
+		reply := models.SoloMessage{
+			ID: "reply:" + turnID, TurnID: turnID, SessionID: sessionID, ContextID: contextID, Role: models.SoloMessageRoleAssistant,
+			Status: status, Error: errText, DurationMs: time.Since(started).Milliseconds(),
 		}
 		if err := tx.Model(&models.SoloMessage{}).Where("session_id = ? AND id = ?", sessionID, turnID).
 			Updates(map[string]any{"status": status, "error": errText}).Error; err != nil {
@@ -70,7 +74,7 @@ func (s *Records) RecordPreparationFailure(ctx context.Context, sessionID, turnI
 // SaveHandoffMessage records the plain-text first turn in the transaction
 // opening the session. The new session already has its activity timestamp
 // and has no references to pin or pending context reset.
-func (s *Records) SaveHandoffMessage(ctx context.Context, row *models.SoloSession, turnID, text string) error {
+func (s *Records) SaveHandoffMessage(ctx context.Context, row *api.Session, turnID, text string) error {
 	result := s.db.For(ctx).WithContext(ctx).Create(&models.SoloMessage{
 		ID: turnID, SessionID: row.ID, ContextID: row.ContextID,
 		Role: models.SoloMessageRoleUser, Content: text,
@@ -86,12 +90,12 @@ func (s *Records) SaveHandoffMessage(ctx context.Context, row *models.SoloSessio
 }
 
 // SaveUserMessage persists the user row, pinning its references first.
-func (s *Records) SaveUserMessage(sessionID string, input UserTurn, started time.Time,
-	pin func(*models.SoloSession, []models.MessageReference) []models.MessageReference,
-) (SavedUser, error) {
+func (s *Records) SaveUserMessage(sessionID string, input soloturn.UserTurn, started time.Time,
+	pin func(*api.Session, []models.MessageReference) []models.MessageReference,
+) (soloturn.SavedUser, error) {
 	row, err := s.Load(sessionID)
 	if err != nil {
-		return SavedUser{}, err
+		return soloturn.SavedUser{}, err
 	}
 	userMsg := models.SoloMessage{ID: input.ID, SessionID: sessionID, ContextID: row.ContextID, Role: models.SoloMessageRoleUser, Content: input.Text, Images: input.Images, Annotations: input.Annotations, PreviewShared: input.PreviewShared}
 	if len(input.References) > 0 {
@@ -101,6 +105,9 @@ func (s *Records) SaveUserMessage(sessionID string, input UserTurn, started time
 	// agent. Make ownership of its pending reset durable before dispatch.
 	err = s.connection().Transaction(func(tx *gorm.DB) error {
 		if err := lockTurnSession(tx, sessionID); err != nil {
+			return err
+		}
+		if err := s.checkTurn(tx, sessionID, input.ID, input.Claim); err != nil {
 			return err
 		}
 		if err := tx.Create(&userMsg).Error; err != nil {
@@ -114,7 +121,7 @@ func (s *Records) SaveUserMessage(sessionID string, input UserTurn, started time
 		}
 		return session.Updates(updates).Error
 	})
-	return SavedUser{ID: userMsg.ID, ContextID: userMsg.ContextID, References: userMsg.References}, err
+	return soloturn.SavedUser{ID: userMsg.ID, ContextID: userMsg.ContextID, References: userMsg.References}, err
 }
 
 func (s *Records) RecordSoloPromptFailure(turnID, message string) {
@@ -123,7 +130,7 @@ func (s *Records) RecordSoloPromptFailure(turnID, message string) {
 
 // SaveTurnResult persists the reply with its delivered files, settles the
 // user row and session flags, and ledgers the usage.
-func (s *Records) SaveTurnResult(sessionID, turnID string, started time.Time, out TurnResult,
+func (s *Records) SaveTurnResult(sessionID, turnID string, started time.Time, out soloturn.TurnResult,
 	readFiles func(context.Context, string, string) ([]models.ArtifactAttachment, error),
 ) error {
 	reply := models.SoloMessage{
@@ -143,7 +150,7 @@ func (s *Records) SaveTurnResult(sessionID, turnID string, started time.Time, ou
 		if err := lockTurnSession(tx, sessionID); err != nil {
 			return err
 		}
-		if ok, err := s.ownsTurn(tx, sessionID, turnID, []string{out.Claim}); err != nil || !ok {
+		if err := s.checkTurn(tx, sessionID, turnID, out.Claim); err != nil {
 			return err
 		}
 		if out.Text != "" || len(out.Events) > 0 || out.Failed || len(reply.Files) > 0 || len(out.Questions) > 0 || len(out.Forms) > 0 {

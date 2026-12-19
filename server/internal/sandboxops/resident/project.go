@@ -11,9 +11,12 @@ import (
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/runtime"
-	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox"
+	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox/api/storage"
+
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
-	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/record"
+
+	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/api/record"
+
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 )
 
@@ -121,7 +124,7 @@ func (s *Service) startProject(row sandboxrecord.Resident) {
 		return
 	}
 	endpoint := sandboxapi.ResidentEndpoint{Host: sb.Host, ACPPort: sb.Port, CodeServerPort: sb.CodeServerPort}
-	saved, err := records.CompleteStart(row.ID, row.Name, sb.Name, endpoint, row.GitBindingsFingerprint, time.Now())
+	saved, err := records.CompleteStart(row.ID, row.Name, sb.ID, endpoint, row.GitBindingsFingerprint, time.Now())
 	if err != nil {
 		check(err)
 		return

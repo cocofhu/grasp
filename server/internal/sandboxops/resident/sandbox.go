@@ -6,20 +6,18 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/agentcatalog"
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
-	soloapi "github.com/cocofhu/grasp/internal/solo/api"
-
 	"github.com/cocofhu/grasp/internal/envauth"
 	"github.com/cocofhu/grasp/internal/lang"
-	"github.com/cocofhu/grasp/internal/modelrouting"
+	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/sandboxops"
+	soloapi "github.com/cocofhu/grasp/internal/solo/api"
 	"github.com/cocofhu/grasp/internal/solobackup"
 	ledgerapi "github.com/cocofhu/grasp/internal/tokenledger/api"
-	"github.com/cocofhu/grasp/internal/workspacechanges"
+	changes "github.com/cocofhu/grasp/internal/workspacechanges/api/capture"
 
 	"gorm.io/gorm"
 )
@@ -42,23 +40,20 @@ type Service struct {
 	validateWorkspace       func(context.Context, string, string, *sandbox.Sandbox) error
 	db                      *gorm.DB
 	mgr                     *sandbox.Manager
-	skills                  *agentcatalog.Service
+	skills                  agentapi.RuntimeProfiles
 	tools                   sessionScope
 	removeResident          func(context.Context, uint) error
 	reclaimWithGuest        func(context.Context, sandboxapi.ReclaimTarget, bool) error
 	finishSavedGuestRelease func(context.Context, sandboxapi.ReclaimRelease, func(context.Context) error) error
 	resumeGuest             func(context.Context, sandboxapi.ResumeTarget, func() (sandbox.Spec, error)) (*sandbox.Sandbox, bool, error)
 	ledger                  ledgerapi.Writer
-	// shared provides workspace files, MCP servers and ordinary environment defaults.
-	shared *agentcatalog.Shared
-
-	mcpEndpoint          string
-	env                  map[string]string
-	credentialReferences func() map[string]string
-	modelBinding         func(string, *modelrouting.Binding) (modelrouting.Resolved, error)
-	selectedCredential   envauth.SelectedCredentialFunc
-	gitCredential        envauth.GitCredentialFunc
-	repository           func(id string) (name, email, credentialID string, ok bool)
+	mcpEndpoint             string
+	env                     map[string]string
+	credentialReferences    func() map[string]string
+	modelBinding            func(string, *modelrouting.AgentBinding) (modelrouting.Resolved, error)
+	selectedCredential      envauth.SelectedCredentialFunc
+	gitCredential           envauth.GitCredentialFunc
+	repository              func(id string) (name, email, credentialID string, ok bool)
 	// Atomic tunables are read from lifecycle and admission paths under different locks.
 	idleTTL          atomic.Int64
 	max              atomic.Int64
@@ -69,7 +64,7 @@ type Service struct {
 	sweepRecovery    func(context.Context)
 	idleSweep        idleSweeper
 	startup          startupReconciler
-	changes          workspacechanges.BindCapture
+	changes          changes.BindCapture
 	workspaceCapture workspaceCapture
 	backupKeep       atomic.Int64
 	soloBusy         func(uint) bool
@@ -102,7 +97,7 @@ type Service struct {
 
 // Options configures the service.
 type Options struct {
-	ModelBinding func(string, *modelrouting.Binding) (modelrouting.Resolved, error)
+	ModelBinding func(string, *modelrouting.AgentBinding) (modelrouting.Resolved, error)
 	MCPEndpoint  string
 	// Env is the vendor-neutral sandbox env (e.g. CURSOR_API_KEY for the
 	// reference image), injected into Solo sandboxes.
@@ -113,8 +108,6 @@ type Options struct {
 	BridgeReady func(context.Context, *sandbox.Sandbox) error
 	// MemoryTrim returns idle E2B guests' page cache to the host pool.
 	MemoryTrim MemoryTrimPolicy
-	// SharedAgent optional baseline used by Open / OpenAgentSandbox.
-	SharedAgent *agentcatalog.Shared
 	// CredentialReferences resolves ${credential:<id>} values for MCP
 	// templates without placing those values in the process environment.
 	CredentialReferences func() map[string]string
@@ -127,7 +120,7 @@ type Options struct {
 	Repository func(id string) (name, email, credentialID string, ok bool)
 }
 
-func newSandboxState(db *gorm.DB, mgr *sandbox.Manager, skills *agentcatalog.Service, opts Options, ledger ledgerapi.Writer) *Service {
+func newSandboxState(db *gorm.DB, mgr *sandbox.Manager, skills agentapi.RuntimeProfiles, opts Options, ledger ledgerapi.Writer) *Service {
 	if opts.IdleTTL <= 0 {
 		opts.IdleTTL = 6 * time.Hour
 	}
@@ -136,7 +129,6 @@ func newSandboxState(db *gorm.DB, mgr *sandbox.Manager, skills *agentcatalog.Ser
 	}
 	s := &Service{
 		db: db, mgr: mgr, skills: skills, ledger: ledger,
-		shared:               opts.SharedAgent,
 		mcpEndpoint:          opts.MCPEndpoint,
 		env:                  opts.Env,
 		credentialReferences: opts.CredentialReferences,
@@ -154,22 +146,6 @@ func newSandboxState(db *gorm.DB, mgr *sandbox.Manager, skills *agentcatalog.Ser
 	s.max.Store(int64(opts.Max))
 	s.backupKeep.Store(1)
 	return s
-}
-
-// SetSharedAgent wires the shared workspace files and ordinary defaults.
-func (s *Service) SetSharedAgent(shared *agentcatalog.Shared) {
-	if s == nil {
-		return
-	}
-	s.shared = shared
-}
-
-// effectiveAgent merges shared workspace defaults without granting authorization.
-func (s *Service) effectiveAgent(agent agentapi.Agent) agentapi.Agent {
-	if s == nil || s.shared == nil {
-		return agentcatalog.ExtendOverlay(agentapi.SharedAgentConfig{}, agent)
-	}
-	return agentcatalog.ExtendOverlay(s.shared.Get(), agent)
 }
 
 // IdleTTL and MaxSandboxes expose the shared live policy.

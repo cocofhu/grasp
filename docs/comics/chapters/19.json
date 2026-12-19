@@ -149,7 +149,7 @@
         "summary": "关LB走网关转发，零公网负载均衡照用终端预览！",
         "dialogue": [
           [["DeepSeek娘", "同时开50间K8s沙箱，难道要买50个公网LoadBalancer看预览？！"]],
-          [["GLM娘", "关掉`enableLoadBalancer`免买公网LB！"], ["GPT娘", "再切到`gateway_transport: gateway`全转发！"]],
+          [["GLM娘", "关掉`enableLoadBalancer`免买公网LB！"], ["GPT娘", "再切到`transport: gateway`全转发！"]],
           [["DeepSeek娘", "真零公网LB，免费内网`ClusterIP`照样丝滑看预览敲终端？"]],
           [["GPT娘", "关LB开网关转发，50间沙箱省下50份负载均衡费，真会过日子～"]]
         ]
@@ -159,7 +159,7 @@
         "summary": "Disable public LBs and use gateway transport—full terminal and preview at zero LB cost!",
         "dialogue": [
           [["DeepSeek-chan", "Running 50 K8s sandboxes means paying for 50 public LoadBalancers for previews?!"]],
-          [["GLM-chan", "Disable enableLoadBalancer to skip buying public LBs!"], ["GPT-chan", "Then switch to gateway_transport: gateway to tunnel all traffic!"]],
+          [["GLM-chan", "Disable enableLoadBalancer to skip buying public LBs!"], ["GPT-chan", "Then switch to transport: gateway to tunnel all traffic!"]],
           [["DeepSeek-chan", "Zero public LBs, and free ClusterIP still streams terminals and previews smoothly?!"]],
           [["GPT-chan", "Off goes LB, on goes gateway tunnel—50 LoadBalancer fees saved just like that."]]
         ]

@@ -7,10 +7,10 @@ import (
 
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
 
-	"github.com/cocofhu/grasp/internal/models"
+	soloapi "github.com/cocofhu/grasp/internal/solo/api"
 )
 
-func (s *SoloService) sessionAgent(row *models.SoloSession) (agentapi.Agent, error) {
+func (s *SoloService) sessionAgent(row *soloapi.Session) (agentapi.Agent, error) {
 	if s.agents == nil {
 		return agentapi.Agent{}, fmt.Errorf("solo unavailable")
 	}

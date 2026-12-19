@@ -1,7 +1,7 @@
 package resident
 
 import (
-	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox"
+	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox/api/storage"
 )
 
 func (s *Service) SandboxLogName(id uint) (string, error) {

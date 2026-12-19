@@ -8,9 +8,9 @@ import (
 
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/internal/sandbox"
 	"github.com/cocofhu/grasp/internal/sandbox/api"
-	"github.com/cocofhu/grasp/internal/sandbox/record"
+	"github.com/cocofhu/grasp/internal/sandbox/api/record"
+	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox/api/storage"
 )
 
 // records is the subset of the Sandbox record store exercised by the contract.
@@ -35,7 +35,7 @@ type records interface {
 }
 
 var (
-	_ records = (*sandbox.Records)(nil)
+	_ records = (sandboxrecords.Records)(nil)
 	_ records = (*memoryRecords)(nil)
 )
 
@@ -74,5 +74,5 @@ func openSQLiteRecords(t *testing.T) records {
 			t.Error(err)
 		}
 	})
-	return sandbox.NewRecords(db)
+	return sandboxrecords.NewRecords(db)
 }

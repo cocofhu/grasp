@@ -33,7 +33,7 @@ func TestLoginLogoutSession(t *testing.T) {
 	authtest.SeedAccount(t, db, "admin", "secret", false)
 	svc := auth.NewService(db, nil)
 
-	sess, err := svc.Login("admin", "secret")
+	sess, err := svc.Login(t.Context(), "admin", "secret")
 	if err != nil {
 		t.Fatalf("login: %v", err)
 	}
@@ -44,25 +44,25 @@ func TestLoginLogoutSession(t *testing.T) {
 		t.Fatalf("expires too soon: %v", sess.ExpiresAt)
 	}
 
-	got, err := svc.ValidateSession(sess.Token)
+	got, err := svc.ValidateSession(t.Context(), sess.Token)
 	if err != nil {
 		t.Fatalf("validate: %v", err)
 	}
 	if got.ID != sess.ID || got.ID == sess.Token {
 		t.Fatal("the stored session ID is not a separate token digest")
 	}
-	if _, err := svc.ValidateSession(got.ID); err == nil {
+	if _, err := svc.ValidateSession(t.Context(), got.ID); err == nil {
 		t.Fatal("accepted a database digest as a bearer token")
 	}
 
-	if _, err := svc.Login("admin", "wrong"); err == nil {
+	if _, err := svc.Login(t.Context(), "admin", "wrong"); err == nil {
 		t.Fatal("expected login failure")
 	}
 
-	if err := svc.DeleteSession(sess.Token); err != nil {
+	if err := svc.DeleteSession(t.Context(), sess.Token); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.ValidateSession(sess.Token); err == nil {
+	if _, err := svc.ValidateSession(t.Context(), sess.Token); err == nil {
 		t.Fatal("expected expired session")
 	}
 }

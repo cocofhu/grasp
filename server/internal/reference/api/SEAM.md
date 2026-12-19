@@ -20,7 +20,7 @@ conversation. The `reference` module owns the
 | Consumer | `soloflow/session`, `history` and `handlers` | Validate caller scope and use the registered operations on the existing entrances |
 | Consumer | [`http.go`](../../../../plugins/reference/server/http.go) | Serve the search routes the core resolves scope for, read through `plugin.ClaimFrom[Scope]` |
 | Consumer | `mcp` | Authorize the current endpoint and pass the attached reference to the conversation reader |
-| Composition | `cmd/server` | Provide the core capabilities (`artifactapi.References`, `hostingapi.GitHubReferenceCapability`, `soloapi.References`, `soloapi.ReferenceHistory`), load the plugin, and build one service with `Bind` |
+| Composition | `cmd/server` | Provide the core capabilities (`artifactapi.References`, `hostingapi.GitHubReferenceCapability`, `soloapi.References`, `soloapi.ReferenceHistory`), load the plugin, and obtain the registered service with `Bind` |
 
 The plugin fills the `Implementation` slot of the plugin host. Without the
 plugin, `Bind` returns a service that keeps plain conversations working and

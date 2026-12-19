@@ -27,8 +27,11 @@ func (m *Manager) ResumePrepared(ctx context.Context, id string, spec Spec) (*Sa
 	if err != nil {
 		return nil, err
 	}
+	if err := current.validateWorkspace(); err != nil {
+		return nil, err
+	}
 	if current.EnvKeys == nil {
-		return nil, fmt.Errorf("gateway does not expose saved environment keys; update the gateway before cold recovery")
+		return nil, fmt.Errorf("gateway record is missing saved environment keys")
 	}
 	var data []byte
 	var bootstrap string
@@ -97,9 +100,9 @@ func (m *Manager) Resume(ctx context.Context, id string) (*Sandbox, error) {
 		if err != nil {
 			return nil, err
 		}
-		plan := m.buildMultiInject("", "", nil, data)
-		if plan.runtimeURL == "" {
-			return nil, fmt.Errorf("resuming a sandbox requires the runtime inject store and server URL")
+		plan, err := m.prepareMultiInject("", "", nil, data)
+		if err != nil {
+			return nil, fmt.Errorf("prepare sandbox resume inputs: %w", err)
 		}
 		if err := m.gw.StartPrepared(ctx, id, GWStartOptions{
 			BootstrapScript: bootstrap, RuntimeURL: plan.runtimeURL, RuntimeHeaders: plan.headers,

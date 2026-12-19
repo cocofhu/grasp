@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/models"
-	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/record"
+	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/api/record"
 )
 
 // ProjectResident reads the durable allocation, including stopped guests.

@@ -1,6 +1,6 @@
 import { computed, ref, watch } from 'vue'
 import { api } from '@/lib/api/api'
-import type { NotificationListItem } from '@/lib/api/apiTypes'
+import type { NotificationListItem, NotificationListResponse } from '@/lib/api/apiTypes'
 import type { NotificationReadFilter } from '@/lib/api/clients/notificationsClient'
 import { createTimeoutController, isAbortError } from '@/lib/shared/loadingRequest'
 import { DEFAULT_LOADING_TIMEOUT_MS } from '@/lib/shared/loadingTypes'
@@ -12,27 +12,8 @@ export const NOTIFICATION_PAGE_SIZE = 20
 export const NOTIFICATION_PANEL_LIMIT = 5
 const NOTIFICATION_POLL_MS = 15_000
 
-type NotificationStatus = 'completed' | 'failed'
-
-/** Notification for a completed or failed chat. */
-export interface SessionNotification {
-  sessionId: string
-  status: NotificationStatus
-  /** Cleaned display title (never progress-noise). */
-  title: string
-  /** True when title was replaced by the neutral template. */
-  titleNeutral: boolean
-  startedAt: string
-  /** Approx terminal time: startedAt + durationSec (ISO). */
-  finishedApprox: string
-}
-
-/** Pool item enriched with unread + baseline-before flags for UI. */
-export type SessionNotificationItem = SessionNotification & {
-  unread: boolean
-  /** Finished at/before enable baseline — visible but never counts as unread. */
-  beforeBaseline: boolean
-}
+export type SessionNotification = Omit<NotificationListItem, 'unread' | 'beforeBaseline'>
+export type SessionNotificationItem = NotificationListItem
 
 type NotificationRefreshSource = 'mount' | 'sidebar-poll' | 'visibility' | 'focus' | 'manual' | 'auth' | 'page'
 
@@ -96,9 +77,7 @@ function resolveUsername(): { name: string; settled: boolean } {
   const { user, ready } = useAuth()
   const name = user.value?.username?.trim() || ''
   if (name) return { name, settled: true }
-  // Auth explicitly in flight (ready===false) → wait; do not stamp anonymous.
-  if (ready && ready.value === false) return { name: '', settled: false }
-  // ready===true with no user, or callers/tests without ready → anonymous fallback.
+  if (!ready.value) return { name: '', settled: false }
   return { name: 'anonymous', settled: true }
 }
 
@@ -174,12 +153,7 @@ function installAuthWatch() {
   authWatchInstalled = true
   const { user, ready } = useAuth()
   watch(
-    () =>
-      [
-        // Treat missing ready (legacy mocks) as settled; only ready===false blocks.
-        ready ? ready.value : true,
-        user.value?.username?.trim() || '',
-      ] as const,
+    () => [ready.value, user.value?.username?.trim() || ''] as const,
     () => {
       onAuthIdentityChange()
     },
@@ -187,58 +161,20 @@ function installAuthWatch() {
   )
 }
 
-function parseListItem(raw: NotificationListItem): SessionNotificationItem | null {
-  if (!raw || (raw.status !== 'completed' && raw.status !== 'failed')) return null
-  const sessionId = typeof raw.sessionId === 'string' ? raw.sessionId.trim() : ''
-  if (!sessionId) return null
-  return {
-    sessionId,
-    status: raw.status,
-    title: typeof raw.title === 'string' ? raw.title : sessionId,
-    titleNeutral: Boolean(raw.titleNeutral),
-    startedAt: typeof raw.startedAt === 'string' ? raw.startedAt : '',
-    finishedApprox: typeof raw.finishedApprox === 'string' ? raw.finishedApprox : '',
-    unread: Boolean(raw.unread),
-    beforeBaseline: Boolean(raw.beforeBaseline),
-  }
-}
-
-function applyCounts(data: {
-  allCount?: number
-  unreadCount?: number
-  readCount?: number
-  items?: NotificationListItem[]
-}) {
-  if (typeof data.allCount === 'number') {
-    serverAllCount.value = data.allCount
-  } else if (Array.isArray(data.items)) {
-    serverAllCount.value = data.items.length
-  }
-  if (typeof data.unreadCount === 'number') {
-    if (unreadCountHydrated && data.unreadCount > lastServerUnreadCount) {
-      // Merge an arriving burst into the bell's current, finite swing.
-      const now = Date.now()
-      if (now - lastNotificationMotionAt >= 650) {
-        notificationMotionKey.value += 1
-        lastNotificationMotionAt = now
-      }
+function applyCounts(data: NotificationListResponse) {
+  if (unreadCountHydrated && data.unreadCount > lastServerUnreadCount) {
+    // Merge an arriving burst into the bell's current, finite swing.
+    const now = Date.now()
+    if (now - lastNotificationMotionAt >= 650) {
+      notificationMotionKey.value += 1
+      lastNotificationMotionAt = now
     }
-    unreadCountHydrated = true
-    lastServerUnreadCount = data.unreadCount
-    serverUnreadCount.value = data.unreadCount
   }
-  if (typeof data.readCount === 'number') {
-    serverReadCount.value = data.readCount
-  }
-}
-
-function mapItems(raw: NotificationListItem[]): SessionNotificationItem[] {
-  const mapped: SessionNotificationItem[] = []
-  for (const item of raw) {
-    const n = parseListItem(item)
-    if (n) mapped.push(n)
-  }
-  return mapped
+  unreadCountHydrated = true
+  lastServerUnreadCount = data.unreadCount
+  serverUnreadCount.value = data.unreadCount
+  serverAllCount.value = data.allCount
+  serverReadCount.value = data.readCount
 }
 
 function markReadLocal(sessionId: string) {
@@ -306,8 +242,7 @@ async function fetchPreview(signal?: AbortSignal): Promise<void> {
     pageSize: NOTIFICATION_PANEL_LIMIT,
     filter: 'all',
   })
-  const raw = Array.isArray(data?.items) ? data.items : []
-  previewPool.value = mapItems(raw)
+  previewPool.value = data.items
   applyCounts(data)
 }
 
@@ -318,10 +253,9 @@ async function fetchPage(page: number, filter: NotificationReadFilter, signal?: 
     pageSize: NOTIFICATION_PAGE_SIZE,
     filter,
   })
-  const raw = Array.isArray(data?.items) ? data.items : []
-  pageItems.value = mapItems(raw)
-  pageTotal.value = typeof data.total === 'number' ? data.total : pageItems.value.length
-  pageNumber.value = typeof data.page === 'number' && data.page > 0 ? data.page : page
+  pageItems.value = data.items
+  pageTotal.value = data.total
+  pageNumber.value = data.page
   pageFilter.value = filter
   applyCounts(data)
 }

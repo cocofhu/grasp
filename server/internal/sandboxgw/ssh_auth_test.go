@@ -168,14 +168,14 @@ func TestAttachWithTokenSetsDataPlanePassword(t *testing.T) {
 	fg.seed("gw-a", "running")
 	m := NewManager(gw, ManagerOptions{InstallationID: testInstallationID, WorkspaceDir: "/ws", SSHUser: "root"})
 	const token = "persisted-sandbox-token"
-	sb, err := m.attach(context.Background(), "gw-a", token, true)
+	sb, err := m.attach(context.Background(), localID("gw-a"), token, true)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if sb.creds().password != token {
 		t.Fatal("attach with token did not set the data-plane password")
 	}
-	plain, err := m.Attach(context.Background(), "gw-a")
+	plain, err := m.Attach(context.Background(), localID("gw-a"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -184,12 +184,12 @@ func TestAttachWithTokenSetsDataPlanePassword(t *testing.T) {
 	}
 
 	looked := NewManager(gw, ManagerOptions{InstallationID: testInstallationID, DataPlanePassword: func(id string) string {
-		if id == "gw-a" {
+		if id == localID("gw-a") {
 			return token
 		}
 		return ""
 	}})
-	got, err := looked.Attach(context.Background(), "gw-a")
+	got, err := looked.Attach(context.Background(), localID("gw-a"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -264,7 +264,7 @@ func TestManagerExecUsesLookedUpToken(t *testing.T) {
 	fg.seed("gw-exec", "running")
 	const token = "exec-sandbox-token"
 	m := NewManager(gw, ManagerOptions{InstallationID: testInstallationID, DataPlanePassword: func(id string) string {
-		if id == "gw-exec" {
+		if id == localID("gw-exec") {
 			return token
 		}
 		return ""
@@ -281,7 +281,7 @@ func TestManagerExecUsesLookedUpToken(t *testing.T) {
 		return []byte("ok"), nil
 	})
 	defer restoreHook()
-	out, err := m.Exec(context.Background(), "gw-exec", time.Second, "echo", "hi")
+	out, err := m.Exec(context.Background(), localID("gw-exec"), time.Second, "echo", "hi")
 	if err != nil || out != "ok" {
 		t.Fatal(err)
 	}

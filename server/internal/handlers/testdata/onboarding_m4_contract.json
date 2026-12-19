@@ -5,7 +5,6 @@
     "cacheControl": "",
     "body": {
       "code": "authentication_required",
-      "error": "unauthorized",
       "message": "unauthorized"
     }
   },
@@ -29,7 +28,6 @@
     "cacheControl": "",
     "body": {
       "code": "invalid_request_body",
-      "error": "invalid request body",
       "message": "invalid request body"
     }
   },
@@ -39,7 +37,6 @@
     "cacheControl": "",
     "body": {
       "code": "onboarding_template_required",
-      "error": "template \"clarify\" is required",
       "message": "template \"clarify\" is required",
       "params": {
         "template": "clarify"
@@ -52,7 +49,6 @@
     "cacheControl": "",
     "body": {
       "code": "onboarding_model_required",
-      "error": "modelConfigurationId is required",
       "message": "modelConfigurationId is required"
     }
   },
@@ -76,7 +72,6 @@
     "cacheControl": "",
     "body": {
       "code": "onboarding_unavailable",
-      "error": "onboarding unavailable",
       "message": "onboarding unavailable"
     }
   },
@@ -86,7 +81,6 @@
     "cacheControl": "",
     "body": {
       "code": "model_configuration_not_found",
-      "error": "model configuration not found",
       "message": "model configuration not found"
     }
   }

@@ -8,11 +8,7 @@ import (
 	"gorm.io/gorm"
 )
 
-type Turn = implementation.ArtifactTurn
-
 const MaxFileBytes = implementation.MaxArtifactFileBytes
-
-var ErrNotFound = implementation.ErrArtifactNotFound
 
 // Module binds the catalog and file delivery to the same session store.
 type Module struct {

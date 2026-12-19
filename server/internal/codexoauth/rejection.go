@@ -7,25 +7,11 @@ import (
 	"github.com/cocofhu/grasp/internal/prompts"
 )
 
-const (
-	// LegacyGatewayRepaste is the text older sandbox runtimes write for a
-	// refused login. Recognized only; users see ErrCodexLoginRejected in their
-	// language, which current runtimes write verbatim.
-	LegacyGatewayRepaste = "Codex 登录已失效或无法刷新，请在工作区凭据中用设备码重新登录 ChatGPT，或请重新粘贴登录文件（~/.codex/auth.json）"
-	// LegacyRepasteMark is the phrase older failure records and gateways share.
-	LegacyRepasteMark = "请重新粘贴登录文件"
-)
-
 // ErrLoginRejected is the catalog error used for authentication failures
 // that require the workspace user to sign in again.
 var ErrLoginRejected = prompts.NewError(prompts.RuntimeCodexLoginRejected, nil)
 
-// IsRepasteText reports the platform's own refused-login text, in any
-// language, as written now or by older servers and gateways.
-func IsRepasteText(text string) bool {
-	if strings.Contains(text, LegacyGatewayRepaste) || strings.Contains(text, LegacyRepasteMark) {
-		return true
-	}
+func containsLoginRejection(text string) bool {
 	for _, l := range lang.Supported {
 		if strings.Contains(text, prompts.Message(l, ErrLoginRejected)) {
 			return true
@@ -42,7 +28,7 @@ func IsAuthRejectionText(text string) bool {
 	if s == "" {
 		return false
 	}
-	if IsRepasteText(text) {
+	if containsLoginRejection(text) {
 		return true
 	}
 	phrases := []string{

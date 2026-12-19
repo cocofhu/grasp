@@ -4,8 +4,9 @@
     "contentType": "application/json; charset=utf-8",
     "cacheControl": "",
     "body": {
-      "destroyed": 0,
-      "skipped": 0
+      "failed": 0,
+      "skipped": 0,
+      "stopped": 0
     }
   },
   "stop_already_stopped": {

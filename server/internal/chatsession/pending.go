@@ -140,8 +140,15 @@ func (p *PendingStore) save(surface, key string, turns []PendingTurn, policy Cle
 		if err := query.Find(&existing).Error; err != nil {
 			return err
 		}
-		if p.fenced && !samePending(existing, p.expected) {
-			return ErrQueueReplaced
+		if p.fenced {
+			if !samePending(existing, p.expected) {
+				return ErrQueueReplaced
+			}
+			// A dispatch checkpoint can validate ownership without changing
+			// the payload. Avoid rewriting the entire FIFO in this case.
+			if samePending(existing, turns) {
+				return nil
+			}
 		}
 		if err := p.discardWaiters(database.WithTx(tx.Statement.Context, tx), key, existing, turns, policy); err != nil {
 			return err

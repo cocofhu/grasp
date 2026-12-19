@@ -5,18 +5,20 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+
+	"github.com/cocofhu/grasp/internal/lang"
 )
 
-func TestReplyReadsWrappedAndBareFrames(t *testing.T) {
+func TestReplyReadsEventEnvelopes(t *testing.T) {
 	var p Reply
 	for _, raw := range []string{
 		`not json`,
 		`{"op":"queue_state","busy":true}`,
 		`{"op":"event","opId":"g-1","data":{"type":"session_update","update":{"sessionUpdate":"agent_message_chunk","content":{"text":"Plan:"}}}}`,
-		`{"type":"session_update","update":{"sessionUpdate":"agent_thought_chunk","content":{"text":"hm"}}}`,
+		`{"op":"event","data":{"type":"session_update","update":{"sessionUpdate":"agent_thought_chunk","content":{"text":"hm"}}}}`,
 		`{"op":"event","data":{"type":"session_update","update":{"sessionUpdate":"agentMessageChunk","content":[{"text":"a"},{"text":"b"}]}}}`,
 		`{"op":"event","data":{"type":"session_update","update":{"sessionUpdate":"tool_call","toolCallId":"t","title":"npm test","status":"in_progress"}}}`,
-		`{"type":"session_update","update":{"sessionUpdate":"tool_call_update","toolCallId":"t","status":"completed","content":[{"type":"content","content":{"type":"text","text":"42 passed"}},{"type":"content","content":{"type":"image","data":"binary"}}]}}`,
+		`{"op":"event","data":{"type":"session_update","update":{"sessionUpdate":"tool_call_update","toolCallId":"t","status":"completed","content":[{"type":"content","content":{"type":"text","text":"42 passed"}},{"type":"content","content":{"type":"image","data":"binary"}}]}}}`,
 		`{"op":"event","data":{"type":"user_steer","text":"also"}}`,
 		`{"op":"event","data":{"type":"session_update","update":{"sessionUpdate":"agent_message_chunk","content":{"text":"done"}}}}`,
 		`{"op":"event","data":{"type":"prompt_done","stopReason":"end_turn"}}`,
@@ -44,8 +46,8 @@ func TestDecodeFrame(t *testing.T) {
 		t.Fatalf("control frame = %+v", f)
 	}
 	f = decodeFrame(json.RawMessage(`{"type":"prompt_begin","opId":"g-2"}`))
-	if f.Op != "event" || f.ev.Type != "prompt_begin" || f.ev.OpID != "g-2" || string(f.Data) != `{"type":"prompt_begin","opId":"g-2"}` {
-		t.Fatalf("bare event = %+v", f)
+	if f.Op != "" || f.ev.Type != "" {
+		t.Fatalf("bare event accepted: %+v", f)
 	}
 }
 
@@ -58,7 +60,7 @@ func foldFrames(frames ...string) *Reply {
 }
 
 func updateFrame(u string) string {
-	return `{"type":"session_update","update":` + u + `}`
+	return `{"op":"event","data":{"type":"session_update","update":` + u + `}}`
 }
 
 func TestReplyParagraphFollowsEventOrder(t *testing.T) {
@@ -94,7 +96,7 @@ func TestReplyParagraphFollowsEventOrder(t *testing.T) {
 func TestReplyTextSpansContinuations(t *testing.T) {
 	p := foldFrames(
 		updateFrame(`{"sessionUpdate":"agent_message_chunk","content":{"text":"first"}}`),
-		`{"type":"turn_segment"}`,
+		`{"op":"event","data":{"type":"turn_segment"}}`,
 		updateFrame(`{"sessionUpdate":"agent_message_chunk","content":{"text":"second"}}`),
 	)
 	if p.Text() != "first\n\nsecond" {
@@ -103,11 +105,11 @@ func TestReplyTextSpansContinuations(t *testing.T) {
 }
 
 func TestReplyKeepsEverySteer(t *testing.T) {
-	frames := []string{`{"type":"user_steer","text":"use React"}`}
+	frames := []string{`{"op":"event","data":{"type":"user_steer","text":"use React"}}`}
 	for i := range MaxTimelineSteps + 5 {
 		frames = append(frames, updateFrame(fmt.Sprintf(`{"sessionUpdate":"tool_call","toolCallId":"t%d","title":"ls","status":"completed"}`, i)))
 	}
-	frames = append(frames, `{"type":"turn_segment"}`, `{"type":"user_steer","text":"and Vite"}`)
+	frames = append(frames, `{"op":"event","data":{"type":"turn_segment"}}`, `{"op":"event","data":{"type":"user_steer","text":"and Vite"}}`)
 	if got := foldFrames(frames...).Steers(); strings.Join(got, "|") != "use React|and Vite" {
 		t.Fatalf("steers = %q", got)
 	}
@@ -116,8 +118,8 @@ func TestReplyKeepsEverySteer(t *testing.T) {
 func TestReplyReplaysALoggedDiagnostic(t *testing.T) {
 	var r ChatResult
 	for _, raw := range []string{
-		`{"op":"raw","type":"error_text","text":"model quota exhausted"}`,
-		`{"type":"prompt_done","stopReason":"failed"}`,
+		`{"op":"event","data":{"op":"raw","type":"error_text","text":"model quota exhausted"}}`,
+		`{"op":"event","data":{"type":"prompt_done","stopReason":"failed"}}`,
 	} {
 		dispatchFrame(json.RawMessage(raw), &r)
 	}
@@ -131,5 +133,17 @@ func TestReplyToolOutputOmitsMediaBytes(t *testing.T) {
 	out := p.Tools()[0].Output
 	if strings.Contains(out, "iVBORw0KGgo") || !strings.Contains(out, "image/png") {
 		t.Fatalf("output = %q", out)
+	}
+}
+
+func TestAggregateFrames(t *testing.T) {
+	frames := []json.RawMessage{
+		json.RawMessage(`{"op":"event","data":{"type":"session_update","update":{"sessionUpdate":"agent_message_chunk","content":{"text":"hello"}}}}`),
+		json.RawMessage(`{"op":"event","data":{"type":"session_update","update":{"sessionUpdate":"agent_thought_chunk","content":{"text":"think"}}}}`),
+		json.RawMessage(`not-json`),
+	}
+	ev := AggregateFrames(lang.ZH, frames)
+	if len(ev) == 0 {
+		t.Fatal("expected aggregated events")
 	}
 }

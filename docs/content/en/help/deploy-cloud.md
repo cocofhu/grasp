@@ -28,7 +28,7 @@ Grasp never calls cloud vendor APIs directly; every sandbox is provisioned and r
 | Delete | `DELETE /api/v1/sandboxes/{id}` returns `2xx` |
 | Logs | `GET /api/v1/sandboxes/{id}/logs?tail=` returns `{content}`, or `501` if unsupported |
 | Ready | Status `running` with a populated `session` endpoint |
-| Auth | Bearer token: `SBGW_API_KEYS` on the gateway, `GRASP_SANDBOX_GATEWAY_API_KEY` in Grasp |
+| Auth | Bearer token: `SBGW_API_KEYS` on the gateway, the matching key in the environment variable named by the connection’s `api_key_env` in Grasp |
 
 See the repository's [gateway contract](https://github.com/cocofhu/grasp/blob/main/GATEWAY.md#minimum-compatible-api) for full schemas.
 
@@ -53,8 +53,6 @@ See the [data channel protocol](https://github.com/cocofhu/grasp/blob/main/sandb
 
 ```yaml
 sandbox:
-  gateway_url: https://gateway-docker.example.test
-  gateway_transport: gateway
   gateways:
     - id: docker-v1
       url: https://gateway-docker.example.test

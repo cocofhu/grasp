@@ -10,11 +10,10 @@ import (
 
 	"github.com/cocofhu/grasp/internal/agentcapabilities"
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
-	"github.com/cocofhu/grasp/internal/modelrouting"
+	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/models"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
-	"github.com/cocofhu/grasp/internal/solo"
 )
 
 func TestProjectAllocationRetriesOnlyFailedStarts(t *testing.T) {
@@ -74,14 +73,14 @@ func TestProjectWorkersShareOnlyTheirWorkspace(t *testing.T) {
 	if err := svc.WaitReady(ctx, id, nil); err != nil {
 		t.Fatal(err)
 	}
-	agent := agentapi.Agent{Name: "agentA", AcpBackend: modelrouting.BackendCursor, ModelBinding: sandboxTestModelBinding(), Capabilities: &agentcapabilities.AgentCapabilities{Tools: []string{agentcapabilities.ToolAgentHandoff}}}
+	agent := agentapi.Agent{Name: "agentA", AcpBackend: clicatalog.BackendCursor, ModelBinding: sandboxTestModelBinding(), Capabilities: &agentcapabilities.AgentCapabilities{Tools: []string{agentcapabilities.ToolAgentHandoff}}}
 	makeChat := func(name string) models.SoloSession {
 		t.Helper()
 		row := models.SoloSession{ID: name, UserID: "alice", AgentName: agent.Name, SandboxID: id, ProjectID: "project", SpaceID: "default", WorkDir: ".", ChatID: "worker-" + name, ToolToken: "token-" + name, Status: models.SoloStatusRunning}
 		if err := db.Create(&row).Error; err != nil {
 			t.Fatal(err)
 		}
-		if _, err := svc.BindChat(ctx, solo.BindingFor(&row), agent, ""); err != nil {
+		if _, err := svc.BindChat(ctx, fixtureBinding(&row), agent, ""); err != nil {
 			t.Fatal(err)
 		}
 		return row
@@ -96,23 +95,23 @@ func TestProjectWorkersShareOnlyTheirWorkspace(t *testing.T) {
 	if err := db.Model(&a).Update("context_reset_pending", a.ContextResetPending).Error; err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.BindChat(ctx, solo.BindingFor(&a), agent, ""); err != nil {
+	if _, err := svc.BindChat(ctx, fixtureBinding(&a), agent, ""); err != nil {
 		t.Fatal(err)
 	}
 	if svc.SessionClient(a.ID) == previous || svc.SessionClient(b.ID) != sibling || svc.SessionClient(a.ID).SessionID() == sibling.SessionID() {
 		t.Fatal("incorrect reconnect target")
 	}
-	if err := svc.CloseChat(ctx, solo.BindingFor(&a)); err != nil {
+	if err := svc.CloseChat(ctx, fixtureBinding(&a)); err != nil {
 		t.Fatal(err)
 	}
 	if svc.SessionClient(a.ID) != nil || svc.SessionClient(b.ID) != sibling {
 		t.Fatal("incorrect close target")
 	}
-	if _, _, err := svc.RunChat(ctx, solo.BindingFor(&a), "stale", nil, nil, nil); err == nil {
+	if _, _, err := svc.RunChat(ctx, fixtureBinding(&a), "stale", nil, nil, nil); err == nil {
 		t.Fatal("closed chat admitted")
 	}
 	var events strings.Builder
-	if _, _, err := svc.RunChat(ctx, solo.BindingFor(&b), "still here", nil, nil, func(raw json.RawMessage) { events.Write(raw) }); err != nil || events.Len() == 0 {
+	if _, _, err := svc.RunChat(ctx, fixtureBinding(&b), "still here", nil, nil, func(raw json.RawMessage) { events.Write(raw) }); err != nil || events.Len() == 0 {
 		t.Fatalf("sibling failed: %v", err)
 	}
 	saved, err := svc.Get(id)
@@ -152,11 +151,11 @@ func TestProjectBridgeRejectsMisboundDirectories(t *testing.T) {
 			t.Fatal(err)
 		}
 		fresh := f.row(t)
-		if _, err := f.sbx.BindChat(t.Context(), solo.BindingFor(&fresh), agent, ""); err == nil {
+		if _, err := f.sbx.BindChat(t.Context(), fixtureBinding(&fresh), agent, ""); err == nil {
 			t.Fatalf("admitted %v", change)
 		}
 	}
-	if err := f.sbx.CloseChat(t.Context(), solo.BindingFor(&row)); err != nil {
+	if err := f.sbx.CloseChat(t.Context(), fixtureBinding(&row)); err != nil {
 		t.Fatal(err)
 	}
 	unlock, err := f.sbx.lockChat(t.Context(), row.ID)
@@ -166,7 +165,7 @@ func TestProjectBridgeRejectsMisboundDirectories(t *testing.T) {
 	defer unlock()
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	if _, err = f.sbx.BindChat(ctx, solo.BindingFor(&row), agent, ""); !errors.Is(err, context.Canceled) {
+	if _, err = f.sbx.BindChat(ctx, fixtureBinding(&row), agent, ""); !errors.Is(err, context.Canceled) {
 		t.Fatalf("blocked bind %v", err)
 	}
 }
@@ -203,14 +202,14 @@ func TestProjectStartupAdoptsReservationWithoutWakingSavedProject(t *testing.T) 
 		return row.ID
 	}
 	reserved := seed("reservation", models.SandboxStatusCreating)
-	paused := seed("paused", models.SandboxStatusStopped)
+	paused := seed(sandboxtest.LocalID("paused"), models.SandboxStatusStopped)
 	failed := seed("failed", models.SandboxStatusCreating)
 	ds.setStatus("guest", "running")
 	ds.fg.SetLabel("guest", sandbox.CorrelationNameKey(), "reservation")
 	ds.setStatus("paused", "exited")
-	svc.ReconcileOnStartup(t.Context(), nil)
+	svc.ReconcileOnStartup(t.Context())
 	row, err := svc.Get(reserved)
-	if err != nil || row.Name != "guest" || row.ACPPort == 0 || row.Status != models.SandboxStatusRunning {
+	if err != nil || row.Name != sandboxtest.LocalID("guest") || row.ACPPort == 0 || row.Status != models.SandboxStatusRunning {
 		t.Fatalf("lost guest after restart: %v %v", row, err)
 	}
 	row, err = svc.Get(paused)
@@ -222,7 +221,7 @@ func TestProjectStartupAdoptsReservationWithoutWakingSavedProject(t *testing.T) 
 		t.Fatal("failed allocation left permanently pending")
 	}
 	held, err := svc.AttachResident(t.Context(), reserved)
-	if err != nil || held.Name != "guest" {
+	if err != nil || held.ID != sandboxtest.LocalID("guest") {
 		t.Fatalf("reattach %v: %v", held, err)
 	}
 	ctx, cancel := context.WithCancel(t.Context())

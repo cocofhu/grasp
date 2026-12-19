@@ -7,6 +7,7 @@ import AppButton from '@/components/ui/AppButton.vue'
 import AppModal from '@/components/ui/AppModal.vue'
 import SlidingTabs from '@/components/ui/SlidingTabs.vue'
 import { api, type SandboxView } from '@/lib/api/api'
+import { codedErrorMessage } from '@/lib/api/apiErrors'
 import { httpStatusOf } from '@/lib/shared/listRequestSeq'
 import { copyToClipboard } from '@/lib/shared/copyToClipboard'
 import { useProjects } from '@/lib/solo/useProjects'
@@ -35,6 +36,7 @@ const error = ref('')
 const now = ref(Date.now())
 const showTableLoading = computed(() => loading.value && hasInitialLoaded)
 const cleanupOpen = ref(false)
+const cleanupError = ref('')
 const acting = ref(false)
 const copiedId = ref<number | null>(null)
 let copiedTimer: number | undefined
@@ -261,14 +263,23 @@ async function stop(s: SandboxView) {
     error.value = String(e?.message || e)
   }
 }
+function openCleanup() {
+  cleanupError.value = ''
+  cleanupOpen.value = true
+}
+
 async function confirmCleanup() {
   acting.value = true
+  cleanupError.value = ''
   try {
-    await api.cleanupSandboxes()
+    const result = await api.cleanupSandboxes()
     cleanupOpen.value = false
+    const summary = t('pages.sandboxes.cleanupResult', result)
+    if (result.failed > 0) toast.error(summary)
+    else toast.success(summary)
     await load({ showLoading: true })
-  } catch (e: any) {
-    error.value = String(e?.message || e)
+  } catch (e) {
+    cleanupError.value = codedErrorMessage(e) || t('pages.sandboxes.cleanupFailed')
   } finally {
     acting.value = false
   }
@@ -306,7 +317,7 @@ onBeforeUnmount(() => {
         <AppButton variant="ghost" icon="refresh" size="sm" :loading="loading" @click="load({ showLoading: true })">
           {{ t('common.buttons.refresh') }}
         </AppButton>
-        <AppButton variant="outline" icon="trash" @click="cleanupOpen = true">{{ t('common.buttons.cleanupIdle') }}</AppButton>
+        <AppButton variant="outline" icon="trash" @click="openCleanup">{{ t('common.buttons.cleanupIdle') }}</AppButton>
       </div>
     </div>
 
@@ -739,6 +750,7 @@ onBeforeUnmount(() => {
           {{ t('pages.sandboxes.cleanupWarning') }}
         </div>
         <p>{{ t('pages.sandboxes.cleanupConfirm') }}</p>
+        <p v-if="cleanupError" role="alert" class="text-err">{{ cleanupError }}</p>
       </div>
       <template #footer>
         <AppButton variant="ghost" :disabled="acting" @click="cleanupOpen = false">{{ t('common.buttons.cancel') }}</AppButton>

@@ -16,7 +16,7 @@ import (
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/filestore"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/solo"
+	solo "github.com/cocofhu/grasp/internal/solo/api/storage"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 )

@@ -5,16 +5,17 @@ import (
 	"reflect"
 	"testing"
 
-	credentialapi "github.com/cocofhu/grasp/internal/credential/api"
-	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/internal/lifecycle/lifecycletest"
-	"github.com/cocofhu/grasp/internal/modelconfig/modelconfigtest"
+	modelcatalog "github.com/cocofhu/grasp/internal/modelconfig/api/catalog"
 
+	credentialapi "github.com/cocofhu/grasp/internal/credential/api"
 	"github.com/cocofhu/grasp/internal/credential/credentialtest"
 	"github.com/cocofhu/grasp/internal/crypto"
+	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/envauth"
+	"github.com/cocofhu/grasp/internal/lifecycle/lifecycletest"
 	"github.com/cocofhu/grasp/internal/modelconfig"
-	"github.com/cocofhu/grasp/internal/modelrouting"
+	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
+	"github.com/cocofhu/grasp/internal/modelconfig/modelconfigtest"
 	"github.com/cocofhu/grasp/internal/models"
 )
 
@@ -92,10 +93,10 @@ func TestOnlyExplicitCurrentCredentialsAreVisibleAndUsable(t *testing.T) {
 			}
 		}
 	}
-	if _, err := modelconfig.NewConnections(db).Resolve("cursor", modelrouting.Binding{Kind: "platform", CredentialID: "old-slot", ModelID: "auto"}); err == nil {
+	if _, err := modelcatalog.NewConnections(db).Resolve("cursor", modelrouting.Binding{Kind: "platform", CredentialID: "old-slot", ModelID: "auto"}); err == nil {
 		t.Fatal("model binding resolved an obsolete credential slot")
 	}
-	if _, err := modelconfig.NewConnections(db).Create(modelconfigtest.CredentialConnection("old-model")); err == nil {
+	if _, err := modelcatalog.NewConnections(db).Create(modelconfigtest.CredentialConnection("old-model")); err == nil {
 		t.Fatal("model connection accepted incomplete credential metadata")
 	}
 	if _, err := s.ReadCodexLogin("old-codex"); err == nil {

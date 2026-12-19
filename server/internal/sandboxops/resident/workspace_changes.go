@@ -4,9 +4,12 @@ import (
 	"context"
 
 	"github.com/cocofhu/grasp/internal/models"
-	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/record"
+	changes "github.com/cocofhu/grasp/internal/workspacechanges/api/capture"
+
+	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/api/record"
+
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
-	"github.com/cocofhu/grasp/internal/workspacechanges"
+
 	changesapi "github.com/cocofhu/grasp/internal/workspacechanges/api"
 )
 
@@ -16,7 +19,7 @@ type workspaceCapture interface {
 	Refresh(context.Context, changesapi.Scope, string) error
 }
 
-func (s *Service) SetWorkspaceChanges(changes workspacechanges.BindCapture) {
+func (s *Service) SetWorkspaceChanges(changes changes.BindCapture) {
 	s.changes = changes
 }
 

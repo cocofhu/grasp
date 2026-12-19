@@ -22,8 +22,9 @@ const box = vi.hoisted(() => ({
     projectId: string
     repos: Array<{ position: number; repositoryId: string; name: string; repoUrl: string; repoDirName: string; branch: string }>
     initialModelId?: string
+    initialConfigurationId?: string
+    currentConfigurationId?: string
     currentModelId?: string
-    currentModelSet?: boolean
     skills?: string[]
     reasoningEffort?: string
     reasoningEfforts?: string[]
@@ -490,7 +491,7 @@ describe('SoloSessionPane', () => {
   it.each(['failed', 'refusal'])('shows a fallback for a history reply that ended with %s but was saved as ok', async (stopReason) => {
     turns.value = turnsFromMessages([{
       id: 'failed', sessionId: 's1', role: 'assistant', content: '', status: 'ok', createdAt: '',
-      events: [{ data: { type: 'prompt_done', stopReason } }],
+      events: [{ op: 'event', data: { type: 'prompt_done', stopReason } }],
     }], () => '', 'Tool')
     const wrapper = mountPane(pages)
     try {
@@ -664,6 +665,31 @@ describe('SoloSessionPane', () => {
     expect(select.text()).toContain('当前 Agent 还没有可用模型')
     expect(select.get('button').attributes('disabled')).toBeDefined()
     wrapper.unmount()
+  })
+
+  it('shows the default group after clearing the initial selection', async () => {
+    const { api } = await import('@/lib/api/api')
+    resetCliCatalog()
+    vi.mocked(api.listAgents).mockResolvedValueOnce([
+      { name: 'Coder', acpBackend: 'cursor', modelBinding: { kind: 'configuration', configurationId: 'current' } },
+    ] as never)
+    vi.mocked(api.listModelConfigurations).mockResolvedValueOnce({
+      items: [{ id: 'current', name: 'Default', backend: 'cursor', state: 'active', revision: 1, binding: { kind: 'platform', credentialId: 'k', modelId: 'primary' } }],
+    } as never)
+    vi.mocked(api.cliModels).mockResolvedValueOnce({ models: [{ id: 'primary', name: 'Primary', vendor: 'cursor' }] })
+    const previous = sessionState.value
+    const model = currentModelId.value
+    sessionState.value = { ...previous, initialConfigurationId: 'removed', currentConfigurationId: '' }
+    currentModelId.value = ''
+    const wrapper = mountPane(pages)
+    try {
+      await flushPromises()
+      expect(wrapper.get('[data-testid="solo-model-select-trigger"]').text()).toContain('Primary')
+    } finally {
+      wrapper.unmount()
+      sessionState.value = previous
+      currentModelId.value = model
+    }
   })
 
   it('shows the real model name instead of the configuration name and uses only the active session effort capabilities', async () => {

@@ -279,6 +279,23 @@ _GIT_CRED_RESET=0
 configure_git_credentials
 echo "OK: empty tokens + GIT_REPOS does not abort"
 
+# Anonymous public HTTPS is distinct from a configuration error.
+if ( GIT_REPOS='bad|https:///missing-host|'; configure_git_credentials ) 2>/dev/null; then
+  echo "FAIL: ignored invalid HTTPS remote" >&2
+  exit 1
+fi
+if ( prepare_git_credentials_file() { return 1; }
+     GITHUB_TOKEN="fixture"; GIT_REPOS="app|https://github.com/acme/app.git|main"; configure_git_credentials ); then
+  echo "FAIL: ignored credential setup failure" >&2
+  exit 1
+fi
+( GITLAB_TOKEN="fixture"; GITLAB_URL=""; setup_https_credentials "https://example.com/pub.git" )
+if [ -s "$TMP/root/.git-credentials" ]; then
+  echo "FAIL: implicit host picked for standalone HTTPS checkout" >&2
+  exit 1
+fi
+echo "OK: only explicitly configured hosts use standalone Git credentials"
+
 rm -f "$HOME/gh.last" "$HOME/gh.token" "$HOME/glab.last" "$TMP/root/.git-credentials"
 GITHUB_TOKEN=""
 GITLAB_TOKEN=""

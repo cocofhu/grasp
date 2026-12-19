@@ -20,8 +20,7 @@ import (
 // DefaultInjectBundleTTL is how long a published ConfigHome .tgz stays downloadable.
 const DefaultInjectBundleTTL = 30 * time.Minute
 
-// BundleStore holds short-lived ConfigHome archives for gateway config.bundleUrl
-// inject. Sandbox startup.sh fetches SANDBOX_INJECT before services start.
+// BundleStore holds short-lived archives fetched before guest services start.
 type BundleStore struct {
 	mu    sync.Mutex
 	items map[string]bundleItem
@@ -141,13 +140,12 @@ func bearerToken(h string) string {
 func randomHex(nBytes int) string {
 	b := make([]byte, nBytes)
 	if _, err := rand.Read(b); err != nil {
-		// fallback: time-based (tests / constrained entropy)
-		return fmt.Sprintf("%d", time.Now().UnixNano())
+		return ""
 	}
 	return hex.EncodeToString(b)
 }
 
-// PackConfigHomeTarGz builds a .tar.gz of hostDir for SANDBOX_INJECT / bundleUrl.
+// PackConfigHomeTarGz builds a .tar.gz of hostDir for SANDBOX_INJECT.
 func PackConfigHomeTarGz(hostDir string) ([]byte, error) {
 	var buf bytes.Buffer
 	gz := gzip.NewWriter(&buf)

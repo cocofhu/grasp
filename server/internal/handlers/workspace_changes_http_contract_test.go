@@ -15,7 +15,10 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
+
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
+
 	solosession "github.com/cocofhu/grasp/internal/soloflow/session"
 	"github.com/cocofhu/grasp/internal/workspacechanges/workspacechangestest"
 )
@@ -103,7 +106,7 @@ func seedWorkspaceChangesHTTPContract(t *testing.T, hn *harness) {
 	repos := []models.SessionRepo{{Name: "Repository", RepoDirName: "repository"}}
 	trees := map[string]workspacechangestest.Tree{"repository": {Ref: "base-tree", Head: "base-head", Branch: "main"}}
 	project := "project"
-	soloSandbox := models.Sandbox{Name: "solo-checkout", ProjectID: &project, ProjectOwner: "admin", Status: models.SandboxStatusRunning, CreatedAt: stamp, UpdatedAt: stamp}
+	soloSandbox := models.Sandbox{Name: sandboxtest.LocalID("solo-checkout"), ProjectID: &project, ProjectOwner: "admin", Status: models.SandboxStatusRunning, CreatedAt: stamp, UpdatedAt: stamp}
 	seedWorkspaceChangesContractRows(t, hn, &soloSandbox)
 	seedWorkspaceChangesContractRows(t, hn,
 		&models.SoloSession{ID: "changes-solo", UserID: "admin", ProjectID: project, SpaceID: "shared", SandboxID: soloSandbox.ID, Repos: repos, Status: models.SoloStatusRunning},

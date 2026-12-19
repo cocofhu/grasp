@@ -9,6 +9,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/serverschema"
 )
 
 func TestOpenSQLiteTestBadParent(t *testing.T) {
@@ -70,12 +71,12 @@ func TestEnsureWorkspaceSeedsSingletonIdempotently(t *testing.T) {
 		Update("name", "Renamed").Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := database.EnsureWorkspaceForTest(db); err != nil {
+	if err := serverschema.SeedInstallation(db); err != nil {
 		t.Fatal(err)
 	}
 	var ws []models.Workspace
 	db.Find(&ws)
 	if len(ws) != 1 || ws[0].ID != models.WorkspaceID || ws[0].Name != "Renamed" {
-		t.Fatalf("ensureWorkspace must keep the existing singleton, got %+v", ws)
+		t.Fatalf("workspace seed must keep the existing singleton, got %+v", ws)
 	}
 }

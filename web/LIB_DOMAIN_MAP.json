@@ -114,7 +114,8 @@
     "sandbox": [
       "sandboxDisplayState.ts",
       "sshConnect.ts",
-      "useSSHGateway.ts"
+      "useSSHGateway.ts",
+      "useSandboxLog.ts"
     ],
     "shared": [
       "artifactBadge.ts",
@@ -202,7 +203,7 @@
     "icons": 2,
     "inbox": 10,
     "onboarding": 2,
-    "sandbox": 3,
+    "sandbox": 4,
     "shared": 41,
     "solo": 23,
     "workspace": 5

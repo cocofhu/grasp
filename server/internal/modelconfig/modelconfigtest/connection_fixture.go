@@ -1,6 +1,6 @@
 package modelconfigtest
 
-import "github.com/cocofhu/grasp/internal/modelrouting"
+import "github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
 
 // CredentialConnection returns the shared provider fixture for a saved credential.
 func CredentialConnection(key string) modelrouting.Connection {

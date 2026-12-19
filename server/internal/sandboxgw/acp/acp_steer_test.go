@@ -26,7 +26,7 @@ type steerBridge struct {
 func (b *steerBridge) handle(conn *websocket.Conn, op string, msg map[string]any) {
 	switch op {
 	case "connect":
-		_ = conn.WriteJSON(map[string]any{"op": "connected", "sessionId": "s", "capabilities": map[string]any{"steer": b.capable}})
+		_ = conn.WriteJSON(map[string]any{"op": "connected", "sessionId": "s", "connectId": msg["connectId"], "resumed": false, "capabilities": map[string]any{"steer": b.capable}})
 	case "chat":
 		_ = conn.WriteJSON(chunkFrame("a"))
 	case "cancel":
@@ -100,12 +100,8 @@ func TestSteerDeliversIntoInFlightTurn(t *testing.T) {
 	if res == nil || res.Narration != "a\n\nb" {
 		t.Fatalf("turn = %+v", res)
 	}
-	var sawSteer bool
-	for _, raw := range res.RawEvents {
-		sawSteer = sawSteer || strings.Contains(string(raw), `"user_steer"`)
-	}
-	if !sawSteer {
-		t.Fatal("user_steer must be recorded with the turn it joined")
+	if len(res.Steers) != 1 || res.Steers[0] != "also this" {
+		t.Fatalf("turn inputs = %v", res.Steers)
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()

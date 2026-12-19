@@ -130,7 +130,7 @@ func TestPreviewExposeSubdomainLifecycleAndReuse(t *testing.T) {
 	}
 }
 
-func TestPreviewExposeLegacyRowsMultiGatewayAndUnknownConnection(t *testing.T) {
+func TestPreviewExposureRequiresMatchingRegistration(t *testing.T) {
 	pol, _, err := previewexpose.NewPolicy(previewexpose.PolicyOptions{
 		PublicAdvertise: "https://grasp.example.com",
 		Production:      true,
@@ -158,14 +158,28 @@ func TestPreviewExposeLegacyRowsMultiGatewayAndUnknownConnection(t *testing.T) {
 	h.SetPreviewSandboxOps(ops)
 	h.SetPreviewExposePolicy(pol)
 
-	// Legacy direct row without ExposeStrategy works without migration.
+	// A direct connection alone must not expose an unbound registration.
 	h.replacePreviewMem(PreviewPort{
 		SessionID: "r-dir", Kind: PreviewKindPort, Port: 5173,
 		SandboxName: "sb-direct", Host: "http://10.0.0.5:18080", Healthy: true,
 	})
-	if got := activePreviewOrFail(t, h, "r-dir"); got.DirectURL != "http://10.0.0.5:18080/" {
-		t.Fatalf("legacy direct row DirectURL = %q", got.DirectURL)
+	if got := activePreviewOrFail(t, h, "r-dir"); got.DirectURL != "" {
+		t.Fatalf("unbound direct row DirectURL = %q", got.DirectURL)
 	}
+
+	h.replacePreviewMem(PreviewPort{
+		SessionID: "authorized", Kind: PreviewKindPort, Port: 5173,
+		SandboxName: "sb-direct", Host: "http://10.0.0.5:18080", Healthy: true,
+		ExposeStrategy: api.StrategyDirect, Mode: PreviewModeDirect, DirectURL: "http://stale.invalid/",
+	})
+	if got := activePreviewOrFail(t, h, "authorized"); got.DirectURL != "http://10.0.0.5:18080/" {
+		t.Fatalf("direct registration did not use its current upstream: %q", got.DirectURL)
+	}
+	ops.direct = false
+	if got := activePreviewOrFail(t, h, "authorized"); got.DirectURL != "" || got.Mode == PreviewModeDirect {
+		t.Fatalf("access survived revocation: %+v", got)
+	}
+	ops.direct = true
 
 	// Rows bound under another strategy stay closed after the connection
 	// switches to direct, until set_preview registers them again.
@@ -178,25 +192,25 @@ func TestPreviewExposeLegacyRowsMultiGatewayAndUnknownConnection(t *testing.T) {
 		h.replacePreviewMem(PreviewPort{
 			SessionID: sessionID, Kind: PreviewKindPort, Port: 5174 + i,
 			SandboxName: "sb-direct", Host: "http://10.0.0.5:18080", Healthy: true,
-			ExposeStrategy: string(stored.Strategy), ExposeKey: stored.Key,
+			ExposeStrategy: string(stored.Strategy), ExposeKey: stored.Key, DirectURL: "http://stale.invalid/",
 		})
 		if got := activePreviewOrFail(t, h, sessionID); got.DirectURL != "" {
 			t.Fatalf("%s row exposed after switching to direct: %q", stored.Strategy, got.DirectURL)
 		}
 	}
 
-	// Legacy row on subdomain gateway without ExposeKey does NOT lazy-bind.
+	// Subdomain registrations require the key returned at bind time.
 	h.replacePreviewMem(PreviewPort{
-		SessionID: "r-e2b-old", Kind: PreviewKindPort, Port: 5173,
+		SessionID: "r-e2b-incomplete", ExposeStrategy: api.StrategySubdomain, Kind: PreviewKindPort, Port: 5173,
 		SandboxName: "sb-e2b", Host: "http://127.0.0.1:43210", Healthy: true,
 	})
-	if got := activePreviewOrFail(t, h, "r-e2b-old"); got.DirectURL != "" {
-		t.Fatalf("legacy row without key must not lazy-bind, got %q", got.DirectURL)
+	if got := activePreviewOrFail(t, h, "r-e2b-incomplete"); got.DirectURL != "" {
+		t.Fatalf("subdomain registration without key must not lazy-bind, got %q", got.DirectURL)
 	}
 
 	// Unknown connection fails closed to none.
 	h.replacePreviewMem(PreviewPort{
-		SessionID: "r-unk", Kind: PreviewKindPort, Port: 5173,
+		SessionID: "r-unk", ExposeStrategy: api.StrategyDirect, Kind: PreviewKindPort, Port: 5173,
 		SandboxName: "sb-unknown", Host: "http://10.0.0.9:18080", Healthy: true,
 	})
 	if got := activePreviewOrFail(t, h, "r-unk"); got.DirectURL != "" {

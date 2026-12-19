@@ -11,16 +11,18 @@ import (
 
 	"github.com/cocofhu/grasp/internal/modelconfig/modelconfigtest"
 	"github.com/cocofhu/grasp/internal/models"
+	soloapi "github.com/cocofhu/grasp/internal/solo/api"
 )
 
-func TestChatModelIDFallsBackForOldSessions(t *testing.T) {
-	legacy := &models.SoloSession{InitialModelID: "aux"}
-	if chatModelID(legacy) != "aux" || appliedChatModelID(legacy) != "aux" {
-		t.Fatalf("legacy: current=%q applied=%q", chatModelID(legacy), appliedChatModelID(legacy))
+func TestChatRoutesAreIndependentOfOpeningSelection(t *testing.T) {
+	row := &soloapi.Session{InitialModelID: "aux", InitialConfigurationID: "opening"}
+	if chatModelID(row) != "" || appliedChatModelID(row) != "" || chatConfigurationID(row) != "" || appliedChatConfigurationID(row) != "" {
+		t.Fatal("an explicit default inherited the opening route")
 	}
-	explicit := &models.SoloSession{InitialModelID: "aux", CurrentModelSet: true, AppliedModelSet: true}
-	if chatModelID(explicit) != "" || appliedChatModelID(explicit) != "" {
-		t.Fatalf("explicit primary must stay empty: current=%q applied=%q", chatModelID(explicit), appliedChatModelID(explicit))
+	row.CurrentConfigurationID, row.CurrentModelID = "next", "new"
+	row.AppliedConfigurationID, row.AppliedModelID = "running", "active"
+	if chatConfigurationID(row) != "next" || chatModelID(row) != "new" || appliedChatConfigurationID(row) != "running" || appliedChatModelID(row) != "active" {
+		t.Fatal("the next turn changed the active route")
 	}
 }
 
@@ -37,7 +39,7 @@ func TestSoloSetCurrentModelRejectsOutsideConfiguration(t *testing.T) {
 	}
 	row := &models.SoloSession{
 		ID: "s-model", UserID: "alice", AgentName: "agentA", Status: models.SoloStatusRunning,
-		InitialModelID: "aux", CurrentModelSet: true, CurrentModelID: "aux",
+		InitialModelID: "aux", CurrentModelID: "aux",
 	}
 	if err := db.Create(row).Error; err != nil {
 		t.Fatal(err)
@@ -66,8 +68,8 @@ func TestSoloSetCurrentModelRejectsOutsideConfiguration(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, _ = solo.Require(row.ID, "alice")
-	if !got.CurrentModelSet || got.CurrentModelID != "aux2" || got.InitialModelID != "aux" {
-		t.Fatalf("stored current: set=%v current=%q initial=%q", got.CurrentModelSet, got.CurrentModelID, got.InitialModelID)
+	if got.CurrentModelID != "aux2" || got.InitialModelID != "aux" {
+		t.Fatalf("stored current: current=%q initial=%q", got.CurrentModelID, got.InitialModelID)
 	}
 	if err := db.Model(row).Update("status", models.SoloStatusClosed).Error; err != nil {
 		t.Fatal(err)
@@ -141,21 +143,20 @@ func (g *gateChat) snapshot() []string {
 
 func TestSoloResumeSnapshotKeepsKeepNoneSessionFields(t *testing.T) {
 	qs := map[string]any{"busy": false, "waiting": 0}
-	applySoloResumeSnapshot(qs, &models.SoloSession{
+	applySoloResumeSnapshot(qs, &soloapi.Session{
 		Status:                 models.SoloStatusClosed,
 		Error:                  "会话已关闭",
 		SandboxID:              9,
 		CurrentModelID:         "model-b",
-		CurrentModelSet:        true,
 		CurrentReasoningEffort: "high",
 		ModelNotice:            "rolled",
 	})
 	if qs["status"] != string(models.SoloStatusClosed) || qs["error"] != "会话已关闭" || qs["sandboxId"] != uint(9) {
 		t.Fatalf("session snapshot = %#v", qs)
 	}
-	if qs["currentModelId"] != "model-b" || qs["currentModelSet"] != true || qs["reasoningEffort"] != "high" || qs["modelNotice"] != "rolled" {
+	if qs["currentModelId"] != "model-b" || qs["reasoningEffort"] != "high" || qs["modelNotice"] != "rolled" {
 		t.Fatalf("model snapshot = %#v", qs)
 	}
-	applySoloResumeSnapshot(nil, &models.SoloSession{})
+	applySoloResumeSnapshot(nil, &soloapi.Session{})
 	applySoloResumeSnapshot(qs, nil)
 }

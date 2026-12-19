@@ -15,7 +15,7 @@ import (
 
 // ConfigureSetup stores commands in the owner's project, never in a global
 // repository shared with other users. An empty command disables future setup.
-func (s *Service) ConfigureSetup(ctx context.Context, user, projectID, _ string, in api.SetupConfig) (api.Project, error) {
+func (s *Service) ConfigureSetup(ctx context.Context, user, projectID string, in api.SetupConfig) (api.Project, error) {
 	if in.Script == nil || len(*in.Script) > 8192 || !utf8.ValidString(*in.Script) || strings.ContainsRune(*in.Script, 0) {
 		return api.Project{}, invalid("invalid setup script")
 	}

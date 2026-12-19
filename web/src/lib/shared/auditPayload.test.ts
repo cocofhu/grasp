@@ -32,7 +32,8 @@ describe('prettyAuditPayload', () => {
 })
 
 const event: AuditEvent = {
-  id: '1', occurredAt: '', actor: 'system', unattributable: false, action: 'mcp.call',
+  id: '1', occurredAt: '', actor: 'system', callerKind: 'system', unattributable: false, action: 'mcp.call',
+  resource: 'mcp/write_artifact', sessionId: '',
   resourceType: 'mcp', resourceId: 'write_artifact', outcome: 'fail', summary: 'stored summary',
   payload: { mcpSummary: { action: 'write_artifact', detail: '计划.md', reason: 'disk full' } },
 }
@@ -61,8 +62,8 @@ describe('MCP audit summaries', () => {
     } })).toBe('stored summary')
   })
 
-  it('keeps recorded text for historical, unknown and non-MCP events', () => {
-    for (const payload of [undefined, { arguments: { name: 'legacy' } }, { mcpSummary: { action: 'future_action' } }]) {
+  it('keeps recorded text when no localized MCP summary is available', () => {
+    for (const payload of [null, { arguments: { name: 'example' } }, { mcpSummary: { action: 'future_action' } }]) {
       expect(formatAuditSummary({ ...event, payload })).toBe(event.summary)
     }
     expect(formatAuditSummary({ ...event, action: 'run.completed' })).toBe(event.summary)

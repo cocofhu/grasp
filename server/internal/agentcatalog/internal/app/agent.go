@@ -14,12 +14,12 @@ import (
 	"sync"
 
 	"github.com/cocofhu/grasp/internal/agentcapabilities"
+	"github.com/cocofhu/grasp/internal/agentcatalog/api/profile"
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/envauth"
 	"github.com/cocofhu/grasp/internal/lang"
-	"github.com/cocofhu/grasp/internal/modelrouting"
-	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
+	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
 
 	"github.com/rs/zerolog/log"
 )
@@ -36,16 +36,16 @@ type AgentService struct {
 	mu                        sync.Mutex
 	vcs                       *WorkspaceVcsService
 	validateCapabilities      func(string, *agentcapabilities.AgentCapabilities) error
-	validateModelBinding      func(string, *modelrouting.Binding) error
-	resolveModelConfiguration func(*modelrouting.Binding) (string, error)
+	validateModelBinding      func(string, *modelrouting.AgentBinding) error
+	resolveModelConfiguration func(*modelrouting.AgentBinding) (string, error)
 	shared                    *SharedAgentService
 }
 
 type Options struct {
 	Shared                    *SharedAgentService
 	ValidateCapabilities      func(string, *agentcapabilities.AgentCapabilities) error
-	ValidateModelBinding      func(string, *modelrouting.Binding) error
-	ResolveModelConfiguration func(*modelrouting.Binding) (string, error)
+	ValidateModelBinding      func(string, *modelrouting.AgentBinding) error
+	ResolveModelConfiguration func(*modelrouting.AgentBinding) (string, error)
 }
 
 // New assembles the service and uses the existing filesystem and Git sidecar.
@@ -60,35 +60,16 @@ func New(root string, options Options) *AgentService {
 // Root returns the directory containing the saved Agent profiles.
 func (s *AgentService) Root() string { return s.root }
 
-// GraspToolMCP is the conventional name for the platform's session-scoped
-// grasp-tool. The whole MCP config is user-authored; an Agent wires the
-// grasp-tool by referencing the session-scoped template vars
-// (${GRASP_ARTIFACT_URL} / ${GRASP_ARTIFACT_TOKEN}) in its url/headers.
-const GraspToolMCP = sandbox.GraspToolMCP
-
-// WorkDirName is the subfolder under each agent that holds its working-dir tree.
-const WorkDirName = "workspace"
-
-// Default sandbox-injection layout (sandbox protocol convention). Used when an
-// Agent does not pin its own ConfigRoot / WorkspaceDir.
-const (
-	DefaultConfigRoot   = "/root/.cursor"
-	DefaultWorkspaceDir = "/root/workspace"
-)
-
 // withDefaults returns the layout with empty fields filled by protocol defaults.
 func layoutWithDefaults(l AgentLayout) AgentLayout {
 	if strings.TrimSpace(l.ConfigRoot) == "" {
-		l.ConfigRoot = DefaultConfigRoot
+		l.ConfigRoot = profile.DefaultConfigRoot
 	}
 	if strings.TrimSpace(l.WorkspaceDir) == "" {
-		l.WorkspaceDir = DefaultWorkspaceDir
+		l.WorkspaceDir = profile.DefaultWorkspaceDir
 	}
 	return l
 }
-
-// ErrInvalidAcpBackend is returned when a required acpBackend is empty or unknown.
-var ErrInvalidAcpBackend = errors.New("invalid acpBackend")
 
 // ErrInvalidAgentLanguage is returned when an Agent uses an unsupported language.
 var ErrInvalidAgentLanguage = errors.New("invalid Agent language")
@@ -100,37 +81,13 @@ func validateAgentLanguage(language string) error {
 	return nil
 }
 
-// NormalizeAcpBackend returns the trimmed backend when it is known, else "".
-func NormalizeAcpBackend(raw string) modelrouting.Backend {
-	return clicatalog.NormalizeBackend(raw)
-}
-
-// ParseAcpBackend validates a required acpBackend.
-func ParseAcpBackend(raw string) (modelrouting.Backend, error) {
-	if b := NormalizeAcpBackend(raw); b != modelrouting.BackendUnset {
-		return b, nil
-	}
-	if strings.TrimSpace(raw) == "" {
-		return modelrouting.BackendUnset, fmt.Errorf("%w: acpBackend is required", ErrInvalidAcpBackend)
-	}
-	return modelrouting.BackendUnset, fmt.Errorf("%w: unknown acpBackend %q", ErrInvalidAcpBackend, strings.TrimSpace(raw))
-}
-
-// DefaultConfigRootForBackend returns the protocol default config root.
-func DefaultConfigRootForBackend(backend modelrouting.Backend) string {
-	if root := clicatalog.DefaultConfigRoot(backend); root != "" {
-		return root
-	}
-	return DefaultConfigRoot
-}
-
 // agentConfig is the on-disk shape of agent.json (working-dir files live under
 // the workspace/ subfolder).
 type agentConfig struct {
 	InheritModel       bool                                 `json:"inheritModel"`
-	ModelBinding       *modelrouting.Binding                `json:"modelBinding,omitempty"`
+	ModelBinding       *modelrouting.AgentBinding           `json:"modelBinding,omitempty"`
 	CredentialBindings map[string]*string                   `json:"credentialBindings,omitempty"`
-	AcpBackend         modelrouting.Backend                 `json:"acpBackend,omitempty"`
+	AcpBackend         clicatalog.Backend                   `json:"acpBackend,omitempty"`
 	Language           string                               `json:"language,omitempty"`
 	MCP                []MCPServer                          `json:"mcp,omitempty"`
 	Env                map[string]string                    `json:"env,omitempty"`
@@ -164,14 +121,17 @@ func (s *AgentService) Get(name string) (Agent, bool) {
 	if _, err := os.Stat(dir); err != nil {
 		return Agent{}, false
 	}
-	cfg := s.readConfig(name)
+	cfg, ok := s.readConfig(name)
+	if !ok {
+		return Agent{}, false
+	}
 	layout := AgentLayout{}
 	if cfg.Layout != nil {
 		layout = *cfg.Layout
 	}
-	backend := NormalizeAcpBackend(string(cfg.AcpBackend))
+	backend := profile.NormalizeAcpBackend(string(cfg.AcpBackend))
 	if strings.TrimSpace(layout.ConfigRoot) == "" {
-		layout.ConfigRoot = DefaultConfigRootForBackend(backend)
+		layout.ConfigRoot = profile.DefaultConfigRootForBackend(backend)
 	}
 	layout = layoutWithDefaults(layout)
 	if cfg.MCP == nil {
@@ -200,7 +160,7 @@ func (s *AgentService) Get(name string) (Agent, bool) {
 // readFiles loads the agent's working-dir tree from workspace/.
 func (s *AgentService) readFiles(name string) []AgentFile {
 	dir := filepath.Join(s.root, sanitize(name))
-	return readTreeIfDir(filepath.Join(dir, WorkDirName))
+	return readTreeIfDir(filepath.Join(dir, profile.WorkDirName))
 }
 
 func readTreeIfDir(dir string) []AgentFile {
@@ -278,14 +238,17 @@ func underRoot(root, rel string) (string, error) {
 	return absFull, nil
 }
 
-func (s *AgentService) readConfig(name string) agentConfig {
+func (s *AgentService) readConfig(name string) (agentConfig, bool) {
 	cfg := agentConfig{InheritModel: true}
 	b, err := os.ReadFile(filepath.Join(s.root, sanitize(name), "agent.json"))
 	if err != nil {
-		return cfg
+		return cfg, errors.Is(err, fs.ErrNotExist)
 	}
-	_ = json.Unmarshal(b, &cfg)
-	return cfg
+	// Never run an invalid local binding with the workspace default.
+	if err := json.Unmarshal(b, &cfg); err != nil {
+		return agentConfig{}, false
+	}
+	return cfg, true
 }
 
 // Save writes an agent's working-dir tree + config, creating it if needed. The
@@ -316,10 +279,6 @@ func (s *AgentService) saveUnlocked(a Agent) error {
 	return nil
 }
 
-// ErrInvalidAgent wraps request-level Agent validation failures (bad
-// capabilities, credential binding keys or file paths) so handlers answer 400.
-var ErrInvalidAgent = errors.New("invalid agent")
-
 // agentWriteFile is one validated workspace file with its absolute target.
 type agentWriteFile struct {
 	full    string
@@ -339,17 +298,17 @@ type agentWrite struct {
 func (s *AgentService) prepareSave(a Agent) (agentWrite, error) {
 	name := sanitize(a.Name)
 	if name == "" {
-		return agentWrite{}, fmt.Errorf("%w: invalid agent name", ErrInvalidAgent)
+		return agentWrite{}, fmt.Errorf("%w: invalid agent name", profile.ErrInvalidAgent)
 	}
 	if err := validateAgentLanguage(a.Language); err != nil {
 		return agentWrite{}, err
 	}
-	if err := ValidateAgentIcon(a.Icon); err != nil {
+	if err := profile.ValidateAgentIcon(a.Icon); err != nil {
 		return agentWrite{}, err
 	}
 	if a.Capabilities != nil {
 		if err := s.validateCapabilities(name, a.Capabilities); err != nil {
-			return agentWrite{}, fmt.Errorf("%w: %w", ErrInvalidAgent, err)
+			return agentWrite{}, fmt.Errorf("%w: %w", profile.ErrInvalidAgent, err)
 		}
 	}
 	if err := envauth.RejectSecretEnvKeys(a.Env); err != nil {
@@ -360,12 +319,12 @@ func (s *AgentService) prepareSave(a Agent) (agentWrite, error) {
 	a.Env = withoutGitAuthorizationEnv(a.Env)
 	for key := range a.CredentialBindings {
 		if strings.TrimSpace(key) == "" || strings.TrimSpace(key) != key || envauth.IsPlatformReservedEnvKey(key) {
-			return agentWrite{}, fmt.Errorf("%w: invalid credential binding key %q", ErrInvalidAgent, key)
+			return agentWrite{}, fmt.Errorf("%w: invalid credential binding key %q", profile.ErrInvalidAgent, key)
 		}
 	}
 	if a.ModelBinding != nil {
 		if err := modelrouting.ValidateConfigurationReference(a.ModelBinding); err != nil {
-			return agentWrite{}, fmt.Errorf("%w: %v", ErrInvalidAgent, err)
+			return agentWrite{}, fmt.Errorf("%w: %v", profile.ErrInvalidAgent, err)
 		}
 		a.Env = withoutModelRoutingEnv(a.Env)
 	}
@@ -373,38 +332,38 @@ func (s *AgentService) prepareSave(a Agent) (agentWrite, error) {
 		previousBackend := a.AcpBackend
 		resolvedBackend, err := s.resolveModelConfiguration(a.ModelBinding)
 		if err != nil {
-			return agentWrite{}, fmt.Errorf("%w: %v", ErrInvalidAgent, err)
+			return agentWrite{}, fmt.Errorf("%w: %v", profile.ErrInvalidAgent, err)
 		}
-		a.AcpBackend = modelrouting.Backend(resolvedBackend)
-		if a.AcpBackend != previousBackend && a.Layout.ConfigRoot == DefaultConfigRootForBackend(previousBackend) {
-			a.Layout.ConfigRoot = DefaultConfigRootForBackend(a.AcpBackend)
+		a.AcpBackend = clicatalog.Backend(resolvedBackend)
+		if a.AcpBackend != previousBackend && a.Layout.ConfigRoot == profile.DefaultConfigRootForBackend(previousBackend) {
+			a.Layout.ConfigRoot = profile.DefaultConfigRootForBackend(a.AcpBackend)
 		}
 	}
 	effective := s.Effective(a)
 	if a.InheritModel && effective.ModelBinding == nil {
-		return agentWrite{}, fmt.Errorf("%w: workspace default model is not configured", ErrInvalidAgent)
+		return agentWrite{}, fmt.Errorf("%w: workspace default model is not configured", profile.ErrInvalidAgent)
 	}
-	backend, err := ParseAcpBackend(string(effective.AcpBackend))
+	backend, err := profile.ParseAcpBackend(string(effective.AcpBackend))
 	if err != nil {
 		return agentWrite{}, err
 	}
 	if effective.ModelBinding != nil && s.validateModelBinding != nil {
 		if err := s.validateModelBinding(string(backend), effective.ModelBinding); err != nil {
-			return agentWrite{}, fmt.Errorf("%w: %v", ErrInvalidAgent, err)
+			return agentWrite{}, fmt.Errorf("%w: %v", profile.ErrInvalidAgent, err)
 		}
 	}
 	if effective.ModelBinding != nil {
 		if err := validateAdditionalModelConfigurations(effective.ModelBinding, s.resolveModelConfiguration, s.validateModelBinding); err != nil {
-			return agentWrite{}, fmt.Errorf("%w: %v", ErrInvalidAgent, err)
+			return agentWrite{}, fmt.Errorf("%w: %v", profile.ErrInvalidAgent, err)
 		}
 	}
 	storedBackend := backend
 	if a.InheritModel {
-		storedBackend = NormalizeAcpBackend(string(a.AcpBackend))
+		storedBackend = profile.NormalizeAcpBackend(string(a.AcpBackend))
 	}
 	layout := layoutWithDefaults(a.Layout)
 	if strings.TrimSpace(a.Layout.ConfigRoot) == "" {
-		layout.ConfigRoot = DefaultConfigRootForBackend(storedBackend)
+		layout.ConfigRoot = profile.DefaultConfigRootForBackend(storedBackend)
 	}
 	cfg := agentConfig{
 		InheritModel:       a.InheritModel,
@@ -423,7 +382,7 @@ func (s *AgentService) prepareSave(a Agent) (agentWrite, error) {
 		return agentWrite{}, err
 	}
 	dir := filepath.Join(s.root, name)
-	work := filepath.Join(dir, WorkDirName)
+	work := filepath.Join(dir, profile.WorkDirName)
 	files := make([]agentWriteFile, 0, len(a.Files))
 	for _, f := range a.Files {
 		rel := safeRel(f.Path)
@@ -432,7 +391,7 @@ func (s *AgentService) prepareSave(a Agent) (agentWrite, error) {
 		}
 		full, err := underRoot(work, rel)
 		if err != nil {
-			return agentWrite{}, fmt.Errorf("%w: file %q: %w", ErrInvalidAgent, f.Path, err)
+			return agentWrite{}, fmt.Errorf("%w: file %q: %w", profile.ErrInvalidAgent, f.Path, err)
 		}
 		files = append(files, agentWriteFile{full: full, content: []byte(f.Content)})
 	}
@@ -448,7 +407,7 @@ func (w agentWrite) write() error {
 	if err := os.WriteFile(filepath.Join(w.dir, "agent.json"), w.cfg, 0o644); err != nil {
 		return err
 	}
-	work := filepath.Join(w.dir, WorkDirName)
+	work := filepath.Join(w.dir, profile.WorkDirName)
 	if err := os.RemoveAll(work); err != nil {
 		return err
 	}
@@ -474,15 +433,15 @@ func (s *AgentService) Delete(name string) error {
 }
 
 func (s *AgentService) deleteUnlocked(name string) error {
-	if IsProtectedOnboardingAgentName(name) {
-		return ErrProtectedOnboardingAgent
+	if s.Builtins().IsProtectedOnboardingAgentName(name) {
+		return profile.ErrProtectedOnboardingAgent
 	}
 	n := sanitize(name)
 	if n == "" {
 		return fmt.Errorf("invalid agent name")
 	}
-	if IsProtectedOnboardingAgentName(n) {
-		return ErrProtectedOnboardingAgent
+	if s.Builtins().IsProtectedOnboardingAgentName(n) {
+		return profile.ErrProtectedOnboardingAgent
 	}
 	if s.vcs != nil {
 		_ = s.vcs.DeleteAgent(n)
@@ -496,12 +455,12 @@ func (s *AgentService) deleteUnlocked(name string) error {
 func (s *AgentService) Rename(old, newName string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if IsProtectedOnboardingAgentName(old) || IsProtectedOnboardingAgentName(newName) {
-		return ErrProtectedOnboardingAgent
+	if s.Builtins().IsProtectedOnboardingAgentName(old) || s.Builtins().IsProtectedOnboardingAgentName(newName) {
+		return profile.ErrProtectedOnboardingAgent
 	}
 	o, n := sanitize(old), sanitize(newName)
-	if IsProtectedOnboardingAgentName(o) || IsProtectedOnboardingAgentName(n) {
-		return ErrProtectedOnboardingAgent
+	if s.Builtins().IsProtectedOnboardingAgentName(o) || s.Builtins().IsProtectedOnboardingAgentName(n) {
+		return profile.ErrProtectedOnboardingAgent
 	}
 	if o == "" || n == "" {
 		return fmt.Errorf("invalid agent name")
@@ -538,7 +497,7 @@ func (s *AgentService) Exists(name string) bool {
 
 // WorkDir returns the agent's on-disk workspace/ directory if it exists.
 func (s *AgentService) WorkDir(name string) string {
-	d := filepath.Join(s.root, sanitize(name), WorkDirName)
+	d := filepath.Join(s.root, sanitize(name), profile.WorkDirName)
 	if fi, err := os.Stat(d); err == nil && fi.IsDir() {
 		return d
 	}
@@ -546,7 +505,15 @@ func (s *AgentService) WorkDir(name string) string {
 }
 
 // sanitize prevents path traversal in agent names (no ReplaceAll("..","") incomplete sanitization).
-// Write-identity rules (Create/Rename targets) live in NormalizeAndValidateAgentName.
+// Write-identity rules (Create/Rename targets) live in profile.NormalizeAndValidateAgentName.
 func sanitize(name string) string {
-	return sanitizeAgentPath(name)
+	return profile.SanitizeAgentPath(name)
+}
+
+func cloneAgentIcon(icon *AgentIcon) *AgentIcon {
+	if icon == nil {
+		return nil
+	}
+	cp := *icon
+	return &cp
 }

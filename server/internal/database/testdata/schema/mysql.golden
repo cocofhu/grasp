@@ -51,7 +51,7 @@ table "artifacts"
   column "mime_type" type="longtext" nullable=true default=none
   column "name" type="longtext" nullable=true default=none
   column "private_file" type="tinyint(1)" nullable=true default=none
-  column "revision" type="bigint" nullable=true default=none
+  column "revision" type="bigint" nullable=false default="1"
   column "session_id" type="varchar(191)" nullable=true default=none
   column "sha256" type="longtext" nullable=true default=none
   column "size_bytes" type="bigint" nullable=true default=none
@@ -163,7 +163,9 @@ table "embed_tickets"
   index "idx_embed_tickets_session_id" ("session_id") unique=false
   index "idx_embed_tickets_ticket_hash" ("ticket_hash") unique=true
 
-table "grasp_schema_v5"
+table "grasp_bootstrap"
+  column "complete" type="tinyint(1)" nullable=false default=none
+  column "fingerprint" type="varchar(64)" nullable=false default=none
   column "id" type="bigint unsigned" nullable=false default=none
   primary key ("id")
   index "PRIMARY" ("id") unique=true
@@ -390,7 +392,6 @@ table "solo_sessions"
   column "agent_name" type="varchar(191)" nullable=true default=none
   column "applied_configuration_id" type="longtext" nullable=true default=none
   column "applied_model_id" type="longtext" nullable=true default=none
-  column "applied_model_set" type="tinyint(1)" nullable=true default=none
   column "applied_reasoning_effort" type="longtext" nullable=true default=none
   column "applied_service_tier" type="longtext" nullable=true default=none
   column "chat_id" type="varchar(64)" nullable=true default=none
@@ -404,7 +405,6 @@ table "solo_sessions"
   column "created_at" type="datetime(3)" nullable=true default=none
   column "current_configuration_id" type="longtext" nullable=true default=none
   column "current_model_id" type="longtext" nullable=true default=none
-  column "current_model_set" type="tinyint(1)" nullable=true default=none
   column "current_reasoning_effort" type="longtext" nullable=true default=none
   column "current_service_tier" type="longtext" nullable=true default=none
   column "env_sources" type="longtext" nullable=true default=none

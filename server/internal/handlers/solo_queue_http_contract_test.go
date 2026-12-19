@@ -10,12 +10,26 @@ import (
 
 	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
 
+	"github.com/google/uuid"
+
 	"github.com/cocofhu/grasp/internal/chatsession"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/sandboxgw"
 	shareapi "github.com/cocofhu/grasp/internal/share/api"
 	"github.com/cocofhu/grasp/internal/shutdown"
 )
+
+// recordQueuedTurn checks the generated ID before normalizing it in a snapshot.
+func (c *m4HTTPContract) recordQueuedTurn(name string, w *httptest.ResponseRecorder) string {
+	c.t.Helper()
+	body := c.record(name, w, http.StatusOK).(map[string]any)
+	id, _ := body["userMsgId"].(string)
+	if uuid.Validate(id) != nil {
+		c.t.Fatalf("%s: missing or invalid userMsgId in %v", name, body)
+	}
+	body["userMsgId"] = "<server-assigned UUID>"
+	return id
+}
 
 func TestM4SoloQueueHTTPContract(t *testing.T) {
 	hn := newHarness(t)
@@ -28,7 +42,7 @@ func TestM4SoloQueueHTTPContract(t *testing.T) {
 	hn.fg.ACPPort = port
 	project := "project-m4-solo-queue-session"
 	sandbox := models.Sandbox{
-		Name: "m4-solo-queue", ProjectID: &project, ProjectOwner: "admin", Token: "test-password", Host: "127.0.0.1", ACPPort: port,
+		Name: sandboxtest.LocalID("m4-solo-queue"), ProjectID: &project, ProjectOwner: "admin", Token: "test-password", Host: "127.0.0.1", ACPPort: port,
 		Status: models.SandboxStatusRunning,
 	}
 	seedM4HTTPRows(t, hn, &sandbox)
@@ -67,20 +81,23 @@ func TestM4SoloQueueHTTPContract(t *testing.T) {
 	contract.record("embed_cold_steer", embedRequest(http.MethodPost, missing+"/steer", nil), 404)
 	contract.record("embed_malformed_reorder", embedRequest(http.MethodPut, queue, "bad body"), 400)
 
-	contract.request("browser_start", http.MethodPost, browser+"/turns", map[string]any{"text": "browser active"}, 200)
+	active := contract.recordQueuedTurn("browser_start", hn.do(http.MethodPost, browser+"/turns", map[string]any{"text": "browser active"}))
 	select {
 	case <-chat.started:
 	case <-time.After(3 * time.Second):
 		t.Fatal("the original worker did not start the turn")
 	}
-	contract.record("embed_start", embedRequest(http.MethodPost, "/turns", map[string]any{"text": "embed waiting"}), 200)
-	contract.request("browser_append", http.MethodPost, browser+"/turns", map[string]any{"text": "browser waiting"}, 200)
-	events, unsubscribe, err := hn.h.Solo.Subscribe(session.ID, session.UserID, -1)
+	first := contract.recordQueuedTurn("embed_start", embedRequest(http.MethodPost, "/turns", map[string]any{"text": "embed waiting"}))
+	second := contract.recordQueuedTurn("browser_append", hn.do(http.MethodPost, browser+"/turns", map[string]any{"text": "browser waiting"}))
+	events, unsubscribe, err := hn.h.Solo.Subscribe(session.ID, session.UserID, -1, "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer unsubscribe()
 	activeID, firstID, secondID := expectM4SoloQueueIDs(t, events)
+	if active != activeID || first != firstID || second != secondID {
+		t.Fatal("HTTP message IDs do not match the session queue")
+	}
 	assertTurnStates(t, hn.do(http.MethodGet, browser+"?turnId="+activeID+"&turnId="+firstID, nil), map[string]string{activeID: "active", firstID: "queued"})
 	contract.record("embed_reorder", embedRequest(http.MethodPut, queue, map[string]any{"ids": []string{secondID, firstID}}), 200)
 	contract.request("browser_duplicate_reorder", http.MethodPut, browser+queue, map[string]any{"ids": []string{secondID, secondID}}, 409)

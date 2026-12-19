@@ -9,7 +9,7 @@ import (
 )
 
 func TestUnselectedModuleKeepsPlainConversationAvailable(t *testing.T) {
-	module := Bind(nil, Bindings{})
+	module := Bind(nil)
 	if refs, err := module.Prepare(t.Context(), Scope{}, nil); refs != nil || err != nil {
 		t.Fatalf("plain turn returned references %v and error %v", refs, err)
 	}

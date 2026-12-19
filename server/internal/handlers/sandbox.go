@@ -44,8 +44,7 @@ func parseUintParam(c *gin.Context, name string) (uint, bool) {
 // SandboxLog returns a sandbox container's raw stdout/stderr (docker logs),
 // preferring live output and falling back to the archived snapshot captured at
 // teardown. Used for post-mortem troubleshooting (e.g. failed git clone).
-// Read failures include an `error` field and must not be confused with
-// found=false (no log source).
+// A missing source returns found=false. Upstream read failures return HTTP 502.
 func (h *Handlers) SandboxLog(c *gin.Context) {
 	id, ok := parseUintParam(c, "id")
 	if !ok {
@@ -61,23 +60,11 @@ func (h *Handlers) SandboxLog(c *gin.Context) {
 }
 
 func writeSandboxLogErr(c *gin.Context, err error) {
-	if isSandboxLogNoSource(err) {
+	if errors.Is(err, gorm.ErrRecordNotFound) {
 		c.JSON(http.StatusOK, sandboxapi.LogView{})
 		return
 	}
-	_ = c.Error(err)
-	writeCodedError(c, apperr.New(http.StatusOK, apperr.SandboxLogUnavailable, "sandbox log read failed", nil), gin.H{"content": "", "live": false, "found": false})
-}
-
-func isSandboxLogNoSource(err error) bool {
-	if err == nil {
-		return false
-	}
-	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return true
-	}
-	msg := strings.ToLower(err.Error())
-	return msg == "not found" || strings.Contains(msg, "record not found")
+	writeError(c, apperr.Wrap(err, http.StatusBadGateway, apperr.SandboxLogUnavailable, "sandbox log read failed", nil))
 }
 
 // GetSandbox returns one sandbox with live-derived status.
@@ -144,8 +131,12 @@ func (h *Handlers) CleanupSandboxes(c *gin.Context) {
 	if !ok {
 		return
 	}
-	destroyed, skipped := h.Sbx.CleanupIdle(c.Request.Context(), user)
-	c.JSON(http.StatusOK, sandboxapi.CleanupResult{Destroyed: destroyed, Skipped: skipped})
+	result, err := h.Sbx.CleanupIdle(c.Request.Context(), user)
+	if err != nil {
+		writeError(c, apperr.Wrap(err, http.StatusServiceUnavailable, apperr.SandboxServiceUnavailable, "sandbox inventory unavailable", nil))
+		return
+	}
+	c.JSON(http.StatusOK, result)
 }
 
 // SandboxTerminal bridges a browser xterm to an interactive shell inside the

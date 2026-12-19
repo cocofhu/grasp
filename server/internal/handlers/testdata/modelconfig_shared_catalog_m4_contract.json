@@ -7,8 +7,7 @@
       "agent": {
         "modelBinding": {
           "configurationId": "visit-official",
-          "kind": "configuration",
-          "toolSettings": {}
+          "kind": "configuration"
         },
         "name": "visit-planner"
       },
@@ -303,7 +302,6 @@
     "cacheControl": "no-store",
     "body": {
       "code": "embed_session_invalid",
-      "error": "invalid_session",
       "message": "The embedded session has expired or is invalid. Reopen the preview"
     }
   }

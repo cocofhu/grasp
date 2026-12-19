@@ -21,8 +21,8 @@ import (
 	"github.com/cocofhu/grasp/internal/prompts"
 )
 
-// GatewayClient owns provider-neutral control and data connections. Legacy
-// clients use returned endpoints directly; configured gateway transport adapts
+// GatewayClient owns provider-neutral control and data connections. Direct
+// transport uses the published endpoints. Gateway transport adapts
 // them to private local listeners backed by authenticated gateway TCP channels.
 type GatewayClient struct {
 	baseURL          string // e.g. http://127.0.0.1:8899
@@ -32,7 +32,6 @@ type GatewayClient struct {
 	profile          string
 	transport        previewexpose.GatewayTransport
 	gateways         map[string]*GatewayClient
-	defaultGateway   string
 	bridge           *gatewayBridge
 	observedDriver   atomic.Pointer[Driver]
 	connectionTimers ConnectionTimers
@@ -60,8 +59,7 @@ func GatewayRecordMissing(err error) bool {
 	return !errors.Is(err, ErrGatewayTransport) && errors.As(err, &e) && e.StatusCode == http.StatusNotFound
 }
 
-// NewGatewayClient builds a client for baseURL. A trailing slash is trimmed.
-func NewGatewayClient(baseURL, apiKey string) *GatewayClient {
+func newConnection(baseURL, apiKey string) *GatewayClient {
 	return &GatewayClient{
 		baseURL: strings.TrimRight(strings.TrimSpace(baseURL), "/"),
 		apiKey:  strings.TrimSpace(apiKey),
@@ -132,19 +130,8 @@ type GWCreateRequest struct {
 	WorkspaceDir string            `json:"workspaceDir,omitempty"`
 	Ports        []int             `json:"ports,omitempty"`
 	Mounts       []string          `json:"mounts,omitempty"`
-	Config       *GWConfigInject   `json:"config,omitempty"`
-	Resources    *GWResources      `json:"resources,omitempty"`
-}
 
-// GWConfigInject mirrors the gateway create `config` block.
-// Prefer BundleURL (+ Headers) so startup.sh extracts into ConfigRoot before
-// services start (remote K8s). HostPath is docker same-host bind-mount only
-// and must not be used for remote pods.
-type GWConfigInject struct {
-	ConfigRoot string `json:"configRoot,omitempty"`
-	HostPath   string `json:"hostPath,omitempty"`
-	BundleURL  string `json:"bundleUrl,omitempty"`
-	Headers    string `json:"headers,omitempty"` // e.g. "Authorization: Bearer <token>"
+	Resources *GWResources `json:"resources,omitempty"`
 }
 
 func (g *GatewayClient) do(ctx context.Context, method, path string, body any, out any) error {
@@ -206,15 +193,14 @@ func (g *GatewayClient) doDirect(ctx context.Context, method, path string, body 
 // Create provisions a sandbox and returns the initial record (status usually
 // "creating"; poll WaitRunning for endpoints).
 func (g *GatewayClient) Create(ctx context.Context, req GWCreateRequest) (*GWSandbox, error) {
-	client := g.creationGateway()
-	if err := client.prepareCreate(ctx, &req); err != nil {
+	if err := g.prepareCreate(ctx, &req); err != nil {
 		return nil, err
 	}
 	var sb GWSandbox
-	if err := client.doDirect(ctx, http.MethodPost, "/api/v1/sandboxes", req, &sb); err != nil {
+	if err := g.doDirect(ctx, http.MethodPost, "/api/v1/sandboxes", req, &sb); err != nil {
 		return nil, err
 	}
-	return client.adaptSandbox(ctx, &sb)
+	return g.adaptSandbox(ctx, &sb)
 }
 
 // Get returns one sandbox by gateway id.
@@ -227,8 +213,10 @@ func (g *GatewayClient) Get(ctx context.Context, id string) (*GWSandbox, error) 
 	if err := client.doDirect(ctx, http.MethodGet, "/api/v1/sandboxes/"+url.PathEscape(nativeID), nil, &sb); err != nil {
 		return nil, err
 	}
-	// Legacy bare IDs stay bare even when this URL is also a named connection.
-	return client.adaptSandboxID(ctx, &sb, id)
+	if sb.ID != nativeID {
+		return nil, errors.New("gateway returned a different sandbox ID")
+	}
+	return client.adaptSandbox(ctx, &sb)
 }
 
 // List returns sandboxes the gateway knows about. Optional labelFilters are
@@ -388,7 +376,7 @@ func (g *GatewayClient) knownDriver(id string) Driver {
 }
 
 // DiscoverDrivers fills display metadata for connections whose driver was not
-// learned during startup discovery, including legacy gateways.
+// learned during startup discovery.
 func (g *GatewayClient) DiscoverDrivers(ctx context.Context) {
 	for _, client := range g.connections() {
 		if client.baseURL != "" && client.observedDriver.Load() == nil {
@@ -406,7 +394,7 @@ func (g *GatewayClient) rememberDriver(value string) {
 
 func (g *GatewayClient) driverGateway(id string) (*GatewayClient, error) {
 	if id == "" {
-		return g.creationGateway(), nil
+		return g, nil
 	}
 	client, _, err := g.resolveID(id)
 	return client, err

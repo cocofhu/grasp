@@ -21,7 +21,7 @@ func TestStartupPreservesUnownedGuests(t *testing.T) {
 	manager := sandbox.NewManager(gateway.Client(), sandbox.ManagerOptions{InstallationID: "installation-a"})
 	db := newTestDB(t)
 	service := NewSandboxService(db, manager, nil, nil, SandboxOptions{}, ledgertest.Writer(db))
-	service.ReconcileOnStartup(t.Context(), nil)
+	service.ReconcileOnStartup(t.Context())
 	if !gateway.Has("own-orphan") || !gateway.Has("peer") || !gateway.Has("previous") {
 		t.Fatal("startup discarded a guest without project ownership")
 	}

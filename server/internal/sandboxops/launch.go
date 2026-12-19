@@ -5,11 +5,12 @@ import (
 	"os"
 	"strings"
 
+	"github.com/cocofhu/grasp/internal/clicatalog"
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 
 	"github.com/cocofhu/grasp/internal/envauth"
 	"github.com/cocofhu/grasp/internal/lang"
-	"github.com/cocofhu/grasp/internal/modelrouting"
+	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/runtime"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
@@ -18,8 +19,8 @@ import (
 
 // LaunchAgent contains the resolved Agent configuration for this preparation.
 type LaunchAgent struct {
-	Backend                  modelrouting.Backend
-	ModelBinding             *modelrouting.Binding
+	Backend                  clicatalog.Backend
+	ModelBinding             *modelrouting.AgentBinding
 	Env                      map[string]string
 	CredentialBindings       map[string]*string
 	Capabilities             *models.AgentCapabilities
@@ -44,10 +45,10 @@ type Launcher struct {
 
 	SelectedCredential envauth.SelectedCredentialFunc
 
-	ModelBinding  func(string, *modelrouting.Binding) (modelrouting.Resolved, error)
+	ModelBinding  func(string, *modelrouting.AgentBinding) (modelrouting.Resolved, error)
 	WorkDir       func(profile string) string
 	SharedWorkDir func() string
-	InstallCodex  func(modelrouting.Backend, string, string, map[string]string) (string, string, error)
+	InstallCodex  func(clicatalog.Backend, string, string, map[string]string) (string, string, error)
 }
 
 func (p Launcher) Prepare(in LaunchRequest) (*sandboxapi.PreparedLaunch, error) {
@@ -89,11 +90,11 @@ func (p Launcher) Prepare(in LaunchRequest) (*sandboxapi.PreparedLaunch, error) 
 
 	env["AGENT_PROVIDER"] = string(backend)
 	configRoot := agent.ConfigRoot
-	if backend == modelrouting.BackendCodex && strings.TrimSpace(configRoot) == "" {
+	if backend == clicatalog.BackendCodex && strings.TrimSpace(configRoot) == "" {
 		configRoot = runtime.CodexConfigRoot
 	}
 	env["CONFIG_ROOT"] = configRoot
-	if backend == modelrouting.BackendCodex {
+	if backend == clicatalog.BackendCodex {
 		env["CODEX_HOME"] = configRoot
 	}
 	applyInitialChatSettings(env, in)
@@ -118,7 +119,7 @@ func (p Launcher) Prepare(in LaunchRequest) (*sandboxapi.PreparedLaunch, error) 
 
 // routeEnv builds the sandbox environment from the platform and Agent values,
 // credential bindings and the resolved model binding.
-func (p Launcher) routeEnv(agent LaunchAgent, backend modelrouting.Backend, track *envTracker) (map[string]string, error) {
+func (p Launcher) routeEnv(agent LaunchAgent, backend clicatalog.Backend, track *envTracker) (map[string]string, error) {
 	agentEnv := envauth.StripSecretEnvKeys(agent.Env)
 	env := map[string]string{}
 	for k, v := range p.Env {
@@ -151,7 +152,7 @@ func (p Launcher) routeEnv(agent LaunchAgent, backend modelrouting.Backend, trac
 }
 
 // boundEnv merges the tool authorization and preview settings into env.
-func (p Launcher) boundEnv(agent LaunchAgent, backend modelrouting.Backend, env map[string]string, workDir, sharedWorkDir string, track *envTracker) (map[string]string, error) {
+func (p Launcher) boundEnv(agent LaunchAgent, backend clicatalog.Backend, env map[string]string, workDir, sharedWorkDir string, track *envTracker) (map[string]string, error) {
 	merged, err := runtime.PrepareBoundAuth(backend, env, workDir, sharedWorkDir)
 	if err != nil {
 		return nil, err

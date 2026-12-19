@@ -8,7 +8,6 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/cocofhu/grasp/internal/acpchunk"
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/envauth"
@@ -23,25 +22,25 @@ import (
 
 type Records struct {
 	db        database.Handle
-	turnGuard func(*gorm.DB, string, string, string) (bool, error)
+	turnGuard func(*gorm.DB, string, string, string) error
 }
 
 func NewRecords(db *gorm.DB) *Records { return &Records{db: database.NewHandle(db)} }
 
-// connection retains the supplied GORM session for the existing store methods.
-func (s *Records) connection() *gorm.DB { return s.db.Connection() }
+// connection preserves the supplied GORM session for operations without a request context.
+func (s *Records) connection() *gorm.DB { return s.db.For(context.Background()) }
 
 // CountActiveForPlatform counts opening sessions and sessions with an executing turn.
 func (s *Records) CountActiveForPlatform(ctx context.Context) (int64, error) {
 	var count int64
-	err := s.connection().WithContext(ctx).Model(&models.SoloSession{}).
+	err := s.db.For(ctx).WithContext(ctx).Model(&models.SoloSession{}).
 		Where("status = ? OR (status = ? AND EXISTS (SELECT 1 FROM chat_pending_turns pending WHERE pending.surface = ? AND pending.session_key = solo_sessions.id AND pending.started = ?))",
 			models.SoloStatusStarting, models.SoloStatusRunning, api.PendingTurnSurface, true).
 		Count(&count).Error
 	return count, err
 }
 
-func (s *Records) Load(id string) (*models.SoloSession, error) {
+func (s *Records) Load(id string) (*api.Session, error) {
 	var row models.SoloSession
 	if err := s.connection().Where("id = ?", strings.TrimSpace(id)).First(&row).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -49,11 +48,11 @@ func (s *Records) Load(id string) (*models.SoloSession, error) {
 		}
 		return nil, err
 	}
-	return &row, nil
+	return (*api.Session)(&row), nil
 }
 
 // Require loads a session owned by user.
-func (s *Records) Require(id, user string) (*models.SoloSession, error) {
+func (s *Records) Require(id, user string) (*api.Session, error) {
 	row, err := s.Load(id)
 	if err != nil {
 		return nil, err
@@ -81,7 +80,6 @@ func (s *Records) Messages(id, user string) ([]models.SoloMessage, error) {
 	}
 	var rows []models.SoloMessage
 	err := s.connection().Where("session_id = ?", id).Order("created_at asc").Find(&rows).Error
-	foldSavedReplies(rows)
 	return rows, err
 }
 
@@ -115,27 +113,11 @@ func (s *Records) ReadMessagePage(id, user, before string, limit int) ([]models.
 	if hasMore && len(rows) > 1 && rows[0].Role == models.SoloMessageRoleAssistant {
 		rows = rows[1:]
 	}
-	foldSavedReplies(rows)
 	return rows, hasMore, nil
 }
 
 // soloMessagePageMax bounds one history page.
 const soloMessagePageMax = 100
-
-// soloLegacyEventCap is how many frames a reply kept before timelines were
-// saved whole; a reply with exactly this many lost the rest.
-const soloLegacyEventCap = 6000
-
-// foldSavedReplies folds the text chunks of replies saved one frame per chunk.
-func foldSavedReplies(rows []models.SoloMessage) {
-	for i := range rows {
-		if len(rows[i].Events) == 0 {
-			continue
-		}
-		rows[i].EventsTruncated = len(rows[i].Events) == soloLegacyEventCap
-		rows[i].Events = acpchunk.FoldEvents(rows[i].Events)
-	}
-}
 
 // MessageHasAttachment checks the attachment against the specific persisted
 // message in the caller's already authorized Solo session.
@@ -213,7 +195,7 @@ func (s *Records) HasDialogue(id string) bool { return s.messageCount(id) > 0 }
 
 // ListOwned always includes active sessions. The history limit is independent
 // so archiving a large workspace cannot evict another project's live chats.
-func (s *Records) ListOwned(user string, activeOnly bool) ([]models.SoloSession, error) {
+func (s *Records) ListOwned(user string, activeOnly bool) ([]api.Session, error) {
 	db := s.db.For(context.Background())
 	active := []models.SoloStatus{models.SoloStatusStarting, models.SoloStatusRunning, models.SoloStatusStopping, models.SoloStatusStopped}
 	q := db.Where("user_id = ?", user)
@@ -226,5 +208,16 @@ func (s *Records) ListOwned(user string, activeOnly bool) ([]models.SoloSession,
 	}
 	var rows []models.SoloSession
 	err := q.Order("updated_at DESC, id").Find(&rows).Error
-	return rows, err
+	return sessionsFromRows(rows), err
+}
+
+func sessionsFromRows(rows []models.SoloSession) []api.Session {
+	if rows == nil {
+		return nil
+	}
+	sessions := make([]api.Session, len(rows))
+	for i := range rows {
+		sessions[i] = api.Session(rows[i])
+	}
+	return sessions
 }

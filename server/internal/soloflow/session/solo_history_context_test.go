@@ -10,7 +10,7 @@ import (
 	"github.com/cocofhu/grasp/internal/plugintest"
 
 	"github.com/cocofhu/grasp/internal/history"
-	solorecords "github.com/cocofhu/grasp/internal/solo"
+	solorecords "github.com/cocofhu/grasp/internal/solo/api/storage"
 
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 
@@ -33,7 +33,7 @@ func conversationHistoryFixture(t *testing.T) (*history.Service, *gorm.DB, sandb
 		t.Fatal(err)
 	}
 	binding := sandboxapi.PreviewBinding{ID: sb.ID, SessionID: session.ID, Profile: sb.Profile}
-	svc := history.New(db, func(sessionID string) (sandboxapi.PreviewBinding, bool) {
+	svc := history.New(solorecords.NewRecords(db), func(sessionID string) (sandboxapi.PreviewBinding, bool) {
 		return binding, sessionID == session.ID
 	})
 	plugintest.UseReferences(t, db, svc)

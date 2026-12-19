@@ -1,0 +1,13 @@
+{
+  "layer": "app",
+  "context": "Removal",
+  "summary": "Fixture",
+  "paths": [
+    "internal/flow"
+  ],
+  "tables": [],
+  "deps": [
+    "orders",
+    "artifacts"
+  ]
+}

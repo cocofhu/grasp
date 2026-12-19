@@ -36,7 +36,7 @@
     operationId: cleanupSandboxes
     tags: [sandbox]
     summary: Save and release idle sandboxes
-    description: Reports how many running records were stopped and how many were skipped. The compatibility field `destroyed` counts successful stops.
+    description: Reports successful stops, busy or protected sandboxes skipped, and failed stop attempts separately. An inventory failure aborts the request.
     security: [{WorkspaceSession: []}]
     responses:
       '200':
@@ -46,7 +46,11 @@
             schema: {$ref: '#/components/schemas/SandboxCleanupResult'}
       '401': {$ref: '#/components/responses/IdentitySessionUnauthorized'}
       '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
-      '503': {$ref: '#/components/responses/ArtifactServerHalting'}
+      '503':
+        description: Sandbox inventory is unavailable or the server is shutting down.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Error'}
 /sandboxes/{id}:
   get:
     operationId: getSandbox
@@ -83,14 +87,14 @@
         description: The sandbox record ID is invalid.
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
       '401': {$ref: '#/components/responses/IdentitySessionUnauthorized'}
       '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
       '409':
         description: The sandbox is missing, busy, or could not complete a stop.
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
       '503': {$ref: '#/components/responses/ArtifactServerHalting'}
 /sandboxes/{id}/log:
   get:
@@ -102,13 +106,14 @@
       - {$ref: '#/components/parameters/SandboxReadID'}
     responses:
       '200':
-        description: Live or archived output, a missing log, or a coded read failure.
+        description: Live or archived output, or found=false when there is no log source.
         content:
           application/json:
             schema: {$ref: '#/components/schemas/SandboxLogView'}
       '400': {$ref: '#/components/responses/SandboxReadFailure'}
       '401': {$ref: '#/components/responses/SandboxReadFailure'}
       '403': {$ref: '#/components/responses/SandboxReadFailure'}
+      '502': {$ref: '#/components/responses/SandboxReadFailure'}
 /sandboxes/{id}/terminal:
   get:
     operationId: connectSandboxTerminal

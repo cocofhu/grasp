@@ -105,8 +105,8 @@ func Catalog(name provider.Name, env []string) ([]provider.Model, bool, error) {
 	return models, true, nil
 }
 
-// Prepare preserves platform mode when no connection is selected. It must run
-// after legacy AuthEnv normalization so old aliases cannot restore an old key.
+// Prepare resolves the selected connection and isolates it from platform
+// credentials. Without a connection the CLI uses its own platform.
 func Prepare(name provider.Name, env []string, model, configRoot string) (Prepared, error) {
 	p := Prepared{Env: env, Cleanup: func() {}}
 	raw := strings.TrimSpace(envutil.Get(env, EnvConfig))
@@ -304,7 +304,7 @@ func (c Connection) validate(name provider.Name) error {
 	return nil
 }
 
-// Do not let a CLI's legacy account/provider env redirect a selected connection.
+// Inherited credentials and base URLs must not redirect a selected connection.
 func cleanEnv(env []string) []string {
 	out := make([]string, 0, len(env))
 	for _, item := range env {

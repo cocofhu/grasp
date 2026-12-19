@@ -16,7 +16,7 @@ None.
 
 ## Public API
 
-[ProjectSandbox and AcquireProject](resident/project.go) allocate one shared environment and give Git operations a bounded lease. [BindChat, RunChat and CloseChat](resident/session_bridge.go) resolve the selected Agent and operate on an individual chat. The [launcher](launch.go) prepares the Agent’s own configuration and credentials. Preview language is read by session ID.
+[ProjectSandbox and AcquireProject](resident/project.go) allocate one shared environment and give Git operations a bounded lease. [BindChat, RunChat and CloseChat](resident/session_bridge.go) resolve the selected Agent and operate on an individual chat. The [launcher](launch.go) prepares the Agent’s own configuration and credentials. The [MCP configuration](launch_mcp.go) binds the platform tools to the authorized conversation. Preview language is read by session ID.
 
 ## Allowed dependencies
 
@@ -28,7 +28,6 @@ None.
 - `runtime`
 - `sandbox`
 - `solo`
-- `soloflow`
 - `tokenledger`
 - `workspace`
 - `workspacechanges`
@@ -46,4 +45,4 @@ The live registry maps a conversation ID to its current ACP client. Codex creden
 
 ## Tests
 
-Run `go test ./internal/sandboxops/...` from `server/` for lifecycle and failure tests. [TestProjectIntegration](resident/project_integration_test.go) uses an isolated Docker gateway, two local Git repositories, nested worktrees, real Codex and OpenCode processes and a local model fixture. Set `GRASP_PROJECT_E2E=1`, `GRASP_LIVE_GATEWAY`, `GRASP_SANDBOX_GATEWAY_API_KEY` and `GRASP_RUNTIME_BUNDLE`, then run `go test ./internal/sandboxops/resident -run '^TestProjectIntegration$' -count=1 -timeout=6m`. The test creates and tears down its own guest.
+Run `go test ./internal/sandboxops/...` from `server/` for lifecycle and failure tests. [TestProjectIntegration](resident/project_integration_test.go) uses an isolated Docker gateway, two local Git repositories, nested worktrees, real Codex and OpenCode processes and a local model fixture. Set `GRASP_PROJECT_E2E=1`, `GRASP_LIVE_GATEWAY`, `SANDBOX_GATEWAY_API_KEY` and `GRASP_RUNTIME_BUNDLE`, then run `go test ./internal/sandboxops/resident -run '^TestProjectIntegration$' -count=1 -timeout=6m`. The test creates and tears down its own guest.

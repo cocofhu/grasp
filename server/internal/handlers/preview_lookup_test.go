@@ -7,21 +7,17 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/sandboxops/resident"
-
-	"github.com/cocofhu/grasp/internal/artifact"
-
-	"github.com/cocofhu/grasp/internal/preview"
-	"github.com/cocofhu/grasp/internal/preview/previewtest"
-
 	"github.com/cocofhu/grasp/internal/agentcatalog/agentcatalogtest"
-
+	"github.com/cocofhu/grasp/internal/artifact"
 	"github.com/cocofhu/grasp/internal/browser"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/preview"
+	"github.com/cocofhu/grasp/internal/preview/previewtest"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
+	"github.com/cocofhu/grasp/internal/sandboxops/resident"
 	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
 
 	"github.com/gin-gonic/gin"
@@ -34,8 +30,8 @@ func TestLookupPreviewAndResolveDesktop(t *testing.T) {
 		t.Fatal(err)
 	}
 	fg := sandboxtest.New(t)
-	fg.Seed("sb1")
-	fg.SetEndpoints("sb1", map[string]string{
+	fg.Seed(sandboxtest.LocalID("sb1"))
+	fg.SetEndpoints(sandboxtest.LocalID("sb1"), map[string]string{
 		"session": "10.0.0.5:34567",
 		"3000":    "10.0.0.5:3000",
 	})
@@ -48,28 +44,28 @@ func TestLookupPreviewAndResolveDesktop(t *testing.T) {
 
 	_ = preview.ReplacePreview(mcp.PreviewPort{
 		SessionID: "r1", Port: 3000, Label: "web",
-		Host: "http://10.0.0.5:3000", SandboxName: "sb1", Healthy: true,
+		Host: "http://10.0.0.5:3000", SandboxName: sandboxtest.LocalID("sb1"), Healthy: true,
 		RegisteredAt: time.Now(),
 	})
 	_ = db.Create(&models.Sandbox{
-		Name: "sb1", Status: "running",
+		Name: sandboxtest.LocalID("sb1"), Status: "running",
 	}).Error
 
 	h := &Handlers{MCP: hostMCP, Preview: preview, Sbx: sbx}
-	if reg := h.lookupPreviewRegistration("r1", 3000); reg.Host == "" || reg.SandboxName != "sb1" {
+	if reg := h.lookupPreviewRegistration("r1", 3000); reg.Host == "" || reg.SandboxName != sandboxtest.LocalID("sb1") {
 		t.Fatalf("lookup = %+v", reg)
 	}
 
-	ip, code, msg := h.resolveDesktopSandbox(context.Background(), "sb1")
+	ip, code, msg := h.resolveDesktopSandbox(context.Background(), sandboxtest.LocalID("sb1"))
 	if code != 0 || ip == "" {
 		t.Fatalf("resolve = %q %d %s", ip, code, msg)
 	}
 
-	fg.SetStatus("sb1", "stopped")
-	if _, code, _ = h.resolveDesktopSandbox(context.Background(), "sb1"); code != http.StatusGone {
+	fg.SetStatus(sandboxtest.LocalID("sb1"), "stopped")
+	if _, code, _ = h.resolveDesktopSandbox(context.Background(), sandboxtest.LocalID("sb1")); code != http.StatusGone {
 		t.Fatalf("stopped resolve = %d", code)
 	}
-	if _, code, _ = (&Handlers{}).resolveDesktopSandbox(context.Background(), "sb1"); code != http.StatusServiceUnavailable {
+	if _, code, _ = (&Handlers{}).resolveDesktopSandbox(context.Background(), sandboxtest.LocalID("sb1")); code != http.StatusServiceUnavailable {
 		t.Fatalf("nil sbx resolve = %d", code)
 	}
 }
@@ -123,4 +119,8 @@ type nopSandboxExec struct{}
 
 func (nopSandboxExec) Exec(context.Context, string, time.Duration, ...string) (string, error) {
 	return "", nil
+}
+
+func (nopSandboxExec) EndpointAddr(context.Context, string, string) (string, error) {
+	return "", browser.ErrInternalEndpointMissing
 }

@@ -1,0 +1,124 @@
+package store
+
+import (
+	"context"
+	"errors"
+
+	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/solo/api/transcript"
+	"github.com/cocofhu/grasp/internal/textutil"
+	"gorm.io/gorm"
+)
+
+func (s *Records) BoundHistorySession(ctx context.Context, sessionID string, sandboxID uint, agent string) (*transcript.Session, error) {
+	var row models.SoloSession
+	err := s.db.For(ctx).WithContext(ctx).Select("id", "user_id", "context_id", "title").
+		Where("id = ? AND sandbox_id = ? AND agent_name = ? AND status = ?", sessionID, sandboxID, agent, models.SoloStatusRunning).First(&row).Error
+	if err != nil {
+		return nil, err
+	}
+	return &transcript.Session{ID: row.ID, UserID: row.UserID, ContextID: row.ContextID, Title: row.Title}, nil
+}
+
+func (s *Records) historyQuery(ctx context.Context, sessionID, contextID string) *gorm.DB {
+	query := s.db.For(ctx).WithContext(ctx).Model(&models.SoloMessage{}).Where("session_id = ?", sessionID)
+	if contextID != "" {
+		query = query.Where("context_id = ?", contextID)
+	}
+	return query.Session(&gorm.Session{})
+}
+
+// AttachedReference trusts only exact reference IDs persisted on user messages.
+func (s *Records) AttachedReference(ctx context.Context, sessionID, contextID, refID string) (*models.MessageReference, error) {
+	var rows []models.SoloMessage
+	err := s.historyQuery(ctx, sessionID, contextID).Select("id", "message_references").
+		Where("role = ? AND message_references LIKE ? ESCAPE ?", models.SoloMessageRoleUser, "%"+textutil.EscapeLikePattern(refID)+"%", "\\").
+		Find(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+	for _, row := range rows {
+		for i := range row.References {
+			if row.References[i].ID == refID {
+				return &row.References[i], nil
+			}
+		}
+	}
+	return nil, errors.New("ref not attached to this conversation")
+}
+
+func historyMessages(rows []models.SoloMessage) []transcript.Message {
+	out := make([]transcript.Message, len(rows))
+	for i, row := range rows {
+		out[i] = transcript.Message{
+			ID: row.ID, Role: row.Role, Content: row.Content, Annotations: row.Annotations,
+			Status: row.Status, Error: row.Error, CreatedAt: row.CreatedAt,
+			Images: row.Images, Files: row.Files, Events: row.Events,
+		}
+	}
+	return out
+}
+
+func (s *Records) HistoryPage(ctx context.Context, q transcript.Query) (transcript.Page, error) {
+	var page transcript.Page
+	base := s.historyQuery(ctx, q.SessionID, q.ContextID)
+	anchor := base.Select("id", "created_at")
+	if q.SnapshotID != "" {
+		anchor = anchor.Where("id = ?", q.SnapshotID)
+	} else {
+		anchor = anchor.Order("created_at desc, id desc")
+	}
+	var snapshot models.SoloMessage
+	if err := anchor.First(&snapshot).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) && q.SnapshotID == "" {
+			return page, nil
+		}
+		return page, errors.New("history snapshot unavailable")
+	}
+	page.SnapshotID = snapshot.ID
+	upToSnapshot := base.Where("created_at < ? OR (created_at = ? AND id <= ?)", snapshot.CreatedAt, snapshot.CreatedAt, snapshot.ID).Session(&gorm.Session{})
+	query := upToSnapshot
+	if q.BeforeID != "" {
+		var before models.SoloMessage
+		if err := base.Select("id", "created_at").Where("id = ?", q.BeforeID).First(&before).Error; err != nil {
+			return page, errors.New("history cursor unavailable")
+		}
+		query = query.Where("created_at < ? OR (created_at = ? AND id < ?)", before.CreatedAt, before.CreatedAt, before.ID)
+	}
+	if q.IncludeInstructions {
+		var anchors []models.SoloMessage
+		if err := upToSnapshot.Select("id", "content", "annotations").Where("role = ?", models.SoloMessageRoleUser).
+			Order("created_at asc, id asc").Find(&anchors).Error; err != nil {
+			return page, err
+		}
+		page.Instructions = ProjectInstructions(anchors)
+	}
+	var rows []models.SoloMessage
+	if err := query.Order("created_at desc, id desc").Limit(q.Limit).Find(&rows).Error; err != nil {
+		return page, err
+	}
+	page.Messages = historyMessages(rows)
+	return page, nil
+}
+
+func (s *Records) HistoryPreamble(ctx context.Context, sessionID, contextID, exclude string, limit int) (transcript.Preamble, error) {
+	var result transcript.Preamble
+	base := s.historyQuery(ctx, sessionID, contextID).Where("role <> ? AND id <> ?", models.SoloMessageRoleSystem, exclude).Session(&gorm.Session{})
+	var recent, anchors []models.SoloMessage
+	if err := base.Order("created_at desc, id desc").Limit(limit).Find(&recent).Error; err != nil || len(recent) == 0 {
+		return result, err
+	}
+	if err := base.Select("id", "content", "annotations", "message_references").Where("role = ?", models.SoloMessageRoleUser).
+		Order("created_at asc, id asc").Find(&anchors).Error; err != nil {
+		return result, err
+	}
+	if err := base.Count(&result.Total).Error; err != nil {
+		return result, err
+	}
+	result.Recent = historyMessages(recent)
+	result.Instructions = ProjectInstructions(anchors)
+	for _, row := range anchors {
+		result.References = append(result.References, row.References...)
+	}
+	return result, nil
+}

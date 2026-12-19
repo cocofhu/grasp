@@ -8,8 +8,10 @@ import (
 
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
-	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox"
-	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/record"
+	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox/api/storage"
+
+	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/api/record"
+
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/solobackup"
 	"gorm.io/gorm"

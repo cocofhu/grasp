@@ -13,7 +13,7 @@
     "sizeBytes": 9,
     "updatedAt": "2026-01-02T04:04:05Z"
   },
-  "detail_legacy_revision": {
+  "detail_first_revision": {
     "content": "notes",
     "createdAt": "2026-01-02T03:04:06Z",
     "etag": "W/\"1767323046000000000-ab5aa97074c454a0\"",
@@ -29,7 +29,6 @@
   },
   "detail_not_found": {
     "code": "artifact_record_not_found",
-    "error": "artifact not found",
     "message": "artifact not found"
   },
   "embed_empty": {
@@ -42,7 +41,7 @@
         "id": "embedded-note",
         "kind": "text",
         "name": "note.txt",
-        "revision": 0,
+        "revision": 1,
         "sessionId": "solo-embed-session",
         "sizeBytes": 14,
         "updatedAt": "2026-01-02T03:04:05Z"
@@ -51,17 +50,14 @@
   },
   "embed_wrong_session": {
     "code": "embed_session_invalid",
-    "error": "invalid_session",
     "message": "The embedded session has expired or is invalid. Reopen the preview"
   },
   "file_bad_revision": {
     "code": "artifact_revision_invalid",
-    "error": "invalid_revision",
     "message": "The artifact revision must be a positive integer"
   },
   "file_missing_revision": {
     "code": "artifact_record_not_found",
-    "error": "artifact_not_found",
     "message": "artifact not found"
   },
   "list_empty_page": {
@@ -99,7 +95,7 @@
         "id": "contract-notes",
         "kind": "text",
         "name": "notes.txt",
-        "revision": 0,
+        "revision": 1,
         "sessionId": "solo-contract",
         "sizeBytes": 5,
         "updatedAt": "2026-01-02T03:04:06Z"
@@ -111,12 +107,10 @@
   },
   "mcp_missing_token": {
     "code": "authentication_required",
-    "error": "unauthorized",
     "message": "unauthorized"
   },
   "pack_missing_session": {
     "code": "session_not_found",
-    "error": "solo session not found",
     "message": "solo session not found"
   },
   "session_metadata": [
@@ -134,7 +128,6 @@
   ],
   "session_metadata_missing_session": {
     "code": "session_not_found",
-    "error": "solo session not found",
     "message": "solo session not found"
   },
   "version_content": {
@@ -150,12 +143,10 @@
   },
   "version_invalid": {
     "code": "artifact_revision_invalid",
-    "error": "invalid revision",
     "message": "invalid revision"
   },
   "version_not_found": {
     "code": "artifact_version_not_found",
-    "error": "artifact version not found",
     "message": "artifact version not found"
   },
   "versions": [

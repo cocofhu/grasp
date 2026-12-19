@@ -216,17 +216,24 @@ func TestSoloStoppedTurnKeepsPartialReplyAsStopped(t *testing.T) {
 	}
 }
 
-func TestSoloSendAndSteer(t *testing.T) {
+func TestSoloSteerByAssignedMessageID(t *testing.T) {
 	chat := &steerChat{gateChat: newGateChat(true), status: sandbox.SteerDelivered}
 	solo, id := startSteerSolo(t, chat)
 	if _, err := solo.SendWithReferences(id, "alice", "one", nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	waitFor(t, "first turn running", func() bool { return chat.started() })
-	if out, err := solo.SendAndSteer(context.Background(), id, "alice", "now", nil, nil); err != nil || out != chatsession.SteerOutcomeJoined {
+	steer := func(text string) (chatsession.SteerOutcome, error) {
+		queued, err := solo.QueueTurn(id, "alice", SoloTurnInput{Text: text, Steer: true})
+		if err != nil || queued.UserMsgID == "" {
+			t.Fatalf("queue %q = %+v %v", text, queued, err)
+		}
+		return solo.SteerQueued(t.Context(), id, "alice", queued.UserMsgID)
+	}
+	if out, err := steer("now"); err != nil || out != chatsession.SteerOutcomeJoined {
 		t.Fatalf("send and steer = %q %v", out, err)
 	}
-	if _, err := solo.SendAndSteer(context.Background(), id, "bob", "x", nil, nil); err == nil {
+	if _, err := solo.QueueTurn(id, "bob", SoloTurnInput{Text: "x", Steer: true}); err == nil {
 		t.Fatal("another user's session")
 	}
 	if _, err := solo.SteerQueued(context.Background(), id, "alice", "missing"); err == nil {
@@ -234,7 +241,7 @@ func TestSoloSendAndSteer(t *testing.T) {
 	}
 	waitFor(t, "session idle", func() bool { return solo.lookup(id).sess.Ready() })
 	// An idle session has nothing to join: the message simply runs.
-	if out, err := solo.SendAndSteer(context.Background(), id, "alice", "later", nil, nil); err != nil || out == "" {
+	if out, err := steer("later"); err != nil || out == "" {
 		t.Fatalf("idle send and steer = %q %v", out, err)
 	}
 	waitFor(t, "idle turn ran", func() bool { return chat.count() == 2 && solo.lookup(id).sess.Ready() })

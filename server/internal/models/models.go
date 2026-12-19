@@ -111,7 +111,7 @@ type Artifact struct {
 	// (ETag / concurrency banners) without a content hash round-trip.
 	UpdatedAt time.Time `json:"updatedAt"`
 	// Revision counts same-name overwrites (1 on first write).
-	Revision int `json:"revision"`
+	Revision int `gorm:"not null;default:1" json:"revision"`
 	// SessionTitle is populated by list queries using the session title (read-only).
 	SessionTitle string `gorm:"->;-:migration;column:session_title" json:"sessionTitle,omitempty"`
 }

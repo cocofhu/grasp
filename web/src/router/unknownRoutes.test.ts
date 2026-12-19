@@ -9,6 +9,7 @@ vi.mock('@/lib/shared/routePending', () => ({ installRoutePendingGuards: () => {
 // rendering so navigating lazy routes does not compile their unrelated UI trees.
 vi.mock('@/views/LoginView.vue', () => ({ default: { render: () => null } }))
 vi.mock('@/views/DashboardView.vue', () => ({ default: { render: () => null } }))
+vi.mock('@/views/SoloView.vue', () => ({ default: { render: () => null } }))
 vi.mock('@/views/SettingsView.vue', () => ({ default: { render: () => null } }))
 
 const { createAppRouter } = await import('./index')
@@ -35,11 +36,13 @@ describe('unknown routes', () => {
     },
   )
 
-  it('retires the session list while preserving workspace-specific creation links', async () => {
+  it('accepts workspace creation parameters only on a current route', async () => {
     const router = createAppRouter(createMemoryHistory())
     await router.push('/solo?q=past#list')
     expect(router.currentRoute.value.fullPath).toBe('/dashboard')
     await router.push('/solo?new=1&space=branch&agent=Builder')
+    expect(router.currentRoute.value.fullPath).toBe('/dashboard')
+    await router.push('/dashboard?new=1&space=branch&agent=Builder')
     expect(router.currentRoute.value.fullPath).toBe('/dashboard?new=1&space=branch&agent=Builder')
   })
 

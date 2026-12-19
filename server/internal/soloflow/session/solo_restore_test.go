@@ -82,7 +82,7 @@ func TestSoloQueuedTurnsSurviveRestart(t *testing.T) {
 		t.Fatal(err)
 	}
 	gateway.SetStatus(resident.Name, "stopped")
-	sbx.ReconcileOnStartup(context.Background(), nil)
+	sbx.ReconcileOnStartup(context.Background())
 	gateway.FailStart = true
 	sbx.RecoverSoloSandboxes(context.Background())
 	restarted.RestoreQueuedTurns()

@@ -6,13 +6,14 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/cocofhu/grasp/internal/agentcatalog"
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
-
+	"github.com/cocofhu/grasp/internal/agentcatalog/api/profile"
 	"github.com/cocofhu/grasp/internal/apperr"
+	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/envauth"
-	"github.com/cocofhu/grasp/internal/modelrouting"
+	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
+
 	"github.com/gin-gonic/gin"
 )
 
@@ -30,27 +31,27 @@ func (h *Handlers) GetAgent(c *gin.Context) {
 }
 
 type agentBody struct {
-	InheritModel       bool                      `json:"inheritModel"`
-	ModelBinding       *modelrouting.Binding     `json:"modelBinding"`
-	Name               string                    `json:"name"`
-	CredentialBindings map[string]*string        `json:"credentialBindings,omitempty"`
-	TemplateID         string                    `json:"templateId"`
-	AcpBackend         string                    `json:"acpBackend"`
-	Language           string                    `json:"language,omitempty"`
-	Files              []agentapi.AgentFile      `json:"files"`
-	MCP                []agentapi.MCPServer      `json:"mcp"`
-	Env                map[string]string         `json:"env"`
-	Layout             agentapi.AgentLayout      `json:"layout"`
-	Capabilities       *models.AgentCapabilities `json:"capabilities"`
-	Icon               *agentapi.AgentIcon       `json:"icon,omitempty"`
-	Reason             string                    `json:"reason,omitempty"`
+	InheritModel       bool                       `json:"inheritModel"`
+	ModelBinding       *modelrouting.AgentBinding `json:"modelBinding"`
+	Name               string                     `json:"name"`
+	CredentialBindings map[string]*string         `json:"credentialBindings,omitempty"`
+	TemplateID         string                     `json:"templateId"`
+	AcpBackend         string                     `json:"acpBackend"`
+	Language           string                     `json:"language,omitempty"`
+	Files              []agentapi.AgentFile       `json:"files"`
+	MCP                []agentapi.MCPServer       `json:"mcp"`
+	Env                map[string]string          `json:"env"`
+	Layout             agentapi.AgentLayout       `json:"layout"`
+	Capabilities       *models.AgentCapabilities  `json:"capabilities"`
+	Icon               *agentapi.AgentIcon        `json:"icon,omitempty"`
+	Reason             string                     `json:"reason,omitempty"`
 }
 
 func (b *agentBody) UnmarshalJSON(data []byte) error {
-	if err := agentcatalog.RejectEmojiIdentity(data); err != nil {
+	if err := profile.RejectEmojiIdentity(data); err != nil {
 		return err
 	}
-	if err := agentcatalog.RejectUnknownIconFields(data); err != nil {
+	if err := profile.RejectUnknownIconFields(data); err != nil {
 		return err
 	}
 	type plain agentBody
@@ -58,7 +59,7 @@ func (b *agentBody) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &next); err != nil {
 		return err
 	}
-	if err := agentcatalog.ValidateAgentIcon(next.Icon); err != nil {
+	if err := profile.ValidateAgentIcon(next.Icon); err != nil {
 		return err
 	}
 	*b = agentBody(next)
@@ -68,7 +69,7 @@ func (b *agentBody) UnmarshalJSON(data []byte) error {
 func (b agentBody) toAgent(name string) agentapi.Agent {
 	return agentapi.Agent{
 		InheritModel: b.InheritModel,
-		Name:         name, CredentialBindings: b.CredentialBindings, AcpBackend: modelrouting.Backend(b.AcpBackend), ModelBinding: b.ModelBinding, Language: b.Language,
+		Name:         name, CredentialBindings: b.CredentialBindings, AcpBackend: clicatalog.Backend(b.AcpBackend), ModelBinding: b.ModelBinding, Language: b.Language,
 		Files: b.Files, MCP: b.MCP, Env: b.Env, Layout: b.Layout, Capabilities: b.Capabilities,
 		Icon: b.Icon,
 	}
@@ -76,7 +77,7 @@ func (b agentBody) toAgent(name string) agentapi.Agent {
 
 // agentSaveStatus maps Agent save errors to HTTP status.
 func agentSaveStatus(err error) int {
-	if errors.Is(err, agentcatalog.ErrInvalidAcpBackend) || errors.Is(err, agentcatalog.ErrInvalidAgent) {
+	if errors.Is(err, profile.ErrInvalidAcpBackend) || errors.Is(err, profile.ErrInvalidAgent) {
 		return http.StatusBadRequest
 	}
 	return http.StatusInternalServerError
@@ -90,7 +91,7 @@ func (h *Handlers) CreateAgent(c *gin.Context) {
 		writeError(c, errInvalidRequestBody)
 		return
 	}
-	name, err := agentcatalog.NormalizeAndValidateAgentName(b.Name)
+	name, err := profile.NormalizeAndValidateAgentName(b.Name)
 	if err != nil {
 		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
@@ -102,7 +103,7 @@ func (h *Handlers) CreateAgent(c *gin.Context) {
 	agent := b.toAgent(name)
 	templateID := strings.TrimSpace(b.TemplateID)
 	if templateID != "" {
-		if err := agentcatalog.ApplyCreateTemplate(templateID, &agent); err != nil {
+		if err := h.Agents.Builtins().ApplyCreateTemplate(templateID, &agent); err != nil {
 			writeErrorStatus(c, http.StatusBadRequest, err)
 			return
 		}
@@ -137,8 +138,8 @@ func (h *Handlers) SaveAgent(c *gin.Context) {
 
 func (h *Handlers) DeleteAgent(c *gin.Context) {
 	name := c.Param("name")
-	if agentcatalog.IsProtectedOnboardingAgentName(name) {
-		writeError(c, agentcatalog.ErrProtectedOnboardingAgent)
+	if h.Agents.Builtins().IsProtectedOnboardingAgentName(name) {
+		writeError(c, profile.ErrProtectedOnboardingAgent)
 		return
 	}
 	if err := h.Agents.Delete(name); err != nil {
@@ -163,17 +164,17 @@ func (h *Handlers) RenameAgent(c *gin.Context) {
 		writeError(c, errInvalidRequestBody)
 		return
 	}
-	if agentcatalog.IsProtectedOnboardingAgentName(old) || agentcatalog.IsProtectedOnboardingAgentName(b.Name) {
-		writeError(c, agentcatalog.ErrProtectedOnboardingAgent)
+	if h.Agents.Builtins().IsProtectedOnboardingAgentName(old) || h.Agents.Builtins().IsProtectedOnboardingAgentName(b.Name) {
+		writeError(c, profile.ErrProtectedOnboardingAgent)
 		return
 	}
-	name, err := agentcatalog.NormalizeAndValidateAgentName(b.Name)
+	name, err := profile.NormalizeAndValidateAgentName(b.Name)
 	if err != nil {
 		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
-	if agentcatalog.IsProtectedOnboardingAgentName(name) {
-		writeError(c, agentcatalog.ErrProtectedOnboardingAgent)
+	if h.Agents.Builtins().IsProtectedOnboardingAgentName(name) {
+		writeError(c, profile.ErrProtectedOnboardingAgent)
 		return
 	}
 	if !h.Agents.Exists(old) {
@@ -211,12 +212,12 @@ func (h *Handlers) ExportAgent(c *gin.Context) {
 
 // ImportAgent accepts a multipart ZIP and creates or overwrites an agent.
 func (h *Handlers) ImportAgent(c *gin.Context) {
-	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, agentcatalog.AgentZIPMaxRequestBytes)
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, profile.AgentZIPMaxRequestBytes)
 	file, err := c.FormFile("file")
 	if err != nil {
 		var tooLarge *http.MaxBytesError
 		if errors.As(err, &tooLarge) {
-			writeError(c, agentcatalog.ErrAgentZIPBudget)
+			writeError(c, profile.ErrAgentZIPBudget)
 			return
 		}
 		writeError(c, apperr.New(http.StatusBadRequest, apperr.UploadFileRequired, "file is required", nil))
@@ -233,7 +234,7 @@ func (h *Handlers) ImportAgent(c *gin.Context) {
 	}
 
 	if mode == agentapi.ImportZIPCreate {
-		normalized, err := agentcatalog.NormalizeAndValidateAgentName(targetName)
+		normalized, err := profile.NormalizeAndValidateAgentName(targetName)
 		if err != nil {
 			writeErrorStatus(c, http.StatusBadRequest, err)
 			return

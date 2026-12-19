@@ -15,7 +15,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/history"
-	solorecords "github.com/cocofhu/grasp/internal/solo"
+	solorecords "github.com/cocofhu/grasp/internal/solo/api/storage"
 
 	"unicode"
 

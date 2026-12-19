@@ -5,7 +5,6 @@
     "cacheControl": "no-store",
     "body": {
       "code": "embed_session_invalid",
-      "error": "invalid_session",
       "message": "The embedded session has expired or is invalid. Reopen the preview"
     }
   },
@@ -15,125 +14,127 @@
     "cacheControl": "no-store",
     "body": {
       "code": "attachment_not_found",
-      "error": "attachment not found",
       "message": "attachment not found"
     }
   },
-  "messages_full": {
+  "messages_default": {
     "status": 200,
     "contentType": "application/json; charset=utf-8",
     "cacheControl": "no-store",
-    "body": [
-      {
-        "content": "Original prompt",
-        "createdAt": "2025-01-02T10:00:00Z",
-        "id": "saved-user",
-        "role": "user",
-        "sessionId": "record-embed-session"
-      },
-      {
-        "annotations": [
-          {
-            "note": "Keep",
-            "quote": "section",
-            "tagName": "H2"
-          }
-        ],
-        "content": "Original reply",
-        "createdAt": "2025-01-02T10:00:01Z",
-        "durationMs": 45,
-        "events": [
-          {
-            "kind": "provider_extension",
-            "output": {
-              "saved": true
+    "body": {
+      "hasMore": false,
+      "messages": [
+        {
+          "content": "Original prompt",
+          "createdAt": "2025-01-02T10:00:00Z",
+          "id": "saved-user",
+          "role": "user",
+          "sessionId": "record-embed-session"
+        },
+        {
+          "annotations": [
+            {
+              "note": "Keep",
+              "quote": "section",
+              "tagName": "H2"
+            }
+          ],
+          "content": "Original reply",
+          "createdAt": "2025-01-02T10:00:01Z",
+          "durationMs": 45,
+          "events": [
+            {
+              "kind": "provider_extension",
+              "output": {
+                "saved": true
+              }
+            }
+          ],
+          "execution": {
+            "agentName": "saved-agent",
+            "backend": "cursor",
+            "configurationId": "saved-configuration",
+            "modelId": "test-model",
+            "startedAt": "2025-01-02T10:00:00Z"
+          },
+          "files": [
+            {
+              "artifactId": "saved-file",
+              "kind": "text",
+              "name": "note.txt",
+              "revision": 2,
+              "sizeBytes": 5
+            }
+          ],
+          "forms": [
+            {
+              "fields": [
+                {
+                  "label": "Remarks",
+                  "name": "remarks",
+                  "required": true
+                }
+              ],
+              "title": "Details"
+            }
+          ],
+          "id": "saved-reply",
+          "images": [
+            {
+              "mimeType": "text/plain",
+              "name": "notes.txt",
+              "ref": "blob:\u003cstored-id\u003e",
+              "sizeBytes": 16
+            }
+          ],
+          "questions": [
+            {
+              "id": "follow-up",
+              "options": [
+                {
+                  "id": "yes",
+                  "label": "Yes",
+                  "recommended": true
+                }
+              ],
+              "prompt": "Proceed?"
+            }
+          ],
+          "references": [
+            {
+              "access": "ok",
+              "anchor": "other-reply",
+              "createdAt": "2025-01-02T10:00:00Z",
+              "id": "saved-ref",
+              "kind": "solo",
+              "messages": 3,
+              "target": "other-session",
+              "title": "Pinned"
+            }
+          ],
+          "role": "assistant",
+          "sessionId": "record-embed-session",
+          "status": "ok",
+          "turnId": "saved-user",
+          "usage": {
+            "cacheReadTokens": 2,
+            "cacheWriteTokens": 0,
+            "inputTokens": 4,
+            "outputTokens": 3
+          },
+          "usageByModel": {
+            "test-model": {
+              "cacheReadTokens": 0,
+              "cacheWriteTokens": 0,
+              "filled": true,
+              "inputTokens": 4,
+              "outputTokens": 0,
+              "source": "via ACP_BRIDGE_MODEL"
             }
           }
-        ],
-        "execution": {
-          "agentName": "saved-agent",
-          "backend": "cursor",
-          "configurationId": "saved-configuration",
-          "modelId": "test-model",
-          "startedAt": "2025-01-02T10:00:00Z"
-        },
-        "files": [
-          {
-            "artifactId": "saved-file",
-            "kind": "text",
-            "name": "note.txt",
-            "revision": 2,
-            "sizeBytes": 5
-          }
-        ],
-        "forms": [
-          {
-            "fields": [
-              {
-                "label": "Remarks",
-                "name": "remarks",
-                "required": true
-              }
-            ],
-            "title": "Details"
-          }
-        ],
-        "id": "saved-reply",
-        "images": [
-          {
-            "mimeType": "text/plain",
-            "name": "notes.txt",
-            "ref": "blob:\u003cstored-id\u003e",
-            "sizeBytes": 16
-          }
-        ],
-        "questions": [
-          {
-            "id": "follow-up",
-            "options": [
-              {
-                "id": "yes",
-                "label": "Yes",
-                "recommended": true
-              }
-            ],
-            "prompt": "Proceed?"
-          }
-        ],
-        "references": [
-          {
-            "access": "ok",
-            "anchor": "other-reply",
-            "createdAt": "2025-01-02T10:00:00Z",
-            "id": "saved-ref",
-            "kind": "solo",
-            "messages": 3,
-            "target": "other-session",
-            "title": "Pinned"
-          }
-        ],
-        "role": "assistant",
-        "sessionId": "record-embed-session",
-        "status": "ok",
-        "turnId": "saved-user",
-        "usage": {
-          "cacheReadTokens": 2,
-          "cacheWriteTokens": 0,
-          "inputTokens": 4,
-          "outputTokens": 3
-        },
-        "usageByModel": {
-          "test-model": {
-            "cacheReadTokens": 0,
-            "cacheWriteTokens": 0,
-            "filled": true,
-            "inputTokens": 4,
-            "outputTokens": 0,
-            "source": "via ACP_BRIDGE_MODEL"
-          }
         }
-      }
-    ]
+      ]
+    }
   },
   "messages_invalid_limit": {
     "status": 400,
@@ -141,7 +142,6 @@
     "cacheControl": "no-store",
     "body": {
       "code": "limit_invalid",
-      "error": "limit must be a positive integer",
       "message": "limit must be a positive integer"
     }
   },
@@ -285,7 +285,7 @@
         "createdAt": "2025-01-02T10:00:00Z",
         "hasCodeServer": false,
         "id": 1,
-        "name": "record-embed-box",
+        "name": "gw_local_cmVjb3JkLWVtYmVkLWJveA",
         "status": "running"
       },
       "sandboxId": 1,
@@ -306,7 +306,6 @@
     "cacheControl": "no-store",
     "body": {
       "code": "embed_session_invalid",
-      "error": "invalid_session",
       "message": "The embedded session has expired or is invalid. Reopen the preview"
     }
   }

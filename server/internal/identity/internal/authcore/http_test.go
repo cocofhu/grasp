@@ -118,7 +118,7 @@ func TestLoginHandlerReportsAdminRole(t *testing.T) {
 				token = c.Value
 			}
 		}
-		sess, err := svc.ValidateSession(token)
+		sess, err := svc.ValidateSession(t.Context(), token)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -200,7 +200,7 @@ func TestSessionCookieMaxAgeNeverDeletes(t *testing.T) {
 
 func TestSessionBrowserOriginCompatibility(t *testing.T) {
 	svc, r := setupAuthHTTP(t)
-	session, err := svc.Login("admin", "secret")
+	session, err := svc.Login(t.Context(), "admin", "secret")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -240,11 +240,11 @@ func TestSessionBrowserOriginCompatibility(t *testing.T) {
 
 func TestSessionIgnoresPlantedCookies(t *testing.T) {
 	svc, r := setupAuthHTTP(t)
-	victim, err := svc.Login("admin", "secret")
+	victim, err := svc.Login(t.Context(), "admin", "secret")
 	if err != nil {
 		t.Fatal(err)
 	}
-	other, err := svc.Login("admin", "secret")
+	other, err := svc.Login(t.Context(), "admin", "secret")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -291,11 +291,11 @@ func TestSessionIgnoresPlantedCookies(t *testing.T) {
 
 func TestLogoutDeletesEverySessionCookie(t *testing.T) {
 	svc, r := setupAuthHTTP(t)
-	first, err := svc.Login("admin", "secret")
+	first, err := svc.Login(t.Context(), "admin", "secret")
 	if err != nil {
 		t.Fatal(err)
 	}
-	second, err := svc.Login("admin", "secret")
+	second, err := svc.Login(t.Context(), "admin", "secret")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -304,7 +304,7 @@ func TestLogoutDeletesEverySessionCookie(t *testing.T) {
 	req.AddCookie(&http.Cookie{Name: authhttp.CookieName, Value: second.Token})
 	r.ServeHTTP(httptest.NewRecorder(), req)
 	for _, id := range []string{first.Token, second.Token} {
-		if _, err := svc.ValidateSession(id); err == nil {
+		if _, err := svc.ValidateSession(t.Context(), id); err == nil {
 			t.Fatal("logout left a session alive")
 		}
 	}
@@ -535,7 +535,7 @@ func TestValidateSessionExpired(t *testing.T) {
 	if err := db.Model(session.Session).UpdateColumn("expires_at", time.Now().Add(-time.Hour)).Error; err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.ValidateSession(session.Token); err == nil {
+	if _, err := svc.ValidateSession(t.Context(), session.Token); err == nil {
 		t.Fatal("expected expired session error")
 	}
 }
@@ -549,11 +549,11 @@ func TestDisabledUserSessionRejected(t *testing.T) {
 	authtest.SeedAccount(t, db, "removed", "secret", false)
 	authtest.SeedAccount(t, db, "kept", "secret", true)
 	svc := &testedAuthHTTP{Service: auth.NewService(db, nil), HTTP: authhttp.NewHTTP(identity.NewAuth(db, nil).Ports)}
-	removedSess, err := svc.Login("removed", "secret")
+	removedSess, err := svc.Login(t.Context(), "removed", "secret")
 	if err != nil {
 		t.Fatal(err)
 	}
-	keptSess, err := svc.Login("kept", "secret")
+	keptSess, err := svc.Login(t.Context(), "kept", "secret")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -595,10 +595,10 @@ func TestDisabledUserSessionRejected(t *testing.T) {
 	}
 
 	restarted := auth.NewService(db, nil)
-	if _, err := restarted.ValidateSession(removedSess.Token); err == nil {
+	if _, err := restarted.ValidateSession(t.Context(), removedSess.Token); err == nil {
 		t.Fatal("removed user session valid after restart")
 	}
-	if _, err := restarted.ValidateSession(keptSess.Token); err != nil {
+	if _, err := restarted.ValidateSession(t.Context(), keptSess.Token); err != nil {
 		t.Fatalf("kept user session after restart: %v", err)
 	}
 }

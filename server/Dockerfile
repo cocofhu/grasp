@@ -27,7 +27,7 @@ COPY web/src/assets/provider-logos/ /src/web/src/assets/provider-logos/
 COPY sandbox-gateway/sandbox/Dockerfile sandbox-gateway/sandbox/IMAGE_LEVEL /src/sandbox-gateway/sandbox/
 COPY sandbox-gateway/sandbox/scripts/install-agent.sh /src/sandbox-gateway/sandbox/scripts/install-agent.sh
 COPY sandbox-gateway/scripts/agent-e2e-matrix.json /src/sandbox-gateway/scripts/agent-e2e-matrix.json
-RUN mkdir -p internal/envauth internal/modelrouting internal/runtime \
+RUN mkdir -p internal/envauth internal/modelconfig/api/toolpolicy internal/runtime \
         /src/web/src/data /src/sandbox-gateway/sandbox/internal/provider \
     && go run ./cmd/gen-plugins -manifest "$GRASP_PLUGINS" \
     && go run ./cmd/gen-codingtools -manifest "$GRASP_PLUGINS"
@@ -55,7 +55,7 @@ COPY --from=feature-selection /src/web/src/plugins/registry.generated.ts ./src/p
 COPY --from=feature-selection /src/web/src/data/codingtools.generated.json ./src/data/codingtools.generated.json
 COPY scripts/assert-no-approving-brand.mjs /src/scripts/assert-no-approving-brand.mjs
 # Sibling of /src/web, matching the frontend import of the Go effort catalog.
-COPY server/internal/modelrouting/provider_efforts.json /src/server/internal/modelrouting/provider_efforts.json
+COPY server/internal/modelconfig/api/toolpolicy/provider_efforts.json /src/server/internal/modelconfig/api/toolpolicy/provider_efforts.json
 RUN NODE_OPTIONS=--max-old-space-size=4096 npm run build
 
 # --- 沙箱运行时包 ---
@@ -88,7 +88,7 @@ RUN go mod download
 COPY server/ .
 COPY --from=feature-selection /src/server/cmd/server/plugins_gen.go ./cmd/server/plugins_gen.go
 COPY --from=feature-selection /src/server/internal/plugintest/registry_gen.go ./internal/plugintest/registry_gen.go
-COPY --from=feature-selection /src/server/internal/modelrouting/codingtools_gen.go ./internal/modelrouting/codingtools_gen.go
+COPY --from=feature-selection /src/server/internal/modelconfig/api/toolpolicy/codingtools_gen.go ./internal/modelconfig/api/toolpolicy/codingtools_gen.go
 COPY --from=feature-selection /src/server/internal/envauth/codingtools_gen.go ./internal/envauth/codingtools_gen.go
 COPY --from=feature-selection /src/server/internal/runtime/codingtools_gen.go ./internal/runtime/codingtools_gen.go
 COPY --from=feature-selection /src/server/internal/clicatalog/codingtools_gen.go ./internal/clicatalog/codingtools_gen.go

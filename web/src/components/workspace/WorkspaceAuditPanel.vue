@@ -80,11 +80,11 @@ const callerDdOptions = computed<AuditDdOption[]>(() => [
 const resourceDdOptions = computed<AuditDdOption[]>(() => [
   { value: '', label: t('pages.workspace.audit.filterAll'), dot: '' },
   ...resourceOptions.value.map((r) => {
-    const value = r.resource || [r.resourceType, r.resourceId].filter(Boolean).join('/')
+    const value = r.resource
     return {
       value,
       label: value,
-      sub: r.resourceType || '',
+      sub: r.resourceType,
       short: value,
       dot: resDot(value),
     }
@@ -191,9 +191,8 @@ function shortSession(id: string) {
 }
 
 function callerLabel(ev: AuditEvent) {
-  const kind = ev.callerKind || (ev.unattributable || ev.actor === 'system' ? 'system' : 'member')
-  const key = CALLER_LABEL_KEYS[kind]
-  return key ? t(key) : kind
+  const key = CALLER_LABEL_KEYS[ev.callerKind]
+  return key ? t(key) : ev.callerKind
 }
 
 /** Audit rows often share a minute; seconds keep their order readable. */
@@ -203,21 +202,11 @@ function auditTime(iso: string) {
   return `${fmtTime(iso)}:${String(d.getSeconds()).padStart(2, '0')}`
 }
 
-/** Demo「类别 / 标识」辅行；缺字段则空，不回退到 action。 */
 function resourceAux(ev: AuditEvent) {
-  const type = (ev.resourceType || '').trim()
-  const id = (ev.resourceId || '').trim()
-  if (type && id) return `${type} / ${id}`
-  const raw = (ev.resource || '').trim()
-  if (!raw || raw === '—') return ''
-  const i = raw.indexOf('/')
-  if (i > 0 && i < raw.length - 1) {
-    return `${raw.slice(0, i)} / ${raw.slice(i + 1)}`
-  }
-  return ''
+  return ev.resourceType && ev.resourceId ? `${ev.resourceType} / ${ev.resourceId}` : ''
 }
 
-const statOk = computed(() => Math.max(0, (stats.value.total || 0) - (stats.value.fail || 0)))
+const statOk = computed(() => Math.max(0, stats.value.total - stats.value.fail))
 
 
 function outcomeLabel(ev: AuditEvent) {
@@ -227,11 +216,7 @@ function outcomeLabel(ev: AuditEvent) {
 }
 
 function resourceText(ev: AuditEvent) {
-  return ev.resource || [ev.resourceType, ev.resourceId].filter(Boolean).join('/') || '—'
-}
-
-function prettyPayload(payload: Record<string, unknown> | undefined) {
-  return prettyAuditPayload(payload)
+  return ev.resource || '—'
 }
 
 function buildParams() {
@@ -296,11 +281,7 @@ async function load(resetPage = false) {
     events.value = result.items
     total.value = result.total
     page.value = result.page
-    stats.value = result.stats || {
-      total: result.total,
-      mcp: events.value.filter((e) => e.action.startsWith('mcp')).length,
-      fail: events.value.filter((e) => e.outcome === 'fail').length,
-    }
+    stats.value = result.stats
   } catch (e: any) {
     if (e?.status === 403) {
       denied.value = true
@@ -626,7 +607,7 @@ onUnmounted(() => {
             <pre
               class="payload"
               data-testid="workspace-audit-payload"
-              v-html="prettyPayload(ev.payload)"
+              v-html="prettyAuditPayload(ev.payload)"
             />
           </div>
           <div v-if="openId === ev.id" class="ec-hint">
@@ -688,7 +669,7 @@ onUnmounted(() => {
                     <pre
                       class="payload"
                       data-testid="workspace-audit-payload"
-                      v-html="prettyPayload(ev.payload)"
+                      v-html="prettyAuditPayload(ev.payload)"
                     />
                   </div>
                 </td>

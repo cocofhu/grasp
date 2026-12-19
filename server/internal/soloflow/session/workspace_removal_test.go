@@ -13,6 +13,7 @@ import (
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/projects"
 	projectapi "github.com/cocofhu/grasp/internal/projects/api"
+	soloapi "github.com/cocofhu/grasp/internal/solo/api"
 )
 
 func TestWorkspaceRemovalPreviewExceedsSidebarLimit(t *testing.T) {
@@ -22,14 +23,14 @@ func TestWorkspaceRemovalPreviewExceedsSidebarLimit(t *testing.T) {
 		models.SoloStatusStopped, models.SoloStatusClosed, models.SoloStatusError}
 	want := make([]projectapi.RemovalSession, 201)
 	for i := range want {
-		row := models.SoloSession{ID: fmt.Sprintf("chat-%03d", i), UserID: "alice", ProjectID: "work", SpaceID: ids[i%len(ids)],
+		row := soloapi.Session{ID: fmt.Sprintf("chat-%03d", i), UserID: "alice", ProjectID: "work", SpaceID: ids[i%len(ids)],
 			Title: fmt.Sprintf("Chat %d", i), Status: statuses[i%len(statuses)]}
 		if err := s.CreateSession(&row); err != nil {
 			t.Fatal(err)
 		}
 		want[i] = projectapi.RemovalSession{ID: row.ID, SpaceID: row.SpaceID, Title: row.Title}
 	}
-	for _, row := range []models.SoloSession{
+	for _, row := range []soloapi.Session{
 		{ID: "sibling", UserID: "alice", ProjectID: "work", SpaceID: "other"},
 		{ID: "private", UserID: "bob", ProjectID: "work", SpaceID: "child"},
 		{ID: "outside", UserID: "alice", ProjectID: "elsewhere", SpaceID: "target"},
@@ -57,7 +58,7 @@ func TestWorkspaceAdmissionRollsBackSessionReopen(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	row := models.SoloSession{ID: "stopped", UserID: "alice", ProjectID: loc.ProjectID, SpaceID: loc.SpaceID, Status: models.SoloStatusStopped}
+	row := soloapi.Session{ID: "stopped", UserID: "alice", ProjectID: loc.ProjectID, SpaceID: loc.SpaceID, Status: models.SoloStatusStopped}
 	if err := s.CreateSession(&row); err != nil {
 		t.Fatal(err)
 	}
@@ -92,7 +93,7 @@ func TestWorkspaceRetirementPreservesSearchableReadOnlyHistory(t *testing.T) {
 	db := newTestDB(t)
 	s := NewSoloService(db, nil, nil, nil)
 	const user, project, space, id = "alice", "work", "target", "retained"
-	row := models.SoloSession{ID: id, ProjectID: project, SpaceID: space, UserID: user, Status: models.SoloStatusStopped,
+	row := soloapi.Session{ID: id, ProjectID: project, SpaceID: space, UserID: user, Status: models.SoloStatusStopped,
 		Title: "Find this transcript", SandboxID: 42, WorkDir: "somewhere", ToolToken: "grant", ChatID: "binding", KeepAlive: true}
 	if err := s.CreateSessionWithKey(ctx, "reserved", &row); err != nil {
 		t.Fatal(err)
@@ -103,7 +104,7 @@ func TestWorkspaceRetirementPreservesSearchableReadOnlyHistory(t *testing.T) {
 	if err := db.Create(&models.ChatReceipt{SessionID: id, RequestID: "request", TurnID: "m", Digest: "digest"}).Error; err != nil {
 		t.Fatal(err)
 	}
-	for _, other := range []models.SoloSession{
+	for _, other := range []soloapi.Session{
 		{ID: "other-project", UserID: user, ProjectID: "other", SpaceID: space, Status: models.SoloStatusRunning},
 		{ID: "child", UserID: user, ProjectID: project, SpaceID: "child", Status: models.SoloStatusRunning},
 		{ID: "another-owner", UserID: "bob", ProjectID: project, SpaceID: space, Status: models.SoloStatusRunning},
@@ -159,11 +160,11 @@ func assertRetiredHistoryReadable(t *testing.T, s *SoloService, id, user string)
 	if err != nil || !record.WorkspaceDeleted {
 		t.Fatalf("missing marker %+v %v", record, err)
 	}
-	page, err := s.Transcript(id, user)
-	if err != nil || len(page) != 1 || page[0].Content != "saved text" {
+	page, err := s.MessagePage(id, user, "", 20)
+	if err != nil || len(page.Messages) != 1 || page.Messages[0].Content != "saved text" {
 		t.Fatalf("lost transcript: %+v %v", page, err)
 	}
-	if _, err := s.Transcript(id, "bob"); err == nil {
+	if _, err := s.MessagePage(id, "bob", "", 20); err == nil {
 		t.Fatal("history leaked to another user")
 	}
 	result, err := s.ReadReferenceCandidatePage(user, "", "Find this", 1)
@@ -207,7 +208,7 @@ func TestWorkspaceRetirementRequiresClosedSessionsBeforeDeletingChats(t *testing
 	s := NewSoloService(db, nil, nil, nil)
 	ids := []string{"first", "second"}
 	for _, id := range ids {
-		session := models.SoloSession{ID: id, UserID: "user", ProjectID: "project", SpaceID: id, Status: models.SoloStatusError}
+		session := soloapi.Session{ID: id, UserID: "user", ProjectID: "project", SpaceID: id, Status: models.SoloStatusError}
 		if err := s.CreateSessionWithKey(ctx, "key-"+id, &session); err != nil {
 			t.Fatal(err)
 		}
@@ -261,13 +262,13 @@ func TestWorkspaceRetirementRequiresClosedSessionsBeforeDeletingChats(t *testing
 
 func TestArchivedHistoryDoesNotEvictOtherProjects(t *testing.T) {
 	s := NewSoloService(newTestDB(t), nil, nil, nil)
-	live := models.SoloSession{ID: "active", UserID: "alice", ProjectID: "other", SpaceID: "other", Status: models.SoloStatusRunning}
+	live := soloapi.Session{ID: "active", UserID: "alice", ProjectID: "other", SpaceID: "other", Status: models.SoloStatusRunning}
 	if err := s.CreateSession(&live); err != nil {
 		t.Fatal(err)
 	}
-	var first models.SoloSession
+	var first soloapi.Session
 	for i := range 201 {
-		row := models.SoloSession{ID: fmt.Sprintf("old-%03d", i), UserID: "alice", ProjectID: "work", SpaceID: "child", Status: models.SoloStatusClosed}
+		row := soloapi.Session{ID: fmt.Sprintf("old-%03d", i), UserID: "alice", ProjectID: "work", SpaceID: "child", Status: models.SoloStatusClosed}
 		if err := s.CreateSession(&row); err != nil {
 			t.Fatal(err)
 		}
@@ -279,7 +280,7 @@ func TestArchivedHistoryDoesNotEvictOtherProjects(t *testing.T) {
 		t.Fatal(err)
 	}
 	rows, err := s.ListOwned("alice", false)
-	if err != nil || len(rows) != 201 || !slices.ContainsFunc(rows, func(row models.SoloSession) bool { return row.ID == live.ID }) {
+	if err != nil || len(rows) != 201 || !slices.ContainsFunc(rows, func(row soloapi.Session) bool { return row.ID == live.ID }) {
 		t.Fatalf("rows=%d err=%v", len(rows), err)
 	}
 	archived, err := s.Load(first.ID)

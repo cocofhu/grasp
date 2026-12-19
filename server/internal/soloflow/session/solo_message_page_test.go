@@ -4,13 +4,15 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"reflect"
 	"testing"
 	"time"
 
 	"github.com/cocofhu/grasp/internal/models"
+	soloapi "github.com/cocofhu/grasp/internal/solo/api"
 )
 
-func ids(rows []models.SoloMessage) []string {
+func ids(rows []soloapi.Message) []string {
 	out := make([]string, len(rows))
 	for i, r := range rows {
 		out[i] = r.ID
@@ -67,7 +69,7 @@ func TestSoloMessagePageWalksBackByTurn(t *testing.T) {
 	}
 }
 
-func TestSoloSavedRepliesFoldOnRead(t *testing.T) {
+func TestSoloReadsPreserveSavedTimeline(t *testing.T) {
 	acp, port := fakeACPServer(t)
 	defer acp.Close()
 	solo, _, _, db := newSoloFixture(t, port, 3)
@@ -77,32 +79,20 @@ func TestSoloSavedRepliesFoldOnRead(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _, _ = solo.Close(context.Background(), view.ID, "alice") }()
-	// Legacy replies may already have been clipped to this many saved frames.
-	const soloLegacyEventCap = 6000
-	legacy := make([]json.RawMessage, 0, soloLegacyEventCap)
-	for len(legacy) < soloLegacyEventCap {
-		legacy = append(legacy, soloChunk("g1", "agent_thought_chunk", "."))
-	}
-	short := []json.RawMessage{soloChunk("g2", "agent_message_chunk", "Hel"), soloChunk("g2", "agent_message_chunk", "lo")}
-	at := time.Date(2026, 12, 6, 2, 0, 0, 0, time.UTC)
-	for i, events := range [][]json.RawMessage{legacy, short} {
-		row := models.SoloMessage{ID: fmt.Sprintf("r%d", i), SessionID: view.ID, Role: models.SoloMessageRoleAssistant, Content: "done", Events: events, CreatedAt: at.Add(time.Duration(i) * time.Minute)}
-		if err := db.Create(&row).Error; err != nil {
-			t.Fatal(err)
-		}
+	events := []json.RawMessage{soloChunk("g2", "agent_message_chunk", "Hel"), soloChunk("g2", "agent_message_chunk", "lo")}
+	row := models.SoloMessage{ID: "reply:g2", SessionID: view.ID, TurnID: "g2", Role: models.SoloMessageRoleAssistant, Content: "Hello", Events: events}
+	if err := db.Create(&row).Error; err != nil {
+		t.Fatal(err)
 	}
 	rows, err := solo.Messages(view.ID, "alice")
-	if err != nil || len(rows) != 2 {
-		t.Fatalf("messages = %d err=%v", len(rows), err)
-	}
-	if !rows[0].EventsTruncated || len(rows[0].Events) != 1 || rows[1].EventsTruncated || len(rows[1].Events) != 1 {
-		t.Fatalf("folded = %v/%d, %v/%d", rows[0].EventsTruncated, len(rows[0].Events), rows[1].EventsTruncated, len(rows[1].Events))
-	}
-	if got := soloReplyOf(rows[1].Events).Text(); got != "Hello" {
-		t.Fatalf("folded text = %q", got)
+	if err != nil {
+		t.Fatal(err)
 	}
 	page, err := solo.MessagePage(view.ID, "alice", "", 10)
-	if err != nil || !page.Messages[0].EventsTruncated || len(page.Messages[0].Events) != 1 {
-		t.Fatalf("page does not fold: %+v err=%v", page.Messages[0].EventsTruncated, err)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != 1 || len(page.Messages) != 1 || !reflect.DeepEqual(rows[0].Events, events) || !reflect.DeepEqual(page.Messages[0].Events, events) {
+		t.Fatalf("saved event boundaries changed on read: rows=%+v page=%+v", rows, page)
 	}
 }

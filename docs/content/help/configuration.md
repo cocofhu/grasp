@@ -30,7 +30,7 @@ Grasp 通过 `CONFIG_PATH` 指定配置文件，默认读取 `config.yaml`；沙
 
 按目标后端查阅对应部署教程：[Docker](/help/deploy-docker/) · [Kubernetes](/help/deploy-kubernetes/) · [E2B](/help/deploy-e2b/) · [公有云沙箱](/help/deploy-cloud/)。
 
-镜像与模板统一由沙箱网关管理。发布版 Compose 中的 `SANDBOX_IMAGE` 会映射到 Docker 网关镜像配置；Grasp 服务端原有的 `sandbox.image` 与 `GRASP_SANDBOX_IMAGE` 已废弃。Docker 与 Kubernetes 沙箱会持续运行至手动停止、关闭会话或取消运行；E2B 默认空闲回收时间为 `360` 分钟，详见[沙箱生命周期](/help/sandbox-lifecycle/)。
+镜像与模板统一由沙箱网关管理。发布版 Compose 中的 `SANDBOX_IMAGE` 会映射到 Docker 网关镜像配置。Docker 与 Kubernetes 沙箱会持续运行至手动停止、关闭会话或取消运行；E2B 默认空闲回收时间为 `360` 分钟，详见[沙箱生命周期](/help/sandbox-lifecycle/)。
 
 ## 判断哪个值生效 {#precedence}
 

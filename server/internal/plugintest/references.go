@@ -15,8 +15,8 @@ import (
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/plugin"
 	refapi "github.com/cocofhu/grasp/internal/reference/api"
-	"github.com/cocofhu/grasp/internal/solo"
 	soloapi "github.com/cocofhu/grasp/internal/solo/api"
+	solo "github.com/cocofhu/grasp/internal/solo/api/storage"
 )
 
 // capabilities are the core services behind the plugin capability slots.
@@ -105,7 +105,7 @@ func UseReferences(t testing.TB, db *gorm.DB, users ...ReferenceUser) *plugin.Ho
 		}
 	}
 	plugins := host(t, db, c)
-	module := refapi.Bind(plugins, refapi.Bindings{})
+	module := refapi.Bind(plugins)
 	for _, user := range users {
 		user.UseReferences(module)
 	}
@@ -116,7 +116,7 @@ func UseReferences(t testing.TB, db *gorm.DB, users ...ReferenceUser) *plugin.Ho
 // from db alone.
 func References(t testing.TB, db *gorm.DB) refapi.Module {
 	t.Helper()
-	return refapi.Bind(Host(t, db), refapi.Bindings{})
+	return refapi.Bind(Host(t, db))
 }
 
 // Requires skips the test when the named plugin is not in this build's selection.

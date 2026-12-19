@@ -41,20 +41,9 @@ var ErrChatIdle = errors.New("acp chat idle timeout")
 // resume, or kept repeating the same failing command.
 var ErrAgentStuck = errors.New("agent stuck")
 
-// bridgeLostAfter is how long a client that has seen liveness heartbeats
-// (sent every minute while a turn runs) waits for any frame before it treats
-// the bridge as lost. A var so tests can shrink it.
+// The runtime emits a heartbeat every minute while monitoring a turn.
+// Abort only when the bridge goes silent for three consecutive intervals.
 var bridgeLostAfter = 3 * time.Minute
-
-// legacyWatch is the client-side window for a bridge that does not send
-// heartbeats: the bridge resumes once after N and stops after another N, so
-// wait for both plus a margin.
-func legacyWatch(idle time.Duration) time.Duration {
-	if idle <= 0 {
-		return 0
-	}
-	return 2*idle + min(idle, 2*time.Minute)
-}
 
 // newIdleWatch returns a timer channel that fires after the idle window with no
 // activity, a reset func to call on each received event, and a stop func for
@@ -81,10 +70,7 @@ func newIdleWatch(idle time.Duration) (<-chan time.Time, func(), func()) {
 // so the bridge's text-only path stays unchanged. When Name is set it is
 // forwarded so MaterializeAttachments can keep the original filename.
 func chatMessage(text string, images []models.PromptImage, opID string) map[string]any {
-	msg := map[string]any{"op": "chat", "content": text}
-	if opID != "" {
-		msg["opId"] = opID
-	}
+	msg := map[string]any{"op": "chat", "text": text, "opId": opID}
 	attachImages(msg, images)
 	return msg
 }
@@ -178,9 +164,6 @@ type ACPClient struct {
 	conn      *websocket.Conn
 	sessionID string
 	connected bool
-	// resumed: the last connect continued the agent's native session, so the
-	// agent still holds the conversation. Nil when the bridge did not say.
-	resumed *bool
 
 	eventCh chan json.RawMessage
 	done    chan struct{}
@@ -237,13 +220,13 @@ func (c *ACPClient) WithSession(cwd string, mcpServers json.RawMessage) *ACPClie
 	return c
 }
 
-// WithIdleTimeout sets the per-turn idle (no-activity) window; 0 disables it.
 // WithLanguage sets the language the turn record is written in.
 func (c *ACPClient) WithLanguage(l lang.Tag) *ACPClient {
 	c.language = l
 	return c
 }
 
+// WithIdleTimeout sets the per-turn inactivity limit. Zero disables the bridge watch.
 func (c *ACPClient) WithIdleTimeout(d time.Duration) *ACPClient {
 	c.idleTimeout = d
 	return c
@@ -330,18 +313,6 @@ func (c *ACPClient) SessionID() string {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.sessionID
-}
-
-// Resumed reports whether the last connect continued the agent's native
-// session instead of starting a new conversation; reported is false for a
-// bridge that predates the field.
-func (c *ACPClient) Resumed() (resumed, reported bool) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.resumed == nil {
-		return false, false
-	}
-	return *c.resumed, true
 }
 
 func (c *ACPClient) setConnected(sessionID string) {
@@ -505,12 +476,15 @@ func (c *ACPClient) connectOnce(ctx context.Context) error {
 		select {
 		case raw := <-c.eventCh:
 			op, sessionID := parseOpAndSession(raw)
-			resumed, answers := parseConnected(raw)
-			if op == bridgeOpConnected && sessionID != "" && (answers == nil || *answers == connectID) {
+			if op == bridgeOpConnected {
+				resumed, answers := parseConnected(raw)
+				if answers != connectID {
+					continue
+				}
+				if sessionID == "" || resumed == nil {
+					return errors.New("invalid bridge connect response")
+				}
 				c.setConnected(sessionID)
-				c.mu.Lock()
-				c.resumed = resumed
-				c.mu.Unlock()
 				c.lg.Info().Str("session", sessionID).Msg("acp connected")
 				return nil
 			}
@@ -567,7 +541,7 @@ func isAuthWarmupErr(err error) bool {
 // aggregates the whole turn's session_update stream into a ChatResult. ctx
 // controls the deadline.
 func (c *ACPClient) ChatStructured(ctx context.Context, text string, images []models.PromptImage) (*ChatResult, error) {
-	return c.runTurn(ctx, text, images, nil, nil)
+	return c.ChatStream(ctx, text, images, nil)
 }
 
 // ChatStream sends one prompt (with optional image attachments) and, in
@@ -577,14 +551,7 @@ func (c *ACPClient) ChatStructured(ctx context.Context, text string, images []mo
 // receives the full WS frame ({op:"event", data:{...}}). It returns when the
 // turn completes (prompt_done) or errors.
 func (c *ACPClient) ChatStream(ctx context.Context, text string, images []models.PromptImage, onEvent func(json.RawMessage)) (*ChatResult, error) {
-	return c.runTurn(ctx, text, images, onEvent, nil)
-}
-
-// ChatStreamResult is like ChatStructured but invokes onProgress with the
-// in-progress aggregated result after each event frame, enabling a live
-// preview of the turn (thought/plan/tool calls/narration) as it builds up.
-func (c *ACPClient) ChatStreamResult(ctx context.Context, text string, images []models.PromptImage, onProgress func(*ChatResult)) (*ChatResult, error) {
-	return c.runTurn(ctx, text, images, nil, onProgress)
+	return c.runTurn(ctx, text, images, onEvent)
 }
 
 func hasContent(r *ChatResult) bool {
@@ -642,9 +609,11 @@ func (c *ACPClient) restartAgent(ctx context.Context, preserveHistory bool) erro
 			op, sessionID := parseOpAndSession(raw)
 			switch op {
 			case bridgeOpConnected:
-				if sessionID != "" {
-					c.setConnected(sessionID)
+				resumed, _ := parseConnected(raw)
+				if sessionID == "" || resumed == nil {
+					return errors.New("invalid bridge restart response")
 				}
+				c.setConnected(sessionID)
 				c.lg.Info().Str("session", sessionID).Msg("acp agent restarted")
 				return nil
 			case bridgeOpError:
@@ -695,14 +664,8 @@ func (c *ACPClient) applyFrame(f frame, result *ChatResult) bool {
 	if f.Op != bridgeOpEvent || len(f.Data) == 0 {
 		return false
 	}
-	if result != nil {
-		if result.OpID == "" {
-			result.OpID = f.OpID
-			if result.OpID == "" {
-				result.OpID = f.ev.OpID
-			}
-		}
-		result.RawEvents = append(result.RawEvents, append(json.RawMessage(nil), f.Data...))
+	if result != nil && result.OpID == "" {
+		result.OpID = f.OpID
 	}
 	return result.apply(f, c.usageModel())
 }
@@ -827,13 +790,11 @@ func parseOpAndSession(raw json.RawMessage) (bridgeOp, string) {
 	return m.Op, m.SessionID
 }
 
-// parseConnected reads what a connected frame says about a connect: answers
-// is the connectId it replies to, empty for a broadcast or the state a new
-// socket is shown, nil from a bridge that predates the field.
-func parseConnected(raw json.RawMessage) (resumed *bool, answers *string) {
+// A broadcast has an empty connectId. Only accept the reply to our request.
+func parseConnected(raw json.RawMessage) (resumed *bool, answers string) {
 	var m struct {
-		Resumed   *bool   `json:"resumed"`
-		ConnectID *string `json:"connectId"`
+		Resumed   *bool  `json:"resumed"`
+		ConnectID string `json:"connectId"`
 	}
 	_ = json.Unmarshal(raw, &m)
 	return m.Resumed, m.ConnectID

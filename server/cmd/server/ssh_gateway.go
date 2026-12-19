@@ -5,14 +5,13 @@ import (
 	"net"
 	"strconv"
 
-	"github.com/cocofhu/grasp/internal/audit"
 	auditapi "github.com/cocofhu/grasp/internal/audit/api"
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/handlers"
 	"github.com/cocofhu/grasp/internal/identity"
 	identityapi "github.com/cocofhu/grasp/internal/identity/api"
 	"github.com/cocofhu/grasp/internal/models"
-	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/record"
+	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/api/record"
 	"github.com/cocofhu/grasp/internal/sandboxops/resident"
 	"github.com/cocofhu/grasp/internal/sshgateway"
 	"github.com/cocofhu/grasp/internal/sshkey"
@@ -67,7 +66,7 @@ func projectSSHAudit(sandbox func(uint) (*sandboxrecord.Resident, error), record
 			return
 		}
 		recorder.Record(auditapi.Record{
-			Actor: audit.ActorFromUsername(who.Username), Action: models.AuditActionSandboxSSH,
+			Actor: auditapi.ActorFromUsername(who.Username), Action: models.AuditActionSandboxSSH,
 			ResourceType: "sandbox", ResourceID: strconv.FormatUint(uint64(id), 10),
 			Outcome: string(models.AuditOutcomeOK),
 		})

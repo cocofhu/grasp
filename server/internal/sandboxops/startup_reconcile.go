@@ -5,16 +5,19 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/models"
-	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox"
+	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox/api/storage"
+
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
-	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/record"
+
+	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/api/record"
+
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 )
 
 // StartupReconciler observes project-owned guests. A process restart is never
 // authority to delete a checkout or to wake a sleeping project.
 type StartupReconciler struct {
-	Records *sandboxrecords.Records
+	Records sandboxrecords.Records
 	Gateway func() *sandbox.Manager
 	Ready   func(context.Context, *sandbox.Sandbox) error
 	Settled func(uint)

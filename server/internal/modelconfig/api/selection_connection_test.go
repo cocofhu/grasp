@@ -4,17 +4,18 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/modelrouting"
+	"github.com/cocofhu/grasp/internal/clicatalog"
+	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
 )
 
 func TestSessionSelectionRespectsConnectionAvailabilityAndEffort(t *testing.T) {
-	cfg := modelrouting.Configuration{ID: "group", Backend: modelrouting.BackendCodex, State: modelrouting.RoutingActive, Binding: modelrouting.Binding{
+	cfg := modelrouting.Configuration{ID: "group", Backend: clicatalog.BackendCodex, State: modelrouting.RoutingActive, Binding: modelrouting.Binding{
 		Kind: modelrouting.BindingConnection, ConnectionID: "provider", ModelID: "main", AuxiliaryModelIDs: []string{"review", "removed"},
 	}}
 	conn := modelrouting.Connection{ID: "provider", State: modelrouting.RoutingActive, Models: []modelrouting.Model{
 		{ID: "main", ReasoningEfforts: []string{"quiet"}}, {ID: "review", ReasoningEfforts: []string{"deep"}},
 	}}
-	agent := &modelrouting.Binding{Kind: modelrouting.BindingConfiguration, ConfigurationID: cfg.ID}
+	agent := &modelrouting.AgentBinding{Kind: modelrouting.BindingConfiguration, ConfigurationID: cfg.ID}
 	selection := Selection{
 		Configuration: func(id string) (modelrouting.Configuration, error) {
 			if id != cfg.ID {

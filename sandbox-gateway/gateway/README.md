@@ -1,12 +1,14 @@
 # Sandbox Gateway
 
-A thin control-plane service that manages the lifecycle of sandboxes (instances
-of the Phase 1 universal image in [`../sandbox`](../sandbox)) and returns the
-client-reachable address for each exposed port.
+The gateway exposes two current APIs. The `/api/v1` control plane manages
+sandbox lifecycle and returns endpoint addresses. The `/api/v2` transport API
+discovers connection capabilities and carries TCP over authenticated,
+sandbox-scoped WebSockets.
 
-Legacy v1 clients connect to the returned endpoints directly. Opt-in v2
-transport carries TCP through authenticated, sandbox-scoped WebSockets, so
-Grasp can run outside the gateway's provider network. CDP/noVNC stay internal:
+Grasp chooses direct access or gateway transport explicitly. With gateway
+transport it can run outside the provider network. A transport failure
+does not switch to direct access or a different API version. The sandbox
+exposes the following ports.
 
 - session / agent bridge (WSP/1): `8765` — **public**, session auth
 - code-server (web IDE): `8744` — **public**, IDE password
@@ -20,7 +22,7 @@ outside the cluster or Docker network uses gateway transport for CDP/noVNC.
 
 There is no gateway `exec`/`files`/`terminal` API: run commands and move files
 over SSH, either directly or through the TCP channel. See the
-[Grasp connection and migration configuration](../../GATEWAY.md#gateway-transport-and-multiple-deployments).
+[Grasp connection configuration](../../GATEWAY.md#gateway-transport-and-multiple-deployments).
 
 ## Drivers (one per deployment)
 
@@ -43,17 +45,16 @@ A gateway instance runs exactly one driver, selected by `driver` in the config:
 
 Docker, Kubernetes and E2B are separate deployments, one driver per instance.
 
-Legacy direct topology (v2 instead routes Grasp's data through the gateway):
+The control plane serves both data paths.
 
 ```mermaid
 flowchart TB
-  client["client / remote-dev / code-flow / browser"]
-  client -->|"control plane REST /api/v1 (API Key)"| gw["gateway (thin control plane)"]
-  gw -->|"docker run / kubectl (client-go)"| drv["one driver: docker OR kubernetes"]
-  drv --> sbx["sandbox (Docker host IP / K8s LB IP)"]
-  gw -. "returns per-port direct addresses" .-> client
-  client ==>|"public data plane: 8765/ws · 8744 · 22 · app"| sbx
-  grasp["Grasp in-cluster"] -.->|"internal dial: 9222 CDP · 6080 noVNC"| sbx
+  client["Grasp"] -->|"REST /api/v1"| gw["gateway"]
+  gw -->|"provision and manage"| drv["Docker, Kubernetes or E2B"]
+  drv --> sbx["sandbox"]
+  client ==>|"direct TCP where reachable"| sbx
+  client ==>|"authenticated WebSocket /api/v2"| gw
+  gw ==>|"TCP to selected guest port"| sbx
 ```
 
 ## Layout
@@ -64,7 +65,7 @@ gateway/
 ├── config.docker.example.yaml
 ├── internal/
 │   ├── config/                 # YAML + SBGW_* overrides
-│   ├── database/               # SQLite, MySQL, PostgreSQL + AutoMigrate
+│   ├── database/               # SQLite, MySQL, PostgreSQL 安装与结构校验
 │   ├── models/                 # Sandbox model (endpoints/env/labels as JSON columns)
 │   ├── store/                  # GORM-backed metadata store
 │   ├── driver/                 # Driver interface (lifecycle + Endpoints)
@@ -101,8 +102,8 @@ Custom API clients must supply the [runtime bootstrap contract](../../GATEWAY.md
 and validate callbacks from inside the sandbox before testing its endpoints.
 
 Set `auth.apiKeys` (or `SBGW_API_KEYS=k1,k2`) to require
-`Authorization: Bearer <key>` on `/api/v1/*`. Authenticated v2 transport also
-requires a configured API key; the health endpoint does not require one.
+`Authorization: Bearer <key>` on `/api/v1/*`. The v2 transport always requires a
+configured key. Health checks are public.
 
 ## Configuration
 
@@ -122,6 +123,14 @@ variables override YAML (env wins), e.g. `SBGW_DRIVER`,
 Resource policies and profiles live in the selected Docker/Kubernetes section.
 E2B declares named templates; each name is automatically advertised as a profile.
 Grasp omits image and memory overrides by default, so the gateway supplies them.
+
+## Saved workspaces
+
+Creation resolves `workspaceDir`, then `env.WORKSPACE_DIR`, then
+`/root/workspace`. The gateway saves the normalized absolute path with the
+workload specification. Recovery uses this saved layout even when defaults
+change. If the record is missing or corrupt, the gateway rejects recovery
+before releasing or replacing the workload.
 
 ## API
 

@@ -6,21 +6,23 @@ import (
 	"strings"
 	"testing"
 
+	modelcatalog "github.com/cocofhu/grasp/internal/modelconfig/api/catalog"
+
 	credentialapi "github.com/cocofhu/grasp/internal/credential/api"
 	"github.com/cocofhu/grasp/internal/credential/credentialtest"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/lifecycle/lifecycletest"
+	"github.com/cocofhu/grasp/internal/modelconfig"
 	"github.com/cocofhu/grasp/internal/modelconfig/modelconfigtest"
 
-	"github.com/cocofhu/grasp/internal/modelconfig"
 	modelconfigapi "github.com/cocofhu/grasp/internal/modelconfig/api"
-	"github.com/cocofhu/grasp/internal/modelrouting"
+	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
 )
 
 func TestModelConnectionCRUDAndSharedCredential(t *testing.T) {
 	credentialtest.SetKey(t)
 	db := databasetest.TemporarySQLite(t)
-	credentials, service := lifecycletest.NewCredentialService(db, modelconfig.DeleteConnectionsForCredential), modelconfig.NewConnections(db)
+	credentials, service := lifecycletest.NewCredentialService(db, modelconfig.DeleteConnectionsForCredential), modelcatalog.NewConnections(db)
 	key := credentialtest.CreateModelKey(t, credentials, "Model key")
 	if key.Purpose != "model_api" || key.ToolID != "" || key.EnvKey != "" || key.SecretRevision != 1 {
 		t.Fatalf("bad domain credential: %+v", key)
@@ -73,7 +75,7 @@ func TestModelConnectionCRUDAndSharedCredential(t *testing.T) {
 func TestModelConnectionResolveIsExplicitAndFailsClosed(t *testing.T) {
 	credentialtest.SetKey(t)
 	db := databasetest.TemporarySQLite(t)
-	credentials, service := lifecycletest.NewCredentialService(db, modelconfig.DeleteConnectionsForCredential), modelconfig.NewConnections(db)
+	credentials, service := lifecycletest.NewCredentialService(db, modelconfig.DeleteConnectionsForCredential), modelcatalog.NewConnections(db)
 	key := credentialtest.CreateModelKey(t, credentials, "First")
 	_ = credentialtest.CreateModelKey(t, credentials, "Second")
 	connection, err := service.Create(modelconfigtest.CredentialConnection(key.ID))
@@ -131,7 +133,7 @@ func TestModelConnectionResolveIsExplicitAndFailsClosed(t *testing.T) {
 func TestModelConnectionPlatformAndRoleValidation(t *testing.T) {
 	credentialtest.SetKey(t)
 	db := databasetest.TemporarySQLite(t)
-	credentials, service := lifecycletest.NewCredentialService(db, modelconfig.DeleteConnectionsForCredential), modelconfig.NewConnections(db)
+	credentials, service := lifecycletest.NewCredentialService(db, modelconfig.DeleteConnectionsForCredential), modelcatalog.NewConnections(db)
 	platform, err := credentials.Create(credentialapi.CredentialInput{Purpose: "tool_auth", ToolID: "cursor", Name: "Cursor account", Value: "cursor-key"})
 	if err != nil {
 		t.Fatal(err)
@@ -184,7 +186,7 @@ func TestModelConnectionInputValidation(t *testing.T) {
 	credentialtest.SetKey(t)
 	db := databasetest.TemporarySQLite(t)
 	key := credentialtest.CreateModelKey(t, lifecycletest.NewCredentialService(db, modelconfig.DeleteConnectionsForCredential), "Key")
-	service := modelconfig.NewConnections(db)
+	service := modelcatalog.NewConnections(db)
 	cases := []func(*modelrouting.Connection){
 		func(c *modelrouting.Connection) { c.Name = "" }, func(c *modelrouting.Connection) { c.ProviderID = "" },
 		func(c *modelrouting.Connection) { c.Protocol = "unknown" }, func(c *modelrouting.Connection) { c.BaseURL = "https://user:secret@example.com/v1" },
@@ -216,7 +218,7 @@ func TestUnusedBuiltinCredentialDoesNotCreateModelConnection(t *testing.T) {
 	if _, err := service.List(); err != nil {
 		t.Fatal(err)
 	}
-	connections, err := modelconfig.NewConnections(db).List()
+	connections, err := modelcatalog.NewConnections(db).List()
 	if err != nil || len(connections) != 0 {
 		t.Fatalf("empty slots became connections: %+v %v", connections, err)
 	}

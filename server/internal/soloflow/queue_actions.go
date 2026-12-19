@@ -74,11 +74,7 @@ func (q QueueActions) Steer(ctx context.Context, id, user, turnID string) (chats
 	if err := q.RequireOwner(id, user); err != nil {
 		return chatsession.SteerOutcomeUnset, err
 	}
-	return SteerPending(ctx, q.Lookup(id), turnID)
-}
-
-// SteerPending steers a previously authorized turn in the existing queue.
-func SteerPending(ctx context.Context, queue *chatsession.Session[*Turn], turnID string) (chatsession.SteerOutcome, error) {
+	queue := q.Lookup(id)
 	if queue == nil {
 		return chatsession.SteerOutcomeUnset, queuedTurnNotFound()
 	}

@@ -1,16 +1,4 @@
-/**
- * Shared ACP frame unpack helpers.
- * Peels {op:"event", data:{type:"session_update", update:...}} and extracts
- * agent_message_chunk text across string / array / parts content shapes.
- */
-
 import { i18n } from '../shared/i18n'
-
-/** Peel a persisted event frame ({op:"event",data:{…}}) down to the bare event. */
-function unwrapFrame(f: unknown): any {
-  const frame = f as { op?: string; data?: unknown } | null
-  return frame && typeof frame === 'object' && frame.op === 'event' && frame.data ? frame.data : f
-}
 
 export function flattenUpdate(u: any): any {
   if (!u || typeof u !== 'object') return u
@@ -44,40 +32,6 @@ export function contentText(v: unknown): string {
     if (Array.isArray(o.parts)) return o.parts.map(contentText).join('')
   }
   return ''
-}
-
-type AcpMessageDelta = {
-  kind: string
-  text: string
-}
-
-/**
- * Parse one ACP envelope (nested op:event or bare session_update) and return
- * the agent_message_chunk text delta when present. Non-session_update frames
- * and other kinds yield null (caller should ignore, not mis-accumulate).
- */
-export function extractAgentMessageDelta(raw: unknown): AcpMessageDelta | null {
-  let envelope: any = raw
-  if (typeof raw === 'string') {
-    try {
-      envelope = JSON.parse(raw)
-    } catch {
-      return null
-    }
-  }
-  if (!envelope || typeof envelope !== 'object') return null
-
-  // Peel {op:"event",data} then fall back to envelope.data ?? envelope.
-  const peeled = unwrapFrame(envelope)
-  const ev = peeled?.type ? peeled : (peeled?.data ?? peeled ?? envelope?.data ?? envelope)
-  if (!ev || typeof ev !== 'object' || ev.type !== 'session_update' || !ev.update) return null
-
-  const u = flattenUpdate(ev.update)
-  const kind = normalizeKind(u.sessionUpdate || u.session_update || u.type || u.kind || '')
-  if (kind !== 'agent_message_chunk') return null
-  const text = contentText(u.content)
-  if (!text) return null
-  return { kind, text }
 }
 
 /**

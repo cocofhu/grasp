@@ -6,8 +6,9 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/models"
-	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox"
-	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/record"
+	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox/api/storage"
+
+	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/api/record"
 )
 
 // TouchActivity records user access for display. It does not extend the idle

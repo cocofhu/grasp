@@ -9,7 +9,9 @@ type VisibilityInput struct {
 
 // DeleteInput defaults to preserving both descendants and chat history.
 type DeleteInput struct {
-	// An explicit empty list confirms there are no members in that set.
+	// Cascading removal requires the workspace and every descendant ID.
+	// Permanent chat removal requires every affected chat ID, even if
+	// the caller is confirming an empty list.
 	ExpectedSpaceIDs   []string `json:"expectedSpaceIds,omitzero"`
 	ExpectedSessionIDs []string `json:"expectedSessionIds,omitzero"`
 	DeleteChildren     bool     `json:"deleteChildren,omitempty"`

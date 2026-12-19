@@ -43,7 +43,7 @@ def write_config(work, port):
         "server": {"port": port, "deployment_mode": "local-demo", "public_advertise": url},
         "database": {"driver": "sqlite", "path": str(data / "grasp.db")},
         "security": {"secrets_key": secrets.token_urlsafe(32)},
-        "sandbox": {"gateway_url": "http://127.0.0.1:1", "opencode_catalog_url": "http://127.0.0.1:1",
+        "sandbox": {"gateways": [{"id": "local", "url": "http://127.0.0.1:1", "transport": "direct"}], "opencode_catalog_url": "http://127.0.0.1:1",
                     "work_dir": str(data / "sandbox")},
         "ssh_gateway": {"enabled": False},
         "storage": {"blobs_root": str(data / "blobs")},

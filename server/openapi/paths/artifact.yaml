@@ -45,7 +45,7 @@
         description: The artifact's session is still active (artifact_delete_session_active)
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/ArtifactError' }
+            schema: { $ref: '#/components/schemas/Error' }
       '500': { $ref: '#/components/responses/ArtifactRequestFailed' }
       '503': { $ref: '#/components/responses/ArtifactServerHalting' }
 /artifacts/{id}/content:
@@ -111,14 +111,14 @@
         description: Invalid revision (artifact_revision_invalid)
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/ArtifactError' }
+            schema: { $ref: '#/components/schemas/Error' }
       '401': { $ref: '#/components/responses/ArtifactUnauthorized' }
       '403': { $ref: '#/components/responses/ArtifactCrossOrigin' }
       '404':
         description: Current artifact missing (artifact_record_not_found) or archived revision missing (artifact_version_not_found)
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/ArtifactError' }
+            schema: { $ref: '#/components/schemas/Error' }
 /artifacts/{id}/raw:
   parameters:
     - $ref: '#/components/parameters/ArtifactID'
@@ -289,7 +289,7 @@
         description: Session not found
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/ArtifactError' }
+            schema: { $ref: '#/components/schemas/Error' }
       '412':
         description: A request precondition failed
       '416': { $ref: '#/components/responses/ArtifactInvalidRange' }
@@ -299,11 +299,10 @@
         description: Archive could not be prepared (artifact_pack_unavailable)
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/ArtifactError' }
+            schema: { $ref: '#/components/schemas/Error' }
             example:
               code: artifact_pack_unavailable
               message: The artifact archive could not be prepared
-              error: artifact_pack_unavailable
 /embed-api/solo/{sessionId}/artifacts:
   servers:
     - url: /
@@ -336,11 +335,10 @@
           Cache-Control: { $ref: '#/components/headers/ArtifactNoStore' }
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/ArtifactError' }
+            schema: { $ref: '#/components/schemas/Error' }
             example:
               code: embed_session_invalid
               message: The embedded session has expired or is invalid. Reopen the preview
-              error: invalid_session
 /mcp/sessions/{sessionId}/references/{refId}:
   servers:
     - url: /

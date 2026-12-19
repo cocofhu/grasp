@@ -151,8 +151,11 @@ func planRemoval(project store.Project, rows []store.TaskSpace, id string, in ap
 		space.AllowMissing = plan.retry || !t.Ready && len(space.Trees) == 0
 		plan.trees = append(plan.trees, space)
 	}
-	if in.ExpectedSpaceIDs != nil && !sameIDs(in.ExpectedSpaceIDs, plan.ids) {
+	if (in.DeleteChildren || in.ExpectedSpaceIDs != nil) && !sameIDs(in.ExpectedSpaceIDs, plan.ids) {
 		return plan, conflict("workspace selection changed since confirmation")
+	}
+	if in.DeleteSessions && in.ExpectedSessionIDs == nil {
+		return plan, conflict("confirm the conversations selected for deletion")
 	}
 	// Confirmation snapshots may be refreshed independently of the options.
 	in.ExpectedSpaceIDs, in.ExpectedSessionIDs = nil, nil
@@ -172,7 +175,7 @@ func (s *Service) checkRemovalSessions(ctx context.Context, user, projectID stri
 	if err := s.sessions.CheckWorkspaceSessions(ctx, user, projectID, plan.ids); err != nil {
 		return err
 	}
-	if !in.DeleteSessions || in.ExpectedSessionIDs == nil {
+	if !in.DeleteSessions {
 		return nil
 	}
 	sessions, err := s.sessions.PreviewWorkspaceSessions(ctx, user, projectID, plan.ids)

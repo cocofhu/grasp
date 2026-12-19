@@ -5,6 +5,7 @@
   "paths": [
     "internal/artifact",
     "internal/artifact/api",
+    "internal/artifact/api/queries",
     "internal/artifact/internal/app",
     "internal/artifact/internal/store"
   ],

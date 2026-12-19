@@ -13,9 +13,8 @@ import (
 	"github.com/gorilla/websocket"
 )
 
-// A model update and a page of old events are requests independent of the
-// main turn's socket. They must stay bound to the selected conversation.
-func TestScopedChatBindsSignsAndPagesOnlyItsOwnHistory(t *testing.T) {
+// Model reads must stay bound to the selected conversation.
+func TestScopedChatBindsAndSignsOnlyItsOwnSettings(t *testing.T) {
 	const id = "review-2"
 	srv := scopedChatServer(t, id)
 	defer srv.Close()
@@ -28,20 +27,8 @@ func TestScopedChatBindsSignsAndPagesOnlyItsOwnHistory(t *testing.T) {
 	if got, err := GetChatModelSettings(ctx, host, port, testBridgePassword); err != nil || got.Selected != "model-a" {
 		t.Fatalf("get model %v %v", got, err)
 	}
-	if resumed, err := SetChatModelSettings(ctx, host, port, testBridgePassword, "model-b", "high", nil); err != nil || !resumed {
-		t.Fatalf("set model %v", err)
-	}
-	for _, read := range []struct {
-		reader *EventLogReader
-		ctx    context.Context
-	}{
-		{NewEventLogReader(host, port, testBridgePassword).WithChatID(id), t.Context()},
-		{NewEventLogReader(host, port, testBridgePassword), ctx},
-	} {
-		page, err := read.reader.Page(read.ctx, "8", 2)
-		if err != nil || len(page.Events) != 1 || !strings.Contains(string(page.Events[0]), "second") {
-			t.Fatalf("events %v %v", page, err)
-		}
+	if _, err := GetChatModelSettings(t.Context(), host, port, testBridgePassword); err == nil {
+		t.Fatal("unbound model read")
 	}
 	if err := client.ReleaseChat(ctx); err != nil {
 		t.Fatal(err)
@@ -87,13 +74,6 @@ func scopedChatServer(t *testing.T, id string) *httptest.Server {
 		switch r.URL.Path {
 		case "/api/models":
 			_, _ = io.WriteString(w, `{"selected":"model-a","reasoningEffort":"medium"}`)
-		case "/api/model":
-			if !strings.Contains(string(payload), "model-b") {
-				t.Error("missing requested model")
-			}
-			_, _ = io.WriteString(w, `{"selected":"model-b","resumed":true}`)
-		case "/api/events":
-			_, _ = io.WriteString(w, `{"events":[{"type":"prompt_done","opId":"second"}],"hasMore":false}`)
 		default:
 			t.Errorf("unexpected URL %s", r.URL)
 			w.WriteHeader(http.StatusNotFound)
@@ -135,12 +115,12 @@ func TestScopedContextResetAndOpCancellation(t *testing.T) {
 	h, p := wsServer(t, func(conn *websocket.Conn, op string, msg map[string]any) {
 		switch op {
 		case "connect":
-			_ = conn.WriteJSON(map[string]any{"op": "connected", "sessionId": "before"})
+			_ = conn.WriteJSON(connectedFrame(msg, "before"))
 		case "restart_agent":
 			if msg["preserveHistory"] != true {
 				t.Error("reset cleared event log")
 			}
-			_ = conn.WriteJSON(map[string]any{"op": "connected", "sessionId": "after"})
+			_ = conn.WriteJSON(connectedFrame(msg, "after"))
 		case "cancel":
 			_ = conn.WriteJSON(map[string]any{"op": "cancel_ack", "opId": "other", "status": "removed"})
 			_ = conn.WriteJSON(map[string]any{"op": "cancel_ack", "opId": msg["opId"], "status": "removed"})

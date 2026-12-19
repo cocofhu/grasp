@@ -15,7 +15,7 @@ export function useCodexDeviceLogin(options: { onSuccess?: (result: CodexDeviceL
     minIntervalSeconds: 3,
     defaultVerificationUri: CODEX_DEVICE_URL,
     successStatus: 'success',
-    terminalStatuses: ['denied', 'expired', 'not_enabled'],
+    terminalStatuses: ['denied', 'expired'],
     startFailureState: (fail) => fail.code === 'codex_device_not_enabled' ? 'not_enabled' : 'error',
     onSuccess: options.onSuccess,
   })

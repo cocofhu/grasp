@@ -1,0 +1,10 @@
+{
+  "layer": "platform",
+  "context": "Example",
+  "summary": "Text operations available to providers.",
+  "paths": [
+    "internal/platform"
+  ],
+  "tables": [],
+  "deps": []
+}

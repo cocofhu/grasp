@@ -3,7 +3,6 @@ package onboarding_test
 import (
 	"crypto/rand"
 	"encoding/base64"
-
 	"errors"
 	"os"
 	"path/filepath"
@@ -11,20 +10,20 @@ import (
 	"testing"
 	"unicode"
 
-	"github.com/cocofhu/grasp/internal/agentcatalog"
 	"github.com/cocofhu/grasp/internal/agentcatalog/agentcatalogtest"
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
-	"github.com/cocofhu/grasp/internal/lang"
-
+	"github.com/cocofhu/grasp/internal/agentcatalog/api/profile"
+	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/credential"
 	credentialapi "github.com/cocofhu/grasp/internal/credential/api"
 	"github.com/cocofhu/grasp/internal/crypto"
 	"github.com/cocofhu/grasp/internal/databasetest"
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/lifecycle"
 	"github.com/cocofhu/grasp/internal/modelconfig"
+	modelcatalog "github.com/cocofhu/grasp/internal/modelconfig/api/catalog"
+	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
 	"github.com/cocofhu/grasp/internal/modelconfig/modelconfigtest"
-	"github.com/cocofhu/grasp/internal/modelrouting"
-
 	"github.com/cocofhu/grasp/internal/onboarding"
 	onboardingapi "github.com/cocofhu/grasp/internal/onboarding/api"
 )
@@ -124,7 +123,7 @@ func TestOnboardingBootstrapRejectsMissingRole(t *testing.T) {
 
 func TestOnboardingBootstrapKeepsExistingAndFillsMissing(t *testing.T) {
 	svc := newOnboardingHarness(t)
-	kept := agentapi.Agent{Name: "需求澄清", AcpBackend: modelrouting.BackendCursor, Env: map[string]string{"MARKER": "keep"}}
+	kept := agentapi.Agent{Name: "需求澄清", AcpBackend: clicatalog.BackendCursor, Env: map[string]string{"MARKER": "keep"}}
 	if err := svc.Skills.Save(kept); err != nil {
 		t.Fatalf("seed: %v", err)
 	}
@@ -176,7 +175,7 @@ func TestOnboardingBootstrapRejectsInvalidTeam(t *testing.T) {
 			{TemplateID: "deliver", Name: "交付"},
 		},
 	})
-	if !errors.Is(err, agentcatalog.ErrInvalidAgentName) {
+	if !errors.Is(err, profile.ErrInvalidAgentName) {
 		t.Fatalf("want ErrInvalidAgentName, got %v", err)
 	}
 	if n := len(svc.Skills.List()); n != 0 {
@@ -223,11 +222,11 @@ func newOnboardingHarness(t *testing.T) *onboardingFixture {
 	if err := db.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}
-	skills.SetModelBindingResolver(func(backend string, binding *modelrouting.Binding) error {
-		_, err := modelconfig.NewConnections(db).Resolve(backend, *binding)
+	skills.SetModelBindingResolver(func(backend string, binding *modelrouting.AgentBinding) error {
+		_, err := modelcatalog.NewConnections(db).ResolveConfiguration(backend, *binding)
 		return err
 	})
-	models := onboarding.NewModelSelection(modelconfig.NewConfigurations(db), modelconfig.NewConnections(db).Resolve)
+	models := onboarding.NewModelSelection(modelcatalog.NewConfigurations(db), modelcatalog.NewConnections(db).ResolveConfiguration)
 	svc := onboarding.New(skills, agentcatalogtest.NewShared(t.TempDir()), models)
 	return &onboardingFixture{Service: svc, Credentials: creds}
 }
@@ -281,7 +280,7 @@ func TestOnboardingBootstrapCreatesAgentsInWizardLanguage(t *testing.T) {
 	if _, err := svc.Bootstrap(onboardingapi.OnboardingBootstrapRequest{ModelConfigurationID: "model-onboarding", Language: "en"}); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range append(append([]string(nil), agentcatalog.CanonicalOnboardingNames(lang.EN)...), onboarding.OnboardingSoloAgentName) {
+	for _, name := range append(append([]string(nil), svc.Skills.Builtins().CanonicalOnboardingNames(lang.EN)...), onboarding.OnboardingSoloAgentName) {
 		agent, ok := svc.Skills.Get(name)
 		if !ok {
 			t.Fatalf("missing Agent %s", name)

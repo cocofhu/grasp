@@ -707,7 +707,8 @@ describe('ModelConfigurationManager', () => {
 
   it.each(['api-error', 'network-error', 'malformed'])('keeps saved and manual models usable when discovery returns %s and supports refresh', async (failure) => {
     if (failure === 'network-error') mocks.connectionModels.mockRejectedValueOnce(new Error('Provider unavailable'))
-    else mocks.connectionModels.mockResolvedValueOnce(failure === 'api-error' ? { models: [], error: 'Provider unavailable' } : { models: null })
+    else if (failure === 'api-error') mocks.connectionModels.mockRejectedValueOnce(Object.assign(new Error('Provider unavailable'), { status: 502, code: 'model_discovery_failed' }))
+    else mocks.connectionModels.mockResolvedValueOnce({ models: null })
     mocks.configurations.mockResolvedValue({ items: [configuration] })
     const wrapper = setup()
     await flushPromises()

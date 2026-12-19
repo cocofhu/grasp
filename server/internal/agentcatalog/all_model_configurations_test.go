@@ -5,19 +5,19 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/agentcatalog/agentcatalogtest"
+	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+	"github.com/cocofhu/grasp/internal/agentcatalog/api/profile"
+	"github.com/cocofhu/grasp/internal/clicatalog"
 	credentialapi "github.com/cocofhu/grasp/internal/credential/api"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/lifecycle/lifecycletest"
-	"github.com/cocofhu/grasp/internal/visitmodel"
-
-	"github.com/cocofhu/grasp/internal/agentcatalog"
-	"github.com/cocofhu/grasp/internal/agentcatalog/agentcatalogtest"
-	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
-
 	"github.com/cocofhu/grasp/internal/modelconfig"
 	modelconfigapi "github.com/cocofhu/grasp/internal/modelconfig/api"
-	"github.com/cocofhu/grasp/internal/modelrouting"
+	modelcatalog "github.com/cocofhu/grasp/internal/modelconfig/api/catalog"
+	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
 	"github.com/cocofhu/grasp/internal/runtime"
+	"github.com/cocofhu/grasp/internal/visitmodel"
 )
 
 func TestAllModelConfigurationsPersistAndFollowSharedInheritance(t *testing.T) {
@@ -26,7 +26,7 @@ func TestAllModelConfigurationsPersistAndFollowSharedInheritance(t *testing.T) {
 	sharedRoot, agentRoot := t.TempDir(), t.TempDir()
 	shared, agents := agentcatalogtest.NewShared(sharedRoot), agentcatalogtest.New(agentRoot)
 	wireDefaultBindingServices(t, shared, agents, connections, configurations)
-	ref := &modelrouting.Binding{Kind: "configuration", ConfigurationID: primary.ID, AllConfigurations: true}
+	ref := &modelrouting.AgentBinding{Kind: "configuration", ConfigurationID: primary.ID, AllConfigurations: true}
 	if err := shared.Save(agentapi.SharedAgentConfig{ModelBinding: ref}); err != nil {
 		t.Fatal(err)
 	}
@@ -35,7 +35,7 @@ func TestAllModelConfigurationsPersistAndFollowSharedInheritance(t *testing.T) {
 		if inherited {
 			name = "inherited-all"
 		}
-		if err := agents.Save(agentapi.Agent{Name: name, AcpBackend: modelrouting.Backend(primary.Backend), InheritModel: inherited, ModelBinding: ref}); err != nil {
+		if err := agents.Save(agentapi.Agent{Name: name, AcpBackend: clicatalog.Backend(primary.Backend), InheritModel: inherited, ModelBinding: ref}); err != nil {
 			t.Fatal(err)
 		}
 		archive, err := agents.ExportZIP(name)
@@ -84,7 +84,7 @@ func TestAllModelConfigurationsPersistAndFollowSharedInheritance(t *testing.T) {
 func TestAllModelConfigurationsResolveLiveRoutesWithoutDefaultFallback(t *testing.T) {
 	db := databasetest.TemporarySQLite(t)
 	connections, configurations, _, _, primary := lifecycletest.ModelConfigurationFixture(t, db)
-	agent := agentapi.Agent{Name: "all", AcpBackend: modelrouting.Backend(primary.Backend), ModelBinding: &modelrouting.Binding{Kind: "configuration", ConfigurationID: primary.ID, AllConfigurations: true}}
+	agent := agentapi.Agent{Name: "all", AcpBackend: clicatalog.Backend(primary.Backend), ModelBinding: &modelrouting.AgentBinding{Kind: "configuration", ConfigurationID: primary.ID, AllConfigurations: true}}
 	// The Agent exists before the second group and its own credentials are added.
 	credentials := lifecycletest.NewCredentialService(db, modelconfig.DeleteConnectionsForCredential)
 	key, err := credentials.Create(credentialapi.CredentialInput{Purpose: "tool_auth", ToolID: "cursor", Name: "Later Cursor", Value: "later-cursor-key"})
@@ -95,8 +95,8 @@ func TestAllModelConfigurationsResolveLiveRoutesWithoutDefaultFallback(t *testin
 	if err != nil {
 		t.Fatal(err)
 	}
-	resolve := func(backend string, binding *modelrouting.Binding) (modelrouting.Resolved, error) {
-		return connections.Resolve(backend, *binding)
+	resolve := func(backend string, binding *modelrouting.AgentBinding) (modelrouting.Resolved, error) {
+		return connections.ResolveConfiguration(backend, *binding)
 	}
 	selected, err := visitmodel.SelectConfiguration(db, agent, later.ID)
 	if err != nil || selected.AcpBackend != "cursor" || selected.ModelBinding.AllConfigurations {
@@ -112,7 +112,7 @@ func TestAllModelConfigurationsResolveLiveRoutesWithoutDefaultFallback(t *testin
 	if agent.ModelBinding.ConfigurationID != primary.ID || !agent.ModelBinding.AllConfigurations || string(agent.AcpBackend) != string(primary.Backend) {
 		t.Fatal("execution changed the Agent's default binding")
 	}
-	selection := modelconfig.NewSelection(db)
+	selection := modelcatalog.NewSelection(db)
 	cfg, model, _, backend, err := selection.Accept(agent.ModelBinding, later.ID, "composer-fast", "")
 	if err != nil || cfg != later.ID || model != "composer-fast" || backend != later.Backend {
 		t.Fatalf("launch failed for later group: %s %s %s %v", cfg, model, backend, err)
@@ -156,7 +156,7 @@ func TestAllModelConfigurationsResolveLiveRoutesWithoutDefaultFallback(t *testin
 	if _, err := visitmodel.SelectConfiguration(db, agent, ""); err == nil {
 		t.Fatal("missing default silently switched to another configured group")
 	}
-	if err := agents.Save(agent); !errors.Is(err, agentcatalog.ErrInvalidAgent) {
+	if err := agents.Save(agent); !errors.Is(err, profile.ErrInvalidAgent) {
 		t.Fatalf("saving a dynamic binding with a missing default succeeded: %v", err)
 	}
 }

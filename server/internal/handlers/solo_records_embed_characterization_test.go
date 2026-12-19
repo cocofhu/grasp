@@ -11,6 +11,8 @@ import (
 	"github.com/cocofhu/grasp/internal/blob"
 	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
+
 	shareapi "github.com/cocofhu/grasp/internal/share/api"
 )
 
@@ -27,7 +29,7 @@ func TestM4SoloRecordEmbedReads(t *testing.T) {
 	project := "record-embed-project"
 	now := time.Date(2025, time.January, 2, 10, 0, 0, 0, time.UTC)
 	sb := &models.Sandbox{
-		Name: "record-embed-box", ProjectID: &project, ProjectOwner: "admin",
+		Name: sandboxtest.LocalID("record-embed-box"), ProjectID: &project, ProjectOwner: "admin",
 		Status: models.SandboxStatusRunning, CreatedAt: now, UpdatedAt: now,
 	}
 	seedM4HTTPRows(t, hn, sb)
@@ -75,14 +77,14 @@ func TestM4SoloRecordEmbedReads(t *testing.T) {
 	headers := bearerHeader(token)
 	embed.record("session_owner", hn.doEmbed(http.MethodGet, path, nil, headers), http.StatusOK)
 	embed.record("session_wrong_session", hn.doEmbed(http.MethodGet, "/embed-api/solo/another", nil, headers), http.StatusUnauthorized)
-	full := embed.record("messages_full", hn.doEmbed(http.MethodGet, path+"/messages", nil, headers), http.StatusOK)
-	normalizeSoloEmbedAttachment(t, full, ref.String())
-	page := embed.record("messages_page", hn.doEmbed(http.MethodGet, path+"/messages?limit=2", nil, headers), http.StatusOK)
-	pageFields, ok := page.(map[string]any)
-	if !ok {
-		t.Fatalf("embedded message page = %#v", page)
+	for name, suffix := range map[string]string{"messages_default": "/messages", "messages_page": "/messages?limit=2"} {
+		page := embed.record(name, hn.doEmbed(http.MethodGet, path+suffix, nil, headers), http.StatusOK)
+		fields, ok := page.(map[string]any)
+		if !ok {
+			t.Fatalf("embedded message page = %#v", page)
+		}
+		normalizeSoloEmbedAttachment(t, fields["messages"], ref.String())
 	}
-	normalizeSoloEmbedAttachment(t, pageFields["messages"], ref.String())
 	embed.record("messages_invalid_limit", hn.doEmbed(http.MethodGet, path+"/messages?limit=x", nil, headers), http.StatusBadRequest)
 	const msgPath = "/messages/saved-reply/blobs/"
 	blobPath := path + msgPath + strings.TrimPrefix(ref.String(), "blob:")

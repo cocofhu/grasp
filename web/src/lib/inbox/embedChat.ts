@@ -1,4 +1,4 @@
-import { apiErrorText, readErrorBody, responseError } from '@/lib/api/apiErrors'
+import { responseError } from '@/lib/api/apiErrors'
 import type { components } from '@/lib/api/generated/openapi'
 import { acceptLanguage } from '@/lib/shared/i18n'
 import type { AppPreviewPickPayload } from '@/lib/shared/previewPickUrl'
@@ -192,14 +192,7 @@ export function previewSessionRequest(base: string, token: string, onExpired?: (
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', ...acceptLanguage() },
     })
     if (res.status === 401) onExpired?.()
-    if (!res.ok) {
-      const body = await readErrorBody(res)
-      throw Object.assign(new Error(apiErrorText({ ...body, code: body?.code ?? body?.error }, String(res.status))), {
-        status: res.status,
-        code: body?.code,
-        params: body?.params,
-      })
-    }
+    if (!res.ok) throw await responseError(res, String(res.status))
     return decode(res)
   }
 }

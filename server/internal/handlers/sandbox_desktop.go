@@ -4,8 +4,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/cocofhu/grasp/internal/agentcatalog"
-
+	"github.com/cocofhu/grasp/internal/agentcatalog/api/profile"
 	"github.com/cocofhu/grasp/internal/apperr"
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 
@@ -15,7 +14,7 @@ import (
 // ListMCPPresets handles GET /api/mcp-presets: the built-in MCP templates the
 // MCP tab offers as quick-add entries.
 func (h *Handlers) ListMCPPresets(c *gin.Context) {
-	c.JSON(http.StatusOK, gin.H{"presets": agentcatalog.MCPPresets()})
+	c.JSON(http.StatusOK, gin.H{"presets": profile.MCPPresets()})
 }
 
 func (h *Handlers) canWriteSandboxClipboard(row *sandboxapi.ConnectionRecord, username string) bool {

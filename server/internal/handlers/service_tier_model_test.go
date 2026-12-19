@@ -9,8 +9,8 @@ import (
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
 	solosession "github.com/cocofhu/grasp/internal/soloflow/session"
 
+	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
 	"github.com/cocofhu/grasp/internal/modelconfig/modelconfigtest"
-	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/repositories"
 )
@@ -22,10 +22,10 @@ func TestSoloTierOnlyEndpointPreservesModelAndReasoning(t *testing.T) {
 	if err := hn.db.Create(&configuration).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := hn.h.Agents.Save(agentapi.Agent{Name: "Solo", AcpBackend: "codex", ModelBinding: &modelrouting.Binding{Kind: "configuration", ConfigurationID: configuration.ID}}); err != nil {
+	if err := hn.h.Agents.Save(agentapi.Agent{Name: "Solo", AcpBackend: "codex", ModelBinding: &modelrouting.AgentBinding{Kind: "configuration", ConfigurationID: configuration.ID}}); err != nil {
 		t.Fatal(err)
 	}
-	row := models.SoloSession{ID: "solo-fast", UserID: "admin", AgentName: "Solo", Status: models.SoloStatusRunning, CurrentConfigurationID: configuration.ID, CurrentModelSet: true, CurrentReasoningEffort: "high"}
+	row := models.SoloSession{ID: "solo-fast", UserID: "admin", AgentName: "Solo", Status: models.SoloStatusRunning, CurrentConfigurationID: configuration.ID, CurrentReasoningEffort: "high"}
 	if err := hn.db.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}

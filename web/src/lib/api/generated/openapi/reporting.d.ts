@@ -233,7 +233,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             401: components["responses"]["ArtifactUnauthorized"];
@@ -243,7 +243,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             500: components["responses"]["WorkspaceDetailsUnavailable"];
@@ -282,11 +282,10 @@ export interface operations {
                     /**
                      * @example {
                      *       "code": "utc_offset_invalid",
-                     *       "message": "invalid utcOffsetMinutes",
-                     *       "error": "invalid utcOffsetMinutes"
+                     *       "message": "invalid utcOffsetMinutes"
                      *     }
                      */
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             401: components["responses"]["ArtifactUnauthorized"];
@@ -297,7 +296,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
         };

@@ -14,7 +14,7 @@ type Removal struct{ rows *store.Store }
 func NewRemoval(db *gorm.DB) *Removal { return &Removal{rows: store.New(db)} }
 
 func (r *Removal) RequiresConnectionCleanup(ctx context.Context, credentialID string) (bool, error) {
-	row, err := r.rows.GetFor(ctx, credentialID)
+	row, err := r.rows.Get(ctx, credentialID)
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return false, ErrCredentialNotFound
 	}

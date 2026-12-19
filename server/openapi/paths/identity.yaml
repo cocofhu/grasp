@@ -20,7 +20,7 @@
         headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
       '503': {$ref: '#/components/responses/IdentityAuthUnavailable'}
   post:
     operationId: completeIdentitySetup
@@ -43,26 +43,26 @@
         headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
       '401':
         description: The setup code is invalid or expired (invalid_setup_code).
         headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
       '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
       '404':
         description: Installation state was not found (account_not_found).
         headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
       '409':
         description: Setup is already complete (setup_complete).
         headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
       '413': {$ref: '#/components/responses/IdentityAuthBodyTooLarge'}
       '429': {$ref: '#/components/responses/IdentityAuthRateLimited'}
       '503': {$ref: '#/components/responses/IdentityAuthWriteUnavailable'}
@@ -91,7 +91,7 @@
         headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
       '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
       '413': {$ref: '#/components/responses/IdentityAuthBodyTooLarge'}
       '429': {$ref: '#/components/responses/IdentityAuthRateLimited'}
@@ -167,7 +167,7 @@
         headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
       '401': {$ref: '#/components/responses/IdentitySessionUnauthorized'}
       '403':
         description: The browser origin check failed or the actor is no longer authorized (cross_origin_session_request
@@ -175,7 +175,7 @@
         headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
       '404': {$ref: '#/components/responses/IdentityAccountNotFound'}
       '413': {$ref: '#/components/responses/IdentityAuthBodyTooLarge'}
       '429': {$ref: '#/components/responses/IdentityAuthRateLimited'}
@@ -227,7 +227,7 @@
         headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
       '401': {$ref: '#/components/responses/IdentitySessionUnauthorized'}
       '403': {$ref: '#/components/responses/IdentityAdminForbidden'}
       '404': {$ref: '#/components/responses/IdentityAccountNotFound'}
@@ -236,7 +236,7 @@
         headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
       '413': {$ref: '#/components/responses/IdentityAuthBodyTooLarge'}
       '503': {$ref: '#/components/responses/IdentityAuthWriteUnavailable'}
 /admin/accounts/{username}:
@@ -280,7 +280,7 @@
         headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
       '413': {$ref: '#/components/responses/IdentityAuthBodyTooLarge'}
       '503': {$ref: '#/components/responses/IdentityAuthWriteUnavailable'}
 /admin/accounts/{username}/password:
@@ -312,7 +312,7 @@
         headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
       '401': {$ref: '#/components/responses/IdentitySessionUnauthorized'}
       '403':
         description: The actor is not allowed to reset this password, including self-reset, or the origin check failed
@@ -320,7 +320,7 @@
         headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
       '404': {$ref: '#/components/responses/IdentityAccountNotFound'}
       '413': {$ref: '#/components/responses/IdentityAuthBodyTooLarge'}
       '503': {$ref: '#/components/responses/IdentityAuthWriteUnavailable'}
@@ -367,14 +367,14 @@
           (ssh_key_type_unsupported), RSA key too short (ssh_key_rsa_too_short), or account limit reached (ssh_key_limit).
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
       '401': {$ref: '#/components/responses/IdentitySessionUnauthorized'}
       '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
       '409':
         description: The public key is already registered (ssh_key_exists).
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
       '500': {$ref: '#/components/responses/ArtifactRequestFailed'}
       '503': {$ref: '#/components/responses/IdentitySSHKeysWriteUnavailable'}
 /me/ssh-keys/{id}:
@@ -406,13 +406,13 @@
         description: The identifier is not a valid unsigned 32-bit integer (ssh_key_id_invalid).
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
       '401': {$ref: '#/components/responses/IdentitySessionUnauthorized'}
       '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
       '404':
         description: The public key does not belong to the current account or is missing (ssh_key_not_found).
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
       '500': {$ref: '#/components/responses/ArtifactRequestFailed'}
       '503': {$ref: '#/components/responses/IdentitySSHKeysWriteUnavailable'}

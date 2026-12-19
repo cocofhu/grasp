@@ -51,7 +51,6 @@ set +a
 # Defaults so a bare clone can start without editing .env.
 : "${GRASP_PORT:=8080}"
 : "${GRASP_GATEWAY_PORT:=8899}"
-: "${GRASP_SANDBOX_GATEWAY_URL:=http://127.0.0.1:${GRASP_GATEWAY_PORT}}"
 : "${GRASP_DEPLOYMENT_MODE:=local-demo}"
 : "${GRASP_IMAGE:=ghcr.io/cocofhu/grasp:5.2.0}"
 : "${SANDBOX_GATEWAY_IMAGE:=ghcr.io/cocofhu/sandbox-gateway:5.2.0}"
@@ -74,12 +73,9 @@ if [[ -z "${GRASP_DOCTOR_TOKEN:-}" ]]; then
   GRASP_DOCTOR_TOKEN="$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')"
 fi
 
-export GRASP_PORT GRASP_GATEWAY_PORT GRASP_SANDBOX_GATEWAY_URL
+export GRASP_PORT GRASP_GATEWAY_PORT
 export GRASP_DEPLOYMENT_MODE GRASP_IMAGE SANDBOX_GATEWAY_IMAGE
 export SANDBOX_IMAGE SANDBOX_GATEWAY_API_KEY GRASP_DOCTOR_TOKEN GRASP_SECRETS_KEY
-# Grasp client uses the dedicated env name; keep it in sync with the gateway.
-export GRASP_SANDBOX_GATEWAY_API_KEY="${GRASP_SANDBOX_GATEWAY_API_KEY:-$SANDBOX_GATEWAY_API_KEY}"
-export SBGW_API_KEYS="${SBGW_API_KEYS:-$SANDBOX_GATEWAY_API_KEY}"
 
 # Optional stamp for the source stack (`go run` + Dockerfile.dev ldflags).
 # Unset / failed rev-parse → empty; overview badge stays hidden (allowed).
@@ -122,7 +118,6 @@ print_release_endpoints() {
   echo "—— health  http://localhost:${GRASP_PORT}/api/health"
   echo "—— gateway http://127.0.0.1:${GRASP_GATEWAY_PORT}/healthz"
   echo "—— first installation: ./start.sh setup-code"
-  echo "—— gateway token  ${SANDBOX_GATEWAY_API_KEY}"
   echo "—— images  ${GRASP_IMAGE}"
   echo "           ${SANDBOX_GATEWAY_IMAGE}"
   echo "—— sandbox ${SANDBOX_IMAGE} (gateway default)"
@@ -247,7 +242,6 @@ up_dev() {
     echo "created server/config.yaml from config.example.yaml"
   fi
   mkdir -p .devdata/db .devdata/sandbox-home
-  export GRASP_SANDBOX_GATEWAY_URL="http://127.0.0.1:${GRASP_GATEWAY_PORT}"
   build_dev_runtime
   ensure_dev_sandbox_image
   if [[ "$detach" == "1" ]]; then

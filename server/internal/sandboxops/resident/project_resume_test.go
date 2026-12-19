@@ -16,7 +16,6 @@ import (
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
 	"github.com/cocofhu/grasp/internal/models"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
-	"github.com/cocofhu/grasp/internal/solo"
 )
 
 // A reconnect receives a snapshot even if the model finished while the
@@ -41,13 +40,11 @@ func recoverySocket(t *testing.T) int {
 			return
 		}
 		defer func() { _ = conn.Close() }()
-		events := []map[string]string{
-			{"type": "prompt_begin", "opId": "g-other"},
-			{"type": "prompt_done", "opId": "g-other", "stopReason": "end_turn"},
-			{"type": "prompt_begin", "opId": "g-known"},
-			{"type": "prompt_done", "opId": "g-known", "stopReason": "end_turn"},
+		var events []map[string]any
+		for _, id := range []string{"g-other", "g-known"} {
+			events = append(events, map[string]any{"op": "event", "opId": id, "data": map[string]string{"type": "prompt_begin"}}, map[string]any{"op": "event", "opId": id, "data": map[string]string{"type": "prompt_done", "stopReason": "end_turn"}})
 		}
-		if err = conn.WriteJSON(map[string]any{"op": "connected", "chatId": "a", "sessionId": "native", "eventLog": events}); err != nil {
+		if err = conn.WriteJSON(map[string]any{"op": "connected", "chatId": "a", "sessionId": "native", "resumed": true, "eventLog": events}); err != nil {
 			t.Error(err)
 			return
 		}
@@ -72,7 +69,7 @@ func TestProjectObserverFindsOnlyTheOriginalTurn(t *testing.T) {
 	execution := &models.ChatExecution{AgentName: row.AgentName, ModelID: "chosen"}
 	var events strings.Builder
 	observe := func(turn string) error {
-		_, _, err := f.sbx.ResumeTurn(ctx, solo.BindingFor(&row), agent, turn, execution, func(raw json.RawMessage) { events.Write(raw) })
+		_, _, err := f.sbx.ResumeTurn(ctx, fixtureBinding(&row), agent, turn, execution, func(raw json.RawMessage) { events.Write(raw) })
 		return err
 	}
 	if err := observe(""); err == nil {
@@ -101,7 +98,7 @@ func TestProjectObserverCannotReviveClosedOrStaleChat(t *testing.T) {
 	row := f.row(t)
 	ctx := t.Context()
 	agent := agentapi.Agent{Name: row.AgentName}
-	old := solo.BindingFor(&row)
+	old := fixtureBinding(&row)
 	if err := f.db.Model(&row).Update("tool_token", "replacement").Error; err != nil {
 		t.Fatal(err)
 	}
@@ -112,7 +109,7 @@ func TestProjectObserverCannotReviveClosedOrStaleChat(t *testing.T) {
 	if err := f.db.Model(&fresh).Update("status", models.SoloStatusClosed).Error; err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := f.sbx.ResumeTurn(ctx, solo.BindingFor(&fresh), agent, "known", nil, nil); err == nil {
+	if _, _, err := f.sbx.ResumeTurn(ctx, fixtureBinding(&fresh), agent, "known", nil, nil); err == nil {
 		t.Fatal("admitted closed chat")
 	}
 	if f.sbx.SessionClient(row.ID) != nil {

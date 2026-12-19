@@ -15,6 +15,7 @@ import type { SandboxView } from '@/lib/api/api'
 const apiMocks = vi.hoisted(() => ({
   listSandboxes: vi.fn(),
   getSandbox: vi.fn(),
+  cleanupSandboxes: vi.fn(),
 }))
 
 vi.mock('@/lib/api/api', async () => {
@@ -25,13 +26,13 @@ vi.mock('@/lib/api/api', async () => {
       ...actual.api,
       listSandboxes: apiMocks.listSandboxes,
       getSandbox: apiMocks.getSandbox,
+      cleanupSandboxes: apiMocks.cleanupSandboxes,
     },
   }
 })
 
-vi.mock('@/lib/composables/useToast', () => ({
-  useToast: () => ({ success: vi.fn(), error: vi.fn() }),
-}))
+const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }))
+vi.mock('@/lib/composables/useToast', () => ({ useToast: () => toast }))
 
 vi.mock('@/lib/shared/copyToClipboard', () => ({
   copyToClipboard: vi.fn(async () => true),
@@ -119,6 +120,36 @@ beforeEach(() => {
   })
   apiMocks.listSandboxes.mockResolvedValue([LIST_ROW])
   apiMocks.getSandbox.mockResolvedValue(DETAIL)
+})
+
+describe('SandboxListView cleanup', () => {
+  async function confirmCleanup() {
+    const { wrapper } = mountList()
+    await flushPromises()
+    await wrapper.findAll('button').find(b => b.text() === '清理空闲')!.trigger('click')
+    await wrapper.findAll('button').find(b => b.text() === '确认清理')!.trigger('click')
+    await flushPromises()
+    return wrapper
+  }
+
+  it.each([0, 1])('reports all cleanup counts when %i sandboxes fail to stop', async (failed) => {
+    apiMocks.cleanupSandboxes.mockResolvedValueOnce({ stopped: 2, skipped: 3, failed })
+    const wrapper = await confirmCleanup()
+    expect(failed ? toast.error : toast.success).toHaveBeenCalledWith(`已停止 2 个沙箱，跳过 3 个，失败 ${failed} 个。`)
+    expect(failed ? toast.success : toast.error).not.toHaveBeenCalled()
+    expect(apiMocks.listSandboxes).toHaveBeenCalledTimes(2)
+    expect(wrapper.find('[data-testid="sandbox-detail-modal"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('shows a failed cleanup request in the open dialog without reporting success', async () => {
+    apiMocks.cleanupSandboxes.mockRejectedValueOnce(Object.assign(new Error('沙箱服务暂不可用。'), { code: 'sandbox_service_unavailable', status: 503 }))
+    const wrapper = await confirmCleanup()
+    expect(wrapper.get('[data-testid="sandbox-detail-modal"] [role="alert"]').text()).toBe('沙箱服务暂不可用。')
+    expect(toast.success).not.toHaveBeenCalled()
+    expect(apiMocks.listSandboxes).toHaveBeenCalledOnce()
+    wrapper.unmount()
+  })
 })
 
 describe('SandboxListView detail endpoints (g3)', () => {

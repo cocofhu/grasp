@@ -54,7 +54,7 @@ export interface paths {
         put?: never;
         /**
          * Save and release idle sandboxes
-         * @description Reports how many running records were stopped and how many were skipped. The compatibility field `destroyed` counts successful stops.
+         * @description Reports successful stops, busy or protected sandboxes skipped, and failed stop attempts separately. An inventory failure aborts the request.
          */
         post: operations["cleanupSandboxes"];
         delete?: never;
@@ -315,7 +315,15 @@ export interface operations {
             };
             401: components["responses"]["IdentitySessionUnauthorized"];
             403: components["responses"]["ArtifactCrossOrigin"];
-            503: components["responses"]["ArtifactServerHalting"];
+            /** @description Sandbox inventory is unavailable or the server is shutting down. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
         };
     };
     getSandbox: {
@@ -372,7 +380,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             401: components["responses"]["IdentitySessionUnauthorized"];
@@ -383,7 +391,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             503: components["responses"]["ArtifactServerHalting"];
@@ -401,7 +409,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Live or archived output, a missing log, or a coded read failure. */
+            /** @description Live or archived output, or found=false when there is no log source. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -413,6 +421,7 @@ export interface operations {
             400: components["responses"]["SandboxReadFailure"];
             401: components["responses"]["SandboxReadFailure"];
             403: components["responses"]["SandboxReadFailure"];
+            502: components["responses"]["SandboxReadFailure"];
         };
     };
     connectSandboxTerminal: {

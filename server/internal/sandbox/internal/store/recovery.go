@@ -6,7 +6,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/models"
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
-	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/record"
+	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/api/record"
 )
 
 func (s *Records) SaveRecoveryPoints(id uint, points []models.SandboxRecoveryPoint) error {

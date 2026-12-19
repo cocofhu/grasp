@@ -317,6 +317,9 @@ func TestCodexLoginManagerInvalidStoredLogin(t *testing.T) {
 	if info := fx.m.Status(fx.id); info == nil || info.Status != credentialapi.CodexLoginNeedsRelogin {
 		t.Fatal("malformed login should require re-login")
 	}
+	if out, version, err := fx.m.EnsureFresh(context.Background(), fx.id); out != "" || version != "" || !errors.Is(err, runtime.ErrCodexLoginRejected) {
+		t.Fatal("malformed login reached the sandbox")
+	}
 	fx.m.Tick(context.Background())
 	if _, _, err := fx.m.ForceRefresh(context.Background(), fx.id, ""); !errors.Is(err, runtime.ErrCodexLoginRejected) {
 		t.Fatalf("expected rejection for malformed login, got %v", err)

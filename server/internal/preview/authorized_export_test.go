@@ -22,7 +22,7 @@ func TestArtifactSourceRequiresAnActiveBindingAndReportsExportFailureInThatChat(
 	manager := sandbox.NewManager(gateway.Client(), sandbox.ManagerOptions{InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace"})
 	svc := previewtest.New(db, manager, preview.Options{})
 	project := "project"
-	sb := models.Sandbox{ProjectID: &project, ProjectOwner: "owner", Name: "resident", Status: "running"}
+	sb := models.Sandbox{ProjectID: &project, ProjectOwner: "owner", Name: sandboxtest.LocalID("resident"), Status: "running"}
 	if err := db.Create(&sb).Error; err != nil {
 		t.Fatal(err)
 	}

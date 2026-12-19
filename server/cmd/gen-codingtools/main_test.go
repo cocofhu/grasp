@@ -70,7 +70,7 @@ func TestSelectedToolsChangeAdvertisingAndPreserveSecretFiltering(t *testing.T) 
 	if !slices.Equal(selectedWeb.SecretEnvKeys, fullWeb.SecretEnvKeys) {
 		t.Fatalf("tool selection changed secret filtering: %v", selectedWeb.SecretEnvKeys)
 	}
-	if !strings.Contains(string(selected[0].data), "ToolID: BackendCodex") || strings.Contains(string(selected[0].data), "ToolID: BackendTrae") {
+	if !strings.Contains(string(selected[0].data), "ToolID: clicatalog.BackendCodex") || strings.Contains(string(selected[0].data), "ToolID: clicatalog.BackendTrae") {
 		t.Fatalf("capabilities do not match selection:\n%s", selected[0].data)
 	}
 	if _, err := selectTools(tools, []string{"missing"}); err == nil {

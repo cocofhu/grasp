@@ -6,7 +6,8 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/tokenledger"
+	ledgerqueries "github.com/cocofhu/grasp/internal/tokenledger/api/queries"
+
 	ledgerapi "github.com/cocofhu/grasp/internal/tokenledger/api"
 )
 
@@ -36,7 +37,7 @@ func ledgerByModel(ev ledgerapi.Event) models.TokenUsageByModel {
 
 // loadLedgerTokenUsageRows maps ledger rows onto the global aggregation shape.
 func (s *Service) loadLedgerTokenUsageRows(ctx context.Context, f ledgerRowFilter) ([]globalTokenUsageRow, error) {
-	reader := tokenledger.ReaderFor(s.db)
+	reader := ledgerqueries.ReaderFor(s.db)
 	filter := ledgerapi.EventFilter{Since: f.since, Sources: []ledgerapi.Source{ledgerapi.SourceSolo}}
 	out := make([]globalTokenUsageRow, 0, 256)
 	var cursor ledgerapi.EventCursor

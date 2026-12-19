@@ -16,7 +16,6 @@ const (
 	optionString       OptionType = "string"
 	optionEnum         OptionType = "enum"
 	optionPath         OptionType = "path"
-	optionImage        OptionType = "image"
 	optionBoolean      OptionType = "boolean"
 	optionDuration     OptionType = "duration"
 )

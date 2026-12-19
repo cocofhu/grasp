@@ -9,6 +9,7 @@ Shared platform services.
 Workspace owns the singleton profile and the `settings` table. It resolves the effective scheduling settings, brand overrides and the unknown-model display name. Workspace also owns the merge and masking rules for shared variables.
 
 - [API](api) defines the profile, scheduling values and HTTP payloads.
+- [Installation](schema) creates the singleton profile when the database is first initialized.
 - [Private store](internal/store) reads and writes Workspace and Setting rows with the shared database handle.
 - TokenLedger supplies usage totals. Reporting reads the price table through Workspace and owns price validation and calculations.
 

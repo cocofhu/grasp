@@ -5,6 +5,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	pricingconfig "github.com/cocofhu/grasp/internal/workspace/api/pricing"
 )
 
 const (
@@ -83,7 +85,7 @@ func (s *Service) TokenUsageEvents(ctx context.Context, q TokenUsageEventsQuery)
 	}
 	rows = filterRowsByWindow(rows, plan.cur, loc)
 
-	unknownAlias := unknownModelAlias(s.db)
+	unknownAlias := pricingconfig.UnknownModelAlias(s.db)
 	source := GlobalTokenStatsSource(strings.TrimSpace(string(q.Source)))
 	if source == GlobalTokenStatsSourceUnset {
 		source = GlobalTokenStatsSourceAll

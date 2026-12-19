@@ -87,9 +87,6 @@ func registeredTables() []tableInfo {
 	for _, model := range serverschema.Tables() {
 		typ := reflect.TypeOf(model).Elem()
 		name := typ.Name()
-		if typ.PkgPath() == "github.com/cocofhu/grasp/internal/modelrouting" {
-			name = "Model" + name
-		}
 		sql := names.TableName(typ.Name())
 		if named, ok := model.(schema.Tabler); ok {
 			sql = named.TableName()

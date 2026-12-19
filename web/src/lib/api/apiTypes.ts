@@ -246,10 +246,7 @@ export type GitHubDeviceLoginPoll = Omit<components['schemas']['GitHubDeviceLogi
 
 export type CodexDeviceLoginStatus = components['schemas']['CodexDeviceLoginStatus']
 export type CodexDeviceLoginSession = components['schemas']['WorkspaceDeviceLoginSession']
-type CodexDevicePollResponse = components['schemas']['CodexDeviceLoginPoll']
-export type CodexDeviceLoginPoll = Omit<CodexDevicePollResponse, 'credential' | 'status'> & {
-  // The client also handles the legacy not_enabled terminal state.
-  status: CodexDevicePollResponse['status'] | 'not_enabled'
+export type CodexDeviceLoginPoll = Omit<components['schemas']['CodexDeviceLoginPoll'], 'credential'> & {
   credential?: CredentialItem
 }
 
@@ -346,8 +343,7 @@ export interface Account {
   disabled: boolean
 }
 
-/** One inbox row from GET /api/notifications. Older servers may return additional statuses. */
-export type NotificationListItem = Omit<components['schemas']['NotificationItem'], 'status'> & { status: string }
+export type NotificationListItem = components['schemas']['NotificationItem']
 
 export type CliModelTag = 'vision' | 'reasoning' | 'fast'
 
@@ -357,8 +353,6 @@ export interface CliCatalogModel {
   name: string
   vendor: string
   tags?: CliModelTag[]
-  /** Exact saved IDs still handled by the coding-tool adapter. */
-  aliases?: string[]
   /** Context window in thousands of tokens. */
   context?: number
   recommended?: boolean
@@ -372,12 +366,9 @@ export interface CliCatalogModel {
 
 export interface CliModelsResponse {
   models: CliCatalogModel[]
-  /** Catalog read failed; an empty list does not confirm saved models are missing. */
-  error?: string
 }
 
-type NotificationPage = components['schemas']['NotificationPage']
-export type NotificationListResponse = Partial<Omit<NotificationPage, 'items'>> & { items: NotificationListItem[] }
+export type NotificationListResponse = components['schemas']['NotificationPage']
 
 /** A registered Git repository with its own access credential and commit author. */
 export type Repository = components['schemas']['RepositoryView']
@@ -446,13 +437,9 @@ export interface SoloSession {
   /** Opening model. Empty follows the Agent configuration's primary model. */
   initialModelId?: string
   initialConfigurationId?: string
-  /**
-   * Model later turns use. Empty means the primary model.
-   * Absent currentModelSet means an old session still follows initialModelId.
-   */
+  /** Model and configuration for the next turn. Empty selects the defaults. */
   currentModelId?: string
   currentConfigurationId?: string
-  currentModelSet?: boolean
   /** Session reasoning effort; empty follows the coding tool's default. */
   reasoningEffort?: string
   /** Exact supported levels for the current model. Empty/absent means unsupported. */
@@ -594,8 +581,6 @@ export interface SoloMessage {
   references?: MessageReference[]
   /** Raw ACP frames of an assistant turn, replayed into the timeline. */
   events?: unknown[]
-  /** Saved when timelines were cut at 6000 frames; content still holds the whole reply. */
-  eventsTruncated?: boolean
   /** Assistant turn: raised through ask_question / ask_form, answered by the next user message. */
   questions?: ReactQuestion[]
   forms?: ReactForm[]

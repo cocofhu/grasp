@@ -30,8 +30,6 @@ type (
 	ChatStep              = acp.ChatStep
 	DesktopClipboardState = acp.DesktopClipboardState
 	DesktopStatus         = acp.DesktopStatus
-	EventLogPageResult    = acp.EventLogPageResult
-	EventLogReader        = acp.EventLogReader
 	Liveness              = acp.Liveness
 	Reply                 = acp.Reply
 	ReplyTool             = acp.ReplyTool
@@ -81,14 +79,6 @@ func GetChatModelSettings(ctx context.Context, host string, port int, password s
 	return acp.GetChatModelSettings(ctx, host, port, password)
 }
 
-func SetChatModel(ctx context.Context, host string, port int, password, model string) (resumed bool, err error) {
-	return acp.SetChatModel(ctx, host, port, password, model)
-}
-
-func SetChatModelSettings(ctx context.Context, host string, port int, password, model, effort string, tier *string) (resumed bool, err error) {
-	return acp.SetChatModelSettings(ctx, host, port, password, model, effort, tier)
-}
-
 func GetDesktopStatus(ctx context.Context, host string, port int, password string) (DesktopStatus, error) {
 	return acp.GetDesktopStatus(ctx, host, port, password)
 }
@@ -97,32 +87,8 @@ func SetDesktopControl(ctx context.Context, host string, port int, password, hol
 	return acp.SetDesktopControl(ctx, host, port, password, holder, client)
 }
 
-func NewEventLogReader(host string, port int, password string) *EventLogReader {
-	return acp.NewEventLogReader(host, port, password)
-}
-
-func FetchEventLogLastTurnWithPassword(ctx context.Context, l lang.Tag, host string, port int, password string) (*ChatResult, string, error) {
-	return acp.FetchEventLogLastTurnWithPassword(ctx, l, host, port, password)
-}
-
-func FetchEventLogPageWithPassword(ctx context.Context, host string, port int, cursor string, limit int, password string) (*EventLogPageResult, error) {
-	return acp.FetchEventLogPageWithPassword(ctx, host, port, cursor, limit, password)
-}
-
 func AggregateFrames(l lang.Tag, frames []json.RawMessage) []models.AcpEvent {
 	return acp.AggregateFrames(l, frames)
-}
-
-func AggregateLastTurnFrames(l lang.Tag, frames []json.RawMessage) []models.AcpEvent {
-	return acp.AggregateLastTurnFrames(l, frames)
-}
-
-func SplitFramesByPromptBegin(frames []json.RawMessage) [][]json.RawMessage {
-	return acp.SplitFramesByPromptBegin(frames)
-}
-
-func FirstTurnFrames(frames []json.RawMessage) ([]json.RawMessage, bool) {
-	return acp.FirstTurnFrames(frames)
 }
 
 func MergeAttemptUsage(previous, current *ChatResult) *ChatResult {

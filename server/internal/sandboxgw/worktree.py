@@ -24,16 +24,14 @@ def require(condition, error="unsafeDirectory"):
         raise Failure(error)
 
 
-def git(cwd, *args, allow_failure=False, limit=0, exit_code=False, env=GIT_ENV):
+def git(cwd, *args, allow_failure=False, limit=0, env=GIT_ENV):
     # Server-initiated checks must not launch project hooks, diff programs or
     # text converters. Keep stdout bounded for large patches and path lists.
     cmd = ["git", "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", *args]
     with tempfile.TemporaryFile() as output:
         ret = subprocess.run(cmd, cwd=cwd, env=env, stdin=subprocess.DEVNULL,
-                             stdout=subprocess.DEVNULL if exit_code else output,
+                             stdout=output,
                              stderr=subprocess.DEVNULL, timeout=240)
-        if exit_code:
-            return ret.returncode
         if ret.returncode:
             if allow_failure:
                 return None
@@ -316,28 +314,52 @@ def prepare(row):
     return result
 
 
-def merge_conflicts(base, target_sha, source_sha):
-    # Simulate divergent histories in a disposable Git directory. Only read
-    # objects from the real repository, never touch either checkout or index.
+@contextmanager
+def merged_tree(base, target_sha, source_sha, *, publish):
+    # Use the same merge strategy for review and publication. Review writes
+    # only to scratch objects. A confirmed merge must retain the resulting
+    # tree in the repository so commit-tree can reference it.
     with tempfile.TemporaryDirectory() as scratch:
         fmt = "sha256" if len(source_sha) == 64 else "sha1"
         git(scratch, "init", "--quiet", "--template=", "--object-format=" + fmt)
         objects = directory(base / ".git" / "objects")
-        require("\n" not in str(objects))
-        Path(scratch, ".git/objects/info/alternates").write_text(str(objects) + "\n")
-        code = git(scratch, "merge-tree", "--write-tree", target_sha, source_sha, exit_code=True)
-        if code in (0, 1):
-            return code == 1
-        # Ubuntu 22.04's Git predates merge-tree --write-tree. Run Git's
-        # merge strategy against only the temporary index and working tree.
-        require(code in (128, 129), "gitFailed")
-        git(scratch, "checkout", "--quiet", "--detach", target_sha)
+        env = GIT_ENV
+        if publish:
+            env = {**GIT_ENV, "GIT_OBJECT_DIRECTORY": str(objects)}
+        else:
+            require("\n" not in str(objects))
+            Path(scratch, ".git/objects/info/alternates").write_text(str(objects) + "\n")
+        git(scratch, "checkout", "--quiet", "--detach", target_sha, env=env)
         out = git(scratch, "-c", "user.name=Review", "-c", "user.email=review@example.invalid",
-                  "merge", "--no-commit", "--no-ff", source_sha, allow_failure=True)
-        if out is not None:
+                  "merge", "--no-commit", "--no-ff", source_sha, env=env, allow_failure=True)
+        if out is None:
+            require(git(scratch, "ls-files", "--unmerged", limit=1, env=env), "gitFailed")
+            yield scratch, None
+        else:
+            yield scratch, git(scratch, "write-tree", env=env)
+
+
+def review_merge(base, target, snapshot):
+    old, tip = snapshot["targetSha"], snapshot["headSha"]
+    ancestor = git(base, "merge-base", old, tip)
+    if ancestor == tip:
+        return False, False
+
+    def can_install(repo, tree):
+        if snapshot["dirty"] or snapshot["targetDirty"]:
             return False
-        require(git(scratch, "ls-files", "--unmerged", limit=1), "gitFailed")
-        return True
+        try:
+            check_new_paths(target, old, tree, repo=repo)
+            return True
+        except Failure:
+            return False
+
+    if ancestor == old:
+        return False, can_install(base, tip)
+    # Paths added by both branches can already be tracked by the target.
+    # Only protect paths the actual merge would add to that checkout.
+    with merged_tree(base, old, tip, publish=False) as (repo, tree):
+        return (True, False) if tree is None else (False, can_install(repo, tree))
 
 
 def dirty(repo):
@@ -360,14 +382,7 @@ def compare(data, merge):
         if not data.get("summaryOnly"):
             patch = git(source, "diff", "--no-color", "--no-ext-diff", "--no-textconv",
                         target_sha + "..." + source_sha, "--", limit=cap)
-        ancestor = git(base, "merge-base", target_sha, source_sha)
-        conflict = ancestor not in (source_sha, target_sha) and merge_conflicts(base, target_sha, source_sha)
-        mergeable = ancestor != source_sha and not conflict and not snapshot["dirty"] and not snapshot["targetDirty"]
-        if mergeable:
-            try:
-                check_new_paths(target, target_sha if ancestor == target_sha else ancestor, source_sha)
-            except Failure:
-                mergeable = False
+        conflict, mergeable = review_merge(base, target, snapshot)
         return dict(snapshot, diff=patch[:cap].decode("utf-8", "replace"), truncated=len(patch) > cap,
                     conflict=conflict, mergeable=mergeable)
     require(not snapshot["dirty"] and not snapshot["targetDirty"], "dirty")
@@ -398,19 +413,9 @@ def merge_candidate(base, target_sha, source_sha):
     require(ancestor != source_sha, "stale")
     if ancestor == target_sha:
         return source_sha
-    # Build a tree against immutable commits, outside both live checkouts.
-    # Only objects are shared. This also works before Git 2.38's merge-tree.
-    with tempfile.TemporaryDirectory() as scratch:
-        fmt = "sha256" if len(source_sha) == 64 else "sha1"
-        git(scratch, "init", "--quiet", "--template=", "--object-format=" + fmt)
-        env = {**GIT_ENV, "GIT_OBJECT_DIRECTORY": str(directory(base / ".git" / "objects"))}
-        git(scratch, "checkout", "--quiet", "--detach", target_sha, env=env)
-        out = git(scratch, "-c", "user.name=Review", "-c", "user.email=review@example.invalid",
-                  "merge", "--no-commit", "--no-ff", source_sha, env=env, allow_failure=True)
-        if out is None:
-            require(git(scratch, "ls-files", "--unmerged", limit=1, env=env), "gitFailed")
+    with merged_tree(base, target_sha, source_sha, publish=True) as (_, tree):
+        if tree is None:
             return None
-        tree = git(scratch, "write-tree", env=env)
         return git(base, "commit-tree", tree, "-p", target_sha, "-p", source_sha,
                    "-m", "Merge commit " + source_sha)
 
@@ -423,9 +428,9 @@ def delta(target, old, new, kind):
     return [os.fsdecode(p) for p in raw.split(b"\0") if p]
 
 
-def check_new_paths(target, old, new):
-    added = delta(target, old, new, "A")
-    removed = {target / p for p in delta(target, old, new, "D")} if added else set()
+def check_new_paths(target, old, new, *, repo=None):
+    added = delta(repo or target, old, new, "A")
+    removed = {target / p for p in delta(repo or target, old, new, "D")} if added else set()
     for name in added:
         path = target
         for part in Path(name).parts:

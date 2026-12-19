@@ -43,8 +43,10 @@ The following paths are relative to `/api/projects/{projectId}/spaces/{spaceId}`
 | `POST /review` | Send `repositoryId` and `targetId`. Use `summaryOnly: true` for status, then request the full diff for review. |
 | `POST /merge` | Supply the same `repositoryId`, `targetId` and the reviewed `branch`, `targetBranch`, `headSha` and `targetSha` to merge one repository locally. |
 | `PATCH /visibility` | Set `hidden` to hide a child workspace or show it again. |
-| `GET /removal-preview` | List all chats for the current workspace and descendants. Supply the reviewed `expectedSpaceIds` on deletion and the selected workspaces’ `expectedSessionIds` for permanent chat removal to reject stale previews. |
+| `GET /removal-preview` | List all chats for the current workspace and descendants. Use each chat’s `spaceId` to review the removal scope. |
 | `POST /delete` | Remove worktrees and keep branches. By default, direct children move to the project root and chats become read-only. Opt in separately to `deleteChildren` and `deleteSessions`. |
+
+With `deleteChildren: true`, include the current workspace ID and every descendant ID in `expectedSpaceIds`. With `deleteSessions: true`, list all affected chat IDs in `expectedSessionIds`. Send `[]` to confirm there are no chats. A missing confirmation list or a changed selection returns HTTP 409. Review the scope again before retrying.
 
 Keep the same `requestId` when retrying a creation request. HTTP 200 can include individual checkout failures. A ready workspace may still have failed optional repositories or a setup script in progress. Review again if either branch or commit has changed. See [Projects and child workspaces](/en/guide/workspaces/).
 
@@ -52,5 +54,6 @@ Keep the same `requestId` when retrying a creation request. HTTP 200 can include
 
 `POST /api/solo/sessions` requires `projectId` and `agentName`. Omit `spaceId` to open an empty chat in the project’s default workspace. An authorized [MCP handoff](/en/help/grasp-tool/#handoff) opens a separate chat and queues its first message automatically. The following paths use the receiving chat’s ID and are relative to `/api/solo/sessions/{id}`.
 
-1. For each message the user sends, call `POST /turns` with a distinct `clientMessageId`. After disconnection, check `GET /receipts/{clientMessageId}` first and keep the draft while delivery is uncertain.
-2. Use `GET /artifacts` and `GET /preview` for the chat's own artifacts and preview. `GET /changes` shows files in its workspace. Other chats using that directory may have contributed changes.
+1. For each message the user sends, call `POST /turns` with a distinct `clientMessageId`. The queue returns a server-assigned `userMsgId` and the pending count `waiting`. After disconnection, check `GET /receipts/{clientMessageId}` first and keep the draft while delivery is uncertain.
+2. `GET /messages` returns `messages` in chronological order and a `hasMore` flag. The default page contains up to 20 messages, with a maximum limit of 100. If `hasMore` is true, pass the first message ID as `cursor` to fetch earlier messages.
+3. Use `GET /artifacts` and `GET /preview` for the chat's own artifacts and preview. `GET /changes` shows files in its workspace. Other chats using that directory may have contributed changes.

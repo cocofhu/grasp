@@ -6,8 +6,8 @@ import (
 
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/internal/tokenledger"
 	"github.com/cocofhu/grasp/internal/tokenledger/api"
+	ledgerqueries "github.com/cocofhu/grasp/internal/tokenledger/api/queries"
 	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
 )
 
@@ -32,6 +32,6 @@ func TestSQLiteLedgerContract(t *testing.T) {
 		return struct {
 			api.Writer
 			api.Reader
-		}{Writer: ledgertest.Writer(db), Reader: tokenledger.ReaderFor(db)}
+		}{Writer: ledgertest.Writer(db), Reader: ledgerqueries.ReaderFor(db)}
 	})
 }

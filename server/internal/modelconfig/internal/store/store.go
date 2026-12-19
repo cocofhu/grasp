@@ -21,9 +21,9 @@ func (s *Store) ListConnections() ([]ModelConnection, error) {
 	return rows, err
 }
 
-func (s *Store) GetConnection(id string) (ModelConnection, error) {
+func (s *Store) GetConnection(ctx context.Context, id string) (ModelConnection, error) {
 	var row ModelConnection
-	err := s.db.Connection().First(&row, "id = ?", id).Error
+	err := s.db.For(ctx).WithContext(ctx).First(&row, "id = ?", id).Error
 	return row, err
 }
 

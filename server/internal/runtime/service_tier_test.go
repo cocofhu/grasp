@@ -5,7 +5,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/modelrouting"
+	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
 )
 
 func TestConfiguredServiceTiersFollowTheModelRoute(t *testing.T) {
@@ -65,8 +65,8 @@ func TestModelBindingPassesOfficialResponseTiersToTheSandbox(t *testing.T) {
 	} {
 		t.Run(endpoint.url, func(t *testing.T) {
 			env := map[string]string{}
-			binding := &modelrouting.Binding{Kind: "configuration", ConfigurationID: "fixture"}
-			err := ApplyModelBinding(env, "codex", binding, func(string, *modelrouting.Binding) (modelrouting.Resolved, error) {
+			binding := &modelrouting.AgentBinding{Kind: "configuration", ConfigurationID: "fixture"}
+			err := ApplyModelBinding(env, "codex", binding, func(string, *modelrouting.AgentBinding) (modelrouting.Resolved, error) {
 				return modelrouting.Resolved{
 					Backend: "codex", Secret: "fixture",
 					Binding: modelrouting.Binding{Kind: "connection", ModelID: "gpt-5.4-mini"},

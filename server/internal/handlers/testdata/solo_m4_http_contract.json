@@ -5,7 +5,6 @@
     "cacheControl": "",
     "body": {
       "code": "session_not_found",
-      "error": "solo session not found",
       "message": "solo session not found"
     }
   },
@@ -15,7 +14,6 @@
     "cacheControl": "",
     "body": {
       "code": "session_not_found",
-      "error": "solo session not found",
       "message": "solo session not found"
     }
   },
@@ -140,8 +138,33 @@
     "cacheControl": "",
     "body": {
       "code": "authentication_required",
-      "error": "unauthorized",
       "message": "unauthorized"
+    }
+  },
+  "messages_default": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "hasMore": false,
+      "messages": [
+        {
+          "content": "Show the plan.",
+          "createdAt": "2025-01-02T10:00:00Z",
+          "id": "message-a",
+          "role": "user",
+          "sessionId": "solo-stopped",
+          "turnId": "turn-a"
+        },
+        {
+          "content": "First review the draft.",
+          "createdAt": "2025-01-02T10:01:00Z",
+          "id": "message-b",
+          "role": "assistant",
+          "sessionId": "solo-stopped",
+          "turnId": "turn-a"
+        }
+      ]
     }
   },
   "messages_empty_page": {
@@ -179,29 +202,6 @@
       ]
     }
   },
-  "messages_legacy": {
-    "status": 200,
-    "contentType": "application/json; charset=utf-8",
-    "cacheControl": "",
-    "body": [
-      {
-        "content": "Show the plan.",
-        "createdAt": "2025-01-02T10:00:00Z",
-        "id": "message-a",
-        "role": "user",
-        "sessionId": "solo-stopped",
-        "turnId": "turn-a"
-      },
-      {
-        "content": "First review the draft.",
-        "createdAt": "2025-01-02T10:01:00Z",
-        "id": "message-b",
-        "role": "assistant",
-        "sessionId": "solo-stopped",
-        "turnId": "turn-a"
-      }
-    ]
-  },
   "rename": {
     "status": 200,
     "contentType": "application/json; charset=utf-8",
@@ -231,7 +231,6 @@
     "cacheControl": "",
     "body": {
       "code": "title_required",
-      "error": "title is required",
       "message": "title is required"
     }
   },
@@ -241,7 +240,6 @@
     "cacheControl": "",
     "body": {
       "code": "session_not_stopped",
-      "error": "session is not stopped",
       "message": "session is not stopped"
     }
   },
@@ -278,7 +276,6 @@
     "cacheControl": "",
     "body": {
       "code": "session_not_running",
-      "error": "session is not running",
       "message": "session is not running"
     }
   }

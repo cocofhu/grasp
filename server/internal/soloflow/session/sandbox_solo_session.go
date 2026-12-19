@@ -12,32 +12,38 @@ import (
 	"sync"
 	"time"
 
-	projectapi "github.com/cocofhu/grasp/internal/projects/api"
+	"github.com/cocofhu/grasp/internal/clicatalog"
+	modelcatalog "github.com/cocofhu/grasp/internal/modelconfig/api/catalog"
 
+	projectapi "github.com/cocofhu/grasp/internal/projects/api"
 	"github.com/cocofhu/grasp/internal/sandboxops"
 	"github.com/cocofhu/grasp/internal/visitmodel"
 
-	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
-
 	"github.com/cocofhu/grasp/internal/acpchunk"
+	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/blob"
 	"github.com/cocofhu/grasp/internal/chatsession"
+
 	hostingapi "github.com/cocofhu/grasp/internal/codehosting/api"
 	"github.com/cocofhu/grasp/internal/lang"
-	"github.com/cocofhu/grasp/internal/modelconfig"
+
 	modelapi "github.com/cocofhu/grasp/internal/modelconfig/api"
-	"github.com/cocofhu/grasp/internal/modelrouting"
+	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
+
 	refapi "github.com/cocofhu/grasp/internal/reference/api"
+
 	repositoryapi "github.com/cocofhu/grasp/internal/repositories/api"
-	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/record"
+
+	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/api/record"
+
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
-	"github.com/cocofhu/grasp/internal/solo/workspaceowner"
+
+	soloapi "github.com/cocofhu/grasp/internal/solo/api"
+	"github.com/cocofhu/grasp/internal/solo/api/workspaceowner"
 	"github.com/cocofhu/grasp/internal/soloflow"
-
 	"github.com/google/uuid"
-
 	"gorm.io/gorm"
 )
 
@@ -89,7 +95,7 @@ type SoloSandboxInfo struct {
 
 // SoloSessionView is the API shape of a session.
 type SoloSessionView struct {
-	models.SoloSession
+	soloapi.Session
 	Busy             bool                      `json:"busy"`
 	Waiting          int                       `json:"waiting"`
 	Sandbox          *SoloSandboxInfo          `json:"sandbox,omitempty"`
@@ -103,11 +109,11 @@ type SoloSessionView struct {
 	// IdleReclaimExempt is nil until the gateway's reclaim support is known.
 	IdleReclaimExempt *bool `json:"idleReclaimExempt,omitempty"`
 	// Backend and Model describe the Agent CLI for display.
-	Backend    modelrouting.Backend `json:"backend,omitempty"`
-	Model      string               `json:"model,omitempty"`
-	Skills     []string             `json:"skills,omitempty"`
-	BackupSize int64                `json:"backupSize,omitempty"`
-	BackupAt   *time.Time           `json:"backupAt,omitempty"`
+	Backend    clicatalog.Backend `json:"backend,omitempty"`
+	Model      string             `json:"model,omitempty"`
+	Skills     []string           `json:"skills,omitempty"`
+	BackupSize int64              `json:"backupSize,omitempty"`
+	BackupAt   *time.Time         `json:"backupAt,omitempty"`
 }
 
 type soloChatter interface {
@@ -214,7 +220,7 @@ func (s *SoloService) ActiveRepositorySessionCount(id string) int {
 
 // sessionSandboxRunning verifies the project binding before allowing live access.
 // A session keeps its stored artifacts even when its guest has been removed.
-func (s *SoloService) sessionSandboxRunning(row *models.SoloSession) (bool, error) {
+func (s *SoloService) sessionSandboxRunning(row *soloapi.Session) (bool, error) {
 	if row.SandboxID == 0 {
 		return false, nil
 	}
@@ -242,15 +248,15 @@ func (s *SoloService) acceptInitialModel(agent agentapi.Agent, requested string)
 	if agent.ModelBinding == nil || agent.ModelBinding.Kind != modelrouting.BindingConfiguration || strings.TrimSpace(agent.ModelBinding.ConfigurationID) == "" {
 		return "", modelNotInConfiguration()
 	}
-	configuration, err := modelconfig.NewConfigurations(s.db).Get(agent.ModelBinding.ConfigurationID)
-	if err != nil || configuration.State != modelrouting.RoutingActive || configuration.Backend != modelrouting.Backend(strings.TrimSpace(string(agent.AcpBackend))) {
+	configuration, err := modelcatalog.NewConfigurations(s.db).Get(agent.ModelBinding.ConfigurationID)
+	if err != nil || configuration.State != modelrouting.RoutingActive || configuration.Backend != clicatalog.Backend(strings.TrimSpace(string(agent.AcpBackend))) {
 		return "", modelNotInConfiguration()
 	}
 	if !modelrouting.AcceptsConfiguredModel(configuration.Binding, requested) {
 		return "", modelNotInConfiguration()
 	}
 	if configuration.Binding.Kind == modelrouting.BindingConnection {
-		connection, connErr := modelconfig.NewConnections(s.db).Get(configuration.Binding.ConnectionID)
+		connection, connErr := modelcatalog.NewConnections(s.db).Get(configuration.Binding.ConnectionID)
 		if connErr != nil || !modelrouting.ModelInCatalog(connection, requested) {
 			return "", modelUnavailable()
 		}
@@ -261,13 +267,13 @@ func (s *SoloService) acceptInitialModel(agent agentapi.Agent, requested string)
 	return requested, nil
 }
 
-func (s *SoloService) agentMeta(name string) (backend modelrouting.Backend, model string) {
+func (s *SoloService) agentMeta(name string) (backend clicatalog.Backend, model string) {
 	if s.agents == nil {
-		return modelrouting.BackendUnset, ""
+		return clicatalog.BackendUnset, ""
 	}
 	a, ok := s.agents.Get(name)
 	if !ok {
-		return modelrouting.BackendUnset, ""
+		return clicatalog.BackendUnset, ""
 	}
 	if s.sbx != nil {
 		a = s.sbx.EffectiveAgent(a)
@@ -276,7 +282,7 @@ func (s *SoloService) agentMeta(name string) (backend modelrouting.Backend, mode
 }
 
 func (s *SoloService) populateAgentView(ctx context.Context, v *SoloSessionView, live bool) {
-	row := &v.SoloSession
+	row := &v.Session
 	v.Backend, v.Model = s.agentMeta(row.AgentName)
 	if s.agents == nil {
 		return
@@ -295,11 +301,11 @@ func (s *SoloService) populateAgentView(ctx context.Context, v *SoloSessionView,
 
 	selected, err := s.sessionAgent(row)
 	if err != nil {
-		v.Backend, v.Model = modelrouting.BackendUnset, ""
+		v.Backend, v.Model = clicatalog.BackendUnset, ""
 		return
 	}
 	v.Backend = selected.AcpBackend
-	if cfg, err := modelconfig.NewConfigurations(s.db).Get(selected.ModelBinding.ConfigurationID); err == nil {
+	if cfg, err := modelcatalog.NewConfigurations(s.db).Get(selected.ModelBinding.ConfigurationID); err == nil {
 		v.Model = cfg.Binding.ModelID
 	}
 	model := chatModelID(row)
@@ -322,13 +328,13 @@ func (s *SoloService) populateAgentView(ctx context.Context, v *SoloSessionView,
 // the container status as unknown.
 var soloLiveViewBudget = 3 * time.Second
 
-func (s *SoloService) view(ctx context.Context, row *models.SoloSession, live bool) SoloSessionView {
+func (s *SoloService) view(ctx context.Context, row *soloapi.Session, live bool) SoloSessionView {
 	if live {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, soloLiveViewBudget)
 		defer cancel()
 	}
-	v := SoloSessionView{SoloSession: *row, ReasoningEfforts: []string{}, ServiceTiers: s.ServiceTiers(row)}
+	v := SoloSessionView{Session: *row, ReasoningEfforts: []string{}, ServiceTiers: s.ServiceTiers(row)}
 	v.AgentLanguage = string(row.Language())
 	s.populateAgentView(ctx, &v, live)
 	if c := s.lookup(row.ID); c != nil {
@@ -459,7 +465,7 @@ func (s *SoloService) Create(ctx context.Context, user string, in SoloCreateInpu
 
 // reserveSession binds the complete request digest to the new session.
 // For a handoff the first turn is part of the same database transaction.
-func (s *SoloService) reserveSession(ctx context.Context, user string, in SoloCreateInput, digest string, first *handoffTask) (*models.SoloSession, error) {
+func (s *SoloService) reserveSession(ctx context.Context, user string, in SoloCreateInput, digest string, first *handoffTask) (*soloapi.Session, error) {
 	if s.sbx == nil || s.agents == nil || s.projects == nil || s.env == nil {
 		return nil, errors.New("project service unavailable")
 	}
@@ -537,7 +543,7 @@ func starting(status models.SandboxStatus) bool {
 	return status == models.SandboxStatusCreating || status == models.SandboxStatusPulling
 }
 
-func (s *SoloService) syncStartup(row *models.SoloSession) {
+func (s *SoloService) syncStartup(row *soloapi.Session) {
 	if sb, err := s.sbx.Get(row.SandboxID); err == nil {
 		switch {
 		case sb.Status == models.SandboxStatusRunning:
@@ -548,7 +554,7 @@ func (s *SoloService) syncStartup(row *models.SoloSession) {
 	}
 }
 
-func (s *SoloService) openingSession(user string, in SoloCreateInput, agent agentapi.Agent, snaps []models.SessionRepo) (*models.SoloSession, error) {
+func (s *SoloService) openingSession(user string, in SoloCreateInput, agent agentapi.Agent, snaps []models.SessionRepo) (*soloapi.Session, error) {
 	agentName := strings.TrimSpace(in.AgentName)
 	effective := agent
 	if s.sbx != nil {
@@ -576,20 +582,19 @@ func (s *SoloService) openingSession(user string, in SoloCreateInput, agent agen
 	}
 
 	now := time.Now()
-	return &models.SoloSession{
+	return &soloapi.Session{
 		ID: models.SoloSessionPrefix + uuid.NewString(), UserID: user, Title: soloTitle(in, agentName), AgentName: agentName,
 		AgentLanguage: string(lang.OrDefault(lang.Tag(agent.Language))),
 		Repos:         snaps, InitialModelID: initialModel, Status: models.SoloStatusStarting, LastActiveAt: &now,
 		InitialConfigurationID: initialConfiguration, CurrentConfigurationID: initialConfiguration, AppliedConfigurationID: initialConfiguration,
-		CurrentModelID: initialModel, CurrentModelSet: true,
-		AppliedModelID: initialModel, AppliedModelSet: true,
+		CurrentModelID: initialModel, AppliedModelID: initialModel,
 		CurrentReasoningEffort: effort, AppliedReasoningEffort: effort,
 		CurrentServiceTier: serviceTier, AppliedServiceTier: serviceTier,
 	}, nil
 }
 
 // Rename changes a session title.
-func (s *SoloService) Rename(id, user, title string) (*models.SoloSession, error) {
+func (s *SoloService) Rename(id, user, title string) (*soloapi.Session, error) {
 	row, err := s.requireWritable(id, user)
 	if err != nil {
 		return nil, err
@@ -713,7 +718,7 @@ func creationKey(user, requestID string) (string, error) {
 	return soloflow.ContentDigest([2]string{user, requestID})
 }
 
-func (s *SoloService) existingSession(ctx context.Context, key, user, source, digest string) (*models.SoloSession, error) {
+func (s *SoloService) existingSession(ctx context.Context, key, user, source, digest string) (*soloapi.Session, error) {
 	id, err := s.CreationSessionID(ctx, key)
 	if err != nil || id == "" {
 		return nil, err

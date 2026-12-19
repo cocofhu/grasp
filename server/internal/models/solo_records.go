@@ -53,22 +53,17 @@ type SoloSession struct {
 	InitialModelID         string `json:"initialModelId,omitempty"`
 	InitialConfigurationID string `json:"initialConfigurationId,omitempty"`
 	// CurrentModelID is the model later turns use. Empty means the primary model.
-	// It is independent of InitialModelID. CurrentModelSet distinguishes that
-	// explicit primary from an old row that never stored a current model.
 	CurrentModelID         string `json:"currentModelId,omitempty"`
-	CurrentModelSet        bool   `json:"currentModelSet,omitempty"`
 	CurrentConfigurationID string `json:"currentConfigurationId,omitempty"`
 	// CurrentReasoningEffort is a session choice, independent of the Agent's
 	// saved configuration. Empty selects the tool's default reasoning behavior.
 	CurrentReasoningEffort string `json:"reasoningEffort"`
 	// CurrentServiceTier is the session speed tier; empty is the standard tier.
 	CurrentServiceTier string `json:"serviceTier"`
-	// AppliedModelID is the model last given to the sandbox chat. It is not
-	// part of the API. AppliedModelSet false means the sandbox still has the
-	// opening model (or has not been aligned yet).
+	// The applied route belongs to the current sandbox operation. A change
+	// to the next turn's route must not affect recovery of an active turn.
 	AppliedModelID         string `json:"-"`
 	AppliedConfigurationID string `json:"-"`
-	AppliedModelSet        bool   `json:"-"`
 	AppliedReasoningEffort string `json:"-"`
 	AppliedServiceTier     string `json:"-"`
 	// ModelNotice is a stable error code shown after a switch is rolled back.
@@ -79,8 +74,7 @@ type SoloSession struct {
 	ContextResetPending string `json:"-"`
 	// ContextResetTurnID identifies the only turn allowed to consume this reset.
 	ContextResetTurnID string `json:"-"`
-	// Repos is the ordered repository snapshot. Empty means an empty workspace
-	// when the list is empty.
+	// Repos lists the repositories available when the session opened.
 	Repos     []SessionRepo `gorm:"serializer:json" json:"repos,omitempty"`
 	SandboxID uint          `gorm:"index" json:"sandboxId,omitempty"`
 	Status    SoloStatus    `gorm:"index" json:"status"`
@@ -101,8 +95,7 @@ type SoloSession struct {
 	UpdatedAt    time.Time  `json:"updatedAt"`
 }
 
-// Language is the session's pinned Agent language, defaulting older sessions
-// to Chinese.
+// Language is the session's pinned Agent language.
 func (s SoloSession) Language() lang.Tag { return lang.OrDefault(lang.Tag(s.AgentLanguage)) }
 
 // ReferenceErrorDeleted marks a reference whose target was deleted before
@@ -146,9 +139,6 @@ type SoloMessage struct {
 	Annotations   []ReactAnnotation `gorm:"serializer:filejson" json:"annotations,omitempty"`
 	PreviewShared bool              `json:"-"`
 	Events        []json.RawMessage `gorm:"serializer:filejson" json:"events,omitempty"`
-	// EventsTruncated marks a reply saved when timelines were cut at 6000
-	// frames; Content still holds its whole text.
-	EventsTruncated bool `gorm:"-" json:"eventsTruncated,omitempty"`
 	// References are the contexts the user explicitly picked for this turn.
 	// They are the only authority read_reference accepts.
 	References []MessageReference `gorm:"column:message_references;serializer:json" json:"references,omitempty"`
@@ -162,7 +152,7 @@ type SoloMessage struct {
 	Usage        *TokenUsage       `gorm:"serializer:json" json:"usage,omitempty"`
 	UsageByModel TokenUsageByModel `gorm:"serializer:json" json:"usageByModel,omitempty"`
 	// Execution freezes the route applied when this assistant turn started.
-	// Legacy messages remain nil; readers must not infer it from current settings.
+	// A turn that failed before selection has no execution snapshot.
 	Execution  *ChatExecution `gorm:"serializer:json" json:"execution,omitempty"`
 	DurationMs int64          `json:"durationMs,omitempty"`
 	CreatedAt  time.Time      `json:"createdAt"`

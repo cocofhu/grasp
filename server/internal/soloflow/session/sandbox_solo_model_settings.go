@@ -7,18 +7,22 @@ import (
 	"slices"
 	"strings"
 
-	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
+	"github.com/cocofhu/grasp/internal/clicatalog"
+	modelcatalog "github.com/cocofhu/grasp/internal/modelconfig/api/catalog"
+	"github.com/cocofhu/grasp/internal/modelconfig/api/toolpolicy"
 
+	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/visitmodel"
 
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
-
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/chatsession"
-	"github.com/cocofhu/grasp/internal/modelconfig"
+
 	modelapi "github.com/cocofhu/grasp/internal/modelconfig/api"
-	"github.com/cocofhu/grasp/internal/modelrouting"
+	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
+
+	soloapi "github.com/cocofhu/grasp/internal/solo/api"
 )
 
 // SetCurrentModelSettings stores the model later turns will use. Empty means
@@ -110,7 +114,7 @@ func (s *SoloService) SetCurrentModelRouteSettings(ctx context.Context, id, user
 	// This only announces the next-turn selection. The active CLI and its
 	// applied route stay untouched until alignSessionModel runs at a boundary.
 	pendingChange := ""
-	if chatConfigurationID(&view.SoloSession) != appliedChatConfigurationID(&view.SoloSession) || chatModelID(&view.SoloSession) != appliedChatModelID(&view.SoloSession) {
+	if chatConfigurationID(&view.Session) != appliedChatConfigurationID(&view.Session) || chatModelID(&view.Session) != appliedChatModelID(&view.Session) {
 		pendingChange = "model"
 	} else if view.CurrentReasoningEffort != view.AppliedReasoningEffort {
 		pendingChange = "effort"
@@ -118,7 +122,7 @@ func (s *SoloService) SetCurrentModelRouteSettings(ctx context.Context, id, user
 		pendingChange = "serviceTier"
 	}
 	c.stream.Session(string(SoloEventModel), map[string]any{
-		"currentConfigurationId": view.CurrentConfigurationID, "currentModelId": view.CurrentModelID, "currentModelSet": view.CurrentModelSet,
+		"currentConfigurationId": view.CurrentConfigurationID, "currentModelId": view.CurrentModelID,
 		"reasoningEffort": view.CurrentReasoningEffort, "reasoningEfforts": view.ReasoningEfforts,
 		"serviceTier": view.CurrentServiceTier, "serviceTiers": view.ServiceTiers,
 		"backend": string(view.Backend), "modelNotice": string(view.ModelNotice), "pendingChange": pendingChange,
@@ -130,8 +134,8 @@ func (s *SoloService) reasoningEfforts(agent agentapi.Agent, requestedModel stri
 	if agent.ModelBinding == nil || agent.ModelBinding.Kind != modelrouting.BindingConfiguration {
 		return nil
 	}
-	configuration, err := modelconfig.NewConfigurations(s.db).Get(agent.ModelBinding.ConfigurationID)
-	if err != nil || configuration.State != modelrouting.RoutingActive || configuration.Backend != modelrouting.Backend(strings.TrimSpace(string(agent.AcpBackend))) {
+	configuration, err := modelcatalog.NewConfigurations(s.db).Get(agent.ModelBinding.ConfigurationID)
+	if err != nil || configuration.State != modelrouting.RoutingActive || configuration.Backend != clicatalog.Backend(strings.TrimSpace(string(agent.AcpBackend))) {
 		return nil
 	}
 	id := strings.TrimSpace(requestedModel)
@@ -143,15 +147,15 @@ func (s *SoloService) reasoningEfforts(agent agentapi.Agent, requestedModel stri
 	}
 	var connection *modelrouting.Connection
 	if configuration.Binding.Kind == modelrouting.BindingConnection {
-		value, err := modelconfig.NewConnections(s.db).Get(configuration.Binding.ConnectionID)
+		value, err := modelcatalog.NewConnections(s.db).Get(configuration.Binding.ConnectionID)
 		if err != nil || value.State != modelrouting.RoutingActive {
 			return nil
 		}
 		connection = &value
 	}
-	efforts := modelrouting.ReasoningEfforts(string(configuration.Backend), id, connection)
-	if configuration.Backend == modelrouting.BackendOpenCode {
-		efforts = modelrouting.SessionEffortChoices(efforts, configuration.Binding.ToolSettings.ModelEfforts[id])
+	efforts := toolpolicy.ReasoningEfforts(string(configuration.Backend), id, connection)
+	if configuration.Backend == clicatalog.BackendOpenCode {
+		efforts = toolpolicy.SessionEffortChoices(efforts, configuration.Binding.ToolSettings.ModelEfforts[id])
 	}
 	return efforts
 }
@@ -175,11 +179,11 @@ func (s *SoloService) lockedEffort(agent agentapi.Agent, model string) (string, 
 // result means the session uses OpenCode's default. A session can still change the
 // variant afterwards without writing it back here.
 func (s *SoloService) configuredOpenCodeEffort(agent agentapi.Agent, model string) string {
-	if agent.ModelBinding == nil || agent.ModelBinding.Kind != modelrouting.BindingConfiguration || strings.TrimSpace(string(agent.AcpBackend)) != string(modelrouting.BackendOpenCode) {
+	if agent.ModelBinding == nil || agent.ModelBinding.Kind != modelrouting.BindingConfiguration || strings.TrimSpace(string(agent.AcpBackend)) != string(clicatalog.BackendOpenCode) {
 		return ""
 	}
-	configuration, err := modelconfig.NewConfigurations(s.db).Get(agent.ModelBinding.ConfigurationID)
-	if err != nil || configuration.State != modelrouting.RoutingActive || configuration.Backend != modelrouting.BackendOpenCode {
+	configuration, err := modelcatalog.NewConfigurations(s.db).Get(agent.ModelBinding.ConfigurationID)
+	if err != nil || configuration.State != modelrouting.RoutingActive || configuration.Backend != clicatalog.BackendOpenCode {
 		return ""
 	}
 	id := strings.TrimSpace(model)
@@ -190,7 +194,7 @@ func (s *SoloService) configuredOpenCodeEffort(agent agentapi.Agent, model strin
 		return ""
 	}
 	effort := strings.TrimSpace(configuration.Binding.ToolSettings.ModelEfforts[id])
-	if !modelrouting.ValidEffortToken(effort) {
+	if !toolpolicy.ValidEffortToken(effort) {
 		return ""
 	}
 	return effort
@@ -214,11 +218,11 @@ func (s *SoloService) validateReasoningEffort(agent agentapi.Agent, model, effor
 // liveReasoningEfforts uses a running DSH session's negotiated ACP choices only
 // for that exact current model. It never assigns those choices to another model
 // or writes them into the shared model catalog.
-func (s *SoloService) liveReasoningEfforts(ctx context.Context, row *models.SoloSession, agent agentapi.Agent, model string) []string {
-	if s.sbx == nil || row.SandboxID == 0 || row.Status != models.SoloStatusRunning || agent.AcpBackend != modelrouting.BackendDeepSeekHarness || agent.ModelBinding == nil || chatConfigurationID(row) != appliedChatConfigurationID(row) || agent.ModelBinding.ConfigurationID != appliedChatConfigurationID(row) {
+func (s *SoloService) liveReasoningEfforts(ctx context.Context, row *soloapi.Session, agent agentapi.Agent, model string) []string {
+	if s.sbx == nil || row.SandboxID == 0 || row.Status != models.SoloStatusRunning || agent.AcpBackend != clicatalog.BackendDeepSeekHarness || agent.ModelBinding == nil || chatConfigurationID(row) != appliedChatConfigurationID(row) || agent.ModelBinding.ConfigurationID != appliedChatConfigurationID(row) {
 		return nil
 	}
-	configuration, err := modelconfig.NewConfigurations(s.db).Get(agent.ModelBinding.ConfigurationID)
+	configuration, err := modelcatalog.NewConfigurations(s.db).Get(agent.ModelBinding.ConfigurationID)
 	if err != nil || configuration.State != modelrouting.RoutingActive || configuration.Backend != agent.AcpBackend {
 		return nil
 	}
@@ -230,7 +234,7 @@ func (s *SoloService) liveReasoningEfforts(ctx context.Context, row *models.Solo
 		return nil
 	}
 	if configuration.Binding.Kind == modelrouting.BindingConnection {
-		connection, err := modelconfig.NewConnections(s.db).Get(configuration.Binding.ConnectionID)
+		connection, err := modelcatalog.NewConnections(s.db).Get(configuration.Binding.ConnectionID)
 		if err != nil || connection.State != modelrouting.RoutingActive {
 			return nil
 		}
@@ -265,7 +269,7 @@ func (s *SoloService) liveReasoningEfforts(ctx context.Context, row *models.Solo
 	return append([]string{}, state.ReasoningEfforts...)
 }
 
-func (s *SoloService) validateSessionReasoningEffort(ctx context.Context, row *models.SoloSession, agent agentapi.Agent, model, effort string) error {
+func (s *SoloService) validateSessionReasoningEffort(ctx context.Context, row *soloapi.Session, agent agentapi.Agent, model, effort string) error {
 	if effort == "" {
 		return nil
 	}
@@ -280,7 +284,7 @@ func (s *SoloService) validateSessionReasoningEffort(ctx context.Context, row *m
 	return s.validateReasoningEffort(agent, model, effort)
 }
 
-func (s *SoloService) resolveChatEffort(ctx context.Context, row *models.SoloSession, model, effort string) string {
+func (s *SoloService) resolveChatEffort(ctx context.Context, row *soloapi.Session, model, effort string) string {
 	effort = strings.TrimSpace(effort)
 	if effort != "" || row == nil {
 		return effort
@@ -311,7 +315,7 @@ func (s *SoloService) toolDefaultEffort(agent agentapi.Agent, requestedModel str
 	if agent.ModelBinding == nil || agent.ModelBinding.Kind != modelrouting.BindingConfiguration {
 		return ""
 	}
-	configuration, err := modelconfig.NewConfigurations(s.db).Get(agent.ModelBinding.ConfigurationID)
+	configuration, err := modelcatalog.NewConfigurations(s.db).Get(agent.ModelBinding.ConfigurationID)
 	if err != nil || configuration.Binding.Kind != modelrouting.BindingPlatform {
 		return ""
 	}
@@ -319,5 +323,5 @@ func (s *SoloService) toolDefaultEffort(agent agentapi.Agent, requestedModel str
 	if id == "" {
 		id = strings.TrimSpace(configuration.Binding.ModelID)
 	}
-	return modelrouting.DefaultReasoningEffort(string(configuration.Backend), id)
+	return toolpolicy.DefaultReasoningEffort(string(configuration.Backend), id)
 }

@@ -17,8 +17,7 @@ import (
 func (h *Handlers) ListCliBackendModels(c *gin.Context) {
 	models, err := h.cliSiteModels(c.Request.Context(), c.Param("backend"), c.Query("site"))
 	if err != nil {
-		_ = c.Error(err)
-		writeCodedError(c, apperr.New(http.StatusOK, apperr.ModelCatalogUnavailable, "The model list is unavailable", nil), gin.H{"models": models})
+		writeError(c, apperr.Wrap(err, http.StatusBadGateway, apperr.ModelCatalogUnavailable, "The model list is unavailable", nil))
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"models": models})
@@ -36,11 +35,10 @@ func (h *Handlers) cliSiteModels(ctx context.Context, backend, site string) ([]c
 func (h *Handlers) cliBackendModels(ctx context.Context, backend string) ([]clicatalog.Model, error) {
 	if strings.ToLower(strings.TrimSpace(backend)) == string(clicatalog.BackendOpenCode) && h.OpenCodeCatalog != nil {
 		out := make([]clicatalog.Model, 0)
-		var failure error
 		for _, providerID := range []string{"opencode", "opencode-go"} {
 			models, err := h.OpenCodeCatalog.Models(ctx, providerID)
-			if err != nil && failure == nil {
-				failure = err
+			if err != nil {
+				return nil, err
 			}
 			for _, model := range models {
 				id := strings.TrimSpace(model.ID)
@@ -50,7 +48,7 @@ func (h *Handlers) cliBackendModels(ctx context.Context, backend string) ([]clic
 				out = append(out, clicatalog.Model{ID: providerID + "/" + id, Name: model.Name, Vendor: providerID})
 			}
 		}
-		return out, failure
+		return out, nil
 	}
 	return clicatalog.Models(backend), nil
 }

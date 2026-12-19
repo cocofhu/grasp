@@ -61,7 +61,7 @@ func TestProjectChatNative(t *testing.T) {
 		return c
 	}
 	assertReply := func(c *ACPClient, turn, want string) {
-		reply, err := c.ChatStructured(ctx, "[GRASP_MOCK run=project turn="+turn+"] Check this workspace.", nil)
+		reply, err := c.ChatStructured(WithTurnID(ctx, turn), "[GRASP_MOCK run=project turn="+turn+"] Check this workspace.", nil)
 		if err != nil {
 			t.Fatalf("send %s: %v", turn, err)
 		}
@@ -88,12 +88,14 @@ func TestProjectChatNative(t *testing.T) {
 	if _, err := GetChatModelSettings(WithChatID(ctx, "reviewer"), sb.Host, sb.Port, sb.Password); err != nil {
 		t.Fatal(err)
 	}
-	page, err := NewEventLogReader(sb.Host, sb.Port, sb.Password).WithChatID("reviewer").Page(ctx, "", 5)
+	observer := NewACPClient(sb.Host, sb.Port).WithPassword(sb.Password).WithChatID("reviewer")
+	var history strings.Builder
+	replayed, err := observer.ResumeTurn(ctx, "read", func(frame json.RawMessage) { history.Write(frame) })
+	observer.Close()
 	if err != nil {
 		t.Fatal(err)
 	}
-	raw, _ := json.Marshal(page)
-	if strings.Contains(string(raw), "WRITE_SUCCESS") || !strings.Contains(string(raw), "READ_SUCCESS") {
+	if strings.Contains(history.String(), "WRITE_SUCCESS") || !strings.Contains(replayed.VisibleText(), "READ_SUCCESS") {
 		t.Fatal("cross-chat or missing history")
 	}
 	b.Close()
@@ -213,7 +215,7 @@ func startGatewayProject(t *testing.T, ctx context.Context, gateway string) *San
 	go func() { _ = srv.Serve(ln) }()
 	t.Cleanup(func() { _ = srv.Close() })
 	advertise := fmt.Sprintf("http://host.docker.internal:%d", ln.Addr().(*net.TCPAddr).Port)
-	m := NewManager(NewGatewayClient(gateway, os.Getenv("GRASP_SANDBOX_GATEWAY_API_KEY")), ManagerOptions{
+	m := NewManager(NewGatewayClient(gateway, os.Getenv("SANDBOX_GATEWAY_API_KEY")), ManagerOptions{
 		InstallationID: testInstallationID, WorkspaceDir: "/root/workspace",
 		Runtime: NewRuntimeBundle(bundle), InjectStore: store, InjectAdvertise: advertise,
 	})

@@ -11,9 +11,12 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/config"
+	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
+
 	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/router"
+
 	solosession "github.com/cocofhu/grasp/internal/soloflow/session"
 	"github.com/gorilla/websocket"
 )
@@ -97,11 +100,7 @@ func TestProductionSandboxACPClipboardRequiresProjectOwner(t *testing.T) {
 			return
 		}
 		calls.Add(1)
-		if r.Method == http.MethodGet {
-			_, _ = io.WriteString(w, `{"generation":"x11","revision":1,"owned":true}`)
-			return
-		}
-		w.WriteHeader(http.StatusNoContent)
+		_, _ = io.WriteString(w, `{"generation":"x11","revision":1,"owned":true}`)
 	}))
 	defer bridge.Close()
 	host, portStr, err := net.SplitHostPort(strings.TrimPrefix(bridge.URL, "http://"))
@@ -117,7 +116,7 @@ func TestProductionSandboxACPClipboardRequiresProjectOwner(t *testing.T) {
 		if err := hn.db.Create(&session).Error; err != nil {
 			t.Fatal(err)
 		}
-		row := models.Sandbox{Name: session.ID, Host: host, ACPPort: port, Status: "running", ProjectID: new(session.ID), ProjectOwner: owner}
+		row := models.Sandbox{Name: sandboxtest.LocalID(session.ID), Host: host, ACPPort: port, Status: "running", ProjectID: new(session.ID), ProjectOwner: owner}
 		if err := hn.db.Create(&row).Error; err != nil {
 			t.Fatal(err)
 		}
@@ -128,7 +127,7 @@ func TestProductionSandboxACPClipboardRequiresProjectOwner(t *testing.T) {
 			status int
 		}{
 			{http.MethodGet, nil, http.StatusOK},
-			{http.MethodPut, strings.NewReader(`{"text":"clipboard test"}`), http.StatusNoContent},
+			{http.MethodPut, strings.NewReader(`{"text":"clipboard test"}`), http.StatusOK},
 		} {
 			wantStatus, wantCalls := http.StatusNotFound, calls.Load()
 			if owner == "admin" {

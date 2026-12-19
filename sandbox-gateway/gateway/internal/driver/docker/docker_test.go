@@ -129,7 +129,7 @@ func TestCreateArgsHostPathBundleEnvMountsResourcesNetwork(t *testing.T) {
 		Image:        "img:tag",
 		Ports:        []int{8765, 22},
 		WorkspaceDir: "/ws",
-		Env:          map[string]string{"FOO": "bar"},
+		Env:          map[string]string{"FOO": "bar", "WORKSPACE_DIR": "/wrong"},
 		Mounts:       []string{"/host/data:/data:ro"},
 		Resources:    driver.Resources{CPUCores: 1.5, MemoryMB: 2048},
 		Config: &driver.ConfigInject{
@@ -162,8 +162,8 @@ func TestCreateArgsHostPathBundleEnvMountsResourcesNetwork(t *testing.T) {
 	if !containsPair(args, "--memory", "2048m") {
 		t.Fatalf("missing memory: %v", args)
 	}
-	if !containsPair(args, "-e", "WORKSPACE_DIR=/ws") {
-		t.Fatalf("missing WORKSPACE_DIR: %v", args)
+	if !containsPair(args, "-e", "WORKSPACE_DIR=/ws") || strings.Count(strings.Join(args, " "), "WORKSPACE_DIR=") != 1 {
+		t.Fatalf("expected exactly one authoritative WORKSPACE_DIR: %v", args)
 	}
 	if !containsPair(args, "-p", "192.168.1.1::8765") || !containsPair(args, "-p", "192.168.1.1::22") {
 		t.Fatalf("missing publish: %v", args)

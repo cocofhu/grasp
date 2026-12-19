@@ -21,7 +21,7 @@ func artifactRevisionQuery(c *gin.Context) (int, bool) {
 	}
 	rev, err := strconv.Atoi(raw)
 	if err != nil || rev < 1 {
-		writeLegacyError(c, apperr.New(http.StatusBadRequest, apperr.ArtifactRevisionInvalid, "The artifact revision must be a positive integer", nil), "invalid_revision", nil)
+		writeError(c, apperr.New(http.StatusBadRequest, apperr.ArtifactRevisionInvalid, "The artifact revision must be a positive integer", nil))
 		return 0, false
 	}
 	return rev, true
@@ -38,7 +38,7 @@ func (h *Handlers) serveArtifactFile(c *gin.Context, download bool) {
 // MCPReferenceArtifact streams the same version exposed by read_reference.
 func (h *Handlers) MCPReferenceArtifact(c *gin.Context) {
 	if h.MCP == nil || h.Arts == nil {
-		writePublicError(c, apperr.New(http.StatusServiceUnavailable, apperr.ArtifactFileUnavailable, "The artifact file is unavailable", nil), nil)
+		writeError(c, apperr.New(http.StatusServiceUnavailable, apperr.ArtifactFileUnavailable, "The artifact file is unavailable", nil))
 		return
 	}
 	id, rev, err := h.MCP.ResolveArtifactReference(c.Param("sessionId"), bearer(c.GetHeader("Authorization")), c.Param("refId"))
@@ -47,7 +47,7 @@ func (h *Handlers) MCPReferenceArtifact(c *gin.Context) {
 		return
 	}
 	if err != nil {
-		writeLegacyError(c, errArtifactRecordNotFound, "artifact_not_found", nil)
+		writeError(c, errArtifactRecordNotFound)
 		return
 	}
 	h.serveArtifactVersion(c, id, rev, true)
@@ -57,9 +57,9 @@ func (h *Handlers) serveArtifactVersion(c *gin.Context, id string, rev int, down
 	file, err := h.Arts.OpenFile(c.Request.Context(), api.FileRef{ID: id, Revision: rev})
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			writeLegacyError(c, errArtifactRecordNotFound, "artifact_not_found", nil)
+			writeError(c, errArtifactRecordNotFound)
 		} else {
-			writePublicError(c, apperr.New(http.StatusServiceUnavailable, apperr.ArtifactFileUnavailable, "The artifact file is unavailable", nil), nil)
+			writeError(c, apperr.New(http.StatusServiceUnavailable, apperr.ArtifactFileUnavailable, "The artifact file is unavailable", nil))
 		}
 		return
 	}
@@ -87,7 +87,7 @@ func (h *Handlers) ArtifactRouteConfig() transport.Config {
 		ServeFile: h.serveArtifactFile,
 		Page:      parsePage,
 		Envelope:  paginatedResponse, Attachment: contentDispositionAttachment,
-		WriteError: writeError, WritePublicError: writePublicError,
+		WriteError:       writeError,
 		ArtifactNotFound: errArtifactRecordNotFound,
 	}
 }

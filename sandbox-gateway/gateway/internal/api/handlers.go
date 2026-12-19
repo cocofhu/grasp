@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"sort"
 	"strconv"
 	"strings"
 
@@ -85,7 +84,11 @@ type resourceDTO struct {
 }
 
 // toDTO renders a Sandbox with named endpoints (session/ide/ssh/cdp/novnc + raw port keys).
-func (h *Handler) toDTO(sb *models.Sandbox) sandboxDTO {
+func (h *Handler) toDTO(sb *models.Sandbox) (sandboxDTO, error) {
+	metadata, err := service.SavedMetadata(sb)
+	if err != nil {
+		return sandboxDTO{}, err
+	}
 	eps := sb.Endpoints()
 	named := map[string]string{}
 	for port, addr := range eps {
@@ -110,14 +113,10 @@ func (h *Handler) toDTO(sb *models.Sandbox) sandboxDTO {
 		Namespace:    sb.Namespace,
 		Error:        sb.Error,
 		Endpoints:    named,
-		Labels:       sb.Labels(),
-		EnvKeys:      make([]string, 0),
-		WorkspaceDir: h.svc.WorkspaceDir(sb),
+		Labels:       metadata.Labels,
+		EnvKeys:      metadata.EnvKeys,
+		WorkspaceDir: metadata.WorkspaceDir,
 	}
-	for key := range sb.Env() {
-		dto.EnvKeys = append(dto.EnvKeys, key)
-	}
-	sort.Strings(dto.EnvKeys)
 	if sb.CPUCores > 0 || sb.MemoryMB > 0 || sb.DiskGi > 0 {
 		dto.Resources = &resourceDTO{
 			CPUCores: sb.CPUCores,
@@ -125,7 +124,16 @@ func (h *Handler) toDTO(sb *models.Sandbox) sandboxDTO {
 			DiskGi:   sb.DiskGi,
 		}
 	}
-	return dto
+	return dto, nil
+}
+
+func (h *Handler) writeSandbox(c *gin.Context, status int, sb *models.Sandbox) {
+	dto, err := h.toDTO(sb)
+	if err != nil {
+		h.notFoundOr500(c, err)
+		return
+	}
+	c.JSON(status, dto)
 }
 
 // Create handles POST /sandboxes.
@@ -173,9 +181,9 @@ func (h *Handler) Create(c *gin.Context) {
 	}
 	sb, err := h.svc.Create(c.Request.Context(), create)
 	if err != nil {
-		// validation errors (bad resource bounds) are client faults
+		// Input validation errors are client faults.
 		status := http.StatusInternalServerError
-		if isClientResourceError(err) {
+		if errors.Is(err, service.ErrWorkspaceDir) || isClientResourceError(err) {
 			status = http.StatusBadRequest
 			log.Warn().Err(err).Msg("create sandbox rejected")
 		} else {
@@ -185,7 +193,7 @@ func (h *Handler) Create(c *gin.Context) {
 		return
 	}
 	log.Info().Str("sandbox_id", sb.ID).Str("image", sb.Image).Msg("sandbox create accepted")
-	c.JSON(http.StatusAccepted, h.toDTO(sb))
+	h.writeSandbox(c, http.StatusAccepted, sb)
 }
 
 func isClientResourceError(err error) bool {
@@ -215,7 +223,12 @@ func (h *Handler) List(c *gin.Context) {
 	}
 	out := make([]sandboxDTO, 0, len(items))
 	for i := range items {
-		out = append(out, h.toDTO(&items[i]))
+		dto, err := h.toDTO(&items[i])
+		if err != nil {
+			h.notFoundOr500(c, err)
+			return
+		}
+		out = append(out, dto)
 	}
 	c.JSON(http.StatusOK, gin.H{"sandboxes": out})
 }
@@ -243,7 +256,7 @@ func (h *Handler) Get(c *gin.Context) {
 		h.notFoundOr500(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, h.toDTO(sb))
+	h.writeSandbox(c, http.StatusOK, sb)
 }
 
 // Start handles POST /sandboxes/:id/start.

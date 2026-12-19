@@ -3,7 +3,7 @@ package previewtest
 import (
 	"github.com/cocofhu/grasp/internal/blob"
 	"github.com/cocofhu/grasp/internal/preview"
-	"github.com/cocofhu/grasp/internal/solo"
+	solo "github.com/cocofhu/grasp/internal/solo/api/storage"
 
 	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"

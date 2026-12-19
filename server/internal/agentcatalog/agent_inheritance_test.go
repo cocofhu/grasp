@@ -8,15 +8,14 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/internal/lifecycle/lifecycletest"
-
 	"github.com/cocofhu/grasp/internal/agentcatalog"
 	"github.com/cocofhu/grasp/internal/agentcatalog/agentcatalogtest"
-	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
-
 	"github.com/cocofhu/grasp/internal/agentcatalog/agentcatalogtest/zipfixture"
-	"github.com/cocofhu/grasp/internal/modelrouting"
+	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+	"github.com/cocofhu/grasp/internal/agentcatalog/api/profile"
+	"github.com/cocofhu/grasp/internal/databasetest"
+	"github.com/cocofhu/grasp/internal/lifecycle/lifecycletest"
+	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
 )
 
 func TestAgentMissingInheritanceSwitchesUseCurrentDefaultsWithoutWriting(t *testing.T) {
@@ -25,7 +24,7 @@ func TestAgentMissingInheritanceSwitchesUseCurrentDefaultsWithoutWriting(t *test
 	root := t.TempDir()
 	shared, agents := agentcatalogtest.NewShared(t.TempDir()), agentcatalogtest.New(root)
 	wireDefaultBindingServices(t, shared, agents, connections, configurations)
-	defaults := agentapi.SharedAgentConfig{ModelBinding: &modelrouting.Binding{Kind: "configuration", ConfigurationID: configuration.ID}}
+	defaults := agentapi.SharedAgentConfig{ModelBinding: &modelrouting.AgentBinding{Kind: "configuration", ConfigurationID: configuration.ID}}
 	if err := shared.Save(defaults); err != nil {
 		t.Fatal(err)
 	}
@@ -58,7 +57,7 @@ func TestAgentMissingInheritanceSwitchesUseCurrentDefaultsWithoutWriting(t *test
 	if err := shared.Save(defaults); err != nil {
 		t.Fatal(err)
 	}
-	if err := agents.Save(agent); !errors.Is(err, agentcatalog.ErrInvalidAgent) {
+	if err := agents.Save(agent); !errors.Is(err, profile.ErrInvalidAgent) {
 		t.Fatal("missing shared model silently used the local model")
 	}
 }
@@ -69,7 +68,7 @@ func TestAgentInheritanceJSONAndZIPPreserveExplicitChoices(t *testing.T) {
 	root := t.TempDir()
 	shared, agents := agentcatalogtest.NewShared(t.TempDir()), agentcatalogtest.New(root)
 	wireDefaultBindingServices(t, shared, agents, connections, configurations)
-	if err := shared.Save(agentapi.SharedAgentConfig{ModelBinding: &modelrouting.Binding{Kind: "configuration", ConfigurationID: configuration.ID}}); err != nil {
+	if err := shared.Save(agentapi.SharedAgentConfig{ModelBinding: &modelrouting.AgentBinding{Kind: "configuration", ConfigurationID: configuration.ID}}); err != nil {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct {
@@ -81,7 +80,7 @@ func TestAgentInheritanceJSONAndZIPPreserveExplicitChoices(t *testing.T) {
 		{name: "local-model", fields: map[string]any{"inheritModel": false}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			meta := map[string]any{"name": tc.name, "schemaVersion": agentcatalog.AgentExportSchemaVersion, "acpBackend": configuration.Backend, "modelBinding": &modelrouting.Binding{Kind: "configuration", ConfigurationID: configuration.ID}}
+			meta := map[string]any{"name": tc.name, "schemaVersion": agentcatalog.AgentExportSchemaVersion, "acpBackend": configuration.Backend, "modelBinding": &modelrouting.AgentBinding{Kind: "configuration", ConfigurationID: configuration.ID}}
 			for key, value := range tc.fields {
 				meta[key] = value
 			}

@@ -8,8 +8,9 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/models"
-	sharestore "github.com/cocofhu/grasp/internal/share/internal/store"
+	shareapi "github.com/cocofhu/grasp/internal/share/api"
 
+	sharestore "github.com/cocofhu/grasp/internal/share/internal/store"
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
@@ -61,7 +62,7 @@ func TestTicketPeekRedeemOnce(t *testing.T) {
 	if sess, ok := s.LookupSession(token); !ok || sess.SessionID != "session-1" {
 		t.Fatalf("session ok=%v %+v", ok, sess)
 	}
-	if _, _, _, err := s.ExchangeTicket(ticket); !errors.Is(err, ErrTicketSpent) {
+	if _, _, _, err := s.ExchangeTicket(ticket); !errors.Is(err, shareapi.ErrEmbedTicketSpent) {
 		t.Fatalf("ticket redeemed twice: %v", err)
 	}
 	if _, ok := s.PeekTicket(ticket); ok {
@@ -79,7 +80,7 @@ func TestTicketExpires(t *testing.T) {
 	if _, ok := s.PeekTicket(ticket); ok {
 		t.Fatal("expired ticket peekable")
 	}
-	if _, _, _, err := s.ExchangeTicket(ticket); !errors.Is(err, ErrTicketSpent) {
+	if _, _, _, err := s.ExchangeTicket(ticket); !errors.Is(err, shareapi.ErrEmbedTicketSpent) {
 		t.Fatalf("expired ticket redeemed: %v", err)
 	}
 }
@@ -93,7 +94,7 @@ func TestExchangeKeepsTicketWhenSessionInsertFails(t *testing.T) {
 	if err := s.db.For(context.Background()).Migrator().DropTable(&sharestore.EmbedSession{}); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, _, err := s.ExchangeTicket(ticket); err == nil || errors.Is(err, ErrTicketSpent) {
+	if _, _, _, err := s.ExchangeTicket(ticket); err == nil || errors.Is(err, shareapi.ErrEmbedTicketSpent) {
 		t.Fatalf("want insert failure, got %v", err)
 	}
 	if err := s.db.For(context.Background()).AutoMigrate(&sharestore.EmbedSession{}); err != nil {
@@ -159,7 +160,7 @@ func TestPreUpgradePublicCredentialsCannotAuthorizeADrawer(t *testing.T) {
 			if c, ok := s.PeekTicket(secret); ok || c != nil {
 				t.Fatalf("old ticket visible: %v", c)
 			}
-			if _, issued, _, err := s.ExchangeTicket(secret); !errors.Is(err, ErrTicketSpent) || issued != "" {
+			if _, issued, _, err := s.ExchangeTicket(secret); !errors.Is(err, shareapi.ErrEmbedTicketSpent) || issued != "" {
 				t.Fatalf("old ticket redeemed: %v", err)
 			}
 			if c, ok := s.LookupSession(token); ok || c != nil {

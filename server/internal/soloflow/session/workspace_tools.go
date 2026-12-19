@@ -16,6 +16,7 @@ import (
 	"github.com/cocofhu/grasp/internal/chatcmd"
 	"github.com/cocofhu/grasp/internal/models"
 	projectapi "github.com/cocofhu/grasp/internal/projects/api"
+	soloapi "github.com/cocofhu/grasp/internal/solo/api"
 	"github.com/cocofhu/grasp/internal/soloflow"
 )
 
@@ -44,7 +45,7 @@ func invalidWorkspaceTool() error {
 	return soloErr(http.StatusBadRequest, apperr.InvalidRequestBody, "invalid workspace tool input")
 }
 
-func (s *SoloService) toolSource(id, token string, kind models.WorkspaceToolKind, create bool) (*models.SoloSession, error) {
+func (s *SoloService) toolSource(id, token string, kind models.WorkspaceToolKind, create bool) (*soloapi.Session, error) {
 	denied := soloErr(http.StatusForbidden, apperr.AccessDenied, "workspace tool permission denied")
 	source, err := s.Load(id)
 	if err != nil || token == "" || subtle.ConstantTimeCompare([]byte(source.ToolToken), []byte(token)) != 1 {
@@ -130,7 +131,7 @@ func (s *SoloService) WorkspaceTool(ctx context.Context, id, token, name string,
 	return string(out), err
 }
 
-func (s *SoloService) executeWorkspaceTool(ctx context.Context, source *models.SoloSession, kind models.WorkspaceToolKind, in handoffInput, request, digest string) (workspaceResult, error) {
+func (s *SoloService) executeWorkspaceTool(ctx context.Context, source *soloapi.Session, kind models.WorkspaceToolKind, in handoffInput, request, digest string) (workspaceResult, error) {
 	creationID := "handoff/" + request
 	result := workspaceResult{SpaceID: in.SpaceID, Ready: true}
 	if result.SpaceID == "" {
@@ -185,12 +186,12 @@ func (s *SoloService) executeWorkspaceTool(ctx context.Context, source *models.S
 }
 
 type handoffTask struct {
-	source *models.SoloSession
+	source *soloapi.Session
 	create bool
 	turn   soloTurn
 }
 
-func (s *SoloService) publishHandoff(ctx context.Context, loc projectapi.Location, key string, row *models.SoloSession, first *handoffTask) error {
+func (s *SoloService) publishHandoff(ctx context.Context, loc projectapi.Location, key string, row *soloapi.Session, first *handoffTask) error {
 	// Checkout may be slow. Recheck grants after preparation, then fence
 	// lifecycle changes in the same transaction that admits the first turn.
 	if _, err := s.toolSource(first.source.ID, first.source.ToolToken, models.WorkspaceToolHandoff, first.create); err != nil {

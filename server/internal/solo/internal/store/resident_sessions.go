@@ -4,10 +4,11 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/solo/api"
 )
 
-func (s *Records) ReloadSession(row *models.SoloSession) error {
-	return s.connection().First(row, "id = ?", row.ID).Error
+func (s *Records) ReloadSession(row *api.Session) error {
+	return s.connection().First((*models.SoloSession)(row), "id = ?", row.ID).Error
 }
 
 func (s *Records) SaveOpeningEnvironment(id string, sources map[string]string) {
@@ -41,22 +42,22 @@ func (s *Records) BindOpeningResident(id string, sandboxID uint, configuration, 
 	return result.Error
 }
 
-func (s *Records) SessionsWithResidentStatus(sandboxID uint, status models.SoloStatus) []models.SoloSession {
+func (s *Records) SessionsWithResidentStatus(sandboxID uint, status models.SoloStatus) []api.Session {
 	var rows []models.SoloSession
 	s.connection().Where("sandbox_id = ? AND status = ?", sandboxID, status).Find(&rows)
-	return rows
+	return sessionsFromRows(rows)
 }
 
-func (s *Records) SessionsWithResidentStatuses(sandboxID uint, statuses []models.SoloStatus) []models.SoloSession {
+func (s *Records) SessionsWithResidentStatuses(sandboxID uint, statuses []models.SoloStatus) []api.Session {
 	var rows []models.SoloSession
 	s.connection().Where("sandbox_id = ? AND status IN ?", sandboxID, statuses).Find(&rows)
-	return rows
+	return sessionsFromRows(rows)
 }
 
-func (s *Records) StartingOrRunningWithResident() []models.SoloSession {
+func (s *Records) StartingOrRunningWithResident() []api.Session {
 	var rows []models.SoloSession
 	s.connection().Where("status IN ? AND sandbox_id <> 0", []models.SoloStatus{models.SoloStatusStarting, models.SoloStatusRunning}).Find(&rows)
-	return rows
+	return sessionsFromRows(rows)
 }
 
 func (s *Records) MarkResidentRecovered(id string) bool {

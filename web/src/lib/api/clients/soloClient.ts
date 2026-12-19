@@ -8,7 +8,6 @@ import type {
   ReferenceSearchLane,
   ReferenceSearchResult,
   SoloCreateBody,
-  SoloMessage,
   SoloMessagePage,
   SoloResources,
   SoloSession,
@@ -57,12 +56,8 @@ export function createSoloChatClient(req: <T>(path: string, init?: RequestInit) 
     /** Fast mode changes preserve both the selected model and reasoning effort. */
     setSoloSessionServiceTier: (id: string, serviceTier: string) =>
       req<SoloSession>(`${path(id)}/model`, { method: 'POST', body: JSON.stringify({ serviceTier } satisfies SoloModelInput) }),
-    listSoloMessages: (id: string) => req<SoloMessage[]>(`${path(id)}/messages`),
-    /** The latest limit messages, or those before the message cursor. A server without paging answers the whole history. */
-    listSoloMessagePage: async (id: string, limit: number, cursor?: string, signal?: AbortSignal): Promise<SoloMessagePage> => {
-      const page = await req<SoloMessagePage | SoloMessage[]>(`${path(id)}/messages?limit=${limit}${cursor ? `&cursor=${enc(cursor)}` : ''}`, { signal })
-      return Array.isArray(page) ? { messages: cursor ? [] : page, hasMore: false } : page
-    },
+    listSoloMessagePage: (id: string, limit: number, cursor?: string, signal?: AbortSignal) =>
+      req<SoloMessagePage>(`${path(id)}/messages?limit=${limit}${cursor ? `&cursor=${enc(cursor)}` : ''}`, { signal }),
     sendSoloTurn: (id: string, body: { clientMessageId?: string; text: string; images?: ClarifyImage[]; annotations?: ReactAnnotation[]; references?: ReferenceInput[] }) =>
       req<SoloSubmitWaiting>(`${path(id)}/turns`, { method: 'POST', body: JSON.stringify(body satisfies SoloSubmitInput) }),
     searchSoloReferences: <T>(id: string, params: ReferenceSearchParams, signal?: AbortSignal) =>
@@ -80,8 +75,8 @@ export function createSoloChatClient(req: <T>(path: string, init?: RequestInit) 
       req<SoloQueueAcknowledged>(`${path(id)}/queue`, { method: 'PUT', body: JSON.stringify({ ids } satisfies SoloQueueOrder) }),
     soloChatWsUrl: (id: string, afterSeq?: number, streamId?: string) => {
       const url = `${path(id)}/chat`
-      if (afterSeq == null || afterSeq < 0) return wsUrl(url)
-      return wsUrl(`${url}?after=${afterSeq}${streamId ? `&streamId=${enc(streamId)}` : ''}`)
+      if (!streamId || afterSeq == null || afterSeq < 0) return wsUrl(url)
+      return wsUrl(`${url}?after=${afterSeq}&streamId=${enc(streamId)}`)
     },
   }
 }

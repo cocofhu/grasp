@@ -12,10 +12,15 @@ import (
 	"github.com/cocofhu/grasp/internal/models"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
-	"github.com/cocofhu/grasp/internal/solo"
+	"github.com/cocofhu/grasp/internal/solo/api"
+	"github.com/cocofhu/grasp/internal/solo/api/storage"
 	"github.com/cocofhu/grasp/internal/solobackup"
 	"gorm.io/gorm"
 )
+
+func fixtureBinding(row *models.SoloSession) api.ChatBinding {
+	return storage.BindingFor((*api.Session)(row))
+}
 
 // workspaceExec stands in for tar inside the guest.
 type workspaceExec struct {
@@ -91,7 +96,7 @@ func newStopFixture(t *testing.T) *stopFixture {
 	exec := &workspaceExec{archive: "workspace-archive-v1"}
 	exec.install(t)
 	projectID := "project"
-	row := models.Sandbox{ProjectID: &projectID, ProjectOwner: "alice", Name: "project-sandbox", Status: models.SandboxStatusRunning, Token: "project-token", ACPPort: 34567}
+	row := models.Sandbox{ProjectID: &projectID, ProjectOwner: "alice", Name: sandboxtest.LocalID("project-sandbox"), Status: models.SandboxStatusRunning, Token: "project-token", ACPPort: 34567}
 	if err := db.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -161,7 +166,7 @@ func (f *stopFixture) recovery(t *testing.T) *models.Sandbox {
 func TestChatRejectsStaleModelGroupWithSameModelName(t *testing.T) {
 	f := newStopFixture(t)
 	row := f.row(t)
-	before := solo.BindingFor(&row)
+	before := fixtureBinding(&row)
 	if err := f.db.Model(&row).Update("current_configuration_id", "other-group").Error; err != nil {
 		t.Fatal(err)
 	}
@@ -173,7 +178,7 @@ func TestChatRejectsStaleModelGroupWithSameModelName(t *testing.T) {
 func TestRotatedChatRejectsDelayedBindAndIgnoresDelayedClose(t *testing.T) {
 	f := newStopFixture(t)
 	row := f.row(t)
-	old := solo.BindingFor(&row)
+	old := fixtureBinding(&row)
 	if err := f.db.Model(&row).Update("tool_token", "rotated").Error; err != nil {
 		t.Fatal(err)
 	}

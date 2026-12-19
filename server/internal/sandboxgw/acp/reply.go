@@ -27,7 +27,7 @@ type ReplyTool struct {
 	Output    string
 }
 
-// Add folds one frame, wrapped or bare.
+// Add folds one event envelope.
 func (p *Reply) Add(raw json.RawMessage) {
 	dispatchFrame(raw, &p.r)
 }
@@ -54,4 +54,21 @@ func (p *Reply) Tools() []ReplyTool {
 		out[i] = ReplyTool{ID: tc.ID, Title: tc.Title, Status: tc.Status, Output: toolDetail(tc.RawOutput, true)}
 	}
 	return out
+}
+
+// AggregateFrames folds raw event frames into AcpEvents, writing the
+// platform's own words in language l.
+func AggregateFrames(l lang.Tag, frames []json.RawMessage) []models.AcpEvent {
+	result := &ChatResult{language: l}
+	for _, frame := range frames {
+		dispatchFrame(frame, result)
+	}
+	return result.AcpEvents()
+}
+
+// dispatchFrame folds one persisted frame into a display
+// aggregate. Usage is ledgered from live turns and ReplayTurn only, never
+// from these display reads.
+func dispatchFrame(raw json.RawMessage, result *ChatResult) {
+	result.apply(decodeFrame(raw), "")
 }

@@ -4,10 +4,10 @@ import (
 	"encoding/json"
 	"testing"
 
-	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+	modelcatalog "github.com/cocofhu/grasp/internal/modelconfig/api/catalog"
 
-	"github.com/cocofhu/grasp/internal/modelconfig"
-	"github.com/cocofhu/grasp/internal/modelrouting"
+	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
 )
 
 func TestAgentHTTPHasNoGitAuthorization(t *testing.T) {
@@ -32,12 +32,12 @@ func TestSharedConfigurationExposesExplicitModelDefaults(t *testing.T) {
 	h := newHarness(t)
 	setSecretsKey(t)
 	seedOnboardingModel(t, h)
-	resolve := func(binding *modelrouting.Binding) (string, error) {
-		cfg, err := modelconfig.NewConfigurations(h.db).Get(binding.ConfigurationID)
+	resolve := func(binding *modelrouting.AgentBinding) (string, error) {
+		cfg, err := modelcatalog.NewConfigurations(h.db).Get(binding.ConfigurationID)
 		if err != nil {
 			return "", err
 		}
-		_, err = modelconfig.NewConnections(h.db).Resolve(string(cfg.Backend), *binding)
+		_, err = modelcatalog.NewConnections(h.db).ResolveConfiguration(string(cfg.Backend), *binding)
 		return string(cfg.Backend), err
 	}
 	h.sharedAgent.SetModelResolver(resolve)
@@ -67,6 +67,16 @@ func TestSharedConfigurationExposesExplicitModelDefaults(t *testing.T) {
 	if w.Code != 200 {
 		t.Fatalf("save defaults = %d %s", w.Code, w.Body.String())
 	}
+	checkReference := func(body []byte) {
+		t.Helper()
+		var obj struct {
+			Binding map[string]any `json:"modelBinding"`
+		}
+		if err := json.Unmarshal(body, &obj); err != nil || len(obj.Binding) != 2 || obj.Binding["kind"] != "configuration" || obj.Binding["configurationId"] != "model-onboarding" {
+			t.Fatalf("unexpected model reference %s", body)
+		}
+	}
+	checkReference(w.Body.Bytes())
 	var saved agentapi.SharedAgentConfig
 	if err := json.Unmarshal(w.Body.Bytes(), &saved); err != nil {
 		t.Fatal(err)
@@ -97,6 +107,18 @@ func TestSharedConfigurationExposesExplicitModelDefaults(t *testing.T) {
 	agent, _ = h.h.Agents.Get("inherit-defaults")
 	if agent.InheritModel {
 		t.Fatal("explicit false was not persisted independently of defaults")
+	}
+	checkReference(h.do("GET", "/api/agents/inherit-defaults", nil).Body.Bytes())
+	for _, path := range []string{"/api/agents/inherit-defaults", "/api/workspace/shared-agent-config"} {
+		for field, value := range map[string]any{"credentialId": "", "connectionId": "other", "modelId": "override", "auxiliaryModelIds": []string{"extra"}, "toolSettings": map[string]any{}} {
+			w = h.do("PUT", path, map[string]any{"inheritModel": false, "modelBinding": map[string]any{
+				"kind": "configuration", "configurationId": "model-onboarding", field: value,
+			}})
+			if w.Code != 400 {
+				t.Fatalf("%s accepted field %s, status %d", path, field, w.Code)
+			}
+		}
+		checkReference(h.do("GET", path, nil).Body.Bytes())
 	}
 	w = h.do("PUT", "/api/agents/inherit-defaults", map[string]any{"acpBackend": "cursor"})
 	if w.Code != 200 {

@@ -9,9 +9,12 @@ import (
 
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
-	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox"
+	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox/api/storage"
+
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
-	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/record"
+
+	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/api/record"
+
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 )
 

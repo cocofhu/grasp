@@ -105,7 +105,7 @@ func (f *desktopFixture) sandbox(t *testing.T, row models.Sandbox) uint {
 	t.Helper()
 	host, port := f.bridge(t)
 	row.ProjectOwner, row.ProjectID = "alice", new("desktop-"+strconv.Itoa(port))
-	row.Name, row.Host, row.ACPPort, row.Token = "sb-desktop-"+strconv.Itoa(port), host, port, "pw"
+	row.Name, row.Host, row.ACPPort, row.Token = sandboxtest.LocalID("sb-desktop-"+strconv.Itoa(port)), host, port, "pw"
 	if row.Status == "" {
 		row.Status = "running"
 	}

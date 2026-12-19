@@ -6,20 +6,16 @@ import (
 	"math"
 	"net/http"
 
+	"github.com/cocofhu/grasp/internal/agentcatalog/api/profile"
 	"github.com/cocofhu/grasp/internal/apperr"
 )
 
 const (
-	maxAgentZippedBytes      = WorkspaceAgentsBundleMaxBytes
+	maxAgentZippedBytes      = profile.WorkspaceAgentsBundleMaxBytes
 	maxAgentExpandedBytes    = 128 << 20
 	maxAgentZIPEntries       = 4096
 	maxAgentZIPMetadataBytes = 2 << 20
-	// AgentZIPMaxRequestBytes includes space for the multipart envelope.
-	AgentZIPMaxRequestBytes = maxAgentZippedBytes + 1<<20
 )
-
-var ErrAgentZIPBudget = apperr.New(http.StatusRequestEntityTooLarge, apperr.AgentZIPBudgetExceeded,
-	"the Agent ZIP exceeds the import resource limits", nil)
 
 type agentZIPBudget struct {
 	maxEntries int
@@ -30,7 +26,7 @@ type agentZIPBudget struct {
 // The reader still enforces the budget against the actual bytes returned.
 func (b agentZIPBudget) checkDirectory(files []*zip.File, prefix string) error {
 	if len(files) > b.maxEntries {
-		return ErrAgentZIPBudget
+		return profile.ErrAgentZIPBudget
 	}
 	remaining := uint64(b.remaining)
 	for _, file := range files {
@@ -40,7 +36,7 @@ func (b agentZIPBudget) checkDirectory(files []*zip.File, prefix string) error {
 		}
 		size := file.UncompressedSize64
 		if size > remaining || (name == "agent.json" && size > maxAgentZIPMetadataBytes) {
-			return ErrAgentZIPBudget
+			return profile.ErrAgentZIPBudget
 		}
 		remaining -= size
 	}
@@ -81,7 +77,7 @@ func readAgentZIPFile(file *zip.File, name string, maxFileBytes int, budget *age
 
 func agentZIPEntryBudgetError(name string, budget *agentZIPBudget) error {
 	if budget != nil {
-		return ErrAgentZIPBudget
+		return profile.ErrAgentZIPBudget
 	}
 	return apperr.New(http.StatusBadRequest, apperr.WorkspaceFileTooLarge,
 		"workspace file "+name+" exceeds the 1 MiB limit", map[string]any{"file": name})

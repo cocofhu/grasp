@@ -15,6 +15,8 @@ import (
 	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/previewexpose"
+	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
 	"github.com/cocofhu/grasp/internal/share"
 )
 
@@ -107,7 +109,7 @@ func TestSoloEmbedHTTPContracts(t *testing.T) {
 	const sessionID = "contract-solo-session"
 	project := "contract-project"
 	sb := models.Sandbox{
-		Name: "contract-share-box", ProjectOwner: "admin", ProjectID: &project, Status: models.SandboxStatusRunning,
+		Name: sandboxtest.LocalID("contract-share-box"), ProjectOwner: "admin", ProjectID: &project, Status: models.SandboxStatusRunning,
 	}
 	if err := hn.db.Create(&sb).Error; err != nil {
 		t.Fatal(err)
@@ -120,7 +122,7 @@ func TestSoloEmbedHTTPContracts(t *testing.T) {
 	}
 	if err := preview.ReplacePreview(mcp.PreviewPort{
 		SessionID: sessionID, Port: 18080, Label: "Direct", Host: strings.TrimRight(embedDirectURL, "/"),
-		SandboxName: sb.Name, Healthy: true, Mode: mcp.PreviewModeDirect, DirectURL: embedDirectURL,
+		SandboxName: sb.Name, Healthy: true, ExposeStrategy: previewexpose.StrategyDirect,
 	}); err != nil {
 		t.Fatal(err)
 	}

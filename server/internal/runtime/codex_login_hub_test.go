@@ -117,8 +117,8 @@ func TestCodexLoginHubNilIsInert(t *testing.T) {
 	if h.Registered("k") || h.Recover(context.Background(), "k", "", "") || h.BeforeTurn(context.Background(), "k") != nil {
 		t.Fatal("nil hub has no registrations")
 	}
-	if got := CodexSandboxCopy("not json"); got != "not json" {
-		t.Fatalf("non JSON kept as-is: %q", got)
+	if body, version, err := h.Prepare(context.Background(), "cred", "not json"); body != "" || version != "" || !errors.Is(err, ErrCodexLoginRejected) {
+		t.Fatal("invalid login should never be installed")
 	}
 }
 

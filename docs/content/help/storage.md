@@ -17,7 +17,7 @@ Grasp 的持久化数据由四部分组成：**数据库**、**附件与产物�
 | `mysql` | 复用现有 MySQL 服务 | `database.driver: mysql`，`database.dsn` / `GRASP_DB_DSN` |
 | `postgres` | 复用现有 PostgreSQL 服务 | `database.driver: postgres`，`database.dsn` / `GRASP_DB_DSN` |
 
-未显式指定驱动时，以 `postgresql://` 开头的 DSN 会自动识别为 `postgres`，其余非空 DSN 自动识别为 `mysql`。首次启动时自动创建表结构。
+默认使用 SQLite，连接串须留空。使用网络数据库时，须同时设置驱动和 DSN。Compose 挂载的 SQLite 路径仅在 SQLite 模式下使用。首次启动时自动创建表结构。以下两组配置任选一组。
 
 ```dotenv
 # MySQL：Grasp 原样使用 DSN，请显式指定字符集与时间解析参数
@@ -29,7 +29,7 @@ GRASP_DB_DRIVER=postgres
 GRASP_DB_DSN='postgresql://grasp:PASSWORD@db.example.com:5432/grasp?sslmode=verify-full&connect_timeout=10'
 ```
 
-沙箱网关的数据库需单独配置（`SBGW_DB_DRIVER`、`SBGW_DB_DSN`）。两端的 `sandboxes` 表结构不同，共用同一数据库实例时须各自创建独立库，并为各自账号授予本库的建表、建索引及读写权限。MySQL 网关亦支持通过 `database.host`、`port`、`user`、`password`、`name` 分项配置，未传额外参数时自动附加 `charset=utf8mb4&parseTime=True&loc=Local`。
+沙箱网关的数据库需单独配置（`SBGW_DB_DRIVER`、`SBGW_DB_DSN`）。两端的 `sandboxes` 表结构不同，共用同一数据库实例时须各自创建独立库，并为各自账号授予本库的建表、建索引及读写权限。网关使用 MySQL 时，可选择 DSN 或分项配置，两种写法不能混用。分项配置须提供 `database.host`、`user` 和 `name`，可选 `port` 和 `password`。未指定 `params` 时自动附加 `charset=utf8mb4&parseTime=True&loc=Local`。
 
 ## 凭据加密主密钥 {#secrets-key}
 

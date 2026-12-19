@@ -4,14 +4,16 @@ import (
 	"context"
 	"time"
 
-	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox"
-	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/record"
+	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
+	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/api/record"
+	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox/api/storage"
+
 	"github.com/rs/zerolog/log"
 )
 
-// IdleSweeper applies the existing idle policy to the owner's persisted residents.
+// IdleSweeper applies the idle policy to the owner's persisted residents.
 type IdleSweeper struct {
-	Records *sandboxrecords.Records
+	Records sandboxrecords.Records
 
 	Retry          func(context.Context)
 	Exempt         func(context.Context, *sandboxrecord.Resident) bool
@@ -28,26 +30,27 @@ type IdleSweeper struct {
 }
 
 // CleanupIdle saves and releases all currently idle environments.
-func (s IdleSweeper) CleanupIdle(ctx context.Context, owner string) (destroyed, skipped int) {
+func (s IdleSweeper) CleanupIdle(ctx context.Context, owner string) (sandboxapi.CleanupResult, error) {
+	var result sandboxapi.CleanupResult
 	rows, err := s.Records.RunningResidents()
 	if err != nil {
-		return 0, 0
+		return result, err
 	}
 	for _, row := range rows {
 		if owner == "" || row.ProjectOwner != owner {
 			continue
 		}
-		if s.ExternalBusy(row.ID) || s.KeepAlive(&row) {
-			skipped++
+		if s.ModelBusy(&row) || s.ExternalBusy(row.ID) || s.KeepAlive(&row) {
+			result.Skipped++
 			continue
 		}
 		if err := s.Reclaim(ctx, row.ID); err != nil {
-			skipped++
+			result.Failed++
 		} else {
-			destroyed++
+			result.Stopped++
 		}
 	}
-	return destroyed, skipped
+	return result, nil
 }
 
 // RunSweeper saves idle environments and retries authorized cleanup.

@@ -58,7 +58,7 @@ func TestHandoffCancelBeforeRecovery(t *testing.T) {
 	}
 }
 
-func savedHandoffForCancel(t *testing.T, marker *string, status models.SoloMessageStatus) (*SoloService, *models.SoloSession, string) {
+func savedHandoffForCancel(t *testing.T, marker *string, status models.SoloMessageStatus) (*SoloService, *api.Session, string) {
 	t.Helper()
 	s, row := readySource(t)
 	msg := models.SoloMessage{ID: "first", SessionID: row.ID, Role: models.SoloMessageRoleUser, Content: "review", Status: status}
@@ -92,7 +92,7 @@ func TestHandoffCancelBeforeDispatch(t *testing.T) {
 	}
 }
 
-func startBlockedHandoff(t *testing.T, s *SoloService, source *models.SoloSession) string {
+func startBlockedHandoff(t *testing.T, s *SoloService, source *api.Session) string {
 	t.Helper()
 	setGrants(t, s, "agent_handoff")
 	var blocked atomic.Bool

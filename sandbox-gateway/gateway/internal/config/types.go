@@ -39,7 +39,7 @@ type DBConfig struct {
 	Driver string `yaml:"driver"`
 	// Path is the SQLite file path (driver=sqlite).
 	Path string `yaml:"path"`
-	// DSN is required for PostgreSQL and overrides the separate MySQL fields.
+	// DSN is required for PostgreSQL and mutually exclusive with MySQL fields.
 	DSN string `yaml:"dsn"`
 	// MySQL connection settings used when DSN is empty.
 	Host     string `yaml:"host"`

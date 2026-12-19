@@ -1,8 +1,8 @@
 package session
 
 import (
-	"github.com/cocofhu/grasp/internal/solo"
 	soloapi "github.com/cocofhu/grasp/internal/solo/api"
+	solo "github.com/cocofhu/grasp/internal/solo/api/storage"
 )
 
 // SessionRecord reads the saved session after checking its owner.
@@ -47,11 +47,11 @@ func (s *SoloService) RenameSession(id, user, title string) (soloapi.SessionReco
 	return solo.PresentSession(row), nil
 }
 
-// Transcript reads the full saved transcript of an owned session.
-func (s *SoloService) Transcript(id, user string) ([]soloapi.Message, error) {
-	rows, err := s.Messages(id, user)
+// MessagePage returns a bounded window of saved messages, oldest first.
+func (s *SoloService) MessagePage(id, user, before string, limit int) (soloapi.MessagePage, error) {
+	rows, more, err := s.ReadMessagePage(id, user, before, limit)
 	if err != nil {
-		return nil, err
+		return soloapi.MessagePage{}, err
 	}
-	return solo.PresentMessages(rows), nil
+	return soloapi.MessagePage{Messages: solo.PresentMessages(rows), HasMore: more}, nil
 }

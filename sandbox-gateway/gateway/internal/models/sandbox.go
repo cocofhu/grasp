@@ -2,6 +2,7 @@ package models
 
 import (
 	"encoding/json"
+	"errors"
 	"strconv"
 	"time"
 
@@ -27,8 +28,8 @@ const (
 )
 
 // Sandbox is the persisted metadata for one sandbox instance. Endpoints holds
-// the address for each exposed container port. Legacy clients dial directly;
-// the authenticated gateway transport resolves live driver addresses itself.
+// the address for each exposed container port. Direct clients dial these endpoints.
+// The authenticated gateway transport resolves live driver addresses itself.
 type Sandbox struct {
 	ID        string `gorm:"primaryKey" json:"id"`
 	Name      string `gorm:"index" json:"name"` // driver-native resource name (container/deployment)
@@ -37,7 +38,7 @@ type Sandbox struct {
 	Namespace string `json:"namespace,omitempty"` // k8s only
 	Error     string `json:"error,omitempty"`
 
-	// Per-sandbox resource limits (0 means legacy/default at create time).
+	// Per-sandbox resource limits (0 selects the configured default).
 	CPUCores float64 `json:"cpuCores"`
 	MemoryMB int64   `json:"memoryMB"`
 	DiskGi   int64   `json:"diskGi"`
@@ -46,8 +47,8 @@ type Sandbox struct {
 	EnvJSON       string `gorm:"column:env;type:text" json:"-"`
 	EndpointsJSON string `gorm:"column:endpoints;type:text" json:"-"`
 	LabelsJSON    string `gorm:"column:labels;type:text" json:"-"`
-	// SpecJSON preserves creation inputs other than Env, which stays in its
-	// existing column. Recovery must not depend on changed gateway defaults.
+	// SpecJSON holds the workload layout. Env and labels have separate
+	// columns. Recovery never reads deployment defaults.
 	SpecJSON         string `gorm:"column:spec;type:text" json:"-"`
 	WorkloadReleased bool   `json:"workloadReleased"`
 
@@ -66,7 +67,7 @@ func (s *Sandbox) SetEndpoints(m map[int]string) {
 }
 
 // Env decodes the injected environment variables.
-func (s *Sandbox) Env() map[string]string {
+func (s *Sandbox) Env() (map[string]string, error) {
 	return decodeStrMap(s.EnvJSON)
 }
 
@@ -76,7 +77,7 @@ func (s *Sandbox) SetEnv(m map[string]string) {
 }
 
 // Labels decodes caller-supplied labels.
-func (s *Sandbox) Labels() map[string]string {
+func (s *Sandbox) Labels() (map[string]string, error) {
 	return decodeStrMap(s.LabelsJSON)
 }
 
@@ -94,13 +95,24 @@ func encodeStrMap(m map[string]string) string {
 	return string(b)
 }
 
-func decodeStrMap(s string) map[string]string {
-	m := map[string]string{}
+// Empty maps are stored as empty strings. Reject malformed data as a unit,
+// including null values that encoding/json would silently turn into "".
+func decodeStrMap(s string) (map[string]string, error) {
 	if s == "" {
-		return m
+		return map[string]string{}, nil
 	}
-	logging.WarnErr(json.Unmarshal([]byte(s), &m), "decode env/labels map", map[string]any{"bytes": len(s)})
-	return m
+	var raw map[string]*string
+	if err := json.Unmarshal([]byte(s), &raw); err != nil || raw == nil {
+		return nil, errors.New("invalid saved string map")
+	}
+	out := make(map[string]string, len(raw))
+	for k, v := range raw {
+		if v == nil {
+			return nil, errors.New("invalid saved string value")
+		}
+		out[k] = *v
+	}
+	return out, nil
 }
 
 func encodeIntMap(m map[int]string) string {

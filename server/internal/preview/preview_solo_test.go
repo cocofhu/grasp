@@ -70,7 +70,7 @@ func TestPreviewServiceSoloLookupAndPermissions(t *testing.T) {
 				Tools: []string{models.ToolSetPreview},
 			}}
 			project := "f"
-			sb := models.Sandbox{ID: 312, Name: "sb-solo", ProjectID: &project, ProjectOwner: "owner", Token: "persisted-token", Status: "running"}
+			sb := models.Sandbox{ID: 312, Name: sandboxtest.LocalID("sb-solo"), ProjectID: &project, ProjectOwner: "owner", Token: "persisted-token", Status: "running"}
 			session := models.SoloSession{ID: "session", UserID: "owner", ProjectID: project, AgentName: agent.Name, SandboxID: sb.ID, Status: models.SoloStatusRunning}
 			if tc.change != nil {
 				tc.change(&sb, &session, &agent)
@@ -168,8 +168,8 @@ func TestPreviewServiceSoloSetPreview(t *testing.T) {
 	}))
 	t.Cleanup(app.Close)
 	fg := sandboxtest.New(t)
-	fg.Seed("sb-solo")
-	fg.SetEndpoints("sb-solo", map[string]string{"session": "127.0.0.1:34567", "ssh": "127.0.0.1:2222", "18081": app.Listener.Addr().String()})
+	fg.Seed(sandboxtest.LocalID("sb-solo"))
+	fg.SetEndpoints(sandboxtest.LocalID("sb-solo"), map[string]string{"session": "127.0.0.1:34567", "ssh": "127.0.0.1:2222", "18081": app.Listener.Addr().String()})
 	mgr := sandbox.NewManager(fg.Client(), sandbox.ManagerOptions{InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace"})
 	svc := previewtest.New(db, mgr, preview.Options{})
 	svc.SetAgentsForTest(agents)
@@ -177,7 +177,7 @@ func TestPreviewServiceSoloSetPreview(t *testing.T) {
 	host.SetPreviewStore(svc)
 	host.SetPreviewSandboxOps(svc)
 	exposePolicy, _, err := previewexpose.NewPolicy(previewexpose.PolicyOptions{
-		Connections: []previewexpose.ConnSpec{{Transport: "direct"}},
+		Connections: []previewexpose.ConnSpec{{ConnID: "local", Transport: "direct"}},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -188,7 +188,7 @@ func TestPreviewServiceSoloSetPreview(t *testing.T) {
 	project := "f"
 	token := mcp.NewToken()
 	host.SetActiveSession(sessionID, agent.Capabilities.Clone(), "")
-	sb := models.Sandbox{Name: "sb-solo", Token: "guest-token", ProjectOwner: "owner", ProjectID: &project, Status: "running"}
+	sb := models.Sandbox{Name: sandboxtest.LocalID("sb-solo"), Token: "guest-token", ProjectOwner: "owner", ProjectID: &project, Status: "running"}
 	if err := db.Create(&sb).Error; err != nil {
 		t.Fatal(err)
 	}

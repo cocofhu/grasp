@@ -15,7 +15,6 @@ import (
 type Name string
 
 const (
-	Unset     Name = ""
 	Direct    Name = "direct"
 	Subdomain Name = "subdomain"
 	None      Name = "none"
@@ -32,8 +31,7 @@ type Target struct {
 	Upstream string
 }
 
-// Binding describes a registration’s exposure fields. Legacy registrations
-// can carry the Unset strategy.
+// Binding records the strategy selected when registering a preview.
 type Binding struct {
 	Strategy Name
 	Key      string

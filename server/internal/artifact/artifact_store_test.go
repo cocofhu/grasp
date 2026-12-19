@@ -77,7 +77,7 @@ func TestArtifactServiceDeleteByID(t *testing.T) {
 	db := databasetest.TemporarySQLite(t)
 	s := artifact.New(db, 0).Store
 
-	if err := s.DeleteByID("ghost"); !errors.Is(err, artifact.ErrNotFound) {
+	if err := s.DeleteByID("ghost"); !errors.Is(err, artifactapi.ErrNotFound) {
 		t.Fatalf("missing id: %v", err)
 	}
 

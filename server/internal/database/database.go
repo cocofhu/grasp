@@ -18,27 +18,25 @@ import (
 	"gorm.io/driver/postgres"
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
-	"gorm.io/gorm/clause"
 	"gorm.io/gorm/logger"
 
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/filestore"
-	"github.com/cocofhu/grasp/internal/models"
 )
 
 // Schema opens databases with the table set assembled by the caller. Its
 // SQLite test template is shared by callers using the same Schema.
 type Schema struct {
 	tables             []any
-	afterWorkspace     func(*gorm.DB) error
+	seedInstallation   func(*gorm.DB) error
 	sqliteTemplateOnce sync.Once
 	sqliteTemplate     []byte
 	sqliteTemplateErr  error
 }
 
-// NewSchema captures table order and separate fresh-install and existing-install hooks.
-func NewSchema(tables []any, afterWorkspace func(*gorm.DB) error) *Schema {
-	return &Schema{tables: slices.Clone(tables), afterWorkspace: afterWorkspace}
+// NewSchema captures table order and the seed hook for a fresh installation.
+func NewSchema(tables []any, seedInstallation func(*gorm.DB) error) *Schema {
+	return &Schema{tables: slices.Clone(tables), seedInstallation: seedInstallation}
 }
 
 // Open opens the configured database and file store.
@@ -186,10 +184,10 @@ func pruneSQLiteBackups(dir string, keep int) {
 	}
 }
 
-// OpenSQLiteTest opens a migrated SQLite DB at path by cloning this Schema's
+// OpenSQLiteTest opens an initialized SQLite DB at path by cloning this Schema's
 // cached template. Call Close before cleaning up its storage directory. Unit
 // tests that open a fresh DB per case should prefer this
-// over OpenSQLite: AutoMigrate of the full model set is multi-second on cold
+// over OpenSQLite. Creating the full schema can take seconds on cold
 // disks and routinely pushes engine/handlers packages near the default 10m
 // go-test timeout when every case pays that cost.
 func (s *Schema) OpenSQLiteTest(path string) (*gorm.DB, error) {
@@ -318,15 +316,4 @@ func openWithSQLiteRetry(dialector gorm.Dialector, gormConfig gorm.Config) (*gor
 		}
 		time.Sleep(25 * time.Millisecond)
 	}
-}
-
-// ensureWorkspace seeds the singleton workspace row.
-func ensureWorkspace(db *gorm.DB) error {
-	now := time.Now()
-	return db.Clauses(clause.OnConflict{DoNothing: true}).Create(&models.Workspace{
-		ID:        models.WorkspaceID,
-		Name:      models.DefaultWorkspaceName,
-		CreatedAt: now,
-		UpdatedAt: now,
-	}).Error
 }

@@ -79,7 +79,7 @@ func TestArtifactNativeContracts(t *testing.T) {
 		{"list_grouped", "/api/artifacts?groupBy=session&page=1&pageSize=1&sessionId=solo-contract", http.StatusOK},
 		{"list_empty_page", "/api/artifacts?page=2&pageSize=1&sessionId=artifact-contract-session", http.StatusOK},
 		{"detail_file", "/api/artifacts/contract-report/content", http.StatusOK},
-		{"detail_legacy_revision", "/api/artifacts/contract-notes/content", http.StatusOK},
+		{"detail_first_revision", "/api/artifacts/contract-notes/content", http.StatusOK},
 		{"detail_not_found", "/api/artifacts/contract-delete/content", http.StatusNotFound},
 		{"versions", "/api/artifacts/contract-report/versions", http.StatusOK},
 		{"versions_empty", "/api/artifacts/contract-notes/versions", http.StatusOK},
@@ -93,7 +93,7 @@ func TestArtifactNativeContracts(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			w := hn.do(http.MethodGet, tc.path, nil)
 			requireArtifactContract(t, w, tc.name, tc.status)
-			if tc.name == "detail_file" || tc.name == "detail_legacy_revision" {
+			if tc.name == "detail_file" || tc.name == "detail_first_revision" {
 				if want := parseJSON(t, w)["etag"]; w.Header().Get("ETag") != want {
 					t.Fatalf("ETag header = %q, body %v", w.Header().Get("ETag"), want)
 				}

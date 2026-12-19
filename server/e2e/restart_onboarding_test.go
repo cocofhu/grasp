@@ -16,17 +16,15 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/lifecycle/lifecycletest"
-
-	"github.com/cocofhu/grasp/internal/onboarding"
-
 	"github.com/cocofhu/grasp/internal/agentcatalog/agentcatalogtest"
 	"github.com/cocofhu/grasp/internal/crypto"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/handlers"
+	"github.com/cocofhu/grasp/internal/lifecycle/lifecycletest"
 	"github.com/cocofhu/grasp/internal/modelconfig"
+	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
 	modelconfighttp "github.com/cocofhu/grasp/internal/modelconfig/httpapi"
-	"github.com/cocofhu/grasp/internal/modelrouting"
+	"github.com/cocofhu/grasp/internal/onboarding"
 	"github.com/gin-gonic/gin"
 )
 
@@ -58,10 +56,10 @@ func TestRestartReattachOnboardingContract(t *testing.T) {
 	agents := agentcatalogtest.New(t.TempDir())
 	shared := agentcatalogtest.NewShared(t.TempDir())
 	credentials := lifecycletest.NewCredentialService(db, modelconfig.DeleteConnectionsForCredential)
-	connections := modelconfig.NewConnections(db)
-	configurations := modelconfig.NewConfigurations(db)
-	agents.SetModelBindingResolver(func(backend string, binding *modelrouting.Binding) error {
-		_, err := connections.Resolve(backend, *binding)
+	catalog := modelconfig.New(db)
+	connections, configurations := catalog.Connections, catalog.Configurations
+	agents.SetModelBindingResolver(func(backend string, binding *modelrouting.AgentBinding) error {
+		_, err := connections.ResolveConfiguration(backend, *binding)
 		return err
 	})
 	h := &handlers.Handlers{
@@ -70,7 +68,7 @@ func TestRestartReattachOnboardingContract(t *testing.T) {
 		Credentials:         credentials,
 		ModelConnections:    connections,
 		ModelConfigurations: configurations,
-		Onboarding:          onboarding.New(agents, shared, onboarding.NewModelSelection(configurations, connections.Resolve)),
+		Onboarding:          onboarding.New(agents, shared, onboarding.NewModelSelection(configurations, connections.ResolveConfiguration)),
 	}
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
@@ -171,7 +169,7 @@ func TestRestartReattachOnboardingContract(t *testing.T) {
 		if agent.ModelBinding.Kind != "configuration" || agent.ModelBinding.ConfigurationID != configuration.ID {
 			t.Fatalf("Agent %s does not reference the saved configuration", name)
 		}
-		resolved, err := connections.Resolve(string(agent.AcpBackend), *agent.ModelBinding)
+		resolved, err := connections.ResolveConfiguration(string(agent.AcpBackend), *agent.ModelBinding)
 		if err != nil || resolved.Secret != secret || resolved.CredentialID != connection.CredentialID {
 			t.Fatalf("Agent %s model credential could not be resolved", name)
 		}

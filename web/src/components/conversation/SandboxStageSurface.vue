@@ -12,7 +12,7 @@ import '@xterm/xterm/css/xterm.css'
 import HardLoadLayer from '@/components/conversation/HardLoadLayer.vue'
 import SandboxLogPanel from '@/components/conversation/SandboxLogPanel.vue'
 import { api } from '@/lib/api/api'
-import { isAbortError } from '@/lib/shared/loadingRequest'
+import { useSandboxLog } from '@/lib/sandbox/useSandboxLog'
 
 const props = withDefaults(
   defineProps<{
@@ -75,38 +75,7 @@ watch(
   },
 )
 
-const log = ref<{ content: string; live: boolean; found: boolean; error?: string } | null>(null)
-const logLoading = ref(false)
-let logGen = 0
-let logAbort: AbortController | null = null
-
-async function fetchLog() {
-  const sid = Number(props.sandboxId || props.sandbox?.id)
-  if (!Number.isFinite(sid) || sid <= 0) {
-    log.value = null
-    logLoading.value = false
-    return
-  }
-  logAbort?.abort()
-  const gen = ++logGen
-  logAbort = new AbortController()
-  logLoading.value = true
-  try {
-    const next = await api.sandboxLog(sid, { signal: logAbort.signal })
-    if (gen !== logGen) return
-    log.value = next
-  } catch (e) {
-    if (gen !== logGen || isAbortError(e)) return
-    log.value = {
-      content: '',
-      live: false,
-      found: false,
-      error: t('pages.sandboxConsole.logFailed'),
-    }
-  } finally {
-    if (gen === logGen) logLoading.value = false
-  }
-}
+const { log, logLoading, logError, fetchLog } = useSandboxLog(() => Number(props.sandboxId || props.sandbox?.id))
 
 const termHost = ref<HTMLElement | null>(null)
 let term: Terminal | null = null
@@ -253,9 +222,6 @@ watch(
 
 onBeforeUnmount(() => {
   unmounted = true
-  logAbort?.abort()
-  logAbort = null
-  logGen++
   disposeTerm()
 })
 </script>
@@ -314,6 +280,7 @@ onBeforeUnmount(() => {
       v-else
       :loading="logLoading"
       :sbx-log="log"
+      :failure="logError"
       @refresh="fetchLog"
     />
   </div>

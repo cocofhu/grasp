@@ -17,12 +17,11 @@ The [record store](internal/store/records.go) tracks project allocations, capaci
 
 ## Public API
 
-[Project records](internal/store/project.go) support allocation, guarded retry and observed pause. [Recovery records](internal/store/recovery.go) persist save and release intent. The [resident service](../sandboxops/MODULE.md) coordinates these operations with the gateway. The desktop and proxy entry points read [connection records](api/connections.go).
+[Project records](internal/store/project.go) support allocation, guarded retry and observed pause. [Recovery records](internal/store/recovery.go) persist save and release intent. The [resident contract](api/record/resident.go) exposes the allocation to lifecycle callers. The [resident service](../sandboxops/MODULE.md) coordinates these operations with the gateway. The desktop and proxy entry points read [connection records](api/connections.go).
 
 ## Allowed dependencies
 
 <!-- BEGIN GENERATED: allowed dependencies -->
-- `modelconfig`
 - `solo`
 <!-- END GENERATED: allowed dependencies -->
 

@@ -38,7 +38,7 @@ func TestProjectSandboxConcealsOtherUsersGuests(t *testing.T) {
 		t.Fatal("foreign guest listed")
 	}
 	w := h.do(http.MethodPost, "/api/sandboxes/cleanup", nil)
-	if w.Code != http.StatusOK || w.Body.String() != `{"destroyed":0,"skipped":0}` {
+	if w.Code != http.StatusOK || w.Body.String() != `{"stopped":0,"skipped":0,"failed":0}` {
 		t.Fatalf("foreign guest selected by bulk reclaim: %s", w.Body)
 	}
 }

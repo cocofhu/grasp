@@ -1,12 +1,26 @@
 package sandboxops
 
 import (
+	"net/url"
 	"strings"
 
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/runtime"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 )
+
+// PlatformMCP builds the authenticated endpoint for one authorized conversation.
+func PlatformMCP(endpoint, sessionID, token string) []sandbox.MCPServerSpec {
+	base := strings.TrimRight(config.ResolveMCPAdvertise(endpoint), "/")
+	if base == "" || sessionID == "" || token == "" {
+		return nil
+	}
+	return []sandbox.MCPServerSpec{{
+		Name:    sandbox.GraspToolMCP,
+		URL:     base + "/mcp/sessions/" + url.PathEscape(sessionID),
+		Headers: map[string]string{"Authorization": "Bearer " + token},
+	}}
+}
 
 func ResolveAgentMCP(in []sandbox.MCPServerSpec, vars map[string]string) []sandbox.MCPServerSpec {
 	if len(in) == 0 {

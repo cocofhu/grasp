@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/artifact"
+	artifactapi "github.com/cocofhu/grasp/internal/artifact/api"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/filestore"
 	"github.com/cocofhu/grasp/internal/models"
@@ -72,8 +73,8 @@ func TestArtifactDeliveryDurableIdempotentAndTurnBound(t *testing.T) {
 	var source *preview.Service
 	arts := artifact.New(db, 0).Store
 	s := arts.NewDelivery(source.OpenArtifactSource, sandboxops.NewFileDelivery(db))
-	turn := artifact.Turn{SessionID: "solo-session", TurnID: "human-1", SandboxID: 3}
-	s.CurrentTurn = func(string) (artifact.Turn, error) { return turn, nil }
+	turn := artifactapi.Turn{SessionID: "solo-session", TurnID: "human-1", SandboxID: 3}
+	s.CurrentTurn = func(string) (artifactapi.Turn, error) { return turn, nil }
 	s.OpenSource = func(context.Context, string, string) (io.ReadCloser, string, error) {
 		return io.NopCloser(strings.NewReader("%PDF-1.7\nreport")), "solo-session", nil
 	}
@@ -113,7 +114,7 @@ func TestArtifactDeliveryDurableIdempotentAndTurnBound(t *testing.T) {
 	if count != 1 {
 		t.Fatalf("late delivery count=%d", count)
 	}
-	s.CurrentTurn = func(string) (artifact.Turn, error) { return artifact.Turn{}, errors.New("turn ended") }
+	s.CurrentTurn = func(string) (artifactapi.Turn, error) { return artifactapi.Turn{}, errors.New("turn ended") }
 	if _, err = s.SendExisting(ctx, "solo-session", a.ArtifactID, 1, ""); err == nil {
 		t.Fatal("sent without active turn")
 	}

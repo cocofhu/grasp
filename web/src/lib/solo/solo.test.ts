@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { SoloMessage } from '@/lib/api/apiTypes'
-import { textAfter, turnsFromMessages } from './acpTurn'
+import { turnsFromMessages } from './acpTurn'
 import { draftFromRepository, draftProblems, emptyDraft, inputFromDraft, isRepoUrl, repoNameFromUrl } from './repositoryForm'
 import { repoShort } from './soloPrefs'
 import { soloErrorText } from './soloErrors'
@@ -30,9 +30,9 @@ describe('acpTurn', () => {
   })
 
   it.each<{ events: NonNullable<SoloMessage['events']>; error?: string }>([
-    { events: [{ data: { type: 'error_text', text: 'Unexpected server error. Check server logs for details.' } }, { data: { type: 'prompt_done', stopReason: 'failed' } }], error: 'Unexpected server error. Check server logs for details.' },
-    { events: [{ data: { type: 'prompt_done', stopReason: 'failed' } }] },
-    { events: [{ data: { type: 'prompt_done', stopReason: 'refusal' } }] },
+    { events: [{ op: 'event', data: { type: 'error_text', text: 'Unexpected server error. Check server logs for details.' } }, { op: 'event', data: { type: 'prompt_done', stopReason: 'failed' } }], error: 'Unexpected server error. Check server logs for details.' },
+    { events: [{ op: 'event', data: { type: 'prompt_done', stopReason: 'failed' } }] },
+    { events: [{ op: 'event', data: { type: 'prompt_done', stopReason: 'refusal' } }] },
   ])('recovers provider failures from history incorrectly persisted as ok', ({ events, error }) => {
     const [turn] = turnsFromMessages([{
       id: 'a1', sessionId: 's', role: 'assistant', content: '', status: 'ok', error: '', createdAt: '', events,
@@ -56,49 +56,22 @@ describe('acpTurn', () => {
   it('preserves explicit stopped status and stored diagnostics when replaying errors', () => {
     const [turn] = turnsFromMessages([{
       id: 'a1', sessionId: 's', role: 'assistant', content: '', status: 'stopped', error: 'Stopped by user', createdAt: '',
-      events: [{ data: { type: 'error_text', text: 'Provider interrupted' } }],
+      events: [{ op: 'event', data: { type: 'error_text', text: 'Provider interrupted' } }],
     }], label, 'Tool')
     expect(turn).toMatchObject({ status: 'stopped', error: 'Stopped by user' })
   })
 
   const tool = { op: 'event', data: { type: 'session_update', update: { sessionUpdate: 'tool_call', toolCallId: 't1', title: 'Shell' } } }
 
-  it('finishes a reply whose saved timeline was cut, from its content', () => {
-    const dots = Array.from({ length: 5997 }, () => chunk('agent_thought_chunk', '.'))
-    const midSentence = [chunk('agent_message_chunk', 'Checking.'), tool, ...dots, chunk('agent_message_chunk', 'Half')]
-    const afterThinking = [chunk('agent_message_chunk', 'Checking.'), tool, chunk('agent_message_chunk', 'Half'), ...dots]
-    const content = 'Checking.\n\nHalf way.\n\nDone: **#1**.'
-    const [cut, afterThought] = turnsFromMessages([
-      { id: 'a1', sessionId: 's', role: 'assistant', content, createdAt: '', events: midSentence },
-      { id: 'a2', sessionId: 's', role: 'assistant', content, createdAt: '', events: afterThinking },
-    ], label, 'Tool')
-    expect(midSentence).toHaveLength(6000)
-    expect(afterThinking).toHaveLength(6000)
-    expect(cut!.text).toBe(content)
-    expect(cut!.steps.at(-1)).toEqual({ kind: 'message', text: 'Half way.\n\nDone: **#1**.' })
-    expect(afterThought!.text).toBe(content)
-    expect(afterThought!.steps.at(-1)).toEqual({ kind: 'message', text: 'way.\n\nDone: **#1**.' })
-
-    // The server folds a cut reply on read and flags it instead.
-    const [folded] = turnsFromMessages([
-      { id: 'a3', sessionId: 's', role: 'assistant', content, createdAt: '', eventsTruncated: true, events: [chunk('agent_message_chunk', 'Checking.'), tool, chunk('agent_message_chunk', 'Half')] },
-    ], label, 'Tool')
-    expect(folded!.text).toBe(content)
-  })
-
-  it('leaves complete or unrelated timelines as they were', () => {
+  it('uses the saved timeline regardless of event count', () => {
     const events = [chunk('agent_message_chunk', 'Checking.'), tool, chunk('agent_message_chunk', 'Half')]
     const full = [...events, ...Array.from({ length: 5997 }, () => chunk('agent_thought_chunk', '.'))]
     const [whole, other] = turnsFromMessages([
       { id: 'a1', sessionId: 's', role: 'assistant', content: 'Checking.\n\nHalf way.', createdAt: '', events },
-      { id: 'a2', sessionId: 's', role: 'assistant', content: 'Something else', createdAt: '', events: full },
+      { id: 'a2', sessionId: 's', role: 'assistant', content: 'Checking.\n\nHalf way.', createdAt: '', events: full },
     ], label, 'Tool')
     expect(whole!.text).toBe('Checking.\n\nHalf')
     expect(other!.text).toBe('Checking.\n\nHalf')
-    expect(textAfter('a b', 'a\nb c  ')).toBe(' c')
-    expect(textAfter('ab', 'ab\n')).toBe('')
-    expect(textAfter('ab', 'ab')).toBe('')
-    expect(textAfter('ax', 'ab')).toBeNull()
   })
 })
 

@@ -3,6 +3,7 @@ package resident
 import (
 	"context"
 	"errors"
+	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/models"
@@ -15,7 +16,7 @@ func TestSandboxDeleteFailureKeepsCleanupRowAndScope(t *testing.T) {
 	s := newSandboxService(t, db, ds)
 	const sessionID = "delete-failure"
 	row := &models.Sandbox{
-		Name:   "grasp-sb-delete-failure",
+		Name:   sandboxtest.LocalID("grasp-sb-delete-failure"),
 		Status: models.SandboxStatusRunning, ProjectOwner: "alice", ProjectID: new("shop"),
 	}
 	if err := db.Create(row).Error; err != nil {

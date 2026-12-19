@@ -13,6 +13,8 @@ import (
 	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/previewexpose"
+	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
 )
 
 const embedDirectURL = "http://127.0.0.1:18080/"
@@ -85,13 +87,13 @@ func seedDirectPreview(t *testing.T, hn *harness, sessionID string) {
 		t.Fatal(err)
 	}
 	project := "embed-page"
-	sb := models.Sandbox{Name: "sb-" + sessionID, ProjectID: &project, ProjectOwner: "admin", Status: models.SandboxStatusRunning}
+	sb := models.Sandbox{Name: sandboxtest.LocalID("sb-" + sessionID), ProjectID: &project, ProjectOwner: "admin", Status: models.SandboxStatusRunning}
 	seedM4HTTPRows(t, hn, &sb)
 	seedM4HTTPRows(t, hn, &models.SoloSession{ID: sessionID, UserID: "admin", AgentName: "frame-agent", ProjectID: project, SpaceID: "root", SandboxID: sb.ID, Status: models.SoloStatusRunning})
 	if err := preview.ReplacePreview(mcp.PreviewPort{
-		SessionID: sessionID, Port: 18080, Label: "Direct", SandboxName: "sb-" + sessionID,
+		SessionID: sessionID, Port: 18080, Label: "Direct", SandboxName: sb.Name,
 		Host: strings.TrimRight(embedDirectURL, "/"), Healthy: true, RegisteredAt: time.Now(),
-		Mode: "direct", DirectURL: embedDirectURL,
+		ExposeStrategy: previewexpose.StrategyDirect,
 	}); err != nil {
 		t.Fatal(err)
 	}

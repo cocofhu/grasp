@@ -9,15 +9,21 @@ import (
 	"testing"
 	"time"
 
+	soloturn "github.com/cocofhu/grasp/internal/solo/api/turn"
+
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
 	"github.com/cocofhu/grasp/internal/apperr"
+
 	artifactapi "github.com/cocofhu/grasp/internal/artifact/api"
 	"github.com/cocofhu/grasp/internal/chatsession"
 	"github.com/cocofhu/grasp/internal/models"
+
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/sandboxops"
-	"github.com/cocofhu/grasp/internal/solo"
+
 	soloapi "github.com/cocofhu/grasp/internal/solo/api"
+
+	solo "github.com/cocofhu/grasp/internal/solo/api/storage"
 )
 
 // The observer cannot start a prompt. Holding the bridge open lets the test
@@ -51,7 +57,7 @@ func savedGuestOperation(t *testing.T, result error, reset string) (*SoloService
 	}
 	row := models.SoloSession{ID: "recovery", AgentName: "agentA", UserID: "alice", ProjectID: "project", SpaceID: "root", ContextID: "current", ContextResetPending: reset,
 		SandboxID: guest.ID, ChatID: "chat", ToolToken: "authorization", Status: models.SoloStatusRunning,
-		AppliedModelSet: true, AppliedConfigurationID: "sandbox-fixture", CurrentConfigurationID: "sandbox-fixture",
+		AppliedConfigurationID: "sandbox-fixture", CurrentConfigurationID: "sandbox-fixture",
 		AppliedReasoningEffort: "high", CurrentReasoningEffort: "low"}
 	if err := db.Create(&row).Error; err != nil {
 		t.Fatal(err)
@@ -64,7 +70,7 @@ func savedGuestOperation(t *testing.T, result error, reset string) (*SoloService
 	if err := old.runtime.PendingStore().Save(soloPendingSurface, row.ID, []chatsession.PendingTurn{{ID: turnID, Started: true, Payload: payload}}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := old.SaveUserMessage(row.ID, solo.UserTurn{ID: turnID, Text: "prepare report"}, time.Now(), nil); err != nil {
+	if _, err := old.SaveUserMessage(row.ID, soloturn.UserTurn{ID: turnID, Text: "prepare report"}, time.Now(), nil); err != nil {
 		t.Fatal(err)
 	}
 	file := artifactapi.Attachment{ArtifactID: "report", Name: "report.pdf", Revision: 7}
@@ -325,5 +331,32 @@ func TestRecoveredCancellationSurvivesLostAck(t *testing.T) {
 	messages, err := s.Messages(row.ID, row.UserID)
 	if err != nil || len(messages) != 2 || messages[1].Status != models.SoloMessageStatusStopped {
 		t.Fatalf("cancel result: %+v %v", messages, err)
+	}
+}
+
+func TestStoppedRecoverySettlesOnlyUnfinishedGuestReplies(t *testing.T) {
+	for _, status := range []models.SoloMessageStatus{models.SoloMessageStatusStopped, models.SoloMessageStatusOK} {
+		t.Run(string(status), func(t *testing.T) {
+			svc, row, guest := savedGuestOperation(t, nil, "")
+			defer close(guest.proceed)
+			if err := svc.db.Model(&row).Update("status", models.SoloStatusStopped).Error; err != nil {
+				t.Fatal(err)
+			}
+			userStatus := models.SoloMessageStatusStopped
+			if status == models.SoloMessageStatusOK {
+				userStatus = models.SoloMessageStatusUnset
+				if err := svc.db.Model(&models.SoloMessage{}).Where("id = ?", "reply:request").Update("status", status).Error; err != nil {
+					t.Fatal(err)
+				}
+			}
+			svc.RestoreQueuedTurns()
+			msgs, err := svc.Messages(row.ID, row.UserID)
+			if err != nil || len(msgs) != 2 || msgs[0].Status != userStatus || msgs[1].Status != status || len(msgs[1].Files) != 1 {
+				t.Fatalf("unexpected transcript after shutdown: %+v %v", msgs, err)
+			}
+			if n, _ := pendingTurnCount(t, svc, row.ID); n != 0 || svc.findQueue(row.ID) != nil {
+				t.Fatal("reopened a stopped session")
+			}
+		})
 	}
 }

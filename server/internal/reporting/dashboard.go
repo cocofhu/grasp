@@ -1,7 +1,7 @@
 package reporting
 
 import (
-	"github.com/cocofhu/grasp/internal/solo"
+	solo "github.com/cocofhu/grasp/internal/solo/api/storage"
 	"gorm.io/gorm"
 )
 
@@ -13,7 +13,7 @@ func New(db *gorm.DB) *Service { return &Service{db: db} }
 // Dashboard computes the lightweight platform-status payload.
 type Dashboard struct {
 	db                 *gorm.DB
-	solo               *solo.Records
+	solo               solo.Records
 	includeTokenTotals bool
 }
 

@@ -3,18 +3,16 @@ package app
 import (
 	"strings"
 
-	"github.com/cocofhu/grasp/internal/agentcatalog"
-
 	"github.com/cocofhu/grasp/internal/lang"
 )
 
 // canonicalOnboardingNames returns the four names for a wizard language.
 // Anything but English is Chinese.
-func canonicalOnboardingNames(language string) []string {
+func (s *Service) canonicalOnboardingNames(language string) []string {
 	if strings.HasPrefix(strings.ToLower(strings.TrimSpace(language)), "en") {
-		return agentcatalog.CanonicalOnboardingNames(lang.EN)
+		return s.Skills.Builtins().CanonicalOnboardingNames(lang.EN)
 	}
-	return agentcatalog.CanonicalOnboardingNames(lang.ZH)
+	return s.Skills.Builtins().CanonicalOnboardingNames(lang.ZH)
 }
 
 // onboardingLocale is the wizard-language copy of what onboarding names.

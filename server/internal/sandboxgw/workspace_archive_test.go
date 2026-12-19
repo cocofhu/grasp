@@ -182,13 +182,13 @@ func TestGatewayDriverAndStop(t *testing.T) {
 	}))
 	defer srv.Close()
 	m := NewManager(NewGatewayClient(srv.URL, ""), ManagerOptions{InstallationID: testInstallationID})
-	if kind, err := m.RecoveryKind(context.Background(), "sb-1"); err != nil || kind != "snapshot" {
+	if kind, err := m.RecoveryKind(context.Background(), localID("sb-1")); err != nil || kind != "snapshot" {
 		t.Fatal("e2b driver not detected")
 	}
-	if err := m.Stop(context.Background(), "sb-1", 1); err != nil || stopped != "/api/v1/sandboxes/sb-1/stop" {
+	if err := m.Stop(context.Background(), localID("sb-1"), 1); err != nil || stopped != "/api/v1/sandboxes/sb-1/stop" {
 		t.Fatalf("stop: %v %q", err, stopped)
 	}
-	if _, err := m.gw.Driver(context.Background(), "gw1_missing_c2I"); err == nil {
+	if _, err := m.gw.Driver(context.Background(), qualifiedGatewayID("missing", "sb")); err == nil {
 		t.Fatal("unknown gateway binding resolved")
 	}
 	none := &Manager{}
@@ -196,7 +196,7 @@ func TestGatewayDriverAndStop(t *testing.T) {
 		t.Fatal("manager without gateway")
 	}
 	srv.Close()
-	if _, err := m.RecoveryKind(context.Background(), "sb-1"); err == nil {
+	if _, err := m.RecoveryKind(context.Background(), localID("sb-1")); err == nil {
 		t.Fatal("unreachable gateway reported e2b")
 	}
 }

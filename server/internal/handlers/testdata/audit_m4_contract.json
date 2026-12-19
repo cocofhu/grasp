@@ -5,7 +5,6 @@
     "cacheControl": "",
     "body": {
       "code": "audit_view_denied",
-      "error": "forbidden: cannot view audit",
       "message": "forbidden: cannot view audit"
     }
   },
@@ -15,7 +14,6 @@
     "cacheControl": "",
     "body": {
       "code": "audit_view_denied",
-      "error": "forbidden: cannot view audit",
       "message": "forbidden: cannot view audit"
     }
   },
@@ -25,7 +23,6 @@
     "cacheControl": "",
     "body": {
       "code": "audit_view_denied",
-      "error": "forbidden: cannot view audit",
       "message": "forbidden: cannot view audit"
     }
   },
@@ -232,7 +229,6 @@
     "cacheControl": "",
     "body": {
       "code": "audit_format_invalid",
-      "error": "format must be json or text",
       "message": "format must be json or text"
     }
   },
@@ -242,7 +238,6 @@
     "cacheControl": "",
     "body": {
       "code": "audit_from_invalid",
-      "error": "invalid from (RFC3339)",
       "message": "invalid from (RFC3339)"
     }
   },
@@ -252,7 +247,6 @@
     "cacheControl": "",
     "body": {
       "code": "page_invalid",
-      "error": "page must be a positive integer",
       "message": "page must be a positive integer"
     }
   },
@@ -262,7 +256,6 @@
     "cacheControl": "",
     "body": {
       "code": "page_size_too_large",
-      "error": "pageSize must be ≤ 100",
       "message": "pageSize must be ≤ 100"
     }
   },
@@ -272,7 +265,6 @@
     "cacheControl": "",
     "body": {
       "code": "audit_to_invalid",
-      "error": "invalid to (RFC3339)",
       "message": "invalid to (RFC3339)"
     }
   },
@@ -420,7 +412,6 @@
     "cacheControl": "",
     "body": {
       "code": "authentication_required",
-      "error": "unauthorized",
       "message": "unauthorized"
     }
   },
@@ -430,7 +421,6 @@
     "cacheControl": "",
     "body": {
       "code": "audit_unavailable",
-      "error": "audit unavailable",
       "message": "audit unavailable"
     }
   },
@@ -440,7 +430,6 @@
     "cacheControl": "",
     "body": {
       "code": "audit_unavailable",
-      "error": "audit unavailable",
       "message": "audit unavailable"
     }
   },
@@ -450,7 +439,6 @@
     "cacheControl": "",
     "body": {
       "code": "audit_unavailable",
-      "error": "audit unavailable",
       "message": "audit unavailable"
     }
   }

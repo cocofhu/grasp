@@ -32,6 +32,7 @@ type operationRef struct {
 }
 
 type bridgeSnapshot struct {
+	Resumed   *bool             `json:"resumed"`
 	ChatID    string            `json:"chatId"`
 	SessionID string            `json:"sessionId"`
 	Running   operationRef      `json:"running"`
@@ -80,7 +81,7 @@ func (c *ACPClient) ResumeTurn(ctx context.Context, turnID string, onEvent func(
 		}
 		return result, context.Canceled
 	}
-	result, err = c.readTurn(ctx, result, c.agentIdle(), onEvent, nil)
+	result, err = c.readTurn(ctx, result, c.agentIdle(), onEvent)
 	if c.BridgeState().Desynced {
 		return nil, ErrResumePending
 	}
@@ -108,7 +109,7 @@ func (c *ACPClient) observeChat(ctx context.Context) (bridgeSnapshot, error) {
 			if op != bridgeOpConnected {
 				continue
 			}
-			if json.Unmarshal(raw, &snapshot) != nil || snapshot.SessionID == "" {
+			if json.Unmarshal(raw, &snapshot) != nil || snapshot.SessionID == "" || snapshot.Resumed == nil {
 				return snapshot, ErrResumePending
 			}
 			if snapshot.ChatID != c.chatID {
@@ -120,24 +121,15 @@ func (c *ACPClient) observeChat(ctx context.Context) (bridgeSnapshot, error) {
 	}
 }
 
-// The gateway stores bare event data between prompt boundaries. Older
-// frames can lack an operation ID, so only replay after an exact begin
-// marker in this chat. Never take a nearby response for a missing turn.
+// Replay only frames owned by this operation, exactly as live readers receive them.
 func (c *ACPClient) replayTurn(events []json.RawMessage, result *ChatResult, onEvent func(json.RawMessage)) bool {
-	match := false
 	for _, raw := range events {
 		f := decodeFrame(raw)
-		if f.ev.Type == bridgeEventPromptBegin {
-			match = f.ev.OpID == result.OpID
-		}
-		if !match || f.Op != bridgeOpEvent || (f.OpID != "" && f.OpID != result.OpID) {
+		if f.Op != bridgeOpEvent || f.OpID != result.OpID {
 			continue
 		}
 		if onEvent != nil {
-			event, err := json.Marshal(map[string]any{"op": bridgeOpEvent, "opId": result.OpID, "data": f.Data})
-			if err == nil {
-				onEvent(event)
-			}
+			onEvent(raw)
 		}
 		if c.applyFrame(f, result) {
 			return true

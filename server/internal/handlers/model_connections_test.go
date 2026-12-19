@@ -10,16 +10,18 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/lifecycle/lifecycletest"
-
 	"github.com/cocofhu/grasp/internal/config"
+	"github.com/cocofhu/grasp/internal/lifecycle/lifecycletest"
+	modelcatalog "github.com/cocofhu/grasp/internal/modelconfig/api/catalog"
+
 	credentialapi "github.com/cocofhu/grasp/internal/credential/api"
 	"github.com/cocofhu/grasp/internal/crypto"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/handlers"
 	"github.com/cocofhu/grasp/internal/modelconfig"
+	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
+
 	modelconfighttp "github.com/cocofhu/grasp/internal/modelconfig/httpapi"
-	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/router"
 	"github.com/gin-gonic/gin"
 )
@@ -37,7 +39,7 @@ func TestModelConnectionHandlerLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h := &handlers.Handlers{ModelConnections: modelconfig.NewConnections(db)}
+	h := &handlers.Handlers{ModelConnections: modelcatalog.NewConnections(db)}
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
 	modelconfighttp.Register(router.Group("/api"), h.ModelConfigRouteConfig())
@@ -104,7 +106,7 @@ func TestModelConnectionDiscoveryMetadataAndSafeRetryError(t *testing.T) {
 	hn := newHarness(t)
 	enableAdmin(t, hn.db)
 	hn.cookie = hn.login(t)
-	service := modelconfig.NewConnections(hn.db)
+	service := modelcatalog.NewConnections(hn.db)
 	// Build the normal authenticated routes with their real model service.
 	hn.h.ModelConnections = service
 	hn.r = router.New(hn.h, config.GetConfig)
@@ -136,8 +138,8 @@ func TestModelConnectionDiscoveryMetadataAndSafeRetryError(t *testing.T) {
 	}
 	fail.Store(true)
 	response = hn.do(http.MethodGet, path, nil)
-	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `"models":[]`) || !strings.Contains(response.Body.String(), `"error":`) || strings.Contains(response.Body.String(), "discovery-private-key") {
-		t.Fatalf("unsafe discovery fallback: %d %s", response.Code, response.Body.String())
+	if response.Code != http.StatusBadGateway || strings.Contains(response.Body.String(), `"models":`) || !strings.Contains(response.Body.String(), `"code":"model_discovery_failed"`) || !strings.Contains(response.Body.String(), `"message":`) || strings.Contains(response.Body.String(), `"error":`) || strings.Contains(response.Body.String(), "discovery-private-key") {
+		t.Fatalf("unsafe discovery failure: %d %s", response.Code, response.Body.String())
 	}
 	if response = hn.do(http.MethodGet, "/api/workspace/model-connections/missing/models", nil); response.Code != http.StatusNotFound {
 		t.Fatalf("missing connection discovery: %d", response.Code)

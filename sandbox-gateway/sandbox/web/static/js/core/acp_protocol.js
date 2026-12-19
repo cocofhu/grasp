@@ -94,12 +94,10 @@ export function isToolSessionUpdateKind(k) {
     switch (k) {
         case 'tool_call':
         case 'tool_call_update':
-        case 'toolcall':
-        case 'toolcall_update':
         case 'mcp_tool_call':
         case 'mcp_tool_call_update':
             return true;
         default:
-            return k.includes('tool_call') || k.includes('toolcall');
+            return false;
     }
 }

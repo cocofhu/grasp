@@ -28,7 +28,7 @@ func TestProbeStatusPreservesObservationFailures(t *testing.T) {
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(tc.code); _, _ = w.Write([]byte(tc.body)) }))
 			defer srv.Close()
 			mgr := NewManager(NewGatewayClient(srv.URL, ""), ManagerOptions{InstallationID: testInstallationID})
-			if status, err := mgr.ProbeStatus(context.Background(), "resident"); err == nil || status == "not_found" {
+			if status, err := mgr.ProbeStatus(context.Background(), localID("resident")); err == nil || status == "not_found" {
 				t.Fatalf("observation failure became resource absence: %q %v", status, err)
 			}
 		})
@@ -45,7 +45,7 @@ func TestStatusReportsObservationFailureAsUnknown(t *testing.T) {
 	}{{503, "unknown"}, {404, "not_found"}} {
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(tc.code) }))
 		mgr := NewManager(NewGatewayClient(srv.URL, ""), ManagerOptions{InstallationID: testInstallationID})
-		if got := mgr.Status(context.Background(), "resident"); got != tc.want {
+		if got := mgr.Status(context.Background(), localID("resident")); got != tc.want {
 			t.Errorf("HTTP %d: Status = %q, want %q", tc.code, got, tc.want)
 		}
 		srv.Close()
@@ -77,24 +77,24 @@ func TestResumePreparesExistingContainerAndRetainsItOnFailure(t *testing.T) {
 				if fail {
 					status, message = "error", "bootstrap unavailable"
 				}
-				_ = json.NewEncoder(w).Encode(GWSandbox{ID: "original-id", Status: models.SandboxGatewayStatus(status), Error: message, Endpoints: map[string]string{"session": "127.0.0.1:8765"}})
+				_ = json.NewEncoder(w).Encode(GWSandbox{ID: "original-id", WorkspaceDir: "/root/workspace", Status: models.SandboxGatewayStatus(status), Error: message, Endpoints: map[string]string{"session": "127.0.0.1:8765"}})
 			}))
 			defer srv.Close()
 			path := filepath.Join(t.TempDir(), "rt.tgz")
 			data := writeRuntime(t, path, testVersion('a'), 2)
 			mgr := NewManager(NewGatewayClient(srv.URL, ""), ManagerOptions{InstallationID: testInstallationID, Runtime: NewRuntimeBundle(path), InjectStore: store, InjectAdvertise: "http://server", CreateTimeout: time.Second})
-			sb, err := mgr.Resume(context.Background(), "original-id")
+			sb, err := mgr.Resume(context.Background(), localID("original-id"))
 			if (err != nil) != fail {
 				t.Fatalf("resume=%+v %v", sb, err)
 			}
-			if !fail && sb.ID != "original-id" {
+			if !fail && sb.ID != localID("original-id") {
 				t.Fatal("resume changed sandbox identity")
 			}
 			if !started || deletes != 0 {
 				t.Fatalf("started=%v deletes=%d", started, deletes)
 			}
 			if !strings.Contains(opts.BootstrapScript, "fixture bootstrap") {
-				t.Fatal("legacy container bootstrap was not included")
+				t.Fatal("container bootstrap was not included")
 			}
 			id := strings.TrimSuffix(strings.TrimPrefix(opts.RuntimeURL, "http://server/sandbox-inject/"), ".tgz")
 			bundle, ok := store.Get(id, strings.TrimPrefix(opts.RuntimeHeaders, "Authorization: Bearer "))
@@ -106,17 +106,17 @@ func TestResumePreparesExistingContainerAndRetainsItOnFailure(t *testing.T) {
 }
 
 func TestResumeRejectsMissingPrerequisitesWithoutStarting(t *testing.T) {
-	if _, err := NewManager(nil, ManagerOptions{InstallationID: testInstallationID}).Resume(context.Background(), "resident"); err == nil {
+	if _, err := NewManager(nil, ManagerOptions{InstallationID: testInstallationID}).Resume(context.Background(), localID("resident")); err == nil {
 		t.Fatal("missing gateway")
 	}
 	gw, _ := newInlineGW(t)
 	path := filepath.Join(t.TempDir(), "missing.tgz")
 	mgr := NewManager(gw, ManagerOptions{InstallationID: testInstallationID, Runtime: NewRuntimeBundle(path)})
-	if _, err := mgr.Resume(context.Background(), "resident"); err == nil {
+	if _, err := mgr.Resume(context.Background(), localID("resident")); err == nil {
 		t.Fatal("missing runtime")
 	}
 	writeRuntime(t, path, testVersion('a'), 2)
-	if _, err := mgr.Resume(context.Background(), "resident"); err == nil {
+	if _, err := mgr.Resume(context.Background(), localID("resident")); err == nil {
 		t.Fatal("missing inject store")
 	}
 	if _, err := runtimeBootstrapScript([]byte("not gzip")); err == nil {

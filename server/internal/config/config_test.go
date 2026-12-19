@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 )
@@ -30,27 +31,64 @@ func TestTrustedProxyConfiguration(t *testing.T) {
 	}
 }
 
-func TestDatabaseDriverDefaults(t *testing.T) {
+func TestDatabaseDriverSelection(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	t.Setenv("GRASP_DB", "/data/grasp.db")
 	for _, tc := range []struct {
-		name, driver, dsn, want string
+		name, driver, dsn string
+		want              DatabaseDriver
 	}{
-		{"default", "", "", "sqlite"},
-		{"legacy MySQL inference", "", "user:pass@tcp(db:3306)/grasp", "mysql"},
-		{"Postgres URI", "", "postgres://user@db/grasp", "postgres"},
-		{"PostgreSQL URI", "", " postgresql://user@db/grasp ", "postgres"},
-		{"PostgreSQL keywords", " Postgres ", "host=db dbname=grasp", "postgres"},
-		{"explicit SQLite", "sqlite", "postgresql://user@db/grasp", "sqlite"},
+		{"default", "", "", DatabaseDriverSQLite},
+		{"explicit SQLite", "sqlite", "", DatabaseDriverSQLite},
+		{"MySQL", "mysql", "user:pass@tcp(db:3306)/grasp", DatabaseDriverMySQL},
+		{"PostgreSQL URI", "postgres", "postgresql://user@db/grasp", DatabaseDriverPostgres},
+		{"PostgreSQL keywords", " Postgres ", "host=db dbname=grasp", DatabaseDriverPostgres},
+		{"missing MySQL driver", "", "user:pass@tcp(db:3306)/grasp", DatabaseDriverUnset},
+		{"missing Postgres driver", "", "postgres://user@db/grasp", DatabaseDriverUnset},
+		{"missing PostgreSQL driver", "", "postgresql://user@db/grasp", DatabaseDriverUnset},
+		{"missing keyword driver", "", "host=db dbname=grasp", DatabaseDriverUnset},
+		{"SQLite with DSN", "sqlite", "postgresql://user@db/grasp", DatabaseDriverUnset},
+		{"MySQL without DSN", "mysql", "", DatabaseDriverUnset},
+		{"PostgreSQL without DSN", "postgres", "   ", DatabaseDriverUnset},
+		{"unknown driver", "other", "", DatabaseDriverUnset},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			cfg := Config{Database: DatabaseConfig{Driver: DatabaseDriver(tc.driver), DSN: tc.dsn}}
-			setDefaults(&cfg)
-			if string(cfg.Database.Driver) != tc.want {
-				t.Fatalf("driver = %q, want %q", cfg.Database.Driver, tc.want)
+			t.Setenv("GRASP_DB_DRIVER", tc.driver)
+			t.Setenv("GRASP_DB_DSN", tc.dsn)
+			cfg, err := parse(path)
+			if tc.want == DatabaseDriverUnset {
+				if err == nil || !strings.Contains(err.Error(), "database.driver") ||
+					(strings.TrimSpace(tc.dsn) != "" && strings.Contains(err.Error(), tc.dsn)) {
+					t.Fatalf("expected a driver error without connection details, got %v", err)
+				}
+				return
 			}
-			if tc.want == "postgres" && cfg.SecretsKeyFile() != "" {
-				t.Fatal("PostgreSQL must use a configured credential encryption key")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if cfg.Database.Driver != tc.want || cfg.Database.Path != "/data/grasp.db" || cfg.Database.DSN != tc.dsn {
+				t.Fatalf("unexpected configuration for driver %q", cfg.Database.Driver)
+			}
+			if tc.want != DatabaseDriverSQLite && cfg.SecretsKeyFile() != "" {
+				t.Fatal("network databases require a configured credential encryption key")
 			}
 		})
+	}
+}
+
+func TestDatabaseDriverValidatesMergedConfig(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	if err := os.WriteFile(path, []byte("database:\n  dsn: postgres://user@db/grasp\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GRASP_DB_DSN", "")
+	t.Setenv("GRASP_DB_DRIVER", "")
+	if _, err := parse(path); err == nil {
+		t.Fatal("accepted a YAML DSN without a driver")
+	}
+	t.Setenv("GRASP_DB_DRIVER", "postgres")
+	if _, err := parse(path); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -145,7 +183,6 @@ func TestResolveMCPAdvertiseFallsBack(t *testing.T) {
 func TestApplyEnvOverrides(t *testing.T) {
 	c := &Config{}
 	t.Setenv("GRASP_PORT", "7000")
-	t.Setenv("GRASP_SANDBOX_IMAGE", "env/img:1")
 	applyEnvOverrides(c)
 
 	if c.Server.Port != 7000 {
@@ -177,11 +214,11 @@ func TestGitHubOAuthClientIDFromYAMLAndEnv(t *testing.T) {
 }
 
 func TestApplyEnvOverridesEmptyDoesNotOverwrite(t *testing.T) {
-	c := &Config{Sandbox: SandboxConfig{GatewayAPIKey: "keep"}}
-	t.Setenv("GRASP_SANDBOX_GATEWAY_API_KEY", "")
+	c := &Config{Sandbox: SandboxConfig{DefaultGateway: "keep"}}
+	t.Setenv("GRASP_SANDBOX_DEFAULT_GATEWAY", "")
 	applyEnvOverrides(c)
-	if c.Sandbox.GatewayAPIKey != "keep" {
-		t.Errorf("empty env overwrote gateway key: %q", c.Sandbox.GatewayAPIKey)
+	if c.Sandbox.DefaultGateway != "keep" {
+		t.Errorf("empty env overwrote default: %q", c.Sandbox.DefaultGateway)
 	}
 }
 
@@ -195,8 +232,7 @@ database:
   path: "/tmp/file.db"
 sandbox:
   max_sandboxes: 9
-  image: "file/img:1"
-  gateway_api_key: "file_key"
+  gateways: [{id: file, url: "http://file", api_key: file_key}]
   agent_chat_timeout_seconds: 120
 `
 	if err := os.WriteFile(path, []byte(yamlBody), 0o644); err != nil {
@@ -204,7 +240,7 @@ sandbox:
 	}
 	// env wins over file for port + the gateway secret.
 	t.Setenv("GRASP_PORT", "7777")
-	t.Setenv("GRASP_SANDBOX_GATEWAY_API_KEY", "env_key")
+	t.Setenv("GRASP_SANDBOX_GATEWAYS", `[{"id":"env","url":"https://env","api_key":"env_key"}]`)
 
 	if err := Load(path); err != nil {
 		t.Fatalf("Load: %v", err)
@@ -213,8 +249,8 @@ sandbox:
 	if c.Server.Port != 7777 {
 		t.Errorf("env should win for port: %d", c.Server.Port)
 	}
-	if c.Sandbox.GatewayAPIKey != "env_key" {
-		t.Errorf("env should win for gateway key: %q", c.Sandbox.GatewayAPIKey)
+	if c.Sandbox.Gateways[0].APIKey != "env_key" {
+		t.Errorf("env should win for gateway key: %q", c.Sandbox.Gateways[0].APIKey)
 	}
 	if c.Database.Path != "/tmp/file.db" {
 		t.Errorf("file value lost: %q", c.Database.Path)

@@ -50,9 +50,12 @@ server:
   port: 8080
   mcp_advertise: http://host.docker.internal:8080
 sandbox:
-  gateway_url: http://127.0.0.1:8899
+  gateways:
+    - id: local
+      url: http://127.0.0.1:8899
+      transport: direct
+      api_key_env: SANDBOX_GATEWAY_API_KEY
   sandbox_memory_mb: 0
-  # image 不填，跟随网关。
 ```
 
 `gateway.docker.yaml`：
@@ -68,13 +71,13 @@ docker:
     max: {cpuCores: 8, memoryMB: 16384, diskGi: 500}
 ```
 
-使用编译好的程序，分别运行 `grasp /absolute/path/grasp.yaml` 和 `sandbox-gateway -config /absolute/path/gateway.docker.yaml`。两端鉴权 key 分别通过 `GRASP_SANDBOX_GATEWAY_API_KEY` 与 `SBGW_API_KEYS` 注入相同值。这组配置创建的沙箱**不限 CPU 与内存**，共享宿主资源。
+使用编译好的程序，分别运行 `grasp /absolute/path/grasp.yaml` 和 `sandbox-gateway -config /absolute/path/gateway.docker.yaml`。两端鉴权 key 分别通过 `SANDBOX_GATEWAY_API_KEY` 与 `SBGW_API_KEYS` 注入相同值。这组配置创建的沙箱**不限 CPU 与内存**，共享宿主资源。
 
 完整部署步骤见 [Docker](sandbox-gateway/deploy/docker/README.md)、[Kubernetes](sandbox-gateway/deploy/k8s/README.md) 和 [E2B](sandbox-gateway/deploy/e2b/README.md) 指南。K8s 使用 [独立 K8s 文件](sandbox-gateway/gateway/config.kubernetes.example.yaml)，Grasp 仍只连接 gateway。
 
 ## 使用 PostgreSQL
 
-SQLite 是默认数据库。Grasp 与 gateway 可分别选择 `postgres`。两端的 `sandboxes` 表结构不同，使用 PostgreSQL 时为它们各建一个数据库，两个库可以位于同一实例。分别给应用账号授予创建和更新本库表及索引所需的权限。
+Grasp 和 gateway 默认使用 SQLite，此时不设置 DSN。使用 DSN 时须为对应服务显式指定 `postgres` 或 `mysql`，此时不使用 SQLite 的文件路径。两端的 `sandboxes` 表结构不同，使用 PostgreSQL 时为它们各建一个数据库，两个库可以位于同一实例。分别给应用账号授予创建和更新本库表及索引所需的权限。
 
 使用支持 PostgreSQL 的 Grasp 和 gateway 构建，在 Compose 的 `.env` 或各自的进程环境中设置以下字段。将示例地址、账号和密码替换为实际值。生产部署使用 `sslmode=verify-full`，并按数据库服务提供的 CA 配置证书校验。
 
@@ -87,7 +90,7 @@ SBGW_DB_DSN='postgresql://gateway:PASSWORD@db.example.com:5432/grasp_gateway?ssl
 
 YAML 中在各自的 `database` 段设置 `driver: postgres` 和 `dsn`。DSN 支持 URI 或 `host=… dbname=…` 形式。Grasp 使用 PostgreSQL 时通过 `GRASP_SECRETS_KEY` 或 `security.secrets_key` 提供稳定的凭据加密密钥。
 
-首次启动时，两个服务各自在空库中创建当前表和索引。后续启动识别到本安装系列的数据库标记后，在 schema 锁内补齐当前模型缺少的表、列和索引。备份时同时保存两份数据库、应用数据（含附件）和 `GRASP_SECRETS_KEY`。[文件存储与恢复](server/FILE_STORAGE.md)
+首次启动时，两个服务各自在空库中创建当前表和索引。后续启动校验数据库结构与安装状态，发现不匹配时停止启动。备份时同时保存两份数据库、应用数据（含附件）和 `GRASP_SECRETS_KEY`。[文件存储与恢复](server/FILE_STORAGE.md)
 
 ## Grasp 平台配置
 
@@ -103,9 +106,9 @@ YAML 中在各自的 `database` 段设置 `driver: postgres` 和 `dsn`。DSN 支
 | `server.trusted_proxies` | `GRASP_TRUSTED_PROXIES` | `127.0.0.1, ::1` | 可以提供客户端 IP 的反向代理地址或 CIDR，环境变量用逗号分隔 |
 | `server.mcp_advertise` | `GRASP_MCP_ADVERTISE` | `http://host.docker.internal:<port>` | 沙箱回连 MCP、下载运行时与配置包的 API 基址，必须从沙箱内可达 |
 | `server.frame_ancestors` | `GRASP_FRAME_ANCESTORS` | 空 | 允许嵌入平台页面的门户来源；空表示不允许嵌入 |
-| `database.driver` | `GRASP_DB_DRIVER` | `sqlite` | 支持 `sqlite`、`mysql` 和 `postgres`。省略驱动时，PostgreSQL URI 推导为 `postgres`，其他非空 DSN 推导为 `mysql` |
+| `database.driver` | `GRASP_DB_DRIVER` | `sqlite` | 支持 `sqlite`、`mysql` 和 `postgres`。设置 DSN 时必须显式选择网络数据库驱动 |
 | `database.path` | `GRASP_DB` | `grasp.db` | SQLite 文件；容器部署通常覆盖为 `/data/grasp.db` |
-| `database.dsn` | `GRASP_DB_DSN` | 空 | MySQL 或 PostgreSQL 连接串 |
+| `database.dsn` | `GRASP_DB_DSN` | 空 | MySQL 和 PostgreSQL 必填，SQLite 时留空 |
 | `auth.session_ttl` | `GRASP_AUTH_SESSION_TTL` | `168h` | 登录会话有效期 |
 | `security.secrets_key` | `GRASP_SECRETS_KEY` | 空 | 固定的凭据加密主密钥。非 production 的 SQLite 文件部署可自动生成在库旁，其他部署显式提供并随数据库备份 |
 | `engine.profiles_root` | `GRASP_PROFILES_ROOT` | `data/profiles` | Agent 配置目录，与 gateway 的环境 `profiles` 是不同概念 |
@@ -130,12 +133,9 @@ YAML 中在各自的 `database` 段设置 `driver: postgres` 和 `dsn`。DSN 支
 
 | YAML 路径 | 环境变量 | 程序默认值 | 用途 |
 | --- | --- | --- | --- |
-| `sandbox.gateway_url` | `GRASP_SANDBOX_GATEWAY_URL` | `http://127.0.0.1:8899` | 单网关连接，及已有未带命名绑定的沙箱所用连接 |
-| `sandbox.gateway_api_key` | `GRASP_SANDBOX_GATEWAY_API_KEY` | 空 | 调用该网关的 Bearer key，须匹配 gateway 的 `auth.apiKeys` |
-| `sandbox.gateway_transport` | `GRASP_SANDBOX_GATEWAY_TRANSPORT` | `direct` | `direct` 直接连接返回的沙箱端点；`gateway` 通过认证的 gateway 通道连接 |
-| `sandbox.private_endpoints` | `GRASP_SANDBOX_PRIVATE_ENDPOINTS` | `false`；配置 gateway transport 时自动启用 | 端点仅服务端使用，浏览器预览走 Grasp 路径代理 |
-| `sandbox.gateways` | — | 空列表 | 命名网关连接列表，适用于多个部署 |
-| `sandbox.default_gateway` | `GRASP_SANDBOX_DEFAULT_GATEWAY` | 空，使用单网关连接 | 新建沙箱使用哪个命名连接；已有沙箱保留原绑定 |
+| `sandbox.gateways` | `GRASP_SANDBOX_GATEWAYS` | `local` 通过 `direct` 连接 `http://127.0.0.1:8899` | 非空命名连接列表。环境变量接受 YAML 或 JSON 数组，整体替换文件中的列表 |
+| `sandbox.default_gateway` | `GRASP_SANDBOX_DEFAULT_GATEWAY` | 单个连接时自动选用，多个连接时必填 | 指定新建沙箱使用的连接 ID。已有沙箱保留原绑定 |
+| `sandbox.private_endpoints` | `GRASP_SANDBOX_PRIVATE_ENDPOINTS` | `false` | 声明沙箱端点仅服务端可达，影响自动预览策略。使用 `gateway` 通道时始终启用预览代理加固 |
 | `sandbox.env` | `GRASP_SANDBOX_ENV` | 空 map | 传给沙箱的非敏感环境选项；环境变量入口使用 `K=V,K2=V2` 格式 |
 | `sandbox.acp_env` | — | 空 map | Agent 的非敏感环境选项；配置加载末尾合并到 `sandbox.env`，同名时 `acp_env` 覆盖已有值，建议避免重复键 |
 | `sandbox.work_dir` | `GRASP_SANDBOX_WORK_DIR` | 空，使用系统临时目录 | Grasp 宿主侧暂存配置包的目录，不是沙箱内工作目录 |
@@ -145,15 +145,15 @@ YAML 中在各自的 `database` 段设置 `driver: postgres` 和 `dsn`。DSN 支
 
 | `sandbox.gateways[]` 字段 | 默认值 / 要求 | 含义 |
 | --- | --- | --- |
-| `id` | 必填，部署内唯一 | 稳定连接标识；已有沙箱使用期间保留 |
-| `url` | 必填 | 该 gateway 的 HTTP(S) 地址 |
+| `id` | 必填，匹配 `^[a-z][a-z0-9-]{0,31}$` | 部署内唯一，仍有沙箱使用时保留该标识和目标地址 |
+| `url` | 必填，部署内唯一 | 该 gateway 的 HTTP(S) 地址，不能包含凭据、查询参数或片段 |
 | `api_key` / `api_key_env` | 空；gateway transport 或 profile 发现必须提供 key | 直接设置 key，或指定从哪个环境变量取 key；只选一种来源 |
-| `transport` | `gateway` | 与单网关 `gateway_transport` 默认 `direct` 不同 |
+| `transport` | `gateway` | `gateway` 使用认证通道，`direct` 要求 Grasp 能直连沙箱端点 |
 | `profile` | 空 | 可选环境名，Docker/K8s 在各自的 `profiles` 中声明；E2B 直接使用 `templates` 下的名称 |
 
-连接列表和默认连接修改后重启 Grasp。完整迁移示例见 [GATEWAY.md](GATEWAY.md#gateway-transport-and-multiple-deployments)。
+连接列表和默认连接修改后重启 Grasp。多网关示例见 [GATEWAY.md](GATEWAY.md#gateway-transport-and-multiple-deployments)。
 
-**沙箱镜像只在 gateway 配置**：Docker/K8s 用 `image` 与可选 `profiles`，E2B 用 `defaultTemplate` 与 `templates`。Grasp 创建时不传镜像，只在命名连接指定 `profile` 时传环境名；所有 Agent 后端共用同一环境。网关通过 `GET /api/v1/capabilities` 公布 `defaultImage` 和 `profiles`，Grasp 启动日志与 `doctor` 会显示该值。`sandbox.image`、`sandbox.images.*` 和 `GRASP_SANDBOX_IMAGE*` 已废弃：仍存在时启动打印 warning 并忽略，请迁移到网关配置后删除。
+**沙箱镜像只在 gateway 配置**：Docker/K8s 用 `image` 与可选 `profiles`，E2B 用 `defaultTemplate` 与 `templates`。Grasp 创建时不传镜像，只在命名连接指定 `profile` 时传环境名；所有 Agent 后端共用同一环境。网关通过 `GET /api/v1/capabilities` 公布 `defaultImage` 和 `profiles`，Grasp 启动日志与 `doctor` 会显示该值。
 
 ### 资源、并发与超时
 
@@ -197,9 +197,9 @@ GitHub 设备码登录（`github.oauth_client_id`，默认空）、Codex 登录�
 | `driver` | `SBGW_DRIVER` | `docker` | `docker` / `kubernetes` / `e2b`；环境变量与文件不能冲突 |
 | `server.listen` | `SBGW_LISTEN` | `:8080` | 网关 API 监听 |
 | `server.finalizeTimeoutSeconds` | `SBGW_FINALIZE_TIMEOUT_SEC` | `1200` | 创建/重装就绪期限 |
-| `database.driver` | `SBGW_DB_DRIVER` | `sqlite` | `sqlite`、`mysql` 或 `postgres` |
+| `database.driver` | `SBGW_DB_DRIVER` | `sqlite` | 使用 DSN 时显式选择 `mysql` 或 `postgres` |
 | `database.path` | `SBGW_DB_PATH` | `gateway.db` | SQLite 持久化文件 |
-| `database.dsn` | `SBGW_DB_DSN` | 空 | PostgreSQL 必填。MySQL 优先使用 DSN，也可使用下方分项 |
+| `database.dsn` | `SBGW_DB_DSN` | 空 | PostgreSQL 必填。MySQL 在 DSN 与下方分项中二选一。SQLite 时留空 |
 | `database.host` / `database.port` | `SBGW_DB_HOST` / `SBGW_DB_PORT` | 空 / `0`（连接时用 `3306`） | MySQL 主机和端口 |
 | `database.user` / `database.password` / `database.name` | `SBGW_DB_USER` / `SBGW_DB_PASSWORD` / `SBGW_DB_NAME` | 空 | MySQL 账号及数据库 |
 | `database.params` | — | 空 | MySQL 默认补 `charset=utf8mb4&parseTime=True&loc=Local` |

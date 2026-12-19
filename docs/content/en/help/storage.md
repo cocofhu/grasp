@@ -17,7 +17,7 @@ Grasp stores persistent data in four places: the **database**, **attachment and 
 | `mysql` | Existing MySQL service | `database.driver: mysql` and `database.dsn` / `GRASP_DB_DSN` |
 | `postgres` | Existing PostgreSQL service | `database.driver: postgres` and `database.dsn` / `GRASP_DB_DSN` |
 
-When no driver is explicitly specified, a DSN beginning with `postgresql://` selects `postgres`, while any other non-empty DSN selects `mysql`. Tables are created automatically on first start.
+SQLite is the default and requires an empty DSN. Network databases require both the driver and DSN. Compose mounts the SQLite file path for use only in SQLite mode. Grasp creates the tables on first start. Choose one of the following configurations.
 
 ```dotenv
 # MySQL: Grasp passes the DSN as-is, so include charset and time parsing parameters
@@ -29,7 +29,7 @@ GRASP_DB_DRIVER=postgres
 GRASP_DB_DSN='postgresql://grasp:PASSWORD@db.example.com:5432/grasp?sslmode=verify-full&connect_timeout=10'
 ```
 
-Configure the gateway database independently (`SBGW_DB_DRIVER`, `SBGW_DB_DSN`). Because Grasp and the gateway define different `sandboxes` table schemas, give each service its own database when sharing one server instance, and grant each account privileges to create tables and indexes and read/write its own schema. A MySQL gateway also supports split `database.host`, `port`, `user`, `password`, and `name` fields, appending `charset=utf8mb4&parseTime=True&loc=Local` when parameters are omitted.
+Configure the gateway database independently (`SBGW_DB_DRIVER`, `SBGW_DB_DSN`). Because Grasp and the gateway define different `sandboxes` table schemas, give each service its own database when sharing one server instance, and grant each account privileges to create tables and indexes and read/write its own schema. For a MySQL gateway, choose either a DSN or separate connection fields. The separate fields require `database.host`, `user`, and `name`, with optional `port` and `password`. The gateway adds `charset=utf8mb4&parseTime=True&loc=Local` when `params` is omitted.
 
 ## Credential encryption master key {#secrets-key}
 

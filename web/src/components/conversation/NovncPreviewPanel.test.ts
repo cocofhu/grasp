@@ -280,7 +280,7 @@ describe('NovncPreviewPanel', () => {
     }
   })
 
-  it('holds clipboard text until the user submits and keeps the draft when the runtime is outdated', async () => {
+  it('holds clipboard text until the user submits and keeps the draft when the write fails', async () => {
     const wrapper = mountNovnc()
     try {
       await flushPromises()
@@ -301,9 +301,9 @@ describe('NovncPreviewPanel', () => {
       expect(sent()).toHaveLength(0)
       submit.click()
       expect(sent()).toEqual([{ type: 'clipboard', id: 1, text, paste: true, shift: false }])
-      ws.onmessage?.({ data: JSON.stringify({ type: 'clipboard-result', id: 1, ok: false, code: 'runtime-outdated' }) })
+      ws.onmessage?.({ data: JSON.stringify({ type: 'clipboard-result', id: 1, ok: false }) })
       await nextTick()
-      expect(modal.textContent).toContain('请更新沙箱运行时后使用剪贴板')
+      expect(modal.textContent).toContain('无法写入沙箱剪贴板，请重试')
       expect(input.value).toBe(text)
 
       submit.click()

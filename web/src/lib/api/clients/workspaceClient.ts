@@ -1,13 +1,10 @@
 import type {
   Workspace,
-  AuditEvent,
   AuditFacets,
-  AuditStats,
 } from '../../shared/types'
 import { origin, req } from '../httpCore'
 import type { operations } from '../generated/openapi'
 import type {
-  PaginatedResponse,
   CredentialItem,
   CredentialPutBody,
   DeviceLoginStartBody,
@@ -139,7 +136,7 @@ export const workspaceClient = {
     if (params?.to) q.set('to', params.to)
     q.set('page', String(params?.page ?? 1))
     q.set('pageSize', String(params?.pageSize ?? 20))
-    return req<PaginatedResponse<AuditEvent> & { stats?: AuditStats }>(
+    return req<components['schemas']['AuditPage']>(
       `/workspace/audit?${q}`,
     )
   },

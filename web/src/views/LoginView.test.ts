@@ -118,7 +118,7 @@ describe('LoginView copy', () => {
     const { authApi } = await vi.importActual<typeof import('@/lib/api/api')>('@/lib/api/api')
     authApiMocks.login.mockImplementationOnce(authApi.login)
     const message = 'request body too large'
-    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ code: 'body_too_large', message, error: message }, { status: 413 })))
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ code: 'body_too_large', message }, { status: 413 })))
 
     const wrapper = await mountLogin('zh-CN')
     await flushPromises()

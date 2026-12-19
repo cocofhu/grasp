@@ -1,11 +1,13 @@
 package store
 
 import (
+	"context"
+	"strings"
 	"time"
 
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/models"
-	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/record"
+	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/api/record"
 	"gorm.io/gorm"
 )
 
@@ -13,9 +15,8 @@ type Records struct{ db database.Handle }
 
 func NewRecords(db *gorm.DB) *Records { return &Records{db: database.NewHandle(db)} }
 
-// connection preserves the GORM session supplied by the caller. Operations
-// that have their own request context continue applying it to this session.
-func (s *Records) connection() *gorm.DB { return s.db.Connection() }
+// connection preserves the supplied GORM session for operations without a request context.
+func (s *Records) connection() *gorm.DB { return s.db.For(context.Background()) }
 
 func Tables() []any { return []any{&models.Sandbox{}, &models.SandboxLog{}} }
 
@@ -27,6 +28,20 @@ func (s *Records) Get(id uint) (*sandboxrecord.Resident, error) {
 	}
 	resident := sandboxrecord.Resident(row)
 	return &resident, nil
+}
+
+// DataPlanePassword resolves only the credential needed for a gateway dial.
+// An empty name or failed lookup must never select another sandbox.
+func (s *Records) DataPlanePassword(name string) string {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return ""
+	}
+	var row models.Sandbox
+	if err := s.connection().Select("token").Where("name = ?", name).First(&row).Error; err != nil {
+		return ""
+	}
+	return row.Token
 }
 
 func (s *Records) ByName(name string) (*sandboxrecord.Resident, error) {

@@ -367,7 +367,5 @@ func installFake(t *testing.T) string {
 	t.Setenv("GRASP_FAKE_CODEX", "1")
 	t.Setenv("GRASP_FAKE_CODEX_ARGS", argsFile)
 	t.Setenv("GRASP_MODEL_CONNECTION", "")
-	t.Setenv(envReasoningEffort, "")
-	t.Setenv(envServiceTier, "")
 	return argsFile
 }

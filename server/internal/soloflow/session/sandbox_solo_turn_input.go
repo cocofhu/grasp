@@ -5,18 +5,19 @@ import (
 	"path"
 	"time"
 
+	changes "github.com/cocofhu/grasp/internal/workspacechanges/api/capture"
+
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
-
 	"github.com/cocofhu/grasp/internal/chatcmd"
 	"github.com/cocofhu/grasp/internal/history"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
+
 	soloapi "github.com/cocofhu/grasp/internal/solo/api"
 	"github.com/cocofhu/grasp/internal/soloflow"
-	"github.com/cocofhu/grasp/internal/workspacechanges"
 )
 
 // Only explicit references, commands, annotations and attachments enter the prompt.
@@ -98,7 +99,7 @@ func (s *SoloService) beginWorkspaceChanges(ctx context.Context, prep soloTurnPr
 	if s.sbx == nil || s.sbx.WorkspaceCaptureBinder() == nil {
 		return func(bool) {}
 	}
-	scope := workspacechanges.SpaceScope(prep.row.SpaceID, prep.row.ID, prep.row.Repos)
+	scope := changes.SpaceScope(prep.row.SpaceID, prep.row.ID, prep.row.Repos)
 	if len(scope.Repos) == 0 {
 		return func(bool) {}
 	}
@@ -115,5 +116,5 @@ func (s *SoloService) beginWorkspaceChanges(ctx context.Context, prep soloTurnPr
 }
 
 func (s *SoloService) contextPreambleChecked(l lang.Tag, sessionID, exceptMsgID, header, contextID string, compact bool) (string, []models.PromptImage, error) {
-	return history.ContextPreamble(s.db, l, sessionID, exceptMsgID, header, contextID, compact, s.renderReferenceIndex)
+	return history.ContextPreamble(s.Records, l, sessionID, exceptMsgID, header, contextID, compact, s.renderReferenceIndex)
 }

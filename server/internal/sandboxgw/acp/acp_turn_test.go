@@ -37,7 +37,7 @@ func TestRunTurnIgnoresOtherOpFrames(t *testing.T) {
 	h, p := wsServer(t, func(conn *websocket.Conn, op string, msg map[string]any) {
 		switch op {
 		case "connect":
-			_ = conn.WriteJSON(map[string]any{"op": "connected", "sessionId": "s"})
+			_ = conn.WriteJSON(connectedFrame(msg, "s"))
 		case "chat":
 			mine, _ := msg["opId"].(string)
 			_ = conn.WriteJSON(tagged(chunkFrame("stale "), "old-op"))
@@ -65,7 +65,7 @@ func TestRunTurnIgnoresUntaggedEvents(t *testing.T) {
 	h, p := wsServer(t, func(conn *websocket.Conn, op string, msg map[string]any) {
 		switch op {
 		case "connect":
-			_ = conn.WriteJSON(map[string]any{"op": "connected", "sessionId": "s"})
+			_ = conn.WriteJSON(connectedFrame(msg, "s"))
 		case "chat":
 			_ = conn.WriteJSON(chunkFrame("a"))
 			_ = conn.WriteJSON(untagged(chunkFrame("x")))
@@ -84,12 +84,13 @@ func TestRunTurnIgnoresUntaggedEvents(t *testing.T) {
 // Idle abort sends cancel(opId); the bridge acks with the turn's prompt_done
 // and the partial reply comes back marked Interrupted, bridge not desynced.
 func TestRunTurnIdleCancelAck(t *testing.T) {
+	shortBridgeWatch(t)
 	var mu sync.Mutex
 	var cancelled string
 	h, p := wsServer(t, func(conn *websocket.Conn, op string, msg map[string]any) {
 		switch op {
 		case "connect":
-			_ = conn.WriteJSON(map[string]any{"op": "connected", "sessionId": "s"})
+			_ = conn.WriteJSON(connectedFrame(msg, "s"))
 		case "chat":
 			mine, _ := msg["opId"].(string)
 			_ = conn.WriteJSON(tagged(chunkFrame("partial"), mine))
@@ -126,14 +127,15 @@ func TestRunTurnIdleCancelAck(t *testing.T) {
 // No ack at all: the client gives up, reports ErrChatIdle and flags desync
 // until the bridge reports idle again.
 func TestRunTurnCancelNoAckDesync(t *testing.T) {
+	shortBridgeWatch(t)
 	var connMu sync.Mutex
 	var server *websocket.Conn
-	h, p := wsServer(t, func(conn *websocket.Conn, op string, _ map[string]any) {
+	h, p := wsServer(t, func(conn *websocket.Conn, op string, msg map[string]any) {
 		connMu.Lock()
 		defer connMu.Unlock()
 		server = conn
 		if op == "connect" {
-			_ = conn.WriteJSON(map[string]any{"op": "connected", "sessionId": "s"})
+			_ = conn.WriteJSON(connectedFrame(msg, "s"))
 		}
 	})
 	c := connectAndClient(t, h, p).WithIdleTimeout(100 * time.Millisecond)
@@ -162,7 +164,7 @@ func TestRunTurnBridgeTimeout(t *testing.T) {
 	h, p := wsServer(t, func(conn *websocket.Conn, op string, msg map[string]any) {
 		switch op {
 		case "connect":
-			_ = conn.WriteJSON(map[string]any{"op": "connected", "sessionId": "s"})
+			_ = conn.WriteJSON(connectedFrame(msg, "s"))
 		case "chat":
 			mine, _ := msg["opId"].(string)
 			_ = conn.WriteJSON(map[string]any{"op": "event", "opId": mine,
@@ -218,12 +220,12 @@ func TestBridgeStateOtherOpStaysOrphan(t *testing.T) {
 func TestBridgeStateMirror(t *testing.T) {
 	var connMu sync.Mutex
 	var server *websocket.Conn
-	h, p := wsServer(t, func(conn *websocket.Conn, op string, _ map[string]any) {
+	h, p := wsServer(t, func(conn *websocket.Conn, op string, msg map[string]any) {
 		connMu.Lock()
 		defer connMu.Unlock()
 		server = conn
 		if op == "connect" {
-			_ = conn.WriteJSON(map[string]any{"op": "connected", "sessionId": "s"})
+			_ = conn.WriteJSON(connectedFrame(msg, "s"))
 		}
 	})
 	c := connectAndClient(t, h, p)
@@ -258,7 +260,7 @@ func TestParkedClientDoesNotBufferBroadcasts(t *testing.T) {
 	h, p := wsServer(t, func(conn *websocket.Conn, op string, msg map[string]any) {
 		switch op {
 		case "connect":
-			_ = conn.WriteJSON(map[string]any{"op": "connected", "sessionId": "sess-park"})
+			_ = conn.WriteJSON(connectedFrame(msg, "sess-park"))
 			go func() {
 				<-flood
 				for i := 0; i < 2000; i++ {
@@ -318,7 +320,7 @@ func TestRunTurnSendsTurnLimits(t *testing.T) {
 	h, p := wsServer(t, func(conn *websocket.Conn, op string, msg map[string]any) {
 		switch op {
 		case "connect":
-			_ = conn.WriteJSON(map[string]any{"op": "connected", "sessionId": "s"})
+			_ = conn.WriteJSON(connectedFrame(msg, "s"))
 		case "chat":
 			mu.Lock()
 			got = msg
@@ -352,13 +354,13 @@ func TestRunTurnWithoutDeadlineOmitsDeadlineSec(t *testing.T) {
 	}
 }
 
-// Heartbeats keep a turn alive well past the legacy no-frame window: a quiet
+// Heartbeats keep a turn alive well past the bridge timeout: a quiet
 // but busy Agent (long build, long reasoning) is not abandoned.
 func TestRunTurnHeartbeatsKeepTurnAlive(t *testing.T) {
 	h, p := wsServer(t, func(conn *websocket.Conn, op string, msg map[string]any) {
 		switch op {
 		case "connect":
-			_ = conn.WriteJSON(map[string]any{"op": "connected", "sessionId": "s"})
+			_ = conn.WriteJSON(connectedFrame(msg, "s"))
 		case "chat":
 			mine, _ := msg["opId"].(string)
 			for i := 0; i < 12; i++ {
@@ -375,20 +377,12 @@ func TestRunTurnHeartbeatsKeepTurnAlive(t *testing.T) {
 	bridgeLostAfter = 300 * time.Millisecond
 	defer func() { bridgeLostAfter = old }()
 	c := connectAndClient(t, h, p).WithIdleTimeout(100 * time.Millisecond)
-	var progressed bool
-	res, err := c.ChatStreamResult(context.Background(), "hi", nil, func(r *ChatResult) {
-		if r.Liveness != nil {
-			progressed = true
-		}
-	})
+	res, err := c.ChatStructured(context.Background(), "hi", nil)
 	if err != nil || res.Interrupted || res.Narration != "done" {
 		t.Fatalf("res=%+v err=%v", res, err)
 	}
 	if res.Liveness == nil || !res.Liveness.Active || res.Liveness.CPUMs != 900 || res.Liveness.LastTool != "go test ./..." {
 		t.Fatalf("liveness = %+v", res.Liveness)
-	}
-	if !progressed {
-		t.Fatal("heartbeats should be reported through onProgress")
 	}
 }
 
@@ -398,7 +392,7 @@ func TestRunTurnBridgeLostAfterHeartbeats(t *testing.T) {
 	h, p := wsServer(t, func(conn *websocket.Conn, op string, msg map[string]any) {
 		switch op {
 		case "connect":
-			_ = conn.WriteJSON(map[string]any{"op": "connected", "sessionId": "s"})
+			_ = conn.WriteJSON(connectedFrame(msg, "s"))
 		case "chat":
 			mine, _ := msg["opId"].(string)
 			_ = conn.WriteJSON(map[string]any{"op": "liveness", "opId": mine, "data": map[string]any{"active": false}})
@@ -418,15 +412,35 @@ func TestRunTurnBridgeLostAfterHeartbeats(t *testing.T) {
 	}
 }
 
-func TestLegacyWatch(t *testing.T) {
-	if got := legacyWatch(20 * time.Minute); got != 42*time.Minute {
-		t.Fatalf("legacyWatch(20m) = %s", got)
+func shortBridgeWatch(t *testing.T) {
+	t.Helper()
+	old := bridgeLostAfter
+	bridgeLostAfter = 100 * time.Millisecond
+	t.Cleanup(func() { bridgeLostAfter = old })
+}
+
+func TestBridgeWatchBeforeFirstHeartbeat(t *testing.T) {
+	shortBridgeWatch(t)
+	h, p := silentConnectServer(t, nil)
+	c := connectAndClient(t, h, p).WithIdleTimeout(time.Hour)
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	defer cancel()
+	if _, err := c.ChatStructured(ctx, "quiet", nil); !errors.Is(err, ErrChatIdle) {
+		t.Fatalf("silent bridge: %v", err)
 	}
-	if got := legacyWatch(time.Minute); got != 3*time.Minute {
-		t.Fatalf("legacyWatch(1m) = %s", got)
-	}
-	if got := legacyWatch(0); got != 0 {
-		t.Fatalf("legacyWatch(0) = %s", got)
+}
+
+func TestBridgeWatchDisabled(t *testing.T) {
+	shortBridgeWatch(t)
+	h, p := silentConnectServer(t, func(conn *websocket.Conn) {
+		time.Sleep(250 * time.Millisecond)
+		_ = conn.WriteJSON(doneFrame())
+	})
+	c := connectAndClient(t, h, p).WithIdleTimeout(0)
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	defer cancel()
+	if _, err := c.ChatStructured(ctx, "quiet", nil); err != nil {
+		t.Fatalf("disabled idle watch: %v", err)
 	}
 }
 
@@ -436,7 +450,7 @@ func TestRunTurnStuck(t *testing.T) {
 	h, p := wsServer(t, func(conn *websocket.Conn, op string, msg map[string]any) {
 		switch op {
 		case "connect":
-			_ = conn.WriteJSON(map[string]any{"op": "connected", "sessionId": "s"})
+			_ = conn.WriteJSON(connectedFrame(msg, "s"))
 		case "chat":
 			mine, _ := msg["opId"].(string)
 			_ = conn.WriteJSON(tagged(chunkFrame("working"), mine))
@@ -474,7 +488,7 @@ func TestRunTurnDeadlineCauseReason(t *testing.T) {
 	h, p := wsServer(t, func(conn *websocket.Conn, op string, msg map[string]any) {
 		switch op {
 		case "connect":
-			_ = conn.WriteJSON(map[string]any{"op": "connected", "sessionId": "s"})
+			_ = conn.WriteJSON(connectedFrame(msg, "s"))
 		case "chat":
 			mine, _ := msg["opId"].(string)
 			_ = conn.WriteJSON(tagged(chunkFrame("partial"), mine))
@@ -491,9 +505,9 @@ func TestRunTurnDeadlineCauseReason(t *testing.T) {
 		t.Fatalf("res=%+v err=%v", res, err)
 	}
 
-	h2, p2 := wsServer(t, func(conn *websocket.Conn, op string, _ map[string]any) {
+	h2, p2 := wsServer(t, func(conn *websocket.Conn, op string, msg map[string]any) {
 		if op == "connect" {
-			_ = conn.WriteJSON(map[string]any{"op": "connected", "sessionId": "s"})
+			_ = conn.WriteJSON(connectedFrame(msg, "s"))
 		}
 	})
 	c2 := connectAndClient(t, h2, p2)

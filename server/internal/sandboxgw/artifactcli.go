@@ -64,10 +64,7 @@ var artifactUploadScript string
 var mcpSpaProxyScript string
 
 // EnsureHelpers installs the upload CLI and optional MCP host proxy.
-// It is safe to call when reattaching to a sandbox so
-// sandboxes created by an older control plane (or whose seed failed) heal after
-// upgrade without requiring container recreate. No-op when InstallHelpers is off
-// (unit tests). Best-effort; never fatal.
+// Reattaching retries a failed seed without recreating the guest.
 func (m *Manager) EnsureHelpers(ctx context.Context, sb *Sandbox) {
 	if m == nil || !m.installHelpers {
 		return

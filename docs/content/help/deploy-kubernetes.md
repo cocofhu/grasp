@@ -47,8 +47,10 @@ cp sandbox-gateway/deploy/k8s/*.example.yaml "$grasp_k8s_dir/"
 | `server.public_advertise` | `https://grasp.example.com`，浏览器访问 Grasp 的入口 |
 | `server.mcp_advertise` | `http://grasp.grasp-system.svc.cluster.local:8080`，沙箱 Pod 回连 Grasp 的集群内地址 |
 | `server.trusted_proxies` | `192.0.2.0/24` 为占位值，需替换为 Ingress Controller Pod 连接 Grasp 所在的网段（Pod IP 会变化，勿填单个 `/32`）；无代理直连填 `[]` |
-| `sandbox.gateway_url` | `http://sandbox-gateway.grasp-system.svc.cluster.local:8080` |
-| `sandbox.gateway_transport` | `gateway`，由网关代理全部沙箱连接，无需直连 Pod IP |
+| `sandbox.gateways[0].id` | `cluster` |
+| `sandbox.gateways[0].url` | `http://sandbox-gateway.grasp-system.svc.cluster.local:8080` |
+| `sandbox.gateways[0].api_key_env` | `SANDBOX_GATEWAY_API_KEY` |
+| `sandbox.gateways[0].transport` | `gateway`，由网关代理全部沙箱连接，无需直连 Pod IP |
 | `kubernetes.enableLoadBalancer` | `false`，沙箱仅创建 ClusterIP，不为每个沙箱分配独立外部 IP |
 
 镜像与资源规格统一在网关侧配置：`kubernetes.image` 及 `kubernetes.resources.default/max`（默认 `2` CPU / `4096` MiB / `25` GiB，上限 `8` CPU / `16384` MiB / `500` GiB）。Grasp 侧不配置镜像，且 `sandbox_memory_mb: 0` 跟随网关配置。

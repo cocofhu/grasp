@@ -8,14 +8,23 @@ const reply = (): AcpReply => ({ text: '', tools: [], plan: [] })
 const fold = (turn: AcpReply, ...frames: unknown[]) => frames.forEach((f) => applyAcp(f, turn, label, 'Tool'))
 
 describe('acpReply', () => {
+  it('only consumes event envelopes for live and saved output', () => {
+    const turn = reply()
+    const data = { type: 'session_update', update: { sessionUpdate: 'agent_message_chunk', content: [{ text: 'A' }, { parts: [{ text: 'B' }] }] } }
+    fold(turn, data, { data }, { op: 'other', data }, { type: 'error_text', text: 'unframed' })
+    expect(turn).toEqual(reply())
+    fold(turn, { op: 'event', data })
+    expect(turn.text).toBe('AB')
+  })
+
   it('folds message, thought and tool frames in arrival order', () => {
     const turn = reply()
     fold(
       turn,
       chunk('agent_thought_chunk', 'think '),
       chunk('agent_thought_chunk', 'more'),
-      { data: { type: 'session_update', update: { sessionUpdate: 'tool_call', toolCallId: 't1', title: 'run_shell', status: 'in_progress', rawInput: { command: 'ls -la', token: 'x' } } } },
-      { data: { type: 'session_update', update: { sessionUpdate: 'tool_call_update', toolCallId: 't1', status: 'completed', rawOutput: { stdout: 'ok' } } } },
+      { op: 'event', data: { type: 'session_update', update: { sessionUpdate: 'tool_call', toolCallId: 't1', title: 'run_shell', status: 'in_progress', rawInput: { command: 'ls -la', token: 'x' } } } },
+      { op: 'event', data: { type: 'session_update', update: { sessionUpdate: 'tool_call_update', toolCallId: 't1', status: 'completed', rawOutput: { stdout: 'ok' } } } },
       chunk('agent_message_chunk', 'Hello'),
       chunk('agent_message_chunk', ' world'),
     )
@@ -53,8 +62,8 @@ describe('acpReply', () => {
       update({ sessionUpdate: 'usage_update', used: 1 }),
       chunk('agent_message_chunk', 'b'),
       { op: 'event', data: { type: 'user_steer', text: 'one' } },
-      { data: { type: 'user_steer', text: 'two' } },
-      { data: { type: 'user_steer', text: '  ' } },
+      { op: 'event', data: { type: 'user_steer', text: 'two' } },
+      { op: 'event', data: { type: 'user_steer', text: '  ' } },
       chunk('agent_message_chunk', 'done'),
     )
     expect(turn.text).toBe('Plan:\n\nab\n\ndone')
@@ -85,7 +94,7 @@ describe('acpReply', () => {
     const turn = reply()
     fold(turn, chunk('agent_message_chunk', 'Partial reply'))
     for (const text of ['Quota exhausted', 'Check the selected model']) fold(turn, { op: 'event', data: { type: 'error_text', text } })
-    fold(turn, { data: { type: 'prompt_done', stopReason: 'failed' } })
+    fold(turn, { op: 'event', data: { type: 'prompt_done', stopReason: 'failed' } })
     expect(turn.status).toBe('failed')
     expect(turn.error).toBe('Quota exhausted\nCheck the selected model')
     expect(partsOf(turn)).toEqual([{ kind: 'message', text: 'Partial reply' }])

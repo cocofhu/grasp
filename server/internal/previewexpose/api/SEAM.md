@@ -27,8 +27,9 @@ same policy to MCP and HTTP.
 Binding uses the caller's context. Subdomain binding checks cancellation
 before drawing a key. URL construction and Host matching are pure. A claimed
 host remains in the preview trust boundary even with an invalid or retired
-key. Registration strategy values are stored as strings, including the empty
-legacy value.
+key. The MCP projection exposes a browser URL only when the current session is
+authorized and the stored strategy matches the selected provider. A registration
+without a strategy must be bound before it can expose a URL.
 
 ## Contract tests
 

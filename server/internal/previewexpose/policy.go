@@ -11,7 +11,7 @@ import (
 
 // ConnSpec describes one gateway connection's preview exposure inputs.
 type ConnSpec struct {
-	ConnID    string           // "" for legacy/primary gateway, otherwise sandbox.gateways[].id
+	ConnID    string           // sandbox.gateways[].id
 	Transport GatewayTransport // "direct" or "gateway"
 	Strategy  string           // Connection-level preview_expose.strategy ("" inherits global)
 	BaseURL   string           // Connection-level preview_expose.subdomain.base_url ("" inherits global)
@@ -44,9 +44,6 @@ type Policy struct {
 	platformHost string
 }
 
-// LegacyGatewayID is reserved for the primary gateway without a configured ID.
-const LegacyGatewayID = "legacy"
-
 // NewPolicy validates and resolves effective preview exposure strategies per connection.
 func NewPolicy(opts PolicyOptions) (*Policy, []string, error) {
 	globalStrategy := strings.ToLower(strings.TrimSpace(opts.GlobalStrategy))
@@ -76,9 +73,6 @@ func NewPolicy(opts PolicyOptions) (*Policy, []string, error) {
 
 	for _, conn := range opts.Connections {
 		label := conn.ConnID
-		if label == "" {
-			label = LegacyGatewayID
-		}
 		transport := GatewayTransport(strings.ToLower(strings.TrimSpace(string(conn.Transport))))
 		if transport == TransportUnset {
 			transport = TransportDirect

@@ -13,9 +13,10 @@ import (
 	"github.com/cocofhu/grasp/internal/models"
 	projectapi "github.com/cocofhu/grasp/internal/projects/api"
 	"github.com/cocofhu/grasp/internal/sandboxgw"
+	soloapi "github.com/cocofhu/grasp/internal/solo/api"
 )
 
-func readySource(t *testing.T) (*SoloService, *models.SoloSession) {
+func readySource(t *testing.T) (*SoloService, *soloapi.Session) {
 	t.Helper()
 	acp, port := fakeACPServer(t)
 	t.Cleanup(acp.Close)
@@ -96,7 +97,7 @@ func (f *partialSpace) Resolve(ctx context.Context, user, project, space string)
 	return f.Service.Resolve(ctx, user, project, space)
 }
 
-func runWorkspaceTool(t *testing.T, s *SoloService, source *models.SoloSession, tool string, args map[string]any) workspaceResult {
+func runWorkspaceTool(t *testing.T, s *SoloService, source *soloapi.Session, tool string, args map[string]any) workspaceResult {
 	t.Helper()
 	out, err := s.WorkspaceTool(t.Context(), source.ID, source.ToolToken, tool, args)
 	if err != nil {
@@ -131,7 +132,7 @@ func TestHandoffStartsOrdinaryCancellableTurnWithOnlyExplicitPrompt(t *testing.T
 	gate := newGateChat(true)
 	defer gate.release()
 	s.SetChatterForTest(gate)
-	events, unsubscribe, err := s.Subscribe(source.ID, source.UserID, -1)
+	events, unsubscribe, err := s.Subscribe(source.ID, source.UserID, -1, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -316,7 +317,7 @@ func TestWorkspaceToolsValidateScopeAndInputBeforeEffects(t *testing.T) {
 		}
 		deny(source.ToolToken, "agent_handoff", args)
 	}
-	if err := s.db.Model(source).Update("workspace_deleted", true).Error; err != nil {
+	if err := s.db.Model(&models.SoloSession{ID: source.ID}).Update("workspace_deleted", true).Error; err != nil {
 		t.Fatal(err)
 	}
 	deny(source.ToolToken, "agent_handoff", handoff)

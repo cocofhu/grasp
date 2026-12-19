@@ -34,10 +34,8 @@ const routes: RouteRecordRaw[] = [
   { path: '/', redirect: '/dashboard' },
   { path: '/dashboard', name: 'dashboard', component: () => import('@/views/DashboardView.vue'), meta: { titleKey: 'route.dashboard' } },
   { path: '/stats', name: 'stats', component: () => import('@/views/TokenAnalyticsView.vue'), meta: { titleKey: 'route.stats' } },
-  { path: '/solo', redirect: to => ({ path: '/dashboard', query: to.query.new === '1' ? to.query : {}, hash: '' }) },
   { path: '/solo/:id', name: 'solo-session', component: () => import('@/views/SoloView.vue'), meta: { titleKey: 'route.solo' } },
   { path: '/settings/repositories', name: 'repositories', component: () => import('@/views/RepositoriesView.vue'), meta: { titleKey: 'route.repositories' } },
-  // Defaults now live inside Agent Studio (pinned first item); keep old links working.
   { path: '/settings/credentials', name: 'credentials', component: () => import('@/views/WorkspaceToolView.vue'), meta: { titleKey: 'route.credentials', workspaceTool: 'credentials', workspaceTitle: 'nav.credentials' } },
   { path: '/settings/audit', name: 'audit', component: () => import('@/views/WorkspaceToolView.vue'), meta: { titleKey: 'route.audit', workspaceTool: 'audit', workspaceTitle: 'nav.audit' } },
   { path: '/settings/account', name: 'account', component: () => import('@/views/AccountSettingsView.vue'), meta: { titleKey: 'route.account' } },

@@ -7,7 +7,7 @@ import SlidingTabs from '@/components/ui/SlidingTabs.vue'
 import NovncPreviewPanel from '@/components/conversation/NovncPreviewPanel.vue'
 import RefreshStrip from '@/components/conversation/RefreshStrip.vue'
 import HardLoadLayer from '@/components/conversation/HardLoadLayer.vue'
-import { isAbortError } from '@/lib/shared/loadingRequest'
+import { useSandboxLog } from '@/lib/sandbox/useSandboxLog'
 import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import '@xterm/xterm/css/xterm.css'
@@ -106,28 +106,8 @@ async function copyPassword() {
 }
 
 // Raw container logs (docker logs): live while running, else archived snapshot.
-const log = ref<{ content: string; live: boolean; found: boolean } | null>(null)
-const logLoading = ref(false)
-const logError = ref<string | null>(null)
-let logGen = 0
-let logAbort: AbortController | null = null
-async function fetchLog() {
-  logAbort?.abort()
-  const gen = ++logGen
-  logAbort = new AbortController()
-  logLoading.value = true
-  logError.value = null
-  try {
-    const next = await api.sandboxLog(id, { signal: logAbort.signal })
-    if (gen !== logGen) return
-    log.value = next
-  } catch (e) {
-    if (gen !== logGen || isAbortError(e) || logAbort.signal.aborted) return
-    logError.value = t('pages.sandboxConsole.logFailed')
-  } finally {
-    if (gen === logGen) logLoading.value = false
-  }
-}
+const { log, logLoading, logError, fetchLog } = useSandboxLog(() => id)
+
 const termHost = ref<HTMLElement | null>(null)
 const termStatus = ref<'connecting' | 'open' | 'closed'>('connecting')
 
@@ -335,9 +315,6 @@ onMounted(async () => {
 onBeforeUnmount(() => {
   if (metaPoll) clearInterval(metaPoll)
   window.removeEventListener('message', onAcpMessage)
-  logAbort?.abort()
-  logAbort = null
-  logGen++
   ro?.disconnect()
   ws?.close()
   term?.dispose()

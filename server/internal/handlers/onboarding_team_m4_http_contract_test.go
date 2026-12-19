@@ -8,8 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/modelconfig"
+	modelcatalog "github.com/cocofhu/grasp/internal/modelconfig/api/catalog"
 	"github.com/cocofhu/grasp/internal/onboarding"
+
 	onboardingapi "github.com/cocofhu/grasp/internal/onboarding/api"
 	"github.com/cocofhu/grasp/internal/workspace"
 )
@@ -60,7 +61,7 @@ func TestM4TeamHTTPContract(t *testing.T) {
 	contract.request("unavailable_retry", http.MethodPost, missing+"/retry", nil, http.StatusServiceUnavailable)
 
 	seedOnboardingModel(t, hn)
-	models := onboarding.NewModelSelection(modelconfig.NewConfigurations(hn.db), modelconfig.NewConnections(hn.db).Resolve)
+	models := onboarding.NewModelSelection(modelcatalog.NewConfigurations(hn.db), modelcatalog.NewConnections(hn.db).ResolveConfiguration)
 	team := onboarding.NewTeam(workspace.New(hn.db), hn.agents, models)
 	hn.h.Team = team
 	contract.request("malformed", http.MethodPost, path, 1, http.StatusBadRequest)

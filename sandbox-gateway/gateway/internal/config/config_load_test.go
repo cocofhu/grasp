@@ -89,6 +89,46 @@ func TestStrictConfiguration(t *testing.T) {
 	}
 }
 
+func TestDatabaseDriverSelection(t *testing.T) {
+	t.Setenv("SBGW_DB_DRIVER", "")
+	t.Setenv("SBGW_DB_PATH", "/data/gateway.db")
+	for _, tc := range []struct {
+		name, fields, dsn string
+		valid             bool
+	}{
+		{"default", "", "", true},
+		{"PostgreSQL keywords", "driver: postgres", "host=db dbname=gateway", true},
+		{"MySQL DSN", "driver: mysql", "user:pass@tcp(db:3306)/gateway", true},
+		{"MySQL fields", "driver: mysql, host: db, user: user, name: gateway", "", true},
+		{"missing driver", "", "postgres://user@db/gateway", false},
+		{"SQLite with DSN", "driver: sqlite", "user:pass@tcp(db:3306)/gateway", false},
+		{"PostgreSQL without DSN", "driver: postgres", "  ", false},
+		{"MySQL without DSN or fields", "driver: mysql", "", false},
+		{"incomplete MySQL fields", "driver: mysql, host: db", "", false},
+		{"SQLite with MySQL host", "host: db", "", false},
+		{"PostgreSQL with MySQL fields", "driver: postgres, port: 3306", "postgres://user@db/gateway", false},
+		{"mixed MySQL options", "driver: mysql, host: db", "user:pass@tcp(db:3306)/gateway", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("SBGW_DB_DSN", tc.dsn)
+			cfg, err := loadYAML(t, "database: {"+tc.fields+"}")
+			if !tc.valid {
+				if err == nil || !strings.Contains(err.Error(), "database.") ||
+					(strings.TrimSpace(tc.dsn) != "" && strings.Contains(err.Error(), tc.dsn)) {
+					t.Fatalf("expected a database error without connection details, got %v", err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if cfg.Database.Path != "/data/gateway.db" || cfg.Database.DSN != tc.dsn {
+				t.Fatal("unexpected database configuration")
+			}
+		})
+	}
+}
+
 func TestLoadPostgresDatabase(t *testing.T) {
 	t.Setenv("SBGW_DB_DSN", "postgresql://user@db/gateway")
 	cfg, err := loadYAML(t, "database: {driver: postgres}")
@@ -115,7 +155,7 @@ func TestBackendYAMLAndEnvironment(t *testing.T) {
 	t.Setenv("SBGW_DRIVER", "kubernetes")
 	t.Setenv("SBGW_LISTEN", ":7777")
 	for k, v := range map[string]string{
-		"SBGW_DB_DRIVER": "mysql", "SBGW_DB_PATH": "custom.db", "SBGW_DB_DSN": "test-dsn", "SBGW_DB_HOST": "db", "SBGW_DB_PORT": "3307", "SBGW_DB_USER": "user", "SBGW_DB_PASSWORD": "test-password", "SBGW_DB_NAME": "name",
+		"SBGW_DB_DRIVER": "mysql", "SBGW_DB_PATH": "custom.db", "SBGW_DB_HOST": "db", "SBGW_DB_PORT": "3307", "SBGW_DB_USER": "user", "SBGW_DB_PASSWORD": "test-password", "SBGW_DB_NAME": "name",
 		"SBGW_API_KEYS": "first, second, ,third", "SBGW_K8S_IMAGE": "custom:image", "SBGW_K8S_IN_CLUSTER": "true", "SBGW_K8S_KUBECONFIG": "/kube", "SBGW_K8S_NAMESPACE": "custom", "SBGW_K8S_ENABLE_LB": "false", "SBGW_K8S_STORAGE_CLASS": "fast", "SBGW_K8S_IMAGE_PULL_POLICY": "Always",
 		"SBGW_ORPHAN_GC_ENABLED": "true", "SBGW_ORPHAN_GC_INTERVAL_SEC": "60", "SBGW_ORPHAN_GC_MIN_AGE_SEC": "0", "SBGW_FINALIZE_TIMEOUT_SEC": "100", "SBGW_LOG_LEVEL": "info", "SBGW_LOG_PRETTY": "false", "SBGW_CONFIG": "unused",
 	} {

@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/agentcatalog/api/profile"
 	"github.com/cocofhu/grasp/internal/clicatalog"
 )
 
@@ -25,8 +26,8 @@ func TestNormalizeAcpBackend(t *testing.T) {
 		"bogus":            "",
 	}
 	for in, want := range cases {
-		if got := NormalizeAcpBackend(in); got != want {
-			t.Errorf("NormalizeAcpBackend(%q) = %q, want %q", in, got, want)
+		if got := profile.NormalizeAcpBackend(in); got != want {
+			t.Errorf("profile.NormalizeAcpBackend(%q) = %q, want %q", in, got, want)
 		}
 	}
 }
@@ -34,8 +35,8 @@ func TestNormalizeAcpBackend(t *testing.T) {
 func TestDefaultConfigRootForBackend(t *testing.T) {
 	cases := map[clicatalog.Backend]string{clicatalog.BackendCursor: "/root/.cursor", clicatalog.BackendClaudeCode: "/root/.claude", clicatalog.BackendCodeBuddy: "/root/.codebuddy", clicatalog.BackendTrae: "/root/.trae", clicatalog.BackendOpenCode: "/root/.config/opencode", clicatalog.BackendCodex: "/root/.codex", clicatalog.BackendDeepSeekHarness: "/root/.dsh", clicatalog.BackendKimiCode: "/root/.kimi-code", "unknown": "/root/.cursor"}
 	for backend, want := range cases {
-		if got := DefaultConfigRootForBackend(backend); got != want {
-			t.Errorf("DefaultConfigRootForBackend(%q) = %q, want %q", backend, got, want)
+		if got := profile.DefaultConfigRootForBackend(backend); got != want {
+			t.Errorf("profile.DefaultConfigRootForBackend(%q) = %q, want %q", backend, got, want)
 		}
 	}
 }
@@ -81,8 +82,8 @@ func TestSaveGetBackendConfigRoot(t *testing.T) {
 			if got.Layout.ConfigRoot != tc.wantRoot {
 				t.Errorf("ConfigRoot = %q, want %q", got.Layout.ConfigRoot, tc.wantRoot)
 			}
-			if got.Layout.WorkspaceDir != DefaultWorkspaceDir {
-				t.Errorf("WorkspaceDir = %q, want %q", got.Layout.WorkspaceDir, DefaultWorkspaceDir)
+			if got.Layout.WorkspaceDir != profile.DefaultWorkspaceDir {
+				t.Errorf("WorkspaceDir = %q, want %q", got.Layout.WorkspaceDir, profile.DefaultWorkspaceDir)
 			}
 
 			// The backend + derived root are persisted on disk for the runtime reader.

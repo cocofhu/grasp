@@ -1,7 +1,7 @@
 package modelconnection
 
 // modelInput keeps native adapters consistent about declared image support.
-// An explicit input list takes precedence over the legacy vision flag. With
+// An explicit input list takes precedence over a discovered vision flag. With
 // neither declaration, leave the CLI's own capability defaults unchanged.
 func modelInput(model Model) ([]string, *bool) {
 	if len(model.Input) > 0 {

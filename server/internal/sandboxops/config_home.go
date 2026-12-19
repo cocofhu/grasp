@@ -1,8 +1,8 @@
 package sandboxops
 
 import (
+	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/envauth"
-	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/runtime"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 )
@@ -25,7 +25,7 @@ func residentMCP(agentMCP []sandbox.MCPServerSpec, agentEnv map[string]string, c
 // residentConfigHome holds everything that shapes a session resident's config
 // home. A fresh launch and a reconnect rebuild must derive the same tree.
 type residentConfigHome struct {
-	Backend       modelrouting.Backend
+	Backend       clicatalog.Backend
 	WorkDir       string
 	SharedWorkDir string
 	MCP           []sandbox.MCPServerSpec
@@ -41,9 +41,9 @@ func (h residentConfigHome) spec() sandbox.ConfigHomeSpec {
 		BaseWorkDirSrc:  h.SharedWorkDir,
 		WorkDirSrc:      h.WorkDir,
 		MCP:             h.MCP,
-		OpenCode:        backend == modelrouting.BackendOpenCode,
-		Codex:           backend == modelrouting.BackendCodex,
-		DeepSeekHarness: backend == modelrouting.BackendDeepSeekHarness,
+		OpenCode:        backend == clicatalog.BackendOpenCode,
+		Codex:           backend == clicatalog.BackendCodex,
+		DeepSeekHarness: backend == clicatalog.BackendDeepSeekHarness,
 		Settings:        h.Settings,
 	}
 }

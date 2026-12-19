@@ -114,15 +114,16 @@ function applyTool(u: any, turn: AcpReply, label: ToolLabeler, fallback: string)
   turn.paragraph = true
 }
 
-/** Folds one acp-bridge frame ({op:"event",data:{...}}, its data, or an error frame) into a reply. */
+/** Live and saved bridge events share one envelope. */
 export function applyAcp(envelope: any, turn: AcpReply, label: ToolLabeler, toolFallback: string) {
-  const failure = acpFailureText(envelope)
+  if (envelope?.op !== 'event') return
+  const ev = envelope.data
+  const failure = acpFailureText(ev)
   if (failure !== null) {
     turn.status = 'failed'
     turn.error = appendAcpError(turn.error, failure)
     return
   }
-  const ev = envelope?.data ?? envelope
   if (ev?.type === 'context_command') {
     turn.contextCommand = contextSlashCommand(String(ev.command ?? ''))
     return

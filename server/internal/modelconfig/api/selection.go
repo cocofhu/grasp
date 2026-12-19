@@ -6,7 +6,9 @@ import (
 	"strings"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/modelrouting"
+	"github.com/cocofhu/grasp/internal/clicatalog"
+	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
+	"github.com/cocofhu/grasp/internal/modelconfig/api/toolpolicy"
 )
 
 // Selection validates a model choice using the workspace catalog, without
@@ -17,29 +19,29 @@ type Selection struct {
 }
 
 // Accept verifies group, model and effort before a turn enters the queue.
-func (v Selection) Accept(binding *modelrouting.Binding, configurationID, modelID, effort string) (storedConfig, storedModel, storedEffort string, backend modelrouting.Backend, err error) {
+func (v Selection) Accept(binding *modelrouting.AgentBinding, configurationID, modelID, effort string) (storedConfig, storedModel, storedEffort string, backend clicatalog.Backend, err error) {
 	if err := modelrouting.ValidateConfigurationReference(binding); err != nil {
-		return "", "", "", modelrouting.BackendUnset, apperr.Wrap(err, http.StatusBadRequest, apperr.AgentModelConfigurationInvalid, err.Error(), nil)
+		return "", "", "", clicatalog.BackendUnset, apperr.Wrap(err, http.StatusBadRequest, apperr.AgentModelConfigurationInvalid, err.Error(), nil)
 	}
 	id := strings.TrimSpace(configurationID)
 	if id == "" {
 		id = binding.ConfigurationID
 	}
 	if !modelrouting.HasConfiguration(binding, id) {
-		return "", "", "", modelrouting.BackendUnset, apperr.New(http.StatusBadRequest, apperr.ConfigurationNotBound, "model group is not bound to the agent", nil)
+		return "", "", "", clicatalog.BackendUnset, apperr.New(http.StatusBadRequest, apperr.ConfigurationNotBound, "model group is not bound to the agent", nil)
 	}
 	configuration, err := v.Configuration(id)
 	if err != nil || configuration.State != modelrouting.RoutingActive {
-		return "", "", "", modelrouting.BackendUnset, apperr.NewConfigurationUnavailable()
+		return "", "", "", clicatalog.BackendUnset, apperr.NewConfigurationUnavailable()
 	}
 	modelID = strings.TrimSpace(modelID)
 	if modelID != "" && !modelrouting.AcceptsConfiguredModel(configuration.Binding, modelID) {
-		return "", "", "", modelrouting.BackendUnset, apperr.NewModelNotInConfiguration()
+		return "", "", "", clicatalog.BackendUnset, apperr.NewModelNotInConfiguration()
 	}
 	if modelID != "" && configuration.Binding.Kind == modelrouting.BindingConnection {
 		connection, connErr := v.Connection(configuration.Binding.ConnectionID)
 		if connErr != nil || connection.State != modelrouting.RoutingActive || !modelrouting.ModelInCatalog(connection, modelID) {
-			return "", "", "", modelrouting.BackendUnset, apperr.NewModelUnavailable()
+			return "", "", "", clicatalog.BackendUnset, apperr.NewModelUnavailable()
 		}
 	}
 	if modelID == strings.TrimSpace(configuration.Binding.ModelID) {
@@ -47,7 +49,7 @@ func (v Selection) Accept(binding *modelrouting.Binding, configurationID, modelI
 	}
 	effort = strings.TrimSpace(effort)
 	if err := v.acceptEffort(configuration, modelID, effort); err != nil {
-		return "", "", "", modelrouting.BackendUnset, err
+		return "", "", "", clicatalog.BackendUnset, err
 	}
 	return configuration.ID, modelID, effort, configuration.Backend, nil
 }
@@ -68,7 +70,7 @@ func (v Selection) acceptEffort(configuration modelrouting.Configuration, modelI
 		}
 		connection = &loaded
 	}
-	for _, choice := range modelrouting.ReasoningEfforts(string(configuration.Backend), id, connection) {
+	for _, choice := range toolpolicy.ReasoningEfforts(string(configuration.Backend), id, connection) {
 		if choice == effort {
 			return nil
 		}
@@ -109,7 +111,7 @@ func (v Selection) ConfiguredServiceTiers(configurationID, modelID string) []str
 	default:
 		return []string{}
 	}
-	if tiers := modelrouting.ServiceTiers(string(configuration.Backend), modelID, connection); tiers != nil {
+	if tiers := toolpolicy.ServiceTiers(string(configuration.Backend), modelID, connection); tiers != nil {
 		return tiers
 	}
 	return []string{}

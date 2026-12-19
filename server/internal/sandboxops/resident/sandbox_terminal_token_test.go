@@ -2,6 +2,7 @@ package resident
 
 import (
 	"context"
+	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
 	"strings"
 	"sync"
 	"testing"
@@ -16,7 +17,7 @@ func TestOpenTerminalPassesSandboxToken(t *testing.T) {
 	s := newSandboxService(t, db, ds)
 	ctx := context.Background()
 	const token = "terminal-sandbox-token"
-	row := &models.Sandbox{ProjectOwner: "alice", ProjectID: new("terminal"), Name: "grasp-sb-term-tok", Status: "running", Token: token}
+	row := &models.Sandbox{ProjectOwner: "alice", ProjectID: new("terminal"), Name: sandboxtest.LocalID("grasp-sb-term-tok"), Status: "running", Token: token}
 	if err := db.Create(row).Error; err != nil {
 		t.Fatal(err)
 	}

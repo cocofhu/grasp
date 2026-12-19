@@ -24,7 +24,7 @@ import ClarifyQuestionDeck from '@/components/conversation/ClarifyQuestionDeck.v
 import ClarifyFormCard from '@/components/conversation/ClarifyFormCard.vue'
 import ClarifyDemoWindow from '@/components/conversation/ClarifyDemoWindow.vue'
 import type { soloEmbedClient } from '@/lib/solo/soloEmbedClient'
-import { appendPreviewPick, readPreviewMessage, type AppPreviewPickPayload } from '@/lib/shared/previewPickUrl'
+import { appendPreviewPick, type AppPreviewPickPayload } from '@/lib/shared/previewPickUrl'
 import ReviewShell from '@/components/conversation/ReviewShell.vue'
 import { useChatTailScroll } from '@/lib/chat/chatScroll'
 import { resolveComposerWidgets, type ConversationToolbarContext } from '@/lib/chat/conversationToolbarRegistry'
@@ -77,7 +77,7 @@ const modelCatalog = useSessionModelCatalog(computed(() => historyOnly.value ? '
 const modelChoices = modelCatalog.choices
 const modelCatalogReady = modelCatalog.ready
 const modelCatalogBlocked = modelCatalog.blocked
-const currentGroup = computed(() => session.value?.currentConfigurationId || session.value?.initialConfigurationId || modelCatalog.defaultConfigurationId?.value || '')
+const currentGroup = computed(() => session.value?.currentConfigurationId || modelCatalog.defaultConfigurationId.value || '')
 const currentSelection = computed(() => {
   const raw = currentModelId.value
   const group = currentGroup.value
@@ -290,9 +290,8 @@ const messageRailItems = computed(() => {
       const text = lastMessageText(reply.steps, reply.text)
       if (text.trim()) preview = text
     }
-    const message = readPreviewMessage(turn.text, turn.annotations)
-    const title = message.text || turn.images?.map((im, ii) => attachmentDisplayName(im, ii)).join(', ')
-      || message.annotations.map(pick => pick.label || pick.selector).join(', ')
+    const title = turn.text || turn.images?.map((im, ii) => attachmentDisplayName(im, ii)).join(', ')
+      || (turn.annotations || []).map(pick => pick.label || pick.selector).join(', ')
     return [{ id: turn.id, title, preview }]
   })
 })
@@ -412,7 +411,7 @@ function submitAskForms() {
 
 // --- queue ------------------------------------------------------------------
 const queueRows = computed<PendingQueueRow[]>(() =>
-  displayQueued.value.map((q) => ({ id: q.id, ...readPreviewMessage(q.text, q.annotations), images: q.images, locked: !!q.local, steer: q.steer })),
+  displayQueued.value.map((q) => ({ id: q.id, text: q.text, annotations: q.annotations || [], images: q.images, locked: !!q.local, steer: q.steer })),
 )
 
 function cancelQueued(index: number) {
@@ -441,10 +440,9 @@ async function editQueued(index: number) {
     const item = await chat.takeQueued(target.id)
     if (!item) return
     // The item is already off the server queue, so keep anything typed during removal too.
-    const itemMessage = readPreviewMessage(item.text, item.annotations)
     const draft = input.value.trim()
-    const text = [itemMessage.text, draft].filter(Boolean).join('\n')
-    picks.value = [...itemMessage.annotations, ...picks.value].slice(0, 8)
+    const text = [item.text, draft].filter(Boolean).join('\n')
+    picks.value = [...(item.annotations || []), ...picks.value].slice(0, 8)
     mention.load(text, [...(item.references || []), ...mention.refs.value])
     attach.attachments.value = [...item.images, ...attach.attachments.value]
     void nextTick(() => textareaComponent.value?.resize())

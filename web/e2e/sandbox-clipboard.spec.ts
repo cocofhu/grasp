@@ -21,7 +21,7 @@ async function mockClipboard(page: Page, firstCheck?: 'timeout' | 'remote-once')
         if (override === 'timeout') return
         const before = watched.get(msg.id)
         const source = override ?? (before !== undefined && before !== remoteRevision ? 'remote' : 'local')
-        socket.send(JSON.stringify({ type: 'clipboard-check-result', id: msg.id, source, changed: source !== 'local' }))
+        socket.send(JSON.stringify({ type: 'clipboard-check-result', id: msg.id, source }))
       }
       if (msg.type !== 'clipboard') return
       clipboardMessages.push(msg)

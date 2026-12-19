@@ -31,7 +31,7 @@ func archiveArgs(workspace string) []string {
 // returns the command's error at the end of a failed stream, so a store only
 // commits a complete archive.
 func (s *Sandbox) ArchiveWorkspace(ctx context.Context) (io.ReadCloser, error) {
-	workspace := s.workspaceDir()
+	workspace := s.WorkspaceDir
 	if strings.TrimSpace(workspace) == "" {
 		return nil, errors.New("sandbox workspace is unavailable")
 	}
@@ -84,7 +84,7 @@ var restoreWorkspaceScript string
 // RestoreWorkspace stages an archive and publishes it only after extraction
 // succeeds. A repeated recovery after an uncertain commit preserves new edits.
 func (s *Sandbox) RestoreWorkspace(ctx context.Context, pointID string, archive io.Reader) error {
-	workspace := s.workspaceDir()
+	workspace := s.WorkspaceDir
 	if strings.TrimSpace(workspace) == "" {
 		return errors.New("sandbox workspace is unavailable")
 	}

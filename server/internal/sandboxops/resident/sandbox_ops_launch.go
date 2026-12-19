@@ -2,7 +2,6 @@ package resident
 
 import (
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
-
 	"github.com/cocofhu/grasp/internal/clicatalog"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/sandboxops"
@@ -19,18 +18,11 @@ func (a sandboxLaunchAdapter) planner() sandboxops.Launcher {
 		SelectedCredential: s.selectedCredential,
 		ModelBinding:       s.modelBinding,
 		WorkDir:            s.skills.WorkDir,
-		SharedWorkDir:      a.sharedWorkDir,
+		SharedWorkDir:      s.skills.SharedWorkDir,
 		InstallCodex: func(backend clicatalog.Backend, home, body string, env map[string]string) (string, string, error) {
 			return s.chatLogins.Install(backend, home, body, env)
 		},
 	}
-}
-
-func (a sandboxLaunchAdapter) sharedWorkDir() string {
-	if a.service.shared == nil {
-		return ""
-	}
-	return a.service.shared.WorkDir()
 }
 
 func launchMCPInput(in []agentapi.MCPServer) []sandbox.MCPServerSpec {

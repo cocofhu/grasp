@@ -9,12 +9,11 @@ import (
 
 // AcpEvent is one streamed agent event (mirrors the frontend AcpEvent).
 type AcpEvent struct {
-	T        int            `json:"t"`
-	Kind     AcpEventKind   `json:"kind"` // message|thought|plan|tool_call|commands|segment|prompt|turn_end|timeline|liveness
-	Title    string         `json:"title,omitempty"`
-	Text     string         `json:"text,omitempty"`
-	Status   ToolCallStatus `json:"status,omitempty"`
-	Artifact *ArtifactMeta  `json:"artifact,omitempty"`
+	T      int            `json:"t"`
+	Kind   AcpEventKind   `json:"kind"` // message|thought|plan|tool_call|commands|segment|prompt|turn_end|timeline|liveness
+	Title  string         `json:"title,omitempty"`
+	Text   string         `json:"text,omitempty"`
+	Status ToolCallStatus `json:"status,omitempty"`
 	// At is the RFC3339 wall time; set on prompt (turn start) and turn_end.
 	At string `json:"at,omitempty"`
 	// Usage is the turn's token accounting; set on turn_end only.
@@ -88,10 +87,4 @@ func SteerTexts(parts []AcpPart) []string {
 		}
 	}
 	return out
-}
-
-// ArtifactMeta marks an event as a grasp-tool write.
-type ArtifactMeta struct {
-	Name string           `json:"name"`
-	Kind ArtifactMetaKind `json:"kind"`
 }

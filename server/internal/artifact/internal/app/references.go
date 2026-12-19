@@ -10,7 +10,7 @@ import (
 const artifactReferencePageSize = 20
 
 func (s *ArtifactService) SearchArtifactReferences(ctx context.Context, userID, query string, page int) (api.ReferencePage, error) {
-	base := s.allQuery(ArtifactFilter{UserID: userID, Q: query}).WithContext(ctx)
+	base := s.allQuery(ctx, ArtifactFilter{UserID: userID, Q: query}).WithContext(ctx)
 	var count int64
 	if err := base.Count(&count).Error; err != nil {
 		return api.ReferencePage{}, err
@@ -37,7 +37,7 @@ func (s *ArtifactService) SearchArtifactReferences(ctx context.Context, userID, 
 
 func (s *ArtifactService) ArtifactReferenceRecord(ctx context.Context, userID, id string) (api.Artifact, error) {
 	var row models.Artifact
-	err := s.allQuery(ArtifactFilter{UserID: userID}).WithContext(ctx).Select("artifacts.id, artifacts.name,artifacts.revision").Where("artifacts.id = ?", id).Take(&row).Error
+	err := s.allQuery(ctx, ArtifactFilter{UserID: userID}).WithContext(ctx).Select("artifacts.id, artifacts.name,artifacts.revision").Where("artifacts.id = ?", id).Take(&row).Error
 	return ToArtifact(row), err
 }
 

@@ -1,23 +1,21 @@
 {
   "embed_csrf": {
     "code": "csrf",
-    "error": "csrf",
     "message": "request failed the security check"
   },
   "embed_ticket_invalid": {
     "code": "embed_ticket_invalid",
-    "error": "invalid_ticket",
     "message": "The preview ticket is invalid or has expired. Reopen the preview"
   },
   "solo_embed_session": {
-    "expiresAt": "<persisted-expiry>",
+    "expiresAt": "\u003cpersisted-expiry\u003e",
     "kind": "solo",
     "sessionId": "contract-solo-session",
-    "token": "<persisted-session-token>"
+    "token": "\u003cpersisted-session-token\u003e"
   },
   "solo_embed_ticket": {
-    "expiresAt": "<persisted-expiry>",
+    "expiresAt": "\u003cpersisted-expiry\u003e",
     "sessionId": "contract-solo-session",
-    "ticket": "<persisted-ticket>"
+    "ticket": "\u003cpersisted-ticket\u003e"
   }
 }

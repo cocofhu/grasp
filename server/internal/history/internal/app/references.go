@@ -11,7 +11,7 @@ func (s *ConversationHistoryService) references() refapi.Module {
 	if s.referenceSources != nil {
 		return s.referenceSources
 	}
-	return refapi.Bind(nil, refapi.Bindings{})
+	return refapi.Bind(nil)
 }
 
 // UseReferences sets the reference service shared with Solo.

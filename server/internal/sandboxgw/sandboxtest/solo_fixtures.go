@@ -6,12 +6,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/runtime"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 
-	"github.com/cocofhu/grasp/internal/modelrouting"
+	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
 )
 
 func WaitFor(t *testing.T, what string, cond func() bool) {
@@ -28,31 +29,31 @@ func WaitFor(t *testing.T, what string, cond func() bool) {
 
 func AssertSoloEnglishClient(t *testing.T, client *sandbox.ACPClient) {
 	t.Helper()
-	res, _ := client.ReplayTurn([]json.RawMessage{json.RawMessage(`{"type":"prompt_done","stopReason":"stuck"}`)})
+	res, _ := client.ReplayTurn([]json.RawMessage{json.RawMessage(`{"op":"event","data":{"type":"prompt_done","stopReason":"stuck"}}`)})
 	if want := prompts.Text(lang.EN, prompts.TurnAgentIdle, nil); res.ErrorText != want {
 		t.Fatalf("Solo turn error = %q, want %q", res.ErrorText, want)
 	}
 }
 
-func FixtureModelBinding() *modelrouting.Binding {
-	return &modelrouting.Binding{Kind: modelrouting.BindingConfiguration, ConfigurationID: "sandbox-fixture"}
+func FixtureModelBinding() *modelrouting.AgentBinding {
+	return &modelrouting.AgentBinding{Kind: modelrouting.BindingConfiguration, ConfigurationID: "sandbox-fixture"}
 }
 
-func ResolveFixtureModel(backend string, binding *modelrouting.Binding) (modelrouting.Resolved, error) {
+func ResolveFixtureModel(backend string, binding *modelrouting.AgentBinding) (modelrouting.Resolved, error) {
 	if binding == nil || binding.Kind != modelrouting.BindingConfiguration || binding.ConfigurationID == "" {
 		return modelrouting.Resolved{}, errors.New("model configuration is required")
 	}
 	resolved := modelrouting.Resolved{
-		Backend: modelrouting.Backend(backend), CredentialID: "fixture-key", Secret: "test-key",
+		Backend: clicatalog.Backend(backend), CredentialID: "fixture-key", Secret: "test-key",
 		Binding: modelrouting.Binding{Kind: modelrouting.BindingPlatform, ModelID: "fixture-model"},
 	}
 	var protocol string
 	switch resolved.Backend {
-	case modelrouting.BackendOpenCode:
+	case clicatalog.BackendOpenCode:
 		protocol = modelrouting.ProtocolChat
-	case modelrouting.BackendCodex:
+	case clicatalog.BackendCodex:
 		protocol = modelrouting.ProtocolResponses
-	case modelrouting.BackendDeepSeekHarness:
+	case clicatalog.BackendDeepSeekHarness:
 		protocol = modelrouting.ProtocolAnthropic
 	default:
 		return resolved, nil

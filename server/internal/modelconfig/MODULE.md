@@ -6,7 +6,7 @@ Agents and models.
 
 ## Responsibilities
 
-Modelconfig manages workspace model connections, model configurations, binding resolution, and upstream discovery. `modelrouting` holds shared data types for bindings, protocol validation, capabilities, and the catalog.
+Modelconfig manages workspace model connections, model configurations, binding resolution, and upstream discovery.
 
 [`httpapi`](httpapi/routes.go) serves connection and configuration metadata, connection model discovery, and tool capabilities within the workspace session group. It uses the modelconfig API contracts for request and response data and shares the API error writers with the workspace routes.
 
@@ -17,12 +17,13 @@ Modelconfig manages workspace model connections, model configurations, binding r
 - `ModelConnection`
 <!-- END GENERATED: owned tables -->
 
-- `internal/store` owns `model_connections` and `model_configurations`. `schema` registers both tables in their original positions after credentials. The migration preserves query order, write order, and database error mapping.
+- `internal/store` owns `model_connections` and `model_configurations`. `schema` registers both tables in their original positions after credentials. Only the store records carry GORM tags. The application converts them to public values at the store boundary.
 
 ## Public API
 
 - `api` provides connection and configuration contracts and independently injectable binding and configuration readers. HTTP handlers and session services use those readers.
-- `clicatalog.Backend` is the named enum shared by the CLI catalog, credentials and session execution records. Modelconfig routing DTOs use the same enum.
+- `api/modelrouting` owns model bindings, connection and configuration values, and the rules for selecting model groups and auxiliary models. It uses the platform enums `clicatalog.Backend` and `envauth.CredentialSecretKind`.
+- `api/toolpolicy` checks bindings against coding tool capabilities and reports supported reasoning and service tiers. Its generated capability table comes from `go run ./cmd/gen-codingtools`. The web model picker and Go policy share `api/toolpolicy/provider_efforts.json`.
 
 ## Allowed dependencies
 
@@ -41,4 +42,4 @@ The store uses the database handle supplied by the composition root. Connection 
 
 ## Tests
 
-Run `go test ./internal/modelconfig/... ./internal/modelrouting/...` from `server/`.
+Run `go test ./internal/modelconfig/... ./cmd/gen-codingtools` and `go run ./cmd/gen-codingtools -check` from `server/`.

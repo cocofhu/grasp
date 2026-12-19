@@ -5,10 +5,9 @@ import (
 	"maps"
 	"net/http"
 
-	"github.com/cocofhu/grasp/internal/agentcatalog"
-
+	"github.com/cocofhu/grasp/internal/agentcatalog/api/profile"
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/artifact"
+	artifactapi "github.com/cocofhu/grasp/internal/artifact/api"
 	"github.com/cocofhu/grasp/internal/chatsession"
 	credentialapi "github.com/cocofhu/grasp/internal/credential/api"
 	"github.com/cocofhu/grasp/internal/lang"
@@ -19,6 +18,7 @@ import (
 	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/reporting"
 	workspaceapi "github.com/cocofhu/grasp/internal/workspace/api"
+
 	"github.com/gin-gonic/gin"
 )
 
@@ -41,14 +41,14 @@ var serviceErrorCodes = []struct {
 	{chatsession.ErrDuplicateItemID, apperr.QueueOrderDuplicate},
 	{chatsession.ErrNotFound, apperr.TurnNotFound},
 	{chatsession.ErrItemActive, apperr.QueueItemActive},
-	{artifact.ErrNotFound, apperr.ArtifactRecordNotFound},
-	{agentcatalog.ErrInvalidAgentName, apperr.AgentNameInvalid},
-	{agentcatalog.ErrInvalidAcpBackend, apperr.AgentBackendInvalid},
-	{agentcatalog.ErrInvalidAgent, apperr.AgentInvalid},
+	{artifactapi.ErrNotFound, apperr.ArtifactRecordNotFound},
+	{profile.ErrInvalidAgentName, apperr.AgentNameInvalid},
+	{profile.ErrInvalidAcpBackend, apperr.AgentBackendInvalid},
+	{profile.ErrInvalidAgent, apperr.AgentInvalid},
 	{onboardingapi.ErrTeamValidation, apperr.TeamSetupInvalid},
 	{onboardingapi.ErrTeamAgentConflict, apperr.AgentNameTaken},
 	{onboardingapi.ErrTeamSessionNotFound, apperr.TeamSetupNotFound},
-	{agentcatalog.ErrWorkspaceImportMode, apperr.ImportModeInvalid},
+	{profile.ErrWorkspaceImportMode, apperr.ImportModeInvalid},
 	{workspaceapi.ErrWorkspaceMissing, apperr.WorkspaceMissing},
 	{models.ErrGitCredentialHost, apperr.CredentialHostInvalid},
 	{credentialapi.ErrCredentialPurpose, apperr.CredentialPurposeInvalid},
@@ -177,28 +177,13 @@ func errorFrame(readerLanguage lang.Tag, err error) map[string]any {
 	return frame
 }
 
-// writePublicError keeps the error field expected by embedded clients.
-func writePublicError(c *gin.Context, err *apperr.Error, extra gin.H) {
-	writeLegacyError(c, err, string(err.Code), extra)
-}
-
-// writeLegacyError preserves the original error field for clients of an endpoint
-// whose old code was split or whose error string was part of its protocol.
-func writeLegacyError(c *gin.Context, err *apperr.Error, legacy string, extra gin.H) {
-	if extra == nil {
-		extra = gin.H{}
-	}
-	extra["error"] = legacy
-	writeCodedError(c, err, extra)
-}
-
 // writeCodedError writes err as writeError does, with extra fields beside it.
 func writeCodedError(c *gin.Context, err *apperr.Error, extra gin.H) {
 	if err.Status >= http.StatusInternalServerError && err.Unwrap() != nil {
 		_ = c.Error(diagnosticError(err))
 	}
 	r := err.Response(requestLanguage(c))
-	body := gin.H{"code": r.Code, "message": r.Message, "error": r.Error}
+	body := gin.H{"code": r.Code, "message": r.Message}
 	if len(r.Params) > 0 {
 		body["params"] = r.Params
 	}

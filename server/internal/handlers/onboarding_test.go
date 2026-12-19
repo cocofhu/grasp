@@ -9,16 +9,15 @@ import (
 	"strings"
 	"testing"
 
+	modelcatalog "github.com/cocofhu/grasp/internal/modelconfig/api/catalog"
+
 	credentialapi "github.com/cocofhu/grasp/internal/credential/api"
-
-	"github.com/cocofhu/grasp/internal/agentcatalog"
-	"github.com/cocofhu/grasp/internal/lang"
-
 	"github.com/cocofhu/grasp/internal/crypto"
-	"github.com/cocofhu/grasp/internal/modelconfig"
+	"github.com/cocofhu/grasp/internal/lang"
+	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
 	"github.com/cocofhu/grasp/internal/modelconfig/modelconfigtest"
-	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/onboarding"
+
 	onboardingapi "github.com/cocofhu/grasp/internal/onboarding/api"
 )
 
@@ -66,7 +65,7 @@ func TestBootstrapOnboardingAPI(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &otherRes); err != nil {
 		t.Fatal(err)
 	}
-	if len(otherRes.AgentIDs) != len(agentcatalog.CanonicalOnboardingNames(lang.ZH)) {
+	if len(otherRes.AgentIDs) != len(hn.agents.Builtins().CanonicalOnboardingNames(lang.ZH)) {
 		t.Fatalf("non-default agents: %+v", otherRes)
 	}
 	for _, id := range otherRes.AgentIDs {
@@ -85,7 +84,7 @@ func TestBootstrapOnboardingAPI(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &res); err != nil {
 		t.Fatal(err)
 	}
-	if len(res.AgentIDs) != len(agentcatalog.CanonicalOnboardingNames(lang.ZH)) || res.SoloAgentID != onboarding.OnboardingSoloAgentName {
+	if len(res.AgentIDs) != len(hn.agents.Builtins().CanonicalOnboardingNames(lang.ZH)) || res.SoloAgentID != onboarding.OnboardingSoloAgentName {
 		t.Fatalf("bad result: %+v", res)
 	}
 
@@ -122,8 +121,8 @@ func seedOnboardingModel(t *testing.T, hn *harness) {
 	if err := hn.db.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}
-	hn.agents.SetModelBindingResolver(func(backend string, binding *modelrouting.Binding) error {
-		_, err := modelconfig.NewConnections(hn.db).Resolve(backend, *binding)
+	hn.agents.SetModelBindingResolver(func(backend string, binding *modelrouting.AgentBinding) error {
+		_, err := modelcatalog.NewConnections(hn.db).ResolveConfiguration(backend, *binding)
 		return err
 	})
 }

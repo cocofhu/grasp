@@ -6,9 +6,10 @@ import (
 	"reflect"
 	"strings"
 
+	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/modelconfig/api"
+	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
 	"github.com/cocofhu/grasp/internal/modelconfig/internal/store"
-	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
@@ -69,10 +70,10 @@ func (s *ModelConfigurationService) Update(id string, configuration modelrouting
 	if err != nil {
 		return modelrouting.Configuration{}, err
 	}
-	if configuration.Backend == modelrouting.BackendUnset {
+	if configuration.Backend == clicatalog.BackendUnset {
 		configuration.Backend = current.Backend
 	}
-	if modelrouting.Backend(strings.TrimSpace(string(configuration.Backend))) != current.Backend {
+	if clicatalog.Backend(strings.TrimSpace(string(configuration.Backend))) != current.Backend {
 		return modelrouting.Configuration{}, fmt.Errorf("%w: coding tool cannot change after creation", api.ErrModelConfigurationInvalid)
 	}
 	if configuration.State == modelrouting.RoutingStateUnset {
@@ -81,7 +82,7 @@ func (s *ModelConfigurationService) Update(id string, configuration modelrouting
 	configuration.ID, configuration.CreatedAt = current.ID, current.CreatedAt
 	configuration.Revision, configuration.UpdatedAt = current.Revision+1, s.rows.Now()
 	configuration.Name = strings.TrimSpace(configuration.Name)
-	configuration.Backend = modelrouting.Backend(strings.TrimSpace(string(configuration.Backend)))
+	configuration.Backend = clicatalog.Backend(strings.TrimSpace(string(configuration.Backend)))
 	// Turning off an unchanged configuration must remain possible after its
 	// referenced key/connection has been removed or revoked. Creation, enabling
 	// and route edits still require a currently usable concrete binding.
@@ -111,8 +112,8 @@ func (s *ModelConfigurationService) Delete(id string) error {
 
 func (s *ModelConfigurationService) validate(configuration *modelrouting.Configuration) error {
 	configuration.Name = strings.TrimSpace(configuration.Name)
-	configuration.Backend = modelrouting.Backend(strings.TrimSpace(string(configuration.Backend)))
-	if configuration.Name == "" || configuration.Backend == modelrouting.BackendUnset {
+	configuration.Backend = clicatalog.Backend(strings.TrimSpace(string(configuration.Backend)))
+	if configuration.Name == "" || configuration.Backend == clicatalog.BackendUnset {
 		return fmt.Errorf("%w: name and backend are required", api.ErrModelConfigurationInvalid)
 	}
 	if configuration.State == modelrouting.RoutingStateUnset {
@@ -123,9 +124,6 @@ func (s *ModelConfigurationService) validate(configuration *modelrouting.Configu
 	}
 	if configuration.Binding.Kind != modelrouting.BindingPlatform && configuration.Binding.Kind != modelrouting.BindingConnection {
 		return fmt.Errorf("%w: a concrete platform or connection binding is required", api.ErrModelConfigurationInvalid)
-	}
-	if configuration.Binding.ConfigurationID != "" || len(configuration.Binding.ConfigurationIDs) != 0 || configuration.Binding.AllConfigurations {
-		return fmt.Errorf("%w: concrete model groups cannot reference other configurations", api.ErrModelConfigurationInvalid)
 	}
 	if err := modelrouting.NormalizeAuxiliaryModels(&configuration.Binding); err != nil {
 		return fmt.Errorf("%w: %w", api.ErrModelConfigurationInvalid, err)

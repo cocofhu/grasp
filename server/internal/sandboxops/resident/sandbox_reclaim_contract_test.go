@@ -2,6 +2,7 @@ package resident
 
 import (
 	"context"
+	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/models"
@@ -12,7 +13,7 @@ func TestSandboxReclaimKeepsOriginalGuestWhenReleasePointIsMissing(t *testing.T)
 	ds := &dockerState{}
 	s := newSandboxService(t, db, ds)
 	row := &models.Sandbox{
-		Name:   "grasp-sb-release-missing",
+		Name:   sandboxtest.LocalID("grasp-sb-release-missing"),
 		Status: models.SandboxStatusSaving, RecoveryKind: models.SandboxRecoveryKindFiles,
 		RecoveryPhase: models.SandboxRecoveryPhaseReleasing,
 	}

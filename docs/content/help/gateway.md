@@ -12,8 +12,9 @@ keywords: [Gateway, 网关, preview, 预览, direct, subdomain, private_endpoint
 ![动画：direct 模式下 Grasp 直连沙箱端点；gateway 模式下所有数据经网关的 v2 认证通道。](/assets/help/video/transport-zh.mp4)
 
 1. 按 [Docker](/help/deploy-docker/)、[Kubernetes](/help/deploy-kubernetes/) 或 [E2B](/help/deploy-e2b/) 部署教程部署并配置沙箱网关；容器镜像、模板与资源配额均由网关侧统一管理。
-2. 在 Grasp 中配置 `sandbox.gateway_url` 及与网关一致的 API Key，随后请求网关 `/healthz` 确认服务就绪。
-3. 配置传输模式 `sandbox.gateway_transport`：默认 `direct` 要求调用方能直连沙箱端点；`gateway` 将全部数据流量经由鉴权网关转发，适用于沙箱端点仅对服务端内网可达的部署。配置多个命名网关连接时，新沙箱默认使用 `sandbox.default_gateway` 指定的连接，已有沙箱继续沿用创建时的连接。
+2. 在 Grasp 的 `sandbox.gateways` 列表中为每个网关填写唯一的 `id` 和 `url`。用 `api_key_env` 指定保存网关密钥的环境变量。请求网关的 `/healthz` 确认服务就绪。
+3. 为每个连接选择 `transport`。列表项默认使用 `gateway`，通过需要密钥的网关通道转发数据。Grasp 可直连沙箱端点时可选 `direct`。省略整个列表时，Grasp 使用本机 `local` 连接，以 `direct` 模式访问 `http://127.0.0.1:8899`。
+4. 只有一个连接时 Grasp 自动选用。多个连接时须将 `sandbox.default_gateway` 设为新沙箱使用的连接 ID。已有沙箱继续使用创建时的连接。
 
 完整连接参数、资源配额与后端字段见[部署参数参考](https://github.com/cocofhu/grasp/blob/main/CONFIGURATION.md)与[网关契约](https://github.com/cocofhu/grasp/blob/main/GATEWAY.md)。
 

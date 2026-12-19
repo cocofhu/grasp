@@ -21,7 +21,7 @@ describe('req error mapping', () => {
     i18n.global.setLocaleMessage(locale, await loadLocaleMessages(locale))
     i18n.global.locale.value = locale
     const params = { dir: 'src', repos: ['api', 'web'] }
-    respond(400, { code: 'repo_dir_conflict', message: 'fallback', error: 'fallback', params })
+    respond(400, { code: 'repo_dir_conflict', message: 'fallback', params })
     await expect(req('/x')).rejects.toMatchObject({ status: 400, code: 'repo_dir_conflict', message, params })
   })
 
@@ -46,30 +46,39 @@ describe('req error mapping', () => {
     await expect(req('/x')).rejects.toMatchObject({ code: 'setting_above_max', message })
   })
 
-  it('keeps the legacy copy when another endpoint uses the same code', async () => {
-    i18n.global.setLocaleMessage('en', await loadLocaleMessages('en'))
-    i18n.global.locale.value = 'en'
-    respond(409, { code: 'session_busy', error: 'The artifact is being edited.' })
-    await expect(req('/x')).rejects.toMatchObject({ code: 'session_busy', message: 'The artifact is being edited.' })
+  it('ignores non-contract error, status and alias fields', async () => {
+    respond(503, { error: 'server_halting', status: 'shutting_down', alias: 'unexpected' })
+    const failure = await req('/x').catch(error => error)
+    expect(failure).toMatchObject({ status: 503, message: '503 /x', code: undefined })
+    expect(failure).not.toHaveProperty('alias')
+  })
+
+  it('keeps typed conflict details and ignores malformed metadata', async () => {
+    const conflict = { code: 'conflict', message: 'Reload before saving', current: { id: 'c' }, revision: 4, field: 'name' }
+    respond(409, conflict)
+    await expect(req('/x')).rejects.toMatchObject(conflict)
+    respond(409, { ...conflict, current: [], revision: '4', field: false, params: [] })
+    const failure = await req('/x').catch(error => error)
+    for (const key of ['current', 'revision', 'field', 'params']) expect(failure).not.toHaveProperty(key)
   })
 
   it('keeps the server message for a code outside the manifest', async () => {
     i18n.global.setLocaleMessage('en', await loadLocaleMessages('en'))
     i18n.global.locale.value = 'en'
-    respond(400, { code: 'unmigrated_code', message: '仓库凭据不可用：expired', error: '仓库凭据不可用：expired' })
-    await expect(req('/x')).rejects.toMatchObject({ code: 'unmigrated_code', message: '仓库凭据不可用：expired' })
+    respond(400, { code: 'unknown_code', message: '仓库凭据不可用：expired' })
+    await expect(req('/x')).rejects.toMatchObject({ code: 'unknown_code', message: '仓库凭据不可用：expired' })
   })
 
   it('preserves a shutdown refusal alongside the localized drain message', async () => {
     i18n.global.setLocaleMessage('zh-CN', await loadLocaleMessages('zh-CN'))
-    respond(503, { code: 'server_halting', status: 'shutting_down' })
+    respond(503, { code: 'server_halting', message: 'Server is stopping' })
     await expect(req('/solo/sessions/s1/turns', { method: 'POST' })).rejects.toMatchObject({
       status: 503, code: 'server_halting', message: i18n.global.t('common.shutdown.notAcceptingRequests'),
     })
   })
 
   it('keeps metadata and message for a non-draining 503', async () => {
-    respond(503, { code: 'unknown_code', message: 'service is unavailable', error: 'old message' })
+    respond(503, { code: 'unknown_code', message: 'service is unavailable' })
     await expect(req('/solo/sessions')).rejects.toMatchObject({ status: 503, code: 'unknown_code', message: 'service is unavailable' })
   })
 
@@ -77,31 +86,31 @@ describe('req error mapping', () => {
     i18n.global.setLocaleMessage('en', await loadLocaleMessages('en'))
     i18n.global.locale.value = 'en'
     const diagnostic = 'server secrets key is missing or invalid'
-    respond(412, { code: 'secrets_key_missing', message: diagnostic, error: diagnostic })
+    respond(412, { code: 'secrets_key_missing', message: diagnostic })
     const err = await req('/workspace/credentials', { method: 'POST', body: '{}' }).catch((e) => e)
     expect(err).toMatchObject({ status: 412, code: 'secrets_key_missing' })
     expect(err.message).toBe(i18n.global.t('errors.secrets_key_missing'))
     expect(err.message).not.toBe(diagnostic)
   })
 
-  it.each([{ alias: 'example' }, { params: { alias: 'example' } }])('passes through the credential alias with %j', async (extra) => {
-    respond(409, { code: 'alias_taken', message: 'credential alias is taken', ...extra })
+  it('exposes a credential conflict through its parameters', async () => {
+    respond(409, { code: 'alias_taken', message: 'credential alias is taken', params: { alias: 'example' } })
     await expect(req('/workspace/credentials', { method: 'POST', body: '{}' })).rejects.toMatchObject({
-      status: 409, code: 'alias_taken', alias: 'example',
+      status: 409, code: 'alias_taken', params: { alias: 'example' },
     })
   })
 
-  it('keeps the server message for other errors', async () => {
-    respond(400, { error: 'bad name' })
-    await expect(req('/x', { method: 'POST', body: '{}' })).rejects.toThrow('bad name')
-  })
-
-  it.each(['en', 'zh-CN'] as const)('keeps an uncoded Solo error in %s', async (locale) => {
-    i18n.global.setLocaleMessage(locale, await loadLocaleMessages(locale))
-    i18n.global.locale.value = locale
-    const message = '会话已关闭'
-    respond(500, { error: message })
-    await expect(req('/solo/sessions/s-1')).rejects.toMatchObject({ status: 500, message })
+  it.each([
+    ['/opencode/providers', 'opencode_catalog_unavailable'],
+    ['/opencode/providers/official/models', 'opencode_catalog_unavailable'],
+    ['/acp-backends/opencode/models', 'model_catalog_unavailable'],
+    ['/workspace/model-connections/account/models', 'model_discovery_failed'],
+    ['/sandboxes/1/log', 'sandbox_log_unavailable'],
+  ])('rejects an upstream failure for %s with a localized message', async (path, code) => {
+    i18n.global.setLocaleMessage('en', await loadLocaleMessages('en'))
+    i18n.global.locale.value = 'en'
+    respond(502, { code, message: 'upstream failed' })
+    await expect(req(path)).rejects.toMatchObject({ status: 502, code, message: i18n.global.t(`errors.${code}`) })
   })
 
   it('keeps the session busy error code', async () => {

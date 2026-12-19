@@ -15,6 +15,8 @@ import (
 	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/previewexpose"
+	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
 	shareapi "github.com/cocofhu/grasp/internal/share/api"
 	"github.com/gorilla/websocket"
 )
@@ -34,7 +36,7 @@ func TestSoloEmbedBindsToCurrentOwnedSandbox(t *testing.T) {
 	}
 	const sessionID = "solo-embed-session"
 	project := "embed"
-	sb := models.Sandbox{Name: "solo-embed-sandbox", ProjectOwner: "admin", ProjectID: &project, Status: "running"}
+	sb := models.Sandbox{Name: sandboxtest.LocalID("solo-embed-sandbox"), ProjectOwner: "admin", ProjectID: &project, Status: "running"}
 	if err := hn.db.Create(&sb).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -56,7 +58,7 @@ func TestSoloEmbedBindsToCurrentOwnedSandbox(t *testing.T) {
 		}
 	}
 	if err := preview.ReplacePreview(mcp.PreviewPort{
-		SessionID: sessionID, Port: 8899, SandboxName: sb.Name, Host: strings.TrimRight(embedDirectURL, "/"), Healthy: true,
+		SessionID: sessionID, Port: 8899, ExposeStrategy: previewexpose.StrategyDirect, SandboxName: sb.Name, Host: strings.TrimRight(embedDirectURL, "/"), Healthy: true,
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -148,7 +150,7 @@ func TestSoloEmbedChatDisconnectsWhenSandboxChanges(t *testing.T) {
 
 	project := "original-project"
 	sb := models.Sandbox{
-		Name: "original-sandbox", ProjectOwner: "admin", ProjectID: &project, Status: models.SandboxStatusRunning,
+		Name: sandboxtest.LocalID("original-sandbox"), ProjectOwner: "admin", ProjectID: &project, Status: models.SandboxStatusRunning,
 	}
 	if err := hn.db.Create(&sb).Error; err != nil {
 		t.Fatal(err)
@@ -202,7 +204,7 @@ func TestSoloEmbedChatDisconnectsWhenSandboxChanges(t *testing.T) {
 		t.Fatal(err)
 	}
 	replacement := models.Sandbox{
-		Name: "replacement-sandbox", ProjectOwner: "admin", ProjectID: &project, Status: models.SandboxStatusRunning,
+		Name: sandboxtest.LocalID("replacement-sandbox"), ProjectOwner: "admin", ProjectID: &project, Status: models.SandboxStatusRunning,
 	}
 	if err := hn.db.Create(&replacement).Error; err != nil {
 		t.Fatal(err)

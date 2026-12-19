@@ -167,7 +167,7 @@ func TestGitChangesViaExecHook(t *testing.T) {
 	})
 	defer restore()
 
-	sb, err := m.Attach(context.Background(), "gw-git")
+	sb, err := m.Attach(context.Background(), localID("gw-git"))
 	if err != nil {
 		t.Fatalf("Attach: %v", err)
 	}

@@ -4,17 +4,19 @@ import (
 	"context"
 	"net/http"
 
-	"gorm.io/gorm"
-
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/models"
+	changes "github.com/cocofhu/grasp/internal/workspacechanges/api/capture"
+	"gorm.io/gorm"
+
 	projectapi "github.com/cocofhu/grasp/internal/projects/api"
-	"github.com/cocofhu/grasp/internal/workspacechanges"
+
+	soloapi "github.com/cocofhu/grasp/internal/solo/api"
 )
 
 // requireWritable leaves saved history and individual deletion available
 // while preventing any action from starting a new worker in a removed tree.
-func (s *SoloService) requireWritable(id, user string) (*models.SoloSession, error) {
+func (s *SoloService) requireWritable(id, user string) (*soloapi.Session, error) {
 	row, err := s.Require(id, user)
 	if err == nil && row.WorkspaceDeleted {
 		return nil, soloErr(http.StatusConflict, apperr.WorkspaceUnavailable, "workspace was deleted")
@@ -32,7 +34,7 @@ func (s *SoloService) checkSessionIdle(id string) error {
 	return nil
 }
 
-func (s *SoloService) inactiveWorkspaceSessions(ctx context.Context, user, projectID string, ids []string) ([]models.SoloSession, error) {
+func (s *SoloService) inactiveWorkspaceSessions(ctx context.Context, user, projectID string, ids []string) ([]soloapi.Session, error) {
 	rows, err := s.WorkspaceSessions(ctx, user, projectID, ids)
 	if err != nil {
 		return nil, err
@@ -88,7 +90,7 @@ func (s *SoloService) RetireWorkspaceSessions(ctx context.Context, user, project
 		}
 	}
 	if err := s.RetireWorkspaceRows(ctx, rows, remove, deleteSessionChanges, func(tx *gorm.DB) error {
-		return workspacechanges.RetireSpaces(tx, expired)
+		return changes.RetireSpaces(tx, expired)
 	}); err != nil {
 		return err
 	}

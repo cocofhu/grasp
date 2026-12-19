@@ -149,13 +149,13 @@ func TestPreviewServiceNilManagerPaths(t *testing.T) {
 func TestPreviewServiceWithFakeGateway(t *testing.T) {
 	db := databasetest.TemporarySQLite(t)
 	fg := sandboxtest.New(t)
-	fg.Seed("sb-prev")
+	fg.Seed(sandboxtest.LocalID("sb-prev"))
 	mgr := sandbox.NewManager(fg.Client(), sandbox.ManagerOptions{InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace"})
 	bsvc := browser.New(&previewSbxExec{}, browser.Config{})
-	bsvc.SetReadyProbe(func(context.Context, string) bool { return true })
+	bsvc.SetReadyProbe(func(context.Context, string, string) bool { return true })
 	svc := previewtest.New(db, mgr, preview.Options{ShowDesktopURL: bsvc.ShowURL})
 
-	ip, err := svc.ContainerIP(context.Background(), "sb-prev")
+	ip, err := svc.ContainerIP(context.Background(), sandboxtest.LocalID("sb-prev"))
 	if err != nil {
 		t.Fatalf("ContainerIP: %v", err)
 	}
@@ -168,27 +168,27 @@ func TestPreviewServiceWithFakeGateway(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 	hostPort := srv.Listener.Addr().String()
-	fg.SetEndpoints("sb-prev", map[string]string{
+	fg.SetEndpoints(sandboxtest.LocalID("sb-prev"), map[string]string{
 		"session": "127.0.0.1:34567",
 		"ssh":     "127.0.0.1:2222",
 		"3000":    hostPort,
 	})
-	up, ok := svc.PreviewUpstream(context.Background(), "sb-prev", 3000)
+	up, ok := svc.PreviewUpstream(context.Background(), sandboxtest.LocalID("sb-prev"), 3000)
 	if !ok || up != "http://"+hostPort {
 		t.Fatalf("PreviewUpstream = %q ok=%v", up, ok)
 	}
-	if !svc.ProbeHTTPPort(context.Background(), "sb-prev", 3000) {
+	if !svc.ProbeHTTPPort(context.Background(), sandboxtest.LocalID("sb-prev"), 3000) {
 		t.Fatal("expected healthy probe")
 	}
 	if svc.ProbeHTTPPort(context.Background(), "missing", 3000) {
 		t.Fatal("missing sandbox probe should fail")
 	}
-	if _, err := svc.DetachedListener(context.Background(), "sb-prev", 3000); err != nil {
+	if _, err := svc.DetachedListener(context.Background(), sandboxtest.LocalID("sb-prev"), 3000); err != nil {
 		t.Logf("detached check (may need exec hook): %v", err)
 	}
 
 	project := "f"
-	row := models.Sandbox{Name: "sb-prev", ProjectID: &project, ProjectOwner: "user", Status: "running"}
+	row := models.Sandbox{Name: sandboxtest.LocalID("sb-prev"), ProjectID: &project, ProjectOwner: "user", Status: "running"}
 	if err := db.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -196,12 +196,12 @@ func TestPreviewServiceWithFakeGateway(t *testing.T) {
 		t.Fatal(err)
 	}
 	name, ok := svc.SandboxForSession("session")
-	if !ok || name != "sb-prev" {
+	if !ok || name != sandboxtest.LocalID("sb-prev") {
 		t.Fatalf("SandboxForSession = %q ok=%v", name, ok)
 	}
 
-	svc.ShowPreviewOnDesktop("sb-prev", 0) // no port: no-op
-	svc.ShowPreviewOnDesktop("sb-prev", 3000)
+	svc.ShowPreviewOnDesktop(sandboxtest.LocalID("sb-prev"), 0) // no port: no-op
+	svc.ShowPreviewOnDesktop(sandboxtest.LocalID("sb-prev"), 3000)
 	time.Sleep(50 * time.Millisecond)
 }
 
@@ -209,4 +209,8 @@ type previewSbxExec struct{}
 
 func (previewSbxExec) Exec(context.Context, string, time.Duration, ...string) (string, error) {
 	return "", nil
+}
+
+func (previewSbxExec) EndpointAddr(_ context.Context, _, key string) (string, error) {
+	return map[string]string{"cdp": "127.0.0.1:19222", "novnc": "127.0.0.1:16080"}[key], nil
 }

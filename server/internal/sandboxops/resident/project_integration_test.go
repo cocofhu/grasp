@@ -16,11 +16,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/google/uuid"
 
 	"github.com/cocofhu/grasp/internal/agentcatalog/agentcatalogtest"
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
-	"github.com/cocofhu/grasp/internal/modelrouting"
+	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/projects"
 	projectapi "github.com/cocofhu/grasp/internal/projects/api"
@@ -28,7 +29,6 @@ import (
 	"github.com/cocofhu/grasp/internal/repository"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
-	"github.com/cocofhu/grasp/internal/solo"
 	"github.com/cocofhu/grasp/internal/solobackup"
 )
 
@@ -61,7 +61,7 @@ func (p integrationRepos) Snapshot(choices []repository.RepoChoice) ([]repositor
 // gateway. Git and model responses are hosted locally and carry no user data.
 func TestProjectIntegration(t *testing.T) {
 	if os.Getenv("GRASP_PROJECT_E2E") != "1" || os.Getenv("GRASP_LIVE_GATEWAY") == "" {
-		t.Skip("set GRASP_PROJECT_E2E=1, GRASP_LIVE_GATEWAY, GRASP_SANDBOX_GATEWAY_API_KEY and GRASP_RUNTIME_BUNDLE")
+		t.Skip("set GRASP_PROJECT_E2E=1, GRASP_LIVE_GATEWAY, SANDBOX_GATEWAY_API_KEY and GRASP_RUNTIME_BUNDLE")
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Minute)
 	defer cancel()
@@ -69,7 +69,7 @@ func TestProjectIntegration(t *testing.T) {
 	manager, repos := projectGateway(t)
 	modelURL := projectModel(t)
 	agents := agentcatalogtest.New(t.TempDir())
-	opts := Options{Env: map[string]string{"SKIP_INNER_DOCKER": "1", "OPENCODE_DISABLE_MODELS_FETCH": "true", "OPENCODE_DISABLE_AUTOUPDATE": "true"}, ModelBinding: func(backend string, binding *modelrouting.Binding) (modelrouting.Resolved, error) {
+	opts := Options{Env: map[string]string{"SKIP_INNER_DOCKER": "1", "OPENCODE_DISABLE_MODELS_FETCH": "true", "OPENCODE_DISABLE_AUTOUPDATE": "true"}, ModelBinding: func(backend string, binding *modelrouting.AgentBinding) (modelrouting.Resolved, error) {
 		r, err := sandboxtest.ResolveFixtureModel(backend, binding)
 		if err != nil {
 			return modelrouting.Resolved{}, err
@@ -94,7 +94,7 @@ func TestProjectIntegration(t *testing.T) {
 	}
 	svc, fs := open()
 	id, loc := createNestedWorkspace(t, ctx, svc, fs, manager)
-	chat := func(name string, backend modelrouting.Backend) models.SoloSession {
+	chat := func(name string, backend clicatalog.Backend) models.SoloSession {
 		agent := agentapi.Agent{Name: name, AcpBackend: backend, ModelBinding: sandboxtest.FixtureModelBinding()}
 		if err := agents.Save(agent); err != nil {
 			t.Fatal(err)
@@ -103,18 +103,18 @@ func TestProjectIntegration(t *testing.T) {
 		if err := db.Create(&c).Error; err != nil {
 			t.Fatal(err)
 		}
-		if _, err := svc.BindChat(ctx, solo.BindingFor(&c), agent, ""); err != nil {
+		if _, err := svc.BindChat(ctx, fixtureBinding(&c), agent, ""); err != nil {
 			t.Fatalf("bind %s: %v", name, err)
 		}
 		return c
 	}
-	a, b := chat("writer", modelrouting.BackendCodex), chat("reviewer", modelrouting.BackendOpenCode)
+	a, b := chat("writer", clicatalog.BackendCodex), chat("reviewer", clicatalog.BackendOpenCode)
 	verifySharedCheckout(t, ctx, svc, a, b)
 	svc.disconnectSessions(id)
 	svc, _ = open()
 	var replay strings.Builder
-	agent := agentapi.Agent{Name: b.AgentName, AcpBackend: modelrouting.BackendOpenCode, ModelBinding: sandboxtest.FixtureModelBinding()}
-	_, _, err = svc.ResumeTurn(ctx, solo.BindingFor(&b), agent, "continue", nil, func(raw json.RawMessage) { replay.Write(raw) })
+	agent := agentapi.Agent{Name: b.AgentName, AcpBackend: clicatalog.BackendOpenCode, ModelBinding: sandboxtest.FixtureModelBinding()}
+	_, _, err = svc.ResumeTurn(ctx, fixtureBinding(&b), agent, "continue", nil, func(raw json.RawMessage) { replay.Write(raw) })
 	if err != nil || !strings.Contains(replay.String(), "verified-continue") || strings.Contains(replay.String(), "verified-read") {
 		t.Fatalf("replay after server restart did not recover the exact operation: %v", err)
 	}
@@ -167,7 +167,7 @@ func verifySharedCheckout(t *testing.T, ctx context.Context, svc *Service, a, b 
 	t.Helper()
 	turn := func(c models.SoloSession, step string) error {
 		var events strings.Builder
-		_, _, err := svc.RunChat(sandbox.WithTurnID(ctx, step), solo.BindingFor(&c), "[GRASP_MOCK run=workspaces turn="+step+"] Verify this directory.", nil, nil, func(raw json.RawMessage) { events.Write(raw) })
+		_, _, err := svc.RunChat(sandbox.WithTurnID(ctx, step), fixtureBinding(&c), "[GRASP_MOCK run=workspaces turn="+step+"] Verify this directory.", nil, nil, func(raw json.RawMessage) { events.Write(raw) })
 		if err != nil {
 			return err
 		}
@@ -182,7 +182,7 @@ func verifySharedCheckout(t *testing.T, ctx context.Context, svc *Service, a, b 
 	if err := errors.Join(<-out, <-out); err != nil {
 		t.Fatal(err)
 	}
-	if err := svc.CloseChat(ctx, solo.BindingFor(&a)); err != nil {
+	if err := svc.CloseChat(ctx, fixtureBinding(&a)); err != nil {
 		t.Fatal(err)
 	}
 	if err := turn(b, "continue"); err != nil {
@@ -279,7 +279,7 @@ func projectGateway(t *testing.T) (*sandbox.Manager, integrationRepos) {
 	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second}
 	go func() { _ = srv.Serve(ln) }()
 	t.Cleanup(func() { _ = srv.Close() })
-	gw := sandbox.NewGatewayClient(os.Getenv("GRASP_LIVE_GATEWAY"), os.Getenv("GRASP_SANDBOX_GATEWAY_API_KEY"))
+	gw := sandboxtest.Client(os.Getenv("GRASP_LIVE_GATEWAY"), os.Getenv("SANDBOX_GATEWAY_API_KEY"))
 	mgr := sandbox.NewManager(gw, sandbox.ManagerOptions{InstallationID: uuid.NewString(), InjectStore: inject, InjectAdvertise: advertise, Runtime: sandbox.NewRuntimeBundle(os.Getenv("GRASP_RUNTIME_BUNDLE"))})
 	return mgr, repos
 }

@@ -76,7 +76,7 @@ func TestColdResumeRebuildsConfigurationGitAndRuntimeInputs(t *testing.T) {
 	}))
 	defer server.Close()
 	mgr := NewManager(NewGatewayClient(server.URL, ""), ManagerOptions{InstallationID: testInstallationID, WorkspaceDir: "/different/default", InjectStore: store, InjectAdvertise: "http://control", Runtime: NewRuntimeBundle(runtimePath), CreateTimeout: time.Second})
-	sb, err := mgr.ResumePrepared(context.Background(), "retained", Spec{ConfigHome: home, ConfigRoot: "/root/.codex", WorkspaceDir: "/new/profile/workspace", Env: map[string]string{"AGENT_PROVIDER": "codex", "CONFIG_ROOT": "/root/.codex", "WORKSPACE_DIR": "/new/profile/workspace"}, GitCredentials: []GitCredential{{ID: "selected", Kind: RepoCredentialGitHubHTTPS, Secret: "fresh-private-token"}}})
+	sb, err := mgr.ResumePrepared(context.Background(), localID("retained"), Spec{ConfigHome: home, ConfigRoot: "/root/.codex", WorkspaceDir: "/new/profile/workspace", Env: map[string]string{"AGENT_PROVIDER": "codex", "CONFIG_ROOT": "/root/.codex", "WORKSPACE_DIR": "/new/profile/workspace"}, GitCredentials: []GitCredential{{ID: "selected", Kind: RepoCredentialGitHubHTTPS, Secret: "fresh-private-token"}}})
 	if err != nil || started != 1 || sb.WorkspaceDir != "/original/workspace" || sb.ConfigRoot != "/root/.codex" {
 		t.Fatalf("restored=%+v starts=%d err=%v", sb, started, err)
 	}
@@ -101,11 +101,26 @@ func TestColdResumeMissingInputsNeverStartsOrDiscardsSavedGuest(t *testing.T) {
 	defer server.Close()
 	mgr := NewManager(NewGatewayClient(server.URL, ""), ManagerOptions{InstallationID: testInstallationID, InjectStore: NewBundleStore(), InjectAdvertise: "http://control"})
 	for _, home := range []string{"", filepath.Join(t.TempDir(), "missing")} {
-		if _, err := mgr.ResumePrepared(context.Background(), "saved", Spec{ConfigHome: home}); err == nil {
+		if _, err := mgr.ResumePrepared(context.Background(), localID("saved"), Spec{ConfigHome: home}); err == nil {
 			t.Fatal("missing configuration was accepted")
 		}
 	}
 	if starts != 0 || deletes != 0 {
 		t.Fatalf("starts=%d deletes=%d", starts, deletes)
+	}
+}
+
+func TestColdResumeRejectsMissingWorkspaceBeforeStart(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			t.Errorf("unexpected request %s %s", r.Method, r.URL.Path)
+		}
+		_ = json.NewEncoder(w).Encode(GWSandbox{ID: "retained", EnvKeys: []string{"WORKSPACE_DIR"}})
+	}))
+	defer server.Close()
+	mgr := NewManager(NewGatewayClient(server.URL, ""), ManagerOptions{InstallationID: testInstallationID, WorkspaceDir: "/different"})
+	_, err := mgr.ResumePrepared(t.Context(), localID("retained"), Spec{ConfigHome: t.TempDir(), WorkspaceDir: "/new"})
+	if err == nil || !strings.Contains(err.Error(), "saved workspace directory") {
+		t.Fatalf("missing saved path accepted or detected too late: %v", err)
 	}
 }

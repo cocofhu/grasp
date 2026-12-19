@@ -10,6 +10,7 @@ import (
 
 	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
 	"github.com/cocofhu/grasp/internal/mcp"
+	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
 )
 
 // closeNotifyRecorder wraps httptest.ResponseRecorder so httputil.ReverseProxy
@@ -112,13 +113,13 @@ func TestPreviewProxyUsesRegisteredInjectorPort(t *testing.T) {
 	hn.h.Preview = preview
 	hn.host.SetPreviewStore(preview)
 	hn.fg.RequirePublishedPort = true
-	hn.fg.Seed("sb-solo")
-	hn.fg.SetEndpoints("sb-solo", map[string]string{"18081": up.Listener.Addr().String()})
+	hn.fg.Seed(sandboxtest.LocalID("sb-solo"))
+	hn.fg.SetEndpoints(sandboxtest.LocalID("sb-solo"), map[string]string{"18081": up.Listener.Addr().String()})
 	for injectorPort, host := range map[int]string{0: up.URL, 18081: "http://127.0.0.1:1"} {
 		sessionID := "solo-session-" + strconv.Itoa(injectorPort)
 		if err := preview.ReplacePreview(mcp.PreviewPort{
 			SessionID: sessionID, Port: 8899, InjectorPort: injectorPort,
-			Host: host, SandboxName: "sb-solo", Healthy: true,
+			Host: host, SandboxName: sandboxtest.LocalID("sb-solo"), Healthy: true,
 		}); err != nil {
 			t.Fatal(err)
 		}

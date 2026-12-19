@@ -41,6 +41,7 @@
     "internal/previewexpose/provider/subdomain",
     "internal/prompts",
     "internal/repository",
+    "internal/sessionstate",
     "internal/shutdown",
     "internal/solobackup",
     "internal/sshkey",

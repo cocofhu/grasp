@@ -6,6 +6,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	modelconfigapi "github.com/cocofhu/grasp/internal/modelconfig/api"
+	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
 	"github.com/gin-gonic/gin"
 )
 
@@ -28,7 +29,7 @@ func (h *handlers) getConfiguration(c *gin.Context) {
 }
 
 func (h *handlers) createConfiguration(c *gin.Context) {
-	var input modelconfigapi.Configuration
+	var input modelrouting.Configuration
 	if err := c.ShouldBindJSON(&input); err != nil {
 		h.WriteError(c, apperr.New(http.StatusBadRequest, apperr.ModelConfigRequestInvalid, "invalid model configuration request", nil))
 		return
@@ -42,7 +43,7 @@ func (h *handlers) createConfiguration(c *gin.Context) {
 }
 
 func (h *handlers) updateConfiguration(c *gin.Context) {
-	var input modelconfigapi.Configuration
+	var input modelrouting.Configuration
 	if err := c.ShouldBindJSON(&input); err != nil {
 		h.WriteError(c, apperr.New(http.StatusBadRequest, apperr.ModelConfigRequestInvalid, "invalid model configuration request", nil))
 		return

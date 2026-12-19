@@ -196,3 +196,55 @@ func TestLostCheckoutReceiptNeverOrphansAWorktree(t *testing.T) {
 		}
 	}
 }
+
+func TestInterruptedRetryCannotOrphanCheckout(t *testing.T) {
+	for _, mode := range []string{"all", "selected"} {
+		t.Run(mode, func(t *testing.T) {
+			f := newFixture(t, "web", "api")
+			child := f.create(api.SpaceInput{Name: "Work", Repos: []api.Pick{
+				{RepositoryID: "web"}, {RepositoryID: "api", BaseRef: "later", Required: new(false)},
+			}})
+			if !child.Ready || child.Repos[1].Error != "missingBase" {
+				t.Fatalf("expected an optional, failed checkout: %+v", child)
+			}
+			var input api.RetryInput
+			if mode == "all" {
+				f.git(f.path("", "api"), "branch", "later")
+			} else {
+				input.Repos = []api.RetryPick{{RepositoryID: "api", BaseRef: new("main")}}
+			}
+
+			// Cancel after Git creates the checkout, before the database can
+			// commit its receipt. The previous failure no longer proves absence.
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			restore := sandboxgw.SetExecHook(func(ctx context.Context, _ string, _ int, _ string, stdin io.Reader) ([]byte, error) {
+				cmd := exec.CommandContext(ctx, "python3", "-s")
+				cmd.Stdin = stdin
+				cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL="+f.config, "GIT_CONFIG_NOSYSTEM=1")
+				out, err := cmd.CombinedOutput()
+				cancel()
+				return out, err
+			})
+			_, err := f.service.Retry(ctx, "alice", f.root.ID, child.ID, input)
+			restore()
+			if err == nil {
+				t.Fatal("expected the checkout transaction to abort")
+			}
+			local := f.path(child.ID, "api", "price.txt")
+			if read(t, local) != "100\n" {
+				t.Fatal("retry never created a checkout")
+			}
+			write(t, local, "unsaved")
+			router := httpHandler(projects.New(f.db, f.repositories, f.acquire, nil))
+			path := f.spaces() + "/" + child.ID + "/retry"
+			request(t, router, "alice", "POST", path, `{"exclude":["api"]}`, 409, nil)
+			request(t, router, "alice", "POST", path, `{"repos":[{"repositoryId":"api","branch":"other"}]}`, 409, nil)
+			var ready api.Space
+			request(t, router, "alice", "POST", path, "{}", 200, &ready)
+			if !ready.Ready || !ready.Repos[1].Ready || read(t, local) != "unsaved" {
+				t.Fatalf("lost the checkout on recovery: %+v", ready)
+			}
+		})
+	}
+}

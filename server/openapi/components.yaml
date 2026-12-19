@@ -31,7 +31,7 @@ responses:
       text/plain:
         schema: {type: string}
       application/json:
-        schema: {$ref: '#/components/schemas/ArtifactError'}
+        schema: {$ref: '#/components/schemas/Error'}
   McpSessionInvalidOrigin:
     description: The supplied Origin is invalid for this endpoint.
     content:
@@ -55,22 +55,22 @@ responses:
     description: Malformed request JSON or missing feedback text and images (invalid_request_body, feedback_content_required).
     content:
       application/json:
-        schema: {$ref: '#/components/schemas/ArtifactError'}
+        schema: {$ref: '#/components/schemas/Error'}
   PreviewFeedbackSessionMissing:
     description: The requested session was not found.
     content:
       application/json:
-        schema: {$ref: '#/components/schemas/ArtifactError'}
+        schema: {$ref: '#/components/schemas/Error'}
   PreviewFeedbackWriteFailed:
     description: Could not read attachments or persist the requested feedback change.
     content:
       application/json:
-        schema: {$ref: '#/components/schemas/ArtifactError'}
+        schema: {$ref: '#/components/schemas/Error'}
   PreviewFeedbackUnavailable:
     description: The feedback service is unavailable (preview_feedback_unavailable).
     content:
       application/json:
-        schema: {$ref: '#/components/schemas/ArtifactError'}
+        schema: {$ref: '#/components/schemas/Error'}
   PreviewMountedBadPort:
     description: The port was missing or invalid (bad port).
     content:
@@ -110,19 +110,19 @@ responses:
     description: Request refused. A missing or unauthorized project or workspace is reported identically.
     content:
       application/json:
-        schema: {$ref: '#/components/schemas/ArtifactError'}
+        schema: {$ref: '#/components/schemas/Error'}
   RepositoryFailure:
     description: The request, session or repository could not be accepted. The error code identifies the reason.
     content:
       application/json:
-        schema: {$ref: '#/components/schemas/ArtifactError'}
+        schema: {$ref: '#/components/schemas/Error'}
   RepositoryUnavailable:
     description: Solo or credential resolution is unavailable, or the server is draining writes.
     content:
       application/json:
         schema:
           allOf:
-            - {$ref: '#/components/schemas/ArtifactError'}
+            - {$ref: '#/components/schemas/Error'}
             - type: object
               properties:
                 status: {type: string, enum: [shutting_down]}
@@ -136,14 +136,14 @@ responses:
     description: The error code identifies the request, access, configuration or provisioning failure.
     content:
       application/json:
-        schema: {$ref: '#/components/schemas/ArtifactError'}
+        schema: {$ref: '#/components/schemas/Error'}
   OnboardingDraining:
     description: The service is unavailable or the server is draining.
     content:
       application/json:
         schema:
           allOf:
-            - {$ref: '#/components/schemas/ArtifactError'}
+            - {$ref: '#/components/schemas/Error'}
             - type: object
               properties:
                 grace_remaining_seconds: {type: integer}
@@ -151,14 +151,14 @@ responses:
     description: The error code identifies the request, access or storage failure.
     content:
       application/json:
-        schema: {$ref: '#/components/schemas/ArtifactError'}
+        schema: {$ref: '#/components/schemas/Error'}
   AgentCatalogDraining:
     description: The server is draining and cannot accept an Agent catalog write.
     content:
       application/json:
         schema:
           allOf:
-            - {$ref: '#/components/schemas/ArtifactError'}
+            - {$ref: '#/components/schemas/Error'}
             - type: object
               required: [status, grace_remaining_seconds]
               properties:
@@ -168,14 +168,14 @@ responses:
     description: The notification request, caller or storage could not be accepted. The error code identifies the reason.
     content:
       application/json:
-        schema: {$ref: '#/components/schemas/ArtifactError'}
+        schema: {$ref: '#/components/schemas/Error'}
   NotificationUnavailable:
     description: The notification service is unavailable or the server is draining writes.
     content:
       application/json:
         schema:
           allOf:
-            - {$ref: '#/components/schemas/ArtifactError'}
+            - {$ref: '#/components/schemas/Error'}
             - type: object
               properties:
                 status: {type: string, enum: [shutting_down]}
@@ -190,7 +190,7 @@ responses:
     content:
       application/json:
         schema:
-          $ref: '#/components/schemas/CredentialError'
+          $ref: '#/components/schemas/Error'
   WorkspaceCredentialView:
     description: The resulting credential metadata and masked value
     content:
@@ -203,7 +203,7 @@ responses:
       application/json:
         schema:
           allOf:
-            - {$ref: '#/components/schemas/ArtifactError'}
+            - {$ref: '#/components/schemas/Error'}
             - type: object
               properties:
                 status: {type: string, enum: [shutting_down]}
@@ -225,7 +225,7 @@ responses:
       application/json:
         schema:
           allOf:
-            - {$ref: '#/components/schemas/ArtifactError'}
+            - {$ref: '#/components/schemas/Error'}
             - type: object
               properties:
                 status: {type: string, enum: [shutting_down]}
@@ -258,7 +258,7 @@ responses:
     description: Coded error for a sandbox read request.
     content:
       application/json:
-        schema: {$ref: '#/components/schemas/ArtifactError'}
+        schema: {$ref: '#/components/schemas/Error'}
   ReferenceSearchResult:
     description: Candidates and pagination for the requested picker lane. Upstream failures can appear in the lane's error field.
     content:
@@ -268,42 +268,42 @@ responses:
     description: The request, caller or scope could not be accepted. The error code identifies the reason.
     content:
       application/json:
-        schema: {$ref: '#/components/schemas/ArtifactError'}
+        schema: {$ref: '#/components/schemas/Error'}
   IdentitySessionUnauthorized:
     description: The browser session is missing, invalid or ambiguous (authentication_required). An ambiguous session can
       clear cookie copies.
     headers: {Set-Cookie: {$ref: '#/components/headers/IdentityClearSessionCookies'}}
     content:
       application/json:
-        schema: {$ref: '#/components/schemas/ArtifactError'}
+        schema: {$ref: '#/components/schemas/Error'}
   IdentityAdminForbidden:
     description: Administrator access is required (access_denied), or the browser origin check failed (cross_origin_session_request).
     headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
     content:
       application/json:
-        schema: {$ref: '#/components/schemas/ArtifactError'}
+        schema: {$ref: '#/components/schemas/Error'}
   IdentityInvalidAuthJSON:
     description: The JSON request body could not be read (request_invalid).
     content:
       application/json:
-        schema: {$ref: '#/components/schemas/ArtifactError'}
+        schema: {$ref: '#/components/schemas/Error'}
   IdentityAuthBodyTooLarge:
     description: The request body exceeds the 4 KiB authentication endpoint limit (body_too_large).
     content:
       application/json:
-        schema: {$ref: '#/components/schemas/ArtifactError'}
+        schema: {$ref: '#/components/schemas/Error'}
   IdentityAuthRateLimited:
     description: Too many authentication attempts (rate_limited).
     headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}, Retry-After: {$ref: '#/components/headers/IdentityRetryAfter'}}
     content:
       application/json:
-        schema: {$ref: '#/components/schemas/ArtifactError'}
+        schema: {$ref: '#/components/schemas/Error'}
   IdentityAuthUnavailable:
     description: Authentication storage is unavailable (auth_unavailable).
     headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
     content:
       application/json:
-        schema: {$ref: '#/components/schemas/ArtifactError'}
+        schema: {$ref: '#/components/schemas/Error'}
   IdentityAuthWriteUnavailable:
     description: Authentication storage is unavailable (auth_unavailable), or the server is shutting down (server_halting).
     headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
@@ -312,24 +312,24 @@ responses:
         schema:
           anyOf:
           - allOf:
-            - {$ref: '#/components/schemas/ArtifactError'}
+            - {$ref: '#/components/schemas/Error'}
             - type: object
               required: [status, grace_remaining_seconds]
               properties:
                 status: {type: string, enum: [shutting_down]}
                 grace_remaining_seconds: {type: integer}
-          - {$ref: '#/components/schemas/ArtifactError'}
+          - {$ref: '#/components/schemas/Error'}
   IdentityAccountNotFound:
     description: No such account (account_not_found).
     headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
     content:
       application/json:
-        schema: {$ref: '#/components/schemas/ArtifactError'}
+        schema: {$ref: '#/components/schemas/Error'}
   IdentitySSHKeysUnavailable:
     description: SSH key storage is disabled (ssh_keys_unavailable).
     content:
       application/json:
-        schema: {$ref: '#/components/schemas/ArtifactError'}
+        schema: {$ref: '#/components/schemas/Error'}
   IdentitySSHKeysWriteUnavailable:
     description: SSH key storage is disabled (ssh_keys_unavailable), or the server is shutting down (server_halting).
     content:
@@ -337,13 +337,13 @@ responses:
         schema:
           anyOf:
           - allOf:
-            - {$ref: '#/components/schemas/ArtifactError'}
+            - {$ref: '#/components/schemas/Error'}
             - type: object
               required: [status, grace_remaining_seconds]
               properties:
                 status: {type: string, enum: [shutting_down]}
                 grace_remaining_seconds: {type: integer}
-          - {$ref: '#/components/schemas/ArtifactError'}
+          - {$ref: '#/components/schemas/Error'}
   IdentityLoginResult:
     description: Browser session issued and redirect path returned.
     headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}, Set-Cookie: {$ref: '#/components/headers/IdentitySetSessionCookie'}}
@@ -367,24 +367,24 @@ responses:
       or date range (stats_range_invalid).
     content:
       application/json:
-        schema: {$ref: '#/components/schemas/ArtifactError'}
-        example: {code: stats_range_invalid, message: invalid token-stats range, error: invalid token-stats range}
+        schema: {$ref: '#/components/schemas/Error'}
+        example: {code: stats_range_invalid, message: invalid token-stats range}
   TokenStatsAggregationTimeout:
     description: The token-statistics query exceeded its deadline. Clients can retry.
     content:
       application/json:
         schema: {$ref: '#/components/schemas/TokenStatsRetryableError'}
-        example: {code: token_stats_timeout, message: token-stats aggregation timed out, error: token-stats aggregation timed out, retryable: true}
+        example: {code: token_stats_timeout, message: token-stats aggregation timed out, retryable: true}
   WorkspaceDetailsMissing:
     description: The workspace has not been initialized (workspace_missing).
     content:
       application/json:
-        schema: {$ref: '#/components/schemas/ArtifactError'}
+        schema: {$ref: '#/components/schemas/Error'}
   WorkspaceDetailsUnavailable:
     description: Workspace unavailable (workspace_unavailable), or a storage error.
     content:
       application/json:
-        schema: {$ref: '#/components/schemas/ArtifactError'}
+        schema: {$ref: '#/components/schemas/Error'}
   WorkspaceChangesViewResponse:
     description: Workspace change availability, refresh eligibility, and snapshot information when available.
     headers:
@@ -405,22 +405,22 @@ responses:
       Cache-Control: {$ref: '#/components/headers/WorkspaceChangesCacheControl'}
     content:
       application/json:
-        schema: {$ref: '#/components/schemas/ArtifactError'}
-        example: {code: workspace_unavailable, message: workspace is unavailable, error: workspace is unavailable}
+        schema: {$ref: '#/components/schemas/Error'}
+        example: {code: workspace_unavailable, message: workspace is unavailable}
   WorkspaceChangesOwnerSoloMissing:
     description: The session does not exist or belongs to another account (session_not_found).
     content:
       application/json:
-        schema: {$ref: '#/components/schemas/ArtifactError'}
-        example: {code: session_not_found, message: solo session not found, error: solo session not found}
+        schema: {$ref: '#/components/schemas/Error'}
+        example: {code: session_not_found, message: solo session not found}
   WorkspaceChangesServiceUnavailable:
     description: Workspace changes could not be read (workspace_changes_unavailable), or the Solo service is unavailable (solo_unavailable).
     headers:
       Cache-Control: {$ref: '#/components/headers/WorkspaceChangesCacheControl'}
     content:
       application/json:
-        schema: {$ref: '#/components/schemas/ArtifactError'}
-        example: {code: workspace_changes_unavailable, message: workspace changes unavailable, error: workspace changes unavailable}
+        schema: {$ref: '#/components/schemas/Error'}
+        example: {code: workspace_changes_unavailable, message: workspace changes unavailable}
   WorkspaceChangesRefreshUnavailable:
     description: Workspace changes could not be read (workspace_changes_unavailable), the Solo service is unavailable (solo_unavailable),
       or the server is draining (server_halting).
@@ -429,30 +429,30 @@ responses:
     content:
       application/json:
         schema: {$ref: '#/components/schemas/WorkspaceChangesRefreshError'}
-        example: {code: workspace_changes_unavailable, message: workspace changes unavailable, error: workspace changes unavailable}
+        example: {code: workspace_changes_unavailable, message: workspace changes unavailable}
   ArtifactUnauthorized:
     description: Missing, invalid or out-of-scope session credential
     content:
       application/json:
-        schema: { $ref: '#/components/schemas/ArtifactError' }
-        example: { code: authentication_required, message: unauthorized, error: unauthorized }
+        schema: { $ref: '#/components/schemas/Error' }
+        example: { code: authentication_required, message: unauthorized}
   ArtifactCrossOrigin:
     description: Cross-origin workspace session request rejected (cross_origin_session_request)
     content:
       application/json:
-        schema: { $ref: '#/components/schemas/ArtifactError' }
+        schema: { $ref: '#/components/schemas/Error' }
   ArtifactRequestFailed:
     description: Operation failed (request_failed)
     content:
       application/json:
-        schema: { $ref: '#/components/schemas/ArtifactError' }
+        schema: { $ref: '#/components/schemas/Error' }
   ArtifactServerHalting:
     description: The server is shutting down and accepts no new writes (server_halting)
     content:
       application/json:
         schema:
           allOf:
-            - $ref: '#/components/schemas/ArtifactError'
+            - $ref: '#/components/schemas/Error'
             - type: object
               properties:
                 status: { type: string }
@@ -461,29 +461,28 @@ responses:
     description: Artifact record not found (artifact_record_not_found)
     content:
       application/json:
-        schema: { $ref: '#/components/schemas/ArtifactError' }
-        example: { code: artifact_record_not_found, message: artifact not found, error: artifact not found }
+        schema: { $ref: '#/components/schemas/Error' }
+        example: { code: artifact_record_not_found, message: artifact not found}
   ArtifactFileNotFound:
     description: File or requested revision was not found after resolving the artifact
     content:
       application/json:
-        schema: { $ref: '#/components/schemas/ArtifactError' }
-        example: { code: artifact_record_not_found, message: artifact not found, error: artifact_not_found }
+        schema: { $ref: '#/components/schemas/Error' }
+        example: { code: artifact_record_not_found, message: artifact not found}
   ArtifactFileUnavailable:
     description: The requested bytes could not be opened (artifact_file_unavailable)
     content:
       application/json:
-        schema: { $ref: '#/components/schemas/ArtifactError' }
-        example: { code: artifact_file_unavailable, message: The artifact file is unavailable, error: artifact_file_unavailable }
+        schema: { $ref: '#/components/schemas/Error' }
+        example: { code: artifact_file_unavailable, message: The artifact file is unavailable}
   ArtifactBadFileRevision:
-    description: Invalid artifact revision (artifact_revision_invalid, legacy error invalid_revision)
+    description: Invalid artifact revision (artifact_revision_invalid)
     content:
       application/json:
-        schema: { $ref: '#/components/schemas/ArtifactError' }
+        schema: { $ref: '#/components/schemas/Error' }
         example:
           code: artifact_revision_invalid
           message: The artifact revision must be a positive integer
-          error: invalid_revision
   ArtifactNotModified:
     description: Cached representation is current
     headers:
@@ -691,7 +690,7 @@ parameters:
     name: streamId
     in: query
     schema: {type: string}
-    description: Stream identifier from the previous queue_state snapshot. A mismatch ignores after and replays the entire active turn.
+    description: Stream identifier from the previous queue_state snapshot. A missing or mismatched streamId ignores after and replays the entire active turn.
   SoloChatAfter:
     name: after
     in: query
@@ -971,7 +970,7 @@ schemas:
       safeToStop: {type: boolean}
   RootWorkspaceMaintenanceConflict:
     allOf:
-      - $ref: '#/components/schemas/ArtifactError'
+      - $ref: '#/components/schemas/Error'
       - type: object
         required: [status]
         properties:
@@ -1235,28 +1234,14 @@ schemas:
   AgentCatalogModelBinding:
     type: object
     nullable: true
-    required: [kind]
-    description: Saved execution uses configuration references. Read representations can include existing legacy binding fields.
+    additionalProperties: false
+    required: [kind, configurationId]
+    description: A reference to saved model configurations for this agent.
     properties:
-      kind: {type: string}
+      kind: {type: string, enum: [configuration]}
       configurationId: {type: string}
       configurationIds: {type: array, items: {type: string}}
       allConfigurations: {type: boolean}
-      credentialId: {type: string}
-      connectionId: {type: string}
-      modelId: {type: string}
-      auxiliaryModelIds: {type: array, items: {type: string}}
-      toolSettings:
-        type: object
-        properties:
-          modelRoles:
-            type: object
-            additionalProperties: {type: string}
-          routeProfile: {type: string}
-          modelEfforts:
-            type: object
-            additionalProperties: {type: string}
-          site: {type: string}
   AgentCatalogAgent:
     type: object
     required: [name, inheritModel, acpBackend, files, mcp, env, layout]
@@ -1450,8 +1435,8 @@ schemas:
         type: boolean
       callerKind:
         type: string
-        description: Attribution class such as member, apikey, system or external. Old entries may carry an empty
-          string.
+        enum: [member, apikey, system, external]
+        description: Attribution class resolved when the event is recorded.
       action:
         type: string
       resourceType:
@@ -1588,8 +1573,7 @@ schemas:
         type: string
       currentModelId:
         type: string
-      currentModelSet:
-        type: boolean
+        description: An empty or omitted ID selects the primary model.
       currentConfigurationId:
         type: string
       reasoningEffort:
@@ -1682,8 +1666,6 @@ schemas:
         type: array
         items: {}
         description: Original ACP event JSON in saved order. Payloads are provider-specific.
-      eventsTruncated:
-        type: boolean
       files:
         type: array
         items:
@@ -1947,8 +1929,7 @@ schemas:
       agentLanguage: {type: string}
       initialModelId: {type: string}
       initialConfigurationId: {type: string}
-      currentModelId: {type: string}
-      currentModelSet: {type: boolean}
+      currentModelId: {type: string, description: An empty or omitted ID selects the primary model.}
       currentConfigurationId: {type: string}
       reasoningEffort: {type: string}
       serviceTier: {type: string}
@@ -2082,15 +2063,12 @@ schemas:
         description: An artifact revision to pin. The current revision is used when a positive revision is not supplied.
   SoloSubmitWaiting:
     type: object
-    required: [waiting]
+    required: [waiting, userMsgId]
     properties:
-      admission:
-        description: Admission stage for a correlated request. The scheduler can accept a request before the queue sees it.
-        type: string
-        enum: [queue, scheduler]
       userMsgId:
         type: string
-        description: Server-assigned user message ID when the request supplied a clientMessageId.
+        format: uuid
+        description: Server-assigned message ID, stable across retries with the same clientMessageId.
       waiting:
         type: integer
         description: Pending count when this turn joins the queue. It includes this turn and excludes the active turn.
@@ -2114,10 +2092,9 @@ schemas:
       steer: {type: string, enum: [joined, next, queued]}
   SoloQueueEmbedInvalid:
     type: object
-    required: [code, error, message]
+    required: [code, message]
     properties:
       code: {type: string, enum: [embed_session_invalid]}
-      error: {type: string, enum: [invalid_session]}
       message: {type: string}
   SandboxView:
     type: object
@@ -2166,10 +2143,11 @@ schemas:
       status: {type: string, enum: [stopped]}
   SandboxCleanupResult:
     type: object
-    required: [destroyed, skipped]
+    required: [stopped, skipped, failed]
     properties:
-      destroyed: {type: integer, minimum: 0}
+      stopped: {type: integer, minimum: 0}
       skipped: {type: integer, minimum: 0}
+      failed: {type: integer, minimum: 0}
   SandboxDesktopStatus:
     type: object
     required: [mode, shellReady, agentActive, holder, apps]
@@ -2190,12 +2168,6 @@ schemas:
       content: {type: string}
       live: {type: boolean}
       found: {type: boolean}
-      code:
-        type: string
-        enum: [sandbox_log_unavailable]
-        description: Registered apperr.Code present on a log read failure.
-      message: {type: string}
-      error: {type: string}
   ReferenceSearchLane:
     type: string
     enum: [solo, github, discussion, artifact]
@@ -2758,7 +2730,7 @@ schemas:
         description: Up to 80 characters after trimming. An empty value restores the default.
   TokenStatsRetryableError:
     allOf:
-      - {$ref: '#/components/schemas/ArtifactError'}
+      - {$ref: '#/components/schemas/Error'}
       - type: object
         required: [retryable]
         properties:
@@ -2832,26 +2804,11 @@ schemas:
       after: {type: string, description: Recorded new content when present. A recorded empty file is an empty string.}
   WorkspaceChangesRefreshError:
     allOf:
-      - {$ref: '#/components/schemas/ArtifactError'}
+      - {$ref: '#/components/schemas/Error'}
       - type: object
         properties:
           status: {type: string}
           grace_remaining_seconds: {type: integer}
-  ArtifactError:
-    type: object
-    required: [code, message, error]
-    properties:
-      code:
-        type: string
-        description: Registered apperr.Code identifier
-      message: { type: string }
-      error:
-        type: string
-        description: Legacy message or symbolic error alias
-      params:
-        type: object
-        additionalProperties: true
-        description: Error parameters when present
   ArtifactMetadata:
     type: object
     required: [id, sessionId, name, kind, sizeBytes, createdAt, updatedAt, revision]
@@ -2884,7 +2841,7 @@ schemas:
       etag: { type: string }
       revision:
         type: integer
-        description: Legacy unset revisions appear as 1
+        minimum: 1
   ArtifactVersion:
     type: object
     required: [artifactId, sessionId, revision, kind, sizeBytes, createdAt]
@@ -2912,29 +2869,11 @@ schemas:
       content: { type: string }
   Error:
     type: object
+    required: [code, message]
     properties:
-      error:
-        type: string
-    required: [error]
-
-  CredentialError:
-    type: object
-    required:
-    - code
-    - message
-    - error
-    properties:
-      error:
-        type: string
-        description: Legacy message or symbolic error alias.
-      code:
-        type: string
-        description: Registered apperr.Code identifier.
-      message:
-        type: string
-      params:
-        type: object
-        additionalProperties: true
+      code: {type: string, description: Registered apperr.Code identifier.}
+      message: {type: string}
+      params: {type: object, additionalProperties: true}
   WorkspaceDeviceLoginInput:
     type: object
     properties:
@@ -3622,10 +3561,6 @@ schemas:
         type: array
         items:
           type: string
-      aliases:
-        type: array
-        items:
-          type: string
       context:
         type: integer
       recommended:
@@ -4008,16 +3943,29 @@ schemas:
     type: object
     additionalProperties: false
     properties:
-      expectedSessionIds:
+      expectedSessionIds: &expectedSessionIds
         type: array
-        description: For permanent deletion, reject a change in the previewed chat IDs.
+        description: Required when deleteSessions is true. List all affected chat IDs. Send [] to confirm there are none.
         items: {type: string}
-      expectedSpaceIds:
+      expectedSpaceIds: &expectedSpaceIds
         type: array
-        description: Reject removal if the previewed set of workspaces changed.
+        description: Required when deleteChildren is true. Include the selected workspace and every descendant to be removed.
         items: {type: string, format: uuid}
       deleteChildren: {type: boolean, description: Remove all descendants. By default direct children move to the project root.}
       deleteSessions: {type: boolean, description: Delete chats of removed workspaces. By default retain read-only history.}
+    allOf:
+      - anyOf:
+          - properties:
+              deleteChildren: {type: boolean, enum: [false]}
+          - required: [expectedSpaceIds]
+            properties:
+              expectedSpaceIds: *expectedSpaceIds
+      - anyOf:
+          - properties:
+              deleteSessions: {type: boolean, enum: [false]}
+          - required: [expectedSessionIds]
+            properties:
+              expectedSessionIds: *expectedSessionIds
   SpaceRemovalPreview:
     type: object
     required: [sessions]

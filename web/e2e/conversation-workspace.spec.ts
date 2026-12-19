@@ -51,7 +51,7 @@ test('Solo opens a registered app and the pinned HTML from its thumbnail', async
   await routeApi(page, '**/api/solo/sessions**', async (route) => {
     const path = new URL(route.request().url()).pathname
     if (path === '/api/solo/sessions') return route.fulfill({ json: { sessions: [session], maxSandboxes: 8 } })
-    if (path.endsWith('/messages')) return route.fulfill({ json: [] })
+    if (path.endsWith('/messages')) return route.fulfill({ json: { messages: [], hasMore: false } })
     if (path.endsWith('/resources')) return route.fulfill({
       json: { sessionId, previewArtifact: artifact.name, artifacts: [artifact], preview: registered },
     })
@@ -59,7 +59,7 @@ test('Solo opens a registered app and the pinned HTML from its thumbnail', async
   })
   await routeApi(page, '**/api/artifacts/art-demo/content', (route) => route.fulfill({ json: { ...artifact, content } }))
   await routeApi(page, '**/api/artifacts/art-demo/versions', (route) => route.fulfill({ json: [] }))
-  await page.routeWebSocket('**/api/solo/sessions/*/chat*', (ws) => ws.send(JSON.stringify({ type: 'session', event: 'queue_state', busy: false, items: [] })))
+  await page.routeWebSocket('**/api/solo/sessions/*/chat*', (ws) => ws.send(JSON.stringify({ type: 'session', event: 'queue_state', streamId: 'stream', sessionGeneration: 1, revision: 1, busy: false, items: [] })))
   await page.routeWebSocket('**/sandbox-vnc/42/ws', (ws) => ws.send(JSON.stringify({ type: 'ready', url: 'http://127.0.0.1:8899/' })))
 
   await page.setViewportSize({ width: 1440, height: 950 })
@@ -118,7 +118,7 @@ test('mobile Solo shows pending history and fetches thumbnails as the reader scr
       body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/7fkAAAAASUVORK5CYII=', 'base64'),
     })
   })
-  await page.routeWebSocket('**/api/solo/sessions/*/chat*', ws => ws.send(JSON.stringify({ type: 'session', event: 'queue_state', busy: false, items: [] })))
+  await page.routeWebSocket('**/api/solo/sessions/*/chat*', ws => ws.send(JSON.stringify({ type: 'session', event: 'queue_state', streamId: 'stream', sessionGeneration: 1, revision: 1, busy: false, items: [] })))
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto(`/workspace-config.html?view=/solo/${session.id}`)
   const transcript = page.getByTestId('solo-transcript')
@@ -153,7 +153,7 @@ test('390px Solo keeps composer actions on one row and moves navigation into the
   await routeApi(page, '**/api/solo/sessions**', async (route) => {
     const path = new URL(route.request().url()).pathname
     if (path === '/api/solo/sessions') return route.fulfill({ json: { sessions: [session], maxSandboxes: 8 } })
-    if (path.endsWith('/messages')) return route.fulfill({ json: [] })
+    if (path.endsWith('/messages')) return route.fulfill({ json: { messages: [], hasMore: false } })
     await route.fulfill({ json: session })
   })
   let chat: WebSocketRoute | undefined
@@ -164,7 +164,7 @@ test('390px Solo keeps composer actions on one row and moves navigation into the
   const send = page.getByTestId('solo-send')
   await expect(send).toBeVisible()
   await expect.poll(() => !!chat).toBe(true)
-  chat!.send(JSON.stringify({ type: 'session', event: 'queue_state', seq: 1, busy: true, items: [] }))
+  chat!.send(JSON.stringify({ type: 'session', event: 'queue_state', streamId: 'stream', sessionGeneration: 1, revision: 1, seq: 1, busy: true, items: [] }))
   await expect(page.getByTestId('solo-stop')).toBeVisible()
   await expect(page.getByTestId('solo-stop-sandbox')).toBeHidden()
   const [plusBox, sendBox] = [await plus.boundingBox(), await send.boundingBox()]
@@ -180,10 +180,10 @@ test('Solo slash commands open in the composer and support keyboard and pointer 
   await routeApi(page, '**/api/solo/sessions**', async (route) => {
     const path = new URL(route.request().url()).pathname
     if (path === '/api/solo/sessions') return route.fulfill({ json: { sessions: [session], maxSandboxes: 8 } })
-    if (path.endsWith('/messages')) return route.fulfill({ json: [] })
+    if (path.endsWith('/messages')) return route.fulfill({ json: { messages: [], hasMore: false } })
     await route.fulfill({ json: session })
   })
-  await page.routeWebSocket('**/api/solo/sessions/*/chat*', (ws) => ws.send(JSON.stringify({ type: 'session', event: 'queue_state', busy: false, items: [] })))
+  await page.routeWebSocket('**/api/solo/sessions/*/chat*', (ws) => ws.send(JSON.stringify({ type: 'session', event: 'queue_state', streamId: 'stream', sessionGeneration: 1, revision: 1, busy: false, items: [] })))
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto(`/workspace-config.html?view=/solo/${session.id}`)
   const input = page.getByTestId('solo-input')
@@ -223,12 +223,12 @@ test('a direct Solo preview streams the reply to a message with a picked element
   await routeApi(page, '**/api/solo/sessions**', async (route) => {
     const path = new URL(route.request().url()).pathname
     if (path === '/api/solo/sessions') return route.fulfill({ json: { sessions: [session], maxSandboxes: 8 } })
-    if (path.endsWith('/messages')) return route.fulfill({ json: [] })
+    if (path.endsWith('/messages')) return route.fulfill({ json: { messages: [], hasMore: false } })
     if (path.endsWith('/embed-ticket')) return route.fulfill({ json: ticket })
     if (path.endsWith('/resources')) return route.fulfill({ json: { sessionId, artifacts: [], preview: registered } })
     await route.fulfill({ json: session })
   })
-  await page.routeWebSocket('**/api/solo/sessions/*/chat*', (ws) => ws.send(JSON.stringify({ type: 'session', event: 'queue_state', busy: false, items: [] })))
+  await page.routeWebSocket('**/api/solo/sessions/*/chat*', (ws) => ws.send(JSON.stringify({ type: 'session', event: 'queue_state', streamId: 'stream', sessionGeneration: 1, revision: 1, busy: false, items: [] })))
   await page.routeWebSocket('**/sandbox-vnc/42/ws', (ws) => ws.send(JSON.stringify({ type: 'ready', url: previewUrl })))
   await context.route(previewUrl, (route) => route.fulfill({
     contentType: 'text/html',
@@ -252,26 +252,26 @@ test('a direct Solo preview streams the reply to a message with a picked element
   await context.route(grasp + '/embed-api/solo/' + sessionId + '**', (route) => {
     expect(route.request().headers().authorization).toBe(`Bearer ${token}`)
     const path = new URL(route.request().url()).pathname
-    if (path.endsWith('/messages')) return route.fulfill({ json: [{
+    if (path.endsWith('/messages')) return route.fulfill({ json: { messages: [{
       id: 'existing', role: 'user', content: 'Previous Solo message',
       images: [{ mimeType: 'image/png', name: 'preview.png', ref: 'blob:fixture-image' }],
-    }, { id: 'legacy', role: 'user', content: 'Legacy text\n\nSelected page elements:\n/ · #old' }, ...savedTurn] })
+    }, { id: 'selector-example', role: 'user', content: 'Example\n\nSelected page elements:\n/ · #old' }, ...savedTurn], hasMore: false } })
     if (path.endsWith('/messages/existing/blobs/fixture-image')) return route.fulfill({
       contentType: 'image/png',
       body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/7fkAAAAASUVORK5CYII=', 'base64'),
     })
-    if (path.endsWith('/turns')) return route.fulfill({ json: { waiting: 1 } })
+    if (path.endsWith('/turns')) return route.fulfill({ json: { waiting: 1, userMsgId: 'submitted' } })
     if (path.endsWith('/model-catalog')) return route.fulfill({ json: previewModelCatalog })
     if (path.endsWith('/model')) {
       const body = route.request().postDataJSON()
       modelBodies.push(body)
-      return route.fulfill({ json: { ...session, currentModelId: body.modelId, currentModelSet: true } })
+      return route.fulfill({ json: { ...session, currentModelId: body.modelId } })
     }
     return route.fulfill({ json: session })
   })
   await context.routeWebSocket(`**/embed-api/solo/${sessionId}/chat*`, (ws) => {
     publish = frame => ws.send(JSON.stringify(frame))
-    publish({ type: 'session', event: 'queue_state', seq: 0, busy: false, items: [], status: 'running', sandboxId: session.sandboxId })
+    publish({ type: 'session', event: 'queue_state', streamId: 'stream', sessionGeneration: 1, revision: 1, seq: 0, busy: false, items: [], status: 'running', sandboxId: session.sandboxId })
   })
 
   await page.setViewportSize({ width: 1440, height: 950 })
@@ -310,12 +310,13 @@ test('a direct Solo preview streams the reply to a message with a picked element
   expect(body.text).toBe('Update this heading')
   expect(body.annotations).toEqual([expect.objectContaining({ selector: '#feature' })])
   const transcript = drawer.getByTestId('solo-transcript')
-  await expect(transcript.getByTestId('chat-message-annotations')).toHaveText(['#old', '#feature'])
-  await expect(transcript.getByText('Selected page elements:')).toHaveCount(0)
+  await expect(transcript.getByTestId('chat-message-annotations')).toHaveText(['#feature'])
+  await expect(transcript).toContainText('Selected page elements:')
+  await expect(transcript).toContainText('/ · #old')
   const activity = transcript.getByTestId('solo-agent-activity')
   await expect(activity).toContainText('等待沙箱就绪')
-  const item = { id: 'submitted', text: body.text, images: [], annotations: body.annotations }
-  publish?.({ type: 'session', event: 'turn_begin', seq: 1, item, userMsgId: item.id })
+  const item = { id: 'submitted', clientMessageId: body.clientMessageId, text: body.text, images: [], annotations: body.annotations }
+  publish?.({ type: 'session', event: 'turn_begin', sessionGeneration: 1, revision: 2, seq: 1, item, userMsgId: item.id })
   publish?.({ type: 'session', event: 'phase', seq: 2, phase: 'running' })
   await expect(activity).toContainText('Agent 正在处理')
   const reply = 'The heading has been updated.'
@@ -336,7 +337,7 @@ test('a direct Solo preview streams the reply to a message with a picked element
     { id: item.id, sessionId: session.id, role: 'user', content: item.text, annotations: item.annotations, createdAt },
     { id: 'reply', sessionId: session.id, role: 'assistant', content: reply, status: 'ok', createdAt },
   ]
-  publish?.({ type: 'session', event: 'turn_done', seq: 4, userMsgId: item.id })
+  publish?.({ type: 'session', event: 'turn_done', sessionGeneration: 1, revision: 3, seq: 4, userMsgId: item.id })
   await expect(activity).toHaveCount(0)
   await expect(transcript.getByTestId('solo-agent-message')).toHaveText(reply)
 })

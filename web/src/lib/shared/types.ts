@@ -27,14 +27,7 @@ type WorkspaceWireDetails = components['schemas']['WorkspaceDetails']
 export type Workspace = Pick<WorkspaceWireDetails, 'name' | 'description'>
   & Partial<Omit<WorkspaceWireDetails, 'name' | 'description'>>
 
-type AuditWireEvent = components['schemas']['AuditEvent']
-type OptionalAuditFields = 'callerKind' | 'resource' | 'sessionId'
-
-/** Masked audit event, including older responses with omitted fields. */
-export type AuditEvent = Omit<AuditWireEvent, OptionalAuditFields | 'payload'>
-  & Partial<Pick<AuditWireEvent, OptionalAuditFields>>
-  & { payload?: NonNullable<AuditWireEvent['payload']> }
-
+export type AuditEvent = components['schemas']['AuditEvent']
 export type AuditFacetSession = components['schemas']['AuditFacetSession']
 export type AuditFacetResource = components['schemas']['AuditFacetResource']
 export type AuditFacets = components['schemas']['AuditFacets']
@@ -197,8 +190,6 @@ export interface AcpEvent {
   title?: string
   text?: string
   status?: 'running' | 'completed' | 'failed'
-  // 当 tool_call 是 grasp-tool MCP 写入时,标记产物名/类型,供日志高亮与产物派生
-  artifact?: { name: string; kind: 'markdown' | 'json' | 'yaml' }
   /** RFC3339; set on prompt (turn start) and turn_end. */
   at?: string
   /** Turn token usage; turn_end only. */

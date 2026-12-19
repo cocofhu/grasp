@@ -1,8 +1,8 @@
 package httpapi
 
 import (
-	"github.com/cocofhu/grasp/internal/solo"
 	soloapi "github.com/cocofhu/grasp/internal/solo/api"
+	solo "github.com/cocofhu/grasp/internal/solo/api/storage"
 	solosession "github.com/cocofhu/grasp/internal/soloflow/session"
 )
 
@@ -12,7 +12,7 @@ func Session(view *solosession.SoloSessionView) *soloapi.SessionView {
 		return nil
 	}
 	return &soloapi.SessionView{
-		SessionRecord:          solo.PresentSession(&view.SoloSession),
+		SessionRecord:          solo.PresentSession(&view.Session),
 		Busy:                   view.Busy,
 		Waiting:                view.Waiting,
 		Sandbox:                sandboxView(view.Sandbox),
@@ -40,11 +40,6 @@ func Sessions(views []solosession.SoloSessionView) []soloapi.SessionView {
 		out[i] = *Session(&views[i])
 	}
 	return out
-}
-
-// MessagePage presents a cursor page with the same saved message shape as the full transcript.
-func MessagePage(page solo.MessagePage) soloapi.MessagePage {
-	return soloapi.MessagePage{Messages: solo.PresentMessages(page.Messages), HasMore: page.HasMore}
 }
 
 func sandboxView(view *solosession.SoloSandboxInfo) *soloapi.SandboxView {

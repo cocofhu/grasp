@@ -7,12 +7,12 @@ import (
 	"github.com/cocofhu/grasp/internal/envauth"
 	"github.com/cocofhu/grasp/internal/models"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
-	"github.com/cocofhu/grasp/internal/workspacechanges"
+	changes "github.com/cocofhu/grasp/internal/workspacechanges/api/capture"
 )
 
 // EffectiveAgent applies the current shared settings to an execution snapshot.
 func (s *Service) EffectiveAgent(agent agentapi.Agent) agentapi.Agent {
-	return s.effectiveAgent(agent)
+	return s.skills.Effective(agent)
 }
 
 // LockRecovery serializes Solo admission with resident recovery or release.
@@ -25,7 +25,7 @@ func (s *Service) AttachResident(ctx context.Context, id uint) (*sandbox.Sandbox
 	return s.soloHandle(ctx, id)
 }
 
-func (s *Service) WorkspaceCaptureBinder() workspacechanges.BindCapture {
+func (s *Service) WorkspaceCaptureBinder() changes.BindCapture {
 	return s.changes
 }
 

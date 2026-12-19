@@ -31,17 +31,18 @@ const (
 	WaitingSubagentsN   Key = "waiting_subagents_n"
 
 	// Agent process recycling and the turn watchdog.
-	RecycleResumed     Key = "recycle_resumed"
-	RecycleLongRunning Key = "recycle_long_running"
-	RecycleAuthChanged Key = "recycle_auth_changed"
-	WatchdogLoop       Key = "watchdog_loop"
-	WatchdogMaxTime    Key = "watchdog_max_time"
-	WatchdogIdle       Key = "watchdog_idle"
-	WatchdogStuck      Key = "watchdog_stuck"
-	WatchdogStopped    Key = "watchdog_stopped"
-	TurnTimedOut       Key = "turn_timed_out"
-	StallContinue      Key = "stall_continue"
-	LoopContinue       Key = "loop_continue"
+	RecycleUnresponsive Key = "recycle_unresponsive"
+	RecycleResumed      Key = "recycle_resumed"
+	RecycleLongRunning  Key = "recycle_long_running"
+	RecycleAuthChanged  Key = "recycle_auth_changed"
+	WatchdogLoop        Key = "watchdog_loop"
+	WatchdogMaxTime     Key = "watchdog_max_time"
+	WatchdogIdle        Key = "watchdog_idle"
+	WatchdogStuck       Key = "watchdog_stuck"
+	WatchdogStopped     Key = "watchdog_stopped"
+	TurnTimedOut        Key = "turn_timed_out"
+	StallContinue       Key = "stall_continue"
+	LoopContinue        Key = "loop_continue"
 
 	// Prompt framing the Agent reads.
 	EarlierConversation Key = "earlier_conversation"
@@ -208,17 +209,18 @@ var zh = map[Key]string{
 	WaitingSubagents:    "等待子 Agent 完成",
 	WaitingSubagentsN:   "等待 %d 个子 Agent 完成",
 
-	RecycleResumed:     "沙箱从休眠中恢复",
-	RecycleLongRunning: "Agent 进程已运行超过 %s",
-	RecycleAuthChanged: "Agent 的登录或配置文件已更新",
-	WatchdogLoop:       "连续 %d 次执行同一个工具调用（%s）",
-	WatchdogMaxTime:    "回合总时长超过 %s",
-	WatchdogIdle:       "连续 %s 没有任何输出、CPU 或磁盘活动",
-	WatchdogStuck:      "%w: %s，判定 Agent 卡住，回合已停止",
-	WatchdogStopped:    "%w: %s，回合已停止",
-	TurnTimedOut:       "回合超时被终止",
-	StallContinue:      "上一段因为连续没有任何输出、CPU 或磁盘活动已被终止，前台进程已经退出。工作区里已经写好的文件都还在。如果需要常驻服务，请用 setsid nohup <命令> </dev/null >日志 2>&1 & 放到后台，再从中断的地方接着做完，不要从头开始。",
-	LoopContinue:       "上一段在反复执行同一个工具调用（参数完全相同），已被终止。工作区里已经写好的文件都还在。不要再重复这个调用：先看清它为什么没有达到预期，换一种做法，再从中断的地方接着做完。",
+	RecycleUnresponsive: "Agent 会话未能响应检查",
+	RecycleResumed:      "沙箱从休眠中恢复",
+	RecycleLongRunning:  "Agent 进程已运行超过 %s",
+	RecycleAuthChanged:  "Agent 的登录或配置文件已更新",
+	WatchdogLoop:        "连续 %d 次执行同一个工具调用（%s）",
+	WatchdogMaxTime:     "回合总时长超过 %s",
+	WatchdogIdle:        "连续 %s 没有任何输出、CPU 或磁盘活动",
+	WatchdogStuck:       "%w: %s，判定 Agent 卡住，回合已停止",
+	WatchdogStopped:     "%w: %s，回合已停止",
+	TurnTimedOut:        "回合超时被终止",
+	StallContinue:       "上一段因为连续没有任何输出、CPU 或磁盘活动已被终止，前台进程已经退出。工作区里已经写好的文件都还在。如果需要常驻服务，请用 setsid nohup <命令> </dev/null >日志 2>&1 & 放到后台，再从中断的地方接着做完，不要从头开始。",
+	LoopContinue:        "上一段在反复执行同一个工具调用（参数完全相同），已被终止。工作区里已经写好的文件都还在。不要再重复这个调用：先看清它为什么没有达到预期，换一种做法，再从中断的地方接着做完。",
 
 	EarlierConversation: "此前对话（节选）：\n",
 	CurrentUserMessage:  "本轮用户消息：\n",
@@ -381,17 +383,18 @@ var en = map[Key]string{
 	WaitingSubagents:    "Waiting for sub-Agents to finish",
 	WaitingSubagentsN:   "Waiting for %d sub-Agents to finish",
 
-	RecycleResumed:     "the sandbox resumed from sleep",
-	RecycleLongRunning: "the Agent process has run for more than %s",
-	RecycleAuthChanged: "the Agent's login or configuration files changed",
-	WatchdogLoop:       "the same tool call ran %d times in a row (%s)",
-	WatchdogMaxTime:    "the turn ran longer than %s",
-	WatchdogIdle:       "no output, CPU or disk activity for %s",
-	WatchdogStuck:      "%w: %s; the Agent looked stuck, so the turn was stopped",
-	WatchdogStopped:    "%w: %s; the turn was stopped",
-	TurnTimedOut:       "The turn timed out and was stopped",
-	StallContinue:      "The previous step was stopped after a stretch with no output, CPU or disk activity, and its foreground process has exited. Files already written to the workspace are still there. If you need a long-running service, put it in the background with setsid nohup <command> </dev/null >log 2>&1 &, then finish from where it stopped instead of starting over.",
-	LoopContinue:       "The previous step was stopped because it kept repeating the same tool call with identical arguments. Files already written to the workspace are still there. Do not repeat that call: first work out why it did not do what you expected, take another approach, then finish from where it stopped.",
+	RecycleUnresponsive: "the Agent session failed its readiness check",
+	RecycleResumed:      "the sandbox resumed from sleep",
+	RecycleLongRunning:  "the Agent process has run for more than %s",
+	RecycleAuthChanged:  "the Agent's login or configuration files changed",
+	WatchdogLoop:        "the same tool call ran %d times in a row (%s)",
+	WatchdogMaxTime:     "the turn ran longer than %s",
+	WatchdogIdle:        "no output, CPU or disk activity for %s",
+	WatchdogStuck:       "%w: %s; the Agent looked stuck, so the turn was stopped",
+	WatchdogStopped:     "%w: %s; the turn was stopped",
+	TurnTimedOut:        "The turn timed out and was stopped",
+	StallContinue:       "The previous step was stopped after a stretch with no output, CPU or disk activity, and its foreground process has exited. Files already written to the workspace are still there. If you need a long-running service, put it in the background with setsid nohup <command> </dev/null >log 2>&1 &, then finish from where it stopped instead of starting over.",
+	LoopContinue:        "The previous step was stopped because it kept repeating the same tool call with identical arguments. Files already written to the workspace are still there. Do not repeat that call: first work out why it did not do what you expected, take another approach, then finish from where it stopped.",
 
 	EarlierConversation: "Earlier conversation (excerpt):\n",
 	CurrentUserMessage:  "The user's message this turn:\n",

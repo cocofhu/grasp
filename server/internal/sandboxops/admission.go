@@ -6,8 +6,9 @@ import (
 
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/models"
-	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox"
-	"github.com/cocofhu/grasp/internal/workspace"
+	"github.com/cocofhu/grasp/internal/workspace/api/capacity"
+
+	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox/api/storage"
 	"github.com/rs/zerolog/log"
 	"gorm.io/gorm"
 )
@@ -16,15 +17,15 @@ import (
 // caller holds its original process-local capacity lock around each operation.
 type Admission struct {
 	db         database.Handle
-	records    *sandboxrecords.Records
-	lock       *workspace.SandboxCapacityLock
+	records    sandboxrecords.Records
+	lock       *capacity.Lock
 	maximum    func() int
 	limitError func(int) error
 }
 
 func NewAdmission(db *gorm.DB, maximum func() int, limitError func(int) error) *Admission {
 	return &Admission{
-		db: database.NewHandle(db), records: sandboxrecords.NewRecords(db), lock: workspace.NewSandboxCapacityLock(db),
+		db: database.NewHandle(db), records: sandboxrecords.NewRecords(db), lock: capacity.NewLock(db),
 		maximum: maximum, limitError: limitError,
 	}
 }

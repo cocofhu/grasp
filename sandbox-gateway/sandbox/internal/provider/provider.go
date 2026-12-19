@@ -178,6 +178,12 @@ type Capabilities struct {
 	Resume bool
 }
 
+// SessionProber checks a resumable native session before sending new work.
+// Probe must be read-only and respect the deadline even if the agent hangs.
+type SessionProber interface {
+	Probe(context.Context) error
+}
+
 // ConfigReader is implemented by sessions whose process reads credentials or
 // settings from files only when it starts. Once any of them changes, the
 // bridge replaces the process before the next turn, resuming the native

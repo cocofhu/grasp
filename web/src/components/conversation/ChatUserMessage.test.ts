@@ -146,13 +146,9 @@ describe('ChatUserMessage markdown', () => {
     w.unmount()
   })
 
-  it.each([
-    { text: '调整标题', annotations: [{ selector: '#title' }] },
-    { text: '调整标题\n\nSelected page elements:\n/page · #title' },
-    { text: '调整标题\n\nSelected page elements:\n{"selector":"#title","label":"/page · #title"}' },
-  ])('renders structured and legacy picks as separate chips', (props) => {
+  it('renders structured picks as separate chips', () => {
     const w = mount(ChatUserMessage, {
-      props,
+      props: { text: '调整标题', annotations: [{ selector: '#title' }] },
       global: { plugins: [createI18n({ legacy: false, locale: 'zh-CN', missingWarn: false, fallbackWarn: false, messages: {} })] },
     })
     expect(w.get('.chat-prose').text()).toBe('调整标题')
@@ -160,12 +156,21 @@ describe('ChatUserMessage markdown', () => {
     w.unmount()
   })
 
-  it('preserves a similar heading written as normal message text', () => {
-    const w = mount(ChatUserMessage, { props: { text: 'Selected page elements:\nA normal sentence' } })
-    expect(w.get('.chat-prose').text()).toContain('Selected page elements:')
-    expect(w.find('[data-testid="chat-message-annotations"]').exists()).toBe(false)
-    w.unmount()
-  })
+  it.each(['/page · #title', '{"selector":"#title","label":"/page · #title"}', 'A normal sentence'])(
+    'keeps selector-like text in the user message: %s',
+    (line) => {
+      const text = `调整标题\n\nSelected page elements:\n${line}`
+      const w = mount(ChatUserMessage, {
+        props: { text },
+        global: { plugins: [createI18n({ legacy: false, locale: 'zh-CN', missingWarn: false, fallbackWarn: false, messages: {} })] },
+      })
+      expect(w.get('.chat-prose').text()).toContain('Selected page elements:')
+      expect(w.get('.chat-prose').text()).toContain(line)
+      expect(w.getComponent({ name: 'ChatCopyButton' }).props('text')).toBe(text)
+      expect(w.find('[data-testid="chat-message-annotations"]').exists()).toBe(false)
+      w.unmount()
+    },
+  )
 
   it('keeps tag-like characters inside a fenced code block', () => {
     const w = mount(ChatUserMessage, {

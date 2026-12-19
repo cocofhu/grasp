@@ -5,7 +5,10 @@
   "paths": [
     "internal/workspace",
     "internal/workspace/api",
+    "internal/workspace/api/capacity",
+    "internal/workspace/api/pricing",
     "internal/workspace/internal/store",
+    "internal/workspace/schema",
     "internal/workspace/workspacetest"
   ],
   "routes": [

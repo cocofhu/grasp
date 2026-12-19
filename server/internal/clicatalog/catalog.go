@@ -21,8 +21,6 @@ type Model struct {
 	Name   string   `json:"name"`
 	Vendor string   `json:"vendor"`
 	Tags   []string `json:"tags,omitempty"`
-	// Aliases are exact saved model IDs still handled by this CLI adapter.
-	Aliases []string `json:"aliases,omitempty"`
 	// Context is the context window in thousands of tokens; 0 means unknown.
 	Context     int  `json:"context,omitempty"`
 	Recommended bool `json:"recommended,omitempty"`

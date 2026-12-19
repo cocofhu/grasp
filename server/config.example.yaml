@@ -43,10 +43,11 @@ preview:
       base_url: ""
 
 database:
-  # driver: sqlite # 也可选 postgres 或 mysql
+  driver: sqlite
   # SQLite 路径(":memory:" 用于测试)。容器内通常用 /data/grasp.db(挂持久卷)。
   path: "grasp.db"
-  # 使用 PostgreSQL 或 MySQL 时通过 GRASP_DB_DSN 注入连接串。
+  # SQLite 时不设 DSN。使用网络数据库时将 driver 设为 postgres 或 mysql，
+  # 并通过 GRASP_DB_DSN 注入连接串。此时不使用 SQLite 路径。
 
 engine:
   profiles_root: "data/profiles"
@@ -54,24 +55,20 @@ engine:
 sandbox:
   # 沙箱镜像只在 sandbox-gateway 配置（docker/kubernetes 的 image / profiles，
   # E2B 的 defaultTemplate / templates）；Grasp 通过 GET /api/v1/capabilities 读取。
-  # 默认控制面地址；直接运行 gateway 默认听 8080，需在两端显式对齐端口。
-  gateway_url: http://127.0.0.1:8899
-  # 通过 GRASP_SANDBOX_GATEWAY_API_KEY 注入与网关 auth.apiKeys 匹配的 key。
-  gateway_api_key: ""
-  # 默认 direct。gateway 通道要求网关 API key；预览暴露由 preview.expose / 连接级
-  # preview_expose 决定（未配子域名基址时保持仅 noVNC）。沙箱仍须能访问 mcp_advertise。
-  gateway_transport: direct
-  # 仅表示用户显式意图，不再因 gateway 通道自动覆盖；只影响 auto 策略展开。
+  # 每个网关都有唯一且稳定的 ID。多网关时必须指定 default_gateway。
+  # 连接变更后重启 Grasp，新默认值只对新建沙箱生效。
+  gateways:
+    - id: local
+      url: http://127.0.0.1:8899
+      transport: direct
+      # 使用带鉴权的网关时，指定保存密钥的环境变量名。
+      # api_key_env: SANDBOX_GATEWAY_API_KEY
+      # preview_expose:
+      #   strategy: subdomain
+      #   subdomain:
+      #     base_url: https://preview.other-site.example.com
+  default_gateway: local
   private_endpoints: false
-  # 传统主连接的可选预览暴露覆盖（省略则继承全局 preview.expose）。
-  # preview_expose:
-  #   strategy: subdomain
-  #   subdomain:
-  #     base_url: https://preview.other-site.example.com
-  # 命名网关用于新增后端；默认网关只影响新沙箱，已有沙箱保留原绑定。
-  # 网关连接/默认值修改后重启 Grasp。完整示例见根目录 GATEWAY.md。
-  gateways: []
-  default_gateway: ""
   # 通用环境变量透传(厂商无关):逐条注入沙箱容器。
   # 默认 SKIP_INNER_DOCKER=0(启用 DinD);设为 "1" 则不启动内层 dockerd。
   env: {}

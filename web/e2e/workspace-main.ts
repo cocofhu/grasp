@@ -83,7 +83,7 @@ window.fetch = async (input, init) => {
   else if (path === '/settings/brand') data = brand
   else if (path === '/sandboxes/capacity') data = { used: 0, limit: settingsItems.find(item => item.key === 'max_sandboxes')?.value || 15 }
   else if (path === '/sandboxes') data = []
-  else if (path === '/notifications') data = { items: [], total: 0, unreadCount: 0, page: 1, pageSize: 20 }
+  else if (path === '/notifications') data = { items: [], total: 0, allCount: 0, unreadCount: 0, readCount: 0, page: 1, pageSize: 20 }
   else if (path.startsWith('/workspace/')) data = { items: [], total: 0, page: 1, pageSize: 20 }
   else if (path === '/auth/me' && view === '/login') return new Response(null, { status: 401 })
   else if (path === '/auth/me') data = { username: 'workspace-preview', expires_at: '2099-01-01T00:00:00Z', is_admin: true }

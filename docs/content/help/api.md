@@ -43,8 +43,10 @@ keywords: [API, OpenAPI, 项目, 会话, 消息回执, 子工作区, 交接]
 | `POST /review` | 指定 `repositoryId` 和 `targetId`。可先用 `summaryOnly: true` 查询状态，再获取完整差异供审查。 |
 | `POST /merge` | 提交相同的 `repositoryId`、`targetId` 和已审查的 `branch`、`targetBranch`、`headSha`、`targetSha`，在本地合并单个仓库。 |
 | `PATCH /visibility` | 设置 `hidden`，隐藏或恢复显示子工作区。 |
-| `GET /removal-preview` | 列出当前工作区及其下级的全部对话。删除时可传入核对过的 `expectedSpaceIds`。永久删除对话时传入所选工作区的 `expectedSessionIds`，列表有变化会暂停删除。 |
-| `POST /delete` | 移除工作树并保留分支。默认将直接下级移至项目顶层，对话保留为只读历史。可分别指定 `deleteChildren` 和 `deleteSessions` 一并删除下级或对话。 |
+| `GET /removal-preview` | 列出当前工作区及其下级的全部对话。根据各条对话的 `spaceId` 核对要删除的范围。 |
+| `POST /delete` | 移除工作树并保留分支。默认将直接下级移至项目顶层，对话保留为只读历史。可分别选择删除下级工作区和永久删除对话。 |
+
+设置 `deleteChildren: true` 时，必须在 `expectedSpaceIds` 中列出当前工作区及所有下级的 ID。设置 `deleteSessions: true` 时，必须在 `expectedSessionIds` 中列出受影响的全部对话 ID。没有对话时传入 `[]`。缺少确认列表或范围有变化时，服务端返回 HTTP 409，需重新核对后再提交。
 
 同一个创建请求重试时，保留原来的 `requestId`。即使收到 HTTP 200，也要检查各个仓库的状态。工作区就绪时，仍可能有可选仓库失败或初始化脚本正在运行。合并前任意一端的分支或提交改变，都要重新审查。参见[项目与子工作区](/guide/workspaces/)。
 
@@ -52,5 +54,6 @@ keywords: [API, OpenAPI, 项目, 会话, 消息回执, 子工作区, 交接]
 
 `POST /api/solo/sessions` 需要传入 `projectId` 和 `agentName`。不指定 `spaceId` 时，在该项目的默认工作区创建空会话。获授权的 [MCP 交接工具](/help/grasp-tool/#handoff) 可以直接开启独立会话并发送首条消息。以下路径相对于 `/api/solo/sessions/{id}`，请使用实际收件会话的 ID。
 
-1. 用户每次发送时，用单独的 `clientMessageId` 调用 `POST /turns`。如果连接中断，先查 `GET /receipts/{clientMessageId}`。未确认送达时保留草稿，避免重复发送。
-2. `GET /artifacts` 和 `GET /preview` 查询指定会话的产物与预览。`GET /changes` 展示该会话所在工作区的文件变化，同目录内其他会话的改动也可能出现。
+1. 用户每次发送时，用单独的 `clientMessageId` 调用 `POST /turns`。普通入队响应含服务端分配的 `userMsgId` 和排队数 `waiting`。如果连接中断，先查 `GET /receipts/{clientMessageId}`。未确认送达时保留草稿，避免重复发送。
+2. `GET /messages` 返回 `messages` 和 `hasMore`，每页按时间从早到晚排列。默认读取最近 20 条，最多 100 条。若 `hasMore` 为真，将本页首条消息的 ID 作为 `cursor` 获取更早的消息。
+3. `GET /artifacts` 和 `GET /preview` 查询指定会话的产物与预览。`GET /changes` 展示该会话所在工作区的文件变化，同目录内其他会话的改动也可能出现。

@@ -125,14 +125,6 @@ export function extractTextFromContent(content) {
     return '';
 }
 
-export function statusIcon(status) {
-    const s = String(status || 'pending').toLowerCase().replace(/-/g, '_');
-    if (s === 'completed' || s === 'complete' || s === 'success') return '✓';
-    if (s === 'failed' || s === 'error' || s === 'cancelled' || s === 'canceled') return '✗';
-    if (s === 'in_progress' || s === 'running' || s === 'executing') return '⏳';
-    return '◆';
-}
-
 export function formatToolContent(content) {
     if (content == null) return '';
     if (typeof content === 'string') return content;

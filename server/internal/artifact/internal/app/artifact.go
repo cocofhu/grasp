@@ -18,7 +18,6 @@ import (
 )
 
 // Sentinel errors for ArtifactService.DeleteByID (mapped by HTTP handlers).
-var ErrArtifactNotFound = errors.New("artifact not found")
 
 // ArtifactService persists session products and their revisions.
 type ArtifactService struct {
@@ -51,16 +50,14 @@ func (s *ArtifactService) SaveWithContext(ctx context.Context, sessionID, name, 
 		if err := s.lockArtifactNamespace(ctx, tx, sessionID); err != nil {
 			return err
 		}
-		writer := &ArtifactService{db: database.NewHandle(tx), maxFileBytes: s.maxFileBytes}
 		var err error
-		id, err = writer.save(ctx, sessionID, name, models.ArtifactKind(kind), content)
+		id, err = saveArtifact(ctx, tx, sessionID, name, models.ArtifactKind(kind), content)
 		return err
 	})
 	return id, err
 }
 
-func (s *ArtifactService) save(ctx context.Context, sessionID, name string, kind models.ArtifactKind, content string) (string, error) {
-	db := s.db.Connection()
+func saveArtifact(ctx context.Context, db *gorm.DB, sessionID, name string, kind models.ArtifactKind, content string) (string, error) {
 	now := time.Now()
 	turnID := api.TurnID(ctx)
 	// Replace an existing same-named artifact within the session (idempotent writes).
@@ -70,9 +67,6 @@ func (s *ArtifactService) save(ctx context.Context, sessionID, name string, kind
 		return "", err
 	}
 	if err == nil {
-		if existing.Revision < 1 {
-			existing.Revision = 1
-		}
 		// Identical content within the same turn retains its revision. A
 		// different turn owns a different version even if the bytes match.
 		if existing.Content != content || existing.Kind != kind || existing.TurnID != turnID {
@@ -193,8 +187,8 @@ func (s *ArtifactService) DeleteForSessions(sessionIDs ...string) error {
 // ArtifactFilter selects a user catalog.
 type ArtifactFilter = api.Filter
 
-func (s *ArtifactService) allQuery(f ArtifactFilter) *gorm.DB {
-	db := s.db.Connection()
+func (s *ArtifactService) allQuery(ctx context.Context, f ArtifactFilter) *gorm.DB {
+	db := s.db.For(ctx)
 	query := db.Table("artifacts").
 		Select(`artifacts.id,
 			artifacts.name, artifacts.kind, artifacts.size_bytes, artifacts.created_at, artifacts.updated_at, artifacts.revision,
@@ -236,13 +230,13 @@ func (s *ArtifactService) Owned(ctx context.Context, id, userID string) bool {
 		return false
 	}
 	var count int64
-	err := s.allQuery(ArtifactFilter{UserID: userID}).WithContext(ctx).Where("artifacts.id = ?", id).Count(&count).Error
+	err := s.allQuery(ctx, ArtifactFilter{UserID: userID}).WithContext(ctx).Where("artifacts.id = ?", id).Count(&count).Error
 	return err == nil && count == 1
 }
 
 // AllPage returns a page of artifacts plus total count.
 func (s *ArtifactService) AllPage(f ArtifactFilter, page, pageSize int) ([]models.Artifact, int64) {
-	base := s.allQuery(f)
+	base := s.allQuery(context.Background(), f)
 	var total int64
 	base.Count(&total)
 	var arts []models.Artifact
@@ -255,7 +249,7 @@ func (s *ArtifactService) AllPage(f ArtifactFilter, page, pageSize int) ([]model
 // all products of each selected session, including non-matching siblings.
 func (s *ArtifactService) AllPageBySession(f ArtifactFilter, page, pageSize int) ([]models.Artifact, int64) {
 	var total int64
-	s.allQuery(f).Distinct("artifacts.session_id").Count(&total)
+	s.allQuery(context.Background(), f).Distinct("artifacts.session_id").Count(&total)
 	if total == 0 || pageSize <= 0 {
 		return []models.Artifact{}, total
 	}
@@ -268,7 +262,7 @@ func (s *ArtifactService) AllPageBySession(f ArtifactFilter, page, pageSize int)
 		SessionID string `gorm:"column:session_id"`
 	}
 	var rows []sessionIDRow
-	s.allQuery(f).
+	s.allQuery(context.Background(), f).
 		Select("artifacts.session_id as session_id, MAX(artifacts.created_at) as latest_at").
 		Group("artifacts.session_id").
 		Order("latest_at DESC, artifacts.session_id").
@@ -287,7 +281,7 @@ func (s *ArtifactService) AllPageBySession(f ArtifactFilter, page, pageSize int)
 	expand := f
 	expand.Q = ""
 	var arts []models.Artifact
-	s.allQuery(expand).
+	s.allQuery(context.Background(), expand).
 		Where("artifacts.session_id IN ?", sessionIDs).
 		Order("artifacts.created_at DESC, artifacts.id").
 		Scan(&arts)
@@ -307,9 +301,9 @@ func (s *ArtifactService) GetByID(id string) (models.Artifact, bool) {
 func (s *ArtifactService) DeleteByID(id string) error {
 	a, ok := s.GetByID(id)
 	if !ok {
-		return ErrArtifactNotFound
+		return api.ErrNotFound
 	}
-	return s.db.Connection().Transaction(func(tx *gorm.DB) error {
+	return s.db.For(context.Background()).Transaction(func(tx *gorm.DB) error {
 		if err := s.lockArtifactNamespace(context.Background(), tx, a.SessionID); err != nil {
 			return err
 		}

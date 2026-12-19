@@ -210,7 +210,8 @@ func (s *Service) Retry(ctx context.Context, user, projectID, spaceID string, in
 		retry[pick.RepositoryID] = true
 		before := *member
 		applyRetryPick(member, pick)
-		if member.BaseRef != before.BaseRef || member.Branch != before.Branch || member.AutoBranch != before.AutoBranch {
+		if member.BaseRef != before.BaseRef || member.BaseSHA != before.BaseSHA ||
+			member.Branch != before.Branch || member.AutoBranch != before.AutoBranch {
 			changed[pick.RepositoryID] = true
 		}
 	}
@@ -221,6 +222,12 @@ func (s *Service) Retry(ctx context.Context, user, projectID, spaceID string, in
 	if err != nil {
 		return api.Space{}, err
 	}
+	// Invalidate old failures before Git can create a worktree. If the
+	// checkout transaction then rolls back, a subsequent exclusion or
+	// change must check the sandbox for a receipt, even on a retry of all.
+	if len(exclude) == 0 || len(retry) > 0 {
+		markUnconfirmed(&t, retry)
+	}
 	if len(exclude) > 0 {
 		if err := s.store.SaveSelection(ctx, &project, &t); err != nil {
 			return api.Space{}, err
@@ -229,7 +236,7 @@ func (s *Service) Retry(ctx context.Context, user, projectID, spaceID string, in
 			s.launchSetups(project, t)
 			return spaceView(t), nil
 		}
-	} else if len(retry) > 0 {
+	} else if len(t.Repos) > 0 {
 		if err := s.store.SaveProgress(ctx, &t); err != nil {
 			return api.Space{}, err
 		}
@@ -372,7 +379,9 @@ func complete(t *store.TaskSpace) bool {
 func (s *Service) prepare(ctx context.Context, project store.Project, parent store.TaskSpace, t *store.TaskSpace, retry map[string]bool) (api.Space, error) {
 	sb, release, err := s.open(ctx, project)
 	if err != nil {
-		return s.recordFailure(ctx, t, retry)
+		markUnconfirmed(t, retry)
+		t.Ready = complete(t)
+		return spaceView(*t), s.store.SaveProgress(ctx, t)
 	}
 	defer release()
 	if len(t.Repos) == 0 {
@@ -438,14 +447,12 @@ func applyCheckoutResult(r *api.Repo, result sandboxgw.CheckoutResult) {
 	}
 }
 
-func (s *Service) recordFailure(ctx context.Context, t *store.TaskSpace, retry map[string]bool) (api.Space, error) {
+func markUnconfirmed(t *store.TaskSpace, retry map[string]bool) {
 	for i := range t.Repos {
 		if !t.Repos[i].Ready && (len(retry) == 0 || retry[t.Repos[i].RepositoryID]) {
 			t.Repos[i].Error = checkoutUnavailable
 		}
 	}
-	t.Ready = complete(t)
-	return spaceView(*t), s.store.SaveProgress(ctx, t)
 }
 
 func (s *Service) checkout(project store.Project, parent, t store.TaskSpace, member api.Repo) (sandboxgw.CheckoutInput, error) {

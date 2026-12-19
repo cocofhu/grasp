@@ -14,7 +14,7 @@ import (
 	"github.com/cocofhu/grasp/internal/config"
 )
 
-// Live smoke: gateway config.bundleUrl inject before start.
+// Live smoke: SANDBOX_INJECT inject before start.
 // Requires GRASP_LIVE_GATEWAY (e.g. http://sandbox-gateway.example.com).
 // Serves /sandbox-inject on a host IP reachable from the sandbox (or
 // GRASP_LIVE_INJECT_ADVERTISE).
@@ -59,7 +59,7 @@ func TestLiveGatewayConfigHomeInject(t *testing.T) {
 	t.Cleanup(func() { config.StoreConfig(prev) })
 	config.StoreConfig(&config.Config{Server: config.ServerConfig{MCPAdvertise: advertise}})
 
-	gw := NewGatewayClient(base, os.Getenv("GRASP_SANDBOX_GATEWAY_API_KEY"))
+	gw := NewGatewayClient(base, os.Getenv("SANDBOX_GATEWAY_API_KEY"))
 	m := NewManager(gw, ManagerOptions{
 		InstallationID:  testInstallationID,
 		WorkspaceDir:    "/root/workspace",

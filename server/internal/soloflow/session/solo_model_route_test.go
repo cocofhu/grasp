@@ -6,17 +6,16 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/visitmodel"
-
-	"github.com/cocofhu/grasp/internal/agentcatalog"
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
-	"github.com/cocofhu/grasp/internal/repositories"
-
+	"github.com/cocofhu/grasp/internal/agentcatalog/api/profile"
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/chatsession"
+	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
 	"github.com/cocofhu/grasp/internal/modelconfig/modelconfigtest"
-	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/repositories"
+	"github.com/cocofhu/grasp/internal/visitmodel"
+
 	"gorm.io/gorm"
 )
 
@@ -38,7 +37,7 @@ func TestSoloRouteSettingsNotifyViewersWithoutApplyingTheNextTurn(t *testing.T) 
 	}
 	agent, _ := base.agents.Get("agentA")
 	agent.ModelBinding.ConfigurationIDs = []string{"sandbox-fixture", other.ID}
-	soloFixtureAgentCatalog(base).SetModelConfigurationResolver(func(binding *modelrouting.Binding) (string, error) {
+	soloFixtureAgentCatalog(base).SetModelConfigurationResolver(func(binding *modelrouting.AgentBinding) (string, error) {
 		if binding.ConfigurationID == other.ID {
 			return string(other.Backend), nil
 		}
@@ -51,14 +50,14 @@ func TestSoloRouteSettingsNotifyViewersWithoutApplyingTheNextTurn(t *testing.T) 
 	row := models.SoloSession{
 		ID: "notified-settings", UserID: "alice", AgentName: "agentA", Status: models.SoloStatusRunning,
 		InitialConfigurationID: "sandbox-fixture", CurrentConfigurationID: "sandbox-fixture", AppliedConfigurationID: "sandbox-fixture",
-		CurrentModelID: "aux", CurrentModelSet: true, AppliedModelID: "aux", AppliedModelSet: true,
+		CurrentModelID: "aux", AppliedModelID: "aux",
 	}
 	if err := db.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}
 	var viewers []<-chan chatsession.Event
 	for range 2 {
-		viewer, stop, err := solo.Subscribe(row.ID, "alice", -1)
+		viewer, stop, err := solo.Subscribe(row.ID, "alice", -1, "")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -71,7 +70,7 @@ func TestSoloRouteSettingsNotifyViewersWithoutApplyingTheNextTurn(t *testing.T) 
 		for _, viewer := range viewers {
 			select {
 			case event := <-viewer:
-				if event.Event != string(SoloEventModel) || event.Payload["currentConfigurationId"] != group || event.Payload["currentModelId"] != model || event.Payload["currentModelSet"] != true || event.Payload["backend"] != backend || event.Payload["reasoningEffort"] != effort || event.Payload["modelNotice"] != "" || event.Payload["pendingChange"] != pendingChange || !reflect.DeepEqual(event.Payload["reasoningEfforts"], choices) {
+				if event.Event != string(SoloEventModel) || event.Payload["currentConfigurationId"] != group || event.Payload["currentModelId"] != model || event.Payload["backend"] != backend || event.Payload["reasoningEffort"] != effort || event.Payload["modelNotice"] != "" || event.Payload["pendingChange"] != pendingChange || !reflect.DeepEqual(event.Payload["reasoningEfforts"], choices) {
 					t.Fatalf("incomplete settings notification: %#v", event)
 				}
 			default:
@@ -157,7 +156,7 @@ func TestSoloGroupQualifiedSelectionKeepsDefaultAndChoosesItsTool(t *testing.T) 
 	}
 	agent, _ := base.agents.Get("agentA")
 	agent.ModelBinding.ConfigurationIDs = []string{"sandbox-fixture", other.ID}
-	soloFixtureAgentCatalog(base).SetModelConfigurationResolver(func(binding *modelrouting.Binding) (string, error) {
+	soloFixtureAgentCatalog(base).SetModelConfigurationResolver(func(binding *modelrouting.AgentBinding) (string, error) {
 		if binding.ConfigurationID == other.ID {
 			return string(other.Backend), nil
 		}
@@ -171,7 +170,6 @@ func TestSoloGroupQualifiedSelectionKeepsDefaultAndChoosesItsTool(t *testing.T) 
 	row := models.SoloSession{
 		ID: "qualified-route", UserID: "alice", AgentName: "agentA", Status: models.SoloStatusRunning,
 		InitialConfigurationID: "sandbox-fixture", CurrentConfigurationID: "sandbox-fixture", AppliedConfigurationID: "sandbox-fixture",
-		CurrentModelSet: true, AppliedModelSet: true,
 	}
 	if err := db.Create(&row).Error; err != nil {
 		t.Fatal(err)
@@ -223,7 +221,7 @@ func TestSoloGroupQualifiedSelectionKeepsDefaultAndChoosesItsTool(t *testing.T) 
 
 func TestSoloKeepsRouteWhenAgentDefaultChanges(t *testing.T) {
 	base, _, _, db := newSoloFixture(t, 0, 3)
-	old := models.SoloSession{ID: "fixed-model-group", InitialConfigurationID: "sandbox-fixture", CurrentConfigurationID: "sandbox-fixture", AppliedConfigurationID: "sandbox-fixture", UserID: "alice", AgentName: "agentA", Status: models.SoloStatusRunning, CurrentModelSet: true, AppliedModelSet: true}
+	old := models.SoloSession{ID: "fixed-model-group", InitialConfigurationID: "sandbox-fixture", CurrentConfigurationID: "sandbox-fixture", AppliedConfigurationID: "sandbox-fixture", UserID: "alice", AgentName: "agentA", Status: models.SoloStatusRunning}
 	if err := db.Create(&old).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -244,14 +242,14 @@ func TestSoloKeepsRouteWhenAgentDefaultChanges(t *testing.T) {
 	if err := db.Create(&newGroup).Error; err != nil {
 		t.Fatal(err)
 	}
-	soloFixtureAgentCatalog(base).SetModelConfigurationResolver(func(binding *modelrouting.Binding) (string, error) {
+	soloFixtureAgentCatalog(base).SetModelConfigurationResolver(func(binding *modelrouting.AgentBinding) (string, error) {
 		if binding.ConfigurationID == newGroup.ID {
 			return "claude_code", nil
 		}
 		return "cursor", nil
 	})
 	agent, _ := base.agents.Get("agentA")
-	agent.ModelBinding = &modelrouting.Binding{Kind: "configuration", ConfigurationID: newGroup.ID, ConfigurationIDs: []string{newGroup.ID, "sandbox-fixture"}}
+	agent.ModelBinding = &modelrouting.AgentBinding{Kind: "configuration", ConfigurationID: newGroup.ID, ConfigurationIDs: []string{newGroup.ID, "sandbox-fixture"}}
 	if err := soloFixtureAgentCatalog(base).Save(agent); err != nil {
 		t.Fatal(err)
 	}
@@ -267,9 +265,9 @@ func TestSoloConfigurationSelectionKeepsCustomLayoutAndRejectsInvalidGroups(t *t
 	if err := db.Create(&configuration).Error; err != nil {
 		t.Fatal(err)
 	}
-	agent := agentapi.Agent{AcpBackend: "cursor", Layout: agentapi.AgentLayout{ConfigRoot: agentcatalog.DefaultConfigRootForBackend("cursor")}, ModelBinding: &modelrouting.Binding{Kind: "configuration", ConfigurationID: "default", ConfigurationIDs: []string{"default", configuration.ID}}}
+	agent := agentapi.Agent{AcpBackend: "cursor", Layout: agentapi.AgentLayout{ConfigRoot: profile.DefaultConfigRootForBackend("cursor")}, ModelBinding: &modelrouting.AgentBinding{Kind: "configuration", ConfigurationID: "default", ConfigurationIDs: []string{"default", configuration.ID}}}
 	selected, err := visitmodel.SelectConfiguration(db, agent, configuration.ID)
-	if err != nil || selected.AcpBackend != "codex" || selected.Layout.ConfigRoot != agentcatalog.DefaultConfigRootForBackend("codex") || len(selected.ModelBinding.ConfigurationIDs) != 0 {
+	if err != nil || selected.AcpBackend != "codex" || selected.Layout.ConfigRoot != profile.DefaultConfigRootForBackend("codex") || len(selected.ModelBinding.ConfigurationIDs) != 0 {
 		t.Fatalf("execution route: %+v %v", selected, err)
 	}
 	if agent.AcpBackend != "cursor" || agent.ModelBinding.ConfigurationID != "default" {

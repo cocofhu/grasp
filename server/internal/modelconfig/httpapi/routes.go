@@ -2,7 +2,6 @@
 package httpapi
 
 import (
-	"github.com/cocofhu/grasp/internal/apperr"
 	modelconfigapi "github.com/cocofhu/grasp/internal/modelconfig/api"
 
 	"github.com/gin-gonic/gin"
@@ -16,7 +15,6 @@ type Config struct {
 	Configurations   modelconfigapi.Configurations
 	WriteError       func(*gin.Context, error)
 	WriteErrorStatus func(*gin.Context, int, error)
-	WriteCodedError  func(*gin.Context, *apperr.Error, gin.H)
 }
 
 // Register adds the model configuration routes to the workspace session group.

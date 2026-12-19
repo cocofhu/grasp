@@ -23,6 +23,7 @@ import tempfile
 import time
 import urllib.error
 import urllib.request
+import urllib.parse
 import uuid
 
 HERE = Path(__file__).resolve().parent
@@ -177,7 +178,7 @@ class E2E:
         self.wait(lambda: self.request('/healthz', base=self.gateway) is not None, 'sandbox gateway')
         env.update({'GRASP_BLOBS_ROOT': str(self.data/'blobs'), 'GIT_ASKPASS': '/bin/false', 'GIT_TERMINAL_PROMPT': '0'})
         port = int(self.base.rsplit(':', 1)[1])
-        config = {'server': {'port': port, 'deployment_mode': 'local-demo', 'mcp_advertise': f'http://host.docker.internal:{port}', 'public_advertise': self.base}, 'database': {'path': str(self.data/'grasp.db')}, 'engine': {'profiles_root': str(self.data/'profiles')}, 'sandbox': {'gateway_url': self.gateway, 'gateway_api_key': self.gateway_key, 'runtime_bundle': str(Path(self.args.runtime_bundle).resolve()), 'work_dir': str(self.data/'configs'), 'chat_idle_timeout_seconds': 90}}
+        config = {'server': {'port': port, 'deployment_mode': 'local-demo', 'mcp_advertise': f'http://host.docker.internal:{port}', 'public_advertise': self.base}, 'database': {'path': str(self.data/'grasp.db')}, 'engine': {'profiles_root': str(self.data/'profiles')}, 'sandbox': {'gateways': [{'id': 'local', 'url': self.gateway, 'api_key': self.gateway_key, 'transport': 'direct'}], 'runtime_bundle': str(Path(self.args.runtime_bundle).resolve()), 'work_dir': str(self.data/'configs'), 'chat_idle_timeout_seconds': 90}}
         config['solo_backup'] = {'local_dir': str(self.data/'solo-backups')}
         config_path = self.data/'config.json'
         config_path.write_text(json.dumps(config)); config_path.chmod(0o600)
@@ -245,9 +246,25 @@ class E2E:
             step.update({'id': turn_id, 'reply': reply})
         self.request('/__mock/scenarios', {'id': self.run, 'turns': turns}, base=self.model)
 
+    def messages(self, session_id):
+        """Walk newest pages first, then restore transcript order for the matrix."""
+        path = '/api/solo/sessions/'+session_id+'/messages?limit=100'
+        pages, seen = [], set()
+        url = path
+        while True:
+            page = self.request(url)
+            rows = page['messages']
+            pages.append(rows)
+            if not page['hasMore']:
+                return list(itertools.chain.from_iterable(reversed(pages)))
+            if not rows or rows[0]['id'] in seen:
+                raise AssertionError('message cursor did not advance')
+            seen.add(rows[0]['id'])
+            url = path+'&'+urllib.parse.urlencode({'cursor': rows[0]['id']})
+
     def completed(self, session_id, expected):
         state = self.request('/api/solo/sessions/'+session_id)
-        messages = self.request('/api/solo/sessions/'+session_id+'/messages')
+        messages = self.messages(session_id)
         self.last_messages = messages
         if state.get('status') == 'error':
             raise AssertionError(f'Grasp session failed: {state.get("error")}')
@@ -349,7 +366,7 @@ class E2E:
             elif step['backend'] == 'kimi_code' and any(any(key in (request.get('reasoning') or {}) for key in ['thinking_effort', 'reasoning_effort', 'effort', 'output_effort']) for request in main_requests):
                 raise AssertionError('unsupported Kimi model received a reasoning strength')
         self.check_efforts(session_id)
-        persisted = [message for message in self.request('/api/solo/sessions/'+session_id+'/messages') if message['role'] == 'assistant']
+        persisted = [message for message in self.messages(session_id) if message['role'] == 'assistant']
         if len(persisted) != len(self.plan):
             raise AssertionError('assistant replies were dropped or duplicated')
         for message, step in zip(persisted, self.plan):

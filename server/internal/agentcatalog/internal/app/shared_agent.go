@@ -8,17 +8,19 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/cocofhu/grasp/internal/agentcatalog/api/profile"
+	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/envauth"
-	"github.com/cocofhu/grasp/internal/modelrouting"
+	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
 )
 
 // sharedAgentDisk mirrors agent.json under data/shared-agent/.
 type sharedAgentDisk struct {
-	AcpBackend   modelrouting.Backend  `json:"acpBackend,omitempty"`
-	ModelBinding *modelrouting.Binding `json:"modelBinding,omitempty"`
-	MCP          []MCPServer           `json:"mcp,omitempty"`
-	Env          map[string]string     `json:"env,omitempty"`
-	Layout       *AgentLayout          `json:"layout,omitempty"`
+	AcpBackend   clicatalog.Backend         `json:"acpBackend,omitempty"`
+	ModelBinding *modelrouting.AgentBinding `json:"modelBinding,omitempty"`
+	MCP          []MCPServer                `json:"mcp,omitempty"`
+	Env          map[string]string          `json:"env,omitempty"`
+	Layout       *AgentLayout               `json:"layout,omitempty"`
 }
 
 // SharedAgentService persists the shared Agent baseline on disk:
@@ -28,11 +30,11 @@ type sharedAgentDisk struct {
 type SharedAgentService struct {
 	root         string
 	mu           sync.Mutex
-	resolveModel func(*modelrouting.Binding) (string, error)
+	resolveModel func(*modelrouting.AgentBinding) (string, error)
 }
 
 // SetModelResolver validates the workspace default model configuration.
-func (s *SharedAgentService) SetModelResolver(model func(*modelrouting.Binding) (string, error)) {
+func (s *SharedAgentService) SetModelResolver(model func(*modelrouting.AgentBinding) (string, error)) {
 	s.resolveModel = model
 }
 
@@ -51,7 +53,7 @@ func NewSharedAgentService(root string) *SharedAgentService {
 	return NewShared(root, nil)
 }
 
-func NewShared(root string, resolve func(*modelrouting.Binding) (string, error)) *SharedAgentService {
+func NewShared(root string, resolve func(*modelrouting.AgentBinding) (string, error)) *SharedAgentService {
 	if strings.TrimSpace(root) == "" {
 		root = DefaultSharedAgentRoot("")
 	}
@@ -100,24 +102,24 @@ func (s *SharedAgentService) Save(cfg SharedAgentConfig) error {
 	}
 	if cfg.ModelBinding != nil {
 		if err := modelrouting.ValidateConfigurationReference(cfg.ModelBinding); err != nil {
-			return fmt.Errorf("%w: %v", ErrInvalidAgent, err)
+			return fmt.Errorf("%w: %v", profile.ErrInvalidAgent, err)
 		}
 		if s.resolveModel == nil {
-			return fmt.Errorf("%w: model configuration resolver unavailable", ErrInvalidAgent)
+			return fmt.Errorf("%w: model configuration resolver unavailable", profile.ErrInvalidAgent)
 		}
 		backend, err := s.resolveModel(cfg.ModelBinding)
 		if err != nil {
-			return fmt.Errorf("%w: %v", ErrInvalidAgent, err)
+			return fmt.Errorf("%w: %v", profile.ErrInvalidAgent, err)
 		}
-		if _, err := ParseAcpBackend(backend); err != nil {
-			return fmt.Errorf("%w: %v", ErrInvalidAgent, err)
+		if _, err := profile.ParseAcpBackend(backend); err != nil {
+			return fmt.Errorf("%w: %v", profile.ErrInvalidAgent, err)
 		}
-		cfg.AcpBackend = modelrouting.Backend(backend)
+		cfg.AcpBackend = clicatalog.Backend(backend)
 		if err := validateAdditionalModelConfigurations(cfg.ModelBinding, s.resolveModel, nil); err != nil {
-			return fmt.Errorf("%w: %v", ErrInvalidAgent, err)
+			return fmt.Errorf("%w: %v", profile.ErrInvalidAgent, err)
 		}
 	} else {
-		cfg.AcpBackend = modelrouting.BackendUnset
+		cfg.AcpBackend = clicatalog.BackendUnset
 	}
 	cfg.Env = envauth.ModelIndependentEnv(cfg.Env)
 	dir := s.root
@@ -138,7 +140,7 @@ func (s *SharedAgentService) Save(cfg SharedAgentConfig) error {
 	if err := os.WriteFile(filepath.Join(dir, "agent.json"), b, 0o644); err != nil {
 		return err
 	}
-	work := filepath.Join(dir, WorkDirName)
+	work := filepath.Join(dir, profile.WorkDirName)
 	if err := os.RemoveAll(work); err != nil {
 		return err
 	}
@@ -166,7 +168,7 @@ func (s *SharedAgentService) Save(cfg SharedAgentConfig) error {
 
 // WorkDir returns the shared workspace path when it exists.
 func (s *SharedAgentService) WorkDir() string {
-	d := filepath.Join(s.root, WorkDirName)
+	d := filepath.Join(s.root, profile.WorkDirName)
 	if fi, err := os.Stat(d); err == nil && fi.IsDir() {
 		return d
 	}
@@ -182,8 +184,8 @@ func ExtendOverlay(shared SharedAgentConfig, agent Agent) Agent {
 	out.Files = mergeFiles(shared.Files, agent.Files)
 	out.MCP = mergeMCP(shared.MCP, agent.MCP)
 	out.Layout = layoutWithDefaults(mergeLayout(shared.Layout, agent.Layout))
-	if agent.InheritModel && (strings.TrimSpace(agent.Layout.ConfigRoot) == "" || agent.Layout.ConfigRoot == DefaultConfigRootForBackend(agent.AcpBackend)) {
-		out.Layout.ConfigRoot = DefaultConfigRootForBackend(out.AcpBackend)
+	if agent.InheritModel && (strings.TrimSpace(agent.Layout.ConfigRoot) == "" || agent.Layout.ConfigRoot == profile.DefaultConfigRootForBackend(agent.AcpBackend)) {
+		out.Layout.ConfigRoot = profile.DefaultConfigRootForBackend(out.AcpBackend)
 	}
 	out.Env = envauth.OverlayEnv(envauth.ModelIndependentEnv(shared.Env), agent.Env)
 	if out.Env == nil {
@@ -268,10 +270,12 @@ func (s *SharedAgentService) readConfig() sharedAgentDisk {
 	if err != nil {
 		return cfg
 	}
-	_ = json.Unmarshal(b, &cfg)
+	if err := json.Unmarshal(b, &cfg); err != nil {
+		return sharedAgentDisk{}
+	}
 	return cfg
 }
 
 func (s *SharedAgentService) readFiles() []AgentFile {
-	return readTreeIfDir(filepath.Join(s.root, WorkDirName))
+	return readTreeIfDir(filepath.Join(s.root, profile.WorkDirName))
 }

@@ -4,22 +4,22 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/cocofhu/grasp/internal/agentcatalog"
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
-
+	"github.com/cocofhu/grasp/internal/agentcatalog/api/profile"
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/modelrouting"
+	"github.com/cocofhu/grasp/internal/clicatalog"
+	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
 
 	"github.com/gin-gonic/gin"
 )
 
 type sharedAgentBody struct {
-	AcpBackend   string                `json:"acpBackend"`
-	ModelBinding *modelrouting.Binding `json:"modelBinding"`
-	Files        []agentapi.AgentFile  `json:"files"`
-	MCP          []agentapi.MCPServer  `json:"mcp"`
-	Env          map[string]string     `json:"env"`
-	Layout       agentapi.AgentLayout  `json:"layout"`
+	AcpBackend   string                     `json:"acpBackend"`
+	ModelBinding *modelrouting.AgentBinding `json:"modelBinding"`
+	Files        []agentapi.AgentFile       `json:"files"`
+	MCP          []agentapi.MCPServer       `json:"mcp"`
+	Env          map[string]string          `json:"env"`
+	Layout       agentapi.AgentLayout       `json:"layout"`
 }
 
 func sharedAgentDTO(cfg agentapi.SharedAgentConfig) gin.H {
@@ -66,7 +66,7 @@ func (h *Handlers) PutSharedAgent(c *gin.Context) {
 		return
 	}
 	cfg := agentapi.SharedAgentConfig{
-		AcpBackend: modelrouting.Backend(b.AcpBackend), ModelBinding: b.ModelBinding,
+		AcpBackend: clicatalog.Backend(b.AcpBackend), ModelBinding: b.ModelBinding,
 		Files:  b.Files,
 		MCP:    b.MCP,
 		Env:    b.Env,
@@ -77,7 +77,7 @@ func (h *Handlers) PutSharedAgent(c *gin.Context) {
 	}
 	if err := h.SharedAgent.Save(cfg); err != nil {
 		status := http.StatusInternalServerError
-		if errors.Is(err, agentcatalog.ErrInvalidAcpBackend) || errors.Is(err, agentcatalog.ErrInvalidAgent) {
+		if errors.Is(err, profile.ErrInvalidAcpBackend) || errors.Is(err, profile.ErrInvalidAgent) {
 			status = http.StatusBadRequest
 		}
 		writeErrorStatus(c, status, err)

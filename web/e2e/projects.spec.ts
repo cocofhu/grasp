@@ -148,7 +148,7 @@ test('New chat offers project creation when the account has no projects', async 
   await installWorkspaceApiDefaults(page)
   await routeApi(page, '**/api/projects', route => route.fulfill({ json: { projects: [] } }))
   await routeApi(page, '**/api/repositories', route => route.fulfill({ json: [] }))
-  await page.goto('/workspace-config.html?view=' + encodeURIComponent('/solo?new=1'))
+  await page.goto('/workspace-config.html?view=' + encodeURIComponent('/dashboard?new=1'))
   await expect(page.getByTestId('solo-create-modal')).toHaveCount(0)
   await page.getByTestId('chat-new-project').click()
   await expect(page.getByTestId('workspace-name')).toBeEditable()
@@ -312,9 +312,9 @@ test('project expansion preserves the draft and an agent-created conversation op
       })
     }
     if (path.endsWith('/target/messages')) {
-      return route.fulfill({ json: [{ id: 'task', role: 'user', content: 'Review totals' }] })
+      return route.fulfill({ json: { messages: [{ id: 'task', role: 'user', content: 'Review totals' }], hasMore: false } })
     }
-    if (path.endsWith('/messages')) return route.fulfill({ json: [] })
+    if (path.endsWith('/messages')) return route.fulfill({ json: { messages: [], hasMore: false } })
     if (path.endsWith('/turns')) return route.fulfill({ json: { userMsgId: 'sent', waiting: 0 } })
     return route.fulfill({ json: path.endsWith('/source') ? source : target })
   })
@@ -327,7 +327,7 @@ test('project expansion preserves the draft and an agent-created conversation op
         socket.send(JSON.stringify({ type: 'session', event: 'workspace_changed' }))
       }
     }
-    socket.send(JSON.stringify({ type: 'session', event: 'queue_state', busy: false, items: [] }))
+    socket.send(JSON.stringify({ type: 'session', event: 'queue_state', streamId: 'stream', sessionGeneration: 1, revision: 1, busy: false, items: [] }))
   })
   await page.goto('/workspace-config.html?view=/dashboard')
   const home = page.getByTestId('home-input')

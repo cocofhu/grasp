@@ -7,7 +7,7 @@ import (
 	"github.com/cocofhu/grasp/internal/solo/api"
 )
 
-func BindingFor(row *models.SoloSession) api.ChatBinding {
+func BindingFor(row *api.Session) api.ChatBinding {
 	return api.ChatBinding{
 		ID: row.ID, ProjectID: row.ProjectID, SpaceID: row.SpaceID, UserID: row.UserID, WorkDir: row.WorkDir,
 		AgentName: row.AgentName, ChatID: row.ChatID, ToolToken: row.ToolToken, SandboxID: row.SandboxID,
@@ -19,17 +19,17 @@ func BindingFor(row *models.SoloSession) api.ChatBinding {
 
 func (s *Records) ChatBinding(ctx context.Context, id string) (api.ChatBinding, error) {
 	var row models.SoloSession
-	if err := s.connection().WithContext(ctx).Where("id = ?", id).Take(&row).Error; err != nil {
+	if err := s.db.For(ctx).WithContext(ctx).Where("id = ?", id).Take(&row).Error; err != nil {
 		return api.ChatBinding{}, err
 	}
-	return BindingFor(&row), nil
+	return BindingFor((*api.Session)(&row)), nil
 }
 
 // VisitWorkspaces captures each physical checkout once, even with several agents
 // working in the same directory. The guest owner must match every session.
 func (s *Records) VisitWorkspaces(ctx context.Context, id uint, projectID, user string, visit func(spaceID, dir string, repos []models.SessionRepo) error) error {
 	var rows []models.SoloSession
-	err := s.connection().WithContext(ctx).Where("sandbox_id = ? AND project_id = ? AND user_id = ? AND space_id <> ''", id, projectID, user).
+	err := s.db.For(ctx).WithContext(ctx).Where("sandbox_id = ? AND project_id = ? AND user_id = ? AND space_id <> ''", id, projectID, user).
 		Select("space_id", "work_dir", "repos").Order("updated_at desc").Find(&rows).Error
 	if err != nil {
 		return err

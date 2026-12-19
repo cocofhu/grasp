@@ -34,7 +34,7 @@
         headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
 /embed-api/solo/{sessionId}/model:
   servers: [{url: /}]
   post:
@@ -62,25 +62,25 @@
         headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
       '404':
         description: The session is missing or belongs to a different user.
         headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
       '409':
         description: The session is closed or its resident is unavailable.
         headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
       '500':
         description: The session operation could not be completed.
         headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
 /embed-api/solo/{sessionId}/turns:
   servers: [{url: /}]
   post:
@@ -112,25 +112,25 @@
         headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
       '404':
         description: The owned session or one of its referenced records cannot be found.
         headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
       '409':
         description: The session is closed, unavailable or stopped, the queue is full, or the turn cannot be admitted.
         headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
       '503':
         description: The session is recovering or the queue could not be saved.
         headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
 /embed-api/solo/{sessionId}/turns/cancel:
   servers: [{url: /}]
   post:
@@ -153,13 +153,13 @@
         headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
       '503':
         description: The queue change could not be saved.
         headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
 /embed-api/solo/{sessionId}/queue:
   servers: [{url: /}]
   put:
@@ -187,25 +187,25 @@
         headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
       '404':
         description: The Solo session is missing or belongs to another user.
         headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
       '409':
         description: The submitted order does not list exactly the current waiting turns of an existing worker.
         headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
       '503':
         description: The queue change could not be saved.
         headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
 /embed-api/solo/{sessionId}/queue/{turnId}:
   servers: [{url: /}]
   delete:
@@ -229,19 +229,19 @@
         headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
       '409':
         description: The turn is active or absent from an existing worker queue.
         headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
       '503':
         description: The queue change could not be saved.
         headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
 /embed-api/solo/{sessionId}/queue/{turnId}/steer:
   servers: [{url: /}]
   post:
@@ -265,19 +265,19 @@
         headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
       '409':
         description: The queue transition could not be applied.
         headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
       '503':
         description: The queue change could not be saved.
         headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
 /solo/sessions/{id}/chat:
   get:
     operationId: connectSoloChat
@@ -299,12 +299,12 @@
         description: The session is missing or belongs to a different user.
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
       '503':
         description: Solo is unavailable.
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
 /solo/sessions/{id}/close:
   post:
     operationId: closeSoloSession
@@ -325,17 +325,17 @@
         description: The session is missing or belongs to a different user.
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
       '500':
         description: The session operation could not be completed.
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
       '503':
         description: Solo is unavailable or the server is draining.
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
 /solo/sessions/{id}/restart:
   post:
     operationId: restartSoloSession
@@ -356,27 +356,27 @@
         description: The session Agent or its configuration cannot be used.
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
       '404':
         description: The session is missing or belongs to a different user.
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
       '409':
         description: The session is still active or Sandbox capacity prevents a new resident.
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
       '500':
         description: The session operation could not be completed.
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
       '503':
         description: Solo is unavailable or the server is draining.
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
 /solo/sessions/{id}/stop:
   post:
     operationId: stopSoloSession
@@ -397,22 +397,22 @@
         description: The session is missing or belongs to a different user.
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
       '409':
         description: The session is not running or a turn is still active or queued.
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
       '500':
         description: The session operation could not be completed.
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
       '503':
         description: The backup facility is unavailable, Solo is unavailable, or the server is draining.
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
 /solo/sessions/{id}/resume:
   post:
     operationId: resumeSoloSession
@@ -438,27 +438,27 @@
         description: The body includes unsupported options or the session Agent is unavailable.
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
       '404':
         description: The session is missing or belongs to a different user.
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
       '409':
         description: The session is not stopped.
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
       '500':
         description: The session operation could not be completed.
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
       '503':
         description: Solo is unavailable or the server is draining.
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
 /solo/sessions/{id}/wake:
   post:
     operationId: wakeSoloSession
@@ -479,27 +479,27 @@
         description: The session is missing or belongs to a different user.
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
       '409':
         description: There is no resumable running resident for this conversation.
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
       '500':
         description: The session operation could not be completed.
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
       '502':
         description: The original resident could not be woken.
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
       '503':
         description: The resident is still being saved, Solo is unavailable, or the server is draining.
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
 /solo/sessions/{id}/model:
   post:
     operationId: setSoloSessionModel
@@ -525,27 +525,27 @@
         description: The model group, model, reasoning effort, speed tier or request body is invalid.
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
       '404':
         description: The session is missing or belongs to a different user.
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
       '409':
         description: The session is closed or its resident is unavailable.
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
       '500':
         description: The session operation could not be completed.
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
       '503':
         description: Solo is unavailable or the server is draining.
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
 /solo/sessions/{id}/turns:
   post:
     operationId: startSoloTurn
@@ -575,17 +575,17 @@
         description: The request body, turn content, reference or command cannot be accepted.
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
       '404':
         description: The owned session or one of its referenced records cannot be found.
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
       '409':
         description: The session is closed, unavailable or stopped, the queue is full, or the turn cannot be admitted.
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
       '503': {$ref: '#/components/responses/SoloSubmitUnavailable'}
 /solo/sessions/{id}/turns/cancel:
   post:
@@ -608,12 +608,12 @@
         description: The Solo session is missing or belongs to another user.
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
       '409':
         description: The target turn is no longer current.
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
       '503': {$ref: '#/components/responses/SoloQueueUnavailable'}
 /solo/sessions/{id}/queue:
   put:
@@ -640,17 +640,17 @@
         description: The JSON body cannot be decoded.
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
       '404':
         description: The Solo session is missing or belongs to another user.
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
       '409':
         description: The submitted order does not list exactly the current waiting turns of an existing worker.
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
       '503': {$ref: '#/components/responses/SoloQueueUnavailable'}
 /solo/sessions/{id}/queue/{turnId}:
   delete:
@@ -673,12 +673,12 @@
         description: The session is missing or not owned by the caller, or no worker was found for the requested turn.
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
       '409':
         description: The turn is active or absent from an existing worker queue.
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
       '503': {$ref: '#/components/responses/SoloQueueUnavailable'}
 /solo/sessions/{id}/queue/{turnId}/steer:
   post:
@@ -701,12 +701,12 @@
         description: The Solo session or requested waiting turn could not be found.
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
       '409':
         description: The queue transition could not be applied.
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
       '503': {$ref: '#/components/responses/SoloQueueUnavailable'}
 /solo/sessions/{id}/receipts/{clientMessageId}:
   parameters:

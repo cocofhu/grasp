@@ -2,6 +2,7 @@ package sandboxgw
 
 import (
 	"context"
+	"strings"
 	"testing"
 )
 
@@ -17,21 +18,36 @@ func TestBundleIDFromURLAndBuildInject(t *testing.T) {
 	}
 
 	m := NewManager(nil, ManagerOptions{InstallationID: testInstallationID})
-	if m.buildInjectConfig("", "/cfg") != nil {
-		t.Fatal("empty hostDir")
+	if _, err := m.prepareMultiInject(t.TempDir(), "/cfg", nil, nil); err == nil {
+		t.Fatal("missing store")
 	}
-	if m.buildInjectConfig("/tmp/x", "/cfg") != nil {
-		t.Fatal("nil bundles")
-	}
-
-	store := NewBundleStore()
-	m.bundles = store
+	m.bundles = NewBundleStore()
 	m.injectAdvertiseFallback = "http://127.0.0.1:8080"
-	dir := t.TempDir()
-	inj := m.buildInjectConfig(dir, "/root/.cursor")
-	if inj == nil || inj.BundleURL == "" || inj.Headers == "" {
-		t.Fatalf("inject: %+v", inj)
+	inj, err := m.prepareMultiInject(t.TempDir(), "/root/.cursor", nil, nil)
+	if err != nil || len(inj.parts) != 2 || inj.headers == "" {
+		t.Fatalf("inject: %+v %v", inj, err)
 	}
+}
+
+func TestCreateRejectsIncompleteInputs(t *testing.T) {
+	gw, fake := newInlineGW(t)
+	m := NewManager(gw, ManagerOptions{InstallationID: testInstallationID})
+	_, err := m.Create(context.Background(), Spec{Name: "missing-store", ConfigHome: t.TempDir(), Env: map[string]string{BridgePasswordEnv: testBridgePassword}})
+	if err == nil || fake.lastCreate != nil {
+		t.Fatalf("created sandbox after missing inputs: %v", err)
+	}
+}
+
+func bundleIDFromURL(u string) string {
+	u = strings.TrimSpace(u)
+	if u == "" {
+		return ""
+	}
+	i := strings.LastIndex(u, "/")
+	if i < 0 {
+		return ""
+	}
+	return strings.TrimSuffix(u[i+1:], ".tgz")
 }
 
 func TestManagerAttachDestroyStatusBranches(t *testing.T) {
@@ -45,7 +61,7 @@ func TestManagerAttachDestroyStatusBranches(t *testing.T) {
 	m := NewManager(gw, ManagerOptions{InstallationID: testInstallationID, WorkspaceDir: "/ws"})
 	ctx := context.Background()
 
-	sb, err := m.Attach(ctx, "att-1")
+	sb, err := m.Attach(ctx, localID("att-1"))
 	if err != nil || sb == nil || sb.ID == "" {
 		t.Fatalf("Attach: %+v %v", sb, err)
 	}
@@ -55,7 +71,7 @@ func TestManagerAttachDestroyStatusBranches(t *testing.T) {
 	}
 	found := false
 	for _, n := range names {
-		if n == "att-1" {
+		if n == localID("att-1") {
 			found = true
 			break
 		}
@@ -67,11 +83,11 @@ func TestManagerAttachDestroyStatusBranches(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if sts["att-1"] == "" {
+	if sts[localID("att-1")] == "" {
 		t.Fatalf("ListStatuses missing att-1: %v", sts)
 	}
 
-	if err := m.DestroyByName(ctx, "att-1"); err != nil {
+	if err := m.DestroyByName(ctx, localID("att-1")); err != nil {
 		t.Fatal(err)
 	}
 	_ = m.DestroyByName(ctx, "")
@@ -106,13 +122,14 @@ func TestSandboxFromGWAndCreds(t *testing.T) {
 		ID: "id1", Status: "running",
 		Endpoints: map[string]string{"session": "1.2.3.4:9", "ssh": "1.2.3.4:22"},
 	}
-	sb := m.sandboxFromGW(gw, "/custom")
-	if sb == nil || sb.ID != "id1" || sb.WorkspaceDir != "/custom" || sb.MemoryMB != 0 {
+	gw.WorkspaceDir = "/custom"
+	sb, err := m.sandboxFromGW(gw)
+	if err != nil || sb == nil || sb.ID != "id1" || sb.WorkspaceDir != "/custom" || sb.MemoryMB != 0 {
 		t.Fatal("sandbox handle mismatch")
 	}
 	gw.Resources = &GWResources{CPUCores: 2, MemoryMB: 3072, DiskGi: 20}
-	if got := m.sandboxFromGW(gw, "").MemoryMB; got != 3072 {
-		t.Fatalf("gateway-resolved memory not recorded: %d", got)
+	if got, err := m.sandboxFromGW(gw); err != nil || got.MemoryMB != 3072 {
+		t.Fatalf("gateway-resolved memory not recorded: %v", err)
 	}
 	c := m.creds("h", 22)
 	if c.user != "u" || c.password != "" || c.host != "h" || c.port != 22 {

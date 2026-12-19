@@ -26,7 +26,7 @@ None.
 
 The workspace removal preview returns the IDs, workspace IDs and titles of every selected conversation owned by the caller, across all statuses and beyond the sidebar page limit.
 
-The browser and preview drawer use the same authenticated turn and cancellation operations. The browser also supports receipt lookup. The [session service](session/sandbox_solo_session.go) and [workspace tools](session/workspace_tools.go) call storage through the Solo module.
+The browser and preview drawer use the same authenticated turn and cancellation operations. Each ordinary enqueue returns a server-assigned message ID. The browser also supports receipt lookup by client request ID. The chat socket honors an event sequence only when the supplied stream ID matches its current stream. The transcript endpoint always returns a page of messages and a history cursor can only address the caller’s own conversation. The [session service](session/sandbox_solo_session.go) and [workspace tools](session/workspace_tools.go) call storage through the Solo module.
 
 ## Allowed dependencies
 
@@ -49,6 +49,8 @@ The browser and preview drawer use the same authenticated turn and cancellation 
 <!-- END GENERATED: allowed dependencies -->
 
 ## Invariants
+
+A worker must own the saved turn before it can persist input, dispatch to the agent or settle the result. Recovery can replace that claim. The previous worker then stops without changing the new owner’s transcript. Recovery clears a stale queue only if the saved entries still match the snapshot it inspected.
 
 The admitted handoff stays first until it starts or is withdrawn. Its stored context ID marks the input as awaiting dispatch, even while the worker prepares the sandbox. The worker clears this marker in a durable active checkpoint before calling the agent. Recovery can restart preparation for an unfinished input with the marker. After the checkpoint, it only reconnects or settles the existing operation.
 

@@ -36,8 +36,10 @@ func TestStoreCRUD(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Env()["K"] != "V" || got.Labels()["l"] != "1" || got.Endpoints()[80] != "h:80" {
-		t.Fatalf("%+v env=%v", got, got.Env())
+	env, envErr := got.Env()
+	labels, labelsErr := got.Labels()
+	if envErr != nil || labelsErr != nil || env["K"] != "V" || labels["l"] != "1" || got.Endpoints()[80] != "h:80" {
+		t.Fatalf("unexpected saved record: %+v", got)
 	}
 
 	got.Status = models.StatusRunning
@@ -104,6 +106,17 @@ func TestListLabelFilter(t *testing.T) {
 	got, err = st.List(context.Background(), ListFilter{Labels: map[string]string{"owner": "missing"}})
 	if err != nil || len(got) != 0 {
 		t.Fatalf("want empty, got %v err=%v", got, err)
+	}
+}
+
+func TestLabelFilterRejectsMalformedLabels(t *testing.T) {
+	st := testStore(t)
+	sb := &models.Sandbox{ID: "bad", LabelsJSON: `{"owner":"matching","bad":null}`}
+	if err := st.Create(t.Context(), sb); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := st.List(t.Context(), ListFilter{Labels: map[string]string{"owner": "matching"}}); err == nil || got != nil {
+		t.Fatalf("partial label match returned %v, %v", got, err)
 	}
 }
 

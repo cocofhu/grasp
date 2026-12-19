@@ -8,7 +8,6 @@ import (
 	referenceapi "github.com/cocofhu/grasp/internal/reference/api"
 	"github.com/cocofhu/grasp/internal/reporting"
 	repositoryapi "github.com/cocofhu/grasp/internal/repositories/api"
-	"github.com/cocofhu/grasp/internal/solo"
 	soloapi "github.com/cocofhu/grasp/internal/solo/api"
 	soloflowapi "github.com/cocofhu/grasp/internal/soloflow/api"
 	"github.com/cocofhu/grasp/internal/soloflow/session"
@@ -54,9 +53,8 @@ type SoloTranscript interface {
 	TurnStates(ctx context.Context, id, user string, ids []string) (map[string]soloapi.TurnState, error)
 	Env(id string, user string) ([]soloapi.EnvEntry, error)
 	MessageHasAttachment(sessionID string, messageID string, ref string) bool
-	MessagePage(id string, user string, before string, limit int) (solo.MessagePage, error)
-	Transcript(id string, user string) ([]soloapi.Message, error)
-	Subscribe(id string, user string, afterSeq int, streamID ...string) (<-chan chatsession.Event, func(), error)
+	MessagePage(id string, user string, before string, limit int) (soloapi.MessagePage, error)
+	Subscribe(id string, user string, afterSeq int, streamID string) (<-chan chatsession.Event, func(), error)
 }
 
 // SoloTurnQueue submits and controls the owner’s queued turns.
@@ -66,7 +64,6 @@ type SoloTurnQueue interface {
 	QueueTurn(id, user string, input session.SoloTurnInput) (soloflowapi.TurnWaiting, error)
 	RemoveQueued(id string, user string, turnID string) error
 	ReorderQueued(id string, user string, ids []string) error
-	SendAndSteer(ctx context.Context, id string, user string, text string, images []models.PromptImage, refs []session.ReferenceInput, picks ...models.ReactAnnotation) (chatsession.SteerOutcome, error)
 	SteerQueued(ctx context.Context, id string, user string, turnID string) (chatsession.SteerOutcome, error)
 }
 

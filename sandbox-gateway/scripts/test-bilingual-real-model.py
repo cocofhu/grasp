@@ -196,7 +196,7 @@ class Run:
         port = int(self.base.rsplit(':', 1)[1])
         config = {'server': {'port': port, 'deployment_mode': 'local-demo', 'mcp_advertise': f'http://host.docker.internal:{port}', 'public_advertise': self.base},
                   'database': {'path': str(self.data/'grasp.db')}, 'engine': {'profiles_root': str(self.data/'profiles')},
-                  'sandbox': {'gateway_url': gw, 'gateway_api_key': key, 'runtime_bundle': str(Path(self.args.runtime_bundle).resolve()), 'work_dir': str(self.data/'configs')},
+                  'sandbox': {'gateways': [{'id': 'local', 'url': gw, 'api_key': key, 'transport': 'direct'}], 'runtime_bundle': str(Path(self.args.runtime_bundle).resolve()), 'work_dir': str(self.data/'configs')},
                   'solo_backup': {'local_dir': str(self.data/'solo-backups')}}
         cfg = self.data/'config.json'
         cfg.write_text(json.dumps(config))
@@ -232,7 +232,7 @@ class Run:
 
         def done():
             st = self.req('/api/solo/sessions/'+sid)
-            msgs = self.req('/api/solo/sessions/'+sid+'/messages')
+            msgs = self.req('/api/solo/sessions/'+sid+'/messages')['messages']
             if st.get('status') == 'error':
                 raise RuntimeError('solo session error: '+str(st.get('error')))
             replies = [m for m in msgs if m['role'] == 'assistant']

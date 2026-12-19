@@ -1,6 +1,8 @@
 package reporting
 
 import (
+	pricingconfig "github.com/cocofhu/grasp/internal/workspace/api/pricing"
+
 	"context"
 	"errors"
 	"sort"
@@ -8,8 +10,6 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/workspace"
-	"gorm.io/gorm"
 )
 
 const (
@@ -197,7 +197,7 @@ func (s *Service) GlobalTokenStats(ctx context.Context, q GlobalTokenStatsQuery)
 		return GlobalTokenStatsResult{}, err
 	}
 
-	unknownAlias := unknownModelAlias(s.db)
+	unknownAlias := pricingconfig.UnknownModelAlias(s.db)
 
 	modelSeen := map[string]string{}
 	unpriced := map[string]struct{}{}
@@ -574,7 +574,7 @@ func rebucketGlobalModelKey(mk string, unknownAlias string) string {
 		return mk
 	}
 	alias := strings.TrimSpace(unknownAlias)
-	if workspace.IsConfiguredUnknownAlias(alias) {
+	if pricingconfig.IsConfiguredUnknownAlias(alias) {
 		return alias
 	}
 	return mk
@@ -903,7 +903,7 @@ func buildGlobalModelStats(cur, prev *globalAgg, unknownAlias string, topN int) 
 		}
 		name := m.Name
 		if m.Unknown {
-			if workspace.IsConfiguredUnknownAlias(unknownAlias) {
+			if pricingconfig.IsConfiguredUnknownAlias(unknownAlias) {
 				name = unknownAlias
 			}
 		}
@@ -949,15 +949,6 @@ func sortOptions(list []GlobalTokenStatsFilterOption) []GlobalTokenStatsFilterOp
 		return list[i].Key < list[j].Key
 	})
 	return list
-}
-
-// unknownModelAlias is the workspace's configured display model for unknown usage.
-func unknownModelAlias(db *gorm.DB) string {
-	ws, err := workspace.New(db).Workspace()
-	if err != nil {
-		return workspace.ResolveUnknownModelDisplayName("")
-	}
-	return workspace.ResolveUnknownModelDisplayName(ws.UnknownModelDisplayName)
 }
 
 func priceGlobalRow(row *globalTokenUsageRow, pricing TokenPricing, unknownAlias string, modelSeen map[string]string, unpriced map[string]struct{}) {

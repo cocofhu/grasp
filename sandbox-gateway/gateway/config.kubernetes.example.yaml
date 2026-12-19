@@ -5,6 +5,7 @@ server:
   listen: ":8080"
   finalizeTimeoutSeconds: 1200
 database:
+  # Set SBGW_DB_DRIVER=mysql or postgres when supplying SBGW_DB_DSN.
   driver: sqlite
   path: gateway.db # mount persistent storage, or configure MySQL (see guide)
 ports:

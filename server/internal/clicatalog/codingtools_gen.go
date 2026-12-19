@@ -191,9 +191,9 @@ var catalog = map[string][]Model{
 		{ID: "deepseek-v4-pro", Name: "DeepSeek V4 Pro", Vendor: "deepseek"},
 	},
 	"kimi_code": {
-		{ID: "k3.1-pro", Name: "Kimi K3.1 Pro", Vendor: "kimi", Tags: []string{"vision", "reasoning"}, Aliases: []string{"kimi-k3.1-pro"}, Context: 1000, Recommended: true, Efforts: []string{"low", "high", "max"}},
-		{ID: "k3.1-pro-highspeed", Name: "Kimi K3.1 Pro Highspeed", Vendor: "kimi", Tags: []string{"vision", "reasoning"}, Aliases: []string{"kimi-k3.1-pro-highspeed"}, Context: 1000, Efforts: []string{"low", "high", "max"}},
-		{ID: "k3", Name: "Kimi K3", Vendor: "kimi", Tags: []string{"vision", "reasoning"}, Aliases: []string{"kimi-k3"}, Context: 1000, Efforts: []string{"low", "high", "max"}},
+		{ID: "k3.1-pro", Name: "Kimi K3.1 Pro", Vendor: "kimi", Tags: []string{"vision", "reasoning"}, Context: 1000, Recommended: true, Efforts: []string{"low", "high", "max"}},
+		{ID: "k3.1-pro-highspeed", Name: "Kimi K3.1 Pro Highspeed", Vendor: "kimi", Tags: []string{"vision", "reasoning"}, Context: 1000, Efforts: []string{"low", "high", "max"}},
+		{ID: "k3", Name: "Kimi K3", Vendor: "kimi", Tags: []string{"vision", "reasoning"}, Context: 1000, Efforts: []string{"low", "high", "max"}},
 		{ID: "k3-256k", Name: "Kimi K3 256K", Vendor: "kimi", Tags: []string{"vision", "reasoning"}, Context: 256, Efforts: []string{"low", "high", "max"}},
 		{ID: "kimi-for-coding", Name: "Kimi K2.8 Preview", Vendor: "kimi", Tags: []string{"vision", "reasoning"}, Context: 1000, Efforts: []string{"low", "high", "max"}},
 		{ID: "kimi-for-coding-highspeed", Name: "Kimi K2.7 Code Highspeed", Vendor: "kimi", Tags: []string{"vision", "reasoning"}, Context: 256},

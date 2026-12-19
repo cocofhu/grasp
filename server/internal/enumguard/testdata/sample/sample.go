@@ -6,12 +6,14 @@ import (
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/sessionstate"
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 )
 
 const raw = "starting"
-const wrong models.SoloStatus = "running" // want
+const wrong models.SoloStatus = "running"         // want
+const wrongState sessionstate.Status = "stopping" // want
 
 type runStatusAlias = models.SoloStatus
 

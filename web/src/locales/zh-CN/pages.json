@@ -770,6 +770,8 @@
       "copied": "已复制",
       "cleanupTitle": "回收空闲沙箱",
       "cleanupWarning": "保存空闲沙箱的环境后释放资源，再次使用时自动恢复。正在执行任务或有活动的沙箱会跳过；保存失败时保留环境。",
+      "cleanupResult": "已停止 {stopped} 个沙箱，跳过 {skipped} 个，失败 {failed} 个。",
+      "cleanupFailed": "无法清理空闲沙箱，请重试。",
       "cleanupConfirm": "确认回收当前空闲的沙箱吗？",
       "meta": {
         "source": "项目",
@@ -1552,8 +1554,7 @@
           "pasteNow": "粘贴到当前窗口",
           "terminalPaste": "终端粘贴（Ctrl+Shift+V）",
           "tooLarge": "单次最多可粘贴 128 KiB 文本，请分段粘贴。",
-          "failed": "无法写入沙箱剪贴板，请重试。",
-          "runtimeOutdated": "请更新沙箱运行时后使用剪贴板。"
+          "failed": "无法写入沙箱剪贴板，请重试。"
         },
         "usePick": "添加到聊天 ⤴",
         "clearPick": "清除",

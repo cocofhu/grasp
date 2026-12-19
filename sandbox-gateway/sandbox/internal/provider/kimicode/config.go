@@ -42,29 +42,21 @@ func BaseURL(region string) (string, error) {
 	}
 }
 
-// canonicalModel preserves the three saved K3 aliases while sending only the
-// exact IDs supported by the Coding Plan API. Unknown IDs must not reach the
-// vendor, which can silently fall back to a different model.
-func canonicalModel(model string) (string, bool) {
-	switch strings.TrimSpace(model) {
-	case "k3.1-pro", "kimi-k3.1-pro":
-		return "k3.1-pro", true
-	case "k3.1-pro-highspeed", "kimi-k3.1-pro-highspeed":
-		return "k3.1-pro-highspeed", true
-	case "k3", "kimi-k3":
-		return "k3", true
-	case "k3-256k", "kimi-for-coding", "kimi-for-coding-highspeed":
-		return strings.TrimSpace(model), true
-	default:
-		return "", false
+// Only send IDs from the Coding Plan catalog. An unknown ID can make
+// the vendor silently choose a different model.
+func supportedModel(model string) bool {
+	for _, entry := range provider.KimiCodeModels() {
+		if model == entry.ID {
+			return true
+		}
 	}
+	return false
 }
 
 // ReasoningEfforts is the exact set supported by Coding Plan models. The
 // K2.7 Highspeed model has no separate effort control.
 func ReasoningEfforts(model string) []string {
-	wireModel, _ := canonicalModel(model)
-	switch wireModel {
+	switch strings.TrimSpace(model) {
 	case "k3", "k3.1-pro", "k3.1-pro-highspeed", "k3-256k", "kimi-for-coding":
 		return []string{"low", "high", "max"}
 	default:
@@ -85,8 +77,7 @@ func validateReasoningEffort(model, effort string) error {
 }
 
 func defaultReasoningEffort(model string) string {
-	wireModel, _ := canonicalModel(model)
-	if wireModel == "kimi-for-coding" {
+	if model == "kimi-for-coding" {
 		return "max"
 	}
 	return "high"
@@ -111,10 +102,9 @@ func renderConfig(baseURL, model, effort string) string {
 	b.WriteString("base_url = " + tomlString(baseURL) + "\n")
 	b.WriteString("api_key_env = " + tomlString(APIKeyEnv) + "\n")
 	if model != "" {
-		wireModel, _ := canonicalModel(model)
 		b.WriteString("\n[models." + tomlTableKey(model) + "]\n")
 		b.WriteString("provider = \"kimi\"\n")
-		b.WriteString("model = " + tomlString(wireModel) + "\n")
+		b.WriteString("model = " + tomlString(model) + "\n")
 		b.WriteString("max_context_size = " + strconv.Itoa(contextTokens(model)) + "\n")
 		// K2.7 Highspeed still thinks; it has a boolean native control,
 		// rather than K3/K2.8's separate strength settings. Omitting this
@@ -137,7 +127,7 @@ func writeConfigAt(directory *os.Root, baseURL, model, effort string) error {
 	if model == "auto" {
 		model = ""
 	}
-	if _, supported := canonicalModel(model); model != "" && !supported {
+	if model != "" && !supportedModel(model) {
 		return errors.New(i18n.T(i18n.KimiModelUnavailable))
 	}
 	if err := validateReasoningEffort(model, effort); err != nil {
@@ -192,8 +182,7 @@ func isolatedHome(root, baseURL, model, effort string) (*os.Root, error) {
 		shared := filepath.Join("..", "..", entry)
 		path := filepath.Join(dir, entry)
 		if err := boundary.Symlink(shared, path); err != nil {
-			// Preserve exact absolute links made by earlier runtime bundles.
-			if target, readErr := boundary.Readlink(path); readErr != nil || target != shared && target != filepath.Join(root, entry) {
+			if target, readErr := boundary.Readlink(path); readErr != nil || target != shared {
 				return err
 			}
 		}
@@ -229,8 +218,7 @@ func isolatedHome(root, baseURL, model, effort string) (*os.Root, error) {
 }
 
 func contextTokens(model string) int {
-	wireModel, _ := canonicalModel(model)
-	switch wireModel {
+	switch strings.TrimSpace(model) {
 	case "k3.1-pro", "k3.1-pro-highspeed", "k3", "kimi-for-coding":
 		return 1_000_000
 	default:

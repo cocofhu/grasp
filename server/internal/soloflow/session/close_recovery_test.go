@@ -11,7 +11,8 @@ import (
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/artifact"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/solo"
+	soloapi "github.com/cocofhu/grasp/internal/solo/api"
+	solo "github.com/cocofhu/grasp/internal/solo/api/storage"
 )
 
 func TestRetryReleaseOfRevokedChat(t *testing.T) {
@@ -95,7 +96,7 @@ func checkReleaseRetry(t *testing.T, recoverOnStartup bool) {
 	check(row.ChatID)
 }
 
-func assertReleasePending(t *testing.T, s *SoloService, id string) *models.SoloSession {
+func assertReleasePending(t *testing.T, s *SoloService, id string) *soloapi.Session {
 	t.Helper()
 	pending, err := s.Load(id)
 	if err != nil || pending.Status != models.SoloStatusStopping || pending.ToolToken != "" || pending.ClosedAt != nil || pending.Error == "" {

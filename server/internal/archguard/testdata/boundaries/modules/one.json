@@ -1,0 +1,11 @@
+{
+  "layer": "app",
+  "context": "Fixture",
+  "summary": "One half of an app dependency cycle",
+  "paths": [
+    "internal/pair/one.go"
+  ],
+  "deps": [
+    "two"
+  ]
+}

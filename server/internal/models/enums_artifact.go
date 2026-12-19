@@ -20,12 +20,3 @@ const (
 	ArtifactKindVideo    ArtifactKind = "video"
 	ArtifactKindFile     ArtifactKind = "file"
 )
-
-// ArtifactMetaKind records the legacy format label on an AcpEvent artifact annotation.
-//
-//grasp:enum
-type ArtifactMetaKind string
-
-const (
-	ArtifactMetaKindMarkdown ArtifactMetaKind = "md"
-)

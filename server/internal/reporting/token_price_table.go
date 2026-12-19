@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/workspace"
+	pricingconfig "github.com/cocofhu/grasp/internal/workspace/api/pricing"
 	"gorm.io/gorm"
 )
 
@@ -41,7 +41,7 @@ type TokenPricing struct {
 // LoadTokenPricing reads the price table (empty table + USD when unset).
 func LoadTokenPricing(db *gorm.DB) TokenPricing {
 	out := TokenPricing{Currency: TokenPricingCurrencyUSD, Models: map[string]TokenModelPrice{}}
-	raw, updatedAt, ok := workspace.New(db).ReadTokenPricingSetting()
+	raw, updatedAt, ok := pricingconfig.Read(db)
 	if !ok {
 		return out
 	}
@@ -87,7 +87,7 @@ func SaveTokenPricing(db *gorm.DB, p TokenPricing) (TokenPricing, error) {
 	if err != nil {
 		return TokenPricing{}, err
 	}
-	if err := workspace.New(db).SaveTokenPricingSetting(string(raw)); err != nil {
+	if err := pricingconfig.Save(db, string(raw)); err != nil {
 		return TokenPricing{}, err
 	}
 	return LoadTokenPricing(db), nil

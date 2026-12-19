@@ -35,6 +35,13 @@ func TestCapacityEndpointCountsAllProjectsAndUncertainCleanup(t *testing.T) {
 	if w := h.do(http.MethodGet, "/api/sandboxes/capacity", nil); w.Code != http.StatusInternalServerError {
 		t.Fatalf("failed inventory reported success: %d %s", w.Code, w.Body)
 	}
+	w = h.do(http.MethodPost, "/api/sandboxes/cleanup", nil)
+	var failure struct {
+		Code string `json:"code"`
+	}
+	if w.Code != http.StatusServiceUnavailable || json.Unmarshal(w.Body.Bytes(), &failure) != nil || failure.Code != "sandbox_service_unavailable" {
+		t.Fatalf("cleanup should report inventory failure: %d %s", w.Code, w.Body)
+	}
 }
 
 func TestSettingsRejectsRetiredPolicyKeysAtomically(t *testing.T) {

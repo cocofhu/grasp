@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/modelconfig/api"
-	"github.com/cocofhu/grasp/internal/modelrouting"
+	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
 )
 
 const (
@@ -28,14 +28,17 @@ const (
 // changing its saved allow-list. Only metadata leaves this service; neither
 // upstream response errors nor request URLs/headers are exposed to callers.
 func (s *ModelConnectionService) DiscoverModels(ctx context.Context, id string) ([]modelrouting.Model, error) {
-	connection, err := s.Get(id)
+	connection, err := s.get(ctx, id)
 	if err != nil {
+		if ctx.Err() != nil {
+			return nil, fmt.Errorf("%w: %w", api.ErrModelDiscovery, ctx.Err())
+		}
 		return nil, err
 	}
-	if err := s.validateConnection(&connection); err != nil || connection.State != modelrouting.RoutingActive {
+	if err := s.validateConnection(ctx, &connection); err != nil || connection.State != modelrouting.RoutingActive {
 		return nil, fmt.Errorf("%w: connection is not active or valid", api.ErrModelDiscovery)
 	}
-	credential, err := s.modelCredential(connection.CredentialID)
+	credential, err := s.modelCredential(ctx, connection.CredentialID)
 	if err != nil || !credential.Enabled || credential.RevokedAt != nil || !credential.HasSecret {
 		return nil, fmt.Errorf("%w: credential is unavailable", api.ErrModelDiscovery)
 	}

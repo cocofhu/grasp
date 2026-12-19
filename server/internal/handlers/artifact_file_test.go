@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 
+	artifactapi "github.com/cocofhu/grasp/internal/artifact/api"
+
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
 	"github.com/cocofhu/grasp/internal/artifact"
 	"github.com/cocofhu/grasp/internal/clicatalog"
@@ -18,7 +20,8 @@ import (
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/preview"
 	"github.com/cocofhu/grasp/internal/sandboxops"
-	"github.com/cocofhu/grasp/internal/solo"
+
+	solo "github.com/cocofhu/grasp/internal/solo/api/storage"
 )
 
 func TestArtifactFileMCPDeliveryAndHTTPRange(t *testing.T) {
@@ -44,8 +47,8 @@ func TestArtifactFileMCPDeliveryAndHTTPRange(t *testing.T) {
 		}
 		return io.NopCloser(bytes.NewReader(body)), "solo-files", nil
 	}
-	delivery.CurrentTurn = func(string) (artifact.Turn, error) {
-		return artifact.Turn{SessionID: "solo-files", TurnID: "user-1", SandboxID: sb.ID}, nil
+	delivery.CurrentTurn = func(string) (artifactapi.Turn, error) {
+		return artifactapi.Turn{SessionID: "solo-files", TurnID: "user-1", SandboxID: sb.ID}, nil
 	}
 	h.host.SetArtifactFiles(delivery)
 	h.host.SetActiveSession("solo-files", caps, "")

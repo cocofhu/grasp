@@ -55,6 +55,6 @@
           Cache-Control: {$ref: '#/components/headers/WorkspaceChangesCacheControl'}
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
-            example: {code: workspace_change_not_found, message: workspace change not found, error: workspace change not found}
+            schema: {$ref: '#/components/schemas/Error'}
+            example: {code: workspace_change_not_found, message: workspace change not found}
       '503': {$ref: '#/components/responses/WorkspaceChangesServiceUnavailable'}

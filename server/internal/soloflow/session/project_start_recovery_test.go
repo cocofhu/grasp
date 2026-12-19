@@ -7,12 +7,13 @@ import (
 
 	"github.com/cocofhu/grasp/internal/models"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
+	soloapi "github.com/cocofhu/grasp/internal/solo/api"
 )
 
 func seedWaitingChats(t *testing.T, s *SoloService, sandboxID uint) func(string, models.SoloStatus) {
 	t.Helper()
 	for _, id := range []string{"a", "b", "closed"} {
-		row := models.SoloSession{ID: id, ChatID: id, UserID: "alice", AgentName: "agentA", ProjectID: "shop", SandboxID: sandboxID, Status: models.SoloStatusStarting}
+		row := soloapi.Session{ID: id, ChatID: id, UserID: "alice", AgentName: "agentA", ProjectID: "shop", SandboxID: sandboxID, Status: models.SoloStatusStarting}
 		if id == "closed" {
 			row.Status = models.SoloStatusClosed
 		}
@@ -50,7 +51,7 @@ func TestInterruptedAllocationSettlesEveryStartingChat(t *testing.T) {
 				gateway.SetLabel("allocated", sandbox.CorrelationNameKey(), reservation.Name)
 			}
 			gateway.FailStatus = tc.transient
-			svc.ReconcileOnStartup(t.Context(), nil)
+			svc.ReconcileOnStartup(t.Context())
 			if tc.transient {
 				check("a", models.SoloStatusStarting)
 				gateway.FailStatus = false

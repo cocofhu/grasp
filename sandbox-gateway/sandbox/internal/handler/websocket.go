@@ -169,23 +169,26 @@ func WebSocket(chats *service.ChatManager) gin.HandlerFunc {
 }
 
 func handleConnect(cid string, conn *websocket.Conn, bridge *service.Bridge, payload []byte) error {
-	cwd, fsRoot, mcp, auto, err := service.ParseConnect(payload)
-	if err != nil {
+	var req struct {
+		ConnectID      string          `json:"connectId"`
+		Cwd            string          `json:"cwd"`
+		FSRoot         string          `json:"fsRoot"`
+		MCPServers     json.RawMessage `json:"mcpServers"`
+		AutoPermission *bool           `json:"autoPermission"`
+	}
+	if err := json.Unmarshal(payload, &req); err != nil {
 		return err
 	}
-	// 全局单例：由 agents.Current() 决定 provider/argv，不使用浏览器 JSON 里的 argv。
-	// 始终走 EnsureAgent：已有会话且 MCP 无需升级时复用；空 MCP→非空时重建。
-	log.Printf("ws cid=%s: connect will EnsureAgent cwd=%q fsRoot=%q", cid, cwd, fsRoot)
-	sess, err := bridge.EnsureAgent(cwd, fsRoot, mcp, auto)
+	if strings.TrimSpace(req.ConnectID) == "" {
+		return errors.New("missing connect ID")
+	}
+	log.Printf("ws cid=%s: connect will EnsureAgent cwd=%q fsRoot=%q", cid, req.Cwd, req.FSRoot)
+	sess, err := bridge.EnsureAgent(req.Cwd, req.FSRoot, req.MCPServers, req.AutoPermission)
 	if err != nil {
 		log.Printf("ws cid=%s: EnsureAgent/handshake failed: %v", cid, err)
 		return err
 	}
 	log.Printf("ws cid=%s sid=%s: handshake succeeded agent=%s", cid, sess.SessionID(), sess.Info().Name)
-	var req struct {
-		ConnectID string `json:"connectId"`
-	}
-	_ = json.Unmarshal(payload, &req)
 	reply := bridge.ConnectedPayload(sess)
 	reply["connectId"] = req.ConnectID
 	if err := bridge.WriteJSONWS(conn, reply); err != nil {
@@ -197,17 +200,13 @@ func handleConnect(cid string, conn *websocket.Conn, bridge *service.Bridge, pay
 
 const maxChatClientOpIDLen = 128
 
-// handleChat 返回最终入队使用的 opId（与客户端 opId/id 或服务端生成一致），便于与 prompt 日志 oid= 交叉检索。
+// handleChat submits one explicitly identified operation to the selected conversation.
 func handleChat(bridge *service.Bridge, payload []byte) (opID string, err error) {
 	var body struct {
-		Op      string                `json:"op"`
-		Text    string                `json:"text"`
-		Action  string                `json:"action"`
-		Type    string                `json:"type"`
-		Content string                `json:"content"`
-		OpID    string                `json:"opId"`
-		ID      string                `json:"id"`
-		Images  []service.PromptImage `json:"images"`
+		Op     string                `json:"op"`
+		Text   string                `json:"text"`
+		OpID   string                `json:"opId"`
+		Images []service.PromptImage `json:"images"`
 		// DeadlineSec overrides the bridge's total-duration limit for this turn.
 		DeadlineSec int `json:"deadlineSec"`
 		// IdleSec overrides the bridge's no-activity limit for this turn.
@@ -216,26 +215,13 @@ func handleChat(bridge *service.Bridge, payload []byte) (opID string, err error)
 	if err := json.Unmarshal(payload, &body); err != nil {
 		return "", err
 	}
-	text := strings.TrimSpace(body.Text)
-	if text == "" {
-		text = strings.TrimSpace(body.Content)
-	}
-	act := strings.TrimSpace(body.Action)
-	if act == "" {
-		act = strings.TrimSpace(body.Type)
-	}
-	if body.Op == "chat_command" || (body.Text != "" && body.Content == "") {
-		act = service.UserChatCommand
-	}
 	opID = strings.TrimSpace(body.OpID)
-	if opID == "" {
-		opID = strings.TrimSpace(body.ID)
+	if opID == "" || len(opID) > maxChatClientOpIDLen {
+		return "", errors.New("invalid chat operation ID")
 	}
-	if len(opID) > maxChatClientOpIDLen {
-		opID = opID[:maxChatClientOpIDLen]
-	}
-	if opID == "" {
-		opID = correl.ID()
+	act := "chat"
+	if body.Op == "chat_command" {
+		act = service.UserChatCommand
 	}
 	var maxDuration, idle time.Duration
 	if body.DeadlineSec > 0 {
@@ -244,7 +230,7 @@ func handleChat(bridge *service.Bridge, payload []byte) (opID string, err error)
 	if body.IdleSec > 0 {
 		idle = time.Duration(body.IdleSec) * time.Second
 	}
-	err = bridge.ChatWithLimits(text, opID, act, body.Images, maxDuration, idle)
+	err = bridge.ChatWithLimits(body.Text, opID, act, body.Images, maxDuration, idle)
 	return opID, err
 }
 

@@ -40,7 +40,9 @@ func (s *Service) Register(routes gin.IRoutes, user func(*gin.Context) (string, 
 	routes.POST("/projects", auth(post(func(ctx context.Context, user, _, _ string, in api.ProjectInput) (api.Project, error) {
 		return s.CreateProject(ctx, user, in)
 	})))
-	routes.PATCH("/projects/:projectId/setup", auth(post(s.ConfigureSetup)))
+	routes.PATCH("/projects/:projectId/setup", auth(post(func(ctx context.Context, user, projectID, _ string, in api.SetupConfig) (api.Project, error) {
+		return s.ConfigureSetup(ctx, user, projectID, in)
+	})))
 	const spaces = "/projects/:projectId/spaces"
 	routes.POST(spaces, auth(post(func(ctx context.Context, user, projectID, _ string, in api.SpaceInput) (api.Space, error) {
 		return s.CreateSpace(ctx, user, projectID, in)

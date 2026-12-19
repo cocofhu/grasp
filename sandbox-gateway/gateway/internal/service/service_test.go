@@ -217,7 +217,10 @@ func TestCreatePersistsSANDBOX_INJECT(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Get: %v", err)
 	}
-	env := got.Env()
+	env, err := got.Env()
+	if err != nil {
+		t.Fatal(err)
+	}
 	if env["SANDBOX_INJECT"] != "https://example.com/b.tgz|/root/.cursor" {
 		t.Fatalf("stored SANDBOX_INJECT=%q", env["SANDBOX_INJECT"])
 	}

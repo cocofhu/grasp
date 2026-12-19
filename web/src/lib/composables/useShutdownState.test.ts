@@ -45,6 +45,18 @@ describe('useShutdownState', () => {
     expect(formatGrace(125)).toBe('2:05')
   })
 
+  it.each(['<html>proxy error</html>', '{"status":"database_error"}', 'null'])('does not treat a failed health probe as shutdown (%s)', async body => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(body, { status: 503 })))
+    shutdownState.mode = 'draining'
+    shutdownState.graceRemainingSeconds = 14
+    shutdownState.message = 'stale'
+    await pollShutdownHealth()
+    expect(isOffline()).toBe(true)
+    expect(mutationsBlocked()).toBe(false)
+    expect(shutdownState.graceRemainingSeconds).toBe(0)
+    expect(shutdownState.message).toBe('')
+  })
+
   it('polls health into draining/normal/offline and shows toast', async () => {
     const fetchMock = vi.fn()
     vi.stubGlobal('fetch', fetchMock)

@@ -207,6 +207,10 @@ func TestPermanentDeleteWaitsForReplyWriter(t *testing.T) {
 	}
 	done()
 	waitFor(t, "writer exit", s.findQueue(row.ID).Idle)
+	msgs, err := s.Messages(row.ID, row.UserID)
+	if err != nil || len(msgs) != 2 || msgs[1].Status != models.SoloMessageStatusStopped || msgs[1].Content != "partial answer" {
+		t.Fatalf("lost partial reply during close: %+v %v", msgs, err)
+	}
 	if err := s.Delete(t.Context(), row.ID, row.UserID); err != nil {
 		t.Fatal(err)
 	}

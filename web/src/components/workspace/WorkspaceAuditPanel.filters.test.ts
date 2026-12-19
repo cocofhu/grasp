@@ -190,33 +190,26 @@ describe('WorkspaceAuditPanel filters and grouping', () => {
     expect(vm.shortSession('abc')).toBe('abc')
 
     expect(vm.callerLabel(ev({ callerKind: 'apikey' }))).toBeTruthy()
-    expect(vm.callerLabel(ev({ callerKind: '', unattributable: true }))).toBeTruthy()
-    expect(vm.callerLabel(ev({ callerKind: '', unattributable: false, actor: 'system' }))).toBeTruthy()
-    expect(vm.callerLabel(ev({ callerKind: 'weird' }))).toBe('weird')
-
-
+    expect(vm.callerLabel(ev({ callerKind: 'external', actor: 'system' }))).toBe(pages.pages.workspace.audit.callerExternal)
     expect(vm.resourceAux(ev())).toBe('mcp / tool')
-    expect(vm.resourceAux(ev({ resourceType: '', resourceId: '', resource: 'gate/g1' }))).toBe('gate / g1')
-    expect(vm.resourceAux(ev({ resourceType: '', resourceId: '', resource: '' }))).toBe('')
-    expect(vm.resourceAux(ev({ resourceType: '', resourceId: '', resource: '—' }))).toBe('')
-    expect(vm.resourceAux(ev({ resourceType: '', resourceId: '', resource: 'plain' }))).toBe('')
-
+    const standalone = ev({ resourceType: '', resourceId: 'gate/g1', resource: 'gate/g1' })
+    expect(vm.resourceAux(standalone)).toBe('')
+    expect(vm.resourceText(standalone)).toBe('gate/g1')
     expect(vm.resourceText(ev())).toBe('mcp/tool')
-    expect(vm.resourceText(ev({ resource: '', resourceType: 'a', resourceId: 'b' }))).toBe('a/b')
     expect(vm.resourceText(ev({ resource: '', resourceType: '', resourceId: '' }))).toBe('—')
 
     expect(vm.outcomeLabel(ev({ outcome: 'fail' }))).not.toBe(vm.outcomeLabel(ev({ outcome: 'ok' })))
-    expect(vm.prettyPayload({ a: 1 })).toBeTruthy()
     w.unmount()
   })
 
   it('paginates within the selected session instead of silently capping results', async () => {
-    apiMocks.listAudit.mockResolvedValue(paged([ev({ id: 'p1' })], { total: 900, hasMore: true }))
+    apiMocks.listAudit.mockResolvedValue(paged([ev({ id: 'p1' })], { total: 900, hasMore: true, stats: { total: 900, mcp: 740, fail: 41 } }))
     const w = mountPanel()
     await flushPromises()
     const vm = w.vm as any
     expect(vm.total).toBe(900)
     expect(apiMocks.listAudit).toHaveBeenCalledTimes(1)
+    expect(w.get('[data-testid="workspace-audit-stats"]').text()).toContain('740')
     vm.onPageChange(2)
     await flushPromises()
     expect(apiMocks.listAudit).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2, sessionId: 'run-1' }))

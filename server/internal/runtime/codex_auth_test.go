@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/envauth"
-	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
 )
 
@@ -46,7 +46,7 @@ func TestValidateCodexLoginFile(t *testing.T) {
 }
 
 func TestPrepareAuthEnvCodexStripsKeyAndRequiresFile(t *testing.T) {
-	_, err := PrepareAuthEnv(modelrouting.BackendCodex, map[string]string{"OPENAI_API_KEY": "sk-nope"}, "")
+	_, err := PrepareAuthEnv(clicatalog.BackendCodex, map[string]string{"OPENAI_API_KEY": "sk-nope"}, "")
 	if !errors.Is(err, ErrCodexLoginFileMissing) || !strings.Contains(err.Error(), "缺少 Codex 登录") {
 		t.Fatalf("missing file: %v", err)
 	}
@@ -55,11 +55,11 @@ func TestPrepareAuthEnvCodexStripsKeyAndRequiresFile(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "settings.json"), []byte(`{"env":{"OPENAI_API_KEY":"sk-from-settings"}}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := PrepareAuthEnv(modelrouting.BackendCodex, nil, dir); !errors.Is(err, ErrCodexLoginFileMissing) {
+	if _, err := PrepareAuthEnv(clicatalog.BackendCodex, nil, dir); !errors.Is(err, ErrCodexLoginFileMissing) {
 		t.Fatalf("settings.json must not skip the Codex gate: %v", err)
 	}
 
-	out, err := PrepareAuthEnv(modelrouting.BackendCodex, map[string]string{
+	out, err := PrepareAuthEnv(clicatalog.BackendCodex, map[string]string{
 		envauth.EnvCodexAuthFile: chatgptLogin,
 		"OPENAI_API_KEY":         "sk-nope",
 		"CODEX_API_KEY":          "sk-2",
@@ -77,14 +77,14 @@ func TestPrepareAuthEnvCodexStripsKeyAndRequiresFile(t *testing.T) {
 
 func TestMergeAuthEnvExistingBackendsUnchanged(t *testing.T) {
 	cases := []struct {
-		backend modelrouting.Backend
+		backend clicatalog.Backend
 		credKey string
 		cliKey  string
 	}{
-		{modelrouting.BackendCursor, envauth.EnvCursorAPIKey, "CURSOR_API_KEY"},
-		{modelrouting.BackendClaudeCode, envauth.EnvClaudeAPIKey, "ANTHROPIC_API_KEY"},
-		{modelrouting.BackendCodeBuddy, envauth.EnvCodeBuddyAPIKey, "CODEBUDDY_API_KEY"},
-		{modelrouting.BackendTrae, envauth.EnvTraeAPIKey, EnvTraeCLIToken},
+		{clicatalog.BackendCursor, envauth.EnvCursorAPIKey, "CURSOR_API_KEY"},
+		{clicatalog.BackendClaudeCode, envauth.EnvClaudeAPIKey, "ANTHROPIC_API_KEY"},
+		{clicatalog.BackendCodeBuddy, envauth.EnvCodeBuddyAPIKey, "CODEBUDDY_API_KEY"},
+		{clicatalog.BackendTrae, envauth.EnvTraeAPIKey, EnvTraeCLIToken},
 	}
 	for _, tc := range cases {
 		out, err := mergeAuthEnv(tc.backend, map[string]string{tc.credKey: "cred"}, true)
@@ -94,7 +94,7 @@ func TestMergeAuthEnvExistingBackendsUnchanged(t *testing.T) {
 		if out[tc.cliKey] != "cred" {
 			t.Fatalf("%s mapped to %q", tc.backend, out[tc.cliKey])
 		}
-		if _, ok := out["OPENAI_API_KEY"]; ok && tc.backend != modelrouting.BackendOpenCode {
+		if _, ok := out["OPENAI_API_KEY"]; ok && tc.backend != clicatalog.BackendOpenCode {
 			t.Fatalf("%s unexpectedly set OPENAI_API_KEY", tc.backend)
 		}
 	}

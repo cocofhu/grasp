@@ -106,13 +106,13 @@
         description: Malformed JSON (invalid_request_body) or invalid currency or price values (token_pricing_invalid).
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
       '401': {$ref: '#/components/responses/ArtifactUnauthorized'}
       '403':
         description: An administrator session is required (admin_required), or the session request was cross-origin (cross_origin_session_request).
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
       '500': {$ref: '#/components/responses/WorkspaceDetailsUnavailable'}
       '503': {$ref: '#/components/responses/ArtifactServerHalting'}
 /stats/platform-status:
@@ -135,12 +135,12 @@
         description: Invalid UTC offset (utc_offset_invalid) or timezone (stats_timezone_invalid).
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
-            example: {code: utc_offset_invalid, message: invalid utcOffsetMinutes, error: invalid utcOffsetMinutes}
+            schema: {$ref: '#/components/schemas/Error'}
+            example: {code: utc_offset_invalid, message: invalid utcOffsetMinutes}
       '401': {$ref: '#/components/responses/ArtifactUnauthorized'}
       '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
       '500':
         description: The dashboard is unavailable (dashboard_unavailable), or a storage query failed.
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}

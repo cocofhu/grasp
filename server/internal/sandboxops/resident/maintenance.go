@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox"
+	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox/api/storage"
 )
 
 // PrepareWorkspaceMaintenance uses the same backup and busy checks as

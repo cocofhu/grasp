@@ -19,12 +19,9 @@ import (
 // MaxPromptQueueItems 每会话「待发送」上限。
 const MaxPromptQueueItems = 32
 
-// PromptQueueEntry：队列条目与 InMessage 展示字段：
-// action + content 为主字段；id / opId / text 供前端队列面板展示。
+// PromptQueueEntry describes one message in the conversation's prompt queue.
 type PromptQueueEntry struct {
-	ID         string `json:"id,omitempty"`
 	Action     string `json:"action,omitempty"`
-	Content    string `json:"content,omitempty"`
 	OpID       string `json:"opId,omitempty"`
 	Text       string `json:"text,omitempty"`
 	ImageCount int    `json:"imageCount,omitempty"` // 附带的图片数量，供队列面板展示
@@ -339,9 +336,7 @@ func promptQueueEntryFromQueued(p queuedPrompt) PromptQueueEntry {
 	}
 	id := strings.TrimSpace(p.OpID)
 	return PromptQueueEntry{
-		ID:         id,
 		Action:     action,
-		Content:    p.Text,
 		Text:       p.Text,
 		OpID:       id,
 		ImageCount: userImageCount(p.Images),
@@ -364,7 +359,6 @@ func userImageCount(images []PromptImage) int {
 func runningForClient(opID, userText string, imageCount int) map[string]any {
 	id := strings.TrimSpace(opID)
 	m := map[string]any{
-		"id":     id,
 		"opId":   id,
 		"action": "chat",
 		"text":   strings.TrimSpace(userText),

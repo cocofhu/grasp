@@ -3,6 +3,7 @@ package app
 import (
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/agentcatalog/api/profile"
 	"github.com/cocofhu/grasp/internal/clicatalog"
 )
 
@@ -119,6 +120,6 @@ func TestSafeRel(t *testing.T) {
 }
 
 func presetServersForTest() []MCPServer {
-	m, _ := MCPPresetServer(MCPPresetGraspTool)
+	m, _ := profile.MCPPresetServer(profile.MCPPresetGraspTool)
 	return []MCPServer{m}
 }

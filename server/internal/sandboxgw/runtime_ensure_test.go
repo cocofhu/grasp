@@ -259,7 +259,7 @@ func TestAttachTriggersRuntimeUpdate(t *testing.T) {
 		defer once.Do(func() { close(done) })
 		return f.hook(ctx, host, port, command, stdin)
 	}))
-	if _, err := m.Attach(context.Background(), "sb-attach"); err != nil {
+	if _, err := m.Attach(context.Background(), localID("sb-attach")); err != nil {
 		t.Fatal(err)
 	}
 	select {
@@ -268,13 +268,13 @@ func TestAttachTriggersRuntimeUpdate(t *testing.T) {
 		t.Fatal("Attach did not trigger EnsureRuntime")
 	}
 	deadline := time.Now().Add(5 * time.Second)
-	for !m.runtime.upToDate("sb-attach", v) {
+	for !m.runtime.upToDate(localID("sb-attach"), v) {
 		if time.Now().After(deadline) {
 			t.Fatal("runtime state not recorded")
 		}
 		time.Sleep(5 * time.Millisecond)
 	}
-	if _, err := m.Attach(context.Background(), "sb-attach"); err != nil {
+	if _, err := m.Attach(context.Background(), localID("sb-attach")); err != nil {
 		t.Fatal(err)
 	}
 	if got := joined(f.take()); got != "version" {

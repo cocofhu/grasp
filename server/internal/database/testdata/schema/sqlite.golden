@@ -50,7 +50,7 @@ table "artifacts"
   column "mime_type" type="TEXT" nullable=true default=none
   column "name" type="TEXT" nullable=true default=none
   column "private_file" type="numeric" nullable=true default=none
-  column "revision" type="INTEGER" nullable=true default=none
+  column "revision" type="INTEGER" nullable=false default="1"
   column "session_id" type="TEXT" nullable=true default=none
   column "sha256" type="TEXT" nullable=true default=none
   column "size_bytes" type="INTEGER" nullable=true default=none
@@ -160,7 +160,9 @@ table "embed_tickets"
   index "idx_embed_tickets_session_id" ("session_id") unique=false
   index "idx_embed_tickets_ticket_hash" ("ticket_hash") unique=true
 
-table "grasp_schema_v5"
+table "grasp_bootstrap"
+  column "complete" type="numeric" nullable=false default=none
+  column "fingerprint" type="TEXT" nullable=false default=none
   column "id" type="INTEGER" nullable=true default=none
   primary key ("id")
 
@@ -381,7 +383,6 @@ table "solo_sessions"
   column "agent_name" type="TEXT" nullable=true default=none
   column "applied_configuration_id" type="TEXT" nullable=true default=none
   column "applied_model_id" type="TEXT" nullable=true default=none
-  column "applied_model_set" type="numeric" nullable=true default=none
   column "applied_reasoning_effort" type="TEXT" nullable=true default=none
   column "applied_service_tier" type="TEXT" nullable=true default=none
   column "chat_id" type="TEXT" nullable=true default=none
@@ -395,7 +396,6 @@ table "solo_sessions"
   column "created_at" type="datetime" nullable=true default=none
   column "current_configuration_id" type="TEXT" nullable=true default=none
   column "current_model_id" type="TEXT" nullable=true default=none
-  column "current_model_set" type="numeric" nullable=true default=none
   column "current_reasoning_effort" type="TEXT" nullable=true default=none
   column "current_service_tier" type="TEXT" nullable=true default=none
   column "env_sources" type="TEXT" nullable=true default=none

@@ -8,6 +8,7 @@ import (
 
 	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
 	"github.com/cocofhu/grasp/internal/mcp"
+	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
 )
 
 func TestPreviewProxySandboxRecycled(t *testing.T) {
@@ -15,11 +16,11 @@ func TestPreviewProxySandboxRecycled(t *testing.T) {
 	preview := newPreviewFixture(hn.db, hn.h.Sbx.Manager())
 	hn.h.Preview = preview
 	hn.host.SetPreviewStore(preview)
-	hn.fg.Seed("sb-dead")
-	hn.fg.SetStatus("sb-dead", "stopped")
+	hn.fg.Seed(sandboxtest.LocalID("sb-dead"))
+	hn.fg.SetStatus(sandboxtest.LocalID("sb-dead"), "stopped")
 	_ = preview.ReplacePreview(mcp.PreviewPort{
 		SessionID: "run-d", Port: 3000,
-		Host: "http://127.0.0.1:9", SandboxName: "sb-dead", RegisteredAt: time.Now(),
+		Host: "http://127.0.0.1:9", SandboxName: sandboxtest.LocalID("sb-dead"), RegisteredAt: time.Now(),
 	})
 
 	w := httptest.NewRecorder()
@@ -36,14 +37,14 @@ func TestPreviewProxyUnhealthy(t *testing.T) {
 	preview := newPreviewFixture(hn.db, hn.h.Sbx.Manager())
 	hn.h.Preview = preview
 	hn.host.SetPreviewStore(preview)
-	hn.fg.Seed("sb-uh")
-	hn.fg.SetEndpoints("sb-uh", map[string]string{
+	hn.fg.Seed(sandboxtest.LocalID("sb-uh"))
+	hn.fg.SetEndpoints(sandboxtest.LocalID("sb-uh"), map[string]string{
 		"session": "127.0.0.1:34567",
 		"3000":    "127.0.0.1:1", // closed port → probe fail
 	})
 	_ = preview.ReplacePreview(mcp.PreviewPort{
 		SessionID: "run-u", Port: 3000,
-		Host: "http://127.0.0.1:1", SandboxName: "sb-uh", RegisteredAt: time.Now(),
+		Host: "http://127.0.0.1:1", SandboxName: sandboxtest.LocalID("sb-uh"), RegisteredAt: time.Now(),
 	})
 
 	w := httptest.NewRecorder()

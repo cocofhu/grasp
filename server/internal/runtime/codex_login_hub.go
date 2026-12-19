@@ -95,16 +95,6 @@ func codexCopyAccess(sandboxCopy string) string {
 	return a.AccessToken()
 }
 
-// CodexSandboxCopy strips the refresh token from a login file. Text that is not
-// a JSON object carries no refresh token Codex could use and is kept as-is.
-func CodexSandboxCopy(body string) string {
-	out, err := codexoauth.SandboxCopyOf(body)
-	if err != nil {
-		return body
-	}
-	return out
-}
-
 // Prepare returns the copy to install in a new sandbox. With a source and a
 // credential ID it refreshes a login close to expiry first; otherwise it only
 // strips the refresh token from body.
@@ -112,7 +102,10 @@ func (h *CodexLoginHub) Prepare(ctx context.Context, credentialID, body string) 
 	credentialID = strings.TrimSpace(credentialID)
 	source := h.currentSource()
 	if source == nil || credentialID == "" {
-		out := CodexSandboxCopy(body)
+		out, err := codexoauth.SandboxCopyOf(body)
+		if err != nil {
+			return "", "", ErrCodexLoginRejected
+		}
 		return out, CodexCopyVersion(out), nil
 	}
 	out, version, err := source.EnsureFresh(ctx, credentialID)

@@ -1,0 +1,14 @@
+{
+  "layers": [
+    "platform",
+    "domain",
+    "app",
+    "entry",
+    "root"
+  ],
+  "unitsOfWork": [
+    "internal/flow/remove.go#Operations.Registered",
+    "internal/orders/cases.go#RegisteredDomain"
+  ],
+  "seams": {}
+}

@@ -55,10 +55,8 @@ func TestAttachSandboxDialsResolvedIP(t *testing.T) {
 		dialed = httpBase
 		return &fakeEngine{name: "sandbox"}, nil
 	}
-	// EnsureSandboxVNC ignores readyProbe when a resolver is present; exercise
-	// attach directly so we only assert the CDP dial host rewrite.
 	s.mu.Lock()
-	_, err := s.attachSandboxLocked(context.Background(), "sb", "203.0.113.9",
+	_, err := s.attachSandboxLocked(context.Background(), "sb",
 		"sbx-m1.sandbox-gateway.svc.cluster.local:9222",
 		"sbx-m1.sandbox-gateway.svc.cluster.local:6080")
 	s.mu.Unlock()

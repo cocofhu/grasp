@@ -6,9 +6,11 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/models"
-	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox"
+	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox/api/storage"
+
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
-	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/record"
+
+	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/api/record"
 )
 
 type SandboxCapacity = sandboxapi.Capacity

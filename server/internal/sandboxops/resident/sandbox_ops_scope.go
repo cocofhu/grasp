@@ -3,22 +3,21 @@ package resident
 import (
 	"context"
 
-	"github.com/cocofhu/grasp/internal/solo"
-
-	"github.com/cocofhu/grasp/internal/agentcatalog"
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
 	"github.com/cocofhu/grasp/internal/mcp"
-	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox"
+	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox/api/storage"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/sandboxops"
+	solo "github.com/cocofhu/grasp/internal/solo/api/storage"
 	"github.com/cocofhu/grasp/internal/solobackup"
 	ledgerapi "github.com/cocofhu/grasp/internal/tokenledger/api"
-	"github.com/cocofhu/grasp/internal/workspacechanges"
+	changes "github.com/cocofhu/grasp/internal/workspacechanges/api/capture"
+
 	"gorm.io/gorm"
 )
 
 // New builds the service.
-func New(db *gorm.DB, mgr *sandbox.Manager, skills *agentcatalog.Service, host *mcp.Host, opts Options, ledger ledgerapi.Writer) *Service {
+func New(db *gorm.DB, mgr *sandbox.Manager, skills agentapi.RuntimeProfiles, host *mcp.Host, opts Options, ledger ledgerapi.Writer) *Service {
 	s := newSandboxState(db, mgr, skills, opts, ledger)
 	s.SetCodexLogins(nil)
 	s.sessions = solo.ProjectSessions(db)
@@ -26,7 +25,7 @@ func New(db *gorm.DB, mgr *sandbox.Manager, skills *agentcatalog.Service, host *
 	s.archives = sandboxops.RecoveryArchives{Store: func() solobackup.Store { return s.backups }}
 	sandboxRows := sandboxrecords.NewRecords(db)
 	s.workspaceCapture = sandboxops.WorkspaceChanges{
-		Records: sandboxRows, Sessions: s.sessions, Bind: func() workspacechanges.BindCapture { return s.changes }, Attach: s.soloHandle,
+		Records: sandboxRows, Sessions: s.sessions, Bind: func() changes.BindCapture { return s.changes }, Attach: s.soloHandle,
 	}
 	s.sweepRecovery = (sandboxops.RecoverySweep{
 		Records: sandboxRows, Destroy: s.Destroy, Paused: s.invokeSoloPausedHook,
@@ -50,11 +49,7 @@ func New(db *gorm.DB, mgr *sandbox.Manager, skills *agentcatalog.Service, host *
 	s.finishSavedGuestRelease = reclaimer.FinishSavedReleaseLocked
 	s.resumeGuest = (sandboxops.Resumer{Gateway: s.Manager}).EnsureRunningLocked
 	if host != nil {
-		var agents agentapi.Getter
-		if skills != nil {
-			agents = skills
-		}
-		host.AddScopeSource(sandboxops.SessionScopeSource(db, agents))
+		host.AddScopeSource(sandboxops.SessionScopeSource(db, skills))
 		s.tools = host
 	}
 	return s

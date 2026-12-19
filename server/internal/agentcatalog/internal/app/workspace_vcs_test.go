@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/agentcatalog/api/profile"
 	"github.com/cocofhu/grasp/internal/clicatalog"
 )
 
@@ -33,7 +34,7 @@ func commitWorkspaceFile(t *testing.T, s *AgentService, agent, rel, content, rea
 }
 
 func readWorkspaceFile(s *AgentService, agent, rel string) (string, error) {
-	b, err := os.ReadFile(filepath.Join(s.root, agent, WorkDirName, rel))
+	b, err := os.ReadFile(filepath.Join(s.root, agent, profile.WorkDirName, rel))
 	return string(b), err
 }
 
@@ -71,7 +72,7 @@ func TestWorkspaceVcsBaselineAndWrite(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(root, "coder", workspaceVcsDirName)); err != nil {
 		t.Fatalf("missing sidecar vcs dir: %v", err)
 	}
-	ws := filepath.Join(root, "coder", WorkDirName)
+	ws := filepath.Join(root, "coder", profile.WorkDirName)
 	if _, err := os.Stat(filepath.Join(ws, workspaceVcsDirName)); err == nil {
 		t.Fatal("vcs dir must not be inside workspace")
 	}

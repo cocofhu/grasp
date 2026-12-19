@@ -1,7 +1,7 @@
 package api
 
 import (
-	"github.com/cocofhu/grasp/internal/modelrouting"
+	"github.com/cocofhu/grasp/internal/clicatalog"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 )
 
@@ -9,6 +9,6 @@ import (
 type PreparedLaunch struct {
 	Spec                            sandbox.Spec
 	MCP                             []sandbox.MCPServerSpec
-	Backend                         modelrouting.Backend
+	Backend                         clicatalog.Backend
 	CodexCredentialID, CodexVersion string
 }

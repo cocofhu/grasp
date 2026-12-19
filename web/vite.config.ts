@@ -72,7 +72,7 @@ export default defineConfig(({ command }) => {
       fs: {
         allow: [
           fileURLToPath(new URL('.', import.meta.url)),
-          fileURLToPath(new URL('../server/internal/modelrouting', import.meta.url)),
+          fileURLToPath(new URL('../server/internal/modelconfig/api/toolpolicy', import.meta.url)),
           pluginRoot,
         ],
       },

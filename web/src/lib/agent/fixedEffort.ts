@@ -1,5 +1,5 @@
 import catalog from './opencodeVariants.json'
-import providerCatalog from '../../../../server/internal/modelrouting/provider_efforts.json'
+import providerCatalog from '../../../../server/internal/modelconfig/api/toolpolicy/provider_efforts.json'
 
 type OpenCodeVariantModel = { spell: string; variants: string[] }
 

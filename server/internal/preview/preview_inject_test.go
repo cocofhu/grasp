@@ -45,7 +45,7 @@ func TestParseInjectSwitch(t *testing.T) {
 func TestSwitchInjectUpstreamRunsMarkedScript(t *testing.T) {
 	db := newTestDB(t)
 	fg := sandboxtest.New(t)
-	fg.Seed("sb-sw")
+	fg.Seed(sandboxtest.LocalID("sb-sw"))
 	mgr := sandbox.NewManager(fg.Client(), sandbox.ManagerOptions{InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace"})
 	svc := New(db, mgr, Options{})
 
@@ -57,7 +57,7 @@ func TestSwitchInjectUpstreamRunsMarkedScript(t *testing.T) {
 	})
 	t.Cleanup(restore)
 
-	got, err := svc.SwitchInjectUpstream(context.Background(), "sb-sw", 5173)
+	got, err := svc.SwitchInjectUpstream(context.Background(), sandboxtest.LocalID("sb-sw"), 5173)
 	if err != nil || got.Result != mcp.InjectSwitched || got.PreviewPort != 18081 {
 		t.Fatalf("got=%+v err=%v", got, err)
 	}
@@ -74,7 +74,7 @@ func TestSwitchInjectUpstreamErrors(t *testing.T) {
 	}
 	db := newTestDB(t)
 	fg := sandboxtest.New(t)
-	fg.Seed("sb-sw")
+	fg.Seed(sandboxtest.LocalID("sb-sw"))
 	mgr := sandbox.NewManager(fg.Client(), sandbox.ManagerOptions{InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace"})
 	svc := New(db, mgr, Options{})
 
@@ -82,7 +82,7 @@ func TestSwitchInjectUpstreamErrors(t *testing.T) {
 		return []byte("result=invalid preview_port=18081\n"), errors.New("Process exited with status 2")
 	})
 	t.Cleanup(restore)
-	_, err := svc.SwitchInjectUpstream(context.Background(), "sb-sw", 5173)
+	_, err := svc.SwitchInjectUpstream(context.Background(), sandboxtest.LocalID("sb-sw"), 5173)
 	if err == nil || !strings.Contains(err.Error(), "result=invalid") {
 		t.Fatalf("err=%v", err)
 	}
@@ -91,7 +91,7 @@ func TestSwitchInjectUpstreamErrors(t *testing.T) {
 func TestProbeInjectUpstreamChecksHeader(t *testing.T) {
 	db := newTestDB(t)
 	fg := sandboxtest.New(t)
-	fg.Seed("sb-pi")
+	fg.Seed(sandboxtest.LocalID("sb-pi"))
 	mgr := sandbox.NewManager(fg.Client(), sandbox.ManagerOptions{InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace"})
 	svc := New(db, mgr, Options{})
 
@@ -101,28 +101,28 @@ func TestProbeInjectUpstreamChecksHeader(t *testing.T) {
 		w.WriteHeader(http.StatusOK)
 	}))
 	t.Cleanup(srv.Close)
-	fg.SetEndpoints("sb-pi", map[string]string{
+	fg.SetEndpoints(sandboxtest.LocalID("sb-pi"), map[string]string{
 		"session": "127.0.0.1:34567",
 		"ssh":     "127.0.0.1:2222",
 		"18081":   srv.Listener.Addr().String(),
 	})
 
 	ctx := context.Background()
-	if !svc.ProbeInjectUpstream(ctx, "sb-pi", 18081, 5173) {
+	if !svc.ProbeInjectUpstream(ctx, sandboxtest.LocalID("sb-pi"), 18081, 5173) {
 		t.Fatal("matching upstream header must be healthy")
 	}
 	served = "18081"
-	if svc.ProbeInjectUpstream(ctx, "sb-pi", 18081, 5173) {
+	if svc.ProbeInjectUpstream(ctx, sandboxtest.LocalID("sb-pi"), 18081, 5173) {
 		t.Fatal("a stale app on PREVIEW_PORT must not pass for the switched one")
 	}
-	if svc.ProbeInjectUpstream(ctx, "sb-pi", 18082, 5173) {
+	if svc.ProbeInjectUpstream(ctx, sandboxtest.LocalID("sb-pi"), 18082, 5173) {
 		t.Fatal("unresolvable PREVIEW_PORT must fail")
 	}
-	if (&Service{}).ProbeInjectUpstream(ctx, "sb-pi", 18081, 5173) {
+	if (&Service{}).ProbeInjectUpstream(ctx, sandboxtest.LocalID("sb-pi"), 18081, 5173) {
 		t.Fatal("nil manager must fail")
 	}
 	srv.Close()
-	if svc.ProbeInjectUpstream(ctx, "sb-pi", 18081, 5173) {
+	if svc.ProbeInjectUpstream(ctx, sandboxtest.LocalID("sb-pi"), 18081, 5173) {
 		t.Fatal("closed server must fail")
 	}
 }

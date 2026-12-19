@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
   contentText,
-  extractAgentMessageDelta,
   flattenUpdate,
   normalizeKind,
   steerText,
@@ -32,44 +31,6 @@ describe('acpUnpack', () => {
     expect(flattenUpdate({ kind: 'k', sessionUpdate: { kind: 'x', content: 'c' } })).toEqual({ kind: 'k', content: 'c' })
     expect(flattenUpdate({ session_update: 'plan', entries: [] })).toEqual({ session_update: 'plan', entries: [] })
     expect(flattenUpdate('raw')).toBe('raw')
-  })
-
-  it('extractAgentMessageDelta accumulates nested op:event agent_message_chunk', () => {
-    const nested = {
-      op: 'event',
-      data: {
-        type: 'session_update',
-        update: {
-          sessionUpdate: 'agent_message_chunk',
-          content: { type: 'text', text: 'Hello' },
-        },
-      },
-    }
-    expect(extractAgentMessageDelta(nested)).toEqual({
-      kind: 'agent_message_chunk',
-      text: 'Hello',
-    })
-  })
-
-  it('extractAgentMessageDelta ignores non-session_update frames', () => {
-    expect(extractAgentMessageDelta({ op: 'event', data: { type: 'prompt_begin' } })).toBeNull()
-    expect(
-      extractAgentMessageDelta({
-        type: 'session_update',
-        update: { sessionUpdate: 'agent_thought_chunk', content: { text: 'think' } },
-      }),
-    ).toBeNull()
-  })
-
-  it('extractAgentMessageDelta reads array content parts', () => {
-    const frame = {
-      type: 'session_update',
-      update: {
-        sessionUpdate: 'agent_message_chunk',
-        content: [{ text: 'A' }, { parts: [{ text: 'B' }] }],
-      },
-    }
-    expect(extractAgentMessageDelta(frame)?.text).toBe('AB')
   })
 
   it('names the attachments of a steer exactly as the server does', async () => {

@@ -7,7 +7,6 @@ import { computed, getCurrentInstance, h, onBeforeUnmount, ref, render, watch } 
 import AnnotationChip from './AnnotationChip.vue'
 import Icon from '@/components/ui/Icon.vue'
 import { chatCommandIcons, contextSlashCommand, readSkillCommand } from '@/lib/chat/chatCommands'
-import { readPreviewMessage } from '@/lib/shared/previewPickUrl'
 import type { ReactAnnotation } from '@/lib/shared/types'
 import ReferenceChip from '@/components/solo/ReferenceChip.vue'
 import type { MessageReference } from '@/lib/api/apiTypes'
@@ -33,10 +32,9 @@ const props = withDefaults(defineProps<{
 
 const appContext = getCurrentInstance()!.appContext
 const prose = ref<HTMLElement | null>(null)
-const message = computed(() => readPreviewMessage(props.text, props.annotations))
-const context = computed(() => contextSlashCommand(message.value.text))
-const skill = computed(() => readSkillCommand(message.value.text))
-const body = computed(() => skill.value?.task ?? message.value.text)
+const context = computed(() => contextSlashCommand(props.text))
+const skill = computed(() => readSkillCommand(props.text))
+const body = computed(() => skill.value?.task ?? props.text)
 const stamp = computed(() => props.createdAt && Number.isFinite(Date.parse(props.createdAt)) ? props.createdAt : '')
 const clockTime = computed(() => stamp.value ? new Date(stamp.value).toLocaleTimeString(i18n.global.locale.value, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) : '')
 const copyLabel = computed(() => i18n.global.t('pages.chatMessageInfo.copyMessage', 'Copy message'))
@@ -47,7 +45,7 @@ const inline = computed(() =>
 
 /** Pasting the copied text into a composer turns its `@label`s back into references. */
 function rememberCopy() {
-  const text = message.value.text
+  const text = props.text
   if (props.references?.length) rememberReferenceCopy(text, inlineReferences(text, props.references, (r) => referenceLabel(r, props.defaultRepo)).inline)
 }
 
@@ -96,12 +94,12 @@ onBeforeUnmount(() => {
       :data-testid="testId || undefined"
       :title="stamp ? fmtTime(stamp) : undefined"
     >
-      <div v-if="message.annotations.length" class="flex flex-wrap gap-1.5" :class="{ 'mb-1.5': message.text }" data-testid="chat-message-annotations">
-        <AnnotationChip v-for="(annotation, index) in message.annotations" :key="index" :ann="annotation" />
+      <div v-if="annotations?.length" class="flex flex-wrap gap-1.5" :class="{ 'mb-1.5': text }" data-testid="chat-message-annotations">
+        <AnnotationChip v-for="(annotation, index) in annotations" :key="index" :ann="annotation" />
       </div>
       <span v-if="context" class="chat-context-invocation">
         <Icon :name="chatCommandIcons[context]" :size="13" :interactive="false" />
-        <code>{{ message.text.trim() }}</code>
+        <code>{{ text.trim() }}</code>
       </span>
       <span v-if="skill" class="chat-skill-invocation" :class="{ 'mb-1.5': body }" data-testid="chat-skill-tag">
         <Icon :name="chatCommandIcons.skill" :size="13" :interactive="false" />
@@ -109,9 +107,9 @@ onBeforeUnmount(() => {
       </span>
       <div v-if="body && !context" ref="prose" class="chat-prose md" v-html="html" />
     </div>
-    <div v-if="copyable && message.text.trim()" class="chat-user-actions" data-testid="chat-user-actions">
+    <div v-if="copyable && text.trim()" class="chat-user-actions" data-testid="chat-user-actions">
       <time v-if="stamp" :datetime="stamp" :title="fmtTime(stamp)" class="tabular-nums">{{ clockTime }}</time>
-      <ChatCopyButton :text="message.text" :label="copyLabel" tip-align="end" @click="rememberCopy" />
+      <ChatCopyButton :text="text" :label="copyLabel" tip-align="end" @click="rememberCopy" />
     </div>
   </div>
 </template>

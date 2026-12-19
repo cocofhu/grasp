@@ -13,6 +13,7 @@ import (
 	"github.com/cocofhu/grasp/internal/chatsession"
 	"github.com/cocofhu/grasp/internal/models"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
+	soloapi "github.com/cocofhu/grasp/internal/solo/api"
 	"github.com/cocofhu/grasp/internal/soloflow"
 	soloflowapi "github.com/cocofhu/grasp/internal/soloflow/api"
 )
@@ -33,7 +34,7 @@ func (s *SoloService) newSoloRuntime() *soloflow.Runtime[soloChat] {
 			return soloflow.RestoreTarget{Status: row.Status, SandboxID: row.SandboxID}, nil
 		},
 		SessionIDs:  s.SessionsUsingSandbox,
-		Settle:      s.SettleInterruptedTurn,
+		Settle:      s.SettleOwnedTurn,
 		ResumeStart: s.UnfinishedTurnStart,
 		CanResume:   func() bool { return s.env != nil && s.chat == nil },
 	}
@@ -163,14 +164,6 @@ type SoloTurnInput struct {
 	Steer bool `json:"steer"`
 }
 
-// SendWithReferences queues a user turn with explicit @ picks and returns the
-// number of turns ahead of it. References only come from refs; the text is
-// never parsed for @.
-func (s *SoloService) SendWithReferences(id, user, text string, images []models.PromptImage, refs []ReferenceInput, picks ...models.ReactAnnotation) (int, error) {
-	result, err := s.QueueTurn(id, user, SoloTurnInput{Text: text, Images: images, References: refs, Annotations: picks})
-	return result.Waiting, err
-}
-
 // QueueTurn keeps the caller's correlation ID separate from the server-assigned
 // user message ID used by the queue and saved history.
 func (s *SoloService) QueueTurn(id, user string, input SoloTurnInput) (soloflowapi.TurnWaiting, error) {
@@ -189,7 +182,7 @@ func (s *SoloService) QueueTurn(id, user string, input SoloTurnInput) (soloflowa
 			return soloflowapi.TurnWaiting{}, err
 		}
 		if original != "" {
-			return soloflowapi.TurnWaiting{UserMsgID: original, Admission: soloflowapi.AdmissionQueue}, nil
+			return soloflowapi.TurnWaiting{UserMsgID: original}, nil
 		}
 		defer release()
 	}
@@ -197,12 +190,7 @@ func (s *SoloService) QueueTurn(id, user string, input SoloTurnInput) (soloflowa
 	if err != nil {
 		return soloflowapi.TurnWaiting{}, err
 	}
-	result := soloflowapi.TurnWaiting{Waiting: waiting}
-	if input.ClientMessageID != "" {
-		result.UserMsgID = turn.ID
-		result.Admission = soloflowapi.AdmissionQueue
-	}
-	return result, nil
+	return soloflowapi.TurnWaiting{Waiting: waiting, UserMsgID: turn.ID}, nil
 }
 
 // SendPreview queues a share turn with references already validated without the owner's credentials.
@@ -215,7 +203,7 @@ func (s *SoloService) SendPreview(id, user, text string, images []models.PromptI
 	return err
 }
 
-func (s *SoloService) sendSoloTurn(row *models.SoloSession, turn *soloTurn, inputs []ReferenceInput) (int, error) {
+func (s *SoloService) sendSoloTurn(row *soloapi.Session, turn *soloTurn, inputs []ReferenceInput) (int, error) {
 	submitter := soloflow.Submitter{
 		Reload: func() (soloflow.SubmitTarget, error) {
 			if err := s.ReloadSession(row); err != nil {
@@ -235,7 +223,7 @@ func (s *SoloService) sendSoloTurn(row *models.SoloSession, turn *soloTurn, inpu
 	return submitter.Send(soloSubmitTarget(row), turn, inputs)
 }
 
-func soloSubmitTarget(row *models.SoloSession) soloflow.SubmitTarget {
+func soloSubmitTarget(row *soloapi.Session) soloflow.SubmitTarget {
 	return soloflow.SubmitTarget{ID: row.ID, SandboxID: row.SandboxID, Status: row.Status, AgentName: row.AgentName}
 }
 
@@ -261,19 +249,6 @@ func (s *SoloService) CancelPreviewTurn(id, user, turnID string) error {
 	return s.queueActions().CancelPreview(id, user, turnID)
 }
 
-// SendAndSteer queues a user turn and handles it at once (SteerQueued).
-func (s *SoloService) SendAndSteer(ctx context.Context, id, user, text string, images []models.PromptImage, refs []ReferenceInput, picks ...models.ReactAnnotation) (chatsession.SteerOutcome, error) {
-	row, err := s.requireWritable(id, user)
-	if err != nil {
-		return chatsession.SteerOutcomeUnset, err
-	}
-	turn := &soloTurn{Text: text, Images: images, Annotations: picks}
-	if _, err := s.sendSoloTurn(row, turn, refs); err != nil {
-		return chatsession.SteerOutcomeUnset, err
-	}
-	return soloflow.SteerPending(ctx, s.findQueue(id), turn.ID)
-}
-
 // SteerQueued handles a pending turn now: the running turn takes it when the
 // agent supports that, otherwise the running turn is interrupted and this one
 // runs next.
@@ -293,7 +268,7 @@ func (s *SoloService) ReorderQueued(id, user string, ids []string) error {
 
 // Subscribe streams a session: queue_state snapshot, the active turn, then
 // live frames. The returned func unsubscribes.
-func (s *SoloService) Subscribe(id, user string, afterSeq int, streamID ...string) (<-chan chatsession.Event, func(), error) {
+func (s *SoloService) Subscribe(id, user string, afterSeq int, streamID string) (<-chan chatsession.Event, func(), error) {
 	row, err := s.Require(id, user)
 	if err != nil {
 		return nil, nil, err
@@ -301,7 +276,7 @@ func (s *SoloService) Subscribe(id, user string, afterSeq int, streamID ...strin
 	c := s.runtime.Acquire(id)
 	// The sequence and session generation both restart with the process.
 	// Match the cursor against the acquired stream before filtering its replay.
-	if len(streamID) > 0 && streamID[0] != "" && streamID[0] != c.streamID {
+	if streamID != c.streamID {
 		afterSeq = -1
 	}
 	ch, unsub := soloflow.Subscribe(c.sess, c.stream, afterSeq, func(qs map[string]any, busy bool) {
@@ -319,9 +294,6 @@ func (s *SoloService) Subscribe(id, user string, afterSeq int, streamID ...strin
 		if s.sbx != nil && row.SandboxID != 0 {
 			qs["steerable"] = s.steerable(row.ID)
 		}
-		// A client that supplied a correlation ID can distinguish its
-		// turns from untagged inputs from shared previews or older clients.
-		qs["echoesClientMessageId"] = true
 		qs["streamId"] = c.streamID
 	})
 	return ch, unsub, nil

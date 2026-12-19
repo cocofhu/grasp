@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"sandbox-gateway/internal/driver"
+	"sandbox-gateway/internal/service"
 )
 
 func TestStartRejectsMalformedOrOversizedPreparation(t *testing.T) {
@@ -93,5 +94,48 @@ func TestStopRejectsInvalidRetentionBeforeChangingSandbox(t *testing.T) {
 		if sb, err := svc.Get(id); err != nil || sb.Status != "running" {
 			t.Fatalf("invalid request changed sandbox: %+v %v", sb, err)
 		}
+	}
+}
+
+func TestCreateRejectsAmbiguousWorkspaceBeforeProvisioning(t *testing.T) {
+	r, drv, svc := testRouter(t, nil)
+	for _, body := range []string{
+		`{"workspaceDir":"/"}`, `{"workspaceDir":"////"}`, `{"workspaceDir":"relative"}`, `{"workspaceDir":"/./project"}`,
+		`{"workspaceDir":"/project/.."}`, `{"workspaceDir":"/p/../other"}`,
+		`{"workspaceDir":"/p\u0000"}`, `{"env":{"WORKSPACE_DIR":"../p"}}`,
+	} {
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/api/v1/sandboxes", bytes.NewBufferString(body)))
+		if w.Code != http.StatusBadRequest {
+			t.Fatalf("create %s returned %d", body, w.Code)
+		}
+	}
+	if rows, err := svc.List(service.ListFilter{}); err != nil || len(rows) > 0 || drv.LastCreate() != nil {
+		t.Fatalf("rejected creation left state: %d rows, %v", len(rows), err)
+	}
+}
+
+func TestGetAndListRejectMissingSpecWithoutUsingEnvironment(t *testing.T) {
+	r, drv, svc, st := testRouterWithStore(t, nil)
+	id := createSandbox(t, r)
+	waitRunning(t, svc, id)
+	row, err := svc.Get(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	row.SpecJSON = ""
+	row.SetEnv(map[string]string{"WORKSPACE_DIR": "/private-directory"})
+	if err := st.Save(t.Context(), row); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{"/api/v1/sandboxes/" + id, "/api/v1/sandboxes"} {
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, path, nil))
+		if w.Code != http.StatusInternalServerError || strings.Contains(w.Body.String(), "/private-directory") {
+			t.Fatalf("unexpected metadata response %d %s", w.Code, w.Body.String())
+		}
+	}
+	if status, _ := drv.Status(t.Context(), id); status != driver.StatusRunning {
+		t.Fatalf("read changed the live workload: %s", status)
 	}
 }

@@ -38,7 +38,7 @@ async function openHarness(page: import('@playwright/test').Page) {
     await route.fulfill({
       status: 404,
       contentType: 'application/json',
-      body: JSON.stringify({ error: 'blob not found' }),
+      body: JSON.stringify({ code: 'blob_not_found', message: 'blob not found' }),
     })
   })
 

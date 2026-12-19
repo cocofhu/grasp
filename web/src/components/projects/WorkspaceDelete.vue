@@ -50,8 +50,9 @@ async function remove() {
   try {
     const result = await api.deleteSpace(space, {
       deleteChildren: deleteChildren.value,
-      deleteSessions: deleteSessions.value,
-      ...(deleteSessions.value && { expectedSessionIds: affected.value.map((s) => s.id) }),
+      ...(deleteSessions.value
+        ? { deleteSessions: true, expectedSessionIds: affected.value.map((s) => s.id) }
+        : { deleteSessions: false }),
       expectedSpaceIds: removed.value.map((s) => s.id),
     })
     if (start !== manager.value) return

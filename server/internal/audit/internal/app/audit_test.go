@@ -39,7 +39,7 @@ func TestAuditMaskAndRecord(t *testing.T) {
 	}
 
 	s.Record(api.Record{
-		Actor:        ActorFromUsername("alice"),
+		Actor:        api.ActorFromUsername("alice"),
 		Action:       models.AuditActionWorkspaceConfig,
 		ResourceType: "workspace",
 		ResourceID:   "workspace",
@@ -51,7 +51,7 @@ func TestAuditMaskAndRecord(t *testing.T) {
 		},
 	})
 	s.Record(api.Record{
-		Actor:        SystemActor(),
+		Actor:        api.SystemActor(),
 		Action:       "session.start",
 		ResourceType: "session",
 		ResourceID:   "run-1",
@@ -89,7 +89,7 @@ func TestAuditMaskAndRecord(t *testing.T) {
 		t.Fatalf("window filter: total=%d", total24)
 	}
 
-	sys := ActorFromUsername("")
+	sys := api.ActorFromUsername("")
 	if !sys.Unattributable || sys.Username != "system" {
 		t.Fatalf("empty actor: %#v", sys)
 	}

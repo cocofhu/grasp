@@ -36,7 +36,6 @@
     "cacheControl": "",
     "body": {
       "code": "agent_not_found",
-      "error": "agent not found",
       "message": "agent not found",
       "params": {
         "agent": "reviewer"
@@ -49,7 +48,6 @@
     "cacheControl": "",
     "body": {
       "code": "vcs_revision_not_found",
-      "error": "revision not found",
       "message": "revision not found"
     }
   },
@@ -153,7 +151,6 @@
     "cacheControl": "",
     "body": {
       "code": "agent_not_found",
-      "error": "agent not found",
       "message": "agent not found",
       "params": {
         "agent": "reviewer"
@@ -219,7 +216,6 @@
     "cacheControl": "",
     "body": {
       "code": "agent_language_invalid",
-      "error": "unsupported language \"fr\" (expected zh-CN or en)",
       "message": "unsupported language \"fr\" (expected zh-CN or en)",
       "params": {
         "language": "fr"
@@ -259,7 +255,6 @@
     "cacheControl": "",
     "body": {
       "code": "invalid_request_body",
-      "error": "invalid request body",
       "message": "invalid request body"
     }
   },
@@ -269,7 +264,6 @@
     "cacheControl": "",
     "body": {
       "code": "agent_not_found",
-      "error": "agent not found",
       "message": "agent not found",
       "params": {
         "agent": "reviewer"
@@ -282,7 +276,6 @@
     "cacheControl": "",
     "body": {
       "code": "vcs_revision_not_found",
-      "error": "revision not found",
       "message": "revision not found"
     }
   },

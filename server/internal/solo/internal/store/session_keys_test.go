@@ -8,12 +8,13 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/solo/api"
 )
 
 func TestCreationKeyFollowsSessionTransaction(t *testing.T) {
 	ctx := t.Context()
 	store := projectRecords(t)
-	row := models.SoloSession{ID: "a", UserID: "u", Status: models.SoloStatusClosed}
+	row := api.Session{ID: "a", UserID: "u", Status: models.SoloStatusClosed}
 	if err := store.CreateSessionWithKey(ctx, "key", &row); err == nil {
 		t.Fatal("duplicate session ID committed")
 	}

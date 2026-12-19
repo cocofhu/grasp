@@ -5,7 +5,6 @@
     "cacheControl": "",
     "body": {
       "code": "authentication_required",
-      "error": "unauthorized",
       "message": "unauthorized"
     }
   },
@@ -24,7 +23,6 @@
     "cacheControl": "",
     "body": {
       "code": "invalid_request_body",
-      "error": "invalid request body",
       "message": "invalid request body"
     }
   },
@@ -34,7 +32,6 @@
     "cacheControl": "",
     "body": {
       "code": "admin_required",
-      "error": "admin required",
       "message": "admin required"
     }
   },
@@ -44,7 +41,6 @@
     "cacheControl": "",
     "body": {
       "code": "token_pricing_invalid",
-      "error": "invalid token pricing",
       "message": "invalid token pricing"
     }
   },
@@ -71,7 +67,6 @@
     "cacheControl": "",
     "body": {
       "code": "token_pricing_invalid",
-      "error": "invalid token pricing",
       "message": "invalid token pricing"
     }
   },

@@ -18,8 +18,8 @@ import (
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	modelconfigapi "github.com/cocofhu/grasp/internal/modelconfig/api"
+	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
 	"github.com/cocofhu/grasp/internal/modelconfig/internal/store"
-	"github.com/cocofhu/grasp/internal/modelrouting"
 )
 
 func discoveryFixture(t *testing.T, handler http.HandlerFunc, protocol, scheme, prefix string) (modelconfigapi.Connections, *credential.Service, modelrouting.Connection) {

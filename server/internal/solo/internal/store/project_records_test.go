@@ -7,13 +7,14 @@ import (
 	"testing"
 	"time"
 
-	"gorm.io/gorm"
-
+	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/solo/api"
+	soloturn "github.com/cocofhu/grasp/internal/solo/api/turn"
 	"github.com/cocofhu/grasp/internal/solo/internal/store"
+	"gorm.io/gorm"
 )
 
 func projectRecords(t *testing.T) *store.Records {
@@ -120,7 +121,7 @@ func TestRecoveryOnlyObservesMatchingUnfinishedMessages(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := store.NewRecords(db)
+	r := store.NewRecords(db).WithTurnGuard(func(*gorm.DB, string, string, string) error { return nil })
 	now := time.Now().UTC().Truncate(time.Microsecond)
 	if err := db.Create(&models.SoloSession{ID: "a", UserID: "alice"}).Error; err != nil {
 		t.Fatal(err)
@@ -139,13 +140,13 @@ func TestRecoveryOnlyObservesMatchingUnfinishedMessages(t *testing.T) {
 	if start, err := r.UnfinishedTurnStart("b", "turn"); err != nil || !start.IsZero() {
 		t.Fatalf("foreign turn: %v %v", start, err)
 	}
-	if ok, err := r.SettleInterruptedTurn("a", "turn"); err != nil || !ok {
+	if ok, err := r.SettleOwnedTurn("a", "turn", "claim"); err != nil || !ok {
 		t.Fatalf("settlement: %v %v", ok, err)
 	}
 	if start, err := r.UnfinishedTurnStart("a", "turn"); err != nil || !start.IsZero() {
 		t.Fatalf("completed turn: %v %v", start, err)
 	}
-	if ok, err := r.SettleInterruptedTurn("a", "turn"); err != nil || !ok {
+	if ok, err := r.SettleOwnedTurn("a", "turn", "claim"); err != nil || !ok {
 		t.Fatalf("repeat recovery reopened a settled turn: %v %v", ok, err)
 	}
 }
@@ -153,7 +154,7 @@ func TestRecoveryOnlyObservesMatchingUnfinishedMessages(t *testing.T) {
 func TestPermanentDeletionRejectsLateInputAndPreparation(t *testing.T) {
 	r := projectRecords(t)
 	ctx := t.Context()
-	row := models.SoloSession{ID: "closed", UserID: "alice", Status: models.SoloStatusClosed}
+	row := api.Session{ID: "closed", UserID: "alice", Status: models.SoloStatusClosed}
 	if err := r.CreateSessionWithKey(ctx, "key", &row); err != nil {
 		t.Fatal(err)
 	}
@@ -163,8 +164,8 @@ func TestPermanentDeletionRejectsLateInputAndPreparation(t *testing.T) {
 
 	// Reference pinning happens after loading the session but before the
 	// input transaction. Let deletion commit in that exact interval.
-	input := store.UserTurn{ID: "next", Text: "follow up", References: []models.MessageReference{{}}}
-	_, err := r.SaveUserMessage(row.ID, input, time.Now(), func(session *models.SoloSession, refs []models.MessageReference) []models.MessageReference {
+	input := soloturn.UserTurn{ID: "next", Text: "follow up", References: []models.MessageReference{{}}}
+	_, err := r.SaveUserMessage(row.ID, input, time.Now(), func(session *api.Session, refs []models.MessageReference) []models.MessageReference {
 		if err := r.DeleteSessionRows(ctx, session, func(context.Context, *gorm.DB, string) error { return nil }); err != nil {
 			t.Fatal(err)
 		}
@@ -173,11 +174,11 @@ func TestPermanentDeletionRejectsLateInputAndPreparation(t *testing.T) {
 	if !errors.Is(err, gorm.ErrRecordNotFound) {
 		t.Fatalf("late input after deletion: %v", err)
 	}
-	if err := r.StopPreparingInput(row.ID, "first"); !errors.Is(err, gorm.ErrRecordNotFound) {
+	if err := r.StopPreparingInput(row.ID, "first", "claim"); !errors.Is(err, gorm.ErrRecordNotFound) {
 		t.Fatalf("late cancellation after deletion: %v", err)
 	}
 	r.RecordPreparationFailure(ctx, row.ID, "first", "", time.Now(), errors.New("setup failed"),
-		func(_ lang.Tag, err error) string { return err.Error() })
+		func(_ lang.Tag, err error) string { return err.Error() }, "claim")
 	if r.HasDialogue(row.ID) {
 		t.Fatal("late input or preparation failure recreated deleted history")
 	}
@@ -193,7 +194,7 @@ func TestReplyCannotRecreateDeletedHistory(t *testing.T) {
 	if err := db.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}
-	saved := r.SaveTurnResult(row.ID, "first", time.Now(), store.TurnResult{Text: "late output"},
+	saved := r.SaveTurnResult(row.ID, "first", time.Now(), soloturn.TurnResult{Text: "late output"},
 		func(context.Context, string, string) ([]models.ArtifactAttachment, error) {
 			// The other controller commits deletion while the worker collects files.
 			return nil, db.Delete(&row).Error
@@ -201,5 +202,79 @@ func TestReplyCannotRecreateDeletedHistory(t *testing.T) {
 	var count int64
 	if err := db.Model(&models.SoloMessage{}).Where("session_id = ?", row.ID).Count(&count).Error; err != nil || count != 0 || saved == nil {
 		t.Fatalf("late reply survived deletion: count=%d save=%v query=%v", count, saved, err)
+	}
+}
+
+func TestRecoverySettlesOnlyMatchingTurnIDs(t *testing.T) {
+	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "recover.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := store.NewRecords(db).WithTurnGuard(func(*gorm.DB, string, string, string) error { return nil })
+	if err := db.Create(&models.SoloSession{ID: "s", UserID: "alice"}).Error; err != nil {
+		t.Fatal(err)
+	}
+	at := time.Now()
+	rows := []models.SoloMessage{
+		{ID: "pending", SessionID: "s", Role: models.SoloMessageRoleUser, CreatedAt: at},
+		{ID: "unrelated", SessionID: "s", Role: models.SoloMessageRoleAssistant, Status: models.SoloMessageStatusOK, CreatedAt: at},
+	}
+	if err := db.Create(&rows).Error; err != nil {
+		t.Fatal(err)
+	}
+	if settled, err := r.SettleOwnedTurn("s", "pending", "claim"); err != nil || !settled {
+		t.Fatalf("settlement: %v %v", settled, err)
+	}
+	states, err := r.SavedTurnStates(t.Context(), "s", []string{"pending"})
+	if err != nil || states["pending"] != api.TurnStopped {
+		t.Fatalf("unrelated reply blocked settlement: %v %v", states, err)
+	}
+}
+
+func TestCancelledPreparationCommitsOutsideWorkerTransaction(t *testing.T) {
+	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "cancelled.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := store.NewRecords(db).WithTurnGuard(func(*gorm.DB, string, string, string) error { return nil })
+	row := api.Session{ID: "session", UserID: "alice", AgentLanguage: string(lang.EN)}
+	if err := r.CreateSessionWithKey(t.Context(), "key", &row); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.SaveHandoffMessage(t.Context(), &row, "turn", "user"); err != nil {
+		t.Fatal(err)
+	}
+	// The worker transaction is already closed when cancellation cleanup runs.
+	tx := db.Begin()
+	if err := tx.Rollback().Error; err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(database.WithTx(t.Context(), tx))
+	cancel()
+	r.RecordPreparationFailure(ctx, row.ID, "turn", "", time.Now(), context.Canceled,
+		func(l lang.Tag, _ error) string { return string(l) }, "claim")
+	messages, err := r.Messages(row.ID, row.UserID)
+	if err != nil || len(messages) != 2 {
+		t.Fatalf("missing terminal reply: got %d messages, err=%v", len(messages), err)
+	}
+	for _, message := range messages {
+		if message.Status != models.SoloMessageStatusStopped || message.Error != string(lang.EN) {
+			t.Errorf("unexpected terminal state status=%q language=%q", message.Status, message.Error)
+		}
+	}
+}
+
+func TestReferenceInstructionsRequireAnchorFromTargetSession(t *testing.T) {
+	r := projectRecords(t)
+	for _, id := range []string{"a", "other"} {
+		if err := r.SaveHandoffMessage(t.Context(), &api.Session{ID: id}, "turn-"+id, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if rows, ok := r.ReadReferenceInstructions("a", "turn-other"); ok || len(rows) != 0 {
+		t.Fatal("accepted an anchor from an unrelated conversation")
+	}
+	if rows, ok := r.ReadReferenceInstructions("a", "turn-a"); !ok || len(rows) != 1 || rows[0].Content != "a" {
+		t.Fatal("did not return the target's pinned instructions")
 	}
 }

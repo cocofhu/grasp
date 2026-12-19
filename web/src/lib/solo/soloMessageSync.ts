@@ -7,13 +7,8 @@ export type SoloQueueItem = { id: string; clientMessageId?: string; text: string
 export type LocalSend = {
   localId: string
   serverId?: string
-  echoed?: boolean
-  accepted?: { userMsgId?: string; sequence: number; admission?: 'queue' | 'scheduler' }
-  possibleMatch?: boolean
-  text: string
+  receiptId?: string
   images: ClarifyImage[]
-  references: MessageReference[]
-  annotations: ReactAnnotation[]
   started: boolean
 }
 
@@ -30,39 +25,14 @@ export function subscriptionHistory(initial: boolean, pending: Promise<unknown> 
 
 export const sendKey = (send: LocalSend) => send.serverId || send.localId
 
-function samePayload(send: LocalSend, item: SoloQueueItem): boolean {
-  const refs = item.references || []
-  if (refs.length && (refs.length !== send.references.length || refs.some((ref, i) => ref.target !== send.references[i]!.target))) return false
-  const annotations = item.annotations || []
-  if (annotations.length !== send.annotations.length || annotations.some((pick, i) => pick.selector !== send.annotations[i]?.selector || pick.url !== send.annotations[i]?.url)) return false
-  return send.text === item.text && send.images.length === item.images.length && send.images.every((image, i) => {
-    const other = item.images[i]!
-    if (image.mimeType !== other.mimeType) return false
-    if (image.name && other.name && image.name !== other.name) return false
-    if (image.sizeBytes && other.sizeBytes && image.sizeBytes !== other.sizeBytes) return false
-    const imageRef = image.ref || (image.data?.startsWith('blob:') ? image.data : '')
-    const otherRef = other.ref || (other.data?.startsWith('blob:') ? other.data : '')
-    if (imageRef && otherRef) return imageRef === otherRef
-    if (!imageRef && !otherRef && image.data && other.data) return image.data === other.data
-    // Inline uploads become opaque blob references on the server.
-    return true
-  })
-}
-
-// Text can be repeated by another viewer. Only servers without correlation
-// IDs need the content fallback, and a passive read cannot confirm a lost POST.
-export function matchSend(sends: LocalSend[], item: SoloQueueItem, source: 'history' | 'snapshot' | 'live', allowContentMatch: boolean) {
-  const bound = sends.find(s => s.serverId === item.id || s.localId === item.id)
+// Two tabs can submit identical prompts. Only a client ID or the server ID
+// in its receipt can establish which local submission owns a row.
+export function matchSend(sends: LocalSend[], item: Pick<SoloQueueItem, 'id' | 'clientMessageId'>) {
+  const bound = sends.find(s => s.serverId === item.id)
   if (bound) return bound
-  if (item.clientMessageId) return sends.find(s => !s.serverId && s.localId === item.clientMessageId)
-  const accepted = sends.find(s => !s.serverId && s.accepted?.userMsgId === item.id)
-  if (accepted || !allowContentMatch) return accepted
-  const legacy = sends.find(s => !s.serverId && !s.accepted?.userMsgId && samePayload(s, item))
-  if (legacy && !legacy.accepted && source !== 'live') {
-    legacy.possibleMatch = true
-    return
-  }
-  return legacy
+  return sends.find(s => !s.serverId && (item.clientMessageId
+    ? s.localId === item.clientMessageId
+    : s.receiptId === item.id))
 }
 
 // Preserve the server's resolved references and the sender's inline preview.
@@ -110,22 +80,18 @@ type QueueSnapshot = {
   items: SoloQueueItem[]
   active: string
   busy: boolean
-  // Only receipts already returned when the queue was observed can be missing.
-  through: number
 }
 
-export function mergeQueue(current: SoloQueueItem[], sends: LocalSend[], { items, active, busy, through }: QueueSnapshot) {
+export function mergeQueue(current: SoloQueueItem[], sends: LocalSend[], { items, active, busy }: QueueSnapshot) {
   const present = new Set(items.map(item => item.id))
   const pending = new Set<string>()
   const missing = new Set<string>()
   for (const send of sends) {
     if (!send.serverId) pending.add(send.localId)
     if (send.started || (busy && !active)) continue
-    const receipt = send.accepted
-    // A snapshot cannot retire a receipt that predates dispatch. New servers
-    // expose a keyed status read for unbound sends. Keep the old queue
-    // watermark only for servers without that contract.
-    const id = send.serverId ?? (receipt && !receipt.admission && receipt.sequence <= through ? receipt.userMsgId : undefined)
+    // An unbound receipt can be missing from a queue snapshot taken before
+    // dispatch. Only a keyed turn-state read can settle it.
+    const id = send.serverId
     if (id && !present.has(id) && active !== id) missing.add(id)
   }
   return { items: [...items, ...current.filter(item => item.local && pending.has(item.id))], missing }
@@ -135,10 +101,7 @@ export function mergeQueue(current: SoloQueueItem[], sends: LocalSend[], { items
 // placeholder after the corresponding history read. Never infer a withdrawal
 // from one page of history or from a missing key in a partial response.
 export function receiptResolved(row: SoloSession, key: string): boolean {
-  if (!row.turnStates) {
-    return row.busy === false && row.waiting === 0
-  }
-  switch (row.turnStates[key]) {
+  switch (row.turnStates?.[key]) {
     case 'absent': case 'joined': case 'recorded': case 'succeeded': case 'stopped': case 'failed':
       return true
     default:
@@ -151,8 +114,7 @@ function historyCoversLive(saved: SoloTurn | undefined, live: SoloTurn | undefin
   if (!live) return true
   const text = saved.text.trim()
   const shown = live.text.trim()
-  // A legacy server can apply an old replay cursor to a new stream. Only
-  // the same turn's finalized reply can fill in that missing prefix.
+  // Only the same turn's finalized reply can fill in a missing prefix.
   if (!text.startsWith(shown) && !(saved.finalized && live.turnId && saved.turnId === live.turnId && text.endsWith(shown))) return false
   if (live.error && !(saved.error || '').includes(live.error)) return false
   if (live.status && live.status !== saved.status) return false
@@ -186,7 +148,7 @@ export function streamHistoryId(live: SoloTurn | null, sends: LocalSend[]): stri
   if (!id) return ''
   const local = sends.find(send => send.localId === id)
   if (!local) return id
-  return local.started ? local.accepted?.userMsgId ?? '' : ''
+  return local.started ? local.receiptId ?? '' : ''
 }
 
 // A turn_done frame can clear the active ID just before disconnection.

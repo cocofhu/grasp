@@ -560,10 +560,16 @@ func (s *stack) waitReply(id, want, forbidden string) {
 	s.t.Helper()
 	deadline := time.Now().Add(10 * time.Minute)
 	for time.Now().Before(deadline) {
-		var messages []struct{ Role, Content, Status, Error string }
-		s.mustDo(http.MethodGet, "/api/solo/sessions/"+id+"/messages", nil, &messages)
+		var page struct {
+			Messages []struct{ Role, Content, Status, Error string }
+			HasMore  bool
+		}
+		s.mustDo(http.MethodGet, "/api/solo/sessions/"+id+"/messages", nil, &page)
+		if page.HasMore {
+			s.t.Fatalf("unexpected additional history in chat %s", id)
+		}
 		var prompts, replies int
-		for _, m := range messages {
+		for _, m := range page.Messages {
 			if strings.Contains(m.Content, forbidden) {
 				s.t.Fatalf("chat %s contains sibling content", id)
 			}

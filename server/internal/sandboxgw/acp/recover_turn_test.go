@@ -23,15 +23,15 @@ func TestResumeTurnUsesOnlyOwnedOperation(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			events := []any{
-				map[string]string{"type": "prompt_begin", "opId": "g-prior"},
-				chunkFrame("prior")["data"], doneFrame()["data"],
-				map[string]string{"type": "prompt_begin", "opId": "g-saved"},
-				chunkFrame("before")["data"],
+				map[string]any{"op": "event", "opId": "g-prior", "data": map[string]any{"type": "prompt_begin"}},
+				tagged(chunkFrame("prior"), "g-prior"), tagged(doneFrame(), "g-prior"),
+				map[string]any{"op": "event", "opId": "g-saved", "data": map[string]any{"type": "prompt_begin"}},
+				untagged(chunkFrame("unowned")), tagged(chunkFrame("unrelated"), "g-other"), tagged(chunkFrame("before"), "g-saved"),
 			}
-			snapshot := map[string]any{"op": "connected", "sessionId": "native", "chatId": tc.chat}
+			snapshot := map[string]any{"op": "connected", "sessionId": "native", "resumed": true, "chatId": tc.chat}
 			var live []map[string]any
 			if tc.completed {
-				events = append(events, chunkFrame(" after")["data"], doneFrame()["data"])
+				events = append(events, tagged(chunkFrame(" after"), "g-saved"), tagged(doneFrame(), "g-saved"))
 			} else {
 				snapshot["running"] = map[string]string{"opId": "g-saved"}
 				live = []map[string]any{tagged(chunkFrame("ignored"), "g-unrelated"), tagged(chunkFrame(" after"), "g-saved"), tagged(doneFrame(), "g-saved")}
@@ -99,9 +99,9 @@ func TestStoredTurnSetsOperationID(t *testing.T) {
 	host, port := wsServer(t, func(conn *websocket.Conn, op string, msg map[string]any) {
 		switch op {
 		case "connect":
-			_ = conn.WriteJSON(map[string]any{"op": "connected", "sessionId": "s"})
+			_ = conn.WriteJSON(connectedFrame(msg, "s"))
 		case "chat":
-			if msg["opId"] != "g-input" || msg["content"] != "actual text" {
+			if msg["opId"] != "g-input" || msg["text"] != "actual text" {
 				t.Errorf("unexpected prompt %v", msg)
 			}
 			_ = conn.WriteJSON(tagged(doneFrame(), "g-input"))
@@ -126,7 +126,7 @@ func TestRecoveredTurnCancelsOnlyAfterSnapshot(t *testing.T) {
 		defer func() { _ = conn.Close() }()
 		close(connected)
 		<-snapshot
-		_ = conn.WriteJSON(map[string]any{"op": "connected", "chatId": "chat", "sessionId": "native", "running": map[string]string{"opId": "g-saved"}})
+		_ = conn.WriteJSON(map[string]any{"op": "connected", "chatId": "chat", "sessionId": "native", "resumed": true, "running": map[string]string{"opId": "g-saved"}})
 		var frame map[string]any
 		if err := conn.ReadJSON(&frame); err != nil {
 			t.Error(err)
@@ -182,7 +182,7 @@ func TestReplaySavedCancelAfterReconnect(t *testing.T) {
 			return
 		}
 		defer func() { _ = conn.Close() }()
-		_ = conn.WriteJSON(map[string]any{"op": "connected", "chatId": "chat", "sessionId": "native", "running": map[string]string{"opId": "g-saved"}})
+		_ = conn.WriteJSON(map[string]any{"op": "connected", "chatId": "chat", "sessionId": "native", "resumed": true, "running": map[string]string{"opId": "g-saved"}})
 		var raw map[string]any
 		if err := conn.ReadJSON(&raw); err != nil {
 			t.Error(err)

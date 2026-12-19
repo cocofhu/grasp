@@ -40,7 +40,7 @@ func TestExplainLoss(t *testing.T) {
 	gw, fg := newGatewayFake(t, "")
 	m := NewManager(gw, ManagerOptions{InstallationID: testInstallationID})
 	fg.recs["sb1"] = map[string]any{"id": "sb1"}
-	sb := &Sandbox{ID: "sb1", mgr: m}
+	sb := &Sandbox{ID: localID("sb1"), mgr: m}
 	lost := fmt.Errorf("agent chat: %w: not connected", ErrConnClosed)
 
 	if got := sb.ExplainLoss(ctx, errors.New("other")); got.Error() != "other" {
@@ -67,11 +67,11 @@ func TestExplainLoss(t *testing.T) {
 	}
 
 	idle := fmt.Errorf("x: %w", ErrChatIdle)
-	gone := &Sandbox{ID: "missing", mgr: m}
+	gone := &Sandbox{ID: localID("missing"), mgr: m}
 	if got := gone.ExplainLoss(ctx, idle); got != idle {
 		t.Fatalf("unknown sandbox: %v", got)
 	}
-	if got := (&Sandbox{ID: "sb1"}).ExplainLoss(ctx, lost); got != lost {
+	if got := (&Sandbox{ID: localID("sb1")}).ExplainLoss(ctx, lost); got != lost {
 		t.Fatalf("no manager: %v", got)
 	}
 	cctx, cancel := context.WithCancel(ctx)

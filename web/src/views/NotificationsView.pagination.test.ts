@@ -177,6 +177,8 @@ describe('NotificationsView pagination (g1/g2/g4)', () => {
     vi.mocked(api.listNotifications).mockReset()
     vi.mocked(api.listNotifications).mockResolvedValue({
       items: [],
+      page: 1,
+      pageSize: 20,
       total: 0,
       allCount: 0,
       unreadCount: 0,

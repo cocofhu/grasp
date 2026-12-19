@@ -13,10 +13,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/clicatalog"
+	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
 	"github.com/cocofhu/grasp/internal/modelconfig/modelconfigtest"
-	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/runtime"
+	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
+	soloapi "github.com/cocofhu/grasp/internal/solo/api"
 )
 
 func TestSoloFixedModelUsesNegotiatedDSHEffortsWithoutMetadata(t *testing.T) {
@@ -29,6 +32,9 @@ func TestSoloFixedModelUsesNegotiatedDSHEffortsWithoutMetadata(t *testing.T) {
 			http.SetCookie(w, &http.Cookie{Name: "agentchat_session", Value: "fixture", Path: "/"})
 			_, _ = w.Write([]byte(`{"ok":true}`))
 		case "/api/models":
+			if chat := request.URL.Query().Get("chat"); chat != "live-dsh-chat" {
+				t.Errorf("wrong chat for model settings: %q", chat)
+			}
 			_ = json.NewEncoder(w).Encode(map[string]any{"selected": selected, "reasoningEffort": effort, "reasoningEfforts": available})
 		case "/api/model":
 			var input struct {
@@ -68,11 +74,11 @@ func TestSoloFixedModelUsesNegotiatedDSHEffortsWithoutMetadata(t *testing.T) {
 	if err := soloFixtureAgentCatalog(solo).Save(agent); err != nil {
 		t.Fatal(err)
 	}
-	sandboxRow := models.Sandbox{Name: "live-dsh", Host: host, ACPPort: port, Token: "fixture", Status: "running", Profile: "agentA"}
+	sandboxRow := models.Sandbox{Name: sandboxtest.LocalID("live-dsh"), Host: host, ACPPort: port, Token: "fixture", Status: "running", Profile: "agentA"}
 	if err := solo.db.Create(&sandboxRow).Error; err != nil {
 		t.Fatal(err)
 	}
-	row := models.SoloSession{ID: "live-reasoning", UserID: "alice", AgentName: "agentA", Status: models.SoloStatusRunning, SandboxID: sandboxRow.ID, CurrentModelSet: true, AppliedModelSet: true,
+	row := models.SoloSession{ID: "live-reasoning", ChatID: "live-dsh-chat", UserID: "alice", AgentName: "agentA", Status: models.SoloStatusRunning, SandboxID: sandboxRow.ID,
 		InitialConfigurationID: configuration.ID, CurrentConfigurationID: configuration.ID, AppliedConfigurationID: configuration.ID}
 	if err := solo.db.Create(&row).Error; err != nil {
 		t.Fatal(err)
@@ -152,7 +158,7 @@ func TestSoloTargetDSHGroupDoesNotBorrowAnotherRoutesLiveEfforts(t *testing.T) {
 			if err := db.Create(&connection).Error; err != nil {
 				t.Fatal(err)
 			}
-			current := modelconfigtest.Configuration{ID: "sandbox-fixture", State: "active", Backend: modelrouting.Backend(currentBackend), Binding: modelrouting.Binding{Kind: "platform", CredentialID: "k", ModelID: "same-model"}}
+			current := modelconfigtest.Configuration{ID: "sandbox-fixture", State: "active", Backend: clicatalog.Backend(currentBackend), Binding: modelrouting.Binding{Kind: "platform", CredentialID: "k", ModelID: "same-model"}}
 			target := modelconfigtest.Configuration{ID: "target-dsh", State: "active", Backend: "deepseek_harness", Binding: modelrouting.Binding{Kind: "connection", ConnectionID: connection.ID, ModelID: "same-model"}}
 			for _, configuration := range []modelconfigtest.Configuration{current, target} {
 				if err := db.Save(&configuration).Error; err != nil {
@@ -160,9 +166,9 @@ func TestSoloTargetDSHGroupDoesNotBorrowAnotherRoutesLiveEfforts(t *testing.T) {
 				}
 			}
 			agent, _ := solo.agents.Get("agentA")
-			agent.AcpBackend = modelrouting.Backend(currentBackend)
+			agent.AcpBackend = clicatalog.Backend(currentBackend)
 			agent.ModelBinding.ConfigurationIDs = []string{current.ID, target.ID}
-			soloFixtureAgentCatalog(solo).SetModelConfigurationResolver(func(binding *modelrouting.Binding) (string, error) {
+			soloFixtureAgentCatalog(solo).SetModelConfigurationResolver(func(binding *modelrouting.AgentBinding) (string, error) {
 				if binding.ConfigurationID == target.ID {
 					return string(target.Backend), nil
 				}
@@ -171,12 +177,12 @@ func TestSoloTargetDSHGroupDoesNotBorrowAnotherRoutesLiveEfforts(t *testing.T) {
 			if err := soloFixtureAgentCatalog(solo).Save(agent); err != nil {
 				t.Fatal(err)
 			}
-			sandboxRow := models.Sandbox{Name: "old-live-route", Host: host, ACPPort: port, Token: "fixture", Status: "running", Profile: "agentA"}
+			sandboxRow := models.Sandbox{Name: sandboxtest.LocalID("old-live-route"), Host: host, ACPPort: port, Token: "fixture", Status: "running", Profile: "agentA"}
 			if err := db.Create(&sandboxRow).Error; err != nil {
 				t.Fatal(err)
 			}
 			row := models.SoloSession{ID: "target-reasoning", UserID: "alice", AgentName: "agentA", Status: models.SoloStatusRunning, SandboxID: sandboxRow.ID,
-				InitialConfigurationID: current.ID, CurrentConfigurationID: current.ID, AppliedConfigurationID: current.ID, CurrentModelSet: true, AppliedModelSet: true}
+				InitialConfigurationID: current.ID, CurrentConfigurationID: current.ID, AppliedConfigurationID: current.ID}
 			if err := db.Create(&row).Error; err != nil {
 				t.Fatal(err)
 			}
@@ -208,8 +214,8 @@ func prepareSoloEfforts(t *testing.T, solo *SoloService) {
 	if err := soloFixtureAgentCatalog(solo).Save(agent); err != nil {
 		t.Fatal(err)
 	}
-	solo.sbx.(*soloFixtureResident).resolve = func(backend string, _ *modelrouting.Binding) (modelrouting.Resolved, error) {
-		return modelrouting.Resolved{Backend: modelrouting.Backend(backend), Binding: configuration.Binding, CredentialID: "fixture", Secret: "test-key", Connection: &connection}, nil
+	solo.sbx.(*soloFixtureResident).resolve = func(backend string, _ *modelrouting.AgentBinding) (modelrouting.Resolved, error) {
+		return modelrouting.Resolved{Backend: clicatalog.Backend(backend), Binding: configuration.Binding, CredentialID: "fixture", Secret: "test-key", Connection: &connection}, nil
 	}
 }
 
@@ -219,7 +225,7 @@ func TestSoloReasoningChoicesValidateWithoutChangingAgent(t *testing.T) {
 	solo, _, _, _ := newSoloFixture(t, 0, 3)
 	prepareSoloEfforts(t, solo)
 	before, _ := solo.agents.Get("agentA")
-	row := &models.SoloSession{ID: "settings", UserID: "alice", AgentName: "agentA", Status: models.SoloStatusRunning, CurrentModelID: "aux", CurrentModelSet: true, CurrentReasoningEffort: "high"}
+	row := &models.SoloSession{ID: "settings", UserID: "alice", AgentName: "agentA", Status: models.SoloStatusRunning, CurrentModelID: "aux", CurrentReasoningEffort: "high"}
 	if err := solo.db.Create(row).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -315,8 +321,8 @@ func TestSoloCursorEffortDefaultsToCursorsOwnLevel(t *testing.T) {
 	if err := solo.db.Save(&configuration).Error; err != nil {
 		t.Fatal(err)
 	}
-	row := &models.SoloSession{ID: "cursor-default", UserID: "alice", AgentName: "agentA", Status: models.SoloStatusRunning, CurrentModelSet: true, AppliedModelSet: true}
-	if err := solo.db.Create(row).Error; err != nil {
+	row := &soloapi.Session{ID: "cursor-default", UserID: "alice", AgentName: "agentA", Status: models.SoloStatusRunning}
+	if err := solo.CreateSession(row); err != nil {
 		t.Fatal(err)
 	}
 	auto := solo.newTurnExecution(t.Context(), row, time.Now())
@@ -354,7 +360,7 @@ func TestOpenCodeSessionUsesTheSavedVariantWithoutWritingBack(t *testing.T) {
 	}
 	agent, _ := solo.agents.Get("agentA")
 	agent.AcpBackend = "opencode"
-	agent.ModelBinding = &modelrouting.Binding{Kind: "configuration", ConfigurationID: configuration.ID}
+	agent.ModelBinding = &modelrouting.AgentBinding{Kind: "configuration", ConfigurationID: configuration.ID}
 	if err := soloFixtureAgentCatalog(solo).Save(agent); err != nil {
 		t.Fatal(err)
 	}

@@ -6,13 +6,15 @@ import (
 	"testing"
 	"time"
 
+	soloturn "github.com/cocofhu/grasp/internal/solo/api/turn"
 	"gorm.io/gorm"
 
 	artifactapi "github.com/cocofhu/grasp/internal/artifact/api"
 	"github.com/cocofhu/grasp/internal/chatsession"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/solo"
 	"github.com/cocofhu/grasp/internal/solo/api"
+
+	solo "github.com/cocofhu/grasp/internal/solo/api/storage"
 )
 
 func TestSoloRestorePreservesDeliveredFiles(t *testing.T) {
@@ -44,7 +46,7 @@ func checkRestoredDelivery(t *testing.T, finished bool) {
 		t.Fatal(err)
 	}
 	start := time.Now()
-	if _, err := old.SaveUserMessage(row.ID, solo.UserTurn{ID: id, Text: "report"}, start, nil); err != nil {
+	if _, err := old.SaveUserMessage(row.ID, soloturn.UserTurn{ID: id, Text: "report"}, start, nil); err != nil {
 		t.Fatal(err)
 	}
 	file := artifactapi.Attachment{ArtifactID: "report", Name: "report.pdf", Revision: 3}
@@ -52,7 +54,7 @@ func checkRestoredDelivery(t *testing.T, finished bool) {
 		t.Fatal(err)
 	}
 	if finished {
-		result := solo.TurnResult{Status: models.SoloMessageStatusOK, Text: "ready"}
+		result := soloturn.TurnResult{Status: models.SoloMessageStatusOK, Text: "ready"}
 		if err := old.SaveTurnResult(row.ID, id, start, result, old.deliveredTurnFiles); err != nil {
 			t.Fatal(err)
 		}

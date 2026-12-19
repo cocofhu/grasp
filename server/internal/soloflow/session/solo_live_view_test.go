@@ -27,13 +27,13 @@ func TestSoloGetReturnsSavedSessionWhenLiveProbesHang(t *testing.T) {
 	}))
 	defer gateway.Close()
 	solo, _, _, db, _ := newSoloFixtureWithManager(t, 0, 3, func(*sandboxtest.FakeGateway) *sandbox.Manager {
-		return sandbox.NewManager(sandbox.NewGatewayClient(gateway.URL, ""), sandbox.ManagerOptions{InstallationID: sandboxtest.InstallationID})
+		return sandbox.NewManager(sandboxtest.Client(gateway.URL, ""), sandbox.ManagerOptions{InstallationID: sandboxtest.InstallationID})
 	})
 	budget := soloLiveViewBudget
 	soloLiveViewBudget = 100 * time.Millisecond
 	defer func() { soloLiveViewBudget = budget }()
 
-	box := models.Sandbox{Name: "overloaded", Status: "running", CodeServerPort: 8744}
+	box := models.Sandbox{Name: sandboxtest.LocalID("overloaded"), Status: "running", CodeServerPort: 8744}
 	if err := db.Create(&box).Error; err != nil {
 		t.Fatal(err)
 	}

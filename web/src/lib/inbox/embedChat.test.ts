@@ -130,20 +130,20 @@ describe('embedChat', () => {
   ] as const)('renders coded drawer errors in %s', async (locale, message) => {
     i18n.global.setLocaleMessage(locale, await loadLocaleMessages(locale))
     i18n.global.locale.value = locale
-    const body = { code: 'reference_limit', message: 'a message can include at most 8 references', error: 'a message can include at most 8 references', params: { limit: 8 } }
+    const body = { code: 'reference_limit', message: 'a message can include at most 8 references', params: { limit: 8 } }
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(body), { status: 400 })))
     await expect(previewSessionRequest('/embed-api/solo/r', 'tk')('/messages')).rejects.toMatchObject({
       status: 400, code: 'reference_limit', params: { limit: 8 }, message,
     })
   })
 
-  it('reads older drawer codes from error and keeps uncoded text', async () => {
+  it('uses the same coded failures as the main API and ignores malformed responses', async () => {
     i18n.global.setLocaleMessage('en', await loadLocaleMessages('en'))
     i18n.global.locale.value = 'en'
     const request = previewSessionRequest('/embed-api/solo/r', 'tk')
-    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ error: 'csrf', message: '请求未通过安全校验' }), { status: 403 })))
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ code: 'csrf', message: '请求未通过安全校验' }), { status: 403 })))
     await expect(request('/messages')).rejects.toMatchObject({ status: 403, message: i18n.global.t('errors.csrf') })
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ error: '会话已关闭' }), { status: 500 })))
-    await expect(request('/messages')).rejects.toMatchObject({ status: 500, message: '会话已关闭' })
+    await expect(request('/messages')).rejects.toMatchObject({ status: 500, message: '500' })
   })
 })

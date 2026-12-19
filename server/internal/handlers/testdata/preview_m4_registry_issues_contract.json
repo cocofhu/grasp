@@ -5,7 +5,6 @@
     "cacheControl": "",
     "body": {
       "code": "invalid_request_body",
-      "error": "invalid request body",
       "message": "invalid request body"
     }
   },
@@ -15,7 +14,6 @@
     "cacheControl": "",
     "body": {
       "code": "preview_feedback_unavailable",
-      "error": "preview feedback unavailable",
       "message": "preview feedback unavailable"
     }
   },
@@ -47,7 +45,6 @@
     "cacheControl": "",
     "body": {
       "code": "preview_feedback_unavailable",
-      "error": "preview feedback unavailable",
       "message": "preview feedback unavailable"
     }
   },
@@ -57,7 +54,6 @@
     "cacheControl": "",
     "body": {
       "code": "feedback_content_required",
-      "error": "body or images required",
       "message": "body or images required"
     }
   },
@@ -75,7 +71,6 @@
     "cacheControl": "",
     "body": {
       "code": "session_not_found",
-      "error": "solo session not found",
       "message": "solo session not found"
     }
   },

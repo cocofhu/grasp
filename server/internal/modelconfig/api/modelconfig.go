@@ -5,7 +5,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/cocofhu/grasp/internal/modelrouting"
+	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
 )
 
 var (
@@ -25,36 +25,25 @@ type BindingResolver interface {
 // caller's credential removal work unit.
 type DeleteCredentialConnections func(ctx context.Context, credentialID string) error
 
-// Connection is the metadata for a saved model provider connection.
-type Connection = modelrouting.Connection
-
-// Configuration is a saved tool and model combination.
-type Configuration = modelrouting.Configuration
-
-// Model is one entry in a connection's model catalog.
-type Model = modelrouting.Model
-
-// ToolCapabilities lists the model routing capabilities of the available tools.
-func ToolCapabilities() []modelrouting.Capability { return modelrouting.Capabilities() }
-
 type Connections interface {
 	BindingResolver
-	List() ([]Connection, error)
-	Get(id string) (Connection, error)
-	Create(connection Connection) (Connection, error)
-	Update(id string, connection Connection) (Connection, error)
+	ResolveConfiguration(backend string, ref modelrouting.AgentBinding) (modelrouting.Resolved, error)
+	List() ([]modelrouting.Connection, error)
+	Get(id string) (modelrouting.Connection, error)
+	Create(connection modelrouting.Connection) (modelrouting.Connection, error)
+	Update(id string, connection modelrouting.Connection) (modelrouting.Connection, error)
 	Delete(id string) error
-	DiscoverModels(ctx context.Context, id string) ([]Model, error)
+	DiscoverModels(ctx context.Context, id string) ([]modelrouting.Model, error)
 }
 
 type ConfigurationReader interface {
-	Get(id string) (Configuration, error)
+	Get(id string) (modelrouting.Configuration, error)
 }
 
 type Configurations interface {
 	ConfigurationReader
-	List() ([]Configuration, error)
-	Create(configuration Configuration) (Configuration, error)
-	Update(id string, configuration Configuration) (Configuration, error)
+	List() ([]modelrouting.Configuration, error)
+	Create(configuration modelrouting.Configuration) (modelrouting.Configuration, error)
+	Update(id string, configuration modelrouting.Configuration) (modelrouting.Configuration, error)
 	Delete(id string) error
 }

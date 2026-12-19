@@ -98,7 +98,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             401: components["responses"]["ArtifactUnauthorized"];
@@ -108,7 +108,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             503: components["responses"]["ArtifactServerHalting"];
@@ -169,11 +169,10 @@ export interface operations {
                     /**
                      * @example {
                      *       "code": "workspace_name_required",
-                     *       "message": "enter a workspace name",
-                     *       "error": "enter a workspace name"
+                     *       "message": "enter a workspace name"
                      *     }
                      */
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             401: components["responses"]["ArtifactUnauthorized"];
@@ -214,11 +213,10 @@ export interface operations {
                     /**
                      * @example {
                      *       "code": "workspace_name_required",
-                     *       "message": "enter a workspace name",
-                     *       "error": "enter a workspace name"
+                     *       "message": "enter a workspace name"
                      *     }
                      */
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             401: components["responses"]["ArtifactUnauthorized"];

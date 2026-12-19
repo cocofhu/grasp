@@ -100,7 +100,7 @@ func TestProjectPauseNotificationsAndFailedRecovery(t *testing.T) {
 	if err := db.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}
-	ch, closeStream, err := s.Subscribe(row.ID, row.UserID, -1)
+	ch, closeStream, err := s.Subscribe(row.ID, row.UserID, -1, "")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -12,15 +12,15 @@ export function queueStateHasPendingWork(m) {
     if (m.busy === true) return true;
     const run = m.running && typeof m.running === 'object' ? m.running : null;
     if (run == null) return false;
-    const runningText = String(run.content ?? run.text ?? '').trim();
-    const runningOp = String(run.id ?? run.opId ?? '').trim();
+    const runningText = String(run.text ?? '').trim();
+    const runningOp = String(run.opId ?? '').trim();
     return !!(runningText || runningOp);
 }
 
 /**
  * 待发送队列面板；含服务端 `running`（当前正 session/prompt 的一条），避免「只有排队、没有进行中」时面板空白。
  * @param {HTMLElement|null} panelEl <details id="queuePanel">
- * @returns {(m: { busy?: boolean, queue_entries?: { id?: string, action?: string, content?: string, text?: string, opId?: string }[], running?: { id?: string, action?: string, content?: string, text?: string, opId?: string }, queue_length?: number, queue_capacity?: number }) => void}
+ * @returns {(m: { busy?: boolean, queue_entries?: { action?: string, text?: string, opId?: string }[], running?: { action?: string, text?: string, opId?: string }, queue_length?: number, queue_capacity?: number }) => void}
  */
 export function createQueuePanelUpdater(panelEl) {
     if (!panelEl) return () => {
@@ -30,8 +30,8 @@ export function createQueuePanelUpdater(panelEl) {
     return function onQueueState(m) {
         const entries = Array.isArray(m.queue_entries) ? m.queue_entries : [];
         const rows = entries.map((e) => ({
-            text: String(e?.content ?? e?.text ?? ''),
-            opId: String(e?.id ?? e?.opId ?? ''),
+            text: String(e?.text ?? ''),
+            opId: String(e?.opId ?? ''),
             action: (String(e?.action ?? 'chat').trim() || 'chat'),
             imageCount: Number(e?.imageCount ?? 0),
         }));
@@ -45,11 +45,11 @@ export function createQueuePanelUpdater(panelEl) {
         const run = m.running && typeof m.running === 'object' ? m.running : null;
         const runningText =
             run != null
-                ? String(run.content ?? run.text ?? '').trim()
+                ? String(run.text ?? '').trim()
                 : '';
         const runningOp =
             run != null
-                ? String(run.id ?? run.opId ?? '').trim()
+                ? String(run.opId ?? '').trim()
                 : '';
         const hasRunning = !!(runningText || runningOp);
         const hasWork = queueStateHasPendingWork(m);
@@ -123,13 +123,7 @@ export function createQueuePanelUpdater(panelEl) {
         }
 
         rows.forEach((row, i) => {
-            const text = typeof row === 'string' ? String(row ?? '') : String(row.text ?? '');
-            const opId = typeof row === 'string' ? '' : row.opId || '';
-            const act =
-                typeof row === 'string'
-                    ? 'chat'
-                    : String(row.action ?? 'chat').trim() || 'chat';
-            const imgCnt = typeof row === 'string' ? 0 : Number(row.imageCount ?? 0);
+            const {text, opId, action: act, imageCount: imgCnt} = row;
             const line = document.createElement('div');
             line.className = 'cc-queue-row';
             const ring = document.createElement('span');

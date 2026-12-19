@@ -4,22 +4,21 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/internal/lifecycle/lifecycletest"
-
 	"github.com/cocofhu/grasp/internal/agentcatalog"
 	"github.com/cocofhu/grasp/internal/agentcatalog/agentcatalogtest"
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
-
+	"github.com/cocofhu/grasp/internal/agentcatalog/api/profile"
+	"github.com/cocofhu/grasp/internal/databasetest"
+	"github.com/cocofhu/grasp/internal/lifecycle/lifecycletest"
 	"github.com/cocofhu/grasp/internal/modelconfig"
 	modelconfigapi "github.com/cocofhu/grasp/internal/modelconfig/api"
-	"github.com/cocofhu/grasp/internal/modelrouting"
+	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
 	"github.com/cocofhu/grasp/internal/runtime"
 )
 
 func wireDefaultBindingServices(t *testing.T, shared *agentcatalog.Shared, agents *agentcatalog.Service, connections modelconfigapi.Connections, configurations modelconfigapi.Configurations) {
 	t.Helper()
-	resolve := func(binding *modelrouting.Binding) (string, error) {
+	resolve := func(binding *modelrouting.AgentBinding) (string, error) {
 		if err := modelrouting.ValidateConfigurationReference(binding); err != nil {
 			return "", err
 		}
@@ -27,14 +26,14 @@ func wireDefaultBindingServices(t *testing.T, shared *agentcatalog.Shared, agent
 		if err != nil {
 			return "", err
 		}
-		_, err = connections.Resolve(string(cfg.Backend), *binding)
+		_, err = connections.ResolveConfiguration(string(cfg.Backend), *binding)
 		return string(cfg.Backend), err
 	}
 	shared.SetModelResolver(resolve)
 	agents.SetSharedAgent(shared)
 	agents.SetModelConfigurationResolver(resolve)
-	agents.SetModelBindingResolver(func(backend string, binding *modelrouting.Binding) error {
-		_, err := connections.Resolve(backend, *binding)
+	agents.SetModelBindingResolver(func(backend string, binding *modelrouting.AgentBinding) error {
+		_, err := connections.ResolveConfiguration(backend, *binding)
 		return err
 	})
 }
@@ -48,14 +47,14 @@ func TestExplicitDefaultInheritancePreservesLocalSelectionsAndZIP(t *testing.T) 
 	}
 	shared, agents := agentcatalogtest.NewShared(t.TempDir()), agentcatalogtest.New(t.TempDir())
 	wireDefaultBindingServices(t, shared, agents, connections, configurations)
-	defaults := agentapi.SharedAgentConfig{AcpBackend: "cursor", ModelBinding: &modelrouting.Binding{Kind: "configuration", ConfigurationID: defaultModel.ID}, Env: map[string]string{runtime.EnvCodeBuddyRegion: "public"}}
+	defaults := agentapi.SharedAgentConfig{AcpBackend: "cursor", ModelBinding: &modelrouting.AgentBinding{Kind: "configuration", ConfigurationID: defaultModel.ID}, Env: map[string]string{runtime.EnvCodeBuddyRegion: "public"}}
 	if err := shared.Save(defaults); err != nil {
 		t.Fatal(err)
 	}
 	if shared.Get().AcpBackend != "opencode" {
 		t.Fatal("default CLI was not derived from its model")
 	}
-	local := agentapi.Agent{InheritModel: false, Name: "local", AcpBackend: "cursor", ModelBinding: &modelrouting.Binding{Kind: "configuration", ConfigurationID: localModel.ID}, Env: map[string]string{runtime.EnvCodeBuddyRegion: "internal"}}
+	local := agentapi.Agent{InheritModel: false, Name: "local", AcpBackend: "cursor", ModelBinding: &modelrouting.AgentBinding{Kind: "configuration", ConfigurationID: localModel.ID}, Env: map[string]string{runtime.EnvCodeBuddyRegion: "internal"}}
 	if err := agents.Save(local); err != nil {
 		t.Fatal(err)
 	}
@@ -72,10 +71,10 @@ func TestExplicitDefaultInheritancePreservesLocalSelectionsAndZIP(t *testing.T) 
 	if effective.Env[runtime.EnvCodeBuddyRegion] != "public" || stored.Env[runtime.EnvCodeBuddyRegion] != "internal" {
 		t.Fatal("inherited model did not use the default site or overwrote the local site")
 	}
-	if effective.AcpBackend != "opencode" || effective.ModelBinding.ConfigurationID != defaultModel.ID || effective.Layout.ConfigRoot != agentcatalog.DefaultConfigRootForBackend("opencode") {
+	if effective.AcpBackend != "opencode" || effective.ModelBinding.ConfigurationID != defaultModel.ID || effective.Layout.ConfigRoot != profile.DefaultConfigRootForBackend("opencode") {
 		t.Fatal("explicit defaults did not determine the effective route")
 	}
-	if stored.AcpBackend != "codebuddy" || stored.ModelBinding.ConfigurationID != localModel.ID || stored.Layout.ConfigRoot != agentcatalog.DefaultConfigRootForBackend("codebuddy") {
+	if stored.AcpBackend != "codebuddy" || stored.ModelBinding.ConfigurationID != localModel.ID || stored.Layout.ConfigRoot != profile.DefaultConfigRootForBackend("codebuddy") {
 		t.Fatal("inheritance overwrote local selections")
 	}
 	zip, err := agents.ExportZIP(local.Name)
@@ -95,7 +94,7 @@ func TestExplicitDefaultInheritancePreservesLocalSelectionsAndZIP(t *testing.T) 
 	if effective.Env[runtime.EnvCodeBuddyRegion] != "internal" {
 		t.Fatal("turning inheritance off did not restore the local site")
 	}
-	if effective.AcpBackend != "codebuddy" || effective.Layout.ConfigRoot != agentcatalog.DefaultConfigRootForBackend("codebuddy") {
+	if effective.AcpBackend != "codebuddy" || effective.Layout.ConfigRoot != profile.DefaultConfigRootForBackend("codebuddy") {
 		t.Fatal("turning inheritance off did not restore local configuration")
 	}
 	defaults.ModelBinding = nil
@@ -103,7 +102,7 @@ func TestExplicitDefaultInheritancePreservesLocalSelectionsAndZIP(t *testing.T) 
 		t.Fatal(err)
 	}
 	stored.InheritModel = true
-	if err := agents.Save(stored); !errors.Is(err, agentcatalog.ErrInvalidAgent) {
+	if err := agents.Save(stored); !errors.Is(err, profile.ErrInvalidAgent) {
 		t.Fatal("missing default silently fell back to the local model")
 	}
 }
@@ -113,21 +112,21 @@ func TestSharedDefaultsValidateReferencesBeforeWriting(t *testing.T) {
 	connections, configurations, key, _, configuration := lifecycletest.ModelConfigurationFixture(t, db)
 	shared, agents := agentcatalogtest.NewShared(t.TempDir()), agentcatalogtest.New(t.TempDir())
 	wireDefaultBindingServices(t, shared, agents, connections, configurations)
-	valid := agentapi.SharedAgentConfig{ModelBinding: &modelrouting.Binding{Kind: "configuration", ConfigurationID: configuration.ID}, Env: map[string]string{"FEATURE": "keep"}}
+	valid := agentapi.SharedAgentConfig{ModelBinding: &modelrouting.AgentBinding{Kind: "configuration", ConfigurationID: configuration.ID}, Env: map[string]string{"FEATURE": "keep"}}
 	if err := shared.Save(valid); err != nil {
 		t.Fatal(err)
 	}
-	for _, invalid := range []*modelrouting.Binding{{Kind: "inherit"}, {Kind: "configuration", ConfigurationID: "missing"}} {
+	for _, invalid := range []*modelrouting.AgentBinding{{Kind: "inherit"}, {Kind: "configuration", ConfigurationID: "missing"}} {
 		candidate := valid
 		candidate.ModelBinding = invalid
-		if err := shared.Save(candidate); !errors.Is(err, agentcatalog.ErrInvalidAgent) {
+		if err := shared.Save(candidate); !errors.Is(err, profile.ErrInvalidAgent) {
 			t.Fatalf("invalid model accepted: %v", err)
 		}
 	}
 	if err := lifecycletest.NewCredentialService(db, modelconfig.DeleteConnectionsForCredential).Revoke(key.ID); err != nil {
 		t.Fatal(err)
 	}
-	if err := shared.Save(valid); !errors.Is(err, agentcatalog.ErrInvalidAgent) {
+	if err := shared.Save(valid); !errors.Is(err, profile.ErrInvalidAgent) {
 		t.Fatal("revoked default model credential accepted")
 	}
 	if shared.Get().ModelBinding.ConfigurationID != configuration.ID || shared.Get().Env["FEATURE"] != "keep" {

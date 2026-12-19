@@ -60,8 +60,8 @@ func TestDrainMiddleware(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
 		t.Fatal(err)
 	}
-	const legacyError = "the server is shutting down and accepts no new requests"
-	if body.Code != "server_halting" || body.Status != "shutting_down" || body.Error != legacyError || body.Message != legacyError ||
+	const haltMessage = "the server is shutting down and accepts no new requests"
+	if body.Code != "server_halting" || body.Status != "shutting_down" || body.Error != "" || body.Message != haltMessage ||
 		body.GraceRemainingSeconds == nil || *body.GraceRemainingSeconds < 0 || *body.GraceRemainingSeconds > 30 {
 		t.Fatalf("draining response: %s", w.Body)
 	}

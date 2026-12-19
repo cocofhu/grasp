@@ -1,0 +1,12 @@
+{
+  "layer": "root",
+  "context": "Fixture",
+  "summary": "Composition root",
+  "paths": [
+    "internal/wiring"
+  ],
+  "deps": [
+    "caller",
+    "store"
+  ]
+}

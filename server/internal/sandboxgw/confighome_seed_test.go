@@ -50,13 +50,14 @@ func tarNames(t *testing.T, payload []byte) map[string]bool {
 	return out
 }
 
-func TestManagerCreateSSHFallbackWhenNoInject(t *testing.T) {
+func TestManagerRepairsMissingConfigAfterInjection(t *testing.T) {
 	gw, _ := newInlineGW(t)
 	m := NewManager(gw, ManagerOptions{
-		InstallationID: testInstallationID,
-		WorkspaceDir:   "/root/workspace",
-		InstallHelpers: true,
-		// no InjectStore → Create falls back to SSH EnsureConfigHome
+		InstallationID:  testInstallationID,
+		WorkspaceDir:    "/root/workspace",
+		InstallHelpers:  true,
+		InjectStore:     NewBundleStore(),
+		InjectAdvertise: "http://api.example.com",
 	})
 
 	home := t.TempDir()
@@ -109,7 +110,7 @@ func TestManagerCreateSSHFallbackWhenNoInject(t *testing.T) {
 		t.Errorf("ConfigRoot = %q", sb.ConfigRoot)
 	}
 	if extractCmd == "" {
-		t.Fatal("expected SSH tar extract fallback when inject unavailable")
+		t.Fatal("expected configuration repair for a guest missing mcp.json")
 	}
 	names := tarNames(t, extractTar)
 	if !names["mcp.json"] || !names["rules/base.md"] {
@@ -127,7 +128,7 @@ func TestEnsureConfigHomeNoopWithoutHelpers(t *testing.T) {
 		return nil, nil
 	})
 	defer restore()
-	sb, err := m.Attach(context.Background(), "gw-n")
+	sb, err := m.Attach(context.Background(), localID("gw-n"))
 	if err != nil {
 		t.Fatal(err)
 	}

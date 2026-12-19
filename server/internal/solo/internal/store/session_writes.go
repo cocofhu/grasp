@@ -11,6 +11,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/solo/api"
 )
 
 // Tables lists conversation tables in production migration order.
@@ -19,27 +20,27 @@ func Tables() []any {
 }
 
 // CreateSession persists a session without an external request key.
-func (s *Records) CreateSession(row *models.SoloSession) error {
+func (s *Records) CreateSession(row *api.Session) error {
 	return s.CreateSessionWithKey(context.Background(), "", row)
 }
 
 // CreateSessionWithKey commits a fresh identity and its idempotency key together.
-func (s *Records) CreateSessionWithKey(ctx context.Context, key string, row *models.SoloSession) error {
+func (s *Records) CreateSessionWithKey(ctx context.Context, key string, row *api.Session) error {
 	db := s.db.For(ctx).WithContext(ctx)
 	if key == "" {
-		return db.Create(row).Error
+		return db.Create((*models.SoloSession)(row)).Error
 	}
 	return db.Transaction(func(tx *gorm.DB) error {
 		if err := tx.Create(&models.SoloCreationKey{Digest: key, SessionID: &row.ID}).Error; err != nil {
 			return err
 		}
-		return tx.Create(row).Error
+		return tx.Create((*models.SoloSession)(row)).Error
 	})
 }
 
 // LockHandoffSource guards publication against a concurrent stop, restart
 // or token rotation. The caller holds the transaction until FIFO admission.
-func (s *Records) LockHandoffSource(ctx context.Context, source *models.SoloSession) error {
+func (s *Records) LockHandoffSource(ctx context.Context, source *api.Session) error {
 	var row models.SoloSession
 	err := s.db.For(ctx).WithContext(ctx).Clauses(clause.Locking{Strength: "UPDATE"}).
 		Select("tool_token", "status", "workspace_deleted").
@@ -81,13 +82,13 @@ func (s *Records) UpdateKeepAlive(id string, on bool) error {
 
 // DeleteSessionRows keeps the key reserved and rolls back all deletions if
 // another request has since reopened the session or begun releasing its worker.
-func (s *Records) DeleteSessionRows(ctx context.Context, row *models.SoloSession, deleteChanges func(context.Context, *gorm.DB, string) error) error {
+func (s *Records) DeleteSessionRows(ctx context.Context, row *api.Session, deleteChanges func(context.Context, *gorm.DB, string) error) error {
 	return s.db.For(ctx).WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		return deleteSessionRows(ctx, tx, row, deleteChanges)
 	})
 }
 
-func deleteSessionRows(ctx context.Context, tx *gorm.DB, row *models.SoloSession, deleteChanges func(context.Context, *gorm.DB, string) error) error {
+func deleteSessionRows(ctx context.Context, tx *gorm.DB, row *api.Session, deleteChanges func(context.Context, *gorm.DB, string) error) error {
 	id := row.ID
 	deleted := tx.Where("id = ? AND status = ? AND chat_version = ?", id, row.Status, row.ChatVersion).Delete(&models.SoloSession{})
 	if deleted.Error != nil {

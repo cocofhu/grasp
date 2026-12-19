@@ -56,7 +56,7 @@ func TestSoloExecutionSnapshotSurvivesSelectionChangesAndFailures(t *testing.T) 
 			})
 			gate := &executionSnapshotChat{started: make(chan struct{}), release: make(chan struct{}), fail: status == "failed"}
 			solo.SetChatterForTest(gate)
-			frames, unsubscribe, err := solo.Subscribe(view.ID, "alice", 0)
+			frames, unsubscribe, err := solo.Subscribe(view.ID, "alice", 0, "")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -89,7 +89,7 @@ func TestSoloExecutionSnapshotSurvivesSelectionChangesAndFailures(t *testing.T) 
 			if _, err := solo.SetCurrentModelSettings(context.Background(), view.ID, "alice", new("aux2"), nil, nil); err != nil {
 				t.Fatal(err)
 			}
-			replayed, unReplay, err := solo.Subscribe(view.ID, "alice", 0)
+			replayed, unReplay, err := solo.Subscribe(view.ID, "alice", 0, "")
 			if err != nil {
 				t.Fatal(err)
 			}

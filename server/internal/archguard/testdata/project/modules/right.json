@@ -1,0 +1,11 @@
+{
+  "layer": "domain",
+  "context": "Fixture",
+  "summary": "Other half of a domain dependency cycle",
+  "paths": [
+    "internal/services/right.go"
+  ],
+  "deps": [
+    "left"
+  ]
+}

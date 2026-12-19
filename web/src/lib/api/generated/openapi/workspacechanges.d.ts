@@ -147,11 +147,10 @@ export interface operations {
                     /**
                      * @example {
                      *       "code": "workspace_change_not_found",
-                     *       "message": "workspace change not found",
-                     *       "error": "workspace change not found"
+                     *       "message": "workspace change not found"
                      *     }
                      */
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             503: components["responses"]["WorkspaceChangesServiceUnavailable"];

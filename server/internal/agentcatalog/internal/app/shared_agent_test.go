@@ -4,7 +4,9 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/modelrouting"
+	"github.com/cocofhu/grasp/internal/agentcatalog/api/profile"
+	"github.com/cocofhu/grasp/internal/clicatalog"
+	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
 )
 
 func TestExtendOverlay_AgentWinsSameKeys(t *testing.T) {
@@ -25,7 +27,7 @@ func TestExtendOverlay_AgentWinsSameKeys(t *testing.T) {
 	}
 	agent := Agent{
 		Name:       "demo",
-		AcpBackend: modelrouting.BackendCursor,
+		AcpBackend: clicatalog.BackendCursor,
 		Env: map[string]string{
 			"BOTH":       "agent-val",
 			"AGENT_ONLY": "a1",
@@ -41,7 +43,7 @@ func TestExtendOverlay_AgentWinsSameKeys(t *testing.T) {
 		Layout: AgentLayout{ConfigRoot: "/root/.cursor"},
 	}
 	got := ExtendOverlay(shared, agent)
-	if got.AcpBackend != modelrouting.BackendCursor {
+	if got.AcpBackend != clicatalog.BackendCursor {
 		t.Fatalf("acpBackend = %q", got.AcpBackend)
 	}
 	if got.Env["SHARED"] != "from-shared" || got.Env["BOTH"] != "agent-val" || got.Env["AGENT_ONLY"] != "a1" {
@@ -99,7 +101,7 @@ func TestSharedAgentService_SaveGetRoundTrip(t *testing.T) {
 		t.Fatalf("files = %#v", got.Files)
 	}
 	wd := svc.WorkDir()
-	if wd == "" || filepath.Base(wd) != WorkDirName {
+	if wd == "" || filepath.Base(wd) != profile.WorkDirName {
 		t.Fatalf("WorkDir = %q", wd)
 	}
 	empty := NewSharedAgentService(t.TempDir()).Get()
@@ -110,7 +112,7 @@ func TestSharedAgentService_SaveGetRoundTrip(t *testing.T) {
 
 func TestExtendOverlayNeverInheritsModelOrAuthorizations(t *testing.T) {
 	shared := SharedAgentConfig{Env: map[string]string{"ACP_BRIDGE_MODEL": "shared", "OPENAI_BASE_URL": "https://shared.example", "KEEP": "shared"}}
-	binding := &modelrouting.Binding{Kind: "configuration", ConfigurationID: "daily"}
+	binding := &modelrouting.AgentBinding{Kind: "configuration", ConfigurationID: "daily"}
 	agent := Agent{Name: "configured", AcpBackend: "codex", ModelBinding: binding}
 	got := ExtendOverlay(shared, agent)
 	if got.ModelBinding != binding || got.AcpBackend != "codex" {

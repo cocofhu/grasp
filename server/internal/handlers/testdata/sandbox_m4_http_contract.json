@@ -14,7 +14,6 @@
     "cacheControl": "",
     "body": {
       "code": "sandbox_id_invalid",
-      "error": "bad id",
       "message": "bad id"
     }
   },
@@ -36,7 +35,7 @@
       "hasCodeServer": true,
       "id": 101,
       "lastActiveAt": "2025-01-02T11:00:00Z",
-      "name": "m4-live",
+      "name": "gw_local_bTQtbGl2ZQ",
       "profile": "fixture-agent",
       "projectId": "project-101",
       "status": "running",
@@ -49,7 +48,6 @@
     "cacheControl": "",
     "body": {
       "code": "sandbox_not_found",
-      "error": "sandbox not found",
       "message": "sandbox not found",
       "params": {
         "sandbox": 999
@@ -68,7 +66,7 @@
       "hasAcp": false,
       "hasCodeServer": false,
       "id": 102,
-      "name": "m4-archived",
+      "name": "gw_local_bTQtYXJjaGl2ZWQ",
       "profile": "fixture-agent",
       "projectId": "project-102",
       "status": "stopped",
@@ -94,7 +92,7 @@
         "hasAcp": false,
         "hasCodeServer": false,
         "id": 102,
-        "name": "m4-archived",
+        "name": "gw_local_bTQtYXJjaGl2ZWQ",
         "profile": "fixture-agent",
         "projectId": "project-102",
         "status": "stopped",
@@ -109,7 +107,7 @@
         "hasCodeServer": true,
         "id": 101,
         "lastActiveAt": "2025-01-02T11:00:00Z",
-        "name": "m4-live",
+        "name": "gw_local_bTQtbGl2ZQ",
         "profile": "fixture-agent",
         "projectId": "project-101",
         "status": "running",
@@ -143,7 +141,6 @@
     "cacheControl": "",
     "body": {
       "code": "sandbox_not_found",
-      "error": "sandbox not found",
       "message": "sandbox not found",
       "params": {
         "sandbox": 999
@@ -156,7 +153,6 @@
     "cacheControl": "",
     "body": {
       "code": "sandbox_not_found",
-      "error": "sandbox not found",
       "message": "sandbox not found",
       "params": {
         "sandbox": 999

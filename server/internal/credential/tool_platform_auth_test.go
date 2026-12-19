@@ -5,27 +5,29 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/clicatalog"
+	modelcatalog "github.com/cocofhu/grasp/internal/modelconfig/api/catalog"
+
 	credentialapi "github.com/cocofhu/grasp/internal/credential/api"
 	"github.com/cocofhu/grasp/internal/credential/credentialtest"
 	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/internal/lifecycle/lifecycletest"
-
 	"github.com/cocofhu/grasp/internal/envauth"
+	"github.com/cocofhu/grasp/internal/lifecycle/lifecycletest"
 	"github.com/cocofhu/grasp/internal/modelconfig"
+	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
 	"github.com/cocofhu/grasp/internal/modelconfig/modelconfigtest"
-	"github.com/cocofhu/grasp/internal/modelrouting"
 )
 
 func TestOfficialToolAuthorizationLifecycleAndIsolation(t *testing.T) {
 	for _, test := range []struct{ tool, env, model string }{
 		{"opencode", envauth.EnvOpenCodeAPIKey, "opencode/kimi-k3"},
 		{"deepseek_harness", envauth.EnvDeepSeekAPIKey, "deepseek-flash"},
-		{"kimi_code", envauth.EnvKimiCodeAPIKey, "kimi-k3.1-pro"},
+		{"kimi_code", envauth.EnvKimiCodeAPIKey, "k3.1-pro"},
 	} {
 		t.Run(test.tool, func(t *testing.T) {
 			credentialtest.SetKey(t)
 			db := databasetest.TemporarySQLite(t)
-			credentials, connections, configurations := lifecycletest.NewCredentialService(db, modelconfig.DeleteConnectionsForCredential), modelconfig.NewConnections(db), modelconfig.NewConfigurations(db)
+			credentials, connections, configurations := lifecycletest.NewCredentialService(db, modelconfig.DeleteConnectionsForCredential), modelcatalog.NewConnections(db), modelcatalog.NewConfigurations(db)
 			key, err := credentials.Create(credentialapi.CredentialInput{Purpose: "tool_auth", ToolID: test.tool, Name: "Official account", Value: "official-test-key"})
 			if err != nil || key.Provider != test.tool || key.Issuer != test.tool || key.EnvKey != test.env || key.SecretKind != "api_key" || key.SecretRevision != 1 {
 				t.Fatalf("official credential schema: %+v %v", key, err)
@@ -33,14 +35,14 @@ func TestOfficialToolAuthorizationLifecycleAndIsolation(t *testing.T) {
 			if _, err := connections.Create(modelconfigtest.CredentialConnection(key.ID)); err == nil {
 				t.Fatal("tool account was accepted as a generic API key")
 			}
-			config, err := configurations.Create(modelrouting.Configuration{Name: "Official model", Backend: modelrouting.Backend(test.tool), Binding: modelrouting.Binding{Kind: "platform", CredentialID: key.ID, ModelID: test.model}})
+			config, err := configurations.Create(modelrouting.Configuration{Name: "Official model", Backend: clicatalog.Backend(test.tool), Binding: modelrouting.Binding{Kind: "platform", CredentialID: key.ID, ModelID: test.model}})
 			if err != nil {
 				t.Fatal(err)
 			}
-			ref := modelrouting.Binding{Kind: "configuration", ConfigurationID: config.ID}
+			ref := modelrouting.AgentBinding{Kind: "configuration", ConfigurationID: config.ID}
 			assertResolve := func(secret string, revision uint64) {
 				t.Helper()
-				resolved, err := connections.Resolve(test.tool, ref)
+				resolved, err := connections.ResolveConfiguration(test.tool, ref)
 				if err != nil || resolved.Connection != nil || resolved.Binding.Kind != "platform" || resolved.Secret != secret || resolved.SecretRevision != revision {
 					t.Fatalf("official configuration resolved incorrectly: %+v %v", resolved, err)
 				}
@@ -64,7 +66,7 @@ func TestOfficialToolAuthorizationLifecycleAndIsolation(t *testing.T) {
 			if err := credentials.Clear(key.ID); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := connections.Resolve(test.tool, ref); err == nil {
+			if _, err := connections.ResolveConfiguration(test.tool, ref); err == nil {
 				t.Fatal("cleared official credential resolved")
 			}
 			if _, err := credentials.Update(key.ID, credentialapi.CredentialInput{Value: "restored-test-key"}); err != nil {
@@ -73,7 +75,7 @@ func TestOfficialToolAuthorizationLifecycleAndIsolation(t *testing.T) {
 			if err := credentials.Revoke(key.ID); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := connections.Resolve(test.tool, ref); err == nil {
+			if _, err := connections.ResolveConfiguration(test.tool, ref); err == nil {
 				t.Fatal("revoked official credential resolved")
 			}
 			var count int64

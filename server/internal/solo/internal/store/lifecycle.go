@@ -5,18 +5,19 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/solo/api"
 )
 
 // PendingChatStops retains the incarnation, not just the session ID, so a
 // delayed retry cannot terminate a conversation that has since been resumed.
-func (s *Records) PendingChatStops(ctx context.Context) ([]models.SoloSession, error) {
+func (s *Records) PendingChatStops(ctx context.Context) ([]api.Session, error) {
 	var rows []models.SoloSession
 	err := s.db.For(ctx).WithContext(ctx).
 		Where("status = ?", models.SoloStatusStopping).Order("updated_at, id").Find(&rows).Error
-	return rows, err
+	return sessionsFromRows(rows), err
 }
 
-func (s *Records) SaveSoloCloseError(row *models.SoloSession, message string) error {
+func (s *Records) SaveSoloCloseError(row *api.Session, message string) error {
 	return s.connection().Model(&models.SoloSession{}).
 		Where("id = ? AND chat_version = ? AND status = ?", row.ID, row.ChatVersion, models.SoloStatusStopping).
 		Update("error", message).Error
@@ -24,7 +25,7 @@ func (s *Records) SaveSoloCloseError(row *models.SoloSession, message string) er
 
 // TransitionChat changes a specific session incarnation. A resume rotates the
 // tool grant without replacing the native conversation or incrementing Restarts.
-func (s *Records) TransitionChat(ctx context.Context, old, next *models.SoloSession) (bool, error) {
+func (s *Records) TransitionChat(ctx context.Context, old, next *api.Session) (bool, error) {
 	now := time.Now()
 	values := map[string]any{
 		"status": next.Status, "tool_token": next.ToolToken, "chat_id": next.ChatID,

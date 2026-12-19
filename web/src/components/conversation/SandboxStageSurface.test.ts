@@ -4,6 +4,8 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import pages from '@/locales/zh-CN/pages.json'
 import SandboxStageSurface from './SandboxStageSurface.vue'
+import SandboxLogPanel from './SandboxLogPanel.vue'
+import { api } from '@/lib/api/api'
 
 const written = vi.hoisted(() => ({ lines: [] as string[] }))
 
@@ -83,6 +85,29 @@ describe('SandboxStageSurface', () => {
     vi.useRealTimers()
     vi.unstubAllGlobals()
     document.body.innerHTML = ''
+  })
+
+  it('keeps log content on a failed refresh only for the same sandbox', async () => {
+    const log = { content: 'sandbox 1 output', found: true, live: true }
+    const error = Object.assign(new Error('read failed'), { status: 502, code: 'sandbox_log_unavailable' })
+    vi.mocked(api.sandboxLog).mockResolvedValueOnce(log).mockRejectedValueOnce(error).mockRejectedValueOnce(error)
+    const wrapper = mountSurface({ kind: 'log', sandboxId: 1 })
+    try {
+      await flushPromises()
+      const panel = wrapper.getComponent(SandboxLogPanel)
+      expect(panel.props('sbxLog')).toEqual(log)
+      panel.vm.$emit('refresh')
+      await flushPromises()
+      expect(panel.props('failure')).toBe('read failed')
+      expect(panel.props('sbxLog')).toEqual(log)
+
+      await wrapper.setProps({ sandboxId: 2 })
+      await flushPromises()
+      expect(panel.props('failure')).toBe('read failed')
+      expect(panel.props('sbxLog')).toBeNull()
+    } finally {
+      wrapper.unmount()
+    }
   })
 
   it('reports a dropped terminal socket and retries the same sandbox after 5, 10 and 20 seconds', async () => {

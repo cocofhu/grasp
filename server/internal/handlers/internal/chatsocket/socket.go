@@ -84,8 +84,7 @@ func (s Socket) read(conn *websocket.Conn) {
 		}
 		if json.Unmarshal(data, &message) == nil && message.Type == cancelTurn {
 			if err := s.Cancel(message.TurnID); err != nil {
-				// Legacy clients optimistically clear the queue. A reconnect forces
-				// a new authorized snapshot without a second data writer on the socket.
+				// Reconnect to get the authoritative queue snapshot after a failed cancel.
 				_ = conn.WriteControl(websocket.CloseMessage, websocket.FormatCloseMessage(websocket.CloseTryAgainLater, "cancel failed"), time.Now().Add(time.Second))
 				return
 			}

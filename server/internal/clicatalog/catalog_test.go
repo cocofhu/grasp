@@ -65,20 +65,13 @@ func TestEffortsAreSupportedCLILevels(t *testing.T) {
 	}
 }
 
-func TestKimiCodeCatalogKeepsOnlyExactSavedK3Aliases(t *testing.T) {
-	aliases := map[string][]string{}
+func TestKimiCodeCatalogUsesNativeIDs(t *testing.T) {
+	var ids []string
 	for _, model := range Models("kimi_code") {
-		if len(model.Aliases) > 0 {
-			aliases[model.ID] = model.Aliases
-		}
+		ids = append(ids, model.ID)
 	}
-	want := map[string][]string{
-		"k3.1-pro":           {"kimi-k3.1-pro"},
-		"k3.1-pro-highspeed": {"kimi-k3.1-pro-highspeed"},
-		"k3":                 {"kimi-k3"},
-	}
-	if !reflect.DeepEqual(aliases, want) {
-		t.Fatalf("saved model aliases = %v, want %v", aliases, want)
+	if got, want := strings.Join(ids, " "), "k3.1-pro k3.1-pro-highspeed k3 k3-256k kimi-for-coding kimi-for-coding-highspeed"; got != want {
+		t.Fatalf("Kimi Code IDs = %q, want %q", got, want)
 	}
 }
 

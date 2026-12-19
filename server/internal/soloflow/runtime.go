@@ -35,7 +35,7 @@ type RuntimePorts[C any] struct {
 	LoadSession  func(string) (RestoreTarget, error)
 	SessionIDs   func(uint) []string
 	SandboxState func(uint) (models.SandboxStatus, error)
-	Settle       func(sessionID, turnID string) (bool, error)
+	Settle       func(sessionID, turnID, claim string) (bool, error)
 	ResumeStart  func(sessionID, turnID string) (time.Time, error)
 	CanResume    func() bool
 }
@@ -281,6 +281,7 @@ func (r *Runtime[C]) Enqueue(id string, turn *Turn) (int, error) {
 		return 0, errors.New("solo chat unavailable")
 	}
 	turn.ID = uuid.NewString()
+	turn.Claim = uuid.NewString()
 	turn.Images = images
 	n, err := r.ports.QueueOf(r.acquireLocked(id)).Enqueue(turn, nil)
 	return n, err
@@ -357,7 +358,7 @@ func (r *Runtime[C]) restoreSession(id string, stored []chatsession.PendingTurn)
 		}
 	}
 	if err != nil || target.Status == models.SoloStatusStopping || target.Status == models.SoloStatusStopped || target.Status == models.SoloStatusClosed || target.Status == models.SoloStatusError {
-		_ = r.clearDeferredLocked(id, undispatchedHandoff)
+		_ = r.clearDeferredLocked(id, stopUnfinished, stored)
 		return
 	}
 	if r.ports.SandboxState != nil && target.SandboxID != 0 {
@@ -371,7 +372,7 @@ func (r *Runtime[C]) restoreSession(id string, stored []chatsession.PendingTurn)
 		return
 	}
 	if len(turns) == 0 {
-		_ = r.clearDeferredLocked(id, nil)
+		_ = r.clearDeferredLocked(id, nil, stored)
 		return
 	}
 	r.ports.QueueOf(r.acquireLocked(id)).RestoreSaved(turns, stored)
@@ -430,7 +431,7 @@ func (r *Runtime[C]) reconcileStarted(id string, q *Turn) (bool, error) {
 			return false, nil
 		}
 	}
-	return r.ports.Settle(id, q.ID)
+	return r.ports.Settle(id, q.ID, q.Claim)
 }
 
 // RetryDeferredRestores restores queues waiting on the newly recovered resident.
@@ -479,9 +480,9 @@ func (r *Runtime[C]) CancelDeferred(id string) error {
 				return false, recoveringTurn()
 			}
 			return true, nil
-		})
+		}, nil)
 	}
-	return r.clearDeferredLocked(id, undispatchedHandoff)
+	return r.clearDeferredLocked(id, stopUnfinished, nil)
 }
 
 // ClearStopped also checks disk after the startup scan: another process
@@ -489,7 +490,7 @@ func (r *Runtime[C]) CancelDeferred(id string) error {
 func (r *Runtime[C]) ClearStopped(id string) error {
 	_, unlock := r.lockSession(id)
 	defer unlock()
-	return r.clearDeferredLocked(id, undispatchedHandoff)
+	return r.clearDeferredLocked(id, stopUnfinished, nil)
 }
 
 // ClearDeferred drops the saved queue before an ended session can recover it.
@@ -499,16 +500,25 @@ func (r *Runtime[C]) ClearDeferred(id string) error {
 	if !r.recoveryPendingLocked(id) {
 		return nil
 	}
-	return r.clearDeferredLocked(id, undispatchedHandoff)
+	return r.clearDeferredLocked(id, stopUnfinished, nil)
 }
 
-func undispatchedHandoff(started bool, payload []byte) (bool, error) {
-	var q Turn
-	return !started || json.Unmarshal(payload, &q) == nil && q.HandoffContextID != nil && q.ResumeStartedAt.IsZero(), nil
-}
+// No local worker remains to save a final status for these inputs.
+func stopUnfinished(bool, []byte) (bool, error) { return true, nil }
 
-func (r *Runtime[C]) clearDeferredLocked(id string, policy chatsession.ClearPolicy) error {
-	if err := r.pending.Clear(PendingSurface, id, policy); err != nil {
+func (r *Runtime[C]) clearDeferredLocked(id string, policy chatsession.ClearPolicy, observed []chatsession.PendingTurn) error {
+	store := r.pending
+	if observed != nil {
+		// The startup scan can predate an enqueue in another controller.
+		// Only clear the snapshot that recovery actually reconciled.
+		store = store.Fenced()
+		store.Expect(observed)
+	}
+	if err := store.Clear(PendingSurface, id, policy); err != nil {
+		if errors.Is(err, chatsession.ErrQueueReplaced) {
+			r.finishRecovery(id)
+			return nil
+		}
 		var appErr *apperr.Error
 		if errors.As(err, &appErr) {
 			return err

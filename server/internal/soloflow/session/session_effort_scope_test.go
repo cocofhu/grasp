@@ -3,9 +3,10 @@ package session
 import (
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
 	"github.com/cocofhu/grasp/internal/modelconfig/modelconfigtest"
-	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
+	soloapi "github.com/cocofhu/grasp/internal/solo/api"
 )
 
 func TestSessionOpenCodeVariantRemainsPinnedToItsModel(t *testing.T) {
@@ -22,7 +23,7 @@ func TestSessionOpenCodeVariantRemainsPinnedToItsModel(t *testing.T) {
 	if err := soloFixtureAgentCatalog(svc).Save(agent); err != nil {
 		t.Fatal(err)
 	}
-	row := models.SoloSession{ID: "custom-effort", UserID: "alice", AgentName: agent.Name, Status: models.SoloStatusRunning, InitialConfigurationID: cfg.ID}
+	row := models.SoloSession{ID: "custom-effort", UserID: "alice", AgentName: agent.Name, Status: models.SoloStatusRunning, CurrentConfigurationID: cfg.ID, AppliedConfigurationID: cfg.ID}
 	if err := db.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -58,7 +59,7 @@ func TestLiveEffortRejectsStaleProviderAndModelBindings(t *testing.T) {
 		Binding: modelrouting.Binding{Kind: "connection", ConnectionID: "rotated", ModelID: "kimi"}}
 	agent, _ := svc.agents.Get("agentA")
 	agent.AcpBackend = cfg.Backend
-	row := &models.SoloSession{ID: "stale", AgentName: agent.Name, SandboxID: 9, Status: models.SoloStatusRunning, InitialConfigurationID: cfg.ID}
+	row := &soloapi.Session{ID: "stale", AgentName: agent.Name, SandboxID: 9, Status: models.SoloStatusRunning, CurrentConfigurationID: cfg.ID, AppliedConfigurationID: cfg.ID}
 	assertUnavailable := func(model string) {
 		t.Helper()
 		if choices := svc.liveReasoningEfforts(t.Context(), row, agent, model); choices != nil {

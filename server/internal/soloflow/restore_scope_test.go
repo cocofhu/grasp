@@ -52,7 +52,7 @@ func TestAmbiguousDeliveryUntilResidentRecovery(t *testing.T) {
 			}
 			return models.SandboxStatusRunning, nil
 		},
-		Settle: func(session, turn string) (bool, error) {
+		Settle: func(session, turn, _ string) (bool, error) {
 			settlements++
 			if session != "paused" || turn != "delivered" {
 				t.Errorf("wrong settlement %s/%s", session, turn)
@@ -124,5 +124,32 @@ func TestWakeReportsPendingSnapshotAndKeepsTypedFailure(t *testing.T) {
 		if errors.Is(failure, sandboxgw.ErrPausePending) && (!errors.As(err, &typed) || typed.Code != apperr.PausePending) {
 			t.Fatalf("expected retryable snapshot: %v", err)
 		}
+	}
+}
+
+func TestStaleRecoveryCannotClearNewerAdmissions(t *testing.T) {
+	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "replacement.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	store := chatsession.NewPendingStore(db)
+	observed := []chatsession.PendingTurn{{ID: "old", Started: true, Payload: []byte(`{"ID":"old"}`)}}
+	if err := store.Save(PendingSurface, "session", observed); err != nil {
+		t.Fatal(err)
+	}
+	rt := NewRuntime(&sync.Mutex{}, store, RuntimePorts[struct{}]{
+		LoadSession: func(string) (RestoreTarget, error) {
+			return RestoreTarget{Status: models.SoloStatusRunning}, nil
+		},
+		Settle: func(string, string, string) (bool, error) { return true, nil },
+	})
+	live := []chatsession.PendingTurn{{ID: "new", Payload: []byte(`{"ID":"new"}`)}}
+	if err := store.Save(PendingSurface, "session", live); err != nil {
+		t.Fatal(err)
+	}
+	rt.restoreSession("session", observed)
+	sessions, _, err := store.Load(PendingSurface)
+	if err != nil || len(sessions["session"]) != 1 || sessions["session"][0].ID != "new" {
+		t.Fatalf("stale recovery cleared another controller's queue: %+v %v", sessions, err)
 	}
 }

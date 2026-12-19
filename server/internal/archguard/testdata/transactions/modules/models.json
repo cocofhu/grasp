@@ -1,0 +1,10 @@
+{
+  "layer": "platform",
+  "context": "Database",
+  "summary": "Fixture",
+  "paths": [
+    "internal/rows"
+  ],
+  "tables": [],
+  "deps": []
+}

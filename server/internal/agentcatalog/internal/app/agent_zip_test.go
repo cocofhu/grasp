@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/agentcatalog/api/profile"
 	"github.com/cocofhu/grasp/internal/clicatalog"
 )
 
@@ -125,7 +126,7 @@ func TestImportZIPOverwriteClearsOldFiles(t *testing.T) {
 	if len(got.Files) != 1 || got.Files[0].Path != "rules/new.md" {
 		t.Fatalf("unexpected files after overwrite: %+v", got.Files)
 	}
-	if _, err := os.Stat(filepath.Join(root, "target", WorkDirName, "skills", "keep", "SKILL.md")); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(root, "target", profile.WorkDirName, "skills", "keep", "SKILL.md")); !os.IsNotExist(err) {
 		t.Fatal("old cursor file should be removed on overwrite")
 	}
 }
@@ -163,8 +164,8 @@ func TestImportZIPMissingAcpBackendRejected(t *testing.T) {
 	s := NewAgentService(t.TempDir())
 	meta := []byte(`{"name":"nobackend","inheritModel":false,"schemaVersion":1,"exportedAt":"2026-01-01T00:00:00Z"}`)
 	raw := buildTestZip(t, meta, map[string][]byte{"rules/a.md": []byte("a")})
-	if _, err := s.ImportZIP(raw, "nobackend", ImportZIPCreate); !errors.Is(err, ErrInvalidAcpBackend) {
-		t.Fatalf("err=%v want ErrInvalidAcpBackend", err)
+	if _, err := s.ImportZIP(raw, "nobackend", ImportZIPCreate); !errors.Is(err, profile.ErrInvalidAcpBackend) {
+		t.Fatalf("err=%v want profile.ErrInvalidAcpBackend", err)
 	}
 }
 

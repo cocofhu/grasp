@@ -17,8 +17,9 @@ import (
 
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/models"
-	sharestore "github.com/cocofhu/grasp/internal/share/internal/store"
+	shareapi "github.com/cocofhu/grasp/internal/share/api"
 
+	sharestore "github.com/cocofhu/grasp/internal/share/internal/store"
 	"gorm.io/gorm"
 )
 
@@ -33,8 +34,6 @@ const (
 
 var (
 	ErrInvalid = errors.New("invalid embed claims")
-	// ErrTicketSpent covers unknown, expired and already redeemed tickets.
-	ErrTicketSpent = errors.New("embed ticket spent")
 )
 
 // Claims is what a ticket or session is bound to.
@@ -162,7 +161,7 @@ func redeemTicketTx(tx *gorm.DB, ticket string, now time.Time) (*Claims, error) 
 		return nil, res.Error
 	}
 	if res.RowsAffected != 1 {
-		return nil, ErrTicketSpent
+		return nil, shareapi.ErrEmbedTicketSpent
 	}
 	var row sharestore.EmbedTicket
 	if err := tx.Where("ticket_hash = ?", h).First(&row).Error; err != nil {
@@ -170,7 +169,7 @@ func redeemTicketTx(tx *gorm.DB, ticket string, now time.Time) (*Claims, error) 
 	}
 	claims := ticketClaims(row)
 	if !validClaims(*claims) || claims.GraspOrigin == "" {
-		return nil, ErrTicketSpent
+		return nil, shareapi.ErrEmbedTicketSpent
 	}
 	return claims, nil
 }
@@ -182,7 +181,7 @@ func (s *Store) ExchangeTicket(ticket string) (*Claims, string, time.Time, error
 		return nil, "", time.Time{}, errors.New("embed store unavailable")
 	}
 	if !ValidTicketShape(ticket) {
-		return nil, "", time.Time{}, ErrTicketSpent
+		return nil, "", time.Time{}, shareapi.ErrEmbedTicketSpent
 	}
 	var (
 		claims *Claims

@@ -11,39 +11,9 @@ import (
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/identity"
 	identityschema "github.com/cocofhu/grasp/internal/identity/schema"
-	"github.com/cocofhu/grasp/internal/models"
 
 	"gorm.io/gorm"
 )
-
-func TestKnownSQLiteBaselineAppliesAdditiveSchemaChanges(t *testing.T) {
-	cfg := config.DatabaseConfig{Path: filepath.Join(t.TempDir(), "grasp.db")}
-	db, err := testSchema.Open(cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := db.Exec("UPDATE workspaces SET name = 'Existing workspace'").Error; err != nil {
-		t.Fatal(err)
-	}
-	if err := db.Exec("ALTER TABLE workspaces DROP COLUMN description").Error; err != nil {
-		t.Fatal(err)
-	}
-	if err := database.Close(db); err != nil {
-		t.Fatal(err)
-	}
-	db, err = testSchema.Open(cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = database.Close(db) }()
-	if !db.Migrator().HasColumn(&models.Workspace{}, "description") {
-		t.Fatal("reopen did not restore the additive workspace field")
-	}
-	var workspace models.Workspace
-	if err := db.Take(&workspace).Error; err != nil || workspace.Name != "Existing workspace" {
-		t.Fatalf("reopen changed the existing workspace: %v", err)
-	}
-}
 
 func TestFreshSQLiteConcurrentOpenAndRestart(t *testing.T) {
 	dir := t.TempDir()
@@ -111,7 +81,7 @@ func TestRejectsPreviousSchemaAndNonemptyData(t *testing.T) {
 	}
 	defer func() { _ = database.Close(db) }()
 	var id int
-	if err := db.Raw("SELECT id FROM old_table").Scan(&id).Error; err != nil || id != 7 || db.Migrator().HasTable(&database.SchemaBaselineForTest{}) {
+	if err := db.Raw("SELECT id FROM old_table").Scan(&id).Error; err != nil || id != 7 || db.Migrator().HasTable(&database.BootstrapForTest{}) {
 		t.Fatal("previous database contents changed")
 	}
 	if err := os.WriteFile(filepath.Join(dir, "previous-data"), nil, 0o600); err != nil {
@@ -123,31 +93,34 @@ func TestRejectsPreviousSchemaAndNonemptyData(t *testing.T) {
 	}
 }
 
-func TestPendingBaselineCanResume(t *testing.T) {
+func TestPendingInstallationCanResume(t *testing.T) {
 	db, err := database.ConnectForTest(config.DatabaseConfig{Path: ":memory:"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer func() { _ = database.Close(db) }()
 	identityTables, _ := identityschema.Tables()
-	if err := db.Migrator().CreateTable(&database.SchemaBaselineForTest{}, identityTables[0]); err != nil {
+	if err := database.StartBootstrapForTest(db); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Migrator().CreateTable(identityTables[0]); err != nil {
 		t.Fatal(err)
 	}
 	if err := database.WithSchemaLockForTest(db, func(tx *gorm.DB) error { return testSchema.InitializeSchemaForTest(tx, nil) }); err != nil {
 		t.Fatal(err)
 	}
 	if ready, err := database.SchemaReadyForTest(db); err != nil || !ready {
-		t.Fatalf("baseline did not finish: %v", err)
+		t.Fatalf("installation did not finish: %v", err)
 	}
 }
 
-// A v1 installation must remain readable by its original binary. Neither the
-// fresh-install path nor deployment commands may adopt or alter that schema.
-func TestPreviousInstallationIsUntouched(t *testing.T) {
+// Exercise startup and deployment commands against the same, independently
+// modified database. Neither path may repair the table or rewrite data.
+func TestInstalledSchemaRejectsDrift(t *testing.T) {
 	for _, driver := range []config.DatabaseDriver{config.DatabaseDriverSQLite, config.DatabaseDriverMySQL, config.DatabaseDriverPostgres} {
 		t.Run(string(driver), func(t *testing.T) {
-			base := t.TempDir()
-			cfg := config.DatabaseConfig{Driver: driver, Path: filepath.Join(base, "old.db")}
+			root := t.TempDir()
+			cfg := config.DatabaseConfig{Driver: driver, Path: filepath.Join(root, "app.db")}
 			switch driver {
 			case config.DatabaseDriverSQLite:
 			case config.DatabaseDriverMySQL:
@@ -155,158 +128,111 @@ func TestPreviousInstallationIsUntouched(t *testing.T) {
 			case config.DatabaseDriverPostgres:
 				cfg.DSN = databasetest.PostgresDSN(t)
 			}
-			seedPreviousInstallation(t, cfg)
-			root := filepath.Join(base, "payloads")
-			if db, err := testSchema.OpenWithFiles(cfg, root); err == nil || db != nil {
-				t.Fatal("initialized over a v1 installation")
+			files := filepath.Join(root, "payloads")
+			db, err := testSchema.OpenWithFiles(cfg, files)
+			if err != nil {
+				t.Fatal(err)
 			}
-			if db, err := database.OpenExisting(cfg); err == nil || db != nil {
-				t.Fatal("deployment command opened a v1 installation")
+			defer func() { _ = database.Close(db) }()
+			if err := db.Exec("UPDATE workspaces SET name = 'saved'").Error; err != nil {
+				t.Fatal(err)
 			}
-			if _, err := os.Stat(root); !os.IsNotExist(err) {
-				t.Fatal("created a payload directory for an older installation")
+			if deployment, err := database.OpenExisting(cfg); err != nil {
+				t.Fatal(err)
+			} else {
+				_ = database.Close(deployment)
 			}
-			assertPreviousInstallation(t, cfg)
+			if err := db.Exec("ALTER TABLE workspaces DROP COLUMN description").Error; err != nil {
+				t.Fatal(err)
+			}
+			assertRefused(t, cfg, files)
+			var name string
+			if err := db.Raw("SELECT name FROM workspaces").Scan(&name).Error; err != nil || name != "saved" || db.Migrator().HasColumn("workspaces", "description") {
+				t.Fatalf("startup modified a divergent installation: name=%q err=%v", name, err)
+			}
 		})
 	}
 }
 
-func seedPreviousInstallation(t *testing.T, cfg config.DatabaseConfig) {
+func assertRefused(t *testing.T, cfg config.DatabaseConfig, files string) {
 	t.Helper()
-	db, err := database.ConnectForTest(cfg)
-	if err != nil {
-		t.Fatal(err)
+	if db, err := testSchema.OpenWithFiles(cfg, files); err == nil || db != nil {
+		t.Fatal("startup adopted a different schema")
 	}
-	for _, q := range []string{
-		"CREATE TABLE grasp_schema_v1 (id INTEGER PRIMARY KEY)",
-		"INSERT INTO grasp_schema_v1 VALUES (1)",
-		"CREATE TABLE solo_sessions (id VARCHAR(32) PRIMARY KEY, title TEXT)",
-		"INSERT INTO solo_sessions VALUES ('saved','keep me')",
-	} {
-		if err := db.Exec(q).Error; err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := database.Close(db); err != nil {
-		t.Fatal(err)
+	if db, err := database.OpenExisting(cfg); err == nil || db != nil {
+		t.Fatal("deployment opened a different schema")
 	}
 }
 
-func assertPreviousInstallation(t *testing.T, cfg config.DatabaseConfig) {
-	t.Helper()
-	db, err := database.ConnectForTest(cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = database.Close(db) }()
-	var title string
-	if err := db.Raw("SELECT title FROM solo_sessions WHERE id='saved'").Scan(&title).Error; err != nil || title != "keep me" {
-		t.Fatalf("legacy session data changed: %q %v", title, err)
-	}
-	if !db.Migrator().HasTable("grasp_schema_v1") || db.Migrator().HasTable(&database.SchemaBaselineForTest{}) || db.Migrator().HasTable("projects") || db.Migrator().HasColumn(&models.SoloSession{}, "project_id") {
-		t.Fatal("legacy schema changed")
-	}
-}
-
-// The old catalog used the same table name as the new project aggregate.
-// AutoMigrate would silently mix two unrelated kinds of data.
-func TestRejectsV2RepositoryCatalogWithoutChangingIt(t *testing.T) {
-	cfg := config.DatabaseConfig{Path: filepath.Join(t.TempDir(), "v2.db")}
-	db, err := database.ConnectForTest(cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
+func TestInstallationRequiresExactStructureAndIdentity(t *testing.T) {
 	for _, query := range []string{
-		"CREATE TABLE grasp_schema_v2 (id INTEGER PRIMARY KEY)",
-		"INSERT INTO grasp_schema_v2 VALUES (1)",
-		"CREATE TABLE projects (id TEXT PRIMARY KEY, repo_url TEXT)",
-		"INSERT INTO projects VALUES ('repo', 'example.git')",
-		"CREATE TABLE folders (id TEXT PRIMARY KEY, name TEXT)",
-		"INSERT INTO folders VALUES ('shared', 'Existing project')",
+		"DELETE FROM grasp_bootstrap",
+		"UPDATE grasp_bootstrap SET fingerprint = 'wrong'",
+		"INSERT INTO grasp_bootstrap SELECT 2, fingerprint, complete FROM grasp_bootstrap",
+		"DROP TABLE task_spaces",
+		"DROP INDEX idx_delivery_turn",
+		"CREATE UNIQUE INDEX new_index ON workspaces(name)",
+		"ALTER TABLE artifacts ADD COLUMN unexpected TEXT",
+		"CREATE TABLE foreign_table (id INT)",
+		"CREATE VIEW foreign_view AS SELECT 1",
 	} {
-		if err := db.Exec(query).Error; err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := database.Close(db); err != nil {
-		t.Fatal(err)
-	}
-	if opened, err := testSchema.Open(cfg); err == nil || opened != nil {
-		t.Fatal("adopted the v2 catalog as projects")
-	}
-	db, err = database.ConnectForTest(cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = database.Close(db) }()
-	var count int
-	err = db.Raw("SELECT count(*) FROM projects, folders WHERE repo_url = 'example.git' AND folders.name = 'Existing project'").Scan(&count).Error
-	if err != nil || count != 1 || db.Migrator().HasTable("repositories") || db.Migrator().HasTable(&database.SchemaBaselineForTest{}) {
-		t.Fatalf("v2 catalog changed, rows = %d, err = %v", count, err)
+		t.Run(query, func(t *testing.T) {
+			root := t.TempDir()
+			cfg := config.DatabaseConfig{Path: filepath.Join(root, "app.db")}
+			db, err := testSchema.OpenSQLiteTest(cfg.Path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = database.Close(db) }()
+			if err := db.Exec(query).Error; err != nil {
+				t.Fatal(err)
+			}
+			assertRefused(t, cfg, filepath.Join(root, "payloads"))
+		})
 	}
 }
 
-// The previous projects table requires a column omitted by every new insert.
-// Opening it as the current schema would break project creation after startup.
-func TestRejectsV3ProjectSchema(t *testing.T) {
-	cfg := config.DatabaseConfig{Path: filepath.Join(t.TempDir(), "v3.db")}
+func TestInterruptedInstallationRequiresMatchingTablesAndEmptyStorage(t *testing.T) {
+	root := t.TempDir()
+	cfg := config.DatabaseConfig{Path: filepath.Join(root, "pending.db")}
 	db, err := database.ConnectForTest(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, query := range []string{
-		"CREATE TABLE grasp_schema_v3 (id INTEGER PRIMARY KEY)",
-		"INSERT INTO grasp_schema_v3 VALUES (1)",
-		"CREATE TABLE projects (id TEXT PRIMARY KEY, personal BOOLEAN NOT NULL)",
-		"INSERT INTO projects VALUES ('keep', true)",
-	} {
-		if err := db.Exec(query).Error; err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := database.Close(db); err != nil {
-		t.Fatal(err)
-	}
-	if opened, err := testSchema.Open(cfg); err == nil || opened != nil {
-		t.Fatal("adopted the v3 project table")
-	}
-	db, err = database.ConnectForTest(cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
 	defer func() { _ = database.Close(db) }()
-	var count int
-	err = db.Raw("SELECT count(*) FROM projects WHERE id = 'keep' AND personal").Scan(&count).Error
-	if err != nil || count != 1 || db.Migrator().HasTable(&database.SchemaBaselineForTest{}) {
-		t.Fatalf("v3 project data changed, rows = %d, err = %v", count, err)
+	if err := database.StartBootstrapForTest(db); err != nil {
+		t.Fatal(err)
+	}
+	files := t.TempDir()
+	if err := os.WriteFile(filepath.Join(files, "preserve"), []byte("existing"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	assertRefused(t, cfg, files)
+	if err := db.Exec("CREATE TABLE projects (id INTEGER PRIMARY KEY)").Error; err != nil {
+		t.Fatal(err)
+	}
+	assertRefused(t, cfg, t.TempDir())
+	if db.Migrator().HasTable("workspaces") || db.Migrator().HasColumn("projects", "name") {
+		t.Fatal("bootstrap wrote to an unrecognized partial installation")
 	}
 }
 
-// A pre-session schema has the same table names but incompatible ownership.
-func TestRejectsV4BeforeChangingArtifacts(t *testing.T) {
-	cfg := config.DatabaseConfig{Path: filepath.Join(t.TempDir(), "v4.db")}
+func TestInterruptedBeforeMetadataInsert(t *testing.T) {
+	cfg := config.DatabaseConfig{Path: filepath.Join(t.TempDir(), "pending.db")}
 	db, err := database.ConnectForTest(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, q := range []string{"CREATE TABLE grasp_schema_v4 (id INTEGER PRIMARY KEY)", "INSERT INTO grasp_schema_v4 VALUES (1)", "CREATE TABLE artifacts (id TEXT PRIMARY KEY)", "INSERT INTO artifacts VALUES ('keep')"} {
-		if err := db.Exec(q).Error; err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := database.Close(db); err != nil {
+	if err := db.Migrator().CreateTable(&database.BootstrapForTest{}); err != nil {
 		t.Fatal(err)
 	}
-	if opened, err := testSchema.Open(cfg); err == nil || opened != nil {
-		t.Fatal("opened previous schema")
-	}
-	db, err = database.ConnectForTest(cfg)
+	_ = database.Close(db)
+	db, err = testSchema.Open(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer func() { _ = database.Close(db) }()
-	var id string
-	if err := db.Raw("SELECT id FROM artifacts").Scan(&id).Error; err != nil || id != "keep" || db.Migrator().HasColumn("artifacts", "session_id") || db.Migrator().HasTable(&database.SchemaBaselineForTest{}) {
-		t.Fatalf("changed previous installation: %q, %v", id, err)
+	if ready, err := database.SchemaReadyForTest(db); err != nil || !ready {
+		t.Fatalf("incomplete installation: %v", err)
 	}
 }

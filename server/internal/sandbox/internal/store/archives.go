@@ -4,14 +4,13 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/models"
-	"gorm.io/gorm"
 )
 
 // ReadArchive returns the saved container output.
 func (s *Records) ReadArchive(name string) (string, error) {
 	var rec models.SandboxLog
 	if err := s.connection().Where("name = ?", name).First(&rec).Error; err != nil {
-		return "", gorm.ErrRecordNotFound
+		return "", err
 	}
 	return rec.Content, nil
 }

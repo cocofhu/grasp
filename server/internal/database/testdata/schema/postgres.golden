@@ -51,7 +51,7 @@ table "artifacts"
   column "mime_type" type="text" nullable=true default=none
   column "name" type="text" nullable=true default=none
   column "private_file" type="boolean" nullable=true default=none
-  column "revision" type="bigint" nullable=true default=none
+  column "revision" type="bigint" nullable=false default="1"
   column "session_id" type="character varying(191)" nullable=true default=none
   column "sha256" type="text" nullable=true default=none
   column "size_bytes" type="bigint" nullable=true default=none
@@ -163,10 +163,12 @@ table "embed_tickets"
   index "idx_embed_tickets_session_id" ("session_id") unique=false
   index "idx_embed_tickets_ticket_hash" ("ticket_hash") unique=true
 
-table "grasp_schema_v5"
+table "grasp_bootstrap"
+  column "complete" type="boolean" nullable=false default=none
+  column "fingerprint" type="character varying(64)" nullable=false default=none
   column "id" type="bigint" nullable=false default=none
   primary key ("id")
-  index "grasp_schema_v5_pkey" ("id") unique=true
+  index "grasp_bootstrap_pkey" ("id") unique=true
 
 table "installations"
   column "account_revision" type="bigint" nullable=false default="0"
@@ -390,7 +392,6 @@ table "solo_sessions"
   column "agent_name" type="text" nullable=true default=none
   column "applied_configuration_id" type="text" nullable=true default=none
   column "applied_model_id" type="text" nullable=true default=none
-  column "applied_model_set" type="boolean" nullable=true default=none
   column "applied_reasoning_effort" type="text" nullable=true default=none
   column "applied_service_tier" type="text" nullable=true default=none
   column "chat_id" type="character varying(64)" nullable=true default=none
@@ -404,7 +405,6 @@ table "solo_sessions"
   column "created_at" type="timestamp with time zone" nullable=true default=none
   column "current_configuration_id" type="text" nullable=true default=none
   column "current_model_id" type="text" nullable=true default=none
-  column "current_model_set" type="boolean" nullable=true default=none
   column "current_reasoning_effort" type="text" nullable=true default=none
   column "current_service_tier" type="text" nullable=true default=none
   column "env_sources" type="text" nullable=true default=none

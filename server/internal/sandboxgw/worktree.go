@@ -73,7 +73,7 @@ type WorktreeMerge struct {
 // worktreeCommand sends a data-only JSON payload on stdin. The executable,
 // operation and script are fixed by the server, and Git runs without a shell.
 func (s *Sandbox) worktreeCommand(ctx context.Context, op string, data, dest any) error {
-	root := s.workspaceDir()
+	root := s.WorkspaceDir
 	if !strings.HasPrefix(root, "/") || root == "/" {
 		return errors.New("invalid Git workspace")
 	}

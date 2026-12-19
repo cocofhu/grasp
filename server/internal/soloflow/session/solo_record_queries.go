@@ -1,37 +1,43 @@
 package session
 
 import (
+	artifactqueries "github.com/cocofhu/grasp/internal/artifact/api/queries"
+
 	"context"
 	"encoding/json"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/artifact"
 	"github.com/cocofhu/grasp/internal/chatsession"
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/models"
+	changes "github.com/cocofhu/grasp/internal/workspacechanges/api/capture"
+
+	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox/api/storage"
+
 	projectapi "github.com/cocofhu/grasp/internal/projects/api"
-	sandboxmodule "github.com/cocofhu/grasp/internal/sandbox"
-	"github.com/cocofhu/grasp/internal/solo"
-	"github.com/cocofhu/grasp/internal/workspacechanges"
+
+	solo "github.com/cocofhu/grasp/internal/solo/api/storage"
+
+	soloapi "github.com/cocofhu/grasp/internal/solo/api"
 	"gorm.io/gorm"
 )
 
 // soloRows connects the Solo records to the remaining application flows.
 type soloRows struct {
 	db              *gorm.DB
-	residentRecords *sandboxmodule.Records
-	*solo.Records
+	residentRecords sandboxrecords.Records
+	solo.Records
 }
 
 func newSoloRows(db *gorm.DB) soloRows {
-	records := solo.NewRecords(db).WithTurnGuard(func(tx *gorm.DB, id, turn, claim string) (bool, error) {
+	records := solo.NewGuardedRecords(db, func(tx *gorm.DB, id, turn, claim string) error {
 		ok, err := chatsession.OwnsTurn(tx, soloPendingSurface, id, turn, claim)
 		if err == nil && !ok {
 			err = chatsession.ErrQueueReplaced
 		}
-		return ok, err
+		return err
 	})
-	return soloRows{db: db, Records: records, residentRecords: sandboxmodule.NewRecords(db)}
+	return soloRows{db: db, Records: records, residentRecords: sandboxrecords.NewRecords(db)}
 }
 
 // publishSession serializes session changes with workspace deletion. The
@@ -46,7 +52,7 @@ func (s *SoloService) publishSession(ctx context.Context, user string, loc proje
 	})
 }
 
-func (s *soloRows) deleteSessionRows(ctx context.Context, row *models.SoloSession) error {
+func (s *soloRows) deleteSessionRows(ctx context.Context, row *soloapi.Session) error {
 	return s.DeleteSessionRows(ctx, row, func(ctx context.Context, tx *gorm.DB, id string) error {
 		if err := deleteSessionChanges(ctx, tx, id); err != nil || !row.WorkspaceDeleted {
 			return err
@@ -56,7 +62,7 @@ func (s *soloRows) deleteSessionRows(ctx context.Context, row *models.SoloSessio
 		if err != nil || len(remaining) > 0 {
 			return err
 		}
-		return workspacechanges.RetireSpaces(tx, ids)
+		return changes.RetireSpaces(tx, ids)
 	})
 }
 
@@ -66,10 +72,10 @@ func deleteSessionChanges(_ context.Context, tx *gorm.DB, id string) error {
 }
 
 func (s *soloRows) deliveredTurnFiles(ctx context.Context, sessionID, turnID string) ([]models.ArtifactAttachment, error) {
-	deliveries, err := artifact.SoloReads(s.db).SoloDeliveries(ctx, sessionID, turnID)
+	deliveries, err := artifactqueries.SoloReads(s.db).SoloDeliveries(ctx, sessionID, turnID)
 	var out []models.ArtifactAttachment
 	for _, file := range deliveries {
-		out = append(out, artifact.ToMessageAttachment(file))
+		out = append(out, solo.MessageAttachment(file))
 	}
 	return out, err
 }
@@ -107,9 +113,4 @@ func (s *soloRows) previewMessages(id, user string) ([]SoloPreviewMessage, error
 		})
 	}
 	return out, err
-}
-
-func (s *soloRows) MessagePage(id, user, before string, limit int) (solo.MessagePage, error) {
-	rows, more, err := s.ReadMessagePage(id, user, before, limit)
-	return solo.MessagePage{Messages: rows, HasMore: more}, err
 }

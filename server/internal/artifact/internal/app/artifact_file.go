@@ -66,7 +66,8 @@ func (s *ArtifactService) SaveFile(ctx context.Context, sessionID, name string, 
 	if sessionID == "" {
 		return models.Artifact{}, errors.New("file does not belong to this session")
 	}
-	store, err := filestore.FromDB(s.db.Connection())
+	db := s.db.For(ctx)
+	store, err := filestore.FromDB(db)
 	if err != nil {
 		return models.Artifact{}, err
 	}
@@ -100,7 +101,7 @@ func (s *ArtifactService) SaveFile(ctx context.Context, sessionID, name string, 
 	_, digest, _ := filestore.Parse(ref)
 	turnID := api.TurnID(ctx)
 	var out models.Artifact
-	err = s.db.For(ctx).WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	err = db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := s.lockArtifactNamespace(ctx, tx, sessionID); err != nil {
 			return err
 		}
@@ -121,9 +122,6 @@ func (s *ArtifactService) SaveFile(ctx context.Context, sessionID, name string, 
 				}
 				out = existing
 				return nil
-			}
-			if existing.Revision < 1 {
-				existing.Revision = 1
 			}
 			version := models.ArtifactVersion{ArtifactID: existing.ID, SessionID: sessionID, Revision: existing.Revision, Kind: existing.Kind, SizeBytes: existing.SizeBytes, Content: existing.Content, MimeType: existing.MimeType, SHA256: previousDigest, CreatedAt: existing.UpdatedAt}
 			version.TurnID = existing.TurnID
@@ -167,9 +165,6 @@ func (s *ArtifactService) OpenFile(ctx context.Context, id string, revision int)
 	if err := db.WithContext(ctx).Table("artifacts").Where("id = ?", id).Take(&row).Error; err != nil {
 		return ArtifactFile{}, err
 	}
-	if row.Revision < 1 {
-		row.Revision = 1
-	}
 	if revision > 0 && revision != row.Revision {
 		var version struct {
 			models.ArtifactVersion
@@ -185,7 +180,7 @@ func (s *ArtifactService) OpenFile(ctx context.Context, id string, revision int)
 	var reader io.ReadSeekCloser
 	digest := row.SHA256
 	if filestore.IsRef(row.Stored) {
-		store, err := filestore.FromDB(s.db.Connection())
+		store, err := filestore.FromDB(db)
 		if err != nil {
 			return ArtifactFile{}, err
 		}

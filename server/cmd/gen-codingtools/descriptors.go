@@ -81,7 +81,6 @@ type model struct {
 	Name          string   `yaml:"name" json:"name"`
 	Vendor        string   `yaml:"vendor" json:"vendor"`
 	Tags          []string `yaml:"tags" json:"tags,omitempty"`
-	Aliases       []string `yaml:"aliases" json:"aliases,omitempty"`
 	Context       int      `yaml:"context" json:"context,omitempty"`
 	Recommended   bool     `yaml:"recommended" json:"recommended,omitempty"`
 	Efforts       []string `yaml:"efforts" json:"efforts,omitempty"`

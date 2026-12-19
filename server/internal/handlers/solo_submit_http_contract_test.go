@@ -40,7 +40,7 @@ func TestM4SoloSubmitHTTPContract(t *testing.T) {
 	hn.fg.ACPPort = port
 	project := "project-m4-solo-submit-session"
 	sbx := models.Sandbox{
-		Name: "m4-solo-submit", ProjectID: &project, ProjectOwner: "admin", Token: "test-password", Host: "127.0.0.1", ACPPort: port,
+		Name: sandboxtest.LocalID("m4-solo-submit"), ProjectID: &project, ProjectOwner: "admin", Token: "test-password", Host: "127.0.0.1", ACPPort: port,
 		Status: models.SandboxStatusRunning,
 	}
 	seedM4HTTPRows(t, hn, &sbx)
@@ -71,14 +71,14 @@ func TestM4SoloSubmitHTTPContract(t *testing.T) {
 	contract.record("embed_anonymous", hn.doEmbed(http.MethodPost, embed, body("no token"), nil), 401)
 	contract.record("embed_null", hn.doEmbed(http.MethodPost, embed, nil, valid), 400)
 
-	contract.request("browser_first", http.MethodPost, browser(session.ID), body("first"), 200)
+	contract.recordQueuedTurn("browser_first", hn.do(http.MethodPost, browser(session.ID), body("first")))
 	select {
 	case <-chat.started:
 	case <-time.After(3 * time.Second):
 		t.Fatal("first turn did not reach the original worker")
 	}
-	contract.record("embed_waiting", hn.doEmbed(http.MethodPost, embed, body("embed waiting"), valid), 200)
-	contract.request("browser_waiting", http.MethodPost, browser(session.ID), body("browser waiting"), 200)
+	contract.recordQueuedTurn("embed_waiting", hn.doEmbed(http.MethodPost, embed, body("embed waiting"), valid))
+	contract.recordQueuedTurn("browser_waiting", hn.do(http.MethodPost, browser(session.ID), body("browser waiting")))
 	const steeringText = "  appended input  "
 	contract.record("embed_steer_joins", hn.doEmbed(http.MethodPost, embed, map[string]any{"text": steeringText, "steer": true}, valid), 200)
 	select {
@@ -99,7 +99,7 @@ func TestM4SoloSubmitHTTPContract(t *testing.T) {
 		}
 	}
 	contract.record("embed_full", hn.doEmbed(http.MethodPost, embed, body("full"), valid), 409)
-	events, unsubscribe, err := hn.h.Solo.Subscribe(session.ID, session.UserID, -1)
+	events, unsubscribe, err := hn.h.Solo.Subscribe(session.ID, session.UserID, -1, "")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -47,7 +47,6 @@
     "cacheControl": "",
     "body": {
       "code": "authentication_required",
-      "error": "unauthorized",
       "message": "unauthorized"
     }
   },
@@ -99,7 +98,6 @@
     "cacheControl": "",
     "body": {
       "code": "invalid_request_body",
-      "error": "invalid request body",
       "message": "invalid request body"
     }
   },
@@ -109,7 +107,6 @@
     "cacheControl": "",
     "body": {
       "code": "admin_required",
-      "error": "admin required",
       "message": "admin required"
     }
   },
@@ -203,7 +200,6 @@
     "cacheControl": "",
     "body": {
       "code": "request_invalid",
-      "error": "Bad Request",
       "message": "Bad Request"
     }
   },
@@ -213,7 +209,6 @@
     "cacheControl": "",
     "body": {
       "code": "setting_above_max",
-      "error": "agent_idle_timeout_minutes cannot be greater than 120",
       "message": "agent_idle_timeout_minutes cannot be greater than 120",
       "params": {
         "max": 120,
@@ -269,7 +264,6 @@
     "cacheControl": "",
     "body": {
       "code": "setting_memory_too_small",
-      "error": "sandbox memory must be 0 (follow the gateway) or at least 1024 MiB",
       "message": "sandbox memory must be 0 (follow the gateway) or at least 1024 MiB"
     }
   },
@@ -321,7 +315,6 @@
     "cacheControl": "",
     "body": {
       "code": "brand_product_name_too_long",
-      "error": "the product name can have at most 40 characters",
       "message": "the product name can have at most 40 characters",
       "params": {
         "max": 40
@@ -376,7 +369,6 @@
     "cacheControl": "",
     "body": {
       "code": "setting_below_min",
-      "error": "max_sandboxes cannot be less than 1",
       "message": "max_sandboxes cannot be less than 1",
       "params": {
         "min": 1,
@@ -390,7 +382,6 @@
     "cacheControl": "",
     "body": {
       "code": "invalid_request_body",
-      "error": "invalid request body",
       "message": "invalid request body"
     }
   },
@@ -400,7 +391,6 @@
     "cacheControl": "",
     "body": {
       "code": "invalid_request_body",
-      "error": "invalid request body",
       "message": "invalid request body"
     }
   }

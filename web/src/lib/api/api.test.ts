@@ -101,8 +101,8 @@ describe('api req helpers', () => {
       .mockResolvedValueOnce(jsonResponse(agent))
       .mockResolvedValueOnce(jsonResponse([]))
       .mockResolvedValueOnce(jsonResponse({ id: 1, name: 's', profile: 'a1', status: 'running', createdAt: 't', updatedAt: 't', containerStatus: 'up', busy: false, connected: true, hasCodeServer: true, hasAcp: true }))
-      .mockResolvedValueOnce(jsonResponse({ status: 'ok' }))
-      .mockResolvedValueOnce(jsonResponse({ destroyed: 1, skipped: 0 }))
+      .mockResolvedValueOnce(jsonResponse({ status: 'stopped' }))
+      .mockResolvedValueOnce(jsonResponse({ stopped: 1, skipped: 0, failed: 0 }))
       .mockResolvedValueOnce(
         jsonResponse({ items: [{ id: 'art' }], total: 1, page: 1, pageSize: 10, hasMore: false }),
       )
@@ -137,8 +137,8 @@ describe('api req helpers', () => {
 
     await expect(api.listSandboxes()).resolves.toEqual([])
     await expect(api.getSandbox(1)).resolves.toMatchObject({ id: 1 })
-    await expect(api.stopSandbox(1)).resolves.toEqual({ status: 'ok' })
-    await expect(api.cleanupSandboxes()).resolves.toEqual({ destroyed: 1, skipped: 0 })
+    await expect(api.stopSandbox(1)).resolves.toEqual({ status: 'stopped' })
+    await expect(api.cleanupSandboxes()).resolves.toEqual({ stopped: 1, skipped: 0, failed: 0 })
     expect(api.sandboxTerminalWsUrl(1)).toMatch(/\/sandboxes\/1\/terminal$/)
     expect(api.sandboxIdeUrl(1)).toContain('/sandbox/1/')
     expect(api.sandboxBridgeUrl(1)).toContain('/sandbox-bridge/1/')
@@ -187,18 +187,18 @@ describe('api req helpers', () => {
 
     vi.mocked(mutationsBlocked).mockReturnValue(false)
     fetchMock.mockResolvedValueOnce(
-      jsonResponse({ status: 'shutting_down', error: 'bye' }, 503),
+      jsonResponse({ code: 'server_halting', message: 'bye' }, 503),
     )
     await expect(api.getWorkspace()).rejects.toThrow(i18n.global.t('common.shutdown.notAcceptingRequests'))
 
-    fetchMock.mockResolvedValueOnce(jsonResponse({ error: 'boom' }, 500))
+    fetchMock.mockResolvedValueOnce(jsonResponse({ code: 'workspace_failed', message: 'boom' }, 500))
     await expect(api.getWorkspace()).rejects.toThrow('boom')
 
 
-    fetchMock.mockResolvedValueOnce(jsonResponse({ error: 'export fail' }, 500))
+    fetchMock.mockResolvedValueOnce(jsonResponse({ code: 'export_failed', message: 'export fail' }, 500))
     await expect(api.exportAgent('a')).rejects.toThrow('export fail')
 
-    fetchMock.mockResolvedValueOnce(jsonResponse({ error: 'import fail' }, 400))
+    fetchMock.mockResolvedValueOnce(jsonResponse({ code: 'import_failed', message: 'import fail' }, 400))
     await expect(
       api.importAgent(new File(['z'], 'a.zip'), { targetName: 'a', mode: 'create' }),
     ).rejects.toThrow('import fail')
@@ -207,15 +207,27 @@ describe('api req helpers', () => {
     await expect(api.deleteArtifact('x')).rejects.toThrow('draining')
 
     vi.mocked(mutationsBlocked).mockReturnValue(false)
-    fetchMock.mockResolvedValueOnce(jsonResponse({ status: 'shutting_down', error: 'sd' }, 503))
+    fetchMock.mockResolvedValueOnce(jsonResponse({ code: 'server_halting', message: 'sd' }, 503))
     await expect(api.deleteArtifact('x')).rejects.toThrow(i18n.global.t('common.shutdown.notAcceptingRequests'))
 
-    fetchMock.mockResolvedValueOnce(jsonResponse({ error: 'gone' }, 404))
+    fetchMock.mockResolvedValueOnce(jsonResponse({ code: 'artifact_missing', message: 'gone' }, 404))
     await expect(api.deleteArtifact('x')).rejects.toThrow('gone')
   })
 })
 
 describe('artifacts', () => {
+  it('keeps the coded response when a download needs authentication', async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse({ code: 'authentication_required', message: 'expired' }, 401))
+    const where = window.location
+    const navigate = vi.spyOn(where, 'assign').mockImplementation(() => {})
+    try {
+      await expect(api.packSessionArtifacts('run-1')).rejects.toMatchObject({ status: 401, code: 'authentication_required' })
+      expect(navigate).toHaveBeenCalledOnce()
+    } finally {
+      navigate.mockRestore()
+    }
+  })
+
   it('packSessionArtifacts downloads zip with credentials and filename', async () => {
     fetchMock.mockResolvedValueOnce(
       new Response(new Blob(['PK']), {

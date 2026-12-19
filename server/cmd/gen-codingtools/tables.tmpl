@@ -1,11 +1,13 @@
 {{ define "capabilities" -}}
-package modelrouting
+package toolpolicy
+
+import "github.com/cocofhu/grasp/internal/clicatalog"
 
 func codingToolCapabilities() []Capability {
 	return []Capability{
 	{{ range .Capabilities -}}
 		{
-			ToolID: {{ .Const }},
+			ToolID: clicatalog.{{ .Const }},
 			Modes: {{ strings .Capability.Modes }}, Protocols: {{ strings .Capability.Protocols }},
 			Transport: {{ printf "%q" .Capability.Transport }}, VersionConstraint: {{ printf "%q" .Capability.VersionConstraint }},
 			AdapterState: {{ printf "%q" .Capability.AdapterState }}, Verification: {{ printf "%q" .Capability.Verification }},
@@ -19,10 +21,10 @@ func codingToolCapabilities() []Capability {
 	}
 }
 
-func codingToolPlatformSites(tool Backend) []string {
+func codingToolPlatformSites(tool clicatalog.Backend) []string {
 	switch tool {
 	{{ range .Tools }}{{ if .Capability.PlatformSites }}
-	case {{ .Const }}:
+	case clicatalog.{{ .Const }}:
 		return {{ strings .Capability.PlatformSites }}
 	{{ end }}{{ end }}
 	default:
@@ -115,7 +117,7 @@ var catalog = map[string][]Model{
 
 {{ define "models" -}}
 	{{ range . -}}
-		{ID: {{ printf "%q" .ID }}, Name: {{ printf "%q" .Name }}, Vendor: {{ printf "%q" .Vendor }},{{ if .Tags }} Tags: {{ strings .Tags }},{{ end }}{{ if .Aliases }} Aliases: {{ strings .Aliases }},{{ end }}{{ if .Context }} Context: {{ .Context }},{{ end }}{{ if .Recommended }} Recommended: true,{{ end }}{{ if .Efforts }} Efforts: {{ strings .Efforts }},{{ end }}{{ if .DefaultEffort }} DefaultEffort: {{ printf "%q" .DefaultEffort }},{{ end }}{{ if .ServiceTiers }} ServiceTiers: {{ strings .ServiceTiers }},{{ end }}},
+		{ID: {{ printf "%q" .ID }}, Name: {{ printf "%q" .Name }}, Vendor: {{ printf "%q" .Vendor }},{{ if .Tags }} Tags: {{ strings .Tags }},{{ end }}{{ if .Context }} Context: {{ .Context }},{{ end }}{{ if .Recommended }} Recommended: true,{{ end }}{{ if .Efforts }} Efforts: {{ strings .Efforts }},{{ end }}{{ if .DefaultEffort }} DefaultEffort: {{ printf "%q" .DefaultEffort }},{{ end }}{{ if .ServiceTiers }} ServiceTiers: {{ strings .ServiceTiers }},{{ end }}},
 	{{ end -}}
 {{ end }}
 

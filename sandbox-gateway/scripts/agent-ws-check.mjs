@@ -26,7 +26,7 @@ let connected = false
 let text = ''
 
 ws.addEventListener('open', () => {
-  ws.send(JSON.stringify({ op: 'connect', cwd: '/root/workspace', autoPermission: true }))
+  ws.send(JSON.stringify({ op: 'connect', connectId: opId, cwd: '/root/workspace', autoPermission: true }))
 })
 ws.addEventListener('error', () => fail(`websocket error on ${url}`))
 ws.addEventListener('close', (ev) => fail(`websocket closed (code ${ev.code})`))
@@ -38,7 +38,7 @@ ws.addEventListener('message', (ev) => {
     return
   }
   if (msg.op === 'error') fail(`backend error: ${msg.message}`)
-  if (msg.op === 'connected' && !connected) {
+  if (msg.op === 'connected' && msg.connectId === opId && !connected) {
     connected = true
     const agent = msg.agent || {}
     console.log(`connected: agent=${agent.name || '?'} version=${agent.version || '?'} session=${msg.sessionId || '?'}`)
@@ -46,7 +46,7 @@ ws.addEventListener('message', (ev) => {
     ws.send(JSON.stringify({ op: 'chat', opId, text: `Reply with exactly ${marker} and nothing else. Do not use any tools.` }))
     return
   }
-  if (msg.op !== 'event' || !msg.data) return
+  if (msg.op !== 'event' || msg.opId !== opId || !msg.data) return
   const d = msg.data
   if (d.type === 'error_text') fail(`agent error: ${d.text}`)
   text += JSON.stringify(d)

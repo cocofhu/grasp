@@ -414,21 +414,12 @@ func (h *Handlers) ListSoloMessages(c *gin.Context) {
 	if !ok {
 		return
 	}
-	if cp.Active {
-		page, err := h.Solo.MessagePage(c.Param("id"), user, cp.Cursor, cp.Limit)
-		if err != nil {
-			writeError(c, err)
-			return
-		}
-		c.JSON(http.StatusOK, soloflowhttp.MessagePage(page))
-		return
-	}
-	rows, err := h.Solo.Transcript(c.Param("id"), user)
+	page, err := h.Solo.MessagePage(c.Param("id"), user, cp.Cursor, cp.Limit)
 	if err != nil {
 		writeError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, rows)
+	c.JSON(http.StatusOK, page)
 }
 
 // GetSoloEnv handles GET /api/solo/sessions/:id/env.
@@ -502,32 +493,19 @@ func (h *Handlers) StartSoloTurn(c *gin.Context) {
 		writeError(c, apperr.New(http.StatusBadRequest, apperr.ClientMessageIDInvalid, "clientMessageId must be a UUID", nil))
 		return
 	}
-	if body.Steer && body.ClientMessageID != "" {
-		queued, err := h.Solo.QueueTurn(c.Param("id"), user, body)
-		if err != nil {
-			writeErrorStatus(c, http.StatusConflict, err)
-			return
-		}
-		outcome, err := h.Solo.SteerQueued(c.Request.Context(), c.Param("id"), user, queued.UserMsgID)
-		if err != nil {
-			writeErrorStatus(c, http.StatusConflict, err)
-			return
-		}
-		c.JSON(http.StatusOK, soloflowapi.QueueSteered{Steer: outcome})
+	id := c.Param("id")
+	result, err := h.Solo.QueueTurn(id, user, body)
+	if err != nil {
+		writeErrorStatus(c, http.StatusConflict, err)
 		return
 	}
 	if body.Steer {
-		outcome, err := h.Solo.SendAndSteer(c.Request.Context(), c.Param("id"), user, body.Text, body.Images, body.References, body.Annotations...)
+		outcome, err := h.Solo.SteerQueued(c.Request.Context(), id, user, result.UserMsgID)
 		if err != nil {
 			writeErrorStatus(c, http.StatusConflict, err)
 			return
 		}
 		c.JSON(http.StatusOK, soloflowapi.QueueSteered{Steer: outcome})
-		return
-	}
-	result, err := h.Solo.QueueTurn(c.Param("id"), user, body)
-	if err != nil {
-		writeErrorStatus(c, http.StatusConflict, err)
 		return
 	}
 	c.JSON(http.StatusOK, result)
@@ -603,7 +581,7 @@ const soloWriteWait = 5 * time.Second
 //	{"type":"acp","data":<raw ACP frame>}
 //
 // Client frames: {"type":"cancel"}. Turns start via POST …/turns and keep
-// running when the socket drops. ?after=<seq> skips frames already seen.
+// running when the socket drops. Only a matching streamId lets after skip frames.
 // A ping/pong heartbeat closes a half-open socket so the page reconnects
 // and replays from the last seq.
 func (h *Handlers) SoloChat(c *gin.Context) {

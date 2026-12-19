@@ -23,7 +23,6 @@ type ConfigOption struct {
 	CurrentValue string              `json:"currentValue"`
 	Category     string              `json:"category,omitempty"`
 	Options      []ConfigOptionValue `json:"options,omitempty"`
-	Groups       []ConfigOptionGroup `json:"groups,omitempty"`
 }
 
 // ConfigOptionValue 对应 ACP SessionConfigSelectOption（平铺 options）。
@@ -33,51 +32,29 @@ type ConfigOptionValue struct {
 	Description string `json:"description,omitempty"`
 }
 
-// ConfigOptionGroup 对应 ACP SessionConfigSelectGroup（分组 options）。
-type ConfigOptionGroup struct {
-	ID      string              `json:"id"`
-	Name    string              `json:"name,omitempty"`
-	Options []ConfigOptionValue `json:"options"`
-}
-
-// UnmarshalJSON accepts both standard ACP grouped options (groups are members
-// of options) and older agents' separate groups field. Keep flat values and
-// groups separate internally so callers do not mistake a group for a value.
+// UnmarshalJSON expands ACP select groups in place. Providers negotiate
+// the opaque values in advertised order and do not consume group labels.
 func (o *ConfigOption) UnmarshalJSON(data []byte) error {
 	var raw struct {
-		ID           string              `json:"id"`
-		CurrentValue string              `json:"currentValue"`
-		Category     string              `json:"category"`
-		Options      []json.RawMessage   `json:"options"`
-		Groups       []ConfigOptionGroup `json:"groups"`
+		ID           string `json:"id"`
+		CurrentValue string `json:"currentValue"`
+		Category     string `json:"category"`
+		Options      []struct {
+			ConfigOptionValue
+			Group   string              `json:"group"`
+			Options []ConfigOptionValue `json:"options"`
+		} `json:"options"`
 	}
 	if err := json.Unmarshal(data, &raw); err != nil {
 		return err
 	}
-	out := ConfigOption{ID: raw.ID, CurrentValue: raw.CurrentValue, Category: raw.Category, Groups: raw.Groups}
+	out := ConfigOption{ID: raw.ID, CurrentValue: raw.CurrentValue, Category: raw.Category}
 	for _, entry := range raw.Options {
-		var group struct {
-			Group   string              `json:"group"`
-			ID      string              `json:"id"`
-			Name    string              `json:"name"`
-			Options []ConfigOptionValue `json:"options"`
+		if entry.Group != "" {
+			out.Options = append(out.Options, entry.Options...)
+		} else if entry.Value != "" {
+			out.Options = append(out.Options, entry.ConfigOptionValue)
 		}
-		if err := json.Unmarshal(entry, &group); err != nil {
-			return err
-		}
-		if group.Options != nil {
-			id := group.Group
-			if id == "" {
-				id = group.ID
-			}
-			out.Groups = append(out.Groups, ConfigOptionGroup{ID: id, Name: group.Name, Options: group.Options})
-			continue
-		}
-		var value ConfigOptionValue
-		if err := json.Unmarshal(entry, &value); err != nil {
-			return err
-		}
-		out.Options = append(out.Options, value)
 	}
 	*o = out
 	return nil
@@ -344,7 +321,7 @@ func (p *Panel) parseAndSyncConfigOptions(raw json.RawMessage) {
 				p.ModelName = p.ModelID
 			}
 			log.Printf("acp sid=%s: current model id=%q name=%q (%d available)",
-				p.SessionID, p.ModelID, p.ModelName, countOptions(opt))
+				p.SessionID, p.ModelID, p.ModelName, len(opt.Options))
 			break
 		}
 	}
@@ -356,22 +333,7 @@ func findOptionName(opt ConfigOption, value string) string {
 			return o.Name
 		}
 	}
-	for _, g := range opt.Groups {
-		for _, o := range g.Options {
-			if o.Value == value {
-				return o.Name
-			}
-		}
-	}
 	return ""
-}
-
-func countOptions(opt ConfigOption) int {
-	n := len(opt.Options)
-	for _, g := range opt.Groups {
-		n += len(g.Options)
-	}
-	return n
 }
 
 // SetConfigOption selects an advertised opaque value and synchronizes the

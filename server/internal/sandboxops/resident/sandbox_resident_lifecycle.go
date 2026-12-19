@@ -6,11 +6,12 @@ import (
 	"fmt"
 	"strings"
 
-	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/record"
-
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
-	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox"
+	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
+	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/api/record"
+	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox/api/storage"
+
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 )
 
@@ -70,7 +71,7 @@ func (s *Service) cleanupFailure(id uint, err error, workloadReleased bool) erro
 }
 
 type idleSweeper interface {
-	CleanupIdle(context.Context, string) (int, int)
+	CleanupIdle(context.Context, string) (sandboxapi.CleanupResult, error)
 	Run(context.Context)
 	Sweep(context.Context)
 	SweepRows(context.Context, []sandboxrecord.Resident)
@@ -82,7 +83,7 @@ type startupReconciler interface {
 	RetryStarts(context.Context) bool
 }
 
-func (s *Service) CleanupIdle(ctx context.Context, owner string) (destroyed, skipped int) {
+func (s *Service) CleanupIdle(ctx context.Context, owner string) (sandboxapi.CleanupResult, error) {
 	return s.idleSweep.CleanupIdle(ctx, owner)
 }
 
@@ -98,7 +99,7 @@ func (s *Service) sweepRows(ctx context.Context, rows []sandboxrecord.Resident) 
 	s.idleSweep.SweepRows(ctx, rows)
 }
 
-func (s *Service) ReconcileOnStartup(ctx context.Context, _ map[string]bool) {
+func (s *Service) ReconcileOnStartup(ctx context.Context) {
 	s.startup.ReconcileOnStartup(ctx)
 }
 

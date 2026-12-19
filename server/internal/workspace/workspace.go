@@ -6,14 +6,13 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/tokenledger"
+	ledgerqueries "github.com/cocofhu/grasp/internal/tokenledger/api/queries"
+
 	ledgerapi "github.com/cocofhu/grasp/internal/tokenledger/api"
 	"github.com/cocofhu/grasp/internal/workspace/api"
 	"github.com/cocofhu/grasp/internal/workspace/internal/store"
 	"gorm.io/gorm"
 )
-
-const TokenPricingSettingKey = store.TokenPricingSettingKey
 
 type Service struct {
 	store  store.Store
@@ -23,7 +22,7 @@ type Service struct {
 var _ api.Service = (*Service)(nil)
 
 func New(db *gorm.DB) *Service {
-	return &Service{store: store.New(db), ledger: tokenledger.ReaderFor(db)}
+	return &Service{store: store.New(db), ledger: ledgerqueries.ReaderFor(db)}
 }
 
 func (s *Service) Workspace() (api.Profile, error) {
@@ -85,14 +84,4 @@ func (s *Service) TokenBreakdown() api.TokenBreakdown {
 		*out.Total += row.Total
 	}
 	return out
-}
-
-// ReadTokenPricingSetting returns the raw pricing setting and its last write time.
-func (s *Service) ReadTokenPricingSetting() (string, time.Time, bool) {
-	return s.store.ReadTokenPricingSetting()
-}
-
-// SaveTokenPricingSetting persists the price table encoded by Reporting.
-func (s *Service) SaveTokenPricingSetting(value string) error {
-	return s.store.SaveSetting(TokenPricingSettingKey, value)
 }

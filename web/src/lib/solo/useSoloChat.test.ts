@@ -55,7 +55,11 @@ class FakeSocket {
     this.readyState = 1
     this.onopen?.()
   }
-  emit(frame: unknown) {
+  private revision = 0
+  emit(frame: Record<string, unknown>) {
+    if (frame.type === 'session' && ['queue_state', 'turn_begin', 'turn_done', 'error'].includes(String(frame.event))) {
+      frame = { streamId: 'stream', sessionGeneration: 1, revision: ++this.revision, ...frame }
+    }
     this.onmessage?.({ data: JSON.stringify(frame) })
   }
   send(data: string) {
@@ -191,7 +195,30 @@ describe('useSoloChat', () => {
     }
   })
 
-  it('recovers a missing prefix from the same finalized turn on a legacy socket', async () => {
+  it('ignores a malformed first snapshot without blocking the valid subscription', async () => {
+    const { chat, app } = mountChat()
+    try {
+      await flushPromises()
+      const ws = FakeSocket.all[0]!
+      ws.open()
+      await flushPromises()
+      const frame = { type: 'session', event: 'queue_state', busy: true, seq: 2, items: [{ id: 'q', text: 'queued' }] }
+      ws.onmessage?.({ data: '{bad' })
+      ws.emit({ type: 'unknown', seq: 4 })
+      ws.emit({ type: 'acp', seq: 5, data: { type: 'session_update' } })
+      ws.emit({ ...frame, revision: undefined })
+      ws.emit({ ...frame, streamId: undefined })
+      expect(chat.queued.value).toEqual([])
+      ws.emit(frame)
+      expect(chat.queued.value.map(item => item.id)).toEqual(['q'])
+      ws.emit({ type: 'session', event: 'turn_done', seq: 3, sessionGeneration: undefined })
+      expect(chat.busy.value).toBe(true)
+    } finally {
+      app.unmount()
+    }
+  })
+
+  it('recovers a missing prefix from the same finalized turn across a stream restart', async () => {
     vi.useFakeTimers()
     const { chat, app } = mountChat()
     try {
@@ -200,10 +227,10 @@ describe('useSoloChat', () => {
       ws.open()
       await flushPromises()
       const a = { id: 'A', text: 'task A', images: [] }
-      const snapshot = { type: 'session', event: 'queue_state', busy: true, items: [], echoesClientMessageId: true }
+      const snapshot = { type: 'session', event: 'queue_state', busy: true, items: [] }
       ws.emit({ ...snapshot, seq: 3, sessionGeneration: 9, revision: 8, activeItem: a })
       ws.emit({ ...acp('reply A'), seq: 4 })
-      mocks.sendSoloTurn.mockResolvedValueOnce({ waiting: 1, userMsgId: 'B', admission: 'queue' })
+      mocks.sendSoloTurn.mockResolvedValueOnce({ waiting: 1, userMsgId: 'B' })
       await chat.send('task B')
       const b = { id: 'B', text: 'task B', images: [], clientMessageId: mocks.sendSoloTurn.mock.calls[0]![1].clientMessageId }
       ws.emit({ ...snapshot, seq: 5, sessionGeneration: 9, revision: 9, items: [b], activeItem: a })
@@ -224,7 +251,7 @@ describe('useSoloChat', () => {
       // Mirror Stream.Subscribe. Only buffered events past after are replayed.
       // Every subsequent live frame is sent, regardless of the old cursor.
       const after = Number(new URL(next.url).searchParams.get('after') ?? -1)
-      next.emit({ ...snapshot, seq: 4, sessionGeneration: 1, revision: 3, activeItem: b })
+      next.emit({ ...snapshot, streamId: 'next-stream', seq: 4, sessionGeneration: 1, revision: 3, activeItem: b })
       if (after < 4) next.emit({ ...acp('first part '), seq: 4 })
       next.emit({ ...acp('last part'), seq: 5 })
       const final = [...partial, { id: 'reply:B', role: 'assistant', turnId: 'B', content: 'first part last part', status: 'ok' }]
@@ -264,7 +291,7 @@ describe('useSoloChat', () => {
     const socket = FakeSocket.all[0]!
     socket.open()
     await flushPromises()
-    socket.emit({ type: 'session', event: 'turn_begin', userMsgId: 'user-1', text: 'report', images: [] })
+    socket.emit({ type: 'session', event: 'turn_begin', item: { id: 'user-1', text: 'report', images: [] } })
     socket.emit({ type: 'session', event: 'artifact', userMsgId: 'other', file: { ...file, artifactId: 'wrong' } })
     socket.emit({ type: 'session', event: 'artifact', userMsgId: 'user-1', file })
     socket.emit({ type: 'session', event: 'artifact', userMsgId: 'user-1', file })
@@ -295,7 +322,7 @@ describe('useSoloChat', () => {
     const socket = FakeSocket.all[0]!
     socket.open()
     await flushPromises()
-    socket.emit({ type: 'session', event: 'turn_begin', userMsgId: 'user-1', text: 'look', images: [] })
+    socket.emit({ type: 'session', event: 'turn_begin', item: { id: 'user-1', text: 'look', images: [] } })
     socket.emit({ type: 'session', event: 'artifact', userMsgId: 'user-1', file })
     expect(chat.turns.value.map(turn => turn.id)).toEqual(['u:user-1', 'live:user-1'])
     expect(chat.turns.value[1]!.files).toEqual([file])
@@ -322,7 +349,7 @@ describe('useSoloChat', () => {
       accept()
       await sending
     }
-    ws.emit({ type: 'session', event: 'queue_state', echoesClientMessageId: true, busy: true, activeItem: item, items: [] })
+    ws.emit({ type: 'session', event: 'queue_state', busy: true, activeItem: item, items: [] })
     ws.emit({ type: 'session', event: 'turn_begin', item })
     ws.emit({ type: 'session', event: 'artifact', userMsgId: item.id, file })
     ws.emit(acp('first'))
@@ -466,7 +493,7 @@ describe('useSoloChat', () => {
   })
 
   it.each([
-    { streamId: undefined, generation: 1 },
+    { streamId: 'another-stream', generation: 1 },
     { streamId: 'new-stream', generation: 9 },
   ])('resets replay when the server recreates the stream ($streamId, $generation)', async ({ streamId, generation }) => {
     vi.useFakeTimers()
@@ -476,7 +503,7 @@ describe('useSoloChat', () => {
       const first = FakeSocket.all[0]!
       first.open()
       await flushPromises()
-      first.emit({ type: 'session', event: 'queue_state', seq: 0, streamId: streamId && 'old-stream', sessionGeneration: 9, revision: 20, busy: false, items: [] })
+      first.emit({ type: 'session', event: 'queue_state', seq: 0, streamId: 'old-stream', sessionGeneration: 9, revision: 20, busy: false, items: [] })
       first.emit({ type: 'session', event: 'turn_begin', seq: 1, sessionGeneration: 9, revision: 21, item: { id: 'old', text: 'old', images: [] } })
       first.emit({ ...acp('old output'), seq: 2 })
       first.emit({ type: 'session', event: 'turn_done', seq: 3, sessionGeneration: 9, revision: 22 })
@@ -486,7 +513,7 @@ describe('useSoloChat', () => {
       expect(next).not.toBe(first)
       next.open()
       await flushPromises()
-      if (streamId) expect(mocks.soloChatWsUrl).toHaveBeenLastCalledWith('s1', 3, 'old-stream')
+      expect(mocks.soloChatWsUrl).toHaveBeenLastCalledWith('s1', 3, 'old-stream')
       const item = { id: 'new', text: 'new', images: [] }
       next.emit({ type: 'session', event: 'queue_state', seq: 0, streamId, sessionGeneration: generation, revision: 1, busy: true, activeItem: item, items: [] })
       next.emit({ type: 'session', event: 'turn_begin', seq: 1, sessionGeneration: generation, revision: 2, item })
@@ -708,7 +735,7 @@ describe('useSoloChat', () => {
         expect(mocks.listSoloMessagePage).toHaveBeenCalledTimes(1)
         const ws = FakeSocket.all[0]!
         ws.open()
-        ws.emit({ type: 'session', event: 'turn_begin', userMsgId: 'live', text: 'next' })
+        ws.emit({ type: 'session', event: 'turn_begin', item: { id: 'live', text: 'next' } })
         await vi.advanceTimersByTimeAsync(7500)
         expect(mocks.listSoloMessagePage).toHaveBeenCalledTimes(1)
         expect(chat.historyState.value).toBe('loading')
@@ -891,7 +918,7 @@ describe('useSoloChat', () => {
       const ws = FakeSocket.all[0]!
       ws.open()
       await flushPromises()
-      mocks.sendSoloTurn.mockResolvedValue({ waiting: 0 })
+      acknowledge('reset')
       expect(await chat.send('/new chat')).toBe(true)
       ws.emit({ type: 'session', event: 'turn_begin', item: { id: 'reset', text: '/new chat', images: [] } })
       mocks.listSoloMessages.mockResolvedValue([
@@ -935,7 +962,7 @@ describe('useSoloChat', () => {
     expect(chat.canSend.value).toBe(true)
     expect(chat.sandboxWaking.value).toBe(false)
     let accept: () => void = () => undefined
-    mocks.sendSoloTurn.mockImplementation(() => new Promise<void>((resolve) => { accept = resolve }))
+    mocks.sendSoloTurn.mockImplementation(() => new Promise(resolve => { accept = () => resolve({ waiting: 1, userMsgId: 'hello' }) }))
     const sent = chat.send('hello')
     expect(chat.sandboxWaking.value).toBe(true)
     accept()
@@ -953,7 +980,7 @@ describe('useSoloChat', () => {
   it('clears waking when the waking turn fails', async () => {
     const paused = session({ sandbox: { id: 9, name: 'sb', status: 'running', connected: false, hasCodeServer: true, paused: true } })
     mocks.getSoloSession.mockResolvedValue(paused)
-    mocks.sendSoloTurn.mockResolvedValue(undefined)
+    acknowledge('hello')
     const { chat, app } = mountChat()
     await flushPromises()
     const ws = FakeSocket.all[0]!
@@ -1041,7 +1068,7 @@ describe('useSoloChat', () => {
     const ws = FakeSocket.all[0]!
     ws.open()
     await flushPromises()
-    mocks.sendSoloTurn.mockResolvedValue(undefined)
+    acknowledge('srv')
     const pending = chat.send('你好')
     expect(chat.turns.value.some((turn) => turn.role === 'user' && turn.text === '你好')).toBe(true)
     expect(await pending).toBe(true)
@@ -1116,7 +1143,7 @@ describe('useSoloChat', () => {
       mocks.cancelSoloTurn.mockReturnValueOnce(new Promise(resolve => { confirm = () => resolve({ ok: true }) }))
       const stopping = chat.cancel()
       expect(chat.queued.value.map(row => row.id)).toEqual(['B'])
-      mocks.sendSoloTurn.mockResolvedValueOnce({ waiting: 1, userMsgId: 'C', admission: 'queue' })
+      mocks.sendSoloTurn.mockResolvedValueOnce({ waiting: 1, userMsgId: 'C' })
       await chat.send('third')
       confirm()
       await stopping
@@ -1136,7 +1163,7 @@ describe('useSoloChat', () => {
       ws.emit({ type: 'session', event: 'queue_state', busy: true, activeItem: a, items: [] })
       ws.emit(acp('first'))
       if (own) {
-        mocks.sendSoloTurn.mockResolvedValueOnce({ waiting: 1, userMsgId: 'B', admission: 'queue' })
+        mocks.sendSoloTurn.mockResolvedValueOnce({ waiting: 1, userMsgId: 'B' })
         await chat.send('second')
       }
       ws.emit({ type: 'session', event: 'queue_state', busy: true, activeItem: a, items: [b] })
@@ -1170,21 +1197,21 @@ describe('useSoloChat', () => {
     }
   })
 
-  it('uses an empty legacy subscription for previous server waiters only', async () => {
+  it('retains server waiters and local sends when the receipt response omits turn states', async () => {
     vi.useFakeTimers()
     const { chat, app, ws } = await openChat()
     try {
       ws.emit({ type: 'session', event: 'queue_state', busy: true, items: [{ id: 'A', text: 'previous' }] })
-      mocks.sendSoloTurn.mockResolvedValueOnce({ waiting: 1, userMsgId: 'B', admission: 'queue' })
+      mocks.sendSoloTurn.mockResolvedValueOnce({ waiting: 1, userMsgId: 'B' })
       await chat.send('new')
-      mocks.getSoloSession.mockResolvedValue(session({ waiting: undefined }))
+      mocks.getSoloSession.mockResolvedValue(session())
       ws.onclose?.()
       await vi.advanceTimersByTimeAsync(1600)
       const again = FakeSocket.all.at(-1)!
       again.open()
       again.emit({ type: 'session', event: 'queue_state', busy: false, items: [] })
       await flushPromises()
-      expect(chat.queued.value.map(item => item.text)).toEqual(['new'])
+      expect(chat.queued.value.map(item => item.text)).toEqual(['previous', 'new'])
     } finally {
       app.unmount()
       vi.useRealTimers()
@@ -1196,7 +1223,7 @@ describe('useSoloChat', () => {
     const { chat, app, ws } = await openChat()
     try {
       ws.emit({ type: 'session', event: 'queue_state', busy: false, items: [] })
-      mocks.sendSoloTurn.mockResolvedValueOnce({ waiting: 1, userMsgId: 'A', admission: 'queue' })
+      mocks.sendSoloTurn.mockResolvedValueOnce({ waiting: 1, userMsgId: 'A' })
       await chat.send('first')
       ws.emit({ type: 'session', event: 'turn_begin', item: { id: 'A', text: 'first', images: [] } })
       ws.emit(acp('partial message'))
@@ -1234,11 +1261,11 @@ describe('useSoloChat', () => {
     it('retires an optimistic first send withdrawn before this tab saw the other active turn', async () => {
       const { chat, app, ws } = await openChat()
       try {
-        ws.emit({ type: 'session', event: 'queue_state', echoesClientMessageId: true, busy: false, items: [] })
+        ws.emit({ type: 'session', event: 'queue_state', busy: false, items: [] })
         // Another tab starts A. B is accepted behind it and withdrawn before any queue frames arrive here.
         mocks.sendSoloTurn.mockResolvedValueOnce({ waiting: 1, userMsgId: 'B' })
         await chat.send('ask B')
-        mocks.getSoloSession.mockResolvedValue(session({ busy: false, waiting: 0 }))
+        mocks.getSoloSession.mockResolvedValue(session({ busy: false, waiting: 0, turnStates: { B: 'absent' } }))
         mocks.listSoloMessages.mockResolvedValue(saved('A'))
         ws.onclose?.()
         await flushPromises()
@@ -1254,10 +1281,10 @@ describe('useSoloChat', () => {
     it.each(['unacknowledged', 'busy', 'read failed'])('keeps an unverified first send (%s)', async reason => {
       const { chat, app, ws } = await openChat()
       try {
-        ws.emit({ type: 'session', event: 'queue_state', echoesClientMessageId: true, busy: false, items: [] })
+        ws.emit({ type: 'session', event: 'queue_state', busy: false, items: [] })
         if (reason !== 'unacknowledged') mocks.sendSoloTurn.mockResolvedValueOnce({ waiting: 1, userMsgId: 'B' })
         await chat.send('ask B')
-        mocks.getSoloSession.mockClear().mockResolvedValue(session({ busy: reason === 'busy', waiting: 0 }))
+        mocks.getSoloSession.mockClear().mockResolvedValue(session({ busy: reason === 'busy', waiting: 0, turnStates: { B: 'absent' } }))
         mocks.listSoloMessages.mockResolvedValueOnce(saved('A')).mockRejectedValueOnce(new Error('offline'))
         ws.onclose?.()
         await flushPromises()
@@ -1282,13 +1309,13 @@ describe('useSoloChat', () => {
           return { messages: available.slice(Math.max(0, end - limit), end), hasMore: end > limit }
         })
         await chat.retryHistory()
-        ws.emit({ type: 'session', event: 'queue_state', echoesClientMessageId: true, busy: false, items: [] })
+        ws.emit({ type: 'session', event: 'queue_state', busy: false, items: [] })
         mocks.sendSoloTurn.mockResolvedValueOnce({ waiting: 1, userMsgId: 'B' })
         await chat.send('ask B')
         // B finishes between the first offline read and the idle check.
         mocks.getSoloSession.mockImplementation(async () => {
           available = completed
-          return session({ busy: false, waiting: 0 })
+          return session({ busy: false, waiting: 0, turnStates: { B: 'succeeded' } })
         })
         ws.onclose?.()
         await flushPromises()
@@ -1302,7 +1329,7 @@ describe('useSoloChat', () => {
     it('clears busy if offline history consumes the last local queue entry between turns', async () => {
       const { chat, app, ws } = await openChat()
       try {
-        ws.emit({ type: 'session', event: 'queue_state', echoesClientMessageId: true, busy: true,
+        ws.emit({ type: 'session', event: 'queue_state', busy: true,
           activeItem: { id: 'A', text: 'ask A' }, items: [] })
         mocks.sendSoloTurn.mockResolvedValueOnce({ waiting: 1, userMsgId: 'B' })
         await chat.send('ask B')
@@ -1322,6 +1349,10 @@ describe('useSoloChat', () => {
     })
   })
 
+  function acknowledge(...ids: string[]) {
+    for (const userMsgId of ids) mocks.sendSoloTurn.mockResolvedValueOnce({ waiting: 1, userMsgId })
+  }
+
   async function openChat() {
     const context = mountChat()
     await flushPromises()
@@ -1335,6 +1366,7 @@ describe('useSoloChat', () => {
   it('replaces a local queued item with its server acknowledgement once', async () => {
     const { chat, app, ws } = await openChat()
     ws.emit({ type: 'session', event: 'turn_begin', item: { id: 'active', text: 'first', images: [] } })
+    acknowledge('server-queued')
     await chat.send('queued')
     ws.emit({ type: 'session', event: 'queue_state', busy: true, items: [{ id: 'server-queued', text: 'queued', images: [] }] })
     expect(chat.queued.value.map(row => row.id)).toEqual(['server-queued'])
@@ -1349,6 +1381,7 @@ describe('useSoloChat', () => {
     const { chat, app, ws } = await openChat()
     const first = { id: 'srv-1', text: 'first', images: [] }
     const second = { id: 'srv-2', text: 'second', images: [] }
+    acknowledge('srv-1', 'srv-2')
     await chat.send('first')
     ws.emit({ type: 'session', event: 'queue_state', busy: true, items: [first] })
     ws.emit({ type: 'session', event: 'turn_begin', item: first, activeItem: first })
@@ -1364,6 +1397,7 @@ describe('useSoloChat', () => {
 
   it('keeps repeated queued prompts and their replies separate before history returns', async () => {
     const { chat, app, ws } = await openChat()
+    acknowledge('server-1', 'server-2')
     await chat.send('continue')
     ws.emit({ type: 'session', event: 'turn_begin', item: { id: 'server-1', text: 'continue', images: [] } })
     ws.emit(acp('first reply'))
@@ -1383,6 +1417,7 @@ describe('useSoloChat', () => {
     const { chat, app, ws } = await openChat()
     const first = [{ mimeType: 'image/png', data: 'first-image', name: 'first.png' }]
     const second = [{ mimeType: 'image/png', data: 'second-image', name: 'second.png' }]
+    acknowledge('image-1', 'image-2')
     await chat.send('', first)
     await chat.send('', second)
     const item1 = { id: 'image-1', text: '', images: [{ mimeType: 'image/png', ref: 'blob:first', name: 'first.png' }] }
@@ -1401,7 +1436,7 @@ describe('useSoloChat', () => {
 
   it('sends reference-only messages and carries references through queue and opening frames', async () => {
     const { chat, app, ws } = await openChat()
-    mocks.sendSoloTurn.mockResolvedValue(undefined)
+    acknowledge('r1')
     const ref = { kind: 'github_pr' as const, target: 'acme/web#7', title: 'Fix' }
     expect(await chat.send('', [], [ref])).toBe(true)
     expect(mocks.sendSoloTurn).toHaveBeenLastCalledWith('s1', expect.objectContaining({ references: [{ kind: 'github_pr', target: 'acme/web#7' }] }))
@@ -1416,6 +1451,7 @@ describe('useSoloChat', () => {
 
   it('keeps sends behind a running turn in the queue, in send order, until they begin', async () => {
     const { chat, app, ws } = await openChat()
+    acknowledge('server-one', 'server-two', 'server-three')
     await chat.send('one')
     ws.emit({ type: 'session', event: 'turn_begin', item: { id: 'server-one', text: 'one', images: [] } })
     ws.emit(acp('first answer'))
@@ -1481,6 +1517,7 @@ describe('useSoloChat', () => {
     mocks.removeSoloQueued.mockResolvedValue({ ok: true })
     ws.emit({ type: 'session', event: 'turn_begin', item: { id: 'active', text: 'first', images: [] } })
     ws.emit(acp('first partial reply'))
+    acknowledge('server-queued')
     await chat.send('do not execute')
     ws.emit({ type: 'session', event: 'queue_state', busy: true, userMsgId: 'active', items: [{ id: 'server-queued', text: 'do not execute', images: [] }] })
     if (action === 'cancel') await chat.cancel()
@@ -1531,7 +1568,7 @@ describe('useSoloChat', () => {
     const pending = chat.send('continue')
     const ws = FakeSocket.all[0]!
     const old = { id: 'old', text: 'continue', images: [] }
-    const fresh = { ...old, id: 'fresh' }
+    const fresh = { ...old, id: 'fresh', clientMessageId: mocks.sendSoloTurn.mock.calls[0]![1].clientMessageId }
     ws.open()
     ws.emit({ type: 'session', event: 'queue_state', busy: true, items: [old] })
     ws.emit({ type: 'session', event: 'queue_state', busy: true, items: [old, fresh] })
@@ -1626,7 +1663,7 @@ describe('useSoloChat', () => {
 
   it.each([true, false])('reports an earlier failed send after a later send succeeds (rejected: %s)', async rejected => {
     const { chat, app, ws } = await openChat()
-    ws.emit({ type: 'session', event: 'queue_state', echoesClientMessageId: true, busy: true, items: [] })
+    ws.emit({ type: 'session', event: 'queue_state', busy: true, items: [] })
     let fail!: (error: Error) => void
     mocks.sendSoloTurn.mockImplementationOnce(() => new Promise((_, reject) => { fail = reject }))
       .mockResolvedValueOnce({ waiting: 1, userMsgId: 'second' })
@@ -1647,7 +1684,7 @@ describe('useSoloChat', () => {
 
   it('matches concurrent lost responses independently even when the text and errors are identical', async () => {
     const { chat, app, ws } = await openChat()
-    ws.emit({ type: 'session', event: 'queue_state', echoesClientMessageId: true, busy: true, items: [] })
+    ws.emit({ type: 'session', event: 'queue_state', busy: true, items: [] })
     const observer = { failed: vi.fn(), confirmed: vi.fn() }
     mocks.sendSoloTurn.mockRejectedValue(new Error('offline'))
     const send = () => chat.send('same', [], [], [], observer)
@@ -1663,9 +1700,9 @@ describe('useSoloChat', () => {
     app.unmount()
   })
 
-  it('never treats an untagged preview as a receipt when the server echoes client IDs', async () => {
+  it('never treats an untagged preview as a receipt for a matching local submission', async () => {
     const { chat, app, ws } = await openChat()
-    ws.emit({ type: 'session', event: 'queue_state', echoesClientMessageId: true, busy: false, items: [] })
+    ws.emit({ type: 'session', event: 'queue_state', busy: false, items: [] })
     mocks.sendSoloTurn.mockRejectedValueOnce(new Error('offline'))
     const sent = chat.send('continue')
     const preview = { id: 'preview', text: 'continue', images: [] }
@@ -1701,7 +1738,8 @@ describe('useSoloChat', () => {
     }
   })
 
-  it.each([true, false])('checks a withdrawn HTTP receipt against a newer subscription and subsequent history (newer: %s)', async newer => {
+  it.each([true, false])('checks a withdrawn receipt by ID regardless of subscription order (newer: %s)', async newer => {
+    vi.useFakeTimers()
     mocks.getSoloSession.mockResolvedValue(session({ busy: true }))
     mocks.sendSoloTurn.mockResolvedValueOnce({ waiting: 1, userMsgId: 'withdrawn' })
     const { chat, app } = mountChat()
@@ -1710,29 +1748,32 @@ describe('useSoloChat', () => {
     if (!newer) ws.open()
     await chat.send('withdrawn in tab B')
     if (newer) ws.open()
-    let release!: (messages: unknown[]) => void
-    mocks.listSoloMessages.mockImplementationOnce(() => new Promise(resolve => { release = resolve }))
-    ws.emit({ type: 'session', event: 'queue_state', busy: false, items: [] })
-    await flushPromises()
-    expect(chat.queued.value).toHaveLength(1)
-    release([])
-    await flushPromises()
-    expect(chat.queued.value).toHaveLength(newer ? 0 : 1)
-    if (!newer) {
+    try {
       ws.emit({ type: 'session', event: 'queue_state', busy: false, items: [] })
       await flushPromises()
+      expect(chat.queued.value).toHaveLength(1)
+      let release!: (messages: unknown[]) => void
+      mocks.getSoloSession.mockResolvedValue(session({ turnStates: { withdrawn: 'absent' } }))
+      mocks.listSoloMessages.mockImplementationOnce(() => new Promise(resolve => { release = resolve }))
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(mocks.getSoloSession).toHaveBeenLastCalledWith('s1', expect.any(AbortSignal), ['withdrawn'])
+      expect(chat.queued.value).toHaveLength(1)
+      release([])
+      await flushPromises()
+      expect(chat.queued.value).toEqual([])
+      expect(chat.busy.value).toBe(false)
+      expect(chat.session.value?.waiting).toBe(0)
+    } finally {
+      app.unmount()
+      vi.useRealTimers()
     }
-    expect(chat.queued.value).toEqual([])
-    expect(chat.busy.value).toBe(false)
-    expect(chat.session.value?.waiting).toBe(0)
-    app.unmount()
   })
 
   it.each(['unknown', 'queued', 'active', 'pending', undefined])('retains an acknowledged send until its own receipt resolves (%s)', async state => {
     vi.useFakeTimers()
     const { chat, app, ws } = await openChat()
     try {
-      mocks.sendSoloTurn.mockResolvedValueOnce({ waiting: 1, userMsgId: 'receipt', admission: 'queue' })
+      mocks.sendSoloTurn.mockResolvedValueOnce({ waiting: 1, userMsgId: 'receipt' })
       mocks.getSoloSession.mockResolvedValue(session({ turnStates: state ? { receipt: state } : {} }))
       await chat.send('unresolved')
       ws.emit({ type: 'session', event: 'queue_state', busy: false, items: [] })
@@ -1749,7 +1790,7 @@ describe('useSoloChat', () => {
     }
   })
 
-  it.each(['empty', 'waiting', 'completed', 'confirmed', 'unavailable', 'switched'])('verifies a receipt arriving after an empty subscription just once (%s)', async state => {
+  it.each(['empty', 'waiting', 'completed', 'confirmed', 'unavailable', 'switched'])('retries an unresolved receipt arriving after an empty subscription (%s)', async state => {
     vi.useFakeTimers()
     mocks.getSoloSession.mockResolvedValue(session({ busy: true }))
     const { chat, app, id } = mountChat()
@@ -1761,14 +1802,14 @@ describe('useSoloChat', () => {
       }))
       const sent = chat.send('A')
       const ws = FakeSocket.all[0]!
-      mocks.getSoloSession.mockResolvedValue(session())
+      mocks.getSoloSession.mockResolvedValue(session({ turnStates: { first: state === 'completed' ? 'succeeded' : 'absent' } }))
       ws.open()
-      ws.emit({ type: 'session', event: 'queue_state', echoesClientMessageId: true, busy: false, items: [] })
+      ws.emit({ type: 'session', event: 'queue_state', busy: false, items: [] })
       await flushPromises()
       expect(chat.queued.value).toHaveLength(1)
       mocks.getSoloSession.mockClear()
       mocks.listSoloMessages.mockClear()
-      if (state === 'waiting') mocks.getSoloSession.mockResolvedValue(session({ waiting: 1 }))
+      if (state === 'waiting') mocks.getSoloSession.mockResolvedValue(session({ waiting: 1, turnStates: { first: 'queued' } }))
       if (state === 'unavailable') mocks.getSoloSession.mockRejectedValue(new Error('offline'))
       if (state === 'completed') mocks.listSoloMessages.mockResolvedValue([
         { id: 'first', role: 'user', content: 'A' },
@@ -1789,7 +1830,9 @@ describe('useSoloChat', () => {
         expect(mocks.getSoloSession.mock.calls.map(call => call[0])).not.toContain('s1')
         return
       }
-      expect(mocks.getSoloSession).toHaveBeenCalledTimes(state === 'confirmed' ? 0 : 1)
+      if (state === 'waiting' || state === 'unavailable') {
+        expect(mocks.getSoloSession.mock.calls.length).toBeGreaterThan(1)
+      } else expect(mocks.getSoloSession).toHaveBeenCalledTimes(state === 'confirmed' ? 0 : 1)
       expect(chat.session.value?.waiting).toBe(kept ? 1 : 0)
       expect(chat.turns.value.map(row => row.text)).toEqual(state === 'completed' ? ['A', 'done'] : [])
       expect(chat.busy.value).toBe(false)
@@ -1809,7 +1852,7 @@ describe('useSoloChat', () => {
       mocks.sendSoloTurn.mockResolvedValueOnce({ waiting: 1, userMsgId: 'one' })
         .mockResolvedValueOnce({ waiting: 1, userMsgId: 'two' })
       let release!: () => void
-      mocks.getSoloSession.mockImplementationOnce(() => new Promise(resolve => { release = () => resolve(session()) }))
+      mocks.getSoloSession.mockImplementationOnce(() => new Promise(resolve => { release = () => resolve(session({ turnStates: { one: 'absent' } })) }))
       await chat.send('A')
       await vi.advanceTimersByTimeAsync(1000)
       await chat.send('B')
@@ -1888,7 +1931,7 @@ describe('useSoloChat', () => {
 
   it('removes the early placeholder when a different turn is running and displays the send only on turn_begin', async () => {
     let accept!: () => void
-    mocks.sendSoloTurn.mockImplementationOnce(() => new Promise<void>(resolve => { accept = resolve }))
+    mocks.sendSoloTurn.mockImplementationOnce(() => new Promise(resolve => { accept = () => resolve({ waiting: 1, userMsgId: 'new' }) }))
     const { chat, app } = mountChat()
     await flushPromises()
     const pending = chat.send('next')
@@ -1913,10 +1956,10 @@ describe('useSoloChat', () => {
   it('distinguishes an actual queue update from the subscription snapshot when HTTP fails', async () => {
     const { chat, app, ws } = await openChat()
     const activeItem = { id: 'active', text: 'earlier', images: [] }
-    const queued = { id: 'new', text: 'next', images: [] }
     ws.emit({ type: 'session', event: 'queue_state', busy: true, activeItem, items: [] })
     mocks.sendSoloTurn.mockRejectedValueOnce(new Error('response lost'))
     const pending = chat.send('next')
+    const queued = { id: 'new', text: 'next', images: [], clientMessageId: mocks.sendSoloTurn.mock.calls[0]![1].clientMessageId }
     ws.emit({ type: 'session', event: 'queue_state', busy: true, activeItem, items: [queued] })
     expect(await pending).toBe(true)
     expect(chat.actionError.value).toBe('')
@@ -1929,7 +1972,7 @@ describe('useSoloChat', () => {
     let reject!: (error: Error) => void
     mocks.sendSoloTurn.mockImplementationOnce(() => new Promise((_, fail) => { reject = fail }))
     const pending = chat.send('accepted')
-    ws.emit({ type: 'session', event: 'turn_begin', item: { id: 'confirmed', text: 'accepted', images: [] } })
+    ws.emit({ type: 'session', event: 'turn_begin', item: { id: 'confirmed', text: 'accepted', images: [], clientMessageId: mocks.sendSoloTurn.mock.calls[0]![1].clientMessageId } })
     ws.emit(acp('reply'))
     reject(new Error('connection lost after acceptance'))
     expect(await pending).toBe(true)
@@ -1962,6 +2005,7 @@ describe('useSoloChat', () => {
   it.each([false, true])('cleans a remotely removed acknowledged queue item (idle: %s)', async idle => {
     const { chat, app, ws } = await openChat()
     ws.emit({ type: 'session', event: 'turn_begin', item: { id: 'active', text: 'first', images: [] } })
+    acknowledge('remote-removed')
     await chat.send('removed elsewhere')
     ws.emit({ type: 'session', event: 'queue_state', busy: true, userMsgId: 'active', items: [{ id: 'remote-removed', text: 'removed elsewhere', images: [] }] })
     ws.emit({ type: 'session', event: 'queue_state', busy: !idle, userMsgId: idle ? '' : 'active', items: [] })
@@ -1973,6 +2017,7 @@ describe('useSoloChat', () => {
 
   it('reconciles a completed queued turn when its opening and terminal frames were missed', async () => {
     const { chat, app, ws } = await openChat()
+    acknowledge('completed')
     await chat.send('completed while disconnected')
     ws.emit({ type: 'session', event: 'queue_state', busy: true, items: [{ id: 'completed', text: 'completed while disconnected', images: [] }] })
     mocks.listSoloMessages.mockResolvedValue([
@@ -2000,6 +2045,7 @@ describe('useSoloChat', () => {
 
   it('preserves live tool output until persisted history contains it', async () => {
     const { chat, app, ws } = await openChat()
+    acknowledge('tools')
     await chat.send('run tool')
     ws.emit({ type: 'session', event: 'turn_begin', item: { id: 'tools', text: 'run tool', images: [] } })
     ws.emit(acp('reply'))
@@ -2052,6 +2098,7 @@ describe('useSoloChat', () => {
     ])
     await flushPromises()
     expect(chat.canSend.value).toBe(true)
+    acknowledge('new-user')
     await chat.send('continue')
     ws.emit({ type: 'session', event: 'turn_begin', item: { id: 'new-user', text: 'continue', images: [] } })
     ws.emit(acp('new reply'))
@@ -2077,6 +2124,7 @@ describe('useSoloChat', () => {
 
   it('adopts the active repeated prompt before its queued twin on a resume snapshot', async () => {
     const { chat, app, ws } = await openChat()
+    acknowledge('active-same', 'queued-same')
     await chat.send('continue')
     await chat.send('continue')
     ws.emit({
@@ -2108,6 +2156,7 @@ describe('useSoloChat', () => {
   it('adopts blob-in-data image acknowledgements without replacing the inline preview', async () => {
     const { chat, app, ws } = await openChat()
     const images = [{ mimeType: 'image/png', data: 'aW1hZ2UtYnl0ZXM=', name: 'preview.png' }]
+    acknowledge('blob-in-data')
     await chat.send('', images)
     const item = { id: 'blob-in-data', text: '', images: [{ mimeType: 'image/png', data: 'blob:waiting-asset', name: 'preview.png' }] }
     ws.emit({ type: 'session', event: 'queue_state', busy: true, items: [item] })
@@ -2132,14 +2181,23 @@ describe('useSoloChat', () => {
     app.unmount()
   })
 
-  it('keeps an old session on its opening model and switches the saved model for later turns', async () => {
-    mocks.getSoloSession.mockResolvedValue(session({ initialModelId: 'aux' }))
+  it('keeps the primary model after a reset even when the session opened on an auxiliary model', async () => {
+    mocks.getSoloSession.mockResolvedValue(session({ initialModelId: 'aux', initialConfigurationId: 'original' }))
+    const { chat, app } = mountChat()
+    await flushPromises()
+    expect(chat.currentModelId.value).toBe('')
+    expect(chat.currentConfigurationId.value).toBe('')
+    expect(await chat.setCurrentModel('')).toBe(true)
+    expect(mocks.setSoloSessionModel).not.toHaveBeenCalled()
+    app.unmount()
+  })
+
+  it('switches the saved model for later turns', async () => {
+    mocks.getSoloSession.mockResolvedValue(session({ initialModelId: 'aux', currentModelId: 'aux' }))
     const { chat, app } = mountChat()
     await flushPromises()
     expect(chat.currentModelId.value).toBe('aux')
-
-    mocks.getSoloSession.mockResolvedValue(session({ initialModelId: 'aux', currentModelSet: true, currentModelId: 'aux' }))
-    mocks.setSoloSessionModel.mockResolvedValue(session({ initialModelId: 'aux', currentModelSet: true, currentModelId: 'aux2' }))
+    mocks.setSoloSessionModel.mockResolvedValue(session({ initialModelId: 'aux', currentModelId: 'aux2' }))
     const ws = FakeSocket.all[0]!
     ws.open()
     await flushPromises()
@@ -2154,7 +2212,7 @@ describe('useSoloChat', () => {
   })
 
   it('restores the previous model when saving the selection fails', async () => {
-    mocks.getSoloSession.mockResolvedValue(session({ currentModelSet: true, currentModelId: 'aux', initialModelId: 'primary' }))
+    mocks.getSoloSession.mockResolvedValue(session({ currentModelId: 'aux', initialModelId: 'primary' }))
     mocks.setSoloSessionModel.mockRejectedValueOnce(Object.assign(new Error('nope'), { code: 'model_not_in_configuration' }))
     const { chat, app } = mountChat()
     await flushPromises()
@@ -2165,7 +2223,7 @@ describe('useSoloChat', () => {
   })
 
   it('rolls the selector back when the sandbox rejects the switch', async () => {
-    mocks.getSoloSession.mockResolvedValue(session({ currentModelSet: true, currentModelId: 'aux2' }))
+    mocks.getSoloSession.mockResolvedValue(session({ currentModelId: 'aux2' }))
     const { chat, app } = mountChat()
     await flushPromises()
     const ws = FakeSocket.all[0]!
@@ -2175,7 +2233,6 @@ describe('useSoloChat', () => {
       type: 'session',
       event: 'model',
       currentModelId: 'aux',
-      currentModelSet: true,
       modelNotice: 'model_switch_failed',
       error: '切换模型失败，已改回原来的模型',
     })
@@ -2184,7 +2241,7 @@ describe('useSoloChat', () => {
     app.unmount()
   })
   it('changes the effort optimistically during a reply and keeps the model unchanged', async () => {
-    mocks.getSoloSession.mockResolvedValue(session({ currentModelSet: true, currentModelId: 'aux', reasoningEffort: 'low', reasoningEfforts: ['low', 'high'] }))
+    mocks.getSoloSession.mockResolvedValue(session({ currentModelId: 'aux', reasoningEffort: 'low', reasoningEfforts: ['low', 'high'] }))
     let resolve!: (value: ReturnType<typeof session>) => void
     mocks.setSoloSessionReasoningEffort.mockImplementationOnce(() => new Promise(done => { resolve = done }))
     const { chat, app } = mountChat()
@@ -2200,7 +2257,7 @@ describe('useSoloChat', () => {
     await flushPromises()
     expect(mocks.setSoloSessionReasoningEffort).toHaveBeenCalledWith('s1', 'high')
     expect(mocks.setSoloSessionModel).not.toHaveBeenCalled()
-    resolve(session({ currentModelSet: true, currentModelId: 'aux', reasoningEffort: 'high', reasoningEfforts: ['low', 'high'] }))
+    resolve(session({ currentModelId: 'aux', reasoningEffort: 'high', reasoningEfforts: ['low', 'high'] }))
     expect(await pending).toBe(true)
     expect(chat.currentModelId.value).toBe('aux')
     ws.emit({ type: 'session', event: 'queue_state', busy: false, items: [] })
@@ -2209,7 +2266,7 @@ describe('useSoloChat', () => {
   })
 
   it('serializes Fast after effort, ignores stale acknowledgements and rolls back only the failed Fast choice', async () => {
-    const initial = { currentModelSet: true, currentModelId: 'gpt-6.2-sol', reasoningEffort: 'low', serviceTier: '', serviceTiers: ['fast'] }
+    const initial = { currentModelId: 'gpt-6.2-sol', reasoningEffort: 'low', serviceTier: '', serviceTiers: ['fast'] }
     mocks.getSoloSession.mockResolvedValue(session(initial))
     let resolveEffort!: (value: ReturnType<typeof session>) => void
     let rejectFast!: (error: Error) => void
@@ -2251,14 +2308,21 @@ describe('useSoloChat', () => {
     await flushPromises()
     await chat.refreshSession()
     expect(mocks.getSoloSession).toHaveBeenCalledTimes(1)
+    const ws = FakeSocket.all[0]!
+    ws.open()
+    ws.emit({ type: 'session', event: 'queue_state', busy: false, items: [], status: 'stopping', reasoningEffort: 'low' })
+    await flushPromises()
+    expect(chat.currentReasoningEffort.value).toBe('high')
+    expect(chat.canSend.value).toBe(false)
     resolve(session({ reasoningEffort: 'high' }))
     expect(await pending).toBe(true)
+    expect(chat.status.value).toBe('stopping')
     expect(chat.currentReasoningEffort.value).toBe('high')
     app.unmount()
   })
 
   it('serializes slider choices and rolls a failed latest choice back to the last confirmed effort', async () => {
-    mocks.getSoloSession.mockResolvedValue(session({ currentModelSet: true, currentModelId: 'aux', reasoningEffort: 'low' }))
+    mocks.getSoloSession.mockResolvedValue(session({ currentModelId: 'aux', reasoningEffort: 'low' }))
     let resolveFirst!: (value: ReturnType<typeof session>) => void
     let rejectSecond!: (error: Error) => void
     mocks.setSoloSessionReasoningEffort
@@ -2274,7 +2338,7 @@ describe('useSoloChat', () => {
     expect(chat.currentReasoningEffort.value).toBe('high')
     await flushPromises()
     expect(mocks.setSoloSessionReasoningEffort).toHaveBeenCalledTimes(1)
-    resolveFirst(session({ currentModelSet: true, currentModelId: 'aux', reasoningEffort: 'medium' }))
+    resolveFirst(session({ currentModelId: 'aux', reasoningEffort: 'medium' }))
     expect(await first).toBe(true)
     await flushPromises()
     expect(mocks.setSoloSessionReasoningEffort.mock.calls.map(call => call[1])).toEqual(['medium', 'high'])
@@ -2290,10 +2354,10 @@ describe('useSoloChat', () => {
   })
 
   it('queues effort writes after model writes without losing the latest optimistic choice', async () => {
-    mocks.getSoloSession.mockResolvedValue(session({ currentModelSet: true, currentModelId: 'old', reasoningEffort: 'low', reasoningEfforts: ['low', 'high'] }))
+    mocks.getSoloSession.mockResolvedValue(session({ currentModelId: 'old', reasoningEffort: 'low', reasoningEfforts: ['low', 'high'] }))
     let resolveModel!: (value: ReturnType<typeof session>) => void
     mocks.setSoloSessionModel.mockImplementationOnce(() => new Promise(done => { resolveModel = done }))
-    mocks.setSoloSessionReasoningEffort.mockResolvedValueOnce(session({ currentModelSet: true, currentModelId: 'new', reasoningEffort: 'high', reasoningEfforts: ['high'] }))
+    mocks.setSoloSessionReasoningEffort.mockResolvedValueOnce(session({ currentModelId: 'new', reasoningEffort: 'high', reasoningEfforts: ['high'] }))
     const { chat, app } = mountChat()
     await flushPromises()
     const modelRequest = chat.setCurrentModel('new')
@@ -2303,7 +2367,7 @@ describe('useSoloChat', () => {
     expect(chat.session.value?.reasoningEfforts).toEqual([])
     await flushPromises()
     expect(mocks.setSoloSessionReasoningEffort).not.toHaveBeenCalled()
-    resolveModel(session({ currentModelSet: true, currentModelId: 'new', reasoningEffort: 'low', reasoningEfforts: ['high'] }))
+    resolveModel(session({ currentModelId: 'new', reasoningEffort: 'low', reasoningEfforts: ['high'] }))
     expect(await modelRequest).toBe(true)
     expect(await effortRequest).toBe(true)
     expect(chat.currentReasoningEffort.value).toBe('high')
@@ -2313,9 +2377,9 @@ describe('useSoloChat', () => {
   })
 
   it('writes the new model highest effort when a switch clears the saved level', async () => {
-    mocks.getSoloSession.mockResolvedValue(session({ currentModelSet: true, currentModelId: 'old', reasoningEffort: 'low', reasoningEfforts: ['low', 'high'] }))
-    mocks.setSoloSessionModel.mockResolvedValue(session({ currentModelSet: true, currentModelId: 'gemini-4-argon', reasoningEffort: '', reasoningEfforts: ['low', 'medium', 'high'] }))
-    mocks.setSoloSessionReasoningEffort.mockResolvedValue(session({ currentModelSet: true, currentModelId: 'gemini-4-argon', reasoningEffort: 'high', reasoningEfforts: ['low', 'medium', 'high'] }))
+    mocks.getSoloSession.mockResolvedValue(session({ currentModelId: 'old', reasoningEffort: 'low', reasoningEfforts: ['low', 'high'] }))
+    mocks.setSoloSessionModel.mockResolvedValue(session({ currentModelId: 'gemini-4-argon', reasoningEffort: '', reasoningEfforts: ['low', 'medium', 'high'] }))
+    mocks.setSoloSessionReasoningEffort.mockResolvedValue(session({ currentModelId: 'gemini-4-argon', reasoningEffort: 'high', reasoningEfforts: ['low', 'medium', 'high'] }))
     const { chat, app } = mountChat()
     await flushPromises()
     expect(await chat.setCurrentModel('gemini-4-argon')).toBe(true)
@@ -2326,8 +2390,8 @@ describe('useSoloChat', () => {
   })
 
   it('does not raise a lower effort that the new model still accepts', async () => {
-    mocks.getSoloSession.mockResolvedValue(session({ currentModelSet: true, currentModelId: 'old', reasoningEffort: 'low', reasoningEfforts: ['low', 'medium', 'high'] }))
-    mocks.setSoloSessionModel.mockResolvedValue(session({ currentModelSet: true, currentModelId: 'gemini-4-argon', reasoningEffort: 'low', reasoningEfforts: ['low', 'medium', 'high'] }))
+    mocks.getSoloSession.mockResolvedValue(session({ currentModelId: 'old', reasoningEffort: 'low', reasoningEfforts: ['low', 'medium', 'high'] }))
+    mocks.setSoloSessionModel.mockResolvedValue(session({ currentModelId: 'gemini-4-argon', reasoningEffort: 'low', reasoningEfforts: ['low', 'medium', 'high'] }))
     const { chat, app } = mountChat()
     await flushPromises()
     expect(await chat.setCurrentModel('gemini-4-argon')).toBe(true)
@@ -2358,7 +2422,7 @@ describe('useSoloChat', () => {
   })
 
   it('keeps a runtime effort rollback authoritative over a late HTTP response', async () => {
-    mocks.getSoloSession.mockResolvedValue(session({ currentModelSet: true, currentModelId: 'aux', reasoningEffort: 'low' }))
+    mocks.getSoloSession.mockResolvedValue(session({ currentModelId: 'aux', reasoningEffort: 'low' }))
     let resolve!: (value: ReturnType<typeof session>) => void
     mocks.setSoloSessionReasoningEffort.mockImplementationOnce(() => new Promise(done => { resolve = done }))
     const { chat, app } = mountChat()
@@ -2370,7 +2434,7 @@ describe('useSoloChat', () => {
     await flushPromises()
     ws.emit({ type: 'session', event: 'model', currentModelId: 'aux', reasoningEffort: 'low', reasoningEfforts: ['low', 'medium'], modelNotice: 'model_switch_failed', error: 'switch rolled back' })
     expect(chat.currentReasoningEffort.value).toBe('low')
-    resolve(session({ currentModelSet: true, currentModelId: 'aux', reasoningEffort: 'high' }))
+    resolve(session({ currentModelId: 'aux', reasoningEffort: 'high' }))
     expect(await pending).toBe(false)
     expect(chat.currentReasoningEffort.value).toBe('low')
     expect(chat.session.value?.reasoningEfforts).toEqual(['low', 'medium'])
@@ -2378,8 +2442,47 @@ describe('useSoloChat', () => {
     app.unmount()
   })
 
+  it('clears model controls when the next model reports no selectable tiers or efforts', async () => {
+    mocks.getSoloSession.mockResolvedValue(session({
+      currentModelId: 'full', reasoningEfforts: ['high'], defaultReasoningEffort: 'high', serviceTiers: ['fast'],
+    }))
+    const { chat, app } = mountChat()
+    try {
+      await flushPromises()
+      const ws = FakeSocket.all[0]!
+      ws.open()
+      await flushPromises()
+      ws.emit({ type: 'session', event: 'model', currentModelId: 'basic', reasoningEfforts: null, serviceTiers: null })
+      expect(chat.session.value?.reasoningEfforts).toEqual([])
+      expect(chat.session.value?.defaultReasoningEffort).toBeUndefined()
+      expect(chat.session.value?.serviceTiers).toEqual([])
+      expect(await chat.setCurrentServiceTier('fast')).toBe(false)
+      expect(mocks.setSoloSessionServiceTier).not.toHaveBeenCalled()
+    } finally {
+      app.unmount()
+    }
+  })
+
+  it('drops the previous sandbox when a status frame clears its ID before HTTP refresh', async () => {
+    mocks.getSoloSession.mockResolvedValue(session({ sandboxId: 9, sandbox: { id: 9, paused: true } }))
+    const { chat, app } = mountChat()
+    try {
+      await flushPromises()
+      const ws = FakeSocket.all[0]!
+      ws.open()
+      await flushPromises()
+      mocks.getSoloSession.mockRejectedValueOnce(new Error('offline'))
+      ws.emit({ type: 'session', event: 'status', status: 'stopped', sandboxId: 0, error: '' })
+      await flushPromises()
+      expect(chat.session.value?.sandboxId).toBe(0)
+      expect(chat.session.value?.sandbox).toBeUndefined()
+    } finally {
+      app.unmount()
+    }
+  })
+
   it('applies effort-only WebSocket updates without changing the model', async () => {
-    mocks.getSoloSession.mockResolvedValue(session({ currentModelSet: true, currentModelId: 'aux', reasoningEffort: 'low' }))
+    mocks.getSoloSession.mockResolvedValue(session({ currentModelId: 'aux', reasoningEffort: 'low' }))
     const { chat, app } = mountChat()
     await flushPromises()
     const ws = FakeSocket.all[0]!
@@ -2504,7 +2607,7 @@ describe('useSoloChat', () => {
   it('restores KeepNone session and model state from the subscribe snapshot', async () => {
     let releaseStale: (row: ReturnType<typeof session>) => void = () => {}
     mocks.getSoloSession
-      .mockResolvedValueOnce(session({ status: 'running', currentModelSet: true, currentModelId: 'old' }))
+      .mockResolvedValueOnce(session({ status: 'running', currentModelId: 'old' }))
       .mockImplementationOnce(() => new Promise((resolve) => { releaseStale = resolve }))
     const { chat, app } = mountChat()
     await flushPromises()
@@ -2519,7 +2622,6 @@ describe('useSoloChat', () => {
       error: '会话已关闭',
       sandboxId: 9,
       currentModelId: 'model-b',
-      currentModelSet: true,
       reasoningEffort: 'high',
       modelNotice: 'rolled',
     })
@@ -2528,17 +2630,15 @@ describe('useSoloChat', () => {
     expect(chat.session.value?.error).toBe('会话已关闭')
     expect(chat.session.value?.sandboxId).toBe(9)
     expect(chat.session.value?.currentModelId).toBe('model-b')
-    expect(chat.session.value?.currentModelSet).toBe(true)
     expect(chat.session.value?.reasoningEffort).toBe('high')
     expect(chat.session.value?.modelNotice).toBe('rolled')
     expect(mocks.getSoloSession).toHaveBeenCalledTimes(2)
-    releaseStale(session({ status: 'running', currentModelSet: true, currentModelId: 'old' }))
+    releaseStale(session({ status: 'running', currentModelId: 'old' }))
     await flushPromises()
     expect(chat.session.value?.status).toBe('closed')
     expect(chat.session.value?.error).toBe('会话已关闭')
     expect(chat.session.value?.sandboxId).toBe(9)
     expect(chat.session.value?.currentModelId).toBe('model-b')
-    expect(chat.session.value?.currentModelSet).toBe(true)
     expect(chat.session.value?.reasoningEffort).toBe('high')
     expect(chat.session.value?.modelNotice).toBe('rolled')
     app.unmount()
@@ -2605,7 +2705,7 @@ describe('useSoloChat', () => {
       { id: activeItem.id, role: 'user', content: activeItem.text },
       { id: 'reply:q1', turnId: activeItem.id, role: 'assistant', content: 'first complete', status: 'ok' },
     ]
-    mocks.getSoloSession.mockClear()
+    mocks.getSoloSession.mockClear().mockResolvedValue(session({ turnStates: { q2: 'absent' } }))
     mocks.listSoloMessages.mockClear().mockResolvedValue(history)
     return { chat, app, ws, history }
   }
@@ -2617,6 +2717,7 @@ describe('useSoloChat', () => {
       { id: 'q2', role: 'user', content: 'next' },
       { id: 'reply:q2', role: 'assistant', turnId: 'q2', content: 'another answer', status: 'ok' },
     ] : history
+    mocks.getSoloSession.mockResolvedValue(session({ turnStates: { q2: outcome === 'completed' ? 'succeeded' : 'absent' } }))
     mocks.listSoloMessages.mockResolvedValueOnce(history).mockResolvedValue(final)
     ws.onclose?.()
     await flushPromises()
@@ -2640,6 +2741,7 @@ describe('useSoloChat', () => {
         { id: 'q1', role: 'user', content: 'ask' },
         { id: 'reply:q1', turnId: 'q1', role: 'assistant', content: 'first complete', status: 'ok' },
       ])
+      mocks.getSoloSession.mockResolvedValue(session({ turnStates: { q2: 'absent' } }))
       ws.onclose?.()
       await flushPromises()
       const removed = state === 'withdrawn'
@@ -2681,7 +2783,7 @@ describe('useSoloChat', () => {
       const { ws } = context
       ws.emit({ type: 'session', event: 'queue_state', busy: true, activeItem: first, items: [next] })
       ws.emit(acp('first'))
-      mocks.getSoloSession.mockClear()
+      mocks.getSoloSession.mockClear().mockResolvedValue(session({ turnStates: { q2: 'absent' } }))
       mocks.listSoloMessages.mockClear().mockResolvedValue(completed)
       return context
     }
@@ -2690,10 +2792,10 @@ describe('useSoloChat', () => {
       vi.useFakeTimers()
       const { chat, app, ws } = await openChat()
       try {
-        const snapshot = { type: 'session', event: 'queue_state', busy: true, activeItem: first, items: [], echoesClientMessageId: true }
+        const snapshot = { type: 'session', event: 'queue_state', busy: true, activeItem: first, items: [] }
         ws.emit({ ...snapshot, seq: 1 })
         ws.emit({ ...acp('first'), seq: 2 })
-        mocks.sendSoloTurn.mockResolvedValueOnce({ waiting: 1, userMsgId: next.id, admission: 'queue' })
+        mocks.sendSoloTurn.mockResolvedValueOnce({ waiting: 1, userMsgId: next.id })
         await chat.send(next.text)
         // The socket missed both the enqueue and another viewer's removal.
         // Neither frame replays, and the original receipt timer has elapsed.
@@ -2733,7 +2835,7 @@ describe('useSoloChat', () => {
       try {
         const snapshot = { type: 'session', event: 'queue_state', busy: true, activeItem: first, items: [] }
         ws.emit(snapshot)
-        mocks.sendSoloTurn.mockResolvedValueOnce({ waiting: 1, userMsgId: next.id, admission: 'queue' })
+        mocks.sendSoloTurn.mockResolvedValueOnce({ waiting: 1, userMsgId: next.id })
         await chat.send(next.text)
         mocks.getSoloSession.mockReturnValueOnce(new Promise(() => {}))
         await vi.advanceTimersByTimeAsync(1100)
@@ -2755,9 +2857,9 @@ describe('useSoloChat', () => {
       }
     })
 
-    it.each([true, false])('keeps the session busy for a server waiter after turn_done (legacy: %s)', async legacy => {
+    it('keeps the session busy for a server waiter after turn_done', async () => {
       const { chat, app, ws } = await streamingWithQueue()
-      ws.emit({ type: 'session', event: 'turn_done', ...(legacy ? {} : { busy: false, waiting: 1, items: [next] }) })
+      ws.emit({ type: 'session', event: 'turn_done', busy: false, waiting: 1, items: [next] })
       await flushPromises()
       expect(chat.queued.value).toEqual([next])
       expect(chat.busy.value).toBe(true)
@@ -2782,6 +2884,7 @@ describe('useSoloChat', () => {
         { id: item.id, role: 'user', content: item.text },
         { id: 'reply:' + item.id, turnId: item.id, role: 'assistant', content: item.text + ' complete', status: 'ok' },
       ])]
+      mocks.getSoloSession.mockResolvedValue(session({ turnStates: Object.fromEntries(items.map(item => [item.id, 'succeeded'])) }))
       mocks.listSoloMessagePage.mockImplementation(async (_id: string, limit: number, cursor?: string) => {
         if (cursor) beforeOlder?.()
         const end = cursor ? history.findIndex(row => row.id === cursor) : history.length
@@ -2807,7 +2910,7 @@ describe('useSoloChat', () => {
       vi.useFakeTimers()
       const { chat, app, ws } = await openChat()
       try {
-        ws.emit({ type: 'session', event: 'queue_state', echoesClientMessageId: true, busy: false, items: [] })
+        ws.emit({ type: 'session', event: 'queue_state', busy: false, items: [] })
         mocks.sendSoloTurn.mockResolvedValueOnce({ waiting: 1, userMsgId: first.id })
         await chat.send(first.text)
         const activeItem = { ...first, clientMessageId: mocks.sendSoloTurn.mock.calls[0]![1].clientMessageId }
@@ -2831,7 +2934,7 @@ describe('useSoloChat', () => {
         const again = FakeSocket.all.at(-1)!
         const running = mode === 'next turn'
         again.open()
-        again.emit({ type: 'session', event: 'queue_state', echoesClientMessageId: true, busy: running, activeItem: running ? next : undefined, items: [] })
+        again.emit({ type: 'session', event: 'queue_state', busy: running, activeItem: running ? next : undefined, items: [] })
         if (running) {
           again.emit(acp('second answer'))
           // Neither a new history request nor a superseded one can block replay.
@@ -2861,7 +2964,7 @@ describe('useSoloChat', () => {
       vi.useFakeTimers()
       const { chat, app, ws } = await openChat()
       try {
-        ws.emit({ type: 'session', event: 'queue_state', echoesClientMessageId: true, busy: false, items: [] })
+        ws.emit({ type: 'session', event: 'queue_state', busy: false, items: [] })
         await chat.send('unconfirmed')
         const older = vi.fn()
         pagedHistory(10, older)
@@ -2869,7 +2972,7 @@ describe('useSoloChat', () => {
         await vi.advanceTimersByTimeAsync(1500)
         const again = FakeSocket.all.at(-1)!
         again.open()
-        again.emit({ type: 'session', event: 'queue_state', echoesClientMessageId: true, busy: false, items: [] })
+        again.emit({ type: 'session', event: 'queue_state', busy: false, items: [] })
         await flushPromises()
         expect(older).not.toHaveBeenCalled()
         expect(chat.queued.value).toMatchObject([{ text: 'unconfirmed', local: true }])
@@ -2906,6 +3009,7 @@ describe('useSoloChat', () => {
         { id: 'reply:q2', turnId: next.id, role: 'assistant', content: 'second complete', status: 'ok' },
       ]
       // The initial history can predate the queued turn finishing.
+      mocks.getSoloSession.mockResolvedValue(session({ turnStates: { q2: outcome === 'completed' ? 'succeeded' : 'absent' } }))
       mocks.listSoloMessages.mockResolvedValueOnce(completed).mockResolvedValue(history)
       ws.onclose?.()
       await flushPromises()
@@ -2933,7 +3037,7 @@ describe('useSoloChat', () => {
         { id: next.id, role: 'user', content: next.text },
         { id: 'reply:q2', turnId: next.id, role: 'assistant', content: 'second complete', status: 'ok' },
       ] : completed
-      mocks.getSoloSession.mockClear()
+      mocks.getSoloSession.mockClear().mockResolvedValue(session({ turnStates: { q2: outcome === 'completed' ? 'succeeded' : 'absent' } }))
       mocks.listSoloMessages.mockResolvedValueOnce(completed).mockResolvedValue(history)
       ws.onclose?.()
       await flushPromises()
@@ -2961,6 +3065,7 @@ describe('useSoloChat', () => {
         { id: next.id, role: 'user', content: next.text },
         { id: 'reply:q2', turnId: next.id, role: 'assistant', content: 'second complete', status: 'ok' },
       ])
+      mocks.getSoloSession.mockResolvedValue(session({ turnStates: { q2: 'succeeded', q3: 'absent' } }))
       ws.onclose?.()
       await flushPromises()
       accept()
@@ -3194,18 +3299,18 @@ describe('useSoloChat', () => {
     app.unmount()
   })
   it('switches the same model through another group and restores the group on runtime rollback', async () => {
-    mocks.getSoloSession.mockResolvedValue(session({ currentModelSet: true, currentModelId: 'same/model', currentConfigurationId: 'account-a', backend: 'codex' }))
+    mocks.getSoloSession.mockResolvedValue(session({ currentModelId: 'same/model', currentConfigurationId: 'account-a', backend: 'codex' }))
     const { chat, app } = mountChat()
     await flushPromises()
     const ws = FakeSocket.all[0]!
     ws.open(); await flushPromises()
-    mocks.setSoloSessionModel.mockResolvedValue(session({ currentModelSet: true, currentModelId: 'same/model', currentConfigurationId: 'account-b', backend: 'opencode' }))
+    mocks.setSoloSessionModel.mockResolvedValue(session({ currentModelId: 'same/model', currentConfigurationId: 'account-b', backend: 'opencode' }))
     const pending = chat.setCurrentModel(modelRouteValue('account-b', 'same/model'))
     expect(chat.currentConfigurationId.value).toBe('account-b')
     expect(await pending).toBe(true)
     expect(mocks.setSoloSessionModel).toHaveBeenCalledWith('s1', 'same/model', undefined, 'account-b')
     expect(chat.session.value?.backend).toBe('opencode')
-    ws.emit({ type: 'session', event: 'model', currentModelSet: true, currentModelId: 'same/model', currentConfigurationId: 'account-a', backend: 'codex', modelNotice: 'model_switch_failed' })
+    ws.emit({ type: 'session', event: 'model', currentModelId: 'same/model', currentConfigurationId: 'account-a', backend: 'codex', modelNotice: 'model_switch_failed' })
     expect(chat.currentConfigurationId.value).toBe('account-a')
     expect(chat.session.value?.backend).toBe('codex')
     app.unmount()
@@ -3214,8 +3319,8 @@ describe('useSoloChat', () => {
   it('allows a qualified model choice while initial history still blocks sending', async () => {
     let releaseHistory!: (messages: unknown[]) => void
     mocks.listSoloMessages.mockImplementationOnce(() => new Promise(resolve => { releaseHistory = resolve }))
-    mocks.getSoloSession.mockResolvedValue(session({ currentModelSet: true, currentModelId: 'same/model', currentConfigurationId: 'account-a', backend: 'codex' }))
-    mocks.setSoloSessionModel.mockResolvedValue(session({ currentModelSet: true, currentModelId: 'same/model', currentConfigurationId: 'account-b', backend: 'opencode' }))
+    mocks.getSoloSession.mockResolvedValue(session({ currentModelId: 'same/model', currentConfigurationId: 'account-a', backend: 'codex' }))
+    mocks.setSoloSessionModel.mockResolvedValue(session({ currentModelId: 'same/model', currentConfigurationId: 'account-b', backend: 'opencode' }))
     const { chat, app } = mountChat()
     await flushPromises()
     FakeSocket.all[0]!.open()
@@ -3244,7 +3349,7 @@ describe('useSoloChat', () => {
     await flushPromises()
     FakeSocket.all[0]!.open()
     await flushPromises()
-    mocks.setSoloSessionModel.mockResolvedValue(session({ currentModelSet: true, currentConfigurationId: 'new-group', currentModelId: 'new/model', backend: 'codex' }))
+    mocks.setSoloSessionModel.mockResolvedValue(session({ currentConfigurationId: 'new-group', currentModelId: 'new/model', backend: 'codex' }))
     expect(await chat.setCurrentModel(modelRouteValue('new-group', 'new/model'))).toBe(true)
     expect(chat.turns.value[0]).toMatchObject({ execution, usage, durationMs: 25000, startedAt: execution.startedAt, usageByModel: { 'old/model': usage } })
     app.unmount()
@@ -3267,7 +3372,7 @@ describe('useSoloChat', () => {
   })
 
   it('keeps another tab’s qualified selection when an older metadata request finishes during a turn', async () => {
-    const before = session({ currentModelSet: true, currentModelId: 'same/model', currentConfigurationId: 'account-a', backend: 'codex', reasoningEffort: 'low' })
+    const before = session({ currentModelId: 'same/model', currentConfigurationId: 'account-a', backend: 'codex', reasoningEffort: 'low' })
     mocks.getSoloSession.mockResolvedValue(before)
     const { chat, app } = mountChat()
     await flushPromises()
@@ -3278,7 +3383,7 @@ describe('useSoloChat', () => {
     mocks.getSoloSession.mockImplementationOnce(() => new Promise(done => { resolve = done }))
     const background = chat.refreshSession()
 
-    ws.emit({ type: 'session', event: 'model', currentModelSet: true, currentModelId: 'same/model', currentConfigurationId: 'account-b', backend: 'opencode', reasoningEffort: 'high', reasoningEfforts: ['low', 'high'], modelNotice: '', pendingChange: 'model' })
+    ws.emit({ type: 'session', event: 'model', currentModelId: 'same/model', currentConfigurationId: 'account-b', backend: 'opencode', reasoningEffort: 'high', reasoningEfforts: ['low', 'high'], modelNotice: '', pendingChange: 'model' })
     expect(chat.currentConfigurationId.value).toBe('account-b')
     expect(chat.currentReasoningEffort.value).toBe('high')
     expect(chat.busy.value).toBe(true)
@@ -3295,7 +3400,7 @@ describe('useSoloChat', () => {
   })
 
   it.each(['model', 'effort'] as const)('keeps the saved %s selection when its notification arrives during the current turn', async kind => {
-    const before = session({ currentModelSet: true, currentModelId: 'aux', currentConfigurationId: 'account-a', reasoningEffort: 'low' })
+    const before = session({ currentModelId: 'aux', currentConfigurationId: 'account-a', reasoningEffort: 'low' })
     const saved = session({ ...before, ...(kind === 'model' ? { currentModelId: 'aux2' } : { reasoningEffort: 'high' }) })
     mocks.getSoloSession.mockResolvedValue(before)
     mocks.setSoloSessionModel.mockResolvedValue(saved)
@@ -3410,6 +3515,7 @@ describe('useSoloChat', () => {
       ws.emit({ type: 'session', event: 'turn_begin', item: { id: 'active', text: 'first', images: [] } })
       const image = { mimeType: 'image/png', data: 'img', name: 'a.png' }
       const ref = { kind: 'github_issue' as const, target: 'acme/web#3', title: 'Bug' }
+      acknowledge('srv-e')
       await chat.send('edit me', [image], [ref])
       ws.emit({ type: 'session', event: 'queue_state', busy: true, userMsgId: 'active', items: [{ id: 'srv-e', text: 'edit me', images: [image], references: [ref] }] })
       const del = pending()
@@ -3455,7 +3561,9 @@ describe('useSoloChat', () => {
         const next = FakeSocket.all[1]!
         next.open()
         await flushPromises()
+        mocks.getSoloSession.mockResolvedValue(session({ turnStates: { [qb.id]: 'absent' } }))
         next.emit({ type: 'session', event: 'queue_state', busy: false, items: [] })
+        await flushPromises()
         expect(shownIds(chat)).toEqual([])
         expect(chat.session.value).toMatchObject({ busy: false, waiting: 0 })
         expect(mocks.removeSoloQueued).toHaveBeenCalledOnce()
@@ -3543,6 +3651,7 @@ describe('useSoloChat', () => {
     it('never binds a resend of withdrawn content to the old server message', async () => {
       const { chat, app, ws } = await openChat()
       ws.emit({ type: 'session', event: 'turn_begin', item: { id: 'active', text: 'first', images: [] } })
+      acknowledge('srv-old', 'srv-new')
       await chat.send('again')
       ws.emit({ type: 'session', event: 'queue_state', busy: true, userMsgId: 'active', items: [{ id: 'srv-old', text: 'again', images: [] }] })
       mocks.removeSoloQueued.mockResolvedValue({ ok: true })

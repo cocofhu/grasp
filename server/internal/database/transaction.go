@@ -18,10 +18,8 @@ type Handle struct{ db *gorm.DB }
 
 func NewHandle(db *gorm.DB) Handle { return Handle{db: db} }
 
-// Connection returns the stored handle with its original statement context.
-func (h Handle) Connection() *gorm.DB { return h.db }
-
-// For returns the original GORM handle with its existing statement context.
+// For joins the caller transaction, falling back to the supplied GORM session.
+// Use WithContext on the result to also bind the operation to a request lifetime.
 func (h Handle) For(ctx context.Context) *gorm.DB {
 	if tx, _ := ctx.Value(transactionKey{}).(*gorm.DB); tx != nil {
 		return tx

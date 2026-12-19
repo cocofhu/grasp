@@ -27,7 +27,6 @@ type SessionRecord struct {
 	InitialModelID         string                   `json:"initialModelId,omitempty"`
 	InitialConfigurationID string                   `json:"initialConfigurationId,omitempty"`
 	CurrentModelID         string                   `json:"currentModelId,omitempty"`
-	CurrentModelSet        bool                     `json:"currentModelSet,omitempty"`
 	CurrentConfigurationID string                   `json:"currentConfigurationId,omitempty"`
 	ReasoningEffort        string                   `json:"reasoningEffort"`
 	ServiceTier            string                   `json:"serviceTier"`
@@ -90,26 +89,25 @@ type SandboxView struct {
 
 // Message is one row of the saved transcript exposed to a client.
 type Message struct {
-	TurnID          string                          `json:"turnId,omitempty"`
-	Files           []artifactapi.Attachment        `json:"files,omitempty"`
-	ID              string                          `json:"id"`
-	SessionID       string                          `json:"sessionId"`
-	Role            string                          `json:"role"`
-	Content         string                          `json:"content"`
-	Images          []Image                         `json:"images,omitempty"`
-	Annotations     []Annotation                    `json:"annotations,omitempty"`
-	Events          []json.RawMessage               `json:"events,omitempty"`
-	EventsTruncated bool                            `json:"eventsTruncated,omitempty"`
-	References      []Reference                     `json:"references,omitempty"`
-	Questions       []Question                      `json:"questions,omitempty"`
-	Forms           []Form                          `json:"forms,omitempty"`
-	Status          string                          `json:"status,omitempty"`
-	Error           string                          `json:"error,omitempty"`
-	Usage           *ledgerapi.Usage                `json:"usage,omitempty"`
-	UsageByModel    map[string]ledgerapi.ModelUsage `json:"usageByModel,omitempty"`
-	Execution       *Execution                      `json:"execution,omitempty"`
-	DurationMs      int64                           `json:"durationMs,omitempty"`
-	CreatedAt       time.Time                       `json:"createdAt"`
+	TurnID       string                          `json:"turnId,omitempty"`
+	Files        []artifactapi.Attachment        `json:"files,omitempty"`
+	ID           string                          `json:"id"`
+	SessionID    string                          `json:"sessionId"`
+	Role         string                          `json:"role"`
+	Content      string                          `json:"content"`
+	Images       []Image                         `json:"images,omitempty"`
+	Annotations  []Annotation                    `json:"annotations,omitempty"`
+	Events       []json.RawMessage               `json:"events,omitempty"`
+	References   []Reference                     `json:"references,omitempty"`
+	Questions    []Question                      `json:"questions,omitempty"`
+	Forms        []Form                          `json:"forms,omitempty"`
+	Status       string                          `json:"status,omitempty"`
+	Error        string                          `json:"error,omitempty"`
+	Usage        *ledgerapi.Usage                `json:"usage,omitempty"`
+	UsageByModel map[string]ledgerapi.ModelUsage `json:"usageByModel,omitempty"`
+	Execution    *Execution                      `json:"execution,omitempty"`
+	DurationMs   int64                           `json:"durationMs,omitempty"`
+	CreatedAt    time.Time                       `json:"createdAt"`
 }
 
 // MessagePage is the saved transcript before a cursor, in chronological order.

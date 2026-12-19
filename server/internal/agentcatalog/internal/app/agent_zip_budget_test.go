@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/agentcatalog/api/profile"
 	"github.com/cocofhu/grasp/internal/clicatalog"
 )
 
@@ -26,7 +27,7 @@ func TestImportZIPReaderRejectsBudgetBeforeChangingWorkspace(t *testing.T) {
 		{name: "existing", mode: ImportZIPOverwrite},
 	} {
 		_, err := s.ImportZIPReader(bytes.NewReader(nil), maxAgentZippedBytes+1, tc.name, tc.mode)
-		if !errors.Is(err, ErrAgentZIPBudget) {
+		if !errors.Is(err, profile.ErrAgentZIPBudget) {
 			t.Fatalf("oversize import for %q: %v", tc.name, err)
 		}
 	}
@@ -67,8 +68,8 @@ func TestParseAgentZIPBudgets(t *testing.T) {
 		wantErr error
 	}{
 		{name: "exact total and count", budget: agentZIPBudget{maxEntries: 3, remaining: expanded}},
-		{name: "expanded bytes", budget: agentZIPBudget{maxEntries: 3, remaining: expanded - 1}, wantErr: ErrAgentZIPBudget},
-		{name: "entry count", budget: agentZIPBudget{maxEntries: 2, remaining: expanded}, wantErr: ErrAgentZIPBudget},
+		{name: "expanded bytes", budget: agentZIPBudget{maxEntries: 3, remaining: expanded - 1}, wantErr: profile.ErrAgentZIPBudget},
+		{name: "entry count", budget: agentZIPBudget{maxEntries: 2, remaining: expanded}, wantErr: profile.ErrAgentZIPBudget},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			before := tc.budget.remaining
@@ -98,7 +99,7 @@ func TestAgentZIPDirectoryChecksOnlySelectedContent(t *testing.T) {
 		t.Fatalf("skipped bundle content consumed the single-agent budget: %v", err)
 	}
 	meta.UncompressedSize64++
-	if err := budget.checkDirectory(entries, ""); !errors.Is(err, ErrAgentZIPBudget) {
+	if err := budget.checkDirectory(entries, ""); !errors.Is(err, profile.ErrAgentZIPBudget) {
 		t.Fatalf("oversized trailing metadata: %v", err)
 	}
 }

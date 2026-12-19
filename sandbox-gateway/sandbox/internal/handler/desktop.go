@@ -34,14 +34,9 @@ func (m *ClipboardMonitor) Set(writeText func(context.Context, string) error) gi
 			c.Status(http.StatusServiceUnavailable)
 			return
 		}
-		if c.Query("state") != "1" {
-			c.Status(http.StatusNoContent)
-			return
-		}
 		state, err := m.written(ctx)
 		if err != nil {
-			// The text was written even when the observer is unavailable.
-			c.Status(http.StatusNoContent)
+			c.Status(http.StatusServiceUnavailable)
 			return
 		}
 		c.JSON(http.StatusOK, state)

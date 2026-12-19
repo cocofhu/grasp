@@ -23,17 +23,17 @@
         description: The owned session cannot be found.
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
       '409':
         description: The requested direct preview is unavailable (direct_preview_unavailable).
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
       '500':
         description: The embed ticket could not be issued (embed_ticket_failed).
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
       '503':
         description: Share services are unavailable or the server is halting. A drain response includes status and grace_remaining_seconds.
         content:
@@ -41,13 +41,13 @@
             schema:
               anyOf:
               - allOf:
-                - {$ref: '#/components/schemas/ArtifactError'}
+                - {$ref: '#/components/schemas/Error'}
                 - type: object
                   required: [status, grace_remaining_seconds]
                   properties:
                     status: {type: string, enum: [shutting_down]}
                     grace_remaining_seconds: {type: integer}
-              - {$ref: '#/components/schemas/ArtifactError'}
+              - {$ref: '#/components/schemas/Error'}
 /embed/sessions/{sessionId}/chat:
   servers:
   - {url: /}
@@ -147,35 +147,35 @@
           application/json:
             schema: {$ref: '#/components/schemas/ShareEmbedSession'}
       '400':
-        description: Malformed JSON (invalid_request_body; legacy invalid_body).
+        description: Malformed JSON (invalid_request_body).
         headers: {Cache-Control: {$ref: '#/components/headers/ShareNoStore'}}
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
       '401':
-        description: The ticket is missing, invalid, expired or already used (embed_ticket_invalid; legacy invalid_ticket).
+        description: The ticket is missing, invalid, expired or already used (embed_ticket_invalid).
         headers: {Cache-Control: {$ref: '#/components/headers/ShareNoStore'}}
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
       '403':
-        description: Wrong request marker or Origin (csrf; legacy csrf).
+        description: Wrong request marker or Origin (csrf).
         headers: {Cache-Control: {$ref: '#/components/headers/ShareNoStore'}}
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
       '500':
         description: The embed session could not be opened (embed_session_failed).
         headers: {Cache-Control: {$ref: '#/components/headers/ShareNoStore'}}
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
       '503':
         description: The embed service is unavailable (embed_unavailable).
         headers: {Cache-Control: {$ref: '#/components/headers/ShareNoStore'}}
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
 /embed-api/origin/{sessionId}:
   servers:
   - {url: /}
@@ -203,17 +203,17 @@
           application/json:
             schema: {$ref: '#/components/schemas/ShareEmbedOrigin'}
       '404':
-        description: The ticket is missing, invalid, expired, used or not bound to the requested target (embed_ticket_invalid; legacy invalid_ticket).
+        description: The ticket is missing, invalid, expired, used or not bound to the requested target (embed_ticket_invalid).
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
         headers:
           Cache-Control: {$ref: '#/components/headers/ShareNoStore'}
       '503':
         description: The embed service is unavailable (embed_unavailable).
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
         headers:
           Cache-Control: {$ref: '#/components/headers/ShareNoStore'}
 /mcp/sessions/{sessionId}/embed-origin:
@@ -245,12 +245,12 @@
             schema: {$ref: '#/components/schemas/ShareEmbedOrigin'}
       '401': {$ref: '#/components/responses/ArtifactUnauthorized'}
       '404':
-        description: The ticket is missing, invalid, expired, used or not bound to the requested target (embed_ticket_invalid; legacy invalid_ticket).
+        description: The ticket is missing, invalid, expired, used or not bound to the requested target (embed_ticket_invalid).
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
       '503':
         description: The embed service is unavailable (embed_unavailable).
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}

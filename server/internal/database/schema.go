@@ -1,71 +1,134 @@
 package database
 
 import (
+	"crypto/sha256"
+	"embed"
 	"errors"
 	"fmt"
 	"io/fs"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"gorm.io/gorm"
-
-	"github.com/cocofhu/grasp/internal/config"
 )
 
-type schemaBaseline struct {
-	ID uint `gorm:"primaryKey;autoIncrement:false"`
+//go:embed testdata/schema/*.golden
+var contracts embed.FS
+
+// A durable pending row distinguishes interrupted MySQL DDL from a damaged
+// installation. Complete databases are never migrated or reseeded on open.
+type bootstrap struct {
+	ID          uint   `gorm:"primaryKey;autoIncrement:false"`
+	Fingerprint string `gorm:"size:64;not null"`
+	Complete    bool   `gorm:"not null"`
 }
 
-func (schemaBaseline) TableName() string { return "grasp_schema_v5" }
+func (bootstrap) TableName() string { return "grasp_bootstrap" }
+
+func expectedSchema(db *gorm.DB) (string, error) {
+	data, err := contracts.ReadFile("testdata/schema/" + db.Name() + ".golden")
+	return string(data), err
+}
+
+// Inspect every present table before continuing a partial installation.
+// A same-named table with different columns, keys or indexes is foreign.
+func inspectSchema(db *gorm.DB, expected string) (snapshot, *bootstrap, error) {
+	tables, err := readSchemaSnapshot(db)
+	if err != nil || len(tables) == 0 {
+		return tables, nil, err
+	}
+	if _, ok := tables[bootstrap{}.TableName()]; !ok {
+		return nil, nil, errors.New("an empty Grasp database is required, found objects from another installation")
+	}
+	blocks := strings.Split(strings.TrimSuffix(expected, "\n"), "\n\n")
+	for name, table := range tables {
+		if !slices.Contains(blocks, strings.TrimSuffix(table, "\n")) {
+			return nil, nil, fmt.Errorf("unexpected Grasp database structure for %q", name)
+		}
+	}
+	var rows []bootstrap
+	if err := db.Limit(2).Find(&rows).Error; err != nil {
+		return nil, nil, err
+	}
+	// A crash can leave only the metadata table, before the first insert.
+	if len(rows) == 0 && len(tables) == 1 {
+		return tables, nil, nil
+	}
+	if len(rows) != 1 || rows[0].ID != 1 || rows[0].Fingerprint != fingerprint(expected) {
+		return nil, nil, errors.New("invalid Grasp installation metadata")
+	}
+	if rows[0].Complete && len(tables) != len(blocks) {
+		return nil, nil, errors.New("incomplete Grasp database structure")
+	}
+	return tables, &rows[0], nil
+}
+
+func fingerprint(contract string) string {
+	return fmt.Sprintf("%x", sha256.Sum256([]byte(contract)))
+}
 
 func schemaReady(db *gorm.DB) (bool, error) {
-	if !db.Migrator().HasTable(&schemaBaseline{}) {
-		return false, nil
+	expected, err := expectedSchema(db)
+	if err != nil {
+		return false, err
 	}
-	var count int64
-	err := db.Model(&schemaBaseline{}).Where("id = 1").Count(&count).Error
-	return count == 1, err
+	_, state, err := inspectSchema(db, expected)
+	return state != nil && state.Complete, err
 }
 
 func (s *Schema) initializeSchema(db *gorm.DB, freshDirs []string) error {
-	ready, err := schemaReady(db)
+	expected, err := expectedSchema(db)
 	if err != nil {
 		return err
 	}
-	baseline := &schemaBaseline{ID: 1}
-	if !ready && !db.Migrator().HasTable(baseline) {
-		tables, err := db.Migrator().GetTables()
-		if err != nil {
-			return err
-		}
-		for _, table := range tables {
-			if db.Name() == string(config.DatabaseDriverSQLite) && strings.HasPrefix(table, "sqlite_") {
-				continue
+	tables, state, err := inspectSchema(db, expected)
+	if err != nil || state != nil && state.Complete {
+		return err
+	}
+	if err := requireEmptyDirectories(freshDirs); err != nil {
+		return err
+	}
+	if state == nil {
+		state = &bootstrap{ID: 1, Fingerprint: fingerprint(expected)}
+		if len(tables) == 0 {
+			if err := db.Migrator().CreateTable(state); err != nil {
+				return err
 			}
-			return fmt.Errorf("an empty Grasp database is required, found table %q from another installation or version", table)
 		}
-		if err := requireEmptyDirectories(freshDirs); err != nil {
-			return err
-		}
-		if err := db.Migrator().CreateTable(baseline); err != nil {
+		if err := db.Create(state).Error; err != nil {
 			return err
 		}
 	}
-	// MySQL may leave a partially created schema if its connection dies during
-	// DDL. The baseline table is created first and sealed only after all seeds.
-	if err := db.AutoMigrate(s.tables...); err != nil {
-		return fmt.Errorf("apply Grasp schema: %w", err)
-	}
-	if ready {
-		return nil
-	}
-	if err := ensureWorkspace(db); err != nil {
+	if err := s.createMissingTables(db, tables); err != nil {
 		return err
 	}
-	if err := s.afterWorkspace(db); err != nil {
+	installed, err := readSchemaSnapshot(db)
+	if err != nil {
 		return err
 	}
-	return db.Create(baseline).Error
+	if installed.String() != expected {
+		return errors.New("new Grasp database does not match the current schema")
+	}
+	if err := s.seedInstallation(db); err != nil {
+		return err
+	}
+	return db.Model(state).UpdateColumn("complete", true).Error
+}
+
+func (s *Schema) createMissingTables(db *gorm.DB, existing snapshot) error {
+	for _, model := range s.tables {
+		stmt := &gorm.Statement{DB: db}
+		if err := stmt.Parse(model); err != nil {
+			return err
+		}
+		if _, ok := existing[stmt.Table]; !ok {
+			if err := db.Migrator().CreateTable(model); err != nil {
+				return fmt.Errorf("create Grasp table %q: %w", stmt.Table, err)
+			}
+		}
+	}
+	return nil
 }
 
 func requireEmptyDirectories(paths []string) error {

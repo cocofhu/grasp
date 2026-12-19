@@ -136,8 +136,7 @@ export function useSoloLauncher() {
     if (!agents.value.some(a => a.name === row.agentName)) return
     agentName.value = row.agentName
     await nextTick()
-    const modelId = row.currentModelSet ? row.currentModelId : row.initialModelId
-    const configId = row.currentModelSet ? row.currentConfigurationId : row.initialConfigurationId
+    const { currentModelId: modelId, currentConfigurationId: configId } = row
     const selected = modelChoices.value.find(model => (!configId || model.configurationId === configId) &&
       (!modelId || (model.modelId ?? model.id) === modelId))
     if (!selected) return

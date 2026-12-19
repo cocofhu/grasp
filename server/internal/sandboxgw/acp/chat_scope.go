@@ -23,13 +23,6 @@ func WithChatID(ctx context.Context, id string) context.Context {
 	return context.WithValue(ctx, chatKey{}, id)
 }
 
-func chatID(ctx context.Context, fallback string) string {
-	if id, ok := ctx.Value(chatKey{}).(string); ok {
-		return id
-	}
-	return fallback
-}
-
 // WithChatID selects an existing binding before opening this connection.
 func (c *ACPClient) WithChatID(id string) *ACPClient {
 	c.chatID = id
@@ -38,12 +31,6 @@ func (c *ACPClient) WithChatID(id string) *ACPClient {
 
 // ChatID identifies a platform chat, independent of the native CLI session.
 func (c *ACPClient) ChatID() string { return c.chatID }
-
-// WithChatID scopes both the initial WebSocket and all HTTP history pages.
-func (r *EventLogReader) WithChatID(id string) *EventLogReader {
-	r.chatID = id
-	return r
-}
 
 func chatURL(path, id string) string {
 	if id == "" {

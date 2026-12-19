@@ -3,6 +3,8 @@ package credential_test
 import (
 	"testing"
 
+	modelcatalog "github.com/cocofhu/grasp/internal/modelconfig/api/catalog"
+
 	credentialapi "github.com/cocofhu/grasp/internal/credential/api"
 	"github.com/cocofhu/grasp/internal/credential/credentialtest"
 	"github.com/cocofhu/grasp/internal/databasetest"
@@ -34,7 +36,7 @@ func TestCustomIssuerNamesDoNotSelectLegacyCredentialBehavior(t *testing.T) {
 			t.Fatalf("rotation changed the provider identity: %+v", updated)
 		}
 	}
-	connections := modelconfig.NewConnections(db)
+	connections := modelcatalog.NewConnections(db)
 	rows, err := connections.List()
 	if err != nil || len(rows) != 0 {
 		t.Fatalf("custom issuer names created legacy tool connections: %d %v", len(rows), err)

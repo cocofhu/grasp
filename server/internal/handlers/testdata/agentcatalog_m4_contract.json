@@ -5,7 +5,6 @@
     "cacheControl": "",
     "body": {
       "code": "authentication_required",
-      "error": "unauthorized",
       "message": "unauthorized"
     }
   },
@@ -31,7 +30,6 @@
     "cacheControl": "",
     "body": {
       "code": "invalid_request_body",
-      "error": "invalid request body",
       "message": "invalid request body"
     }
   },
@@ -41,7 +39,6 @@
     "cacheControl": "",
     "body": {
       "code": "request_invalid",
-      "error": "Bad Request",
       "message": "Bad Request"
     }
   },
@@ -90,7 +87,6 @@
     "cacheControl": "",
     "body": {
       "code": "cross_origin_session_request",
-      "error": "cross_origin_session_request",
       "message": "cross_origin_session_request"
     }
   },
@@ -116,7 +112,6 @@
     "cacheControl": "",
     "body": {
       "code": "agent_name_taken",
-      "error": "agent already exists",
       "message": "agent already exists"
     }
   },
@@ -173,7 +168,6 @@
     "cacheControl": "",
     "body": {
       "code": "invalid_request_body",
-      "error": "invalid request body",
       "message": "invalid request body"
     }
   },
@@ -237,7 +231,6 @@
     "cacheControl": "",
     "body": {
       "code": "agent_not_found",
-      "error": "agent not found",
       "message": "agent not found",
       "params": {
         "agent": "reviewer"
@@ -250,7 +243,6 @@
     "cacheControl": "",
     "body": {
       "code": "agent_not_found",
-      "error": "agent not found",
       "message": "agent not found",
       "params": {
         "agent": "reviewer"
@@ -335,7 +327,6 @@
     "cacheControl": "",
     "body": {
       "code": "shared_agent_unavailable",
-      "error": "Shared Agent settings are unavailable",
       "message": "Shared Agent settings are unavailable"
     }
   },
@@ -345,7 +336,6 @@
     "cacheControl": "",
     "body": {
       "code": "secret_env_key",
-      "error": "configure secrets as workspace credentials; environment variables cannot hold ANTHROPIC_API_KEY",
       "message": "configure secrets as workspace credentials; environment variables cannot hold ANTHROPIC_API_KEY",
       "params": {
         "keys": [
@@ -382,7 +372,6 @@
     "cacheControl": "",
     "body": {
       "code": "agent_not_found",
-      "error": "agent not found",
       "message": "agent not found",
       "params": {
         "agent": "missing"
@@ -395,7 +384,6 @@
     "cacheControl": "",
     "body": {
       "code": "agent_name_taken",
-      "error": "agent already exists",
       "message": "agent already exists"
     }
   },
@@ -504,7 +492,6 @@
     "cacheControl": "",
     "body": {
       "code": "shared_agent_unavailable",
-      "error": "shared agent unavailable",
       "message": "shared agent unavailable"
     }
   },

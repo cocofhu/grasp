@@ -45,7 +45,7 @@ func TestLiveStartWithPasswordsAndInject(t *testing.T) {
 	_ = os.WriteFile(filepath.Join(home, "mcp.json"), []byte(`{"mcpServers":{}}`), 0644)
 	_ = os.WriteFile(filepath.Join(home, "rules", "base.md"), []byte("x"), 0644)
 
-	m := NewManager(NewGatewayClient(base, os.Getenv("GRASP_SANDBOX_GATEWAY_API_KEY")), ManagerOptions{
+	m := NewManager(NewGatewayClient(base, os.Getenv("SANDBOX_GATEWAY_API_KEY")), ManagerOptions{
 		InstallationID: testInstallationID,
 		WorkspaceDir:   "/root/workspace", InstallHelpers: true,
 		InjectStore: store, InjectAdvertise: advertise,

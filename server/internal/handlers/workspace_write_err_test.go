@@ -63,7 +63,7 @@ func TestWriteCredentialErrUsesCodedResponse(t *testing.T) {
 			if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
 				t.Fatal(err)
 			}
-			if w.Code != tc.status || body.Code != tc.code || body.Message != tc.message || body.Error != tc.message ||
+			if w.Code != tc.status || body.Code != tc.code || body.Message != tc.message ||
 				body.Alias != nil || body.Params["alias"] != tc.alias {
 				t.Fatalf("credential response: %d %s", w.Code, w.Body)
 			}

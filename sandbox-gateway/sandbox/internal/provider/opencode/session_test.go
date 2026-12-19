@@ -628,3 +628,23 @@ func pollSubagents(t *testing.T, every time.Duration) {
 	provider.SubagentPoll = every
 	t.Cleanup(func() { provider.SubagentPoll = old })
 }
+
+func TestProbeChecksNativeSessionWithoutSendingPrompt(t *testing.T) {
+	fake := installFake(t)
+	s, _ := fake.open(t, "", "", "")
+	if err := s.Probe(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if err := s.Probe(ctx); !errors.Is(err, context.Canceled) {
+		t.Fatalf("canceled probe returned %v", err)
+	}
+	missing := &session{srv: s.srv, id: "missing"}
+	if err := missing.Probe(t.Context()); !isNotFound(err) {
+		t.Fatalf("missing native session returned %v", err)
+	}
+	if len(fake.prompts(t)) != 0 {
+		t.Fatal("probe dispatched a prompt")
+	}
+}

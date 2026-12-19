@@ -336,7 +336,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             500: components["responses"]["ArtifactRequestFailed"];
@@ -421,7 +421,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             401: components["responses"]["ArtifactUnauthorized"];
@@ -432,7 +432,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
         };
@@ -754,7 +754,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description A request precondition failed */
@@ -781,11 +781,10 @@ export interface operations {
                     /**
                      * @example {
                      *       "code": "artifact_pack_unavailable",
-                     *       "message": "The artifact archive could not be prepared",
-                     *       "error": "artifact_pack_unavailable"
+                     *       "message": "The artifact archive could not be prepared"
                      *     }
                      */
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
         };
@@ -823,11 +822,10 @@ export interface operations {
                     /**
                      * @example {
                      *       "code": "embed_session_invalid",
-                     *       "message": "The embedded session has expired or is invalid. Reopen the preview",
-                     *       "error": "invalid_session"
+                     *       "message": "The embedded session has expired or is invalid. Reopen the preview"
                      *     }
                      */
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
         };

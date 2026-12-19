@@ -14,47 +14,57 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/agentcatalog"
+	"github.com/cocofhu/grasp/internal/agentcatalog/agentcatalogtest"
+	"github.com/cocofhu/grasp/internal/clicatalog"
+	modelcatalog "github.com/cocofhu/grasp/internal/modelconfig/api/catalog"
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/agentcatalog"
-	"github.com/cocofhu/grasp/internal/agentcatalog/agentcatalogtest"
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
 	"github.com/cocofhu/grasp/internal/artifact"
 	"github.com/cocofhu/grasp/internal/audit"
 	"github.com/cocofhu/grasp/internal/authtest"
 	"github.com/cocofhu/grasp/internal/config"
+
 	credential "github.com/cocofhu/grasp/internal/credential"
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/handlers"
 	"github.com/cocofhu/grasp/internal/identity"
+
 	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
 	"github.com/cocofhu/grasp/internal/lifecycle"
 	"github.com/cocofhu/grasp/internal/lifecycle/lifecycletest"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/mcp/mcptest"
 	"github.com/cocofhu/grasp/internal/modelconfig"
-	"github.com/cocofhu/grasp/internal/modelrouting"
+	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/onboarding"
 	"github.com/cocofhu/grasp/internal/plugintest"
+
 	preview "github.com/cocofhu/grasp/internal/preview"
+
 	previewtest "github.com/cocofhu/grasp/internal/preview/previewtest"
 	"github.com/cocofhu/grasp/internal/previewexpose"
 	"github.com/cocofhu/grasp/internal/projects"
 	"github.com/cocofhu/grasp/internal/reporting"
 	"github.com/cocofhu/grasp/internal/repositories"
 	"github.com/cocofhu/grasp/internal/router"
+
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
 	"github.com/cocofhu/grasp/internal/sandboxops/resident"
 	"github.com/cocofhu/grasp/internal/share"
 	"github.com/cocofhu/grasp/internal/shutdown"
-	"github.com/cocofhu/grasp/internal/solo"
+
+	solo "github.com/cocofhu/grasp/internal/solo/api/storage"
+
 	solosession "github.com/cocofhu/grasp/internal/soloflow/session"
 	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
 	"github.com/cocofhu/grasp/internal/workspace"
+
 	workspaceapi "github.com/cocofhu/grasp/internal/workspace/api"
 )
 
@@ -105,7 +115,7 @@ func newHarness(t *testing.T) *harness {
 	artifactStore := mcp.NewArtifactStore(artifactModule.API())
 	host := mcp.NewHost(artifactStore)
 	exposePolicy, _, err := previewexpose.NewPolicy(previewexpose.PolicyOptions{
-		Connections: []previewexpose.ConnSpec{{Transport: "direct"}},
+		Connections: []previewexpose.ConnSpec{{ConnID: "local", Transport: "direct"}},
 	})
 	if err != nil {
 		t.Fatalf("preview expose policy: %v", err)
@@ -117,11 +127,11 @@ func newHarness(t *testing.T) *harness {
 	mgr := sandbox.NewManager(fg.Client(), sandbox.ManagerOptions{InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace"})
 	sbx := resident.New(db, mgr, skills, host, resident.Options{
 		Max: 2, IdleTTL: time.Minute,
-		ModelBinding: func(backend string, binding *modelrouting.Binding) (modelrouting.Resolved, error) {
+		ModelBinding: func(backend string, binding *modelrouting.AgentBinding) (modelrouting.Resolved, error) {
 			if err := modelrouting.ValidateConfigurationReference(binding); err != nil {
 				return modelrouting.Resolved{}, err
 			}
-			return modelrouting.Resolved{Backend: modelrouting.Backend(backend), Binding: modelrouting.Binding{Kind: "platform", CredentialID: "handler-model-key", ModelID: "auto"}, CredentialID: "handler-model-key", Secret: "test-key"}, nil
+			return modelrouting.Resolved{Backend: clicatalog.Backend(backend), Binding: modelrouting.Binding{Kind: "platform", CredentialID: "handler-model-key", ModelID: "auto"}, CredentialID: "handler-model-key", Secret: "test-key"}, nil
 		},
 	}, ledgertest.Writer(db))
 	issues := previewtest.NewIssues(db, nil)
@@ -138,7 +148,7 @@ func newHarness(t *testing.T) *harness {
 	onboardingCredentials := lifecycletest.NewCredentialService(db, modelconfig.DeleteConnectionsForCredential)
 	repoLifecycle := lifecycle.NewRepositoryLifecycle(db, repositories.NewRows(db), projects.NewRepositoryReferences(db))
 	onboardingRepositories := repositories.New(db, onboardingCredentials.ResolveGitValue, repoLifecycle)
-	onboardingModels := onboarding.NewModelSelection(modelconfig.NewConfigurations(db), modelconfig.NewConnections(db).Resolve)
+	onboardingModels := onboarding.NewModelSelection(modelcatalog.NewConfigurations(db), modelcatalog.NewConnections(db).ResolveConfiguration)
 	projectSvc := projects.New(db, onboardingRepositories, sbx.AcquireProject, sbx.GitCredentialResolver())
 	sbx.SetProjectValidator(projectSvc.Validate)
 	soloSvc := solosession.NewSoloService(db, sbx, skills, onboardingRepositories)
@@ -432,9 +442,9 @@ func TestSandboxEndpoints(t *testing.T) {
 		t.Fatalf("destroy bad id: %d", w.Code)
 	}
 	// Seed a stopped sandbox and exercise stop/log endpoints.
-	h.db.Create(&models.Sandbox{ProjectID: new("test-project"), ProjectOwner: "admin", Name: "grasp-sb-h1", Status: "stopped"})
+	h.db.Create(&models.Sandbox{ProjectID: new("test-project"), ProjectOwner: "admin", Name: sandboxtest.LocalID("grasp-sb-h1"), Status: "stopped"})
 	var row models.Sandbox
-	h.db.Where("name = ?", "grasp-sb-h1").First(&row)
+	h.db.Where("name = ?", sandboxtest.LocalID("grasp-sb-h1")).First(&row)
 	if w := h.do("GET", "/api/sandboxes/999/log", nil); w.Code != 404 {
 		t.Fatalf("log missing: %d", w.Code)
 	}
@@ -464,9 +474,9 @@ func TestSandboxProxyEndpoints(t *testing.T) {
 		t.Fatalf("removed /sandbox-acp mount: %d", w.Code)
 	}
 	// No code-server / no acp -> 404.
-	h.db.Create(&models.Sandbox{ProjectID: new("test-project"), ProjectOwner: "admin", Name: "grasp-sb-p1", Status: "running"})
+	h.db.Create(&models.Sandbox{ProjectID: new("test-project"), ProjectOwner: "admin", Name: sandboxtest.LocalID("grasp-sb-p1"), Status: "running"})
 	var row models.Sandbox
-	h.db.Where("name = ?", "grasp-sb-p1").First(&row)
+	h.db.Where("name = ?", sandboxtest.LocalID("grasp-sb-p1")).First(&row)
 	if w := h.do("GET", "/sandbox/"+uintToStr(row.ID)+"/", nil); w.Code != 404 {
 		t.Fatalf("proxy no cs: %d", w.Code)
 	}
@@ -487,7 +497,7 @@ func TestSandboxProxySuccess(t *testing.T) {
 	_, portStr, _ := strings.Cut(upHost, ":")
 	port, _ := strconv.Atoi(portStr)
 
-	const sbName = "grasp-sb-px"
+	sbName := sandboxtest.LocalID("grasp-sb-px")
 	h.fg.Seed(sbName)
 	h.fg.SetEndpoints(sbName, map[string]string{
 		"ide":     upHost,
@@ -546,7 +556,7 @@ func TestSandboxProxyAutoLogin(t *testing.T) {
 	_, portStr, _ := strings.Cut(upHost, ":")
 	port, _ := strconv.Atoi(portStr)
 
-	const sbName = "grasp-sb-autologin"
+	sbName := sandboxtest.LocalID("grasp-sb-autologin")
 	h.fg.Seed(sbName)
 	h.fg.SetEndpoints(sbName, map[string]string{
 		"ide":     upHost,
@@ -602,7 +612,7 @@ func TestSandboxProxyDialsGatewayHostPort(t *testing.T) {
 	// upstream via /etc/hosts is unavailable in CI). Instead assert the
 	// service-layer resolver returns the full host:port from endpoints — that
 	// is the dial target SandboxProxy/SandboxACPProxy use.
-	const sbName = "grasp-sb-nonloop"
+	sbName := sandboxtest.LocalID("grasp-sb-nonloop")
 	wantIDE := "10.42.9.9:" + portStr
 	wantACP := "10.42.9.10:" + portStr
 	h.fg.Seed(sbName)
@@ -657,7 +667,7 @@ func closedLocalAddr(t *testing.T) string {
 
 func TestSandboxProxyErrorHandler(t *testing.T) {
 	h := newHarness(t)
-	const sbName = "grasp-sb-unreach"
+	sbName := sandboxtest.LocalID("grasp-sb-unreach")
 	// Closed local ports → instant dial failure into ReverseProxy ErrorHandler.
 	dialIDE := closedLocalAddr(t)
 	dialACP := closedLocalAddr(t)
@@ -756,8 +766,8 @@ func uintToStr(u uint) string {
 func TestAgentErrorBranches(t *testing.T) {
 	h := newHarness(t)
 	// Seed two agents to rename around.
-	_ = h.h.Agents.Save(agentapi.Agent{AcpBackend: modelrouting.BackendCursor, Name: "keep"})
-	_ = h.h.Agents.Save(agentapi.Agent{AcpBackend: modelrouting.BackendCursor, Name: "taken"})
+	_ = h.h.Agents.Save(agentapi.Agent{AcpBackend: clicatalog.BackendCursor, Name: "keep"})
+	_ = h.h.Agents.Save(agentapi.Agent{AcpBackend: clicatalog.BackendCursor, Name: "taken"})
 
 	// SaveAgent with a malformed body -> 400.
 	if w := h.do("PUT", "/api/agents/keep", "not-json"); w.Code != 400 {

@@ -5,7 +5,6 @@
     "cacheControl": "",
     "body": {
       "code": "authentication_required",
-      "error": "unauthorized",
       "message": "unauthorized"
     }
   },
@@ -15,7 +14,6 @@
     "cacheControl": "",
     "body": {
       "code": "upstream_unavailable",
-      "error": "Bad Gateway",
       "message": "Bad Gateway"
     }
   },
@@ -24,7 +22,7 @@
     "contentType": "application/json; charset=utf-8",
     "cacheControl": "",
     "body": {
-      "id": "gw-sb-001"
+      "id": "gw_local_Z3ctc2ItMDAx"
     }
   },
   "create_non_loopback": {
@@ -33,7 +31,6 @@
     "cacheControl": "",
     "body": {
       "code": "authentication_required",
-      "error": "unauthorized",
       "message": "unauthorized"
     }
   },
@@ -43,7 +40,6 @@
     "cacheControl": "",
     "body": {
       "code": "sandbox_service_unavailable",
-      "error": "sandbox service unavailable",
       "message": "sandbox service unavailable"
     }
   },
@@ -53,7 +49,6 @@
     "cacheControl": "",
     "body": {
       "code": "upstream_unavailable",
-      "error": "Bad Gateway",
       "message": "Bad Gateway"
     }
   },
@@ -63,7 +58,6 @@
     "cacheControl": "",
     "body": {
       "code": "sandbox_service_unavailable",
-      "error": "sandbox service unavailable",
       "message": "sandbox service unavailable"
     }
   },
@@ -73,7 +67,6 @@
     "cacheControl": "",
     "body": {
       "code": "authentication_required",
-      "error": "unauthorized",
       "message": "unauthorized"
     }
   }

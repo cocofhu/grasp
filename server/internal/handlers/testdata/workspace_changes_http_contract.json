@@ -1,12 +1,10 @@
 {
   "change_not_found": {
     "code": "workspace_change_not_found",
-    "error": "workspace change not found",
     "message": "workspace change not found"
   },
   "changes_unavailable": {
     "code": "workspace_changes_unavailable",
-    "error": "workspace changes unavailable",
     "message": "workspace changes unavailable"
   },
   "empty_file": {},
@@ -16,17 +14,14 @@
   },
   "refresh_blocked": {
     "code": "workspace_unavailable",
-    "error": "workspace is unavailable",
     "message": "workspace is unavailable"
   },
   "session_not_found": {
     "code": "session_not_found",
-    "error": "solo session not found",
     "message": "solo session not found"
   },
   "session_required": {
     "code": "authentication_required",
-    "error": "unauthorized",
     "message": "unauthorized"
   },
   "solo_file": {

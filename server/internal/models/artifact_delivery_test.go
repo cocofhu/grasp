@@ -4,7 +4,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/artifact"
+	artifactqueries "github.com/cocofhu/grasp/internal/artifact/api/queries"
 	"github.com/cocofhu/grasp/internal/filestore"
 	"github.com/cocofhu/grasp/internal/models"
 	"gorm.io/driver/sqlite"
@@ -34,7 +34,7 @@ func TestDeliveredFilesRehydrateOnlyTheOriginalChatAndTurn(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	history := artifact.SoloReads(db)
+	history := artifactqueries.SoloReads(db)
 	for i, turn := range []string{"first", "second"} {
 		files, err := history.SoloDeliveries(t.Context(), "session", turn)
 		if err != nil || len(files) != 1 || files[0].ArtifactID != file.ArtifactID || files[0].Revision != i+1 {

@@ -191,7 +191,7 @@ func (m *CodexLoginManager) Tick(ctx context.Context) {
 			return
 		}
 		login, auth, err := m.load(id)
-		if err != nil || auth == nil || !m.needsRefresh(auth) || m.waiting(id, login.Revision) {
+		if err != nil || !m.needsRefresh(auth) || m.waiting(id, login.Revision) {
 			continue
 		}
 		if _, _, err := m.renew(ctx, id, false, ""); err != nil {
@@ -207,10 +207,6 @@ func (m *CodexLoginManager) EnsureFresh(ctx context.Context, credentialID string
 	login, auth, err := m.load(credentialID)
 	if err != nil {
 		return "", "", err
-	}
-	if auth == nil {
-		out := runtime.CodexSandboxCopy(login.Body)
-		return out, runtime.CodexCopyVersion(out), nil
 	}
 	if !m.needsRefresh(auth) || (m.waiting(credentialID, login.Revision) && m.accessValid(auth)) {
 		return sandboxCopy(auth)
@@ -233,9 +229,6 @@ func (m *CodexLoginManager) ForceRefresh(ctx context.Context, credentialID, stal
 	if err != nil {
 		return "", "", err
 	}
-	if auth == nil {
-		return "", "", runtime.ErrCodexLoginRejected
-	}
 	if staleAccess != "" && auth.AccessToken() != staleAccess {
 		return sandboxCopy(auth)
 	}
@@ -249,14 +242,13 @@ func (m *CodexLoginManager) ForceRefresh(ctx context.Context, credentialID, stal
 // Codex login.
 func (m *CodexLoginManager) Status(credentialID string) *credentialapi.CodexLoginInfo {
 	login, auth, err := m.load(credentialID)
+	if errors.Is(err, runtime.ErrCodexLoginRejected) && !errors.Is(err, credentialapi.ErrCredentialNotFound) {
+		return &credentialapi.CodexLoginInfo{Status: credentialapi.CodexLoginNeedsRelogin}
+	}
 	if err != nil {
 		return nil
 	}
 	info := &credentialapi.CodexLoginInfo{Status: m.state(credentialID, login.Revision)}
-	if auth == nil {
-		info.Status = credentialapi.CodexLoginNeedsRelogin
-		return info
-	}
 	info.Email = auth.Email()
 	if t, ok := auth.LastRefresh(); ok {
 		info.LastRefresh = &t
@@ -286,17 +278,14 @@ func (m *CodexLoginManager) CodexLoginSaved(credentialID string) {
 		// A renewal that saved before the user's login broadcasts its copy;
 		// pushing the user's login after it keeps the sandboxes on the stored one.
 		m.awaitFlight(credentialID)
-		login, auth, err := m.load(credentialID)
+		_, auth, err := m.load(credentialID)
 		if err != nil {
 			return
 		}
-		out := runtime.CodexSandboxCopy(login.Body)
-		if auth != nil {
-			if out, _, err = sandboxCopy(auth); err != nil {
-				return
-			}
+		out, version, err := sandboxCopy(auth)
+		if err == nil {
+			m.hub.Broadcast(credentialID, out, version)
 		}
-		m.hub.Broadcast(credentialID, out, runtime.CodexCopyVersion(out))
 	}()
 }
 
@@ -309,8 +298,7 @@ func (m *CodexLoginManager) CodexLoginGone(credentialID string) {
 	m.hub.Forget(credentialID)
 }
 
-// load reads the stored login. auth is nil when the body is not an auth.json
-// (a legacy value); such a login is served as-is and never renewed.
+// load returns a parsed login or an error. Unparseable data must never reach a sandbox.
 func (m *CodexLoginManager) load(credentialID string) (credentialapi.StoredCodexLogin, *codexoauth.AuthFile, error) {
 	login, err := m.creds.ReadCodexLogin(credentialID)
 	if errors.Is(err, credentialapi.ErrCredentialNotFound) {
@@ -326,7 +314,7 @@ func (m *CodexLoginManager) load(credentialID string) (credentialapi.StoredCodex
 	m.mu.Unlock()
 	auth, perr := codexoauth.ParseAuthFile(login.Body)
 	if perr != nil {
-		return login, nil, nil
+		return login, nil, runtime.ErrCodexLoginRejected
 	}
 	return login, auth, nil
 }
@@ -461,9 +449,6 @@ func (m *CodexLoginManager) renewOnce(ctx context.Context, credentialID string, 
 	if err != nil {
 		return "", "", err
 	}
-	if auth == nil {
-		return "", "", runtime.ErrCodexLoginRejected
-	}
 	if force && stale != "" && auth.AccessToken() != stale || !force && !m.needsRefresh(auth) {
 		return sandboxCopy(auth)
 	}
@@ -492,9 +477,6 @@ func (m *CodexLoginManager) renewOnce(ctx context.Context, credentialID string, 
 		_, current, lerr := m.load(credentialID)
 		if lerr != nil {
 			return "", "", lerr
-		}
-		if current == nil {
-			return "", "", runtime.ErrCodexLoginRejected
 		}
 		return sandboxCopy(current)
 	case err != nil:

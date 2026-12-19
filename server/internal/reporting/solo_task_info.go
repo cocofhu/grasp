@@ -4,7 +4,9 @@ import (
 	"context"
 
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/tokenledger"
+	pricingconfig "github.com/cocofhu/grasp/internal/workspace/api/pricing"
+
+	ledgerqueries "github.com/cocofhu/grasp/internal/tokenledger/api/queries"
 	"gorm.io/gorm"
 )
 
@@ -30,13 +32,13 @@ func ReadSoloTask(ctx context.Context, db *gorm.DB, sessionID, userID string) (S
 }
 
 func soloTaskUsage(db *gorm.DB, id string) (SoloTaskUsage, error) {
-	ledgerUsage, err := tokenledger.SessionReaderFor(db).SessionUsage(db.Statement.Context, id)
+	ledgerUsage, err := ledgerqueries.SessionReaderFor(db).SessionUsage(db.Statement.Context, id)
 	if err != nil {
 		return SoloTaskUsage{}, err
 	}
 
 	pricing := LoadTokenPricing(db)
-	alias := unknownModelAlias(db)
+	alias := pricingconfig.UnknownModelAlias(db)
 	usage := SoloTaskUsage{Currency: pricing.Currency, Incomplete: ledgerUsage.Incomplete > 0}
 	var cost float64
 	for _, model := range ledgerUsage.Buckets {

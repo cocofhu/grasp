@@ -770,6 +770,8 @@
       "copied": "Copied",
       "cleanupTitle": "Release idle sandboxes",
       "cleanupWarning": "Save idle environments before releasing their resources. They restore when needed. Sandboxes with active work are skipped; a failed save keeps the environment.",
+      "cleanupResult": "Stopped {stopped} sandboxes, skipped {skipped}, failed {failed}.",
+      "cleanupFailed": "Could not clean up idle sandboxes. Try again.",
       "cleanupConfirm": "Release the currently idle sandboxes?",
       "meta": {
         "source": "Project",
@@ -1552,8 +1554,7 @@
           "pasteNow": "Paste into focused window",
           "terminalPaste": "Terminal paste (Ctrl+Shift+V)",
           "tooLarge": "You can paste up to 128 KiB of text at a time. Try a smaller selection.",
-          "failed": "Could not write to the sandbox clipboard. Try again.",
-          "runtimeOutdated": "Update the sandbox runtime to use the clipboard."
+          "failed": "Could not write to the sandbox clipboard. Try again."
         },
         "usePick": "Add to chat ⤴",
         "clearPick": "Clear",

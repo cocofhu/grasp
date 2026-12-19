@@ -209,7 +209,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description The requested direct preview is unavailable (direct_preview_unavailable). */
@@ -218,7 +218,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description The embed ticket could not be issued (embed_ticket_failed). */
@@ -227,7 +227,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description Share services are unavailable or the server is halting. A drain response includes status and grace_remaining_seconds. */
@@ -236,11 +236,11 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": (components["schemas"]["ArtifactError"] & {
+                    "application/json": (components["schemas"]["Error"] & {
                         /** @enum {string} */
                         status: "shutting_down";
                         grace_remaining_seconds: number;
-                    }) | components["schemas"]["ArtifactError"];
+                    }) | components["schemas"]["Error"];
                 };
             };
         };
@@ -335,34 +335,34 @@ export interface operations {
                     "application/json": components["schemas"]["ShareEmbedSession"];
                 };
             };
-            /** @description Malformed JSON (invalid_request_body; legacy invalid_body). */
+            /** @description Malformed JSON (invalid_request_body). */
             400: {
                 headers: {
                     "Cache-Control": components["headers"]["ShareNoStore"];
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The ticket is missing, invalid, expired or already used (embed_ticket_invalid; legacy invalid_ticket). */
+            /** @description The ticket is missing, invalid, expired or already used (embed_ticket_invalid). */
             401: {
                 headers: {
                     "Cache-Control": components["headers"]["ShareNoStore"];
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Wrong request marker or Origin (csrf; legacy csrf). */
+            /** @description Wrong request marker or Origin (csrf). */
             403: {
                 headers: {
                     "Cache-Control": components["headers"]["ShareNoStore"];
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description The embed session could not be opened (embed_session_failed). */
@@ -372,7 +372,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description The embed service is unavailable (embed_unavailable). */
@@ -382,7 +382,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
         };
@@ -412,14 +412,14 @@ export interface operations {
                     "application/json": components["schemas"]["ShareEmbedOrigin"];
                 };
             };
-            /** @description The ticket is missing, invalid, expired, used or not bound to the requested target (embed_ticket_invalid; legacy invalid_ticket). */
+            /** @description The ticket is missing, invalid, expired, used or not bound to the requested target (embed_ticket_invalid). */
             404: {
                 headers: {
                     "Cache-Control": components["headers"]["ShareNoStore"];
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description The embed service is unavailable (embed_unavailable). */
@@ -429,7 +429,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
         };
@@ -459,13 +459,13 @@ export interface operations {
                 };
             };
             401: components["responses"]["ArtifactUnauthorized"];
-            /** @description The ticket is missing, invalid, expired, used or not bound to the requested target (embed_ticket_invalid; legacy invalid_ticket). */
+            /** @description The ticket is missing, invalid, expired, used or not bound to the requested target (embed_ticket_invalid). */
             404: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description The embed service is unavailable (embed_unavailable). */
@@ -474,7 +474,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
         };

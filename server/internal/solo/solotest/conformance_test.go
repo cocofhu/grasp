@@ -7,19 +7,19 @@ import (
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/solo"
 	"github.com/cocofhu/grasp/internal/solo/api"
+	solo "github.com/cocofhu/grasp/internal/solo/api/storage"
 )
 
-type sqliteRecords struct{ *solo.Records }
+type sqliteRecords struct{ solo.Records }
 
 var _ Records = sqliteRecords{}
 
 func (db sqliteRecords) CreateSession(record *api.SessionRecord) error {
-	row := models.SoloSession{
+	row := api.Session{
 		ID: record.ID, UserID: record.UserID, Title: record.Title, AgentName: record.AgentName,
 		AgentLanguage: record.AgentLanguage, InitialModelID: record.InitialModelID, InitialConfigurationID: record.InitialConfigurationID,
-		CurrentModelID: record.CurrentModelID, CurrentModelSet: record.CurrentModelSet, CurrentConfigurationID: record.CurrentConfigurationID,
+		CurrentModelID: record.CurrentModelID, CurrentConfigurationID: record.CurrentConfigurationID,
 		CurrentReasoningEffort: record.ReasoningEffort, CurrentServiceTier: record.ServiceTier, ModelNotice: record.ModelNotice,
 		Repos: record.Repos, SandboxID: record.SandboxID, Status: models.SoloStatus(record.Status), Error: record.Error,
 		KeepAlive: record.KeepAlive, Restarts: record.Restarts, LastActiveAt: record.LastActiveAt, ClosedAt: record.ClosedAt,

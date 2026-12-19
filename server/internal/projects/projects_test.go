@@ -261,7 +261,12 @@ func read(t *testing.T, name string) string {
 
 func newFixture(t *testing.T, initial ...string) *fixture {
 	t.Helper()
-	f := &fixture{t: t, db: projectDB(t), workspace: t.TempDir(), config: filepath.Join(t.TempDir(), "gitconfig"), repositories: repositories{}}
+	return newFixtureWithDB(t, projectDB(t), initial...)
+}
+
+func newFixtureWithDB(t *testing.T, db *gorm.DB, initial ...string) *fixture {
+	t.Helper()
+	f := &fixture{t: t, db: db, workspace: t.TempDir(), config: filepath.Join(t.TempDir(), "gitconfig"), repositories: repositories{}}
 	f.sb = &sandboxgw.Sandbox{WorkspaceDir: f.workspace}
 	write(t, f.config, "[user]\n\tname = test\n\temail = test@example.invalid\n")
 	// Use actual git and the embedded transport script, with all network and

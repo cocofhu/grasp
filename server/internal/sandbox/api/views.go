@@ -48,8 +48,9 @@ type StopResult struct {
 	Status string `json:"status"`
 }
 
-// CleanupResult reports stops and skips from a bulk cleanup request.
+// CleanupResult distinguishes protected residents from failed stop attempts.
 type CleanupResult struct {
-	Destroyed int `json:"destroyed"`
-	Skipped   int `json:"skipped"`
+	Stopped int `json:"stopped"`
+	Skipped int `json:"skipped"`
+	Failed  int `json:"failed"`
 }

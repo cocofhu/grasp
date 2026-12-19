@@ -23,7 +23,7 @@ func TestRunTurnSlowConsumerPreservesBurstAndTerminal(t *testing.T) {
 	h, p := wsServer(t, func(conn *websocket.Conn, op string, msg map[string]any) {
 		switch op {
 		case "connect":
-			_ = conn.WriteJSON(map[string]any{"op": "connected", "sessionId": "slow"})
+			_ = conn.WriteJSON(connectedFrame(msg, "slow"))
 		case "chat":
 			id := fmt.Sprint(msg["opId"])
 			if chatCalls.Add(1) > 1 {
@@ -53,7 +53,7 @@ func TestRunTurnSlowConsumerPreservesBurstAndTerminal(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 	var once sync.Once
-	res, err := c.ChatStreamResult(ctx, "once only", nil, func(*ChatResult) {
+	res, err := c.ChatStream(ctx, "once only", nil, func(json.RawMessage) {
 		// Pause only the first update. A passive mirror barrier is reached by
 		// the old dropping reader; a lossless reader remains behind the full
 		// buffer until this callback returns.
@@ -88,7 +88,7 @@ func TestRunTurnDrainsTerminalBeforeSocketClose(t *testing.T) {
 	h, p := wsServer(t, func(conn *websocket.Conn, op string, msg map[string]any) {
 		switch op {
 		case "connect":
-			_ = conn.WriteJSON(map[string]any{"op": "connected", "sessionId": "closing"})
+			_ = conn.WriteJSON(connectedFrame(msg, "closing"))
 		case "chat":
 			id := fmt.Sprint(msg["opId"])
 			_ = conn.WriteJSON(tagged(chunkFrame("complete"), id))
@@ -98,7 +98,7 @@ func TestRunTurnDrainsTerminalBeforeSocketClose(t *testing.T) {
 	})
 	c := connectAndClient(t, h, p)
 	var once sync.Once
-	res, err := c.ChatStreamResult(context.Background(), "hi", nil, func(*ChatResult) {
+	res, err := c.ChatStream(context.Background(), "hi", nil, func(json.RawMessage) {
 		once.Do(func() {
 			select {
 			case <-c.done:
@@ -116,7 +116,7 @@ func TestRunTurnDisconnectKeepsIncompleteReplyExplicit(t *testing.T) {
 	h, p := wsServer(t, func(conn *websocket.Conn, op string, msg map[string]any) {
 		switch op {
 		case "connect":
-			_ = conn.WriteJSON(map[string]any{"op": "connected", "sessionId": "partial"})
+			_ = conn.WriteJSON(connectedFrame(msg, "partial"))
 		case "chat":
 			_ = conn.WriteJSON(tagged(chunkFrame("partial"), fmt.Sprint(msg["opId"])))
 			_ = conn.Close()
@@ -135,7 +135,7 @@ func TestACPBackpressureStopsOnCloseRedialAndReaderRelease(t *testing.T) {
 			h, p := wsServer(t, func(conn *websocket.Conn, op string, msg map[string]any) {
 				switch op {
 				case "connect":
-					_ = conn.WriteJSON(map[string]any{"op": "connected", "sessionId": "lease"})
+					_ = conn.WriteJSON(connectedFrame(msg, "lease"))
 				case "flood":
 					for range 10 {
 						_ = conn.WriteJSON(queueStateFrame(true, "other-op", 1))

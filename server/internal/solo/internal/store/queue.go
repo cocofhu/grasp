@@ -11,11 +11,22 @@ import (
 	"github.com/cocofhu/grasp/internal/prompts"
 )
 
-// StopDiscardedInputs closes pre-recorded inputs withdrawn before dispatch.
-// Ordinary waiters have no user row yet.
+// StopDiscardedInputs settles pre-recorded handoffs and turns abandoned when
+// a session ended. The caller holds the FIFO lock in this transaction.
 func (s *Records) StopDiscardedInputs(ctx context.Context, sessionID string, ids []string) error {
-	return s.db.For(ctx).WithContext(ctx).Model(&models.SoloMessage{}).
+	db := s.db.For(ctx).WithContext(ctx)
+	completed := db.Model(&models.SoloMessage{}).Select("turn_id").
+		Where("session_id = ? AND role = ? AND turn_id IN ? AND status <> ?", sessionID, models.SoloMessageRoleAssistant, ids, models.SoloMessageStatusUnset)
+	var unfinished []string
+	err := db.Model(&models.SoloMessage{}).
 		Where("session_id = ? AND role = ? AND id IN ?", sessionID, models.SoloMessageRoleUser, ids).
+		Where("status IS NULL OR status = ?", models.SoloMessageStatusUnset).
+		Where("id NOT IN (?)", completed).Pluck("id", &unfinished).Error
+	if err != nil || len(unfinished) == 0 {
+		return err
+	}
+	return db.Model(&models.SoloMessage{}).Where("session_id = ?", sessionID).
+		Where("(role = ? AND id IN ?) OR (role = ? AND turn_id IN ?)", models.SoloMessageRoleUser, unfinished, models.SoloMessageRoleAssistant, unfinished).
 		Where("status IS NULL OR status = ?", models.SoloMessageStatusUnset).
 		Update("status", models.SoloMessageStatusStopped).Error
 }
@@ -52,15 +63,13 @@ func unfinishedTurnStart(db *gorm.DB, sessionID, turnID string) (time.Time, erro
 
 // StopPreparingInput persists cancellation before dispatch. A replaced
 // worker must not overwrite a reply already settled by its successor.
-func (s *Records) StopPreparingInput(sessionID, turnID string, claim ...string) error {
+func (s *Records) StopPreparingInput(sessionID, turnID string, claim string) error {
 	return s.connection().Transaction(func(tx *gorm.DB) error {
 		if err := lockTurnSession(tx, sessionID); err != nil {
 			return err
 		}
-		if ok, err := s.ownsTurn(tx, sessionID, turnID, claim); err != nil {
+		if err := s.checkTurn(tx, sessionID, turnID, claim); err != nil {
 			return err
-		} else if !ok {
-			return errors.New("turn ownership changed")
 		}
 		started, err := unfinishedTurnStart(tx, sessionID, turnID)
 		if err != nil || started.IsZero() {
@@ -80,13 +89,8 @@ func (s *Records) StopPreparingInput(sessionID, turnID string, claim ...string) 
 	})
 }
 
-// SettleInterruptedTurn closes a turn the restart cut off. It reports false
-// when the turn never reached the transcript, so it can simply run again.
-func (s *Records) SettleInterruptedTurn(sessionID, turnID string) (bool, error) {
-	return s.SettleOwnedTurn(sessionID, turnID, "")
-}
-
 // SettleOwnedTurn checks the observer's claim before recording a lost operation.
+// It reports false when the turn never reached the transcript.
 func (s *Records) SettleOwnedTurn(sessionID, turnID, claim string) (bool, error) {
 	var user models.SoloMessage
 	db := s.connection()
@@ -104,7 +108,7 @@ func (s *Records) SettleOwnedTurn(sessionID, turnID, claim string) (bool, error)
 		if err := lockTurnSession(tx, sessionID); err != nil {
 			return err
 		}
-		if ok, err := s.ownsTurn(tx, sessionID, turnID, []string{claim}); err != nil || !ok {
+		if err := s.checkTurn(tx, sessionID, turnID, claim); err != nil {
 			return err
 		}
 		return stopInterruptedTurn(tx, user, reason)
@@ -122,12 +126,9 @@ func stopInterruptedTurn(tx *gorm.DB, user models.SoloMessage, reason string) er
 		return updated.Error
 	}
 	if updated.RowsAffected == 0 {
-		// Preserve completed replies and the historical fallback for replies
-		// written before turn IDs were recorded.
 		var replies int64
 		err := tx.Model(&models.SoloMessage{}).
-			Where("session_id = ? AND role = ?", user.SessionID, models.SoloMessageRoleAssistant).
-			Where("turn_id = ? OR ((turn_id = '' OR turn_id IS NULL) AND created_at >= ?)", user.ID, user.CreatedAt).
+			Where("session_id = ? AND role = ? AND turn_id = ?", user.SessionID, models.SoloMessageRoleAssistant, user.ID).
 			Count(&replies).Error
 		if err != nil || replies > 0 {
 			return err

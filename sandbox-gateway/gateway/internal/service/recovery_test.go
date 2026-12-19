@@ -488,60 +488,8 @@ func TestDeleteWaitsForRecreationAndCannotLeaveResurrectedWorkload(t *testing.T)
 	}
 }
 
-type captureSpecDriver struct {
-	*fake.Driver
-	captureErr error
-}
-
-func (d *captureSpecDriver) CaptureSpec(_ context.Context, spec driver.Spec) (driver.Spec, error) {
-	if d.captureErr != nil {
-		return spec, d.captureErr
-	}
-	spec.Mounts = []string{"/original/data:/workspace:rw"}
-	spec.Config = &driver.ConfigInject{HostPath: "/original/config", ConfigRoot: "/root/.config"}
-	return spec, nil
-}
-
-func TestStopAdoptsUnrecordedMountsBeforeReleasingExistingWorkload(t *testing.T) {
-	svc, base, st := testService(t)
-	sb, err := svc.Create(t.Context(), CreateRequest{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	waitSvcRunning(t, svc, sb.ID)
-	row, err := svc.Get(sb.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	row.SpecJSON = ""
-	if err := st.Save(t.Context(), row); err != nil {
-		t.Fatal(err)
-	}
-	failure := errors.New("cannot inspect existing binds")
-	drv := &captureSpecDriver{Driver: base, captureErr: failure}
-	svc.drv = drv
-	if err := svc.Stop(t.Context(), sb.ID, 1); !errors.Is(err, failure) {
-		t.Fatalf("ignored inspection failure: %v", err)
-	}
-	if status, _ := base.Status(t.Context(), sb.ID); status != driver.StatusRunning {
-		t.Fatal("released before preserving mount configuration")
-	}
-	drv.captureErr = nil
-	if err := svc.Stop(t.Context(), sb.ID, 1); err != nil {
-		t.Fatal(err)
-	}
-	if err := svc.StartPrepared(t.Context(), sb.ID, driver.StartOptions{}); err != nil {
-		t.Fatal(err)
-	}
-	waitSvcRunning(t, svc, sb.ID)
-	created := base.LastCreate()
-	if !reflect.DeepEqual(created.Mounts, []string{"/original/data:/workspace:rw"}) || created.Config == nil || created.Config.HostPath != "/original/config" {
-		t.Fatalf("adopted source configuration lost during recreation: %+v", created)
-	}
-}
-
 func TestReinstallPreservesOriginalWorkspaceMountsAndConfig(t *testing.T) {
-	svc, base, _ := testService(t)
+	svc, base, st := testService(t)
 	sb, err := svc.Create(t.Context(), CreateRequest{
 		WorkspaceDir: "/custom/workspace", Mounts: []string{"/host/shared:/shared:ro"},
 		Config: &driver.ConfigInject{HostPath: "/host/config", ConfigRoot: "/root/.agent"},
@@ -552,6 +500,16 @@ func TestReinstallPreservesOriginalWorkspaceMountsAndConfig(t *testing.T) {
 	}
 	waitSvcRunning(t, svc, sb.ID)
 	original := base.LastCreate()
+	current, err := svc.Get(sb.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	endpoints := current.Endpoints()
+	endpoints[4455] = "127.0.0.1:4455"
+	current.SetEndpoints(endpoints)
+	if err := st.Save(t.Context(), current); err != nil {
+		t.Fatal(err)
+	}
 	svc.cfg.WorkspaceDir = "/changed/default"
 	svc.cfg.Ports = []int{8765, 8888}
 	if err := svc.Reinstall(t.Context(), sb.ID, true); err != nil {
@@ -560,7 +518,7 @@ func TestReinstallPreservesOriginalWorkspaceMountsAndConfig(t *testing.T) {
 	waitSvcRunning(t, svc, sb.ID)
 	spec, preserve, called := base.LastReinstall()
 	if !called || !preserve || spec.ID != original.ID || spec.WorkspaceDir != original.WorkspaceDir ||
-		!reflect.DeepEqual(spec.Mounts, original.Mounts) || !reflect.DeepEqual(spec.Config, original.Config) ||
+		!reflect.DeepEqual(spec.Ports, original.Ports) || !reflect.DeepEqual(spec.Mounts, original.Mounts) || !reflect.DeepEqual(spec.Config, original.Config) ||
 		!reflect.DeepEqual(spec.Env, original.Env) || !reflect.DeepEqual(spec.Labels, original.Labels) {
 		t.Fatalf("reinstall lost original source configuration: %+v preserve=%v", spec, preserve)
 	}

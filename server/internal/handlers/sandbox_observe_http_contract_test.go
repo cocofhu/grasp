@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
 )
 
 func m4DesktopBridge(t *testing.T, statusResponse string) string {
@@ -51,7 +52,7 @@ func seedM4Desktop(t *testing.T, hn *harness, id uint, state models.SandboxStatu
 		t.Fatal(err)
 	}
 	seedM4HTTPRows(t, hn, &models.Sandbox{
-		ID: id, ProjectID: new("desktop-" + strconv.Itoa(int(id))), ProjectOwner: "admin", Name: "m4-desktop-" + strconv.FormatUint(uint64(id), 10), Host: host, ACPPort: acpPort,
+		ID: id, ProjectID: new("desktop-" + strconv.Itoa(int(id))), ProjectOwner: "admin", Name: sandboxtest.LocalID("m4-desktop-" + strconv.FormatUint(uint64(id), 10)), Host: host, ACPPort: acpPort,
 		Status: state, Token: "m4-desktop-fixture-password",
 	})
 }
@@ -66,7 +67,7 @@ func TestM4SandboxDesktopHTTPContract(t *testing.T) {
 	seedM4Desktop(t, hn, 514, models.SandboxStatusRunning, m4DesktopBridge(t, `{`))
 	c.request("status", http.MethodGet, "/api/sandboxes/511/desktop", nil, http.StatusOK)
 	c.request("control", http.MethodPut, "/api/sandboxes/511/desktop/control", map[string]any{"holder": " user ", "client": " tab1 "}, http.StatusOK)
-	c.request("browser_fallback", http.MethodGet, "/api/sandboxes/512/desktop", nil, http.StatusOK)
+	c.request("missing_status_endpoint", http.MethodGet, "/api/sandboxes/512/desktop", nil, http.StatusBadGateway)
 	c.request("not_running", http.MethodGet, "/api/sandboxes/513/desktop", nil, http.StatusConflict)
 	c.request("bridge_failure", http.MethodGet, "/api/sandboxes/514/desktop", nil, http.StatusBadGateway)
 	c.request("invalid_id", http.MethodPut, "/api/sandboxes/missing/desktop/control", map[string]any{"holder": "other"}, http.StatusBadRequest)

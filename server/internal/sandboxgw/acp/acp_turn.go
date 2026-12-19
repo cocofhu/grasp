@@ -156,15 +156,14 @@ func (c *ACPClient) belongsTo(f frame, opID string) bool {
 }
 
 // runTurn sends one {op:chat} tagged with a fresh opId and aggregates the frames
-// of that turn into a ChatResult. onEvent (optional) receives the raw frames;
-// onProgress (optional) the in-progress aggregate after each frame.
+// of that turn into a ChatResult. onEvent receives the live frames.
 //
 // A turn that stops producing frames for the idle window, or whose ctx ends,
 // is cancelled on the bridge and the client waits for the acknowledgement so
 // both sides agree the turn is over. With partial content the result is
 // returned with Interrupted set and the reason in ErrorText.
 func (c *ACPClient) runTurn(ctx context.Context, text string, images []models.PromptImage,
-	onEvent func(json.RawMessage), onProgress func(*ChatResult)) (*ChatResult, error) {
+	onEvent func(json.RawMessage)) (*ChatResult, error) {
 	if !c.IsConnected() {
 		return nil, fmt.Errorf("%w: not connected", ErrConnClosed)
 	}
@@ -193,7 +192,7 @@ func (c *ACPClient) runTurn(ctx context.Context, text string, images []models.Pr
 	}
 
 	result := &ChatResult{OpID: opID, language: c.language}
-	return c.readTurn(ctx, result, idle, onEvent, onProgress)
+	return c.readTurn(ctx, result, idle, onEvent)
 }
 
 func (c *ACPClient) trackOperation(opID string) func() {
@@ -207,14 +206,14 @@ func (c *ACPClient) trackOperation(opID string) func() {
 }
 
 func (c *ACPClient) readTurn(ctx context.Context, result *ChatResult, idle time.Duration,
-	onEvent func(json.RawMessage), onProgress func(*ChatResult)) (*ChatResult, error) {
+	onEvent func(json.RawMessage)) (*ChatResult, error) {
 	opID := result.OpID
-	// Until the bridge proves it sends heartbeats, give it the full window it
-	// needs to resume and then stop a silent Agent itself; afterwards any
-	// frame gap past bridgeLostAfter means the bridge is gone.
-	watch := legacyWatch(idle)
+	watch := bridgeLostAfter
+	if idle <= 0 {
+		watch = 0
+	}
 	idleC, idleReset, idleStop := newIdleWatch(watch)
-	defer func() { idleStop() }()
+	defer idleStop()
 	for {
 		var raw json.RawMessage
 		select {
@@ -247,18 +246,10 @@ func (c *ACPClient) readTurn(ctx context.Context, result *ChatResult, idle time.
 			continue
 		}
 		switch f.Op {
-		case bridgeOpEvent, bridgeOpError:
+		case bridgeOpEvent, bridgeOpError, bridgeOpLiveness:
 			idleReset()
-		case bridgeOpLiveness:
-			if result.Liveness == nil && idle > 0 {
-				idleStop()
-				watch = bridgeLostAfter
-				idleC, idleReset, idleStop = newIdleWatch(watch)
-			} else {
-				idleReset()
-			}
 		} //exhaustive:ignore Only turn progress and heartbeats keep the watch alive.
-		if final, err := c.processTurnFrame(result, f, raw, onEvent, onProgress); final != nil || err != nil {
+		if final, err := c.processTurnFrame(result, f, raw, onEvent); final != nil || err != nil {
 			return final, err
 		}
 	}
@@ -280,7 +271,7 @@ func (c *ACPClient) abortContextTurn(ctx context.Context, result *ChatResult) (*
 // processTurnFrame returns a final result only when this operation has ended.
 // Control replies have their own waiters and never reach the event callback.
 func (c *ACPClient) processTurnFrame(result *ChatResult, f frame, raw json.RawMessage,
-	onEvent func(json.RawMessage), onProgress func(*ChatResult)) (*ChatResult, error) {
+	onEvent func(json.RawMessage)) (*ChatResult, error) {
 	done := false
 	switch f.Op {
 	case bridgeOpEvent:
@@ -317,9 +308,6 @@ func (c *ACPClient) processTurnFrame(result *ChatResult, f frame, raw json.RawMe
 	default:
 		return nil, nil
 	} //exhaustive:ignore This loop consumes turn progress and errors. Control replies have their own waiters.
-	if onProgress != nil {
-		onProgress(result)
-	}
 	if done {
 		return c.finishTurn(result)
 	}

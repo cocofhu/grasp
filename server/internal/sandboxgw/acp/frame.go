@@ -8,13 +8,9 @@ import (
 	"github.com/cocofhu/grasp/internal/models"
 )
 
-// frame is one bridge frame, decoded once for every reader. Live event frames
-// arrive wrapped ({op:"event", opId, data:{type,...}}); the bridge event log
-// keeps only the data, so a frame with a type and no data is that bare event
-// (a diagnostic still carries its own op:"raw").
+// Live and recorded events use the same operation envelope.
 type frame struct {
 	Op     bridgeOp        `json:"op"`
-	Type   bridgeEventType `json:"type"`
 	OpID   string          `json:"opId"`
 	Status cancelAckStatus `json:"status"`
 	Busy   *bool           `json:"busy"`
@@ -25,7 +21,6 @@ type frame struct {
 // frameEvent is the payload of an event frame.
 type frameEvent struct {
 	Type         bridgeEventType `json:"type"`
-	OpID         string          `json:"opId"`
 	ReportedAt   time.Time       `json:"reportedAt"`
 	Update       json.RawMessage `json:"update"`
 	Usage        json.RawMessage `json:"usage"`
@@ -41,9 +36,6 @@ func decodeFrame(raw json.RawMessage) frame {
 	var f frame
 	if json.Unmarshal(raw, &f) != nil {
 		return frame{}
-	}
-	if f.Op == bridgeOpUnset || (f.Type != bridgeEventUnset && len(f.Data) == 0) {
-		f.Op, f.Data = bridgeOpEvent, raw
 	}
 	if f.Op == bridgeOpEvent {
 		_ = json.Unmarshal(f.Data, &f.ev)

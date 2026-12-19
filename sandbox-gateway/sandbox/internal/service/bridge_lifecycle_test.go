@@ -93,6 +93,7 @@ func (a *lifeAgent) opened() ([]provider.OpenOptions, []*lifeSess) {
 
 // lifeSess runs a turn until released or until its process "dies".
 type lifeSess struct {
+	probe func(context.Context) error
 	stubSess
 	cwd     string
 	config  []string
@@ -109,6 +110,13 @@ type lifeSess struct {
 	closing     sync.Once
 	// killedFirst: the process context was cancelled before Close ran.
 	killedFirst bool
+}
+
+func (s *lifeSess) Probe(ctx context.Context) error {
+	if s.probe != nil {
+		return s.probe(ctx)
+	}
+	return nil
 }
 
 func (s *lifeSess) Capabilities() provider.Capabilities {
@@ -514,6 +522,26 @@ func TestRevivalBudget(t *testing.T) {
 }
 
 func TestStaleAgentIsRecycledBeforeTheNextTurn(t *testing.T) {
+	t.Run("unresponsive", func(t *testing.T) {
+		agent := &lifeAgent{transport: provider.LongLived}
+		b, first := lifeBridge(t, agent)
+		probes := 0
+		first.probe = func(ctx context.Context) error {
+			if _, ok := ctx.Deadline(); !ok {
+				t.Error("the session probe needs a deadline")
+			}
+			probes++
+			return context.DeadlineExceeded
+		}
+		b.pumpPromptQueue()
+		if probes != 0 {
+			t.Fatal("probed the idle session without a queued prompt")
+		}
+		runOnReplacement(t, b, agent, first)
+		if probes != 1 {
+			t.Fatalf("got %d probes, want one", probes)
+		}
+	})
 	t.Run("thaw", func(t *testing.T) {
 		agent := &lifeAgent{transport: provider.LongLived}
 		b, first := lifeBridge(t, agent)

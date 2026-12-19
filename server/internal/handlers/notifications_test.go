@@ -15,7 +15,7 @@ import (
 	"github.com/cocofhu/grasp/internal/notification"
 	notificationapi "github.com/cocofhu/grasp/internal/notification/api"
 	notificationhttp "github.com/cocofhu/grasp/internal/notification/httpapi"
-	"github.com/cocofhu/grasp/internal/solo"
+	solo "github.com/cocofhu/grasp/internal/solo/api/storage"
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/driver/sqlite"

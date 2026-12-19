@@ -4,6 +4,7 @@
     "contentType": "application/json; charset=utf-8",
     "cacheControl": "",
     "body": {
+      "userMsgId": "\u003cserver-assigned UUID\u003e",
       "waiting": 2
     }
   },
@@ -21,7 +22,6 @@
     "cacheControl": "",
     "body": {
       "code": "turn_not_found",
-      "error": "queued message not found",
       "message": "queued message not found"
     }
   },
@@ -39,7 +39,6 @@
     "cacheControl": "",
     "body": {
       "code": "turn_not_found",
-      "error": "queued message not found",
       "message": "queued message not found"
     }
   },
@@ -49,7 +48,6 @@
     "cacheControl": "",
     "body": {
       "code": "server_halting",
-      "error": "the server is shutting down and accepts no new requests",
       "grace_remaining_seconds": "\u003ctime remaining\u003e",
       "message": "the server is shutting down and accepts no new requests",
       "status": "shutting_down"
@@ -61,7 +59,6 @@
     "cacheControl": "",
     "body": {
       "code": "queue_order_duplicate",
-      "error": "duplicate item id",
       "message": "duplicate item id"
     }
   },
@@ -71,7 +68,6 @@
     "cacheControl": "",
     "body": {
       "code": "invalid_request_body",
-      "error": "invalid request body",
       "message": "invalid request body"
     }
   },
@@ -81,7 +77,6 @@
     "cacheControl": "",
     "body": {
       "code": "session_not_found",
-      "error": "solo session not found",
       "message": "solo session not found"
     }
   },
@@ -90,6 +85,7 @@
     "contentType": "application/json; charset=utf-8",
     "cacheControl": "",
     "body": {
+      "userMsgId": "\u003cserver-assigned UUID\u003e",
       "waiting": 1
     }
   },
@@ -99,7 +95,6 @@
     "cacheControl": "no-store",
     "body": {
       "code": "embed_session_invalid",
-      "error": "invalid_session",
       "message": "The embedded session has expired or is invalid. Reopen the preview"
     }
   },
@@ -125,7 +120,6 @@
     "cacheControl": "no-store",
     "body": {
       "code": "turn_not_found",
-      "error": "queued message not found",
       "message": "queued message not found"
     }
   },
@@ -143,7 +137,6 @@
     "cacheControl": "no-store",
     "body": {
       "code": "turn_not_found",
-      "error": "queued message not found",
       "message": "queued message not found"
     }
   },
@@ -153,7 +146,6 @@
     "cacheControl": "no-store",
     "body": {
       "code": "invalid_request_body",
-      "error": "invalid request body",
       "message": "invalid request body"
     }
   },
@@ -163,7 +155,6 @@
     "cacheControl": "no-store",
     "body": {
       "code": "queue_item_cannot_remove",
-      "error": "cannot remove active item",
       "message": "cannot remove active item"
     }
   },
@@ -181,7 +172,6 @@
     "cacheControl": "no-store",
     "body": {
       "code": "turn_not_found",
-      "error": "item not found",
       "message": "item not found"
     }
   },
@@ -198,6 +188,7 @@
     "contentType": "application/json; charset=utf-8",
     "cacheControl": "no-store",
     "body": {
+      "userMsgId": "\u003cserver-assigned UUID\u003e",
       "waiting": 1
     }
   },
@@ -223,7 +214,6 @@
     "cacheControl": "no-store",
     "body": {
       "code": "embed_session_invalid",
-      "error": "invalid_session",
       "message": "The embedded session has expired or is invalid. Reopen the preview"
     }
   },
@@ -233,7 +223,6 @@
     "cacheControl": "no-store",
     "body": {
       "code": "embed_session_invalid",
-      "error": "invalid_session",
       "message": "The embedded session has expired or is invalid. Reopen the preview"
     }
   }

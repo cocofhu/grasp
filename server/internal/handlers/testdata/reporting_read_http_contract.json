@@ -256,7 +256,6 @@
     "cacheControl": "",
     "body": {
       "code": "utc_offset_invalid",
-      "error": "invalid utcOffsetMinutes",
       "message": "invalid utcOffsetMinutes"
     }
   },
@@ -266,7 +265,6 @@
     "cacheControl": "",
     "body": {
       "code": "utc_offset_invalid",
-      "error": "invalid utcOffsetMinutes",
       "message": "invalid utcOffsetMinutes"
     }
   },
@@ -293,7 +291,6 @@
     "cacheControl": "",
     "body": {
       "code": "stats_timezone_invalid",
-      "error": "invalid token-stats timezone",
       "message": "invalid token-stats timezone"
     }
   },
@@ -303,7 +300,6 @@
     "cacheControl": "",
     "body": {
       "code": "stats_range_invalid",
-      "error": "invalid token-stats range",
       "message": "invalid token-stats range"
     }
   },
@@ -313,7 +309,6 @@
     "cacheControl": "",
     "body": {
       "code": "dashboard_unavailable",
-      "error": "dashboard unavailable",
       "message": "dashboard unavailable"
     }
   },
@@ -323,7 +318,6 @@
     "cacheControl": "",
     "body": {
       "code": "workspace_unavailable",
-      "error": "workspace unavailable",
       "message": "workspace unavailable"
     }
   }

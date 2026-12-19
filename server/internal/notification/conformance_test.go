@@ -9,7 +9,7 @@ import (
 	"github.com/cocofhu/grasp/internal/notification"
 	"github.com/cocofhu/grasp/internal/notification/api"
 	"github.com/cocofhu/grasp/internal/notification/notificationtest"
-	"github.com/cocofhu/grasp/internal/solo"
+	solo "github.com/cocofhu/grasp/internal/solo/api/storage"
 )
 
 func TestNotificationServiceContract(t *testing.T) {

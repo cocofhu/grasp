@@ -8,15 +8,18 @@ import (
 	"path"
 	"strings"
 
+	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox/api/storage"
+
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/runtime"
-	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox"
-	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/record"
+
+	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/api/record"
+
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/sandboxops"
+
 	soloapi "github.com/cocofhu/grasp/internal/solo/api"
-	"github.com/cocofhu/grasp/internal/soloflow"
 )
 
 var _ sandboxops.ProjectRuntime = (*Service)(nil)
@@ -125,7 +128,7 @@ func (s *Service) BindChat(ctx context.Context, row soloapi.ChatBinding, agent a
 	}
 	var platform []sandbox.MCPServerSpec
 	if agent.Capabilities != nil && len(agent.Capabilities.Tools) > 0 {
-		platform = soloflow.PlatformMCP(s.mcpEndpoint, row.ID, row.ToolToken)
+		platform = sandboxops.PlatformMCP(s.mcpEndpoint, row.ID, row.ToolToken)
 	}
 	var sources map[string]string
 	prepared, err := (sandboxLaunchAdapter{service: s}).planner().Prepare(sandboxops.LaunchRequest{

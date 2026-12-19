@@ -1,25 +1,30 @@
 package sandboxops
 
 import (
+	changes "github.com/cocofhu/grasp/internal/workspacechanges/api/capture"
+
 	"context"
 	"errors"
 	"path"
 
 	"github.com/cocofhu/grasp/internal/models"
-	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox"
-	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/record"
+	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox/api/storage"
+
+	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/api/record"
+
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
+
 	soloapi "github.com/cocofhu/grasp/internal/solo/api"
-	"github.com/cocofhu/grasp/internal/workspacechanges"
+
 	changesapi "github.com/cocofhu/grasp/internal/workspacechanges/api"
 	"gorm.io/gorm"
 )
 
 // WorkspaceChanges connects directory comparisons to their project resident.
 type WorkspaceChanges struct {
-	Records  *sandboxrecords.Records
+	Records  sandboxrecords.Records
 	Sessions soloapi.ProjectSessions
-	Bind     func() workspacechanges.BindCapture
+	Bind     func() changes.BindCapture
 	Attach   func(context.Context, uint) (*sandbox.Sandbox, error)
 }
 
@@ -47,7 +52,7 @@ func (p WorkspaceChanges) Archive(ctx context.Context, id uint, sb *sandbox.Sand
 				return err
 			}
 		}
-		p.capture(sb, dir).Finish(ctx, workspacechanges.SpaceScope(spaceID, "", repos))
+		p.capture(sb, dir).Finish(ctx, changes.SpaceScope(spaceID, "", repos))
 		return nil
 	})
 }

@@ -15,6 +15,21 @@ spec.loader.exec_module(runner)
 
 
 class MatrixContracts(unittest.TestCase):
+    def test_matrix_follows_message_pages_in_chronological_order(self):
+        test = runner.E2E.__new__(runner.E2E)
+        test.request = Mock(side_effect=[
+            {'messages': [{'id': 'reply:2'}, {'id': '3'}], 'hasMore': True},
+            {'messages': [{'id': '1'}], 'hasMore': False},
+        ])
+        self.assertEqual([row['id'] for row in test.messages('chat')], ['1', 'reply:2', '3'])
+        test.request.assert_called_with('/api/solo/sessions/chat/messages?limit=100&cursor=reply%3A2')
+
+    def test_matrix_rejects_a_stalled_message_cursor(self):
+        test = runner.E2E.__new__(runner.E2E)
+        test.request = Mock(return_value={'messages': [{'id': '1'}], 'hasMore': True})
+        with self.assertRaisesRegex(AssertionError, 'cursor did not advance'):
+            test.messages('chat')
+
     def test_every_directed_pair_is_exercised_once(self):
         names = ['cursor', 'claude_code', 'codebuddy', 'trae', 'opencode', 'codex', 'deepseek_harness', 'kimi_code']
         walk = runner.directed_walk(names)
@@ -210,8 +225,9 @@ class BilingualRegressionTests(unittest.TestCase):
                 run.req = Mock(side_effect=[
                     {'id': 'project', 'defaultSpaceId': 'space'},
                     {'id': 'solo', 'projectId': 'project', 'spaceId': 'space'},
-                    {'status': 'queued'},
-                    {'agentLanguage': language}, [{'role': 'assistant', 'status': 'ok', 'content': sample}],
+                    {'waiting': 1, 'userMsgId': 'first'},
+                    {'agentLanguage': language},
+                    {'messages': [{'role': 'assistant', 'status': 'ok', 'content': sample}], 'hasMore': False},
                 ])
                 run.solo()
                 project = run.req.call_args_list[0]

@@ -7,12 +7,14 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/credential"
+	modelcatalog "github.com/cocofhu/grasp/internal/modelconfig/api/catalog"
+
 	credentialapi "github.com/cocofhu/grasp/internal/credential/api"
 	"github.com/cocofhu/grasp/internal/credential/credentialtest"
 	"github.com/cocofhu/grasp/internal/lifecycle"
 	"github.com/cocofhu/grasp/internal/modelconfig"
+	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
 	"github.com/cocofhu/grasp/internal/modelconfig/modelconfigtest"
-	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/repositories"
 )
@@ -26,7 +28,7 @@ func serviceTierFixture(t *testing.T) *SoloService {
 	if err := db.Save(&configuration).Error; err != nil {
 		t.Fatal(err)
 	}
-	soloFixtureAgentCatalog(base).SetModelConfigurationResolver(func(*modelrouting.Binding) (string, error) { return "codex", nil })
+	soloFixtureAgentCatalog(base).SetModelConfigurationResolver(func(*modelrouting.AgentBinding) (string, error) { return "codex", nil })
 	agent, _ := base.agents.Get("agentA")
 	agent.AcpBackend = "codex"
 	if err := soloFixtureAgentCatalog(base).Save(agent); err != nil {
@@ -38,12 +40,12 @@ func serviceTierFixture(t *testing.T) *SoloService {
 func TestSoloServiceTierPreservesEffortAndAppliesOnlyAtNextTurn(t *testing.T) {
 	solo := serviceTierFixture(t)
 	row := models.SoloSession{ID: "fast-settings", UserID: "alice", AgentName: "agentA", Status: models.SoloStatusRunning,
-		CurrentConfigurationID: "sandbox-fixture", AppliedConfigurationID: "sandbox-fixture", CurrentModelSet: true, AppliedModelSet: true,
+		CurrentConfigurationID: "sandbox-fixture", AppliedConfigurationID: "sandbox-fixture",
 		CurrentReasoningEffort: "high", AppliedReasoningEffort: "high"}
 	if err := solo.db.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}
-	viewer, stop, err := solo.Subscribe(row.ID, "alice", -1)
+	viewer, stop, err := solo.Subscribe(row.ID, "alice", -1, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -87,7 +89,7 @@ func TestSoloServiceTierFollowsTheResponsesConnection(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	connections := modelconfig.NewConnections(solo.db)
+	connections := modelcatalog.NewConnections(solo.db)
 	connection, err := connections.Create(modelrouting.Connection{
 		Name: "OpenAI", ProviderID: "openai", Protocol: modelrouting.ProtocolResponses, BaseURL: "https://api.openai.com/v1", CredentialID: key.ID,
 		Models:            []modelrouting.Model{{ID: "gpt-6.2-sol"}, {ID: "custom"}},
@@ -111,7 +113,7 @@ func TestSoloServiceTierFollowsTheResponsesConnection(t *testing.T) {
 		t.Fatal(err)
 	}
 	row := models.SoloSession{ID: "api-fast-settings", UserID: "alice", AgentName: "agentA", Status: models.SoloStatusRunning,
-		CurrentConfigurationID: configuration.ID, AppliedConfigurationID: configuration.ID, CurrentModelSet: true, AppliedModelSet: true,
+		CurrentConfigurationID: configuration.ID, AppliedConfigurationID: configuration.ID,
 		CurrentReasoningEffort: "high", AppliedReasoningEffort: "high"}
 	if err := solo.db.Create(&row).Error; err != nil {
 		t.Fatal(err)

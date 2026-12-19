@@ -1,0 +1,26 @@
+// Package catalog binds model selection and configuration to a database.
+package catalog
+
+import (
+	"github.com/cocofhu/grasp/internal/credential/api/modelaccess"
+	"github.com/cocofhu/grasp/internal/modelconfig/api"
+	"github.com/cocofhu/grasp/internal/modelconfig/internal/app"
+	"github.com/cocofhu/grasp/internal/modelconfig/internal/store"
+	"gorm.io/gorm"
+)
+
+func NewConnections(db *gorm.DB) api.Connections {
+	return app.NewModelConnectionService(store.New(db), modelaccess.New(db))
+}
+
+func NewConfigurations(db *gorm.DB) api.Configurations {
+	return app.NewModelConfigurationService(store.New(db), NewConnections(db))
+}
+
+// NewSelection binds model validation to the saved catalog.
+func NewSelection(db *gorm.DB) api.Selection {
+	if db == nil {
+		return api.Selection{}
+	}
+	return api.Selection{Configuration: NewConfigurations(db).Get, Connection: NewConnections(db).Get}
+}

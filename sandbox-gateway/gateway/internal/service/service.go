@@ -85,6 +85,9 @@ type imagePullFlight struct {
 
 // New builds a SandboxService.
 func New(drv driver.Driver, st *store.Store, cfg Config) *SandboxService {
+	if cfg.WorkspaceDir == "" {
+		cfg.WorkspaceDir = "/root/workspace"
+	}
 	if cfg.SessionPort == 0 {
 		cfg.SessionPort = 8765
 	}
@@ -139,6 +142,10 @@ func (s *SandboxService) Create(_ context.Context, req CreateRequest) (*models.S
 	if workspace == "" {
 		workspace = s.cfg.WorkspaceDir
 	}
+	workspace, err = cleanWorkspaceDir(workspace)
+	if err != nil {
+		return nil, err
+	}
 	ports := subtractPorts(mergePorts(s.cfg.Ports, req.Ports), s.cfg.InternalPorts)
 
 	sb := &models.Sandbox{
@@ -155,6 +162,9 @@ func (s *SandboxService) Create(_ context.Context, req CreateRequest) (*models.S
 	// pod recreate must re-seed the same config. Without this, injection would
 	// only survive the very first pod (Config lives in-memory on the request).
 	env := mergeEnv(req.Env, configInjectEnv(req.Config))
+	if _, supplied := env["WORKSPACE_DIR"]; supplied {
+		env["WORKSPACE_DIR"] = workspace
+	}
 	// When a provider is requested, make the sandbox select it at runtime too:
 	// set AGENT_PROVIDER unless the caller already provided it via env.
 	if req.Provider != "" {
@@ -396,20 +406,8 @@ func (s *SandboxService) Reinstall(ctx context.Context, id string, preserveData 
 	if _, active := s.provisioning.Load(id); active {
 		return fmt.Errorf("sandbox provisioning is in progress")
 	}
-	spec, err := s.restoreSpec(ctx, sb)
+	spec, err := s.specForStart(sb)
 	if err != nil {
-		return err
-	}
-	cpu, mem, disk, err := s.cfg.Resources.Resolve(sb.Image, sb.CPUCores, sb.MemoryMB, sb.DiskGi)
-	if err != nil {
-		return err
-	}
-	spec.Resources = driver.Resources{CPUCores: cpu, MemoryMB: mem, DiskGi: disk}
-	for port := range sb.Endpoints() {
-		spec.Ports = mergePorts(spec.Ports, []int{port})
-	}
-	spec.Ports = subtractPorts(spec.Ports, spec.InternalPorts)
-	if err := saveSpec(sb, spec); err != nil {
 		return err
 	}
 	sb.Status, sb.Error = models.StatusCreating, ""
@@ -565,6 +563,10 @@ func (s *SandboxService) PublishPort(ctx context.Context, id string, port int) (
 	if sb.Status == models.StatusDeleting || sb.Status == models.StatusStopping || sb.WorkloadReleased {
 		return "", fmt.Errorf("sandbox is unavailable")
 	}
+	spec, err := loadSpec(sb)
+	if err != nil {
+		return "", err
+	}
 	if addr, err := s.Host(ctx, id, port); err == nil && strings.TrimSpace(addr) != "" {
 		return addr, nil
 	}
@@ -575,7 +577,11 @@ func (s *SandboxService) PublishPort(ctx context.Context, id string, port int) (
 	if err := pub.PublishPort(ctx, id, port); err != nil {
 		return "", err
 	}
-	eps, err := s.drv.Endpoints(ctx, id)
+	// Publication has already taken effect. Persist the new port even if
+	// the requesting client disconnects before receiving its address.
+	writeCtx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	eps, err := s.drv.Endpoints(writeCtx, id)
 	if err != nil {
 		return "", err
 	}
@@ -583,29 +589,19 @@ func (s *SandboxService) PublishPort(ctx context.Context, id string, port int) (
 	if addr == "" {
 		return "", fmt.Errorf("%w %d", ErrEndpointNotFound, port)
 	}
-	sb, err = s.store.Get(context.Background(), id)
-	if err == nil {
-		merged := sb.Endpoints()
-		if merged == nil {
-			merged = map[int]string{}
-		}
-		for p, a := range eps {
-			merged[p] = a
-		}
-		sb.SetEndpoints(merged)
-		if sb.SpecJSON != "" {
-			spec, specErr := s.restoreSpec(ctx, sb)
-			if specErr != nil {
-				return "", specErr
-			}
-			spec.Ports = mergePorts(spec.Ports, []int{port})
-			if err := saveSpec(sb, spec); err != nil {
-				return "", err
-			}
-		}
-		if err := s.store.Save(ctx, sb); err != nil {
-			return "", err
-		}
+	sb, err = s.store.Get(writeCtx, id)
+	if err != nil {
+		return "", err
+	}
+	merged := sb.Endpoints()
+	maps.Copy(merged, eps)
+	sb.SetEndpoints(merged)
+	spec.Ports = mergePorts(spec.Ports, []int{port})
+	if err := saveSpec(sb, spec); err != nil {
+		return "", err
+	}
+	if err := s.store.Save(writeCtx, sb); err != nil {
+		return "", err
 	}
 	return addr, nil
 }

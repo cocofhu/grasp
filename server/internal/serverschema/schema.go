@@ -15,6 +15,7 @@ import (
 	shareschema "github.com/cocofhu/grasp/internal/share/schema"
 	soloschema "github.com/cocofhu/grasp/internal/solo/schema"
 	ledgerschema "github.com/cocofhu/grasp/internal/tokenledger/schema"
+	workspaceschema "github.com/cocofhu/grasp/internal/workspace/schema"
 	changesschema "github.com/cocofhu/grasp/internal/workspacechanges/schema"
 	"gorm.io/gorm"
 )
@@ -25,5 +26,10 @@ func Tables() []any {
 	return models.AllModels(ledgerschema.Tables(), changesschema.Tables(), shareschema.Tables(), identityTables, sshKeyTables, credentialschema.Tables(), modelconfigschema.Tables(), slices.Concat(repositoryschema.Tables(), projectschema.Tables()), sandboxschema.Tables(), soloschema.Tables())
 }
 
-// SeedInstallation supplies the identity seed for fresh database startup.
-func SeedInstallation(db *gorm.DB) error { return identityschema.SeedInstallation(db) }
+// SeedInstallation runs the owning modules' idempotent seeds during bootstrap.
+func SeedInstallation(db *gorm.DB) error {
+	if err := workspaceschema.SeedInstallation(db); err != nil {
+		return err
+	}
+	return identityschema.SeedInstallation(db)
+}

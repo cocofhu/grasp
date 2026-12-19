@@ -52,8 +52,8 @@ func TestAgentExitDetachesBeforeReapingAndDoesNotDisturbReconnect(t *testing.T) 
 	oldCtx, oldCancel := context.WithCancel(context.Background())
 	defer oldCancel()
 	b.agentCtx, b.agentCancel = oldCtx, oldCancel
-	b.evLog.append(json.RawMessage(`{"type":"prompt_begin","promptText":"failed turn"}`))
-	b.userDoneBuf.appendDone(PromptQueueEntry{ID: "old-turn", Content: "failed turn"})
+	b.evLog.append(json.RawMessage(`{"op":"event","opId":"old-turn","data":{"type":"prompt_begin","text":"failed turn"}}`))
+	b.userDoneBuf.appendDone(PromptQueueEntry{OpID: "old-turn", Text: "failed turn"})
 	c := dialBridge(t, b)
 	finished := make(chan struct{})
 	go func() { b.watchAgentConn(old); close(finished) }()
@@ -289,10 +289,9 @@ func TestBridgeRecoversAfterACPProtocolFailure(t *testing.T) {
 	waitIdle(t, b)
 	for _, raw := range b.evLog.snapshot() {
 		var ev struct {
-			Type       string `json:"type"`
-			StopReason string `json:"stopReason"`
+			Data struct{ Type, StopReason string }
 		}
-		if json.Unmarshal(raw, &ev) == nil && ev.Type == "prompt_done" && ev.StopReason == "end_turn" {
+		if json.Unmarshal(raw, &ev) == nil && ev.Data.Type == "prompt_done" && ev.Data.StopReason == "end_turn" {
 			return
 		}
 	}

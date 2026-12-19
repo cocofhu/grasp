@@ -6,7 +6,7 @@ import {
 } from './soloMessageSync'
 
 const item = (id: string): SoloQueueItem => ({ id, text: 'continue', images: [] })
-const send = (localId: string): LocalSend => ({ localId, text: 'continue', images: [], references: [], annotations: [], started: false })
+const send = (localId: string): LocalSend => ({ localId, images: [], started: false })
 const user = (id: string): SoloTurn => ({ ...emptyAgentTurn('u:' + id, false), role: 'user', text: 'continue' })
 
 describe('Solo message sync', () => {
@@ -22,11 +22,11 @@ describe('Solo message sync', () => {
   it('keeps independently identified identical sends separate in reverse acknowledgement order', () => {
     const sends = [send('one'), send('two')]
     const second = { ...item('second'), clientMessageId: 'two' }
-    expect(matchSend(sends, second, 'snapshot', true)).toBe(sends[1])
+    expect(matchSend(sends, second)).toBe(sends[1])
     sends[1]!.serverId = second.id
-    const merged = mergeQueue(sends.map(s => ({ ...item(s.localId), local: true })), sends, { items: [second], active: '', busy: true, through: 0 })
+    const merged = mergeQueue(sends.map(s => ({ ...item(s.localId), local: true })), sends, { items: [second], active: '', busy: true })
     expect(merged.items.map(q => q.id)).toEqual(['second', 'one'])
-    expect(matchSend(sends, { ...item('first'), clientMessageId: 'one' }, 'live', true)).toBe(sends[0])
+    expect(matchSend(sends, { ...item('first'), clientMessageId: 'one' })).toBe(sends[0])
   })
 
   it('merges an early partial reply with the saved row without renaming any input object', () => {

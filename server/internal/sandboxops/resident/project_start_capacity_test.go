@@ -7,9 +7,13 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/models"
-	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox"
+	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox/api/storage"
+	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
+
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
-	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/record"
+
+	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/api/record"
+
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 )
 
@@ -90,7 +94,7 @@ func TestLostCreateResponseKeepsReservationUntilVerified(t *testing.T) {
 	svc.soloBridgeReady = bridgeAlwaysReady
 	svc.RecoverSoloSandboxes(t.Context())
 	got, err := svc.Get(row.ID)
-	if err != nil || got.Name != "actual" || got.Status != models.SandboxStatusRunning || got.StartState != models.SandboxStartNormal || got.Token != row.Token {
+	if err != nil || got.Name != sandboxtest.LocalID("actual") || got.Status != models.SandboxStatusRunning || got.StartState != models.SandboxStartNormal || got.Token != row.Token {
 		t.Fatalf("did not adopt lost response: %+v %v", got, err)
 	}
 }
@@ -103,7 +107,7 @@ func TestStartupRetriesIncompleteInventoryAndProtectsReplacement(t *testing.T) {
 	if err := svc.createSandboxRow(&row); err != nil {
 		t.Fatal(err)
 	}
-	svc.ReconcileOnStartup(t.Context(), nil)
+	svc.ReconcileOnStartup(t.Context())
 	if c, err := svc.Capacity(); err != nil || c.Used != 1 {
 		t.Fatalf("failed list returned quota %+v, %v", c, err)
 	}
@@ -170,9 +174,11 @@ func TestStartupAdoptsPausedGuestsWithoutHoldingQuota(t *testing.T) {
 			svc.SetMaxSandboxes(1)
 			row := sandboxrecord.Resident{Name: "original", ProjectOwner: "alice", ProjectID: new("shop"), Token: "kept",
 				Status: state}
-			actual := row.Name
-			if state != models.SandboxStatusRunning {
-				actual = "retained"
+			actual := sandboxtest.LocalID(row.Name)
+			if state == models.SandboxStatusRunning {
+				row.Name = actual
+			} else {
+				actual = sandboxtest.LocalID("retained")
 				row.StartState = models.SandboxStartChecking
 			}
 			if err := svc.createSandboxRow(&row); err != nil {
@@ -181,7 +187,7 @@ func TestStartupAdoptsPausedGuestsWithoutHoldingQuota(t *testing.T) {
 			ds.fg.Driver = "e2b"
 			ds.fg.SetStatus(actual, "stopped")
 			ds.fg.SetLabel(actual, sandbox.CorrelationNameKey(), row.Name)
-			svc.ReconcileOnStartup(ctx, nil)
+			svc.ReconcileOnStartup(ctx)
 			svc.RecoverSoloSandboxes(ctx)
 			if cap, err := svc.Capacity(); err != nil || cap.Used != 0 {
 				t.Fatalf("paused guest took quota: %+v %v", cap, err)

@@ -309,17 +309,12 @@ func (d *Driver) Create(parent context.Context, spec driver.Spec) (result *drive
 	if env == nil {
 		env = map[string]string{}
 	}
-	if spec.WorkspaceDir != "" {
-		env["WORKSPACE_DIR"] = spec.WorkspaceDir
-	}
+	env["WORKSPACE_DIR"] = spec.WorkspaceDir
 	if env["PATH"] == "" {
 		env["PATH"] = "/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/local/go/bin:/root/go/bin"
 	}
 	if env["PLAYWRIGHT_BROWSERS_PATH"] == "" {
 		env["PLAYWRIGHT_BROWSERS_PATH"] = "/ms-playwright"
-	}
-	if env["WORKSPACE_DIR"] == "" {
-		env["WORKSPACE_DIR"] = "/root/workspace"
 	}
 	if spec.Config != nil {
 		if spec.Config.ConfigRoot != "" {

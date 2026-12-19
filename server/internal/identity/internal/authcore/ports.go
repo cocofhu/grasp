@@ -7,7 +7,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/identity/api"
-	"github.com/cocofhu/grasp/internal/identity/internal/accountname"
+	"github.com/cocofhu/grasp/internal/identity/api/accountname"
 	"github.com/cocofhu/grasp/internal/identity/internal/store"
 	"gorm.io/gorm"
 )
@@ -26,36 +26,36 @@ func (s *Service) Ports() api.Auth {
 	}
 }
 
-func (p authPorts) InstallationID(_ context.Context) (string, error) {
-	state, err := p.service.installation()
+func (p authPorts) InstallationID(ctx context.Context) (string, error) {
+	state, err := p.service.installation(ctx)
 	return state.Identity, err
 }
 
-func (p authPorts) SetupRequired(_ context.Context) (bool, error) {
-	state, err := p.service.installation()
+func (p authPorts) SetupRequired(ctx context.Context) (bool, error) {
+	state, err := p.service.installation(ctx)
 	if err != nil {
 		return false, portAuthError(err)
 	}
 	return state.InitializedAt == nil, nil
 }
 
-func (p authPorts) IssueSetupCode(_ context.Context) (string, error) {
-	code, err := p.service.IssueSetupCode()
+func (p authPorts) IssueSetupCode(ctx context.Context) (string, error) {
+	code, err := p.service.IssueSetupCode(ctx)
 	return code, portAuthError(err)
 }
 
-func (p authPorts) Setup(_ context.Context, code, username, password string) (*api.IssuedSession, error) {
-	issued, err := p.service.setup(code, username, password)
+func (p authPorts) Setup(ctx context.Context, code, username, password string) (*api.IssuedSession, error) {
+	issued, err := p.service.setup(ctx, code, username, password)
 	return issuedSessionDTO(issued), portAuthError(err)
 }
 
-func (p authPorts) Login(_ context.Context, username, password string) (*api.IssuedSession, error) {
-	issued, err := p.service.Login(username, password)
+func (p authPorts) Login(ctx context.Context, username, password string) (*api.IssuedSession, error) {
+	issued, err := p.service.Login(ctx, username, password)
 	return issuedSessionDTO(issued), portAuthError(err)
 }
 
-func (p authPorts) ValidateSession(_ context.Context, token string) (*api.Session, error) {
-	session, err := p.service.ValidateSession(token)
+func (p authPorts) ValidateSession(ctx context.Context, token string) (*api.Session, error) {
+	session, err := p.service.ValidateSession(ctx, token)
 	return sessionDTO(session), sessionPortError(err)
 }
 
@@ -64,17 +64,17 @@ func (p authPorts) ActiveSession(ctx context.Context, id string) (*api.Session, 
 	return sessionDTO(session), sessionPortError(err)
 }
 
-func (p authPorts) DeleteSession(_ context.Context, token string) error {
-	return portAuthError(p.service.DeleteSession(token))
+func (p authPorts) DeleteSession(ctx context.Context, token string) error {
+	return portAuthError(p.service.DeleteSession(ctx, token))
 }
 
-func (p authPorts) IsAdmin(_ context.Context, username string) bool {
-	return p.service.IsAdmin(username)
+func (p authPorts) IsAdmin(ctx context.Context, username string) bool {
+	return p.service.IsAdmin(ctx, username)
 }
 
-func (p authPorts) ListAccounts(_ context.Context) ([]api.Account, error) {
+func (p authPorts) ListAccounts(ctx context.Context) ([]api.Account, error) {
 	rows := []store.Account{}
-	err := p.service.db.Connection().Omit("password_hash", "version").Order("username").Find(&rows).Error
+	err := p.service.db.For(ctx).WithContext(ctx).Omit("password_hash", "version").Order("username").Find(&rows).Error
 	accounts := make([]api.Account, 0, len(rows))
 	for _, row := range rows {
 		accounts = append(accounts, accountDTO(row))
@@ -82,32 +82,32 @@ func (p authPorts) ListAccounts(_ context.Context) ([]api.Account, error) {
 	return accounts, portAuthError(err)
 }
 
-func (p authPorts) CreateAccount(_ context.Context, actor *api.Session, username, password string, admin bool) (api.Account, error) {
-	row, err := p.service.createAccount(sessionRow(actor), username, password, admin)
+func (p authPorts) CreateAccount(ctx context.Context, actor *api.Session, username, password string, admin bool) (api.Account, error) {
+	row, err := p.service.createAccount(ctx, sessionRow(actor), username, password, admin)
 	return accountDTO(row), portAuthError(err)
 }
 
-func (p authPorts) UpdateAccount(_ context.Context, actor *api.Session, username string, patch api.AccountPatch) (api.Account, error) {
-	row, err := p.service.updateAccount(sessionRow(actor), accountname.Normalize(username), accountPatch(patch))
+func (p authPorts) UpdateAccount(ctx context.Context, actor *api.Session, username string, patch api.AccountPatch) (api.Account, error) {
+	row, err := p.service.updateAccount(ctx, sessionRow(actor), accountname.Normalize(username), accountPatch(patch))
 	return accountDTO(row), portAuthError(err)
 }
 
-func (p authPorts) ChangePassword(_ context.Context, actor *api.Session, current, next string) error {
+func (p authPorts) ChangePassword(ctx context.Context, actor *api.Session, current, next string) error {
 	if actor == nil {
 		return portAuthError(errForbidden)
 	}
-	err := p.service.changePassword(sessionRow(actor), current, next)
+	err := p.service.changePassword(ctx, sessionRow(actor), current, next)
 	if errors.Is(err, errInvalidCredentials) {
 		return apperr.New(http.StatusBadRequest, apperr.CurrentPasswordIncorrect, "current password is incorrect", nil)
 	}
 	return portAuthError(err)
 }
 
-func (p authPorts) ResetPassword(_ context.Context, actor *api.Session, username, next string) error {
+func (p authPorts) ResetPassword(ctx context.Context, actor *api.Session, username, next string) error {
 	if actor == nil {
 		return portAuthError(errForbidden)
 	}
-	return portAuthError(p.service.resetPassword(sessionRow(actor), accountname.Normalize(username), next))
+	return portAuthError(p.service.resetPassword(ctx, sessionRow(actor), accountname.Normalize(username), next))
 }
 
 func issuedSessionDTO(issued *IssuedSession) *api.IssuedSession {

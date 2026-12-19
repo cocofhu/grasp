@@ -10,7 +10,6 @@ import (
 	"github.com/cocofhu/grasp/internal/handlers/internal/previewrouting"
 	"github.com/cocofhu/grasp/internal/mcp"
 
-	"github.com/cocofhu/grasp/internal/share"
 	shareapi "github.com/cocofhu/grasp/internal/share/api"
 	"github.com/gin-gonic/gin"
 )
@@ -88,21 +87,21 @@ func (h *Handlers) RedeemEmbedSession(c *gin.Context) {
 		return
 	}
 	if strings.TrimSpace(c.GetHeader(headerEmbedRequest)) != "1" || !sameOriginRequest(c) {
-		writePublicError(c, errPublicCSRF, nil)
+		writeError(c, errPublicCSRF)
 		return
 	}
 	var body redeemEmbedBody
 	if err := c.ShouldBindJSON(&body); err != nil {
-		writeLegacyError(c, errInvalidRequestBody, "invalid_body", nil)
+		writeError(c, errInvalidRequestBody)
 		return
 	}
 	if !previewrouting.TicketInRealm(c.Request.Context(), h.Embed, body.Ticket) {
-		writeLegacyError(c, errInvalidRedeem, "invalid_ticket", nil)
+		writeError(c, errInvalidRedeem)
 		return
 	}
 	claims, token, exp, err := h.Embed.ExchangeTicket(c.Request.Context(), body.Ticket)
-	if errors.Is(err, share.ErrEmbedTicketSpent) {
-		writeLegacyError(c, errInvalidRedeem, "invalid_ticket", nil)
+	if errors.Is(err, shareapi.ErrEmbedTicketSpent) {
+		writeError(c, errInvalidRedeem)
 		return
 	}
 	if err != nil {
@@ -155,7 +154,7 @@ func (h *Handlers) writeEmbedTicketOrigin(c *gin.Context, sessionID string) {
 	}
 	body, ok := previewrouting.TicketOrigin(c, h.Embed, sessionID)
 	if !ok {
-		writeLegacyError(c, errEmbedTicketInvalid, "invalid_ticket", nil)
+		writeError(c, errEmbedTicketInvalid)
 		return
 	}
 	c.JSON(http.StatusOK, body)

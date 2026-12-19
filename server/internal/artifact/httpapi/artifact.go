@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/artifact"
 	"github.com/cocofhu/grasp/internal/artifact/api"
 	"github.com/cocofhu/grasp/internal/artifact/httpapi/transport"
 	"github.com/cocofhu/grasp/internal/models"
@@ -76,9 +75,6 @@ func (h *artifactRoutes) ArtifactContent(c *gin.Context) {
 		"createdAt": a.CreatedAt, "content": content, "etag": etag,
 	}
 	rev := a.Revision
-	if rev < 1 {
-		rev = 1
-	}
 	out["revision"] = rev
 	if !a.UpdatedAt.IsZero() {
 		out["updatedAt"] = a.UpdatedAt
@@ -150,7 +146,7 @@ func (h *artifactRoutes) SessionArtifacts(c *gin.Context) {
 func (h *artifactRoutes) DeleteArtifact(c *gin.Context) {
 	if err := h.Artifacts().DeleteByID(c.Request.Context(), c.Param("id")); err != nil {
 		switch {
-		case errors.Is(err, artifact.ErrNotFound):
+		case errors.Is(err, api.ErrNotFound):
 			h.WriteError(c, h.ArtifactNotFound)
 		default:
 			h.WriteError(c, err)

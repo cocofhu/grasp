@@ -6,7 +6,7 @@ Queries and onboarding.
 
 ## Responsibilities
 
-Read an authorized conversation’s history and the references explicitly attached to its messages.
+Read an authorized conversation’s history and the references explicitly attached to its messages. [Solo](../solo/api/transcript) owns the live binding check, snapshot queries and saved references. History validates cursors, enforces response budgets and renders the result.
 
 ## Owned tables
 

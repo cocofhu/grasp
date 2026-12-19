@@ -61,7 +61,6 @@
     "cacheControl": "no-store",
     "body": {
       "code": "embed_session_invalid",
-      "error": "invalid_session",
       "message": "The embedded session has expired or is invalid. Reopen the preview"
     }
   },
@@ -76,7 +75,6 @@
       "busy": false,
       "createdAt": "2025-01-03T01:02:03Z",
       "currentConfigurationId": "m4-solo-model-config",
-      "currentModelSet": true,
       "id": "with-model",
       "keepAlive": false,
       "model": "gpt-6.1-sol",
@@ -97,7 +95,7 @@
         "createdAt": "2025-01-03T01:02:03Z",
         "hasCodeServer": false,
         "id": 1,
-        "name": "m4-solo-lifecycle",
+        "name": "gw_local_bTQtc29sby1saWZlY3ljbGU",
         "status": "running"
       },
       "sandboxId": 1,
@@ -120,7 +118,6 @@
     "cacheControl": "no-store",
     "body": {
       "code": "reasoning_effort_unavailable",
-      "error": "model does not support this reasoning effort",
       "message": "model does not support this reasoning effort"
     }
   },
@@ -136,7 +133,6 @@
       "createdAt": "2025-01-03T01:02:03Z",
       "currentConfigurationId": "m4-solo-model-config",
       "currentModelId": "gpt-6-astra",
-      "currentModelSet": true,
       "id": "with-model",
       "keepAlive": false,
       "model": "gpt-6.1-sol",
@@ -157,7 +153,7 @@
         "createdAt": "2025-01-03T01:02:03Z",
         "hasCodeServer": false,
         "id": 1,
-        "name": "m4-solo-lifecycle",
+        "name": "gw_local_bTQtc29sby1saWZlY3ljbGU",
         "status": "running"
       },
       "sandboxId": 1,
@@ -180,7 +176,6 @@
     "cacheControl": "",
     "body": {
       "code": "invalid_request_body",
-      "error": "invalid request body",
       "message": "invalid request body"
     }
   },
@@ -190,7 +185,6 @@
     "cacheControl": "",
     "body": {
       "code": "session_not_stopped",
-      "error": "session is not stopped",
       "message": "session is not stopped"
     }
   },
@@ -200,7 +194,6 @@
     "cacheControl": "",
     "body": {
       "code": "agent_not_found",
-      "error": "agent \"Missing\" not found",
       "message": "agent \"Missing\" not found",
       "params": {
         "agent": "Missing"
@@ -213,7 +206,6 @@
     "cacheControl": "",
     "body": {
       "code": "agent_not_found",
-      "error": "agent \"Missing\" not found",
       "message": "agent \"Missing\" not found",
       "params": {
         "agent": "Missing"
@@ -226,7 +218,6 @@
     "cacheControl": "",
     "body": {
       "code": "invalid_request_body",
-      "error": "invalid request body",
       "message": "invalid request body"
     }
   },
@@ -236,7 +227,6 @@
     "cacheControl": "",
     "body": {
       "code": "resume_options_invalid",
-      "error": "resume always uses the latest successful backup; no options accepted",
       "message": "resume always uses the latest successful backup; no options accepted"
     }
   },
@@ -246,7 +236,6 @@
     "cacheControl": "",
     "body": {
       "code": "session_not_running",
-      "error": "session is not running",
       "message": "session is not running"
     }
   },
@@ -281,7 +270,6 @@
     "cacheControl": "",
     "body": {
       "code": "session_not_running",
-      "error": "session is not running",
       "message": "session is not running"
     }
   }

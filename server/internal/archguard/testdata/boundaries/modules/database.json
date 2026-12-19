@@ -1,0 +1,8 @@
+{
+  "layer": "platform",
+  "context": "Fixture",
+  "summary": "Database handle",
+  "paths": [
+    "internal/database"
+  ]
+}

@@ -7,10 +7,11 @@ import (
 	"testing"
 	"time"
 
-	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
 
+	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
 	"github.com/cocofhu/grasp/internal/modelconfig/modelconfigtest"
-	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
 )
 
@@ -25,13 +26,13 @@ func TestM4SoloLifecycleHTTPContract(t *testing.T) {
 	}
 	seedM4HTTPRows(t, hn, &config)
 	if err := hn.h.Agents.Save(agentapi.Agent{
-		Name: "M4Solo", AcpBackend: "codex", ModelBinding: &modelrouting.Binding{Kind: "configuration", ConfigurationID: config.ID},
+		Name: "M4Solo", AcpBackend: "codex", ModelBinding: &modelrouting.AgentBinding{Kind: "configuration", ConfigurationID: config.ID},
 	}); err != nil {
 		t.Fatal(err)
 	}
 	project := "project-with-model"
 	sandbox := models.Sandbox{
-		Name: "m4-solo-lifecycle", ProjectID: &project, ProjectOwner: "admin",
+		Name: sandboxtest.LocalID("m4-solo-lifecycle"), ProjectID: &project, ProjectOwner: "admin",
 		Profile: "M4Solo", Status: models.SandboxStatusRunning, CreatedAt: stamp, UpdatedAt: stamp,
 	}
 	seedM4HTTPRows(t, hn, &sandbox)
@@ -39,8 +40,8 @@ func TestM4SoloLifecycleHTTPContract(t *testing.T) {
 	session := models.SoloSession{
 		ID: "with-model", ProjectID: project, SpaceID: "root", ChatID: "fixture-chat", UserID: "admin", Title: "Retain next-session choice", AgentName: "M4Solo", AgentLanguage: "en",
 		SandboxID: sandbox.ID, Status: models.SoloStatusRunning, CreatedAt: stamp, UpdatedAt: stamp,
-		CurrentModelSet: true, CurrentModelID: "gpt-6-astra", CurrentReasoningEffort: "high",
-		AppliedConfigurationID: config.ID, AppliedModelSet: true, AppliedModelID: "gpt-6-astra", AppliedReasoningEffort: "high",
+		CurrentModelID: "gpt-6-astra", CurrentReasoningEffort: "high",
+		AppliedConfigurationID: config.ID, AppliedModelID: "gpt-6-astra", AppliedReasoningEffort: "high",
 	}
 	seedM4HTTPRows(t, hn,
 		&session,
@@ -106,8 +107,8 @@ func TestM4SoloLifecycleHTTPContract(t *testing.T) {
 	toPrimary := contract.record("embed_model_explicit_primary", hn.doEmbed(http.MethodPost, embed, map[string]any{"modelId": "", "reasoningEffort": ""}, valid), http.StatusOK)
 	after = time.Now()
 	current = load(session.ID)
-	if current.CurrentModelID != "" || !current.CurrentModelSet || current.CurrentReasoningEffort != "" || current.AppliedModelID != "gpt-6-astra" {
-		t.Fatalf("unexpected explicit primary: %q %v %q %q", current.CurrentModelID, current.CurrentModelSet, current.CurrentReasoningEffort, current.AppliedModelID)
+	if current.CurrentModelID != "" || current.CurrentReasoningEffort != "" || current.AppliedModelID != "gpt-6-astra" {
+		t.Fatalf("unexpected explicit primary: %q %q %q", current.CurrentModelID, current.CurrentReasoningEffort, current.AppliedModelID)
 	}
 	m4HTTPRequestTime(t, toPrimary, "updatedAt", current.UpdatedAt, before, after)
 	contract.assertGolden("solo_m4_lifecycle_contract.json")

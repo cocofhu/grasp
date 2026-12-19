@@ -88,8 +88,8 @@ func (s serviceAdapter) Delete(_ context.Context, sessionID, name string) error 
 func (s serviceAdapter) DeleteByID(_ context.Context, id string) error {
 	err := s.store.DeleteByID(id)
 	switch {
-	case errors.Is(err, ErrNotFound):
-		return apperr.Wrap(err, http.StatusNotFound, apperr.ArtifactRecordNotFound, ErrNotFound.Error(), nil)
+	case errors.Is(err, api.ErrNotFound):
+		return apperr.Wrap(err, http.StatusNotFound, apperr.ArtifactRecordNotFound, api.ErrNotFound.Error(), nil)
 	default:
 		return err
 	}
@@ -102,7 +102,7 @@ func (s serviceAdapter) DeleteForSessions(_ context.Context, sessionIDs ...strin
 func (s serviceAdapter) OpenFile(ctx context.Context, ref api.FileRef) (api.File, error) {
 	file, err := s.store.OpenFile(ctx, ref.ID, ref.Revision)
 	if errors.Is(err, gorm.ErrRecordNotFound) {
-		err = apperr.Wrap(err, http.StatusNotFound, apperr.ArtifactRecordNotFound, ErrNotFound.Error(), nil)
+		err = apperr.Wrap(err, http.StatusNotFound, apperr.ArtifactRecordNotFound, api.ErrNotFound.Error(), nil)
 	}
 	return api.File{Artifact: app.ToArtifact(file.Artifact), Reader: file.Reader, MimeType: file.MimeType, SHA256: file.SHA256}, err
 }
@@ -128,8 +128,6 @@ func version(row models.ArtifactVersion) api.Version {
 		MimeType: row.MimeType, SHA256: row.SHA256, PathRef: row.PathRef, CreatedAt: row.CreatedAt,
 	}
 }
-
-func SoloReads(db *gorm.DB) api.SoloReads { return app.NewReads(db) }
 
 // References gives reference sources read access to artifacts and their files.
 func References(db *gorm.DB) api.ReferenceAccess {

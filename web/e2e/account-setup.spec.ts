@@ -11,7 +11,7 @@ test('creates the first administrator, manages accounts and signs in again', asy
   await installWorkspaceApiDefaults(page)
   await page.addInitScript(() => localStorage.setItem('grasp-locale', 'en'))
   await routeApi(page, '**/api/auth/me', async (route) => {
-    if (!signedIn) await route.fulfill({ status: 401, json: { error: 'unauthorized' } })
+    if (!signedIn) await route.fulfill({ status: 401, json: { code: 'authentication_required', message: 'unauthorized' } })
     else await route.fulfill({ json: session })
   })
   await routeApi(page, '**/api/auth/setup', async (route) => {

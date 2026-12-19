@@ -21,7 +21,6 @@
     "cacheControl": "",
     "body": {
       "code": "authentication_required",
-      "error": "unauthorized",
       "message": "unauthorized"
     }
   },
@@ -31,7 +30,6 @@
     "cacheControl": "",
     "body": {
       "code": "commit_email_invalid",
-      "error": "commit email address is invalid",
       "message": "commit email address is invalid"
     }
   },
@@ -41,7 +39,6 @@
     "cacheControl": "",
     "body": {
       "code": "branch_invalid",
-      "error": "branch name must not contain spaces, | or ,",
       "message": "branch name must not contain spaces, | or ,"
     }
   },
@@ -51,7 +48,6 @@
     "cacheControl": "",
     "body": {
       "code": "repo_dir_invalid",
-      "error": "directory name may contain only letters, digits, '.', '_' and '-'",
       "message": "directory name may contain only letters, digits, '.', '_' and '-'"
     }
   },
@@ -61,7 +57,6 @@
     "cacheControl": "",
     "body": {
       "code": "commit_name_invalid",
-      "error": "commit author name must be at most 120 characters without \u003c, \u003e or line breaks",
       "message": "commit author name must be at most 120 characters without \u003c, \u003e or line breaks"
     }
   },
@@ -71,7 +66,6 @@
     "cacheControl": "",
     "body": {
       "code": "repo_url_invalid",
-      "error": "repository URL must start with https://, ssh:// or git@",
       "message": "repository URL must start with https://, ssh:// or git@"
     }
   },
@@ -99,7 +93,6 @@
     "cacheControl": "",
     "body": {
       "code": "credential_unavailable",
-      "error": "credential service is unavailable",
       "message": "credential service is unavailable"
     }
   },
@@ -109,7 +102,6 @@
     "cacheControl": "",
     "body": {
       "code": "cross_origin_session_request",
-      "error": "cross_origin_session_request",
       "message": "cross_origin_session_request"
     }
   },
@@ -127,7 +119,6 @@
     "cacheControl": "",
     "body": {
       "code": "repository_not_found",
-      "error": "repository not found",
       "message": "repository not found"
     }
   },
@@ -153,7 +144,6 @@
     "cacheControl": "",
     "body": {
       "code": "name_taken",
-      "error": "a repository with this name already exists",
       "message": "a repository with this name already exists"
     }
   },
@@ -175,7 +165,6 @@
     "cacheControl": "",
     "body": {
       "code": "request_failed",
-      "error": "Internal Server Error",
       "message": "Internal Server Error"
     }
   },
@@ -200,7 +189,6 @@
     "cacheControl": "",
     "body": {
       "code": "invalid_request_body",
-      "error": "invalid request body",
       "message": "invalid request body"
     }
   },
@@ -210,7 +198,6 @@
     "cacheControl": "",
     "body": {
       "code": "repository_not_found",
-      "error": "repository not found",
       "message": "repository not found"
     }
   },
@@ -220,7 +207,6 @@
     "cacheControl": "",
     "body": {
       "code": "repository_not_found",
-      "error": "repository not found",
       "message": "repository not found"
     }
   },
@@ -230,7 +216,6 @@
     "cacheControl": "",
     "body": {
       "code": "name_required",
-      "error": "repository name is required",
       "message": "repository name is required"
     }
   },
@@ -240,7 +225,6 @@
     "cacheControl": "",
     "body": {
       "code": "repository_not_found",
-      "error": "repository not found",
       "message": "repository not found"
     }
   },
@@ -250,7 +234,6 @@
     "cacheControl": "",
     "body": {
       "code": "solo_unavailable",
-      "error": "solo unavailable",
       "message": "solo unavailable"
     }
   },

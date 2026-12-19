@@ -100,22 +100,22 @@
       "id": "488",
       "zh-CN": {
         "title": "先查升级方式",
-        "summary": "升级先翻变更日志，旧文件迁移盯deferred=0！",
+        "summary": "新装前先阅读变更日志，准备两套空库并保留原部署。",
         "dialogue": [
           [["DeepSeek娘", "出新版啦！直接`pull`最新镜像原地重启，三分钟收工！"]],
           [["Kimi娘", "停！升级第一件事永远先翻`CHANGELOG.md`，防破坏性变更！"]],
-          [["DeepSeek娘", "要看支持原地还是空库新装！旧文件迁移咋验迁干净了？"]],
-          [["GPT娘", "先跑文件迁移盯紧`deferred=0`，再切新版！"]]
+          [["DeepSeek娘", "这版要全新安装。数据目录怎么准备？"]],
+          [["GPT娘", "Grasp 和网关各用空库和新目录，保留原部署以便回退！"]]
         ]
       },
       "en": {
         "title": "Check Changelog Before Upgrading",
-        "summary": "Always read CHANGELOG.md before upgrading and verify deferred=0 on file migration!",
+        "summary": "Check the release notes, prepare fresh databases and retain the original deployment.",
         "dialogue": [
           [["DeepSeek-chan", "New release dropped! Just pull the latest image and restart—done in 3 minutes!"]],
           [["Kimi-chan", "Halt! Step one of every upgrade is reading CHANGELOG.md for breaking changes!"]],
-          [["DeepSeek-chan", "Got it—check in-place versus fresh install! How do I verify file migration?"]],
-          [["GPT-chan", "Run cmd/migrate-files and confirm deferred=0 before cutting over to the new version!"]]
+          [["DeepSeek-chan", "This version needs a fresh install. What data directories should I use?"]],
+          [["GPT-chan", "Give Grasp and the gateway separate empty databases and directories. Keep the old stack for rollback!"]]
         ]
       }
     },

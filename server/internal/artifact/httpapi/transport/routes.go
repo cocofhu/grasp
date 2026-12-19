@@ -8,7 +8,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/artifact/api"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/gin-gonic/gin"
@@ -26,7 +25,6 @@ type Config struct {
 	Attachment func(string) string
 
 	WriteError       func(*gin.Context, error)
-	WritePublicError func(*gin.Context, *apperr.Error, gin.H)
 	ArtifactNotFound error
 }
 

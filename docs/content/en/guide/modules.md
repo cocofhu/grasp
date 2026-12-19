@@ -75,7 +75,7 @@ The `repositories` module stores Git repository settings. The `projects` module 
 | `mcp` | Issues a tool endpoint and token for each session and limits artifact access to that session |
 | `runtime` | Builds launch configuration, prompts and handoffs, resolves model bindings and prepares Codex and repository credentials |
 | `sandboxops` | Starts, reconnects and reclaims project sandboxes and reads live or archived logs |
-| `modelrouting` | Tool-independent model connections and bindings. It does not store secrets or run CLIs |
+| `modelconfig` | `modelconfig/api/modelrouting` defines connections, bindings and model selection rules. `modelconfig/api/toolpolicy` checks coding tool capabilities. |
 | `clicatalog`, `opencodecatalog`, `codexoauth` | Model selection helpers: common model lists per CLI, the OpenCode catalog from models.dev, and ChatGPT sign-in and refresh for Codex |
 
 ### Sandbox and workspace {#server-sandbox}
@@ -104,7 +104,7 @@ The gateway client lives in `internal/sandboxgw`.
 
 | Package | Responsibility |
 | --- | --- |
-| `database` | Opens the configured database (SQLite, MySQL or PostgreSQL), runs migrations and seeds the single workspace |
+| `database` | Opens SQLite, MySQL or PostgreSQL, initializes the schema on first installation and verifies it on restart |
 | `filestore`, `blob` | File storage outside the database. `filestore` owns content-addressed references; `blob` stores attachments behind `blob:{id}` references. A reference is never an authorization credential |
 | `crypto`, `envauth` | Encrypted credential storage keyed by `security.secrets_key`; the credential environment variable names for each coding tool |
 | `tokenledger` | Append-only token usage ledger read by analytics and the top bar |
@@ -117,7 +117,7 @@ The gateway client lives in `internal/sandboxgw`.
 | --- | --- |
 | `cmd/server` | Main service |
 | `cmd/doctor` | Health check, used by the release stack's container health check |
-| `cmd/migrate-files` | Moves legacy file payloads out of the database and verifies them; resumable |
+| `cmd/gen-errcodes` | Generates web client types from the server error codes |
 | `cmd/gen-configdoc` | Generates `CONFIGURATION.md` from the configuration definitions; CI checks it is in sync |
 | `cmd/gen-codingtools` | Generates server, front-end and sandbox data from `codingtools/` |
 | `cmd/gen-plugins` | Generates the server and front-end registration code from the feature selection |
@@ -127,7 +127,7 @@ The gateway client lives in `internal/sandboxgw`.
 
 | Change | Where to put it |
 | --- | --- |
-| Add a coding tool | Add one description in `codingtools/`, a hand-written `modelrouting.Backend` constant, a logo and translations. Add an adapter for a different transport and update the sandbox image as installation requires. Cover the tool in the Agent E2E matrix. [Agent backend adapters SEAM.md](https://github.com/cocofhu/grasp/blob/main/server/internal/runtime/api/SEAM.md) |
+| Add a coding tool | Add one description in `codingtools/`, a hand-written `clicatalog.Backend` constant, a logo and translations. Add an adapter for a different transport and update the sandbox image as installation requires. Cover the tool in the Agent E2E matrix. [Agent backend adapters SEAM.md](https://github.com/cocofhu/grasp/blob/main/server/internal/runtime/api/SEAM.md) |
 | Add a built-in tool | Wire the tool in its domain provider through `mcp/module.go`. [Built-in tools SEAM.md](https://github.com/cocofhu/grasp/blob/main/server/internal/mcp/toolreg/api/SEAM.md) |
 | Add an @ reference source | Register the source in `plugins/reference/server/module.go` and `plugins/reference/web/source/index.ts`. [Reference sources SEAM.md](https://github.com/cocofhu/grasp/blob/main/server/internal/reference/api/SEAM.md) |
 | Add a feature-level plugin | Give the feature a directory and `plugin.yaml` under `plugins/`, update `plugins.yaml`, and regenerate the registries. [Feature plugin guide](https://github.com/cocofhu/grasp/blob/main/docs/dev/feature-plugins.md) |

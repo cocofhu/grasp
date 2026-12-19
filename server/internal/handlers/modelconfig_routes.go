@@ -6,6 +6,6 @@ import modelconfighttp "github.com/cocofhu/grasp/internal/modelconfig/httpapi"
 func (h *Handlers) ModelConfigRouteConfig() modelconfighttp.Config {
 	return modelconfighttp.Config{
 		Connections: h.ModelConnections, Configurations: h.ModelConfigurations,
-		WriteError: writeError, WriteErrorStatus: writeErrorStatus, WriteCodedError: writeCodedError,
+		WriteError: writeError, WriteErrorStatus: writeErrorStatus,
 	}
 }

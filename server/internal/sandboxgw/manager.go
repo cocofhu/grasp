@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"path"
 	"regexp"
 	"strings"
 	"time"
@@ -58,7 +59,7 @@ type Manager struct {
 	// so tests that create sandboxes never block on real SSH.
 	installHelpers bool
 
-	// bundles serves short-lived ConfigHome .tgz for gateway config.bundleUrl.
+	// bundles serves short-lived ConfigHome .tgz for SANDBOX_INJECT.
 	bundles *BundleStore
 	// injectAdvertiseFallback is the boot-time MCP/inject base URL; live
 	// config.ResolveMCPAdvertise is preferred at Create time.
@@ -94,7 +95,7 @@ type ManagerOptions struct {
 	// InstallHelpers seeds sandbox-side helper CLIs (artifact-upload) over SSH
 	// on Create. Production wiring enables it; tests leave it off.
 	InstallHelpers bool
-	// InjectStore holds ConfigHome .tgz blobs referenced by config.bundleUrl.
+	// InjectStore holds ConfigHome .tgz blobs referenced by SANDBOX_INJECT.
 	InjectStore *BundleStore
 	// InjectAdvertise is the sandbox-reachable base URL for /sandbox-inject/*
 	// (usually server.mcp_advertise). Empty → ResolveMCPAdvertise at Create.
@@ -125,7 +126,7 @@ type Spec struct {
 	// Labels are extra gateway labels for discovery/reconciliation.
 	Labels map[string]string
 	// ConfigHome, when set, is a host dir of rules/skills/mcp.json published as
-	// a .tgz and injected via gateway config.bundleUrl before sandbox start.
+	// a .tgz and injected via SANDBOX_INJECT before sandbox start.
 	ConfigHome string
 	// ConfigRoot is the in-sandbox path for ConfigHome (default /root/.cursor).
 	ConfigRoot string
@@ -309,7 +310,6 @@ func DecodeRepos(s string) []RepoSpec {
 // (22) used for the data plane.
 type Sandbox struct {
 	ID             string // gateway sandbox id (authoritative handle)
-	Name           string // == ID (kept for API/DB compatibility)
 	Image          string // gateway-reported image of the existing container
 	MemoryMB       int64  // gateway-resolved memory limit; 0 when not reported
 	Host           string // session endpoint host
@@ -387,27 +387,34 @@ func (m *Manager) creds(host string, port int) sshCreds {
 }
 
 // sandboxFromGW maps a gateway record's endpoints onto a Sandbox handle.
-func (m *Manager) sandboxFromGW(sb *GWSandbox, workspaceDir string) *Sandbox {
+func (m *Manager) sandboxFromGW(sb *GWSandbox) (*Sandbox, error) {
+	if err := sb.validateWorkspace(); err != nil {
+		return nil, err
+	}
 	sh, sp := hostPortOf(sb.Endpoint("session"))
 	_, ide := hostPortOf(sb.Endpoint("ide"))
 	sshHost, sshPort := hostPortOf(sb.Endpoint("ssh"))
 	if sshHost == "" {
 		sshHost = sh
 	}
-	if sb.WorkspaceDir != "" {
-		workspaceDir = sb.WorkspaceDir
-	}
-	if workspaceDir == "" {
-		workspaceDir = m.WorkspaceDir
-	}
 	out := &Sandbox{
-		ID: sb.ID, Name: sb.ID, Image: sb.Image, Host: sh, Port: sp, CodeServerPort: ide,
-		SSHHost: sshHost, SSHPort: sshPort, WorkspaceDir: workspaceDir, mgr: m, Blobs: m.blobs,
+		ID: sb.ID, Image: sb.Image, Host: sh, Port: sp, CodeServerPort: ide,
+		SSHHost: sshHost, SSHPort: sshPort, WorkspaceDir: sb.WorkspaceDir, mgr: m, Blobs: m.blobs,
 	}
 	if sb.Resources != nil {
 		out.MemoryMB = sb.Resources.MemoryMB
 	}
-	return out
+	return out, nil
+}
+
+// Workspace identity is fixed when a workload is created. A changed manager
+// default must never redirect worktree operations on an existing sandbox.
+func (sb *GWSandbox) validateWorkspace() error {
+	dir := sb.WorkspaceDir
+	if !path.IsAbs(dir) || dir == "/" || path.Clean(dir) != dir || strings.ContainsRune(dir, 0) {
+		return fmt.Errorf("sandbox %s has no valid saved workspace directory", sb.ID)
+	}
+	return nil
 }
 
 // Create provisions a sandbox via the gateway, waits until it is running with a
@@ -476,7 +483,11 @@ func (m *Manager) Create(ctx context.Context, spec Spec) (*Sandbox, error) {
 	// and the runtime bundle into GRASP_RUNTIME_URL. The catalog must land
 	// before git clone; startup.sh runs inject first. All share one auth token.
 	var bundleIDs []string
-	if inj := m.buildMultiInject(spec.ConfigHome, configRoot, spec.GitCredentials, runtimeData); inj.ok() {
+	if m.bundles != nil || runtimeData != nil || spec.ConfigHome != "" || len(spec.GitCredentials) != 0 {
+		inj, err := m.prepareMultiInject(spec.ConfigHome, configRoot, spec.GitCredentials, runtimeData)
+		if err != nil {
+			return nil, fmt.Errorf("prepare sandbox inputs: %w", err)
+		}
 		if len(inj.parts) > 0 {
 			env["SANDBOX_INJECT"] = strings.Join(inj.parts, ",")
 			log.Info().Str("sandbox_inject", env["SANDBOX_INJECT"]).
@@ -489,23 +500,16 @@ func (m *Manager) Create(ctx context.Context, spec Spec) (*Sandbox, error) {
 		env["SANDBOX_INJECT_HEADERS"] = inj.headers
 		req.Env = env
 		bundleIDs = inj.ids
-	} else if runtimeData != nil {
-		return nil, fmt.Errorf("sandbox runtime bundle needs the inject store and a sandbox-reachable server URL (server.mcp_advertise)")
-	} else if cfg := m.buildInjectConfig(spec.ConfigHome, configRoot); cfg != nil {
-		// Fallback single ConfigHome inject (no SSH).
-		req.Config = cfg
-		if id := bundleIDFromURL(cfg.BundleURL); id != "" {
-			bundleIDs = []string{id}
-		}
-		log.Info().Str("bundleUrl", cfg.BundleURL).Str("configRoot", configRoot).
-			Msg("sandbox config inject via bundleUrl")
 	}
 
 	running, err := m.launchGuest(ctx, spec.Name, req, bundleIDs)
 	if err != nil {
 		return nil, err
 	}
-	sb := m.sandboxFromGW(running, workspaceDir)
+	sb, err := m.sandboxFromGW(running)
+	if err != nil {
+		return nil, err
+	}
 	sb.ConfigRoot = configRoot
 	if runtimeData != nil {
 		m.runtime.noteInstalled(sb.ID, runtimeMan.Version)
@@ -516,7 +520,7 @@ func (m *Manager) Create(ctx context.Context, spec Spec) (*Sandbox, error) {
 	// startup.sh finishes SANDBOX_INJECT fetch; early Delete → 401 and no
 	// mcp.json. Images without sshd also cannot SSH-heal. Bundles expire via
 	// DefaultInjectBundleTTL instead.
-	// If bundleUrl inject was skipped or failed in-image, SSH-sync as heal
+	// If startup did not extract the configuration, retry through SSH
 	// (no-op when the sandbox image has no sshd).
 	if spec.ConfigHome != "" && !m.configHomePresent(ctx, sb, configRoot) {
 		m.EnsureConfigHome(ctx, sb, spec.ConfigHome, configRoot)
@@ -577,32 +581,6 @@ func (m *Manager) configHomePresent(ctx context.Context, sb *Sandbox, configRoot
 	return err == nil
 }
 
-// buildInjectConfig packs ConfigHome and returns gateway config.bundleUrl inject.
-func (m *Manager) buildInjectConfig(hostDir, configRoot string) *GWConfigInject {
-	hostDir = strings.TrimSpace(hostDir)
-	if hostDir == "" || m.bundles == nil {
-		return nil
-	}
-	base := strings.TrimRight(config.ResolveMCPAdvertise(m.injectAdvertiseFallback), "/")
-	if base == "" {
-		return nil
-	}
-	data, err := PackConfigHomeTarGz(hostDir)
-	if err != nil {
-		log.Warn().Err(err).Str("dir", hostDir).Msg("pack config-home inject bundle failed")
-		return nil
-	}
-	id, token := m.bundles.Put(data, DefaultInjectBundleTTL)
-	if id == "" || token == "" {
-		return nil
-	}
-	return &GWConfigInject{
-		ConfigRoot: configRoot,
-		BundleURL:  base + "/sandbox-inject/" + id + ".tgz",
-		Headers:    "Authorization: Bearer " + token,
-	}
-}
-
 // injectPlan is the pre-start inject for one sandbox: SANDBOX_INJECT parts
 // (SSH staging first, then ConfigHome), the runtime bundle URL and the shared
 // Authorization header.
@@ -615,17 +593,7 @@ type injectPlan struct {
 
 func (p injectPlan) ok() bool { return len(p.parts) > 0 || p.runtimeURL != "" }
 
-// buildMultiInject registers the Git catalog, the optional ConfigHome and
-// runtime bundles under one bearer token. The zero plan means nothing to inject (or no
-// inject store / reachable base URL).
-func (m *Manager) buildMultiInject(configHome, configRoot string, gitCredentials []GitCredential, runtime []byte) injectPlan {
-	plan, err := m.prepareMultiInject(configHome, configRoot, gitCredentials, runtime)
-	if err != nil {
-		log.Warn().Err(err).Msg("prepare sandbox inject failed")
-	}
-	return plan
-}
-
+// prepareMultiInject publishes the complete input set under one bearer token.
 func (m *Manager) prepareMultiInject(configHome, configRoot string, gitCredentials []GitCredential, runtime []byte) (plan injectPlan, err error) {
 	if m.bundles == nil {
 		return plan, fmt.Errorf("sandbox inject store is unavailable")
@@ -689,18 +657,6 @@ func (m *Manager) prepareMultiInject(configHome, configRoot string, gitCredentia
 	return plan, nil
 }
 
-func bundleIDFromURL(u string) string {
-	u = strings.TrimSpace(u)
-	if u == "" {
-		return ""
-	}
-	i := strings.LastIndex(u, "/")
-	if i < 0 {
-		return ""
-	}
-	return strings.TrimSuffix(u[i+1:], ".tgz")
-}
-
 // Attach rebuilds a Sandbox handle for an existing gateway sandbox by id.
 // When a per-sandbox token lookup is configured, the handle's password is that
 // token so a later data-plane dial can recover a key mismatch.
@@ -726,7 +682,10 @@ func (m *Manager) attach(ctx context.Context, id, token string, ensure bool) (*S
 	if sb.Endpoint("session") == "" {
 		return nil, fmt.Errorf("sandbox %s has no session endpoint (status=%s)", id, sb.Status)
 	}
-	out := m.sandboxFromGW(sb, m.WorkspaceDir)
+	out, err := m.sandboxFromGW(sb)
+	if err != nil {
+		return nil, err
+	}
 	if p := strings.TrimSpace(token); p != "" {
 		out.Password = p
 	} else if m.dataPlanePassword != nil {
@@ -752,7 +711,7 @@ func (m *Manager) DestroyByName(ctx context.Context, id string) error {
 }
 
 // Logs fetches PID1 combined stdout/stderr via the gateway control plane.
-// id is the gateway sandbox id (also stored as Sandbox.Name). Empty content
+// id is the gateway sandbox id (stored as the resident name). Empty content
 // with a nil error means a successful read with no output yet.
 func (m *Manager) Logs(ctx context.Context, id string, tail int) (string, error) {
 	if m.gw == nil {
@@ -984,16 +943,6 @@ func (m *Manager) ExecScript(ctx context.Context, id string, timeout time.Durati
 
 // --- Sandbox data-plane (over SSH) -------------------------------------------
 
-func (s *Sandbox) workspaceDir() string {
-	if s.WorkspaceDir != "" {
-		return s.WorkspaceDir
-	}
-	if s.mgr != nil {
-		return s.mgr.WorkspaceDir
-	}
-	return ""
-}
-
 func (s *Sandbox) dataPlanePassword() string {
 	if s == nil {
 		return ""
@@ -1032,7 +981,7 @@ func (s *Sandbox) resolvePath(path string) string {
 	if strings.HasPrefix(path, "/") {
 		return path
 	}
-	return strings.TrimRight(s.workspaceDir(), "/") + "/" + path
+	return strings.TrimRight(s.WorkspaceDir, "/") + "/" + path
 }
 
 // ReadFile reads a file from inside the sandbox (relative paths resolve against

@@ -624,8 +624,8 @@ func (h *Host) savePreviewPort(ctx context.Context, ops PreviewSandboxOps, sessi
 		desk.ShowPreviewOnDesktop(sandboxName, port)
 	}
 	reg := PreviewRegistration{ProxyURL: proxyURL, Note: bindNote}
-	if h.previewDirect(sessionID) && exp != nil {
-		reg.PublicURL = exp.URL(ctx, target, binding)
+	if h.previewDirect(sessionID) {
+		reg.PublicURL = previewview.RecordURL(ctx, exp, target, binding)
 	}
 	return reg, nil
 }
@@ -712,6 +712,8 @@ func (h *Host) previewExposer(ctx context.Context, sandboxName string) previewap
 }
 
 func (h *Host) annotatePreviewTransport(p PreviewPort) PreviewPort {
+	// Only the current authorization and policy may supply a direct URL.
+	p.Mode, p.DirectURL = PreviewModeUnset, ""
 	if !h.previewDirect(p.SessionID) {
 		return p
 	}
@@ -719,7 +721,7 @@ func (h *Host) annotatePreviewTransport(p PreviewPort) PreviewPort {
 	ctx := context.Background()
 	exp := h.previewExposer(ctx, p.SandboxName)
 	binding := previewapi.Binding{Strategy: previewapi.Name(p.ExposeStrategy), Key: p.ExposeKey}
-	p.DirectURL = previewview.RecordURL(ctx, exp, previewapi.Target{Upstream: p.Host}, binding, p.DirectURL)
+	p.DirectURL = previewview.RecordURL(ctx, exp, previewapi.Target{Upstream: p.Host}, binding)
 	return p
 }
 

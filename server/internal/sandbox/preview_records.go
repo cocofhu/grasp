@@ -8,18 +8,20 @@ import (
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/sandbox/api"
+	"github.com/cocofhu/grasp/internal/sandbox/api/storage"
+
 	soloapi "github.com/cocofhu/grasp/internal/solo/api"
 	"gorm.io/gorm"
 )
 
 type previewRecords struct {
 	sessions  soloapi.PreviewSessions
-	residents *Records
+	residents storage.Inventory
 }
 
 // NewPreviewRecords resolves a preview only for a chat's current project resident.
 func NewPreviewRecords(db *gorm.DB, sessions soloapi.PreviewSessions) api.PreviewRecords {
-	return &previewRecords{sessions: sessions, residents: NewRecords(db)}
+	return &previewRecords{sessions: sessions, residents: storage.NewRecords(db)}
 }
 
 func (s *previewRecords) binding(sessionID, user string) (api.PreviewBinding, soloapi.ChatBinding, bool) {

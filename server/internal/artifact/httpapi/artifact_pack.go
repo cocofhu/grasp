@@ -41,7 +41,7 @@ func (h *artifactRoutes) PackSessionArtifacts(c *gin.Context) {
 	// member can still return an error before sending a successful response.
 	archive, err := os.CreateTemp("", "grasp-artifacts-*.zip")
 	if err != nil {
-		h.WritePublicError(c, apperr.Wrap(err, http.StatusServiceUnavailable, apperr.ArtifactPackUnavailable, "The artifact archive could not be prepared", nil), nil)
+		h.WriteError(c, apperr.Wrap(err, http.StatusServiceUnavailable, apperr.ArtifactPackUnavailable, "The artifact archive could not be prepared", nil))
 		return
 	}
 	defer func() { _ = archive.Close(); _ = os.Remove(archive.Name()) }()
@@ -49,7 +49,7 @@ func (h *artifactRoutes) PackSessionArtifacts(c *gin.Context) {
 	err = h.writeArtifactsZIP(c, archive, dirName, arts)
 	if err != nil {
 		_ = c.Error(err)
-		h.WritePublicError(c, apperr.New(http.StatusServiceUnavailable, apperr.ArtifactPackUnavailable, "The artifact archive could not be prepared", nil), nil)
+		h.WriteError(c, apperr.New(http.StatusServiceUnavailable, apperr.ArtifactPackUnavailable, "The artifact archive could not be prepared", nil))
 		return
 	}
 

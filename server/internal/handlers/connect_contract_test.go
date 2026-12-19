@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
+
 	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
@@ -40,7 +42,7 @@ func TestSandboxConnectContract(t *testing.T) {
 	hn.fg.Seed(name)
 	hn.fg.SetEndpoints(name, map[string]string{"ide": address, "session": address})
 	seedM4HTTPRows(t, hn, &models.Sandbox{
-		ID: 532, ProjectID: new("project-532"), ProjectOwner: "admin", Name: name,
+		ID: 532, ProjectID: new("project-532"), ProjectOwner: "admin", Name: sandboxtest.LocalID(name),
 		Status: models.SandboxStatusRunning, CodeServerPort: port, ACPPort: port,
 	})
 	server := httptest.NewServer(hn.r)

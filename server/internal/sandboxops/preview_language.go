@@ -2,7 +2,7 @@ package sandboxops
 
 import (
 	"github.com/cocofhu/grasp/internal/lang"
-	solomodule "github.com/cocofhu/grasp/internal/solo"
+	solomodule "github.com/cocofhu/grasp/internal/solo/api/storage"
 	"gorm.io/gorm"
 )
 

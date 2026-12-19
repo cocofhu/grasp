@@ -72,7 +72,7 @@ func TestListenerFailure(t *testing.T) {
 }
 
 func TestDetachedListenerViaExec(t *testing.T) {
-	svc := listenerTestService(t, "sb-dl")
+	svc := listenerTestService(t, sandboxtest.LocalID("sb-dl"))
 	var sawScript string
 	reply, replyErr := "OK pid=7777\n", error(nil)
 	restore := sandbox.SetExecHook(func(_ context.Context, _ string, _ int, _ string, stdin io.Reader) ([]byte, error) {
@@ -82,7 +82,7 @@ func TestDetachedListenerViaExec(t *testing.T) {
 	})
 	t.Cleanup(restore)
 
-	pid, err := svc.DetachedListener(context.Background(), "sb-dl", 8080)
+	pid, err := svc.DetachedListener(context.Background(), sandboxtest.LocalID("sb-dl"), 8080)
 	if err != nil || pid != 7777 {
 		t.Fatalf("pid=%d err=%v", pid, err)
 	}
@@ -97,17 +97,17 @@ func TestDetachedListenerViaExec(t *testing.T) {
 
 	reply = "ATTACHED pid=12\nCMD node server.js\n"
 	var attached *mcp.AttachedListenerError
-	if _, err := svc.DetachedListener(context.Background(), "sb-dl", 8080); !errors.As(err, &attached) || attached.PID != 12 {
+	if _, err := svc.DetachedListener(context.Background(), sandboxtest.LocalID("sb-dl"), 8080); !errors.As(err, &attached) || attached.PID != 12 {
 		t.Fatalf("want attached, got %v", err)
 	}
 
 	reply, replyErr = "preview: no listener on port 8080\n", errors.New("Process exited with status 1")
-	if _, err := svc.DetachedListener(context.Background(), "sb-dl", 8080); err == nil ||
+	if _, err := svc.DetachedListener(context.Background(), sandboxtest.LocalID("sb-dl"), 8080); err == nil ||
 		!strings.Contains(err.Error(), "no listener on port 8080") || !strings.Contains(err.Error(), "status 1") {
 		t.Fatalf("want script reason and exit status, got %v", err)
 	}
 	reply = ""
-	if _, err := svc.DetachedListener(context.Background(), "sb-dl", 8080); err == nil || !strings.Contains(err.Error(), "status 1") {
+	if _, err := svc.DetachedListener(context.Background(), sandboxtest.LocalID("sb-dl"), 8080); err == nil || !strings.Contains(err.Error(), "status 1") {
 		t.Fatalf("want exit status, got %v", err)
 	}
 
@@ -117,7 +117,7 @@ func TestDetachedListenerViaExec(t *testing.T) {
 }
 
 func TestListenAddrs(t *testing.T) {
-	svc := listenerTestService(t, "sb-ls")
+	svc := listenerTestService(t, sandboxtest.LocalID("sb-ls"))
 	var sawScript string
 	restore := sandbox.SetExecHook(func(_ context.Context, _ string, _ int, _ string, stdin io.Reader) ([]byte, error) {
 		b, _ := io.ReadAll(stdin)
@@ -126,7 +126,7 @@ func TestListenAddrs(t *testing.T) {
 	})
 	t.Cleanup(restore)
 
-	addrs, err := svc.ListenAddrs(context.Background(), "sb-ls", 17990)
+	addrs, err := svc.ListenAddrs(context.Background(), sandboxtest.LocalID("sb-ls"), 17990)
 	if err != nil {
 		t.Fatal(err)
 	}

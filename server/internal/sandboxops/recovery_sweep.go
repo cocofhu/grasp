@@ -6,15 +6,17 @@ import (
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
-	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox"
-	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/record"
+	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox/api/storage"
+
+	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/api/record"
+
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 )
 
 // RecoverySweep operates on saved cleanup and recovery intent after a restart
 // or a failed attempt. It uses the resident's original per-guest lock to prune.
 type RecoverySweep struct {
-	Records *sandboxrecords.Records
+	Records sandboxrecords.Records
 
 	Destroy func(context.Context, uint) error
 	Paused  func(uint)

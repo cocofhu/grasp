@@ -53,8 +53,13 @@ The sandbox owner supplies a temporary lease for Git operations.
 - A missing retry base preserves its resolved commit. Explicitly clearing the
   base selects main or the configured default branch. Automatic branch
   names come from the workspace name and avoid collisions.
-- Retries preserve successful checkouts. A merge targets one repository and
-  the exact source and destination branches and commits shown for review.
+- Retries preserve successful checkouts. Before each retry, invalidate the
+  previous failure so an interrupted attempt must be checked for a Git
+  receipt before changing the selection.
+- A merge targets one repository and the exact source and destination
+  branches and commits shown for review. For divergent histories, review
+  checks additions against the computed merge tree in a private repository.
+  Both review and publication use the same merge strategy.
   Only a completed merge containing the reviewed source counts as success.
 - The project's clone catalog includes descendant repositories. A repository
   cannot be deleted while any project still references it.
@@ -65,9 +70,9 @@ The sandbox owner supplies a temporary lease for Git operations.
   By default direct children move to the project root and session history
   remains read-only. Removing descendants or chats requires separate choices.
   Git branches remain available, including any unmerged commits.
-- DeleteSpace compares supplied workspace IDs and, for explicit chat
-  deletion, supplied conversation IDs against the actual selection. Even
-  an empty list is a confirmation. The service checks chats again after
+- DeleteSpace requires the full workspace ID list for cascading removal
+  and the full chat ID list for permanent chat deletion. An empty chat
+  list is an explicit confirmation. The service checks chats again after
   reserving the workspaces and before touching any files.
 - An interrupted removal reserves the selected workspaces and options for
   retry. If chat deletion already committed, a retry can finish with the
@@ -84,3 +89,6 @@ files do not acquire a workspace-wide write lock.
 
 Run `go test ./internal/projects/...` from the server directory. Git integration
 tests use disposable local repositories and the production sandbox script.
+Workspace admission and removal tests use SQLite. Set `TEST_MYSQL_DSN` and
+`TEST_POSTGRES_DSN` to run the same checks against disposable databases on
+the test servers.

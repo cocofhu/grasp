@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/artifact/api"
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/databasetest"
@@ -86,7 +87,7 @@ type deliveryFixture struct {
 	db           *gorm.DB
 	trace        *deliveryTrace
 	service      *ArtifactDeliveryService
-	turn         ArtifactTurn
+	turn         api.Turn
 	attachment   models.ArtifactAttachment
 	publications int
 }
@@ -99,8 +100,8 @@ func newDeliveryFixture(t *testing.T, db *gorm.DB) *deliveryFixture {
 	f := &deliveryFixture{t: t, db: db, trace: trace, service: NewArtifactService(stored).NewDelivery(nil, sandboxops.NewFileDelivery(stored)),
 		attachment: models.ArtifactAttachment{ArtifactID: deliveryAsset, Revision: 2, Name: "report.pdf", Kind: models.ArtifactKindPDF, MimeType: "application/pdf", SizeBytes: 42},
 	}
-	f.service.CurrentTurn = func(string) (ArtifactTurn, error) { return f.turn, nil }
-	f.service.Published = func(turn ArtifactTurn, attachment models.ArtifactAttachment) {
+	f.service.CurrentTurn = func(string) (api.Turn, error) { return f.turn, nil }
+	f.service.Published = func(turn api.Turn, attachment models.ArtifactAttachment) {
 		f.publications++
 		if turn != f.turn || attachment != f.withCaption("original") {
 			t.Errorf("published (%+v, %+v)", turn, attachment)
@@ -184,7 +185,7 @@ func (f *deliveryFixture) checkSoloDelivery() {
 	}); err != nil {
 		f.t.Fatal(err)
 	}
-	f.turn = ArtifactTurn{SessionID: old.SessionID, TurnID: "solo-new", ContextID: "new-context"}
+	f.turn = api.Turn{SessionID: old.SessionID, TurnID: "solo-new", ContextID: "new-context"}
 	f.send("solo-new-rollback", "original", failure, false, insertReceipt, selectReply, updateReply)
 	f.assertReceipts(f.db, f.turn.TurnID, 0)
 	var reply models.SoloMessage
@@ -197,7 +198,7 @@ func (f *deliveryFixture) checkSoloDelivery() {
 	f.assertReceipts(f.db, f.turn.TurnID, 1)
 	f.assertReply("reply:"+f.turn.TurnID, f.turn.ContextID, "", f.withCaption("original"))
 
-	f.turn = ArtifactTurn{SessionID: old.SessionID, TurnID: old.TurnID, ContextID: "new-context"}
+	f.turn = api.Turn{SessionID: old.SessionID, TurnID: old.TurnID, ContextID: "new-context"}
 	rejectUpdate = true
 	f.send("solo-existing-rollback", "original", failure, false, insertReceipt, selectReply)
 	f.assertReceipts(f.db, f.turn.TurnID, 0)

@@ -1,6 +1,21 @@
 package api
 
-import "context"
+import (
+	"context"
+	"errors"
+)
+
+var ErrNotFound = errors.New("artifact not found")
+
+// Turn is frozen before starting an import and revalidated before
+// publishing. A late upload must never attach itself to the next human turn.
+type Turn struct {
+	SessionID string
+	TurnID    string
+	ContextID string
+
+	SandboxID uint
+}
 
 type turnKey struct{}
 

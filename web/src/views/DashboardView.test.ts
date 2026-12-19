@@ -89,7 +89,7 @@ afterEach(() => {
 describe('project dashboard', () => {
   it('lists peer projects and omits models and vendor logos from chat rows and tooltips', async () => {
     vi.spyOn(api, 'listSoloSessions').mockResolvedValue({
-      sessions: [{ ...chat, initialModelId: 'deepseek/deepseek-flash', currentModelSet: true, currentModelId: 'openai/gpt-5' }],
+      sessions: [{ ...chat, initialModelId: 'deepseek/deepseek-flash', currentModelId: 'openai/gpt-5' }],
       maxSandboxes: 4,
     })
     const { wrapper } = await render()

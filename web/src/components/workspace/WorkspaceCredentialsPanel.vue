@@ -663,9 +663,9 @@ async function create() {
       savedConnection.value = await api.createModelConnection({ name: connectionName.value, providerId: createIssuer.value, protocol: connectionForm.protocol, baseUrl: connectionForm.baseUrl.trim(), credentialId: created.id, auth: { scheme: connectionForm.scheme }, models: [], state: 'active' })
     }
   } catch (e: unknown) {
-    const err = e as { code?: string; alias?: string; message?: string }
+    const err = e as { code?: string; params?: { alias?: string }; message?: string }
     if (!savedCredential.value && err.code === 'alias_taken') {
-      aliasError.value = t('pages.workspace.credentials.aliasTaken', { alias: err.alias || alias })
+      aliasError.value = t('pages.workspace.credentials.aliasTaken', { alias: err.params?.alias || alias })
       return
     }
     createError.value = String(err.message || e)

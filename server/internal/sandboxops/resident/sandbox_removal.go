@@ -3,7 +3,8 @@ package resident
 import (
 	"context"
 
-	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox"
+	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox/api/storage"
+
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 )
 

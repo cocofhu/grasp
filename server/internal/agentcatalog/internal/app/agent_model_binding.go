@@ -4,12 +4,12 @@ import (
 	"fmt"
 
 	"github.com/cocofhu/grasp/internal/envauth"
-	"github.com/cocofhu/grasp/internal/modelrouting"
+	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
 )
 
 // validateAdditionalModelConfigurations validates each alternate with its own
 // coding tool; the Agent's acpBackend only describes the default group.
-func validateAdditionalModelConfigurations(binding *modelrouting.Binding, resolve func(*modelrouting.Binding) (string, error), validate func(string, *modelrouting.Binding) error) error {
+func validateAdditionalModelConfigurations(binding *modelrouting.AgentBinding, resolve func(*modelrouting.AgentBinding) (string, error), validate func(string, *modelrouting.AgentBinding) error) error {
 	for _, id := range modelrouting.ConfigurationIDs(binding) {
 		if id == binding.ConfigurationID {
 			continue
@@ -33,12 +33,12 @@ func validateAdditionalModelConfigurations(binding *modelrouting.Binding, resolv
 
 // SetModelBindingResolver wires validation for explicitly saved bindings.
 // Agents can save only named model configuration references.
-func (s *AgentService) SetModelBindingResolver(validate func(string, *modelrouting.Binding) error) {
+func (s *AgentService) SetModelBindingResolver(validate func(string, *modelrouting.AgentBinding) error) {
 	s.validateModelBinding = validate
 }
 
 // SetModelConfigurationResolver derives the CLI from the saved model configuration.
-func (s *AgentService) SetModelConfigurationResolver(resolve func(*modelrouting.Binding) (string, error)) {
+func (s *AgentService) SetModelConfigurationResolver(resolve func(*modelrouting.AgentBinding) (string, error)) {
 	s.resolveModelConfiguration = resolve
 }
 
@@ -59,4 +59,12 @@ func withoutModelRoutingEnv(env map[string]string) map[string]string {
 	}
 	envauth.ClearModelRoutingEnv(out)
 	return out
+}
+
+// SharedWorkDir returns the workspace of the same shared configuration used by Effective.
+func (s *AgentService) SharedWorkDir() string {
+	if s.shared == nil {
+		return ""
+	}
+	return s.shared.WorkDir()
 }

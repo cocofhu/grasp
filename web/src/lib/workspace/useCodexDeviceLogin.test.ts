@@ -158,7 +158,6 @@ describe('useCodexDeviceLogin', () => {
   it.each([
     [{ status: 'denied' }, 'denied', null],
     [{ status: 'expired' }, 'expired', null],
-    [{ status: 'not_enabled' }, 'not_enabled', null],
     [{ status: 'error', error: 'alias_taken', alias: 'Mine' }, 'error', { code: 'alias_taken', alias: 'Mine' }],
     [{ status: 'error' }, 'error', { code: 'unknown', alias: undefined }],
   ])('stops on a terminal poll result %j', async (reply, state, failure) => {

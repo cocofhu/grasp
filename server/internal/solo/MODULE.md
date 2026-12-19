@@ -6,7 +6,7 @@ Solo and sessions.
 
 ## Responsibilities
 
-The record store owns session identity, membership in a project and workspace, environment key provenance, selected and applied model settings, messages, attachments, and creation keys. Pagination keeps a turn together and uses message IDs to order identical timestamps. Recovery marks unfinished replies interrupted without losing files already delivered.
+The record store owns session identity, membership in a project and workspace, environment key provenance, selected and applied model settings, messages, attachments, and creation keys. Pagination keeps a turn together and uses message IDs to order identical timestamps. Recovery links a reply to its user message by turn ID and marks unfinished replies interrupted without losing files already delivered. The opening model records the initial choice. The current model selects the next turn. The applied model identifies the running operation during recovery. An empty selection uses the primary model.
 
 ## Owned tables
 
@@ -18,7 +18,7 @@ The record store owns session identity, membership in a project and workspace, e
 
 ## Public API
 
-The APIs expose owned session reads, saved messages, delivery and reference projections, and idempotent session creation. Solo flow owns the queue, worker, and handoff operation. The project service owns workspace preparation. `LockHandoffSource` checks the active source and its token under a row lock until the new conversation and its first receipt commit.
+[Storage operations](api/storage/records.go) expose session reads, writes and idempotent creation. [Turn data](api/turn/data.go) records prompt inputs and results. [Transcript queries](api/transcript/history.go) scope history and reference reads to an authorized session. Solo flow owns the queue, worker, and handoff operation. The project service owns workspace preparation. `LockHandoffSource` checks the active source and its token under a row lock until the new conversation and its first receipt commit.
 
 ## Allowed dependencies
 

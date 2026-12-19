@@ -4,9 +4,11 @@ import (
 	"encoding/json"
 	"errors"
 
-	"github.com/cocofhu/grasp/internal/artifact"
+	artifactapi "github.com/cocofhu/grasp/internal/artifact/api"
 	"github.com/cocofhu/grasp/internal/chatsession"
 	"github.com/cocofhu/grasp/internal/models"
+
+	soloapi "github.com/cocofhu/grasp/internal/solo/api"
 )
 
 func (c *soloChat) publish(event string, payload map[string]any) {
@@ -76,7 +78,7 @@ func (c *soloChat) onAcp(raw json.RawMessage) {
 
 // applySoloResumeSnapshot attaches the session fields that KeepNone frames
 // would otherwise lose when a slow subscriber is closed and the client resubscribes.
-func applySoloResumeSnapshot(qs map[string]any, row *models.SoloSession) {
+func applySoloResumeSnapshot(qs map[string]any, row *soloapi.Session) {
 	if qs == nil || row == nil {
 		return
 	}
@@ -86,7 +88,6 @@ func applySoloResumeSnapshot(qs map[string]any, row *models.SoloSession) {
 	qs["currentModelId"] = row.CurrentModelID
 	qs["currentConfigurationId"] = row.CurrentConfigurationID
 	qs["initialConfigurationId"] = row.InitialConfigurationID
-	qs["currentModelSet"] = row.CurrentModelSet
 	qs["reasoningEffort"] = row.CurrentReasoningEffort
 	qs["serviceTier"] = row.CurrentServiceTier
 	qs["modelNotice"] = string(row.ModelNotice)
@@ -103,33 +104,33 @@ func (s *SoloService) publishStatus(id string) {
 	}, chatsession.KeepNone)
 }
 
-func (s *SoloService) CurrentArtifactTurn(sessionID string) (artifact.Turn, error) {
+func (s *SoloService) CurrentArtifactTurn(sessionID string) (artifactapi.Turn, error) {
 	session, err := s.Load(sessionID)
 	if err != nil {
-		return artifact.Turn{}, err
+		return artifactapi.Turn{}, err
 	}
 	if session.Status != models.SoloStatusRunning {
-		return artifact.Turn{}, errors.New("inactive session")
+		return artifactapi.Turn{}, errors.New("inactive session")
 	}
 	running, err := s.sessionSandboxRunning(session)
 	if err != nil {
-		return artifact.Turn{}, err
+		return artifactapi.Turn{}, err
 	}
 	if !running {
-		return artifact.Turn{}, errors.New("inactive sandbox")
+		return artifactapi.Turn{}, errors.New("inactive sandbox")
 	}
 	c := s.lookup(sessionID)
 	if c == nil {
-		return artifact.Turn{}, errors.New("there is no active Solo turn")
+		return artifactapi.Turn{}, errors.New("there is no active Solo turn")
 	}
 	v := c.sess.View()
 	if !v.HasActive || v.Active == nil || v.Active.Command.ChangesContext() {
-		return artifact.Turn{}, errors.New("there is no active Solo turn")
+		return artifactapi.Turn{}, errors.New("there is no active Solo turn")
 	}
-	return artifact.Turn{SessionID: session.ID, TurnID: v.Active.ID, SandboxID: session.SandboxID, ContextID: session.ContextID}, nil
+	return artifactapi.Turn{SessionID: session.ID, TurnID: v.Active.ID, SandboxID: session.SandboxID, ContextID: session.ContextID}, nil
 }
 
-func (s *SoloService) ArtifactDelivered(turn artifact.Turn, file models.ArtifactAttachment) {
+func (s *SoloService) ArtifactDelivered(turn artifactapi.Turn, file models.ArtifactAttachment) {
 	if c := s.lookup(turn.SessionID); c != nil {
 		c.stream.Session(string(SoloEventArtifact), map[string]any{"userMsgId": turn.TurnID, "file": file}, chatsession.KeepAppend)
 	}

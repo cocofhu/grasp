@@ -4,7 +4,8 @@ import (
 	"context"
 	"strings"
 
-	"github.com/cocofhu/grasp/internal/tokenledger"
+	ledgerqueries "github.com/cocofhu/grasp/internal/tokenledger/api/queries"
+
 	ledgerapi "github.com/cocofhu/grasp/internal/tokenledger/api"
 	"gorm.io/gorm"
 )
@@ -36,6 +37,6 @@ func loadTokenAccountingStatus(ctx context.Context, db *gorm.DB, filter GlobalTo
 	if !window.end.IsZero() {
 		receipts.Through = &window.end
 	}
-	out, err := tokenledger.ReaderFor(db).Accounting(ctx, receipts)
+	out, err := ledgerqueries.ReaderFor(db).Accounting(ctx, receipts)
 	return TokenAccountingStatus(out), err
 }

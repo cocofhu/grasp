@@ -30,31 +30,31 @@
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
       '401':
         description: A workspace session is required.
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
       '403':
         description: The request origin or the audit permission check was rejected.
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
       '500':
         description: The audit query or export failed.
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
       '503':
         description: The audit service is unavailable.
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
 /workspace/audit/facets:
   get:
     operationId: listWorkspaceAuditFacets
@@ -80,31 +80,31 @@
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
       '401':
         description: A workspace session is required.
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
       '403':
         description: The request origin or the audit permission check was rejected.
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
       '500':
         description: The audit query or export failed.
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
       '503':
         description: The audit service is unavailable.
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
 /workspace/audit/export:
   get:
     operationId: exportWorkspaceAudit
@@ -156,28 +156,28 @@
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
       '401':
         description: A workspace session is required.
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
       '403':
         description: The request origin or the audit permission check was rejected.
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
       '500':
         description: The audit query or export failed.
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
       '503':
         description: The audit service is unavailable.
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'

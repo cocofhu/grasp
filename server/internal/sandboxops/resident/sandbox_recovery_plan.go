@@ -3,7 +3,7 @@ package resident
 import (
 	"errors"
 
-	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/record"
+	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/api/record"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 )
 

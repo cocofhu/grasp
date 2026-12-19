@@ -4,12 +4,15 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/clicatalog"
+	modelcatalog "github.com/cocofhu/grasp/internal/modelconfig/api/catalog"
+
 	credentialapi "github.com/cocofhu/grasp/internal/credential/api"
 	"github.com/cocofhu/grasp/internal/credential/credentialtest"
 	"github.com/cocofhu/grasp/internal/modelconfig"
+
 	modelconfigapi "github.com/cocofhu/grasp/internal/modelconfig/api"
+	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
 	"github.com/cocofhu/grasp/internal/modelconfig/modelconfigtest"
-	"github.com/cocofhu/grasp/internal/modelrouting"
 	"gorm.io/gorm"
 )
 
@@ -17,7 +20,7 @@ import (
 func ModelConfigurationFixture(t *testing.T, db *gorm.DB) (modelconfigapi.Connections, modelconfigapi.Configurations, credentialapi.CredentialView, modelrouting.Connection, modelrouting.Configuration) {
 	t.Helper()
 	credentialtest.SetKey(t)
-	connections, configurations := modelconfig.NewConnections(db), modelconfig.NewConfigurations(db)
+	connections, configurations := modelcatalog.NewConnections(db), modelcatalog.NewConfigurations(db)
 	key := credentialtest.CreateModelKey(t, NewCredentialService(db, modelconfig.DeleteConnectionsForCredential), "Saved model key")
 	connection, err := connections.Create(modelconfigtest.CredentialConnection(key.ID))
 	if err != nil {

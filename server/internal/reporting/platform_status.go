@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/tokenledger"
+	ledgerqueries "github.com/cocofhu/grasp/internal/tokenledger/api/queries"
 )
 
 const platformStatusTimeout = 15 * time.Second
@@ -52,7 +52,7 @@ func (s *Dashboard) PlatformStatus(ctx context.Context, q PlatformStatusQuery) (
 	out.RunningCount += solos
 	if s.includeTokenTotals {
 		start := truncateLocalDay(now.In(loc)).UTC()
-		totals, err := tokenledger.ReaderFor(s.db).PlatformTotals(ctx, start, now.UTC())
+		totals, err := ledgerqueries.ReaderFor(s.db).PlatformTotals(ctx, start, now.UTC())
 		if err != nil {
 			return PlatformStatusMetrics{}, err
 		}

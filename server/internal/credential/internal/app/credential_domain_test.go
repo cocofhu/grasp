@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"errors"
 	"testing"
 
@@ -72,5 +73,34 @@ func TestCredentialPurposesAndRevisionLifecycle(t *testing.T) {
 	}
 	if nextSecretRevision(1) != 2 {
 		t.Fatal("rotation should advance the current secret revision")
+	}
+}
+
+func TestCredentialWritesJoinCallerTransaction(t *testing.T) {
+	setCredentialKey(t)
+	service := NewCredentialService(newTestDB(t), nil)
+	rollback := errors.New("rollback")
+	var id string
+	err := service.rows.Transaction(t.Context(), func(ctx context.Context) error {
+		row, err := service.create(ctx, CredentialInput{Purpose: "git", Provider: "github", Name: "Repository", Value: "s"}, nil)
+		if err != nil {
+			return err
+		}
+		id = row.ID
+		_, err = service.update(ctx, id, CredentialInput{Name: "Renamed"}, nil)
+		if err != nil {
+			return err
+		}
+		_, taken, err := service.credentialAliasTaken(ctx, row.EnvKey, "Renamed", "")
+		if err != nil || !taken {
+			t.Errorf("transaction cannot see alias, taken=%t err=%v", taken, err)
+		}
+		return rollback
+	})
+	if !errors.Is(err, rollback) {
+		t.Fatal(err)
+	}
+	if _, err := service.Get(id); !errors.Is(err, ErrCredentialNotFound) {
+		t.Fatalf("credential survived rollback: %v", err)
 	}
 }

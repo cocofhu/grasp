@@ -25,13 +25,13 @@ func TestNormalizeKindString(t *testing.T) {
 }
 
 func TestIsToolKind(t *testing.T) {
-	for _, k := range []string{"tool_call", "toolcall_update", "mcp_tool_call", "foo_tool_call_bar"} {
+	for _, k := range []string{"tool_call", "tool_call_update", "mcp_tool_call", "mcp_tool_call_update"} {
 		if !isToolKind(ACPSessionUpdate(k)) {
 			t.Errorf("isToolKind(%q) should be true", k)
 		}
 	}
-	if isToolKind("plan") {
-		t.Error("plan is not a tool kind")
+	if isToolKind("plan") || isToolKind("toolcall_update") || isToolKind("foo_tool_call_bar") {
+		t.Error("unrecognized update classified as a tool")
 	}
 }
 
@@ -71,7 +71,7 @@ func TestDispatchPlanToolAndUpdate(t *testing.T) {
 	r2 := &ChatResult{}
 	dispatchSessionUpdate("tool_call", map[string]any{
 		"title":    "update_todos",
-		"rawInput": json.RawMessage(`{"entries":[{"content":"a","status":"done"}]}`),
+		"rawInput": json.RawMessage(`{"entries":[{"content":"a","status":"completed"}]}`),
 	}, r2)
 	if r2.Plan == nil || len(r2.Plan.Entries) != 1 {
 		t.Errorf("plan-from-tool = %+v", r2.Plan)
@@ -228,12 +228,12 @@ func eventsChineseBoundarySample() string {
 	return prefix + "确" + suffix
 }
 
-func TestDispatchFrameBothShapes(t *testing.T) {
+func TestDispatchFrameIgnoresBarePayload(t *testing.T) {
 	r := &ChatResult{}
 	dispatchFrame(json.RawMessage(`{"op":"event","data":{"type":"session_update","update":{"sessionUpdate":"agent_message_chunk","content":{"text":"A"}}}}`), r)
 	dispatchFrame(json.RawMessage(`{"type":"session_update","update":{"sessionUpdate":"agent_message_chunk","content":{"text":"B"}}}`), r)
 	dispatchFrame(json.RawMessage(`not json`), r) // ignored
-	if r.Narration != "AB" {
+	if r.Narration != "A" {
 		t.Errorf("narration = %q", r.Narration)
 	}
 }
@@ -324,14 +324,8 @@ func TestMergeNestedVariants(t *testing.T) {
 func TestNormalizeStatusAll(t *testing.T) {
 	cases := map[string]string{
 		"":            "pending",
-		"in-progress": "in_progress",
-		"running":     "in_progress",
-		"executing":   "in_progress",
-		"complete":    "completed",
-		"success":     "completed",
-		"done":        "completed",
-		"canceled":    "cancelled",
-		"weird":       "weird",
+		"in_progress": "in_progress", "completed": "completed", "cancelled": "cancelled",
+		"in-progress": "pending", "done": "pending", "weird": "pending",
 	}
 	for in, want := range cases {
 		if got := normalizeStatus(in); string(got) != want {
@@ -347,7 +341,7 @@ func TestExtractPlanEntriesFromRaw(t *testing.T) {
 	if extractPlanEntriesFromRaw(json.RawMessage(`bad`)) != nil {
 		t.Error("bad json -> nil")
 	}
-	if e := extractPlanEntriesFromRaw(json.RawMessage(`{"todos":[{"content":"c","status":"running"}]}`)); len(e) != 1 || e[0].Status != "in_progress" {
+	if e := extractPlanEntriesFromRaw(json.RawMessage(`{"todos":[{"content":"c","status":"in_progress"}]}`)); len(e) != 1 || e[0].Status != "in_progress" {
 		t.Errorf("todos = %+v", e)
 	}
 	if e := extractPlanEntriesFromRaw(json.RawMessage(`{"steps":[{"title":"s"}]}`)); len(e) != 1 || e[0].Content != "s" {

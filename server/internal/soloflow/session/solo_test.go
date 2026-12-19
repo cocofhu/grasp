@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/clicatalog"
 	projectapi "github.com/cocofhu/grasp/internal/projects/api"
 
 	"github.com/cocofhu/grasp/internal/lifecycle"
@@ -28,17 +29,25 @@ import (
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/blob"
 	"github.com/cocofhu/grasp/internal/mcp"
+	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
 	"github.com/cocofhu/grasp/internal/modelconfig/modelconfigtest"
-	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/runtime"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
-	"github.com/cocofhu/grasp/internal/solo/workspaceowner"
+	"github.com/cocofhu/grasp/internal/solo/api/workspaceowner"
 	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
 
 	"gorm.io/gorm"
 )
+
+// SendWithReferences queues a user turn with explicit @ picks and returns the
+// number of turns ahead of it. References only come from refs; the text is
+// never parsed for @.
+func (s *SoloService) SendWithReferences(id, user, text string, images []models.PromptImage, refs []ReferenceInput, picks ...models.ReactAnnotation) (int, error) {
+	result, err := s.QueueTurn(id, user, SoloTurnInput{Text: text, Images: images, References: refs, Annotations: picks})
+	return result.Waiting, err
+}
 
 func TestRepositoryValidation(t *testing.T) {
 	db := newTestDB(t)
@@ -87,7 +96,7 @@ func newSoloFixture(t *testing.T, acpPort, maxSolo int) (*SoloService, *SandboxS
 
 type soloFixtureResident struct {
 	*SandboxService
-	resolve func(string, *modelrouting.Binding) (modelrouting.Resolved, error)
+	resolve func(string, *modelrouting.AgentBinding) (modelrouting.Resolved, error)
 }
 
 func newSoloFixtureWithHost(t *testing.T, acpPort, maxSolo int) (*SoloService, *SandboxService, *sandboxtest.FakeGateway, *gorm.DB, *mcp.Host) {
@@ -112,7 +121,7 @@ func newSoloFixtureWithManager(t *testing.T, acpPort, maxSolo int, makeManager f
 	root := t.TempDir()
 	skills := agentcatalogtest.New(root)
 	if err := skills.Save(agentapi.Agent{
-		Name: "agentA", AcpBackend: modelrouting.BackendCursor, ModelBinding: sandboxTestModelBinding(),
+		Name: "agentA", AcpBackend: clicatalog.BackendCursor, ModelBinding: sandboxTestModelBinding(),
 		Files: []agentapi.AgentFile{{Path: "rules/a.md", Content: "# a"}},
 		Env:   map[string]string{"AGENT_FLAG": "1"},
 	}); err != nil {
@@ -123,7 +132,7 @@ func newSoloFixtureWithManager(t *testing.T, acpPort, maxSolo int, makeManager f
 	sbx := NewSandboxService(db, mgr, skills, host, SandboxOptions{
 		MCPEndpoint: "http://mcp.local", IdleTTL: time.Minute, Max: maxSolo,
 		BridgeReady: func(context.Context, *sandbox.Sandbox) error { return nil },
-		ModelBinding: func(backend string, binding *modelrouting.Binding) (modelrouting.Resolved, error) {
+		ModelBinding: func(backend string, binding *modelrouting.AgentBinding) (modelrouting.Resolved, error) {
 			return fixture.resolve(backend, binding)
 		},
 		GitCredential: func(id string) (runtime.GitCredentialValue, bool) {
@@ -347,7 +356,7 @@ func TestSoloEmptyWorkspace(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(v.Repos) != 0 {
-		t.Fatalf("empty workspace: %+v", v.SoloSession)
+		t.Fatalf("empty workspace: %+v", v.Session)
 	}
 	waitFor(t, "empty GIT_REPOS", func() bool {
 		env := fg.LastCreateEnv()

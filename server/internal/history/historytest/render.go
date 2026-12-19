@@ -4,13 +4,14 @@ package historytest
 import (
 	"github.com/cocofhu/grasp/internal/history/internal/app"
 	"github.com/cocofhu/grasp/internal/lang"
+	soloturn "github.com/cocofhu/grasp/internal/solo/api/turn"
+
 	refapi "github.com/cocofhu/grasp/internal/reference/api"
-	"github.com/cocofhu/grasp/internal/solo"
 )
 
 const MaxAttachmentBytes = app.MaxHistoryAttachmentBytes
 
-func RenderSummary(l lang.Tag, title string, instructions []solo.Instruction) string {
+func RenderSummary(l lang.Tag, title string, instructions []soloturn.Instruction) string {
 	return app.RenderContextBrief(l, title, instructions, app.OwnHistoryTool)
 }
 
@@ -22,6 +23,6 @@ func RenderSteers(l lang.Tag, steers []string, budget int) string {
 	return app.RenderSteers(l, steers, budget)
 }
 
-func RenderInstructions(l lang.Tag, rows []solo.Instruction, budget int) string {
+func RenderInstructions(l lang.Tag, rows []soloturn.Instruction, budget int) string {
 	return app.RenderUserInstructions(l, rows, budget, app.OwnHistoryTool)
 }

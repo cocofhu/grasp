@@ -60,7 +60,7 @@ func TestCatalogIsolation(t *testing.T) {
 			return "alice", time.Now(), true
 		},
 		WriteError:       func(c *gin.Context, _ error) { c.AbortWithStatus(http.StatusNotFound) },
-		ArtifactNotFound: artifact.ErrNotFound,
+		ArtifactNotFound: api.ErrNotFound,
 		ServeFile:        func(*gin.Context, bool) { t.Fatal("opened unauthorized stream") },
 		Attachment:       func(name string) string { return name },
 	}

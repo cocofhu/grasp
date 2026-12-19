@@ -119,12 +119,13 @@ export class BrowserSession {
         };
 
         const ws = new WebSocket(url);
+        const connectId = requestId();
         this.ws = ws;
         ws.onopen = () => {
             clearHang();
             this._status('正在与 Agent 握手…', false);
             const msg = {
-                op: 'connect',
+                op: 'connect', connectId,
                 cwd: this.opts.getCwd(),
                 fsRoot: '',
                 mcpServers: null,
@@ -134,7 +135,7 @@ export class BrowserSession {
             this._syncRestartBtn();
         };
         ws.onmessage = (ev) => {
-            if (this._closed) return;
+            if (this._closed || this.ws !== ws) return;
             let m;
             try {
                 m = JSON.parse(ev.data);
@@ -142,6 +143,7 @@ export class BrowserSession {
                 return;
             }
             if (m.op === 'connected') {
+                if (!this.panelReady && m.connectId !== connectId) return;
                 this._lastErrSig = '';
                 this._lastErrAt = 0;
                 const sid = m.sessionId || '';
@@ -162,7 +164,7 @@ export class BrowserSession {
                     const eventLog = Array.isArray(m.eventLog) ? m.eventLog : [];
                     void (async () => {
                         if (eventLog.length > 0) {
-                            this.opts.chat.replayEventLog(eventLog, m.userTimeline || []);
+                            this.opts.chat.replayEventLog(eventLog);
                         } else {
                             await this.opts.chat.restorePersistedIfSession(this._persistKey(sid));
                             this.opts.chat.applyUserTimelineFromServer(m.userTimeline || []);
@@ -293,11 +295,8 @@ export class BrowserSession {
         if (!this.panelReady) {
             throw new Error('请先等待 Agent 握手完成（状态为「已连接」后再发消息）');
         }
-        const opId =
-            typeof crypto !== 'undefined' && crypto.randomUUID
-                ? crypto.randomUUID()
-                : `c-${Date.now()}-${Math.random().toString(36).slice(2, 11)}`;
-        const msg = {op: 'chat', text, opId};
+        const opId = requestId();
+        const msg = {op: 'chat_command', text, opId};
         if (images.length > 0) msg.images = images;
         this.ws.send(JSON.stringify(msg));
     }
@@ -323,4 +322,11 @@ export class BrowserSession {
             this.ws.readyState === WebSocket.OPEN
         );
     }
+}
+
+
+function requestId() {
+    return typeof crypto !== 'undefined' && crypto.randomUUID
+        ? crypto.randomUUID()
+        : `c-${Date.now()}-${Math.random().toString(36).slice(2, 11)}`;
 }

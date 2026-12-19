@@ -232,7 +232,7 @@ function sendClipboard(text: string, paste: boolean, shift = false) {
   sendCtrl({ type: 'clipboard', id, text, paste, shift })
 }
 
-function onClipboardResult(id: number, ok: boolean, code?: string) {
+function onClipboardResult(id: number, ok: boolean) {
   if (!clipboardReady.value) return
   const pending = clipboardPending.value
   if (pending && pending.id === id) {
@@ -252,9 +252,7 @@ function onClipboardResult(id: number, ok: boolean, code?: string) {
     if (clipboardShortcutRequest === null || id !== clipboardShortcutRequest) return
     clipboardShortcutRequest = null
   }
-  if (!ok) clipboardError.value = t(code === 'runtime-outdated'
-    ? 'pages.appPreview.novnc.clipboard.runtimeOutdated'
-    : 'pages.appPreview.novnc.clipboard.failed')
+  if (!ok) clipboardError.value = t('pages.appPreview.novnc.clipboard.failed')
 }
 
 function inFocusedClipboard(send: () => void) {
@@ -694,14 +692,11 @@ function handleCtrlText(data: string) {
       flushOpenRequest()
       break
     case 'clipboard-result':
-      onClipboardResult(msg.id, msg.ok === true, msg.code)
+      onClipboardResult(msg.id, msg.ok === true)
       break
     case 'clipboard-check-result':
       if (msg.source === 'local' || msg.source === 'remote' || msg.source === 'remote-once') {
         finishClipboardCheck(msg.id, msg.source)
-      } else if (typeof msg.changed === 'boolean') {
-        // The legacy flag cannot distinguish a confirmed copy from a fallback.
-        finishClipboardCheck(msg.id, msg.changed ? 'remote-once' : 'local')
       }
       break
     case 'picked':
