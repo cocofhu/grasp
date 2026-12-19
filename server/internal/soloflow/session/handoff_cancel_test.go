@@ -27,28 +27,13 @@ func TestHandoffCancelBeforeRecovery(t *testing.T) {
 		{name: "already failed", marker: new(""), status: models.SoloMessageStatusFailed, want: api.TurnFailed},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			s, row := readySource(t)
-			msg := models.SoloMessage{ID: "first", SessionID: row.ID, Role: models.SoloMessageRoleUser, Content: "review", Status: tc.status}
-			if err := s.db.Create(&msg).Error; err != nil {
-				t.Fatal(err)
-			}
-			payload, err := json.Marshal(&soloTurn{ID: msg.ID, Text: msg.Content, HandoffContextID: tc.marker})
-			if err != nil {
-				t.Fatal(err)
-			}
-			active := chatsession.PendingTurn{ID: msg.ID, Started: true, Payload: payload}
-			if err := s.runtime.PendingStore().Save(soloPendingSurface, row.ID, []chatsession.PendingTurn{active}); err != nil {
-				t.Fatal(err)
-			}
-
-			restarted := NewSoloService(s.db, s.sbx, s.agents, s.repositories)
-			restarted.SetProjects(s.projects, s.env)
+			restarted, row, turnID := savedHandoffForCancel(t, tc.marker, tc.status)
 			if tc.want == api.TurnStopped {
-				restore := injectSoloRestoreFailure(t, s.db, "clear")
-				err = restarted.Cancel(row.ID, row.UserID)
+				restore := injectSoloRestoreFailure(t, restarted.db, "clear")
+				err := restarted.Cancel(row.ID, row.UserID)
 				restore()
-				states, readErr := restarted.SavedTurnStates(t.Context(), row.ID, []string{msg.ID})
-				if err == nil || readErr != nil || states[msg.ID] != api.TurnRecorded || !restarted.runtime.Deferred(row.ID) {
+				states, readErr := restarted.SavedTurnStates(t.Context(), row.ID, []string{turnID})
+				if err == nil || readErr != nil || states[turnID] != api.TurnRecorded || !restarted.runtime.Deferred(row.ID) {
 					t.Fatalf("failed clear did not roll back: %v, %v, %v", err, states, readErr)
 				}
 			}
@@ -64,13 +49,34 @@ func TestHandoffCancelBeforeRecovery(t *testing.T) {
 				t.Fatal(err)
 			}
 			restarted.RestoreQueuedTurns()
-			states, err := restarted.TurnStates(t.Context(), row.ID, row.UserID, []string{msg.ID})
+			states, err := restarted.TurnStates(t.Context(), row.ID, row.UserID, []string{turnID})
 			pending, _ := pendingTurnCount(t, restarted, row.ID)
-			if err != nil || states[msg.ID] != tc.want || pending != 0 || restarted.findQueue(row.ID) != nil {
+			if err != nil || states[turnID] != tc.want || pending != 0 || restarted.findQueue(row.ID) != nil {
 				t.Fatalf("after cancel: got %v, want %v, pending=%d, err=%v", states, tc.want, pending, err)
 			}
 		})
 	}
+}
+
+func savedHandoffForCancel(t *testing.T, marker *string, status models.SoloMessageStatus) (*SoloService, *models.SoloSession, string) {
+	t.Helper()
+	s, row := readySource(t)
+	msg := models.SoloMessage{ID: "first", SessionID: row.ID, Role: models.SoloMessageRoleUser, Content: "review", Status: status}
+	if err := s.db.Create(&msg).Error; err != nil {
+		t.Fatal(err)
+	}
+	payload, err := json.Marshal(&soloTurn{ID: msg.ID, Text: msg.Content, HandoffContextID: marker})
+	if err != nil {
+		t.Fatal(err)
+	}
+	active := chatsession.PendingTurn{ID: msg.ID, Started: true, Payload: payload}
+	if err := s.runtime.PendingStore().Save(soloPendingSurface, row.ID, []chatsession.PendingTurn{active}); err != nil {
+		t.Fatal(err)
+	}
+
+	restarted := NewSoloService(s.db, s.sbx, s.agents, s.repositories)
+	restarted.SetProjects(s.projects, s.env)
+	return restarted, row, msg.ID
 }
 
 func TestHandoffCancelBeforeDispatch(t *testing.T) {

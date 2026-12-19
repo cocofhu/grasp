@@ -122,36 +122,7 @@ func (p *PendingStore) save(surface, key string, turns []PendingTurn, policy Cle
 		if err := p.discardWaiters(database.WithTx(tx.Statement.Context, tx), key, existing, turns, policy); err != nil {
 			return err
 		}
-		enqueued := make(map[string]time.Time, len(existing))
-		for _, row := range existing {
-			enqueued[row.ID] = row.CreatedAt
-		}
-		if err := tx.Where("surface = ? AND session_key = ?", surface, key).
-			Delete(&models.ChatPendingTurn{}).Error; err != nil {
-			return err
-		}
-		if len(turns) == 0 {
-			staged = true
-			return nil
-		}
-		now := time.Now()
-		rows := make([]models.ChatPendingTurn, 0, len(turns))
-		for i, t := range turns {
-			at, ok := enqueued[t.ID]
-			if !ok {
-				at = now
-				if t.RequestID != "" {
-					// Insert before replacing the FIFO, in this same transaction.
-					receipt := models.ChatReceipt{SessionID: key, RequestID: t.RequestID, TurnID: t.ID, Digest: t.Digest}
-					if err := tx.Create(&receipt).Error; err != nil {
-						return err
-					}
-				}
-			}
-			rows = append(rows, models.ChatPendingTurn{ID: t.ID, Surface: surface, SessionKey: key,
-				Position: i, Started: t.Started, Payload: t.Payload, CreatedAt: at})
-		}
-		if err := tx.Create(&rows).Error; err != nil {
+		if err := replacePendingTurns(tx, surface, key, existing, turns); err != nil {
 			return err
 		}
 		staged = true
@@ -164,6 +135,40 @@ func (p *PendingStore) save(surface, key string, turns []PendingTurn, policy Cle
 		return nil
 	}
 	return err
+}
+
+// replacePendingTurns preserves enqueue times and creates receipts only for
+// new requests. Both writes belong to the caller's queue transaction.
+func replacePendingTurns(tx *gorm.DB, surface, key string, existing []models.ChatPendingTurn, turns []PendingTurn) error {
+	enqueued := make(map[string]time.Time, len(existing))
+	for _, row := range existing {
+		enqueued[row.ID] = row.CreatedAt
+	}
+	if err := tx.Where("surface = ? AND session_key = ?", surface, key).
+		Delete(&models.ChatPendingTurn{}).Error; err != nil {
+		return err
+	}
+	if len(turns) == 0 {
+		return nil
+	}
+	now := time.Now()
+	rows := make([]models.ChatPendingTurn, 0, len(turns))
+	for i, t := range turns {
+		at, ok := enqueued[t.ID]
+		if !ok {
+			at = now
+			if t.RequestID != "" {
+				// Insert before replacing the FIFO, in this same transaction.
+				receipt := models.ChatReceipt{SessionID: key, RequestID: t.RequestID, TurnID: t.ID, Digest: t.Digest}
+				if err := tx.Create(&receipt).Error; err != nil {
+					return err
+				}
+			}
+		}
+		rows = append(rows, models.ChatPendingTurn{ID: t.ID, Surface: surface, SessionKey: key,
+			Position: i, Started: t.Started, Payload: t.Payload, CreatedAt: at})
+	}
+	return tx.Create(&rows).Error
 }
 
 func (p *PendingStore) matches(surface, key string, turns []PendingTurn) bool {
