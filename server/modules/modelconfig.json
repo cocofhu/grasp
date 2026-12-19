@@ -5,11 +5,13 @@
   "paths": [
     "internal/modelconfig",
     "internal/modelconfig/api",
+    "internal/modelconfig/api/catalog",
+    "internal/modelconfig/api/modelrouting",
+    "internal/modelconfig/api/toolpolicy",
     "internal/modelconfig/internal/app",
     "internal/modelconfig/internal/store",
     "internal/modelconfig/modelconfigtest",
-    "internal/modelconfig/schema",
-    "internal/modelrouting"
+    "internal/modelconfig/schema"
   ],
   "routes": [
     "/api/acp-backends/:backend/models",
@@ -17,7 +19,7 @@
     "/api/workspace/model-configurations",
     "/api/workspace/model-connections",
     "/api/workspace/tool-capabilities",
-    "/embed-api/solo/:runId/model-catalog"
+    "/embed-api/solo/:sessionId/model-catalog"
   ],
   "tables": [
     "ModelConfiguration",

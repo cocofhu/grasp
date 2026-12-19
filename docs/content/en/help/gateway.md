@@ -12,8 +12,9 @@ keywords: [gateway, preview, direct, subdomain, private_endpoints, E2B, healthz,
 ![Animation: in direct mode Grasp dials sandbox endpoints; in gateway mode all data goes through the gateway's authenticated v2 channel.](/assets/help/video/transport-en.mp4)
 
 1. Deploy and configure the gateway following the [Docker](/en/help/deploy-docker/), [Kubernetes](/en/help/deploy-kubernetes/), or [E2B](/en/help/deploy-e2b/) guide. The gateway owns image, template, and resource configuration.
-2. Set `sandbox.gateway_url` in Grasp with the matching gateway API key, then verify `/healthz` reports ready.
-3. Choose `sandbox.gateway_transport`: `direct` (default) requires callers to reach sandbox endpoints directly, whereas `gateway` tunnels all traffic through the authenticated gateway—recommended when sandbox endpoints are private to the server network. When multiple named gateways are registered, new sandboxes use `sandbox.default_gateway`, while existing sandboxes remain pinned to the gateway that created them.
+2. Add each gateway to `sandbox.gateways` with a unique `id` and `url`. Set `api_key_env` to the name of an environment variable containing the matching key. Check the gateway’s `/healthz` endpoint for readiness.
+3. Choose a `transport` for each connection. Listed connections default to `gateway`, which tunnels data through the authenticated gateway and requires an API key. Choose `direct` if Grasp can reach sandbox endpoints directly. Omitting the entire list selects the `local` connection at `http://127.0.0.1:8899` with `direct` transport.
+4. Grasp selects a sole connection automatically. With multiple connections, set `sandbox.default_gateway` to the connection ID for new sandboxes. Existing sandboxes keep their original connection.
 
 See the [deployment reference](https://github.com/cocofhu/grasp/blob/main/CONFIGURATION.md) and [gateway contract](https://github.com/cocofhu/grasp/blob/main/GATEWAY.md) for all connection, resource, and backend keys.
 
@@ -40,4 +41,4 @@ Verify connectivity in both directions—from Grasp to sandboxes and from sandbo
 
 ## Diagnose creation and restore {#diagnose}
 
-Check sandbox status in Solo or run details alongside the gateway logs. Missing templates, mismatched resource specifications, repository credential failures, and capacity waits are the most common causes of stalled startups. Verify configuration edits with a new Solo session. See [Sandbox lifecycle](/en/help/sandbox-lifecycle/) for reclaim and restore mechanics, and [Troubleshooting](/en/help/troubleshooting/) for symptom-by-symptom fixes.
+Check sandbox status in Solo or chat details alongside the gateway logs. Missing templates, mismatched resource specifications, repository credential failures, and capacity waits are the most common causes of stalled startups. Verify configuration edits with a new Solo session. See [Sandbox lifecycle](/en/help/sandbox-lifecycle/) for reclaim and restore mechanics, and [Troubleshooting](/en/help/troubleshooting/) for symptom-by-symptom fixes.

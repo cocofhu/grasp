@@ -17,13 +17,12 @@ import {
   formatBucketLabel,
   type TokenPartKey,
 } from '@/components/token-analytics/tokenStatsShared'
-import { fmtCompactTokenCount } from '@/lib/run/tokenUsage'
+import { fmtCompactTokenCount } from '@/lib/conversation/tokenUsage'
 import type {
   GlobalTokenStats,
   TokenStatsBucket,
 } from '@/lib/shared/types'
 import {
-  TOKEN_LEDGER_SOURCE_COLORS,
   fmtCost,
   fmtHitRatePct,
   paletteColor,
@@ -33,7 +32,7 @@ import {
 type Translate = (key: string, params?: Record<string, unknown>) => string
 
 export type TrendMode = 'total' | 'model' | 'cost'
-export type AreaMode = 'source' | 'comp' | 'status'
+export type AreaMode = 'comp' | 'status'
 
 const BAR_MAX_WIDTH = 28
 const BAR_TOP_RADIUS = 4
@@ -41,10 +40,10 @@ const BAR_TOP_RADIUS = 4
 const ZOOM_THRESHOLD = 24
 
 const PART_LABEL_KEYS: Record<TokenPartKey, string> = {
-  input: 'pages.executionTimeline.partInput',
-  output: 'pages.executionTimeline.partOutput',
-  cacheRead: 'pages.executionTimeline.partCacheRead',
-  cacheWrite: 'pages.executionTimeline.partCacheWrite',
+  input: 'pages.tokenBreakdown.partInput',
+  output: 'pages.tokenBreakdown.partOutput',
+  cacheRead: 'pages.tokenBreakdown.partCacheRead',
+  cacheWrite: 'pages.tokenBreakdown.partCacheWrite',
 }
 
 export function partLabel(t: Translate, key: TokenPartKey): string {
@@ -52,7 +51,6 @@ export function partLabel(t: Translate, key: TokenPartKey): string {
 }
 
 export function sourceLabel(t: Translate, key: string): string {
-  if (key === 'workflow') return t('pages.board.tokenStats.workflow')
   if (key === 'solo') return t('pages.tokenAnalytics.sourceSolo')
   return key
 }
@@ -63,7 +61,7 @@ export function statusLabel(t: Translate, key: string): string {
 }
 
 export function phaseLabel(t: Translate, key: string): string {
-  if (key === 'production' || key === 'interactive' || key === 'chat') return t(`pages.tokenAnalytics.phases.${key}`)
+  if (key === 'chat') return t(`pages.tokenAnalytics.phases.${key}`)
   return key
 }
 
@@ -191,7 +189,7 @@ export function trendChartOption(data: GlobalTokenStats | null, mode: TrendMode,
       {
         name: t('pages.tokenAnalytics.lineModes.total'),
         data: data.trend.map((b) => bucketItem(b.total || 0, b.bucket, bw)),
-        color: TOKEN_SOURCE_COLORS.workflow,
+        color: TOKEN_SOURCE_COLORS.solo,
         area: true,
       },
       {
@@ -256,17 +254,7 @@ export function areaChartOption(data: GlobalTokenStats | null, mode: AreaMode, t
   })
 
   let series
-  if (mode === 'source') {
-    const parts: Array<[string, (b: TokenStatsBucket) => number]> = [
-      ['workflow', (b) => b.workflowTotal || 0],
-      ['solo', (b) => b.soloTotal || 0],
-    ]
-    series = parts
-      .filter(([, pick]) => data.trend.some((b) => pick(b) > 0))
-      .map(([key, pick]) =>
-        stacked(sourceLabel(t, key), TOKEN_LEDGER_SOURCE_COLORS[key], data.trend.map(pick), 0.55, { dim: 'source', key, name: sourceLabel(t, key) }),
-      )
-  } else if (mode === 'status') {
+  if (mode === 'status') {
     series = [
       stacked(t('pages.tokenAnalytics.statuses.ok'), '#10b981', data.trend.map((b) => Math.max(0, (b.total || 0) - (b.failedTotal || 0))), 0.5, { dim: 'status', key: 'ok', name: t('pages.tokenAnalytics.statuses.ok') }),
       stacked(t('pages.tokenAnalytics.statuses.failedOrCancelled'), '#ef4444', data.trend.map((b) => b.failedTotal || 0), 0.6),
@@ -446,9 +434,6 @@ export function listDrillBreakdowns(
   stats: GlobalTokenStats,
   filters: {
     modelKey?: string
-    workflowId?: string
-    nodeType?: string
-    runId?: string
     source?: string
     status?: string
     phase?: string
@@ -460,16 +445,6 @@ export function listDrillBreakdowns(
     if (rows.length < 2) return
     out.push({ id, title: t(`pages.tokenAnalytics.barDimensions.${id}`), rows })
   }
-  if (!filters.source || filters.source === 'all') {
-    push(
-      'source',
-      (stats.sources ?? []).filter((r) => r.total > 0).map((r) => {
-        const key = r.key || r.name
-        const name = sourceLabel(t, key)
-        return { name, ...breakdownParts(r), other: !!r.other, drill: key ? { dim: 'source' as const, key, name } : undefined }
-      }),
-    )
-  }
   if (!filters.modelKey) {
     push(
       'model',
@@ -479,33 +454,6 @@ export function listDrillBreakdowns(
         other: !!m.other,
         drill: m.modelKey && !m.other ? { dim: 'model', key: m.modelKey, name: m.name } : undefined,
       })),
-    )
-  }
-  if (!filters.workflowId && !filters.runId) {
-    push(
-      'workflow',
-      stats.workflows.slice(0, 10).map((w) => ({
-        name: w.name,
-        ...breakdownParts(w),
-        other: !!w.other,
-        drill: w.workflowId && !w.other
-          ? { dim: 'workflow' as const, key: w.workflowId, name: w.name }
-          : undefined,
-      })),
-    )
-  }
-  if (!filters.nodeType) {
-    push(
-      'nodeType',
-      stats.nodeTypes.slice(0, 10).map((n) => {
-        const key = n.key || ''
-        return {
-          name: n.name,
-          ...breakdownParts(n),
-          other: !!n.other,
-          drill: key && key !== 'unknown' && !n.other ? { dim: 'nodeType' as const, key, name: n.name } : undefined,
-        }
-      }),
     )
   }
   if (!filters.status) {
@@ -533,17 +481,7 @@ export function listDrillBreakdowns(
       }),
     )
   }
-  if (!filters.runId) {
-    push(
-      'run',
-      stats.topRuns.slice(0, 10).map((r) => ({
-        name: r.title || r.runId,
-        ...breakdownParts(r),
-        other: false,
-        drill: r.runId ? { dim: 'run' as const, key: r.runId, name: r.title || r.runId } : undefined,
-      })),
-    )
-  }
+
   return out
 }
 

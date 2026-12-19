@@ -18,8 +18,8 @@ type (
 
 const GraspDesktopBin = confighome.GraspDesktopBin
 
-// GraspToolMCP is the conventional name of the run-scoped platform tool server.
-const GraspToolMCP = "grasp-tool"
+// GraspToolMCP is the conventional name of the session-scoped platform tool server.
+const GraspToolMCP = confighome.GraspToolMCP
 
 // BuildConfigHome assembles an Agent's bind-mounted configuration directory
 // under HomeBaseDir. The caller removes the returned directory after use.

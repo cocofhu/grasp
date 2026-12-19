@@ -57,9 +57,8 @@ func (s Submitter) Send(target SubmitTarget, turn *Turn, inputs []refapi.Referen
 	if err := CheckSessionStatus(target.Status); err != nil {
 		return 0, err
 	}
-	turn.Text = strings.TrimSpace(turn.Text)
 	turn.Annotations = models.NormalizePreviewPicks(turn.Annotations, 8)
-	if turn.Text == "" && len(turn.Images) == 0 && len(turn.References) == 0 && len(turn.Annotations) == 0 && len(inputs) == 0 {
+	if strings.TrimSpace(turn.Text) == "" && len(turn.Images) == 0 && len(turn.References) == 0 && len(turn.Annotations) == 0 && len(inputs) == 0 {
 		return 0, apperr.New(http.StatusBadRequest, apperr.ContentRequired, "message is empty", nil)
 	}
 	if err := s.PrepareCommand(target.AgentName, turn, len(inputs) > 0); err != nil {

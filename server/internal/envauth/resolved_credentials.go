@@ -25,7 +25,7 @@ type EnvSource string
 const (
 	EnvSourcePlatform   EnvSource = "platform"
 	EnvSourceAgent      EnvSource = "agent"
-	EnvSourceProject    EnvSource = "project"
+	EnvSourceRepository EnvSource = "repository"
 	EnvSourceCredential EnvSource = "credential"
 	EnvSourceSystem     EnvSource = "system"
 )

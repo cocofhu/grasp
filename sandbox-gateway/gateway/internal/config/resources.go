@@ -81,6 +81,24 @@ func (p ResourcePolicy) Resolve(image string, cpu float64, memory, disk int64) (
 	return cpu, memory, disk, nil
 }
 
+// ValidateSaved checks resolved limits against the current policy. A stored
+// zero means unlimited and cannot be replaced by a new creation default.
+func (p ResourcePolicy) ValidateSaved(image string, cpu float64, memory, disk int64) error {
+	d := &p.Defaults
+	if (cpu == 0 && d.MaxCPUCores > 0) || (memory == 0 && d.MaxMemoryMB > 0) || (disk == 0 && d.MaxDiskGi > 0) {
+		return fmt.Errorf("saved unlimited resources exceed the current policy")
+	}
+	d.DefaultCPUCores, d.DefaultMemoryMB, d.DefaultDiskGi = 0, 0, 0
+	c, m, g, err := p.Resolve(image, cpu, memory, disk)
+	if err != nil {
+		return err
+	}
+	if c != cpu || m != memory || g != disk {
+		return fmt.Errorf("saved resources do not match template %q", image)
+	}
+	return nil
+}
+
 func (c *Config) ResourcePolicy() ResourcePolicy {
 	if c.E2B != nil {
 		return ResourcePolicy{Templates: c.E2B.Templates}

@@ -1,6 +1,0 @@
-{
-  "default_reason": "运行失败，未记录具体错误原因",
-  "log_degraded": "无可用沙箱日志（未能归档或拉取 live logs）",
-  "no_sandbox_log": "无可用沙箱日志",
-  "reason_on_node": "{{.Reason}}（节点 {{.Node}}）"
-}

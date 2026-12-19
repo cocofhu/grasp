@@ -163,6 +163,9 @@ func (d *Driver) Create(ctx context.Context, spec driver.Spec) (*driver.Handle, 
 		}
 	}
 	for k, v := range spec.Env {
+		if k == "WORKSPACE_DIR" {
+			continue
+		}
 		args = append(args, "-e", k+"="+v)
 	}
 	for _, mt := range spec.Mounts {

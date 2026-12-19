@@ -4,7 +4,7 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/clicatalog"
-	"github.com/cocofhu/grasp/internal/modelrouting"
+	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
 	"gorm.io/gorm"
 )
 

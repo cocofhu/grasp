@@ -5,63 +5,46 @@ import (
 	"time"
 )
 
-// Filter scopes a catalog query. Session selects artifacts without a workflow.
+// Filter lists the authenticated owner's artifacts, optionally from one session.
 type Filter struct {
-	WorkflowID string
-	Session    bool
-	Q          string
+	UserID    string
+	SessionID string
+	Q         string
 }
 
 // Artifact describes the live revision of a stored artifact.
 type Artifact struct {
-	ID           string    `json:"id"`
-	RunID        string    `json:"runId"`
-	NodeID       string    `json:"nodeId"`
-	WorkflowID   string    `json:"workflowId"`
-	WorkflowName string    `json:"workflowName"`
+	ID string `json:"id"`
+
 	Name         string    `json:"name"`
 	Kind         string    `json:"kind"`
 	SizeBytes    int       `json:"sizeBytes"`
 	Content      string    `json:"-"`
 	MimeType     string    `json:"mimeType,omitempty"`
 	SHA256       string    `json:"sha256,omitempty"`
-	SessionID    string    `json:"sessionId,omitempty"`
+	SessionID    string    `json:"sessionId"`
 	PrivateFile  bool      `json:"-"`
 	PathRef      string    `json:"-"`
 	CreatedAt    time.Time `json:"createdAt"`
 	UpdatedAt    time.Time `json:"updatedAt"`
 	Revision     int       `json:"revision"`
-	RunTitle     string    `json:"runTitle,omitempty"`
+	SessionTitle string    `json:"sessionTitle,omitempty"`
 }
 
 // Version describes a superseded revision of a stored artifact.
 type Version struct {
-	ID         uint      `json:"-"`
-	ArtifactID string    `json:"artifactId"`
-	RunID      string    `json:"runId"`
-	NodeID     string    `json:"nodeId"`
-	Revision   int       `json:"revision"`
-	Kind       string    `json:"kind"`
-	SizeBytes  int       `json:"sizeBytes"`
-	Content    string    `json:"-"`
-	MimeType   string    `json:"mimeType,omitempty"`
-	SHA256     string    `json:"sha256,omitempty"`
-	PathRef    string    `json:"-"`
-	CreatedAt  time.Time `json:"createdAt"`
-}
+	ID         uint   `json:"-"`
+	ArtifactID string `json:"artifactId"`
+	SessionID  string `json:"sessionId"`
 
-// Tree reports catalog counts by workflow and for session artifacts.
-type Tree struct {
-	Count        int64          `json:"count"`
-	Workflows    []TreeWorkflow `json:"workflows"`
-	SessionCount int64          `json:"sessionCount"`
-}
-
-// TreeWorkflow counts the artifacts associated with one workflow.
-type TreeWorkflow struct {
-	WorkflowID   string `json:"workflowId"`
-	WorkflowName string `json:"workflowName"`
-	Count        int64  `json:"count"`
+	Revision  int       `json:"revision"`
+	Kind      string    `json:"kind"`
+	SizeBytes int       `json:"sizeBytes"`
+	Content   string    `json:"-"`
+	MimeType  string    `json:"mimeType,omitempty"`
+	SHA256    string    `json:"sha256,omitempty"`
+	PathRef   string    `json:"-"`
+	CreatedAt time.Time `json:"createdAt"`
 }
 
 // Attachment identifies the exact artifact revision attached to a turn.
@@ -89,17 +72,10 @@ type File struct {
 	SHA256   string
 }
 
-// Stamp identifies the live revision of a named run artifact.
-type Stamp struct {
-	Name     string
-	Node     string
-	Revision int
-}
-
-// Info is a per-run artifact listing entry.
+// Info is a per-session artifact listing entry.
 type Info struct {
 	Name string `json:"name"`
-	Node string `json:"node"`
+
 	Size int    `json:"size"`
 	Note string `json:"note,omitempty"`
 }

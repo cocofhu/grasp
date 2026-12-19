@@ -46,8 +46,8 @@ func (fg *inlineGW) seed(id, status string) {
 	fg.mu.Lock()
 	defer fg.mu.Unlock()
 	fg.recs[id] = map[string]any{
-		"id": id, "name": id, "status": status,
-		"endpoints": fg.endpoints(), "labels": map[string]string{managedByLabel: testInstallationID},
+		"id": id, "name": id, "status": status, "workspaceDir": "/root/workspace",
+		"endpoints": fg.endpoints(), "labels": map[string]string{managedByLabel: testInstallationID, gatewayBindingLabel: "local"},
 	}
 }
 
@@ -68,7 +68,7 @@ func (fg *inlineGW) handle(w http.ResponseWriter, r *http.Request) {
 		fg.lastCreate = body
 		fg.seq++
 		id := "gw-" + itoa(fg.seq)
-		labels := map[string]string{managedByLabel: testInstallationID}
+		labels := map[string]string{managedByLabel: testInstallationID, gatewayBindingLabel: "local"}
 		if bl, ok := body["labels"].(map[string]any); ok {
 			for k, v := range bl {
 				if s, ok := v.(string); ok {
@@ -76,7 +76,7 @@ func (fg *inlineGW) handle(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 		}
-		rec := map[string]any{"id": id, "name": id, "status": "running",
+		rec := map[string]any{"id": id, "name": id, "status": "running", "workspaceDir": body["workspaceDir"],
 			"endpoints": fg.endpoints(), "labels": labels}
 		fg.recs[id] = rec
 		enc(rec)
@@ -164,8 +164,8 @@ func TestManagerCreateInjectsEnvAndLabels(t *testing.T) {
 	if sb.SSHPort != 2222 {
 		t.Errorf("ssh port = %d", sb.SSHPort)
 	}
-	if sb.ID != sb.Name || sb.ID == "" {
-		t.Errorf("id/name = %q/%q", sb.ID, sb.Name)
+	if testNativeID(sb.ID) == "" {
+		t.Errorf("empty gateway sandbox ID: %q", sb.ID)
 	}
 	// Default enables DinD (SKIP_INNER_DOCKER=0); Spec.Env can set 1 to skip.
 	env, _ := fg.lastCreate["env"].(map[string]any)
@@ -223,13 +223,13 @@ func TestManagerStatusListAttachDestroy(t *testing.T) {
 	fg.seed("gw-b", "stopped")
 	m := NewManager(gw, ManagerOptions{InstallationID: testInstallationID, WorkspaceDir: "/root/workspace"})
 
-	if st := m.Status(context.Background(), "gw-a"); st != "running" {
+	if st := m.Status(context.Background(), localID("gw-a")); st != "running" {
 		t.Errorf("Status(gw-a) = %q", st)
 	}
-	if st := m.Status(context.Background(), "gw-b"); st != "exited" {
+	if st := m.Status(context.Background(), localID("gw-b")); st != "exited" {
 		t.Errorf("Status(gw-b) = %q (want exited)", st)
 	}
-	if st := m.Status(context.Background(), "gone"); st != "not_found" {
+	if st := m.Status(context.Background(), localID("gone")); st != "not_found" {
 		t.Errorf("Status(gone) = %q", st)
 	}
 
@@ -238,18 +238,18 @@ func TestManagerStatusListAttachDestroy(t *testing.T) {
 		t.Fatalf("List = %v, %v", ids, err)
 	}
 	statuses, err := m.ListStatuses(context.Background())
-	if err != nil || statuses["gw-a"] != "running" || statuses["gw-b"] != "exited" {
+	if err != nil || statuses[localID("gw-a")] != "running" || statuses[localID("gw-b")] != "exited" {
 		t.Fatalf("ListStatuses = %v, %v", statuses, err)
 	}
 
-	sb, err := m.Attach(context.Background(), "gw-a")
+	sb, err := m.Attach(context.Background(), localID("gw-a"))
 	if err != nil || sb.Port != 34567 {
 		t.Fatalf("Attach = %+v, %v", sb, err)
 	}
-	if err := m.DestroyByName(context.Background(), "gw-a"); err != nil {
+	if err := m.DestroyByName(context.Background(), localID("gw-a")); err != nil {
 		t.Fatalf("Destroy: %v", err)
 	}
-	if st := m.Status(context.Background(), "gw-a"); st != "not_found" {
+	if st := m.Status(context.Background(), localID("gw-a")); st != "not_found" {
 		t.Errorf("after destroy Status = %q", st)
 	}
 }
@@ -275,7 +275,7 @@ func TestManagerDataPlaneViaHook(t *testing.T) {
 	})
 	defer restore()
 
-	sb, err := m.Attach(context.Background(), "gw-x")
+	sb, err := m.Attach(context.Background(), localID("gw-x"))
 	if err != nil {
 		t.Fatalf("Attach: %v", err)
 	}
@@ -295,7 +295,7 @@ func TestManagerDataPlaneViaHook(t *testing.T) {
 		t.Errorf("relative path not resolved against workspace: %v", gotCmds)
 	}
 	// Manager.Exec routes through the same hook.
-	if o, err := m.Exec(context.Background(), "gw-x", 5*time.Second, "echo", "hey"); err != nil || o != "exec-out" {
+	if o, err := m.Exec(context.Background(), localID("gw-x"), 5*time.Second, "echo", "hey"); err != nil || o != "exec-out" {
 		t.Errorf("Manager.Exec = %q, %v", o, err)
 	}
 }

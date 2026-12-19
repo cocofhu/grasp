@@ -6,13 +6,15 @@
 // (see watcher.go). **Do not bake config into the image.**
 //
 // Precedence: explicit env > config file > code defaults.
-// High-sensitivity secrets (e.g. gateway_api_key) should be injected via K8s
+// High-sensitivity secrets (e.g. gateway credentials) should be injected via K8s
 // Secret env overrides, not ConfigMap / image. ACP and Git host credentials
 // are not platform config; they live in workspace credentials.
 package config
 
 import (
+	"bytes"
 	"fmt"
+	"io"
 	"net"
 	"net/url"
 	"os"
@@ -266,7 +268,7 @@ type ServerConfig struct {
 	// DeploymentMode controls deployment defaults, including secret key storage.
 	DeploymentMode string `yaml:"deployment_mode"`
 	// MCPAdvertise is the base URL the in-container Cursor agent uses to reach
-	// the run-scoped grasp-tool MCP. Empty defaults to
+	// the session-scoped grasp-tool MCP. Empty defaults to
 	// http://host.docker.internal:<port>.
 	MCPAdvertise string `yaml:"mcp_advertise"`
 	// PublicAdvertise is the browser-facing base URL for preview proxy links.
@@ -323,8 +325,7 @@ func (s ServerConfig) FrameAncestorOrigins() (origins, invalid []string) {
 }
 
 type DatabaseConfig struct {
-	// Driver selects sqlite (default), mysql, or postgres. Without an explicit
-	// driver, a PostgreSQL URI selects postgres and any other DSN selects mysql.
+	// Driver defaults to SQLite. Network databases require an explicit driver.
 	Driver DatabaseDriver `yaml:"driver"`
 	// Path is the SQLite file; ":memory:" is honored for tests.
 	Path string `yaml:"path"`
@@ -335,36 +336,17 @@ type DatabaseConfig struct {
 type EngineConfig struct {
 	// ProfilesRoot is where skill profiles (rules) are stored.
 	ProfilesRoot string `yaml:"profiles_root"`
-	// NodeAutoRetryMax caps how many times a node that fails with a transient /
-	// contract-style fault (structured-product contract miss, plan-incomplete,
-	// agent/sandbox execution error) and has no explicit failure/rollback edge
-	// is auto-retried from its failure position before the run is failed. 0
-	// disables auto-retry. Default 3 (see setDefaults). Set via the settings
-	// page (DB override) can also express an explicit 0 to disable.
-	NodeAutoRetryMax int `yaml:"node_auto_retry_max"`
 }
 
 // SandboxConfig has no image setting: the gateway owns its default image and
 // environment profiles (GET /api/v1/capabilities).
 type SandboxConfig struct {
-	// GatewayURL is the sandbox-gateway control-plane base URL. approving calls
-	// it to create/manage sandboxes instead of driving Docker directly. Empty
-	// defaults to http://127.0.0.1:8899 (the start.sh-managed local gateway).
-	GatewayURL string `yaml:"gateway_url"`
-	// GatewayAPIKey is the optional bearer token for the gateway (empty when
-	// the gateway runs with auth disabled).
-	GatewayAPIKey string `yaml:"gateway_api_key"`
-	// GatewayTransport is direct (legacy) or gateway (authenticated TCP relay).
-	GatewayTransport previewexpose.GatewayTransport `yaml:"gateway_transport"`
-	// PreviewExpose optionally overrides preview exposure for the primary gateway connection.
-	PreviewExpose *PreviewExposeConfig `yaml:"preview_expose"`
 	// Gateways are stable, named connections. DefaultGateway affects creates
 	// only; existing opaque sandbox IDs retain their original connection.
 	Gateways       []GatewayConnectionConfig `yaml:"gateways"`
 	DefaultGateway string                    `yaml:"default_gateway"`
 	// PrivateEndpoints marks sandbox endpoints as server-only (user intent).
-	// It affects auto preview exposure expansion and legacy E2B startup waits;
-	// it is no longer overwritten automatically by gateway transport.
+	// It controls automatic preview exposure and private E2B readiness checks.
 	PrivateEndpoints bool `yaml:"private_endpoints"`
 	// OpenCodeCatalogURL overrides where the OpenCode model catalog is read from
 	// (models.dev by default). Point it at a mirror when egress is restricted.
@@ -381,15 +363,6 @@ type SandboxConfig struct {
 	// ends a turn that has shown no output, CPU or IO for this long (after one
 	// resume). 0 = default 1200. The settings page can override it at runtime.
 	ChatIdleTimeoutSeconds int `yaml:"chat_idle_timeout_seconds"`
-	// AgentNodeHardCapHours is the total time limit of an Agent node whose
-	// canvas timeout is empty. 0 = default 24.
-	AgentNodeHardCapHours int `yaml:"agent_node_hard_cap_hours"`
-	// MaxAttempts caps how many times a node is (re)attempted on a retryable
-	// sandbox/ACP fault (create/ACP-ready/connect/mid-turn crash/idle). 0 = 3.
-	MaxAttempts int `yaml:"sandbox_max_attempts"`
-	// RetryBackoffSeconds is the base backoff between sandbox retries (grows
-	// exponentially, capped). 0 = default 2.
-	RetryBackoffSeconds int `yaml:"sandbox_retry_backoff_seconds"`
 	// CreateTimeoutSeconds bounds how long approving waits for the gateway to
 	// report a running sandbox (cold-start: image pull + PVC attach + git clone
 	// + boot). Must stay >= the gateway's FinalizeTimeout, else approving gives
@@ -447,16 +420,6 @@ func (c *Config) ChatIdleTimeout() time.Duration {
 	return time.Duration(c.Sandbox.ChatIdleTimeoutSeconds) * time.Second
 }
 
-// AgentNodeHardCap returns the limit for an Agent node with no canvas timeout.
-func (c *Config) AgentNodeHardCap() time.Duration {
-	return time.Duration(c.Sandbox.AgentNodeHardCapHours) * time.Hour
-}
-
-// SandboxRetryBackoff returns the base backoff between sandbox retries.
-func (c *Config) SandboxRetryBackoff() time.Duration {
-	return time.Duration(c.Sandbox.RetryBackoffSeconds) * time.Second
-}
-
 // SandboxCreateTimeout returns how long Create waits for the gateway to report
 // a running sandbox.
 func (c *Config) SandboxCreateTimeout() time.Duration {
@@ -496,6 +459,21 @@ func Reload(path string) (*Config, error) {
 	return c, nil
 }
 
+func decodeConfig(data []byte, target any) error {
+	d := yaml.NewDecoder(bytes.NewReader(data))
+	d.KnownFields(true)
+	if err := d.Decode(target); err != nil {
+		if err == io.EOF {
+			return nil
+		}
+		return err
+	}
+	if err := d.Decode(new(any)); err != io.EOF {
+		return fmt.Errorf("expected one YAML document")
+	}
+	return nil
+}
+
 // parse reads the YAML file, then applies env overrides and defaults so the
 // final priority is env > file > default. A missing file is NOT an error: the
 // server boots from env/defaults with zero external dependencies (e.g. local
@@ -506,7 +484,7 @@ func parse(path string) (*Config, error) {
 	data, err := os.ReadFile(path)
 	switch {
 	case err == nil:
-		if err := yaml.Unmarshal(data, c); err != nil {
+		if err := decodeConfig(data, c); err != nil {
 			return nil, fmt.Errorf("parse config %q: %w", path, err)
 		}
 	case os.IsNotExist(err):
@@ -525,8 +503,18 @@ func parse(path string) (*Config, error) {
 		}
 	}
 
+	if value := env("GRASP_SANDBOX_GATEWAYS"); value != "" {
+		var gateways []GatewayConnectionConfig
+		if err := decodeConfig([]byte(value), &gateways); err != nil || len(gateways) == 0 {
+			return nil, fmt.Errorf("GRASP_SANDBOX_GATEWAYS requires a nonempty list of gateway connections")
+		}
+		c.Sandbox.Gateways = gateways
+	}
 	applyEnvOverrides(c)
 	setDefaults(c)
+	if err := validateDatabase(c.Database); err != nil {
+		return nil, err
+	}
 	for _, address := range c.Server.TrustedProxyRanges() {
 		if net.ParseIP(address) == nil {
 			if _, _, err := net.ParseCIDR(address); err != nil {
@@ -562,18 +550,7 @@ func parse(path string) (*Config, error) {
 
 // buildPreviewExposePolicy validates and resolves per-connection preview exposure strategies.
 func (c *Config) buildPreviewExposePolicy() (*previewexpose.Policy, []string, error) {
-	legacyStrategy, legacyBase := "", ""
-	if c.Sandbox.PreviewExpose != nil {
-		legacyStrategy = c.Sandbox.PreviewExpose.Strategy
-		legacyBase = c.Sandbox.PreviewExpose.Subdomain.BaseURL
-	}
-	conns := make([]previewexpose.ConnSpec, 0, 1+len(c.Sandbox.Gateways))
-	conns = append(conns, previewexpose.ConnSpec{
-		ConnID:    "",
-		Transport: c.Sandbox.GatewayTransport,
-		Strategy:  legacyStrategy,
-		BaseURL:   legacyBase,
-	})
+	conns := make([]previewexpose.ConnSpec, 0, len(c.Sandbox.Gateways))
 	for _, g := range c.Sandbox.Gateways {
 		st, base := "", ""
 		if g.PreviewExpose != nil {
@@ -595,6 +572,22 @@ func (c *Config) buildPreviewExposePolicy() (*previewexpose.Policy, []string, er
 		Production:       strings.EqualFold(strings.TrimSpace(c.Server.DeploymentMode), "production"),
 		Connections:      conns,
 	})
+}
+
+func validateDatabase(db DatabaseConfig) error {
+	switch db.Driver {
+	case DatabaseDriverSQLite:
+		if db.DSN != "" {
+			return fmt.Errorf("database.dsn requires database.driver mysql or postgres")
+		}
+	case DatabaseDriverMySQL, DatabaseDriverPostgres:
+		if strings.TrimSpace(db.DSN) == "" {
+			return fmt.Errorf("database.driver %s requires database.dsn", db.Driver)
+		}
+	default:
+		return fmt.Errorf("database.driver must be sqlite, mysql, or postgres")
+	}
+	return nil
 }
 
 func validateSSHGateway(g SSHGatewayConfig) error {
@@ -627,7 +620,7 @@ func rejectSandboxSecretEnv(c *Config) error {
 }
 
 // applyEnvOverrides lets explicit env vars win over the file. Secrets such as
-// gateway_api_key are injected here from K8s Secret-backed env.
+// gateway credentials are injected here from K8s Secret-backed env.
 func applyEnvOverrides(c *Config) {
 	if v := envInt("GRASP_PORT"); v != 0 {
 		c.Server.Port = v
@@ -663,15 +656,6 @@ func applyEnvOverrides(c *Config) {
 		c.Database.DSN = v
 	}
 	applyEngineEnv(&c.Engine)
-	if v := env("GRASP_SANDBOX_GATEWAY_URL"); v != "" {
-		c.Sandbox.GatewayURL = v
-	}
-	if v := env("GRASP_SANDBOX_GATEWAY_API_KEY"); v != "" {
-		c.Sandbox.GatewayAPIKey = v
-	}
-	if v := env("GRASP_SANDBOX_GATEWAY_TRANSPORT"); v != "" {
-		c.Sandbox.GatewayTransport = previewexpose.GatewayTransport(v)
-	}
 	if v := env("GRASP_SANDBOX_DEFAULT_GATEWAY"); v != "" {
 		c.Sandbox.DefaultGateway = v
 	}
@@ -686,15 +670,6 @@ func applyEnvOverrides(c *Config) {
 	}
 	if v := envInt("GRASP_CHAT_IDLE_SEC"); v != 0 {
 		c.Sandbox.ChatIdleTimeoutSeconds = v
-	}
-	if v := envInt("GRASP_AGENT_NODE_HARD_CAP_HOURS"); v != 0 {
-		c.Sandbox.AgentNodeHardCapHours = v
-	}
-	if v := envInt("GRASP_SANDBOX_MAX_ATTEMPTS"); v != 0 {
-		c.Sandbox.MaxAttempts = v
-	}
-	if v := envInt("GRASP_SANDBOX_RETRY_BACKOFF_SEC"); v != 0 {
-		c.Sandbox.RetryBackoffSeconds = v
 	}
 	if v := envInt("GRASP_SANDBOX_CREATE_TIMEOUT_SEC"); v != 0 {
 		c.Sandbox.CreateTimeoutSeconds = v
@@ -787,15 +762,7 @@ func setDefaults(c *Config) {
 	}
 	c.Database.Driver = DatabaseDriver(strings.ToLower(strings.TrimSpace(string(c.Database.Driver))))
 	if c.Database.Driver == DatabaseDriverUnset {
-		dsn := strings.TrimSpace(c.Database.DSN)
-		switch {
-		case strings.HasPrefix(dsn, "postgres://"), strings.HasPrefix(dsn, "postgresql://"):
-			c.Database.Driver = DatabaseDriverPostgres
-		case dsn != "":
-			c.Database.Driver = DatabaseDriverMySQL
-		default:
-			c.Database.Driver = DatabaseDriverSQLite
-		}
+		c.Database.Driver = DatabaseDriverSQLite
 	}
 	if c.Database.Driver == DatabaseDriverSQLite && c.Database.Path == "" {
 		c.Database.Path = "grasp.db"
@@ -837,14 +804,11 @@ func setDefaults(c *Config) {
 	if c.Storage.MaxFileBytes <= 0 {
 		c.Storage.MaxFileBytes = 128 << 20
 	}
-	if c.Engine.NodeAutoRetryMax == 0 {
-		c.Engine.NodeAutoRetryMax = 3
+	if c.Sandbox.Gateways == nil {
+		c.Sandbox.Gateways = []GatewayConnectionConfig{{ID: "local", URL: "http://127.0.0.1:8899", Transport: previewexpose.TransportDirect}}
 	}
-	if c.Sandbox.GatewayURL == "" {
-		c.Sandbox.GatewayURL = "http://127.0.0.1:8899"
-	}
-	if c.Sandbox.GatewayTransport == previewexpose.TransportUnset {
-		c.Sandbox.GatewayTransport = previewexpose.TransportDirect
+	if len(c.Sandbox.Gateways) == 1 && c.Sandbox.DefaultGateway == "" {
+		c.Sandbox.DefaultGateway = c.Sandbox.Gateways[0].ID
 	}
 	for i := range c.Sandbox.Gateways {
 		if c.Sandbox.Gateways[i].Transport == previewexpose.TransportUnset {
@@ -854,15 +818,6 @@ func setDefaults(c *Config) {
 	mergeAcpEnv(c)
 	if c.Sandbox.ChatIdleTimeoutSeconds == 0 {
 		c.Sandbox.ChatIdleTimeoutSeconds = 1200
-	}
-	if c.Sandbox.AgentNodeHardCapHours == 0 {
-		c.Sandbox.AgentNodeHardCapHours = 24
-	}
-	if c.Sandbox.MaxAttempts == 0 {
-		c.Sandbox.MaxAttempts = 3
-	}
-	if c.Sandbox.RetryBackoffSeconds == 0 {
-		c.Sandbox.RetryBackoffSeconds = 2
 	}
 	if c.Sandbox.CreateTimeoutSeconds == 0 {
 		c.Sandbox.CreateTimeoutSeconds = 1200
@@ -911,7 +866,7 @@ func setDefaults(c *Config) {
 // RewriteMisconfiguredMCPAdvertise normalizes mcp_advertise input. Historically
 // this rewrote deployment-specific SPA hosts to an API ingress; that map is
 // empty for the public tree, so the value is returned trimmed and unchanged.
-// Callers should set mcp_advertise to a URL that actually serves /mcp/runs/:id
+// Callers should set mcp_advertise to a URL that actually serves /mcp/sessions/:id
 // (for local compose, typically host.docker.internal or the server listen address).
 func RewriteMisconfiguredMCPAdvertise(raw string) string {
 	return strings.TrimSpace(raw)
@@ -1047,9 +1002,6 @@ func validateSoloBackup(b SoloBackupConfig) error {
 func applyEngineEnv(engine *EngineConfig) {
 	if v := env("GRASP_PROFILES_ROOT"); v != "" {
 		engine.ProfilesRoot = v
-	}
-	if v := envInt("GRASP_NODE_AUTO_RETRY"); v != 0 {
-		engine.NodeAutoRetryMax = v
 	}
 }
 

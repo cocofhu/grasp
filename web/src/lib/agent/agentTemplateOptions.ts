@@ -1,6 +1,6 @@
 /**
  * Template catalog helpers for the Agent create wizard: blank first, then the
- * built-in templates in server (workflow) order.
+ * built-in templates in server order.
  */
 import type { AgentTemplate } from '@/lib/api/apiTypes'
 import type { AgentTemplateOption } from '@/components/agent/AgentTemplateSelect.vue'

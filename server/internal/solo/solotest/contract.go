@@ -31,7 +31,7 @@ func checkSession(t *testing.T, records Records) {
 	const repoName = "Docs"
 	row := api.SessionRecord{
 		ID: "solo-new", UserID: "alice", Title: "Original", Status: statusStarting,
-		Repos: []repository.SessionRepo{{ProjectID: "docs", Name: repoName}},
+		Repos: []repository.SessionRepo{{RepositoryID: "docs", Name: repoName}},
 	}
 	if err := records.CreateSession(&row); err != nil {
 		t.Fatal(err)

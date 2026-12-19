@@ -1,6 +1,6 @@
 // Package browser implements the server-side VNC preview: each preview-capable
 // sandbox runs Xvfb+Chromium+x11vnc+websockify in-process; the platform dials
-// that sandbox's CDP (:9222) and websockify (:6080). Pick/navigate use CDP;
+// the gateway's named CDP and websockify endpoints. Pick/navigate use CDP;
 // the desktop is streamed to the UI via noVNC.
 package browser
 
@@ -96,20 +96,9 @@ type Page interface {
 	Close() error
 }
 
-// SandboxExecer is the sole sandbox-manager capability the browser subsystem
-// needs: run a command inside a sandbox (over SSH) to start the VNC stack on
-// demand. The preview data path (CDP/websockify) is dialed via gateway
-// endpoints when SandboxEndpointResolver is also implemented.
-type SandboxExecer interface {
-	// Exec runs a command inside a named sandbox (used to start VNC on demand).
+// Sandbox starts the desktop stack and resolves its named internal endpoints.
+type Sandbox interface {
 	Exec(ctx context.Context, name string, timeout time.Duration, cmd ...string) (string, error)
-}
-
-// SandboxEndpointResolver resolves gateway-published "host:port" endpoints
-// (cdp / novnc). When the sandbox manager implements this, browser requires
-// named internal endpoints and will not fall back to sandboxIP:9222/6080
-// (that host is usually the LB / bindIP publish surface).
-type SandboxEndpointResolver interface {
 	EndpointAddr(ctx context.Context, name, key string) (string, error)
 }
 

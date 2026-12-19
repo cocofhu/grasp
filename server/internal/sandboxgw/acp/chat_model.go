@@ -7,14 +7,9 @@ import (
 	"io"
 	"net/http"
 	"strings"
-	"time"
 )
 
 const defaultChatID = "default"
-
-// chatModelTimeout bounds POST /api/model. The bridge restarts the coding
-// agent before it answers, which is slower than a plain chat-list call.
-const chatModelTimeout = 2 * time.Minute
 
 type ChatModelOption struct {
 	ID               string   `json:"id"`
@@ -26,7 +21,6 @@ type ChatModelOption struct {
 }
 
 // ChatModelSettings contains one chat's explicit model and the configured options.
-// Nil settings identify an older runtime that does not expose that capability.
 type ChatModelSettings struct {
 	Models           []ChatModelOption `json:"models"`
 	Configured       bool              `json:"configured"`
@@ -48,7 +42,11 @@ type ChatHTTPError struct {
 func (e *ChatHTTPError) Error() string { return fmt.Sprintf("%s: status %d", e.op, e.StatusCode) }
 
 func GetChatModelSettings(ctx context.Context, host string, port int, password string) (ChatModelSettings, error) {
-	resp, err := chatRequest(ctx, http.MethodGet, host, port, password, "/api/models?chat="+defaultChatID, nil)
+	id, _ := ctx.Value(chatKey{}).(string)
+	if !ValidChatID(id) {
+		return ChatModelSettings{}, fmt.Errorf("get chat settings: missing or invalid chat ID")
+	}
+	resp, err := chatRequest(ctx, http.MethodGet, host, port, password, chatURL("/api/models", id), nil)
 	if err != nil {
 		return ChatModelSettings{}, err
 	}
@@ -70,52 +68,4 @@ func GetChatModelSettings(ctx context.Context, host string, port int, password s
 		settings.ServiceTier = &value
 	}
 	return settings, nil
-}
-
-// SetChatModel selects the default chat's model and restarts that chat's
-// coding agent. Empty restores the primary model. The caller must not invoke
-// this while a turn is still generating. resumed reports that the restarted
-// agent continues its native conversation.
-func SetChatModel(ctx context.Context, host string, port int, password, model string) (resumed bool, err error) {
-	return setChatSettings(ctx, host, port, password, map[string]any{"model": strings.TrimSpace(model)})
-}
-
-// SetChatModelSettings applies the settings through one runtime restart.
-// A nil tier preserves the chat's current speed tier.
-func SetChatModelSettings(ctx context.Context, host string, port int, password, model, effort string, tier *string) (resumed bool, err error) {
-	settings := map[string]any{"model": strings.TrimSpace(model), "reasoningEffort": strings.TrimSpace(effort)}
-	if tier != nil {
-		settings["serviceTier"] = strings.TrimSpace(*tier)
-	}
-	return setChatSettings(ctx, host, port, password, settings)
-}
-
-// setChatSettings posts the settings. A runtime that predates native resume
-// omits "resumed", which reads as a fresh conversation; an unreadable answer
-// is an error, since the agent may have resumed either way.
-func setChatSettings(ctx context.Context, host string, port int, password string, settings map[string]any) (bool, error) {
-	body, err := json.Marshal(settings)
-	if err != nil {
-		return false, err
-	}
-	resp, err := chatRequestTimeout(ctx, http.MethodPost, host, port, password, "/api/model?chat="+defaultChatID, body, chatModelTimeout)
-	if err != nil {
-		return false, err
-	}
-	defer func() { _, _ = io.Copy(io.Discard, resp.Body); _ = resp.Body.Close() }()
-	var info struct {
-		Error   string `json:"error"`
-		Resumed bool   `json:"resumed"`
-	}
-	decodeErr := json.NewDecoder(io.LimitReader(resp.Body, 64<<10)).Decode(&info)
-	if resp.StatusCode == http.StatusOK {
-		if decodeErr != nil {
-			return false, fmt.Errorf("set chat model: unreadable response: %w", decodeErr)
-		}
-		return info.Resumed, nil
-	}
-	if strings.TrimSpace(info.Error) == "" || resp.StatusCode >= http.StatusBadGateway {
-		return false, &ChatHTTPError{StatusCode: resp.StatusCode, op: "set chat model"}
-	}
-	return false, fmt.Errorf("set chat model: %s", strings.TrimSpace(info.Error))
 }

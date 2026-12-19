@@ -2,17 +2,6 @@ package mcp
 
 import previewapi "github.com/cocofhu/grasp/internal/preview/api"
 
-// planStatus records progress on a structured plan goal or subgoal.
-//
-//grasp:enum
-type planStatus string
-
-const (
-	planStatusPending    planStatus = "pending"
-	planStatusInProgress planStatus = "in_progress"
-	planStatusDone       planStatus = "done"
-)
-
 type PreviewMode = previewapi.PreviewMode
 
 const (
@@ -27,28 +16,15 @@ const (
 type toolName string
 
 const (
-	toolNameNodeComplete        toolName = "node_complete"
 	toolNameReadArtifact        toolName = "read_artifact"
 	toolNameWriteArtifact       toolName = "write_artifact"
 	toolNameListArtifacts       toolName = "list_artifacts"
-	toolNameListRunHistory      toolName = "list_run_history"
 	toolNameGetHistory          toolName = "get_history"
 	toolNameReadReference       toolName = "read_reference"
-	toolNameGetHistoryDetail    toolName = "get_history_detail"
 	toolNameSendFile            toolName = "send_file"
 	toolNameUploadFileArtifact  toolName = "upload_file_artifact"
 	toolNameSendArtifact        toolName = "send_artifact"
 	toolNameUploadImageArtifact toolName = "upload_image_artifact"
-)
-
-// auditConclusionVerb is the action of an audited conclusion tool.
-//
-//grasp:enum
-type auditConclusionVerb string
-
-const (
-	auditConclusionVerbGet auditConclusionVerb = "get"
-	auditConclusionVerbSet auditConclusionVerb = "set"
 )
 
 // auditScalarArg identifies a scalar allowed in an audit summary.
@@ -63,7 +39,6 @@ const (
 	auditScalarArgMessage auditScalarArg = "message"
 	auditScalarArgPort    auditScalarArg = "port"
 	auditScalarArgLabel   auditScalarArg = "label"
-	auditScalarArgNodeID  auditScalarArg = "node_id"
 	auditScalarArgRef     auditScalarArg = "ref"
 )
 
@@ -91,20 +66,4 @@ const (
 	rpcMethodNotificationsCancelled   rpcMethod = "notifications/cancelled"
 	rpcMethodToolsList                rpcMethod = "tools/list"
 	rpcMethodToolsCall                rpcMethod = "tools/call"
-)
-
-const (
-	// syntheticScopeNode identifies the synthetic MCP node used outside workflow nodes.
-	syntheticScopeNodeMCP = "mcp"
-)
-
-// planDiagramSection identifies sections to which a plan diagram can be attached.
-//
-//grasp:enum
-type planDiagramSection string
-
-const (
-	planDiagramSectionArchitecture planDiagramSection = "architecture"
-	planDiagramSectionDataDesign   planDiagramSection = "data_design"
-	planDiagramSectionInteraction  planDiagramSection = "interaction"
 )

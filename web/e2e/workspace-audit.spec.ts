@@ -15,10 +15,10 @@ const MOCK_WORKSPACE = {
   updatedAt: '2026-01-01T00:00:00Z',
 }
 
-const RUN_A = 'run-8f2a1111'
-const RUN_B = 'run-3c911111'
-const RUN_C = 'run-aa11cccc'
-const RUN_D = 'run-bb22dddd'
+const SESSION_A = 'run-8f2a1111'
+const SESSION_B = 'run-3c911111'
+const SESSION_C = 'run-aa11cccc'
+const SESSION_D = 'run-bb22dddd'
 
 const MOCK_EVENTS = [
   {
@@ -28,15 +28,14 @@ const MOCK_EVENTS = [
     actorDisplay: '系统',
     unattributable: true,
     callerKind: 'system',
-    action: 'run.start',
-    resourceType: 'run',
-    resourceId: RUN_A,
-    resource: `run/${RUN_A}`,
-    runId: RUN_A,
-    nodeId: '',
+    action: 'session.start',
+    resourceType: 'session',
+    resourceId: SESSION_A,
+    resource: `session/${SESSION_A}`,
+    sessionId: SESSION_A,
     outcome: 'ok',
-    summary: 'Run 开始',
-    payload: { runId: RUN_A },
+    summary: '会话开始',
+    payload: { sessionId: SESSION_A },
   },
   {
     id: 'e2',
@@ -49,11 +48,10 @@ const MOCK_EVENTS = [
     resourceType: 'mcp',
     resourceId: 'read_artifact',
     resource: 'mcp/read_artifact',
-    runId: RUN_A,
-    nodeId: 'clarify_2wn4',
+    sessionId: SESSION_A,
     outcome: 'ok',
     summary: '读取产物 research.json',
-    payload: { tool: 'read_artifact', runId: RUN_A },
+    payload: { tool: 'read_artifact', sessionId: SESSION_A },
   },
   {
     id: 'e3',
@@ -66,8 +64,7 @@ const MOCK_EVENTS = [
     resourceType: 'mcp',
     resourceId: 'write_artifact',
     resource: 'mcp/write_artifact',
-    runId: RUN_A,
-    nodeId: 'agent_bqc5',
+    sessionId: SESSION_A,
     outcome: 'ok',
     summary: '写入产物 page.html',
     payload: { tool: 'write_artifact' },
@@ -79,14 +76,13 @@ const MOCK_EVENTS = [
     actorDisplay: 'alice',
     unattributable: false,
     callerKind: 'member',
-    action: 'gate.decide',
-    resourceType: 'gate',
-    resourceId: 'visual',
-    resource: 'gate/visual',
-    runId: RUN_A,
-    nodeId: 'human_gate_vis01',
+    action: 'session.update',
+    resourceType: 'session',
+    resourceId: 'demo',
+    resource: 'session/demo',
+    sessionId: SESSION_A,
     outcome: 'ok',
-    summary: '门禁通过',
+    summary: '更新会话',
     payload: { decision: 'approve' },
   },
   {
@@ -100,8 +96,7 @@ const MOCK_EVENTS = [
     resourceType: 'mcp',
     resourceId: 'write_artifact',
     resource: 'mcp/write_artifact',
-    runId: RUN_A,
-    nodeId: 'agent_bqc5',
+    sessionId: SESSION_A,
     outcome: 'fail',
     summary: '写入产物 page.html 失败 · content too large',
     payload: { tool: 'write_artifact', error: 'content too large' },
@@ -113,12 +108,11 @@ const MOCK_EVENTS = [
     actorDisplay: 'API Key',
     unattributable: false,
     callerKind: 'apikey',
-    action: 'run.start',
-    resourceType: 'run',
-    resourceId: RUN_B,
-    resource: `run/${RUN_B}`,
-    runId: RUN_B,
-    nodeId: '',
+    action: 'session.start',
+    resourceType: 'session',
+    resourceId: SESSION_B,
+    resource: `session/${SESSION_B}`,
+    sessionId: SESSION_B,
     outcome: 'ok',
     summary: 'API Key 触发',
     payload: {},
@@ -134,8 +128,7 @@ const MOCK_EVENTS = [
     resourceType: 'mcp',
     resourceId: 'read_artifact',
     resource: 'mcp/read_artifact',
-    runId: RUN_B,
-    nodeId: 'clarify_2wn4',
+    sessionId: SESSION_B,
     outcome: 'fail',
     summary: '读取产物 research.json 失败 · not found',
     payload: { error: 'not_found' },
@@ -151,8 +144,7 @@ const MOCK_EVENTS = [
     resourceType: 'workspace',
     resourceId: '',
     resource: 'workspace',
-    runId: '',
-    nodeId: '',
+    sessionId: '',
     outcome: 'ok',
     summary: '修改可见性',
     payload: {},
@@ -164,15 +156,14 @@ const MOCK_EVENTS = [
     actorDisplay: '系统',
     unattributable: true,
     callerKind: 'system',
-    action: 'run.start',
-    resourceType: 'run',
-    resourceId: RUN_C,
-    resource: `run/${RUN_C}`,
-    runId: RUN_C,
-    nodeId: '',
+    action: 'session.start',
+    resourceType: 'session',
+    resourceId: SESSION_C,
+    resource: `session/${SESSION_C}`,
+    sessionId: SESSION_C,
     outcome: 'ok',
-    summary: 'Run C 开始',
-    payload: { runId: RUN_C },
+    summary: '会话 C 开始',
+    payload: { sessionId: SESSION_C },
   },
   {
     id: 'e11',
@@ -185,11 +176,10 @@ const MOCK_EVENTS = [
     resourceType: 'mcp',
     resourceId: 'read_artifact',
     resource: 'mcp/read_artifact',
-    runId: RUN_C,
-    nodeId: 'clarify_2wn4',
+    sessionId: SESSION_C,
     outcome: 'ok',
     summary: '读取产物 research.json',
-    payload: { tool: 'read_artifact', runId: RUN_C },
+    payload: { tool: 'read_artifact', sessionId: SESSION_C },
   },
   {
     id: 'e12',
@@ -202,8 +192,7 @@ const MOCK_EVENTS = [
     resourceType: 'mcp',
     resourceId: 'write_artifact',
     resource: 'mcp/write_artifact',
-    runId: RUN_C,
-    nodeId: 'agent_bqc5',
+    sessionId: SESSION_C,
     outcome: 'ok',
     summary: '写入产物 page.html',
     payload: { tool: 'write_artifact' },
@@ -215,15 +204,14 @@ const MOCK_EVENTS = [
     actorDisplay: '系统',
     unattributable: true,
     callerKind: 'system',
-    action: 'run.start',
-    resourceType: 'run',
-    resourceId: RUN_D,
-    resource: `run/${RUN_D}`,
-    runId: RUN_D,
-    nodeId: '',
+    action: 'session.start',
+    resourceType: 'session',
+    resourceId: SESSION_D,
+    resource: `session/${SESSION_D}`,
+    sessionId: SESSION_D,
     outcome: 'ok',
-    summary: 'Run D 开始',
-    payload: { runId: RUN_D },
+    summary: '会话 D 开始',
+    payload: { sessionId: SESSION_D },
   },
   {
     id: 'e21',
@@ -236,44 +224,38 @@ const MOCK_EVENTS = [
     resourceType: 'workspace',
     resourceId: '',
     resource: 'workspace',
-    runId: RUN_D,
-    nodeId: '',
+    sessionId: SESSION_D,
     outcome: 'ok',
-    summary: '单分组配置变更',
+    summary: '配置变更',
     payload: {},
   },
 ]
 
-function facetsFor(runId?: string | null) {
-  const runs = [
+function facetsFor(sessionId?: string | null) {
+  const sessions = [
     {
-      runId: RUN_A,
+      sessionId: SESSION_A,
       label: '2026-07-26 18:42 · 8f2a1111',
-      sub: '成功 · 含 MCP',
     },
     {
-      runId: RUN_B,
+      sessionId: SESSION_B,
       label: '2026-07-26 14:05 · 3c911111',
-      sub: '失败 · 含 MCP',
     },
     {
-      runId: RUN_C,
+      sessionId: SESSION_C,
       label: '2026-07-26 16:10 · aa11cccc',
-      sub: '成功 · 含 MCP',
     },
     {
-      runId: RUN_D,
+      sessionId: SESSION_D,
       label: '2026-07-26 17:00 · bb22dddd',
-      sub: '成功',
     },
   ]
-  const inRun = runId
-    ? MOCK_EVENTS.filter((e) => e.runId === runId)
+  const inSession = sessionId
+    ? MOCK_EVENTS.filter((e) => e.sessionId === sessionId)
     : MOCK_EVENTS
-  const nodeIds = [...new Set(inRun.map((e) => e.nodeId).filter(Boolean))]
   const resources = [
     ...new Map(
-      inRun
+      inSession
         .filter((e) => e.resource)
         .map((e) => [
           e.resource,
@@ -286,22 +268,19 @@ function facetsFor(runId?: string | null) {
     ).values(),
   ]
   return {
-    runs,
-    nodes: nodeIds.map((id) => ({ nodeId: id, label: id })),
+    sessions,
     resources,
     actors: ['alice', 'system'],
   }
 }
 
 function filterEvents(url: URL) {
-  const runId = url.searchParams.get('runId') || ''
-  const nodeId = url.searchParams.get('nodeId') || ''
+  const sessionId = url.searchParams.get('sessionId') || ''
   const callerKind = url.searchParams.get('callerKind') || ''
   const resource = url.searchParams.get('resource') || ''
   const search = (url.searchParams.get('search') || '').toLowerCase()
   let rows = MOCK_EVENTS.slice()
-  if (runId) rows = rows.filter((e) => e.runId === runId)
-  if (nodeId) rows = rows.filter((e) => e.nodeId === nodeId)
+  if (sessionId) rows = rows.filter((e) => e.sessionId === sessionId)
   if (callerKind) rows = rows.filter((e) => e.callerKind === callerKind)
   if (resource) {
     rows = rows.filter(
@@ -345,28 +324,14 @@ async function stubWorkspaceApis(page: Page) {
     }
     await route.continue()
   })
-  await routeApi(page, '**/api/workflows**', async (route) => {
-    await route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify([]),
-    })
-  })
-  await routeApi(page, '**/api/runs**', async (route) => {
-    await route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({ items: [], total: 0, page: 1, pageSize: 100, hasMore: false }),
-    })
-  })
 
   await routeApi(page, '**/api/workspace/audit/facets**', async (route) => {
     const url = new URL(route.request().url())
-    const runId = url.searchParams.get('runId')
+    const sessionId = url.searchParams.get('sessionId')
     await route.fulfill({
       status: 200,
       contentType: 'application/json',
-      body: JSON.stringify(facetsFor(runId)),
+      body: JSON.stringify(facetsFor(sessionId)),
     })
   })
   await routeApi(page, '**/api/workspace/audit?**', async (route) => {
@@ -393,7 +358,7 @@ test.describe('审计 Tab 双模式 Demo 验收', () => {
     fs.mkdirSync(SHOT_DIR, { recursive: true })
   })
 
-  test('默认按 Run：三列分组；语义摘要辅行；无独立动作/资源/调用者列', async ({ page }) => {
+  test('会话审计支持分页、资源筛选及查看详情', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 900 })
     await stubWorkspaceApis(page)
     await page.goto('/workspace-config.html?view=/settings/audit&theme=light')
@@ -402,52 +367,48 @@ test.describe('审计 Tab 双模式 Demo 验收', () => {
     const panel = page.getByTestId('workspace-audit-panel')
     await expect(panel).toBeVisible({ timeout: 15_000 })
 
-    await expect(page.getByTestId('workspace-audit-mode-run')).toHaveClass(/on/)
-    await expect(page.getByRole('button', { name: '按 Run 查看' })).toBeVisible()
+    await expect(page.getByTestId('workspace-audit-mode-session')).toHaveClass(/on/)
+    await expect(page.getByRole('button', { name: '按会话' })).toBeVisible()
     await expect(page.getByRole('button', { name: '全部日志' })).toBeVisible()
     await expect(page.locator('body')).not.toContainText('张三')
     await expect(page.locator('body')).not.toContainText('动作类型')
     await expect(page.locator('body')).not.toContainText('旧摘要')
 
-    // Run mode hides event pagination; count lives on the toolbar (not a dedicated strip)
     await expect(page.getByTestId('workspace-audit-stats')).toBeVisible()
-    await expect(page.getByTestId('workspace-audit-page-size')).toHaveCount(0)
-    await expect(panel.locator('select')).toHaveCount(0)
+    await expect(page.getByTestId('workspace-audit-page-size')).toBeVisible()
 
     const list = page.getByTestId('workspace-audit-list')
     await expect(list).toBeVisible()
-    await expect(list).toHaveAttribute('data-layout', 'groups')
-    const columnLabels = list.locator('.audit-column-labels')
+    await expect(list).toHaveAttribute('data-layout', 'table')
+    const columnLabels = list.locator('thead')
     await expect(columnLabels).toHaveCount(1)
     await expect(columnLabels.getByText('时间', { exact: true })).toBeVisible()
     await expect(columnLabels.getByText('摘要', { exact: true })).toBeVisible()
     await expect(columnLabels.getByText('结果', { exact: true })).toBeVisible()
-    await expect(list.locator('thead').first()).toHaveClass(/sr-only/)
-    await expect(page.getByRole('columnheader', { name: '调用者' })).toHaveCount(0)
+    await expect(page.getByRole('columnheader', { name: '调用者' })).toBeVisible()
     await expect(page.getByRole('columnheader', { name: '动作' })).toHaveCount(0)
     await expect(page.getByRole('columnheader', { name: '资源' })).toHaveCount(0)
     await expect(page.getByText('mcp.call')).toHaveCount(0)
     await expect(page.getByTestId('workspace-audit-stats')).toContainText('MCP')
     await expect(page.getByTestId('workspace-audit-stats')).toContainText('成功')
 
-    await expect(page.getByTestId('workspace-audit-run')).toContainText('Run')
-    await expect(page.getByTestId('workspace-audit-run')).toContainText('2026-07-26 18:42 · 8f2a1111')
+    await expect(page.getByTestId('workspace-audit-session')).toContainText('会话')
+    await expect(page.getByTestId('workspace-audit-session')).toContainText('2026-07-26 18:42 · 8f2a1111')
     await expect(page.getByTestId('workspace-audit-resource')).toContainText('资源')
     await expect(page.getByTestId('workspace-audit-time')).toContainText('时间')
     await expect(panel.locator('h4')).toHaveCount(0)
-    await expect(panel.locator('.chip').filter({ hasText: /^Run\b/ })).toHaveCount(0)
+    await expect(panel.locator('.chip').filter({ hasText: /^会话\b/ })).toHaveCount(0)
 
     const exportBtn = page.getByTestId('workspace-audit-export')
     await expect(exportBtn).toHaveText('导出')
     await expect(page.getByRole('button', { name: '导出 JSON' })).toHaveCount(0)
 
-    await page.screenshot({ path: path.join(SHOT_DIR, '01-run-mode-mcp.png'), fullPage: true })
+    await page.screenshot({ path: path.join(SHOT_DIR, '01-session-mode-mcp.png'), fullPage: true })
 
     await page.getByTestId('workspace-audit-resource').locator('button.audit-dd-trig').click()
     const resPanel = page.locator('.audit-dd-panel').filter({ visible: true })
     await expect(resPanel).toBeVisible()
     await resPanel.locator('.audit-dd-opt', { hasText: 'mcp/read_artifact' }).first().click()
-    await expect(page.getByTestId('workspace-audit-group-clarify_2wn4')).toHaveAttribute('data-open', 'true')
     await expect(page.getByTestId('workspace-audit-list').locator('tbody tr.row')).toHaveCount(1)
     await expect(page.getByText('读取产物 research.json')).toBeVisible()
     await expect(page.getByText('mcp / read_artifact').first()).toBeVisible()
@@ -460,7 +421,7 @@ test.describe('审计 Tab 双模式 Demo 验收', () => {
     await page.screenshot({ path: path.join(SHOT_DIR, '01b-resource-narrow.png'), fullPage: true })
   })
 
-  test('全部日志：四列扁表时间/节点/摘要/结果；保留调用者筛选与分页', async ({ page }) => {
+  test('全部日志：四列扁表时间/调用者/摘要/结果；保留调用者筛选与分页', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 900 })
     await stubWorkspaceApis(page)
     await page.goto('/workspace-config.html?view=/settings/audit&theme=light')
@@ -470,21 +431,17 @@ test.describe('审计 Tab 双模式 Demo 验收', () => {
     await page.getByTestId('workspace-audit-mode-all').click()
     await expect(page.getByTestId('workspace-audit-mode-all')).toHaveClass(/on/)
     await expect(page.getByTestId('workspace-audit-caller')).toBeVisible()
-    await expect(page.getByTestId('workspace-audit-run')).toHaveCount(0)
-    await expect(page.getByTestId('workspace-audit-node')).toHaveCount(0)
+    await expect(page.getByTestId('workspace-audit-session')).toHaveCount(0)
     await expect(page.getByTestId('workspace-audit-page-size')).toBeVisible()
     await expect(page.getByTestId('workspace-audit-pager-info')).toBeVisible()
 
     const wrap = page.getByTestId('workspace-audit-list')
     await expect(wrap).toHaveAttribute('data-layout', 'table')
     await expect(page.getByRole('columnheader', { name: '时间' })).toBeVisible()
-    await expect(page.getByRole('columnheader', { name: '节点' })).toBeVisible()
+    await expect(page.getByRole('columnheader', { name: '调用者' })).toBeVisible()
     await expect(page.getByRole('columnheader', { name: '摘要' })).toBeVisible()
     await expect(page.getByRole('columnheader', { name: '结果' })).toBeVisible()
-    await expect(page.getByRole('columnheader', { name: '所属 Run' })).toHaveCount(0)
-    await expect(page.getByRole('columnheader', { name: '调用者' })).toHaveCount(0)
     await expect(page.getByRole('columnheader', { name: '动作' })).toHaveCount(0)
-    await expect(page.getByText('需求澄清 · 2wn4').first()).toBeVisible()
     await expect(page.getByText('读取产物 research.json').first()).toBeVisible()
 
     await page.getByTestId('workspace-audit-caller').locator('button.audit-dd-trig').click()
@@ -499,20 +456,20 @@ test.describe('审计 Tab 双模式 Demo 验收', () => {
     await page.screenshot({ path: path.join(SHOT_DIR, '02-all-mode-caller.png'), fullPage: true })
   })
 
-  test('无 Run 空态可切全部日志', async ({ page }) => {
+  test('无会话空态可切全部日志', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 900 })
     await stubWorkspaceApis(page)
     await routeApi(page, '**/api/workspace/audit/facets**', async (route) => {
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
-        body: JSON.stringify({ runs: [], nodes: [], resources: [], actors: [] }),
+        body: JSON.stringify({ sessions: [], resources: [] }),
       })
     })
     await page.goto('/workspace-config.html?view=/settings/audit&theme=light')
     await dismissOnboardingIfOpen(page)
-    await expect(page.getByTestId('workspace-audit-empty-runs')).toBeVisible({ timeout: 15_000 })
-    await page.getByTestId('workspace-audit-empty-runs').getByRole('button', { name: '全部日志' }).click()
+    await expect(page.getByTestId('workspace-audit-empty-sessions')).toBeVisible({ timeout: 15_000 })
+    await page.getByTestId('workspace-audit-empty-sessions').getByRole('button', { name: '全部日志' }).click()
     await expect(page.getByTestId('workspace-audit-mode-all')).toHaveClass(/on/)
     await page.screenshot({ path: path.join(SHOT_DIR, '03-empty-runs.png'), fullPage: true })
   })
@@ -529,11 +486,11 @@ test.describe('审计 Tab 双模式 Demo 验收', () => {
     // Default: one-line summary, not four stacked dropdowns
     const summary = page.getByTestId('workspace-audit-filter-summary')
     await expect(summary).toBeVisible()
-    await expect(summary).toContainText('Run')
+    await expect(summary).toContainText('会话')
     await expect(page.getByTestId('workspace-audit-filters-editor')).toBeHidden()
     await expect(page.getByTestId('workspace-audit-search')).toBeVisible()
     await expect(page.getByTestId('workspace-audit-export')).toBeVisible()
-    await expect(page.getByTestId('workspace-audit-mode-run')).toBeVisible()
+    await expect(page.getByTestId('workspace-audit-mode-session')).toBeVisible()
 
     // Event cards (no wide table)
     const list = page.getByTestId('workspace-audit-list')
@@ -559,22 +516,21 @@ test.describe('审计 Tab 双模式 Demo 验收', () => {
     await summary.click()
     const editor = page.getByTestId('workspace-audit-filters-editor')
     await expect(editor).toBeVisible()
-    await expect(page.getByTestId('workspace-audit-run')).toBeVisible()
-    await expect(page.getByTestId('workspace-audit-node')).toBeVisible()
+    await expect(page.getByTestId('workspace-audit-session')).toBeVisible()
     await expect(page.getByTestId('workspace-audit-resource')).toBeVisible()
     await expect(page.getByTestId('workspace-audit-time')).toBeVisible()
 
     const searchBox = page.getByTestId('workspace-audit-search')
-    const runTrig = page.getByTestId('workspace-audit-run').locator('button.audit-dd-trig')
+    const sessionTrig = page.getByTestId('workspace-audit-session').locator('button.audit-dd-trig')
     const searchW = await searchBox.evaluate((el) => {
       const wrap = el.closest('.search') || el
       return wrap.getBoundingClientRect().width
     })
-    const runW = await runTrig.evaluate((el) => el.getBoundingClientRect().width)
-    expect(Math.abs(searchW - runW)).toBeLessThan(12)
+    const sessionW = await sessionTrig.evaluate((el) => el.getBoundingClientRect().width)
+    expect(Math.abs(searchW - sessionW)).toBeLessThan(12)
 
     // Dropdown panel stays within viewport
-    await runTrig.click()
+    await sessionTrig.click()
     const ddPanel = page.locator('.audit-dd-panel').filter({ visible: true })
     await expect(ddPanel).toBeVisible()
     const panelBox = await ddPanel.boundingBox()
@@ -607,80 +563,37 @@ test.describe('审计 Tab 双模式 Demo 验收', () => {
     await expect(page.getByTestId('workspace-audit-panel')).toBeVisible({ timeout: 15_000 })
 
     await expect(page.getByTestId('workspace-audit-filter-summary')).toHaveCount(0)
-    await expect(page.getByTestId('workspace-audit-list')).toHaveAttribute('data-layout', 'groups')
-    // Collapsed groups keep tables in DOM but hidden; only fail-open groups show a table.
-    await expect(page.locator('[data-testid="workspace-audit-list"] .group[data-open="true"] table')).toBeVisible()
-    await expect(page.getByTestId('workspace-audit-run')).toBeVisible()
+    await expect(page.getByTestId('workspace-audit-list')).toHaveAttribute('data-layout', 'table')
+    await expect(page.getByTestId('workspace-audit-session')).toBeVisible()
     await expect(page.getByTestId('workspace-audit-search')).toBeVisible()
   })
 
-  test('组头可读名与失败组默认展开（g5.2）', async ({ page }) => {
+  test('切换会话加载对应的审计事件', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 900 })
     await stubWorkspaceApis(page)
     await page.goto('/workspace-config.html?view=/settings/audit&theme=light')
     await dismissOnboardingIfOpen(page)
     await expect(page.getByTestId('workspace-audit-panel')).toBeVisible({ timeout: 15_000 })
 
-    await expect(page.getByTestId('workspace-audit-group-head-clarify_2wn4')).toContainText('需求澄清 · 2wn4')
-    await expect(page.getByTestId('workspace-audit-group-head-clarify_2wn4')).toContainText('clarify_2wn4')
-    await expect(page.getByTestId('workspace-audit-group-head-agent_bqc5')).toContainText('Agent · bqc5')
-    await expect(page.getByTestId('workspace-audit-group-head-human_gate_vis01')).toContainText('门禁 · vis01')
-    await expect(page.getByTestId('workspace-audit-group-head-_system')).toContainText('系统/未归属')
-
-    await expect(page.getByTestId('workspace-audit-group-agent_bqc5')).toHaveAttribute('data-open', 'true')
-    await expect(page.getByTestId('workspace-audit-group-clarify_2wn4')).toHaveAttribute('data-open', 'false')
-    await expect(page.getByTestId('workspace-audit-group-human_gate_vis01')).toHaveAttribute('data-open', 'false')
-    await expect(page.getByTestId('workspace-audit-event-e8')).toBeVisible()
-    await expect(page.getByText('写入产物 page.html 失败 · content too large')).toBeVisible()
-    await expect(page.getByTestId('workspace-audit-group-agent_bqc5')).toContainText('失败')
-    await expect(page.getByTestId('workspace-audit-group-agent_bqc5')).toContainText('成功')
-
-    await page.getByTestId('workspace-audit-group-head-clarify_2wn4').click()
-    await expect(page.getByTestId('workspace-audit-group-clarify_2wn4')).toHaveAttribute('data-open', 'true')
-    await expect(page.getByTestId('workspace-audit-event-e2')).toBeVisible()
-
-    await page.getByTestId('workspace-audit-node').locator('button.audit-dd-trig').click()
-    const nodePanel = page.locator('.audit-dd-panel').filter({ visible: true })
-    await expect(nodePanel.locator('.audit-dd-opt', { hasText: '需求澄清 · 2wn4' })).toBeVisible()
-    await page.keyboard.press('Escape')
-
-    await page.getByTestId('workspace-audit-mode-all').click()
-    await expect(page.getByTestId('workspace-audit-list')).toHaveAttribute('data-layout', 'table')
-    await page.getByTestId('workspace-audit-mode-run').click()
-    await expect(page.getByTestId('workspace-audit-list')).toHaveAttribute('data-layout', 'groups')
-    await expect(page.getByTestId('workspace-audit-export')).toBeVisible()
-  })
-
-  test('全成功 Run：单分组与多分组均默认全展开且事件行可见', async ({ page }) => {
-    await page.setViewportSize({ width: 1280, height: 900 })
-    await stubWorkspaceApis(page)
-    await page.goto('/workspace-config.html?view=/settings/audit&theme=light')
-    await dismissOnboardingIfOpen(page)
-    await expect(page.getByTestId('workspace-audit-panel')).toBeVisible({ timeout: 15_000 })
-
-    async function pickRun(label: string) {
-      await page.getByTestId('workspace-audit-run').locator('button.audit-dd-trig').click()
+    async function pickSession(label: string) {
+      await page.getByTestId('workspace-audit-session').locator('button.audit-dd-trig').click()
       const panel = page.locator('.audit-dd-panel').filter({ visible: true })
       await expect(panel).toBeVisible()
       await panel.locator('.audit-dd-opt', { hasText: label }).first().click()
     }
 
-    await pickRun('2026-07-26 16:10 · aa11cccc')
-    await expect(page.getByTestId('workspace-audit-group-_system')).toHaveAttribute('data-open', 'true')
-    await expect(page.getByTestId('workspace-audit-group-clarify_2wn4')).toHaveAttribute('data-open', 'true')
-    await expect(page.getByTestId('workspace-audit-group-agent_bqc5')).toHaveAttribute('data-open', 'true')
+    await pickSession('2026-07-26 16:10 · aa11cccc')
     await expect(page.getByTestId('workspace-audit-event-e10')).toBeVisible()
     await expect(page.getByTestId('workspace-audit-event-e11')).toBeVisible()
     await expect(page.getByTestId('workspace-audit-event-e12')).toBeVisible()
-    await expect(page.getByText('Run C 开始')).toBeVisible()
+    await expect(page.getByText('会话 C 开始')).toBeVisible()
 
-    await pickRun('2026-07-26 17:00 · bb22dddd')
-    await expect(page.getByTestId('workspace-audit-group-_system')).toHaveAttribute('data-open', 'true')
+    await pickSession('2026-07-26 17:00 · bb22dddd')
     await expect(page.getByTestId('workspace-audit-event-e20')).toBeVisible()
     await expect(page.getByTestId('workspace-audit-event-e21')).toBeVisible()
-    await expect(page.getByText('单分组配置变更')).toBeVisible()
+    await expect(page.getByText('配置变更')).toBeVisible()
     await expect(page.getByTestId('workspace-audit-panel').locator('h4')).toHaveCount(0)
-    await expect(page.getByTestId('workspace-audit-panel').locator('.chip').filter({ hasText: /^Run\b/ })).toHaveCount(0)
+    await expect(page.getByTestId('workspace-audit-panel').locator('.chip').filter({ hasText: /^会话\b/ })).toHaveCount(0)
   })
 
   test('有权但 0 条事件时空态可切全部日志', async ({ page }) => {

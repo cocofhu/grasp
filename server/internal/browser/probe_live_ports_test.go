@@ -9,15 +9,14 @@ import (
 )
 
 func TestProbeVNCReadyHappyPath(t *testing.T) {
-	// Bind the fixed CDP / websockify ports used by probeVNCReady.
-	cdpLn, err := net.Listen("tcp", "127.0.0.1:9222")
+	cdpLn, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
-		t.Skipf("port 9222 busy: %v", err)
+		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = cdpLn.Close() })
-	wsLn, err := net.Listen("tcp", "127.0.0.1:6080")
+	wsLn, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
-		t.Skipf("port 6080 busy: %v", err)
+		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = wsLn.Close() })
 
@@ -33,14 +32,14 @@ func TestProbeVNCReadyHappyPath(t *testing.T) {
 		}
 	}()
 
-	s, _, _ := newFakeService(Config{})
+	s, _ := newResolverService(map[string]string{"cdp": cdpLn.Addr().String(), "novnc": wsLn.Addr().String()})
 	s.SetReadyProbe(nil) // use real probeVNCReady
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	if !s.probeVNCReady(ctx, "127.0.0.1") {
-		t.Fatal("expected probe ready")
+	if err := s.EnsureSandboxVNC(ctx, "sb", "203.0.113.9"); err != nil {
+		t.Fatalf("probe at registered endpoints: %v", err)
 	}
-	if !s.probeTabCreate(ctx, "127.0.0.1", cdpPort) {
+	if !s.probeTabCreate(ctx, "127.0.0.1", cdpLn.Addr().(*net.TCPAddr).Port) {
 		t.Fatal("expected tab create ok")
 	}
 }

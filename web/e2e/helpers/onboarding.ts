@@ -4,7 +4,7 @@ import type { Page } from '@playwright/test'
 const ONBOARDING_SUPPRESS_KEY = 'grasp-onboarding-suppress'
 
 /**
- * Seed dismiss flag before navigation so stubs without the default workflow do
+ * Seed dismiss flag before navigation so stubs without a configured team do
  * not auto-open the onboarding overlay and intercept pointer events in
  * unrelated e2e suites. Dismissing the wizard writes the same key.
  */

@@ -13,7 +13,7 @@ Agent
  │                         └─ connection → ModelConnection + 模型 ID + 工具角色配置
  │                                           └─ Credential
 
-Project（仓库）
+Repository（仓库）
  └─ credentialId → 一个 Git / SSH Credential + 提交用户名、邮箱
 ```
 
@@ -33,23 +33,23 @@ Project（仓库）
 
 Agent 向导使用“基础信息 → 工具与模型 → 确认创建”。编辑和创建可增加多个启用模型组并明确选择默认组；默认组变化同步默认 CLI 和配置目录。初始化、默认配置和团队创建保存同一模型引用格式，不提供直接来源绑定。
 
-初始化向导可打开凭据/模型管理创建组合，再将选中的配置绑定到各角色。角色可显式选择另一条模型配置。默认工作流的必需角色缺失或未配置时返回可操作错误，不从共享默认补建。
+初始化向导可打开凭据/模型管理创建组合，再将选中的配置绑定到各角色。角色可显式选择另一条模型配置。
 
 ## 仓库 Git 授权
 
-Git 授权属于仓库（Project），不属于 Agent。仓库保存地址、默认分支、目录名、`credentialId`（GitHub / GitLab Token 或 SSH 密钥）以及提交用户名、邮箱。保存时校验凭据存在、未吊销、与地址的协议一致，Token 的 Host 与地址主机一致。
+Git 授权由仓库（Repository）管理。仓库保存地址、默认分支、目录名、`credentialId`（GitHub / GitLab Token 或 SSH 密钥）以及提交用户名、邮箱。保存时校验凭据存在、未吊销、与地址的协议一致，Token 的 Host 与地址主机一致。
 
 GitHub / GitLab 凭据保存 `host`，默认分别为 `https://github.com` / `https://gitlab.com`，也可填写自建站点及端口。Host 与 Token 在同一凭据中管理，不使用独立的 GitLab URL 凭据。
 
-工作流在 `defaults.repos` 绑定仓库（`{projectId, branch?}`，有序）；启动运行时可以传 `repos` 选择其中一部分并改分支，结果快照到 `Run.Repos`，省略时取全部绑定仓库。Solo 会话同样保存仓库快照。导入工作流时丢弃绑定，因为仓库 ID 只在本工作区有效。
+项目（Project）通过 `repos` 选择仓库，列表中的每项都包含 `repositoryId` 和可选的 `branch`。项目保存仓库地址、目录和分支。子工作区可以选择部分仓库或添加其他仓库。创建会话时通过 `projectId` 和 `spaceId` 定位工作区，按顺序记录已就绪的仓库。
 
-沙箱每次启动都按快照里的仓库实时读取凭据和提交身份：凭据以 `repo:<目录名>` 进入受限 catalog，只对该仓库地址生效；提交身份经 `GIT_REPO_AUTHORS` 写入各仓库的 `git config`。凭据失效时明确报错，不尝试其他账号，也不使用宿主环境中的 Token。仓库凭据参与沙箱 Git 指纹，变化时要求重新打开会话；工作流共享沙箱在节点切换时重新配置整组仓库凭据。
+沙箱启动时按仓库快照读取当前凭据和提交身份。凭据以 `repo:<目录名>` 进入受限目录，只对该仓库地址生效。提交身份经 `GIT_REPO_AUTHORS` 写入各仓库的 `git config`。凭据失效时明确报错，不尝试其他账号，也不使用宿主环境中的 Token。同一项目中的所有会话共享 Git 环境。
 
 ## 会话选择与历史交接
 
 Solo 创建支持 `initialConfigurationId` 和原有 `initialModelId`；切换支持 `configurationId`、`modelId`、推理强度。会话分别保存初始、当前请求和实际已应用的模型组；模型标识必须与模型组共同定位，不能按原始模型 ID 跨账号去重。省略模型组保留当前组，显式空组选择 Agent 默认组。保存后立即通知同一会话已连接的视图，当前轮使用原路由，新请求在下一轮应用；忙时保留下一轮生效提示，早先发起的详情读取不能覆盖新的选择通知。失败回退使用包含组标识的条件更新，避免覆盖较新的用户选择。
 
-新工具首次输入主动携带早期用户要求及近期对话，保留原始消息 ID、失败状态、附件引用与可见工具结果；超出输入预算的部分明确标注摘录并提供历史入口。grasp-tool 的只读 `get_history(view="summary"|"messages", cursor?, limit?)` 复用原始 `SoloMessage` 数据；默认当前会话，Token 与当前沙箱代次决定范围，调用方不能指定其他会话。分页固定快照并按时间/消息 ID 读取，返回 `history_version`、`next_cursor`；页内顺序为正序，游标继续读取更早消息。关闭会话和旧沙箱代次失去访问权限。现有工作流 `list_run_history` / `get_history_detail` 保留原执行历史语义。
+新工具首次输入主动携带早期用户要求及近期对话，保留原始消息 ID、失败状态、附件引用与可见工具结果；超出输入预算的部分明确标注摘录并提供历史入口。grasp-tool 的只读 `get_history(view="summary"|"messages", cursor?, limit?)` 复用原始 `SoloMessage` 数据；默认当前会话，Token 与当前沙箱代次决定范围，调用方不能指定其他会话。分页固定快照并按时间/消息 ID 读取，返回 `history_version`、`next_cursor`；页内顺序为正序，游标继续读取更早消息。关闭会话和旧沙箱代次失去访问权限。显式任务交接只发送用户指定的任务说明，新会话不继承上述历史。
 
 模型组、连接、凭据、Agent 和默认配置成功保存后发出目录失效通知。本页使用响应式版本更新，浏览器其他标签页通过 BroadcastChannel/storage 通知重读；不广播密钥、对话或执行状态。读取代次阻止旧请求盖回新目录，读取失败保留已选项，失效引用要求用户重新选择。其他用户刷新时读取当前服务端配置。
 

@@ -36,7 +36,7 @@
     operationId: cleanupSandboxes
     tags: [sandbox]
     summary: Save and release idle sandboxes
-    description: Reports how many running records were stopped and how many were skipped. The compatibility field `destroyed` counts successful stops.
+    description: Reports successful stops, busy or protected sandboxes skipped, and failed stop attempts separately. An inventory failure aborts the request.
     security: [{WorkspaceSession: []}]
     responses:
       '200':
@@ -46,7 +46,11 @@
             schema: {$ref: '#/components/schemas/SandboxCleanupResult'}
       '401': {$ref: '#/components/responses/IdentitySessionUnauthorized'}
       '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
-      '503': {$ref: '#/components/responses/ArtifactServerHalting'}
+      '503':
+        description: Sandbox inventory is unavailable or the server is shutting down.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Error'}
 /sandboxes/{id}:
   get:
     operationId: getSandbox
@@ -65,32 +69,6 @@
       '401': {$ref: '#/components/responses/SandboxReadFailure'}
       '403': {$ref: '#/components/responses/SandboxReadFailure'}
       '404': {$ref: '#/components/responses/SandboxReadFailure'}
-  delete:
-    operationId: destroySandbox
-    tags: [sandbox]
-    summary: Remove a sandbox and its recovery points
-    security: [{WorkspaceSession: []}]
-    parameters:
-      - {$ref: '#/components/parameters/SandboxReadID'}
-    responses:
-      '200':
-        description: The sandbox was removed.
-        content:
-          application/json:
-            schema: {$ref: '#/components/schemas/SandboxDestroyResult'}
-      '400':
-        description: The sandbox record ID is invalid.
-        content:
-          application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
-      '401': {$ref: '#/components/responses/IdentitySessionUnauthorized'}
-      '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
-      '409':
-        description: The sandbox is missing, busy, or could not complete removal.
-        content:
-          application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
-      '503': {$ref: '#/components/responses/ArtifactServerHalting'}
 /sandboxes/{id}/stop:
   post:
     operationId: stopSandbox
@@ -109,14 +87,14 @@
         description: The sandbox record ID is invalid.
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
       '401': {$ref: '#/components/responses/IdentitySessionUnauthorized'}
       '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
       '409':
         description: The sandbox is missing, busy, or could not complete a stop.
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
       '503': {$ref: '#/components/responses/ArtifactServerHalting'}
 /sandboxes/{id}/log:
   get:
@@ -128,13 +106,14 @@
       - {$ref: '#/components/parameters/SandboxReadID'}
     responses:
       '200':
-        description: Live or archived output, a missing log, or a coded read failure.
+        description: Live or archived output, or found=false when there is no log source.
         content:
           application/json:
             schema: {$ref: '#/components/schemas/SandboxLogView'}
       '400': {$ref: '#/components/responses/SandboxReadFailure'}
       '401': {$ref: '#/components/responses/SandboxReadFailure'}
       '403': {$ref: '#/components/responses/SandboxReadFailure'}
+      '502': {$ref: '#/components/responses/SandboxReadFailure'}
 /sandboxes/{id}/terminal:
   get:
     operationId: connectSandboxTerminal
@@ -204,40 +183,6 @@
       '409': {$ref: '#/components/responses/SandboxReadFailure'}
       '502': {$ref: '#/components/responses/SandboxReadFailure'}
       '503': {$ref: '#/components/responses/SandboxReadFailure'}
-/runs/{id}/nodes/{nodeId}/sandbox:
-  get:
-    operationId: getRunNodeSandbox
-    tags: [sandbox]
-    summary: Observe the sandbox assigned to a run node
-    security: [{WorkspaceSession: []}]
-    parameters:
-      - {name: id, in: path, required: true, schema: {type: string}}
-      - {name: nodeId, in: path, required: true, schema: {type: string}}
-    responses:
-      '200':
-        description: The live or provisioning sandbox view, or a confirmed absence.
-        content:
-          application/json:
-            schema: {$ref: '#/components/schemas/RunNodeSandboxResult'}
-      '401': {$ref: '#/components/responses/IdentitySessionUnauthorized'}
-      '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
-/runs/{id}/nodes/{nodeId}/sandbox-log:
-  get:
-    operationId: getRunNodeSandboxLog
-    tags: [sandbox]
-    summary: Read the live or archived log of a run node sandbox
-    security: [{WorkspaceSession: []}]
-    parameters:
-      - {name: id, in: path, required: true, schema: {type: string}}
-      - {name: nodeId, in: path, required: true, schema: {type: string}}
-    responses:
-      '200':
-        description: Logs, a confirmed absence, or a coded log read failure.
-        content:
-          application/json:
-            schema: {$ref: '#/components/schemas/SandboxLogView'}
-      '401': {$ref: '#/components/responses/IdentitySessionUnauthorized'}
-      '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
 /sandbox-inject/{id}:
   servers: [{url: /}]
   parameters:
@@ -386,26 +331,6 @@
       '502': {$ref: '#/components/responses/SandboxProxyUnavailable'}
       default:
         description: The workload response with the existing proxy header and cookie handling.
-  x-oai-additionalOperations:
-    CONNECT:
-      operationId: sandboxIDEProxyConnect
-      tags:
-      - sandbox
-      summary: Handle CONNECT at the mounted sandbox IDE route
-      description: The workspace session and sandbox are checked before the sandbox proxy reports a transport failure.
-      security:
-      - WorkspaceSession: []
-      responses:
-        '302':
-          $ref: '#/components/responses/SandboxProxyLogin'
-        '400':
-          $ref: '#/components/responses/SandboxTransportTextFailure'
-        '403':
-          $ref: '#/components/responses/ArtifactCrossOrigin'
-        '404':
-          $ref: '#/components/responses/SandboxTransportTextFailure'
-        '502':
-          $ref: '#/components/responses/SandboxProxyUnavailable'
 /sandbox-bridge/{id}/{path}:
   servers: [{url: /}]
   parameters:
@@ -520,25 +445,3 @@
       '502': {$ref: '#/components/responses/SandboxProxyUnavailable'}
       default:
         description: The workload response with the existing proxy header and cookie handling.
-  x-oai-additionalOperations:
-    CONNECT:
-      operationId: sandboxACPProxyConnect
-      tags:
-      - sandbox
-      summary: Handle CONNECT at the mounted sandbox ACP route
-      description: The workspace session and sandbox bridge are checked before the sandbox proxy reports a transport failure.
-      security:
-      - WorkspaceSession: []
-      responses:
-        '302':
-          $ref: '#/components/responses/SandboxProxyLogin'
-        '400':
-          $ref: '#/components/responses/SandboxTransportTextFailure'
-        '401':
-          $ref: '#/components/responses/IdentitySessionUnauthorized'
-        '403':
-          $ref: '#/components/responses/ArtifactCrossOrigin'
-        '404':
-          $ref: '#/components/responses/SandboxTransportTextFailure'
-        '502':
-          $ref: '#/components/responses/SandboxProxyUnavailable'

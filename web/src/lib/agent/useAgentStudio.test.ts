@@ -207,14 +207,14 @@ describe('useAgentStudio', () => {
   })
 
   it('follows a rename only when the open agent is the one renamed', async () => {
-    mocks.renameAgent.mockImplementation(async (_from: string, next: string) => ({ name: next, acpBackend: 'cursor', updatedWorkflowCount: 0 }))
+    mocks.renameAgent.mockImplementation(async (_from: string, next: string) => ({ name: next, acpBackend: 'cursor' }))
     const { studio, app } = await withAgentStudio()
     await flushPromises()
     studio.draft.value!.files.push({ path: 'note.md', content: 'dirty' })
     expect(studio.dirty.value).toBe(true)
 
     studio.openRenameAgent('agent-b')
-    expect(studio.promptCfg.value?.hint).toContain('工作流')
+    expect(studio.promptCfg.value?.hint).toContain('助手目录')
     expect(studio.promptCfg.value?.validate('')).toBeTruthy()
     expect(studio.promptCfg.value?.validate('bad name')).toBeTruthy()
     studio.promptValue.value = 'agent-b2'
@@ -348,7 +348,7 @@ describe('useAgentStudio', () => {
       {
         name: 'agent-a',
         acpBackend: 'cursor',
-        capabilities: { interaction: 'auto', reads: ['*'] },
+        capabilities: {},
       },
     ])
     mocks.saveAgent.mockImplementation(async (payload: { name: string }) => payload)
@@ -356,20 +356,20 @@ describe('useAgentStudio', () => {
     await flushPromises()
     expect(studio.dirty.value).toBe(false)
     studio.requestStudioTab('capabilities')
-    studio.draft.value!.capabilities!.maxRounds = 3
+    studio.draft.value!.capabilities!.tools = ['agent_handoff']
     expect(studio.dirty.value).toBe(true)
     const saved = await studio.save()
     expect(saved).toBe(true)
     expect(mocks.saveAgent.mock.calls.at(-1)?.[0]).toMatchObject({
-      capabilities: { interaction: 'auto', maxRounds: 3, reads: ['*'] },
+      capabilities: { tools: ['agent_handoff'] },
     })
     expect(studio.dirty.value).toBe(false)
 
-    studio.draft.value!.capabilities!.maxRounds = 2
+    studio.draft.value!.capabilities!.tools = ['workspace_create']
     expect(studio.dirty.value).toBe(true)
     studio.discardUnsavedChanges()
     await nextTick()
-    expect(studio.draft.value!.capabilities!.maxRounds).toBe(3)
+    expect(studio.draft.value!.capabilities!.tools).toEqual(['agent_handoff'])
     expect(studio.dirty.value).toBe(false)
     app.unmount()
   })
@@ -379,14 +379,14 @@ describe('useAgentStudio', () => {
       {
         name: 'agent-a',
         acpBackend: 'cursor',
-        capabilities: { interaction: 'auto', reads: ['*'] },
+        capabilities: {},
       },
     ])
     mocks.saveAgent.mockReset()
     const { studio, app } = await withAgentStudio()
     await flushPromises()
     studio.requestStudioTab('files')
-    studio.draft.value!.capabilities = { interaction: 'clarify', reads: ['*'] }
+    studio.draft.value!.capabilities = { tools: ['unsupported'] }
     expect(await studio.save()).toBe(false)
     expect(mocks.saveAgent).not.toHaveBeenCalled()
     expect(studio.tab.value).toBe('capabilities')

@@ -1,12 +1,11 @@
 import errorCodes from '@/data/errorCodes.generated.json'
 import { i18n } from '../shared/i18n'
 
-const migratedCodes = new Set<string>(errorCodes)
+const registeredCodes = new Set<string>(errorCodes)
 
 interface ErrorBody {
   code?: unknown
   message?: unknown
-  error?: unknown
   params?: unknown
 }
 
@@ -34,21 +33,9 @@ function isErrorBody(value: unknown): value is ErrorBody {
 export function apiErrorText(body: ErrorBody | null | undefined, fallback: string): string {
   const code = typeof body?.code === 'string' ? body.code : undefined
   const message = typeof body?.message === 'string' ? body.message : ''
-  const oldError = typeof body?.error === 'string' ? body.error : ''
-  const serverText = message || oldError || fallback
-  if (!code) return serverText
+  if (!code || !registeredCodes.has(code)) return message || fallback
   const translator = i18n.global
-  // Responses without a message predate registered codes.
-  if (message && migratedCodes.has(code)) {
-    return translator.t(`errors.${code}`, errorParams(body?.params, translator.locale.value))
-  }
-  return serverText
-}
-
-/** Older servers put the machine code in error alongside a diagnostic message. */
-export function apiErrorCode(body: ErrorBody | null | undefined): string | undefined {
-  if (typeof body?.code === 'string') return body.code
-  return typeof body?.error === 'string' && /^[a-z]+(?:_[a-z0-9]+)+$/.test(body.error) ? body.error : undefined
+  return translator.t(`errors.${code}`, errorParams(body?.params, translator.locale.value))
 }
 
 /** Coded failures already carry localized text. Transport failures use the view's fallback. */
@@ -56,17 +43,20 @@ export function codedErrorMessage(error: unknown): string {
   return error instanceof Error && 'code' in error && typeof error.code === 'string' ? error.message : ''
 }
 
-export async function readErrorBody(res: Response) {
-  try {
-    return await res.json()
-  } catch {
-    return null
-  }
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === 'object' && !Array.isArray(value)
 }
 
-/** The error a failed response throws: its translated text, status and code. */
-export async function responseError(res: Response, fallback: string): Promise<Error & { status: number; code?: string }> {
-  const body = await readErrorBody(res)
-  const code = apiErrorCode(body)
-  return Object.assign(new Error(apiErrorText(body, fallback)), { status: res.status, code })
+/** Only expose the error contract and the server state needed to resolve a conflict. */
+export async function responseError(res: Response, fallback: string) {
+  const raw: unknown = await res.json().catch(() => null)
+  const body = isRecord(raw) ? raw : {}
+  return Object.assign(new Error(apiErrorText(body, fallback)), {
+    status: res.status,
+    code: typeof body.code === 'string' ? body.code : undefined,
+    ...(isRecord(body.params) && { params: body.params }),
+    ...(isRecord(body.current) && { current: body.current }),
+    ...(typeof body.revision === 'number' && { revision: body.revision }),
+    ...(typeof body.field === 'string' && body.field && { field: body.field }),
+  })
 }

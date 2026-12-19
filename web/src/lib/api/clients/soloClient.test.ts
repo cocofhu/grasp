@@ -4,10 +4,10 @@ import { createSoloChatClient } from './soloClient'
 describe('createSoloChatClient.listSoloMessagePage', () => {
   const row = { id: 'm1', sessionId: 's/1', role: 'user', content: 'hi', createdAt: '' }
 
-  it('binds a replay cursor to its stream and supports legacy connections', () => {
+  it('only replays a cursor tied to its source stream', () => {
     const client = createSoloChatClient(vi.fn(), p => p, id => `/solo/sessions/${id}`)
     expect(client.soloChatWsUrl('s', 0, 'a&b')).toBe('/solo/sessions/s/chat?after=0&streamId=a%26b')
-    expect(client.soloChatWsUrl('s', 4)).toBe('/solo/sessions/s/chat?after=4')
+    expect(client.soloChatWsUrl('s', 4)).toBe('/solo/sessions/s/chat')
     expect(client.soloChatWsUrl('s', -1, 'abc')).toBe('/solo/sessions/s/chat')
   })
 
@@ -23,12 +23,5 @@ describe('createSoloChatClient.listSoloMessagePage', () => {
     expect(req).toHaveBeenLastCalledWith('/solo/sessions/s%2F1/messages?limit=40', { signal })
     await client.listSoloMessagePage('s/1', 40, 'm 1')
     expect(req).toHaveBeenLastCalledWith('/solo/sessions/s%2F1/messages?limit=40&cursor=m%201', { signal: undefined })
-  })
-
-  it('treats a whole-history answer as one page', async () => {
-    const req = vi.fn().mockResolvedValue([row])
-    const client = createSoloChatClient(req as never, (p) => p, () => '')
-    await expect(client.listSoloMessagePage('s1', 40)).resolves.toEqual({ messages: [row], hasMore: false })
-    await expect(client.listSoloMessagePage('s1', 40, 'm1')).resolves.toEqual({ messages: [], hasMore: false })
   })
 })

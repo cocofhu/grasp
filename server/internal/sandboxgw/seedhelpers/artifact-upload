@@ -1,13 +1,7 @@
 #!/usr/bin/env python3
-"""artifact-upload: 把本地文件上传到本次运行的产物存储 (grasp-tool MCP)。
+"""artifact-upload: 把本地文件上传到本次会话的产物存储 (grasp-tool MCP)。
 
-测试节点常用它上传浏览器/UI 截图:CLI 在本地读文件、base64 编码,经 HTTP 调用
-upload_image_artifact 工具写入产物存储,然后把产物名打印到 stdout。Agent 只需把
-这个短产物名填进 set_test_result 的 screenshots[].artifact,无需内联 base64。
-
-环境变量(由平台在沙箱容器内注入):
-  GRASP_ARTIFACT_URL    运行级 grasp-tool MCP 端点 (/mcp/runs/<runId>)
-  GRASP_ARTIFACT_TOKEN  运行级 Bearer 令牌
+仅授权 upload_image_artifact 的会话可用。凭据来自当前会话的私有配置。
 
 用法:
   artifact-upload <file> [--caption 文本] [--name 名称] [--mime image/png]
@@ -79,7 +73,7 @@ def rewrite_spa_mcp_url(raw: str) -> str:
 def main() -> int:
     ap = argparse.ArgumentParser(
         prog="artifact-upload",
-        description="上传文件到本次运行的产物存储,打印产物名。",
+        description="上传文件到本次会话的产物存储,打印产物名。",
     )
     ap.add_argument("file", help="要上传的本地文件(如截图 PNG)")
     ap.add_argument("--caption", default="", help="可选:截图/文件说明(仅提示用途)")
@@ -87,11 +81,18 @@ def main() -> int:
     ap.add_argument("--mime", default="", help="可选:MIME 类型;缺省按扩展名推断")
     args = ap.parse_args()
 
-    url = rewrite_spa_mcp_url((os.environ.get("GRASP_ARTIFACT_URL") or "").strip())
-    token = (os.environ.get("GRASP_ARTIFACT_TOKEN") or "").strip()
-    if not url or not token:
-        eprint("artifact-upload: 缺少 GRASP_ARTIFACT_URL / GRASP_ARTIFACT_TOKEN 环境变量,"
-               "无法定位产物存储(仅在平台运行的沙箱内可用)。")
+    root = os.environ.get("CONFIG_ROOT", "")
+    try:
+        if not os.path.isabs(root):
+            raise ValueError()
+        with open(os.path.join(root, ".grasp-upload.json"), encoding="utf-8") as handle:
+            grant = json.load(handle)
+        url = rewrite_spa_mcp_url(grant["url"])
+        authorization = grant["authorization"]
+        if not url or not authorization:
+            raise ValueError()
+    except (KeyError, TypeError, OSError, ValueError):
+        eprint("artifact-upload: 当前会话未授权上传图片")
         return 2
 
     try:
@@ -124,7 +125,7 @@ def main() -> int:
         method="POST",
         headers={
             "Content-Type": "application/json",
-            "Authorization": f"Bearer {token}",
+            "Authorization": authorization,
         },
     )
     try:

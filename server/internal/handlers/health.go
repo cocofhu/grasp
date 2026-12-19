@@ -23,19 +23,19 @@ func (h *Handlers) SandboxInject(c *gin.Context) {
 	h.InjectBundles.ServeHTTP(c.Writer, c.Request, c.Param("id"))
 }
 
-// MCPRPC is the run-scoped grasp-tool MCP endpoint. The in-container
+// MCPRPC is the session-scoped grasp-tool MCP endpoint. The in-container
 // Cursor agent connects here (URL + Bearer token injected at ACP
 // session/new) and calls write_artifact / read_artifact / list_artifacts.
 // Streamable-HTTP: POST carries JSON-RPC, GET streams server notifications,
 // and DELETE terminates only the identified MCP session.
 func (h *Handlers) MCPRPC(c *gin.Context) {
-	runID := c.Param("runId")
+	sessionID := c.Param("sessionId")
 	token := bearer(c.GetHeader("Authorization"))
 	if h.MCP == nil {
 		writeError(c, apperr.New(http.StatusUnauthorized, apperr.AuthenticationRequired, "unauthorized", nil))
 		return
 	}
-	h.MCP.ServeRunHTTP(c.Writer, c.Request, runID, token)
+	h.MCP.ServeSessionHTTP(c.Writer, c.Request, sessionID, token)
 }
 
 func bearer(h string) string {
@@ -67,9 +67,9 @@ func (h *Handlers) Health(c *gin.Context) {
 		c.JSON(http.StatusServiceUnavailable, response)
 		return
 	}
-	if h.Runs != nil {
+	if h.Ping != nil {
 		ctx, cancel := context.WithTimeout(c.Request.Context(), 2*time.Second)
-		err := h.Runs.Ping(ctx)
+		err := h.Ping(ctx)
 		cancel()
 		if err != nil {
 			_ = c.Error(err)

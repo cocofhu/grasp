@@ -39,8 +39,8 @@ describe('conversation toolbar registrations', () => {
     const add = vi.spyOn(document, 'addEventListener')
     const remove = vi.spyOn(document, 'removeEventListener')
     const wrapper = render({
-      surface: 'run-detail',
-      workspace: { target: { kind: 'run', id: 'run-1' } },
+      surface: 'solo',
+      workspace: { target: { kind: 'solo', id: 'session-1' } },
     })
     const trigger = wrapper.get('[data-testid="workspace-changes"]')
     vi.spyOn(trigger.element, 'getBoundingClientRect').mockReturnValue(new DOMRect(10, 10, 32, 32))

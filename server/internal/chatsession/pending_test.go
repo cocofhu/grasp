@@ -1,9 +1,12 @@
 package chatsession
 
 import (
+	"context"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -85,6 +88,41 @@ func TestSessionPersistTracksUnfinishedTurns(t *testing.T) {
 	h.waitIdle(t)
 	if got := p.last(); got != "|" {
 		t.Fatalf("finished session still stores %q", got)
+	}
+}
+
+func TestActiveCheckpointSurvivesQueueEdits(t *testing.T) {
+	h := newHarness()
+	h.hold("first")
+	cfg := h.config()
+	var saved atomic.Pointer[testItem]
+	rejected := &testItem{id: "first"}
+	cfg.Persist = func(active *testItem, _ bool, _ []*testItem) error {
+		if active == rejected {
+			return ErrPendingSave
+		}
+		saved.Store(active)
+		return nil
+	}
+	s := New(cfg)
+	defer s.Cancel(true)
+	original := &testItem{id: "first"}
+	if _, err := s.Enqueue(original, nil); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, func() bool { return s.View().HasActive })
+	if err := s.CheckpointActive(&testItem{id: "stale"}); err != ErrNotFound {
+		t.Fatalf("stale checkpoint returned %v", err)
+	}
+	if err := s.CheckpointActive(rejected); err != ErrPendingSave || s.View().Active != original || saved.Load() != original {
+		t.Fatalf("failed checkpoint changed active item: %v", err)
+	}
+	marked := &testItem{id: "first"}
+	if err := s.CheckpointActive(marked); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Enqueue(&testItem{id: "second"}, nil); err != nil || saved.Load() != marked {
+		t.Fatalf("queue edit lost the active checkpoint: %v", err)
 	}
 }
 
@@ -175,7 +213,7 @@ func TestPendingStoreKeepsOrderAndEnqueueTime(t *testing.T) {
 	if !again[0].EnqueuedAt.Equal(enqueued) {
 		t.Fatalf("rewrite moved the enqueue time from %v to %v", enqueued, again[0].EnqueuedAt)
 	}
-	if err := store.Clear("test", "k1"); err != nil {
+	if err := store.Clear("test", "k1", nil); err != nil {
 		t.Fatal(err)
 	}
 	sessions, _, _ = store.Load("test")
@@ -184,6 +222,34 @@ func TestPendingStoreKeepsOrderAndEnqueueTime(t *testing.T) {
 	}
 	if other, _, _ := store.Load("other"); len(other["k1"]) != 1 {
 		t.Fatal("surfaces must not share rows")
+	}
+}
+
+func TestPendingStoreDiscardsOnlyRemovedWaiters(t *testing.T) {
+	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "pending.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var discarded []string
+	store := NewPendingStore(db).WithDiscard(func(_ context.Context, key string, ids []string) error {
+		if key != "session" {
+			t.Fatalf("wrong session %q", key)
+		}
+		slices.Sort(ids)
+		discarded = append(discarded, ids...)
+		return nil
+	})
+	for _, turns := range [][]PendingTurn{
+		{{ID: "running", Started: true}, {ID: "waiting"}, {ID: "removed"}},
+		{{ID: "waiting", Started: true}, {ID: "new"}, {ID: "last"}},
+		nil,
+	} {
+		if err := store.Save("solo", "session", turns); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := strings.Join(discarded, ","); got != "removed,last,new" {
+		t.Fatalf("unexpected discarded waiters %v", discarded)
 	}
 }
 

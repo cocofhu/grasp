@@ -4,7 +4,7 @@ import (
 	"context"
 
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
-	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/record"
+	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/api/record"
 	"github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/sandboxops"
 	changesapi "github.com/cocofhu/grasp/internal/workspacechanges/api"
@@ -27,17 +27,13 @@ type SandboxCatalog interface {
 	ConnectionRecord(id uint) (*sandboxapi.ConnectionRecord, error)
 	GetView(ctx context.Context, id uint) (*sandboxops.SandboxView, error)
 	List(ctx context.Context) ([]sandboxapi.View, error)
-	RunsIdleReclaimExempt(runIDs []string) map[string]bool
-	SandboxViewForRunNode(ctx context.Context, runID string, nodeID string) (*sandboxapi.View, error)
 }
 
 // SandboxCommands controls the lifetime and availability of sandbox guests.
 type SandboxCommands interface {
-	CleanupIdle(ctx context.Context) (destroyed int, skipped int)
-	Destroy(ctx context.Context, id uint) error
+	CleanupIdle(ctx context.Context, owner string) (sandboxapi.CleanupResult, error)
 	EnsureRunning(ctx context.Context, id uint) (*sandboxgw.Sandbox, bool, error)
 	EnsureRunningByName(ctx context.Context, name string) error
-	SetRunKeepAlive(runID string, on bool) error
 	Stop(ctx context.Context, id uint) error
 }
 
@@ -59,8 +55,6 @@ type SandboxDesktop interface {
 
 // SandboxLogs reads live and archived sandbox logs.
 type SandboxLogs interface {
-	NodeSandboxLog(ctx context.Context, runID string, nodeID string) (content string, live bool, err error)
-	RunSandboxLogs(runID string) []sandboxapi.ArchivedLog
 	SandboxLogByID(ctx context.Context, id uint) (content string, live bool, err error)
 }
 

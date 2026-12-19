@@ -22,9 +22,7 @@ function artifact(
     id,
     name,
     kind: 'image',
-    nodeId: 'n1',
-    runId: 'r1',
-    workflowName: 'wf',
+    sessionId: 'r1',
     sizeBytes: extra.sizeBytes ?? 100,
     createdAt: '2026-01-01',
     updatedAt: extra.updatedAt,
@@ -40,7 +38,7 @@ async function flush() {
 }
 
 describe('allowsScreenshotError', () => {
-  it('defaults to terminal when runStatus is omitted', () => {
+  it('defaults to terminal when sessionStatus is omitted', () => {
     expect(allowsScreenshotError(undefined)).toBe(true)
     expect(allowsScreenshotError(null)).toBe(true)
     expect(allowsScreenshotError('')).toBe(true)
@@ -89,8 +87,8 @@ describe('useTestScreenshotLoad', () => {
   it('keeps loading (not error) when artifact is missing in non-terminal run', async () => {
     const screenshots = ref([{ artifact: 'missing.png' }])
     const artifacts = ref<Artifact[]>([])
-    const runStatus = ref<string | undefined>('running')
-    const { states } = useTestScreenshotLoad(screenshots, artifacts, runStatus)
+    const sessionStatus = ref<string | undefined>('running')
+    const { states } = useTestScreenshotLoad(screenshots, artifacts, sessionStatus)
     await flush()
     expect(states.value[0]?.status).toBe('loading')
     expect(fetch).not.toHaveBeenCalled()
@@ -112,8 +110,8 @@ describe('useTestScreenshotLoad', () => {
     )
     const screenshots = ref([{ artifact: 'shot.png' }])
     const artifacts = ref([artifact('shot.png', 'a1')])
-    const runStatus = ref('waiting_human')
-    const { states } = useTestScreenshotLoad(screenshots, artifacts, runStatus)
+    const sessionStatus = ref('waiting_human')
+    const { states } = useTestScreenshotLoad(screenshots, artifacts, sessionStatus)
     await flush()
     expect(states.value[0]?.status).toBe('loading')
   })
@@ -125,8 +123,8 @@ describe('useTestScreenshotLoad', () => {
     )
     const screenshots = ref([{ artifact: 'shot.png' }])
     const artifacts = ref([artifact('shot.png', 'a1')])
-    const runStatus = ref('completed')
-    const { states } = useTestScreenshotLoad(screenshots, artifacts, runStatus)
+    const sessionStatus = ref('completed')
+    const { states } = useTestScreenshotLoad(screenshots, artifacts, sessionStatus)
     await flush()
     expect(states.value[0]?.status).toBe('error')
   })
@@ -138,14 +136,14 @@ describe('useTestScreenshotLoad', () => {
     )
     const screenshots = ref([{ artifact: 'shot.png' }])
     const artifacts = ref([artifact('shot.png', 'a1', { sizeBytes: 10, updatedAt: 't', etag: 'e' })])
-    const runStatus = ref<string | undefined>('waiting_human')
-    const { states } = useTestScreenshotLoad(screenshots, artifacts, runStatus)
+    const sessionStatus = ref<string | undefined>('waiting_human')
+    const { states } = useTestScreenshotLoad(screenshots, artifacts, sessionStatus)
     await flush()
     expect(states.value[0]?.status).toBe('loading')
     expect(fetch).toHaveBeenCalledTimes(1)
 
     // Same fingerprint poll must not leave terminal stuck on loading (review v1).
-    runStatus.value = 'completed'
+    sessionStatus.value = 'completed'
     await flush()
     expect(states.value[0]?.status).toBe('error')
   })
@@ -164,8 +162,8 @@ describe('useTestScreenshotLoad', () => {
     )
     const screenshots = ref([{ artifact: 'shot.png' }])
     const artifacts = ref([artifact('shot.png', 'a1', { sizeBytes: 10, updatedAt: 't', etag: 'e' })])
-    const runStatus = ref('running')
-    const { states } = useTestScreenshotLoad(screenshots, artifacts, runStatus)
+    const sessionStatus = ref('running')
+    const { states } = useTestScreenshotLoad(screenshots, artifacts, sessionStatus)
     await flush()
     expect(states.value[0]?.status).toBe('loading')
     expect(calls).toBe(1)
@@ -180,8 +178,8 @@ describe('useTestScreenshotLoad', () => {
   it('does not refetch or drop success when artifacts array reference changes but fingerprint is unchanged', async () => {
     const screenshots = ref([{ artifact: 'shot.png', caption: 'c' }])
     const artifacts = ref([artifact('shot.png', 'a1', { sizeBytes: 10, updatedAt: 't', etag: 'e' })])
-    const runStatus = ref('running')
-    const { states } = useTestScreenshotLoad(screenshots, artifacts, runStatus)
+    const sessionStatus = ref('running')
+    const { states } = useTestScreenshotLoad(screenshots, artifacts, sessionStatus)
     await flush()
     expect(states.value[0]?.status).toBe('success')
     const src =
@@ -200,8 +198,8 @@ describe('useTestScreenshotLoad', () => {
   it('keeps previous success frame when artifact briefly disappears (non-terminal)', async () => {
     const screenshots = ref([{ artifact: 'shot.png' }])
     const artifacts = ref([artifact('shot.png', 'a1', { sizeBytes: 10, updatedAt: 't', etag: 'e' })])
-    const runStatus = ref('running')
-    const { states } = useTestScreenshotLoad(screenshots, artifacts, runStatus)
+    const sessionStatus = ref('running')
+    const { states } = useTestScreenshotLoad(screenshots, artifacts, sessionStatus)
     await flush()
     expect(states.value[0]?.status).toBe('success')
     const src = states.value[0]?.status === 'success' ? states.value[0].src : ''
@@ -215,8 +213,8 @@ describe('useTestScreenshotLoad', () => {
   it('stays loading (not error) when never-succeeded item is missing for a long time while running', async () => {
     const screenshots = ref([{ artifact: 'late.png' }])
     const artifacts = ref<Artifact[]>([])
-    const runStatus = ref('running')
-    const { states } = useTestScreenshotLoad(screenshots, artifacts, runStatus)
+    const sessionStatus = ref('running')
+    const { states } = useTestScreenshotLoad(screenshots, artifacts, sessionStatus)
     await flush()
     expect(states.value[0]?.status).toBe('loading')
 
@@ -225,7 +223,7 @@ describe('useTestScreenshotLoad', () => {
     await flush()
     expect(states.value[0]?.status).toBe('loading')
 
-    runStatus.value = 'waiting_human'
+    sessionStatus.value = 'waiting_human'
     await flush()
     expect(states.value[0]?.status).toBe('loading')
   })
@@ -233,12 +231,12 @@ describe('useTestScreenshotLoad', () => {
   it('promotes long-missing item to error only after run becomes terminal', async () => {
     const screenshots = ref([{ artifact: 'late.png' }])
     const artifacts = ref<Artifact[]>([])
-    const runStatus = ref<string | undefined>('running')
-    const { states } = useTestScreenshotLoad(screenshots, artifacts, runStatus)
+    const sessionStatus = ref<string | undefined>('running')
+    const { states } = useTestScreenshotLoad(screenshots, artifacts, sessionStatus)
     await flush()
     expect(states.value[0]?.status).toBe('loading')
 
-    runStatus.value = 'failed'
+    sessionStatus.value = 'failed'
     await flush()
     expect(states.value[0]?.status).toBe('error')
   })
@@ -261,8 +259,8 @@ describe('useTestScreenshotLoad', () => {
 
     const screenshots = ref([{ artifact: 'shot.png' }])
     const artifacts = ref([artifact('shot.png', 'a1', { sizeBytes: 10, updatedAt: 't1', etag: 'e1' })])
-    const runStatus = ref('running')
-    const { states } = useTestScreenshotLoad(screenshots, artifacts, runStatus)
+    const sessionStatus = ref('running')
+    const { states } = useTestScreenshotLoad(screenshots, artifacts, sessionStatus)
     await flush()
     expect(states.value[0]?.status).toBe('success')
     const oldSrc = states.value[0]?.status === 'success' ? states.value[0].src : ''
@@ -303,8 +301,8 @@ describe('useTestScreenshotLoad', () => {
 
     const screenshots = ref([{ artifact: 'shot.png' }])
     const artifacts = ref([artifact('shot.png', 'a1', { sizeBytes: 10, updatedAt: 't1', etag: 'e1' })])
-    const runStatus = ref('running')
-    const { states } = useTestScreenshotLoad(screenshots, artifacts, runStatus)
+    const sessionStatus = ref('running')
+    const { states } = useTestScreenshotLoad(screenshots, artifacts, sessionStatus)
     await flush()
     expect(states.value[0]?.status).toBe('success')
     const oldSrc = states.value[0]?.status === 'success' ? states.value[0].src : ''

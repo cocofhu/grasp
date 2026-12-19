@@ -1,0 +1,21 @@
+{
+  "layer": "domain",
+  "context": "Solo 与会话",
+  "summary": "项目、工作区与多仓库工作树",
+  "paths": [
+    "internal/projects",
+    "internal/projects/api",
+    "internal/projects/internal/store",
+    "internal/projects/schema"
+  ],
+  "routes": [
+    "/api/projects"
+  ],
+  "tables": [
+    "Project",
+    "TaskSpace"
+  ],
+  "deps": [
+    "repositories"
+  ]
+}

@@ -18,7 +18,6 @@ vi.mock('vue-router', () => ({
 }))
 vi.mock('@/lib/api/api', () => ({
   api: {
-    runArtifacts: vi.fn(async () => []),
     listAgents: vi.fn(async () => []),
     listModelConfigurations: vi.fn(async () => ({ items: [] })),
     listModelConnections: vi.fn(async () => ({ items: [] })),
@@ -37,12 +36,12 @@ vi.mock('@/lib/solo/useSessionModelCatalog', () => ({
     modelInConfiguration: () => undefined,
   }),
 }))
-vi.mock('@/lib/solo/useSoloSessions', () => ({ useSoloSessions: () => ({ upsert: vi.fn(), remove: vi.fn() }) }))
+vi.mock('@/lib/solo/useSoloSessions', () => ({ useSoloSessions: () => ({ sessions: ref([]), upsert: vi.fn(), remove: vi.fn() }) }))
 vi.mock('@/lib/solo/useSoloChat', () => ({
   useSoloChat: () => ({
     session: ref({
-      id: 's1', title: 'Solo', agentName: 'Coder', status: 'running', artifactRunId: '', projectId: 'p1',
-      repos: [{ position: 0, projectId: 'p1', name: 'web', repoUrl: 'https://github.com/acme/web.git', repoDirName: 'web', branch: 'main' }],
+      id: 's1', title: 'Solo', agentName: 'Coder', status: 'running', projectId: 'shop',
+      repos: [{ position: 0, repositoryId: 'p1', name: 'web', repoUrl: 'https://github.com/acme/web.git', repoDirName: 'web', branch: 'main' }],
     }),
     turns: box.turns,
     queued: box.queued,
@@ -144,7 +143,7 @@ describe('SoloSessionPane @ references', () => {
 
     await key(w, 'Enter')
     await flushPromises()
-    expect(box.send).toHaveBeenCalledWith('看看 @登录重构', [], [{ kind: 'solo', target: 's2', title: '登录重构' }], [], expect.any(Object))
+    expect(box.send).toHaveBeenCalledWith('看看 @登录重构 ', [], [{ kind: 'solo', target: 's2', title: '登录重构' }], [], expect.any(Object))
     expect(ta.value).toBe('')
   })
 
@@ -210,7 +209,7 @@ describe('SoloSessionPane @ references', () => {
     await new Promise((resolve) => setTimeout(resolve, 160))
     await w.get('[data-testid="solo-reference-option-art-design"]').trigger('click')
     await key(w, 'Enter')
-    expect(box.send).toHaveBeenCalledWith('@#24 @design.md', [], [
+    expect(box.send).toHaveBeenCalledWith('@#24 @design.md ', [], [
       { kind: 'github_discussion', target: 'acme/web#24', title: '' },
       { kind: 'artifact', target: 'art-design', title: 'design.md' },
     ], [], expect.any(Object))

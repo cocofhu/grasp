@@ -10,7 +10,7 @@ import (
 	"github.com/cocofhu/grasp/internal/notification/api"
 )
 
-// Fixture pairs the public service with a way to publish a terminal run.
+// Fixture pairs the public service with a way to publish a terminal chat.
 type Fixture struct {
 	Service api.Service
 	Publish func(api.Item) error
@@ -30,11 +30,11 @@ func RunContract(t *testing.T, open func(*testing.T) Fixture) {
 		if _, err := service.ListPage(" ", "", 1, 20); !errors.Is(err, api.ErrUsernameRequired) {
 			t.Errorf("ListPage with blank reader: %v", err)
 		}
-		if err := service.MarkRead(" ", "run"); !errors.Is(err, api.ErrUsernameRequired) {
+		if err := service.MarkRead(" ", "session"); !errors.Is(err, api.ErrUsernameRequired) {
 			t.Errorf("MarkRead with blank reader: %v", err)
 		}
-		if err := service.MarkRead("alice", " "); !errors.Is(err, api.ErrRunIDRequired) {
-			t.Errorf("MarkRead with blank run ID: %v", err)
+		if err := service.MarkRead("alice", " "); !errors.Is(err, api.ErrSessionIDRequired) {
+			t.Errorf("MarkRead with blank session ID: %v", err)
 		}
 		if err := service.MarkAllRead(" "); !errors.Is(err, api.ErrUsernameRequired) {
 			t.Errorf("MarkAllRead with blank reader: %v", err)
@@ -45,7 +45,7 @@ func RunContract(t *testing.T, open func(*testing.T) Fixture) {
 func checkHistory(t *testing.T, fixture Fixture) {
 	t.Helper()
 	now := time.Now()
-	old := notification("old", "completed", now.Add(-time.Hour))
+	old := notification("old", "closed", now.Add(-time.Hour))
 	publish(t, fixture, old)
 	old.BeforeBaseline = true
 	requirePage(t, fixture.Service, " alice ", "", 0, 0, api.Page{
@@ -53,8 +53,8 @@ func checkHistory(t *testing.T, fixture Fixture) {
 		Total: 1, AllCount: 1, ReadCount: 1,
 	})
 
-	first := notification("a", "completed", now.Add(time.Hour))
-	second := notification("b", "failed", now.Add(time.Hour))
+	first := notification("a", "closed", now.Add(time.Hour))
+	second := notification("b", "error", now.Add(time.Hour))
 	publish(t, fixture, first, second)
 	first.Unread, second.Unread = true, true
 
@@ -91,8 +91,8 @@ func checkReadMarkers(t *testing.T, fixture Fixture) {
 		requirePage(t, service, username, "all", 1, 1, api.Page{Items: []api.Item{}, Page: 1, PageSize: 1})
 	}
 	now := time.Now()
-	first := notification("first", "completed", now.Add(time.Hour))
-	second := notification("second", "failed", now.Add(2*time.Hour))
+	first := notification("first", "closed", now.Add(time.Hour))
+	second := notification("second", "error", now.Add(2*time.Hour))
 	publish(t, fixture, first, second)
 	for range 2 {
 		if err := service.MarkRead(" alice ", " first "); err != nil {
@@ -104,32 +104,26 @@ func checkReadMarkers(t *testing.T, fixture Fixture) {
 		Total: 1, AllCount: 2, UnreadCount: 1, ReadCount: 1,
 	})
 	first.Unread, second.Unread = true, true
-	requirePage(t, service, "bob", "unread", 1, 20, api.Page{
-		Items: []api.Item{second, first}, Page: 1, PageSize: 20,
-		Total: 2, AllCount: 2, UnreadCount: 2,
-	})
+	requirePage(t, service, "bob", "unread", 1, 20, api.Page{Items: []api.Item{}, Page: 1, PageSize: 20})
 
 	for range 2 {
 		if err := service.MarkAllRead("alice"); err != nil {
 			t.Fatal(err)
 		}
 	}
-	third := notification("third", "completed", now.Add(3*time.Hour))
+	third := notification("third", "closed", now.Add(3*time.Hour))
 	publish(t, fixture, third)
 	third.Unread = true
 	requirePage(t, service, "alice", "unread", 1, 20, api.Page{
 		Items: []api.Item{third}, Page: 1, PageSize: 20,
 		Total: 1, AllCount: 3, UnreadCount: 1, ReadCount: 2,
 	})
-	requirePage(t, service, "bob", "unread", 1, 20, api.Page{
-		Items: []api.Item{third, second, first}, Page: 1, PageSize: 20,
-		Total: 3, AllCount: 3, UnreadCount: 3,
-	})
+	requirePage(t, service, "bob", "unread", 1, 20, api.Page{Items: []api.Item{}, Page: 1, PageSize: 20})
 }
 
 func notification(id, status string, finishedAt time.Time) api.Item {
 	return api.Item{
-		RunID: id, Status: status, Title: id, WorkflowName: "Contract Workflow",
+		SessionID: id, Status: status, Title: id,
 		StartedAt:      finishedAt.Add(-time.Minute).UTC().Format(time.RFC3339Nano),
 		FinishedApprox: finishedAt.UTC().Format(time.RFC3339Nano),
 	}
@@ -139,7 +133,7 @@ func publish(t *testing.T, fixture Fixture, items ...api.Item) {
 	t.Helper()
 	for _, item := range items {
 		if err := fixture.Publish(item); err != nil {
-			t.Fatalf("publish %s: %v", item.RunID, err)
+			t.Fatalf("publish %s: %v", item.SessionID, err)
 		}
 	}
 }

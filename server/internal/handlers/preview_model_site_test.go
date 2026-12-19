@@ -5,13 +5,13 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+	modelcatalog "github.com/cocofhu/grasp/internal/modelconfig/api/catalog"
 
+	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
 	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/internal/modelconfig"
+	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
 	"github.com/cocofhu/grasp/internal/modelconfig/modelconfigtest"
-	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/gin-gonic/gin"
 )
 
@@ -21,17 +21,17 @@ func TestPreviewModelCatalogKeysCodeBuddyListsBySite(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h := &Handlers{ModelConfigurations: modelconfig.NewConfigurations(db), ModelConnections: modelconfig.NewConnections(db)}
+	h := &Handlers{ModelConfigurations: modelcatalog.NewConfigurations(db), ModelConnections: modelcatalog.NewConnections(db)}
 	groups := map[string]modelrouting.Binding{
 		"ioa-group":    {Kind: "platform", CredentialID: "k", ModelID: "claude-sonnet-5", ToolSettings: modelrouting.ToolSettings{Site: "ioa"}},
 		"legacy-group": {Kind: "platform", CredentialID: "k", ModelID: "deepseek-v4.1-flash"},
 	}
 	for id, binding := range groups {
-		if err := db.Create(&modelconfigtest.Configuration{ID: id, State: "active", Backend: modelrouting.BackendCodeBuddy, Binding: binding}).Error; err != nil {
+		if err := db.Create(&modelconfigtest.Configuration{ID: id, State: "active", Backend: clicatalog.BackendCodeBuddy, Binding: binding}).Error; err != nil {
 			t.Fatal(err)
 		}
 	}
-	agent := agentapi.Agent{Name: "site-agent", AcpBackend: modelrouting.BackendCodeBuddy, ModelBinding: &modelrouting.Binding{Kind: "configuration", ConfigurationID: "ioa-group", ConfigurationIDs: []string{"ioa-group", "legacy-group"}}}
+	agent := agentapi.Agent{Name: "site-agent", AcpBackend: clicatalog.BackendCodeBuddy, ModelBinding: &modelrouting.AgentBinding{Kind: "configuration", ConfigurationID: "ioa-group", ConfigurationIDs: []string{"ioa-group", "legacy-group"}}}
 
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)

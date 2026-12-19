@@ -6,13 +6,12 @@ package envauth
 type CredentialType string
 
 const (
-	CredentialTypeUnset    CredentialType = ""
-	CredentialTypeAI       CredentialType = "ai"
-	CredentialTypeGit      CredentialType = "git"
-	CredentialTypeSSH      CredentialType = "ssh"
-	CredentialTypeMCP      CredentialType = "mcp"
-	CredentialTypeCustom   CredentialType = "custom"
-	CredentialTypeWorkflow CredentialType = "workflow"
+	CredentialTypeUnset  CredentialType = ""
+	CredentialTypeAI     CredentialType = "ai"
+	CredentialTypeGit    CredentialType = "git"
+	CredentialTypeSSH    CredentialType = "ssh"
+	CredentialTypeMCP    CredentialType = "mcp"
+	CredentialTypeCustom CredentialType = "custom"
 )
 
 // CredentialPurpose describes use of a workspace credential in Credential.Purpose.

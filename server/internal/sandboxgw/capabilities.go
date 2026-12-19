@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 )
 
-// Capabilities is the sandbox capability descriptor (Workflow Sandbox Protocol)
+// Capabilities is the sandbox capability descriptor
 // returned by GET /api/capabilities. The platform fetches it for pre-session
 // negotiation: which paths to use, whether change reporting / token usage are
 // available, etc. Missing fields degrade safely.

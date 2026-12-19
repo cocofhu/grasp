@@ -1,0 +1,280 @@
+/projects:
+  get:
+    operationId: listProjects
+    tags: [projects]
+    summary: List the signed-in account’s projects and workspaces
+    security: [{WorkspaceSession: []}]
+    responses:
+      '200':
+        description: Projects owned by the account, newest first. Listing creates no projects or sandboxes.
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [projects]
+              properties:
+                projects:
+                  type: array
+                  items: {$ref: '#/components/schemas/Project'}
+      '401': {$ref: '#/components/responses/ProjectFailure'}
+      '500': {$ref: '#/components/responses/ProjectFailure'}
+      '503': {$ref: '#/components/responses/ProjectFailure'}
+  post:
+    operationId: createProject
+    tags: [projects]
+    summary: Create a project and its default workspace
+    security: [{WorkspaceSession: []}]
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ProjectInput'}
+    responses:
+      '200':
+        description: A new project or the original result for the same request ID.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Project'}
+      '400': {$ref: '#/components/responses/ProjectFailure'}
+      '401': {$ref: '#/components/responses/ProjectFailure'}
+      '403': {$ref: '#/components/responses/ProjectFailure'}
+      '404': {$ref: '#/components/responses/ProjectFailure'}
+      '409': {$ref: '#/components/responses/ProjectFailure'}
+      '500': {$ref: '#/components/responses/ProjectFailure'}
+      '503': {$ref: '#/components/responses/ProjectFailure'}
+/projects/{projectId}/spaces:
+  parameters:
+    - {name: projectId, in: path, required: true, schema: {type: string, format: uuid}}
+  post:
+    operationId: createSpace
+    tags: [projects]
+    summary: Prepare one child workspace without sending an Agent task
+    security: [{WorkspaceSession: []}]
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/TaskSpaceInput'}
+    responses:
+      '200':
+        description: Per-repository results. Inspect ready before opening a session.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/TaskSpace'}
+      '400': {$ref: '#/components/responses/ProjectFailure'}
+      '401': {$ref: '#/components/responses/ProjectFailure'}
+      '403': {$ref: '#/components/responses/ProjectFailure'}
+      '404': {$ref: '#/components/responses/ProjectFailure'}
+      '409': {$ref: '#/components/responses/ProjectFailure'}
+      '500': {$ref: '#/components/responses/ProjectFailure'}
+      '503': {$ref: '#/components/responses/ProjectFailure'}
+/projects/{projectId}/spaces/{spaceId}/retry:
+  parameters:
+    - {name: projectId, in: path, required: true, schema: {type: string, format: uuid}}
+    - {name: spaceId, in: path, required: true, schema: {type: string, format: uuid}}
+  post:
+    operationId: retrySpace
+    tags: [projects]
+    summary: Retry only failed checkouts in this child workspace
+    security: [{WorkspaceSession: []}]
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/TaskSpaceRetryInput'}
+    responses:
+      '200':
+        description: Updated readiness and previously prepared checkouts.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/TaskSpace'}
+      '400': {$ref: '#/components/responses/ProjectFailure'}
+      '401': {$ref: '#/components/responses/ProjectFailure'}
+      '403': {$ref: '#/components/responses/ProjectFailure'}
+      '404': {$ref: '#/components/responses/ProjectFailure'}
+      '409': {$ref: '#/components/responses/ProjectFailure'}
+      '500': {$ref: '#/components/responses/ProjectFailure'}
+      '503': {$ref: '#/components/responses/ProjectFailure'}
+/projects/{projectId}/spaces/{spaceId}/review:
+  parameters:
+    - {name: projectId, in: path, required: true, schema: {type: string, format: uuid}}
+    - {name: spaceId, in: path, required: true, schema: {type: string, format: uuid}}
+  post:
+    operationId: reviewSpace
+    tags: [projects]
+    summary: Compare a selected repository against another workspace in this project
+    security: [{WorkspaceSession: []}]
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/SpaceReviewInput'}
+    responses:
+      '200':
+        description: Diff and the source and target identities required for merge.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SpaceReview'}
+      '400': {$ref: '#/components/responses/ProjectFailure'}
+      '401': {$ref: '#/components/responses/ProjectFailure'}
+      '403': {$ref: '#/components/responses/ProjectFailure'}
+      '404': {$ref: '#/components/responses/ProjectFailure'}
+      '409': {$ref: '#/components/responses/ProjectFailure'}
+      '500': {$ref: '#/components/responses/ProjectFailure'}
+      '503': {$ref: '#/components/responses/ProjectFailure'}
+/projects/{projectId}/spaces/{spaceId}/merge:
+  parameters:
+    - {name: projectId, in: path, required: true, schema: {type: string, format: uuid}}
+    - {name: spaceId, in: path, required: true, schema: {type: string, format: uuid}}
+  post:
+    operationId: mergeSpace
+    tags: [projects]
+    summary: Merge exactly one reviewed repository into its chosen target
+    security: [{WorkspaceSession: []}]
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/SpaceMergeInput'}
+    responses:
+      '200':
+        description: The result of a clean merge or a conflict preserved for manual resolution.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SpaceMergeResult'}
+      '400': {$ref: '#/components/responses/ProjectFailure'}
+      '401': {$ref: '#/components/responses/ProjectFailure'}
+      '403': {$ref: '#/components/responses/ProjectFailure'}
+      '404': {$ref: '#/components/responses/ProjectFailure'}
+      '409': {$ref: '#/components/responses/ProjectFailure'}
+      '500': {$ref: '#/components/responses/ProjectFailure'}
+      '503': {$ref: '#/components/responses/ProjectFailure'}
+/projects/{projectId}/setup:
+  parameters:
+    - {name: projectId, in: path, required: true, schema: {type: string, format: uuid}}
+  patch:
+    operationId: configureSetup
+    tags: [projects]
+    summary: Configure a setup script for one repository in this project
+    security: [{WorkspaceSession: []}]
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ProjectSetupInput'}
+    responses:
+      '200':
+        description: Updated Project.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Project'}
+      '400': {$ref: '#/components/responses/ProjectFailure'}
+      '401': {$ref: '#/components/responses/ProjectFailure'}
+      '403': {$ref: '#/components/responses/ProjectFailure'}
+      '404': {$ref: '#/components/responses/ProjectFailure'}
+      '409': {$ref: '#/components/responses/ProjectFailure'}
+      '500': {$ref: '#/components/responses/ProjectFailure'}
+      '503': {$ref: '#/components/responses/ProjectFailure'}
+/projects/{projectId}/spaces/{spaceId}/setup:
+  parameters:
+    - {name: projectId, in: path, required: true, schema: {type: string, format: uuid}}
+    - {name: spaceId, in: path, required: true, schema: {type: string, format: uuid}}
+  post:
+    operationId: retrySetup
+    tags: [projects]
+    summary: Retry failed initialization without recreating the checkout
+    security: [{WorkspaceSession: []}]
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/WorktreeSetupInput'}
+    responses:
+      '200':
+        description: Updated TaskSpace.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/TaskSpace'}
+      '400': {$ref: '#/components/responses/ProjectFailure'}
+      '401': {$ref: '#/components/responses/ProjectFailure'}
+      '403': {$ref: '#/components/responses/ProjectFailure'}
+      '404': {$ref: '#/components/responses/ProjectFailure'}
+      '409': {$ref: '#/components/responses/ProjectFailure'}
+      '500': {$ref: '#/components/responses/ProjectFailure'}
+      '503': {$ref: '#/components/responses/ProjectFailure'}
+/projects/{projectId}/spaces/{spaceId}/visibility:
+  parameters:
+    - {name: projectId, in: path, required: true, schema: {type: string, format: uuid}}
+    - {name: spaceId, in: path, required: true, schema: {type: string, format: uuid}}
+  patch:
+    operationId: setSpaceVisibility
+    tags: [projects]
+    summary: Hide or restore one workspace in the sidebar
+    security: [{WorkspaceSession: []}]
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/SpaceVisibilityInput'}
+    responses:
+      '200':
+        description: Updated TaskSpace.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/TaskSpace'}
+      '400': {$ref: '#/components/responses/ProjectFailure'}
+      '401': {$ref: '#/components/responses/ProjectFailure'}
+      '403': {$ref: '#/components/responses/ProjectFailure'}
+      '404': {$ref: '#/components/responses/ProjectFailure'}
+      '409': {$ref: '#/components/responses/ProjectFailure'}
+      '500': {$ref: '#/components/responses/ProjectFailure'}
+      '503': {$ref: '#/components/responses/ProjectFailure'}
+/projects/{projectId}/spaces/{spaceId}/delete:
+  parameters:
+    - {name: projectId, in: path, required: true, schema: {type: string, format: uuid}}
+    - {name: spaceId, in: path, required: true, schema: {type: string, format: uuid}}
+  post:
+    operationId: deleteSpace
+    tags: [projects]
+    summary: Remove the selected worktrees and keep their Git branches
+    security: [{WorkspaceSession: []}]
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/SpaceDeleteInput'}
+    responses:
+      '200':
+        description: Updated Project.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Project'}
+      '400': {$ref: '#/components/responses/ProjectFailure'}
+      '401': {$ref: '#/components/responses/ProjectFailure'}
+      '403': {$ref: '#/components/responses/ProjectFailure'}
+      '404': {$ref: '#/components/responses/ProjectFailure'}
+      '409': {$ref: '#/components/responses/ProjectFailure'}
+      '500': {$ref: '#/components/responses/ProjectFailure'}
+      '503': {$ref: '#/components/responses/ProjectFailure'}
+/projects/{projectId}/spaces/{spaceId}/removal-preview:
+  parameters:
+    - {name: projectId, in: path, required: true, schema: {type: string, format: uuid}}
+    - {name: spaceId, in: path, required: true, schema: {type: string, format: uuid}}
+  get:
+    operationId: previewSpaceRemoval
+    tags: [projects]
+    summary: List all conversations of this workspace and its descendants before removal
+    security: [{WorkspaceSession: []}]
+    responses:
+      '200':
+        description: Owner-scoped list including hidden descendants and closed conversations.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SpaceRemovalPreview'}
+      '400': {$ref: '#/components/responses/ProjectFailure'}
+      '401': {$ref: '#/components/responses/ProjectFailure'}
+      '403': {$ref: '#/components/responses/ProjectFailure'}
+      '404': {$ref: '#/components/responses/ProjectFailure'}
+      '409': {$ref: '#/components/responses/ProjectFailure'}
+      '500': {$ref: '#/components/responses/ProjectFailure'}
+      '503': {$ref: '#/components/responses/ProjectFailure'}

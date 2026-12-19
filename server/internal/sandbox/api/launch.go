@@ -1,16 +1,14 @@
 package api
 
 import (
-	"github.com/cocofhu/grasp/internal/modelrouting"
+	"github.com/cocofhu/grasp/internal/clicatalog"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 )
 
-// PreparedLaunch retains the config home until the resident is replaced.
-// A failed route change can restore the previous configuration and MCP setup.
+// PreparedLaunch holds one conversation configuration until its worker accepts it.
 type PreparedLaunch struct {
 	Spec                            sandbox.Spec
 	MCP                             []sandbox.MCPServerSpec
-	Backend                         modelrouting.Backend
-	ModelFingerprint                string
+	Backend                         clicatalog.Backend
 	CodexCredentialID, CodexVersion string
 }

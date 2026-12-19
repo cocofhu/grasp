@@ -47,7 +47,6 @@ linters:
             - "${config-path}/server/internal/filestore/*.go"
             - "${config-path}/server/internal/lang/*.go"
             - "${config-path}/server/internal/logging/*.go"
-            - "${config-path}/server/internal/mcp/mermaidvalidate/*.go"
             - "${config-path}/server/internal/models/*.go"
             - "${config-path}/server/internal/models/**/*.go"
             - "${config-path}/server/internal/opencodecatalog/*.go"
@@ -62,9 +61,6 @@ linters:
             - "${config-path}/server/internal/solobackup/*.go"
             - "${config-path}/server/internal/textutil/*.go"
             - "${config-path}/server/internal/version/*.go"
-            - "${config-path}/server/internal/workflowgraph/models/*.go"
-          allow:
-            - github.com/cocofhu/grasp/internal/mcp/mermaidvalidate$
           deny:
             - pkg: github.com/cocofhu/grasp/internal/auth
               desc: Platform code cannot depend on the identity module.
@@ -74,26 +70,16 @@ linters:
               desc: Platform code cannot depend on chat orchestration.
             - pkg: github.com/cocofhu/grasp/internal/chatsession
               desc: Platform code cannot depend on chat orchestration.
-            - pkg: github.com/cocofhu/grasp/internal/embed
-              desc: Platform code cannot depend on the share module.
-            - pkg: github.com/cocofhu/grasp/internal/engine
-              desc: Platform code cannot depend on workflow orchestration.
-            - pkg: github.com/cocofhu/grasp/internal/gateshare
+            - pkg: github.com/cocofhu/grasp/internal/share
               desc: Platform code cannot depend on the share module.
             - pkg: github.com/cocofhu/grasp/internal/handlers
               desc: Platform code cannot depend on HTTP handlers.
-            - pkg: github.com/cocofhu/grasp/internal/handoff
-              desc: Platform code cannot depend on chat orchestration.
             - pkg: github.com/cocofhu/grasp/internal/mcp
               desc: Platform code cannot depend on MCP orchestration.
             - pkg: github.com/cocofhu/grasp/internal/modelconfig
               desc: Platform code cannot depend on the modelconfig module.
             - pkg: github.com/cocofhu/grasp/internal/modelrouting
               desc: Platform code cannot depend on the modelconfig module.
-            - pkg: github.com/cocofhu/grasp/internal/nodereg
-              desc: Platform code cannot depend on workflow orchestration.
-            - pkg: github.com/cocofhu/grasp/internal/pagebridge
-              desc: Platform code cannot depend on page orchestration.
             - pkg: github.com/cocofhu/grasp/internal/router
               desc: Platform code cannot depend on HTTP routing.
             - pkg: github.com/cocofhu/grasp/internal/runtime

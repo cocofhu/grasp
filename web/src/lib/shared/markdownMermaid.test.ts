@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { flushMermaidQueue } from '@/components/run/mermaidRenderQueue'
+import { flushMermaidQueue } from '@/components/conversation/mermaidRenderQueue'
 import { clearMarkdownCache, renderChatMarkdown, renderMarkdown } from './markdown'
 import { resetMarkdownMermaidForTest } from './markdownMermaid'
 

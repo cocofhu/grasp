@@ -4,9 +4,10 @@ import (
 	"encoding/json"
 	"errors"
 
-	"github.com/cocofhu/grasp/internal/artifact"
+	artifactapi "github.com/cocofhu/grasp/internal/artifact/api"
 	"github.com/cocofhu/grasp/internal/chatsession"
 	"github.com/cocofhu/grasp/internal/models"
+	soloapi "github.com/cocofhu/grasp/internal/solo/api"
 )
 
 func (c *soloChat) publish(event string, payload map[string]any) {
@@ -24,7 +25,7 @@ func (c *soloChat) publish(event string, payload map[string]any) {
 		sid := c.sandboxID
 		c.mu.Unlock()
 		if c.svc.sbx != nil && sid != 0 {
-			payload["steerable"] = c.svc.sbx.SupportsSteer(sid)
+			payload["steerable"] = c.svc.steerable(c.id)
 		}
 	case chatsession.EventTurnBegin:
 		keep = chatsession.KeepBegin
@@ -61,7 +62,7 @@ func (c *soloChat) publishPhase() {
 	sid := c.sandboxID
 	c.mu.Unlock()
 	if c.svc.sbx != nil && sid != 0 {
-		payload["steerable"] = c.svc.sbx.SupportsSteer(sid)
+		payload["steerable"] = c.svc.steerable(c.id)
 	}
 	c.stream.Session(string(SoloEventPhase), payload, chatsession.KeepAppend)
 }
@@ -76,7 +77,7 @@ func (c *soloChat) onAcp(raw json.RawMessage) {
 
 // applySoloResumeSnapshot attaches the session fields that KeepNone frames
 // would otherwise lose when a slow subscriber is closed and the client resubscribes.
-func applySoloResumeSnapshot(qs map[string]any, row *models.SoloSession) {
+func applySoloResumeSnapshot(qs map[string]any, row *soloapi.Session) {
 	if qs == nil || row == nil {
 		return
 	}
@@ -86,7 +87,6 @@ func applySoloResumeSnapshot(qs map[string]any, row *models.SoloSession) {
 	qs["currentModelId"] = row.CurrentModelID
 	qs["currentConfigurationId"] = row.CurrentConfigurationID
 	qs["initialConfigurationId"] = row.InitialConfigurationID
-	qs["currentModelSet"] = row.CurrentModelSet
 	qs["reasoningEffort"] = row.CurrentReasoningEffort
 	qs["serviceTier"] = row.CurrentServiceTier
 	qs["modelNotice"] = string(row.ModelNotice)
@@ -97,36 +97,39 @@ func (s *SoloService) publishStatus(id string) {
 	if err != nil {
 		return
 	}
-	c := s.runtime.Acquire(id, row.RunID != nil)
+	c := s.runtime.Acquire(id)
 	c.stream.Session(string(SoloEventStatus), map[string]any{
 		"status": string(row.Status), "error": row.Error, "sandboxId": row.SandboxID,
 	}, chatsession.KeepNone)
 }
 
-func (s *SoloService) CurrentArtifactTurn(runID, nodeID string) (artifact.Turn, error) {
-	if nodeID != models.SoloNodeID {
-		return artifact.Turn{}, errors.New("invalid Solo node")
-	}
-	sb, err := s.residentRecords.RunningSoloResidentForRun(runID)
+func (s *SoloService) CurrentArtifactTurn(sessionID string) (artifactapi.Turn, error) {
+	session, err := s.Load(sessionID)
 	if err != nil {
-		return artifact.Turn{}, err
+		return artifactapi.Turn{}, err
 	}
-	session, err := s.RunningResidentSession(sb.ThreadID, sb.ID)
+	if session.Status != models.SoloStatusRunning {
+		return artifactapi.Turn{}, errors.New("inactive session")
+	}
+	running, err := s.sessionSandboxRunning(session)
 	if err != nil {
-		return artifact.Turn{}, err
+		return artifactapi.Turn{}, err
 	}
-	c := s.lookup(sb.ThreadID)
+	if !running {
+		return artifactapi.Turn{}, errors.New("inactive sandbox")
+	}
+	c := s.lookup(sessionID)
 	if c == nil {
-		return artifact.Turn{}, errors.New("there is no active Solo turn")
+		return artifactapi.Turn{}, errors.New("there is no active Solo turn")
 	}
 	v := c.sess.View()
 	if !v.HasActive || v.Active == nil || v.Active.Command.ChangesContext() {
-		return artifact.Turn{}, errors.New("there is no active Solo turn")
+		return artifactapi.Turn{}, errors.New("there is no active Solo turn")
 	}
-	return artifact.Turn{SessionID: sb.ThreadID, TurnID: v.Active.ID, SandboxID: sb.ID, ContextID: session.ContextID}, nil
+	return artifactapi.Turn{SessionID: session.ID, TurnID: v.Active.ID, SandboxID: session.SandboxID, ContextID: session.ContextID}, nil
 }
 
-func (s *SoloService) ArtifactDelivered(_, _ string, turn artifact.Turn, file models.ArtifactAttachment) {
+func (s *SoloService) ArtifactDelivered(turn artifactapi.Turn, file models.ArtifactAttachment) {
 	if c := s.lookup(turn.SessionID); c != nil {
 		c.stream.Session(string(SoloEventArtifact), map[string]any{"userMsgId": turn.TurnID, "file": file}, chatsession.KeepAppend)
 	}

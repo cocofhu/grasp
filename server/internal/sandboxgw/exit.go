@@ -3,7 +3,6 @@ package sandboxgw
 import (
 	"context"
 	"errors"
-	"fmt"
 	"net/http"
 	"strings"
 	"time"
@@ -23,7 +22,7 @@ type ExitInfo struct {
 	At        time.Time `json:"at,omitempty"`
 }
 
-// Describe renders the exit for node errors and the timeline, in language l.
+// Describe renders the exit for turn errors and the timeline, in language l.
 func (e *ExitInfo) Describe(l lang.Tag) string {
 	switch {
 	case e.OOMKilled && e.MemoryMB > 0:
@@ -36,10 +35,6 @@ func (e *ExitInfo) Describe(l lang.Tag) string {
 	return prompts.Text(l, prompts.TurnExitCode, prompts.Args{"Reason": e.Reason, "Code": e.ExitCode})
 }
 
-// ErrExitUnknown means the gateway cannot report exits (older gateway, or the
-// sandbox record is gone).
-var ErrExitUnknown = errors.New("gateway does not report sandbox exits")
-
 // LastExit asks the gateway why sandbox id's container last exited; nil when
 // it never has.
 func (g *GatewayClient) LastExit(ctx context.Context, id string) (*ExitInfo, error) {
@@ -47,9 +42,6 @@ func (g *GatewayClient) LastExit(ctx context.Context, id string) (*ExitInfo, err
 		Exit *ExitInfo `json:"exit"`
 	}
 	if err := g.do(ctx, http.MethodGet, "/api/v1/sandboxes/"+id+"/exit", nil, &out); err != nil {
-		if strings.Contains(err.Error(), fmt.Sprintf(": %d ", http.StatusNotFound)) {
-			return nil, ErrExitUnknown
-		}
 		return nil, err
 	}
 	return out.Exit, nil

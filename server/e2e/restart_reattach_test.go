@@ -33,25 +33,27 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/lang"
-	"github.com/cocofhu/grasp/internal/prompts"
+	"github.com/google/uuid"
+
+	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
 )
 
 const (
-	e2eProject   = "grasp-e2e"
-	e2ePort      = "18080"
-	e2eGateway   = "18899"
+	e2eProject   = "grasp-e2e-restart"
+	e2ePort      = "18081"
+	e2eGateway   = "19899"
 	sleepSeconds = 97
 	e2ePassword  = "fixture-restart-test-password"
 )
 
 type stack struct {
-	t        *testing.T
-	root     string
-	api      string
-	env      []string
-	artifact string
-	client   *http.Client
+	t          *testing.T
+	root       string
+	api        string
+	env        []string
+	artifact   string
+	client     *http.Client
+	gatewayKey string
 }
 
 func TestRestartReattach(t *testing.T) {
@@ -63,109 +65,86 @@ func TestRestartReattach(t *testing.T) {
 	if _, err := exec.LookPath("docker"); err != nil {
 		t.Skip("docker not available")
 	}
-	t.Run("session_default", func(t *testing.T) {
-		testRestartReattach(t, fixtureURL, apiKey, false)
-	})
-	t.Run("session_default_retries", func(t *testing.T) {
-		testRestartReattach(t, fixtureURL, apiKey, true)
-	})
-}
-
-func testRestartReattach(t *testing.T, fixtureURL, apiKey string, defaultRetries bool) {
-	t.Helper()
 	s := newStack(t)
-	s.artifact = filepath.Join(s.artifact, strings.ReplaceAll(t.Name(), "/", "-"))
+	s.artifact = filepath.Join(s.artifact, e2eProject)
 	if err := os.MkdirAll(s.artifact, 0o755); err != nil {
 		t.Fatal(err)
 	}
 	s.up()
 
-	marker := "E2E-" + randHex(6)
+	markers := []string{"A-" + randHex(6), "B-" + randHex(6)}
 	var model restartModel
 	if fixtureURL != "" {
-		model = s.configureRestartFixture(fixtureURL, marker, marker+"-B")
+		model = s.configureRestartFixture(fixtureURL, markers...)
 	} else {
 		model = restartModel{apiKey: apiKey, provider: "deepseek", baseURL: "https://api.deepseek.com/v1", id: s.pickModel()}
 	}
-	t.Logf("using %s model %s", model.provider, model.id)
 	s.onboard(model)
-	wfID := s.createWorkflow(fixtureURL != "")
-	// A single resident keeps the second run queued across the restart.
-	settings := map[string]any{"max_sandboxes": 1}
-	if !defaultRetries {
-		// Capacity is independent of the Agent's transport retry budget.
-		settings["node_auto_retry_max"] = 0
+	s.mustDo(http.MethodPut, "/api/settings", map[string]any{"max_sandboxes": 1}, nil)
+	project := s.createProject("Shared")
+	other := s.createProject("Separate")
+	a := s.createChat(project)
+	b := s.createChat(project)
+	if a.ID == b.ID || a.SandboxID == 0 || a.SandboxID != b.SandboxID || a.SpaceID != b.SpaceID {
+		t.Fatalf("two chats must share the checkout and sandbox, got %+v and %+v", a, b)
 	}
-	s.mustDo(http.MethodPut, "/api/settings", settings, nil)
+	guest := s.waitGuest(a.ID)
+	if sibling := s.waitGuest(b.ID); sibling != guest {
+		t.Fatalf("chat B uses %s, want %s", sibling, guest)
+	}
+	s.expectCapacityLimit(other)
 
-	runA := s.startRun(wfID, marker)
-	runB := s.startRun(wfID, marker+"-B")
-
-	sbName := s.waitSandboxRunning(runA, 6*time.Minute)
-	t.Logf("run A sandbox %s", sbName)
-	// Anchored: the opencode command line carries the whole prompt, which
-	// mentions the same command.
-	sleepProc := fmt.Sprintf("^sleep %d$", sleepSeconds)
-	s.waitProcess(sbName, sleepProc, 6*time.Minute)
-	if st := s.runStatus(runB); st != "queued" {
-		t.Fatalf("run B status = %q before restart, want queued", st)
+	// Both live commands must survive the control plane restart independently.
+	chats := []chatView{a, b}
+	var receipts []admission
+	for i, chat := range chats {
+		text := fmt.Sprintf("Use the shell to execute the following command exactly once, then reply with only its output.\n%s", markerCommand(i, markers[i]))
+		if fixtureURL != "" {
+			text = fmt.Sprintf("[GRASP_MOCK run=%s turn=restart]\n%s", markers[i], text)
+		}
+		receipts = append(receipts, s.submit(chat.ID, text))
+	}
+	for i := range chats {
+		s.waitProcess(guest, sleepPattern(i), 6*time.Minute)
 	}
 
-	// The control plane must exit promptly instead of draining the agent run.
-	start := time.Now()
 	s.compose("stop", "-t", "120", "grasp")
-	if d := time.Since(start); d > 8*time.Second {
-		t.Fatalf("control plane took %s to stop, want a fast exit", d)
-	} else {
-		t.Logf("control plane stopped in %s", d.Round(time.Millisecond))
-	}
-	if !s.processRunning(sbName, sleepProc) {
-		t.Fatal("agent tool call died with the control plane")
+	s.checkExitTime()
+	for i := range chats {
+		if !s.processRunning(guest, sleepPattern(i)) {
+			t.Fatalf("tool in chat %d stopped with the control plane", i)
+		}
 	}
 	s.compose("up", "-d", "--wait", "grasp")
 	s.login()
-
-	if st := s.runStatus(runA); st != "running" {
-		t.Fatalf("run A status = %q after restart, want running", st)
+	s.expectCapacityLimit(other)
+	for i, chat := range chats {
+		if name := s.waitGuest(chat.ID); name != guest {
+			t.Fatalf("chat %d switched from %s to %s after restart", i, guest, name)
+		}
+		s.checkReceipt(chat.ID, receipts[i])
 	}
-	if st := s.runStatus(runB); st != "queued" {
-		t.Fatalf("run B status = %q after restart, want queued", st)
+	for i, chat := range chats {
+		s.waitReply(chat.ID, markers[i], markers[1-i])
+		out, err := exec.Command("docker", "exec", container(guest), "cat", markerFile(markers[i])).Output()
+		if err != nil || strings.TrimSpace(string(out)) != markers[i] {
+			t.Fatalf("chat %d side effect must occur once, got %q (%v)", i, out, err)
+		}
 	}
-
-	a := s.waitRunDone(runA, 10*time.Minute)
-	if a.Status != "completed" {
-		t.Fatalf("run A finished %q, want completed", a.Status)
+	s.mustDo(http.MethodPost, "/api/solo/sessions/"+a.ID+"/close", nil, nil)
+	if name := s.waitGuest(b.ID); name != guest {
+		t.Fatal("closing one chat affected the other")
 	}
-	if n := len(a.NodeExecutions["work"]); n != 1 {
-		t.Errorf("work node ran %d times, want one continued visit", n)
-	}
-	if got := s.runSandboxes(runA); len(got) != 1 || got[0] != sbName {
-		t.Errorf("run A sandboxes = %v, want only %s", got, sbName)
-	}
-	if !strings.Contains(string(a.NodeRuns["work"]), marker) {
-		t.Errorf("work node output does not mention marker %s", marker)
-	}
-	out, err := exec.Command("docker", "exec", container(sbName), "cat", "/tmp/e2e-marker.txt").Output()
-	if err != nil || strings.TrimSpace(string(out)) != marker {
-		t.Fatalf("original side effect should occur once, got %q (%v)", out, err)
-	}
-
-	// A has released its execution slot, but its resident still counts against
-	// the sandbox limit. Wait for B to reach that limit before allowing it in.
-	s.waitForCapacityQueue(runB)
 	s.mustDo(http.MethodPut, "/api/settings", map[string]any{"max_sandboxes": 2}, nil)
-	secondSandbox := s.waitSandboxRunning(runB, 6*time.Minute)
-	b := s.run(runB)
-	if b.Status != "running" {
-		t.Fatalf("run B status = %q after A finished, want running", b.Status)
+	if name := s.waitGuest(s.createChat(other).ID); name == guest {
+		t.Fatal("separate projects share the same sandbox")
 	}
-	if got := s.runSandboxes(runB); len(got) != 1 || got[0] != secondSandbox || secondSandbox == sbName {
-		t.Fatalf("run B sandboxes = %v, want only %s for B", got, secondSandbox)
-	}
-	if n := len(b.NodeExecutions["work"]); n != 1 {
-		t.Fatalf("run B entered the work node %d times, want one", n)
-	}
-	s.mustDo(http.MethodPost, "/api/runs/"+runB+"/cancel", nil, nil)
+}
+
+func markerFile(marker string) string { return "/tmp/e2e-" + marker + ".txt" }
+func sleepPattern(i int) string       { return fmt.Sprintf("^sleep %d$", sleepSeconds+i) }
+func markerCommand(i int, marker string) string {
+	return fmt.Sprintf("sleep %d && echo %s >> %s && cat %s", sleepSeconds+i, marker, markerFile(marker), markerFile(marker))
 }
 
 func newStack(t *testing.T) *stack {
@@ -183,10 +162,14 @@ func newStack(t *testing.T) *stack {
 	_ = os.MkdirAll(artifact, 0o755)
 	secret := make([]byte, 32)
 	_, _ = rand.Read(secret)
+	gatewayKey := randHex(32)
 	s := &stack{
-		t: t, root: root, api: "http://127.0.0.1:" + e2ePort, artifact: artifact,
+		gatewayKey: gatewayKey,
+		t:          t, root: root, api: "http://127.0.0.1:" + e2ePort, artifact: artifact,
 		env: append(os.Environ(),
-			"COMPOSE_PROJECT_NAME="+e2eProject,
+			"COMPOSE_PROJECT_NAME="+e2eProject+"-"+randHex(5),
+			"SBGW_API_KEYS="+gatewayKey,
+			"SANDBOX_GATEWAY_API_KEY="+gatewayKey,
 			"GRASP_IMAGE="+image,
 			"GRASP_PORT="+e2ePort,
 			"GRASP_GATEWAY_PORT="+e2eGateway,
@@ -215,6 +198,35 @@ func (s *stack) compose(args ...string) string {
 	return string(out)
 }
 
+// Measure the control plane itself. Compose starts a new process and discovers
+// containers before signalling the server, which can dominate on busy hosts.
+func (s *stack) checkExitTime() {
+	s.t.Helper()
+	logs := s.compose("logs", "--no-log-prefix", "--no-color", "grasp")
+	var signal, exit time.Time
+	for _, line := range strings.Split(logs, "\n") {
+		var event struct {
+			Msg string
+			TS  time.Time
+		}
+		if json.Unmarshal([]byte(line), &event) != nil {
+			continue
+		}
+		switch event.Msg {
+		case "signal received":
+			signal = event.TS
+		case "exit":
+			exit = event.TS
+		}
+	}
+	if signal.IsZero() || exit.Before(signal) {
+		s.t.Fatal("control plane did not log an orderly shutdown")
+	}
+	if d := exit.Sub(signal); d > 8*time.Second {
+		s.t.Fatalf("control plane took %s to stop, want a fast exit", d)
+	}
+}
+
 func (s *stack) up() {
 	s.t.Helper()
 	s.compose("up", "-d", "--wait")
@@ -240,14 +252,18 @@ func (s *stack) down() {
 	}
 	// The gateway knows every sandbox it created, including ones the control
 	// plane already let go of.
-	for _, id := range gatewaySandboxes() {
+	ids, err := s.gatewaySandboxes()
+	if err != nil {
+		s.t.Logf("could not list sandboxes during cleanup: %v", err)
+	}
+	for _, id := range ids {
 		c := container(id)
 		if c != "" {
 			if out, err := exec.Command("docker", "logs", "--timestamps", c).CombinedOutput(); err == nil {
 				_ = os.WriteFile(filepath.Join(s.artifact, "sandbox-"+id+".log"), out, 0o644)
 			}
 		}
-		gatewayDelete(id)
+		s.gatewayDelete(id)
 		if c != "" {
 			_ = exec.Command("docker", "rm", "-f", c).Run()
 		}
@@ -259,14 +275,14 @@ func (s *stack) down() {
 
 const gatewayAPI = "http://127.0.0.1:" + e2eGateway + "/api/v1/sandboxes"
 
-func gatewayRequest(method, url string) (*http.Response, error) {
+func (s *stack) gatewayRequest(method, url string) (*http.Response, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, method, url, nil)
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("Authorization", "Bearer grasp-local-demo")
+	req.Header.Set("Authorization", "Bearer "+s.gatewayKey)
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		return nil, err
@@ -277,28 +293,32 @@ func gatewayRequest(method, url string) (*http.Response, error) {
 	return resp, nil
 }
 
-func gatewaySandboxes() []string {
-	resp, err := gatewayRequest(http.MethodGet, gatewayAPI)
+func (s *stack) gatewaySandboxes() ([]string, error) {
+	resp, err := s.gatewayRequest(http.MethodGet, gatewayAPI)
 	if err != nil {
-		return nil
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("list gateway sandboxes: %s", resp.Status)
 	}
 	var out struct {
 		Sandboxes []struct {
 			ID string `json:"id"`
 		} `json:"sandboxes"`
 	}
-	if json.NewDecoder(resp.Body).Decode(&out) != nil {
-		return nil
+	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+		return nil, err
 	}
 	ids := make([]string, 0, len(out.Sandboxes))
 	for _, sb := range out.Sandboxes {
 		ids = append(ids, sb.ID)
 	}
-	return ids
+	return ids, nil
 }
 
-func gatewayDelete(id string) {
-	_, _ = gatewayRequest(http.MethodDelete, gatewayAPI+"/"+id)
+func (s *stack) gatewayDelete(id string) {
+	_, _ = s.gatewayRequest(http.MethodDelete, gatewayAPI+"/"+id)
 }
 
 func (s *stack) do(method, path string, body, out any) (int, error) {
@@ -371,28 +391,22 @@ type restartModel struct {
 }
 
 // configureRestartFixture tells the local endpoint which real OpenCode tool
-// calls must execute before the first run can finish.
+// calls must complete in each chat before it can reply.
 func (s *stack) configureRestartFixture(endpoint string, markers ...string) restartModel {
 	s.t.Helper()
-	// onboard runs the wizard in English, so the Agents get English tool results.
-	implementationWritten := prompts.Text(lang.EN, prompts.McpImplementationResultOk, nil)
 	base, err := url.Parse(endpoint)
 	if err != nil || base.Scheme != "http" || base.Hostname() != "127.0.0.1" || base.Port() == "" {
 		s.t.Fatal("restart model fixture must listen on an explicit loopback port")
 	}
 	scenarios := make([]map[string]any, 0, len(markers))
-	for _, marker := range markers {
-		command := fmt.Sprintf("sleep %d && echo %s >> /tmp/e2e-marker.txt && cat /tmp/e2e-marker.txt", sleepSeconds, marker)
+	for i, marker := range markers {
+		command := markerCommand(i, marker)
 		scenarios = append(scenarios, map[string]any{
 			"id": marker,
 			"turns": []map[string]any{{
 				"id": "restart", "reply": marker,
 				"actions": []map[string]any{
 					{"kind": "shell", "command": command, "expect": []string{marker}},
-					{"kind": "tool", "name": "grasp-tool_set_implementation_result", "expect": []string{implementationWritten},
-						"arguments": map[string]string{"summary": marker}},
-					{"kind": "tool", "name": "grasp-tool_node_complete", "expect": []string{marker},
-						"arguments": map[string]string{"status": "success", "summary": marker, "handoff": marker}},
 				},
 			}},
 		})
@@ -465,141 +479,165 @@ func (s *stack) onboard(model restartModel) {
 		s.t.Fatal("onboarding did not bind the Agent to the selected OpenCode model configuration")
 	}
 	caps, _ := agent["capabilities"].(map[string]any)
-	if caps["interaction"] != "auto" {
-		s.t.Fatal("Implement must run automatically without patching its capabilities")
+	tools, _ := caps["tools"].([]any)
+	if len(tools) != 1 || tools[0] != "set_preview" {
+		s.t.Fatalf("unexpected Implement grants: %v", tools)
 	}
 }
 
-func (s *stack) createWorkflow(fixture bool) string {
-	prompt := fmt.Sprintf("Use your shell tool to run exactly this one command and wait for it to finish:\n\n"+
-		"sleep %d && echo {{vars.marker}} >> /tmp/e2e-marker.txt && cat /tmp/e2e-marker.txt\n\n"+
-		"Do not run any other shell commands. Record the printed marker as the summary in set_implementation_result, "+
-		"then call node_complete with status \"success\" and the same marker as the summary and handoff.", sleepSeconds)
-	if fixture {
-		prompt = "[GRASP_MOCK run={{vars.marker}} turn=restart]\n" + prompt
-	}
-	wf := map[string]any{
-		"name":      "e2e-restart-" + randHex(3),
-		"variables": []map[string]any{{"name": "marker", "type": "string", "ask": true, "required": true, "editable": true}},
-		"nodes": []map[string]any{
-			{"id": "input", "type": "input", "label": "input"},
-			{"id": "work", "type": "agent", "label": "work",
-				"caps":   map[string]any{"interaction": "auto", "reads": []string{"*"}},
-				"config": map[string]any{"agent_profile": "Implement", "prompt": prompt}},
-			{"id": "output", "type": "output", "label": "output"},
-		},
-		"edges": []map[string]any{
-			{"id": "e1", "source": "input", "target": "work"},
-			{"id": "e2", "source": "work", "target": "output"},
-		},
-	}
-	var out struct {
-		ID string `json:"id"`
-	}
-	s.mustDo(http.MethodPost, "/api/workflows", wf, &out)
-	s.mustDo(http.MethodPost, "/api/workflows/"+out.ID+"/publish", nil, nil)
-	return out.ID
+type chatView struct {
+	ID, ProjectID, SpaceID, Status, Error string
+	SandboxID                             uint
+	Sandbox                               *struct{ Name, Status string }
 }
 
-func (s *stack) startRun(wfID, marker string) string {
-	var out struct {
-		ID string `json:"id"`
-	}
-	s.mustDo(http.MethodPost, "/api/workflows/"+wfID+"/runs", map[string]any{"inputs": map[string]any{"marker": marker}}, &out)
-	return out.ID
+type admission struct {
+	ClientID, UserMsgID string
 }
 
-type runDetail struct {
-	Status         string                       `json:"status"`
-	NodeRuns       map[string]json.RawMessage   `json:"nodeRuns"`
-	NodeExecutions map[string][]json.RawMessage `json:"nodeExecutions"`
-}
-
-func (s *stack) run(id string) runDetail {
+func (s *stack) createProject(name string) string {
 	s.t.Helper()
-	var r runDetail
-	s.mustDo(http.MethodGet, "/api/runs/"+id, nil, &r)
-	return r
+	var result struct{ ID string }
+	s.mustDo(http.MethodPost, "/api/projects", map[string]any{"name": name, "requestId": uuid.NewString()}, &result)
+	if result.ID == "" {
+		s.t.Fatal("empty project ID")
+	}
+	return result.ID
 }
 
-func (s *stack) runStatus(id string) string { return s.run(id).Status }
+func chatRequest(project string) map[string]any {
+	return map[string]any{"projectId": project, "agentName": "Implement", "requestId": uuid.NewString()}
+}
 
-func (s *stack) waitForCapacityQueue(runID string) {
+func (s *stack) createChat(project string) chatView {
 	s.t.Helper()
-	deadline := time.Now().Add(30 * time.Second)
+	var result chatView
+	s.mustDo(http.MethodPost, "/api/solo/sessions", chatRequest(project), &result)
+	if result.ID == "" || result.ProjectID != project || result.SpaceID == "" {
+		s.t.Fatalf("missing chat binding: %+v", result)
+	}
+	return result
+}
+
+func (s *stack) expectCapacityLimit(other string) {
+	s.t.Helper()
+	if code, err := s.do(http.MethodPost, "/api/solo/sessions", chatRequest(other), nil); code != http.StatusConflict {
+		s.t.Fatalf("second project got HTTP %d (%v), want capacity conflict", code, err)
+	}
+}
+
+// compose.release.yaml names the gateway "local". Grasp qualifies each
+// sandbox name with this binding, while Docker labels carry the native ID.
+func nativeSandboxID(name string, ids []string) (string, error) {
+	for _, id := range ids {
+		if id != "" && sandboxtest.LocalID(id) == name {
+			return id, nil
+		}
+	}
+	return "", fmt.Errorf("sandbox %q missing from the local gateway inventory", name)
+}
+
+func TestRestartReattachNativeSandboxID(t *testing.T) {
+	ids := []string{"first", "second"}
+	for _, id := range ids {
+		got, err := nativeSandboxID(sandboxtest.LocalID(id), ids)
+		if err != nil || got != id {
+			t.Fatalf("resolved %q to %q: %v", id, got, err)
+		}
+	}
+	for _, name := range []string{"first", sandboxtest.LocalID("missing")} {
+		if _, err := nativeSandboxID(name, ids); err == nil {
+			t.Fatalf("matched unbound or unknown sandbox %q", name)
+		}
+	}
+}
+
+func (s *stack) waitGuest(id string) string {
+	s.t.Helper()
+	var view chatView
+	deadline := time.Now().Add(6 * time.Minute)
 	for time.Now().Before(deadline) {
-		run := s.run(runID)
-		switch run.Status {
-		case "queued":
-			if len(run.NodeExecutions["work"]) == 1 && len(s.runSandboxes(runID)) == 0 {
-				return
+		if err := s.getJSON("/api/solo/sessions/"+id, &view); err == nil {
+			switch view.Status {
+			case "running":
+				if view.Sandbox != nil && view.Sandbox.Name != "" && view.Sandbox.Status == "running" {
+					ids, err := s.gatewaySandboxes()
+					if err != nil {
+						s.t.Fatalf("chat %s: %v", id, err)
+					}
+					native, err := nativeSandboxID(view.Sandbox.Name, ids)
+					if err != nil {
+						s.t.Fatalf("chat %s: %v", id, err)
+					}
+					return native
+				}
+			case "error", "closed", "stopped":
+				s.t.Fatalf("chat %s unexpectedly %s: %s", id, view.Status, view.Error)
 			}
-		case "failed", "completed", "cancelled":
-			s.t.Fatalf("run %s became %s while all sandbox slots were occupied: %s", runID, run.Status, run.NodeRuns["work"])
 		}
-		time.Sleep(200 * time.Millisecond)
+		time.Sleep(time.Second)
 	}
-	s.t.Fatalf("run %s did not return to the queue after reaching sandbox capacity", runID)
+	s.t.Fatalf("sandbox never ready for chat %+v", view)
+	return ""
 }
 
-func (s *stack) waitRunDone(id string, timeout time.Duration) runDetail {
+func (s *stack) submit(id, text string) admission {
 	s.t.Helper()
-	deadline := time.Now().Add(timeout)
-	for {
-		r := s.run(id)
-		switch r.Status {
-		case "completed", "failed", "cancelled":
-			raw, _ := json.MarshalIndent(r, "", "  ")
-			_ = os.WriteFile(filepath.Join(s.artifact, "run-"+id+".json"), raw, 0o644)
-			return r
-		}
-		if time.Now().After(deadline) {
-			s.t.Fatalf("run %s still %q after %s", id, r.Status, timeout)
-		}
-		time.Sleep(3 * time.Second)
+	resp := admission{ClientID: uuid.NewString()}
+	s.mustDo(http.MethodPost, "/api/solo/sessions/"+id+"/turns", map[string]any{
+		"text": text, "clientMessageId": resp.ClientID,
+	}, &resp)
+	s.checkReceipt(id, resp)
+	return resp
+}
+
+func (s *stack) checkReceipt(id string, want admission) {
+	s.t.Helper()
+	var receipt struct{ State, UserMsgID string }
+	s.mustDo(http.MethodGet, "/api/solo/sessions/"+id+"/receipts/"+want.ClientID, nil, &receipt)
+	if want.UserMsgID == "" || receipt.State != "accepted" || receipt.UserMsgID != want.UserMsgID {
+		s.t.Fatalf("chat %s receipt %+v, expected acknowledgement %+v", id, receipt, want)
 	}
 }
 
-func (s *stack) runSandboxes(runID string) []string {
+func (s *stack) waitReply(id, want, forbidden string) {
 	s.t.Helper()
-	var views []struct {
-		Name  string `json:"name"`
-		RunID string `json:"runId"`
-	}
-	s.mustDo(http.MethodGet, "/api/sandboxes", nil, &views)
-	var names []string
-	for _, v := range views {
-		if v.RunID == runID {
-			names = append(names, v.Name)
-		}
-	}
-	return names
-}
-
-func (s *stack) waitSandboxRunning(runID string, timeout time.Duration) string {
-	s.t.Helper()
-	deadline := time.Now().Add(timeout)
+	deadline := time.Now().Add(10 * time.Minute)
 	for time.Now().Before(deadline) {
-		var views []struct {
-			Name    string `json:"name"`
-			Purpose string `json:"purpose"`
-			Status  string `json:"status"`
-			RunID   string `json:"runId"`
+		var page struct {
+			Messages []struct{ Role, Content, Status, Error string }
+			HasMore  bool
 		}
-		if s.getJSON("/api/sandboxes", &views) == nil {
-			for _, v := range views {
-				if v.Purpose == "solo" && v.RunID == runID && v.Status == "running" {
-					return v.Name
+		s.mustDo(http.MethodGet, "/api/solo/sessions/"+id+"/messages", nil, &page)
+		if page.HasMore {
+			s.t.Fatalf("unexpected additional history in chat %s", id)
+		}
+		var prompts, replies int
+		for _, m := range page.Messages {
+			if strings.Contains(m.Content, forbidden) {
+				s.t.Fatalf("chat %s contains sibling content", id)
+			}
+			switch m.Role {
+			case "user":
+				prompts++
+			case "assistant":
+				if m.Status == "failed" || m.Status == "stopped" {
+					s.t.Fatalf("chat %s unexpectedly %s: %s", id, m.Status, m.Error)
+				}
+				if m.Status == "ok" && strings.Contains(m.Content, want) {
+					replies++
 				}
 			}
 		}
-		if st := s.runStatus(runID); st == "failed" || st == "cancelled" {
-			s.t.Fatalf("run %s %s before its sandbox started", runID, st)
+		if replies > 0 {
+			if prompts != 1 || replies != 1 {
+				s.t.Fatalf("chat %s transcript has %d prompts and %d replies", id, prompts, replies)
+			}
+			return
 		}
 		time.Sleep(2 * time.Second)
 	}
-	s.t.Fatalf("run %s sandbox not running after %s", runID, timeout)
-	return ""
+	s.t.Fatalf("chat %s did not complete the original turn", id)
 }
 
 // container resolves a sandbox without depending on its installation prefix.

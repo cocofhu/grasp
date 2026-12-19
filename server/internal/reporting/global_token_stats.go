@@ -1,6 +1,8 @@
 package reporting
 
 import (
+	pricingconfig "github.com/cocofhu/grasp/internal/workspace/api/pricing"
+
 	"context"
 	"errors"
 	"sort"
@@ -8,14 +10,10 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/workspace"
-	"gorm.io/gorm"
 )
 
 const (
-	globalTokenStatsTopModels    = 10
-	globalTokenStatsTopWorkflows = 10
-	globalTokenStatsTopRuns      = 20
+	globalTokenStatsTopModels = 10
 
 	// tokenStatsMaxHourSpan caps hour-granularity trends (bucket count guard).
 	tokenStatsMaxHourSpan = 14 * 24 * time.Hour
@@ -34,11 +32,9 @@ type GlobalTokenStatsQuery struct {
 	UTCOffsetMinutes *int
 	Source           GlobalTokenStatsSource
 	Status           string // ok|failed|cancelled
-	Phase            string // production|interactive|chat
+	Phase            string // chat
 	ModelKey         string
-	WorkflowID       string
-	NodeType         string
-	RunID            string
+	SessionID        string
 	Now              time.Time
 }
 
@@ -51,43 +47,20 @@ type GlobalTokenStatsKPI struct {
 	OutputTokens     int64    `json:"outputTokens"`
 	CacheReadTokens  int64    `json:"cacheReadTokens"`
 	CacheWriteTokens int64    `json:"cacheWriteTokens"`
-	WorkflowTotal    int64    `json:"workflowTotal"`
 	SoloTotal        int64    `json:"soloTotal"`
 	FailedTotal      int64    `json:"failedTotal"`
-	RunCount         int      `json:"runCount"`
 	ThreadCount      int      `json:"threadCount"`
 	ModelCount       int      `json:"modelCount"`
 	EventCount       int      `json:"eventCount"`
 	// CacheHitRate is cacheRead / (input + cacheRead + cacheWrite), 0..1.
-	CacheHitRate float64 `json:"cacheHitRate"`
-	// AvgPerRun is workflow tokens / distinct runs (0 when no runs).
-	AvgPerRun     float64  `json:"avgPerRun"`
+	CacheHitRate  float64  `json:"cacheHitRate"`
 	Cost          float64  `json:"cost"`
 	PrevCost      *float64 `json:"prevCost,omitempty"`
 	CostDeltaPct  *float64 `json:"costDeltaPct,omitempty"`
 	UnpricedTotal int64    `json:"unpricedTotal"`
 }
 
-// GlobalTokenStatsRunRow is a Top-N run consumption row.
-type GlobalTokenStatsRunRow struct {
-	RunID            string    `json:"runId"`
-	Title            string    `json:"title"`
-	WorkflowID       string    `json:"workflowId,omitempty"`
-	WorkflowName     string    `json:"workflowName"`
-	ModelKey         string    `json:"modelKey"`
-	ModelName        string    `json:"modelName"`
-	Total            int64     `json:"total"`
-	InputTokens      int64     `json:"inputTokens"`
-	OutputTokens     int64     `json:"outputTokens"`
-	CacheReadTokens  int64     `json:"cacheReadTokens"`
-	CacheWriteTokens int64     `json:"cacheWriteTokens"`
-	Cost             float64   `json:"cost"`
-	NodeCount        int       `json:"nodeCount"`
-	Status           string    `json:"status"`
-	FirstAt          time.Time `json:"firstAt"`
-}
-
-// GlobalTokenStatsNamedBucket is a generic name→total slice (node types, status…).
+// GlobalTokenStatsNamedBucket is a generic name→total slice (phase, status…).
 type GlobalTokenStatsNamedBucket struct {
 	Key              string  `json:"key,omitempty"`
 	Name             string  `json:"name"`
@@ -101,11 +74,11 @@ type GlobalTokenStatsNamedBucket struct {
 	Other            bool    `json:"other,omitempty"`
 }
 
-// GlobalTokenStatsTreeNode is one node of the source/workflow→nodeType tree.
+// GlobalTokenStatsTreeNode is one node of the source and session tree.
 type GlobalTokenStatsTreeNode struct {
 	Key      string                     `json:"key"`
 	Name     string                     `json:"name"`
-	Kind     string                     `json:"kind"` // workflow|solo|nodeType
+	Kind     string                     `json:"kind"` // solo|session
 	Value    int64                      `json:"value"`
 	Cost     float64                    `json:"cost,omitempty"`
 	Children []GlobalTokenStatsTreeNode `json:"children,omitempty"`
@@ -118,7 +91,7 @@ type GlobalTokenStatsSeries struct {
 	Trend []TokenStatsTrendBucket `json:"trend"`
 }
 
-// GlobalTokenStatsFilterOption is a dropdown option for model/workflow filters.
+// GlobalTokenStatsFilterOption is a dropdown option for model filters.
 type GlobalTokenStatsFilterOption struct {
 	Key  string `json:"key"`
 	Name string `json:"name"`
@@ -126,9 +99,7 @@ type GlobalTokenStatsFilterOption struct {
 
 // GlobalTokenStatsFilterOptions lists available filter values in the window.
 type GlobalTokenStatsFilterOptions struct {
-	Models    []GlobalTokenStatsFilterOption `json:"models"`
-	Workflows []GlobalTokenStatsFilterOption `json:"workflows"`
-	NodeTypes []GlobalTokenStatsFilterOption `json:"nodeTypes"`
+	Models []GlobalTokenStatsFilterOption `json:"models"`
 }
 
 // GlobalTokenStatsRange echoes the resolved current window (local time).
@@ -151,34 +122,25 @@ type GlobalTokenStatsResult struct {
 	PrevTrend      []TokenStatsTrendBucket       `json:"prevTrend"`
 	Composition    TokenStatsComposition         `json:"composition"`
 	ModelRanking   []TokenStatsModel             `json:"modelRanking"`
-	NodeTypes      []GlobalTokenStatsNamedBucket `json:"nodeTypes"`
 	Sources        []GlobalTokenStatsNamedBucket `json:"sources"`
 	Statuses       []GlobalTokenStatsNamedBucket `json:"statuses"`
 	Phases         []GlobalTokenStatsNamedBucket `json:"phases"`
-	Workflows      []TokenStatsWorkflow          `json:"workflows"`
 	WeekHour       [][]int64                     `json:"weekHour"`
 	Tree           []GlobalTokenStatsTreeNode    `json:"tree"`
-	TopRuns        []GlobalTokenStatsRunRow      `json:"topRuns"`
 	ModelTrends    []GlobalTokenStatsSeries      `json:"modelTrends"`
 	UnpricedModels []string                      `json:"unpricedModels"`
 	FilterOptions  GlobalTokenStatsFilterOptions `json:"filterOptions"`
 }
 
 type globalTokenUsageRow struct {
-	id           uint
-	ts           time.Time
-	usage        models.TokenUsage
-	byModel      models.TokenUsageByModel
-	runID        string
-	runTitle     string
-	workflowID   string
-	workflowName string
-	nodeID       string
-	nodeType     string
-	threadID     string
-	source       models.TokenLedgerSource
-	status       models.TokenLedgerStatus
-	phase        string
+	id        uint
+	ts        time.Time
+	usage     models.TokenUsage
+	byModel   models.TokenUsageByModel
+	sessionID string
+	source    models.TokenLedgerSource
+	status    models.TokenLedgerStatus
+	phase     string
 	// cost is filled after model rebucketing; priced=false when unpriced.
 	cost   float64
 	priced bool
@@ -235,11 +197,9 @@ func (s *Service) GlobalTokenStats(ctx context.Context, q GlobalTokenStatsQuery)
 		return GlobalTokenStatsResult{}, err
 	}
 
-	unknownAlias := unknownModelAlias(s.db)
+	unknownAlias := pricingconfig.UnknownModelAlias(s.db)
 
 	modelSeen := map[string]string{}
-	wfSeen := map[string]string{}
-	nodeTypeSeen := map[string]string{}
 	unpriced := map[string]struct{}{}
 
 	var filtered []globalTokenUsageRow
@@ -257,14 +217,8 @@ func (s *Service) GlobalTokenStats(ctx context.Context, q GlobalTokenStatsQuery)
 		}
 		priceGlobalRow(&row, pricing, unknownAlias, modelSeen, unpriced)
 		filtered = append(filtered, row)
-		if row.workflowID != "" {
-			wfSeen[row.workflowID] = row.workflowName
-		}
-		if row.nodeType != "" {
-			nodeTypeSeen[row.nodeType] = row.nodeType
-		}
 	}
-	filterOptions := buildFilterOptions(modelSeen, wfSeen, nodeTypeSeen)
+	filterOptions := buildFilterOptions(modelSeen)
 	accounting, err := loadTokenAccountingStatus(ctx, s.db, q, curWin)
 	if err != nil {
 		return GlobalTokenStatsResult{}, err
@@ -286,14 +240,11 @@ func (s *Service) GlobalTokenStats(ctx context.Context, q GlobalTokenStatsQuery)
 		Trend:          []TokenStatsTrendBucket{},
 		PrevTrend:      []TokenStatsTrendBucket{},
 		ModelRanking:   []TokenStatsModel{},
-		NodeTypes:      []GlobalTokenStatsNamedBucket{},
 		Sources:        []GlobalTokenStatsNamedBucket{},
 		Statuses:       []GlobalTokenStatsNamedBucket{},
 		Phases:         []GlobalTokenStatsNamedBucket{},
-		Workflows:      []TokenStatsWorkflow{},
 		WeekHour:       emptyWeekHour(),
 		Tree:           []GlobalTokenStatsTreeNode{},
-		TopRuns:        []GlobalTokenStatsRunRow{},
 		ModelTrends:    []GlobalTokenStatsSeries{},
 		UnpricedModels: []string{},
 		FilterOptions:  filterOptions,
@@ -344,14 +295,11 @@ func summarizeTokenWindows(base GlobalTokenStatsResult, plan globalWindowPlan, f
 	out.PrevTrend = prevTrend
 	out.Composition = curAgg.composition
 	out.ModelRanking = modelRank
-	out.NodeTypes = namedBucketsFromAgg(curAgg.nodeTypes, nil)
 	out.Sources = namedBucketsFromAgg(curAgg.sources, nil)
 	out.Statuses = namedBucketsFromAgg(curAgg.statuses, nil)
 	out.Phases = namedBucketsFromAgg(curAgg.phases, nil)
-	out.Workflows = buildGlobalWorkflowRank(curAgg)
 	out.WeekHour = curAgg.weekHour
 	out.Tree = buildTokenTree(curAgg)
-	out.TopRuns = buildTopRuns(curAgg, unknownAlias, globalTokenStatsTopRuns)
 	out.ModelTrends = modelTrends
 	out.UnpricedModels = unpricedList
 	return out
@@ -528,16 +476,10 @@ func filterGlobalRowUsage(row globalTokenUsageRow, q GlobalTokenStatsQuery, sour
 	if st := strings.TrimSpace(q.Status); st != "" && row.status != models.TokenLedgerStatus(st) {
 		return models.TokenUsage{}, false
 	}
-	if ph := strings.TrimSpace(q.Phase); ph != "" && orDefault(row.phase, string(models.TokenLedgerPhaseProduction)) != ph {
+	if ph := strings.TrimSpace(q.Phase); ph != "" && orDefault(row.phase, string(models.TokenLedgerPhaseChat)) != ph {
 		return models.TokenUsage{}, false
 	}
-	if wf := strings.TrimSpace(q.WorkflowID); wf != "" && row.workflowID != wf {
-		return models.TokenUsage{}, false
-	}
-	if nt := strings.TrimSpace(q.NodeType); nt != "" && row.nodeType != nt {
-		return models.TokenUsage{}, false
-	}
-	if rid := strings.TrimSpace(q.RunID); rid != "" && row.runID != rid {
+	if rid := strings.TrimSpace(q.SessionID); rid != "" && row.sessionID != rid {
 		return models.TokenUsage{}, false
 	}
 	if modelKey != "" {
@@ -563,14 +505,13 @@ func filterRowsByWindow(rows []globalTokenUsageRow, win windowSlice, loc *time.L
 
 type tokenBucketAgg struct {
 	input, output, cacheRead, cacheWrite int64
-	workflow, solo, failed               int64
+	solo, failed                         int64
 	cost                                 float64
 }
 
 type globalAgg struct {
 	buckets      map[string]*tokenBucketAgg
 	composition  TokenStatsComposition
-	workflowTot  int64
 	soloTot      int64
 	failedTot    int64
 	cost         float64
@@ -578,36 +519,13 @@ type globalAgg struct {
 	events       int
 	models       map[string]*tokenModelAgg
 	modelCost    map[string]float64
-	nodeTypes    map[string]*namedAgg
 	sources      map[string]*namedAgg
 	statuses     map[string]*namedAgg
 	phases       map[string]*namedAgg
-	workflows    map[string]*globalWorkflowAgg
-	wfNames      map[string]string
-	runs         map[string]*globalRunAgg
 	modelBuckets map[string]map[string]*tokenBucketAgg
-	runSet       map[string]struct{}
-	threadSet    map[string]struct{}
+	sessionSet   map[string]struct{}
 	weekHour     [][]int64
 	tree         *treeAgg
-}
-
-type globalWorkflowAgg struct {
-	total                 int64
-	input, output         int64
-	cacheRead, cacheWrite int64
-	cost                  float64
-}
-
-type globalRunAgg struct {
-	runID, title, workflowID, workflowName string
-	total                                  int64
-	input, output, cacheRead, cacheWrite   int64
-	cost                                   float64
-	modelTotals                            map[string]int64
-	nodes                                  map[string]struct{}
-	failed, cancelled                      bool
-	firstAt                                time.Time
 }
 
 type namedAgg struct {
@@ -656,7 +574,7 @@ func rebucketGlobalModelKey(mk string, unknownAlias string) string {
 		return mk
 	}
 	alias := strings.TrimSpace(unknownAlias)
-	if workspace.IsConfiguredUnknownAlias(alias) {
+	if pricingconfig.IsConfiguredUnknownAlias(alias) {
 		return alias
 	}
 	return mk
@@ -680,16 +598,11 @@ func aggregateGlobalRows(rows []globalTokenUsageRow, loc *time.Location, bucketW
 		buckets:      map[string]*tokenBucketAgg{},
 		models:       map[string]*tokenModelAgg{},
 		modelCost:    map[string]float64{},
-		nodeTypes:    map[string]*namedAgg{},
 		sources:      map[string]*namedAgg{},
 		statuses:     map[string]*namedAgg{},
 		phases:       map[string]*namedAgg{},
-		workflows:    map[string]*globalWorkflowAgg{},
-		wfNames:      map[string]string{},
-		runs:         map[string]*globalRunAgg{},
 		modelBuckets: map[string]map[string]*tokenBucketAgg{},
-		runSet:       map[string]struct{}{},
-		threadSet:    map[string]struct{}{},
+		sessionSet:   map[string]struct{}{},
 		weekHour:     emptyWeekHour(),
 		tree:         &treeAgg{},
 	}
@@ -706,7 +619,7 @@ func aggregateGlobalRows(rows []globalTokenUsageRow, loc *time.Location, bucketW
 			b = &tokenBucketAgg{}
 			agg.buckets[key] = b
 		}
-		addUsageToBucket(b, row.usage, row.source)
+		addUsageToBucket(b, row.usage)
 		b.cost += row.cost
 		if isFailedStatus(row.status) {
 			b.failed += total
@@ -724,76 +637,16 @@ func aggregateGlobalRows(rows []globalTokenUsageRow, loc *time.Location, bucketW
 			agg.unpricedTot += total
 		}
 
-		if row.source == models.TokenLedgerSourceSolo {
-			agg.soloTot += total
-		} else {
-			agg.workflowTot += total
-		}
-		if row.threadID != "" {
-			agg.threadSet[row.threadID] = struct{}{}
+		agg.soloTot += total
+		if row.sessionID != "" {
+			agg.sessionSet[row.sessionID] = struct{}{}
 		}
 
-		namedAddTo(agg.sources, orDefault(string(row.source), string(models.TokenLedgerSourceWorkflow)), row)
+		namedAddTo(agg.sources, orDefault(string(row.source), string(models.TokenLedgerSourceSolo)), row)
 		namedAddTo(agg.statuses, orDefault(string(row.status), string(models.TokenLedgerStatusOK)), row)
-		namedAddTo(agg.phases, orDefault(row.phase, string(models.TokenLedgerPhaseProduction)), row)
-		if row.nodeType != "" {
-			namedAddTo(agg.nodeTypes, row.nodeType, row)
-		}
+		namedAddTo(agg.phases, orDefault(row.phase, string(models.TokenLedgerPhaseChat)), row)
 
 		addTreeRow(agg.tree, row)
-
-		if row.source == models.TokenLedgerSourceWorkflow && row.workflowID != "" {
-			wa := agg.workflows[row.workflowID]
-			if wa == nil {
-				wa = &globalWorkflowAgg{}
-				agg.workflows[row.workflowID] = wa
-			}
-			wa.total += total
-			wa.input += row.usage.InputTokens
-			wa.output += row.usage.OutputTokens
-			wa.cacheRead += row.usage.CacheReadTokens
-			wa.cacheWrite += row.usage.CacheWriteTokens
-			wa.cost += row.cost
-			if row.workflowName != "" {
-				agg.wfNames[row.workflowID] = row.workflowName
-			}
-		}
-
-		var ra *globalRunAgg
-		if row.runID != "" {
-			agg.runSet[row.runID] = struct{}{}
-			ra = agg.runs[row.runID]
-			if ra == nil {
-				ra = &globalRunAgg{
-					runID: row.runID, title: row.runTitle,
-					workflowID: row.workflowID, workflowName: row.workflowName,
-					modelTotals: map[string]int64{}, nodes: map[string]struct{}{},
-					firstAt: row.ts,
-				}
-				agg.runs[row.runID] = ra
-			}
-			if ra.title == "" {
-				ra.title = row.runTitle
-			}
-			ra.total += total
-			ra.input += row.usage.InputTokens
-			ra.output += row.usage.OutputTokens
-			ra.cacheRead += row.usage.CacheReadTokens
-			ra.cacheWrite += row.usage.CacheWriteTokens
-			ra.cost += row.cost
-			if row.nodeID != "" {
-				ra.nodes[row.nodeID] = struct{}{}
-			}
-			if row.status == models.TokenLedgerStatusFailed {
-				ra.failed = true
-			}
-			if row.status == models.TokenLedgerStatusCancelled {
-				ra.cancelled = true
-			}
-			if row.ts.Before(ra.firstAt) {
-				ra.firstAt = row.ts
-			}
-		}
 
 		for mk, bu := range row.byModel {
 			tot := bu.Total()
@@ -831,11 +684,8 @@ func aggregateGlobalRows(rows []globalTokenUsageRow, loc *time.Location, bucketW
 			mbk.output += bu.OutputTokens
 			mbk.cacheRead += bu.CacheReadTokens
 			mbk.cacheWrite += bu.CacheWriteTokens
-			mbk.workflow += tot
+			mbk.solo += tot
 
-			if ra != nil {
-				ra.modelTotals[targetKey] += tot
-			}
 		}
 	}
 	return agg
@@ -863,20 +713,13 @@ func namedAddTo(m map[string]*namedAgg, key string, row globalTokenUsageRow) {
 
 func addTreeRow(p *treeAgg, row globalTokenUsageRow) {
 	total := row.usage.Total()
-	var mid *treeAgg
-	if row.source == models.TokenLedgerSourceSolo {
-		mid = p.child("_solo", "Solo", "solo")
-	} else {
-		wfKey := orDefault(row.workflowID, "_unknown")
-		mid = p.child(wfKey, orDefault(row.workflowName, wfKey), "workflow")
-	}
+	mid := p.child("_solo", "Solo", "solo")
 	mid.total += total
 	mid.cost += row.cost
-	if row.source == models.TokenLedgerSourceWorkflow || string(row.source) == "" {
-		nt := orDefault(row.nodeType, "unknown")
-		leaf := mid.child(nt, nt, "nodeType")
-		leaf.total += total
-		leaf.cost += row.cost
+	if row.sessionID != "" {
+		session := mid.child(row.sessionID, row.sessionID, "session")
+		session.total += total
+		session.cost += row.cost
 	}
 }
 
@@ -925,17 +768,13 @@ func namedBucketsFromAgg(m map[string]*namedAgg, names map[string]string) []Glob
 	return out
 }
 
-func addUsageToBucket(b *tokenBucketAgg, u models.TokenUsage, source models.TokenLedgerSource) {
+func addUsageToBucket(b *tokenBucketAgg, u models.TokenUsage) {
 	b.input += u.InputTokens
 	b.output += u.OutputTokens
 	b.cacheRead += u.CacheReadTokens
 	b.cacheWrite += u.CacheWriteTokens
 	tot := u.Total()
-	if source == models.TokenLedgerSourceSolo {
-		b.solo += tot
-	} else {
-		b.workflow += tot
-	}
+	b.solo += tot
 }
 
 func bucketsFromAgg(buckets map[string]*tokenBucketAgg, nowLocal time.Time, win windowSlice, bucketWidth TokenStatsBucket) []TokenStatsTrendBucket {
@@ -959,7 +798,6 @@ func bucketsFromAgg(buckets map[string]*tokenBucketAgg, nowLocal time.Time, win 
 		out = append(out, TokenStatsTrendBucket{
 			Bucket:           k,
 			Total:            b.input + b.output + b.cacheRead + b.cacheWrite,
-			WorkflowTotal:    b.workflow,
 			SoloTotal:        b.solo,
 			FailedTotal:      b.failed,
 			InputTokens:      b.input,
@@ -983,11 +821,9 @@ func buildGlobalKPI(cur, prev *globalAgg) GlobalTokenStatsKPI {
 		OutputTokens:     cur.composition.OutputTokens,
 		CacheReadTokens:  cur.composition.CacheReadTokens,
 		CacheWriteTokens: cur.composition.CacheWriteTokens,
-		WorkflowTotal:    cur.workflowTot,
 		SoloTotal:        cur.soloTot,
 		FailedTotal:      cur.failedTot,
-		RunCount:         len(cur.runSet),
-		ThreadCount:      len(cur.threadSet),
+		ThreadCount:      len(cur.sessionSet),
 		ModelCount:       len(cur.models),
 		EventCount:       cur.events,
 		Cost:             cur.cost,
@@ -995,9 +831,6 @@ func buildGlobalKPI(cur, prev *globalAgg) GlobalTokenStatsKPI {
 	}
 	if denom := cur.composition.InputTokens + cur.composition.CacheReadTokens + cur.composition.CacheWriteTokens; denom > 0 {
 		kpi.CacheHitRate = float64(cur.composition.CacheReadTokens) / float64(denom)
-	}
-	if n := len(cur.runSet); n > 0 {
-		kpi.AvgPerRun = float64(cur.workflowTot) / float64(n)
 	}
 	if prev != nil && prev.composition.Total > 0 {
 		pt := prev.composition.Total
@@ -1027,11 +860,10 @@ func trendFromBuckets(buckets map[string]*tokenBucketAgg) []TokenStatsTrendBucke
 	for _, k := range keys {
 		b := buckets[k]
 		out = append(out, TokenStatsTrendBucket{
-			Bucket:        k,
-			Total:         b.input + b.output + b.cacheRead + b.cacheWrite,
-			WorkflowTotal: b.workflow,
-			SoloTotal:     b.solo,
-			Cost:          b.cost,
+			Bucket:    k,
+			Total:     b.input + b.output + b.cacheRead + b.cacheWrite,
+			SoloTotal: b.solo,
+			Cost:      b.cost,
 		})
 	}
 	return out
@@ -1071,7 +903,7 @@ func buildGlobalModelStats(cur, prev *globalAgg, unknownAlias string, topN int) 
 		}
 		name := m.Name
 		if m.Unknown {
-			if workspace.IsConfiguredUnknownAlias(unknownAlias) {
+			if pricingconfig.IsConfiguredUnknownAlias(unknownAlias) {
 				name = unknownAlias
 			}
 		}
@@ -1095,128 +927,10 @@ func addModelBucketParts(row *TokenStatsModel, buckets map[string]*tokenBucketAg
 	}
 }
 
-func buildGlobalWorkflowRank(cur *globalAgg) []TokenStatsWorkflow {
-	totals := make(map[string]int64, len(cur.workflows))
-	for id, agg := range cur.workflows {
-		if agg != nil {
-			totals[id] = agg.total
-		}
-	}
-	rows := buildConsumptionRank(totals, cur.wfNames)
-	topIDs := make(map[string]struct{}, len(rows))
-	for i := range rows {
-		row := &rows[i]
-		if row.Other {
-			continue
-		}
-		topIDs[row.WorkflowID] = struct{}{}
-		if agg := cur.workflows[row.WorkflowID]; agg != nil {
-			setWorkflowParts(row, agg)
-		}
-	}
-	for i := range rows {
-		if !rows[i].Other {
-			continue
-		}
-		for id, agg := range cur.workflows {
-			if _, ok := topIDs[id]; ok || agg == nil {
-				continue
-			}
-			rows[i].InputTokens += agg.input
-			rows[i].OutputTokens += agg.output
-			rows[i].CacheReadTokens += agg.cacheRead
-			rows[i].CacheWriteTokens += agg.cacheWrite
-			rows[i].Cost += agg.cost
-		}
-	}
-	return rows
-}
-
-func setWorkflowParts(row *TokenStatsWorkflow, agg *globalWorkflowAgg) {
-	row.InputTokens = agg.input
-	row.OutputTokens = agg.output
-	row.CacheReadTokens = agg.cacheRead
-	row.CacheWriteTokens = agg.cacheWrite
-	row.Cost = agg.cost
-}
-
-func buildTopRuns(cur *globalAgg, unknownAlias string, topN int) []GlobalTokenStatsRunRow {
-	list := make([]*globalRunAgg, 0, len(cur.runs))
-	for _, r := range cur.runs {
-		list = append(list, r)
-	}
-	sort.Slice(list, func(i, j int) bool {
-		if list[i].total != list[j].total {
-			return list[i].total > list[j].total
-		}
-		return list[i].runID < list[j].runID
-	})
-	out := make([]GlobalTokenStatsRunRow, 0, topN)
-	for i, it := range list {
-		if i >= topN {
-			break
-		}
-		var topKey string
-		var topTot int64
-		for k, v := range it.modelTotals {
-			if v > topTot || (v == topTot && k < topKey) {
-				topKey, topTot = k, v
-			}
-		}
-		name := topKey
-		if topKey == models.TokenUsageModelUnknown {
-			name = unknownAlias
-			if name == "" {
-				name = models.TokenUsageModelUnknownDisplay
-			}
-		}
-		title := it.title
-		if title == "" {
-			title = it.workflowName
-		}
-		if title == "" {
-			title = it.runID
-		}
-		status := models.TokenLedgerStatusOK
-		if it.cancelled {
-			status = models.TokenLedgerStatusCancelled
-		}
-		if it.failed {
-			status = models.TokenLedgerStatusFailed
-		}
-		out = append(out, GlobalTokenStatsRunRow{
-			RunID: it.runID, Title: title,
-			WorkflowID: it.workflowID, WorkflowName: it.workflowName,
-			ModelKey: topKey, ModelName: name,
-			Total: it.total, InputTokens: it.input, OutputTokens: it.output,
-			CacheReadTokens: it.cacheRead, CacheWriteTokens: it.cacheWrite,
-			Cost: it.cost, NodeCount: len(it.nodes), Status: string(status), FirstAt: it.firstAt,
-		})
-	}
-	return out
-}
-
-func buildFilterOptions(models map[string]string, workflows map[string]string, nodeTypes map[string]string) GlobalTokenStatsFilterOptions {
+func buildFilterOptions(models map[string]string) GlobalTokenStatsFilterOptions {
 	return GlobalTokenStatsFilterOptions{
-		Models:    sortOptions(optionsFromMap(models)),
-		Workflows: sortOptions(disambiguateOptions(optionsFromMap(workflows))),
-		NodeTypes: sortOptions(optionsFromMap(nodeTypes)),
+		Models: sortOptions(optionsFromMap(models)),
 	}
-}
-
-// Ledger rows keep the workflow name at usage time, so merged sources can
-// leave two different workflows with the same historical name.
-func disambiguateOptions(list []GlobalTokenStatsFilterOption) []GlobalTokenStatsFilterOption {
-	count := map[string]int{}
-	for _, o := range list {
-		count[o.Name]++
-	}
-	for i := range list {
-		if count[list[i].Name] > 1 && list[i].Name != list[i].Key {
-			list[i].Name += " · " + list[i].Key
-		}
-	}
-	return list
 }
 
 func optionsFromMap(m map[string]string) []GlobalTokenStatsFilterOption {
@@ -1235,15 +949,6 @@ func sortOptions(list []GlobalTokenStatsFilterOption) []GlobalTokenStatsFilterOp
 		return list[i].Key < list[j].Key
 	})
 	return list
-}
-
-// unknownModelAlias is the workspace's configured display model for unknown usage.
-func unknownModelAlias(db *gorm.DB) string {
-	ws, err := workspace.New(db).Workspace()
-	if err != nil {
-		return workspace.ResolveUnknownModelDisplayName("")
-	}
-	return workspace.ResolveUnknownModelDisplayName(ws.UnknownModelDisplayName)
 }
 
 func priceGlobalRow(row *globalTokenUsageRow, pricing TokenPricing, unknownAlias string, modelSeen map[string]string, unpriced map[string]struct{}) {

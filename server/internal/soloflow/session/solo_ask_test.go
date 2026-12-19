@@ -13,13 +13,13 @@ import (
 // askChat raises a question and a form the way the ask_question / ask_form
 // tools do while the turn runs.
 type askChat struct {
-	host  *mcp.Host
-	runID string
+	host      *mcp.Host
+	sessionID string
 }
 
 func (c *askChat) ChatWithTimeout(_ context.Context, _ uint, _ string, _ []models.PromptImage, _ time.Duration, _ *models.ChatExecution, onEvent func(json.RawMessage)) (*models.TokenUsage, models.TokenUsageByModel, error) {
-	c.host.SetPendingQuestions(c.runID, "solo", []models.ReactQuestion{{ID: "q1", Prompt: "Which database?", Options: []models.ReactOption{{ID: "pg", Label: "Postgres", Recommended: true}, {ID: "my", Label: "MySQL"}}}})
-	c.host.SetPendingForms(c.runID, "solo", []models.ReactForm{{Fields: []models.ReactFormField{{Name: "url", Label: "URL"}}}})
+	c.host.SetPendingQuestions(c.sessionID, []models.ReactQuestion{{ID: "q1", Prompt: "Which database?", Options: []models.ReactOption{{ID: "pg", Label: "Postgres", Recommended: true}, {ID: "my", Label: "MySQL"}}}})
+	c.host.SetPendingForms(c.sessionID, []models.ReactForm{{Fields: []models.ReactFormField{{Name: "url", Label: "URL"}}}})
 	onEvent(json.RawMessage(`{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"Pick one"}}`))
 	return nil, nil, nil
 }
@@ -30,25 +30,24 @@ func TestSoloReplyKeepsQuestionsRaisedThisTurn(t *testing.T) {
 	acp, port := fakeACPServer(t)
 	defer acp.Close()
 	solo, _, _, _, host := newSoloFixtureWithHost(t, port, 3)
-	view, err := solo.Create(context.Background(), "alice", SoloCreateInput{AgentName: "agentA"})
+	view, err := solo.Create(context.Background(), "alice", SoloCreateInput{ProjectID: testProject(t, solo, nil), AgentName: "agentA"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer func() { _, _ = solo.Close(context.Background(), view.ID, "alice") }()
-	var runID string
+	var sessionID string
 	waitFor(t, "running Solo sandbox", func() bool {
 		v, err := solo.Get(context.Background(), view.ID, "alice")
 		if err != nil {
 			return false
 		}
-		runID = v.ArtifactRunID
-		return v.Status == models.SoloStatusRunning && runID != ""
+		sessionID = v.ID
+		return v.Status == models.SoloStatusRunning && sessionID != ""
 	})
 	// Left over from an earlier turn that never finished; must not resurface.
-	host.SetPendingQuestions(runID, "solo", []models.ReactQuestion{{ID: "stale", Prompt: "Stale?"}})
-	host.SetPendingForms("other-run", "solo", []models.ReactForm{{Fields: []models.ReactFormField{{Name: "unrelated"}}}})
-	solo.SetChatterForTest(&askChat{host: host, runID: runID})
-	solo.SetModelAlignerForTest(&recordAligner{})
+	host.SetPendingQuestions(sessionID, []models.ReactQuestion{{ID: "stale", Prompt: "Stale?"}})
+	host.SetPendingForms("other-run", []models.ReactForm{{Fields: []models.ReactFormField{{Name: "unrelated"}}}})
+	solo.SetChatterForTest(&askChat{host: host, sessionID: sessionID})
 	if _, err := solo.SendWithReferences(view.ID, "alice", "set up storage", nil, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -69,13 +68,13 @@ func TestSoloReplyKeepsQuestionsRaisedThisTurn(t *testing.T) {
 	if len(reply.Forms) != 1 || reply.Forms[0].Fields[0].Name != "url" {
 		t.Fatalf("forms = %+v", reply.Forms)
 	}
-	if left := host.TakePendingQuestions(runID, "solo"); len(left) != 0 {
+	if left := host.TakePendingQuestions(sessionID); len(left) != 0 {
 		t.Fatalf("pending questions left after the turn: %+v", left)
 	}
-	if left := host.TakePendingForms(runID, "solo"); len(left) != 0 {
+	if left := host.TakePendingForms(sessionID); len(left) != 0 {
 		t.Fatalf("pending forms left after the turn: %+v", left)
 	}
-	if other := host.TakePendingForms("other-run", "solo"); len(other) != 1 || other[0].Fields[0].Name != "unrelated" {
-		t.Fatalf("another run's pending forms changed: %+v", other)
+	if other := host.TakePendingForms("other-run"); len(other) != 1 || other[0].Fields[0].Name != "unrelated" {
+		t.Fatalf("another session's pending forms changed: %+v", other)
 	}
 }

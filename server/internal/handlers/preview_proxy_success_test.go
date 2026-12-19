@@ -10,6 +10,7 @@ import (
 
 	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
 	"github.com/cocofhu/grasp/internal/mcp"
+	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
 )
 
 // closeNotifyRecorder wraps httptest.ResponseRecorder so httputil.ReverseProxy
@@ -45,12 +46,12 @@ func TestPreviewProxySuccess(t *testing.T) {
 	hn.h.Preview = preview
 	hn.host.SetPreviewStore(preview)
 	_ = preview.ReplacePreview(mcp.PreviewPort{
-		RunID: "run-px", NodeID: "n1", Port: 9090, Label: "web",
+		SessionID: "chat-px", Port: 9090, Label: "web",
 		Host: up.URL, Healthy: true, RegisteredAt: time.Now(),
 	})
 
 	w := &closeNotifyRecorder{ResponseRecorder: httptest.NewRecorder(), notify: make(chan bool)}
-	req := httptest.NewRequest(http.MethodGet, "/preview/run-px/n1/9090/", nil)
+	req := httptest.NewRequest(http.MethodGet, "/preview/chat-px/9090/", nil)
 	req.AddCookie(&http.Cookie{Name: auth.CookieName, Value: hn.cookie})
 	req.AddCookie(&http.Cookie{Name: "app_session", Value: "app-fixture"})
 	req.Header.Set("Authorization", "Bearer app-token")
@@ -60,7 +61,7 @@ func TestPreviewProxySuccess(t *testing.T) {
 		t.Fatalf("proxy: %d %s", w.Code, w.Body.String())
 	}
 	body := w.Body.String()
-	if !strings.Contains(body, `/preview/run-px/n1/9090/`) {
+	if !strings.Contains(body, `/preview/chat-px/9090/`) {
 		t.Fatalf("expected rewritten html: %s", body)
 	}
 	if !strings.Contains(body, `"localStorage","sessionStorage"`) {
@@ -84,7 +85,7 @@ func TestPreviewProxySuccess(t *testing.T) {
 func TestPreviewProxyAnswersOpaqueOriginPreflight(t *testing.T) {
 	hn := newHarness(t)
 	w := httptest.NewRecorder()
-	req := httptest.NewRequest(http.MethodOptions, "/preview/run-px/n1/9090/api/items", nil)
+	req := httptest.NewRequest(http.MethodOptions, "/preview/chat-px/9090/api/items", nil)
 	req.Header.Set("Origin", "null")
 	req.Header.Set("Access-Control-Request-Method", "PATCH")
 	req.Header.Set("Access-Control-Request-Headers", "x-csrf-token, content-type")
@@ -112,18 +113,18 @@ func TestPreviewProxyUsesRegisteredInjectorPort(t *testing.T) {
 	hn.h.Preview = preview
 	hn.host.SetPreviewStore(preview)
 	hn.fg.RequirePublishedPort = true
-	hn.fg.Seed("sb-solo")
-	hn.fg.SetEndpoints("sb-solo", map[string]string{"18081": up.Listener.Addr().String()})
+	hn.fg.Seed(sandboxtest.LocalID("sb-solo"))
+	hn.fg.SetEndpoints(sandboxtest.LocalID("sb-solo"), map[string]string{"18081": up.Listener.Addr().String()})
 	for injectorPort, host := range map[int]string{0: up.URL, 18081: "http://127.0.0.1:1"} {
-		runID := "solo-session-" + strconv.Itoa(injectorPort)
+		sessionID := "solo-session-" + strconv.Itoa(injectorPort)
 		if err := preview.ReplacePreview(mcp.PreviewPort{
-			RunID: runID, NodeID: "solo", Port: 8899, InjectorPort: injectorPort,
-			Host: host, SandboxName: "sb-solo", Healthy: true,
+			SessionID: sessionID, Port: 8899, InjectorPort: injectorPort,
+			Host: host, SandboxName: sandboxtest.LocalID("sb-solo"), Healthy: true,
 		}); err != nil {
 			t.Fatal(err)
 		}
 		w := &closeNotifyRecorder{ResponseRecorder: httptest.NewRecorder(), notify: make(chan bool)}
-		req := httptest.NewRequest(http.MethodGet, "/preview/"+runID+"/solo/8899/", nil)
+		req := httptest.NewRequest(http.MethodGet, "/preview/"+sessionID+"/8899/", nil)
 		req.AddCookie(&http.Cookie{Name: auth.CookieName, Value: hn.cookie})
 		hn.r.ServeHTTP(w, req)
 		if w.Code != http.StatusOK || w.Body.String() != "demo" {
@@ -139,7 +140,7 @@ func TestPreviewProxyNotRegistered(t *testing.T) {
 	hn.host.SetPreviewStore(preview)
 
 	w := httptest.NewRecorder()
-	req := httptest.NewRequest(http.MethodGet, "/preview/run-x/n/9090/", nil)
+	req := httptest.NewRequest(http.MethodGet, "/preview/run-x/9090/", nil)
 	req.AddCookie(&http.Cookie{Name: auth.CookieName, Value: hn.cookie})
 	hn.r.ServeHTTP(w, req)
 	if w.Code != http.StatusNotFound {

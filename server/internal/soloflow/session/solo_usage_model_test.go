@@ -27,14 +27,14 @@ func TestSoloLedgersUsageUnderTheTurnModel(t *testing.T) {
 			defer acp.Close()
 			solo, _, _, db := newSoloFixture(t, port, 3)
 			ctx := context.Background()
-			v, err := solo.Create(ctx, "alice", SoloCreateInput{AgentName: "agentA", Text: "hello"})
+			v, err := startWithMessage(t, solo, "hello")
 			if err != nil {
 				t.Fatal(err)
 			}
 			t.Cleanup(func() { _, _ = solo.Close(ctx, v.ID, "alice") })
 			var entry ledgertest.Event
 			waitFor(t, "solo usage ledger", func() bool {
-				return ledgertest.FirstEvent(db.Where("thread_id = ?", v.ID), &entry) == nil
+				return ledgertest.FirstEvent(db.Where("session_id = ?", v.ID), &entry) == nil
 			})
 			if entry.Source != models.TokenLedgerSourceSolo || entry.ModelKey != tc.want || entry.ModelSource != tc.source || entry.InputTokens != 7 || entry.OutputTokens != 3 {
 				t.Fatalf("ledger = %+v, want model %q", entry, tc.want)
@@ -48,7 +48,7 @@ func TestSoloLedgersUsageUnderTheTurnModel(t *testing.T) {
 				t.Fatalf("reply usage = %+v, want model %q", byModel, tc.want)
 			}
 			var n int64
-			_ = ledgertest.CountEvents(db.Where("thread_id = ?", v.ID), &n)
+			_ = ledgertest.CountEvents(db.Where("session_id = ?", v.ID), &n)
 			if n != 1 {
 				t.Fatalf("turn ledgered %d times", n)
 			}

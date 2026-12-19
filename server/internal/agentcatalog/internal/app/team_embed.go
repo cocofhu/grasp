@@ -7,8 +7,11 @@ import (
 	"fmt"
 	"io/fs"
 	"path"
+	"slices"
 	"strings"
 
+	"github.com/cocofhu/grasp/internal/agentcatalog/api"
+	"github.com/cocofhu/grasp/internal/agentcatalog/api/profile"
 	"github.com/cocofhu/grasp/internal/codehosting"
 	hostingapi "github.com/cocofhu/grasp/internal/codehosting/api"
 	"github.com/cocofhu/grasp/internal/lang"
@@ -19,7 +22,12 @@ var teamEmbedFS embed.FS
 
 const teamEmbedRoot = "team_embed"
 
-// TeamEngineerTemplates are the built-in workflow Agents, in workflow order.
+type builtins struct{}
+
+// Builtins returns the same embedded role packs for every workspace.
+func (*AgentService) Builtins() api.Builtins { return builtins{} }
+
+// TeamEngineerTemplates are the built-in Agents in their display order.
 var TeamEngineerTemplates = []TeamRoleTemplate{
 	{ID: "clarify", EmbedName: "ClarifyAgent", RoleLabelZH: "需求澄清"},
 	{ID: "implement", EmbedName: "ImplementAgent", RoleLabelZH: "实现"},
@@ -28,10 +36,10 @@ var TeamEngineerTemplates = []TeamRoleTemplate{
 }
 
 // AllCreateTemplates returns the built-in templates with their capabilities.
-func AllCreateTemplates() []TeamRoleTemplate {
+func (s builtins) AllCreateTemplates() []TeamRoleTemplate {
 	out := make([]TeamRoleTemplate, 0, len(TeamEngineerTemplates))
 	for _, t := range TeamEngineerTemplates {
-		if tmpl, err := LoadTeamAgentTemplate(t.EmbedName, lang.ZH); err == nil {
+		if tmpl, err := s.LoadTeamAgentTemplate(t.EmbedName, lang.ZH); err == nil {
 			t.Capabilities = tmpl.Capabilities
 		}
 		out = append(out, t)
@@ -40,7 +48,7 @@ func AllCreateTemplates() []TeamRoleTemplate {
 }
 
 // TeamRoleByID returns a built-in template by id.
-func TeamRoleByID(id string) (TeamRoleTemplate, bool) {
+func (s builtins) TeamRoleByID(id string) (TeamRoleTemplate, bool) {
 	id = strings.TrimSpace(id)
 	for _, t := range TeamEngineerTemplates {
 		if t.ID == id {
@@ -54,13 +62,13 @@ func TeamRoleByID(id string) (TeamRoleTemplate, bool) {
 // originals keep the Agent workspace name; translations sit beside them.
 func templateWorkDir(l lang.Tag) string {
 	if l = lang.OrDefault(l); l != lang.ZH {
-		return WorkDirName + "." + string(l)
+		return profile.WorkDirName + "." + string(l)
 	}
-	return WorkDirName
+	return profile.WorkDirName
 }
 
 // LoadTeamAgentTemplate loads a role pack with its workspace in language l.
-func LoadTeamAgentTemplate(embedName string, l lang.Tag) (Agent, error) {
+func (s builtins) LoadTeamAgentTemplate(embedName string, l lang.Tag) (Agent, error) {
 	embedName = strings.TrimSpace(embedName)
 	if embedName == "" {
 		return Agent{}, fmt.Errorf("empty team template name")
@@ -89,10 +97,6 @@ func LoadTeamAgentTemplate(embedName string, l lang.Tag) (Agent, error) {
 	for k, v := range cfg.Env {
 		env[k] = v
 	}
-	mcp := cfg.MCP
-	if len(mcp) == 0 {
-		mcp = DefaultPlatformMCP()
-	}
 	layout := AgentLayout{}
 	if cfg.Layout != nil {
 		layout = *cfg.Layout
@@ -100,9 +104,9 @@ func LoadTeamAgentTemplate(embedName string, l lang.Tag) (Agent, error) {
 	return Agent{
 		InheritModel: cfg.InheritModel,
 		Name:         embedName,
-		AcpBackend:   NormalizeAcpBackend(string(cfg.AcpBackend)),
+		AcpBackend:   profile.NormalizeAcpBackend(string(cfg.AcpBackend)),
 		Files:        files,
-		MCP:          mcp,
+		MCP:          cfg.MCP,
 		Env:          env,
 		Layout:       layout,
 		Capabilities: cfg.Capabilities,
@@ -124,15 +128,15 @@ func deliverySkill(template string, l lang.Tag) string {
 // Workspace files come from the pack in the Agent's language; any
 // client-supplied files (e.g. auth config) are merged on top. Request
 // env/MCP/backend overlay pack defaults.
-func ApplyCreateTemplate(templateID string, agent *Agent) error {
-	role, ok := TeamRoleByID(templateID)
+func (s builtins) ApplyCreateTemplate(templateID string, agent *Agent) error {
+	role, ok := s.TeamRoleByID(templateID)
 	if !ok {
 		return fmt.Errorf("unknown templateId %s", templateID)
 	}
 	if err := validateAgentLanguage(agent.Language); err != nil {
 		return err
 	}
-	tmpl, err := LoadTeamAgentTemplate(role.EmbedName, lang.Tag(agent.Language))
+	tmpl, err := s.LoadTeamAgentTemplate(role.EmbedName, lang.Tag(agent.Language))
 	if err != nil {
 		return err
 	}
@@ -144,7 +148,7 @@ func ApplyCreateTemplate(templateID string, agent *Agent) error {
 		}
 		agent.Files = upsertAgentFile(agent.Files, f.Path, f.Content)
 	}
-	if len(agent.MCP) == 0 {
+	if agent.MCP == nil {
 		agent.MCP = tmpl.MCP
 	}
 	mergedEnv := map[string]string{}
@@ -168,7 +172,7 @@ func ApplyCreateTemplate(templateID string, agent *Agent) error {
 		if strings.TrimSpace(tmpl.Layout.WorkspaceDir) != "" {
 			agent.Layout.WorkspaceDir = tmpl.Layout.WorkspaceDir
 		} else {
-			agent.Layout.WorkspaceDir = DefaultWorkspaceDir
+			agent.Layout.WorkspaceDir = profile.DefaultWorkspaceDir
 		}
 	}
 	if agent.Capabilities == nil {
@@ -211,11 +215,6 @@ func readTeamEmbedWorkspaceFiles(root string) ([]AgentFile, error) {
 	return out, nil
 }
 
-// DefaultWorkflowSource returns the embedded starter workflow for onboarding.
-func DefaultWorkflowSource() ([]byte, error) {
-	return teamEmbedFS.ReadFile(path.Join(teamEmbedRoot, "default-workflow.json"))
-}
-
 func upsertAgentFile(files []AgentFile, path, content string) []AgentFile {
 	path = strings.TrimSpace(path)
 	for i := range files {
@@ -227,7 +226,7 @@ func upsertAgentFile(files []AgentFile, path, content string) []AgentFile {
 	return append(files, AgentFile{Path: path, Content: content})
 }
 
-// TeamTemplates returns the built-in workflow roles in stable workflow order.
-func TeamTemplates() []TeamRoleTemplate {
-	return TeamEngineerTemplates
+// TeamTemplates returns the built-in roles in stable display order.
+func (s builtins) TeamTemplates() []TeamRoleTemplate {
+	return slices.Clone(TeamEngineerTemplates)
 }

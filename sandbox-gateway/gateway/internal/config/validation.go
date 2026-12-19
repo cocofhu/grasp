@@ -10,6 +10,38 @@ import (
 	"time"
 )
 
+func (db DBConfig) validate() error {
+	if db.Port < 0 || db.Port > 65535 {
+		return fmt.Errorf("database.port must be between 0 and 65535")
+	}
+	hasMySQLFields := db.Host != "" || db.Port != 0 || db.User != "" ||
+		db.Password != "" || db.Name != "" || db.Params != ""
+	if hasMySQLFields {
+		switch {
+		case db.Driver != "mysql":
+			return fmt.Errorf("separate MySQL connection fields require database.driver mysql")
+		case db.DSN != "":
+			return fmt.Errorf("database.dsn cannot be combined with separate MySQL connection fields")
+		case strings.TrimSpace(db.Host) == "" || strings.TrimSpace(db.User) == "" || strings.TrimSpace(db.Name) == "":
+			return fmt.Errorf("MySQL connection fields require database.host, database.user and database.name")
+		}
+		return nil
+	}
+	switch db.Driver {
+	case "sqlite":
+		if db.DSN != "" {
+			return fmt.Errorf("database.dsn requires database.driver mysql or postgres")
+		}
+	case "mysql", "postgres":
+		if strings.TrimSpace(db.DSN) == "" {
+			return fmt.Errorf("database.driver %s requires database.dsn", db.Driver)
+		}
+	default:
+		return fmt.Errorf("database.driver must be sqlite, mysql, or postgres")
+	}
+	return nil
+}
+
 func (c *Config) validate() error {
 	if err := c.validateBackend(); err != nil {
 		return err
@@ -24,13 +56,8 @@ func (c *Config) validate() error {
 		!validSeconds(c.OrphanGC.IntervalSeconds) || !validSeconds(c.OrphanGC.MinAgeSeconds) {
 		return fmt.Errorf("orphanGC requires a positive intervalSeconds and non-negative minAgeSeconds")
 	}
-	switch c.Database.Driver {
-	case "sqlite", "mysql", "postgres":
-	default:
-		return fmt.Errorf("database.driver must be sqlite, mysql, or postgres")
-	}
-	if c.Database.Port < 0 || c.Database.Port > 65535 {
-		return fmt.Errorf("database.port must be between 0 and 65535")
+	if err := c.Database.validate(); err != nil {
+		return err
 	}
 	if c.E2B != nil {
 		return c.validateE2B()

@@ -8,11 +8,12 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/lifecycle/lifecycletest"
+	modelcatalog "github.com/cocofhu/grasp/internal/modelconfig/api/catalog"
 
 	credentialapi "github.com/cocofhu/grasp/internal/credential/api"
 	"github.com/cocofhu/grasp/internal/credential/credentialtest"
 	"github.com/cocofhu/grasp/internal/modelconfig"
-	"github.com/cocofhu/grasp/internal/modelrouting"
+	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
 	"github.com/cocofhu/grasp/internal/runtime"
 )
 
@@ -20,7 +21,7 @@ func TestRemoveModelAPIAccountHTTPKeepsClearAndDropsConnections(t *testing.T) {
 	setSecretsKey(t)
 	hn := newHarness(t)
 	hn.h.Credentials = lifecycletest.NewCredentialService(hn.db, modelconfig.DeleteConnectionsForCredential)
-	connections := modelconfig.NewConnections(hn.db)
+	connections := modelcatalog.NewConnections(hn.db)
 
 	created := postCredential(t, hn, map[string]any{"purpose": "model_api", "issuer": "deepseek", "name": "1", "value": "synthetic-model-key"})
 	connection, err := connections.Create(modelrouting.Connection{
@@ -31,7 +32,7 @@ func TestRemoveModelAPIAccountHTTPKeepsClearAndDropsConnections(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	configurations := modelconfig.NewConfigurations(hn.db)
+	configurations := modelcatalog.NewConfigurations(hn.db)
 	configuration, err := configurations.Create(modelrouting.Configuration{
 		Name: "Team model", Backend: "opencode",
 		Binding: modelrouting.Binding{Kind: "connection", ConnectionID: connection.ID, ModelID: "deepseek-chat"},
@@ -62,7 +63,7 @@ func TestRemoveModelAPIAccountHTTPKeepsClearAndDropsConnections(t *testing.T) {
 	if _, err := configurations.Get(configuration.ID); err != nil {
 		t.Fatal("model configuration was deleted", err)
 	}
-	resolved, err := connections.Resolve("opencode", modelrouting.Binding{Kind: "configuration", ConfigurationID: configuration.ID})
+	resolved, err := connections.ResolveConfiguration("opencode", modelrouting.AgentBinding{Kind: "configuration", ConfigurationID: configuration.ID})
 	if err == nil || resolved.Secret != "" {
 		t.Fatalf("configuration did not fail closed: %+v %v", resolved, err)
 	}
@@ -76,8 +77,8 @@ func TestRemoveCredentialHTTPDeletesToolAuthAndKeepsPlatformConfigurationClosed(
 	setSecretsKey(t)
 	hn := newHarness(t)
 	hn.h.Credentials = lifecycletest.NewCredentialService(hn.db, modelconfig.DeleteConnectionsForCredential)
-	connections := modelconfig.NewConnections(hn.db)
-	configurations := modelconfig.NewConfigurations(hn.db)
+	connections := modelcatalog.NewConnections(hn.db)
+	configurations := modelcatalog.NewConfigurations(hn.db)
 
 	empty := postCredential(t, hn, map[string]any{"purpose": "tool_auth", "toolId": "opencode", "name": "123123", "value": "temporary-test-key"})
 	if cleared := hn.do(http.MethodDelete, "/api/workspace/credentials/"+empty.ID, nil); cleared.Code != http.StatusOK {
@@ -100,8 +101,8 @@ func TestRemoveCredentialHTTPDeletesToolAuthAndKeepsPlatformConfigurationClosed(
 	if err != nil {
 		t.Fatal(err)
 	}
-	ref := modelrouting.Binding{Kind: "configuration", ConfigurationID: configuration.ID}
-	if resolved, err := connections.Resolve("opencode", ref); err != nil || resolved.Secret != "official-test-key" {
+	ref := modelrouting.AgentBinding{Kind: "configuration", ConfigurationID: configuration.ID}
+	if resolved, err := connections.ResolveConfiguration("opencode", ref); err != nil || resolved.Secret != "official-test-key" {
 		t.Fatalf("platform configuration did not resolve before removal: %+v %v", resolved, err)
 	}
 	removed := hn.do(http.MethodDelete, "/api/workspace/credentials/"+key.ID+"/account", nil)
@@ -112,7 +113,7 @@ func TestRemoveCredentialHTTPDeletesToolAuthAndKeepsPlatformConfigurationClosed(
 	if _, err := configurations.Get(configuration.ID); err != nil {
 		t.Fatal("platform configuration was deleted", err)
 	}
-	resolved, err := connections.Resolve("opencode", ref)
+	resolved, err := connections.ResolveConfiguration("opencode", ref)
 	if err == nil || resolved.Secret != "" {
 		t.Fatalf("platform configuration did not fail closed: %+v %v", resolved, err)
 	}

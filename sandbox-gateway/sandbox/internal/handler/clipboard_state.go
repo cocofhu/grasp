@@ -101,6 +101,9 @@ func (m *ClipboardMonitor) snapshot(ctx context.Context, after string) (clipboar
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if m.conn == nil {
+		return clipboardState{}, errors.New("X11 clipboard monitor disconnected")
+	}
 	return m.state, nil
 }
 

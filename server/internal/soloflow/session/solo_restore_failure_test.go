@@ -37,7 +37,7 @@ func checkSoloRestoreFailure(t *testing.T, failure string) {
 		t.Fatal(err)
 	}
 	recoverStorage := injectSoloRestoreFailure(t, db, failure)
-	svc := NewSoloService(db, old.sbx, old.agents, old.projects)
+	svc := NewSoloService(db, old.sbx, old.agents, old.repositories)
 	svc.SetChatterForTest(newRestoreChat(false))
 	if failure == "clear" {
 		if err := svc.Cancel(row.ID, row.UserID); err == nil {
@@ -108,6 +108,13 @@ func injectSoloRestoreFailure(t *testing.T, db *gorm.DB, failure string) func() 
 	}
 	if err := db.Callback().Create().Before("gorm:create").Register("test:settle-queue", func(tx *gorm.DB) {
 		if _, ok := tx.Statement.Dest.(*models.SoloMessage); ok && broken.Load() && failure == "settlement" {
+			_ = tx.AddError(fault)
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Callback().Update().Before("gorm:update").Register("test:stop-input", func(tx *gorm.DB) {
+		if tx.Statement.Schema != nil && tx.Statement.Schema.Name == "SoloMessage" && broken.Load() && failure == "stop" {
 			_ = tx.AddError(fault)
 		}
 	}); err != nil {

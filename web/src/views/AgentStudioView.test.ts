@@ -9,6 +9,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import common from '@/locales/zh-CN/common.json'
 import pages from '@/locales/zh-CN/pages.json'
+import capabilities from '@/locales/zh-CN/agentCapabilities.json'
 import nav from '@/locales/zh-CN/nav.json'
 import enCommon from '@/locales/en/common.json'
 import enPages from '@/locales/en/pages.json'
@@ -19,7 +20,6 @@ const mocks = vi.hoisted(() => ({
   saveAgent: vi.fn(),
   renameAgent: vi.fn(),
   deleteAgent: vi.fn(),
-  listRunTags: vi.fn(),
   exportWorkspaceAgents: vi.fn(),
 }))
 
@@ -50,7 +50,6 @@ vi.mock('@/lib/api/api', async () => {
       saveAgent: mocks.saveAgent,
       renameAgent: mocks.renameAgent,
       deleteAgent: mocks.deleteAgent,
-      listRunTags: mocks.listRunTags,
       exportWorkspaceAgents: mocks.exportWorkspaceAgents,
     },
   }
@@ -152,7 +151,6 @@ beforeEach(() => {
   removeStudioToasts()
   vi.clearAllMocks()
   breakpointMocks.isMobile.value = false
-  mocks.listRunTags.mockResolvedValue({ tags: [] })
   mocks.saveAgent.mockImplementation(async (payload: Agent) => payload)
   mocks.deleteAgent.mockResolvedValue({ status: 'ok' })
 })
@@ -280,12 +278,12 @@ describe('AgentStudio MCP tab', () => {
     expect(wrapper.text()).not.toContain('Agent 通用平台 MCP')
     expect(wrapper.text()).not.toContain('GRASP_MEMORY_URL')
     expect(wrapper.text()).not.toContain('整份 mcp.json 由你配置')
-    expect(wrapper.text()).not.toContain('运行级变量(运行时替换')
+    expect(wrapper.text()).not.toContain('会话级变量(运行时替换')
     expect(wrapper.get('[data-test="mcp-help-link"]').text()).toBe('帮助')
     expect(wrapper.find('[data-test="mcp-add-grasp-tool"]').exists()).toBe(false)
     expect(wrapper.get('[data-mcp-name="grasp-tool"] [data-test="mcp-display-name"]').text()).toBe('Grasp Tool')
     expect(wrapper.get('[data-mcp-name="grasp-tool"] [data-test="mcp-preset-key"]').text()).toBe('grasp-tool')
-    expect(wrapper.get('[data-mcp-name="grasp-tool"] [data-test="mcp-scope-note"]').text()).toContain('本次运行隔离的产物服务')
+    expect(wrapper.get('[data-mcp-name="grasp-tool"] [data-test="mcp-scope-note"]').text()).toContain('当前会话的产物服务')
     expect(wrapper.findAll('input').filter((el) => (el.element as HTMLInputElement).value === 'grasp-tool')).toHaveLength(0)
   })
 
@@ -429,7 +427,7 @@ describe('AgentStudio MCP config help', () => {
     expect(modal.text()).toContain('整份 mcp.json 由你配置')
     expect(modal.text()).toContain('/root/.codebuddy/mcp.json')
     expect(modal.text()).toContain('GRASP_ARTIFACT_URL')
-    expect(wrapper.find('[data-test="mcp-help-run"]').exists()).toBe(true)
+    expect(wrapper.find('[data-test="mcp-help-session"]').exists()).toBe(true)
     expect(modal.text()).not.toContain('GRASP_MEMORY_URL')
     expect(wrapper.find('[data-help-chip]').exists()).toBe(false)
   })
@@ -561,8 +559,7 @@ describe('AgentStudio list context actions', () => {
 
     await openRowAction(wrapper, 'legacy', 'rename')
     expect(wrapper.get('[data-resource-key="legacy"]').attributes('aria-current')).toBe('true')
-    expect(wrapper.text()).not.toContain('工作流引用不会自动更新')
-    expect(wrapper.text()).toContain('将同步更新目录，以及工作流中的 Agent 配置引用')
+    expect(wrapper.text()).toContain('同时更新助手目录')
     await wrapper.findAll('button').find((b) => b.text() === '取消')!.trigger('click')
     await flushPromises()
     expect(mocks.renameAgent).not.toHaveBeenCalled()
@@ -573,7 +570,7 @@ describe('AgentStudio list context actions', () => {
       { ...agent('public'), name: 'legacy' },
       { ...agent('public'), name: 'other' },
     ])
-    mocks.renameAgent.mockResolvedValueOnce({ ...agent('public'), name: 'other2', updatedWorkflowCount: 0 })
+    mocks.renameAgent.mockResolvedValueOnce({ ...agent('public'), name: 'other2' })
     const wrapper = await mountRenameStudio()
     await flushPromises()
     expect(wrapper.get('[data-resource-key="legacy"]').attributes('aria-current')).toBe('true')
@@ -590,11 +587,11 @@ describe('AgentStudio list context actions', () => {
     expect(wrapper.get('[data-testid="agent-switcher-trigger"]').text()).toBe('legacy')
   })
 
-  it('rename success toast shows workflow count when N>0 and omits count when N=0', async () => {
+  it('shows a confirmation after each successful rename', async () => {
     mocks.listAgents.mockResolvedValue([agent('public')])
     mocks.renameAgent
-      .mockResolvedValueOnce({ ...agent('public'), name: 'legacy2', updatedWorkflowCount: 3 })
-      .mockResolvedValueOnce({ ...agent('public'), name: 'legacy3', updatedWorkflowCount: 0 })
+      .mockResolvedValueOnce({ ...agent('public'), name: 'legacy2' })
+      .mockResolvedValueOnce({ ...agent('public'), name: 'legacy3' })
 
     const wrapper = await mountRenameStudio()
     await flushPromises()
@@ -610,8 +607,7 @@ describe('AgentStudio list context actions', () => {
     await wrapper.findAll('button').find((b) => b.text() === '确定')!.trigger('click')
     await flushPromises()
     expect(mocks.renameAgent).toHaveBeenCalledWith('legacy', 'legacy2')
-    expect(document.body.textContent || '').toContain('改名成功，已更新 3 个工作流')
-    expect(document.body.textContent || '').not.toContain('已更新 0 个工作流')
+    expect(document.body.textContent || '').toContain('改名成功')
 
     await openRowAction(wrapper, 'legacy2', 'rename')
     await renameInput().setValue('legacy3')
@@ -620,8 +616,6 @@ describe('AgentStudio list context actions', () => {
     expect(mocks.renameAgent).toHaveBeenCalledWith('legacy2', 'legacy3')
     const body = document.body.textContent || ''
     expect(body).toContain('改名成功')
-    expect(body).not.toContain('已更新 0 个工作流')
-    expect(body).not.toContain('已更新 3 个工作流')
   })
 
   it('delete confirm names the agent, and deleting the open agent clears selection', async () => {
@@ -841,12 +835,12 @@ describe('AgentStudio mobile core path', () => {
     expect(wrapper.text()).not.toContain('建议在桌面使用')
   })
 
-  it('keeps mcp/env/capabilities desktop-only', async () => {
+  it('keeps multi-pane mcp/env editors desktop-only', async () => {
     mocks.listAgents.mockResolvedValue([agentWithFiles()])
     const wrapper = await mountMobileStudio()
     await flushPromises()
 
-    for (const label of ['MCP', '环境变量', '能力']) {
+    for (const label of ['MCP', '环境变量']) {
       const btn = wrapper.findAll('button').find((b) => b.text().startsWith(label))
       expect(btn).toBeTruthy()
       await btn!.trigger('click')
@@ -855,12 +849,12 @@ describe('AgentStudio mobile core path', () => {
     }
   })
 
-  it('deep-links to capabilities on mobile with desktop-only empty state and back to Files', async () => {
-    mocks.listAgents.mockResolvedValue([{ ...agentWithFiles(), name: 'alpha' }])
+  it('deep-links to editable tool permissions on mobile and retains changes across tabs', async () => {
+    mocks.listAgents.mockResolvedValue([{ ...agentWithFiles(), name: 'alpha', capabilities: { tools: ['agent_handoff'] } }])
     const i18n = createI18n({
       legacy: false,
       locale: 'zh-CN',
-      messages: { 'zh-CN': { ...common, ...pages } },
+      messages: { 'zh-CN': { ...common, ...pages, ...capabilities } },
     })
     const router = await createStudioRouter({ agent: 'alpha', studioTab: 'capabilities' })
     const wrapper = trackMount(
@@ -882,8 +876,21 @@ describe('AgentStudio mobile core path', () => {
       }),
     )
     await flushPromises()
-    expect(wrapper.text()).toContain('建议在桌面使用')
-    expect(wrapper.find('[data-testid="studio-mobile-back-files"]').exists()).toBe(true)
+    expect(wrapper.text()).not.toContain('建议在桌面使用')
+    const handoff = '[data-testid="caps-tool-agent_handoff"]'
+    expect(wrapper.get(handoff).attributes('aria-checked')).toBe('true')
+    await wrapper.get(handoff).trigger('click')
+    expect(wrapper.find('[data-test="studio-save"]').exists()).toBe(true)
+    await wrapper.get('[data-studio-tab="files"]').trigger('click')
+    await flushPromises()
+    await wrapper.get('[data-studio-tab="capabilities"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get(handoff).attributes('aria-checked')).toBe('false')
+    mocks.saveAgent.mockResolvedValueOnce({ ...agentWithFiles(), name: 'alpha', capabilities: {} })
+    await wrapper.get('[data-test="studio-save"]').trigger('click')
+    await flushPromises()
+    expect(mocks.saveAgent.mock.calls.at(-1)?.[0]).toMatchObject({ name: 'alpha', capabilities: {} })
+    expect(wrapper.find('[data-test="studio-save"]').exists()).toBe(false)
     wrapper.unmount()
   })
 
@@ -1592,14 +1599,12 @@ describe('AgentStudio env credential help', () => {
     wrapper.unmount()
   })
 
-  it('opens generic env help when run-tags rejects (404 noise)', async () => {
+  it('opens generic environment help in the injection tab', async () => {
     mocks.listAgents.mockResolvedValue([agent('public')])
-    mocks.listRunTags.mockRejectedValue(new Error('not found'))
     const wrapper = await mountStudioWithHelp()
     await flushPromises()
     await openEnvTab(wrapper)
 
-    void mocks.listRunTags().catch(() => {})
     await wrapper.get('[data-test="env-help-inject"]').trigger('click')
     await flushPromises()
 
@@ -1809,7 +1814,7 @@ describe('AgentStudioView entry assembly (g3 / Demo main path)', () => {
     expect(src).toMatch(/v-else-if="tab === 'capabilities'/)
     expect(src).toMatch(/tab === 'meta'/)
     expect(src).toMatch(/const STUDIO_TABS[\s\S]*?=\s*\[[^\]]*\]/)
-    expect(viewSrc).toMatch(/v-if="tab !== 'files' && isMobile"/)
+    expect(viewSrc).toMatch(/v-if="tab !== 'files' && tab !== 'capabilities' && isMobile"/)
     expect(viewSrc).not.toContain('AgentDataPanel')
   })
 

@@ -21,7 +21,7 @@ keywords: [账号, 登录, 安装码, setup-code, 管理员, trusted_proxies, �
 
 ## 登录账号 {#accounts}
 
-账号存储于 Grasp 数据库中，网页会话（`/api`）与 SSH 网关共用同一套账号体系；外部触发工作流的 `/v1` 接口则使用按工作流签发的独立 API Key。
+账号存储于 Grasp 数据库中，网页会话（`/api`）与 SSH 网关共用同一套账号体系。项目按账号管理。同一项目内的会话共用沙箱。若任务来自不同信任边界，请使用不同项目。
 
 1. 全新部署使用空数据库启动，随后在部署终端签发一次性安装码：
 
@@ -61,7 +61,7 @@ keywords: [账号, 登录, 安装码, setup-code, 管理员, trusted_proxies, �
 | `server.public_advertise` / `GRASP_PUBLIC_ADVERTISE` | `http://localhost:<port>` | 浏览器访问 Grasp 的对外地址，用于生成预览代理链接 |
 | `server.mcp_advertise` / `GRASP_MCP_ADVERTISE` | `http://host.docker.internal:<port>` | 沙箱回连 Grasp 的地址，用于拉取运行时包与配置包及调用 MCP |
 
-`mcp_advertise` 必须能从**沙箱内部**直达，且指向实际提供 `/mcp/runs/:runId` 的 API 入口，不能填写仅托管静态前端的域名；网关数据通道不会替代该路径。若沙箱启动后长时间不就绪或 Agent 无法调用 grasp-tool，请优先排查该项。完整通信方向见[系统架构](/guide/architecture/#network)。
+`mcp_advertise` 必须能从**沙箱内部**直达，且指向实际提供 `/mcp/sessions/:sessionId` 的 API 入口，不能填写仅托管静态前端的域名；网关数据通道不会替代该路径。若沙箱启动后长时间不就绪或 Agent 无法调用 grasp-tool，请优先排查该项。完整通信方向见[系统架构](/guide/architecture/#network)。
 
 ## 嵌入到其他门户 {#embedding}
 
@@ -71,7 +71,7 @@ keywords: [账号, 登录, 安装码, setup-code, 管理员, trusted_proxies, �
 
 - 应用预览通过 Grasp 路径代理对外访问，链接本身即具备访问凭证效力，分享前请确认受众范围。
 - 启用通配子域名预览时，`preview.expose.subdomain.base_url` 仅接受域名（不接受 IP）；`production` 模式要求使用 HTTPS 且与平台分属不同根域，防止预览页面读取平台 Cookie。配置方法见[网关与预览](/help/gateway/#preview)。
-- 门禁临时审批链接按创建时选定的权限开放回复、取消、审批决定或实时预览，随时可重新生成或吊销；其创建、访问与吊销均记入审计日志，见[追踪与审计](/help/tracking/#audit)。
+- 在打开预览前核对会话与地址。共用沙箱的应用可能使用不同端口，每个会话单独记录预览选择。
 - 沙箱的 CDP 与 noVNC 端口不含应用层鉴权，仅在容器网络或集群内网可达，用户始终通过 Grasp 代理访问远程桌面。
 
 ## 上线前检查 {#checklist}

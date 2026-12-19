@@ -350,29 +350,6 @@
       }
     },
     {
-      "id": "356",
-      "zh-CN": {
-        "title": "隔夜审批续跑",
-        "summary": "审批过夜自动冻眠零费，次日批准秒醒无缝续跑！",
-        "dialogue": [
-          [["DeepSeek娘", "审批过夜沙箱冻住了，明早一点批准会崩吧？"]],
-          [["豆包娘", "安心睡大觉！批准一点，Grasp自动把冻结微虚机热唤醒啦！"]],
-          [["DeepSeek娘", "整晚零算力费，醒来代码和状态居然一毫米都没差？！"]],
-          [["GPT娘", "等人自动冻眠省钱，批准秒醒续跑，E2B配工作流降维打击～"]]
-        ]
-      },
-      "en": {
-        "title": "Overnight Approval Resume",
-        "summary": "Overnight approval gates freeze free and hot-wake seamlessly the second you approve!",
-        "dialogue": [
-          [["DeepSeek-chan", "Our sandbox froze overnight waiting for approval—will clicking Approve crash it?!"]],
-          [["Doubao-chan", "Sleep easy! Clicking Approve automatically hot-wakes the frozen microVM right up!"]],
-          [["DeepSeek-chan", "Zero compute cost all night, yet code and workflow state didn't budge a millimeter?!"]],
-          [["GPT-chan", "Freezes free while waiting on humans, wakes in seconds on Approve—unbeatable combo."]]
-        ]
-      }
-    },
-    {
       "id": "357",
       "zh-CN": {
         "title": "恢复重连网络",

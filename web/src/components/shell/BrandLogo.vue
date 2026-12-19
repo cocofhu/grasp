@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { detectLocale } from '@/lib/shared/locale'
 import { useBrandSettings } from '@/lib/composables/useBrandSettings'
 
 const props = withDefaults(
@@ -35,13 +34,7 @@ const appName = computed(() => {
   if (props.useCustomBrand) return productName.value
   return te('shell.appName') ? String(t('shell.appName')) : 'Grasp'
 })
-const TAGLINE_FALLBACK = {
-  'zh-CN': '开发工作流编排',
-  en: 'Dev workflow orchestration',
-} as const
-const tagline = computed(() =>
-  te('shell.tagline') ? String(t('shell.tagline')) : TAGLINE_FALLBACK[detectLocale()],
-)
+const tagline = computed(() => te('shell.tagline') ? String(t('shell.tagline')) : '')
 </script>
 
 <template>

@@ -21,9 +21,9 @@ for (const theme of ['dark', 'light']) {
   })
 }
 
-test('Solo and workflow use the same timestamp and reply information controls', async ({ page }) => {
+test('Solo and handoff use the same timestamp and reply information controls', async ({ page }) => {
   await page.goto('/chat-message-info.html')
-  for (const kind of ['solo', 'workflow']) {
+  for (const kind of ['solo', 'handoff']) {
     const chat = page.getByTestId('chat-'+kind)
     await expect(chat.locator('[data-testid="agent-timeline-message"]')).toHaveAttribute('title', '2026-10-28 16:00')
     await chat.getByTestId('chat-message-info').scrollIntoViewIfNeeded()
@@ -50,7 +50,7 @@ test('Solo and workflow use the same timestamp and reply information controls', 
 test('reply information supports touch and stays within a narrow viewport', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/chat-message-info.html?theme=light')
-  const button = page.getByTestId('chat-workflow').getByTestId('chat-message-info')
+  const button = page.getByTestId('chat-handoff').getByTestId('chat-message-info')
   await button.scrollIntoViewIfNeeded()
   await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
   await button.click()
@@ -64,9 +64,9 @@ test('reply information supports touch and stays within a narrow viewport', asyn
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
 })
 
-test('completed Solo and workflow process collapses on load and after streaming, with click to expand', async ({ page }) => {
+test('completed Solo and handoff process collapses on load and after streaming, with click to expand', async ({ page }) => {
   await page.goto('/chat-message-info.html')
-  for (const kind of ['solo', 'workflow']) {
+  for (const kind of ['solo', 'handoff']) {
     const row = page.getByTestId('fold-'+kind)
     const fold = row.getByTestId('agent-timeline-elapsed')
     await expect(fold).toHaveAttribute('aria-expanded', 'false')
@@ -95,5 +95,5 @@ test('completed Solo and workflow process collapses on load and after streaming,
   }
   await page.reload()
   await expect(page.getByTestId('fold-solo').getByTestId('agent-timeline-elapsed')).toHaveAttribute('aria-expanded', 'false')
-  await expect(page.getByTestId('fold-workflow').getByTestId('agent-timeline-elapsed')).toHaveAttribute('aria-expanded', 'false')
+  await expect(page.getByTestId('fold-handoff').getByTestId('agent-timeline-elapsed')).toHaveAttribute('aria-expanded', 'false')
 })

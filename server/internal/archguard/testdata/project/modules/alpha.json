@@ -1,0 +1,8 @@
+{
+  "layer": "domain",
+  "context": "Fixture",
+  "summary": "Domain caller",
+  "paths": [
+    "internal/services"
+  ]
+}

@@ -9,7 +9,7 @@ const T = {
     steps: [
       ["保存账号", "在凭据里保存工具平台授权或兼容的 API 账号，密钥只放在这里。", "账号"],
       ["组成模型组", "模型组把编码工具、账号、主模型、辅助模型和推理参数存成一条配置。", "模型组"],
-      ["绑定到 Agent", "Agent 继承默认配置，或选一个或多个组并指定默认组；自动运行用默认组的主模型。", "绑定"],
+      ["绑定到 Agent", "Agent 继承默认配置，或选一个或多个组并指定默认组。", "绑定"],
       ["每轮按选择执行", "会话里切换模型组从下一轮生效，回复旁的运行信息记录实际的工具、模型和用量。", "执行"],
     ],
   },
@@ -19,7 +19,7 @@ const T = {
     steps: [
       ["Save accounts", "Save tool platform logins or compatible API accounts under Credentials; secrets live only there.", "Accounts"],
       ["Build a model group", "A group stores the coding tool, account, main and auxiliary models, and reasoning settings.", "Group"],
-      ["Bind it to an agent", "Agents inherit defaults or pick groups with a default; automatic runs use the default group's main model.", "Bind"],
+      ["Bind it to an agent", "Agents inherit defaults or pick groups with a default.", "Bind"],
       ["Each turn follows the choice", "Switching groups takes effect next turn; run info records the actual tool, model and usage.", "Run"],
     ],
   },

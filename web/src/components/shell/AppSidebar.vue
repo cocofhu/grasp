@@ -11,7 +11,7 @@ import SidebarAccountMenu from './SidebarAccountMenu.vue'
 import { authApi } from '@/lib/api/api'
 import { useAuth } from '@/lib/composables/useAuth'
 import { clearAllEmbedSessions } from '@/lib/inbox/embedChat'
-import { isRunSectionPath, isHomeSectionPath, sidebarNavGroups } from '@/data/sidebarNav'
+import { isHomeSectionPath, sidebarNavGroups } from '@/data/sidebarNav'
 import { useSidebarNavigation } from '@/lib/composables/useSidebarNavigation'
 import { useBreakpoint } from '@/lib/composables/useBreakpoint'
 import {
@@ -31,7 +31,6 @@ const railItems = sidebarNavGroups[0]?.items.filter((item) => item.to !== '/sett
 function isRailActive(to: string) {
   if (settingsChrome.value) return false
   if (to === '/dashboard' && isHomeSectionPath(route.path)) return true
-  if (to === '/runs') return isRunSectionPath(route.path)
   return route.path === to || route.path.startsWith(to + '/')
 }
 
@@ -83,7 +82,7 @@ async function onHideNav() {
         :title="t(item.labelKey)"
         :aria-current="isRailActive(item.to) ? 'page' : undefined"
       >
-        <Icon :name="item.to === '/dashboard' ? 'home-start' : item.icon" :size="20" />
+        <Icon :name="item.icon" :size="20" />
       </RouterLink>
       <div class="sidebar-app-rail__bottom">
         <RouterLink
@@ -229,7 +228,7 @@ async function onHideNav() {
 }
 .sidebar-footer :deep([data-testid="lang-select-trigger"]),
 .sidebar-footer :deep([data-testid="shell-theme-toggle"]),
-.sidebar-footer :deep([data-testid="run-notifications-bell"]) {
+.sidebar-footer :deep([data-testid="session-notifications-bell"]) {
   border-radius: 8px;
   color: rgb(var(--c-txt2));
 }

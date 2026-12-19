@@ -2,13 +2,12 @@ import type { ClarifyImage, ReactAnnotation } from '../../shared/types'
 import { req, wsUrl } from '../httpCore'
 import type { components, operations } from '../generated/openapi'
 import type {
-  Project,
-  ProjectInput,
+  Repository,
+  RepositoryInput,
   ReferenceInput,
   ReferenceSearchLane,
   ReferenceSearchResult,
   SoloCreateBody,
-  SoloMessage,
   SoloMessagePage,
   SoloResources,
   SoloSession,
@@ -57,20 +56,15 @@ export function createSoloChatClient(req: <T>(path: string, init?: RequestInit) 
     /** Fast mode changes preserve both the selected model and reasoning effort. */
     setSoloSessionServiceTier: (id: string, serviceTier: string) =>
       req<SoloSession>(`${path(id)}/model`, { method: 'POST', body: JSON.stringify({ serviceTier } satisfies SoloModelInput) }),
-    listSoloMessages: (id: string) => req<SoloMessage[]>(`${path(id)}/messages`),
-    /** The latest limit messages, or those before the message cursor. A server without paging answers the whole history. */
-    listSoloMessagePage: async (id: string, limit: number, cursor?: string, signal?: AbortSignal): Promise<SoloMessagePage> => {
-      const page = await req<SoloMessagePage | SoloMessage[]>(`${path(id)}/messages?limit=${limit}${cursor ? `&cursor=${enc(cursor)}` : ''}`, { signal })
-      return Array.isArray(page) ? { messages: cursor ? [] : page, hasMore: false } : page
-    },
-    sendSoloTurn: (id: string, body: { clientMessageId?: string; text: string; images?: ClarifyImage[]; annotations?: ReactAnnotation[]; references?: ReferenceInput[] }, visit?: string) =>
-      req<SoloSubmitWaiting>(`${path(id)}/turns`, { method: 'POST', ...(visit && { headers: { 'X-Workflow-Visit': visit } }), body: JSON.stringify(body satisfies SoloSubmitInput) }),
+    listSoloMessagePage: (id: string, limit: number, cursor?: string, signal?: AbortSignal) =>
+      req<SoloMessagePage>(`${path(id)}/messages?limit=${limit}${cursor ? `&cursor=${enc(cursor)}` : ''}`, { signal }),
+    sendSoloTurn: (id: string, body: { clientMessageId?: string; text: string; images?: ClarifyImage[]; annotations?: ReactAnnotation[]; references?: ReferenceInput[] }) =>
+      req<SoloSubmitWaiting>(`${path(id)}/turns`, { method: 'POST', body: JSON.stringify(body satisfies SoloSubmitInput) }),
     searchSoloReferences: <T>(id: string, params: ReferenceSearchParams, signal?: AbortSignal) =>
       req<ReferenceSearchResult<T>>(`${path(id)}/references/search?${referenceQuery(params)}`, { signal }),
-    cancelSoloTurn: (id: string, turnId?: string, visit?: string) =>
+    cancelSoloTurn: (id: string) =>
       req<SoloQueueAcknowledged>(`${path(id)}/turns/cancel`, {
         method: 'POST',
-        ...(turnId && { headers: { 'X-Workflow-Turn': turnId, ...(visit && { 'X-Workflow-Visit': visit }) } }),
       }),
     removeSoloQueued: (id: string, turnId: string) =>
       req<SoloQueueAcknowledged>(`${path(id)}/queue/${enc(turnId)}`, { method: 'DELETE' }),
@@ -81,23 +75,23 @@ export function createSoloChatClient(req: <T>(path: string, init?: RequestInit) 
       req<SoloQueueAcknowledged>(`${path(id)}/queue`, { method: 'PUT', body: JSON.stringify({ ids } satisfies SoloQueueOrder) }),
     soloChatWsUrl: (id: string, afterSeq?: number, streamId?: string) => {
       const url = `${path(id)}/chat`
-      if (afterSeq == null || afterSeq < 0) return wsUrl(url)
-      return wsUrl(`${url}?after=${afterSeq}${streamId ? `&streamId=${enc(streamId)}` : ''}`)
+      if (!streamId || afterSeq == null || afterSeq < 0) return wsUrl(url)
+      return wsUrl(`${url}?after=${afterSeq}&streamId=${enc(streamId)}`)
     },
   }
 }
 
 export const soloClient = {
   ...createSoloChatClient(req, wsUrl, id => `/solo/sessions/${enc(id)}`),
-  listProjects: () => req<Project[]>('/projects'),
-  getProject: (id: string) =>
-    req<{ project: Project; activeSessions: number }>(`/projects/${enc(id)}`),
-  createProject: (body: ProjectInput) =>
-    req<Project>('/projects', { method: 'POST', body: JSON.stringify(body) }),
-  updateProject: (id: string, body: ProjectInput) =>
-    req<Project>(`/projects/${enc(id)}`, { method: 'PUT', body: JSON.stringify(body) }),
-  deleteProject: (id: string) =>
-    req<{ ok: boolean }>(`/projects/${enc(id)}`, { method: 'DELETE' }),
+  listRepositories: () => req<Repository[]>('/repositories'),
+  getRepository: (id: string) =>
+    req<components['schemas']['RepositoryDetail']>(`/repositories/${enc(id)}`),
+  createRepository: (body: RepositoryInput) =>
+    req<Repository>('/repositories', { method: 'POST', body: JSON.stringify(body) }),
+  updateRepository: (id: string, body: RepositoryInput) =>
+    req<Repository>(`/repositories/${enc(id)}`, { method: 'PUT', body: JSON.stringify(body) }),
+  deleteRepository: (id: string) =>
+    req<{ ok: boolean }>(`/repositories/${enc(id)}`, { method: 'DELETE' }),
 
   listSoloSessions: (params?: { status?: 'active' }) =>
     req<SoloSessionList>(`/solo/sessions${params?.status ? `?status=${params.status}` : ''}`),
@@ -129,16 +123,10 @@ export const soloClient = {
   /** Resumes the same sandbox of a running session after the platform paused it. */
   wakeSoloSession: (id: string) =>
     req<SoloSession>(`/solo/sessions/${enc(id)}/wake`, { method: 'POST' }),
-  /** Home workflow composer: the workflow's default repos and first clarify Agent. */
-  searchWorkflowReferences: <T>(workflowId: string, params: ReferenceSearchParams, signal?: AbortSignal) =>
-    req<ReferenceSearchResult<T>>(`/workflows/${enc(workflowId)}/references/search?${referenceQuery(params)}`, { signal }),
-  /** Run-node chats: the run's repos and the node's Agent. */
-  searchRunNodeReferences: <T>(runId: string, nodeId: string, params: ReferenceSearchParams, signal?: AbortSignal) =>
-    req<ReferenceSearchResult<T>>(`/runs/${enc(runId)}/nodes/${enc(nodeId)}/references/search?${referenceQuery(params)}`, { signal }),
-  /** Before a session exists: agent and picked projects stand in for it. */
-  searchLaunchReferences: <T>(params: ReferenceSearchParams & { agent: string; projects: string[] }, signal?: AbortSignal) => {
+  /** Before a session exists: agent and picked repositories stand in for it. */
+  searchLaunchReferences: <T>(params: ReferenceSearchParams & { agent: string; repositories: string[] }, signal?: AbortSignal) => {
     const qs = new URLSearchParams({ lane: params.lane, q: params.q, agent: params.agent })
-    if (params.projects.length) qs.set('projects', params.projects.join(','))
+    if (params.repositories.length) qs.set('repositories', params.repositories.join(','))
     if (params.kind) qs.set('kind', params.kind)
     if (params.state) qs.set('state', params.state)
     if (params.page && params.page > 1) qs.set('page', String(params.page))

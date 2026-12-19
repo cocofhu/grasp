@@ -14,7 +14,7 @@ type callContextKey struct{}
 func Action(t *testing.T, name string) api.Handler {
 	return func(ctx context.Context, call api.Invocation) (string, bool) {
 		t.Helper()
-		if ctx.Value(callContextKey{}) != name || call.RunID != "fixture-run" || call.Token != "fixture-scope" || call.Arguments["item"] != "sample" {
+		if ctx.Value(callContextKey{}) != name || call.SessionID != "fixture-session" || call.Token != "fixture-scope" || call.Arguments["item"] != "sample" {
 			t.Errorf("wrong invocation for %s", name)
 		}
 		return name, true
@@ -27,7 +27,7 @@ func RunContractTests(t *testing.T, newProvider func() []api.Tool) {
 	CheckDeclarations(t, entries)
 	for _, tool := range entries {
 		ctx := context.WithValue(t.Context(), callContextKey{}, string(tool.Name))
-		call := api.Invocation{RunID: "fixture-run", Token: "fixture-scope", Arguments: map[string]any{"item": "sample"}}
+		call := api.Invocation{SessionID: "fixture-session", Token: "fixture-scope", Arguments: map[string]any{"item": "sample"}}
 		text, isError := tool.Call(ctx, call)
 		if text != string(tool.Name) || !isError {
 			t.Fatalf("%q action returned %q, %v", tool.Name, text, isError)

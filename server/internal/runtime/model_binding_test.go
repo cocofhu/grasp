@@ -6,8 +6,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/envauth"
-	"github.com/cocofhu/grasp/internal/modelrouting"
+	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
 )
 
 func TestConfiguredModelsCarryExactEffortsWithoutExpandingModels(t *testing.T) {
@@ -33,8 +34,8 @@ func TestConfiguredModelsCarryExactEffortsWithoutExpandingModels(t *testing.T) {
 
 func TestApplyModelBindingKeepsSecretSeparateAndClearsPreviousSource(t *testing.T) {
 	env := map[string]string{"ANTHROPIC_API_KEY": "old", "OPENAI_BASE_URL": "old", "GITHUB_TOKEN": "git", "MCP_URL": "mcp", "CODEBUDDY_BIG_SLOW_MODEL": "old-model", "CLAUDE_CODE_USE_VERTEX": "1", EnvACPBridgeServiceTier: "true"}
-	binding := &modelrouting.Binding{Kind: "configuration", ConfigurationID: "daily"}
-	resolve := func(backend string, got *modelrouting.Binding) (modelrouting.Resolved, error) {
+	binding := &modelrouting.AgentBinding{Kind: "configuration", ConfigurationID: "daily"}
+	resolve := func(backend string, got *modelrouting.AgentBinding) (modelrouting.Resolved, error) {
 		if backend != "codex" || got != binding {
 			t.Fatal("incorrect binding resolution")
 		}
@@ -54,7 +55,7 @@ func TestApplyModelBindingKeepsSecretSeparateAndClearsPreviousSource(t *testing.
 	if env["ANTHROPIC_API_KEY"] != "" || env["OPENAI_BASE_URL"] != "" || env["CODEBUDDY_BIG_SLOW_MODEL"] != "" || env["CLAUDE_CODE_USE_VERTEX"] != "" || env[EnvACPBridgeServiceTier] != "" || env["GITHUB_TOKEN"] != "git" || env["MCP_URL"] != "mcp" {
 		t.Fatalf("incorrect environment isolation: %v", env)
 	}
-	if _, err := PrepareBoundAuth(modelrouting.BackendCodex, env, ""); err != nil {
+	if _, err := PrepareBoundAuth(clicatalog.BackendCodex, env, ""); err != nil {
 		t.Fatalf("connection mode required a platform login: %v", err)
 	}
 	if id := CodexLoginCredentialID(env); id != "key-a" {
@@ -63,17 +64,17 @@ func TestApplyModelBindingKeepsSecretSeparateAndClearsPreviousSource(t *testing.
 }
 
 func TestApplyModelBindingFailureDoesNotFallback(t *testing.T) {
-	binding := &modelrouting.Binding{Kind: "configuration", ConfigurationID: "revoked"}
+	binding := &modelrouting.AgentBinding{Kind: "configuration", ConfigurationID: "revoked"}
 	env := map[string]string{"OPENAI_API_KEY": "unrelated"}
 	if err := ApplyModelBinding(env, "codex", binding, nil); err == nil {
 		t.Fatal("missing resolver accepted")
 	}
-	if err := ApplyModelBinding(env, "codex", binding, func(string, *modelrouting.Binding) (modelrouting.Resolved, error) {
+	if err := ApplyModelBinding(env, "codex", binding, func(string, *modelrouting.AgentBinding) (modelrouting.Resolved, error) {
 		return modelrouting.Resolved{}, errors.New("credential revoked")
 	}); err == nil {
 		t.Fatal("revoked credential accepted")
 	}
-	if _, err := PrepareBoundAuth(modelrouting.BackendCodex, map[string]string{EnvModelConnection: "{}"}, ""); err == nil {
+	if _, err := PrepareBoundAuth(clicatalog.BackendCodex, map[string]string{EnvModelConnection: "{}"}, ""); err == nil {
 		t.Fatal("connection without a key accepted")
 	}
 }
@@ -87,9 +88,9 @@ func TestApplyOfficialToolBindingReplacesConnectionAndOtherToolCredentials(t *te
 				"OPENCODE_API_KEY": "old-zen-key", "DEEPSEEK_API_KEY": "old-deepseek-key",
 				"GRASP_OPENCODE_PROVIDER": "third-party", "GRASP_OPENCODE_BASE_URL": "https://example.test/v1", "GITHUB_TOKEN": "git-test-key",
 			}
-			ref := &modelrouting.Binding{Kind: "configuration", ConfigurationID: "official"}
-			if err := ApplyModelBinding(env, tool, ref, func(string, *modelrouting.Binding) (modelrouting.Resolved, error) {
-				return modelrouting.Resolved{Backend: modelrouting.Backend(tool), CredentialID: "selected", Secret: "selected-test-key", Binding: modelrouting.Binding{Kind: "platform", CredentialID: "selected"}}, nil
+			ref := &modelrouting.AgentBinding{Kind: "configuration", ConfigurationID: "official"}
+			if err := ApplyModelBinding(env, tool, ref, func(string, *modelrouting.AgentBinding) (modelrouting.Resolved, error) {
+				return modelrouting.Resolved{Backend: clicatalog.Backend(tool), CredentialID: "selected", Secret: "selected-test-key", Binding: modelrouting.Binding{Kind: "platform", CredentialID: "selected"}}, nil
 			}); err != nil {
 				t.Fatal(err)
 			}
@@ -97,7 +98,7 @@ func TestApplyOfficialToolBindingReplacesConnectionAndOtherToolCredentials(t *te
 			if key == "" || env[key] != "selected-test-key" || env[EnvModelCredentialID] != "selected" || env[EnvModelConnection] != "" || env[EnvModelAPIKey] != "" || env["GRASP_OPENCODE_BASE_URL"] != "" || env["GITHUB_TOKEN"] != "git-test-key" {
 				t.Fatal("official selection did not replace the previous model route")
 			}
-			prepared, err := PrepareBoundAuth(modelrouting.Backend(tool), env, "")
+			prepared, err := PrepareBoundAuth(clicatalog.Backend(tool), env, "")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -114,8 +115,8 @@ func TestApplyOfficialToolBindingReplacesConnectionAndOtherToolCredentials(t *te
 
 func TestApplyModelBindingUsesPrimaryAndListsAuxiliaryModels(t *testing.T) {
 	env := map[string]string{EnvInitialChatModel: "forged", EnvConfiguredModels: "forged"}
-	binding := &modelrouting.Binding{Kind: "configuration", ConfigurationID: "daily"}
-	resolve := func(string, *modelrouting.Binding) (modelrouting.Resolved, error) {
+	binding := &modelrouting.AgentBinding{Kind: "configuration", ConfigurationID: "daily"}
+	resolve := func(string, *modelrouting.AgentBinding) (modelrouting.Resolved, error) {
 		return modelrouting.Resolved{
 			Backend: "cursor", CredentialID: "cursor-key", Secret: "cursor-secret",
 			Binding: modelrouting.Binding{Kind: "platform", ModelID: "", AuxiliaryModelIDs: []string{"grok-4.7", "composer-2.5"}},
@@ -138,7 +139,7 @@ func TestApplyModelBindingUsesPrimaryAndListsAuxiliaryModels(t *testing.T) {
 	}
 
 	env = map[string]string{}
-	resolve = func(string, *modelrouting.Binding) (modelrouting.Resolved, error) {
+	resolve = func(string, *modelrouting.AgentBinding) (modelrouting.Resolved, error) {
 		return modelrouting.Resolved{
 			Backend: "opencode", CredentialID: "key", Secret: "secret",
 			Binding:    modelrouting.Binding{Kind: "connection", ConnectionID: "c", ModelID: "primary", AuxiliaryModelIDs: []string{"aux"}},
@@ -158,8 +159,8 @@ func TestApplyModelBindingUsesPrimaryAndListsAuxiliaryModels(t *testing.T) {
 
 func TestApplyModelBindingPlatformConfiguration(t *testing.T) {
 	env := map[string]string{EnvModelAPIKey: "old", EnvModelConnection: "old", "CURSOR_API_KEY": "other"}
-	binding := &modelrouting.Binding{Kind: "configuration", ConfigurationID: "cursor-daily"}
-	if err := ApplyModelBinding(env, "cursor", binding, func(string, *modelrouting.Binding) (modelrouting.Resolved, error) {
+	binding := &modelrouting.AgentBinding{Kind: "configuration", ConfigurationID: "cursor-daily"}
+	if err := ApplyModelBinding(env, "cursor", binding, func(string, *modelrouting.AgentBinding) (modelrouting.Resolved, error) {
 		return modelrouting.Resolved{Binding: modelrouting.Binding{Kind: "platform", CredentialID: "cursor-key", ModelID: "auto"}, CredentialID: "cursor-key", Secret: "cursor-secret"}, nil
 	}); err != nil {
 		t.Fatal(err)
@@ -170,7 +171,7 @@ func TestApplyModelBindingPlatformConfiguration(t *testing.T) {
 	if err := ApplyModelBinding(env, "cursor", nil, nil); err == nil {
 		t.Fatal("unconfigured Agent accepted")
 	}
-	if _, err := PrepareBoundAuth(modelrouting.BackendCodex, map[string]string{}, ""); !errors.Is(err, ErrCodexLoginFileMissing) {
+	if _, err := PrepareBoundAuth(clicatalog.BackendCodex, map[string]string{}, ""); !errors.Is(err, ErrCodexLoginFileMissing) {
 		t.Fatalf("platform login gate was lost: %v", err)
 	}
 }
@@ -208,14 +209,14 @@ func TestApplyModelBindingConfigurationSiteOverridesAgentSite(t *testing.T) {
 		}},
 	}
 	for _, tc := range cases {
-		ref := &modelrouting.Binding{Kind: "configuration", ConfigurationID: "group"}
-		err := ApplyModelBinding(tc.env, tc.backend, ref, func(string, *modelrouting.Binding) (modelrouting.Resolved, error) {
-			return modelrouting.Resolved{Backend: modelrouting.Backend(tc.backend), CredentialID: "key", Secret: "secret", Binding: modelrouting.Binding{Kind: "platform", CredentialID: "key", ToolSettings: modelrouting.ToolSettings{Site: tc.site}}}, nil
+		ref := &modelrouting.AgentBinding{Kind: "configuration", ConfigurationID: "group"}
+		err := ApplyModelBinding(tc.env, tc.backend, ref, func(string, *modelrouting.AgentBinding) (modelrouting.Resolved, error) {
+			return modelrouting.Resolved{Backend: clicatalog.Backend(tc.backend), CredentialID: "key", Secret: "secret", Binding: modelrouting.Binding{Kind: "platform", CredentialID: "key", ToolSettings: modelrouting.ToolSettings{Site: tc.site}}}, nil
 		})
 		if err != nil {
 			t.Fatal(err)
 		}
-		out, err := PrepareBoundAuth(modelrouting.Backend(tc.backend), tc.env, "")
+		out, err := PrepareBoundAuth(clicatalog.Backend(tc.backend), tc.env, "")
 		if err != nil || !tc.check(out) {
 			t.Fatalf("%s site %q: %v %v", tc.backend, tc.site, out, err)
 		}
@@ -224,8 +225,8 @@ func TestApplyModelBindingConfigurationSiteOverridesAgentSite(t *testing.T) {
 
 func TestOpenCodeSavedVariantIsTheRunDefault(t *testing.T) {
 	env := map[string]string{EnvACPBridgeReasoningEffort: "stale"}
-	binding := &modelrouting.Binding{Kind: "configuration", ConfigurationID: "official"}
-	resolve := func(string, *modelrouting.Binding) (modelrouting.Resolved, error) {
+	binding := &modelrouting.AgentBinding{Kind: "configuration", ConfigurationID: "official"}
+	resolve := func(string, *modelrouting.AgentBinding) (modelrouting.Resolved, error) {
 		return modelrouting.Resolved{
 			Backend: "opencode", CredentialID: "key", Secret: "secret",
 			Binding: modelrouting.Binding{Kind: "platform", CredentialID: "key", ModelID: "opencode/gpt-5.5", ToolSettings: modelrouting.ToolSettings{ModelEfforts: map[string]string{"opencode/gpt-5.5": "high"}}},
@@ -239,7 +240,7 @@ func TestOpenCodeSavedVariantIsTheRunDefault(t *testing.T) {
 	}
 
 	env = map[string]string{EnvACPBridgeReasoningEffort: "stale"}
-	resolve = func(string, *modelrouting.Binding) (modelrouting.Resolved, error) {
+	resolve = func(string, *modelrouting.AgentBinding) (modelrouting.Resolved, error) {
 		return modelrouting.Resolved{
 			Backend: "opencode", CredentialID: "key", Secret: "secret",
 			Binding: modelrouting.Binding{Kind: "platform", CredentialID: "key", ModelID: "opencode/minimax-m3", ToolSettings: modelrouting.ToolSettings{ModelEfforts: map[string]string{"opencode/minimax-m3": "turbo"}}},
@@ -253,7 +254,7 @@ func TestOpenCodeSavedVariantIsTheRunDefault(t *testing.T) {
 	}
 
 	env = map[string]string{EnvACPBridgeReasoningEffort: "stale"}
-	resolve = func(string, *modelrouting.Binding) (modelrouting.Resolved, error) {
+	resolve = func(string, *modelrouting.AgentBinding) (modelrouting.Resolved, error) {
 		return modelrouting.Resolved{
 			Backend: "opencode", CredentialID: "key", Secret: "secret",
 			Binding: modelrouting.Binding{Kind: "platform", CredentialID: "key", ModelID: "opencode/kimi-k2.7-code"},

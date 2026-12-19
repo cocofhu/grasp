@@ -24,14 +24,14 @@ type RuntimeBundles interface {
 
 // MCP authorizes scoped tool calls and resolves preview resources.
 type MCP interface {
-	ActivePreview(runID string, nodeID string) (mcp.PreviewPort, bool)
+	ActivePreview(sessionID string) (mcp.PreviewPort, bool)
 	AddScopeSource(src mcp.ScopeSource)
-	AuthorizeRun(runID string, token string) bool
+	AuthorizeSession(sessionID string, token string) bool
 	PreviewByExposeKey(key string) (mcp.PreviewPort, bool)
 	PreviewProxyHardening() bool
-	ReleaseRun(runID string, reason string)
-	ResolveArtifactReference(runID string, token string, refID string) (string, int, error)
-	ServeRunHTTP(w http.ResponseWriter, r *http.Request, runID string, token string)
+	ReleaseSession(sessionID string, reason string)
+	ResolveArtifactReference(sessionID string, token string, refID string) (string, int, error)
+	ServeSessionHTTP(w http.ResponseWriter, r *http.Request, sessionID string, token string)
 }
 
 // OpenCodeCatalog reads the model picker providers and their models.
@@ -50,6 +50,5 @@ type Shutdown interface {
 type Workspace interface {
 	TokenBreakdown() workspaceapi.TokenBreakdown
 	Update(workspaceapi.WorkspacePatch) (workspaceapi.Profile, error)
-	WorkflowCount() int64
 	Workspace() (workspaceapi.Profile, error)
 }

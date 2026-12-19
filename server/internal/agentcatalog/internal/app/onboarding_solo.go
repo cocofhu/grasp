@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/cocofhu/grasp/internal/agentcatalog/api/profile"
 	"github.com/cocofhu/grasp/internal/lang"
 )
 
@@ -26,9 +27,7 @@ func (s *AgentService) EnsureOnboardingSolo(loc SoloInstructions, templates []So
 	return false, s.saveUnlocked(seed())
 }
 
-// Only the language and the matching built-in instructions belong to onboarding.
-// Read the config as raw fields so changing language also works for old Agents
-// with retired model bindings or settings this server doesn't recognize.
+// Update the language and built-in instructions without rewriting user settings.
 func updateSoloLanguage(dir string, loc SoloInstructions, templates []SoloInstructions) (bool, error) {
 	configPath := filepath.Join(dir, "agent.json")
 	configData, err := readSoloFile(configPath)
@@ -40,12 +39,10 @@ func updateSoloLanguage(dir string, loc SoloInstructions, templates []SoloInstru
 		return true, nil
 	}
 	var savedLanguage lang.Tag
-	if field, ok := cfg["language"]; ok {
-		if err := json.Unmarshal(field, &savedLanguage); err != nil {
-			return true, nil
-		}
+	if json.Unmarshal(cfg["language"], &savedLanguage) != nil || savedLanguage == "" {
+		return true, nil
 	}
-	workspace := filepath.Join(dir, WorkDirName)
+	workspace := filepath.Join(dir, profile.WorkDirName)
 	info, err := os.Lstat(workspace)
 	if errors.Is(err, fs.ErrNotExist) || (err == nil && !info.IsDir()) {
 		return savedLanguage != loc.Language, nil
@@ -69,8 +66,7 @@ func updateSoloLanguage(dir string, loc SoloInstructions, templates []SoloInstru
 		// For custom or removed instructions, only the saved setting identifies the language.
 		return savedLanguage != loc.Language, nil
 	}
-	// Before the language field existed the wizard could write either template.
-	if savedLanguage != "" && savedLanguage != templateLanguage {
+	if savedLanguage != templateLanguage {
 		return true, nil
 	}
 	if savedLanguage == loc.Language {
@@ -83,9 +79,6 @@ func updateSoloLanguage(dir string, loc SoloInstructions, templates []SoloInstru
 	updated, err := json.MarshalIndent(cfg, "", "  ")
 	if err != nil {
 		return false, err
-	}
-	if templateLanguage == loc.Language {
-		return false, replaceSoloFile(configPath, updated)
 	}
 	if err := replaceSoloFile(path, []byte(loc.Content)); err != nil {
 		return false, err

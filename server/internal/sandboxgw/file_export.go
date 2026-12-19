@@ -16,7 +16,7 @@ func (s *Sandbox) OpenArtifactFile(ctx context.Context, name string) (io.ReadClo
 	if strings.TrimSpace(name) == "" || strings.ContainsAny(name, "\x00\r\n") {
 		return nil, errors.New("invalid export path")
 	}
-	workspace := s.workspaceDir()
+	workspace := s.WorkspaceDir
 	if workspace == "" {
 		return nil, errors.New("sandbox workspace is unavailable")
 	}

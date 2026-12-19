@@ -5,6 +5,9 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -240,5 +243,41 @@ func TestManagerCreateRuntimeErrors(t *testing.T) {
 	noStore := NewManager(gw, ManagerOptions{InstallationID: testInstallationID, Runtime: NewRuntimeBundle(path)})
 	if _, err := noStore.Create(context.Background(), Spec{Name: "b", Env: map[string]string{BridgePasswordEnv: testBridgePassword}}); err == nil || !strings.Contains(err.Error(), "inject store") {
 		t.Fatalf("no store err=%v", err)
+	}
+}
+
+func TestManagerCreateBootstrapSurvivesLostResponse(t *testing.T) {
+	accepted := make(chan GWCreateRequest, 1)
+	server := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		var req GWCreateRequest
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			t.Error(err)
+			return
+		}
+		accepted <- req
+		panic(http.ErrAbortHandler)
+	}))
+	defer server.Close()
+	path := filepath.Join(t.TempDir(), "runtime.tgz")
+	writeRuntime(t, path, testVersion('a'), 1)
+	store := NewBundleStore()
+	mgr := NewManager(NewGatewayClient(server.URL, ""), ManagerOptions{
+		InstallationID: testInstallationID,
+		InjectStore:    store, InjectAdvertise: "http://control", Runtime: NewRuntimeBundle(path),
+	})
+	if _, err := mgr.Create(t.Context(), Spec{Name: "pending", Env: map[string]string{BridgePasswordEnv: testBridgePassword}}); err == nil {
+		t.Fatal("missing create response was reported as success")
+	}
+	select {
+	case req := <-accepted:
+		token := strings.TrimPrefix(req.Env["SANDBOX_INJECT_HEADERS"], "Authorization: Bearer ")
+		git, _, _ := strings.Cut(req.Env["SANDBOX_INJECT"], "|")
+		for _, url := range []string{git, req.Env["GRASP_RUNTIME_URL"]} {
+			if _, ok := store.Get(bundleIDFromURL(url), token); !ok {
+				t.Fatal("accepted guest lost its bootstrap inputs")
+			}
+		}
+	default:
+		t.Fatal("gateway did not receive create")
 	}
 }

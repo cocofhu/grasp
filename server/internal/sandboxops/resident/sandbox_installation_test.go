@@ -8,7 +8,7 @@ import (
 	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
 )
 
-func TestStartupCleanupIsScopedToInstallation(t *testing.T) {
+func TestStartupPreservesUnownedGuests(t *testing.T) {
 	gateway := sandboxtest.New(t)
 	for id, owner := range map[string]string{
 		"own-orphan": "installation-a",
@@ -21,8 +21,8 @@ func TestStartupCleanupIsScopedToInstallation(t *testing.T) {
 	manager := sandbox.NewManager(gateway.Client(), sandbox.ManagerOptions{InstallationID: "installation-a"})
 	db := newTestDB(t)
 	service := NewSandboxService(db, manager, nil, nil, SandboxOptions{}, ledgertest.Writer(db))
-	service.ReconcileOnStartup(t.Context(), nil)
-	if gateway.Has("own-orphan") || !gateway.Has("peer") || !gateway.Has("previous") {
-		t.Fatal("startup cleanup did not respect installation ownership")
+	service.ReconcileOnStartup(t.Context())
+	if !gateway.Has("own-orphan") || !gateway.Has("peer") || !gateway.Has("previous") {
+		t.Fatal("startup discarded a guest without project ownership")
 	}
 }

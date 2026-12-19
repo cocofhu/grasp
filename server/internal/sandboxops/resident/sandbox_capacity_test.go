@@ -13,7 +13,7 @@ import (
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/models"
-	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/record"
+	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/api/record"
 	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
 	"gorm.io/gorm"
 )
@@ -56,7 +56,7 @@ func checkSharedCapacityAcrossIndependentServiceConnections(t *testing.T, open f
 	var wg sync.WaitGroup
 	for i := range 20 {
 		wg.Go(func() {
-			results <- services[i%2].createSandboxRow(&sandboxrecord.Resident{Name: fmt.Sprintf("multipool-%d", i), Status: "creating", Purpose: models.SandboxPurposeSolo})
+			results <- services[i%2].createSandboxRow(&sandboxrecord.Resident{Name: fmt.Sprintf("multipool-%d", i), Status: "creating"})
 		})
 	}
 	wg.Wait()
@@ -77,15 +77,15 @@ func checkSharedCapacityAcrossIndependentServiceConnections(t *testing.T, open f
 	}
 }
 
-func TestSharedCapacityConcurrentPurposes(t *testing.T) {
+func TestSharedCapacityConcurrentProjects(t *testing.T) {
 	db := newTestDB(t)
 	svc := NewSandboxService(db, nil, nil, nil, SandboxOptions{Max: 3}, ledgertest.Writer(db))
 	var wg sync.WaitGroup
 	results := make(chan error, 30)
 	for i := range 30 {
 		wg.Go(func() {
-			purpose := []models.SandboxPurpose{models.SandboxPurposeSolo, "run"}[i%2]
-			results <- svc.createSandboxRow(&sandboxrecord.Resident{Name: fmt.Sprintf("capacity-%d", i), Purpose: purpose, Status: "creating"})
+			projectID := fmt.Sprintf("project-%d", i)
+			results <- svc.createSandboxRow(&sandboxrecord.Resident{Name: fmt.Sprintf("capacity-%d", i), ProjectID: &projectID, ProjectOwner: "alice", Status: "creating"})
 		})
 	}
 	wg.Wait()
@@ -114,7 +114,7 @@ func TestSharedCapacityConcurrentPurposes(t *testing.T) {
 func TestSharedCapacityResumeAndUncertainRelease(t *testing.T) {
 	db := newTestDB(t)
 	svc := NewSandboxService(db, nil, nil, nil, SandboxOptions{Max: 1}, ledgertest.Writer(db))
-	row := models.Sandbox{Name: "restore", Status: "stopped", Purpose: models.SandboxPurposeSolo}
+	row := models.Sandbox{Name: "restore", Status: "stopped"}
 	if err := db.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -122,7 +122,7 @@ func TestSharedCapacityResumeAndUncertainRelease(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := svc.createSandboxRow(&sandboxrecord.Resident{Name: "new", Status: "creating", Purpose: "run"}); err == nil {
+	if err := svc.createSandboxRow(&sandboxrecord.Resident{Name: "new", Status: "creating"}); err == nil {
 		t.Fatal("creation raced past recovery reservation")
 	}
 	release(false)
@@ -162,7 +162,7 @@ func TestSharedCapacityDatabaseFailureIsNotZero(t *testing.T) {
 func TestSharedCapacityHandoffDoesNotPublishRunning(t *testing.T) {
 	db := newTestDB(t)
 	svc := NewSandboxService(db, nil, nil, nil, SandboxOptions{Max: 1}, ledgertest.Writer(db))
-	row := models.Sandbox{Name: "incomplete-restore", Status: "stopped", Purpose: models.SandboxPurposeSolo}
+	row := models.Sandbox{Name: "incomplete-restore", Status: "stopped"}
 	if err := db.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -186,7 +186,7 @@ func TestSharedCapacityHandoffDoesNotPublishRunning(t *testing.T) {
 		t.Fatalf("unfinished recovery returned capacity: %+v %v", c, err)
 	}
 	var limit ErrSandboxLimit
-	err = svc.createSandboxRow(&sandboxrecord.Resident{Name: "blocked", Status: "creating", Purpose: "run"})
+	err = svc.createSandboxRow(&sandboxrecord.Resident{Name: "blocked", Status: "creating"})
 	if !errors.As(err, &limit) {
 		t.Fatalf("admitted while recovery is unconfirmed: %v", err)
 	}

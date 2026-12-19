@@ -14,64 +14,88 @@ import (
 	"gorm.io/gorm"
 )
 
-type schemaBaseline struct {
+// The installation ID is allocated once, before any sandbox table is
+// created. Interrupted MySQL DDL can resume without changing ownership.
+type bootstrap struct {
 	ID             uint   `gorm:"primaryKey;autoIncrement:false"`
 	InstallationID string `gorm:"size:24;not null"`
+	Complete       bool   `gorm:"not null"`
 }
 
-func (schemaBaseline) TableName() string { return "gateway_schema_v1" }
+func (bootstrap) TableName() string { return "gateway_bootstrap" }
+
+func (b bootstrap) valid() bool {
+	raw, err := hex.DecodeString(b.InstallationID)
+	return b.ID == 1 && err == nil && len(raw) == 12 && b.InstallationID == strings.ToLower(b.InstallationID)
+}
 
 // InstallationID identifies the backend resources owned by this database.
 func InstallationID(db *gorm.DB) (string, error) {
-	var baseline schemaBaseline
-	if err := db.Take(&baseline, 1).Error; err != nil {
+	var state bootstrap
+	if err := db.Where("complete = ?", true).Take(&state, 1).Error; err != nil {
 		return "", err
 	}
-	if bytes, err := hex.DecodeString(baseline.InstallationID); err != nil || len(bytes) != 12 || baseline.InstallationID != strings.ToLower(baseline.InstallationID) {
+	if !state.valid() {
 		return "", errors.New("invalid Gateway installation identity")
 	}
-	return baseline.InstallationID, nil
+	return state.InstallationID, nil
 }
 
 func initializeSchema(db *gorm.DB, stateDirs []string) error {
-	baseline := &schemaBaseline{ID: 1}
-	var count int64
-	if db.Migrator().HasTable(baseline) {
-		if err := db.Model(baseline).Where("id = 1").Count(&count).Error; err != nil {
-			return err
-		}
-	} else {
-		tables, err := db.Migrator().GetTables()
-		if err != nil {
-			return err
-		}
-		for _, table := range tables {
-			if db.Name() == "sqlite" && strings.HasPrefix(table, "sqlite_") {
-				continue
-			}
-			return fmt.Errorf("an empty sandbox-gateway database is required, found table %q from another installation or version", table)
-		}
-		for _, dir := range stateDirs {
-			entries, err := os.ReadDir(dir)
-			if err != nil && !errors.Is(err, fs.ErrNotExist) {
-				return err
-			}
-			if len(entries) != 0 {
-				return fmt.Errorf("fresh installation requires an empty E2B state directory at %q", dir)
-			}
-		}
-		if err := db.Migrator().CreateTable(baseline); err != nil {
-			return err
-		}
-	}
-	if err := db.AutoMigrate(&models.Sandbox{}); err != nil {
+	tables, err := checkCatalog(db)
+	if err != nil {
 		return err
 	}
-	if count == 1 {
+	var state bootstrap
+	if len(tables) != 0 {
+		var rows []bootstrap
+		if err := db.Limit(2).Find(&rows).Error; err != nil {
+			return err
+		}
+		switch {
+		case len(rows) == 0 && len(tables) == 1:
+			// DDL completed, but the installation ID was never allocated.
+		case len(rows) == 1 && rows[0].valid():
+			state = rows[0]
+		default:
+			return errors.New("invalid Gateway installation metadata")
+		}
+	}
+	if state.Complete {
+		if tables["sandboxes"] == nil {
+			return errors.New("missing gateway sandbox table")
+		}
 		return nil
 	}
-	var identity [12]byte
-	rand.Read(identity[:])
-	baseline.InstallationID = hex.EncodeToString(identity[:])
-	return db.Create(baseline).Error
+	for _, dir := range stateDirs {
+		entries, err := os.ReadDir(dir)
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+		if len(entries) != 0 {
+			return fmt.Errorf("fresh installation requires an empty E2B state directory at %q", dir)
+		}
+	}
+	if len(tables) == 0 {
+		if err := db.Migrator().CreateTable(&state); err != nil {
+			return err
+		}
+	}
+	if state.ID == 0 {
+		var identity [12]byte
+		rand.Read(identity[:])
+		state.ID, state.InstallationID = 1, hex.EncodeToString(identity[:])
+		if err := db.Create(&state).Error; err != nil {
+			return err
+		}
+	}
+	if tables["sandboxes"] == nil {
+		if err := db.Migrator().CreateTable(&models.Sandbox{}); err != nil {
+			return err
+		}
+		if _, err := checkCatalog(db); err != nil {
+			return err
+		}
+	}
+	return db.Model(&state).UpdateColumn("complete", true).Error
 }

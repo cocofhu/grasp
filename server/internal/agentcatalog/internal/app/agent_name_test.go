@@ -7,18 +7,20 @@ import (
 	"unicode/utf8"
 
 	"golang.org/x/text/unicode/norm"
+
+	"github.com/cocofhu/grasp/internal/agentcatalog/api/profile"
 )
 
 func TestSuggestAgentRename_v2v3(t *testing.T) {
 	existing := map[string]struct{}{"agent": {}, "agent_v2": {}}
-	got := SuggestAgentRename("agent", existing)
+	got := profile.SuggestAgentRename("agent", existing)
 	if got != "agent_v3" {
 		t.Fatalf("got %q", got)
 	}
-	if _, err := NormalizeAndValidateAgentName(got); err != nil {
+	if _, err := profile.NormalizeAndValidateAgentName(got); err != nil {
 		t.Fatal(err)
 	}
-	zh := SuggestAgentRename("视觉研发", map[string]struct{}{"视觉研发": {}})
+	zh := profile.SuggestAgentRename("视觉研发", map[string]struct{}{"视觉研发": {}})
 	if zh != "视觉研发_v2" {
 		t.Fatalf("zh got %q", zh)
 	}
@@ -47,10 +49,10 @@ func TestNormalizeAndValidateAgentName_demoSamples(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got, err := NormalizeAndValidateAgentName(tc.input)
+			got, err := profile.NormalizeAndValidateAgentName(tc.input)
 			if tc.wantOK {
 				if err != nil {
-					t.Fatalf("NormalizeAndValidateAgentName(%q): %v", tc.input, err)
+					t.Fatalf("profile.NormalizeAndValidateAgentName(%q): %v", tc.input, err)
 				}
 				if got != tc.wantOut {
 					t.Fatalf("got %q want %q", got, tc.wantOut)
@@ -58,10 +60,10 @@ func TestNormalizeAndValidateAgentName_demoSamples(t *testing.T) {
 				return
 			}
 			if err == nil {
-				t.Fatalf("NormalizeAndValidateAgentName(%q) = %q, want error", tc.input, got)
+				t.Fatalf("profile.NormalizeAndValidateAgentName(%q) = %q, want error", tc.input, got)
 			}
-			if !errors.Is(err, ErrInvalidAgentName) {
-				t.Fatalf("error %v should wrap ErrInvalidAgentName", err)
+			if !errors.Is(err, profile.ErrInvalidAgentName) {
+				t.Fatalf("error %v should wrap profile.ErrInvalidAgentName", err)
 			}
 		})
 	}
@@ -71,7 +73,7 @@ func TestNormalizeAndValidateAgentName_NFCAndRuneLimit(t *testing.T) {
 	t.Parallel()
 	// U+0041 + combining acute → NFC Á
 	decomposed := "A\u0301gent"
-	got, err := NormalizeAndValidateAgentName(decomposed)
+	got, err := profile.NormalizeAndValidateAgentName(decomposed)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -79,7 +81,7 @@ func TestNormalizeAndValidateAgentName_NFCAndRuneLimit(t *testing.T) {
 	if got != want {
 		t.Fatalf("NFC got %q (%v) want %q", got, []rune(got), want)
 	}
-	precomposed, err := NormalizeAndValidateAgentName("Ágent")
+	precomposed, err := profile.NormalizeAndValidateAgentName("Ágent")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -87,34 +89,34 @@ func TestNormalizeAndValidateAgentName_NFCAndRuneLimit(t *testing.T) {
 		t.Fatalf("NFC forms diverge: %q vs %q", got, precomposed)
 	}
 
-	tooLong := strings.Repeat("中", MaxAgentNameRunes+1)
-	if _, err := NormalizeAndValidateAgentName(tooLong); err == nil {
+	tooLong := strings.Repeat("中", profile.MaxAgentNameRunes+1)
+	if _, err := profile.NormalizeAndValidateAgentName(tooLong); err == nil {
 		t.Fatal("expected too-long rejection")
 	}
-	exact := strings.Repeat("中", MaxAgentNameRunes)
-	if utf8.RuneCountInString(exact) != MaxAgentNameRunes {
+	exact := strings.Repeat("中", profile.MaxAgentNameRunes)
+	if utf8.RuneCountInString(exact) != profile.MaxAgentNameRunes {
 		t.Fatalf("fixture rune count = %d", utf8.RuneCountInString(exact))
 	}
-	if _, err := NormalizeAndValidateAgentName(exact); err != nil {
+	if _, err := profile.NormalizeAndValidateAgentName(exact); err != nil {
 		t.Fatalf("64-rune chinese should pass: %v", err)
 	}
 }
 
 func TestSanitizeAgentPath_dotRejectedAndUnicode(t *testing.T) {
 	t.Parallel()
-	if got := sanitizeAgentPath("clarify.v1"); got != "" {
+	if got := profile.SanitizeAgentPath("clarify.v1"); got != "" {
 		t.Fatalf("dotted name must be rejected: got %q", got)
 	}
-	if got := sanitizeAgentPath("Approve需求澄清视觉研发"); got != "Approve需求澄清视觉研发" {
+	if got := profile.SanitizeAgentPath("Approve需求澄清视觉研发"); got != "Approve需求澄清视觉研发" {
 		t.Fatalf("unicode path: got %q", got)
 	}
-	if sanitizeAgentPath("has space") != "" {
+	if profile.SanitizeAgentPath("has space") != "" {
 		t.Fatal("spaces must be rejected on path layer")
 	}
-	if sanitizeAgentPath("a/b") != "b" && sanitizeAgentPath("a/b") != "" {
-		t.Fatalf("unexpected path sanitize for a/b: %q", sanitizeAgentPath("a/b"))
+	if profile.SanitizeAgentPath("a/b") != "b" && profile.SanitizeAgentPath("a/b") != "" {
+		t.Fatalf("unexpected path sanitize for a/b: %q", profile.SanitizeAgentPath("a/b"))
 	}
-	if sanitizeAgentPath("..") != "" {
+	if profile.SanitizeAgentPath("..") != "" {
 		t.Fatal(".. must be rejected")
 	}
 }

@@ -103,9 +103,19 @@ def pin_tree(repo, pin, tree):
     git(repo, "update-ref", pin, tree)
 
 
-def capture(repo, pin, tree_only):
+def capture(repo, pin, tree_only, start):
     head = optional(repo, "rev-parse", "--verify", "HEAD")
     branch = optional(repo, "symbolic-ref", "--quiet", "--short", "HEAD")
+    if start == "HEAD":
+        start = head
+    if start:
+        if not OID.fullmatch(start) or not tree_only:
+            raise ValueError("invalid checkout receipt")
+        tree = optional(repo, "rev-parse", "--verify", start + "^{tree}")
+        if not tree:
+            raise ValueError("missing checkout commit")
+        pin_tree(repo, pin, tree)
+        return {"ref": tree, "head": start, "branch": branch}
     index = git(repo, "rev-parse", "--path-format=absolute", "--git-path", "index").rstrip(b"\n")
     with tempfile.TemporaryDirectory(prefix="grasp-review-") as scratch:
         copy = os.path.join(scratch, "index")
@@ -255,9 +265,9 @@ def main(request):
         try:
             repo = repository(root, query["directory"])
             if request["operation"] == "capture":
-                result = capture(repo, query.get("pin", ""), query.get("treeOnly", False))
+                result = capture(repo, query.get("pin", ""), query.get("treeOnly", False), query.get("from", ""))
             else:
-                result = compare(repo, query["from"], query["to"])
+                result = compare(repo, query.get("from", ""), query.get("to", ""))
         except (OSError, ValueError, StopIteration):
             result = {"unavailable": True}
         results.append(result)

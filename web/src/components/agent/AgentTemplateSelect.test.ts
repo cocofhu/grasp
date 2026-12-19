@@ -13,9 +13,9 @@ const here = dirname(fileURLToPath(import.meta.url))
 
 const OPTIONS = [
   { id: 'blank', name: '空白', subtitle: '通用身份 Rule' },
-  { id: 'test', name: '测试工程师', subtitle: 'TestAgent · set_test_result' },
-  { id: 'preflight', name: '环境确认工程师', subtitle: 'PreflightAgent · set_preflight' },
-  { id: 'implement', name: '实现工程师', subtitle: 'ImplementAgent · set_implementation_result' },
+  { id: 'test', name: '测试工程师', subtitle: 'TestAgent · write_artifact' },
+  { id: 'preflight', name: '环境确认工程师', subtitle: 'PreflightAgent · get_history' },
+  { id: 'implement', name: '实现工程师', subtitle: 'ImplementAgent · agent_handoff' },
 ]
 
 function mountSelect(props: { modelValue?: string; disabled?: boolean } = {}) {

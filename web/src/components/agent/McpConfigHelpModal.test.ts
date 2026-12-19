@@ -36,19 +36,19 @@ afterEach(() => {
 })
 
 describe('McpConfigHelpModal', () => {
-  it('opens as 640 AppModal on run, with hint, Got-it footer and Esc close', async () => {
+  it('opens as 640 AppModal for sessions, with hint, Got-it footer and Esc close', async () => {
     const wrapper = mountHelp()
     const dialog = document.body.querySelector('.fixed.inset-0 .relative.flex.max-h-\\[88vh\\]') as HTMLElement
     expect(dialog).toBeTruthy()
     expect(dialog.style.maxWidth).toBe('640px')
     expect(document.body.textContent).toContain('MCP 配置帮助')
-    expect(document.body.textContent).toContain('运行级变量')
+    expect(document.body.textContent).toContain('会话级变量')
     expect(document.body.textContent).toContain('知道了')
     expect(document.body.textContent).toContain('整份 mcp.json 由你配置')
     expect(document.body.textContent).toContain('/root/.codebuddy/mcp.json')
     expect(document.body.textContent).toContain('GRASP_ARTIFACT_URL')
     expect(document.body.textContent).not.toContain('GRASP_MEMORY_URL')
-    expect(document.body.querySelector('[data-test="mcp-help-run"]')).toBeTruthy()
+    expect(document.body.querySelector('[data-test="mcp-help-session"]')).toBeTruthy()
     expect(document.body.querySelector('[data-help-chip]')).toBeFalsy()
 
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
@@ -56,21 +56,21 @@ describe('McpConfigHelpModal', () => {
     wrapper.unmount()
   })
 
-  it('renders the run docs again each time it reopens', async () => {
+  it('renders the session docs again each time it reopens', async () => {
     const wrapper = mountHelp()
     await wrapper.setProps({ open: false })
     await nextTick()
     await wrapper.setProps({ open: true })
     await nextTick()
-    expect(document.body.querySelector('[data-test="mcp-help-run"]')).toBeTruthy()
+    expect(document.body.querySelector('[data-test="mcp-help-session"]')).toBeTruthy()
     wrapper.unmount()
   })
 
-  it('English copy uses Help title / Got it / run vars', async () => {
+  it('English copy uses Help title / Got it / session vars', async () => {
     const wrapper = mountHelp({}, 'en')
     expect(document.body.textContent).toContain('MCP config help')
     expect(document.body.textContent).toContain('Got it')
-    expect(document.body.textContent).toContain('Run-scoped variables')
+    expect(document.body.textContent).toContain('Session-scoped variables')
     wrapper.unmount()
   })
 })

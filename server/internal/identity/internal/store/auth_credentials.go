@@ -12,19 +12,3 @@ type Session struct {
 }
 
 func (Session) TableName() string { return "sessions" }
-
-// WorkflowAPIKey is a per-workflow external API credential. Plaintext is shown
-// only once at creation; only KeyHash is persisted (bcrypt). Revoked keys
-// (RevokedAt set) are rejected immediately.
-type WorkflowAPIKey struct {
-	ID         string     `gorm:"primaryKey" json:"id"`
-	WorkflowID string     `gorm:"index" json:"workflowId"`
-	Name       string     `json:"name"`
-	KeyPrefix  string     `json:"keyPrefix"` // masked display suffix (last 4 chars)
-	KeyHash    string     `json:"-"`
-	CreatedBy  string     `gorm:"size:32" json:"-"`
-	CreatedAt  time.Time  `json:"createdAt"`
-	RevokedAt  *time.Time `json:"revokedAt,omitempty"`
-}
-
-func (WorkflowAPIKey) TableName() string { return "workflow_api_keys" }

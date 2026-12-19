@@ -28,7 +28,7 @@ func (d *fakeResolverSandbox) EndpointAddr(_ context.Context, _, key string) (st
 func newResolverService(addrs map[string]string) (*Service, *fakeResolverSandbox) {
 	d := &fakeResolverSandbox{addrs: addrs}
 	s := New(d, Config{MaxTabs: 4, MaxTabsPerContainer: 1})
-	s.readyProbe = func(context.Context, string) bool { return true }
+	s.readyProbe = func(context.Context, string, string) bool { return true }
 	s.dial = func(context.Context, string) (Engine, error) {
 		return &fakeEngine{name: "sandbox"}, nil
 	}
@@ -57,7 +57,7 @@ func TestEnsureSandboxVNCExecFailsStillProbes(t *testing.T) {
 	s, d, _ := newFakeService(Config{})
 	d.execErr = errors.New("exec failed")
 	calls := 0
-	s.readyProbe = func(context.Context, string) bool {
+	s.readyProbe = func(context.Context, string, string) bool {
 		calls++
 		return calls >= 3 // first Ensure check false, then after exec loop true
 	}
@@ -160,7 +160,7 @@ func TestAudioWebSocketURL(t *testing.T) {
 	}
 
 	bare, _ := newResolverService(map[string]string{"cdp": "10.88.0.12:9222", "novnc": "10.88.0.12"})
-	if u, err := bare.AudioWebSocketURL(context.Background(), "sb", "10.1.2.3"); err != nil || u != "ws://10.88.0.12:6080/audio" {
+	if u, err := bare.AudioWebSocketURL(context.Background(), "sb", "10.1.2.3"); !errors.Is(err, ErrInternalEndpointMissing) || u != "" {
 		t.Fatalf("bare host url=%q err=%v", u, err)
 	}
 
@@ -169,10 +169,13 @@ func TestAudioWebSocketURL(t *testing.T) {
 		t.Fatalf("missing novnc must fail closed, got %v", err)
 	}
 
-	legacy, _, _ := newFakeService(Config{MaxTabs: 1, MaxTabsPerContainer: 1, TabIdleTTL: time.Hour, ContainerIdleTTL: time.Hour})
-	if u, err := legacy.AudioWebSocketURL(context.Background(), "sb", "10.1.2.3"); err != nil || u != "ws://10.1.2.3:6080/audio" {
-		t.Fatalf("legacy url=%q err=%v", u, err)
+	for _, addr := range []string{"localhost", "localhost:0", "localhost:65536", "[::1]:abc"} {
+		invalid, _ := newResolverService(map[string]string{"cdp": addr, "novnc": "127.0.0.1:16080"})
+		if err := invalid.EnsureSandboxVNC(t.Context(), "sb", "10.1.2.3"); !errors.Is(err, ErrInternalEndpointMissing) {
+			t.Fatalf("invalid endpoint %q accepted: %v", addr, err)
+		}
 	}
+
 }
 
 func TestResolvePreviewEndpointsUsesContainerIP(t *testing.T) {

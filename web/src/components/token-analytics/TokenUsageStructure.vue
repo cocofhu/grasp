@@ -2,7 +2,7 @@
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { GlobalTokenStatsTreeNode } from '@/lib/shared/types'
-import { fmtCompactTokenCount, fmtTokenCount } from '@/lib/run/tokenUsage'
+import { fmtCompactTokenCount, fmtTokenCount } from '@/lib/conversation/tokenUsage'
 import { sourceLabel } from './tokenAnalyticsCharts'
 import type { DrillTarget } from './tokenAnalyticsShared'
 
@@ -17,13 +17,10 @@ const INITIAL_ROWS = 5
 
 function drillPath(node: GlobalTokenStatsTreeNode, parents: DrillTarget[] = []): DrillTarget[] {
   let step: DrillTarget | undefined
-  if (node.kind === 'workflow' && node.key && !node.key.startsWith('_')) {
-    step = { dim: 'workflow', key: node.key, name: node.name }
-  } else if (node.kind === 'solo') {
+  if (node.kind === 'solo') {
     step = { dim: 'source', key: node.kind, name: sourceLabel(t, node.kind) }
-  } else if (node.kind === 'nodeType' && node.key && node.key !== 'unknown' && !node.key.startsWith('_')) {
-    step = { dim: 'nodeType', key: node.key, name: node.name }
   }
+  if (node.kind === 'session') step = { dim: 'session', key: node.key, name: node.name }
   return step ? [...parents, step] : parents
 }
 
@@ -64,7 +61,7 @@ function drill(path: DrillTarget[]) {
         <component
           :is="row.drill.length ? 'button' : 'div'"
           :type="row.drill.length ? 'button' : undefined"
-          class="group grid min-h-7 w-full grid-cols-[minmax(0,1fr)_auto] items-start gap-x-4 rounded-md text-left outline-none"
+          class="group grid min-h-11 w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 rounded-md text-left outline-none"
           :class="row.drill.length ? 'focus-visible:ring-2 focus-visible:ring-accent/40 focus-visible:ring-offset-4 focus-visible:ring-offset-surface' : ''"
           data-testid="token-structure-source"
           :data-key="row.key"
@@ -72,7 +69,6 @@ function drill(path: DrillTarget[]) {
         >
           <span class="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
             <span class="min-w-0 max-w-full text-[13px] font-medium leading-5 text-txt [overflow-wrap:anywhere]" :class="row.drill.length ? 'group-hover:text-accent-2' : ''">{{ row.name }}</span>
-            <span v-if="row.kind === 'workflow'" class="text-[11px] leading-5 text-txt3">{{ sourceLabel(t, 'workflow') }}</span>
           </span>
           <span class="flex shrink-0 items-baseline gap-3 tabular-nums sm:gap-5">
             <span class="text-[13px] font-semibold leading-5 text-txt" data-testid="token-structure-total" :title="fmtTokenCount(row.value)">{{ fmtCompactTokenCount(row.value) }}</span>

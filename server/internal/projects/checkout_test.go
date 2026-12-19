@@ -1,0 +1,250 @@
+package projects_test
+
+import (
+	"context"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/google/uuid"
+
+	"github.com/cocofhu/grasp/internal/projects"
+	"github.com/cocofhu/grasp/internal/projects/api"
+	"github.com/cocofhu/grasp/internal/sandboxgw"
+)
+
+func TestGeneratedBranchesAndNestedStartPoints(t *testing.T) {
+	f := newFixture(t, "web")
+	base := f.path("", "web")
+	main := f.git(base, "rev-parse", "main")
+	f.git(base, "switch", "-c", "development")
+	f.commit("", "web", "101")
+	f.git(base, "branch", "qa-fix/docs")
+	f.git(base, "branch", "qa-fix-2")
+	in := api.SpaceInput{Name: "  QA :: fix... /  ", RequestID: uuid.NewString()}
+	child := f.create(in)
+	if !child.Ready || !child.Repos[0].AutoBranch || child.Repos[0].Branch != "qa-fix-3" || child.Repos[0].BaseSHA != main {
+		t.Fatalf("generated branch or main base: %+v", child)
+	}
+	parentSHA := f.commit(child.ID, "web", "102")
+	if repeated := f.create(in); repeated.ID != child.ID || repeated.Repos[0].Branch != "qa-fix-3" {
+		t.Fatalf("repeated creation: %+v", repeated)
+	}
+	receipt, err := f.sb.PrepareWorktree(t.Context(), sandboxgw.CheckoutInput{
+		Worktree:   sandboxgw.Worktree{SpaceID: child.ID, RepoDir: "web", URL: f.repositories["web"].RepoURL, Branch: "qa-fix"},
+		AutoBranch: true,
+	})
+	if err != nil || receipt.Error != "" || receipt.Branch != "qa-fix-3" || receipt.BaseSHA != main {
+		t.Fatalf("lost checkout response did not recover: %+v, %v", receipt, err)
+	}
+	for _, tc := range []struct{ name, ref, want string }{
+		{"?? :: .*", "", main},
+		{"Répéter", "qa-fix-3", parentSHA},
+		{strings.Repeat("ø", 160), parentSHA, parentSHA},
+	} {
+		nested := f.create(api.SpaceInput{Name: tc.name, ParentID: child.ID, Repos: []api.Pick{{RepositoryID: "web", BaseRef: tc.ref}}})
+		if !nested.Ready || nested.Repos[0].BaseSHA != tc.want || nested.Repos[0].Branch == "" {
+			t.Fatalf("nested start point: %+v", nested)
+		}
+		f.git(base, "check-ref-format", "--branch", nested.Repos[0].Branch)
+	}
+	if f.git(f.path(child.ID, "web"), "rev-parse", "HEAD") != parentSHA {
+		t.Fatal("nested creation moved the parent")
+	}
+}
+
+func TestDefaultPrefersTrackingMainThenConfiguredBranch(t *testing.T) {
+	f := newFixture(t, "web")
+	base := f.path("", "web")
+	old := f.git(base, "rev-parse", "origin/main")
+	f.git(base, "switch", "-c", "trunk")
+	trunk := f.commit("", "web", "201")
+	f.git(base, "branch", "-D", "main")
+	f.repositories["web"].DefaultBranch = "trunk"
+	first := f.create(api.SpaceInput{Name: "Tracking"})
+	if !first.Ready || first.Repos[0].BaseSHA != old {
+		t.Fatalf("did not prefer origin/main: %+v", first)
+	}
+	f.git(base, "update-ref", "-d", "refs/remotes/origin/main")
+	f.git(base, "tag", "main", old)
+	nested := f.create(api.SpaceInput{Name: "Fallback", ParentID: first.ID})
+	if !nested.Ready || nested.Repos[0].BaseSHA != trunk {
+		t.Fatalf("did not fall back to repository default: %+v", nested)
+	}
+}
+
+func TestOptionalRepositoryReadinessAndRecovery(t *testing.T) {
+	f := newFixture(t, "web", "api")
+	in := api.SpaceInput{RequestID: uuid.NewString(), Name: "Mixed", Repos: []api.Pick{
+		{RepositoryID: "api", Required: new(false), BaseRef: "missing"},
+		{RepositoryID: "web", Branch: "selected"},
+	}}
+	child := f.create(in)
+	if !child.Ready || child.Repos[0].Ready || child.Repos[0].Error != "missingBase" || child.Repos[1].Branch != "selected" || child.Repos[1].AutoBranch {
+		t.Fatalf("mixed status: %+v", child)
+	}
+	replay := f.create(in)
+	if replay.Repos[0].Required == nil || *replay.Repos[0].Required {
+		t.Fatalf("optional setting lost on replay: %+v", replay)
+	}
+	loc, err := f.service.Resolve(t.Context(), "alice", f.root.ID, child.ID)
+	if err != nil || !loc.Ready || len(loc.SpaceRepos) != 1 || loc.SpaceRepos[0].RepositoryID != "web" || loc.SpaceRepos[0].Position != 0 {
+		t.Fatalf("session would see missing repository: %+v, %v", loc, err)
+	}
+	nested := f.create(api.SpaceInput{Name: "Nested", ParentID: child.ID})
+	if !nested.Ready || len(nested.Repos) != 1 || nested.Repos[0].RepositoryID != "web" {
+		t.Fatalf("inherited failed checkout: %+v", nested)
+	}
+	retry := f.spaces() + "/" + child.ID + "/retry"
+	var ready api.Space
+	request(t, f.router, "alice", "POST", retry, `{"repos":[{"repositoryId":"api","baseRef":""}]}`, 200, &ready)
+	if !ready.Ready || !ready.Repos[0].Ready || ready.Repos[0].Branch != "mixed" {
+		t.Fatalf("optional retry: %+v", ready)
+	}
+	for _, required := range []*bool{nil, new(true), new(false)} {
+		picks := []api.Pick{{RepositoryID: "api", Required: required, BaseRef: "missing"}}
+		if required == nil || *required {
+			picks = append(picks, api.Pick{RepositoryID: "web", Required: new(false)})
+		}
+		paused := f.create(api.SpaceInput{Name: "Paused", Repos: picks})
+		if paused.Ready || paused.Repos[0].Error != "missingBase" {
+			t.Fatalf("required failure or no successes must pause: %+v", paused)
+		}
+		if len(picks) == 1 {
+			request(t, f.router, "alice", "POST", f.spaces()+"/"+paused.ID+"/retry", `{"exclude":["api"]}`, 400, nil)
+		}
+	}
+}
+
+func TestExcludeAndSelectiveRetryKeepSuccessfulWorktrees(t *testing.T) {
+	f := newFixture(t, "web", "api")
+	in := api.SpaceInput{Name: "Group", RequestID: uuid.NewString(), Repos: []api.Pick{
+		{RepositoryID: "web"}, {RepositoryID: "api", BaseRef: "later"}, {RepositoryID: "extra", BaseRef: "later"},
+	}}
+	child := f.create(in)
+	if child.Ready || !child.Repos[0].Ready || child.Repos[1].Ready || child.Repos[2].Ready {
+		t.Fatalf("expected partial selection: %+v", child)
+	}
+	local := filepath.Join(f.path(child.ID, "web"), "work-in-progress")
+	write(t, local, "preserve me")
+	for _, name := range []string{"api", "extra"} {
+		f.git(f.path("", name), "branch", "later")
+	}
+	retry := f.spaces() + "/" + child.ID + "/retry"
+	for _, bad := range []string{
+		`{"exclude":["web"]}`, `{"exclude":["unknown"]}`, `{"exclude":["extra","extra"]}`,
+		`{"exclude":["api"],"repos":[{"repositoryId":"api"}]}`,
+	} {
+		request(t, f.router, "alice", "POST", retry, bad, 400, nil)
+	}
+	var partial api.Space
+	request(t, f.router, "alice", "POST", retry, `{"repos":[{"repositoryId":"api"}]}`, 200, &partial)
+	if partial.Ready || !partial.Repos[1].Ready || partial.Repos[2].Error != "missingBase" {
+		t.Fatalf("unselected failure was retried: %+v", partial)
+	}
+	// Exclusion changes only the selected members and works with the sandbox offline.
+	offline := httpHandler(projects.New(f.db, f.repositories, nil, nil))
+	var ready api.Space
+	request(t, offline, "alice", "POST", retry, `{"exclude":["extra"]}`, 200, &ready)
+	if !ready.Ready || ready.ID != child.ID || len(ready.Repos) != 2 || read(t, local) != "preserve me" {
+		t.Fatalf("exclude: %+v", ready)
+	}
+	if err := projects.NewRepositoryReferences(f.db).CheckRepositoryRemoval(t.Context(), "extra", "alice"); err != nil {
+		t.Fatalf("stale reference after exclusion: %v", err)
+	}
+	if replay := f.create(in); !replay.Ready || replay.ID != ready.ID || len(replay.Repos) != 2 {
+		t.Fatalf("replay resurrected excluded member: %+v", replay)
+	}
+}
+
+func TestLostCheckoutReceiptNeverOrphansAWorktree(t *testing.T) {
+	for _, lose := range []int{1, 2} {
+		f := newFixture(t, "web", "api")
+		calls := 0
+		reset := sandboxgw.SetExecHook(func(ctx context.Context, _ string, _ int, _ string, stdin io.Reader) ([]byte, error) {
+			cmd := exec.CommandContext(ctx, "python3", "-s")
+			cmd.Stdin = stdin
+			cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL="+f.config, "GIT_CONFIG_NOSYSTEM=1")
+			out, err := cmd.CombinedOutput()
+			calls++
+			if calls <= lose {
+				return nil, io.ErrUnexpectedEOF
+			}
+			return out, err
+		})
+		child := f.create(api.SpaceInput{Name: "Network", Repos: []api.Pick{{RepositoryID: "web", BaseRef: "main"}, {RepositoryID: "api"}}})
+		reset()
+		if lose == 1 {
+			if !child.Ready || !child.Repos[0].Ready {
+				t.Fatal("lost receipt not recovered")
+			}
+			continue
+		}
+		if child.Ready || child.Repos[0].Error != "unavailable" {
+			t.Fatal("uncertain checkout marked ready")
+		}
+		route := f.spaces() + "/" + child.ID + "/retry"
+		request(t, f.router, "alice", "POST", route, api.RetryInput{Exclude: []string{"web"}}, 409, nil)
+		request(t, f.router, "alice", "POST", route, `{"repos":[{"repositoryId":"web","baseRef":"release"}]}`, 409, nil)
+		var ready api.Space
+		request(t, f.router, "alice", "POST", route, api.RetryInput{}, 200, &ready)
+		if !ready.Ready || len(ready.Repos) != 2 || ready.Repos[0].Branch != "network" || ready.Repos[0].BaseRef != "main" {
+			t.Fatal("receipt could not be reattached")
+		}
+	}
+}
+
+func TestInterruptedRetryCannotOrphanCheckout(t *testing.T) {
+	for _, mode := range []string{"all", "selected"} {
+		t.Run(mode, func(t *testing.T) {
+			f := newFixture(t, "web", "api")
+			child := f.create(api.SpaceInput{Name: "Work", Repos: []api.Pick{
+				{RepositoryID: "web"}, {RepositoryID: "api", BaseRef: "later", Required: new(false)},
+			}})
+			if !child.Ready || child.Repos[1].Error != "missingBase" {
+				t.Fatalf("expected an optional, failed checkout: %+v", child)
+			}
+			var input api.RetryInput
+			if mode == "all" {
+				f.git(f.path("", "api"), "branch", "later")
+			} else {
+				input.Repos = []api.RetryPick{{RepositoryID: "api", BaseRef: new("main")}}
+			}
+
+			// Cancel after Git creates the checkout, before the database can
+			// commit its receipt. The previous failure no longer proves absence.
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			restore := sandboxgw.SetExecHook(func(ctx context.Context, _ string, _ int, _ string, stdin io.Reader) ([]byte, error) {
+				cmd := exec.CommandContext(ctx, "python3", "-s")
+				cmd.Stdin = stdin
+				cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL="+f.config, "GIT_CONFIG_NOSYSTEM=1")
+				out, err := cmd.CombinedOutput()
+				cancel()
+				return out, err
+			})
+			_, err := f.service.Retry(ctx, "alice", f.root.ID, child.ID, input)
+			restore()
+			if err == nil {
+				t.Fatal("expected the checkout transaction to abort")
+			}
+			local := f.path(child.ID, "api", "price.txt")
+			if read(t, local) != "100\n" {
+				t.Fatal("retry never created a checkout")
+			}
+			write(t, local, "unsaved")
+			router := httpHandler(projects.New(f.db, f.repositories, f.acquire, nil))
+			path := f.spaces() + "/" + child.ID + "/retry"
+			request(t, router, "alice", "POST", path, `{"exclude":["api"]}`, 409, nil)
+			request(t, router, "alice", "POST", path, `{"repos":[{"repositoryId":"api","branch":"other"}]}`, 409, nil)
+			var ready api.Space
+			request(t, router, "alice", "POST", path, "{}", 200, &ready)
+			if !ready.Ready || !ready.Repos[1].Ready || read(t, local) != "unsaved" {
+				t.Fatalf("lost the checkout on recovery: %+v", ready)
+			}
+		})
+	}
+}

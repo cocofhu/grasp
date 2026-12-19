@@ -6,13 +6,11 @@ import (
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
 	"github.com/cocofhu/grasp/internal/envauth"
 	"github.com/cocofhu/grasp/internal/models"
-	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
-	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/record"
+	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/api/record"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/sandboxops"
 	"github.com/cocofhu/grasp/internal/solobackup"
-	"github.com/cocofhu/grasp/internal/soloflow"
-	"github.com/cocofhu/grasp/internal/workspacechanges"
+	changes "github.com/cocofhu/grasp/internal/workspacechanges/api/capture"
 )
 
 // SoloResidents are the shared Sandbox operations used by a Solo session.
@@ -26,6 +24,7 @@ type SoloResidents interface {
 }
 
 type soloResidentLookup interface {
+	WorkspaceDir() string
 	Get(uint) (*sandboxrecord.Resident, error)
 	GetView(context.Context, uint) (*sandboxops.SandboxView, error)
 	EffectiveAgent(agentapi.Agent) agentapi.Agent
@@ -35,11 +34,7 @@ type soloResidentLookup interface {
 }
 
 type soloResidentLifecycle interface {
-	OpenSoloSandbox(context.Context, soloflow.SoloSandboxOptions) (*sandboxrecord.Resident, error)
 	EnsureSoloRunning(context.Context, uint) error
-	ResumeSolo(context.Context, uint) (bool, error)
-	Reclaim(context.Context, uint) error
-	CancelSandbox(context.Context, uint) error
 	LockRecovery(context.Context, uint) (func(), error)
 	AttachResident(context.Context, uint) (*sandbox.Sandbox, error)
 	SetBackupStore(solobackup.Store)
@@ -53,25 +48,16 @@ type soloResidentHooks interface {
 }
 
 type soloResidentWorkspace interface {
-	WorkspaceCaptureBinder() workspacechanges.BindCapture
+	WorkspaceCaptureBinder() changes.BindCapture
 	GitCredentialResolver() envauth.GitCredentialFunc
-	ProjectCommitLookup() func(id string) (name, email, credentialID string, ok bool)
+	RepositoryCommitLookup() func(id string) (name, email, credentialID string, ok bool)
 }
 
 type soloResidentChat interface {
-	soloChatter
-	SupportsSteer(uint) bool
 	MarkModelActivity(uint)
-	SoloAskNamespace(uint) string
 	TakeSandboxAsks(string) ([]models.ReactQuestion, []models.ReactForm)
 }
 
 type soloResidentModel interface {
-	soloModelAligner
-	RestartSoloAgent(context.Context, uint) error
-	LiveConfigRoot(uint) string
-	PreparedExecution(uint, string) (sandboxops.PreparedExecution, bool)
 	ChatModelSettings(context.Context, uint) (sandbox.ChatModelSettings, error)
-	AlignSoloModelRoute(context.Context, uint, agentapi.Agent) (bool, error)
-	AlignSoloModelSelection(context.Context, uint, agentapi.Agent, sandboxapi.RouteSelection) (bool, error)
 }

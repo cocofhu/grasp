@@ -18,7 +18,7 @@ func htmlResponse(body string) *http.Response {
 }
 
 func TestPreviewModifyResponse_RewritesHTML(t *testing.T) {
-	const prefix = "/preview/run-1/node_a/9090/"
+	const prefix = "/preview/run-1/9090/"
 	body := `<!doctype html><html><head><meta charset="utf-8"></head><body>` +
 		`<script src="/assets/app.js"></script>` +
 		`<link href="/style.css" rel="stylesheet">` +
@@ -72,7 +72,7 @@ func TestPreviewModifyResponse_RewritesHTML(t *testing.T) {
 }
 
 func TestPreviewModifyResponse_RewritesLocation(t *testing.T) {
-	const prefix = "/preview/run-1/node_a/9090/"
+	const prefix = "/preview/run-1/9090/"
 
 	resp := &http.Response{StatusCode: http.StatusFound, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(""))}
 	resp.Header.Set("Location", "/dashboard")
@@ -94,7 +94,7 @@ func TestPreviewModifyResponse_RewritesLocation(t *testing.T) {
 }
 
 func TestPreviewModifyResponse_SkipsNonHTMLAndUpgrade(t *testing.T) {
-	const prefix = "/preview/run-1/node_a/9090/"
+	const prefix = "/preview/run-1/9090/"
 
 	// Non-HTML body must be passed through byte-for-byte.
 	js := `import "/assets/x.js"; fetch("/api")`

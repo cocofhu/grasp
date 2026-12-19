@@ -9,14 +9,14 @@ import (
 	"github.com/cocofhu/grasp/internal/plugintest"
 
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/project"
+	"github.com/cocofhu/grasp/internal/repositories"
 	solosession "github.com/cocofhu/grasp/internal/soloflow/session"
 )
 
 func TestSoloReferenceEndpoints(t *testing.T) {
 	plugintest.Requires(t, "reference")
 	hn := newHarness(t)
-	solo := solosession.NewSoloService(hn.db, nil, hn.h.Agents, project.New(hn.db, nil, nil))
+	solo := solosession.NewSoloService(hn.db, nil, hn.h.Agents, repositories.New(hn.db, nil, nil))
 	hn.useReferences(t, solo)
 	hn.h.Solo = solo
 	for _, row := range []models.SoloSession{
@@ -56,8 +56,8 @@ func TestSoloReferenceEndpoints(t *testing.T) {
 	if res := hn.do(http.MethodGet, "/api/solo/references/search?lane=solo&agent=Solo", nil); res.Code != http.StatusOK || !strings.Contains(res.Body.String(), `"target":"cur"`) || strings.Contains(res.Body.String(), `"target":"bob"`) {
 		t.Fatalf("launch search: %d %s", res.Code, res.Body)
 	}
-	if res := hn.do(http.MethodGet, "/api/solo/references/search?lane=github&projects=missing,", nil); res.Code != http.StatusNotFound {
-		t.Fatalf("launch search unknown project: %d %s", res.Code, res.Body)
+	if res := hn.do(http.MethodGet, "/api/solo/references/search?lane=github&repositories=missing,", nil); res.Code != http.StatusNotFound {
+		t.Fatalf("launch search unknown repository: %d %s", res.Code, res.Body)
 	}
 
 	for target, code := range map[string]string{"cur": "self_reference", "bob": "reference_session_not_found"} {

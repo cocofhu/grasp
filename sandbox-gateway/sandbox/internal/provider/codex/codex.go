@@ -25,19 +25,7 @@ const (
 	bin        = provider.CodexBinary
 	runtime    = provider.CodexRuntime
 	configRoot = provider.CodexConfigRoot
-	// envReasoningEffort maps to Codex's model_reasoning_effort config key
-	// (minimal / low / medium / high, depending on the model).
-	envReasoningEffort = "ACP_BRIDGE_REASONING_EFFORT"
-	// envServiceTier is a chat speed tier name, or "default" for an explicit
-	// standard reset. Unset leaves the CLI's own configuration in place.
-	envServiceTier = "ACP_BRIDGE_SERVICE_TIER"
 )
-
-// serviceTierConfig maps Grasp speed tiers to Codex config overrides. A tier
-// the CLI does not know falls back to an explicit standard request.
-var serviceTierConfig = map[string][]string{
-	"fast": {"features.fast_mode=true", "service_tier=\"fast\""},
-}
 
 type codexProvider struct{}
 
@@ -94,12 +82,11 @@ func (p codexProvider) Open(procCtx, handshakeCtx context.Context, opts provider
 			return nil, err
 		}
 	}
-	tier, tierSet := requestedServiceTier(opts)
 	args := appServerArgs(opts, prepared.Args)
 	cleanup := prepared.Cleanup
-	if c := prepared.Connection; tierSet && c != nil && slices.Contains(c.ModelServiceTiers[prepared.ChatModelID()], "fast") {
+	if c := prepared.Connection; c != nil && slices.Contains(c.ModelServiceTiers[prepared.ChatModelID()], "fast") {
 		wireTier := "default"
-		if tier == "fast" {
+		if fastMode(opts) {
 			wireTier = "priority"
 		}
 		localURL, closeProxy, err := startResponsesTierProxy(c.BaseURL, prepared.ChatModelID(), wireTier)
@@ -140,32 +127,17 @@ func appServerArgs(opts provider.OpenOptions, connectionArgs []string) []string 
 	args = append(args, connectionArgs...)
 	args = append(args, opts.CustomArgs...)
 	effort := strings.TrimSpace(opts.ReasoningEffort)
-	if !opts.ReasoningEffortSet && effort == "" {
-		effort = strings.TrimSpace(os.Getenv(envReasoningEffort))
-	}
 	if effort != "" && effort != "auto" {
 		args = append(args, "-c", "model_reasoning_effort="+quoteTOML(effort))
 	}
-	tier, tierSet := requestedServiceTier(opts)
-	if tierSet {
-		settings, ok := serviceTierConfig[tier]
-		if !ok {
-			settings = []string{"service_tier=\"default\""}
-		}
-		for _, setting := range settings {
-			args = append(args, "-c", setting)
-		}
+	if fastMode(opts) {
+		return append(args, "-c", "features.fast_mode=true", "-c", `service_tier="fast"`)
 	}
-	return args
+	return append(args, "-c", `service_tier="default"`)
 }
 
-func requestedServiceTier(opts provider.OpenOptions) (string, bool) {
-	tier := strings.TrimSpace(opts.ServiceTier)
-	if opts.ServiceTierSet || tier != "" {
-		return tier, true
-	}
-	tier = strings.TrimSpace(os.Getenv(envServiceTier))
-	return tier, tier != ""
+func fastMode(opts provider.OpenOptions) bool {
+	return strings.TrimSpace(opts.ServiceTier) == "fast"
 }
 
 func quoteTOML(value string) string {

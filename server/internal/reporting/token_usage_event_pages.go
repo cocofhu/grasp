@@ -5,6 +5,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	pricingconfig "github.com/cocofhu/grasp/internal/workspace/api/pricing"
 )
 
 const (
@@ -32,13 +34,7 @@ type TokenUsageEventRow struct {
 	Source           string    `json:"source"`
 	Phase            string    `json:"phase,omitempty"`
 	Status           string    `json:"status"`
-	WorkflowID       string    `json:"workflowId,omitempty"`
-	WorkflowName     string    `json:"workflowName,omitempty"`
-	RunID            string    `json:"runId,omitempty"`
-	RunTitle         string    `json:"runTitle,omitempty"`
-	NodeID           string    `json:"nodeId,omitempty"`
-	NodeType         string    `json:"nodeType,omitempty"`
-	ThreadID         string    `json:"threadId,omitempty"`
+	SessionID        string    `json:"sessionId,omitempty"`
 	ModelKey         string    `json:"modelKey"`
 	Total            int64     `json:"total"`
 	InputTokens      int64     `json:"inputTokens"`
@@ -89,7 +85,7 @@ func (s *Service) TokenUsageEvents(ctx context.Context, q TokenUsageEventsQuery)
 	}
 	rows = filterRowsByWindow(rows, plan.cur, loc)
 
-	unknownAlias := unknownModelAlias(s.db)
+	unknownAlias := pricingconfig.UnknownModelAlias(s.db)
 	source := GlobalTokenStatsSource(strings.TrimSpace(string(q.Source)))
 	if source == GlobalTokenStatsSourceUnset {
 		source = GlobalTokenStatsSourceAll
@@ -110,9 +106,7 @@ func (s *Service) TokenUsageEvents(ctx context.Context, q TokenUsageEventsQuery)
 		cost, priced := pricing.Cost(mk, u)
 		items = append(items, TokenUsageEventRow{
 			ID: row.id, At: row.ts.In(loc), Source: string(row.source), Phase: row.phase, Status: string(row.status),
-			WorkflowID: row.workflowID, WorkflowName: row.workflowName,
-			RunID: row.runID, RunTitle: row.runTitle, NodeID: row.nodeID, NodeType: row.nodeType,
-			ThreadID: row.threadID, ModelKey: mk, Total: u.Total(),
+			SessionID: row.sessionID, ModelKey: mk, Total: u.Total(),
 			InputTokens: u.InputTokens, OutputTokens: u.OutputTokens,
 			CacheReadTokens: u.CacheReadTokens, CacheWriteTokens: u.CacheWriteTokens,
 			Cost: cost, Priced: priced,
@@ -144,9 +138,9 @@ func (s *Service) TokenUsageEvents(ctx context.Context, q TokenUsageEventsQuery)
 	if page < 1 {
 		page = 1
 	}
-	start := (page - 1) * size
-	if start > len(items) {
-		start = len(items)
+	start := len(items)
+	if page-1 <= len(items)/size {
+		start = (page - 1) * size
 	}
 	end := start + size
 	if end > len(items) {

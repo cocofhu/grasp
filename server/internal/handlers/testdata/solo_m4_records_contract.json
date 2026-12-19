@@ -5,7 +5,6 @@
     "cacheControl": "",
     "body": {
       "code": "invalid_request_body",
-      "error": "invalid request body",
       "message": "invalid request body"
     }
   },
@@ -15,7 +14,6 @@
     "cacheControl": "",
     "body": {
       "code": "agent_not_found",
-      "error": "agent \"no-records-agent\" not found",
       "message": "agent \"no-records-agent\" not found",
       "params": {
         "agent": "no-records-agent"
@@ -28,7 +26,6 @@
     "cacheControl": "",
     "body": {
       "code": "session_not_found",
-      "error": "solo session not found",
       "message": "solo session not found"
     }
   },
@@ -46,7 +43,6 @@
     "cacheControl": "",
     "body": {
       "code": "session_not_found",
-      "error": "solo session not found",
       "message": "solo session not found"
     }
   },
@@ -56,7 +52,6 @@
     "cacheControl": "",
     "body": {
       "code": "session_close_required",
-      "error": "close the session before deleting it",
       "message": "close the session before deleting it"
     }
   },
@@ -72,7 +67,6 @@
     "cacheControl": "",
     "body": {
       "code": "session_not_found",
-      "error": "solo session not found",
       "message": "solo session not found"
     }
   },
@@ -86,12 +80,12 @@
         "source": "credential"
       },
       {
-        "key": "PROJECT_A",
-        "source": "project"
+        "key": "REPOSITORY_A",
+        "source": "repository"
       },
       {
-        "key": "PROJECT_Z",
-        "source": "project"
+        "key": "REPOSITORY_Z",
+        "source": "repository"
       },
       {
         "key": "AGENT",
@@ -113,7 +107,6 @@
     "cacheControl": "",
     "body": {
       "code": "session_closed",
-      "error": "session is closed; restart it first",
       "message": "session is closed; restart it first"
     }
   },
@@ -123,7 +116,6 @@
     "cacheControl": "",
     "body": {
       "code": "keep_alive_required",
-      "error": "keepAlive (boolean) is required",
       "message": "keepAlive (boolean) is required"
     }
   },
@@ -139,16 +131,19 @@
       "id": "records-stopped",
       "keepAlive": true,
       "lastActiveAt": "2025-01-02T10:00:00Z",
+      "projectId": "",
       "reasoningEffort": "",
       "reasoningEfforts": [],
       "restarts": 0,
       "serviceTier": "",
       "serviceTiers": [],
+      "spaceId": "",
       "status": "stopped",
       "title": "Stopped",
       "updatedAt": "\u003cpersisted-request-time\u003e",
       "userId": "admin",
-      "waiting": 0
+      "waiting": 0,
+      "workDir": "/root/workspace"
     }
   },
   "resources_foreign": {
@@ -157,7 +152,6 @@
     "cacheControl": "",
     "body": {
       "code": "session_not_found",
-      "error": "solo session not found",
       "message": "solo session not found"
     }
   },
@@ -166,10 +160,10 @@
     "contentType": "application/json; charset=utf-8",
     "cacheControl": "",
     "body": {
-      "artifacts": null,
+      "artifacts": [],
       "preview": null,
       "previewArtifact": "",
-      "runId": ""
+      "sessionId": "records-stopped"
     }
   }
 }

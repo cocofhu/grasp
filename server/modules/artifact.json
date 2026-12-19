@@ -5,17 +5,15 @@
   "paths": [
     "internal/artifact",
     "internal/artifact/api",
+    "internal/artifact/api/queries",
     "internal/artifact/internal/app",
     "internal/artifact/internal/store"
   ],
   "routes": [
     "/api/artifacts",
-    "/api/runs/:id/artifacts",
-    "/api/runs/:id/nodes/:nodeId/artifacts",
-    "/embed-api/solo/:runId/artifacts",
-    "/mcp/runs/:runId/references/:refId",
-    "/v1/artifacts/:id/download",
-    "/v1/runs/:id/artifacts"
+    "/api/solo/sessions/:id/artifacts",
+    "/embed-api/solo/:sessionId/artifacts",
+    "/mcp/sessions/:sessionId/references/:refId"
   ],
   "tables": [
     "Artifact",

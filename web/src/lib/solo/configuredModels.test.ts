@@ -188,21 +188,15 @@ describe('configuredModelChoices', () => {
     ])
   })
 
-  it('keeps exact saved K3 aliases selectable without changing their upstream IDs', () => {
+  it('uses Kimi Code effort levels only for an exact catalog ID', () => {
     const choices = configuredModelChoices({
-      binding: { kind: 'platform', credentialId: 'kimi-key', modelId: 'kimi-k3.1-pro', auxiliaryModelIds: ['kimi-k3.1-pro-highspeed', 'kimi-k3', 'kimi-k2.7-code'] },
+      binding: { kind: 'platform', credentialId: 'kimi-key', modelId: 'k3', auxiliaryModelIds: ['kimi-k3'] },
       backend: 'kimi_code', catalogReady: true,
-      cliModels: [
-        { id: 'k3.1-pro', name: 'Kimi K3.1 Pro', vendor: 'kimi', aliases: ['kimi-k3.1-pro'], efforts: ['low', 'high', 'max'] },
-        { id: 'k3.1-pro-highspeed', name: 'Kimi K3.1 Pro Highspeed', vendor: 'kimi', aliases: ['kimi-k3.1-pro-highspeed'], efforts: ['low', 'high', 'max'] },
-        { id: 'k3', name: 'Kimi K3', vendor: 'kimi', aliases: ['kimi-k3'], efforts: ['low', 'high', 'max'] },
-      ],
+      cliModels: [{ id: 'k3', name: 'Kimi K3', vendor: 'kimi', efforts: ['low', 'high', 'max'] }],
     })
     expect(choices).toMatchObject([
-      { id: 'kimi-k3.1-pro', name: 'Kimi K3.1 Pro', unavailable: false, efforts: ['low', 'high', 'max'] },
-      { id: 'kimi-k3.1-pro-highspeed', name: 'Kimi K3.1 Pro Highspeed', unavailable: false, efforts: ['low', 'high', 'max'] },
-      { id: 'kimi-k3', name: 'Kimi K3', unavailable: false, efforts: ['low', 'high', 'max'] },
-      { id: 'kimi-k2.7-code', unavailable: true, efforts: [] },
+      { id: 'k3', name: 'Kimi K3', unavailable: false, efforts: ['low', 'high', 'max'] },
+      { id: 'kimi-k3', name: 'kimi-k3', unavailable: true, efforts: [] },
     ])
   })
 

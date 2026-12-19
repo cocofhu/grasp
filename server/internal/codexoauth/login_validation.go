@@ -25,7 +25,7 @@ var (
 type codexAuthMode string
 
 const (
-	codexAuthModeAPIKeyLegacy      codexAuthMode = "apikey"
+	codexAuthModeAPIKeyCompact     codexAuthMode = "apikey"
 	codexAuthModeAPIKeySnake       codexAuthMode = "api_key"
 	codexAuthModeAPIKeyHyphen      codexAuthMode = "api-key"
 	codexAuthModeChatGPT           codexAuthMode = "chatgpt"
@@ -63,7 +63,7 @@ func codexAuthModeAPIKey(trimmed string) bool {
 	}
 	mode := codexAuthMode(strings.ToLower(strings.TrimSpace(jsonStringField(doc, "auth_mode"))))
 	switch mode {
-	case codexAuthModeAPIKeyLegacy, codexAuthModeAPIKeySnake, codexAuthModeAPIKeyHyphen:
+	case codexAuthModeAPIKeyCompact, codexAuthModeAPIKeySnake, codexAuthModeAPIKeyHyphen:
 		return true
 	} //exhaustive:ignore Only explicit API-key modes bypass inference from the auth document.
 	key := strings.TrimSpace(jsonStringField(doc, "OPENAI_API_KEY"))

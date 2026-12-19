@@ -141,13 +141,6 @@ func (c *ACPClient) observeQueueState(raw []byte) {
 	}
 }
 
-func turnOpID(ctx context.Context) string {
-	if id := models.WorkflowTurnScopeFromContext(ctx).TurnID; id != "" {
-		return id
-	}
-	return "g-" + uuid.NewString()
-}
-
 // belongsTo reports whether f is part of the turn opID. Event frames must carry
 // a matching opId; untagged errors (a rejected chat, sent only to this
 // connection) and queue_state (global) always count.
@@ -163,15 +156,14 @@ func (c *ACPClient) belongsTo(f frame, opID string) bool {
 }
 
 // runTurn sends one {op:chat} tagged with a fresh opId and aggregates the frames
-// of that turn into a ChatResult. onEvent (optional) receives the raw frames;
-// onProgress (optional) the in-progress aggregate after each frame.
+// of that turn into a ChatResult. onEvent receives the live frames.
 //
 // A turn that stops producing frames for the idle window, or whose ctx ends,
 // is cancelled on the bridge and the client waits for the acknowledgement so
 // both sides agree the turn is over. With partial content the result is
 // returned with Interrupted set and the reason in ErrorText.
 func (c *ACPClient) runTurn(ctx context.Context, text string, images []models.PromptImage,
-	onEvent func(json.RawMessage), onProgress func(*ChatResult)) (*ChatResult, error) {
+	onEvent func(json.RawMessage)) (*ChatResult, error) {
 	if !c.IsConnected() {
 		return nil, fmt.Errorf("%w: not connected", ErrConnClosed)
 	}
@@ -183,32 +175,45 @@ func (c *ACPClient) runTurn(ctx context.Context, text string, images []models.Pr
 	release := c.acquireReader()
 	defer release()
 	c.drainEvents()
-	opID := turnOpID(ctx)
-	c.turnOpID.Store(opID)
-	defer c.turnOpID.Store("")
-	end := &turnEnd{opID: opID, done: make(chan struct{})}
-	c.turnEnd.Store(end)
-	defer close(end.done)
+	turnID, _ := ctx.Value(turnIDKey{}).(string)
+	if turnID == "" {
+		turnID = uuid.NewString()
+	}
+	opID := "g-" + turnID
+	defer c.trackOperation(opID)()
 	idle := c.agentIdle()
 	msg := chatMessage(text, images, opID)
 	if ctx.Value(userChatCommandKey{}) == true {
 		msg["op"] = "chat_command"
-	} else if ctx.Value(soloChatKey{}) == true {
-		msg["action"] = "solo_chat"
 	}
 	turnLimitFields(msg, ctx, idle)
-	c.chatToolsGeneration(ctx, msg)
 	if err := c.send(msg); err != nil {
 		return nil, fmt.Errorf("%w: send chat: %v", ErrConnClosed, err)
 	}
 
 	result := &ChatResult{OpID: opID, language: c.language}
-	// Until the bridge proves it sends heartbeats, give it the full window it
-	// needs to resume and then stop a silent Agent itself; afterwards any
-	// frame gap past bridgeLostAfter means the bridge is gone.
-	watch := legacyWatch(idle)
+	return c.readTurn(ctx, result, idle, onEvent)
+}
+
+func (c *ACPClient) trackOperation(opID string) func() {
+	c.turnOpID.Store(opID)
+	end := &turnEnd{opID: opID, done: make(chan struct{})}
+	c.turnEnd.Store(end)
+	return func() {
+		close(end.done)
+		c.turnOpID.Store("")
+	}
+}
+
+func (c *ACPClient) readTurn(ctx context.Context, result *ChatResult, idle time.Duration,
+	onEvent func(json.RawMessage)) (*ChatResult, error) {
+	opID := result.OpID
+	watch := bridgeLostAfter
+	if idle <= 0 {
+		watch = 0
+	}
 	idleC, idleReset, idleStop := newIdleWatch(watch)
-	defer func() { idleStop() }()
+	defer idleStop()
 	for {
 		var raw json.RawMessage
 		select {
@@ -220,16 +225,7 @@ func (c *ACPClient) runTurn(ctx context.Context, text string, images []models.Pr
 				prompts.Text(c.language, prompts.TurnSandboxSilent, prompts.Args{"Watch": watch.String()}),
 				fmt.Errorf("%w: no frame from the sandbox for %s", ErrChatIdle, watch))
 		case <-ctx.Done():
-			c.lg.Warn().Err(ctx.Err()).Int("narration_bytes", len(result.Narration)).Str("op_id", opID).Msg("acp chat ctx done")
-			cause := context.Cause(ctx)
-			reason := prompts.Text(c.language, prompts.TurnStopped, nil)
-			if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-				reason = prompts.Text(c.language, prompts.TurnDeadline, nil)
-				if cause != ctx.Err() {
-					reason = prompts.Text(c.language, prompts.TurnCutCause, prompts.Args{"Cause": cause})
-				}
-			}
-			return c.abortTurn(result, reason, cause)
+			return c.abortContextTurn(ctx, result)
 		case <-c.done:
 			// The socket may close immediately after sending prompt_done. The
 			// read loop has now exited, so drain its ordered buffer before
@@ -250,57 +246,72 @@ func (c *ACPClient) runTurn(ctx context.Context, text string, images []models.Pr
 			continue
 		}
 		switch f.Op {
-		case bridgeOpEvent:
+		case bridgeOpEvent, bridgeOpError, bridgeOpLiveness:
 			idleReset()
-			if onEvent != nil {
-				onEvent(raw)
-			}
-			done := c.applyFrame(f, result)
-			if onProgress != nil {
-				onProgress(result)
-			}
-			if done {
-				return c.finishTurn(result)
-			}
-		case bridgeOpLiveness:
-			if result.Liveness == nil && idle > 0 {
-				idleStop()
-				watch = bridgeLostAfter
-				idleC, idleReset, idleStop = newIdleWatch(watch)
-			} else {
-				idleReset()
-			}
-			var lv Liveness
-			if json.Unmarshal(f.Data, &lv) == nil {
-				result.Liveness = &lv
-			}
-			if onProgress != nil {
-				onProgress(result)
-			}
-		case bridgeOpQueueState:
-			if f.Busy != nil {
-				result.Busy, result.BusySet = *f.Busy, true
-			}
-			if onEvent != nil {
-				onEvent(raw)
-			}
-			if onProgress != nil && f.Busy != nil {
-				onProgress(result)
-			}
-		case bridgeOpError:
-			idleReset()
-			errMsg := parseErrorMessage(raw)
-			c.lg.Warn().Str("err", errMsg).Str("op_id", opID).Msg("acp chat error event")
-			if onEvent != nil {
-				onEvent(raw)
-			}
-			result.appendErrorText(errMsg)
-			if hasContent(result) {
-				return result, nil
-			}
-			return result, fmt.Errorf("acp error: %s", errMsg)
-		} //exhaustive:ignore This loop consumes turn progress and errors. Control replies have their own waiters.
+		} //exhaustive:ignore Only turn progress and heartbeats keep the watch alive.
+		if final, err := c.processTurnFrame(result, f, raw, onEvent); final != nil || err != nil {
+			return final, err
+		}
 	}
+}
+
+func (c *ACPClient) abortContextTurn(ctx context.Context, result *ChatResult) (*ChatResult, error) {
+	c.lg.Warn().Err(ctx.Err()).Int("narration_bytes", len(result.Narration)).Str("op_id", result.OpID).Msg("acp chat ctx done")
+	cause := context.Cause(ctx)
+	reason := prompts.Text(c.language, prompts.TurnStopped, nil)
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		reason = prompts.Text(c.language, prompts.TurnDeadline, nil)
+		if cause != ctx.Err() {
+			reason = prompts.Text(c.language, prompts.TurnCutCause, prompts.Args{"Cause": cause})
+		}
+	}
+	return c.abortTurn(result, reason, cause)
+}
+
+// processTurnFrame returns a final result only when this operation has ended.
+// Control replies have their own waiters and never reach the event callback.
+func (c *ACPClient) processTurnFrame(result *ChatResult, f frame, raw json.RawMessage,
+	onEvent func(json.RawMessage)) (*ChatResult, error) {
+	done := false
+	switch f.Op {
+	case bridgeOpEvent:
+		if onEvent != nil {
+			onEvent(raw)
+		}
+		done = c.applyFrame(f, result)
+	case bridgeOpLiveness:
+		var lv Liveness
+		if json.Unmarshal(f.Data, &lv) == nil {
+			result.Liveness = &lv
+		}
+	case bridgeOpQueueState:
+		if f.Busy != nil {
+			result.Busy, result.BusySet = *f.Busy, true
+		}
+		if onEvent != nil {
+			onEvent(raw)
+		}
+		if f.Busy == nil {
+			return nil, nil
+		}
+	case bridgeOpError:
+		errMsg := parseErrorMessage(raw)
+		c.lg.Warn().Str("err", errMsg).Str("op_id", result.OpID).Msg("acp chat error event")
+		if onEvent != nil {
+			onEvent(raw)
+		}
+		result.appendErrorText(errMsg)
+		if hasContent(result) {
+			return result, nil
+		}
+		return result, fmt.Errorf("acp error: %s", errMsg)
+	default:
+		return nil, nil
+	} //exhaustive:ignore This loop consumes turn progress and errors. Control replies have their own waiters.
+	if done {
+		return c.finishTurn(result)
+	}
+	return nil, nil
 }
 
 // finishTurn turns a prompt_done into the caller-facing outcome.

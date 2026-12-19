@@ -3,6 +3,9 @@ package sandboxgw
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	_ "embed"
+	"encoding/hex"
 	"errors"
 	"io"
 	"path"
@@ -28,7 +31,7 @@ func archiveArgs(workspace string) []string {
 // returns the command's error at the end of a failed stream, so a store only
 // commits a complete archive.
 func (s *Sandbox) ArchiveWorkspace(ctx context.Context) (io.ReadCloser, error) {
-	workspace := s.workspaceDir()
+	workspace := s.WorkspaceDir
 	if strings.TrimSpace(workspace) == "" {
 		return nil, errors.New("sandbox workspace is unavailable")
 	}
@@ -75,10 +78,13 @@ func (c sshCreds) streamOutput(ctx context.Context, cmd safeCmd, input io.Reader
 	return &exportReader{PipeReader: reader, closeSource: func() { stop(); _ = session.Close(); _ = client.Close() }}, nil
 }
 
-// RestoreWorkspace extracts a gzip tar produced by ArchiveWorkspace into the
-// guest workspace.
-func (s *Sandbox) RestoreWorkspace(ctx context.Context, archive io.Reader) error {
-	workspace := s.workspaceDir()
+//go:embed restore_workspace.py
+var restoreWorkspaceScript string
+
+// RestoreWorkspace stages an archive and publishes it only after extraction
+// succeeds. A repeated recovery after an uncertain commit preserves new edits.
+func (s *Sandbox) RestoreWorkspace(ctx context.Context, pointID string, archive io.Reader) error {
+	workspace := s.WorkspaceDir
 	if strings.TrimSpace(workspace) == "" {
 		return errors.New("sandbox workspace is unavailable")
 	}
@@ -90,20 +96,40 @@ func (s *Sandbox) RestoreWorkspace(ctx context.Context, archive io.Reader) error
 		return err
 	}
 	c := s.creds()
+	// A provider may expose the new container's ports before sshd has
+	// loaded the injected key. Never retry a partially consumed archive.
+	if err := c.waitReady(ctx, 90*time.Second); err != nil {
+		return err
+	}
 	if _, err := c.run(ctx, time.Minute, mkdir); err != nil {
 		return err
 	}
-	// A recreated image can clone files that the saved workspace had deleted.
-	// Empty its dedicated workspace first so restoration also preserves those
-	// deletions and a retry cannot retain a partially extracted old archive.
-	clear, err := newSafeCmd("find", workspace, "-xdev", "-mindepth", "1", "-delete")
-	if err != nil {
+	if pointID == "" {
+		return errors.New("missing recovery point identity")
+	}
+	digest := sha256.Sum256([]byte(pointID))
+	key := hex.EncodeToString(digest[:])
+	step := func(phase string) (string, error) {
+		command, err := newSafeCmd("python3", "-I", "-", phase, workspace, key)
+		if err != nil {
+			return "", err
+		}
+		result, err := c.runInput(ctx, workspaceRestoreTimeout, command, strings.NewReader(restoreWorkspaceScript))
+		if err != nil {
+			if cause := lastLine(string(result)); cause != "" {
+				return "", errors.New("restore workspace: " + cause)
+			}
+			return "", err
+		}
+		return strings.TrimSpace(string(result)), nil
+	}
+	state, err := step("prepare")
+	const installed = "installed"
+	if err != nil || state == installed {
 		return err
 	}
-	if _, err := c.run(ctx, workspaceRestoreTimeout, clear); err != nil {
-		return err
-	}
-	cmd, err := newSafeCmd("tar", "-C", workspace, "-xzf", "-")
+	stage := path.Join(workspace, ".grasp-restore-"+key)
+	cmd, err := newSafeCmd("tar", "-C", stage, "-xzf", "-")
 	if err != nil {
 		return err
 	}
@@ -114,5 +140,14 @@ func (s *Sandbox) RestoreWorkspace(ctx context.Context, archive io.Reader) error
 		}
 		return err
 	}
-	return nil
+	_, err = step("publish")
+	return err
+}
+
+func lastLine(s string) string {
+	s = strings.TrimSpace(s)
+	if i := strings.LastIndexByte(s, '\n'); i >= 0 {
+		return s[i+1:]
+	}
+	return s
 }

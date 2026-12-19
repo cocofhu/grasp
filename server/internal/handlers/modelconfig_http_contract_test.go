@@ -11,22 +11,25 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/lifecycle/lifecycletest"
+	modelcatalog "github.com/cocofhu/grasp/internal/modelconfig/api/catalog"
 
 	credentialapi "github.com/cocofhu/grasp/internal/credential/api"
+
 	preview "github.com/cocofhu/grasp/internal/preview"
-	solosession "github.com/cocofhu/grasp/internal/soloflow/session"
 
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
-
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/modelconfig"
+	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
 	"github.com/cocofhu/grasp/internal/modelconfig/modelconfigtest"
-	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/opencodecatalog"
+	"github.com/cocofhu/grasp/internal/previewexpose"
 	"github.com/cocofhu/grasp/internal/router"
+	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
 	"gorm.io/gorm"
 )
 
@@ -44,8 +47,8 @@ func newModelconfigHTTPHarness(t *testing.T) *harness {
 	stamp := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 	hn.db = hn.db.Session(&gorm.Session{NowFunc: func() time.Time { return stamp }})
 	hn.h.Credentials = lifecycletest.NewCredentialService(hn.db, modelconfig.DeleteConnectionsForCredential)
-	hn.h.ModelConnections = modelconfig.NewConnections(hn.db)
-	hn.h.ModelConfigurations = modelconfig.NewConfigurations(hn.db)
+	hn.h.ModelConnections = modelcatalog.NewConnections(hn.db)
+	hn.h.ModelConfigurations = modelcatalog.NewConfigurations(hn.db)
 	hn.r = router.New(hn.h, config.GetConfig)
 	return hn
 }
@@ -99,7 +102,7 @@ func TestM4ModelconfigWorkspaceHTTPContract(t *testing.T) {
 	}
 	wire.request("discovery_success", http.MethodGet, connectionPath+"/models", nil, http.StatusOK)
 	discoveryFail.Store(true)
-	wire.request("discovery_fallback", http.MethodGet, connectionPath+"/models", nil, http.StatusOK)
+	wire.request("discovery_failure", http.MethodGet, connectionPath+"/models", nil, http.StatusBadGateway)
 	if after, err := hn.h.ModelConnections.Get(connectionID); err != nil || !reflect.DeepEqual(before, after) {
 		t.Fatalf("discovery changed the saved connection: %+v, %v", after, err)
 	}
@@ -107,7 +110,7 @@ func TestM4ModelconfigWorkspaceHTTPContract(t *testing.T) {
 	wire.request("connection_list", http.MethodGet, modelConnectionPath, nil, http.StatusOK)
 
 	wire.request("configuration_empty", http.MethodGet, modelConfigurationPath, nil, http.StatusOK)
-	configuration := modelrouting.Configuration{Name: " Cursor default ", Backend: modelrouting.BackendCursor,
+	configuration := modelrouting.Configuration{Name: " Cursor default ", Backend: clicatalog.BackendCursor,
 		Binding: modelrouting.Binding{Kind: modelrouting.BindingPlatform, CredentialID: toolKey.ID, ModelID: "auto"}}
 	saved := wire.request("configuration_create", http.MethodPost, modelConfigurationPath, configuration, http.StatusCreated).(map[string]any)
 	configurationID := modelconfigID(t, saved, "model-")
@@ -115,9 +118,9 @@ func TestM4ModelconfigWorkspaceHTTPContract(t *testing.T) {
 	wire.request("configuration_get", http.MethodGet, configurationPath, nil, http.StatusOK)
 	configuration.Name = "Cursor edited"
 	wire.request("configuration_put", http.MethodPut, configurationPath, configuration, http.StatusOK)
-	configuration.Backend = modelrouting.BackendTrae
+	configuration.Backend = clicatalog.BackendTrae
 	wire.request("configuration_tool_immutable", http.MethodPut, configurationPath, configuration, http.StatusBadRequest)
-	configuration.Backend = modelrouting.BackendCursor
+	configuration.Backend = clicatalog.BackendCursor
 	if err := hn.h.Credentials.Clear(toolKey.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -212,9 +215,9 @@ func TestM4ModelconfigCatalogHTTPContract(t *testing.T) {
 	failure := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusBadGateway) }))
 	t.Cleanup(failure.Close)
 	hn.h.OpenCodeCatalog = opencodecatalog.New(failure.URL)
-	wire.request("providers_fallback", http.MethodGet, providers, nil, http.StatusOK)
-	wire.request("provider_fallback", http.MethodGet, providers+"/opencode/models", nil, http.StatusOK)
-	wire.request("cli_fallback", http.MethodGet, backend+"opencode/models", nil, http.StatusOK)
+	wire.request("providers_failure", http.MethodGet, providers, nil, http.StatusBadGateway)
+	wire.request("provider_failure", http.MethodGet, providers+"/opencode/models", nil, http.StatusBadGateway)
+	wire.request("cli_failure", http.MethodGet, backend+"opencode/models", nil, http.StatusBadGateway)
 	wire.assertGolden("modelconfig_catalog_m4_contract.json")
 }
 
@@ -222,12 +225,13 @@ func TestM4ModelconfigSharedCatalogHTTPContract(t *testing.T) {
 	hn := newModelconfigHTTPHarness(t)
 	wire := newM4HTTPContract(t, hn)
 	const visitWireAgent, visitWireGroup = "visit-planner", "visit-official"
-	seedM4HTTPRows(t, hn, &modelconfigtest.Configuration{ID: visitWireGroup, Name: "Visit official", State: modelrouting.RoutingActive, Backend: modelrouting.BackendCodex, Binding: modelrouting.Binding{Kind: modelrouting.BindingPlatform, CredentialID: "fixture-key", ModelID: "gpt-6.2-sol", AuxiliaryModelIDs: []string{"gpt-6.2-astra"}}})
+	seedM4HTTPRows(t, hn, &modelconfigtest.Configuration{ID: visitWireGroup, Name: "Visit official", State: modelrouting.RoutingActive, Backend: clicatalog.BackendCodex, Binding: modelrouting.Binding{Kind: modelrouting.BindingPlatform, CredentialID: "fixture-key", ModelID: "gpt-6.2-sol", AuxiliaryModelIDs: []string{"gpt-6.2-astra"}}})
 	hn.h.Preview = newPreviewFixture(hn.db, hn.mgr)
 	hn.host.SetPreviewStore(hn.h.Preview.(*preview.Service))
 	hn.host.SetPreviewSandboxOps(hn.h.Preview.(*preview.Service))
-	const soloRun, soloID = "model-catalog-solo-run", "model-catalog-solo"
-	if err := hn.h.Agents.Save(agentapi.Agent{Name: visitWireAgent, AcpBackend: modelrouting.BackendCodex,
+	const soloID = "model-catalog-solo"
+	project := "catalog-project"
+	if err := hn.h.Agents.Save(agentapi.Agent{Name: visitWireAgent, AcpBackend: clicatalog.BackendCodex,
 		Capabilities: testPreviewCaps, ModelBinding: modelrouting.ConfigurationReference(visitWireGroup),
 	}); err != nil {
 		t.Fatal(err)
@@ -249,18 +253,18 @@ func TestM4ModelconfigSharedCatalogHTTPContract(t *testing.T) {
 	}))
 	t.Cleanup(bridge.Close)
 	address := bridge.Listener.Addr().(*net.TCPAddr)
-	sandbox := models.Sandbox{Name: "catalog-solo-sandbox", RunID: soloRun, ThreadID: soloID,
-		Profile: visitWireAgent, Purpose: models.SandboxPurposeSolo, Status: models.SandboxStatusRunning,
+	sandbox := models.Sandbox{Name: sandboxtest.LocalID("catalog-solo-sandbox"), ProjectID: &project, ProjectOwner: "admin",
+		Profile: visitWireAgent, Status: models.SandboxStatusRunning,
 		Host: address.IP.String(), ACPPort: address.Port, Token: bridgePassword}
 	seedM4HTTPRows(t, hn, &sandbox)
-	seedM4HTTPRows(t, hn, &models.SoloSession{ID: soloID, UserID: "admin", AgentName: sandbox.Profile,
+	seedM4HTTPRows(t, hn, &models.SoloSession{ID: soloID, ProjectID: project, SpaceID: "root", UserID: "admin", AgentName: sandbox.Profile,
 		SandboxID: sandbox.ID, Status: models.SoloStatusRunning})
-	hn.h.Solo = solosession.NewSoloService(hn.db, nil, hn.h.Agents, nil)
+
 	preview := hn.h.Preview.(*preview.Service)
 	preview.SetAgentsForTest(hn.h.Agents)
 	if err := preview.ReplacePreview(mcp.PreviewPort{
-		RunID: soloRun, NodeID: "solo", Port: 18080, SandboxName: sandbox.Name, Host: strings.TrimRight(embedDirectURL, "/"),
-		Healthy: true, Mode: mcp.PreviewModeDirect, DirectURL: embedDirectURL,
+		SessionID: soloID, Port: 18080, SandboxName: sandbox.Name, Host: strings.TrimRight(embedDirectURL, "/"),
+		Healthy: true, ExposeStrategy: previewexpose.StrategyDirect,
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -269,7 +273,7 @@ func TestM4ModelconfigSharedCatalogHTTPContract(t *testing.T) {
 		t.Fatalf("issue Solo embed token: %d %s", issued.Code, issued.Body)
 	}
 	soloToken := redeem(t, hn, parseJSON(t, issued)["ticket"].(string))["token"].(string)
-	soloPath := "/embed-api/solo/" + soloRun + "/model-catalog"
+	soloPath := "/embed-api/solo/" + soloID + "/model-catalog"
 	wire.record("solo_owner", hn.doEmbed(http.MethodGet, soloPath, nil, bearerHeader(soloToken)), http.StatusOK)
 	wire.record("solo_wrong_token_kind", hn.doEmbed(http.MethodGet, soloPath, nil, bearerHeader(parseJSON(t, issued)["ticket"].(string))), http.StatusUnauthorized)
 

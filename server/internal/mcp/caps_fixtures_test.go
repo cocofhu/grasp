@@ -2,53 +2,36 @@ package mcp
 
 import "github.com/cocofhu/grasp/internal/models"
 
-func capsWriting(schemas ...string) *models.AgentCapabilities {
-	c := &models.AgentCapabilities{Interaction: models.InteractionAuto, Reads: []string{"*"}}
-	for _, s := range schemas {
-		c.Writes = append(c.Writes, models.ProductWrite{Schema: s, Required: true})
-	}
-	return c
+var (
+	capsHistory = &models.AgentCapabilities{Tools: []string{"read_reference", "get_history"}}
+	capsFiles   = &models.AgentCapabilities{Tools: []string{"send_file", "upload_file_artifact", "send_artifact"}}
+	capsPlain   = &models.AgentCapabilities{}
+	capsClarify = &models.AgentCapabilities{Tools: []string{"ask_question", "ask_form", "set_artifact_preview"}}
+	capsPreview = &models.AgentCapabilities{Tools: []string{"set_preview"}}
+)
+
+type memoryArtifacts struct {
+	data map[string]map[string]string
 }
 
-var (
-	capsPlain   = capsWriting()
-	capsClarify = &models.AgentCapabilities{
-		Interaction: models.InteractionClarify,
-		Tools:       []string{models.ToolAskQuestion, models.ToolSetArtifactPreview, models.ToolSetPreview},
-		Reads:       []string{"*"},
-		Writes: []models.ProductWrite{
-			{Schema: models.SchemaClarifiedRequirement, Required: true}, {Schema: models.SchemaPlan, Required: true},
-			{Schema: models.SchemaResearch}, {Schema: models.SchemaPage},
-		},
+func (m *memoryArtifacts) Save(sessionID, name, kind, content string) (string, error) {
+	if m.data == nil {
+		m.data = map[string]map[string]string{}
 	}
-	capsClarifyRootCause = func() *models.AgentCapabilities {
-		c := capsClarify.Clone()
-		c.Writes = append(c.Writes, models.ProductWrite{Schema: models.SchemaRootCause})
-		return c
-	}()
-	capsPreflight = &models.AgentCapabilities{
-		Interaction: models.InteractionClarify,
-		Tools:       []string{models.ToolAskQuestion, models.ToolAskForm, models.ToolSetArtifactPreview},
-		Reads:       []string{"*"},
-		Writes:      []models.ProductWrite{{Schema: models.SchemaPreflight, Required: true}},
+	if m.data[sessionID] == nil {
+		m.data[sessionID] = map[string]string{}
 	}
-	capsImplement = &models.AgentCapabilities{
-		Interaction: models.InteractionAuto,
-		Tools:       []string{models.ToolSetPreview, models.ToolUpdatePlanStatus},
-		Reads:       []string{"*"},
-		Writes:      []models.ProductWrite{{Schema: models.SchemaImplementationResult, Required: true}},
+	m.data[sessionID][name] = content
+	return "id-" + name, nil
+}
+func (m *memoryArtifacts) Get(sessionID, name string) (string, bool) {
+	c, ok := m.data[sessionID][name]
+	return c, ok
+}
+func (m *memoryArtifacts) List(sessionID string) []ArtifactInfo { return nil }
+func (m *memoryArtifacts) Delete(sessionID, name string) error {
+	if m.data != nil && m.data[sessionID] != nil {
+		delete(m.data[sessionID], name)
 	}
-	capsTestReview = &models.AgentCapabilities{
-		Interaction: models.InteractionAuto,
-		Tools:       []string{models.ToolSetPreview},
-		Reads:       []string{"*"},
-		Writes: []models.ProductWrite{
-			{Schema: models.SchemaTestResult, Required: true}, {Schema: models.SchemaReview, Required: true},
-		},
-	}
-	capsPreview = &models.AgentCapabilities{
-		Interaction: models.InteractionAuto,
-		Tools:       []string{models.ToolSetPreview},
-		Reads:       []string{"*"},
-	}
-)
+	return nil
+}

@@ -4,12 +4,10 @@ import (
 	"context"
 
 	"github.com/cocofhu/grasp/internal/chatsession"
-	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
-	projectapi "github.com/cocofhu/grasp/internal/project/api"
 	referenceapi "github.com/cocofhu/grasp/internal/reference/api"
 	"github.com/cocofhu/grasp/internal/reporting"
-	"github.com/cocofhu/grasp/internal/solo"
+	repositoryapi "github.com/cocofhu/grasp/internal/repositories/api"
 	soloapi "github.com/cocofhu/grasp/internal/solo/api"
 	soloflowapi "github.com/cocofhu/grasp/internal/soloflow/api"
 	"github.com/cocofhu/grasp/internal/soloflow/session"
@@ -19,7 +17,6 @@ import (
 type Solo interface {
 	SoloSessions
 	SoloResidents
-	SoloIdlePolicy
 	SoloTranscript
 	SoloTurnQueue
 	SoloPreview
@@ -29,24 +26,19 @@ type Solo interface {
 
 // SoloSessions manages owned Solo sessions and their metadata.
 type SoloSessions interface {
-	ActiveProjectSessionCount(id string) int
+	ActiveRepositorySessionCount(id string) int
 	Create(ctx context.Context, user string, in session.SoloCreateInput) (*session.SoloSessionView, error)
 	Delete(ctx context.Context, id string, user string) error
 	Get(ctx context.Context, id string, user string) (*session.SoloSessionView, error)
 	List(ctx context.Context, user string, status string) ([]session.SoloSessionView, error)
-	Projects() projectapi.Repositories
+	Repositories() repositoryapi.Repositories
 	RenameSession(id string, user string, title string) (soloapi.SessionRecord, error)
 	SessionRecord(id string, user string) (soloapi.SessionRecord, error)
 }
 
-// SoloIdlePolicy reads and updates the idle policy of session sandboxes.
-type SoloIdlePolicy interface {
-	WorkflowKeepAlive(ctx context.Context, sessions map[string]string) (map[string]bool, error)
-	SetKeepAlive(ctx context.Context, id string, user string, on bool) (*session.SoloSessionView, error)
-}
-
 // SoloResidents controls and observes the sandbox used by a session.
 type SoloResidents interface {
+	SetKeepAlive(ctx context.Context, id string, user string, on bool) (*session.SoloSessionView, error)
 	Close(ctx context.Context, id string, user string) (*session.SoloSessionView, error)
 	Restart(ctx context.Context, id string, user string) (*session.SoloSessionView, error)
 	Resume(ctx context.Context, id string, user string) (*session.SoloSessionView, error)
@@ -61,18 +53,17 @@ type SoloTranscript interface {
 	TurnStates(ctx context.Context, id, user string, ids []string) (map[string]soloapi.TurnState, error)
 	Env(id string, user string) ([]soloapi.EnvEntry, error)
 	MessageHasAttachment(sessionID string, messageID string, ref string) bool
-	MessagePage(id string, user string, before string, limit int) (solo.MessagePage, error)
-	Transcript(id string, user string) ([]soloapi.Message, error)
-	Subscribe(id string, user string, afterSeq int, streamID ...string) (<-chan chatsession.Event, func(), error)
+	MessagePage(id string, user string, before string, limit int) (soloapi.MessagePage, error)
+	Subscribe(id string, user string, afterSeq int, streamID string) (<-chan chatsession.Event, func(), error)
 }
 
 // SoloTurnQueue submits and controls the owner’s queued turns.
 type SoloTurnQueue interface {
+	MessageReceipt(context.Context, string, string, string) (soloflowapi.Receipt, error)
 	Cancel(id string, user string) error
 	QueueTurn(id, user string, input session.SoloTurnInput) (soloflowapi.TurnWaiting, error)
 	RemoveQueued(id string, user string, turnID string) error
 	ReorderQueued(id string, user string, ids []string) error
-	SendAndSteer(ctx context.Context, id string, user string, text string, images []models.PromptImage, refs []session.ReferenceInput, picks ...models.ReactAnnotation) (chatsession.SteerOutcome, error)
 	SteerQueued(ctx context.Context, id string, user string, turnID string) (chatsession.SteerOutcome, error)
 }
 
@@ -95,8 +86,6 @@ type SoloModels interface {
 
 // SoloReferences resolves references for a Solo turn.
 type SoloReferences interface {
-	PrepareScopedReferences(ctx context.Context, scope referenceapi.Scope, inputs []session.ReferenceInput) ([]models.MessageReference, error)
-	RenderReferenceBlock(l lang.Tag, refs []models.MessageReference) string
 	SessionReferenceScope(id string, user string) (referenceapi.Scope, error)
-	LaunchReferenceScope(user string, agentName string, projectIDs []string) (referenceapi.Scope, error)
+	LaunchReferenceScope(user string, agentName string, repositoryIDs []string) (referenceapi.Scope, error)
 }

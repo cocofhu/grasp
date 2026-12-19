@@ -6,10 +6,11 @@ import (
 	"testing"
 	"time"
 
+	solo "github.com/cocofhu/grasp/internal/solo/api/storage"
+
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/notification"
 	"github.com/cocofhu/grasp/internal/notification/api"
-	"github.com/cocofhu/grasp/internal/run"
 
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
@@ -24,24 +25,17 @@ func setupNotificationDB(t *testing.T) *gorm.DB {
 	if err := db.AutoMigrate(
 		&models.NotificationRead{},
 		&models.NotificationBaseline{},
-		&models.Run{},
+		&models.SoloSession{},
 	); err != nil {
 		t.Fatal(err)
 	}
 	return db
 }
 
-func seedTerminalRun(t *testing.T, db *gorm.DB, id string, status models.RunStatus, title string, started time.Time, durSec int) {
+func seedTerminalSession(t *testing.T, db *gorm.DB, id string, status models.SoloStatus, title string, started time.Time, durSec int) {
 	t.Helper()
-	if err := db.Create(&models.Run{
-		ID:           id,
-		WorkflowID:   "wf",
-		WorkflowName: "demo-wf",
-		Title:        title,
-		Status:       status,
-		StartedAt:    started,
-		DurationSec:  durSec,
-		Progress:     100,
+	if err := db.Create(&models.SoloSession{
+		ID: id, UserID: "alice", Title: title, Status: status, CreatedAt: started, UpdatedAt: started.Add(time.Duration(durSec) * time.Second),
 	}).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -57,10 +51,10 @@ func listNotifications(svc *notification.Service, username string) ([]api.Item, 
 
 func TestNotificationListFirstAccessHistoryRead(t *testing.T) {
 	db := setupNotificationDB(t)
-	svc := notification.New(db, run.New(db))
+	svc := notification.New(db, solo.NewRecords(db))
 	past := time.Date(2026, 8, 1, 12, 0, 0, 0, time.UTC)
-	seedTerminalRun(t, db, "old-1", "completed", "历史完成", past, 60)
-	seedTerminalRun(t, db, "old-2", "failed", "历史失败", past.Add(time.Hour), 30)
+	seedTerminalSession(t, db, "old-1", "closed", "历史完成", past, 60)
+	seedTerminalSession(t, db, "old-2", "error", "历史失败", past.Add(time.Hour), 30)
 
 	items, err := listNotifications(svc, "alice")
 	if err != nil {
@@ -99,10 +93,10 @@ func TestNotificationListFirstAccessHistoryRead(t *testing.T) {
 
 func TestNotificationMarkReadIdempotentAndIsolation(t *testing.T) {
 	db := setupNotificationDB(t)
-	svc := notification.New(db, run.New(db))
+	svc := notification.New(db, solo.NewRecords(db))
 	start := time.Date(2026, 8, 10, 12, 0, 0, 0, time.UTC)
-	seedTerminalRun(t, db, "a", "completed", "A", start, 1)
-	seedTerminalRun(t, db, "b", "failed", "B", start.Add(time.Hour), 1)
+	seedTerminalSession(t, db, "a", "closed", "A", start, 1)
+	seedTerminalSession(t, db, "b", "error", "B", start.Add(time.Hour), 1)
 
 	if err := db.Create(&models.NotificationBaseline{
 		Username:  "alice",
@@ -133,7 +127,7 @@ func TestNotificationMarkReadIdempotentAndIsolation(t *testing.T) {
 		t.Fatal(err)
 	}
 	var n int64
-	db.Model(&models.NotificationRead{}).Where("username = ? AND run_id = ?", "alice", "a").Count(&n)
+	db.Model(&models.NotificationRead{}).Where("username = ? AND session_id = ?", "alice", "a").Count(&n)
 	if n != 1 {
 		t.Fatalf("idempotent insert grew rows: %d", n)
 	}
@@ -144,10 +138,10 @@ func TestNotificationMarkReadIdempotentAndIsolation(t *testing.T) {
 	}
 	var aUnread, bUnread bool
 	for _, it := range alice {
-		if it.RunID == "a" {
+		if it.SessionID == "a" {
 			aUnread = it.Unread
 		}
-		if it.RunID == "b" {
+		if it.SessionID == "b" {
 			bUnread = it.Unread
 		}
 	}
@@ -173,10 +167,10 @@ func TestNotificationMarkReadIdempotentAndIsolation(t *testing.T) {
 
 func TestNotificationMarkAllReadScansPool(t *testing.T) {
 	db := setupNotificationDB(t)
-	svc := notification.New(db, run.New(db))
+	svc := notification.New(db, solo.NewRecords(db))
 	start := time.Date(2026, 8, 10, 12, 0, 0, 0, time.UTC)
-	seedTerminalRun(t, db, "a", "completed", "A", start, 1)
-	seedTerminalRun(t, db, "b", "failed", "B", start.Add(time.Minute), 1)
+	seedTerminalSession(t, db, "a", "closed", "A", start, 1)
+	seedTerminalSession(t, db, "b", "error", "B", start.Add(time.Minute), 1)
 	if err := db.Create(&models.NotificationBaseline{
 		Username:  "alice",
 		EnabledAt: time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC),
@@ -204,7 +198,7 @@ func TestNotificationMarkAllReadScansPool(t *testing.T) {
 	}
 
 	// Empty-pool mark-all must not delete existing rows.
-	if err := db.Where("1 = 1").Delete(&models.Run{}).Error; err != nil {
+	if err := db.Where("1 = 1").Delete(&models.SoloSession{}).Error; err != nil {
 		t.Fatal(err)
 	}
 	if err := svc.MarkAllRead("alice"); err != nil {
@@ -223,10 +217,11 @@ func TestNotificationSurviveReopen(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db1.AutoMigrate(&models.NotificationRead{}, &models.NotificationBaseline{}, &models.Run{}); err != nil {
+	if err := db1.AutoMigrate(&models.NotificationRead{}, &models.NotificationBaseline{}, &models.SoloSession{}); err != nil {
 		t.Fatal(err)
 	}
-	svc1 := notification.New(db1, run.New(db1))
+	svc1 := notification.New(db1, solo.NewRecords(db1))
+	seedTerminalSession(t, db1, "persist-me", models.SoloStatusClosed, "Persistent", time.Now(), 1)
 	if err := svc1.MarkRead("alice", "persist-me"); err != nil {
 		t.Fatal(err)
 	}
@@ -237,11 +232,11 @@ func TestNotificationSurviveReopen(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db2.AutoMigrate(&models.NotificationRead{}, &models.NotificationBaseline{}, &models.Run{}); err != nil {
+	if err := db2.AutoMigrate(&models.NotificationRead{}, &models.NotificationBaseline{}, &models.SoloSession{}); err != nil {
 		t.Fatal(err)
 	}
 	var n int64
-	db2.Model(&models.NotificationRead{}).Where("username = ? AND run_id = ?", "alice", "persist-me").Count(&n)
+	db2.Model(&models.NotificationRead{}).Where("username = ? AND session_id = ?", "alice", "persist-me").Count(&n)
 	if n != 1 {
 		t.Fatalf("after reopen rows=%d", n)
 	}
@@ -249,21 +244,21 @@ func TestNotificationSurviveReopen(t *testing.T) {
 
 func TestNotificationValidation(t *testing.T) {
 	db := setupNotificationDB(t)
-	svc := notification.New(db, run.New(db))
+	svc := notification.New(db, solo.NewRecords(db))
 	if _, err := listNotifications(svc, "  "); err == nil {
 		t.Fatal("expected username required")
 	}
 	if err := svc.MarkRead("alice", "  "); err == nil {
-		t.Fatal("expected runId required")
+		t.Fatal("expected sessionId required")
 	}
 }
 
 func TestNotificationListPageBeyondFifty(t *testing.T) {
 	db := setupNotificationDB(t)
-	svc := notification.New(db, run.New(db))
+	svc := notification.New(db, solo.NewRecords(db))
 	start := time.Date(2026, 8, 10, 12, 0, 0, 0, time.UTC)
 	for i := 0; i < 55; i++ {
-		seedTerminalRun(t, db, fmt.Sprintf("run-%02d", i), "completed", fmt.Sprintf("N%d", i),
+		seedTerminalSession(t, db, fmt.Sprintf("session-%02d", i), "closed", fmt.Sprintf("N%d", i),
 			start.Add(time.Duration(i)*time.Minute), 30)
 	}
 	if err := db.Create(&models.NotificationBaseline{
@@ -292,20 +287,20 @@ func TestNotificationListPageBeyondFifty(t *testing.T) {
 	if len(page3.Items) != 15 {
 		t.Fatalf("page3 items=%d", len(page3.Items))
 	}
-	// Oldest run should appear on the last page (finished desc).
+	// Oldest notification appears on the last page.
 	last := page3.Items[len(page3.Items)-1]
-	if last.RunID != "run-00" {
-		t.Fatalf("expected oldest run-00 on page3 tail, got %s", last.RunID)
+	if last.SessionID != "session-00" {
+		t.Fatalf("expected oldest session-00 on page3 tail, got %s", last.SessionID)
 	}
 }
 
 func TestNotificationListPageFilterAndCounts(t *testing.T) {
 	db := setupNotificationDB(t)
-	svc := notification.New(db, run.New(db))
+	svc := notification.New(db, solo.NewRecords(db))
 	start := time.Date(2026, 8, 10, 12, 0, 0, 0, time.UTC)
-	seedTerminalRun(t, db, "a", "completed", "A", start, 1)
-	seedTerminalRun(t, db, "b", "failed", "B", start.Add(time.Minute), 1)
-	seedTerminalRun(t, db, "c", "completed", "C", start.Add(2*time.Minute), 1)
+	seedTerminalSession(t, db, "a", "closed", "A", start, 1)
+	seedTerminalSession(t, db, "b", "error", "B", start.Add(time.Minute), 1)
+	seedTerminalSession(t, db, "c", "closed", "C", start.Add(2*time.Minute), 1)
 	if err := db.Create(&models.NotificationBaseline{
 		Username:  "alice",
 		EnabledAt: time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC),
@@ -336,10 +331,10 @@ func TestNotificationListPageFilterAndCounts(t *testing.T) {
 
 func TestNotificationMarkAllReadBeyondPool(t *testing.T) {
 	db := setupNotificationDB(t)
-	svc := notification.New(db, run.New(db))
+	svc := notification.New(db, solo.NewRecords(db))
 	start := time.Date(2026, 8, 10, 12, 0, 0, 0, time.UTC)
 	for i := 0; i < 60; i++ {
-		seedTerminalRun(t, db, fmt.Sprintf("run-%02d", i), "completed", fmt.Sprintf("N%d", i),
+		seedTerminalSession(t, db, fmt.Sprintf("session-%02d", i), "closed", fmt.Sprintf("N%d", i),
 			start.Add(time.Duration(i)*time.Minute), 30)
 	}
 	if err := db.Create(&models.NotificationBaseline{
@@ -378,12 +373,12 @@ func TestNotificationMarkAllReadBeyondPool(t *testing.T) {
 
 func TestNotificationListSortsByFinishedDesc(t *testing.T) {
 	db := setupNotificationDB(t)
-	svc := notification.New(db, run.New(db))
+	svc := notification.New(db, solo.NewRecords(db))
 	// a starts earlier but finishes later (1h); b finishes 1 min after its start.
 	aStart := time.Date(2026, 8, 10, 12, 0, 0, 0, time.UTC)
 	bStart := time.Date(2026, 8, 10, 13, 0, 0, 0, time.UTC)
-	seedTerminalRun(t, db, "a", "completed", "A", aStart, 3600)
-	seedTerminalRun(t, db, "b", "failed", "B", bStart, 60)
+	seedTerminalSession(t, db, "a", "closed", "A", aStart, 3600)
+	seedTerminalSession(t, db, "b", "error", "B", bStart, 60)
 	if err := db.Create(&models.NotificationBaseline{
 		Username:  "alice",
 		EnabledAt: time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC),
@@ -395,7 +390,7 @@ func TestNotificationListSortsByFinishedDesc(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(items) != 2 || items[0].RunID != "b" || items[1].RunID != "a" {
+	if len(items) != 2 || items[0].SessionID != "b" || items[1].SessionID != "a" {
 		t.Fatalf("order=%+v", items)
 	}
 }

@@ -2,9 +2,7 @@
 import SlidingTabs from '@/components/ui/SlidingTabs.vue'
 import { useI18n } from 'vue-i18n'
 import type { TokenUsageEventRow } from '@/lib/shared/types'
-import { fmtCompactTokenCount, fmtTokenCount } from '@/lib/run/tokenUsage'
-import { displayRunTitle } from '@/lib/run/runTitle'
-import { truncateText } from '@/lib/shared/format'
+import { fmtCompactTokenCount, fmtTokenCount } from '@/lib/conversation/tokenUsage'
 import { TOKEN_LEDGER_STATUS_COLORS, fmtCost, type DrillTarget } from './tokenAnalyticsShared'
 import { phaseLabel, sourceLabel, statusLabel } from './tokenAnalyticsCharts'
 
@@ -28,9 +26,8 @@ function fmtAt(iso: string): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`
 }
 
-function runLabel(r: TokenUsageEventRow): string {
-  if (r.runTitle) return truncateText(displayRunTitle(r.runTitle).replace(/\s+/g, ' ').trim(), 36)
-  return r.runId || ''
+function sessionLabel(r: TokenUsageEventRow): string {
+  return r.sessionId || ''
 }
 
 const SORTS = ['time', 'total', 'cost'] as const
@@ -85,14 +82,12 @@ const SORTS = ['time', 'total', 'cost'] as const
             </td>
             <td class="max-w-[260px] truncate border-b border-line/60 py-1.5 pr-2">
               <button
-                v-if="r.runId"
+                v-if="r.sessionId"
                 type="button"
                 class="truncate text-accent-2 hover:underline"
-                :title="r.runTitle || r.runId"
-                @click="emit('drill', { dim: 'run', key: r.runId, name: runLabel(r) })"
-              >{{ runLabel(r) }}</button>
-              <span v-else-if="r.threadId" class="text-txt3">{{ t('pages.tokenAnalytics.events.thread') }}</span>
-              <span v-if="r.nodeType" class="ml-1 text-txt3">· {{ r.nodeType }}</span>
+                :title="r.sessionId"
+                @click="emit('drill', { dim: 'session', key: r.sessionId, name: sessionLabel(r) })"
+              >{{ sessionLabel(r) }}</button>
             </td>
             <td class="whitespace-nowrap border-b border-line/60 py-1.5 pr-2"><button v-if="r.modelKey" type="button" class="text-accent-2 hover:underline" @click="emit('drill', { dim: 'model', key: r.modelKey, name: r.modelKey })">{{ r.modelKey }}</button><span v-else>—</span></td>
             <td class="whitespace-nowrap border-b border-line/60 py-1.5 pl-2 text-right font-semibold tabular-nums" :title="fmtTokenCount(r.total)">{{ fmtCompactTokenCount(r.total) }}</td>

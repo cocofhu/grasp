@@ -1,15 +1,14 @@
 package app
 
 import (
-	"net/http"
+	"slices"
 	"strings"
 
-	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/lang"
 )
 
 // onboardingAgentNames are the Chinese canonical onboarding Agent names: the
-// built-in template labels, which the default workflow's agent_profile refs use.
+// same labels used by the team selector and Agent Studio.
 var onboardingAgentNames = func() []string {
 	out := make([]string, 0, len(TeamEngineerTemplates))
 	for _, r := range TeamEngineerTemplates {
@@ -29,7 +28,7 @@ func init() {
 
 // IsProtectedOnboardingAgentName reports whether name is a Chinese or English
 // canonical onboarding Agent. Identity is the name; there is no lock field.
-func IsProtectedOnboardingAgentName(name string) bool {
+func (builtins) IsProtectedOnboardingAgentName(name string) bool {
 	name = strings.TrimSpace(name)
 	if name == "" {
 		return false
@@ -48,13 +47,9 @@ func IsProtectedOnboardingAgentName(name string) bool {
 }
 
 // CanonicalOnboardingNames returns the built-in roles in onboarding order.
-func CanonicalOnboardingNames(language lang.Tag) []string {
+func (builtins) CanonicalOnboardingNames(language lang.Tag) []string {
 	if language == lang.EN {
-		return onboardingAgentNamesEN
+		return slices.Clone(onboardingAgentNamesEN)
 	}
-	return onboardingAgentNames
+	return slices.Clone(onboardingAgentNames)
 }
-
-// ErrProtectedOnboardingAgent is returned when a canonical onboarding Agent
-// would be deleted or renamed. The Agent is required by workflows.
-var ErrProtectedOnboardingAgent = apperr.New(http.StatusConflict, apperr.AgentProtected, "this Agent is used by the default workflow and cannot be deleted or renamed", nil)

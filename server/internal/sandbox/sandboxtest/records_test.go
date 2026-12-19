@@ -8,9 +8,9 @@ import (
 
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/internal/sandbox"
 	"github.com/cocofhu/grasp/internal/sandbox/api"
-	"github.com/cocofhu/grasp/internal/sandbox/record"
+	"github.com/cocofhu/grasp/internal/sandbox/api/record"
+	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox/api/storage"
 )
 
 // records is the subset of the Sandbox record store exercised by the contract.
@@ -19,12 +19,11 @@ type records interface {
 	Get(uint) (*record.Resident, error)
 	ByName(string) (*record.Resident, error)
 	List() ([]record.Resident, error)
-	RunNode(runID, nodeID string) (record.Resident, error)
 	Delete(uint) error
 
 	UpdatePulling(uint) error
 	UpdateCreating(uint) error
-	CompleteStart(id uint, name, home string, endpoint api.ResidentEndpoint, modelFingerprint, gitFingerprint string, at time.Time) (bool, error)
+	CompleteStart(id uint, reservation, name string, endpoint api.ResidentEndpoint, gitFingerprint string, at time.Time) (bool, error)
 	Occupied() (int64, error)
 	ReserveRecovery(uint) error
 	ReleaseRecovery(uint) error
@@ -33,12 +32,10 @@ type records interface {
 
 	SaveArchive(name, content string) error
 	ReadArchive(name string) (string, error)
-	ReadNodeArchive(runID, nodeID string, resident record.Resident) (string, error)
-	RunArchives(runID string) []api.ArchivedLog
 }
 
 var (
-	_ records = (*sandbox.Records)(nil)
+	_ records = (sandboxrecords.Records)(nil)
 	_ records = (*memoryRecords)(nil)
 )
 
@@ -56,7 +53,6 @@ func TestSandboxRecordsContract(t *testing.T) {
 				run  func(*testing.T, records)
 			}{
 				{"resident_crud", checkResidentCRUD},
-				{"run_node_selection", checkRunNodeSelection},
 				{"start_and_status_predicates", checkStart},
 				{"capacity_and_removal", checkCapacityAndRemoval},
 				{"archive_scope_and_retention", checkArchives},
@@ -78,5 +74,5 @@ func openSQLiteRecords(t *testing.T) records {
 			t.Error(err)
 		}
 	})
-	return sandbox.NewRecords(db)
+	return sandboxrecords.NewRecords(db)
 }

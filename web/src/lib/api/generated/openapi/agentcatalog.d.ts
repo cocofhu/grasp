@@ -56,7 +56,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Rename an Agent and update saved workflow references */
+        /** Rename an Agent */
         post: operations["renameAgent"];
         delete?: never;
         options?: never;
@@ -130,7 +130,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List built-in Agent role templates in workflow order */
+        /** List built-in Agent role templates */
         get: operations["listAgentTeamTemplates"];
         put?: never;
         post?: never;
@@ -410,15 +410,13 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The renamed Agent with the number of workflows updated. */
+            /** @description The renamed Agent. */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["AgentCatalogAgent"] & {
-                        updatedWorkflowCount: number;
-                    };
+                    "application/json": components["schemas"]["AgentCatalogAgent"];
                 };
             };
             400: components["responses"]["AgentCatalogFailure"];
@@ -793,7 +791,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
         };

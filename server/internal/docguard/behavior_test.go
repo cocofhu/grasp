@@ -8,7 +8,9 @@ import (
 
 func TestDocumentationFilesFollowManifest(t *testing.T) {
 	repo := fstest.MapFS{
-		"server/modules.json":                               {Data: []byte(`{"modules":{"book":{},"foo":{"paths":["plugins/foo/server"]}},"seams":{"extension":{"definition":"internal/book/api"}}}`)},
+		"server/architecture.json":                          {Data: []byte(`{"seams":{"extension":{"definition":"internal/book/api"}}}`)},
+		"server/modules/book.json":                          {Data: []byte(`{}`)},
+		"server/modules/foo.json":                           {Data: []byte(`{"paths":["plugins/foo/server"]}`)},
 		"plugins/foo/server/MODULE.md":                      {},
 		"sandbox-gateway/gateway/internal/driver/SEAM.md":   {},
 		"server/internal/fixtures/testdata/invalid/SEAM.md": {},

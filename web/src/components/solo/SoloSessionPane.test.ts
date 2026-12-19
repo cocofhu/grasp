@@ -2,11 +2,13 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { computed, ref } from 'vue'
 import { createI18n } from 'vue-i18n'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { discardDrafts } from '@/lib/solo/sessionDrafts'
+beforeEach(discardDrafts)
 import type { SoloTurn } from '@/lib/solo/acpTurn'
 import { turnsFromMessages } from '@/lib/solo/acpTurn'
 import type { SoloResources } from '@/lib/api/apiTypes'
-import ReactArtifactStage from '@/components/run/ReactArtifactStage.vue'
+import ReactArtifactStage from '@/components/conversation/ReactArtifactStage.vue'
 
 const box = vi.hoisted(() => ({
   getResources: vi.fn<(id: string, signal: AbortSignal) => Promise<SoloResources>>(),
@@ -16,13 +18,13 @@ const box = vi.hoisted(() => ({
     title: string
     agentName: string
     status: string
-    artifactRunId: string
+    workspaceDeleted?: boolean
     projectId: string
-    project?: { name?: string }
-    repos: Array<{ position: number; projectId: string; name: string; repoUrl: string; repoDirName: string; branch: string }>
+    repos: Array<{ position: number; repositoryId: string; name: string; repoUrl: string; repoDirName: string; branch: string }>
     initialModelId?: string
+    initialConfigurationId?: string
+    currentConfigurationId?: string
     currentModelId?: string
-    currentModelSet?: boolean
     skills?: string[]
     reasoningEffort?: string
     reasoningEfforts?: string[]
@@ -39,6 +41,7 @@ const box = vi.hoisted(() => ({
   stop: vi.fn(async () => true),
   send: vi.fn(async (..._args: unknown[]) => true),
   resumeSoloSession: vi.fn(),
+  deleteSoloSession: vi.fn(),
   load: vi.fn(),
   historyState: undefined as undefined | import('vue').Ref<string>,
   historySyncFailed: undefined as undefined | import('vue').Ref<boolean>,
@@ -59,6 +62,7 @@ vi.mock('vue-router', () => ({
 vi.mock('@/lib/api/api', () => ({
   api: {
     getSoloResources: box.getResources,
+    deleteSoloSession: box.deleteSoloSession,
     resumeSoloSession: (...args: unknown[]) => box.resumeSoloSession(...args),
     listAgents: vi.fn(async () => []),
     listModelConfigurations: vi.fn(async () => ({ items: [] })),
@@ -66,7 +70,7 @@ vi.mock('@/lib/api/api', () => ({
     cliModels: vi.fn(async () => ({ models: [] })),
   },
 }))
-vi.mock('@/lib/solo/useSoloSessions', () => ({ useSoloSessions: () => ({ upsert: vi.fn(), remove: vi.fn(), refresh: vi.fn(async () => undefined) }) }))
+vi.mock('@/lib/solo/useSoloSessions', () => ({ useSoloSessions: () => ({ sessions: ref([]), upsert: vi.fn(), remove: vi.fn(), refresh: vi.fn(async () => undefined) }) }))
 vi.mock('@/lib/solo/useSoloChat', () => ({
   useSoloChat: () => ({
     session: box.session,
@@ -117,10 +121,8 @@ const sessionState = (box.session = ref<NonNullable<typeof box.session>['value']
   title: 'Solo',
   agentName: 'Coder',
   status: 'running',
-  artifactRunId: '',
-  projectId: '',
-  project: undefined as { name?: string } | undefined,
-  repos: [] as Array<{ position: number; projectId: string; name: string; repoUrl: string; repoDirName: string; branch: string }>,
+  projectId: 'shop',
+  repos: [] as Array<{ position: number; repositoryId: string; name: string; repoUrl: string; repoDirName: string; branch: string }>,
 }))
 const statusState = (box.status = ref('running'))
 const phaseState = (box.phase = ref(''))
@@ -170,7 +172,7 @@ describe('SoloSessionPane', () => {
     const previous = sessionState.value
     sessionState.value = {
       ...previous,
-      repos: [{ position: 0, projectId: 'p1', name: 'Example', repoUrl: 'https://example.com/repo.git', repoDirName: 'repo', branch: 'main' }],
+      repos: [{ position: 0, repositoryId: 'p1', name: 'Example', repoUrl: 'https://example.com/repo.git', repoDirName: 'repo', branch: 'main' }],
     }
     const wrapper = mountPane(pages, { ReviewShell: false })
     const toolbarIds = () => wrapper.get('.conversation-toolbar').findAll('button[data-testid]')
@@ -445,25 +447,26 @@ describe('SoloSessionPane', () => {
     }
   })
 
-  it('passes only the current sandbox generation’s preview resources to the stage', async () => {
+  it('passes only the current session’s preview resources to the stage', async () => {
     const initial = sessionState.value
     let finishOld!: (value: SoloResources) => void
     const oldRequest = new Promise<SoloResources>((resolve) => { finishOld = resolve })
-    const port = { runId: 'solo-new', nodeId: 'solo', kind: 'port', port: 8899, proxyUrl: '/preview/new/', healthy: true }
+    const port = { sessionId: 'solo-new', kind: 'port', port: 8899, proxyUrl: '/preview/new/', healthy: true }
     box.getResources
       .mockReturnValueOnce(oldRequest)
-      .mockResolvedValueOnce({ runId: 'solo-new', artifacts: [], previewArtifact: 'demo.html', preview: port })
-    sessionState.value = { ...initial, artifactRunId: 'solo-old' }
+      .mockResolvedValueOnce({ sessionId: 'solo-new', artifacts: [], previewArtifact: 'demo.html', preview: port })
+    sessionState.value = { ...initial, id: 's1' }
     const wrapper = mountPane(pages)
     try {
       await flushPromises()
-      sessionState.value = { ...initial, artifactRunId: 'solo-new' }
+      await wrapper.setProps({ sessionId: 'solo-new' })
+      sessionState.value = { ...initial, id: 'solo-new' }
       await flushPromises()
-      finishOld({ runId: 'solo-old', artifacts: [], previewArtifact: 'old.html', preview: null })
+      finishOld({ sessionId: 's1', artifacts: [], previewArtifact: 'old.html', preview: null })
       await flushPromises()
       expect(box.getResources.mock.calls[0]?.[1].aborted).toBe(true)
       const stage = wrapper.getComponent(ReactArtifactStage)
-      expect(stage.props('nodeId')).toBe('solo')
+      expect(stage.props('sessionId')).toBe('solo-new')
       expect(stage.props('previewArtifact')).toBe('demo.html')
       expect(stage.props('registeredPreview')).toEqual(port)
     } finally {
@@ -488,7 +491,7 @@ describe('SoloSessionPane', () => {
   it.each(['failed', 'refusal'])('shows a fallback for a history reply that ended with %s but was saved as ok', async (stopReason) => {
     turns.value = turnsFromMessages([{
       id: 'failed', sessionId: 's1', role: 'assistant', content: '', status: 'ok', createdAt: '',
-      events: [{ data: { type: 'prompt_done', stopReason } }],
+      events: [{ op: 'event', data: { type: 'prompt_done', stopReason } }],
     }], () => '', 'Tool')
     const wrapper = mountPane(pages)
     try {
@@ -597,11 +600,10 @@ describe('SoloSessionPane', () => {
       title: 'Solo',
       agentName: 'Coder',
       status: 'error',
-      artifactRunId: '',
-      projectId: '',
+      projectId: 'shop',
       repos: [
-        { position: 0, projectId: 'web', name: 'webapp', repoUrl: 'https://github.com/acme/webapp.git', repoDirName: 'webapp', branch: 'main' },
-        { position: 1, projectId: 'api', name: 'api', repoUrl: 'https://github.com/acme/api.git', repoDirName: 'api', branch: 'main' },
+        { position: 0, repositoryId: 'web', name: 'webapp', repoUrl: 'https://github.com/acme/webapp.git', repoDirName: 'webapp', branch: 'main' },
+        { position: 1, repositoryId: 'api', name: 'api', repoUrl: 'https://github.com/acme/api.git', repoDirName: 'api', branch: 'main' },
       ],
     }
     const wrapper = mountPane(pages)
@@ -612,8 +614,8 @@ describe('SoloSessionPane', () => {
 
     const links = wrapper.findAll('[data-testid^="solo-error-edit-"]')
     expect(links.map((link) => link.attributes('href'))).toEqual([
-      '/settings/projects?edit=web',
-      '/settings/projects?edit=api',
+      '/settings/repositories?edit=web',
+      '/settings/repositories?edit=api',
     ])
     expect(links[0]?.text()).toContain('修改 webapp')
     expect(links[1]?.text()).toContain('修改 api')
@@ -663,6 +665,31 @@ describe('SoloSessionPane', () => {
     expect(select.text()).toContain('当前 Agent 还没有可用模型')
     expect(select.get('button').attributes('disabled')).toBeDefined()
     wrapper.unmount()
+  })
+
+  it('shows the default group after clearing the initial selection', async () => {
+    const { api } = await import('@/lib/api/api')
+    resetCliCatalog()
+    vi.mocked(api.listAgents).mockResolvedValueOnce([
+      { name: 'Coder', acpBackend: 'cursor', modelBinding: { kind: 'configuration', configurationId: 'current' } },
+    ] as never)
+    vi.mocked(api.listModelConfigurations).mockResolvedValueOnce({
+      items: [{ id: 'current', name: 'Default', backend: 'cursor', state: 'active', revision: 1, binding: { kind: 'platform', credentialId: 'k', modelId: 'primary' } }],
+    } as never)
+    vi.mocked(api.cliModels).mockResolvedValueOnce({ models: [{ id: 'primary', name: 'Primary', vendor: 'cursor' }] })
+    const previous = sessionState.value
+    const model = currentModelId.value
+    sessionState.value = { ...previous, initialConfigurationId: 'removed', currentConfigurationId: '' }
+    currentModelId.value = ''
+    const wrapper = mountPane(pages)
+    try {
+      await flushPromises()
+      expect(wrapper.get('[data-testid="solo-model-select-trigger"]').text()).toContain('Primary')
+    } finally {
+      wrapper.unmount()
+      sessionState.value = previous
+      currentModelId.value = model
+    }
   })
 
   it('shows the real model name instead of the configuration name and uses only the active session effort capabilities', async () => {
@@ -738,7 +765,7 @@ describe('SoloSessionPane', () => {
     await flushPromises()
     expect(wrapper.find('[data-testid="solo-stop-modal"]').exists()).toBe(false)
     await wrapper.get('[data-testid="solo-stop-sandbox"]').trigger('click')
-    expect(wrapper.text()).toContain('保存失败会保留原沙箱')
+    expect(wrapper.text()).toContain(pages.pages.solo.stop.body)
     await wrapper.get('[data-testid="solo-stop-confirm"]').trigger('click')
     await flushPromises()
     expect(box.stop).toHaveBeenCalledTimes(1)
@@ -916,6 +943,41 @@ describe('SoloSessionPane', () => {
     wrapper.unmount()
     sessionState.value = initial
     statusState.value = 'running'
+  })
+
+  it('shows retained history with deletion available and no sandbox or restart controls', async () => {
+    const initial = sessionState.value
+    sessionState.value = { ...initial, status: 'closed', workspaceDeleted: true }
+    statusState.value = 'closed'
+    turns.value = [turn('u:1', 'user', 'Saved request')]
+    const wrapper = mountPane(pages, {
+      ReviewShell: false,
+      AppModal: { props: ['open'], template: '<div v-if="open"><slot /><slot name="footer" /></div>' },
+    })
+    try {
+      await flushPromises()
+      expect(wrapper.get('[data-testid="solo-closed-bar"]').text()).toContain(pages.pages.solo.closedBar.workspaceDeleted)
+      expect(wrapper.get('[data-testid="solo-transcript"]').text()).toContain('Saved request')
+      for (const id of ['solo-send', 'solo-resume', 'sandbox-info-toggle', 'conversation-panel-toggle', 'workspace-changes']) {
+        expect(wrapper.find(`[data-testid="${id}"]`).exists()).toBe(false)
+      }
+      expect(wrapper.find('[data-testid="solo-closed-bar"] button').exists()).toBe(false)
+      await wrapper.get('[data-testid="conversation-options-trigger"]').trigger('click')
+      await flushPromises()
+      const remove = Array.from(document.body.querySelectorAll('button[data-picker-opt]')).find(button =>
+        button.textContent?.includes(pages.pages.solo.delete.title),
+      )
+      expect(remove).toBeTruthy()
+      ;(remove as HTMLButtonElement).click()
+      await flushPromises()
+      await wrapper.get('[data-testid="solo-delete-confirm"]').trigger('click')
+      expect(box.deleteSoloSession).toHaveBeenCalledWith('s1')
+    } finally {
+      wrapper.unmount()
+      sessionState.value = initial
+      statusState.value = 'running'
+      turns.value = []
+    }
   })
 
   it('hides the selector on a closed session and disables it when sending is blocked', async () => {

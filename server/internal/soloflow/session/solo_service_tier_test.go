@@ -6,16 +6,16 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/credential"
 	credentialapi "github.com/cocofhu/grasp/internal/credential/api"
 	"github.com/cocofhu/grasp/internal/credential/credentialtest"
 	"github.com/cocofhu/grasp/internal/lifecycle"
 	"github.com/cocofhu/grasp/internal/modelconfig"
+	modelcatalog "github.com/cocofhu/grasp/internal/modelconfig/api/catalog"
+	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
 	"github.com/cocofhu/grasp/internal/modelconfig/modelconfigtest"
-	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/project"
+	"github.com/cocofhu/grasp/internal/repositories"
 )
 
 func serviceTierFixture(t *testing.T) *SoloService {
@@ -27,24 +27,24 @@ func serviceTierFixture(t *testing.T) *SoloService {
 	if err := db.Save(&configuration).Error; err != nil {
 		t.Fatal(err)
 	}
-	soloFixtureAgentCatalog(base).SetModelConfigurationResolver(func(*modelrouting.Binding) (string, error) { return "codex", nil })
+	soloFixtureAgentCatalog(base).SetModelConfigurationResolver(func(*modelrouting.AgentBinding) (string, error) { return "codex", nil })
 	agent, _ := base.agents.Get("agentA")
 	agent.AcpBackend = "codex"
 	if err := soloFixtureAgentCatalog(base).Save(agent); err != nil {
 		t.Fatal(err)
 	}
-	return NewSoloService(db, nil, base.agents, project.New(db, nil, nil))
+	return NewSoloService(db, nil, base.agents, repositories.New(db, nil, nil))
 }
 
 func TestSoloServiceTierPreservesEffortAndAppliesOnlyAtNextTurn(t *testing.T) {
 	solo := serviceTierFixture(t)
 	row := models.SoloSession{ID: "fast-settings", UserID: "alice", AgentName: "agentA", Status: models.SoloStatusRunning,
-		CurrentConfigurationID: "sandbox-fixture", AppliedConfigurationID: "sandbox-fixture", CurrentModelSet: true, AppliedModelSet: true,
+		CurrentConfigurationID: "sandbox-fixture", AppliedConfigurationID: "sandbox-fixture",
 		CurrentReasoningEffort: "high", AppliedReasoningEffort: "high"}
 	if err := solo.db.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}
-	viewer, stop, err := solo.Subscribe(row.ID, "alice", -1)
+	viewer, stop, err := solo.Subscribe(row.ID, "alice", -1, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,7 +88,7 @@ func TestSoloServiceTierFollowsTheResponsesConnection(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	connections := modelconfig.NewConnections(solo.db)
+	connections := modelcatalog.NewConnections(solo.db)
 	connection, err := connections.Create(modelrouting.Connection{
 		Name: "OpenAI", ProviderID: "openai", Protocol: modelrouting.ProtocolResponses, BaseURL: "https://api.openai.com/v1", CredentialID: key.ID,
 		Models:            []modelrouting.Model{{ID: "gpt-6.2-sol"}, {ID: "custom"}},
@@ -112,7 +112,7 @@ func TestSoloServiceTierFollowsTheResponsesConnection(t *testing.T) {
 		t.Fatal(err)
 	}
 	row := models.SoloSession{ID: "api-fast-settings", UserID: "alice", AgentName: "agentA", Status: models.SoloStatusRunning,
-		CurrentConfigurationID: configuration.ID, AppliedConfigurationID: configuration.ID, CurrentModelSet: true, AppliedModelSet: true,
+		CurrentConfigurationID: configuration.ID, AppliedConfigurationID: configuration.ID,
 		CurrentReasoningEffort: "high", AppliedReasoningEffort: "high"}
 	if err := solo.db.Create(&row).Error; err != nil {
 		t.Fatal(err)
@@ -131,79 +131,5 @@ func TestSoloServiceTierFollowsTheResponsesConnection(t *testing.T) {
 	var inputErr *SoloError
 	if !errors.As(err, &inputErr) || inputErr.Code != "service_tier_unavailable" {
 		t.Fatalf("compatible route accepted Fast: %v", err)
-	}
-}
-
-type tierSettingsAligner struct {
-	before func()
-	err    error
-	tier   string
-}
-
-func (a *tierSettingsAligner) AlignChatSettings(_ context.Context, _ uint, _, _, tier string) (ChatSwitch, error) {
-	a.tier = tier
-	if a.before != nil {
-		a.before()
-	}
-	return ChatSwitch{Restarted: true}, a.err
-}
-
-func TestSoloServiceTierAppliesAndRollsBackWithoutClobberingANewerChoice(t *testing.T) {
-	for _, outcome := range []string{"success", "rollback", "newer-choice"} {
-		t.Run(outcome, func(t *testing.T) {
-			solo := serviceTierFixture(t)
-			row := models.SoloSession{ID: "fast-apply", UserID: "alice", AgentName: "agentA", Status: models.SoloStatusRunning,
-				CurrentConfigurationID: "sandbox-fixture", AppliedConfigurationID: "sandbox-fixture", CurrentModelSet: true, AppliedModelSet: true,
-				CurrentReasoningEffort: "high", AppliedReasoningEffort: "high", CurrentServiceTier: "fast"}
-			if err := solo.db.Create(&row).Error; err != nil {
-				t.Fatal(err)
-			}
-			aligner := &tierSettingsAligner{}
-			if outcome != "success" {
-				aligner.err = errors.New("CLI rejected speed tier")
-			}
-			if outcome == "newer-choice" {
-				aligner.before = func() {
-					standard := ""
-					if _, err := solo.SetCurrentModelSettings(context.Background(), row.ID, "alice", nil, nil, &standard); err != nil {
-						t.Fatal(err)
-					}
-				}
-			}
-			solo.SetModelAlignerForTest(aligner)
-			viewer, stop, subscribeErr := solo.Subscribe(row.ID, "alice", -1)
-			if subscribeErr != nil {
-				t.Fatal(subscribeErr)
-			}
-			defer stop()
-			<-viewer
-			changed, err := solo.alignSessionModel(context.Background(), solo.lookup(row.ID), 1, &row)
-			if aligner.tier != "fast" || (err != nil) != (outcome != "success") {
-				t.Fatalf("tier not applied independently: changed=%t requested=%q err=%v", changed, aligner.tier, err)
-			}
-			if outcome == "rollback" {
-				select {
-				case event := <-viewer:
-					if event.Event != string(SoloEventModel) || !slices.Equal(event.Payload["serviceTiers"].([]string), []string{"fast"}) || event.Payload["serviceTier"] != "" {
-						t.Fatalf("rollback did not restore capability: %+v", event)
-					}
-				default:
-					t.Fatal("missing rollback notification")
-				}
-			}
-			stored, _ := solo.Require(row.ID, "alice")
-			if stored.CurrentReasoningEffort != "high" || stored.AppliedReasoningEffort != "high" {
-				t.Fatalf("tier changed reasoning: %+v", stored)
-			}
-			if outcome == "success" && (!changed || stored.AppliedServiceTier != "fast" || stored.CurrentServiceTier != "fast") {
-				t.Fatalf("successful tier not remembered: %+v", stored)
-			}
-			if outcome != "success" && (stored.CurrentServiceTier != "" || stored.AppliedServiceTier != "") {
-				t.Fatalf("failed tier was not rolled back: %+v", stored)
-			}
-			if outcome == "rollback" && stored.ModelNotice != apperr.ModelSwitchFailed || outcome == "newer-choice" && stored.ModelNotice != "" {
-				t.Fatalf("rollback clobbered a newer setting or lost notice: %+v", stored)
-			}
-		})
 	}
 }

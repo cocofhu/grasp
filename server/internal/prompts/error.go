@@ -5,8 +5,7 @@ import (
 )
 
 // Error is an error whose message is a catalog entry, so whoever shows it can
-// render it in its reader's language. Error keeps the Chinese fallback for
-// legacy callers such as writeSecretsKeyErr, which returns it directly.
+// render it in its reader's language. Error() renders the default Chinese message.
 // Logs should render with Message(lang.EN, err), records with their own language.
 type Error struct {
 	Key  Key

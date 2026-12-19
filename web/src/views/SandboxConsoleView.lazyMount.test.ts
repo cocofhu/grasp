@@ -75,7 +75,7 @@ vi.mock('@xterm/addon-fit', () => {
 
 vi.mock('@xterm/xterm/css/xterm.css', () => ({}))
 
-vi.mock('@/components/run/NovncPreviewPanel.vue', () => ({
+vi.mock('@/components/conversation/NovncPreviewPanel.vue', () => ({
   default: {
     name: 'NovncPreviewPanel',
     props: ['sandboxId', 'fill'],
@@ -89,7 +89,6 @@ const MOCK_SANDBOX: SandboxView = {
   id: 42,
   name: 'sb-42',
   profile: 'default',
-  purpose: 'solo',
   status: 'running',
   createdAt: '2026-01-01T00:00:00Z',
   updatedAt: '2026-01-01T00:00:00Z',
@@ -325,11 +324,12 @@ describe('SandboxConsoleView IDE/ACP lazy mount', () => {
     wrapper.unmount()
   })
 
-  it('log tab failure is not empty state and keeps prior content', async () => {
+  it.each(['response', 'transport'])('log tab keeps prior content on a %s failure', async (failure) => {
     const wrapper = await mountConsole()
     apiMocks.sandboxLog.mockReset()
     apiMocks.sandboxLog.mockResolvedValueOnce({ content: 'boot ok\n', live: true, found: true })
-    apiMocks.sandboxLog.mockRejectedValueOnce(new Error('docker gone'))
+    if (failure === 'transport') apiMocks.sandboxLog.mockRejectedValueOnce(new Error('docker gone'))
+    else apiMocks.sandboxLog.mockRejectedValueOnce(Object.assign(new Error('read failed'), { status: 502, code: 'sandbox_log_unavailable' }))
     const logBtn = wrapper.findAll('button').find((b) => b.text().includes('日志'))
     expect(logBtn).toBeTruthy()
     await logBtn!.trigger('click')
@@ -340,7 +340,7 @@ describe('SandboxConsoleView IDE/ACP lazy mount', () => {
     expect(refresh).toBeTruthy()
     await refresh!.trigger('click')
     await flushPromises()
-    expect(wrapper.find('[data-testid="sandbox-console-log-error"]').exists()).toBe(true)
+    expect(wrapper.get('[data-testid="sandbox-console-log-error"]').text()).toContain(failure === 'transport' ? '日志请求失败' : 'read failed')
     expect(wrapper.text()).toContain('boot ok')
     expect(wrapper.find('[data-testid="sandbox-console-log-empty"]').exists()).toBe(false)
     wrapper.unmount()

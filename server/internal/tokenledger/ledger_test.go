@@ -4,8 +4,6 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/workflow/workflowtest"
-
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/tokenledger/internal/app"
@@ -23,7 +21,7 @@ func sumRows(rows []store.TokenUsageEvent) int64 {
 
 func TestRowsAttributesUncoveredRemainderToUnknown(t *testing.T) {
 	rows := app.Rows(ledgertest.Entry{
-		Source: models.TokenLedgerSourceWorkflow,
+		Source: models.TokenLedgerSourceSolo,
 		Usage:  &models.TokenUsage{InputTokens: 100, OutputTokens: 40},
 		ByModel: models.TokenUsageByModel{
 			"gpt-x": {InputTokens: 70, OutputTokens: 40, Source: models.TokenUsageSourceUpstream},
@@ -59,53 +57,18 @@ func TestRowsLegacyFlatUsageAndExplicitZero(t *testing.T) {
 	}
 }
 
-func TestRecordResolvesRunWorkflowAndWorkspace(t *testing.T) {
-	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "ledger_record.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	must := func(v any) {
-		t.Helper()
-		if err := db.Create(v).Error; err != nil {
-			t.Fatal(err)
-		}
-	}
-	must(&workflowtest.Definition{ID: "wf1", Name: "main", Version: 1})
-	must(&models.Run{ID: "r1", WorkflowID: "wf1", WorkflowName: "main", Title: "Run One", Status: "running"})
-
-	ledgertest.Record(db, ledgertest.Entry{
-		Source: models.TokenLedgerSourceWorkflow, RunID: "r1", NodeID: "n1", NodeType: "agent",
-		Status: models.TokenLedgerStatusFailed,
-		Usage:  &models.TokenUsage{InputTokens: 10, OutputTokens: 2},
-	})
-	var rows []store.TokenUsageEvent
-	if err := db.Find(&rows).Error; err != nil {
-		t.Fatal(err)
-	}
-	if len(rows) != 1 {
-		t.Fatalf("rows=%d", len(rows))
-	}
-	r := rows[0]
-	if r.WorkflowID != "wf1" || r.RunTitle != "Run One" {
-		t.Fatalf("metadata not resolved: %+v", r)
-	}
-	if r.Status != models.TokenLedgerStatusFailed || r.Total() != 12 {
-		t.Fatalf("row=%+v", r)
-	}
-}
-
 func TestRecordThreadEvent(t *testing.T) {
 	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "ledger_thread.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	ledgertest.Record(db, ledgertest.Entry{Source: models.TokenLedgerSourceSolo, ThreadID: "th1",
+	ledgertest.Record(db, ledgertest.Entry{Source: models.TokenLedgerSourceSolo, SessionID: "th1",
 		Status: models.TokenLedgerStatusCancelled, Usage: &models.TokenUsage{OutputTokens: 9}})
 	var r store.TokenUsageEvent
 	if err := db.First(&r).Error; err != nil {
 		t.Fatal(err)
 	}
-	if r.ThreadID != "th1" || r.Status != models.TokenLedgerStatusCancelled {
+	if r.SessionID != "th1" || r.Status != models.TokenLedgerStatusCancelled {
 		t.Fatalf("row=%+v", r)
 	}
 }

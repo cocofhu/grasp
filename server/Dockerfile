@@ -4,8 +4,7 @@
 # 承载业务二进制 + 前端静态产物;运行时配置由环境变量 + ConfigMap 挂载的
 # CONFIG_PATH 提供,镜像内不 COPY 任何配置 / 密钥。
 #
-# 需要 CGO(go-sqlite3)。运行阶段用 node:24-bookworm-slim:既有 glibc/SQLite
-# 运行时依赖,也提供 node 供 set_plan 做 Mermaid 11.x 语法校验。
+# go-sqlite3 使用 CGO。构建层和运行层统一采用 Debian Bookworm 的 glibc。
 
 # --- 构建时选择 ---
 FROM golang:1.26-bookworm AS feature-selection
@@ -28,7 +27,7 @@ COPY web/src/assets/provider-logos/ /src/web/src/assets/provider-logos/
 COPY sandbox-gateway/sandbox/Dockerfile sandbox-gateway/sandbox/IMAGE_LEVEL /src/sandbox-gateway/sandbox/
 COPY sandbox-gateway/sandbox/scripts/install-agent.sh /src/sandbox-gateway/sandbox/scripts/install-agent.sh
 COPY sandbox-gateway/scripts/agent-e2e-matrix.json /src/sandbox-gateway/scripts/agent-e2e-matrix.json
-RUN mkdir -p internal/envauth internal/modelrouting internal/runtime \
+RUN mkdir -p internal/envauth internal/modelconfig/api/toolpolicy internal/runtime \
         /src/web/src/data /src/sandbox-gateway/sandbox/internal/provider \
     && go run ./cmd/gen-plugins -manifest "$GRASP_PLUGINS" \
     && go run ./cmd/gen-codingtools -manifest "$GRASP_PLUGINS"
@@ -56,7 +55,7 @@ COPY --from=feature-selection /src/web/src/plugins/registry.generated.ts ./src/p
 COPY --from=feature-selection /src/web/src/data/codingtools.generated.json ./src/data/codingtools.generated.json
 COPY scripts/assert-no-approving-brand.mjs /src/scripts/assert-no-approving-brand.mjs
 # Sibling of /src/web, matching the frontend import of the Go effort catalog.
-COPY server/internal/modelrouting/provider_efforts.json /src/server/internal/modelrouting/provider_efforts.json
+COPY server/internal/modelconfig/api/toolpolicy/provider_efforts.json /src/server/internal/modelconfig/api/toolpolicy/provider_efforts.json
 RUN NODE_OPTIONS=--max-old-space-size=4096 npm run build
 
 # --- 沙箱运行时包 ---
@@ -89,7 +88,7 @@ RUN go mod download
 COPY server/ .
 COPY --from=feature-selection /src/server/cmd/server/plugins_gen.go ./cmd/server/plugins_gen.go
 COPY --from=feature-selection /src/server/internal/plugintest/registry_gen.go ./internal/plugintest/registry_gen.go
-COPY --from=feature-selection /src/server/internal/modelrouting/codingtools_gen.go ./internal/modelrouting/codingtools_gen.go
+COPY --from=feature-selection /src/server/internal/modelconfig/api/toolpolicy/codingtools_gen.go ./internal/modelconfig/api/toolpolicy/codingtools_gen.go
 COPY --from=feature-selection /src/server/internal/envauth/codingtools_gen.go ./internal/envauth/codingtools_gen.go
 COPY --from=feature-selection /src/server/internal/runtime/codingtools_gen.go ./internal/runtime/codingtools_gen.go
 COPY --from=feature-selection /src/server/internal/clicatalog/codingtools_gen.go ./internal/clicatalog/codingtools_gen.go
@@ -107,9 +106,7 @@ RUN COMMIT_SHA="${GIT_COMMIT:-$GITHUB_SHA}" && \
 RUN CGO_ENABLED=1 go build -trimpath -ldflags="-s -w" -o /out/grasp ./cmd/doctor
 
 # --- 运行 ---
-# 使用 node bookworm-slim 作为运行底包,使 set_plan 的 Mermaid 11.x 语法校验
-# (node + 内嵌 bundle.mjs)在镜像内可用,并与 web-builder 同 glibc。
-FROM node:24.24.0-bookworm-slim
+FROM debian:bookworm-slim
 RUN apt-get update && \
     apt-get install -y --no-install-recommends --only-upgrade libgnutls30 perl-base && \
     rm -rf /var/lib/apt/lists/*

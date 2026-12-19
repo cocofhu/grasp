@@ -28,7 +28,7 @@ Grasp 不直接对接各云厂商私有 API，而是统一通过**沙箱网关**
 | 删除 | `DELETE /api/v1/sandboxes/{id}` 返回 `2xx` |
 | 日志 | `GET /api/v1/sandboxes/{id}/logs?tail=` 返回 `{content}`；不支持时返回 `501` |
 | 就绪 | 状态进入 `running` 并返回 `session` 端点 |
-| 鉴权 | Bearer Token：网关侧配置 `SBGW_API_KEYS`，Grasp 侧配置 `GRASP_SANDBOX_GATEWAY_API_KEY` |
+| 鉴权 | Bearer Token：网关侧配置 `SBGW_API_KEYS`，Grasp 通过连接的 `api_key_env` 指定保存同一密钥的环境变量 |
 
 完整接口定义见仓库中的[网关契约](https://github.com/cocofhu/grasp/blob/main/GATEWAY.md#minimum-compatible-api)。
 
@@ -53,8 +53,6 @@ SSH、会话与 IDE 端口均具备独立鉴权，可在网络互通时直连。
 
 ```yaml
 sandbox:
-  gateway_url: https://gateway-docker.example.test
-  gateway_transport: gateway
   gateways:
     - id: docker-v1
       url: https://gateway-docker.example.test

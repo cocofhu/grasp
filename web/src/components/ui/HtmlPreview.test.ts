@@ -114,20 +114,6 @@ describe('HtmlPreview content-fit clamp', () => {
     wrapper.unmount()
   })
 
-  it('subtracts contentHeightOffsetPx from the clamp (reviewing strip)', async () => {
-    const wrapper = mountPreview({ contentHeightOffsetPx: 28 })
-    await flushPromises()
-
-    const expectedCap =
-      contentFitPreviewCapPx(1000, 60) - HTML_PREVIEW_DEFAULT_TOOLBAR_PX - 28
-    await sendResize(wrapper, 2000)
-
-    const iframe = wrapper.find('iframe')
-    expect((iframe.element as HTMLIFrameElement).style.height).toBe(`${expectedCap}px`)
-    expect(iframe.attributes('scrolling')).toBe('auto')
-    wrapper.unmount()
-  })
-
   it('inline mode clamps to full vh cap without toolbar deduction', async () => {
     const wrapper = mountPreview({ mode: 'inline', fitContent: false })
     await flushPromises()

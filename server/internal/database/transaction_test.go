@@ -45,7 +45,7 @@ func checkHandleTransaction(t *testing.T, driver config.DatabaseDriver, dsn func
 			t.Error(err)
 		}
 	})
-	if err := db.AutoMigrate(&transactionProbe{}); err != nil {
+	if err := db.Migrator().CreateTable(&transactionProbe{}); err != nil {
 		t.Fatal(err)
 	}
 	handle := database.NewHandle(db)
@@ -59,7 +59,7 @@ func checkHandleTransaction(t *testing.T, driver config.DatabaseDriver, dsn func
 	rollback := errors.New("roll back transaction")
 	err = db.Transaction(func(outer *gorm.DB) error {
 		ctx := database.WithTx(t.Context(), outer)
-		if handle.Connection() != db {
+		if handle.For(t.Context()) != db {
 			t.Fatal("base connection changed inside a caller transaction")
 		}
 		if handle.For(ctx) != outer {

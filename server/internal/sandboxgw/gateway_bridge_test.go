@@ -74,7 +74,7 @@ func transportFixture(t *testing.T, driver string, targets map[int]string) (*Gat
 		_ = json.NewEncoder(w).Encode(GWSandbox{ID: "sb-one", Status: "running", Endpoints: eps})
 	}))
 	t.Cleanup(server.Close)
-	g, err := NewConfiguredGatewayClient(config.SandboxConfig{GatewayURL: server.URL, GatewayAPIKey: "synthetic-gateway-key", GatewayTransport: "gateway"})
+	g, err := NewConfiguredGatewayClient(config.SandboxConfig{Gateways: []config.GatewayConnectionConfig{{ID: "local", URL: server.URL, APIKey: "synthetic-gateway-key", Transport: "gateway"}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -129,7 +129,7 @@ func TestGatewayTransportHTTPWebSocketCDPAndPreview(t *testing.T) {
 			if err := g.WaitTransportReady(ctx); err != nil {
 				t.Fatal(err)
 			}
-			sb, err := g.Get(ctx, "sb-one")
+			sb, err := g.Get(ctx, qualifiedGatewayID("local", "sb-one"))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -175,11 +175,11 @@ func TestGatewayTransportHTTPWebSocketCDPAndPreview(t *testing.T) {
 			}
 			_ = ws.Close()
 			mgr := NewManager(g, ManagerOptions{InstallationID: testInstallationID})
-			preview, err := mgr.HostForPort(ctx, "sb-one", 5173)
+			preview, err := mgr.HostForPort(ctx, qualifiedGatewayID("local", "sb-one"), 5173)
 			if err != nil {
 				t.Fatal(err)
 			}
-			published, err := mgr.PublishPort(ctx, "sb-one", 5173)
+			published, err := mgr.PublishPort(ctx, qualifiedGatewayID("local", "sb-one"), 5173)
 			if err != nil || published != preview {
 				t.Fatalf("dynamic preview mapping: %s %s %v", preview, published, err)
 			}
@@ -192,7 +192,7 @@ func TestGatewayTransportHTTPWebSocketCDPAndPreview(t *testing.T) {
 			if string(body) != "retained-workspace" || keyLeaked.Load() || channels.Load() < 8 {
 				t.Fatalf("transport changed application behavior: body=%s leaked=%t channels=%d", body, keyLeaked.Load(), channels.Load())
 			}
-			if err := g.Destroy(ctx, "sb-one"); err != nil {
+			if err := g.Destroy(ctx, qualifiedGatewayID("local", "sb-one")); err != nil {
 				t.Fatal(err)
 			}
 			if conn, err := net.DialTimeout("tcp", preview, time.Second); err == nil {
@@ -214,7 +214,7 @@ func TestGatewayTransportSSHInputOutputAndExitStatus(t *testing.T) {
 		return 7
 	})
 	g, _, _ := transportFixture(t, "e2b", map[int]string{22: net.JoinHostPort(creds.host, strconv.Itoa(creds.port)), 8765: net.JoinHostPort(creds.host, strconv.Itoa(creds.port))})
-	sb, err := g.Get(context.Background(), "sb-one")
+	sb, err := g.Get(context.Background(), qualifiedGatewayID("local", "sb-one"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -248,7 +248,7 @@ func TestGatewayTransportTCPHalfCloseAndCancellation(t *testing.T) {
 		_, _ = conn.Write(append([]byte("after-stdin-eof:"), body...))
 	}()
 	g, _, _ := transportFixture(t, "docker", map[int]string{8765: ln.Addr().String()})
-	sb, err := g.Get(context.Background(), "sb-one")
+	sb, err := g.Get(context.Background(), qualifiedGatewayID("local", "sb-one"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -276,7 +276,7 @@ func TestGatewayTransportTCPHalfCloseAndCancellation(t *testing.T) {
 func TestGatewayTransportDiscoveryAndProfileFailClosed(t *testing.T) {
 	for _, metadata := range []string{`{"version":1}`, `{"version":2,"driver":"e2b","transport":"grasp-tcp-v1","ports":{"ssh":22}}`} {
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _, _ = io.WriteString(w, metadata) }))
-		g, err := NewConfiguredGatewayClient(config.SandboxConfig{GatewayURL: server.URL, GatewayAPIKey: "key", GatewayTransport: "gateway"})
+		g, err := NewConfiguredGatewayClient(config.SandboxConfig{Gateways: []config.GatewayConnectionConfig{{ID: "local", URL: server.URL, APIKey: "key", Transport: "gateway"}}})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -321,7 +321,7 @@ func TestGatewayTransportClosesActiveConnections(t *testing.T) {
 		_, _ = io.Copy(io.Discard, conn)
 	}()
 	g, _, _ := transportFixture(t, "docker", map[int]string{8765: ln.Addr().String()})
-	sb, err := g.Get(context.Background(), "sb-one")
+	sb, err := g.Get(context.Background(), qualifiedGatewayID("local", "sb-one"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -358,16 +358,16 @@ func TestMissingTransportRouteDoesNotMeanSandboxWasDestroyed(t *testing.T) {
 		_ = json.NewEncoder(w).Encode(GWSandbox{ID: "retained", Status: "running", Endpoints: map[string]string{"session": "192.0.2.200:8765"}})
 	}))
 	t.Cleanup(server.Close)
-	g, err := NewConfiguredGatewayClient(config.SandboxConfig{GatewayURL: server.URL, GatewayAPIKey: "synthetic-key", GatewayTransport: "gateway"})
+	g, err := NewConfiguredGatewayClient(config.SandboxConfig{Gateways: []config.GatewayConnectionConfig{{ID: "local", URL: server.URL, APIKey: "synthetic-key", Transport: "gateway"}}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = g.Close() })
-	_, err = g.Get(context.Background(), "retained")
+	_, err = g.Get(context.Background(), qualifiedGatewayID("local", "retained"))
 	if !errors.Is(err, ErrGatewayTransport) || GatewayRecordMissing(err) {
 		t.Fatalf("transport failure classified as destroyed sandbox: %v", err)
 	}
-	_, err = g.Get(context.Background(), "missing")
+	_, err = g.Get(context.Background(), qualifiedGatewayID("local", "missing"))
 	if !GatewayRecordMissing(err) {
 		t.Fatalf("missing sandbox record was not recognized: %v", err)
 	}

@@ -16,10 +16,10 @@ None.
 
 ## Public API
 
-- `api` defines Agent data and the configuration, workspace, and shared settings interfaces. Studio HTTP uses those three interfaces. Engine, Workflow, Solo, and Preview use the same Agent value, and each caller chooses when to read the effective configuration.
-- Onboarding supplies localized Solo content and the initial configuration. Agent catalog initializes or updates the built-in instructions under the existing write lock, keeping saved custom files and legacy configuration fields.
-- The composition root supplies model configuration resolution, binding validation, and product capability validation. Backend default directories and Runtime labels are generated from the same coding tool catalog. Agents and execution graphs share the capability types in `agentcapabilities`.
-- The HTTP entry point renames the Agent directory, then uses Workflow's existing transaction to update references. A transaction failure follows the existing reverse rename procedure.
+- [Catalog ports](api/catalog.go) separate Studio profile management, onboarding templates and runtime workspace access. Runtime defaults and files come from the same configured catalog. The [profile package](api/profile/profile.go) defines shared validation rules, import limits and MCP presets.
+- Onboarding supplies localized Solo content and the initial configuration. Agent catalog initializes or updates the built-in instructions under the existing write lock, preserving user files and settings. A language switch updates the built-in template only when its contents match the stored language.
+- The composition root supplies model configuration resolution, binding validation, and product capability validation. Backend default directories and Runtime labels are generated from the same coding tool catalog. The `agentcapabilities` package validates the tools granted to each Agent.
+- The Agent service serializes directory renames and updates the sidecar Git repository. It rejects attempts to delete or rename a protected built-in Agent.
 
 ## Allowed dependencies
 

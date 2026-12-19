@@ -6,12 +6,12 @@ import (
 	"sync"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/agentcatalog"
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+	"github.com/cocofhu/grasp/internal/agentcatalog/api/profile"
+	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/envauth"
-
 	"github.com/cocofhu/grasp/internal/lang"
-	"github.com/cocofhu/grasp/internal/modelrouting"
+	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
 	"github.com/cocofhu/grasp/internal/onboarding/api"
 	workspaceapi "github.com/cocofhu/grasp/internal/workspace/api"
 
@@ -21,7 +21,7 @@ import (
 // TeamService orchestrates Create Agent Team bootstrap + scoped template creates.
 type TeamService struct {
 	Workspace workspaceapi.ProfileReader
-	Skills    *agentcatalog.Service
+	Skills    agentapi.Provisioning
 	models    *ModelSelection
 
 	mu         sync.Mutex
@@ -30,7 +30,7 @@ type TeamService struct {
 }
 
 // NewTeamService wires dependencies.
-func NewTeamService(workspace workspaceapi.ProfileReader, skills *agentcatalog.Service, models *ModelSelection) *TeamService {
+func NewTeamService(workspace workspaceapi.ProfileReader, skills agentapi.Provisioning, models *ModelSelection) *TeamService {
 	return &TeamService{
 		Workspace:  workspace,
 		Skills:     skills,
@@ -40,9 +40,9 @@ func NewTeamService(workspace workspaceapi.ProfileReader, skills *agentcatalog.S
 	}
 }
 
-// ListTemplates returns the built-in workflow Agent templates.
+// ListTemplates returns the built-in Agent templates.
 func (s *TeamService) ListTemplates() []agentapi.TeamRoleTemplate {
-	return agentcatalog.AllCreateTemplates()
+	return s.Skills.Builtins().AllCreateTemplates()
 }
 
 // GetSession returns a bootstrap session by id.
@@ -66,7 +66,7 @@ func (s *TeamService) Bootstrap(req api.TeamBootstrapRequest) (api.TeamBootstrap
 	if err != nil {
 		return api.TeamBootstrapSession{}, err
 	}
-	for _, role := range agentcatalog.TeamTemplates() {
+	for _, role := range s.Skills.Builtins().TeamTemplates() {
 		name := EngineerDisplayName(norm.Prefix, role.RoleLabelZH)
 		if _, ok := s.Skills.Get(name); ok {
 			return api.TeamBootstrapSession{}, fmt.Errorf("%w: %s", api.ErrTeamAgentConflict, name)
@@ -146,9 +146,7 @@ func (s *TeamService) normalizeRequest(req api.TeamBootstrapRequest) (normalized
 		return normalizedTeamReq{}, fmt.Errorf("%w: %v", api.ErrTeamValidation, err)
 	}
 	mcp := req.MCP
-	if len(mcp) == 0 {
-		mcp = agentcatalog.DefaultPlatformMCP()
-	}
+
 	env := map[string]string{}
 	for k, v := range req.Env {
 		k = strings.TrimSpace(k)
@@ -186,9 +184,10 @@ func (s *TeamService) runBootstrap(sessionID string, req normalizedTeamReq) {
 	s.addResource(sessionID, api.TeamResourceKindWorkspace, ws.Name, "")
 	s.appendEvent(sessionID, "ok", "workspace ready: "+ws.Name)
 
-	s.appendEvent(sessionID, "warn", fmt.Sprintf("provision %d engineers from templates (inherit mcp/env)", len(agentcatalog.TeamTemplates())))
+	roles := s.Skills.Builtins().TeamTemplates()
+	s.appendEvent(sessionID, "warn", fmt.Sprintf("provision %d engineers from templates (inherit mcp/env)", len(roles)))
 
-	for _, role := range agentcatalog.TeamTemplates() {
+	for _, role := range roles {
 		name := EngineerDisplayName(req.Prefix, role.RoleLabelZH)
 		s.appendEvent(sessionID, "sys", "create agent from template "+role.ID+": "+name)
 		created, err := s.CreateAgentFromTemplate(CreateFromTemplateArgs{
@@ -221,7 +220,7 @@ func (s *TeamService) runRetry(sessionID string, req normalizedTeamReq) {
 	s.setStatus(sessionID, api.TeamSessionRunning, "")
 	s.appendEvent(sessionID, "sys", "retry: continue engineer provision (skip existing)")
 
-	for _, role := range agentcatalog.TeamTemplates() {
+	for _, role := range s.Skills.Builtins().TeamTemplates() {
 		name := EngineerDisplayName(req.Prefix, role.RoleLabelZH)
 		s.appendEvent(sessionID, "sys", "create agent from template "+role.ID+": "+name)
 		created, err := s.CreateAgentFromTemplate(CreateFromTemplateArgs{
@@ -269,7 +268,7 @@ func (s *TeamService) runRetry(sessionID string, req normalizedTeamReq) {
 }
 
 func (s *TeamService) finishBootstrap(sessionID string) {
-	s.appendEvent(sessionID, "ok", fmt.Sprintf("done: %d engineers", len(agentcatalog.TeamTemplates())))
+	s.appendEvent(sessionID, "ok", fmt.Sprintf("done: %d engineers", len(s.Skills.Builtins().TeamTemplates())))
 	s.setStatus(sessionID, api.TeamSessionReady, "")
 }
 
@@ -287,11 +286,11 @@ type CreateFromTemplateArgs struct {
 
 // CreateAgentFromTemplate creates one engineer from an embedded template.
 func (s *TeamService) CreateAgentFromTemplate(args CreateFromTemplateArgs) (agentapi.Agent, error) {
-	role, ok := agentcatalog.TeamRoleByID(args.TemplateID)
+	role, ok := s.Skills.Builtins().TeamRoleByID(args.TemplateID)
 	if !ok {
 		return agentapi.Agent{}, fmt.Errorf("%w: unknown template %s", api.ErrTeamValidation, args.TemplateID)
 	}
-	name, err := agentcatalog.NormalizeAndValidateAgentName(args.Name)
+	name, err := profile.NormalizeAndValidateAgentName(args.Name)
 	if err != nil {
 		return agentapi.Agent{}, fmt.Errorf("%w: %v", api.ErrTeamValidation, err)
 	}
@@ -301,7 +300,7 @@ func (s *TeamService) CreateAgentFromTemplate(args CreateFromTemplateArgs) (agen
 		}
 		return agentapi.Agent{}, fmt.Errorf("%w: %s", api.ErrTeamAgentConflict, name)
 	}
-	tmpl, err := agentcatalog.LoadTeamAgentTemplate(role.EmbedName, lang.Default)
+	tmpl, err := s.Skills.Builtins().LoadTeamAgentTemplate(role.EmbedName, lang.Default)
 	if err != nil {
 		return agentapi.Agent{}, err
 	}
@@ -312,11 +311,11 @@ func (s *TeamService) CreateAgentFromTemplate(args CreateFromTemplateArgs) (agen
 	}
 	backend := configuration.Backend
 	tmpl.InheritModel = false
-	tmpl.ModelBinding = &modelrouting.Binding{Kind: modelrouting.BindingConfiguration, ConfigurationID: configuration.ID, ConfigurationIDs: append([]string(nil), args.ModelConfigurationIDs...)}
-	tmpl.AcpBackend = modelrouting.Backend(backend)
-	tmpl.Layout.ConfigRoot = agentcatalog.DefaultConfigRootForBackend(tmpl.AcpBackend)
+	tmpl.ModelBinding = &modelrouting.AgentBinding{Kind: modelrouting.BindingConfiguration, ConfigurationID: configuration.ID, ConfigurationIDs: append([]string(nil), args.ModelConfigurationIDs...)}
+	tmpl.AcpBackend = clicatalog.Backend(backend)
+	tmpl.Layout.ConfigRoot = profile.DefaultConfigRootForBackend(tmpl.AcpBackend)
 	if strings.TrimSpace(tmpl.Layout.WorkspaceDir) == "" {
-		tmpl.Layout.WorkspaceDir = agentcatalog.DefaultWorkspaceDir
+		tmpl.Layout.WorkspaceDir = profile.DefaultWorkspaceDir
 	}
 
 	// Merge env: template < request
@@ -333,11 +332,9 @@ func (s *TeamService) CreateAgentFromTemplate(args CreateFromTemplateArgs) (agen
 	applyOnboardingAgentRegion(mergedEnv, string(backend), args.Region)
 	tmpl.Env = envauth.StripTemplateSecrets(mergedEnv)
 
-	// MCP: prefer request list when provided, else template
-	if len(args.MCP) > 0 {
+	// An explicitly empty selection disables all template servers.
+	if args.MCP != nil {
 		tmpl.MCP = args.MCP
-	} else if len(tmpl.MCP) == 0 {
-		tmpl.MCP = agentcatalog.DefaultPlatformMCP()
 	}
 
 	if err := s.Skills.Save(tmpl); err != nil {

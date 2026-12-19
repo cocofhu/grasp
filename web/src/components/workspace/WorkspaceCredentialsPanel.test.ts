@@ -454,7 +454,7 @@ describe('WorkspaceCredentialsPanel', () => {
     expect(wrapper.get('[data-testid="workspace-credential-known-hosts-label-ssh"]').text()).toBe('未配置已知主机')
     expect(wrapper.text()).not.toContain('AI / API Key')
     expect(wrapper.text()).not.toContain('不回显')
-    expect(wrapper.text()).not.toContain('凭据由项目统一管理')
+    expect(wrapper.text()).not.toMatch(/凭据由(?:项目|仓库)统一管理/)
     expect(wrapper.text()).not.toContain('编码助手和模型调用使用的密钥')
     expect(wrapper.text()).not.toContain('拉取、推送和合并请求使用的凭据')
     expect(wrapper.text()).not.toContain('通过 SSH 访问仓库时使用')
@@ -594,27 +594,6 @@ describe('WorkspaceCredentialsPanel', () => {
     expect(rowByAlias(wrapper, 'Cursor API key').text()).toContain('已配置')
     wrapper.unmount()
     confirm.mockRestore()
-  })
-
-  it('leaves adapter-managed credentials read only', async () => {
-    const wrapper = mountPanel({
-      items: [
-        ...config.items,
-        {
-          id: 'vault-key', type: 'custom', name: 'Vault token', provider: 'custom',
-          configured: true, masked: 'vk-…8888', source: 'vault',
-        },
-      ],
-    })
-    await flushPromises()
-    const row = rowByAlias(wrapper, 'Vault token')
-    expect(wrapper.get('[data-testid="workspace-credential-section-other"]').text()).toContain('Vault token')
-    expect(row.text()).toContain('由 vault 专用设置管理')
-    expect(row.find('[data-testid="workspace-credential-edit-vault-key"]').exists()).toBe(false)
-    expect(row.find('[data-testid="workspace-credential-fill-vault-key"]').exists()).toBe(false)
-    expect(row.find('[data-testid="workspace-credential-input-vault-key"]').exists()).toBe(false)
-    expect(row.find('[data-testid="workspace-credential-delete-vault-key"]').exists()).toBe(false)
-    wrapper.unmount()
   })
 
   it('hides the removed explanations in English and uses Edit and Fill in', async () => {
@@ -1069,7 +1048,7 @@ describe('WorkspaceCredentialsPanel', () => {
 
   it('shows only current workspace credentials when an empty Cursor slot exists beside CursorDefault', async () => {
     const rows: CredentialItem[] = [
-      { id: 'Cursor', type: 'ai', provider: 'cursor', name: 'Cursor', source: 'workspace', configured: false },
+      { id: 'Cursor', type: 'ai', provider: 'cursor', name: 'Cursor', configured: false },
       { id: 'arbitrary-empty-id', type: 'git', provider: 'gitlab', name: 'Old empty GitLab', configured: false, secretRevision: 3 },
       { id: 'old-format-key', type: 'ai', provider: 'cursor', name: 'Unclassified key', configured: true, masked: '••••' },
       { id: 'cursor-default', type: 'ai', purpose: 'tool_auth', toolId: 'cursor', secretKind: 'api_key', provider: 'cursor', name: 'CursorDefault', configured: true, masked: 'cursor-…1234' },
@@ -1084,19 +1063,15 @@ describe('WorkspaceCredentialsPanel', () => {
     wrapper.unmount()
   })
 
-  it('keeps current cleared credentials and read-only adapter entries visible', async () => {
+  it('keeps current cleared credentials visible', async () => {
     const rows: CredentialItem[] = [
       { id: 'cred-builtin-current-cleared', type: 'ai', purpose: 'tool_auth', toolId: 'cursor', secretKind: 'api_key', provider: 'cursor', name: 'Current cleared Cursor', configured: false, state: 'cleared' },
       { id: 'current-empty', type: 'git', purpose: 'git', provider: 'gitlab', name: 'Current GitLab', configured: false },
-      { id: 'cred-builtin-adapter-slot', type: 'custom', source: 'vault', name: 'Vault entry', configured: false },
     ]
     const wrapper = mountPanel({ items: rows }); await flushPromises()
-    expect(wrapper.findAll('[data-testid="workspace-credential-row"]')).toHaveLength(3)
+    expect(wrapper.findAll('[data-testid="workspace-credential-row"]')).toHaveLength(2)
     expect(wrapper.find('[data-testid="workspace-credential-fill-cred-builtin-current-cleared"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="workspace-credential-fill-current-empty"]').exists()).toBe(true)
-    const adapter = rowByAlias(wrapper, 'Vault entry')
-    expect(adapter.text()).toContain('vault')
-    expect(adapter.find('[data-testid="workspace-credential-fill-cred-builtin-adapter-slot"]').exists()).toBe(false)
     expect(mocks.del).not.toHaveBeenCalled(); wrapper.unmount()
   })
 
@@ -1350,7 +1325,7 @@ describe('WorkspaceCredentialsPanel', () => {
 
   it('deletes an unfilled Agent CLI credential from the trash button after confirmation', async () => {
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
-    const unfilled: CredentialItem = { id: 'cursor-empty', type: 'ai', name: '123123', purpose: 'tool_auth', toolId: 'cursor', provider: 'cursor', configured: false, source: 'workspace' }
+    const unfilled: CredentialItem = { id: 'cursor-empty', type: 'ai', name: '123123', purpose: 'tool_auth', toolId: 'cursor', provider: 'cursor', configured: false }
     const wrapper = mountPanel({ items: [...config.items, unfilled] })
     await flushPromises()
     const row = rowByAlias(wrapper, '123123')
@@ -1384,17 +1359,15 @@ describe('WorkspaceCredentialsPanel', () => {
     confirm.mockRestore()
   })
 
-  it('offers the trash button on every workspace credential kind but not on adapter-managed rows or inline', async () => {
+  it('offers the trash button on every workspace credential kind outside inline mode', async () => {
     const custom: CredentialItem = { id: 'custom-env', type: 'custom', name: 'Custom env', purpose: 'custom', provider: 'custom', envKey: 'MY_TOKEN', configured: false }
-    const empty: CredentialItem = { id: 'empty-api', type: 'ai', name: '1', purpose: 'model_api', issuer: 'deepseek', provider: 'deepseek', configured: false, source: 'workspace' }
-    const foreign: CredentialItem = { id: 'foreign-api', type: 'ai', name: 'Imported', purpose: 'model_api', issuer: 'openai', configured: true, masked: 'sk-…1', source: 'vault' }
-    const rows = [...config.items, custom, empty, serviceKey, foreign]
+    const empty: CredentialItem = { id: 'empty-api', type: 'ai', name: '1', purpose: 'model_api', issuer: 'deepseek', provider: 'deepseek', configured: false }
+    const rows = [...config.items, custom, empty, serviceKey]
     const wrapper = mountPanel({ items: rows })
     await flushPromises()
     for (const id of ['cursor-api', 'github', 'ssh', 'custom-env', 'empty-api', 'model-key']) {
       expect(wrapper.find(`[data-testid="workspace-credential-delete-${id}"]`).exists(), id).toBe(true)
     }
-    expect(wrapper.find('[data-testid="workspace-credential-delete-foreign-api"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid^="api-account-more-"]').exists()).toBe(false)
     wrapper.unmount()
 
@@ -1424,7 +1397,7 @@ describe('WorkspaceCredentialsPanel', () => {
 
   it('deletes an unconfigured workspace API account with the API account warning', async () => {
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
-    const empty: CredentialItem = { id: 'empty-api', type: 'ai', name: '1', purpose: 'model_api', issuer: 'deepseek', provider: 'deepseek', configured: false, source: 'workspace' }
+    const empty: CredentialItem = { id: 'empty-api', type: 'ai', name: '1', purpose: 'model_api', issuer: 'deepseek', provider: 'deepseek', configured: false }
     const wrapper = mountPanel({ items: [...config.items, empty, serviceKey] })
     await flushPromises()
     expect(wrapper.get('[data-testid="workspace-credential-section-api"]').get('.credentials-section-count').text()).toBe('2')

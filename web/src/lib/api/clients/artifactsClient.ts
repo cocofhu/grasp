@@ -1,14 +1,8 @@
-import { apiErrorText, readErrorBody, responseError } from '../apiErrors'
+import { responseError } from '../apiErrors'
 import type { Artifact } from '../../shared/types'
-import { acceptLanguage, i18n } from '../../shared/i18n'
-import {
-  isDraining,
-  mutationsBlocked,
-  showDrainToast,
-  shutdownState,
-} from '../../composables/useShutdownState'
-import { apiState, BASE, blobContentUrl, origin, redirectToLogin, req } from '../httpCore'
-import type { ArtifactTree, PaginatedResponse } from '../apiTypes'
+import { acceptLanguage } from '../../shared/i18n'
+import { BASE, blobContentUrl, origin, redirectToLogin, req } from '../httpCore'
+import type { PaginatedResponse } from '../apiTypes'
 
 function filenameFromContentDisposition(header: string | null, fallback: string): string {
   if (!header) return fallback
@@ -27,30 +21,22 @@ function filenameFromContentDisposition(header: string | null, fallback: string)
   return fallback
 }
 
-/** Scope of one artifacts page: everything, one workflow, or the Agent-session bucket. */
-export type ArtifactListScope =
-  | { workflowId?: undefined; session?: undefined }
-  | { workflowId: string; session?: undefined }
-  | { workflowId?: undefined; session: true }
-
-type ListArtifactsParams = ArtifactListScope & {
+type ListArtifactsParams = {
+  groupBy?: 'session'
+  sessionId?: string
   page?: number
   pageSize?: number
   q?: string
-  /** Page by Run (total/pageSize = Run count; items = whole-Run flat list). */
-  groupBy?: 'run'
 }
 
 export const artifactsClient = {
-  getArtifactTree: () => req<ArtifactTree>('/artifacts/tree'),
   listArtifacts: (params: ListArtifactsParams) => {
     const qs = new URLSearchParams()
-    if (params.workflowId) qs.set('workflowId', params.workflowId)
-    if (params.session) qs.set('session', '1')
+    if (params.sessionId) qs.set('sessionId', params.sessionId)
+    if (params.groupBy) qs.set('groupBy', params.groupBy)
     if (params.q) qs.set('q', params.q)
     if (params.page != null) qs.set('page', String(params.page))
     if (params.pageSize != null) qs.set('pageSize', String(params.pageSize))
-    if (params.groupBy) qs.set('groupBy', params.groupBy)
     return req<PaginatedResponse<Artifact>>(`/artifacts?${qs.toString()}`)
   },
   artifactContent: (id: string, opts?: { signal?: AbortSignal }) =>
@@ -59,8 +45,7 @@ export const artifactsClient = {
     req<
       Array<{
         artifactId: string
-        runId?: string
-        nodeId: string
+        sessionId?: string
         revision: number
         kind?: Artifact['kind']
         mimeType?: string
@@ -72,7 +57,6 @@ export const artifactsClient = {
     req<{
       artifactId: string
       revision: number
-      nodeId: string
       kind?: Artifact['kind']
       mimeType?: string
       sizeBytes: number
@@ -84,55 +68,23 @@ export const artifactsClient = {
     ),
   artifactDownloadUrl: (id: string, revision?: number) => `${origin()}/api/artifacts/${encodeURIComponent(id)}/download${revision ? `?revision=${revision}` : ''}`,
   artifactRawUrl: (id: string, revision?: number) => `${origin()}/api/artifacts/${encodeURIComponent(id)}/raw${revision ? `?revision=${revision}` : ''}`,
-  packRunArtifacts: async (runId: string): Promise<{ blob: Blob; filename: string }> => {
-    const res = await fetch(`${BASE}/runs/${encodeURIComponent(runId)}/artifacts/pack`, {
+  packSessionArtifacts: async (sessionId: string): Promise<{ blob: Blob; filename: string }> => {
+    const res = await fetch(`${BASE}/solo/sessions/${encodeURIComponent(sessionId)}/artifacts/pack`, {
       credentials: 'include',
       headers: acceptLanguage(),
     })
-    if (res.status === 401) {
-      redirectToLogin()
-      throw Object.assign(new Error('unauthorized'), { status: 401 })
-    }
     if (!res.ok) {
-      throw await responseError(res, `${res.status} pack failed`)
+      const error = await responseError(res, `${res.status} pack failed`)
+      if (res.status === 401) redirectToLogin()
+      throw error
     }
     const blob = await res.blob()
     const filename = filenameFromContentDisposition(
       res.headers.get('Content-Disposition'),
-      `${runId}-artifacts.zip`,
+      `${sessionId}-artifacts.zip`,
     )
     return { blob, filename }
   },
   blobContentUrl,
-  // DELETE returns 204 No Content — must not go through req()'s unconditional res.json().
-  deleteArtifact: async (id: string): Promise<void> => {
-    const path = `/artifacts/${id}`
-    if (mutationsBlocked()) {
-      const msg = shutdownState.message || i18n.global.t('common.shutdown.notAcceptingRequests')
-      showDrainToast(msg)
-      throw new Error(msg)
-    }
-    const res = await fetch(BASE + path, {
-      method: 'DELETE',
-      credentials: 'include',
-      headers: { 'Content-Type': 'application/json', ...acceptLanguage() },
-    })
-    apiState.checked = true
-    if (res.status === 204) {
-      apiState.online = true
-      return
-    }
-    if (res.status === 401) {
-      redirectToLogin()
-      throw Object.assign(new Error('unauthorized'), { status: 401 })
-    }
-    const body = await readErrorBody(res)
-    if (res.status === 503 && body?.status === 'shutting_down') {
-      const msg = i18n.global.t('common.shutdown.notAcceptingRequests')
-      showDrainToast(msg)
-      throw Object.assign(new Error(msg), { status: 503 })
-    }
-    if (!isDraining()) apiState.online = false
-    throw Object.assign(new Error(apiErrorText(body, `${res.status} ${path}`)), { status: res.status })
-  },
+  deleteArtifact: (id: string) => req<void>(`/artifacts/${id}`, { method: 'DELETE' }),
 }

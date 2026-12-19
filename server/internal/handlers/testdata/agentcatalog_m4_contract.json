@@ -5,7 +5,6 @@
     "cacheControl": "",
     "body": {
       "code": "authentication_required",
-      "error": "unauthorized",
       "message": "unauthorized"
     }
   },
@@ -31,7 +30,6 @@
     "cacheControl": "",
     "body": {
       "code": "invalid_request_body",
-      "error": "invalid request body",
       "message": "invalid request body"
     }
   },
@@ -41,7 +39,6 @@
     "cacheControl": "",
     "body": {
       "code": "request_invalid",
-      "error": "Bad Request",
       "message": "Bad Request"
     }
   },
@@ -63,15 +60,7 @@
         "configRoot": "/root/.config/opencode",
         "workspaceDir": "/root/workspace"
       },
-      "mcp": [
-        {
-          "headers": {
-            "Authorization": "Bearer ${GRASP_ARTIFACT_TOKEN}"
-          },
-          "name": "grasp-tool",
-          "url": "${GRASP_ARTIFACT_URL}"
-        }
-      ],
+      "mcp": [],
       "name": "reviewer"
     }
   },
@@ -88,15 +77,7 @@
         "configRoot": "/root/.config/opencode",
         "workspaceDir": "/root/workspace"
       },
-      "mcp": [
-        {
-          "headers": {
-            "Authorization": "Bearer ${GRASP_ARTIFACT_TOKEN}"
-          },
-          "name": "grasp-tool",
-          "url": "${GRASP_ARTIFACT_URL}"
-        }
-      ],
+      "mcp": [],
       "name": "analyst"
     }
   },
@@ -106,7 +87,6 @@
     "cacheControl": "",
     "body": {
       "code": "cross_origin_session_request",
-      "error": "cross_origin_session_request",
       "message": "cross_origin_session_request"
     }
   },
@@ -132,7 +112,6 @@
     "cacheControl": "",
     "body": {
       "code": "agent_name_taken",
-      "error": "agent already exists",
       "message": "agent already exists"
     }
   },
@@ -178,15 +157,7 @@
           "configRoot": "/root/.config/opencode",
           "workspaceDir": "/root/workspace"
         },
-        "mcp": [
-          {
-            "headers": {
-              "Authorization": "Bearer ${GRASP_ARTIFACT_TOKEN}"
-            },
-            "name": "grasp-tool",
-            "url": "${GRASP_ARTIFACT_URL}"
-          }
-        ],
+        "mcp": [],
         "name": "analyst"
       }
     ]
@@ -197,7 +168,6 @@
     "cacheControl": "",
     "body": {
       "code": "invalid_request_body",
-      "error": "invalid request body",
       "message": "invalid request body"
     }
   },
@@ -261,7 +231,6 @@
     "cacheControl": "",
     "body": {
       "code": "agent_not_found",
-      "error": "agent not found",
       "message": "agent not found",
       "params": {
         "agent": "reviewer"
@@ -274,7 +243,6 @@
     "cacheControl": "",
     "body": {
       "code": "agent_not_found",
-      "error": "agent not found",
       "message": "agent not found",
       "params": {
         "agent": "reviewer"
@@ -299,15 +267,7 @@
         "configRoot": "/root/.config/opencode",
         "workspaceDir": "/root/workspace"
       },
-      "mcp": [
-        {
-          "headers": {
-            "Authorization": "Bearer ${GRASP_ARTIFACT_TOKEN}"
-          },
-          "name": "grasp-tool",
-          "url": "${GRASP_ARTIFACT_URL}"
-        }
-      ],
+      "mcp": [],
       "name": "reviewer"
     }
   },
@@ -329,15 +289,7 @@
         "configRoot": "/root/.config/opencode",
         "workspaceDir": "/root/workspace"
       },
-      "mcp": [
-        {
-          "headers": {
-            "Authorization": "Bearer ${GRASP_ARTIFACT_TOKEN}"
-          },
-          "name": "grasp-tool",
-          "url": "${GRASP_ARTIFACT_URL}"
-        }
-      ],
+      "mcp": [],
       "name": "review"
     }
   },
@@ -375,7 +327,6 @@
     "cacheControl": "",
     "body": {
       "code": "shared_agent_unavailable",
-      "error": "Shared Agent settings are unavailable",
       "message": "Shared Agent settings are unavailable"
     }
   },
@@ -385,7 +336,6 @@
     "cacheControl": "",
     "body": {
       "code": "secret_env_key",
-      "error": "configure secrets as workspace credentials; environment variables cannot hold ANTHROPIC_API_KEY",
       "message": "configure secrets as workspace credentials; environment variables cannot hold ANTHROPIC_API_KEY",
       "params": {
         "keys": [
@@ -412,17 +362,8 @@
         "configRoot": "/root/.config/opencode",
         "workspaceDir": "/root/workspace"
       },
-      "mcp": [
-        {
-          "headers": {
-            "Authorization": "Bearer ${GRASP_ARTIFACT_TOKEN}"
-          },
-          "name": "grasp-tool",
-          "url": "${GRASP_ARTIFACT_URL}"
-        }
-      ],
-      "name": "review",
-      "updatedWorkflowCount": 0
+      "mcp": [],
+      "name": "review"
     }
   },
   "rename_missing": {
@@ -431,7 +372,6 @@
     "cacheControl": "",
     "body": {
       "code": "agent_not_found",
-      "error": "agent not found",
       "message": "agent not found",
       "params": {
         "agent": "missing"
@@ -444,7 +384,6 @@
     "cacheControl": "",
     "body": {
       "code": "agent_name_taken",
-      "error": "agent already exists",
       "message": "agent already exists"
     }
   },
@@ -466,17 +405,8 @@
         "configRoot": "/root/.config/opencode",
         "workspaceDir": "/root/workspace"
       },
-      "mcp": [
-        {
-          "headers": {
-            "Authorization": "Bearer ${GRASP_ARTIFACT_TOKEN}"
-          },
-          "name": "grasp-tool",
-          "url": "${GRASP_ARTIFACT_URL}"
-        }
-      ],
-      "name": "reviewer",
-      "updatedWorkflowCount": 0
+      "mcp": [],
+      "name": "reviewer"
     }
   },
   "role_templates": {
@@ -487,33 +417,10 @@
       "items": [
         {
           "capabilities": {
-            "interaction": "clarify",
-            "reads": [
-              "*"
-            ],
             "tools": [
               "ask_question",
               "set_artifact_preview",
               "set_preview"
-            ],
-            "writes": [
-              {
-                "required": true,
-                "schema": "clarified_requirement"
-              },
-              {
-                "required": true,
-                "schema": "plan"
-              },
-              {
-                "schema": "research"
-              },
-              {
-                "schema": "root_cause"
-              },
-              {
-                "schema": "page"
-              }
             ]
           },
           "embedName": "ClarifyAgent",
@@ -522,19 +429,8 @@
         },
         {
           "capabilities": {
-            "interaction": "auto",
-            "reads": [
-              "*"
-            ],
             "tools": [
-              "set_preview",
-              "update_plan_status"
-            ],
-            "writes": [
-              {
-                "required": true,
-                "schema": "implementation_result"
-              }
+              "set_preview"
             ]
           },
           "embedName": "ImplementAgent",
@@ -543,22 +439,8 @@
         },
         {
           "capabilities": {
-            "interaction": "auto",
-            "reads": [
-              "*"
-            ],
             "tools": [
               "set_preview"
-            ],
-            "writes": [
-              {
-                "required": true,
-                "schema": "test_result"
-              },
-              {
-                "required": true,
-                "schema": "review"
-              }
             ]
           },
           "embedName": "TestReviewAgent",
@@ -567,16 +449,7 @@
         },
         {
           "capabilities": {
-            "interaction": "auto",
-            "reads": [
-              "*"
-            ],
-            "writes": [
-              {
-                "required": true,
-                "schema": "merge_request"
-              }
-            ]
+            "tools": []
           },
           "embedName": "DeliverAgent",
           "id": "deliver",
@@ -619,7 +492,6 @@
     "cacheControl": "",
     "body": {
       "code": "shared_agent_unavailable",
-      "error": "shared agent unavailable",
       "message": "shared agent unavailable"
     }
   },
@@ -665,15 +537,7 @@
           "configRoot": "/root/.config/opencode",
           "workspaceDir": "/root/workspace"
         },
-        "mcp": [
-          {
-            "headers": {
-              "Authorization": "Bearer ${GRASP_ARTIFACT_TOKEN}"
-            },
-            "name": "grasp-tool",
-            "url": "${GRASP_ARTIFACT_URL}"
-          }
-        ],
+        "mcp": [],
         "name": "analyst"
       },
       {
@@ -690,15 +554,7 @@
           "configRoot": "/root/.config/opencode",
           "workspaceDir": "/root/workspace"
         },
-        "mcp": [
-          {
-            "headers": {
-              "Authorization": "Bearer ${GRASP_ARTIFACT_TOKEN}"
-            },
-            "name": "grasp-tool",
-            "url": "${GRASP_ARTIFACT_URL}"
-          }
-        ],
+        "mcp": [],
         "name": "reviewer"
       }
     ]

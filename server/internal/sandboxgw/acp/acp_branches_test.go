@@ -12,10 +12,10 @@ import (
 
 // idleOrDropServer replies to connect but does nothing / drops on chat, per mode.
 func silentConnectServer(t *testing.T, onChat func(conn *websocket.Conn)) (string, int) {
-	return wsServer(t, func(conn *websocket.Conn, op string, _ map[string]any) {
+	return wsServer(t, func(conn *websocket.Conn, op string, msg map[string]any) {
 		switch op {
 		case "connect":
-			_ = conn.WriteJSON(map[string]any{"op": "connected", "sessionId": "s"})
+			_ = conn.WriteJSON(connectedFrame(msg, "s"))
 		case "chat":
 			if onChat != nil {
 				onChat(conn)
@@ -25,6 +25,7 @@ func silentConnectServer(t *testing.T, onChat func(conn *websocket.Conn)) (strin
 }
 
 func TestChatStreamIdleAndConnClosed(t *testing.T) {
+	shortBridgeWatch(t)
 	// Idle: server sends nothing on chat.
 	h, p := silentConnectServer(t, nil)
 	c := NewACPClient(h, p).WithPassword(testBridgePassword).WithIdleTimeout(50 * time.Millisecond)
@@ -44,23 +45,24 @@ func TestChatStreamIdleAndConnClosed(t *testing.T) {
 	}
 }
 
-func TestChatStreamResultIdleAndCtx(t *testing.T) {
+func TestChatStreamIdleAndCtx(t *testing.T) {
+	shortBridgeWatch(t)
 	h, p := silentConnectServer(t, nil)
 	c := NewACPClient(h, p).WithPassword(testBridgePassword).WithIdleTimeout(50 * time.Millisecond)
 	if err := c.Connect(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	defer c.Close()
-	if _, err := c.ChatStreamResult(context.Background(), "x", nil, nil); !errors.Is(err, ErrChatIdle) {
-		t.Errorf("ChatStreamResult idle = %v", err)
+	if _, err := c.ChatStream(context.Background(), "x", nil, nil); !errors.Is(err, ErrChatIdle) {
+		t.Errorf("ChatStream idle = %v", err)
 	}
 
 	h2, p2 := silentConnectServer(t, nil)
 	c2 := connectAndClient(t, h2, p2)
 	ctx, cancel := context.WithTimeout(context.Background(), 40*time.Millisecond)
 	defer cancel()
-	if _, err := c2.ChatStreamResult(ctx, "x", nil, nil); !errors.Is(err, context.DeadlineExceeded) {
-		t.Errorf("ChatStreamResult ctx = %v", err)
+	if _, err := c2.ChatStream(ctx, "x", nil, nil); !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("ChatStream ctx = %v", err)
 	}
 }
 

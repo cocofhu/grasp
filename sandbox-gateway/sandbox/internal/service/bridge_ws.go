@@ -21,7 +21,7 @@ func (b *Bridge) Broadcast(v any) {
 	}
 	payload = b.stampUsageEvent(payload)
 
-	// 自动将 op:event 的 data 字段记录到事件日志，供刷新后重放
+	// Store the same frame that goes to live readers.
 	b.tryRecordBroadcast(payload)
 
 	deadline := time.Now().Add(10 * time.Second)

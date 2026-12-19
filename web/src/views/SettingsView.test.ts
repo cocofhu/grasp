@@ -355,7 +355,7 @@ describe('SettingsView grouped form behavior', () => {
     expect(help.text()).toContain('默认配置')
     expect(help.text()).toContain('自定义内存至少为 1024 MiB')
     expect(help.text()).toContain('E2B 的值须与所选模板一致')
-    expect(help.text()).toContain('从下一轮起生效')
+    expect(help.text()).toContain('每个项目最多使用一个活动沙箱')
     expect(resources.get('.settings-fields').text()).not.toContain('默认配置')
     w.unmount()
   })

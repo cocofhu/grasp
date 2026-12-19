@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
+
 	"github.com/cocofhu/grasp/internal/plugintest"
 
 	"github.com/cocofhu/grasp/internal/chatsession"
@@ -24,6 +26,7 @@ func TestM4SoloSubmitHTTPContract(t *testing.T) {
 		t.Fatal(err)
 	}
 	solo := solosession.NewSoloService(hn.db, hn.sandboxService(), hn.h.Agents, nil)
+	solo.SetProjects(hn.h.Projects, hn.sandboxService())
 	hn.useReferences(t, solo)
 	hn.h.Solo = solo
 	hn.h.Preview = newPreviewFixture(hn.db, hn.mgr)
@@ -32,14 +35,17 @@ func TestM4SoloSubmitHTTPContract(t *testing.T) {
 		steered:            make(chan string, 2),
 	}
 	hn.soloService().SetChatterForTest(chat)
-	hn.soloService().SetModelAlignerForTest(m4SoloQueueModelAligner{})
+	acp, port := sandboxtest.ACPServer(t)
+	t.Cleanup(acp.Close)
+	hn.fg.ACPPort = port
+	project := "project-m4-solo-submit-session"
 	sbx := models.Sandbox{
-		Name: "m4-solo-submit", RunID: "m4-solo-submit-run", ThreadID: "m4-solo-submit-session",
-		Purpose: models.SandboxPurposeSolo, Status: models.SandboxStatusRunning,
+		Name: sandboxtest.LocalID("m4-solo-submit"), ProjectID: &project, ProjectOwner: "admin", Token: "test-password", Host: "127.0.0.1", ACPPort: port,
+		Status: models.SandboxStatusRunning,
 	}
 	seedM4HTTPRows(t, hn, &sbx)
 	hn.fg.Seed(sbx.Name)
-	session := models.SoloSession{ID: sbx.ThreadID, UserID: "admin", SandboxID: sbx.ID, Status: models.SoloStatusRunning}
+	session := models.SoloSession{ID: "m4-solo-submit-session", ProjectID: project, SpaceID: "root", ChatID: "fixture-chat", UserID: "admin", SandboxID: sbx.ID, Status: models.SoloStatusRunning}
 	seedM4HTTPRows(t, hn, &session,
 		&models.SoloSession{ID: "stopped", UserID: "admin", Status: models.SoloStatusStopped},
 		&models.SoloSession{ID: "closed", UserID: "admin", Status: models.SoloStatusClosed},
@@ -49,8 +55,8 @@ func TestM4SoloSubmitHTTPContract(t *testing.T) {
 	t.Cleanup(func() { _ = hn.h.Solo.Cancel(session.ID, session.UserID) })
 	contract := newM4HTTPContract(t, hn)
 	browser := func(id string) string { return "/api/solo/sessions/" + id + "/turns" }
-	embed := "/embed-api/solo/" + sbx.RunID + "/turns"
-	valid := m4SoloQueueBearer(t, hn, sbx.RunID, session.UserID)
+	embed := "/embed-api/solo/" + session.ID + "/turns"
+	valid := m4SoloQueueBearer(t, hn, session.ID, session.UserID)
 	body := func(text string) map[string]any { return map[string]any{"text": text} }
 	contract.request("browser_malformed", http.MethodPost, browser(session.ID), "bad body", 400)
 	contract.request("browser_empty", http.MethodPost, browser(session.ID), body(" \t"), 400)
@@ -65,19 +71,20 @@ func TestM4SoloSubmitHTTPContract(t *testing.T) {
 	contract.record("embed_anonymous", hn.doEmbed(http.MethodPost, embed, body("no token"), nil), 401)
 	contract.record("embed_null", hn.doEmbed(http.MethodPost, embed, nil, valid), 400)
 
-	contract.request("browser_first", http.MethodPost, browser(session.ID), body("first"), 200)
+	contract.recordQueuedTurn("browser_first", hn.do(http.MethodPost, browser(session.ID), body("first")))
 	select {
 	case <-chat.started:
 	case <-time.After(3 * time.Second):
 		t.Fatal("first turn did not reach the original worker")
 	}
-	contract.record("embed_waiting", hn.doEmbed(http.MethodPost, embed, body("embed waiting"), valid), 200)
-	contract.request("browser_waiting", http.MethodPost, browser(session.ID), body("browser waiting"), 200)
-	contract.record("embed_steer_joins", hn.doEmbed(http.MethodPost, embed, map[string]any{"text": "  appended input  ", "steer": true}, valid), 200)
+	contract.recordQueuedTurn("embed_waiting", hn.doEmbed(http.MethodPost, embed, body("embed waiting"), valid))
+	contract.recordQueuedTurn("browser_waiting", hn.do(http.MethodPost, browser(session.ID), body("browser waiting")))
+	const steeringText = "  appended input  "
+	contract.record("embed_steer_joins", hn.doEmbed(http.MethodPost, embed, map[string]any{"text": steeringText, "steer": true}, valid), 200)
 	select {
 	case steered := <-chat.steered:
-		if steered != "appended input" {
-			t.Fatalf("steered prompt = %q", steered)
+		if steered != steeringText {
+			t.Fatalf("steered prompt = %q, want %q", steered, steeringText)
 		}
 	case <-time.After(3 * time.Second):
 		t.Fatal("steer did not reach the running Agent")
@@ -92,7 +99,7 @@ func TestM4SoloSubmitHTTPContract(t *testing.T) {
 		}
 	}
 	contract.record("embed_full", hn.doEmbed(http.MethodPost, embed, body("full"), valid), 409)
-	events, unsubscribe, err := hn.h.Solo.Subscribe(session.ID, session.UserID, -1)
+	events, unsubscribe, err := hn.h.Solo.Subscribe(session.ID, session.UserID, -1, "")
 	if err != nil {
 		t.Fatal(err)
 	}

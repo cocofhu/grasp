@@ -13,7 +13,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List current credentials and read-only workflow keys */
+        /** List current credentials */
         get: operations["listWorkspaceCredentials"];
         put?: never;
         /** Store a workspace credential */
@@ -217,10 +217,10 @@ export interface operations {
                     };
                 };
             };
-            401: components["responses"]["WorkspaceWorkflowCredentialError"];
-            403: components["responses"]["WorkspaceWorkflowCredentialError"];
-            500: components["responses"]["WorkspaceWorkflowCredentialError"];
-            503: components["responses"]["WorkspaceWorkflowCredentialError"];
+            401: components["responses"]["CredentialError"];
+            403: components["responses"]["CredentialError"];
+            500: components["responses"]["CredentialError"];
+            503: components["responses"]["CredentialError"];
         };
     };
     createWorkspaceCredential: {
@@ -241,13 +241,13 @@ export interface operations {
         };
         responses: {
             200: components["responses"]["WorkspaceCredentialView"];
-            400: components["responses"]["WorkspaceWorkflowCredentialError"];
-            401: components["responses"]["WorkspaceWorkflowCredentialError"];
-            403: components["responses"]["WorkspaceWorkflowCredentialError"];
-            409: components["responses"]["WorkspaceWorkflowCredentialError"];
-            412: components["responses"]["WorkspaceWorkflowCredentialError"];
-            500: components["responses"]["WorkspaceWorkflowCredentialError"];
-            503: components["responses"]["WorkspaceWorkflowCredentialError"];
+            400: components["responses"]["CredentialError"];
+            401: components["responses"]["CredentialError"];
+            403: components["responses"]["CredentialError"];
+            409: components["responses"]["CredentialError"];
+            412: components["responses"]["CredentialError"];
+            500: components["responses"]["CredentialError"];
+            503: components["responses"]["CredentialError"];
         };
     };
     updateWorkspaceCredential: {
@@ -266,14 +266,14 @@ export interface operations {
         };
         responses: {
             200: components["responses"]["WorkspaceCredentialView"];
-            400: components["responses"]["WorkspaceWorkflowCredentialError"];
-            401: components["responses"]["WorkspaceWorkflowCredentialError"];
-            403: components["responses"]["WorkspaceWorkflowCredentialError"];
-            404: components["responses"]["WorkspaceWorkflowCredentialError"];
-            409: components["responses"]["WorkspaceWorkflowCredentialError"];
-            412: components["responses"]["WorkspaceWorkflowCredentialError"];
-            500: components["responses"]["WorkspaceWorkflowCredentialError"];
-            503: components["responses"]["WorkspaceWorkflowCredentialError"];
+            400: components["responses"]["CredentialError"];
+            401: components["responses"]["CredentialError"];
+            403: components["responses"]["CredentialError"];
+            404: components["responses"]["CredentialError"];
+            409: components["responses"]["CredentialError"];
+            412: components["responses"]["CredentialError"];
+            500: components["responses"]["CredentialError"];
+            503: components["responses"]["CredentialError"];
         };
     };
     clearWorkspaceCredential: {
@@ -299,11 +299,11 @@ export interface operations {
                     };
                 };
             };
-            401: components["responses"]["WorkspaceWorkflowCredentialError"];
-            403: components["responses"]["WorkspaceWorkflowCredentialError"];
-            404: components["responses"]["WorkspaceWorkflowCredentialError"];
-            500: components["responses"]["WorkspaceWorkflowCredentialError"];
-            503: components["responses"]["WorkspaceWorkflowCredentialError"];
+            401: components["responses"]["CredentialError"];
+            403: components["responses"]["CredentialError"];
+            404: components["responses"]["CredentialError"];
+            500: components["responses"]["CredentialError"];
+            503: components["responses"]["CredentialError"];
         };
     };
     patchWorkspaceCredential: {
@@ -322,14 +322,14 @@ export interface operations {
         };
         responses: {
             200: components["responses"]["WorkspaceCredentialView"];
-            400: components["responses"]["WorkspaceWorkflowCredentialError"];
-            401: components["responses"]["WorkspaceWorkflowCredentialError"];
-            403: components["responses"]["WorkspaceWorkflowCredentialError"];
-            404: components["responses"]["WorkspaceWorkflowCredentialError"];
-            409: components["responses"]["WorkspaceWorkflowCredentialError"];
-            412: components["responses"]["WorkspaceWorkflowCredentialError"];
-            500: components["responses"]["WorkspaceWorkflowCredentialError"];
-            503: components["responses"]["WorkspaceWorkflowCredentialError"];
+            400: components["responses"]["CredentialError"];
+            401: components["responses"]["CredentialError"];
+            403: components["responses"]["CredentialError"];
+            404: components["responses"]["CredentialError"];
+            409: components["responses"]["CredentialError"];
+            412: components["responses"]["CredentialError"];
+            500: components["responses"]["CredentialError"];
+            503: components["responses"]["CredentialError"];
         };
     };
     getGitHubDeviceLogin: {
@@ -350,8 +350,8 @@ export interface operations {
                     "application/json": components["schemas"]["GitHubDeviceLoginStatus"];
                 };
             };
-            401: components["responses"]["WorkspaceWorkflowCredentialError"];
-            403: components["responses"]["WorkspaceWorkflowCredentialError"];
+            401: components["responses"]["CredentialError"];
+            403: components["responses"]["CredentialError"];
         };
     };
     startGitHubDeviceLogin: {
@@ -376,14 +376,14 @@ export interface operations {
                     "application/json": components["schemas"]["WorkspaceDeviceLoginSession"];
                 };
             };
-            400: components["responses"]["WorkspaceWorkflowCredentialError"];
-            401: components["responses"]["WorkspaceWorkflowCredentialError"];
-            403: components["responses"]["WorkspaceWorkflowCredentialError"];
-            404: components["responses"]["WorkspaceWorkflowCredentialError"];
-            409: components["responses"]["WorkspaceWorkflowCredentialError"];
-            500: components["responses"]["WorkspaceWorkflowCredentialError"];
-            502: components["responses"]["WorkspaceWorkflowCredentialError"];
-            503: components["responses"]["WorkspaceWorkflowCredentialError"];
+            400: components["responses"]["CredentialError"];
+            401: components["responses"]["CredentialError"];
+            403: components["responses"]["CredentialError"];
+            404: components["responses"]["CredentialError"];
+            409: components["responses"]["CredentialError"];
+            500: components["responses"]["CredentialError"];
+            502: components["responses"]["CredentialError"];
+            503: components["responses"]["CredentialError"];
         };
     };
     pollGitHubDeviceLogin: {
@@ -406,10 +406,10 @@ export interface operations {
                     "application/json": components["schemas"]["GitHubDeviceLoginPoll"];
                 };
             };
-            401: components["responses"]["WorkspaceWorkflowCredentialError"];
-            403: components["responses"]["WorkspaceWorkflowCredentialError"];
-            404: components["responses"]["WorkspaceWorkflowCredentialError"];
-            503: components["responses"]["WorkspaceWorkflowCredentialError"];
+            401: components["responses"]["CredentialError"];
+            403: components["responses"]["CredentialError"];
+            404: components["responses"]["CredentialError"];
+            503: components["responses"]["CredentialError"];
         };
     };
     cancelGitHubDeviceLogin: {
@@ -435,10 +435,10 @@ export interface operations {
                     };
                 };
             };
-            401: components["responses"]["WorkspaceWorkflowCredentialError"];
-            403: components["responses"]["WorkspaceWorkflowCredentialError"];
-            404: components["responses"]["WorkspaceWorkflowCredentialError"];
-            503: components["responses"]["WorkspaceWorkflowCredentialError"];
+            401: components["responses"]["CredentialError"];
+            403: components["responses"]["CredentialError"];
+            404: components["responses"]["CredentialError"];
+            503: components["responses"]["CredentialError"];
         };
     };
     getCodexDeviceLogin: {
@@ -459,8 +459,8 @@ export interface operations {
                     "application/json": components["schemas"]["CodexDeviceLoginStatus"];
                 };
             };
-            401: components["responses"]["WorkspaceWorkflowCredentialError"];
-            403: components["responses"]["WorkspaceWorkflowCredentialError"];
+            401: components["responses"]["CredentialError"];
+            403: components["responses"]["CredentialError"];
         };
     };
     startCodexDeviceLogin: {
@@ -485,14 +485,14 @@ export interface operations {
                     "application/json": components["schemas"]["WorkspaceDeviceLoginSession"];
                 };
             };
-            400: components["responses"]["WorkspaceWorkflowCredentialError"];
-            401: components["responses"]["WorkspaceWorkflowCredentialError"];
-            403: components["responses"]["WorkspaceWorkflowCredentialError"];
-            404: components["responses"]["WorkspaceWorkflowCredentialError"];
-            409: components["responses"]["WorkspaceWorkflowCredentialError"];
-            500: components["responses"]["WorkspaceWorkflowCredentialError"];
-            502: components["responses"]["WorkspaceWorkflowCredentialError"];
-            503: components["responses"]["WorkspaceWorkflowCredentialError"];
+            400: components["responses"]["CredentialError"];
+            401: components["responses"]["CredentialError"];
+            403: components["responses"]["CredentialError"];
+            404: components["responses"]["CredentialError"];
+            409: components["responses"]["CredentialError"];
+            500: components["responses"]["CredentialError"];
+            502: components["responses"]["CredentialError"];
+            503: components["responses"]["CredentialError"];
         };
     };
     pollCodexDeviceLogin: {
@@ -515,10 +515,10 @@ export interface operations {
                     "application/json": components["schemas"]["CodexDeviceLoginPoll"];
                 };
             };
-            401: components["responses"]["WorkspaceWorkflowCredentialError"];
-            403: components["responses"]["WorkspaceWorkflowCredentialError"];
-            404: components["responses"]["WorkspaceWorkflowCredentialError"];
-            503: components["responses"]["WorkspaceWorkflowCredentialError"];
+            401: components["responses"]["CredentialError"];
+            403: components["responses"]["CredentialError"];
+            404: components["responses"]["CredentialError"];
+            503: components["responses"]["CredentialError"];
         };
     };
     cancelCodexDeviceLogin: {
@@ -544,10 +544,10 @@ export interface operations {
                     };
                 };
             };
-            401: components["responses"]["WorkspaceWorkflowCredentialError"];
-            403: components["responses"]["WorkspaceWorkflowCredentialError"];
-            404: components["responses"]["WorkspaceWorkflowCredentialError"];
-            503: components["responses"]["WorkspaceWorkflowCredentialError"];
+            401: components["responses"]["CredentialError"];
+            403: components["responses"]["CredentialError"];
+            404: components["responses"]["CredentialError"];
+            503: components["responses"]["CredentialError"];
         };
     };
     removeWorkspaceCredentialAccount: {
@@ -573,11 +573,11 @@ export interface operations {
                     };
                 };
             };
-            401: components["responses"]["WorkspaceWorkflowCredentialError"];
-            403: components["responses"]["WorkspaceWorkflowCredentialError"];
-            404: components["responses"]["WorkspaceWorkflowCredentialError"];
-            500: components["responses"]["WorkspaceWorkflowCredentialError"];
-            503: components["responses"]["WorkspaceWorkflowCredentialError"];
+            401: components["responses"]["CredentialError"];
+            403: components["responses"]["CredentialError"];
+            404: components["responses"]["CredentialError"];
+            500: components["responses"]["CredentialError"];
+            503: components["responses"]["CredentialError"];
         };
     };
     revokeWorkspaceCredential: {
@@ -603,11 +603,11 @@ export interface operations {
                     };
                 };
             };
-            401: components["responses"]["WorkspaceWorkflowCredentialError"];
-            403: components["responses"]["WorkspaceWorkflowCredentialError"];
-            404: components["responses"]["WorkspaceWorkflowCredentialError"];
-            500: components["responses"]["WorkspaceWorkflowCredentialError"];
-            503: components["responses"]["WorkspaceWorkflowCredentialError"];
+            401: components["responses"]["CredentialError"];
+            403: components["responses"]["CredentialError"];
+            404: components["responses"]["CredentialError"];
+            500: components["responses"]["CredentialError"];
+            503: components["responses"]["CredentialError"];
         };
     };
 }

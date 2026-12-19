@@ -10,6 +10,10 @@ import StatusMetrics from './StatusMetrics.vue'
 
 const platformStatus = vi.fn()
 const isMobile = ref(false)
+const chatFilter = ref<string | null>(null)
+vi.mock('@/lib/composables/useSidebarNavigation', () => ({
+  useSidebarNavigation: () => ({ chatFilter }),
+}))
 
 vi.mock('@/lib/api/api', () => ({
   api: {
@@ -40,9 +44,9 @@ function makeRouter() {
         component: { template: '<div data-testid="token-analytics-page" />' },
       },
       {
-        path: '/runs',
-        name: 'runs',
-        component: { template: '<div data-testid="run-list-page" />' },
+        path: '/solo/:id',
+        name: 'solo-session',
+        component: { template: '<div />' },
       },
     ],
   })
@@ -63,7 +67,7 @@ async function mountMetrics(props?: { variant?: 'auto' | 'full' | 'compact' }) {
 describe('StatusMetrics', () => {
   it('marks incomplete recorded usage and explains the missing measurement', async () => {
     platformStatus.mockResolvedValue({
-      cumulativeTokens: 50, todayTokens: 50, runningCount: 1, queuedCount: 0,
+      cumulativeTokens: 50, todayTokens: 50, runningCount: 1,
       asOf: '2026-08-12T06:07:00Z',
       accounting: { incomplete: true, incompleteTurns: 1, pendingReports: 0 },
     })
@@ -78,12 +82,13 @@ describe('StatusMetrics', () => {
   beforeEach(() => {
     vi.useFakeTimers()
     isMobile.value = false
+    chatFilter.value = null
     platformStatus.mockReset()
     platformStatus.mockResolvedValue({
       cumulativeTokens: 1240582,
       todayTokens: 4812,
       runningCount: 3,
-      queuedCount: 5,
+
       asOf: '2026-08-12T06:07:00Z',
       timezone: 'Asia/Shanghai',
     })
@@ -105,7 +110,6 @@ describe('StatusMetrics', () => {
     expect(w.find('[data-testid="status-metrics-rate"]').exists()).toBe(false)
     expect(w.find('[data-testid="status-metrics-peak"]').exists()).toBe(false)
     expect(w.find('[data-testid="status-metrics-running"]').text()).toContain('3')
-    expect(w.find('[data-testid="status-metrics-queued"]').text()).toContain('5')
     w.unmount()
   })
 
@@ -145,7 +149,7 @@ describe('StatusMetrics', () => {
       cumulativeTokens: null,
       todayTokens: null,
       runningCount: 0,
-      queuedCount: 0,
+
       asOf: '2026-08-12T00:00:00Z',
       timezone: 'UTC',
     })
@@ -155,7 +159,6 @@ describe('StatusMetrics', () => {
     expect(w.find('[data-testid="status-metrics-tokens"]').text()).toContain('—')
     expect(w.find('[data-testid="status-metrics-today"]').text()).toContain('—')
     expect(w.find('[data-testid="status-metrics-running"]').text()).toContain('0')
-    expect(w.find('[data-testid="status-metrics-queued"]').text()).toContain('0')
     w.unmount()
   })
 
@@ -191,7 +194,6 @@ describe('StatusMetrics', () => {
       tokens: w.find('[data-testid="status-metrics-tokens"] .sm-tip'),
       today: w.find('[data-testid="status-metrics-today"] .sm-tip'),
       running: w.find('[data-testid="status-metrics-running"] .sm-tip'),
-      queued: w.find('[data-testid="status-metrics-queued"] .sm-tip'),
     }
     expect(tips.tokens.classes()).toContain('sm-kpi')
     expect(tips.tokens.text()).toMatch(/累计 Token/)
@@ -210,9 +212,6 @@ describe('StatusMetrics', () => {
     expect(tips.running.text()).not.toMatch(/排队/)
     expect(tips.running.text()).not.toMatch(/Token/)
 
-    expect(tips.queued.text()).toMatch(/排队/)
-    expect(tips.queued.text()).toMatch(/\b5\b/)
-    expect(tips.queued.text()).not.toMatch(/执行中/)
 
     for (const tip of Object.values(tips)) {
       expect(tip.text()).not.toMatch(/完整值/)
@@ -240,11 +239,9 @@ describe('StatusMetrics', () => {
     expect(tokenTip.text()).not.toMatch(/执行中/)
     expect(tokenTip.text()).not.toMatch(/排队/)
 
-    expect(runTip.text()).toMatch(/运行/)
+    expect(runTip.text()).toMatch(/活跃会话/)
     expect(runTip.text()).toMatch(/执行中/)
     expect(runTip.text()).toMatch(/\b3\b/)
-    expect(runTip.text()).toMatch(/排队/)
-    expect(runTip.text()).toMatch(/\b5\b/)
     expect(runTip.text()).not.toMatch(/累计 Token/)
     expect(runTip.text()).not.toMatch(/今日 Token/)
     expect(runTip.text()).not.toMatch(/完整值/)
@@ -274,7 +271,7 @@ describe('StatusMetrics', () => {
     const tokenZone = w.find('[data-testid="status-metrics-compact-token"]')
     const runZone = w.find('[data-testid="status-metrics-compact-run"]')
     expect(tokenZone.attributes('aria-label')).toMatch(/进入统计/)
-    expect(runZone.attributes('aria-label')).toMatch(/进入运行/)
+    expect(runZone.attributes('aria-label')).toMatch(/进入会话/)
     expect(runZone.attributes('aria-label')).not.toMatch(/进入统计/)
 
     vi.spyOn(tokenZone.element as HTMLElement, 'getBoundingClientRect').mockReturnValue({
@@ -321,15 +318,13 @@ describe('StatusMetrics', () => {
     await nextTick()
     expect(tip.getAttribute('data-zone')).toBe('run')
     expect(tip.textContent).toMatch(/执行中/)
-    expect(tip.textContent).toMatch(/排队/)
     expect(tip.textContent).not.toMatch(/累计 Token/)
     expect(tip.textContent).not.toMatch(/今日 Token/)
 
     await runZone.trigger('click')
     await flushPromises()
-    // plan g1.1 / g2.1: compact-run → name=runs
-    expect(router.currentRoute.value.name).toBe('runs')
-    expect(router.currentRoute.value.path).toBe('/runs')
+    expect(chatFilter.value).toBe('running')
+    expect(router.currentRoute.value.path).toBe('/')
     const afterClick = document.body.querySelector(
       '[data-testid="status-metrics-compact-tip"]',
     ) as HTMLElement | null
@@ -340,7 +335,7 @@ describe('StatusMetrics', () => {
     document.body.innerHTML = ''
   })
 
-  it('click compact token navigates to stats; run zone to runs (plan g1.1/g1.2/g1.3)', async () => {
+  it('click compact token navigates to stats; run zone filters the sidebar (plan g1.1/g1.2/g1.3)', async () => {
     const { w, router } = await mountMetrics({ variant: 'compact' })
     await flushPromises()
     const tokenZone = w.find('[data-testid="status-metrics-compact-token"]')
@@ -359,12 +354,12 @@ describe('StatusMetrics', () => {
     const runZone = w.find('[data-testid="status-metrics-compact-run"]')
     await runZone.trigger('click')
     await flushPromises()
-    expect(router.currentRoute.value.name).toBe('runs')
-    expect(router.currentRoute.value.path).toBe('/runs')
+    expect(chatFilter.value).toBe('running')
+    expect(router.currentRoute.value.path).toBe('/')
     w.unmount()
   })
 
-  it('Enter/Space: token→stats, run→runs (plan g1.1/g2.1)', async () => {
+  it('Enter/Space: token→stats, run→sidebar (plan g1.1/g2.1)', async () => {
     const { w, router } = await mountMetrics({ variant: 'compact' })
     await flushPromises()
     await w.find('[data-testid="status-metrics-compact-token"]').trigger('keydown', { key: 'Enter' })
@@ -376,12 +371,12 @@ describe('StatusMetrics', () => {
     await flushPromises()
     await again.w.find('[data-testid="status-metrics-compact-run"]').trigger('keydown', { key: ' ' })
     await flushPromises()
-    expect(again.router.currentRoute.value.name).toBe('runs')
-    expect(again.router.currentRoute.value.path).toBe('/runs')
+    expect(chatFilter.value).toBe('running')
+    expect(again.router.currentRoute.value.path).toBe('/')
     again.w.unmount()
   })
 
-  it('desktop: token/today→stats; running/queued→runs (plan g1.1/g1.2/g2.1)', async () => {
+  it('desktop: token/today→stats; running→sidebar (plan g1.1/g1.2/g2.1)', async () => {
     const statsIds = ['status-metrics-tokens', 'status-metrics-today'] as const
     for (const id of statsIds) {
       const { w, router } = await mountMetrics()
@@ -393,17 +388,17 @@ describe('StatusMetrics', () => {
       expect(w.find(`[data-testid="${id}"]`).classes()).not.toContain('tip-open')
       w.unmount()
     }
-    const runIds = ['status-metrics-running', 'status-metrics-queued'] as const
-    for (const id of runIds) {
+    const sessionIds = ['status-metrics-running'] as const
+    for (const id of sessionIds) {
       const { w, router } = await mountMetrics()
       await flushPromises()
       const aria = w.find(`[data-testid="${id}"]`).attributes('aria-label') ?? ''
-      expect(aria).toMatch(/进入运行/)
+      expect(aria).toMatch(/进入会话/)
       expect(aria).not.toMatch(/进入统计/)
       await w.find(`[data-testid="${id}"]`).trigger('click')
       await flushPromises()
-      expect(router.currentRoute.value.name).toBe('runs')
-      expect(router.currentRoute.value.path).toBe('/runs')
+      expect(chatFilter.value).toBe('running')
+      expect(router.currentRoute.value.path).toBe('/')
       expect(w.find(`[data-testid="${id}"]`).classes()).not.toContain('tip-open')
       w.unmount()
     }
@@ -420,25 +415,25 @@ describe('StatusMetrics', () => {
     w.unmount()
   })
 
-  it('from stats, run zone navigates to runs (edge)', async () => {
+  it('from stats the running filter leaves the current page intact', async () => {
     const { w, router } = await mountMetrics()
     await router.push({ name: 'stats' })
     await flushPromises()
     await w.find('[data-testid="status-metrics-running"]').trigger('click')
     await flushPromises()
-    expect(router.currentRoute.value.name).toBe('runs')
-    expect(router.currentRoute.value.path).toBe('/runs')
+    expect(chatFilter.value).toBe('running')
+    expect(router.currentRoute.value.path).toBe('/stats')
     w.unmount()
   })
 
-  it('stays on runs when already there for run click (edge)', async () => {
+  it('the running filter leaves the current chat intact', async () => {
     const { w, router } = await mountMetrics()
-    await router.push({ name: 'runs' })
+    await router.push('/solo/current')
     await flushPromises()
-    await w.find('[data-testid="status-metrics-queued"]').trigger('click')
+    await w.find('[data-testid="status-metrics-running"]').trigger('click')
     await flushPromises()
-    expect(router.currentRoute.value.name).toBe('runs')
-    expect(router.currentRoute.value.path).toBe('/runs')
+    expect(chatFilter.value).toBe('running')
+    expect(router.currentRoute.value.path).toBe('/solo/current')
     w.unmount()
   })
 
@@ -447,7 +442,7 @@ describe('StatusMetrics', () => {
       cumulativeTokens: 0,
       todayTokens: 0,
       runningCount: 0,
-      queuedCount: 0,
+
       asOf: '2026-08-12T00:00:00Z',
       timezone: 'UTC',
     })
@@ -455,8 +450,6 @@ describe('StatusMetrics', () => {
     await flushPromises()
     expect(w.find('[data-testid="status-metrics-running"] .sm-tip').text()).toMatch(/执行中/)
     expect(w.find('[data-testid="status-metrics-running"] .sm-kpi-num').text()).toBe('0')
-    expect(w.find('[data-testid="status-metrics-queued"] .sm-tip').text()).toMatch(/排队/)
-    expect(w.find('[data-testid="status-metrics-queued"] .sm-kpi-num').text()).toBe('0')
     expect(w.find('[data-testid="status-metrics-tokens"] .sm-tip').text()).toMatch(/累计 Token/)
     expect(w.find('[data-testid="status-metrics-tokens"] .sm-kpi-num').text()).toBe('0')
     expect(w.find('[data-testid="status-metrics-today"] .sm-tip').text()).toMatch(/今日 Token/)
@@ -467,7 +460,7 @@ describe('StatusMetrics', () => {
   it('uses the canonical semantic metric glyphs without autonomous loops', async () => {
     const { w } = await mountMetrics()
     await flushPromises()
-    for (const [id, name] of [['tokens', 'token'], ['today', 'calendar'], ['running', 'runs'], ['queued', 'queue']]) {
+    for (const [id, name] of [['tokens', 'token'], ['today', 'calendar'], ['running', 'runs']]) {
       const icon = w.get(`[data-testid="status-metrics-${id}"] .app-icon`)
       expect(icon.attributes('data-icon')).toBe(name)
       expect(icon.attributes('data-icon-motion')).toBe('idle')

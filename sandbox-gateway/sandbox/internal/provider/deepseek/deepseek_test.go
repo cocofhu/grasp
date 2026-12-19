@@ -59,21 +59,16 @@ func TestOfficialAuthAliasesCannotHideMalformedCredentials(t *testing.T) {
 
 func TestModelResolutionUsesAdvertisedOpaqueValue(t *testing.T) {
 	value := `[ "deepseek-official", "deepseek-v4-pro" ]`
-	options := []acp.ConfigOption{{ID: "model", Groups: []acp.ConfigOptionGroup{{Options: []acp.ConfigOptionValue{
+	options := []acp.ConfigOption{{ID: "model", Options: []acp.ConfigOptionValue{
 		{Value: `["deepseek-account","deepseek-v4-pro"]`}, {Value: value},
-	}}}}}
-	for _, model := range []string{"deepseek-v4-pro", "deepseek-official/deepseek-v4-pro", value} {
-		got, err := modelValue(options, model)
-		if err != nil || got != value {
-			t.Fatalf("model=%q got=%q err=%v", model, got, err)
-		}
+	}}}
+	got, err := modelValueForRoute(options, "deepseek-v4-pro", officialProvider)
+	if err != nil || got != value {
+		t.Fatalf("got=%q err=%v", got, err)
 	}
-	if _, err := modelValue(options, "missing-model"); err == nil {
-		t.Fatal("unsupported model must fail")
-	}
-	for _, model := range []string{"deepseek-account/deepseek-v4-pro", `["deepseek-account","deepseek-v4-pro"]`} {
-		if _, err := modelValue(options, model); err == nil {
-			t.Fatal("official API-key route accepted an account or third-party provider")
+	for _, model := range []string{"missing-model", "deepseek-official/deepseek-v4-pro", value, "deepseek-account/deepseek-v4-pro", `["deepseek-account","deepseek-v4-pro"]`} {
+		if _, err := modelValueForRoute(options, model, officialProvider); err == nil {
+			t.Fatalf("accepted unsupported model ID %q", model)
 		}
 	}
 }
@@ -389,7 +384,7 @@ func TestPermissionsAndCancelThenContinue(t *testing.T) {
 }
 
 func TestReasoningOptionRequiresAdvertisedCategoryAndOpaqueValue(t *testing.T) {
-	options := []acp.ConfigOption{{ID: "arbitrary-agent-option", Category: "thought_level", CurrentValue: "low", Groups: []acp.ConfigOptionGroup{{Options: []acp.ConfigOptionValue{{Value: "low"}, {Value: "high"}}}}}}
+	options := []acp.ConfigOption{{ID: "arbitrary-agent-option", Category: "thought_level", CurrentValue: "low", Options: []acp.ConfigOptionValue{{Value: "low"}, {Value: "high"}}}}
 	id, current, err := reasoningOption(options, "high")
 	if err != nil || id != "arbitrary-agent-option" || current != "low" {
 		t.Fatalf("did not retain advertised option id/value: %q %q %v", id, current, err)
@@ -411,7 +406,7 @@ func TestOpenNegotiatesReasoningAfterModelAndRejectsUnconfirmedChoices(t *testin
 			defer cancel()
 			handshake, stop := context.WithTimeout(ctx, 5*time.Second)
 			defer stop()
-			sess, err := New().Open(ctx, handshake, provider.OpenOptions{Cwd: t.TempDir(), Model: "deepseek-v4-pro", ReasoningEffort: "high", ReasoningEffortSet: true}, nil, nil)
+			sess, err := New().Open(ctx, handshake, provider.OpenOptions{Cwd: t.TempDir(), Model: "deepseek-v4-pro", ReasoningEffort: "high"}, nil, nil)
 			if mode != "effort" {
 				if err == nil {
 					if sess != nil {

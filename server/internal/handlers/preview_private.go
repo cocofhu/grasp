@@ -21,7 +21,7 @@ func (h *Handlers) privatePreviewBound(reg mcp.PreviewPort) bool {
 	if h.Preview == nil || reg.SandboxName == "" {
 		return false
 	}
-	name, ok := h.Preview.SandboxForRunNode(reg.RunID, reg.NodeID)
+	name, ok := h.Preview.SandboxForSession(reg.SessionID)
 	return ok && name == reg.SandboxName
 }
 

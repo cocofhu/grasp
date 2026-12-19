@@ -210,15 +210,13 @@
       ]
     }
   },
-  "cli_fallback": {
-    "status": 200,
+  "cli_failure": {
+    "status": 502,
     "contentType": "application/json; charset=utf-8",
     "cacheControl": "",
     "body": {
       "code": "model_catalog_unavailable",
-      "error": "The model list is unavailable",
-      "message": "The model list is unavailable",
-      "models": []
+      "message": "The model list is unavailable"
     }
   },
   "cli_unconfigured": {
@@ -256,15 +254,13 @@
       ]
     }
   },
-  "provider_fallback": {
-    "status": 200,
+  "provider_failure": {
+    "status": 502,
     "contentType": "application/json; charset=utf-8",
     "cacheControl": "",
     "body": {
       "code": "opencode_catalog_unavailable",
-      "error": "The OpenCode catalog is unavailable",
-      "message": "The OpenCode catalog is unavailable",
-      "models": []
+      "message": "The OpenCode catalog is unavailable"
     }
   },
   "provider_models": {
@@ -286,7 +282,6 @@
     "cacheControl": "",
     "body": {
       "code": "opencode_catalog_unavailable",
-      "error": "opencode catalog unavailable",
       "message": "opencode catalog unavailable"
     }
   },
@@ -316,15 +311,13 @@
       ]
     }
   },
-  "providers_fallback": {
-    "status": 200,
+  "providers_failure": {
+    "status": 502,
     "contentType": "application/json; charset=utf-8",
     "cacheControl": "",
     "body": {
       "code": "opencode_catalog_unavailable",
-      "error": "The OpenCode catalog is unavailable",
-      "message": "The OpenCode catalog is unavailable",
-      "providers": []
+      "message": "The OpenCode catalog is unavailable"
     }
   },
   "providers_unconfigured": {
@@ -333,7 +326,6 @@
     "cacheControl": "",
     "body": {
       "code": "opencode_catalog_unavailable",
-      "error": "opencode catalog unavailable",
       "message": "opencode catalog unavailable"
     }
   }

@@ -5,17 +5,17 @@ import (
 	"strings"
 
 	modelconfigapi "github.com/cocofhu/grasp/internal/modelconfig/api"
-	"github.com/cocofhu/grasp/internal/modelrouting"
+	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
 	"github.com/cocofhu/grasp/internal/onboarding/api"
 )
 
 // ModelSelection reads the selected configuration and checks its connection.
 type ModelSelection struct {
 	configurations modelconfigapi.ConfigurationReader
-	resolve        func(string, modelrouting.Binding) (modelrouting.Resolved, error)
+	resolve        func(string, modelrouting.AgentBinding) (modelrouting.Resolved, error)
 }
 
-func NewModelSelection(configurations modelconfigapi.ConfigurationReader, resolve func(string, modelrouting.Binding) (modelrouting.Resolved, error)) *ModelSelection {
+func NewModelSelection(configurations modelconfigapi.ConfigurationReader, resolve func(string, modelrouting.AgentBinding) (modelrouting.Resolved, error)) *ModelSelection {
 	return &ModelSelection{configurations: configurations, resolve: resolve}
 }
 
@@ -32,12 +32,12 @@ func (s *ModelSelection) requireModelConfiguration(id string) (modelrouting.Conf
 	if err != nil {
 		return modelrouting.Configuration{}, err
 	}
-	_, err = s.resolve(string(configuration.Backend), modelrouting.Binding{Kind: modelrouting.BindingConfiguration, ConfigurationID: id})
+	_, err = s.resolve(string(configuration.Backend), modelrouting.AgentBinding{Kind: modelrouting.BindingConfiguration, ConfigurationID: id})
 	return configuration, err
 }
 
 func (s *ModelSelection) requireModelConfigurationSet(defaultID string, ids []string) (modelrouting.Configuration, error) {
-	ref := &modelrouting.Binding{Kind: modelrouting.BindingConfiguration, ConfigurationID: defaultID, ConfigurationIDs: ids}
+	ref := &modelrouting.AgentBinding{Kind: modelrouting.BindingConfiguration, ConfigurationID: defaultID, ConfigurationIDs: ids}
 	if len(ids) > 0 {
 		if err := modelrouting.ValidateConfigurationReference(ref); err != nil {
 			return modelrouting.Configuration{}, err

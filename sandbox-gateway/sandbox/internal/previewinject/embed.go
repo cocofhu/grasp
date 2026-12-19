@@ -19,33 +19,32 @@ const embedLookupTimeout = 5 * time.Second
 
 // EmbedLookup resolves drawer tickets against Grasp. A zero value answers 404.
 type EmbedLookup struct {
-	// RunURL is GRASP_ARTIFACT_URL: <grasp>/mcp/runs/<runId>.
-	RunURL string
-	Token  string
+	// SessionURL is GRASP_ARTIFACT_URL: <grasp>/mcp/sessions/<sessionId>.
+	SessionURL string
+	Token      string
 	// Solo sandboxes can have artifact MCP configured only inside the agent.
 	// The runtime download URL still identifies the Grasp server.
 	RuntimeURL string
-	RunID      string
 	Client     *http.Client
 }
 
 type embedOrigin struct {
-	Origin string `json:"origin"`
-	RunID  string `json:"runId"`
-	NodeID string `json:"nodeId"`
-	Kind   string `json:"kind,omitempty"`
+	Origin    string `json:"origin"`
+	SessionID string `json:"sessionId"`
+	Kind      string `json:"kind"`
 }
 
+// endpoint is fixed by bootstrap. A shared sandbox has no session at boot,
+// so its drawer uses the session bound to the one-shot ticket.
 func (l EmbedLookup) endpoint() (target, token string) {
-	if run, token := strings.TrimSpace(l.RunURL), strings.TrimSpace(l.Token); run != "" && token != "" {
-		return strings.TrimRight(run, "/") + "/embed-origin", token
+	if session, token := strings.TrimSpace(l.SessionURL), strings.TrimSpace(l.Token); session != "" && token != "" {
+		return strings.TrimRight(session, "/") + "/embed-origin", token
 	}
 	runtime, err := url.Parse(strings.TrimSpace(l.RuntimeURL))
-	runID := strings.TrimSpace(l.RunID)
-	if err != nil || runtime.Host == "" || (runtime.Scheme != "http" && runtime.Scheme != "https") || runID == "" {
+	if err != nil || runtime.Host == "" || (runtime.Scheme != "http" && runtime.Scheme != "https") {
 		return "", ""
 	}
-	return runtime.Scheme + "://" + runtime.Host + "/embed-api/origin/" + url.PathEscape(runID), ""
+	return runtime.Scheme + "://" + runtime.Host + "/embed-api/origin/", ""
 }
 
 func (l EmbedLookup) serve(w http.ResponseWriter, r *http.Request) {
@@ -55,12 +54,12 @@ func (l EmbedLookup) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ticket := strings.TrimSpace(r.URL.Query().Get("ticket"))
-	node := strings.TrimSpace(r.URL.Query().Get("node"))
-	if ticket == "" || node == "" {
+	sessionID := strings.TrimSpace(r.URL.Query().Get("sessionId"))
+	if ticket == "" || sessionID == "" || sessionID == "." || sessionID == ".." || strings.ContainsAny(sessionID, "/\\") {
 		http.NotFound(w, r)
 		return
 	}
-	got, ok := l.lookup(r, ticket, node)
+	got, ok := l.lookup(r, ticket, sessionID)
 	if !ok {
 		http.NotFound(w, r)
 		return
@@ -69,23 +68,28 @@ func (l EmbedLookup) serve(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewEncoder(w).Encode(got)
 }
 
-func (l EmbedLookup) lookup(r *http.Request, ticket, node string) (embedOrigin, bool) {
+func (l EmbedLookup) lookup(r *http.Request, ticket, sessionID string) (embedOrigin, bool) {
 	target, token := l.endpoint()
 	if target == "" {
 		return embedOrigin{}, false
 	}
-	q := url.Values{"ticket": {ticket}, "nodeId": {node}}
-	req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, target+"?"+q.Encode(), nil)
+	// Parse only the bootstrap endpoint. The page supplies one path segment
+	// and a query value, never the request authority.
+	req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, target, nil)
 	if err != nil {
 		return embedOrigin{}, false
 	}
-	if token != "" {
+	req.URL.RawQuery = url.Values{"ticket": {ticket}}.Encode()
+	if token == "" {
+		req.URL.Path += sessionID
+	} else {
 		req.Header.Set("Authorization", "Bearer "+token)
 	}
-	client := l.Client
-	if client == nil {
-		client = &http.Client{Timeout: embedLookupTimeout}
+	client := http.Client{Timeout: embedLookupTimeout}
+	if l.Client != nil {
+		client = *l.Client
 	}
+	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	resp, err := client.Do(req)
 	if err != nil {
 		return embedOrigin{}, false
@@ -98,7 +102,7 @@ func (l EmbedLookup) lookup(r *http.Request, ticket, node string) (embedOrigin, 
 	if json.NewDecoder(io.LimitReader(resp.Body, 4096)).Decode(&got) != nil {
 		return embedOrigin{}, false
 	}
-	if got.NodeID != node || (l.RunID != "" && got.RunID != l.RunID) || !validOrigin(got.Origin) {
+	if got.Kind != "solo" || got.SessionID != sessionID || !validOrigin(got.Origin) {
 		return embedOrigin{}, false
 	}
 	return got, true

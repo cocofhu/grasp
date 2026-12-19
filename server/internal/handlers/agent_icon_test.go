@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/agentcatalog"
+	"github.com/cocofhu/grasp/internal/agentcatalog/api/profile"
 )
 
 func TestAgentBodyRejectsEmojiAndBadIcon(t *testing.T) {
@@ -20,7 +20,7 @@ func TestAgentBodyRejectsEmojiAndBadIcon(t *testing.T) {
 	for _, raw := range cases {
 		var b agentBody
 		err := json.Unmarshal([]byte(raw), &b)
-		if !errors.Is(err, agentcatalog.ErrInvalidAgent) {
+		if !errors.Is(err, profile.ErrInvalidAgent) {
 			t.Fatalf("raw %s err=%v", raw, err)
 		}
 	}

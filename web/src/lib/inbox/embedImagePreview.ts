@@ -2,7 +2,7 @@ import type { InjectionKey } from 'vue'
 import { isKnownMissing, markMissing, parseBlobId } from '@/lib/shared/blobMissingCache'
 import { EMBED_IMAGE_MESSAGE } from './embedChat'
 
-/** Provided by the embed chat so ClarifyChat opens the page-level window instead of AppModal. */
+/** Provided by the embed chat to open the page-level window instead of AppModal. */
 export const EMBED_IMAGE_PREVIEW_KEY: InjectionKey<EmbedImagePreview> = Symbol('embedImagePreview')
 
 type EmbedImagePreview = {
@@ -11,35 +11,33 @@ type EmbedImagePreview = {
 }
 
 /** Same-origin channel between the chat iframe and the picture iframe. The preview page is a different origin and cannot join. */
-export function embedImageChannelName(runId: string, nodeId: string): string {
-  return `grasp-embed-image:${runId}:${nodeId}`
+export function embedImageChannelName(sessionId: string): string {
+  return `grasp-embed-image:${sessionId}`
 }
 
 export type EmbedImageFrameMessage =
-  | { kind: 'ready'; runId: string; nodeId: string }
-  | { kind: 'bye'; runId: string; nodeId: string }
-  | { kind: 'show'; runId: string; nodeId: string; src: string; label: string; missing: boolean }
-  | { kind: 'missing'; runId: string; nodeId: string; blobId: string }
+  | { kind: 'ready'; sessionId: string }
+  | { kind: 'bye'; sessionId: string }
+  | { kind: 'show'; sessionId: string; src: string; label: string; missing: boolean }
+  | { kind: 'missing'; sessionId: string; blobId: string }
 
 export function parseEmbedImageFrameMessage(data: unknown): EmbedImageFrameMessage | null {
   if (!data || typeof data !== 'object') return null
   const m = data as Record<string, unknown>
-  const runId = typeof m.runId === 'string' ? m.runId : ''
-  const nodeId = typeof m.nodeId === 'string' ? m.nodeId : ''
-  if (!runId || !nodeId) return null
-  if (m.kind === 'ready' || m.kind === 'bye') return { kind: m.kind, runId, nodeId }
+  const sessionId = typeof m.sessionId === 'string' ? m.sessionId : ''
+  if (!sessionId) return null
+  if (m.kind === 'ready' || m.kind === 'bye') return { kind: m.kind, sessionId }
   if (m.kind === 'show' && typeof m.src === 'string') {
     return {
       kind: 'show',
-      runId,
-      nodeId,
+      sessionId,
       src: m.src,
       label: typeof m.label === 'string' ? m.label : '',
       missing: m.missing === true,
     }
   }
   if (m.kind === 'missing' && typeof m.blobId === 'string' && m.blobId) {
-    return { kind: 'missing', runId, nodeId, blobId: m.blobId }
+    return { kind: 'missing', sessionId, blobId: m.blobId }
   }
   return null
 }
@@ -56,13 +54,12 @@ type EmbedImagePreviewApi = EmbedImagePreview & { dispose: () => void }
  * here and sent on the Grasp channel once the picture frame says it is ready.
  */
 export function createEmbedImagePreview(opts: {
-  runId: string
-  nodeId: string
+  sessionId: string
   post: (msg: { type: typeof EMBED_IMAGE_MESSAGE; action: 'open' | 'close'; label?: string }) => void
 }): EmbedImagePreviewApi {
   let channel: BroadcastChannel | null = null
   try {
-    if (typeof BroadcastChannel === 'function') channel = new BroadcastChannel(embedImageChannelName(opts.runId, opts.nodeId))
+    if (typeof BroadcastChannel === 'function') channel = new BroadcastChannel(embedImageChannelName(opts.sessionId))
   } catch {
     channel = null
   }
@@ -73,8 +70,7 @@ export function createEmbedImagePreview(opts: {
     if (!channel || !ready || !pending) return
     const msg: EmbedImageFrameMessage = {
       kind: 'show',
-      runId: opts.runId,
-      nodeId: opts.nodeId,
+      sessionId: opts.sessionId,
       src: pending.src,
       label: pending.label,
       missing: pending.missing,
@@ -85,7 +81,7 @@ export function createEmbedImagePreview(opts: {
   if (channel) {
     channel.onmessage = (ev: MessageEvent) => {
       const msg = parseEmbedImageFrameMessage(ev.data)
-      if (!msg || msg.runId !== opts.runId || msg.nodeId !== opts.nodeId) return
+      if (!msg || msg.sessionId !== opts.sessionId) return
       if (msg.kind === 'ready') {
         ready = true
         publish()

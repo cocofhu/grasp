@@ -1,6 +1,6 @@
 import '../src/styles/global.css'
 import { createApp, h, defineComponent } from 'vue'
-import { createMemoryHistory, createRouter, RouterView, useRoute } from 'vue-router'
+import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
 import { i18n } from '../src/lib/shared/i18n'
 import { initLocale, setLocale } from '../src/lib/shared/locale'
 import { installIdleScrollbar } from '../src/lib/shared/idleScrollbar'
@@ -19,34 +19,8 @@ async function bootstrap() {
     history: createMemoryHistory(),
     routes: [
       { path: '/dashboard', component: DashboardView },
-      {
-        path: '/runs/:runId/live',
-        component: defineComponent({
-          setup() {
-            const route = useRoute()
-            return () =>
-              h('div', { 'data-testid': 'conversation-page' }, [
-                h('span', { 'data-testid': 'conversation-run-id' }, String(route.params.runId || '')),
-              ])
-          },
-        }),
-      },
-      {
-        path: '/runs/:id',
-        component: {
-          render: () => h('div', { 'data-testid': 'run-detail-page' }, 'run detail'),
-        },
-      },
-      {
-        path: '/workflows/:id/edit',
-        component: defineComponent({
-          setup() {
-            const route = useRoute()
-            return () =>
-              h('div', { 'data-testid': 'workflow-editor-page' }, String(route.params.id || ''))
-          },
-        }),
-      },
+      { path:'/solo/:id?', component: {render:()=>null} },
+      { path:'/agents',component:{render:()=>null} },
     ],
   })
 

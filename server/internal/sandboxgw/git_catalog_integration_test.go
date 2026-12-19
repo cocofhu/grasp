@@ -1,9 +1,7 @@
 package sandboxgw
 
 import (
-	"encoding/base64"
 	"encoding/json"
-	"reflect"
 	"strings"
 	"testing"
 )
@@ -11,7 +9,7 @@ import (
 func selectedGitCatalog() []GitCredential {
 	return []GitCredential{
 		{ID: "team", Kind: RepoCredentialGitHubHTTPS, Secret: "synthetic-team-token", Preferred: true, Login: "octocat"},
-		{ID: "project", Kind: RepoCredentialGitHubHTTPS, Scope: "https://github.com/example/project.git", Secret: "synthetic-project-token"},
+		{ID: "repository", Kind: RepoCredentialGitHubHTTPS, Scope: "https://github.com/example/repository.git", Secret: "synthetic-repository-token"},
 		{ID: "gitlab", Kind: RepoCredentialGitLabHTTPS, Scope: "git.example.com", Secret: "synthetic-gitlab-token"},
 		{ID: "ssh", Kind: RepoCredentialSSH, Scope: "ssh.example.com", Secret: "synthetic-private-key\n", KnownHosts: "ssh.example.com ssh-ed25519 SYNTHETIC\n"},
 	}
@@ -128,40 +126,6 @@ func TestGitCatalogMetadataCannotChangeFilePaths(t *testing.T) {
 		if transport["git/"+file.name] != file.body || modes["git/"+file.name] != 0o600 || !strings.HasSuffix(file.body, "\n") {
 			t.Fatal("catalog transport changed a private file's body or permissions")
 		}
-	}
-}
-
-func TestReprimeGitCatalogReplacesEnvironmentIdentity(t *testing.T) {
-	credentials := selectedGitCatalog()
-	spec := Spec{GitCredentials: credentials, Env: map[string]string{
-		"GITHUB_TOKEN": "unselected-gh", "GITLAB_TOKEN": "unselected-gl", "GH_TOKEN": "unselected-cli",
-		"GIT_SSH_PRIVATE_KEY": "unselected-ssh", "GIT_SSH_KNOWN_HOSTS": "unselected-hosts", "SSH_AUTH_SOCK": "old-agent.sock",
-		"GIT_REPOS": "project|https://github.com/example/project.git|main", "AGENT_PROVIDER": "cursor",
-	}}
-	data, err := packReprimeBundle(spec, []string{"GITHUB_TOKEN", "GITLAB_TOKEN", "GH_TOKEN", "GIT_SSH_PRIVATE_KEY", "GIT_SSH_KNOWN_HOSTS", "SSH_AUTH_SOCK", "AGENT_PROVIDER"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	files := untarReprime(t, data)
-	env := map[string]string{}
-	for _, line := range strings.Split(strings.TrimSpace(files["env"]), "\n") {
-		key, encoded, _ := strings.Cut(line, "=")
-		value, err := base64.StdEncoding.DecodeString(encoded)
-		if err != nil {
-			t.Fatal(err)
-		}
-		env[key] = string(value)
-	}
-	if !reflect.DeepEqual(env, map[string]string{"GIT_REPOS": spec.Env["GIT_REPOS"], "AGENT_PROVIDER": "cursor", EnvAgentLanguage: "zh-CN"}) {
-		t.Fatal("reprime reintroduced global Git credentials or lost the clone list")
-	}
-	for _, name := range []string{"GITHUB_TOKEN", "GITLAB_TOKEN", "GH_TOKEN", "GIT_SSH_PRIVATE_KEY", "GIT_SSH_KNOWN_HOSTS", "SSH_AUTH_SOCK"} {
-		if !strings.Contains("\n"+files["unset"], "\n"+name+"\n") {
-			t.Fatalf("reprime did not clear previous node's %s", name)
-		}
-	}
-	if strings.TrimSpace(files["ssh/git/1.secret"]) != credentials[1].Secret || files["ssh/git/3.secret"] != credentials[3].Secret {
-		t.Fatal("reprime did not transport every selected account")
 	}
 }
 

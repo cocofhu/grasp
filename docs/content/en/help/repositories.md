@@ -11,20 +11,20 @@ keywords: [Git, GitHub, GitLab, SSH, token, PAT, clone, repository, OAuth, devic
 ## Register a repository {#register}
 
 1. Save a GitHub token, GitLab token, or SSH key in Settings → Credentials. For GitHub and GitLab, use the official host or a self-hosted domain; for SSH, configure the trusted host (`known_hosts`) as well.
-2. Add a record in Settings → Repositories. Enter the clone URL and select a credential matching its protocol and host (public repositories need no credential).
-3. Set the default branch and commit identity, then bind the repository in workflow settings or select it when starting a Solo session.
+2. Add a record in Settings → Repositories (`/settings/repositories`). Enter the clone URL and select a credential matching its protocol and host (public repositories need no credential).
+3. Set the default branch and commit identity, then select the repository in a [project or child workspace](/en/guide/workspaces/).
 
 | Repository field | Effect |
 | --- | --- |
-| Name | Labels the repository in workflow and Solo pickers. |
+| Name | Labels the repository in project and workspace pickers. |
 | URL | Sets the clone destination and validates credential host and protocol compatibility. |
-| Default branch | Pre-fills the branch picker at launch; you can still select another branch before starting a run. |
+| Default branch | Preselected for new projects. You can override it per repository. |
 | Credential | Determines the account used by the sandbox. Revoking or deleting it can cause subsequent runs to fail on clone. |
 | Commit name and email | Sets Git commit attribution for that repository. |
 
 ## What happens at runtime {#at-runtime}
 
-Launching a workflow locks the selected repository list, order, URLs, and branches. Whenever a sandbox starts or restores, it fetches the current credential and commit identity configured on each registered repository. Agent model settings control the coding tool and model, while repository records control Git access.
+Creating a project records its repository list, URLs and branches. Existing directories retain their files and edits. For an independent branch, create a child workspace and select a starting point for each repository.
 
 To verify the active branch and commit author in a sandbox terminal, run:
 
@@ -36,7 +36,7 @@ git config --get user.email
 
 ### How access reaches the sandbox {#injection}
 
-Each time a sandbox starts or resumes, it clears credentials, `gh` / `glab` logins, and Git user settings left by the previous node before writing the fresh set for the active run:
+The sandbox loads the current credentials and commit identities of bound repositories on startup and recovery. Chats in the same project share the Git environment. Running `git config` or changing branches in a shared directory affects other chats.
 
 - Tokens, SSH private keys, and `known_hosts` are written to `~/.grasp/git-credentials/` with directory mode `700` and file mode `600`. No global token environment variables are injected into the sandbox.
 - Git's `credential.helper` and `core.sshCommand` point to a single credential helper, and `gh` / `glab` follow the same rules. Every request resolves to exactly one identity by repository URL: **exact repository URL** match first, then **host** match, then an unscoped SSH key. Failed authentication never falls back to another account.

@@ -5,29 +5,6 @@
   "description": {"zh-CN": "从创建会话到打开预览，跑通第一次任务。", "en": "Run one task, from creating the session to opening the preview."},
   "episodes": [
     {
-      "id": "041",
-      "zh-CN": {
-        "title": "秒切 Solo 模式",
-        "summary": "输入框上方一键切 Solo，像发微信一样零阻力开工！",
-        "dialogue": [
-          [["豆包娘", "首页默认工作流，想拉AI查小问题去哪建？"]],
-          [["GLM娘", "输入框上方一点切Solo，选好Agent和模型就聊！"]],
-          [["豆包娘", "像发微信一样顺手，不用先画流程节点！"]],
-          [["GLM娘", "一点切Solo，打字即开工，探路零阻力！"]]
-        ]
-      },
-      "en": {
-        "title": "Instant Solo Switch",
-        "summary": "Click Solo above the input box—start chatting with zero friction!",
-        "dialogue": [
-          [["Doubao-chan", "Home opens in Workflow—where do I ask AI one quick question?"]],
-          [["GLM-chan", "Tap Solo above the box, pick an agent and model, and chat!"]],
-          [["Doubao-chan", "Smooth as texting a friend—no flowchart setup needed at all!"]],
-          [["GLM-chan", "One click into Solo—type and roll with zero resistance!"]]
-        ]
-      }
-    },
-    {
       "id": "042",
       "zh-CN": {
         "title": "开局三连选",
@@ -438,29 +415,6 @@
           [["GLM-chan", "Finish three tiny steps: send a prompt, check preview or files, scan Diff!"]],
           [["Doubao-chan", "All three steps—ask, verify, and check code changes—in just one minute!"]],
           [["GLM-chan", "Graduated! That 1-minute loop beats 90% of folks who only chat!"]]
-        ]
-      }
-    },
-    {
-      "id": "060",
-      "zh-CN": {
-        "title": "何时升格工作流",
-        "summary": "偶发小活用 Solo，重复超三次的标准活升格工作流！",
-        "dialogue": [
-          [["DeepSeek娘", "Solo这么香，一辈子只用Solo不升工作流不行吗？"]],
-          [["GLM娘", "每周人工盯同一套步骤，你又变回AI的保姆啦！"]],
-          [["DeepSeek娘", "固化流程后彻底解放脑子，再不当复读机啦！"]],
-          [["GPT娘", "偶发小活用Solo，重复超三次就升工作流。"]]
-        ]
-      },
-      "en": {
-        "title": "When to Upgrade to Workflow",
-        "summary": "Use Solo for one-offs—repeat a routine three times, upgrade to Workflow!",
-        "dialogue": [
-          [["DeepSeek-chan", "Solo feels so good—can't I just stay in Solo forever?"]],
-          [["GLM-chan", "Babysitting the exact same steps every week makes you AI's nanny again!"]],
-          [["DeepSeek-chan", "Locking the flow frees my brain—no more being a human parrot!"]],
-          [["GPT-chan", "Use Solo for one-offs; once you repeat it three times, build a Workflow."]]
         ]
       }
     }

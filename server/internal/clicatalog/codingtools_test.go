@@ -8,13 +8,12 @@ import (
 )
 
 func TestCodingToolModelListsAreStable(t *testing.T) {
-	// Capture all catalog values and by-site lists from the hand-written
-	// tables, including the row order, aliases, efforts and speed tiers.
+	// Capture generated catalog values, site lists, row order, efforts and speed tiers.
 	data, err := json.Marshal([]any{catalog, siteCatalog})
 	if err != nil {
 		t.Fatal(err)
 	}
-	const baseline = "f3454f14261fbd5f07c46d7bc2892b98b8698c2dbb6040ee5b1391203dbf59ab"
+	const baseline = "c4b7163bb9900a62d3afa3f5710ba5fa40569279ed136181b9184f92a35a1082"
 	if got := fmt.Sprintf("%x", sha256.Sum256(data)); got != baseline {
 		t.Fatalf("coding tool model lists changed: %s", got)
 	}

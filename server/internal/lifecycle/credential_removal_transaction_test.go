@@ -6,14 +6,16 @@ import (
 	"slices"
 	"testing"
 
-	credentialapi "github.com/cocofhu/grasp/internal/credential/api"
-	"github.com/cocofhu/grasp/internal/lifecycle/lifecycletest"
+	modelcatalog "github.com/cocofhu/grasp/internal/modelconfig/api/catalog"
 
 	"github.com/cocofhu/grasp/internal/config"
+	credentialapi "github.com/cocofhu/grasp/internal/credential/api"
 	"github.com/cocofhu/grasp/internal/credential/credentialtest"
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/databasetest"
+	"github.com/cocofhu/grasp/internal/lifecycle/lifecycletest"
 	"github.com/cocofhu/grasp/internal/modelconfig"
+
 	modelconfigapi "github.com/cocofhu/grasp/internal/modelconfig/api"
 	"github.com/cocofhu/grasp/internal/modelconfig/modelconfigtest"
 	"gorm.io/gorm"
@@ -52,7 +54,7 @@ func checkCredentialRemovalRollback(t *testing.T, driver config.DatabaseDriver, 
 	})
 
 	credentials := lifecycletest.NewCredentialService(db, modelconfig.DeleteConnectionsForCredential)
-	connections := modelconfig.NewConnections(db)
+	connections := modelcatalog.NewConnections(db)
 	key := credentialtest.CreateModelKey(t, credentials, "Transactional model key")
 	connection, err := connections.Create(modelconfigtest.CredentialConnection(key.ID))
 	if err != nil {

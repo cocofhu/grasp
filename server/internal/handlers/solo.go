@@ -2,24 +2,23 @@ package handlers
 
 import (
 	"encoding/json"
-	"errors"
 	"io"
 	"net/http"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/cocofhu/grasp/internal/apperr"
 	auditapi "github.com/cocofhu/grasp/internal/audit/api"
-	"github.com/cocofhu/grasp/internal/handlers/internal/runview"
-	"github.com/cocofhu/grasp/internal/handlers/internal/workflowchat"
+	"github.com/cocofhu/grasp/internal/handlers/internal/chatsocket"
 	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/plugin"
-	projectapi "github.com/cocofhu/grasp/internal/project/api"
-	"github.com/cocofhu/grasp/internal/prompts"
 	refapi "github.com/cocofhu/grasp/internal/reference/api"
+	repositoryapi "github.com/cocofhu/grasp/internal/repositories/api"
 	soloflowapi "github.com/cocofhu/grasp/internal/soloflow/api"
 	soloflowhttp "github.com/cocofhu/grasp/internal/soloflow/httpapi"
 	solosession "github.com/cocofhu/grasp/internal/soloflow/session"
@@ -44,17 +43,6 @@ func (h *Handlers) sessionUser(c *gin.Context) (string, bool) {
 	return sess.Username, true
 }
 
-// Desktop WebSockets are outside the API group. Bind their cookie before
-// checking workflow ownership. A display name fallback cannot prove login.
-func (h *Handlers) workflowSessionUser(c *gin.Context) (string, bool) {
-	if _, bound := auth.GetSession(c); !bound && h.Auth != nil {
-		if _, ok := h.Auth.RequireSession(c); !ok {
-			return "", false
-		}
-	}
-	return h.sessionUser(c)
-}
-
 func (h *Handlers) soloReady(c *gin.Context) (string, bool) {
 	if h.Solo == nil {
 		writeError(c, apperr.New(http.StatusServiceUnavailable, apperr.SoloUnavailable, "solo unavailable", nil))
@@ -63,18 +51,15 @@ func (h *Handlers) soloReady(c *gin.Context) (string, bool) {
 	if user := c.GetString(soloEmbedUserKey); user != "" {
 		return user, true
 	}
-	if access, ok := workflowchat.From(c); ok {
-		return access.Owner, true
-	}
 	return h.sessionUser(c)
 }
 
-// ListProjects handles GET /api/projects.
-func (h *Handlers) ListProjects(c *gin.Context) {
+// ListRepositories handles GET /api/repositories.
+func (h *Handlers) ListRepositories(c *gin.Context) {
 	if _, ok := h.soloReady(c); !ok {
 		return
 	}
-	rows, err := h.Solo.Projects().List()
+	rows, err := h.Solo.Repositories().List()
 	if err != nil {
 		writeError(c, err)
 		return
@@ -82,76 +67,77 @@ func (h *Handlers) ListProjects(c *gin.Context) {
 	c.JSON(http.StatusOK, rows)
 }
 
-// GetProject handles GET /api/projects/:id.
-func (h *Handlers) GetProject(c *gin.Context) {
+// GetRepository handles GET /api/repositories/:id.
+func (h *Handlers) GetRepository(c *gin.Context) {
 	if _, ok := h.soloReady(c); !ok {
 		return
 	}
-	p, err := h.Solo.Projects().Get(c.Param("id"))
+	p, err := h.Solo.Repositories().Get(c.Param("id"))
 	if err != nil {
 		writeError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"project": p, "activeSessions": h.Solo.ActiveProjectSessionCount(p.ID)})
+	c.JSON(http.StatusOK, gin.H{"repository": p, "activeSessions": h.Solo.ActiveRepositorySessionCount(p.ID)})
 }
 
-// CreateProject handles POST /api/projects.
-func (h *Handlers) CreateProject(c *gin.Context) {
+// CreateRepository handles POST /api/repositories.
+func (h *Handlers) CreateRepository(c *gin.Context) {
 	user, ok := h.soloReady(c)
 	if !ok {
 		return
 	}
-	var in projectapi.Input
+	var in repositoryapi.Input
 	if err := c.ShouldBindJSON(&in); err != nil {
 		writeError(c, errInvalidRequestBody)
 		return
 	}
-	p, err := h.Solo.Projects().Create(in, user)
+	p, err := h.Solo.Repositories().Create(in, user)
 	if err != nil {
 		writeError(c, err)
 		return
 	}
-	h.recordProjectAudit(c, p.ID, "create project", p.Name)
+	h.recordRepositoryAudit(c, p.ID, "create repository", p.Name)
 	c.JSON(http.StatusOK, p)
 }
 
-// UpdateProject handles PUT /api/projects/:id.
-func (h *Handlers) UpdateProject(c *gin.Context) {
+// UpdateRepository handles PUT /api/repositories/:id.
+func (h *Handlers) UpdateRepository(c *gin.Context) {
 	if _, ok := h.soloReady(c); !ok {
 		return
 	}
-	var in projectapi.Input
+	var in repositoryapi.Input
 	if err := c.ShouldBindJSON(&in); err != nil {
 		writeError(c, errInvalidRequestBody)
 		return
 	}
-	p, err := h.Solo.Projects().Update(c.Param("id"), in)
+	p, err := h.Solo.Repositories().Update(c.Param("id"), in)
 	if err != nil {
 		writeError(c, err)
 		return
 	}
-	h.recordProjectAudit(c, p.ID, "update project", p.Name)
+	h.recordRepositoryAudit(c, p.ID, "update repository", p.Name)
 	c.JSON(http.StatusOK, p)
 }
 
-// DeleteProject handles DELETE /api/projects/:id.
-func (h *Handlers) DeleteProject(c *gin.Context) {
-	if _, ok := h.soloReady(c); !ok {
+// DeleteRepository handles DELETE /api/repositories/:id.
+func (h *Handlers) DeleteRepository(c *gin.Context) {
+	user, ok := h.soloReady(c)
+	if !ok {
 		return
 	}
 	id := c.Param("id")
-	if err := h.Solo.Projects().Delete(id); err != nil {
+	if err := h.Solo.Repositories().Delete(c.Request.Context(), id, user); err != nil {
 		writeError(c, err)
 		return
 	}
-	h.recordProjectAudit(c, id, "delete project", "")
+	h.recordRepositoryAudit(c, id, "delete repository", "")
 	c.JSON(http.StatusOK, gin.H{"ok": true})
 }
 
-func (h *Handlers) recordProjectAudit(c *gin.Context, id, summary, name string) {
+func (h *Handlers) recordRepositoryAudit(c *gin.Context, id, summary, name string) {
 	h.recordAudit(auditapi.Record{
 		Actor: h.auditActorFromContext(c), Action: models.AuditActionWorkspaceConfig,
-		ResourceType: "project", ResourceID: id, Outcome: string(models.AuditOutcomeOK),
+		ResourceType: "repository", ResourceID: id, Outcome: string(models.AuditOutcomeOK),
 		Summary: summary, Payload: map[string]any{"name": name},
 	})
 }
@@ -205,9 +191,6 @@ func (h *Handlers) GetSoloSession(c *gin.Context) {
 		writeError(c, err)
 		return
 	}
-	if access, ok := workflowchat.From(c); ok && view != nil && c.Request.Method == http.MethodGet {
-		access.AddReplyStates(view)
-	}
 	c.JSON(http.StatusOK, view)
 }
 
@@ -231,24 +214,18 @@ func (h *Handlers) GetSoloResources(c *gin.Context) {
 	if !ok {
 		return
 	}
-	sb, err := h.Solo.SandboxResources(c.Param("id"), user)
+	sessionID := c.Param("id")
+	sb, err := h.Solo.SandboxResources(sessionID, user)
 	if err != nil {
 		writeError(c, err)
 		return
 	}
-	access, scoped := workflowchat.From(c)
-	if scoped {
-		sb.RunID = access.Run.ID
-	}
-	artifacts := runview.SessionArtifacts(c.Request.Context(), h.Arts, c.Param("id"), sb.RunID, scoped)
+	artifacts := h.Arts.BySession(c.Request.Context(), sessionID)
 	var preview *mcp.PreviewPort
-	if sb.RunID != "" && sb.Running {
-		preview = h.activePreview(sb.RunID, models.SoloNodeID)
-		if preview == nil && scoped {
-			preview = h.activePreview(sb.RunID, access.Run.SessionFlow.NodeID)
-		}
+	if sb.Running && sb.SessionID == sessionID {
+		preview = h.activePreview(sessionID)
 	}
-	c.JSON(http.StatusOK, gin.H{"runId": sb.RunID, "artifacts": artifacts, "previewArtifact": sb.PreviewArtifact, "preview": preview})
+	c.JSON(http.StatusOK, gin.H{"sessionId": sessionID, "artifacts": artifacts, "previewArtifact": sb.PreviewArtifact, "preview": preview})
 }
 
 // PatchSoloSession handles PATCH /api/solo/sessions/:id (rename).
@@ -331,10 +308,6 @@ func (h *Handlers) SetSoloSessionModel(c *gin.Context) {
 
 // DeleteSoloSession handles DELETE /api/solo/sessions/:id.
 func (h *Handlers) DeleteSoloSession(c *gin.Context) {
-	if _, scoped := workflowchat.From(c); scoped {
-		writeErrorStatus(c, http.StatusConflict, prompts.NewError(prompts.SessionFlowDeleteWithRun, nil))
-		return
-	}
 	user, ok := h.soloReady(c)
 	if !ok {
 		return
@@ -348,14 +321,6 @@ func (h *Handlers) DeleteSoloSession(c *gin.Context) {
 
 // CloseSoloSession handles POST /api/solo/sessions/:id/close.
 func (h *Handlers) CloseSoloSession(c *gin.Context) {
-	if access, scoped := workflowchat.From(c); scoped && !access.Run.Status.IsTerminal() {
-		if err := h.Eng.Cancel(access.Run.ID); err != nil {
-			writeError(c, err)
-			return
-		}
-		h.GetSoloSession(c)
-		return
-	}
 	user, ok := h.soloReady(c)
 	if !ok {
 		return
@@ -449,21 +414,12 @@ func (h *Handlers) ListSoloMessages(c *gin.Context) {
 	if !ok {
 		return
 	}
-	if cp.Active {
-		page, err := h.Solo.MessagePage(c.Param("id"), user, cp.Cursor, cp.Limit)
-		if err != nil {
-			writeError(c, err)
-			return
-		}
-		c.JSON(http.StatusOK, soloflowhttp.MessagePage(page))
-		return
-	}
-	rows, err := h.Solo.Transcript(c.Param("id"), user)
+	page, err := h.Solo.MessagePage(c.Param("id"), user, cp.Cursor, cp.Limit)
 	if err != nil {
 		writeError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, rows)
+	c.JSON(http.StatusOK, page)
 }
 
 // GetSoloEnv handles GET /api/solo/sessions/:id/env.
@@ -493,18 +449,18 @@ func (h *Handlers) SoloReferenceScope(c *gin.Context) {
 }
 
 // LaunchReferenceScope resolves the scope of the launch composer: agent and
-// projects (comma separated ids) stand in for the session not created yet.
+// repositories (comma separated ids) stand in for the session not created yet.
 func (h *Handlers) LaunchReferenceScope(c *gin.Context) {
 	user, ok := h.soloReady(c)
 	if !ok {
 		c.Abort()
 		return
 	}
-	var projects []string
-	if raw := c.Query("projects"); raw != "" {
-		projects = strings.Split(raw, ",")
+	var repositories []string
+	if raw := c.Query("repositories"); raw != "" {
+		repositories = strings.Split(raw, ",")
 	}
-	scope, err := h.Solo.LaunchReferenceScope(user, c.Query("agent"), projects)
+	scope, err := h.Solo.LaunchReferenceScope(user, c.Query("agent"), repositories)
 	useReferenceScope(c, scope, err, writeError)
 }
 
@@ -537,22 +493,19 @@ func (h *Handlers) StartSoloTurn(c *gin.Context) {
 		writeError(c, apperr.New(http.StatusBadRequest, apperr.ClientMessageIDInvalid, "clientMessageId must be a UUID", nil))
 		return
 	}
-	if access, scoped := workflowchat.From(c); scoped {
-		h.workflowSoloTurn(c, access, body)
+	id := c.Param("id")
+	result, err := h.Solo.QueueTurn(id, user, body)
+	if err != nil {
+		writeErrorStatus(c, http.StatusConflict, err)
 		return
 	}
 	if body.Steer {
-		outcome, err := h.Solo.SendAndSteer(c.Request.Context(), c.Param("id"), user, body.Text, body.Images, body.References, body.Annotations...)
+		outcome, err := h.Solo.SteerQueued(c.Request.Context(), id, user, result.UserMsgID)
 		if err != nil {
 			writeErrorStatus(c, http.StatusConflict, err)
 			return
 		}
 		c.JSON(http.StatusOK, soloflowapi.QueueSteered{Steer: outcome})
-		return
-	}
-	result, err := h.Solo.QueueTurn(c.Param("id"), user, body)
-	if err != nil {
-		writeErrorStatus(c, http.StatusConflict, err)
 		return
 	}
 	c.JSON(http.StatusOK, result)
@@ -564,12 +517,7 @@ func (h *Handlers) CancelSoloTurn(c *gin.Context) {
 	if !ok {
 		return
 	}
-	if err := h.cancelSoloSessionTurn(c, c.Param("id"), user); err != nil {
-		var changed *prompts.Error
-		if errors.As(err, &changed) && changed.Key == prompts.SessionFlowVisitChanged {
-			writeErrorStatus(c, http.StatusConflict, err)
-			return
-		}
+	if err := h.Solo.Cancel(c.Param("id"), user); err != nil {
 		writeError(c, err)
 		return
 	}
@@ -633,7 +581,7 @@ const soloWriteWait = 5 * time.Second
 //	{"type":"acp","data":<raw ACP frame>}
 //
 // Client frames: {"type":"cancel"}. Turns start via POST …/turns and keep
-// running when the socket drops. ?after=<seq> skips frames already seen.
+// running when the socket drops. Only a matching streamId lets after skip frames.
 // A ping/pong heartbeat closes a half-open socket so the page reconnects
 // and replays from the last seq.
 func (h *Handlers) SoloChat(c *gin.Context) {
@@ -660,9 +608,43 @@ func (h *Handlers) serveSoloChat(c *gin.Context, user string, socketUpgrader web
 		writeError(c, err)
 		return
 	}
-	workflowchat.Socket{
+	chatsocket.Socket{
 		Upgrader: socketUpgrader, ExpiresAt: expiresAt, SandboxID: sandboxID,
 		Tickers: &h.tickers, Events: ch, Unsubscribe: unsub, Pump: pumpChatSubscription,
-		Write: writeChatJSON, Cancel: h.soloSocketCancel(c, id, user),
+		Write: writeChatJSON, Cancel: func(string) error { return h.Solo.Cancel(id, user) },
 	}.Serve(c)
+}
+
+// SoloReceipt resolves a request ID separately from a persisted turn ID.
+func (h *Handlers) SoloReceipt(c *gin.Context) {
+	user, ok := h.soloReady(c)
+	if !ok {
+		return
+	}
+	key := c.Param("clientMessageId")
+	if key == "" || !validClientMessageID(key) {
+		writeError(c, apperr.New(http.StatusBadRequest, apperr.ClientMessageIDInvalid, "clientMessageId must be a UUID", nil))
+		return
+	}
+	receipt, err := h.Solo.MessageReceipt(c.Request.Context(), c.Param("id"), user, key)
+	if err != nil {
+		writeError(c, err)
+		return
+	}
+	c.Header("Cache-Control", "no-store")
+	c.JSON(http.StatusOK, receipt)
+}
+
+func (h *Handlers) RegisterProjects(routes gin.IRoutes) {
+	if h.Projects != nil {
+		h.Projects.Register(routes, h.sessionUser, writeError)
+	}
+}
+
+func validClientMessageID(id string) bool {
+	if id == "" {
+		return true
+	}
+	_, err := uuid.Parse(id)
+	return err == nil && len(id) <= 64
 }

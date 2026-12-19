@@ -17,15 +17,7 @@
         "configRoot": "/root/.config/opencode",
         "workspaceDir": "/root/workspace"
       },
-      "mcp": [
-        {
-          "headers": {
-            "Authorization": "Bearer ${GRASP_ARTIFACT_TOKEN}"
-          },
-          "name": "grasp-tool",
-          "url": "${GRASP_ARTIFACT_URL}"
-        }
-      ],
+      "mcp": [],
       "name": "reviewer"
     }
   },
@@ -44,7 +36,6 @@
     "cacheControl": "",
     "body": {
       "code": "agent_not_found",
-      "error": "agent not found",
       "message": "agent not found",
       "params": {
         "agent": "reviewer"
@@ -57,7 +48,6 @@
     "cacheControl": "",
     "body": {
       "code": "vcs_revision_not_found",
-      "error": "revision not found",
       "message": "revision not found"
     }
   },
@@ -161,7 +151,6 @@
     "cacheControl": "",
     "body": {
       "code": "agent_not_found",
-      "error": "agent not found",
       "message": "agent not found",
       "params": {
         "agent": "reviewer"
@@ -194,15 +183,7 @@
         "configRoot": "/root/.config/opencode",
         "workspaceDir": "/root/workspace"
       },
-      "mcp": [
-        {
-          "headers": {
-            "Authorization": "Bearer ${GRASP_ARTIFACT_TOKEN}"
-          },
-          "name": "grasp-tool",
-          "url": "${GRASP_ARTIFACT_URL}"
-        }
-      ],
+      "mcp": [],
       "name": "reviewer"
     }
   },
@@ -225,7 +206,7 @@
         "configRoot": "/root/.config/opencode",
         "workspaceDir": "/root/workspace"
       },
-      "mcp": null,
+      "mcp": [],
       "name": "reviewer"
     }
   },
@@ -235,7 +216,6 @@
     "cacheControl": "",
     "body": {
       "code": "agent_language_invalid",
-      "error": "unsupported language \"fr\" (expected zh-CN or en)",
       "message": "unsupported language \"fr\" (expected zh-CN or en)",
       "params": {
         "language": "fr"
@@ -262,7 +242,7 @@
           "configRoot": "/root/.config/opencode",
           "workspaceDir": "/root/workspace"
         },
-        "mcp": null,
+        "mcp": [],
         "name": "reviewer"
       },
       "sha": "\u003crestored-sha\u003e",
@@ -275,7 +255,6 @@
     "cacheControl": "",
     "body": {
       "code": "invalid_request_body",
-      "error": "invalid request body",
       "message": "invalid request body"
     }
   },
@@ -285,7 +264,6 @@
     "cacheControl": "",
     "body": {
       "code": "agent_not_found",
-      "error": "agent not found",
       "message": "agent not found",
       "params": {
         "agent": "reviewer"
@@ -298,7 +276,6 @@
     "cacheControl": "",
     "body": {
       "code": "vcs_revision_not_found",
-      "error": "revision not found",
       "message": "revision not found"
     }
   },

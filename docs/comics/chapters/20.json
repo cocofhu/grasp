@@ -8,22 +8,22 @@
       "id": "381",
       "zh-CN": {
         "title": "一个大池子管所有名额",
-        "summary": "max_sandboxes是全局总池，三类任务共用额度！",
+        "summary": "max_sandboxes是全局总池，项目沙箱共用额度！",
         "dialogue": [
-          [["DeepSeek娘", "上限设的10，工作流才4个、Solo 4个、调试2个，咋就排队了？！"]],
-          [["GLM娘", "它们可不单算！Solo、工作流和Agent对话测试共用这一个大池子！"]],
-          [["DeepSeek娘", "难怪！要是三类各给10个名额，同时飙30间机器早被压垮了！"]],
-          [["GPT娘", "统一总池控并发防挤爆，算容量记得把三类任务加一块算～"]]
+          [["DeepSeek娘", "上限设的10，我只开了4个项目，咋就排队了？！"]],
+          [["GLM娘", "所有人的项目都用这个池子！同事还开了6个沙箱！"]],
+          [["DeepSeek娘", "难怪！要是每人都给10个名额，机器早被压垮了！"]],
+          [["GPT娘", "算容量时，把大家用的项目沙箱加一块算～"]]
         ]
       },
       "en": {
         "title": "One Pool Rules All Slots",
-        "summary": "max_sandboxes is one global pool—Solo, workflows, and tests share the same quota!",
+        "summary": "All project sandboxes share the max_sandboxes limit.",
         "dialogue": [
-          [["DeepSeek-chan", "Limit is 10—Workflow has 4, Solo 4, Debug 2! Why is #11 already queued?!"]],
-          [["GLM-chan", "They don't get separate quotas—Solo, workflows, and agent tests share one global pool!"]],
-          [["DeepSeek-chan", "Whoa! If each mode got 10 slots, 30 rooms would crush our host!"]],
-          [["GPT-chan", "One global gate stops overload—always sum all three workloads when sizing capacity."]]
+          [["DeepSeek-chan", "The limit is ten. Why am I queued after only four projects?"]],
+          [["GLM-chan", "Everyone shares the pool! Your teammates use six more sandboxes."]],
+          [["DeepSeek-chan", "Ten per teammate would overwhelm the host!"]],
+          [["GPT-chan", "Count all active project sandboxes when planning capacity."]]
         ]
       }
     },

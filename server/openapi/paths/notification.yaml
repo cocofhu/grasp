@@ -2,7 +2,7 @@
   get:
     operationId: listNotifications
     tags: [notification]
-    summary: List terminal-run notifications for the signed-in account
+    summary: List session notifications for the signed-in account
     description: First access establishes the account baseline. Counts describe the full inbox independently of the selected filter and page.
     security: [{WorkspaceSession: []}]
     parameters:
@@ -20,7 +20,7 @@
         schema: {type: integer, minimum: 1, default: 20}
     responses:
       '200':
-        description: A page of completed and failed runs with account-specific read state.
+        description: A page of completed and failed sessions with account-specific read state.
         content:
           application/json:
             schema: {$ref: '#/components/schemas/NotificationPage'}
@@ -32,7 +32,7 @@
   post:
     operationId: markNotificationRead
     tags: [notification]
-    summary: Mark one run as read for the signed-in account
+    summary: Mark one session as read for the signed-in account
     security: [{WorkspaceSession: []}]
     requestBody:
       required: true
@@ -50,7 +50,7 @@
   post:
     operationId: markAllNotificationsRead
     tags: [notification]
-    summary: Mark all unread terminal runs as read for the signed-in account
+    summary: Mark all unread terminal sessions as read for the signed-in account
     security: [{WorkspaceSession: []}]
     responses:
       '200': {$ref: '#/components/responses/NotificationMarkSuccess'}

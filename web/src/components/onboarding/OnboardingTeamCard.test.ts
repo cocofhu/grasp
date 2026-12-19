@@ -2,13 +2,11 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { mount } from '@vue/test-utils'
 import OnboardingTeamCard from './OnboardingTeamCard.vue'
-import OnboardingWorkflowPreview from './OnboardingWorkflowPreview.vue'
 import { i18n } from '@/lib/shared/i18n'
 import { loadLocaleMessages } from '@/lib/shared/loadLocaleMessages'
 import {
   ONBOARDING_AGENT_NAMES,
   applyDefaultTeamNames,
-  buildOnboardingWorkflowPreview,
   freshOnboardingTeam,
 } from '@/lib/onboarding/onboardingWizard'
 
@@ -49,7 +47,7 @@ function mountCard(templateId: 'clarify' | 'test_review', locale: 'zh-CN' | 'en'
 }
 
 describe('OnboardingTeamCard', () => {
-  it('renders localized title, stage, products and the preview line', () => {
+  it('renders localized title, stage, and tool permissions', () => {
     const zh = mountCard('clarify', 'zh-CN')
     expect(zh.text()).toContain('模型组')
     expect(zh.get('[data-test="app-select-trigger"]').attributes('aria-label')).toBe('模型组')
@@ -59,10 +57,8 @@ describe('OnboardingTeamCard', () => {
     )
     expect(zh.text()).toContain('需求澄清')
     expect(zh.text()).toContain('阶段 1')
-    expect(zh.text()).toContain('可启动应用预览')
-    expect(zh.text()).toContain('计划')
-    expect(zh.text()).toContain('等 1 项可选')
     expect(zh.text()).toContain('必选')
+    expect(zh.find('[data-testid="capability-summary"]').exists()).toBe(true)
     expect(zh.find('[data-testid="onboarding-team-toggle-clarify"]').exists()).toBe(false)
 
     const en = mountCard('test_review', 'en')
@@ -74,7 +70,6 @@ describe('OnboardingTeamCard', () => {
     )
     expect(en.text()).toContain('Test & review')
     expect(en.text()).not.toContain('Human review')
-    expect(en.text()).toContain('No preview')
     expect(en.text()).toContain('Stage 3')
   })
 
@@ -138,23 +133,5 @@ describe('OnboardingTeamCard', () => {
     await w.get('[data-test="app-select-option-tencent"]').trigger('click')
     expect(w.emitted('update:model')?.[0]).toEqual([''])
     expect(member.modelConfigurationId).toBe('')
-  })
-})
-
-describe('OnboardingWorkflowPreview', () => {
-  it('draws pass/fail edges with localized labels', () => {
-    i18n.global.locale.value = 'zh-CN'
-    const team = freshOnboardingTeam()
-    applyDefaultTeamNames(team, [...ONBOARDING_AGENT_NAMES])
-    const w = mount(OnboardingWorkflowPreview, {
-      props: { preview: buildOnboardingWorkflowPreview(team) },
-      global: { plugins: [i18n], stubs: { teleport: true } },
-    })
-    expect(w.find('[data-testid="onboarding-preview-node-input"]').text()).toContain('开始')
-    expect(w.find('[data-testid="onboarding-preview-node-output"]').text()).toContain('结束')
-    expect(w.find('[data-testid="onboarding-preview-edge-test_review-deliver"]').text()).toBe('通过')
-    expect(w.find('[data-testid="onboarding-preview-node-deliver"]').text()).toContain('交付')
-    expect(w.find('[data-testid="onboarding-preview-edge-test_review-implement-fail"]').text()).toBe('未通过')
-    expect(w.findAll('path[stroke-dasharray]')).toHaveLength(1)
   })
 })

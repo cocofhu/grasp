@@ -36,8 +36,14 @@ func TestParseCursorPaginationValidation(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
+	c.Request = httptest.NewRequest("GET", "/", nil)
+	page, ok := parseCursorPagination(c)
+	if !ok || page.Limit != 20 || page.Cursor != "" {
+		t.Fatalf("default message page = %+v, ok = %v", page, ok)
+	}
+	c, _ = gin.CreateTestContext(httptest.NewRecorder())
 	c.Request = httptest.NewRequest("GET", "/?limit=200", nil)
-	_, ok := parseCursorPagination(c)
+	_, ok = parseCursorPagination(c)
 	if ok {
 		t.Fatal("limit>100 should fail")
 	}
@@ -48,7 +54,7 @@ func TestPaginatedResponseNilSlice(t *testing.T) {
 	if out["items"] == nil {
 		t.Fatal("items should be empty slice")
 	}
-	var runs []models.Run
+	var runs []models.SoloSession
 	out2 := paginatedResponse(runs, 0, 1, 20)
 	if out2["hasMore"] != false {
 		t.Fatal("hasMore")

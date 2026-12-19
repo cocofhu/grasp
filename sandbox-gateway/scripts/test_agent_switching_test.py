@@ -4,6 +4,7 @@ import itertools
 import json
 from pathlib import Path
 import unittest
+import uuid
 from unittest.mock import Mock, patch
 from types import SimpleNamespace
 import tempfile
@@ -14,6 +15,21 @@ spec.loader.exec_module(runner)
 
 
 class MatrixContracts(unittest.TestCase):
+    def test_matrix_follows_message_pages_in_chronological_order(self):
+        test = runner.E2E.__new__(runner.E2E)
+        test.request = Mock(side_effect=[
+            {'messages': [{'id': 'reply:2'}, {'id': '3'}], 'hasMore': True},
+            {'messages': [{'id': '1'}], 'hasMore': False},
+        ])
+        self.assertEqual([row['id'] for row in test.messages('chat')], ['1', 'reply:2', '3'])
+        test.request.assert_called_with('/api/solo/sessions/chat/messages?limit=100&cursor=reply%3A2')
+
+    def test_matrix_rejects_a_stalled_message_cursor(self):
+        test = runner.E2E.__new__(runner.E2E)
+        test.request = Mock(return_value={'messages': [{'id': '1'}], 'hasMore': True})
+        with self.assertRaisesRegex(AssertionError, 'cursor did not advance'):
+            test.messages('chat')
+
     def test_every_directed_pair_is_exercised_once(self):
         names = ['cursor', 'claude_code', 'codebuddy', 'trae', 'opencode', 'codex', 'deepseek_harness', 'kimi_code']
         walk = runner.directed_walk(names)
@@ -21,6 +37,35 @@ class MatrixContracts(unittest.TestCase):
         self.assertEqual(len(walk), 57)
         self.assertEqual(len(set(edges)), 56)
         self.assertEqual(set(edges), set(itertools.permutations(names, 2)))
+
+    def test_first_prompt_is_a_turn_and_later_history_is_requested(self):
+        tools = json.loads(Path(__file__).with_name('agent-e2e-matrix.json').read_text())['tools']
+        test = runner.E2E.__new__(runner.E2E)
+        test.tools = [tool for tool in tools if tool['id'] == 'cursor']
+        test.nonce, test.marker, test.run, test.model = 'task-matrix', 'checkpoint.txt', 'unit-test', 'http://localhost'
+        test.args, test.sessions, test.groups = SimpleNamespace(start_timeout=5), [], {'cursor': 'choice'}
+        test.request = Mock(side_effect=[
+            None,
+            {'id': 'project', 'defaultSpaceId': 'space'},
+            {'id': 'chat'},
+            None,
+        ])
+        test.wait = Mock(side_effect=StopIteration)
+        with self.assertRaises(StopIteration):
+            test.run_matrix()
+        scenario, project, created, submitted = test.request.call_args_list
+        self.assertEqual(project.args[0], '/api/projects')
+        self.assertTrue(project.args[1]['name'])
+        self.assertEqual(uuid.UUID(project.args[1]['requestId']).version, 4)
+        self.assertEqual(created.args[0], '/api/solo/sessions')
+        self.assertEqual(created.args[1]['projectId'], 'project')
+        self.assertEqual(created.args[1]['spaceId'], 'space')
+        self.assertNotIn('text', created.args[1])
+        self.assertEqual(submitted.args[0], '/api/solo/sessions/chat/turns')
+        self.assertIn(test.nonce, submitted.args[1]['text'])
+        history = scenario.args[1]['turns'][1]['actions'][0]
+        self.assertEqual(history['kind'], 'history')
+        self.assertIn(test.nonce, history['expect'][0])
 
     def test_new_product_agent_without_case_fails(self):
         tools = [{'id': 'opencode', 'mode': 'native-cli'}]
@@ -157,76 +202,12 @@ bilingual = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(bilingual)
 
 
-class ClarifyDialogueTest(unittest.TestCase):
-    def setUp(self):
-        self.run = bilingual.Run.__new__(bilingual.Run)
-        self.run.req = Mock()
-        self.detail = {'workflowSession': {'id': 'session', 'transcript': {'turns': {
-            'first': {'nodeId': 'clarify'}, 'confirm': {'nodeId': 'clarify', 'control': True},
-            'next': {'nodeId': 'implement'},
-        }}}}
-
-    def test_only_mapped_public_clarify_dialogue(self):
-        self.run.req.return_value = [
-            {'id': 'first', 'role': 'user', 'content': 'hello'},
-            {'turnId': 'first', 'role': 'assistant', 'content': 'answer', 'status': 'ok'},
-            {'id': 'confirm', 'role': 'user', 'content': 'control'},
-            {'turnId': 'confirm', 'role': 'assistant', 'content': 'confirmed', 'status': 'ok'},
-            {'turnId': 'next', 'role': 'assistant', 'content': 'implementation'},
-            {'turnId': 'first', 'role': 'system', 'content': 'system'},
-            {'role': 'user', 'id': 'unknown', 'content': 'unknown'},
-        ]
-        self.assertEqual(self.run.clarify_dialogue(self.detail), [
-            {'role': 'user', 'text': 'hello'}, {'role': 'agent', 'text': 'answer'},
-            {'role': 'agent', 'text': 'confirmed'},
-        ])
-        self.run.req.assert_called_once_with('/api/solo/sessions/session/messages')
-
-    def test_missing_mapping_or_failed_reply_cannot_look_like_an_empty_chat(self):
-        with self.assertRaisesRegex(AssertionError, 'attribution'):
-            self.run.clarify_dialogue({'workflowSession': {'id': 'session'}})
-        self.run.req.assert_not_called()
-        self.run.req.return_value = [{'role': 'assistant', 'turnId': 'first', 'status': 'failed'}]
-        with self.assertRaisesRegex(AssertionError, 'failed'):
-            self.run.clarify_dialogue(self.detail)
-
-    @patch.object(bilingual.time, 'sleep')
-    def test_workflow_sends_once_and_confirms_after_reply(self, _sleep):
-        run = self.run
-        run.copy, run.workflow_id, run.report = {'feature': 'hello'}, 'wf', {}
-        run.args = SimpleNamespace(run_timeout=10, clarify_rounds=2)
-        run.log, run.collect = Mock(), Mock()
-        waiting = dict(self.detail, status='waiting_human', nodeRuns={'clarify': {'status': 'waiting_human'}})
-        opening = {'role': 'user', 'id': 'first', 'content': 'hello'}
-        done = {'status': 'completed'}
-        run.req.side_effect = [
-            {'id': 'r'}, waiting, [], None, waiting, [opening],
-            waiting, [opening, {'role': 'assistant', 'turnId': 'first', 'status': 'ok', 'content': 'ready'}],
-            [{'name': 'plan.json'}, {'name': 'clarified_requirement.json'}], None, done,
-        ]
-        run.workflow()
-        self.assertEqual([c.args for c in run.req.call_args_list if c.args[0].endswith('/reply')], [
-            ('/api/runs/r/nodes/clarify/reply', {'text': 'hello'}),
-            ('/api/runs/r/nodes/clarify/reply', {'text': '', 'force': True}),
-        ])
-        run.collect.assert_called_once_with('r', done)
-
-
 class BilingualRegressionTests(unittest.TestCase):
-    def completed_run(self, sample):
-        return {'status': 'completed', 'nodeRuns': {'implement': {'outputMd': sample}},
-                'workflowSession': {'id': 'chat', 'transcript': {'turns': {'q': {'nodeId': 'clarify'}}}}}
-
-    def clarify_answer(self, text):
-        return [{'role': 'assistant', 'turnId': 'q', 'status': 'ok', 'content': text}]
-
     def make_run(self, language):
         run = bilingual.Run.__new__(bilingual.Run)
         run.lang, run.copy = language, bilingual.COPY[language]
-        run.args = SimpleNamespace(skip_solo=False, skip_workflow=False, run_timeout=20, turn_timeout=20)
-        run.report = {'onboarding': {'prompts': {'implement': 'task'}}}
-        run.workflow_id, run.solo_agent = 'wf', 'Solo'
-        run.seed_commit, run.repo = 'seed', 'demo.git'
+        run.args, run.report = SimpleNamespace(turn_timeout=20), {}
+        run.solo_agent = 'Solo'
         run.procs, run.log = [], Mock()
         return run
 
@@ -242,55 +223,31 @@ class BilingualRegressionTests(unittest.TestCase):
             with self.subTest(language=language):
                 run = self.make_run(language)
                 run.req = Mock(side_effect=[
-                    {'id': 'solo'}, {'agentLanguage': language}, [{'role': 'assistant', 'status': 'ok', 'content': sample}],
-                    {'id': 'run'}, self.completed_run(sample),
-                    self.clarify_answer(sample), [{'id': 'a', 'name': 'plan.json'}], {'content': sample},
+                    {'id': 'project', 'defaultSpaceId': 'space'},
+                    {'id': 'solo', 'projectId': 'project', 'spaceId': 'space'},
+                    {'waiting': 1, 'userMsgId': 'first'},
+                    {'agentLanguage': language},
+                    {'messages': [{'role': 'assistant', 'status': 'ok', 'content': sample}], 'hasMore': False},
                 ])
-                with patch.object(bilingual.subprocess, 'check_output', return_value=sample):
-                    run.scenarios()
-                self.assertEqual(run.report['run']['status'], 'completed')
+                run.solo()
+                project = run.req.call_args_list[0]
+                self.assertEqual(project.args[0], '/api/projects')
+                self.assertTrue(project.args[1]['name'])
+                self.assertEqual(uuid.UUID(project.args[1]['requestId']).version, 4)
+                self.assertEqual(run.req.call_args_list[1].args[1]['projectId'], 'project')
+                self.assertEqual(run.req.call_args_list[1].args[1]['spaceId'], 'space')
+                self.assertNotIn('text', run.req.call_args_list[1].args[1])
+                self.assertEqual(run.req.call_args_list[2].args, ('/api/solo/sessions/solo/turns', {'text': run.copy['solo']}))
                 self.assertEqual(run.report['solo']['reply'], sample)
 
-    def test_workflow_checks_final_state_deadline_and_artifact_contents(self):
-        for status in ('failed', 'cancelled', 'timeout'):
-            with self.subTest(status=status):
-                run = self.make_run('en')
-                run.req = Mock(side_effect=[{'id': 'run', 'status': 'running'}, {'status': status}])
-                if status == 'timeout':
-                    run.args.run_timeout = 0
-                with self.assertRaisesRegex((AssertionError, TimeoutError), 'ended with|timed out'):
-                    run.workflow()
-        run = self.make_run('en')
-        run.req = Mock(side_effect=[self.clarify_answer('Ready'), [{'id': 'a'}], {'content': 'x'*5000+'中'}])
-        with patch.object(bilingual.subprocess, 'check_output', return_value='done'), self.assertRaisesRegex(AssertionError, 'artifacts'):
-            run.collect('run', self.completed_run('Done'))
-
-    def test_english_commit_in_a_chinese_run_still_fails(self):
-        run = self.make_run('zh-CN')
-        run.req = Mock(side_effect=[self.clarify_answer('就绪'), [{'id': 'a'}], {'content': '计划'}])
-        with patch.object(bilingual.subprocess, 'check_output', return_value='feat: add tests'), \
-                self.assertRaisesRegex(AssertionError, 'new commit messages'):
-            run.collect('run', self.completed_run('完成'))
-
-    def test_solo_failure_keeps_workflow_and_failure_report(self):
+    def test_missing_project_binding_fails(self):
         run = self.make_run('en')
         run.req = Mock(side_effect=[
-            {'id': 'solo'}, {'agentLanguage': 'en'}, [{'role': 'assistant', 'status': 'failed', 'content': 'Partial'}],
+            {'id': 'project', 'defaultSpaceId': 'space'},
+            {'id': 'solo', 'projectId': 'other'},
         ])
-        run.workflow = Mock()
-        with tempfile.TemporaryDirectory() as directory:
-            run.out = Path(directory)
-            with patch.object(bilingual, 'Run', return_value=run), patch.object(run, 'start_git'), \
-                 patch.object(run, 'start_platform'), patch.object(run, 'onboard'), \
-                 patch('sys.argv', ['runner', '--lang', 'en', '--output', directory, '--server', 's', '--gateway', 'g',
-                                    '--runtime-bundle', 'r', '--sandbox-image', 'i']), self.assertRaisesRegex(RuntimeError, 'Solo reply'):
-                bilingual.main()
-            run.workflow.assert_called_once()
-            report = json.loads((run.out/'report.json').read_text())
-            self.assertIn('soloError', report)
-            self.assertIn('error', report)
-        run.args.skip_solo = True
-        run.scenarios()
+        with self.assertRaises(AssertionError):
+            run.solo()
 
     def test_setup_uses_a_fresh_password_each_time(self):
         run = self.make_run('en')

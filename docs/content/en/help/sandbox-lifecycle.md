@@ -7,7 +7,7 @@ order: 40
 keywords: [reclaim, restore, E2B, snapshot, Docker, Kubernetes, backup, solo_backup]
 ---
 
-Settings → General exposes one idle timeout and one global capacity limit. The idle timeout applies to E2B only and defaults to **6 hours (360 minutes)** after the last completed model turn. Docker and Kubernetes sandboxes are never saved or reclaimed for inactivity; their processes continue running until stopped manually, closed, or cancelled. The capacity limit spans every backend and workload and defaults to **15 active sandboxes**, which also serves as the workflow concurrency cap.
+Each project has one sandbox shared by its workspaces and chats. The idle timeout in Settings → General applies to E2B only and defaults to **6 hours (360 minutes)**. Docker and Kubernetes sandboxes stay up while idle. The global capacity limit spans all backends and defaults to **15 sandboxes**.
 
 ![Animation: Docker / Kubernetes save an archive and delete the container on stop, then rebuild and restore; E2B pauses with a snapshot on idle expiry and resumes with memory.](/assets/help/video/lifecycle-en.mp4)
 
@@ -17,19 +17,19 @@ Settings → General exposes one idle timeout and one global capacity limit. The
 | Stop environment | Save and verify a workspace archive, then delete the container | Save and verify a workspace archive, then delete Deployment, Pods, PVC, and dedicated resources | Native snapshot pause; when keeping multiple recovery points, saves an independent snapshot and releases the guest without duplicate file archives |
 | Next use | Recreate environment, restore newest successful archive, reconnect | Same | Restore newest successful snapshot and reconnect |
 | Periodic backup while running | None | None | None |
-| Cancel run or close session | Delete environment and all recovery points | Same | Delete guest and recovery points; physical disk reclamation is handled by the E2B provider |
+| Close one chat | Keep workspace files and other chats | Same | Same |
 
 File archives preserve the workspace while excluding regenerable directories (`node_modules`, `.venv`, `__pycache__`, `.cache`, and `.pnpm-store`). Docker and Kubernetes restores do not preserve process memory or temporary files outside the workspace; E2B preserves process memory, though open TCP connections and in-flight external requests must reconnect. Host bind mounts are not removed with Docker sandboxes; physical volume deletion on Kubernetes follows the configured StorageClass and CSI reclaim policies.
 
-## Waiting for humans and active work {#active-work}
+## When a shared sandbox can stop {#active-work}
 
 The idle countdown and **Never auto-reclaim** controls apply to E2B only. The timer starts when a complete model turn finishes with no queued requests (or when a fresh sandbox becomes ready). Generating, thinking, running tools, and awaiting tool results never count as idle, and each completed turn resets the countdown. Timers persist in the database across Grasp restarts. Page polling, WebSockets, IDE/preview views, and ordinary terminal activity do not extend the countdown, so dev servers, downloads, or background commands left behind after a turn are saved and paused with the sandbox on expiry. The sole exception is a local IDE connected through the [SSH gateway](/en/help/local-ide/): while any IDE connection remains active, reclaim is deferred until the last connection closes, at which point a full interval starts again.
 
-To keep a sandbox active indefinitely, right-click the session or run under **Running** in the sidebar and enable **Never auto-reclaim**. The flag is persisted on the session or run and survives restarts, restores, and rebuilds; clearing it grants a fresh idle interval. Exempt sandboxes still consume active capacity slots and remain subject to manual Stop, Cancel, and Close. Docker and Kubernetes sandboxes are never auto-reclaimed, so this menu item is hidden for them.
+Use **Keep running** in the sandbox info panel for E2B. If any connected chat requests it, the whole sandbox stays up. It continues to consume a capacity slot.
 
-When a workflow waits for human input after a model turn finishes, its E2B sandbox can be saved and reclaimed on the standard schedule while the workflow remains waiting; Docker and Kubernetes sandboxes remain up while waiting. Submitting a reply restores the sandbox before resuming the node. When multiple nodes share a sandbox, any active node prevents idle reclaim.
+Stopping a reply affects only the current turn in one chat. Manually stopping the environment affects every chat in the project. Check for active or queued work first. An E2B sandbox can become idle while a user is reviewing a draft.
 
-Manual Stop follows the same save path and refuses while an active turn or queued request exists. Cancelling a run is a separate terminal action: conversation and workflow history are preserved, while the run's sandbox recovery points are removed.
+After recovery, check each repository’s worktree, branch and files. If validation fails, preserve the directory and inspect its Git links before making changes. See [Workspace recovery](/en/guide/workspaces/#retry).
 
 ## E2B idle memory return {#memory-trim}
 
@@ -48,7 +48,7 @@ solo_backup:
 
 ## Recovery points and failure handling {#restore-points}
 
-`solo_backup.keep` controls the number of successful recovery points retained for both file archives and E2B snapshots (default `1`, accepts any positive integer; the legacy key name applies to all sandboxes). Older recovery points are pruned only after a new save succeeds. Restore always selects the latest successful recovery point without a manual version picker and never silently falls back if the newest archive is corrupt. Existing archives retain their references under unified tracking rather than being pruned as orphaned history. File archives write to a local directory by default; see [Storage and backups](/en/help/storage/#s3) to store them on S3-compatible object storage.
+`solo_backup.keep` controls the number of successful recovery points retained for both file archives and E2B snapshots (default `1`, accepts any positive integer). Older recovery points are pruned only after a new save succeeds. Restore always selects the latest successful recovery point without a manual version picker and never silently falls back if the newest archive is corrupt. File archives write to a local directory by default; see [Storage and backups](/en/help/storage/#s3) to store them on S3-compatible object storage.
 
 With `keep: 1`, E2B uses native pause and resume. Larger counts commit independent snapshots via the official E2B snapshot API, release the source guest afterwards, and prune older checkpoints once the new save succeeds. Restore prefers the paused guest and falls back to launching from the latest committed snapshot only when the guest is confirmed absent (the provider guest ID changes while the Grasp sandbox identity remains stable). Retaining multiple points increases storage consumption and save duration without adding periodic backups while running.
 

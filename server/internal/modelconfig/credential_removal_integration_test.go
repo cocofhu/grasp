@@ -12,8 +12,8 @@ import (
 	"github.com/cocofhu/grasp/internal/credential/credentialtest"
 	"github.com/cocofhu/grasp/internal/modelconfig"
 	modelconfigapi "github.com/cocofhu/grasp/internal/modelconfig/api"
+	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
 	"github.com/cocofhu/grasp/internal/modelconfig/modelconfigtest"
-	"github.com/cocofhu/grasp/internal/modelrouting"
 	"gorm.io/gorm"
 )
 
@@ -72,7 +72,7 @@ func TestRemoveDropsBoundConnectionsAndKeepsConfigurationsUnavailable(t *testing
 	if err != nil || kept.Name == "" {
 		t.Fatal("model configuration was deleted", err)
 	}
-	resolved, err := connections.Resolve("opencode", modelrouting.Binding{Kind: "configuration", ConfigurationID: configuration.ID})
+	resolved, err := connections.ResolveConfiguration("opencode", modelrouting.AgentBinding{Kind: "configuration", ConfigurationID: configuration.ID})
 	if err == nil || resolved.Secret != "" {
 		t.Fatalf("configuration did not fail closed: %+v %v", resolved, err)
 	}

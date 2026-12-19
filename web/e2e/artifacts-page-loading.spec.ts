@@ -23,7 +23,7 @@ test('source switch clears unrelated cached files while loading', async ({ page 
   const file = page.getByTestId('artifacts-list-pane').getByText('notes.md', { exact: true })
   await expect(file).toBeVisible()
   await page.getByTestId('artifacts-tree-toggle').click()
-  await page.locator('[data-resource-key="workflow:wf-2"]').click()
+  await page.locator('[data-resource-key="session:run-2"]').click()
   await expect(page.getByTestId('artifacts-list-skeleton')).toBeVisible()
   await expect(file).toHaveCount(0)
   await expect(page.getByTestId('artifacts-surface')).toHaveAttribute('aria-busy', 'true')

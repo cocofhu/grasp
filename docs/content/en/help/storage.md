@@ -17,7 +17,7 @@ Grasp stores persistent data in four places: the **database**, **attachment and 
 | `mysql` | Existing MySQL service | `database.driver: mysql` and `database.dsn` / `GRASP_DB_DSN` |
 | `postgres` | Existing PostgreSQL service | `database.driver: postgres` and `database.dsn` / `GRASP_DB_DSN` |
 
-When no driver is explicitly specified, a DSN beginning with `postgresql://` selects `postgres`, while any other non-empty DSN selects `mysql`. Tables are created automatically on first start.
+SQLite is the default and requires an empty DSN. Network databases require both the driver and DSN. Compose mounts the SQLite file path for use only in SQLite mode. Grasp creates the tables on first start. Choose one of the following configurations.
 
 ```dotenv
 # MySQL: Grasp passes the DSN as-is, so include charset and time parsing parameters
@@ -29,7 +29,7 @@ GRASP_DB_DRIVER=postgres
 GRASP_DB_DSN='postgresql://grasp:PASSWORD@db.example.com:5432/grasp?sslmode=verify-full&connect_timeout=10'
 ```
 
-Configure the gateway database independently (`SBGW_DB_DRIVER`, `SBGW_DB_DSN`). Because Grasp and the gateway define different `sandboxes` table schemas, give each service its own database when sharing one server instance, and grant each account privileges to create tables and indexes and read/write its own schema. A MySQL gateway also supports split `database.host`, `port`, `user`, `password`, and `name` fields, appending `charset=utf8mb4&parseTime=True&loc=Local` when parameters are omitted.
+Configure the gateway database independently (`SBGW_DB_DRIVER`, `SBGW_DB_DSN`). Because Grasp and the gateway define different `sandboxes` table schemas, give each service its own database when sharing one server instance, and grant each account privileges to create tables and indexes and read/write its own schema. For a MySQL gateway, choose either a DSN or separate connection fields. The separate fields require `database.host`, `user`, and `name`, with optional `port` and `password`. The gateway adds `charset=utf8mb4&parseTime=True&loc=Local` when `params` is omitted.
 
 ## Credential encryption master key {#secrets-key}
 
@@ -104,7 +104,7 @@ GRASP_SOLO_BACKUP_S3_SECRET_ACCESS_KEY=CHANGE_ME
 
 Grant the key minimum IAM permissions on `bucket/prefix/*`: `s3:PutObject`, `s3:GetObject`, `s3:DeleteObject`, and `s3:AbortMultipartUpload`. Grasp uploads in `8 MiB` parts and never lists the bucket. Provision the bucket beforehand; manage bucket versioning or lifecycle rules in your object store while Grasp prunes its own older restore points according to `keep`.
 
-Restart Grasp after saving configuration. To verify, stop a Solo session on Docker or Kubernetes, confirm a new object appears under `prefix/`, then restore the session and verify workspace files are intact. Access-denied errors usually point to endpoint, region, `path_style`, or credential mismatches.
+Restart Grasp after changing the configuration. Choose an idle test project and stop its Docker or Kubernetes sandbox. Verify a new object under `prefix/`. After restoring, check files, branches and uncommitted changes in the default directory and child workspaces. One archive covers all workspaces in that sandbox. Keep it intact when backing up and restoring. For access errors, check endpoint, region, `path_style` and credentials.
 
 ## Backup and restore {#backup}
 
@@ -120,4 +120,4 @@ Restart Grasp after saving configuration. To verify, stop a Solo session on Dock
 
 The safest backup procedure pauses writes and snapshots the database and file directory together. For online backups, snapshot the database first, then copy the file directory while retaining every file referenced during the window. Always restore the database and file directory from the same backup set; images rendering as `blob:` or returning `404` indicate mismatched backup timestamps. See [Quick start](/en/guide/quick-start/#backup) for the release stack's directory layout.
 
-After an upgrade, older inline payloads migrate to file references in the background. To verify completion manually, run `go run ./cmd/migrate-files -config /path/to/config.yaml` inside `server/`; migration is complete only when the summary reports zero failures and `deferred=0`. Older server versions cannot read a migrated database, so rollbacks must restore both the pre-upgrade database and file directory together.
+This release cannot reuse the previous database. Start with separate empty databases for Grasp and the gateway, fresh storage volumes and dedicated sandbox resources. Existing chats, workflows and artifacts remain with the previous installation. To roll back, use that version with its database, files and keys from the same backup set.

@@ -1,19 +1,16 @@
 package models
 
-// SoloStatus is the lifecycle state in SoloSession.Status.
-//
-//grasp:enum
-type SoloStatus string
+import "github.com/cocofhu/grasp/internal/sessionstate"
+
+type SoloStatus = sessionstate.Status
 
 const (
-	SoloStatusStarting SoloStatus = "starting"
-	SoloStatusRunning  SoloStatus = "running"
-	SoloStatusClosed   SoloStatus = "closed"
-	SoloStatusError    SoloStatus = "error"
-	// Stopping archives the workspace, then stops the sandbox. Stopped holds
-	// no compute; Resume starts the same sandbox or restores the archive.
-	SoloStatusStopping SoloStatus = "stopping"
-	SoloStatusStopped  SoloStatus = "stopped"
+	SoloStatusStarting = sessionstate.Starting
+	SoloStatusRunning  = sessionstate.Running
+	SoloStatusClosed   = sessionstate.Closed
+	SoloStatusError    = sessionstate.Error
+	SoloStatusStopping = sessionstate.Stopping
+	SoloStatusStopped  = sessionstate.Stopped
 )
 
 // SoloMessageStatus records a turn result or a system command in SoloMessage.Status.

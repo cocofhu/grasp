@@ -5,7 +5,6 @@
     "cacheControl": "",
     "body": {
       "code": "audit_view_denied",
-      "error": "forbidden: cannot view audit",
       "message": "forbidden: cannot view audit"
     }
   },
@@ -15,7 +14,6 @@
     "cacheControl": "",
     "body": {
       "code": "audit_view_denied",
-      "error": "forbidden: cannot view audit",
       "message": "forbidden: cannot view audit"
     }
   },
@@ -25,7 +23,6 @@
     "cacheControl": "",
     "body": {
       "code": "audit_view_denied",
-      "error": "forbidden: cannot view audit",
       "message": "forbidden: cannot view audit"
     }
   },
@@ -34,9 +31,8 @@
     "contentType": "application/json; charset=utf-8",
     "cacheControl": "",
     "body": {
-      "nodes": [],
       "resources": [],
-      "runs": []
+      "sessions": []
     }
   },
   "empty_list": {
@@ -68,30 +64,28 @@
           "actor": "member",
           "callerKind": "member",
           "id": "aud-d",
-          "nodeId": "",
           "occurredAt": "2025-02-03T04:05:06Z",
           "outcome": "ok",
           "payload": {},
           "resource": "unclassified",
           "resourceId": "unclassified",
           "resourceType": "",
-          "runId": "",
+          "sessionId": "",
           "summary": "",
           "unattributable": false
         },
         {
-          "action": "run.start",
+          "action": "session.start",
           "actor": "member",
           "callerKind": "member",
           "id": "aud-a",
-          "nodeId": "",
           "occurredAt": "2025-02-03T04:05:06Z",
           "outcome": "ok",
           "payload": null,
-          "resource": "run/run-a",
-          "resourceId": "run-a",
-          "resourceType": "run",
-          "runId": "run-a",
+          "resource": "session/chat-a",
+          "resourceId": "chat-a",
+          "resourceType": "session",
+          "sessionId": "chat-a",
           "summary": "started",
           "unattributable": false
         }
@@ -118,7 +112,6 @@
           "actor": "remote",
           "callerKind": "external",
           "id": "aud-b",
-          "nodeId": "research",
           "occurredAt": "2025-02-03T05:05:06Z",
           "outcome": "fail",
           "payload": {
@@ -130,7 +123,7 @@
           "resource": "mcp/read_file",
           "resourceId": "read_file",
           "resourceType": "mcp",
-          "runId": "run-a",
+          "sessionId": "chat-a",
           "summary": "read audit fixture",
           "unattributable": false
         }
@@ -153,18 +146,17 @@
       "hasMore": true,
       "items": [
         {
-          "action": "run.cancelled",
+          "action": "session.cancelled",
           "actor": "system",
           "callerKind": "system",
           "id": "aud-c",
-          "nodeId": "",
           "occurredAt": "2025-02-03T05:05:06Z",
           "outcome": "ok",
           "payload": null,
-          "resource": "run/run-a",
-          "resourceId": "run-a",
-          "resourceType": "run",
-          "runId": "run-a",
+          "resource": "session/chat-a",
+          "resourceId": "chat-a",
+          "resourceType": "session",
+          "sessionId": "chat-a",
           "summary": "",
           "unattributable": true
         },
@@ -173,7 +165,6 @@
           "actor": "remote",
           "callerKind": "external",
           "id": "aud-b",
-          "nodeId": "research",
           "occurredAt": "2025-02-03T05:05:06Z",
           "outcome": "fail",
           "payload": {
@@ -185,7 +176,7 @@
           "resource": "mcp/read_file",
           "resourceId": "read_file",
           "resourceType": "mcp",
-          "runId": "run-a",
+          "sessionId": "chat-a",
           "summary": "read audit fixture",
           "unattributable": false
         }
@@ -205,7 +196,6 @@
     "contentType": "application/json; charset=utf-8",
     "cacheControl": "",
     "body": {
-      "nodes": [],
       "resources": [
         {
           "resource": "unclassified",
@@ -218,17 +208,17 @@
           "resourceType": "mcp"
         },
         {
-          "resource": "run/run-a",
-          "resourceId": "run-a",
-          "resourceType": "run"
+          "resource": "session/chat-a",
+          "resourceId": "chat-a",
+          "resourceType": "session"
         }
       ],
-      "runs": [
+      "sessions": [
         {
           "failed": true,
-          "label": "2025-02-03 05:05 · a",
+          "label": "2025-02-03 05:05 · chat-a",
           "mcp": true,
-          "runId": "run-a"
+          "sessionId": "chat-a"
         }
       ]
     }
@@ -239,7 +229,6 @@
     "cacheControl": "",
     "body": {
       "code": "audit_format_invalid",
-      "error": "format must be json or text",
       "message": "format must be json or text"
     }
   },
@@ -249,7 +238,6 @@
     "cacheControl": "",
     "body": {
       "code": "audit_from_invalid",
-      "error": "invalid from (RFC3339)",
       "message": "invalid from (RFC3339)"
     }
   },
@@ -259,7 +247,6 @@
     "cacheControl": "",
     "body": {
       "code": "page_invalid",
-      "error": "page must be a positive integer",
       "message": "page must be a positive integer"
     }
   },
@@ -269,7 +256,6 @@
     "cacheControl": "",
     "body": {
       "code": "page_size_too_large",
-      "error": "pageSize must be ≤ 100",
       "message": "pageSize must be ≤ 100"
     }
   },
@@ -279,7 +265,6 @@
     "cacheControl": "",
     "body": {
       "code": "audit_to_invalid",
-      "error": "invalid to (RFC3339)",
       "message": "invalid to (RFC3339)"
     }
   },
@@ -289,18 +274,17 @@
     "cacheControl": "",
     "body": [
       {
-        "action": "run.cancelled",
+        "action": "session.cancelled",
         "actor": "system",
         "callerKind": "system",
         "id": "aud-c",
-        "nodeId": "",
         "occurredAt": "2025-02-03T05:05:06Z",
         "outcome": "ok",
         "payload": null,
-        "resource": "run/run-a",
-        "resourceId": "run-a",
-        "resourceType": "run",
-        "runId": "run-a",
+        "resource": "session/chat-a",
+        "resourceId": "chat-a",
+        "resourceType": "session",
+        "sessionId": "chat-a",
         "summary": "",
         "unattributable": true
       },
@@ -309,7 +293,6 @@
         "actor": "remote",
         "callerKind": "external",
         "id": "aud-b",
-        "nodeId": "research",
         "occurredAt": "2025-02-03T05:05:06Z",
         "outcome": "fail",
         "payload": {
@@ -321,23 +304,22 @@
         "resource": "mcp/read_file",
         "resourceId": "read_file",
         "resourceType": "mcp",
-        "runId": "run-a",
+        "sessionId": "chat-a",
         "summary": "read audit fixture",
         "unattributable": false
       },
       {
-        "action": "run.start",
+        "action": "session.start",
         "actor": "member",
         "callerKind": "member",
         "id": "aud-a",
-        "nodeId": "",
         "occurredAt": "2025-02-03T04:05:06Z",
         "outcome": "ok",
         "payload": null,
-        "resource": "run/run-a",
-        "resourceId": "run-a",
-        "resourceType": "run",
-        "runId": "run-a",
+        "resource": "session/chat-a",
+        "resourceId": "chat-a",
+        "resourceType": "session",
+        "sessionId": "chat-a",
         "summary": "started",
         "unattributable": false
       }
@@ -348,12 +330,6 @@
     "contentType": "application/json; charset=utf-8",
     "cacheControl": "",
     "body": {
-      "nodes": [
-        {
-          "label": "research",
-          "nodeId": "research"
-        }
-      ],
       "resources": [
         {
           "resource": "mcp/read_file",
@@ -361,17 +337,17 @@
           "resourceType": "mcp"
         },
         {
-          "resource": "run/run-a",
-          "resourceId": "run-a",
-          "resourceType": "run"
+          "resource": "session/chat-a",
+          "resourceId": "chat-a",
+          "resourceType": "session"
         }
       ],
-      "runs": [
+      "sessions": [
         {
           "failed": true,
-          "label": "2025-02-03 05:05 · a",
+          "label": "2025-02-03 05:05 · chat-a",
           "mcp": true,
-          "runId": "run-a"
+          "sessionId": "chat-a"
         }
       ]
     }
@@ -388,30 +364,28 @@
           "actor": "member",
           "callerKind": "member",
           "id": "aud-d",
-          "nodeId": "",
           "occurredAt": "2025-02-03T04:05:06Z",
           "outcome": "ok",
           "payload": {},
           "resource": "unclassified",
           "resourceId": "unclassified",
           "resourceType": "",
-          "runId": "",
+          "sessionId": "",
           "summary": "",
           "unattributable": false
         },
         {
-          "action": "run.start",
+          "action": "session.start",
           "actor": "member",
           "callerKind": "member",
           "id": "aud-a",
-          "nodeId": "",
           "occurredAt": "2025-02-03T04:05:06Z",
           "outcome": "ok",
           "payload": null,
-          "resource": "run/run-a",
-          "resourceId": "run-a",
-          "resourceType": "run",
-          "runId": "run-a",
+          "resource": "session/chat-a",
+          "resourceId": "chat-a",
+          "resourceType": "session",
+          "sessionId": "chat-a",
           "summary": "started",
           "unattributable": false
         }
@@ -430,7 +404,7 @@
     "status": 200,
     "contentType": "text/plain; charset=utf-8",
     "cacheControl": "",
-    "body": "=== Grasp Audit Export ===\nExported: \u003crequest-time\u003e\nCount: 3\n\n--- #1 ---\nTime: 2025-02-03T05:05:06Z\nActor: system (unattributable)\nAction: run.cancelled\nResource: run/run-a\nOutcome: ok\n\n--- #2 ---\nTime: 2025-02-03T05:05:06Z\nActor: remote\nAction: mcp.call\nResource: mcp/read_file\nOutcome: fail\nSummary: read audit fixture\nPayload:\n{\n  \"details\": {\n    \"n\": 2\n  },\n  \"token\": \"****\"\n}\n\n--- #3 ---\nTime: 2025-02-03T04:05:06Z\nActor: member\nAction: run.start\nResource: run/run-a\nOutcome: ok\nSummary: started\n\n"
+    "body": "=== Grasp Audit Export ===\nExported: \u003crequest-time\u003e\nCount: 3\n\n--- #1 ---\nTime: 2025-02-03T05:05:06Z\nActor: system (unattributable)\nAction: session.cancelled\nResource: session/chat-a\nOutcome: ok\n\n--- #2 ---\nTime: 2025-02-03T05:05:06Z\nActor: remote\nAction: mcp.call\nResource: mcp/read_file\nOutcome: fail\nSummary: read audit fixture\nPayload:\n{\n  \"details\": {\n    \"n\": 2\n  },\n  \"token\": \"****\"\n}\n\n--- #3 ---\nTime: 2025-02-03T04:05:06Z\nActor: member\nAction: session.start\nResource: session/chat-a\nOutcome: ok\nSummary: started\n\n"
   },
   "unauthenticated": {
     "status": 401,
@@ -438,7 +412,6 @@
     "cacheControl": "",
     "body": {
       "code": "authentication_required",
-      "error": "unauthorized",
       "message": "unauthorized"
     }
   },
@@ -448,7 +421,6 @@
     "cacheControl": "",
     "body": {
       "code": "audit_unavailable",
-      "error": "audit unavailable",
       "message": "audit unavailable"
     }
   },
@@ -458,7 +430,6 @@
     "cacheControl": "",
     "body": {
       "code": "audit_unavailable",
-      "error": "audit unavailable",
       "message": "audit unavailable"
     }
   },
@@ -468,7 +439,6 @@
     "cacheControl": "",
     "body": {
       "code": "audit_unavailable",
-      "error": "audit unavailable",
       "message": "audit unavailable"
     }
   }

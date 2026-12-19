@@ -11,16 +11,20 @@
       "createdAt": "2025-01-03T01:02:03Z",
       "id": "stopped",
       "keepAlive": false,
+      "lastActiveAt": "\u003cpersisted-request-time\u003e",
+      "projectId": "",
       "reasoningEffort": "",
       "reasoningEfforts": [],
       "restarts": 0,
       "serviceTier": "",
       "serviceTiers": [],
+      "spaceId": "",
       "status": "closed",
       "title": "",
       "updatedAt": "\u003cpersisted-request-time\u003e",
       "userId": "admin",
-      "waiting": 0
+      "waiting": 0,
+      "workDir": "/root/workspace"
     }
   },
   "close_idempotent": {
@@ -35,16 +39,20 @@
       "createdAt": "2025-01-03T01:02:03Z",
       "id": "stopped",
       "keepAlive": false,
+      "lastActiveAt": "\u003cpersisted-request-time\u003e",
+      "projectId": "",
       "reasoningEffort": "",
       "reasoningEfforts": [],
       "restarts": 0,
       "serviceTier": "",
       "serviceTiers": [],
+      "spaceId": "",
       "status": "closed",
       "title": "",
       "updatedAt": "\u003cpersisted-request-time\u003e",
       "userId": "admin",
-      "waiting": 0
+      "waiting": 0,
+      "workDir": "/root/workspace"
     }
   },
   "embed_model_anonymous": {
@@ -53,7 +61,6 @@
     "cacheControl": "no-store",
     "body": {
       "code": "embed_session_invalid",
-      "error": "invalid_session",
       "message": "The embedded session has expired or is invalid. Reopen the preview"
     }
   },
@@ -64,15 +71,14 @@
     "body": {
       "agentLanguage": "en",
       "agentName": "M4Solo",
-      "artifactRunId": "m4-solo-lifecycle-run",
       "backend": "codex",
       "busy": false,
       "createdAt": "2025-01-03T01:02:03Z",
       "currentConfigurationId": "m4-solo-model-config",
-      "currentModelSet": true,
       "id": "with-model",
       "keepAlive": false,
       "model": "gpt-6.1-sol",
+      "projectId": "project-with-model",
       "reasoningEffort": "",
       "reasoningEfforts": [
         "low",
@@ -89,7 +95,7 @@
         "createdAt": "2025-01-03T01:02:03Z",
         "hasCodeServer": false,
         "id": 1,
-        "name": "m4-solo-lifecycle",
+        "name": "gw_local_bTQtc29sby1saWZlY3ljbGU",
         "status": "running"
       },
       "sandboxId": 1,
@@ -97,11 +103,13 @@
       "serviceTiers": [
         "fast"
       ],
+      "spaceId": "root",
       "status": "running",
       "title": "Retain next-session choice",
       "updatedAt": "\u003cpersisted-request-time\u003e",
       "userId": "admin",
-      "waiting": 0
+      "waiting": 0,
+      "workDir": "/root/workspace"
     }
   },
   "embed_model_invalid_effort": {
@@ -110,7 +118,6 @@
     "cacheControl": "no-store",
     "body": {
       "code": "reasoning_effort_unavailable",
-      "error": "model does not support this reasoning effort",
       "message": "model does not support this reasoning effort"
     }
   },
@@ -121,16 +128,15 @@
     "body": {
       "agentLanguage": "en",
       "agentName": "M4Solo",
-      "artifactRunId": "m4-solo-lifecycle-run",
       "backend": "codex",
       "busy": false,
       "createdAt": "2025-01-03T01:02:03Z",
       "currentConfigurationId": "m4-solo-model-config",
       "currentModelId": "gpt-6-astra",
-      "currentModelSet": true,
       "id": "with-model",
       "keepAlive": false,
       "model": "gpt-6.1-sol",
+      "projectId": "project-with-model",
       "reasoningEffort": "ultra",
       "reasoningEfforts": [
         "low",
@@ -147,7 +153,7 @@
         "createdAt": "2025-01-03T01:02:03Z",
         "hasCodeServer": false,
         "id": 1,
-        "name": "m4-solo-lifecycle",
+        "name": "gw_local_bTQtc29sby1saWZlY3ljbGU",
         "status": "running"
       },
       "sandboxId": 1,
@@ -155,11 +161,13 @@
       "serviceTiers": [
         "fast"
       ],
+      "spaceId": "root",
       "status": "running",
       "title": "Retain next-session choice",
       "updatedAt": "\u003cpersisted-request-time\u003e",
       "userId": "admin",
-      "waiting": 0
+      "waiting": 0,
+      "workDir": "/root/workspace"
     }
   },
   "model_malformed": {
@@ -168,7 +176,6 @@
     "cacheControl": "",
     "body": {
       "code": "invalid_request_body",
-      "error": "invalid request body",
       "message": "invalid request body"
     }
   },
@@ -177,9 +184,8 @@
     "contentType": "application/json; charset=utf-8",
     "cacheControl": "",
     "body": {
-      "code": "session_active",
-      "error": "session is still running",
-      "message": "session is still running"
+      "code": "session_not_stopped",
+      "message": "session is not stopped"
     }
   },
   "restart_agent_missing": {
@@ -188,7 +194,6 @@
     "cacheControl": "",
     "body": {
       "code": "agent_not_found",
-      "error": "agent \"Missing\" not found",
       "message": "agent \"Missing\" not found",
       "params": {
         "agent": "Missing"
@@ -201,7 +206,6 @@
     "cacheControl": "",
     "body": {
       "code": "agent_not_found",
-      "error": "agent \"Missing\" not found",
       "message": "agent \"Missing\" not found",
       "params": {
         "agent": "Missing"
@@ -214,7 +218,6 @@
     "cacheControl": "",
     "body": {
       "code": "invalid_request_body",
-      "error": "invalid request body",
       "message": "invalid request body"
     }
   },
@@ -224,7 +227,6 @@
     "cacheControl": "",
     "body": {
       "code": "resume_options_invalid",
-      "error": "resume always uses the latest successful backup; no options accepted",
       "message": "resume always uses the latest successful backup; no options accepted"
     }
   },
@@ -234,18 +236,32 @@
     "cacheControl": "",
     "body": {
       "code": "session_not_running",
-      "error": "session is not running",
       "message": "session is not running"
     }
   },
-  "stop_without_backup": {
-    "status": 503,
+  "stop_without_sandbox": {
+    "status": 200,
     "contentType": "application/json; charset=utf-8",
     "cacheControl": "",
     "body": {
-      "code": "backup_unavailable",
-      "error": "workspace backup is unavailable",
-      "message": "workspace backup is unavailable"
+      "agentLanguage": "zh-CN",
+      "agentName": "",
+      "busy": false,
+      "createdAt": "2025-01-03T01:02:03Z",
+      "id": "no-resident",
+      "keepAlive": false,
+      "projectId": "",
+      "reasoningEffort": "",
+      "reasoningEfforts": [],
+      "restarts": 0,
+      "serviceTier": "",
+      "serviceTiers": [],
+      "spaceId": "",
+      "status": "stopped",
+      "title": "",
+      "userId": "admin",
+      "waiting": 0,
+      "workDir": "/root/workspace"
     }
   },
   "wake_without_resident": {
@@ -254,7 +270,6 @@
     "cacheControl": "",
     "body": {
       "code": "session_not_running",
-      "error": "session is not running",
       "message": "session is not running"
     }
   }

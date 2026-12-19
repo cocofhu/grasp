@@ -6,7 +6,7 @@
 import type { components } from './components';
 
 export interface paths {
-    "/mcp/runs/{runId}": {
+    "/mcp/sessions/{sessionId}": {
         parameters: {
             query?: never;
             header?: {
@@ -14,23 +14,23 @@ export interface paths {
                 Origin?: string;
             };
             path: {
-                runId: components["parameters"]["ArtifactRunID"];
+                sessionId: string;
             };
             cookie?: never;
         };
         /**
-         * Open the run's MCP tool notification stream
+         * Open the session's MCP tool notification stream
          * @description Send `Accept: text/event-stream` and the MCP session ID. Changes to the available tools can trigger stream notifications.
          */
-        get: operations["openMcpRunEventStream"];
+        get: operations["openMcpSessionEventStream"];
         put?: never;
         /**
-         * Send one JSON-RPC message to the run-scoped MCP server
+         * Send one JSON-RPC message to the session-scoped MCP server
          * @description Sessionless messages are accepted. An initialize response creates a session for stream notifications and termination.
          */
-        post: operations["postMcpRunMessage"];
-        /** End an MCP session for this run */
-        delete: operations["deleteMcpRunSession"];
+        post: operations["postMcpSessionMessage"];
+        /** End an MCP connection for this session */
+        delete: operations["deleteMcpSessionSession"];
         options?: never;
         head?: never;
         patch?: never;
@@ -38,7 +38,7 @@ export interface paths {
     };
 }
 export interface operations {
-    openMcpRunEventStream: {
+    openMcpSessionEventStream: {
         parameters: {
             query?: never;
             header: {
@@ -48,7 +48,7 @@ export interface operations {
                 "Mcp-Session-Id": string;
             };
             path: {
-                runId: components["parameters"]["ArtifactRunID"];
+                sessionId: string;
             };
             cookie?: never;
         };
@@ -74,9 +74,9 @@ export interface operations {
                     "text/plain": string;
                 };
             };
-            401: components["responses"]["McpRunUnauthorized"];
-            403: components["responses"]["McpRunInvalidOrigin"];
-            404: components["responses"]["McpRunSessionNotFound"];
+            401: components["responses"]["McpSessionUnauthorized"];
+            403: components["responses"]["McpSessionInvalidOrigin"];
+            404: components["responses"]["McpSessionSessionNotFound"];
             /** @description Accept does not permit text/event-stream. */
             406: {
                 headers: {
@@ -88,7 +88,7 @@ export interface operations {
             };
         };
     };
-    postMcpRunMessage: {
+    postMcpSessionMessage: {
         parameters: {
             query?: never;
             header?: {
@@ -98,13 +98,13 @@ export interface operations {
                 "Mcp-Session-Id"?: string;
             };
             path: {
-                runId: components["parameters"]["ArtifactRunID"];
+                sessionId: string;
             };
             cookie?: never;
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["McpRunRequest"];
+                "application/json": components["schemas"]["McpSessionRequest"];
             };
         };
         responses: {
@@ -116,7 +116,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["McpRunResponse"];
+                    "application/json": components["schemas"]["McpSessionResponse"];
                 };
             };
             /** @description Notification accepted with an empty response body. */
@@ -132,16 +132,16 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["McpRunResponse"];
+                    "application/json": components["schemas"]["McpSessionResponse"];
                     "text/plain": string;
                 };
             };
-            401: components["responses"]["McpRunUnauthorized"];
-            403: components["responses"]["McpRunInvalidOrigin"];
-            404: components["responses"]["McpRunSessionNotFound"];
+            401: components["responses"]["McpSessionUnauthorized"];
+            403: components["responses"]["McpSessionInvalidOrigin"];
+            404: components["responses"]["McpSessionSessionNotFound"];
         };
     };
-    deleteMcpRunSession: {
+    deleteMcpSessionSession: {
         parameters: {
             query?: never;
             header: {
@@ -151,7 +151,7 @@ export interface operations {
                 "Mcp-Session-Id": string;
             };
             path: {
-                runId: components["parameters"]["ArtifactRunID"];
+                sessionId: string;
             };
             cookie?: never;
         };
@@ -173,8 +173,8 @@ export interface operations {
                     "text/plain": string;
                 };
             };
-            401: components["responses"]["McpRunUnauthorized"];
-            403: components["responses"]["McpRunInvalidOrigin"];
+            401: components["responses"]["McpSessionUnauthorized"];
+            403: components["responses"]["McpSessionInvalidOrigin"];
         };
     };
 }

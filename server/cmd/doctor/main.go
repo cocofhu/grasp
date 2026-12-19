@@ -94,7 +94,7 @@ func parseOptions(args []string) (options, error) {
 	if port == "" {
 		port = "8080"
 	}
-	gatewayURL := os.Getenv("GRASP_SANDBOX_GATEWAY_URL")
+	gatewayURL := os.Getenv("GRASP_LIVE_GATEWAY")
 	if gatewayURL == "" {
 		gatewayURL = "http://127.0.0.1:8899"
 	}
@@ -103,7 +103,7 @@ func parseOptions(args []string) (options, error) {
 	fs.SetOutput(io.Discard)
 	fs.StringVar(&opts.apiURL, "api-url", "http://127.0.0.1:"+port, "Grasp base URL")
 	fs.StringVar(&opts.gatewayURL, "gateway-url", gatewayURL, "sandbox-gateway base URL")
-	fs.StringVar(&opts.gatewayAPIKey, "gateway-api-key", os.Getenv("GRASP_SANDBOX_GATEWAY_API_KEY"), "sandbox-gateway bearer token")
+	fs.StringVar(&opts.gatewayAPIKey, "gateway-api-key", os.Getenv("SANDBOX_GATEWAY_API_KEY"), "sandbox-gateway bearer token")
 	fs.StringVar(&opts.doctorToken, "doctor-token", os.Getenv("GRASP_DOCTOR_TOKEN"), "local doctor control-plane token")
 	fs.DurationVar(&opts.timeout, "timeout", 3*time.Minute, "overall timeout")
 	fs.BoolVar(&opts.runDemo, "run-demo", false, "create a sandbox and verify artifact isolation")
@@ -149,9 +149,9 @@ func checkHTTP(ctx context.Context, url, token string) error {
 
 type artifactSession struct {
 	ID           string `json:"id"`
-	RunA         string `json:"run_a"`
+	SessionA     string `json:"session_a"`
 	TokenA       string `json:"token_a"`
-	RunB         string `json:"run_b"`
+	SessionB     string `json:"session_b"`
 	TokenB       string `json:"token_b"`
 	CleanupToken string `json:"cleanup_token"`
 }
@@ -228,23 +228,23 @@ func verifyArtifactIsolation(ctx context.Context, apiURL, doctorToken string) er
 
 	name := "doctor-" + uuid.NewString() + ".txt"
 	const content = "grasp-doctor"
-	write, status, err := callMCP(ctx, apiURL, session.RunA, session.TokenA, 1, "write_artifact", map[string]any{
+	write, status, err := callMCP(ctx, apiURL, session.SessionA, session.TokenA, 1, "write_artifact", map[string]any{
 		"name": name, "content": content, "kind": "text",
 	})
 	if err != nil || status != http.StatusOK || write.Result.IsError {
-		return fmt.Errorf("same-run write failed")
+		return fmt.Errorf("same-session write failed")
 	}
-	read, status, err := callMCP(ctx, apiURL, session.RunA, session.TokenA, 2, "read_artifact", map[string]any{"name": name})
+	read, status, err := callMCP(ctx, apiURL, session.SessionA, session.TokenA, 2, "read_artifact", map[string]any{"name": name})
 	if err != nil || status != http.StatusOK || read.Result.IsError || len(read.Result.Content) == 0 || read.Result.Content[0].Text != content {
-		return errors.New("same-run read failed")
+		return errors.New("same-session read failed")
 	}
-	_, status, err = callMCP(ctx, apiURL, session.RunB, session.TokenA, 3, "read_artifact", map[string]any{"name": name})
+	_, status, err = callMCP(ctx, apiURL, session.SessionB, session.TokenA, 3, "read_artifact", map[string]any{"name": name})
 	if err != nil || status != http.StatusUnauthorized {
-		return errors.New("cross-run token was not rejected")
+		return errors.New("cross-session token was not rejected")
 	}
-	read, status, err = callMCP(ctx, apiURL, session.RunB, session.TokenB, 4, "read_artifact", map[string]any{"name": name})
+	read, status, err = callMCP(ctx, apiURL, session.SessionB, session.TokenB, 4, "read_artifact", map[string]any{"name": name})
 	if err != nil || status != http.StatusOK || !read.Result.IsError {
-		return errors.New("artifact was visible in another run")
+		return errors.New("artifact was visible in another session")
 	}
 	if err := cleanupArtifactSession(ctx, apiURL, doctorToken, session); err != nil {
 		return err
@@ -272,7 +272,7 @@ func startArtifactSession(ctx context.Context, apiURL, doctorToken string) (arti
 	if err := json.NewDecoder(io.LimitReader(resp.Body, 64<<10)).Decode(&session); err != nil {
 		return artifactSession{}, err
 	}
-	if session.ID == "" || session.RunA == "" || session.TokenA == "" || session.RunB == "" || session.TokenB == "" || session.CleanupToken == "" {
+	if session.ID == "" || session.SessionA == "" || session.TokenA == "" || session.SessionB == "" || session.TokenB == "" || session.CleanupToken == "" {
 		return artifactSession{}, errors.New("start artifact session returned incomplete credentials")
 	}
 	return session, nil
@@ -297,7 +297,7 @@ func cleanupArtifactSession(ctx context.Context, apiURL, doctorToken string, ses
 	return nil
 }
 
-func callMCP(ctx context.Context, apiURL, runID, token string, id int, tool string, arguments map[string]any) (rpcResponse, int, error) {
+func callMCP(ctx context.Context, apiURL, sessionID, token string, id int, tool string, arguments map[string]any) (rpcResponse, int, error) {
 	body, err := json.Marshal(map[string]any{
 		"jsonrpc": "2.0",
 		"id":      id,
@@ -310,7 +310,7 @@ func callMCP(ctx context.Context, apiURL, runID, token string, id int, tool stri
 	if err != nil {
 		return rpcResponse{}, 0, err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, apiURL+"/mcp/runs/"+runID, bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, apiURL+"/mcp/sessions/"+sessionID, bytes.NewReader(body))
 	if err != nil {
 		return rpcResponse{}, 0, err
 	}

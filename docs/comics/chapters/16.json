@@ -28,29 +28,6 @@
       }
     },
     {
-      "id": "302",
-      "zh-CN": {
-        "title": "谁决定下一步往哪走",
-        "summary": "AI只管交作业，流程走向全由服务端FSM铁面裁决！",
-        "dialogue": [
-          [["DeepSeek娘", "下一步进测试还是打回，难道由沙箱AI拍脑袋定？"]],
-          [["Claude娘", "哪能让考生自批卷子！全由Grasp控制面FSM裁决！"]],
-          [["Grok娘", "切，AI想偷偷抄近路也被一眼抓包？"]],
-          [["Claude娘", "AI只管交作业，走哪条线听FSM的，流程绝不脱缰！"]]
-        ]
-      },
-      "en": {
-        "title": "Who Calls the Next Step?",
-        "summary": "AI submits work; the server-side FSM strictly rules every workflow transition!",
-        "dialogue": [
-          [["DeepSeek-chan", "Does the sandbox AI just guess whether to test or reject next?"]],
-          [["Claude-chan", "Never let students grade themselves! Grasp's server FSM makes every call!"]],
-          [["Grok-chan", "Tch, even sneaking a shortcut straight to prod gets caught instantly?"]],
-          [["Claude-chan", "AI just turns in work—the FSM rules every branch so nothing goes rogue!"]]
-        ]
-      }
-    },
-    {
       "id": "303",
       "zh-CN": {
         "title": "一条消息的奇幻漂流",
@@ -100,22 +77,22 @@
       "id": "305",
       "zh-CN": {
         "title": "产物是怎么送回来的",
-        "summary": "单次令牌配MCP回传，产物自动分版本不串门！",
+        "summary": "通过MCP回传到当前会话，产物自动分版本不串门！",
         "dialogue": [
           [["DeepSeek娘", "AI在沙箱写完文档，Grasp咋秒收还自动分版本？"]],
-          [["Claude娘", "开机领专属令牌，调`grasp-tool` MCP按Run回传！"]],
-          [["Grok娘", "啧，想拿旧牌往别人Run里塞假文件，直接被拒了！"]],
-          [["Claude娘", "一房一钥严丝合缝，产物落地自动归档分版本！"]]
+          [["Claude娘", "调`grasp-tool` MCP回传到当前会话！"]],
+          [["Grok娘", "原来换个会话后，旧报告还留在原来的会话里！"]],
+          [["Claude娘", "认准当前会话，产物落地自动归档分版本！"]]
         ]
       },
       "en": {
         "title": "How Artifacts Return Home",
-        "summary": "Run-scoped tokens plus MCP callback auto-version artifacts with zero mix-ups!",
+        "summary": "MCP sends versioned artifacts to the active session.",
         "dialogue": [
           [["DeepSeek-chan", "How does Grasp grab sandbox docs instantly and auto-version them?"]],
-          [["Claude-chan", "Each boot gets a run-scoped token and uploads via grasp-tool MCP!"]],
-          [["Grok-chan", "Tch—trying to sneak fake files into another run with an old badge gets rejected!"]],
-          [["Claude-chan", "One key per run, sealed tight—every artifact lands cleanly versioned!"]]
+          [["Claude-chan", "Use grasp-tool MCP to send files to the active session!"]],
+          [["Grok-chan", "Old reports stay with their original session when I switch tasks!"]],
+          [["Claude-chan", "Each session keeps its own artifact versions!"]]
         ]
       }
     },
@@ -310,7 +287,7 @@
         "summary": "同机同网用direct直连模式，零网关中转更丝滑！",
         "dialogue": [
           [["DeepSeek娘", "控制面和Docker沙箱都在同一台机子，怎么连延迟最低？"]],
-          [["GPT娘", "配`gateway_transport: direct`，直连沙箱端点！"]],
+          [["GPT娘", "配`transport: direct`，直连沙箱端点！"]],
           [["豆包娘", "哇！连网关中转那一步都省掉了，速度快一截！"]],
           [["GPT娘", "同机同网就图直截了当，能直连别绕路，稳又快！"]]
         ]
@@ -320,7 +297,7 @@
         "summary": "Use direct mode on the same host or network for zero-relay speed!",
         "dialogue": [
           [["DeepSeek-chan", "Control plane and Docker live on one box—what gives lowest latency?"]],
-          [["GPT-chan", "Set gateway_transport: direct to connect straight to sandbox endpoints."]],
+          [["GPT-chan", "Set transport: direct to connect straight to sandbox endpoints."]],
           [["Doubao-chan", "Whoa! It skips the gateway relay hop completely—way snappier!"]],
           [["GPT-chan", "Same host, same network—go straight, skip detours, stay fast and steady."]]
         ]

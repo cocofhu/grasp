@@ -22,14 +22,14 @@ func TestIsDrainBlocked(t *testing.T) {
 		method, path string
 		want         bool
 	}{
-		{http.MethodGet, "/api/workflows", false},
+		{http.MethodGet, "/api/solo/sessions", false},
 		{http.MethodHead, "/api/x", false},
 		{http.MethodOptions, "/api/x", false},
 		{http.MethodPost, "/api/health", false},
 		{http.MethodPost, "/api/live", false},
-		{http.MethodPost, "/api/workflows", true},
-		{http.MethodDelete, "/api/workflows/1", true},
-		{http.MethodPost, "/v1/workflows/1/runs", false},
+		{http.MethodPost, "/api/solo/sessions", true},
+		{http.MethodDelete, "/api/solo/sessions/1", true},
+		{http.MethodPost, "/mcp/sessions/1", false},
 	}
 	for _, tc := range cases {
 		if got := isDrainBlocked(tc.method, tc.path); got != tc.want {
@@ -46,7 +46,7 @@ func TestDrainMiddleware(t *testing.T) {
 	r := New(h, config.GetConfig)
 
 	w := httptest.NewRecorder()
-	r.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/api/workflows", nil))
+	r.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/api/solo/sessions", nil))
 	if w.Code != http.StatusServiceUnavailable {
 		t.Fatalf("draining POST: %d %s", w.Code, w.Body.String())
 	}
@@ -60,14 +60,14 @@ func TestDrainMiddleware(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
 		t.Fatal(err)
 	}
-	const legacyError = "the server is shutting down and accepts no new requests"
-	if body.Code != "server_halting" || body.Status != "shutting_down" || body.Error != legacyError || body.Message != legacyError ||
+	const haltMessage = "the server is shutting down and accepts no new requests"
+	if body.Code != "server_halting" || body.Status != "shutting_down" || body.Error != "" || body.Message != haltMessage ||
 		body.GraceRemainingSeconds == nil || *body.GraceRemainingSeconds < 0 || *body.GraceRemainingSeconds > 30 {
 		t.Fatalf("draining response: %s", w.Body)
 	}
 
 	w = httptest.NewRecorder()
-	r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/workflows", nil))
+	r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/live", nil))
 	// GET is allowed through drain middleware; may 401 without auth
 	if w.Code == http.StatusServiceUnavailable {
 		t.Fatalf("GET should not be drain-blocked: %d", w.Code)
@@ -96,7 +96,7 @@ func TestWorkspacePagesCannotBeFramed(t *testing.T) {
 		}
 	}
 	w := httptest.NewRecorder()
-	r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/embed/runs/run/nodes/solo/wrong-view", nil))
+	r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/embed/sessions/chat/wrong-view", nil))
 	if w.Code != http.StatusNotFound || !strings.HasPrefix(w.Body.String(), "not found:") {
 		t.Fatal("unknown embed route fell back to the workspace")
 	}

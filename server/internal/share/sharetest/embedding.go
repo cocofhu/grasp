@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/share/api"
 )
 
@@ -35,11 +34,10 @@ func NewEmbedding() api.Embedding {
 }
 
 func (e *memoryEmbedding) IssueTicket(_ context.Context, claims api.EmbedClaims) (string, time.Time, error) {
-	claims.RunID = strings.TrimSpace(claims.RunID)
-	claims.NodeID = strings.TrimSpace(claims.NodeID)
+	claims.SessionID = strings.TrimSpace(claims.SessionID)
 	claims.Username = strings.TrimSpace(claims.Username)
 	claims.GraspOrigin = strings.TrimSpace(claims.GraspOrigin)
-	if claims.RunID == "" || claims.NodeID == "" || claims.GraspOrigin == "" || !hasEmbedOwner(claims) {
+	if claims.SessionID == "" || claims.GraspOrigin == "" || !hasEmbedOwner(claims) {
 		return "", time.Time{}, apperr.New(http.StatusInternalServerError, apperr.EmbedTicketFailed, "invalid embed claims", nil)
 	}
 	claims.GraspOrigin = strings.TrimRight(claims.GraspOrigin, "/")
@@ -92,5 +90,5 @@ func lookupEmbedClaims(records map[string]api.EmbedClaims, key string, now time.
 }
 
 func hasEmbedOwner(claims api.EmbedClaims) bool {
-	return claims.Kind == api.EmbedSolo && claims.Username != "" && claims.NodeID == models.SoloNodeID
+	return claims.Kind == api.EmbedSolo && claims.Username != ""
 }

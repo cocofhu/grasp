@@ -10,6 +10,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/clicatalog"
+	projectapi "github.com/cocofhu/grasp/internal/projects/api"
+
+	"github.com/cocofhu/grasp/internal/lifecycle"
+	"github.com/cocofhu/grasp/internal/projects"
+
 	"github.com/cocofhu/grasp/internal/plugintest"
 
 	"github.com/cocofhu/grasp/internal/artifact"
@@ -17,36 +23,44 @@ import (
 	"github.com/cocofhu/grasp/internal/agentcatalog"
 	"github.com/cocofhu/grasp/internal/agentcatalog/agentcatalogtest"
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
-	"github.com/cocofhu/grasp/internal/project"
-	projectapi "github.com/cocofhu/grasp/internal/project/api"
+	"github.com/cocofhu/grasp/internal/repositories"
+	repositoryapi "github.com/cocofhu/grasp/internal/repositories/api"
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/blob"
 	"github.com/cocofhu/grasp/internal/mcp"
+	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
 	"github.com/cocofhu/grasp/internal/modelconfig/modelconfigtest"
-	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/runtime"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
-	"github.com/cocofhu/grasp/internal/solo/workspaceowner"
+	"github.com/cocofhu/grasp/internal/solo/api/workspaceowner"
 	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
 
 	"gorm.io/gorm"
 )
 
-func TestProjectValidation(t *testing.T) {
+// SendWithReferences queues a user turn with explicit @ picks and returns the
+// number of turns ahead of it. References only come from refs; the text is
+// never parsed for @.
+func (s *SoloService) SendWithReferences(id, user, text string, images []models.PromptImage, refs []ReferenceInput, picks ...models.ReactAnnotation) (int, error) {
+	result, err := s.QueueTurn(id, user, SoloTurnInput{Text: text, Images: images, References: refs, Annotations: picks})
+	return result.Waiting, err
+}
+
+func TestRepositoryValidation(t *testing.T) {
 	db := newTestDB(t)
-	ps := project.New(db, nil, nil)
+	ps := repositories.New(db, nil, nil)
 
 	cases := []struct {
 		name string
-		in   projectapi.Input
+		in   repositoryapi.Input
 		code apperr.Code
 	}{
-		{"empty name", projectapi.Input{RepoURL: "https://x/y.git"}, "name_required"},
-		{"bad url", projectapi.Input{Name: "a", RepoURL: "ftp://x"}, "repo_url_invalid"},
-		{"bad dir", projectapi.Input{Name: "a", RepoURL: "https://x/y.git", RepoDirName: "../up"}, "repo_dir_invalid"},
+		{"empty name", repositoryapi.Input{RepoURL: "https://x/y.git"}, "name_required"},
+		{"bad url", repositoryapi.Input{Name: "a", RepoURL: "ftp://x"}, "repo_url_invalid"},
+		{"bad dir", repositoryapi.Input{Name: "a", RepoURL: "https://x/y.git", RepoDirName: "../up"}, "repo_dir_invalid"},
 	}
 	for _, tc := range cases {
 		_, err := ps.Create(tc.in, "alice")
@@ -56,19 +70,19 @@ func TestProjectValidation(t *testing.T) {
 		}
 	}
 
-	p, err := ps.Create(projectapi.Input{
+	p, err := ps.Create(repositoryapi.Input{
 		Name: " demo ", RepoURL: "git@github.com:acme/demo.git", DefaultBranch: "main",
 	}, "alice")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if p.Name != "demo" || p.RepoDirName != "demo" || p.DefaultBranch != "main" || p.RepoURL != "git@github.com:acme/demo.git" {
-		t.Fatalf("normalized project: %+v", p)
+		t.Fatalf("normalized repository: %+v", p)
 	}
-	if _, err := ps.Create(projectapi.Input{Name: "demo", RepoURL: "https://x/y.git"}, "bob"); err == nil {
+	if _, err := ps.Create(repositoryapi.Input{Name: "demo", RepoURL: "https://x/y.git"}, "bob"); err == nil {
 		t.Fatal("duplicate name should be rejected")
 	}
-	upd, err := ps.Update(p.ID, projectapi.Input{Name: "demo", RepoURL: "https://github.com/acme/demo.git", Description: "kept"})
+	upd, err := ps.Update(p.ID, repositoryapi.Input{Name: "demo", RepoURL: "https://github.com/acme/demo.git", Description: "kept"})
 	if err != nil || upd.RepoURL != "https://github.com/acme/demo.git" || upd.Description != "kept" || upd.RepoDirName != "demo" {
 		t.Fatalf("update keeps clone fields: %+v %v", upd, err)
 	}
@@ -82,7 +96,7 @@ func newSoloFixture(t *testing.T, acpPort, maxSolo int) (*SoloService, *SandboxS
 
 type soloFixtureResident struct {
 	*SandboxService
-	resolve func(string, *modelrouting.Binding) (modelrouting.Resolved, error)
+	resolve func(string, *modelrouting.AgentBinding) (modelrouting.Resolved, error)
 }
 
 func newSoloFixtureWithHost(t *testing.T, acpPort, maxSolo int) (*SoloService, *SandboxService, *sandboxtest.FakeGateway, *gorm.DB, *mcp.Host) {
@@ -107,29 +121,34 @@ func newSoloFixtureWithManager(t *testing.T, acpPort, maxSolo int, makeManager f
 	root := t.TempDir()
 	skills := agentcatalogtest.New(root)
 	if err := skills.Save(agentapi.Agent{
-		Name: "agentA", AcpBackend: modelrouting.BackendCursor, ModelBinding: sandboxTestModelBinding(),
+		Name: "agentA", AcpBackend: clicatalog.BackendCursor, ModelBinding: sandboxTestModelBinding(),
 		Files: []agentapi.AgentFile{{Path: "rules/a.md", Content: "# a"}},
 		Env:   map[string]string{"AGENT_FLAG": "1"},
 	}); err != nil {
 		t.Fatal(err)
 	}
-	host := mcp.NewHost(artifact.NewLegacyService(db))
+	host := mcp.NewHost(mcp.NewArtifactStore(artifact.New(db, 0).API()))
 	fixture := &soloFixtureResident{resolve: sandboxTestModelResolver}
 	sbx := NewSandboxService(db, mgr, skills, host, SandboxOptions{
-		ProfilesRoot: root, MCPEndpoint: "http://mcp.local", IdleTTL: time.Minute, Max: maxSolo,
+		MCPEndpoint: "http://mcp.local", IdleTTL: time.Minute, Max: maxSolo,
 		BridgeReady: func(context.Context, *sandbox.Sandbox) error { return nil },
-		ModelBinding: func(backend string, binding *modelrouting.Binding) (modelrouting.Resolved, error) {
+		ModelBinding: func(backend string, binding *modelrouting.AgentBinding) (modelrouting.Resolved, error) {
 			return fixture.resolve(backend, binding)
 		},
 		GitCredential: func(id string) (runtime.GitCredentialValue, bool) {
 			if id == "cred-proj" {
-				return runtime.GitCredentialValue{EnvKey: "GITHUB_TOKEN", Secret: "ghp-project", Host: "https://github.com"}, true
+				return runtime.GitCredentialValue{EnvKey: "GITHUB_TOKEN", Secret: "ghp-repository", Host: "https://github.com"}, true
 			}
 			return runtime.GitCredentialValue{}, false
 		},
 	}, ledgertest.Writer(db))
 	fixture.SandboxService = sbx
-	solo := NewSoloService(db, fixture, skills, project.New(db, nil, nil))
+	repositories := repositories.New(db, nil, lifecycle.NewRepositoryLifecycle(db, repositories.NewRows(db), projects.NewRepositoryReferences(db)))
+	solo := NewSoloService(db, fixture, skills, repositories)
+	projectSvc := projects.New(db, repositories, sbx.AcquireProject, sbx.GitCredentialResolver())
+	sbx.SetProjectValidator(projectSvc.Validate)
+	solo.SetProjects(projectSvc, sbx)
+	host.SetWorkspaceTool(solo.WorkspaceTool)
 	plugintest.UseReferences(t, db, solo)
 	return solo, sbx, fg, db, host
 }
@@ -140,7 +159,7 @@ func TestSoloPreviewPickStaysOutOfMessageText(t *testing.T) {
 	solo, _, _, _ := newSoloFixture(t, port, 3)
 	gate := newGateChat(false)
 	solo.SetChatterForTest(gate)
-	view, err := solo.Create(context.Background(), "alice", SoloCreateInput{AgentName: "agentA"})
+	view, err := solo.Create(context.Background(), "alice", SoloCreateInput{ProjectID: testProject(t, solo, nil), AgentName: "agentA"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -160,8 +179,8 @@ func TestSoloPreviewPickStaysOutOfMessageText(t *testing.T) {
 
 func TestSoloSandboxLimit(t *testing.T) {
 	solo, _, _, db := newSoloFixture(t, 0, 1)
-	db.Create(&models.Sandbox{Name: "sb-solo-busy", Purpose: models.SandboxPurposeSolo, Status: "running"})
-	_, err := solo.Create(context.Background(), "alice", SoloCreateInput{AgentName: "agentA"})
+	db.Create(&models.Sandbox{Name: "sb-solo-busy", Status: "running"})
+	_, err := solo.Create(context.Background(), "alice", SoloCreateInput{ProjectID: testProject(t, solo, nil), AgentName: "agentA"})
 	var se *SoloError
 	if !errors.As(err, &se) || se.Code != "sandbox_limit" || se.Status != http.StatusConflict {
 		t.Fatalf("want solo_limit, got %v", err)
@@ -176,10 +195,10 @@ func TestSoloSandboxLimit(t *testing.T) {
 func TestSoloCreateValidation(t *testing.T) {
 	solo, _, _, _ := newSoloFixture(t, 0, 3)
 	ctx := context.Background()
-	if _, err := solo.Create(ctx, "alice", SoloCreateInput{AgentName: "nope"}); err == nil {
+	if _, err := solo.Create(ctx, "alice", SoloCreateInput{ProjectID: testProject(t, solo, nil), AgentName: "nope"}); err == nil {
 		t.Fatal("unknown agent should fail")
 	}
-	if _, err := solo.Create(ctx, "alice", SoloCreateInput{AgentName: "agentA", Repos: []SoloRepoChoice{{ProjectID: "missing"}}}); err == nil {
+	if _, err := solo.Create(ctx, "alice", SoloCreateInput{AgentName: "agentA", ProjectID: "missing"}); err == nil {
 		t.Fatal("unknown project should fail")
 	}
 }
@@ -193,7 +212,7 @@ func TestSoloInitialModelMustBelongToConfiguration(t *testing.T) {
 	if err := db.Save(&row).Error; err != nil {
 		t.Fatal(err)
 	}
-	_, err := solo.Create(context.Background(), "alice", SoloCreateInput{AgentName: "agentA", InitialModelID: "nope"})
+	_, err := solo.Create(context.Background(), "alice", SoloCreateInput{ProjectID: testProject(t, solo, nil), AgentName: "agentA", InitialModelID: "nope"})
 	var se *SoloError
 	if !errors.As(err, &se) || se.Code != "model_not_in_configuration" {
 		t.Fatalf("outside model: %v", err)
@@ -205,31 +224,26 @@ func TestSoloMultiRepoCreate(t *testing.T) {
 	defer acp.Close()
 	solo, _, fg, db := newSoloFixture(t, port, 4)
 	ctx := context.Background()
-	ps := solo.Projects()
-	app, err := ps.Create(projectapi.Input{
+	ps := solo.Repositories()
+	app, err := ps.Create(repositoryapi.Input{
 		Name: "app", RepoURL: "https://github.com/acme/app.git", DefaultBranch: "main",
 	}, "alice")
 	if err != nil {
 		t.Fatal(err)
 	}
-	api, err := ps.Create(projectapi.Input{
+	api, err := ps.Create(repositoryapi.Input{
 		Name: "api", RepoURL: "https://github.com/acme/api.git", DefaultBranch: "develop",
 	}, "alice")
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	v, err := solo.Create(ctx, "alice", SoloCreateInput{
-		AgentName: "agentA",
-		Repos: []SoloRepoChoice{
-			{ProjectID: app.ID},
-			{ProjectID: api.ID, Branch: "feat/pay"},
-		},
-	})
+	projectID := testProject(t, solo, []models.RepoChoice{{RepositoryID: app.ID}, {RepositoryID: api.ID, Branch: "feat/pay"}})
+	v, err := solo.Create(ctx, "alice", SoloCreateInput{AgentName: "agentA", ProjectID: projectID})
 	if err != nil {
 		t.Fatalf("create: %v", err)
 	}
-	if len(v.Repos) != 2 || v.Repos[0].ProjectID != app.ID || v.Repos[0].Branch != "main" || v.Repos[1].Branch != "feat/pay" {
+	if len(v.Repos) != 2 || v.Repos[0].RepositoryID != app.ID || v.Repos[0].Branch != "main" || v.Repos[1].Branch != "feat/pay" {
 		t.Fatalf("snapshot: %+v", v.Repos)
 	}
 	want := "app|https://github.com/acme/app.git|main,api|https://github.com/acme/api.git|feat/pay"
@@ -248,12 +262,12 @@ func TestSoloMultiRepoCreate(t *testing.T) {
 		t.Fatal("every selected repository should record last used")
 	}
 
-	active, err := workspaceowner.ActiveProjectSessions(solo.db, api.ID)
+	active, err := workspaceowner.ActiveRepositorySessions(solo.db, api.ID)
 	if err != nil || len(active) != 1 || active[0].ID != v.ID {
 		t.Fatalf("second repo active sessions: %+v %v", active, err)
 	}
 
-	if _, err := ps.Update(app.ID, projectapi.Input{
+	if _, err := ps.Update(app.ID, repositoryapi.Input{
 		Name: "app", RepoURL: app.RepoURL, DefaultBranch: "dev",
 	}); err != nil {
 		t.Fatal(err)
@@ -280,127 +294,29 @@ func TestSoloMultiRepoCreate(t *testing.T) {
 	}
 }
 
-func TestSoloCreateRejectsConflicts(t *testing.T) {
-	solo, _, _, db := newSoloFixture(t, 0, 4)
-	ctx := context.Background()
-	ps := solo.Projects()
-	web, err := ps.Create(projectapi.Input{
-		Name: "webapp", RepoURL: "https://github.com/acme/webapp.git", RepoDirName: "webapp",
-	}, "alice")
+func testProject(t *testing.T, s *SoloService, repos []models.RepoChoice) string {
+	t.Helper()
+	project, err := s.projects.(*projects.Service).CreateProject(context.Background(), "alice", projectapi.ProjectInput{RequestID: "fafb269a-b46c-4edc-859e-61279a1b5fad", Name: "App", Repos: repos})
 	if err != nil {
 		t.Fatal(err)
 	}
-	checkout, err := ps.Create(projectapi.Input{
-		Name: "checkout", RepoURL: "https://github.com/acme/checkout.git", RepoDirName: "webapp",
-	}, "alice")
-	if err != nil {
-		t.Fatal(err)
-	}
-	upper, err := ps.Create(projectapi.Input{
-		Name: "upper", RepoURL: "https://github.com/acme/same.git", RepoDirName: "WebApp",
-	}, "alice")
-	if err != nil {
-		t.Fatal(err)
-	}
-	lower, err := ps.Create(projectapi.Input{
-		Name: "lower", RepoURL: "https://github.com/acme/same.git", RepoDirName: "webapp",
-	}, "alice")
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	assertRejected := func(in SoloCreateInput, code apperr.Code, parts ...string) {
-		t.Helper()
-		beforeS, beforeB := counts(t, db)
-		_, err := solo.Create(ctx, "alice", in)
-		var se *SoloError
-		if !errors.As(err, &se) || se.Code != code {
-			t.Fatalf("code %s: got %v", code, err)
-		}
-		for _, part := range parts {
-			if !strings.Contains(se.Msg, part) {
-				t.Fatalf("message %q missing %q", se.Msg, part)
-			}
-		}
-		if names, ok := se.Params["repos"].([]string); ok {
-			for _, part := range parts {
-				if part == "webapp" || part == "SHARED" || part == "APP_ENV" {
-					continue
-				}
-				found := false
-				for _, name := range names {
-					if name == part {
-						found = true
-					}
-				}
-				if !found && (part == "checkout" || part == "billing" || part == "one" || part == "two" || part == "three") {
-					t.Fatalf("params repos %+v missing %s", names, part)
-				}
-			}
-		}
-		afterS, afterB := counts(t, db)
-		if afterS != beforeS || afterB != beforeB {
-			t.Fatalf("rejected create left session=%d sandbox=%d (was %d/%d)", afterS, afterB, beforeS, beforeB)
-		}
-	}
-
-	assertRejected(SoloCreateInput{AgentName: "agentA", Repos: []SoloRepoChoice{{ProjectID: web.ID}, {ProjectID: checkout.ID}}},
-		"repo_dir_conflict", "webapp", "checkout")
-	assertRejected(SoloCreateInput{AgentName: "agentA", Repos: []SoloRepoChoice{{ProjectID: web.ID, Branch: "bad branch"}}},
-		"branch_invalid_repo", "webapp")
-
-	if _, err := solo.Create(ctx, "alice", SoloCreateInput{
-		AgentName: "agentA",
-		Repos:     []SoloRepoChoice{{ProjectID: upper.ID}, {ProjectID: lower.ID}},
-	}); err != nil {
-		t.Fatalf("directory names that differ only by case should start: %v", err)
-	}
+	return project.ID
 }
 
-func TestSoloSingleRepoSessionRestart(t *testing.T) {
-	acp, port := fakeACPServer(t)
-	defer acp.Close()
-	solo, _, fg, db := newSoloFixture(t, port, 3)
-	ctx := context.Background()
-	p, err := solo.Projects().Create(projectapi.Input{
-		Name: "app", RepoURL: "https://github.com/acme/app.git", DefaultBranch: "main",
-	}, "alice")
+func startWithMessage(t *testing.T, s *SoloService, text string) (*SoloSessionView, error) {
+	v, err := s.Create(context.Background(), "alice", SoloCreateInput{ProjectID: testProject(t, s, nil), AgentName: "agentA"})
 	if err != nil {
-		t.Fatal(err)
+		return nil, err
 	}
-	row := &models.SoloSession{
-		ID: "old-session", UserID: "alice", AgentName: "agentA", Status: models.SoloStatusClosed,
-		Repos: []models.SessionRepo{project.FromProject(p, "release", 0)},
-	}
-	if err := db.Create(row).Error; err != nil {
-		t.Fatal(err)
-	}
-	if _, err := solo.Projects().Update(p.ID, projectapi.Input{
-		Name: "app", RepoURL: p.RepoURL, DefaultBranch: "dev",
-	}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := solo.Restart(ctx, row.ID, "alice"); err != nil {
-		t.Fatalf("restart: %v", err)
-	}
-	want := "app|https://github.com/acme/app.git|release"
-	waitFor(t, "frozen clone", func() bool {
-		return fg.LastCreateEnv()["GIT_REPOS"] == want && fg.LastCreateEnv()["APP_ENV"] == ""
-	})
-	got, err := solo.Get(ctx, row.ID, "alice")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(got.Repos) != 1 || got.Repos[0].Branch != "release" || got.Repos[0].Name != "app" {
-		t.Fatalf("legacy read model: %+v", got.Repos)
-	}
+	_, err = s.QueueTurn(v.ID, "alice", SoloTurnInput{Text: text})
+	return v, err
 }
 
 func TestSoloActiveSessionsCountsEverySnapshotRepo(t *testing.T) {
 	db := newTestDB(t)
 	running := []models.SessionRepo{
-		{Position: 0, ProjectID: "first", Name: "first"},
-		{Position: 1, ProjectID: "second", Name: "second"},
+		{Position: 0, RepositoryID: "first", Name: "first"},
+		{Position: 1, RepositoryID: "second", Name: "second"},
 	}
 	if err := db.Create(&models.SoloSession{
 		ID: "multi", UserID: "alice", AgentName: "agentA", Status: models.SoloStatusRunning, Repos: running,
@@ -408,25 +324,25 @@ func TestSoloActiveSessionsCountsEverySnapshotRepo(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := db.Create(&models.SoloSession{
-		ID: "starting", UserID: "alice", AgentName: "agentA", Status: models.SoloStatusStarting, Repos: []models.SessionRepo{{ProjectID: "starting"}},
+		ID: "starting", UserID: "alice", AgentName: "agentA", Status: models.SoloStatusStarting, Repos: []models.SessionRepo{{RepositoryID: "starting"}},
 	}).Error; err != nil {
 		t.Fatal(err)
 	}
 	if err := db.Create(&models.SoloSession{
 		ID: "closed", UserID: "alice", AgentName: "agentA", Status: models.SoloStatusClosed,
-		Repos: []models.SessionRepo{{Position: 0, ProjectID: "second", Name: "second"}},
+		Repos: []models.SessionRepo{{Position: 0, RepositoryID: "second", Name: "second"}},
 	}).Error; err != nil {
 		t.Fatal(err)
 	}
-	second, err := workspaceowner.ActiveProjectSessions(db, "second")
+	second, err := workspaceowner.ActiveRepositorySessions(db, "second")
 	if err != nil || len(second) != 1 || second[0].ID != "multi" {
 		t.Fatalf("second: %+v %v", second, err)
 	}
-	legacy, err := workspaceowner.ActiveProjectSessions(db, "starting")
+	legacy, err := workspaceowner.ActiveRepositorySessions(db, "starting")
 	if err != nil || len(legacy) != 1 || legacy[0].ID != "starting" {
 		t.Fatalf("legacy: %+v %v", legacy, err)
 	}
-	if got, err := workspaceowner.ActiveProjectSessions(db, "missing"); err != nil || len(got) != 0 {
+	if got, err := workspaceowner.ActiveRepositorySessions(db, "missing"); err != nil || len(got) != 0 {
 		t.Fatalf("missing: %+v %v", got, err)
 	}
 }
@@ -435,14 +351,12 @@ func TestSoloEmptyWorkspace(t *testing.T) {
 	acp, port := fakeACPServer(t)
 	defer acp.Close()
 	solo, _, fg, _ := newSoloFixture(t, port, 3)
-	v, err := solo.Create(context.Background(), "alice", SoloCreateInput{
-		AgentName: "agentA", Repos: []SoloRepoChoice{},
-	})
+	v, err := solo.Create(context.Background(), "alice", SoloCreateInput{ProjectID: testProject(t, solo, nil), AgentName: "agentA"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(v.Repos) != 0 {
-		t.Fatalf("empty workspace: %+v", v.SoloSession)
+		t.Fatalf("empty workspace: %+v", v.Session)
 	}
 	waitFor(t, "empty GIT_REPOS", func() bool {
 		env := fg.LastCreateEnv()
@@ -495,7 +409,7 @@ func TestSoloTurnHasNoTotalDeadline(t *testing.T) {
 	acp, port := fakeACPServer(t)
 	defer acp.Close()
 	solo, _, _, _ := newSoloFixture(t, port, 3)
-	v, err := solo.Create(context.Background(), "alice", SoloCreateInput{AgentName: "agentA"})
+	v, err := solo.Create(context.Background(), "alice", SoloCreateInput{ProjectID: testProject(t, solo, nil), AgentName: "agentA"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -523,7 +437,7 @@ func TestSoloSendExternalizesImages(t *testing.T) {
 	defer acp.Close()
 	solo, _, _, db := newSoloFixture(t, port, 3)
 	ctx := context.Background()
-	v, err := solo.Create(ctx, "alice", SoloCreateInput{AgentName: "agentA"})
+	v, err := solo.Create(ctx, "alice", SoloCreateInput{ProjectID: testProject(t, solo, nil), AgentName: "agentA"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -555,7 +469,7 @@ func TestSoloSendExternalizesImages(t *testing.T) {
 	chat.mu.Lock()
 	gotText, gotImages := chat.text, chat.images
 	chat.mu.Unlock()
-	if gotText != "（见附件）" {
+	if gotText != "" {
 		t.Fatalf("prompt = %q", gotText)
 	}
 	if len(gotImages) != 1 || !strings.HasPrefix(gotImages[0].Ref, "blob:") || gotImages[0].Data != "" || gotImages[0].Name != "shot.png" || gotImages[0].MimeType != "image/png" {

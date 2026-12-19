@@ -224,7 +224,6 @@ func (h *Handlers) serveDesktopVNC(c *gin.Context, sandboxName, sandboxIP string
 						source := clipboard.pasteSource(m.ID)
 						pushJSON(gin.H{
 							"type": "clipboard-check-result", "id": m.ID, "source": source,
-							"changed": source != vncClipboardPasteLocal, // Older clients use this to choose remote paste.
 						})
 					default:
 						h.applyVncMsg(sess.Page(), m, pushJSON)
@@ -297,15 +296,10 @@ func (o *vncClipboardObservation) refresh() {
 	ctx, cancel := context.WithTimeout(o.ctx, vncClipboardStateTimeout)
 	sample := &vncClipboardSnapshot{ready: make(chan struct{}), cancel: cancel}
 	o.sample = sample
-	afterWrite := o.awaitingWriteBaseline
 	go func() {
 		defer close(sample.ready)
 		defer cancel()
 		state, err := o.read(ctx, sandbox.DesktopClipboardState{})
-		if afterWrite && err == nil && state.Generation != "" {
-			// A legacy monitor may still report the pre-write revision on the first read.
-			state, err = o.read(ctx, state)
-		}
 		if err == nil {
 			sample.state = state
 		}
@@ -404,23 +398,16 @@ func (o *vncClipboardObservation) write(upstream *websocket.Conn, setText vncCli
 	ctx, cancel := context.WithTimeout(o.ctx, 3*time.Second)
 	defer cancel()
 	state, err := setText(ctx, m.Text)
-	if err != nil {
-		// A lost response can still mean the sandbox took ownership.
-		state = sandbox.DesktopClipboardState{}
-	}
-	// Discard every pre-write sample before the next input can arm a watch.
-	o.setBaseline(state)
-	o.awaitingWriteBaseline = state.Generation == ""
-	if o.awaitingWriteBaseline {
+	// A lost response can still mean the sandbox took ownership. Invalidate
+	// outstanding watches and sample a new baseline before allowing a copy.
+	if err != nil || state.Generation == "" {
+		o.setBaseline(sandbox.DesktopClipboardState{})
+		o.awaitingWriteBaseline = true
 		o.refresh()
-	}
-	if err != nil {
-		var status *sandbox.ChatHTTPError
-		if errors.As(err, &status) && status.StatusCode == http.StatusNotFound {
-			result["code"] = "runtime-outdated"
-		}
 		return true
 	}
+	o.setBaseline(state)
+	o.awaitingWriteBaseline = false
 	if m.Paste {
 		if err := upstream.WriteMessage(websocket.BinaryMessage, rfbPasteKeys(m.Shift)); err != nil {
 			return false

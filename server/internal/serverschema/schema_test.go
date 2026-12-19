@@ -15,27 +15,20 @@ func TestTableRegistrationOrder(t *testing.T) {
 	// startup passes to GORM when individual modules register their tables.
 	want := strings.Fields(`
     workspaces
-    workflow_defs
-    workflow_versions
-    runs
-    state_runs
-    run_variables
     artifacts
     artifact_versions
     artifact_deliveries
-    run_references
     sandboxes
     sandbox_logs
     settings
     installations
     accounts
     sessions
-    workflow_api_keys
     workspace_change_baselines
     workspace_change_snapshots
     workspace_change_contents
     workspace_change_garbages
-    run_preview_ports
+    session_preview_ports
     preview_issues
     audit_events
     credentials
@@ -45,14 +38,16 @@ func TestTableRegistrationOrder(t *testing.T) {
     embed_sessions
     notification_reads
     notification_baselines
-    live_sessions
     token_usage_events
     token_usage_reports
+    repositories
     projects
+    task_spaces
     solo_sessions
+    solo_creation_keys
     solo_messages
     chat_pending_turns
-    workflow_turns
+    chat_receipts
     user_ssh_keys
 	`)
 	cache := &sync.Map{}

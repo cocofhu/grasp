@@ -92,29 +92,3 @@ func TestIngestAndResolve(t *testing.T) {
 		t.Fatal("missing current-turn attachment must fail the turn")
 	}
 }
-
-func TestIngestCompositeInputs(t *testing.T) {
-	store := NewMemory()
-	ctx := context.Background()
-	b64 := base64.StdEncoding.EncodeToString([]byte("x"))
-	inputs := map[string]any{
-		"feature": map[string]any{
-			"text": "hi",
-			"images": []any{
-				map[string]any{"data": b64, "mimeType": "image/png", "name": "a.png"},
-			},
-		},
-		"plain": "ok",
-	}
-	got, err := IngestCompositeInputs(ctx, store, inputs)
-	if err != nil {
-		t.Fatal(err)
-	}
-	ct := models.AsCompositeText(got["feature"])
-	if ct == nil || len(ct.Images) != 1 || ct.Images[0].Data != "" || ct.Images[0].Ref == "" {
-		t.Fatalf("feature = %#v", got["feature"])
-	}
-	if got["plain"] != "ok" {
-		t.Fatalf("plain = %#v", got["plain"])
-	}
-}

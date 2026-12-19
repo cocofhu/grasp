@@ -57,55 +57,6 @@ func IngestPromptImages(ctx context.Context, store Store, images []models.Prompt
 	return out, nil
 }
 
-// IngestCompositeInputs walks a launch inputs map and externalizes any
-// composite {text, images[]} values in place. Returns the same map.
-func IngestCompositeInputs(ctx context.Context, store Store, inputs map[string]any) (map[string]any, error) {
-	if inputs == nil {
-		return inputs, nil
-	}
-	for k, v := range inputs {
-		nv, err := ingestValue(ctx, store, v)
-		if err != nil {
-			return nil, fmt.Errorf("input %q: %w", k, err)
-		}
-		inputs[k] = nv
-	}
-	return inputs, nil
-}
-
-func ingestValue(ctx context.Context, store Store, v any) (any, error) {
-	if ct := models.AsCompositeText(v); ct != nil && len(ct.Images) > 0 {
-		imgs, err := IngestPromptImages(ctx, store, ct.Images)
-		if err != nil {
-			return nil, err
-		}
-		ct.Images = imgs
-		return map[string]any{
-			"text":   ct.Text,
-			"images": promptImagesToAny(imgs),
-		}, nil
-	}
-	return v, nil
-}
-
-func promptImagesToAny(imgs []models.PromptImage) []any {
-	out := make([]any, len(imgs))
-	for i, im := range imgs {
-		m := map[string]any{"mimeType": im.MimeType}
-		if im.Ref != "" {
-			m["ref"] = im.Ref
-		}
-		if im.Name != "" {
-			m["name"] = im.Name
-		}
-		if im.SizeBytes > 0 {
-			m["sizeBytes"] = im.SizeBytes
-		}
-		out[i] = m
-	}
-	return out
-}
-
 // ResolveForWire returns copies with Data loaded from store for ACP/LLM transport.
 // History attachments are best-effort: one that can no longer be read is
 // dropped instead of failing the turn.
@@ -177,15 +128,4 @@ func StripData(images []models.PromptImage) []models.PromptImage {
 		out[i].Data = ""
 	}
 	return out
-}
-
-// StripDataInValue clears PromptImage.Data inside composite map/struct values.
-func StripDataInValue(v any) any {
-	if ct := models.AsCompositeText(v); ct != nil && len(ct.Images) > 0 {
-		return map[string]any{
-			"text":   ct.Text,
-			"images": promptImagesToAny(StripData(ct.Images)),
-		}
-	}
-	return v
 }

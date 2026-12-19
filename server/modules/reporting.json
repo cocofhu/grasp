@@ -10,10 +10,8 @@
   ],
   "tables": [],
   "deps": [
-    "run",
     "solo",
     "tokenledger",
-    "workflow",
     "workspace"
   ]
 }

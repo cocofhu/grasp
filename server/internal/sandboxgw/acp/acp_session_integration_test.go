@@ -34,7 +34,7 @@ func (j *acpSessionJournal) publish(event string, payload map[string]any) {
 	j.frames = append(j.frames, acpSessionFrame{event, payload})
 }
 
-func (j *acpSessionJournal) execute(c *ACPClient, progress func(string, *ChatResult)) func(context.Context, string) (bool, error) {
+func (j *acpSessionJournal) execute(c *ACPClient, progress func(string)) func(context.Context, string) (bool, error) {
 	return func(ctx context.Context, id string) (bool, error) {
 		// A lost transport is repaired before the next accepted FIFO item;
 		// this is deliberately not a retry of the already executed prompt.
@@ -46,9 +46,9 @@ func (j *acpSessionJournal) execute(c *ACPClient, progress func(string, *ChatRes
 		}
 		turnCtx, cancel := context.WithTimeout(ctx, time.Second)
 		defer cancel()
-		res, err := c.ChatStreamResult(turnCtx, id, nil, func(result *ChatResult) {
+		res, err := c.ChatStream(turnCtx, id, nil, func(json.RawMessage) {
 			if progress != nil {
-				progress(id, result)
+				progress(id)
 			}
 		})
 		j.mu.Lock()
@@ -101,9 +101,9 @@ func TestACPQueuedSessionMixedOutcomesDrainOnce(t *testing.T) {
 	h, p := wsServer(t, func(conn *websocket.Conn, op string, msg map[string]any) {
 		switch op {
 		case "connect":
-			_ = conn.WriteJSON(map[string]any{"op": "connected", "sessionId": "fifo"})
+			_ = conn.WriteJSON(connectedFrame(msg, "fifo"))
 		case "chat":
-			id, opID := fmt.Sprint(msg["content"]), fmt.Sprint(msg["opId"])
+			id, opID := fmt.Sprint(msg["text"]), fmt.Sprint(msg["opId"])
 			j.mu.Lock()
 			j.calls = append(j.calls, id)
 			j.mu.Unlock()
@@ -153,7 +153,7 @@ func TestACPQueuedSessionMixedOutcomesDrainOnce(t *testing.T) {
 	t.Cleanup(c.Close)
 	var progressOnce sync.Once
 	previousID := ""
-	execute := j.execute(c, func(id string, _ *ChatResult) {
+	execute := j.execute(c, func(id string) {
 		if id != previousID {
 			progressOnce, previousID = sync.Once{}, id
 		}
@@ -299,9 +299,9 @@ func TestACPQueuedSessionCancelClearThenAdmitAcrossSlowPublisher(t *testing.T) {
 	h, p := wsServer(t, func(conn *websocket.Conn, op string, msg map[string]any) {
 		switch op {
 		case "connect":
-			_ = conn.WriteJSON(map[string]any{"op": "connected", "sessionId": "cancel-fifo"})
+			_ = conn.WriteJSON(connectedFrame(msg, "cancel-fifo"))
 		case "chat":
-			id, opID := fmt.Sprint(msg["content"]), fmt.Sprint(msg["opId"])
+			id, opID := fmt.Sprint(msg["text"]), fmt.Sprint(msg["opId"])
 			j.mu.Lock()
 			j.calls = append(j.calls, id)
 			j.mu.Unlock()
@@ -325,7 +325,7 @@ func TestACPQueuedSessionCancelClearThenAdmitAcrossSlowPublisher(t *testing.T) {
 	})
 	c := connectAndClient(t, h, p)
 	var progressOnce sync.Once
-	execute := j.execute(c, func(id string, _ *ChatResult) {
+	execute := j.execute(c, func(id string) {
 		if id == "first" {
 			progressOnce.Do(func() { close(firstProgress) })
 		}

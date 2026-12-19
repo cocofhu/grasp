@@ -28,7 +28,7 @@ func TestCompatLiveGatewayCreate(t *testing.T) {
 		model = "cursor-grok-4.5-high-fast"
 	}
 
-	gw := NewGatewayClient(base, os.Getenv("GRASP_SANDBOX_GATEWAY_API_KEY"))
+	gw := NewGatewayClient(base, os.Getenv("SANDBOX_GATEWAY_API_KEY"))
 	m := NewManager(gw, ManagerOptions{
 		InstallationID: testInstallationID,
 		WorkspaceDir:   "/root/workspace",

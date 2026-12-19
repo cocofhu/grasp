@@ -58,6 +58,9 @@ func (s *BridgeSession) request(ctx context.Context, target bridgeTarget, method
 			return nil, err
 		}
 		req.Header.Set("Cookie", cookie)
+		if req.URL.Query().Has("chat") {
+			signChat(req.Header, target.password, method, path, body)
+		}
 		req.Header.Set("Accept", "application/json")
 		if body != nil {
 			req.Header.Set("Content-Type", "application/json")

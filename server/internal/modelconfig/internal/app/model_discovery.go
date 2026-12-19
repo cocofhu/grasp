@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/modelconfig/api"
-	"github.com/cocofhu/grasp/internal/modelrouting"
+	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
 )
 
 const (
@@ -28,14 +28,17 @@ const (
 // changing its saved allow-list. Only metadata leaves this service; neither
 // upstream response errors nor request URLs/headers are exposed to callers.
 func (s *ModelConnectionService) DiscoverModels(ctx context.Context, id string) ([]modelrouting.Model, error) {
-	connection, err := s.Get(id)
+	connection, err := s.get(ctx, id)
 	if err != nil {
+		if ctx.Err() != nil {
+			return nil, fmt.Errorf("%w: %w", api.ErrModelDiscovery, ctx.Err())
+		}
 		return nil, err
 	}
-	if err := s.validateConnection(&connection); err != nil || connection.State != modelrouting.RoutingActive {
+	if err := s.validateConnection(ctx, &connection); err != nil || connection.State != modelrouting.RoutingActive {
 		return nil, fmt.Errorf("%w: connection is not active or valid", api.ErrModelDiscovery)
 	}
-	credential, err := s.modelCredential(connection.CredentialID)
+	credential, err := s.modelCredential(ctx, connection.CredentialID)
 	if err != nil || !credential.Enabled || credential.RevokedAt != nil || !credential.HasSecret {
 		return nil, fmt.Errorf("%w: credential is unavailable", api.ErrModelDiscovery)
 	}
@@ -65,65 +68,20 @@ func (s *ModelConnectionService) DiscoverModels(ctx context.Context, id string) 
 	remaining := int64(modelDiscoveryBytes)
 	after := ""
 	for page := 0; page < 4; page++ {
-		requestURL := *endpoint
-		if connection.Protocol == modelrouting.ProtocolAnthropic {
-			query := requestURL.Query()
-			query.Set("limit", "1000")
-			if after != "" {
-				query.Set("after_id", after)
-			}
-			requestURL.RawQuery = query.Encode()
-		}
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, requestURL.String(), nil)
+		body, err := fetchModelPage(ctx, client, *endpoint, connection, secret, after, remaining)
 		if err != nil {
-			return nil, fmt.Errorf("%w: invalid request", api.ErrModelDiscovery)
-		}
-		req.Header.Set("Accept", "application/json")
-		if connection.Auth.Scheme == modelrouting.AuthAPIKey {
-			req.Header.Set("x-api-key", strings.TrimSpace(secret))
-		} else {
-			req.Header.Set("Authorization", "Bearer "+strings.TrimSpace(secret))
-		}
-		if connection.Protocol == modelrouting.ProtocolAnthropic {
-			req.Header.Set("anthropic-version", "2023-06-01")
-		}
-		response, err := client.Do(req)
-		if err != nil {
-			return nil, fmt.Errorf("%w: request failed; retry or enter a model manually", api.ErrModelDiscovery)
-		}
-		if response.StatusCode != http.StatusOK {
-			_ = response.Body.Close()
-			return nil, fmt.Errorf("%w: upstream HTTP %d", api.ErrModelDiscovery, response.StatusCode)
-		}
-		body, readErr := io.ReadAll(io.LimitReader(response.Body, remaining+1))
-		_ = response.Body.Close()
-		if readErr != nil || int64(len(body)) > remaining {
-			return nil, fmt.Errorf("%w: response exceeds the size limit or could not be read", api.ErrModelDiscovery)
+			return nil, err
 		}
 		remaining -= int64(len(body))
-		var result struct {
-			Data    json.RawMessage `json:"data"`
-			HasMore bool            `json:"has_more"`
-			LastID  string          `json:"last_id"`
+		result, err := decodeModelPage(body)
+		if err != nil {
+			return nil, err
 		}
-		if err := json.Unmarshal(body, &result); err != nil || len(result.Data) == 0 || result.Data[0] != '[' {
-			return nil, fmt.Errorf("%w: invalid model list response", api.ErrModelDiscovery)
-		}
-		var rows []json.RawMessage
-		if err := json.Unmarshal(result.Data, &rows); err != nil || len(rows) > modelDiscoveryCount {
-			return nil, fmt.Errorf("%w: invalid or oversized model list", api.ErrModelDiscovery)
-		}
-		for _, raw := range rows {
-			var row discoveredModel
-			if json.Unmarshal(raw, &row) != nil {
-				continue
+		for _, model := range result.Models {
+			if !seen[model.ID] {
+				seen[model.ID] = true
+				models = append(models, model)
 			}
-			model := row.model()
-			if model.ID == "" || seen[model.ID] {
-				continue
-			}
-			seen[model.ID] = true
-			models = append(models, model)
 		}
 		if len(models) > modelDiscoveryCount {
 			return nil, fmt.Errorf("%w: model list exceeds the limit", api.ErrModelDiscovery)
@@ -137,6 +95,75 @@ func (s *ModelConnectionService) DiscoverModels(ctx context.Context, id string) 
 		after = result.LastID
 	}
 	return nil, fmt.Errorf("%w: model list exceeds the page limit", api.ErrModelDiscovery)
+}
+
+func fetchModelPage(ctx context.Context, client *http.Client, endpoint url.URL, connection modelrouting.Connection, secret, after string, remaining int64) ([]byte, error) {
+	if connection.Protocol == modelrouting.ProtocolAnthropic {
+		query := endpoint.Query()
+		query.Set("limit", "1000")
+		if after != "" {
+			query.Set("after_id", after)
+		}
+		endpoint.RawQuery = query.Encode()
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint.String(), nil)
+	if err != nil {
+		return nil, fmt.Errorf("%w: invalid request", api.ErrModelDiscovery)
+	}
+	req.Header.Set("Accept", "application/json")
+	if connection.Auth.Scheme == modelrouting.AuthAPIKey {
+		req.Header.Set("x-api-key", strings.TrimSpace(secret))
+	} else {
+		req.Header.Set("Authorization", "Bearer "+strings.TrimSpace(secret))
+	}
+	if connection.Protocol == modelrouting.ProtocolAnthropic {
+		req.Header.Set("anthropic-version", "2023-06-01")
+	}
+	response, err := client.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("%w: request failed; retry or enter a model manually", api.ErrModelDiscovery)
+	}
+	defer func() { _ = response.Body.Close() }()
+	if response.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("%w: upstream HTTP %d", api.ErrModelDiscovery, response.StatusCode)
+	}
+	body, readErr := io.ReadAll(io.LimitReader(response.Body, remaining+1))
+	if readErr != nil || int64(len(body)) > remaining {
+		return nil, fmt.Errorf("%w: response exceeds the size limit or could not be read", api.ErrModelDiscovery)
+	}
+	return body, nil
+}
+
+type modelPage struct {
+	Models  []modelrouting.Model
+	HasMore bool
+	LastID  string
+}
+
+func decodeModelPage(body []byte) (modelPage, error) {
+	var result struct {
+		Data    []json.RawMessage `json:"data"`
+		HasMore bool              `json:"has_more"`
+		LastID  string            `json:"last_id"`
+	}
+	if err := json.Unmarshal(body, &result); err != nil || result.Data == nil {
+		return modelPage{}, fmt.Errorf("%w: invalid model list response", api.ErrModelDiscovery)
+	}
+	if len(result.Data) > modelDiscoveryCount {
+		return modelPage{}, fmt.Errorf("%w: invalid or oversized model list", api.ErrModelDiscovery)
+	}
+	page := modelPage{HasMore: result.HasMore, LastID: result.LastID}
+	for _, raw := range result.Data {
+		var row discoveredModel
+		if json.Unmarshal(raw, &row) != nil {
+			continue
+		}
+		model := row.model()
+		if model.ID != "" {
+			page.Models = append(page.Models, model)
+		}
+	}
+	return page, nil
 }
 
 // Providers often add metadata to the standard list shape. Preserve only

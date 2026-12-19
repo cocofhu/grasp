@@ -1,0 +1,12 @@
+{
+  "layers": [
+    "platform",
+    "domain",
+    "app",
+    "entry",
+    "root"
+  ],
+  "unitsOfWork": [
+    "internal/services/flow.go#Flow"
+  ]
+}

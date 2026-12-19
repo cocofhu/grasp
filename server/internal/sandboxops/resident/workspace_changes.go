@@ -3,38 +3,31 @@ package resident
 import (
 	"context"
 
-	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/record"
+	"github.com/cocofhu/grasp/internal/models"
+	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/api/record"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
-	"github.com/cocofhu/grasp/internal/workspacechanges"
 	changesapi "github.com/cocofhu/grasp/internal/workspacechanges/api"
+	changes "github.com/cocofhu/grasp/internal/workspacechanges/api/capture"
 )
 
 type workspaceCapture interface {
-	InitializeSolo(context.Context, *sandbox.Sandbox, string)
-	Archive(context.Context, sandboxrecord.WorkspaceCapture, *sandbox.Sandbox)
+	Archive(context.Context, uint, *sandbox.Sandbox)
 	Resolve(context.Context, changesapi.Scope, string) (*sandboxrecord.WorkspaceResident, error)
 	Refresh(context.Context, changesapi.Scope, string) error
 }
 
-func (s *Service) SetWorkspaceChanges(changes workspacechanges.BindCapture) {
+func (s *Service) SetWorkspaceChanges(changes changes.BindCapture) {
 	s.changes = changes
 }
 
-func (s *Service) initializeSoloWorkspaceChanges(ctx context.Context, sb *sandbox.Sandbox, sessionID string) {
-	s.workspaceCapture.InitializeSolo(ctx, sb, sessionID)
-}
-
 func (s *Service) archiveWorkspaceChanges(ctx context.Context, row *sandboxrecord.Resident, sb *sandbox.Sandbox) {
-	s.workspaceCapture.Archive(ctx, sandboxrecord.WorkspaceCapture{
-		WorkspaceResident: sandboxrecord.WorkspaceResident{
-			ID: row.ID, Name: row.Name, NodeID: row.NodeID, Status: row.Status, CleanupPending: row.CleanupPending,
-		},
-		Purpose: row.Purpose, ThreadID: row.ThreadID, RunID: row.RunID,
-	}, sb)
+	if row.Status == models.SandboxStatusRunning {
+		s.workspaceCapture.Archive(ctx, row.ID, sb)
+	}
 }
 
-// WorkspaceForChanges resolves only workspaces owned by the requested run or
-// Solo session. Looking up or refreshing a snapshot never wakes a sandbox.
+// WorkspaceForChanges resolves only workspaces owned by the requested
+// session. Looking up or refreshing a snapshot never wakes a sandbox.
 func (s *Service) WorkspaceForChanges(ctx context.Context, scope changesapi.Scope, workspace string) (*sandboxrecord.WorkspaceResident, error) {
 	return s.workspaceCapture.Resolve(ctx, scope, workspace)
 }

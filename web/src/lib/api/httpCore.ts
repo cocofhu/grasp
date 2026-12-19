@@ -1,7 +1,6 @@
 import { reactive } from 'vue'
-import { invalidateWorkflowCatalog } from './workflowCatalogEvents'
 import { invalidateModelCatalog } from './modelCatalogEvents'
-import { apiErrorCode, apiErrorText, readErrorBody } from './apiErrors'
+import { responseError } from './apiErrors'
 import { acceptLanguage, i18n } from '../shared/i18n'
 import {
   isDraining,
@@ -73,53 +72,22 @@ export async function req<T>(path: string, init?: RequestInit): Promise<T> {
   apiState.checked = true
 
   if (!res.ok) {
-    const body = await readErrorBody(res)
-    if (res.status === 401 && !AUTH_WHITELIST.has(path)) {
+    const loginRequired = res.status === 401 && !AUTH_WHITELIST.has(path)
+    const error = await responseError(res, loginRequired ? i18n.global.t('errors.authentication_required') : `${res.status} ${path}`)
+    if (loginRequired) {
       redirectToLogin()
-      throw Object.assign(new Error(apiErrorText(body, i18n.global.t('errors.authentication_required'))), { status: 401, code: apiErrorCode(body) })
+    } else if (res.status === 503 && error.code === 'server_halting') {
+      error.message = i18n.global.t('common.shutdown.notAcceptingRequests')
+      if (isMutationMethod(method)) showDrainToast(error.message)
+    } else if (!isDraining()) {
+      apiState.online = false
     }
-    if (res.status === 503 && body?.status === 'shutting_down') {
-      const msg = i18n.global.t('common.shutdown.notAcceptingRequests')
-      if (isMutationMethod(method)) showDrainToast(msg)
-      throw Object.assign(new Error(msg), { status: res.status, code: apiErrorCode(body) || 'server_halting' })
-    }
-    if (!isDraining()) apiState.online = false
-    const msg = apiErrorText(body, `${res.status} ${path}`)
-    const extra: {
-      code?: string
-      alias?: string
-      current?: Record<string, unknown>
-      params?: Record<string, unknown>
-      revision?: number
-      field?: string
-    } = {}
-    extra.code = apiErrorCode(body)
-    const alias = body?.alias ?? body?.params?.alias
-    if (typeof alias === 'string') extra.alias = alias
-    // Typed 409s carry the server's re-read state.
-    if (body?.current && typeof body.current === 'object' && !Array.isArray(body.current)) extra.current = body.current
-    if (body?.params && typeof body.params === 'object' && !Array.isArray(body.params)) extra.params = body.params
-    if (typeof body?.revision === 'number') extra.revision = body.revision
-    if (typeof body?.field === 'string' && body.field) extra.field = body.field
-    throw Object.assign(new Error(msg), { status: res.status, ...extra })
+    throw error
   }
   apiState.online = true
   const result = res.status === 204 ? undefined : await res.json()
-  // Log and catalog endpoints can return usable data alongside a coded read failure.
-  if (typeof result?.code === 'string' && typeof result.error === 'string' && result.message) {
-    result.error = apiErrorText(result, result.error)
-  }
-  if (writesWorkflowCatalog(method, path)) invalidateWorkflowCatalog()
   if (isMutationMethod(method) && /^(?:\/workspace\/(?:model-configurations|model-connections|credentials)(?:\/|$)|\/workspace\/(?:shared-agent-config|bootstrap-onboarding)$|\/agents(?:$|\/[^/]+$|\/[^/]+\/rename$)|\/agent-teams\/bootstrap$)/.test(path)) invalidateModelCatalog()
   return result as T
-}
-
-/** Successful writes that publish or change the workflow directory. */
-function writesWorkflowCatalog(method: string, path: string): boolean {
-  if (method === 'GET') return false
-  // Onboarding creates the default workflow without touching /workflows.
-  if (path === '/workspace/bootstrap-onboarding') return true
-  return /^\/workflows(?:\/|$)/.test(path)
 }
 
 // origin resolves the API origin (absolute VITE_API_BASE, else same-origin).

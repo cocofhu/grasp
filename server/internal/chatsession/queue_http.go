@@ -11,15 +11,12 @@ type QueueReorderInput struct {
 }
 
 // QueueResult is the successful response to removing or reordering items.
-// For an approval gate, ProducerNodeID identifies the upstream queue owner.
 type QueueResult struct {
-	Status         string `json:"status"`
-	ProducerNodeID string `json:"producerNodeId,omitempty"`
+	Status string `json:"status"`
 }
 
 // QueueSteerResult also reports how the selected item will be handled.
 type QueueSteerResult struct {
-	Status         string       `json:"status"`
-	Steer          SteerOutcome `json:"steer"`
-	ProducerNodeID string       `json:"producerNodeId,omitempty"`
+	Status string       `json:"status"`
+	Steer  SteerOutcome `json:"steer"`
 }

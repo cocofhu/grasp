@@ -28,10 +28,7 @@ func (h *Handlers) ListOpenCodeProviders(c *gin.Context) {
 	}
 	providers, fetchedAt, err := h.OpenCodeCatalog.Providers(c.Request.Context())
 	if err != nil {
-		// The catalog is a convenience: the caller falls back to typing ids by
-		// hand, so report the reason rather than failing the whole form.
-		_ = c.Error(err)
-		writeCodedError(c, apperr.New(http.StatusOK, apperr.OpenCodeCatalogUnavailable, "The OpenCode catalog is unavailable", nil), gin.H{"providers": []openCodeProviderDTO{}})
+		writeError(c, apperr.Wrap(err, http.StatusBadGateway, apperr.OpenCodeCatalogUnavailable, "The OpenCode catalog is unavailable", nil))
 		return
 	}
 	out := make([]openCodeProviderDTO, 0, len(providers))
@@ -58,8 +55,7 @@ func (h *Handlers) ListOpenCodeProviderModels(c *gin.Context) {
 	}
 	models, err := h.OpenCodeCatalog.Models(c.Request.Context(), provider)
 	if err != nil {
-		_ = c.Error(err)
-		writeCodedError(c, apperr.New(http.StatusOK, apperr.OpenCodeCatalogUnavailable, "The OpenCode catalog is unavailable", nil), gin.H{"models": []any{}})
+		writeError(c, apperr.Wrap(err, http.StatusBadGateway, apperr.OpenCodeCatalogUnavailable, "The OpenCode catalog is unavailable", nil))
 		return
 	}
 	out := make([]gin.H, 0, len(models))

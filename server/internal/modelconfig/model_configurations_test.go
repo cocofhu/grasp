@@ -15,8 +15,8 @@ import (
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/modelconfig"
 	modelconfigapi "github.com/cocofhu/grasp/internal/modelconfig/api"
+	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
 	"github.com/cocofhu/grasp/internal/modelconfig/modelconfigtest"
-	"github.com/cocofhu/grasp/internal/modelrouting"
 	"gorm.io/gorm"
 )
 
@@ -109,7 +109,7 @@ func checkModelConfigurationLifecycleAndMetadata(t *testing.T, db *gorm.DB) {
 
 func TestModelConfigurationRequiresConcreteValidSource(t *testing.T) {
 	db := databasetest.TemporarySQLite(t)
-	_, configurations, _, connection, configuration := lifecycletest.ModelConfigurationFixture(t, db)
+	_, configurations, _, connection, _ := lifecycletest.ModelConfigurationFixture(t, db)
 	for name, mutate := range map[string]func(*modelrouting.Configuration){
 		"missing name":    func(c *modelrouting.Configuration) { c.Name = " " },
 		"missing backend": func(c *modelrouting.Configuration) { c.Backend = "" },
@@ -117,10 +117,8 @@ func TestModelConfigurationRequiresConcreteValidSource(t *testing.T) {
 		"invalid state":   func(c *modelrouting.Configuration) { c.State = "deleted" },
 		"inherit":         func(c *modelrouting.Configuration) { c.Binding = modelrouting.Binding{Kind: "inherit"} },
 		"nested configuration": func(c *modelrouting.Configuration) {
-			c.Binding = modelrouting.Binding{Kind: "configuration", ConfigurationID: configuration.ID}
+			c.Binding = modelrouting.Binding{Kind: "configuration"}
 		},
-		"mixed reference":    func(c *modelrouting.Configuration) { c.Binding.ConfigurationID = configuration.ID },
-		"all configurations": func(c *modelrouting.Configuration) { c.Binding.AllConfigurations = true },
 		"missing connection": func(c *modelrouting.Configuration) { c.Binding.ConnectionID = "absent" },
 		"missing model":      func(c *modelrouting.Configuration) { c.Binding.ModelID = "absent/model" },
 		"incompatible tool":  func(c *modelrouting.Configuration) { c.Backend = "cursor" },
@@ -141,8 +139,8 @@ func TestModelConfigurationRequiresConcreteValidSource(t *testing.T) {
 func TestModelConfigurationResolvesConcreteBindingAndCurrentSecret(t *testing.T) {
 	db := databasetest.TemporarySQLite(t)
 	connections, configurations, key, connection, configuration := lifecycletest.ModelConfigurationFixture(t, db)
-	ref := modelrouting.Binding{Kind: "configuration", ConfigurationID: configuration.ID}
-	resolved, err := connections.Resolve("opencode", ref)
+	ref := modelrouting.AgentBinding{Kind: "configuration", ConfigurationID: configuration.ID}
+	resolved, err := connections.ResolveConfiguration("opencode", ref)
 	if err != nil || resolved.Binding.Kind != "connection" || resolved.Binding.ConnectionID != connection.ID || resolved.Secret != "private-model-key" {
 		t.Fatalf("configuration was not expanded: %+v %v", resolved, err)
 	}
@@ -150,7 +148,7 @@ func TestModelConfigurationResolvesConcreteBindingAndCurrentSecret(t *testing.T)
 	if _, err := credentials.Update(key.ID, credentialapi.CredentialInput{Value: "rotated-model-key"}); err != nil {
 		t.Fatal(err)
 	}
-	resolved, err = connections.Resolve("opencode", ref)
+	resolved, err = connections.ResolveConfiguration("opencode", ref)
 	if err != nil || resolved.Secret != "rotated-model-key" || resolved.SecretRevision != 2 {
 		t.Fatalf("configuration cached an old secret: %+v %v", resolved, err)
 	}
@@ -162,7 +160,7 @@ func TestModelConfigurationResolvesConcreteBindingAndCurrentSecret(t *testing.T)
 	if err != nil {
 		t.Fatal("platform modelId may be empty to explicitly select the tool default", err)
 	}
-	resolved, err = connections.Resolve("cursor", modelrouting.Binding{Kind: "configuration", ConfigurationID: platformConfig.ID})
+	resolved, err = connections.ResolveConfiguration("cursor", modelrouting.AgentBinding{Kind: "configuration", ConfigurationID: platformConfig.ID})
 	if err != nil || resolved.Binding.Kind != "platform" || resolved.CredentialID != platform.ID || resolved.Secret != "cursor-platform-key" {
 		t.Fatalf("platform configuration: %+v %v", resolved, err)
 	}
@@ -173,7 +171,7 @@ func TestModelConfigurationFailsClosedAfterReferencesChange(t *testing.T) {
 		t.Run(reason, func(t *testing.T) {
 			db := databasetest.TemporarySQLite(t)
 			connections, configurations, key, connection, configuration := lifecycletest.ModelConfigurationFixture(t, db)
-			ref := modelrouting.Binding{Kind: "configuration", ConfigurationID: configuration.ID}
+			ref := modelrouting.AgentBinding{Kind: "configuration", ConfigurationID: configuration.ID}
 			backend := "opencode"
 			var err error
 			switch reason {
@@ -195,16 +193,17 @@ func TestModelConfigurationFailsClosedAfterReferencesChange(t *testing.T) {
 				connection.Models = nil
 				_, err = connections.Update(connection.ID, connection)
 			case "corrupt recursive binding":
-				configuration.Binding = ref
+				configuration.Binding = modelrouting.Binding{Kind: "configuration"}
 				row := modelconfigtest.Configuration(configuration)
 				err = db.Save(&row).Error
 			case "mixed reference":
-				ref.ConnectionID = connection.ID
+				ref.AllConfigurations = true
+				ref.ConfigurationIDs = []string{configuration.ID}
 			}
 			if err != nil {
 				t.Fatal(err)
 			}
-			resolved, err := connections.Resolve(backend, ref)
+			resolved, err := connections.ResolveConfiguration(backend, ref)
 			if err == nil || resolved.Secret != "" {
 				t.Fatalf("invalid reference did not fail closed: %+v %v", resolved, err)
 			}
@@ -259,7 +258,7 @@ func TestModelConfigurationAuxiliaryModels(t *testing.T) {
 	if err != nil || auto.Binding.ModelID != "" || len(auto.Binding.AuxiliaryModelIDs) != 1 {
 		t.Fatalf("platform auto with auxiliary: %+v %v", auto, err)
 	}
-	resolved, err := connections.Resolve("cursor", modelrouting.Binding{Kind: "configuration", ConfigurationID: auto.ID})
+	resolved, err := connections.ResolveConfiguration("cursor", modelrouting.AgentBinding{Kind: "configuration", ConfigurationID: auto.ID})
 	if err != nil || resolved.Binding.ModelID != "" || len(resolved.Binding.AuxiliaryModelIDs) != 1 || resolved.Binding.AuxiliaryModelIDs[0] != "composer-2.5" {
 		t.Fatalf("resolved primary stayed empty: %+v %v", resolved.Binding, err)
 	}

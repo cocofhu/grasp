@@ -1,0 +1,3 @@
+{
+  "tool_ungrantable": "工具 \"{{.Tool}}\" 不可授权"
+}

@@ -32,7 +32,7 @@ const props = defineProps<{
    * Attach stays in the shell toolbar via pickFiles().
    */
   embedded?: boolean
-  /** Height-constrained hosts (mobile gate drawer): start at two lines, still auto-grows. */
+  /** Height-constrained hosts (mobile drawer): start at two lines, still auto-grows. */
   compact?: boolean
   /** Accepts dragged references; see AttachmentDropZone. */
   acceptReference?: (ref: MessageReference) => ReferenceDropOutcome

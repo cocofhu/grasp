@@ -17,10 +17,10 @@ func openAudit(t *testing.T, name string) *Service {
 	return New(db)
 }
 
-func TestListFacetsRunsAndResources(t *testing.T) {
+func TestListFacetsSessionsAndResources(t *testing.T) {
 	audittest.CheckFacets(t, openAudit(t, "audit-facets"))
 }
 
-func TestListFilterByRunIDIncludesMCP(t *testing.T) {
-	audittest.CheckRunFilter(t, openAudit(t, "audit-run"))
+func TestListFilterBySessionIDIncludesMCP(t *testing.T) {
+	audittest.CheckSessionFilter(t, openAudit(t, "audit-run"))
 }

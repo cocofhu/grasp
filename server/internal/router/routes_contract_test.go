@@ -13,11 +13,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/projects"
+
 	"github.com/cocofhu/grasp/internal/buildmanifest"
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/handlers"
-	"github.com/cocofhu/grasp/internal/identity"
 	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
 	"github.com/cocofhu/grasp/internal/plugintest"
 	"github.com/gin-gonic/gin"
@@ -30,7 +31,7 @@ func TestRoutesContract(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h := &handlers.Handlers{Auth: &auth.HTTP{}, APIKeys: identity.NewWorkflowAPIKeys(nil, nil), Plugins: plugintest.Host(t, db)}
+	h := &handlers.Handlers{Projects: projects.New(db, nil, nil, nil), Auth: &auth.HTTP{}, Plugins: plugintest.Host(t, db)}
 	routes := newPlatform(h, func() *config.Config { return nil }).Routes()
 
 	var manifest struct {
@@ -392,8 +393,8 @@ servers:
     variables:
       base: {default: api}
 paths:
-  /runs/{id}:
-    get: {tags: [run]}
+  /sessions/{id}:
+    get: {tags: [solo]}
   /v1/artifacts/:
     servers: [{url: /}, {url: 'https://grasp.example.test/'}]
     get: {tags: [artifact]}
@@ -406,7 +407,7 @@ paths:
 		t.Fatal(err)
 	}
 	want := map[string][]string{
-		"GET /api/runs/{id}":           {"run"},
+		"GET /api/sessions/{id}":       {"solo"},
 		"GET /v1/artifacts/":           {"artifact"},
 		"HEAD /download/v1/artifacts/": {"artifact"},
 	}
@@ -417,13 +418,13 @@ paths:
 	const duplicate = `
 servers: [{url: /api}]
 paths:
-  /runs:
-    get: {tags: [run]}
-  /api/runs:
+  /sessions:
+    get: {tags: [solo]}
+  /api/sessions:
     servers: [{url: /}]
-    get: {tags: [run]}
+    get: {tags: [solo]}
 `
-	if _, err := openAPIOperations([]byte(duplicate)); err == nil || !strings.Contains(err.Error(), "duplicate effective OpenAPI operation GET /api/runs") {
+	if _, err := openAPIOperations([]byte(duplicate)); err == nil || !strings.Contains(err.Error(), "duplicate effective OpenAPI operation GET /api/sessions") {
 		t.Errorf("effective path collision: %v", err)
 	}
 }
@@ -431,36 +432,36 @@ paths:
 func TestRouteContractReportsDrift(t *testing.T) {
 	routes := gin.RoutesInfo{
 		{Method: http.MethodGet, Path: "/"},
-		{Method: http.MethodGet, Path: "/api/runs/:id/artifacts"},
-		{Method: http.MethodPost, Path: "/api/runs/:id/artifacts"},
+		{Method: http.MethodGet, Path: "/api/sessions/:id/artifacts"},
+		{Method: http.MethodPost, Path: "/api/sessions/:id/artifacts"},
 		{Method: http.MethodHead, Path: "/assets/*filepath"},
-		{Method: http.MethodGet, Path: "/api/runs-extra"},
+		{Method: http.MethodGet, Path: "/api/sessions-extra"},
 	}
 	prefixes := map[string]string{
-		"/":                     "http",
-		"/api/runs":             "run",
-		"/api/runs/:/artifacts": "artifact",
-		"/assets/*":             "http",
+		"/":                         "http",
+		"/api/sessions":             "solo",
+		"/api/sessions/:/artifacts": "artifact",
+		"/assets/*":                 "http",
 	}
 	operations := map[string][]string{
-		"GET /":                        {"http"},
-		"GET /api/runs/{id}/artifacts": {"run"},
-		"GET /orphan":                  {"http"},
+		"GET /":                            {"http"},
+		"GET /api/sessions/{id}/artifacts": {"solo"},
+		"GET /orphan":                      {"http"},
 	}
 	allowlist := map[string]string{
 		"GET /":                   "already documented",
-		"GET /api/runs-extra":     "no matching owner",
+		"GET /api/sessions-extra": "no matching owner",
 		"GET /missing":            "no route",
 		"HEAD /assets/{filepath}": " ",
 	}
 	want := []string{
 		"GET /: remove stale route_allowlist.json entry",
-		"GET /api/runs-extra: assign a route prefix in modules.json",
-		`GET /api/runs/{id}/artifacts: OpenAPI tags ["run"] must be ["artifact"] for its module`,
+		"GET /api/sessions-extra: assign a route prefix in modules.json",
+		`GET /api/sessions/{id}/artifacts: OpenAPI tags ["solo"] must be ["artifact"] for its module`,
 		"GET /missing: remove stale route_allowlist.json entry",
 		"GET /orphan: OpenAPI operation has no Gin route",
 		"HEAD /assets/{filepath}: route_allowlist.json entry needs a reason",
-		"POST /api/runs/{id}/artifacts: add an operation to openapi.yaml",
+		"POST /api/sessions/{id}/artifacts: add an operation to openapi.yaml",
 	}
 	got := routeContractProblems(routes, prefixes, operations, allowlist)
 	if !slices.Equal(got, want) {

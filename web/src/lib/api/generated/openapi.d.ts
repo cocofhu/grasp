@@ -8,7 +8,6 @@ import type { paths as artifactPaths, operations as artifactOperations } from '.
 import type { paths as auditPaths, operations as auditOperations } from './openapi/audit';
 import type { paths as browserPaths, operations as browserOperations } from './openapi/browser';
 import type { paths as credentialPaths, operations as credentialOperations } from './openapi/credential';
-import type { paths as enginePaths, operations as engineOperations } from './openapi/engine';
 import type { paths as httpPaths, operations as httpOperations } from './openapi/http';
 import type { paths as identityPaths, operations as identityOperations } from './openapi/identity';
 import type { paths as mcpPaths, operations as mcpOperations } from './openapi/mcp';
@@ -16,96 +15,20 @@ import type { paths as modelconfigPaths, operations as modelconfigOperations } f
 import type { paths as notificationPaths, operations as notificationOperations } from './openapi/notification';
 import type { paths as onboardingPaths, operations as onboardingOperations } from './openapi/onboarding';
 import type { paths as previewPaths, operations as previewOperations } from './openapi/preview';
-import type { paths as projectPaths, operations as projectOperations } from './openapi/project';
+import type { paths as projectsPaths, operations as projectsOperations } from './openapi/projects';
 import type { paths as referencePaths, operations as referenceOperations } from './openapi/reference';
 import type { paths as reportingPaths, operations as reportingOperations } from './openapi/reporting';
+import type { paths as repositoriesPaths, operations as repositoriesOperations } from './openapi/repositories';
 import type { paths as rootPaths, operations as rootOperations } from './openapi/root';
-import type { paths as runPaths, operations as runOperations } from './openapi/run';
 import type { paths as sandboxPaths, operations as sandboxOperations } from './openapi/sandbox';
 import type { paths as sharePaths, operations as shareOperations } from './openapi/share';
 import type { paths as soloPaths, operations as soloOperations } from './openapi/solo';
 import type { paths as soloflowPaths, operations as soloflowOperations } from './openapi/soloflow';
 import type { paths as sshgatewayPaths, operations as sshgatewayOperations } from './openapi/sshgateway';
-import type { paths as workflowPaths, operations as workflowOperations } from './openapi/workflow';
 import type { paths as workspacePaths, operations as workspaceOperations } from './openapi/workspace';
 import type { paths as workspacechangesPaths, operations as workspacechangesOperations } from './openapi/workspacechanges';
 
 export type { components, webhooks, $defs } from './openapi/components';
 /** Every path of the API; each module declares its own in ./openapi/<module>.d.ts. */
-export interface paths extends agentcatalogPaths, artifactPaths, auditPaths, browserPaths, credentialPaths, enginePaths, httpPaths, identityPaths, mcpPaths, modelconfigPaths, notificationPaths, onboardingPaths, previewPaths, projectPaths, referencePaths, reportingPaths, rootPaths, runPaths, sandboxPaths, sharePaths, soloPaths, soloflowPaths, sshgatewayPaths, workflowPaths, workspacePaths, workspacechangesPaths {}
-export interface operations extends agentcatalogOperations, artifactOperations, auditOperations, browserOperations, credentialOperations, engineOperations, httpOperations, identityOperations, mcpOperations, modelconfigOperations, notificationOperations, onboardingOperations, previewOperations, projectOperations, referenceOperations, reportingOperations, rootOperations, runOperations, sandboxOperations, shareOperations, soloOperations, soloflowOperations, sshgatewayOperations, workflowOperations, workspaceOperations, workspacechangesOperations {}
-
-/** Additional operations declared for HTTP clients. */
-export interface additionalPaths {
-    "/preview/{runId}/{nodeId}/{port}/{path}": { CONNECT: connectOperations["proxyMountedPreviewConnect"] };
-    "/sandbox/{id}/{path}": { CONNECT: connectOperations["sandboxIDEProxyConnect"] };
-    "/sandbox-bridge/{id}/{path}": { CONNECT: connectOperations["sandboxACPProxyConnect"] };
-}
-export interface connectOperations {
-    proxyMountedPreviewConnect: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                runId: string;
-                nodeId: string;
-                port: number;
-                /** @description The remaining upstream path, including nested path segments. */
-                path: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            400: components["responses"]["PreviewMountedBadPort"];
-            404: components["responses"]["PreviewMountedUnregistered"];
-            409: components["responses"]["PreviewMountedRecoveryUnavailable"];
-            410: components["responses"]["PreviewMountedGone"];
-            502: components["responses"]["PreviewMountedBadGateway"];
-            503: components["responses"]["PreviewMountedUnavailable"];
-        };
-    };
-    sandboxIDEProxyConnect: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Sandbox record ID. */
-                id: components["parameters"]["SandboxReadID"];
-                /** @description Terminal catch-all path forwarded to the workload, including nested segments. */
-                path: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            302: components["responses"]["SandboxProxyLogin"];
-            400: components["responses"]["SandboxTransportTextFailure"];
-            403: components["responses"]["ArtifactCrossOrigin"];
-            404: components["responses"]["SandboxTransportTextFailure"];
-            502: components["responses"]["SandboxProxyUnavailable"];
-        };
-    };
-    sandboxACPProxyConnect: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Sandbox record ID. */
-                id: components["parameters"]["SandboxReadID"];
-                /** @description Terminal catch-all path forwarded to the workload, including nested segments. */
-                path: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            302: components["responses"]["SandboxProxyLogin"];
-            400: components["responses"]["SandboxTransportTextFailure"];
-            401: components["responses"]["IdentitySessionUnauthorized"];
-            403: components["responses"]["ArtifactCrossOrigin"];
-            404: components["responses"]["SandboxTransportTextFailure"];
-            502: components["responses"]["SandboxProxyUnavailable"];
-        };
-    };
-}
+export interface paths extends agentcatalogPaths, artifactPaths, auditPaths, browserPaths, credentialPaths, httpPaths, identityPaths, mcpPaths, modelconfigPaths, notificationPaths, onboardingPaths, previewPaths, projectsPaths, referencePaths, reportingPaths, repositoriesPaths, rootPaths, sandboxPaths, sharePaths, soloPaths, soloflowPaths, sshgatewayPaths, workspacePaths, workspacechangesPaths {}
+export interface operations extends agentcatalogOperations, artifactOperations, auditOperations, browserOperations, credentialOperations, httpOperations, identityOperations, mcpOperations, modelconfigOperations, notificationOperations, onboardingOperations, previewOperations, projectsOperations, referenceOperations, reportingOperations, repositoriesOperations, rootOperations, sandboxOperations, shareOperations, soloOperations, soloflowOperations, sshgatewayOperations, workspaceOperations, workspacechangesOperations {}

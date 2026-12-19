@@ -4,8 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/tokenledger"
+	ledgerqueries "github.com/cocofhu/grasp/internal/tokenledger/api/queries"
 )
 
 const platformStatusTimeout = 15 * time.Second
@@ -23,7 +22,6 @@ type PlatformStatusMetrics struct {
 	CumulativeTokens *int64                `json:"cumulativeTokens"`
 	TodayTokens      *int64                `json:"todayTokens"`
 	RunningCount     int64                 `json:"runningCount"`
-	QueuedCount      int64                 `json:"queuedCount"`
 	AsOf             time.Time             `json:"asOf"`
 	Timezone         string                `json:"timezone"`
 	Accounting       TokenAccountingStatus `json:"accounting"`
@@ -47,14 +45,6 @@ func (s *Dashboard) PlatformStatus(ctx context.Context, q PlatformStatusQuery) (
 		now = time.Now().UTC()
 	}
 	out := PlatformStatusMetrics{AsOf: now, Timezone: label}
-	out.RunningCount, err = s.runs.CountByStatus(ctx, models.RunStatusRunning)
-	if err != nil {
-		return PlatformStatusMetrics{}, err
-	}
-	out.QueuedCount, err = s.runs.CountByStatus(ctx, models.RunStatusQueued)
-	if err != nil {
-		return PlatformStatusMetrics{}, err
-	}
 	solos, err := s.solo.CountActiveForPlatform(ctx)
 	if err != nil {
 		return PlatformStatusMetrics{}, err
@@ -62,7 +52,7 @@ func (s *Dashboard) PlatformStatus(ctx context.Context, q PlatformStatusQuery) (
 	out.RunningCount += solos
 	if s.includeTokenTotals {
 		start := truncateLocalDay(now.In(loc)).UTC()
-		totals, err := tokenledger.ReaderFor(s.db).PlatformTotals(ctx, start, now.UTC())
+		totals, err := ledgerqueries.ReaderFor(s.db).PlatformTotals(ctx, start, now.UTC())
 		if err != nil {
 			return PlatformStatusMetrics{}, err
 		}

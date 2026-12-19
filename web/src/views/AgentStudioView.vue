@@ -576,10 +576,10 @@ const switcherEvents = {
           @restored="reloadAgentFromServer(activeName)"
         />
 
-        <!-- narrow-screen: only the files tab is editable; others show a desktop-only tip -->
+        <!-- Multi-pane editors still require a desktop. -->
         <Transition name="ui-fade" mode="out-in">
           <div
-            v-if="tab !== 'files' && isMobile"
+            v-if="tab !== 'files' && tab !== 'capabilities' && isMobile"
             key="mobile-desktop-only"
             class="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 px-5 py-8 text-center"
           >
@@ -618,7 +618,7 @@ const switcherEvents = {
           />
 
           <AgentCapabilitiesPanel
-            v-else-if="tab === 'capabilities' && draft && !isMobile"
+            v-else-if="tab === 'capabilities' && draft"
             key="capabilities"
             :draft="draft"
           />

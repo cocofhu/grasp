@@ -3,7 +3,8 @@ package api
 import (
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/modelrouting"
+	"github.com/cocofhu/grasp/internal/clicatalog"
+	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
 )
 
 func TestSessionConfigurationCatalogLimitsModelsAndHidesConnectionSecrets(t *testing.T) {
@@ -21,7 +22,7 @@ func TestSessionConfigurationCatalogLimitsModelsAndHidesConnectionSecrets(t *tes
 	if got := catalog.List(); len(got) != 1 || len(got[0].Models) != 3 || got[0].Models[2].ID != "second" || conn.Models[0].ID != "hidden" {
 		t.Fatalf("connection model union mutated source or lost models: %+v", got)
 	}
-	efforts := CatalogEfforts(modelrouting.Configuration{Binding: binding, Backend: modelrouting.BackendOpenCode}, &conn)
+	efforts := CatalogEfforts(modelrouting.Configuration{Binding: binding, Backend: clicatalog.BackendOpenCode}, &conn)
 	for _, id := range []string{"primary", "aux"} {
 		if _, ok := efforts[id]; !ok || len(efforts) != 2 {
 			t.Fatalf("efforts for unoffered models: %v", efforts)

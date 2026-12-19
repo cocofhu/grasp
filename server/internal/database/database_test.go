@@ -9,17 +9,16 @@ import (
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/serverschema"
-	"github.com/cocofhu/grasp/internal/workflow/workflowtest"
 )
 
-var testSchema = database.NewSchema(serverschema.Tables(), serverschema.SeedInstallation, serverschema.Upgrade)
+var testSchema = database.NewSchema(serverschema.Tables(), serverschema.SeedInstallation)
 
 func TestOpenFileInitializesSchema(t *testing.T) {
 	db, err := testSchema.OpenSQLite(filepath.Join(t.TempDir(), "x.db"))
 	if err != nil {
 		t.Fatalf("open: %v", err)
 	}
-	// Every model table should be migrated.
+	defer func() { _ = database.Close(db) }()
 	for _, m := range serverschema.Tables() {
 		if !db.Migrator().HasTable(m) {
 			t.Errorf("table missing for %T", m)
@@ -55,12 +54,13 @@ func TestOpenSQLiteTestClonesSchema(t *testing.T) {
 	if err != nil {
 		t.Fatalf("open test db: %v", err)
 	}
+	defer func() { _ = database.Close(db) }()
 	for _, m := range serverschema.Tables() {
 		if !db.Migrator().HasTable(m) {
 			t.Errorf("table missing for %T", m)
 		}
 	}
-	if err := db.Create(&models.Run{ID: "r-clone", WorkflowID: "w", Status: "running"}).Error; err != nil {
+	if err := db.Create(&models.SoloSession{ID: "cloned", ProjectID: "project", UserID: "alice", Status: models.SoloStatusRunning}).Error; err != nil {
 		t.Fatalf("insert into cloned schema: %v", err)
 	}
 }
@@ -70,8 +70,9 @@ func TestOpenMemory(t *testing.T) {
 	if err != nil {
 		t.Fatalf("open memory: %v", err)
 	}
-	if !db.Migrator().HasTable(&workflowtest.Definition{}) {
-		t.Fatal("workflow table missing in memory db")
+	defer func() { _ = database.Close(db) }()
+	if !db.Migrator().HasTable(&models.SoloSession{}) {
+		t.Fatal("session table missing in memory db")
 	}
 }
 
@@ -81,7 +82,8 @@ func TestOpenWithExistingQueryAndBadPath(t *testing.T) {
 	if err != nil {
 		t.Fatalf("open with query: %v", err)
 	}
-	if !db.Migrator().HasTable(&workflowtest.Definition{}) {
+	defer func() { _ = database.Close(db) }()
+	if !db.Migrator().HasTable(&models.SoloSession{}) {
 		t.Fatal("migrate failed for dsn with query")
 	}
 	// An unwritable path surfaces an open error rather than panicking.
@@ -107,8 +109,9 @@ func TestOpenSQLiteDriver(t *testing.T) {
 	if err != nil {
 		t.Fatalf("open sqlite via Open: %v", err)
 	}
-	if !db.Migrator().HasTable(&workflowtest.Definition{}) {
-		t.Fatal("workflow table missing")
+	defer func() { _ = database.Close(db) }()
+	if !db.Migrator().HasTable(&models.SoloSession{}) {
+		t.Fatal("session table missing")
 	}
 }
 

@@ -5,20 +5,7 @@
     "cacheControl": "",
     "body": {
       "code": "desktop_status_unavailable",
-      "error": "desktop status unavailable",
       "message": "desktop status unavailable"
-    }
-  },
-  "browser_fallback": {
-    "status": 200,
-    "contentType": "application/json; charset=utf-8",
-    "cacheControl": "",
-    "body": {
-      "agentActive": false,
-      "apps": [],
-      "holder": "agent",
-      "mode": "browser",
-      "shellReady": false
     }
   },
   "control": {
@@ -33,14 +20,22 @@
       "shellReady": false
     }
   },
-  "invalid_holder_precedes_lookup": {
+  "invalid_id": {
     "status": 400,
     "contentType": "application/json; charset=utf-8",
     "cacheControl": "",
     "body": {
-      "code": "desktop_holder_invalid",
-      "error": "holder must be user or agent",
-      "message": "holder must be user or agent"
+      "code": "sandbox_id_invalid",
+      "message": "bad id"
+    }
+  },
+  "missing_status_endpoint": {
+    "status": 502,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "desktop_status_unavailable",
+      "message": "desktop status unavailable"
     }
   },
   "not_running": {
@@ -49,7 +44,6 @@
     "cacheControl": "",
     "body": {
       "code": "sandbox_not_running",
-      "error": "sandbox not running",
       "message": "sandbox not running",
       "params": {
         "status": "stopped"

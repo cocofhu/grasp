@@ -6,8 +6,7 @@ package models
 type TokenLedgerSource string
 
 const (
-	TokenLedgerSourceWorkflow TokenLedgerSource = "workflow"
-	TokenLedgerSourceSolo     TokenLedgerSource = "solo"
+	TokenLedgerSourceSolo TokenLedgerSource = "solo"
 )
 
 // TokenLedgerPhase identifies the execution phase of a token usage event or report.
@@ -16,10 +15,8 @@ const (
 type TokenLedgerPhase string
 
 const (
-	TokenLedgerPhaseUnset       TokenLedgerPhase = ""
-	TokenLedgerPhaseProduction  TokenLedgerPhase = "production"
-	TokenLedgerPhaseInteractive TokenLedgerPhase = "interactive"
-	TokenLedgerPhaseChat        TokenLedgerPhase = "chat"
+	TokenLedgerPhaseUnset TokenLedgerPhase = ""
+	TokenLedgerPhaseChat  TokenLedgerPhase = "chat"
 )
 
 // TokenLedgerStatus records the result of a metered turn in a token usage event or report.

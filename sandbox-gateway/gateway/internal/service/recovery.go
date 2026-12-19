@@ -2,7 +2,6 @@ package service
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"sync"
@@ -38,68 +37,6 @@ func (s *SandboxService) ownsProvisioning(id string, attempt *provisioningAttemp
 
 func (s *SandboxService) finishProvisioning(id string, attempt *provisioningAttempt) {
 	s.provisioning.CompareAndDelete(id, attempt)
-}
-
-func saveSpec(sb *models.Sandbox, spec driver.Spec) error {
-	spec.Env = nil // credentials already have an authoritative column
-	data, err := json.Marshal(spec)
-	if err == nil {
-		sb.SpecJSON = string(data)
-	}
-	return err
-}
-
-// WorkspaceDir returns the saved workload path, independent of later defaults
-// or tool configuration changes. Older records can still carry it in Env.
-func (s *SandboxService) WorkspaceDir(sb *models.Sandbox) string {
-	var spec driver.Spec
-	if sb.SpecJSON != "" && json.Unmarshal([]byte(sb.SpecJSON), &spec) == nil && spec.WorkspaceDir != "" {
-		return spec.WorkspaceDir
-	}
-	if path := sb.Env()["WORKSPACE_DIR"]; path != "" {
-		return path
-	}
-	return s.cfg.WorkspaceDir
-}
-
-func (s *SandboxService) restoreSpec(ctx context.Context, sb *models.Sandbox) (driver.Spec, error) {
-	var spec driver.Spec
-	if sb.SpecJSON != "" {
-		if err := json.Unmarshal([]byte(sb.SpecJSON), &spec); err != nil {
-			return spec, err
-		}
-	} else {
-		// Adopt the old record while its workload still exists, before deleting
-		// anything. Docker must inspect its binds; a failed read is not permission
-		// to recreate the sandbox with a guessed mount layout.
-		spec = driver.Spec{ID: sb.ID, Image: sb.Image, WorkspaceDir: s.cfg.WorkspaceDir,
-			Ports: append([]int(nil), s.cfg.Ports...), InternalPorts: append([]int(nil), s.cfg.InternalPorts...),
-			Resources: driver.Resources{CPUCores: sb.CPUCores, MemoryMB: sb.MemoryMB, DiskGi: sb.DiskGi},
-			Env:       sb.Env(), Labels: sb.Labels()}
-		if path := spec.Env["WORKSPACE_DIR"]; path != "" {
-			spec.WorkspaceDir = path
-		}
-		for p := range sb.Endpoints() {
-			spec.Ports = mergePorts(spec.Ports, []int{p})
-		}
-		spec.Ports = subtractPorts(spec.Ports, spec.InternalPorts)
-		if reader, ok := s.drv.(driver.SpecReader); ok {
-			var err error
-			spec, err = reader.CaptureSpec(ctx, spec)
-			if err != nil {
-				return spec, fmt.Errorf("adopt sandbox recreation inputs: %w", err)
-			}
-			sb.SetEnv(spec.Env)
-		}
-		if err := saveSpec(sb, spec); err != nil {
-			return spec, err
-		}
-		if err := s.store.Save(ctx, sb); err != nil {
-			return spec, err
-		}
-	}
-	spec.Env, spec.Labels = sb.Env(), sb.Labels()
-	return spec, nil
 }
 
 func applyColdRestoreOptions(spec *driver.Spec, opts driver.StartOptions) error {
@@ -147,11 +84,11 @@ func (s *SandboxService) StartPrepared(ctx context.Context, id string, opts driv
 	if sb.Status == models.StatusCreating || sb.Status == models.StatusPulling {
 		return nil
 	}
+	spec, err := s.specForStart(sb)
+	if err != nil {
+		return err
+	}
 	if sb.WorkloadReleased {
-		spec, err := s.restoreSpec(ctx, sb)
-		if err != nil {
-			return err
-		}
 		if err := applyColdRestoreOptions(&spec, opts); err != nil {
 			return err
 		}
@@ -171,14 +108,14 @@ func (s *SandboxService) StartPrepared(ctx context.Context, id string, opts driv
 	// Existing retained workloads can still contain the sole copy of their
 	// files. Repair their bootstrap in place instead of discarding that data.
 	if opts.RuntimeURL != "" || opts.BootstrapScript != "" {
-		if sb.Env()["GRASP_RUNTIME_URL"] == "" {
+		if spec.Env["GRASP_RUNTIME_URL"] == "" {
 			return fmt.Errorf("sandbox does not use the runtime bootstrap")
 		}
 		if p, ok := s.drv.(driver.StartPreparer); ok {
 			if err := p.PrepareStart(ctx, id, opts); err != nil {
 				return err
 			}
-			env := sb.Env()
+			env := spec.Env
 			env["GRASP_RUNTIME_URL"], env["SANDBOX_INJECT_HEADERS"], env["SANDBOX_INJECT"] = opts.RuntimeURL, opts.RuntimeHeaders, ""
 			sb.SetEnv(env)
 			if err := s.store.Save(ctx, sb); err != nil {
@@ -224,7 +161,7 @@ func (s *SandboxService) recreate(id string, attempt *provisioningAttempt) {
 	if err != nil || sb.Status != models.StatusCreating {
 		return
 	}
-	spec, err := s.restoreSpec(ctx, sb)
+	spec, err := s.specForStart(sb)
 	// A failed previous recreation may have left partial exclusive resources.
 	// The durable recovery point remains authoritative until restoration succeeds.
 	if err == nil {
@@ -267,10 +204,8 @@ func (s *SandboxService) Stop(ctx context.Context, id string, keep int) error {
 	if sb.Status == models.StatusStopped && sb.WorkloadReleased {
 		return nil
 	}
-	if _, ok := s.drv.(driver.SnapshotPauser); !ok {
-		if _, err := s.restoreSpec(ctx, sb); err != nil {
-			return err
-		}
+	if _, err := loadSpec(sb); err != nil {
+		return err
 	}
 	sb.Status = models.StatusStopping
 	if err := s.store.Save(ctx, sb); err != nil {
@@ -282,7 +217,13 @@ func (s *SandboxService) Stop(ctx context.Context, id string, keep int) error {
 		err = s.drv.Destroy(ctx, id)
 	}
 	if err != nil {
-		sb.Error = err.Error()
+		// Get and List expose this field. Keep the public pending message
+		// consistent with Stop even when a provider adds diagnostic context.
+		if errors.Is(err, driver.ErrPausePending) {
+			sb.Error = driver.ErrPausePending.Error()
+		} else {
+			sb.Error = err.Error()
+		}
 		if saveErr := s.store.Save(context.Background(), sb); saveErr != nil {
 			return errors.Join(err, saveErr)
 		}

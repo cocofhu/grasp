@@ -8,8 +8,9 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/models"
-	sharestore "github.com/cocofhu/grasp/internal/share/internal/store"
+	shareapi "github.com/cocofhu/grasp/internal/share/api"
 
+	sharestore "github.com/cocofhu/grasp/internal/share/internal/store"
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
@@ -32,8 +33,7 @@ func newTestStore(t *testing.T) *Store {
 func sessionClaims() Claims {
 	return Claims{
 		Kind:        models.EmbedKindSolo,
-		RunID:       "run-1",
-		NodeID:      "solo",
+		SessionID:   "session-1",
 		Username:    "admin",
 		GraspOrigin: "http://grasp.example/",
 	}
@@ -49,20 +49,20 @@ func TestTicketPeekRedeemOnce(t *testing.T) {
 		t.Fatalf("ticket=%q exp=%v", ticket, exp)
 	}
 	peek, ok := s.PeekTicket(ticket)
-	if !ok || peek.GraspOrigin != "http://grasp.example" || peek.NodeID != "solo" {
+	if !ok || peek.GraspOrigin != "http://grasp.example" || peek.SessionID != "session-1" {
 		t.Fatalf("peek ok=%v %+v", ok, peek)
 	}
 	if _, ok := s.PeekTicket(ticket); !ok {
 		t.Fatal("peek must not consume")
 	}
 	got, token, _, err := s.ExchangeTicket(ticket)
-	if err != nil || got.Username != "admin" || got.RunID != "run-1" || !IsSessionToken(token) {
+	if err != nil || got.Username != "admin" || got.SessionID != "session-1" || !IsSessionToken(token) {
 		t.Fatalf("exchange err=%v %+v", err, got)
 	}
-	if sess, ok := s.LookupSession(token); !ok || sess.NodeID != "solo" {
+	if sess, ok := s.LookupSession(token); !ok || sess.SessionID != "session-1" {
 		t.Fatalf("session ok=%v %+v", ok, sess)
 	}
-	if _, _, _, err := s.ExchangeTicket(ticket); !errors.Is(err, ErrTicketSpent) {
+	if _, _, _, err := s.ExchangeTicket(ticket); !errors.Is(err, shareapi.ErrEmbedTicketSpent) {
 		t.Fatalf("ticket redeemed twice: %v", err)
 	}
 	if _, ok := s.PeekTicket(ticket); ok {
@@ -80,7 +80,7 @@ func TestTicketExpires(t *testing.T) {
 	if _, ok := s.PeekTicket(ticket); ok {
 		t.Fatal("expired ticket peekable")
 	}
-	if _, _, _, err := s.ExchangeTicket(ticket); !errors.Is(err, ErrTicketSpent) {
+	if _, _, _, err := s.ExchangeTicket(ticket); !errors.Is(err, shareapi.ErrEmbedTicketSpent) {
 		t.Fatalf("expired ticket redeemed: %v", err)
 	}
 }
@@ -94,7 +94,7 @@ func TestExchangeKeepsTicketWhenSessionInsertFails(t *testing.T) {
 	if err := s.db.For(context.Background()).Migrator().DropTable(&sharestore.EmbedSession{}); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, _, err := s.ExchangeTicket(ticket); err == nil || errors.Is(err, ErrTicketSpent) {
+	if _, _, _, err := s.ExchangeTicket(ticket); err == nil || errors.Is(err, shareapi.ErrEmbedTicketSpent) {
 		t.Fatalf("want insert failure, got %v", err)
 	}
 	if err := s.db.For(context.Background()).AutoMigrate(&sharestore.EmbedSession{}); err != nil {
@@ -108,10 +108,10 @@ func TestExchangeKeepsTicketWhenSessionInsertFails(t *testing.T) {
 func TestIssueRejectsIncompleteClaims(t *testing.T) {
 	s := newTestStore(t)
 	bad := []Claims{
-		{Kind: models.EmbedKindSolo, RunID: "r", NodeID: "n", GraspOrigin: "http://g"},
-		{Kind: "share", RunID: "r", NodeID: "n", GraspOrigin: "http://g"},
-		{Kind: "other", RunID: "r", NodeID: "n", Username: "u", GraspOrigin: "http://g"},
-		{Kind: models.EmbedKindSolo, RunID: "r", NodeID: "n", Username: "u"},
+		{Kind: models.EmbedKindSolo, SessionID: "r", GraspOrigin: "http://g"},
+		{Kind: "share", SessionID: "r", GraspOrigin: "http://g"},
+		{Kind: "other", SessionID: "r", Username: "u", GraspOrigin: "http://g"},
+		{Kind: models.EmbedKindSolo, SessionID: "r", Username: "u"},
 	}
 	for i, c := range bad {
 		if _, _, err := s.IssueTicket(c); err == nil {
@@ -150,8 +150,8 @@ func TestPreUpgradePublicCredentialsCannotAuthorizeADrawer(t *testing.T) {
 			token := SessionPrefix + secret
 			expiry := time.Now().Add(time.Hour)
 			for _, row := range []any{
-				&sharestore.EmbedTicket{TicketHash: hashSecret(secret), Kind: kind, RunID: "run", NodeID: "solo", Username: "owner", ShareTokenHash: "old", GraspOrigin: "http://grasp.example", ExpiresAt: expiry},
-				&sharestore.EmbedSession{TokenHash: hashSecret(token), Kind: kind, RunID: "run", NodeID: "solo", Username: "owner", ShareTokenHash: "old", ExpiresAt: expiry},
+				&sharestore.EmbedTicket{TicketHash: hashSecret(secret), Kind: kind, SessionID: "session", Username: "owner", GraspOrigin: "http://grasp.example", ExpiresAt: expiry},
+				&sharestore.EmbedSession{TokenHash: hashSecret(token), Kind: kind, SessionID: "session", Username: "owner", ExpiresAt: expiry},
 			} {
 				if err := db.Create(row).Error; err != nil {
 					t.Fatal(err)
@@ -160,7 +160,7 @@ func TestPreUpgradePublicCredentialsCannotAuthorizeADrawer(t *testing.T) {
 			if c, ok := s.PeekTicket(secret); ok || c != nil {
 				t.Fatalf("old ticket visible: %v", c)
 			}
-			if _, issued, _, err := s.ExchangeTicket(secret); !errors.Is(err, ErrTicketSpent) || issued != "" {
+			if _, issued, _, err := s.ExchangeTicket(secret); !errors.Is(err, shareapi.ErrEmbedTicketSpent) || issued != "" {
 				t.Fatalf("old ticket redeemed: %v", err)
 			}
 			if c, ok := s.LookupSession(token); ok || c != nil {

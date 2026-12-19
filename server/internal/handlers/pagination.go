@@ -26,7 +26,6 @@ type pageParams struct {
 
 // cursorParams holds validated cursor/limit pagination inputs.
 type cursorParams struct {
-	Active bool
 	Cursor string
 	Limit  int
 }
@@ -70,15 +69,10 @@ func parsePagination(c *gin.Context) (pageParams, bool) {
 	return pageParams{Page: page, PageSize: pageSize}, true
 }
 
-// parseCursorPagination reads optional cursor/limit query params. Active when
-// either is present. Returns false and writes a 400 when limit exceeds maxLimit.
+// parseCursorPagination bounds history reads, including requests without a cursor.
 func parseCursorPagination(c *gin.Context) (cursorParams, bool) {
 	cursorQ := c.Query("cursor")
 	limitQ := c.Query("limit")
-	if cursorQ == "" && limitQ == "" {
-		return cursorParams{}, true
-	}
-
 	limit := defaultLimit
 	if limitQ != "" {
 		v, err := strconv.Atoi(limitQ)
@@ -93,7 +87,7 @@ func parseCursorPagination(c *gin.Context) (cursorParams, bool) {
 		limit = v
 	}
 
-	return cursorParams{Active: true, Cursor: cursorQ, Limit: limit}, true
+	return cursorParams{Cursor: cursorQ, Limit: limit}, true
 }
 
 func pageHasMore(page, pageSize, total int) bool {

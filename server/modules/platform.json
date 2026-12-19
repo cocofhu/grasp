@@ -29,9 +29,7 @@
     "internal/i18nguard",
     "internal/lang",
     "internal/logging",
-    "internal/mcp/mermaidvalidate",
     "internal/models",
-    "internal/nodetype",
     "internal/opencodecatalog",
     "internal/plugin",
     "internal/preview/types",
@@ -43,12 +41,12 @@
     "internal/previewexpose/provider/subdomain",
     "internal/prompts",
     "internal/repository",
+    "internal/sessionstate",
     "internal/shutdown",
     "internal/solobackup",
     "internal/sshkey",
     "internal/textutil",
-    "internal/version",
-    "internal/workflowgraph/models"
+    "internal/version"
   ],
   "tables": [],
   "deps": []

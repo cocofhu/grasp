@@ -6,7 +6,7 @@ let closeMessageInfo: (() => void) | undefined
 import { computed, nextTick, onBeforeUnmount, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { ChatMessageMetadata, TokenUsage } from '@/lib/shared/types'
-import { effectiveModelUsageRows, fmtTokenCount, tokenUsageTotal, TOKEN_USAGE_SOURCE_BRIDGE } from '@/lib/run/tokenUsage'
+import { effectiveModelUsageRows, fmtTokenCount, tokenUsageTotal, TOKEN_USAGE_SOURCE_BRIDGE } from '@/lib/conversation/tokenUsage'
 import { fmtTime, fmtTurnElapsed, wallClockSec } from '@/lib/shared/format'
 import { ACP_BACKENDS } from '@/lib/shared/regionPolicy'
 import Icon from '@/components/ui/Icon.vue'
@@ -63,10 +63,10 @@ const rows = computed(() => [
   { key: 'duration', label: t('pages.chatMessageInfo.duration'), value: duration.value, mono: duration.value !== notReported.value },
 ])
 const tokenRows = computed(() => usage.value ? [
-  { key: 'input', label: t('pages.executionTimeline.partInput'), value: usage.value.inputTokens },
-  { key: 'output', label: t('pages.executionTimeline.partOutput'), value: usage.value.outputTokens },
-  { key: 'cacheRead', label: t('pages.executionTimeline.partCacheRead'), value: usage.value.cacheReadTokens },
-  { key: 'cacheWrite', label: t('pages.executionTimeline.partCacheWrite'), value: usage.value.cacheWriteTokens },
+  { key: 'input', label: t('pages.tokenBreakdown.partInput'), value: usage.value.inputTokens },
+  { key: 'output', label: t('pages.tokenBreakdown.partOutput'), value: usage.value.outputTokens },
+  { key: 'cacheRead', label: t('pages.tokenBreakdown.partCacheRead'), value: usage.value.cacheReadTokens },
+  { key: 'cacheWrite', label: t('pages.tokenBreakdown.partCacheWrite'), value: usage.value.cacheWriteTokens },
 ] : [])
 
 function clearClose() { if (closeTimer) clearTimeout(closeTimer); closeTimer = undefined }

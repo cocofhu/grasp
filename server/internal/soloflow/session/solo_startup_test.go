@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/chatsession"
 	"github.com/cocofhu/grasp/internal/models"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
@@ -35,11 +36,11 @@ func TestSoloRecoveryLeavesNewSandboxCreationAlone(t *testing.T) {
 					}
 					gateway.Server.Config.Handler.ServeHTTP(w, r)
 				}))
-				return sandbox.NewManager(sandbox.NewGatewayClient(proxy.URL, ""), sandbox.ManagerOptions{InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace"})
+				return sandbox.NewManager(sandboxtest.Client(proxy.URL, ""), sandbox.ManagerOptions{InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace"})
 			})
 			defer proxy.Close()
 			defer unblock()
-			view, err := solo.Create(context.Background(), "alice", SoloCreateInput{AgentName: "agentA", Text: "evaluate this plan"})
+			view, err := startWithMessage(t, solo, "evaluate this plan")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -97,7 +98,12 @@ func TestSoloPreparationFailurePersistsReply(t *testing.T) {
 				t.Fatal(err)
 			}
 			chat := &soloChat{svc: solo, id: row.ID}
-			_, err := chat.execute(ctx, &soloTurn{ID: "first-turn", Text: "evaluate this plan"})
+			turn := &soloTurn{ID: "first-turn", Claim: "worker", Text: "evaluate this plan"}
+			persist := chatsession.Persister(solo.runtime.PendingStore(), soloPendingSurface, row.ID, func(q *soloTurn) string { return q.ID })
+			if err := persist(turn, true, nil); err != nil {
+				t.Fatal(err)
+			}
+			_, err := chat.execute(ctx, turn)
 			if err == nil {
 				t.Fatal("expected preparation to fail")
 			}

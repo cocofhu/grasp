@@ -11,6 +11,21 @@ import (
 	"github.com/gorilla/websocket"
 )
 
+func TestConnectAndChatRequireCallerAssignedIDs(t *testing.T) {
+	for _, body := range []string{`{"op":"connect"}`, `{"op":"connect","params":{"connectId":"nested"}}`} {
+		if err := handleConnect("", nil, nil, []byte(body)); err == nil {
+			t.Fatalf("accepted %s", body)
+		}
+	}
+	for _, body := range []string{`{"op":"chat","text":"hi"}`, `{"op":"chat_command","text":"hi","id":"a"}`,
+		`{"op":"chat","opId":"` + strings.Repeat("x", 129) + `","text":"hi"}`,
+		`{"op":"chat","opId":"a","content":"hi"}`} {
+		if _, err := handleChat(nil, []byte(body)); err == nil {
+			t.Fatalf("accepted %s", body)
+		}
+	}
+}
+
 func TestConnectedFramesNameTheConnectTheyAnswer(t *testing.T) {
 	installFakeCodex(t)
 	t.Setenv("CONFIG_ROOT", t.TempDir())

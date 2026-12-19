@@ -1,0 +1,80 @@
+<script setup lang="ts">
+import { useI18n } from 'vue-i18n'
+import SoloPickerShell from '@/components/solo/SoloPickerShell.vue'
+import ProjectIcon from '@/components/projects/ProjectIcon.vue'
+import Icon from '@/components/ui/Icon.vue'
+import { useProjects } from '@/lib/solo/useProjects'
+
+defineProps<{ disabled: boolean; counts: ReadonlyMap<string, number> }>()
+const { t } = useI18n()
+const { projects, home, selection, manager } = useProjects()
+
+function matches(query: string) {
+  return projects.value.filter((project) => project.name.toLowerCase().includes(query))
+}
+</script>
+
+<template>
+  <SoloPickerShell
+    class="home-project"
+    test-id="home-project"
+    :label="home?.name || t('projects.pick')"
+    :disabled="disabled"
+    :search-placeholder="t('projects.pick')"
+    :panel-width="288"
+    panel-align="end"
+    flat
+  >
+    <template #trigger>
+      <ProjectIcon />
+      <span class="sr-only">{{ t('projects.location') }}</span>
+    </template>
+    <template #default="{ close, query }">
+      <button
+        v-for="option in matches(query)"
+        :key="option.id"
+        type="button"
+        role="option"
+        data-picker-opt
+        :aria-selected="home?.id === option.id"
+        @click="selection = option.id; close()"
+      >
+        <ProjectIcon :size="17" />
+        <span class="min-w-0 flex-1 truncate" :title="option.name">{{ option.name }}</span>
+        <span class="shrink-0 text-xs text-txt2">{{ t('projects.count', { count: counts.get(option.id) || 0 }) }}</span>
+        <Icon name="check" :size="15" class="shrink-0 text-accent-2" :class="{ invisible: home?.id !== option.id }" />
+      </button>
+      <div v-if="!matches(query).length" class="solo-picker-empty" role="status">{{ t('projects.noMatch') }}</div>
+    </template>
+    <template #footer="{ close }">
+      <button type="button" data-picker-opt @click="close(false); manager = { kind: 'project' }">
+        <Icon name="plus" :size="17" class="text-txt2" />{{ t('projects.newProject') }}
+      </button>
+    </template>
+  </SoloPickerShell>
+</template>
+
+<style scoped>
+.home-project {
+  max-width: min(32%, 220px);
+  margin-right: 4px;
+}
+.home-project :deep(.solo-picker__trigger) {
+  gap: 7px;
+  padding-inline: 10px;
+  border-radius: 10px;
+  background: rgb(var(--c-accent) / .065);
+}
+.home-project :deep(.solo-picker__trigger:hover:not(:disabled)),
+.home-project :deep(.solo-picker__trigger[aria-expanded='true']) {
+  background: rgb(var(--c-accent) / .12);
+}
+@container home-composer (max-width: 520px) {
+  .home-project {
+    max-width: calc(100% - 64px);
+  }
+  .home-project :deep(.solo-picker__trigger) {
+    min-height: 38px;
+  }
+}
+</style>

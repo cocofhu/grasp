@@ -1,0 +1,12 @@
+{
+  "layer": "domain",
+  "context": "Fixture",
+  "summary": "Domain callee and table owner",
+  "paths": [
+    "internal/services/beta.go"
+  ],
+  "tables": [
+    "ForeignRow",
+    "ForeignLog"
+  ]
+}

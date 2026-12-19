@@ -17,14 +17,14 @@ type Store struct{ db database.Handle }
 
 func New(db *gorm.DB) Store { return Store{db: database.NewHandle(db)} }
 
-func (s Store) InsertRead(username, runID string) error {
+func (s Store) InsertRead(username, sessionID string) error {
 	row := models.NotificationRead{
-		Username: username,
-		RunID:    runID,
-		ReadAt:   time.Now().UTC(),
+		Username:  username,
+		SessionID: sessionID,
+		ReadAt:    time.Now().UTC(),
 	}
 	return s.db.For(context.Background()).Clauses(clause.OnConflict{
-		Columns:   []clause.Column{{Name: "username"}, {Name: "run_id"}},
+		Columns:   []clause.Column{{Name: "username"}, {Name: "session_id"}},
 		DoNothing: true,
 	}).Create(&row).Error
 }
@@ -54,17 +54,17 @@ func (s Store) EnsureBaseline(username string) (time.Time, error) {
 	return row.EnabledAt, nil
 }
 
-func (s Store) ReadSet(username string, runIDs []string) (map[string]struct{}, error) {
-	out := make(map[string]struct{}, len(runIDs))
-	if len(runIDs) == 0 {
+func (s Store) ReadSet(username string, sessionIDs []string) (map[string]struct{}, error) {
+	out := make(map[string]struct{}, len(sessionIDs))
+	if len(sessionIDs) == 0 {
 		return out, nil
 	}
 	var rows []models.NotificationRead
-	if err := s.db.For(context.Background()).Where("username = ? AND run_id IN ?", username, runIDs).Find(&rows).Error; err != nil {
+	if err := s.db.For(context.Background()).Where("username = ? AND session_id IN ?", username, sessionIDs).Find(&rows).Error; err != nil {
 		return nil, err
 	}
 	for _, r := range rows {
-		out[r.RunID] = struct{}{}
+		out[r.SessionID] = struct{}{}
 	}
 	return out, nil
 }

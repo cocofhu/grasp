@@ -3,7 +3,7 @@ import { createApp, defineComponent, h, ref } from 'vue'
 import { i18n } from '../src/lib/shared/i18n'
 import { initLocale, setLocale } from '../src/lib/shared/locale'
 import { setTheme } from '../src/lib/shared/theme'
-import ClarifyQuestionDeck from '../src/components/run/ClarifyQuestionDeck.vue'
+import ClarifyQuestionDeck from '../src/components/conversation/ClarifyQuestionDeck.vue'
 import { useQuestionDeck } from '../src/lib/inbox/clarifyAnswers'
 import type { ClarifyTurn } from '../src/lib/shared/types'
 

@@ -76,7 +76,7 @@ func TestExecRejectsUnvalidatedArgv(t *testing.T) {
 		return nil, nil
 	})
 	defer restore()
-	sb, err := m.Attach(context.Background(), "gw-safe")
+	sb, err := m.Attach(context.Background(), localID("gw-safe"))
 	if err != nil {
 		t.Fatal(err)
 	}

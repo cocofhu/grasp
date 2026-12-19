@@ -10,19 +10,18 @@ import (
 	"gorm.io/gorm"
 )
 
-// Module binds accounting to the database and its run lookup.
+// Module binds accounting to the database.
 type Module struct {
 	db       database.Handle
-	lookup   api.RunLookup
 	recorder *app.Recorder
 }
 
-func New(db *gorm.DB, lookup api.RunLookup) *Module {
-	return &Module{db: database.NewHandle(db), lookup: lookup}
+func New(db *gorm.DB) *Module {
+	return &Module{db: database.NewHandle(db)}
 }
 
 func (m *Module) Start(dir string) error {
-	recorder, err := app.Start(m.db.For(context.Background()), dir, m.lookup)
+	recorder, err := app.Start(m.db.For(context.Background()), dir)
 	if err != nil {
 		return err
 	}
@@ -41,7 +40,7 @@ func (m *Module) Writer() api.Writer { return m }
 func (m *Module) Record(_ context.Context, entry api.Entry) {
 	// Ledger writes keep the bound database context. The durable recorder owns
 	// the timeout for journaled writes and replay.
-	app.Record(m.db.For(context.Background()), entryFromAPI(entry), m.lookup)
+	app.Record(m.db.For(context.Background()), entryFromAPI(entry))
 }
 
 func entryFromAPI(entry api.Entry) app.Entry {
@@ -59,9 +58,7 @@ func entryFromAPI(entry api.Entry) app.Entry {
 	return app.Entry{
 		ID: entry.ID, Partial: entry.Partial, At: entry.At,
 		Source: models.TokenLedgerSource(entry.Source), Phase: models.TokenLedgerPhase(entry.Phase), Status: models.TokenLedgerStatus(entry.Status),
-		WorkflowID: entry.WorkflowID, WorkflowName: entry.WorkflowName,
-		RunID: entry.RunID, RunTitle: entry.RunTitle,
-		NodeID: entry.NodeID, NodeType: entry.NodeType, ThreadID: entry.ThreadID, SandboxID: entry.SandboxID,
+		SessionID: entry.SessionID, SandboxID: entry.SandboxID,
 		Usage: (*models.TokenUsage)(entry.Usage), ByModel: buckets,
 	}
 }

@@ -4,7 +4,7 @@ import (
 	"context"
 
 	"github.com/cocofhu/grasp/internal/models"
-	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
+	"github.com/cocofhu/grasp/internal/sandboxgw"
 )
 
 type logRecords interface {
@@ -13,7 +13,7 @@ type logRecords interface {
 }
 
 type liveLogs interface {
-	Status(ctx context.Context, name string) string
+	ProbeStatus(ctx context.Context, name string) (string, error)
 	Logs(ctx context.Context, name string, tail int) (string, error)
 }
 
@@ -23,40 +23,16 @@ func ReadSandboxLog(ctx context.Context, id uint, records logRecords, workloads 
 	if err != nil {
 		return "", false, err
 	}
-	if content, live, err = readRunningLog(ctx, name, workloads); live || err != nil {
-		return content, live, err
+	status, probeErr := workloads.ProbeStatus(ctx, name)
+	if probeErr == nil && status == string(models.SandboxObservationRunning) {
+		content, err = workloads.Logs(ctx, name, 5000)
+		return content, err == nil, err
 	}
 	content, err = records.ReadSandboxArchivedLog(name)
+	// A saved log is still usable while the gateway is unavailable. Without it,
+	// only a definitive missing guest means there is no log source.
+	if err != nil && probeErr != nil && !sandboxgw.GatewayRecordMissing(probeErr) {
+		return "", false, probeErr
+	}
 	return content, false, err
-}
-
-// ObserveRunNode exposes provisioning records and running workloads.
-func ObserveRunNode(ctx context.Context, record sandboxapi.RunNodeRecord, workloads liveLogs) (*sandboxapi.View, error) {
-	if !record.Provisioning && workloads.Status(ctx, record.Name) != string(models.SandboxObservationRunning) {
-		return nil, sandboxapi.ErrSandboxAbsent
-	}
-	view := record.View(ctx)
-	return &view, nil
-}
-
-// ReadNodeSandboxLog retains the original archive fallback for a node.
-func ReadNodeSandboxLog(ctx context.Context, record sandboxapi.NodeLogRecord, workloads liveLogs) (content string, live bool, err error) {
-	if record.HasWorkload {
-		if content, live, err = readRunningLog(ctx, record.Name, workloads); live || err != nil {
-			return content, live, err
-		}
-	}
-	content, err = record.Archive()
-	return content, false, err
-}
-
-func readRunningLog(ctx context.Context, name string, workloads liveLogs) (string, bool, error) {
-	if workloads.Status(ctx, name) != string(models.SandboxObservationRunning) {
-		return "", false, nil
-	}
-	content, err := workloads.Logs(ctx, name, 5000)
-	if err != nil {
-		return "", false, err
-	}
-	return content, true, nil
 }

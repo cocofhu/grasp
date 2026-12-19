@@ -2,17 +2,19 @@
 """Drive the built web app against a real Grasp server in a real browser.
 
 Start the given server binary on SQLite with the given web build, then run
-real-backend-smoke.mjs: first-run setup through the login page, a workflow
-saved through the API, and every main page. A 5xx response, a page error or a
+real-backend-smoke.mjs: first-run setup through the login page, a project
+created twice with the same request ID, and every main page. A 5xx response, a page error or a
 page that does not render fails the check. No sandbox gateway is configured.
 """
 
 import argparse
+from contextlib import closing
 import json
 import os
 from pathlib import Path
 import secrets
 import socket
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -41,7 +43,7 @@ def write_config(work, port):
         "server": {"port": port, "deployment_mode": "local-demo", "public_advertise": url},
         "database": {"driver": "sqlite", "path": str(data / "grasp.db")},
         "security": {"secrets_key": secrets.token_urlsafe(32)},
-        "sandbox": {"gateway_url": "http://127.0.0.1:1", "opencode_catalog_url": "http://127.0.0.1:1",
+        "sandbox": {"gateways": [{"id": "local", "url": "http://127.0.0.1:1", "transport": "direct"}], "opencode_catalog_url": "http://127.0.0.1:1",
                     "work_dir": str(data / "sandbox")},
         "ssh_gateway": {"enabled": False},
         "storage": {"blobs_root": str(data / "blobs")},
@@ -67,6 +69,27 @@ def wait_ready(url, process, timeout):
     raise RuntimeError(f"server not ready after {timeout}s")
 
 
+def check_incompatible_database(server, work):
+    """A fresh installation must never make an older database look compatible."""
+    legacy = work / "previous"
+    legacy.mkdir()
+    config, _ = write_config(legacy, free_port())
+    path = legacy / "data" / "grasp.db"
+    with closing(sqlite3.connect(path)) as db:
+        db.execute("CREATE TABLE retained (id INTEGER PRIMARY KEY, message TEXT)")
+        db.execute("INSERT INTO retained VALUES (1, 'keep this message')")
+        db.commit()
+    attempt = subprocess.run([server, config], cwd=legacy, env=SAFE_ENV, timeout=25,
+                             text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    if attempt.returncode == 0 or "an empty Grasp database is required" not in attempt.stdout:
+        raise RuntimeError("expected the server to reject the incompatible database")
+    with closing(sqlite3.connect(f"file:{path}?mode=ro", uri=True)) as db:
+        tables = db.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
+        rows = db.execute("SELECT * FROM retained").fetchall()
+        if tables != [("retained",)] or rows != [(1, "keep this message")]:
+            raise RuntimeError("server changed incompatible data")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--server", required=True, type=Path, help="built cmd/server binary")
@@ -84,6 +107,7 @@ def main():
         (work / "web" / "dist").symlink_to(args.web_dist.resolve(), target_is_directory=True)
         config, url = write_config(work, free_port())
         server = args.server.resolve()
+        check_incompatible_database(server, work)
         with (output / "server.log").open("w") as log:
             process = subprocess.Popen([server, config], cwd=work, env=SAFE_ENV, stdout=log, stderr=subprocess.STDOUT)
             try:

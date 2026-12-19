@@ -3,15 +3,12 @@ package session
 import (
 	"context"
 	"encoding/json"
-	"strings"
 	"sync"
 	"testing"
 	"time"
-	"unicode"
 
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/prompts"
 
 	"gorm.io/gorm"
 )
@@ -67,7 +64,7 @@ func TestSoloTurnReplyKeepsDeliveredFiles(t *testing.T) {
 	acp, port := fakeACPServer(t)
 	defer acp.Close()
 	solo, _, _, db := newSoloFixture(t, port, 3)
-	v, err := solo.Create(context.Background(), "alice", SoloCreateInput{AgentName: "agentA"})
+	v, err := solo.Create(context.Background(), "alice", SoloCreateInput{ProjectID: testProject(t, solo, nil), AgentName: "agentA"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -94,14 +91,11 @@ func TestSoloTurnReplyKeepsDeliveredFiles(t *testing.T) {
 	}
 }
 
-// TestSoloTurnRestartPreambleThenCleared locks the recreated-sandbox preamble:
-// the turn after a rebuild carries the restart header and the dialogue, and a
-// successful turn clears needs_preamble so the next turn is sent as typed.
-func TestSoloTurnRestartPreambleThenCleared(t *testing.T) {
+func TestSoloTurnDoesNotReplayEarlierMessages(t *testing.T) {
 	acp, port := fakeACPServer(t)
 	defer acp.Close()
 	solo, _, _, db := newSoloFixture(t, port, 3)
-	v, err := solo.Create(context.Background(), "alice", SoloCreateInput{AgentName: "agentA"})
+	v, err := solo.Create(context.Background(), "alice", SoloCreateInput{ProjectID: testProject(t, solo, nil), AgentName: "agentA"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -118,20 +112,14 @@ func TestSoloTurnRestartPreambleThenCleared(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := db.Model(&models.SoloSession{}).Where("id = ?", v.ID).Update("needs_preamble", true).Error; err != nil {
-		t.Fatal(err)
-	}
 	chat := &deliveringChat{db: db, sessionID: v.ID}
 	solo.SetChatterForTest(chat)
 	if _, err := solo.SendWithReferences(v.ID, "alice", "now add logout", nil, nil); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, "preamble cleared", func() bool {
-		row, err := solo.Require(v.ID, "alice")
-		return err == nil && !row.NeedsPreamble && chat.prompt(0) != ""
-	})
+	waitFor(t, "exact prompt", func() bool { return chat.prompt(0) != "" })
 	first := chat.prompt(0)
-	if !strings.HasPrefix(first, prompts.Text(lang.ZH, prompts.SoloRestartHeader, nil)) || !strings.Contains(first, "build the login page") || !strings.HasSuffix(first, "用户本轮消息：\nnow add logout") {
+	if first != "now add logout" {
 		t.Fatalf("first prompt = %q", first)
 	}
 	waitFor(t, "first turn idle", func() bool {
@@ -151,7 +139,7 @@ func TestSoloTurnUsesTheSessionLanguage(t *testing.T) {
 	acp, port := fakeACPServer(t)
 	defer acp.Close()
 	solo, _, _, db := newSoloFixture(t, port, 3)
-	v, err := solo.Create(context.Background(), "alice", SoloCreateInput{AgentName: "agentA"})
+	v, err := solo.Create(context.Background(), "alice", SoloCreateInput{ProjectID: testProject(t, solo, nil), AgentName: "agentA"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -168,7 +156,7 @@ func TestSoloTurnUsesTheSessionLanguage(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := db.Model(&models.SoloSession{}).Where("id = ?", v.ID).Updates(map[string]any{"needs_preamble": true, "agent_language": string(lang.EN)}).Error; err != nil {
+	if err := db.Model(&models.SoloSession{}).Where("id = ?", v.ID).Updates(map[string]any{"agent_language": string(lang.EN)}).Error; err != nil {
 		t.Fatal(err)
 	}
 	chat := &deliveringChat{db: db, sessionID: v.ID}
@@ -178,9 +166,56 @@ func TestSoloTurnUsesTheSessionLanguage(t *testing.T) {
 	}
 	waitFor(t, "first prompt", func() bool { return chat.prompt(0) != "" })
 	first := chat.prompt(0)
-	if !strings.HasPrefix(first, prompts.Text(lang.EN, prompts.SoloRestartHeader, nil)) ||
-		!strings.HasSuffix(first, prompts.Text(lang.EN, prompts.SoloTurnLabel, nil)+"now add logout") ||
-		strings.ContainsFunc(first, func(r rune) bool { return unicode.Is(unicode.Han, r) }) {
+	if first != "now add logout" {
 		t.Fatalf("first prompt = %q", first)
+	}
+}
+
+type drainingChat struct {
+	entered chan struct{}
+	release chan struct{}
+}
+
+func (c drainingChat) ChatWithTimeout(ctx context.Context, _ uint, _ string, _ []models.PromptImage, _ time.Duration, _ *models.ChatExecution, onEvent func(json.RawMessage)) (*models.TokenUsage, models.TokenUsageByModel, error) {
+	onEvent(soloChunk("guest", "agent_message_chunk", "partial answer"))
+	close(c.entered)
+	<-c.release
+	return nil, nil, ctx.Err()
+}
+
+func (drainingChat) Cancel(uint) {}
+
+func TestPermanentDeleteWaitsForReplyWriter(t *testing.T) {
+	s, row := readySource(t)
+	chat := drainingChat{entered: make(chan struct{}), release: make(chan struct{})}
+	done := sync.OnceFunc(func() { close(chat.release) })
+	defer done()
+	s.SetChatterForTest(chat)
+	if _, err := s.SendWithReferences(row.ID, row.UserID, "hold", nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-chat.entered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("worker did not start")
+	}
+	if _, err := s.Close(t.Context(), row.ID, row.UserID); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Delete(t.Context(), row.ID, row.UserID); err == nil {
+		t.Fatal("deleted a transcript while its writer was still running")
+	}
+	done()
+	waitFor(t, "writer exit", s.findQueue(row.ID).Idle)
+	msgs, err := s.Messages(row.ID, row.UserID)
+	if err != nil || len(msgs) != 2 || msgs[1].Status != models.SoloMessageStatusStopped || msgs[1].Content != "partial answer" {
+		t.Fatalf("lost partial reply during close: %+v %v", msgs, err)
+	}
+	if err := s.Delete(t.Context(), row.ID, row.UserID); err != nil {
+		t.Fatal(err)
+	}
+	var n int64
+	if err := s.db.Model(&models.SoloMessage{}).Where("session_id = ?", row.ID).Count(&n).Error; err != nil || n != 0 {
+		t.Fatalf("deleted transcript returned: %v %d", err, n)
 	}
 }

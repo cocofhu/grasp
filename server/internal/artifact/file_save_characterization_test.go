@@ -5,7 +5,7 @@ import (
 	"errors"
 	"io"
 	"path/filepath"
-	"slices"
+
 	"strings"
 	"testing"
 	"time"
@@ -16,7 +16,7 @@ import (
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/filestore"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/sandboxops"
+	solo "github.com/cocofhu/grasp/internal/solo/api/storage"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 )
@@ -45,7 +45,7 @@ func (trace *fileSaveTrace) record(t *testing.T, label string, save func() (mode
 	return row, err, statements
 }
 
-func withFileSaveDatabases(t *testing.T, test func(*testing.T, config.DatabaseDriver, *gorm.DB, *fileSaveTrace)) {
+func withArtifactDatabases(t *testing.T, test func(*testing.T, config.DatabaseDriver, *gorm.DB, *fileSaveTrace)) {
 	t.Helper()
 	for _, driver := range []config.DatabaseDriver{config.DatabaseDriverSQLite, config.DatabaseDriverMySQL, config.DatabaseDriverPostgres} {
 		t.Run(string(driver), func(t *testing.T) {
@@ -75,16 +75,8 @@ func withFileSaveDatabases(t *testing.T, test func(*testing.T, config.DatabaseDr
 
 func seedFileSaveOwners(t *testing.T, db *gorm.DB) {
 	t.Helper()
-	for _, row := range []any{
-		&models.Run{
-			ID: "trace-run", WorkflowID: "trace-workflow", WorkflowName: "Trace Workflow",
-			Status: models.RunStatusCompleted, StartedAt: time.Date(2026, 1, 3, 1, 0, 0, 0, time.UTC),
-		},
-		&models.Sandbox{Name: "trace-sandbox", RunID: "sandbox-only", Purpose: models.SandboxPurposeSolo, Status: models.SandboxStatusStopped},
-	} {
-		if err := db.Create(row).Error; err != nil {
-			t.Fatal(err)
-		}
+	if err := db.Create(&models.SoloSession{ID: "trace-run", UserID: "owner"}).Error; err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -95,11 +87,8 @@ func assertFileSaveSQL(t *testing.T, driver config.DatabaseDriver, owner string,
 	if driver == config.DatabaseDriverSQLite {
 		lock = ""
 	}
-	expected := []string{"SELECT id FROM runs WHERE id = " + literal + lock}
-	if owner != "trace-run" {
-		expected = append(expected, "SELECT id FROM sandboxes WHERE run_id = "+literal+" ORDER BY id desc LIMIT 1"+lock)
-	}
-	expected = append(expected, "SELECT * FROM artifacts WHERE run_id = "+literal+" AND name = 'trace.txt' ORDER BY artifacts.id LIMIT 1"+lock)
+	expected := []string{"SELECT id FROM solo_sessions WHERE id = " + literal + lock}
+	expected = append(expected, "SELECT * FROM artifacts WHERE session_id = "+literal+" AND name = 'trace.txt' ORDER BY artifacts.id LIMIT 1"+lock)
 	for _, statement := range writes {
 		expected = append(expected, strings.ReplaceAll(statement, "{owner}", literal))
 	}
@@ -125,21 +114,21 @@ func assertFileSaveSQL(t *testing.T, driver config.DatabaseDriver, owner string,
 }
 
 func TestArtifactFileSaveSQLAndRollback(t *testing.T) {
-	withFileSaveDatabases(t, testArtifactFileSaveSQLAndRollback)
+	withArtifactDatabases(t, testArtifactFileSaveSQLAndRollback)
 }
 
 func testArtifactFileSaveSQLAndRollback(t *testing.T, driver config.DatabaseDriver, db *gorm.DB, trace *fileSaveTrace) {
 	t.Helper()
 	seedFileSaveOwners(t, db)
-	store := artifact.NewWithFileSave(db, 0, sandboxops.NewArtifactFileSave(db)).Legacy()
+	store := artifact.New(db, 0).Store
+	store.LockSession = solo.NewRecords(db).LockSession
 	save := func(owner, contents string) func() (models.Artifact, error) {
 		return func() (models.Artifact, error) {
-			return store.SaveFile(t.Context(), owner, "trace-node", "trace.txt", "trace-session", strings.NewReader(contents))
+			return store.SaveFile(t.Context(), owner, "trace.txt", strings.NewReader(contents))
 		}
 	}
 
 	create := []string{
-		"SELECT workflow_id,workflow_name FROM runs WHERE id = {owner}",
 		"UPDATE artifacts SET",
 		"INSERT INTO artifacts",
 	}
@@ -149,21 +138,15 @@ func testArtifactFileSaveSQLAndRollback(t *testing.T, driver config.DatabaseDriv
 		writes                []string
 	}{
 		{"file-run-create", "trace-run", "original", 1, create},
-		{"file-run-identical", "trace-run", "original", 1, []string{"UPDATE artifacts SET private_file=true,session_id='trace-session' WHERE id ="}},
+		{"file-run-identical", "trace-run", "original", 1, []string{"UPDATE artifacts SET private_file=true WHERE id ="}},
 		{"file-run-replace", "trace-run", "updated", 2, []string{"INSERT INTO artifact_versions", "UPDATE artifacts SET"}},
-		{"file-sandbox-fallback", "sandbox-only", "original", 1, create},
-		{"file-no-owner-fallback", "no-owner", "original", 1, create},
 	} {
 		row, err, statements := trace.record(t, event.label, save(event.owner, event.content))
 		if err != nil || row.Revision != event.revision || row.Content != "" || !row.PrivateFile {
 			t.Fatalf("%s revision=%d content=%q private=%t error=%v", event.label, row.Revision, row.Content, row.PrivateFile, err)
 		}
-		workflowID, workflowName := "", ""
-		if event.owner == "trace-run" {
-			workflowID, workflowName = "trace-workflow", "Trace Workflow"
-		}
-		if row.WorkflowID != workflowID || row.WorkflowName != workflowName {
-			t.Fatalf("%s workflow attribution=%q/%q, want %q/%q", event.label, row.WorkflowID, row.WorkflowName, workflowID, workflowName)
+		if row.SessionID != event.owner {
+			t.Fatalf("wrong session attribution %+v", row)
 		}
 		assertFileSaveSQL(t, driver, event.owner, statements, event.writes)
 	}
@@ -201,34 +184,4 @@ func testArtifactFileSaveSQLAndRollback(t *testing.T, driver config.DatabaseDriv
 	if content, err := io.ReadAll(file); err != nil || string(content) != "not committed" {
 		t.Fatalf("prewritten payload=%q error=%v", content, err)
 	}
-}
-
-func TestArtifactFileMetadataReadError(t *testing.T) {
-	withFileSaveDatabases(t, func(t *testing.T, _ config.DatabaseDriver, db *gorm.DB, _ *fileSaveTrace) {
-		seedFileSaveOwners(t, db)
-		failure := errors.New("trace run workflow metadata read")
-		if err := db.Callback().Query().Before("gorm:query").Register("trace:reject_run_workflow_metadata", func(tx *gorm.DB) {
-			if tx.Statement.Table == "runs" && slices.Equal(tx.Statement.Selects, []string{"workflow_id", "workflow_name"}) {
-				_ = tx.AddError(failure)
-			}
-		}); err != nil {
-			t.Fatal(err)
-		}
-		store := artifact.NewWithFileSave(db, 0, sandboxops.NewArtifactFileSave(db)).Legacy()
-		file, err := store.SaveFile(t.Context(), "trace-run", "node", "file.txt", "session", strings.NewReader("payload"))
-		if !errors.Is(err, failure) || file.ID != "" || file.Content != "" {
-			t.Fatalf("file save returned row=%+v error=%v", file, err)
-		}
-		if row, ok := store.GetRecord("trace-run", "file.txt"); ok {
-			t.Fatalf("file saved despite workflow lookup failure: %+v", row)
-		}
-		id, err := store.SaveWithContext(t.Context(), "trace-run", "node", "note.txt", string(models.ArtifactKindText), "payload")
-		if err != nil || id == "" {
-			t.Fatalf("ordinary save returned id=%q error=%v", id, err)
-		}
-		row, ok := store.GetByID(id)
-		if !ok || row.WorkflowID != "" || row.WorkflowName != "" {
-			t.Fatalf("ordinary save workflow metadata: row=%+v found=%t", row, ok)
-		}
-	})
 }

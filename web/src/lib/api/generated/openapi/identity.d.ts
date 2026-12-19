@@ -259,59 +259,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/workflows/{id}/api-keys": {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description same-origin accepts the browser request. same-site or cross-site rejects it. Otherwise the Origin header is checked when present. */
-                "Sec-Fetch-Site"?: components["parameters"]["IdentityFetchSite"];
-                /** @description When applicable, the HTTP(S) origin must match the request host and effective port. */
-                Origin?: components["parameters"]["IdentityOrigin"];
-            };
-            path: {
-                /** @description Workflow ID. */
-                id: string;
-            };
-            cookie?: never;
-        };
-        /** List active API keys for a workflow */
-        get: operations["listIdentityWorkflowAPIKeys"];
-        put?: never;
-        /** Create a workflow API key */
-        post: operations["createIdentityWorkflowAPIKey"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/workflows/{id}/api-keys/{keyId}": {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description same-origin accepts the browser request. same-site or cross-site rejects it. Otherwise the Origin header is checked when present. */
-                "Sec-Fetch-Site"?: components["parameters"]["IdentityFetchSite"];
-                /** @description When applicable, the HTTP(S) origin must match the request host and effective port. */
-                Origin?: components["parameters"]["IdentityOrigin"];
-            };
-            path: {
-                /** @description Workflow ID. */
-                id: string;
-                /** @description Workflow API key ID. */
-                keyId: string;
-            };
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        /** Revoke a workflow API key */
-        delete: operations["revokeIdentityWorkflowAPIKey"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
 }
 export interface operations {
     getIdentitySetupStatus: {
@@ -346,7 +293,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             503: components["responses"]["IdentityAuthUnavailable"];
@@ -380,7 +327,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description The setup code is invalid or expired (invalid_setup_code). */
@@ -390,7 +337,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             403: components["responses"]["ArtifactCrossOrigin"];
@@ -401,7 +348,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description Setup is already complete (setup_complete). */
@@ -411,7 +358,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             413: components["responses"]["IdentityAuthBodyTooLarge"];
@@ -448,7 +395,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             403: components["responses"]["ArtifactCrossOrigin"];
@@ -552,7 +499,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             401: components["responses"]["IdentitySessionUnauthorized"];
@@ -563,7 +510,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             404: components["responses"]["IdentityAccountNotFound"];
@@ -636,7 +583,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             401: components["responses"]["IdentitySessionUnauthorized"];
@@ -649,7 +596,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             413: components["responses"]["IdentityAuthBodyTooLarge"];
@@ -700,7 +647,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             413: components["responses"]["IdentityAuthBodyTooLarge"];
@@ -742,7 +689,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             401: components["responses"]["IdentitySessionUnauthorized"];
@@ -753,7 +700,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             404: components["responses"]["IdentityAccountNotFound"];
@@ -828,7 +775,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             401: components["responses"]["IdentitySessionUnauthorized"];
@@ -839,7 +786,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             500: components["responses"]["ArtifactRequestFailed"];
@@ -881,7 +828,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             401: components["responses"]["IdentitySessionUnauthorized"];
@@ -892,136 +839,11 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             500: components["responses"]["ArtifactRequestFailed"];
             503: components["responses"]["IdentitySSHKeysWriteUnavailable"];
-        };
-    };
-    listIdentityWorkflowAPIKeys: {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description same-origin accepts the browser request. same-site or cross-site rejects it. Otherwise the Origin header is checked when present. */
-                "Sec-Fetch-Site"?: components["parameters"]["IdentityFetchSite"];
-                /** @description When applicable, the HTTP(S) origin must match the request host and effective port. */
-                Origin?: components["parameters"]["IdentityOrigin"];
-            };
-            path: {
-                /** @description Workflow ID. */
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Active keys, newest first. An empty result is an array; plaintext key values are omitted. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    /** @example [] */
-                    "application/json": components["schemas"]["IdentityWorkflowAPIKey"][];
-                };
-            };
-            401: components["responses"]["IdentitySessionUnauthorized"];
-            403: components["responses"]["ArtifactCrossOrigin"];
-            404: components["responses"]["IdentityWorkflowNotFound"];
-        };
-    };
-    createIdentityWorkflowAPIKey: {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description same-origin accepts the browser request. same-site or cross-site rejects it. Otherwise the Origin header is checked when present. */
-                "Sec-Fetch-Site"?: components["parameters"]["IdentityFetchSite"];
-                /** @description When applicable, the HTTP(S) origin must match the request host and effective port. */
-                Origin?: components["parameters"]["IdentityOrigin"];
-            };
-            path: {
-                /** @description Workflow ID. */
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    /** @description Required key name, trimmed before storage. */
-                    name: string;
-                };
-            };
-        };
-        responses: {
-            /** @description Created key. The plaintext value is returned only at creation. */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["IdentityCreatedWorkflowAPIKey"];
-                };
-            };
-            /** @description Invalid JSON request body (invalid_request_body), missing key name or creation rejected (request_invalid). */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ArtifactError"];
-                };
-            };
-            401: components["responses"]["IdentitySessionUnauthorized"];
-            403: components["responses"]["ArtifactCrossOrigin"];
-            404: components["responses"]["IdentityWorkflowNotFound"];
-            503: components["responses"]["ArtifactServerHalting"];
-        };
-    };
-    revokeIdentityWorkflowAPIKey: {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description same-origin accepts the browser request. same-site or cross-site rejects it. Otherwise the Origin header is checked when present. */
-                "Sec-Fetch-Site"?: components["parameters"]["IdentityFetchSite"];
-                /** @description When applicable, the HTTP(S) origin must match the request host and effective port. */
-                Origin?: components["parameters"]["IdentityOrigin"];
-            };
-            path: {
-                /** @description Workflow ID. */
-                id: string;
-                /** @description Workflow API key ID. */
-                keyId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Key revoked. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @enum {string} */
-                        status: "revoked";
-                    };
-                };
-            };
-            401: components["responses"]["IdentitySessionUnauthorized"];
-            403: components["responses"]["ArtifactCrossOrigin"];
-            /** @description No active API key with this workflow and ID (api_key_not_found). */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ArtifactError"];
-                };
-            };
-            503: components["responses"]["ArtifactServerHalting"];
         };
     };
 }

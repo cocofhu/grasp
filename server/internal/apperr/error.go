@@ -64,13 +64,12 @@ type Response struct {
 	Code    Code           `json:"code"`
 	Message string         `json:"message"`
 	Params  map[string]any `json:"params,omitempty"`
-	Error   string         `json:"error"` // Legacy message alias.
 }
 
 // Response keeps the English diagnostic on the wire and renders localizable
 // parameters in the reader's language, including inside nested coded errors.
 func (e *Error) Response(readerLanguage lang.Tag) Response {
-	r := Response{Code: e.Code, Message: e.Msg, Error: e.Msg}
+	r := Response{Code: e.Code, Message: e.Msg}
 	if len(e.Params) > 0 {
 		r.Params = make(map[string]any, len(e.Params))
 		for k, v := range e.Params {

@@ -77,6 +77,10 @@ func wsServer(t *testing.T, handle func(conn *websocket.Conn, op string, msg map
 	return "127.0.0.1", addr.Port
 }
 
+func connectedFrame(msg map[string]any, sessionID string) map[string]any {
+	return map[string]any{"op": "connected", "connectId": msg["connectId"], "sessionId": sessionID, "resumed": false}
+}
+
 func chunkFrame(text string) map[string]any {
 	return withTestOpID(map[string]any{"op": "event", "data": map[string]any{
 		"type":   "session_update",
@@ -104,10 +108,10 @@ func connectAndClient(t *testing.T, h string, p int) *ACPClient {
 }
 
 func TestACPConnectAndChatStructured(t *testing.T) {
-	h, p := wsServer(t, func(conn *websocket.Conn, op string, _ map[string]any) {
+	h, p := wsServer(t, func(conn *websocket.Conn, op string, msg map[string]any) {
 		switch op {
 		case "connect":
-			_ = conn.WriteJSON(map[string]any{"op": "connected", "sessionId": "sess-1"})
+			_ = conn.WriteJSON(connectedFrame(msg, "sess-1"))
 		case "chat":
 			_ = conn.WriteJSON(chunkFrame("hello world"))
 			_ = conn.WriteJSON(doneFrame())
@@ -128,95 +132,44 @@ func TestACPConnectAndChatStructured(t *testing.T) {
 
 // The bridge restarts Agents that read MCP tools only at start when the
 // generation a chat carries differs from the one it connected with.
-func TestACPSendsTheToolsGenerationWithConnectAndChat(t *testing.T) {
-	var mu sync.Mutex
-	seen := map[string]any{}
-	h, p := wsServer(t, func(conn *websocket.Conn, op string, msg map[string]any) {
-		mu.Lock()
-		seen[op] = msg["mcpToolsGeneration"]
-		mu.Unlock()
-		switch op {
-		case "connect":
-			_ = conn.WriteJSON(map[string]any{"op": "connected", "sessionId": "sess-1"})
-		case "chat":
-			_ = conn.WriteJSON(doneFrame())
-		}
-	})
-	var gen atomic.Int32
-	c := NewACPClient(h, p).WithPassword(testBridgePassword).WithToolsGeneration(func() int { return int(gen.Load()) })
-	if err := c.Connect(context.Background()); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(c.Close)
-	gen.Store(2)
-	if _, err := c.ChatStructured(context.Background(), "hi", nil); err != nil {
-		t.Fatal(err)
-	}
-	mu.Lock()
-	if seen["connect"] != float64(0) || seen["chat"] != float64(2) {
-		t.Errorf("generations sent: %v", seen)
-	}
-	mu.Unlock()
-
-	plain := connectAndClient(t, h, p)
-	if _, err := plain.ChatStructured(context.Background(), "hi", nil); err != nil {
-		t.Fatal(err)
-	}
-	mu.Lock()
-	defer mu.Unlock()
-	if seen["connect"] != nil || seen["chat"] != nil {
-		t.Fatalf("a client without a generation source sent %v", seen)
-	}
-}
-
-func TestWorkflowToolListsReachResidentBridge(t *testing.T) {
-	frames := make(chan any, 6)
-	h, p := wsServer(t, func(conn *websocket.Conn, op string, msg map[string]any) {
-		frames <- msg["mcpToolsGeneration"]
-		switch op {
-		case "connect":
-			_ = conn.WriteJSON(map[string]any{"op": "connected", "sessionId": "resident"})
-		case "chat":
-			_ = conn.WriteJSON(doneFrame())
-		}
-	})
-	client := NewACPClient(h, p).WithPassword(testBridgePassword).WithSession("/workspace", json.RawMessage(`[{"name":"tools"}]`))
-	ctx := context.Background()
-	if err := client.Connect(ctx); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(client.Close)
-	if got := <-frames; got != float64(0) {
-		t.Fatalf("generation before first scoped chat = %v", got)
-	}
-	for _, gen := range []uint{6, 6, 7, 6, 9} {
-		if _, err := client.ChatStructured(WithTurnToolsGeneration(ctx, gen), "step", nil); err != nil {
-			t.Fatal(err)
-		}
-		if got := <-frames; got != float64(gen) {
-			t.Fatalf("generation = %v, want %d", got, gen)
-		}
-	}
-}
-
 // Another request's connected frame, broadcast to every socket while this
 // connect is pending, is not its answer.
 func TestACPConnectTakesOnlyItsOwnAnswer(t *testing.T) {
 	h, p := wsServer(t, func(conn *websocket.Conn, op string, msg map[string]any) {
 		if op == "connect" {
+			_ = conn.WriteJSON(map[string]any{"op": "connected", "sessionId": "untagged"})
 			_ = conn.WriteJSON(map[string]any{"op": "connected", "sessionId": "old-thread", "resumed": true, "connectId": ""})
 			_ = conn.WriteJSON(map[string]any{"op": "connected", "sessionId": "other", "resumed": true, "connectId": "someone-else"})
 			_ = conn.WriteJSON(map[string]any{"op": "connected", "sessionId": "new-thread", "resumed": false, "connectId": msg["connectId"]})
 		}
 	})
 	c := connectAndClient(t, h, p)
-	if resumed, reported := c.Resumed(); c.SessionID() != "new-thread" || resumed || !reported {
-		t.Fatalf("session=%q resumed=%v reported=%v", c.SessionID(), resumed, reported)
+	if c.SessionID() != "new-thread" {
+		t.Fatalf("session=%q", c.SessionID())
+	}
+}
+
+func TestACPConnectRequiresSessionAndResumeFlag(t *testing.T) {
+	for _, missing := range []string{"sessionId", "resumed"} {
+		t.Run(missing, func(t *testing.T) {
+			h, p := wsServer(t, func(conn *websocket.Conn, op string, msg map[string]any) {
+				if op == "connect" {
+					reply := connectedFrame(msg, "native")
+					delete(reply, missing)
+					_ = conn.WriteJSON(reply)
+				}
+			})
+			c := NewACPClient(h, p).WithPassword(testBridgePassword)
+			t.Cleanup(c.Close)
+			if err := c.Connect(t.Context()); err == nil || c.IsConnected() {
+				t.Fatalf("accepted incomplete handshake: %v", err)
+			}
+		})
 	}
 }
 
 func TestACPConnectError(t *testing.T) {
-	h, p := wsServer(t, func(conn *websocket.Conn, op string, _ map[string]any) {
+	h, p := wsServer(t, func(conn *websocket.Conn, op string, msg map[string]any) {
 		if op == "connect" {
 			_ = conn.WriteJSON(map[string]any{"op": "error", "message": "handshake refused"})
 		}
@@ -238,7 +191,7 @@ func TestACPConnectDialFailure(t *testing.T) {
 // TestACPConnectAuthWarmupRetry covers the cold-start race: the bridge's WS
 // port is up but the in-container Cursor agent hasn't finished authenticating,
 // so the first session/new is rejected with "Authentication required". Connect
-// must re-dial and succeed once the agent warms up, instead of failing the node.
+// must re-dial and succeed once the agent warms up, instead of failing the turn.
 func TestACPConnectAuthWarmupRetry(t *testing.T) {
 	prev := authWarmupBackoff
 	authWarmupBackoff = 5 * time.Millisecond
@@ -246,7 +199,7 @@ func TestACPConnectAuthWarmupRetry(t *testing.T) {
 
 	var connects int
 	var mu sync.Mutex
-	h, p := wsServer(t, func(conn *websocket.Conn, op string, _ map[string]any) {
+	h, p := wsServer(t, func(conn *websocket.Conn, op string, msg map[string]any) {
 		if op != "connect" {
 			return
 		}
@@ -259,7 +212,7 @@ func TestACPConnectAuthWarmupRetry(t *testing.T) {
 				"message": "session/new: rpc error -32000: Authentication required"})
 			return
 		}
-		_ = conn.WriteJSON(map[string]any{"op": "connected", "sessionId": "sess-warm"})
+		_ = conn.WriteJSON(connectedFrame(msg, "sess-warm"))
 	})
 
 	c := NewACPClient(h, p).WithPassword(testBridgePassword)
@@ -287,7 +240,7 @@ func TestACPConnectAuthBudgetExhausted(t *testing.T) {
 	authWarmupBudget = 20 * time.Millisecond
 	t.Cleanup(func() { authWarmupBackoff, authWarmupBudget = prevBackoff, prevBudget })
 
-	h, p := wsServer(t, func(conn *websocket.Conn, op string, _ map[string]any) {
+	h, p := wsServer(t, func(conn *websocket.Conn, op string, msg map[string]any) {
 		if op == "connect" {
 			_ = conn.WriteJSON(map[string]any{"op": "error", "message": "Authentication required"})
 		}
@@ -300,10 +253,10 @@ func TestACPConnectAuthBudgetExhausted(t *testing.T) {
 }
 
 func TestACPChatErrorNoContent(t *testing.T) {
-	h, p := wsServer(t, func(conn *websocket.Conn, op string, _ map[string]any) {
+	h, p := wsServer(t, func(conn *websocket.Conn, op string, msg map[string]any) {
 		switch op {
 		case "connect":
-			_ = conn.WriteJSON(map[string]any{"op": "connected", "sessionId": "s"})
+			_ = conn.WriteJSON(connectedFrame(msg, "s"))
 		case "chat":
 			_ = conn.WriteJSON(map[string]any{"op": "error", "message": "model failed"})
 		}
@@ -319,10 +272,10 @@ func TestACPChatErrorNoContent(t *testing.T) {
 }
 
 func TestACPChatErrorWithContentReturns(t *testing.T) {
-	h, p := wsServer(t, func(conn *websocket.Conn, op string, _ map[string]any) {
+	h, p := wsServer(t, func(conn *websocket.Conn, op string, msg map[string]any) {
 		switch op {
 		case "connect":
-			_ = conn.WriteJSON(map[string]any{"op": "connected", "sessionId": "s"})
+			_ = conn.WriteJSON(connectedFrame(msg, "s"))
 		case "chat":
 			_ = conn.WriteJSON(chunkFrame("partial"))
 			_ = conn.WriteJSON(map[string]any{"op": "error", "message": "late error"})
@@ -339,9 +292,10 @@ func TestACPChatErrorWithContentReturns(t *testing.T) {
 }
 
 func TestACPChatIdleTimeout(t *testing.T) {
-	h, p := wsServer(t, func(conn *websocket.Conn, op string, _ map[string]any) {
+	shortBridgeWatch(t)
+	h, p := wsServer(t, func(conn *websocket.Conn, op string, msg map[string]any) {
 		if op == "connect" {
-			_ = conn.WriteJSON(map[string]any{"op": "connected", "sessionId": "s"})
+			_ = conn.WriteJSON(connectedFrame(msg, "s"))
 		}
 		// chat: intentionally send nothing -> idle watchdog trips
 	})
@@ -357,10 +311,10 @@ func TestACPChatIdleTimeout(t *testing.T) {
 }
 
 func TestACPChatConnClosedMidTurn(t *testing.T) {
-	h, p := wsServer(t, func(conn *websocket.Conn, op string, _ map[string]any) {
+	h, p := wsServer(t, func(conn *websocket.Conn, op string, msg map[string]any) {
 		switch op {
 		case "connect":
-			_ = conn.WriteJSON(map[string]any{"op": "connected", "sessionId": "s"})
+			_ = conn.WriteJSON(connectedFrame(msg, "s"))
 		case "chat":
 			_ = conn.Close() // drop mid-turn
 		}
@@ -373,9 +327,9 @@ func TestACPChatConnClosedMidTurn(t *testing.T) {
 }
 
 func TestACPChatCtxCancel(t *testing.T) {
-	h, p := wsServer(t, func(conn *websocket.Conn, op string, _ map[string]any) {
+	h, p := wsServer(t, func(conn *websocket.Conn, op string, msg map[string]any) {
 		if op == "connect" {
-			_ = conn.WriteJSON(map[string]any{"op": "connected", "sessionId": "s"})
+			_ = conn.WriteJSON(connectedFrame(msg, "s"))
 		}
 	})
 	c := connectAndClient(t, h, p)
@@ -387,11 +341,11 @@ func TestACPChatCtxCancel(t *testing.T) {
 	}
 }
 
-func TestACPChatStreamAndStreamResult(t *testing.T) {
-	h, p := wsServer(t, func(conn *websocket.Conn, op string, _ map[string]any) {
+func TestACPChatStream(t *testing.T) {
+	h, p := wsServer(t, func(conn *websocket.Conn, op string, msg map[string]any) {
 		switch op {
 		case "connect":
-			_ = conn.WriteJSON(map[string]any{"op": "connected", "sessionId": "s"})
+			_ = conn.WriteJSON(connectedFrame(msg, "s"))
 		case "chat":
 			_ = conn.WriteJSON(chunkFrame("streamed"))
 			_ = conn.WriteJSON(doneFrame())
@@ -408,14 +362,6 @@ func TestACPChatStreamAndStreamResult(t *testing.T) {
 		t.Error("onEvent not called")
 	}
 
-	var progress int
-	res2, err := c.ChatStreamResult(context.Background(), "x", nil, func(*ChatResult) { progress++ })
-	if err != nil || res2.Narration != "streamed" {
-		t.Fatalf("ChatStreamResult res=%+v err=%v", res2, err)
-	}
-	if progress == 0 {
-		t.Error("onProgress not called")
-	}
 }
 
 func TestACPNotConnectedGuards(t *testing.T) {
@@ -426,18 +372,15 @@ func TestACPNotConnectedGuards(t *testing.T) {
 	if _, err := c.ChatStream(context.Background(), "x", nil, nil); !errors.Is(err, ErrConnClosed) {
 		t.Errorf("ChatStream guard = %v", err)
 	}
-	if _, err := c.ChatStreamResult(context.Background(), "x", nil, nil); !errors.Is(err, ErrConnClosed) {
-		t.Errorf("ChatStreamResult guard = %v", err)
-	}
 	if err := c.Cancel(); err == nil {
 		t.Error("Cancel guard should error when not connected")
 	}
 }
 
 func TestACPCancel(t *testing.T) {
-	h, p := wsServer(t, func(conn *websocket.Conn, op string, _ map[string]any) {
+	h, p := wsServer(t, func(conn *websocket.Conn, op string, msg map[string]any) {
 		if op == "connect" {
-			_ = conn.WriteJSON(map[string]any{"op": "connected", "sessionId": "s"})
+			_ = conn.WriteJSON(connectedFrame(msg, "s"))
 		}
 	})
 	c := connectAndClient(t, h, p)
@@ -468,7 +411,7 @@ func TestChatMessageWithImages(t *testing.T) {
 	if plain := chatMessage("hi", nil, ""); plain["images"] != nil {
 		t.Error("no images key expected for text-only chat")
 	}
-	// Missing name stays compatible with old clients (no name key).
+	// Unnamed inline images have no file metadata.
 	anon := chatMessage("hi", []models.PromptImage{{Data: "x", MimeType: "image/png"}}, "")
 	anonImgs := anon["images"].([]map[string]any)
 	if _, has := anonImgs[0]["name"]; has {
@@ -503,7 +446,7 @@ func TestNewIdleWatch(t *testing.T) {
 }
 
 func TestWaitForACPReady(t *testing.T) {
-	h, p := wsServer(t, func(conn *websocket.Conn, op string, _ map[string]any) {})
+	h, p := wsServer(t, func(conn *websocket.Conn, op string, msg map[string]any) {})
 	if err := WaitForACPReady(context.Background(), h, p, testBridgePassword, time.Second); err != nil {
 		t.Fatalf("ready server: %v", err)
 	}

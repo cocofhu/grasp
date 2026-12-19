@@ -1,0 +1,98 @@
+/repositories:
+  get:
+    operationId: listRepositories
+    tags: [repositories]
+    summary: List repositories available to projects and workspaces
+    description: Repositories with recent use come first, followed by unused repositories in reverse update order.
+    security: [{WorkspaceSession: []}]
+    responses:
+      '200':
+        description: The ordered repository catalog.
+        content:
+          application/json:
+            schema:
+              type: array
+              items: {$ref: '#/components/schemas/RepositoryView'}
+      '401': {$ref: '#/components/responses/RepositoryFailure'}
+      '500': {$ref: '#/components/responses/RepositoryFailure'}
+      '503': {$ref: '#/components/responses/RepositoryFailure'}
+  post:
+    operationId: createRepository
+    tags: [repositories]
+    summary: Register a Git repository
+    security: [{WorkspaceSession: []}]
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/RepositoryInput'}
+    responses:
+      '200': {$ref: '#/components/responses/RepositoryWritten'}
+      '400': {$ref: '#/components/responses/RepositoryFailure'}
+      '401': {$ref: '#/components/responses/RepositoryFailure'}
+      '403': {$ref: '#/components/responses/RepositoryFailure'}
+      '409': {$ref: '#/components/responses/RepositoryFailure'}
+      '500': {$ref: '#/components/responses/RepositoryFailure'}
+      '503': {$ref: '#/components/responses/RepositoryUnavailable'}
+/repositories/{id}:
+  parameters:
+    - name: id
+      in: path
+      required: true
+      schema: {type: string}
+  get:
+    operationId: getRepository
+    tags: [repositories]
+    summary: Get a repository and its active Solo session count
+    description: Counts each starting or running Solo session that includes the repository in its frozen selection. If the activity query fails, the count is zero.
+    security: [{WorkspaceSession: []}]
+    responses:
+      '200':
+        description: Repository details and the active session count.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/RepositoryDetail'}
+      '401': {$ref: '#/components/responses/RepositoryFailure'}
+      '404': {$ref: '#/components/responses/RepositoryFailure'}
+      '500': {$ref: '#/components/responses/RepositoryFailure'}
+      '503': {$ref: '#/components/responses/RepositoryFailure'}
+  put:
+    operationId: updateRepository
+    tags: [repositories]
+    summary: Replace a repository's editable settings
+    description: The updated settings apply to future selections. Existing sessions retain their frozen clone location and branch.
+    security: [{WorkspaceSession: []}]
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/RepositoryInput'}
+    responses:
+      '200': {$ref: '#/components/responses/RepositoryWritten'}
+      '400': {$ref: '#/components/responses/RepositoryFailure'}
+      '401': {$ref: '#/components/responses/RepositoryFailure'}
+      '403': {$ref: '#/components/responses/RepositoryFailure'}
+      '404': {$ref: '#/components/responses/RepositoryFailure'}
+      '409': {$ref: '#/components/responses/RepositoryFailure'}
+      '500': {$ref: '#/components/responses/RepositoryFailure'}
+      '503': {$ref: '#/components/responses/RepositoryUnavailable'}
+  delete:
+    operationId: deleteRepository
+    tags: [repositories]
+    summary: Remove a repository
+    security: [{WorkspaceSession: []}]
+    responses:
+      '200':
+        description: The repository was deleted.
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ok]
+              properties:
+                ok: {type: boolean, enum: [true]}
+      '401': {$ref: '#/components/responses/RepositoryFailure'}
+      '403': {$ref: '#/components/responses/RepositoryFailure'}
+      '404': {$ref: '#/components/responses/RepositoryFailure'}
+      '500': {$ref: '#/components/responses/RepositoryFailure'}
+      '503': {$ref: '#/components/responses/RepositoryUnavailable'}

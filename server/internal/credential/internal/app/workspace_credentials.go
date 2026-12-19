@@ -89,8 +89,7 @@ func (s *CredentialService) githubLoginOnce(ctx context.Context, token string) f
 	}
 }
 
-// validCredentialType lists the types stored in Credential. Workflow keys are
-// a read-only adapter view over their own service and cannot be created here.
+// validCredentialType lists the credential types supported by the workspace.
 func validCredentialType(t models.CredentialType) bool {
 	switch models.CredentialType(strings.ToLower(strings.TrimSpace(string(t)))) {
 	case models.CredentialTypeAI, models.CredentialTypeGit, models.CredentialTypeSSH, models.CredentialTypeMCP, models.CredentialTypeCustom:
@@ -136,7 +135,7 @@ func credentialView(row store.Credential) CredentialView {
 				return ""
 			}
 			return "••••••••"
-		}(), Source: string(api.CredentialViewSourceWorkspace), Configured: strings.TrimSpace(row.ValueEnc) != "",
+		}(), Configured: strings.TrimSpace(row.ValueEnc) != "",
 		Enabled: row.Enabled, RevokedAt: row.RevokedAt, Metadata: row.Metadata,
 		CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
 	}
@@ -208,7 +207,7 @@ func (s *CredentialService) create(ctx context.Context, in CredentialInput, meta
 			return CredentialView{}, err
 		}
 	}
-	taken, ok, err := s.credentialAliasTaken(in.EnvKey, in.Name, "")
+	taken, ok, err := s.credentialAliasTaken(ctx, in.EnvKey, in.Name, "")
 	if err != nil {
 		return CredentialView{}, err
 	}
@@ -238,7 +237,7 @@ func (s *CredentialService) create(ctx context.Context, in CredentialInput, meta
 		Type: in.Type, Provider: in.Provider, Name: in.Name, Target: target,
 		EnvKey: in.EnvKey, ValueEnc: enc, KnownHosts: knownHosts, Metadata: metadata,
 		Enabled: in.Enabled == nil || *in.Enabled, CreatedAt: now, UpdatedAt: now}
-	if err := s.rows.Create(&row); err != nil {
+	if err := s.rows.Create(ctx, &row); err != nil {
 		return CredentialView{}, err
 	}
 	s.notifyCodexLogin(row, true)
@@ -257,7 +256,7 @@ func (s *CredentialService) update(ctx context.Context, id string, in Credential
 	// edit from the current row on conflict instead of restoring the old login.
 	githubLogin := s.githubLoginOnce(ctx, in.Value)
 	for range 5 {
-		view, err := s.updateOnce(id, in, metadata, githubLogin)
+		view, err := s.updateOnce(ctx, id, in, metadata, githubLogin)
 		if !errors.Is(err, errCredentialUpdateConflict) {
 			return view, err
 		}
@@ -267,8 +266,8 @@ func (s *CredentialService) update(ctx context.Context, id string, in Credential
 
 var errCredentialUpdateConflict = errors.New("credential changed during update; please retry")
 
-func (s *CredentialService) updateOnce(id string, in CredentialInput, metadata map[string]any, githubLogin func(envKey, host string) map[string]any) (CredentialView, error) {
-	row, readErr := s.rows.Get(strings.TrimSpace(id))
+func (s *CredentialService) updateOnce(ctx context.Context, id string, in CredentialInput, metadata map[string]any, githubLogin func(envKey, host string) map[string]any) (CredentialView, error) {
+	row, readErr := s.rows.Get(ctx, strings.TrimSpace(id))
 	if readErr != nil {
 		if errors.Is(readErr, gorm.ErrRecordNotFound) {
 			return CredentialView{}, ErrCredentialNotFound
@@ -342,7 +341,7 @@ func (s *CredentialService) updateOnce(id string, in CredentialInput, metadata m
 		return CredentialView{}, ErrCredentialEnvKey
 	}
 	if nameChanged {
-		taken, ok, err := s.credentialAliasTaken(row.EnvKey, row.Name, row.ID)
+		taken, ok, err := s.credentialAliasTaken(ctx, row.EnvKey, row.Name, row.ID)
 		if err != nil {
 			return CredentialView{}, err
 		}
@@ -397,7 +396,7 @@ func (s *CredentialService) updateOnce(id string, in CredentialInput, metadata m
 		row.SecretRevision = nextSecretRevision(row.SecretRevision)
 	}
 	row.UpdatedAt = time.Now()
-	updated, err := s.rows.Update(&row, previousValue, previousRevision)
+	updated, err := s.rows.Update(ctx, &row, previousValue, previousRevision)
 	if err != nil {
 		return CredentialView{}, err
 	}
@@ -428,7 +427,7 @@ func (s *CredentialService) Revoke(id string) error {
 // metadata remains editable; no replacement row or default slot is created.
 func (s *CredentialService) Clear(id string) error {
 	id = strings.TrimSpace(id)
-	row, err := s.rows.Get(id)
+	row, err := s.rows.Get(context.Background(), id)
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return ErrCredentialNotFound
@@ -467,7 +466,11 @@ func (s *CredentialService) Remove(id string) error {
 
 // Get returns one credential view. The secret is never included.
 func (s *CredentialService) Get(id string) (CredentialView, error) {
-	row, readErr := s.rows.Get(strings.TrimSpace(id))
+	return s.get(context.Background(), id)
+}
+
+func (s *CredentialService) get(ctx context.Context, id string) (CredentialView, error) {
+	row, readErr := s.rows.Get(ctx, strings.TrimSpace(id))
 	if readErr != nil {
 		if errors.Is(readErr, gorm.ErrRecordNotFound) {
 			return CredentialView{}, ErrCredentialNotFound
@@ -488,13 +491,13 @@ func credentialAliasKey(name string) string {
 // the same env key (the kind) already uses this name. Comparison trims and
 // ignores case. exceptID is the row being renamed. A query error is returned
 // to the caller; it is not treated as "alias available".
-func (s *CredentialService) credentialAliasTaken(envKey, name, exceptID string) (string, bool, error) {
+func (s *CredentialService) credentialAliasTaken(ctx context.Context, envKey, name, exceptID string) (string, bool, error) {
 	envKey = strings.TrimSpace(envKey)
 	want := credentialAliasKey(name)
 	if envKey == "" || want == "" {
 		return "", false, nil
 	}
-	rows, err := s.rows.ListByEnvKey(envKey)
+	rows, err := s.rows.ListByEnvKey(ctx, envKey)
 	if err != nil {
 		return "", false, err
 	}
@@ -635,7 +638,7 @@ func rejectCodexLoginValue(provider, envKey, value string) error {
 
 // CredentialEnvKeys returns the environment keys bound by active workspace
 // credentials that carry a value. Callers use this set
-// to prevent a per-run environment snapshot from shadowing a workspace
+// to prevent a per-session environment snapshot from shadowing a workspace
 // credential binding. Cleared credentials do not block Run env values.
 // The values themselves are intentionally not resolved here.
 func (s *CredentialService) CredentialEnvKeys() map[string]struct{} {
@@ -681,8 +684,8 @@ func (s *CredentialService) ResolveReferences() map[string]string {
 }
 
 // ModelCredential loads the stored credential without using the plaintext.
-func (s *CredentialService) ModelCredential(id, expectedTool string) (api.ModelCredential, error) {
-	row, err := s.rows.Get(id)
+func (s *CredentialService) ModelCredential(ctx context.Context, id, expectedTool string) (api.ModelCredential, error) {
+	row, err := s.rows.Get(ctx, id)
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return api.ModelCredential{}, ErrCredentialNotFound

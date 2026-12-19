@@ -1,0 +1,19 @@
+{
+  "layers": [
+    "platform",
+    "domain",
+    "app",
+    "entry",
+    "root"
+  ],
+  "unitsOfWork": [],
+  "seams": {
+    "formatter": {
+      "definition": "internal/formatter/api",
+      "providers": [
+        "internal/formatter/uppercase"
+      ],
+      "config": ""
+    }
+  }
+}

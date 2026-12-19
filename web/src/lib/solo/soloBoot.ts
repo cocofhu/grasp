@@ -10,10 +10,7 @@
  *              does not split these
  *   agent      sandbox `running` (stamped after ACP connect) until the session
  *              itself turns `running`
- *
- * Steps match the workflow boot checklist (lib/run/bootRecord.ts).
  */
-import { isContainerReady } from '@/lib/run/liveLogBootPhase'
 import type { SoloSession } from '@/lib/api/apiTypes'
 
 type SoloBootStepId = 'sandbox' | 'workspace' | 'agent'
@@ -28,7 +25,8 @@ export function soloBootPhase(session: Pick<SoloSession, 'status' | 'sandbox'> |
   const sb = session.sandbox
   const status = (sb?.status || '').trim().toLowerCase()
   if (status === 'running') return 2
-  if (status === 'creating' && isContainerReady(sb?.containerStatus)) return 1
+  const container = sb?.containerStatus?.trim().toLowerCase()
+  if (status === 'creating' && (container === 'running' || container === 'up')) return 1
   return 0
 }
 

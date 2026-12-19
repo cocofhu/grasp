@@ -66,24 +66,9 @@ Docker 工作区目前仍在容器可写层，这次修复不会恢复已被删�
 OpenCode 官方将 `--refresh` 用于更新缓存目录，并建议用 `opencode models` 核对完整的 `provider/model` ID：
 参见 [CLI 文档](https://dev.opencode.ai/docs/cli#models) 与 [模型不可用排障](https://dev.opencode.ai/docs/troubleshooting/#model-not-available)。
 
-### 共享运行沙箱：`reprime.sh`
+### 项目共享沙箱
 
-工作流的每次运行都复用同一个沙箱，无需配置。
-换到下一个节点时，如果它的 env、配置根或凭据和上一个节点不同，Grasp 会经 SSH 执行 `bash /opt/grasp-runtime/current/scripts/reprime.sh`，
-并从 stdin 传入一个 tar.gz：
-
-- `env`（必需）：下一个节点的 Grasp env，每行一个 `NAME=base64(值)`。
-- `unset`（可选）：上一个节点的 env 名，每行一个。上次 reprime 记在 `/run/grasp-runtime/reprime-keys` 里的名字也会一并清掉。
-- `config/`（可选）：下一个节点的配置根内容，解压到新的 `CONFIG_ROOT`。
-- `ssh/`（可选）：和 `SANDBOX_INJECT` 里 Git catalog 包的布局相同（`git/manifest.json`、`git/<序号>.secret`、`git/<序号>.known_hosts`）。空 catalog 也会下发，用来清掉上一个节点的凭据。
-
-脚本先清掉上一个节点留下的配置根、`~/.git-credentials`、Grasp 写入的 SSH 私钥和仓库凭据、gh/glab 登录，以及 git 的 credential 配置和用户信息。
-然后整体重写 `/run/grasp-runtime/env`，用 `startup.sh` 里的同名函数重新配置凭据（函数在运行时从 `startup.sh` 中抽取，不另存一份），
-克隆还没有的仓库（已有的仓库不动），最后执行 `services.sh restart backend`，并按 `PREVIEW_DIRECT` 重启或停掉 preview-inject。
-退出码：0 成功 · 1 失败 · 2 用法错误或包格式不对。只用到镜像里已有的工具，不需要提高 `IMAGE_LEVEL`。
-code-server、dockerd 等早已在运行的进程拿不到新的 env；终端里新开的 shell 会读取新的 env 文件。
-
-用户在 Solo 或工作流聊天中切换工具、模型组时，使用独立的 `SwitchTool` 操作，以 `reprime.sh --tool-only` 更新工具配置和环境并重启相关后端进程，继续使用同一个沙箱和工作区。该模式跳过 Git/SSH 凭据初始化、Git 全局配置修改及仓库准备，配置仓库缺失或网络不可用也不会触发克隆；切换失败后的回滚同样使用该模式。同一模型组内的模型和推理强度调整继续通过聊天设置接口处理。
+同一项目下的多个会话共享一个沙箱。会话使用各自的 Agent 配置、聊天进程和工具授权。工作目录由所选工作区决定。同一目录中的文件变更对其他会话可见。需要独立开发时，可创建新的 Git 工作树。
 
 ## 目录结构
 
@@ -116,7 +101,7 @@ sandbox/
 
 - 镜像预装 **Playwright Chromium**（`PLAYWRIGHT_BROWSERS_PATH=/ms-playwright`，版本 `1.61.1`）及系统依赖与 CJK 字体，`npx playwright test` / 无头浏览器验收开箱即用；项目 pin 其它版本时 `npx playwright install chromium` 会按需再拉。
 - 沙箱**始终**启动 **headed Chromium on Xvfb + x11vnc + websockify** 预览栈：箱内 CDP `9222`、noVNC `6080`（无应用层鉴权，**不** publish 到宿主/LB），与直连预览共存。用户经 Grasp `/sandbox-vnc/:id/ws` 看这块屏幕（Auth 开启时须 Session），每个沙箱只有这一个地址；MCP 配置里的 chrome-devtools 条目操作的也是这个浏览器。镜像缺预览组件时只记录原因，backend 照常启动。桌面镜像（存在 `/etc/grasp-desktop`）在同一屏幕上另起桌面壳，见[桌面镜像](#桌面镜像可选)。
-- 设 `PREVIEW_DIRECT=1`（且有 `PREVIEW_PORT`）启动 **直连预览 HTML 注入**：应用仍听 `0.0.0.0:$PREVIEW_PORT`，入站经 iptables REDIRECT 到箱内 `17980` 的 `preview-inject`，只给 `text/html` 插入同域 `<script src="/__grasp/preview-pick.js">`（由注入层自己提供，不依赖 Grasp 的 `localhost` 地址）。浏览器 origin 仍是 `http://IP:PREVIEW_PORT/`。无 iptables / 非 privileged 时打日志跳过，不拖垮启动。旧镜像没有该进程时，Agent 仍可手写 script 兜底。注入层同时提供 `/__grasp/page-control.js`（Agent 页面操作执行器），只在用户于抽屉打开「允许 Agent 操作页面」后由 `preview-pick.js` 按需加载；以及 `/__grasp/live-overlay.js`（Live 实时变体覆盖层），节点开启 Live 时由 `preview-pick.js` 按需加载。注入器保留应用的 CSP，只为 Grasp 脚本、带 nonce 的预览样式、同域票据查询和当前运行的抽屉路径添加许可。响应头含 CSP `sandbox` 时原样转发。仅覆盖 `PREVIEW_PORT`，额外 `set_preview` 口不会注入。HTTPS / 仅 IPv6 不在此层处理。
+- 设 `PREVIEW_DIRECT=1`（且有 `PREVIEW_PORT`）启动 **直连预览 HTML 注入**：应用仍听 `0.0.0.0:$PREVIEW_PORT`，入站经 iptables REDIRECT 到箱内 `17980` 的 `preview-inject`，只给 `text/html` 插入同域 `<script src="/__grasp/preview-pick.js">`（由注入层自己提供，不依赖 Grasp 的 `localhost` 地址）。浏览器 origin 仍是 `http://IP:PREVIEW_PORT/`。无 iptables / 非 privileged 时打日志跳过，不拖垮启动。旧镜像没有该进程时，Agent 仍可手写 script 兜底。注入层同时提供 `/__grasp/page-control.js`（Agent 页面操作执行器），只在用户于抽屉打开「允许 Agent 操作页面」后由 `preview-pick.js` 按需加载；以及 `/__grasp/live-overlay.js`（Live 实时变体覆盖层），开启 Live 时由 `preview-pick.js` 按需加载。注入器保留应用的 CSP，只为 Grasp 脚本、带 nonce 的预览样式、同域票据查询和会话抽屉路径添加许可。响应头含 CSP `sandbox` 时原样转发。仅覆盖 `PREVIEW_PORT`，额外 `set_preview` 口不会注入。HTTPS / 仅 IPv6 不在此层处理。
 
 ## 浏览器 MCP
 
@@ -125,7 +110,7 @@ sandbox/
 - 新工作区的共享 Agent 默认带 `chrome-devtools` 条目（`command: chrome-devtools-mcp`，`args: ["--browser-url=http://127.0.0.1:9222"]`），所有 Agent 继承；单个 Agent 可同名覆盖或在 MCP 页签删除。
 - 平台把合并后的 MCP 列表写进 `$CONFIG_ROOT/mcp.json`（以及 OpenCode 的 `opencode.json`、Codex 的 `config.toml`）；`startup.sh` 不改写这些文件。
 - 镜像预装 **`chrome-devtools-mcp@1.14.0`**，通过 `--browser-url` 接入预览栈中的 Chromium。用户可在 noVNC 中看到 Agent 操作的浏览器。
-- 平台写入配置时，把 `chrome-devtools` 的 stdio 命令包一层 `grasp-desktop browser-mcp` 代理：Agent 按 `pageId` 换到另一个标签页时，代理先把该页切到前台，`select_page` 未指定时默认 `bringToFront: true`；用户接管桌面期间不切换。运行时包没有该子命令（`browser-mcp --check` 失败）时直接启动原命令。
+- 平台写入配置时，把 `chrome-devtools` 的 stdio 命令包一层 `grasp-desktop browser-mcp` 代理：Agent 按 `pageId` 换到另一个标签页时，代理先把该页切到前台，`select_page` 未指定时默认 `bringToFront: true`；用户接管桌面期间不切换。运行时必须提供该子命令。
 - 网页上传时，Agent 在当前标签页用 `take_snapshot` 定位文件输入框或打开文件选择器的按钮，用 `upload_file` 选择沙箱内可读的聊天附件或工作区文件，再按页面流程提交并确认结果。操作用户的直连预览页时，由用户选文件，Agent 读取最新页面状态后继续。
 - 存量工作区升级后不会自动获得该条目：在共享 Agent 的 MCP 页签点「快捷添加 → 浏览器」。
 
@@ -265,7 +250,7 @@ dsh 的启动 patch 不包含密钥，并关闭托管凭据来源，保证本次
 | 变量 | 默认值 | 作用 |
 | --- | --- | --- |
 | `PREVIEW_DIRECT` | 空 | `1` / `true` 启动直连预览 HTML 注入（`preview-inject` 听 `17980` + iptables REDIRECT `$PREVIEW_PORT`）。须同时有 `PREVIEW_PORT` |
-| `PREVIEW_AUTO_INJECT` | `1`（直连时） | `0` / `false` 时不启动注入（节点开关「自动注入」关闭） |
+| `PREVIEW_AUTO_INJECT` | `1`（直连时） | `0` / `false` 时不启动注入 |
 | `PREVIEW_PORT` | 空 | 应用监听口（与 Docker/K8s 发布同号）。注入进程**不得**占用此口 |
 | `PREVIEW_PICK_SCRIPT_URL` | 自动注入时为 `/__grasp/preview-pick.js` | Agent 兜底写入 HTML 的 script src。注入层本身始终提供同域该路径，不使用 Grasp 的 `localhost` 绝对地址 |
 | `CDP_PORT` | `9222` | 箱内 Chromium CDP 监听端口（浏览器 MCP attach 目标；仅容器网可达，不对外发布） |

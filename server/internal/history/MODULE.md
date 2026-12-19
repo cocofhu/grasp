@@ -6,7 +6,7 @@ Queries and onboarding.
 
 ## Responsibilities
 
-Read conversation history for an authorized session, workflow context, or public embed.
+Read an authorized conversation’s history and the references explicitly attached to its messages. [Solo](../solo/api/transcript) owns the live binding check, snapshot queries and saved references. History validates cursors, enforces response budgets and renders the result.
 
 ## Owned tables
 
@@ -23,14 +23,13 @@ None.
 <!-- BEGIN GENERATED: allowed dependencies -->
 - `mcp`
 - `reference`
-- `run`
 - `sandbox`
 - `solo`
 <!-- END GENERATED: allowed dependencies -->
 
 ## Invariants
 
-Read authorization validates the current sandbox generation or the persisted Run before opening a reference. A cursor remains tied to the session, context, and snapshot. Reference providers produce the existing Solo, artifact, and GitHub read responses.
+The live session binding must match the stored conversation, sandbox and Agent. A history cursor stays bound to its session, context and snapshot. Each reference provider checks the requested session, artifact or GitHub item against the attached reference.
 
 ## In-process state
 

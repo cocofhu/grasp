@@ -85,7 +85,7 @@ describe('CodexDeviceLoginCard', () => {
   })
 
   it('hands an alias conflict back to the alias field', async () => {
-    mocks.start.mockRejectedValueOnce(Object.assign(new Error('taken'), { status: 409, code: 'alias_taken', alias: 'Mine' }))
+    mocks.start.mockRejectedValueOnce(Object.assign(new Error('taken'), { status: 409, code: 'alias_taken', params: { alias: 'Mine' } }))
     const wrapper = mountCard()
     await wrapper.get('[data-testid="codex-device-start"]').trigger('click')
     await flushPromises()
@@ -118,7 +118,6 @@ describe('CodexDeviceLoginCard', () => {
   it.each([
     [{ status: 'expired' }, 'expired'],
     [{ status: 'denied' }, 'denied'],
-    [{ status: 'not_enabled' }, 'notEnabled'],
     [{ status: 'error', error: 'exchange_failed' }, 'errors.exchange_failed'],
     [{ status: 'error', error: 'something_new' }, 'errors.unknown'],
   ])('explains the terminal result %j and offers a retry', async (reply, key) => {
@@ -135,6 +134,16 @@ describe('CodexDeviceLoginCard', () => {
     await wrapper.get('[data-testid="codex-device-retry"]').trigger('click')
     await flushPromises()
     expect(wrapper.find('[data-testid="codex-device-code"]').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('explains disabled device login on the start request without polling', async () => {
+    mocks.start.mockRejectedValueOnce(Object.assign(new Error('disabled'), { code: 'codex_device_not_enabled' }))
+    const wrapper = mountCard()
+    await wrapper.get('[data-testid="codex-device-start"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="codex-device-failed"]').text()).toContain(pages.pages.workspace.credentials.codexDevice.notEnabled)
+    expect(mocks.poll).not.toHaveBeenCalled()
     wrapper.unmount()
   })
 

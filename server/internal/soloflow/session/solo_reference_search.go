@@ -43,8 +43,8 @@ func (s *SoloService) SessionReferenceScope(id, user string) (refapi.Scope, erro
 // SearchLaunchReferences lists candidates before a session exists: GitHub
 // searches the repositories picked for the launch, with the chosen agent's
 // credential.
-func (s *SoloService) SearchLaunchReferences(ctx context.Context, user, agentName string, projectIDs []string, q ReferenceSearchQuery) (ReferenceSearchResult, error) {
-	scope, err := s.LaunchReferenceScope(user, agentName, projectIDs)
+func (s *SoloService) SearchLaunchReferences(ctx context.Context, user, agentName string, repositoryIDs []string, q ReferenceSearchQuery) (ReferenceSearchResult, error) {
+	scope, err := s.LaunchReferenceScope(user, agentName, repositoryIDs)
 	if err != nil {
 		return ReferenceSearchResult{}, err
 	}
@@ -53,14 +53,14 @@ func (s *SoloService) SearchLaunchReferences(ctx context.Context, user, agentNam
 
 // LaunchReferenceScope stands in for the session a launch will create: the
 // picked repositories and the chosen agent.
-func (s *SoloService) LaunchReferenceScope(user, agentName string, projectIDs []string) (refapi.Scope, error) {
-	choices := make([]SoloRepoChoice, 0, len(projectIDs))
-	for _, id := range projectIDs {
+func (s *SoloService) LaunchReferenceScope(user, agentName string, repositoryIDs []string) (refapi.Scope, error) {
+	choices := make([]SoloRepoChoice, 0, len(repositoryIDs))
+	for _, id := range repositoryIDs {
 		if id = strings.TrimSpace(id); id != "" {
-			choices = append(choices, SoloRepoChoice{ProjectID: id})
+			choices = append(choices, SoloRepoChoice{RepositoryID: id})
 		}
 	}
-	repos, err := s.projects.Snapshot(choices)
+	repos, err := s.repositories.Snapshot(choices)
 	if err != nil {
 		return refapi.Scope{}, err
 	}

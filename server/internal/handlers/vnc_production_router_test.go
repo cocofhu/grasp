@@ -11,9 +11,12 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/config"
+	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
+
 	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/router"
+
 	solosession "github.com/cocofhu/grasp/internal/soloflow/session"
 	"github.com/gorilla/websocket"
 )
@@ -85,7 +88,7 @@ func TestProductionSandboxVNCValidSessionEntersHandler(t *testing.T) {
 	assertNoWSUpgrade(t, w)
 }
 
-func TestProductionSandboxACPClipboardRequiresSoloOwner(t *testing.T) {
+func TestProductionSandboxACPClipboardRequiresProjectOwner(t *testing.T) {
 	hn := newHarness(t)
 	hn.h.Solo = solosession.NewSoloService(hn.db, nil, hn.h.Agents, nil)
 	platform := httptest.NewServer(hn.r)
@@ -97,11 +100,7 @@ func TestProductionSandboxACPClipboardRequiresSoloOwner(t *testing.T) {
 			return
 		}
 		calls.Add(1)
-		if r.Method == http.MethodGet {
-			_, _ = io.WriteString(w, `{"generation":"x11","revision":1,"owned":true}`)
-			return
-		}
-		w.WriteHeader(http.StatusNoContent)
+		_, _ = io.WriteString(w, `{"generation":"x11","revision":1,"owned":true}`)
 	}))
 	defer bridge.Close()
 	host, portStr, err := net.SplitHostPort(strings.TrimPrefix(bridge.URL, "http://"))
@@ -117,7 +116,7 @@ func TestProductionSandboxACPClipboardRequiresSoloOwner(t *testing.T) {
 		if err := hn.db.Create(&session).Error; err != nil {
 			t.Fatal(err)
 		}
-		row := models.Sandbox{Name: session.ID, Host: host, ACPPort: port, Status: "running", Purpose: models.SandboxPurposeSolo, ThreadID: session.ID}
+		row := models.Sandbox{Name: sandboxtest.LocalID(session.ID), Host: host, ACPPort: port, Status: "running", ProjectID: new(session.ID), ProjectOwner: owner}
 		if err := hn.db.Create(&row).Error; err != nil {
 			t.Fatal(err)
 		}
@@ -128,7 +127,7 @@ func TestProductionSandboxACPClipboardRequiresSoloOwner(t *testing.T) {
 			status int
 		}{
 			{http.MethodGet, nil, http.StatusOK},
-			{http.MethodPut, strings.NewReader(`{"text":"clipboard test"}`), http.StatusNoContent},
+			{http.MethodPut, strings.NewReader(`{"text":"clipboard test"}`), http.StatusOK},
 		} {
 			wantStatus, wantCalls := http.StatusNotFound, calls.Load()
 			if owner == "admin" {
@@ -161,7 +160,7 @@ func TestProductionPreviewOriginCannotUseWorkspaceCookie(t *testing.T) {
 		path   string
 	}{
 		{http.MethodGet, "/api/auth/me"},
-		{http.MethodGet, "/api/runs/other-run/events"},
+		{http.MethodGet, "/api/solo/sessions/other-session/chat"},
 		{http.MethodGet, "/api/sandboxes/1/terminal"},
 		{http.MethodGet, "/sandbox-vnc/1/ws"},
 		{http.MethodPost, "/api/auth/logout"},
@@ -187,7 +186,7 @@ func TestProductionWorkspaceSocketRejectsPreviewOrigin(t *testing.T) {
 	hn := newHarness(t)
 	srv := httptest.NewServer(hn.r)
 	defer srv.Close()
-	address := "ws" + strings.TrimPrefix(srv.URL, "http") + "/api/runs/other-run/events"
+	address := "ws" + strings.TrimPrefix(srv.URL, "http") + "/api/solo/sessions/other-session/chat"
 	headers := http.Header{
 		"Origin": {"http://127.0.0.1:19000"},
 		"Cookie": {(&http.Cookie{Name: auth.CookieName, Value: hn.cookie}).String()},
@@ -235,7 +234,7 @@ func TestProductionVNCAuthNilDoesNotRequireSession(t *testing.T) {
 func TestPreviewHTTPProxyDoesNotRequireSession(t *testing.T) {
 	hn := newHarness(t)
 	w := httptest.NewRecorder()
-	hn.r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/preview/r/n/5173/", nil))
+	hn.r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/preview/r/5173/", nil))
 	if w.Code == http.StatusUnauthorized {
 		t.Fatalf("Preview HTTP must not require session, got 401 %s", w.Body.String())
 	}

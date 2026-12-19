@@ -82,7 +82,7 @@ func (s *CodexDeviceFlowService) Start(ctx context.Context, owner, name, credent
 	credentialID = strings.TrimSpace(credentialID)
 	name = strings.TrimSpace(name)
 	if credentialID != "" {
-		target, err := s.reloginTarget(credentialID)
+		target, err := s.reloginTarget(ctx, credentialID)
 		if err != nil {
 			return CodexDeviceStart{}, err
 		}
@@ -91,7 +91,7 @@ func (s *CodexDeviceFlowService) Start(ctx context.Context, owner, name, credent
 		if name == "" {
 			return CodexDeviceStart{}, ErrCredentialName
 		}
-		taken, ok, err := s.creds.credentialAliasTaken(envauth.EnvCodexAuthFile, name, "")
+		taken, ok, err := s.creds.credentialAliasTaken(ctx, envauth.EnvCodexAuthFile, name, "")
 		if err != nil {
 			return CodexDeviceStart{}, err
 		}
@@ -191,7 +191,11 @@ func (s *CodexDeviceFlowService) Poll(ctx context.Context, owner, sessionID stri
 	if tokens.AccessToken == "" || tokens.RefreshToken == "" {
 		return CodexDevicePoll{Status: CodexDeviceError, Error: DeviceLoginInvalidResponse}, nil
 	}
-	return s.save(ctx, sess, tokens), nil
+	// The provider has consumed the single-use code. Finish saving even if
+	// the polling request disconnects after authorization.
+	saveCtx, cancelSave := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancelSave()
+	return s.save(saveCtx, sess, tokens), nil
 }
 
 // Cancel drops a session. Unknown or foreign sessions are ignored.
@@ -235,8 +239,8 @@ func (s *CodexDeviceFlowService) pruneLocked(now time.Time, owner string) {
 
 // reloginTarget accepts a current Codex login credential, including a revoked
 // or cleared one the user is signing in again.
-func (s *CodexDeviceFlowService) reloginTarget(id string) (CredentialView, error) {
-	v, err := s.creds.Get(id)
+func (s *CodexDeviceFlowService) reloginTarget(ctx context.Context, id string) (CredentialView, error) {
+	v, err := s.creds.get(ctx, id)
 	if err != nil {
 		return CredentialView{}, err
 	}
@@ -256,7 +260,7 @@ func (s *CodexDeviceFlowService) save(ctx context.Context, sess *codexDeviceSess
 	var view CredentialView
 	updated := sess.credentialID != ""
 	if updated {
-		if _, err = s.reloginTarget(sess.credentialID); err == nil {
+		if _, err = s.reloginTarget(ctx, sess.credentialID); err == nil {
 			view, err = s.creds.update(ctx, sess.credentialID, CredentialInput{Purpose: models.CredentialPurposeToolAuth, Value: content}, metadata)
 		}
 	} else {

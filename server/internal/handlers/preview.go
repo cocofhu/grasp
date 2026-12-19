@@ -30,17 +30,31 @@ const (
 	opaqueOriginNull = "null"
 )
 
-// GetNodePreview returns the active preview for a run/node (null when none).
-func (h *Handlers) GetNodePreview(c *gin.Context) {
-	c.JSON(http.StatusOK, gin.H{"preview": h.activePreview(c.Param("id"), c.Param("nodeId"))})
+// previewSession verifies the authenticated owner before exposing chat metadata.
+func (h *Handlers) previewSession(c *gin.Context) bool {
+	user, ok := h.soloReady(c)
+	if !ok {
+		return false
+	}
+	if _, err := h.Solo.SessionRecord(c.Param("id"), user); err != nil {
+		writeError(c, err)
+		return false
+	}
+	return true
 }
 
-// activePreview is the JSON value of a run/node's active preview: nil when none.
-func (h *Handlers) activePreview(runID, nodeID string) *mcp.PreviewPort {
+func (h *Handlers) GetSessionPreview(c *gin.Context) {
+	if h.previewSession(c) {
+		c.JSON(http.StatusOK, gin.H{"preview": h.activePreview(c.Param("id"))})
+	}
+}
+
+// activePreview is the JSON value of a session's active preview: nil when none.
+func (h *Handlers) activePreview(sessionID string) *mcp.PreviewPort {
 	if h.MCP == nil {
 		return nil
 	}
-	p, ok := h.MCP.ActivePreview(runID, nodeID)
+	p, ok := h.MCP.ActivePreview(sessionID)
 	if !ok {
 		return nil
 	}
@@ -60,21 +74,21 @@ var (
 	reHasBase    = regexp.MustCompile(`(?i)<base\s`)
 )
 
-// PreviewProxy reverse-proxies /preview/:runId/:nodeId/:port/* to the sandbox
+// PreviewProxy reverse-proxies /preview/:sessionId/:port/* to the sandbox
 // app, transparently (like nginx proxy_pass + sub_filter): it strips the mount
 // prefix so the app is dialed at its own root, then rewrites HTML responses so
 // the browser re-anchors relative and root-absolute URLs under the sub-path.
 // This lets the sandboxed app serve at "/" with zero path/base awareness — the
 // only requirement is that it listens on 0.0.0.0:<port>.
 //
-// The upstream host is read from the persisted registration (RunPreviewPort.Host)
+// The upstream host is read from the persisted registration (SessionPreviewPort.Host)
 // so this handler does not strictly depend on the co-located sandbox manager and
 // can later be split into a standalone proxy service. When the manager is present
 // it additionally enforces liveness/health and self-heals a stale host after a
 // container restart.
 func (h *Handlers) PreviewProxy(c *gin.Context) {
-	runID := c.Param("runId")
-	nodeID := c.Param("nodeId")
+	sessionID := c.Param("sessionId")
+
 	port, err := strconv.Atoi(c.Param("port"))
 	if err != nil || port <= 0 {
 		c.String(http.StatusBadRequest, "bad port")
@@ -90,7 +104,7 @@ func (h *Handlers) PreviewProxy(c *gin.Context) {
 		return
 	}
 
-	reg := h.lookupPreviewRegistration(runID, nodeID, port)
+	reg := h.lookupPreviewRegistration(sessionID, port)
 	private := h.previewProxyHardening()
 	host, ok := h.livePreviewUpstream(c, reg, private)
 	if !ok {
@@ -102,7 +116,7 @@ func (h *Handlers) PreviewProxy(c *gin.Context) {
 		return
 	}
 
-	prefix := fmt.Sprintf("/preview/%s/%s/%d/", runID, nodeID, port)
+	prefix := fmt.Sprintf("/preview/%s/%d/", sessionID, port)
 
 	proxy := httputil.NewSingleHostReverseProxy(target)
 	proxy.FlushInterval = 100 * time.Millisecond
@@ -124,7 +138,7 @@ func (h *Handlers) PreviewProxy(c *gin.Context) {
 		return rewritePreview(resp)
 	}
 	proxy.ErrorHandler = func(w http.ResponseWriter, _ *http.Request, err error) {
-		log.Warn().Err(err).Str("runId", runID).Str("nodeId", nodeID).Int("port", port).
+		log.Warn().Err(err).Str("sessionId", sessionID).Int("port", port).
 			Msg("preview upstream unreachable")
 		w.WriteHeader(http.StatusBadGateway)
 		_, _ = w.Write([]byte("preview upstream unreachable"))
@@ -179,10 +193,10 @@ func (h *Handlers) livePreviewUpstream(c *gin.Context, reg mcp.PreviewPort, requ
 // health result and a moved upstream (container IPs change across restarts),
 // and returns the host to dial. ok is false once a 503 has been written.
 func (h *Handlers) refreshPreviewHost(ctx context.Context, c *gin.Context, reg mcp.PreviewPort) (host string, ok bool) {
-	runID, nodeID, port := reg.RunID, reg.NodeID, reg.Port
+	sessionID, port := reg.SessionID, reg.Port
 	fresh, healthy := h.Preview.ProbeRegisteredPort(ctx, reg)
-	if err := h.Preview.UpdatePreviewHealth(runID, nodeID, port, healthy); err != nil {
-		log.Warn().Err(err).Str("runId", runID).Str("nodeId", nodeID).Int("port", port).
+	if err := h.Preview.UpdatePreviewHealth(sessionID, port, healthy); err != nil {
+		log.Warn().Err(err).Str("sessionId", sessionID).Int("port", port).
 			Msg("persist preview health failed")
 	}
 	if !healthy {
@@ -190,8 +204,8 @@ func (h *Handlers) refreshPreviewHost(ctx context.Context, c *gin.Context, reg m
 		return "", false
 	}
 	if fresh != reg.Host {
-		if err := h.Preview.UpdatePreviewHost(runID, nodeID, port, fresh); err != nil {
-			log.Warn().Err(err).Str("runId", runID).Str("nodeId", nodeID).Int("port", port).
+		if err := h.Preview.UpdatePreviewHost(sessionID, port, fresh); err != nil {
+			log.Warn().Err(err).Str("sessionId", sessionID).Int("port", port).
 				Msg("persist preview host failed")
 		}
 	}
@@ -365,13 +379,13 @@ func isRootAbsolute(p string) bool {
 
 // lookupPreviewRegistration finds the upstream host and sandbox name from MCP
 // memory / DB without talking to the sandbox manager.
-func (h *Handlers) lookupPreviewRegistration(runID, nodeID string, port int) mcp.PreviewPort {
-	reg := mcp.PreviewPort{RunID: runID, NodeID: nodeID, Port: port}
-	if active := h.activePreview(runID, nodeID); active != nil && active.Port == port {
+func (h *Handlers) lookupPreviewRegistration(sessionID string, port int) mcp.PreviewPort {
+	reg := mcp.PreviewPort{SessionID: sessionID, Port: port}
+	if active := h.activePreview(sessionID); active != nil && active.Port == port {
 		reg = *active
 	}
 	if (reg.Host == "" || reg.SandboxName == "") && h.Preview != nil {
-		if rec, okRec := h.Preview.GetPreviewPort(runID, nodeID, port); okRec {
+		if rec, okRec := h.Preview.GetPreviewPort(sessionID, port); okRec {
 			if reg.Host == "" {
 				reg.Host, reg.InjectorPort = rec.Host, rec.InjectorPort
 			}
@@ -381,7 +395,7 @@ func (h *Handlers) lookupPreviewRegistration(runID, nodeID string, port int) mcp
 		}
 	}
 	if reg.SandboxName == "" && h.Preview != nil {
-		if name, okName := h.Preview.SandboxForRunNode(runID, nodeID); okName {
+		if name, okName := h.Preview.SandboxForSession(sessionID); okName {
 			reg.SandboxName = name
 		}
 	}

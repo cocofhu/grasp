@@ -8,8 +8,8 @@ for (const theme of ['light', 'dark'] as const) {
     await page.addInitScript(value => localStorage.setItem('grasp-theme', value), preference)
     // Leave the production HTML on screen: the application cannot fix its colors.
     await page.route('**/src/main.ts', route => route.abort())
-    await page.route('**/embed/runs/boot-theme/nodes/*/chat', route => route.fulfill({ contentType: 'text/html', body: html }))
-    await page.goto(`/embed/runs/boot-theme/nodes/solo/chat#theme=${theme}`)
+    await page.route('**/embed/sessions/*/chat', route => route.fulfill({ contentType: 'text/html', body: html }))
+    await page.goto(`/embed/sessions/boot-theme/chat#theme=${theme}`)
     const shell = page.locator('[data-boot-shell]')
     await expect(shell).toBeVisible()
     const color = theme === 'light' ? 'rgb(250, 250, 251)' : 'rgb(10, 10, 11)'
@@ -22,7 +22,9 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(page.locator('body')).toHaveCSS('background-color', color)
     await expect(page.locator('html')).toHaveCSS('color-scheme', theme)
     expect(await page.evaluate(() => localStorage.getItem('grasp-theme'))).toBe(preference)
-    await page.goto('/embed/runs/boot-theme/nodes/other/chat')
+    // Only a different session should fall back to the account preference.
+    await page.goto('/embed/sessions/other/chat')
+    await expect(shell).toBeVisible()
     const fallback = preference === 'light' ? 'rgb(250, 250, 251)' : 'rgb(10, 10, 11)'
     await expect(page.locator('body')).toHaveCSS('background-color', fallback)
   })
@@ -33,17 +35,17 @@ test.describe('shell loading infra', () => {
     await page.goto('/shell-loading.html')
     await expect(page.getByTestId('shell-main-dashboard')).toBeVisible({ timeout: 10_000 })
     await expect(page.getByTestId('shell-main-dashboard')).toContainText('工作台内容')
-    await page.getByTestId('go-runs').click()
-    await expect(page.getByTestId('shell-main-runs')).toBeVisible({ timeout: 10_000 })
-    await expect(page.getByTestId('shell-main-runs')).not.toHaveText(/^$/)
-    await expect(page.getByTestId('shell-main-runs')).toContainText('运行列表')
+    await page.getByTestId('go-solo').click()
+    await expect(page.getByTestId('shell-main-solo')).toBeVisible({ timeout: 10_000 })
+    await expect(page.getByTestId('shell-main-solo')).not.toHaveText(/^$/)
+    await expect(page.getByTestId('shell-main-solo')).toContainText('会话列表')
   })
 
   test('load failure can retry and recover', async ({ page }) => {
-    await page.goto('/shell-loading.html?scene=fail-runs&start=runs')
+    await page.goto('/shell-loading.html?scene=fail-solo&start=solo')
     await expect(page.getByTestId('app-inline-error')).toBeVisible({ timeout: 10_000 })
     await page.getByTestId('app-inline-error-retry').click()
-    await expect(page.getByTestId('shell-main-runs')).toContainText('已恢复')
+    await expect(page.getByTestId('shell-main-solo')).toContainText('已恢复')
   })
 })
 

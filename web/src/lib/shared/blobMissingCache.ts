@@ -1,7 +1,7 @@
 /**
  * Tab-scoped negative cache for orphan blob image loads.
  * Lifecycle = current tab memory only (no localStorage/sessionStorage).
- * Full page refresh clears; SPA nav / Run switch must not clear.
+ * Full page refresh clears; SPA nav / session switch must not clear.
  */
 
 type BlobAutoLoadDecision = 'proceed' | 'blocked_missing' | 'blocked_pending'

@@ -72,12 +72,15 @@ func (e *fakeEngine) OpenDesktop(_ context.Context, url string) (Page, error) {
 }
 func (e *fakeEngine) Close() error { e.closed = true; return nil }
 
-// fakeSandbox implements SandboxExecer: the only sandbox-manager capability the
-// browser subsystem uses (start VNC on demand). It records exec invocations.
+// fakeSandbox records VNC startup and advertises two internal endpoints.
 type fakeSandbox struct {
 	mu      sync.Mutex
 	execs   []string
 	execErr error
+}
+
+func (*fakeSandbox) EndpointAddr(_ context.Context, _, key string) (string, error) {
+	return map[string]string{"cdp": "127.0.0.1:19222", "novnc": "127.0.0.1:16080"}[key], nil
 }
 
 func (d *fakeSandbox) Exec(_ context.Context, name string, _ time.Duration, _ ...string) (string, error) {
@@ -92,7 +95,7 @@ func newFakeService(cfg Config) (*Service, *fakeSandbox, *clock) {
 	s := New(d, cfg)
 	c := &clock{t: time.Unix(1_700_000_000, 0)}
 	s.reg.now = c.now
-	s.readyProbe = func(context.Context, string) bool { return true }
+	s.readyProbe = func(context.Context, string, string) bool { return true }
 	s.dial = func(_ context.Context, _ string) (Engine, error) {
 		return &fakeEngine{name: "sandbox"}, nil
 	}
@@ -114,7 +117,7 @@ func TestOpenInSandboxAttachesWithoutPool(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if vnc != "ws://10.0.0.9:6080" {
+	if vnc != "ws://127.0.0.1:16080" {
 		t.Fatalf("vnc url = %q", vnc)
 	}
 	// Stop only disconnects; the sandbox lifecycle is not our concern.
@@ -172,7 +175,7 @@ func TestOpenInSandboxRedialsEngineOnNewTabFailure(t *testing.T) {
 
 func TestOpenInSandboxRespectsCanceledContext(t *testing.T) {
 	s, _, _ := newFakeService(Config{MaxTabs: 4, MaxTabsPerContainer: 1})
-	s.readyProbe = func(ctx context.Context, _ string) bool {
+	s.readyProbe = func(ctx context.Context, _, _ string) bool {
 		<-ctx.Done()
 		return false
 	}

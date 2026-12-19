@@ -19,6 +19,8 @@ The reference deployment has three parts: Grasp and the sandbox gateway in the c
 
 ## Before you start {#before}
 
+> Use new databases, empty PVCs and a dedicated sandbox namespace for this release. Keep the previous volumes and configuration for rollback.
+
 ```bash
 kubectl get nodes -L kubernetes.io/arch
 kubectl get storageclass
@@ -45,8 +47,10 @@ Replace the domain, Ingress class, image digests, storage class, and capacity se
 | `server.public_advertise` | `https://grasp.example.com`, the external URL browsers use |
 | `server.mcp_advertise` | `http://grasp.grasp-system.svc.cluster.local:8080`, in-cluster address sandboxes use to call Grasp |
 | `server.trusted_proxies` | `192.0.2.0/24` is a placeholder; replace with the CIDR from which Ingress controller Pods connect to Grasp (Pod IPs change, so avoid a single `/32`); use `[]` when accessing directly |
-| `sandbox.gateway_url` | `http://sandbox-gateway.grasp-system.svc.cluster.local:8080` |
-| `sandbox.gateway_transport` | `gateway`, routing all sandbox traffic through the gateway so nothing dials Pod IPs directly |
+| `sandbox.gateways[0].id` | `cluster` |
+| `sandbox.gateways[0].url` | `http://sandbox-gateway.grasp-system.svc.cluster.local:8080` |
+| `sandbox.gateways[0].api_key_env` | `SANDBOX_GATEWAY_API_KEY` |
+| `sandbox.gateways[0].transport` | `gateway`, routing all sandbox traffic through the gateway so nothing dials Pod IPs directly |
 | `kubernetes.enableLoadBalancer` | `false`; sandboxes need only ClusterIP Services rather than external IPs |
 
 Images and compute limits live solely in the gateway configuration: `kubernetes.image` and `kubernetes.resources.default/max` (default `2` CPU / `4096` MiB / `25` GiB; max `8` CPU / `16384` MiB / `500` GiB). Grasp configures no image, and `sandbox_memory_mb: 0` defers to the gateway.
@@ -63,7 +67,7 @@ kubectl auth can-i get pods --subresource=log -n grasp-sandboxes \
 
 Both checks should return `yes`. The gateway is scoped strictly to managing Deployments, Services, Secrets, and PVCs and reading Pods inside `grasp-sandboxes`; never grant it `cluster-admin`.
 
-Generate secrets on first install (during migrations, restore the original encryption key from backup instead):
+Generate secrets for a new deployment with the following commands. When restoring a backup of the same version, use its original encryption key.
 
 ```bash
 (

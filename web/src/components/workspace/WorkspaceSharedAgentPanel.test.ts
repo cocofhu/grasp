@@ -70,7 +70,7 @@ describe('WorkspaceSharedAgentPanel', () => {
     expect(wrapper.find('[data-testid="shared-agent-subtab-env"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="shared-agent-subtab-prompts"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="shared-agent-subtab-meta"]').exists()).toBe(true)
-    expect(wrapper.get('[data-testid="shared-agent-help-text"]').text()).toContain('Run 与 Solo 会话')
+    expect(wrapper.get('[data-testid="shared-agent-help-text"]').text()).toContain('本工作区的会话')
     wrapper.unmount()
   })
 })

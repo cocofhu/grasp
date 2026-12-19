@@ -1,16 +1,19 @@
 package app
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/url"
 	"strings"
 
+	"github.com/cocofhu/grasp/internal/clicatalog"
 	credentialapi "github.com/cocofhu/grasp/internal/credential/api"
 	"github.com/cocofhu/grasp/internal/envauth"
 	"github.com/cocofhu/grasp/internal/modelconfig/api"
+	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
+	"github.com/cocofhu/grasp/internal/modelconfig/api/toolpolicy"
 	"github.com/cocofhu/grasp/internal/modelconfig/internal/store"
-	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
@@ -21,7 +24,7 @@ const (
 )
 
 type modelCredentialReader interface {
-	ModelCredential(id, expectedTool string) (credentialapi.ModelCredential, error)
+	ModelCredential(ctx context.Context, id, expectedTool string) (credentialapi.ModelCredential, error)
 }
 
 type ModelConnectionService struct {
@@ -46,7 +49,11 @@ func (s *ModelConnectionService) List() ([]modelrouting.Connection, error) {
 }
 
 func (s *ModelConnectionService) Get(id string) (modelrouting.Connection, error) {
-	row, err := s.rows.GetConnection(strings.TrimSpace(id))
+	return s.get(context.Background(), id)
+}
+
+func (s *ModelConnectionService) get(ctx context.Context, id string) (modelrouting.Connection, error) {
+	row, err := s.rows.GetConnection(ctx, strings.TrimSpace(id))
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return modelrouting.Connection{}, api.ErrModelConnectionNotFound
@@ -57,7 +64,7 @@ func (s *ModelConnectionService) Get(id string) (modelrouting.Connection, error)
 }
 
 func withModelServiceTiers(connection modelrouting.Connection) modelrouting.Connection {
-	connection.ModelServiceTiers = modelrouting.ConnectionModelServiceTiers(connection)
+	connection.ModelServiceTiers = toolpolicy.ConnectionModelServiceTiers(connection)
 	return connection
 }
 
@@ -66,7 +73,7 @@ func (s *ModelConnectionService) Create(connection modelrouting.Connection) (mod
 	connection.Revision = 1
 	now := s.rows.Now()
 	connection.CreatedAt, connection.UpdatedAt = now, now
-	if err := s.validateConnection(&connection); err != nil {
+	if err := s.validateConnection(context.Background(), &connection); err != nil {
 		return modelrouting.Connection{}, err
 	}
 	row := (*store.ModelConnection)(&connection)
@@ -83,7 +90,7 @@ func (s *ModelConnectionService) Update(id string, connection modelrouting.Conne
 	}
 	connection.ID, connection.CreatedAt = current.ID, current.CreatedAt
 	connection.Revision, connection.UpdatedAt = current.Revision+1, s.rows.Now()
-	if err := s.validateConnection(&connection); err != nil {
+	if err := s.validateConnection(context.Background(), &connection); err != nil {
 		return modelrouting.Connection{}, err
 	}
 	row := (*store.ModelConnection)(&connection)
@@ -104,7 +111,7 @@ func (s *ModelConnectionService) Delete(id string) error {
 	return nil
 }
 
-func (s *ModelConnectionService) validateConnection(c *modelrouting.Connection) error {
+func (s *ModelConnectionService) validateConnection(ctx context.Context, c *modelrouting.Connection) error {
 	c.Name, c.ProviderID = strings.TrimSpace(c.Name), strings.TrimSpace(c.ProviderID)
 	c.BaseURL = strings.TrimRight(strings.TrimSpace(c.BaseURL), "/")
 	c.CredentialID = strings.TrimSpace(c.CredentialID)
@@ -136,7 +143,7 @@ func (s *ModelConnectionService) validateConnection(c *modelrouting.Connection) 
 	if c.State != modelrouting.RoutingActive && c.State != modelrouting.RoutingDisabled {
 		return fmt.Errorf("%w: unsupported state", api.ErrModelConnectionInvalid)
 	}
-	if _, err := s.modelCredential(c.CredentialID); err != nil {
+	if _, err := s.modelCredential(ctx, c.CredentialID); err != nil {
 		return fmt.Errorf("%w: %w", api.ErrModelConnectionInvalid, err)
 	}
 	if c.Models == nil {
@@ -168,8 +175,8 @@ func (s *ModelConnectionService) validateConnection(c *modelrouting.Connection) 
 	return nil
 }
 
-func (s *ModelConnectionService) modelCredential(id string) (credentialapi.ModelCredential, error) {
-	account, err := s.credentials.ModelCredential(strings.TrimSpace(id), "")
+func (s *ModelConnectionService) modelCredential(ctx context.Context, id string) (credentialapi.ModelCredential, error) {
+	account, err := s.credentials.ModelCredential(ctx, strings.TrimSpace(id), "")
 	if err != nil {
 		return account, err
 	}
@@ -179,30 +186,25 @@ func (s *ModelConnectionService) modelCredential(id string) (credentialapi.Model
 	return account, nil
 }
 
-// Resolve expands a named configuration or validates its concrete internal source.
-// No key, model or connection fallback occurs here.
-func (s *ModelConnectionService) Resolve(backend string, binding modelrouting.Binding) (modelrouting.Resolved, error) {
-	resolved := modelrouting.Resolved{Backend: modelrouting.Backend(backend), Binding: binding}
-	if binding.Kind == modelrouting.BindingConfiguration {
-		if binding.ConfigurationID == "" || binding.CredentialID != "" || binding.ConnectionID != "" || binding.ModelID != "" || len(binding.AuxiliaryModelIDs) != 0 || len(binding.ToolSettings.ModelRoles) != 0 || binding.ToolSettings.RouteProfile != "" || len(binding.ToolSettings.ModelEfforts) != 0 || binding.ToolSettings.Site != "" {
-			return resolved, fmt.Errorf("%w: configuration binding requires only configurationId", api.ErrModelBindingInvalid)
-		}
-		if err := modelrouting.ValidateConfigurationReference(&binding); err != nil {
-			return resolved, fmt.Errorf("%w: %w", api.ErrModelBindingInvalid, err)
-		}
-		configuration, err := readConfiguration(s.rows, binding.ConfigurationID)
-		if err != nil {
-			return resolved, fmt.Errorf("%w: %w", api.ErrModelBindingInvalid, err)
-		}
-		if configuration.State != modelrouting.RoutingActive || configuration.Backend != resolved.Backend {
-			return resolved, fmt.Errorf("%w: model configuration is disabled or belongs to a different coding tool", api.ErrModelBindingInvalid)
-		}
-		if configuration.Binding.Kind != modelrouting.BindingPlatform && configuration.Binding.Kind != modelrouting.BindingConnection {
-			return resolved, fmt.Errorf("%w: model configuration must contain a concrete binding", api.ErrModelBindingInvalid)
-		}
-		concrete, err := s.Resolve(backend, configuration.Binding)
-		return concrete, err
+// ResolveConfiguration loads the current configuration and checks its tool
+// before resolving any credential.
+func (s *ModelConnectionService) ResolveConfiguration(backend string, ref modelrouting.AgentBinding) (modelrouting.Resolved, error) {
+	if err := modelrouting.ValidateConfigurationReference(&ref); err != nil {
+		return modelrouting.Resolved{}, fmt.Errorf("%w: %w", api.ErrModelBindingInvalid, err)
 	}
+	configuration, err := readConfiguration(s.rows, ref.ConfigurationID)
+	if err != nil {
+		return modelrouting.Resolved{}, fmt.Errorf("%w: %w", api.ErrModelBindingInvalid, err)
+	}
+	if configuration.State != modelrouting.RoutingActive || configuration.Backend != clicatalog.Backend(backend) {
+		return modelrouting.Resolved{}, fmt.Errorf("%w: model configuration is disabled or belongs to a different coding tool", api.ErrModelBindingInvalid)
+	}
+	return s.Resolve(backend, configuration.Binding)
+}
+
+// Resolve validates the concrete provider binding of a model configuration.
+func (s *ModelConnectionService) Resolve(backend string, binding modelrouting.Binding) (modelrouting.Resolved, error) {
+	resolved := modelrouting.Resolved{Backend: clicatalog.Backend(backend), Binding: binding}
 	var account credentialapi.ModelCredential
 	var err error
 	if binding.Kind == modelrouting.BindingConnection {
@@ -214,9 +216,9 @@ func (s *ModelConnectionService) Resolve(backend string, binding modelrouting.Bi
 		if connection.State != modelrouting.RoutingActive {
 			return resolved, fmt.Errorf("%w: connection is not active", api.ErrModelBindingInvalid)
 		}
-		account, err = s.modelCredential(connection.CredentialID)
+		account, err = s.modelCredential(context.Background(), connection.CredentialID)
 	} else if binding.Kind == modelrouting.BindingPlatform {
-		account, err = s.credentials.ModelCredential(binding.CredentialID, backend)
+		account, err = s.credentials.ModelCredential(context.Background(), binding.CredentialID, backend)
 		if err == nil && (!account.Current || account.Purpose != envauth.CredentialPurposeToolAuth || !account.MatchesTool) {
 			err = fmt.Errorf("platform credential does not match coding tool")
 		}
@@ -230,7 +232,7 @@ func (s *ModelConnectionService) Resolve(backend string, binding modelrouting.Bi
 	if err != nil {
 		return resolved, fmt.Errorf("%w: %w", api.ErrModelBindingInvalid, err)
 	}
-	if err := modelrouting.ValidateBinding(backend, binding, resolved.Connection); err != nil {
+	if err := toolpolicy.ValidateBinding(backend, binding, resolved.Connection); err != nil {
 		return resolved, fmt.Errorf("%w: %w", api.ErrModelBindingInvalid, err)
 	}
 	if resolved.Connection != nil {
@@ -245,12 +247,12 @@ func (s *ModelConnectionService) Resolve(backend string, binding modelrouting.Bi
 	if err != nil || strings.TrimSpace(secret) == "" {
 		return resolved, fmt.Errorf("%w: credential could not be decrypted", api.ErrModelBindingInvalid)
 	}
-	resolved.SecretKind = string(account.SecretKind)
-	if binding.Kind == modelrouting.BindingConnection || resolved.Backend != modelrouting.BackendCodex {
-		if resolved.SecretKind != string(envauth.CredentialSecretKindAPIKey) && resolved.SecretKind != string(envauth.CredentialSecretKindToken) {
+	resolved.SecretKind = account.SecretKind
+	if binding.Kind == modelrouting.BindingConnection || resolved.Backend != clicatalog.BackendCodex {
+		if resolved.SecretKind != envauth.CredentialSecretKindAPIKey && resolved.SecretKind != envauth.CredentialSecretKindToken {
 			return resolved, fmt.Errorf("%w: credential has an incompatible secret kind", api.ErrModelBindingInvalid)
 		}
-	} else if resolved.SecretKind != string(envauth.CredentialSecretKindLoginFile) {
+	} else if resolved.SecretKind != envauth.CredentialSecretKindLoginFile {
 		return resolved, fmt.Errorf("%w: Codex requires a login file", api.ErrModelBindingInvalid)
 	}
 	resolved.CredentialID, resolved.SecretRevision, resolved.Secret = account.ID, account.SecretRevision, secret

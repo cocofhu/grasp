@@ -8,7 +8,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/sandbox/api"
-	"github.com/cocofhu/grasp/internal/sandbox/record"
+	"github.com/cocofhu/grasp/internal/sandbox/api/record"
 	"gorm.io/gorm"
 )
 
@@ -18,30 +18,30 @@ var epoch = time.Date(2026, time.January, 2, 3, 4, 5, 0, time.UTC)
 
 func checkResidentCRUD(t *testing.T, store records) {
 	older := record.Resident{
-		Name: "older", Purpose: models.SandboxPurposeSolo, Status: models.SandboxStatusRunning,
+		Name: "older", Status: models.SandboxStatusRunning,
 		CreatedAt: epoch, UpdatedAt: epoch.Add(time.Hour),
-		Repos: []models.SessionRepo{{ProjectID: "docs"}},
+		Repos: []models.SessionRepo{{RepositoryID: "docs"}},
 	}
 	insertResident(t, store, &older)
 	newer := record.Resident{
 		Name: "newer", CreatedAt: epoch.Add(time.Minute), UpdatedAt: epoch.Add(time.Minute),
-		Purpose: models.SandboxPurposeRun, Status: models.SandboxStatusStopped,
+		Status: models.SandboxStatusStopped,
 	}
 	insertResident(t, store, &newer)
 	if older.ID == newer.ID {
 		t.Fatalf("both inserted residents have ID %d", older.ID)
 	}
 
-	older.Repos[0].ProjectID = "modified input"
+	older.Repos[0].RepositoryID = "modified input"
 	got := getResident(t, store, older.ID)
-	if got.Name != older.Name || got.Purpose != older.Purpose || got.Status != older.Status ||
+	if got.Name != older.Name || got.Status != older.Status ||
 		!got.CreatedAt.Equal(older.CreatedAt) || !got.UpdatedAt.Equal(older.UpdatedAt) ||
-		len(got.Repos) != 1 || got.Repos[0].ProjectID != "docs" {
+		len(got.Repos) != 1 || got.Repos[0].RepositoryID != "docs" {
 		t.Fatalf("resident read by ID = %+v", got)
 	}
-	got.Repos[0].ProjectID = "modified result"
+	got.Repos[0].RepositoryID = "modified result"
 	byName, err := store.ByName(older.Name)
-	if err != nil || byName == nil || byName.ID != older.ID || len(byName.Repos) != 1 || byName.Repos[0].ProjectID != "docs" {
+	if err != nil || byName == nil || byName.ID != older.ID || len(byName.Repos) != 1 || byName.Repos[0].RepositoryID != "docs" {
 		t.Fatalf("resident read by name = %+v, %v", byName, err)
 	}
 
@@ -65,53 +65,9 @@ func checkResidentCRUD(t *testing.T, store records) {
 	assertList(t, store, newer.ID)
 }
 
-func checkRunNodeSelection(t *testing.T, store records) {
-	const run = "run-a"
-	for _, seed := range []struct {
-		name, run, node string
-		purpose         models.SandboxPurpose
-		shared          bool
-		rank            int
-	}{
-		{"first-shared", run, "first", models.SandboxPurposeRun, true, 5},
-		{"old-node", run, "node", models.SandboxPurposeRun, false, 1},
-		{"new-node", run, "node", models.SandboxPurposeRun, false, 3},
-		{"latest-shared", run, "last", models.SandboxPurposeRun, true, 8},
-		{"solo-node", run, "solo", models.SandboxPurposeSolo, false, 12},
-		{"other-run", "run-b", "node", models.SandboxPurposeRun, false, 15},
-		{"without-a-run", "", "last", models.SandboxPurposeRun, true, 10},
-	} {
-		row := record.Resident{
-			Name: seed.name, RunID: seed.run, NodeID: seed.node, Shared: seed.shared,
-			Purpose: seed.purpose, Status: models.SandboxStatusRunning,
-			UpdatedAt: epoch.Add(time.Duration(seed.rank) * time.Minute),
-		}
-		insertResident(t, store, &row)
-	}
-
-	for _, want := range []struct{ run, node, name string }{
-		{run, "node", "new-node"},
-		{run, "missing", "latest-shared"},
-		{run, "solo", "latest-shared"},
-		{"run-b", "node", "other-run"},
-	} {
-		got, err := store.RunNode(want.run, want.node)
-		if err != nil || got.Name != want.name || got.Purpose != models.SandboxPurposeRun {
-			t.Errorf("RunNode(%q, %q) = %+v, %v; want %q", want.run, want.node, got, err, want.name)
-		}
-	}
-	for _, runID := range []string{"run-b", "missing", ""} {
-		row, err := store.RunNode(runID, "unknown")
-		if row.ID != 0 {
-			t.Errorf("unmatched RunNode(%q) returned %+v", runID, row)
-		}
-		requireNotFound(t, err)
-	}
-}
-
 func checkStart(t *testing.T, store records) {
 	row := record.Resident{
-		Name: "placeholder", Purpose: models.SandboxPurposeRun,
+		Name:   "placeholder",
 		Status: models.SandboxStatusCreating, Error: "earlier attempt",
 	}
 	insertResident(t, store, &row)
@@ -124,7 +80,7 @@ func checkStart(t *testing.T, store records) {
 
 	endpoint := api.ResidentEndpoint{Host: "sandbox.test", ACPPort: 5555, CodeServerPort: 4200}
 	now := epoch.Add(time.Hour)
-	stored, err := store.CompleteStart(row.ID, "running-box", "/sandbox-home", endpoint, "model-binding", "git-binding", now)
+	stored, err := store.CompleteStart(row.ID, row.Name, "running-box", endpoint, "git-binding", now)
 	if err != nil || !stored {
 		t.Fatalf("CompleteStart = %t, %v", stored, err)
 	}
@@ -133,16 +89,16 @@ func checkStart(t *testing.T, store records) {
 		requireOK(t, update(absentID))
 	}
 	got := getResident(t, store, row.ID)
-	if got.Name != "running-box" || got.HomeDir != "/sandbox-home" || got.Status != models.SandboxStatusRunning ||
+	if got.Name != "running-box" || got.Status != models.SandboxStatusRunning ||
 		got.Host != endpoint.Host || got.ACPPort != endpoint.ACPPort || got.CodeServerPort != endpoint.CodeServerPort ||
-		got.ModelBindingFingerprint != "model-binding" || got.GitBindingsFingerprint != "git-binding" || got.Error != "" ||
+		got.GitBindingsFingerprint != "git-binding" || got.Error != "" ||
 		got.LastActiveAt == nil || !got.LastActiveAt.Equal(now) || got.ModelActiveAt == nil || !got.ModelActiveAt.Equal(now) ||
 		!got.UpdatedAt.Equal(now) {
 		t.Fatalf("completed resident changed after inapplicable updates: %+v", got)
 	}
 	_, err = store.ByName(row.Name)
 	requireNotFound(t, err)
-	stored, err = store.CompleteStart(absentID, "absent", "", endpoint, "", "", now)
+	stored, err = store.CompleteStart(absentID, "placeholder", "absent", endpoint, "", now)
 	if err != nil || stored {
 		t.Fatalf("CompleteStart on missing resident = %t, %v", stored, err)
 	}
@@ -194,53 +150,17 @@ func checkCapacityAndRemoval(t *testing.T, store records) {
 }
 
 func checkArchives(t *testing.T, store records) {
-	const run = "archive-run"
-	shared := record.Resident{Name: "shared", RunID: run, NodeID: "z", Profile: "shared-agent", Shared: true}
-	dedicated := record.Resident{Name: "dedicated", RunID: run, NodeID: "a", Profile: "dedicated-agent"}
-	otherRun := record.Resident{Name: "foreign", RunID: "foreign", NodeID: "unknown", Profile: "foreign-agent"}
-	for _, resident := range []*record.Resident{&shared, &dedicated, &otherRun} {
-		insertResident(t, store, resident)
+	row := record.Resident{Name: "project-box", Status: models.SandboxStatusRunning}
+	insertResident(t, store, &row)
+	requireOK(t, store.SaveArchive(row.Name, "initial"))
+	requireOK(t, store.SaveArchive("another-project", "foreign output"))
+	requireOK(t, store.SaveArchive(row.Name, "newest"))
+	requireOK(t, store.Delete(row.ID))
+	content, err := store.ReadArchive(row.Name)
+	if err != nil || content != "newest" {
+		t.Fatalf("read archive = %q, %v", content, err)
 	}
-	content, err := store.ReadArchive(shared.Name)
-	if content != "" {
-		t.Fatalf("missing archive returned %q", content)
-	}
-	requireNotFound(t, err)
-	requireOK(t, store.SaveArchive(shared.Name, "shared output"))
-	requireOK(t, store.SaveArchive(dedicated.Name, "initial output"))
-	requireOK(t, store.SaveArchive(otherRun.Name, "foreign output"))
-	initial := store.RunArchives(run)
-	if len(initial) != 2 || initial[0].Name != dedicated.Name || initial[1].Name != shared.Name ||
-		initial[0].RunID != run || initial[0].NodeID != dedicated.NodeID || initial[0].Profile != dedicated.Profile ||
-		initial[0].ID == 0 || initial[0].CreatedAt.IsZero() {
-		t.Fatalf("ordered and attributed archives = %+v", initial)
-	}
-	requireOK(t, store.SaveArchive(dedicated.Name, "replacement output"))
-	replaced := store.RunArchives(run)
-	if len(replaced) != 2 || replaced[0].ID != initial[0].ID || !replaced[0].CreatedAt.Equal(initial[0].CreatedAt) ||
-		replaced[0].Content != "replacement output" {
-		t.Fatalf("archive replacement = %+v", replaced)
-	}
-
-	requireOK(t, store.Delete(dedicated.ID))
-	requireOK(t, store.Delete(shared.ID))
-	content, err = store.ReadArchive(dedicated.Name)
-	if err != nil || content != "replacement output" {
-		t.Fatalf("archive after resident deletion = %q, %v", content, err)
-	}
-	for _, want := range []struct{ node, content string }{
-		{dedicated.NodeID, "replacement output"},
-		{"unknown", "shared output"},
-	} {
-		content, err := store.ReadNodeArchive(run, want.node, shared)
-		if err != nil || content != want.content {
-			t.Errorf("ReadNodeArchive(%q) = %q, %v; want %q", want.node, content, err, want.content)
-		}
-	}
-	content, err = store.ReadNodeArchive(run, "unknown", dedicated)
-	if content != "" {
-		t.Fatalf("non-shared resident fell back to %q", content)
-	}
+	_, err = store.ReadArchive("absent")
 	requireNotFound(t, err)
 }
 

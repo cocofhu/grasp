@@ -12,12 +12,11 @@ keywords: [configuration, YAML, env, .env, CONFIG_PATH, Compose, SBGW_CONFIG, pr
 | What you want to change | Where | When it takes effect |
 | --- | --- | --- |
 | API accounts and tool authorizations | Settings → Credentials | Agents resolve bound credentials at runtime; follow UI prompts to reopen affected sessions after updates. |
-| Models, coding tools, and reasoning options | Settings → Credentials → Model groups, then bind on the agent | Mid-session switches apply on the next turn; automated runs use the default group. |
+| Models, coding tools and reasoning options | Settings → Credentials → Model groups, then bind on the agent | Mid-chat switches apply on the next turn. |
 | Git repositories, clone credentials, and commit identity | Settings → Repositories | Resolved whenever a sandbox starts or restores. |
 | Capacity, idle reclaim, memory override, and agent inactivity | Settings → General | Applied after saving; see [General settings](/en/help/settings/) for per-field timing. |
 | Ports, database, auth, and gateway connections | Grasp YAML or server environment variables | Restart the affected service after changes. |
 | Images, templates, CPU, memory, disk, and networking | Backend-specific gateway YAML | Restart the gateway and verify with a new sandbox. |
-| Node instructions, time limits and rollback limits | Workflow canvas | Save and publish changes for new runs. |
 
 Grasp reads its YAML file from `CONFIG_PATH` (default `config.yaml`), while the sandbox gateway reads `-config` or `SBGW_CONFIG`. Every deployment pairs one Grasp server configuration with one backend-specific gateway configuration.
 
@@ -31,7 +30,7 @@ Grasp reads its YAML file from `CONFIG_PATH` (default `config.yaml`), while the 
 
 Follow the deployment guide for your chosen backend: [Docker](/en/help/deploy-docker/) · [Kubernetes](/en/help/deploy-kubernetes/) · [E2B](/en/help/deploy-e2b/) · [Public cloud sandboxes](/en/help/deploy-cloud/).
 
-The sandbox gateway owns image and template selection. Release Compose maps `SANDBOX_IMAGE` into the Docker gateway image setting, while legacy server-side `sandbox.image` and `GRASP_SANDBOX_IMAGE` keys are retired. Docker and Kubernetes sandboxes keep running until stopped, closed, or cancelled; E2B sandboxes reclaim after `360` minutes of inactivity by default. See [Sandbox lifecycle](/en/help/sandbox-lifecycle/).
+The sandbox gateway owns image and template selection. Release Compose maps `SANDBOX_IMAGE` into the Docker gateway image setting. Docker and Kubernetes sandboxes keep running until stopped, closed, or cancelled; E2B sandboxes reclaim after `360` minutes of inactivity by default. See [Sandbox lifecycle](/en/help/sandbox-lifecycle/).
 
 ## Determine the effective value {#precedence}
 
@@ -46,7 +45,6 @@ The sandbox gateway owns image and template selection. Release Compose maps `SAN
 | --- | --- |
 | `sandbox.idle_ttl_minutes` (default `360` minutes) | Starts after an E2B model turn completes with an empty queue; triggers snapshot save and reclaim when elapsed. |
 | `sandbox.chat_idle_timeout_seconds` (default `1200` seconds) | Detects a stalled turn when neither output nor sandbox activity occurs during execution. |
-| Canvas node duration (falls back to `sandbox.agent_node_hard_cap_hours`, default `24` hours) | Caps cumulative execution time for a single agent node. |
 | `sandbox.sandbox_create_timeout_seconds` (default `1200` seconds) | Waits for the gateway to report sandbox readiness, including cold start; align with the gateway's `server.finalizeTimeoutSeconds`. |
 
 ## Credentials, access, and backups {#secrets}
@@ -61,8 +59,6 @@ Production deployments require explicit admin accounts, a persisted `GRASP_SECRE
 
 | Setting | Default | Effect |
 | --- | --- | --- |
-| `engine.node_auto_retry_max` / `GRASP_NODE_AUTO_RETRY` | `3` | Automatic retries when a workflow node encounters a retryable failure |
-| `sandbox.sandbox_max_attempts` / `sandbox.sandbox_retry_backoff_seconds` (`GRASP_SANDBOX_MAX_ATTEMPTS` / `GRASP_SANDBOX_RETRY_BACKOFF_SEC`) | `3` / `2` s | Attempt count and base backoff for retryable sandbox faults |
 | `sandbox.env` / `GRASP_SANDBOX_ENV` | empty | Shared environment variables injected into every sandbox (`K=V,K2=V2` in env form); keep secrets in Credentials instead |
 | `sandbox.opencode_catalog_url` / `GRASP_OPENCODE_CATALOG_URL` | `https://models.dev/api.json` | OpenCode model catalog URL; point to an internal mirror when egress is restricted |
 | `github.oauth_client_id` / `GRASP_GITHUB_OAUTH_CLIENT_ID` | empty | Client ID of a GitHub OAuth App with Device Flow enabled; unlocks Sign in with GitHub, see [Repositories and Git access](/en/help/repositories/#github-login) |

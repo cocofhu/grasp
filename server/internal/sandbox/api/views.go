@@ -4,18 +4,14 @@ import "time"
 
 // View carries the public sandbox record and its current gateway observation.
 type View struct {
-	ID                uint              `json:"id"`
-	Name              string            `json:"name"`
-	Profile           string            `json:"profile"`
-	Purpose           string            `json:"purpose"`
+	ProjectID    *string `json:"projectId,omitempty"`
+	ProjectOwner string  `json:"-"`
+	ID           uint    `json:"id"`
+	Name         string  `json:"name"`
+	Profile      string  `json:"profile"`
+
 	Status            string            `json:"status"`
 	RepoURL           string            `json:"repoUrl,omitempty"`
-	RunID             string            `json:"runId,omitempty"`
-	WorkflowID        string            `json:"workflowId,omitempty"`
-	WorkflowName      string            `json:"workflowName,omitempty"`
-	NodeID            string            `json:"nodeId,omitempty"`
-	ThreadID          string            `json:"threadId,omitempty"`
-	Shared            bool              `json:"shared,omitempty"`
 	Error             string            `json:"error,omitempty"`
 	LastActiveAt      *time.Time        `json:"lastActiveAt,omitempty"`
 	ModelActiveAt     *time.Time        `json:"modelActiveAt,omitempty"`
@@ -52,8 +48,9 @@ type StopResult struct {
 	Status string `json:"status"`
 }
 
-// CleanupResult reports stops and skips from a bulk cleanup request.
+// CleanupResult distinguishes protected residents from failed stop attempts.
 type CleanupResult struct {
-	Destroyed int `json:"destroyed"`
-	Skipped   int `json:"skipped"`
+	Stopped int `json:"stopped"`
+	Skipped int `json:"skipped"`
+	Failed  int `json:"failed"`
 }

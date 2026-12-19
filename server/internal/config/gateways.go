@@ -9,8 +9,8 @@ import (
 	"github.com/cocofhu/grasp/internal/previewexpose"
 )
 
-// IDs are durable routing keys, not backend names. Keep the old entry while
-// its sandboxes exist. Secrets can be supplied through APIKeyEnv.
+// IDs are durable routing keys, not backend names. Each sandbox keeps its
+// connection across changes to the default. APIKeyEnv names a deployment secret.
 type GatewayConnectionConfig struct {
 	ID            string                         `yaml:"id"`
 	URL           string                         `yaml:"url"`
@@ -31,9 +31,6 @@ func (s SandboxConfig) PreviewProxyHardening() bool {
 }
 
 func (s SandboxConfig) UsesGatewayTransport() bool {
-	if s.GatewayTransport == previewexpose.TransportGateway {
-		return true
-	}
 	for _, g := range s.Gateways {
 		if g.Transport == previewexpose.TransportGateway || g.Transport == previewexpose.TransportUnset {
 			return true
@@ -43,12 +40,15 @@ func (s SandboxConfig) UsesGatewayTransport() bool {
 }
 
 func (s SandboxConfig) ValidateGateways() error {
-	if err := validateGatewayConnection(previewexpose.LegacyGatewayID, s.GatewayURL, s.GatewayTransport, s.GatewayAPIKey, ""); err != nil {
-		return err
+	if len(s.Gateways) == 0 {
+		return fmt.Errorf("sandbox.gateways requires at least one connection")
+	}
+	if len(s.Gateways) > 1 && s.DefaultGateway == "" {
+		return fmt.Errorf("sandbox.default_gateway is required with multiple connections")
 	}
 	ids, urls := map[string]bool{}, map[string]bool{}
 	for _, g := range s.Gateways {
-		if !gatewayIDPattern.MatchString(g.ID) || g.ID == previewexpose.LegacyGatewayID || ids[g.ID] {
+		if !gatewayIDPattern.MatchString(g.ID) || ids[g.ID] {
 			return fmt.Errorf("sandbox.gateways: invalid or duplicate id %q", g.ID)
 		}
 		ids[g.ID] = true
@@ -75,7 +75,10 @@ func validateGatewayConnection(id, rawURL string, transport previewexpose.Gatewa
 	if transport != previewexpose.TransportUnset && transport != previewexpose.TransportDirect && transport != previewexpose.TransportGateway {
 		return fmt.Errorf("sandbox gateway %q transport must be direct or gateway", id)
 	}
-	if transport == previewexpose.TransportGateway && strings.TrimSpace(key) == "" && strings.TrimSpace(keyEnv) == "" {
+	if key != "" && keyEnv != "" {
+		return fmt.Errorf("sandbox gateway %q must specify only one of api_key and api_key_env", id)
+	}
+	if transport != previewexpose.TransportDirect && strings.TrimSpace(key) == "" && strings.TrimSpace(keyEnv) == "" {
 		return fmt.Errorf("sandbox gateway %q transport requires an API key", id)
 	}
 	if strings.ContainsAny(key, "\r\n") {

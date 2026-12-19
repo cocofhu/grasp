@@ -81,9 +81,9 @@ export const WIZARD_STEPS: WizardStepDef[] = [
 const DEFAULT_CONFIG_ROOT = '/root/.cursor'
 const DEFAULT_WORKSPACE_DIR = '/root/workspace'
 
-/** Starting capabilities of a blank Agent: one autonomous run reading every product. */
+/** Starting capabilities of a blank Agent: no grants. */
 function blankAgentCapabilities(): AgentCapabilities {
-  return { interaction: 'auto', reads: ['*'] }
+  return {}
 }
 
 /** First coding tool the build ships; custom manifests may leave out any given tool. */

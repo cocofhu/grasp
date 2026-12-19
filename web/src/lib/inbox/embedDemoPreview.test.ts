@@ -5,8 +5,8 @@ import { createEmbedDemoPreview, embedDemoChannelName, parseEmbedDemoFrameMessag
 
 const channels: BroadcastChannel[] = []
 
-function frameChannel(runId = 'run-1', nodeId = 'ap1') {
-  const ch = new BroadcastChannel(embedDemoChannelName(runId, nodeId))
+function frameChannel(sessionId = 'session-1') {
+  const ch = new BroadcastChannel(embedDemoChannelName(sessionId))
   channels.push(ch)
   return ch
 }
@@ -18,7 +18,7 @@ afterEach(() => {
 describe('embed demo preview channel', () => {
   it('tells the host to open, replace, and close without the demo HTML', async () => {
     const post = vi.fn()
-    const api = createEmbedDemoPreview({ runId: 'run-1', nodeId: 'ap1', post })
+    const api = createEmbedDemoPreview({ sessionId: 'session-1', post })
     const frame = frameChannel()
     const seen: unknown[] = []
     frame.onmessage = (ev) => seen.push(ev.data)
@@ -28,7 +28,7 @@ describe('embed demo preview channel', () => {
     expect(JSON.stringify(post.mock.calls)).not.toContain('secret-demo')
     expect(seen.filter((m) => (m as { kind?: string }).kind === 'show')).toEqual([])
 
-    frame.postMessage({ kind: 'ready', runId: 'run-1', nodeId: 'ap1' })
+    frame.postMessage({ kind: 'ready', sessionId: 'session-1' })
     await vi.waitFor(() => expect(seen.some((m) => (m as { kind?: string }).kind === 'show')).toBe(true))
     api.open('<p>other</p>', '方案 B')
     expect(post.mock.calls.map((c) => c[0])).toEqual([
@@ -38,8 +38,7 @@ describe('embed demo preview channel', () => {
     await vi.waitFor(() =>
       expect(seen.filter((m) => (m as { kind?: string }).kind === 'show').at(-1)).toEqual({
         kind: 'show',
-        runId: 'run-1',
-        nodeId: 'ap1',
+        sessionId: 'session-1',
         html: '<p>other</p>',
         label: '方案 B',
       }),

@@ -17,15 +17,15 @@ import (
 
 func TestFileZIPStreamsOriginalBytesAndRejectsMissingStorage(t *testing.T) {
 	h := newHarness(t)
-	if err := h.db.Create(&models.Run{ID: "binary-pack", Status: "completed", StartedAt: time.Now()}).Error; err != nil {
+	if err := h.db.Create(&models.SoloSession{ID: "binary-pack", UserID: "admin", CreatedAt: time.Now()}).Error; err != nil {
 		t.Fatal(err)
 	}
 	body := []byte{0, 255, 1, 0, 22, 44}
-	a, err := h.h.Arts.SaveFile(context.Background(), "binary-pack", "writer", "data.bin", "", bytes.NewReader(body))
+	a, err := h.h.Arts.SaveFile(context.Background(), "binary-pack", "data.bin", bytes.NewReader(body))
 	if err != nil {
 		t.Fatal(err)
 	}
-	pack := h.do("GET", "/api/runs/binary-pack/artifacts/pack", nil)
+	pack := h.do("GET", "/api/solo/sessions/binary-pack/artifacts/pack", nil)
 	if pack.Code != 200 {
 		t.Fatalf("pack=%d %s", pack.Code, pack.Body)
 	}
@@ -66,7 +66,7 @@ func TestFileZIPStreamsOriginalBytesAndRejectsMissingStorage(t *testing.T) {
 	if res := h.do("GET", "/api/artifacts/"+a.ID+"/raw", nil); res.Code != 503 {
 		t.Fatalf("missing object=%d %s", res.Code, res.Body)
 	}
-	if res := h.do("GET", "/api/runs/binary-pack/artifacts/pack", nil); res.Code != 503 || strings.Contains(res.Body.String(), name) {
+	if res := h.do("GET", "/api/solo/sessions/binary-pack/artifacts/pack", nil); res.Code != 503 || strings.Contains(res.Body.String(), name) {
 		t.Fatalf("missing ZIP member=%d %s", res.Code, res.Body)
 	}
 }

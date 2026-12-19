@@ -92,7 +92,7 @@ test('model-provided shell syntax and paths cannot execute in a platform fixture
 })
 
 test('Kimi fixture reads native thinking config and resets to the declared native default', () => {
-  for (const effort of ['low', 'high', 'max']) assert.deepEqual(kimiConfiguration(kimiConfig(effort), syntheticKey), {model: 'k3.1-pro', wireModel: 'k3.1-pro', effort})
+  for (const effort of ['low', 'high', 'max']) assert.deepEqual(kimiConfiguration(kimiConfig(effort), syntheticKey), {model: 'k3.1-pro', effort})
   assert.equal(kimiConfiguration(kimiConfig(undefined), syntheticKey).effort, 'high')
   assert.equal(kimiConfiguration(kimiConfig(undefined, 'kimi-for-coding'), syntheticKey).effort, 'max')
   assert.throws(() => kimiConfiguration(kimiConfig('medium'), syntheticKey), /invalid native Kimi thinking effort/)
@@ -100,8 +100,8 @@ test('Kimi fixture reads native thinking config and resets to the declared nativ
   assert.equal(kimiConfiguration(kimiConfig(undefined, 'kimi-for-coding-highspeed'), syntheticKey).effort, '')
   assert.throws(() => kimiConfiguration(kimiConfig(undefined, 'kimi-for-coding-highspeed').replace('"thinking"', '"image_in"'), syntheticKey), /thinking capabilities/)
   assert.throws(() => kimiConfiguration(kimiConfig('high').replace('"thinking"', '"image_in"'), syntheticKey), /thinking capabilities/)
-  assert.deepEqual(kimiConfiguration(kimiConfig('max', 'kimi-k3', 'k3'), syntheticKey), {model: 'kimi-k3', wireModel: 'k3', effort: 'max'})
-  assert.throws(() => kimiConfiguration(kimiConfig('max', 'kimi-k3'), syntheticKey), /exact native wire ID/)
+  assert.throws(() => kimiConfiguration(kimiConfig('max', 'kimi-k3', 'k3'), syntheticKey), /unknown fixture Kimi model/)
+  assert.throws(() => kimiConfiguration(kimiConfig('max', 'k3', 'k3.1-pro'), syntheticKey), /exact native wire ID/)
   assert.equal(kimiConfiguration(kimiConfig('low', 'kimi-for-coding'), syntheticKey).effort, 'low')
   assert.throws(() => kimiConfiguration(kimiConfig('high').replace('https://api.kimi.ai/coding/v1', 'https://api.moonshot.ai/v1'), syntheticKey), /subscription endpoint/)
   assert.equal(kimiConfiguration(kimiConfig('high').replace('https://api.kimi.ai/coding/v1', 'https://api.kimi.com/coding/v1'), syntheticKey).effort, 'high')
@@ -149,13 +149,13 @@ test('Kimi K2.8 keeps its native max default after an implicit model reset', asy
   assert.equal(modelRequests[0].thinking.effort, 'max')
 })
 
-test('Kimi saved K3 alias remains selectable and reaches the canonical native model', async () => {
-  const {responses, modelRequests} = await kimiWire(kimiConfig(undefined, 'kimi-k3', 'k3'), [
-    {id: 3, method: 'session/prompt', params: {prompt: [{type: 'text', text: 'use saved K3 alias'}]}},
+test('Kimi K3 selection reaches the native model unchanged', async () => {
+  const {responses, modelRequests} = await kimiWire(kimiConfig(undefined, 'k3'), [
+    {id: 3, method: 'session/prompt', params: {prompt: [{type: 'text', text: 'use K3'}]}},
   ])
   const modelOption = responses.find((response) => response.id === 2).result.configOptions.find((option) => option.id === 'model')
-  assert.equal(modelOption.currentValue, 'kimi-k3')
-  assert.ok(modelOption.options.some((option) => option.value === 'kimi-k3'))
+  assert.equal(modelOption.currentValue, 'k3')
+  assert.ok(modelOption.options.some((option) => option.value === 'k3'))
   assert.equal(modelRequests[0].model, 'k3')
 })
 

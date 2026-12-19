@@ -114,8 +114,8 @@ export function configuredModelChoices(input: {
       choices.push({ id: '', name: configurationName || i18n.global.t('common.modelChoice.auto'), hint: i18n.global.t('common.modelChoice.autoHint'), vendor: input.backend, backend: true, unavailable: false })
       continue
     }
-    const cli = (input.cliModels || []).find((model) => model.id === id || model.aliases?.includes(id))
-    const connection = (input.connectionModels || []).find((model) => model.id === id)
+    const cli = input.cliModels?.find((model) => model.id === id)
+    const connection = input.connectionModels?.find((model) => model.id === id)
     const name = cli?.name || connection?.name || id
     const vendor = modelVendor(id, cli?.name || connection?.name, cli?.vendor || input.providerId || '')
     const known = !!cli || !!connection
@@ -127,7 +127,7 @@ export function configuredModelChoices(input: {
     const savedEffort = binding.toolSettings?.modelEfforts?.[id]?.trim() || ''
     const efforts = input.backend === 'opencode' && validEffortToken(savedEffort) && !catalogEfforts.includes(savedEffort) ? [] : input.backend === 'opencode' ? catalogEfforts : adapterEfforts
     const apiTiers = binding.kind === 'connection' && input.backend === 'codex' && connection ? input.connectionModelServiceTiers?.[id] : undefined
-    const platformTiers = binding.kind === 'platform' && (input.backend === 'codex' || input.backend === 'cursor') && cli?.id === id ? cli.serviceTiers : undefined
+    const platformTiers = binding.kind === 'platform' && (input.backend === 'codex' || input.backend === 'cursor') ? cli?.serviceTiers : undefined
     const serviceTiers = Array.isArray(apiTiers) ? apiTiers : platformTiers
     choices.push({
       id,

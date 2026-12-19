@@ -1,4 +1,4 @@
-import { apiErrorText, readErrorBody, responseError } from '@/lib/api/apiErrors'
+import { responseError } from '@/lib/api/apiErrors'
 import type { components } from '@/lib/api/generated/openapi'
 import { acceptLanguage } from '@/lib/shared/i18n'
 import type { AppPreviewPickPayload } from '@/lib/shared/previewPickUrl'
@@ -38,7 +38,7 @@ export type EmbedSession = {
   kind: 'solo'
 }
 
-type RedeemResponse = Omit<EmbedSession, 'kind'> & { kind?: string; runId?: string; nodeId?: string; error?: string }
+type RedeemResponse = Omit<EmbedSession, 'kind'> & { kind?: string; sessionId?: string; error?: string }
 
 function isLoopbackHostname(hostname: string): boolean {
   const host = hostname.trim().toLowerCase().replace(/^\[|\]$/g, '')
@@ -69,7 +69,7 @@ export function directPreviewReachableUrl(directUrl: string, pageHost?: string):
 /** Direct preview URL carrying a drawer ticket for the in-page pick script (preview-pick.js). */
 export function directPreviewEmbedUrl(directUrl: string, t: EmbedTicket, theme: ThemeName, lang?: string): string {
   const base = directPreviewReachableUrl(directUrl).split('#')[0]
-  const q = new URLSearchParams({ run: t.runId, node: t.nodeId, ticket: t.ticket, theme })
+  const q = new URLSearchParams({ sessionId: t.sessionId, ticket: t.ticket, theme })
   if (lang) q.set('lang', lang)
   return `${base}#__grasp_embed&${q.toString()}`
 }
@@ -101,20 +101,20 @@ export function parseEmbedThemeMessage(data: unknown): ThemeName | null {
   return m.type === EMBED_THEME_MESSAGE ? asTheme(m.theme) : null
 }
 
-function storageKey(runId: string, nodeId: string): string {
-  return `${STORAGE_PREFIX}${runId}.${nodeId}`
+function storageKey(sessionId: string): string {
+  return `${STORAGE_PREFIX}${sessionId}`
 }
 
-export function loadEmbedSession(runId: string, nodeId: string, now = Date.now()): EmbedSession | null {
+export function loadEmbedSession(sessionId: string, now = Date.now()): EmbedSession | null {
   try {
     // localStorage, not sessionStorage: a new tab at the same preview address
     // reuses the drawer session instead of needing a fresh ticket.
-    const raw = localStorage.getItem(storageKey(runId, nodeId))
+    const raw = localStorage.getItem(storageKey(sessionId))
     if (!raw) return null
     const s = JSON.parse(raw) as Partial<EmbedSession>
     if (typeof s.token !== 'string' || !s.token || typeof s.expiresAt !== 'string') return null
     if (s.kind !== 'solo' || !(Date.parse(s.expiresAt) > now)) {
-      clearEmbedSession(runId, nodeId)
+      clearEmbedSession(sessionId)
       return null
     }
     return { token: s.token, expiresAt: s.expiresAt, kind: s.kind }
@@ -123,17 +123,17 @@ export function loadEmbedSession(runId: string, nodeId: string, now = Date.now()
   }
 }
 
-export function saveEmbedSession(runId: string, nodeId: string, s: EmbedSession): void {
+export function saveEmbedSession(sessionId: string, s: EmbedSession): void {
   try {
-    localStorage.setItem(storageKey(runId, nodeId), JSON.stringify(s))
+    localStorage.setItem(storageKey(sessionId), JSON.stringify(s))
   } catch {
     // Storage blocked (third-party iframe policy): the session lasts until reload.
   }
 }
 
-export function clearEmbedSession(runId: string, nodeId: string): void {
+export function clearEmbedSession(sessionId: string): void {
   try {
-    localStorage.removeItem(storageKey(runId, nodeId))
+    localStorage.removeItem(storageKey(sessionId))
   } catch {
     // ignore
   }
@@ -154,7 +154,7 @@ export function clearAllEmbedSessions(): void {
 }
 
 /** Trade a one-shot ticket for a drawer token. Resolves null when the ticket is spent or unknown. */
-export async function redeemEmbedTicket(ticket: string, runId: string, nodeId: string): Promise<EmbedSession | null> {
+export async function redeemEmbedTicket(ticket: string, sessionId: string): Promise<EmbedSession | null> {
   const res = await fetch('/embed-api/session', {
     method: 'POST',
     credentials: 'omit',
@@ -164,7 +164,7 @@ export async function redeemEmbedTicket(ticket: string, runId: string, nodeId: s
   if (res.status === 401) return null
   if (!res.ok) throw await responseError(res, String(res.status))
   const body = (await res.json()) as RedeemResponse
-  if (body.kind !== 'solo' || !body.token || !Number.isFinite(Date.parse(body.expiresAt)) || body.runId !== runId || body.nodeId !== nodeId) return null
+  if (body.kind !== 'solo' || !body.token || !Number.isFinite(Date.parse(body.expiresAt)) || body.sessionId !== sessionId) return null
   return { token: body.token, expiresAt: body.expiresAt, kind: body.kind }
 }
 
@@ -192,14 +192,7 @@ export function previewSessionRequest(base: string, token: string, onExpired?: (
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', ...acceptLanguage() },
     })
     if (res.status === 401) onExpired?.()
-    if (!res.ok) {
-      const body = await readErrorBody(res)
-      throw Object.assign(new Error(apiErrorText({ ...body, code: body?.code ?? body?.error }, String(res.status))), {
-        status: res.status,
-        code: body?.code,
-        params: body?.params,
-      })
-    }
+    if (!res.ok) throw await responseError(res, String(res.status))
     return decode(res)
   }
 }

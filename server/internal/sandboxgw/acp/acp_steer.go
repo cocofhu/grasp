@@ -185,7 +185,7 @@ func (c *ACPClient) recordSteerAttachments(raw []byte) []byte {
 	c.steerMu.Unlock()
 	const attachmentsKey = "steerAttachments"
 	_, supplied := event[attachmentsKey]
-	if pending.opID == "" || pending.opID != firstNonEmpty(f.OpID, f.ev.OpID) || len(pending.attachments) == 0 {
+	if pending.opID == "" || pending.opID != f.OpID || len(pending.attachments) == 0 {
 		if !supplied {
 			return raw
 		}
@@ -200,9 +200,6 @@ func (c *ACPClient) recordSteerAttachments(raw []byte) []byte {
 	data, err := json.Marshal(event)
 	if err != nil {
 		return raw
-	}
-	if bytes.Equal(f.Data, raw) {
-		return data
 	}
 	var envelope map[string]json.RawMessage
 	if json.Unmarshal(raw, &envelope) != nil {

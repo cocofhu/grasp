@@ -1,6 +1,7 @@
 package handlers_test
 
 import (
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -9,19 +10,17 @@ import (
 
 	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/project"
-	solosession "github.com/cocofhu/grasp/internal/soloflow/session"
 	"gorm.io/gorm"
 )
 
 func TestM4SoloRecordWritesAndExtras(t *testing.T) {
 	hn := newHarness(t)
-	hn.h.Solo = solosession.NewSoloService(hn.db, hn.sandboxService(), hn.h.Agents, project.New(hn.db, nil, nil))
+
 	stamp := time.Date(2025, time.January, 2, 10, 0, 0, 0, time.UTC)
 	seedM4HTTPRows(t, hn,
 		&models.SoloSession{ID: "records-stopped", UserID: "admin", Title: "Stopped", AgentName: "records-agent", AgentLanguage: "en",
 			Status: models.SoloStatusStopped, CreatedAt: stamp, UpdatedAt: stamp, LastActiveAt: &stamp,
-			EnvSources: map[string]string{"PROJECT_Z": "project", "CREDENTIAL": "credential", "PROJECT_A": "project", "PLATFORM": "platform", "SYSTEM": "system", "AGENT": "agent"}},
+			EnvSources: map[string]string{"REPOSITORY_Z": "repository", "CREDENTIAL": "credential", "REPOSITORY_A": "repository", "PLATFORM": "platform", "SYSTEM": "system", "AGENT": "agent"}},
 		&models.SoloSession{ID: "records-closed", UserID: "admin", Title: "Closed", AgentName: "records-agent", AgentLanguage: "en",
 			Status: models.SoloStatusClosed, CreatedAt: stamp, UpdatedAt: stamp, ClosedAt: &stamp},
 		&models.SoloSession{ID: "records-running", UserID: "admin", Title: "Running", AgentName: "records-agent", AgentLanguage: "en",
@@ -34,7 +33,15 @@ func TestM4SoloRecordWritesAndExtras(t *testing.T) {
 	const sessions = "/api/solo/sessions"
 	c := newM4HTTPContract(t, hn)
 	stopped, closed := sessions+"/records-stopped", sessions+"/records-closed"
-	c.request("create_missing_agent", http.MethodPost, sessions, map[string]any{"agentName": "no-records-agent"}, http.StatusBadRequest)
+	if res := hn.do(http.MethodPost, sessions, map[string]string{"agentName": "no-records-agent"}); res.Code != http.StatusBadRequest {
+		t.Fatalf("missing project returned %d", res.Code)
+	}
+	res := hn.do(http.MethodPost, "/api/projects", map[string]string{"requestId": "03d25d1b-09a2-4822-803f-42cfc5fd258a", "name": "Records"})
+	var project struct{ ID string }
+	if res.Code != http.StatusOK || json.Unmarshal(res.Body.Bytes(), &project) != nil || project.ID == "" {
+		t.Fatalf("create project: %d %s", res.Code, res.Body.String())
+	}
+	c.request("create_missing_agent", http.MethodPost, sessions, map[string]any{"projectId": project.ID, "agentName": "no-records-agent"}, http.StatusBadRequest)
 	bad := httptest.NewRequest(http.MethodPost, sessions, nil)
 	bad.Header.Set("Content-Type", "application/json")
 	bad.AddCookie(&http.Cookie{Name: auth.CookieName, Value: hn.cookie})

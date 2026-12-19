@@ -34,9 +34,7 @@ func Events(ctx context.Context, db *gorm.DB, filter api.EventFilter, cursor api
 		out = append(out, api.Event{
 			ID: event.ID, ReportID: event.ReportID, CreatedAt: event.CreatedAt,
 			Source: api.Source(event.Source), Phase: api.Phase(event.Phase), Status: api.Status(event.Status),
-			WorkflowID: event.WorkflowID, WorkflowName: event.WorkflowName,
-			RunID: event.RunID, RunTitle: event.RunTitle, NodeID: event.NodeID, NodeType: event.NodeType,
-			ThreadID: event.ThreadID, SandboxID: event.SandboxID,
+			SessionID: event.SessionID, SandboxID: event.SandboxID,
 			ModelKey: event.ModelKey, ModelSource: api.ModelSource(event.ModelSource), ModelFilled: event.ModelFilled,
 			InputTokens: event.InputTokens, OutputTokens: event.OutputTokens,
 			CacheReadTokens: event.CacheReadTokens, CacheWriteTokens: event.CacheWriteTokens,
@@ -54,8 +52,8 @@ func CountIncomplete(ctx context.Context, db *gorm.DB, filter api.ReceiptFilter)
 		q = q.Where("created_at <= ?", filter.Through.UTC())
 	}
 	for _, field := range []struct{ key, value string }{
-		{"source", string(filter.Source)}, {"run_id", filter.RunID}, {"workflow_id", filter.WorkflowID},
-		{"node_type", filter.NodeType}, {"phase", string(filter.Phase)}, {"status", string(filter.Status)},
+		{"source", string(filter.Source)}, {"session_id", filter.SessionID},
+		{"phase", string(filter.Phase)}, {"status", string(filter.Status)},
 	} {
 		if field.value != "" {
 			q = q.Where(field.key+" = ?", field.value)
@@ -82,9 +80,9 @@ func SourceTotals(ctx context.Context, db *gorm.DB) ([]api.SourceTotal, error) {
 	return totals, err
 }
 
-func ThreadUsage(ctx context.Context, db *gorm.DB, threadID string) (api.UsageByModel, error) {
+func SessionUsage(ctx context.Context, db *gorm.DB, sessionID string) (api.UsageByModel, error) {
 	var buckets []api.ModelBucket
-	scope := db.WithContext(ctx).Where("source = ? AND thread_id = ?", api.SourceSolo, threadID)
+	scope := db.WithContext(ctx).Where("source = ? AND session_id = ?", api.SourceSolo, sessionID)
 	// Group by the exact key even when the database uses a case-insensitive collation.
 	modelKeyGroup := "HEX(model_key)"
 	if db.Dialector.Name() == string(config.DatabaseDriverPostgres) {

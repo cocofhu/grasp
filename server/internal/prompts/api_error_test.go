@@ -61,11 +61,11 @@ func TestAPIError(t *testing.T) {
 	coded := APIError(http.StatusServiceUnavailable, ErrorsSandboxBridgeNotReady, Args{"Detail": errors.Join(err)})
 	for _, l := range lang.Supported {
 		r := err.Response(l)
-		if r.Message != err.Msg || r.Error != err.Msg || r.Params["detail"] != Text(l, ErrorsSandboxNotRunning, Args{"Status": "stopped"}) {
+		if r.Message != err.Msg || r.Params["detail"] != Text(l, ErrorsSandboxNotRunning, Args{"Status": "stopped"}) {
 			t.Fatalf("%s response = %+v", l, r)
 		}
 		nested, ok := coded.Response(l).Params["detail"].(apperr.Response)
-		if !ok || nested.Code != err.Code || nested.Message != err.Msg || nested.Error != err.Msg || nested.Params["detail"] != r.Params["detail"] {
+		if !ok || nested.Code != err.Code || nested.Message != err.Msg || nested.Params["detail"] != r.Params["detail"] {
 			t.Fatalf("%s nested response = %+v", l, nested)
 		}
 	}
@@ -81,7 +81,7 @@ func TestAPIError(t *testing.T) {
 		for _, l := range lang.Supported {
 			r := wrapped.Response(l)
 			wantDetail := "resume: " + Message(l, inner)
-			if r.Params["detail"] != wantDetail || r.Message != wantMessage || r.Error != wantMessage {
+			if r.Params["detail"] != wantDetail || r.Message != wantMessage {
 				t.Fatalf("%s: wrapped response = %+v, want message %q and detail %q", l, r, wantMessage, wantDetail)
 			}
 		}

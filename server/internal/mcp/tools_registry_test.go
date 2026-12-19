@@ -66,7 +66,7 @@ func TestBuiltinToolsDeclaredAndHandled(t *testing.T) {
 // TestRunToolUnknownName keeps the unknown-tool error wording.
 func TestRunToolUnknownName(t *testing.T) {
 	h := NewHost(nil)
-	if msg, isErr := h.runTool("run-x", "tok", "no_such_tool", nil); !isErr || msg != "unknown tool: no_such_tool" {
+	if msg, isErr := h.runTool("session-x", "tok", "no_such_tool", nil); !isErr || msg != "unknown tool: no_such_tool" {
 		t.Fatalf("got %q isErr=%v", msg, isErr)
 	}
 }

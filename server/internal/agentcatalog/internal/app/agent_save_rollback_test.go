@@ -4,6 +4,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/agentcatalog/api/profile"
 	"github.com/cocofhu/grasp/internal/clicatalog"
 )
 
@@ -14,8 +15,8 @@ var conflictingFiles = []AgentFile{{Path: "a", Content: "x"}, {Path: "a/b", Cont
 func TestSave_validationFailureTouchesNoDisk(t *testing.T) {
 	s := NewAgentService(t.TempDir())
 	err := s.Save(Agent{Name: "probe", Files: []AgentFile{}})
-	if !errors.Is(err, ErrInvalidAcpBackend) {
-		t.Fatalf("want ErrInvalidAcpBackend, got %v", err)
+	if !errors.Is(err, profile.ErrInvalidAcpBackend) {
+		t.Fatalf("want profile.ErrInvalidAcpBackend, got %v", err)
 	}
 	if s.Exists("probe") {
 		t.Fatal("agent dir created before acpBackend validation")
@@ -64,7 +65,7 @@ func TestSaveAgentWithVcs_validationFailureRecordsNothing(t *testing.T) {
 	if len(revs) != 0 {
 		t.Fatalf("rejected save recorded %d revisions", len(revs))
 	}
-	if !errors.Is(err, ErrInvalidAgent) {
-		t.Fatalf("want ErrInvalidAgent, got %v", err)
+	if !errors.Is(err, profile.ErrInvalidAgent) {
+		t.Fatalf("want profile.ErrInvalidAgent, got %v", err)
 	}
 }

@@ -1,12 +1,12 @@
 package app
 
 import (
+	"github.com/cocofhu/grasp/internal/agentcapabilities"
 	"github.com/cocofhu/grasp/internal/agentcatalog/agentcatalogtest/zipfixture"
-	"github.com/cocofhu/grasp/internal/nodereg"
 )
 
 func NewAgentService(root string) *AgentService {
-	return New(root, Options{ValidateCapabilities: nodereg.ValidateCapabilities})
+	return New(root, Options{ValidateCapabilities: agentcapabilities.Validate})
 }
 
 var buildTestZip = zipfixture.BuildZIP

@@ -16,7 +16,7 @@ The E2B driver connects to E2B Cloud, self-hosted E2B / Embed, and Tencent Cloud
 - A Linux amd64 host matching the template architecture.
 - Grasp and the sandbox gateway **must share host networking on the same machine** (`network_mode: host`). The gateway forwards each guest's SSH, session, IDE, CDP, noVNC, and app ports onto host `127.0.0.1` ports, so they cannot be split across hosts.
 - The E2B API key and guest access credentials stay strictly inside the gateway; browsers reach previews only through Grasp's `/preview/...` proxy.
-- The guest callback endpoint into Grasp must forward only `/mcp/`, `/sandbox-inject/`, and `GET /embed-api/origin/<runID>`—never `/api/` or the web UI. Configure user-facing and callback addresses separately.
+- The guest callback endpoint into Grasp must forward only `/mcp/`, `/sandbox-inject/`, and `GET /embed-api/origin/<sessionId>`—never `/api/` or the web UI. Configure user-facing and callback addresses separately.
 - Keep the gateway control plane on loopback only; never expose E2B admin ports, relays, CDP, or dynamic ports to the internet.
 
 ## 1. Build a template from a pinned image {#template}

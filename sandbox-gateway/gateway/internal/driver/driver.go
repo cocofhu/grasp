@@ -129,12 +129,6 @@ type SnapshotPauser interface {
 	PauseSnapshot(context.Context, string, int) error
 }
 
-// SpecReader adopts an existing workload before its first destructive stop.
-// A failed read must leave the resource intact.
-type SpecReader interface {
-	CaptureSpec(context.Context, Spec) (Spec, error)
-}
-
 // Driver provisions and exposes sandboxes. It is intentionally thin: lifecycle
 // plus endpoint exposure only. Data-plane operations (exec, files, terminal,
 // sessions, IDE, preview) are direct client-to-sandbox connections and are NOT

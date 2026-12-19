@@ -13,6 +13,8 @@ keywords: [安装, 自托管, start.sh, Docker, 登录, doctor]
 
 需要一台已安装 Git、Docker 和 Docker Compose 的 Linux 主机。默认启动脚本会拉取发布镜像，并在本机拉起 Grasp 服务与 Docker 沙箱网关。如果计划在共享主机、生产环境、Kubernetes 或 E2B 上部署，请先阅读[部署配置](/help/configuration/)。
 
+> 本版首次启动需要为 Grasp 和网关分别准备空数据库、独立数据目录和专用沙箱资源。旧版数据不会自动迁移。请保留原部署及其数据，供回退时使用。
+
 ## 启动发布镜像 {#start}
 
 发布版 Compose 配置默认使用宿主机网络，Grasp 服务与 Docker 网关会在所有网络接口上分别监听 `8080` 和 `8899` 端口。仅限本机评估时，请通过防火墙或安全组限制这两个端口的访问来源。
@@ -23,7 +25,7 @@ cd grasp
 ./start.sh -d
 ```
 
-在宿主机浏览器打开 [http://localhost:8080](http://localhost:8080)，执行 `./start.sh setup-code` 签发一次性安装码，并在页面中创建首位管理员账号（源码开发模式使用 `./start.sh dev setup-code`）。全新部署应使用空数据库、空数据目录和独立的沙箱资源。
+在宿主机浏览器打开 [http://localhost:8080](http://localhost:8080)，执行 `./start.sh setup-code` 签发一次性安装码，并在页面中创建首位管理员账号（源码开发模式使用 `./start.sh dev setup-code`）。
 
 启动后，在宿主机验证两项服务的健康状态：
 

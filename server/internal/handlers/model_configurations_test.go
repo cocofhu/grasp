@@ -9,14 +9,16 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/lifecycle/lifecycletest"
+	modelcatalog "github.com/cocofhu/grasp/internal/modelconfig/api/catalog"
 
 	credentialapi "github.com/cocofhu/grasp/internal/credential/api"
 	"github.com/cocofhu/grasp/internal/crypto"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/handlers"
 	"github.com/cocofhu/grasp/internal/modelconfig"
+	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
+
 	modelconfighttp "github.com/cocofhu/grasp/internal/modelconfig/httpapi"
-	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/gin-gonic/gin"
 )
 
@@ -36,7 +38,7 @@ func TestModelConfigurationHandlerLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h := &handlers.Handlers{ModelConfigurations: modelconfig.NewConfigurations(db)}
+	h := &handlers.Handlers{ModelConfigurations: modelcatalog.NewConfigurations(db)}
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
 	modelconfighttp.Register(router.Group("/api"), h.ModelConfigRouteConfig())

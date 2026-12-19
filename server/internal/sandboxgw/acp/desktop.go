@@ -10,8 +10,6 @@ import (
 	"strconv"
 )
 
-const desktopModeBrowser = "browser"
-
 // DesktopStatus is the sandbox GET /api/desktop/status body.
 type DesktopStatus struct {
 	Mode           string   `json:"mode"`
@@ -23,13 +21,7 @@ type DesktopStatus struct {
 	Apps           []string `json:"apps"`
 }
 
-// browserDesktop is what a runtime bundle without the desktop API reports.
-func browserDesktop() DesktopStatus {
-	return DesktopStatus{Mode: desktopModeBrowser, Holder: "agent", Apps: []string{}}
-}
-
-// GetDesktopStatus reads the desktop status. Older runtime bundles answer
-// 404 and count as the browser image.
+// GetDesktopStatus reads the runtime desktop status.
 func GetDesktopStatus(ctx context.Context, host string, port int, password string) (DesktopStatus, error) {
 	resp, err := chatRequest(ctx, http.MethodGet, host, port, password, "/api/desktop/status", nil)
 	if err != nil {
@@ -46,33 +38,15 @@ func SetDesktopControl(ctx context.Context, host string, port int, password, hol
 	if err != nil {
 		return DesktopStatus{}, err
 	}
-	if resp.StatusCode == http.StatusNotFound {
-		_, _ = io.Copy(io.Discard, resp.Body)
-		_ = resp.Body.Close()
-		return DesktopStatus{}, &ChatHTTPError{op: "desktop control", StatusCode: http.StatusNotFound}
-	}
 	return decodeDesktop(resp, "desktop control")
 }
 
 // SetDesktopClipboard replaces the sandbox desktop's text clipboard.
 func (s *BridgeSession) SetDesktopClipboard(ctx context.Context, host string, port int, password, text string) (DesktopClipboardState, error) {
 	body, _ := json.Marshal(map[string]string{"text": text})
-	resp, err := s.request(ctx, bridgeTarget{host, port, password}, http.MethodPut, "/api/desktop/clipboard?state=1", body)
+	resp, err := s.request(ctx, bridgeTarget{host, port, password}, http.MethodPut, "/api/desktop/clipboard", body)
 	if err != nil {
 		return DesktopClipboardState{}, err
-	}
-	if resp.StatusCode == http.StatusNoContent {
-		// Older bundles acknowledge the write without a revision. Wait for
-		// their XFixes observer to catch up before the next RFB input. A
-		// bundle without the state API can still paste the text it accepted.
-		_ = resp.Body.Close()
-		first, err := s.GetDesktopClipboardState(ctx, host, port, password, DesktopClipboardState{})
-		if err == nil && first.Generation != "" {
-			if state, err := s.GetDesktopClipboardState(ctx, host, port, password, first); err == nil {
-				return state, nil
-			}
-		}
-		return DesktopClipboardState{}, nil
 	}
 	return decodeClipboardState(resp, "desktop clipboard")
 }
@@ -104,14 +78,14 @@ func decodeClipboardState(resp *http.Response, op string) (DesktopClipboardState
 	}
 	var state DesktopClipboardState
 	err := json.NewDecoder(io.LimitReader(resp.Body, 1024)).Decode(&state)
+	if err == nil && state.Generation == "" {
+		return DesktopClipboardState{}, fmt.Errorf("%s: missing clipboard generation", op)
+	}
 	return state, err
 }
 
 func decodeDesktop(resp *http.Response, op string) (DesktopStatus, error) {
 	defer func() { _, _ = io.Copy(io.Discard, resp.Body); _ = resp.Body.Close() }()
-	if resp.StatusCode == http.StatusNotFound {
-		return browserDesktop(), nil
-	}
 	if resp.StatusCode != http.StatusOK {
 		return DesktopStatus{}, &ChatHTTPError{op: op, StatusCode: resp.StatusCode}
 	}

@@ -3,13 +3,12 @@ package previewbinding
 
 // Binding identifies the current resident without its launch configuration.
 type Binding struct {
-	ID       uint
-	Name     string
-	Profile  string
-	RunID    string
-	NodeID   string
-	ThreadID string
-	Token    string `json:"-"`
-	Running  bool
-	Solo     bool
+	ID        uint
+	Name      string
+	Profile   string
+	SessionID string
+
+	WorkDir string
+	Token   string `json:"-"`
+	Running bool
 }

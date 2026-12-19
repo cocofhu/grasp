@@ -31,7 +31,7 @@ function session(patch: Partial<SoloSession> = {}): SoloSession {
     id: 's1', userId: 'alice', title: 't', agentName: 'claude', status: 'running', restarts: 0,
     createdAt: '2026-11-25T10:00:00Z', updatedAt: '2026-11-25T10:00:00Z', busy: false, waiting: 0,
     sandboxId: 12,
-    repos: [{ position: 0, projectId: 'p', name: 'cocofhu/grasp', repoUrl: 'https://github.com/cocofhu/grasp', repoDirName: 'grasp', branch: 'main' }],
+    repos: [{ position: 0, repositoryId: 'p', name: 'cocofhu/grasp', repoUrl: 'https://github.com/cocofhu/grasp', repoDirName: 'grasp', branch: 'main' }],
     sandbox: {
       id: 12, name: 'grasp-solo-7f3a', status: 'running', connected: true, hasCodeServer: true,
       recoveryKind: 'snapshot', destroyAt: new Date(Date.now() + 2 * 3600_000).toISOString(),
@@ -73,7 +73,6 @@ beforeEach(() => {
   gatewayInfo.value = { enabled: false }
   taskInfo.value = {
     usage: { total: 0, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, reported: false, incomplete: false },
-    workflowRuns: [],
   }
   copied.length = 0
   localStorage.clear()
@@ -145,7 +144,7 @@ describe('SandboxInfoButton', () => {
     expect(wrapper.emitted('keepAlive')).toEqual([[true]])
   })
 
-  it('loads task usage only in expanded details and shows linked workflow names and Token breakdowns', async () => {
+  it('loads task usage only in expanded details and shows Token breakdowns', async () => {
     taskInfo.value = {
       usage: {
         total: 1_637_345, inputTokens: 1_012_345, outputTokens: 250_000, cacheReadTokens: 125_000, cacheWriteTokens: 250_000,
@@ -156,7 +155,6 @@ describe('SandboxInfoButton', () => {
           '未知/未分桶': { inputTokens: 12_345, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 },
         },
       },
-      workflowRuns: [{ id: 'linked-run', workflowName: '发布检查' }],
     }
     const wrapper = await render()
     await openPanel(wrapper)
@@ -179,8 +177,6 @@ describe('SandboxInfoButton', () => {
     expect(Array.from(valueBreakdown.querySelectorAll('dd'), dd => dd.textContent)).toEqual(['1,625,000', '12,345'])
     valueTrigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
     expect(q('sandbox-info-task-references')).toBeNull()
-    expect(q('sandbox-info-workflow-runs')!.querySelector('a')!.getAttribute('href')).toBe('/runs/linked-run')
-    expect(q('sandbox-info-workflow-runs')!.textContent!.trim()).toBe('发布检查')
     expect(q('sandbox-info-token-breakdown')).toBeNull()
     q('sandbox-info-token-trigger')!.dispatchEvent(new MouseEvent('mouseenter'))
     await flushPromises()

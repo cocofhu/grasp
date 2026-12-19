@@ -25,19 +25,19 @@
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
       '403':
         description: The workspace rejected the cross-origin request.
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
       '500':
         description: The model configuration store could not complete the operation.
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
   post:
     operationId: createModelConnection
     tags:
@@ -63,31 +63,31 @@
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
       '401':
         description: Workspace authentication is required.
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
       '403':
         description: The workspace rejected the cross-origin request.
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
       '404':
         description: The requested connection or its saved credential was not found.
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
       '500':
         description: The model configuration store could not complete the operation.
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
 /workspace/model-connections/{connectionId}:
   parameters:
   - name: connectionId
@@ -115,25 +115,25 @@
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
       '403':
         description: The workspace rejected the cross-origin request.
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
       '404':
         description: The requested connection or its saved credential was not found.
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
       '500':
         description: The model configuration store could not complete the operation.
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
   put:
     operationId: updateModelConnection
     tags:
@@ -159,31 +159,31 @@
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
       '401':
         description: Workspace authentication is required.
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
       '403':
         description: The workspace rejected the cross-origin request.
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
       '404':
         description: The requested connection or its saved credential was not found.
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
       '500':
         description: The model configuration store could not complete the operation.
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
   patch:
     operationId: patchModelConnection
     tags:
@@ -209,31 +209,31 @@
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
       '401':
         description: Workspace authentication is required.
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
       '403':
         description: The workspace rejected the cross-origin request.
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
       '404':
         description: The requested connection or its saved credential was not found.
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
       '500':
         description: The model configuration store could not complete the operation.
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
   delete:
     operationId: deleteModelConnection
     tags:
@@ -260,25 +260,25 @@
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
       '403':
         description: The workspace rejected the cross-origin request.
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
       '404':
         description: The requested connection or its saved credential was not found.
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
       '500':
         description: The model configuration store could not complete the operation.
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
 /workspace/model-connections/{connectionId}/models:
   parameters:
   - name: connectionId
@@ -296,8 +296,7 @@
     - WorkspaceSession: []
     responses:
       '200':
-        description: Advertised metadata without changing the saved catalog. Upstream failures return an empty list
-          and an application code.
+        description: Advertised metadata without changing the saved catalog.
         content:
           application/json:
             schema:
@@ -309,37 +308,36 @@
                   type: array
                   items:
                     $ref: '#/components/schemas/ModelconfigCatalogModel'
-                code:
-                  type: string
-                  description: Application error code when the upstream catalog is unavailable.
-                error:
-                  type: string
-                message:
-                  type: string
+      '502':
+        description: The upstream model catalog could not be read.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
       '401':
         description: Workspace authentication is required.
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
       '403':
         description: The workspace rejected the cross-origin request.
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
       '404':
         description: The requested connection or its saved credential was not found.
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
       '500':
         description: The model configuration store could not complete the operation.
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
 /workspace/model-configurations:
   get:
     operationId: listModelConfigurations
@@ -367,19 +365,19 @@
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
       '403':
         description: The workspace rejected the cross-origin request.
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
       '500':
         description: The model configuration store could not complete the operation.
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
   post:
     operationId: createModelConfiguration
     tags:
@@ -405,25 +403,25 @@
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
       '401':
         description: Workspace authentication is required.
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
       '403':
         description: The workspace rejected the cross-origin request.
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
       '500':
         description: The model configuration store could not complete the operation.
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
 /workspace/model-configurations/{configurationId}:
   parameters:
   - name: configurationId
@@ -451,25 +449,25 @@
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
       '403':
         description: The workspace rejected the cross-origin request.
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
       '404':
         description: The requested model configuration was not found.
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
       '500':
         description: The model configuration store could not complete the operation.
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
   put:
     operationId: updateModelConfiguration
     tags:
@@ -495,31 +493,31 @@
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
       '401':
         description: Workspace authentication is required.
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
       '403':
         description: The workspace rejected the cross-origin request.
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
       '404':
         description: The requested model configuration was not found.
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
       '500':
         description: The model configuration store could not complete the operation.
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
   delete:
     operationId: deleteModelConfiguration
     tags:
@@ -546,25 +544,25 @@
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
       '403':
         description: The workspace rejected the cross-origin request.
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
       '404':
         description: The requested model configuration was not found.
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
       '500':
         description: The model configuration store could not complete the operation.
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
 /workspace/tool-capabilities:
   get:
     operationId: listToolCapabilities
@@ -592,13 +590,13 @@
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
       '403':
         description: The workspace rejected the cross-origin request.
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
 /acp-backends/{backend}/models:
   parameters:
   - name: backend
@@ -635,25 +633,24 @@
                   type: array
                   items:
                     $ref: '#/components/schemas/ModelconfigCLIModel'
-                code:
-                  type: string
-                  description: Application error code when the upstream catalog is unavailable.
-                error:
-                  type: string
-                message:
-                  type: string
+      '502':
+        description: The upstream model catalog could not be read.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
       '401':
         description: Workspace authentication is required.
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
       '403':
         description: The workspace rejected the cross-origin request.
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
 /opencode/providers:
   get:
     operationId: listOpenCodeProviders
@@ -664,7 +661,7 @@
     - WorkspaceSession: []
     responses:
       '200':
-        description: Provider metadata and fetch time, or an empty list and error code when an upstream request fails.
+        description: Provider metadata and fetch time.
         content:
           application/json:
             schema:
@@ -679,31 +676,30 @@
                 fetchedAt:
                   type: string
                   format: date-time
-                code:
-                  type: string
-                  description: Application error code when the upstream catalog is unavailable.
-                error:
-                  type: string
-                message:
-                  type: string
+      '502':
+        description: The upstream model catalog could not be read.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
       '401':
         description: Workspace authentication is required.
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
       '403':
         description: The workspace rejected the cross-origin request.
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
       '503':
         description: The OpenCode catalog service is not configured.
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
 /opencode/providers/{provider}/models:
   parameters:
   - name: provider
@@ -741,45 +737,44 @@
                         type: string
                       name:
                         type: string
-                code:
-                  type: string
-                  description: Application error code when the upstream catalog is unavailable.
-                error:
-                  type: string
-                message:
-                  type: string
+      '502':
+        description: The upstream model catalog could not be read.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
       '400':
         description: A provider identifier is required.
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
       '401':
         description: Workspace authentication is required.
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
       '403':
         description: The workspace rejected the cross-origin request.
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
       '503':
         description: The OpenCode catalog service is not configured.
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
-/embed-api/solo/{runId}/model-catalog:
+              $ref: '#/components/schemas/Error'
+/embed-api/solo/{sessionId}/model-catalog:
   servers:
   - url: /
   parameters:
-  - name: runId
+  - name: sessionId
     in: path
     required: true
-    description: Synthetic run identifier for the owned Solo sandbox.
+    description: Session bound to the drawer.
     schema:
       type: string
   get:
@@ -807,7 +802,7 @@
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
       '503':
         description: The model catalog for the bound Agent is unavailable.
         headers:
@@ -816,7 +811,7 @@
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
       '404':
         description: The owned session could not be found.
         headers:
@@ -825,7 +820,7 @@
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
       '500':
         description: The owned session could not be read.
         headers:
@@ -834,4 +829,4 @@
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'

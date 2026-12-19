@@ -70,7 +70,7 @@ describe('agentsClient request coverage', () => {
       headers: { 'Accept-Language': 'zh-CN' },
     })
 
-    fetchMock.mockResolvedValueOnce(jsonResponse({ error: 'export denied' }, { status: 403 }))
+    fetchMock.mockResolvedValueOnce(jsonResponse({ code: 'export_denied', message: 'export denied' }, { status: 403 }))
     await expect(agentsClient.exportAgent('a')).rejects.toThrow('export denied')
     fetchMock.mockResolvedValueOnce(new Response('bad gateway', { status: 502 }))
     await expect(agentsClient.exportAgent('a')).rejects.toThrow('502 export failed')
@@ -98,7 +98,7 @@ describe('agentsClient request coverage', () => {
       headers: { 'Accept-Language': 'zh-CN' },
     })
 
-    fetchMock.mockResolvedValueOnce(jsonResponse({ error: 'workspace denied' }, { status: 403 }))
+    fetchMock.mockResolvedValueOnce(jsonResponse({ code: 'workspace_denied', message: 'workspace denied' }, { status: 403 }))
     await expect(agentsClient.exportWorkspaceAgents()).rejects.toThrow('workspace denied')
     fetchMock.mockResolvedValueOnce(new Response('oops', { status: 500 }))
     await expect(agentsClient.exportWorkspaceAgents()).rejects.toThrow('500 export failed')
@@ -128,11 +128,11 @@ describe('agentsClient request coverage', () => {
     expect((init.body as FormData).get('targetName')).toBe('new-agent')
     expect((init.body as FormData).get('mode')).toBe('create')
 
-    fetchMock.mockResolvedValueOnce(jsonResponse({ error: 'bad archive' }, { status: 400 }))
+    fetchMock.mockResolvedValueOnce(jsonResponse({ code: 'invalid_archive', message: 'bad archive' }, { status: 400 }))
     await expect(agentsClient.importWorkspaceAgents(file, { mode: 'rename' })).rejects.toThrow('bad archive')
     fetchMock.mockResolvedValueOnce(new Response('invalid', { status: 422 }))
     await expect(agentsClient.importWorkspaceAgents(file, { mode: 'rename' })).rejects.toThrow('422 import failed')
-    fetchMock.mockResolvedValueOnce(jsonResponse({ error: 'name exists' }, { status: 409 }))
+    fetchMock.mockResolvedValueOnce(jsonResponse({ code: 'name_conflict', message: 'name exists' }, { status: 409 }))
     await expect(agentsClient.importAgent(file, { targetName: 'a', mode: 'create' })).rejects.toThrow('name exists')
     fetchMock.mockResolvedValueOnce(new Response('invalid', { status: 500 }))
     await expect(agentsClient.importAgent(file, { targetName: 'a', mode: 'create' })).rejects.toThrow('500 import failed')

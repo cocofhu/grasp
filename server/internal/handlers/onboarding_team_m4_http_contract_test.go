@@ -8,11 +8,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/modelconfig"
+	modelcatalog "github.com/cocofhu/grasp/internal/modelconfig/api/catalog"
 	"github.com/cocofhu/grasp/internal/onboarding"
+
 	onboardingapi "github.com/cocofhu/grasp/internal/onboarding/api"
 	"github.com/cocofhu/grasp/internal/workspace"
-	"github.com/google/uuid"
 )
 
 func TestM4OnboardingHTTPContract(t *testing.T) {
@@ -36,21 +36,15 @@ func TestM4OnboardingHTTPContract(t *testing.T) {
 		"agents":               []map[string]string{{"templateId": "implement"}},
 	}, http.StatusBadRequest)
 	request := map[string]any{"modelConfigurationId": "model-onboarding", "language": "en"}
-	first := contract.request("publish", http.MethodPost, path, request, http.StatusOK).(map[string]any)
+	first := contract.request("provision", http.MethodPost, path, request, http.StatusOK).(map[string]any)
 	retry := contract.request("idempotent", http.MethodPost, path, request, http.StatusOK).(map[string]any)
-	id, ok := first["workflowId"].(string)
-	_, idErr := uuid.Parse(id)
-	if !ok || idErr != nil || retry["workflowId"] != id {
-		t.Fatalf("workflow identity invalid: %v, retry %v", first, retry)
-	}
-	if workflow, ok := hn.h.WF.Get(id); !ok || workflow.ID != id {
-		t.Fatalf("published workflow %q not found", id)
+	if first["soloAgentId"] != onboarding.OnboardingSoloAgentName || !reflect.DeepEqual(first, retry) {
+		t.Fatalf("changed bootstrap result: %v, retry %v", first, retry)
 	}
 	if names, ok := first["agentIds"].([]any); !ok || len(names) != 4 || !reflect.DeepEqual(names, retry["agentIds"]) {
 		t.Fatalf("agents = %#v, retry %#v", names, retry["agentIds"])
 	}
-	first["workflowId"] = "<published-workflow>"
-	retry["workflowId"] = "<published-workflow>"
+
 	contract.assertGolden("onboarding_m4_contract.json")
 }
 
@@ -67,7 +61,7 @@ func TestM4TeamHTTPContract(t *testing.T) {
 	contract.request("unavailable_retry", http.MethodPost, missing+"/retry", nil, http.StatusServiceUnavailable)
 
 	seedOnboardingModel(t, hn)
-	models := onboarding.NewModelSelection(modelconfig.NewConfigurations(hn.db), modelconfig.NewConnections(hn.db).Resolve)
+	models := onboarding.NewModelSelection(modelcatalog.NewConfigurations(hn.db), modelcatalog.NewConnections(hn.db).ResolveConfiguration)
 	team := onboarding.NewTeam(workspace.New(hn.db), hn.agents, models)
 	hn.h.Team = team
 	contract.request("malformed", http.MethodPost, path, 1, http.StatusBadRequest)

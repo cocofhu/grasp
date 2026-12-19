@@ -7,17 +7,14 @@
     "root"
   ],
   "unitsOfWork": [
-    "internal/engine/internal/sessionexec/commands.go#Engine.Reply",
-    "internal/engine/start_run.go#Engine.createQueuedRun",
+    "internal/chatsession/pending.go#PendingStore.Save",
     "internal/lifecycle/credential.go#CredentialRemoval.RemoveCredential",
-    "internal/lifecycle/project.go#ProjectRemoval.RemoveProject",
-    "internal/lifecycle/run.go#RunRemoval.RemoveRun",
-    "internal/lifecycle/workflow.go#WorkflowRemoval.RemoveWorkflow",
+    "internal/lifecycle/repository.go#RepositoryLifecycle.RemoveRepository",
+    "internal/lifecycle/repository.go#RepositoryLifecycle.PublishReferences",
     "internal/sandboxops/admission.go#Admission.Create",
     "internal/sandboxops/admission.go#Admission.Reserve",
-    "internal/sandboxops/artifact_file.go#ArtifactFileSave.SaveFileRevision",
     "internal/sandboxops/file_delivery.go#FileDelivery.CommitDelivery",
-    "internal/soloflow/resident_route_records.go#ResidentRouteRecords.saveRoute"
+    "internal/soloflow/session/solo_record_queries.go#SoloService.publishSession"
   ],
   "seams": {
     "agent-backends": {
@@ -56,19 +53,8 @@
         "internal/mcp/toolreg/provider/file",
         "internal/mcp/toolreg/provider/history",
         "internal/mcp/toolreg/provider/interaction",
-        "internal/mcp/toolreg/provider/outcome",
-        "internal/mcp/toolreg/provider/plan",
         "internal/mcp/toolreg/provider/preview",
-        "internal/mcp/toolreg/provider/structured"
-      ],
-      "config": ""
-    },
-    "node-types": {
-      "definition": "internal/nodereg/api",
-      "providers": [
-        "internal/nodereg/provider/agent",
-        "internal/nodereg/provider/input",
-        "internal/nodereg/provider/output"
+        "internal/mcp/toolreg/provider/workspace"
       ],
       "config": ""
     },

@@ -1,7 +1,7 @@
 {
   "shell": {
     "appName": "Grasp",
-    "tagline": "Dev workflow orchestration",
+    "tagline": "Build with your agents",
     "logout": "Log out",
     "langSelect": "Language / 语言",
     "theme": {
@@ -21,43 +21,30 @@
       "navShown": "Navigation shown",
       "backToList": "Back to list"
     },
-    "runNotifications": {
-      "title": "Notifications",
-      "unreadCount": "{n} unread",
-      "empty": "No notifications",
-      "emptyHint": "Notifications appear only after a run completes or fails",
-      "emptyRunsHint": "In-progress work stays on the Runs page",
-      "moreHint": "{n} more not shown",
-      "viewAll": "View all notifications",
-      "markAllRead": "Mark all read",
-      "beforeBaseline": "Before baseline · not unread",
-      "clickForOutput": "Click to view outputs",
-      "clickForDetail": "Click to view details",
-      "neutralTitle": "{name} · {status}",
-      "outputTitle": "Run outputs",
-      "markAsRead": "Mark as read",
-      "noFinalResults": "No final results to preview",
-      "noFinalResultsHint": "The output node has no final-result sources configured, or no result cards were produced.",
-      "noFinalResultsNote": "This dialog will not fall back to the full artifact list. Use run detail or Artifacts for triage.",
-      "openRunDetail": "Open run detail",
-      "viewArtifacts": "View Artifacts",
-      "focusOutputPrefix": "Focused output node",
-      "focusOutputType": "type: output",
-      "focusOutputSource": "Final result sources → cards",
-      "focusOutputAligned": "Aligned with run detail",
-      "loadingOutputs": "Loading outputs…"
-    },
     "statusMetrics": {
       "accountingIncomplete": "Some usage is incomplete, pending or from unverified historical records. Values show recorded usage.",
       "aria": "Platform status metrics",
       "tokens": "Cumulative tokens",
       "today": "Today's tokens",
       "running": "Running",
-      "queued": "Queued",
       "cardTokenTitle": "Token",
-      "cardRunTitle": "Runs",
       "openStats": "Open statistics",
-      "openRuns": "Open runs"
+      "openChats": "Open chats",
+      "cardSessionTitle": "Active chats"
+    },
+    "notifications": {
+      "title": "Notifications",
+      "unreadCount": "{n} unread",
+      "empty": "No notifications",
+      "emptyHint": "Completed and failed tasks appear here.",
+      "moreHint": "{n} more not shown",
+      "viewAll": "View all notifications",
+      "markAllRead": "Mark all read",
+      "beforeBaseline": "Before baseline · not unread",
+      "clickForDetail": "Open conversation",
+      "neutralTitle": "{name} · {status}",
+      "markAsRead": "Mark as read",
+      "emptySessionsHint": "Open the conversation to view work in progress."
     }
   }
 }

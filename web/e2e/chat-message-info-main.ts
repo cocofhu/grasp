@@ -5,8 +5,8 @@ import { initLocale, setLocale } from '../src/lib/shared/locale'
 import { setTheme } from '../src/lib/shared/theme'
 import VendorMark from '../src/components/agent/VendorMark.vue'
 import CredentialProviderLogo from '../src/components/workspace/CredentialProviderLogo.vue'
-import AgentTimeline from '../src/components/run/AgentTimeline.vue'
-import ChatUserMessage from '../src/components/run/ChatUserMessage.vue'
+import AgentTimeline from '../src/components/conversation/AgentTimeline.vue'
+import ChatUserMessage from '../src/components/conversation/ChatUserMessage.vue'
 import SoloModelSelect from '../src/components/solo/SoloModelSelect.vue'
 import type { ChatMessageMetadata } from '../src/lib/shared/types'
 
@@ -47,12 +47,12 @@ async function bootstrap() {
           { id: 'deepseek-current', name: 'DeepSeek', vendor: 'deepseek', backend: false, unavailable: false },
         ] }),
       ]),
-      ...['Solo', 'Workflow'].map(kind => h('section', { class: 'mb-8 rounded-lg border border-line p-4', 'data-testid': 'chat-'+kind.toLowerCase() }, [
+      ...['Solo', 'Handoff'].map(kind => h('section', { class: 'mb-8 rounded-lg border border-line p-4', 'data-testid': 'chat-'+kind.toLowerCase() }, [
         h('h2', { class: 'mb-4 text-sm text-txt2' }, kind),
         h(ChatUserMessage, { text: 'Continue the task.', createdAt: '2026-10-28T08:00:00Z' }),
         h(AgentTimeline, { parts: [{ kind: 'message', text: 'This reply records its own execution and token usage.' }], completed: true, metadata, startedAt: metadata.startedAt, endedAt: metadata.endedAt }),
       ])),
-      ...['solo', 'workflow'].map(kind => h('section', { class: 'mb-8 rounded-lg border border-line p-4', 'data-testid': 'fold-'+kind }, [
+      ...['solo', 'handoff'].map(kind => h('section', { class: 'mb-8 rounded-lg border border-line p-4', 'data-testid': 'fold-'+kind }, [
         h('button', { type: 'button', 'data-testid': 'start-turn', onClick: () => { active.value[kind] = true } }, 'Start next turn'),
         h('button', { type: 'button', 'data-testid': 'finish-turn', onClick: () => { active.value[kind] = false } }, 'Finish turn'),
         h(AgentTimeline, {

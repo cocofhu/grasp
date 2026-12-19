@@ -14,7 +14,6 @@ import (
 	"github.com/cocofhu/grasp/internal/crypto"
 	"github.com/cocofhu/grasp/internal/envauth"
 	"github.com/cocofhu/grasp/internal/modelconfig"
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/runtime"
 )
 
@@ -113,10 +112,8 @@ func TestWorkspaceCredentialRejectsReservedAndInvalidKeys(t *testing.T) {
 			t.Fatalf("%s: want credentialapi.ErrCredentialEnvKey, got %v", in.Name, err)
 		}
 	}
-	for _, typ := range []string{"workflow"} {
-		if _, err := s.Create(credentialapi.CredentialInput{Purpose: models.CredentialPurpose(typ), Type: models.CredentialType(typ), Name: typ, EnvKey: "X", Value: "v"}); !errors.Is(err, credentialapi.ErrCredentialPurpose) {
-			t.Fatalf("%s: adapter type must not be creatable, got %v", typ, err)
-		}
+	if _, err := s.Create(credentialapi.CredentialInput{Purpose: "unknown", Type: "custom", Name: "invalid", EnvKey: "X", Value: "v"}); !errors.Is(err, credentialapi.ErrCredentialPurpose) {
+		t.Fatalf("unknown credential purpose accepted: %v", err)
 	}
 	created, err := s.Create(credentialapi.CredentialInput{Purpose: "custom", Type: "custom", Name: "ok", EnvKey: "MY_TOKEN", Value: "v"})
 	if err != nil {

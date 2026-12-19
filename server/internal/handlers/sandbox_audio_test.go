@@ -34,7 +34,7 @@ func TestSandboxAudioEarlyFailures(t *testing.T) {
 	fg := sandboxtest.New(t)
 	mgr := sandbox.NewManager(fg.Client(), sandbox.ManagerOptions{InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace"})
 	skills := agentcatalogtest.New(t.TempDir())
-	hostMCP := mcp.NewHost(artifact.NewLegacyService(db))
+	hostMCP := mcp.NewHost(mcp.NewArtifactStore(artifact.New(db, 0).API()))
 	sbx := resident.New(db, mgr, skills, hostMCP, resident.Options{Max: 2, IdleTTL: time.Minute}, ledgertest.Writer(db))
 	bsvc := browser.New(&nopSandboxExec{}, browser.Config{})
 
@@ -43,7 +43,7 @@ func TestSandboxAudioEarlyFailures(t *testing.T) {
 	r.GET("/a-nil-sbx/:sandboxId", (&Handlers{Browser: bsvc}).SandboxAudio)
 	r.GET("/a/:sandboxId", (&Handlers{Browser: bsvc, Sbx: sbx}).SandboxAudio)
 
-	stopped := models.Sandbox{Name: "sb-stopped", Purpose: "solo", Status: "stopped"}
+	stopped := models.Sandbox{Name: "sb-stopped", ProjectID: new("audio"), ProjectOwner: "alice", Status: "stopped"}
 	if err := db.Create(&stopped).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -68,7 +68,7 @@ func TestSandboxAudioEarlyFailures(t *testing.T) {
 
 func TestServeDesktopAudioRelaysBinary(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	viewerLeft := make(chan struct{})
+	viewerLeft := make(chan struct{}, 1)
 	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/audio" {
 			http.NotFound(w, r)
@@ -82,7 +82,7 @@ func TestServeDesktopAudioRelaysBinary(t *testing.T) {
 		_ = c.WriteMessage(websocket.TextMessage, []byte("ignored"))
 		_ = c.WriteMessage(websocket.BinaryMessage, []byte{1, 2, 3, 4})
 		if _, _, err := c.ReadMessage(); err != nil {
-			close(viewerLeft)
+			viewerLeft <- struct{}{}
 		}
 	}))
 	defer up.Close()

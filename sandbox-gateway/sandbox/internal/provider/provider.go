@@ -178,21 +178,18 @@ type Capabilities struct {
 	Resume bool
 }
 
+// SessionProber checks a resumable native session before sending new work.
+// Probe must be read-only and respect the deadline even if the agent hangs.
+type SessionProber interface {
+	Probe(context.Context) error
+}
+
 // ConfigReader is implemented by sessions whose process reads credentials or
 // settings from files only when it starts. Once any of them changes, the
 // bridge replaces the process before the next turn, resuming the native
 // session, so a renewed login or edited config takes effect.
 type ConfigReader interface {
 	ConfigFiles() []string
-}
-
-// StartupToolLoader is implemented by sessions whose process reads its MCP
-// servers' tool lists only when it starts and ignores
-// notifications/tools/list_changed. Once the platform announces a new tool
-// list generation, the bridge replaces the process before the next turn,
-// resuming the native session, so the agent can call the current tools.
-type StartupToolLoader interface {
-	LoadsToolsAtStart() bool
 }
 
 // Steerer delivers input into the running turn of a session whose

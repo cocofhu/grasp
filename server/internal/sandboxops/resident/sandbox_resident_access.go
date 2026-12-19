@@ -7,12 +7,12 @@ import (
 	"github.com/cocofhu/grasp/internal/envauth"
 	"github.com/cocofhu/grasp/internal/models"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
-	"github.com/cocofhu/grasp/internal/workspacechanges"
+	changes "github.com/cocofhu/grasp/internal/workspacechanges/api/capture"
 )
 
 // EffectiveAgent applies the current shared settings to an execution snapshot.
 func (s *Service) EffectiveAgent(agent agentapi.Agent) agentapi.Agent {
-	return s.effectiveAgent(agent)
+	return s.skills.Effective(agent)
 }
 
 // LockRecovery serializes Solo admission with resident recovery or release.
@@ -25,12 +25,7 @@ func (s *Service) AttachResident(ctx context.Context, id uint) (*sandbox.Sandbox
 	return s.soloHandle(ctx, id)
 }
 
-// RestartSoloAgent restarts the coding session within its current resident.
-func (s *Service) RestartSoloAgent(ctx context.Context, id uint) error {
-	return s.restartSoloAgent(ctx, id)
-}
-
-func (s *Service) WorkspaceCaptureBinder() workspacechanges.BindCapture {
+func (s *Service) WorkspaceCaptureBinder() changes.BindCapture {
 	return s.changes
 }
 
@@ -38,23 +33,15 @@ func (s *Service) GitCredentialResolver() envauth.GitCredentialFunc {
 	return s.gitCredential
 }
 
-func (s *Service) ProjectCommitLookup() func(id string) (name, email, credentialID string, ok bool) {
-	return s.project
+func (s *Service) RepositoryCommitLookup() func(id string) (name, email, credentialID string, ok bool) {
+	return s.repository
 }
 
-func (s *Service) SoloAskNamespace(id uint) string {
-	if s.soloScope == nil || id == 0 {
-		return ""
+func (s *Service) TakeSandboxAsks(sessionID string) ([]models.ReactQuestion, []models.ReactForm) {
+	if s.tools == nil {
+		return nil, nil
 	}
-	row, err := s.Get(id)
-	if err != nil {
-		return ""
-	}
-	return row.RunID
-}
-
-func (s *Service) TakeSandboxAsks(runID string) ([]models.ReactQuestion, []models.ReactForm) {
-	return s.soloScope.TakeSoloAsks(runID)
+	return s.tools.TakePendingQuestions(sessionID), s.tools.TakePendingForms(sessionID)
 }
 
 func (s *Service) SetSoloBusyLookup(lookup func(uint) bool) {

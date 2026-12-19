@@ -31,7 +31,6 @@ import (
 func TestPreviewServiceSoloLookupAndPermissions(t *testing.T) {
 	for _, tc := range []struct {
 		name        string
-		nodeID      string
 		change      func(*models.Sandbox, *models.SoloSession, *agentapi.Agent)
 		noSession   bool
 		noAgent     bool
@@ -40,17 +39,15 @@ func TestPreviewServiceSoloLookupAndPermissions(t *testing.T) {
 		wantDirect  bool
 		wantBinding bool
 	}{
-		{name: "legacy empty node", wantLookup: true, wantDirect: true, wantBinding: true},
-		{name: "explicit Solo node", change: func(sb *models.Sandbox, _ *models.SoloSession, _ *agentapi.Agent) { sb.NodeID = "solo" }, wantLookup: true, wantDirect: true, wantBinding: true},
-		{name: "wrong requested node", nodeID: "other", wantBinding: true},
-		{name: "wrong stored node", change: func(sb *models.Sandbox, _ *models.SoloSession, _ *agentapi.Agent) { sb.NodeID = "other" }},
+		{name: "shared resident", wantLookup: true, wantDirect: true, wantBinding: true},
+		{name: "wrong project owner", change: func(sb *models.Sandbox, _ *models.SoloSession, _ *agentapi.Agent) { sb.ProjectOwner = "other" }},
 		{name: "unnamed sandbox", change: func(sb *models.Sandbox, _ *models.SoloSession, _ *agentapi.Agent) { sb.Name = "" }},
 		{name: "missing session", noSession: true},
 		{name: "previous restart generation", change: func(_ *models.Sandbox, session *models.SoloSession, _ *agentapi.Agent) { session.SandboxID++ }},
-		{name: "wrong session", change: func(sb *models.Sandbox, _ *models.SoloSession, _ *agentapi.Agent) { sb.ThreadID = "other-session" }},
+		{name: "wrong session", change: func(sb *models.Sandbox, _ *models.SoloSession, _ *agentapi.Agent) { sb.ProjectID = nil }},
 		{name: "wrong agent", change: func(_ *models.Sandbox, session *models.SoloSession, _ *agentapi.Agent) {
 			session.AgentName = "other-agent"
-		}},
+		}, wantLookup: true},
 		{name: "closed session", change: func(_ *models.Sandbox, session *models.SoloSession, _ *agentapi.Agent) {
 			session.Status = models.SoloStatusClosed
 		}},
@@ -60,7 +57,7 @@ func TestPreviewServiceSoloLookupAndPermissions(t *testing.T) {
 		{name: "failed session", change: func(_ *models.Sandbox, session *models.SoloSession, _ *agentapi.Agent) {
 			session.Status = models.SoloStatusError
 		}},
-		{name: "wrong purpose", change: func(sb *models.Sandbox, _ *models.SoloSession, _ *agentapi.Agent) { sb.Purpose = "run" }},
+		{name: "other project", change: func(_ *models.Sandbox, session *models.SoloSession, _ *agentapi.Agent) { session.ProjectID = "other" }},
 		{name: "no preview grant", change: func(_ *models.Sandbox, _ *models.SoloSession, agent *agentapi.Agent) { agent.Capabilities.Tools = nil }, wantLookup: true, wantBinding: true},
 		{name: "nil capabilities", change: func(_ *models.Sandbox, _ *models.SoloSession, agent *agentapi.Agent) { agent.Capabilities = nil }, wantLookup: true, wantBinding: true},
 		{name: "deleted agent", noAgent: true, wantLookup: true},
@@ -70,10 +67,11 @@ func TestPreviewServiceSoloLookupAndPermissions(t *testing.T) {
 			db := databasetest.TemporarySQLite(t)
 			agents := agentcatalogtest.New(t.TempDir())
 			agent := agentapi.Agent{Name: "preview-agent", AcpBackend: clicatalog.BackendCursor, Capabilities: &models.AgentCapabilities{
-				Interaction: models.InteractionAuto, Tools: []string{models.ToolSetPreview},
+				Tools: []string{models.ToolSetPreview},
 			}}
-			sb := models.Sandbox{ID: 312, Name: "sb-solo", RunID: "solo-session-generation", Token: "persisted-token", ThreadID: "session", Profile: agent.Name, Purpose: models.SandboxPurposeSolo, Status: "running"}
-			session := models.SoloSession{ID: "session", AgentName: agent.Name, SandboxID: sb.ID, Status: models.SoloStatusRunning}
+			project := "f"
+			sb := models.Sandbox{ID: 312, Name: sandboxtest.LocalID("sb-solo"), ProjectID: &project, ProjectOwner: "owner", Token: "persisted-token", Status: "running"}
+			session := models.SoloSession{ID: "session", UserID: "owner", ProjectID: project, AgentName: agent.Name, SandboxID: sb.ID, Status: models.SoloStatusRunning}
 			if tc.change != nil {
 				tc.change(&sb, &session, &agent)
 			}
@@ -94,18 +92,14 @@ func TestPreviewServiceSoloLookupAndPermissions(t *testing.T) {
 			if !tc.noCatalog {
 				svc.SetAgentsForTest(agents)
 			}
-			nodeID := tc.nodeID
-			if nodeID == "" {
-				nodeID = "solo"
-			}
-			name, ok := svc.SandboxForRunNode(sb.RunID, nodeID)
+			name, ok := svc.SandboxForSession(session.ID)
 			if ok != tc.wantLookup || (ok && name != sb.Name) {
-				t.Fatalf("SandboxForRunNode = %q, %v; want lookup %v", name, ok, tc.wantLookup)
+				t.Fatalf("SandboxForSession = %q, %v; want lookup %v", name, ok, tc.wantLookup)
 			}
-			if got := svc.DirectPreview(sb.RunID, nodeID); got != tc.wantDirect {
+			if got := svc.DirectPreview(session.ID); got != tc.wantDirect {
 				t.Fatalf("DirectPreview = %v; want %v", got, tc.wantDirect)
 			}
-			binding, caps, _, ok := svc.SoloMCPBinding(sb.RunID)
+			binding, caps, _, ok := svc.SoloMCPBinding(session.ID)
 			if ok != tc.wantBinding || (ok && (binding.ID != sb.ID || binding.Token != sb.Token)) {
 				t.Fatalf("SoloMCPBinding = %+v, %v; want binding %v", binding, ok, tc.wantBinding)
 			}
@@ -116,64 +110,43 @@ func TestPreviewServiceSoloLookupAndPermissions(t *testing.T) {
 	}
 }
 
-func TestPreviewServiceWorkflowSharedKeepsGraphPermissions(t *testing.T) {
+func TestPreviewSessionOwnsPinAndDrawer(t *testing.T) {
 	db := databasetest.TemporarySQLite(t)
 	svc := previewtest.New(db, nil, preview.Options{})
-	// A workflow keeps its snapshotted graph permissions, even when its shared
-	// sandbox's current Agent configuration has a different preview grant.
-	svc.SetAgentsForTest(fakeAgentLookup{"current-agent": {Name: "current-agent", Capabilities: testAutoCaps}})
-	run := models.Run{ID: "shared-workflow", Graph: models.Graph{Nodes: []models.Node{
-		agentNode("n1", "preview", testReviewCaps), agentNode("n2", "plain", testAutoCaps),
-	}}}
-	if err := db.Create(&run).Error; err != nil {
-		t.Fatal(err)
-	}
-	shared := models.Sandbox{Name: "sb-shared", RunID: run.ID, NodeID: "n2", Profile: "current-agent", Purpose: "run", Shared: true, Status: "running"}
-	if err := db.Create(&shared).Error; err != nil {
-		t.Fatal(err)
-	}
-	if name, ok := svc.SandboxForRunNode(run.ID, "n1"); !ok || name != shared.Name {
-		t.Fatalf("shared workflow lookup = %q, %v", name, ok)
-	}
-	if !svc.DirectPreview(run.ID, "n1") || svc.DirectPreview(run.ID, "n2") {
-		t.Fatal("shared workflow permissions must come from the requested graph node")
-	}
-	if _, _, _, ok := svc.SoloMCPBinding(run.ID); ok {
-		t.Fatal("workflow sandbox resolved as a Solo MCP binding")
-	}
-}
-
-func TestPreviewServiceSoloDatabaseFailureDoesNotGrantPreview(t *testing.T) {
-	db := databasetest.TemporarySQLite(t)
-	svc := previewtest.New(db, nil, preview.Options{})
-	svc.SetAgentsForTest(fakeAgentLookup{"preview-agent": {Name: "preview-agent", Capabilities: testReviewCaps}})
-	sb := models.Sandbox{Name: "sb-solo", RunID: "solo-current", ThreadID: "session", Profile: "preview-agent", Purpose: models.SandboxPurposeSolo}
+	project := "shared"
+	sb := models.Sandbox{Name: "shared", ProjectID: &project, ProjectOwner: "owner", Status: "running"}
 	if err := db.Create(&sb).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Create(&models.SoloSession{ID: "session", SandboxID: sb.ID, AgentName: sb.Profile, Status: models.SoloStatusRunning}).Error; err != nil {
+	for _, id := range []string{"chat-a", "chat-b"} {
+		session := models.SoloSession{ID: id, ProjectID: project, UserID: "owner", AgentName: id, SandboxID: sb.ID, Status: models.SoloStatusRunning, WorkDir: id}
+		if err := db.Create(&session).Error; err != nil {
+			t.Fatal(err)
+		}
+		if err := svc.PinSoloArtifact(id, id+".html"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, ok := svc.SoloPreviewSession("chat-a", "other"); ok {
+		t.Fatal("foreign owner")
+	}
+	for _, id := range []string{"chat-a", "chat-b"} {
+		var session models.SoloSession
+		if err := db.Take(&session, "id = ?", id).Error; err != nil || session.PreviewArtifact != id+".html" {
+			t.Fatalf("wrong pin %q: %v", session.PreviewArtifact, err)
+		}
+		if binding, ok := svc.SoloPreviewSession(id, "owner"); !ok || binding.Profile != id || binding.SessionID != id || binding.WorkDir != id {
+			t.Fatalf("wrong binding %+v", binding)
+		}
+	}
+	if err := db.Migrator().DropTable(&models.Sandbox{}); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Migrator().DropTable(&models.Run{}); err != nil {
-		t.Fatal(err)
+	if _, ok := svc.SoloPreviewSession("chat-a", "owner"); ok {
+		t.Fatal("broken resident")
 	}
-	if _, _, _, ok := svc.SoloMCPBinding(sb.RunID); !ok {
-		t.Fatal("test fixture must remain a valid Solo binding")
-	}
-	if svc.DirectPreview(sb.RunID, "solo") {
-		t.Fatal("a failed workflow query must not be treated as a missing workflow")
-	}
-	if _, _, _, ok := (&preview.Service{}).SoloMCPBinding(sb.RunID); ok {
-		t.Fatal("unconfigured service returned a Solo binding")
-	}
-	if _, ok := (&preview.Service{}).SandboxForRunNode(sb.RunID, "solo"); ok {
-		t.Fatal("unconfigured service resolved a sandbox")
-	}
-	if _, ok := svc.SandboxForRunNode("", "solo"); ok {
-		t.Fatal("empty run ID resolved a sandbox")
-	}
-	if _, ok := svc.SandboxForRunNode(sb.RunID, ""); ok {
-		t.Fatal("empty node ID resolved a sandbox")
+	if err := svc.PinSoloArtifact("chat-a", "bad"); err == nil {
+		t.Fatal("unbound pin")
 	}
 }
 
@@ -181,7 +154,7 @@ func TestPreviewServiceSoloSetPreview(t *testing.T) {
 	db := databasetest.TemporarySQLite(t)
 	agents := agentcatalogtest.New(t.TempDir())
 	agent := agentapi.Agent{Name: "preview-agent", AcpBackend: clicatalog.BackendCursor, Capabilities: &models.AgentCapabilities{
-		Interaction: models.InteractionAuto, Tools: []string{models.ToolSetPreview},
+		Tools: []string{models.ToolSetPreview},
 	}}
 	if err := agents.Save(agent); err != nil {
 		t.Fatal(err)
@@ -195,30 +168,31 @@ func TestPreviewServiceSoloSetPreview(t *testing.T) {
 	}))
 	t.Cleanup(app.Close)
 	fg := sandboxtest.New(t)
-	fg.Seed("sb-solo")
-	fg.SetEndpoints("sb-solo", map[string]string{"session": "127.0.0.1:34567", "ssh": "127.0.0.1:2222", "18081": app.Listener.Addr().String()})
+	fg.Seed(sandboxtest.LocalID("sb-solo"))
+	fg.SetEndpoints(sandboxtest.LocalID("sb-solo"), map[string]string{"session": "127.0.0.1:34567", "ssh": "127.0.0.1:2222", "18081": app.Listener.Addr().String()})
 	mgr := sandbox.NewManager(fg.Client(), sandbox.ManagerOptions{InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace"})
 	svc := previewtest.New(db, mgr, preview.Options{})
 	svc.SetAgentsForTest(agents)
-	host := mcp.NewHost(artifact.NewLegacyService(db))
+	host := mcp.NewHost(mcp.NewArtifactStore(artifact.New(db, 0).API()))
 	host.SetPreviewStore(svc)
 	host.SetPreviewSandboxOps(svc)
 	exposePolicy, _, err := previewexpose.NewPolicy(previewexpose.PolicyOptions{
-		Connections: []previewexpose.ConnSpec{{Transport: "direct"}},
+		Connections: []previewexpose.ConnSpec{{ConnID: "local", Transport: "direct"}},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	host.SetPreviewExposePolicy(exposePolicy)
-	host.AddScopeSource(sandboxops.SoloScopeSource(db, agents))
-	const runID = "solo-current-generation"
+	host.AddScopeSource(sandboxops.SessionScopeSource(db, agents))
+	const sessionID = "chat-id"
+	project := "f"
 	token := mcp.NewToken()
-	host.SetActiveNode(runID, "solo", agent.Capabilities.Clone(), "")
-	sb := models.Sandbox{Name: "sb-solo", RunID: runID, Token: token, Profile: agent.Name, ThreadID: "session", Purpose: models.SandboxPurposeSolo, Status: "running"}
+	host.SetActiveSession(sessionID, agent.Capabilities.Clone(), "")
+	sb := models.Sandbox{Name: sandboxtest.LocalID("sb-solo"), Token: "guest-token", ProjectOwner: "owner", ProjectID: &project, Status: "running"}
 	if err := db.Create(&sb).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Create(&models.SoloSession{ID: "session", SandboxID: sb.ID, AgentName: agent.Name, Status: models.SoloStatusRunning}).Error; err != nil {
+	if err := db.Create(&models.SoloSession{ID: sessionID, ProjectID: project, UserID: "owner", ToolToken: token, ChatID: "guest-chat", SandboxID: sb.ID, AgentName: agent.Name, Status: models.SoloStatusRunning}).Error; err != nil {
 		t.Fatal(err)
 	}
 	var switched, checked bool
@@ -241,7 +215,7 @@ func TestPreviewServiceSoloSetPreview(t *testing.T) {
 
 	call := func() (bool, string) {
 		t.Helper()
-		status, body := host.ServeRPC(runID, token, []byte(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"set_preview","arguments":{"port":3080,"label":"Solo app"}}}`))
+		status, body := host.ServeRPC(sessionID, token, []byte(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"set_preview","arguments":{"port":3080,"label":"Solo app"}}}`))
 		var response struct {
 			Result struct {
 				IsError bool                    `json:"isError"`
@@ -259,16 +233,12 @@ func TestPreviewServiceSoloSetPreview(t *testing.T) {
 	if !switched || !checked {
 		t.Fatalf("preview did not switch injector and check the listener: switched=%v checked=%v", switched, checked)
 	}
-	rec, ok := svc.GetPreviewPort(runID, "solo", 3080)
+	rec, ok := svc.GetPreviewPort(sessionID, 3080)
 	if !ok || !rec.Healthy || rec.Host != app.URL || rec.SandboxName != sb.Name || rec.KeepalivePID != 4242 || rec.InjectorPort != 18081 {
 		t.Fatalf("persisted preview = %+v, %v", rec, ok)
 	}
 
-	host.SetActiveNode(runID, "other", agent.Capabilities.Clone(), "")
-	if isError, text := call(); !isError || !strings.Contains(text, "沙箱未就绪") {
-		t.Fatalf("wrong node registered Solo preview: isError=%v text=%s", isError, text)
-	}
-	host.SetActiveNode(runID, "solo", &models.AgentCapabilities{Interaction: models.InteractionAuto}, "")
+	host.SetActiveSession(sessionID, &models.AgentCapabilities{}, "")
 	if isError, text := call(); !isError {
 		t.Fatalf("ungranted Agent registered Solo preview: %s", text)
 	}

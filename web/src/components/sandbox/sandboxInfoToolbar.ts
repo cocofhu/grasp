@@ -4,7 +4,7 @@ import SandboxInfoButton from './SandboxInfoButton.vue'
 export type SandboxInfoToolbarProps = Pick<
   InstanceType<typeof SandboxInfoButton>['$props'],
   'session' | 'busy' | 'queued' | 'paused' | 'waking' | 'readonly' | 'pending' | 'keepAliveSaving' |
-  'onAction' | 'onKeepAlive' | 'onRefresh'
+  'conversationActions' | 'onAction' | 'onKeepAlive' | 'onRefresh'
 >
 
 export const sandboxInfoToolbarEntry: ConversationToolbarWidget = {

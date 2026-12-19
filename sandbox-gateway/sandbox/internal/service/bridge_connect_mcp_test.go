@@ -22,7 +22,8 @@ func TestMcpChanged(t *testing.T) {
 		{"other servers", json.RawMessage(`[{"name":"a"}]`), json.RawMessage(`[{"name":"b"}]`), true},
 		{"same servers", json.RawMessage(`[{"name":"a","url":"u"}]`), json.RawMessage(`[ {"url":"u", "name":"a"} ]`), false},
 		{"empty to empty", json.RawMessage(`[]`), json.RawMessage(`[]`), false},
-		{"servers to empty", json.RawMessage(`[{"name":"a"}]`), json.RawMessage(`[]`), false},
+		{"servers to empty", json.RawMessage(`[{"name":"a"}]`), json.RawMessage(`[]`), true},
+		{"passive observer", json.RawMessage(`[{"name":"a"}]`), nil, false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

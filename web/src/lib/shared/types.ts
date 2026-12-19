@@ -1,110 +1,16 @@
-import type { AgentCapabilities, MessageReference, RepoChoice, SessionRepo, TokenAccountingStatus } from '../api/apiTypes'
+import type { MessageReference, TokenAccountingStatus } from '../api/apiTypes'
 import type { components } from '../api/generated/openapi'
 import type { ContextCommand } from '../chat/chatCommands'
 
 export type AgentLanguage = 'zh-CN' | 'en'
 
-export type NodeType =
-  | 'input'
-  | 'output'
-  | 'set_var'
-  | 'branch'
-  | 'agent'
-  | 'human_gate'
-
-export type NodeRunStatus =
-  | 'pending'
-  | 'running'
-  | 'waiting_human'
-  | 'completed'
-  | 'failed'
-  | 'skipped'
-  | 'cancelled'
-
-export interface WFNode {
-  id: string
-  type: NodeType
-  label: string
-  position: { x: number; y: number }
-  config: Record<string, any>
-  // FSM: 标记为可回滚检查点(失败可恢复到此处的变量快照重跑)
-  checkpoint?: boolean
-  /** Agent capabilities snapshotted onto run graphs at run start (never on definitions). */
-  caps?: AgentCapabilities
-  /** Language snapshotted onto an Agent node at run start. */
-  language?: AgentLanguage
-}
-
-// FSM 转移类型:正常成功路由 / 失败转移 / 回滚到 checkpoint
-export type EdgeKind = 'success' | 'failure' | 'rollback'
-
-export interface WFEdge {
-  id: string
-  source: string
-  /** Source outlet: branch case id / "else", human_gate action id, "pass" / "fail"; empty = plain outlet. */
-  sourceHandle?: string
-  target: string
-  when?: string
-  label?: string
-  // FSM 转移语义(缺省按 success 处理)
-  kind?: EdgeKind
-  // rollback/failure 时携带回上游的变量/错误(如 last_error)
-  carry?: string[]
-  // rollback 重试上限,超限走 else 终止
-  maxAttempts?: number
-}
-
-/** Name, description, and graph of the published version (not the draft head). */
-export interface PublishedWorkflowSnapshot {
-  version: number
-  name: string
-  description: string
-  nodes: WFNode[]
-  edges: WFEdge[]
-  language?: WorkflowGraph['language']
-}
-
-export interface WorkflowDefaults {
-  variables: WorkspaceVariable[]
-  /** Registered repositories every run clones by default, in order. */
-  repos?: RepoChoice[]
-}
-
-export interface Workflow {
-  id: string
-  name: string
-  description: string
-  /** Computed by the server: published when publishedVersion is the latest version. */
-  status: 'draft' | 'published'
-  /** Latest saved version (every content-changing save appends one). */
-  version: number
-  /** Version that API runs execute; 0 = never published. */
-  publishedVersion?: number
-  /**
-   * Immutable snapshot at publishedVersion. Present only when that version
-   * exists. Home reads this; nodes/edges above stay the latest saved head.
-   */
-  publishedSnapshot?: PublishedWorkflowSnapshot | null
-  updatedAt: string
-  lastRunAt?: string
-  needsRepo: boolean
-  /** Home cards + Home search; missing/false = hidden (plan g1.1). */
-  showOnHome?: boolean
-  defaults?: WorkflowDefaults
-  nodes: WFNode[]
-  edges: WFEdge[]
-  variables?: WorkflowGraph['variables']
-  language?: WorkflowGraph['language']
-}
-
-/** One sandbox OS environment variable (secret values masked as **** on read). */
 export interface SandboxEnvEntry {
   key: string
   value: string
   secret?: boolean
 }
 
-/** Workspace-level workflow variable (vars.*); secret values masked on read. */
+/** Workspace-level variable (vars.*); secret values masked on read. */
 export interface WorkspaceVariable {
   name: string
   type: string
@@ -121,16 +27,8 @@ type WorkspaceWireDetails = components['schemas']['WorkspaceDetails']
 export type Workspace = Pick<WorkspaceWireDetails, 'name' | 'description'>
   & Partial<Omit<WorkspaceWireDetails, 'name' | 'description'>>
 
-type AuditWireEvent = components['schemas']['AuditEvent']
-type OptionalAuditFields = 'callerKind' | 'resource' | 'runId' | 'nodeId'
-
-/** Masked audit event, including older responses with omitted fields. */
-export type AuditEvent = Omit<AuditWireEvent, OptionalAuditFields | 'payload'>
-  & Partial<Pick<AuditWireEvent, OptionalAuditFields>>
-  & { payload?: NonNullable<AuditWireEvent['payload']> }
-
-export type AuditFacetRun = components['schemas']['AuditFacetRun']
-export type AuditFacetNode = components['schemas']['AuditFacetNode']
+export type AuditEvent = components['schemas']['AuditEvent']
+export type AuditFacetSession = components['schemas']['AuditFacetSession']
 export type AuditFacetResource = components['schemas']['AuditFacetResource']
 export type AuditFacets = components['schemas']['AuditFacets']
 export type AuditStats = components['schemas']['AuditStats']
@@ -141,8 +39,6 @@ export type TokenStatsWindow = '24h' | '7d' | '30d' | '90d' | 'all'
 export interface TokenStatsBucket {
   bucket: string
   total: number
-  /** Workflow portion of the bucket (for stacked trend). */
-  workflowTotal?: number
   soloTotal?: number
   /** Usage from failed/cancelled calls (global stats only). */
   failedTotal?: number
@@ -162,23 +58,6 @@ export interface TokenStatsComposition {
   total: number
 }
 
-export type TokenStatsRankKind = 'workflow' | 'other'
-
-export interface TokenStatsWorkflow {
-  workflowId?: string
-  name: string
-  total: number
-  inputTokens?: number
-  outputTokens?: number
-  cacheReadTokens?: number
-  cacheWriteTokens?: number
-  other?: boolean
-  /** Rank row kind: workflow | chat | other (other = non-top workflows only). */
-  kind?: TokenStatsRankKind
-  cost?: number
-}
-
-/** One model bucket in token usage composition and ranking. */
 export interface TokenStatsModel {
   modelKey?: string
   name: string
@@ -207,41 +86,20 @@ export interface GlobalTokenStatsKPI {
   outputTokens: number
   cacheReadTokens: number
   cacheWriteTokens: number
-  workflowTotal: number
   soloTotal?: number
   /** Usage from failed/cancelled calls. */
   failedTotal?: number
-  runCount: number
-  threadCount?: number
+  threadCount: number
   modelCount: number
   /** Ledger rows in the window. */
   eventCount?: number
   /** cacheRead / (input + cacheRead + cacheWrite), 0..1. */
   cacheHitRate?: number
-  avgPerRun?: number
   cost?: number
   prevCost?: number | null
   costDeltaPct?: number | null
   /** Tokens whose model has no configured price. */
   unpricedTotal?: number
-}
-
-export interface GlobalTokenStatsRunRow {
-  runId: string
-  title: string
-  workflowId?: string
-  workflowName: string
-  modelKey: string
-  modelName: string
-  total: number
-  inputTokens?: number
-  outputTokens?: number
-  cacheReadTokens?: number
-  cacheWriteTokens?: number
-  cost?: number
-  nodeCount?: number
-  status?: TokenLedgerStatus | string
-  firstAt?: string
 }
 
 export interface GlobalTokenStatsNamedBucket {
@@ -257,11 +115,10 @@ export interface GlobalTokenStatsNamedBucket {
   other?: boolean
 }
 
-/** Workflow/Solo → node type usage tree. */
 export interface GlobalTokenStatsTreeNode {
   key: string
   name: string
-  kind: 'workflow' | 'solo' | 'nodeType' | string
+  kind: 'solo' | 'session' | string
   value: number
   cost?: number
   children?: GlobalTokenStatsTreeNode[]
@@ -278,7 +135,7 @@ export interface GlobalTokenStatsFilterOption {
   name: string
 }
 
-export type TokenLedgerSource = 'workflow' | 'solo'
+export type TokenLedgerSource = 'solo'
 
 export type { TokenAccountingStatus, TokenUsageEventRow, TokenUsageEventsPage } from '../api/apiTypes'
 export type TokenLedgerStatus = 'ok' | 'failed' | 'cancelled'
@@ -297,21 +154,16 @@ export interface GlobalTokenStats {
   prevTrend: TokenStatsBucket[]
   composition: TokenStatsComposition
   modelRanking: TokenStatsModel[]
-  nodeTypes: GlobalTokenStatsNamedBucket[]
   sources?: GlobalTokenStatsNamedBucket[]
   statuses?: GlobalTokenStatsNamedBucket[]
   phases?: GlobalTokenStatsNamedBucket[]
-  workflows: TokenStatsWorkflow[]
   /** [weekday Mon=0..Sun=6][hour 0..23] in the requested timezone. */
   weekHour?: number[][]
   tree?: GlobalTokenStatsTreeNode[]
-  topRuns: GlobalTokenStatsRunRow[]
   modelTrends: GlobalTokenStatsSeries[]
   unpricedModels?: string[]
   filterOptions: {
     models: GlobalTokenStatsFilterOption[]
-    workflows?: GlobalTokenStatsFilterOption[]
-    nodeTypes?: GlobalTokenStatsFilterOption[]
   }
 }
 
@@ -329,82 +181,6 @@ export interface TokenPricing {
   updatedAt?: string
 }
 
-// A published, immutable snapshot of a workflow's graph.
-export type WorkflowVersionSource = 'save' | 'restore' | 'import'
-
-export interface WorkflowVersion {
-  workflowId: string
-  version: number
-  name: string
-  description: string
-  nodeCount: number
-  source: WorkflowVersionSource
-  /** Set when source is restore: the version whose content was restored. */
-  restoredFrom?: number
-  createdAt: string
-  publishedAt?: string
-}
-
-export interface WorkflowGraph {
-  nodes: WFNode[]
-  edges: WFEdge[]
-  variables?: any[]
-  /** An empty or absent override follows each Agent's language. */
-  language?: AgentLanguage | ''
-}
-
-// ---- field schema for inspector ----
-export type OutputCardTypeTag = 'structured' | 'custom' | 'markdown' | 'failed'
-
-export interface OutputCard {
-  index: number
-  template: string
-  title: string
-  typeTag: OutputCardTypeTag
-  status: 'ok' | 'failed'
-  errorReason?: string
-  /** Server-issued fail heading, in the run's language. */
-  failTitle?: string
-  /** Parsed JSON snapshot for structured framework products. */
-  jsonSnapshot?: string
-  /** Markdown body for agent content or rendered structured product. */
-  markdown?: string
-  /** Custom artifact file name (produces / artifact() reference). */
-  artifactName?: string
-  /** Upstream node id for node output references. */
-  nodeId?: string
-  /** Upstream output key (e.g. plan, content). */
-  outputKey?: string
-  /** Reserved artifact name when outputKey maps to a framework product. */
-  structuredArtifactName?: string
-}
-
-export interface FieldSchema {
-  key: string
-  label: string
-  type: 'text' | 'textarea' | 'prompt' | 'number' | 'select' | 'switch' | 'duration' | 'actions' | 'form' | 'cases' | 'variables' | 'assignments' | 'conditional' | 'output_sources' | 'repo_select'
-  placeholder?: string
-  help?: string
-  options?: { value: string; label: string }[]
-  optional?: boolean
-}
-
-export interface NodeTypeDef {
-  type: NodeType
-  label: string
-  desc: string
-  icon: string
-  color: string // tailwind text color class for accent band
-  category: string
-  fields: FieldSchema[]
-  outputs: { key: string; desc: string }[]
-  defaults: Record<string, any>
-  // Markdown help shown in the inspector's "帮助" tab: what the node does, its
-  // MCP contract / structured product, and how to wire it up.
-  help?: string
-}
-
-// ---- runs ----
 export interface AcpEvent {
   t: number // seconds offset
   // prompt / turn_end bracket each persisted chat turn (LLM 过程 transcript only).
@@ -414,13 +190,11 @@ export interface AcpEvent {
   title?: string
   text?: string
   status?: 'running' | 'completed' | 'failed'
-  // 当 tool_call 是 grasp-tool MCP 写入时,标记产物名/类型,供日志高亮与产物派生
-  artifact?: { name: string; kind: 'markdown' | 'json' | 'yaml' }
   /** RFC3339; set on prompt (turn start) and turn_end. */
   at?: string
   /** Turn token usage; turn_end only. */
   usage?: TokenUsage | null
-  /** prompt text was cut (storage cap, or a preview on run detail). */
+  /** Prompt text was truncated. */
   truncated?: boolean
   /** kind=timeline only. */
   parts?: AgentPart[]
@@ -495,7 +269,7 @@ export interface ChatExecution {
   startedAt?: string
 }
 
-/** Message-local facts shared by Solo, workflow, test and assistant chat views. */
+/** Message-local facts shared by chat views. */
 export interface ChatMessageMetadata {
   contextCommand?: ContextCommand
   createdAt?: string
@@ -506,40 +280,6 @@ export interface ChatMessageMetadata {
   usage?: TokenUsage | null
   usageByModel?: TokenUsageByModel | null
   durationMs?: number
-}
-
-export interface NodeRun {
-  visitId?: number
-	files?: ArtifactAttachment[]
-  nodeId: string
-  // 该节点的第几次执行(1 起)。循环回边/门禁退回会让同一节点执行多次,
-  // 每次都是独立记录。
-  iteration?: number
-  status: NodeRunStatus
-  startedAt?: string
-  durationSec?: number
-  /** Full failure reason for failed executions (e.g. sandbox setup errors). */
-  error?: string
-  outputMd?: string
-  outputs?: Record<string, any>
-  // 该次执行结束时的全局变量快照(便于在时间线上按时刻调试)。
-  varsSnapshot?: Record<string, any>
-  events?: AcpEvent[]
-  // 该次执行调用的内置 MCP 工具轨迹(工具名+入出参),便于调试。
-  mcpCalls?: McpCall[]
-  /**
-   * Token usage for this execution. undefined/null = not reported (show —);
-   * present (incl. all zeros) = explicitly reported.
-   */
-  usage?: TokenUsage | null
-  /** Per-model breakdown after ingest merge / bridge backfill. */
-  usageByModel?: TokenUsageByModel | null
-  /** Route the automatic run used; absent on non-Agent nodes and older rows. */
-  execution?: ChatExecution
-  /** auto | manual. manual = this execution was taken over (never returns to auto). */
-  mode?: RunNodeMode
-  /** When the user took this execution over (manual only). */
-  takenOverAt?: string
 }
 
 export type ArtifactKind = 'markdown' | 'json' | 'yaml' | 'html' | 'image' | 'text' | 'video' | 'audio' | 'pdf' | 'file'
@@ -560,25 +300,20 @@ export interface Artifact {
   kind: ArtifactKind
   mimeType?: string
   sha256?: string
-  sessionId?: string
-  nodeId: string
-  runId: string
-  runTitle?: string
-  workflowId?: string
-  workflowName: string
+  sessionId: string
+  sessionTitle?: string
   sizeBytes: number
   createdAt: string
   /** Bumped on every Save upsert; used for external-change detection. */
   updatedAt?: string
-  /** Concurrency token from GET /content or gate save; send as If-Match on save. */
+  /** Content revision used for conditional writes. */
   etag?: string
   /** Same-name write_artifact overwrite count (1 on first write). */
   revision?: number
-  /** Omitted in run/inbox list responses; load via GET /api/artifacts/:id/content. */
+  /** Omitted in session/inbox list responses; load via GET /api/artifacts/:id/content. */
   content?: string
 }
 
-export type { ArtifactTree, ArtifactTreeWorkflow } from '../api/apiTypes'
 
 export interface ClarifyImage {
   /** Composer-only: never send while a local file is still being read. */
@@ -588,7 +323,7 @@ export interface ClarifyImage {
   /** blob:{id} reference after server-side externalization. */
   ref?: string
   /**
-   * Direct display URL (public gate opaque image route). Preferred by imgSrc
+   * Direct display URL. Preferred by imgSrc
    * over ref/data so preview workbench never embeds blob: or /api/blobs paths.
    */
   url?: string
@@ -742,128 +477,3 @@ export interface AgentTool {
 }
 
 // FSM 状态轨迹:进入/离开状态、触发的转移、回滚事件
-export interface StateTraceEntry {
-  at: string
-  nodeId: string
-  event: 'enter' | 'exit' | 'transition' | 'rollback' | 'pause' | 'resume'
-  // 进入事件携带该节点第几次执行(1 起),用于在轨迹上标注「第 N 次」。
-  iteration?: number
-  detail?: string
-  kind?: EdgeKind
-  to?: string
-}
-
-// 全局变量运行期取值
-export interface RunVar {
-  name: string
-  type: 'int' | 'string' | 'bool'
-  value: any
-}
-
-/** Execution mode of one node visit. A taken-over visit stays manual. */
-export type RunNodeMode = 'auto' | 'manual'
-
-/**
- * currentNode on the run list summary (GET /api/runs), the run detail
- * (GET /api/runs/:id) and the run WS snapshot frame (same server derivation).
- * kind priority on the server:
- * takeover > gate > clarify > review > agent. mode is auto only for kind=agent.
- * state busy = a manual session turn is running (offer Stop).
- * state entering = a confirm already settled on this automatic agent, and its
- * visit has not started. The sidebar counts it. The live page waits on it.
- */
-export interface RunCurrentNode {
-  id: string
-  name: string
-  iteration: number
-  kind: 'agent' | 'gate' | 'clarify' | 'review' | 'takeover'
-  mode: RunNodeMode
-  state: 'running' | 'stopping' | 'waiting_human' | 'busy' | 'entering'
-  /**
-   * Agent node's task preview (interpolated prompt, secrets as •••, trimmed,
-   * ≤280 chars + 「…」). Omitted when empty or not an Agent node.
-   */
-  task?: string
-}
-
-export type WorkflowRunSession = components['schemas']['WorkflowRunSession']
-export type WorkflowTranscript = NonNullable<WorkflowRunSession['transcript']>
-
-export interface Run {
-  id: string
-  workflowSession?: WorkflowRunSession
-  workflowId: string
-  workflowName: string
-  // The published workflow version this run executed against (pinned at start).
-  workflowVersion?: number
-  title?: string
-  status: 'queued' | 'running' | 'waiting_human' | 'completed' | 'failed' | 'cancelled'
-  trigger: string
-  startedAt: string
-  /** Set when the run was created / enqueued; used for queued rows in the list. */
-  createdAt?: string
-  durationSec: number
-  progress: number
-  branch?: string
-  /** Current workflow node label for running/waiting_human runs (list summary). */
-  currentNodeLabel?: string
-  /** Last agent / human activity (list + detail; falls back to startedAt / createdAt server-side). */
-  lastActivityAt?: string
-  /** The node the run is on now (list, detail, WS snapshot; running / waiting_human runs only). */
-  currentNode?: RunCurrentNode
-  /** Admission priority: high | normal | low (default normal). */
-  priority?: 'high' | 'normal' | 'low'
-  tags?: string[]
-  /** Sandboxes of this run skip automatic idle reclaim. */
-  keepAlive?: boolean
-  /** Docker/Kubernetes sandboxes are never idle-reclaimed; keep-alive does not apply. */
-  idleReclaimExempt?: boolean
-  /** Immutable StartRun sandbox env snapshot (secrets masked as ****). */
-  sandboxEnv?: SandboxEnvEntry[]
-  /** Detail only: repositories frozen at start. */
-  repos?: SessionRepo[]
-  attempt?: number
-  // The graph snapshot this run executed (pinned at start). Lets the run detail
-  // canvas render against exactly what ran, independent of later edits/deletion
-  // of the live workflow definition.
-  nodes?: WFNode[]
-  edges?: WFEdge[]
-  // 每个节点的「最新一次」执行(画布状态/默认展示)。
-  nodeRuns: Record<string, NodeRun>
-  // 每个节点的「全部执行历史」(由旧到新),用于「第 N 次执行」切换与追溯。
-  nodeExecutions?: Record<string, NodeRun[]>
-  artifacts: Artifact[]
-  clarify?: {
-    nodeId: string
-    iteration?: number
-    turns: ClarifyTurn[]
-    done: boolean
-    previewArtifact?: string
-    takeover?: boolean
-    /** Taken-over node's task (interpolated prompt, secrets masked, ≤280 chars). Only with takeover. */
-    task?: string
-    currentConfigurationId?: string
-    currentModelId?: string
-    currentModelSet?: boolean
-    reasoningEffort?: string
-    serviceTier?: string
-    serviceTiers?: string[]
-    modelNotice?: string
-  }
-  // Per-node react conversations, keyed by node id (a run may have several
-  // react nodes). Lets each react node show its own dialogue immediately.
-  clarifyByNode?: Record<
-    string,
-    { nodeId: string; iteration?: number; turns: ClarifyTurn[]; done: boolean; previewArtifact?: string; takeover?: boolean; task?: string; firstMessage?: string; currentConfigurationId?: string; currentModelId?: string; currentModelSet?: boolean; reasoningEffort?: string; serviceTier?: string; serviceTiers?: string[]; modelNotice?: string }
-  >
-  git?: { pushed: boolean; pushedSha?: string; branch?: string; mrUrl?: string } | null
-  trace?: StateTraceEntry[]
-  vars?: RunVar[]
-  /** Run-level human failure reason (failed runs only). */
-  error?: string
-  failedNode?: string
-  noSandboxLog?: boolean
-  /** The failure is fixed in the workspace credentials (a refused Codex login). */
-  failureNeedsCredentials?: boolean
-  logSummaryOrRef?: string
-}

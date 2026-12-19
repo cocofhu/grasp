@@ -14,29 +14,19 @@ export type GitHubStateFilter = 'open' | 'all'
 type LaneName = ReferenceSearchLane
 type LaneParams = Omit<ReferenceSearchParams, 'lane' | 'page'>
 
-/**
- * Where candidates come from: an open session, the Solo launch composer's
- * picks, a workflow about to start, or a running workflow node.
- */
 export type ReferenceScope =
   | { sessionId: string }
-  | { agent: string; projects: string[] }
-  | { workflowId: string }
-  | { runId: string; nodeId: string }
+  | { agent: string; repositories: string[] }
 
 function scopeKey(scope: ReferenceScope) {
   if ('sessionId' in scope) return `s:${scope.sessionId}`
-  if ('workflowId' in scope) return `w:${scope.workflowId}`
-  if ('runId' in scope) return `r:${scope.runId}:${scope.nodeId}`
-  return `l:${scope.agent}:${scope.projects.join(',')}`
+  return `l:${scope.agent}:${scope.repositories.join(',')}`
 }
 
 function fetchLane(scope: ReferenceScope, params: ReferenceSearchParams, signal: AbortSignal, scopedSearch?: ScopedReferenceSearch) {
   if (scopedSearch) return scopedSearch<any>('sessionId' in scope ? scope.sessionId : '', params, signal)
   if ('sessionId' in scope) return api.searchSoloReferences<any>(scope.sessionId, params, signal)
-  if ('workflowId' in scope) return api.searchWorkflowReferences<any>(scope.workflowId, params, signal)
-  if ('runId' in scope) return api.searchRunNodeReferences<any>(scope.runId, scope.nodeId, params, signal)
-  return api.searchLaunchReferences<any>({ ...params, agent: scope.agent, projects: scope.projects }, signal)
+  return api.searchLaunchReferences<any>({ ...params, agent: scope.agent, repositories: scope.repositories }, signal)
 }
 type LaneState<T> = {
   items: T[]

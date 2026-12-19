@@ -23,7 +23,6 @@ const MOCK_SHARED_AGENT = {
   layout: { configRoot: '/root/.cursor', workspaceDir: '/root/workspace' },
 }
 
-const MOCK_WORKFLOWS: unknown[] = []
 
 async function gotoSharedAgentEnv(page: import('@playwright/test').Page) {
   await page.setViewportSize({ width: 1280, height: 800 })
@@ -57,28 +56,6 @@ async function gotoSharedAgentEnv(page: import('@playwright/test').Page) {
         status: 200,
         contentType: 'application/json',
         body: JSON.stringify([{ name: 'demo-agent' }]),
-      })
-      return
-    }
-    await route.continue()
-  })
-  await routeApi(page, '**/api/workflows**', async (route) => {
-    if (route.request().method() === 'GET') {
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify(MOCK_WORKFLOWS),
-      })
-      return
-    }
-    await route.continue()
-  })
-  await routeApi(page, '**/api/runs**', async (route) => {
-    if (route.request().method() === 'GET') {
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({ items: [], total: 0, page: 1, pageSize: 20, hasMore: false }),
       })
       return
     }

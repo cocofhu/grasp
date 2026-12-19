@@ -13,8 +13,10 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/agentcapabilities"
+	"github.com/cocofhu/grasp/internal/agentcatalog/api/profile"
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/modelrouting"
+	"github.com/cocofhu/grasp/internal/clicatalog"
+	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
 )
 
 const AgentExportSchemaVersion = 1
@@ -22,10 +24,10 @@ const AgentExportSchemaVersion = 1
 // agentExportJSON is the root agent.json inside an export ZIP.
 type agentExportJSON struct {
 	InheritModel       bool                                 `json:"inheritModel"`
-	ModelBinding       *modelrouting.Binding                `json:"modelBinding,omitempty"`
+	ModelBinding       *modelrouting.AgentBinding           `json:"modelBinding,omitempty"`
 	CredentialBindings map[string]*string                   `json:"credentialBindings,omitempty"`
 	Name               string                               `json:"name"`
-	AcpBackend         modelrouting.Backend                 `json:"acpBackend,omitempty"`
+	AcpBackend         clicatalog.Backend                   `json:"acpBackend,omitempty"`
 	Language           string                               `json:"language,omitempty"`
 	MCP                []MCPServer                          `json:"mcp,omitempty"`
 	Env                map[string]string                    `json:"env,omitempty"`
@@ -89,7 +91,7 @@ func (s *AgentService) writeAgentToZip(zw *zip.Writer, name, prefix string) erro
 		return err
 	}
 
-	work := filepath.Join(s.root, sanitize(name), WorkDirName)
+	work := filepath.Join(s.root, sanitize(name), profile.WorkDirName)
 	if fi, err := os.Stat(work); err == nil && fi.IsDir() {
 		err = filepath.WalkDir(work, func(p string, d os.DirEntry, walkErr error) error {
 			if walkErr != nil || d.IsDir() {
@@ -129,7 +131,7 @@ func (s *AgentService) ImportZIP(raw []byte, targetName string, mode ImportZIPMo
 // ImportZIPReader validates the complete archive before applying any changes.
 func (s *AgentService) ImportZIPReader(archive io.ReaderAt, size int64, targetName string, mode ImportZIPMode) (Agent, error) {
 	if size > maxAgentZippedBytes {
-		return Agent{}, ErrAgentZIPBudget
+		return Agent{}, profile.ErrAgentZIPBudget
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -241,7 +243,7 @@ func (s *AgentService) applyAgentExport(export agentExportJSON, files []AgentFil
 	if safeName == "" {
 		return Agent{}, fmt.Errorf("invalid agent name")
 	}
-	workRoot := filepath.Join(s.root, safeName, WorkDirName)
+	workRoot := filepath.Join(s.root, safeName, profile.WorkDirName)
 	for _, f := range files {
 		if _, err := underRoot(workRoot, f.Path); err != nil {
 			return Agent{}, errZIPPath(f.Path)
@@ -269,9 +271,7 @@ func (s *AgentService) applyAgentExport(export agentExportJSON, files []AgentFil
 		Capabilities:       export.Capabilities,
 		Icon:               cloneAgentIcon(export.Icon),
 	}
-	if mode == ImportZIPCreate && len(agent.MCP) == 0 {
-		agent.MCP = DefaultPlatformMCP()
-	}
+
 	if err := s.saveUnlocked(agent); err != nil {
 		return Agent{}, err
 	}

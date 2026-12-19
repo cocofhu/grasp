@@ -23,7 +23,7 @@ import {
 import { CONVERSATION_PANEL_SHOWN_EVENT } from '@/lib/chat/conversationArtifacts'
 import Icon from './Icon.vue'
 import AppModal from './AppModal.vue'
-import CommentPinInspectCard from '../run/CommentPinInspectCard.vue'
+import CommentPinInspectCard from '../conversation/CommentPinInspectCard.vue'
 
 const emit = defineEmits<{
   (
@@ -77,12 +77,6 @@ const props = withDefaults(
      */
     maxContentHeightVh?: number
     /**
-     * Extra chrome above this preview inside the content-fit shell
-     * (e.g. GateApproval reviewing-upstream strip). Subtracted from the vh cap
-     * so toolbar + strip + iframe stay within the shell without nested scroll.
-     */
-    contentHeightOffsetPx?: number
-    /**
      * When true, inject inspect script and show a pick-element control.
      * Opaque-origin iframe posts selector + element screenshot to parent.
      */
@@ -108,7 +102,6 @@ const props = withDefaults(
     enlargeable: true,
     mode: 'default',
     fitContent: false,
-    contentHeightOffsetPx: 0,
     inspectable: false,
     fillParent: false,
     commentPins: () => [],
@@ -186,7 +179,7 @@ const iframeScrolling = computed(() => {
   return contentDegraded.value || contentCapped.value ? 'auto' : 'no'
 })
 
-/** Effective iframe pixel cap after deducting toolbar / outer chrome. */
+/** Effective iframe pixel cap after deducting the toolbar. */
 function resolveContentHeightCapPx(): number | null {
   const vh = props.maxContentHeightVh
   if (vh == null || vh <= 0) return null
@@ -195,8 +188,6 @@ function resolveContentHeightCapPx(): number | null {
     const toolbarH = toolbarRef.value?.offsetHeight || HTML_PREVIEW_DEFAULT_TOOLBAR_PX
     cap -= toolbarH
   }
-  const offset = props.contentHeightOffsetPx ?? 0
-  if (offset > 0) cap -= offset
   return Math.max(INLINE_FALLBACK_HEIGHT, cap)
 }
 
@@ -627,7 +618,6 @@ watch(
       props.fitContent,
       props.fillParent,
       props.maxContentHeightVh,
-      props.contentHeightOffsetPx,
       props.inspectable,
     ] as const,
   (next, prev) => {
@@ -639,8 +629,7 @@ watch(
       next[2] !== prev[2] ||
       next[3] !== prev[3] ||
       next[4] !== prev[4] ||
-      next[5] !== prev[5] ||
-      next[6] !== prev[6]
+      next[5] !== prev[5]
 
     if (structuralChanged && needsContentHeight.value) {
       resetContentHeightState()

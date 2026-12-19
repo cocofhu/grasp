@@ -9,6 +9,8 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
+	"strings"
 	"sync/atomic"
 	"testing"
 )
@@ -43,7 +45,7 @@ func TestDesktopClipboardReusesBridgeSession(t *testing.T) {
 		}
 		if r.Method == http.MethodPut {
 			var input struct{ Text string }
-			if r.URL.Query().Get("state") != "1" || json.NewDecoder(r.Body).Decode(&input) != nil || input.Text != "next" {
+			if r.URL.RawQuery != "" || json.NewDecoder(r.Body).Decode(&input) != nil || input.Text != "next" {
 				t.Errorf("bad clipboard write")
 			}
 			writes.Add(1)
@@ -90,47 +92,24 @@ func TestDesktopClipboardReusesBridgeSession(t *testing.T) {
 	}
 }
 
-func TestDesktopClipboardLegacyWriteWaitsForOwnership(t *testing.T) {
-	host, port := desktopBridge(t, func(w http.ResponseWriter, r *http.Request) {
-		switch {
-		case r.Method == http.MethodPut:
-			w.WriteHeader(http.StatusNoContent)
-		case r.URL.Query().Get("after") == "":
-			_, _ = io.WriteString(w, `{"generation":"x11","revision":7,"owned":true}`)
-		case r.URL.Query().Get("after") == "x11:7":
-			_, _ = io.WriteString(w, `{"generation":"x11","revision":8,"owned":true}`)
-		default:
-			t.Errorf("unexpected request: %s %s", r.Method, r.URL)
-			http.Error(w, "invalid baseline", http.StatusBadRequest)
-		}
-	})
-	var session BridgeSession
-	got, err := session.SetDesktopClipboard(t.Context(), host, port, "pw", "first local text")
-	if err != nil || got != (DesktopClipboardState{Generation: "x11", Revision: 8, Owned: true}) {
-		t.Fatalf("legacy write: %+v, %v", got, err)
-	}
-}
-
-func TestDesktopClipboardLegacyWriteAcceptsTextWithoutState(t *testing.T) {
-	for _, failRead := range []int32{1, 2} {
-		t.Run(fmt.Sprintf("GET %d fails", failRead), func(t *testing.T) {
-			var reads, writes atomic.Int32
+func TestDesktopClipboardRequiresWriteState(t *testing.T) {
+	for _, code := range []int{http.StatusOK, http.StatusNoContent, http.StatusServiceUnavailable} {
+		t.Run(http.StatusText(code), func(t *testing.T) {
+			var requests atomic.Int32
 			host, port := desktopBridge(t, func(w http.ResponseWriter, r *http.Request) {
-				if r.Method == http.MethodPut {
-					writes.Add(1)
-					w.WriteHeader(http.StatusNoContent)
-					return
+				requests.Add(1)
+				if r.Method != http.MethodPut {
+					t.Errorf("unexpected request: %s %s", r.Method, r.URL)
 				}
-				if reads.Add(1) == failRead {
-					http.Error(w, "state unavailable", http.StatusServiceUnavailable)
-					return
+				w.WriteHeader(code)
+				if code == http.StatusOK {
+					_, _ = io.WriteString(w, `{}`)
 				}
-				_, _ = io.WriteString(w, `{"generation":"x11","revision":7,"owned":true}`)
 			})
 			var session BridgeSession
 			state, err := session.SetDesktopClipboard(t.Context(), host, port, "pw", "local text")
-			if err != nil || state != (DesktopClipboardState{}) || writes.Load() != 1 || reads.Load() != failRead {
-				t.Fatalf("legacy write: state=%+v err=%v writes=%d reads=%d", state, err, writes.Load(), reads.Load())
+			if err == nil || state != (DesktopClipboardState{}) || requests.Load() != 1 {
+				t.Fatalf("write: state=%+v err=%v requests=%d", state, err, requests.Load())
 			}
 		})
 	}
@@ -162,14 +141,14 @@ func TestDesktopStatusAndControl(t *testing.T) {
 	}
 }
 
-func TestDesktopStatusOldBundleIsBrowser(t *testing.T) {
+func TestMissingDesktopAPIReturnsHTTPError(t *testing.T) {
 	host, port := desktopBridge(t, http.NotFound)
-	st, err := GetDesktopStatus(context.Background(), host, port, "pw")
-	if err != nil || st.Mode != "browser" || st.Holder != "agent" || st.Apps == nil {
-		t.Fatalf("status %+v %v", st, err)
+	_, err := GetDesktopStatus(context.Background(), host, port, "pw")
+	var he *ChatHTTPError
+	if !errors.As(err, &he) || he.StatusCode != http.StatusNotFound {
+		t.Fatalf("status err %v", err)
 	}
 	_, err = SetDesktopControl(context.Background(), host, port, "pw", "user", "c")
-	var he *ChatHTTPError
 	if !errors.As(err, &he) || he.StatusCode != http.StatusNotFound {
 		t.Fatalf("control err %v", err)
 	}
@@ -197,4 +176,17 @@ func TestDesktopErrors(t *testing.T) {
 	if _, err := SetDesktopControl(context.Background(), "127.0.0.1", 1, "pw", "user", "c"); err == nil {
 		t.Fatal("unreachable accepted")
 	}
+}
+
+func splitTestHost(t *testing.T, raw string) (string, int) {
+	t.Helper()
+	host, portStr, err := net.SplitHostPort(strings.TrimPrefix(raw, "http://"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	port, err := strconv.Atoi(portStr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return host, port
 }

@@ -18,7 +18,6 @@ const mockSandbox = {
   id: 42,
   name: 'e2e-sandbox',
   profile: 'Solo',
-  purpose: 'solo',
   status: 'running',
   createdAt: '2026-01-01T00:00:00Z',
   updatedAt: '2026-01-01T00:00:00Z',
@@ -95,13 +94,8 @@ let mockSandboxes = [
   {
     ...mockSandbox,
     id: 48,
-    name: 'run-node-629ec231',
+    name: 'project-629ec231',
     profile: 'Codex',
-    purpose: 'run',
-    workflowId: 'wf-1',
-    workflowName: 'Release checklist',
-    runId: 'run-20261122-629e',
-    nodeId: 'implement',
     status: 'running',
     busy: false,
     createdAt: '2026-11-22T17:39:21Z',
@@ -111,13 +105,8 @@ let mockSandboxes = [
   {
     ...mockSandbox,
     id: 49,
-    name: 'run-node-4075299e',
+    name: 'project-4075299e',
     profile: 'Claude Code',
-    purpose: 'run',
-    workflowId: 'wf-2',
-    workflowName: 'Content migration',
-    runId: 'run-20261122-4075',
-    nodeId: 'review',
     status: 'running',
     busy: true,
     createdAt: '2026-11-22T17:39:05Z',
@@ -127,13 +116,8 @@ let mockSandboxes = [
   {
     ...mockSandbox,
     id: 50,
-    name: 'run-node-a3d66ebb',
+    name: 'project-a3d66ebb',
     profile: 'OpenCode',
-    purpose: 'run',
-    workflowId: 'wf-1',
-    workflowName: 'Release checklist',
-    runId: 'run-20261122-a3d6',
-    nodeId: 'test',
     status: 'creating',
     containerStatus: 'starting',
     busy: true,
@@ -255,22 +239,6 @@ export default defineConfig({
             return
           }
 
-          if (req.url?.match(/^\/api\/runs\/[^/]+\/nodes\/[^/]+\/preview\/?(\?.*)?$/)) {
-            res.setHeader('Content-Type', 'application/json')
-            res.end(
-              JSON.stringify({
-                preview: { port: 3000, label: '前端', proxyUrl: 'http://mock-app:3000/' },
-              }),
-            )
-            return
-          }
-
-          if (req.url?.match(/^\/api\/runs\/[^/]+\/nodes\/[^/]+\/sandbox\/?(\?.*)?$/) && req.method === 'GET') {
-            res.setHeader('Content-Type', 'application/json')
-            res.end(JSON.stringify(mockSandbox))
-            return
-          }
-
           const sandboxMatch = req.url?.match(/^\/api\/sandboxes\/(\d+)(?:\/(log|stop))?\/?(\?.*)?$/)
           if (sandboxMatch && sandboxMatch[2] === 'stop' && req.method === 'POST') {
             const sandbox = activeSandboxList.find((item) => item.id === Number(sandboxMatch[1]))
@@ -323,37 +291,6 @@ export default defineConfig({
             return
           }
 
-          if (req.url?.match(/^\/api\/workflows\/?(\?.*)?$/) && req.method === 'GET') {
-            res.setHeader('Content-Type', 'application/json')
-            res.end(
-              JSON.stringify([
-                {
-                  id: 'wf-1',
-                  name: 'Demo Workflow',
-                  description: 'A demo description that may be long',
-                  status: 'published',
-                  version: 3,
-                  updatedAt: '2026-01-01T00:00:00Z',
-                  lastRunAt: '2026-01-02T00:00:00Z',
-                  needsRepo: false,
-                  nodes: [],
-                  edges: [],
-                },
-                {
-                  id: 'wf-2',
-                  name: 'Draft Workflow',
-                  description: '',
-                  status: 'draft',
-                  version: 1,
-                  updatedAt: '2026-01-01T00:00:00Z',
-                  needsRepo: true,
-                  nodes: [],
-                  edges: [],
-                },
-              ]),
-            )
-            return
-          }
 
           if (req.url?.startsWith('/sandbox-bridge/') || req.url?.startsWith('/sandbox/')) {
             res.setHeader('Content-Type', 'text/html; charset=utf-8')
@@ -394,7 +331,7 @@ export default defineConfig({
     },
   },
   server: {
-    fs: { allow: [fileURLToPath(new URL('.', import.meta.url)), fileURLToPath(new URL('../plugins', import.meta.url)), fileURLToPath(new URL('../server/internal/modelrouting', import.meta.url))] },
+    fs: { allow: [fileURLToPath(new URL('.', import.meta.url)), fileURLToPath(new URL('../plugins', import.meta.url)), fileURLToPath(new URL('../server/internal/modelconfig/api/toolpolicy', import.meta.url))] },
     host: '127.0.0.1',
     port: 5174,
     strictPort: true,
@@ -406,26 +343,13 @@ export default defineConfig({
         console: fileURLToPath(new URL('./e2e/console.html', import.meta.url)),
         'sandbox-list': fileURLToPath(new URL('./e2e/sandbox-list.html', import.meta.url)),
         'workspace-config': fileURLToPath(new URL('./e2e/workspace-config.html', import.meta.url)),
-        'run-detail-mobile': fileURLToPath(new URL('./e2e/run-detail-mobile.html', import.meta.url)),
-        'run-detail-mobile-panel': fileURLToPath(
-          new URL('./e2e/run-detail-mobile-panel.html', import.meta.url),
-        ),
-        'run-detail-real': fileURLToPath(new URL('./e2e/run-detail-real.html', import.meta.url)),
-        'run-completed-output': fileURLToPath(
-          new URL('./e2e/run-completed-output.html', import.meta.url),
-        ),
         'dashboard-home-chat': fileURLToPath(
           new URL('./e2e/dashboard-home-chat.html', import.meta.url),
         ),
-        'run-list-trigger': fileURLToPath(new URL('./e2e/run-list-trigger.html', import.meta.url)),
         'structured-export-harness': fileURLToPath(
           new URL('./e2e/structured-export-harness.html', import.meta.url),
         ),
         'shell-loading': fileURLToPath(new URL('./e2e/shell-loading.html', import.meta.url)),
-        'notifications-center': fileURLToPath(
-          new URL('./e2e/notifications-center.html', import.meta.url),
-        ),
-        'token-analytics': fileURLToPath(new URL('./e2e/token-analytics.html', import.meta.url)),
       },
     },
   },

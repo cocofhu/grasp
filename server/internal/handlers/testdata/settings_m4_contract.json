@@ -24,13 +24,6 @@
           "value": 5
         },
         {
-          "key": "node_auto_retry_max",
-          "locked": false,
-          "min": 0,
-          "source": "config",
-          "value": 2
-        },
-        {
           "key": "sandbox_memory_mb",
           "locked": false,
           "min": 0,
@@ -54,7 +47,6 @@
     "cacheControl": "",
     "body": {
       "code": "authentication_required",
-      "error": "unauthorized",
       "message": "unauthorized"
     }
   },
@@ -83,13 +75,6 @@
           "value": 5
         },
         {
-          "key": "node_auto_retry_max",
-          "locked": false,
-          "min": 0,
-          "source": "config",
-          "value": 2
-        },
-        {
           "key": "sandbox_memory_mb",
           "locked": false,
           "min": 0,
@@ -113,7 +98,6 @@
     "cacheControl": "",
     "body": {
       "code": "invalid_request_body",
-      "error": "invalid request body",
       "message": "invalid request body"
     }
   },
@@ -123,7 +107,6 @@
     "cacheControl": "",
     "body": {
       "code": "admin_required",
-      "error": "admin required",
       "message": "admin required"
     }
   },
@@ -150,13 +133,6 @@
           "min": 1,
           "source": "config",
           "value": 15
-        },
-        {
-          "key": "node_auto_retry_max",
-          "locked": false,
-          "min": 0,
-          "source": "config",
-          "value": 2
         },
         {
           "key": "sandbox_memory_mb",
@@ -201,13 +177,6 @@
           "value": 8
         },
         {
-          "key": "node_auto_retry_max",
-          "locked": false,
-          "min": 0,
-          "source": "config",
-          "value": 2
-        },
-        {
           "key": "sandbox_memory_mb",
           "locked": false,
           "min": 0,
@@ -231,7 +200,6 @@
     "cacheControl": "",
     "body": {
       "code": "request_invalid",
-      "error": "Bad Request",
       "message": "Bad Request"
     }
   },
@@ -241,7 +209,6 @@
     "cacheControl": "",
     "body": {
       "code": "setting_above_max",
-      "error": "agent_idle_timeout_minutes cannot be greater than 120",
       "message": "agent_idle_timeout_minutes cannot be greater than 120",
       "params": {
         "max": 120,
@@ -274,13 +241,6 @@
           "value": 8
         },
         {
-          "key": "node_auto_retry_max",
-          "locked": false,
-          "min": 0,
-          "source": "config",
-          "value": 2
-        },
-        {
           "key": "sandbox_memory_mb",
           "locked": false,
           "min": 0,
@@ -304,7 +264,6 @@
     "cacheControl": "",
     "body": {
       "code": "setting_memory_too_small",
-      "error": "sandbox memory must be 0 (follow the gateway) or at least 1024 MiB",
       "message": "sandbox memory must be 0 (follow the gateway) or at least 1024 MiB"
     }
   },
@@ -333,13 +292,6 @@
           "value": 5
         },
         {
-          "key": "node_auto_retry_max",
-          "locked": false,
-          "min": 0,
-          "source": "config",
-          "value": 2
-        },
-        {
           "key": "sandbox_memory_mb",
           "locked": false,
           "min": 0,
@@ -363,7 +315,6 @@
     "cacheControl": "",
     "body": {
       "code": "brand_product_name_too_long",
-      "error": "the product name can have at most 40 characters",
       "message": "the product name can have at most 40 characters",
       "params": {
         "max": 40
@@ -395,13 +346,6 @@
           "value": 8
         },
         {
-          "key": "node_auto_retry_max",
-          "locked": true,
-          "min": 0,
-          "source": "env",
-          "value": 2
-        },
-        {
           "key": "sandbox_memory_mb",
           "locked": false,
           "min": 0,
@@ -410,10 +354,10 @@
         },
         {
           "key": "agent_idle_timeout_minutes",
-          "locked": false,
+          "locked": true,
           "max": 120,
           "min": 2,
-          "source": "config",
+          "source": "env",
           "value": 21
         }
       ]
@@ -425,7 +369,6 @@
     "cacheControl": "",
     "body": {
       "code": "setting_below_min",
-      "error": "max_sandboxes cannot be less than 1",
       "message": "max_sandboxes cannot be less than 1",
       "params": {
         "min": 1,
@@ -439,7 +382,6 @@
     "cacheControl": "",
     "body": {
       "code": "invalid_request_body",
-      "error": "invalid request body",
       "message": "invalid request body"
     }
   },
@@ -449,7 +391,6 @@
     "cacheControl": "",
     "body": {
       "code": "invalid_request_body",
-      "error": "invalid request body",
       "message": "invalid request body"
     }
   }

@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import BootChecklist from '@/components/run/BootChecklist.vue'
-import { fmtBootSec } from '@/lib/run/bootRecord'
+import BootChecklist from '@/components/conversation/BootChecklist.vue'
+import { fmtBootSec } from '@/lib/conversation/bootRecord'
 import { isSoloSandboxPulling, soloBootPhase, soloBootStepStates } from '@/lib/solo/soloBoot'
 import { serverNow } from '@/lib/api/httpCore'
 import type { SoloSession } from '@/lib/api/apiTypes'
 
-/** Boot progress of a session's sandbox, in the workflow boot checklist's look. */
+/** Boot progress of a session's sandbox, in the sandbox boot checklist's look. */
 const props = defineProps<{ session: SoloSession }>()
 const { t } = useI18n()
 

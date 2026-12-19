@@ -3,17 +3,12 @@ package soloflow
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"time"
 
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
-	"github.com/cocofhu/grasp/internal/sandboxgw"
 )
-
-// ErrWorkflowEnded stops a worker whose run was cancelled during preparation.
-var ErrWorkflowEnded = errors.New("workflow run no longer accepts turns")
 
 // SavedTurn identifies the user row saved before preparing the resident.
 type SavedTurn struct {
@@ -26,7 +21,7 @@ type SavedTurn struct {
 type TurnInput struct {
 	Prompt       string
 	Images       []models.PromptImage
-	UsedPreamble bool
+	ResetContext bool
 	Err          error
 }
 
@@ -78,44 +73,41 @@ func ExecuteTurn[P any](ctx context.Context, q *Turn, steps ExecutionSteps[P]) (
 	}
 	in := steps.BuildInput(q, user.References, prep)
 	finishChanges := steps.BeginChanges(ctx, prep, q.ID)
-	if q.Command.Name == "" {
-		ctx = sandboxgw.WithSoloChat(ctx)
-	}
 	out := steps.RunAgent(ctx, prep, in)
 	finishChanges(out.Err != nil || ctx.Err() != nil)
 	if saveErr := steps.SaveResult(q.ID, started, prep, in, out); saveErr != nil {
-		return ctx.Err() != nil || errors.Is(out.Err, ErrWorkflowEnded), saveErr
+		return ctx.Err() != nil, saveErr
 	}
 	if out.Err != nil {
-		return ctx.Err() != nil || errors.Is(out.Err, ErrWorkflowEnded), out.Err
+		return ctx.Err() != nil, out.Err
 	}
 	return false, nil
 }
 
 // AgentSteps access the active resident, tool asks, and its streamed reply.
 type AgentSteps struct {
-	AskRunID    func(uint) string
-	TakeAsks    func(string) ([]models.ReactQuestion, []models.ReactForm)
-	Chat        func(context.Context, uint, string, []models.PromptImage) (*models.TokenUsage, models.TokenUsageByModel, error)
-	DrainReply  func() (string, []json.RawMessage)
-	Language    func() lang.Tag
-	FailureText func(error) string
+	AskSessionID func(uint) string
+	TakeAsks     func(string) ([]models.ReactQuestion, []models.ReactForm)
+	Chat         func(context.Context, uint, string, []models.PromptImage) (*models.TokenUsage, models.TokenUsageByModel, error)
+	DrainReply   func() (string, []json.RawMessage)
+	Language     func() lang.Tag
+	FailureText  func(error) string
 }
 
 // RunAgent sends a prepared prompt and collects the reply and tool asks.
 func RunAgent(ctx context.Context, sandboxID uint, in TurnInput, steps AgentSteps) TurnOutput {
 	out := TurnOutput{Err: in.Err}
-	askRunID := steps.AskRunID(sandboxID)
-	steps.TakeAsks(askRunID)
+	askSessionID := steps.AskSessionID(sandboxID)
+	steps.TakeAsks(askSessionID)
 	if out.Err == nil {
 		out.Usage, out.ByModel, out.Err = steps.Chat(ctx, sandboxID, in.Prompt, in.Images)
 	}
-	out.Questions, out.Forms = steps.TakeAsks(askRunID)
+	out.Questions, out.Forms = steps.TakeAsks(askSessionID)
 	out.Text, out.Events = steps.DrainReply()
 
 	out.Status = models.SoloMessageStatusOK
 	switch {
-	case ctx.Err() != nil || errors.Is(out.Err, ErrWorkflowEnded):
+	case ctx.Err() != nil:
 		// An interrupted turn keeps its partial output.
 		out.Status, out.ErrorText = models.SoloMessageStatusStopped, prompts.Text(steps.Language(), prompts.StatusTurnStopped, nil)
 	case out.Err != nil:

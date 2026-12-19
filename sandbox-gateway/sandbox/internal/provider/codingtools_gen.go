@@ -88,8 +88,5 @@ func KimiCodeModels() []Model {
 		{ID: "k3-256k", Name: "Kimi K3 256K"},
 		{ID: "kimi-for-coding", Name: "Kimi K2.8 Preview"},
 		{ID: "kimi-for-coding-highspeed", Name: "Kimi K2.7 Highspeed"},
-		{ID: "kimi-k3.1-pro", Name: "Kimi K3.1 Pro"},
-		{ID: "kimi-k3.1-pro-highspeed", Name: "Kimi K3.1 Pro Highspeed"},
-		{ID: "kimi-k3", Name: "Kimi K3"},
 	}
 }

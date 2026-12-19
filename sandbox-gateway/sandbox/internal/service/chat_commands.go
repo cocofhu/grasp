@@ -145,19 +145,23 @@ func (b *Bridge) compactTranscript(currentOp string) string {
 		var text strings.Builder
 		control := false
 		for _, raw := range events {
-			var event struct {
-				Type, OpID, Text, Command string
-				Update                    struct {
-					SessionUpdate string
-					Content       struct{ Text string }
+			var frame struct {
+				OpID string
+				Data struct {
+					Type, Text, Command string
+					Update              struct {
+						SessionUpdate string
+						Content       struct{ Text string }
+					}
 				}
 			}
-			if json.Unmarshal(raw, &event) != nil {
+			if json.Unmarshal(raw, &frame) != nil {
 				continue
 			}
+			event := frame.Data
 			switch event.Type {
 			case "prompt_begin":
-				control = event.OpID == currentOp
+				control = frame.OpID == currentOp
 				text.WriteString(i18n.T(i18n.TranscriptUser) + excerpt(event.Text, 750) + "\nAgent：")
 			case "context_command":
 				control = true

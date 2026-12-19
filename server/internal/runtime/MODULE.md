@@ -6,7 +6,7 @@ Sandbox and execution.
 
 ## Responsibilities
 
-Prepare Agent configuration directories, prompts, handoffs, model bindings, login details and repository credentials for sessions.
+Prepare Agent configuration directories, model bindings, login details and repository credentials for sessions.
 
 ## Owned tables
 
@@ -16,7 +16,7 @@ None.
 
 ## Public API
 
-The [Agent backend seam](api/SEAM.md) defines adapters. The engine uses the pure `api.Prompt` builder. Session code uses the launch configuration helpers.
+The [Agent backend seam](api/SEAM.md) defines adapter contracts. Session services use the launch helpers to prepare the selected backend and its configuration.
 
 ## Allowed dependencies
 
@@ -28,11 +28,11 @@ The [Agent backend seam](api/SEAM.md) defines adapters. The engine uses the pure
 
 ## Invariants
 
-Configuration is derived from the selected Agent and the session inputs. Workflow state belongs to Run and ChatSession.
+Each conversation uses its selected Agent and model configuration. The project holds the shared sandbox and repository bindings.
 
 ## In-process state
 
-The adapter registry and Codex login coordination are local to the process. SoloFlow owns sandbox lifecycle and turn execution.
+Backend registration and Codex login coordination are local to the process. SoloFlow coordinates turns and SandboxOps manages the project sandbox.
 
 ## Tests
 

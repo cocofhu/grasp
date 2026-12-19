@@ -24,7 +24,6 @@ vi.mock('vue-router', () => ({
 vi.mock('@/lib/api/api', () => ({
   blobContentUrl: (ref: string) => `/api/blobs/${ref.slice(5)}`,
   api: {
-    runArtifacts: vi.fn(async () => []),
     searchSoloReferences: vi.fn(async () => ({ lane: 'solo', items: [] })),
   },
 }))
@@ -39,12 +38,12 @@ vi.mock('@/lib/solo/useSessionModelCatalog', () => ({
     modelInConfiguration: () => undefined,
   }),
 }))
-vi.mock('@/lib/solo/useSoloSessions', () => ({ useSoloSessions: () => ({ upsert: vi.fn(), remove: vi.fn() }) }))
+vi.mock('@/lib/solo/useSoloSessions', () => ({ useSoloSessions: () => ({ sessions: ref([]), upsert: vi.fn(), remove: vi.fn() }) }))
 vi.mock('@/lib/solo/useSoloChat', () => ({
   useSoloChat: () => ({
     session: ref({
-      id: 's1', title: 'Solo', agentName: 'Coder', status: 'running', artifactRunId: '', projectId: 'p1',
-      repos: [{ position: 0, projectId: 'p1', name: 'web', repoUrl: 'https://github.com/acme/web.git', repoDirName: 'web', branch: 'main' }],
+      id: 's1', title: 'Solo', agentName: 'Coder', status: 'running', projectId: 'shop',
+      repos: [{ position: 0, repositoryId: 'p1', name: 'web', repoUrl: 'https://github.com/acme/web.git', repoDirName: 'web', branch: 'main' }],
     }),
     turns: ref([]),
     queued: box.queued,
@@ -196,6 +195,18 @@ describe('SoloSessionPane queue', () => {
     await w.find('[data-testid="solo-send"]').trigger('click')
     await flushPromises()
     expect(box.send).toHaveBeenCalledWith('修一下 @#3', [image], [issue], [pick], expect.any(Object))
+  })
+
+  it('preserves a literal selector example when editing a queued message', async () => {
+    const text = 'Example\n\nSelected page elements:\n/page · #title'
+    box.takeQueued.mockResolvedValueOnce({ id: 'qa', text, images: [] })
+    const w = mountPane()
+    await flushPromises()
+    await rows(w)[1]!.find('[data-testid="clarify-queue-edit"]').trigger('click')
+    await flushPromises()
+    expect(textarea(w).value).toBe(text)
+    expect(w.find('[data-testid="solo-preview-pick"]').exists()).toBe(false)
+    w.unmount()
   })
 
   it('queues an unsent draft before withdrawing the target', async () => {

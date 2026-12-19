@@ -12,15 +12,17 @@ func TestSandboxResolvePathAndWorkspace(t *testing.T) {
 	if got := s.resolvePath("rel"); got != "/root/workspace/rel" {
 		t.Fatalf("rel=%q", got)
 	}
-	if s.workspaceDir() != "/root/workspace" {
-		t.Fatal("workspaceDir")
-	}
-	s2 := &Sandbox{mgr: &Manager{WorkspaceDir: "/from-mgr"}}
-	if s2.workspaceDir() != "/from-mgr" {
-		t.Fatalf("mgr workspace=%q", s2.workspaceDir())
-	}
 	creds := s.creds()
 	if creds.user != "root" {
 		t.Fatalf("detached creds user=%q", creds.user)
+	}
+}
+
+func TestSandboxRequiresSavedWorkspace(t *testing.T) {
+	m := NewManager(nil, ManagerOptions{InstallationID: testInstallationID, WorkspaceDir: "/other"})
+	for _, dir := range []string{"", "relative", "/", "/project/../other", "/project/./repo", "/project\x00"} {
+		if _, err := m.sandboxFromGW(&GWSandbox{WorkspaceDir: dir}); err == nil {
+			t.Fatalf("accepted invalid workspace %q", dir)
+		}
 	}
 }

@@ -8,6 +8,7 @@ import (
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/lifecycle/lifecycletest"
 	"github.com/cocofhu/grasp/internal/modelconfig"
+	modelcatalog "github.com/cocofhu/grasp/internal/modelconfig/api/catalog"
 )
 
 func TestCustomIssuerNamesDoNotSelectLegacyCredentialBehavior(t *testing.T) {
@@ -34,7 +35,7 @@ func TestCustomIssuerNamesDoNotSelectLegacyCredentialBehavior(t *testing.T) {
 			t.Fatalf("rotation changed the provider identity: %+v", updated)
 		}
 	}
-	connections := modelconfig.NewConnections(db)
+	connections := modelcatalog.NewConnections(db)
 	rows, err := connections.List()
 	if err != nil || len(rows) != 0 {
 		t.Fatalf("custom issuer names created legacy tool connections: %d %v", len(rows), err)

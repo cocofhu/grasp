@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/agentcatalog/api/profile"
 	"github.com/cocofhu/grasp/internal/clicatalog"
 )
 
@@ -105,14 +106,14 @@ func TestSaveRejectsInvalidIconWithoutWriting(t *testing.T) {
 	}
 	for _, icon := range cases {
 		err := s.Save(iconAgent("lab", icon))
-		if !errors.Is(err, ErrInvalidAgent) {
+		if !errors.Is(err, profile.ErrInvalidAgent) {
 			t.Fatalf("icon %+v err=%v", icon, err)
 		}
 		if readAgentJSON(t, root, "lab") != before {
 			t.Fatal("invalid save rewrote agent.json")
 		}
 		missing := s.Save(iconAgent("fresh", icon))
-		if !errors.Is(missing, ErrInvalidAgent) {
+		if !errors.Is(missing, profile.ErrInvalidAgent) {
 			t.Fatalf("create icon %+v err=%v", icon, missing)
 		}
 		if s.Exists("fresh") {
@@ -201,7 +202,7 @@ func TestImportRejectsBadIconAndEmojiWithoutRewriting(t *testing.T) {
 	for _, meta := range cases {
 		raw := buildTestZip(t, []byte(meta), nil)
 		_, err := s.ImportZIP(raw, "lab", ImportZIPOverwrite)
-		if !errors.Is(err, ErrInvalidAgent) {
+		if !errors.Is(err, profile.ErrInvalidAgent) {
 			t.Fatalf("meta %s err=%v", meta, err)
 		}
 		if readAgentJSON(t, root, "lab") != before {
@@ -243,13 +244,13 @@ func TestWorkspaceRestoreKeepsIdentityIcon(t *testing.T) {
 }
 
 func TestEmojiIdentityScan(t *testing.T) {
-	if err := RejectEmojiIdentity([]byte(`{"name":"a","modelBinding":{"kind":"configuration","configurationId":"cfg"}}`)); err != nil {
+	if err := profile.RejectEmojiIdentity([]byte(`{"name":"a","modelBinding":{"kind":"configuration","configurationId":"cfg"}}`)); err != nil {
 		t.Fatal(err)
 	}
-	if err := RejectEmojiIdentity([]byte(`{"emojiId":"grin"}`)); !errors.Is(err, ErrInvalidAgent) {
+	if err := profile.RejectEmojiIdentity([]byte(`{"emojiId":"grin"}`)); !errors.Is(err, profile.ErrInvalidAgent) {
 		t.Fatalf("err=%v", err)
 	}
-	if err := RejectUnknownIconFields([]byte(`{"icon":{"iconId":"book","color":"black"}}`)); err != nil {
+	if err := profile.RejectUnknownIconFields([]byte(`{"icon":{"iconId":"book","color":"black"}}`)); err != nil {
 		t.Fatal(err)
 	}
 }

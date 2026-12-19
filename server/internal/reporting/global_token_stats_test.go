@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/workflow/workflowtest"
+	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
 
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/models"
@@ -24,7 +24,6 @@ func TestGlobalTokenStatsEmpty(t *testing.T) {
 	s := New(db)
 	now := time.Date(2026, 7, 25, 12, 0, 0, 0, time.UTC)
 
-	syncTokenLedger(t, db)
 	res, err := s.GlobalTokenStats(context.Background(), GlobalTokenStatsQuery{
 		Window:   TokenStatsWindow30d,
 		Timezone: "Asia/Shanghai",
@@ -44,34 +43,20 @@ func TestGlobalTokenStatsAggregation(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := New(db)
-	must := func(v any) {
-		t.Helper()
-		if err := db.Create(v).Error; err != nil {
-			t.Fatal(err)
-		}
-	}
 
 	now := time.Date(2026, 7, 25, 12, 0, 0, 0, time.UTC)
 	loc, err := time.LoadLocation("Asia/Shanghai")
 	if err != nil {
 		t.Fatal(err)
 	}
-	ptr := func(tt time.Time) *time.Time { return &tt }
 
 	err = workspacetest.SeedProfile(db, "GlobalStats", "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	must(&workflowtest.Definition{ID: "wf-g", Name: "main", Version: 1})
 	dayIn := time.Date(2026, 7, 24, 10, 0, 0, 0, loc).UTC()
-	must(&models.Run{ID: "run-g1", WorkflowID: "wf-g", WorkflowName: "main", Status: "completed", StartedAt: dayIn, Title: "Global Run"})
-	must(&models.StateRun{
-		RunID: "run-g1", NodeID: "n1", NodeType: "agent", Status: "completed",
-		StartedAt: ptr(dayIn),
-		Usage:     &models.TokenUsage{InputTokens: 100, OutputTokens: 50, CacheReadTokens: 10, CacheWriteTokens: 5},
-	})
+	seedLedger(t, db, ledgertest.Event{CreatedAt: dayIn, Source: "solo", Phase: "chat", Status: "ok", SessionID: "session-g1", ModelKey: models.TokenUsageModelUnknown, InputTokens: 100, OutputTokens: 50, CacheReadTokens: 10, CacheWriteTokens: 5})
 
-	syncTokenLedger(t, db)
 	res, err := s.GlobalTokenStats(context.Background(), GlobalTokenStatsQuery{
 		Window:   TokenStatsWindow7d,
 		Timezone: "Asia/Shanghai",
@@ -83,7 +68,7 @@ func TestGlobalTokenStatsAggregation(t *testing.T) {
 	if res.Empty {
 		t.Fatal("expected non-empty global stats")
 	}
-	if res.KPI.Total <= 0 {
+	if res.KPI.ThreadCount != 1 || res.KPI.Total != 165 {
 		t.Fatalf("expected positive total, got %d", res.KPI.Total)
 	}
 	if len(res.Trend) == 0 {
@@ -91,9 +76,6 @@ func TestGlobalTokenStatsAggregation(t *testing.T) {
 	}
 	if res.KPI.CacheReadTokens != 10 || res.KPI.CacheWriteTokens != 5 {
 		t.Fatalf("expected cache tokens 10/5, got %d/%d", res.KPI.CacheReadTokens, res.KPI.CacheWriteTokens)
-	}
-	if len(res.TopRuns) == 0 || res.TopRuns[0].RunID != "run-g1" {
-		t.Fatalf("expected top run run-g1, got %+v", res.TopRuns)
 	}
 }
 
@@ -103,19 +85,12 @@ func TestGlobalTokenStatsModelRebucketByDefaultModel(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := New(db)
-	must := func(v any) {
-		t.Helper()
-		if err := db.Create(v).Error; err != nil {
-			t.Fatal(err)
-		}
-	}
 
 	now := time.Date(2026, 7, 25, 12, 0, 0, 0, time.UTC)
 	loc, err := time.LoadLocation("Asia/Shanghai")
 	if err != nil {
 		t.Fatal(err)
 	}
-	ptr := func(tt time.Time) *time.Time { return &tt }
 
 	err = workspacetest.SeedProfile(db, "Grasp", "")
 	if err != nil {
@@ -124,27 +99,10 @@ func TestGlobalTokenStatsModelRebucketByDefaultModel(t *testing.T) {
 	if _, err := workspace.New(db).Update(workspaceapi.WorkspacePatch{UnknownModelDisplayName: aliasPtr("kimi-k3")}); err != nil {
 		t.Fatal(err)
 	}
-	must(&workflowtest.Definition{ID: "wf-rb", Name: "main", Version: 1})
 	dayIn := time.Date(2026, 7, 24, 10, 0, 0, 0, loc).UTC()
-	must(&models.Run{ID: "run-rb1", WorkflowID: "wf-rb", WorkflowName: "main", Status: "completed", StartedAt: dayIn, Title: "Rebucket Run"})
-	must(&models.StateRun{
-		RunID: "run-rb1", NodeID: "n1", NodeType: "agent", Status: "completed",
-		StartedAt: ptr(dayIn),
-		Usage:     &models.TokenUsage{InputTokens: 60, OutputTokens: 40},
-		UsageByModel: models.TokenUsageByModel{
-			models.TokenUsageModelUnknown: {InputTokens: 60, OutputTokens: 40, Source: models.TokenUsageSourceUnknown},
-		},
-	})
-	must(&models.StateRun{
-		RunID: "run-rb1", NodeID: "n2", NodeType: "agent", Status: "completed",
-		StartedAt: ptr(dayIn),
-		Usage:     &models.TokenUsage{InputTokens: 100, OutputTokens: 50},
-		UsageByModel: models.TokenUsageByModel{
-			"kimi-k3": {InputTokens: 100, OutputTokens: 50, Filled: true, Source: models.TokenUsageSourceUpstream},
-		},
-	})
+	seedLedger(t, db, ledgertest.Event{CreatedAt: dayIn, Source: "solo", Phase: "chat", Status: "ok", SessionID: "session-rb1", ModelKey: models.TokenUsageModelUnknown, InputTokens: 60, OutputTokens: 40})
+	seedLedger(t, db, ledgertest.Event{CreatedAt: dayIn, Source: "solo", Phase: "chat", Status: "ok", SessionID: "session-rb1", ModelKey: "kimi-k3", InputTokens: 100, OutputTokens: 50})
 
-	syncTokenLedger(t, db)
 	res, err := s.GlobalTokenStats(context.Background(), GlobalTokenStatsQuery{
 		Window:   TokenStatsWindow7d,
 		Timezone: "Asia/Shanghai",
@@ -180,19 +138,12 @@ func TestGlobalTokenStatsModelFilterAfterRebucket(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := New(db)
-	must := func(v any) {
-		t.Helper()
-		if err := db.Create(v).Error; err != nil {
-			t.Fatal(err)
-		}
-	}
 
 	now := time.Date(2026, 7, 25, 12, 0, 0, 0, time.UTC)
 	loc, err := time.LoadLocation("Asia/Shanghai")
 	if err != nil {
 		t.Fatal(err)
 	}
-	ptr := func(tt time.Time) *time.Time { return &tt }
 
 	err = workspacetest.SeedProfile(db, "Grasp", "")
 	if err != nil {
@@ -201,27 +152,10 @@ func TestGlobalTokenStatsModelFilterAfterRebucket(t *testing.T) {
 	if _, err := workspace.New(db).Update(workspaceapi.WorkspacePatch{UnknownModelDisplayName: aliasPtr("kimi-k3")}); err != nil {
 		t.Fatal(err)
 	}
-	must(&workflowtest.Definition{ID: "wf-rbf", Name: "main", Version: 1})
 	dayIn := time.Date(2026, 7, 24, 10, 0, 0, 0, loc).UTC()
-	must(&models.Run{ID: "run-rbf1", WorkflowID: "wf-rbf", WorkflowName: "main", Status: "completed", StartedAt: dayIn, Title: "Rebucket Filter Run"})
-	must(&models.StateRun{
-		RunID: "run-rbf1", NodeID: "n1", NodeType: "agent", Status: "completed",
-		StartedAt: ptr(dayIn),
-		Usage:     &models.TokenUsage{InputTokens: 60, OutputTokens: 40},
-		UsageByModel: models.TokenUsageByModel{
-			models.TokenUsageModelUnknown: {InputTokens: 60, OutputTokens: 40, Source: models.TokenUsageSourceUnknown},
-		},
-	})
-	must(&models.StateRun{
-		RunID: "run-rbf1", NodeID: "n2", NodeType: "agent", Status: "completed",
-		StartedAt: ptr(dayIn),
-		Usage:     &models.TokenUsage{InputTokens: 100, OutputTokens: 50},
-		UsageByModel: models.TokenUsageByModel{
-			"kimi-k3": {InputTokens: 100, OutputTokens: 50, Filled: true, Source: models.TokenUsageSourceUpstream},
-		},
-	})
+	seedLedger(t, db, ledgertest.Event{CreatedAt: dayIn, Source: "solo", Phase: "chat", Status: "ok", SessionID: "session-rbf1", ModelKey: models.TokenUsageModelUnknown, InputTokens: 60, OutputTokens: 40})
+	seedLedger(t, db, ledgertest.Event{CreatedAt: dayIn, Source: "solo", Phase: "chat", Status: "ok", SessionID: "session-rbf1", ModelKey: "kimi-k3", InputTokens: 100, OutputTokens: 50})
 
-	syncTokenLedger(t, db)
 	unfiltered, err := s.GlobalTokenStats(context.Background(), GlobalTokenStatsQuery{
 		Window:   TokenStatsWindow7d,
 		Timezone: "Asia/Shanghai",
@@ -234,7 +168,6 @@ func TestGlobalTokenStatsModelFilterAfterRebucket(t *testing.T) {
 		t.Fatalf("expected unfiltered KPI total 250, got %d", unfiltered.KPI.Total)
 	}
 
-	syncTokenLedger(t, db)
 	filtered, err := s.GlobalTokenStats(context.Background(), GlobalTokenStatsQuery{
 		Window:   TokenStatsWindow7d,
 		Timezone: "Asia/Shanghai",
@@ -264,42 +197,23 @@ func TestGlobalTokenStats24hPrevWindowDelta(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := New(db)
-	must := func(v any) {
-		t.Helper()
-		if err := db.Create(v).Error; err != nil {
-			t.Fatal(err)
-		}
-	}
 	loc, err := time.LoadLocation("Asia/Shanghai")
 	if err != nil {
 		t.Fatal(err)
 	}
-	ptr := func(tt time.Time) *time.Time { return &tt }
 	now := time.Date(2026, 7, 25, 12, 0, 0, 0, time.UTC) // 20:00 Shanghai
 	err = workspacetest.SeedProfile(db, "G24h", "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	must(&workflowtest.Definition{ID: "wf-g24", Name: "main", Version: 1})
 
 	// Previous 24h: [Jul 23 20:00, Jul 24 20:00) Shanghai — 100 tokens at Jul 24 10:00.
 	prevTS := time.Date(2026, 7, 24, 10, 0, 0, 0, loc).UTC()
-	must(&models.Run{ID: "run-prev", WorkflowID: "wf-g24", WorkflowName: "main", Status: "completed", StartedAt: prevTS, Title: "Prev"})
-	must(&models.StateRun{
-		RunID: "run-prev", NodeID: "n1", NodeType: "agent", Status: "completed",
-		StartedAt: ptr(prevTS),
-		Usage:     &models.TokenUsage{InputTokens: 100},
-	})
+	seedLedger(t, db, ledgertest.Event{CreatedAt: prevTS, Source: "solo", Phase: "chat", Status: "ok", SessionID: "session-prev", ModelKey: models.TokenUsageModelUnknown, InputTokens: 100})
 	// Current 24h: [Jul 24 20:00, Jul 25 20:00] — 200 tokens at Jul 25 08:00.
 	curTS := time.Date(2026, 7, 25, 8, 0, 0, 0, loc).UTC()
-	must(&models.Run{ID: "run-cur", WorkflowID: "wf-g24", WorkflowName: "main", Status: "completed", StartedAt: curTS, Title: "Cur"})
-	must(&models.StateRun{
-		RunID: "run-cur", NodeID: "n1", NodeType: "agent", Status: "completed",
-		StartedAt: ptr(curTS),
-		Usage:     &models.TokenUsage{InputTokens: 200},
-	})
+	seedLedger(t, db, ledgertest.Event{CreatedAt: curTS, Source: "solo", Phase: "chat", Status: "ok", SessionID: "session-cur", ModelKey: models.TokenUsageModelUnknown, InputTokens: 200})
 
-	syncTokenLedger(t, db)
 	res, err := s.GlobalTokenStats(context.Background(), GlobalTokenStatsQuery{
 		Window:   TokenStatsWindow24h,
 		Timezone: "Asia/Shanghai",
@@ -341,7 +255,6 @@ func TestGlobalTokenStats24hEmptyWindow(t *testing.T) {
 	if err := workspacetest.SeedProfile(db, "EmptyG24h", ""); err != nil {
 		t.Fatal(err)
 	}
-	syncTokenLedger(t, db)
 	res, err := s.GlobalTokenStats(context.Background(), GlobalTokenStatsQuery{
 		Window:   TokenStatsWindow24h,
 		Timezone: "Asia/Shanghai",
@@ -362,7 +275,6 @@ func TestGlobalTokenStatsOmitsWindowDefaultsAll(t *testing.T) {
 	}
 	s := New(db)
 	now := time.Date(2026, 7, 25, 12, 0, 0, 0, time.UTC)
-	syncTokenLedger(t, db)
 	res, err := s.GlobalTokenStats(context.Background(), GlobalTokenStatsQuery{
 		Timezone: "UTC",
 		Now:      now,
@@ -382,8 +294,6 @@ func TestGlobalTokenStatsRankRowsIncludeTokenParts(t *testing.T) {
 	cur := &globalAgg{
 		models:       map[string]*tokenModelAgg{},
 		modelBuckets: map[string]map[string]*tokenBucketAgg{},
-		workflows:    map[string]*globalWorkflowAgg{},
-		wfNames:      map[string]string{},
 	}
 	for i := 0; i < 11; i++ {
 		key := fmt.Sprintf("model-%02d", i)
@@ -400,12 +310,6 @@ func TestGlobalTokenStatsRankRowsIncludeTokenParts(t *testing.T) {
 			},
 		}
 
-		workflowID := fmt.Sprintf("workflow-%02d", i)
-		cur.workflows[workflowID] = &globalWorkflowAgg{
-			total: total, input: input, output: output,
-			cacheRead: cacheRead, cacheWrite: cacheWrite,
-		}
-		cur.wfNames[workflowID] = workflowID
 	}
 
 	modelRows, _ := buildGlobalModelStats(cur, nil, "", globalTokenStatsTopModels)
@@ -414,11 +318,6 @@ func TestGlobalTokenStatsRankRowsIncludeTokenParts(t *testing.T) {
 		t.Fatalf("expected model Top10 + other, got %+v", modelRows)
 	}
 
-	workflowRows := buildGlobalWorkflowRank(cur)
-	assertTokenPartsMatchWorkflowTotals(t, workflowRows)
-	if len(workflowRows) != 11 || !workflowRows[len(workflowRows)-1].Other {
-		t.Fatalf("expected workflow Top10 + other, got %+v", workflowRows)
-	}
 }
 
 func assertTokenPartsMatchModelTotals(t *testing.T, rows []TokenStatsModel) {
@@ -431,25 +330,4 @@ func assertTokenPartsMatchModelTotals(t *testing.T, rows []TokenStatsModel) {
 	}
 }
 
-func assertTokenPartsMatchWorkflowTotals(t *testing.T, rows []TokenStatsWorkflow) {
-	t.Helper()
-	for _, row := range rows {
-		parts := row.InputTokens + row.OutputTokens + row.CacheReadTokens + row.CacheWriteTokens
-		if parts != row.Total {
-			t.Fatalf("workflow %q parts=%d total=%d row=%+v", row.Name, parts, row.Total, row)
-		}
-	}
-}
-
 func aliasPtr(s string) *string { return &s }
-
-func TestTokenStatsWorkflowFilterDistinguishesDuplicateNames(t *testing.T) {
-	opts := buildFilterOptions(nil, map[string]string{"wf-a": "构建发布", "wf-b": "构建发布", "wf-c": "Other"}, nil)
-	names := map[string]string{}
-	for _, o := range opts.Workflows {
-		names[o.Key] = o.Name
-	}
-	if names["wf-a"] != "构建发布 · wf-a" || names["wf-b"] != "构建发布 · wf-b" || names["wf-c"] != "Other" {
-		t.Fatalf("duplicate workflow names not distinguished: %+v", opts.Workflows)
-	}
-}

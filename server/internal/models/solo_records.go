@@ -9,24 +9,42 @@ import (
 	"github.com/cocofhu/grasp/internal/repository"
 )
 
-// SoloArtifactRunPrefix reserves the run namespace used by resident Solo sandboxes.
-const SoloArtifactRunPrefix = "solo-"
+// SoloSessionPrefix identifies newly created conversations.
+const SoloSessionPrefix = "solo-"
 
 type (
 	RepoChoice  = repository.RepoChoice
 	SessionRepo = repository.SessionRepo
 )
 
+// SoloCreationKey binds an owner-scoped request digest to a random session ID.
+// A nil session ID is a tombstone and must never identify another conversation.
+type SoloCreationKey struct {
+	Digest    string  `gorm:"primaryKey;size:64"`
+	SessionID *string `gorm:"size:64;uniqueIndex"`
+}
+
 // SoloSession is a direct CLI chat with one Agent. Its sandbox follows the
 // shared idle-recovery policy; saved environments wake before the next turn.
 type SoloSession struct {
-	ID        string `gorm:"primaryKey" json:"id"`
-	UserID    string `gorm:"index" json:"userId"`
-	Title     string `json:"title"`
-	AgentName string `gorm:"index" json:"agentName"`
-	// RunID is set only for workflow sessions. The unique index allows a
-	// single session per run while personal sessions retain a NULL association.
-	RunID *string `gorm:"size:191;uniqueIndex" json:"-"`
+	WorkspaceDeleted bool   `gorm:"not null;default:false" json:"workspaceDeleted,omitempty"`
+	ProjectID        string `gorm:"size:64;index" json:"projectId"`
+	SpaceID          string `gorm:"size:64;index" json:"spaceId"`
+	SourceSessionID  string `json:"sourceSessionId,omitempty"`
+	// A sandbox is shared, but every conversation owns its bridge and grants.
+	ChatID    string `gorm:"size:64" json:"-"`
+	ToolToken string `json:"-"`
+	// ChatVersion fences lifecycle changes even when a resume reuses ChatID.
+	ChatVersion uint64 `gorm:"not null;default:0" json:"-"`
+	// During stopping, release this exact binding before publishing closed or stopped.
+	CloseRequested  bool   `gorm:"not null;default:false" json:"-"`
+	WorkDir         string `json:"-"`
+	PreviewArtifact string `json:"-"`
+	CreateDigest    string `json:"-"`
+	ID              string `gorm:"primaryKey" json:"id"`
+	UserID          string `gorm:"index" json:"userId"`
+	Title           string `json:"title"`
+	AgentName       string `gorm:"index" json:"agentName"`
 	// AgentLanguage pins the Agent language when the session is created.
 	AgentLanguage string `json:"agentLanguage"`
 	// InitialModelID is the model chosen for this session's first chat.
@@ -35,41 +53,28 @@ type SoloSession struct {
 	InitialModelID         string `json:"initialModelId,omitempty"`
 	InitialConfigurationID string `json:"initialConfigurationId,omitempty"`
 	// CurrentModelID is the model later turns use. Empty means the primary model.
-	// It is independent of InitialModelID. CurrentModelSet distinguishes that
-	// explicit primary from an old row that never stored a current model.
 	CurrentModelID         string `json:"currentModelId,omitempty"`
-	CurrentModelSet        bool   `json:"currentModelSet,omitempty"`
 	CurrentConfigurationID string `json:"currentConfigurationId,omitempty"`
 	// CurrentReasoningEffort is a session choice, independent of the Agent's
 	// saved configuration. Empty selects the tool's default reasoning behavior.
 	CurrentReasoningEffort string `json:"reasoningEffort"`
 	// CurrentServiceTier is the session speed tier; empty is the standard tier.
 	CurrentServiceTier string `json:"serviceTier"`
-	// AppliedModelID is the model last given to the sandbox chat. It is not
-	// part of the API. AppliedModelSet false means the sandbox still has the
-	// opening model (or has not been aligned yet).
+	// The applied route belongs to the current sandbox operation. A change
+	// to the next turn's route must not affect recovery of an active turn.
 	AppliedModelID         string `json:"-"`
 	AppliedConfigurationID string `json:"-"`
-	AppliedModelSet        bool   `json:"-"`
 	AppliedReasoningEffort string `json:"-"`
 	AppliedServiceTier     string `json:"-"`
 	// ModelNotice is a stable error code shown after a switch is rolled back.
 	ModelNotice apperr.Code `json:"modelNotice,omitempty"`
-	// ModelContextPending survives a cancelled switch after the coding tool was
-	// restarted, so the next turn still receives the existing task history.
-	ModelContextPending bool `json:"-"`
-	// ResumeContextPending restores dialogue context after a cold start while
-	// accurately retaining the workspace and uncommitted changes.
-	ResumeContextPending bool `json:"-"`
-	// SessionContextPending restores dialogue context after the coding tool
-	// replaced its native session in an otherwise unchanged sandbox.
-	SessionContextPending bool `json:"-"`
 	// ContextID changes on /new. Empty denotes the original conversation.
 	ContextID string `json:"-"`
 	// ContextResetPending asks the next turn to open a fresh native session.
 	ContextResetPending string `json:"-"`
-	// Repos is the ordered repository snapshot. Empty means an empty workspace
-	// when the list is empty.
+	// ContextResetTurnID identifies the only turn allowed to consume this reset.
+	ContextResetTurnID string `json:"-"`
+	// Repos lists the repositories available when the session opened.
 	Repos     []SessionRepo `gorm:"serializer:json" json:"repos,omitempty"`
 	SandboxID uint          `gorm:"index" json:"sandboxId,omitempty"`
 	Status    SoloStatus    `gorm:"index" json:"status"`
@@ -80,21 +85,17 @@ type SoloSession struct {
 	KeepAlive bool `gorm:"not null;default:false" json:"keepAlive"`
 
 	// EnvSources maps each injected env key to where it came from
-	// (platform | agent | project | credential | system). Values are never stored.
+	// (platform | agent | repository | credential | system). Values are never stored.
 	EnvSources map[string]string `gorm:"serializer:json" json:"-"`
 	// Restarts counts sandbox re-creations.
-	Restarts int `json:"restarts"`
-	// NeedsPreamble is set on restart: the CLI session was lost, so the next
-	// prompt carries a summary of the persisted history.
-	NeedsPreamble bool       `json:"-"`
-	LastActiveAt  *time.Time `json:"lastActiveAt,omitempty"`
-	ClosedAt      *time.Time `json:"closedAt,omitempty"`
-	CreatedAt     time.Time  `json:"createdAt"`
-	UpdatedAt     time.Time  `json:"updatedAt"`
+	Restarts     int        `json:"restarts"`
+	LastActiveAt *time.Time `json:"lastActiveAt,omitempty"`
+	ClosedAt     *time.Time `json:"closedAt,omitempty"`
+	CreatedAt    time.Time  `json:"createdAt"`
+	UpdatedAt    time.Time  `json:"updatedAt"`
 }
 
-// Language is the session's pinned Agent language, defaulting older sessions
-// to Chinese.
+// Language is the session's pinned Agent language.
 func (s SoloSession) Language() lang.Tag { return lang.OrDefault(lang.Tag(s.AgentLanguage)) }
 
 // ReferenceErrorDeleted marks a reference whose target was deleted before
@@ -119,8 +120,7 @@ type MessageReference struct {
 	Access    ReferenceAccess `json:"access,omitempty"`
 	Error     string          `json:"error,omitempty"`
 	CreatedAt time.Time       `json:"createdAt"`
-	// UserID is the sender on workflow run turns. Server only: it is carried
-	// in memory and persisted through RunReference, never in client JSON.
+	// UserID is resolved from the owning session on the server.
 	UserID string `json:"-"`
 }
 
@@ -139,9 +139,6 @@ type SoloMessage struct {
 	Annotations   []ReactAnnotation `gorm:"serializer:filejson" json:"annotations,omitempty"`
 	PreviewShared bool              `json:"-"`
 	Events        []json.RawMessage `gorm:"serializer:filejson" json:"events,omitempty"`
-	// EventsTruncated marks a reply saved when timelines were cut at 6000
-	// frames; Content still holds its whole text.
-	EventsTruncated bool `gorm:"-" json:"eventsTruncated,omitempty"`
 	// References are the contexts the user explicitly picked for this turn.
 	// They are the only authority read_reference accepts.
 	References []MessageReference `gorm:"column:message_references;serializer:json" json:"references,omitempty"`
@@ -155,7 +152,7 @@ type SoloMessage struct {
 	Usage        *TokenUsage       `gorm:"serializer:json" json:"usage,omitempty"`
 	UsageByModel TokenUsageByModel `gorm:"serializer:json" json:"usageByModel,omitempty"`
 	// Execution freezes the route applied when this assistant turn started.
-	// Legacy messages remain nil; readers must not infer it from current settings.
+	// A turn that failed before selection has no execution snapshot.
 	Execution  *ChatExecution `gorm:"serializer:json" json:"execution,omitempty"`
 	DurationMs int64          `json:"durationMs,omitempty"`
 	CreatedAt  time.Time      `json:"createdAt"`

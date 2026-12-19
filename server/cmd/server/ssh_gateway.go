@@ -5,14 +5,13 @@ import (
 	"net"
 	"strconv"
 
-	"github.com/cocofhu/grasp/internal/audit"
 	auditapi "github.com/cocofhu/grasp/internal/audit/api"
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/handlers"
 	"github.com/cocofhu/grasp/internal/identity"
 	identityapi "github.com/cocofhu/grasp/internal/identity/api"
 	"github.com/cocofhu/grasp/internal/models"
-	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/record"
+	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/api/record"
 	"github.com/cocofhu/grasp/internal/sandboxops/resident"
 	"github.com/cocofhu/grasp/internal/sshgateway"
 	"github.com/cocofhu/grasp/internal/sshkey"
@@ -60,20 +59,16 @@ func startSSHGateway(c config.SSHGatewayConfig, keys *identity.SSHKeys, sbx *res
 	}, nil
 }
 
-func workflowSSHAudit(sandbox func(uint) (*sandboxrecord.Resident, error), run func(string) (models.Run, bool), recorder auditapi.Recorder) func(sshgateway.Identity, uint) {
+func projectSSHAudit(sandbox func(uint) (*sandboxrecord.Resident, error), recorder auditapi.Recorder) func(sshgateway.Identity, uint) {
 	return func(who sshgateway.Identity, id uint) {
 		row, err := sandbox(id)
-		if err != nil || row.Purpose != models.SandboxPurposeSolo || row.ThreadID == "" || row.RunID == "" {
-			return
-		}
-		workflowRun, ok := run(row.RunID)
-		if !ok || workflowRun.ExecutionVersion != models.RunExecutionSession || workflowRun.SessionID != row.ThreadID {
+		if err != nil || !row.OwnedBy(who.Username) {
 			return
 		}
 		recorder.Record(auditapi.Record{
-			Actor: audit.ActorFromUsername(who.Username), Action: models.AuditActionRunSSH,
+			Actor: auditapi.ActorFromUsername(who.Username), Action: models.AuditActionSandboxSSH,
 			ResourceType: "sandbox", ResourceID: strconv.FormatUint(uint64(id), 10),
-			RunID: workflowRun.ID, Outcome: string(models.AuditOutcomeOK),
+			Outcome: string(models.AuditOutcomeOK),
 		})
 	}
 }

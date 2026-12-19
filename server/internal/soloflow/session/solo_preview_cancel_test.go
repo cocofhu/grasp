@@ -13,7 +13,7 @@ func TestSoloPreviewCancelTargetsCurrentTurnAndPreservesPolicy(t *testing.T) {
 	solo, _, _, _ := newSoloFixture(t, port, 3)
 	gate := newGateChat(true)
 	solo.SetChatterForTest(gate)
-	view, err := solo.Create(context.Background(), "alice", SoloCreateInput{AgentName: "agentA"})
+	view, err := solo.Create(context.Background(), "alice", SoloCreateInput{ProjectID: testProject(t, solo, nil), AgentName: "agentA"})
 	if err != nil {
 		t.Fatal(err)
 	}

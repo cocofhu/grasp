@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/workspace"
+	pricingconfig "github.com/cocofhu/grasp/internal/workspace/api/pricing"
 )
 
 // Token-stats window presets and errors.
@@ -34,7 +34,6 @@ var (
 type TokenStatsTrendBucket struct {
 	Bucket           string `json:"bucket"`
 	Total            int64  `json:"total"`
-	WorkflowTotal    int64  `json:"workflowTotal"`
 	InputTokens      int64  `json:"inputTokens"`
 	OutputTokens     int64  `json:"outputTokens"`
 	CacheReadTokens  int64  `json:"cacheReadTokens"`
@@ -52,21 +51,6 @@ type TokenStatsComposition struct {
 	CacheReadTokens  int64 `json:"cacheReadTokens"`
 	CacheWriteTokens int64 `json:"cacheWriteTokens"`
 	Total            int64 `json:"total"`
-}
-
-// TokenStatsWorkflow is one consumption-rank row (workflow Top-N or other).
-type TokenStatsWorkflow struct {
-	WorkflowID       string         `json:"workflowId,omitempty"`
-	Name             string         `json:"name"`
-	Total            int64          `json:"total"`
-	InputTokens      int64          `json:"inputTokens,omitempty"`
-	OutputTokens     int64          `json:"outputTokens,omitempty"`
-	CacheReadTokens  int64          `json:"cacheReadTokens,omitempty"`
-	CacheWriteTokens int64          `json:"cacheWriteTokens,omitempty"`
-	Other            bool           `json:"other,omitempty"`
-	Kind             TokenStatsKind `json:"kind,omitempty"` // workflow | other
-	// Cost is the estimated spend (global stats only).
-	Cost float64 `json:"cost,omitempty"`
 }
 
 // TokenStatsModel is one model-composition / model-ranking row.
@@ -286,7 +270,7 @@ type tokenModelAgg struct {
 // unknownAlias (workspace UnknownModelDisplayName) only replaces Name for the
 // unknown row; ModelKey stays TokenUsageModelUnknown and Unknown stays true.
 func buildModelStats(totals map[string]*tokenModelAgg, unknownAlias string) (composition []TokenStatsModel, ranking []TokenStatsModel) {
-	unknownName := workspace.ResolveUnknownModelDisplayName(unknownAlias)
+	unknownName := pricingconfig.ResolveUnknownModelDisplayName(unknownAlias)
 	type item struct {
 		key    string
 		total  int64
@@ -359,56 +343,4 @@ func buildModelStats(totals map[string]*tokenModelAgg, unknownAlias string) (com
 		})
 	}
 	return composition, ranking
-}
-
-func buildConsumptionRank(totals map[string]int64, names map[string]string) []TokenStatsWorkflow {
-	type item struct {
-		id    string
-		name  string
-		total int64
-	}
-	list := make([]item, 0, len(totals))
-	for id, total := range totals {
-		name := names[id]
-		if name == "" {
-			name = id
-		}
-		list = append(list, item{id: id, name: name, total: total})
-	}
-	sort.Slice(list, func(i, j int) bool {
-		if list[i].total != list[j].total {
-			return list[i].total > list[j].total
-		}
-		return list[i].name < list[j].name
-	})
-
-	const topN = 10
-	out := make([]TokenStatsWorkflow, 0, topN+1)
-	var other int64
-	for i, it := range list {
-		if i < topN {
-			id := it.id
-			if id == "_unknown" {
-				id = ""
-			}
-			out = append(out, TokenStatsWorkflow{
-				WorkflowID: id,
-				Name:       it.name,
-				Total:      it.total,
-				Kind:       TokenStatsKindWorkflow,
-			})
-			continue
-		}
-		other += it.total
-	}
-	if other > 0 {
-		out = append(out, TokenStatsWorkflow{
-			Name:  "other",
-			Total: other,
-			Other: true,
-			Kind:  TokenStatsKindOther,
-		})
-	}
-	// Fixed slot order: Top workflows (already desc) → other (if any).
-	return out
 }

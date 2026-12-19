@@ -12,15 +12,6 @@
     }
   ],
   "capabilities": {
-    "interaction": "auto",
-    "reads": [
-      "*"
-    ],
-    "writes": [
-      {
-        "schema": "merge_request",
-        "required": true
-      }
-    ]
+    "tools": []
   }
 }

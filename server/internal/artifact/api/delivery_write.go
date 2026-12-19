@@ -4,10 +4,9 @@ import "context"
 
 // DeliveryTarget identifies the conversation receiving an attachment.
 type DeliveryTarget struct {
-	SessionID  string
-	TurnID     string
-	ContextID  string
-	StateRunID uint
+	SessionID string
+	TurnID    string
+	ContextID string
 }
 
 // DeliveryReceiptWriter inserts the prepared receipt in the current transaction.

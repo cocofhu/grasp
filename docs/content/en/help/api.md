@@ -1,72 +1,59 @@
 ---
-title: Trigger workflows by API
-navTitle: Workflow API
-description: Create API keys for a published workflow, then start runs, check status, download artifacts, and cancel runs from external systems.
+title: Project, repository and chat endpoints
+navTitle: Chat API
+description: Prepare workspaces, track handoffs, verify message delivery and inspect Git changes in the Grasp client.
 section: use
 order: 25
-keywords: [API, /v1, API key, Bearer, CI, external trigger, run_id, waiting_human, artifact download, cancel]
+keywords: [API, OpenAPI, projects, chats, message receipts, workspaces, handoff]
 ---
 
-External systems such as CI pipelines, ticketing tools, and internal portals can start workflows through the standalone `/v1` API. It authenticates separately from the browser `/api` endpoints and triggers **published** versions only.
+These endpoints serve the signed-in Grasp client. Requests use the current account's login session and the `/api` prefix. Keep session cookies, sandbox tokens and credentials private. See the [server OpenAPI definitions](https://github.com/cocofhu/grasp/tree/main/server/openapi) for request and response formats.
 
-## Create an API key {#keys}
+## Choose a workspace {#projects}
 
-1. Publish the workflow, then open API access in the workflow editor.
-2. Select Create key and enter a descriptive name (for example `ci-pipeline`).
-3. Copy the full key immediately. Plaintext is displayed once; afterwards the list shows only the prefix and last four characters.
-
-Each key is scoped to a single workflow. A workflow can hold multiple named keys that can be revoked individually. Only key hashes are stored; keep keys in your external system's secret store rather than front-end code or public repositories. The API access page also lists the workflow's expected `inputs` keys derived from its input node.
-
-## Endpoints {#endpoints}
-
-Include `Authorization: Bearer <API_KEY>` with every request. Authentication failures return `401`; a workflow ID that does not match the key, or a resource belonging to another workflow, returns `404`.
-
-| Method and path | Purpose |
+| Request | Purpose |
 | --- | --- |
-| `POST /v1/workflows/{id}/runs` | Start a run; returns `run_id` and initial `status` |
-| `GET /v1/runs/{id}` | Fetch run status |
-| `GET /v1/runs/{id}/artifacts` | List artifacts produced by the run |
-| `GET /v1/artifacts/{id}/download` | Download an artifact file |
-| `POST /v1/runs/{id}/cancel` | Cancel the run |
+| `GET /repositories` | List Git repositories available to projects and workspaces. |
+| `POST /repositories` | Register a repository with `name` and `repoUrl`. Include `credentialId` if authentication is required. |
+| `GET /projects` | List this account’s projects and workspaces, newest project first. New accounts receive an empty list. |
+| `POST /projects` | Create a project and its default workspace. Repositories are optional. |
+| `POST /projects/{projectId}/spaces` | Prepare a child workspace. Check each repository and the `ready` flag. |
+| `PATCH /projects/{projectId}/setup` | Use `repositoryId` to select a repository in this project and set its initialization `script`. An empty script disables future runs. |
 
-All fields in the start payload are optional:
+To select a repository for a new project, call `GET /api/repositories` and use the selected repository’s `id` as `repositoryId` in `repos`. This example shows the request body for `POST /api/projects`. Substitute the real repository ID and generate a fresh `requestId` for each new project.
 
-| Field | Meaning |
-| --- | --- |
-| `inputs` | Input variables; valid keys are listed on the API access page |
-| `trigger` | `api` (default) or `manual` |
-| `tags` | Run tags |
-| `env` | Environment variables injected into this run's sandbox, formatted as `[{"key": "…", "value": "…", "secret": true}]`; secret values are masked on read |
-
-```bash
-export GRASP=https://grasp.example.com
-curl -X POST "$GRASP/v1/workflows/wf_9f2/runs" \
-  -H "Authorization: Bearer $GRASP_KEY" -H "Content-Type: application/json" \
-  -d '{"inputs": {"requirement": "Add dark mode to settings"}}'
-# {"run_id":"run_42","status":"queued"}
-
-curl -H "Authorization: Bearer $GRASP_KEY" "$GRASP/v1/runs/run_42"
-# {"run_id":"run_42","status":"waiting_human","current_node":"clarify", …}
-
-curl -H "Authorization: Bearer $GRASP_KEY" "$GRASP/v1/runs/run_42/artifacts"
-# [{"artifact_id":"a_17","name":"spec.md","kind":"…","size_bytes":12700}]
-
-curl -OJ -H "Authorization: Bearer $GRASP_KEY" "$GRASP/v1/artifacts/a_17/download"
+```json
+{
+  "requestId": "b961114a-3df6-452a-9363-0b56310c0e09",
+  "name": "Storefront",
+  "repos": [
+    { "repositoryId": "31cf4220-7f66-4f92-9062-c96d9a86f59d", "branch": "main" }
+  ]
+}
 ```
 
-## Run status {#status}
+The response’s `id` is the new `projectId`. Its `defaultSpaceId` is the `spaceId` of the default workspace. Use these two values when opening a chat there.
 
-| Status | Meaning |
+The following paths are relative to `/api/projects/{projectId}/spaces/{spaceId}`.
+
+| Request | Purpose |
 | --- | --- |
-| `queued` | Waiting to start, for example for sandbox capacity |
-| `running` | Actively executing; `current_node` identifies the active node |
-| `waiting_human` | Waiting for your reply. Answer questions or confirm the next step in the run conversation. |
-| `completed` | Completed |
-| `failed` | Failed; `error` explains the cause |
-| `cancelled` | Cancelled |
+| `POST /retry` | Send `{}` for all failures, `repos` to retry selected failures or `exclude` to remove failed repository IDs. Already prepared worktrees stay intact. |
+| `POST /setup` | Retry failed setup for a child checkout using its `repositoryId`. Running and successful jobs are left alone. |
+| `POST /review` | Send `repositoryId` and `targetId`. Use `summaryOnly: true` for status, then request the full diff for review. |
+| `POST /merge` | Supply the same `repositoryId`, `targetId` and the reviewed `branch`, `targetBranch`, `headSha` and `targetSha` to merge one repository locally. |
+| `PATCH /visibility` | Set `hidden` to hide a child workspace or show it again. |
+| `GET /removal-preview` | List all chats for the current workspace and descendants. Use each chat’s `spaceId` to review the removal scope. |
+| `POST /delete` | Remove worktrees and keep branches. By default, direct children move to the project root and chats become read-only. Opt in separately to `deleteChildren` and `deleteSessions`. |
 
-Keep polling and notify the API key creator to open the conversation when the status is `waiting_human`. A new launch request creates another run. The cancellation endpoint returns `403` for read-only historical runs.
+With `deleteChildren: true`, include the current workspace ID and every descendant ID in `expectedSpaceIds`. With `deleteSessions: true`, list all affected chat IDs in `expectedSessionIds`. Send `[]` to confirm there are no chats. A missing confirmation list or a changed selection returns HTTP 409. Review the scope again before retrying.
 
-## Current limitations {#limits}
+Keep the same `requestId` when retrying a creation request. HTTP 200 can include individual checkout failures. A ready workspace may still have failed optional repositories or a setup script in progress. Review again if either branch or commit has changed. See [Projects and child workspaces](/en/guide/workspaces/).
 
-Webhook callbacks, SSE or WebSocket event streams, conversation replies via the external API, OpenAPI export, and cross-workflow platform keys are not yet supported. Runs triggered via `/v1` are recorded in the audit log with the user API key as caller.
+## Handoff and message delivery {#handoff}
+
+`POST /api/solo/sessions` requires `projectId` and `agentName`. Omit `spaceId` to open an empty chat in the project’s default workspace. An authorized [MCP handoff](/en/help/grasp-tool/#handoff) opens a separate chat and queues its first message automatically. The following paths use the receiving chat’s ID and are relative to `/api/solo/sessions/{id}`.
+
+1. For each message the user sends, call `POST /turns` with a distinct `clientMessageId`. The queue returns a server-assigned `userMsgId` and the pending count `waiting`. After disconnection, check `GET /receipts/{clientMessageId}` first and keep the draft while delivery is uncertain.
+2. `GET /messages` returns `messages` in chronological order and a `hasMore` flag. The default page contains up to 20 messages, with a maximum limit of 100. If `hasMore` is true, pass the first message ID as `cursor` to fetch earlier messages.
+3. Use `GET /artifacts` and `GET /preview` for the chat's own artifacts and preview. `GET /changes` shows files in its workspace. Other chats using that directory may have contributed changes.

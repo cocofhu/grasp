@@ -2,7 +2,7 @@ import type { Agent, AgentCapabilities, AgentIcon, MCPServer, ModelBinding } fro
 import { MODEL_RUNTIME_ENV_KEYS } from './modelRouting'
 import { isSecretEnvKey } from './secretEnvKeys'
 import { GIT_AUTH_ENV_KEYS } from '@/lib/workspace/gitCredentials'
-import { normalizeCapabilities } from '@/lib/workflow/agentCapabilities'
+import { normalizeCapabilities } from '@/lib/agent/agentCapabilities'
 import {
   ACP_BACKENDS,
   normalizeRegions,
@@ -31,7 +31,7 @@ export type AgentStudioDraft = {
   mcp: DraftMCP[]
   env: KV[]
   layout: { configRoot: string; workspaceDir: string }
-  /** null = not declared; the Agent cannot run workflow nodes until it is. */
+  /** null = not declared; no grants are active. */
   capabilities: AgentCapabilities | null
   /** null or omitted = no identity icon; the name bar shows the initial. */
   icon?: AgentIcon | null
@@ -88,10 +88,7 @@ export function defaultConfigRootFor(backend: BackendId): string {
 
 function cloneCapabilities(c: AgentCapabilities): AgentCapabilities {
   return {
-    ...c,
     tools: [...(c.tools || [])],
-    reads: [...(c.reads || [])],
-    writes: (c.writes || []).map((w) => ({ ...w })),
   }
 }
 

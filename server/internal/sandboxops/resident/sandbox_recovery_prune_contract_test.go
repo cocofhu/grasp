@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
 	"github.com/cocofhu/grasp/internal/solobackup"
 )
 
@@ -15,7 +16,7 @@ func TestSandboxArchivePruningCommitsDeletionIntentBeforeCleanup(t *testing.T) {
 	db := newTestDB(t)
 	created := time.Date(2026, 10, 28, 1, 0, 0, 0, time.UTC)
 	row := models.Sandbox{
-		Name: "retained-workspace", Status: models.SandboxStatusStopped, Purpose: models.SandboxPurposeSolo,
+		Name: sandboxtest.LocalID("retained-workspace"), Status: models.SandboxStatusStopped,
 		RecoveryPoints: []models.SandboxRecoveryPoint{
 			{Store: solobackup.KindLocal, Key: "keep", CreatedAt: created.Add(time.Minute)},
 			{Store: solobackup.KindLocal, Key: "failed", CreatedAt: created},

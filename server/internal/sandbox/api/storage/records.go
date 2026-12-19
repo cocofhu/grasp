@@ -1,0 +1,102 @@
+// Package storage exposes sandbox operations grouped by responsibility.
+package storage
+
+import (
+	"context"
+	"time"
+
+	"gorm.io/gorm"
+
+	"github.com/cocofhu/grasp/internal/models"
+	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
+	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/api/record"
+	"github.com/cocofhu/grasp/internal/sandbox/internal/store"
+)
+
+// Records binds the operations to one database handle.
+type Records interface {
+	Inventory
+	Activity
+	Capacity
+	Startup
+	Archives
+	Recovery
+	Residents
+	SessionRecovery
+}
+
+func NewRecords(db *gorm.DB) Records { return store.NewRecords(db) }
+
+type Inventory interface {
+	Get(id uint) (*sandboxrecord.Resident, error)
+	DataPlanePassword(name string) string
+	ByName(name string) (*sandboxrecord.Resident, error)
+	List() ([]sandboxrecord.Resident, error)
+	IDByName(name string) uint
+	HasResident(id uint) (bool, error)
+}
+
+type Activity interface {
+	Touch(id uint, at time.Time) error
+	MarkModelActivity(id uint, at time.Time) error
+	BeginRemoval(id uint) error
+	MarkReleased(id uint) error
+	Delete(id uint) error
+}
+
+type Capacity interface {
+	Occupied() (int64, error)
+	CountOccupied(ctx context.Context) (int64, error)
+	InsertAdmitted(ctx context.Context, resident *sandboxrecord.Resident) error
+	ReservationStatus(ctx context.Context, id uint) (models.SandboxStatus, error)
+	ReserveRecovery(id uint) error
+	ReserveRecoveryInTransaction(ctx context.Context, id uint) error
+	ReleaseRecovery(id uint) error
+}
+
+type Startup interface {
+	AdoptPausedStart(id uint, reservation, name string) bool
+	CheckStart(id uint, reservation, message string) error
+	FailStart(id uint, reservation, message string, released bool) (bool, error)
+	CompleteStart(id uint, reservation, name string, endpoint sandboxapi.ResidentEndpoint, gitFingerprint string, at time.Time) (bool, error)
+	UpdatePulling(id uint) error
+	UpdateCreating(id uint) error
+	PendingStarts() ([]sandboxrecord.Resident, error)
+}
+
+type Archives interface {
+	ReadArchive(name string) (string, error)
+	SaveArchive(name, content string) error
+	SaveRecoveryPoints(id uint, points []models.SandboxRecoveryPoint) error
+	BeginSave(id uint, kind models.SandboxRecoveryKind) error
+	MarkReleasing(id uint) error
+	StopAfterSave(id uint, kind models.SandboxRecoveryKind, at time.Time) error
+	StopAfterRelease(id uint) error
+	RecordReclaimFailure(id uint, phase models.SandboxRecoveryPhase, status, message string) error
+}
+
+type Recovery interface {
+	ResumeGuestAfterInterruptedSave(id uint) error
+	RecordResumeFailure(id uint, status, message string) error
+	RecordResumed(id uint, endpoint sandboxapi.ResidentEndpoint, gitFingerprint string, at time.Time) error
+	RecoveryCandidates() ([]sandboxrecord.RecoveryCandidate, error)
+	MarkCleanupPending(id uint) (bool, error)
+	ReconcileRecovery(id uint, previous models.SandboxStatus, kind models.SandboxRecoveryKind, status, message string) error
+	RecordCleanupFailure(id uint, message string, workloadReleased bool) error
+}
+
+type Residents interface {
+	RunningResidents() ([]sandboxrecord.Resident, error)
+	IdleSweepResidents() ([]sandboxrecord.Resident, error)
+	StartupResidents() ([]sandboxrecord.Resident, error)
+	RecoveringResidents() ([]sandboxrecord.Resident, error)
+	ProjectResident(ctx context.Context, user, projectID string) (*sandboxrecord.Resident, error)
+	RetryProjectStart(ctx context.Context, reservation string, row *sandboxrecord.Resident) error
+	RecordPaused(id uint, name string) bool
+}
+
+type SessionRecovery interface {
+	RecordSoloRecovered(id uint, name string, endpoint sandboxapi.ResidentEndpoint) error
+	RecordSoloRecoveryFailure(id uint, message string) error
+	RecordBridgePending(id uint, message string)
+}

@@ -1,15 +1,13 @@
-// Package notification lists terminal-run notifications and records per-user reads.
+// Package notification lists chat notifications and records per-user reads.
 package notification
 
 import (
-	"sort"
 	"strings"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/notification/api"
 	"github.com/cocofhu/grasp/internal/notification/internal/store"
-	runapi "github.com/cocofhu/grasp/internal/run/api"
+	soloapi "github.com/cocofhu/grasp/internal/solo/api"
 
 	"gorm.io/gorm"
 )
@@ -23,23 +21,19 @@ const (
 	notificationFilterRead   notificationFilter = "read"
 )
 
-// Service evaluates notification state using Run projections and its own storage.
+// Service annotates account-owned chat summaries with read state.
 type Service struct {
-	store store.Store
-	runs  runapi.NotificationRunReader
+	store  store.Store
+	source soloapi.NotificationSource
 }
 
 var _ api.Service = (*Service)(nil)
 
-func New(db *gorm.DB, runs runapi.NotificationRunReader) *Service {
-	return &Service{store: store.New(db), runs: runs}
+func New(db *gorm.DB, source soloapi.NotificationSource) *Service {
+	return &Service{store: store.New(db), source: source}
 }
 
-type notificationEnriched struct {
-	item api.Item
-}
-
-// ListPage returns one page of terminal-run notifications for filter=all|unread|read,
+// ListPage returns one page of chat notifications for filter=all|unread|read,
 // plus true totals for all/unread/read across the full inbox (not just the page).
 func (s *Service) ListPage(username, filter string, page, pageSize int) (api.Page, error) {
 	username, err := requireUsername(username)
@@ -73,21 +67,21 @@ func (s *Service) ListPage(username, filter string, page, pageSize int) (api.Pag
 	}
 
 	var allCount, unreadCount, readCount int64
-	filtered := make([]notificationEnriched, 0, len(enriched))
+	filtered := make([]api.Item, 0, len(enriched))
 	for _, e := range enriched {
 		allCount++
-		if e.item.Unread {
+		if e.Unread {
 			unreadCount++
 		} else {
 			readCount++
 		}
 		switch filter {
 		case string(notificationFilterUnread):
-			if e.item.Unread {
+			if e.Unread {
 				filtered = append(filtered, e)
 			}
 		case string(notificationFilterRead):
-			if !e.item.Unread {
+			if !e.Unread {
 				filtered = append(filtered, e)
 			}
 		default:
@@ -103,9 +97,7 @@ func (s *Service) ListPage(username, filter string, page, pageSize int) (api.Pag
 	end := start + min(pageSize, len(filtered)-start)
 
 	items := make([]api.Item, 0, end-start)
-	for _, e := range filtered[start:end] {
-		items = append(items, e.item)
-	}
+	items = append(items, filtered[start:end]...)
 
 	return api.Page{
 		Items:       items,
@@ -118,23 +110,27 @@ func (s *Service) ListPage(username, filter string, page, pageSize int) (api.Pag
 	}, nil
 }
 
-// MarkRead inserts an ignore row for (username, runID). Idempotent.
-func (s *Service) MarkRead(username, runID string) error {
+// MarkRead inserts an ignore row for (username, sessionID). Idempotent.
+func (s *Service) MarkRead(username, sessionID string) error {
 	username, err := requireUsername(username)
 	if err != nil {
 		return err
 	}
-	runID = strings.TrimSpace(runID)
-	if runID == "" {
-		return api.ErrRunIDRequired
+	sessionID = strings.TrimSpace(sessionID)
+	if sessionID == "" {
+		return api.ErrSessionIDRequired
 	}
 	if _, err := s.store.EnsureBaseline(username); err != nil {
 		return err
 	}
-	return s.store.InsertRead(username, runID)
+	owned, err := s.source.HasTerminalSession(username, sessionID)
+	if err != nil || !owned {
+		return err
+	}
+	return s.store.InsertRead(username, sessionID)
 }
 
-// MarkAllRead inserts a read row for every unread terminal run for the user.
+// MarkAllRead inserts a read row for every unread session for the user.
 // The client does not send an id list. Existing rows are left in place.
 func (s *Service) MarkAllRead(username string) error {
 	username, err := requireUsername(username)
@@ -150,48 +146,41 @@ func (s *Service) MarkAllRead(username string) error {
 		return err
 	}
 	for _, e := range enriched {
-		if !e.item.Unread {
+		if !e.Unread {
 			continue
 		}
-		if err := s.store.InsertRead(username, e.item.RunID); err != nil {
+		if err := s.store.InsertRead(username, e.SessionID); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func (s *Service) buildEnrichedList(username string, enabledAt time.Time) ([]notificationEnriched, error) {
-	runs := s.runs.TerminalRunsForNotifications()
-	ids := make([]string, 0, len(runs))
-	enriched := make([]notificationEnriched, 0, len(runs))
-	for _, r := range runs {
-		item, ok := mapRunToNotification(r)
-		if !ok {
-			continue
-		}
-		ids = append(ids, item.RunID)
-		enriched = append(enriched, notificationEnriched{item: item})
+func (s *Service) buildEnrichedList(username string, enabledAt time.Time) ([]api.Item, error) {
+	rows, err := s.source.TerminalSessions(username)
+	if err != nil {
+		return nil, err
 	}
-	sort.SliceStable(enriched, func(i, j int) bool {
-		ti := parseMillis(enriched[i].item.FinishedApprox, enriched[i].item.StartedAt)
-		tj := parseMillis(enriched[j].item.FinishedApprox, enriched[j].item.StartedAt)
-		if ti != tj {
-			return ti > tj
-		}
-		return enriched[i].item.RunID > enriched[j].item.RunID
-	})
+	ids := make([]string, len(rows))
+	for i, row := range rows {
+		ids[i] = row.ID
+	}
 	read, err := s.store.ReadSet(username, ids)
 	if err != nil {
 		return nil, err
 	}
-	for i := range enriched {
-		finished := parseTime(enriched[i].item.FinishedApprox, enriched[i].item.StartedAt)
-		before := !finished.IsZero() && !enabledAt.IsZero() && !finished.After(enabledAt)
-		enriched[i].item.BeforeBaseline = before
-		_, marked := read[enriched[i].item.RunID]
-		enriched[i].item.Unread = !before && !marked && !finished.IsZero() && finished.After(enabledAt)
+	items := make([]api.Item, 0, len(rows))
+	for _, row := range rows {
+		_, marked := read[row.ID]
+		done := row.UpdatedAt
+		if done.IsZero() {
+			done = row.CreatedAt
+		}
+		items = append(items, api.Item{SessionID: row.ID, Title: row.Title, Status: row.Status,
+			StartedAt: formatTimeUTC(row.CreatedAt), FinishedApprox: formatTimeUTC(done),
+			Unread: !marked && done.After(enabledAt), BeforeBaseline: !done.IsZero() && !done.After(enabledAt)})
 	}
-	return enriched, nil
+	return items, nil
 }
 
 func requireUsername(username string) (string, error) {
@@ -202,86 +191,9 @@ func requireUsername(username string) (string, error) {
 	return username, nil
 }
 
-// mapRunToNotification projects a terminal run into an inbox item (no unread flags).
-func mapRunToNotification(r runapi.NotificationRun) (api.Item, bool) {
-	status := models.RunStatus(r.Status)
-	if status != models.RunStatusCompleted && status != models.RunStatusFailed {
-		return api.Item{}, false
-	}
-	raw := strings.TrimSpace(r.Title)
-	workflowName := strings.TrimSpace(r.WorkflowName)
-	finished := finishedApprox(r)
-	started := r.StartedAt
-	if started.IsZero() {
-		started = r.CreatedAt
-	}
-
-	title := raw
-	if title == "" {
-		title = workflowName
-	}
-	if title == "" {
-		title = r.ID
-	}
-	titleNeutral := false
-	if isNoisyNotificationTitle(title) {
-		name := workflowName
-		if name == "" {
-			name = r.ID
-		}
-		title = name + " · " + r.Status
-		titleNeutral = true
-	}
-
-	return api.Item{
-		RunID:          r.ID,
-		Status:         r.Status,
-		Title:          title,
-		TitleNeutral:   titleNeutral,
-		WorkflowName:   workflowName,
-		StartedAt:      formatTimeUTC(started),
-		FinishedApprox: formatTimeUTC(finished),
-	}, true
-}
-
-func finishedApprox(r runapi.NotificationRun) time.Time {
-	start := r.StartedAt
-	if start.IsZero() {
-		start = r.CreatedAt
-	}
-	if r.DurationSec > 0 && !start.IsZero() {
-		return start.Add(time.Duration(r.DurationSec) * time.Second)
-	}
-	return start
-}
-
 func formatTimeUTC(t time.Time) string {
 	if t.IsZero() {
 		return ""
 	}
 	return t.UTC().Format(time.RFC3339Nano)
-}
-
-func parseTime(finishedApprox, startedAt string) time.Time {
-	for _, s := range []string{finishedApprox, startedAt} {
-		s = strings.TrimSpace(s)
-		if s == "" {
-			continue
-		}
-		if t, err := time.Parse(time.RFC3339Nano, s); err == nil {
-			return t
-		}
-		if t, err := time.Parse(time.RFC3339, s); err == nil {
-			return t
-		}
-	}
-	return time.Time{}
-}
-
-func parseMillis(finishedApprox, startedAt string) int64 {
-	t := parseTime(finishedApprox, startedAt)
-	if t.IsZero() {
-		return 0
-	}
-	return t.UnixMilli()
 }

@@ -79,8 +79,8 @@
         "title": "管理员五特权",
         "summary": "普通成员啥都能干，管理员特权克制在五项！",
         "dialogue": [
-          [["豆包娘", "我不是管理员，建工作流和看审计都得求老大吗？"]],
-          [["Claude娘", "误会大啦！建流、配凭据、看审计普通成员全行！"]],
+          [["豆包娘", "我不是管理员，建项目和看审计都得求老大吗？"]],
+          [["Claude娘", "误会大啦！建项目、配凭据、看审计普通成员全行！"]],
           [["DeepSeek娘", "那管理员专属的真特权，到底握着哪几样呀？"]],
           [["Claude娘", "就五项：账号、常规品牌、单价、维护和跨人SSH！"]]
         ]
@@ -89,8 +89,8 @@
         "title": "Only Five Admin Powers",
         "summary": "Members do daily work freely; admin privileges stay restrained to five!",
         "dialogue": [
-          [["Doubao-chan", "I'm not an admin—must I beg the boss for workflows and audits?"]],
-          [["Claude-chan", "Huge myth! Regular members build workflows, set credentials, and read audits!"]],
+          [["Doubao-chan", "I'm not an admin—must I beg the boss for projects and audits?"]],
+          [["Claude-chan", "Huge myth! Regular members create projects, set credentials, and read audits!"]],
           [["DeepSeek-chan", "Then what real powers are actually reserved just for admins?"]],
           [["Claude-chan", "Just five: accounts, general brand, pricing, maintenance, and cross-user SSH!"]]
         ]
@@ -310,7 +310,7 @@
         "summary": "中台嵌入必配白名单，严防网页点击劫持！",
         "dialogue": [
           [["Gemini娘", "想嵌进自家中台一站式办公，浏览器咋翻脸拒载啦？"]],
-          [["Claude娘", "默认禁嵌是护你！防坏网站藏框诱骗点审批！"]],
+          [["Claude娘", "默认禁嵌是护你！防坏网站藏框诱骗点按钮！"]],
           [["Gemini娘", "可这是咱们正经内网中台，怎么只给自家人放行？"]],
           [["Claude娘", "配`GRASP_FRAME_ANCESTORS`白名单，只认自家人！"]]
         ]
@@ -320,7 +320,7 @@
         "summary": "Allowlist portal embedding via GRASP_FRAME_ANCESTORS to stop clickjacking!",
         "dialogue": [
           [["Gemini-chan", "I embedded Grasp inside our internal portal—why did the browser block it?"]],
-          [["Claude-chan", "Blocking embeds protects you from fake sites hijacking approval clicks!"]],
+          [["Claude-chan", "Blocking embeds protects you from sites hiding buttons to trick you into clicking!"]],
           [["Gemini-chan", "This is our legit internal portal—how do we allow just ours?"]],
           [["Claude-chan", "Set the GRASP_FRAME_ANCESTORS allowlist so only your trusted portal embeds!"]]
         ]
@@ -399,20 +399,20 @@
       "id": "418",
       "zh-CN": {
         "title": "SSH 权限范围",
-        "summary": "普通成员只连自家Solo，严管开管理员独占！",
+        "summary": "普通成员只连自家项目沙箱，严管开管理员独占！",
         "dialogue": [
           [["豆包娘", "开了SSH网关`:2222`，普通成员岂不是能乱窜别人沙箱？！"]],
-          [["GPT娘", "普通成员只能进自己Solo，别人和工作流屋刷不开！"]],
+          [["GPT娘", "普通成员只能进自己的项目沙箱，别人的打不开！"]],
           [["豆包娘", "那严管期想一刀切只准管理员连SSH，也能调吗？"]],
           [["Claude娘", "打开`admins_only`，立刻仅限管理员直连！"]]
         ]
       },
       "en": {
         "title": "SSH Gateway Access Scope",
-        "summary": "Members only SSH into their own Solo; enable admins_only during strict lockdowns!",
+        "summary": "Members only SSH into their own projects; enable admins_only during strict lockdowns!",
         "dialogue": [
           [["Doubao-chan", "With SSH gateway :2222 enabled, can regular users sneak into others' sandboxes?!"]],
-          [["GPT-chan", "Members only unlock their own Solo sandboxes—others and workflows stay locked!"]],
+          [["GPT-chan", "Members can only access their own project sandboxes!"]],
           [["Doubao-chan", "Phew! During lockdown periods, can we restrict SSH to admins only?"]],
           [["Claude-chan", "Flip ssh_gateway.admins_only to true—instant admin-only direct SSH!"]]
         ]

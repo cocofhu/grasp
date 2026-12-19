@@ -22,9 +22,9 @@ import (
 )
 
 const (
-	serverModule = "github.com/cocofhu/grasp"
-	nodeTypeID   = serverModule + "/internal/workflowgraph/models.NodeType"
-	errorCodeID  = serverModule + "/internal/apperr.Code"
+	serverModule        = "github.com/cocofhu/grasp"
+	workspaceToolKindID = serverModule + "/internal/models.WorkspaceToolKind"
+	errorCodeID         = serverModule + "/internal/apperr.Code"
 )
 
 type rule int
@@ -89,15 +89,12 @@ func TestNoEnumLiterals(t *testing.T) {
 	}
 }
 
-func (f finding) canAllow() bool {
-	return f.rule == plainBinding ||
-		(f.rule == typedConstant && f.decl == "internal/engine/dialogue_state.go#Engine.buildObserved" && f.value == "interrupted")
-}
+func (f finding) canAllow() bool { return f.rule == plainBinding }
 
 func TestGuardSample(t *testing.T) {
 	root := serverRoot(t)
 	const fixture = "./internal/enumguard/testdata/sample"
-	pkgs := load(t, root, "./internal/models", "./internal/workflowgraph/models", "./internal/apperr", fixture)
+	pkgs := load(t, root, "./internal/models", "./internal/sessionstate", "./internal/apperr", fixture)
 	guard := newGuard(t, pkgs)
 	for _, pkg := range pkgs {
 		if pkg.PkgPath != serverModule+strings.TrimPrefix(fixture, ".") {
@@ -187,7 +184,7 @@ func newGuard(t *testing.T, pkgs []*packages.Package) enumGuard {
 	guard := enumGuard{
 		enums:   map[string]enumDefinition{},
 		invalid: map[*ast.TypeSpec]bool{},
-		columns: map[string]map[string]bool{"status": {}, "node_type": {}},
+		columns: map[string]map[string]bool{"status": {}, "kind": {}},
 	}
 	for _, pkg := range pkgs {
 		for _, file := range pkg.Syntax {
@@ -234,8 +231,8 @@ func newGuard(t *testing.T, pkgs []*packages.Package) enumGuard {
 				continue // the zero value is not a persisted status
 			}
 			switch {
-			case typeID == nodeTypeID:
-				guard.columns["node_type"][value] = true
+			case typeID == workspaceToolKindID:
+				guard.columns["kind"][value] = true
 			case strings.HasSuffix(typeID, "Status"), strings.HasSuffix(typeID, "State"):
 				guard.columns["status"][value] = true
 			}
@@ -443,13 +440,13 @@ func namedTypeID(t types.Type) string {
 
 func checkBindings(path string) bool {
 	switch strings.TrimPrefix(path, serverModule+"/internal/") {
-	case "engine", "services", "gateshare", "handlers", "models", "nodereg", "workflowgraph/models", "workflow/api", "workflow/internal/app", "workflow/internal/store":
+	case "handlers", "models", "solo/api", "solo/internal/store", "soloflow/session":
 		return true
 	}
 	return path == serverModule+"/internal/enumguard/testdata/sample"
 }
 
-const enumSQLColumn = "(\"(?:status|node_type)\"|\x60(?:status|node_type)\x60|\\b(?:status|node_type)\\b)"
+const enumSQLColumn = "(\"(?:status|kind)\"|\x60(?:status|kind)\x60|\\b(?:status|kind)\\b)"
 const statusSQLOperator = "(?:=|<>|!=|\\b(?:not\\s+)?in\\b)"
 
 var (

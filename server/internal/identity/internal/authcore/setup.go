@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"context"
 	"crypto/subtle"
 	"errors"
 	"strings"
@@ -17,19 +18,19 @@ var (
 	errSetupComplete = errors.New("setup is already complete")
 )
 
-func (s *Service) installation() (store.Installation, error) {
+func (s *Service) installation(ctx context.Context) (store.Installation, error) {
 	var state store.Installation
-	err := s.db.Connection().Take(&state, store.InstallationRowID).Error
+	err := s.db.For(ctx).WithContext(ctx).Take(&state, store.InstallationRowID).Error
 	return state, err
 }
 
 // IssueSetupCode is invoked only by the server's deployment command.
-func (s *Service) IssueSetupCode() (string, error) {
+func (s *Service) IssueSetupCode(ctx context.Context) (string, error) {
 	code, err := newToken()
 	if err != nil {
 		return "", err
 	}
-	result := s.db.Connection().Model(&store.Installation{}).Where("id = ? AND initialized_at IS NULL", store.InstallationRowID).
+	result := s.db.For(ctx).WithContext(ctx).Model(&store.Installation{}).Where("id = ? AND initialized_at IS NULL", store.InstallationRowID).
 		Updates(map[string]any{"setup_code_hash": tokenDigest(code), "setup_expires_at": time.Now().Add(setupCodeLifetime)})
 	if result.Error != nil {
 		return "", result.Error
@@ -40,8 +41,8 @@ func (s *Service) IssueSetupCode() (string, error) {
 	return code, nil
 }
 
-func (s *Service) setup(code, username, password string) (*IssuedSession, error) {
-	state, err := s.installation()
+func (s *Service) setup(ctx context.Context, code, username, password string) (*IssuedSession, error) {
+	state, err := s.installation(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -58,7 +59,7 @@ func (s *Service) setup(code, username, password string) (*IssuedSession, error)
 	}
 
 	var session *IssuedSession
-	err = s.db.Connection().Transaction(func(tx *gorm.DB) error {
+	err = s.db.For(ctx).WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		now := time.Now()
 		result := tx.Model(&store.Installation{}).
 			Where("id = ? AND initialized_at IS NULL AND setup_code_hash = ? AND setup_expires_at > ?", state.ID, state.SetupCodeHash, now).
@@ -76,7 +77,7 @@ func (s *Service) setup(code, username, password string) (*IssuedSession, error)
 		return err
 	})
 	if errors.Is(err, errSetupCode) {
-		if latest, lookupErr := s.installation(); lookupErr == nil && latest.InitializedAt != nil {
+		if latest, lookupErr := s.installation(ctx); lookupErr == nil && latest.InitializedAt != nil {
 			return nil, errSetupComplete
 		}
 	}

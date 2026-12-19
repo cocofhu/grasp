@@ -24,8 +24,10 @@ describe('official coding-tool model catalogs', () => {
     expect(cliCatalogFailed('OPENCODE')).toBe(false)
   })
 
-  it('retries an unavailable official catalog and clears its failure state after recovery', async () => {
-    mocks.models.mockRejectedValueOnce(new Error('Catalog unavailable'))
+  it.each(['network', 'http', 'malformed'])('retries a %s failure and clears its failure state after recovery', async failure => {
+    if (failure === 'http') mocks.models.mockRejectedValueOnce(Object.assign(new Error('Catalog unavailable'), { status: 502, code: 'model_catalog_unavailable' }))
+    else if (failure === 'network') mocks.models.mockRejectedValueOnce(new Error('Network error'))
+    else mocks.models.mockResolvedValueOnce({ models: null })
     expect(await loadCliModels('opencode')).toEqual([])
     expect(cliCatalogFailed('opencode')).toBe(true)
     const models = [{ id: 'opencode/restored-model', name: 'Restored model', vendor: 'opencode' }]
@@ -35,15 +37,12 @@ describe('official coding-tool model catalogs', () => {
     expect(cliCatalogFailed('opencode')).toBe(false)
   })
 
-  it('treats an HTTP-success catalog error as unavailable and retries instead of caching an empty catalog', async () => {
-    mocks.models.mockResolvedValueOnce({ models: [], error: 'Official catalog unavailable' })
+  it('caches a successful empty list', async () => {
+    mocks.models.mockResolvedValueOnce({ models: [] })
     expect(await loadCliModels('opencode')).toEqual([])
-    expect(cliCatalogFailed('opencode')).toBe(true)
-    const models = [{ id: 'opencode/saved-model', name: 'Saved model', vendor: 'opencode' }]
-    mocks.models.mockResolvedValueOnce({ models })
-    expect(await loadCliModels('opencode')).toEqual(models)
-    expect(mocks.models).toHaveBeenCalledTimes(2)
+    expect(await loadCliModels('opencode')).toEqual([])
     expect(cliCatalogFailed('opencode')).toBe(false)
+    expect(mocks.models).toHaveBeenCalledTimes(1)
   })
 
   it('caches each CodeBuddy site separately from the default list', async () => {

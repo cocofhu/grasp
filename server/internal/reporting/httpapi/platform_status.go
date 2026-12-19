@@ -40,6 +40,5 @@ func (h *handlers) platformStatus(c *gin.Context) {
 		h.WriteError(c, err)
 		return
 	}
-	st.RunningCount += h.WorkingWaitingRunCount()
 	c.JSON(http.StatusOK, st)
 }

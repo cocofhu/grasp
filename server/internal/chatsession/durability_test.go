@@ -182,7 +182,7 @@ func TestPendingStoreVerifiesUncertainCommit(t *testing.T) {
 		}
 	}
 	pool.rollback = false
-	if err := store.Clear("solo", "a"); err != nil {
+	if err := store.Clear("solo", "a", nil); err != nil {
 		t.Fatalf("missed committed removal: %v", err)
 	}
 }

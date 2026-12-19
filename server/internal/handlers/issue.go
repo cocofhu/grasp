@@ -19,13 +19,13 @@ type createPreviewIssueBody struct {
 	Images   []registryapi.IssueImage `json:"images"`
 }
 
-// CreatePreviewIssue records a human-reported problem against a preview-capable
-// node from the UI feedback chat. It is one-way feedback: the engine snapshots
-// the issues into the preview_issues run variable at gate resume so a
-// downstream node consumes them via {{vars.preview_issues}}.
+// CreatePreviewIssue records feedback within the authenticated chat.
 func (h *Handlers) CreatePreviewIssue(c *gin.Context) {
-	runID := c.Param("id")
-	nodeID := c.Param("nodeId")
+	if !h.previewSession(c) {
+		return
+	}
+	sessionID := c.Param("id")
+
 	if h.Issues == nil {
 		writeError(c, apperr.New(http.StatusServiceUnavailable, apperr.PreviewFeedbackUnavailable, "preview feedback unavailable", nil))
 		return
@@ -42,7 +42,7 @@ func (h *Handlers) CreatePreviewIssue(c *gin.Context) {
 		writeError(c, apperr.New(http.StatusBadRequest, apperr.FeedbackContentRequired, "body or images required", nil))
 		return
 	}
-	issue, err := h.Issues.Create(runID, nodeID, body.Body, strings.TrimSpace(body.Selector), body.Port, body.Images)
+	issue, err := h.Issues.Create(sessionID, body.Body, strings.TrimSpace(body.Selector), body.Port, body.Images)
 	if err != nil {
 		writeError(c, err)
 		return
@@ -50,25 +50,31 @@ func (h *Handlers) CreatePreviewIssue(c *gin.Context) {
 	c.JSON(http.StatusOK, issue)
 }
 
-// ListPreviewIssues returns the issues reported against a run/node for the UI.
+// ListPreviewIssues returns the issues reported against a session for the UI.
 func (h *Handlers) ListPreviewIssues(c *gin.Context) {
-	runID := c.Param("id")
-	nodeID := c.Param("nodeId")
+	if !h.previewSession(c) {
+		return
+	}
+	sessionID := c.Param("id")
+
 	if h.Issues == nil {
 		c.JSON(http.StatusOK, gin.H{"issues": []any{}})
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"issues": h.Issues.ListByRunNode(runID, nodeID)})
+	c.JSON(http.StatusOK, gin.H{"issues": h.Issues.ListBySession(sessionID)})
 }
 
 // DeletePreviewIssue hard-removes one reported issue (the user deletes their
 // own feedback from the UI).
 func (h *Handlers) DeletePreviewIssue(c *gin.Context) {
+	if !h.previewSession(c) {
+		return
+	}
 	if h.Issues == nil {
 		writeError(c, apperr.New(http.StatusServiceUnavailable, apperr.PreviewFeedbackUnavailable, "preview feedback unavailable", nil))
 		return
 	}
-	if err := h.Issues.Delete(c.Param("id"), c.Param("nodeId"), c.Param("issueId")); err != nil {
+	if err := h.Issues.Delete(c.Param("id"), c.Param("issueId")); err != nil {
 		writeError(c, err)
 		return
 	}

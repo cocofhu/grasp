@@ -1,0 +1,189 @@
+package session
+
+import (
+	"encoding/json"
+	"errors"
+	"sync/atomic"
+	"testing"
+
+	"gorm.io/gorm"
+
+	"github.com/cocofhu/grasp/internal/chatsession"
+	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/solo/api"
+)
+
+// The HTTP listener accepts cancellation before the startup sweep has a worker
+// to settle a handoff that was preparing its sandbox during shutdown.
+func TestHandoffCancelBeforeRecovery(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		marker *string
+		status models.SoloMessageStatus
+		want   api.TurnState
+	}{
+		{name: "preparing", marker: new(""), want: api.TurnStopped},
+		{name: "dispatched", want: api.TurnRecorded},
+		{name: "already failed", marker: new(""), status: models.SoloMessageStatusFailed, want: api.TurnFailed},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			restarted, row, turnID := savedHandoffForCancel(t, tc.marker, tc.status)
+			if tc.want == api.TurnStopped {
+				restore := injectSoloRestoreFailure(t, restarted.db, "clear")
+				err := restarted.Cancel(row.ID, row.UserID)
+				restore()
+				states, readErr := restarted.SavedTurnStates(t.Context(), row.ID, []string{turnID})
+				if err == nil || readErr != nil || states[turnID] != api.TurnRecorded || !restarted.runtime.Deferred(row.ID) {
+					t.Fatalf("failed clear did not roll back: %v, %v, %v", err, states, readErr)
+				}
+			}
+			if tc.marker == nil {
+				err := restarted.Cancel(row.ID, row.UserID)
+				pending, started := pendingTurnCount(t, restarted, row.ID)
+				if err == nil || pending != 1 || started != 1 || !restarted.runtime.Deferred(row.ID) {
+					t.Fatalf("lost dispatch before reconnect: %v, pending=%d started=%d", err, pending, started)
+				}
+				return
+			}
+			if err := restarted.Cancel(row.ID, row.UserID); err != nil {
+				t.Fatal(err)
+			}
+			restarted.RestoreQueuedTurns()
+			states, err := restarted.TurnStates(t.Context(), row.ID, row.UserID, []string{turnID})
+			pending, _ := pendingTurnCount(t, restarted, row.ID)
+			if err != nil || states[turnID] != tc.want || pending != 0 || restarted.findQueue(row.ID) != nil {
+				t.Fatalf("after cancel: got %v, want %v, pending=%d, err=%v", states, tc.want, pending, err)
+			}
+		})
+	}
+}
+
+func savedHandoffForCancel(t *testing.T, marker *string, status models.SoloMessageStatus) (*SoloService, *api.Session, string) {
+	t.Helper()
+	s, row := readySource(t)
+	msg := models.SoloMessage{ID: "first", SessionID: row.ID, Role: models.SoloMessageRoleUser, Content: "review", Status: status}
+	if err := s.db.Create(&msg).Error; err != nil {
+		t.Fatal(err)
+	}
+	payload, err := json.Marshal(&soloTurn{ID: msg.ID, Text: msg.Content, HandoffContextID: marker})
+	if err != nil {
+		t.Fatal(err)
+	}
+	active := chatsession.PendingTurn{ID: msg.ID, Started: true, Payload: payload}
+	if err := s.runtime.PendingStore().Save(soloPendingSurface, row.ID, []chatsession.PendingTurn{active}); err != nil {
+		t.Fatal(err)
+	}
+
+	restarted := NewSoloService(s.db, s.sbx, s.agents, s.repositories)
+	restarted.SetProjects(s.projects, s.env)
+	return restarted, row, msg.ID
+}
+
+func TestHandoffCancelBeforeDispatch(t *testing.T) {
+	for _, tc := range []struct {
+		name               string
+		remove, failUpdate bool
+	}{
+		{name: "Cancel"},
+		{name: "RemoveQueued", remove: true},
+		{name: "retry after status write failure", failUpdate: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) { checkHandoffCancellation(t, tc.remove, tc.failUpdate) })
+	}
+}
+
+func startBlockedHandoff(t *testing.T, s *SoloService, source *api.Session) string {
+	t.Helper()
+	setGrants(t, s, "agent_handoff")
+	var blocked atomic.Bool
+	if err := s.db.Callback().Create().Before("gorm:create").Register("test:block-dispatch", func(tx *gorm.DB) {
+		rows, ok := tx.Statement.Dest.(*[]models.ChatPendingTurn)
+		if ok && len(*rows) > 0 && (*rows)[0].Started {
+			blocked.Store(true)
+			_ = tx.AddError(errors.New("cannot mark turn started"))
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	args := map[string]any{"agentName": source.AgentName, "prompt": "review"}
+	id := runWorkspaceTool(t, s, source, "agent_handoff", args).TargetSessionID
+	queue := s.findQueue(id)
+	if queue == nil {
+		t.Fatal("handoff did not start a queue")
+	}
+	t.Cleanup(func() {
+		queue.Cancel(true)
+		waitFor(t, "handoff cleanup", queue.Idle)
+	})
+	waitFor(t, "blocked handoff dispatch", blocked.Load)
+	return id
+}
+
+func checkHandoffCancellation(t *testing.T, remove, failUpdate bool) {
+	t.Helper()
+	s, source := readySource(t)
+	chat := newRestoreChat(false)
+	s.SetChatterForTest(chat)
+	var failStatus atomic.Bool
+	defer failStatus.Store(false)
+	if err := s.db.Callback().Update().Before("gorm:update").Register("test:fail-stop", func(tx *gorm.DB) {
+		if tx.Statement.Schema != nil && tx.Statement.Schema.Name == "SoloMessage" && failStatus.Swap(false) {
+			_ = tx.AddError(errors.New("cannot mark message stopped"))
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	id := startBlockedHandoff(t, s, source)
+	rows, err := s.Messages(id, source.UserID)
+	if err != nil || len(rows) != 1 || rows[0].Role != models.SoloMessageRoleUser {
+		t.Fatalf("expected one queued user message: %+v, %v", rows, err)
+	}
+	turnID := rows[0].ID
+	check := func(want api.TurnState, pending int) {
+		t.Helper()
+		states, err := s.TurnStates(t.Context(), id, source.UserID, []string{turnID})
+		total, started := pendingTurnCount(t, s, id)
+		if err != nil || states[turnID] != want || total != pending || started != 0 || len(chat.seen()) != 0 {
+			t.Fatalf("want %s, got %v, %v, pending=%d started=%d calls=%v", want, states, err, total, started, chat.seen())
+		}
+	}
+	check(api.TurnQueued, 1)
+	if failUpdate {
+		failStatus.Store(true)
+		if err := s.Cancel(id, source.UserID); err == nil || failStatus.Load() {
+			t.Fatalf("status write failure not reported: %v", err)
+		}
+		check(api.TurnQueued, 1)
+	}
+	if remove {
+		err = s.RemoveQueued(id, source.UserID, turnID)
+	} else {
+		err = s.Cancel(id, source.UserID)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "cancelled handoff idle", s.findQueue(id).Idle)
+	check(api.TurnStopped, 0)
+}
+
+func TestStopRetriesFailedRecoveryCleanup(t *testing.T) {
+	s, row, turnID := savedHandoffForCancel(t, new(""), "")
+	restore := injectSoloRestoreFailure(t, s.db, "clear")
+	_, err := s.Stop(t.Context(), row.ID, row.UserID)
+	restore()
+	got, loadErr := s.Load(row.ID)
+	if err == nil || loadErr != nil || got.Status != models.SoloStatusStopping {
+		t.Fatalf("stop=%v load=%v row=%v", err, loadErr, got)
+	}
+	if n, _ := pendingTurnCount(t, s, row.ID); n != 1 {
+		t.Fatal("lost pending turn")
+	}
+	if _, err = s.Stop(t.Context(), row.ID, row.UserID); err != nil {
+		t.Fatal(err)
+	}
+	states, err := s.SavedTurnStates(t.Context(), row.ID, []string{turnID})
+	if n, _ := pendingTurnCount(t, s, row.ID); n != 0 || err != nil || states[turnID] != api.TurnStopped {
+		t.Fatalf("remaining=%d, states=%v err=%v", n, states, err)
+	}
+}

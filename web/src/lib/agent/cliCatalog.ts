@@ -26,9 +26,9 @@ export function loadCliModels(backend: string, site = ''): Promise<CliCatalogMod
   const pending = Promise.resolve()
     .then(() => (listSite ? api.cliModels(id, listSite) : api.cliModels(id)))
     .then((r) => {
-      if (r?.error) throw new Error(r.error)
+      if (!Array.isArray(r.models)) throw new Error('Invalid model list')
       failed.delete(key)
-      return r?.models || []
+      return r.models
     })
     .catch(() => {
       failed.add(key)

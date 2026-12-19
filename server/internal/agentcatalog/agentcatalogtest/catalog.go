@@ -2,12 +2,12 @@
 package agentcatalogtest
 
 import (
+	"github.com/cocofhu/grasp/internal/agentcapabilities"
 	"github.com/cocofhu/grasp/internal/agentcatalog"
-	"github.com/cocofhu/grasp/internal/nodereg"
 )
 
 func New(root string) *agentcatalog.Service {
-	return agentcatalog.New(root, agentcatalog.Options{ValidateCapabilities: nodereg.ValidateCapabilities})
+	return agentcatalog.New(root, agentcatalog.Options{ValidateCapabilities: agentcapabilities.Validate})
 }
 
 func NewShared(root string) *agentcatalog.Shared { return agentcatalog.NewShared(root, nil) }

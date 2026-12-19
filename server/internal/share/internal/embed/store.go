@@ -2,7 +2,7 @@
 //
 // A Grasp page mints a one-shot ticket; the preview tab carries it in its URL
 // fragment; the drawer (served from the Grasp origin) redeems it for a bearer
-// session bound to one run/node. Tickets are visible to the preview app, so
+// session bound to one session. Tickets are visible to the preview app, so
 // they are short-lived, single-use, and only redeemable from the Grasp origin.
 package embed
 
@@ -17,8 +17,9 @@ import (
 
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/models"
-	sharestore "github.com/cocofhu/grasp/internal/share/internal/store"
+	shareapi "github.com/cocofhu/grasp/internal/share/api"
 
+	sharestore "github.com/cocofhu/grasp/internal/share/internal/store"
 	"gorm.io/gorm"
 )
 
@@ -33,15 +34,12 @@ const (
 
 var (
 	ErrInvalid = errors.New("invalid embed claims")
-	// ErrTicketSpent covers unknown, expired and already redeemed tickets.
-	ErrTicketSpent = errors.New("embed ticket spent")
 )
 
 // Claims is what a ticket or session is bound to.
 type Claims struct {
 	Kind        models.EmbedKind
-	RunID       string
-	NodeID      string
+	SessionID   string
 	Username    string
 	GraspOrigin string
 	ExpiresAt   time.Time
@@ -87,7 +85,7 @@ func IsSessionToken(s string) bool {
 }
 
 func validClaims(c Claims) bool {
-	return c.Kind == models.EmbedKindSolo && strings.TrimSpace(c.RunID) != "" && strings.TrimSpace(c.NodeID) == models.SoloNodeID && strings.TrimSpace(c.Username) != ""
+	return c.Kind == models.EmbedKindSolo && strings.TrimSpace(c.SessionID) != "" && strings.TrimSpace(c.Username) != ""
 }
 
 // IssueTicket mints a one-shot ticket. GraspOrigin is the browser-facing
@@ -108,8 +106,7 @@ func (s *Store) IssueTicket(c Claims) (string, time.Time, error) {
 	row := sharestore.EmbedTicket{
 		TicketHash:  hashSecret(ticket),
 		Kind:        c.Kind,
-		RunID:       strings.TrimSpace(c.RunID),
-		NodeID:      strings.TrimSpace(c.NodeID),
+		SessionID:   strings.TrimSpace(c.SessionID),
 		Username:    strings.TrimSpace(c.Username),
 		GraspOrigin: strings.TrimRight(strings.TrimSpace(c.GraspOrigin), "/"),
 		ExpiresAt:   exp,
@@ -129,8 +126,7 @@ func (s *Store) IssueTicket(c Claims) (string, time.Time, error) {
 func ticketClaims(row sharestore.EmbedTicket) *Claims {
 	return &Claims{
 		Kind:        row.Kind,
-		RunID:       row.RunID,
-		NodeID:      row.NodeID,
+		SessionID:   row.SessionID,
 		Username:    row.Username,
 		GraspOrigin: row.GraspOrigin,
 		ExpiresAt:   row.ExpiresAt,
@@ -165,7 +161,7 @@ func redeemTicketTx(tx *gorm.DB, ticket string, now time.Time) (*Claims, error) 
 		return nil, res.Error
 	}
 	if res.RowsAffected != 1 {
-		return nil, ErrTicketSpent
+		return nil, shareapi.ErrEmbedTicketSpent
 	}
 	var row sharestore.EmbedTicket
 	if err := tx.Where("ticket_hash = ?", h).First(&row).Error; err != nil {
@@ -173,7 +169,7 @@ func redeemTicketTx(tx *gorm.DB, ticket string, now time.Time) (*Claims, error) 
 	}
 	claims := ticketClaims(row)
 	if !validClaims(*claims) || claims.GraspOrigin == "" {
-		return nil, ErrTicketSpent
+		return nil, shareapi.ErrEmbedTicketSpent
 	}
 	return claims, nil
 }
@@ -185,7 +181,7 @@ func (s *Store) ExchangeTicket(ticket string) (*Claims, string, time.Time, error
 		return nil, "", time.Time{}, errors.New("embed store unavailable")
 	}
 	if !ValidTicketShape(ticket) {
-		return nil, "", time.Time{}, ErrTicketSpent
+		return nil, "", time.Time{}, shareapi.ErrEmbedTicketSpent
 	}
 	var (
 		claims *Claims
@@ -221,8 +217,7 @@ func createSessionTx(tx *gorm.DB, c Claims, now time.Time) (string, time.Time, e
 	row := sharestore.EmbedSession{
 		TokenHash: hashSecret(token),
 		Kind:      c.Kind,
-		RunID:     strings.TrimSpace(c.RunID),
-		NodeID:    strings.TrimSpace(c.NodeID),
+		SessionID: strings.TrimSpace(c.SessionID),
 		Username:  strings.TrimSpace(c.Username),
 		ExpiresAt: exp,
 	}
@@ -247,8 +242,7 @@ func (s *Store) LookupSession(token string) (*Claims, bool) {
 	}
 	claims := &Claims{
 		Kind:      row.Kind,
-		RunID:     row.RunID,
-		NodeID:    row.NodeID,
+		SessionID: row.SessionID,
 		Username:  row.Username,
 		ExpiresAt: row.ExpiresAt,
 	}

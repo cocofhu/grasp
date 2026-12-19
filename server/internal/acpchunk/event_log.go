@@ -56,13 +56,3 @@ func (l *EventLog) flush() {
 		l.text.Reset()
 	}
 }
-
-// FoldEvents folds a saved reply's frames. Replies saved before turns
-// were folded carry every chunk as its own frame.
-func FoldEvents(events []json.RawMessage) []json.RawMessage {
-	var l EventLog
-	for _, raw := range events {
-		l.Add(raw)
-	}
-	return l.Frames()
-}

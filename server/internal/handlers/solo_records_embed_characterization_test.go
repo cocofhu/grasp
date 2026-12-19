@@ -11,28 +11,29 @@ import (
 	"github.com/cocofhu/grasp/internal/blob"
 	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
 	shareapi "github.com/cocofhu/grasp/internal/share/api"
-	solosession "github.com/cocofhu/grasp/internal/soloflow/session"
 )
 
 func TestM4SoloRecordEmbedReads(t *testing.T) {
 	hn := newHarness(t)
-	hn.h.Solo = solosession.NewSoloService(hn.db, nil, hn.h.Agents, nil)
+
 	hn.h.Preview = newPreviewFixture(hn.db, hn.mgr)
 	hn.h.Blobs = blob.NewMemory()
 	ref, err := hn.h.Blobs.Put(context.Background(), strings.NewReader("saved attachment"), blob.Meta{MimeType: "text/plain", Name: "notes.txt"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	const runID, sessionID = "record-embed-run", "record-embed-session"
+	const sessionID = "record-embed-session"
+	project := "record-embed-project"
 	now := time.Date(2025, time.January, 2, 10, 0, 0, 0, time.UTC)
 	sb := &models.Sandbox{
-		Name: "record-embed-box", RunID: runID, ThreadID: sessionID, Profile: "saved-agent",
-		Purpose: models.SandboxPurposeSolo, Status: models.SandboxStatusRunning, CreatedAt: now, UpdatedAt: now,
+		Name: sandboxtest.LocalID("record-embed-box"), ProjectID: &project, ProjectOwner: "admin",
+		Status: models.SandboxStatusRunning, CreatedAt: now, UpdatedAt: now,
 	}
 	seedM4HTTPRows(t, hn, sb)
 	seedM4HTTPRows(t, hn, &models.SoloSession{
-		ID: sessionID, UserID: "admin", SandboxID: sb.ID, AgentName: sb.Profile,
+		ID: sessionID, UserID: "admin", SandboxID: sb.ID, AgentName: "saved-agent", ProjectID: project, SpaceID: "root",
 		Status: models.SoloStatusRunning, Title: "Embedded", AgentLanguage: "en",
 		CreatedAt: now, UpdatedAt: now,
 	})
@@ -61,7 +62,7 @@ func TestM4SoloRecordEmbedReads(t *testing.T) {
 		},
 	})
 	ticket, _, err := hn.h.Embed.IssueTicket(context.Background(), shareapi.EmbedClaims{
-		Kind: shareapi.EmbedSolo, RunID: runID, NodeID: models.SoloNodeID, Username: "admin", GraspOrigin: "http://" + publicHost,
+		Kind: shareapi.EmbedSolo, SessionID: sessionID, Username: "admin", GraspOrigin: "http://" + publicHost,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -70,19 +71,19 @@ func TestM4SoloRecordEmbedReads(t *testing.T) {
 	if !ok || token == "" {
 		t.Fatal("missing embed token")
 	}
-	path := "/embed-api/solo/" + runID
+	path := "/embed-api/solo/" + sessionID
 	embed := newM4HTTPContract(t, hn)
 	headers := bearerHeader(token)
 	embed.record("session_owner", hn.doEmbed(http.MethodGet, path, nil, headers), http.StatusOK)
-	embed.record("session_wrong_run", hn.doEmbed(http.MethodGet, "/embed-api/solo/another", nil, headers), http.StatusUnauthorized)
-	full := embed.record("messages_full", hn.doEmbed(http.MethodGet, path+"/messages", nil, headers), http.StatusOK)
-	normalizeSoloEmbedAttachment(t, full, ref.String())
-	page := embed.record("messages_page", hn.doEmbed(http.MethodGet, path+"/messages?limit=2", nil, headers), http.StatusOK)
-	pageFields, ok := page.(map[string]any)
-	if !ok {
-		t.Fatalf("embedded message page = %#v", page)
+	embed.record("session_wrong_session", hn.doEmbed(http.MethodGet, "/embed-api/solo/another", nil, headers), http.StatusUnauthorized)
+	for name, suffix := range map[string]string{"messages_default": "/messages", "messages_page": "/messages?limit=2"} {
+		page := embed.record(name, hn.doEmbed(http.MethodGet, path+suffix, nil, headers), http.StatusOK)
+		fields, ok := page.(map[string]any)
+		if !ok {
+			t.Fatalf("embedded message page = %#v", page)
+		}
+		normalizeSoloEmbedAttachment(t, fields["messages"], ref.String())
 	}
-	normalizeSoloEmbedAttachment(t, pageFields["messages"], ref.String())
 	embed.record("messages_invalid_limit", hn.doEmbed(http.MethodGet, path+"/messages?limit=x", nil, headers), http.StatusBadRequest)
 	const msgPath = "/messages/saved-reply/blobs/"
 	blobPath := path + msgPath + strings.TrimPrefix(ref.String(), "blob:")

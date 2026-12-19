@@ -33,7 +33,7 @@ type ReferenceIndex interface {
 type ReferenceReader interface {
 	// ReadSoloReference reads the referenced session up to its pinned anchor
 	// for read_reference. The reference's sender must still own the session.
-	ReadSoloReference(ctx context.Context, runID string, ref conversationwire.Reference, page conversationwire.ConversationHistoryRequest) (conversationwire.ConversationHistoryPage, error)
+	ReadSoloReference(ctx context.Context, sessionID string, ref conversationwire.Reference, page conversationwire.ConversationHistoryRequest) (conversationwire.ConversationHistoryPage, error)
 	// SoloReferenceSummary renders the saved user instructions of a pinned
 	// session within budget runes. It is empty when they cannot be read.
 	SoloReferenceSummary(l lang.Tag, ref conversationwire.Reference, budget int) string

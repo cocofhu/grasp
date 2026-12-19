@@ -6,8 +6,6 @@ import (
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/handlers/internal/workflowchat"
-	"github.com/cocofhu/grasp/internal/models"
 	shareapi "github.com/cocofhu/grasp/internal/share/api"
 	"github.com/gin-gonic/gin"
 	"github.com/gorilla/websocket"
@@ -17,8 +15,7 @@ var errEmbedSessionInvalid = apperr.New(http.StatusUnauthorized, apperr.EmbedSes
 
 const soloEmbedProtocol = "grasp-solo-embed"
 
-// CreateSoloEmbedTicket binds the drawer to the owned session's current
-// sandbox. The run ID is also the credential scope of the preview injector.
+// CreateSoloEmbedTicket grants drawer access only to the owned conversation.
 func (h *Handlers) CreateSoloEmbedTicket(c *gin.Context) {
 	user, ok := h.soloReady(c)
 	if !ok {
@@ -33,34 +30,30 @@ func (h *Handlers) CreateSoloEmbedTicket(c *gin.Context) {
 		writeError(c, err)
 		return
 	}
-	if _, active := h.Preview.SoloPreviewSession(sb.RunID, user); !active || h.directPreviewOrigin(sb.RunID, "solo") == "" {
+	if _, active := h.Preview.SoloPreviewSession(sb.SessionID, user); !active || h.directPreviewOrigin(sb.SessionID) == "" {
 		writeError(c, apperr.New(http.StatusConflict, apperr.DirectPreviewUnavailable, "no active direct preview", nil))
 		return
 	}
-	if access, ok := workflowchat.From(c); ok {
-		user = access.Actor
-	}
 	h.issueEmbedTicket(c, shareapi.EmbedClaims{
-		Kind: shareapi.EmbedSolo, RunID: sb.RunID, NodeID: "solo",
+		Kind: shareapi.EmbedSolo, SessionID: sb.SessionID,
 		Username: user, GraspOrigin: h.embedGraspOrigin(c),
 	})
 }
 
 func (h *Handlers) authorizeSoloEmbed(c *gin.Context, token string) (*shareapi.EmbedClaims, sandboxapi.PreviewBinding) {
 	c.Header("Cache-Control", "no-store")
-	runID := c.Param("runId")
+	sessionID := c.Param("sessionId")
 	if h.Solo != nil && h.Embed != nil && h.Preview != nil {
-		if claims, ok := h.Embed.LookupSession(c.Request.Context(), token); ok && claims.Kind == shareapi.EmbedSolo && claims.RunID == runID && claims.NodeID == models.SoloNodeID {
-			isAdmin := func(actor string) bool { return h.isWorkflowAdmin(c, actor) }
-			if sb, owner, active := workflowchat.BindDrawer(c, runID, claims.Username, h.Runs.Get, isAdmin, h.Preview.SoloPreviewSession); active {
-				c.Set(soloEmbedUserKey, owner)
-				c.Params = append(c.Params, gin.Param{Key: "id", Value: sb.ThreadID})
+		if claims, ok := h.Embed.LookupSession(c.Request.Context(), token); ok && claims.Kind == shareapi.EmbedSolo && claims.SessionID == sessionID {
+			if sb, active := h.Preview.SoloPreviewSession(sessionID, claims.Username); active {
+				c.Set(soloEmbedUserKey, claims.Username)
+				c.Params = append(c.Params, gin.Param{Key: "id", Value: sb.SessionID})
 				return claims, sb
 			}
 		}
 	}
 	c.Abort()
-	writeLegacyError(c, errEmbedSessionInvalid, "invalid_session", nil)
+	writeError(c, errEmbedSessionInvalid)
 	return nil, sandboxapi.PreviewBinding{}
 }
 
@@ -68,9 +61,6 @@ func (h *Handlers) authorizeSoloEmbed(c *gin.Context, token string) (*shareapi.E
 func (h *Handlers) AuthorizeSoloEmbed(c *gin.Context) {
 	if claims, _ := h.authorizeSoloEmbed(c, bearer(c.GetHeader("Authorization"))); claims != nil {
 		c.Next()
-		if access, ok := workflowchat.From(c); ok {
-			workflowchat.AuditOverride(c, access, h.recordAudit)
-		}
 	}
 }
 
@@ -79,7 +69,7 @@ func (h *Handlers) SoloEmbedChat(c *gin.Context) {
 	// request subprotocol and only echo the fixed protocol name.
 	protocols := websocket.Subprotocols(c.Request)
 	if !sameOriginRequest(c) || len(protocols) != 2 || protocols[0] != soloEmbedProtocol {
-		writeLegacyError(c, errEmbedSessionInvalid, "invalid_session", nil)
+		writeError(c, errEmbedSessionInvalid)
 		return
 	}
 	claims, sb := h.authorizeSoloEmbed(c, protocols[1])
@@ -92,8 +82,7 @@ func (h *Handlers) SoloEmbedChat(c *gin.Context) {
 }
 
 func (h *Handlers) SoloEmbedArtifacts(c *gin.Context) {
-	runID := c.Param("runId")
-	c.JSON(http.StatusOK, gin.H{"artifacts": h.Arts.ByRunWithContent(c.Request.Context(), runID)})
+	c.JSON(http.StatusOK, gin.H{"artifacts": h.Arts.BySession(c.Request.Context(), c.Param("id"))})
 }
 
 func (h *Handlers) SoloEmbedAttachment(c *gin.Context) {

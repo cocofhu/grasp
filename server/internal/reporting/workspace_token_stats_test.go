@@ -8,46 +8,6 @@ import (
 	"github.com/cocofhu/grasp/internal/models"
 )
 
-// TestBuildConsumptionRankOrder locks the fixed slot order: Top workflows (desc) → other.
-func TestBuildConsumptionRankOrder(t *testing.T) {
-	t.Run("top_only", func(t *testing.T) {
-		rows := buildConsumptionRank(map[string]int64{"wf-a": 1000, "wf-b": 100, "wf-c": 50}, map[string]string{"wf-a": "approve-main", "wf-b": "doc-review"})
-		if len(rows) != 3 {
-			t.Fatalf("len=%d want 3", len(rows))
-		}
-		for i, want := range []int64{1000, 100, 50} {
-			if rows[i].Kind != TokenStatsKindWorkflow || rows[i].Total != want || rows[i].Other {
-				t.Fatalf("row[%d]=%+v want workflow %d", i, rows[i], want)
-			}
-		}
-		if rows[2].Name != "wf-c" {
-			t.Fatalf("unnamed workflow falls back to id: %+v", rows[2])
-		}
-	})
-
-	t.Run("other_is_last", func(t *testing.T) {
-		totals := map[string]int64{}
-		names := map[string]string{}
-		for i := 1; i <= 12; i++ {
-			id := "w" + itoa(i)
-			totals[id] = int64(i * 100)
-			names[id] = id
-		}
-		rows := buildConsumptionRank(totals, names)
-		if len(rows) != 11 { // Top10 + other
-			t.Fatalf("len=%d want 11", len(rows))
-		}
-		for i := 1; i < 10; i++ {
-			if rows[i].Total > rows[i-1].Total {
-				t.Fatalf("top not desc at %d: %+v", i, rows[:10])
-			}
-		}
-		if rows[10].Kind != TokenStatsKindOther || !rows[10].Other || rows[10].Total != 300 {
-			t.Fatalf("other slot=%+v", rows[10])
-		}
-	})
-}
-
 func itoa(n int) string {
 	if n == 0 {
 		return "0"

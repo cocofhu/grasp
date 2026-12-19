@@ -3,23 +3,25 @@
   "context": "Solo 与会话",
   "summary": "Solo 会话与消息",
   "paths": [
-    "internal/solo",
     "internal/solo/api",
+    "internal/solo/api/storage",
+    "internal/solo/api/transcript",
+    "internal/solo/api/turn",
+    "internal/solo/api/workspaceowner",
     "internal/solo/internal/store",
-    "internal/solo/schema",
-    "internal/solo/workspaceowner"
+    "internal/solo/schema"
   ],
   "routes": [
     "/api/solo/sessions",
-    "/embed-api/solo/:runId"
+    "/embed-api/solo/:sessionId"
   ],
   "tables": [
+    "SoloCreationKey",
     "SoloMessage",
     "SoloSession"
   ],
   "deps": [
     "artifact",
-    "sandbox",
     "tokenledger"
   ]
 }

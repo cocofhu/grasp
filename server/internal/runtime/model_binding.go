@@ -5,8 +5,10 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/envauth"
-	"github.com/cocofhu/grasp/internal/modelrouting"
+	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
+	"github.com/cocofhu/grasp/internal/modelconfig/api/toolpolicy"
 )
 
 type sandboxModelConnection struct {
@@ -41,12 +43,12 @@ const (
 
 // ModelBindingResolver resolves only selected, active references. The secret is
 // never persisted in an Agent, connection DTO, run snapshot or config document.
-type ModelBindingResolver func(string, *modelrouting.Binding) (modelrouting.Resolved, error)
+type ModelBindingResolver func(string, *modelrouting.AgentBinding) (modelrouting.Resolved, error)
 
-// ApplyModelBinding replaces every legacy coding-provider selection as a unit.
+// ApplyModelBinding replaces the coding-provider selection as a unit.
 // Git/SSH credentials remain independent. A missing or revoked reference fails
 // before a sandbox is created instead of falling back to a workspace secret.
-func ApplyModelBinding(env map[string]string, backend string, binding *modelrouting.Binding, resolve ModelBindingResolver) error {
+func ApplyModelBinding(env map[string]string, backend string, binding *modelrouting.AgentBinding, resolve ModelBindingResolver) error {
 	if err := modelrouting.ValidateConfigurationReference(binding); err != nil {
 		return err
 	}
@@ -73,7 +75,7 @@ func ApplyModelBinding(env map[string]string, backend string, binding *modelrout
 		}
 		env[key] = resolved.Secret
 		env[EnvACPBridgeModel] = resolved.Binding.ModelID
-		if backend == string(modelrouting.BackendOpenCode) {
+		if backend == string(clicatalog.BackendOpenCode) {
 			env["GRASP_OPENCODE_PROVIDER"] = "opencode"
 		}
 		applyConfigurationSite(env, backend, resolved.Binding.ToolSettings.Site)
@@ -83,8 +85,8 @@ func ApplyModelBinding(env map[string]string, backend string, binding *modelrout
 		}
 		c := resolved.Connection
 		var modelServiceTiers map[string][]string
-		if strings.TrimSpace(backend) == string(modelrouting.BackendCodex) {
-			modelServiceTiers = modelrouting.ConnectionModelServiceTiers(*c)
+		if strings.TrimSpace(backend) == string(clicatalog.BackendCodex) {
+			modelServiceTiers = toolpolicy.ConnectionModelServiceTiers(*c)
 		}
 		config := sandboxModelConnection{
 			ConnectionID: c.ID, ProviderID: c.ProviderID, Protocol: c.Protocol, BaseURL: c.BaseURL, Auth: c.Auth,
@@ -123,29 +125,29 @@ func applyConfigurationSite(env map[string]string, backend, site string) {
 		return
 	}
 	switch NormalizeBackend(backend) {
-	case modelrouting.BackendCodeBuddy:
+	case clicatalog.BackendCodeBuddy:
 		// Staging runs on the public site; a manual staging Agent keeps it.
 		if site == string(codeBuddyRegionPublic) && strings.EqualFold(strings.TrimSpace(env[EnvCodeBuddyRegion]), string(codeBuddyRegionStaging)) {
 			return
 		}
 		env[EnvCodeBuddyRegion] = site
-	case modelrouting.BackendTrae:
+	case clicatalog.BackendTrae:
 		env[EnvTraeRegion] = site
-	case modelrouting.BackendKimiCode:
+	case clicatalog.BackendKimiCode:
 		env[EnvKimiCodeRegion] = site
-	case modelrouting.BackendUnset, modelrouting.BackendCursor, modelrouting.BackendClaudeCode,
-		modelrouting.BackendOpenCode, modelrouting.BackendCodex, modelrouting.BackendDeepSeekHarness:
+	case clicatalog.BackendUnset, clicatalog.BackendCursor, clicatalog.BackendClaudeCode,
+		clicatalog.BackendOpenCode, clicatalog.BackendCodex, clicatalog.BackendDeepSeekHarness:
 		// These tools have no configuration site override.
 	}
 }
 
 func primaryOpenCodeEffort(backend string, resolved modelrouting.Resolved) string {
-	if backend != string(modelrouting.BackendOpenCode) {
+	if backend != string(clicatalog.BackendOpenCode) {
 		return ""
 	}
 	id := strings.TrimSpace(resolved.Binding.ModelID)
 	effort := strings.TrimSpace(resolved.Binding.ToolSettings.ModelEfforts[id])
-	if !modelrouting.ValidEffortToken(effort) {
+	if !toolpolicy.ValidEffortToken(effort) {
 		return ""
 	}
 	return effort
@@ -158,12 +160,12 @@ func configuredModelsJSON(resolved modelrouting.Resolved) (string, error) {
 	}
 	modelItem := func(id string) sandboxConfiguredModel {
 		id = strings.TrimSpace(id)
-		efforts := modelrouting.ReasoningEfforts(string(resolved.Backend), id, resolved.Connection)
-		if resolved.Backend == modelrouting.BackendOpenCode {
-			efforts = modelrouting.SessionEffortChoices(efforts, resolved.Binding.ToolSettings.ModelEfforts[id])
+		efforts := toolpolicy.ReasoningEfforts(string(resolved.Backend), id, resolved.Connection)
+		if resolved.Backend == clicatalog.BackendOpenCode {
+			efforts = toolpolicy.SessionEffortChoices(efforts, resolved.Binding.ToolSettings.ModelEfforts[id])
 		}
-		value := sandboxConfiguredModel{ID: id, Vendor: vendor, ReasoningEfforts: efforts, ServiceTiers: modelrouting.ServiceTiers(string(resolved.Backend), id, resolved.Connection)}
-		if resolved.Connection != nil && !modelrouting.FixedEffortBinding(string(resolved.Backend), resolved.Connection) {
+		value := sandboxConfiguredModel{ID: id, Vendor: vendor, ReasoningEfforts: efforts, ServiceTiers: toolpolicy.ServiceTiers(string(resolved.Backend), id, resolved.Connection)}
+		if resolved.Connection != nil && !toolpolicy.FixedEffortBinding(string(resolved.Backend), resolved.Connection) {
 			for _, model := range resolved.Connection.Models {
 				if model.ID == id && model.Capabilities.Reasoning != nil && !*model.Capabilities.Reasoning {
 					value.ReasoningDisabled = true
@@ -196,7 +198,7 @@ func ModelRoutingEnvKeys() []string { return envauth.ModelRoutingEnvKeys() }
 // PrepareBoundAuth keeps the existing platform login contract and delegates
 // explicit model connections to the in-sandbox adapter, which supports their
 // protocol-specific authentication without pretending they are platform keys.
-func PrepareBoundAuth(backend modelrouting.Backend, env map[string]string, workDir string, sharedWorkDir ...string) (map[string]string, error) {
+func PrepareBoundAuth(backend clicatalog.Backend, env map[string]string, workDir string, sharedWorkDir ...string) (map[string]string, error) {
 	if env[EnvModelConnection] != "" {
 		if strings.TrimSpace(env[EnvModelAPIKey]) == "" {
 			return nil, fmt.Errorf("model connection credential is unavailable")
@@ -208,7 +210,7 @@ func PrepareBoundAuth(backend modelrouting.Backend, env map[string]string, workD
 
 // InstallBoundCodexLoginFile installs platform login material only when that
 // source was selected. A Responses connection authenticates with its own key.
-func InstallBoundCodexLoginFile(backend modelrouting.Backend, home, body string, env map[string]string) error {
+func InstallBoundCodexLoginFile(backend clicatalog.Backend, home, body string, env map[string]string) error {
 	if env[EnvModelConnection] != "" {
 		return nil
 	}

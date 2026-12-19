@@ -13,20 +13,20 @@ const baseAgent: Agent = {
 
 describe('capabilities draft round-trip', () => {
   it('toDraft deep-clones capabilities and keeps null when undeclared', () => {
-    const caps = { interaction: 'auto' as const, writes: [{ schema: 'plan', required: true }] }
+    const caps = { tools: ['agent_handoff'] }
     const d = toDraft({ ...baseAgent, capabilities: caps })
-    expect(d.capabilities).toEqual({ ...caps, tools: [], reads: [] })
-    d.capabilities!.writes![0].required = false
-    expect(caps.writes[0].required).toBe(true)
+    expect(d.capabilities).toEqual(caps)
+    d.capabilities!.tools!.push('workspace_create')
+    expect(caps.tools).toEqual(['agent_handoff'])
     expect(toDraft({ ...baseAgent }).capabilities).toBeNull()
   })
 
   it('fromDraft normalizes capabilities and omits them when undeclared', () => {
     const d = hydrateStudioDraft({
       ...baseAgent,
-      capabilities: { interaction: 'clarify', tools: ['ask_question'], reads: ['*', 'plan.json'], writes: [] },
+      capabilities: { tools: ['ask_question', 'ask_question'] },
     })
-    expect(fromDraft(d).capabilities).toEqual({ interaction: 'clarify', tools: ['ask_question'], reads: ['*'] })
+    expect(fromDraft(d).capabilities).toEqual({ tools: ['ask_question'] })
     expect(fromDraftRaw(d).capabilities).toEqual(fromDraft(d).capabilities)
     expect('capabilities' in fromDraft(toDraft({ ...baseAgent }))).toBe(false)
   })
@@ -36,7 +36,7 @@ describe('capabilities draft round-trip', () => {
       ...baseAgent,
       language: 'en',
       env: { FOO: '1' },
-      capabilities: { interaction: 'auto', reads: ['*'] },
+      capabilities: {},
     })
     const canonical = fromDraft(d)
     expect(canonical.env).toEqual({ FOO: '1' })

@@ -31,8 +31,8 @@ func referenceTool(l lang.Tag) map[string]any {
 func TestProductionToolRegistry(t *testing.T) {
 	registry := NewHost(nil).tools
 	providers := []toolapi.ProviderName{
-		toolapi.Artifacts, toolapi.History, toolapi.Interaction, toolapi.Plans, toolapi.Structured,
-		toolapi.Preview, toolapi.Outcome, toolapi.File,
+		toolapi.Workspaces, toolapi.Artifacts, toolapi.History, toolapi.Interaction,
+		toolapi.Preview, toolapi.File,
 	}
 	if got := registry.Providers(); !slices.Equal(got, providers) {
 		t.Fatalf("registered providers = %v, want %v", got, providers)
@@ -54,7 +54,7 @@ func TestProductionToolRegistry(t *testing.T) {
 			}
 		})
 	}
-	if listable != 34 || callable != 35 {
+	if listable != 14 || callable != 15 {
 		t.Fatalf("registry contains %d listable and %d callable tools", listable, callable)
 	}
 }

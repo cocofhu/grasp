@@ -6,7 +6,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { notifyRunArtifactEdit } from '@/lib/chat/artifactUnread'
 import { CONVERSATION_PANEL_SHOWN_EVENT } from '@/lib/chat/conversationArtifacts'
 import { inlineMobileNavHosts, mobileNavAvailable, provideMobileNavOpener } from '@/lib/shared/mobileNav'
 import ConversationWorkspace from './ConversationWorkspace.vue'
@@ -20,13 +19,21 @@ function mountWorkspace(open = false, extra: Record<string, unknown> = {}) {
   let queued: boolean | undefined
   wrapper = mount(ConversationWorkspace, {
     attachTo: document.body,
-    props: { scopeKey: 'run-a/node-a', open, 'onUpdate:open': (value: boolean) => { if (wrapper) void wrapper.setProps({ open: value }); else queued = value }, ...extra },
+    props: { scopeKey: 'session-a', artifacts: [], open, 'onUpdate:open': (value: boolean) => { if (wrapper) void wrapper.setProps({ open: value }); else queued = value }, ...extra },
     slots: { default: '<textarea aria-label="消息">未发送的问题</textarea>', panel: '<input aria-label="产物内容" value="draft" />' },
     global: { plugins: [i18n()] },
   })
   if (queued !== undefined) void wrapper.setProps({ open: queued })
   return wrapper
 }
+function refreshArtifacts(count = 1) {
+  const artifacts = Array.from({ length: count }, (_, i) => ({
+    id: String(i), sessionId: 's', name: 'notes.md', kind: 'markdown', sizeBytes: 1, createdAt: 't', revision: ++revision,
+  }))
+  return wrapper!.setProps({ artifacts })
+}
+
+let revision = 0
 beforeEach(() => {
   localStorage.clear()
   vi.stubGlobal('ResizeObserver', class { constructor(callback: ResizeObserverCallback) { resizeObserver = callback } observe() {} disconnect() {} })
@@ -55,7 +62,7 @@ describe('ConversationWorkspace', () => {
     const longName = '需要在窄屏上省略但仍保留完整提示的运行标题'.repeat(6)
     wrapper = mount(ConversationWorkspace, {
       attachTo: document.body,
-      props: { scopeKey: 'mobile-navigation', runName: longName, splitModes: true },
+      props: { scopeKey: 'mobile-navigation', sessionName: longName, splitModes: true },
       slots: {
         leading: () => h('button', { type: 'button', 'aria-label': '返回列表', 'data-test': 'conversation-back', onClick: navigate }, '返回'),
         default: '<textarea aria-label="消息">保留草稿</textarea>',
@@ -140,24 +147,24 @@ describe('ConversationWorkspace', () => {
   it('closes the old preview when switching conversation scope', async () => {
     const w = mountWorkspace(true)
     await flushPromises()
-    await w.setProps({ scopeKey: 'run-b/node-b' })
+    await w.setProps({ scopeKey: 'session-b' })
     await flushPromises()
     expect(w.get('[data-testid="conversation-artifact-panel"]').isVisible()).toBe(false)
   })
 
   it('keeps the panel open across scope changes when the parent retains it', async () => {
     const closed = mountWorkspace(false, { retainOpen: true })
-    notifyRunArtifactEdit()
+    await refreshArtifacts()
     await flushPromises()
     expect(closed.get('[data-testid="artifact-unread-badge"]').text()).toBe('1')
-    await closed.setProps({ scopeKey: 'run-b/node-b' })
+    await closed.setProps({ scopeKey: 'session-b' })
     await flushPromises()
     expect(closed.find('[data-testid="artifact-unread-badge"]').exists()).toBe(false)
     closed.unmount()
 
     const w = mountWorkspace(true, { retainOpen: true })
     await flushPromises()
-    await w.setProps({ scopeKey: 'run-b/node-b' })
+    await w.setProps({ scopeKey: 'session-b' })
     await flushPromises()
     expect(w.get('[data-testid="conversation-artifact-panel"]').isVisible()).toBe(true)
     expect(w.get('[data-testid="conversation-panel-toggle"]').attributes('aria-expanded')).toBe('true')
@@ -175,7 +182,7 @@ describe('ConversationWorkspace', () => {
     expect(w.find('[data-testid="artifact-unread-badge"]').exists()).toBe(false)
     expect(button().attributes('aria-label')).toBe('打开产物')
 
-    notifyRunArtifactEdit()
+    await refreshArtifacts()
     await flushPromises()
     const first = button().get('[data-testid="artifact-unread-badge"]')
     expect(first.text()).toBe('1')
@@ -188,7 +195,7 @@ describe('ConversationWorkspace', () => {
     expect(glyph.text()).not.toContain('产物')
     expect(button().text()).toContain('产物')
 
-    notifyRunArtifactEdit()
+    await refreshArtifacts()
     await flushPromises()
     const second = button().get('[data-testid="artifact-unread-badge"]')
     expect(second.text()).toBe('2')
@@ -201,34 +208,34 @@ describe('ConversationWorkspace', () => {
     expect(button().attributes('aria-label')).toBe('关闭产物')
     expect(button().html()).not.toContain('artifact-unread-badge')
 
-    notifyRunArtifactEdit()
+    await refreshArtifacts()
     await flushPromises()
     expect(w.find('[data-testid="artifact-unread-badge"]').exists()).toBe(false)
 
     await button().trigger('click')
     await flushPromises()
-    notifyRunArtifactEdit()
+    await refreshArtifacts()
     await flushPromises()
     expect(button().get('[data-testid="artifact-unread-badge"]').text()).toBe('1')
   })
 
   it('clears the badge when the conversation scope changes and caps the label at 99+', async () => {
     const w = mountWorkspace()
-    notifyRunArtifactEdit()
+    await refreshArtifacts()
     await flushPromises()
     expect(w.get('[data-testid="artifact-unread-badge"]').text()).toBe('1')
-    await w.setProps({ scopeKey: 'run-b/node-b' })
+    await w.setProps({ scopeKey: 'session-b' })
     await flushPromises()
     expect(w.find('[data-testid="artifact-unread-badge"]').exists()).toBe(false)
     expect(w.get('[data-testid="conversation-panel-toggle"]').attributes('aria-label')).toBe('打开产物')
 
-    for (let i = 0; i < 99; i += 1) notifyRunArtifactEdit()
+    await refreshArtifacts(99)
     await flushPromises()
     const capped = w.get('[data-testid="artifact-unread-badge"]')
     expect(capped.text()).toBe('99+')
     expect(w.get('[data-testid="conversation-panel-toggle"]').attributes('aria-label')).toBe('打开产物，99 项及以上未查看')
     const cappedNode = capped.element
-    notifyRunArtifactEdit()
+    await refreshArtifacts()
     await flushPromises()
     expect(w.get('[data-testid="artifact-unread-badge"]').element).toBe(cappedNode)
     expect(w.get('[data-testid="artifact-unread-badge"]').text()).toBe('99+')
@@ -236,8 +243,8 @@ describe('ConversationWorkspace', () => {
 
   it('does not keep a badge for a hidden toolbar', async () => {
     const w = mountWorkspace(false, { showToolbar: false })
-    notifyRunArtifactEdit()
-    notifyRunArtifactEdit()
+    await refreshArtifacts()
+    await refreshArtifacts()
     await flushPromises()
     expect(w.find('[data-testid="conversation-panel-toggle"]').exists()).toBe(false)
     expect(w.find('[data-testid="artifact-unread-badge"]').exists()).toBe(false)
@@ -617,10 +624,10 @@ describe('ConversationWorkspace split modes', () => {
   })
 })
 
-describe('ConversationWorkspace toolbar run name', () => {
+describe('ConversationWorkspace toolbar session name', () => {
   const longName = '优化这里的段间距'.repeat(8)
 
-  it('keeps the fixed label when no run name is passed', () => {
+  it('keeps the fixed label when no session name is passed', () => {
     const w = mountWorkspace()
     const title = w.get('[data-testid="conversation-title"]')
     expect(title.text()).toBe('对话')
@@ -630,34 +637,34 @@ describe('ConversationWorkspace toolbar run name', () => {
     expect(w.get('[data-testid="conversation-panel-toggle"]').text()).toContain('产物')
   })
 
-  it('shows the run name on one line and puts the full name on title', async () => {
-    const w = mountWorkspace(false, { runName: longName })
+  it('shows the session name on one line and puts the full name on title', async () => {
+    const w = mountWorkspace(false, { sessionName: longName })
     const title = w.get('[data-testid="conversation-title"]')
     expect(title.text()).toBe(longName)
     expect(title.attributes('title')).toBe(longName)
     expect(title.classes()).toContain('truncate')
     expect(w.get('.conversation-heading').text()).not.toContain('对话')
     expect(w.find('[data-testid="conversation-title-skeleton"]').exists()).toBe(false)
-    await w.setProps({ runName: '丙' })
+    await w.setProps({ sessionName: '丙' })
     expect(w.get('[data-testid="conversation-title"]').text()).toBe('丙')
     expect(w.get('[data-testid="conversation-title"]').attributes('title')).toBe('丙')
   })
 
-  it('shows the sidebar placeholder when the run name is blank', async () => {
-    const w = mountWorkspace(false, { runName: '' })
+  it('shows the sidebar placeholder when the session name is blank', async () => {
+    const w = mountWorkspace(false, { sessionName: '' })
     expect(w.find('[data-testid="conversation-title"]').exists()).toBe(false)
     expect(w.get('[data-testid="conversation-title-skeleton"]').find('span').exists()).toBe(true)
     expect(w.get('.conversation-heading').text()).not.toContain('对话')
     expect(w.get('.conversation-heading').text()).not.toContain('Conversation')
     expect(w.get('.conversation-heading').get('[data-icon="chat"]').exists()).toBe(true)
-    await w.setProps({ runName: '把登录做清楚' })
+    await w.setProps({ sessionName: '把登录做清楚' })
     expect(w.find('[data-testid="conversation-title-skeleton"]').exists()).toBe(false)
     expect(w.get('[data-testid="conversation-title"]').text()).toBe('把登录做清楚')
   })
 
-  it('shows the run name in English instead of Conversation', () => {
+  it('shows the session name in English instead of Conversation', () => {
     wrapper = mount(ConversationWorkspace, {
-      props: { scopeKey: 'run-a', runName: '优化这里的段间距' },
+      props: { scopeKey: 'run-a', sessionName: '优化这里的段间距' },
       global: { plugins: [createI18n({ legacy: false, locale: 'en', messages: { en: enPages } })] },
     })
     expect(wrapper.get('[data-testid="conversation-title"]').text()).toBe('优化这里的段间距')

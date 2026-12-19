@@ -12,7 +12,7 @@ import (
 
 // Tables returns the two identity table groups in their original migration order.
 func Tables() (identityTables, sshKeyTables []any) {
-	return []any{&store.Installation{}, &store.Account{}, &store.Session{}, &store.WorkflowAPIKey{}},
+	return []any{&store.Installation{}, &store.Account{}, &store.Session{}},
 		[]any{&store.UserSSHKey{}}
 }
 

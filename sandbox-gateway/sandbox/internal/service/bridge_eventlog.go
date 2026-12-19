@@ -106,32 +106,19 @@ func splitEventsByTurn(events []json.RawMessage) [][]json.RawMessage {
 }
 
 func isPromptBegin(raw json.RawMessage) bool {
-	var probe struct {
-		Type string `json:"type"`
+	var frame struct {
+		Data struct{ Type string }
 	}
-	if json.Unmarshal(raw, &probe) != nil {
-		return false
-	}
-	return probe.Type == "prompt_begin"
+	return json.Unmarshal(raw, &frame) == nil && frame.Data.Type == "prompt_begin"
 }
 
-// tryRecordBroadcast 从已序列化的广播 payload 中提取 op:event 的 data 字段，写入事件日志。
-// 非 op:event 的消息（如 queue_state、error）不记录。
+// Keep the complete event envelope. Replayers use the same operation ID and
+// payload as live observers, including for provider updates with no inner ID.
 func (b *Bridge) tryRecordBroadcast(payload []byte) {
-	// 快速路径：payload 不含 "event" 则跳过
-	if len(payload) == 0 {
-		return
+	var frame struct {
+		Op string `json:"op"`
 	}
-	var probe struct {
-		Op   string          `json:"op"`
-		Data json.RawMessage `json:"data"`
+	if json.Unmarshal(payload, &frame) == nil && frame.Op == "event" {
+		b.evLog.append(payload)
 	}
-	if err := json.Unmarshal(payload, &probe); err != nil {
-		return
-	}
-	if probe.Op != "event" || len(probe.Data) == 0 {
-		return
-	}
-	// data 即前端 handleEvent 收到的原始 JSON
-	b.evLog.append(probe.Data)
 }

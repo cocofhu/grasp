@@ -45,12 +45,12 @@
         description: A workspace session is required.
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
       '403':
         description: The request was rejected or the workspace member is not an administrator.
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
       '409':
         description: The callback reports a maintenance conflict and includes the current state.
         content:
@@ -60,7 +60,7 @@
         description: The maintenance callback is unavailable.
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
   post:
     operationId: requestWorkspaceMaintenance
     summary: Request workspace maintenance
@@ -78,7 +78,7 @@
     security: [{DoctorBearer: []}]
     responses:
       '201':
-        description: The two diagnostic run identities and the session cleanup credential.
+        description: The two diagnostic session identities and the session cleanup credential.
         content:
           application/json:
             schema: {$ref: '#/components/schemas/RootDoctorArtifactSession'}
@@ -86,12 +86,12 @@
         description: Diagnostic authorization from a loopback client is required.
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
       '503':
         description: The artifact service is unavailable.
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
 /_internal/doctor/artifact-sessions/{id}:
   servers: [{url: /}]
   parameters:
@@ -117,17 +117,17 @@
         description: Diagnostic authorization from a loopback client is required.
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
       '404':
         description: The session was not found or its cleanup credential was invalid.
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
       '503':
         description: The artifact service is unavailable.
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
 /_internal/doctor/sandboxes:
   servers: [{url: /}]
   post:
@@ -150,17 +150,17 @@
         description: Diagnostic authorization is required.
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
       '502':
         description: The sandbox gateway could not create the diagnostic sandbox.
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
       '503':
         description: The sandbox manager is unavailable.
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
 /_internal/doctor/sandboxes/{id}:
   servers: [{url: /}]
   parameters:
@@ -181,19 +181,19 @@
         description: A sandbox identifier is required.
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
       '401':
         description: Diagnostic authorization is required.
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
       '502':
         description: The sandbox gateway could not complete cleanup.
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
       '503':
         description: The sandbox manager is unavailable.
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}

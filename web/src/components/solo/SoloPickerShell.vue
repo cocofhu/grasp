@@ -14,6 +14,7 @@ const props = withDefaults(
     searchPlaceholder?: string
     testId?: string
     panelWidth?: number
+    panelAlign?: 'start' | 'end'
     /** Dims the label when nothing is chosen yet. */
     placeholder?: boolean
     invalid?: boolean
@@ -42,7 +43,8 @@ function place() {
   if (!el) return
   const r = el.getBoundingClientRect()
   const width = Math.min(props.panelWidth, window.innerWidth - 16)
-  const left = Math.max(8, Math.min(r.left, window.innerWidth - width - 8))
+  const anchor = props.panelAlign === 'end' ? r.right - width : r.left
+  const left = Math.max(8, Math.min(anchor, window.innerWidth - width - 8))
   // On mobile the visual viewport excludes the soft keyboard and browser chrome; 100vh does not.
   const viewportHeight = window.visualViewport?.height ?? window.innerHeight
   const below = viewportHeight - r.bottom

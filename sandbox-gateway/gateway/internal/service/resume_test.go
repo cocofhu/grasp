@@ -61,7 +61,8 @@ func TestPreparedResumeRepairsRetainedWorkloadAndPersistsFreshInputs(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.ID != sb.ID || got.Env()["GRASP_RUNTIME_URL"] != opts.RuntimeURL || got.Env()["SANDBOX_INJECT_HEADERS"] != opts.RuntimeHeaders || got.Env()["SANDBOX_INJECT"] != "" || got.Env()["SSH_KEY"] != "original-key" {
+	env, err := got.Env()
+	if err != nil || got.ID != sb.ID || env["GRASP_RUNTIME_URL"] != opts.RuntimeURL || env["SANDBOX_INJECT_HEADERS"] != opts.RuntimeHeaders || env["SANDBOX_INJECT"] != "" || env["SSH_KEY"] != "original-key" {
 		t.Fatalf("resume replaced sandbox or its grants: %+v", got)
 	}
 	if !reflect.DeepEqual(prepared.options, opts) {

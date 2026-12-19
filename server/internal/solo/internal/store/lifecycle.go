@@ -1,70 +1,46 @@
 package store
 
 import (
+	"context"
 	"time"
 
-	"gorm.io/gorm"
-
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/solo/api"
 )
 
-func (s *Records) MarkSoloStopping(id string) (bool, error) {
-	result := s.connection().Model(&models.SoloSession{}).Where("id = ? AND status = ?", id, models.SoloStatusRunning).
-		Updates(map[string]any{"status": models.SoloStatusStopping, "error": ""})
-	return result.RowsAffected != 0, result.Error
+// PendingChatStops retains the incarnation, not just the session ID, so a
+// delayed retry cannot terminate a conversation that has since been resumed.
+func (s *Records) PendingChatStops(ctx context.Context) ([]api.Session, error) {
+	var rows []models.SoloSession
+	err := s.db.For(ctx).WithContext(ctx).
+		Where("status = ?", models.SoloStatusStopping).Order("updated_at, id").Find(&rows).Error
+	return sessionsFromRows(rows), err
 }
 
-func (s *Records) MarkSoloStarting(id string, now time.Time) (bool, error) {
-	result := s.connection().Model(&models.SoloSession{}).Where("id = ? AND status = ?", id, models.SoloStatusStopped).
-		Updates(map[string]any{"status": models.SoloStatusStarting, "error": "", "last_active_at": &now})
-	return result.RowsAffected != 0, result.Error
+func (s *Records) SaveSoloCloseError(row *api.Session, message string) error {
+	return s.connection().Model(&models.SoloSession{}).
+		Where("id = ? AND chat_version = ? AND status = ?", row.ID, row.ChatVersion, models.SoloStatusStopping).
+		Update("error", message).Error
 }
 
-func (s *Records) MarkSoloClosed(id string, now time.Time) error {
-	result := s.connection().Model(&models.SoloSession{}).Where("id = ?", id).
-		Updates(map[string]any{"status": models.SoloStatusClosed, "closed_at": &now, "error": ""})
-	if result.Error == nil && result.RowsAffected == 0 {
-		return gorm.ErrRecordNotFound
+// TransitionChat changes a specific session incarnation. A resume rotates the
+// tool grant without replacing the native conversation or incrementing Restarts.
+func (s *Records) TransitionChat(ctx context.Context, old, next *api.Session) (bool, error) {
+	now := time.Now()
+	values := map[string]any{
+		"status": next.Status, "tool_token": next.ToolToken, "chat_id": next.ChatID,
+		"sandbox_id": next.SandboxID, "error": "", "closed_at": nil, "last_active_at": now,
+		"restarts": next.Restarts, "chat_version": old.ChatVersion + 1, "close_requested": next.CloseRequested,
 	}
-	return result.Error
-}
-
-func (s *Records) SaveSoloCloseError(id, message string) {
-	s.connection().Model(&models.SoloSession{}).Where("id = ?", id).Update("error", message)
-}
-
-func (s *Records) SaveSoloRestart(id string, restarts int, needsPreamble bool, now time.Time) {
-	s.connection().Model(&models.SoloSession{}).Where("id = ?", id).Updates(map[string]any{
-		"restarts": restarts, "needs_preamble": needsPreamble, "closed_at": nil, "last_active_at": &now, "sandbox_id": 0,
-	})
-}
-
-func (s *Records) SaveSoloRestartError(id, message string) {
-	s.connection().Model(&models.SoloSession{}).Where("id = ?", id).
-		Updates(map[string]any{"status": models.SoloStatusError, "error": message})
-}
-
-func (s *Records) RecordStopFailure(id string, status models.SoloStatus, message string) {
-	s.connection().Model(&models.SoloSession{}).Where("id = ? AND status = ?", id, models.SoloStatusStopping).
-		Updates(map[string]any{"status": status, "error": message})
-}
-
-func (s *Records) CompleteStop(id string) {
-	s.connection().Model(&models.SoloSession{}).Where("id = ? AND status IN ?", id,
-		[]models.SoloStatus{models.SoloStatusRunning, models.SoloStatusStopping, models.SoloStatusStopped}).
-		Updates(map[string]any{"status": models.SoloStatusStopped, "error": ""})
-}
-
-func (s *Records) CompleteResume(id string, rebuildContext bool) {
-	updates := map[string]any{"status": models.SoloStatusRunning, "error": ""}
-	if rebuildContext {
-		updates["resume_context_pending"] = true
+	if next.Status == models.SoloStatusClosed {
+		values["closed_at"] = now
 	}
-	s.connection().Model(&models.SoloSession{}).Where("id = ? AND status IN ?", id, []models.SoloStatus{models.SoloStatusStarting, models.SoloStatusRunning}).
-		Updates(updates)
-}
-
-func (s *Records) RecordResumeFailure(id, message string) {
-	s.connection().Model(&models.SoloSession{}).Where("id = ? AND status = ?", id, models.SoloStatusStarting).
-		Updates(map[string]any{"status": models.SoloStatusStopped, "error": message})
+	result := s.db.For(ctx).WithContext(ctx).Model(&models.SoloSession{}).
+		Where("id = ? AND chat_id = ? AND status = ? AND restarts = ?", old.ID, old.ChatID, old.Status, old.Restarts).
+		Where("chat_version = ? AND tool_token = ? AND sandbox_id = ?", old.ChatVersion, old.ToolToken, old.SandboxID).Updates(values)
+	if result.Error != nil || result.RowsAffected != 1 {
+		return false, result.Error
+	}
+	next.ChatVersion = old.ChatVersion + 1
+	return true, nil
 }

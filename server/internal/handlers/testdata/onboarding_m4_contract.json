@@ -5,7 +5,6 @@
     "cacheControl": "",
     "body": {
       "code": "authentication_required",
-      "error": "unauthorized",
       "message": "unauthorized"
     }
   },
@@ -20,9 +19,7 @@
         "TestReview",
         "Deliver"
       ],
-      "published": true,
-      "soloAgentId": "Solo",
-      "workflowId": "\u003cpublished-workflow\u003e"
+      "soloAgentId": "Solo"
     }
   },
   "invalid_body": {
@@ -31,7 +28,6 @@
     "cacheControl": "",
     "body": {
       "code": "invalid_request_body",
-      "error": "invalid request body",
       "message": "invalid request body"
     }
   },
@@ -41,7 +37,6 @@
     "cacheControl": "",
     "body": {
       "code": "onboarding_template_required",
-      "error": "template \"clarify\" is required",
       "message": "template \"clarify\" is required",
       "params": {
         "template": "clarify"
@@ -54,11 +49,10 @@
     "cacheControl": "",
     "body": {
       "code": "onboarding_model_required",
-      "error": "modelConfigurationId is required",
       "message": "modelConfigurationId is required"
     }
   },
-  "publish": {
+  "provision": {
     "status": 200,
     "contentType": "application/json; charset=utf-8",
     "cacheControl": "",
@@ -69,9 +63,7 @@
         "TestReview",
         "Deliver"
       ],
-      "published": true,
-      "soloAgentId": "Solo",
-      "workflowId": "\u003cpublished-workflow\u003e"
+      "soloAgentId": "Solo"
     }
   },
   "service_unavailable": {
@@ -80,7 +72,6 @@
     "cacheControl": "",
     "body": {
       "code": "onboarding_unavailable",
-      "error": "onboarding unavailable",
       "message": "onboarding unavailable"
     }
   },
@@ -90,7 +81,6 @@
     "cacheControl": "",
     "body": {
       "code": "model_configuration_not_found",
-      "error": "model configuration not found",
       "message": "model configuration not found"
     }
   }

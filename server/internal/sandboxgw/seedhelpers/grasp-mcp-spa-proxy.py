@@ -3,7 +3,7 @@
 
 When _SPA_TO_API is non-empty, maps SPA Host headers to an API upstream.
 The public tree ships an empty map (no rewrite). Prefer setting mcp_advertise
-to a URL that already serves /mcp/runs/:id.
+to a URL that already serves /mcp/sessions/:id.
 
 Usage:
   grasp-mcp-spa-proxy --ensure   # idempotent install+daemonize

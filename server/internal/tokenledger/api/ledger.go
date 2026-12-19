@@ -14,16 +14,16 @@ type Writer interface {
 }
 
 type Reader interface {
-	ThreadReader
+	SessionReader
 	Events(ctx context.Context, filter EventFilter, cursor EventCursor) ([]Event, error)
 	Accounting(ctx context.Context, filter ReceiptFilter) (AccountingStatus, error)
 	PlatformTotals(ctx context.Context, since, through time.Time) (Totals, error)
 	SourceTotals(ctx context.Context) ([]SourceTotal, error)
 }
 
-// ThreadReader reports the model totals and receipt counts for a Solo thread.
-type ThreadReader interface {
-	ThreadUsage(ctx context.Context, threadID string) (UsageByModel, error)
+// SessionReader reports the model totals and receipt counts for a session.
+type SessionReader interface {
+	SessionUsage(ctx context.Context, sessionID string) (UsageByModel, error)
 }
 
 // EventFilter limits an event page by its inclusive start time and sources.
@@ -41,14 +41,12 @@ type EventCursor struct {
 // ReceiptFilter selects operation receipts. Time bounds are inclusive and
 // empty dimensions leave the corresponding filter unset.
 type ReceiptFilter struct {
-	Since      *time.Time
-	Through    *time.Time
-	Source     Source
-	RunID      string
-	WorkflowID string
-	NodeType   string
-	Phase      Phase
-	Status     Status
+	SessionID string
+	Since     *time.Time
+	Through   *time.Time
+	Source    Source
+	Phase     Phase
+	Status    Status
 }
 
 // AccountingStatus describes unavailable and provisional token measurements.
@@ -77,7 +75,7 @@ type ModelBucket struct {
 }
 
 // UsageByModel contains case-sensitive model buckets and the counts of
-// reported and incomplete operations for one thread.
+// reported and incomplete operations for one session.
 type UsageByModel struct {
 	Buckets    []ModelBucket
 	Reported   int64

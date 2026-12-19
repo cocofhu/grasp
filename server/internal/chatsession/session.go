@@ -116,9 +116,18 @@ type Config[T any] struct {
 	Accept func(item T) error
 	Drop   func([]T, DropReason) error
 	Order  func([]T) error
+	// ValidateOrder checks a proposed reorder or steer promotion under the
+	// state lock. It must be read-only and may run during a live delivery.
+	ValidateOrder func([]T) error
 	// CancelTurn asks the runtime to stop its turn (e.g. ACP cancel). Cancel
 	// calls it even with no active item, to stop a turn started elsewhere.
 	CancelTurn func()
+	// BeforeCancel runs under the same state lock as CheckpointActive.
+	// A failure must leave the active worker free to proceed or retry.
+	BeforeCancel func(T, []T) error
+	// MarkCancel supplies a durable replacement for an active operation that
+	// must be cancelled again after a lost acknowledgement or a restart.
+	MarkCancel func(T) (T, bool)
 	// SteerTurn (optional) offers a pending item to the active turn (Steer).
 	// It runs under the transition gate and must return once ctx ends, which
 	// happens on cancel and shortly after the active turn ends; without it
@@ -129,6 +138,8 @@ type Config[T any] struct {
 	// ErrorExtra (optional) adds fields to the error frame for a failed turn,
 	// e.g. a machine-readable code. Its keys override message/interrupted.
 	ErrorExtra func(err error) map[string]any
+	// ExpectSnapshot seeds an optimistic writer with the rows read by recovery.
+	ExpectSnapshot func([]PendingTurn)
 	// Persist (optional) receives the unfinished turns, the active one first,
 	// whenever they change. A failed edit leaves the previous FIFO in place.
 	// Calls are serialized and may hold the state lock. Do not re-enter Session.
@@ -285,11 +296,18 @@ func (s *Session[T]) Enqueue(item T, admit Admit[T]) (int, error) {
 
 // Restore appends turns an earlier process had accepted and starts the pump.
 // They were admitted before, so capacity is not checked again.
-func (s *Session[T]) Restore(items []T) {
+func (s *Session[T]) Restore(items []T) { s.RestoreSaved(items, nil) }
+
+// RestoreSaved seeds the writer with the original durable snapshot before
+// exposing recovered items to the pump or concurrent submissions.
+func (s *Session[T]) RestoreSaved(items []T, stored []PendingTurn) {
 	if len(items) == 0 {
 		return
 	}
 	s.mu.Lock()
+	if s.cfg.ExpectSnapshot != nil {
+		s.cfg.ExpectSnapshot(stored)
+	}
 	s.queue = append(s.queue, items...)
 	startPump := !s.pumping
 	if startPump {
@@ -420,15 +438,18 @@ func (s *Session[T]) cancel(clearQueue bool, turnID string) (bool, error) {
 		s.transitionMu.Unlock()
 		return false, nil
 	}
-	var dropped []T
-	if clearQueue && len(s.queue) > 0 {
-		dropped = s.queue
-		if err := s.dropLocked(dropped, nil, DropCleanup); err != nil {
-			s.mu.Unlock()
-			s.transitionMu.Unlock()
-			return false, err
+	dropped, err := s.prepareCancelLocked(clearQueue)
+	if err != nil {
+		if errors.Is(err, ErrQueueReplaced) {
+			// Retire our local worker without dropping the new owner's waiters.
+			s.queue = nil
+			if s.cancelFn != nil {
+				s.cancelFn()
+			}
 		}
-		clear(s.steerMarks)
+		s.mu.Unlock()
+		s.transitionMu.Unlock()
+		return false, err
 	}
 	s.cancelRequested = true
 	frame := s.queueFrameLocked(s.hasActive)
@@ -454,6 +475,34 @@ func (s *Session[T]) cancel(clearQueue bool, turnID string) (bool, error) {
 	return true, nil
 }
 
+func (s *Session[T]) prepareCancelLocked(clearQueue bool) ([]T, error) {
+	if s.cfg.BeforeCancel != nil {
+		if err := s.cfg.BeforeCancel(s.active, s.queue); err != nil {
+			return nil, err
+		}
+	}
+	old := s.active
+	marked := false
+	if s.hasActive && s.cfg.MarkCancel != nil {
+		s.active, marked = s.cfg.MarkCancel(old)
+	}
+	var dropped []T
+	next := s.queue
+	if clearQueue && len(next) > 0 {
+		dropped, next = next, nil
+	}
+	if marked || len(dropped) > 0 {
+		if err := s.dropLocked(dropped, next, DropCleanup); err != nil {
+			s.active = old
+			return nil, err
+		}
+		if clearQueue {
+			clear(s.steerMarks)
+		}
+	}
+	return dropped, nil
+}
+
 func (s *Session[T]) dropLocked(items, remaining []T, reason DropReason) error {
 	if s.cfg.Drop != nil && len(items) != 0 {
 		if err := s.cfg.Drop(items, reason); err != nil {
@@ -464,6 +513,11 @@ func (s *Session[T]) dropLocked(items, remaining []T, reason DropReason) error {
 }
 
 func (s *Session[T]) orderLocked(items []T) error {
+	if s.cfg.ValidateOrder != nil {
+		if err := s.cfg.ValidateOrder(items); err != nil {
+			return err
+		}
+	}
 	if s.cfg.Order != nil {
 		if err := s.cfg.Order(items); err != nil {
 			return err
@@ -636,6 +690,12 @@ func (s *Session[T]) pump() {
 		// Avoid calling the Agent while this turn is still a waiter on disk.
 		// Let cancellation, removal and reordering run between attempts.
 		if err := s.persist(persistState[T]{revision: s.revision + 1, active: item, hasActive: true, pending: s.queue[1:]}); err != nil {
+			if errors.Is(err, ErrQueueReplaced) {
+				s.queue = nil
+				s.mu.Unlock()
+				s.transitionMu.Unlock()
+				return
+			}
 			s.mu.Unlock()
 			s.transitionMu.Unlock()
 			delay = min(time.Second, max(25*time.Millisecond, delay*2))
@@ -748,6 +808,26 @@ func (s *Session[T]) replacePendingLocked(next []T) error {
 	return nil
 }
 
+// CheckpointActive saves an immutable replacement for the current item
+// before an irreversible operation. Later queue edits retain the checkpoint.
+func (s *Session[T]) CheckpointActive(marked T) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.hasActive || s.cfg.View(marked).ID != s.cfg.View(s.active).ID {
+		return ErrNotFound
+	}
+	if s.cancelRequested {
+		return context.Canceled
+	}
+	state := persistState[T]{revision: s.revision + 1, active: marked, hasActive: true, pending: s.queue}
+	if err := s.persist(state); err != nil {
+		return err
+	}
+	s.active = marked
+	s.revision++
+	return nil
+}
+
 // persist hands st to Config.Persist unless a newer state was already stored.
 func (s *Session[T]) persist(st persistState[T]) error {
 	if s.cfg.Persist == nil {
@@ -761,6 +841,9 @@ func (s *Session[T]) persist(st persistState[T]) error {
 	var saveErr error
 	if err := guardTurn(func() { saveErr = s.cfg.Persist(st.active, st.hasActive, st.pending) }); err != nil {
 		return ErrPendingSave
+	}
+	if errors.Is(saveErr, ErrQueueReplaced) {
+		return saveErr
 	}
 	if saveErr != nil {
 		log.Warn().Err(saveErr).Msg("chat pending turns save failed")
@@ -778,7 +861,7 @@ func (s *Session[T]) finishPersist(st persistState[T]) {
 		if attempt != 0 {
 			time.Sleep(time.Duration(attempt) * 25 * time.Millisecond)
 		}
-		if s.persist(st) == nil {
+		if err := s.persist(st); err == nil || errors.Is(err, ErrQueueReplaced) {
 			return
 		}
 	}

@@ -32,17 +32,17 @@ type artifactCandidate struct {
 // artifactActions implements artifact references on top of the artifact module.
 func artifactActions(artifacts artifactapi.ReferenceAccess) api.Actions {
 	return api.Actions{
-		SearchPage: func(ctx context.Context, _ api.Scope, q api.SearchQuery) (conversationwire.SearchResult, error) {
-			return searchArtifacts(ctx, artifacts, q)
+		SearchPage: func(ctx context.Context, scope api.Scope, q api.SearchQuery) (conversationwire.SearchResult, error) {
+			return searchArtifacts(ctx, artifacts, scope.UserID, q)
 		},
-		PrepareReference: func(ctx context.Context, _ api.Scope, in api.ReferenceInput) (conversationwire.Reference, error) {
-			return prepareArtifact(ctx, artifacts, in.Target, in.Revision)
+		PrepareReference: func(ctx context.Context, scope api.Scope, in api.ReferenceInput) (conversationwire.Reference, error) {
+			return prepareArtifact(ctx, artifacts, scope.UserID, in.Target, in.Revision)
 		},
 		ReadPage: func(ctx context.Context, req api.ReadRequest) (conversationwire.ConversationHistoryPage, error) {
 			return readArtifact(ctx, artifacts, req)
 		},
-		PinReference: func(ctx context.Context, _ api.Scope, ref conversationwire.Reference) conversationwire.Reference {
-			if _, err := artifacts.ArtifactReferenceRecord(ctx, ref.Target); errors.Is(err, artifactapi.ErrReferenceNotFound) {
+		PinReference: func(ctx context.Context, scope api.Scope, ref conversationwire.Reference) conversationwire.Reference {
+			if _, err := artifacts.ArtifactReferenceRecord(ctx, scope.UserID, ref.Target); errors.Is(err, artifactapi.ErrReferenceNotFound) {
 				ref.Error = api.ArtifactDeleted
 			}
 			return ref
@@ -50,27 +50,27 @@ func artifactActions(artifacts artifactapi.ReferenceAccess) api.Actions {
 	}
 }
 
-func searchArtifacts(ctx context.Context, artifacts artifactapi.ReferenceReader, q api.SearchQuery) (conversationwire.SearchResult, error) {
-	page, err := artifacts.SearchArtifactReferences(ctx, q.Query, q.Page)
+func searchArtifacts(ctx context.Context, artifacts artifactapi.ReferenceReader, userID string, q api.SearchQuery) (conversationwire.SearchResult, error) {
+	page, err := artifacts.SearchArtifactReferences(ctx, userID, q.Query, q.Page)
 	if err != nil {
 		return conversationwire.SearchResult{}, err
 	}
 	items := make([]artifactCandidate, 0, len(page.Items))
 	for _, a := range page.Items {
 		items = append(items, artifactCandidate{Kind: api.ArtifactReference, Target: a.ID, Title: a.Name, FileKind: a.Kind,
-			Source: cmp.Or(a.RunTitle, a.WorkflowName, a.RunID)})
+			Source: cmp.Or(a.SessionTitle, a.SessionID)})
 	}
 	return conversationwire.SearchResult{Lane: string(api.ArtifactLane), Items: items, Total: &page.Total, NextPage: page.NextPage,
 		Source: string(conversationwire.ReferenceSearchSourceSearch)}, nil
 }
 
 // prepareArtifact pins the requested revision, or the current one when revision is 0.
-func prepareArtifact(ctx context.Context, artifacts artifactapi.ReferenceReader, id string, revision int) (conversationwire.Reference, error) {
+func prepareArtifact(ctx context.Context, artifacts artifactapi.ReferenceReader, userID, id string, revision int) (conversationwire.Reference, error) {
 	if revision < 0 {
 		return conversationwire.Reference{}, apperr.New(http.StatusBadRequest, apperr.ReferenceRevisionInvalid,
 			fmt.Sprintf("invalid artifact revision %d", revision), map[string]any{"revision": revision})
 	}
-	a, err := artifacts.ArtifactReferenceRecord(ctx, id)
+	a, err := artifacts.ArtifactReferenceRecord(ctx, userID, id)
 	if errors.Is(err, artifactapi.ErrReferenceNotFound) {
 		return conversationwire.Reference{}, apperr.New(http.StatusNotFound, apperr.ReferenceArtifactNotFound, "referenced artifact not found", nil)
 	}
@@ -92,12 +92,15 @@ func prepareArtifact(ctx context.Context, artifacts artifactapi.ReferenceReader,
 	return conversationwire.Reference{Kind: api.ArtifactReference, Target: a.ID, Title: a.Name, Anchor: strconv.Itoa(current)}, nil
 }
 
-func readArtifact(ctx context.Context, artifacts artifactapi.Files, req api.ReadRequest) (conversationwire.ConversationHistoryPage, error) {
+func readArtifact(ctx context.Context, artifacts artifactapi.ReferenceAccess, req api.ReadRequest) (conversationwire.ConversationHistoryPage, error) {
 	l, ref := req.Page.Language, req.Reference
 	page := conversationwire.ConversationHistoryPage{Ref: ref.ID, HistoryVersion: ref.Anchor, Messages: []conversationwire.ConversationHistoryMessage{}}
 	revision, err := conversationwire.ArtifactRevision(l, ref)
 	if err != nil {
 		return page, err
+	}
+	if _, err := artifacts.ArtifactReferenceRecord(ctx, ref.UserID, ref.Target); err != nil {
+		return page, errors.New(prompts.Text(l, prompts.ReferenceArtifactMissing, nil))
 	}
 	file, err := artifacts.OpenFile(ctx, artifactapi.FileRef{ID: ref.Target, Revision: revision})
 	if err != nil {
@@ -118,8 +121,7 @@ func readArtifact(ctx context.Context, artifacts artifactapi.Files, req api.Read
 }
 
 func artifactDownload(refID string) string {
-	// Solo configures grasp-tool in mcp.json even when it does not set the
-	// workflow environment variables. Use either source without printing credentials.
+	// Read the session endpoint from the environment or the tool configuration.
 	return fmt.Sprintf(`python3 - <<'PY'
 import json, os, shutil, tempfile, urllib.request
 from pathlib import Path

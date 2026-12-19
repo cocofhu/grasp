@@ -21,23 +21,13 @@ import (
 
 const localhostName = "localhost"
 
-// cdpPort is the default Chromium remote-debugging port when the gateway does
-// not publish a cdp endpoint (legacy / unit-test fallback).
-const cdpPort = 9222
-
-// vncWSport is the default websockify port when the gateway does not publish
-// a novnc endpoint.
-const vncWSport = 6080
-
 var (
 	// ErrCapacity is returned when the global tab cap is reached and no tab can
 	// be evicted to make room.
 	ErrCapacity = errors.New("preview capacity reached")
 	// ErrInvalidMaxTabs is returned when SetMaxTabs is called with n < 1.
 	ErrInvalidMaxTabs = errors.New("max tabs must be at least 1")
-	// ErrInternalEndpointMissing is returned when a gateway resolver is present
-	// but named cdp/novnc are absent or still point at the external publish
-	// surface. Callers must not dial fallbackIP:9222/6080.
+	// ErrInternalEndpointMissing indicates a missing or invalid named endpoint.
 	ErrInternalEndpointMissing = errors.New("sandbox internal cdp/novnc endpoint missing")
 )
 
@@ -51,10 +41,7 @@ type StatsSnapshot struct {
 // containerState is a cached CDP attachment to one sandbox's in-container
 // Chromium (the sandbox owns its lifecycle; we only connect/disconnect).
 type containerState struct {
-	name      string
-	ip        string // host portion used for dials (may be LB IP)
-	cdpAddr   string // "host:port" for CDP (empty → ip:cdpPort)
-	novncAddr string // "host:port" for websockify (empty → ip:vncWSport)
+	novncAddr string
 	engine    Engine
 }
 
@@ -71,13 +58,11 @@ type desktop struct {
 // CDP/websockify; it never creates or destroys containers (the sandbox-gateway
 // owns that). Safe for concurrent use.
 type Service struct {
-	sbx  SandboxExecer
+	sbx  Sandbox
 	cfg  Config
 	dial engineDialer
 
-	// readyProbe reports whether a sandbox IP already exposes CDP+websockify.
-	// Overridable in tests; defaults to probeVNCReady.
-	readyProbe func(ctx context.Context, ip string) bool
+	readyProbe func(ctx context.Context, cdpAddr, novncAddr string) bool
 
 	mu         sync.Mutex
 	reg        *tabRegistry
@@ -89,9 +74,8 @@ type Service struct {
 	stopOnce sync.Once
 }
 
-// New builds a Service. sbx is the sandbox manager (used only to start the VNC
-// stack inside a sandbox over SSH via Exec).
-func New(sbx SandboxExecer, cfg Config) *Service {
+// New builds a desktop service backed by the gateway's internal endpoints.
+func New(sbx Sandbox, cfg Config) *Service {
 	s := &Service{
 		sbx:        sbx,
 		cfg:        cfg,
@@ -201,11 +185,7 @@ func (se *Session) VNCWebSocketURL() (string, error) {
 	if cs == nil {
 		return "", fmt.Errorf("vnc container %s missing", se.container)
 	}
-	host, port := cs.novncHostPort()
-	if host == "" {
-		return "", fmt.Errorf("vnc container %s missing", se.container)
-	}
-	return fmt.Sprintf("ws://%s:%d", host, port), nil
+	return "ws://" + cs.novncAddr, nil
 }
 
 // AudioWebSocketURL returns the desktop sound stream on the sandbox's
@@ -216,101 +196,54 @@ func (s *Service) AudioWebSocketURL(ctx context.Context, sandboxName, sandboxIP 
 	if err != nil {
 		return "", err
 	}
-	host, port := splitHostPort(preferIPAddr(ctx, novncAddr))
-	if host == "" {
-		return "", fmt.Errorf("vnc container %s missing", sandboxName)
-	}
-	if port <= 0 {
-		port = vncWSport
-	}
-	return "ws://" + net.JoinHostPort(host, strconv.Itoa(port)) + "/audio", nil
-}
-
-func (cs *containerState) novncHostPort() (string, int) {
-	if host, port := splitHostPort(cs.novncAddr); host != "" && port > 0 {
-		return host, port
-	}
-	return cs.ip, vncWSport
+	return "ws://" + preferIPAddr(ctx, novncAddr) + "/audio", nil
 }
 
 func splitHostPort(addr string) (string, int) {
-	addr = strings.TrimSpace(addr)
-	if addr == "" {
+	host, portStr, err := net.SplitHostPort(addr)
+	if err != nil || host == "" {
 		return "", 0
 	}
-	host, portStr, err := net.SplitHostPort(addr)
-	if err != nil {
-		// bare host / IPv6 without port
-		return addr, 0
+	port, err := strconv.ParseUint(portStr, 10, 16)
+	if err != nil || port == 0 {
+		return "", 0
 	}
-	port, _ := strconv.Atoi(portStr)
-	return host, port
+	return host, int(port)
 }
 
-// resolvePreviewEndpoints prefers gateway-published cdp/novnc addresses.
-// Without a resolver (unit tests / legacy), it falls back to sandboxIP:9222/6080.
-// With a resolver, missing or publish-surface addresses fail closed — never
-// dial LB_IP/bindIP:9222/6080.
-func (s *Service) resolvePreviewEndpoints(ctx context.Context, sandboxName, fallbackIP string) (cdpAddr, novncAddr string, err error) {
-	r, ok := s.sbx.(SandboxEndpointResolver)
-	if !ok || r == nil {
-		return fmt.Sprintf("%s:%d", fallbackIP, cdpPort), fmt.Sprintf("%s:%d", fallbackIP, vncWSport), nil
+// resolvePreviewEndpoints requires both internal addresses before any probe or dial.
+func (s *Service) resolvePreviewEndpoints(ctx context.Context, sandboxName, publishIP string) (string, string, error) {
+	if s.sbx == nil {
+		return "", "", ErrInternalEndpointMissing
 	}
-	cdpRaw, cdpErr := r.EndpointAddr(ctx, sandboxName, "cdp")
-	if cdpErr != nil || strings.TrimSpace(cdpRaw) == "" {
-		return "", "", fmt.Errorf("%w: cdp: %v", ErrInternalEndpointMissing, cdpErr)
-	}
-	novncRaw, novncErr := r.EndpointAddr(ctx, sandboxName, "novnc")
-	if novncErr != nil || strings.TrimSpace(novncRaw) == "" {
-		return "", "", fmt.Errorf("%w: novnc: %v", ErrInternalEndpointMissing, novncErr)
-	}
-	cdpAddr = dialableEndpoint(strings.TrimSpace(cdpRaw))
-	novncAddr = dialableEndpoint(strings.TrimSpace(novncRaw))
-	if unsafeInternalEndpoint(cdpAddr, fallbackIP) || unsafeInternalEndpoint(novncAddr, fallbackIP) {
-		log.Error().
-			Str("sandbox", sandboxName).
-			Str("fallback_ip", fallbackIP).
-			Str("cdp", cdpAddr).
-			Str("novnc", novncAddr).
-			Msg("refusing to dial CDP/noVNC on publish surface")
-		return "", "", fmt.Errorf("%w: still on publish surface (fallbackIP=%s cdp=%s novnc=%s)", ErrInternalEndpointMissing, fallbackIP, cdpAddr, novncAddr)
-	}
-	return cdpAddr, novncAddr, nil
-}
-
-func unsafeInternalEndpoint(addr, fallbackIP string) bool {
-	host, _ := splitHostPort(addr)
-	if host == "" {
-		return true
-	}
-	if strings.Contains(host, ".svc.cluster.local") {
-		return false
-	}
-	fb := strings.TrimSpace(fallbackIP)
-	if fb == "" || host != fb {
-		return false
-	}
-	if host == "127.0.0.1" || host == "::1" || host == localhostName {
-		return false
-	}
-	return true
-}
-
-// dialableEndpoint rewrites 0.0.0.0 / :: publish hosts to loopback so local
-// probes and WebSocket dials reach docker-proxy on this machine.
-func dialableEndpoint(addr string) string {
-	host, port := splitHostPort(addr)
-	if host == "" {
-		return addr
-	}
-	if host == "0.0.0.0" || host == "::" || host == "[::]" {
-		host = "127.0.0.1"
-		if port > 0 {
-			return net.JoinHostPort(host, strconv.Itoa(port))
+	resolve := func(key string) (string, error) {
+		raw, err := s.sbx.EndpointAddr(ctx, sandboxName, key)
+		if err != nil {
+			return "", fmt.Errorf("%w: %s: %w", ErrInternalEndpointMissing, key, err)
 		}
-		return host
+		host, port := splitHostPort(strings.TrimSpace(raw))
+		if host == "" {
+			return "", fmt.Errorf("%w: invalid %s address", ErrInternalEndpointMissing, key)
+		}
+		// Local Docker publishes wildcard sockets on the gateway host.
+		if host == "0.0.0.0" || host == "::" {
+			host = "127.0.0.1"
+		}
+		if host == strings.TrimSpace(publishIP) && host != "127.0.0.1" && host != "::1" &&
+			host != localhostName && !strings.HasSuffix(host, ".svc.cluster.local") {
+			return "", fmt.Errorf("%w: %s points to the publish surface", ErrInternalEndpointMissing, key)
+		}
+		return net.JoinHostPort(host, strconv.Itoa(port)), nil
 	}
-	return addr
+	cdp, err := resolve("cdp")
+	if err != nil {
+		return "", "", err
+	}
+	novnc, err := resolve("novnc")
+	if err != nil {
+		return "", "", err
+	}
+	return cdp, novnc, nil
 }
 
 // lookupIPAddr resolves a hostname for CDP/noVNC dial. Overridable in tests.
@@ -345,7 +278,7 @@ func preferIPAddr(ctx context.Context, addr string) string {
 
 // SetReadyProbe overrides the CDP/websockify readiness check (tests / custom
 // health logic). Passing nil restores the default probeVNCReady.
-func (s *Service) SetReadyProbe(fn func(ctx context.Context, ip string) bool) {
+func (s *Service) SetReadyProbe(fn func(ctx context.Context, cdpAddr, novncAddr string) bool) {
 	if fn == nil {
 		s.readyProbe = s.probeVNCReady
 		return
@@ -402,7 +335,7 @@ func (s *Service) ShowURL(ctx context.Context, sandboxName, sandboxIP, targetURL
 	if err != nil {
 		return err
 	}
-	if err := s.EnsureSandboxVNC(ctx, sandboxName, sandboxIP); err != nil {
+	if err := s.ensureVNC(ctx, sandboxName, cdpAddr, novncAddr); err != nil {
 		return err
 	}
 
@@ -411,7 +344,7 @@ func (s *Service) ShowURL(ctx context.Context, sandboxName, sandboxIP, targetURL
 	if d := s.reuseDesktopLocked(ctx, sandboxName, "about:blank"); d != nil {
 		return d.page.Goto(targetURL)
 	}
-	page, err := s.openTabInSandboxLocked(ctx, sandboxName, sandboxIP, cdpAddr, novncAddr, targetURL)
+	page, err := s.openTabInSandboxLocked(ctx, sandboxName, cdpAddr, novncAddr, targetURL)
 	if err != nil {
 		return err
 	}
@@ -424,8 +357,7 @@ func (s *Service) ShowURL(ctx context.Context, sandboxName, sandboxIP, targetURL
 // the one the Agent drives, so viewers watch the Agent's screen. It is
 // navigated to targetURL only when it shows another origin; about:blank never
 // navigates it.
-// sandboxIP is only used when no SandboxEndpointResolver is present (legacy /
-// unit tests). With a gateway resolver, named internal cdp/novnc are required.
+// sandboxIP identifies the publish surface that internal dials must avoid.
 func (s *Service) OpenInSandbox(ctx context.Context, sandboxName, sandboxIP, targetURL string) (*Session, error) {
 	if sandboxName == "" || sandboxIP == "" {
 		return nil, fmt.Errorf("sandbox name/ip required")
@@ -434,7 +366,7 @@ func (s *Service) OpenInSandbox(ctx context.Context, sandboxName, sandboxIP, tar
 	if err != nil {
 		return nil, err
 	}
-	if err := s.EnsureSandboxVNC(ctx, sandboxName, sandboxIP); err != nil {
+	if err := s.ensureVNC(ctx, sandboxName, cdpAddr, novncAddr); err != nil {
 		return nil, err
 	}
 
@@ -453,11 +385,11 @@ func (s *Service) OpenInSandbox(ctx context.Context, sandboxName, sandboxIP, tar
 	}
 
 	d := s.reuseDesktopLocked(ctx, sandboxName, targetURL)
-	if _, err := s.attachSandboxLocked(ctx, sandboxName, sandboxIP, cdpAddr, novncAddr); err != nil {
+	if _, err := s.attachSandboxLocked(ctx, sandboxName, cdpAddr, novncAddr); err != nil {
 		return nil, err
 	}
 	if d == nil {
-		page, err := s.openTabInSandboxLocked(ctx, sandboxName, sandboxIP, cdpAddr, novncAddr, targetURL)
+		page, err := s.openTabInSandboxLocked(ctx, sandboxName, cdpAddr, novncAddr, targetURL)
 		if err != nil {
 			return nil, err
 		}
@@ -605,8 +537,8 @@ func (s *Service) supersedeContainerLocked(sandboxName string) {
 // openTabInSandboxLocked dials CDP and opens the sandbox's desktop page.
 // On NewTab failure the cached engine is evicted and redialed once. Caller
 // holds s.mu.
-func (s *Service) openTabInSandboxLocked(ctx context.Context, sandboxName, sandboxIP, cdpAddr, novncAddr, targetURL string) (Page, error) {
-	cs, err := s.attachSandboxLocked(ctx, sandboxName, sandboxIP, cdpAddr, novncAddr)
+func (s *Service) openTabInSandboxLocked(ctx context.Context, sandboxName, cdpAddr, novncAddr, targetURL string) (Page, error) {
+	cs, err := s.attachSandboxLocked(ctx, sandboxName, cdpAddr, novncAddr)
 	if err != nil {
 		return nil, err
 	}
@@ -615,7 +547,7 @@ func (s *Service) openTabInSandboxLocked(ctx context.Context, sandboxName, sandb
 		log.Warn().Str("sandbox", sandboxName).Err(err).Msg("cdp engine evicted, redialing")
 		_ = cs.engine.Close()
 		delete(s.containers, sandboxName)
-		cs, err = s.attachSandboxLocked(ctx, sandboxName, sandboxIP, cdpAddr, novncAddr)
+		cs, err = s.attachSandboxLocked(ctx, sandboxName, cdpAddr, novncAddr)
 		if err != nil {
 			return nil, err
 		}
@@ -635,16 +567,12 @@ func (s *Service) EnsureSandboxVNC(ctx context.Context, sandboxName, sandboxIP s
 	if err != nil {
 		return err
 	}
-	_, hasResolver := s.sbx.(SandboxEndpointResolver)
+	return s.ensureVNC(ctx, sandboxName, cdpAddr, novncAddr)
+}
+
+func (s *Service) ensureVNC(ctx context.Context, sandboxName, cdpAddr, novncAddr string) error {
 	checkReady := func() bool {
-		// Prefer gateway-published cdp/novnc when the manager can resolve them.
-		if hasResolver {
-			return s.probeVNCReadyAddrs(ctx, cdpAddr, novncAddr)
-		}
-		if s.readyProbe != nil {
-			return s.readyProbe(ctx, sandboxIP)
-		}
-		return s.probeVNCReady(ctx, sandboxIP)
+		return s.readyProbe(ctx, cdpAddr, novncAddr)
 	}
 	if checkReady() {
 		return nil
@@ -666,26 +594,16 @@ func (s *Service) EnsureSandboxVNC(ctx context.Context, sandboxName, sandboxIP s
 	return fmt.Errorf("browser not started: sandbox %s VNC/CDP not ready (preview stack did not start; check /tmp/sandbox-vnc-*.log)", sandboxName)
 }
 
-func (s *Service) probeVNCReady(ctx context.Context, ip string) bool {
-	return s.probeVNCReadyAddrs(ctx, fmt.Sprintf("%s:%d", ip, cdpPort), fmt.Sprintf("%s:%d", ip, vncWSport))
-}
-
-func (s *Service) probeVNCReadyAddrs(ctx context.Context, cdpAddr, novncAddr string) bool {
+func (s *Service) probeVNCReady(ctx context.Context, cdpAddr, novncAddr string) bool {
 	cdpAddr = preferIPAddr(ctx, cdpAddr)
 	novncAddr = preferIPAddr(ctx, novncAddr)
 	cdpHost, cdpP := splitHostPort(cdpAddr)
 	if cdpHost == "" {
 		return false
 	}
-	if cdpP <= 0 {
-		cdpP = cdpPort
-	}
 	novncHost, novncP := splitHostPort(novncAddr)
 	if novncHost == "" {
-		novncHost = cdpHost
-	}
-	if novncP <= 0 {
-		novncP = vncWSport
+		return false
 	}
 	d := net.Dialer{Timeout: 2 * time.Second}
 	conn, err := d.DialContext(ctx, "tcp", net.JoinHostPort(novncHost, strconv.Itoa(novncP)))
@@ -758,35 +676,20 @@ func (s *Service) probeTabCreate(ctx context.Context, host string, port int) boo
 }
 
 // attachSandboxLocked dials CDP on an existing sandbox (or reuses a cached engine).
-func (s *Service) attachSandboxLocked(ctx context.Context, name, ip, cdpAddr, novncAddr string) (*containerState, error) {
+func (s *Service) attachSandboxLocked(ctx context.Context, name, cdpAddr, novncAddr string) (*containerState, error) {
 	if cs, ok := s.containers[name]; ok && cs.engine != nil {
-		if cs.ip == "" {
-			cs.ip = ip
-		}
-		if cs.cdpAddr == "" {
-			cs.cdpAddr = cdpAddr
-		}
-		if cs.novncAddr == "" {
-			cs.novncAddr = novncAddr
-		}
 		return cs, nil
 	}
 	dialCDP := preferIPAddr(ctx, cdpAddr)
-	host, port := splitHostPort(dialCDP)
-	if host == "" {
-		host = ip
-	}
-	if port <= 0 {
-		port = cdpPort
-	}
+	host, _ := splitHostPort(dialCDP)
 	if net.ParseIP(host) == nil {
 		return nil, fmt.Errorf("connect sandbox cdp: dial host %q is not an IP (Chrome DevTools rejects DNS Host on websocket)", host)
 	}
-	eng, err := s.dial(ctx, fmt.Sprintf("http://%s:%d", host, port))
+	eng, err := s.dial(ctx, "http://"+dialCDP)
 	if err != nil {
 		return nil, fmt.Errorf("connect sandbox cdp: %w", err)
 	}
-	cs := &containerState{name: name, ip: ip, cdpAddr: dialCDP, novncAddr: preferIPAddr(ctx, novncAddr), engine: eng}
+	cs := &containerState{novncAddr: preferIPAddr(ctx, novncAddr), engine: eng}
 	s.containers[name] = cs
 	return cs, nil
 }

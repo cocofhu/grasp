@@ -4,8 +4,8 @@ import { i18n } from '../src/lib/shared/i18n'
 import { initLocale } from '../src/lib/shared/locale'
 import { setTheme } from '../src/lib/shared/theme'
 import { renderChatMarkdownBlocks, renderMarkdown, type MarkdownBlockCache } from '../src/lib/shared/markdown'
-import AgentTimeline from '../src/components/run/AgentTimeline.vue'
-import StreamMarkdown from '../src/components/run/StreamMarkdown.vue'
+import AgentTimeline from '../src/components/conversation/AgentTimeline.vue'
+import StreamMarkdown from '../src/components/conversation/StreamMarkdown.vue'
 
 const FLOW = `flowchart LR
   subgraph Browser[浏览器]

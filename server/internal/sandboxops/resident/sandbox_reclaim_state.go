@@ -7,13 +7,13 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/models"
-	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox"
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
-	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/record"
+	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/api/record"
+	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox/api/storage"
 )
 
 // Reclaim saves one successful recovery point before releasing any runtime
-// resource. All purposes/backends share this state transition and retry path.
+// resource. All providers share this state transition and retry path.
 func (s *Service) Reclaim(ctx context.Context, id uint) error {
 	unlock, err := s.lockSoloRecovery(ctx, id)
 	if err != nil {
@@ -100,15 +100,7 @@ func (s *Service) reclaimTarget(id uint, row *sandboxrecord.Resident) sandboxapi
 			}
 			return err
 		},
-		NotifySolo: func(automatic bool) {
-			if row.Purpose != models.SandboxPurposeSolo {
-				return
-			}
-			// The conversation stays open after an idle reclaim. A manual stop
-			// changes the session state explicitly.
-			if !automatic {
-				s.soloResident.records.ConfirmManualSandboxStop(id)
-			}
+		NotifyPaused: func() {
 			s.invokeSoloPausedHook(id)
 		},
 	}

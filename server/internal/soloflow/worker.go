@@ -24,61 +24,94 @@ const (
 
 // Turn is the persisted payload of one waiting Solo turn.
 type Turn struct {
-	ID                string
-	ClientMessageID   string `json:",omitempty"`
-	Text              string
-	Images            []models.PromptImage
-	Annotations       []models.ReactAnnotation  `json:",omitempty"`
-	PreviewShared     bool                      `json:",omitempty"`
-	Command           chatcmd.Command           `json:",omitzero"`
-	Workflow          *models.WorkflowTurnScope `json:",omitempty"`
-	Instruction       string                    `json:",omitempty"`
-	InstructionImages []models.PromptImage      `json:",omitempty"`
-	WorkflowCaps      *models.AgentCapabilities `json:",omitempty"`
-	WorkflowLang      lang.Tag                  `json:",omitempty"`
-	AllowCompletion   bool                      `json:",omitempty"`
-	// RecoveredAt marks a claimed workflow input that must attach without sending.
-	RecoveredAt time.Time `json:"-"`
+	Claim          string `json:",omitempty"`
+	CancelOnResume bool   `json:",omitempty"`
+	// Keep a restored active operation identifiable even across a second
+	// restart while the worker is still taking the item out of the queue.
+	ResumeStartedAt time.Time `json:",omitzero"`
+	RequestDigest   string    `json:",omitempty"`
+	ID              string
+	ClientMessageID string `json:",omitempty"`
+	Text            string
+	Images          []models.PromptImage
+	Annotations     []models.ReactAnnotation `json:",omitempty"`
+	PreviewShared   bool                     `json:",omitempty"`
+	Command         chatcmd.Command          `json:",omitzero"`
 	// References were validated at send time; Solo anchors are pinned when
 	// the turn begins.
 	References []models.MessageReference `json:",omitempty"`
 	// SteerTargetID marks delivery to an active turn whose outcome might
 	// be unknown after a crash. Only the pending payload carries this copy.
 	SteerTargetID string `json:",omitempty"`
+	// A handoff commits the user row with its queue entry, before dispatch.
+	// A non-nil pointer also identifies the initial empty context on restore.
+	HandoffContextID *string `json:",omitempty"`
 }
 
 // joinsRunningTurn reports whether the turn is plain input the running turn
-// can take as is. Commands, references and preview picks are rendered and
-// recorded per turn, so they run as a turn of their own.
+// can take as is. A recorded handoff, commands, references and preview picks
+// each need a turn of their own.
 func (q *Turn) joinsRunningTurn() bool {
-	return q.Command.Name == "" && q.Instruction == "" && len(q.InstructionImages) == 0 && len(q.References) == 0 && len(q.Annotations) == 0 && !q.PreviewShared
+	return q.HandoffContextID == nil && q.Command.Name == "" && len(q.References) == 0 && len(q.Annotations) == 0 && !q.PreviewShared
+}
+
+// The recorded first prompt must stay ahead of later inputs until it starts
+// or is withdrawn. Other waiters can still change places.
+func validateTurnOrder(items []*Turn) error {
+	for i, item := range items {
+		if i > 0 && item.HandoffContextID != nil {
+			return apperr.New(http.StatusConflict, apperr.RequestConflict, "the queued handoff must remain first", nil)
+		}
+	}
+	return nil
 }
 
 // QueueHooks access the live chat and resident used by the original session.
 type QueueHooks struct {
-	Execute     func(context.Context, *Turn) (bool, error)
-	Publish     func(string, map[string]any)
-	BeforeTurn  func(*Turn, <-chan struct{})
-	CancelTurn  func()
-	SteerTarget func() (sandboxID uint, running bool)
-	Backend     func() any
-	Workflow    *chatsession.WorkflowTurns
-	DeferSteer  func(sessionID, id string, recovery SteerRecovery)
+	BeforeCancel func(*Turn) error
+	Execute      func(context.Context, *Turn) (bool, error)
+	Publish      func(string, map[string]any)
+	BeforeTurn   func(*Turn, <-chan struct{})
+	CancelTurn   func()
+	SteerTarget  func() (sandboxID uint, running bool)
+	Backend      func() any
 }
 
 // NewQueue builds the single FIFO and replay stream for a Solo session.
 func NewQueue(id string, language lang.Tag, pending *chatsession.PendingStore, hooks QueueHooks) (*chatsession.Session[*Turn], *chatsession.Stream) {
 	stream := chatsession.NewFoldingStream(streamBuffer, acpchunk.Folder{})
+	pending = pending.Fenced()
 	cfg := chatsession.Config[*Turn]{
-		Capacity: queueCapacity,
-		Full:     apperr.New(http.StatusConflict, apperr.SoloQueueFull, "the Solo session queue is full; wait a moment", nil),
-		Language: language,
+		ExpectSnapshot: pending.Expect,
+		Capacity:       queueCapacity,
+		Full:           apperr.New(http.StatusConflict, apperr.SoloQueueFull, "the Solo session queue is full; wait a moment", nil),
+		Language:       language,
 		View: func(q *Turn) chatsession.ItemView {
 			return chatsession.ItemView{ID: q.ID, ClientMessageID: q.ClientMessageID, Text: q.Text, Images: q.Images, Annotations: q.Annotations, References: q.References}
 		},
-		Execute: hooks.Execute,
-		Publish: hooks.Publish,
-		Persist: chatsession.Persister(pending, PendingSurface, id, func(q *Turn) string { return q.ID }),
+		Execute:       hooks.Execute,
+		Publish:       hooks.Publish,
+		Persist:       chatsession.Persister(pending, PendingSurface, id, func(q *Turn) string { return q.ID }),
+		ValidateOrder: validateTurnOrder,
+		MarkCancel: func(q *Turn) (*Turn, bool) {
+			if q.ResumeStartedAt.IsZero() {
+				return q, false
+			}
+			marked := *q
+			marked.CancelOnResume = true
+			return &marked, true
+		},
+		BeforeCancel: func(active *Turn, pending []*Turn) error {
+			for _, q := range pending {
+				if !q.ResumeStartedAt.IsZero() {
+					return recoveringTurn()
+				}
+			}
+			if active != nil && hooks.BeforeCancel != nil {
+				return hooks.BeforeCancel(active)
+			}
+			return nil
+		},
 		TurnBeginExtra: func(q *Turn) map[string]any {
 			return map[string]any{"userMsgId": q.ID}
 		},
@@ -93,11 +126,6 @@ func NewQueue(id string, language lang.Tag, pending *chatsession.PendingStore, h
 			if !q.joinsRunningTurn() {
 				return chatsession.SteerRejected
 			}
-			if hooks.Workflow != nil {
-				return steerWorkflowTurn(ctx, hooks, id, active, q, func() chatsession.SteerResult {
-					return SteerSandboxTurn(ctx, hooks.Backend(), sid, q.Text, q.Images)
-				})
-			}
 			return steerSandboxTurn(ctx, hooks.Backend(), sid, q.Text, q.Images, func() bool {
 				marked := *q
 				marked.SteerTargetID = active.ID
@@ -105,8 +133,10 @@ func NewQueue(id string, language lang.Tag, pending *chatsession.PendingStore, h
 			})
 		},
 	}
-	if hooks.Workflow != nil {
-		bindWorkflowQueue(id, hooks.Workflow, &cfg)
-	}
 	return chatsession.New(cfg), stream
+}
+
+// ReceiptKey attaches the admission key only to direct user submissions.
+func (q *Turn) ReceiptKey() (string, string) {
+	return q.ClientMessageID, q.RequestDigest
 }

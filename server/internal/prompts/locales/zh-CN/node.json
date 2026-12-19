@@ -1,5 +1,0 @@
-{
-  "cancelled_unfinished": "run 已取消,节点未收尾",
-  "input_validated": "输入校验通过。",
-  "no_executor": "节点类型 \"{{.Type}}\" 未配置执行器"
-}

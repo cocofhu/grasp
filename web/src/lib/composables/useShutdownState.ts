@@ -55,13 +55,9 @@ export async function pollShutdownHealth(): Promise<void> {
     const res = await fetch(BASE + '/health', { cache: 'no-store' })
     shutdownState.checked = true
     if (res.status === 503) {
-      let body: ShutdownHealth = { status: 'shutting_down' }
-      try {
-        body = (await res.json()) as ShutdownHealth
-      } catch {
-        // keep default shutting_down body
-      }
-      if (body.status === 'shutting_down') {
+      // A proxy failure or an unavailable database can also produce HTTP 503.
+      const body = (await res.json()) as ShutdownHealth | null
+      if (body?.status === 'shutting_down') {
         shutdownState.mode = 'draining'
         shutdownState.graceRemainingSeconds = body.grace_remaining_seconds ?? 0
         shutdownState.message = i18n.global.t('common.shutdown.notAcceptingRequests')
@@ -80,11 +76,12 @@ export async function pollShutdownHealth(): Promise<void> {
       }
       return
     }
-    shutdownState.mode = 'offline'
   } catch {
     shutdownState.checked = true
-    shutdownState.mode = 'offline'
   }
+  shutdownState.mode = 'offline'
+  shutdownState.graceRemainingSeconds = 0
+  shutdownState.message = ''
 }
 
 export function startShutdownPolling(intervalMs = 4000): void {

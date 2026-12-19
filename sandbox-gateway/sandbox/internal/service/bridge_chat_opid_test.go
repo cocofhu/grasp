@@ -131,6 +131,32 @@ func waitIdle(t *testing.T, b *Bridge) {
 	}
 }
 
+func TestEventLogRetainsOperationAcrossProviderUpdates(t *testing.T) {
+	b := NewBridge()
+	for _, id := range []string{"first", "second"} {
+		b.Broadcast(eventEnvelope(map[string]string{"type": "prompt_begin", "text": "same"}, id))
+		b.Broadcast(eventEnvelope(map[string]string{"type": "session_update"}, id))
+		b.Broadcast(eventEnvelope(map[string]string{"type": "prompt_done"}, id))
+		b.BroadcastQueueState()
+	}
+	recent, total, more := b.EventLogRecentTurns(1)
+	earlier, before := b.EventLogTurnsBefore(1, 1)
+	if total != 2 || !more || before {
+		t.Fatalf("unexpected event history boundaries: %d %t %t", total, more, before)
+	}
+	for id, events := range map[string][]json.RawMessage{"first": earlier, "second": recent} {
+		if len(events) != 3 {
+			t.Fatalf("events for %s = %d", id, len(events))
+		}
+		for i, want := range []string{"prompt_begin", "session_update", "prompt_done"} {
+			var frame wsFrame
+			if err := json.Unmarshal(events[i], &frame); err != nil || frame.Op != "event" || frame.OpID != id || dataType(frame) != want {
+				t.Fatalf("turn %s event %d: %s", id, i, events[i])
+			}
+		}
+	}
+}
+
 func TestPromptBeginCarriesOpID(t *testing.T) {
 	sess := &blockingSess{stubSess: stubSess{id: "s1"}}
 	b := newTestBridge(sess)

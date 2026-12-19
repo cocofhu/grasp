@@ -3,11 +3,8 @@ import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch, ty
 import { useI18n } from 'vue-i18n'
 import Icon from '@/components/ui/Icon.vue'
 import ConversationToolbarWidgets from '@/components/chat/ConversationToolbarWidgets.vue'
-import {
-  nextRunArtifactUnread,
-  onRunArtifactEdit,
-  runArtifactUnreadOnPanel,
-} from '@/lib/chat/artifactUnread'
+import { changedArtifacts } from '@/lib/chat/artifactUnread'
+import type { Artifact } from '@/lib/shared/types'
 import { CONVERSATION_PANEL_SHOWN_EVENT, conversationPanelVisibleKey } from '@/lib/chat/conversationArtifacts'
 import { conversationPanels, type ConversationPanelMode } from '@/lib/chat/conversationPanelRegistry'
 import { resolveConversationToolbar, type ConversationToolbarContext } from '@/lib/chat/conversationToolbarRegistry'
@@ -17,11 +14,12 @@ import { mobileNavAvailable, openMobileNav, useInlineMobileNav } from '@/lib/sha
 const props = withDefaults(defineProps<{
   title?: string
   /**
-   * Current run's display name. Omit to keep the fixed 「对话」 label (public
-   * share has no run name). Pass '' when this is a run whose name is not ready:
+   * Current session's display name. Omit to keep the fixed 「对话」 label.
+   * Pass '' while the session name is loading:
    * the heading shows the same placeholder bar as an untitled sidebar row.
    */
-  runName?: string
+  sessionName?: string
+  artifacts?: Artifact[]
   scopeKey: string
   storageKey?: string
   panelWidth?: number
@@ -66,9 +64,9 @@ const ariaMax = computed(() => (measured.value ? maxWidth.value : props.panelWid
 const suppressChat = computed(() => props.panelEnabled && open.value && (compact.value || covered.value))
 const chatCovered = computed(() => covered.value && open.value && props.panelEnabled && !compact.value)
 const mastheadInert = computed(() => props.panelEnabled && open.value && compact.value)
-const runNameProvided = computed(() => props.runName !== undefined)
-const runNameLabel = computed(() => (props.runName ?? '').trim())
-const runNamePending = computed(() => runNameProvided.value && !runNameLabel.value)
+const sessionNameProvided = computed(() => props.sessionName !== undefined)
+const sessionNameLabel = computed(() => (props.sessionName ?? '').trim())
+const sessionNamePending = computed(() => sessionNameProvided.value && !sessionNameLabel.value)
 const activePanel = computed(() =>
   (props.splitModes && mode.value && conversationPanels[mode.value]) || conversationPanels.artifacts,
 )
@@ -108,9 +106,9 @@ const panelControls = computed(() => resolveConversationToolbar({
     },
   }
 }))
-const stopArtifactEdit = onRunArtifactEdit(() => {
-  if (!props.showToolbar || !props.panelEnabled) return
-  unreadCount.value = nextRunArtifactUnread(unreadCount.value, artifactPanelOpen.value, 'artifact')
+watch([() => props.scopeKey, () => props.artifacts], ([scope, current], [previousScope, previous]) => {
+  if (scope !== previousScope || !props.showToolbar || !props.panelEnabled || artifactPanelOpen.value) return
+  unreadCount.value += changedArtifacts(previous, current)
 })
 let observer: ResizeObserver | undefined
 let returnFocus: HTMLElement | null = null
@@ -285,7 +283,7 @@ function resizeByKey(event: KeyboardEvent) {
   if (open.value) saveWidth()
   restorePassage(restore)
 }
-watch(artifactPanelOpen, value => { unreadCount.value = runArtifactUnreadOnPanel(unreadCount.value, value) }, { flush: 'sync' })
+watch(artifactPanelOpen, value => { if (value) unreadCount.value = 0 }, { flush: 'sync' })
 watch(open, async value => {
   const restore = capturePassage()
   if (value) returnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null
@@ -340,7 +338,7 @@ onMounted(() => {
     observer.observe(root.value)
   }
 })
-onBeforeUnmount(() => { observer?.disconnect(); stopArtifactEdit() })
+onBeforeUnmount(() => { observer?.disconnect() })
 defineExpose({ toggleFromArtifactIcon, openAtDefault, hidePanel, close })
 </script>
 
@@ -352,8 +350,8 @@ defineExpose({ toggleFromArtifactIcon, openAtDefault, hidePanel, close })
         <slot name="leading" />
         <span class="conversation-heading">
           <Icon name="chat" :size="15" class="shrink-0" aria-hidden="true" />
-          <span v-if="runNamePending" class="conversation-title-skeleton" data-testid="conversation-title-skeleton" aria-hidden="true"><span /></span>
-          <span v-else class="min-w-0 truncate" data-testid="conversation-title" :title="runNameLabel || undefined">{{ runNameLabel || t('pages.conversationWorkspace.conversation') }}</span>
+          <span v-if="sessionNamePending" class="conversation-title-skeleton" data-testid="conversation-title-skeleton" aria-hidden="true"><span /></span>
+          <span v-else class="min-w-0 truncate" data-testid="conversation-title" :title="sessionNameLabel || undefined">{{ sessionNameLabel || t('pages.conversationWorkspace.conversation') }}</span>
         </span>
         <div class="ml-auto flex shrink-0 items-center gap-2">
           <slot name="actions" />

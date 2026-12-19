@@ -35,13 +35,13 @@
         description: Invalid JSON or unknown fields, an invalid value, or a settings write failure.
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
       '401': {$ref: '#/components/responses/ArtifactUnauthorized'}
       '403':
         description: A cross-origin request or a brand change by a user without administrator rights.
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
       '503': {$ref: '#/components/responses/ArtifactServerHalting'}
 /workspace:
   get:
@@ -81,8 +81,8 @@
         description: Invalid body, empty name, or invalid default model display alias.
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
-            example: {code: workspace_name_required, message: enter a workspace name, error: enter a workspace name}
+            schema: {$ref: '#/components/schemas/Error'}
+            example: {code: workspace_name_required, message: enter a workspace name}
       '401': {$ref: '#/components/responses/ArtifactUnauthorized'}
       '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
       '404': {$ref: '#/components/responses/WorkspaceDetailsMissing'}
@@ -109,8 +109,8 @@
         description: Invalid body, empty name, or invalid default model display alias.
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
-            example: {code: workspace_name_required, message: enter a workspace name, error: enter a workspace name}
+            schema: {$ref: '#/components/schemas/Error'}
+            example: {code: workspace_name_required, message: enter a workspace name}
       '401': {$ref: '#/components/responses/ArtifactUnauthorized'}
       '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
       '404': {$ref: '#/components/responses/WorkspaceDetailsMissing'}

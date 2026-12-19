@@ -22,7 +22,7 @@ const taskInfo: SoloTaskInfo = {
       '未知/未分桶': { inputTokens: 25_000, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 },
     },
   },
-  workflowRuns: [{ id: 'verify-sandbox', workflowName: '发布检查' }],
+
 }
 window.fetch = async (input, init) => {
   if (String(input).endsWith('/api/ssh-gateway')) {
@@ -37,7 +37,7 @@ function session(patch: Partial<SoloSession> = {}, sandbox: Partial<NonNullable<
   return {
     id: 's1', userId: 'alice', title: '能否支持ssh 连接到沙箱', agentName: 'claude-code', status: 'running', restarts: 0,
     createdAt: '2026-11-25T10:00:00Z', updatedAt: '2026-11-25T10:00:00Z', busy: false, waiting: 0, sandboxId: 123,
-    repos: [{ position: 0, projectId: 'p', name: 'cocofhu/grasp', repoUrl: 'https://github.com/cocofhu/grasp', repoDirName: 'grasp', branch: 'main' }],
+    repos: [{ position: 0, repositoryId: 'p', name: 'cocofhu/grasp', repoUrl: 'https://github.com/cocofhu/grasp', repoDirName: 'grasp', branch: 'main' }],
     backupAt: new Date(now - 3 * 3600_000).toISOString(), backupSize: 182 * 1024 * 1024,
     sandbox: {
       id: 123, name: 'grasp-solo-7f3a', status: 'running', connected: true, hasCodeServer: true, recoveryKind: 'snapshot',

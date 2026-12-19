@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -73,10 +74,9 @@ func assertQueueAfterRestart(t *testing.T, solo *SoloService, db *gorm.DB, id st
 func restoredQueuePrompts(t *testing.T, solo *SoloService, db *gorm.DB, id string) []string {
 	t.Helper()
 	// No later mutation in the old process can repair the snapshot.
-	restarted := NewSoloService(db, solo.sbx, solo.agents, solo.projects)
+	restarted := NewSoloService(db, solo.sbx, solo.agents, solo.repositories)
 	after := newRestoreChat(false)
 	restarted.SetChatterForTest(after)
-	restarted.SetModelAlignerForTest(&recordAligner{})
 	restarted.RestoreQueuedTurns()
 	if next := restarted.findQueue(id); next != nil {
 		waitFor(t, "restored worker idle", next.Idle)
@@ -116,7 +116,7 @@ func newSoloForQueueEdit(t *testing.T, before soloChatter, failSave func() bool)
 	}); err != nil {
 		t.Fatal(err)
 	}
-	view, err := solo.Create(context.Background(), "alice", SoloCreateInput{AgentName: "agentA"})
+	view, err := solo.Create(context.Background(), "alice", SoloCreateInput{ProjectID: testProject(t, solo, nil), AgentName: "agentA"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -126,7 +126,6 @@ func newSoloForQueueEdit(t *testing.T, before soloChatter, failSave func() bool)
 		return err == nil && row.Status == models.SoloStatusRunning
 	})
 	solo.SetChatterForTest(before)
-	solo.SetModelAlignerForTest(&recordAligner{})
 	t.Cleanup(func() {
 		if c := solo.lookup(id); c != nil {
 			c.sess.Cancel(true)
@@ -134,4 +133,45 @@ func newSoloForQueueEdit(t *testing.T, before soloChatter, failSave func() bool)
 		}
 	})
 	return solo, db, id
+}
+
+func TestDirectTurnRetiresAfterControllerReplacement(t *testing.T) {
+	for _, phase := range []string{"preparing", "dispatched"} {
+		t.Run(phase, func(t *testing.T) {
+			s, row := readySource(t)
+			gate := &pausedHandoff{s.sbx, make(chan struct{}), make(chan struct{})}
+			residents := s.sbx
+			if phase == "preparing" {
+				residents = gate
+			}
+			old := NewSoloService(s.db, residents, s.agents, s.repositories)
+			old.SetProjects(s.projects, s.env)
+			chat := newRestoreChat(true)
+			old.SetChatterForTest(chat)
+			release := sync.OnceFunc(func() {
+				close(gate.release)
+				close(chat.release)
+			})
+			defer release()
+			if _, err := old.SendWithReferences(row.ID, row.UserID, "first", nil, nil); err != nil {
+				t.Fatal(err)
+			}
+			waitFor(t, phase, func() bool {
+				select {
+				case <-gate.entered:
+					return true
+				default:
+					return len(chat.seen()) != 0
+				}
+			})
+			restoredQueuePrompts(t, old, s.db, row.ID)
+			release()
+			waitFor(t, "retired controller", old.findQueue(row.ID).Idle)
+			messages, err := s.Messages(row.ID, row.UserID)
+			if err != nil || len(messages) != 2 || messages[0].Status != models.SoloMessageStatusStopped ||
+				messages[1].Status != models.SoloMessageStatusStopped || phase == "preparing" && len(chat.seen()) != 0 {
+				t.Fatalf("retired controller dispatched or changed the result: calls=%v transcript=%+v err=%v", chat.seen(), messages, err)
+			}
+		})
+	}
 }

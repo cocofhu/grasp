@@ -7,10 +7,7 @@ import { normalizeAgentName, validateAgentName } from '@/lib/agent/agentIO'
 /** Empty Agent created by first-install setup for Solo conversations. */
 export const ONBOARDING_SOLO_AGENT_NAME = 'Solo'
 
-/** The default workflow's name in every UI language (mirrors server onboardingLocales). */
-export const ONBOARDING_WORKFLOW_NAMES: readonly string[] = ['默认工作流', 'Default Workflow']
-
-/** Built-in templates the wizard creates, in workflow order (server TeamEngineerTemplates). */
+/** Built-in templates the wizard creates, in display order (server TeamEngineerTemplates). */
 export type OnboardingTemplateId = 'clarify' | 'implement' | 'test_review' | 'deliver'
 
 const ONBOARDING_TEMPLATES: readonly { id: OnboardingTemplateId; label: string }[] = [
@@ -50,23 +47,6 @@ export function isProtectedOnboardingAgentName(name: string): boolean {
   return ONBOARDING_AGENT_NAMES.includes(trimmed) || ONBOARDING_AGENT_NAMES_EN.includes(trimmed)
 }
 
-function onboardingSetComplete(names: Iterable<string>, set: readonly string[]): boolean {
-  const have = new Set(Array.from(names, (name) => name.trim()).filter(Boolean))
-  return set.every((name) => have.has(name))
-}
-
-/** A workflow can be created when either canonical quartet is complete. */
-export function onboardingAgentsReady(names: Iterable<string>): boolean {
-  return onboardingSetComplete(names, ONBOARDING_AGENT_NAMES) || onboardingSetComplete(names, ONBOARDING_AGENT_NAMES_EN)
-}
-
-/** Canonical names missing from the current UI language's quartet. */
-export function missingOnboardingNames(names: Iterable<string>, lang: AppLocale): string[] {
-  const have = new Set(Array.from(names, (name) => name.trim()))
-  const set = lang === 'en' ? ONBOARDING_AGENT_NAMES_EN : ONBOARDING_AGENT_NAMES
-  return set.filter((name) => !have.has(name))
-}
-
 /** Default role names shown and saved for the given UI language. */
 export function onboardingRoleNames(lang: AppLocale): string[] {
   return ONBOARDING_TEMPLATES.map((t) => (lang === 'en' ? ONBOARDING_ROLE_NAMES_EN[t.id] : t.label))
@@ -74,7 +54,7 @@ export function onboardingRoleNames(lang: AppLocale): string[] {
 
 export type OnboardingMode = 'firstInstall' | 'retry'
 
-export type OnboardingStepId = 'prefs' | 'credentials' | 'model' | 'git' | 'gitCredentials' | 'team' | 'workflow' | 'done'
+export type OnboardingStepId = 'prefs' | 'credentials' | 'model' | 'team' | 'summary' | 'done'
 
 type OnboardingStep = {
   id: OnboardingStepId
@@ -86,10 +66,8 @@ export const ONBOARDING_STEPS: OnboardingStep[] = [
   { id: 'prefs', labelKey: 'pages.onboarding.steps.prefs' },
   { id: 'credentials', labelKey: 'pages.onboarding.steps.credentials' },
   { id: 'model', labelKey: 'pages.onboarding.steps.model' },
-  { id: 'gitCredentials', labelKey: 'pages.onboarding.steps.gitCredentials' },
-  { id: 'git', labelKey: 'pages.onboarding.steps.git' },
   { id: 'team', labelKey: 'pages.onboarding.steps.team' },
-  { id: 'workflow', labelKey: 'pages.onboarding.steps.workflow' },
+  { id: 'summary', labelKey: 'pages.onboarding.steps.summary' },
   { id: 'done', labelKey: 'pages.onboarding.steps.done' },
 ]
 
@@ -150,76 +128,17 @@ export function teamValid(team: OnboardingTeamMember[]): boolean {
   return Object.values(teamNameIssues(team)).every((v) => !v)
 }
 
-export type OnboardingPreviewNode = {
-  id: string
-  kind: 'input' | 'agent' | 'output'
-  templateId?: OnboardingTemplateId
-  name?: string
-}
-
-export type OnboardingPreviewEdge = {
-  from: string
-  to: string
-  handle?: 'pass' | 'fail'
-}
-
-export type OnboardingWorkflowPreview = {
-  nodes: OnboardingPreviewNode[]
-  edges: OnboardingPreviewEdge[]
-}
-
-/**
- * The default workflow bootstrap will publish:
- * input → 需求澄清 → 实现 → 测试评审 -pass→ 交付 → output, 测试评审 -fail→ 实现.
- * All four roles are always included.
- */
-export function buildOnboardingWorkflowPreview(team: OnboardingTeamMember[]): OnboardingWorkflowPreview {
-  const agents = [...ONBOARDING_TEMPLATES]
-  const nodes: OnboardingPreviewNode[] = [
-    { id: 'input', kind: 'input' },
-    ...agents.map((t) => ({
-      id: t.id,
-      kind: 'agent' as const,
-      templateId: t.id,
-      name: normalizeAgentName(team.find((m) => m.templateId === t.id)?.name || '') || t.label,
-    })),
-    { id: 'output', kind: 'output' },
-  ]
-  const edges: OnboardingPreviewEdge[] = []
-  for (let i = 0; i < nodes.length - 1; i++) {
-    const from = nodes[i]!
-    const to = nodes[i + 1]!
-    edges.push(from.id === 'test_review' ? { from: from.id, to: to.id, handle: 'pass' } : { from: from.id, to: to.id })
-  }
-  if (agents.some((t) => t.id === 'test_review')) {
-    edges.push({ from: 'test_review', to: 'implement', handle: 'fail' })
-  }
-  return { nodes, edges }
-}
-
 export type OnboardingDraft = {
   step: number
   language: AppLocale
   theme: ThemeName
   modelConfigurationId: string
-  repoUrl: string
-  repoBranch: string
-  /** Workspace Git credential the repository clones and pushes with. */
-  repoCredentialId: string
-  gitSkipped: boolean
-  commitName: string
-  commitEmail: string
   team: OnboardingTeamMember[]
 }
 type OnboardingAgentChoice = { templateId: OnboardingTemplateId; name?: string; modelConfigurationId?: string }
 type OnboardingBootstrapBody = {
   modelConfigurationId: string
   language: AppLocale
-  repoUrl?: string
-  repoBranch?: string
-  repoCredentialId?: string
-  commitName?: string
-  commitEmail?: string
   agents?: OnboardingAgentChoice[]
 }
 
@@ -227,13 +146,11 @@ export type OnboardingBootstrapResult = {
   agentIds: string[]
   soloAgentId?: string
   soloLanguageKept?: boolean
-  workflowId: string
-  published: boolean
 }
 
 /**
  * Stops automatic first-install prompting in this browser. Written when the
- * user dismisses the wizard; explicit entries (the create-workflow gate) ignore it.
+ * user dismisses the wizard; explicit entries (settings) ignore it.
  */
 export const ONBOARDING_SUPPRESS_KEY = 'grasp-onboarding-suppress'
 
@@ -259,15 +176,15 @@ export function deriveOnboardingAgentNames(lang: AppLocale = 'zh-CN'): string[] 
 }
 
 /**
- * Existing workflows or Agents keep automatic first-install prompting closed.
+ * Existing Agents keep automatic first-install prompting closed.
  */
-export function needsOnboarding(workflows: { name?: string }[], agents: { name?: string }[]): boolean {
-  return workflows.length === 0 && agents.length === 0
+export function needsOnboarding(agents: { name?: string }[]): boolean {
+  return agents.length === 0
 }
 
-export function shouldAutoOpenOnboarding(workflows: { name?: string }[], agents: { name?: string }[]): boolean {
+export function shouldAutoOpenOnboarding(agents: { name?: string }[]): boolean {
   if (isOnboardingSuppressed()) return false
-  return needsOnboarding(workflows, agents)
+  return needsOnboarding(agents)
 }
 
 /**
@@ -275,23 +192,7 @@ export function shouldAutoOpenOnboarding(workflows: { name?: string }[], agents:
  *   (not browser/OS). firstInstall/retry keep detectSystemLocale().
  */
 export function freshOnboardingDraft(opts?: { inheritAppLocale?: boolean }): OnboardingDraft {
-  return { step: 0, language: opts?.inheritAppLocale ? locale.value : detectSystemLocale(), theme: theme.value, modelConfigurationId: '', repoUrl: '', repoBranch: '', repoCredentialId: '', gitSkipped: false, commitName: '', commitEmail: '', team: freshOnboardingTeam() }
-}
-
-/** Mirrors the server's RepoNameFromURL so the wizard can preview the clone dir. */
-export function repoNameFromUrl(raw: string): string {
-  const trimmed = raw.trim().replace(/\/+$/, '')
-  if (!trimmed) return ''
-  const seg = trimmed.split(/[/:]/).pop() || ''
-  return seg.replace(/\.git$/, '').trim()
-}
-
-export function repoConfigured(draft: OnboardingDraft): boolean {
-  return !draft.gitSkipped && Boolean(draft.repoUrl.trim())
-}
-
-export function gitIdentityConfigured(draft: OnboardingDraft): boolean {
-  return repoConfigured(draft) && Boolean(draft.commitName.trim() && draft.commitEmail.trim())
+  return { step: 0, language: opts?.inheritAppLocale ? locale.value : detectSystemLocale(), theme: theme.value, modelConfigurationId: '', team: freshOnboardingTeam() }
 }
 
 /** First-install language defaults to the browser/OS language, not a prior app preference. */
@@ -300,19 +201,8 @@ export function detectSystemLocale(): AppLocale {
   return (navigator.language || '').toLowerCase().startsWith('zh') ? 'zh-CN' : 'en'
 }
 
-export function gitConfigured(draft: OnboardingDraft): boolean {
-  return repoConfigured(draft) && Boolean(draft.repoCredentialId)
-}
-
 export function assembleBootstrapBody(draft: OnboardingDraft): OnboardingBootstrapBody {
   const body: OnboardingBootstrapBody = { modelConfigurationId: draft.modelConfigurationId, language: draft.language }
-  if (repoConfigured(draft)) {
-    body.repoUrl = draft.repoUrl.trim()
-    if (draft.repoBranch.trim()) body.repoBranch = draft.repoBranch.trim()
-    if (draft.repoCredentialId) body.repoCredentialId = draft.repoCredentialId
-    if (draft.commitName.trim()) body.commitName = draft.commitName.trim()
-    if (draft.commitEmail.trim()) body.commitEmail = draft.commitEmail.trim()
-  }
   const names = onboardingRoleNames(draft.language)
   body.agents = ONBOARDING_TEMPLATES.map((template, index) => {
     const member = draft.team.find((item) => item.templateId === template.id)

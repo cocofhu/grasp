@@ -542,11 +542,10 @@ func TestResumeAppliesTheProcessSettings(t *testing.T) {
 		opts provider.OpenOptions
 		want string
 	}{
-		{"selected model", provider.OpenOptions{Model: "gpt-x"}, "gpt-x "},
-		{"configured model", provider.OpenOptions{CustomArgs: []string{"-c", `model="cfg-model"`}}, "cfg-model "},
-		{"catalog default", provider.OpenOptions{}, "fake-default "},
+		{"selected model", provider.OpenOptions{Model: "gpt-x"}, "gpt-x default"},
+		{"configured model", provider.OpenOptions{CustomArgs: []string{"-c", `model="cfg-model"`}}, "cfg-model default"},
+		{"catalog default", provider.OpenOptions{}, "fake-default default"},
 		{"fast tier", provider.OpenOptions{Model: "gpt-x", ServiceTier: "fast"}, "gpt-x fast"},
-		{"standard tier", provider.OpenOptions{Model: "gpt-x", ServiceTierSet: true}, "gpt-x default"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			record := filepath.Join(t.TempDir(), "model")

@@ -2,10 +2,13 @@ package app
 
 import (
 	"errors"
+	"os"
+	"path/filepath"
 	"reflect"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/modelrouting"
+	"github.com/cocofhu/grasp/internal/agentcatalog/api/profile"
+	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
 )
 
 func TestAgentSavesOnlyNamedModelReferencesOrDraft(t *testing.T) {
@@ -13,28 +16,27 @@ func TestAgentSavesOnlyNamedModelReferencesOrDraft(t *testing.T) {
 	if err := s.Save(Agent{Name: "draft", AcpBackend: "codex"}); err != nil {
 		t.Fatal(err)
 	}
-	for _, binding := range []*modelrouting.Binding{
-		{Kind: "inherit"}, {Kind: "platform", CredentialID: "key"},
-		{Kind: "connection", ConnectionID: "connection", ModelID: "m"},
-		{Kind: "configuration", ConfigurationID: "named", ModelID: "override"},
+	for _, binding := range []*modelrouting.AgentBinding{
+		{Kind: "inherit"}, {Kind: "platform"}, {Kind: "connection"},
+		{Kind: "configuration", ConfigurationID: "named", ConfigurationIDs: []string{"other"}},
 	} {
-		if err := s.Save(Agent{Name: "invalid", AcpBackend: "codex", ModelBinding: binding}); !errors.Is(err, ErrInvalidAgent) {
+		if err := s.Save(Agent{Name: "invalid", AcpBackend: "codex", ModelBinding: binding}); !errors.Is(err, profile.ErrInvalidAgent) {
 			t.Fatalf("invalid reference accepted: %v", err)
 		}
 	}
 	called := false
-	s.SetModelBindingResolver(func(backend string, binding *modelrouting.Binding) error {
+	s.SetModelBindingResolver(func(backend string, binding *modelrouting.AgentBinding) error {
 		called = backend == "codex" && binding.ConfigurationID == "named"
 		return errors.New("model configuration is disabled")
 	})
-	if err := s.Save(Agent{Name: "rejected", AcpBackend: "codex", ModelBinding: &modelrouting.Binding{Kind: "configuration", ConfigurationID: "named"}}); !errors.Is(err, ErrInvalidAgent) || !called {
+	if err := s.Save(Agent{Name: "rejected", AcpBackend: "codex", ModelBinding: &modelrouting.AgentBinding{Kind: "configuration", ConfigurationID: "named"}}); !errors.Is(err, profile.ErrInvalidAgent) || !called {
 		t.Fatal("named selection did not validate its saved configuration")
 	}
 	if s.Exists("rejected") {
 		t.Fatal("invalid configuration persisted")
 	}
-	s.SetModelBindingResolver(func(string, *modelrouting.Binding) error { return nil })
-	if err := s.Save(Agent{Name: "named", AcpBackend: "codex", ModelBinding: &modelrouting.Binding{Kind: "configuration", ConfigurationID: "named"}, Env: map[string]string{"ACP_BRIDGE_MODEL": "old", "OPENAI_BASE_URL": "https://old.example", "KEEP": "1"}}); err != nil {
+	s.SetModelBindingResolver(func(string, *modelrouting.AgentBinding) error { return nil })
+	if err := s.Save(Agent{Name: "named", AcpBackend: "codex", ModelBinding: &modelrouting.AgentBinding{Kind: "configuration", ConfigurationID: "named"}, Env: map[string]string{"ACP_BRIDGE_MODEL": "old", "OPENAI_BASE_URL": "https://old.example", "KEEP": "1"}}); err != nil {
 		t.Fatal(err)
 	}
 	got, _ := s.Get("named")
@@ -46,7 +48,7 @@ func TestAgentSavesOnlyNamedModelReferencesOrDraft(t *testing.T) {
 func TestAgentBindsDifferentToolsWithoutChangingItsDefault(t *testing.T) {
 	s := NewAgentService(t.TempDir())
 	backends := map[string]string{"daily": "codex", "review": "claude_code"}
-	s.SetModelConfigurationResolver(func(binding *modelrouting.Binding) (string, error) {
+	s.SetModelConfigurationResolver(func(binding *modelrouting.AgentBinding) (string, error) {
 		backend := backends[binding.ConfigurationID]
 		if backend == "" {
 			return "", errors.New("configuration missing")
@@ -54,14 +56,14 @@ func TestAgentBindsDifferentToolsWithoutChangingItsDefault(t *testing.T) {
 		return backend, nil
 	})
 	validated := map[string]string{}
-	s.SetModelBindingResolver(func(backend string, binding *modelrouting.Binding) error {
+	s.SetModelBindingResolver(func(backend string, binding *modelrouting.AgentBinding) error {
 		if backends[binding.ConfigurationID] != backend {
 			return errors.New("backend mismatch")
 		}
 		validated[binding.ConfigurationID] = backend
 		return nil
 	})
-	ref := &modelrouting.Binding{Kind: "configuration", ConfigurationID: "daily", ConfigurationIDs: []string{"daily", "review"}}
+	ref := &modelrouting.AgentBinding{Kind: "configuration", ConfigurationID: "daily", ConfigurationIDs: []string{"daily", "review"}}
 	if err := s.Save(Agent{Name: "multi", AcpBackend: "cursor", ModelBinding: ref}); err != nil {
 		t.Fatal(err)
 	}
@@ -71,7 +73,25 @@ func TestAgentBindsDifferentToolsWithoutChangingItsDefault(t *testing.T) {
 	}
 	bad := *ref
 	bad.ConfigurationIDs = []string{"daily", "missing"}
-	if err := s.Save(Agent{Name: "bad-set", AcpBackend: "codex", ModelBinding: &bad}); !errors.Is(err, ErrInvalidAgent) || s.Exists("bad-set") {
+	if err := s.Save(Agent{Name: "bad-set", AcpBackend: "codex", ModelBinding: &bad}); !errors.Is(err, profile.ErrInvalidAgent) || s.Exists("bad-set") {
 		t.Fatalf("invalid alternate was saved: %v", err)
+	}
+}
+
+func TestAgentRejectsMixedBindingsOnDisk(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "mixed")
+	if err := os.Mkdir(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	data := []byte(`{"inheritModel":false,"modelBinding":{"kind":"configuration","configurationId":"daily","auxiliaryModelIds":["other"]}}`)
+	if err := os.WriteFile(filepath.Join(dir, "agent.json"), data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, found := NewAgentService(root).Get("mixed"); found {
+		t.Fatal("invalid local configuration remained available for execution")
+	}
+	if got := NewSharedAgentService(dir).Get(); got.ModelBinding != nil {
+		t.Fatal("loaded an invalid workspace model configuration")
 	}
 }

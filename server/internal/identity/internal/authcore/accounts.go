@@ -1,10 +1,11 @@
 package auth
 
 import (
+	"context"
 	"errors"
 	"unicode/utf8"
 
-	"github.com/cocofhu/grasp/internal/identity/internal/accountname"
+	"github.com/cocofhu/grasp/internal/identity/api/accountname"
 	"github.com/cocofhu/grasp/internal/identity/internal/store"
 	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
@@ -37,11 +38,11 @@ func newAccount(username, password string, admin bool) (store.Account, error) {
 
 // Serialize account changes across replicas, including concurrent changes to
 // different administrators. The first statement takes the write lock even on SQLite.
-func (s *Service) changeAccounts(actor *store.Session, admin bool, change func(*gorm.DB, store.Account) error) error {
+func (s *Service) changeAccounts(ctx context.Context, actor *store.Session, admin bool, change func(*gorm.DB, store.Account) error) error {
 	if actor == nil {
 		return errForbidden
 	}
-	return s.db.Connection().Transaction(func(tx *gorm.DB) error {
+	return s.db.For(ctx).WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		lock := tx.Model(&store.Installation{}).Where("id = ?", store.InstallationRowID).
 			UpdateColumn("account_revision", gorm.Expr("account_revision + 1"))
 		if lock.Error != nil {
@@ -68,12 +69,12 @@ func (s *Service) changeAccounts(actor *store.Session, admin bool, change func(*
 	})
 }
 
-func (s *Service) createAccount(actor *store.Session, username, password string, admin bool) (store.Account, error) {
+func (s *Service) createAccount(ctx context.Context, actor *store.Session, username, password string, admin bool) (store.Account, error) {
 	account, err := newAccount(username, password, admin)
 	if err != nil {
 		return account, err
 	}
-	err = s.changeAccounts(actor, true, func(tx *gorm.DB, _ store.Account) error {
+	err = s.changeAccounts(ctx, actor, true, func(tx *gorm.DB, _ store.Account) error {
 		_, err := findAccount(tx, account.Username)
 		if err == nil {
 			return errAccountExists
@@ -91,9 +92,9 @@ type accountPatch struct {
 	Disabled *bool `json:"disabled"`
 }
 
-func (s *Service) updateAccount(actor *store.Session, username string, patch accountPatch) (store.Account, error) {
+func (s *Service) updateAccount(ctx context.Context, actor *store.Session, username string, patch accountPatch) (store.Account, error) {
 	var account store.Account
-	err := s.changeAccounts(actor, true, func(tx *gorm.DB, _ store.Account) error {
+	err := s.changeAccounts(ctx, actor, true, func(tx *gorm.DB, _ store.Account) error {
 		var err error
 		account, err = findAccount(tx, username)
 		if err != nil {
@@ -126,8 +127,8 @@ func (s *Service) updateAccount(actor *store.Session, username string, patch acc
 	return account, err
 }
 
-func (s *Service) changePassword(actor *store.Session, current, next string) error {
-	account, err := findAccount(s.db.Connection(), actor.Username)
+func (s *Service) changePassword(ctx context.Context, actor *store.Session, current, next string) error {
+	account, err := findAccount(s.db.For(ctx).WithContext(ctx), actor.Username)
 	if err != nil {
 		return err
 	}
@@ -138,7 +139,7 @@ func (s *Service) changePassword(actor *store.Session, current, next string) err
 	if err != nil {
 		return err
 	}
-	return s.changeAccounts(actor, false, func(tx *gorm.DB, currentAccount store.Account) error {
+	return s.changeAccounts(ctx, actor, false, func(tx *gorm.DB, currentAccount store.Account) error {
 		if currentAccount.PasswordHash != account.PasswordHash {
 			return errInvalidCredentials
 		}
@@ -147,7 +148,7 @@ func (s *Service) changePassword(actor *store.Session, current, next string) err
 	})
 }
 
-func (s *Service) resetPassword(actor *store.Session, username, password string) error {
+func (s *Service) resetPassword(ctx context.Context, actor *store.Session, username, password string) error {
 	if username == actor.Username {
 		return errForbidden
 	}
@@ -155,7 +156,7 @@ func (s *Service) resetPassword(actor *store.Session, username, password string)
 	if err != nil {
 		return err
 	}
-	return s.changeAccounts(actor, true, func(tx *gorm.DB, _ store.Account) error {
+	return s.changeAccounts(ctx, actor, true, func(tx *gorm.DB, _ store.Account) error {
 		account, err := findAccount(tx, username)
 		if err != nil {
 			return err

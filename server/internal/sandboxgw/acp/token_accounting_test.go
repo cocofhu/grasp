@@ -30,7 +30,7 @@ func TestCancelledTurnPreservesUsageFromAcknowledgement(t *testing.T) {
 			h, p := wsServer(t, func(conn *websocket.Conn, op string, msg map[string]any) {
 				switch op {
 				case "connect":
-					_ = conn.WriteJSON(map[string]any{"op": "connected", "sessionId": "s"})
+					_ = conn.WriteJSON(connectedFrame(msg, "s"))
 				case "chat":
 					if partial {
 						_ = conn.WriteJSON(tagged(chunkFrame("partial"), msg["opId"].(string)))
@@ -58,7 +58,7 @@ func TestCancelledTurnPreservesUsageFromAcknowledgement(t *testing.T) {
 
 func TestReplayUsageKeepsIdentityTimeAndDeduplicatesCompletion(t *testing.T) {
 	c := &ACPClient{}
-	done := `{"type":"prompt_done","opId":"original-op","reportedAt":"2026-08-11T23:59:00Z","stopReason":"timeout","usage":{"m":{"inputTokens":19}}}`
+	done := `{"op":"event","opId":"original-op","data":{"type":"prompt_done","opId":"original-op","reportedAt":"2026-08-11T23:59:00Z","stopReason":"timeout","usage":{"m":{"inputTokens":19}}}}`
 	result, err := c.ReplayTurn(rawFrames(t, done, done))
 	if !errors.Is(err, ErrSandboxTurnTimeout) || result == nil || result.Usage == nil || result.Usage.Total() != 19 || result.OpID != "original-op" || result.EndedAt.Format("2006-01-02") != "2026-08-11" {
 		t.Fatalf("replay accounting result=%+v err=%v", result, err)

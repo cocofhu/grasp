@@ -3,7 +3,7 @@ package app
 import (
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/modelrouting"
+	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
 )
 
 func TestAgentSaveDropsGitAuthorization(t *testing.T) {

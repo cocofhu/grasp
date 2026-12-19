@@ -15,7 +15,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/history"
-	solorecords "github.com/cocofhu/grasp/internal/solo"
+	solorecords "github.com/cocofhu/grasp/internal/solo/api/storage"
 
 	"unicode"
 
@@ -43,7 +43,7 @@ func soloContextSnapshot(t *testing.T, l lang.Tag) map[string]string {
 	}
 	svc, db, sb := conversationHistoryFixture(t)
 	title := say("订单页面", "Order page")
-	if err := db.Model(&models.SoloSession{}).Where("id = ?", sb.ThreadID).Update("title", title).Error; err != nil {
+	if err := db.Model(&models.SoloSession{}).Where("id = ?", sb.SessionID).Update("title", title).Error; err != nil {
 		t.Fatal(err)
 	}
 	at := time.Date(2026, 10, 28, 9, 0, 0, 0, time.Local)
@@ -77,7 +77,7 @@ func soloContextSnapshot(t *testing.T, l lang.Tag) map[string]string {
 		models.SoloMessage{ID: "u2", Role: "user", Content: say("本轮输入", "this turn")},
 	)
 	for i := range rows {
-		rows[i].SessionID, rows[i].CreatedAt = sb.ThreadID, at.Add(time.Duration(i)*time.Second)
+		rows[i].SessionID, rows[i].CreatedAt = sb.SessionID, at.Add(time.Duration(i)*time.Second)
 		if err := db.Create(&rows[i]).Error; err != nil {
 			t.Fatal(err)
 		}
@@ -86,7 +86,7 @@ func soloContextSnapshot(t *testing.T, l lang.Tag) map[string]string {
 	plugintest.UseReferences(t, db, solo)
 	out := map[string]string{}
 	render := func(name string, compact bool) {
-		text, _, err := solo.contextPreambleChecked(l, sb.ThreadID, "u2", "<header>\n", "", compact)
+		text, _, err := solo.contextPreambleChecked(l, sb.SessionID, "u2", "<header>\n", "", compact)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -95,7 +95,7 @@ func soloContextSnapshot(t *testing.T, l lang.Tag) map[string]string {
 	render("preamble", false)
 	render("preamble_compact", true)
 
-	page, err := svc.ReadConversationHistory(sb.RunID, mcp.ConversationHistoryRequest{View: "summary", Language: l})
+	page, err := svc.ReadConversationHistory(sb.SessionID, mcp.ConversationHistoryRequest{View: "summary", Language: l})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -142,9 +142,9 @@ func soloContextSnapshot(t *testing.T, l lang.Tag) map[string]string {
 		{ID: "r11", Kind: models.ReferenceKindGitHubIssue, Target: "acme/web#10", Access: models.ReferenceAccessDenied, Error: say("GitHub 404：仓库不可见或编号不存在", "GitHub 404")},
 		{ID: "r12", Kind: models.ReferenceKindSolo, Target: "long", Title: say("长会话", "Long"), Anchor: "long-session-message-02-0123456789abcdef", Messages: 3},
 	}
-	out["reference_block"] = solo.RenderReferenceBlock(l, block)
+	out["reference_block"] = solo.renderReferenceBlock(l, block)
 	full := []models.MessageReference{{ID: "big", Kind: models.ReferenceKindSolo, Target: "other", Title: strings.Repeat(say("长", "x"), referenceBlockBudget), Anchor: "o1"}}
-	out["reference_block_full"] = solo.RenderReferenceBlock(l, full)
+	out["reference_block_full"] = solo.renderReferenceBlock(l, full)
 	out["reference_hints"] = refapi.GitHubHint(l, block[7]) + "\n---\n" + refapi.GitHubHint(l, models.MessageReference{Kind: models.ReferenceKindGitHubDiscussion, Target: "acme/web#9"})
 
 	out["turn_texts"] = strings.Join(soloTurnTexts(l), "\n---\n")
@@ -155,10 +155,10 @@ func soloContextSnapshot(t *testing.T, l lang.Tag) map[string]string {
 func emptySummary(t *testing.T, l lang.Tag, title, contextID string) string {
 	t.Helper()
 	svc, db, sb := conversationHistoryFixture(t)
-	if err := db.Model(&models.SoloSession{}).Where("id = ?", sb.ThreadID).Updates(map[string]any{"title": title, "context_id": contextID}).Error; err != nil {
+	if err := db.Model(&models.SoloSession{}).Where("id = ?", sb.SessionID).Updates(map[string]any{"title": title, "context_id": contextID}).Error; err != nil {
 		t.Fatal(err)
 	}
-	page, err := svc.ReadConversationHistory(sb.RunID, mcp.ConversationHistoryRequest{View: "summary", Language: l})
+	page, err := svc.ReadConversationHistory(sb.SessionID, mcp.ConversationHistoryRequest{View: "summary", Language: l})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -167,8 +167,7 @@ func emptySummary(t *testing.T, l lang.Tag, title, contextID string) string {
 
 func soloTurnTexts(l lang.Tag) []string {
 	var out []string
-	for _, key := range []prompts.Key{prompts.SoloResumeHeader, prompts.SoloSessionResetHeader, prompts.SoloRestartHeader, prompts.SoloCompactHeader,
-		prompts.SoloModelHeader, prompts.SoloSettingsHeader, prompts.SoloAttachmentsPrompt, prompts.SoloReferencesPrompt, prompts.SoloTurnLabel} {
+	for _, key := range []prompts.Key{prompts.SoloCompactHeader, prompts.SoloTurnLabel} {
 		out = append(out, prompts.Text(l, key, nil))
 	}
 	return out

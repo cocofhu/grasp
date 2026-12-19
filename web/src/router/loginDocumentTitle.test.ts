@@ -25,7 +25,5 @@ describe('login route titleKey + existing copy (plan g2.2)', () => {
     expect(enShell.shell.appName).toBe('Grasp')
     expect(`${zhRoute.route.login} · ${zhShell.shell.appName}`).toBe('登录 · Grasp')
     expect(`${enRoute.route.login} · ${enShell.shell.appName}`).toBe('Login · Grasp')
-    expect(zhRoute.route.runs).toBe('运行记录')
-    expect(enRoute.route.runs).toBe('Run history')
   })
 })

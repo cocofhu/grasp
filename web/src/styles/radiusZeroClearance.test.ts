@@ -53,15 +53,6 @@ describe('radius zero clearance', () => {
     expect(hits).toEqual([])
   })
 
-  it('DashboardView home composer uses shell 16px and toolbar controls 8px', () => {
-    const src = read('views/DashboardView.vue')
-    expect(src).toMatch(/\.home-composer\s*\{[^}]*border-radius:\s*16px/s)
-    expect(src).toMatch(/\.home-composer__plus\s*\{[^}]*border-radius:\s*8px/s)
-    expect(src).toMatch(/\.home-composer__send\s*\{[^}]*border-radius:\s*8px/s)
-    expect(src).not.toMatch(/home-composer__plus[^"]*rounded-none/)
-    expect(src).not.toMatch(/thumb-class="rounded-none"/)
-  })
-
   it('AppSwitch uses capsule rounded-full (not rounded-none)', () => {
     const src = read('components/ui/AppSwitch.vue')
     expect(src).toMatch(/role="switch"[^>]*class="[^"]*\brounded-full\b/)
@@ -69,14 +60,14 @@ describe('radius zero clearance', () => {
   })
 
   it('ClarifyDemoFrame root uses card radius rounded-lg', () => {
-    const src = read('components/run/ClarifyDemoFrame.vue')
+    const src = read('components/conversation/ClarifyDemoFrame.vue')
     expect(src).toMatch(/class="[^"]*\brounded-lg\b[^"]*border/)
   })
 
   it('TokenAnalyticsView filter selects and clear use the shared controls', () => {
     const src = read('views/TokenAnalyticsView.vue')
     // AppSelect / AppButton own the control radius (rounded-md) for every filter.
-    for (const id of ['model', 'workflow', 'node-type', 'status', 'phase']) {
+    for (const id of ['model', 'status', 'phase']) {
       expect(src).toMatch(new RegExp(`<AppSelect[^>]*data-testid="token-analytics-filter-${id}"`))
     }
     expect(src).not.toMatch(/<select\b/)
@@ -88,74 +79,6 @@ describe('radius zero clearance', () => {
     expect(src).toMatch(/class="[^"]*\brounded-xl\b[^"]*border border-line bg-surface/)
   })
 
-  it('HomeWorkflowSelect trigger 8px, panel 16px, and search 8px', () => {
-    const src = read('components/dashboard/HomeWorkflowSelect.vue')
-    expect(src).toMatch(/\.home-workflow-select__trigger\s*\{[^}]*border-radius:\s*8px/s)
-    expect(src).toMatch(/\.home-workflow-select__panel\s*\{[^}]*border-radius:\s*16px/s)
-    expect(src).toMatch(/\.home-workflow-select__search\s*\{[^}]*border-radius:\s*8px/s)
-  })
-
-  it('HomePrioritySelect trigger 8px and panel 16px', () => {
-    const src = read('components/dashboard/HomePrioritySelect.vue')
-    expect(src).toMatch(/\.home-priority-select__trigger\s*\{[^}]*border-radius:\s*8px/s)
-    expect(src).toMatch(/\.home-priority-select__panel\s*\{[^}]*border-radius:\s*16px/s)
-    expect(src).toMatch(/height:\s*32px/)
-  })
-
-  function appButtonOpenTag(src: string, testid: string): string | undefined {
-    return src.match(new RegExp(`<AppButton\\b[^>]*data-testid="${testid}"[^>]*>`))?.[0]
-  }
-
-  function handwrittenButtonOpenTag(src: string, testid: string): string | undefined {
-    return src.match(new RegExp(`<button\\b[^>]*data-testid="${testid}"[^>]*>`))?.[0]
-  }
-
-  // plan g1.1 / g1.2 / g3.1 — AppButton outline sm expand; list still clips corners
-  it('OutputResultCards enlarge is AppButton outline sm expand and list clips corners', () => {
-    const src = read('components/run/OutputResultCards.vue')
-    const enlarge = appButtonOpenTag(src, 'output-result-enlarge')
-    expect(enlarge).toBeTruthy()
-    expect(enlarge!).toMatch(/variant="outline"/)
-    expect(enlarge!).toMatch(/size="sm"/)
-    expect(enlarge!).toMatch(/icon="expand"/)
-    expect(handwrittenButtonOpenTag(src, 'output-result-enlarge')).toBeUndefined()
-    expect(enlarge!).not.toMatch(/\bbg-accent\b/)
-    expect(enlarge!).not.toMatch(/\brounded-lg\b/)
-    const list = src.match(/<div[\s\S]*?data-testid="output-result-list"[\s\S]*?>/)?.[0]
-    expect(list).toBeTruthy()
-    expect(list!).toMatch(/\brounded-lg\b/)
-    expect(list!).toMatch(/\boverflow-hidden\b/)
-  })
-
-  // plan g2.1 / g2.2 / g3.1 — RunOutputPptModal footer + empty exits are AppButton
-  it('RunOutputPptModal mark-read / close / empty exits are AppButton with required variants', () => {
-    const src = read('components/shell/RunOutputPptModal.vue')
-    const mark = appButtonOpenTag(src, 'run-output-mark-read')
-    expect(mark).toBeTruthy()
-    expect(mark!).toMatch(/variant="primary"/)
-    expect(mark!).toMatch(/icon="check"/)
-    expect(handwrittenButtonOpenTag(src, 'run-output-mark-read')).toBeUndefined()
-    expect(mark!).not.toMatch(/\brounded-lg\b/)
-    expect(mark!).not.toMatch(/hover:brightness-110/)
-
-    const close = appButtonOpenTag(src, 'run-output-close')
-    expect(close).toBeTruthy()
-    expect(close!).toMatch(/variant="ghost"/)
-
-    const openRun = appButtonOpenTag(src, 'run-output-empty-open-run')
-    expect(openRun).toBeTruthy()
-    expect(openRun!).toMatch(/variant="primary"/)
-    expect(handwrittenButtonOpenTag(src, 'run-output-empty-open-run')).toBeUndefined()
-    expect(openRun!).not.toMatch(/\brounded-lg\b/)
-    expect(openRun!).not.toMatch(/hover:brightness-110/)
-
-    const artifacts = appButtonOpenTag(src, 'run-output-empty-open-artifacts')
-    expect(artifacts).toBeTruthy()
-    expect(artifacts!).toMatch(/variant="outline"/)
-    expect(handwrittenButtonOpenTag(src, 'run-output-empty-open-artifacts')).toBeUndefined()
-  })
-
-  // plan g2.1 / g3.1 — screenshot: mobile nav drawer 16px floating card
   it('AppShell mobile-nav-drawer is app-sidebar-card with inset (not flush inset-y-0)', () => {
     const src = read('components/shell/AppShell.vue')
     const aside = src.match(/<aside[\s\S]*?data-testid="mobile-nav-drawer"[\s\S]*?>/)?.[0]
@@ -192,12 +115,4 @@ describe('radius zero clearance', () => {
     expect(src).toMatch(/variant === 'ghost'[\s\S]*?\brounded-md\b/)
   })
 
-  it('同源 bg-accent solid keys carry rounded (plan g1.3)', () => {
-    const upstream = read('components/run/UpstreamRequirementContext.vue')
-    const enlarge = upstream.match(/<button[\s\S]*?data-testid="upstream-enlarge"[\s\S]*?>/g)
-    expect(enlarge?.length).toBeGreaterThanOrEqual(1)
-    for (const btn of enlarge!) {
-      if (btn.includes('bg-accent')) expect(btn).toMatch(/\brounded-md\b/)
-    }
-  })
 })

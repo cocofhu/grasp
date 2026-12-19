@@ -3,7 +3,6 @@ package api
 const (
 	KeySandboxIdleTTLMin = "sandbox_idle_ttl_minutes"
 	KeyMaxSandboxes      = "max_sandboxes"
-	KeyNodeAutoRetryMax  = "node_auto_retry_max"
 	KeySandboxMemoryMB   = "sandbox_memory_mb"
 	KeyAgentIdleMin      = "agent_idle_timeout_minutes"
 	KeyBrandProductName  = "brand_product_name"
@@ -47,7 +46,6 @@ type BrandPatch struct {
 type SettingsPatch struct {
 	SandboxIdleTTLMin *int    `json:"sandbox_idle_ttl_minutes"`
 	MaxSandboxes      *int    `json:"max_sandboxes"`
-	NodeAutoRetryMax  *int    `json:"node_auto_retry_max"`
 	SandboxMemoryMB   *int    `json:"sandbox_memory_mb"`
 	AgentIdleMin      *int    `json:"agent_idle_timeout_minutes"`
 	BrandProductName  *string `json:"brand_product_name"`

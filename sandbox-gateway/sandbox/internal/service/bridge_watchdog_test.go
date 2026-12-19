@@ -59,6 +59,22 @@ func stopReasonOf(f wsFrame) string {
 	return d.StopReason
 }
 
+func TestManagedChatReportsStallWithoutInventingAnotherPrompt(t *testing.T) {
+	t.Setenv("GRASP_CHAT_WORKER", "my-chat")
+	sess := &blockingSess{stubSess: stubSess{id: "managed"}}
+	b := newTestBridge(sess)
+	b.turnIdle, b.turnMax = 80*time.Millisecond, 0
+	c := dialBridge(t, b)
+	if err := b.ChatWithLimits("reviewed draft", "op-A", "chat", nil, 0, 0); err != nil {
+		t.Fatal(err)
+	}
+	done := readUntil(t, c, func(f wsFrame) bool { return f.Op == "event" && dataType(f) == "prompt_done" })
+	waitIdle(t, b)
+	if done.OpID != "op-A" || stopReasonOf(done) != "stuck" || sess.prompts.Load() != 1 {
+		t.Fatalf("completion=%+v, calls=%d", done, sess.prompts.Load())
+	}
+}
+
 func TestWatchdogIdleEndsTurnAndPumpsNext(t *testing.T) {
 	sess := &blockingSess{stubSess: stubSess{id: "s1"}}
 	b := newTestBridge(sess)

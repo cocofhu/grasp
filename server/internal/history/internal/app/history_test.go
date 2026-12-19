@@ -18,36 +18,39 @@ import (
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/plugintest"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
+	"github.com/cocofhu/grasp/internal/solo/api/storage"
+	"github.com/cocofhu/grasp/internal/solo/api/transcript"
 	"gorm.io/gorm"
 )
 
-func conversationHistoryFixture(t *testing.T) (*ConversationHistoryService, *gorm.DB, models.Sandbox) {
+func conversationHistoryFixture(t *testing.T) (*ConversationHistoryService, *gorm.DB, sandboxapi.PreviewBinding) {
 	t.Helper()
 	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "svc.db"))
 	if err != nil {
 		t.Fatalf("open db: %v", err)
 	}
 	t.Cleanup(func() { _ = database.Close(db) })
-	sb := models.Sandbox{ID: 901, Name: "history-sandbox", RunID: "current-generation", ThreadID: "current-thread", Profile: "dev", Purpose: models.SandboxPurposeSolo, Status: "running"}
-	session := models.SoloSession{ID: sb.ThreadID, UserID: "alice", AgentName: sb.Profile, SandboxID: sb.ID, Status: models.SoloStatusRunning, Title: "订单页面"}
+	sb := models.Sandbox{ID: 901, Name: "history-sandbox", Profile: "dev", Status: "running"}
+	session := models.SoloSession{ID: "current-generation", UserID: "alice", AgentName: sb.Profile, SandboxID: sb.ID, Status: models.SoloStatusRunning, Title: "订单页面"}
 	if err := db.Create(&sb).Error; err != nil {
 		t.Fatal(err)
 	}
 	if err := db.Create(&session).Error; err != nil {
 		t.Fatal(err)
 	}
-	svc := New(db, func(runID string) (sandboxapi.PreviewBinding, bool) {
-		return sandboxapi.PreviewBinding{ID: sb.ID, RunID: sb.RunID, ThreadID: sb.ThreadID, Profile: sb.Profile, Solo: sb.Purpose == models.SandboxPurposeSolo}, runID == sb.RunID
+	binding := sandboxapi.PreviewBinding{ID: sb.ID, SessionID: session.ID, Profile: sb.Profile}
+	svc := New(storage.NewRecords(db), func(sessionID string) (sandboxapi.PreviewBinding, bool) {
+		return binding, sessionID == session.ID
 	})
 	plugintest.UseReferences(t, db, svc)
-	return svc, db, sb
+	return svc, db, binding
 }
 
 func TestConversationHistoryPagesOriginalMessagesWithinSnapshot(t *testing.T) {
 	svc, db, sb := conversationHistoryFixture(t)
 	at := time.Date(2026, 10, 28, 1, 0, 0, 0, time.UTC)
 	for i := 1; i <= 6; i++ {
-		row := models.SoloMessage{ID: fmt.Sprintf("m%d", i), SessionID: sb.ThreadID, Role: "user", Content: fmt.Sprintf("要求%d", i), CreatedAt: at.Add(time.Duration(i) * time.Second)}
+		row := models.SoloMessage{ID: fmt.Sprintf("m%d", i), SessionID: sb.SessionID, Role: "user", Content: fmt.Sprintf("要求%d", i), CreatedAt: at.Add(time.Duration(i) * time.Second)}
 		if i == 6 {
 			row.Content = strings.Repeat("完整原文", 1000)
 			row.Images = []models.PromptImage{{Data: "inline bytes must not leak", Ref: "blob:attachment", Name: "screen.png", MimeType: "image/png"}}
@@ -56,7 +59,7 @@ func TestConversationHistoryPagesOriginalMessagesWithinSnapshot(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	first, err := svc.ReadConversationHistory(sb.RunID, mcp.ConversationHistoryRequest{View: "messages", Limit: 2})
+	first, err := svc.ReadConversationHistory(sb.SessionID, mcp.ConversationHistoryRequest{View: "messages", Limit: 2})
 	// m6 alone fills the page budget; it is never cut.
 	if err != nil || len(first.Messages) != 1 || first.Messages[0].ID != "m6" || !first.HasMore {
 		t.Fatalf("first page: %+v %v", first, err)
@@ -64,14 +67,14 @@ func TestConversationHistoryPagesOriginalMessagesWithinSnapshot(t *testing.T) {
 	if len([]rune(first.Messages[0].Content)) != 4000 || first.Messages[0].Images[0].Data != "" || first.Messages[0].Images[0].Ref != "blob:attachment" {
 		t.Fatal("message truncated or inline image exposed")
 	}
-	if err := db.Create(&models.SoloMessage{ID: "m7", SessionID: sb.ThreadID, Role: "assistant", Content: "new after snapshot", CreatedAt: at.Add(time.Minute)}).Error; err != nil {
+	if err := db.Create(&models.SoloMessage{ID: "m7", SessionID: sb.SessionID, Role: "assistant", Content: "new after snapshot", CreatedAt: at.Add(time.Minute)}).Error; err != nil {
 		t.Fatal(err)
 	}
-	second, err := svc.ReadConversationHistory(sb.RunID, mcp.ConversationHistoryRequest{View: "messages", Limit: 2, Cursor: first.NextCursor})
+	second, err := svc.ReadConversationHistory(sb.SessionID, mcp.ConversationHistoryRequest{View: "messages", Limit: 2, Cursor: first.NextCursor})
 	if err != nil || second.HistoryVersion != first.HistoryVersion || len(second.Messages) != 2 || second.Messages[0].ID != "m4" || second.Messages[1].ID != "m5" {
 		t.Fatalf("second page drifted: %+v %v", second, err)
 	}
-	last, err := svc.ReadConversationHistory(sb.RunID, mcp.ConversationHistoryRequest{View: "summary", Limit: 3, Cursor: second.NextCursor})
+	last, err := svc.ReadConversationHistory(sb.SessionID, mcp.ConversationHistoryRequest{View: "summary", Limit: 3, Cursor: second.NextCursor})
 	if err != nil || last.HasMore || last.NextCursor != "" || last.Messages[0].ID != "m1" || !strings.Contains(last.Summary, "范围 m1 至 m5") {
 		t.Fatalf("last page: %+v %v", last, err)
 	}
@@ -82,7 +85,7 @@ func TestConversationHistoryPagesFitTheBudget(t *testing.T) {
 	at := time.Date(2026, 10, 28, 1, 0, 0, 0, time.UTC)
 	output := strings.Repeat("测试输出", 1000)
 	for i := 1; i <= 30; i++ {
-		row := models.SoloMessage{ID: fmt.Sprintf("m%02d", i), SessionID: sb.ThreadID, Role: "assistant", Content: fmt.Sprintf("第%d轮完成", i), CreatedAt: at.Add(time.Duration(i) * time.Second)}
+		row := models.SoloMessage{ID: fmt.Sprintf("m%02d", i), SessionID: sb.SessionID, Role: "assistant", Content: fmt.Sprintf("第%d轮完成", i), CreatedAt: at.Add(time.Duration(i) * time.Second)}
 		for j := 0; j < 3; j++ {
 			call := fmt.Sprintf(`{"op":"event","data":{"type":"session_update","update":{"sessionUpdate":"tool_call","toolCallId":"t%d","title":"bash"}}}`, j)
 			status := "completed"
@@ -100,7 +103,7 @@ func TestConversationHistoryPagesFitTheBudget(t *testing.T) {
 	req := mcp.ConversationHistoryRequest{View: "summary", Limit: 50}
 	pages := 0
 	for ; ; pages++ {
-		page, err := svc.ReadConversationHistory(sb.RunID, req)
+		page, err := svc.ReadConversationHistory(sb.SessionID, req)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -125,42 +128,42 @@ func TestConversationHistoryPagesFitTheBudget(t *testing.T) {
 
 func TestConversationHistoryRejectsForeignAndStaleScopes(t *testing.T) {
 	svc, db, sb := conversationHistoryFixture(t)
-	if !svc.CanReadConversationHistory(sb.RunID) || svc.CanReadConversationHistory("other-run") {
+	if !svc.CanReadConversationHistory(sb.SessionID) || svc.CanReadConversationHistory("other-run") {
 		t.Fatal("history discovery crossed a session binding")
 	}
 	if _, err := svc.ReadConversationHistory("other-run", mcp.ConversationHistoryRequest{}); err == nil {
 		t.Fatal("foreign run accepted")
 	}
-	for _, cursor := range []string{"bad", strings.Repeat("x", 4097), base64.RawURLEncoding.EncodeToString([]byte(`{"v":1,"s":"another-thread","h":"m1"}`)), encodeConversationCursor(conversationCursor{Version: 1, SessionID: sb.ThreadID, SnapshotID: "missing"})} {
-		if _, err := svc.ReadConversationHistory(sb.RunID, mcp.ConversationHistoryRequest{Cursor: cursor}); err == nil {
+	for _, cursor := range []string{"bad", strings.Repeat("x", 4097), base64.RawURLEncoding.EncodeToString([]byte(`{"v":1,"s":"another-thread","h":"m1"}`)), encodeConversationCursor(conversationCursor{Version: 1, SessionID: sb.SessionID, SnapshotID: "missing"})} {
+		if _, err := svc.ReadConversationHistory(sb.SessionID, mcp.ConversationHistoryRequest{Cursor: cursor}); err == nil {
 			t.Fatal("foreign, malformed or stale cursor accepted")
 		}
 	}
 	for _, req := range []mcp.ConversationHistoryRequest{{View: "unknown"}, {Limit: -1}, {Limit: 51}} {
-		if _, err := svc.ReadConversationHistory(sb.RunID, req); err == nil {
+		if _, err := svc.ReadConversationHistory(sb.SessionID, req); err == nil {
 			t.Fatal("invalid page request accepted")
 		}
 	}
-	empty, err := svc.ReadConversationHistory(sb.RunID, mcp.ConversationHistoryRequest{})
+	empty, err := svc.ReadConversationHistory(sb.SessionID, mcp.ConversationHistoryRequest{})
 	if err != nil || len(empty.Messages) != 0 || !strings.Contains(empty.Summary, "尚无历史") {
 		t.Fatalf("empty history: %+v %v", empty, err)
 	}
-	if err := db.Model(&models.SoloSession{}).Where("id = ?", sb.ThreadID).Update("sandbox_id", sb.ID+1).Error; err != nil {
+	if err := db.Model(&models.SoloSession{}).Where("id = ?", sb.SessionID).Update("sandbox_id", sb.ID+1).Error; err != nil {
 		t.Fatal(err)
 	}
-	if svc.CanReadConversationHistory(sb.RunID) {
+	if svc.CanReadConversationHistory(sb.SessionID) {
 		t.Fatal("stale sandbox can still discover history")
 	}
-	if _, err := svc.ReadConversationHistory(sb.RunID, mcp.ConversationHistoryRequest{}); err == nil {
+	if _, err := svc.ReadConversationHistory(sb.SessionID, mcp.ConversationHistoryRequest{}); err == nil {
 		t.Fatal("previous sandbox generation retained history access")
 	}
-	if _, err := New(nil, nil).ReadConversationHistory(sb.RunID, mcp.ConversationHistoryRequest{}); err == nil {
+	if _, err := New(nil, nil).ReadConversationHistory(sb.SessionID, mcp.ConversationHistoryRequest{}); err == nil {
 		t.Fatal("unavailable history accepted")
 	}
 }
 
 func TestConversationHistoryKeepsToolCallsAndFailures(t *testing.T) {
-	row := models.SoloMessage{Events: []json.RawMessage{
+	row := transcript.Message{Events: []json.RawMessage{
 		json.RawMessage(`not JSON`),
 		json.RawMessage(`{"op":"event","data":{"type":"session_update","update":{"sessionUpdate":"agent_thought_chunk","toolCallId":"ignored"}}}`),
 		json.RawMessage(`{"op":"event","data":{"type":"session_update","update":{"sessionUpdate":"tool_call","toolCallId":"test","title":"npm test","status":"in_progress"}}}`),
@@ -182,7 +185,7 @@ func TestConversationHistoryKeepsToolCallsAndFailures(t *testing.T) {
 
 func TestHistoryKeepsAttachmentOnlySteers(t *testing.T) {
 	steer := json.RawMessage(`{"op":"event","data":{"type":"user_steer","text":"","fileNames":["diagram.pdf"]}}`)
-	row := models.SoloMessage{ID: "reply:u1", Role: "assistant", Content: "看过了", Events: []json.RawMessage{steer}}
+	row := transcript.Message{ID: "reply:u1", Role: "assistant", Content: "看过了", Events: []json.RawMessage{steer}}
 	if got := conversationMessage(lang.ZH, row).Steers; len(got) != 1 || got[0] != "[附件] diagram.pdf" {
 		t.Fatalf("history steers = %v", got)
 	}
@@ -191,16 +194,16 @@ func TestHistoryKeepsAttachmentOnlySteers(t *testing.T) {
 func TestHistoryProvidesSteerImagesWithTheOtherAttachments(t *testing.T) {
 	ref := "blob:" + strings.Repeat("a", 64)
 	events := []json.RawMessage{
-		json.RawMessage(`{"type":"user_steer","text":"existing turn"}`),
-		json.RawMessage(fmt.Sprintf(`{"type":"user_steer","imageURLs":["data:image/png;base64,AA=="],"steerAttachments":[{"name":"diagram.png","mimeType":"image/png","sizeBytes":1,"ref":%q}]}`, ref)),
+		json.RawMessage(`{"op":"event","data":{"type":"user_steer","text":"existing turn"}}`),
+		json.RawMessage(fmt.Sprintf(`{"op":"event","data":{"type":"user_steer","imageURLs":["data:image/png;base64,AA=="],"steerAttachments":[{"name":"diagram.png","mimeType":"image/png","sizeBytes":1,"ref":%q}]}}`, ref)),
 	}
-	row := models.SoloMessage{ID: "reply", Role: "assistant", Events: events}
+	row := transcript.Message{ID: "reply", Role: "assistant", Events: events}
 	message := conversationMessage(lang.EN, row)
 	if len(message.Steers) != 2 || len(message.SteerItems) != 2 || len(message.SteerItems[0].Attachments) != 0 ||
 		len(message.SteerItems[1].Attachments) != 1 || message.SteerItems[1].Attachments[0].Ref != ref {
 		t.Fatalf("history output lost ordered first/second steer attachments: %#v", message)
 	}
-	resend := selectHistoryAttachments([]models.SoloMessage{row})
+	resend := selectHistoryAttachments([]transcript.Message{row})
 	if len(resend) != 1 || resend[0].Ref != ref || !resend[0].History || resend[0].Data != "" {
 		t.Fatalf("history did not prepare steer blob for rehydration: %#v", resend)
 	}
@@ -211,14 +214,14 @@ func TestConversationHistoryKeepsSteersPastTheTimelineCap(t *testing.T) {
 	for i := range sandbox.MaxTimelineSteps {
 		events = append(events, json.RawMessage(fmt.Sprintf(`{"op":"event","data":{"type":"session_update","update":{"sessionUpdate":"tool_call","toolCallId":"t%d","title":"ls","status":"completed"}}}`, i)))
 	}
-	if steers := conversationMessage(lang.ZH, models.SoloMessage{Role: "assistant", Events: events}).Steers; len(steers) != 1 || steers[0] != "keep the API stable" {
+	if steers := conversationMessage(lang.ZH, transcript.Message{Role: "assistant", Events: events}).Steers; len(steers) != 1 || steers[0] != "keep the API stable" {
 		t.Fatalf("steers = %q", steers)
 	}
 }
 
 func TestConversationHistoryOmitsHistoryReadThroughARunner(t *testing.T) {
 	page := `{"conversationId":"c","history_version":"v1","messages":[{"content":"` + strings.Repeat("old ", 2000) + `"}]}`
-	row := models.SoloMessage{Events: []json.RawMessage{json.RawMessage(fmt.Sprintf(
+	row := transcript.Message{Events: []json.RawMessage{json.RawMessage(fmt.Sprintf(
 		`{"op":"event","data":{"type":"session_update","update":{"sessionUpdate":"tool_call","toolCallId":"d","title":"DeferExecuteTool","status":"failed","content":[{"type":"content","content":{"type":"text","text":%q}}]}}}`, page))}}
 	if tools := conversationMessage(lang.ZH, row).ToolResults; len(tools) != 0 {
 		t.Fatalf("truncated history page listed: %+v", tools)
@@ -227,7 +230,7 @@ func TestConversationHistoryOmitsHistoryReadThroughARunner(t *testing.T) {
 
 func TestConversationHistoryOmitsHistoryReads(t *testing.T) {
 	for _, title := range []string{"mcp__grasp-tool__get_history", "MCP tool"} {
-		row := models.SoloMessage{Events: []json.RawMessage{
+		row := transcript.Message{Events: []json.RawMessage{
 			json.RawMessage(fmt.Sprintf(`{"op":"event","data":{"type":"session_update","update":{"sessionUpdate":"tool_call","toolCallId":"history","title":%q}}}`, title)),
 			json.RawMessage(`{"op":"event","data":{"type":"session_update","update":{"sessionUpdate":"tool_call_update","toolCallId":"history","status":"completed","content":[{"content":{"type":"text","text":"{\"conversationId\":\"c\",\"history_version\":\"v1\",\"messages\":[{\"content\":\"nested old history must not recur\"}]}"}}]}}}`),
 		}}
@@ -235,7 +238,7 @@ func TestConversationHistoryOmitsHistoryReads(t *testing.T) {
 			t.Fatalf("history read listed as a tool result: %+v", tools)
 		}
 	}
-	grep := models.SoloMessage{Events: []json.RawMessage{json.RawMessage(
+	grep := transcript.Message{Events: []json.RawMessage{json.RawMessage(
 		`{"op":"event","data":{"type":"session_update","update":{"sessionUpdate":"tool_call","toolCallId":"g","title":"grep","status":"completed","content":[{"type":"content","content":{"type":"text","text":"mcp/conversation_history.go: \"history_version\" ... \"messages\""}}]}}}`)}}
 	if tools := conversationMessage(lang.ZH, grep).ToolResults; len(tools) != 1 {
 		t.Fatalf("a tool result that merely mentions the page keys was dropped: %+v", tools)
@@ -257,15 +260,15 @@ func TestSteersStayWithinTheirBudget(t *testing.T) {
 }
 
 func TestHistoryResendsNewestSteerImagesInDeliveryOrder(t *testing.T) {
-	var row models.SoloMessage
+	var row transcript.Message
 	var refs []string
 	for i := range maxHistoryAttachments + 1 {
 		ref := fmt.Sprintf("blob:%064x", i+1)
 		refs = append(refs, ref)
 		row.Events = append(row.Events, json.RawMessage(fmt.Sprintf(
-			`{"type":"user_steer","text":"step %d","imageURLs":["image"],"steerAttachments":[{"name":"diagram.png","mimeType":"image/png","sizeBytes":1,"ref":%q}]}`, i, ref)))
+			`{"op":"event","data":{"type":"user_steer","text":"step %d","imageURLs":["image"],"steerAttachments":[{"name":"diagram.png","mimeType":"image/png","sizeBytes":1,"ref":%q}]}}`, i, ref)))
 	}
-	got := selectHistoryAttachments([]models.SoloMessage{row})
+	got := selectHistoryAttachments([]transcript.Message{row})
 	if len(got) != maxHistoryAttachments {
 		t.Fatalf("got %d attachments, want %d", len(got), maxHistoryAttachments)
 	}
@@ -273,5 +276,38 @@ func TestHistoryResendsNewestSteerImagesInDeliveryOrder(t *testing.T) {
 		if image.Ref != refs[i+1] {
 			t.Fatalf("attachment %d has ref %q, want %q", i, image.Ref, refs[i+1])
 		}
+	}
+}
+
+func TestHistoryReferenceUsesCallerSnapshotAndHonorsEmptyPin(t *testing.T) {
+	svc, db, active := conversationHistoryFixture(t)
+	tx := db.Begin()
+	if tx.Error != nil {
+		t.Fatal(tx.Error)
+	}
+	defer tx.Rollback()
+	ctx := database.WithTx(t.Context(), tx)
+	target := models.SoloSession{ID: "referenced", UserID: "alice"}
+	if err := tx.Create(&target).Error; err != nil {
+		t.Fatal(err)
+	}
+	row := models.SoloMessage{ID: "later", SessionID: target.ID, Role: models.SoloMessageRoleUser, Content: "after pin"}
+	if err := tx.Create(&row).Error; err != nil {
+		t.Fatal(err)
+	}
+	ref := models.MessageReference{ID: "ref", UserID: target.UserID, Target: target.ID, Kind: models.ReferenceKindSolo}
+	req := mcp.ConversationHistoryRequest{View: models.ConversationHistoryViewMessages}
+	page, err := svc.ReadSoloReference(ctx, active.SessionID, ref, req)
+	if err != nil || len(page.Messages) != 0 {
+		t.Fatalf("empty pin returned later messages: %+v, %v", page, err)
+	}
+	req.Cursor = encodeConversationCursor(conversationCursor{Version: 2, SessionID: target.ID, RefID: ref.ID, SnapshotID: row.ID})
+	if _, err := svc.ReadSoloReference(ctx, active.SessionID, ref, req); err == nil {
+		t.Fatal("a cursor advanced an empty pin")
+	}
+	ref.Anchor = row.ID
+	page, err = svc.ReadSoloReference(ctx, active.SessionID, ref, req)
+	if err != nil || len(page.Messages) != 1 || page.Messages[0].Content != row.Content {
+		t.Fatalf("pinned message not visible in caller transaction: %+v, %v", page, err)
 	}
 }

@@ -14,19 +14,20 @@ import (
 	"gorm.io/gorm"
 )
 
-func TestSoloResourceSandboxUsesOwnedGeneration(t *testing.T) {
+func TestSandboxResourcesKeepSessionPinAndCheckLiveProject(t *testing.T) {
 	for _, scenario := range []struct {
 		name         string
 		selected     string
 		user         string
-		wantRun      string
+		running      bool
 		wantNotFound bool
 	}{
-		{name: "current generation", selected: "current", user: "owner", wantRun: "solo-current"},
-		{name: "wrong session", selected: "other-session", user: "owner"},
-		{name: "wrong purpose", selected: "wrong-purpose", user: "owner"},
-		{name: "no selected generation", user: "owner"},
-		{name: "missing generation", selected: "missing", user: "owner"},
+		{name: "current project", selected: "current", user: "owner", running: true},
+		{name: "other project", selected: "other", user: "owner", wantNotFound: true},
+		{name: "unowned guest", selected: "unowned", user: "owner", wantNotFound: true},
+		{name: "wrong owner", selected: "foreign", user: "owner", wantNotFound: true},
+		{name: "no project guest", user: "owner"},
+		{name: "missing guest", selected: "missing", user: "owner"},
 		{name: "another account", selected: "current", user: "other", wantNotFound: true},
 	} {
 		t.Run(scenario.name, func(t *testing.T) {
@@ -39,34 +40,36 @@ func TestSoloResourceSandboxUsesOwnedGeneration(t *testing.T) {
 					t.Error(err)
 				}
 			})
-			ids := seedResourceSandboxGenerations(t, db)
-			row := models.SoloSession{ID: "session", UserID: "owner", SandboxID: ids[scenario.selected], Status: models.SoloStatusRunning}
+			ids := seedResourceProjects(t, db)
+			row := models.SoloSession{ID: "session", UserID: "owner", ProjectID: "project", AgentName: "alice", PreviewArtifact: "spec.md", SandboxID: ids[scenario.selected], Status: models.SoloStatusRunning}
 			if err := db.Create(&row).Error; err != nil {
 				t.Fatal(err)
 			}
-			got, err := session.NewSoloService(db, nil, nil, nil).ResourceSandbox(row.ID, scenario.user)
+			got, err := session.NewSoloService(db, nil, nil, nil).SandboxResources(row.ID, scenario.user)
 			if scenario.wantNotFound {
 				var coded *apperr.Error
 				if !errors.As(err, &coded) || coded.Code != apperr.SessionNotFound || coded.Status != http.StatusNotFound {
 					t.Fatalf("authorization error = %v", err)
 				}
-			} else if err != nil {
+				return
+			}
+			if err != nil {
 				t.Fatal(err)
 			}
-			if got.RunID != scenario.wantRun || (scenario.wantRun == "" && got.ID != 0) {
-				t.Fatalf("resident = %d/%q, want namespace %q", got.ID, got.RunID, scenario.wantRun)
+			if got.SessionID != row.ID || got.Running != scenario.running || got.PreviewArtifact != row.PreviewArtifact {
+				t.Fatalf("resources = %+v, want session pin and running=%v", got, scenario.running)
 			}
 		})
 	}
 }
 
-func seedResourceSandboxGenerations(t *testing.T, db *gorm.DB) map[string]uint {
+func seedResourceProjects(t *testing.T, db *gorm.DB) map[string]uint {
 	t.Helper()
 	residents := []models.Sandbox{
-		{ID: 101, Name: "previous", RunID: "solo-previous", ThreadID: "session", Purpose: models.SandboxPurposeSolo},
-		{ID: 102, Name: "current", RunID: "solo-current", ThreadID: "session", Purpose: models.SandboxPurposeSolo},
-		{ID: 103, Name: "other-session", RunID: "solo-other", ThreadID: "foreign", Purpose: models.SandboxPurposeSolo},
-		{ID: 104, Name: "wrong-purpose", RunID: "workflow", ThreadID: "session", Purpose: models.SandboxPurposeRun},
+		{ID: 101, Name: "current", Status: models.SandboxStatusRunning, ProjectID: new("project"), ProjectOwner: "owner"},
+		{ID: 102, Name: "other", ProjectID: new("elsewhere"), ProjectOwner: "owner"},
+		{ID: 103, Name: "unowned"},
+		{ID: 104, Name: "foreign", ProjectID: new("foreign"), ProjectOwner: "other"},
 	}
 	ids := map[string]uint{"missing": 200}
 	for _, resident := range residents {

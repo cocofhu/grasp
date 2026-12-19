@@ -5,7 +5,6 @@
     "cacheControl": "",
     "body": {
       "code": "invalid_request_body",
-      "error": "invalid request body",
       "message": "invalid request body"
     }
   },
@@ -15,7 +14,6 @@
     "cacheControl": "",
     "body": {
       "code": "preview_feedback_unavailable",
-      "error": "preview feedback unavailable",
       "message": "preview feedback unavailable"
     }
   },
@@ -27,13 +25,10 @@
       "body": "layout is misaligned",
       "createdAt": "\u003cpersisted-request-time\u003e",
       "id": "\u003cpersisted-preview-issue-id\u003e",
-      "nodeId": "node",
       "port": 3001,
-      "runId": "m4-preview",
       "selector": ".card",
-      "status": "open",
-      "workflowId": "wf-preview",
-      "workflowName": "Preview fixture"
+      "sessionId": "m4-preview",
+      "status": "open"
     }
   },
   "issue_delete": {
@@ -50,7 +45,6 @@
     "cacheControl": "",
     "body": {
       "code": "preview_feedback_unavailable",
-      "error": "preview feedback unavailable",
       "message": "preview feedback unavailable"
     }
   },
@@ -60,11 +54,10 @@
     "cacheControl": "",
     "body": {
       "code": "feedback_content_required",
-      "error": "body or images required",
       "message": "body or images required"
     }
   },
-  "issue_other_node_delete": {
+  "issue_other_session_delete": {
     "status": 200,
     "contentType": "application/json; charset=utf-8",
     "cacheControl": "",
@@ -72,14 +65,13 @@
       "status": "ok"
     }
   },
-  "issue_run_missing": {
+  "issue_session_missing": {
     "status": 404,
     "contentType": "application/json; charset=utf-8",
     "cacheControl": "",
     "body": {
-      "code": "run_not_found",
-      "error": "run not found",
-      "message": "run not found"
+      "code": "session_not_found",
+      "message": "solo session not found"
     }
   },
   "issues_after_delete": {
@@ -108,13 +100,10 @@
           "body": "layout is misaligned",
           "createdAt": "\u003cpersisted-request-time\u003e",
           "id": "\u003cpersisted-preview-issue-id\u003e",
-          "nodeId": "node",
           "port": 3001,
-          "runId": "m4-preview",
           "selector": ".card",
-          "status": "open",
-          "workflowId": "wf-preview",
-          "workflowName": "Preview fixture"
+          "sessionId": "m4-preview",
+          "status": "open"
         }
       ]
     }
@@ -144,11 +133,10 @@
         "healthy": true,
         "kind": "port",
         "label": "Initial",
-        "nodeId": "node",
         "port": 3000,
-        "proxyUrl": "/preview/m4-preview/node/3000/",
+        "proxyUrl": "/preview/m4-preview/3000/",
         "registeredAt": "2025-01-02T12:00:00Z",
-        "runId": "m4-preview"
+        "sessionId": "m4-preview"
       }
     }
   },
@@ -161,11 +149,10 @@
         "healthy": false,
         "kind": "port",
         "label": "Replacement",
-        "nodeId": "node",
         "port": 3001,
-        "proxyUrl": "/preview/m4-preview/node/3001/",
+        "proxyUrl": "/preview/m4-preview/3001/",
         "registeredAt": "2025-01-02T12:01:00Z",
-        "runId": "m4-preview"
+        "sessionId": "m4-preview"
       }
     }
   }

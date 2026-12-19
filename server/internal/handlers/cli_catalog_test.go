@@ -110,14 +110,11 @@ func TestListCliBackendModelsForSite(t *testing.T) {
 func TestOpenCodePlatformModelsCatalogFailure(t *testing.T) {
 	hn := catalogHarness(t, "", http.StatusBadGateway)
 	w := hn.do(http.MethodGet, "/api/acp-backends/opencode/models", nil)
-	var got struct {
-		Models []any  `json:"models"`
-		Error  string `json:"error"`
-	}
+	var got map[string]any
 	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil {
 		t.Fatal(err)
 	}
-	if w.Code != http.StatusOK || got.Models == nil || len(got.Models) != 0 || got.Error == "" {
-		t.Fatalf("catalog failure removed model default fallback: %s", w.Body.String())
+	if _, ok := got["models"]; ok || w.Code != http.StatusBadGateway || got["code"] != "model_catalog_unavailable" || got["message"] == "" {
+		t.Fatalf("unexpected catalog failure: %s", w.Body.String())
 	}
 }

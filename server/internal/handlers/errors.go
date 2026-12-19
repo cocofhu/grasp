@@ -5,14 +5,9 @@ import (
 	"maps"
 	"net/http"
 
-	runmodule "github.com/cocofhu/grasp/internal/run"
-
-	workflowapi "github.com/cocofhu/grasp/internal/workflow/api"
-
-	"github.com/cocofhu/grasp/internal/agentcatalog"
-
+	"github.com/cocofhu/grasp/internal/agentcatalog/api/profile"
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/artifact"
+	artifactapi "github.com/cocofhu/grasp/internal/artifact/api"
 	"github.com/cocofhu/grasp/internal/chatsession"
 	credentialapi "github.com/cocofhu/grasp/internal/credential/api"
 	"github.com/cocofhu/grasp/internal/lang"
@@ -23,6 +18,7 @@ import (
 	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/reporting"
 	workspaceapi "github.com/cocofhu/grasp/internal/workspace/api"
+
 	"github.com/gin-gonic/gin"
 )
 
@@ -30,8 +26,6 @@ var (
 	errArtifactRecordNotFound = apperr.New(http.StatusNotFound, apperr.ArtifactRecordNotFound, "artifact not found", nil)
 	errAuthenticationRequired = apperr.New(http.StatusUnauthorized, apperr.AuthenticationRequired, "unauthorized", nil)
 	errInvalidRequestBody     = apperr.New(http.StatusBadRequest, apperr.InvalidRequestBody, "invalid request body", nil)
-	errRunNotFound            = apperr.New(http.StatusNotFound, apperr.RunNotFound, "run not found", nil)
-	errWorkflowNotFound       = apperr.New(http.StatusNotFound, apperr.WorkflowNotFound, "workflow not found", nil)
 )
 
 // A service sentinel can have different HTTP statuses at different entry points.
@@ -47,19 +41,14 @@ var serviceErrorCodes = []struct {
 	{chatsession.ErrDuplicateItemID, apperr.QueueOrderDuplicate},
 	{chatsession.ErrNotFound, apperr.TurnNotFound},
 	{chatsession.ErrItemActive, apperr.QueueItemActive},
-	{runmodule.ErrRunNotFound, apperr.RunNotFound},
-	{workflowapi.ErrWorkflowNotFound, apperr.WorkflowNotFound},
-	{artifact.ErrNotFound, apperr.ArtifactRecordNotFound},
-	{agentcatalog.ErrInvalidAgentName, apperr.AgentNameInvalid},
-	{agentcatalog.ErrInvalidAcpBackend, apperr.AgentBackendInvalid},
-	{agentcatalog.ErrInvalidAgent, apperr.AgentInvalid},
-	{artifact.ErrRunNotTerminal, apperr.ArtifactDeleteRunActive},
-	{runmodule.ErrRunNotDeletable, apperr.RunDeleteActive},
-	{workflowapi.ErrWorkflowVersionNotFound, apperr.WorkflowVersionNotFound},
+	{artifactapi.ErrNotFound, apperr.ArtifactRecordNotFound},
+	{profile.ErrInvalidAgentName, apperr.AgentNameInvalid},
+	{profile.ErrInvalidAcpBackend, apperr.AgentBackendInvalid},
+	{profile.ErrInvalidAgent, apperr.AgentInvalid},
 	{onboardingapi.ErrTeamValidation, apperr.TeamSetupInvalid},
 	{onboardingapi.ErrTeamAgentConflict, apperr.AgentNameTaken},
 	{onboardingapi.ErrTeamSessionNotFound, apperr.TeamSetupNotFound},
-	{agentcatalog.ErrWorkspaceImportMode, apperr.ImportModeInvalid},
+	{profile.ErrWorkspaceImportMode, apperr.ImportModeInvalid},
 	{workspaceapi.ErrWorkspaceMissing, apperr.WorkspaceMissing},
 	{models.ErrGitCredentialHost, apperr.CredentialHostInvalid},
 	{credentialapi.ErrCredentialPurpose, apperr.CredentialPurposeInvalid},
@@ -78,10 +67,9 @@ var serviceErrorCodes = []struct {
 	{reporting.ErrInvalidTokenStatsTimezone, apperr.StatsTimezoneInvalid},
 	{reporting.ErrInvalidTokenStatsRange, apperr.StatsRangeInvalid},
 	{reporting.ErrInvalidTokenPricing, apperr.TokenPricingInvalid},
-	{notificationapi.ErrRunIDRequired, apperr.NotificationRunRequired},
+	{notificationapi.ErrSessionIDRequired, apperr.NotificationSessionRequired},
 	{notificationapi.ErrUsernameRequired, apperr.AuthenticationRequired},
 	{onboardingapi.ErrOnboardingModelRequired, apperr.OnboardingModelRequired},
-	{models.ErrInvalidRunTag, apperr.RunTagInvalid},
 }
 
 func knownAPIError(status int, err error) *apperr.Error {
@@ -189,28 +177,13 @@ func errorFrame(readerLanguage lang.Tag, err error) map[string]any {
 	return frame
 }
 
-// writePublicError keeps the error field expected by embedded clients.
-func writePublicError(c *gin.Context, err *apperr.Error, extra gin.H) {
-	writeLegacyError(c, err, string(err.Code), extra)
-}
-
-// writeLegacyError preserves the original error field for clients of an endpoint
-// whose old code was split or whose error string was part of its protocol.
-func writeLegacyError(c *gin.Context, err *apperr.Error, legacy string, extra gin.H) {
-	if extra == nil {
-		extra = gin.H{}
-	}
-	extra["error"] = legacy
-	writeCodedError(c, err, extra)
-}
-
 // writeCodedError writes err as writeError does, with extra fields beside it.
 func writeCodedError(c *gin.Context, err *apperr.Error, extra gin.H) {
 	if err.Status >= http.StatusInternalServerError && err.Unwrap() != nil {
 		_ = c.Error(diagnosticError(err))
 	}
 	r := err.Response(requestLanguage(c))
-	body := gin.H{"code": r.Code, "message": r.Message, "error": r.Error}
+	body := gin.H{"code": r.Code, "message": r.Message}
 	if len(r.Params) > 0 {
 		body["params"] = r.Params
 	}

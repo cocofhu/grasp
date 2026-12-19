@@ -381,7 +381,5 @@ describe('SoloModelSelect', () => {
     expect(compactListCss).not.toMatch(/scrollbar-width\s*:/)
     expect(compactListCss).not.toMatch(/scrollbar-color\s*:/)
     expect(shell).toMatch(/\.solo-picker__panel--compact \.solo-picker__list :deep\(\.solo-model-option\)\s*\{[^}]*height:\s*48px/s)
-    const project = source('SoloProjectSelect.vue')
-    expect(project).toContain('projects.length > 5')
   })
 })

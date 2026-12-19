@@ -8,7 +8,7 @@ import Pagination from '@/components/ui/Pagination.vue'
 import { registerECharts } from '@/components/charts/echartsSetup'
 import { api } from '@/lib/api/api'
 import type { GlobalTokenStats, TokenUsageEventRow } from '@/lib/shared/types'
-import { fmtCompactTokenCount, fmtTokenCount } from '@/lib/run/tokenUsage'
+import { fmtCompactTokenCount, fmtTokenCount } from '@/lib/conversation/tokenUsage'
 import { TOKEN_PART_COLORS, TOKEN_PART_KEYS } from '@/components/token-analytics/tokenStatsShared'
 import {
   TOKEN_LEDGER_SOURCE_COLORS,
@@ -148,7 +148,7 @@ watch(
       return
     }
     stack.value = props.path.filter((p) => isDrillable(p))
-    tab.value = current.value?.dim === 'run' ? 'events' : 'overview'
+    tab.value = current.value?.dim === 'session' ? 'events' : 'overview'
   },
   { immediate: true },
 )
@@ -191,11 +191,11 @@ const miniKpis = computed(() => {
   if (!k) return []
   return [
     { id: 'total', label: t('pages.tokenAnalytics.kpiTotal'), value: fmtCompactTokenCount(k.total), title: fmtTokenCount(k.total) },
-    { id: 'input', label: t('pages.executionTimeline.partInput'), value: fmtCompactTokenCount(k.inputTokens), title: fmtTokenCount(k.inputTokens) },
-    { id: 'output', label: t('pages.executionTimeline.partOutput'), value: fmtCompactTokenCount(k.outputTokens), title: fmtTokenCount(k.outputTokens) },
+    { id: 'input', label: t('pages.tokenBreakdown.partInput'), value: fmtCompactTokenCount(k.inputTokens), title: fmtTokenCount(k.inputTokens) },
+    { id: 'output', label: t('pages.tokenBreakdown.partOutput'), value: fmtCompactTokenCount(k.outputTokens), title: fmtTokenCount(k.outputTokens) },
     { id: 'cache', label: t('pages.tokenAnalytics.cacheHit'), value: fmtHitRatePct(k.cacheHitRate), title: `${fmtTokenCount(k.cacheReadTokens)} / ${fmtTokenCount(k.cacheWriteTokens)}` },
     { id: 'cost', label: t('pages.tokenAnalytics.kpiCost'), value: fmtCost(k.cost, stats.value?.currency), title: '' },
-    { id: 'runs', label: t('pages.tokenAnalytics.drill.calls'), value: String(k.eventCount ?? 0), title: t('pages.tokenAnalytics.kpiRuns', { n: k.runCount }) },
+    { id: 'sessions', label: t('pages.tokenAnalytics.drill.calls'), value: String(k.eventCount ?? 0), title: t('pages.tokenAnalytics.kpiSessions', { n: k.threadCount }) },
     { id: 'failed', label: t('pages.tokenAnalytics.kpiFailed'), value: fmtCompactTokenCount(k.failedTotal || 0), title: fmtTokenCount(k.failedTotal || 0) },
   ]
 })
@@ -264,10 +264,10 @@ function onEventDrill(step: DrillTarget) {
 }
 
 function exportEvents() {
-  const header = ['time', 'source', 'phase', 'status', 'workflow', 'run', 'node_type', 'model', 'total', 'input', 'output', 'cache_read', 'cache_write', 'cost']
+  const header = ['time', 'source', 'phase', 'status', 'session', 'model', 'total', 'input', 'output', 'cache_read', 'cache_write', 'cost']
   const rows = events.value.map((r) => [
-    r.at, r.source, r.phase || '', r.status, r.workflowName || '', r.runTitle || r.runId || '',
-    r.nodeType || '', r.modelKey, r.total, r.inputTokens, r.outputTokens, r.cacheReadTokens, r.cacheWriteTokens, r.priced ? r.cost : '',
+    r.at, r.source, r.phase || '', r.status, r.sessionId || '',
+    r.modelKey, r.total, r.inputTokens, r.outputTokens, r.cacheReadTokens, r.cacheWriteTokens, r.priced ? r.cost : '',
   ])
   downloadCsv(`token-usage-events-p${eventsPage.value}.csv`, toCsv(header, rows))
 }
@@ -276,11 +276,11 @@ function applyToPage() {
   emit('apply', filters.value)
 }
 
-function openRun() {
+function openSession() {
   const s = current.value
-  if (s?.dim !== 'run') return
+  if (s?.dim !== 'session') return
   emit('close')
-  void router.push(`/runs/${s.key}`)
+  void router.push(`/solo/${encodeURIComponent(s.key)}`)
 }
 
 </script>
@@ -403,12 +403,12 @@ function openRun() {
         @click="exportEvents"
       >{{ t('pages.tokenAnalytics.exportCsv') }}</button>
       <button
-        v-if="current?.dim === 'run'"
+        v-if="current?.dim === 'session'"
         type="button"
         class="rounded-md border border-line px-3 py-1.5 text-xs text-txt2 hover:bg-elevated"
-        data-testid="token-drill-open-run"
-        @click="openRun"
-      >{{ t('pages.tokenAnalytics.drill.openRun') }}</button>
+        data-testid="token-drill-open-session"
+        @click="openSession"
+      >{{ t('pages.tokenAnalytics.drill.openSession') }}</button>
       <button
         type="button"
         class="rounded-md bg-accent px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90"

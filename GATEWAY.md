@@ -78,11 +78,12 @@ unsupported operation; snapshot migration is outside this gateway contract.
 
 ## Gateway transport and multiple deployments
 
-`sandbox.gateway_transport: gateway` opts into the authenticated v2 data
-channel. The default remains `direct`, so existing Docker/Kubernetes installs
-and old v1 gateways keep their current behavior. Upgrade gateways before
-enabling the new transport in Grasp. It requires a configured gateway API key;
-an anonymous v1 gateway cannot expose the v2 channel.
+Register each gateway in `sandbox.gateways` with a unique `id` and `url`.
+A listed connection defaults to `transport: gateway`, which requires a
+gateway API key and uses the authenticated v2 data channel. Set
+`transport: direct` when Grasp can reach sandbox endpoints directly.
+Omitting the entire list selects the local direct connection at
+`http://127.0.0.1:8899` with ID `local`.
 
 ```mermaid
 flowchart LR
@@ -95,14 +96,14 @@ flowchart LR
 
 Each gateway deployment still runs **one** driver. The three arrows represent
 three independent deployments, not a multi-driver gateway. Grasp shares one
-connection registry across workflow execution and Solo. SSH execution,
+connection registry across projects. SSH execution,
 file transfer, terminal, chat/history, code-server, browser CDP and noVNC keep
 their existing application protocols and credentials. The adapter listens on
 Grasp's loopback only; these local endpoint addresses are for the server. The
 browser continues using Grasp's existing links and session authorization.
 
-For a single existing gateway, set `GRASP_SANDBOX_GATEWAY_TRANSPORT=gateway`
-and `GRASP_SANDBOX_GATEWAY_API_KEY`. Gateway transport keeps path-proxy
+Set each connection's `api_key_env` to the name of an environment variable
+containing a key accepted by that gateway. Gateway transport keeps path-proxy
 hardening enabled automatically; browser new-tab exposure is controlled per
 connection by `preview.expose` / `preview_expose` (`auto` falls back to `none`
 when no `subdomain.base_url` is configured, so no extra preview domain is
@@ -111,18 +112,14 @@ required unless you opt in to wildcard-subdomain previews).
 runtime/config bundles, artifacts, MCP and callbacks; the data tunnel does not
 replace that route.
 
-For migration between providers, retain the legacy URL and add stable named
-connections to the Grasp YAML:
+When registering multiple gateways, set `sandbox.default_gateway` to the
+connection ID for new sandboxes. Grasp selects a sole connection automatically.
 
 ```yaml
 server:
   public_advertise: https://grasp.example.com
   mcp_advertise: https://grasp.example.com
 sandbox:
-  # Original gateway for existing, unqualified sandbox IDs. Do not repoint it.
-  gateway_url: https://gateway-docker.example.test
-  # Supply its key through GRASP_SANDBOX_GATEWAY_API_KEY.
-  gateway_transport: gateway
   gateways:
     - id: docker-v1
       url: https://gateway-docker.example.test
@@ -138,22 +135,21 @@ sandbox:
 ```
 
 The same configuration accepts a Kubernetes gateway. Add only live gateway
-deployments. A fresh single-provider installation can use the same URL for
-the legacy entry and its named entry. Keys stay on Grasp/gateway servers and
-are not passed to browser URLs or sandbox environment variables.
+deployments and use a distinct URL for each. Keys stay on Grasp and gateway
+servers, outside browser URLs and sandbox environments.
 
-Named connections default to `gateway` transport; explicit `direct` remains
-available. Their IDs are permanent routing keys. New sandbox IDs encode that
-key and the provider's native ID; the native ID alone is sent to its owning
-gateway. The `grasp.gateway.id` label preserves that binding during list and
-reconciliation, including gateways sharing the same legacy URL. Do not rename
-or repoint a connection while its sandboxes exist. Apply connection/default
-changes with a Grasp restart; `GRASP_SANDBOX_DEFAULT_GATEWAY` overrides the
-YAML default. Existing sandboxes keep their original connection; only newly
-created sandboxes use the new default. Workspaces are not copied or migrated.
-To roll back a provider choice, select the previous default while retaining
-all in-use connections. Older Grasp binaries do not understand qualified IDs;
-do not downgrade the application while those sandboxes are still in use.
+Connection IDs are permanent routing keys. Each sandbox ID encodes the
+connection ID and the provider's native ID. Grasp sends the native ID to its
+owning gateway. The `grasp.gateway.id` label preserves that binding during
+listing and reconciliation. Keep each connection's ID and destination stable
+while its sandboxes exist.
+
+`GRASP_SANDBOX_GATEWAYS` accepts a nonempty YAML or JSON array and replaces
+the entire configured list. `GRASP_SANDBOX_DEFAULT_GATEWAY` overrides the
+YAML default. Restart Grasp after changing either setting. Existing sandboxes
+keep their original connection and workspaces stay in place. To roll back a
+provider choice, select the previous default while retaining
+all in-use connections.
 
 Startup waits for v2 discovery before reconciliation. An incomplete gateway
 inventory fails conservatively; it must not trigger orphan deletion. Removing
@@ -190,10 +186,7 @@ GET /api/v1/capabilities      (v1 auth; also works for anonymous local gateways)
 ```
 
 `GET /api/v2/info` returns the same fields plus `transport`. Grasp logs the
-reported environment at startup and `doctor` prints it. Grasp falls back to
-`/api/v2/info` against gateways that predate `/api/v1/capabilities`. The retired
-`sandbox.image`, `sandbox.images.*` and `GRASP_SANDBOX_IMAGE*` settings are
-ignored with a startup warning.
+reported environment at startup and `doctor` prints it.
 
 Grasp leaves its memory override at `0` by default. The gateway
 fills resources from the **selected** template or its Docker/Kubernetes defaults.
@@ -222,9 +215,9 @@ build automation are separate from this opt-in application change.
 | Ready | status `running` with a `session` endpoint |
 | Images | one image `universal-sandbox` (six CLIs, including Codex, which uses a login file rather than an API key); runtime `AGENT_PROVIDER` selects the live CLI |
 | Runtime bundle | the image holds only the environment plus `/grasp-bootstrap.sh` (entrypoint). Grasp passes `GRASP_RUNTIME_URL` (Bearer from `SANDBOX_INJECT_HEADERS`) in the create env; the bootstrap installs that bundle and runs its `startup.sh`. Without it the container exits 1. Running sandboxes are updated over SSH (`grasp-bootstrap.sh install-stdin` + `services.sh restart`). Exit 4 = the bundle needs a newer image (`/etc/grasp-image-level` < MANIFEST `min_image`). Deploy the Grasp server before a new sandbox image. |
-| Data plane | Legacy SSH / session / ide can connect directly (each has its own auth); optional v2 channels carry all services through the owning gateway. CDP/noVNC remain private. Grasp outside the provider network uses gateway transport. Browser users keep `/sandbox-vnc/:id/ws` and the existing session checks. |
+| Data plane | SSH / session / ide can connect directly (each has its own auth); optional v2 channels carry all services through the owning gateway. CDP/noVNC remain private. Grasp outside the provider network uses gateway transport. Browser users keep `/sandbox-vnc/:id/ws` and the existing session checks. |
 | Optional v2 | Authenticated `GET /api/v2/info` advertises protocol, ports, profiles and capabilities. `GET /api/v2/sandboxes/{nativeID}/connect/{guestPort}` upgrades to `grasp-tcp-v1`. Reverse proxies must forward WebSocket upgrades and allow long connections. See the [wire contract](sandbox-gateway/gateway/docs/API.md#authenticated-tcp-transport-v2). |
-| Auth | Bearer token: gateway `SBGW_API_KEYS` / client `GRASP_SANDBOX_GATEWAY_API_KEY` (compose default `grasp-local-demo` via `SANDBOX_GATEWAY_API_KEY`) |
+| Auth | Set `SBGW_API_KEYS` on the gateway. In Grasp, each connection reads the matching token from its `api_key_env` variable. Local Compose uses `SANDBOX_GATEWAY_API_KEY` (default `grasp-local-demo`). |
 
 `grasp doctor --run-demo` verifies health, creates a sandbox through Grasp's
 normal runtime-injection path, checks artifact isolation, and cleans it up.

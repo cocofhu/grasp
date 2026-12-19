@@ -8,41 +8,12 @@ import (
 
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/database"
+	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/identity"
 	identityschema "github.com/cocofhu/grasp/internal/identity/schema"
-	"github.com/cocofhu/grasp/internal/models"
 
 	"gorm.io/gorm"
 )
-
-func TestKnownSQLiteBaselineAppliesAdditiveSchemaChanges(t *testing.T) {
-	cfg := config.DatabaseConfig{Path: filepath.Join(t.TempDir(), "grasp.db")}
-	db, err := testSchema.Open(cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := db.Exec("UPDATE workspaces SET name = 'Existing workspace'").Error; err != nil {
-		t.Fatal(err)
-	}
-	if err := db.Exec("ALTER TABLE workspaces DROP COLUMN description").Error; err != nil {
-		t.Fatal(err)
-	}
-	if err := database.Close(db); err != nil {
-		t.Fatal(err)
-	}
-	db, err = testSchema.Open(cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = database.Close(db) }()
-	if !db.Migrator().HasColumn(&models.Workspace{}, "description") {
-		t.Fatal("reopen did not restore the additive workspace field")
-	}
-	var workspace models.Workspace
-	if err := db.Take(&workspace).Error; err != nil || workspace.Name != "Existing workspace" {
-		t.Fatalf("reopen changed the existing workspace: %v", err)
-	}
-}
 
 func TestFreshSQLiteConcurrentOpenAndRestart(t *testing.T) {
 	dir := t.TempDir()
@@ -110,7 +81,7 @@ func TestRejectsPreviousSchemaAndNonemptyData(t *testing.T) {
 	}
 	defer func() { _ = database.Close(db) }()
 	var id int
-	if err := db.Raw("SELECT id FROM old_table").Scan(&id).Error; err != nil || id != 7 || db.Migrator().HasTable(&database.SchemaBaselineForTest{}) {
+	if err := db.Raw("SELECT id FROM old_table").Scan(&id).Error; err != nil || id != 7 || db.Migrator().HasTable(&database.BootstrapForTest{}) {
 		t.Fatal("previous database contents changed")
 	}
 	if err := os.WriteFile(filepath.Join(dir, "previous-data"), nil, 0o600); err != nil {
@@ -122,20 +93,146 @@ func TestRejectsPreviousSchemaAndNonemptyData(t *testing.T) {
 	}
 }
 
-func TestPendingBaselineCanResume(t *testing.T) {
+func TestPendingInstallationCanResume(t *testing.T) {
 	db, err := database.ConnectForTest(config.DatabaseConfig{Path: ":memory:"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer func() { _ = database.Close(db) }()
 	identityTables, _ := identityschema.Tables()
-	if err := db.Migrator().CreateTable(&database.SchemaBaselineForTest{}, identityTables[0]); err != nil {
+	if err := database.StartBootstrapForTest(db); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Migrator().CreateTable(identityTables[0]); err != nil {
 		t.Fatal(err)
 	}
 	if err := database.WithSchemaLockForTest(db, func(tx *gorm.DB) error { return testSchema.InitializeSchemaForTest(tx, nil) }); err != nil {
 		t.Fatal(err)
 	}
 	if ready, err := database.SchemaReadyForTest(db); err != nil || !ready {
-		t.Fatalf("baseline did not finish: %v", err)
+		t.Fatalf("installation did not finish: %v", err)
+	}
+}
+
+// Exercise startup and deployment commands against the same, independently
+// modified database. Neither path may repair the table or rewrite data.
+func TestInstalledSchemaRejectsDrift(t *testing.T) {
+	for _, driver := range []config.DatabaseDriver{config.DatabaseDriverSQLite, config.DatabaseDriverMySQL, config.DatabaseDriverPostgres} {
+		t.Run(string(driver), func(t *testing.T) {
+			root := t.TempDir()
+			cfg := config.DatabaseConfig{Driver: driver, Path: filepath.Join(root, "app.db")}
+			switch driver {
+			case config.DatabaseDriverSQLite:
+			case config.DatabaseDriverMySQL:
+				cfg.DSN = databasetest.MySQLDSN(t)
+			case config.DatabaseDriverPostgres:
+				cfg.DSN = databasetest.PostgresDSN(t)
+			}
+			files := filepath.Join(root, "payloads")
+			db, err := testSchema.OpenWithFiles(cfg, files)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = database.Close(db) }()
+			if err := db.Exec("UPDATE workspaces SET name = 'saved'").Error; err != nil {
+				t.Fatal(err)
+			}
+			if deployment, err := database.OpenExisting(cfg); err != nil {
+				t.Fatal(err)
+			} else {
+				_ = database.Close(deployment)
+			}
+			if err := db.Exec("ALTER TABLE workspaces DROP COLUMN description").Error; err != nil {
+				t.Fatal(err)
+			}
+			assertRefused(t, cfg, files)
+			var name string
+			if err := db.Raw("SELECT name FROM workspaces").Scan(&name).Error; err != nil || name != "saved" || db.Migrator().HasColumn("workspaces", "description") {
+				t.Fatalf("startup modified a divergent installation: name=%q err=%v", name, err)
+			}
+		})
+	}
+}
+
+func assertRefused(t *testing.T, cfg config.DatabaseConfig, files string) {
+	t.Helper()
+	if db, err := testSchema.OpenWithFiles(cfg, files); err == nil || db != nil {
+		t.Fatal("startup adopted a different schema")
+	}
+	if db, err := database.OpenExisting(cfg); err == nil || db != nil {
+		t.Fatal("deployment opened a different schema")
+	}
+}
+
+func TestInstallationRequiresExactStructureAndIdentity(t *testing.T) {
+	for _, query := range []string{
+		"DELETE FROM grasp_bootstrap",
+		"UPDATE grasp_bootstrap SET fingerprint = 'wrong'",
+		"INSERT INTO grasp_bootstrap SELECT 2, fingerprint, complete FROM grasp_bootstrap",
+		"DROP TABLE task_spaces",
+		"DROP INDEX idx_delivery_turn",
+		"CREATE UNIQUE INDEX new_index ON workspaces(name)",
+		"ALTER TABLE artifacts ADD COLUMN unexpected TEXT",
+		"CREATE TABLE foreign_table (id INT)",
+		"CREATE VIEW foreign_view AS SELECT 1",
+	} {
+		t.Run(query, func(t *testing.T) {
+			root := t.TempDir()
+			cfg := config.DatabaseConfig{Path: filepath.Join(root, "app.db")}
+			db, err := testSchema.OpenSQLiteTest(cfg.Path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = database.Close(db) }()
+			if err := db.Exec(query).Error; err != nil {
+				t.Fatal(err)
+			}
+			assertRefused(t, cfg, filepath.Join(root, "payloads"))
+		})
+	}
+}
+
+func TestInterruptedInstallationRequiresMatchingTablesAndEmptyStorage(t *testing.T) {
+	root := t.TempDir()
+	cfg := config.DatabaseConfig{Path: filepath.Join(root, "pending.db")}
+	db, err := database.ConnectForTest(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = database.Close(db) }()
+	if err := database.StartBootstrapForTest(db); err != nil {
+		t.Fatal(err)
+	}
+	files := t.TempDir()
+	if err := os.WriteFile(filepath.Join(files, "preserve"), []byte("existing"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	assertRefused(t, cfg, files)
+	if err := db.Exec("CREATE TABLE projects (id INTEGER PRIMARY KEY)").Error; err != nil {
+		t.Fatal(err)
+	}
+	assertRefused(t, cfg, t.TempDir())
+	if db.Migrator().HasTable("workspaces") || db.Migrator().HasColumn("projects", "name") {
+		t.Fatal("bootstrap wrote to an unrecognized partial installation")
+	}
+}
+
+func TestInterruptedBeforeMetadataInsert(t *testing.T) {
+	cfg := config.DatabaseConfig{Path: filepath.Join(t.TempDir(), "pending.db")}
+	db, err := database.ConnectForTest(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Migrator().CreateTable(&database.BootstrapForTest{}); err != nil {
+		t.Fatal(err)
+	}
+	_ = database.Close(db)
+	db, err = testSchema.Open(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = database.Close(db) }()
+	if ready, err := database.SchemaReadyForTest(db); err != nil || !ready {
+		t.Fatalf("incomplete installation: %v", err)
 	}
 }

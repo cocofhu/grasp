@@ -1,14 +1,30 @@
 package api
 
-import "io"
+import (
+	"io"
+
+	"github.com/cocofhu/grasp/internal/lang"
+)
 
 // Getter looks up an Agent definition by name.
 type Getter interface {
 	Get(name string) (Agent, bool)
 }
 
+// Builtins describes the read-only role packs shipped with the server.
+type Builtins interface {
+	TeamTemplates() []TeamRoleTemplate
+	AllCreateTemplates() []TeamRoleTemplate
+	TeamRoleByID(id string) (TeamRoleTemplate, bool)
+	LoadTeamAgentTemplate(name string, language lang.Tag) (Agent, error)
+	ApplyCreateTemplate(id string, agent *Agent) error
+	CanonicalOnboardingNames(language lang.Tag) []string
+	IsProtectedOnboardingAgentName(name string) bool
+}
+
 // Profiles is the Agent definition port used by the Studio API.
 type Profiles interface {
+	Builtins() Builtins
 	Getter
 	List() []Agent
 	Effective(Agent) Agent
@@ -34,4 +50,22 @@ type Workspace interface {
 type SharedSettings interface {
 	Get() SharedAgentConfig
 	Save(SharedAgentConfig) error
+}
+
+// RuntimeProfiles supplies the same effective configuration and files to each launch.
+type RuntimeProfiles interface {
+	Getter
+	Effective(Agent) Agent
+	WorkDir(name string) string
+	SharedWorkDir() string
+}
+
+// Provisioning supplies the built-in roles and persists the selected profiles.
+type Provisioning interface {
+	Getter
+	Save(Agent) error
+	List() []Agent
+	WorkDir(name string) string
+	EnsureOnboardingSolo(SoloInstructions, []SoloInstructions, func() Agent) (bool, error)
+	Builtins() Builtins
 }

@@ -15,7 +15,7 @@ import (
 	"github.com/cocofhu/grasp/internal/notification"
 	notificationapi "github.com/cocofhu/grasp/internal/notification/api"
 	notificationhttp "github.com/cocofhu/grasp/internal/notification/httpapi"
-	"github.com/cocofhu/grasp/internal/run"
+	solo "github.com/cocofhu/grasp/internal/solo/api/storage"
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/driver/sqlite"
@@ -32,12 +32,12 @@ func setupNotificationHandler(t *testing.T) (*gin.Engine, *gorm.DB) {
 	if err := db.AutoMigrate(
 		&models.NotificationRead{},
 		&models.NotificationBaseline{},
-		&models.Run{},
+		&models.SoloSession{},
 		identityfixtures.SessionTable(),
 	); err != nil {
 		t.Fatal(err)
 	}
-	svc := notification.New(db, run.New(db))
+	svc := notification.New(db, solo.NewRecords(db))
 	h := &Handlers{Notifications: svc}
 	r := gin.New()
 	api := r.Group("/api", func(c *gin.Context) {
@@ -50,17 +50,15 @@ func setupNotificationHandler(t *testing.T) (*gin.Engine, *gorm.DB) {
 func TestNotificationHandlersIsolationAndMarkAll(t *testing.T) {
 	r, db := setupNotificationHandler(t)
 	start := time.Date(2026, 8, 10, 12, 0, 0, 0, time.UTC)
-	if err := db.Create(&models.Run{
-		ID: "r1", WorkflowID: "wf", WorkflowName: "demo", Title: "one",
-		Status: "completed", StartedAt: start, DurationSec: 1, Progress: 100,
-	}).Error; err != nil {
-		t.Fatal(err)
-	}
-	if err := db.Create(&models.Run{
-		ID: "r2", WorkflowID: "wf", WorkflowName: "demo", Title: "two",
-		Status: "failed", StartedAt: start.Add(time.Minute), DurationSec: 1, Progress: 100,
-	}).Error; err != nil {
-		t.Fatal(err)
+	for i, session := range []models.SoloSession{
+		{ID: "r1", UserID: "alice", Title: "one", Status: models.SoloStatusClosed},
+		{ID: "r2", UserID: "alice", Title: "two", Status: models.SoloStatusError},
+		{ID: "r3", UserID: "bob", Title: "private", Status: models.SoloStatusClosed},
+	} {
+		session.CreatedAt, session.UpdatedAt = start, start.Add(time.Duration(i+1)*time.Minute)
+		if err := db.Create(&session).Error; err != nil {
+			t.Fatal(err)
+		}
 	}
 	if err := db.Create(&models.NotificationBaseline{
 		Username:  "alice",
@@ -70,7 +68,7 @@ func TestNotificationHandlersIsolationAndMarkAll(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	req := httptest.NewRequest(http.MethodPost, "/api/notifications/read", bytes.NewBufferString(`{"runId":"r1"}`))
+	req := httptest.NewRequest(http.MethodPost, "/api/notifications/read", bytes.NewBufferString(`{"sessionId":"r1"}`))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("X-Test-User", "alice")
 	w := httptest.NewRecorder()
@@ -92,8 +90,8 @@ func TestNotificationHandlersIsolationAndMarkAll(t *testing.T) {
 	if err := json.Unmarshal(w2.Body.Bytes(), &bob); err != nil {
 		t.Fatal(err)
 	}
-	if len(bob.Items) == 0 {
-		t.Fatal("bob empty list")
+	if len(bob.Items) != 1 || bob.Items[0].SessionID != "r3" {
+		t.Fatalf("another account in Bob's inbox: %+v", bob.Items)
 	}
 	for _, it := range bob.Items {
 		if it.Unread {
@@ -111,12 +109,15 @@ func TestNotificationHandlersIsolationAndMarkAll(t *testing.T) {
 	if err := json.Unmarshal(w3.Body.Bytes(), &alice); err != nil {
 		t.Fatal(err)
 	}
+	if len(alice.Items) != 2 {
+		t.Fatalf("wrong account scope: %+v", alice.Items)
+	}
 	var aUnread, bUnread bool
 	for _, it := range alice.Items {
-		if it.RunID == "r1" {
+		if it.SessionID == "r1" {
 			aUnread = it.Unread
 		}
-		if it.RunID == "r2" {
+		if it.SessionID == "r2" {
 			bUnread = it.Unread
 		}
 	}

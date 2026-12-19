@@ -7,7 +7,7 @@ async function mockLists(page: Page) {
       await route.continue()
       return
     }
-    const list = /\/(?:workflows|agents)$/.test(path)
+    const list = /\/agents$/.test(path)
     await route.fulfill({ json: list ? [] : { items: [], total: 0 } })
   })
 }
@@ -30,6 +30,7 @@ async function attachmentSamples(character: Locator, times: number[]) {
 
 test('yume tail stays attached throughout idle, greeting, press and jump', async ({ page }) => {
   await mockLists(page)
+  await page.setViewportSize({ width: 1280, height: 960 })
   await page.goto('/dashboard-home-chat.html')
   const character = page.getByTestId('home-yume')
   await expect(character).toBeVisible({ timeout: 30_000 })
@@ -56,6 +57,7 @@ test('yume tail stays attached throughout idle, greeting, press and jump', async
 
 test('yume tail stays visible on the dark theme and keeps its outline on the light theme', async ({ page }) => {
   await mockLists(page)
+  await page.setViewportSize({ width: 1280, height: 960 })
   await page.goto('/dashboard-home-chat.html')
   const character = page.getByTestId('home-yume')
   await expect(character).toBeVisible({ timeout: 30_000 })
@@ -68,6 +70,7 @@ test('yume tail stays visible on the dark theme and keeps its outline on the lig
 
 test('reduced motion stops yume poses without moving its attachment or layout', async ({ page }) => {
   await mockLists(page)
+  await page.setViewportSize({ width: 1280, height: 960 })
   await page.goto('/dashboard-home-chat.html')
   const character = page.getByTestId('home-yume')
   await expect(character).toBeVisible({ timeout: 30_000 })

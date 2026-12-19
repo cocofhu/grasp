@@ -48,10 +48,10 @@ describe('referenceDrag', () => {
     const self = { kind: 'solo' as const, target: 's1', title: '' }
     expect(blockedReferenceDrop(self, { sessionId: 's1' })).toBe('self')
     expect(blockedReferenceDrop(self, { sessionId: 's2' })).toBeNull()
-    expect(blockedReferenceDrop(self, { runId: 'r', nodeId: 'n' })).toBeNull()
+    expect(blockedReferenceDrop(self, { sessionId: 'r' })).toBeNull()
     for (const kind of ['solo', 'artifact', 'github_discussion'] as const) {
-      expect(blockedReferenceDrop({ kind, target: 'x', title: '' }, { workflowId: 'w' }, false)).toBe('unsupported')
+      expect(blockedReferenceDrop({ kind, target: 'x', title: '' }, { sessionId: 's' }, false)).toBe('unsupported')
     }
-    expect(blockedReferenceDrop({ kind: 'github_pr', target: 'a/b#1', title: '' }, { workflowId: 'w' }, false)).toBeNull()
+    expect(blockedReferenceDrop({ kind: 'github_pr', target: 'a/b#1', title: '' }, { sessionId: 's' }, false)).toBeNull()
   })
 })

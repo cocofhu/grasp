@@ -1,0 +1,10 @@
+{
+  "layers": [
+    "platform",
+    "domain",
+    "app",
+    "entry",
+    "root"
+  ],
+  "unitsOfWork": []
+}

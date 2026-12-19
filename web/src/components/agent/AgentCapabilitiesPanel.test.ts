@@ -4,7 +4,7 @@ import { mount } from '@vue/test-utils'
 import { reactive } from 'vue'
 import { describe, expect, it } from 'vitest'
 import common from '@/locales/zh-CN/common.json'
-import nodes from '@/locales/zh-CN/nodes.json'
+import capabilityLabels from '@/locales/zh-CN/agentCapabilities.json'
 import pages from '@/locales/zh-CN/pages.json'
 import type { AgentCapabilities } from '@/lib/api/apiTypes'
 import type { AgentStudioDraft } from '@/lib/agent/agentStudioDraft'
@@ -15,7 +15,7 @@ function mountPanel(capabilities: AgentCapabilities | null) {
   const i18n = createI18n({
     legacy: false,
     locale: 'zh-CN',
-    messages: { 'zh-CN': { ...common, ...nodes, ...pages } },
+    messages: { 'zh-CN': { ...common, ...capabilityLabels, ...pages } },
   })
   const wrapper = mount(AgentCapabilitiesPanel, { props: { draft }, global: { plugins: [i18n] } })
   return { wrapper, draft }
@@ -23,62 +23,62 @@ function mountPanel(capabilities: AgentCapabilities | null) {
 
 async function check(wrapper: ReturnType<typeof mountPanel>['wrapper'], testid: string, on: boolean) {
   const el = wrapper.get(`[data-testid="${testid}"]`)
-  ;(el.element as HTMLInputElement).checked = on
-  await el.trigger('change')
+  if (el.attributes('aria-checked') !== String(on)) await el.trigger('click')
+  expect(el.attributes('aria-checked')).toBe(String(on))
 }
 
-describe('AgentCapabilitiesPanel', () => {
-  it('declares default capabilities for an undeclared Agent', async () => {
-    const { wrapper, draft } = mountPanel(null)
+describe('Agent tool permissions', () => {
+  it('allows each combination independently, starting with no permissions', async () => {
+    const { draft, wrapper } = mountPanel(null)
     await wrapper.get('[data-testid="caps-declare"]').trigger('click')
-    expect(draft.capabilities).toEqual({ interaction: 'auto', reads: ['*'] })
-    expect(wrapper.find('[data-testid="caps-interaction-auto"]').attributes('aria-checked')).toBe('true')
+    expect(draft.capabilities).toEqual({})
+    for (const [workspace, handoff] of [[true, false], [true, true], [false, true], [false, false]]) {
+      await check(wrapper, 'caps-tool-workspace_create', workspace!)
+      await check(wrapper, 'caps-tool-agent_handoff', handoff!)
+      expect(draft.capabilities?.tools).toEqual([workspace && 'workspace_create', handoff && 'agent_handoff'].filter(Boolean))
+    }
+    wrapper.unmount()
   })
 
-  it('switching to clarify grants ask_question without a manual review option', async () => {
-    const { wrapper, draft } = mountPanel({ interaction: 'auto', reads: ['*'] })
-    await wrapper.get('[data-testid="caps-interaction-clarify"]').trigger('click')
-    expect(draft.capabilities).toMatchObject({ interaction: 'clarify', tools: ['ask_question'] })
-    expect(wrapper.find('[data-testid="caps-review"]').exists()).toBe(false)
-    expect(wrapper.find('[data-testid="caps-error"]').exists()).toBe(false)
+  it('shows every grant once and keeps tool IDs out of the visible labels', () => {
+    const { wrapper } = mountPanel({})
+    const switches = wrapper.findAll('[role="switch"]')
+    const tools = capabilityLabels.agentCapabilities.tools
+    expect(switches.map(el => el.attributes('data-testid')).sort()).toEqual(
+      Object.keys(tools).map(name => 'caps-tool-' + name).sort(),
+    )
+    for (const [name, { label, desc }] of Object.entries(tools)) {
+      const control = wrapper.get('[data-testid="caps-tool-' + name + '"]')
+      expect(control.attributes('aria-label')).toBe(label)
+      expect(wrapper.get('#' + control.attributes('aria-describedby')).text()).toBe(desc)
+      expect(control.element.closest('label')?.title).toBe(name)
+      expect(wrapper.text()).not.toContain(name)
+    }
+    wrapper.unmount()
   })
 
-  it('shows the server-mirrored error when clarify lacks ask_question', async () => {
-    const { wrapper } = mountPanel({ interaction: 'clarify', tools: ['ask_question'] })
-    await check(wrapper, 'caps-tool-ask_question', false)
-    expect(wrapper.get('[data-testid="caps-error"]').text()).toContain('ask_question')
+  it('filters grants without editing the draft and updates counts after changes', async () => {
+    const { wrapper, draft } = mountPanel({ tools: ['agent_handoff', 'get_history'] })
+    const enabled = wrapper.get('[data-testid="caps-enabled"]')
+    await enabled.trigger('click')
+    expect(enabled.attributes('aria-pressed')).toBe('true')
+    expect(enabled.text()).toContain('2')
+    expect(wrapper.findAll('[role="switch"]')).toHaveLength(2)
+    expect(draft.capabilities?.tools).toEqual(['agent_handoff', 'get_history'])
+    await wrapper.get('[data-testid="caps-tool-agent_handoff"]').trigger('keydown', { key: ' ' })
+    expect(wrapper.find('[data-testid="caps-tool-agent_handoff"]').exists()).toBe(false)
+    expect(enabled.text()).toContain('1')
+    await wrapper.get('[data-testid="caps-tool-get_history"]').trigger('click')
+    expect(wrapper.get('[role="status"]').text()).toContain('还没有开启')
+    await wrapper.get('[data-testid="caps-all"]').trigger('click')
+    expect(wrapper.findAll('[role="switch"]')).toHaveLength(15)
+    expect(draft.capabilities?.tools).toEqual([])
+    wrapper.unmount()
   })
 
-  it('rejects duplicate writes', () => {
-    const dup = mountPanel({ interaction: 'auto', writes: [{ schema: 'plan' }, { schema: 'plan' }] })
-    expect(dup.wrapper.get('[data-testid="caps-error"]').text()).toContain('plan')
-  })
-
-  it('edits tools, reads, writes and maxRounds', async () => {
-    const { wrapper, draft } = mountPanel({ interaction: 'auto', reads: ['*'] })
-    expect(wrapper.find('[data-testid="caps-review"]').exists()).toBe(false)
-
-    await check(wrapper, 'caps-tool-set_preview', true)
-    expect(draft.capabilities?.tools).toEqual(['set_preview'])
-
-    await check(wrapper, 'caps-reads-all', false)
-    expect(draft.capabilities?.reads).toEqual([])
-    await check(wrapper, 'caps-read-plan', true)
-    expect(draft.capabilities?.reads).toEqual(['plan.json'])
-    await wrapper.get('[data-testid="caps-reads-other"]').setValue('notes.md, extra.txt')
-    expect(draft.capabilities?.reads).toEqual(['plan.json', 'notes.md', 'extra.txt'])
-
-    await check(wrapper, 'caps-write-test_result', true)
-    expect(draft.capabilities?.writes).toEqual([{ schema: 'test_result' }])
-    expect(wrapper.find('[data-testid="caps-gated"]').exists()).toBe(true)
-    await check(wrapper, 'caps-write-required-test_result', true)
-    expect(draft.capabilities?.writes).toEqual([{ schema: 'test_result', required: true }])
-    await check(wrapper, 'caps-write-test_result', false)
-    expect(draft.capabilities?.writes).toEqual([])
-
-    await wrapper.get('[data-testid="caps-max-rounds"]').setValue('5')
-    expect(draft.capabilities?.maxRounds).toBe(5)
-    await wrapper.get('[data-testid="caps-max-rounds"]').setValue('')
-    expect(draft.capabilities?.maxRounds).toBeUndefined()
+  it('reports unknown tools', () => {
+    const { wrapper } = mountPanel({ tools: ['unsupported'] })
+    expect(wrapper.get('[data-testid="caps-error"]').text()).toContain('unsupported')
+    wrapper.unmount()
   })
 })

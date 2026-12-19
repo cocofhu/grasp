@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { comicChapters, comicRoute, episodes, renderComicReader } from "./comics.mjs";
 import { test } from "node:test";
 import { comicEditionPlan, digest, pendingEditions, planEditions, readEdition } from "./comic-editions.mjs";
 
@@ -34,9 +35,9 @@ test("a reusable edition requires its current key, valid geometry and unmodified
   t.after(() => rm(dir, { recursive: true, force: true }));
   const task = { id: "001", language: "zh", input: digest("inputs") };
   const file = path.join(dir, "zh", "001.webp");
-  const bytes = await readFile(new URL("../site/assets/comics/workflow-gate.webp", import.meta.url));
-  const sheet = { input: task.input, sha256: digest(bytes), width: 672, height: 396,
-    panels: [[0, 0, 336, 198], [336, 0, 336, 198], [0, 198, 336, 198], [336, 198, 336, 198]] };
+  const bytes = await readFile(new URL("../site/assets/comics/feature-085.webp", import.meta.url));
+  const sheet = { input: task.input, sha256: digest(bytes), width: 720, height: 360,
+    panels: [[0, 0, 360, 180], [360, 0, 360, 180], [0, 180, 360, 180], [360, 180, 360, 180]] };
   const index = { zh: { "001": sheet }, en: {} };
   await mkdir(path.dirname(file), { recursive: true });
   await writeFile(file, bytes);
@@ -46,12 +47,23 @@ test("a reusable edition requires its current key, valid geometry and unmodified
 
   sheet.panels[0][2] = sheet.width + 1;
   assert.equal(await readEdition(task, index, dir), null);
-  sheet.panels[0][2] = 336;
+  sheet.panels[0][2] = 360;
   await writeFile(file, Buffer.concat([bytes, Buffer.from("corrupt")]));
   assert.deepEqual(await pendingEditions([task], index, dir), [task]);
 });
 
 test("all catalogued episodes have both editions and speaker anchors", () => {
   const plan = comicEditionPlan();
-  assert.equal(new Set(plan.map(task => `${task.language}/${task.id}`)).size, 1000);
+  assert.equal(new Set(plan.map(task => `${task.language}/${task.id}`)).size, episodes.length * 2);
+});
+
+test("reader navigation follows the published order across missing episode numbers", () => {
+  const index = episodes.findIndex((episode, i) => i > 0 && Number(episode.id) > Number(episodes[i - 1].id) + 1);
+  assert.ok(index > 0);
+  for (const [current, neighbor, rel] of [[index - 1, index, "next"], [index, index - 1, "prev"]]) {
+    const episode = episodes[current];
+    const chapter = comicChapters.find(item => item.episodes.includes(episode));
+    const html = renderComicReader(chapter, episode, "en", url => url);
+    assert.ok(html.includes('rel="' + rel + '" href="' + comicRoute("en", episodes[neighbor].id) + '"'));
+  }
 });

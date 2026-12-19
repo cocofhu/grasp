@@ -1,46 +1,13 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import type { SoloMessage } from '@/lib/api/apiTypes'
-import { textAfter, turnsFromMessages } from './acpTurn'
-import { draftFromProject, draftProblems, emptyDraft, inputFromDraft, isRepoUrl, repoNameFromUrl } from './projectForm'
-import { repoShort, soloPrefs } from './soloPrefs'
+import { turnsFromMessages } from './acpTurn'
+import { draftFromRepository, draftProblems, emptyDraft, inputFromDraft, isRepoUrl, repoNameFromUrl } from './repositoryForm'
+import { repoShort } from './soloPrefs'
 import { soloErrorText } from './soloErrors'
 import { repoTriggerLabel, sessionRepoLabel, soloCreateChoices } from './sessionRepos'
 
 const label = () => ''
 const chunk = (kind: string, text: string) => ({ op: 'event', data: { type: 'session_update', update: { sessionUpdate: kind, content: { type: 'text', text } } } })
-
-describe('soloPrefs.homeMode', () => {
-  function stubStorage(value: string | null) {
-    vi.stubGlobal('localStorage', { getItem: () => value, setItem: () => {}, removeItem: () => {} })
-  }
-
-  afterEach(() => vi.unstubAllGlobals())
-
-  it('defaults to solo when nothing is stored', () => {
-    stubStorage(null)
-    expect(soloPrefs.homeMode()).toBe('solo')
-    stubStorage('')
-    expect(soloPrefs.homeMode()).toBe('solo')
-  })
-
-  it('keeps an explicit solo or workflow choice', () => {
-    stubStorage('solo')
-    expect(soloPrefs.homeMode()).toBe('solo')
-    stubStorage('workflow')
-    expect(soloPrefs.homeMode()).toBe('workflow')
-  })
-
-  it('falls back to solo for unknown values or unavailable storage', () => {
-    stubStorage('board')
-    expect(soloPrefs.homeMode()).toBe('solo')
-    vi.stubGlobal('localStorage', {
-      getItem: () => {
-        throw new Error('denied')
-      },
-    })
-    expect(soloPrefs.homeMode()).toBe('solo')
-  })
-})
 
 describe('acpTurn', () => {
   it('rebuilds turns from persisted messages, replaying events', () => {
@@ -63,9 +30,9 @@ describe('acpTurn', () => {
   })
 
   it.each<{ events: NonNullable<SoloMessage['events']>; error?: string }>([
-    { events: [{ data: { type: 'error_text', text: 'Unexpected server error. Check server logs for details.' } }, { data: { type: 'prompt_done', stopReason: 'failed' } }], error: 'Unexpected server error. Check server logs for details.' },
-    { events: [{ data: { type: 'prompt_done', stopReason: 'failed' } }] },
-    { events: [{ data: { type: 'prompt_done', stopReason: 'refusal' } }] },
+    { events: [{ op: 'event', data: { type: 'error_text', text: 'Unexpected server error. Check server logs for details.' } }, { op: 'event', data: { type: 'prompt_done', stopReason: 'failed' } }], error: 'Unexpected server error. Check server logs for details.' },
+    { events: [{ op: 'event', data: { type: 'prompt_done', stopReason: 'failed' } }] },
+    { events: [{ op: 'event', data: { type: 'prompt_done', stopReason: 'refusal' } }] },
   ])('recovers provider failures from history incorrectly persisted as ok', ({ events, error }) => {
     const [turn] = turnsFromMessages([{
       id: 'a1', sessionId: 's', role: 'assistant', content: '', status: 'ok', error: '', createdAt: '', events,
@@ -89,49 +56,22 @@ describe('acpTurn', () => {
   it('preserves explicit stopped status and stored diagnostics when replaying errors', () => {
     const [turn] = turnsFromMessages([{
       id: 'a1', sessionId: 's', role: 'assistant', content: '', status: 'stopped', error: 'Stopped by user', createdAt: '',
-      events: [{ data: { type: 'error_text', text: 'Provider interrupted' } }],
+      events: [{ op: 'event', data: { type: 'error_text', text: 'Provider interrupted' } }],
     }], label, 'Tool')
     expect(turn).toMatchObject({ status: 'stopped', error: 'Stopped by user' })
   })
 
   const tool = { op: 'event', data: { type: 'session_update', update: { sessionUpdate: 'tool_call', toolCallId: 't1', title: 'Shell' } } }
 
-  it('finishes a reply whose saved timeline was cut, from its content', () => {
-    const dots = Array.from({ length: 5997 }, () => chunk('agent_thought_chunk', '.'))
-    const midSentence = [chunk('agent_message_chunk', 'Checking.'), tool, ...dots, chunk('agent_message_chunk', 'Half')]
-    const afterThinking = [chunk('agent_message_chunk', 'Checking.'), tool, chunk('agent_message_chunk', 'Half'), ...dots]
-    const content = 'Checking.\n\nHalf way.\n\nDone: **#1**.'
-    const [cut, afterThought] = turnsFromMessages([
-      { id: 'a1', sessionId: 's', role: 'assistant', content, createdAt: '', events: midSentence },
-      { id: 'a2', sessionId: 's', role: 'assistant', content, createdAt: '', events: afterThinking },
-    ], label, 'Tool')
-    expect(midSentence).toHaveLength(6000)
-    expect(afterThinking).toHaveLength(6000)
-    expect(cut!.text).toBe(content)
-    expect(cut!.steps.at(-1)).toEqual({ kind: 'message', text: 'Half way.\n\nDone: **#1**.' })
-    expect(afterThought!.text).toBe(content)
-    expect(afterThought!.steps.at(-1)).toEqual({ kind: 'message', text: 'way.\n\nDone: **#1**.' })
-
-    // The server folds a cut reply on read and flags it instead.
-    const [folded] = turnsFromMessages([
-      { id: 'a3', sessionId: 's', role: 'assistant', content, createdAt: '', eventsTruncated: true, events: [chunk('agent_message_chunk', 'Checking.'), tool, chunk('agent_message_chunk', 'Half')] },
-    ], label, 'Tool')
-    expect(folded!.text).toBe(content)
-  })
-
-  it('leaves complete or unrelated timelines as they were', () => {
+  it('uses the saved timeline regardless of event count', () => {
     const events = [chunk('agent_message_chunk', 'Checking.'), tool, chunk('agent_message_chunk', 'Half')]
     const full = [...events, ...Array.from({ length: 5997 }, () => chunk('agent_thought_chunk', '.'))]
     const [whole, other] = turnsFromMessages([
       { id: 'a1', sessionId: 's', role: 'assistant', content: 'Checking.\n\nHalf way.', createdAt: '', events },
-      { id: 'a2', sessionId: 's', role: 'assistant', content: 'Something else', createdAt: '', events: full },
+      { id: 'a2', sessionId: 's', role: 'assistant', content: 'Checking.\n\nHalf way.', createdAt: '', events: full },
     ], label, 'Tool')
     expect(whole!.text).toBe('Checking.\n\nHalf')
     expect(other!.text).toBe('Checking.\n\nHalf')
-    expect(textAfter('a b', 'a\nb c  ')).toBe(' c')
-    expect(textAfter('ab', 'ab\n')).toBe('')
-    expect(textAfter('ab', 'ab')).toBe('')
-    expect(textAfter('ax', 'ab')).toBeNull()
   })
 })
 
@@ -140,11 +80,11 @@ describe('session repos', () => {
     expect(repoTriggerLabel([], () => '', '不绑定仓库')).toBe('不绑定仓库')
     expect(repoTriggerLabel(['a'], (id) => (id === 'a' ? 'grasp' : ''), '不绑定仓库')).toBe('grasp')
     expect(repoTriggerLabel(['a', 'b', 'c'], (id) => id, '不绑定仓库')).toBe('a +2')
-    expect(sessionRepoLabel({ repos: [{ position: 0, projectId: 'a', name: 'grasp', repoUrl: 'https://github.com/acme/grasp.git', repoDirName: 'grasp' }] })).toBe('grasp')
+    expect(sessionRepoLabel({ repos: [{ position: 0, repositoryId: 'a', name: 'grasp', repoUrl: 'https://github.com/acme/grasp.git', repoDirName: 'grasp' }] })).toBe('grasp')
     expect(sessionRepoLabel({
       repos: [
-        { position: 0, projectId: 'a', name: 'grasp', repoUrl: 'https://github.com/acme/grasp.git', repoDirName: 'grasp' },
-        { position: 1, projectId: 'b', name: 'webapp', repoUrl: 'https://github.com/acme/webapp.git', repoDirName: 'webapp' },
+        { position: 0, repositoryId: 'a', name: 'grasp', repoUrl: 'https://github.com/acme/grasp.git', repoDirName: 'grasp' },
+        { position: 1, repositoryId: 'b', name: 'webapp', repoUrl: 'https://github.com/acme/webapp.git', repoDirName: 'webapp' },
       ],
     })).toBe('grasp +1')
     expect(sessionRepoLabel({})).toBe('')
@@ -154,8 +94,8 @@ describe('session repos', () => {
 
   it('sends branch overrides only when they are non-empty', () => {
     expect(soloCreateChoices([' a ', 'b'], { a: ' feat ', b: '  ' })).toEqual([
-      { projectId: 'a', branch: 'feat' },
-      { projectId: 'b' },
+      { repositoryId: 'a', branch: 'feat' },
+      { repositoryId: 'b' },
     ])
     expect(soloCreateChoices([], {})).toEqual([])
   })
@@ -180,7 +120,7 @@ describe('session repos', () => {
   })
 })
 
-describe('projectForm', () => {
+describe('repositoryForm', () => {
   it('validates repo URLs and derives directory names', () => {
     expect(isRepoUrl('https://github.com/acme/app.git')).toBe(true)
     expect(isRepoUrl('git@github.com:acme/app.git')).toBe(true)
@@ -211,7 +151,7 @@ describe('projectForm', () => {
       createdAt: '',
       updatedAt: '',
     }
-    const draft = draftFromProject(raw)
+    const draft = draftFromRepository(raw)
     const body = inputFromDraft(draft)
     expect(body).toEqual({
       name: 'app',
@@ -252,14 +192,14 @@ describe('projectForm', () => {
 
   it('keeps the repository URL placeholder to a single HTTPS example', async () => {
     const zh = (await import('@/locales/zh-CN/pages.json')).default as {
-      pages: { projects: { form: { repoUrlPlaceholder: string }; subtitle: string } }
+      pages: { repositories: { form: { repoUrlPlaceholder: string }; subtitle: string } }
     }
     const en = (await import('@/locales/en/pages.json')).default as {
-      pages: { projects: { form: { repoUrlPlaceholder: string }; subtitle: string } }
+      pages: { repositories: { form: { repoUrlPlaceholder: string }; subtitle: string } }
     }
-    expect(zh.pages.projects.form.repoUrlPlaceholder).toBe('https://github.com/acme/app.git')
-    expect(en.pages.projects.form.repoUrlPlaceholder).toBe('https://github.com/acme/app.git')
-    expect(zh.pages.projects.subtitle).not.toMatch(/凭据|环境变量/)
-    expect(en.pages.projects.subtitle).not.toMatch(/credential|variable/i)
+    expect(zh.pages.repositories.form.repoUrlPlaceholder).toBe('https://github.com/acme/app.git')
+    expect(en.pages.repositories.form.repoUrlPlaceholder).toBe('https://github.com/acme/app.git')
+    expect(zh.pages.repositories.subtitle).not.toMatch(/凭据|环境变量/)
+    expect(en.pages.repositories.subtitle).not.toMatch(/credential|variable/i)
   })
 })

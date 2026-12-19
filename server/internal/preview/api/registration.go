@@ -19,10 +19,9 @@ const (
 	PreviewModeVNC    PreviewMode = "vnc"
 )
 
-// PreviewPort is a registered preview endpoint of an Agent node (set_preview).
+// PreviewPort is a registered preview endpoint of a session (set_preview).
 type PreviewPort struct {
-	RunID       string                       `json:"runId"`
-	NodeID      string                       `json:"nodeId"`
+	SessionID   string                       `json:"sessionId"`
 	Kind        previewtypes.PreviewPortKind `json:"kind,omitempty"`
 	Port        int                          `json:"port"`
 	URL         string                       `json:"url,omitempty"`
@@ -44,8 +43,7 @@ type PreviewPort struct {
 	// DirectURL is the browser-facing http://IP:port/ when Mode=direct.
 	DirectURL string `json:"directUrl,omitempty"`
 	// Healthy is true when ProbeHTTPPort succeeded at registration time.
-	// set_preview only succeeds when Healthy; HasHealthyPreview gates
-	// production-phase completion / early park into review.
+	// set_preview requires a healthy endpoint.
 	Healthy bool `json:"healthy"`
 	// KeepalivePID is the detached listener pid checked at registration (0 when unknown).
 	KeepalivePID int       `json:"keepalivePid,omitempty"`

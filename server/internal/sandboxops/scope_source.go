@@ -1,32 +1,36 @@
 package sandboxops
 
 import (
+	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox/api/storage"
+
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
-	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox"
-	"github.com/cocofhu/grasp/internal/solo"
+
+	solo "github.com/cocofhu/grasp/internal/solo/api/storage"
 	"gorm.io/gorm"
 )
 
-// SoloScopeSource resolves the resident token and its current Solo owner.
-// Starting and stopping sessions participate while the Agent initializes or
-// saves the workspace.
-func SoloScopeSource(db *gorm.DB, agents agentapi.Getter) mcp.ScopeSource {
+// SessionScopeSource verifies the individual bearer and its project on every request.
+func SessionScopeSource(db *gorm.DB, agents agentapi.Getter) mcp.ScopeSource {
 	residents, sessions := sandboxrecords.NewRecords(db), solo.NewRecords(db)
-	return func(runID string) (string, bool, bool) {
-		row, err := residents.SoloScopeBinding(runID)
+	return func(sessionID string) (string, bool, bool) {
+		row, err := sessions.Load(sessionID)
 		if err != nil {
 			return "", false, false
 		}
-		if row.Status == models.SandboxStatusError {
-			return row.Token, false, true
+		if row.Status != models.SoloStatusRunning || row.ToolToken == "" || row.ChatID == "" {
+			return "", false, true
+		}
+		sb, err := residents.Get(row.SandboxID)
+		if err != nil || sb.Status != models.SandboxStatusRunning || sb.CleanupPending || !sb.OwnedBy(row.UserID) || *sb.ProjectID != row.ProjectID {
+			return "", false, true
 		}
 		if agents != nil {
-			if _, ok := agents.Get(row.Profile); !ok {
-				return row.Token, false, true
+			if _, ok := agents.Get(row.AgentName); !ok {
+				return "", false, true
 			}
 		}
-		return row.Token, sessions.HoldsMCPScope(row.ThreadID, row.ID, row.Profile), true
+		return row.ToolToken, true, true
 	}
 }

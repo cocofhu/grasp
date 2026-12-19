@@ -17,15 +17,16 @@ type referenceFake struct {
 	calls int
 }
 
-func (f *referenceFake) ReadReference(runID, refID string, req ConversationHistoryRequest) (ConversationHistoryPage, error) {
+func (f *referenceFake) ReadReference(sessionID, refID string, req ConversationHistoryRequest) (ConversationHistoryPage, error) {
 	f.calls++
-	f.runID, f.refID, f.req = runID, refID, req
+	f.sessionID, f.refID, f.req = sessionID, refID, req
 	return ConversationHistoryPage{ConversationID: "other", Ref: refID, Messages: []ConversationHistoryMessage{{ID: "m1", Role: "user", Content: "登录重构要求"}}}, f.err
 }
 
 func TestReadReferenceAuthorizesAndValidates(t *testing.T) {
 	h := NewHost(&memStore{})
 	token := grantScope(h, "current")
+	h.SetActiveSession("current", capsHistory, "")
 	if text, failed := h.runTool("current", token, "read_reference", map[string]any{"ref": "ref-1"}); !failed || !strings.Contains(text, "不可用") {
 		t.Fatalf("missing reader must fail: %s", text)
 	}
@@ -44,7 +45,7 @@ func TestReadReferenceAuthorizesAndValidates(t *testing.T) {
 		{"negative limit", token, map[string]any{"ref": "ref-1", "limit": -2}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if text, failed := h.runTool("current", tc.token, "read_reference", tc.args); !failed || !strings.Contains(text, "read_reference failed") {
+			if text, failed := h.runTool("current", tc.token, "read_reference", tc.args); !failed || text == "" || (tc.token == token && !strings.Contains(text, "read_reference failed")) {
 				t.Fatalf("accepted: %s", text)
 			}
 		})
@@ -53,7 +54,7 @@ func TestReadReferenceAuthorizesAndValidates(t *testing.T) {
 		t.Fatalf("invalid input reached provider: %d", f.calls)
 	}
 	text, failed := h.runTool("current", token, "read_reference", map[string]any{"ref": "ref-1"})
-	if failed || !strings.Contains(text, "登录重构要求") || !strings.Contains(text, `"ref":"ref-1"`) || f.req.View != "summary" || f.req.Limit != 20 || f.runID != "current" {
+	if failed || !strings.Contains(text, "登录重构要求") || !strings.Contains(text, `"ref":"ref-1"`) || f.req.View != "summary" || f.req.Limit != 20 || f.sessionID != "current" {
 		t.Fatalf("default read: %s %+v", text, f.req)
 	}
 	if _, failed = h.runTool("current", token, "read_reference", map[string]any{"ref": "ref-1", "view": "messages", "cursor": "c", "limit": 5}); failed || f.req.Cursor != "c" || f.req.Limit != 5 {
@@ -72,7 +73,7 @@ func TestReadReferenceAuthorizesAndValidates(t *testing.T) {
 func TestReadReferenceAlwaysListedForSolo(t *testing.T) {
 	h := NewHost(&memStore{})
 	grantScope(h, "current")
-	h.SetActiveNode("current", "solo", nil, "")
+	h.SetActiveSession("current", capsHistory, "")
 	listed := func() bool {
 		for _, tool := range h.listedTools("current") {
 			if tool["name"] == "read_reference" {
@@ -89,19 +90,14 @@ func TestReadReferenceAlwaysListedForSolo(t *testing.T) {
 	if !listed() {
 		t.Fatal("read_reference must be listed before the first @")
 	}
-	h.SetActiveNode("current", "workflow-node", nil, "")
-	if !listed() {
-		t.Fatal("read_reference must be listed on workflow nodes")
-	}
-	for _, tool := range h.listedTools("current") {
-		if tool["name"] == "get_history" {
-			t.Fatal("get_history advertised outside Solo")
-		}
+	h.SetActiveSession("current", nil, "")
+	if listed() {
+		t.Fatal("revoked access")
 	}
 	grantScope(h, "idle")
 	for _, tool := range h.listedTools("idle") {
 		if tool["name"] == "read_reference" {
-			t.Fatal("read_reference advertised without an active node")
+			t.Fatal("read_reference advertised without an active session")
 		}
 	}
 	if got := DescribeMCPAudit("read_reference", map[string]any{"ref": "ref-1"}, "secret text", false).Text; !strings.Contains(got, "read reference") || !strings.Contains(got, "ref-1") || strings.Contains(got, "secret") {
@@ -111,20 +107,20 @@ func TestReadReferenceAlwaysListedForSolo(t *testing.T) {
 
 func TestHistoryToolsFollowTheReadingAgentLanguage(t *testing.T) {
 	h := NewHost(&memStore{})
-	runID := models.SoloArtifactRunPrefix + "en"
-	token := grantScope(h, runID)
+	sessionID := models.SoloSessionPrefix + "en"
+	token := grantScope(h, sessionID)
 	f := &referenceFake{}
 	h.SetConversationHistoryProvider(f)
-	h.SetActiveNode(runID, "solo", nil, lang.EN)
-	if _, failed := h.runTool(runID, token, "get_history", nil); failed || f.req.Language != lang.EN {
+	h.SetActiveSession(sessionID, capsHistory, lang.EN)
+	if _, failed := h.runTool(sessionID, token, "get_history", nil); failed || f.req.Language != lang.EN {
 		t.Fatalf("get_history language = %q", f.req.Language)
 	}
 	f.req = ConversationHistoryRequest{}
-	if _, failed := h.runTool(runID, token, "read_reference", map[string]any{"ref": "ref-1"}); failed || f.req.Language != lang.EN {
+	if _, failed := h.runTool(sessionID, token, "read_reference", map[string]any{"ref": "ref-1"}); failed || f.req.Language != lang.EN {
 		t.Fatalf("read_reference language = %q", f.req.Language)
 	}
 	described := map[string]string{}
-	for _, tool := range h.listedTools(runID) {
+	for _, tool := range h.listedTools(sessionID) {
 		name, _ := tool["name"].(string)
 		described[name], _ = tool["description"].(string)
 	}
@@ -134,16 +130,14 @@ func TestHistoryToolsFollowTheReadingAgentLanguage(t *testing.T) {
 	}
 }
 
-type boundWorkflowHistory struct{ conversationHistoryFake }
-
-func (*boundWorkflowHistory) CanReadConversationHistory(id string) bool { return id == "bound" }
-
-func TestWorkflowHistoryDiscoveryFollowsBinding(t *testing.T) {
+func TestHistoryDiscoveryFollowsGrants(t *testing.T) {
 	h := NewHost(&memStore{})
-	h.SetConversationHistoryProvider(&boundWorkflowHistory{})
+	h.SetConversationHistoryProvider(&conversationHistoryFake{})
 	for _, id := range []string{"bound", "unbound"} {
 		token := grantScope(h, id)
-		h.SetActiveNode(id, "implement", nil, lang.EN)
+		if id == "bound" {
+			h.SetActiveSession(id, capsHistory, lang.EN)
+		}
 		listed := false
 		for _, tool := range h.listedTools(id) {
 			if tool["name"] == "get_history" {
@@ -154,33 +148,15 @@ func TestWorkflowHistoryDiscoveryFollowsBinding(t *testing.T) {
 			t.Fatalf("listed history for %s: %v", id, listed)
 		}
 		if listed {
+			var summary string
+			h.SetAuditHook(func(_, _ string, _ map[string]any, result string, _ bool) { summary = result })
 			status, body := h.ServeRPC(id, token, []byte(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_history","arguments":{"view":"messages"}}}`))
 			if status != 200 || !strings.Contains(string(body), "current-thread") {
 				t.Fatalf("history result: %s", body)
 			}
-			calls, ack := h.SnapshotMcpCalls(id, "implement")
-			if len(calls) != 1 || !strings.HasPrefix(calls[0].Result, "[conversation body omitted:") {
-				t.Fatalf("history trace: %+v", calls)
-			}
-			ack()
-			if pending, done := h.SnapshotMcpCalls(id, "implement"); len(pending) != 0 || done != nil {
-				t.Fatal("saved calls remain buffered")
+			if !strings.HasPrefix(summary, "[conversation body omitted:") {
+				t.Fatalf("history summary: %s", summary)
 			}
 		}
-	}
-}
-
-func TestMcpSnapshotAcknowledgesOnlySavedCalls(t *testing.T) {
-	h := NewHost(&memStore{})
-	h.recordMcpCall("r", "n", models.McpCall{Tool: "first"})
-	calls, ack := h.SnapshotMcpCalls("r", "n")
-	if len(calls) != 1 || len(h.PeekMcpCalls("r", "n")) != 1 {
-		t.Fatal("snapshot consumed pending calls")
-	}
-	h.recordMcpCall("r", "n", models.McpCall{Tool: "next"})
-	ack()
-	ack() // A repeated acknowledgement cannot consume a different prefix.
-	if left := h.TakeMcpCalls("r", "n"); len(left) != 1 || left[0].Tool != "next" {
-		t.Fatalf("uncommitted calls: %v", left)
 	}
 }

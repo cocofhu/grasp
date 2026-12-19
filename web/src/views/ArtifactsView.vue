@@ -2,9 +2,9 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
-import ArtifactList from '@/components/run/ArtifactList.vue'
-import ArtifactPreview from '@/components/run/ArtifactPreview.vue'
-import RefreshStrip from '@/components/run/RefreshStrip.vue'
+import ArtifactList from '@/components/conversation/ArtifactList.vue'
+import ArtifactPreview from '@/components/conversation/ArtifactPreview.vue'
+import RefreshStrip from '@/components/conversation/RefreshStrip.vue'
 import AppButton from '@/components/ui/AppButton.vue'
 import AppSkeleton from '@/components/ui/AppSkeleton.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
@@ -13,6 +13,7 @@ import Pagination from '@/components/ui/Pagination.vue'
 import ResourceList from '@/components/ui/ResourceList.vue'
 import { api } from '@/lib/api/api'
 import {
+  type ArtifactTree,
   buildArtifactTreeNodes,
   describeSelection,
   resolveArtifactSelection,
@@ -24,14 +25,14 @@ import {
   type ArtifactSelection,
 } from '@/lib/artifacts/artifactTree'
 import { useBreakpoint } from '@/lib/composables/useBreakpoint'
-import { groupByRun } from '@/lib/run/artifactGroups'
-import type { Artifact, ArtifactTree, Run } from '@/lib/shared/types'
+import { groupBySession } from '@/lib/conversation/artifactGroups'
+import type { Artifact } from '@/lib/shared/types'
 
 type MobileStep = 'list' | 'preview'
 
 const PAGE_SIZE = 20
 const SEARCH_DEBOUNCE_MS = 300
-const SELECTION_QUERY_KEYS = ['workflow', 'session'] as const
+const SELECTION_QUERY_KEYS = ['session'] as const
 
 const { t } = useI18n()
 const route = useRoute()
@@ -45,7 +46,7 @@ const treeFailed = ref(false)
 let treeLoadGen = 0
 
 const pageArtifacts = ref<Artifact[]>([])
-/** Run count when paging with groupBy=run. */
+/** Matched session count. */
 const pageTotal = ref(0)
 const page = ref(1)
 const listLoading = ref(false)
@@ -54,8 +55,6 @@ let pageLoadGen = 0
 
 const activeArtifact = ref<Artifact | null>(null)
 const previewArtifacts = ref<Artifact[]>([])
-/** Full Run for page.html version choices; null when load fails (degrade: no chip). */
-const previewRun = ref<Run | null>(null)
 const searchText = ref('')
 const searchQ = ref('')
 let searchTimer: ReturnType<typeof setTimeout> | null = null
@@ -117,7 +116,6 @@ watch(treeSheetOpen, async (open) => {
 const treeLabels = computed(() => ({
   all: t('pages.artifacts.title'),
   session: t('pages.artifacts.sessionArtifacts'),
-  unnamedWorkflow: t('pages.workflowEditor.unnamedWorkflow'),
 }))
 const treeNodes = computed(() => buildArtifactTreeNodes(tree.value, treeLabels.value))
 const treeTotal = computed(() => tree.value?.count ?? 0)
@@ -125,10 +123,10 @@ const treeTotal = computed(() => tree.value?.count ?? 0)
 const selection = computed(() => resolveArtifactSelection(tree.value, selectionFromQuery(route.query)))
 const activeKey = computed(() => selectionTreeKey(selection.value))
 const selectionInfo = computed(() => describeSelection(tree.value, selection.value, treeLabels.value))
-const listTitle = computed(() => t('pages.artifacts.runGroups', { n: pageTotal.value }))
+const listTitle = computed(() => t('pages.artifacts.sessionGroups', { n: pageTotal.value }))
 const pageSummary = computed(() => t('pages.artifacts.pageSummary', { page: page.value, pages: Math.max(1, Math.ceil(pageTotal.value / PAGE_SIZE)) }))
 
-const runSections = computed(() => groupByRun(pageArtifacts.value))
+const sessionSections = computed(() => groupBySession(pageArtifacts.value))
 
 const firstLoad = computed(() => treeLoading.value && !tree.value)
 const noArtifacts = computed(() => !treeLoading.value && !treeFailed.value && !treeTotal.value)
@@ -162,7 +160,8 @@ async function loadTree() {
   const gen = ++treeLoadGen
   treeLoading.value = true
   try {
-    const data = await api.getArtifactTree()
+    const [result, inventory] = await Promise.all([api.listSoloSessions(), api.listArtifacts({ page: 1, pageSize: 1 })])
+    const data = { sessions: result.sessions ?? [], count: inventory.total }
     if (gen !== treeLoadGen) return
     tree.value = data
     treeFailed.value = false
@@ -188,10 +187,10 @@ async function loadPage({ showLoading = true, dropOnFail = false }: { showLoadin
   try {
     const data = await api.listArtifacts({
       ...selectionScope(sel),
+      groupBy: 'session',
       q: searchQ.value || undefined,
       page: page.value,
       pageSize: PAGE_SIZE,
-      groupBy: 'run',
     })
     if (gen !== pageLoadGen) return
     pageArtifacts.value = Array.isArray(data.items) ? data.items : []
@@ -308,21 +307,17 @@ watch(pageArtifacts, (list) => {
 })
 
 watch(
-  () => activeArtifact.value?.runId,
-  async (runId) => {
+  () => activeArtifact.value?.sessionId,
+  async (sessionId) => {
     previewArtifacts.value = []
-    previewRun.value = null
-    if (!runId) return
+    if (!sessionId) return
     try {
-      const run = await api.getRun(runId)
-      if (activeArtifact.value?.runId !== runId) return
-      previewArtifacts.value = Array.isArray(run.artifacts) ? run.artifacts : []
-      previewRun.value = run
+      const resources = await api.getSoloResources(sessionId)
+      if (activeArtifact.value?.sessionId !== sessionId) return
+      previewArtifacts.value = Array.isArray(resources.artifacts) ? resources.artifacts : []
     } catch {
-      if (activeArtifact.value?.runId !== runId) return
-      // Run detail unavailable: still preview list content, no version chip.
-      previewArtifacts.value = pageArtifacts.value.filter((a) => a.runId === runId)
-      previewRun.value = null
+      if (activeArtifact.value?.sessionId !== sessionId) return
+      previewArtifacts.value = pageArtifacts.value.filter((a) => a.sessionId === sessionId)
     }
   },
 )
@@ -363,7 +358,7 @@ onBeforeUnmount(() => {
           </template>
           <h2 v-else class="text-lg font-semibold text-txt">{{ t('pages.artifacts.title') }}</h2>
         </nav>
-        <span v-if="!firstLoad && !treeFailedNoCache" class="shrink-0 text-xs tabular-nums text-txt3" data-testid="artifacts-total">{{ t('pages.artifacts.total', { n: selectionInfo?.count ?? treeTotal }) }}</span>
+        <span v-if="!firstLoad && !treeFailedNoCache" class="shrink-0 text-xs tabular-nums text-txt3" data-testid="artifacts-total">{{ t('pages.artifacts.total', { n: treeTotal }) }}</span>
       </div>
       <div v-if="!noArtifacts && !treeFailedNoCache" class="artifact-library-tools">
         <label class="artifact-library-search">
@@ -431,7 +426,7 @@ onBeforeUnmount(() => {
             </div>
             <Transition v-else name="ui-fade" mode="out-in">
               <div :key="activeKey" class="flex min-h-0 flex-1 flex-col">
-                <ArtifactList ref="artifactListRef" :artifacts="pageArtifacts" :run-sections="runSections" :active-id="activeArtifact?.id" scope="platform" server-search :search="searchText" :group-total="selectionInfo?.count ?? 0" :header-title="listTitle" hide-count hide-search :empty-text="t('pages.artifacts.emptySelection')" class="min-h-0 flex-1" @select="selectArtifact" />
+                <ArtifactList ref="artifactListRef" :artifacts="pageArtifacts" :session-sections="sessionSections" :active-id="activeArtifact?.id" scope="platform" server-search :search="searchText" :group-total="pageTotal" :header-title="listTitle" hide-count hide-search :empty-text="t('pages.artifacts.emptySelection')" class="min-h-0 flex-1" @select="selectArtifact" />
                 <Pagination v-if="pageTotal > PAGE_SIZE" v-model:page="page" :page-size="PAGE_SIZE" :total="pageTotal" :summary-override="pageSummary" class="shrink-0" />
               </div>
             </Transition>
@@ -441,7 +436,7 @@ onBeforeUnmount(() => {
               <div class="mb-3 h-6 w-48 animate-pulse rounded bg-elevated" />
               <div class="h-64 w-full animate-pulse rounded-md bg-elevated" />
             </div>
-            <ArtifactPreview v-else :artifact="activeArtifact" scope="platform" :artifacts="previewArtifacts" :run="previewRun" :run-id="activeArtifact?.runId" @deleted="onArtifactDeleted" />
+            <ArtifactPreview v-else :artifact="activeArtifact" scope="platform" :artifacts="previewArtifacts" :session-id="activeArtifact?.sessionId" @deleted="onArtifactDeleted" />
           </div>
         </div>
       </template>

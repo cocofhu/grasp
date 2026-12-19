@@ -9,14 +9,15 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/models"
+	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox/api/storage"
 	"github.com/cocofhu/grasp/internal/sandboxops"
 
-	"github.com/cocofhu/grasp/internal/models"
-	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox"
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
-	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/record"
-	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 
+	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/api/record"
+
+	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/rs/zerolog/log"
 	"golang.org/x/crypto/ssh"
 )
@@ -35,20 +36,7 @@ func (s *Service) acpConnection(ctx context.Context, id uint) (string, int, stri
 	if err != nil {
 		return "", 0, "", err
 	}
-	s.mu.Lock()
-	ls := s.live[id]
-	switching := ls != nil && ls.switching
-	s.mu.Unlock()
-	if switching {
-		return "", 0, "", errSandboxSwitching
-	}
 	host, port, password := row.Host, row.ACPPort, row.Token
-	if ls != nil && ls.sb != nil {
-		host, port = ls.sb.Host, ls.sb.Port
-		if password == "" {
-			password = ls.sb.Password
-		}
-	}
 	// Gateway listeners are local to this Grasp process. Never trust a saved
 	// loopback port after restart, or fall back to it when the gateway is down.
 	if s.mgr != nil && s.mgr.Gateway() != nil && s.mgr.Gateway().UsesGatewayTransport(row.Name) {
@@ -85,49 +73,6 @@ func (s *Service) ChatModelSettings(ctx context.Context, id uint) (sandbox.ChatM
 		return sandbox.ChatModelSettings{}, err
 	}
 	return sandbox.GetChatModelSettings(ctx, host, port, password)
-}
-
-// AlignChatSettings changes the default chat's model, effort and speed tier as
-// one unit at a turn boundary; empty model follows the primary model. Matching
-// settings do not restart the coding agent, nor does a failed read. Older
-// bundles continue to support model-only switches; they cannot silently
-// accept a requested reasoning effort that they do not expose.
-func (s *Service) AlignChatSettings(ctx context.Context, id uint, model, effort, tier string) (sandboxops.ChatSwitch, error) {
-	host, port, password, err := s.acpConnection(ctx, id)
-	if err != nil {
-		return sandboxops.ChatSwitch{}, err
-	}
-	current, err := sandbox.GetChatModelSettings(ctx, host, port, password)
-	if err != nil {
-		return sandboxops.ChatSwitch{}, fmt.Errorf("%w: %w", sandboxops.ErrChatModelUnknown, err)
-	}
-	model, effort, tier = strings.TrimSpace(model), strings.TrimSpace(effort), strings.TrimSpace(tier)
-	var wantTier *string
-	currentTier := ""
-	if current.ServiceTier != nil {
-		wantTier, currentTier = &tier, *current.ServiceTier
-	} else if tier != "" {
-		return sandboxops.ChatSwitch{}, errors.New("sandbox does not expose service tiers")
-	}
-	var resumed bool
-	if current.ReasoningEffort == nil {
-		if effort != "" {
-			return sandboxops.ChatSwitch{}, errors.New("sandbox does not expose reasoning effort")
-		}
-		if current.Selected == model {
-			return sandboxops.ChatSwitch{}, nil
-		}
-		resumed, err = sandbox.SetChatModel(ctx, host, port, password, model)
-	} else {
-		if current.Selected == model && *current.ReasoningEffort == effort && currentTier == tier {
-			return sandboxops.ChatSwitch{}, nil
-		}
-		resumed, err = sandbox.SetChatModelSettings(ctx, host, port, password, model, effort, wantTier)
-	}
-	if err != nil {
-		return sandboxops.ChatSwitch{}, err
-	}
-	return sandboxops.ChatSwitch{Restarted: true, Resumed: resumed}, nil
 }
 
 // ACPUpstream returns the reachable "host:port" for the sandbox ACP bridge
@@ -209,41 +154,19 @@ func (s *Service) attachedIDEAddress(ctx context.Context, name string) (string, 
 	return fmt.Sprintf("%s:%d", host, sb.CodeServerPort), true
 }
 
-// resumeForAccess restores every sandbox purpose for an explicit IDE or
+// resumeForAccess restores the project workspace for an explicit IDE or
 // terminal request. Polling/list endpoints never call it.
 func (s *Service) resumeForAccess(ctx context.Context, row *sandboxrecord.Resident) error {
 	if s.mgr == nil || row.Name == "" {
 		return nil
 	}
-	if err := s.soloStoppedByUser(row, false); err != nil {
-		return err
-	}
 	_, _, err := s.EnsureRunning(ctx, row.ID)
 	return err
 }
 
-// soloStoppedByUser rejects a Solo environment the user stopped (or, with
-// closed, also one whose session was closed).
-func (s *Service) soloStoppedByUser(row *sandboxrecord.Resident, closed bool) error {
-	if row.Purpose != models.SandboxPurposeSolo {
-		return nil
-	}
-	status, err := s.soloResident.records.SandboxSessionStatus(row.ID)
-	if err != nil {
-		return nil
-	}
-	switch {
-	case status == models.SoloStatusStopped || status == models.SoloStatusStopping:
-		return errSoloStopped
-	case closed && status == models.SoloStatusClosed:
-		return errSoloClosed
-	}
-	return nil
-}
-
 // DialSSH opens a root SSH client to sandbox id for the SSH gateway and holds
 // it against idle reclaim until release is called. Like the web terminal it
-// wakes a paused environment, but never one the user stopped. Waking, dialing
+// wakes a paused project. Waking, dialing
 // and taking the hold share the recovery lock, so an idle save either finishes
 // before the wake or sees the hold.
 func (s *Service) DialSSH(ctx context.Context, id uint) (*ssh.Client, func(), error) {
@@ -259,11 +182,6 @@ func (s *Service) DialSSH(ctx context.Context, id uint) (*ssh.Client, func(), er
 		return nil, nil, err
 	}
 	defer unlock()
-	// Checked under the lock: a manual stop that just finished must not be
-	// undone by this wake.
-	if err := s.soloStoppedByUser(row, true); err != nil {
-		return nil, nil, err
-	}
 	sb, _, err := s.ensureRunningLocked(ctx, row.ID)
 	if err != nil {
 		return nil, nil, err
@@ -275,35 +193,16 @@ func (s *Service) DialSSH(ctx context.Context, id uint) (*ssh.Client, func(), er
 	return cli, s.AcquireExternalSession(row.ID), nil
 }
 
-// SetSSHAdminLookup reports admin accounts for SSH gateway authorization.
-func (s *Service) SetSSHAdminLookup(isAdmin func(username string) bool) {
-	s.mu.Lock()
-	s.sshAdmin = isAdmin
-	s.mu.Unlock()
-}
-
-// AuthorizeSSH lets the owner of a session into its sandbox, including when
-// the session belongs to a workflow run. Admins can enter any sandbox. Missing
-// and forbidden sandboxes give the same error.
+// AuthorizeSSH does not reveal whether another user's project exists.
 func (s *Service) AuthorizeSSH(username string, id uint) error {
 	row, err := s.Get(id)
-	if err != nil || strings.TrimSpace(username) == "" {
+	if err != nil || !row.OwnedBy(username) || row.CleanupPending {
 		return errSSHNoAccess(id)
 	}
-	s.mu.Lock()
-	isAdmin := s.sshAdmin
-	s.mu.Unlock()
-	if isAdmin != nil && isAdmin(username) {
-		return nil
-	}
-	if row.Purpose == models.SandboxPurposeSolo && s.soloResident.records.OwnsSandbox(row.ID, username) {
-		return nil
-	}
-	return errSSHNoAccess(id)
+	return nil
 }
 
-// EnsureRunningByName wakes an explicitly accessed environment, including a
-// workflow sandbox waiting for a human response.
+// EnsureRunningByName wakes an explicitly accessed project.
 func (s *Service) EnsureRunningByName(ctx context.Context, name string) error {
 	row, err := sandboxrecords.NewRecords(s.db).ByName(name)
 	if err != nil {
@@ -348,9 +247,12 @@ func (s *Service) ConnectionRecord(id uint) (*sandboxapi.ConnectionRecord, error
 	if err != nil {
 		return nil, err
 	}
+	if !row.HasProject() {
+		return nil, fmt.Errorf("not found")
+	}
 	return &sandboxapi.ConnectionRecord{
-		ID: row.ID, Name: row.Name, ThreadID: row.ThreadID, Status: string(row.Status),
-		Solo: row.Purpose == models.SandboxPurposeSolo, Running: row.Status == models.SandboxStatusRunning,
+		ID: row.ID, ProjectOwner: row.ProjectOwner, Name: row.Name, Status: string(row.Status),
+		Running:        row.Status == models.SandboxStatusRunning,
 		CodeServerPort: row.CodeServerPort, ACPPort: row.ACPPort, Token: row.Token,
 	}, nil
 }
@@ -455,10 +357,15 @@ func (s *Service) view(ctx context.Context, row *sandboxrecord.Resident) sandbox
 // dockerFailed is true, every row gets "unknown". Otherwise (GetView path) a
 // single docker inspect is used via mgr.Status.
 func (s *Service) viewWithStatus(ctx context.Context, row *sandboxrecord.Resident, statusMap map[string]string, dockerFailed bool) sandboxops.SandboxView {
+	busy := s.modelBusy(row)
 	s.mu.Lock()
-	ls := s.live[row.ID]
-	busy := ls != nil && (ls.busy || ls.switching)
-	connected := ls != nil && ls.acp != nil && ls.acp.IsConnected()
+	connected := false
+	for _, chat := range s.chats {
+		if chat.sandboxID == row.ID && chat.client.IsConnected() {
+			connected = true
+			break
+		}
+	}
 	s.mu.Unlock()
 
 	var containerStatus models.SandboxObservationStatus

@@ -19,8 +19,7 @@ type ChatExecution struct {
 }
 
 // ReplyMetadata is what one assistant reply reports about itself: the route it
-// ran on, its own token delta and how long it took. Visit-wide totals belong
-// on a reply only when that reply is the whole visit (an unattended run).
+// ran on, its own token delta and how long it took.
 type ReplyMetadata struct {
 	Execution    *ChatExecution    `json:"execution,omitempty"`
 	Usage        *TokenUsage       `json:"usage,omitempty"`
@@ -36,9 +35,4 @@ func NewReplyMetadata(execution *ChatExecution, usage *TokenUsage, byModel Token
 		out.Execution = &cp
 	}
 	return out
-}
-
-// ReplyMetadata is the visit as one reply: an automatic run nobody talked to.
-func (sr StateRun) ReplyMetadata() ReplyMetadata {
-	return NewReplyMetadata(sr.Execution, sr.Usage, sr.UsageByModel, int64(sr.DurationSec)*1000)
 }

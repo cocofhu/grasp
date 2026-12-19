@@ -4,8 +4,6 @@ import (
 	"context"
 	"testing"
 	"time"
-
-	"github.com/cocofhu/grasp/internal/models"
 )
 
 func (w *workspaceExec) trimCount() int {
@@ -62,13 +60,7 @@ func TestSoloKeepAliveSkipsAutomaticReclaimOnly(t *testing.T) {
 	f := newStopFixture(t)
 	f.fg.Driver = "e2b"
 	row := f.recovery(t)
-	if _, err := f.solo.SetKeepAlive(context.Background(), f.id, "bob", true); err == nil {
-		t.Fatal("another user changed the reclaim policy")
-	}
-	v, err := f.solo.SetKeepAlive(context.Background(), f.id, "alice", true)
-	if err != nil || !v.KeepAlive {
-		t.Fatalf("keep alive: %+v %v", v, err)
-	}
+	f.keepAlive(t, true)
 	expireModelIdle(t, f.sbx, row.ID)
 	f.sbx.sweepOnce(context.Background())
 	got := f.recovery(t)
@@ -80,9 +72,7 @@ func TestSoloKeepAliveSkipsAutomaticReclaimOnly(t *testing.T) {
 	}
 
 	// Turning it back on grants a full interval instead of reclaiming at once.
-	if _, err := f.solo.SetKeepAlive(context.Background(), f.id, "alice", false); err != nil {
-		t.Fatal(err)
-	}
+	f.keepAlive(t, false)
 	f.sbx.sweepOnce(context.Background())
 	if got := f.recovery(t); got.Status != "running" {
 		t.Fatalf("disabling keep-alive reclaimed immediately: %s", got.Status)
@@ -97,39 +87,12 @@ func TestSoloKeepAliveSkipsAutomaticReclaimOnly(t *testing.T) {
 func TestManualStopIgnoresKeepAlive(t *testing.T) {
 	f := newStopFixture(t)
 	row := f.recovery(t)
-	if _, err := f.solo.SetKeepAlive(context.Background(), f.id, "alice", true); err != nil {
-		t.Fatal(err)
-	}
+	f.keepAlive(t, true)
 	if err := f.sbx.Reclaim(context.Background(), row.ID); err != nil {
 		t.Fatal(err)
 	}
 	if got := f.recovery(t); got.Status != "stopped" {
 		t.Fatalf("manual stop must still work: %s", got.Status)
-	}
-}
-
-func TestRunKeepAlive(t *testing.T) {
-	f := newStopFixture(t)
-	f.fg.Driver = "e2b"
-	row := f.recovery(t)
-	if err := f.db.Create(&models.Run{ID: "run-keep", Status: "waiting_human"}).Error; err != nil {
-		t.Fatal(err)
-	}
-	f.db.Model(&models.Sandbox{}).Where("id = ?", row.ID).Updates(map[string]any{"purpose": "run", "run_id": "run-keep"})
-	if err := f.sbx.SetRunKeepAlive("run-keep", true); err != nil {
-		t.Fatal(err)
-	}
-	expireModelIdle(t, f.sbx, row.ID)
-	f.sbx.sweepOnce(context.Background())
-	if got := f.recovery(t); got.Status != "running" {
-		t.Fatalf("keep-alive run sandbox was reclaimed: %s", got.Status)
-	}
-	old := expireModelIdle(t, f.sbx, row.ID)
-	if err := f.sbx.SetRunKeepAlive("run-keep", false); err != nil {
-		t.Fatal(err)
-	}
-	if got := f.recovery(t); got.ModelActiveAt == nil || !got.ModelActiveAt.After(old) {
-		t.Fatal("disabling keep-alive must restart the run sandbox interval")
 	}
 }
 
@@ -195,9 +158,7 @@ func TestSweepTrimsIdleKeepAliveSandbox(t *testing.T) {
 	row := f.recovery(t)
 	f.fg.Driver = "e2b"
 	f.sbx.memoryTrim = MemoryTrimPolicy{IdleAfter: time.Minute, Interval: time.Hour, MinCacheMiB: 1024}
-	if _, err := f.solo.SetKeepAlive(context.Background(), f.id, "alice", true); err != nil {
-		t.Fatal(err)
-	}
+	f.keepAlive(t, true)
 	expireModelIdle(t, f.sbx, row.ID)
 	f.sbx.sweepOnce(context.Background())
 	waitFor(t, "trim", func() bool { return f.exec.trimCount() == 1 })

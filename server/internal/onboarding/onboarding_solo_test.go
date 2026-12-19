@@ -8,27 +8,20 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/agentcatalog"
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
-
-	credentialapi "github.com/cocofhu/grasp/internal/credential/api"
-	"github.com/cocofhu/grasp/internal/modelrouting"
+	"github.com/cocofhu/grasp/internal/agentcatalog/api/profile"
+	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/onboarding"
 	onboardingapi "github.com/cocofhu/grasp/internal/onboarding/api"
 )
 
-func TestOnboardingCreatesEmptySoloOutsideWorkflow(t *testing.T) {
+func TestOnboardingCreatesSoloWithExplicitGrants(t *testing.T) {
 	for _, language := range []string{"zh-CN", "en"} {
 		t.Run(language, func(t *testing.T) {
 			svc := newOnboardingHarness(t)
-			key, err := svc.Credentials.Create(credentialapi.CredentialInput{Purpose: "git", Type: "git", Provider: "github", Name: "Solo GitHub", EnvKey: "GITHUB_TOKEN", Value: "test-git-secret"})
-			if err != nil {
-				t.Fatal(err)
-			}
 			result, err := svc.Bootstrap(onboardingapi.OnboardingBootstrapRequest{
-				ModelConfigurationID: "model-onboarding", Language: language, RepoCredentialID: key.ID,
-				RepoURL: "https://github.com/example/app.git",
+				ModelConfigurationID: "model-onboarding", Language: language,
 				Agents: []onboardingapi.OnboardingAgentChoice{
 					{TemplateID: "clarify", ModelConfigurationID: "model-onboarding-alt"},
 					{TemplateID: "implement"}, {TemplateID: "test_review"}, {TemplateID: "deliver"},
@@ -38,62 +31,16 @@ func TestOnboardingCreatesEmptySoloOutsideWorkflow(t *testing.T) {
 				t.Fatal(err)
 			}
 			if result.SoloAgentID != onboarding.OnboardingSoloAgentName || len(result.AgentIDs) != 4 {
-				t.Fatalf("Solo must be separate from workflow team: %+v", result)
+				t.Fatalf("Solo must be separate from the team: %+v", result)
 			}
 			solo, ok := svc.Skills.Get(result.SoloAgentID)
 			if !ok {
 				t.Fatal("Solo Agent is missing")
 			}
-			if len(solo.Files) != 1 || solo.Files[0].Path != "AGENTS.md" || !strings.Contains(solo.Files[0].Content, "AskQuestion") {
-				t.Fatalf("Solo must only carry the AskQuestion instruction: %+v", solo.Files)
-			}
-			if zh := strings.Contains(solo.Files[0].Content, "不要调用"); zh != (language == "zh-CN") {
-				t.Fatalf("Solo instruction is not in %s: %q", language, solo.Files[0].Content)
-			}
-			if !strings.Contains(solo.Files[0].Content, "ask_question") {
-				t.Fatalf("Solo instruction must point to ask_question: %q", solo.Files[0].Content)
-			}
-			wantTools := []string{models.ToolAskQuestion, models.ToolAskForm, models.ToolSetArtifactPreview, models.ToolSetPreview}
-			if solo.Capabilities == nil || solo.Capabilities.Interaction != models.InteractionAuto || !reflect.DeepEqual(solo.Capabilities.Tools, wantTools) {
-				t.Fatalf("Solo capabilities = %+v, want tools %v", solo.Capabilities, wantTools)
-			}
-			if !reflect.DeepEqual(solo.Capabilities.Reads, []string{"*"}) {
-				t.Fatalf("Solo reads = %v, want all artifacts", solo.Capabilities.Reads)
-			}
-			if len(solo.Env) != 0 || len(solo.CredentialBindings) != 0 {
-				t.Fatalf("Solo must have no skills or workflow settings: %+v", solo)
-			}
-			wantMCP := []agentapi.MCPServer{}
-			for _, id := range []string{agentcatalog.MCPPresetGraspTool, agentcatalog.MCPPresetBrowser, agentcatalog.MCPPresetDesktop} {
-				m, ok := agentcatalog.MCPPresetServer(id)
-				if !ok {
-					t.Fatalf("preset %q is missing", id)
-				}
-				wantMCP = append(wantMCP, m)
-			}
-			if !reflect.DeepEqual(solo.MCP, wantMCP) {
-				t.Fatalf("Solo MCP = %+v, want computer-use presets %+v", solo.MCP, wantMCP)
-			}
-			for _, m := range solo.MCP {
-				if m.Name == "blender" {
-					t.Fatalf("Solo must not default to the desktop-image-only Blender MCP: %+v", solo.MCP)
-				}
-			}
-			if solo.AcpBackend != "cursor" || solo.InheritModel || solo.ModelBinding == nil || solo.ModelBinding.Kind != "configuration" || solo.ModelBinding.ConfigurationID != "model-onboarding" {
-				t.Fatalf("Solo must use the selected default model: %+v", solo)
-			}
-			if solo.Layout.ConfigRoot != agentcatalog.DefaultConfigRootForBackend("cursor") || solo.Layout.WorkspaceDir != agentcatalog.DefaultWorkspaceDir {
-				t.Fatalf("Solo layout is not runnable: %+v", solo.Layout)
-			}
-			workflow, ok := svc.WF.Get(result.WorkflowID)
-			if !ok {
-				t.Fatal("default workflow is missing")
-			}
-			for _, node := range workflow.Graph.Nodes {
-				if models.AgentProfile(node.Config) == onboarding.OnboardingSoloAgentName {
-					t.Fatal("Solo must not become a workflow node")
-				}
-			}
+			requireSoloRules(t, solo, language)
+			requireSoloGrants(t, solo)
+			requireSoloModel(t, solo)
+
 		})
 	}
 }
@@ -102,7 +49,7 @@ func TestOnboardingKeepsExistingSolo(t *testing.T) {
 	svc := newOnboardingHarness(t)
 	if err := svc.Skills.Save(agentapi.Agent{
 		Name: onboarding.OnboardingSoloAgentName, AcpBackend: "cursor",
-		ModelBinding: &modelrouting.Binding{Kind: "configuration", ConfigurationID: "model-onboarding-alt"},
+		ModelBinding: &modelrouting.AgentBinding{Kind: "configuration", ConfigurationID: "model-onboarding-alt"},
 		Files:        []agentapi.AgentFile{{Path: "AGENTS.md", Content: "My customized Solo instructions"}},
 		Env:          map[string]string{"PROJECT_LANGUAGE": "Go"},
 	}); err != nil {
@@ -126,56 +73,61 @@ func TestOnboardingKeepsExistingSolo(t *testing.T) {
 		t.Fatalf("existing Solo changed: before=%+v after=%+v", before, after)
 	}
 	if len(svc.Skills.List()) != 5 {
-		t.Fatalf("bootstrap should create one Solo and four workflow Agents: %d", len(svc.Skills.List()))
+		t.Fatalf("bootstrap should create one Solo and four team Agents: %d", len(svc.Skills.List()))
 	}
 }
 
 func TestOnboardingSwitchesSoloLanguage(t *testing.T) {
-	for _, first := range []string{"zh-CN", "en"} {
-		t.Run(first, func(t *testing.T) {
-			svc := newOnboardingHarness(t)
-			bootstrap := func(language string) agentapi.Agent {
-				t.Helper()
-				result, err := svc.Bootstrap(onboardingapi.OnboardingBootstrapRequest{Language: language, ModelConfigurationID: "model-onboarding"})
-				if err != nil || result.SoloLanguageKept {
-					t.Fatalf("bootstrap(%s) = %+v, %v", language, result, err)
-				}
-				solo, _ := svc.Skills.Get(result.SoloAgentID)
-				return solo
-			}
-			solo := bootstrap(first)
-			original := solo.Files[0]
-			solo.Files = append(solo.Files, agentapi.AgentFile{Path: "skills/custom.md", Content: "user notes"})
-			solo.Env["CUSTOM"] = "yes"
-			solo.ModelBinding.ConfigurationID = "model-onboarding-alt"
-			if err := svc.Skills.Save(solo); err != nil {
-				t.Fatal(err)
-			}
-			before, _ := svc.Skills.Get(solo.Name)
-			next := "en"
-			if first == next {
-				next = "zh-CN"
-			}
-			after := bootstrap(next)
-			if after.Language != next || after.Files[0].Content == original.Content ||
-				strings.Contains(after.Files[0].Content, "不要调用") != (next == "zh-CN") {
-				t.Fatalf("Solo after switching to %s: %+v", next, after)
-			}
-			if again := bootstrap(next); !reflect.DeepEqual(again, after) {
-				t.Fatalf("same-language rerun changed Solo: %+v", again)
-			}
-			if restored := bootstrap(first); !reflect.DeepEqual(restored, before) {
-				t.Fatalf("round trip changed Solo: before=%+v after=%+v", before, restored)
-			}
-			// Old wizards installed either template before Agent had a language field.
-			after.Language = ""
-			if err := svc.Skills.Save(after); err != nil {
-				t.Fatal(err)
-			}
-			if restored := bootstrap(first); !reflect.DeepEqual(restored, before) {
-				t.Fatalf("legacy Solo changed unrelated settings: %+v", restored)
-			}
+	for _, tc := range []struct{ first, next string }{{"zh-CN", "en"}, {"en", "zh-CN"}} {
+		t.Run(tc.first, func(t *testing.T) {
+			checkSoloLanguageSwitch(t, tc.first, tc.next)
 		})
+	}
+}
+
+func checkSoloLanguageSwitch(t *testing.T, first, next string) {
+	t.Helper()
+	svc := newOnboardingHarness(t)
+	bootstrap := func(language string) agentapi.Agent {
+		t.Helper()
+		result, err := svc.Bootstrap(onboardingapi.OnboardingBootstrapRequest{Language: language, ModelConfigurationID: "model-onboarding"})
+		if err != nil || result.SoloLanguageKept {
+			t.Fatalf("bootstrap(%s) = %+v, %v", language, result, err)
+		}
+		solo, _ := svc.Skills.Get(result.SoloAgentID)
+		return solo
+	}
+	solo := bootstrap(first)
+	original := solo.Files[0]
+	solo.Files = append(solo.Files, agentapi.AgentFile{Path: "skills/custom.md", Content: "user notes"})
+	solo.Env["CUSTOM"] = "yes"
+	solo.ModelBinding.ConfigurationID = "model-onboarding-alt"
+	if err := svc.Skills.Save(solo); err != nil {
+		t.Fatal(err)
+	}
+	before, _ := svc.Skills.Get(solo.Name)
+	after := bootstrap(next)
+	if after.Language != next || after.Files[0].Content == original.Content ||
+		strings.Contains(after.Files[0].Content, "不要调用") != (next == "zh-CN") {
+		t.Fatalf("Solo after switching to %s: %+v", next, after)
+	}
+	if again := bootstrap(next); !reflect.DeepEqual(again, after) {
+		t.Fatalf("same-language rerun changed Solo: %+v", again)
+	}
+	if restored := bootstrap(first); !reflect.DeepEqual(restored, before) {
+		t.Fatalf("round trip changed Solo: before=%+v after=%+v", before, restored)
+	}
+	after.Language = ""
+	if err := svc.Skills.Save(after); err != nil {
+		t.Fatal(err)
+	}
+	unspecified, _ := svc.Skills.Get(after.Name)
+	result, err := svc.Bootstrap(onboardingapi.OnboardingBootstrapRequest{Language: first, ModelConfigurationID: "model-onboarding"})
+	if err != nil || !result.SoloLanguageKept {
+		t.Fatalf("missing language should require confirmation: %+v, %v", result, err)
+	}
+	if current, _ := svc.Skills.Get(after.Name); !reflect.DeepEqual(current, unspecified) {
+		t.Fatal("onboarding overwrote an Agent without a saved language")
 	}
 }
 
@@ -222,7 +174,7 @@ func TestOnboardingReportsCustomizedSoloLanguage(t *testing.T) {
 }
 
 func TestOnboardingKeepsUnusableSoloFiles(t *testing.T) {
-	for _, file := range []string{agentcatalog.WorkDirName, "agent.json"} {
+	for _, file := range []string{profile.WorkDirName, "agent.json"} {
 		t.Run(file, func(t *testing.T) {
 			svc := newOnboardingHarness(t)
 			req := onboardingapi.OnboardingBootstrapRequest{ModelConfigurationID: "model-onboarding", Language: "zh-CN"}
@@ -308,5 +260,56 @@ func TestOnboardingUpdatesOnlySoloLanguageFiles(t *testing.T) {
 	}
 	if err := json.Unmarshal(data, &got); err != nil || got.Language != "zh-CN" || got.UserExtension.Value != 42 {
 		t.Fatalf("updated config = %s, %v", data, err)
+	}
+}
+
+func requireSoloRules(t *testing.T, solo agentapi.Agent, language string) {
+	t.Helper()
+	if len(solo.Files) != 1 || solo.Files[0].Path != "AGENTS.md" || !strings.Contains(solo.Files[0].Content, "AskQuestion") {
+		t.Fatalf("Solo must only carry the AskQuestion instruction: %+v", solo.Files)
+	}
+	if zh := strings.Contains(solo.Files[0].Content, "不要调用"); zh != (language == "zh-CN") {
+		t.Fatalf("Solo instruction is not in %s: %q", language, solo.Files[0].Content)
+	}
+	if !strings.Contains(solo.Files[0].Content, "ask_question") {
+		t.Fatalf("Solo instruction must point to ask_question: %q", solo.Files[0].Content)
+	}
+}
+
+func requireSoloGrants(t *testing.T, solo agentapi.Agent) {
+	t.Helper()
+	wantTools := []string{models.ToolAskQuestion, models.ToolAskForm, models.ToolSetArtifactPreview, models.ToolSetPreview,
+		"read_artifact", "write_artifact", "list_artifacts", "upload_image_artifact", "get_history", "read_reference", "send_file", "upload_file_artifact", "send_artifact"}
+	if solo.Capabilities == nil || !reflect.DeepEqual(solo.Capabilities.Tools, wantTools) {
+		t.Fatalf("Solo capabilities = %+v, want tools %v", solo.Capabilities, wantTools)
+	}
+	if len(solo.Env) != 0 || len(solo.CredentialBindings) != 0 {
+		t.Fatalf("Solo inherited credentials or environment settings: %+v", solo)
+	}
+	wantMCP := []agentapi.MCPServer{}
+	for _, id := range []string{profile.MCPPresetGraspTool, profile.MCPPresetBrowser, profile.MCPPresetDesktop} {
+		m, ok := profile.MCPPresetServer(id)
+		if !ok {
+			t.Fatalf("preset %q is missing", id)
+		}
+		wantMCP = append(wantMCP, m)
+	}
+	if !reflect.DeepEqual(solo.MCP, wantMCP) {
+		t.Fatalf("Solo MCP = %+v, want computer-use presets %+v", solo.MCP, wantMCP)
+	}
+	for _, m := range solo.MCP {
+		if m.Name == "blender" {
+			t.Fatalf("Solo must not default to the desktop-image-only Blender MCP: %+v", solo.MCP)
+		}
+	}
+}
+
+func requireSoloModel(t *testing.T, solo agentapi.Agent) {
+	t.Helper()
+	if solo.AcpBackend != "cursor" || solo.InheritModel || solo.ModelBinding == nil || solo.ModelBinding.Kind != "configuration" || solo.ModelBinding.ConfigurationID != "model-onboarding" {
+		t.Fatalf("Solo must use the selected default model: %+v", solo)
+	}
+	if solo.Layout.ConfigRoot != profile.DefaultConfigRootForBackend("cursor") || solo.Layout.WorkspaceDir != profile.DefaultWorkspaceDir {
+		t.Fatalf("Solo layout is not runnable: %+v", solo.Layout)
 	}
 }

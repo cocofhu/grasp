@@ -46,7 +46,7 @@ func TestEnsureSandboxVNCAlreadyReady(t *testing.T) {
 func TestEnsureSandboxVNCStartsThenReady(t *testing.T) {
 	s, d, _ := newFakeService(Config{})
 	calls := 0
-	s.readyProbe = func(context.Context, string) bool {
+	s.readyProbe = func(context.Context, string, string) bool {
 		calls++
 		return calls >= 2
 	}
@@ -64,7 +64,7 @@ func TestEnsureSandboxVNCStartsThenReady(t *testing.T) {
 
 func TestEnsureSandboxVNCTimeout(t *testing.T) {
 	s, _, _ := newFakeService(Config{})
-	s.readyProbe = func(context.Context, string) bool { return false }
+	s.readyProbe = func(context.Context, string, string) bool { return false }
 	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
 	defer cancel()
 	err := s.EnsureSandboxVNC(ctx, "sb", "10.0.0.1")
@@ -90,18 +90,12 @@ func TestProbeVNCReadyAgainstLocalServer(t *testing.T) {
 	cdp := httptest.NewServer(mux)
 	t.Cleanup(cdp.Close)
 
-	// We cannot change cdpPort/vncWSport constants; probe uses fixed ports.
-	// Cover probeTabCreate / probeVNCReady indirectly by calling them with unreachable IP (false paths).
 	s, _, _ := newFakeService(Config{})
-	ctx := context.Background()
-	if s.probeVNCReady(ctx, "127.0.0.1") {
-		// May flake if something listens on 9222/6080; just log
-		t.Log("local ports unexpectedly ready")
+	addr := cdp.Listener.Addr().String()
+	if s.probeVNCReady(t.Context(), addr, addr) {
+		t.Fatal("a version response without a debugger websocket passed the probe")
 	}
-	if s.probeTabCreate(ctx, "127.0.0.1", cdpPort) {
-		t.Log("tab create unexpectedly ok")
-	}
-	_ = cdp
+
 }
 
 func TestOpenInSandboxMissingArgs(t *testing.T) {
@@ -117,7 +111,7 @@ func TestOpenInSandboxMissingArgs(t *testing.T) {
 func TestSetReadyProbeOverride(t *testing.T) {
 	s, d, _ := newFakeService(Config{})
 	called := 0
-	s.SetReadyProbe(func(context.Context, string) bool {
+	s.SetReadyProbe(func(context.Context, string, string) bool {
 		called++
 		return true
 	})

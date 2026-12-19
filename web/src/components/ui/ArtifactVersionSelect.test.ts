@@ -6,7 +6,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import ArtifactVersionSelect from './ArtifactVersionSelect.vue'
 import ConversationWorkspace from '@/components/chat/ConversationWorkspace.vue'
-import type { ArtifactVersionChoice } from '@/lib/run/reactArtifactPreview'
+import type { ArtifactVersionChoice } from '@/lib/conversation/reactArtifactPreview'
 
 const choices: ArtifactVersionChoice[] = [
   { index: 1, revision: 1, latest: false, available: true },

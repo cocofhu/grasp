@@ -7,6 +7,8 @@ import (
 	"github.com/cocofhu/grasp/internal/apperr"
 	credentialapi "github.com/cocofhu/grasp/internal/credential/api"
 	modelconfigapi "github.com/cocofhu/grasp/internal/modelconfig/api"
+	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
+	"github.com/cocofhu/grasp/internal/modelconfig/api/toolpolicy"
 	"github.com/gin-gonic/gin"
 )
 
@@ -31,8 +33,7 @@ func (h *handlers) getConnection(c *gin.Context) {
 func (h *handlers) listConnectionModels(c *gin.Context) {
 	models, err := h.Connections.DiscoverModels(c.Request.Context(), c.Param("connectionId"))
 	if errors.Is(err, modelconfigapi.ErrModelDiscovery) {
-		_ = c.Error(err)
-		h.WriteCodedError(c, apperr.New(http.StatusOK, apperr.ModelDiscoveryFailed, "The models for this connection could not be loaded", nil), gin.H{"models": []modelconfigapi.Model{}})
+		h.WriteError(c, apperr.Wrap(err, http.StatusBadGateway, apperr.ModelDiscoveryFailed, "The models for this connection could not be loaded", nil))
 		return
 	}
 	if err != nil {
@@ -43,7 +44,7 @@ func (h *handlers) listConnectionModels(c *gin.Context) {
 }
 
 func (h *handlers) createConnection(c *gin.Context) {
-	var input modelconfigapi.Connection
+	var input modelrouting.Connection
 	if err := c.ShouldBindJSON(&input); err != nil {
 		h.WriteError(c, apperr.New(http.StatusBadRequest, apperr.ModelConnectionRequestInvalid, "invalid model connection request", nil))
 		return
@@ -57,7 +58,7 @@ func (h *handlers) createConnection(c *gin.Context) {
 }
 
 func (h *handlers) updateConnection(c *gin.Context) {
-	var input modelconfigapi.Connection
+	var input modelrouting.Connection
 	if err := c.ShouldBindJSON(&input); err != nil {
 		h.WriteError(c, apperr.New(http.StatusBadRequest, apperr.ModelConnectionRequestInvalid, "invalid model connection request", nil))
 		return
@@ -79,7 +80,7 @@ func (h *handlers) deleteConnection(c *gin.Context) {
 }
 
 func (h *handlers) toolCapabilities(c *gin.Context) {
-	c.JSON(http.StatusOK, gin.H{"items": modelconfigapi.ToolCapabilities()})
+	c.JSON(http.StatusOK, gin.H{"items": toolpolicy.Capabilities()})
 }
 
 func (h *handlers) writeModelConnectionErr(c *gin.Context, err error) {

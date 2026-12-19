@@ -153,7 +153,7 @@ func TestPolicyEffectiveRulesAndValidation(t *testing.T) {
 			t.Fatalf("NewPolicy: warn=%v err=%v", warnings, err)
 		}
 		if p.For(t.Context(), "", true).Name() != StrategyDirect {
-			t.Fatalf("legacy = %s", p.For(t.Context(), "", true).Name())
+			t.Fatalf("default connection = %s", p.For(t.Context(), "", true).Name())
 		}
 		if p.For(t.Context(), "gw-auto", true).Name() != StrategySubdomain {
 			t.Fatalf("gw-auto = %s", p.For(t.Context(), "gw-auto", true).Name())
@@ -190,7 +190,7 @@ func TestPolicyEffectiveRulesAndValidation(t *testing.T) {
 			t.Fatalf("NewPolicy: %v", err)
 		}
 		if p.For(t.Context(), "", true).Name() != StrategyNone {
-			t.Fatalf("legacy = %s", p.For(t.Context(), "", true).Name())
+			t.Fatalf("default connection = %s", p.For(t.Context(), "", true).Name())
 		}
 		if p.For(t.Context(), "dir-explicit", true).Name() != StrategyDirect {
 			t.Fatalf("dir-explicit = %s", p.For(t.Context(), "dir-explicit", true).Name())
@@ -275,10 +275,10 @@ func TestSubdomainBindAndDirectExposer(t *testing.T) {
 		t.Fatal("expected canceled context error")
 	}
 
-	if got := registeredExposer(t.Context(), newRegistry(), api.Direct, origin.Base{}).URL(t.Context(), api.Target{Upstream: "http://10.0.0.5:18080/"}, api.Binding{}); got != "http://10.0.0.5:18080/" {
+	if got := registeredExposer(t.Context(), newRegistry(), api.Direct, origin.Base{}).URL(t.Context(), api.Target{Upstream: "http://10.0.0.5:18080/"}, api.Binding{Strategy: api.Direct}); got != "http://10.0.0.5:18080/" {
 		t.Fatalf("Direct().URL = %q", got)
 	}
-	if got := registeredExposer(t.Context(), newRegistry(), api.Direct, origin.Base{}).URL(t.Context(), api.Target{}, api.Binding{}); got != "" {
+	if got := registeredExposer(t.Context(), newRegistry(), api.Direct, origin.Base{}).URL(t.Context(), api.Target{}, api.Binding{Strategy: api.Direct}); got != "" {
 		t.Fatalf("Direct().URL empty upstream = %q", got)
 	}
 	if got := registeredExposer(t.Context(), newRegistry(), api.None, origin.Base{}).URL(t.Context(), api.Target{Upstream: "http://10.0.0.5:18080"}, api.Binding{Strategy: api.Direct}); got != "" {

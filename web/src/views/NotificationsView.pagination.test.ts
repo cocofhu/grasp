@@ -10,7 +10,7 @@ import { nextTick, ref } from 'vue'
 import common from '@/locales/zh-CN/common.json'
 import pages from '@/locales/zh-CN/pages.json'
 import shell from '@/locales/zh-CN/shell.json'
-import type { Run } from '@/lib/shared/types'
+import { notification, type SessionEvent } from '@/test/notification'
 import { requestNotificationsPageReset, __resetNotificationsPageEntryForTests } from '@/lib/composables/useNotificationsPageEntry'
 
 vi.mock('@/lib/composables/useBreakpoint', () => ({
@@ -56,9 +56,9 @@ vi.mock('@/lib/api/api', () => ({
     getRun: vi.fn(),
     artifactContent: vi.fn(),
     artifactDownloadUrl: vi.fn((id: string) => `http://test/api/artifacts/${id}/download`),
-    markNotificationRead: vi.fn(async (runId: string) => {
+    markNotificationRead: vi.fn(async (sessionId: string) => {
       listStore.value = listStore.value.map((x) =>
-        x.runId === runId ? { ...x, unread: false } : x,
+        x.sessionId === sessionId ? { ...x, unread: false } : x,
       )
       return { status: 'ok' }
     }),
@@ -71,39 +71,32 @@ vi.mock('@/lib/api/api', () => ({
 
 import { api } from '@/lib/api/api'
 import {
-  __resetRunTerminalNotificationsForTests,
-  mapRunToNotification,
+  __resetSessionNotificationsForTests,
   NOTIFICATION_PAGE_SIZE,
-  RUN_TERMINAL_PANEL_LIMIT,
-  useRunTerminalNotifications,
-} from '@/lib/run/useRunTerminalNotifications'
-import type { RunTerminalNotificationItem } from '@/lib/run/useRunTerminalNotifications'
+  NOTIFICATION_PANEL_LIMIT,
+  useSessionNotifications,
+} from '@/lib/conversation/useSessionNotifications'
+import type { SessionNotificationItem } from '@/lib/conversation/useSessionNotifications'
 
-const listStore = ref<RunTerminalNotificationItem[]>([])
+const listStore = ref<SessionNotificationItem[]>([])
 import NotificationsView from './NotificationsView.vue'
 
 const viewSrc = readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'NotificationsView.vue'), 'utf8')
 const poolSrc = readFileSync(
-  join(dirname(fileURLToPath(import.meta.url)), '../lib/run/useRunTerminalNotifications.ts'),
+  join(dirname(fileURLToPath(import.meta.url)), '../lib/conversation/useSessionNotifications.ts'),
   'utf8',
 )
 
-function run(partial: Partial<Run> & Pick<Run, 'id' | 'status'>): Run {
+function run(partial: Partial<SessionEvent> & Pick<SessionEvent, 'id' | 'status'>): SessionEvent {
   return {
-    workflowId: 'wf',
-    workflowName: 'demo-wf',
     title: partial.title ?? `Run ${partial.id}`,
-    trigger: 'manual',
     startedAt: partial.startedAt ?? '2026-08-10T12:00:00Z',
     durationSec: 1,
-    progress: 100,
-    nodeRuns: {},
-    artifacts: [],
     ...partial,
   }
 }
 
-function makeItems(n: number, unreadCount = n): RunTerminalNotificationItem[] {
+function makeItems(n: number, unreadCount = n): SessionNotificationItem[] {
   return Array.from({ length: n }, (_, i) => {
     const r = run({
       id: `n-${String(i).padStart(2, '0')}`,
@@ -112,7 +105,7 @@ function makeItems(n: number, unreadCount = n): RunTerminalNotificationItem[] {
       title: `通知 ${i}`,
     })
     return {
-      ...mapRunToNotification(r)!,
+      ...notification(r),
       unread: i < unreadCount,
       beforeBaseline: false,
     }
@@ -128,7 +121,7 @@ async function settleListFade() {
   await nextTick()
 }
 
-async function mountView(items: RunTerminalNotificationItem[]) {
+async function mountView(items: SessionNotificationItem[]) {
   listStore.value = items.map((x) => ({ ...x }))
   vi.mocked(api.listNotifications).mockImplementation(async (opts) => {
     const all = listStore.value.map((x) => ({ ...x }))
@@ -161,7 +154,6 @@ async function mountView(items: RunTerminalNotificationItem[]) {
     history: createMemoryHistory(),
     routes: [
       { path: '/notifications', component: NotificationsView },
-      { path: '/runs/:id', component: { template: '<div data-testid="run-detail" />' } },
     ],
   })
   await router.push('/notifications')
@@ -180,11 +172,13 @@ describe('NotificationsView pagination (g1/g2/g4)', () => {
   beforeEach(() => {
     localStorage.clear()
     listStore.value = []
-    __resetRunTerminalNotificationsForTests()
+    __resetSessionNotificationsForTests()
     __resetNotificationsPageEntryForTests()
     vi.mocked(api.listNotifications).mockReset()
     vi.mocked(api.listNotifications).mockResolvedValue({
       items: [],
+      page: 1,
+      pageSize: 20,
       total: 0,
       allCount: 0,
       unreadCount: 0,
@@ -193,7 +187,7 @@ describe('NotificationsView pagination (g1/g2/g4)', () => {
   })
 
   afterEach(() => {
-    __resetRunTerminalNotificationsForTests()
+    __resetSessionNotificationsForTests()
     __resetNotificationsPageEntryForTests()
   })
 
@@ -243,8 +237,8 @@ describe('NotificationsView pagination (g1/g2/g4)', () => {
     await wrapper.find('[data-testid="notifications-pagination"]').findAll('button.pg-btn')[1]!.trigger('click')
     await settleListFade()
     expect(wrapper.findAll('[data-testid="notifications-item"]')).toHaveLength(1)
-    const lastId = wrapper.find('[data-testid="notifications-item"]').attributes('data-run-id')!
-    useRunTerminalNotifications().markRead(lastId)
+    const lastId = wrapper.find('[data-testid="notifications-item"]').attributes('data-session-id')!
+    useSessionNotifications().markRead(lastId)
     await settleListFade()
     expect(wrapper.find('[data-testid="notifications-pagination"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="notifications-page-range"]').exists()).toBe(false)
@@ -258,8 +252,8 @@ describe('NotificationsView pagination (g1/g2/g4)', () => {
     await wrapper.find('[data-testid="notifications-pagination"]').findAll('button.pg-btn')[1]!.trigger('click')
     await settleListFade()
     expect(wrapper.find('[data-testid="notifications-page-range"]').exists()).toBe(false)
-    const firstOnPage = wrapper.find('[data-testid="notifications-item"]').attributes('data-run-id')!
-    useRunTerminalNotifications().markRead(firstOnPage)
+    const firstOnPage = wrapper.find('[data-testid="notifications-item"]').attributes('data-session-id')!
+    useSessionNotifications().markRead(firstOnPage)
     await nextTick()
     expect(wrapper.find('[data-testid="notifications-page-range"]').exists()).toBe(false)
     expect(wrapper.findAll('[data-testid="notifications-item"]').length).toBeGreaterThan(0)
@@ -271,18 +265,18 @@ describe('NotificationsView pagination (g1/g2/g4)', () => {
     const { wrapper } = await mountView(items)
     await flushPromises()
     const callsAfterMount = vi.mocked(api.listNotifications).mock.calls.length
-    const n = useRunTerminalNotifications()
+    const n = useSessionNotifications()
     await n.refresh({ source: 'manual' })
     expect(n.unreadCount.value).toBe(25)
-    expect(n.previewItems.value).toHaveLength(RUN_TERMINAL_PANEL_LIMIT)
-    const previewIds = n.previewItems.value.map((x) => x.runId)
+    expect(n.previewItems.value).toHaveLength(NOTIFICATION_PANEL_LIMIT)
+    const previewIds = n.previewItems.value.map((x) => x.sessionId)
 
     await wrapper.find('[data-testid="notifications-pagination"]').findAll('button.pg-btn')[1]!.trigger('click')
     await flushPromises()
     await nextTick()
     expect(n.unreadCount.value).toBe(25)
     expect(wrapper.find('[data-testid="notifications-unread-count"]').text()).toContain('25')
-    expect(n.previewItems.value.map((x) => x.runId)).toEqual(previewIds)
+    expect(n.previewItems.value.map((x) => x.sessionId)).toEqual(previewIds)
     expect(vi.mocked(api.listNotifications).mock.calls.length).toBeGreaterThan(callsAfterMount)
     expect(api.listNotifications).toHaveBeenCalled()
     wrapper.unmount()
@@ -327,8 +321,6 @@ describe('NotificationsView pagination (g1/g2/g4)', () => {
     expect(wrapper.get('[data-testid="notifications-mark-all"]').text()).toContain('全部已读')
     expect(wrapper.text()).toContain('暂无通知')
     expect(wrapper.text()).toContain('执行完成或失败后才会出现在这里')
-    expect(wrapper.text()).not.toContain('查看工作流完成与失败的消息，及时了解执行结果。')
-    expect(wrapper.text()).not.toContain('Review completed and failed workflows and their results.')
     wrapper.unmount()
   })
 
@@ -337,7 +329,7 @@ describe('NotificationsView pagination (g1/g2/g4)', () => {
     await wrapper.find('[data-testid="notifications-pagination"]').findAll('button.pg-btn')[1]!.trigger('click')
     await wrapper.find('[data-testid="notifications-mark-all"]').trigger('click')
     await nextTick()
-    expect(useRunTerminalNotifications().unreadCount.value).toBe(0)
+    expect(useSessionNotifications().unreadCount.value).toBe(0)
     wrapper.unmount()
   })
 })

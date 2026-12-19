@@ -5,7 +5,7 @@ import (
 	"unicode"
 )
 
-// SanitizeDownloadFilename mirrors web/src/lib/workflowIO.ts sanitizeFilename
+// SanitizeDownloadFilename normalizes a filename
 // (ASCII word chars, CJK unified, hyphen, space) without the .json suffix;
 // unsafe separators become '_'. Empty input yields "".
 func SanitizeDownloadFilename(name string) string {

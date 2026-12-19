@@ -86,7 +86,10 @@ func (s *Store) List(ctx context.Context, filter ListFilter) ([]models.Sandbox, 
 	}
 	matched := make([]models.Sandbox, 0, len(out))
 	for i := range out {
-		labels := out[i].Labels()
+		labels, err := out[i].Labels()
+		if err != nil {
+			return nil, err
+		}
 		ok := true
 		for k, v := range filter.Labels {
 			if labels[k] != v {

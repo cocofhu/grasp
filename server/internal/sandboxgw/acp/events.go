@@ -38,17 +38,15 @@ type Liveness struct {
 //   - Plan:      latest plan session_update (or extracted from a plan tool)
 //   - ToolCalls: aggregated tool calls (merged by toolCallId)
 //   - Commands:  latest available_commands_update list
-//   - RawEvents: raw event passthrough for audit/snapshot
 type ChatResult struct {
 	// language is the language the record writes the platform's own words in.
 	language lang.Tag
 
-	Narration string            `json:"narration,omitempty"`
-	Thought   string            `json:"thought,omitempty"`
-	Plan      *ACPPlan          `json:"plan,omitempty"`
-	ToolCalls []ACPToolCall     `json:"tool_calls,omitempty"`
-	Commands  []ACPCommand      `json:"commands,omitempty"`
-	RawEvents []json.RawMessage `json:"-"`
+	Narration string        `json:"narration,omitempty"`
+	Thought   string        `json:"thought,omitempty"`
+	Plan      *ACPPlan      `json:"plan,omitempty"`
+	ToolCalls []ACPToolCall `json:"tool_calls,omitempty"`
+	Commands  []ACPCommand  `json:"commands,omitempty"`
 
 	// Usage is the turn's token accounting from prompt_done.usage (components
 	// summed across model buckets). nil = capabilities omitted usage / not
@@ -86,8 +84,7 @@ type ChatResult struct {
 	// watchdog timed it out, it was cancelled, or this client gave up after its
 	// idle window. Narration is partial; ErrorText carries the reason.
 	Interrupted bool `json:"-"`
-	// Liveness is the latest bridge heartbeat of the turn (nil until one
-	// arrives or with a bridge that does not send them).
+	// Liveness is the latest bridge heartbeat of the turn, if received.
 	Liveness *Liveness `json:"-"`
 
 	// Segments are thought/narration sealed at a turn_segment boundary. The
@@ -293,16 +290,15 @@ func normalizeKindString(s string) string {
 
 func isToolKind(k ACPSessionUpdate) bool {
 	switch k {
-	case acpUpdateToolCall, acpUpdateToolCallUpdate, acpUpdateToolCallLegacy, acpUpdateToolCallUpdateLegacy,
-		acpUpdateMCPToolCall, acpUpdateMCPToolCallUpdate:
+	case acpUpdateToolCall, acpUpdateToolCallUpdate, acpUpdateMCPToolCall, acpUpdateMCPToolCallUpdate:
 		return true
-	} //exhaustive:ignore Unlisted update kinds use the existing tool-name test below.
-	return strings.Contains(string(k), string(acpUpdateToolCall)) || strings.Contains(string(k), string(acpUpdateToolCallLegacy))
+	} //exhaustive:ignore Only tool updates belong here.
+	return false
 }
 
 // AcpEvents flattens an aggregated ChatResult into the ordered AcpEvent
 // timeline (thought → plan → tool calls → narration, then the interleaved
-// kind=timeline steps of the open row) the run/sandbox UIs render. Single conversion shared by the live turn, the sandbox event-log
+// kind=timeline steps of the open row) the session and sandbox UIs render. Single conversion shared by the live turn, the sandbox event-log
 // reader, and the interactive console — there is one source of truth for the
 // event log: the sandbox itself.
 func (r *ChatResult) AcpEvents() []models.AcpEvent {
@@ -536,16 +532,12 @@ func convertPlanEntries(raw any) []ACPPlanEntry {
 func normalizeStatus(s string) acpPlanStatus {
 	status := acpPlanStatus(strings.ToLower(strings.TrimSpace(s)))
 	switch status {
+	case acpPlanPending, acpPlanInProgress, acpPlanCompleted, acpPlanCancelled:
+		return status
 	case acpPlanUnset:
 		return acpPlanPending
-	case acpPlanInProgressLegacy, acpPlanRunning, acpPlanExecuting:
-		return acpPlanInProgress
-	case acpPlanComplete, acpPlanSuccess, acpPlanDone:
-		return acpPlanCompleted
-	case acpPlanCanceledLegacy:
-		return acpPlanCancelled
-	} //exhaustive:ignore Only the empty status and legacy spellings need conversion.
-	return status
+	}
+	return acpPlanPending
 }
 
 func extractCommands(flat map[string]any) []ACPCommand {

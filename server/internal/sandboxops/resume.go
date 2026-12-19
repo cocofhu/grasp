@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
+	"io"
 
 	"github.com/cocofhu/grasp/internal/models"
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
@@ -45,7 +45,7 @@ func (r Resumer) EnsureRunningLocked(ctx context.Context, target sandboxapi.Resu
 		// A failed cold Create may leave a gateway record and files to restore.
 		// ResumePrepared still needs the gateway record.
 	}
-	if target.Solo && (status == string(models.SandboxObservationStopped) || status == string(models.SandboxObservationExited)) {
+	if status == string(models.SandboxObservationStopped) || status == string(models.SandboxObservationExited) {
 		target.NotifyPaused()
 	}
 	return r.resumeSavedOrStopped(ctx, target, status, prepare)
@@ -77,7 +77,6 @@ func (r Resumer) resumeSavedOrStopped(ctx context.Context, target sandboxapi.Res
 			return nil, false, fmt.Errorf("prepare saved sandbox configuration: %w", err)
 		}
 		prepared = &spec
-		defer func() { _ = os.RemoveAll(spec.ConfigHome) }()
 	}
 	release, err := target.Reserve()
 	if err != nil {
@@ -97,8 +96,16 @@ func (r Resumer) resumeSavedOrStopped(ctx context.Context, target sandboxapi.Res
 	} else {
 		sb, err = r.Gateway().Resume(ctx, target.Name)
 	}
+	if err == nil {
+		sb.Password = target.Password
+	}
 	if err == nil && files && hasPoint {
-		err = point.Restore(ctx, sb.RestoreWorkspace)
+		err = point.Restore(ctx, func(ctx context.Context, archive io.Reader) error {
+			return sb.RestoreWorkspace(ctx, point.Key, archive)
+		})
+	}
+	if err == nil && target.Validate != nil {
+		err = target.Validate(ctx, sb)
 	}
 	if errors.Is(err, sandbox.ErrPausePending) {
 		keepReservation = false // the provider is still saving, no resume admitted
@@ -110,7 +117,6 @@ func (r Resumer) resumeSavedOrStopped(ctx context.Context, target sandboxapi.Res
 		target.RecordFailure(err, stopped)
 		return nil, false, err
 	}
-	sb.Password = target.Password
 	if err := target.RecordRunning(sandboxapi.ResidentEndpoint{Host: sb.Host, ACPPort: sb.Port, CodeServerPort: sb.CodeServerPort}); err != nil {
 		return nil, false, err
 	}

@@ -4,10 +4,10 @@ import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/components/ui/Icon.vue'
 import SlidingTabs from '@/components/ui/SlidingTabs.vue'
-import NovncPreviewPanel from '@/components/run/NovncPreviewPanel.vue'
-import RefreshStrip from '@/components/run/RefreshStrip.vue'
-import HardLoadLayer from '@/components/run/HardLoadLayer.vue'
-import { isAbortError } from '@/lib/run/liveLogRehydrate'
+import NovncPreviewPanel from '@/components/conversation/NovncPreviewPanel.vue'
+import RefreshStrip from '@/components/conversation/RefreshStrip.vue'
+import HardLoadLayer from '@/components/conversation/HardLoadLayer.vue'
+import { useSandboxLog } from '@/lib/sandbox/useSandboxLog'
 import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import '@xterm/xterm/css/xterm.css'
@@ -106,28 +106,8 @@ async function copyPassword() {
 }
 
 // Raw container logs (docker logs): live while running, else archived snapshot.
-const log = ref<{ content: string; live: boolean; found: boolean } | null>(null)
-const logLoading = ref(false)
-const logError = ref<string | null>(null)
-let logGen = 0
-let logAbort: AbortController | null = null
-async function fetchLog() {
-  logAbort?.abort()
-  const gen = ++logGen
-  logAbort = new AbortController()
-  logLoading.value = true
-  logError.value = null
-  try {
-    const next = await api.sandboxLog(id, { signal: logAbort.signal })
-    if (gen !== logGen) return
-    log.value = next
-  } catch (e) {
-    if (gen !== logGen || isAbortError(e) || logAbort.signal.aborted) return
-    logError.value = t('pages.sandboxConsole.logFailed')
-  } finally {
-    if (gen === logGen) logLoading.value = false
-  }
-}
+const { log, logLoading, logError, fetchLog } = useSandboxLog(() => id)
+
 const termHost = ref<HTMLElement | null>(null)
 const termStatus = ref<'connecting' | 'open' | 'closed'>('connecting')
 
@@ -166,7 +146,7 @@ async function loadMeta() {
 }
 
 // While the console is open the server counts each fetch as activity, keeping a
-// retained run sandbox alive and its countdown current.
+// project sandbox alive and its countdown current.
 const META_REFRESH_MS = 60_000
 let metaPoll: number | undefined
 async function refreshMeta() {
@@ -335,9 +315,6 @@ onMounted(async () => {
 onBeforeUnmount(() => {
   if (metaPoll) clearInterval(metaPoll)
   window.removeEventListener('message', onAcpMessage)
-  logAbort?.abort()
-  logAbort = null
-  logGen++
   ro?.disconnect()
   ws?.close()
   term?.dispose()
@@ -533,8 +510,8 @@ onBeforeUnmount(() => {
         <div class="flex items-center gap-2 border-b border-line px-3 py-1.5 text-[11px] text-txt3">
           <Icon name="terminal" :size="12" />
           <span>{{ t('pages.sandboxConsole.logTitle') }}</span>
-          <span v-if="log?.live" class="inline-flex items-center rounded-full border border-accent/40 bg-accent-dim px-2 py-0.5 text-[10px] text-accent">{{ t('pages.runDetail.sandboxLog.live') }}</span>
-          <span v-else-if="log?.found" class="chip">{{ t('pages.runDetail.sandboxLog.archived') }}</span>
+          <span v-if="log?.live" class="inline-flex items-center rounded-full border border-accent/40 bg-accent-dim px-2 py-0.5 text-[10px] text-accent">{{ t('pages.sandboxLog.live') }}</span>
+          <span v-else-if="log?.found" class="chip">{{ t('pages.sandboxLog.archived') }}</span>
           <div class="flex-1" />
           <button class="text-txt3 hover:text-txt" :title="t('common.buttons.refresh')" @click="fetchLog"><Icon name="refresh" :size="12" /></button>
         </div>

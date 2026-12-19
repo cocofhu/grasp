@@ -41,7 +41,7 @@ Open Settings → Credentials → Model groups. A model group bundles a **coding
 Open Settings → Agent studio and configure the agent's model settings (shared defaults sit at the top of the list):
 
 - **Inherit defaults**: uses the model groups and default group bound on the defaults entry.
-- **Choose groups**: binds a specific subset of groups or all active groups. When multiple groups are bound, designate a default group; automated workflow runs use the default group's main model.
+- **Choose groups** binds a subset or all active groups. Designate a default when binding several groups.
 
 Disabling or deleting a model group invalidates bindings that reference it. Update affected agents to an active group before starting a new run.
 
@@ -50,7 +50,6 @@ Saving a model group refreshes pickers in other tabs of the same browser; switch
 ## Which model a turn actually uses {#resolution}
 
 1. When an agent inherits defaults, Grasp resolves the model groups and default group from the defaults entry first.
-2. Automated workflow runs use the default group's main model and reasoning settings.
-3. In Solo and interactive chats, you can switch model groups, models, and reasoning effort within the agent's allowed scope starting on the next turn.
+2. Select a permitted model group, model and reasoning effort in chat. Changes apply on the next turn.
 
 Changing the model or reasoning effort within the same group updates chat settings only. Switching to another model group—especially one with a different coding tool—updates the tool configuration and environment inside the same sandbox and restarts the agent process. The workspace, uncommitted changes, and Git credentials remain intact without re-cloning; if switching fails, the previous configuration is restored automatically.

@@ -31,7 +31,7 @@ func TestSnapshotWakeUsesNativeRecoveryWithoutAnotherSave(t *testing.T) {
 			f.fg.OnStop = func() { stops.Add(1) }
 			f.fg.OnStart = func(sandbox.GWStartOptions) { starts.Add(1) }
 			sb, warm, err := f.sbx.EnsureRunning(context.Background(), row.ID)
-			if err != nil || !warm || sb == nil || sb.Name != row.Name || sb.Password != row.Token {
+			if err != nil || !warm || sb == nil || sb.ID != row.Name || sb.Password != row.Token {
 				t.Fatalf("snapshot recovery changed identity or failed: sandbox=%+v warm=%v err=%v", sb, warm, err)
 			}
 			if stops.Load() != 0 || starts.Load() != 1 {
@@ -72,8 +72,11 @@ func TestConfirmedPendingPauseKeepsSoloSaving(t *testing.T) {
 	f := newStopFixture(t)
 	row := f.recovery(t)
 	f.fg.Driver, f.fg.PausePending = "e2b", true
-	if _, err := f.solo.Stop(t.Context(), f.id, "alice"); err != nil {
+	if err := f.db.Model(&models.SoloSession{}).Where("id = ?", f.id).Update("status", models.SoloStatusStopping).Error; err != nil {
 		t.Fatal(err)
+	}
+	if err := f.sbx.Reclaim(t.Context(), row.ID); err == nil {
+		t.Fatal("unfinished pause reported success")
 	}
 	waitFor(t, "release intent recorded", func() bool { return f.recovery(t).RecoveryPhase == "releasing" })
 	// Reclaim records the intent before calling the gateway. Wait for that
@@ -91,7 +94,7 @@ func TestConfirmedPendingPauseKeepsSoloSaving(t *testing.T) {
 	}
 	f.fg.SetPausePending(false)
 	f.sbx.RetryRecoveryCleanup(t.Context())
-	if session := f.row(t); session.Status != models.SoloStatusStopped || session.SandboxID != row.ID {
+	if session := f.row(t); session.Status != models.SoloStatusStopping || session.SandboxID != row.ID {
 		t.Fatalf("completed pause changed the session: status=%s sandbox=%d", session.Status, session.SandboxID)
 	}
 }
@@ -101,15 +104,17 @@ func TestSnapshotReleaseRetryDoesNotAnnounceSuccessfulManualStopEarly(t *testing
 	row := f.recovery(t)
 	f.fg.Driver, f.fg.FailStop = "e2b", true
 	f.fg.OnStop = func() { f.fg.SetStatus(row.Name, "stopped") }
-	if _, err := f.solo.Stop(t.Context(), f.id, "alice"); err != nil {
+	if err := f.db.Model(&models.SoloSession{}).Where("id = ?", f.id).Update("status", models.SoloStatusStopping).Error; err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, "stop result persisted", func() bool { return f.row(t).Error != "" })
+	if err := f.sbx.Reclaim(t.Context(), row.ID); err == nil {
+		t.Fatal("unfinished pause reported success")
+	}
 	for range 2 {
 		if fresh := f.recovery(t); fresh.Status != "stopped" || fresh.RecoveryPhase != "releasing" {
 			t.Fatalf("release intent lost: status=%s phase=%s", fresh.Status, fresh.RecoveryPhase)
 		}
-		if session := f.row(t); session.Status != models.SoloStatusStopping || session.Error == "" {
+		if session := f.row(t); session.Status != models.SoloStatusStopping {
 			t.Fatalf("pending release announced completion: status=%s error=%q", session.Status, session.Error)
 		}
 		if capacity, err := f.sbx.Capacity(); err != nil || capacity.Used != 0 {
@@ -122,7 +127,7 @@ func TestSnapshotReleaseRetryDoesNotAnnounceSuccessfulManualStopEarly(t *testing
 	if fresh := f.recovery(t); fresh.Status != "stopped" || fresh.RecoveryPhase != "" {
 		t.Fatalf("retry did not complete release: status=%s phase=%s", fresh.Status, fresh.RecoveryPhase)
 	}
-	if session := f.row(t); session.Status != models.SoloStatusStopped || session.Error != "" {
+	if session := f.row(t); session.Status != models.SoloStatusStopping || session.Error != "" {
 		t.Fatalf("completed release did not finish manual stop: status=%s error=%q", session.Status, session.Error)
 	}
 }

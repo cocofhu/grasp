@@ -16,8 +16,8 @@ type ReferencePage struct {
 
 // ReferenceReader finds visible artifacts and checks revisions without reading file data.
 type ReferenceReader interface {
-	SearchArtifactReferences(ctx context.Context, query string, page int) (ReferencePage, error)
-	ArtifactReferenceRecord(ctx context.Context, id string) (Artifact, error)
+	SearchArtifactReferences(ctx context.Context, userID, query string, page int) (ReferencePage, error)
+	ArtifactReferenceRecord(ctx context.Context, userID, id string) (Artifact, error)
 	HasArtifactRevision(ctx context.Context, id string, revision int) (bool, error)
 }
 

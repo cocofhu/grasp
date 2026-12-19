@@ -35,7 +35,7 @@ func TestRolePacksHaveEnglishWorkspaces(t *testing.T) {
 		if zh, en := names(lang.ZH), names(lang.EN); !slices.Equal(zh, en) {
 			t.Errorf("%s: English workspace files %v differ from Chinese %v", role.EmbedName, en, zh)
 		}
-		tmpl, err := LoadTeamAgentTemplate(role.EmbedName, lang.EN)
+		tmpl, err := (builtins{}).LoadTeamAgentTemplate(role.EmbedName, lang.EN)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -60,7 +60,7 @@ func TestApplyCreateTemplateFollowsAgentLanguage(t *testing.T) {
 		return ""
 	}
 	en := Agent{Language: string(lang.EN)}
-	if err := ApplyCreateTemplate("clarify", &en); err != nil {
+	if err := (builtins{}).ApplyCreateTemplate("clarify", &en); err != nil {
 		t.Fatal(err)
 	}
 	if md := agentsMD(en); hasHan(md) || !strings.HasPrefix(md, "# Requirement clarification") {
@@ -68,14 +68,14 @@ func TestApplyCreateTemplateFollowsAgentLanguage(t *testing.T) {
 	}
 	for _, l := range []string{"", string(lang.ZH)} {
 		zh := Agent{Language: l}
-		if err := ApplyCreateTemplate("clarify", &zh); err != nil {
+		if err := (builtins{}).ApplyCreateTemplate("clarify", &zh); err != nil {
 			t.Fatal(err)
 		}
 		if md := agentsMD(zh); !strings.HasPrefix(md, "# 需求澄清") {
 			t.Fatalf("language %q: Chinese pack changed:\n%s", l, md)
 		}
 	}
-	if err := ApplyCreateTemplate("clarify", &Agent{Language: "fr"}); !errors.Is(err, ErrInvalidAgentLanguage) {
+	if err := (builtins{}).ApplyCreateTemplate("clarify", &Agent{Language: "fr"}); !errors.Is(err, ErrInvalidAgentLanguage) {
 		t.Fatalf("unsupported language: err = %v, want ErrInvalidAgentLanguage", err)
 	}
 }

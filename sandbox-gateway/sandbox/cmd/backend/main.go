@@ -10,6 +10,7 @@ import (
 	"backend/internal/auth"
 	"backend/internal/config"
 	"backend/internal/logging"
+	"backend/internal/projectchat"
 	"backend/internal/router"
 	"backend/internal/service"
 
@@ -28,6 +29,7 @@ func main() {
 	webDir := flag.String("web", "web", "Static web directory containing index.html and static/ (relative to the working directory, or absolute)")
 	password := flag.String("password", "", "Access password; when set, sign-in is required. ACP_BRIDGE_PASSWORD also sets it, with lower priority than this flag")
 	model := flag.String("model", "", "Default Agent model (such as claude-sonnet); each session can pick another in the page. ACP_BRIDGE_MODEL also sets it, with lower priority than this flag")
+	workerID := flag.String("chat-worker", "", "Serve an isolated Agent session over the inherited socket")
 	flag.Parse()
 
 	authPassword := strings.TrimSpace(*password)
@@ -46,6 +48,17 @@ func main() {
 		Model:      agentModel,
 	}
 	gin.SetMode(cfg.GinMode)
+
+	if *workerID != "" {
+		gin.SetMode(gin.ReleaseMode)
+		chats := newChats(*workerID, agentModel)
+		err := router.ServeWorker(chats)
+		chats.Close()
+		if err != nil {
+			zlog.Fatal().Err(err).Msg("chat worker failed")
+		}
+		return
+	}
 
 	webRoot, err := filepath.Abs(*webDir)
 	if err != nil {
@@ -67,7 +80,37 @@ func main() {
 		}
 	}
 
-	chats := service.NewChatManager()
+	deps := &router.Dependencies{
+		WebRoot:       webRoot,
+		Auth:          auth.NewGuard(authPassword),
+		LoginHTMLPath: loginPath,
+	}
+	var closeRuntime func()
+	if os.Getenv("GRASP_PROJECT_RUNTIME") == "1" {
+		if deps.Auth == nil {
+			zlog.Fatal().Msg("project runtime requires authentication")
+		}
+		deps.Project, err = projectchat.New(os.Getenv("WORKSPACE_DIR"), authPassword, service.MaxChatsFromEnv())
+		if err != nil {
+			zlog.Fatal().Err(err).Msg("invalid project runtime configuration")
+		}
+		closeRuntime = deps.Project.Close
+	} else {
+		deps.Chats = newChats(service.DefaultChatID, agentModel)
+		deps.Chats.StartDefaultAgent()
+		closeRuntime = deps.Chats.Close
+	}
+	engine := router.New(deps)
+	zlog.Info().Str("listen", cfg.ListenAddr).Msg("acp-bridge listening")
+	err = router.Serve(cfg.ListenAddr, engine)
+	closeRuntime()
+	if err != nil {
+		zlog.Fatal().Err(err).Str("listen", cfg.ListenAddr).Msg("http server failed")
+	}
+}
+
+func newChats(primary, agentModel string) *service.ChatManager {
+	chats := service.NewSessionManager(primary)
 	chats.SetDefaultModel(agentModel)
 	if agentModel != "" {
 		zlog.Info().Str("model", agentModel).Msg("agent default model")
@@ -81,19 +124,5 @@ func main() {
 	} else {
 		chats.Default().PersistSession(path)
 	}
-	chats.StartDefaultAgent()
-
-	engine := router.New(&router.Dependencies{
-		WebRoot:       webRoot,
-		Chats:         chats,
-		Auth:          auth.NewGuard(authPassword),
-		LoginHTMLPath: loginPath,
-	})
-
-	zlog.Info().Str("listen", cfg.ListenAddr).Msg("acp-bridge listening")
-	err = router.Serve(cfg.ListenAddr, engine)
-	chats.Close()
-	if err != nil {
-		zlog.Fatal().Err(err).Str("listen", cfg.ListenAddr).Msg("http server failed")
-	}
+	return chats
 }

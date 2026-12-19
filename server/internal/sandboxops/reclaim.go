@@ -72,7 +72,7 @@ func (r Reclaimer) ReclaimLocked(ctx context.Context, target sandboxapi.ReclaimT
 	if err := target.Release.RecordStopped(); err != nil {
 		return err
 	}
-	target.NotifySolo(automatic)
+	target.NotifyPaused()
 	return target.Release.Prune(ctx, r.Keep())
 }
 

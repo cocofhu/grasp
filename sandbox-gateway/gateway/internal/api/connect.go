@@ -21,8 +21,7 @@ import (
 
 const tunnelProtocol = "grasp-tcp-v1"
 
-// An unconfigured legacy v1 gateway remains usable locally. A remotely usable
-// data channel always requires an explicit server-side API key.
+// The TCP data channel requires an explicit server-side API key.
 func requireTransportAuth(keys []string) gin.HandlerFunc {
 	enabled := false
 	for _, key := range keys {

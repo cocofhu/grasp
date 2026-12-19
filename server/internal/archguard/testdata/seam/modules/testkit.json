@@ -1,0 +1,9 @@
+{
+  "layer": "testkit",
+  "summary": "Reusable formatter contract.",
+  "paths": [
+    "internal/formatter/formattest"
+  ],
+  "tables": [],
+  "deps": []
+}

@@ -15,13 +15,11 @@ export type GlobalTokenStatsParams = {
   granularity?: 'hour' | 'day' | 'week' | string
   timezone?: string
   utcOffsetMinutes?: number
-  source?: 'all' | 'workflow' | 'solo' | string
+  source?: 'all' | 'solo' | string
   status?: 'ok' | 'failed' | 'cancelled' | string
   phase?: 'production' | 'interactive' | 'chat' | string
   modelKey?: string
-  workflowId?: string
-  nodeType?: string
-  runId?: string
+  sessionId?: string
 }
 
 type TokenUsageEventsParams = GlobalTokenStatsParams & {
@@ -45,9 +43,7 @@ function tokenStatsQuery(params: GlobalTokenStatsParams): URLSearchParams {
   if (params.phase) q.set('phase', params.phase)
 
   if (params.modelKey) q.set('modelKey', params.modelKey)
-  if (params.workflowId) q.set('workflowId', params.workflowId)
-  if (params.nodeType) q.set('nodeType', params.nodeType)
-  if (params.runId) q.set('runId', params.runId)
+  if (params.sessionId) q.set('sessionId', params.sessionId)
   return q
 }
 

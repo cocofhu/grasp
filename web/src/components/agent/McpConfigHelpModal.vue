@@ -46,15 +46,14 @@ function onClose() {
       {{ t('pages.agentStudio.mcp.hint', { configRoot: configRoot || '' }) }}
     </p>
 
-    <section data-test="mcp-help-run" class="scroll-mt-2">
+    <section data-test="mcp-help-session" class="scroll-mt-2">
       <h3 class="mb-2 mt-0 flex items-center gap-1.5 text-[13px] font-semibold text-txt">
-        {{ t('pages.agentStudio.mcp.runVarsTitle') }}
-        <span class="rounded-md border border-info/35 px-1.5 py-px text-[10px] font-medium text-info">{{ t('pages.agentStudio.mcp.runScopeTag') }}</span>
+        {{ t('pages.agentStudio.mcp.sessionVarsTitle') }}
+        <span class="rounded-md border border-info/35 px-1.5 py-px text-[10px] font-medium text-info">{{ t('pages.agentStudio.mcp.sessionScopeTag') }}</span>
       </h3>
       <div class="grid gap-2 font-mono text-[12px] text-txt3">
         <div><code class="text-accent-2">${GRASP_ARTIFACT_URL}</code> — {{ t('pages.agentStudio.mcp.artifactUrl') }}</div>
         <div><code class="text-accent-2">${GRASP_ARTIFACT_TOKEN}</code> — {{ t('pages.agentStudio.mcp.artifactToken') }}</div>
-        <div><code class="text-accent-2">${GRASP_RUN_ID}</code> · <code class="text-accent-2">${GRASP_NODE_ID}</code></div>
         <div><code class="text-accent-2">${vars.&lt;name&gt;}</code> — {{ t('pages.agentStudio.mcp.globalVar') }}</div>
       </div>
     </section>

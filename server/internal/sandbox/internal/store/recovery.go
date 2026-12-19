@@ -6,7 +6,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/models"
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
-	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/record"
+	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/api/record"
 )
 
 func (s *Records) SaveRecoveryPoints(id uint, points []models.SandboxRecoveryPoint) error {
@@ -58,32 +58,24 @@ func (s *Records) RecordResumeFailure(id uint, status, message string) error {
 	return s.connection().Model(&models.Sandbox{}).Where("id = ?", id).Updates(map[string]any{"status": status, "error": message}).Error
 }
 
-func (s *Records) RecordResumed(id uint, endpoint sandboxapi.ResidentEndpoint, modelFingerprint, gitFingerprint string, at time.Time) error {
+func (s *Records) RecordResumed(id uint, endpoint sandboxapi.ResidentEndpoint, gitFingerprint string, at time.Time) error {
 	return s.connection().Model(&models.Sandbox{}).Where("id = ?", id).Updates(map[string]any{
 		"status": models.SandboxStatusRunning, "error": "", "last_active_at": at, "model_active_at": at,
 		"host": endpoint.Host, "acp_port": endpoint.ACPPort, "code_server_port": endpoint.CodeServerPort,
-		"model_binding_fingerprint": modelFingerprint, "git_bindings_fingerprint": gitFingerprint,
+		"git_bindings_fingerprint": gitFingerprint,
 	}).Error
-}
-
-func (s *Records) AgentLanguageScope(id uint) (sandboxapi.AgentLanguageScope, error) {
-	var row models.Sandbox
-	err := s.connection().Select("id", "purpose", "run_id", "node_id", "thread_id").First(&row, id).Error
-	return sandboxapi.AgentLanguageScope{
-		Solo: row.Purpose == models.SandboxPurposeSolo, ThreadID: row.ThreadID, RunID: row.RunID, NodeID: row.NodeID,
-	}, err
 }
 
 func (s *Records) RecoveryCandidates() ([]sandboxrecord.RecoveryCandidate, error) {
 	var rows []models.Sandbox
-	if err := s.connection().Find(&rows).Error; err != nil {
+	if err := s.connection().Where(projectBinding).Find(&rows).Error; err != nil {
 		return nil, err
 	}
 	candidates := make([]sandboxrecord.RecoveryCandidate, len(rows))
 	for i, row := range rows {
 		candidates[i] = sandboxrecord.RecoveryCandidate{
-			ID: row.ID, Name: row.Name, RunID: row.RunID, NodeID: row.NodeID, ThreadID: row.ThreadID,
-			Purpose: row.Purpose, Status: row.Status, Phase: row.RecoveryPhase,
+			ID: row.ID, Name: row.Name,
+			Status: row.Status, Phase: row.RecoveryPhase,
 			CleanupPending: row.CleanupPending, HasRecoveryPoints: len(row.RecoveryPoints) != 0,
 		}
 	}
@@ -112,20 +104,4 @@ func (s *Records) ReconcileRecovery(id uint, previous models.SandboxStatus, kind
 	return s.connection().Model(&models.Sandbox{}).Where("id = ? AND status = ?", id, previous).Updates(map[string]any{
 		"status": status, "recovery_kind": kind, "recovery_phase": "", "error": message,
 	}).Error
-}
-
-func (s *Records) FailStart(id uint, message string, at time.Time) error {
-	return s.connection().Model(&models.Sandbox{}).Where("id = ?", id).Updates(map[string]any{
-		"status": models.SandboxStatusError, "error": message, "cleanup_pending": true, "updated_at": at,
-	}).Error
-}
-
-func (s *Records) CompleteStart(id uint, name, home string, endpoint sandboxapi.ResidentEndpoint, modelFingerprint, gitFingerprint string, at time.Time) (bool, error) {
-	result := s.connection().Model(&models.Sandbox{}).Where("id = ?", id).Updates(map[string]any{
-		"model_binding_fingerprint": modelFingerprint, "git_bindings_fingerprint": gitFingerprint,
-		"status": models.SandboxStatusRunning, "name": name, "host": endpoint.Host, "acp_port": endpoint.ACPPort,
-		"code_server_port": endpoint.CodeServerPort, "error": "", "home_dir": home,
-		"last_active_at": at, "model_active_at": at, "updated_at": at,
-	})
-	return result.RowsAffected != 0, result.Error
 }

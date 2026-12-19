@@ -18,8 +18,8 @@ stay on the container or ClusterIP network (no host/LB publish). Users reach
 noVNC only through Grasp VNC WebSockets. See `SECURITY.md` and `GATEWAY.md`
 in the Grasp repo root.
 
-For remote Docker, Kubernetes or E2B gateways, Grasp can opt into
-`sandbox.gateway_transport: gateway` without changing browser/Agent protocols.
+For remote Docker, Kubernetes or E2B gateways, set `transport: gateway`
+on the corresponding entry in `sandbox.gateways` to tunnel sandbox traffic.
 See [named connections, profiles and migration](../GATEWAY.md#gateway-transport-and-multiple-deployments).
 
 ## Deployment guides

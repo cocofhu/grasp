@@ -6,13 +6,12 @@
     "internal/sandbox",
     "internal/sandbox/api",
     "internal/sandbox/api/previewbinding",
+    "internal/sandbox/api/record",
+    "internal/sandbox/api/storage",
     "internal/sandbox/internal/store",
-    "internal/sandbox/record",
     "internal/sandbox/schema"
   ],
   "routes": [
-    "/api/runs/:id/nodes/:nodeId/sandbox",
-    "/api/runs/:id/nodes/:nodeId/sandbox-log",
     "/api/sandboxes",
     "/sandbox/:id",
     "/sandbox-bridge/:id",
@@ -23,7 +22,6 @@
     "SandboxLog"
   ],
   "deps": [
-    "modelconfig",
-    "workspacechanges"
+    "solo"
   ]
 }

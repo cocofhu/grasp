@@ -1,6 +1,6 @@
 package previewtypes
 
-// PreviewPortKind identifies the endpoint registered in RunPreviewPort.Kind.
+// PreviewPortKind identifies the endpoint registered in SessionPreviewPort.Kind.
 //
 //grasp:enum
 type PreviewPortKind string

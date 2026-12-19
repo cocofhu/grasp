@@ -1,12 +1,15 @@
-import { computed, inject, onScopeDispose, provide, ref, watch, type ComputedRef, type InjectionKey } from 'vue'
+import { computed, inject, onScopeDispose, provide, ref, watch, type ComputedRef, type InjectionKey, type Ref } from 'vue'
 import { isNavigationFailure, NavigationFailureType, useRoute, useRouter, type RouteLocationRaw } from 'vue-router'
 import { isSettingsChrome, settingsNavItems } from '@/data/settingsNav'
 import { useAuth } from './useAuth'
 
 type NavigationMode = 'workspace' | 'settings'
+type ChatFilter = 'search' | 'running' | null
 interface SidebarNavigation {
+  chatFilter: Ref<ChatFilter>
   settingsChrome: ComputedRef<boolean>
   settingsToggleTo: ComputedRef<string>
+  newRequestPending: Ref<boolean>
   requestMode: (event: MouseEvent | undefined, to: RouteLocationRaw, mode: NavigationMode) => void
 }
 const sidebarNavigationKey: InjectionKey<SidebarNavigation> = Symbol('sidebar-navigation')
@@ -19,13 +22,17 @@ export function provideSidebarNavigation(): SidebarNavigation {
   const mode = ref<NavigationMode>(isSettingsChrome(route.path) ? 'settings' : 'workspace')
   const lastWorkspacePath = ref(mode.value === 'workspace' ? route.fullPath || route.path : '/dashboard')
   let requested: { path: string; mode: NavigationMode } | undefined
+  const chatFilter = ref<ChatFilter>(null)
   const settingsChrome = computed(() => mode.value === 'settings' && route.meta.full !== true)
   const settingsToggleTo = computed(() => settingsChrome.value ? lastWorkspacePath.value : '/settings')
+  const newRequestPending = ref(false)
 
   const removeHook = router.afterEach((to, _from, failure) => {
     const intent = requested
     if (intent?.path === to.fullPath) requested = undefined
     if (failure && !isNavigationFailure(failure, NavigationFailureType.duplicated)) return
+    chatFilter.value = null
+    if (to.path !== '/dashboard') newRequestPending.value = false
     if (intent?.path === to.fullPath) {
       mode.value = intent.mode
     } else if (!failure) {
@@ -42,13 +49,17 @@ export function provideSidebarNavigation(): SidebarNavigation {
   onScopeDispose(removeHook)
   watch(() => user.value?.username, () => {
     requested = undefined
+    chatFilter.value = null
+    newRequestPending.value = false
     lastWorkspacePath.value = '/dashboard'
     mode.value = user.value && isSettingsChrome(route.path) ? 'settings' : 'workspace'
   })
 
   const navigation: SidebarNavigation = {
     settingsChrome,
+    chatFilter,
     settingsToggleTo,
+    newRequestPending,
     requestMode(event, to, targetMode) {
       // New-tab clicks keep the current tab's navigation context.
       if (!event || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
@@ -65,7 +76,9 @@ export function useSidebarNavigation(): SidebarNavigation {
   const settingsChrome = computed(() => isSettingsChrome(route.path, route.meta.full === true))
   return inject(sidebarNavigationKey, {
     settingsChrome,
+    chatFilter: ref<ChatFilter>(null),
     settingsToggleTo: computed(() => settingsChrome.value ? '/dashboard' : '/settings'),
+    newRequestPending: ref(false),
     requestMode: () => undefined,
   })
 }

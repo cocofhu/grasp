@@ -135,11 +135,6 @@ func TestSSHGatewayEndToEndThroughSandboxService(t *testing.T) {
 	}
 
 	waitFor(t, "external session", func() bool { return f.sbx.ExternalSessions(row.ID) == 1 })
-	view, err := f.solo.Get(context.Background(), f.id, "alice")
-	if err != nil || view.Sandbox.ExternalSessions != 1 {
-		t.Fatalf("session view = %+v %v", view.Sandbox, err)
-	}
-
 	if err := keys.Delete(context.Background(), "alice", stored.ID); err != nil {
 		t.Fatal(err)
 	}

@@ -5,7 +5,6 @@
     "cacheControl": "",
     "body": {
       "code": "skill_required",
-      "error": "/skill requires a skill name",
       "message": "/skill requires a skill name"
     }
   },
@@ -15,7 +14,6 @@
     "cacheControl": "",
     "body": {
       "code": "session_closed",
-      "error": "session is closed; restart it first",
       "message": "session is closed; restart it first"
     }
   },
@@ -25,7 +23,6 @@
     "cacheControl": "",
     "body": {
       "code": "content_required",
-      "error": "message is empty",
       "message": "message is empty"
     }
   },
@@ -34,6 +31,7 @@
     "contentType": "application/json; charset=utf-8",
     "cacheControl": "",
     "body": {
+      "userMsgId": "\u003cserver-assigned UUID\u003e",
       "waiting": 1
     }
   },
@@ -43,7 +41,6 @@
     "cacheControl": "",
     "body": {
       "code": "invalid_request_body",
-      "error": "invalid request body",
       "message": "invalid request body"
     }
   },
@@ -53,7 +50,6 @@
     "cacheControl": "",
     "body": {
       "code": "session_not_found",
-      "error": "solo session not found",
       "message": "solo session not found"
     }
   },
@@ -63,7 +59,6 @@
     "cacheControl": "",
     "body": {
       "code": "reference_session_not_found",
-      "error": "referenced session not found",
       "message": "referenced session not found"
     }
   },
@@ -73,7 +68,6 @@
     "cacheControl": "",
     "body": {
       "code": "session_recovering",
-      "error": "workspace and message queue are recovering; retry shortly",
       "message": "workspace and message queue are recovering; retry shortly"
     }
   },
@@ -83,7 +77,6 @@
     "cacheControl": "",
     "body": {
       "code": "session_stopped",
-      "error": "session is stopped; resume it first",
       "message": "session is stopped; resume it first"
     }
   },
@@ -92,6 +85,7 @@
     "contentType": "application/json; charset=utf-8",
     "cacheControl": "",
     "body": {
+      "userMsgId": "\u003cserver-assigned UUID\u003e",
       "waiting": 2
     }
   },
@@ -101,7 +95,6 @@
     "cacheControl": "no-store",
     "body": {
       "code": "embed_session_invalid",
-      "error": "invalid_session",
       "message": "The embedded session has expired or is invalid. Reopen the preview"
     }
   },
@@ -111,7 +104,6 @@
     "cacheControl": "no-store",
     "body": {
       "code": "solo_queue_full",
-      "error": "the Solo session queue is full; wait a moment",
       "message": "the Solo session queue is full; wait a moment"
     }
   },
@@ -121,7 +113,6 @@
     "cacheControl": "no-store",
     "body": {
       "code": "content_required",
-      "error": "message is empty",
       "message": "message is empty"
     }
   },
@@ -138,6 +129,7 @@
     "contentType": "application/json; charset=utf-8",
     "cacheControl": "no-store",
     "body": {
+      "userMsgId": "\u003cserver-assigned UUID\u003e",
       "waiting": 1
     }
   }

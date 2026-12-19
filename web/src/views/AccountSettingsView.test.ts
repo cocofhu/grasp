@@ -16,7 +16,7 @@ afterEach(() => {
 
 it('shows the catalog message when the current password is incorrect', async () => {
   const message = 'current password is incorrect'
-  const fetch = vi.fn(async () => Response.json({ code: 'current_password_incorrect', message, error: message }, { status: 400 }))
+  const fetch = vi.fn(async () => Response.json({ code: 'current_password_incorrect', message }, { status: 400 }))
   vi.stubGlobal('fetch', fetch)
   useAuth().setUser({ username: 'member', expiresAt: '2099-01-01T00:00:00Z' })
   await loadAppMessages('en')

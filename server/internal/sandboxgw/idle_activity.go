@@ -8,8 +8,8 @@ import (
 	"time"
 )
 
-// RuntimeActivity reports whether the guest runtime has an executing model
-// turn or a queued prompt. Processes, terminals and open clients are not work.
+// RuntimeActivity includes all executing or queued turns. Project runtimes
+// also count terminal commands and detached services in their workspaces.
 // Failure is deliberately unknown (an error), never evidence of inactivity.
 func (s *Sandbox) RuntimeActivity(ctx context.Context) (bool, error) {
 	cmd, err := newSafeCmd("python3", "-")

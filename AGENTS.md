@@ -46,8 +46,8 @@ add a separate `Unreleased` bullet in `CHANGELOG.md`.
 
 | Path | Role |
 |------|------|
-| `server/` | Go backend (FSM, sandbox client, artifact MCP, APIs) |
-| `web/` | Vue 3 + Vue Flow UI |
+| `server/` | Go backend (sessions, sandbox client, artifact MCP, APIs) |
+| `web/` | Vue 3 application |
 | `sandbox-gateway/gateway/` | Gateway control plane |
 | `sandbox-gateway/sandbox/` | Sandbox image (environment + `grasp-bootstrap.sh` only) and the runtime bundle source (`scripts/`, `cmd/`, `internal/`, `web/`) |
 | `sandbox-gateway/scripts/` | Sandbox smoke / E2E scripts, cover helpers |
@@ -343,9 +343,9 @@ readiness. Measure layout after the assertion succeeds.
 
 ## Known pitfalls (short)
 
-1. **Pending gates UI after approve** — Optimistic remove + invalidate generation +
-   drop stale peek, or ghost rows / badge bounce. (PR #20 · `usePendingGates` /
-   `GatesInboxView`)
+1. **Project and session scope** — Workspaces in the same project share a sandbox.
+   Use the session ID for tools, artifacts, previews and history. A sandbox ID
+   alone cannot identify a conversation.
 2. **`submit_mr` list-first idempotency** — List open → create → parse
    already-exists / no-commits-between; non-zero create must not mean hard fail;
    idempotent success may leave empty `mr_url`. (PR #13 · git SKILL)
@@ -358,23 +358,13 @@ readiness. Measure layout after the assertion succeeds.
 5. **Page script copies** — After editing `live-overlay.js` (and other page
    scripts) run `npm run build:live-overlay` in `web/`; it syncs the three copies
    and `assertCopiesInSync` checks them.
-6. **Clarify / review chat shows the wrong turn** — The chat draws only the
-   server's dialogue state (`engine/dialogue_state.go` → `dialogueStore`). Fix a
-   wrong row, phase or 「本轮没有输出」 in the server state; do not add frontend
-   special cases. ESLint rejects ACP / review frame handling and empty-text
-   failure guesses in `ClarifyChat.vue`, `useClarifyChat.ts`, `lib/chat/dialogue*.ts`
-   and `lib/inbox/clarifyReplyText.ts`. The only page-local state allowed on top
-   of it: optimistic sends (`dialogueState.ts`, dropped once the server lists the
-   message) and the short overlays in `lib/chat/dialogueOverlay.ts` (settle,
-   retry attempt, hidden / reordered queue rows, Stop pending, cancelled orphan),
-   each of which gives way as soon as a newer server state disagrees. `props.turns`
-   is read only for history that has no server dialogue state.
+6. **Queue recovery** — Rebuild chat state from the session's pending turns,
+   receipts and messages. A client retry carries the original request ID.
 7. **Chinese text in server code** — UI copy belongs in `web/src/locales`. An API
    error carries an `apperr` code the browser translates, or is a catalog error
    (`prompts.NewError`) the server renders in the request's `Accept-Language`.
    Text the server stores or sends to Agents lives in `server/internal/prompts` and
-   renders in its owner's frozen language: the node's (`Graph.LanguageOf`), the
-   run's (`Graph.AgreedLanguage`) or the Solo session's. After changing Chinese in
+   renders in the session's saved language. After changing Chinese in
    `prompts/locales/zh-CN`, update `en` and run `go test ./internal/prompts -update`.
    `internal/i18nguard` fails on any Chinese string literal outside the entries of
    its `allowlist.json`, each of which states why it stays.

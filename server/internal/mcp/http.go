@@ -24,7 +24,7 @@ const mcpSessionHeader = "Mcp-Session-Id"
 
 // Session and stream state is protected by Host.mu. A session may reconnect,
 // but has only one active notification stream. Different sessions are distinct
-// clients even when they share the same run token.
+// clients even when they share the same session token.
 type toolSession struct {
 	stream *toolStream
 }
@@ -34,12 +34,12 @@ type toolStream struct {
 	done chan struct{}
 }
 
-// ServeRunHTTP serves the run-scoped Streamable HTTP transport. Existing
+// ServeSessionHTTP serves the session-scoped Streamable HTTP transport. Existing
 // sessionless POST clients remain supported; initialize assigns a session ID
 // for clients that listen for tools/list_changed notifications.
-func (h *Host) ServeRunHTTP(w http.ResponseWriter, r *http.Request, runID, token string) {
-	if reason := h.checkScope(runID, token); reason != "" {
-		log.Warn().Str("run_id", runID).Str("method", r.Method).Str("reason", reason).Msg("mcp http unauthorized")
+func (h *Host) ServeSessionHTTP(w http.ResponseWriter, r *http.Request, sessionID, token string) {
+	if reason := h.checkScope(sessionID, token); reason != "" {
+		log.Warn().Str("session_id", sessionID).Str("method", r.Method).Str("reason", reason).Msg("mcp http unauthorized")
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
 		return
 	}
@@ -53,7 +53,7 @@ func (h *Host) ServeRunHTTP(w http.ResponseWriter, r *http.Request, runID, token
 		}
 	}
 	sid := r.Header.Get(mcpSessionHeader)
-	if sid != "" && !h.hasToolSession(runID, sid) {
+	if sid != "" && !h.hasToolSession(sessionID, sid) {
 		if r.Method == http.MethodDelete {
 			w.WriteHeader(http.StatusOK)
 			return
@@ -61,12 +61,12 @@ func (h *Host) ServeRunHTTP(w http.ResponseWriter, r *http.Request, runID, token
 		// Session state is in-memory and lost on restart or another replica,
 		// while the agent keeps sending its old ID (agents do not always
 		// re-initialize on 404). The ID is not a credential — the bearer token
-		// already authorized this run — so re-adopt it instead of failing.
-		if !h.adoptToolSession(runID, sid) {
+		// already authorized this session — so re-adopt it instead of failing.
+		if !h.adoptToolSession(sessionID, sid) {
 			http.Error(w, "MCP session not found", http.StatusNotFound)
 			return
 		}
-		log.Warn().Str("run_id", runID).Str("node_id", h.ActiveNode(runID)).Str("method", r.Method).Msg("mcp http re-adopted unknown session")
+		log.Warn().Str("session_id", sessionID).Str("method", r.Method).Msg("mcp http re-adopted unknown session")
 	}
 	switch r.Method {
 	case http.MethodPost:
@@ -75,10 +75,10 @@ func (h *Host) ServeRunHTTP(w http.ResponseWriter, r *http.Request, runID, token
 			http.Error(w, "read body", http.StatusBadRequest)
 			return
 		}
-		status, resp := h.ServeRPC(runID, token, body)
+		status, resp := h.ServeRPC(sessionID, token, body)
 		var req rpcRequest
 		if json.Unmarshal(body, &req) == nil && req.Method == rpcMethodInitialize && status == http.StatusOK {
-			w.Header().Set(mcpSessionHeader, h.newToolSession(runID))
+			w.Header().Set(mcpSessionHeader, h.newToolSession(sessionID))
 		}
 		if resp != nil {
 			w.Header().Set("Content-Type", "application/json")
@@ -93,7 +93,7 @@ func (h *Host) ServeRunHTTP(w http.ResponseWriter, r *http.Request, runID, token
 			return
 		}
 		if r.Method == http.MethodDelete {
-			h.deleteToolSession(runID, sid)
+			h.deleteToolSession(sessionID, sid)
 			w.WriteHeader(http.StatusOK)
 			return
 		}
@@ -101,7 +101,7 @@ func (h *Host) ServeRunHTTP(w http.ResponseWriter, r *http.Request, runID, token
 			http.Error(w, "Accept: text/event-stream required", http.StatusNotAcceptable)
 			return
 		}
-		h.serveToolStream(w, r, runID, sid)
+		h.serveToolStream(w, r, sessionID, sid)
 	default:
 		w.Header().Set("Allow", "POST, GET, DELETE")
 		w.WriteHeader(http.StatusMethodNotAllowed)
@@ -124,23 +124,23 @@ func acceptsEventStream(accept string) bool {
 	return false
 }
 
-func (h *Host) newToolSession(runID string) string {
+func (h *Host) newToolSession(sessionID string) string {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	id := uuid.NewString()
-	if h.toolSessions[runID] == nil {
-		h.toolSessions[runID] = map[string]*toolSession{}
+	if h.toolSessions[sessionID] == nil {
+		h.toolSessions[sessionID] = map[string]*toolSession{}
 	}
-	h.toolSessions[runID][id] = &toolSession{}
+	h.toolSessions[sessionID][id] = &toolSession{}
 	return id
 }
 
 const maxToolSessionIDLen = 128
 
 // adoptToolSession registers a client-supplied session ID for an authorized
-// runID. IDs must be short visible ASCII per the Streamable HTTP spec. A
-// session live under another run is never adopted.
-func (h *Host) adoptToolSession(runID, sid string) bool {
+// sessionID. IDs must be short visible ASCII per the Streamable HTTP spec. A
+// session live under another session is never adopted.
+func (h *Host) adoptToolSession(sessionID, sid string) bool {
 	if len(sid) > maxToolSessionIDLen {
 		return false
 	}
@@ -152,46 +152,46 @@ func (h *Host) adoptToolSession(runID, sid string) bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	for other, sessions := range h.toolSessions {
-		if other != runID && sessions[sid] != nil {
+		if other != sessionID && sessions[sid] != nil {
 			return false
 		}
 	}
-	if h.toolSessions[runID] == nil {
-		h.toolSessions[runID] = map[string]*toolSession{}
+	if h.toolSessions[sessionID] == nil {
+		h.toolSessions[sessionID] = map[string]*toolSession{}
 	}
-	if h.toolSessions[runID][sid] == nil {
-		h.toolSessions[runID][sid] = &toolSession{}
+	if h.toolSessions[sessionID][sid] == nil {
+		h.toolSessions[sessionID][sid] = &toolSession{}
 	}
 	return true
 }
 
-func (h *Host) hasToolSession(runID, sid string) bool {
+func (h *Host) hasToolSession(sessionID, sid string) bool {
 	h.mu.RLock()
 	defer h.mu.RUnlock()
-	return h.toolSessions[runID][sid] != nil
+	return h.toolSessions[sessionID][sid] != nil
 }
 
-func (h *Host) deleteToolSession(runID, sid string) {
+func (h *Host) deleteToolSession(sessionID, sid string) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if session := h.toolSessions[runID][sid]; session != nil {
+	if session := h.toolSessions[sessionID][sid]; session != nil {
 		if session.stream != nil {
 			close(session.stream.done)
 		}
-		delete(h.toolSessions[runID], sid)
-		if len(h.toolSessions[runID]) == 0 {
-			delete(h.toolSessions, runID)
+		delete(h.toolSessions[sessionID], sid)
+		if len(h.toolSessions[sessionID]) == 0 {
+			delete(h.toolSessions, sessionID)
 		}
 	}
 }
 
-func (h *Host) closeToolSessionsLocked(runID string) {
-	for _, session := range h.toolSessions[runID] {
+func (h *Host) closeToolSessionsLocked(sessionID string) {
+	for _, session := range h.toolSessions[sessionID] {
 		if session.stream != nil {
 			close(session.stream.done)
 		}
 	}
-	delete(h.toolSessions, runID)
+	delete(h.toolSessions, sessionID)
 }
 
 // CloseToolStreams ends every open tool-list SSE stream but keeps the
@@ -216,8 +216,8 @@ func (h *Host) Start() { h.streamTickers.Start() }
 // Stop releases stream timers after the HTTP shutdown hook drains tool streams.
 func (h *Host) Stop() { h.streamTickers.Stop() }
 
-func (h *Host) notifyToolSessionsLocked(runID string) {
-	for _, session := range h.toolSessions[runID] {
+func (h *Host) notifyToolSessionsLocked(sessionID string) {
+	for _, session := range h.toolSessions[sessionID] {
 		if session.stream != nil {
 			select {
 			case session.stream.wake <- struct{}{}:
@@ -227,10 +227,10 @@ func (h *Host) notifyToolSessionsLocked(runID string) {
 	}
 }
 
-func (h *Host) serveToolStream(w http.ResponseWriter, r *http.Request, runID, sid string) {
+func (h *Host) serveToolStream(w http.ResponseWriter, r *http.Request, sessionID, sid string) {
 	stream := &toolStream{wake: make(chan struct{}, 1), done: make(chan struct{})}
 	h.mu.Lock()
-	session := h.toolSessions[runID][sid]
+	session := h.toolSessions[sessionID][sid]
 	if session == nil {
 		h.mu.Unlock()
 		http.Error(w, "MCP session not found", http.StatusNotFound)
@@ -240,7 +240,7 @@ func (h *Host) serveToolStream(w http.ResponseWriter, r *http.Request, runID, si
 		close(session.stream.done)
 	}
 	session.stream = stream
-	gen := h.toolsListGen[runID]
+	gen := h.toolsListGen[sessionID]
 	// Recover changes made before GET or while disconnected. Always invalidate
 	// on reconnect after a change; no event IDs or historical replay are promised.
 	if gen > 0 {
@@ -275,7 +275,7 @@ func (h *Host) serveToolStream(w http.ResponseWriter, r *http.Request, runID, si
 		case <-heartbeat.Done():
 			return
 		case <-stream.wake:
-			gen := h.ToolsListGeneration(runID)
+			gen := h.ToolsListGeneration(sessionID)
 			if gen == lastSent {
 				continue
 			}

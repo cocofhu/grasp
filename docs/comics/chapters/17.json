@@ -288,7 +288,7 @@
         "dialogue": [
           [["DeepSeek娘", "俩服务都要读YAML，合进一个`config.yaml`多方便管理呀！"]],
           [["Claude娘", "别偷这种懒！两个服务配置结构完全不同，硬合只会报错！"]],
-          [["DeepSeek娘", "也是，一个管调度一个管开房，压根不是一套格式。"]],
+          [["DeepSeek娘", "也是，一个管会话一个管开房，压根不是一套格式。"]],
           [["Kimi娘", "各管各家、各自挂载，清清爽爽不打架，排错省一半力！"]]
         ]
       },
@@ -298,7 +298,7 @@
         "dialogue": [
           [["DeepSeek-chan", "Both services read YAML—merging them into one config.yaml is tidier, right?"]],
           [["Claude-chan", "Don't take that shortcut! Their schemas are totally different—merging breaks startup!"]],
-          [["DeepSeek-chan", "Fair point—one schedules workflows, one provisions rooms, totally different formats."]],
+          [["DeepSeek-chan", "One manages sessions, the other provisions sandboxes."]],
           [["Kimi-chan", "Keep configs separate and mount each cleanly—zero clashes, half the debugging!"]]
         ]
       }
@@ -352,23 +352,23 @@
     {
       "id": "336",
       "zh-CN": {
-        "title": "废弃镜像项",
-        "summary": "sandbox.image已废弃，换镜像一律改网关配置！",
+        "title": "沙箱镜像在哪配",
+        "summary": "在网关配置 Docker 和 Kubernetes 镜像，给 E2B 选择模板。",
         "dialogue": [
-          [["DeepSeek娘", "我配了八遍`GRASP_SANDBOX_IMAGE`，咋还是老镜像，装看不见吗？"]],
-          [["Grok娘", "还真就是装看不见！这俩老字段早就彻底废弃忽略啦！"]],
-          [["DeepSeek娘", "白折腾半天！那我现在想换沙箱镜像或模板，去哪儿配？"]],
-          [["千问娘", "一律改Gateway侧配置！换房间装潢找物业，别找控制面！"]]
+          [["DeepSeek娘", "想给新沙箱加个工具，默认镜像在哪儿换？"]],
+          [["Grok娘", "看网关用哪个驱动！Docker 就改 `docker.image`。"]],
+          [["DeepSeek娘", "那 Kubernetes 和 E2B 呢？"]],
+          [["千问娘", "Kubernetes 改 `kubernetes.image`，E2B 选 `e2b.defaultTemplate`！"]]
         ]
       },
       "en": {
-        "title": "Deprecated Image Settings",
-        "summary": "sandbox.image is deprecated—always configure sandbox images on the gateway!",
+        "title": "Choosing a Sandbox Image",
+        "summary": "Set images or templates on the gateway for each driver.",
         "dialogue": [
-          [["DeepSeek-chan", "I set GRASP_SANDBOX_IMAGE eight times—why does it still launch the old image?"]],
-          [["Grok-chan", "Because it really IS ignoring you! Both old fields were retired ages ago!"]],
-          [["DeepSeek-chan", "What a waste of time! Where do I actually swap sandbox images now?"]],
-          [["Qwen-chan", "Always edit the Gateway config—ask the property manager to swap rooms, not Grasp!"]]
+          [["DeepSeek-chan", "New sandboxes need an extra tool. Where do I switch images?"]],
+          [["Grok-chan", "Check the gateway driver! For Docker, set docker.image."]],
+          [["DeepSeek-chan", "What about Kubernetes and E2B?"]],
+          [["Qwen-chan", "Use kubernetes.image for Kubernetes and e2b.defaultTemplate for E2B!"]]
         ]
       }
     },

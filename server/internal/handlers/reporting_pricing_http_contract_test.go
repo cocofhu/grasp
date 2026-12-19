@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/workspace"
+	pricingconfig "github.com/cocofhu/grasp/internal/workspace/api/pricing"
 )
 
 func TestReportingPricingHTTPContract(t *testing.T) {
@@ -29,7 +29,7 @@ func TestReportingPricingHTTPContract(t *testing.T) {
 		},
 	}, http.StatusOK)
 	after := time.Now()
-	_, saved, ok := workspace.New(hn.db).ReadTokenPricingSetting()
+	_, saved, ok := pricingconfig.Read(hn.db)
 	if !ok {
 		t.Fatal("successful pricing update did not persist a setting")
 	}

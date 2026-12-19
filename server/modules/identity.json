@@ -5,8 +5,8 @@
   "paths": [
     "internal/identity",
     "internal/identity/api",
+    "internal/identity/api/accountname",
     "internal/identity/fixtures",
-    "internal/identity/internal/accountname",
     "internal/identity/internal/authcore",
     "internal/identity/internal/keys",
     "internal/identity/internal/store",
@@ -15,15 +15,13 @@
   "routes": [
     "/api/admin/accounts",
     "/api/auth",
-    "/api/me/ssh-keys",
-    "/api/workflows/:id/api-keys"
+    "/api/me/ssh-keys"
   ],
   "tables": [
     "Account",
     "Installation",
     "Session",
-    "UserSSHKey",
-    "WorkflowAPIKey"
+    "UserSSHKey"
   ],
   "deps": []
 }

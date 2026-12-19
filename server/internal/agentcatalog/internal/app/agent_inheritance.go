@@ -1,6 +1,10 @@
 package app
 
-import "encoding/json"
+import (
+	"encoding/json"
+
+	"github.com/cocofhu/grasp/internal/agentcatalog/api/profile"
+)
 
 // A missing inheritance switch uses the workspace default. Explicit false is
 // a local configuration choice and is always preserved when saving/exporting.
@@ -15,10 +19,10 @@ func (c *agentConfig) UnmarshalJSON(data []byte) error {
 }
 
 func (e *agentExportJSON) UnmarshalJSON(data []byte) error {
-	if err := RejectEmojiIdentity(data); err != nil {
+	if err := profile.RejectEmojiIdentity(data); err != nil {
 		return err
 	}
-	if err := RejectUnknownIconFields(data); err != nil {
+	if err := profile.RejectUnknownIconFields(data); err != nil {
 		return err
 	}
 	type plain agentExportJSON
@@ -26,7 +30,7 @@ func (e *agentExportJSON) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &next); err != nil {
 		return err
 	}
-	if err := ValidateAgentIcon(next.Icon); err != nil {
+	if err := profile.ValidateAgentIcon(next.Icon); err != nil {
 		return err
 	}
 	*e = agentExportJSON(next)

@@ -9,36 +9,31 @@ import (
 	"slices"
 	"strings"
 
-	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
-
-	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
 	refapi "github.com/cocofhu/grasp/internal/reference/api"
-	runmodule "github.com/cocofhu/grasp/internal/run"
+	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
-	"github.com/cocofhu/grasp/internal/solo"
-	"github.com/cocofhu/grasp/internal/textutil"
+	"github.com/cocofhu/grasp/internal/solo/api/transcript"
+	soloturn "github.com/cocofhu/grasp/internal/solo/api/turn"
 
 	"github.com/rs/zerolog/log"
-	"gorm.io/gorm"
 )
 
 // ConversationScopeSource resolves a current, authorized sandbox generation.
 // Production uses the same resolver as persisted grasp-tool authorization.
-type ConversationScopeSource func(runID string) (sandboxapi.PreviewBinding, bool)
+type ConversationScopeSource func(sessionID string) (sandboxapi.PreviewBinding, bool)
 
 type ConversationHistoryService struct {
-	db               database.Handle
+	reader           transcript.Reader
 	binding          ConversationScopeSource
 	referenceSources refapi.Module
 }
 
-func New(db *gorm.DB, binding ConversationScopeSource) *ConversationHistoryService {
-	s := &ConversationHistoryService{db: database.NewHandle(db), binding: binding}
-	return s
+func New(reader transcript.Reader, binding ConversationScopeSource) *ConversationHistoryService {
+	return &ConversationHistoryService{reader: reader, binding: binding}
 }
 
 // Version 1 cursors page the caller's own conversation; version 2 cursors
@@ -84,34 +79,32 @@ func encodeConversationCursor(cursor conversationCursor) string {
 	return base64.RawURLEncoding.EncodeToString(data)
 }
 
-func (s *ConversationHistoryService) sessionForRun(l lang.Tag, runID string) (*models.SoloSession, error) {
+func (s *ConversationHistoryService) boundSession(l lang.Tag, sessionID string) (*transcript.Session, error) {
 	unavailable := errors.New(prompts.Text(l, prompts.HistoryUnavailable, nil))
-	db := s.db.For(context.Background())
-	if db == nil || s.binding == nil {
+	if s.reader == nil || s.binding == nil {
 		return nil, unavailable
 	}
-	sb, ok := s.binding(runID)
-	if !ok || sb.RunID != runID || !sb.Solo || sb.ThreadID == "" {
+	sb, ok := s.binding(sessionID)
+	if !ok || sb.SessionID != sessionID || sessionID == "" {
 		return nil, unavailable
 	}
-	var session models.SoloSession
-	err := db.Where("id = ? AND sandbox_id = ? AND agent_name = ? AND status = ?", sb.ThreadID, sb.ID, sb.Profile, models.SoloStatusRunning).First(&session).Error
+	session, err := s.reader.BoundHistorySession(context.Background(), sb.SessionID, sb.ID, sb.Profile)
 	if err != nil {
 		return nil, unavailable
 	}
-	return &session, nil
+	return session, nil
 }
 
 // CanReadConversationHistory checks the same live binding used by the read.
-func (s *ConversationHistoryService) CanReadConversationHistory(runID string) bool {
-	_, err := s.sessionForRun(lang.Default, runID)
+func (s *ConversationHistoryService) CanReadConversationHistory(sessionID string) bool {
+	_, err := s.boundSession(lang.Default, sessionID)
 	return err == nil
 }
 
 // ReadConversationHistory reads the original message rows; no artifact or
 // secondary conversation store is created. Cursors cannot cross session scope.
-func (s *ConversationHistoryService) ReadConversationHistory(runID string, req mcp.ConversationHistoryRequest) (mcp.ConversationHistoryPage, error) {
-	session, err := s.sessionForRun(req.Language, runID)
+func (s *ConversationHistoryService) ReadConversationHistory(sessionID string, req mcp.ConversationHistoryRequest) (mcp.ConversationHistoryPage, error) {
+	session, err := s.boundSession(req.Language, sessionID)
 	if err != nil {
 		return mcp.ConversationHistoryPage{Messages: []mcp.ConversationHistoryMessage{}}, err
 	}
@@ -119,22 +112,13 @@ func (s *ConversationHistoryService) ReadConversationHistory(runID string, req m
 	if session.ContextID != "" {
 		title = prompts.Text(req.Language, prompts.HistoryNewConversation, nil)
 	}
-	return s.readSession(historyScope{SessionID: session.ID, ContextID: session.ContextID, Title: title}, req)
-}
-
-func soloHistoryQuery(db *gorm.DB, sessionID, contextID string) *gorm.DB {
-	query := db.Model(&models.SoloMessage{}).Where("session_id = ?", sessionID)
-	if contextID != "" {
-		query = query.Where("context_id = ?", contextID)
-	}
-	return query
+	return s.readSession(context.Background(), historyScope{SessionID: session.ID, ContextID: session.ContextID, Title: title}, req)
 }
 
 // readSession pages one conversation inside scope. It does not check the
 // session status: callers authorize the scope before reading.
-func (s *ConversationHistoryService) readSession(scope historyScope, req mcp.ConversationHistoryRequest) (mcp.ConversationHistoryPage, error) {
+func (s *ConversationHistoryService) readSession(ctx context.Context, scope historyScope, req mcp.ConversationHistoryRequest) (mcp.ConversationHistoryPage, error) {
 	page := mcp.ConversationHistoryPage{Messages: []mcp.ConversationHistoryMessage{}, ConversationID: scope.SessionID, Ref: scope.RefID}
-	var err error
 	if req.View == models.ConversationHistoryViewUnset {
 		req.View = models.ConversationHistoryViewSummary
 	}
@@ -155,54 +139,38 @@ func (s *ConversationHistoryService) readSession(scope historyScope, req mcp.Con
 		}
 		data, decodeErr := base64.RawURLEncoding.DecodeString(req.Cursor)
 		if decodeErr != nil || json.Unmarshal(data, &cursor) != nil || cursor.Version != version || cursor.SessionID != scope.SessionID ||
-			cursor.RefID != scope.RefID || cursor.SnapshotID == "" || (scope.AnchorID != "" && cursor.SnapshotID != scope.AnchorID) {
+			cursor.RefID != scope.RefID || cursor.SnapshotID == "" || (scope.RefID != "" && cursor.SnapshotID != scope.AnchorID) {
 			return page, errors.New("invalid history cursor")
 		}
 	}
-	base := soloHistoryQuery(s.db.Connection(), scope.SessionID, scope.ContextID)
-	var snapshot models.SoloMessage
-	switch {
-	case cursor.SnapshotID != "":
-		err = base.Session(&gorm.Session{}).Where("id = ?", cursor.SnapshotID).First(&snapshot).Error
-	case scope.AnchorID != "":
-		err = base.Session(&gorm.Session{}).Where("id = ?", scope.AnchorID).First(&snapshot).Error
-	case scope.RefID != "":
-		// A reference pinned while the target had no messages stays empty.
-		err = gorm.ErrRecordNotFound
-	default:
-		err = base.Session(&gorm.Session{}).Order("created_at desc, id desc").First(&snapshot).Error
+	query := transcript.Query{
+		SessionID: scope.SessionID, ContextID: scope.ContextID, SnapshotID: cursor.SnapshotID,
+		BeforeID: cursor.BeforeID, Limit: req.Limit + 1, IncludeInstructions: req.View == models.ConversationHistoryViewSummary,
 	}
-	if errors.Is(err, gorm.ErrRecordNotFound) && req.Cursor == "" && scope.AnchorID == "" {
-		if req.View == models.ConversationHistoryViewSummary {
+	if query.SnapshotID == "" {
+		query.SnapshotID = scope.AnchorID
+	}
+	// A reference pinned while the target had no messages stays empty.
+	var result transcript.Page
+	if scope.RefID == "" || query.SnapshotID != "" {
+		var err error
+		result, err = s.reader.HistoryPage(ctx, query)
+		if err != nil {
+			return page, err
+		}
+	}
+	if result.SnapshotID == "" {
+		if query.IncludeInstructions {
 			page.Summary = prompts.Text(req.Language, prompts.HistorySummaryEmpty, prompts.Args{"Title": scope.Title})
 		}
 		return page, nil
 	}
-	if err != nil {
-		return page, errors.New("history snapshot unavailable")
+	cursor.SnapshotID = result.SnapshotID
+	page.HistoryVersion = encodeConversationCursor(conversationCursor{Version: version, SessionID: scope.SessionID, SnapshotID: result.SnapshotID, RefID: scope.RefID})
+	if query.IncludeInstructions {
+		page.Summary = RenderContextBrief(req.Language, scope.Title, result.Instructions, scope.readTool())
 	}
-	cursor.SnapshotID = snapshot.ID
-	page.HistoryVersion = encodeConversationCursor(conversationCursor{Version: version, SessionID: scope.SessionID, SnapshotID: snapshot.ID, RefID: scope.RefID})
-	query := base.Session(&gorm.Session{}).Where("created_at < ? OR (created_at = ? AND id <= ?)", snapshot.CreatedAt, snapshot.CreatedAt, snapshot.ID)
-	if cursor.BeforeID != "" {
-		var before models.SoloMessage
-		if err := base.Session(&gorm.Session{}).Where("id = ?", cursor.BeforeID).First(&before).Error; err != nil {
-			return page, errors.New("history cursor unavailable")
-		}
-		query = query.Where("created_at < ? OR (created_at = ? AND id < ?)", before.CreatedAt, before.CreatedAt, before.ID)
-	}
-	if req.View == models.ConversationHistoryViewSummary {
-		var anchors []models.SoloMessage
-		if err := base.Session(&gorm.Session{}).Where("role = ? AND (created_at < ? OR (created_at = ? AND id <= ?))", "user", snapshot.CreatedAt, snapshot.CreatedAt, snapshot.ID).
-			Order("created_at asc, id asc").Find(&anchors).Error; err != nil {
-			return page, err
-		}
-		page.Summary = RenderContextBrief(req.Language, scope.Title, solo.ProjectInstructions(anchors), scope.readTool())
-	}
-	var rows []models.SoloMessage
-	if err := query.Order("created_at desc, id desc").Limit(req.Limit + 1).Find(&rows).Error; err != nil {
-		return page, err
-	}
+	rows := result.Messages
 	page.HasMore = len(rows) > req.Limit
 	if page.HasMore {
 		rows = rows[:req.Limit]
@@ -245,33 +213,37 @@ const historyToolTextRunes = 200
 const historySummaryRunes = 2000
 
 // ReadReference reads a product or conversation explicitly attached to the
-// current Solo session or workflow run.
-func (s *ConversationHistoryService) ReadReference(runID, refID string, req mcp.ConversationHistoryRequest) (mcp.ConversationHistoryPage, error) {
-	ref, err := s.attachedReference(req.Language, runID, refID)
+// current conversation.
+func (s *ConversationHistoryService) ReadReference(sessionID, refID string, req mcp.ConversationHistoryRequest) (mcp.ConversationHistoryPage, error) {
+	ref, err := s.attachedReference(req.Language, sessionID, refID)
 	if err != nil {
 		return emptyReferencePage(), err
 	}
-	return s.references().Read(context.Background(), refapi.ReadRequest{RunID: runID, Reference: *ref, Page: req})
+	return s.references().Read(context.Background(), refapi.ReadRequest{SessionID: sessionID, Reference: *ref, Page: req})
 }
 
 func emptyReferencePage() mcp.ConversationHistoryPage {
 	return mcp.ConversationHistoryPage{Messages: []mcp.ConversationHistoryMessage{}}
 }
 
-func (s *ConversationHistoryService) readAttachedSolo(_ context.Context, input refapi.ReadRequest) (mcp.ConversationHistoryPage, error) {
+func (s *ConversationHistoryService) readAttachedSolo(ctx context.Context, input refapi.ReadRequest) (mcp.ConversationHistoryPage, error) {
 	ref, req := input.Reference, input.Page
-	var target models.SoloSession
-	if ref.UserID == "" || s.db.Connection().Where("id = ? AND user_id = ?", ref.Target, ref.UserID).First(&target).Error != nil {
-		return emptyReferencePage(), errors.New(prompts.Text(req.Language, prompts.HistoryReferenceSessionUnavailable, nil))
+	unavailable := errors.New(prompts.Text(req.Language, prompts.HistoryReferenceSessionUnavailable, nil))
+	if ref.UserID == "" || s.reader == nil {
+		return emptyReferencePage(), unavailable
 	}
-	log.Debug().Str("run", input.RunID).Str("ref", ref.ID).Str("target_session", target.ID).Msg("reference_read")
-	return s.readSession(historyScope{SessionID: target.ID, Title: target.Title, AnchorID: ref.Anchor, RefID: ref.ID}, req)
+	target, err := s.reader.ReadReferenceTarget(ctx, ref.UserID, ref.Target)
+	if err != nil {
+		return emptyReferencePage(), unavailable
+	}
+	log.Debug().Str("session_id", input.SessionID).Str("ref", ref.ID).Str("target_session", target.ID).Msg("reference_read")
+	return s.readSession(ctx, historyScope{SessionID: target.ID, Title: target.Title, AnchorID: ref.Anchor, RefID: ref.ID}, req)
 }
 
 // ResolveArtifactReference resolves only handles attached to this destination.
 // The MCP host checks the destination's live token before calling it.
-func (s *ConversationHistoryService) ResolveArtifactReference(l lang.Tag, runID, refID string) (string, int, error) {
-	ref, err := s.attachedReference(l, runID, refID)
+func (s *ConversationHistoryService) ResolveArtifactReference(l lang.Tag, sessionID, refID string) (string, int, error) {
+	ref, err := s.attachedReference(l, sessionID, refID)
 	if err != nil {
 		return "", 0, err
 	}
@@ -279,55 +251,24 @@ func (s *ConversationHistoryService) ResolveArtifactReference(l lang.Tag, runID,
 	return ref.Target, revision, err
 }
 
-func (s *ConversationHistoryService) attachedReference(l lang.Tag, runID, refID string) (*models.MessageReference, error) {
-	db := s.db.For(context.Background())
-	session, err := s.sessionForRun(l, runID)
-	if err == nil {
-		ref, err := findAttachedReference(db, session, refID)
-		if err != nil {
-			return nil, err
-		}
-		ref.UserID = session.UserID
-		return ref, nil
-	}
-	if db == nil || runID == "" || !runmodule.New(db).ExistsForReference(runID) {
+func (s *ConversationHistoryService) attachedReference(l lang.Tag, sessionID, refID string) (*models.MessageReference, error) {
+	session, err := s.boundSession(l, sessionID)
+	if err != nil {
 		return nil, err
 	}
 	refID = strings.TrimSpace(refID)
 	if refID == "" {
 		return nil, errors.New("ref is required")
 	}
-	ref, found := runmodule.New(db).AttachedReference(runID, refID)
-	if !found {
-		return nil, errors.New("ref not attached to this run")
+	ref, err := s.reader.AttachedReference(context.Background(), session.ID, session.ContextID, refID)
+	if err != nil {
+		return nil, err
 	}
+	ref.UserID = session.UserID
 	return ref, nil
 }
 
-// findAttachedReference looks up refID among the references persisted on the
-// session's own user messages. Nothing else can name a referenced session.
-func findAttachedReference(db *gorm.DB, session *models.SoloSession, refID string) (*models.MessageReference, error) {
-	refID = strings.TrimSpace(refID)
-	if refID == "" {
-		return nil, errors.New("ref is required")
-	}
-	var rows []models.SoloMessage
-	if err := soloHistoryQuery(db, session.ID, session.ContextID).Select("id", "message_references").
-		Where("role = ? AND message_references LIKE ? ESCAPE ?", "user", "%"+textutil.EscapeLikePattern(refID)+"%", `\`).
-		Find(&rows).Error; err != nil {
-		return nil, err
-	}
-	for _, row := range rows {
-		for i := range row.References {
-			if row.References[i].ID == refID {
-				return &row.References[i], nil
-			}
-		}
-	}
-	return nil, errors.New("ref not attached to this conversation")
-}
-
-func conversationMessage(l lang.Tag, row models.SoloMessage) mcp.ConversationHistoryMessage {
+func conversationMessage(l lang.Tag, row transcript.Message) mcp.ConversationHistoryMessage {
 	images := append([]models.PromptImage(nil), row.Images...)
 	for i := range images {
 		images[i].Data = ""
@@ -347,7 +288,7 @@ func replyOf(l lang.Tag, events []json.RawMessage) *sandbox.Reply {
 	return reply
 }
 
-func soloHistoryContent(l lang.Tag, row models.SoloMessage) string {
+func soloHistoryContent(l lang.Tag, row transcript.Message) string {
 	return historyContent(l, row.Content, row.Annotations)
 }
 
@@ -417,7 +358,7 @@ func historyExcerpt(l lang.Tag, content string, budget int, via string) string {
 	return string(runes[:budget]) + prompts.Text(l, prompts.HistoryExcerpt, prompts.Args{"Tool": via})
 }
 
-func RenderContextBrief(l lang.Tag, title string, instructions []solo.Instruction, via string) string {
+func RenderContextBrief(l lang.Tag, title string, instructions []soloturn.Instruction, via string) string {
 	var b strings.Builder
 	b.WriteString(prompts.Text(l, prompts.HistorySummaryTask, prompts.Args{"Title": title}))
 	b.WriteString(RenderUserInstructions(l, instructions, historySummaryRunes, via))
@@ -428,7 +369,7 @@ func RenderContextBrief(l lang.Tag, title string, instructions []solo.Instructio
 // Include corrections from the entire conversation, not just its beginning.
 // When a ledger itself exceeds budget, retain later user decisions first and
 // disclose the missing range instead of silently presenting stale constraints.
-func RenderUserInstructions(l lang.Tag, rows []solo.Instruction, budget int, via string) string {
+func RenderUserInstructions(l lang.Tag, rows []soloturn.Instruction, budget int, via string) string {
 	var parts []string
 	omitted := 0
 	for i := len(rows) - 1; i >= 0; i-- {
@@ -465,7 +406,7 @@ const (
 
 // selectHistoryAttachments picks the newest attachments of rows (newest
 // first) within the bounds and returns them oldest first.
-func selectHistoryAttachments(rows []models.SoloMessage) []models.PromptImage {
+func selectHistoryAttachments(rows []transcript.Message) []models.PromptImage {
 	var picked []models.PromptImage
 	seen := make(map[string]struct{})
 	var total int64
@@ -496,28 +437,18 @@ func selectHistoryAttachments(rows []models.SoloMessage) []models.PromptImage {
 
 // ReadContextPreamble also returns the history attachments to re-send with
 // the turn, oldest first.
-func ReadContextPreamble(db *gorm.DB, l lang.Tag, sessionID, exceptMsgID, header, contextID string, compact bool,
+func ReadContextPreamble(reader transcript.Reader, l lang.Tag, sessionID, exceptMsgID, header, contextID string, compact bool,
 	renderReferences func(lang.Tag, []models.MessageReference) string,
 ) (string, []models.PromptImage, error) {
-	base := soloHistoryQuery(db, sessionID, contextID).Where("role <> ? AND id <> ?", "system", exceptMsgID)
 	recentLimit, promptBudget, instructionBudget := 12, 32000, 12000
 	if compact {
 		recentLimit, promptBudget, instructionBudget = 8, 16000, 8000
 	}
-	var recent, anchors []models.SoloMessage
-	if err := base.Session(&gorm.Session{}).Order("created_at desc, id desc").Limit(recentLimit).Find(&recent).Error; err != nil {
+	data, err := reader.HistoryPreamble(context.Background(), sessionID, contextID, exceptMsgID, recentLimit)
+	if err != nil || len(data.Recent) == 0 {
 		return "", nil, err
 	}
-	if len(recent) == 0 {
-		return "", nil, nil
-	}
-	if err := base.Session(&gorm.Session{}).Where("role = ?", "user").Order("created_at asc, id asc").Find(&anchors).Error; err != nil {
-		return "", nil, err
-	}
-	var total int64
-	if err := base.Session(&gorm.Session{}).Count(&total).Error; err != nil {
-		return "", nil, err
-	}
+	recent, total := data.Recent, data.Total
 	history := selectHistoryAttachments(recent)
 	resend := make(map[string]struct{}, len(history))
 	for _, image := range history {
@@ -526,12 +457,8 @@ func ReadContextPreamble(db *gorm.DB, l lang.Tag, sessionID, exceptMsgID, header
 	var b strings.Builder
 	b.WriteString(header)
 	b.WriteString(prompts.Text(l, prompts.SoloPreambleIntro, nil))
-	b.WriteString(RenderUserInstructions(l, solo.ProjectInstructions(anchors), instructionBudget, OwnHistoryTool))
-	var references []models.MessageReference
-	for _, row := range anchors {
-		references = append(references, row.References...)
-	}
-	referenceIndex := renderReferences(l, references)
+	b.WriteString(RenderUserInstructions(l, data.Instructions, instructionBudget, OwnHistoryTool))
+	referenceIndex := renderReferences(l, data.References)
 	if compact && len([]rune(referenceIndex)) > 3000 {
 		referenceIndex = historyExcerpt(l, referenceIndex, 3000, OwnHistoryTool) + "\n\n"
 	}

@@ -1,0 +1,56 @@
+package store
+
+import (
+	"context"
+	"net/http"
+	"time"
+
+	"gorm.io/gorm"
+
+	"github.com/cocofhu/grasp/internal/apperr"
+	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/solo/api"
+)
+
+// WorkspaceSessions reads every matching session, including those older than
+// the sidebar's page limit. No work directory or sandbox ID is used as a key.
+func (s *Records) WorkspaceSessions(ctx context.Context, user, projectID string, ids []string) ([]api.Session, error) {
+	var rows []models.SoloSession
+	err := s.db.For(ctx).WithContext(ctx).Select("id", "space_id", "title", "status", "chat_version", "workspace_deleted").
+		Where("user_id = ? AND project_id = ? AND space_id IN ?", user, projectID, ids).
+		Order("id").Find(&rows).Error
+	return sessionsFromRows(rows), err
+}
+
+// RetireWorkspaceRows atomically detaches history or deletes it using the
+// normal conversation cleanup. A stale session incarnation aborts the batch.
+func (s *Records) RetireWorkspaceRows(ctx context.Context, rows []api.Session, remove bool, deleteChanges func(context.Context, *gorm.DB, string) error, retire func(*gorm.DB) error) error {
+	return s.db.For(ctx).WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		for i := range rows {
+			row := &rows[i]
+			if remove {
+				if err := deleteSessionRows(ctx, tx, row, deleteChanges); err != nil {
+					return err
+				}
+				continue
+			}
+			if row.WorkspaceDeleted {
+				continue
+			}
+			change := tx.Model(&models.SoloSession{}).
+				Where("id = ? AND status = ? AND chat_version = ?", row.ID, row.Status, row.ChatVersion).
+				UpdateColumns(map[string]any{
+					"workspace_deleted": true, "status": models.SoloStatusClosed, "closed_at": gorm.Expr("COALESCE(closed_at, ?)", time.Now()),
+					"chat_version": row.ChatVersion + 1, "sandbox_id": 0, "keep_alive": false, "close_requested": false,
+					"chat_id": "", "tool_token": "", "work_dir": "",
+				})
+			if change.Error != nil {
+				return change.Error
+			}
+			if change.RowsAffected != 1 {
+				return apperr.New(http.StatusConflict, apperr.RequestConflict, "session changed during workspace removal", nil)
+			}
+		}
+		return retire(tx)
+	})
+}

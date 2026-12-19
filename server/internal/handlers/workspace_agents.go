@@ -7,11 +7,10 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/cocofhu/grasp/internal/agentcatalog"
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
-	"github.com/cocofhu/grasp/internal/textutil"
-
+	"github.com/cocofhu/grasp/internal/agentcatalog/api/profile"
 	"github.com/cocofhu/grasp/internal/apperr"
+	"github.com/cocofhu/grasp/internal/textutil"
 	workspaceapi "github.com/cocofhu/grasp/internal/workspace/api"
 
 	"github.com/gin-gonic/gin"
@@ -71,13 +70,13 @@ func (h *Handlers) ImportWorkspaceAgents(c *gin.Context) {
 		return
 	}
 	defer func() { _ = f.Close() }()
-	raw, err := io.ReadAll(io.LimitReader(f, agentcatalog.WorkspaceAgentsBundleMaxBytes+1))
+	raw, err := io.ReadAll(io.LimitReader(f, profile.WorkspaceAgentsBundleMaxBytes+1))
 	if err != nil {
 		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
-	if int64(len(raw)) > agentcatalog.WorkspaceAgentsBundleMaxBytes {
-		writeError(c, agentcatalog.ErrWorkspaceBundleTooLarge)
+	if int64(len(raw)) > profile.WorkspaceAgentsBundleMaxBytes {
+		writeError(c, profile.ErrWorkspaceBundleTooLarge)
 		return
 	}
 	result, err := h.AgentWorkspace.ImportWorkspaceAgentsZIP(raw, mode)
@@ -91,9 +90,9 @@ func (h *Handlers) ImportWorkspaceAgents(c *gin.Context) {
 func writeWorkspaceAgentsError(c *gin.Context, err error) {
 	status := http.StatusInternalServerError
 	switch {
-	case errors.Is(err, agentcatalog.ErrWorkspaceImportMode),
-		errors.Is(err, agentcatalog.ErrInvalidAgentName),
-		errors.Is(err, agentcatalog.ErrInvalidAcpBackend):
+	case errors.Is(err, profile.ErrWorkspaceImportMode),
+		errors.Is(err, profile.ErrInvalidAgentName),
+		errors.Is(err, profile.ErrInvalidAcpBackend):
 		status = http.StatusBadRequest
 	}
 	writeErrorStatus(c, status, err)

@@ -7,12 +7,12 @@
   get:
     operationId: getSoloTaskInfo
     tags: [solo]
-    summary: Read usage and linked workflow runs for an owned Solo session
+    summary: Read usage for an owned Solo session
     security:
       - {WorkspaceSession: []}
     responses:
       '200':
-        description: Usage across the session's sandboxes, including completeness and known costs, and linked workflow runs.
+        description: Usage across the session's sandboxes, including completeness and known costs.
         content:
           application/json:
             schema: {$ref: '#/components/schemas/SoloTaskInfo'}
@@ -22,15 +22,15 @@
         description: The Solo session is missing or belongs to a different user.
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
-            example: {code: session_not_found, message: solo session not found, error: solo session not found}
+            schema: {$ref: '#/components/schemas/Error'}
+            example: {code: session_not_found, message: solo session not found}
       '500': {$ref: '#/components/responses/ArtifactRequestFailed'}
       '503':
         description: Solo is unavailable.
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
-            example: {code: solo_unavailable, message: solo unavailable, error: solo unavailable}
+            schema: {$ref: '#/components/schemas/Error'}
+            example: {code: solo_unavailable, message: solo unavailable}
 /solo/sessions:
   get:
     operationId: listSoloSessions
@@ -73,18 +73,18 @@
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
       '503':
         description: The Solo service is unavailable.
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
   post:
     operationId: createSoloSession
     tags:
     - solo
-    summary: Start a Solo session
+    summary: Create an empty session in an existing project
     security:
     - WorkspaceSession: []
     requestBody:
@@ -93,33 +93,15 @@
         application/json:
           schema:
             type: object
+            required: [projectId, agentName]
             properties:
               agentName:
                 type: string
               title:
                 type: string
-              text:
-                type: string
-              repos:
-                type: array
-                nullable: true
-                items:
-                  type: object
-                  properties:
-                    projectId:
-                      type: string
-                    branch:
-                      type: string
-              images:
-                type: array
-                nullable: true
-                items:
-                  $ref: '#/components/schemas/SoloSubmitImage'
-              references:
-                type: array
-                nullable: true
-                items:
-                  $ref: '#/components/schemas/SoloSubmitReference'
+              projectId: {type: string}
+              spaceId: {type: string}
+              requestId: {type: string}
               initialModelId:
                 type: string
               initialConfigurationId:
@@ -140,7 +122,7 @@
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
       '401':
         $ref: '#/components/responses/IdentitySessionUnauthorized'
       '409':
@@ -148,19 +130,19 @@
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
       '500':
         description: The Solo operation did not complete.
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
       '503':
         description: The Solo service is unavailable.
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
 /solo/sessions/{id}:
   parameters:
   - name: id
@@ -190,7 +172,7 @@
         description: Invalid turn ID or too many IDs.
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
       '200':
         description: The owned Solo session and its current view.
         content:
@@ -204,19 +186,19 @@
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
       '500':
         description: The Solo operation did not complete.
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
       '503':
         description: The Solo service is unavailable.
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
   patch:
     operationId: renameSoloSession
     tags:
@@ -245,7 +227,7 @@
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
       '401':
         $ref: '#/components/responses/IdentitySessionUnauthorized'
       '404':
@@ -253,19 +235,19 @@
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
       '500':
         description: The Solo operation did not complete.
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
       '503':
         description: The Solo service is unavailable.
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
   delete:
     operationId: deleteSoloSession
     tags:
@@ -290,7 +272,7 @@
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
       '401':
         $ref: '#/components/responses/IdentitySessionUnauthorized'
       '404':
@@ -298,19 +280,19 @@
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
       '500':
         description: The Solo operation did not complete.
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
       '503':
         description: The Solo service is unavailable.
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
 /solo/sessions/{id}/env:
   parameters:
   - name: id
@@ -341,19 +323,19 @@
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
       '500':
         description: The Solo operation did not complete.
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
       '503':
         description: The Solo service is unavailable.
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
 /solo/sessions/{id}/messages:
   parameters:
   - name: id
@@ -374,7 +356,7 @@
       required: false
       schema:
         type: string
-      description: The oldest message ID already fetched for this session.
+      description: The oldest message ID already fetched for this conversation.
     - name: limit
       in: query
       required: false
@@ -382,25 +364,21 @@
         type: integer
         minimum: 1
         maximum: 100
-      description: Any cursor or page limit selects the paged response. A limit of 1 is raised to 2.
+        default: 20
+      description: Maximum messages per page. A limit of 1 is raised to 2 to keep a turn together.
     responses:
       '200':
-        description: Legacy message array, or a paginated result when cursor or limit is supplied.
+        description: A page of saved messages in chronological order. Use the oldest ID as the next cursor when hasMore is true.
         content:
           application/json:
             schema:
-              oneOf:
-              - type: array
-                nullable: true
-                items:
-                  $ref: '#/components/schemas/SoloSavedMessage'
-              - $ref: '#/components/schemas/SoloSavedMessagesPage'
+              $ref: '#/components/schemas/SoloSavedMessagesPage'
       '400':
         description: Invalid page limit.
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
       '401':
         $ref: '#/components/responses/IdentitySessionUnauthorized'
       '404':
@@ -408,19 +386,19 @@
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
       '500':
         description: The Solo operation did not complete.
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
       '503':
         description: The Solo service is unavailable.
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
 /solo/sessions/{id}/resources:
   parameters:
   - name: id
@@ -443,12 +421,12 @@
             schema:
               type: object
               required:
-              - runId
+              - sessionId
               - artifacts
               - previewArtifact
               - preview
               properties:
-                runId:
+                sessionId:
                   type: string
                 artifacts:
                   type: array
@@ -458,7 +436,7 @@
                 previewArtifact:
                   type: string
                 preview:
-                  $ref: '#/components/schemas/RunNodePreview'
+                  $ref: '#/components/schemas/SessionPreview'
       '401':
         $ref: '#/components/responses/IdentitySessionUnauthorized'
       '404':
@@ -466,19 +444,19 @@
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
       '500':
         description: The Solo operation did not complete.
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
       '503':
         description: The Solo service is unavailable.
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
 /solo/sessions/{id}/keep-alive:
   parameters:
   - name: id
@@ -516,13 +494,13 @@
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
       '409':
         description: The session is closed (session_closed).
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
       '401':
         $ref: '#/components/responses/IdentitySessionUnauthorized'
       '404':
@@ -530,24 +508,24 @@
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
       '500':
         description: The Solo operation did not complete.
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
       '503':
         description: The Solo service is unavailable.
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
-/embed-api/solo/{runId}:
+              $ref: '#/components/schemas/Error'
+/embed-api/solo/{sessionId}:
   servers:
   - url: /
   parameters:
-  - name: runId
+  - name: sessionId
     in: path
     required: true
     schema:
@@ -574,7 +552,7 @@
         description: Invalid turn ID or too many IDs.
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
       '200':
         description: The owned Solo session and its current view.
         content:
@@ -594,24 +572,24 @@
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
       '500':
         description: The Solo operation did not complete.
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
       '503':
         description: The Solo service is unavailable.
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
-/embed-api/solo/{runId}/messages:
+              $ref: '#/components/schemas/Error'
+/embed-api/solo/{sessionId}/messages:
   servers:
   - url: /
   parameters:
-  - name: runId
+  - name: sessionId
     in: path
     required: true
     schema:
@@ -629,7 +607,7 @@
       required: false
       schema:
         type: string
-      description: The oldest message ID already fetched for this session.
+      description: The oldest message ID already fetched for this conversation.
     - name: limit
       in: query
       required: false
@@ -637,19 +615,15 @@
         type: integer
         minimum: 1
         maximum: 100
-      description: Any cursor or page limit selects the paged response. A limit of 1 is raised to 2.
+        default: 20
+      description: Maximum messages per page. A limit of 1 is raised to 2 to keep a turn together.
     responses:
       '200':
-        description: Legacy message array, or a paginated result when cursor or limit is supplied.
+        description: A page of saved messages in chronological order. Use the oldest ID as the next cursor when hasMore is true.
         content:
           application/json:
             schema:
-              oneOf:
-              - type: array
-                nullable: true
-                items:
-                  $ref: '#/components/schemas/SoloSavedMessage'
-              - $ref: '#/components/schemas/SoloSavedMessagesPage'
+              $ref: '#/components/schemas/SoloSavedMessagesPage'
         headers:
           Cache-Control:
             schema:
@@ -661,7 +635,7 @@
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
       '401':
         $ref: '#/components/responses/SoloQueueEmbedUnauthorized'
       '404':
@@ -669,24 +643,24 @@
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
       '500':
         description: The Solo operation did not complete.
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
       '503':
         description: The Solo service is unavailable.
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
-/embed-api/solo/{runId}/messages/{messageId}/blobs/{blobId}:
+              $ref: '#/components/schemas/Error'
+/embed-api/solo/{sessionId}/messages/{messageId}/blobs/{blobId}:
   servers:
   - url: /
   parameters:
-  - name: runId
+  - name: sessionId
     in: path
     required: true
     schema:
@@ -771,7 +745,7 @@
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
       '401':
         $ref: '#/components/responses/SoloQueueEmbedUnauthorized'
       '404':
@@ -779,7 +753,7 @@
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
       '416':
         description: The requested byte range is unsatisfiable.
         headers:
@@ -795,10 +769,10 @@
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'
       '503':
         description: The Solo service is unavailable.
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ArtifactError'
+              $ref: '#/components/schemas/Error'

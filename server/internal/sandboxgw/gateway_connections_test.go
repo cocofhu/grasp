@@ -75,8 +75,8 @@ func newRouteGateway(t *testing.T, name string) *routeGateway {
 }
 
 func TestNamedGatewayBindingSurvivesDefaultSwitchAndRestart(t *testing.T) {
-	legacy, docker, e2b := newRouteGateway(t, "legacy"), newRouteGateway(t, "docker"), newRouteGateway(t, "e2b")
-	cfg := config.SandboxConfig{GatewayURL: legacy.server.URL, GatewayAPIKey: "legacy", Gateways: []config.GatewayConnectionConfig{
+	docker, e2b := newRouteGateway(t, "docker"), newRouteGateway(t, "e2b")
+	cfg := config.SandboxConfig{Gateways: []config.GatewayConnectionConfig{
 		{ID: "docker", URL: docker.server.URL, APIKey: "docker", Transport: "direct"},
 		{ID: "e2b", URL: e2b.server.URL, APIKey: "e2b", Transport: "direct"},
 	}, DefaultGateway: "e2b"}
@@ -105,11 +105,7 @@ func TestNamedGatewayBindingSurvivesDefaultSwitchAndRestart(t *testing.T) {
 	if err != nil || current.ID == old.ID {
 		t.Fatalf("same provider IDs collided: %+v %v", current, err)
 	}
-	bare, err := NewGatewayClient(legacy.server.URL, "legacy").Create(ctx, GWCreateRequest{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, id := range []string{old.ID, current.ID, bare.ID} {
+	for _, id := range []string{old.ID, current.ID} {
 		if _, err := g2.Get(ctx, id); err != nil {
 			t.Fatal(err)
 		}
@@ -126,7 +122,7 @@ func TestNamedGatewayBindingSurvivesDefaultSwitchAndRestart(t *testing.T) {
 			t.Fatalf("status: %s %v", status, err)
 		}
 	}
-	for id, want := range map[string]string{old.ID: "e2b", current.ID: "docker", bare.ID: "legacy"} {
+	for id, want := range map[string]string{old.ID: "e2b", current.ID: "docker"} {
 		if logs, err := g2.Logs(ctx, id, 12); err != nil || logs != want {
 			t.Fatalf("logs: %s %v", logs, err)
 		}
@@ -139,10 +135,10 @@ func TestNamedGatewayBindingSurvivesDefaultSwitchAndRestart(t *testing.T) {
 		}
 	}
 	list, err := g2.List(ctx, "run:same-run")
-	if err != nil || len(list) != 3 {
+	if err != nil || len(list) != 2 {
 		t.Fatalf("list: %+v %v", list, err)
 	}
-	for _, f := range []*routeGateway{legacy, docker, e2b} {
+	for _, f := range []*routeGateway{docker, e2b} {
 		f.mu.Lock()
 		for _, request := range f.requests {
 			if strings.Contains(request, gatewayIDPrefix) {
@@ -151,7 +147,7 @@ func TestNamedGatewayBindingSurvivesDefaultSwitchAndRestart(t *testing.T) {
 		}
 		f.mu.Unlock()
 	}
-	for _, id := range []string{old.ID, current.ID, bare.ID} {
+	for _, id := range []string{old.ID, current.ID} {
 		if err := g2.Destroy(ctx, id); err != nil {
 			t.Fatal(err)
 		}
@@ -162,9 +158,9 @@ func TestNamedGatewayBindingSurvivesDefaultSwitchAndRestart(t *testing.T) {
 }
 
 func TestGatewayBindingsFailClosed(t *testing.T) {
-	f := newRouteGateway(t, "legacy")
-	g := NewGatewayClient(f.server.URL, "legacy")
-	for _, id := range []string{"gw1_bad", "gw1_e2b_%%", qualifiedGatewayID("removed", "same-id"), qualifiedGatewayID("e2b", "../other"), qualifiedGatewayID("e2b", "")} {
+	f := newRouteGateway(t, "primary")
+	g := NewGatewayClient(f.server.URL, "primary")
+	for _, id := range []string{"missing-binding", "gw_bad", "gw_e2b_%%", qualifiedGatewayID("removed", "same-id"), qualifiedGatewayID("e2b", "../other"), qualifiedGatewayID("e2b", "")} {
 		if _, err := g.Get(context.Background(), id); err == nil {
 			t.Fatalf("accepted binding %s", id)
 		}
@@ -175,9 +171,6 @@ func TestGatewayBindingsFailClosed(t *testing.T) {
 			t.Fatal("unavailable binding allowed stale persisted endpoint")
 		}
 	}
-	if g.UsesGatewayTransport("legacy-id") {
-		t.Fatal("legacy direct changed")
-	}
 	if len(f.requests) != 0 {
 		t.Fatalf("fallback network calls: %v", f.requests)
 	}
@@ -187,17 +180,9 @@ func TestGatewayBindingsFailClosed(t *testing.T) {
 	}
 }
 
-func TestGatewayListMigrationDeduplicatesAndRejectsIncompleteResults(t *testing.T) {
+func TestGatewayListRejectsUnboundAndIncompleteResults(t *testing.T) {
 	f := newRouteGateway(t, "key")
-	old, err := NewGatewayClient(f.server.URL, "key").Create(context.Background(), GWCreateRequest{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	f.mu.Lock()
-	f.records["old"] = *old
-	f.records["old"] = GWSandbox{ID: "old", Status: "running"}
-	f.mu.Unlock()
-	cfg := config.SandboxConfig{GatewayURL: f.server.URL, GatewayAPIKey: "key", DefaultGateway: "docker", Gateways: []config.GatewayConnectionConfig{{ID: "docker", URL: f.server.URL, APIKey: "key", Transport: "direct"}}}
+	cfg := config.SandboxConfig{Gateways: []config.GatewayConnectionConfig{{ID: "docker", URL: f.server.URL, APIKey: "key", Transport: "direct"}}}
 	g, err := NewConfiguredGatewayClient(cfg)
 	if err != nil {
 		t.Fatal(err)
@@ -206,8 +191,8 @@ func TestGatewayListMigrationDeduplicatesAndRejectsIncompleteResults(t *testing.
 		t.Fatal(err)
 	}
 	list, err := g.List(context.Background())
-	if err != nil || len(list) != 2 {
-		t.Fatalf("migration list: %v %v", list, err)
+	if err != nil || len(list) != 1 {
+		t.Fatalf("bound list: %v %v", list, err)
 	}
 	f.mu.Lock()
 	f.records["wrong"] = GWSandbox{ID: "wrong", Labels: map[string]string{gatewayBindingLabel: "removed"}}
@@ -219,9 +204,10 @@ func TestGatewayListMigrationDeduplicatesAndRejectsIncompleteResults(t *testing.
 	if list, err := g.List(context.Background()); err == nil || list != nil {
 		t.Fatalf("partial list accepted: %v %v", list, err)
 	}
-	if _, err := NewConfiguredGatewayClient(config.SandboxConfig{GatewayURL: "bad"}); err == nil {
+	if _, err := NewConfiguredGatewayClient(config.SandboxConfig{}); err == nil {
 		t.Fatal("bad config accepted")
 	}
+	cfg.Gateways[0].APIKey = ""
 	cfg.Gateways[0].APIKeyEnv = "GRASP_TEST_MISSING_GATEWAY_KEY"
 	t.Setenv("GRASP_TEST_MISSING_GATEWAY_KEY", "")
 	if _, err := NewConfiguredGatewayClient(cfg); err == nil || strings.Contains(fmt.Sprint(err), "Bearer") {
@@ -229,23 +215,12 @@ func TestGatewayListMigrationDeduplicatesAndRejectsIncompleteResults(t *testing.
 	}
 }
 
-func TestCapabilitiesFallBackToV2InfoOnOlderGateways(t *testing.T) {
-	var paths []string
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		paths = append(paths, r.URL.Path)
-		if r.URL.Path == "/api/v2/info" {
-			_, _ = w.Write([]byte(`{"version":2,"driver":"e2b","profiles":{"universal":{"image":"universal"}}}`))
-			return
-		}
-		http.NotFound(w, r)
-	}))
-	t.Cleanup(server.Close)
-	info, err := NewGatewayClient(server.URL, "key").Capabilities(context.Background())
-	if err != nil || info.Driver != "e2b" || info.DefaultImage != "" || info.Profiles["universal"].Image != "universal" {
-		t.Fatalf("fallback info = %+v, %v", info, err)
-	}
-	if strings.Join(paths, ",") != "/api/v1/capabilities,/api/v2/info" {
-		t.Fatalf("paths = %v", paths)
+func TestCapabilitiesDoNotRetryMissingDiscovery(t *testing.T) {
+	calls := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { calls++; http.NotFound(w, r) }))
+	defer srv.Close()
+	if _, err := NewGatewayClient(srv.URL, "key").Capabilities(t.Context()); err == nil || calls != 1 {
+		t.Fatalf("discovery calls=%d error=%v", calls, err)
 	}
 }
 
@@ -262,21 +237,21 @@ func TestCapabilitiesDoNotMaskAuthenticationFailures(t *testing.T) {
 }
 
 func TestCapabilitiesFollowDefaultGatewayForCreates(t *testing.T) {
-	legacy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	primary := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/healthz" {
 			http.NotFound(w, r)
 			return
 		}
 		_, _ = w.Write([]byte(`{"driver":"docker"}`))
 	}))
-	t.Cleanup(legacy.Close)
+	t.Cleanup(primary.Close)
 	named := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(`{"version":2,"driver":"e2b","defaultImage":"universal-sandbox:e2b"}`))
 	}))
 	t.Cleanup(named.Close)
 	g, err := NewConfiguredGatewayClient(config.SandboxConfig{
-		GatewayURL: legacy.URL, GatewayTransport: "direct", DefaultGateway: "e2b",
-		Gateways: []config.GatewayConnectionConfig{{ID: "e2b", URL: named.URL, APIKey: "key", Transport: "direct"}},
+		DefaultGateway: "e2b",
+		Gateways:       []config.GatewayConnectionConfig{{ID: "docker", URL: primary.URL, Transport: "direct"}, {ID: "e2b", URL: named.URL, APIKey: "key", Transport: "direct"}},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -285,12 +260,12 @@ func TestCapabilitiesFollowDefaultGatewayForCreates(t *testing.T) {
 	if err != nil || info.DefaultImage != "universal-sandbox:e2b" {
 		t.Fatalf("capabilities = %+v, %v", info, err)
 	}
-	if creation, existing := g.knownDriver(""), g.knownDriver("legacy-sandbox"); creation != DriverE2B || existing != DriverUnset {
-		t.Fatalf("drivers before legacy discovery: new = %q, legacy = %q", creation, existing)
+	if creation, existing := g.knownDriver(""), g.knownDriver(qualifiedGatewayID("docker", "test")); creation != DriverE2B || existing != DriverUnset {
+		t.Fatalf("drivers before primary discovery: new = %q, primary = %q", creation, existing)
 	}
 	g.DiscoverDrivers(context.Background())
-	if creation, existing := g.knownDriver(""), g.knownDriver("legacy-sandbox"); creation != DriverE2B || existing != DriverDocker {
-		t.Fatalf("drivers after legacy discovery: new = %q, legacy = %q", creation, existing)
+	if creation, existing := g.knownDriver(""), g.knownDriver(qualifiedGatewayID("docker", "test")); creation != DriverE2B || existing != DriverDocker {
+		t.Fatalf("drivers after primary discovery: new = %q, primary = %q", creation, existing)
 	}
 	if got := g.knownDriver(qualifiedGatewayID("e2b", "named-sandbox")); got != DriverE2B {
 		t.Fatalf("named sandbox driver = %q", got)

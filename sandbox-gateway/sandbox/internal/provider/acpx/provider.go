@@ -172,13 +172,7 @@ func offers(options []acp.ConfigOption, id, category, value string) bool {
 				return true
 			}
 		}
-		for _, g := range option.Groups {
-			for _, v := range g.Options {
-				if v.Value == value {
-					return true
-				}
-			}
-		}
+
 	}
 	return false
 }

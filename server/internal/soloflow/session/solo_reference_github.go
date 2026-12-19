@@ -16,15 +16,15 @@ import (
 func (s *SoloService) GitHubReferences() hostingapi.GitHubReferenceAccess {
 	access := githubReferenceAccess{client: s.githubClient}
 	if s.sbx != nil {
-		access.resolve, access.project = s.sbx.GitCredentialResolver(), s.sbx.ProjectCommitLookup()
+		access.resolve, access.repository = s.sbx.GitCredentialResolver(), s.sbx.RepositoryCommitLookup()
 	}
 	return access
 }
 
 type githubReferenceAccess struct {
-	resolve envauth.GitCredentialFunc
-	project func(id string) (name, email, credentialID string, ok bool)
-	client  func() hostingapi.GitHubReferences
+	resolve    envauth.GitCredentialFunc
+	repository func(id string) (name, email, credentialID string, ok bool)
+	client     func() hostingapi.GitHubReferences
 }
 
 func (a githubReferenceAccess) References() hostingapi.GitHubReferences { return a.client() }
@@ -37,7 +37,7 @@ func (a githubReferenceAccess) Token(repos []models.SessionRepo, owner, repo str
 	if a.resolve == nil {
 		return ""
 	}
-	_, repoCreds := runtime.CloneReposWithProjectAuth(repos, nil, a.project)
+	_, repoCreds := runtime.CloneReposWithRepositoryAuth(repos, nil, a.repository)
 	var credentials []sandbox.GitCredential
 	for _, rc := range repoCreds {
 		if resolved, err := runtime.ResolveRepoCredentials([]runtime.RepoCredential{rc}, a.resolve); err == nil {

@@ -1,5 +1,5 @@
 /* Conversation surfaces follow the app palette in both themes. Report documents
-   and workflow canvases keep their own typography. */
+   and forms keep their own typography. */
 :where(.chat-thread, .agent-tools, .thought-summary-status) {
   --chat-error: color-mix(in srgb, rgb(var(--c-err)) 75%, rgb(var(--c-txt)) 25%);
 }

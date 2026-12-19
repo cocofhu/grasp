@@ -15,27 +15,20 @@ configured as workspace credentials, not in this platform config table.
 | `GRASP_TRUSTED_PROXIES` | `server.trusted_proxies` | IP/CIDR list | `127.0.0.1, ::1` | Public | Proxy IPs or CIDRs trusted to forward client IPs. Separate environment values with commas. An empty YAML list disables forwarded client IP headers |
 | `GRASP_DEPLOYMENT_MODE` | `server.deployment_mode` | string | `development` | Public | Deployment trust boundary; local-demo is loopback-only |
 | `GRASP_MCP_ADVERTISE` | `server.mcp_advertise` | URL | `derived` | Public | API base URL used by sandboxes for grasp-tool MCP |
-| `GRASP_PUBLIC_ADVERTISE` | `server.public_advertise` | URL | `derived` | Public | Public base URL for the browser preview proxy (not used to mint gate share URLs) |
+| `GRASP_PUBLIC_ADVERTISE` | `server.public_advertise` | URL | `derived` | Public | Public base URL for the browser preview proxy |
 | `GRASP_FRAME_ANCESTORS` | `server.frame_ancestors` | origin list | `Not set` | Public | Origins allowed to embed workspace pages in an iframe (space or comma separated, e.g. https://portal.example.com); empty forbids embedding |
 | `GRASP_PREVIEW_EXPOSE_STRATEGY` | `preview.expose.strategy` | enum | `auto` | Public | Global default preview exposure strategy: auto, subdomain, or none (direct is connection-level only in YAML) |
 | `GRASP_PREVIEW_EXPOSE_SUBDOMAIN_BASE_URL` | `preview.expose.subdomain.base_url` | URL | `Not set` | Public | Wildcard subdomain preview base origin (HTTP(S) DNS hostname, no IP literals; production requires https and a separate registrable site) |
 | `GRASP_DB` | `database.path` | path | `grasp.db` | Public | SQLite database file |
-| `GRASP_DB_DRIVER` | `database.driver` | enum | `sqlite` | Public | Database driver: sqlite, mysql, or postgres |
-| `GRASP_DB_DSN` | `database.dsn` | string | `Not set` | Sensitive | MySQL or PostgreSQL connection string |
+| `GRASP_DB_DRIVER` | `database.driver` | enum | `sqlite` | Public | Defaults to sqlite. A DSN requires an explicit mysql or postgres driver. |
+| `GRASP_DB_DSN` | `database.dsn` | string | `Not set` | Sensitive | Required for MySQL and PostgreSQL. Leave unset for SQLite. |
 | `GRASP_PROFILES_ROOT` | `engine.profiles_root` | path | `data/profiles` | Public | Agent profile root |
-| `GRASP_NODE_AUTO_RETRY` | `engine.node_auto_retry_max` | integer | `3` | Public | Node automatic retry limit |
-| `GRASP_SANDBOX_IMAGE` | `sandbox.image` | image | `Not set` | Public | Deprecated and ignored (including sandbox.images.* and GRASP_SANDBOX_IMAGE_*): sandbox-gateway owns the image (docker/kubernetes image or profiles, E2B defaultTemplate or templates); Grasp reads it from GET /api/v1/capabilities |
-| `GRASP_SANDBOX_GATEWAY_URL` | `sandbox.gateway_url` | URL | `http://127.0.0.1:8899` | Public | sandbox-gateway control-plane URL |
-| `GRASP_SANDBOX_GATEWAY_API_KEY` | `sandbox.gateway_api_key` | string | `Not set` | Sensitive | Gateway bearer token |
-| `GRASP_SANDBOX_GATEWAY_TRANSPORT` | `sandbox.gateway_transport` | enum | `direct` | Public | Sandbox transport: direct or authenticated gateway; gateway requires an API key and exposes previews according to preview.expose / per-connection preview_expose |
+| `GRASP_SANDBOX_GATEWAYS` | `sandbox.gateways` | string | `local (direct, http://127.0.0.1:8899)` | Sensitive | Gateway connection list as YAML or JSON. Use api_key_env for secrets. |
 | `GRASP_SANDBOX_DEFAULT_GATEWAY` | `sandbox.default_gateway` | string | `Not set` | Public | Named gateway for new sandboxes; existing sandboxes retain their binding |
-| `GRASP_SANDBOX_PRIVATE_ENDPOINTS` | `sandbox.private_endpoints` | boolean | `false` | Public | Explicitly marks sandbox endpoints as server-only; affects auto preview exposure expansion and legacy private startup waits without being overwritten by gateway transport |
+| `GRASP_SANDBOX_PRIVATE_ENDPOINTS` | `sandbox.private_endpoints` | boolean | `false` | Public | Mark sandbox endpoints as server-only for automatic preview routing and startup checks |
 | `GRASP_OPENCODE_CATALOG_URL` | `sandbox.opencode_catalog_url` | URL | `https://models.dev/api.json` | Public | OpenCode model catalog URL; point at a mirror when egress is restricted |
 | `GRASP_SANDBOX_ENV` | `sandbox.env` | key-value list | `Not set` | Sensitive | Generic environment injected into every sandbox |
 | `GRASP_CHAT_IDLE_SEC` | `sandbox.chat_idle_timeout_seconds` | integer | `1200` | Public | Agent no-activity limit in seconds: after this long with no output, CPU or IO the turn is resumed once, then stopped; locks the settings page value |
-| `GRASP_AGENT_NODE_HARD_CAP_HOURS` | `sandbox.agent_node_hard_cap_hours` | integer | `24` | Public | Total limit in hours for an Agent node whose canvas time limit is empty |
-| `GRASP_SANDBOX_MAX_ATTEMPTS` | `sandbox.sandbox_max_attempts` | integer | `3` | Public | Maximum attempts for retryable sandbox faults |
-| `GRASP_SANDBOX_RETRY_BACKOFF_SEC` | `sandbox.sandbox_retry_backoff_seconds` | integer | `2` | Public | Base sandbox retry backoff in seconds |
 | `GRASP_SANDBOX_CREATE_TIMEOUT_SEC` | `sandbox.sandbox_create_timeout_seconds` | integer | `1200` | Public | Timeout waiting for sandbox readiness in seconds |
 | `GRASP_SANDBOX_MEMORY_TRIM_IDLE_MIN` | `sandbox.memory_trim_idle_minutes` | integer | `10` | Public | Minutes after the last model turn before an E2B guest's page cache is first dropped and its memory compacted, returning it to the host; negative disables |
 | `GRASP_SANDBOX_MEMORY_TRIM_INTERVAL_MIN` | `sandbox.memory_trim_interval_minutes` | integer | `30` | Public | Minutes between later trims while an E2B guest stays idle |
@@ -68,5 +61,5 @@ configured as workspace credentials, not in this platform config table.
 | `GRASP_SSH_GATEWAY_HOST_KEY_PATH` | `ssh_gateway.host_key_path` | path | `data/ssh-gateway/host_ed25519_key` | Sensitive | Gateway host private key, generated on first start; keep it on a persistent volume shared by all replicas or clients will warn that the host key changed |
 | `GRASP_SSH_GATEWAY_MAX_CONNS` | `ssh_gateway.max_conns` | integer | `200` | Public | Maximum concurrent gateway connections |
 | `GRASP_SSH_GATEWAY_MAX_CONNS_PER_SANDBOX` | `ssh_gateway.max_conns_per_sandbox` | integer | `10` | Public | Maximum concurrent connections per sandbox |
-| `GRASP_SSH_GATEWAY_ADMINS_ONLY` | `ssh_gateway.admins_only` | boolean | `false` | Public | Restrict SSH gateway access to admins. When disabled, owners of Solo sessions and session-backed workflow runs may connect to their sandboxes |
+| `GRASP_SSH_GATEWAY_ADMINS_ONLY` | `ssh_gateway.admins_only` | boolean | `false` | Public | Restrict SSH gateway access to admins. When disabled, project owners can connect to their sandboxes |
 | `GRASP_CODEX_LOGIN_AUTH_BASE_URL` | `codex_login.auth_base_url` | URL | `https://auth.openai.com` | Public | OpenAI auth server for Codex login renewal and device-code sign-in; requests honor HTTPS_PROXY |

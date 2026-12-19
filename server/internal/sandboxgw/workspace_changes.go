@@ -104,7 +104,7 @@ func (s *Sandbox) workspaceGitScript(operation string, queries []WorkspaceTreeQu
 		Workspace    string               `json:"workspace"`
 		Operation    string               `json:"operation"`
 		Repositories []WorkspaceTreeQuery `json:"repositories"`
-	}{s.workspaceDir(), operation, queries})
+	}{s.WorkspaceDir, operation, queries})
 	if err != nil {
 		return "", err
 	}

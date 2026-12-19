@@ -14,7 +14,7 @@ import (
 	"github.com/cocofhu/grasp/internal/config"
 )
 
-// Live smoke: gateway config.bundleUrl inject before start.
+// Live smoke: SANDBOX_INJECT inject before start.
 // Requires GRASP_LIVE_GATEWAY (e.g. http://sandbox-gateway.example.com).
 // Serves /sandbox-inject on a host IP reachable from the sandbox (or
 // GRASP_LIVE_INJECT_ADVERTISE).
@@ -28,7 +28,7 @@ func TestLiveGatewayConfigHomeInject(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(home, "rules"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	mcpBody := `{"mcpServers":{"grasp-tool":{"url":"http://api.example.com/mcp/runs/live-inject-test","headers":{"Authorization":"Bearer live-tok"}}}}`
+	mcpBody := `{"mcpServers":{"grasp-tool":{"url":"http://api.example.com/mcp/sessions/live-inject-test","headers":{"Authorization":"Bearer live-tok"}}}}`
 	if err := os.WriteFile(filepath.Join(home, "mcp.json"), []byte(mcpBody), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -59,7 +59,7 @@ func TestLiveGatewayConfigHomeInject(t *testing.T) {
 	t.Cleanup(func() { config.StoreConfig(prev) })
 	config.StoreConfig(&config.Config{Server: config.ServerConfig{MCPAdvertise: advertise}})
 
-	gw := NewGatewayClient(base, os.Getenv("GRASP_SANDBOX_GATEWAY_API_KEY"))
+	gw := NewGatewayClient(base, os.Getenv("SANDBOX_GATEWAY_API_KEY"))
 	m := NewManager(gw, ManagerOptions{
 		InstallationID:  testInstallationID,
 		WorkspaceDir:    "/root/workspace",
@@ -75,9 +75,8 @@ func TestLiveGatewayConfigHomeInject(t *testing.T) {
 		ConfigHome: home,
 		ConfigRoot: "/root/.cursor",
 		Env: map[string]string{
-			"GRASP_ARTIFACT_URL":   "http://api.example.com/mcp/runs/live-inject-test",
+			"GRASP_ARTIFACT_URL":   "http://api.example.com/mcp/sessions/live-inject-test",
 			"GRASP_ARTIFACT_TOKEN": "live-tok",
-			"GRASP_RUN_ID":         "live-inject-test",
 			"SKIP_INNER_DOCKER":    "1",
 			BridgePasswordEnv:      "live-inject-pw",
 		},
@@ -99,7 +98,7 @@ func TestLiveGatewayConfigHomeInject(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read mcp.json: %v\nls:\n%s\ncat:\n%s", err, listing, raw)
 	}
-	if !strings.Contains(string(raw), "api.example.com/mcp/runs/live-inject-test") {
+	if !strings.Contains(string(raw), "api.example.com/mcp/sessions/live-inject-test") {
 		t.Fatalf("mcp.json missing expected URL (inject before start failed?)\nls:\n%s\nbody:\n%s", listing, raw)
 	}
 	catRule, err := newSafeCmd("cat", "--", "/root/.cursor/rules/base.md")

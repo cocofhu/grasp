@@ -36,7 +36,7 @@ describe('soloBootPhase', () => {
 describe('SoloStartupCard', () => {
   afterEach(() => vi.useRealTimers())
 
-  it('uses the workflow boot checklist steps and advances only on real states', async () => {
+  it('uses the session boot checklist steps and advances only on real states', async () => {
     vi.useFakeTimers()
     vi.setSystemTime(Date.parse(T0) + 42_000)
     const w = mountCard(session({ status: 'pulling' }))

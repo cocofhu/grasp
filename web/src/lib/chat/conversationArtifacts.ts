@@ -3,7 +3,7 @@ import { inject, provide, type InjectionKey, type Ref } from 'vue'
 export type ConversationArtifactTarget = {
   id?: string
   name?: string
-  runId?: string
+  sessionId?: string
   preview?: boolean
 }
 export type ConversationArtifacts = { open: (target: ConversationArtifactTarget) => void | Promise<void> }

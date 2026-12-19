@@ -37,7 +37,7 @@ func TestSoloQueuedTurnsSurviveRestart(t *testing.T) {
 	defer acp.Close()
 	solo, sbx, gateway, db := newSoloFixture(t, port, 3)
 	insertSoloModelConfig(t, db)
-	view, err := solo.Create(context.Background(), "alice", SoloCreateInput{AgentName: "agentA"})
+	view, err := solo.Create(context.Background(), "alice", SoloCreateInput{ProjectID: testProject(t, solo, nil), AgentName: "agentA"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -48,7 +48,6 @@ func TestSoloQueuedTurnsSurviveRestart(t *testing.T) {
 	})
 	before := newRestoreChat(true)
 	solo.SetChatterForTest(before)
-	solo.SetModelAlignerForTest(&recordAligner{})
 	if _, err := solo.SendWithReferences(id, "alice", "first", nil, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -67,10 +66,10 @@ func TestSoloQueuedTurnsSurviveRestart(t *testing.T) {
 	}
 
 	// A new service on the same database stands in for the next process.
-	restarted := NewSoloService(db, sbx, solo.agents, solo.projects)
+	restarted := NewSoloService(db, sbx, solo.agents, solo.repositories)
+	restarted.SetProjects(solo.projects, sbx)
 	after := newRestoreChat(false)
 	restarted.SetChatterForTest(after)
-	restarted.SetModelAlignerForTest(&recordAligner{})
 	if _, err := restarted.SendWithReferences(id, "alice", "must not overwrite saved queue", nil, nil); err == nil {
 		t.Fatal("new messages must not overwrite a queue awaiting startup restore")
 	}
@@ -83,7 +82,7 @@ func TestSoloQueuedTurnsSurviveRestart(t *testing.T) {
 		t.Fatal(err)
 	}
 	gateway.SetStatus(resident.Name, "stopped")
-	sbx.ReconcileOnStartup(context.Background(), nil)
+	sbx.ReconcileOnStartup(context.Background())
 	gateway.FailStart = true
 	sbx.RecoverSoloSandboxes(context.Background())
 	restarted.RestoreQueuedTurns()
@@ -103,11 +102,8 @@ func TestSoloQueuedTurnsSurviveRestart(t *testing.T) {
 		}
 		return n == 2
 	})
-	if got := after.seen(); len(got) != 2 || !strings.HasSuffix(got[0], "second") || !strings.HasSuffix(got[1], "third") {
+	if got := after.seen(); len(got) != 2 || got[0] != "second" || got[1] != "third" {
 		t.Fatalf("restored prompts = %q, want second then third", got)
-	}
-	if got := after.seen()[0]; !strings.HasPrefix(got, prompts.Text(lang.ZH, prompts.SoloResumeHeader, nil)) || !strings.Contains(got, "first") || strings.Contains(got, "未提交的改动已丢失") {
-		t.Fatalf("recovered turn lost history or falsely reported data loss: %q", got)
 	}
 	msgs, _ := restarted.Messages(id, "alice")
 	var order []string
@@ -157,7 +153,7 @@ func TestSoloRestoreRunsATurnThatNeverReachedTheTranscript(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	solo = NewSoloService(db, solo.sbx, solo.agents, solo.projects)
+	solo = NewSoloService(db, solo.sbx, solo.agents, solo.repositories)
 	if failNext.Swap(true) {
 		t.Fatal("missing initial scan")
 	}
@@ -191,7 +187,7 @@ func TestSoloRestoreDropsTurnsOfEndedSessions(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	solo = NewSoloService(db, solo.sbx, solo.agents, solo.projects)
+	solo = NewSoloService(db, solo.sbx, solo.agents, solo.repositories)
 	solo.SetChatterForTest(newRestoreChat(false))
 	solo.RestoreQueuedTurns()
 	for _, id := range []string{"solo-closed", "solo-error", "solo-deleted"} {
@@ -209,7 +205,7 @@ func TestSoloStartupRestoreDoesNotInterruptNewTurns(t *testing.T) {
 	defer acp.Close()
 	solo, _, _, db := newSoloFixture(t, port, 3)
 	insertSoloModelConfig(t, db)
-	view, err := solo.Create(context.Background(), "alice", SoloCreateInput{AgentName: "agentA"})
+	view, err := solo.Create(context.Background(), "alice", SoloCreateInput{ProjectID: testProject(t, solo, nil), AgentName: "agentA"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -219,7 +215,6 @@ func TestSoloStartupRestoreDoesNotInterruptNewTurns(t *testing.T) {
 	})
 	chat := newRestoreChat(true)
 	solo.SetChatterForTest(chat)
-	solo.SetModelAlignerForTest(&recordAligner{})
 	if _, err := solo.SendWithReferences(view.ID, "alice", "new after startup", nil, nil); err != nil {
 		t.Fatal(err)
 	}

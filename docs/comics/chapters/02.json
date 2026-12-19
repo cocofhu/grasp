@@ -148,8 +148,8 @@
         "title": "成员能干嘛",
         "summary": "普通成员自由度拉满，仅 4 类全局管理找管理员！",
         "dialogue": [
-          [["豆包娘", "普通成员建流程改Agent，也得天天找管理员？"]],
-          [["GLM娘", "想啥呢！建流程、调Agent、配凭据、看审计全行！"]],
+          [["豆包娘", "普通成员建项目改Agent，也得天天找管理员？"]],
+          [["GLM娘", "想啥呢！建项目、调Agent、配凭据、看审计全行！"]],
           [["豆包娘", "那管理员只管极少数禁区咯？"]],
           [["Claude娘", "仅管账号、常规设置、模型单价、跨人SSH找我！"]]
         ]
@@ -158,8 +158,8 @@
         "title": "What Members Can Do",
         "summary": "Members build freely—only 4 global settings require an Admin!",
         "dialogue": [
-          [["Doubao-chan", "As a regular member, do I beg Admin just to edit workflows?"]],
-          [["GLM-chan", "No way! Build workflows, tune agents, set creds, and view audits freely!"]],
+          [["Doubao-chan", "As a regular member, do I beg Admin just to edit projects?"]],
+          [["GLM-chan", "No way! Create projects, tune agents, set creds, and view audits freely!"]],
           [["Doubao-chan", "So Admin only guards a tiny handful of global zones?"]],
           [["Claude-chan", "Only four things need me: accounts, general settings, pricing, and cross-user SSH!"]]
         ]
@@ -415,29 +415,6 @@
           [["Qwen-chan", "Every agent and Solo mode can share that one default model group!"]],
           [["DeepSeek-chan", "Seriously?! One budget key with zero Git still builds live previews?"]],
           [["Qwen-chan", "One key unlocks the whole ride—jump in cheap and have fun!"]]
-        ]
-      }
-    },
-    {
-      "id": "039",
-      "zh-CN": {
-        "title": "默认 4 人组",
-        "summary": "正经流水线找默认 4 人组，临时单聊随时找 Solo！",
-        "dialogue": [
-          [["豆包娘", "四个英文角色加个Solo，各自都管哪一摊？"]],
-          [["Claude娘", "Clarify问清、Implement写码！"], ["GLM娘", "TestReview测审、Deliver提PR！"]],
-          [["豆包娘", "那旁边单坐的Solo，是编外人员吗？"]],
-          [["GLM娘", "那是随叫随到私教！流水线找4人，单聊找Solo！"]]
-        ]
-      },
-      "en": {
-        "title": "Meet the Default Squad",
-        "summary": "Default 4 agents run your pipeline; Solo is your anytime private tutor!",
-        "dialogue": [
-          [["Doubao-chan", "Four English agents plus Solo—who actually does what around here?"]],
-          [["Claude-chan", "Clarify nails the spec, and Implement writes the code!"], ["GLM-chan", "TestReview checks quality, and Deliver opens your PR!"]],
-          [["Doubao-chan", "And Solo sitting off to the side—are they a freelancer?"]],
-          [["GLM-chan", "Your on-call coach! Use the squad for pipelines, Solo for quick chats!"]]
         ]
       }
     },

@@ -5,7 +5,6 @@
     "cacheControl": "",
     "body": {
       "code": "admin_required",
-      "error": "administrator required",
       "message": "administrator required"
     }
   },
@@ -15,7 +14,6 @@
     "cacheControl": "",
     "body": {
       "code": "maintenance_unavailable",
-      "error": "maintenance unavailable",
       "message": "maintenance unavailable"
     }
   },
@@ -25,7 +23,6 @@
     "cacheControl": "",
     "body": {
       "code": "admin_required",
-      "error": "administrator required",
       "message": "administrator required"
     }
   },
@@ -35,7 +32,6 @@
     "cacheControl": "",
     "body": {
       "code": "maintenance_unavailable",
-      "error": "maintenance unavailable",
       "message": "maintenance unavailable"
     }
   },
@@ -45,7 +41,6 @@
     "cacheControl": "",
     "body": {
       "code": "maintenance_conflict",
-      "error": "workspace maintenance is blocked",
       "message": "workspace maintenance is blocked",
       "status": {
         "chatThreads": 1,

@@ -7,13 +7,11 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/project"
-	solosession "github.com/cocofhu/grasp/internal/soloflow/session"
 )
 
 func TestM4SoloHTTPContract(t *testing.T) {
 	hn := newHarness(t)
-	hn.h.Solo = solosession.NewSoloService(hn.db, hn.sandboxService(), hn.h.Agents, project.New(hn.db, nil, nil))
+
 	stamp := time.Date(2025, time.January, 2, 10, 0, 0, 0, time.UTC)
 	closedAt := stamp.Add(time.Hour)
 	seedM4HTTPRows(t, hn,
@@ -40,7 +38,7 @@ func TestM4SoloHTTPContract(t *testing.T) {
 	c.request("get_owned", http.MethodGet, stopped, nil, http.StatusOK)
 	c.request("get_foreign", http.MethodGet, sessions+"/solo-foreign", nil, http.StatusNotFound)
 	c.request("get_missing", http.MethodGet, sessions+"/solo-missing", nil, http.StatusNotFound)
-	c.request("messages_legacy", http.MethodGet, stopped+"/messages", nil, http.StatusOK)
+	c.request("messages_default", http.MethodGet, stopped+"/messages", nil, http.StatusOK)
 	c.request("messages_first_page", http.MethodGet, stopped+"/messages?limit=1", nil, http.StatusOK)
 	c.request("messages_empty_page", http.MethodGet, closed+"/messages?limit=1", nil, http.StatusOK)
 	c.request("stop_already_stopped", http.MethodPost, stopped+"/stop", nil, http.StatusOK)

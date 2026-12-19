@@ -6,6 +6,7 @@
 package sandboxtest
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -15,6 +16,8 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/config"
+	"github.com/cocofhu/grasp/internal/previewexpose"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 )
 
@@ -85,7 +88,32 @@ func New(t *testing.T) *FakeGateway {
 
 // Client returns a gateway client wired to this fake (no auth).
 func (fg *FakeGateway) Client() *sandbox.GatewayClient {
-	return sandbox.NewGatewayClient(fg.Server.URL, "")
+	return Client(fg.Server.URL, "")
+}
+
+// Client builds a named direct connection for gateway integration tests.
+func Client(url, key string) *sandbox.GatewayClient {
+	cli, err := sandbox.NewConfiguredGatewayClient(config.SandboxConfig{Gateways: []config.GatewayConnectionConfig{{ID: "local", URL: url, APIKey: key, Transport: previewexpose.TransportDirect}}})
+	if err != nil {
+		panic(err)
+	}
+	return cli
+}
+
+// LocalID is the sandbox identifier stored by Grasp for a test gateway record.
+func LocalID(native string) string {
+	return "gw_local_" + base64.RawURLEncoding.EncodeToString([]byte(native))
+}
+
+func nativeID(id string) string {
+	if label, ok := strings.CutPrefix(id, "gw_local_"); ok {
+		native, err := base64.RawURLEncoding.DecodeString(label)
+		if err != nil {
+			panic(err)
+		}
+		return string(native)
+	}
+	return id
 }
 
 // LastCreateEnv returns a copy of the most recently created sandbox env.
@@ -135,6 +163,7 @@ func (fg *FakeGateway) endpointsFor() map[string]string {
 // grasp.managed label) and answer Get/status, so a test can pre-seed DB
 // rows whose Name is the sandbox id. Empty status removes the record.
 func (fg *FakeGateway) SetStatus(id, status string) {
+	id = nativeID(id)
 	fg.mu.Lock()
 	defer fg.mu.Unlock()
 	if status == "" {
@@ -143,7 +172,7 @@ func (fg *FakeGateway) SetStatus(id, status string) {
 	}
 	r := fg.recs[id]
 	if r == nil {
-		r = &record{id: id, labels: map[string]string{managedLabel: InstallationID}, endpoints: fg.endpointsFor()}
+		r = &record{id: id, workspace: "/root/workspace", labels: map[string]string{managedLabel: InstallationID, "grasp.gateway.id": "local"}, endpoints: fg.endpointsFor()}
 		fg.recs[id] = r
 	}
 	r.status = status
@@ -158,6 +187,7 @@ func (fg *FakeGateway) SetPausePending(pending bool) {
 
 // SetLabel sets a single label on an existing seeded sandbox (no-op if missing).
 func (fg *FakeGateway) SetLabel(id, key, value string) {
+	id = nativeID(id)
 	fg.mu.Lock()
 	defer fg.mu.Unlock()
 	rec := fg.recs[id]
@@ -172,6 +202,7 @@ func (fg *FakeGateway) SetLabel(id, key, value string) {
 
 // Has reports whether the fake still knows about id (not yet Destroyed).
 func (fg *FakeGateway) Has(id string) bool {
+	id = nativeID(id)
 	fg.mu.Lock()
 	defer fg.mu.Unlock()
 	return fg.recs[id] != nil
@@ -182,6 +213,7 @@ func (fg *FakeGateway) Seed(id string) { fg.SetStatus(id, "running") }
 
 // SetLogs sets canned PID1 logs returned by GET /sandboxes/:id/logs.
 func (fg *FakeGateway) SetLogs(id, content string) {
+	id = nativeID(id)
 	fg.mu.Lock()
 	defer fg.mu.Unlock()
 	if rec := fg.recs[id]; rec != nil {
@@ -193,6 +225,7 @@ func (fg *FakeGateway) SetLogs(id, content string) {
 // Used by proxy tests to point ide/session at a non-loopback (or test upstream)
 // host:port without changing Create defaults.
 func (fg *FakeGateway) SetEndpoints(id string, endpoints map[string]string) {
+	id = nativeID(id)
 	fg.mu.Lock()
 	defer fg.mu.Unlock()
 	rec := fg.recs[id]

@@ -12,7 +12,7 @@ import { referenceSources } from './source'
 import { visibleReferenceSources } from '@/plugins/api/reference-ui'
 
 const props = withDefaults(defineProps<{
-  /** An open session, the launch composer's picks, a workflow, or a run node. */
+  /** A session or the new conversation's selected repositories. */
   scope: ReferenceScope
   scopedSearch?: ScopedReferenceSearch
   allowWorkspace?: boolean

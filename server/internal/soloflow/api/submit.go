@@ -1,19 +1,23 @@
 package api
 
-// TurnAdmission identifies which component accepted a message. Neither
-// admission stage proves that an Agent has been invoked.
+// TurnWaiting identifies the accepted turn, including on a request replay.
+type TurnWaiting struct {
+	Waiting   int    `json:"waiting"`
+	UserMsgID string `json:"userMsgId"`
+}
+
+// ReceiptState is the outcome of a lookup by the client-provided request ID.
 //
 //grasp:enum
-type TurnAdmission string
+type ReceiptState string
 
 const (
-	AdmissionQueue     TurnAdmission = "queue"
-	AdmissionScheduler TurnAdmission = "scheduler"
+	ReceiptUnknown  ReceiptState = "unknown"
+	ReceiptAccepted ReceiptState = "accepted"
+	ReceiptAbsent   ReceiptState = "absent"
 )
 
-// TurnWaiting preserves the legacy response when no correlation ID was supplied.
-type TurnWaiting struct {
-	Admission TurnAdmission `json:"admission,omitempty"`
-	Waiting   int           `json:"waiting"`
-	UserMsgID string        `json:"userMsgId,omitempty"`
+type Receipt struct {
+	State     ReceiptState `json:"state"`
+	UserMsgID string       `json:"userMsgId,omitempty"`
 }

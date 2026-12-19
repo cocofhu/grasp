@@ -11,10 +11,7 @@ import type { SoloCreateBody } from '@/lib/api/apiTypes'
 const mocks = vi.hoisted(() => ({
   push: vi.fn(),
   listAgents: vi.fn(async () => [{ name: 'coder' }]),
-  listProjects: vi.fn(async () => [
-    { id: 'web', name: 'webapp', repoUrl: 'https://github.com/acme/webapp.git', defaultBranch: 'develop', createdAt: '', updatedAt: '' },
-    { id: 'api', name: 'api', repoUrl: 'https://github.com/acme/api.git', defaultBranch: 'main', createdAt: '', updatedAt: '' },
-  ]),
+  sendSoloTurn: vi.fn(async () => ({ waiting: 1 })),
   listSoloSessions: vi.fn(async () => ({ sessions: [], maxSandboxes: 8 })),
   listModelConfigurations: vi.fn(async () => ({ items: [] })),
   listModelConnections: vi.fn(async () => ({ items: [] })),
@@ -45,6 +42,8 @@ function mountLauncher() {
   return launcher
 }
 
+const space = { projectId: 'project', id: 'space', name: 'Workspace', ready: true, repos: [] }
+const draft = (text: string) => ({ text, tokens: [], picks: [], images: [] })
 describe('useSoloLauncher', () => {
   beforeAll(() => loadAppMessages())
 
@@ -54,6 +53,7 @@ describe('useSoloLauncher', () => {
     firstInstallCompletedAt.value = 0
     mocks.push.mockClear()
     mocks.createSoloSession.mockClear()
+    mocks.sendSoloTurn.mockClear()
     mocks.listAgents.mockClear()
   })
   afterEach(() => { for (const app of mountedApps.splice(0)) app.unmount() })
@@ -67,8 +67,8 @@ describe('useSoloLauncher', () => {
     expect(launcher.agentName.value).toBe('Solo')
     expect(launcher.agent.value?.name).toBe('Solo')
     expect(soloPrefs.lastAgent()).toBe('Solo')
-    await launcher.start('A standalone task')
-    expect(mocks.createSoloSession).toHaveBeenCalledWith(expect.objectContaining({ agentName: 'Solo', text: 'A standalone task' }))
+    await launcher.start(space, draft('A standalone task'))
+    expect(mocks.createSoloSession).toHaveBeenCalledWith(expect.objectContaining({ agentName: 'Solo', spaceId: 'space' }))
   })
 
   it.each(['Implement', 'Solo'])('preserves the valid remembered selection "%s" when Solo exists', async (remembered) => {
@@ -81,7 +81,7 @@ describe('useSoloLauncher', () => {
     expect(soloPrefs.lastAgent()).toBe(remembered)
   })
 
-  it('leaves multiple workflow agents unselected when no Solo agent exists', async () => {
+  it('leaves multiple agents unselected when no Solo agent exists', async () => {
     mocks.listAgents.mockResolvedValueOnce([{ name: 'Implement' }, { name: 'Clarify' }])
     const launcher = mountLauncher()
     await launcher.load()
@@ -147,7 +147,7 @@ describe('useSoloLauncher', () => {
       { vendor: 'kimi', backend: false },
     ])
     launcher.initialModelId.value = selected
-    await launcher.start('Start a task')
+    await launcher.start(space, draft('Start a task'))
     const body = mocks.createSoloSession.mock.calls.at(-1)?.[0] as { initialModelId?: string; agentName: string }
     expect(body.agentName).toBe('Solo')
     expect(body.initialModelId).toBe(selected || undefined)
@@ -170,13 +170,13 @@ describe('useSoloLauncher', () => {
     expect(launcher.modelChoices.value[0]).toMatchObject({ id: 'kimi-k3.1-pro', name: 'kimi-k3.1-pro', vendor: 'kimi', backend: false, efforts: ['low', 'high'] })
     expect(launcher.modelChoices.value[0]?.name).not.toBe('TokenHub')
     launcher.reasoningEffort.value = 'high'
-    await launcher.start('Use the selected effort')
+    await launcher.start(space, draft('Use the selected effort'))
     expect(mocks.createSoloSession).toHaveBeenLastCalledWith(expect.objectContaining({ agentName: 'Solo', reasoningEffort: 'high' }))
     expect(mocks.createSoloSession.mock.calls.at(-1)?.[0]).not.toHaveProperty('initialModelId')
     launcher.initialModelId.value = 'kimi-k2.5'
     await flushPromises()
     expect(launcher.reasoningEffort.value).toBe('')
-    await launcher.start('Use the other model')
+    await launcher.start(space, draft('Use the other model'))
     expect(mocks.createSoloSession.mock.calls.at(-1)?.[0]).toMatchObject({ initialModelId: 'kimi-k2.5' })
     expect(mocks.createSoloSession.mock.calls.at(-1)?.[0]).not.toHaveProperty('reasoningEffort')
   })
@@ -205,17 +205,17 @@ describe('useSoloLauncher', () => {
     const launcher = mountLauncher()
     await launcher.load()
     await flushPromises()
-    await launcher.start('Use the default effort')
+    await launcher.start(space, draft('Use the default effort'))
     expect(mocks.createSoloSession).toHaveBeenLastCalledWith(expect.objectContaining({ reasoningEffort: 'max' }))
     launcher.reasoningEffort.value = 'low'
     launcher.serviceTier.value = 'fast'
-    await launcher.start('Use Fast with low reasoning')
+    await launcher.start(space, draft('Use Fast with low reasoning'))
     expect(mocks.createSoloSession).toHaveBeenLastCalledWith(expect.objectContaining({ serviceTier: 'fast', reasoningEffort: 'low' }))
     launcher.initialModelId.value = 'custom-model'
     await flushPromises()
     expect(launcher.serviceTier.value).toBe('')
     expect(launcher.reasoningEffort.value).toBe('low')
-    await launcher.start('Continue without Fast')
+    await launcher.start(space, draft('Continue without Fast'))
     expect(mocks.createSoloSession.mock.calls.at(-1)?.[0]).not.toHaveProperty('serviceTier')
   })
 
@@ -238,11 +238,11 @@ describe('useSoloLauncher', () => {
     await flushPromises()
     expect(launcher.modelChoices.value[0]).toMatchObject({ id: 'gemini-4-argon', efforts: ['low', 'medium', 'high'] })
     expect(launcher.reasoningEffort.value).toBe('')
-    await launcher.start('Start at the top')
+    await launcher.start(space, draft('Start at the top'))
     expect(mocks.createSoloSession).toHaveBeenLastCalledWith(expect.objectContaining({ agentName: 'Solo', reasoningEffort: 'high' }))
     expect(launcher.reasoningEffort.value).toBe('high')
     launcher.reasoningEffort.value = 'low'
-    await launcher.start('Stay low')
+    await launcher.start(space, draft('Stay low'))
     expect(mocks.createSoloSession).toHaveBeenLastCalledWith(expect.objectContaining({ reasoningEffort: 'low' }))
     launcher.initialModelId.value = 'gemini-3.1-flash-lite-image'
     await flushPromises()
@@ -265,17 +265,17 @@ describe('useSoloLauncher', () => {
     await launcher.load()
     await flushPromises()
     expect(launcher.modelChoices.value[0]).toMatchObject({ id: 'k3.1-pro', efforts: ['low', 'high', 'max'] })
-    await launcher.start('Use the displayed highest effort')
+    await launcher.start(space, draft('Use the displayed highest effort'))
     expect(mocks.createSoloSession).toHaveBeenLastCalledWith(expect.objectContaining({ reasoningEffort: 'max' }))
     for (const effort of ['low', 'high', 'max']) {
       launcher.reasoningEffort.value = effort
-      await launcher.start('Use Kimi Code with the selected effort')
+      await launcher.start(space, draft('Use Kimi Code with the selected effort'))
       expect(mocks.createSoloSession).toHaveBeenLastCalledWith(expect.objectContaining({ agentName: 'Solo', reasoningEffort: effort }))
     }
     launcher.initialModelId.value = 'kimi-for-coding-highspeed'
     await flushPromises()
     expect(launcher.reasoningEffort.value).toBe('')
-    await launcher.start('Use Kimi Code without selectable effort')
+    await launcher.start(space, draft('Use Kimi Code without selectable effort'))
     expect(mocks.createSoloSession.mock.calls.at(-1)?.[0]).toMatchObject({ initialModelId: 'kimi-for-coding-highspeed' })
     expect(mocks.createSoloSession.mock.calls.at(-1)?.[0]).not.toHaveProperty('reasoningEffort')
   })
@@ -290,99 +290,45 @@ describe('useSoloLauncher', () => {
     await launcher.load()
     await flushPromises()
     expect(launcher.modelChoices.value).toMatchObject([{ id: '', name: 'Cursor daily', hint: '交给编码工具选择', vendor: 'cursor', backend: true, unavailable: false }])
-    await launcher.start('Let the tool choose')
+    await launcher.start(space, draft('Let the tool choose'))
     const body = mocks.createSoloSession.mock.calls.at(-1)?.[0]
-    expect(body).toMatchObject({ agentName: 'Solo', text: 'Let the tool choose' })
+    expect(body).toMatchObject({ agentName: 'Solo', projectId: 'project' })
     expect(body).not.toHaveProperty('initialModelId')
     expect(body).not.toHaveProperty('reasoningEffort')
   })
-  it('keeps repository order, drops deleted ids, and does not remember branch overrides', async () => {
-    soloPrefs.setLastProjects(['gone', 'web'])
+
+  it('separates creation and delivery, carrying only the visible draft to the new session', async () => {
     const launcher = mountLauncher()
     await launcher.load()
-    await flushPromises()
-    expect(launcher.projectIds.value).toEqual(['web'])
-
-    launcher.toggleProject('api')
-    launcher.setProjectBranch('web', 'feat/pay')
-    expect(launcher.projectIds.value).toEqual(['web', 'api'])
-    await flushPromises()
-    expect(soloPrefs.lastProjects()).toEqual(['web', 'api'])
-    expect(localStorage.getItem('grasp.home.lastSoloProjects')).toBe(JSON.stringify(['web', 'api']))
-    expect(localStorage.getItem('grasp.home.lastSoloBranch')).toBeNull()
-
-    const started = await launcher.start('hello')
-    expect(started?.id).toBe('s1')
-    expect(mocks.createSoloSession).toHaveBeenCalledWith({
-      agentName: 'coder',
-      repos: [
-        { projectId: 'web', branch: 'feat/pay' },
-        { projectId: 'api' },
-      ],
-      text: 'hello',
-      title: undefined,
-      images: undefined,
-    })
-
-    launcher.clearProjects()
-    await launcher.start('')
-    expect(mocks.createSoloSession).toHaveBeenLastCalledWith({
-      agentName: 'coder',
-      repos: [],
-      text: undefined,
-      title: undefined,
-      images: undefined,
-    })
-    expect(launcher.branches.value).toEqual({})
+    const visible = '    hello  \n'
+    const row = await launcher.start(space, draft(visible))
+    expect(row?.id).toBe('s1')
+    const requestId = mocks.createSoloSession.mock.calls[0]![0].requestId
+    expect(mocks.createSoloSession).toHaveBeenCalledWith({ requestId, agentName: 'coder', projectId: 'project', spaceId: 'space', title: undefined })
+    expect(mocks.sendSoloTurn).toHaveBeenCalledWith('s1', { clientMessageId: expect.any(String), text: visible, references: [], images: [] })
+    expect(mocks.sendSoloTurn.mock.calls[0]?.[1]?.clientMessageId).not.toBe(requestId)
   })
 
-  it('shows a localized conflict on the existing error', async () => {
-    mocks.createSoloSession.mockRejectedValueOnce({
-      code: 'repo_dir_conflict',
-      message: 'server',
-      params: { dir: 'webapp', repos: ['webapp', 'checkout'] },
-    })
-    soloPrefs.setLastAgent('coder')
+  it('reuses the creation id after a lost response and leaves an empty session idle', async () => {
+    mocks.createSoloSession.mockRejectedValueOnce(new Error('offline'))
     const launcher = mountLauncher()
     await launcher.load()
-    launcher.selectOnly('web')
-    const started = await launcher.start('go')
-    expect(started).toBeNull()
-    expect(launcher.error.value).toContain('webapp')
-    expect(launcher.error.value).toContain('checkout')
-    expect(launcher.error.value).toContain('目录名')
+    expect(await launcher.start(space)).toBeNull()
+    expect((await launcher.start(space))?.id).toBe('s1')
+    expect(mocks.createSoloSession.mock.calls[1]).toEqual(mocks.createSoloSession.mock.calls[0])
+    expect(mocks.sendSoloTurn).not.toHaveBeenCalled()
   })
 
-  it('sends an illegal branch unchanged and names the repository', async () => {
-    mocks.createSoloSession.mockRejectedValueOnce({
-      code: 'branch_invalid_repo',
-      message: 'server',
-      params: { repo: 'webapp' },
-    })
+  it('keeps the original draft and receipt id after a lost delivery response', async () => {
+    const { deliveries, discardDrafts } = await import('./sessionDrafts')
+    discardDrafts()
+    mocks.sendSoloTurn.mockRejectedValueOnce(new Error('offline'))
     const launcher = mountLauncher()
     await launcher.load()
-    launcher.selectOnly('web')
-    launcher.setProjectBranch('web', 'bad branch')
-    const started = await launcher.start('go')
-    expect(started).toBeNull()
-    expect(mocks.createSoloSession).toHaveBeenCalledWith(expect.objectContaining({
-      repos: [{ projectId: 'web', branch: 'bad branch' }],
-    }))
-    expect(launcher.error.value).toContain('webapp')
-    expect(launcher.error.value).toContain('空格')
-  })
-
-  it('does not overwrite remembered repositories while persistence is paused', async () => {
-    soloPrefs.setLastProjects(['web', 'api'])
-    const launcher = mountLauncher()
-    await launcher.load()
-    launcher.setPersistProjects(false)
-    launcher.selectOnly('web')
-    expect(launcher.projectIds.value).toEqual(['web'])
-    expect(soloPrefs.lastProjects()).toEqual(['web', 'api'])
-
-    const started = await launcher.start('')
-    expect(started?.id).toBe('s1')
-    expect(soloPrefs.lastProjects()).toEqual(['web'])
+    const original = draft('test')
+    expect((await launcher.start(space, original))?.id).toBe('s1')
+    expect(deliveries.value.get('s1')).toMatchObject([{ unknown: true, draft: original }])
+    expect(mocks.sendSoloTurn).toHaveBeenCalledTimes(1)
+    discardDrafts()
   })
 })

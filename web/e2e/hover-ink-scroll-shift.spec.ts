@@ -15,14 +15,8 @@ async function mockApi(page: Page) {
       return
     }
     const p = new URL(route.request().url()).pathname
-    if (p.includes('/workflows')) {
-      await route.fulfill({ json: [] })
-      return
-    }
-    if (p.includes('/runs')) {
-      await route.fulfill({ json: { items: [], total: 0, page: 1, pageSize: 20, hasMore: false } })
-      return
-    }
+    if (p.includes('/projects')) return route.fulfill({ json: { projects: [] } })
+    if (p.includes('/solo/sessions')) return route.fulfill({ json: { sessions: [] } })
     if (p.includes('/health') || p.includes('/live')) {
       await route.fulfill({ json: { status: 'ok', ready: true } })
       return
@@ -45,90 +39,59 @@ async function mockApi(page: Page) {
 }
 
 test.describe('hover-ink scroll-shift fix', () => {
-  test('workspace entry stays aligned after left-edge hover and app-rail navigation', async ({ page }) => {
+  test('drawer New request stays aligned through left-edge hover and navigation', async ({ page }) => {
+    await mockApi(page)
+    // A narrow window with a mouse still uses hover ink in the drawer.
+    await page.setViewportSize({ width: 640, height: 800 })
+    await page.goto('/hover-ink-scroll-shift.html?start=/dashboard')
+    await expect(page.getByTestId('page-dashboard')).toBeVisible({ timeout: PAGE_READY_MS })
+    const toggle = page.getByTestId('floating-nav-ball')
+    const drawer = page.getByTestId('mobile-nav-drawer')
+    const action = drawer.getByTestId('nav-new-request')
+    const icon = action.locator('svg').first()
+    const offset = () => icon.evaluate(el =>
+      el.getBoundingClientRect().left - el.closest('button')!.getBoundingClientRect().left)
+
+    await toggle.click()
+    await expect(action).toHaveAccessibleName('新需求')
+    await expect(action).toHaveCSS('overflow', 'clip')
+    await expect(drawer).toBeInViewport({ ratio: 1 })
+    const before = await offset()
+    await action.hover({ position: { x: 2, y: 18 } })
+    await expect(action).toHaveClass(/is-hover-ink/)
+    expect(await action.evaluate(el => el.scrollLeft)).toBe(0)
+    expect(Math.abs(await offset() - before)).toBeLessThanOrEqual(1)
+    await page.mouse.move(500, 400)
+    await expect.poll(() => action.evaluate(el => el.style.getPropertyValue('--ink-d'))).toBe('0px')
+    expect(Math.abs(await offset() - before)).toBeLessThanOrEqual(1)
+
+    await drawer.locator('a[href="/stats"]').click()
+    await expect(page.getByTestId('page-stats')).toBeVisible()
+    await expect(drawer).toHaveCount(0)
+    await toggle.click()
+    await expect(action).toBeVisible()
+    expect(Math.abs(await offset() - before)).toBeLessThanOrEqual(1)
+    await action.click()
+    await expect(page.getByTestId('page-dashboard')).toBeVisible()
+    await expect(drawer).toHaveCount(0)
+  })
+
+  test('desktop rail and settings directory icons stay aligned after navigation', async ({ page }) => {
     await mockApi(page)
     await page.setViewportSize({ width: 1280, height: 800 })
     await page.goto('/hover-ink-scroll-shift.html?start=/dashboard')
     await expect(page.getByTestId('page-dashboard')).toBeVisible({ timeout: PAGE_READY_MS })
-    await expect(page.getByTestId('nav-workspace-chrome')).toBeVisible()
-
-    const measure = async () =>
-      page.evaluate(() => {
-        const chrome = document.querySelector('[data-testid="nav-workspace-chrome"]')
-        if (!chrome) return null
-        const links = [...chrome.querySelectorAll('a.nav-item')] as HTMLAnchorElement[]
-        return links.map((a) => {
-          const icon = a.querySelector('svg, [class*="icon"], i') as HTMLElement | null
-          const target = icon ?? (a.children[0] as HTMLElement) ?? a
-          const r = target.getBoundingClientRect()
-          return {
-            href: a.getAttribute('href') || a.getAttribute('data-to') || '',
-            text: (a.textContent || '').trim(),
-            active: a.classList.contains('active'),
-            iconLeft: r.left,
-            scrollLeft: a.scrollLeft,
-            overflow: getComputedStyle(a).overflow,
-            inkD: a.style.getPropertyValue('--ink-d'),
-          }
-        })
-      })
-
-    const before = await measure()
-    expect(before).not.toBeNull()
-    expect(before).toHaveLength(1)
-    expect(before!.every((x) => x.overflow === 'clip')).toBe(true)
-
-    const active = before!.find((x) => x.active)
-    expect(active).toBeTruthy()
-
-    await page.screenshot({
-      path: path.join(shotDir, 'hover-ink-dashboard-active.png'),
-      fullPage: false,
-    })
-
-    // Left-edge pointerenter on active「新需求」— max left overflow for ink circle.
-    const dashrunsLink = page.locator('[data-testid="nav-workspace-chrome"] a.nav-item').first()
-    const box = await dashrunsLink.boundingBox()
-    expect(box).toBeTruthy()
-    await page.mouse.move(box!.x + 2, box!.y + box!.height / 2)
-    await page.waitForTimeout(80)
-
-    const afterHover = await measure()
-    expect(afterHover).not.toBeNull()
-    expect(afterHover!.every((x) => x.scrollLeft === 0)).toBe(true)
-    const activeAfter = afterHover!.find((x) => x.active)!
-    expect(Math.abs(activeAfter.iconLeft - active!.iconLeft)).toBeLessThanOrEqual(1)
-
-    await page.screenshot({
-      path: path.join(shotDir, 'hover-ink-dashboard-left-hover.png'),
-      fullPage: false,
-    })
-
-    // Primary destinations now live in the outer rail; inner Home keeps hover ink.
-    const runsLink = page.getByTestId('sidebar-app-rail').locator('a[href="/runs"]')
-    const runsBox = await runsLink.boundingBox()
-    expect(runsBox).toBeTruthy()
-    await page.mouse.click(runsBox!.x + 2, runsBox!.y + runsBox!.height / 2)
-    await expect(page.getByTestId('page-runs')).toBeVisible({ timeout: PAGE_READY_MS })
-    await page.waitForTimeout(100)
-    // Leave the item so ink retracts; sticky shift must not remain.
-    // Move into the main pane; just right of the rail is the inner nav, where Runs lines up with Home.
-    await page.mouse.move(900, runsBox!.y + runsBox!.height / 2)
-    await page.waitForTimeout(400)
-
-    const afterBoardLeave = await measure()
-    expect(afterBoardLeave).not.toBeNull()
-    const homeRow = afterBoardLeave!.find((x) => !x.active)
-    expect(homeRow).toBeTruthy()
-    expect(Math.abs(homeRow!.iconLeft - active!.iconLeft)).toBeLessThanOrEqual(1)
-    expect(homeRow!.scrollLeft).toBe(0)
-    expect(homeRow!.inkD === '' || homeRow!.inkD === '0px').toBe(true)
-    await expect(runsLink).toHaveAttribute('aria-current', 'page')
-
-    await page.screenshot({
-      path: path.join(shotDir, 'hover-ink-after-runs-leave.png'),
-      fullPage: false,
-    })
+    const rail = page.getByTestId('sidebar-app-rail')
+    const home = rail.locator('a[href="/dashboard"]')
+    await expect(home).toHaveAttribute('aria-current', 'page')
+    const icon = home.locator('[data-icon="home-start"]')
+    const before = await icon.boundingBox()
+    const statsLink = rail.locator('a[href="/stats"]')
+    await statsLink.click({ position: { x: 2, y: 22 } })
+    await expect(page.getByTestId('page-stats')).toBeVisible()
+    await expect(statsLink).toHaveAttribute('aria-current', 'page')
+    await page.mouse.move(900, 100)
+    expect(await icon.boundingBox()).toEqual(before)
 
     const settingsLink = page.getByTestId('sidebar-app-rail').getByRole('link', { name: '设置', exact: true })
     const settingsBox = await settingsLink.boundingBox()

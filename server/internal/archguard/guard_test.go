@@ -87,9 +87,6 @@ func registeredTables() []tableInfo {
 	for _, model := range serverschema.Tables() {
 		typ := reflect.TypeOf(model).Elem()
 		name := typ.Name()
-		if typ.PkgPath() == "github.com/cocofhu/grasp/internal/modelrouting" {
-			name = "Model" + name
-		}
 		sql := names.TableName(typ.Name())
 		if named, ok := model.(schema.Tabler); ok {
 			sql = named.TableName()
@@ -124,7 +121,7 @@ func inspect(t *testing.T, root string, m manifest, tables []tableInfo, patterns
 	findings = append(findings, moduleAPIWidths(root, pkgs)...)
 	findings = append(findings, m.inspectSeams(root, pkgs, files, owners)...)
 	findings = append(findings, m.inspectPluginImports(root, pkgs, plugins)...)
-	findings = append(findings, inspectSessionSandboxBoundary(root, pkgs)...)
+	findings = append(findings, inspectSessionSandboxBoundary(pkgs)...)
 	return findings
 }
 

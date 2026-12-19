@@ -164,8 +164,8 @@ export function useDeviceLogin<P extends DeviceLoginPoll, S extends string>(prov
       return null
     } catch (e: unknown) {
       if (gen !== generation) return null
-      const err = e as { code?: string; alias?: string; message?: string }
-      const fail = { code: err.code || 'unknown', alias: err.alias, message: err.message }
+      const err = e as { code?: string; params?: { alias?: string }; message?: string }
+      const fail = { code: err.code || 'unknown', alias: err.params?.alias, message: err.message }
       finish(provider.startFailureState?.(fail) ?? 'error', fail)
       return fail
     }

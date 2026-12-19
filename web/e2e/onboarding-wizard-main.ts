@@ -22,15 +22,9 @@ async function boot() {
     routes: [
       { path: '/', component: { template: '<div />' } },
       {
-        path: '/workflows',
+        path: '/agents',
         component: {
-          render: () => h('div', { 'data-testid': 'workflow-list-landing' }, 'agents'),
-        },
-      },
-      {
-        path: '/workflows/:id/edit',
-        component: {
-          render: () => h('div', { 'data-testid': 'workflow-editor-landing' }, 'editor'),
+          render: () => h('div', { 'data-testid': 'agent-list-landing' }, 'agents'),
         },
       },
     ],

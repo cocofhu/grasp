@@ -26,8 +26,7 @@ func snapshotView(row *store.WorkspaceChangeSnapshot) *api.Snapshot {
 		return nil
 	}
 	view := &api.Snapshot{
-		ID: row.ID, Workspace: row.Workspace, NodeID: row.NodeID, Iteration: row.Iteration,
-		TurnID: row.TurnID, Interrupted: row.Interrupted, CapturedAt: row.CapturedAt,
+		ID: row.ID, Workspace: row.Workspace, CapturedAt: row.CapturedAt,
 	}
 	if row.Repos != nil {
 		view.Repos = make([]api.RepositoryDiff, len(row.Repos))

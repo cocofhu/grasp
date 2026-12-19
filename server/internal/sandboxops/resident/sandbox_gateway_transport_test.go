@@ -28,22 +28,21 @@ func TestGatewayTransportRefreshesPersistedPortsAndNeverFallsBackWhenUnavailable
 			_ = json.NewEncoder(w).Encode(map[string]any{"version": 2, "driver": "e2b", "transport": "grasp-tcp-v1", "ports": map[string]int{"session": 8765, "ide": 8744, "ssh": 22, "cdp": 9222, "novnc": 6080}})
 			return
 		}
-		_ = json.NewEncoder(w).Encode(map[string]any{"id": "retained", "status": "running", "endpoints": map[string]string{"session": "192.0.2.200:8765", "ide": "192.0.2.200:8744"}})
+		_ = json.NewEncoder(w).Encode(map[string]any{"id": "retained", "status": "running", "workspaceDir": "/root/workspace", "endpoints": map[string]string{"session": "192.0.2.200:8765", "ide": "192.0.2.200:8744"}})
 	}))
 	t.Cleanup(server.Close)
-	g, err := sandbox.NewConfiguredGatewayClient(config.SandboxConfig{GatewayURL: server.URL, GatewayAPIKey: "synthetic-key", GatewayTransport: "gateway"})
+	g, err := sandbox.NewConfiguredGatewayClient(config.SandboxConfig{Gateways: []config.GatewayConnectionConfig{{ID: "local", URL: server.URL, APIKey: "synthetic-key", Transport: "gateway"}}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = g.Close() })
 	s := newSandboxService(t, newTestDB(t), &dockerState{})
 	s.mgr = sandbox.NewManager(g, sandbox.ManagerOptions{InstallationID: sandboxtest.InstallationID})
-	row := models.Sandbox{Status: "running", Name: "retained", Token: "persisted-token", Host: "127.0.0.1", ACPPort: 9, CodeServerPort: 9}
+	row := models.Sandbox{ProjectOwner: "alice", ProjectID: new("transport"), Status: "running", Name: "gw_local_cmV0YWluZWQ", Token: "persisted-token", Host: "127.0.0.1", ACPPort: 9, CodeServerPort: 9}
 	if err := s.db.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}
 	// Even an old live object must not override the newly resolved endpoint.
-	s.live[row.ID] = &liveSandbox{sb: &sandbox.Sandbox{Host: "127.0.0.1", Port: 9, Password: "stale-token"}}
 	host, port, token, err := s.acpConnection(context.Background(), row.ID)
 	if err != nil || host != "127.0.0.1" || port == 9 || port == 0 || token != row.Token {
 		t.Fatalf("stale ACP connection retained: %s:%d token-match=%t err=%v", host, port, token == row.Token, err)
@@ -76,7 +75,7 @@ func TestGatewayTransportRefreshesPersistedPortsAndNeverFallsBackWhenUnavailable
 	if _, err := s.IDEUpstream(context.Background(), row.ID); err == nil {
 		t.Fatal("IDE fell back to saved loopback port")
 	}
-	row.Name = "gw1_removed_cmV0YWluZWQ"
+	row.Name = "gw_removed_cmV0YWluZWQ"
 	if err := s.db.Save(&row).Error; err != nil {
 		t.Fatal(err)
 	}

@@ -6,46 +6,22 @@ STARTUP="$ROOT/sandbox/scripts/startup.sh"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"; kill ${HPID:-} 2>/dev/null || true' EXIT
 
-# Initial startup and shared-sandbox reprime must inject into the same dsh home.
-for source_script in "$STARTUP" "$ROOT/sandbox/scripts/reprime.sh"; do
-  sed -n '/^AGENT_PROVIDER=/,/^export AGENT_PROVIDER CONFIG_ROOT$/p' "$source_script" >"$TMP/provider-root.sh"
-  mapped="$(AGENT_PROVIDER=deepseek_harness HOME_DIR=/root bash -c '
+# All provider roots are selected by the initial startup script.
+sed -n '/^AGENT_PROVIDER=/,/^export AGENT_PROVIDER CONFIG_ROOT$/p' "$STARTUP" >"$TMP/provider-root.sh"
+for provider in cursor:.cursor claude_code:.claude codebuddy:.codebuddy deepseek_harness:.dsh kimi_code:.kimi-code; do
+  tool="${provider%%:*}"
+  mapped="$(AGENT_PROVIDER="$tool" HOME_DIR=/root bash -c '
     unset CONFIG_ROOT
     source "$1"
-    printf "%s" "$CONFIG_ROOT"
+    printf "%s %s" "$AGENT_PROVIDER" "${CONFIG_ROOT#"$HOME_DIR"}"
   ' _ "$TMP/provider-root.sh")"
-  [ "$mapped" = /root/.dsh ] || { echo "FAIL: dsh config root in $source_script: $mapped" >&2; exit 1; }
-  mapped="$(AGENT_PROVIDER=deepseek_harness HOME_DIR=/root CONFIG_ROOT="$TMP/custom-dsh" bash -c '
-    source "$1"
-    printf "%s" "$CONFIG_ROOT"
-  ' _ "$TMP/provider-root.sh")"
-  [ "$mapped" = "$TMP/custom-dsh" ] || { echo "FAIL: dsh config root override in $source_script" >&2; exit 1; }
+  [ "$mapped" = "$tool /${provider#*:}" ] || { echo "FAIL: $tool in $STARTUP: $mapped" >&2; exit 1; }
 done
-echo "OK: DeepSeek Harness startup/reprime config roots"
-
-for source_script in "$STARTUP" "$ROOT/sandbox/scripts/reprime.sh"; do
-  sed -n '/^AGENT_PROVIDER=/,/^export AGENT_PROVIDER CONFIG_ROOT$/p' "$source_script" >"$TMP/provider-root.sh"
-  mapped="$(AGENT_PROVIDER=kimi_code HOME_DIR=/root bash -c '
-    unset CONFIG_ROOT
-    source "$1"
-    printf "%s" "$CONFIG_ROOT"
-  ' _ "$TMP/provider-root.sh")"
-  [ "$mapped" = /root/.kimi-code ] || { echo "FAIL: kimi config root in $source_script: $mapped" >&2; exit 1; }
-done
-echo "OK: Kimi Code startup/reprime config roots"
-
-for source_script in "$STARTUP" "$ROOT/sandbox/scripts/reprime.sh"; do
-  sed -n '/^AGENT_PROVIDER=/,/^export AGENT_PROVIDER CONFIG_ROOT$/p' "$source_script" >"$TMP/provider-root.sh"
-  for provider in cursor:.cursor claude_code:.claude codebuddy:.codebuddy; do
-    tool="${provider%%:*}"
-    mapped="$(AGENT_PROVIDER="$tool" HOME_DIR=/root bash -c '
-      unset CONFIG_ROOT
-      source "$1"
-      printf "%s %s" "$AGENT_PROVIDER" "${CONFIG_ROOT#"$HOME_DIR"}"
-    ' _ "$TMP/provider-root.sh")"
-    [ "$mapped" = "$tool /${provider#*:}" ] || { echo "FAIL: $tool in $source_script: $mapped" >&2; exit 1; }
-  done
-done
+mapped="$(AGENT_PROVIDER=deepseek_harness HOME_DIR=/root CONFIG_ROOT="$TMP/custom-dsh" bash -c '
+  source "$1"
+  printf "%s" "$CONFIG_ROOT"
+' _ "$TMP/provider-root.sh")"
+[ "$mapped" = "$TMP/custom-dsh" ] || { echo "FAIL: dsh config root override" >&2; exit 1; }
 echo "OK: provider configuration roots"
 
 # Lines covering inject_one() through the SANDBOX_INJECT for-loop (inclusive).

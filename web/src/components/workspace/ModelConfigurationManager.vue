@@ -79,7 +79,7 @@ async function loadServiceModels() {
   try {
     const response = await api.listModelConnectionModels(id)
     if (!current()) return
-    if (response.error || !Array.isArray(response.models)) throw new Error('Model catalog unavailable')
+    if (!Array.isArray(response.models)) throw new Error('Invalid model list')
     discoveredModels.value = response.models
   } catch {
     if (current()) catalogError.value = true

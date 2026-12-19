@@ -3,20 +3,21 @@ package api
 
 import (
 	"github.com/cocofhu/grasp/internal/agentcapabilities"
+	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/lang"
-	"github.com/cocofhu/grasp/internal/modelrouting"
+	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
 )
 
 // Agent is a reusable, user-defined Agent identity: a working directory (file
 // tree) plus the MCP servers and environment variables it runs with.
 type Agent struct {
-	InheritModel       bool                  `json:"inheritModel"`
-	ModelBinding       *modelrouting.Binding `json:"modelBinding,omitempty"`
-	Name               string                `json:"name"`
-	CredentialBindings map[string]*string    `json:"credentialBindings,omitempty"`
+	InheritModel       bool                       `json:"inheritModel"`
+	ModelBinding       *modelrouting.AgentBinding `json:"modelBinding,omitempty"`
+	Name               string                     `json:"name"`
+	CredentialBindings map[string]*string         `json:"credentialBindings,omitempty"`
 	// AcpBackend selects the ACP bridge (cursor | claude_code | codebuddy | trae | opencode | codex | deepseek_harness | kimi_code).
 	// Required on save.
-	AcpBackend modelrouting.Backend `json:"acpBackend"`
+	AcpBackend clicatalog.Backend `json:"acpBackend"`
 	// Language describes the Agent's workspace and sets its Solo language.
 	Language string `json:"language,omitempty"`
 	// Files is the agent's working directory, copied into ConfigRoot at run.
@@ -28,8 +29,7 @@ type Agent struct {
 	// Layout is the sandbox-injection layout (config root + workspace dir).
 	// Always returned with defaults applied so callers can use it verbatim.
 	Layout AgentLayout `json:"layout"`
-	// Capabilities is what the Agent may do and must deliver when a workflow
-	// node runs it. Nil means the Agent cannot be used by workflow nodes.
+	// Capabilities lists explicitly granted platform tools. An omitted list grants none.
 	Capabilities *agentcapabilities.AgentCapabilities `json:"capabilities,omitempty"`
 	// Icon is an optional linear identity mark. Nil means the Agent keeps the
 	// initial letter. Emoji is not stored.
@@ -87,18 +87,18 @@ type AgentIcon struct {
 }
 
 // SharedAgentConfig is the workspace Agent baseline used as the extend layer
-// at startup (workflow Run + Solo). Shape mirrors Agent without a Name.
+// at chat startup. Shape mirrors Agent without a Name.
 // Empty config is valid.
 type SharedAgentConfig struct {
-	AcpBackend   modelrouting.Backend  `json:"acpBackend,omitempty"`
-	ModelBinding *modelrouting.Binding `json:"modelBinding,omitempty"`
-	Files        []AgentFile           `json:"files"`
-	MCP          []MCPServer           `json:"mcp"`
-	Env          map[string]string     `json:"env"`
-	Layout       AgentLayout           `json:"layout"`
+	AcpBackend   clicatalog.Backend         `json:"acpBackend,omitempty"`
+	ModelBinding *modelrouting.AgentBinding `json:"modelBinding,omitempty"`
+	Files        []AgentFile                `json:"files"`
+	MCP          []MCPServer                `json:"mcp"`
+	Env          map[string]string          `json:"env"`
+	Layout       AgentLayout                `json:"layout"`
 }
 
-// TeamRoleTemplate describes one built-in workflow Agent template.
+// TeamRoleTemplate describes one built-in Agent template.
 type TeamRoleTemplate struct {
 	ID          string `json:"id"`
 	EmbedName   string `json:"embedName"`

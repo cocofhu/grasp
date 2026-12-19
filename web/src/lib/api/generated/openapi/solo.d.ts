@@ -15,7 +15,7 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** Read usage and linked workflow runs for an owned Solo session */
+        /** Read usage for an owned Solo session */
         get: operations["getSoloTaskInfo"];
         put?: never;
         post?: never;
@@ -35,7 +35,7 @@ export interface paths {
         /** List owned Solo sessions and sandbox capacity */
         get: operations["listSoloSessions"];
         put?: never;
-        /** Start a Solo session */
+        /** Create an empty session in an existing project */
         post: operations["createSoloSession"];
         delete?: never;
         options?: never;
@@ -140,12 +140,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/embed-api/solo/{runId}": {
+    "/embed-api/solo/{sessionId}": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                runId: string;
+                sessionId: string;
             };
             cookie?: never;
         };
@@ -159,12 +159,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/embed-api/solo/{runId}/messages": {
+    "/embed-api/solo/{sessionId}/messages": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                runId: string;
+                sessionId: string;
             };
             cookie?: never;
         };
@@ -178,12 +178,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/embed-api/solo/{runId}/messages/{messageId}/blobs/{blobId}": {
+    "/embed-api/solo/{sessionId}/messages/{messageId}/blobs/{blobId}": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                runId: string;
+                sessionId: string;
                 messageId: string;
                 blobId: string;
             };
@@ -212,7 +212,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Usage across the session's sandboxes, including completeness and known costs, and linked workflow runs. */
+            /** @description Usage across the session's sandboxes, including completeness and known costs. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -232,11 +232,10 @@ export interface operations {
                     /**
                      * @example {
                      *       "code": "session_not_found",
-                     *       "message": "solo session not found",
-                     *       "error": "solo session not found"
+                     *       "message": "solo session not found"
                      *     }
                      */
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             500: components["responses"]["ArtifactRequestFailed"];
@@ -249,11 +248,10 @@ export interface operations {
                     /**
                      * @example {
                      *       "code": "solo_unavailable",
-                     *       "message": "solo unavailable",
-                     *       "error": "solo unavailable"
+                     *       "message": "solo unavailable"
                      *     }
                      */
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
         };
@@ -290,7 +288,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description The Solo service is unavailable. */
@@ -299,7 +297,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
         };
@@ -314,15 +312,11 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    agentName?: string;
+                    agentName: string;
                     title?: string;
-                    text?: string;
-                    repos?: {
-                        projectId?: string;
-                        branch?: string;
-                    }[] | null;
-                    images?: components["schemas"]["SoloSubmitImage"][] | null;
-                    references?: components["schemas"]["SoloSubmitReference"][] | null;
+                    projectId: string;
+                    spaceId?: string;
+                    requestId?: string;
                     initialModelId?: string;
                     initialConfigurationId?: string;
                     reasoningEffort?: string;
@@ -346,7 +340,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             401: components["responses"]["IdentitySessionUnauthorized"];
@@ -356,7 +350,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description The Solo operation did not complete. */
@@ -365,7 +359,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description The Solo service is unavailable. */
@@ -374,7 +368,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
         };
@@ -408,7 +402,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             401: components["responses"]["IdentitySessionUnauthorized"];
@@ -418,7 +412,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description The Solo operation did not complete. */
@@ -427,7 +421,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description The Solo service is unavailable. */
@@ -436,7 +430,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
         };
@@ -470,7 +464,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description The session must stop or close before deletion. */
@@ -479,7 +473,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description The Solo operation did not complete. */
@@ -488,7 +482,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description The Solo service is unavailable. */
@@ -497,7 +491,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
         };
@@ -534,7 +528,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             401: components["responses"]["IdentitySessionUnauthorized"];
@@ -544,7 +538,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description The Solo operation did not complete. */
@@ -553,7 +547,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description The Solo service is unavailable. */
@@ -562,7 +556,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
         };
@@ -594,7 +588,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description The Solo operation did not complete. */
@@ -603,7 +597,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description The Solo service is unavailable. */
@@ -612,7 +606,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
         };
@@ -620,9 +614,9 @@ export interface operations {
     listSoloMessages: {
         parameters: {
             query?: {
-                /** @description The oldest message ID already fetched for this session. */
+                /** @description The oldest message ID already fetched for this conversation. */
                 cursor?: string;
-                /** @description Any cursor or page limit selects the paged response. A limit of 1 is raised to 2. */
+                /** @description Maximum messages per page. A limit of 1 is raised to 2 to keep a turn together. */
                 limit?: number;
             };
             header?: never;
@@ -633,13 +627,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Legacy message array, or a paginated result when cursor or limit is supplied. */
+            /** @description A page of saved messages in chronological order. Use the oldest ID as the next cursor when hasMore is true. */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": (components["schemas"]["SoloSavedMessage"][] | null) | components["schemas"]["SoloSavedMessagesPage"];
+                    "application/json": components["schemas"]["SoloSavedMessagesPage"];
                 };
             };
             /** @description Invalid page limit. */
@@ -648,7 +642,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             401: components["responses"]["IdentitySessionUnauthorized"];
@@ -658,7 +652,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description The Solo operation did not complete. */
@@ -667,7 +661,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description The Solo service is unavailable. */
@@ -676,7 +670,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
         };
@@ -699,10 +693,10 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        runId: string;
+                        sessionId: string;
                         artifacts: components["schemas"]["ArtifactListItem"][] | null;
                         previewArtifact: string;
-                        preview: components["schemas"]["RunNodePreview"];
+                        preview: components["schemas"]["SessionPreview"];
                     };
                 };
             };
@@ -713,7 +707,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description The Solo operation did not complete. */
@@ -722,7 +716,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description The Solo service is unavailable. */
@@ -731,7 +725,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
         };
@@ -768,7 +762,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             401: components["responses"]["IdentitySessionUnauthorized"];
@@ -778,7 +772,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description The session is closed (session_closed). */
@@ -787,7 +781,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description The Solo operation did not complete. */
@@ -796,7 +790,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description The Solo service is unavailable. */
@@ -805,7 +799,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
         };
@@ -818,7 +812,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                runId: string;
+                sessionId: string;
             };
             cookie?: never;
         };
@@ -840,7 +834,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             401: components["responses"]["SoloQueueEmbedUnauthorized"];
@@ -850,7 +844,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description The Solo operation did not complete. */
@@ -859,7 +853,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description The Solo service is unavailable. */
@@ -868,7 +862,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
         };
@@ -876,27 +870,27 @@ export interface operations {
     listEmbeddedSoloMessages: {
         parameters: {
             query?: {
-                /** @description The oldest message ID already fetched for this session. */
+                /** @description The oldest message ID already fetched for this conversation. */
                 cursor?: string;
-                /** @description Any cursor or page limit selects the paged response. A limit of 1 is raised to 2. */
+                /** @description Maximum messages per page. A limit of 1 is raised to 2 to keep a turn together. */
                 limit?: number;
             };
             header?: never;
             path: {
-                runId: string;
+                sessionId: string;
             };
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            /** @description Legacy message array, or a paginated result when cursor or limit is supplied. */
+            /** @description A page of saved messages in chronological order. Use the oldest ID as the next cursor when hasMore is true. */
             200: {
                 headers: {
                     "Cache-Control"?: "no-store";
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": (components["schemas"]["SoloSavedMessage"][] | null) | components["schemas"]["SoloSavedMessagesPage"];
+                    "application/json": components["schemas"]["SoloSavedMessagesPage"];
                 };
             };
             /** @description Invalid page limit. */
@@ -905,7 +899,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             401: components["responses"]["SoloQueueEmbedUnauthorized"];
@@ -915,7 +909,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description The Solo operation did not complete. */
@@ -924,7 +918,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description The Solo service is unavailable. */
@@ -933,7 +927,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
         };
@@ -945,7 +939,7 @@ export interface operations {
                 Range?: string;
             };
             path: {
-                runId: string;
+                sessionId: string;
                 messageId: string;
                 blobId: string;
             };
@@ -986,7 +980,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             401: components["responses"]["SoloQueueEmbedUnauthorized"];
@@ -996,7 +990,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description The requested byte range is unsatisfiable. */
@@ -1015,7 +1009,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description The Solo service is unavailable. */
@@ -1024,7 +1018,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
         };

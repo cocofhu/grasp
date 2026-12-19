@@ -11,19 +11,17 @@ import (
 	"strings"
 	"testing"
 
-	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
-
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/models"
-	projectapi "github.com/cocofhu/grasp/internal/project/api"
+	repositoryapi "github.com/cocofhu/grasp/internal/repositories/api"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
 )
 
-func serviceRepoLookup(projects ...projectapi.Project) func(string) (name, email, credentialID string, ok bool) {
-	byID := map[string]*projectapi.Project{}
-	for i := range projects {
-		byID[projects[i].ID] = &projects[i]
+func serviceRepoLookup(repositories ...repositoryapi.Repository) func(string) (name, email, credentialID string, ok bool) {
+	byID := map[string]*repositoryapi.Repository{}
+	for i := range repositories {
+		byID[repositories[i].ID] = &repositories[i]
 	}
 	return func(id string) (name, email, credentialID string, ok bool) {
 		p, ok := byID[id]
@@ -41,22 +39,23 @@ func TestRepoCredentialsStageEachRepository(t *testing.T) {
 	ds := &dockerState{acpPort: port}
 	s := newSandboxService(t, db, ds)
 	s.gitCredential = serviceGitValue
-	s.project = serviceRepoLookup(projectapi.Project{ID: "p-web", CredentialID: "gh", CommitName: "Bot", CommitEmail: "bot@example.com"}, projectapi.Project{ID: "p-api", CredentialID: "gh"})
+	s.repository = serviceRepoLookup(repositoryapi.Repository{ID: "p-web", CredentialID: "gh", CommitName: "Bot", CommitEmail: "bot@example.com"}, repositoryapi.Repository{ID: "p-api", CredentialID: "gh"})
 	repos := []models.SessionRepo{
-		{ProjectID: "p-web", RepoURL: "https://github.com/team/web.git", RepoDirName: "web"},
-		{ProjectID: "p-api", RepoURL: "https://github.com/team/api.git", RepoDirName: "api"},
+		{RepositoryID: "p-web", RepoURL: "https://github.com/team/web.git", RepoDirName: "web"},
+		{RepositoryID: "p-api", RepoURL: "https://github.com/team/api.git", RepoDirName: "api"},
 	}
 	previous := config.GetConfig()
 	config.StoreConfig(&config.Config{Server: config.ServerConfig{MCPAdvertise: "http://control.example"}})
 	defer config.StoreConfig(previous)
 	store := sandbox.NewBundleStore()
 	s.mgr = sandbox.NewManager(ds.fg.Client(), sandbox.ManagerOptions{InstallationID: sandboxtest.InstallationID, InjectStore: store, InjectAdvertise: "http://control.example", WorkspaceDir: "/root/workspace"})
-	agent := agentapi.Agent{Name: "agentA", AcpBackend: "cursor", ModelBinding: sandboxTestModelBinding(), Env: map[string]string{"GITLAB_TOKEN": "unselected"}}
-	row := models.Sandbox{Name: "git-stage", Profile: agent.Name, Purpose: models.SandboxPurposeSolo, Status: "creating", Token: "test-password"}
-	if err := db.Create(&row).Error; err != nil {
+	row, err := s.ProjectSandbox(t.Context(), "alice", "git-stage", repos)
+	if err != nil {
 		t.Fatal(err)
 	}
-	s.startAgentContainer(row.ID, row.Name, agent.Name, "git-thread", "git-run", row.Token, nil, agent, agentContainerExtra{Repos: repos})
+	if err := s.WaitReady(t.Context(), row.ID, nil); err != nil {
+		t.Fatal(err)
+	}
 	var saved models.Sandbox
 	if err := db.First(&saved, row.ID).Error; err != nil {
 		t.Fatal(err)
@@ -116,14 +115,15 @@ func TestRepoCredentialFailureBlocksSandboxStart(t *testing.T) {
 	ds := &dockerState{}
 	s := newSandboxService(t, db, ds)
 	s.gitCredential = serviceGitValue
-	s.project = serviceRepoLookup(projectapi.Project{ID: "p", CredentialID: "gone"})
-	repos := []models.SessionRepo{{ProjectID: "p", RepoURL: "https://github.com/team/web.git", RepoDirName: "web"}}
-	agent := agentapi.Agent{Name: "agentA", AcpBackend: "cursor", ModelBinding: sandboxTestModelBinding()}
-	row := models.Sandbox{Name: "git-invalid", Status: "creating"}
-	if err := db.Create(&row).Error; err != nil {
+	s.repository = serviceRepoLookup(repositoryapi.Repository{ID: "p", CredentialID: "gone"})
+	repos := []models.SessionRepo{{RepositoryID: "p", RepoURL: "https://github.com/team/web.git", RepoDirName: "web"}}
+	row, err := s.ProjectSandbox(t.Context(), "alice", "git-invalid", repos)
+	if err != nil {
 		t.Fatal(err)
 	}
-	s.startAgentContainer(row.ID, row.Name, agent.Name, "thread", "run", "token", nil, agent, agentContainerExtra{Repos: repos})
+	if err := s.WaitReady(t.Context(), row.ID, nil); err == nil {
+		t.Fatal("unexpected success")
+	}
 	var saved models.Sandbox
 	if err := db.First(&saved, row.ID).Error; err != nil {
 		t.Fatal(err)

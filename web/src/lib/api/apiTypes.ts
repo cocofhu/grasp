@@ -1,12 +1,9 @@
 import type {
-  AcpEvent,
   AgentLanguage,
   Artifact,
   ArtifactAttachment,
   ClarifyImage,
   ChatExecution,
-  McpCall,
-  NodeRunStatus,
   ReactAnnotation,
   ReactForm,
   ReactQuestion,
@@ -16,8 +13,6 @@ import type {
 import type { BackendId } from '../shared/regionPolicy'
 import type { components } from './generated/openapi'
 
-export type ArtifactTreeWorkflow = components['schemas']['ArtifactTreeWorkflow']
-export type ArtifactTree = components['schemas']['ArtifactTree']
 export type TokenAccountingStatus = components['schemas']['TokenAccountingStatus']
 export type TokenUsageEventRow = components['schemas']['TokenUsageEventRow']
 export type TokenUsageEventsPage = components['schemas']['TokenUsageEventsPage']
@@ -31,8 +26,7 @@ export interface PaginatedResponse<T> {
 }
 
 export interface PreviewPort {
-  runId: string
-  nodeId: string
+  sessionId: string
   kind: 'port' | 'url' | string
   port: number
   /** External absolute URL when kind=url. */
@@ -41,7 +35,7 @@ export interface PreviewPort {
   proxyUrl: string
   healthy: boolean
   registeredAt?: string
-  /** "direct" when node switch direct_preview is on. */
+  /** "direct" when direct preview is on. */
   mode?: 'direct' | 'vnc' | string
   /** Browser-facing http://IP:port/ when mode=direct. */
   directUrl?: string
@@ -49,8 +43,7 @@ export interface PreviewPort {
 
 export interface PreviewIssue {
   id: string
-  runId: string
-  nodeId: string
+  sessionId: string
   body: string
   selector?: string
   port?: number
@@ -59,53 +52,6 @@ export interface PreviewIssue {
   createdAt: string
 }
 
-export interface EventPaginatedResponse {
-  events: AcpEvent[]
-  nextCursor: string
-  hasMore: boolean
-  live?: boolean
-  /** Live sandbox registered but bridge read failed transiently. */
-  unavailable?: boolean
-  error?: string
-}
-
-export interface NodeEventsResponse {
-  events: AcpEvent[]
-  live: boolean
-  /** Agent node's task preview (same helper as currentNode.task); absent on paging requests. */
-  task?: string
-  unavailable?: boolean
-  error?: string
-}
-
-/** One node execution as served by GET /runs/:id/llm-transcript. */
-export interface LlmTranscriptExecution {
-  id: number
-  nodeId: string
-  nodeType?: string
-  iteration: number
-  status: NodeRunStatus
-  startedAt?: string
-  durationSec?: number
-  events?: AcpEvent[] | null
-  mcpCalls?: McpCall[] | null
-  usage?: TokenUsage | null
-  usageByModel?: TokenUsageByModel | null
-  error?: string
-}
-
-export interface LlmInflightPrompt {
-  prompt: string
-  imageCount?: number
-  at: string
-}
-
-export interface LlmTranscriptResponse {
-  /** Oldest first (by startedAt). */
-  executions: LlmTranscriptExecution[]
-  /** Prompt of the turn currently streaming, keyed by node id. */
-  inflight?: Record<string, LlmInflightPrompt>
-}
 
 export interface MCPServer {
   name: string
@@ -152,28 +98,10 @@ export interface AgentLayout {
   workspaceDir?: string
 }
 
-export type AgentInteraction = 'auto' | 'clarify'
-
-/** Platform tools an Agent may be granted (set_* product tools follow from writes). */
-export type GrantableTool = 'ask_question' | 'ask_form' | 'set_artifact_preview' | 'set_preview' | 'update_plan_status'
-
-/** One structured product an Agent writes (schema name from the node manifest). */
-export interface ProductWrite {
-  schema: string
-  required?: boolean
-}
-
-/** What an Agent may do and must deliver when a workflow node runs it (agent.json `capabilities`). */
 export interface AgentCapabilities {
-  interaction: AgentInteraction
   tools?: string[]
-  /** Readable artifact names; "*" reads all. */
-  reads?: string[]
-  writes?: ProductWrite[]
-  maxRounds?: number
 }
 
-/** Built-in workflow Agent template (GET /agent-teams/templates). */
 export interface AgentTemplate {
   id: string
   embedName: string
@@ -235,7 +163,6 @@ export interface Agent {
   mcp?: MCPServer[]
   env?: Record<string, string>
   layout?: AgentLayout
-  /** Absent = the Agent cannot run workflow nodes ("Agent X 未声明能力"). */
   capabilities?: AgentCapabilities
   /** Optional linear identity icon. Omitted when the Agent uses its initial. */
   icon?: AgentIcon | null
@@ -276,7 +203,6 @@ export interface CredentialItem {
   configured: boolean
   /** Masked display value (for example, a key prefix); never the plaintext secret. */
   masked?: string
-  source?: string
   enabled?: boolean
   metadata?: Record<string, unknown>
   createdAt?: string
@@ -320,10 +246,7 @@ export type GitHubDeviceLoginPoll = Omit<components['schemas']['GitHubDeviceLogi
 
 export type CodexDeviceLoginStatus = components['schemas']['CodexDeviceLoginStatus']
 export type CodexDeviceLoginSession = components['schemas']['WorkspaceDeviceLoginSession']
-type CodexDevicePollResponse = components['schemas']['CodexDeviceLoginPoll']
-export type CodexDeviceLoginPoll = Omit<CodexDevicePollResponse, 'credential' | 'status'> & {
-  // The client also handles the legacy not_enabled terminal state.
-  status: CodexDevicePollResponse['status'] | 'not_enabled'
+export type CodexDeviceLoginPoll = Omit<components['schemas']['CodexDeviceLoginPoll'], 'credential'> & {
   credential?: CredentialItem
 }
 
@@ -370,12 +293,6 @@ export interface TeamBootstrapRequest {
 export type SandboxCapacity = components['schemas']['SandboxCapacity']
 export type SandboxView = components['schemas']['SandboxView']
 export type SandboxLogView = components['schemas']['SandboxLogView']
-export type RunNodeSandboxResult = components['schemas']['RunNodeSandboxResult']
-export type RunKeepAliveResult = components['schemas']['RunKeepAliveResult']
-export type RunPriorityResult = components['schemas']['RunPriorityResult']
-export type RunTagsResult = components['schemas']['RunTagsResult']
-export type RunTitleResult = components['schemas']['RunTitleResult']
-export type SandboxDestroyResult = components['schemas']['SandboxDestroyResult']
 export type SandboxStopResult = components['schemas']['SandboxStopResult']
 export type SandboxCleanupResult = components['schemas']['SandboxCleanupResult']
 
@@ -387,7 +304,6 @@ export interface PlatformStatusMetrics {
   /** Client-timezone calendar-day token sum; null when unavailable. */
   todayTokens: number | null
   runningCount: number
-  queuedCount: number
   asOf: string
   timezone?: string
 }
@@ -427,8 +343,7 @@ export interface Account {
   disabled: boolean
 }
 
-/** One inbox row from GET /api/notifications. Older servers may return additional statuses. */
-export type NotificationListItem = Omit<components['schemas']['NotificationItem'], 'status'> & { status: string }
+export type NotificationListItem = components['schemas']['NotificationItem']
 
 export type CliModelTag = 'vision' | 'reasoning' | 'fast'
 
@@ -438,8 +353,6 @@ export interface CliCatalogModel {
   name: string
   vendor: string
   tags?: CliModelTag[]
-  /** Exact saved IDs still handled by the coding-tool adapter. */
-  aliases?: string[]
   /** Context window in thousands of tokens. */
   context?: number
   recommended?: boolean
@@ -453,42 +366,13 @@ export interface CliCatalogModel {
 
 export interface CliModelsResponse {
   models: CliCatalogModel[]
-  /** Catalog read failed; an empty list does not confirm saved models are missing. */
-  error?: string
 }
 
-type NotificationPage = components['schemas']['NotificationPage']
-export type NotificationListResponse = Partial<Omit<NotificationPage, 'items'>> & { items: NotificationListItem[] }
+export type NotificationListResponse = components['schemas']['NotificationPage']
 
 /** A registered Git repository with its own access credential and commit author. */
-export interface Project {
-  id: string
-  name: string
-  description?: string
-  repoUrl: string
-  defaultBranch?: string
-  repoDirName?: string
-  /** Git token or SSH key from workspace credentials; empty clones without authorization. */
-  credentialId?: string
-  /** Commit author in this repository; empty keeps the sandbox default. */
-  commitName?: string
-  commitEmail?: string
-  createdBy?: string
-  lastUsedAt?: string
-  createdAt: string
-  updatedAt: string
-}
-
-export interface ProjectInput {
-  name: string
-  description?: string
-  repoUrl: string
-  defaultBranch?: string
-  repoDirName?: string
-  credentialId?: string
-  commitName?: string
-  commitEmail?: string
-}
+export type Repository = components['schemas']['RepositoryView']
+export type RepositoryInput = components['schemas']['RepositoryInput']
 
 export type SoloStatus = 'starting' | 'running' | 'stopping' | 'stopped' | 'closed' | 'error'
 
@@ -531,7 +415,7 @@ export type UserSSHKey = components['schemas']['IdentitySSHKey']
 /** One repository frozen into a Solo session at launch. */
 export interface SessionRepo {
   position: number
-  projectId: string
+  repositoryId: string
   name: string
   repoUrl: string
   repoDirName: string
@@ -539,6 +423,11 @@ export interface SessionRepo {
 }
 
 export interface SoloSession {
+  projectId?: string
+  workDir?: string
+  spaceId?: string
+  sourceSessionId?: string
+  workspaceDeleted?: boolean
   turnStates?: Record<string, components['schemas']['SoloTurnState']>
   id: string
   userId: string
@@ -548,13 +437,9 @@ export interface SoloSession {
   /** Opening model. Empty follows the Agent configuration's primary model. */
   initialModelId?: string
   initialConfigurationId?: string
-  /**
-   * Model later turns use. Empty means the primary model.
-   * Absent currentModelSet means an old session still follows initialModelId.
-   */
+  /** Model and configuration for the next turn. Empty selects the defaults. */
   currentModelId?: string
   currentConfigurationId?: string
-  currentModelSet?: boolean
   /** Session reasoning effort; empty follows the coding tool's default. */
   reasoningEffort?: string
   /** Exact supported levels for the current model. Empty/absent means unsupported. */
@@ -584,18 +469,16 @@ export interface SoloSession {
   updatedAt: string
   busy: boolean
   waiting: number
-  workflowPendingIds?: string[]
   steerable?: boolean
   sandbox?: SoloSandboxInfo
   backend?: BackendId | string
   skills?: string[]
   model?: string
-  artifactRunId?: string
   capabilities?: AgentCapabilities
 }
 
 export interface SoloResources {
-  runId: string
+  sessionId: string
   artifacts: Artifact[]
   previewArtifact: string
   /** The active preview, null when none is registered. */
@@ -612,7 +495,6 @@ export interface SoloTaskInfo {
     currency?: string
     unpricedTotal?: number
   }
-  workflowRuns: Array<{ id: string; workflowName: string }>
 }
 
 export interface SoloSessionList {
@@ -622,26 +504,24 @@ export interface SoloSessionList {
   usedSandboxes?: number
 }
 
-/** A registered repository picked for a Solo session, workflow binding or run. */
+/** A registered repository picked for a project or workspace. */
 export interface RepoChoice {
-  projectId: string
+  repositoryId: string
   /** Empty uses the repository's default branch. */
   branch?: string
 }
 
 export interface SoloCreateBody {
   agentName: string
-  /** Ordered selection. An empty list starts an empty workspace. */
-  repos?: RepoChoice[]
+  projectId: string
+  spaceId: string
+  requestId: string
   /** Empty follows the Agent configuration's primary model. */
   initialModelId?: string
   initialConfigurationId?: string
   reasoningEffort?: string
   serviceTier?: string
   title?: string
-  text?: string
-  images?: ClarifyImage[]
-  references?: ReferenceInput[]
 }
 
 export type ReferenceKind = 'solo' | 'github_issue' | 'github_pr' | 'github_discussion' | 'artifact'
@@ -701,8 +581,6 @@ export interface SoloMessage {
   references?: MessageReference[]
   /** Raw ACP frames of an assistant turn, replayed into the timeline. */
   events?: unknown[]
-  /** Saved when timelines were cut at 6000 frames; content still holds the whole reply. */
-  eventsTruncated?: boolean
   /** Assistant turn: raised through ask_question / ask_form, answered by the next user message. */
   questions?: ReactQuestion[]
   forms?: ReactForm[]

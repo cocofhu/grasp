@@ -139,11 +139,11 @@ describe('Agent list sidebar', () => {
   it('shows a lock and no menu for a canonical Agent', async () => {
     const wrapper = mountSidebar({
       nodes: [
-        { id: '需求澄清', label: '需求澄清', icon: 'robot', locked: true, lockTitle: '工作流需要此 Agent，不能删除或重命名。' },
+        { id: '需求澄清', label: '需求澄清', icon: 'robot', locked: true, lockTitle: '会话需要此 Agent，不能删除或重命名。' },
         { id: '自建', label: '自建', icon: 'robot' },
       ],
     })
-    expect(wrapper.get('[data-resource-key="需求澄清"]').find('[data-testid="resource-lock"]').attributes('title')).toBe('工作流需要此 Agent，不能删除或重命名。')
+    expect(wrapper.get('[data-resource-key="需求澄清"]').find('[data-testid="resource-lock"]').attributes('title')).toBe('会话需要此 Agent，不能删除或重命名。')
     expect(wrapper.get('[data-resource-key="自建"]').find('[data-testid="resource-lock"]').exists()).toBe(false)
     const lockedEvent = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 40, clientY: 40 })
     wrapper.get('[data-resource-key="需求澄清"]').element.dispatchEvent(lockedEvent)

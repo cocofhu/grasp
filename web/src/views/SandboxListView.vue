@@ -7,9 +7,10 @@ import AppButton from '@/components/ui/AppButton.vue'
 import AppModal from '@/components/ui/AppModal.vue'
 import SlidingTabs from '@/components/ui/SlidingTabs.vue'
 import { api, type SandboxView } from '@/lib/api/api'
+import { codedErrorMessage } from '@/lib/api/apiErrors'
 import { httpStatusOf } from '@/lib/shared/listRequestSeq'
 import { copyToClipboard } from '@/lib/shared/copyToClipboard'
-import { sandboxPurposeLabelKey, sandboxSourceTextKey } from '@/lib/agent/sandboxPurposeLabel'
+import { useProjects } from '@/lib/solo/useProjects'
 import { useBreakpoint } from '@/lib/composables/useBreakpoint'
 import { useToast } from '@/lib/composables/useToast'
 import { formatRemaining } from '@/components/sandbox/idleCountdown'
@@ -22,6 +23,7 @@ const NAMED_ENDPOINT_KEYS = ['session', 'ide', 'ssh'] as const
 let hasInitialLoaded = false
 
 const router = useRouter()
+const { projects } = useProjects()
 const { t } = useI18n()
 const toast = useToast()
 const { isMobile } = useBreakpoint()
@@ -33,9 +35,8 @@ const loadDenied = ref(false)
 const error = ref('')
 const now = ref(Date.now())
 const showTableLoading = computed(() => loading.value && hasInitialLoaded)
-// Delete/cleanup confirmation targets (null = closed).
-const destroyTarget = ref<SandboxView | null>(null)
 const cleanupOpen = ref(false)
+const cleanupError = ref('')
 const acting = ref(false)
 const copiedId = ref<number | null>(null)
 let copiedTimer: number | undefined
@@ -127,19 +128,8 @@ async function load({ showLoading = false }: { showLoading?: boolean } = {}) {
   }
 }
 
-function shortId(id?: string): string {
-  if (!id) return '—'
-  return id.length > 10 ? id.slice(0, 8) : id
-}
-
-function purposeOf(s: SandboxView): { label: string; cls: string } {
-  const label = t(sandboxPurposeLabelKey(s.purpose))
-  if (s.purpose === 'run') return { label, cls: 'border-accent/40 text-accent-2' }
-  return { label, cls: 'border-line text-txt3' }
-}
-
 function statusOf(s: SandboxView): { label: string; cls: string } {
-  // "creating" takes precedence over "busy": a run sandbox is marked busy while
+  // "creating" takes precedence over "busy": a sandbox is marked busy while
   // it provisions, but the user needs to see it is still starting up.
   if (s.status === 'pulling') return { label: t('pages.sandboxes.status.pulling'), cls: 'border-warn/30 text-warn' }
   if (s.status === 'creating') return { label: t('pages.sandboxes.status.creating'), cls: 'border-warn/30 text-warn' }
@@ -158,12 +148,8 @@ function ttl(s: SandboxView): string {
 }
 
 function sourceText(s: SandboxView): string {
-  if (s.purpose === 'run') {
-    const wf = s.workflowName || s.workflowId || t('pages.sandboxes.source.workflow')
-    const run = s.runId || '—'
-    return s.nodeId ? `${wf} / run ${run} / ${s.nodeId}` : `${wf} / run ${run}`
-  }
-  return t(sandboxSourceTextKey(s.purpose)!)
+  if (!s.projectId) return t('common.format.empty')
+  return projects.value.find((p) => p.id === s.projectId)?.name || s.projectId
 }
 
 function proxyPaths(id: number) {
@@ -188,7 +174,6 @@ const detailMetaRows = computed(() => {
     { key: 'id', label: t('pages.sandboxes.detail.fields.id'), value: String(s.id), plain: false, error: false },
     { key: 'name', label: t('pages.sandboxes.detail.fields.name'), value: s.name, plain: false, error: false },
     { key: 'profile', label: t('pages.sandboxes.detail.fields.profile'), value: s.profile, plain: false, error: false },
-    { key: 'purpose', label: t('pages.sandboxes.detail.fields.purpose'), value: purposeOf(s).label, plain: true, error: false },
     { key: 'status', label: t('pages.sandboxes.detail.fields.status'), value: statusOf(s).label, plain: true, error: false },
     { key: 'ttl', label: t('pages.sandboxes.detail.fields.ttl'), value: ttl(s), plain: true, error: false },
     { key: 'source', label: t('pages.sandboxes.detail.fields.source'), value: sourceText(s), plain: true, error: false },
@@ -278,28 +263,23 @@ async function stop(s: SandboxView) {
     error.value = String(e?.message || e)
   }
 }
-async function confirmDestroy() {
-  const s = destroyTarget.value
-  if (!s) return
-  acting.value = true
-  try {
-    await api.destroySandbox(s.id)
-    destroyTarget.value = null
-    await load({ showLoading: true })
-  } catch (e: any) {
-    error.value = String(e?.message || e)
-  } finally {
-    acting.value = false
-  }
+function openCleanup() {
+  cleanupError.value = ''
+  cleanupOpen.value = true
 }
+
 async function confirmCleanup() {
   acting.value = true
+  cleanupError.value = ''
   try {
-    await api.cleanupSandboxes()
+    const result = await api.cleanupSandboxes()
     cleanupOpen.value = false
+    const summary = t('pages.sandboxes.cleanupResult', result)
+    if (result.failed > 0) toast.error(summary)
+    else toast.success(summary)
     await load({ showLoading: true })
-  } catch (e: any) {
-    error.value = String(e?.message || e)
+  } catch (e) {
+    cleanupError.value = codedErrorMessage(e) || t('pages.sandboxes.cleanupFailed')
   } finally {
     acting.value = false
   }
@@ -337,7 +317,7 @@ onBeforeUnmount(() => {
         <AppButton variant="ghost" icon="refresh" size="sm" :loading="loading" @click="load({ showLoading: true })">
           {{ t('common.buttons.refresh') }}
         </AppButton>
-        <AppButton variant="outline" icon="trash" @click="cleanupOpen = true">{{ t('common.buttons.cleanupIdle') }}</AppButton>
+        <AppButton variant="outline" icon="trash" @click="openCleanup">{{ t('common.buttons.cleanupIdle') }}</AppButton>
       </div>
     </div>
 
@@ -493,7 +473,6 @@ onBeforeUnmount(() => {
           </div>
 
           <div class="mt-2.5 flex flex-wrap gap-1.5">
-            <span class="chip" :class="purposeOf(s).cls">{{ purposeOf(s).label }}</span>
             <span class="chip border-line text-txt3">{{ t('pages.sandboxes.detail.fields.ttl') }} {{ ttl(s) }}</span>
           </div>
 
@@ -501,20 +480,7 @@ onBeforeUnmount(() => {
             <div class="flex min-w-0 items-baseline gap-2">
               <span class="w-[52px] shrink-0 text-[11px] text-txt3">{{ t('pages.sandboxes.meta.source') }}</span>
               <div class="min-w-0">
-                <template v-if="s.purpose === 'run'">
-                  <div class="flex flex-col gap-0.5">
-                    <RouterLink
-                      v-if="s.runId"
-                      :to="`/runs/${s.runId}`"
-                      class="flex items-center gap-1 text-[12px] text-accent-2 hover:underline"
-                    ><Icon name="workflow" :size="12" />{{ s.workflowName || s.workflowId || t('pages.sandboxes.source.workflow') }}</RouterLink>
-                    <span v-else class="text-[12px] text-txt2">{{ s.workflowName || t('pages.sandboxes.source.workflow') }}</span>
-                    <span class="font-mono text-[11px] text-txt3">
-                      run {{ shortId(s.runId) }}<template v-if="s.nodeId"> · {{ s.nodeId }}</template>
-                    </span>
-                  </div>
-                </template>
-                <span v-else class="text-[12px] text-txt3">{{ sourceText(s) }}</span>
+                <span class="text-[12px] text-txt3">{{ sourceText(s) }}</span>
               </div>
             </div>
             <div class="flex min-w-0 items-baseline gap-2">
@@ -549,12 +515,6 @@ onBeforeUnmount(() => {
               :disabled="s.busy || s.status === 'stopped'"
               @click="stop(s)"
             >{{ t('common.buttons.stop') }}</button>
-            <button
-              type="button"
-              class="rounded border border-err/30 px-2 py-1 text-[11px] text-err hover:bg-err/10 disabled:opacity-40"
-              :disabled="s.busy"
-              @click="destroyTarget = s"
-            ><Icon name="trash" :size="12" class="-mt-0.5 mr-0.5 inline" />{{ t('pages.sandboxes.destroy') }}</button>
           </div>
         </div>
       </div>
@@ -572,7 +532,6 @@ onBeforeUnmount(() => {
             <tr>
               <th class="px-4 py-3 font-medium">{{ t('common.table.sandbox') }}</th>
               <th class="px-4 py-3 font-medium">{{ t('common.table.agent') }}</th>
-              <th class="px-4 py-3 font-medium">{{ t('common.table.purpose') }}</th>
               <th class="px-4 py-3 font-medium">{{ t('common.table.source') }}</th>
               <th class="px-4 py-3 font-medium">{{ t('common.table.status') }}</th>
               <th class="px-4 py-3 font-medium">{{ t('common.table.recycleCountdown') }}</th>
@@ -588,9 +547,6 @@ onBeforeUnmount(() => {
                 </td>
                 <td class="px-4 py-2.5">
                   <div class="h-3 w-[60%] rounded bg-elevated animate-pulse" />
-                </td>
-                <td class="px-4 py-2.5">
-                  <div class="h-3 w-12 rounded bg-elevated animate-pulse" />
                 </td>
                 <td class="px-4 py-2.5">
                   <div class="h-3 w-[70%] rounded bg-elevated animate-pulse" />
@@ -610,7 +566,7 @@ onBeforeUnmount(() => {
               </tr>
             </template>
             <tr v-else-if="loadDenied">
-              <td colspan="8" class="px-4 py-10 text-center">
+              <td colspan="7" class="px-4 py-10 text-center">
                 <div role="status" data-testid="sandbox-list-denied" class="px-5 py-8">
                   <Icon name="lock" :size="22" class="mx-auto mb-3 text-warn" />
                   <h3 class="text-sm font-semibold text-txt">{{ t('common.asyncState.permissionDeniedTitle') }}</h3>
@@ -622,7 +578,7 @@ onBeforeUnmount(() => {
               </td>
             </tr>
             <tr v-else-if="initialLoadFailed">
-              <td colspan="8" class="px-4 py-10 text-center">
+              <td colspan="7" class="px-4 py-10 text-center">
                 <div role="status" data-testid="sandbox-list-failed" class="px-5 py-8">
                   <h3 class="text-sm font-semibold text-txt">{{ t('common.asyncState.loadFailedTitle') }}</h3>
                   <p class="mt-1 text-xs text-txt2">{{ t('common.asyncState.loadFailedDesc') }}</p>
@@ -633,12 +589,12 @@ onBeforeUnmount(() => {
               </td>
             </tr>
             <tr v-else-if="!rows.length">
-              <td colspan="8" class="px-4 py-10 text-center text-sm text-txt3">
+              <td colspan="7" class="px-4 py-10 text-center text-sm text-txt3">
                 {{ t('pages.sandboxes.empty') }}
               </td>
             </tr>
             <tr v-else-if="!filteredRows.length">
-              <td colspan="8" class="px-4 py-10 text-center text-sm text-txt3">
+              <td colspan="7" class="px-4 py-10 text-center text-sm text-txt3">
                 {{ t('pages.sandboxes.noMatching') }}
               </td>
             </tr>
@@ -650,22 +606,8 @@ onBeforeUnmount(() => {
                   </div>
                 </td>
                 <td class="px-4 py-2.5 text-txt2">{{ s.profile }}</td>
-                <td class="px-4 py-2.5"><span class="chip" :class="purposeOf(s).cls">{{ purposeOf(s).label }}</span></td>
                 <td class="px-4 py-2.5">
-                  <template v-if="s.purpose === 'run'">
-                    <div class="flex flex-col gap-0.5">
-                      <RouterLink
-                        v-if="s.runId"
-                        :to="`/runs/${s.runId}`"
-                        class="flex items-center gap-1 text-[12px] text-accent-2 hover:underline"
-                      ><Icon name="workflow" :size="12" />{{ s.workflowName || s.workflowId || t('pages.sandboxes.source.workflow') }}</RouterLink>
-                      <span v-else class="text-[12px] text-txt2">{{ s.workflowName || t('pages.sandboxes.source.workflow') }}</span>
-                      <span class="font-mono text-[11px] text-txt3">
-                        run {{ shortId(s.runId) }}<template v-if="s.nodeId"> · {{ s.nodeId }}</template>
-                      </span>
-                    </div>
-                  </template>
-                  <span v-else class="text-[12px] text-txt3">{{ sourceText(s) }}</span>
+                  <span class="text-[12px] text-txt3">{{ sourceText(s) }}</span>
                 </td>
                 <td class="px-4 py-2.5"><span class="chip sandbox-status" :class="statusOf(s).cls">{{ statusOf(s).label }}</span></td>
                 <td class="px-4 py-2.5 font-mono text-[12px] text-txt3">{{ ttl(s) }}</td>
@@ -688,11 +630,6 @@ onBeforeUnmount(() => {
                       :disabled="s.busy || s.status === 'stopped'"
                       @click="stop(s)"
                     >{{ t('common.buttons.stop') }}</button>
-                    <button
-                      class="rounded border border-err/30 px-2 py-1 text-[11px] text-err hover:bg-err/10 disabled:opacity-40"
-                      :disabled="s.busy"
-                      @click="destroyTarget = s"
-                    ><Icon name="trash" :size="12" /></button>
                   </div>
                 </td>
               </tr>
@@ -806,21 +743,6 @@ onBeforeUnmount(() => {
       </template>
     </AppModal>
 
-    <!-- destroy one sandbox -->
-    <AppModal :open="!!destroyTarget" :title="t('pages.sandboxes.destroyTitle')" :width="440" @close="!acting && (destroyTarget = null)">
-      <div class="space-y-3 text-sm text-txt2">
-        <div class="flex items-start gap-2 rounded-md border border-err/30 bg-err/10 px-3 py-2 text-[12px] text-err">
-          <Icon name="alert" :size="14" class="mt-0.5 shrink-0" />
-          {{ t('pages.sandboxes.destroyWarning') }}
-        </div>
-        <p>{{ t('pages.sandboxes.destroyConfirm', { name: destroyTarget?.name }) }}</p>
-      </div>
-      <template #footer>
-        <AppButton variant="ghost" :disabled="acting" @click="destroyTarget = null">{{ t('common.buttons.cancel') }}</AppButton>
-        <AppButton variant="danger" icon="trash" :disabled="acting" @click="confirmDestroy">{{ acting ? t('common.buttons.destroying') : t('common.buttons.confirmDestroy') }}</AppButton>
-      </template>
-    </AppModal>
-
     <AppModal :open="cleanupOpen" :title="t('pages.sandboxes.cleanupTitle')" :width="440" @close="!acting && (cleanupOpen = false)">
       <div class="space-y-3 text-sm text-txt2">
         <div class="flex items-start gap-2 rounded-md border border-err/30 bg-err/10 px-3 py-2 text-[12px] text-err">
@@ -828,6 +750,7 @@ onBeforeUnmount(() => {
           {{ t('pages.sandboxes.cleanupWarning') }}
         </div>
         <p>{{ t('pages.sandboxes.cleanupConfirm') }}</p>
+        <p v-if="cleanupError" role="alert" class="text-err">{{ cleanupError }}</p>
       </div>
       <template #footer>
         <AppButton variant="ghost" :disabled="acting" @click="cleanupOpen = false">{{ t('common.buttons.cancel') }}</AppButton>

@@ -7,14 +7,13 @@ import EmptyState from '@/components/ui/EmptyState.vue'
 import Pagination from '@/components/ui/Pagination.vue'
 import { api } from '@/lib/api/api'
 import { formatAuditSummary, prettyAuditPayload } from '@/lib/shared/auditPayload'
-import { auditSystemLabel, formatAuditNodeName, formatAuditNodeTitle } from '@/lib/shared/auditNodeLabel'
 import { useBreakpoint } from '@/lib/composables/useBreakpoint'
 import { useToast } from '@/lib/composables/useToast'
 import { fmtTime } from '@/lib/shared/format'
 import type {
   AuditEvent,
   AuditFacetResource,
-  AuditFacetRun,
+  AuditFacetSession,
   AuditStats,
 } from '@/lib/shared/types'
 
@@ -28,7 +27,7 @@ const toast = useToast()
 const detailId = `audit-detail-${useId()}`
 const { isMobile } = useBreakpoint()
 
-type Mode = 'run' | 'all'
+type Mode = 'session' | 'all'
 
 const loading = ref(false)
 const denied = ref(false)
@@ -38,28 +37,18 @@ const stats = ref<AuditStats>({ total: 0, mcp: 0, fail: 0 })
 const page = ref(1)
 const pageSize = ref(10)
 const openId = ref<string | null>(null)
-const mode = ref<Mode>('run')
+const mode = ref<Mode>('session')
 const initialized = ref(false)
-/** User overrides for Run group expand; missing key = Demo defaultOpen. */
-const groupOpen = ref<Record<string, boolean>>({})
-const runCapped = ref(false)
-const runFetched = ref(0)
-
-const RUN_FETCH_PAGE_SIZE = 100
-const RUN_FETCH_MAX_PAGES = 5
-const RUN_FETCH_HARD_CAP = 500
 /** Mobile filter editor: default collapsed (plan g2 / Demo). */
 const filtersExpanded = ref(false)
 
 const timeWindow = ref<'24h' | '7d' | '30d'>('24h')
-const runId = ref('')
-const nodeId = ref('')
+const sessionId = ref('')
 const callerKind = ref('')
 const resource = ref('')
 const search = ref('')
 
-const runOptions = ref<AuditFacetRun[]>([])
-const nodeOptions = ref<{ nodeId: string; label: string }[]>([])
+const sessionOptions = ref<AuditFacetSession[]>([])
 const resourceOptions = ref<AuditFacetResource[]>([])
 
 const AUDIT_PAGE_SIZE_OPTIONS = [5, 10, 20]
@@ -71,25 +60,14 @@ const CALLER_LABEL_KEYS: Record<string, string> = {
   external: 'pages.workspace.audit.callerExternal',
 }
 
-const runDdOptions = computed<AuditDdOption[]>(() =>
-  runOptions.value.map((r) => ({
-    value: r.runId,
+const sessionDdOptions = computed<AuditDdOption[]>(() =>
+  sessionOptions.value.map((r) => ({
+    value: r.sessionId,
     label: r.label,
-    sub: [t(r.failed ? 'pages.workspace.audit.outcomeFail' : 'pages.workspace.audit.outcomeOk'), r.mcp ? t('pages.workspace.audit.runHasMcp') : '']
-      .filter(Boolean)
-      .join(' · '),
-    dot: 'run',
+    sub: r.sessionId,
+    dot: 'session',
   })),
 )
-
-const nodeDdOptions = computed<AuditDdOption[]>(() => [
-  { value: '', label: t('pages.workspace.audit.filterAll') },
-  ...nodeOptions.value.map((n) => ({
-    value: n.nodeId,
-    label: formatAuditNodeTitle(n.nodeId),
-    sub: n.nodeId,
-  })),
-])
 
 const callerDdOptions = computed<AuditDdOption[]>(() => [
   { value: '', label: t('pages.workspace.audit.filterAll') },
@@ -102,11 +80,11 @@ const callerDdOptions = computed<AuditDdOption[]>(() => [
 const resourceDdOptions = computed<AuditDdOption[]>(() => [
   { value: '', label: t('pages.workspace.audit.filterAll'), dot: '' },
   ...resourceOptions.value.map((r) => {
-    const value = r.resource || [r.resourceType, r.resourceId].filter(Boolean).join('/')
+    const value = r.resource
     return {
       value,
       label: value,
-      sub: r.resourceType || '',
+      sub: r.resourceType,
       short: value,
       dot: resDot(value),
     }
@@ -123,16 +101,7 @@ type Chip = { key: string; label: string; value: string; clearable: boolean }
 
 const chips = computed<Chip[]>(() => {
   const list: Chip[] = []
-  if (mode.value === 'run') {
-    if (nodeId.value) {
-      list.push({
-        key: 'node',
-        label: t('pages.workspace.audit.colNode'),
-        value: formatAuditNodeTitle(nodeId.value),
-        clearable: true,
-      })
-    }
-  } else if (callerKind.value) {
+  if (mode.value === 'all' && callerKind.value) {
     list.push({
       key: 'caller',
       label: t('pages.workspace.audit.colCaller'),
@@ -172,7 +141,7 @@ const chips = computed<Chip[]>(() => {
 })
 
 const clearableChips = computed(() => chips.value.filter((c) => c.clearable))
-const noRuns = computed(() => mode.value === 'run' && initialized.value && runOptions.value.length === 0)
+const noSessions = computed(() => mode.value === 'session' && initialized.value && sessionOptions.value.length === 0)
 
 const timeWindowLabel = computed(() => {
   if (timeWindow.value === '7d') return t('pages.workspace.audit.time7d')
@@ -185,12 +154,11 @@ const filterSummaryText = computed(() => {
   const all = t('pages.workspace.audit.filterAll')
   const resLab = resource.value || all
   const timeLab = timeWindowLabel.value
-  if (mode.value === 'run') {
-    const runLab = runId.value
-      ? runOptions.value.find((r) => r.runId === runId.value)?.label || shortRun(runId.value)
-      : t('pages.workspace.audit.noRun')
-    const nodeLab = nodeId.value ? formatAuditNodeTitle(nodeId.value) : all
-    return `Run · ${runLab} · ${timeLab} · ${t('pages.workspace.audit.colNode')} ${nodeLab} / ${t('pages.workspace.audit.colResource')} ${resLab}`
+  if (mode.value === 'session') {
+    const sessionLab = sessionId.value
+      ? sessionOptions.value.find((r) => r.sessionId === sessionId.value)?.label || shortSession(sessionId.value)
+      : t('pages.workspace.audit.noSession')
+    return `${t('pages.workspace.audit.colSession')} · ${sessionLab} · ${timeLab} · ${t('pages.workspace.audit.colResource')} ${resLab}`
   }
   const callerLab = callerKind.value
     ? t(CALLER_LABEL_KEYS[callerKind.value] || '') || callerKind.value
@@ -205,9 +173,7 @@ function toggleFiltersExpanded() {
 function resDot(v: string) {
   if (!v) return ''
   if (v.startsWith('mcp/') || v === 'mcp') return 'mcp'
-  if (v.startsWith('run/')) return 'run'
-  if (v.startsWith('gate/')) return 'gate'
-  if (v.startsWith('workflow/')) return 'wf'
+  if (v.startsWith('session/')) return 'session'
   if (v.startsWith('workspace/') || v === 'workspace') return 'ws'
   if (v.startsWith('audit/')) return 'aud'
   return ''
@@ -219,15 +185,14 @@ function resGroup(o: AuditDdOption) {
   return i > 0 ? o.value.slice(0, i) : 'other'
 }
 
-function shortRun(id: string) {
-  const s = id.replace(/^run-/, '')
+function shortSession(id: string) {
+  const s = id.trim()
   return s.length > 8 ? s.slice(0, 8) : s
 }
 
 function callerLabel(ev: AuditEvent) {
-  const kind = ev.callerKind || (ev.unattributable || ev.actor === 'system' ? 'system' : 'member')
-  const key = CALLER_LABEL_KEYS[kind]
-  return key ? t(key) : kind
+  const key = CALLER_LABEL_KEYS[ev.callerKind]
+  return key ? t(key) : ev.callerKind
 }
 
 /** Audit rows often share a minute; seconds keep their order readable. */
@@ -237,106 +202,12 @@ function auditTime(iso: string) {
   return `${fmtTime(iso)}:${String(d.getSeconds()).padStart(2, '0')}`
 }
 
-function nodeLabel(id?: string) {
-  if (!id) return auditSystemLabel()
-  return formatAuditNodeTitle(id)
-}
-
-/** Demo「类别 / 标识」辅行；缺字段则空，不回退到 action。 */
 function resourceAux(ev: AuditEvent) {
-  const type = (ev.resourceType || '').trim()
-  const id = (ev.resourceId || '').trim()
-  if (type && id) return `${type} / ${id}`
-  const raw = (ev.resource || '').trim()
-  if (!raw || raw === '—') return ''
-  const i = raw.indexOf('/')
-  if (i > 0 && i < raw.length - 1) {
-    return `${raw.slice(0, i)} / ${raw.slice(i + 1)}`
-  }
-  return ''
+  return ev.resourceType && ev.resourceId ? `${ev.resourceType} / ${ev.resourceId}` : ''
 }
 
-type RunGroup = {
-  id: string
-  title: string
-  type: string
-  fullId: string
-  events: AuditEvent[]
-  ok: number
-  fail: number
-}
+const statOk = computed(() => Math.max(0, stats.value.total - stats.value.fail))
 
-const runGroups = computed<RunGroup[]>(() => {
-  if (mode.value !== 'run') return []
-  const chronological = events.value.slice().sort((a, b) => {
-    if (a.occurredAt === b.occurredAt) return a.id < b.id ? -1 : 1
-    return a.occurredAt < b.occurredAt ? -1 : 1
-  })
-  const order: string[] = []
-  const map = new Map<string, AuditEvent[]>()
-  for (const ev of chronological) {
-    const key = ev.nodeId?.trim() || '_system'
-    if (!map.has(key)) {
-      map.set(key, [])
-      order.push(key)
-    }
-    map.get(key)!.push(ev)
-  }
-  return order.map((id) => {
-    const list = map.get(id) || []
-    const fail = list.filter((e) => e.outcome === 'fail').length
-    const meta = id === '_system' ? formatAuditNodeName('') : formatAuditNodeName(id)
-    return {
-      id,
-      title: meta.title,
-      type: meta.type,
-      fullId: id === '_system' ? '' : id,
-      events: list,
-      ok: list.length - fail,
-      fail,
-    }
-  })
-})
-
-const statOk = computed(() => Math.max(0, (stats.value.total || 0) - (stats.value.fail || 0)))
-
-const listFailCount = computed(
-  () => events.value.filter((e) => e.outcome === 'fail').length,
-)
-
-function defaultGroupOpen(g: RunGroup) {
-  if (runGroups.value.length === 1 || listFailCount.value === 0) return true
-  return g.fail > 0
-}
-
-function isGroupOpen(g: RunGroup) {
-  if (Object.prototype.hasOwnProperty.call(groupOpen.value, g.id)) {
-    return groupOpen.value[g.id]
-  }
-  return defaultGroupOpen(g)
-}
-
-function pruneGroupOpen() {
-  const ids = new Set(runGroups.value.map((g) => g.id))
-  const cur = groupOpen.value
-  const keys = Object.keys(cur)
-  if (!keys.some((k) => !ids.has(k))) return
-  const next: Record<string, boolean> = {}
-  for (const k of keys) {
-    if (ids.has(k)) next[k] = cur[k]!
-  }
-  groupOpen.value = next
-}
-
-function resetGroupOpen() {
-  groupOpen.value = {}
-}
-
-function toggleGroup(id: string) {
-  const g = runGroups.value.find((x) => x.id === id)
-  if (!g) return
-  groupOpen.value = { ...groupOpen.value, [id]: !isGroupOpen(g) }
-}
 
 function outcomeLabel(ev: AuditEvent) {
   return ev.outcome === 'fail'
@@ -345,83 +216,45 @@ function outcomeLabel(ev: AuditEvent) {
 }
 
 function resourceText(ev: AuditEvent) {
-  return ev.resource || [ev.resourceType, ev.resourceId].filter(Boolean).join('/') || '—'
+  return ev.resource || '—'
 }
 
-function prettyPayload(payload: Record<string, unknown> | undefined) {
-  return prettyAuditPayload(payload)
-}
-
-function buildParams(extra?: { page?: number; pageSize?: number }) {
+function buildParams() {
   const params: Record<string, string | number | undefined> = {
     time: timeWindow.value,
     resource: resource.value || undefined,
     search: search.value.trim() || undefined,
-    page: extra?.page ?? page.value,
-    pageSize: extra?.pageSize ?? pageSize.value,
+    page: page.value,
+    pageSize: pageSize.value,
   }
-  if (mode.value === 'run') {
-    params.runId = runId.value || undefined
-    params.nodeId = nodeId.value || undefined
+  if (mode.value === 'session') {
+    params.sessionId = sessionId.value || undefined
   } else {
     params.callerKind = callerKind.value || undefined
   }
   return params
 }
 
-async function loadFacets(selectedRun?: string) {
+async function loadFacets(selectedSession?: string) {
   if (props.forceDenied || denied.value) {
-    runOptions.value = []
-    nodeOptions.value = []
+    sessionOptions.value = []
     resourceOptions.value = []
     return
   }
   try {
     const res = await api.listAuditFacets({
       time: timeWindow.value,
-      runId: selectedRun || (mode.value === 'run' ? runId.value || undefined : undefined),
+      sessionId: selectedSession || (mode.value === 'session' ? sessionId.value || undefined : undefined),
     })
-    runOptions.value = Array.isArray(res.runs) ? res.runs : []
-    nodeOptions.value = Array.isArray(res.nodes) ? res.nodes : []
+    sessionOptions.value = Array.isArray(res.sessions) ? res.sessions : []
     resourceOptions.value = Array.isArray(res.resources) ? res.resources : []
   } catch (e: any) {
     if (e?.status === 403) {
       denied.value = true
-      runOptions.value = []
-      nodeOptions.value = []
+      sessionOptions.value = []
       resourceOptions.value = []
       return
     }
-  }
-}
-
-async function loadRunAligned() {
-  const collected: AuditEvent[] = []
-  let nextPage = 1
-  let hasMore = true
-  let pageStats: AuditStats | undefined
-  let fullTotal = 0
-  while (hasMore && nextPage <= RUN_FETCH_MAX_PAGES && collected.length < RUN_FETCH_HARD_CAP) {
-    const res = await api.listAudit(buildParams({ page: nextPage, pageSize: RUN_FETCH_PAGE_SIZE }),
-    )
-    const items = res.items
-    collected.push(...items)
-    fullTotal = res.total
-    if (!pageStats && res.stats) pageStats = res.stats
-    hasMore = res.hasMore && items.length > 0
-    nextPage += 1
-    if (collected.length >= RUN_FETCH_HARD_CAP) break
-  }
-  const sliced = collected.slice(0, RUN_FETCH_HARD_CAP)
-  events.value = sliced
-  runFetched.value = sliced.length
-  total.value = fullTotal
-  page.value = 1
-  runCapped.value = hasMore || sliced.length < fullTotal
-  stats.value = pageStats || {
-    total: fullTotal,
-    mcp: sliced.filter((e) => e.action.startsWith('mcp')).length,
-    fail: sliced.filter((e) => e.outcome === 'fail').length,
   }
 }
 
@@ -433,13 +266,10 @@ async function load(resetPage = false) {
     stats.value = { total: 0, mcp: 0, fail: 0 }
     return
   }
-  if (mode.value === 'run' && !runId.value) {
+  if (mode.value === 'session' && !sessionId.value) {
     events.value = []
     total.value = 0
     stats.value = { total: 0, mcp: 0, fail: 0 }
-    runCapped.value = false
-    runFetched.value = 0
-    resetGroupOpen()
     loading.value = false
     return
   }
@@ -447,22 +277,11 @@ async function load(resetPage = false) {
   loading.value = true
   denied.value = false
   try {
-    if (mode.value === 'run') {
-      await loadRunAligned()
-    } else {
-      runCapped.value = false
-      runFetched.value = 0
-      const res = await api.listAudit(buildParams())
-      const pageData = res
-      events.value = pageData.items
-      total.value = pageData.total
-      page.value = pageData.page
-      stats.value = pageData.stats || {
-        total: pageData.total,
-        mcp: events.value.filter((e) => e.action.startsWith('mcp')).length,
-        fail: events.value.filter((e) => e.outcome === 'fail').length,
-      }
-    }
+    const result = await api.listAudit(buildParams())
+    events.value = result.items
+    total.value = result.total
+    page.value = result.page
+    stats.value = result.stats
   } catch (e: any) {
     if (e?.status === 403) {
       denied.value = true
@@ -477,7 +296,6 @@ async function load(resetPage = false) {
 }
 
 async function bootstrap() {
-  resetGroupOpen()
   if (props.forceDenied) {
     denied.value = true
     initialized.value = true
@@ -485,14 +303,13 @@ async function bootstrap() {
   }
   loading.value = true
   await loadFacets()
-  if (runOptions.value.length > 0) {
-    mode.value = 'run'
-    runId.value = runOptions.value[0]!.runId
-    await loadFacets(runId.value)
+  if (sessionOptions.value.length > 0) {
+    mode.value = 'session'
+    sessionId.value = sessionOptions.value[0]!.sessionId
+    await loadFacets(sessionId.value)
   } else {
-    // No runs in window — stay in run mode with empty state; user can switch to all.
-    mode.value = 'run'
-    runId.value = ''
+    mode.value = 'session'
+    sessionId.value = ''
   }
   initialized.value = true
   await load(true)
@@ -502,29 +319,25 @@ async function setMode(next: Mode) {
   if (mode.value === next) return
   mode.value = next
   openId.value = null
-  resetGroupOpen()
   page.value = 1
-  nodeId.value = ''
   callerKind.value = ''
   resource.value = ''
-  if (next === 'run') {
+  if (next === 'session') {
     await loadFacets()
-    if (!runId.value && runOptions.value.length) {
-      runId.value = runOptions.value[0]!.runId
+    if (!sessionId.value && sessionOptions.value.length) {
+      sessionId.value = sessionOptions.value[0]!.sessionId
     }
-    if (runId.value) await loadFacets(runId.value)
+    if (sessionId.value) await loadFacets(sessionId.value)
   } else {
     await loadFacets()
   }
   await load(true)
 }
 
-async function onRunChange(v: string) {
-  runId.value = v
-  nodeId.value = ''
+async function onSessionChange(v: string) {
+  sessionId.value = v
   resource.value = ''
   openId.value = null
-  resetGroupOpen()
   await loadFacets(v)
   await load(true)
 }
@@ -544,25 +357,23 @@ function onSearchInput() {
 }
 
 function clearChip(key: string) {
-  if (key === 'node') nodeId.value = ''
   if (key === 'caller') callerKind.value = ''
   if (key === 'resource') resource.value = ''
   if (key === 'search') search.value = ''
   if (key === 'time') timeWindow.value = '24h'
   void (async () => {
-    await loadFacets(mode.value === 'run' ? runId.value : undefined)
+    await loadFacets(mode.value === 'session' ? sessionId.value : undefined)
     await load(true)
   })()
 }
 
 function clearOptional() {
-  nodeId.value = ''
   callerKind.value = ''
   resource.value = ''
   search.value = ''
   timeWindow.value = '24h'
   void (async () => {
-    await loadFacets(mode.value === 'run' ? runId.value : undefined)
+    await loadFacets(mode.value === 'session' ? sessionId.value : undefined)
     await load(true)
   })()
 }
@@ -582,8 +393,7 @@ async function exportAudit() {
       time: timeWindow.value,
       callerKind: mode.value === 'all' ? callerKind.value || undefined : undefined,
       resource: resource.value || undefined,
-      runId: mode.value === 'run' ? runId.value || undefined : undefined,
-      nodeId: mode.value === 'run' ? nodeId.value || undefined : undefined,
+      sessionId: mode.value === 'session' ? sessionId.value || undefined : undefined,
       search: search.value.trim() || undefined,
     })
     const a = document.createElement('a')
@@ -615,19 +425,13 @@ function onPageSizeChange(size: number) {
 async function onTimeChange(v: string) {
   timeWindow.value = v as '24h' | '7d' | '30d'
   openId.value = null
-  const prevRun = runId.value
-  await loadFacets(mode.value === 'run' ? runId.value : undefined)
-  if (mode.value === 'run' && runId.value && !runOptions.value.some((r) => r.runId === runId.value)) {
-    runId.value = runOptions.value[0]?.runId || ''
-    if (runId.value) await loadFacets(runId.value)
+  await loadFacets(mode.value === 'session' ? sessionId.value : undefined)
+  if (mode.value === 'session' && sessionId.value && !sessionOptions.value.some((r) => r.sessionId === sessionId.value)) {
+    sessionId.value = sessionOptions.value[0]?.sessionId || ''
+    if (sessionId.value) await loadFacets(sessionId.value)
   }
-  if (runId.value !== prevRun) resetGroupOpen()
   await load(true)
 }
-
-watch(runGroups, () => {
-  pruneGroupOpen()
-})
 
 watch(
   () => props.forceDenied,
@@ -642,7 +446,6 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
-  resetGroupOpen()
 })
 </script>
 
@@ -660,8 +463,8 @@ onUnmounted(() => {
     <template v-else>
       <div class="audit-toolbar">
         <div class="seg" role="group" :aria-label="t('pages.workspace.audit.title')" data-testid="workspace-audit-mode">
-          <button type="button" :class="{ on: mode === 'run' }" :aria-pressed="mode === 'run'" data-testid="workspace-audit-mode-run" @click="setMode('run')">
-            {{ t('pages.workspace.audit.modeRun') }}
+          <button type="button" :class="{ on: mode === 'session' }" :aria-pressed="mode === 'session'" data-testid="workspace-audit-mode-session" @click="setMode('session')">
+            {{ t('pages.workspace.audit.modeSession') }}
           </button>
           <button type="button" :class="{ on: mode === 'all' }" :aria-pressed="mode === 'all'" data-testid="workspace-audit-mode-all" @click="setMode('all')">
             {{ t('pages.workspace.audit.modeAll') }}
@@ -669,7 +472,7 @@ onUnmounted(() => {
         </div>
         <div class="toolbar-end">
           <div class="toolbar-stats" data-testid="workspace-audit-stats">
-            <span class="stat-chip" data-testid="workspace-audit-run-count">{{ t('pages.workspace.audit.statTotal') }} <b>{{ stats.total }}</b></span>
+            <span class="stat-chip" data-testid="workspace-audit-session-count">{{ t('pages.workspace.audit.statTotal') }} <b>{{ stats.total }}</b></span>
             <span class="stat-chip ok">{{ t('pages.workspace.audit.statOk') }} <b>{{ statOk }}</b></span>
             <span class="stat-chip" :class="{ fail: stats.fail }">{{ t('pages.workspace.audit.statFail') }} <b>{{ stats.fail }}</b></span>
             <span class="stat-chip">MCP <b>{{ stats.mcp }}</b></span>
@@ -689,9 +492,8 @@ onUnmounted(() => {
           <span class="sum-text">{{ filterSummaryText }}</span>
           <span class="sum-action">{{ filtersExpanded ? t('pages.workspace.audit.filterCollapse') : t('pages.workspace.audit.filterExpand') }}</span>
         </button>
-        <div v-show="!isMobile || filtersExpanded" class="filters-editor" :class="{ 'run-filters': mode === 'run' }" data-testid="workspace-audit-filters-editor">
-          <AuditFilterDropdown v-if="mode === 'run'" :model-value="runId" label-key="Run" :options="runDdOptions" searchable :width="320" :block="isMobile" :empty-label="t('pages.workspace.audit.noRun')" test-id="workspace-audit-run" @update:model-value="onRunChange" />
-          <AuditFilterDropdown v-if="mode === 'run'" :model-value="nodeId" :label-key="t('pages.workspace.audit.colNode')" :options="nodeDdOptions" searchable :block="isMobile" :empty-label="t('pages.workspace.audit.filterAll')" test-id="workspace-audit-node" @update:model-value="(v) => { nodeId = v; onFilterChange() }" />
+        <div v-show="!isMobile || filtersExpanded" class="filters-editor" :class="{ 'session-filters': mode === 'session' }" data-testid="workspace-audit-filters-editor">
+          <AuditFilterDropdown v-if="mode === 'session'" :model-value="sessionId" :label-key="t('pages.workspace.audit.colSession')" :options="sessionDdOptions" searchable :width="320" :block="isMobile" :empty-label="t('pages.workspace.audit.noSession')" test-id="workspace-audit-session" @update:model-value="onSessionChange" />
           <AuditFilterDropdown v-if="mode === 'all'" :model-value="callerKind" :label-key="t('pages.workspace.audit.colCaller')" :options="callerDdOptions" :block="isMobile" :empty-label="t('pages.workspace.audit.filterAll')" test-id="workspace-audit-caller" @update:model-value="(v) => { callerKind = v; onFilterChange() }" />
           <AuditFilterDropdown :model-value="resource" :label-key="t('pages.workspace.audit.colResource')" :options="resourceDdOptions" searchable :width="320" :block="isMobile" :empty-label="t('pages.workspace.audit.filterAll')" :group-by="resGroup" test-id="workspace-audit-resource" @update:model-value="(v) => { resource = v; onFilterChange() }" />
           <AuditFilterDropdown :model-value="timeWindow" :label-key="t('pages.workspace.audit.filterTime')" :options="timeDdOptions" :block="isMobile" test-id="workspace-audit-time" @update:model-value="onTimeChange" />
@@ -724,21 +526,17 @@ onUnmounted(() => {
         </button>
       </div>
 
-      <p v-if="mode === 'run' && runCapped && !loading" class="cap-hint" data-testid="workspace-audit-capped">
-        {{ t('pages.workspace.audit.runCapped', { n: runFetched }) }}
-      </p>
-
       <div v-if="loading" class="list-placeholder text-[13px] text-txt2">
         {{ t('pages.workspace.audit.loading') }}
       </div>
       <div
-        v-else-if="noRuns"
+        v-else-if="noSessions"
         class="empty list-placeholder"
-        data-testid="workspace-audit-empty-runs"
+        data-testid="workspace-audit-empty-sessions"
       >
-        <div class="big">{{ t('pages.workspace.audit.emptyRunsTitle') }}</div>
+        <div class="big">{{ t('pages.workspace.audit.emptySessionsTitle') }}</div>
         <div>
-          {{ t('pages.workspace.audit.emptyRunsDesc') }}
+          {{ t('pages.workspace.audit.emptySessionsDesc') }}
           <button type="button" class="linkish" @click="setMode('all')">
             {{ t('pages.workspace.audit.modeAll') }}
           </button>
@@ -752,7 +550,7 @@ onUnmounted(() => {
         :desc="t('pages.workspace.audit.emptyDesc')"
       >
         <button
-          v-if="mode === 'run'"
+          v-if="mode === 'session'"
           type="button"
           class="linkish"
           data-testid="workspace-audit-empty-all"
@@ -761,7 +559,7 @@ onUnmounted(() => {
           {{ t('pages.workspace.audit.modeAll') }}
         </button>
       </EmptyState>
-      <!-- Mobile event cards (plan g3); shared by run + all modes -->
+      <!-- Mobile event cards (plan g3); shared by session + all modes -->
       <div
         v-else-if="isMobile"
         class="event-cards"
@@ -785,8 +583,8 @@ onUnmounted(() => {
           </div>
           <div class="ec-sum" :class="{ open: openId === ev.id }">{{ formatAuditSummary(ev) }}</div>
           <div class="ec-row">
-            <span class="k">{{ t('pages.workspace.audit.colNode') }}</span>
-            {{ nodeLabel(ev.nodeId) }}
+            <span class="k">{{ t('pages.workspace.audit.colCaller') }}</span>
+            {{ callerLabel(ev) }}
             <span v-if="resourceAux(ev)" class="ec-aux">{{ resourceAux(ev) }}</span>
           </div>
           <div v-if="openId === ev.id" :id="`${detailId}-${ev.id}`" class="ec-detail" @click.stop>
@@ -798,9 +596,9 @@ onUnmounted(() => {
               <span class="k">{{ t('pages.workspace.audit.colResource') }}</span>
               {{ resourceText(ev) }}
             </div>
-            <div v-if="mode === 'all' && ev.runId">
-              <span class="k">{{ t('pages.workspace.audit.colRun') }}</span>
-              <code>{{ ev.runId }}</code>
+            <div v-if="mode === 'all' && ev.sessionId">
+              <span class="k">{{ t('pages.workspace.audit.colSession') }}</span>
+              <code>{{ ev.sessionId }}</code>
             </div>
             <div>
               <span class="k">action</span>
@@ -809,7 +607,7 @@ onUnmounted(() => {
             <pre
               class="payload"
               data-testid="workspace-audit-payload"
-              v-html="prettyPayload(ev.payload)"
+              v-html="prettyAuditPayload(ev.payload)"
             />
           </div>
           <div v-if="openId === ev.id" class="ec-hint">
@@ -821,99 +619,6 @@ onUnmounted(() => {
           </div>
         </button>
       </div>
-      <!-- Desktop: Run groups (g3/g4.1) or all-logs 4-col table (g4.2) -->
-      <div
-        v-else-if="mode === 'run'"
-        class="groups-wrap"
-        data-testid="workspace-audit-list"
-        data-layout="groups"
-      >
-        <div class="audit-column-labels" aria-hidden="true"><span>{{ t('pages.workspace.audit.colTime') }}</span><span>{{ t('pages.workspace.audit.colSummary') }}</span><span>{{ t('pages.workspace.audit.colOutcome') }}</span></div>
-        <div
-          v-for="g in runGroups"
-          :key="g.id"
-          class="group"
-          :class="{ open: isGroupOpen(g) }"
-          :data-testid="`workspace-audit-group-${g.id}`"
-          :data-open="isGroupOpen(g) ? 'true' : 'false'"
-        >
-          <button
-            type="button"
-            class="group-head"
-            :aria-expanded="isGroupOpen(g)"
-            :aria-controls="`${detailId}-group-${g.id}`"
-            :data-testid="`workspace-audit-group-head-${g.id}`"
-            @click="toggleGroup(g.id)"
-          >
-            <span class="chev" aria-hidden="true" />
-            <span class="group-meta">
-              <span class="group-name">
-                <span class="node-dot" :class="g.type" />
-                <span class="group-title">{{ g.title }}</span>
-                <span v-if="g.fullId && g.fullId !== g.title" class="nid" :title="g.fullId">{{ g.fullId }}</span>
-              </span>
-              <span class="group-sub">
-                {{ t('pages.workspace.audit.groupEvents', { n: g.events.length }) }}
-              </span>
-            </span>
-            <span class="group-counts">
-              <span class="stat-chip ok">{{ t('pages.workspace.audit.statOk') }} <strong>{{ g.ok }}</strong></span>
-              <span v-if="g.fail" class="stat-chip fail">{{ t('pages.workspace.audit.statFail') }} <strong>{{ g.fail }}</strong></span>
-            </span>
-          </button>
-          <div v-show="isGroupOpen(g)" :id="`${detailId}-group-${g.id}`" class="group-body">
-            <table>
-              <colgroup><col class="audit-time-col" /><col /><col class="audit-outcome-col" /></colgroup>
-              <thead class="sr-only">
-                <tr>
-                  <th>{{ t('pages.workspace.audit.colTime') }}</th>
-                  <th>{{ t('pages.workspace.audit.colSummary') }}</th>
-                  <th>{{ t('pages.workspace.audit.colOutcome') }}</th>
-                </tr>
-              </thead>
-              <tbody>
-                <template v-for="ev in g.events" :key="ev.id">
-                  <tr
-                    class="row"
-                    :class="{ open: openId === ev.id, fail: ev.outcome === 'fail' }"
-                    :data-testid="`workspace-audit-event-${ev.id}`"
-                    @click="toggleOpen(ev.id)"
-                  >
-                    <td>
-                      <div class="time-main mono" :title="ev.occurredAt">{{ auditTime(ev.occurredAt) }}</div>
-                    </td>
-                    <td class="summary">
-                      <button type="button" class="summary-main" :title="formatAuditSummary(ev)" :aria-expanded="openId === ev.id" :aria-controls="`${detailId}-${ev.id}`" @click.stop="toggleOpen(ev.id)">{{ formatAuditSummary(ev) }}</button>
-                      <div v-if="resourceAux(ev)" class="summary-aux" :title="resourceAux(ev)">{{ resourceAux(ev) }}</div>
-                    </td>
-                    <td>
-                      <span class="outcome" :class="ev.outcome === 'fail' ? 'bad' : 'ok'"><i aria-hidden="true" />{{ outcomeLabel(ev) }}<Icon :interactive="false" name="chevron-down" :size="12" class="event-chevron" :class="{ expanded: openId === ev.id }" /></span>
-                    </td>
-                  </tr>
-                  <tr v-if="openId === ev.id" :id="`${detailId}-${ev.id}`" class="detail">
-                    <td colspan="3">
-                      <div class="detail-inner" @click.stop>
-                        <div class="detail-meta">
-                          <span>action <code>{{ ev.action }}</code></span>
-                          <span v-if="ev.nodeId">{{ t('pages.workspace.audit.colNode') }} <code>{{ ev.nodeId }}</code></span>
-                          <span>{{ t('pages.workspace.audit.colResource') }} <code>{{ resourceText(ev) }}</code></span>
-                          <span v-if="ev.runId">Run <code>{{ ev.runId }}</code></span>
-                          <span>{{ t('pages.workspace.audit.colCaller') }} <code>{{ callerLabel(ev) }}</code></span>
-                        </div>
-                        <pre
-                          class="payload"
-                          data-testid="workspace-audit-payload"
-                          v-html="prettyPayload(ev.payload)"
-                        />
-                      </div>
-                    </td>
-                  </tr>
-                </template>
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </div>
       <div
         v-else
         class="table-wrap"
@@ -921,11 +626,11 @@ onUnmounted(() => {
         data-layout="table"
       >
         <table>
-          <colgroup><col class="audit-time-col" /><col class="audit-node-col" /><col /><col class="audit-outcome-col" /></colgroup>
+          <colgroup><col class="audit-time-col" /><col class="audit-caller-col" /><col /><col class="audit-outcome-col" /></colgroup>
           <thead>
             <tr>
               <th>{{ t('pages.workspace.audit.colTime') }}</th>
-              <th>{{ t('pages.workspace.audit.colNode') }}</th>
+              <th>{{ t('pages.workspace.audit.colCaller') }}</th>
               <th>{{ t('pages.workspace.audit.colSummary') }}</th>
               <th>{{ t('pages.workspace.audit.colOutcome') }}</th>
             </tr>
@@ -942,7 +647,7 @@ onUnmounted(() => {
                   <div class="time-main mono" :title="ev.occurredAt">{{ auditTime(ev.occurredAt) }}</div>
                 </td>
                 <td>
-                  <span class="node">{{ nodeLabel(ev.nodeId) }}</span>
+                  <span class="caller">{{ callerLabel(ev) }}</span>
                 </td>
                 <td class="summary">
                   <button type="button" class="summary-main" :title="formatAuditSummary(ev)" :aria-expanded="openId === ev.id" :aria-controls="`${detailId}-${ev.id}`" @click.stop="toggleOpen(ev.id)">{{ formatAuditSummary(ev) }}</button>
@@ -957,15 +662,14 @@ onUnmounted(() => {
                   <div class="detail-inner" @click.stop>
                     <div class="detail-meta">
                       <span>action <code>{{ ev.action }}</code></span>
-                      <span v-if="ev.nodeId">{{ t('pages.workspace.audit.colNode') }} <code>{{ ev.nodeId }}</code></span>
                       <span>{{ t('pages.workspace.audit.colResource') }} <code>{{ resourceText(ev) }}</code></span>
-                      <span v-if="ev.runId">Run <code>{{ ev.runId }}</code></span>
+                      <span v-if="ev.sessionId">{{ t('pages.workspace.audit.colSession') }} <code>{{ ev.sessionId }}</code></span>
                       <span>{{ t('pages.workspace.audit.colCaller') }} <code>{{ callerLabel(ev) }}</code></span>
                     </div>
                     <pre
                       class="payload"
                       data-testid="workspace-audit-payload"
-                      v-html="prettyPayload(ev.payload)"
+                      v-html="prettyAuditPayload(ev.payload)"
                     />
                   </div>
                 </td>
@@ -976,7 +680,7 @@ onUnmounted(() => {
       </div>
 
       <Pagination
-        v-if="mode === 'all' && !noRuns"
+        v-if="!noSessions"
         class="shrink-0"
         :page="page"
         :page-size="pageSize"
@@ -1249,18 +953,8 @@ onUnmounted(() => {
   cursor: pointer;
 }
 
-.cap-hint {
-  flex: none;
-  margin: 0 0 12px;
-  padding: 8px 10px;
-  border-left: 2px solid rgb(var(--c-accent));
-  color: rgb(var(--c-txt2));
-  background: rgb(var(--c-accent) / .04);
-  font-size: 12px;
-  line-height: 1.6;
-}
 
-.table-wrap, .groups-wrap, .event-cards {
+.table-wrap, .event-cards {
   flex: 1;
   min-width: 0;
   min-height: 0;
@@ -1268,143 +962,14 @@ onUnmounted(() => {
   background: rgb(var(--c-surface));
 }
 
-.table-wrap, .groups-wrap {
+.table-wrap {
   margin-top: 12px;
   border: 1px solid rgb(var(--c-line));
   border-radius: 12px;
 }
 
-.audit-column-labels {
-  display: grid;
-  grid-template-columns: 164px minmax(0,1fr) 96px;
-  padding: 9px 0;
-  border-bottom: 1px solid rgb(var(--c-line));
-  color: rgb(var(--c-txt3));
-  font-size: 11px;
-}
 
-.audit-column-labels > span {
-  padding: 0 10px;
-}
 
-.audit-column-labels > span:last-child {
-  text-align: right;
-}
-
-.group {
-  min-width: 0;
-  border-bottom: 1px solid rgb(var(--c-line));
-}
-
-.group-head {
-  display: grid;
-  width: 100%;
-  min-height: 50px;
-  grid-template-columns: 12px minmax(0,1fr) auto;
-  align-items: center;
-  gap: 10px;
-  padding: 11px 10px;
-  border: 0;
-  background: rgb(var(--c-elevated) / .45);
-  color: rgb(var(--c-txt));
-  text-align: left;
-  font: inherit;
-  cursor: pointer;
-}
-
-.group-head:hover {
-  background: rgb(var(--c-elevated) / .8);
-}
-
-.group.open .group-head {
-  border-bottom: 1px solid rgb(var(--c-line) / .55);
-}
-
-.chev {
-  width: 6px;
-  height: 6px;
-  border-right: 1.5px solid rgb(var(--c-txt3));
-  border-bottom: 1.5px solid rgb(var(--c-txt3));
-  transform: rotate(-45deg);
-  transition: transform .15s ease;
-}
-
-.group.open .chev {
-  transform: rotate(45deg);
-}
-
-.group-meta {
-  display: flex;
-  min-width: 0;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 12px;
-}
-
-.group-name {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  gap: 8px;
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.group-title {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.group-name .nid {
-  min-width: 0;
-  max-width: 180px;
-  overflow: hidden;
-  color: rgb(var(--c-txt3));
-  font: 10px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.node-dot {
-  width: 6px;
-  height: 6px;
-  flex: none;
-  border-radius: 50%;
-  background: rgb(var(--c-txt3));
-}
-
-.node-dot.input, .node-dot.output {
-  background: rgb(var(--c-info));
-}
-
-.node-dot.clarify, .node-dot.implement, .node-dot.test_review, .node-dot.agent {
-  background: rgb(var(--c-accent));
-}
-
-.node-dot.human_gate {
-  background: rgb(var(--c-warn));
-}
-
-.node-dot.system {
-  background: rgb(var(--c-ok));
-}
-
-.group-sub {
-  flex: none;
-  color: rgb(var(--c-txt3));
-  font-size: 11px;
-}
-
-.group-counts {
-  display: flex;
-  flex: none;
-  gap: 12px;
-}
-
-.group-body {
-  min-width: 0;
-}
 
 table {
   width: 100%;
@@ -1417,7 +982,7 @@ table {
   width: 164px;
 }
 
-.audit-node-col {
+.audit-caller-col {
   width: 140px;
 }
 
@@ -1447,10 +1012,6 @@ td {
   border-bottom: 1px solid rgb(var(--c-line) / .55);
   vertical-align: middle;
   font-size: 12px;
-}
-
-.group tbody:last-child tr:last-child td {
-  border-bottom: 0;
 }
 
 tr.row {
@@ -1512,7 +1073,7 @@ tr.row.open .summary-main {
   white-space: nowrap;
 }
 
-.node {
+.caller {
   display: -webkit-box;
   overflow: hidden;
   color: rgb(var(--c-txt2));
@@ -1682,7 +1243,7 @@ tr.detail td {
   padding: 8px 0;
 }
 
-.filters-mobile .filters-editor :deep(.audit-dd:first-child), .filters-mobile .filters-editor.run-filters :deep(.audit-dd:last-child) {
+.filters-mobile .filters-editor :deep(.audit-dd:first-child), .filters-mobile .filters-editor.session-filters :deep(.audit-dd:last-child) {
   grid-column: 1 / -1;
 }
 
@@ -1792,7 +1353,7 @@ tr.detail td {
   font-size: 10px;
 }
 
-.seg button:focus-visible, .btn:focus-visible, .linkish:focus-visible, .filter-summary:focus-visible, .group-head:focus-visible, .summary-main:focus-visible, .event-card:focus-visible {
+.seg button:focus-visible, .btn:focus-visible, .linkish:focus-visible, .filter-summary:focus-visible, .summary-main:focus-visible, .event-card:focus-visible {
   outline: 2px solid rgb(var(--c-accent) / .6);
   outline-offset: -2px;
   border-radius: 4px;
@@ -1815,20 +1376,14 @@ tr.detail td {
   .toolbar-stats {
     gap: 10px;
   }
-  .group-name .nid {
-    max-width: 110px;
-  }
   .detail-inner {
     margin-left: 10px;
   }
   .audit-time-col {
     width: 150px;
   }
-  .audit-node-col {
+  .audit-caller-col {
     width: 100px;
-  }
-  .audit-column-labels {
-    grid-template-columns: 150px minmax(0,1fr) 96px;
   }
 }
 
@@ -1866,7 +1421,7 @@ tr.detail td {
 }
 
 @media (prefers-reduced-motion:reduce) {
-  .chev, .event-chevron {
+  .event-chevron {
     transition: none;
   }
 }

@@ -95,7 +95,7 @@ func NewReader(fixture ReaderFixture) api.Reader {
 	return r
 }
 
-func (r *reader) List(ctx context.Context, scope api.Scope, workspace, turnID string, turn bool) (api.View, error) {
+func (r *reader) List(ctx context.Context, scope api.Scope, workspace string) (api.View, error) {
 	if len(scope.Repos) == 0 {
 		return api.View{Status: api.ViewNoRepositories}, nil
 	}
@@ -104,42 +104,18 @@ func (r *reader) List(ctx context.Context, scope api.Scope, workspace, turnID st
 		return view, apperr.Wrap(err, http.StatusServiceUnavailable, apperr.WorkspaceChangesUnavailable, "workspace changes unavailable", nil)
 	}
 	snapshots := r.snapshots[key(scope)]
-	if !turn {
-		view.Workspaces = workspaceChoices(snapshots)
-		for _, choice := range view.Workspaces {
-			if workspace == "" && choice.NodeID == scope.NodeID {
-				workspace = choice.ID
-			}
-		}
-	}
 	for _, snapshot := range snapshots {
-		if (snapshot.TurnID != "") != turn || workspace != "" && snapshot.Workspace != workspace ||
-			turnID != "" && snapshot.TurnID != turnID {
-			continue
-		}
-		if turn && (snapshot.NodeID != scope.NodeID || snapshot.Iteration != scope.Iteration) {
+		if workspace != "" && snapshot.Workspace != workspace {
 			continue
 		}
 		copy := cloneSnapshot(snapshot)
 		view.Status, view.Snapshot = api.ViewReady, &copy
 		return view, nil
 	}
-	if !turn && r.captured[key(scope)] {
+	if r.captured[key(scope)] {
 		view.Status = api.ViewPending
 	}
 	return view, nil
-}
-
-func workspaceChoices(snapshots []api.Snapshot) []api.Workspace {
-	choices := make([]api.Workspace, 0)
-	seen := make(map[string]bool)
-	for _, snapshot := range snapshots {
-		if snapshot.TurnID == "" && !seen[snapshot.Workspace] {
-			choices = append(choices, api.Workspace{ID: snapshot.Workspace, NodeID: snapshot.NodeID, CapturedAt: snapshot.CapturedAt})
-			seen[snapshot.Workspace] = true
-		}
-	}
-	return choices
 }
 
 func (r *reader) File(ctx context.Context, kind api.OwnerKind, ownerID, snapshotID, fileID string) (api.File, error) {

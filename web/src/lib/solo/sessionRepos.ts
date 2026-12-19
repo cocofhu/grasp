@@ -27,8 +27,8 @@ export function soloCreateChoices(ids: string[], branches: Record<string, string
   return ids
     .map((id) => id.trim())
     .filter(Boolean)
-    .map((projectId) => {
-      const branch = String(branches[projectId] || '').trim()
-      return branch ? { projectId, branch } : { projectId }
+    .map((repositoryId) => {
+      const branch = String(branches[repositoryId] || '').trim()
+      return branch ? { repositoryId, branch } : { repositoryId }
     })
 }

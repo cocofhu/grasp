@@ -8,8 +8,10 @@ import (
 
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
-	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox"
-	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/record"
+	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox/api/storage"
+
+	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/api/record"
+
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/solobackup"
 	"gorm.io/gorm"
@@ -35,10 +37,6 @@ func (s *Service) saveWorkspace(ctx context.Context, row *sandboxrecord.Resident
 
 func (s *Service) verifyRecoveryPoint(ctx context.Context, point models.SandboxRecoveryPoint) error {
 	return s.archives.Verify(ctx, point)
-}
-
-func (s *Service) persistRecoveryPoints(row *sandboxrecord.Resident) error {
-	return sandboxrecords.NewRecords(s.db).SaveRecoveryPoints(row.ID, row.RecoveryPoints)
 }
 
 func (s *Service) writeRecoveryPoints(id uint) func([]models.SandboxRecoveryPoint) error {
@@ -67,7 +65,7 @@ func (s *Service) recordReclaimFailure(ctx context.Context, row *sandboxrecord.R
 	// Preserve the incomplete operation even if the provider confirms compute
 	// has stopped. Releasing quota is not a claim that its backup cleanup or
 	// physical storage reclamation has completed; wake must finish this intent.
-	message := prompts.StoredFailureText(s.rowLanguage(row), prompts.NewError(prompts.StatusReclaimIncomplete, prompts.Args{"Detail": cause}))
+	message := prompts.StoredFailureText(s.Language(row.ID), prompts.NewError(prompts.StatusReclaimIncomplete, prompts.Args{"Detail": cause}))
 	_ = sandboxrecords.NewRecords(s.db).RecordReclaimFailure(row.ID, row.RecoveryPhase, next, message)
 }
 
@@ -81,7 +79,10 @@ func (s *Service) idleDue(row *sandboxrecord.Resident, now time.Time) bool {
 
 // modelBusy reports control-plane turns and queued requests.
 func (s *Service) modelBusy(row *sandboxrecord.Resident) bool {
-	return s.isBusyRow(row) || s.soloBusy != nil && s.soloBusy(row.ID)
+	s.mu.Lock()
+	used := s.projectUses[row.ID] > 0
+	s.mu.Unlock()
+	return used || s.soloBusy != nil && s.soloBusy(row.ID)
 }
 
 func (s *Service) recheckBeforeRelease(ctx context.Context, row *sandboxrecord.Resident, sb *sandbox.Sandbox, idleSince time.Time, automatic bool) error {
@@ -131,7 +132,6 @@ func (s *Service) CancelSandbox(ctx context.Context, id uint) error {
 	if !pending {
 		return nil
 	}
-	s.Cancel(id)
 	err = s.Destroy(ctx, id)
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil

@@ -4,10 +4,11 @@ package visitmodel
 import (
 	"fmt"
 
-	"github.com/cocofhu/grasp/internal/agentcatalog"
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
-	"github.com/cocofhu/grasp/internal/modelconfig"
-	"github.com/cocofhu/grasp/internal/modelrouting"
+	"github.com/cocofhu/grasp/internal/agentcatalog/api/profile"
+	modelcatalog "github.com/cocofhu/grasp/internal/modelconfig/api/catalog"
+	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
+
 	"gorm.io/gorm"
 )
 
@@ -15,18 +16,18 @@ import (
 // enabled, any active saved group. It only constructs the execution view;
 // the saved Agent is untouched.
 func SelectConfiguration(db *gorm.DB, agent agentapi.Agent, configurationID string) (agentapi.Agent, error) {
-	id, _, _, backend, err := modelconfig.NewSelection(db).Accept(agent.ModelBinding, configurationID, "", "")
+	id, _, _, backend, err := modelcatalog.NewSelection(db).Accept(agent.ModelBinding, configurationID, "", "")
 	if err != nil {
 		return agentapi.Agent{}, err
 	}
-	if _, err := agentcatalog.ParseAcpBackend(string(backend)); err != nil {
+	if _, err := profile.ParseAcpBackend(string(backend)); err != nil {
 		return agentapi.Agent{}, fmt.Errorf("selected model group: %w", err)
 	}
 	previousBackend := agent.AcpBackend
 	agent.AcpBackend = backend
 	agent.ModelBinding = modelrouting.ConfigurationReference(id)
-	if agent.Layout.ConfigRoot == "" || agent.Layout.ConfigRoot == agentcatalog.DefaultConfigRootForBackend(previousBackend) {
-		agent.Layout.ConfigRoot = agentcatalog.DefaultConfigRootForBackend(agent.AcpBackend)
+	if agent.Layout.ConfigRoot == "" || agent.Layout.ConfigRoot == profile.DefaultConfigRootForBackend(previousBackend) {
+		agent.Layout.ConfigRoot = profile.DefaultConfigRootForBackend(agent.AcpBackend)
 	}
 	return agent, nil
 }

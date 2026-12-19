@@ -1,11 +1,19 @@
 # Sandbox Gateway API
 
-The gateway manages lifecycle and optional authenticated TCP transport. It creates, exposes, and destroys sandboxes
-(instances of the Phase 1 universal image) and returns addresses for each port.
+The gateway exposes two current APIs with distinct responsibilities.
 
-**Public data-plane** (may be published to host / LoadBalancer): session (`8765`),
-code-server (`8744`), SSH (`22`), and extra app ports. Legacy clients connect directly;
-each service has its own auth (session/IDE password, `ROOT_PASSWORD` / `SSH_KEY`).
+- `/api/v1` is the control plane for sandbox creation, lifecycle, inventory,
+  logs and endpoint management.
+- `/api/v2` provides transport discovery and authenticated TCP connections to
+  ports on a named sandbox.
+
+Clients select direct connectivity or the gateway TCP transport in their
+configuration. A failed v2 connection never triggers a direct connection or
+a retry through v1.
+
+**Public ports** include the session bridge (`8765`), code-server (`8744`),
+SSH (`22`) and application ports. Direct clients use the returned host or
+LoadBalancer addresses. Each service authenticates clients independently.
 
 **Internal-only** (container network / ClusterIP, **not** published to host or
 external LB): Chromium CDP (`9222`) and noVNC/websockify (`6080`). These have
@@ -15,27 +23,20 @@ and VNC WS proxy. Users must **not** reach them directly — use Grasp
 (Session required when platform Auth is injected). Grasp running outside
 the cluster or Docker network uses the optional v2 transport below for CDP/VNC.
 
-Docker `-p` on already-running containers is not rewritten automatically; rely
-on TTL or Reinstall. Kubernetes inventory `*-lb` Services that still publish
-9222/6080 are converged on gateway startup reconcile (`ReconcileOnStartup`),
-`Start`, or `Reinstall` — until then old bookmarks/scans may still succeed.
-After converge, internal endpoints are ClusterIP DNS, not the LB IP. Old
-`host:9222` / `host:6080` bookmarks becoming unreachable is an expected
-breaking change.
+Docker fixes published ports when it creates a container. Kubernetes
+reconciles LoadBalancer services at startup, start and reinstall to keep
+CDP and noVNC on the internal network.
 
-- Base path: `/api/v1`
-- Auth: `Authorization: Bearer <apiKey>` (when `auth.apiKeys` is configured)
-- Data-plane contract for `session` (`8765`) is WSP/1, documented in
-  [`../../sandbox/docs/PROTOCOL.md`](../../sandbox/docs/PROTOCOL.md).
-
-A gateway instance runs one driver: `docker`, `kubernetes` or `e2b`.
-The lifecycle and transport API is shared; endpoint and resource semantics
-are resolved by the configured driver.
+A gateway instance runs one driver, selected from `docker`, `kubernetes` and
+`e2b`. The selected driver determines endpoints and resource limits.
+When `auth.apiKeys` is configured, control-plane requests to `/api/v1`
+require `Authorization: Bearer <apiKey>`. The session bridge speaks
+[WSP/1](../../sandbox/docs/PROTOCOL.md).
 
 ## Authenticated TCP transport (v2)
 
-These routes require an explicitly configured API key. An empty/blank
-`auth.apiKeys` list returns `503` on v2, while retaining legacy v1 behavior.
+These routes always require a configured API key. An empty or blank
+`auth.apiKeys` list makes v2 requests return `503`.
 
 ```
 GET /api/v2/info
@@ -153,6 +154,12 @@ Body (all fields optional):
 - `env` is the injection channel to the image (see the sandbox README for the
   full variable reference: `WORKSPACE_DIR`, `GIT_REPOS`, `AGENT_PROVIDER`,
   `PREVIEW_DIRECT`, `ROOT_PASSWORD`, `SSH_KEY`, etc.).
+- The gateway resolves the workspace once at creation. It takes the first
+  nonempty path from `workspaceDir`, `env.WORKSPACE_DIR` and the default
+  `/root/workspace`. The path must be absolute and below the filesystem root.
+  The gateway rejects `.` and `..` components and NUL bytes with `400`.
+  It removes repeated and trailing slashes before provisioning and saving
+  the path. An explicit `workspaceDir` takes precedence over the environment.
 - `ports` adds application ports on top of the gateway `ports` configuration.
 - `resources` sets per-sandbox limits (same knobs as remote-dev UI):
   - `cpuCores` — CPU limit in cores (maps to k8s `limits.cpu` / docker `--cpus`)
@@ -244,11 +251,21 @@ for in-cluster Grasp only — not user-facing, not an external LB IP.
 
 Grasp's user `GetView` whitelist returns only `session`/`ide`/`ssh`.
 
-Create, Get and List return the same recovery metadata. `workspaceDir` is the
-original saved workload path, falling back to `WORKSPACE_DIR` and then the
-gateway default for older records. Changes to current defaults do not move a
-saved workspace. `envKeys` contains sorted environment variable names only;
-values, including credentials and injection grants, are never returned.
+Create, Get and List return the saved `workspaceDir` and a sorted list of
+environment variable names in `envKeys`. Values, credentials and injection
+grants stay private. Changes to deployment defaults leave this path intact.
+
+The gateway requires the saved workload specification, environment and
+labels to be readable. Get and List return `500` if a requested record has
+invalid recovery data. Start, Stop, Reinstall and port publication validate
+the saved inputs before changing the workload. The gateway never recreates
+missing inputs from current defaults or container inspection. Explicit
+deletion remains available.
+
+Start and Reinstall check the saved resource limits against the current
+policy. A saved zero means unlimited. If the gateway now enforces a maximum
+for that resource, it rejects the operation before changing the workload.
+New creation defaults never replace saved limits.
 
 ## Lifecycle
 
@@ -288,7 +305,7 @@ The environment update and accepted creation intent are saved together before
 the new workload starts. The original image, resources, ports, mounts and host
 config bindings remain unchanged. Old URL-based `config` injection is cleared
 when fresh inputs are supplied so expired grants cannot overwrite the new
-injection. `restoreEnv` overrides the runtime URL/header fallback. E2B snapshot
+injection. Values in `restoreEnv` take precedence over runtime URL and header settings. E2B snapshot
 resume and other retained workloads ignore this cold recreation patch.
 
 The response is `200 {"status":"starting"}`. Poll the sandbox until `running`
@@ -305,15 +322,19 @@ Authorization: Bearer <key>
 {"preserveData": true}
 ```
 
-Aligned with remote-dev「重装环境」:
+Reinstall uses the saved ports, mounts and workspace. It ignores endpoint
+addresses cached from earlier runs. The request must contain one JSON object
+with exactly one boolean field, `preserveData`. An empty or invalid body,
+a duplicate key or an extra field returns `400 Bad Request` before any
+workload or volume is changed.
 
-| `preserveData` | 行为 |
-|----------------|------|
-| `true` | 不删 PVC（k8s）/ 匿名卷（docker），只重建容器；工作区与缓存保留 |
-| `false` / 省略 | 删除数据卷后重建（工作区、docker 层等清空） |
+| `preserveData` | Workload storage |
+|----------------|------------------|
+| `true` | Rebuild the container while retaining the PVC or Docker volume. |
+| `false` | Delete the volume and rebuild with empty storage. |
 
-Host 挂载的共享配置（如 `config.hostPath` → `.cursor`）不会被本接口删除。
-响应 `202 Accepted`，随后异步探测就绪（同 create），轮询 `GET /sandboxes/:id` 直至 `running`。
+Host configuration mounts remain intact. On `202 Accepted`, poll
+`GET /api/v1/sandboxes/:id` until `running` or `error`.
 
 ## Single-port lookup
 

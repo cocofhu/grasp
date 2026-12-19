@@ -12,8 +12,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
+
 	"github.com/cocofhu/grasp/internal/models"
-	solosession "github.com/cocofhu/grasp/internal/soloflow/session"
 	"github.com/gorilla/websocket"
 	"gorm.io/gorm"
 )
@@ -21,22 +22,13 @@ import (
 func TestM4SoloSocketContract(t *testing.T) {
 	hn := newHarness(t)
 	rejectStop := installM4SoloStopFailure(t, hn)
-	hn.h.Solo = solosession.NewSoloService(hn.db, hn.sandboxService(), hn.h.Agents, nil)
+
 	hn.h.Preview = newPreviewFixture(hn.db, hn.mgr)
 	chatter := &m4SoloSocketChatter{begin: make(chan m4SoloSocketCall, 1)}
 	hn.soloService().SetChatterForTest(chatter)
-	hn.soloService().SetModelAlignerForTest(m4SoloQueueModelAligner{})
-	sandbox := models.Sandbox{
-		Name: "m4-solo-socket", RunID: "m4-solo-socket-run", ThreadID: "m4-solo-socket-session",
-		Purpose: models.SandboxPurposeSolo, Status: models.SandboxStatusRunning,
-	}
-	seedM4HTTPRows(t, hn, &sandbox)
-	hn.fg.Seed(sandbox.Name)
-	session := models.SoloSession{ID: sandbox.ThreadID, UserID: "admin", SandboxID: sandbox.ID, Status: models.SoloStatusRunning}
-	seedM4HTTPRows(t, hn, &session, &models.SoloSession{ID: "wrong-owner", UserID: "different-user", Status: models.SoloStatusRunning})
-	t.Cleanup(func() { _ = hn.h.Solo.Cancel(session.ID, session.UserID) })
+	session := seedSocketProject(t, hn)
 	browserURI := "/api/solo/sessions/" + session.ID
-	drawerURI := "/embed-api/solo/" + sandbox.RunID + "/chat"
+	drawerURI := "/embed-api/solo/" + session.ID + "/chat"
 	server := httptest.NewServer(hn.r)
 	defer server.Close()
 	withOrigin := http.Header{"Origin": {server.URL}}
@@ -44,12 +36,12 @@ func TestM4SoloSocketContract(t *testing.T) {
 	browserHeaders.Set("Cookie", (&http.Cookie{Name: "cf_session", Value: hn.cookie}).String())
 	wrongOrigin := browserHeaders.Clone()
 	wrongOrigin.Set("Origin", "https://unrelated.example")
-	newDrawerDialer := func(run string) *websocket.Dialer {
-		token := strings.TrimPrefix(m4SoloQueueBearer(t, hn, run, session.UserID)["Authorization"], "Bearer ")
+	newDrawerDialer := func(sessionID string) *websocket.Dialer {
+		token := strings.TrimPrefix(m4SoloQueueBearer(t, hn, sessionID, session.UserID)["Authorization"], "Bearer ")
 		return &websocket.Dialer{HandshakeTimeout: 3 * time.Second, Subprotocols: []string{"grasp-solo-embed", token}}
 	}
 	plain := &websocket.Dialer{HandshakeTimeout: 3 * time.Second}
-	drawer := newDrawerDialer(sandbox.RunID)
+	drawer := newDrawerDialer(session.ID)
 	drawerHeaders := withOrigin.Clone()
 	drawerHeaders.Set("Sec-WebSocket-Protocol", strings.Join(drawer.Subprotocols, ", "))
 	for _, invalid := range []struct {
@@ -66,7 +58,7 @@ func TestM4SoloSocketContract(t *testing.T) {
 		{"browser_origin", browserURI + "/chat", "cross_origin_session_request", "", plain, wrongOrigin, 403},
 		{"browser_owner", "/api/solo/sessions/wrong-owner/chat", "session_not_found", "", plain, browserHeaders, 404},
 		{"embed_missing_protocol", drawerURI, "embed_session_invalid", "", plain, withOrigin, 401},
-		{"embed_invalid_scope", drawerURI, "embed_session_invalid", "no-store", newDrawerDialer("another-run"), withOrigin, 401},
+		{"embed_invalid_scope", drawerURI, "embed_session_invalid", "no-store", newDrawerDialer("another-session"), withOrigin, 401},
 	} {
 		assertM4SoloSocketDenial(t, server.URL, denied)
 	}
@@ -86,10 +78,10 @@ func TestM4SoloSocketContract(t *testing.T) {
 	}
 	first := connect(plain, browserURI+"/chat", browserHeaders, "")
 	initial := readM4SoloSocketFrame(t, first)
-	if initial.StreamID == "" || !initial.EchoesClientMessageID {
-		t.Fatal("missing Solo message ID capability on subscribe")
+	if initial.StreamID == "" {
+		t.Fatal("missing stream ID on subscribe")
 	}
-	if initial.Event != "queue_state" || initial.Busy || initial.Status != "running" || initial.SandboxID != sandbox.ID {
+	if initial.Event != "queue_state" || initial.Busy || initial.Status != "running" || initial.SandboxID != session.SandboxID {
 		t.Fatalf("initial Solo queue state: %+v", initial)
 	}
 	const clientMessageID = "10bfcf5e-5007-4b56-a63b-daf75771598f"
@@ -108,9 +100,10 @@ func TestM4SoloSocketContract(t *testing.T) {
 	_ = first.Close()
 	active.chunk("later")
 	assertStaleSoloCursor(t, connect(plain, fmt.Sprintf("%s/chat?after=%d&streamId=previous", browserURI, seen.Seq), browserHeaders, ""), initial.StreamID)
+	assertStaleSoloCursor(t, connect(plain, fmt.Sprintf("%s/chat?after=%d", browserURI, seen.Seq), browserHeaders, ""), initial.StreamID)
 	reconnected := connect(plain, fmt.Sprintf("%s/chat?after=%d&streamId=%s", browserURI, seen.Seq, initial.StreamID), browserHeaders, "")
 	current := readM4SoloSocketFrame(t, reconnected)
-	if !current.EchoesClientMessageID || current.ActiveItem.ClientMessageID != clientMessageID || current.UserMsgID != userMsgID {
+	if current.ActiveItem.ClientMessageID != clientMessageID || current.UserMsgID != userMsgID {
 		t.Fatalf("wrong reconnect correlation: %+v", current)
 	}
 	later := readM4SoloSocketFrame(t, reconnected)
@@ -196,8 +189,9 @@ func assertM4SoloBrowserCancel(t *testing.T, conn *websocket.Conn, userMsgID str
 func assertUntaggedSoloQueue(t *testing.T, hn *harness, conn *websocket.Conn, id string) {
 	t.Helper()
 	w := hn.do(http.MethodPost, "/api/solo/sessions/"+id+"/turns", map[string]any{"text": "hold this turn"})
-	if w.Code != http.StatusOK || strings.Contains(w.Body.String(), "userMsgId") {
-		t.Fatalf("legacy submit: %d %s", w.Code, w.Body)
+	var accepted struct{ UserMsgID string }
+	if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &accepted) != nil || accepted.UserMsgID == "" {
+		t.Fatalf("uncorrelated submit: %d %s", w.Code, w.Body)
 	}
 	if err := hn.soloService().SendPreview(id, "admin", "hold this turn", nil, nil, nil); err != nil {
 		t.Fatal(err)
@@ -207,9 +201,9 @@ func assertUntaggedSoloQueue(t *testing.T, hn *harness, conn *websocket.Conn, id
 		if frame.Event != "queue_state" || len(frame.Items) != 2 {
 			continue
 		}
-		legacy, preview := frame.Items[0], frame.Items[1]
-		if legacy.ID == "" || preview.ID == "" || legacy.ID == preview.ID || legacy.ClientMessageID != "" || preview.ClientMessageID != "" {
-			t.Fatalf("legacy and shared turns must have distinct server IDs and no client ID: %+v", frame)
+		direct, preview := frame.Items[0], frame.Items[1]
+		if direct.ID != accepted.UserMsgID || preview.ID == "" || direct.ID == preview.ID || direct.ClientMessageID != "" || preview.ClientMessageID != "" {
+			t.Fatalf("direct and shared turns must have distinct server IDs and no client ID: %+v", frame)
 		}
 		return
 	}
@@ -224,8 +218,8 @@ func startM4SoloSocketTurn(t *testing.T, hn *harness, first *websocket.Conn, bro
 	if w.Code != http.StatusOK {
 		t.Fatalf("start resident turn: %d %s", w.Code, w.Body)
 	}
-	var accepted struct{ UserMsgID, Admission string }
-	if err := json.Unmarshal(w.Body.Bytes(), &accepted); err != nil || accepted.UserMsgID == "" || accepted.UserMsgID == clientMessageID || accepted.Admission != "queue" {
+	var accepted struct{ UserMsgID string }
+	if err := json.Unmarshal(w.Body.Bytes(), &accepted); err != nil || accepted.UserMsgID == "" || accepted.UserMsgID == clientMessageID {
 		t.Fatalf("missing independent server message ID: %s", w.Body)
 	}
 	queued := readM4SoloSocketFrame(t, first)
@@ -283,8 +277,8 @@ func assertM4SoloSocketDenial(t *testing.T, serverURL string, denied m4SoloSocke
 	if decode != nil || value["code"] != denied.code || response.Header.Get("Cache-Control") != denied.cacheControl {
 		t.Fatalf("%s: header=%v body=%v error=%v", denied.name, response.Header, value, decode)
 	}
-	if denied.code == "embed_session_invalid" && value["error"] != "invalid_session" {
-		t.Fatalf("%s: missing embed legacy error in %v", denied.name, value)
+	if _, duplicate := value["error"]; duplicate || value["message"] == "" {
+		t.Fatalf("%s: invalid error response in %v", denied.name, value)
 	}
 	t.Logf("SOLO_SOCKET %s status=%d cache=%q body=%v", denied.name, denied.status, denied.cacheControl, value)
 }
@@ -317,21 +311,20 @@ func assertM4SoloDrawerCannotCancel(t *testing.T, embedded *websocket.Conn, acti
 type m4SoloSocketItem struct{ ID, ClientMessageID string }
 
 type m4SoloSocketFrame struct {
-	EchoesClientMessageID bool
-	StreamID              string
-	Items                 []m4SoloSocketItem
-	Item                  m4SoloSocketItem
-	ActiveItem            m4SoloSocketItem
-	Seq                   int
-	Type                  string
-	Event                 string
-	Status                string
-	SandboxID             uint
-	UserMsgID             string
-	Busy                  bool
-	Interrupted           bool
-	Waiting               int
-	Data                  struct {
+	StreamID    string
+	Items       []m4SoloSocketItem
+	Item        m4SoloSocketItem
+	ActiveItem  m4SoloSocketItem
+	Seq         int
+	Type        string
+	Event       string
+	Status      string
+	SandboxID   uint
+	UserMsgID   string
+	Busy        bool
+	Interrupted bool
+	Waiting     int
+	Data        struct {
 		Data struct {
 			Update struct{ Content struct{ Text string } }
 		}
@@ -375,3 +368,20 @@ func (c *m4SoloSocketChatter) ChatWithTimeout(ctx context.Context, _ uint, _ str
 }
 
 func (*m4SoloSocketChatter) Cancel(uint) {}
+
+func seedSocketProject(t *testing.T, hn *harness) models.SoloSession {
+	acp, port := sandboxtest.ACPServer(t)
+	t.Cleanup(acp.Close)
+	hn.fg.ACPPort = port
+	project := "project-m4-solo-socket-session"
+	sandbox := models.Sandbox{
+		Name: sandboxtest.LocalID("m4-solo-socket"), ProjectID: &project, ProjectOwner: "admin", Token: "test-password", Host: "127.0.0.1", ACPPort: port,
+		Status: models.SandboxStatusRunning,
+	}
+	seedM4HTTPRows(t, hn, &sandbox)
+	hn.fg.Seed(sandbox.Name)
+	session := models.SoloSession{ID: "m4-solo-socket-session", ProjectID: project, SpaceID: "root", ChatID: "fixture-chat", UserID: "admin", SandboxID: sandbox.ID, Status: models.SoloStatusRunning}
+	seedM4HTTPRows(t, hn, &session, &models.SoloSession{ID: "wrong-owner", UserID: "different-user", Status: models.SoloStatusRunning})
+	t.Cleanup(func() { _ = hn.h.Solo.Cancel(session.ID, session.UserID) })
+	return session
+}

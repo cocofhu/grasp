@@ -4,24 +4,20 @@
   "summary": "应用预览、取点标注与问题反馈",
   "paths": [
     "internal/preview",
-    "internal/preview/api",
-    "internal/preview/internal/store",
-    "internal/preview/schema"
+    "internal/preview/api"
   ],
   "routes": [
-    "/api/runs/:id/nodes/:nodeId/preview",
-    "/api/runs/:id/nodes/:nodeId/preview-issues",
-    "/preview/:runId/:nodeId/:port",
+    "/api/solo/sessions/:id/preview",
+    "/api/solo/sessions/:id/preview-issues",
+    "/preview/:sessionId/:port",
     "/preview-pick.js"
   ],
   "tables": [
-    "LiveSession",
     "PreviewIssue",
-    "RunPreviewPort"
+    "SessionPreviewPort"
   ],
   "deps": [
     "agentcatalog",
-    "run",
     "sandbox"
   ]
 }

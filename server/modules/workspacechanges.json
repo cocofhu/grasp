@@ -5,6 +5,7 @@
   "paths": [
     "internal/workspacechanges",
     "internal/workspacechanges/api",
+    "internal/workspacechanges/api/capture",
     "internal/workspacechanges/internal/app",
     "internal/workspacechanges/internal/fixture",
     "internal/workspacechanges/internal/store",
@@ -12,7 +13,6 @@
     "plugins/workspace-changes/server"
   ],
   "routes": [
-    "/api/runs/:id/changes",
     "/api/solo/sessions/:id/changes"
   ],
   "tables": [

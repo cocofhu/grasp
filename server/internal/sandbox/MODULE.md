@@ -6,21 +6,7 @@ Sandbox and execution.
 
 ## Responsibilities
 
-Sandbox owns the records for guest identity, admission, recovery and archived
-output. The sandbox and sandbox log tables stay at migration positions 13 and
-14. The record store preserves run-node selection, the original status
-predicates, and attribution of output captured before provider teardown.
-
-Desktop and proxy handlers consume the persisted connection projection. The
-run log export uses captures ordered by node and capture time. The list and
-detail responses add the existing live gateway observation after reading the
-stored record.
-
-The [resident service](../sandboxops/MODULE.md) coordinates the process-local
-capacity mutex, per-resident locks and live connection map. Admission takes
-the settings row lock and reserves a slot in the same transaction. Recovery
-saves the point before releasing compute, and cleanup retains its intent
-until external operations finish. The cross-table work is tracked in #1474.
+The [record store](internal/store/records.go) tracks project allocations, capacity, recovery points and container logs. One unique project ID selects the allocation across starts, pauses and provider restarts. The owner is checked before a guest connection is exposed. Each chat selects its own model, tools and directory.
 
 ## Owned tables
 
@@ -31,30 +17,17 @@ until external operations finish. The cross-table work is tracked in #1474.
 
 ## Public API
 
-Consumers use the sandbox record store and the existing admission, connection, and recovery operations.
+[Project records](internal/store/project.go) support allocation, guarded retry and observed pause. [Recovery records](internal/store/recovery.go) persist save and release intent. The [resident contract](api/record/resident.go) exposes the allocation to lifecycle callers. The [resident service](../sandboxops/MODULE.md) coordinates these operations with the gateway. The desktop and proxy entry points read [connection records](api/connections.go).
 
 ## Allowed dependencies
 
 <!-- BEGIN GENERATED: allowed dependencies -->
-- `modelconfig`
-- `workspacechanges`
+- `solo`
 <!-- END GENERATED: allowed dependencies -->
 
 ## Invariants
 
-The record store uses `database.Handle` for the supplied GORM session. Reads from a transaction retain that connection, and callers that supply a statement context retain its cancellation.
-
-Admission reserves capacity with the original settings row lock. Recovery saves the point before releasing compute.
-
-The Lifecycle Run removal unit of work uses the [Run deletion contract](api/run_deletion.go) to delete persistent logs and sandbox rows in that order. The operation uses database records only.
-
-The Solo flow route handoff uses the [Solo route write](api/solo_route.go) to
-save the resident binding and endpoint before marking the session in the same
-transaction.
-
-The [Artifact file namespace fallback](api/artifact_file.go) locks the
-highest-ID Sandbox for the recorded Run ID when the file-save unit finds no
-Run row.
+Admission reserves capacity in the same transaction that inserts a guest. The [start record](internal/store/start.go) keeps an uncertain initial allocation in quota while the gateway is being checked. A confirmed unallocated project releases its slot. Retrying it reserves capacity under the same lock and rotates the reservation name, so delayed results cannot settle a new attempt. Previously running guests require recovery. A save commits its verified point before workload release. A failed release retains the intent and its saved point. Sweeps skip unbound rows. Stopping a chat has no effect on the allocation.
 
 ## In-process state
 
@@ -63,4 +36,4 @@ locks and live connection registry.
 
 ## Tests
 
-Run `go test ./internal/sandbox/...` from `server/`.
+Run `go test ./internal/sandbox/...` from `server/`. The in-memory and SQLite stores share a contract for reservations, state transitions, capacity and archived output.

@@ -254,7 +254,7 @@ func TestGatewayClientHTTPErrors(t *testing.T) {
 	if _, err := bad.Create(context.Background(), GWCreateRequest{}); err == nil {
 		t.Fatal("expected auth error")
 	}
-	if _, err := bad.Get(context.Background(), "missing"); err == nil {
+	if _, err := bad.Get(context.Background(), localID("missing")); err == nil {
 		t.Fatal("expected get error")
 	}
 }
@@ -267,7 +267,7 @@ func TestGatewayClientLogs(t *testing.T) {
 		t.Fatalf("Create: %v", err)
 	}
 	fg.mu.Lock()
-	fg.recs[sb.ID]["logs"] = "line1\nline2"
+	fg.recs[testNativeID(sb.ID)]["logs"] = "line1\nline2"
 	fg.mu.Unlock()
 
 	out, err := cli.Logs(ctx, sb.ID, 100)
@@ -276,13 +276,13 @@ func TestGatewayClientLogs(t *testing.T) {
 	}
 	// Empty content is success.
 	fg.mu.Lock()
-	fg.recs[sb.ID]["logs"] = ""
+	fg.recs[testNativeID(sb.ID)]["logs"] = ""
 	fg.mu.Unlock()
 	out, err = cli.Logs(ctx, sb.ID, 0)
 	if err != nil || out != "" {
 		t.Fatalf("empty Logs: %q err=%v", out, err)
 	}
-	if _, err := cli.Logs(ctx, "missing", 10); err == nil {
+	if _, err := cli.Logs(ctx, localID("missing"), 10); err == nil {
 		t.Fatal("missing sandbox logs should error")
 	}
 }
@@ -300,7 +300,7 @@ func TestGatewayWaitRunning(t *testing.T) {
 	go func() {
 		time.Sleep(50 * time.Millisecond)
 		fg.mu.Lock()
-		rec := fg.recs[sb.ID]
+		rec := fg.recs[testNativeID(sb.ID)]
 		rec["status"] = "running"
 		rec["endpoints"] = map[string]string{"session": "10.0.0.2:8765"}
 		fg.mu.Unlock()
@@ -326,8 +326,8 @@ func TestGatewayWaitRunningErrorStatus(t *testing.T) {
 		t.Fatalf("Create: %v", err)
 	}
 	fg.mu.Lock()
-	fg.recs[sb.ID]["status"] = "error"
-	fg.recs[sb.ID]["error"] = "image pull failed"
+	fg.recs[testNativeID(sb.ID)]["status"] = "error"
+	fg.recs[testNativeID(sb.ID)]["error"] = "image pull failed"
 	fg.mu.Unlock()
 
 	_, err = cli.WaitRunning(context.Background(), sb.ID, time.Second)

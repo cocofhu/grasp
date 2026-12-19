@@ -17,7 +17,6 @@ import (
 	"github.com/cocofhu/grasp/internal/blob"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/shutdown"
 	"github.com/cocofhu/grasp/internal/textutil"
 
 	"github.com/google/uuid"
@@ -42,20 +41,9 @@ var ErrChatIdle = errors.New("acp chat idle timeout")
 // resume, or kept repeating the same failing command.
 var ErrAgentStuck = errors.New("agent stuck")
 
-// bridgeLostAfter is how long a client that has seen liveness heartbeats
-// (sent every minute while a turn runs) waits for any frame before it treats
-// the bridge as lost. A var so tests can shrink it.
+// The runtime emits a heartbeat every minute while monitoring a turn.
+// Abort only when the bridge goes silent for three consecutive intervals.
 var bridgeLostAfter = 3 * time.Minute
-
-// legacyWatch is the client-side window for a bridge that does not send
-// heartbeats: the bridge resumes once after N and stops after another N, so
-// wait for both plus a margin.
-func legacyWatch(idle time.Duration) time.Duration {
-	if idle <= 0 {
-		return 0
-	}
-	return 2*idle + min(idle, 2*time.Minute)
-}
 
 // newIdleWatch returns a timer channel that fires after the idle window with no
 // activity, a reset func to call on each received event, and a stop func for
@@ -82,10 +70,7 @@ func newIdleWatch(idle time.Duration) (<-chan time.Time, func(), func()) {
 // so the bridge's text-only path stays unchanged. When Name is set it is
 // forwarded so MaterializeAttachments can keep the original filename.
 func chatMessage(text string, images []models.PromptImage, opID string) map[string]any {
-	msg := map[string]any{"op": "chat", "content": text}
-	if opID != "" {
-		msg["opId"] = opID
-	}
+	msg := map[string]any{"op": "chat", "text": text, "opId": opID}
 	attachImages(msg, images)
 	return msg
 }
@@ -93,21 +78,14 @@ func chatMessage(text string, images []models.PromptImage, opID string) map[stri
 type userChatCommandKey struct{}
 
 // WithUserChatCommand routes the validated user command to the bridge's
-// console command handler. Normal workflow and Solo prompts remain opaque.
+// console command handler. Normal chat prompts remain opaque.
 func WithUserChatCommand(ctx context.Context) context.Context {
 	return context.WithValue(ctx, userChatCommandKey{}, true)
 }
 
-type soloChatKey struct{}
-
-// WithSoloChat marks an ordinary Solo turn for the bridge's session guidance.
-func WithSoloChat(ctx context.Context) context.Context {
-	return context.WithValue(ctx, soloChatKey{}, true)
-}
-
 // turnLimitFields adds the per-turn limits the bridge enforces: idleSec (the
 // no-activity limit N) and deadlineSec (the turn's hard stop, a minute past
-// ctx's deadline so the platform reports the node budget first).
+// ctx's deadline so the platform reports its own timeout first).
 func turnLimitFields(msg map[string]any, ctx context.Context, idle time.Duration) {
 	if idle > 0 {
 		msg["idleSec"] = max(1, int(idle/time.Second))
@@ -145,17 +123,16 @@ func attachImages(msg map[string]any, images []models.PromptImage) {
 // ACPClient is a Go binding for the acp-bridge WebSocket protocol that
 // runs inside a sandbox container (port 8765). It mirrors the auto-coder
 // client but adds mcpServers/cwd injection on connect so approving can wire
-// the per-run grasp-tool MCP into the in-container Cursor agent.
+// the per-session grasp-tool MCP into the in-container Cursor agent.
 type ACPClient struct {
-	host         string
-	port         int
-	lg           zerolog.Logger
-	polling      *shutdown.Tickers
-	localPolling shutdown.Tickers
+	host string
+	port int
+	lg   zerolog.Logger
 
 	// ConnectOpts injected into the {op:connect} message.
-	cwd        string
-	mcpServers json.RawMessage // JSON array, may be nil
+	cwd                    string
+	mcpServers             json.RawMessage // JSON array, may be nil
+	chatID, chatGeneration string
 
 	// blobs resolves blob:{id} attachments to base64 for the wire format.
 	blobs blob.Store
@@ -176,11 +153,6 @@ type ACPClient struct {
 	idleTimeout time.Duration
 	idleFn      func() time.Duration
 
-	// toolsGenFn, when set, supplies the run's MCP tool-list generation sent
-	// with connect and every chat, so the bridge can restart an Agent that
-	// only reads its tools at start once the list changed.
-	toolsGenFn func() int
-
 	// bridgeModel is the session ACP_BRIDGE_MODEL string used at ingest to
 	// backfill weak usage keys (default/unknown/empty). Empty disables backfill.
 	bridgeModel string
@@ -192,9 +164,6 @@ type ACPClient struct {
 	conn      *websocket.Conn
 	sessionID string
 	connected bool
-	// resumed: the last connect continued the agent's native session, so the
-	// agent still holds the conversation. Nil when the bridge did not say.
-	resumed *bool
 
 	eventCh chan json.RawMessage
 	done    chan struct{}
@@ -230,19 +199,6 @@ type ACPClient struct {
 	steerWaits map[string]pendingSteer
 }
 
-// WithPollingTimers places reattach polling under the data-plane owner's lifecycle.
-func (c *ACPClient) WithPollingTimers(ticks *shutdown.Tickers) *ACPClient {
-	c.polling = ticks
-	return c
-}
-
-func (c *ACPClient) pollingTicker(interval time.Duration) *shutdown.Ticker {
-	if c.polling != nil {
-		return c.polling.NewTicker(interval)
-	}
-	return c.localPolling.NewTicker(interval)
-}
-
 // NewACPClient builds a client targeting host:port (the published 8765).
 func NewACPClient(host string, port int) *ACPClient {
 	if host == "" {
@@ -264,13 +220,13 @@ func (c *ACPClient) WithSession(cwd string, mcpServers json.RawMessage) *ACPClie
 	return c
 }
 
-// WithIdleTimeout sets the per-turn idle (no-activity) window; 0 disables it.
 // WithLanguage sets the language the turn record is written in.
 func (c *ACPClient) WithLanguage(l lang.Tag) *ACPClient {
 	c.language = l
 	return c
 }
 
+// WithIdleTimeout sets the per-turn inactivity limit. Zero disables the bridge watch.
 func (c *ACPClient) WithIdleTimeout(d time.Duration) *ACPClient {
 	c.idleTimeout = d
 	return c
@@ -280,37 +236,6 @@ func (c *ACPClient) WithIdleTimeout(d time.Duration) *ACPClient {
 func (c *ACPClient) WithIdleTimeoutFunc(f func() time.Duration) *ACPClient {
 	c.idleFn = f
 	return c
-}
-
-// WithToolsGeneration reads the run's MCP tool-list generation at connect and
-// at the start of every turn.
-func (c *ACPClient) WithToolsGeneration(f func() int) *ACPClient {
-	c.toolsGenFn = f
-	return c
-}
-
-type turnToolsKey struct{}
-
-// WithTurnToolsGeneration binds a tool list to one chat without mutating the
-// resident client shared with reconnects and subsequent turns.
-func WithTurnToolsGeneration(ctx context.Context, generation uint) context.Context {
-	return context.WithValue(ctx, turnToolsKey{}, generation)
-}
-
-// A scoped turn overrides the resident's default only for its own chat frame.
-func (c *ACPClient) chatToolsGeneration(ctx context.Context, msg map[string]any) {
-	if generation, ok := ctx.Value(turnToolsKey{}).(uint); ok {
-		msg["mcpToolsGeneration"] = generation
-		return
-	}
-	c.toolsGenerationField(msg)
-}
-
-// toolsGenerationField adds mcpToolsGeneration to a connect or chat frame.
-func (c *ACPClient) toolsGenerationField(msg map[string]any) {
-	if c.toolsGenFn != nil {
-		msg["mcpToolsGeneration"] = c.toolsGenFn()
-	}
 }
 
 func (c *ACPClient) agentIdle() time.Duration {
@@ -388,18 +313,6 @@ func (c *ACPClient) SessionID() string {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.sessionID
-}
-
-// Resumed reports whether the last connect continued the agent's native
-// session instead of starting a new conversation; reported is false for a
-// bridge that predates the field.
-func (c *ACPClient) Resumed() (resumed, reported bool) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.resumed == nil {
-		return false, false
-	}
-	return *c.resumed, true
 }
 
 func (c *ACPClient) setConnected(sessionID string) {
@@ -490,12 +403,11 @@ func (c *ACPClient) Connect(ctx context.Context) error {
 	}
 }
 
-// connectOnce performs a single dial + {op:connect} handshake. It returns nil on
-// a "connected" ack, or an error on a handshake error event, timeout, or a
-// dropped connection. Each call establishes a fresh WebSocket + read loop
-// (tracked by a per-dial done channel) so Connect can safely re-dial.
-func (c *ACPClient) connectOnce(ctx context.Context) error {
-	url := fmt.Sprintf("ws://%s:%d/ws", c.host, c.port)
+// openBridge authenticates a new socket. The caller holds a reader before
+// dialing so the bridge's initial state cannot be discarded.
+func (c *ACPClient) openBridge(ctx context.Context) error {
+	uri := chatURL("/ws", c.chatID)
+	url := fmt.Sprintf("ws://%s:%d%s", c.host, c.port, uri)
 	c.lg.Info().Str("url", url).Msg("acp connecting")
 
 	// Unified auth: log in first and carry the session cookie on the WS
@@ -509,14 +421,19 @@ func (c *ACPClient) connectOnce(ctx context.Context) error {
 		return fmt.Errorf("Authentication required: %w", err)
 	}
 	reqHeader := http.Header{"Cookie": []string{cookie}}
+	if c.chatID != "" {
+		reqHeader.Set("X-Grasp-Generation", c.chatGeneration)
+		signChat(reqHeader, c.password, http.MethodGet, uri, nil)
+	}
 
 	dialer := websocket.Dialer{HandshakeTimeout: 30 * time.Second}
-	conn, _, err := dialer.DialContext(ctx, url, reqHeader)
+	conn, response, err := dialer.DialContext(ctx, url, reqHeader)
 	if err != nil {
+		if response != nil && response.StatusCode == http.StatusNotFound && c.chatID != "" {
+			return ErrTurnUnavailable
+		}
 		return fmt.Errorf("ws dial: %w", err)
 	}
-	release := c.acquireReader()
-	defer release()
 	c.mu.Lock()
 	c.conn = conn
 	c.done = make(chan struct{})
@@ -525,7 +442,18 @@ func (c *ACPClient) connectOnce(ctx context.Context) error {
 	stop := c.readStop
 	c.mu.Unlock()
 	go c.readLoop(conn, done, stop)
+	return nil
+}
 
+func (c *ACPClient) connectOnce(ctx context.Context) error {
+	release := c.acquireReader()
+	defer release()
+	if err := c.openBridge(ctx); err != nil {
+		return err
+	}
+	c.mu.Lock()
+	done := c.done
+	c.mu.Unlock()
 	connectID := uuid.NewString()
 	connectMsg := map[string]any{
 		"op":             "connect",
@@ -538,12 +466,6 @@ func (c *ACPClient) connectOnce(ctx context.Context) error {
 	if len(c.mcpServers) > 0 {
 		connectMsg["mcpServers"] = c.mcpServers
 	}
-	// A bridge that has never seen a generation adopts its first announcement
-	// without reloading. Establish a baseline before any scoped chat can run.
-	if len(c.mcpServers) != 0 {
-		connectMsg["mcpToolsGeneration"] = 0
-	}
-	c.toolsGenerationField(connectMsg)
 	if err := c.send(connectMsg); err != nil {
 		return fmt.Errorf("send connect: %w", err)
 	}
@@ -554,12 +476,15 @@ func (c *ACPClient) connectOnce(ctx context.Context) error {
 		select {
 		case raw := <-c.eventCh:
 			op, sessionID := parseOpAndSession(raw)
-			resumed, answers := parseConnected(raw)
-			if op == bridgeOpConnected && sessionID != "" && (answers == nil || *answers == connectID) {
+			if op == bridgeOpConnected {
+				resumed, answers := parseConnected(raw)
+				if answers != connectID {
+					continue
+				}
+				if sessionID == "" || resumed == nil {
+					return errors.New("invalid bridge connect response")
+				}
 				c.setConnected(sessionID)
-				c.mu.Lock()
-				c.resumed = resumed
-				c.mu.Unlock()
 				c.lg.Info().Str("session", sessionID).Msg("acp connected")
 				return nil
 			}
@@ -616,7 +541,7 @@ func isAuthWarmupErr(err error) bool {
 // aggregates the whole turn's session_update stream into a ChatResult. ctx
 // controls the deadline.
 func (c *ACPClient) ChatStructured(ctx context.Context, text string, images []models.PromptImage) (*ChatResult, error) {
-	return c.runTurn(ctx, text, images, nil, nil)
+	return c.ChatStream(ctx, text, images, nil)
 }
 
 // ChatStream sends one prompt (with optional image attachments) and, in
@@ -626,14 +551,7 @@ func (c *ACPClient) ChatStructured(ctx context.Context, text string, images []mo
 // receives the full WS frame ({op:"event", data:{...}}). It returns when the
 // turn completes (prompt_done) or errors.
 func (c *ACPClient) ChatStream(ctx context.Context, text string, images []models.PromptImage, onEvent func(json.RawMessage)) (*ChatResult, error) {
-	return c.runTurn(ctx, text, images, onEvent, nil)
-}
-
-// ChatStreamResult is like ChatStructured but invokes onProgress with the
-// in-progress aggregated result after each event frame, enabling a live
-// preview of the turn (thought/plan/tool calls/narration) as it builds up.
-func (c *ACPClient) ChatStreamResult(ctx context.Context, text string, images []models.PromptImage, onProgress func(*ChatResult)) (*ChatResult, error) {
-	return c.runTurn(ctx, text, images, nil, onProgress)
+	return c.runTurn(ctx, text, images, onEvent)
 }
 
 func hasContent(r *ChatResult) bool {
@@ -691,9 +609,11 @@ func (c *ACPClient) restartAgent(ctx context.Context, preserveHistory bool) erro
 			op, sessionID := parseOpAndSession(raw)
 			switch op {
 			case bridgeOpConnected:
-				if sessionID != "" {
-					c.setConnected(sessionID)
+				resumed, _ := parseConnected(raw)
+				if sessionID == "" || resumed == nil {
+					return errors.New("invalid bridge restart response")
 				}
+				c.setConnected(sessionID)
 				c.lg.Info().Str("session", sessionID).Msg("acp agent restarted")
 				return nil
 			case bridgeOpError:
@@ -744,14 +664,8 @@ func (c *ACPClient) applyFrame(f frame, result *ChatResult) bool {
 	if f.Op != bridgeOpEvent || len(f.Data) == 0 {
 		return false
 	}
-	if result != nil {
-		if result.OpID == "" {
-			result.OpID = f.OpID
-			if result.OpID == "" {
-				result.OpID = f.ev.OpID
-			}
-		}
-		result.RawEvents = append(result.RawEvents, append(json.RawMessage(nil), f.Data...))
+	if result != nil && result.OpID == "" {
+		result.OpID = f.OpID
 	}
 	return result.apply(f, c.usageModel())
 }
@@ -876,13 +790,11 @@ func parseOpAndSession(raw json.RawMessage) (bridgeOp, string) {
 	return m.Op, m.SessionID
 }
 
-// parseConnected reads what a connected frame says about a connect: answers
-// is the connectId it replies to, empty for a broadcast or the state a new
-// socket is shown, nil from a bridge that predates the field.
-func parseConnected(raw json.RawMessage) (resumed *bool, answers *string) {
+// A broadcast has an empty connectId. Only accept the reply to our request.
+func parseConnected(raw json.RawMessage) (resumed *bool, answers string) {
 	var m struct {
-		Resumed   *bool   `json:"resumed"`
-		ConnectID *string `json:"connectId"`
+		Resumed   *bool  `json:"resumed"`
+		ConnectID string `json:"connectId"`
 	}
 	_ = json.Unmarshal(raw, &m)
 	return m.Resumed, m.ConnectID
@@ -908,7 +820,7 @@ func WaitForACPReady(ctx context.Context, host string, port int, password string
 		return errBridgePasswordRequired
 	}
 	deadline := time.Now().Add(maxWait)
-	url := fmt.Sprintf("ws://%s:%d/ws", host, port)
+	url := fmt.Sprintf("ws://%s:%d/ws?probe=ready", host, port)
 	for time.Now().Before(deadline) {
 		select {
 		case <-ctx.Done():

@@ -1,11 +1,13 @@
 package handlers_test
 
 import (
+	"encoding/json"
 	"net/http"
 	"testing"
 	"time"
 
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
 )
 
 func TestM4SandboxHTTPContract(t *testing.T) {
@@ -15,12 +17,11 @@ func TestM4SandboxHTTPContract(t *testing.T) {
 	c.request("list_empty", http.MethodGet, sandboxes, nil, http.StatusOK)
 	stamp := time.Date(2025, time.January, 2, 11, 0, 0, 0, time.UTC)
 	seedM4HTTPRows(t, hn,
-		&models.Sandbox{ID: 101, Name: "m4-live", Profile: "fixture-agent", Purpose: models.SandboxPurposeRun, Status: models.SandboxStatusRunning,
-			RunID: "run-live", NodeID: "step", WorkflowID: "fixture-workflow", WorkflowName: "Fixture workflow",
+		&models.Sandbox{ID: 101, ProjectID: new("project-101"), ProjectOwner: "admin", Name: sandboxtest.LocalID("m4-live"), Profile: "fixture-agent", Status: models.SandboxStatusRunning,
 			ACPPort: 4170, CodeServerPort: 4171, CreatedAt: stamp, UpdatedAt: stamp, LastActiveAt: &stamp},
-		&models.Sandbox{ID: 102, Name: "m4-archived", Profile: "fixture-agent", Purpose: models.SandboxPurposeSolo, Status: models.SandboxStatusStopped,
-			ThreadID: "solo-archived", CreatedAt: stamp.Add(time.Hour), UpdatedAt: stamp.Add(time.Hour)},
-		&models.SandboxLog{Name: "m4-archived", Content: "archived line\n", CreatedAt: stamp, UpdatedAt: stamp},
+		&models.Sandbox{ID: 102, ProjectID: new("project-102"), ProjectOwner: "admin", Name: sandboxtest.LocalID("m4-archived"), Profile: "fixture-agent", Status: models.SandboxStatusStopped,
+			CreatedAt: stamp.Add(time.Hour), UpdatedAt: stamp.Add(time.Hour)},
+		&models.SandboxLog{Name: sandboxtest.LocalID("m4-archived"), Content: "archived line\n", CreatedAt: stamp, UpdatedAt: stamp},
 	)
 	hn.fg.Seed("m4-live")
 	hn.fg.SetEndpoints("m4-live", map[string]string{
@@ -36,8 +37,42 @@ func TestM4SandboxHTTPContract(t *testing.T) {
 	c.request("get_missing", http.MethodGet, sandboxes+"/999", nil, http.StatusNotFound)
 	c.request("log_live", http.MethodGet, sandboxes+"/101/log", nil, http.StatusOK)
 	c.request("log_archived", http.MethodGet, sandboxes+"/102/log", nil, http.StatusOK)
-	c.request("log_missing", http.MethodGet, sandboxes+"/999/log", nil, http.StatusOK)
-	c.request("stop_missing", http.MethodPost, sandboxes+"/999/stop", nil, http.StatusConflict)
-	c.request("destroy_missing", http.MethodDelete, sandboxes+"/999", nil, http.StatusConflict)
+	c.request("log_missing", http.MethodGet, sandboxes+"/999/log", nil, http.StatusNotFound)
+	c.request("stop_missing", http.MethodPost, sandboxes+"/999/stop", nil, http.StatusNotFound)
 	c.assertGolden("sandbox_m4_http_contract.json")
+}
+
+func TestSandboxLogDistinguishesEmptyAndUnavailable(t *testing.T) {
+	hn := newHarness(t)
+	name := sandboxtest.LocalID("no-archive")
+	seedM4HTTPRows(t, hn, &models.Sandbox{ID: 103, Name: name, ProjectID: new("log-test"), ProjectOwner: "admin", Status: models.SandboxStatusStopped})
+	fetch := func(status int) map[string]any {
+		t.Helper()
+		w := hn.do(http.MethodGet, "/api/sandboxes/103/log", nil)
+		var got map[string]any
+		if w.Code != status || json.Unmarshal(w.Body.Bytes(), &got) != nil {
+			t.Fatalf("log status %d: %s", w.Code, w.Body)
+		}
+		return got
+	}
+	if empty := fetch(http.StatusOK); empty["found"] != false || empty["code"] != nil {
+		t.Fatalf("missing archive = %v", empty)
+	}
+	checkFailure := func() {
+		t.Helper()
+		got := fetch(http.StatusBadGateway)
+		if got["code"] != "sandbox_log_unavailable" || got["message"] != "sandbox log read failed" || len(got) != 2 {
+			t.Fatalf("log failure = %v", got)
+		}
+	}
+	hn.fg.FailStatus = true
+	checkFailure()
+	hn.fg.FailStatus = false
+	if err := hn.db.Migrator().DropTable(&models.SandboxLog{}); err != nil {
+		t.Fatal(err)
+	}
+	checkFailure()
+	hn.fg.Seed(name)
+	hn.fg.FailLogs = true
+	checkFailure()
 }

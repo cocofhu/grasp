@@ -1,13 +1,13 @@
 # 修改 Agent 文案和 API 错误码
 
-先确定读者。工作流节点和 Solo 会话使用启动时保存的语言。浏览器使用当前界面语言，请求由 `Accept-Language` 标明。历史会话恢复时继续使用原快照。
+先确定读者。会话使用启动时保存的语言。浏览器使用当前界面语言，请求由 `Accept-Language` 标明。历史会话恢复时继续使用原快照。
 
 | 文案出现在哪里 | 修改位置 | 语言与参数 |
 | --- | --- | --- |
 | 服务端拼装的 Agent 提示、产物契约、MCP 工具说明和返回值 | `server/internal/prompts/locales/{zh-CN,en}/`、`keys.go` | `prompts.Text(l, key, prompts.Args{…})`，Go `text/template` 命名参数，如 `{{.Count}}` |
 | 沙箱进程产生的提示、命令结果、桌面工具说明 | `sandbox-gateway/sandbox/internal/i18n/catalog.go` | 同一个 `Key` 在 `zh` 和 `en` 两张表各有一项。`i18n.T(key, args...)` 从 `GRASP_AGENT_LANGUAGE` 取语言。需要 `%w` 时用 `fmt.Errorf(i18n.F(key), err)` |
 | Web 界面、浏览器代表用户发给 Agent 的固定文字 | `web/src/locales/{zh-CN,en}/` 下相同的 JSON 文件和键 | vue-i18n 的 `t(key, { count })` 对应 `{count}`。使用新分组文件时，也要在 `web/src/lib/shared/loadLocaleMessages.ts` 两种语言的加载表登记 |
-| 角色使命、工作区技能、平台注入的规则 | `server/internal/agentcatalog/internal/app/team_embed/<Role>/workspace/` 与 `workspace.en/`，或 `server/internal/sandboxgw/confighome/skills_embed/` 与其 `en/` | 两套目录用相同的相对路径。向导的节点提示另见 `team_embed/default-workflow.json` 和 `onboarding_names.go` |
+| 角色使命、工作区技能、平台注入的规则 | `server/internal/agentcatalog/internal/app/team_embed/<Role>/workspace/` 与 `workspace.en/`，或 `server/internal/sandboxgw/confighome/skills_embed/` 与其 `en/` | 两套目录用相同的相对路径。 |
 
 重跑向导时，Solo 按 `workspace/AGENTS.md` 全文识别内置模板，并核对 `agent.json` 中的语言。用户改写或删除的说明会保留，只有请求切换已保存的语言时才需要提示。若配置语言与已识别的内置模板冲突，或配置无法解析，完成页会提示用户在 Agent Studio 中检查。早期安装缺少语言字段时，向导可以从任一内置模板识别原语言。若说明也已自定义，则保留并提示。以后修改内置模板时，要考虑旧模板能否继续识别。
 
@@ -56,7 +56,7 @@ npx vitest run src/locales/localeGuard.test.ts
 
 - 从 `sandbox-gateway/sandbox/` 运行 `go test ./internal/i18n`，验证双语键、`fmt` 格式符的顺序及类型，以及目录外的中文守卫。缺省语言是中文，`GRASP_AGENT_LANGUAGE=en` 选择英文。目录随服务端发布的运行时包分发。
 - 从 `server/` 运行 `go test ./internal/agentcatalog/internal/app ./internal/onboarding/... -run 'TestRolePacksHaveEnglishWorkspaces|TestOnboarding'` 和 `go test ./internal/sandbox -run 'TestEnglishPlatformAssetsMirrorChinese|TestEnglishConfigHomeUsesEnglishAssets'`。Web 的 `localeGuard` 另检查双语键、英文例外名单和每个登记错误码的翻译。
-- 在 PR 中列出英文改动和对应中文来源，标明「英文待审」。熟悉 Agent 行为的审阅人应对照实际工具 schema、节点判定和角色包，核对必填与可选字段、调用顺序、何时等待用户、成功与失败的路由，以及工作分支与目标分支的方向。记录人工审阅结论后再合并。
+- 在 PR 中列出英文改动和对应中文来源，标明「英文待审」。熟悉 Agent 行为的审阅人应对照实际工具 schema、会话授权和角色包，核对必填与可选字段、调用顺序、何时等待用户、成功与失败的路由，以及工作分支与目标分支的方向。记录人工审阅结论后再合并。
 
 ## 何时可以删除历史中文匹配
 

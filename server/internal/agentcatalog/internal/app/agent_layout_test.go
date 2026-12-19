@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/agentcatalog/api/profile"
 	"github.com/cocofhu/grasp/internal/clicatalog"
 )
 
@@ -34,8 +35,8 @@ func TestAgentLayoutPersistRoundTrip(t *testing.T) {
 	if got.Layout.WorkspaceDir != "/srv/code" {
 		t.Fatalf("workspaceDir = %q, want /srv/code", got.Layout.WorkspaceDir)
 	}
-	if got.Layout.ConfigRoot != DefaultConfigRoot {
-		t.Fatalf("configRoot = %q, want default %q", got.Layout.ConfigRoot, DefaultConfigRoot)
+	if got.Layout.ConfigRoot != profile.DefaultConfigRoot {
+		t.Fatalf("configRoot = %q, want default %q", got.Layout.ConfigRoot, profile.DefaultConfigRoot)
 	}
 
 	// The layout is materialized on disk (so the runtime's agent.json reader
@@ -51,7 +52,7 @@ func TestAgentLayoutPersistRoundTrip(t *testing.T) {
 	if cfg.Layout == nil {
 		t.Fatal("agent.json missing layout block")
 	}
-	if cfg.Layout.WorkspaceDir != "/srv/code" || cfg.Layout.ConfigRoot != DefaultConfigRoot {
+	if cfg.Layout.WorkspaceDir != "/srv/code" || cfg.Layout.ConfigRoot != profile.DefaultConfigRoot {
 		t.Fatalf("on-disk layout = %+v", *cfg.Layout)
 	}
 }
@@ -73,7 +74,7 @@ func TestAgentLayoutDefaultsWhenAbsent(t *testing.T) {
 	if !ok {
 		t.Fatal("agent not found")
 	}
-	if got.Layout.ConfigRoot != DefaultConfigRoot || got.Layout.WorkspaceDir != DefaultWorkspaceDir {
+	if got.Layout.ConfigRoot != profile.DefaultConfigRoot || got.Layout.WorkspaceDir != profile.DefaultWorkspaceDir {
 		t.Fatalf("layout = %+v, want defaults", got.Layout)
 	}
 }

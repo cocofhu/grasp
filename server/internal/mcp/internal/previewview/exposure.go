@@ -14,13 +14,9 @@ func StrategyName(exp api.Exposer) string {
 	return exp.Name()
 }
 
-// RecordURL retains an existing URL until a registration using a different
-// strategy is bound again. A legacy registration can be read from its host.
-func RecordURL(ctx context.Context, exp api.Exposer, target api.Target, binding api.Binding, current string) string {
-	if binding.Strategy != api.Unset && string(binding.Strategy) != StrategyName(exp) {
-		return current
-	}
-	if exp == nil {
+// RecordURL exposes only registrations bound under the current strategy.
+func RecordURL(ctx context.Context, exp api.Exposer, target api.Target, binding api.Binding) string {
+	if exp == nil || string(binding.Strategy) != exp.Name() {
 		return ""
 	}
 	return exp.URL(ctx, target, binding)

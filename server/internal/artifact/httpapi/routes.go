@@ -5,31 +5,22 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// RegisterRunArtifacts mounts the artifact routes associated with a run.
-func RegisterRunArtifacts(routes gin.IRoutes, config transport.Config) {
+// RegisterSessionArtifacts is mounted on the session router group.
+func RegisterSessionArtifacts(session gin.IRoutes, config transport.Config) {
 	h := &artifactRoutes{config}
-	routes.GET("/runs/:id/artifacts", h.RunArtifacts)
-	routes.GET("/runs/:id/artifacts/pack", h.PackRunArtifacts)
+	session.GET("/artifacts", h.SessionArtifacts)
+	session.GET("/artifacts/pack", h.PackSessionArtifacts)
 }
 
-// RegisterArtifactCatalog mounts the workspace artifact catalog routes.
 func RegisterArtifactCatalog(routes gin.IRoutes, config transport.Config) {
 	h := &artifactRoutes{config}
 	routes.GET("/artifacts", h.ListArtifacts)
-	routes.GET("/artifacts/tree", h.ArtifactTree)
-	routes.GET("/artifacts/:id/content", h.ArtifactContent)
-	routes.GET("/artifacts/:id/versions", h.ArtifactVersions)
-	routes.GET("/artifacts/:id/versions/:rev/content", h.ArtifactVersionContent)
-	routes.GET("/artifacts/:id/download", h.DownloadArtifact)
-	routes.HEAD("/artifacts/:id/download", h.DownloadArtifact)
-	routes.GET("/artifacts/:id/raw", h.ArtifactRaw)
-	routes.HEAD("/artifacts/:id/raw", h.ArtifactRaw)
-	routes.DELETE("/artifacts/:id", withWriteAccess(config.ArtifactWrite, h.DeleteArtifact)...)
-}
-
-func withWriteAccess(access, endpoint gin.HandlerFunc) []gin.HandlerFunc {
-	if access == nil {
-		return []gin.HandlerFunc{endpoint}
-	}
-	return []gin.HandlerFunc{access, endpoint}
+	routes.GET("/artifacts/:id/content", h.authorize, h.ArtifactContent)
+	routes.GET("/artifacts/:id/versions", h.authorize, h.ArtifactVersions)
+	routes.GET("/artifacts/:id/versions/:rev/content", h.authorize, h.ArtifactVersionContent)
+	routes.GET("/artifacts/:id/download", h.authorize, h.DownloadArtifact)
+	routes.HEAD("/artifacts/:id/download", h.authorize, h.DownloadArtifact)
+	routes.GET("/artifacts/:id/raw", h.authorize, h.ArtifactRaw)
+	routes.HEAD("/artifacts/:id/raw", h.authorize, h.ArtifactRaw)
+	routes.DELETE("/artifacts/:id", h.authorize, h.DeleteArtifact)
 }

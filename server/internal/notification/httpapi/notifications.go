@@ -44,7 +44,7 @@ func Register(api gin.IRoutes, cfg Config) {
 type handlers struct{ Config }
 
 type markReadBody struct {
-	RunID string `json:"runId"`
+	SessionID string `json:"sessionId"`
 }
 
 type statusResponse struct {
@@ -67,7 +67,7 @@ func (h handlers) start(c *gin.Context) (notificationapi.Service, string, bool) 
 	return svc, username, true
 }
 
-// list returns a paginated slice of terminal-run inbox rows plus true totals.
+// list returns a paginated slice of chat inbox rows plus true totals.
 func (h handlers) list(c *gin.Context) {
 	svc, username, ok := h.start(c)
 	if !ok {
@@ -100,7 +100,7 @@ func (h handlers) list(c *gin.Context) {
 	c.JSON(http.StatusOK, result)
 }
 
-// markRead inserts a read row for one runId.
+// markRead inserts a read row for one sessionId.
 func (h handlers) markRead(c *gin.Context) {
 	svc, username, ok := h.start(c)
 	if !ok {
@@ -111,8 +111,8 @@ func (h handlers) markRead(c *gin.Context) {
 		h.WriteError(c, h.InvalidBody)
 		return
 	}
-	if err := svc.MarkRead(username, body.RunID); err != nil {
-		if errors.Is(err, notificationapi.ErrRunIDRequired) {
+	if err := svc.MarkRead(username, body.SessionID); err != nil {
+		if errors.Is(err, notificationapi.ErrSessionIDRequired) {
 			h.WriteErrorStatus(c, http.StatusBadRequest, err)
 			return
 		}

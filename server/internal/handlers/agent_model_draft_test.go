@@ -10,7 +10,7 @@ import (
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
 
 	"github.com/cocofhu/grasp/internal/handlers"
-	"github.com/cocofhu/grasp/internal/modelrouting"
+	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
 	"github.com/gin-gonic/gin"
 )
 
@@ -20,7 +20,7 @@ func TestUnconfiguredAgentDraftDoesNotDeriveModelBinding(t *testing.T) {
 		t.Fatal(err)
 	}
 	validated := false
-	agents.SetModelBindingResolver(func(_ string, binding *modelrouting.Binding) error {
+	agents.SetModelBindingResolver(func(_ string, binding *modelrouting.AgentBinding) error {
 		validated = true
 		return modelrouting.ValidateConfigurationReference(binding)
 	})
@@ -56,8 +56,7 @@ func TestUnconfiguredAgentDraftDoesNotDeriveModelBinding(t *testing.T) {
 	if saved.ModelBinding != nil {
 		t.Fatal("draft acquired an implicit model binding")
 	}
-	draft.ModelBinding = &modelrouting.Binding{Kind: "platform", CredentialID: "old-key"}
-	body, _ = json.Marshal(draft)
+	body = []byte(`{"inheritModel":false,"acpBackend":"cursor","modelBinding":{"kind":"platform","credentialId":"old-key"}}`)
 	if response = call("PUT", body); response.Code != 400 {
 		t.Fatalf("direct binding accepted: %d %s", response.Code, response.Body)
 	}

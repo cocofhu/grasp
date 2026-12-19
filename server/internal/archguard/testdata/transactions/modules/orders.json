@@ -1,0 +1,15 @@
+{
+  "layer": "domain",
+  "context": "Orders",
+  "summary": "Fixture",
+  "paths": [
+    "internal/orders",
+    "internal/orders/internal/store"
+  ],
+  "tables": [
+    "Order"
+  ],
+  "deps": [
+    "artifacts"
+  ]
+}

@@ -2,20 +2,25 @@ package chatsession
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
+	"errors"
 	"sort"
 	"time"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
+	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/models"
 )
 
 // PendingTurn is one stored unfinished turn of a session.
 type PendingTurn struct {
-	ID      string
-	Started bool
-	Payload []byte
+	RequestID, Digest string
+	ID                string
+	Started           bool
+	Payload           []byte
 	// EnqueuedAt is when the turn was first stored; rewrites keep it.
 	EnqueuedAt time.Time
 }
@@ -24,7 +29,10 @@ type PendingTurn struct {
 // restarted server can restore them. A nil store, or one without a database,
 // stores nothing.
 type PendingStore struct {
-	db *gorm.DB
+	expected  []PendingTurn
+	fenced    bool
+	db        *gorm.DB
+	onDiscard func(context.Context, string, []string) error
 }
 
 // NewPendingStore wraps db.
@@ -32,43 +40,120 @@ func NewPendingStore(db *gorm.DB) *PendingStore {
 	return &PendingStore{db: db}
 }
 
+// ErrQueueReplaced signals that another process has advanced the stored FIFO.
+var ErrQueueReplaced = errors.New("durable queue changed in another controller")
+
+// Fenced makes a private, serialized writer for one FIFO. A recovered worker
+// must present the snapshot it read, even for the first activation.
+func (p *PendingStore) Fenced() *PendingStore {
+	if !p.enabled() {
+		return nil
+	}
+	return &PendingStore{db: p.db, onDiscard: p.onDiscard, fenced: true}
+}
+
+func (p *PendingStore) Expect(items []PendingTurn) {
+	if p != nil {
+		p.expected = items
+	}
+}
+
+// WithDiscard returns a store that settles removed waiters in the same
+// transaction as the FIFO edit. Active turns settle through their worker.
+func (p *PendingStore) WithDiscard(fn func(context.Context, string, []string) error) *PendingStore {
+	return &PendingStore{db: p.db, onDiscard: fn}
+}
+
+// ClearPolicy decides which removed turns need settlement. Returning an
+// error vetoes the entire edit before any turn or transcript is changed.
+type ClearPolicy func(started bool, payload []byte) (settle bool, err error)
+
+func (p *PendingStore) discardWaiters(ctx context.Context, key string, before []models.ChatPendingTurn, after []PendingTurn, policy ClearPolicy) error {
+	if p.onDiscard == nil && policy == nil || len(before) == 0 {
+		return nil
+	}
+	kept := make(map[string]bool, len(after))
+	for _, turn := range after {
+		kept[turn.ID] = true
+	}
+	var removed []string
+	for _, row := range before {
+		if kept[row.ID] {
+			continue
+		}
+		settle := !row.Started
+		if policy != nil {
+			var err error
+			settle, err = policy(row.Started, row.Payload)
+			if err != nil {
+				return err
+			}
+		}
+		if settle {
+			removed = append(removed, row.ID)
+		}
+	}
+	if len(removed) == 0 || p.onDiscard == nil {
+		return nil
+	}
+	return p.onDiscard(ctx, key, removed)
+}
+
 func (p *PendingStore) enabled() bool { return p != nil && p.db != nil }
+
+// SaveFirst joins the caller's session creation transaction. The first
+// receipt and FIFO snapshot become visible with their new conversation.
+func (p *PendingStore) SaveFirst(ctx context.Context, surface, key string, first PendingTurn) error {
+	if !p.enabled() {
+		return ErrPendingSave
+	}
+	db := database.NewHandle(p.db).For(ctx).WithContext(ctx)
+	return NewPendingStore(db).Save(surface, key, []PendingTurn{first})
+}
 
 // Save replaces the stored turns of one session with turns, in order.
 func (p *PendingStore) Save(surface, key string, turns []PendingTurn) error {
+	return p.save(surface, key, turns, nil)
+}
+
+// Clear drops a queue without a live worker. The owner can identify activated
+// turns that never reached the agent and settle them like ordinary waiters.
+func (p *PendingStore) Clear(surface, key string, policy ClearPolicy) error {
+	return p.save(surface, key, nil, policy)
+}
+
+func (p *PendingStore) save(surface, key string, turns []PendingTurn, policy ClearPolicy) error {
 	if !p.enabled() {
 		return nil
+	}
+	fields := []string{"id", "created_at", "started"}
+	if policy != nil || p.fenced {
+		fields = append(fields, "payload")
 	}
 	var staged bool
 	err := p.db.Transaction(func(tx *gorm.DB) error {
 		var existing []models.ChatPendingTurn
-		if err := tx.Select("id", "created_at").Where("surface = ? AND session_key = ?", surface, key).
-			Find(&existing).Error; err != nil {
+		query := tx.Select(fields).Where("surface = ? AND session_key = ?", surface, key)
+		if policy != nil || p.fenced {
+			query = query.Order("position asc").Clauses(clause.Locking{Strength: "UPDATE"})
+		}
+		if err := query.Find(&existing).Error; err != nil {
 			return err
 		}
-		enqueued := make(map[string]time.Time, len(existing))
-		for _, row := range existing {
-			enqueued[row.ID] = row.CreatedAt
-		}
-		if err := tx.Where("surface = ? AND session_key = ?", surface, key).
-			Delete(&models.ChatPendingTurn{}).Error; err != nil {
-			return err
-		}
-		if len(turns) == 0 {
-			staged = true
-			return nil
-		}
-		now := time.Now()
-		rows := make([]models.ChatPendingTurn, 0, len(turns))
-		for i, t := range turns {
-			at, ok := enqueued[t.ID]
-			if !ok {
-				at = now
+		if p.fenced {
+			if !samePending(existing, p.expected) {
+				return ErrQueueReplaced
 			}
-			rows = append(rows, models.ChatPendingTurn{ID: t.ID, Surface: surface, SessionKey: key,
-				Position: i, Started: t.Started, Payload: t.Payload, CreatedAt: at})
+			// A dispatch checkpoint can validate ownership without changing
+			// the payload. Avoid rewriting the entire FIFO in this case.
+			if samePending(existing, turns) {
+				return nil
+			}
 		}
-		if err := tx.Create(&rows).Error; err != nil {
+		if err := p.discardWaiters(database.WithTx(tx.Statement.Context, tx), key, existing, turns, policy); err != nil {
+			return err
+		}
+		if err := replacePendingTurns(tx, surface, key, existing, turns); err != nil {
 			return err
 		}
 		staged = true
@@ -78,15 +163,55 @@ func (p *PendingStore) Save(surface, key string, turns []PendingTurn) error {
 	// session still serializes edits, so verify this exact snapshot before
 	// deciding whether a caller must retry.
 	if err != nil && staged && p.matches(surface, key, turns) {
-		return nil
+		err = nil
+	}
+	if err == nil && p.fenced {
+		p.expected = turns
 	}
 	return err
+}
+
+// replacePendingTurns preserves enqueue times and creates receipts only for
+// new requests. Both writes belong to the caller's queue transaction.
+func replacePendingTurns(tx *gorm.DB, surface, key string, existing []models.ChatPendingTurn, turns []PendingTurn) error {
+	enqueued := make(map[string]time.Time, len(existing))
+	for _, row := range existing {
+		enqueued[row.ID] = row.CreatedAt
+	}
+	if err := tx.Where("surface = ? AND session_key = ?", surface, key).
+		Delete(&models.ChatPendingTurn{}).Error; err != nil {
+		return err
+	}
+	if len(turns) == 0 {
+		return nil
+	}
+	now := time.Now()
+	rows := make([]models.ChatPendingTurn, 0, len(turns))
+	for i, t := range turns {
+		at, ok := enqueued[t.ID]
+		if !ok {
+			at = now
+			if t.RequestID != "" {
+				// Insert before replacing the FIFO, in this same transaction.
+				receipt := models.ChatReceipt{SessionID: key, RequestID: t.RequestID, TurnID: t.ID, Digest: t.Digest}
+				if err := tx.Create(&receipt).Error; err != nil {
+					return err
+				}
+			}
+		}
+		rows = append(rows, models.ChatPendingTurn{ID: t.ID, Surface: surface, SessionKey: key,
+			Position: i, Started: t.Started, Payload: t.Payload, CreatedAt: at})
+	}
+	return tx.Create(&rows).Error
 }
 
 func (p *PendingStore) matches(surface, key string, turns []PendingTurn) bool {
 	var rows []models.ChatPendingTurn
 	err := p.db.Where("surface = ? AND session_key = ?", surface, key).Order("position asc").Find(&rows).Error
-	if err != nil || len(rows) != len(turns) {
+	return err == nil && samePending(rows, turns)
+}
+func samePending(rows []models.ChatPendingTurn, turns []PendingTurn) bool {
+	if len(rows) != len(turns) {
 		return false
 	}
 	for i, row := range rows {
@@ -96,11 +221,6 @@ func (p *PendingStore) matches(surface, key string, turns []PendingTurn) bool {
 		}
 	}
 	return true
-}
-
-// Clear drops the stored turns of one session.
-func (p *PendingStore) Clear(surface, key string) error {
-	return p.Save(surface, key, nil)
 }
 
 // Load returns every stored session of surface, each in FIFO order, and the
@@ -148,7 +268,11 @@ func Persister[T any](p *PendingStore, surface, key string, id func(T) string) f
 			if err != nil {
 				return err
 			}
-			turns = append(turns, PendingTurn{ID: id(item), Started: started, Payload: payload})
+			entry := PendingTurn{ID: id(item), Started: started, Payload: payload}
+			if keyed, ok := any(item).(KeyedInput); ok {
+				entry.RequestID, entry.Digest = keyed.ReceiptKey()
+			}
+			turns = append(turns, entry)
 			return nil
 		}
 		if hasActive {
@@ -163,4 +287,32 @@ func Persister[T any](p *PendingStore, surface, key string, id func(T) string) f
 		}
 		return p.Save(surface, key, turns)
 	}
+}
+
+// HasPending checks for an unfinished turn without modifying a newer incarnation.
+func (p *PendingStore) HasPending(surface, key string) (bool, error) {
+	if !p.enabled() {
+		return false, nil
+	}
+	var n int64
+	err := p.db.Model(&models.ChatPendingTurn{}).Where("surface = ? AND session_key = ?", surface, key).Count(&n).Error
+	return n > 0, err
+}
+
+// Check the same activation token used by the FIFO in the transaction
+// that settles the transcript. A retired worker must leave its successor alone.
+func OwnsTurn(tx *gorm.DB, surface, sessionID, turnID, claim string) (bool, error) {
+	var pending models.ChatPendingTurn
+	err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("payload").Where("surface = ? AND session_key = ? AND id = ? AND started = ?", surface, sessionID, turnID, true).Take(&pending).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	var saved struct{ Claim string }
+	if err := json.Unmarshal(pending.Payload, &saved); err != nil {
+		return false, err
+	}
+	return saved.Claim == claim, nil
 }

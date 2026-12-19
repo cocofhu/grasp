@@ -1,11 +1,13 @@
 package store
 
 import (
+	"context"
+	"strings"
 	"time"
 
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/models"
-	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/record"
+	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/api/record"
 	"gorm.io/gorm"
 )
 
@@ -13,9 +15,8 @@ type Records struct{ db database.Handle }
 
 func NewRecords(db *gorm.DB) *Records { return &Records{db: database.NewHandle(db)} }
 
-// connection preserves the GORM session supplied by the caller. Operations
-// that have their own request context continue applying it to this session.
-func (s *Records) connection() *gorm.DB { return s.db.Connection() }
+// connection preserves the supplied GORM session for operations without a request context.
+func (s *Records) connection() *gorm.DB { return s.db.For(context.Background()) }
 
 func Tables() []any { return []any{&models.Sandbox{}, &models.SandboxLog{}} }
 
@@ -27,6 +28,20 @@ func (s *Records) Get(id uint) (*sandboxrecord.Resident, error) {
 	}
 	resident := sandboxrecord.Resident(row)
 	return &resident, nil
+}
+
+// DataPlanePassword resolves only the credential needed for a gateway dial.
+// An empty name or failed lookup must never select another sandbox.
+func (s *Records) DataPlanePassword(name string) string {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return ""
+	}
+	var row models.Sandbox
+	if err := s.connection().Select("token").Where("name = ?", name).First(&row).Error; err != nil {
+		return ""
+	}
+	return row.Token
 }
 
 func (s *Records) ByName(name string) (*sandboxrecord.Resident, error) {
@@ -53,34 +68,6 @@ func readResidents(q *gorm.DB) ([]sandboxrecord.Resident, error) {
 		residents[i] = sandboxrecord.Resident(row)
 	}
 	return residents, err
-}
-
-func (s *Records) LatestForRun(runID string) (sandboxrecord.Resident, error) {
-	var row models.Sandbox
-	err := s.connection().Where("run_id = ? AND purpose = ?", runID, "run").Order("updated_at desc").First(&row).Error
-	return sandboxrecord.Resident(row), err
-}
-
-// RunNode selects the most recent record specific to the node. When none is
-// present, it looks for the run's shared sandbox.
-func (s *Records) RunNode(runID, nodeID string) (sandboxrecord.Resident, error) {
-	row, err := s.runNode(runID, nodeID)
-	return sandboxrecord.Resident(row), err
-}
-
-func (s *Records) runNode(runID, nodeID string) (models.Sandbox, error) {
-	var row models.Sandbox
-	err := s.connection().Where("run_id = ? AND node_id = ? AND purpose = ?", runID, nodeID, "run").
-		Order("updated_at desc").First(&row).Error
-	if err == nil || runID == "" {
-		return row, err
-	}
-	var shared models.Sandbox
-	if s.connection().Where("run_id = ? AND purpose = ? AND shared = ?", runID, "run", true).
-		Order("updated_at desc").First(&shared).Error != nil {
-		return row, err
-	}
-	return shared, nil
 }
 
 func (s *Records) IDByName(name string) uint {

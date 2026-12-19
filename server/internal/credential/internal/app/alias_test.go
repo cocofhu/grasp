@@ -16,7 +16,7 @@ func TestCredentialAliasLookupFailureIsNotAvailable(t *testing.T) {
 	if err := sqlDB.Close(); err != nil {
 		t.Fatal(err)
 	}
-	alias, taken, err := s.credentialAliasTaken(envauth.EnvCursorAPIKey, "Cursor", "")
+	alias, taken, err := s.credentialAliasTaken(t.Context(), envauth.EnvCursorAPIKey, "Cursor", "")
 	if err == nil || taken || alias != "" {
 		t.Fatalf("alias=%q taken=%v err=%v", alias, taken, err)
 	}

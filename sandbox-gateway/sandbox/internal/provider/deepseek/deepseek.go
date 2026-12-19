@@ -135,7 +135,7 @@ func (p *Provider) Open(procCtx, handshakeCtx context.Context, opts provider.Ope
 	if prepared.Connection == nil && (model == "" || model == "auto") {
 		model = defaultModel
 	}
-	value, err := modelValueForRoute(panel.ConfigOptions, model, route, prepared.Connection == nil)
+	value, err := modelValueForRoute(panel.ConfigOptions, model, route)
 	if err == nil && panel.ModelID != value {
 		err = panel.SetConfigOption(handshakeCtx, "model", value)
 		if err == nil && panel.ModelID != value {
@@ -184,13 +184,9 @@ func reasoningOptions(options []acp.ConfigOption) (string, []string) {
 		if option.Category != "thought_level" || option.ID == "" {
 			continue
 		}
-		values := append([]acp.ConfigOptionValue(nil), option.Options...)
-		for _, group := range option.Groups {
-			values = append(values, group.Options...)
-		}
 		seen := map[string]bool{}
 		out := []string{}
-		for _, value := range values {
+		for _, value := range option.Options {
 			if value.Value != "" && !seen[value.Value] {
 				out = append(out, value.Value)
 				seen[value.Value] = true
@@ -208,11 +204,7 @@ func reasoningOption(options []acp.ConfigOption, effort string) (id, current str
 		if option.Category != "thought_level" {
 			continue
 		}
-		values := append([]acp.ConfigOptionValue(nil), option.Options...)
-		for _, group := range option.Groups {
-			values = append(values, group.Options...)
-		}
-		for _, value := range values {
+		for _, value := range option.Options {
 			if value.Value == effort && option.ID != "" {
 				return option.ID, option.CurrentValue, nil
 			}
@@ -221,19 +213,15 @@ func reasoningOption(options []acp.ConfigOption, effort string) (id, current str
 	return "", "", fmt.Errorf("dsh: reasoning effort %q is not advertised by the selected model", effort)
 }
 
-func modelValueForRoute(options []acp.ConfigOption, model, providerRoute string, legacy bool) (string, error) {
+func modelValueForRoute(options []acp.ConfigOption, model, providerRoute string) (string, error) {
 	for _, option := range options {
 		if option.ID != "model" {
 			continue
 		}
-		values := append([]acp.ConfigOptionValue(nil), option.Options...)
-		for _, group := range option.Groups {
-			values = append(values, group.Options...)
-		}
-		for _, value := range values {
+		for _, value := range option.Options {
 			var route []string
 			if json.Unmarshal([]byte(value.Value), &route) == nil && len(route) == 2 && route[0] == providerRoute &&
-				(model == route[1] || (legacy && (model == officialProvider+"/"+route[1] || model == value.Value))) {
+				model == route[1] {
 				return value.Value, nil
 			}
 		}

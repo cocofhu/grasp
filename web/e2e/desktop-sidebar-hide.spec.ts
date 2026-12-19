@@ -14,14 +14,8 @@ async function mockApi(page: Page) {
       return
     }
     const p = new URL(route.request().url()).pathname
-    if (p.includes('/workflows')) {
-      await route.fulfill({ json: [] })
-      return
-    }
-    if (p.includes('/runs')) {
-      await route.fulfill({ json: { items: [], total: 0, page: 1, pageSize: 20, hasMore: false } })
-      return
-    }
+    if (p.includes('/projects')) return route.fulfill({ json: { projects: [] } })
+    if (p.includes('/solo/sessions')) return route.fulfill({ json: { sessions: [] } })
     if (p.includes('/health') || p.includes('/live')) {
       await route.fulfill({ json: { status: 'ok', ready: true } })
       return
@@ -43,10 +37,10 @@ async function mockApi(page: Page) {
   })
 }
 
-async function openWorkflowSession(page: Page) {
+async function openSoloSession(page: Page) {
   await mockApi(page)
   await page.setViewportSize({ width: 1280, height: 800 })
-  await page.goto('/desktop-sidebar-hide.html?start=/runs/run-1/live')
+  await page.goto('/desktop-sidebar-hide.html?start=/solo/s1')
   await expect(page.getByTestId('page-live')).toBeVisible({ timeout: PAGE_READY_MS })
 }
 
@@ -126,7 +120,7 @@ test.describe('desktop sidebar hide', () => {
   test.describe.configure({ timeout: 120_000 })
 
   test('hide from brand, open from floating ball, persist, no toast', async ({ page }) => {
-    await openWorkflowSession(page)
+    await openSoloSession(page)
     const aside = sidebar(page)
     await expect(aside).toBeVisible()
     const expandedWidth = await page.locator('main').evaluate((el) => el.getBoundingClientRect().width)
@@ -177,8 +171,8 @@ test.describe('desktop sidebar hide', () => {
   test('full pages also use bottom-left floating ball (no edge-open)', async ({ page }) => {
     await mockApi(page)
     await page.setViewportSize({ width: 1280, height: 800 })
-    await page.goto('/desktop-sidebar-hide.html?start=/runs/r1')
-    await expect(page.getByTestId('page-run')).toBeVisible({ timeout: PAGE_READY_MS })
+    await page.goto('/desktop-sidebar-hide.html?start=/sandboxes/1/console')
+    await expect(page.getByTestId('page-console')).toHaveText('/sandboxes/1/console', { timeout: PAGE_READY_MS })
     await expect(page.getByTestId('desktop-nav-hide')).toBeVisible()
     await page.getByTestId('desktop-nav-hide').click()
     await expectSidebarCollapsed(page)
@@ -190,7 +184,7 @@ test.describe('desktop sidebar hide', () => {
     expect(box?.x ?? 99).toBeLessThan(40)
     await expect(page.getByTestId('desktop-nav-edge-open')).toHaveCount(0)
     await expect(page.getByTestId('app-full-main')).not.toHaveClass(/pl-11/)
-    await page.screenshot({ path: path.join(shotDir, '03-full-run-hidden-ball.png') })
+    await page.screenshot({ path: path.join(shotDir, '03-full-console-hidden-ball.png') })
 
     await armExpandStopwatch(page)
     await ball.click()
@@ -199,18 +193,18 @@ test.describe('desktop sidebar hide', () => {
     await expect(page.getByTestId('floating-nav-ball')).toBeHidden()
 
     await page.getByTestId('desktop-nav-hide').click()
-    await page.goto('/desktop-sidebar-hide.html?start=/workflows/wf-1/edit')
-    await expect(page.getByTestId('page-editor')).toBeVisible({ timeout: PAGE_READY_MS })
+    await page.goto('/desktop-sidebar-hide.html?start=/sandboxes/1/console?tab=computer')
+    await expect(page.getByTestId('page-console')).toHaveText('/sandboxes/1/console?tab=computer', { timeout: PAGE_READY_MS })
     await expect(page.getByTestId('floating-nav-ball')).toBeVisible()
     await expect(page.getByTestId('desktop-nav-edge-open')).toHaveCount(0)
-    await page.screenshot({ path: path.join(shotDir, '04-full-editor-hidden-ball.png') })
+    await page.screenshot({ path: path.join(shotDir, '04-full-desktop-hidden-ball.png') })
 
     await page.goto('/desktop-sidebar-hide.html?start=/sandboxes/42/console')
-    await expect(page.getByTestId('page-console')).toBeVisible({ timeout: PAGE_READY_MS })
+    await expect(page.getByTestId('page-console')).toHaveText('/sandboxes/42/console', { timeout: PAGE_READY_MS })
     await expect(page.getByTestId('floating-nav-ball')).toBeVisible()
-    await page.screenshot({ path: path.join(shotDir, '05-full-console-hidden-ball.png') })
+    await page.screenshot({ path: path.join(shotDir, '05-other-console-hidden-ball.png') })
 
-    await page.goto('/desktop-sidebar-hide.html?start=/runs/run-1/live')
+    await page.goto('/desktop-sidebar-hide.html?start=/solo/s1')
     await expect(page.getByTestId('page-live')).toBeVisible({ timeout: PAGE_READY_MS })
     await expect(page.getByTestId('desktop-nav-edge-open')).toHaveCount(0)
     await expect(page.getByTestId('floating-nav-ball')).toBeVisible()
@@ -220,7 +214,7 @@ test.describe('desktop sidebar hide', () => {
   test('mobile floating ball opens drawer; returning to desktop keeps remembered hide', async ({
     page,
   }) => {
-    await openWorkflowSession(page)
+    await openSoloSession(page)
     await page.getByTestId('desktop-nav-hide').click()
     await expectSidebarCollapsed(page)
 

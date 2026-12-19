@@ -54,7 +54,7 @@ export interface paths {
         put?: never;
         /**
          * Save and release idle sandboxes
-         * @description Reports how many running records were stopped and how many were skipped. The compatibility field `destroyed` counts successful stops.
+         * @description Reports successful stops, busy or protected sandboxes skipped, and failed stop attempts separately. An inventory failure aborts the request.
          */
         post: operations["cleanupSandboxes"];
         delete?: never;
@@ -74,8 +74,7 @@ export interface paths {
         get: operations["getSandbox"];
         put?: never;
         post?: never;
-        /** Remove a sandbox and its recovery points */
-        delete: operations["destroySandbox"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -162,40 +161,6 @@ export interface paths {
         get?: never;
         /** Take or return control of a sandbox desktop */
         put: operations["setSandboxDesktopControl"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/runs/{id}/nodes/{nodeId}/sandbox": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Observe the sandbox assigned to a run node */
-        get: operations["getRunNodeSandbox"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/runs/{id}/nodes/{nodeId}/sandbox-log": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Read the live or archived log of a run node sandbox */
-        get: operations["getRunNodeSandboxLog"];
-        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -350,7 +315,15 @@ export interface operations {
             };
             401: components["responses"]["IdentitySessionUnauthorized"];
             403: components["responses"]["ArtifactCrossOrigin"];
-            503: components["responses"]["ArtifactServerHalting"];
+            /** @description Sandbox inventory is unavailable or the server is shutting down. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
         };
     };
     getSandbox: {
@@ -380,50 +353,6 @@ export interface operations {
             404: components["responses"]["SandboxReadFailure"];
         };
     };
-    destroySandbox: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Sandbox record ID. */
-                id: components["parameters"]["SandboxReadID"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The sandbox was removed. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SandboxDestroyResult"];
-                };
-            };
-            /** @description The sandbox record ID is invalid. */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ArtifactError"];
-                };
-            };
-            401: components["responses"]["IdentitySessionUnauthorized"];
-            403: components["responses"]["ArtifactCrossOrigin"];
-            /** @description The sandbox is missing, busy, or could not complete removal. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ArtifactError"];
-                };
-            };
-            503: components["responses"]["ArtifactServerHalting"];
-        };
-    };
     stopSandbox: {
         parameters: {
             query?: never;
@@ -451,7 +380,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             401: components["responses"]["IdentitySessionUnauthorized"];
@@ -462,7 +391,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             503: components["responses"]["ArtifactServerHalting"];
@@ -480,7 +409,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Live or archived output, a missing log, or a coded read failure. */
+            /** @description Live or archived output, or found=false when there is no log source. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -492,6 +421,7 @@ export interface operations {
             400: components["responses"]["SandboxReadFailure"];
             401: components["responses"]["SandboxReadFailure"];
             403: components["responses"]["SandboxReadFailure"];
+            502: components["responses"]["SandboxReadFailure"];
         };
     };
     connectSandboxTerminal: {
@@ -592,56 +522,6 @@ export interface operations {
             409: components["responses"]["SandboxReadFailure"];
             502: components["responses"]["SandboxReadFailure"];
             503: components["responses"]["SandboxReadFailure"];
-        };
-    };
-    getRunNodeSandbox: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-                nodeId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The live or provisioning sandbox view, or a confirmed absence. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RunNodeSandboxResult"];
-                };
-            };
-            401: components["responses"]["IdentitySessionUnauthorized"];
-            403: components["responses"]["ArtifactCrossOrigin"];
-        };
-    };
-    getRunNodeSandboxLog: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-                nodeId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Logs, a confirmed absence, or a coded log read failure. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SandboxLogView"];
-                };
-            };
-            401: components["responses"]["IdentitySessionUnauthorized"];
-            403: components["responses"]["ArtifactCrossOrigin"];
         };
     };
     downloadSandboxConfigBundle: {

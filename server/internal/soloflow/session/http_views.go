@@ -1,9 +1,8 @@
 package session
 
 import (
-	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/solo"
 	soloapi "github.com/cocofhu/grasp/internal/solo/api"
+	solo "github.com/cocofhu/grasp/internal/solo/api/storage"
 )
 
 // SessionRecord reads the saved session after checking its owner.
@@ -24,14 +23,18 @@ func (s *SoloService) PreviewModelContext(id, user string) (soloapi.SessionRecor
 	return solo.PresentSession(row), s.ServiceTiers(row), nil
 }
 
-// SandboxResources reads the current sandbox namespace of an owned session.
+// SandboxResources keeps the artifact pin scoped to the owned conversation.
 func (s *SoloService) SandboxResources(id, user string) (soloapi.SandboxResources, error) {
-	row, err := s.ResourceSandbox(id, user)
+	row, err := s.Require(id, user)
+	if err != nil {
+		return soloapi.SandboxResources{}, err
+	}
+	running, err := s.sessionSandboxRunning(row)
 	if err != nil {
 		return soloapi.SandboxResources{}, err
 	}
 	return soloapi.SandboxResources{
-		RunID: row.RunID, Running: row.Status == models.SandboxStatusRunning, PreviewArtifact: row.PreviewArtifact,
+		SessionID: row.ID, Running: running, PreviewArtifact: row.PreviewArtifact,
 	}, nil
 }
 
@@ -44,11 +47,11 @@ func (s *SoloService) RenameSession(id, user, title string) (soloapi.SessionReco
 	return solo.PresentSession(row), nil
 }
 
-// Transcript reads the full saved transcript of an owned session.
-func (s *SoloService) Transcript(id, user string) ([]soloapi.Message, error) {
-	rows, err := s.Messages(id, user)
+// MessagePage returns a bounded window of saved messages, oldest first.
+func (s *SoloService) MessagePage(id, user, before string, limit int) (soloapi.MessagePage, error) {
+	rows, more, err := s.ReadMessagePage(id, user, before, limit)
 	if err != nil {
-		return nil, err
+		return soloapi.MessagePage{}, err
 	}
-	return solo.PresentMessages(rows), nil
+	return soloapi.MessagePage{Messages: solo.PresentMessages(rows), HasMore: more}, nil
 }

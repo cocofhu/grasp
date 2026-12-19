@@ -4,6 +4,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/agentcatalog/api/profile"
 	"github.com/cocofhu/grasp/internal/clicatalog"
 )
 
@@ -14,13 +15,13 @@ func TestProtectedOnboardingAgentDeleteAndRename(t *testing.T) {
 		if err := s.Save(Agent{Name: name, AcpBackend: clicatalog.BackendCursor}); err != nil {
 			t.Fatalf("save %s: %v", name, err)
 		}
-		if err := s.Delete(name); !errors.Is(err, ErrProtectedOnboardingAgent) {
+		if err := s.Delete(name); !errors.Is(err, profile.ErrProtectedOnboardingAgent) {
 			t.Fatalf("delete %s: %v", name, err)
 		}
 		if _, ok := s.Get(name); !ok {
 			t.Fatalf("%s was removed", name)
 		}
-		if err := s.Rename(name, "moved-"+name); !errors.Is(err, ErrProtectedOnboardingAgent) {
+		if err := s.Rename(name, "moved-"+name); !errors.Is(err, profile.ErrProtectedOnboardingAgent) {
 			t.Fatalf("rename %s: %v", name, err)
 		}
 		if _, ok := s.Get(name); !ok {
@@ -32,7 +33,7 @@ func TestProtectedOnboardingAgentDeleteAndRename(t *testing.T) {
 	if err := fresh.Save(Agent{Name: "scratch", AcpBackend: clicatalog.BackendCursor}); err != nil {
 		t.Fatal(err)
 	}
-	if err := fresh.Rename("scratch", "Deliver"); !errors.Is(err, ErrProtectedOnboardingAgent) {
+	if err := fresh.Rename("scratch", "Deliver"); !errors.Is(err, profile.ErrProtectedOnboardingAgent) {
 		t.Fatalf("rename onto a missing canonical name: %v", err)
 	}
 	if _, ok := fresh.Get("scratch"); !ok {

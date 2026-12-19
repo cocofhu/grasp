@@ -1,5 +1,5 @@
 import { beforeAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { formatBytes, formatTrigger, fmtCompactDuration, fmtDuration, fmtMultiAvgDuration, fmtTurnElapsed, relTime, wallClockSec } from './format'
+import { formatBytes, fmtCompactDuration, fmtDuration, fmtTurnElapsed, relTime, wallClockSec } from './format'
 import { i18n } from './i18n'
 import { loadLocaleMessages } from './loadLocaleMessages'
 
@@ -55,22 +55,6 @@ describe('fmtTurnElapsed', () => {
   })
 })
 
-describe('fmtMultiAvgDuration', () => {
-  it('uses mm:ss under 1h, x.xxh at/above 1h, and 00:00 for zero (F2)', () => {
-    expect(fmtMultiAvgDuration(0)).toBe('00:00')
-    expect(fmtMultiAvgDuration(105)).toBe('01:45')
-    expect(fmtMultiAvgDuration(715)).toBe('11:55')
-    expect(fmtMultiAvgDuration(3600)).toBe('1.00h')
-    expect(fmtMultiAvgDuration(3703)).toBe('1.03h')
-    expect(fmtMultiAvgDuration(Number.NaN)).toBe('00:00')
-  })
-
-  it('does not reuse compact x.xm / 0s for the multi avg main', () => {
-    expect(fmtMultiAvgDuration(105)).not.toBe(fmtCompactDuration(105))
-    expect(fmtMultiAvgDuration(0)).not.toBe('0s')
-  })
-})
-
 describe('formatBytes', () => {
   it('scales through binary units', () => {
     expect(formatBytes(512)).toBe('512 B')
@@ -114,26 +98,5 @@ describe('relTime', () => {
     expect(relTime(isoSecondsAgo(300))).toBe('5 min ago')
     expect(relTime(isoSecondsAgo(7200))).toBe('2 h ago')
     expect(relTime(isoSecondsAgo(172800))).toBe('2 d ago')
-  })
-})
-
-describe('formatTrigger', () => {
-  it('maps whitelist codes to Demo-aligned labels (zh-CN)', () => {
-    i18n.global.locale.value = 'zh-CN'
-    expect(formatTrigger('manual')).toBe('手动')
-    expect(formatTrigger('api')).toBe('API')
-  })
-
-  it('maps whitelist codes to Demo-aligned labels (en)', () => {
-    i18n.global.locale.value = 'en'
-    expect(formatTrigger('manual')).toBe('Manual')
-    expect(formatTrigger('api')).toBe('API')
-  })
-
-  it('returns unmapped free-form values unchanged', () => {
-    i18n.global.locale.value = 'en'
-    expect(formatTrigger('webhook')).toBe('webhook')
-    expect(formatTrigger('custom:nightly-bug')).toBe('custom:nightly-bug')
-    expect(formatTrigger('nightly-build')).toBe('nightly-build')
   })
 })

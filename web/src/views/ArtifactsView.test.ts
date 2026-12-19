@@ -6,12 +6,12 @@ import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import common from '@/locales/zh-CN/common.json'
 import pages from '@/locales/zh-CN/pages.json'
-import type { Artifact, ArtifactTree } from '@/lib/shared/types'
+import type { Artifact } from '@/lib/shared/types'
 
 const apiMocks = vi.hoisted(() => ({
-  getArtifactTree: vi.fn(),
+  listSoloSessions: vi.fn(),
   listArtifacts: vi.fn(),
-  getRun: vi.fn(),
+  getSoloResources: vi.fn(),
 }))
 
 const viewport = vi.hoisted(() => ({ mobile: false }))
@@ -22,9 +22,9 @@ vi.mock('@/lib/api/api', async () => {
     ...actual,
     api: {
       ...actual.api,
-      getArtifactTree: apiMocks.getArtifactTree,
+      listSoloSessions: apiMocks.listSoloSessions,
       listArtifacts: apiMocks.listArtifacts,
-      getRun: apiMocks.getRun,
+      getSoloResources: apiMocks.getSoloResources,
     },
   }
 })
@@ -36,10 +36,8 @@ vi.mock('@/lib/composables/useBreakpoint', async () => {
 
 import ArtifactsView from './ArtifactsView.vue'
 
-const tree: ArtifactTree = {
-  count: 4,
-  sessionCount: 1,
-  workflows: [{ workflowId: 'w1', workflowName: 'Build', count: 2 }],
+const tree = {
+  sessions: [{id:'w1',title:'Build'}, {id:'1',title:'Deploy'}],
 }
 
 function art(id: string, overrides: Partial<Artifact> = {}): Artifact {
@@ -47,10 +45,7 @@ function art(id: string, overrides: Partial<Artifact> = {}): Artifact {
     id,
     name: `${id}.md`,
     kind: 'markdown',
-    nodeId: 'n1',
-    runId: 'run-1',
-    workflowId: 'w1',
-    workflowName: 'Build',
+    sessionId: 'run-1',
     sizeBytes: 1,
     createdAt: '2026-09-13T00:00:00Z',
     ...overrides,
@@ -130,9 +125,9 @@ beforeEach(() => {
   vi.clearAllMocks()
   localStorage.clear()
   viewport.mobile = false
-  apiMocks.getArtifactTree.mockResolvedValue(tree)
-  apiMocks.listArtifacts.mockResolvedValue(page([art('a1'), art('a2')]))
-  apiMocks.getRun.mockResolvedValue({ id: 'run-1', artifacts: [] })
+  apiMocks.listSoloSessions.mockResolvedValue(tree)
+  apiMocks.listArtifacts.mockImplementation(({pageSize}) => Promise.resolve(pageSize === 1 ? {total:4} : page([art('a1'), art('a2')])))
+  apiMocks.getSoloResources.mockResolvedValue({ id: 'run-1', artifacts: [] })
 })
 
 afterEach(() => {
@@ -143,8 +138,8 @@ afterEach(() => {
 
 describe('ArtifactsView', () => {
   it('shows skeletons (not the empty state) while the tree is pending', async () => {
-    let resolveTree!: (v: ArtifactTree) => void
-    apiMocks.getArtifactTree.mockImplementation(() => new Promise((r) => (resolveTree = r)))
+    let resolveTree!: (v: typeof tree) => void
+    apiMocks.listSoloSessions.mockImplementation(() => new Promise((r) => (resolveTree = r)))
     const w = await mountAt('/artifacts')
     await flushPromises()
 
@@ -163,13 +158,13 @@ describe('ArtifactsView', () => {
     await flushPromises()
 
     expect(router.currentRoute.value.query).toEqual({})
-    expect(lastListCall()).toEqual({ page: 1, pageSize: 20, groupBy: 'run', q: undefined })
+    expect(lastListCall()).toEqual({ page: 1, pageSize: 20, groupBy: 'session', q: undefined })
     expect(w.find('[data-testid="artifacts-breadcrumb"]').text()).toBe('产物')
-    expect(w.find('[data-testid="list-title"]').text()).toBe('2 次运行 · 4')
+    expect(w.find('[data-testid="list-title"]').text()).toBe('2 个会话 · 2')
     expect(w.find('[data-testid="preview-id"]').text()).toBe('a1')
   })
 
-  it('opens workflow and session sources on demand instead of a third pane', async () => {
+  it('opens chat sources on demand instead of a third pane', async () => {
     const w = await mountAt('/artifacts')
     await flushPromises()
 
@@ -177,7 +172,7 @@ describe('ArtifactsView', () => {
     expect(w.find('[data-testid="resource-list"]').exists()).toBe(false)
     await w.find('[data-testid="artifacts-tree-toggle"]').trigger('click')
     const labels = w.findAll('[data-testid="resource-list"] [data-resource-key]').map((el) => el.text())
-    expect(labels).toEqual(['产物4', 'Build2', 'Agent 会话产物1'])
+    expect(labels).toEqual(['产物4', 'Build', 'Deploy'])
   })
 
   it('selecting a child syncs the URL and narrows the list; back/forward restores', async () => {
@@ -185,30 +180,29 @@ describe('ArtifactsView', () => {
     await flushPromises()
 
     await w.find('[data-testid="artifacts-tree-toggle"]').trigger('click')
-    await w.find('[data-resource-key="workflow:w1"]').trigger('click')
+    await w.find('[data-resource-key="session:w1"]').trigger('click')
     await flushPromises()
-    expect(router.currentRoute.value.query).toEqual({ workflow: 'w1' })
-    expect(lastListCall()).toMatchObject({ workflowId: 'w1' })
+    expect(router.currentRoute.value.query).toEqual({ session: 'w1' })
+    expect(lastListCall()).toMatchObject({ sessionId: 'w1' })
     expect(w.find('[data-testid="artifacts-breadcrumb"]').text()).toBe('产物Build')
 
     await w.find('[data-testid="artifacts-tree-toggle"]').trigger('click')
-    await w.find('[data-resource-key="session"]').trigger('click')
+    await w.find('[data-resource-key="session:1"]').trigger('click')
     await flushPromises()
     expect(router.currentRoute.value.query).toEqual({ session: '1' })
-    expect(lastListCall()).toMatchObject({ session: true })
-    expect(lastListCall()).not.toHaveProperty('workflowId')
+    expect(lastListCall()).toMatchObject({ sessionId: '1' })
 
     router.back()
     await flushPromises()
     await flushPromises()
-    expect(router.currentRoute.value.query).toEqual({ workflow: 'w1' })
-    expect(lastListCall()).toMatchObject({ workflowId: 'w1' })
+    expect(router.currentRoute.value.query).toEqual({ session: 'w1' })
+    expect(lastListCall()).toMatchObject({ sessionId: 'w1' })
 
     await w.find('[data-testid="artifacts-crumb-root"]').trigger('click')
     await flushPromises()
     expect(router.currentRoute.value.query).toEqual({})
     expect(lastListCall()).toEqual(expect.objectContaining({}))
-    expect(lastListCall()).not.toHaveProperty('workflowId')
+    expect(lastListCall()).not.toHaveProperty('sessionId')
   })
 
   it('does not rewrite the query of the route it is leaving to', async () => {
@@ -221,23 +215,23 @@ describe('ArtifactsView', () => {
     expect(apiMocks.listArtifacts.mock.calls.length).toBe(calls)
   })
 
-  it('canonicalizes unknown workflow URLs to all sources', async () => {
-    await mountAt('/artifacts?workflow=gone')
+  it('canonicalizes unknown session URLs to all sources', async () => {
+    await mountAt('/artifacts?session=gone')
     await flushPromises()
     expect(router.currentRoute.value.query).toEqual({})
     expect(lastListCall()).toMatchObject({})
   })
 
   it('shows the global empty state when no sources own artifacts', async () => {
-    apiMocks.getArtifactTree.mockResolvedValue({ count: 0, sessionCount: 0, workflows: [] })
+    apiMocks.listArtifacts.mockResolvedValue(page([]))
     const w = await mountAt('/artifacts')
     await flushPromises()
     expect(w.find('[data-testid="artifacts-empty"]').text()).toContain('还没有产物')
-    expect(apiMocks.listArtifacts).not.toHaveBeenCalled()
+    expect(apiMocks.listArtifacts).toHaveBeenCalledTimes(1)
   })
 
   it('cold tree failure shows a retry that reloads', async () => {
-    apiMocks.getArtifactTree.mockRejectedValueOnce(new Error('network'))
+    apiMocks.listSoloSessions.mockRejectedValueOnce(new Error('network'))
     const w = await mountAt('/artifacts')
     await flushPromises()
     expect(w.find('[data-testid="artifacts-load-failed"]').exists()).toBe(true)
@@ -245,7 +239,7 @@ describe('ArtifactsView', () => {
     await w.find('[data-testid="artifacts-retry"]').trigger('click')
     await flushPromises()
     expect(w.find('[data-testid="artifacts-load-failed"]').exists()).toBe(false)
-    expect(apiMocks.getArtifactTree).toHaveBeenCalledTimes(2)
+    expect(apiMocks.listSoloSessions).toHaveBeenCalledTimes(2)
     expect(lastListCall()).toMatchObject({})
   })
 
@@ -315,21 +309,21 @@ describe('ArtifactsView', () => {
     await flushPromises()
     expect(w.find('[data-testid="preview-id"]').text()).toBe('a1')
 
-    apiMocks.getArtifactTree.mockResolvedValue({ ...tree, count: 3 })
+    apiMocks.listArtifacts.mockResolvedValueOnce({ total:3 })
     apiMocks.listArtifacts.mockResolvedValue(page([art('a2')]))
     await w.find('[data-testid="preview-delete"]').trigger('click')
     await flushPromises()
 
-    expect(apiMocks.getArtifactTree).toHaveBeenCalledTimes(2)
+    expect(apiMocks.listSoloSessions).toHaveBeenCalledTimes(2)
     expect(w.find('[data-testid="artifacts-total"]').text()).toBe('3 个文件')
-    expect(w.find('[data-testid="list-title"]').text()).toBe('1 次运行 · 3')
+    expect(w.find('[data-testid="list-title"]').text()).toBe('1 个会话 · 1')
     expect(w.find('[data-testid="preview-id"]').text()).toBe('a2')
   })
 
-  it('falls back to all sources when a delete empties the selected workflow', async () => {
-    const w = await mountAt('/artifacts?workflow=w1')
+  it('falls back to all sources when a delete empties the selected session', async () => {
+    const w = await mountAt('/artifacts?session=w1')
     await flushPromises()
-    apiMocks.getArtifactTree.mockResolvedValue({ ...tree, count: 2, workflows: [] })
+    apiMocks.listSoloSessions.mockResolvedValue({ ...tree, count: 2, sessions: [] })
     apiMocks.listArtifacts.mockResolvedValue(page([art('a9')]))
     await w.find('[data-testid="preview-delete"]').trigger('click')
     await flushPromises()
@@ -345,7 +339,7 @@ describe('ArtifactsView', () => {
     let fail!: (error: Error) => void
     apiMocks.listArtifacts.mockImplementationOnce(() => new Promise((_, reject) => { fail = reject }))
     await w.find('[data-testid="artifacts-tree-toggle"]').trigger('click')
-    await w.find('[data-resource-key="workflow:w1"]').trigger('click')
+    await w.find('[data-resource-key="session:w1"]').trigger('click')
     await flushPromises()
     expect(w.find('[data-testid="artifacts-list-skeleton"]').exists()).toBe(true)
     expect(w.find('[data-testid="list-item"]').exists()).toBe(false)
@@ -368,6 +362,7 @@ describe('ArtifactsView', () => {
     await flushPromises()
     await w.find('[data-testid="list-item"]').trigger('click')
     expect(w.find('[data-testid="artifacts-preview-pane"]').exists()).toBe(true)
+    apiMocks.listArtifacts.mockResolvedValueOnce({ total: 20 })
     apiMocks.listArtifacts.mockResolvedValueOnce({ ...page([]), total: 20 })
     apiMocks.listArtifacts.mockResolvedValueOnce({ ...page([art('first')]), total: 20 })
     await w.find('[data-testid="preview-delete"]').trigger('click')
@@ -413,9 +408,9 @@ describe('ArtifactsView', () => {
     await w.find('[data-testid="artifacts-tree-toggle"]').trigger('click')
     expect(w.find('[data-testid="artifacts-tree-sheet"]').exists()).toBe(true)
 
-    await w.find('[data-resource-key="workflow:w1"]').trigger('click')
+    await w.find('[data-resource-key="session:w1"]').trigger('click')
     await flushPromises()
-    expect(router.currentRoute.value.query).toEqual({ workflow: 'w1' })
+    expect(router.currentRoute.value.query).toEqual({ session: 'w1' })
     expect(w.find('[data-testid="artifacts-tree-sheet"]').exists()).toBe(false)
 
     await w.find('[data-testid="list-item"]').trigger('click')
@@ -437,16 +432,14 @@ describe('ArtifactsView', () => {
     expect(w.text()).toContain('产物')
     expect(w.get('[data-testid="artifacts-total"]').text()).toContain('4')
     expect(w.text()).toContain('全部来源')
-    expect(w.text()).not.toContain('浏览、检索和下载工作流与会话生成的文件。')
-    expect(w.text()).not.toContain('Browse, find and download files from workflows and conversations.')
+    expect(w.text()).not.toContain('Browse, find and download files from sessions and conversations.')
     w.unmount()
 
-    apiMocks.getArtifactTree.mockResolvedValueOnce({ count: 0, sessionCount: 0, workflows: [] })
+    apiMocks.listSoloSessions.mockResolvedValueOnce({ count: 0, sessionCount: 0, sessions: [] })
     apiMocks.listArtifacts.mockResolvedValueOnce(page([]))
     const empty = await mountAt('/artifacts')
     await flushPromises()
     expect(empty.get('[data-testid="artifacts-empty"]').text()).toContain('还没有产物')
-    expect(empty.text()).toContain('工作流运行和 Agent 会话生成的文件会显示在这里。')
-    expect(empty.text()).not.toContain('浏览、检索和下载工作流与会话生成的文件。')
+    expect(empty.text()).toContain('会话生成的文件会显示在这里。')
   })
 })

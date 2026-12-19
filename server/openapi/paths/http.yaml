@@ -247,14 +247,14 @@
         description: The attachment ID is invalid (blob_id_invalid).
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
       '401': {$ref: '#/components/responses/ArtifactUnauthorized'}
       '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
       '404':
         description: The attachment could not be opened (attachment_not_found).
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
       '412': &storedBlobPreconditionFailed
         description: The If-Match precondition failed. The response body is empty.
         headers: *storedBlobConditionalHeaders
@@ -275,12 +275,12 @@
           X-Content-Type-Options: *storedBlobNoSniff
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
       '503':
         description: Attachment storage is unavailable (blob_store_unavailable).
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ArtifactError'}
+            schema: {$ref: '#/components/schemas/Error'}
   head:
     operationId: headStoredAttachmentBlob
     tags: [http]

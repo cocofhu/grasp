@@ -38,7 +38,7 @@ export function useReferenceComposer(opts: {
   textarea: Ref<HTMLTextAreaElement | null>
   composing: Ref<boolean>
   defaultRepo: Ref<string>
-  /** False turns the composer back into plain text (e.g. workflow mode). */
+  /** False turns the composer back into plain text. */
   enabled?: Ref<boolean>
 }) {
   const { input, textarea, composing, defaultRepo } = opts

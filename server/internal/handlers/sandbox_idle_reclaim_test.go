@@ -8,10 +8,11 @@ import (
 
 	"github.com/cocofhu/grasp/internal/models"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
+	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
 	solosession "github.com/cocofhu/grasp/internal/soloflow/session"
 )
 
-func TestRunAndSoloIdleReclaimSupportBeforeSweep(t *testing.T) {
+func TestSharedProjectIdleReclaimSupportBeforeSweep(t *testing.T) {
 	for _, tc := range []struct {
 		driver sandbox.Driver
 		kind   models.SandboxRecoveryKind
@@ -23,29 +24,19 @@ func TestRunAndSoloIdleReclaimSupportBeforeSweep(t *testing.T) {
 	} {
 		t.Run(string(tc.driver), func(t *testing.T) {
 			h := newHarness(t)
-			h.engine().Halt()
+
 			h.h.Solo = solosession.NewSoloService(h.db, h.sandboxService(), h.h.Agents, nil)
 			h.fg.Driver = tc.driver
 
-			runs := []models.Run{
-				{ID: "queued", Status: models.RunStatusQueued},
-				{ID: "creating", Status: models.RunStatusRunning},
-				{ID: "active", Status: models.RunStatusWaitingHuman},
-			}
-			if err := h.db.Create(&runs).Error; err != nil {
-				t.Fatal(err)
-			}
 			residents := []models.Sandbox{
-				{Name: sandbox.NewContainerName(), RunID: "creating", Purpose: models.SandboxPurposeRun, Status: models.SandboxStatusCreating},
-				{Name: "run-sandbox", RunID: "active", Purpose: models.SandboxPurposeRun, Status: models.SandboxStatusRunning},
-				{Name: "solo-sandbox", Purpose: models.SandboxPurposeSolo, Status: models.SandboxStatusRunning},
+				{Name: sandboxtest.LocalID("project-sandbox"), Status: models.SandboxStatusRunning, ProjectID: new("notes"), ProjectOwner: "admin"},
 			}
 			if err := h.db.Create(&residents).Error; err != nil {
 				t.Fatal(err)
 			}
 			sessions := []models.SoloSession{
-				{ID: "starting", UserID: "admin", Status: models.SoloStatusStarting},
-				{ID: "active", UserID: "admin", Status: models.SoloStatusRunning, SandboxID: residents[2].ID},
+				{ID: "starting", UserID: "admin", ProjectID: "notes", SpaceID: "default", Status: models.SoloStatusStarting},
+				{ID: "active", UserID: "admin", Status: models.SoloStatusRunning, ProjectID: "notes", SpaceID: "default", SandboxID: residents[0].ID},
 			}
 			if err := h.db.Create(&sessions).Error; err != nil {
 				t.Fatal(err)
@@ -68,7 +59,6 @@ func assertIdleReclaimLists(t *testing.T, h *harness, want string, kind models.S
 		Sandbox           *struct{ RecoveryKind models.SandboxRecoveryKind }
 	}
 	type list struct {
-		Items    []item
 		Sessions []item
 	}
 	read := func(path string) list {
@@ -83,12 +73,11 @@ func assertIdleReclaimLists(t *testing.T, h *harness, want string, kind models.S
 		}
 		return rows
 	}
-	runs := read("/api/runs").Items
 	sessions := read("/api/solo/sessions").Sessions
-	if len(runs) != 3 || len(sessions) != 2 {
-		t.Fatalf("list sizes: %d runs, %d Solo sessions", len(runs), len(sessions))
+	if len(sessions) != 2 {
+		t.Fatalf("session count=%d", len(sessions))
 	}
-	for _, row := range append(runs, sessions...) {
+	for _, row := range sessions {
 		if got := string(row.IdleReclaimExempt); got != want {
 			t.Errorf("%s idle reclaim exemption = %q, want %q", row.ID, got, want)
 		}

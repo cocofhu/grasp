@@ -6,31 +6,15 @@ Solo and sessions.
 
 ## Responsibilities
 
-Solo flow submits and executes turns on the queue shared by a Solo session's browser, embedded drawer and public conversation entry points. The Solo record owner checks session ownership and supplies the current session. Each entry point reaches the same `chatsession` FIFO, worker and replay stream.
+The session service resolves a project and workspace, selects an Agent and creates an empty conversation. The project owns the sandbox. Each chat binds its own worker, working directory, credentials, model, and revocable tool token. Closing a chat leaves the sandbox and other conversations intact.
 
-Queue edits work with the existing worker, if one is present. Reorder on a cold session succeeds. Removing or steering a missing waiting item preserves the existing error. Cancellation of a shared conversation compares the turn identity in the same queue transition that cancels it.
+One FIFO and one worker process a conversation’s turns. The chat queue stores the user request ID and receipt atomically. An in-flight submission reserves its ID before waiting on the resident or resolving references. A receipt query reports unknown until the queue accepts or rejects it. After reconnection an unchanged retry uses the same ID, even when the first receipt query reported no record.
 
-The Solo runtime owns worker registration and recovery. `chatsession` owns FIFO order, revision, transitions and persistence. The live chat owns the turn phase and Sandbox ID. Agent cancellation and steering use the current backend through the same resident and retain the original lock scope.
+A successful resumed turn consumes only the context reset associated with its saved user input. Closing revokes tool access immediately. A conversation remains in the stopping state until the sandbox acknowledges worker release. The next recovery sweep or an explicit retry continues the same release. A stale request cannot stop a newer chat incarnation.
 
-Queued payloads use the existing `solo` persistence scope and retain their field names and omission rules. The queue contract tests cover browser and drawer responses, shared ordering, cancellation, and the interrupted terminal event.
+Manual session creation opens an empty conversation. An authorized MCP `agent_handoff` call starts a separate conversation and queues the supplied task immediately. The target uses its own Agent configuration in the current workspace or another ready workspace in the same project. An inline child workspace requires both `workspace_create` and `agent_handoff` grants. The service rechecks the source token and grants after checkout. If the workspace is unavailable, the receiving Agent cannot start.
 
-Submission reloads the owned session under the existing resident lock when a Sandbox is attached. The flow checks session status, normalizes and checks content, prepares any command and references, and enqueues on the existing worker. The queue reports its pending count at admission.
-
-Workspace and drawer clients can query up to 32 acknowledged turn IDs on the session read. The flow checks ownership, snapshots the FIFO before reading saved status and reports unknown during recovery. The recovery loop retries incomplete scans and interrupted turns without a browser connection.
-
-Workflow delivery uses independent durable receipts. The session read scopes them by run and session without triggering recovery. Pending scheduler inputs only fill missing receipts. A failed startup scan gates admission for that store until it recovers, and does not wake unrelated residents.
-
-Before an ordinary Solo steering attempt reaches the Agent, the queue saves the active turn ID on the waiting payload. A restored marker means the delivery may already have happened. Recovery skips that item to avoid running the same input twice. It continues to restore unrelated waiters.
-
-Execution uses the worker context. Context-changing commands take the original separate path. For other turns, the flow calls the record owner to save the user message, prepares the resident and prompt, tracks workspace changes around the Agent call, and saves the result. The resident and record owners supply the existing resources and writes. Interrupted turns retain the partial reply and the original terminal status.
-
-At startup the runtime records which queues were left by the previous process. While a resident recovers, the restore lock protects its saved queue from a new submission. Subscription first captures the stored session and then emits the current queue state, the requested replay and live updates. Public preview projects the existing active turn and pending items from the same worker.
-
-The Solo record owner keeps context changes and reference queries. History and Reference render the existing projections. Reporting reads usage and the Run owner's linked workflow runs in a single read-only transaction.
-
-Lifecycle operations use the existing owned session record. Stop and resume persist their original conditional transition before publishing and starting work. Wake uses the shared resident's recovery lock. Close cancels the same queue and releases its resident. Restart records the next session state before opening a fresh resident.
-
-Model settings update the next turn's choice. The worker applies a route before running a new turn. The shared Sandbox owner supplies the existing client, switching state and locks. The flow saves the handoff obligation, detaches the old client, switches and reconnects the tool, and persists the route before installing it. A failure keeps the original rollback sequence. The same transaction saves the Sandbox endpoint and Solo obligation.
+The browser receives a `workspace_changed` event to refresh its own workspace and session lists. A notification opens the new conversation, where the owner can cancel the task. The caller receives the workspace and target identifiers without waiting for a reply. Users can still read conversations from deleted workspaces unless they chose to remove the history as well. Those conversations cannot start a worker.
 
 ## Owned tables
 
@@ -40,13 +24,9 @@ None.
 
 ## Public API
 
-Workspace, drawer, and public entry points submit work through the same Solo flow.
+The workspace removal preview returns the IDs, workspace IDs and titles of every selected conversation owned by the caller, across all statuses and beyond the sidebar page limit.
 
-Solo and workflow submissions correlate a composer UUID with a server turn ID. Workflow replies use the existing idempotency header when present and otherwise use the submitted UUID. Only the server turn ID identifies the target of a stop request.
-
-A failed steering reservation never contacts the Agent. An explicit decline keeps the input pending. Online retry retains the attempt ID, and restart requeues only inputs with durable evidence of non-delivery.
-
-Workflow clients can send `X-Workflow-Visit` on submission and cancellation and `X-Workflow-Turn` on cancellation. A stale target is rejected. After a lost enqueue acknowledgement the queue checks the saved receipt by ID. A confirmed steering delivery keeps the active turn ID so recovery can finish settlement without sending the input again.
+The browser and preview drawer use the same authenticated turn and cancellation operations. Each ordinary enqueue returns a server-assigned message ID. The browser also supports receipt lookup by client request ID. The chat socket honors an event sequence only when the supplied stream ID matches its current stream. The transcript endpoint always returns a page of messages and a history cursor can only address the caller’s own conversation. The [session service](session/sandbox_solo_session.go) and [workspace tools](session/workspace_tools.go) call storage through the Solo module.
 
 ## Allowed dependencies
 
@@ -56,12 +36,11 @@ Workflow clients can send `X-Workflow-Visit` on submission and cancellation and 
 - `chatcmd`
 - `chatsession`
 - `history`
-- `mcp`
 - `modelconfig`
-- `project`
+- `projects`
 - `reference`
 - `reporting`
-- `run`
+- `repositories`
 - `runtime`
 - `sandbox`
 - `sandboxops`
@@ -71,17 +50,20 @@ Workflow clients can send `X-Workflow-Visit` on submission and cancellation and 
 
 ## Invariants
 
-The queue retains its FIFO, single worker, and original cancellation and recovery rules.
+A worker must own the saved turn before it can persist input, dispatch to the agent or settle the result. Recovery can replace that claim. The previous worker then stops without changing the new owner’s transcript. Recovery clears a stale queue only if the saved entries still match the snapshot it inspected.
 
-The [model route unit of work](resident_route_records.go) updates the
-[Sandbox route](../sandbox/api/solo_route.go) before the
-[Solo handoff flag](../solo/api/model_handoff.go) in one transaction. The
-independent handoff flag is written before the old client disconnects. If the
-transaction fails, the route switch attempts to reconnect the previous client.
+The admitted handoff stays first until it starts or is withdrawn. Its stored context ID marks the input as awaiting dispatch, even while the worker prepares the sandbox. The worker clears this marker in a durable active checkpoint before calling the agent. Recovery can restart preparation for an unfinished input with the marker. After the checkpoint, it only reconnects or settles the existing operation.
+
+An MCP request ID is scoped to its source conversation and tool. If omitted, identical inputs deduplicate by content. The session creation key binds the complete request, including its prompt. The [session publication transaction](session/solo_record_queries.go) rechecks the workspace, locks the source conversation and writes the new conversation, creation key, first user message, FIFO entry and receipt together. The FIFO entry identifies the stored input even when its context ID is empty. A worker restoring a waiting handoff reuses that row and dispatches the prompt once. Only the caller that commits its own session ID starts the receiving worker. A failed write leaves the session list unchanged. Startup recovery can load any committed first turn that has yet to run. The only content sent is the explicit prompt of up to 2,048 Unicode code points. Source history, references, attachments, and terminal output stay out of the handoff. The receiver’s reply stays in its own conversation. Concurrent conversations in the same project can run independently.
 
 ## In-process state
 
-The live chat tracks the current turn phase and attached Sandbox.
+The live chat tracks the current turn phase and attached sandbox.
+
+The [queue runtime](runtime.go) serializes receipts, admission, cancellation of deferred work and recovery by session ID. A pending client request retains its reservation while references are prepared. The registry reclaims each lock after its final caller and reservation leave. Attachment storage, worker creation and handoff publication take place outside the shared registry and recovery metadata locks. The project recovery lock separately protects access to the same guest.
+
+If the startup scan fails, new turns wait for a successful scan. A cancellation that commits during the retry takes precedence over its stale snapshot. Concurrent retries recheck the session under its lock before handing work to a worker.
+
 After the listener is available, `RecoveryProcess` probes the existing guests
 and restores queued turns when the recovery context remains active. The
 periodic recovery loop then checks guests every 30 seconds under the same
@@ -89,4 +71,4 @@ lifetime.
 
 ## Tests
 
-Run `go test ./internal/soloflow/...` from `server/`.
+Run `go test -race ./internal/soloflow/...` from `server/`. The [concurrency tests](runtime_concurrency_test.go) hold one session at a storage, transaction, worker or recovery boundary while another admits a message and reads its receipt.

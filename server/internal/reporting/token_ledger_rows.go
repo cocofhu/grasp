@@ -6,14 +6,13 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/tokenledger"
 	ledgerapi "github.com/cocofhu/grasp/internal/tokenledger/api"
+	ledgerqueries "github.com/cocofhu/grasp/internal/tokenledger/api/queries"
 )
 
 // ledgerRowFilter narrows the ledger scan before the reporting filters run.
 type ledgerRowFilter struct {
-	since   *time.Time
-	sources []string
+	since *time.Time
 }
 
 func ledgerUsage(ev ledgerapi.Event) models.TokenUsage {
@@ -35,22 +34,10 @@ func ledgerByModel(ev ledgerapi.Event) models.TokenUsageByModel {
 	}}
 }
 
-// ledgerSource classifies a ledger row: every source other than Solo counts as
-// workflow usage.
-func ledgerSource(source ledgerapi.Source) models.TokenLedgerSource {
-	if source == ledgerapi.SourceSolo {
-		return models.TokenLedgerSourceSolo
-	}
-	return models.TokenLedgerSourceWorkflow
-}
-
 // loadLedgerTokenUsageRows maps ledger rows onto the global aggregation shape.
 func (s *Service) loadLedgerTokenUsageRows(ctx context.Context, f ledgerRowFilter) ([]globalTokenUsageRow, error) {
-	reader := tokenledger.ReaderFor(s.db)
-	filter := ledgerapi.EventFilter{Since: f.since}
-	for _, source := range f.sources {
-		filter.Sources = append(filter.Sources, ledgerapi.Source(source))
-	}
+	reader := ledgerqueries.ReaderFor(s.db)
+	filter := ledgerapi.EventFilter{Since: f.since, Sources: []ledgerapi.Source{ledgerapi.SourceSolo}}
 	out := make([]globalTokenUsageRow, 0, 256)
 	var cursor ledgerapi.EventCursor
 	for {
@@ -66,20 +53,14 @@ func (s *Service) loadLedgerTokenUsageRows(ctx context.Context, f ledgerRowFilte
 		}
 		for _, ev := range batch {
 			out = append(out, globalTokenUsageRow{
-				id:           ev.ID,
-				ts:           ev.CreatedAt,
-				usage:        ledgerUsage(ev),
-				byModel:      ledgerByModel(ev),
-				runID:        ev.RunID,
-				runTitle:     ev.RunTitle,
-				workflowID:   ev.WorkflowID,
-				workflowName: ev.WorkflowName,
-				nodeID:       ev.NodeID,
-				nodeType:     ev.NodeType,
-				threadID:     ev.ThreadID,
-				source:       ledgerSource(ev.Source),
-				status:       models.TokenLedgerStatus(orDefault(string(ev.Status), string(models.TokenLedgerStatusOK))),
-				phase:        string(ev.Phase),
+				id:        ev.ID,
+				ts:        ev.CreatedAt,
+				usage:     ledgerUsage(ev),
+				byModel:   ledgerByModel(ev),
+				sessionID: ev.SessionID,
+				source:    models.TokenLedgerSourceSolo,
+				status:    models.TokenLedgerStatus(orDefault(string(ev.Status), string(models.TokenLedgerStatusOK))),
+				phase:     string(ev.Phase),
 			})
 		}
 		if len(batch) < ledgerapi.EventPageSize {

@@ -110,7 +110,7 @@ func (s *GitHubDeviceFlowService) Start(ctx context.Context, owner, name, creden
 	credentialID = strings.TrimSpace(credentialID)
 	name = strings.TrimSpace(name)
 	if credentialID != "" {
-		target, err := s.reloginTarget(credentialID)
+		target, err := s.reloginTarget(ctx, credentialID)
 		if err != nil {
 			return GitHubDeviceStart{}, err
 		}
@@ -119,7 +119,7 @@ func (s *GitHubDeviceFlowService) Start(ctx context.Context, owner, name, creden
 		if name == "" {
 			return GitHubDeviceStart{}, ErrCredentialName
 		}
-		if err := s.checkAlias(name); err != nil {
+		if err := s.checkAlias(ctx, name); err != nil {
 			return GitHubDeviceStart{}, err
 		}
 	}
@@ -258,7 +258,11 @@ func (s *GitHubDeviceFlowService) Poll(ctx context.Context, owner, sessionID str
 	}
 	delete(s.sessions, sessionID)
 	s.mu.Unlock()
-	return s.save(ctx, sess, tok.AccessToken, login, scopes), nil
+	// The provider has consumed the single-use code. Finish saving even if
+	// the polling request disconnects after authorization.
+	saveCtx, cancelSave := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancelSave()
+	return s.save(saveCtx, sess, tok.AccessToken, login, scopes), nil
 }
 
 // Cancel drops a session. Unknown or foreign sessions are ignored.
@@ -300,8 +304,8 @@ func (s *GitHubDeviceFlowService) pruneLocked(now time.Time, owner string) {
 	}
 }
 
-func (s *GitHubDeviceFlowService) reloginTarget(id string) (CredentialView, error) {
-	v, err := s.creds.Get(id)
+func (s *GitHubDeviceFlowService) reloginTarget(ctx context.Context, id string) (CredentialView, error) {
+	v, err := s.creds.get(ctx, id)
 	if err != nil {
 		return CredentialView{}, err
 	}
@@ -311,8 +315,8 @@ func (s *GitHubDeviceFlowService) reloginTarget(id string) (CredentialView, erro
 	return v, nil
 }
 
-func (s *GitHubDeviceFlowService) checkAlias(name string) error {
-	taken, ok, err := s.creds.credentialAliasTaken(envauth.EnvGitHubToken, name, "")
+func (s *GitHubDeviceFlowService) checkAlias(ctx context.Context, name string) error {
+	taken, ok, err := s.creds.credentialAliasTaken(ctx, envauth.EnvGitHubToken, name, "")
 	if err != nil {
 		return err
 	}
@@ -333,7 +337,7 @@ func (s *GitHubDeviceFlowService) save(ctx context.Context, sess *githubDeviceSe
 	)
 	updated := sess.credentialID != ""
 	if updated {
-		if _, err = s.reloginTarget(sess.credentialID); err == nil {
+		if _, err = s.reloginTarget(ctx, sess.credentialID); err == nil {
 			view, err = s.creds.update(ctx, sess.credentialID, CredentialInput{Purpose: models.CredentialPurposeGit, Value: token}, metadata)
 		}
 	} else {

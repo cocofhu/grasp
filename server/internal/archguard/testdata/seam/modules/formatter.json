@@ -1,0 +1,12 @@
+{
+  "layer": "domain",
+  "context": "Example",
+  "summary": "Defines the formatting seam and registers its implementation.",
+  "paths": [
+    "internal/formatter",
+    "internal/formatter/api",
+    "internal/formatter/uppercase"
+  ],
+  "tables": [],
+  "deps": []
+}

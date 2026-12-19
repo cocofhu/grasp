@@ -9,8 +9,12 @@ import (
 	"testing"
 	"time"
 
+	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/previewexpose"
+	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
 )
 
 const embedDirectURL = "http://127.0.0.1:18080/"
@@ -47,13 +51,13 @@ func bearerHeader(token string) map[string]string {
 
 func TestEmbedChatPageFrameAncestors(t *testing.T) {
 	hn := newHarness(t)
-	seedDirectPreview(t, hn, "run-emb-page", "ap1")
+	seedDirectPreview(t, hn, "chat-emb-page")
 
 	for _, path := range []string{
-		"/embed/runs/run-emb-page/nodes/ap1/chat",
-		"/embed/runs/run-emb-page/nodes/ap1/artifacts",
-		"/embed/runs/run-emb-page/nodes/ap1/image",
-		"/embed/runs/run-emb-page/nodes/ap1/demo",
+		"/embed/sessions/chat-emb-page/chat",
+		"/embed/sessions/chat-emb-page/artifacts",
+		"/embed/sessions/chat-emb-page/image",
+		"/embed/sessions/chat-emb-page/demo",
 	} {
 		w := hn.doEmbed(http.MethodGet, path, nil, nil)
 		if w.Code != http.StatusOK {
@@ -66,26 +70,30 @@ func TestEmbedChatPageFrameAncestors(t *testing.T) {
 			t.Fatalf("%s must not set X-Frame-Options", path)
 		}
 	}
-	w := hn.doEmbed(http.MethodGet, "/embed/runs/run-emb-page/nodes/nope/chat", nil, nil)
+	w := hn.doEmbed(http.MethodGet, "/embed/sessions/unknown/chat", nil, nil)
 	if csp := w.Header().Get("Content-Security-Policy"); csp != "frame-ancestors 'none'" {
-		t.Fatalf("unknown node csp: %q", csp)
+		t.Fatalf("unknown session csp: %q", csp)
 	}
 }
 
-func seedDirectPreview(t *testing.T, hn *harness, runID, nodeID string) {
+func seedDirectPreview(t *testing.T, hn *harness, sessionID string) {
 	t.Helper()
 	preview := newPreviewFixture(hn.db, hn.mgr)
 	hn.h.Preview = preview
 	hn.host.SetPreviewStore(preview)
 	hn.host.SetPreviewSandboxOps(preview)
-	run := models.Run{ID: runID, Graph: models.Graph{Nodes: []models.Node{{ID: nodeID, Type: models.NodeTypeAgent, Caps: testPreviewCaps}}}}
-	if err := hn.db.Create(&run).Error; err != nil {
+	preview.SetAgentsForTest(hn.h.Agents)
+	if err := hn.h.Agents.Save(agentapi.Agent{Name: "frame-agent", AcpBackend: clicatalog.BackendCursor, Capabilities: &models.AgentCapabilities{Tools: []string{models.ToolSetPreview}}}); err != nil {
 		t.Fatal(err)
 	}
+	project := "embed-page"
+	sb := models.Sandbox{Name: sandboxtest.LocalID("sb-" + sessionID), ProjectID: &project, ProjectOwner: "admin", Status: models.SandboxStatusRunning}
+	seedM4HTTPRows(t, hn, &sb)
+	seedM4HTTPRows(t, hn, &models.SoloSession{ID: sessionID, UserID: "admin", AgentName: "frame-agent", ProjectID: project, SpaceID: "root", SandboxID: sb.ID, Status: models.SoloStatusRunning})
 	if err := preview.ReplacePreview(mcp.PreviewPort{
-		RunID: runID, NodeID: nodeID, Port: 18080, Label: "Direct", SandboxName: "sb-" + runID + "-" + nodeID,
+		SessionID: sessionID, Port: 18080, Label: "Direct", SandboxName: sb.Name,
 		Host: strings.TrimRight(embedDirectURL, "/"), Healthy: true, RegisteredAt: time.Now(),
-		Mode: "direct", DirectURL: embedDirectURL,
+		ExposeStrategy: previewexpose.StrategyDirect,
 	}); err != nil {
 		t.Fatal(err)
 	}

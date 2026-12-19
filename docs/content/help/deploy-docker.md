@@ -13,7 +13,7 @@ Docker 驱动适用于单台 Linux 主机：Grasp 与沙箱网关同机运行，
 
 ## 部署前确认 {#before}
 
-> **从 5.1 升级时**，请先停掉所有 Grasp 实例，并验证同一时刻备份的数据库和附件能一起恢复。5.2 首次启动会取消未完成的旧引擎运行，并删除旧审批、节点对话和访客记录。详见[升级与回滚手册](https://github.com/cocofhu/grasp/blob/main/docs/dev/workflow-session-upgrade.md)。
+> 本版首次启动需要为 Grasp 和网关分别准备空数据库、独立数据目录和专用沙箱资源。旧版数据不会自动迁移。请保留原部署及其数据，供回退时使用。 参见[备份与恢复](/help/storage/#backup)。
 
 - 一台 Linux amd64 主机，已安装 Git、Docker Engine 与 Compose v2，部署账号具备访问 Docker socket 的权限。
 - 已准备域名、TLS 反向代理及容量充足的持久磁盘。
@@ -128,6 +128,6 @@ curl --connect-timeout 5 --max-time 15 -I https://git.internal.example.com
 | 密钥与部署参数 | 仓库外的 `production.env` 与覆盖配置文件 |
 | 沙箱内未提交文件 | 沙箱容器可写层，**不包含**在 `.localdata` 中 |
 
-备份前请先停止新任务并暂停写入，再成套备份上述三个数据目录及部署配置。Grasp 的停止与回收流程会销毁容器，切勿将界面上的停止当作数据备份，沙箱内重要文件应通过 Git 推送或手动下载保存。升级前先保留完整备份与旧镜像 digest，再用同一组 Compose 命令执行 `pull` 与 `up -d`；新增环境变量须重建容器，仅执行 `restart` 不会生效。备份恢复细则见[存储与备份](/help/storage/)。
+备份前请暂停新任务和写入，把三个数据目录与部署配置一同备份，记录当前镜像摘要。停止或回收沙箱可能销毁容器，请将重要改动推送到 Git 或单独下载。部署本版时请使用新的工作目录和空的 `.localdata`，避免覆盖旧部署。修改环境变量后需重建容器，单独运行 `restart` 不会加载新值。参见[存储与备份](/help/storage/)。
 
 完整操作说明见仓库中的 [Docker 部署指南](https://github.com/cocofhu/grasp/blob/main/sandbox-gateway/deploy/docker/README.md)。

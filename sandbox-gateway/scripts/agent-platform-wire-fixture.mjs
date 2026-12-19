@@ -22,7 +22,6 @@ export function traeModelArgs(args) {
   return override ? JSON.parse(override.slice('model='.length)) : 'gpt-5'
 }
 let selectedEffort = ''
-let selectedWireModel = ''
 let selectedThinking = true
 const sid = randomUUID()
 const send = (value) => process.stdout.write(`${JSON.stringify(value)}\n`)
@@ -42,10 +41,8 @@ export function checkpointOperation(command, cwd = process.cwd()) {
 
 const kimiEfforts = ['low', 'high', 'max']
 const kimiModels = ['k3.1-pro', 'k3.1-pro-highspeed', 'k3', 'k3-256k', 'kimi-for-coding', 'kimi-for-coding-highspeed']
-const kimiAliases = {'kimi-k3.1-pro': 'k3.1-pro', 'kimi-k3.1-pro-highspeed': 'k3.1-pro-highspeed', 'kimi-k3': 'k3'}
-const kimiWireModel = (model) => kimiAliases[model] || model
-const kimiSupportsEffort = (model) => kimiModels.slice(0, -1).includes(kimiWireModel(model))
-const kimiDefaultEffort = (model) => kimiWireModel(model) === 'kimi-for-coding' ? 'max' : 'high'
+const kimiSupportsEffort = (model) => kimiModels.slice(0, -1).includes(model)
+const kimiDefaultEffort = (model) => model === 'kimi-for-coding' ? 'max' : 'high'
 
 // Read only Grasp's generated TOML fields. This deliberately consumes the
 // native CLI config, never Grasp's desired session-effort environment variable.
@@ -67,15 +64,15 @@ export function kimiConfiguration(config, secret) {
     }
   }
   const model = tables.get('').default_model
-  if (!kimiModels.includes(kimiWireModel(model))) throw new Error('unknown fixture Kimi model')
+  if (!kimiModels.includes(model)) throw new Error('unknown fixture Kimi model')
   const nativeModel = tables.get(`models."${model}"`) || tables.get(`models.${model}`) || {}
-  if (nativeModel.model !== kimiWireModel(model)) throw new Error('Kimi model alias did not map to its exact native wire ID')
+  if (nativeModel.model !== model) throw new Error('Kimi model must match its exact native wire ID')
   if (!nativeModel.capabilities?.includes('thinking')) throw new Error('Kimi model thinking capabilities were not written to native config')
   const supportsEffort = kimiSupportsEffort(model)
   if (supportsEffort && (JSON.stringify(nativeModel.support_efforts) !== JSON.stringify(kimiEfforts) || nativeModel.default_effort !== kimiDefaultEffort(model))) throw new Error('Kimi model thinking capabilities were not written to native config')
   const thinking = tables.get('thinking')
   if (thinking && (!supportsEffort || thinking.enabled !== true || !kimiEfforts.includes(thinking.effort))) throw new Error('invalid native Kimi thinking effort')
-  return {model, wireModel: nativeModel.model, effort: supportsEffort ? thinking?.effort || nativeModel.default_effort : ''}
+  return {model, effort: supportsEffort ? thinking?.effort || nativeModel.default_effort : ''}
 }
 
 async function rpc(method, params) {
@@ -179,7 +176,7 @@ async function run(prompt, notify, extra = {}) {
   messages.push({role: 'user', content: prompt})
   for (let turn = 0; turn < 20; turn++) {
     const thinking = provider === 'kimi_code' ? {thinking: {type: selectedThinking ? 'enabled' : 'disabled', ...(selectedThinking && selectedEffort ? {effort: selectedEffort} : {}), keep: 'all'}} : {}
-    const response = await fetch(`${process.env.GRASP_CI_MOCK_URL}/v1/chat/completions`, {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({model: selectedWireModel || selectedModel, messages, tools, stream: false, ...thinking, ...extra})})
+    const response = await fetch(`${process.env.GRASP_CI_MOCK_URL}/v1/chat/completions`, {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({model: selectedModel, messages, tools, stream: false, ...thinking, ...extra})})
     const body = await response.json()
     if (!response.ok) throw new Error(`mock model rejected the fixture request: ${JSON.stringify(body)}`)
     const message = body.choices?.[0]?.message
@@ -214,12 +211,11 @@ if (args.includes('--version')) {
     const config = fs.readFileSync(path.join(root, 'config.toml'), 'utf8')
     const configured = kimiConfiguration(config, process.env.KIMI_CODE_API_KEY || '')
     selectedModel = configured.model
-    selectedWireModel = configured.wireModel
     selectedEffort = configured.effort
   }
   const lines = readline.createInterface({input: process.stdin})
   const options = () => {
-    const models = provider === 'kimi_code' ? [...kimiModels, ...Object.keys(kimiAliases)] : ['gpt-5', 'e2e-auxiliary']
+    const models = provider === 'kimi_code' ? kimiModels : ['gpt-5', 'e2e-auxiliary']
     const result = [{id: 'model', category: 'model', currentValue: selectedModel, options: models.map((value) => ({value, name: value}))}]
     if (provider === 'kimi_code') {
       const efforts = kimiSupportsEffort(selectedModel) ? ['off', ...kimiEfforts] : ['off', 'on']
@@ -250,7 +246,6 @@ if (args.includes('--version')) {
         if (!option?.options.some((option) => option.value === request.params.value)) throw new Error('unknown native ACP config selection')
         if (request.params.configId === 'model') {
           selectedModel = request.params.value
-          selectedWireModel = provider === 'kimi_code' ? kimiWireModel(selectedModel) : ''
           selectedEffort = provider === 'kimi_code' && kimiSupportsEffort(selectedModel) ? kimiDefaultEffort(selectedModel) : ''
           selectedThinking = true
         } else if (request.params.configId === 'thinking') {

@@ -6,16 +6,18 @@ import (
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/sessionstate"
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 )
 
-const raw = "queued"
-const wrong models.RunStatus = "running" // want
+const raw = "starting"
+const wrong models.SoloStatus = "running"         // want
+const wrongState sessionstate.Status = "stopping" // want
 
-type runStatusAlias = models.RunStatus
+type runStatusAlias = models.SoloStatus
 
-const reexported runStatusAlias = models.RunStatusRunning
+const reexported runStatusAlias = models.SoloStatusRunning
 const localAlias runStatusAlias = reexported
 const wrongAlias runStatusAlias = "running" // want
 
@@ -24,40 +26,40 @@ func usesErrorCodes() {
 	_ = apperr.New(400, apperr.RequestInvalid, "m", nil)
 }
 
-func usesEnums(run models.Run, node models.Node, db *gorm.DB, n int) {
-	_ = run.Status == "running" // want
-	switch run.Status {
-	case "failed": // want
+func usesEnums(chat models.SoloSession, tool struct{ Kind models.WorkspaceToolKind }, db *gorm.DB, n int) {
+	_ = chat.Status == "running" // want
+	switch chat.Status {
+	case "error": // want
 	}
-	_ = models.RunStatus("queued")                                          // want
-	_ = models.RunStatus("run" + "ning")                                    // want
-	_ = run.Status == raw                                                   // want
-	_ = []models.NodeRunStatus{"running"}                                   // want
-	_ = node.Type == "agent"                                                // want
-	db.Where("status = ?", "running")                                       // want
-	db.Where("node_type = ?", "agent")                                      // want
-	db.Where("name = ? AND status NOT IN ?", "output", []string{"running"}) // want
-	db.Where("note = '?' AND runs.\"status\" = ?", "queued")                // want
-	db.Where("status IN (?, ?)", models.RunStatusRunning, "failed")         // want
-	db.First(&run, "status = ?", "running")                                 // want
-	db.Update("status", "running")                                          // want
-	_ = map[string]any{"status": "cancelled"}                               // want
-	_ = gin.H{"node_type": "agent"}                                         // want
-	_ = "SELECT * FROM runs WHERE status = 'queued'"                        // want
-	_ = "SELECT * FROM runs WHERE \"status\" NOT IN ('queued', 'failed')"   // want
+	_ = models.SoloStatus("starting")                                               // want
+	_ = models.SoloStatus("run" + "ning")                                           // want
+	_ = chat.Status == raw                                                          // want
+	_ = []models.SoloMessageStatus{"running"}                                       // want
+	_ = tool.Kind == "agent_handoff"                                                // want
+	db.Where("status = ?", "running")                                               // want
+	db.Where("kind = ?", "agent_handoff")                                           // want
+	db.Where("name = ? AND status NOT IN ?", "output", []string{"running"})         // want
+	db.Where("note = '?' AND solo_sessions.\"status\" = ?", "starting")             // want
+	db.Where("status IN (?, ?)", models.SoloStatusRunning, "error")                 // want
+	db.First(&chat, "status = ?", "running")                                        // want
+	db.Update("status", "running")                                                  // want
+	_ = map[string]any{"status": "cancelled"}                                       // want
+	_ = gin.H{"kind": "agent_handoff"}                                              // want
+	_ = "SELECT * FROM solo_sessions WHERE status = 'starting'"                     // want
+	_ = "SELECT * FROM solo_sessions WHERE \"status\" NOT IN ('starting', 'error')" // want
 
 	var sb struct{ Status string }
 	const sandboxRunning = "running"
 	_ = sb.Status == sandboxRunning
-	_ = run.Status == models.RunStatusRunning
-	db.Where("purpose = ?", "run")
+	_ = chat.Status == models.SoloStatusRunning
+	db.Where("title = ?", "chat")
 	db.Where("name = ?", "output")
-	db.Where("status = ?", models.RunStatusQueued)
-	db.Where("status = ?", string(models.RunStatusQueued))
-	db.Where("status NOT IN ?", []models.RunStatus{models.RunStatusRunning, models.RunStatusWaitingHuman})
-	_ = map[string]any{"type": "agent"}
-	_ = gin.H{"node_type": models.NodeTypeAgent}
-	_ = map[string]any{"status": "agent"}
+	db.Where("status = ?", models.SoloStatusStarting)
+	db.Where("status = ?", string(models.SoloStatusStarting))
+	db.Where("status NOT IN ?", []models.SoloStatus{models.SoloStatusRunning, models.SoloStatusStopped})
+	_ = map[string]any{"type": "agent_handoff"}
+	_ = gin.H{"kind": models.WorkspaceToolHandoff}
+	_ = map[string]any{"status": "agent_handoff"}
 	_ = fmt.Sprintf("running %d", n)
 }
 
@@ -75,41 +77,41 @@ type sampleRow struct {
 	Name   string
 }
 
-func comparesEnumFields(row sampleRow, ptr *sampleRow, local string, run models.Run, request *http.Request) {
-	type runStatus = models.RunStatus
-	var status runStatus = models.RunStatusRunning
+func comparesEnumFields(row sampleRow, ptr *sampleRow, local string, chat models.SoloSession, request *http.Request) {
+	type runStatus = models.SoloStatus
+	var status runStatus = models.SoloStatusRunning
 	_ = (row.Status) == string(status) // want
 	_ = string(status) != ptr.Status   // want
 	switch row.Status {
-	case string(models.RunStatusRunning), // want
-		string(models.RunStatusFailed): // want
+	case string(models.SoloStatusRunning), // want
+		string(models.SoloStatusError): // want
 	}
 	type promoted struct{ *sampleRow }
 	var embedded promoted
-	_ = embedded.Status == string(models.RunStatusRunning) // want
+	_ = embedded.Status == string(models.SoloStatusRunning) // want
 	var anonymous struct{ Status string }
-	_ = anonymous.Status == string(models.RunStatusRunning) // want
+	_ = anonymous.Status == string(models.SoloStatusRunning) // want
 	type plain = string
-	_ = row.Status == plain(models.RunStatusRunning) // want
+	_ = row.Status == plain(models.SoloStatusRunning) // want
 
-	_ = local == string(models.RunStatusRunning)
-	_ = run.Status == models.RunStatusRunning
-	_ = request.Method == string(models.RunStatusRunning)
+	_ = local == string(models.SoloStatusRunning)
+	_ = chat.Status == models.SoloStatusRunning
+	_ = request.Method == string(models.SoloStatusRunning)
 	type distinct string
 	var other struct{ Status distinct }
-	_ = string(other.Status) == string(models.RunStatusRunning)
+	_ = string(other.Status) == string(models.SoloStatusRunning)
 }
 
 func comparesStringFunction(row sampleRow) {
-	string := func(status models.RunStatus) string { return fmt.Sprint(status) }
-	_ = row.Status == string(models.RunStatusRunning)
+	string := func(status models.SoloStatus) string { return fmt.Sprint(status) }
+	_ = row.Status == string(models.SoloStatusRunning)
 }
 
 func usesBareLiterals(s string, row sampleRow) {
 	m := map[string]any{}
-	m["status"] = "running"  // want
-	m["node_type"] = "agent" // want
-	m["status"] = models.RunStatusRunning
+	m["status"] = "running"     // want
+	m["kind"] = "agent_handoff" // want
+	m["status"] = models.SoloStatusRunning
 
 	_ = s == "tool_call" // want
 	_ = "assistant" != s // want
@@ -130,27 +132,27 @@ func usesBareLiterals(s string, row sampleRow) {
 
 func comparesInterfaces() {
 	var v any
-	_ = v == models.RunStatusRunning // want
-	_ = models.RunStatusRunning != v // want
+	_ = v == models.SoloStatusRunning // want
+	_ = models.SoloStatusRunning != v // want
 	switch v {
-	case models.NodeTypeAgent: // want
-	case "x", models.NodeTypeHumanGate: // want
+	case models.WorkspaceToolHandoff: // want
+	case "x", models.WorkspaceToolCreate: // want
 	}
 
 	type value interface{ any }
-	type status = models.RunStatus
+	type status = models.SoloStatus
 	var wrapped value
 	var typed status
 	_ = typed == wrapped // want
 
-	_ = v == string(models.RunStatusRunning)
+	_ = v == string(models.SoloStatusRunning)
 	_ = v == "x"
 	_ = v == nil
-	_ = v.(models.RunStatus) == models.RunStatusRunning
+	_ = v.(models.SoloStatus) == models.SoloStatusRunning
 	switch v.(type) {
-	case models.NodeType:
+	case models.WorkspaceToolKind:
 	}
 	switch v {
-	case string(models.NodeTypeAgent):
+	case string(models.WorkspaceToolHandoff):
 	}
 }

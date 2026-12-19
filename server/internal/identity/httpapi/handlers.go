@@ -7,7 +7,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/identity/api"
-	"github.com/cocofhu/grasp/internal/identity/internal/accountname"
+	"github.com/cocofhu/grasp/internal/identity/api/accountname"
 	"github.com/cocofhu/grasp/internal/lang"
 
 	"github.com/gin-gonic/gin"

@@ -24,9 +24,6 @@ func IsEmbedSessionToken(token string) bool { return embed.IsSessionToken(token)
 // ValidEmbedTicketShape reports whether ticket has the one-shot ticket shape.
 func ValidEmbedTicketShape(ticket string) bool { return embed.ValidTicketShape(ticket) }
 
-// ErrEmbedTicketSpent identifies an invalid or already exchanged ticket.
-var ErrEmbedTicketSpent = embed.ErrTicketSpent
-
 type embedding struct {
 	store *embed.Store
 }
@@ -40,8 +37,7 @@ func EmbeddingFor(db *gorm.DB) api.Embedding {
 func (e embedding) IssueTicket(_ context.Context, claims api.EmbedClaims) (string, time.Time, error) {
 	ticket, expiresAt, err := e.store.IssueTicket(embed.Claims{
 		Kind:        models.EmbedKind(claims.Kind),
-		RunID:       claims.RunID,
-		NodeID:      claims.NodeID,
+		SessionID:   claims.SessionID,
 		Username:    claims.Username,
 		GraspOrigin: claims.GraspOrigin,
 		ExpiresAt:   claims.ExpiresAt,
@@ -56,7 +52,7 @@ func (e embedding) PeekTicket(_ context.Context, ticket string) (*api.EmbedClaim
 
 func (e embedding) ExchangeTicket(_ context.Context, ticket string) (*api.EmbedClaims, string, time.Time, error) {
 	claims, token, expiresAt, err := e.store.ExchangeTicket(ticket)
-	if errors.Is(err, embed.ErrTicketSpent) {
+	if errors.Is(err, api.ErrEmbedTicketSpent) {
 		return nil, token, expiresAt, embeddingError(err, http.StatusUnauthorized, apperr.EmbedTicketInvalid)
 	}
 	return apiEmbedClaims(claims), token, expiresAt, embeddingError(err, http.StatusInternalServerError, apperr.EmbedSessionFailed)
@@ -73,8 +69,7 @@ func apiEmbedClaims(claims *embed.Claims) *api.EmbedClaims {
 	}
 	return &api.EmbedClaims{
 		Kind:        api.EmbedKind(claims.Kind),
-		RunID:       claims.RunID,
-		NodeID:      claims.NodeID,
+		SessionID:   claims.SessionID,
 		Username:    claims.Username,
 		GraspOrigin: claims.GraspOrigin,
 		ExpiresAt:   claims.ExpiresAt,

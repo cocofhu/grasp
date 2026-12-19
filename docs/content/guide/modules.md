@@ -4,17 +4,15 @@ navTitle: 模块架构
 description: 按代码模块拆解 Web 前端、服务端各层、sandbox-gateway 和沙箱内 backend 的职责与依赖方向。
 section: start
 order: 45
-keywords: [模块, modules, 包, package, server/internal, engine, runtime, sandbox, gateway, driver, backend, ACP, Vue]
+keywords: [模块, modules, 包, package, server/internal, soloflow, runtime, sandbox, gateway, driver, backend, ACP, Vue]
 ---
 
 本页按代码模块介绍 Grasp。整体连接方向见[系统架构](/guide/architecture/)。下图按请求到达沙箱的调用路径分组，实线表示调用，虚线表示沙箱回连控制面。服务端代码的模块归属及分层以 `server/modules/` 中各模块的清单和 `server/architecture.json` 为准。
 
-![Web 前端经 HTTP 连接服务端，服务端通过 sandbox-gateway、WSP/1 和 SSH 调用沙箱内的 backend，沙箱回连服务端的 MCP。](/assets/help/modules-zh.svg)
 
 ## 依赖规则 {#rules}
 
 - 服务端按平台、领域、编排、入口、组合根逐层向上组织。依赖向下，同层依赖也在 `server/modules/<模块>.json` 的 `deps` 中声明。领域模块管理自己的表和业务规则，编排模块负责跨模块用例，入口负责请求解析、鉴权与协议转换。`testkit` 仅供测试使用。
-- 节点类型以 Go 侧的 `nodereg` 为准。`cmd/gen-nodereg` 生成 `web/src/data/nodeManifest.generated.json`，前端画布读这份清单，不另写一套。
 - 对话状态以服务端为准。前端只按 `chatsession` 推送的状态绘制，断线重连后从服务端重建，不在页面上猜测回合结果。
 - 沙箱 backend 也按层分开：`handler` 不持有队列，`service` 不关心具体 CLI 协议，新增 Agent 传输方式只改 `provider` 一层。
 
@@ -45,7 +43,6 @@ keywords: [模块, modules, 包, package, server/internal, engine, runtime, sand
 
 ### HTTP 契约 {#http-contract}
 
-模块可通过 `server/modules/<模块>.json` 的 `routes` 声明负责的 HTTP 路径前缀，例如 `/api/artifacts` 或 `/api/runs/:id/artifacts`。路由守卫按路径段选择最长的匹配前缀，并要求每条实际注册的路由都有唯一归属。`server/openapi/paths/<模块>.yaml` 中每个 operation 的 tag 使用对应的模块名（文件名即模块名），Gin 参数（如 `:id`）在规范中写为 `{id}`。
 
 新增路由时一并补齐 OpenAPI。随模块迁移补齐既有接口时，删除 `server/internal/router/route_allowlist.json` 中对应的条目。WebSocket 帧和 SSE 事件继续由 JSON 快照固定。
 
@@ -61,14 +58,11 @@ keywords: [模块, modules, 包, package, server/internal, engine, runtime, sand
 
 ## Web 前端 {#web}
 
-代码在 `web/`，技术栈是 Vue 3、Vue Router、Pinia、vue-i18n、Vue Flow 和 ECharts。
+代码在 `web/`，技术栈是 Vue 3、Vue Router、Pinia、vue-i18n 和 ECharts。
 
 | 目录 | 职责 |
 | --- | --- |
-| `src/views/` | 路由对应的页面：首页、Solo、工作流列表与编辑器、运行详情与实时视图、产物、Agent Studio、沙箱控制台、Token 统计、设置，以及公开审批页和嵌入视图 |
-| `src/components/` | 按领域拆分的组件，如 `canvas`（工作流画布）、`run`、`solo`、`chat`、`agent`、`sandbox`、`changes`、`settings`、`shell`（框架与导航）和通用 `ui` |
-| `src/lib/` | 非视图逻辑：`api` 封装后端请求，`run`、`inbox`、`chat`、`solo`、`agent`、`workspace` 等按领域放状态和转换函数，`composables` 放可复用的组合式函数 |
-| `src/data/` | 节点清单、侧栏和设置导航、MCP 预设等静态数据 |
+| `src/data/` | 侧栏和设置导航、MCP 预设等静态数据 |
 | `src/router/` | 注册页面路由。预览抽屉使用与登录会话绑定的短期票据 |
 | `src/locales/` | `zh-CN` 与 `en` 文案 |
 
@@ -80,40 +74,35 @@ keywords: [模块, modules, 包, package, server/internal, engine, runtime, sand
 
 | 包 | 职责 |
 | --- | --- |
-| `router` | 注册 `/api`、`/v1`、`/mcp/runs/:runId`、沙箱代理和预览抽屉路由 |
-| `handlers` | REST 与 WebSocket 处理函数，将服务层与工作流引擎暴露为 HTTP/WebSocket 接口，返回结构与前端类型对齐 |
+| `router` | 注册 `/api`、`/v1`、`/mcp/sessions/:sessionId`、沙箱代理和预览抽屉路由 |
 | `sshgateway` | 本地 IDE 的 SSH 入口，按 `sbx-<id>` 用户名选择沙箱，用登记的公钥认证 |
 | `browser` | 沙箱桌面预览：连接沙箱的 CDP（`9222`）做页面选取和导航，把 websockify（`6080`）的画面经 noVNC 推给界面 |
 
 ### 编排与会话层 {#server-orchestration}
 
+`repositories` 管理 Git 仓库设置。`projects` 管理工作区、仓库签出、初始化、合并及移除。`sandboxops` 按项目分配运行环境并按会话绑定聊天进程。`solo` 保存会话与来源编号，`soloflow` 负责创建会话和派发交接任务，`chatsession` 维护消息队列与回执。`mcp` 按会话检查工具授权。
+
+
 | 包 | 职责 |
 | --- | --- |
-| `engine` | 管理工作流节点、成功与回退流转及数据库中的进度。通过会话接口提交回合并查询结果 |
-| `nodereg` | 节点类型与 Agent 产物结构的唯一来源：每种节点怎样执行，每种产物怎样渲染，哪些产物带通过或失败的结论 |
 | `chatsession` | 各处 Agent 对话共用的控制器：待执行回合队列、单一执行者、取消机制以及客户端重连重建所需的控制帧。浏览器断开不会导致回合失败 |
-| `handoff` | 原生会话丢失、续接点失效或上下文被压缩时，把已保存的对话交给新的 Agent 会话。受 Token 预算限制，放不下的部分会明确列出 |
 | `chatcmd` | 平台提供的 Agent 对话命令 |
 | `runtime` | 生成 Agent 启动配置、提示词和交接内容，解析模型绑定、Codex 登录和仓库凭据 |
-| `sandboxops` | 启动、重连和回收会话沙箱，读取实时与归档日志 |
-| `mcp` | 内置 `grasp-tool` MCP 服务。每次运行或会话有独立端点和令牌，读写都限定在该运行的命名空间内 |
-| `soloflow` | 编排 Solo 与工作流的会话执行，串行交接 Agent 和消息队列，复用驻留沙箱 |
-| `reference` | `services/solo_reference*.go` 中跨会话、产物与凭据的 @ 引用查询 |
+| `sandboxops` | 启动、重连和回收项目沙箱，读取实时与归档日志 |
+| `mcp` | 内置 `grasp-tool` MCP 服务。端点和令牌按会话分配，每个会话只能读写自己的产物 |
+| `reference` | 在当前会话授权范围内查询 @ 引用，对会话消息和产物版本固定引用位置 |
 | `reporting`、`history`、`onboarding` | 用量统计、对话历史和初始化 |
 
 ### 领域层 {#server-domain}
 
 | 模块与当前位置 | 职责 |
 | --- | --- |
-| `identity`（`auth`、`auth/apikey`、`services`） | 安装、账号、会话、工作流 API Key 和 SSH 公钥 |
 | `share` | 为登录用户的预览抽屉签发一次性票据并管理嵌入会话 |
-| `modelconfig`（`modelrouting`、`services`）、`credential`（`services`） | 模型连接、绑定与路由；模型 API、Git、MCP 与工具共用的密钥库 |
-| `workflow`、`run` | 管理工作流定义和发布版本，保存运行、节点执行记录与回合收据 |
+| `modelconfig`、`credential` | `modelconfig/api/modelrouting` 定义模型连接、绑定与路由，`modelconfig/api/toolpolicy` 校验工具能力。模型 API、Git、MCP 与工具共用凭据库。 |
 | `solo`、`sandbox`（`services`） | Solo 会话和消息，以及沙箱状态、容量、绑定和日志 |
 | `artifact`、`preview` | 管理产物版本与交付、应用预览及问题记录 |
-| `workspacechanges` | Solo 和工作流运行的工作区快照。为「更改」面板提供分支、增删行和逐文件差异 |
 | `tokenledger` | 只追加的 Token 用量账本，供统计页和顶栏读取 |
-| `agentcatalog`、`workspace`、`project`、`audit`、`notification`（`services`） | Agent 定义、工作区与设置、项目、审计事件和通知状态 |
+| `agentcatalog`、`workspace`、`repositories`、`audit`、`notification`（`services`） | Agent 定义、工作区与设置、Git 仓库、审计事件和通知状态 |
 
 `share` 管理 `EmbedTicket` 和 `EmbedSession`，抽屉凭据绑定当前会话。
 
@@ -126,7 +115,7 @@ keywords: [模块, modules, 包, package, server/internal, engine, runtime, sand
 | `solobackup` | 已停止沙箱的工作区归档存储，支持使用 S3 兼容存储或本地目录 |
 | `clicatalog`、`opencodecatalog`、`codexoauth` | 编码工具的模型目录，以及 Codex 的 ChatGPT 登录与刷新客户端 |
 | `models` | 暂存共享表结构及类型定义。每张表归清单中的领域或编排模块，表结构随模块化迁入 |
-| `database` | 打开 SQLite、MySQL 或 PostgreSQL，执行迁移及工作区初始化 |
+| `database` | 打开 SQLite、MySQL 或 PostgreSQL，首次安装时初始化表结构，重启时校验数据库 |
 | `filestore`、`blob` | 数据库之外的文件存储。`filestore` 管理按内容寻址的引用，`blob` 保存附件并提供 `blob:{id}` 引用 |
 | `crypto`、`envauth` | 凭据加密设施及编码工具对应的凭据环境变量名 |
 | `config` | YAML 配置与热加载，优先级为环境变量、配置文件、代码默认值 |
@@ -156,7 +145,6 @@ keywords: [模块, modules, 包, package, server/internal, engine, runtime, sand
 | `cmd/doctor` | 健康检查，发布栈的容器健康检查调用它 |
 | `cmd/gen-configdoc` | 从配置定义生成 `CONFIGURATION.md`，CI 检查是否同步 |
 | `cmd/gen-errcodes` | 从服务端的错误码定义生成前端类型 |
-| `cmd/gen-nodereg` | 从 `nodereg` 生成前端节点清单 |
 | `cmd/gen-codingtools` | 从 `codingtools/` 生成编码工具的服务端、前端和沙箱数据 |
 | `cmd/gen-plugins` | 从仓库根的构建清单生成服务端与前端的功能插件注册表 |
 | `cmd/acpsmoke` | 手动测试沙箱 ACP 客户端 |
@@ -168,8 +156,7 @@ keywords: [模块, modules, 包, package, server/internal, engine, runtime, sand
 | 加一张表或一个字段 | 在负责该表的模块修改，归属见 `tables`。#1488 落地后还要更新模式快照，由维护者加 `schema-change` 标签。 |
 | 加一个 HTTP 接口 | 所属模块的 handler。#1473 落地后同时更新 `server/openapi/paths/<模块>.yaml`。 |
 | 加一个跨模块的原子操作 | 编排层的工作单元，按 #1474 登记到 `server/architecture.json` 的 `unitsOfWork`。 |
-| 加一种编码工具 | 在 `codingtools/` 写一份描述，登记手写的 `modelrouting.Backend` 常量，加入图标和文案。传输方式不同时增设适配器，沙箱镜像按安装需求更新。同步补齐 Agent E2E 矩阵。 [Agent 后端适配器 SEAM.md](https://github.com/cocofhu/grasp/blob/main/server/internal/runtime/api/SEAM.md) |
-| 加一个节点类型 | 在 `nodereg/provider` 提供规格和执行逻辑，由 `nodereg/module.go` 登记。前端清单由 `cmd/gen-nodereg` 生成。 [节点类型 SEAM.md](https://github.com/cocofhu/grasp/blob/main/server/internal/nodereg/api/SEAM.md) |
+| 加一种编码工具 | 在 `codingtools/` 写一份描述，登记手写的 `clicatalog.Backend` 常量，加入图标和文案。传输方式不同时增设适配器，沙箱镜像按安装需求更新。同步补齐 Agent E2E 矩阵。 [Agent 后端适配器 SEAM.md](https://github.com/cocofhu/grasp/blob/main/server/internal/runtime/api/SEAM.md) |
 | 加一个内置工具 | 在 `mcp/module.go` 组装所属领域的工具。 [内置工具 SEAM.md](https://github.com/cocofhu/grasp/blob/main/server/internal/mcp/toolreg/api/SEAM.md) |
 | 加一种 @ 引用来源 | 在 `plugins/reference/server/module.go` 和 `plugins/reference/web/source/index.ts` 登记。 [引用来源 SEAM.md](https://github.com/cocofhu/grasp/blob/main/server/internal/reference/api/SEAM.md) |
 | 加一个功能级插件 | 在 `plugins/` 下建立功能目录和 `plugin.yaml`，更新 `plugins.yaml` 并生成注册代码。 [功能级插件开发](https://github.com/cocofhu/grasp/blob/main/docs/dev/feature-plugins.md) |
@@ -188,7 +175,7 @@ keywords: [模块, modules, 包, package, server/internal, engine, runtime, sand
 
 面板登记表位于 `web/src/lib/chat/conversationPanelRegistry.ts`。条目声明模式、顺序、标题、图标和未读来源。会话外壳负责键盘操作、焦点和面板宽度。切换资源与产物时，面板继续使用当前工作区实例。
 
-产物预览登记表位于 `web/src/lib/run/artifactPreviewRegistry.ts`。条目声明匹配条件和优先顺序。预览外壳保留加载、重试、放大和导出操作。组件卸载时清理自己创建的监听、计时和请求。
+产物预览登记表位于 `web/src/lib/conversation/artifactPreviewRegistry.ts`。条目声明匹配条件和优先顺序。预览外壳保留加载、重试、放大和导出操作。组件卸载时清理自己创建的监听、计时和请求。
 
 ## sandbox-gateway {#gateway}
 

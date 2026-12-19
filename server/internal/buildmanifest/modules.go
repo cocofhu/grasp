@@ -3,7 +3,6 @@ package buildmanifest
 import (
 	"bytes"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io/fs"
 	"path"
@@ -18,26 +17,20 @@ import (
 const (
 	ArchitectureFile = "architecture.json"
 	ModulesDir       = "modules"
-	// LegacyModulesFile is the single-file manifest of older revisions and
-	// small test fixtures. A server directory may not contain both layouts.
-	LegacyModulesFile = "modules.json"
 )
 
 var moduleName = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
 
 // ModulesJSON returns the merged manifest of the server directory dir in
 // fsys, as one JSON object with the global keys and a "modules" object keyed
-// by module name, in the shape of the former server/modules.json.
+// by module name.
 func ModulesJSON(fsys fs.FS, dir string) ([]byte, error) {
 	global, err := fs.ReadFile(fsys, path.Join(dir, ArchitectureFile))
-	if errors.Is(err, fs.ErrNotExist) {
-		return fs.ReadFile(fsys, path.Join(dir, LegacyModulesFile))
-	}
 	if err != nil {
 		return nil, err
 	}
-	if _, err := fs.Stat(fsys, path.Join(dir, LegacyModulesFile)); err == nil {
-		return nil, fmt.Errorf("%s: remove it; module manifests live in %s/ and %s", LegacyModulesFile, ModulesDir, ArchitectureFile)
+	if _, err := fs.Stat(fsys, path.Join(dir, "modules.json")); err == nil {
+		return nil, fmt.Errorf("modules.json: module manifests must live in %s/ and %s", ModulesDir, ArchitectureFile)
 	}
 	var top map[string]json.RawMessage
 	if err := json.Unmarshal(global, &top); err != nil {

@@ -135,8 +135,11 @@ data:
     database:
       path: /data/grasp.db
     sandbox:
-      gateway_url: http://sandbox-gateway.grasp-system.svc.cluster.local:8080
-      gateway_transport: gateway
+      gateways:
+        - id: cluster
+          url: http://sandbox-gateway.grasp-system.svc.cluster.local:8080
+          transport: gateway
+          api_key_env: SANDBOX_GATEWAY_API_KEY
       sandbox_memory_mb: 0  # use the gateway's resource defaults
     # Local IDEs (VS Code / Cursor Remote-SSH) open sandboxes over SSH. An
     # Ingress only carries HTTP: enabling this also needs the grasp-ssh
@@ -192,7 +195,7 @@ spec:
                 secretKeyRef:
                   name: grasp-secrets
                   key: secrets-key
-            - name: GRASP_SANDBOX_GATEWAY_API_KEY
+            - name: SANDBOX_GATEWAY_API_KEY
               valueFrom:
                 secretKeyRef:
                   name: grasp-secrets

@@ -1,22 +1,18 @@
 package models
 
 import (
-	"errors"
 	"fmt"
 	"math"
 	"slices"
 	"strings"
 	"time"
-	"unicode"
-	"unicode/utf8"
 
 	_ "github.com/cocofhu/grasp/internal/filestore" // registers file-backed payload serializers
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/prompts"
-	workflowgraph "github.com/cocofhu/grasp/internal/workflowgraph/models"
 )
 
-// EnvEntry is one run-scoped sandbox OS environment variable (key/value + secret flag).
+// EnvEntry is one session-scoped sandbox OS environment variable (key/value + secret flag).
 // Secret only affects API/UI read masking; the DB stores plaintext for runtime injection.
 type EnvEntry struct {
 	Key    string `json:"key"`
@@ -24,11 +20,7 @@ type EnvEntry struct {
 	Secret bool   `json:"secret,omitempty"`
 }
 
-type WorkspaceVariable = workflowgraph.WorkspaceVariable
-
-// Workspace is a workspace that owns workflows. Credential is the workspace secret store; shared Agent
-// env holds non-secret sandbox env. Run.SandboxEnv is the per-run snapshot for
-// non-credential variables.
+// Workspace stores installation-wide settings.
 type Workspace struct {
 	ID          string `gorm:"primaryKey" json:"-"`
 	Name        string `gorm:"size:191" json:"name"`
@@ -41,129 +33,7 @@ type Workspace struct {
 	UpdatedAt               time.Time `json:"updatedAt"`
 }
 
-type WorkflowDefaults = workflowgraph.WorkflowDefaults
-
-// RunExecutionVersion selects the executor that owns an individual run.
-type RunExecutionVersion uint8
-
-const (
-	RunExecutionLegacy  RunExecutionVersion = 0
-	RunExecutionSession RunExecutionVersion = 1
-)
-
-// Run is one workflow execution (FSM instance).
-type Run struct {
-	ID              string         `gorm:"primaryKey" json:"id"`
-	WorkflowID      string         `gorm:"index" json:"workflowId"`
-	WorkflowName    string         `json:"workflowName"`
-	WorkflowVersion int            `json:"workflowVersion"`
-	Status          RunStatus      `json:"status"` // RunStatus* constants
-	Trigger         string         `json:"trigger"`
-	Inputs          map[string]any `gorm:"serializer:filejson" json:"inputs"`
-	Tags            []string       `gorm:"serializer:json" json:"tags"`
-	// SessionID is the primary session used by the session executor. Legacy
-	// runs have no session association.
-	SessionID string `gorm:"size:191" json:"-"`
-	// ExecutionVersion is chosen at admission and persists across restarts.
-	ExecutionVersion RunExecutionVersion `gorm:"not null;default:0" json:"-"`
-	// SessionFlow is the dispatch cursor and durable turn outbox of a session run.
-	SessionFlow *RunSessionFlow `gorm:"serializer:json" json:"-"`
-	// Priority is the admission weight: high=3, normal=2, low=1 (default 2).
-	// List sorting is independent of admission order.
-	Priority int `gorm:"not null;default:2;index" json:"-"`
-	// McpToken is the persisted run-scoped credential for artifact tools.
-	McpToken string `json:"-"`
-	// SandboxEnv is the immutable run-scoped sandbox OS env snapshot taken at
-	// StartRun (optional). Injected into this Run's workflow node sandboxes
-	// after Agent env and before platform reserved/auth write-backs. Plaintext
-	// in DB for injection; GET/audit must mask Secret entries.
-	SandboxEnv []EnvEntry `gorm:"serializer:json" json:"sandboxEnv,omitempty"`
-	// Repos are the repositories this run clones, frozen at start from the
-	// workflow's bound repositories and the launcher's choice.
-	Repos                   []SessionRepo `gorm:"serializer:json" json:"repos,omitempty"`
-	WorkspaceChangesEnabled bool          `json:"-"`
-	// FirstMessage is the launcher's opening message (text + attachments) for an
-	// clarify-first workflow. The engine delivers it into the clarify node's
-	// sandbox once the node parks, so the caller does not have to poll for the
-	// pause and re-send. FirstMessageDeliveredAt is the delivery latch: a
-	// conditional UPDATE on it guarantees exactly-once delivery.
-	FirstMessage            *CompositeText `gorm:"serializer:filejson" json:"-"`
-	FirstMessageDeliveredAt *time.Time     `json:"-"`
-	// Launch* is the home composer's model choice for this run. It is copied
-	// only onto the first clarify visit that does not yet have a human turn.
-	// Empty LaunchModelID with LaunchModelSet means that Agent's primary model.
-	// These fields are not the workflow definition and not an Agent binding.
-	LaunchModelSet        bool         `json:"-"`
-	LaunchConfigurationID string       `json:"-"`
-	LaunchModelID         string       `json:"-"`
-	LaunchReasoningEffort string       `json:"-"`
-	LaunchServiceTier     string       `json:"-"`
-	Attempt               int          `json:"attempt"`
-	Progress              float64      `json:"progress"`
-	Branch                string       `json:"branch,omitempty"`
-	Title                 string       `json:"title,omitempty"`
-	Trace                 []TraceEntry `gorm:"serializer:json" json:"trace"`
-	// Checkpoints holds variable snapshots keyed by checkpoint node id, used
-	// to restore state on rollback.
-	Checkpoints map[string]map[string]any `gorm:"serializer:filejson" json:"-"`
-	Graph       Graph                     `gorm:"serializer:json" json:"-"`
-	StartedAt   time.Time                 `json:"startedAt"`
-	DurationSec int                       `json:"durationSec"`
-	CreatedAt   time.Time                 `json:"-"`
-	// LastActivityAt is the latest user/agent activity on the run (node
-	// enter/exit, status change, conversation turns, ACP events — the latter
-	// debounced). nil on rows that predate the column; readers fall back to
-	// started_at / created_at.
-	LastActivityAt *time.Time `gorm:"index" json:"lastActivityAt,omitempty"`
-	// KeepAlive exempts this run's sandboxes from automatic idle reclaim.
-	KeepAlive bool `gorm:"not null;default:false" json:"keepAlive"`
-}
-
-const (
-	MaxRunTags     = 8
-	MaxRunTagRunes = 32
-)
-
-var ErrInvalidRunTag = errors.New("invalid run tag")
-
-func NormalizeRunTags(tags []string) ([]string, error) {
-	if len(tags) == 0 {
-		return []string{}, nil
-	}
-	out := make([]string, 0, len(tags))
-	seen := make(map[string]struct{}, len(tags))
-	for _, raw := range tags {
-		tag := strings.TrimSpace(raw)
-		if tag == "" {
-			continue
-		}
-		if utf8.RuneCountInString(tag) > MaxRunTagRunes {
-			return nil, fmt.Errorf("%w %q: exceeds %d characters", ErrInvalidRunTag, tag, MaxRunTagRunes)
-		}
-		for _, r := range tag {
-			if unicode.IsLetter(r) || unicode.IsDigit(r) {
-				continue
-			}
-			switch r {
-			case '_', '-', '.', '/':
-				continue
-			default:
-				return nil, fmt.Errorf("%w %q: unsupported character %q", ErrInvalidRunTag, tag, r)
-			}
-		}
-		if _, ok := seen[tag]; ok {
-			continue
-		}
-		seen[tag] = struct{}{}
-		out = append(out, tag)
-		if len(out) > MaxRunTags {
-			return nil, fmt.Errorf("too many run tags: max %d", MaxRunTags)
-		}
-	}
-	return out, nil
-}
-
-// TokenUsage is per-node-execution LLM token accounting (input/output/cache).
+// TokenUsage is per-turn LLM token accounting (input/output/cache).
 // A nil *TokenUsage means "not reported" (UI shows —); a non-nil value — even
 // when every counter is 0 — means the provider explicitly reported usage.
 type TokenUsage struct {
@@ -221,112 +91,19 @@ func CloneTokenUsage(src *TokenUsage) *TokenUsage {
 	return &cp
 }
 
-// StateRun is a single node execution record. It is genuinely append-only: the
-// FSM writes a fresh row every time it (re-)enters a node, so a node that runs
-// multiple times (loop-back / gate revise / rollback retry) keeps every past
-// execution's output, events, and duration instead of overwriting them.
-// Iteration is the 1-based per-node execution index (1 = first visit).
-type StateRun struct {
-	Files             []ArtifactAttachment `gorm:"-" json:"files,omitempty"`
-	HasFileDeliveries bool                 `gorm:"->" json:"-"`
-	ID                uint                 `gorm:"primaryKey" json:"-"`
-	RunID             string               `gorm:"index" json:"runId"`
-	NodeID            string               `json:"nodeId"`
-	NodeType          NodeType             `json:"nodeType"`
-	Iteration         int                  `json:"iteration"`
-	Status            NodeRunStatus        `json:"status"`
-	OutputMd          string               `gorm:"serializer:filetext" json:"outputMd"`
-	Outputs           map[string]any       `gorm:"serializer:filejson" json:"outputs"`
-	// VarsSnapshot is the global-variable state captured when this execution
-	// finished (post-node), so the run timeline can show each card's variables
-	// at that moment for debugging.
-	VarsSnapshot map[string]any `gorm:"serializer:filejson" json:"varsSnapshot,omitempty"`
-	// VarsBefore is the global-variable state captured when this execution
-	// STARTED (pre-node). A manual resume restores it so a re-run of the node
-	// sees exactly the state it had at that time, rather than values that later
-	// nodes have since mutated.
-	VarsBefore map[string]any `gorm:"serializer:filejson" json:"varsBefore,omitempty"`
-	Events     []AcpEvent     `gorm:"serializer:filejson" json:"events"`
-	// McpCalls records the built-in MCP tool invocations made during this
-	// execution (tool name + truncated in/out), so the run timeline can show
-	// what the agent asked the platform to do — for debugging.
-	McpCalls []McpCall `gorm:"serializer:filejson" json:"mcpCalls,omitempty"`
-	// Usage is the per-execution token total accumulated from prompt_done.usage
-	// across chat turns in this StateRun. nil = provider never reported usage.
-	Usage *TokenUsage `gorm:"serializer:json" json:"usage,omitempty"`
-	// UsageByModel is the per-model breakdown after ingest weak-key merge /
-	// ACP_BRIDGE_MODEL fill. nil = not reported by model; the token ledger
-	// attributes Usage not covered by a bucket to「未知/未分桶」.
-	UsageByModel TokenUsageByModel `gorm:"serializer:json" json:"usageByModel,omitempty"`
-	// Execution is the CLI route an automatic run used, frozen from its ACP
-	// connection. nil for non-Agent nodes and rows written before it existed.
-	Execution   *ChatExecution `gorm:"serializer:json" json:"execution,omitempty"`
-	Error       string         `json:"error,omitempty"`
-	Attempt     int            `json:"attempt"`
-	StartedAt   *time.Time     `json:"startedAt,omitempty"`
-	DurationSec int            `json:"durationSec"`
-	// Mode is auto (default) or manual. A user takeover flips this visit to
-	// manual for good: the same (run, node, iteration) never returns to auto.
-	// Empty is treated as auto for rows that predate the column.
-	Mode NodeMode `gorm:"default:auto" json:"mode,omitempty"`
-	// TakenOverAt is when the user interrupted this auto visit (nil = never).
-	TakenOverAt *time.Time `json:"takenOverAt,omitempty"`
-	// SandboxReadyAt is when this visit's sandbox first came up with the Agent
-	// connected (nil = no sandbox, or still booting). A later rebuild of the
-	// sandbox does not move it.
-	SandboxReadyAt *time.Time `json:"sandboxReadyAt,omitempty"`
-	// ArtifactBaseRev is each live artifact's revision when this execution
-	// started. A conclusion counts as written on this visit only when the
-	// live revision moves past that baseline. ArtifactBaseSet distinguishes
-	// a snapshotted empty store from rows that predate the column.
-	ArtifactBaseRev map[string]int `gorm:"serializer:json" json:"-"`
-	ArtifactBaseSet bool           `json:"-"`
-	// ArtifactVisitWrites names this execution saved via WriteArtifact.
-	// An identical-content rewrite does not move Artifact.Revision, so after
-	// a process restart the name list is what still marks the visit as fresh.
-	ArtifactVisitWrites []string `gorm:"serializer:json" json:"-"`
-}
-
-// McpCall is one built-in MCP tool invocation captured during a node execution.
-// Args/Result are truncated compact strings (debugging aid, not full fidelity).
-type McpCall struct {
-	At      string `json:"at"`
-	Tool    string `json:"tool"`
-	Args    string `json:"args,omitempty"`
-	Result  string `json:"result,omitempty"`
-	IsError bool   `json:"isError,omitempty"`
-}
-
-// RunVariable is a global variable's live value within a run.
-type RunVariable struct {
-	ID    uint            `gorm:"primaryKey" json:"-"`
-	RunID string          `gorm:"index" json:"runId"`
-	Name  string          `json:"name"`
-	Type  RunVariableType `json:"type"`
-	Value any             `gorm:"serializer:filejson" json:"value"`
-	// Secret is carried over from a workspace variable flagged secret, so
-	// display-only derivations (task previews) can mask
-	// the value. Execution still sees the real value.
-	Secret bool `json:"secret,omitempty"`
-}
-
-// Artifact is a platform-stored run product written via the grasp-tool MCP.
+// Artifact is owned by a single session.
 type Artifact struct {
-	ID             string       `gorm:"primaryKey" json:"id"`
-	RunID          string       `gorm:"index" json:"runId"`
-	NodeID         string       `json:"nodeId"`
-	WorkflowID     string       `gorm:"index" json:"workflowId"`
-	WorkflowName   string       `json:"workflowName"`
-	Name           string       `json:"name"`
-	Kind           ArtifactKind `json:"kind"`
-	SizeBytes      int          `json:"sizeBytes"`
-	Content        string       `gorm:"serializer:filetext" json:"-"`
-	MimeType       string       `json:"mimeType,omitempty"`
-	SHA256         string       `json:"sha256,omitempty"`
-	SessionID      string       `gorm:"index;size:191" json:"sessionId,omitempty"`
-	WorkflowTurnID string       `gorm:"index;size:191" json:"-"`
-	// Imported files are private to authenticated users. Existing run-wide
-	// public shares must never gain arbitrary sandbox files implicitly.
+	ID string `gorm:"primaryKey" json:"id"`
+
+	Name      string       `json:"name"`
+	Kind      ArtifactKind `json:"kind"`
+	SizeBytes int          `json:"sizeBytes"`
+	Content   string       `gorm:"serializer:filetext" json:"-"`
+	MimeType  string       `json:"mimeType,omitempty"`
+	SHA256    string       `json:"sha256,omitempty"`
+	SessionID string       `gorm:"index;size:191" json:"sessionId"`
+	TurnID    string       `gorm:"index;size:191" json:"-"`
+	// Imported files require authenticated access to the owning session.
 	PrivateFile bool      `json:"-"`
 	PathRef     string    `gorm:"-" json:"-"`
 	CreatedAt   time.Time `json:"createdAt"`
@@ -334,20 +111,19 @@ type Artifact struct {
 	// (ETag / concurrency banners) without a content hash round-trip.
 	UpdatedAt time.Time `json:"updatedAt"`
 	// Revision counts same-name overwrites (1 on first write).
-	Revision int `json:"revision"`
-	// RunTitle is populated by list queries that LEFT JOIN runs (read-only).
-	RunTitle string `gorm:"->;column:run_title" json:"runTitle,omitempty"`
+	Revision int `gorm:"not null;default:1" json:"revision"`
+	// SessionTitle is populated by list queries using the session title (read-only).
+	SessionTitle string `gorm:"->;-:migration;column:session_title" json:"sessionTitle,omitempty"`
 }
 
 // ArtifactVersion is a superseded Artifact.Content snapshot. One row per
 // same-name overwrite; the live Artifact row is always the highest revision.
 type ArtifactVersion struct {
-	ID             uint   `gorm:"primaryKey" json:"-"`
-	ArtifactID     string `gorm:"index:idx_artver_art_rev,priority:1" json:"artifactId"`
-	RunID          string `gorm:"index" json:"runId"`
-	WorkflowTurnID string `gorm:"index;size:191" json:"-"`
-	// NodeID is the node that wrote THIS version, not the one that replaced it.
-	NodeID    string       `json:"nodeId"`
+	ID         uint   `gorm:"primaryKey" json:"-"`
+	ArtifactID string `gorm:"index:idx_artver_art_rev,priority:1" json:"artifactId"`
+	SessionID  string `gorm:"index" json:"sessionId"`
+	TurnID     string `gorm:"index;size:191" json:"-"`
+
 	Revision  int          `gorm:"index:idx_artver_art_rev,priority:2" json:"revision"`
 	Kind      ArtifactKind `json:"kind"`
 	SizeBytes int          `json:"sizeBytes"`
@@ -444,11 +220,10 @@ func NormalizePreviewPicks(picks []ReactAnnotation, limit int) []ReactAnnotation
 // context, in the Agent's language l.
 func RenderAnnotatedPrompt(l lang.Tag, text string, anns []ReactAnnotation) string {
 	block := RenderAnnotations(l, anns)
-	text = strings.TrimSpace(text)
 	if block == "" {
 		return text
 	}
-	if text == "" {
+	if strings.TrimSpace(text) == "" {
 		return block + "\n" + prompts.Text(l, prompts.AnnotationApplyHint, nil)
 	}
 	return block + "\n" + text
@@ -573,7 +348,7 @@ func IsChoiceReply(text string) bool {
 	return strings.HasPrefix(text, ChoiceReplyPrefixZH) || strings.HasPrefix(text, ChoiceReplyPrefixEN)
 }
 
-// PromptImage is a chat/run attachment. New persistence uses Ref (blob:{id})
+// PromptImage is a chat attachment. New persistence uses Ref (blob:{id})
 // with bytes in BlobStore; Data is base64 only on inbound requests and when
 // hydrating for ACP wire format. Name is optional; when empty the Bridge falls
 // back to attachment-N.ext.
@@ -594,50 +369,31 @@ type SteerItem struct {
 	Attachments []PromptImage `json:"attachments,omitempty"`
 }
 
-// Sandbox is a tracked sandbox container. Purposes share this table:
-//   - "run":   per-run workflow node sandbox, recorded for its (short) lifetime
-//     so it shows in the sandbox UI; the runtime provider owns its lifecycle.
-//   - "solo":  resident sandbox of one Solo session.
+// Sandbox tracks one durable project allocation across guest replacements.
 type Sandbox struct {
-	// Binding fingerprints retain only hashes, so reconnect can validate the
-	// exact applied authorization even after a control-plane restart.
-	ModelBindingFingerprint string         `json:"-"`
-	GitBindingsFingerprint  string         `json:"-"`
-	ID                      uint           `gorm:"primaryKey" json:"id"`
-	Name                    string         `gorm:"size:191;uniqueIndex" json:"name"` // docker container name
-	Profile                 string         `json:"profile"`                          // bound Agent name
-	Purpose                 SandboxPurpose `json:"purpose"`                          // "run" | "solo"
-	Status                  SandboxStatus  `json:"status"`                           // pulling|creating|running|stopped|error
-	Host                    string         `json:"-"`
-	ACPPort                 int            `json:"-"`
-	CodeServerPort          int            `json:"-"`
-	RepoURL                 string         `json:"repoUrl,omitempty"`
-	// Repos are the repositories a Solo sandbox cloned; their current
-	// credentials must still match GitBindingsFingerprint to keep chatting.
+	// The unique project binding survives host sleep and gateway ID changes.
+	ProjectID    *string `gorm:"size:64;uniqueIndex" json:"projectId,omitempty"`
+	ProjectOwner string  `gorm:"size:191" json:"-"`
+
+	// The fingerprint identifies which Git credentials were installed.
+	GitBindingsFingerprint string `json:"-"`
+	ID                     uint   `gorm:"primaryKey" json:"id"`
+	Name                   string `gorm:"size:191;uniqueIndex" json:"name"` // docker container name
+	Profile                string `json:"profile"`
+
+	Status         SandboxStatus     `json:"status"` // pulling|creating|running|stopped|error
+	StartState     SandboxStartState `gorm:"size:16;not null;default:''" json:"-"`
+	Host           string            `json:"-"`
+	ACPPort        int               `json:"-"`
+	CodeServerPort int               `json:"-"`
+	RepoURL        string            `json:"repoUrl,omitempty"`
+	// Repos holds initial repository bindings for the default workspace.
 	Repos []SessionRepo `gorm:"serializer:json" json:"-"`
-	// Origin attribution (populated for purpose="run"): which run/workflow/node
-	// produced this sandbox. For purpose="solo", RunID is the synthetic id of
-	// the session's MCP namespace and ThreadID identifies the session.
-	RunID        string `json:"runId,omitempty"`
-	WorkflowID   string `json:"workflowId,omitempty"`
-	WorkflowName string `json:"workflowName,omitempty"`
-	NodeID       string `json:"nodeId,omitempty"`
-	ThreadID     string `json:"threadId,omitempty"`
-	// PreviewArtifact is the pinned artifact in this Solo sandbox's run namespace.
-	PreviewArtifact string `json:"-"`
-	// Shared marks a run sandbox that serves every node of its run. NodeID
-	// then names the node that last used it.
-	Shared bool   `json:"shared,omitempty"`
-	Token  string `json:"-"`
-	// HomeDir is the host cursor-home dir bind-mounted at /root/.cursor (run
-	// sandboxes only). Retained while the container lives so it can be cleaned
-	// up when the sandbox is finally destroyed.
-	HomeDir string `json:"-"`
+	Token string        `json:"-"`
 
 	// Error carries the startup failure reason when Status == "error".
 	Error string `json:"error,omitempty"`
-	// LastActiveAt advances on real work, not list/health polling. The idle
-	// policy is the same for every purpose; only E2B sandboxes are idle-reclaimed.
+	// LastActiveAt records work in the project. List and health polls leave it unchanged.
 	LastActiveAt *time.Time `gorm:"index" json:"lastActiveAt,omitempty"`
 	// ModelActiveAt is when a model turn last ran or ended here, or when the
 	// environment became ready. Idle reclaim and memory trim count from it;
@@ -670,13 +426,10 @@ type SandboxRecoveryPoint struct {
 // SandboxLog is an archived snapshot of a sandbox container's stdout/stderr
 // (docker logs), captured just before the container is torn down so the raw
 // startup/exec output survives for post-mortem troubleshooting (e.g. a failed
-// git clone). Keyed by container name; run sandboxes also carry run/node ids.
+// git clone). Keyed by container name.
 type SandboxLog struct {
 	ID        uint      `gorm:"primaryKey" json:"id"`
-	Name      string    `gorm:"size:191;uniqueIndex" json:"name"` // docker container name
-	RunID     string    `gorm:"index" json:"runId,omitempty"`
-	NodeID    string    `json:"nodeId,omitempty"`
-	Profile   string    `json:"profile,omitempty"`
+	Name      string    `gorm:"size:191;uniqueIndex" json:"name"`   // docker container name
 	Content   string    `gorm:"serializer:filetext" json:"content"` // captured docker logs (tail-capped)
 	CreatedAt time.Time `json:"createdAt"`
 	UpdatedAt time.Time `json:"updatedAt"`
@@ -692,11 +445,11 @@ type Setting struct {
 	UpdatedAt time.Time `json:"updatedAt"`
 }
 
-// RunPreviewPort records the active preview proxy registration for a preview-capable Agent node.
-type RunPreviewPort struct {
-	ID          uint            `gorm:"primaryKey" json:"id"`
-	RunID       string          `gorm:"index:idx_preview_run_node,unique" json:"runId"`
-	NodeID      string          `gorm:"index:idx_preview_run_node,unique" json:"nodeId"`
+// SessionPreviewPort records a preview keyed by its chat MCP namespace.
+type SessionPreviewPort struct {
+	ID        uint   `gorm:"primaryKey" json:"id"`
+	SessionID string `gorm:"index:idx_preview_session,unique" json:"sessionId"`
+
 	Kind        PreviewPortKind `gorm:"default:port" json:"kind"`
 	Port        int             `json:"port"`
 	ExternalURL string          `json:"externalUrl,omitempty"`
@@ -716,51 +469,41 @@ type RunPreviewPort struct {
 	// ExposeKey is the unique opaque route key for inbound strategies (NULL when unused).
 	ExposeKey *string `gorm:"size:191;uniqueIndex:idx_preview_expose_key" json:"-"`
 	// KeepalivePID is the detached listener pid checked by DetachedListener
-	// so Cancel/Abort session cleanup can whitelist it (sandbox Destroy still
-	// reclaims the whole container with the Run/gate lifecycle).
+	// during registration.
 	KeepalivePID int       `json:"keepalivePid,omitempty"`
 	RegisteredAt time.Time `json:"registeredAt"`
 }
 
-// PreviewIssue is a problem a human reported against a preview-capable Agent node from
-// the UI feedback chat. It is one-way feedback: the human submits it via REST
-// while reviewing the preview, and the engine snapshots the issues into the
-// preview_issues run variable at gate resume so a downstream node consumes them
-// via {{vars.preview_issues}}. Selector/Port are optional context captured when
-// the human picked a DOM element; Images are optional attached screenshots.
+// PreviewIssue stores user feedback for a conversation. Selector, port and
+// screenshots are optional context captured from a preview.
 type PreviewIssue struct {
-	ID           string             `gorm:"primaryKey" json:"id"`
-	RunID        string             `gorm:"index" json:"runId"`
-	NodeID       string             `json:"nodeId"`
-	WorkflowID   string             `gorm:"index" json:"workflowId"`
-	WorkflowName string             `json:"workflowName"`
-	Body         string             `json:"body"`
-	Selector     string             `json:"selector,omitempty"`
-	Port         int                `json:"port,omitempty"`
-	Images       []PromptImage      `gorm:"serializer:filejson" json:"images,omitempty"`
-	Status       PreviewIssueStatus `json:"status"` // open | resolved
-	CreatedAt    time.Time          `json:"createdAt"`
+	ID        string `gorm:"primaryKey" json:"id"`
+	SessionID string `gorm:"index" json:"sessionId"`
+
+	Body      string             `json:"body"`
+	Selector  string             `json:"selector,omitempty"`
+	Port      int                `json:"port,omitempty"`
+	Images    []PromptImage      `gorm:"serializer:filejson" json:"images,omitempty"`
+	Status    PreviewIssueStatus `json:"status"` // open | resolved
+	CreatedAt time.Time          `json:"createdAt"`
 }
 
 // AllModels lists all tables in their original migration order.
-func AllModels(ledgerTables, workspaceChangeTables, shareTables, identityTables, sshKeyTables, credentialTables, modelconfigTables, projectTables, workflowTables, runReferenceTables, sandboxTables, soloTables []any, liveSession any) []any {
+func AllModels(ledgerTables, workspaceChangeTables, shareTables, identityTables, sshKeyTables, credentialTables, modelconfigTables, repositoryTables, sandboxTables, soloTables []any) []any {
 	return slices.Concat([]any{
 		&Workspace{},
-	}, workflowTables, []any{
-		&Run{}, &StateRun{},
-		&RunVariable{}, &Artifact{}, &ArtifactVersion{}, &ArtifactDelivery{},
-	}, runReferenceTables, sandboxTables, []any{
+		&Artifact{}, &ArtifactVersion{}, &ArtifactDelivery{},
+	}, sandboxTables, []any{
 		&Setting{},
 	}, identityTables, workspaceChangeTables, []any{
-		&RunPreviewPort{}, &PreviewIssue{},
+		&SessionPreviewPort{}, &PreviewIssue{},
 		&AuditEvent{},
 	}, credentialTables, modelconfigTables, shareTables, []any{
 		&NotificationRead{},
 		&NotificationBaseline{},
-		liveSession,
-	}, ledgerTables, projectTables, soloTables, []any{
+	}, ledgerTables, repositoryTables, soloTables, []any{
 		&ChatPendingTurn{},
-		&WorkflowTurn{},
+		&ChatReceipt{},
 	}, sshKeyTables)
 }
 
@@ -769,6 +512,3 @@ const WorkspaceID = "default"
 
 // DefaultWorkspaceName is the display name of a newly created workspace.
 const DefaultWorkspaceName = "工作区"
-
-// IsManual reports whether this visit was taken over by the user.
-func (s StateRun) IsManual() bool { return s.Mode == NodeModeManual }

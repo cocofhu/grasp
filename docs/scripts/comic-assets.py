@@ -27,8 +27,8 @@ def episode_ids():
     return ids
 
 
-def image_names():
-    return [f"{lang}/{episode}.webp" for lang in ("zh", "en") for episode in episode_ids()]
+def image_names(ids):
+    return [f"{lang}/{episode}.webp" for lang in ("zh", "en") for episode in ids]
 
 
 def sha256(stream):
@@ -66,7 +66,7 @@ def pack(source, output):
     def entries():
         yield "NOTICE.txt", (ART / "NOTICE.txt").read_bytes()
         yield "editions.json", (source / "editions.json").read_bytes()
-        for name in image_names():
+        for name in image_names(episode_ids()):
             data = (source / name).read_bytes()
             if data[:4] != b"RIFF" or data[8:12] != b"WEBP":
                 raise ValueError(f"Expected WebP artwork in {name}")
@@ -116,15 +116,23 @@ def fetch(manifest, cache, local):
 
 
 def extract(archive, expected, output):
-    names = [*image_names(), "editions.json"]
+    ids = episode_ids()
+    names = image_names(ids)
     with archive.open("rb") as stream:
         verify(stream, expected)
         with ZipFile(stream) as bundle:
-            if sorted(bundle.namelist()) != sorted(["NOTICE.txt", *names]):
-                raise ValueError("Comic archive entries do not match the bilingual chapter directory")
+            entries = sorted(bundle.namelist())
+            metadata = ["NOTICE.txt", "editions.json"]
+            if entries != sorted([*metadata, *names]):
+                # A pinned release may include archived comics. Verify the full
+                # source catalog, but install only the published chapters.
+                source = DOCS / "comics/source.json"
+                catalog = json.loads(source.read_text(encoding="utf-8"))["images"] if source.exists() else {}
+                if not set(ids) <= catalog.keys() or entries != sorted([*metadata, *image_names(catalog)]):
+                    raise ValueError("Comic archive entries do not match the bilingual chapter directory")
             for lang in ("zh", "en"):
                 (output / lang).mkdir(parents=True, exist_ok=True)
-            for name in image_names():
+            for name in names:
                 with bundle.open(name) as src, (output / name).open("wb") as dest:
                     shutil.copyfileobj(src, dest)
             # Commit the index only when all of its images are ready.
@@ -132,12 +140,12 @@ def extract(archive, expected, output):
                 index = Path(staging) / "editions.json"
                 index.write_bytes(bundle.read(index.name))
                 os.replace(index, output / index.name)
-    print(f"Restored {len(names) - 1} comic images")
+    print(f"Restored {len(names)} comic images")
 
 
 def extract_source(archive, manifest, output, requested):
     images = manifest["images"]
-    if set(images) != set(episode_ids()) or not set(requested) <= images.keys():
+    if not set(requested) <= set(episode_ids()) <= images.keys():
         raise ValueError("Source manifest or requested IDs do not match the catalog")
     with archive.open("rb") as stream:
         verify(stream, manifest["sha256"])

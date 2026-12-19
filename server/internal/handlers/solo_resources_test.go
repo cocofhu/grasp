@@ -20,33 +20,38 @@ func TestSoloResourcesUseCurrentOwnedSandbox(t *testing.T) {
 	hn.h.Solo = solosession.NewSoloService(hn.db, nil, hn.h.Agents, nil)
 	preview := newPreviewFixture(hn.db, nil)
 	hn.host.SetPreviewStore(preview)
-	hn.host.SetSoloArtifactPreviewHook(preview.PinSoloArtifact)
+	hn.host.SetArtifactPreviewHook(preview.PinSoloArtifact)
 
 	if err := hn.h.Agents.Save(agentapi.Agent{Name: "agent", AcpBackend: clicatalog.BackendCursor}); err != nil {
 		t.Fatal(err)
 	}
-	const runID = "solo-current"
+	const sessionID = "current"
 	token := mcp.NewToken()
-	hn.host.SetActiveNode(runID, "solo", &models.AgentCapabilities{Tools: []string{models.ToolSetArtifactPreview}}, "")
-	sb := models.Sandbox{Name: "current-sandbox", RunID: runID, Token: token, ThreadID: "current", Profile: "agent", Purpose: models.SandboxPurposeSolo, Status: "running"}
+	hn.host.SetActiveSession(sessionID, &models.AgentCapabilities{Tools: []string{models.ToolSetArtifactPreview, models.ToolSetPreview}}, "")
+	sb := models.Sandbox{Name: "current-sandbox", ProjectID: new("current-project"), ProjectOwner: "admin", Token: "guest", Status: "running"}
 	if err := hn.db.Create(&sb).Error; err != nil {
 		t.Fatal(err)
 	}
-	row := models.SoloSession{ID: sb.ThreadID, UserID: "admin", AgentName: sb.Profile, SandboxID: sb.ID, Status: models.SoloStatusRunning}
+	row := models.SoloSession{ID: sessionID, UserID: "admin", ProjectID: *sb.ProjectID, ChatID: "worker", ToolToken: token, AgentName: "agent", SandboxID: sb.ID, Status: models.SoloStatusRunning}
 	if err := hn.db.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}
-	if _, err := hn.host.WriteArtifact(runID, token, "solo", "demo.html", "<p>demo</p>", "html"); err != nil {
+	if _, err := hn.host.WriteArtifact(sessionID, token, "demo.html", "<p>demo</p>", "html"); err != nil {
 		t.Fatal(err)
 	}
-	if err := preview.ReplacePreview(mcp.PreviewPort{RunID: runID, NodeID: "solo", Port: 8899, Healthy: true}); err != nil {
+	const activeURL = "https://app.example.com/second"
+	_, body := hn.host.ServeRPC(sessionID, token, []byte(`{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"set_preview","arguments":{"url":"`+activeURL+`"}}}`))
+	if active, ok := hn.host.ActivePreview(sessionID); !ok || active.URL != activeURL {
+		t.Fatalf("set_preview response: %s", body)
+	}
+	// The live host registration takes precedence over an older persisted value.
+	if err := preview.ReplacePreview(mcp.PreviewPort{SessionID: sessionID, Port: 8899, Healthy: true}); err != nil {
 		t.Fatal(err)
 	}
-	hn.host.PutPreviewPortForTest(runID, "solo", 5173, "second app")
 
 	pin := func() bool {
 		t.Helper()
-		_, body := hn.host.ServeRPC(runID, token, []byte(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"set_artifact_preview","arguments":{"name":"demo.html"}}}`))
+		_, body := hn.host.ServeRPC(sessionID, token, []byte(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"set_artifact_preview","arguments":{"name":"demo.html"}}}`))
 		var response struct {
 			Result *struct {
 				IsError bool `json:"isError"`
@@ -63,35 +68,36 @@ func TestSoloResourcesUseCurrentOwnedSandbox(t *testing.T) {
 
 	path := "/api/solo/sessions/current/resources"
 	var resources struct {
-		RunID           string
+		SessionID       string
 		PreviewArtifact string
 		Artifacts       []models.Artifact
 		Preview         *mcp.PreviewPort
 	}
 	res := hn.do(http.MethodGet, path, nil)
 	if err := json.Unmarshal(res.Body.Bytes(), &resources); err != nil || res.Code != http.StatusOK ||
-		resources.RunID != runID || resources.PreviewArtifact != "demo.html" ||
+		resources.SessionID != sessionID || resources.PreviewArtifact != "demo.html" ||
 		len(resources.Artifacts) != 1 || resources.Artifacts[0].Name != "demo.html" ||
-		resources.Preview == nil || resources.Preview.Port != 5173 {
+		resources.Preview == nil || resources.Preview.URL != activeURL {
 		t.Fatalf("resources: %d %s (%v)", res.Code, res.Body, err)
 	}
 
-	next := models.Sandbox{Name: "next-sandbox", RunID: "solo-next", ThreadID: row.ID, Profile: row.AgentName, Purpose: models.SandboxPurposeSolo, Status: "running"}
+	next := row
+	next.ID, next.ToolToken, next.ChatID = "solo-next", mcp.NewToken(), "second-worker"
 	if err := hn.db.Create(&next).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := hn.db.Model(&row).Update("sandbox_id", next.ID).Error; err != nil {
+	if err := hn.db.Model(&row).Update("tool_token", mcp.NewToken()).Error; err != nil {
 		t.Fatal(err)
 	}
-	if pin() {
-		t.Fatal("a superseded sandbox must not pin an artifact")
+	if _, err := hn.host.WriteArtifact(sessionID, token, "rejected.txt", "revoked", "text"); err == nil {
+		t.Fatal("the replaced session token still authorized")
 	}
-	if _, err := hn.h.Arts.SaveFile(context.Background(), runID, "solo", "retained.txt", row.ID, strings.NewReader("retained file")); err != nil {
+	if _, err := hn.h.Arts.SaveFile(context.Background(), next.ID, "retained.txt", strings.NewReader("retained file")); err != nil {
 		t.Fatal(err)
 	}
-	res = hn.do(http.MethodGet, path, nil)
+	res = hn.do(http.MethodGet, "/api/solo/sessions/solo-next/resources", nil)
 	if res.Code != http.StatusOK || !strings.Contains(res.Body.String(), "solo-next") || strings.Contains(res.Body.String(), "demo.html") || !strings.Contains(res.Body.String(), "retained.txt") {
-		t.Fatalf("resources after replacement: %d %s", res.Code, res.Body)
+		t.Fatalf("other conversation in shared sandbox: %d %s", res.Code, res.Body)
 	}
 
 	if err := hn.db.Model(&row).Update("user_id", "other-user").Error; err != nil {

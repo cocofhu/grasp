@@ -3,7 +3,9 @@ package api
 import (
 	"slices"
 
-	"github.com/cocofhu/grasp/internal/modelrouting"
+	"github.com/cocofhu/grasp/internal/clicatalog"
+	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
+	"github.com/cocofhu/grasp/internal/modelconfig/api/toolpolicy"
 )
 
 // CatalogConnections keeps the model subset exposed by the offered configurations.
@@ -43,9 +45,9 @@ func CatalogEfforts(config modelrouting.Configuration, connection *modelrouting.
 	binding := config.Binding
 	efforts := make(map[string][]string)
 	for _, id := range append([]string{binding.ModelID}, binding.AuxiliaryModelIDs...) {
-		options := modelrouting.ReasoningEfforts(string(config.Backend), id, connection)
-		if config.Backend == modelrouting.BackendOpenCode {
-			options = modelrouting.SessionEffortChoices(options, binding.ToolSettings.ModelEfforts[id])
+		options := toolpolicy.ReasoningEfforts(string(config.Backend), id, connection)
+		if config.Backend == clicatalog.BackendOpenCode {
+			options = toolpolicy.SessionEffortChoices(options, binding.ToolSettings.ModelEfforts[id])
 		}
 		efforts[id] = options
 	}

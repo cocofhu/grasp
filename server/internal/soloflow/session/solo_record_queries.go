@@ -1,53 +1,81 @@
 package session
 
 import (
+	artifactqueries "github.com/cocofhu/grasp/internal/artifact/api/queries"
+
 	"context"
 	"encoding/json"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/artifact"
+	"github.com/cocofhu/grasp/internal/chatsession"
+	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/models"
-	sandboxmodule "github.com/cocofhu/grasp/internal/sandbox"
-	"github.com/cocofhu/grasp/internal/solo"
-	"github.com/cocofhu/grasp/internal/solo/workspaceowner"
-	"github.com/cocofhu/grasp/internal/workspacechanges"
-	changesapi "github.com/cocofhu/grasp/internal/workspacechanges/api"
+	changes "github.com/cocofhu/grasp/internal/workspacechanges/api/capture"
+
+	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox/api/storage"
+
+	projectapi "github.com/cocofhu/grasp/internal/projects/api"
+
+	solo "github.com/cocofhu/grasp/internal/solo/api/storage"
+
+	soloapi "github.com/cocofhu/grasp/internal/solo/api"
 	"gorm.io/gorm"
 )
 
 // soloRows connects the Solo records to the remaining application flows.
 type soloRows struct {
 	db              *gorm.DB
-	residentRecords *sandboxmodule.Records
-	*solo.Records
+	residentRecords sandboxrecords.Records
+	solo.Records
 }
 
 func newSoloRows(db *gorm.DB) soloRows {
-	return soloRows{db: db, Records: solo.NewRecords(db), residentRecords: sandboxmodule.NewRecords(db)}
+	records := solo.NewGuardedRecords(db, func(tx *gorm.DB, id, turn, claim string) error {
+		ok, err := chatsession.OwnsTurn(tx, soloPendingSurface, id, turn, claim)
+		if err == nil && !ok {
+			err = chatsession.ErrQueueReplaced
+		}
+		return err
+	})
+	return soloRows{db: db, Records: records, residentRecords: sandboxrecords.NewRecords(db)}
 }
 
-func (s *soloRows) deleteSessionRows(ctx context.Context, id string) error {
-	return s.DeleteSessionRows(ctx, id, deleteSessionChanges)
+// publishSession serializes session changes with workspace deletion. The
+// callback only writes records. Sandbox preparation and workers run outside.
+func (s *SoloService) publishSession(ctx context.Context, user string, loc projectapi.Location, publish func(context.Context) error) error {
+	return database.NewHandle(s.db).For(ctx).WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		txCtx := database.WithTx(ctx, tx)
+		if err := s.projects.LockSession(txCtx, user, loc); err != nil {
+			return err
+		}
+		return publish(txCtx)
+	})
 }
 
-func deleteSessionChanges(ctx context.Context, tx *gorm.DB, id string) error {
-	return workspacechanges.Deletion(tx, workspaceowner.Lock).DeleteOwner(ctx, changesapi.SoloOwner, id)
+func (s *soloRows) deleteSessionRows(ctx context.Context, row *soloapi.Session) error {
+	return s.DeleteSessionRows(ctx, row, func(ctx context.Context, tx *gorm.DB, id string) error {
+		if err := deleteSessionChanges(ctx, tx, id); err != nil || !row.WorkspaceDeleted {
+			return err
+		}
+		ids := []string{row.SpaceID}
+		remaining, err := s.WorkspaceSessions(database.WithTx(ctx, tx), row.UserID, row.ProjectID, ids)
+		if err != nil || len(remaining) > 0 {
+			return err
+		}
+		return changes.RetireSpaces(tx, ids)
+	})
 }
 
-// WorkflowSessionDeletion retires workspace archives in the same transaction
-// as workflow messages and sessions, while the owner row is still available.
-func WorkflowSessionDeletion(db *gorm.DB) func(context.Context, []string) error {
-	rows := solo.NewRecords(db)
-	return func(ctx context.Context, ids []string) error {
-		return rows.DeleteWorkflowSessions(ctx, ids, deleteSessionChanges)
-	}
+// The workspace baseline belongs to the directory and survives a chat ending.
+func deleteSessionChanges(_ context.Context, tx *gorm.DB, id string) error {
+	return chatsession.DeleteReceipts(tx, id)
 }
 
 func (s *soloRows) deliveredTurnFiles(ctx context.Context, sessionID, turnID string) ([]models.ArtifactAttachment, error) {
-	deliveries, err := artifact.SoloReads(s.db).SoloDeliveries(ctx, sessionID, turnID)
+	deliveries, err := artifactqueries.SoloReads(s.db).SoloDeliveries(ctx, sessionID, turnID)
 	var out []models.ArtifactAttachment
 	for _, file := range deliveries {
-		out = append(out, artifact.LegacyAttachment(file))
+		out = append(out, solo.MessageAttachment(file))
 	}
 	return out, err
 }
@@ -85,9 +113,4 @@ func (s *soloRows) previewMessages(id, user string) ([]SoloPreviewMessage, error
 		})
 	}
 	return out, err
-}
-
-func (s *soloRows) MessagePage(id, user, before string, limit int) (solo.MessagePage, error) {
-	rows, more, err := s.ReadMessagePage(id, user, before, limit)
-	return solo.MessagePage{Messages: rows, HasMore: more}, err
 }

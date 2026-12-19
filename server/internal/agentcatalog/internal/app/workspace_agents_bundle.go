@@ -4,7 +4,6 @@ import (
 	"archive/zip"
 	"bytes"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -15,24 +14,23 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/agentcatalog/api/profile"
 	"github.com/cocofhu/grasp/internal/apperr"
 )
 
 const (
 	WorkspaceAgentsBundleKind          = "workspace-agents"
 	WorkspaceAgentsBundleSchemaVersion = 1
-	WorkspaceAgentsBundleMaxBytes      = 64 << 20 // 64 MiB
-	workspaceAgentsManifestName        = "workspace.json"
+
+	workspaceAgentsManifestName = "workspace.json"
 )
 
 var (
-	ErrWorkspaceBundleTooLarge        = apperr.New(http.StatusBadRequest, apperr.BundleTooLarge, "the workspace Agent package exceeds the 64 MiB limit", nil)
 	ErrWorkspaceBundleMissingManifest = apperr.New(http.StatusBadRequest, apperr.BundleManifestMissing, "the ZIP has no workspace.json, so it is not a workspace Agent package", nil)
 	ErrWorkspaceBundleSingleAgent     = apperr.New(http.StatusBadRequest, apperr.BundleSingleAgent, "this is a single-Agent ZIP; workspace import only accepts workspace Agent packages", nil)
 	ErrWorkspaceBundleInvalidKind     = apperr.New(http.StatusBadRequest, apperr.BundleKindInvalid, "the workspace.json kind must be workspace-agents", nil)
 	ErrWorkspaceBundleRootAgentJSON   = apperr.New(http.StatusBadRequest, apperr.BundleRootAgentJSON, "a workspace Agent package must not have agent.json at its root", nil)
 	ErrWorkspaceBundleNestedZip       = apperr.New(http.StatusBadRequest, apperr.BundleNestedZIP, "a workspace Agent package must not contain nested ZIPs", nil)
-	ErrWorkspaceImportMode            = errors.New("invalid import mode")
 )
 
 func errBundleManifestInvalid(cause error) error {
@@ -99,8 +97,8 @@ func (s *AgentService) ExportWorkspaceAgentsZIP() ([]byte, error) {
 		return nil, err
 	}
 	out := buf.Bytes()
-	if len(out) > WorkspaceAgentsBundleMaxBytes {
-		return nil, ErrWorkspaceBundleTooLarge
+	if len(out) > profile.WorkspaceAgentsBundleMaxBytes {
+		return nil, profile.ErrWorkspaceBundleTooLarge
 	}
 	return out, nil
 }
@@ -108,13 +106,13 @@ func (s *AgentService) ExportWorkspaceAgentsZIP() ([]byte, error) {
 // ImportWorkspaceAgentsZIP imports a workspace package. The whole import rolls
 // back on any failure.
 func (s *AgentService) ImportWorkspaceAgentsZIP(raw []byte, mode ImportWorkspaceAgentsMode) (result ImportWorkspaceAgentsResult, err error) {
-	if int64(len(raw)) > WorkspaceAgentsBundleMaxBytes {
-		return ImportWorkspaceAgentsResult{}, ErrWorkspaceBundleTooLarge
+	if int64(len(raw)) > profile.WorkspaceAgentsBundleMaxBytes {
+		return ImportWorkspaceAgentsResult{}, profile.ErrWorkspaceBundleTooLarge
 	}
 	switch mode {
 	case ImportWorkspaceAgentsRename, ImportWorkspaceAgentsOverwrite:
 	default:
-		return ImportWorkspaceAgentsResult{}, fmt.Errorf("%w %q", ErrWorkspaceImportMode, mode)
+		return ImportWorkspaceAgentsResult{}, fmt.Errorf("%w %q", profile.ErrWorkspaceImportMode, mode)
 	}
 
 	zr, err := zip.NewReader(bytes.NewReader(raw), int64(len(raw)))
@@ -175,7 +173,7 @@ func (s *AgentService) ImportWorkspaceAgentsZIP(raw []byte, mode ImportWorkspace
 		finalName := origName
 		if _, exists := existingNames[origName]; exists {
 			if mode == ImportWorkspaceAgentsRename {
-				normalized, nerr := NormalizeAndValidateAgentName(SuggestAgentRename(origName, existingNames))
+				normalized, nerr := profile.NormalizeAndValidateAgentName(profile.SuggestAgentRename(origName, existingNames))
 				if nerr != nil {
 					return ImportWorkspaceAgentsResult{}, apperr.Wrap(nerr, http.StatusBadRequest, apperr.BundleAgentRenameFailed, fmt.Sprintf("cannot find a valid new name for %q: %v", origName, nerr), map[string]any{"agent": origName, "detail": apperr.Param(nerr)})
 				}
@@ -187,7 +185,7 @@ func (s *AgentService) ImportWorkspaceAgentsZIP(raw []byte, mode ImportWorkspace
 				overwritten = append(overwritten, origName)
 			}
 		} else {
-			normalized, nerr := NormalizeAndValidateAgentName(origName)
+			normalized, nerr := profile.NormalizeAndValidateAgentName(origName)
 			if nerr != nil {
 				return ImportWorkspaceAgentsResult{}, apperr.Wrap(nerr, http.StatusBadRequest, apperr.BundleAgentNameInvalid, fmt.Sprintf("the Agent name %q in the package is invalid: %v", origName, nerr), map[string]any{"agent": origName, "detail": apperr.Param(nerr)})
 			}

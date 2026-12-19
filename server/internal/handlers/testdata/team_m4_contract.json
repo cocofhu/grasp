@@ -5,7 +5,6 @@
     "cacheControl": "",
     "body": {
       "code": "agent_name_taken",
-      "error": "agent name already exists",
       "message": "agent name already exists"
     }
   },
@@ -15,7 +14,6 @@
     "cacheControl": "",
     "body": {
       "code": "authentication_required",
-      "error": "unauthorized",
       "message": "unauthorized"
     }
   },
@@ -25,7 +23,6 @@
     "cacheControl": "",
     "body": {
       "code": "invalid_request_body",
-      "error": "invalid request body",
       "message": "invalid request body"
     }
   },
@@ -35,7 +32,6 @@
     "cacheControl": "",
     "body": {
       "code": "team_setup_not_found",
-      "error": "team bootstrap session not found",
       "message": "team bootstrap session not found"
     }
   },
@@ -45,7 +41,6 @@
     "cacheControl": "",
     "body": {
       "code": "team_setup_invalid",
-      "error": "team bootstrap validation failed",
       "message": "team bootstrap validation failed"
     }
   },
@@ -55,7 +50,6 @@
     "cacheControl": "",
     "body": {
       "code": "team_setup_invalid",
-      "error": "team bootstrap validation failed",
       "message": "team bootstrap validation failed"
     }
   },
@@ -65,7 +59,6 @@
     "cacheControl": "",
     "body": {
       "code": "team_setup_not_found",
-      "error": "team bootstrap session not found",
       "message": "team bootstrap session not found"
     }
   },
@@ -166,7 +159,6 @@
     "cacheControl": "",
     "body": {
       "code": "team_setup_invalid",
-      "error": "team bootstrap validation failed",
       "message": "team bootstrap validation failed"
     }
   },
@@ -176,7 +168,6 @@
     "cacheControl": "",
     "body": {
       "code": "team_unavailable",
-      "error": "team service unavailable",
       "message": "team service unavailable"
     }
   },
@@ -186,7 +177,6 @@
     "cacheControl": "",
     "body": {
       "code": "team_unavailable",
-      "error": "team service unavailable",
       "message": "team service unavailable"
     }
   },
@@ -196,7 +186,6 @@
     "cacheControl": "",
     "body": {
       "code": "team_unavailable",
-      "error": "team service unavailable",
       "message": "team service unavailable"
     }
   }

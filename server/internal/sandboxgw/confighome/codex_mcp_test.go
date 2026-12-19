@@ -36,7 +36,7 @@ approval_mode = "prompt"
 	}
 	for _, route := range []string{"first", "second"} {
 		specs := []MCPServerSpec{
-			{Name: "grasp-tool", URL: "http://mcp.example/runs/" + route, Headers: map[string]string{"Authorization": "Bearer synthetic-" + route}},
+			{Name: "grasp-tool", URL: "http://mcp.example/sessions/" + route, Headers: map[string]string{"Authorization": "Bearer synthetic-" + route}},
 			{Name: "local-tool", Command: "node", Args: []string{"/tools/mcp.js"}, Env: map[string]string{"FIXTURE": route}},
 		}
 		home, err := Build("", ConfigHomeSpec{WorkDirSrc: work, Codex: true, MCP: specs})

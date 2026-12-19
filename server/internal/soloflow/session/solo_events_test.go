@@ -131,7 +131,7 @@ func TestSoloSavesTheWholeTimelineOfALongTurn(t *testing.T) {
 	solo, _, _, _ := newSoloFixture(t, port, 3)
 	raw := longSoloTurn()
 	solo.SetChatterForTest(streamChat{frames: raw})
-	view, err := solo.Create(context.Background(), "alice", SoloCreateInput{AgentName: "agentA", Text: "go"})
+	view, err := startWithMessage(t, solo, "go")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -17,8 +17,7 @@ const (
 // EmbedClaims describes the scope carried by a ticket or a drawer session.
 type EmbedClaims struct {
 	Kind        EmbedKind `json:"kind"`
-	RunID       string    `json:"runId"`
-	NodeID      string    `json:"nodeId"`
+	SessionID   string    `json:"sessionId"`
 	Username    string    `json:"username,omitempty"`
 	GraspOrigin string    `json:"graspOrigin,omitempty"`
 	ExpiresAt   time.Time `json:"expiresAt"`

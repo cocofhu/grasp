@@ -4,6 +4,8 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+
+	"github.com/cocofhu/grasp/internal/agentcatalog/api/profile"
 )
 
 // WorkspaceFileMaxBytes is the hard ceiling for a single workspace file
@@ -23,7 +25,7 @@ func (s *AgentService) ensureWorkspaceRoot(agent string) (string, error) {
 	if !s.Exists(name) {
 		return "", ErrWorkspaceAgentMissing
 	}
-	root := filepath.Join(s.root, name, WorkDirName)
+	root := filepath.Join(s.root, name, profile.WorkDirName)
 	if err := os.MkdirAll(root, 0o755); err != nil {
 		return "", err
 	}

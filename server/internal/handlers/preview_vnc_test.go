@@ -191,7 +191,7 @@ func TestVncClipboardWatchImmediatelyAfterWrite(t *testing.T) {
 	}
 }
 
-func TestVncClipboardWatchAfterWriteWithoutRevision(t *testing.T) {
+func TestVncClipboardWatchAfterLostWriteResponse(t *testing.T) {
 	for _, tc := range []struct {
 		name              string
 		sampleBeforeInput bool
@@ -214,8 +214,7 @@ func TestVncClipboardWatchAfterWriteWithoutRevision(t *testing.T) {
 					}
 					select {
 					case err := <-samples:
-						// Even after a successful PUT, a legacy monitor can lag by one event.
-						return previous, err
+						return current, err
 					case <-ctx.Done():
 						return sandbox.DesktopClipboardState{}, ctx.Err()
 					}
@@ -223,10 +222,10 @@ func TestVncClipboardWatchAfterWriteWithoutRevision(t *testing.T) {
 			}
 			obs.watch(1)
 			obs.write(nil, func(context.Context, string) (sandbox.DesktopClipboardState, error) {
-				return sandbox.DesktopClipboardState{}, nil
+				return sandbox.DesktopClipboardState{}, context.DeadlineExceeded
 			}, vncClientMsg{Text: "first local text"}, func(msg any) {
-				if msg.(gin.H)["ok"] != true {
-					t.Fatalf("accepted write reported failure: %v", msg)
+				if msg.(gin.H)["ok"] != false {
+					t.Fatalf("lost response acknowledged as successful: %v", msg)
 				}
 			})
 			if obs.sample == nil {
@@ -355,8 +354,8 @@ func TestVncClipboardPastesAfterTextIsSet(t *testing.T) {
 	}
 	if !obs.write(nil, func(context.Context, string) (sandbox.DesktopClipboardState, error) {
 		return sandbox.DesktopClipboardState{}, &sandbox.ChatHTTPError{StatusCode: http.StatusNotFound}
-	}, msg, reply) || result["ok"] != false || result["code"] != "runtime-outdated" {
-		t.Fatalf("old runtime: %v", result)
+	}, msg, reply) || result["ok"] != false || result["code"] != nil {
+		t.Fatalf("missing clipboard endpoint: %v", result)
 	}
 	copyOnly := msg
 	copyOnly.Paste = false

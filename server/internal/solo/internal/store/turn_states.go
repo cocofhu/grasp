@@ -11,7 +11,7 @@ import (
 // transcript page. An attachment placeholder is not a completed reply.
 func (s *Records) SavedTurnStates(ctx context.Context, sessionID string, ids []string) (map[string]api.TurnState, error) {
 	var rows []models.SoloMessage
-	err := s.connection().WithContext(ctx).Select("id", "role", "turn_id", "status").
+	err := s.db.For(ctx).WithContext(ctx).Select("id", "role", "turn_id", "status").
 		Where("session_id = ? AND ((role <> ? AND id IN ?) OR (role = ? AND turn_id IN ?))",
 			sessionID, models.SoloMessageRoleAssistant, ids, models.SoloMessageRoleAssistant, ids).
 		Find(&rows).Error

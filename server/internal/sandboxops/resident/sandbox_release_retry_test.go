@@ -2,10 +2,7 @@ package resident
 
 import (
 	"context"
-	"net/http"
-	"sync"
 	"testing"
-	"time"
 
 	"github.com/cocofhu/grasp/internal/models"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
@@ -119,73 +116,14 @@ func TestReleaseIntentSurvivesLegacyErrorStatus(t *testing.T) {
 	}
 }
 
-func TestCommittedReleaseReconcilesManualStopAfterInterruptedSessionUpdate(t *testing.T) {
+func TestRecoveryDoesNotSuspendProjectForOneClosingSession(t *testing.T) {
 	f := newStopFixture(t)
-	f.stop(t)
 	row := f.recovery(t)
-	// The workload release was durable, but the process exited before updating
-	// the conversation. Cleanup retries must finish the session transition too.
 	if err := f.db.Model(&models.SoloSession{}).Where("id = ?", f.id).Update("status", models.SoloStatusStopping).Error; err != nil {
 		t.Fatal(err)
 	}
-	f.sbx.RetryRecoveryCleanup(context.Background())
-	if f.row(t).Status != models.SoloStatusStopped || f.recovery(t).Name != row.Name {
-		t.Fatal("completed release left the session permanently stopping")
+	f.sbx.RetryRecoveryCleanup(t.Context())
+	if fresh := f.recovery(t); fresh.Status != models.SandboxStatusRunning || fresh.Name != row.Name {
+		t.Fatal("session transition suspended a shared project")
 	}
-}
-
-func TestRunCancellationPersistsAllIntentBeforeSlowProviderCleanup(t *testing.T) {
-	f := newStopFixture(t)
-	row := f.recovery(t)
-	f.db.Model(&models.Sandbox{}).Where("id = ?", row.ID).Updates(map[string]any{"purpose": "run", "run_id": "cancelled-run"})
-	second := models.Sandbox{Name: "another-workload", Purpose: "run", RunID: "cancelled-run", Status: "running"}
-	if err := f.db.Create(&second).Error; err != nil {
-		t.Fatal(err)
-	}
-	f.fg.Seed(second.Name)
-	entered, release, finished := make(chan struct{}), make(chan struct{}), make(chan struct{})
-	var once sync.Once
-	original := f.fg.Server.Config.Handler
-	f.fg.Server.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method == http.MethodDelete {
-			once.Do(func() { close(entered); <-release; close(finished) })
-		}
-		original.ServeHTTP(w, r)
-	})
-	returned := make(chan error, 1)
-	go func() { returned <- f.sbx.CancelRunSandboxes(context.Background(), "cancelled-run") }()
-	select {
-	case err := <-returned:
-		if err != nil {
-			t.Fatal(err)
-		}
-	case <-time.After(time.Second):
-		close(release)
-		t.Fatal("cancellation waited for provider cleanup")
-	}
-	select {
-	case <-entered:
-	case <-time.After(time.Second):
-		close(release)
-		t.Fatal("background cleanup did not start")
-	}
-	var rows []models.Sandbox
-	if err := f.db.Where("run_id = ?", "cancelled-run").Find(&rows).Error; err != nil {
-		close(release)
-		t.Fatal(err)
-	}
-	if len(rows) != 2 || !rows[0].CleanupPending || !rows[1].CleanupPending {
-		close(release)
-		t.Fatal("cancel returned before persisting every cleanup intent")
-	}
-	if _, _, err := f.sbx.EnsureRunning(context.Background(), second.ID); err == nil {
-		close(release)
-		t.Fatal("cancelled workload could be rebuilt")
-	}
-	close(release)
-	<-finished
-	waitFor(t, "cancel cleanup", func() bool {
-		var count int64
-		return f.db.Model(&models.Sandbox{}).Where("run_id = ?", "cancelled-run").Count(&count).Error == nil && count == 0
-	})
 }

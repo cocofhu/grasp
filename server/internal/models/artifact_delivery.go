@@ -2,8 +2,6 @@ package models
 
 import (
 	"time"
-
-	"gorm.io/gorm"
 )
 
 // ArtifactAttachment pins the exact delivered revision. It contains no storage
@@ -19,28 +17,10 @@ type ArtifactAttachment struct {
 }
 
 type ArtifactDelivery struct {
-	ID                 string `gorm:"primaryKey;size:80" json:"id"`
-	RunID              string `gorm:"index:idx_delivery_turn,priority:1;size:64" json:"-"`
-	NodeID             string `gorm:"index:idx_delivery_turn,priority:2;size:128" json:"-"`
-	TurnID             string `gorm:"index:idx_delivery_turn,priority:3;size:191" json:"-"`
-	SessionID          string `gorm:"index;size:191" json:"-"`
-	StateRunID         uint   `gorm:"index" json:"-"`
-	Iteration          int    `json:"-"`
+	ID string `gorm:"primaryKey;size:80" json:"id"`
+
+	TurnID             string `gorm:"index:idx_delivery_turn,priority:2;size:191" json:"-"`
+	SessionID          string `gorm:"index:idx_delivery_turn,priority:1;size:191" json:"-"`
 	ArtifactAttachment `gorm:"embedded"`
 	CreatedAt          time.Time `json:"createdAt"`
-}
-
-func (s *StateRun) AfterFind(tx *gorm.DB) error {
-	s.Files = nil
-	if !s.HasFileDeliveries {
-		return nil
-	}
-	var files []ArtifactDelivery
-	if err := tx.Session(&gorm.Session{NewDB: true}).Where("state_run_id = ?", s.ID).Order("created_at,id").Find(&files).Error; err != nil {
-		return err
-	}
-	for _, f := range files {
-		s.Files = append(s.Files, f.ArtifactAttachment)
-	}
-	return nil
 }

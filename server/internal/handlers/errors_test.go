@@ -28,20 +28,20 @@ func TestWriteErrorPreservesStatusParamsAndLegacyMessage(t *testing.T) {
 		t.Fatal(err)
 	}
 	if w.Code != http.StatusBadRequest || payload.Code != failure.Code || payload.Message != failure.Msg ||
-		payload.Error != failure.Msg || payload.Params["repo"] != "Demo" {
+		payload.Params["repo"] != "Demo" {
 		t.Fatalf("error response: %d %s", w.Code, w.Body)
 	}
 }
 
-func TestWriteErrorPreservesTheLegacyShapeWithoutParams(t *testing.T) {
+func TestWriteErrorReturnsOnlyCodeAndMessageWithoutParams(t *testing.T) {
 	w := httptest.NewRecorder()
 	ctx, _ := gin.CreateTestContext(w)
-	writeError(ctx, apperr.New(http.StatusNotFound, apperr.ProjectNotFound, "repository not found", nil))
+	writeError(ctx, apperr.New(http.StatusNotFound, apperr.RepositoryNotFound, "repository not found", nil))
 	var payload map[string]string
 	if err := json.Unmarshal(w.Body.Bytes(), &payload); err != nil {
 		t.Fatal(err)
 	}
-	if w.Code != http.StatusNotFound || payload["code"] != string(apperr.ProjectNotFound) || payload["message"] != payload["error"] {
+	if w.Code != http.StatusNotFound || payload["code"] != string(apperr.RepositoryNotFound) || payload["message"] != "repository not found" || len(payload) != 2 {
 		t.Fatalf("error response: %d %s", w.Code, w.Body)
 	}
 }
@@ -55,7 +55,7 @@ func TestWriteErrorLogsUncodedFailureAndReturnsSafeCode(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &payload); err != nil {
 		t.Fatal(err)
 	}
-	if w.Code != http.StatusInternalServerError || payload["code"] != string(apperr.RequestFailed) || payload["error"] == cause.Error() || payload["message"] == "" {
+	if w.Code != http.StatusInternalServerError || payload["code"] != string(apperr.RequestFailed) || payload["message"] == cause.Error() || payload["message"] == "" {
 		t.Fatalf("error response: %d %s", w.Code, w.Body)
 	}
 	if logged := ctx.Errors.Last(); logged == nil || logged.Err != cause {
@@ -64,7 +64,7 @@ func TestWriteErrorLogsUncodedFailureAndReturnsSafeCode(t *testing.T) {
 }
 
 func TestWriteErrorStatusAppliesOnlyToUncodedErrors(t *testing.T) {
-	coded := fmt.Errorf("start run: %w", apperr.New(http.StatusConflict, apperr.TurnChanged, "the current reply has changed; retry", nil))
+	coded := fmt.Errorf("start session: %w", apperr.New(http.StatusConflict, apperr.TurnChanged, "the current reply has changed; retry", nil))
 	w := httptest.NewRecorder()
 	ctx, _ := gin.CreateTestContext(w)
 	writeErrorStatus(ctx, http.StatusBadRequest, coded)
@@ -78,12 +78,12 @@ func TestWriteErrorStatusAppliesOnlyToUncodedErrors(t *testing.T) {
 
 	w = httptest.NewRecorder()
 	ctx, _ = gin.CreateTestContext(w)
-	writeErrorStatus(ctx, http.StatusBadRequest, errors.New("仓库 p-1 没有绑定到这个工作流"))
-	var legacy map[string]string
-	if err := json.Unmarshal(w.Body.Bytes(), &legacy); err != nil {
+	writeErrorStatus(ctx, http.StatusBadRequest, errors.New("仓库 p-1 没有绑定到这个项目"))
+	var uncoded map[string]string
+	if err := json.Unmarshal(w.Body.Bytes(), &uncoded); err != nil {
 		t.Fatal(err)
 	}
-	if w.Code != http.StatusBadRequest || legacy["code"] != string(apperr.RequestInvalid) || legacy["message"] != http.StatusText(http.StatusBadRequest) {
+	if w.Code != http.StatusBadRequest || uncoded["code"] != string(apperr.RequestInvalid) || uncoded["message"] != http.StatusText(http.StatusBadRequest) {
 		t.Fatalf("uncoded response: %d %s", w.Code, w.Body)
 	}
 	if len(ctx.Errors) != 0 {

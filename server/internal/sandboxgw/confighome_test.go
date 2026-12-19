@@ -25,8 +25,7 @@ func TestBuildConfigHome(t *testing.T) {
 	t.Cleanup(func() { HomeBaseDir = "" })
 
 	dir, err := BuildConfigHome(ConfigHomeSpec{
-		WorkDirSrc:       src,
-		IncludeGraspTool: true,
+		WorkDirSrc: src,
 		MCP: []MCPServerSpec{
 			{Name: "grasp-tool", URL: "http://host:9099", Headers: map[string]string{"Authorization": "Bearer x"}},
 			{Name: "local", Command: "node", Args: []string{"server.js"}, Env: map[string]string{"K": "V"}},
@@ -46,11 +45,8 @@ func TestBuildConfigHome(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, "skills", "s.md")); err != nil {
 		t.Error("nested skill file not copied")
 	}
-	// Only the platform base and grasp-tool rules are embedded.
-	for _, r := range []string{"rules/base.md", "rules/grasp-tool.md"} {
-		if _, err := os.Stat(filepath.Join(dir, r)); err != nil {
-			t.Errorf("missing embedded rule %s: %v", r, err)
-		}
+	if _, err := os.Stat(filepath.Join(dir, "rules")); !os.IsNotExist(err) {
+		t.Fatalf("unexpected platform rules: %v", err)
 	}
 	// mcp.json contains only the two valid servers.
 	b, err := os.ReadFile(filepath.Join(dir, "mcp.json"))
@@ -86,7 +82,7 @@ func TestBuildConfigHomeHTTPTypeRequired(t *testing.T) {
 	dir, err := BuildConfigHome(ConfigHomeSpec{
 		MCP: []MCPServerSpec{{
 			Name: "grasp-tool",
-			URL:  "http://host.docker.internal:8080/mcp/runs/r1",
+			URL:  "http://host.docker.internal:8080/mcp/sessions/r1",
 			Headers: map[string]string{
 				"Authorization": "Bearer tok",
 			},
@@ -122,9 +118,6 @@ func TestBuildConfigHomeMinimal(t *testing.T) {
 		t.Fatalf("BuildConfigHome: %v", err)
 	}
 	t.Cleanup(func() { os.RemoveAll(dir) })
-	if _, err := os.Stat(filepath.Join(dir, "rules/base.md")); err != nil {
-		t.Errorf("base rule missing: %v", err)
-	}
 	if _, err := os.Stat(filepath.Join(dir, "mcp.json")); !os.IsNotExist(err) {
 		t.Error("mcp.json should be absent with no MCP servers")
 	}
@@ -226,24 +219,27 @@ func TestBuildConfigHomeNoSettingsWhenEmpty(t *testing.T) {
 	}
 }
 
-func TestBuildConfigHomeGraspToolConditional(t *testing.T) {
-	HomeBaseDir = ""
-	dir, err := BuildConfigHome(ConfigHomeSpec{IncludeGraspTool: false})
+func TestAgentRulesRetainTheirContents(t *testing.T) {
+	src := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(src, "rules"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	names := []string{"base.md", "grasp-tool.md"}
+	for _, name := range names {
+		if err := os.WriteFile(filepath.Join(src, "rules", name), []byte("explicit user rule"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	home, err := BuildConfigHome(ConfigHomeSpec{WorkDirSrc: src, MCP: []MCPServerSpec{{Name: "grasp-tool", URL: "http://local/sessions/valid"}}})
 	if err != nil {
-		t.Fatalf("BuildConfigHome: %v", err)
+		t.Fatal(err)
 	}
-	t.Cleanup(func() { os.RemoveAll(dir) })
-	if _, err := os.Stat(filepath.Join(dir, "rules/grasp-tool.md")); !os.IsNotExist(err) {
-		t.Fatal("grasp-tool should be omitted when IncludeGraspTool=false")
-	}
-
-	dir2, err := BuildConfigHome(ConfigHomeSpec{IncludeGraspTool: true})
-	if err != nil {
-		t.Fatalf("BuildConfigHome: %v", err)
-	}
-	t.Cleanup(func() { os.RemoveAll(dir2) })
-	if _, err := os.Stat(filepath.Join(dir2, "rules/grasp-tool.md")); err != nil {
-		t.Fatalf("grasp-tool missing when enabled: %v", err)
+	t.Cleanup(func() { _ = os.RemoveAll(home) })
+	for _, name := range names {
+		b, err := os.ReadFile(filepath.Join(home, "rules", name))
+		if err != nil || string(b) != "explicit user rule" {
+			t.Fatalf("unexpected rule %s: %q err=%v", name, b, err)
+		}
 	}
 }
 

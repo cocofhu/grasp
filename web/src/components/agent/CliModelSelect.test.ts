@@ -127,9 +127,11 @@ describe('CliModelSelect trigger', () => {
     expect(w.get('[data-testid="cli-model-unlisted"]').text()).toContain('my-private-model')
   })
 
-  it('recognizes a saved Kimi model alias without adding duplicate picker rows', async () => {
-    mocks.load.mockResolvedValue([{ id: 'k3.1-pro', name: 'Kimi K3.1 Pro', vendor: 'kimi', aliases: ['kimi-k3.1-pro'], efforts: ['low', 'high', 'max'] }])
+  it('selects the Kimi Code catalog entry only when its ID matches exactly', async () => {
+    mocks.load.mockResolvedValue([{ id: 'k3.1-pro', name: 'Kimi K3.1 Pro', vendor: 'kimi', efforts: ['low', 'high', 'max'] }])
     const w = await mountSelect({ backend: 'kimi_code', modelValue: 'kimi-k3.1-pro' })
+    expect(w.get('[data-testid="cli-model-unlisted"]').text()).toContain('kimi-k3.1-pro')
+    await w.setProps({ modelValue: 'k3.1-pro' })
     expect(w.get('[data-testid="cli-model-trigger"]').text()).toContain('Kimi K3.1 Pro')
     expect(w.find('[data-testid="cli-model-unlisted"]').exists()).toBe(false)
     expect(w.emitted('update:modelValue')).toBeUndefined()

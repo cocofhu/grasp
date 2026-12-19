@@ -19,19 +19,18 @@ security fixes until a longer support matrix is published.
 - Coordinated disclosure: agree on a public date after a fix or mitigation is
   available, or after a reasonable remediation window
 
-## Workflow sessions and preview access
+## Project and session access
 
-Only the initiator and administrators can operate a workflow session.
-Other workspace members have read-only access. Administrator actions are
-audited. The signed-in preview drawer uses a short-lived, single-use ticket
-bound to the account and session. It checks access to the current sandbox.
-Treat tickets and session credentials as secrets and keep them out of URLs
-in reports, logs and screenshots.
+Treat a project as a shared filesystem. Sessions in it may read each other's
+files and use the same toolchain. A Git worktree separates edits but does
+not isolate untrusted code. Keep workloads with different trust requirements
+in separate sandboxes. Treat preview tickets and session credentials as secrets
+and keep them out of reports, logs and screenshots.
 
-Public workflow approval and preview links stop working after the upgrade.
-Restoring a pre-upgrade database can restore old credentials as well. Check
-and revoke any remaining links before reopening access after a rollback.
-See the [upgrade and rollback guide](docs/dev/workflow-session-upgrade.md).
+This release requires a fresh database and separate storage. Keep the
+previous deployment's database, files and keys together. Before reopening
+access after rollback, review any credentials and links the old version can
+restore. See the [deployment and rollback guide](docs/dev/project-release.md).
 
 ## Safe harbor
 

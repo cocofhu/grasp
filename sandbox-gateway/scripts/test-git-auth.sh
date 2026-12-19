@@ -279,6 +279,23 @@ _GIT_CRED_RESET=0
 configure_git_credentials
 echo "OK: empty tokens + GIT_REPOS does not abort"
 
+# Anonymous public HTTPS is distinct from a configuration error.
+if ( GIT_REPOS='bad|https:///missing-host|'; configure_git_credentials ) 2>/dev/null; then
+  echo "FAIL: ignored invalid HTTPS remote" >&2
+  exit 1
+fi
+if ( prepare_git_credentials_file() { return 1; }
+     GITHUB_TOKEN="fixture"; GIT_REPOS="app|https://github.com/acme/app.git|main"; configure_git_credentials ); then
+  echo "FAIL: ignored credential setup failure" >&2
+  exit 1
+fi
+( GITLAB_TOKEN="fixture"; GITLAB_URL=""; setup_https_credentials "https://example.com/pub.git" )
+if [ -s "$TMP/root/.git-credentials" ]; then
+  echo "FAIL: implicit host picked for standalone HTTPS checkout" >&2
+  exit 1
+fi
+echo "OK: only explicitly configured hosts use standalone Git credentials"
+
 rm -f "$HOME/gh.last" "$HOME/gh.token" "$HOME/glab.last" "$TMP/root/.git-credentials"
 GITHUB_TOKEN=""
 GITLAB_TOKEN=""
@@ -361,10 +378,28 @@ run_clone "one|$TMP/origin.git|,two|$TMP/origin.git|" || { cat "$TMP/clone.out" 
 grep -q '"name":"two"' "$TMP/root/.sandbox/repos.json"
 echo "OK: HTTPS clone failure fails fast; successful clones still record the manifest"
 
+# A linked worktree uses a .git file. Provisioning must leave its branch
+# and local edits alone, reject a different origin, and protect other data.
+git -C "$TMP/ws/one" -c user.name=test -c user.email=test@example.invalid commit --allow-empty -qm base
+git -C "$TMP/ws/one" worktree add -q -b feature "$TMP/ws/linked" HEAD
+printf 'pending work' >"$TMP/ws/linked/draft"
+existing_checkout() {
+  WORKSPACE_DIR="$TMP/ws" GIT_REPOS="$1" GIT_TERMINAL_PROMPT=0 bash "$TMP/clone.sh" >"$TMP/clone.out" 2>&1
+}
+existing_checkout "linked|$TMP/origin.git|main"
+[ "$(git -C "$TMP/ws/linked" branch --show-current)" = feature ]
+[ "$(cat "$TMP/ws/linked/draft")" = "pending work" ]
+if existing_checkout "linked|$TMP/other.git|"; then echo "FAIL: accepted wrong origin"; exit 1; fi
+mkdir -p "$TMP/ws/unknown"
+printf 'local' >"$TMP/ws/unknown/data"
+if existing_checkout "unknown|$TMP/origin.git|"; then echo "FAIL: accepted existing data"; exit 1; fi
+ln -s "$TMP/ws/one" "$TMP/ws/link"
+if existing_checkout "link|$TMP/origin.git|"; then echo "FAIL: accepted repository symlink"; exit 1; fi
+[ "$(cat "$TMP/ws/unknown/data")" = local ]
+echo "OK: linked worktrees and existing data preserved"
+
 echo "OK: git auth unit smoke passed"
 
-# Keep file-only catalog and shared-workflow isolation covered by the existing
-# CI Git-auth entry point. Remove this script's CLI mocks for offline CLI reads.
+# Remove CLI mocks for offline Git catalog checks.
 PATH="${PATH#"$HOME/bin:"}" python3 "$ROOT/scripts/test_git_credentials.py"
 python3 "$ROOT/scripts/test_read_github_discussion.py"
-bash "$ROOT/scripts/test-reprime.sh"

@@ -9,7 +9,8 @@ import (
 
 func TestManifestSelectsRegistryInOrder(t *testing.T) {
 	root := t.TempDir()
-	fixture(t, root, "server/modules.json", `{"modules":{"reference":{}},"seams":{"reference-sources":{}}}`)
+	fixture(t, root, "server/modules/reference.json", `{}`)
+	fixture(t, root, "server/architecture.json", `{"seams":{"reference-sources":{}}}`)
 	fixture(t, root, "plugins.yaml", "plugins: [second, first]\ncodingTools: [codex]\n")
 	fixture(t, root, "plugins.minimal.yaml", "plugins: []\n")
 	for _, name := range []string{"first", "second"} {
@@ -52,7 +53,8 @@ func TestManifestSelectsRegistryInOrder(t *testing.T) {
 
 func TestRejectsUnrecognizedAndRepeatedPlugin(t *testing.T) {
 	root := t.TempDir()
-	fixture(t, root, "server/modules.json", `{"modules":{"reference":{}},"seams":{}}`)
+	fixture(t, root, "server/modules/reference.json", `{}`)
+	fixture(t, root, "server/architecture.json", `{"seams":{}}`)
 	for _, tt := range []struct{ document, diagnostic string }{
 		{"plugins: [reference, reference]\n", "duplicate plugin name"},
 		{"plugins: [../reference]\n", "invalid or duplicate plugin name"},

@@ -13,8 +13,6 @@ import (
 	"gorm.io/gorm"
 )
 
-const systemUsername = "system"
-
 // Service applies audit recording rules and delegates database access to its store.
 type Service struct{ rows *store.Store }
 
@@ -51,23 +49,6 @@ func (s *Service) ListFacets(f api.Filter) (api.Facets, error) {
 	return s.readStore().ListFacets(f)
 }
 
-// ActorFromUsername returns a real user when username is non-empty; otherwise
-// system + unattributable. Never fabricates a person name.
-// Call sites attributing a signed-in member leave CallerKind empty so Record
-// maps attributable users to CallerKindMember.
-func ActorFromUsername(username string) api.Actor {
-	u := strings.TrimSpace(username)
-	if u == "" {
-		return api.Actor{Username: systemUsername, Unattributable: true}
-	}
-	return api.Actor{Username: u, Unattributable: false}
-}
-
-// SystemActor is the canonical unattributable system operator.
-func SystemActor() api.Actor {
-	return api.Actor{Username: systemUsername, Unattributable: true}
-}
-
 // Record appends a masked audit event. Fail-open on DB errors.
 func (s *Service) Record(rec api.Record) {
 	if s == nil || s.rows == nil {
@@ -75,7 +56,7 @@ func (s *Service) Record(rec api.Record) {
 	}
 	actor := rec.Actor
 	if strings.TrimSpace(actor.Username) == "" {
-		actor = SystemActor()
+		actor = api.SystemActor()
 	}
 	outcome := models.AuditOutcome(rec.Outcome)
 	if outcome != models.AuditOutcomeFail {
@@ -86,7 +67,7 @@ func (s *Service) Record(rec api.Record) {
 		at = time.Now()
 	}
 	payload := MaskAuditPayload(rec.Payload)
-	runID, nodeID := elevateRunNode(rec.RunID, rec.NodeID, rec.ResourceType, rec.ResourceID, payload)
+	sessionID := elevateSession(rec.SessionID, rec.ResourceType, rec.ResourceID, payload)
 	event := api.Event{
 		ID:             "aud-" + uuid.NewString()[:12],
 		OccurredAt:     at,
@@ -96,8 +77,7 @@ func (s *Service) Record(rec api.Record) {
 		Action:         rec.Action,
 		ResourceType:   rec.ResourceType,
 		ResourceID:     rec.ResourceID,
-		RunID:          runID,
-		NodeID:         nodeID,
+		SessionID:      sessionID,
 		Outcome:        string(outcome),
 		Summary:        rec.Summary,
 		Payload:        payload,
@@ -115,25 +95,21 @@ func resolveCallerKind(explicit models.CallerKind, actor api.Actor) models.Calle
 		return kind
 	case models.CallerKindUnset:
 	}
-	if actor.Unattributable || actor.Username == "" || actor.Username == systemUsername {
+	if actor.Unattributable || actor.Username == "" || actor.Username == api.SystemActor().Username {
 		return models.CallerKindSystem
 	}
 	return models.CallerKindMember
 }
 
-func elevateRunNode(runID, nodeID, resourceType, resourceID string, payload map[string]any) (string, string) {
-	runID = strings.TrimSpace(runID)
-	nodeID = strings.TrimSpace(nodeID)
-	if runID == "" && strings.EqualFold(strings.TrimSpace(resourceType), "run") {
-		runID = strings.TrimSpace(resourceID)
+func elevateSession(sessionID, resourceType, resourceID string, payload map[string]any) string {
+	sessionID = strings.TrimSpace(sessionID)
+	if sessionID == "" && strings.EqualFold(strings.TrimSpace(resourceType), "session") {
+		sessionID = strings.TrimSpace(resourceID)
 	}
-	if runID == "" {
-		runID = payloadString(payload, "runId", "run_id", "RunID")
+	if sessionID == "" {
+		sessionID = payloadString(payload, "sessionId", "session_id", "SessionID")
 	}
-	if nodeID == "" {
-		nodeID = payloadString(payload, "nodeId", "node_id", "NodeID")
-	}
-	return runID, nodeID
+	return sessionID
 }
 
 func payloadString(p map[string]any, keys ...string) string {

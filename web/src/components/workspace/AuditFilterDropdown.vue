@@ -542,11 +542,8 @@ defineExpose({ close })
 .audit-dd-opt .dot.mcp {
   background: rgb(var(--c-accent));
 }
-.audit-dd-opt .dot.run {
+.audit-dd-opt .dot.session {
   background: rgb(var(--c-txt2));
-}
-.audit-dd-opt .dot.gate {
-  background: rgb(var(--c-warn));
 }
 .audit-dd-opt .dot.wf {
   background: rgb(var(--c-info));

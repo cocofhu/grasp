@@ -19,7 +19,7 @@ const props = withDefaults(
 )
 const emit = defineEmits<{ 'update:modelValue': [value: string] }>()
 const { t } = useI18n()
-const copy = (key: string) => t(`pages.projects.form.credential.${key}`)
+const copy = (key: string) => t(`pages.repositories.form.credential.${key}`)
 
 const loaded = ref<CredentialItem[]>([])
 const loading = ref(false)

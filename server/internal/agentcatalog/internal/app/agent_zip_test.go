@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/agentcatalog/api/profile"
 	"github.com/cocofhu/grasp/internal/clicatalog"
 )
 
@@ -21,7 +22,7 @@ func TestExportImportZIPRoundTrip(t *testing.T) {
 		AcpBackend: clicatalog.BackendClaudeCode,
 		Language:   "en",
 		Env:        map[string]string{"APP_URL": "https://gl.example"},
-		MCP:        DefaultPlatformMCP(),
+		MCP:        presetServersForTest(),
 		Files: []AgentFile{
 			{Path: "rules/trip.md", Content: "# trip"},
 			{Path: "assets/logo.bin", Content: string(binary)},
@@ -125,7 +126,7 @@ func TestImportZIPOverwriteClearsOldFiles(t *testing.T) {
 	if len(got.Files) != 1 || got.Files[0].Path != "rules/new.md" {
 		t.Fatalf("unexpected files after overwrite: %+v", got.Files)
 	}
-	if _, err := os.Stat(filepath.Join(root, "target", WorkDirName, "skills", "keep", "SKILL.md")); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(root, "target", profile.WorkDirName, "skills", "keep", "SKILL.md")); !os.IsNotExist(err) {
 		t.Fatal("old cursor file should be removed on overwrite")
 	}
 }
@@ -163,8 +164,8 @@ func TestImportZIPMissingAcpBackendRejected(t *testing.T) {
 	s := NewAgentService(t.TempDir())
 	meta := []byte(`{"name":"nobackend","inheritModel":false,"schemaVersion":1,"exportedAt":"2026-01-01T00:00:00Z"}`)
 	raw := buildTestZip(t, meta, map[string][]byte{"rules/a.md": []byte("a")})
-	if _, err := s.ImportZIP(raw, "nobackend", ImportZIPCreate); !errors.Is(err, ErrInvalidAcpBackend) {
-		t.Fatalf("err=%v want ErrInvalidAcpBackend", err)
+	if _, err := s.ImportZIP(raw, "nobackend", ImportZIPCreate); !errors.Is(err, profile.ErrInvalidAcpBackend) {
+		t.Fatalf("err=%v want profile.ErrInvalidAcpBackend", err)
 	}
 }
 
@@ -177,5 +178,24 @@ func TestImportZIPMissingAgentJSON(t *testing.T) {
 	_ = zw.Close()
 	if _, err := s.ImportZIP(buf.Bytes(), "x", ImportZIPCreate); err == nil {
 		t.Fatal("expected missing agent.json error")
+	}
+}
+
+func TestImportedAgentKeepsEmptyToolsAndMCP(t *testing.T) {
+	src := NewAgentService(t.TempDir())
+	if err := src.Save(Agent{Name: "empty", AcpBackend: clicatalog.BackendCursor}); err != nil {
+		t.Fatal(err)
+	}
+	data, err := src.ExportZIP("empty")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dst := NewAgentService(t.TempDir())
+	imported, err := dst.ImportZIP(data, "empty", ImportZIPCreate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(imported.MCP) != 0 || imported.Capabilities != nil {
+		t.Fatalf("unexpected grants after import: %+v", imported)
 	}
 }

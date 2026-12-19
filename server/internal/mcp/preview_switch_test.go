@@ -76,7 +76,7 @@ func TestSetPreviewSwitchesInjectorToAppPort(t *testing.T) {
 	h.SetPreviewSandboxOps(ops)
 	useDirectExposure(t, h)
 
-	reg, err := h.setPreviewPort("r", "n", 5173, "web")
+	reg, err := h.setPreviewPort("r", 5173, "web")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -104,7 +104,7 @@ func TestSetPreviewSwitchesInjectorToAppPort(t *testing.T) {
 	if len(store.ports) != 1 || store.ports[0].Port != 5173 || store.ports[0].Host != "http://10.0.0.8:18081" {
 		t.Fatalf("record must keep Port=app and Host=PREVIEW_PORT: %+v", store.ports)
 	}
-	active := activePreviewOrFail(t, h, "r", "n")
+	active := activePreviewOrFail(t, h, "r")
 	if active.DirectURL != "http://10.0.0.8:18081/" {
 		t.Fatalf("direct url=%+v", active)
 	}
@@ -117,7 +117,7 @@ func TestSetPreviewSwitchProbeFailureResetsInjector(t *testing.T) {
 	ops.injectOK = false
 	h.SetPreviewSandboxOps(ops)
 
-	_, err := h.setPreviewPort("r", "n", 5173, "")
+	_, err := h.setPreviewPort("r", 5173, "")
 	if err == nil || !strings.Contains(err.Error(), "访问不到") {
 		t.Fatalf("err=%v", err)
 	}
@@ -136,7 +136,7 @@ func TestSetPreviewSwitchAttachedListenerResetsInjector(t *testing.T) {
 	ops.detachErr = &AttachedListenerError{Port: 5173, PID: 9}
 	h.SetPreviewSandboxOps(ops)
 
-	if _, err := h.setPreviewPort("r", "n", 5173, ""); err == nil || !strings.Contains(err.Error(), "还挂在 Agent 的终端里") {
+	if _, err := h.setPreviewPort("r", 5173, ""); err == nil || !strings.Contains(err.Error(), "还挂在 Agent 的终端里") {
 		t.Fatalf("err=%v", err)
 	}
 	if len(ops.switches) != 2 || ops.switches[1] != 18081 {
@@ -155,23 +155,23 @@ func TestSetPreviewSwitchFailureRestoresPreviousInjector(t *testing.T) {
 		{Result: InjectSwitched, PreviewPort: 18081},
 	}
 	h.SetPreviewSandboxOps(ops)
-	if _, err := h.setPreviewPort("r", "n", 5173, "old"); err != nil {
+	if _, err := h.setPreviewPort("r", 5173, "old"); err != nil {
 		t.Fatal(err)
 	}
 	ops.injectOK = false
-	if _, err := h.setPreviewPort("r", "n", 4000, "new"); err == nil {
+	if _, err := h.setPreviewPort("r", 4000, "new"); err == nil {
 		t.Fatal("failed switch should return an error")
 	}
 	if len(ops.switches) != 3 || ops.switches[2] != 5173 {
 		t.Fatalf("injector rollback switches=%v", ops.switches)
 	}
-	active := activePreviewOrFail(t, h, "r", "n")
+	active := activePreviewOrFail(t, h, "r")
 	if active.Port != 5173 || active.Label != "old" {
 		t.Fatalf("previous preview was not retained=%+v", active)
 	}
 }
 
-func TestSetPreviewFailureRestoresStoredSandboxPreviewOfAnotherNode(t *testing.T) {
+func TestSetPreviewSiblingSessionPreservesStoredInjector(t *testing.T) {
 	fastPreviewProbe(t)
 	store := &memPreviewStore{}
 	ops := newSwitchOps(InjectSwitch{Result: InjectSwitched, PreviewPort: 18081})
@@ -182,26 +182,26 @@ func TestSetPreviewFailureRestoresStoredSandboxPreviewOfAnotherNode(t *testing.T
 	first := NewHost(&memStore{})
 	first.SetPreviewStore(store)
 	first.SetPreviewSandboxOps(ops)
-	if _, err := first.setPreviewPort("r", "n", 5173, "old"); err != nil {
+	if _, err := first.setPreviewPort("r", 5173, "old"); err != nil {
 		t.Fatal(err)
 	}
 
-	// A restarted host only knows the previous node's preview from the store.
+	// A restarted host only knows the previous preview from the store.
 	h := NewHost(&memStore{})
 	h.SetPreviewStore(store)
 	h.SetPreviewSandboxOps(ops)
 	ops.injectOK = false
-	if _, err := h.setPreviewPort("r", "n2", 4000, "new"); err == nil {
-		t.Fatal("failed switch should return an error")
+	if _, err := h.setPreviewPort("second", 4000, "new"); err != nil {
+		t.Fatal(err)
 	}
-	if len(ops.switches) != 3 || ops.switches[2] != 5173 {
-		t.Fatalf("injector rollback switches=%v", ops.switches)
+	if len(ops.switches) != 1 {
+		t.Fatalf("switched sibling injector %v", ops.switches)
 	}
-	if active := activePreviewOrFail(t, h, "r", "n"); active.Port != 5173 {
-		t.Fatalf("previous preview was not retained=%+v", active)
+	if previous := activePreviewOrFail(t, h, "r"); previous.Port != 5173 || previous.InjectorPort != 18081 {
+		t.Fatalf("lost previous preview %+v", previous)
 	}
-	if got, ok := h.ActivePreview("r", "n2"); ok {
-		t.Fatalf("failed preview registered=%+v", got)
+	if second := activePreviewOrFail(t, h, "second"); second.Port != 4000 || second.InjectorPort != 0 {
+		t.Fatalf("invalid sibling preview %+v", second)
 	}
 }
 
@@ -216,17 +216,17 @@ func TestSetPreviewSaveFailureRestoresPreviousInjector(t *testing.T) {
 		{Result: InjectSwitched, PreviewPort: 18081},
 	}
 	h.SetPreviewSandboxOps(ops)
-	if _, err := h.setPreviewPort("r", "n", 5173, "old"); err != nil {
+	if _, err := h.setPreviewPort("r", 5173, "old"); err != nil {
 		t.Fatal(err)
 	}
 	store.err = errors.New("store unavailable")
-	if _, err := h.setPreviewPort("r", "n", 4000, "new"); err == nil {
+	if _, err := h.setPreviewPort("r", 4000, "new"); err == nil {
 		t.Fatal("store failure should return an error")
 	}
 	if len(ops.switches) != 3 || ops.switches[2] != 5173 {
 		t.Fatalf("injector rollback switches=%v", ops.switches)
 	}
-	active := activePreviewOrFail(t, h, "r", "n")
+	active := activePreviewOrFail(t, h, "r")
 	if active.Port != 5173 || active.Label != "old" {
 		t.Fatalf("previous preview was not retained=%+v", active)
 	}
@@ -240,19 +240,16 @@ func TestSetPreviewReplacesPreviousRegistration(t *testing.T) {
 	ops := newSwitchOps(InjectSwitch{Result: InjectSwitched, PreviewPort: 18081})
 	h.SetPreviewSandboxOps(ops)
 
-	if _, err := h.setPreviewPort("r", "n", 5173, "old"); err != nil {
+	if _, err := h.setPreviewPort("r", 5173, "old"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := h.setPreviewPort("r", "n2", 3001, "new"); err != nil {
+	if _, err := h.setPreviewPort("r", 3001, "new"); err != nil {
 		t.Fatal(err)
 	}
 	if len(store.ports) != 1 || store.ports[0].Port != 3001 || store.ports[0].Label != "new" {
 		t.Fatalf("store=%+v", store.ports)
 	}
-	if old, ok := h.ActivePreview("r", "n"); ok {
-		t.Fatalf("old sandbox preview=%+v", old)
-	}
-	active := activePreviewOrFail(t, h, "r", "n2")
+	active := activePreviewOrFail(t, h, "r")
 	if active.Port != 3001 || active.Label != "new" {
 		t.Fatalf("active preview=%+v", active)
 	}
@@ -265,7 +262,7 @@ func TestSetPreviewResetUsesNormalPath(t *testing.T) {
 	h.SetPreviewSandboxOps(ops)
 	useDirectExposure(t, h)
 
-	reg, err := h.setPreviewPort("r", "n", 18081, "")
+	reg, err := h.setPreviewPort("r", 18081, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -283,7 +280,7 @@ func TestSetPreviewBusyKeepsPreviewPortAndExplains(t *testing.T) {
 	ops := newSwitchOps(InjectSwitch{Result: InjectBusy, PreviewPort: 18081})
 	h.SetPreviewSandboxOps(ops)
 
-	reg, err := h.setPreviewPort("r", "n", 3001, "admin")
+	reg, err := h.setPreviewPort("r", 3001, "admin")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -304,7 +301,7 @@ func TestSetPreviewSwitchErrorFallsBackWithNote(t *testing.T) {
 	h.SetPreviewSandboxOps(ops)
 	useDirectExposure(t, h)
 
-	reg, err := h.setPreviewPort("r", "n", 5173, "")
+	reg, err := h.setPreviewPort("r", 5173, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -325,7 +322,7 @@ func TestSetPreviewSwitchDeniedAndNoListen(t *testing.T) {
 		h := NewHost(&memStore{})
 		ops := newSwitchOps(InjectSwitch{Result: tc.res, PreviewPort: 18081})
 		h.SetPreviewSandboxOps(ops)
-		_, err := h.setPreviewPort("r", "n", 4000, "")
+		_, err := h.setPreviewPort("r", 4000, "")
 		if err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Fatalf("%s: err=%v", tc.res, err)
 		}
@@ -340,7 +337,7 @@ func TestSetPreviewRejectsSandboxServicePorts(t *testing.T) {
 	ops := newSwitchOps(InjectSwitch{Result: InjectSwitched, PreviewPort: 18081})
 	h.SetPreviewSandboxOps(ops)
 	for _, p := range []int{22, 5900, 6080, 6090, 6091, 6092, 6099, 8744, 8765, 9222, 17980} {
-		_, err := h.setPreviewPort("r", "n", p, "")
+		_, err := h.setPreviewPort("r", p, "")
 		if err == nil || !strings.Contains(err.Error(), "沙箱自带的服务") {
 			t.Fatalf("port %d: err=%v", p, err)
 		}
@@ -366,7 +363,7 @@ func TestSetPreviewNonDirectNeverSwitches(t *testing.T) {
 	ops.upFor[5173] = "http://10.0.0.8:49160"
 	h.SetPreviewSandboxOps(ops)
 
-	reg, err := h.setPreviewPort("r", "n", 5173, "")
+	reg, err := h.setPreviewPort("r", 5173, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -376,8 +373,8 @@ func TestSetPreviewNonDirectNeverSwitches(t *testing.T) {
 }
 
 func TestPreviewPortResult(t *testing.T) {
-	got := previewPortResult(lang.ZH, 5173, PreviewRegistration{ProxyURL: "/preview/r/n/5173/", PublicURL: "http://10.0.0.8:18081/", Picked: true})
-	for _, want := range []string{"审批人入口 http://10.0.0.8:18081/(已注入取点脚本)", "http://127.0.0.1:5173/", "你自测也用这个地址", "/preview/r/n/5173/"} {
+	got := previewPortResult(lang.ZH, 5173, PreviewRegistration{ProxyURL: "/preview/r/5173/", PublicURL: "http://10.0.0.8:18081/", Picked: true})
+	for _, want := range []string{"审批人入口 http://10.0.0.8:18081/(已注入取点脚本)", "http://127.0.0.1:5173/", "你自测也用这个地址", "/preview/r/5173/"} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("%q missing %q", got, want)
 		}

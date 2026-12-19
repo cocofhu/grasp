@@ -7,10 +7,10 @@ import (
 
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
 
-	"github.com/cocofhu/grasp/internal/models"
+	soloapi "github.com/cocofhu/grasp/internal/solo/api"
 )
 
-func (s *SoloService) sessionAgent(row *models.SoloSession) (agentapi.Agent, error) {
+func (s *SoloService) sessionAgent(row *soloapi.Session) (agentapi.Agent, error) {
 	if s.agents == nil {
 		return agentapi.Agent{}, fmt.Errorf("solo unavailable")
 	}
@@ -24,23 +24,4 @@ func (s *SoloService) sessionAgent(row *models.SoloSession) (agentapi.Agent, err
 		agent = s.agents.Effective(agent)
 	}
 	return visitmodel.SelectConfiguration(s.db, agent, chatConfigurationID(row))
-}
-
-func (s *SoloService) defaultConfigurationID(name string) string {
-	if s.agents == nil {
-		return ""
-	}
-	agent, ok := s.agents.Get(name)
-	if !ok {
-		return ""
-	}
-	if s.sbx != nil {
-		agent = s.sbx.EffectiveAgent(agent)
-	} else {
-		agent = s.agents.Effective(agent)
-	}
-	if agent.ModelBinding == nil {
-		return ""
-	}
-	return agent.ModelBinding.ConfigurationID
 }

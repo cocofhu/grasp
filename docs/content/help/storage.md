@@ -17,7 +17,7 @@ Grasp 的持久化数据由四部分组成：**数据库**、**附件与产物�
 | `mysql` | 复用现有 MySQL 服务 | `database.driver: mysql`，`database.dsn` / `GRASP_DB_DSN` |
 | `postgres` | 复用现有 PostgreSQL 服务 | `database.driver: postgres`，`database.dsn` / `GRASP_DB_DSN` |
 
-未显式指定驱动时，以 `postgresql://` 开头的 DSN 会自动识别为 `postgres`，其余非空 DSN 自动识别为 `mysql`。首次启动时自动创建表结构。
+默认使用 SQLite，连接串须留空。使用网络数据库时，须同时设置驱动和 DSN。Compose 挂载的 SQLite 路径仅在 SQLite 模式下使用。首次启动时自动创建表结构。以下两组配置任选一组。
 
 ```dotenv
 # MySQL：Grasp 原样使用 DSN，请显式指定字符集与时间解析参数
@@ -29,7 +29,7 @@ GRASP_DB_DRIVER=postgres
 GRASP_DB_DSN='postgresql://grasp:PASSWORD@db.example.com:5432/grasp?sslmode=verify-full&connect_timeout=10'
 ```
 
-沙箱网关的数据库需单独配置（`SBGW_DB_DRIVER`、`SBGW_DB_DSN`）。两端的 `sandboxes` 表结构不同，共用同一数据库实例时须各自创建独立库，并为各自账号授予本库的建表、建索引及读写权限。MySQL 网关亦支持通过 `database.host`、`port`、`user`、`password`、`name` 分项配置，未传额外参数时自动附加 `charset=utf8mb4&parseTime=True&loc=Local`。
+沙箱网关的数据库需单独配置（`SBGW_DB_DRIVER`、`SBGW_DB_DSN`）。两端的 `sandboxes` 表结构不同，共用同一数据库实例时须各自创建独立库，并为各自账号授予本库的建表、建索引及读写权限。网关使用 MySQL 时，可选择 DSN 或分项配置，两种写法不能混用。分项配置须提供 `database.host`、`user` 和 `name`，可选 `port` 和 `password`。未指定 `params` 时自动附加 `charset=utf8mb4&parseTime=True&loc=Local`。
 
 ## 凭据加密主密钥 {#secrets-key}
 
@@ -104,7 +104,7 @@ GRASP_SOLO_BACKUP_S3_SECRET_ACCESS_KEY=CHANGE_ME
 
 为该组密钥分配最小权限即可：仅需对 `bucket/prefix/*` 授予 `s3:PutObject`、`s3:GetObject`、`s3:DeleteObject` 和 `s3:AbortMultipartUpload`。Grasp 采用 `8 MiB` 分片上传，不需要列举存储桶权限。存储桶需预先创建；如需版本控制或对象生命周期策略请在存储服务侧配置，Grasp 仅按 `keep` 上限清理自身写入的旧恢复点。
 
-修改配置后重启 Grasp。验证方式：在 Docker 或 Kubernetes 后端停止一个 Solo 会话，确认存储桶 `prefix/` 下生成了新对象，随后恢复该会话并核对工作区文件完好。如遇鉴权报错，请优先检查端点、区域、`path_style` 与密钥。
+修改配置后重启 Grasp。选择一个没有活动任务的测试项目，在 Docker 或 Kubernetes 后端停止该项目的沙箱。确认存储桶 `prefix/` 下生成新对象，恢复后核对默认目录和子工作区的文件、分支与未提交改动。一次备份包括同一沙箱中的多个工作区。保存或恢复时不要按单个会话拆分归档。若鉴权失败，检查端点、区域、`path_style` 与凭据。
 
 ## 备份与恢复 {#backup}
 
@@ -120,4 +120,4 @@ GRASP_SOLO_BACKUP_S3_SECRET_ACCESS_KEY=CHANGE_ME
 
 最稳妥的做法是在停写窗口内同步备份数据库与文件目录。执行在线备份时，应先获取数据库一致性快照，再复制文件目录并保留快照时间点前后被引用的全部文件。恢复时数据库与文件目录必须来自同一次完整备份；若历史图片显示 `blob:` 或返回 `404`，通常说明数据库与附件目录的备份版本不一致。发布栈各卷目录对应关系见[快速开始](/guide/quick-start/#backup)。
 
-升级后，旧版数据会在后台自动迁移为文件引用。如需手动确认迁移进度，可在 `server/` 目录下执行 `go run ./cmd/migrate-files -config /path/to/config.yaml`，当输出无失败条目且 `deferred=0` 时表示全部完成。已完成迁移的数据库无法被旧版本直接读取，如需回滚，须同时恢复升级前的数据库与文件目录备份。
+本版不能直接复用旧库。首次启动时，为 Grasp 和网关分别创建空数据库，使用独立的存储卷和沙箱资源。旧会话、工作流和产物保留在旧实例中。回退时使用原版本及同一批备份中的数据库、文件和密钥。

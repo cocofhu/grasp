@@ -3,7 +3,6 @@ package handlers
 import (
 	"strings"
 
-	"github.com/cocofhu/grasp/internal/audit"
 	auditapi "github.com/cocofhu/grasp/internal/audit/api"
 	audithttp "github.com/cocofhu/grasp/internal/audit/httpapi"
 	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
@@ -26,13 +25,13 @@ func (h *Handlers) AuditRouteConfig() audithttp.Config {
 // auditActorFromContext returns the Session username or system+unattributable.
 func (h *Handlers) auditActorFromContext(c *gin.Context) auditapi.Actor {
 	if h.Auth == nil {
-		return audit.SystemActor()
+		return auditapi.SystemActor()
 	}
 	sess, ok := auth.GetSession(c)
 	if !ok || sess == nil || strings.TrimSpace(sess.Username) == "" {
-		return audit.SystemActor()
+		return auditapi.SystemActor()
 	}
-	return audit.ActorFromUsername(sess.Username)
+	return auditapi.ActorFromUsername(sess.Username)
 }
 
 // canViewAudit reports whether the caller may list/export audit.

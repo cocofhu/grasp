@@ -19,6 +19,8 @@ keywords: [Kubernetes, K8s, kubectl, RBAC, ServiceAccount, PVC, StorageClass, In
 
 ## 部署前确认 {#before}
 
+> 本版需要新的数据库、空白 PVC 和专用沙箱命名空间。请保留旧版的卷和配置供回退时使用。
+
 ```bash
 kubectl get nodes -L kubernetes.io/arch
 kubectl get storageclass
@@ -45,8 +47,10 @@ cp sandbox-gateway/deploy/k8s/*.example.yaml "$grasp_k8s_dir/"
 | `server.public_advertise` | `https://grasp.example.com`，浏览器访问 Grasp 的入口 |
 | `server.mcp_advertise` | `http://grasp.grasp-system.svc.cluster.local:8080`，沙箱 Pod 回连 Grasp 的集群内地址 |
 | `server.trusted_proxies` | `192.0.2.0/24` 为占位值，需替换为 Ingress Controller Pod 连接 Grasp 所在的网段（Pod IP 会变化，勿填单个 `/32`）；无代理直连填 `[]` |
-| `sandbox.gateway_url` | `http://sandbox-gateway.grasp-system.svc.cluster.local:8080` |
-| `sandbox.gateway_transport` | `gateway`，由网关代理全部沙箱连接，无需直连 Pod IP |
+| `sandbox.gateways[0].id` | `cluster` |
+| `sandbox.gateways[0].url` | `http://sandbox-gateway.grasp-system.svc.cluster.local:8080` |
+| `sandbox.gateways[0].api_key_env` | `SANDBOX_GATEWAY_API_KEY` |
+| `sandbox.gateways[0].transport` | `gateway`，由网关代理全部沙箱连接，无需直连 Pod IP |
 | `kubernetes.enableLoadBalancer` | `false`，沙箱仅创建 ClusterIP，不为每个沙箱分配独立外部 IP |
 
 镜像与资源规格统一在网关侧配置：`kubernetes.image` 及 `kubernetes.resources.default/max`（默认 `2` CPU / `4096` MiB / `25` GiB，上限 `8` CPU / `16384` MiB / `500` GiB）。Grasp 侧不配置镜像，且 `sandbox_memory_mb: 0` 跟随网关配置。
@@ -63,7 +67,7 @@ kubectl auth can-i get pods --subresource=log -n grasp-sandboxes \
 
 两条检查均应输出 `yes`。网关仅被授予 `grasp-sandboxes` 命名空间内 Deployment、Service、Secret、PVC 的管理权限及 Pod 读取权限，切勿赋予 `cluster-admin`。
 
-首次部署生成密钥文件（迁移部署时请直接从备份恢复原加密主密钥，切勿重新生成）：
+以下命令为新部署生成密钥。恢复同一版本的备份时，请使用备份中原有的加密主密钥。
 
 ```bash
 (

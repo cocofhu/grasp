@@ -8,7 +8,7 @@ import RepoCredentialSelect from './RepoCredentialSelect.vue'
 
 const listCredentials = vi.hoisted(() => vi.fn())
 vi.mock('@/lib/api/api', () => ({ api: { listCredentials } }))
-const copy = pages.pages.projects.form.credential
+const copy = pages.pages.repositories.form.credential
 const github = { id: 'gh', name: 'GitHub token', purpose: 'git', type: 'git', provider: 'github', secretKind: 'token', configured: true, enabled: true }
 const gitlab = { id: 'gl', name: 'GitLab token', purpose: 'git', type: 'git', provider: 'gitlab', secretKind: 'token', configured: true, enabled: true }
 const ssh = { id: 'key', name: 'Deploy key', purpose: 'ssh', type: 'ssh', provider: 'ssh', secretKind: 'ssh_private_key', configured: true, enabled: true }

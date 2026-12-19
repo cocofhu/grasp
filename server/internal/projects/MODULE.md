@@ -1,0 +1,94 @@
+# Projects
+
+## Context
+
+Solo conversations and shared execution.
+
+## Responsibilities
+
+Manage user-owned projects, the default working directory, nested task
+workspaces and repository membership. Coordinate checkout, setup, review,
+merge and removal operations with the Git client. Sessions own their conversations.
+The sandbox owner supplies a temporary lease for Git operations.
+
+## Owned tables
+
+<!-- BEGIN GENERATED: owned tables -->
+- `Project`
+- `TaskSpace`
+<!-- END GENERATED: owned tables -->
+
+## Public API
+
+- [api](api) declares identifiers, request and response values, and the
+  authenticated operations for callers. [schema](schema) provides the owned
+  tables to the migration registry.
+- List is read-only. Only CreateProject adds a project and its root workspace.
+- Resolve requires a project ID. It returns relative directories and separates
+  project clone inputs from the workspace's selected repositories. Callers
+  check readiness before use.
+- CreateSpace validates inputs before reserving a workspace. LockSession
+  rechecks the selection and locks the workspace in the same transaction
+  that admits a new or resumed chat.
+- SetVisibility changes only the sidebar preference. RemovalPreview reads
+  all chat IDs, workspace IDs and titles in the selected subtree, including
+  hidden descendants, without waking a sandbox. DeleteSpace asks the
+  conversation owner to check active sessions and handle retained history.
+- Validate checks restored Git metadata before resuming agents.
+
+## Allowed dependencies
+
+<!-- BEGIN GENERATED: allowed dependencies -->
+- `repositories`
+<!-- END GENERATED: allowed dependencies -->
+
+## Invariants
+
+- The project owner is derived from the authenticated identity. A selected
+  workspace belongs to the same project as its parent and target.
+- A child is addressable in its own directory, regardless of nesting depth.
+  A nonempty selection needs all required checkouts and at least one
+  successful checkout. Sessions see only successful members. An explicitly
+  empty selection still needs a prepared directory.
+- A missing retry base preserves its resolved commit. Explicitly clearing the
+  base selects main or the configured default branch. Automatic branch
+  names come from the workspace name and avoid collisions.
+- Retries preserve successful checkouts. Before each retry, invalidate the
+  previous failure so an interrupted attempt must be checked for a Git
+  receipt before changing the selection.
+- A merge targets one repository and the exact source and destination
+  branches and commits shown for review. For divergent histories, review
+  checks additions against the computed merge tree in a private repository.
+  Both review and publication use the same merge strategy.
+  Only a completed merge containing the reviewed source counts as success.
+- The project's clone catalog includes descendant repositories. A repository
+  cannot be deleted while any project still references it.
+- Setup is tracked per repository independently of checkout readiness.
+  The owner configures commands per project. Agents cannot inject a command
+  into a workspace creation request.
+- Removal requires a non-root workspace with no active setup or open chat.
+  By default direct children move to the project root and session history
+  remains read-only. Removing descendants or chats requires separate choices.
+  Git branches remain available, including any unmerged commits.
+- DeleteSpace requires the full workspace ID list for cascading removal
+  and the full chat ID list for permanent chat deletion. An empty chat
+  list is an explicit confirmation. The service checks chats again after
+  reserving the workspaces and before touching any files.
+- An interrupted removal reserves the selected workspaces and options for
+  retry. If chat deletion already committed, a retry can finish with the
+  original confirmation. A deleted workspace keeps its creation request key
+  so a delayed retry cannot recreate it.
+
+## In-process state
+
+Project metadata operations are serialized locally. Request keys, optimistic
+revision numbers and per-repository progress survive restarts. Agents editing
+files do not acquire a workspace-wide write lock.
+
+## Tests
+
+Run `go test ./internal/projects/...` from the server directory. Git integration
+tests use disposable local repositories and the production sandbox script.
+Workspace admission and removal tests use SQLite. Set `TEST_MYSQL_DSN` and
+`TEST_POSTGRES_DSN` to run the same checks against disposable databases on
+the test servers.

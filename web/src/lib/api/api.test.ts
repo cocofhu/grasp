@@ -43,9 +43,9 @@ function jsonResponse(data: unknown, status = 200, headers?: Record<string, stri
 
 describe('notifications client', () => {
   it('lists items and posts read / read-all without id arrays', async () => {
-    fetchMock.mockResolvedValueOnce(jsonResponse({ items: [{ runId: 'r1', unread: true }] }))
+    fetchMock.mockResolvedValueOnce(jsonResponse({ items: [{ sessionId: 'r1', unread: true }] }))
     await expect(api.listNotifications()).resolves.toMatchObject({
-      items: [{ runId: 'r1', unread: true }],
+      items: [{ sessionId: 'r1', unread: true }],
     })
     const lastCall = () => fetchMock.mock.calls[fetchMock.mock.calls.length - 1]
     expect(String(lastCall()?.[0])).toMatch(/\/notifications$/)
@@ -55,7 +55,7 @@ describe('notifications client', () => {
     const readCall = lastCall()
     expect(String(readCall?.[0])).toMatch(/\/notifications\/read$/)
     expect(readCall?.[1]).toMatchObject({ method: 'POST' })
-    expect(JSON.parse(String(readCall?.[1]?.body))).toEqual({ runId: 'r1' })
+    expect(JSON.parse(String(readCall?.[1]?.body))).toEqual({ sessionId: 'r1' })
 
     fetchMock.mockResolvedValueOnce(jsonResponse({ status: 'ok' }))
     await expect(api.markAllNotificationsRead()).resolves.toEqual({ status: 'ok' })
@@ -67,99 +67,26 @@ describe('notifications client', () => {
 })
 
 describe('api req helpers', () => {
-  it('patches a run title', async () => {
-    fetchMock.mockResolvedValueOnce(jsonResponse({ id: 'r1', title: '短名字' }))
-    await expect(api.updateRunTitle('r1', '短名字')).resolves.toEqual({ id: 'r1', title: '短名字' })
-    const call = fetchMock.mock.calls.at(-1)
-    expect(String(call?.[0])).toMatch(/\/runs\/r1\/title$/)
-    expect(call?.[1]).toMatchObject({ method: 'PATCH' })
-    expect(JSON.parse(String(call?.[1]?.body))).toEqual({ title: '短名字' })
-  })
+  it('keeps repository selection separate from a project and its session space', async () => {
+    fetchMock.mockImplementation(() => Promise.resolve(jsonResponse({})))
+    const project = { name: 'Shop', requestId: 'create', repos: [{ repositoryId: 'web' }] }
+    const session = { agentName: 'coder', requestId: 'launch', projectId: 'shop', spaceId: 'main' }
 
-  it('reads the workspace and mutates workflows/runs', async () => {
-    fetchMock
-      .mockResolvedValueOnce(jsonResponse({ name: 'W' }))
-      .mockResolvedValueOnce(jsonResponse({ name: 'W2' }))
-      .mockResolvedValueOnce(jsonResponse([{ id: 'w1' }]))
-      .mockResolvedValueOnce(jsonResponse({ id: 'w1' }))
-      .mockResolvedValueOnce(jsonResponse({ id: 'w1' }))
-      .mockResolvedValueOnce(jsonResponse({ id: 'w1' }))
-      .mockResolvedValueOnce(jsonResponse({ id: 'w1' }))
-      .mockResolvedValueOnce(jsonResponse([]))
-      .mockResolvedValueOnce(jsonResponse({ id: 'k1', name: 'k', key: 'secret', key_prefix: 'sec', created_at: 't' }))
-      .mockResolvedValueOnce(jsonResponse({ status: 'ok' }))
-      .mockResolvedValueOnce(jsonResponse({ status: 'ok' }))
-      .mockResolvedValueOnce(jsonResponse([]))
-      .mockResolvedValueOnce(jsonResponse({ id: 'w1' }))
-      .mockResolvedValueOnce(jsonResponse({ suggestedName: 'copy', sourceName: 'src', sourceId: 'w1' }))
-      .mockResolvedValueOnce(jsonResponse({ id: 'w2' }))
-      .mockResolvedValueOnce(jsonResponse({ nodes: [], edges: [] }))
-      .mockResolvedValueOnce(jsonResponse({ id: 'imp' }))
-      .mockResolvedValueOnce(
-        jsonResponse({ items: [{ id: 'r1' }], total: 1, page: 1, pageSize: 20, hasMore: false }),
-      )
-      .mockResolvedValueOnce(
-        jsonResponse({ items: [{ id: 'r1' }], total: 1, page: 1, pageSize: 10, hasMore: false }),
-      )
-      .mockResolvedValueOnce(
-        jsonResponse({ items: [], total: 0, page: 1, pageSize: 10, hasMore: false }),
-      )
-      .mockResolvedValueOnce(
-        jsonResponse({ items: [], total: 0, page: 1, pageSize: 10, hasMore: false }),
-      )
-      .mockResolvedValueOnce(jsonResponse({ id: 'r1' }))
-      .mockResolvedValueOnce(jsonResponse({ tags: ['bugfix'] }))
-      .mockResolvedValueOnce(jsonResponse({ id: 'r1', status: 'running' }))
-      .mockResolvedValueOnce(jsonResponse({ id: 'r1', status: 'queued', priority: 'high' }))
-      .mockResolvedValueOnce(jsonResponse({ status: 'ok' }))
-      .mockResolvedValueOnce(jsonResponse({ status: 'deleted' }))
-      .mockResolvedValueOnce(jsonResponse({ status: 'ok' }))
-      .mockResolvedValueOnce(jsonResponse({ status: 'ok' }))
-      .mockResolvedValueOnce(jsonResponse({ status: 'ok' }))
+    await api.listRepositories()
+    await api.getRepository('team/web')
+    await api.listProjects()
+    await api.createProject(project)
+    await api.createSoloSession(session)
+    await api.searchLaunchReferences({ lane: 'github', q: 'fix', agent: 'coder', repositories: ['web', 'api'] })
 
-    await expect(api.getWorkspace()).resolves.toEqual({ name: 'W' })
-    await expect(api.updateWorkspace({ name: 'W2' })).resolves.toMatchObject({ name: 'W2' })
-
-    await expect(api.listWorkflows()).resolves.toEqual([{ id: 'w1' }])
-    await expect(api.getWorkflow('w1')).resolves.toMatchObject({ id: 'w1' })
-    await expect(api.saveWorkflow({ name: 'n' })).resolves.toMatchObject({ id: 'w1' })
-    await expect(api.saveWorkflow({ id: 'w1', name: 'n' })).resolves.toMatchObject({ id: 'w1' })
-    await expect(api.publishWorkflow('w1')).resolves.toMatchObject({ id: 'w1' })
-    await expect(api.listAPIKeys('w1')).resolves.toEqual([])
-    await expect(api.createAPIKey('w1', 'k')).resolves.toMatchObject({ key: 'secret' })
-    await expect(api.revokeAPIKey('w1', 'k1')).resolves.toEqual({ status: 'ok' })
-    await expect(api.deleteWorkflow('w1')).resolves.toEqual({ status: 'ok' })
-    await expect(api.listWorkflowVersions('w1')).resolves.toEqual([])
-    await expect(api.restoreWorkflowVersion('w1', 2)).resolves.toMatchObject({ id: 'w1' })
-    await expect(api.copyPreviewWorkflow('w1')).resolves.toMatchObject({ suggestedName: 'copy' })
-    await expect(api.copyWorkflow('w1', 'copy')).resolves.toMatchObject({ id: 'w2' })
-    await expect(api.getWorkflowVersionGraph('w1', 1)).resolves.toEqual({ nodes: [], edges: [] })
-    await expect(api.importWorkflow('{}')).resolves.toMatchObject({ id: 'imp' })
-
-    await expect(api.listRuns()).resolves.toMatchObject({ items: [{ id: 'r1' }] })
-    await expect(api.listRuns({ status: 'running', tag: 'bugfix', wf: 'w1', page: 1, pageSize: 10 })).resolves.toMatchObject({
-      total: 1,
-    })
-    await api.listRuns({ page: 1, pageSize: 10, sort: 'priority', order: 'desc' })
-    const lastCallUrl = () => String(fetchMock.mock.calls[fetchMock.mock.calls.length - 1]?.[0])
-    expect(lastCallUrl()).toMatch(/sort=priority/)
-    expect(lastCallUrl()).toMatch(/order=desc/)
-    await api.listRuns({ page: 1, pageSize: 10, sort: 'duration', order: 'desc' })
-    expect(lastCallUrl()).not.toMatch(/sort=/)
-    expect(lastCallUrl()).not.toMatch(/order=/)
-    await expect(api.getRun('r1')).resolves.toMatchObject({ id: 'r1' })
-    await expect(api.listRunTags()).resolves.toEqual({ tags: ['bugfix'] })
-    await expect(api.startRun('w1', { a: 1 })).resolves.toMatchObject({ id: 'r1' })
-    await expect(api.updateRunPriority('r1', 'high')).resolves.toMatchObject({ priority: 'high' })
-    await expect(api.cancelRun('r1')).resolves.toEqual({ status: 'ok' })
-    await expect(api.deleteRun('r1')).resolves.toEqual({ status: 'deleted' })
-    await expect(api.resumeRun('r1')).resolves.toEqual({ status: 'ok' })
-    await expect(api.resumeRun('r1', 'n1')).resolves.toEqual({ status: 'ok' })
-    await expect(api.confirmWorkflowNode('r1', 'n1', 22, '198f535b-51be-459e-a9f6-2822aa97aa44')).resolves.toEqual({ status: 'ok' })
-
-    expect(apiState.online).toBe(true)
-    expect(apiState.checked).toBe(true)
-    expect(api.runEventsWsUrl('r1')).toMatch(/\/runs\/r1\/events$/)
+    expect(fetchMock.mock.calls.map(([url, options]) => [url, options?.method || 'GET', options?.body])).toEqual([
+      ['/api/repositories', 'GET', undefined],
+      ['/api/repositories/team%2Fweb', 'GET', undefined],
+      ['/api/projects', 'GET', undefined],
+      ['/api/projects', 'POST', JSON.stringify(project)],
+      ['/api/solo/sessions', 'POST', JSON.stringify(session)],
+      ['/api/solo/references/search?lane=github&q=fix&agent=coder&repositories=web%2Capi', 'GET', undefined],
+    ])
   })
 
   it('covers agents, sandboxes, artifacts, and settings', async () => {
@@ -173,13 +100,9 @@ describe('api req helpers', () => {
       .mockResolvedValueOnce(new Response('zip', { status: 200 }))
       .mockResolvedValueOnce(jsonResponse(agent))
       .mockResolvedValueOnce(jsonResponse([]))
-      .mockResolvedValueOnce(jsonResponse({ id: 1, name: 's', profile: 'a1', purpose: 'solo', status: 'running', createdAt: 't', updatedAt: 't', containerStatus: 'up', busy: false, connected: true, hasCodeServer: true, hasAcp: true }))
-      .mockResolvedValueOnce(jsonResponse({ status: 'ok' }))
-      .mockResolvedValueOnce(jsonResponse({ status: 'ok' }))
-      .mockResolvedValueOnce(jsonResponse({ destroyed: 1, skipped: 0 }))
-      .mockResolvedValueOnce(
-        jsonResponse({ count: 1, sessionCount: 0, workflows: [] }),
-      )
+      .mockResolvedValueOnce(jsonResponse({ id: 1, name: 's', profile: 'a1', status: 'running', createdAt: 't', updatedAt: 't', containerStatus: 'up', busy: false, connected: true, hasCodeServer: true, hasAcp: true }))
+      .mockResolvedValueOnce(jsonResponse({ status: 'stopped' }))
+      .mockResolvedValueOnce(jsonResponse({ stopped: 1, skipped: 0, failed: 0 }))
       .mockResolvedValueOnce(
         jsonResponse({ items: [{ id: 'art' }], total: 1, page: 1, pageSize: 10, hasMore: false }),
       )
@@ -187,17 +110,13 @@ describe('api req helpers', () => {
         jsonResponse({ items: [{ id: 'art' }], total: 1, page: 1, pageSize: 20, hasMore: false }),
       )
       .mockResolvedValueOnce(jsonResponse({ id: 'art', content: 'x' }))
-      .mockResolvedValueOnce(jsonResponse([{ artifactId: 'art', revision: 1, nodeId: 'n', sizeBytes: 1, createdAt: 't' }]))
+      .mockResolvedValueOnce(jsonResponse([{ artifactId: 'art', revision: 1, sizeBytes: 1, createdAt: 't' }]))
       .mockResolvedValueOnce(jsonResponse({ artifactId: 'art', revision: 1, content: 'old' }))
       .mockResolvedValueOnce(new Response(null, { status: 204 }))
-      .mockResolvedValueOnce(jsonResponse({ events: [], live: false }))
-      .mockResolvedValueOnce(jsonResponse({ events: [], nextCursor: '', hasMore: false }))
-      .mockResolvedValueOnce(jsonResponse({ content: 'log', live: false, found: true }))
-      .mockResolvedValueOnce(jsonResponse({ id: 9, name: 's', profile: 'a1', purpose: 'solo', status: 'running', createdAt: 't', updatedAt: 't', containerStatus: 'up', busy: false, connected: true, hasCodeServer: true, hasAcp: true }))
       .mockResolvedValueOnce(jsonResponse({ content: 'log', live: true, found: true }))
       .mockResolvedValueOnce(jsonResponse({ preview: null }))
       .mockResolvedValueOnce(jsonResponse({ issues: [] }))
-      .mockResolvedValueOnce(jsonResponse({ id: 'i1', runId: 'r', nodeId: 'n', body: 'b', status: 'open', createdAt: 't' }))
+      .mockResolvedValueOnce(jsonResponse({ id: 'i1', sessionId: 'r', body: 'b', status: 'open', createdAt: 't' }))
       .mockResolvedValueOnce(jsonResponse({ status: 'ok' }))
       .mockResolvedValueOnce(jsonResponse({ status: 'ok', ready: true }))
       .mockResolvedValueOnce(jsonResponse({ items: [] }))
@@ -218,26 +137,23 @@ describe('api req helpers', () => {
 
     await expect(api.listSandboxes()).resolves.toEqual([])
     await expect(api.getSandbox(1)).resolves.toMatchObject({ id: 1 })
-    await expect(api.stopSandbox(1)).resolves.toEqual({ status: 'ok' })
-    await expect(api.destroySandbox(1)).resolves.toEqual({ status: 'ok' })
-    await expect(api.cleanupSandboxes()).resolves.toEqual({ destroyed: 1, skipped: 0 })
+    await expect(api.stopSandbox(1)).resolves.toEqual({ status: 'stopped' })
+    await expect(api.cleanupSandboxes()).resolves.toEqual({ stopped: 1, skipped: 0, failed: 0 })
     expect(api.sandboxTerminalWsUrl(1)).toMatch(/\/sandboxes\/1\/terminal$/)
     expect(api.sandboxIdeUrl(1)).toContain('/sandbox/1/')
     expect(api.sandboxBridgeUrl(1)).toContain('/sandbox-bridge/1/')
 
-    await expect(api.getArtifactTree()).resolves.toMatchObject({ count: 1, sessionCount: 0 })
-    expect(String(fetchMock.mock.calls.at(-1)?.[0])).toMatch(/\/artifacts\/tree$/)
     await expect(
-      api.listArtifacts({ workflowId: 'w', q: 'x', page: 1, pageSize: 10 }),
+      api.listArtifacts({ sessionId: 's', q: 'x', page: 1, pageSize: 10 }),
     ).resolves.toMatchObject({ total: 1 })
     expect(String(fetchMock.mock.calls.at(-1)?.[0])).toMatch(
-      /\/artifacts\?workflowId=w&q=x&page=1&pageSize=10$/,
+      /\/artifacts\?sessionId=s&q=x&page=1&pageSize=10$/,
     )
     await expect(
-      api.listArtifacts({ session: true, page: 1, pageSize: 20, groupBy: 'run' }),
+      api.listArtifacts({ sessionId: 's', page: 1, pageSize: 20, groupBy: 'session' }),
     ).resolves.toMatchObject({ total: 1 })
     expect(String(fetchMock.mock.calls.at(-1)?.[0])).toMatch(
-      /\/artifacts\?session=1&page=1&pageSize=20&groupBy=run$/,
+      /\/artifacts\?sessionId=s&groupBy=session&page=1&pageSize=20$/,
     )
     await expect(api.artifactContent('art')).resolves.toMatchObject({ id: 'art' })
     await expect(api.artifactVersions('art')).resolves.toMatchObject([{ revision: 1 }])
@@ -245,26 +161,20 @@ describe('api req helpers', () => {
     expect(api.artifactDownloadUrl('art')).toContain('/api/artifacts/art/download')
     await expect(api.deleteArtifact('art')).resolves.toBeUndefined()
 
-    await expect(api.nodeEvents('r1', 'n1')).resolves.toEqual({ events: [], live: false })
-    await expect(api.nodeEvents('r1', 'n1', { cursor: 'c', limit: 10 })).resolves.toMatchObject({
-      hasMore: false,
-    })
-    await expect(api.nodeSandboxLog('r1', 'n1')).resolves.toMatchObject({ found: true })
-    await expect(api.getRunNodeSandbox('r1', 'n1')).resolves.toMatchObject({ id: 9 })
     await expect(api.sandboxLog(1)).resolves.toMatchObject({ live: true })
-    await expect(api.nodePreview('r1', 'n1')).resolves.toEqual({ preview: null })
-    await expect(api.listPreviewIssues('r1', 'n1')).resolves.toEqual({ issues: [] })
-    await expect(api.createPreviewIssue('r1', 'n1', 'body', '#x', 5173, [])).resolves.toMatchObject({
+    await expect(api.sessionPreview('r1')).resolves.toEqual({ preview: null })
+    await expect(api.listPreviewIssues('r1')).resolves.toEqual({ issues: [] })
+    await expect(api.createPreviewIssue('r1', 'body', '#x', 5173, [])).resolves.toMatchObject({
       id: 'i1',
     })
-    await expect(api.deletePreviewIssue('r1', 'n1', 'i1')).resolves.toEqual({ status: 'ok' })
+    await expect(api.deletePreviewIssue('r1', 'i1')).resolves.toEqual({ status: 'ok' })
     await expect(api.health()).resolves.toMatchObject({ ready: true })
     expect(api.sandboxVncWsUrl(3)).toMatch(/\/sandbox-vnc\/3\/ws$/)
 
     await expect(api.getSettings()).resolves.toEqual({ items: [] })
     await expect(api.updateSettings({ a: 1 })).resolves.toEqual({ items: [] })
 
-    await expect(authApi.login('u', 'p', '/runs')).resolves.toMatchObject({ username: 'u' })
+    await expect(authApi.login('u', 'p', '/solo')).resolves.toMatchObject({ username: 'u' })
     await expect(authApi.logout()).resolves.toEqual({ status: 'ok' })
     await expect(authApi.me()).resolves.toMatchObject({ username: 'u' })
   })
@@ -277,29 +187,18 @@ describe('api req helpers', () => {
 
     vi.mocked(mutationsBlocked).mockReturnValue(false)
     fetchMock.mockResolvedValueOnce(
-      jsonResponse({ status: 'shutting_down', error: 'bye' }, 503),
+      jsonResponse({ code: 'server_halting', message: 'bye' }, 503),
     )
     await expect(api.getWorkspace()).rejects.toThrow(i18n.global.t('common.shutdown.notAcceptingRequests'))
 
-    fetchMock.mockResolvedValueOnce(jsonResponse({ error: 'boom' }, 500))
+    fetchMock.mockResolvedValueOnce(jsonResponse({ code: 'workspace_failed', message: 'boom' }, 500))
     await expect(api.getWorkspace()).rejects.toThrow('boom')
 
-    fetchMock.mockResolvedValueOnce(jsonResponse({ found: false }))
-    await expect(api.getRunNodeSandbox('r', 'n')).resolves.toBeNull()
 
-    fetchMock.mockResolvedValueOnce(jsonResponse({ found: false, id: 9 }))
-    await expect(api.getRunNodeSandbox('r', 'n')).resolves.toBeNull()
-
-    fetchMock.mockResolvedValueOnce(jsonResponse({ error: 'missing sandbox' }, 404))
-    await expect(api.getRunNodeSandbox('r', 'n')).rejects.toThrow('missing sandbox')
-
-    fetchMock.mockResolvedValueOnce(jsonResponse({ error: 'nope' }, 500))
-    await expect(api.getRunNodeSandbox('r', 'n')).rejects.toThrow('nope')
-
-    fetchMock.mockResolvedValueOnce(jsonResponse({ error: 'export fail' }, 500))
+    fetchMock.mockResolvedValueOnce(jsonResponse({ code: 'export_failed', message: 'export fail' }, 500))
     await expect(api.exportAgent('a')).rejects.toThrow('export fail')
 
-    fetchMock.mockResolvedValueOnce(jsonResponse({ error: 'import fail' }, 400))
+    fetchMock.mockResolvedValueOnce(jsonResponse({ code: 'import_failed', message: 'import fail' }, 400))
     await expect(
       api.importAgent(new File(['z'], 'a.zip'), { targetName: 'a', mode: 'create' }),
     ).rejects.toThrow('import fail')
@@ -308,88 +207,28 @@ describe('api req helpers', () => {
     await expect(api.deleteArtifact('x')).rejects.toThrow('draining')
 
     vi.mocked(mutationsBlocked).mockReturnValue(false)
-    fetchMock.mockResolvedValueOnce(jsonResponse({ status: 'shutting_down', error: 'sd' }, 503))
+    fetchMock.mockResolvedValueOnce(jsonResponse({ code: 'server_halting', message: 'sd' }, 503))
     await expect(api.deleteArtifact('x')).rejects.toThrow(i18n.global.t('common.shutdown.notAcceptingRequests'))
 
-    fetchMock.mockResolvedValueOnce(jsonResponse({ error: 'gone' }, 404))
+    fetchMock.mockResolvedValueOnce(jsonResponse({ code: 'artifact_missing', message: 'gone' }, 404))
     await expect(api.deleteArtifact('x')).rejects.toThrow('gone')
   })
 })
 
-describe('api.saveWorkflow description payload', () => {
-  it('includes description in PUT/POST body (including empty string)', async () => {
-    fetchMock.mockResolvedValueOnce(jsonResponse({ id: 'w1', name: 'n', description: 'list subtitle' }))
-    await api.saveWorkflow({ id: 'w1', name: 'n', description: 'list subtitle' })
-    const putCall = fetchMock.mock.calls[fetchMock.mock.calls.length - 1]
-    expect(String(putCall?.[0])).toMatch(/\/workflows\/w1$/)
-    expect(putCall?.[1]).toMatchObject({ method: 'PUT' })
-    expect(JSON.parse(String(putCall?.[1]?.body))).toMatchObject({
-      id: 'w1',
-      name: 'n',
-      description: 'list subtitle',
-    })
-
-    fetchMock.mockResolvedValueOnce(jsonResponse({ id: 'w2', name: 'n', description: '' }))
-    await api.saveWorkflow({ name: 'n', description: '' })
-    const postCall = fetchMock.mock.calls[fetchMock.mock.calls.length - 1]
-    expect(String(postCall?.[0])).toMatch(/\/workflows$/)
-    expect(postCall?.[1]).toMatchObject({ method: 'POST' })
-    expect(JSON.parse(String(postCall?.[1]?.body))).toMatchObject({
-      name: 'n',
-      description: '',
-    })
-  })
-})
-
-describe('api.createWorkflowFromBaseline', () => {
-  it('POSTs the workflow name and repos to /workflows/from-baseline (plan g3.1)', async () => {
-    fetchMock.mockResolvedValueOnce(jsonResponse({ id: 'wf-base', name: 'Requirements', status: 'published' }))
-    await expect(
-      api.createWorkflowFromBaseline('Requirements', [
-        { projectId: 'p-app', branch: 'main' },
-      ]),
-    ).resolves.toMatchObject({ id: 'wf-base', status: 'published' })
-    const call = fetchMock.mock.calls[fetchMock.mock.calls.length - 1]
-    expect(String(call?.[0])).toMatch(/\/workflows\/from-baseline$/)
-    expect(call?.[1]).toMatchObject({ method: 'POST' })
-    expect(JSON.parse(String(call?.[1]?.body))).toEqual({
-      name: 'Requirements',
-      repos: [{ projectId: 'p-app', branch: 'main' }],
-    })
-  })
-})
-
-describe('api.patchWorkflowHomeVisibility', () => {
-  it('PATCHes showOnHome-only body without nodes/edges (plan g1.2 / g2.1)', async () => {
-    fetchMock.mockResolvedValueOnce(
-      jsonResponse({
-        id: 'w1',
-        status: 'published',
-        showOnHome: true,
-      }),
-    )
-    await expect(api.patchWorkflowHomeVisibility('w1', true)).resolves.toMatchObject({
-      id: 'w1',
-      showOnHome: true,
-    })
-    const call = fetchMock.mock.calls[fetchMock.mock.calls.length - 1]
-    expect(String(call?.[0])).toMatch(/\/workflows\/w1\/home-visibility$/)
-    expect(call?.[1]).toMatchObject({ method: 'PATCH' })
-    const body = JSON.parse(String(call?.[1]?.body))
-    expect(body).toEqual({ showOnHome: true })
-    expect(body.nodes).toBeUndefined()
-    expect(body.edges).toBeUndefined()
+describe('artifacts', () => {
+  it('keeps the coded response when a download needs authentication', async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse({ code: 'authentication_required', message: 'expired' }, 401))
+    const where = window.location
+    const navigate = vi.spyOn(where, 'assign').mockImplementation(() => {})
+    try {
+      await expect(api.packSessionArtifacts('run-1')).rejects.toMatchObject({ status: 401, code: 'authentication_required' })
+      expect(navigate).toHaveBeenCalledOnce()
+    } finally {
+      navigate.mockRestore()
+    }
   })
 
-  it('startRun sends title when provided', async () => {
-    fetchMock.mockResolvedValueOnce(jsonResponse({ id: 'r1', status: 'queued' }))
-    await api.startRun('w1', { a: 1 }, 'manual', 'normal', [], { title: '  用户第一句话  ' })
-    const call = fetchMock.mock.calls[fetchMock.mock.calls.length - 1]
-    const body = JSON.parse(String(call?.[1]?.body))
-    expect(body.title).toBe('用户第一句话')
-  })
-
-  it('packRunArtifacts downloads zip with credentials and filename', async () => {
+  it('packSessionArtifacts downloads zip with credentials and filename', async () => {
     fetchMock.mockResolvedValueOnce(
       new Response(new Blob(['PK']), {
         status: 200,
@@ -399,11 +238,11 @@ describe('api.patchWorkflowHomeVisibility', () => {
         },
       }),
     )
-    const result = await api.packRunArtifacts('run-1')
+    const result = await api.packSessionArtifacts('run-1')
     expect(result.filename).toBe('Demo-artifacts.zip')
     expect(result.blob).toBeInstanceOf(Blob)
     const call = fetchMock.mock.calls[0]
-    expect(String(call?.[0])).toContain('/runs/run-1/artifacts/pack')
+    expect(String(call?.[0])).toContain('/solo/sessions/run-1/artifacts/pack')
     expect(call?.[1]).toMatchObject({ credentials: 'include' })
   })
 })

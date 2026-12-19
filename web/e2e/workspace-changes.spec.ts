@@ -35,7 +35,7 @@ const binary: WorkspaceChangedPath = {
   hasBefore: false, hasAfter: false, hasPatch: false,
 }
 const saved: WorkspaceChangeSnapshot = {
-  id: 'saved', workspace: 'workspace-a', nodeId: 'implement', capturedAt: '2026-11-20T08:22:00Z',
+  id: 'saved', workspace: 'workspace-a', capturedAt: '2026-11-20T08:22:00Z',
   repos: [
     {
       name: 'grasp-deploy', directory: 'grasp-deploy', branch: 'update-deployment', baseBranch: 'main',
@@ -48,7 +48,7 @@ const saved: WorkspaceChangeSnapshot = {
   ],
 }
 
-async function mockChanges(page: Page, { snapshot = saved, canRefresh = true, multipleWorkspaces = true } = {}) {
+async function mockChanges(page: Page, { snapshot = saved, canRefresh = true } = {}) {
   const seen: string[] = []
   let refreshed = false
   await page.route('**/api/**/changes**', async route => {
@@ -75,21 +75,8 @@ async function mockChanges(page: Page, { snapshot = saved, canRefresh = true, mu
       return
     }
     if (url.pathname.endsWith('/refresh')) refreshed = true
-    if (url.searchParams.get('scope') === 'turn') {
-      await route.fulfill({ json: {
-        status: 'ready', canRefresh: false,
-        snapshot: { ...saved, id: 'turn-snapshot', turnId: 'turn-a', repos: [{ ...saved.repos[0], files: [markdown], fileCount: 1, deleted: 1 }] },
-      } })
-      return
-    }
-    const workspaces = [
-      { id: 'workspace-a', nodeId: 'implement', capturedAt: saved.capturedAt },
-    ]
-    if (multipleWorkspaces) workspaces.push({ id: 'workspace-b', nodeId: 'verify', capturedAt: saved.capturedAt })
-    const selected = url.searchParams.get('workspace') === 'workspace-b'
-      ? { ...saved, id: 'other', workspace: 'workspace-b', nodeId: 'verify', repos: [saved.repos[1]] }
-      : refreshed ? { ...snapshot, id: 'refreshed' } : snapshot
-    await route.fulfill({ json: { status: 'ready', canRefresh, snapshot: selected, workspaces } })
+      const selected = refreshed ? { ...snapshot, id: 'refreshed' } : snapshot
+    await route.fulfill({ json: { status: 'ready', canRefresh, snapshot: selected } })
   })
   return { seen, publishNewSnapshot: () => { refreshed = true } }
 }
@@ -98,19 +85,17 @@ test('workspace snapshots keep diff, preview and source on the same version', as
   const { seen, publishNewSnapshot } = await mockChanges(page)
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/workspace-changes.html')
-  await expect(page.getByTestId('workspace-turn-changes')).toContainText('deploy.md')
-  expect(seen).not.toContain('/api/runs/run-review/changes')
+  expect(seen).not.toContain('/api/solo/sessions/solo-review/changes')
   const trigger = page.getByTestId('workspace-changes')
   await expect(trigger).toHaveText('')
-  await expect(trigger).toHaveAccessibleName('更改')
-  await expect(trigger).toHaveAttribute('title', '更改')
-  const card = page.getByRole('dialog', { name: '更改', exact: true })
-  const dialog = page.getByRole('dialog', { name: '本次运行改动' })
+  await expect(trigger).toHaveAccessibleName('工作区改动')
+  await expect(trigger).toHaveAttribute('title', '工作区改动')
+  const card = page.getByTestId('workspace-changes-card')
+  const dialog = page.getByRole('dialog',{name:'工作区改动'}).filter({has:page.getByTestId('workspace-changes-dialog')})
   await trigger.click()
   await expect(trigger).toHaveAttribute('aria-expanded', 'true')
   await expect(card.getByTestId('workspace-change-stats')).toHaveText('+5−2')
   await expect(card).toContainText('update-deployment')
-  await expect(card).toContainText('实现')
   await expect(dialog).toBeHidden()
   expect(seen.some(path => path.includes('/files/'))).toBe(false)
   await page.getByRole('heading', { name: '部署配置更新' }).click()
@@ -145,13 +130,13 @@ test('workspace snapshots keep diff, preview and source on the same version', as
   expect(restored.equals(rendered)).toBe(true)
   publishNewSnapshot()
   await Promise.all([
-    page.waitForResponse(response => response.url().includes('/api/runs/run-review/changes?')),
+    page.waitForResponse(response => response.url().includes('/api/solo/sessions/solo-review/changes')),
     page.evaluate(() => window.dispatchEvent(new Event('workspace-fixture-update'))),
   ])
   await expect(diff).toContainText('端口 8090')
   await dialog.getByRole('button', { name: '刷新', exact: true }).click()
   await expect(diff).toContainText('端口 8091')
-  expect(seen).toContain('/api/runs/run-review/changes/refresh')
+  expect(seen).toContain('/api/solo/sessions/solo-review/changes/refresh')
   await dialog.getByTestId('workspace-change-file-row').filter({ hasText: 'legacy.md' }).click()
   await dialog.getByRole('button', { name: '预览', exact: true }).click()
   await expect(dialog.getByText('删除前版本')).toBeVisible()
@@ -159,37 +144,9 @@ test('workspace snapshots keep diff, preview and source on the same version', as
   await dialog.getByTestId('workspace-change-file-row').filter({ hasText: 'mark.png' }).click()
   await expect(dialog.getByText('二进制文件已更改。')).toBeVisible()
   expect(seen.some(path => path.endsWith('/files/binary'))).toBe(false)
-  const workspace = dialog.getByRole('combobox', { name: '工作区', exact: true })
-  const options = page.getByRole('listbox', { name: '工作区', exact: true })
-  await expect(workspace).toContainText('实现')
-  await workspace.press('Enter')
-  await expect(options.getByRole('option', { name: '实现', selected: true })).toBeVisible()
-  await workspace.press('Escape')
-  await expect(options).toBeHidden()
-  await expect(workspace).toBeFocused()
-  await expect(dialog).toBeVisible()
-
-  await page.route(url => url.pathname === '/api/runs/run-review/changes' && url.searchParams.get('workspace') === 'workspace-b',
-    route => route.fulfill({ status: 500, json: { error: 'test failure' } }), { times: 1 })
-  await workspace.press('Enter')
-  await workspace.press('ArrowDown')
-  await workspace.press('Enter')
-  await expect(dialog.getByRole('alert')).toContainText('无法读取变更')
-  await expect(workspace).toContainText('实现')
-  await expect(workspace).toBeFocused()
-  await dialog.getByRole('button', { name: '重试' }).click()
-  await expect(workspace).toContainText('验证')
-  await expect(dialog.getByTestId('workspace-change-summary')).toContainText('0 个文件')
-  await expect(dialog.getByText('暂无改动')).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(dialog).toBeHidden()
   await expect(trigger).toBeFocused()
-  await page.getByTestId('workspace-turn-changes').click()
-  const turn = page.getByRole('dialog', { name: '本轮改动' })
-  await expect(turn.getByTestId('workspace-change-summary')).toContainText('1 个文件')
-  await expect(turn.getByRole('combobox', { name: '工作区' })).toHaveCount(0)
-  await expect(turn.getByTestId('workspace-change-diff')).toContainText('端口 8090')
-  expect(seen).toContain('/api/solo/sessions/solo-review/changes/turn-snapshot/files/docs')
 })
 
 test('workspace changes stays within the dark narrow viewport', async ({ page }, testInfo) => {
@@ -204,7 +161,7 @@ test('workspace changes stays within the dark narrow viewport', async ({ page },
   expect((cardBounds?.x ?? 390) + (cardBounds?.width ?? 390)).toBeLessThanOrEqual(382)
   await card.screenshot({ animations: 'disabled', path: testInfo.outputPath('mobile-dark-card.png') })
   await card.getByTestId('workspace-changes-card-open').click()
-  const dialog = page.getByRole('dialog', { name: '本次运行改动' })
+  const dialog = page.getByRole('dialog',{name:'工作区改动'}).filter({has:page.getByTestId('workspace-changes-dialog')})
   await expect(dialog.getByTestId('workspace-change-file-list')).toBeVisible()
   await expect(dialog.getByTestId('workspace-change-file-pane')).toBeHidden()
   await dialog.getByTestId('workspace-change-file-row').filter({ hasText: 'deploy.md' }).click()
@@ -213,15 +170,6 @@ test('workspace changes stays within the dark narrow viewport', async ({ page },
   expect(bounds?.width).toBeLessThan(390)
   expect((bounds?.x ?? -2) + (bounds?.width ?? 400)).toBeLessThanOrEqual(390)
   await dialog.screenshot({ animations: 'disabled', path: testInfo.outputPath('mobile-dark-diff.png') })
-  const workspace = dialog.getByRole('combobox', { name: '工作区', exact: true })
-  await workspace.click()
-  const options = page.getByRole('listbox', { name: '工作区', exact: true })
-  await expect(options.getByRole('option', { name: '验证' })).toBeVisible()
-  const optionsBounds = await options.boundingBox()
-  expect(optionsBounds?.x).toBeGreaterThanOrEqual(8)
-  expect((optionsBounds?.x ?? 390) + (optionsBounds?.width ?? 390)).toBeLessThanOrEqual(382)
-  await dialog.screenshot({ animations: 'disabled', path: testInfo.outputPath('mobile-dark-workspaces.png') })
-  await workspace.press('Escape')
   await dialog.getByRole('button', { name: '预览', exact: true }).click()
   await expect(dialog.getByTestId('workspace-change-markdown')).toBeVisible()
   await dialog.getByRole('button', { name: '文件', exact: true }).click()
@@ -235,7 +183,6 @@ test('change card opens the selected repository from an archived snapshot', asyn
   }
   await mockChanges(page, {
     canRefresh: false,
-    multipleWorkspaces: false,
     snapshot: { ...saved, repos: [
       saved.repos[0],
       { ...saved.repos[1], branch: '', fileCount: 1, added: 1, files: [opsFile] },
@@ -251,7 +198,7 @@ test('change card opens the selected repository from an archived snapshot', asyn
   await page.evaluate(() => document.fonts.ready.then(() => undefined))
   await card.screenshot({ animations: 'disabled', path: testInfo.outputPath('desktop-card.png') })
   await operation.click()
-  const dialog = page.getByRole('dialog', { name: '本次运行改动' })
+  const dialog = page.getByRole('dialog',{name:'工作区改动'}).filter({has:page.getByTestId('workspace-changes-dialog')})
   await expect(dialog.getByRole('combobox', { name: '工作区' })).toHaveCount(0)
   await expect(dialog.getByTestId('workspace-change-file-row').filter({ hasText: 'service.yaml' })).toHaveAttribute('aria-current', 'true')
   await expect(dialog.getByTestId('workspace-change-diff')).toContainText('timeout: 30')
@@ -273,7 +220,7 @@ test('code diffs preserve line markers and syntax colors in both themes', async 
     await page.goto('/workspace-changes.html?theme=' + theme)
     await page.getByTestId('workspace-changes').click()
     await page.getByTestId('workspace-changes-card-open').click()
-    const dialog = page.getByRole('dialog', { name: '本次运行改动' })
+    const dialog = page.getByRole('dialog',{name:'工作区改动'}).filter({has:page.getByTestId('workspace-changes-dialog')})
     const diff = dialog.getByTestId('workspace-change-diff')
     await expect(diff.locator('.changes-line-context .hljs-keyword').filter({ hasText: /^func$/ })).toBeVisible()
     await expect(diff.locator('.changes-line-remove .hljs-string')).toHaveText('"ready"')
@@ -285,10 +232,5 @@ test('code diffs preserve line markers and syntax colors in both themes', async 
     await expect(diff.locator('.changes-line-remove .changes-line-mark')).toHaveText(['−', '−'])
     await page.evaluate(() => document.fonts.ready.then(() => undefined))
     await dialog.screenshot({ animations: 'disabled', path: testInfo.outputPath(`go-diff-${theme}.png`) })
-    const workspace = dialog.getByRole('combobox', { name: '工作区', exact: true })
-    await workspace.click()
-    const options = page.getByRole('listbox', { name: '工作区', exact: true })
-    await expect(options.getByRole('option', { name: '实现', selected: true })).toBeVisible()
-    await dialog.screenshot({ animations: 'disabled', path: testInfo.outputPath(`go-workspaces-${theme}.png`) })
   }
 })

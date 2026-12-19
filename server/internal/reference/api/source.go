@@ -24,7 +24,7 @@ type SearchQuery struct {
 }
 
 type ReadRequest struct {
-	RunID     string
+	SessionID string
 	Reference conversationwire.Reference
 	Page      conversationwire.ConversationHistoryRequest
 }
@@ -41,7 +41,7 @@ type Display struct {
 }
 
 // Source implements one reference kind. The caller validates the surrounding
-// session or workflow scope before asking a source for data.
+// session scope before asking a source for data.
 type Source interface {
 	Search(ctx context.Context, scope Scope, query SearchQuery) (conversationwire.SearchResult, error)
 	Prepare(ctx context.Context, scope Scope, input ReferenceInput) (conversationwire.Reference, error)

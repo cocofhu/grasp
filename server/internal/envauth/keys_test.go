@@ -59,3 +59,17 @@ func TestIsSecretEnvKey(t *testing.T) {
 		}
 	}
 }
+
+func TestIsPlatformReservedEnvKey(t *testing.T) {
+	for _, k := range []string{"ROOT_PASSWORD", "ACP_BRIDGE_PASSWORD", "AGENT_PROVIDER", "CONFIG_ROOT",
+		"GRASP_ARTIFACT_URL", "GRASP_ARTIFACT_TOKEN", "GRASP_ARTIFACT_FOO"} {
+		if !IsPlatformReservedEnvKey(k) {
+			t.Errorf("expected reserved key %q", k)
+		}
+	}
+	for _, k := range []string{"LOG_LEVEL", "MY_GRASP_CUSTOM", "GITLAB_URL", ""} {
+		if IsPlatformReservedEnvKey(k) {
+			t.Errorf("unexpected reserved key %q", k)
+		}
+	}
+}

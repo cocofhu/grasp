@@ -1,35 +1,26 @@
-# Workflow Sandbox Protocol (WSP/1)
+# 项目沙箱协议（WSP/1）
 
-本文件定义 **工作流与「沙箱」之间的抽象协议**。沙箱是一种**能力**,
-不绑定任何特定工具:它为工作流提供「代码开发/测试环境 + Agent 会话」,
-以及可选的「应用预览桌面」(headed Chromium + VNC,供应用预览人工复审)。
-只要一个容器镜像满足本协议,无论内部用不用 Cursor、Git、GitLab,都能被工作流
-当作沙箱驱动。
+同一项目的所有会话共用一个沙箱。处于同一工作区的助手会直接看到彼此写入的文件，包括尚未提交的改动。
+不同工作区可以用 Git 工作树分别检出代码。授权的 `workspace_create` 只准备工作区。授权的 `agent_handoff` 会在工作区就绪后立即启动独立会话，只发送明确提供的简短任务说明，不回传执行结果。
 
-本目录的实现(`Dockerfile` + ACP 桥接服务(`cmd`/`internal`/`web`) + `vnc-preview.sh`)是一个**参考实现**:
-用 ACP 兼容 agent 跑会话、用 code-server 当 IDE、用 Xvfb/Chromium/x11vnc/websockify
-做预览桌面。这些都是 **reference-only**,可被替换。
-
-> 「本次会话产生了什么代码变化」不属于本协议:由业务方在需要时经 `docker exec` /
-> `kubectl exec` 进沙箱自行用 git/vcs 命令获取。
-
----
+每个会话使用独立的 CLI 进程、原生会话、配置目录和 MCP 授权。多个进程仍共享文件系统、网络与系统用户，
+因此这个隔离用于防止串话和误用配置。不同用户需要独立沙箱。
 
 ## 0. 传输与端点
 
 - 沙箱在容器内监听一个 HTTP/WebSocket 端口(参考实现:`8765`,可由 `ACP_BRIDGE_PORT` 覆盖)。
-- Grasp 通过沙箱的 session 端点访问;浏览器经 `/sandbox-bridge/:id/` 反向代理。
+- Grasp 服务端经沙箱的会话端点访问后端。浏览器使用平台鉴权的会话接口。
 - 所有 `/api/*` 端点与 `/ws` 同源同端口。
 - 鉴权:口令只从 `ACP_BRIDGE_PASSWORD` 读取。Grasp 创建的沙箱**总会**设置该口令,并且
   拒绝在口令为空时连接:先 `POST /api/login {"password"}`,从响应取 `agentchat_session`
-  cookie,再带该 cookie 访问 `/ws` 与 `/api/*`。只认这一个 cookie 名。
+  cookie,再带该 cookie 访问 `/ws` 与 `/api/*`。项目模式还校验请求签名，见第 3 节。
 
 协议表面:
 
 | 能力 | 端点 / 端口 | 说明 |
 | --- | --- | --- |
-| 能力发现 | `GET /api/capabilities` | 握手:返回能力描述符,通信前先调用 |
-| 会话 | `GET /ws` + `GET /api/events` | Agent 交互通道(对话 + 流式事件 + 历史) |
+| 能力发现 | `GET /api/capabilities?chat=<id>` | 绑定后返回对应助手的能力描述符 |
+| 会话 | `GET /ws?chat=<id>` + `GET /api/events?chat=<id>` | Agent 交互通道(对话 + 流式事件 + 历史) |
 | IDE(可选) | code-server 端口 | 浏览器内编辑器,纯参考实现 |
 | 预览桌面(可选) | CDP `:9222` + websockify `:6080` | 沙箱内 headed 浏览器;见 §5 |
 | 运行时忙闲(参考实现) | `GET /api/runtime/busy` | 仅回环来源、不走登录鉴权;`{"busy","reason"}`,供热更新判断能否重启 backend;见 §4.2 |
@@ -38,7 +29,7 @@
 
 ## 1. 能力发现(握手)
 
-`GET /api/capabilities` → 能力描述符。工作流据此决定走哪些路径、如何注入配置、能否
+`GET /api/capabilities?chat=<id>` → 能力描述符。客户端据此判断当前会话能否
 上报用量,并对缺失能力**安全降级**。
 
 ```json
@@ -69,7 +60,7 @@
 - `protocol`:协议版本。客户端对未知大版本仅告警、不阻断(向前兼容)。
 - `session.steer`:运行中的一轮能否直接接收追加消息(`op:steer`);为 `false` 时平台中断当前轮,再把消息作为下一轮发送。
 - `session.resume`:重启 Agent 进程(换模型、进程意外退出、休眠恢复后重建)后能否接回同一原生会话。
-  接不回时,下一轮 `prompt_done` 带 `sessionReset: true`,平台据此补发对话记录。
+  接不回时,下一轮 `prompt_done` 带 `sessionReset: true`,平台向用户显示重置状态，不能自动重发历史。
 - `session.tokenUsage`:会话事件/连接负载是否携带用量(token)字段。参考实现按所选 Agent
   据实填写:原生协议能给出用量的(如 `cursor`)为 `true`,并在事件里透出 `usage`;给不出的为 `false`。
 - `preview` 缺省 / `preview.vnc=false` → 沙箱不提供预览桌面,平台对应用预览
@@ -90,16 +81,23 @@
     `GITHUB_URL`/`GITHUB_TOKEN` 供 gh。
     这些都是 reference-only —— 换其它来源/VCS,改对应实现即可。
   - Grasp 平台按仓库登记生成 `GIT_REPOS` 与 `GIT_REPO_AUTHORS`(逐仓提交作者 JSON):
-    工作流在设置里绑定仓库,运行启动时快照所选仓库;每个仓库的访问凭据和提交身份
+    项目绑定仓库，创建工作区时选择各仓库的提交起点;每个仓库的访问凭据和提交身份
     在仓库登记里配置。Agent 环境变量不能设置这两个键;没有绑定仓库即不 clone。
-- 终端/命令:由宿主 `docker exec` 进入容器执行(本镜像因此不内置 SSH 与 DinD)。
+- 终端和工作区命令由平台通过沙箱 SSH 端点执行。
 
 ---
 
 ## 3. 会话能力
 
-WebSocket `/ws`,JSON 帧。可选查询参数 `chat=<id>` 选择会话(由 `POST /api/chats` 创建),
-缺省为 `default` 会话;工作流不带该参数即可,语义与单会话一致。`/api/events` 同样接受 `chat`。
+平台以 `GRASP_PROJECT_RUNTIME=1` 启动项目沙箱。就绪探针 `/ws?probe=ready` 只做握手，空项目也能正常就绪。
+
+1. 平台通过 `PUT /api/chat-bindings/:id` 准备 CLI。请求中包含 `cwd`、`env`、`files` 和工具配置指纹 `toolFingerprint`。工作目录必须位于项目根目录下。配置相同会复用当前进程，授权变化会替换空闲进程。执行中的进程会拒绝替换。
+2. 成功返回 `204` 和 `X-Grasp-Generation`。连接 `/ws?chat=<id>` 时携带这个值。旧连接不能附着到新进程。事件、队列、模型与能力查询也必须指定 `chat`，不存在的会话直接报错。
+3. `DELETE /api/chat-bindings/:id` 释放对应进程。重复释放安全，其他会话和共享文件保持不变。助手原生记录留在该会话自己的目录，供重新连接。
+
+平台使用沙箱口令作为 HMAC-SHA256 密钥。签名原文依次为 `grasp-chat-v1`、HTTP 方法、包含查询串的 URI、进程代号，各行以换行结束，最后附上请求体原始字节。十六进制签名放在 `X-Grasp-Chat` 头中。
+
+WebSocket 使用 JSON 帧。用户发送的正文保持原样，浏览器工具不会附加平台说明。附件引用只来自本次选择，压缩命令只处理当前会话。
 
 - `→ {op:"connect", connectId?, cwd?, fsRoot?, mcpServers?, autoPermission?}`
 - `← {op:"connected", connectId, sessionId, resumed, eventLog, totalTurns, hasMoreTurns, agent:{name,version}, ...}` ——
@@ -124,10 +122,10 @@ WebSocket `/ws`,JSON 帧。可选查询参数 `chat=<id>` 选择会话(由 `POST
   进程树 CPU 或 IO),`cpuMs`/`ioBytes` 是这段时间的用量,`idleSec` 是已连续无活动的秒数,
   `limitSec` 是本轮无动作时限。客户端收到过心跳后,可以把「长时间收不到任何帧」直接判定为沙箱失联。
 - `← {op:"error", message, agentExited?}`。
-- 历史回放:`GET /api/events?before=<turn>&limit=<n>` → `{events, hasMore}`。
+- 历史回放:`GET /api/events?chat=<id>&before=<turn>&limit=<n>` → `{events, hasMore}`。
 - 可选 `usage`:能力声明 `session.tokenUsage=true` 时,事件/连接负载携带用量字段。
 
-工作流既可呈现「原始事件日志」也可呈现「对话」两种视图。
+事件记录按会话读取。
 
 ### 3.1 轮次边界与忙/闲推导
 
@@ -144,10 +142,7 @@ WebSocket `/ws`,JSON 帧。可选查询参数 `chat=<id>` 选择会话(由 `POST
 
 ### 3.2 完成判定(协议信号)
 
-客户端收到 `prompt_done` 即认为**本轮**结束(对应参考实现服务端 `dispatchEventData` 中
-`ev.Type == "prompt_done"` 返回 done)。补充说明:框架类节点在协议轮次完成之外,还会做
-**产物契约校验**(是否写出约定 artifact、计划是否全部完成),这是 code-flow 的上层策略,
-**非协议要求**;校验不满足时可能对同一节点发起多轮 `chat`(即出现多个 `prompt_done`)。
+客户端以当前 `opId` 的 `prompt_done` 为本轮结束信号。其他会话和已过期轮次的事件不参与判定。
 
 ### 3.3 超时语义(客户端策略,reference-only 默认值)
 
@@ -159,13 +154,10 @@ WebSocket `/ws`,JSON 帧。可选查询参数 `chat=<id>` 选择会话(由 `POST
   CLI 只在等自己起的后台任务时(见下方 `SANDBOX_BG_TASK_GRACE`),它的 CPU / IO 不算活动。
 - **原地打转**:连续 16 次参数完全相同的工具调用。
 
-无动作或打转第一次不结束用户这条消息:杀掉当前进程组,发 `turn_segment`,再用同一会话
-`--resume` 续跑一次(续跑说明只给 Agent,不出现在用户气泡里)。再发生一次,才以 `error_text`
-说明原因、再发 `prompt_done{stopReason:"stuck"}` 收尾。总时长到点则直接以
-`prompt_done{stopReason:"timeout"}` 收尾。给用户看的说明不包含后台拉起命令。
+项目中的会话遇到空闲超时或反复调用时，向用户报告错误，并以 `prompt_done{stopReason:"stuck"}` 结束。平台不会自动附加续跑提示。独立运行的沙箱可以在首次停滞时续跑一次。总时长到点则直接以 `prompt_done{stopReason:"timeout"}` 收尾。
 
 - `SANDBOX_TURN_IDLE_TIMEOUT`(默认 `20m`,可被 `chat.idleSec` 按轮覆盖):连续这么久没有任何活动;
-- `SANDBOX_TURN_MAX_DURATION`(默认 `0` 不限,可被 `chat.deadlineSec` 按轮覆盖):整轮总时长,到点直接超时;工作流节点通过 `deadlineSec` 传入节点时限,Solo 不传;
+- `SANDBOX_TURN_MAX_DURATION`(默认 `0` 不限,可被 `chat.deadlineSec` 按轮覆盖):整轮总时长,到点直接超时。
 - `SANDBOX_AGENT_MAX_AGE`(默认 `6h`):长驻 Agent 进程服务一个会话的最长时间,到点后在下一轮开始前重建并接回原会话;`0` 不限。
 - `SANDBOX_LIVENESS_CPU_MS`(默认 `300`)/ `SANDBOX_LIVENESS_IO_BYTES`(默认 `4096`):一个采样周期内算作有活动的 CPU / IO 阈值。
 - `SANDBOX_BG_TASK_GRACE`(默认 `2m`):one-shot CLI 要等它起的所有后台 shell 结束才给出结果、退出,
@@ -183,28 +175,17 @@ WebSocket `/ws`,JSON 帧。可选查询参数 `chat=<id>` 选择会话(由 `POST
   收到过 `liveness` 心跳后,3 分钟收不到任何帧即判定沙箱失联;对不发心跳的旧沙箱,
   窗口为 `2×idleSec` 再加最多 2 分钟,让沙箱先续跑、再自己停下。客户端放弃时须发
   `cancel{opId}` 并等待确认(`cancel_ack` 或该轮 `prompt_done`),未确认则视为与沙箱失步、
-  不得假定沙箱空闲。该错误视为**可重试**(换新沙箱重试,默认最多 3 次)。
-- **Agent 卡住**:`prompt_done{stopReason:"stuck"}` 视为错误,节点换新沙箱、带上原因重跑一次。
-- **节点总时限**:参考实现不限单轮时长,只限一个节点所有 Agent 回合的总时间(画布节点的「超时」,
-  空为平台兜底 24 小时),并据剩余时间下发 `deadlineSec`(多给 60s,让平台先报节点超时)。到点**不可重试**。
+  不得假定沙箱空闲。多会话共用沙箱，单个会话的连接错误不能触发整个沙箱的销毁。
+
 - **连接握手超时**:`connect` 握手参考实现为 3 分钟,内含约 90s 的鉴权预热重连窗口
   (Agent 冷启动登录期间的瞬时 `Authentication required` 会自动重连)。
 
 ---
 
-## 4. 配置注入契约
+## 4. 配置作用域
 
-`capabilities.config.*` 声明工作流应把 MCP / 规则 / 技能 / 环境变量注入到**哪里**:
-
-- `mcp`:MCP 服务清单文件路径与 schema(参考:`/root/.cursor/mcp.json`,`mcpServers`)。
-- `rules`:规则目录(参考:`/root/.cursor/rules`)。
-- `skills`:技能目录(参考:`/root/.cursor/skills`)。
-- `env`:环境变量注入方式(参考:`container-env`,即 `docker run -e`)。
-
-参考布局为 `configRoot`(默认 `/root/.cursor`)整树 bind-mount 进容器。**注意**:config
-挂载发生在容器 `docker run` 时,早于桥接进程起来提供 `/api/capabilities`;因此 `config.*`
-是**协议层的静态约定**(供第三方实现与自省对齐),而非运行时可改写预启动挂载的开关。
-实现可自定义这些路径,但需在 capabilities 中如实声明,并保证 `docker run` 时按该约定接受注入。
+项目沙箱启动时只准备代码、Git 凭据和公共运行环境。平台在每次绑定时使用当前助手的文件、工具授权和环境变量。
+默认的 `/root/.grasp/chats/<id>` 是 CLI 的独立 HOME。配置、缓存与临时文件都在此目录下，CLI 的工作目录则指向选定工作区。未授权的工具不会从其他会话继承。
 
 ### 4.1 启动期注入接口(参考实现,先于所有服务)
 
@@ -237,24 +218,9 @@ WebSocket `/ws`,JSON 帧。可选查询参数 `chat=<id>` 选择会话(由 `POST
   `services.sh` 3 = backend 忙(有进行中的轮次、排队的 prompt 或已连接的 `/ws` 客户端),稍后重试。
 - `GET /api/runtime/busy`:只接受回环来源,注册在登录鉴权之前;返回 `{"busy":bool,"reason":"turn:<chat>|queue:<chat>|clients:<chat>"}`。
 
-### 按 Agent 配置的注入布局(参考实现)
-
-参考实现把两个注入根做成**每个 Agent 可配置、随 Agent 持久化**的字段(存于
-`agent.json` 的 `layout`),并在**创建沙箱时**按其挂载/设环境变量,而非写死:
-
-- `configRoot`:Agent 工作目录(rules/、skills/、mcp.json)RW 挂载到容器内的路径(默认 `/root/.cursor`)。
-- `workspaceDir`:仓库克隆与代码执行目录,作为 `WORKSPACE_DIR` 注入(默认 `/root/workspace`)。
-
-`mcp.json` / `rules/` / `skills/` 为 `configRoot` 下的协议固定子路径(派生,不单独存)。
-
-环境变量是厂商无关的通用注入通道:换非 Cursor 的 agent 镜像时,把其所需密钥经 `env`
-注入即可,平台不依赖 Cursor。
-
----
-
 ## 5. 预览桌面能力(可选,应用预览)
 
-开启预览能力的 Agent 节点需要在**同一沙箱网络命名空间**内打开应用页面,供人工复审(noVNC
+开启预览能力的助手需要在**同一沙箱网络命名空间**内打开应用页面,供人工复审(noVNC
 画面 + CDP Pick/导航)。预览浏览器**必须跑在沙箱本体内**,不得由平台在同网桥上
 另起全局 Chromium 池(避免跨 sandbox 串扰与扁平网络可达)。
 
@@ -321,7 +287,7 @@ iframe 内嵌它。跨源页面无法由 Grasp 注入脚本,参考实现在**沙
 
 - 平台注入 `PREVIEW_DIRECT=1`、`PREVIEW_PORT`。自动注入开启时
   `PREVIEW_PICK_SCRIPT_URL=/__grasp/preview-pick.js`(同域相对路径)。
-  节点开关「自动注入」(`auto_inject`,默认开)对应 `PREVIEW_AUTO_INJECT`;显式 `0` 时不启动注入。
+  `PREVIEW_AUTO_INJECT=0` 时不启动注入。
 - `startup.sh` 后台执行 `preview-inject.sh`:先让 `preview-inject` 听 `17980`,
   再在自有 nat 链 `APPROVING-PREVIEW` 上
   `REDIRECT --dport $PREVIEW_PORT --to-ports 17980`。
@@ -329,7 +295,7 @@ iframe 内嵌它。跨源页面无法由 Grasp 注入脚本,参考实现在**沙
   `<script src="/__grasp/preview-pick.js">`。不得注入
   `http://localhost:8080/preview-pick.js`:审批人浏览器 origin 是
   `http://IP:PREVIEW_PORT/`,打不开 Grasp 的 loopback。
-- 注入层同时在 `/__grasp/live-overlay.js` 返回 **Live 实时变体**覆盖层。抽屉就绪后按节点配置发
+- 注入层同时在 `/__grasp/live-overlay.js` 返回 **Live 实时变体**覆盖层。抽屉就绪后按预览配置发
   `{type:'grasp-embed:live-caps', enabled}`;`enabled` 时 `preview-pick.js` 从自身目录按需加载它,
   操作条出现「Live」按钮。页面 ⇄ 抽屉消息:`grasp-embed:live`(页面发起的请求 `{op, sid, reqId, …}`,
   或视图同步 `{op:'state', sid, current, mode}`)、`grasp-embed:live-ack`、`grasp-embed:live-sessions`、
@@ -341,16 +307,16 @@ iframe 内嵌它。跨源页面无法由 Grasp 注入脚本,参考实现在**沙
 - 脚本在页内画 Pick 操作条(Shadow DOM)。没有对话抽屉时,点选暂存在页内
   (最多 20 条,存 `sessionStorage`,同标签页整页跳转后仍在)。
 - **对话抽屉**:Grasp 打开预览时在片段里带一次性票据
-  `#__grasp_embed&run=<runId>&node=<nodeId>&ticket=<ticket>&theme=<dark|light>&lang=<zh-CN|en>`(票据 60 秒,只能兑换一次;
+  `#__grasp_embed&sessionId=<sessionId>&ticket=<ticket>&theme=<dark|light>&lang=<zh-CN|en>`(票据 60 秒,只能兑换一次;
   `theme` / `lang` 是打开时 Grasp 的主题和界面语言)。
-  脚本读到后立即从地址栏去掉,再请求同域 `GET /__grasp/embed-origin?ticket=&node=`。
-  注入层用沙箱环境里的 `GRASP_ARTIFACT_URL` / `GRASP_ARTIFACT_TOKEN` 调
-  `GET <GRASP_ARTIFACT_URL>/embed-origin?ticket=&nodeId=`(Bearer run token,不消耗票据),
-  只在 Grasp 确认后返回 `{origin, runId, nodeId}`;缺凭证、票据无效或 origin 不是纯
-  `http(s)://host[:port]` 时一律 404,脚本退回无抽屉模式。抽屉的 origin 只信这一步的
+  脚本读到后立即从地址栏去掉,再请求同域 `GET /__grasp/embed-origin?ticket=&sessionId=`。
+  注入层通过会话端点的 `/embed-origin` 校验票据。共享项目运行时通过 Grasp 的
+  `GET /embed-api/origin/<sessionId>?ticket=<ticket>` 校验。查询不消耗票据。
+  只在 Grasp 确认票据属于所请求会话时返回 `{origin, sessionId, kind}`。
+  校验失败时返回 404。抽屉只使用平台校验过的
   结果,不信 URL。
-- 抽屉是 Shadow DOM 里右侧的 iframe:`<origin>/embed/runs/<runId>/nodes/<nodeId>/chat#ticket=<ticket>&theme=<theme>`。
-  该页用票据换对话凭证后存在自己的 `localStorage`;`{origin, run, node, open, theme, lang}` 存在应用页的
+- 抽屉是 Shadow DOM 里右侧的 iframe:`<origin>/embed/sessions/<sessionId>/chat#ticket=<ticket>&theme=<theme>`。
+  该页用票据换对话凭证后存在自己的 `localStorage`;`{origin, sessionId, open, theme, lang}` 存在应用页的
   `localStorage`(不含票据)。同一浏览器里整页跳转、新标签和关掉再打开同一地址都会用已存凭证重建抽屉。
 - **直接打开预览地址**:地址栏没有票据、也没有同一浏览器里仍有效的抽屉凭证时,不建抽屉,也不会自己去要票据。
   右下角「取点」「对话」照常显示但禁用,悬停提示从 Grasp 预览页重新打开。票据只由登录后的 Grasp 在点击地址或
@@ -363,9 +329,8 @@ iframe 内嵌它。跨源页面无法由 Grasp 注入脚本,参考实现在**沙
   (就绪时也发一次)。抽屉页只跟随显示,不改用户在 Grasp 里保存的主题。
 - 语言反过来由抽屉决定:就绪时和 Grasp 界面语言变化时,抽屉向页面发 `{type:'grasp-embed:lang', lang}`,
   操作条和 Live 浮层随之切换中英文。没有收到时依次用片段里的 `lang`、已存的抽屉记录、浏览器语言。
-- 抽屉只能对话,不能确认/驳回;这些仍在 Grasp 页面完成。
 - 对改写的 HTML,注入层保留 CSP 响应头和页面内的 CSP `<meta>`。新增许可限于预览脚本、
-  带 nonce 的 Grasp 样式、同域 `/__grasp/embed-origin` 和当前运行的 `/embed/runs/<runId>/nodes/` iframe 路径。
+  带 nonce 的 Grasp 样式、同域 `/__grasp/embed-origin` 和Grasp 的 `/embed/sessions/` iframe 路径。
   浏览器所用的 Grasp 域由票据校验。应用的 `frame-ancestors` 等指令及报告策略继续生效。
   CSP 响应头含 `sandbox` 或有效策略明确禁用脚本时,注入层跳过该 HTML。
 - 回环(应用 ← 注入进程)走 OUTPUT,不进 PREROUTING,不会环。
@@ -415,11 +380,3 @@ browser 模式,并把原因写进 `/run/grasp-desktop/state`。
 | 直连预览注入 | `preview-inject` + `preview-inject.sh`;`PREVIEW_DIRECT=1` |
 | 运行时包 | `grasp-bootstrap.sh`(镜像)+ `scripts/build-sandbox-runtime.sh` 产物(平台下发);`services.sh` 管理常驻服务 |
 | 鉴权密钥 | `CURSOR_API_KEY`、`GITLAB_TOKEN` 等仅参考实现需要 |
-
----
-
-## 一句话
-
-**任何镜像,暴露约定端口、实现 `capabilities` / 会话、按声明接受配置注入,
-并在需要时提供沙箱内预览桌面(CDP + websockify),即可被工作流当作沙箱 ——
-无论内部是不是 Cursor / Git / GitLab。**

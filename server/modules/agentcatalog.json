@@ -5,6 +5,7 @@
   "paths": [
     "internal/agentcatalog",
     "internal/agentcatalog/api",
+    "internal/agentcatalog/api/profile",
     "internal/agentcatalog/internal/app"
   ],
   "routes": [

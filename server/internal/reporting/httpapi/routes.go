@@ -25,15 +25,14 @@ type Dashboard interface {
 
 // Config provides the reporting services and the shared HTTP dependencies.
 type Config struct {
-	Stats                  func() TokenStats
-	Dashboard              func() Dashboard
-	WorkingWaitingRunCount func() int64
-	RequireAdmin           func(*gin.Context) bool
-	WriteError             func(*gin.Context, error)
-	WriteErrorStatus       func(*gin.Context, int, error)
-	WriteCodedError        func(*gin.Context, *apperr.Error, gin.H)
-	WorkspaceUnavailable   error
-	InvalidBody            error
+	Stats                func() TokenStats
+	Dashboard            func() Dashboard
+	RequireAdmin         func(*gin.Context) bool
+	WriteError           func(*gin.Context, error)
+	WriteErrorStatus     func(*gin.Context, int, error)
+	WriteCodedError      func(*gin.Context, *apperr.Error, gin.H)
+	WorkspaceUnavailable error
+	InvalidBody          error
 }
 
 // Register adds the reporting routes to the session group.

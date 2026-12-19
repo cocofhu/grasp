@@ -28,7 +28,7 @@ docker info >/dev/null 2>&1 || fail "docker daemon is not reachable (is Docker r
 
 [ -n "${GRASP_CURSOR_API_KEY:-}" ] || fail "GRASP_CURSOR_API_KEY is required (a crsr_... Cursor API key)"
 
-# The gateway at GRASP_SANDBOX_GATEWAY_URL owns the image (SBGW_DOCKER_IMAGE).
+# The gateway selected by GRASP_SANDBOX_DEFAULT_GATEWAY owns the image (SBGW_DOCKER_IMAGE).
 # SANDBOX_IMAGE only pre-pulls the image that gateway is configured with.
 SANDBOX_IMAGE="${SANDBOX_IMAGE:-approving-sandbox:dev}"
 export GRASP_LIVE=1

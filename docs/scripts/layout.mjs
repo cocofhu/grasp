@@ -26,7 +26,7 @@ export const strings = {
     copyError: "无法访问剪贴板，请手动选择并复制。",
     edit: "在 GitHub 上编辑此页",
     docsNav: { start: "开始使用", use: "使用 Grasp", deploy: "部署与配置", support: "排查与贡献" },
-    footer: { workflows: "工作流与人工审批", quick: "快速开始", config: "配置项索引", source: "源码", legal: "开源软件 · MIT 许可证" },
+    footer: { workspaces: "项目与子工作区", quick: "快速开始", config: "配置项索引", source: "源码", legal: "开源软件 · MIT 许可证" },
     quickLookup: "常用入口",
     quickTopics: ["模型组与凭据", "沙箱容量与回收", "本地 IDE 连接", "系统架构"],
     guides: "推荐阅读",
@@ -56,7 +56,7 @@ export const strings = {
     copyError: "Clipboard unavailable. Select the snippet to copy it manually.",
     edit: "Edit this page on GitHub",
     docsNav: { start: "Get started", use: "Use Grasp", deploy: "Deploy and configure", support: "Troubleshoot and contribute" },
-    footer: { workflows: "Workflows and approvals", quick: "Quick start", config: "Configuration index", source: "Source code", legal: "Open source · MIT license" },
+    footer: { workspaces: "Projects and child workspaces", quick: "Quick start", config: "Configuration index", source: "Source code", legal: "Open source · MIT license" },
     quickLookup: "Quick links",
     quickTopics: ["Model groups & credentials", "Sandbox capacity & reclaim", "Local IDE over SSH", "System architecture"],
     guides: "Recommended paths",
@@ -128,7 +128,7 @@ function footer(locale, url, t, home) {
         <a href="${url(localized(locale, "/help/"))}">${escape(t.help)}</a>
         <a href="${url(localized(locale, "/guide/quick-start/"))}">${escape(t.footer.quick)}</a>
         <a href="${url(localized(locale, "/help/configuration-reference/"))}">${escape(t.footer.config)}</a>
-        ${home ? `<a id="workflow" href="${url(localized(locale, "/guide/workflows/"))}">${escape(t.footer.workflows)}</a>` : ""}
+        ${home ? `<a id="workspaces" href="${url(localized(locale, "/guide/workspaces/"))}">${escape(t.footer.workspaces)}</a>` : ""}
         <a href="${repository}">${escape(t.footer.source)}</a>
       </nav>
     </div>

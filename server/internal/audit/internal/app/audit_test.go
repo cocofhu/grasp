@@ -39,7 +39,7 @@ func TestAuditMaskAndRecord(t *testing.T) {
 	}
 
 	s.Record(api.Record{
-		Actor:        ActorFromUsername("alice"),
+		Actor:        api.ActorFromUsername("alice"),
 		Action:       models.AuditActionWorkspaceConfig,
 		ResourceType: "workspace",
 		ResourceID:   "workspace",
@@ -51,9 +51,9 @@ func TestAuditMaskAndRecord(t *testing.T) {
 		},
 	})
 	s.Record(api.Record{
-		Actor:        SystemActor(),
-		Action:       models.AuditActionRunStart,
-		ResourceType: "run",
+		Actor:        api.SystemActor(),
+		Action:       "session.start",
+		ResourceType: "session",
 		ResourceID:   "run-1",
 		Outcome:      string(models.AuditOutcomeOK),
 		Summary:      "api start",
@@ -72,7 +72,7 @@ func TestAuditMaskAndRecord(t *testing.T) {
 		if strings.Contains(string(raw), "should-mask") || strings.Contains(string(raw), "super-secret") {
 			t.Fatalf("plaintext secret in payload: %s", raw)
 		}
-		if ev.Action == models.AuditActionRunStart && !ev.Unattributable {
+		if ev.Action == "session.start" && !ev.Unattributable {
 			t.Fatalf("system actor should be unattributable: %#v", ev)
 		}
 		if ev.Action == models.AuditActionWorkspaceConfig && (ev.Actor != "alice" || ev.Unattributable) {
@@ -89,7 +89,7 @@ func TestAuditMaskAndRecord(t *testing.T) {
 		t.Fatalf("window filter: total=%d", total24)
 	}
 
-	sys := ActorFromUsername("")
+	sys := api.ActorFromUsername("")
 	if !sys.Unattributable || sys.Username != "system" {
 		t.Fatalf("empty actor: %#v", sys)
 	}

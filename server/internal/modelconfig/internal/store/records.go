@@ -1,9 +1,39 @@
 package store
 
-import "github.com/cocofhu/grasp/internal/modelrouting"
+import (
+	"time"
 
-// ModelConnection stores a non-secret service connection and credential reference.
-type ModelConnection modelrouting.Connection
+	"github.com/cocofhu/grasp/internal/clicatalog"
+	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
+)
+
+// ModelConnection stores a service connection and credential reference.
+type ModelConnection struct {
+	ID           string `gorm:"primaryKey"`
+	Name         string
+	ProviderID   string
+	Protocol     string
+	BaseURL      string
+	CredentialID string               `gorm:"index"`
+	Auth         modelrouting.Auth    `gorm:"serializer:json"`
+	Service      modelrouting.Service `gorm:"serializer:json"`
+	Models       []modelrouting.Model `gorm:"serializer:json"`
+	State        modelrouting.RoutingState
+	Revision     uint64
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
+	// Read-only capabilities derived from the endpoint and saved model IDs.
+	ModelServiceTiers map[string][]string `gorm:"-"`
+}
 
 // ModelConfiguration persists a coding tool and concrete model binding.
-type ModelConfiguration modelrouting.Configuration
+type ModelConfiguration struct {
+	ID        string `gorm:"primaryKey"`
+	Name      string
+	Backend   clicatalog.Backend
+	Binding   modelrouting.Binding `gorm:"serializer:json"`
+	State     modelrouting.RoutingState
+	Revision  uint64
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}

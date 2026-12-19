@@ -1,0 +1,89 @@
+package httpapi_test
+
+import (
+	"bytes"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/gin-gonic/gin"
+
+	"github.com/cocofhu/grasp/internal/artifact"
+	"github.com/cocofhu/grasp/internal/artifact/api"
+	"github.com/cocofhu/grasp/internal/artifact/httpapi"
+	"github.com/cocofhu/grasp/internal/artifact/httpapi/transport"
+	"github.com/cocofhu/grasp/internal/databasetest"
+	"github.com/cocofhu/grasp/internal/models"
+)
+
+// Every resource URL is user-controlled, including file IDs, revision IDs
+// and archive paths. A shared catalog never grants access to another owner.
+func TestCatalogIsolation(t *testing.T) {
+	db := databasetest.TemporarySQLite(t)
+	service := artifact.New(db, 0).API()
+	refs := artifact.References(db)
+	ctx := t.Context()
+	var otherID string
+	for _, owner := range []string{"alice", "bob"} {
+		sessionID := "chat-" + owner
+		row := models.SoloSession{ID: sessionID, UserID: owner, Title: owner + " title"}
+		if err := db.Create(&row).Error; err != nil {
+			t.Fatal(err)
+		}
+		for _, content := range []string{"previous", "current"} {
+			id, err := service.Save(ctx, sessionID, "same.txt", "text", owner+" "+content)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if owner == "bob" {
+				otherID = id
+			}
+		}
+	}
+	if _, err := refs.ArtifactReferenceRecord(ctx, "alice", otherID); !errors.Is(err, api.ErrReferenceNotFound) {
+		t.Fatalf("foreign reference = %v", err)
+	}
+	if page, err := refs.SearchArtifactReferences(ctx, "alice", "", 1); err != nil || page.Total != 1 || len(page.Items) != 1 || page.Items[0].SessionID != "chat-alice" {
+		t.Fatalf("picker %+v, %v", page, err)
+	}
+	engine := gin.New()
+	cfg := transport.Config{
+		Artifacts: func() api.Service { return service }, User: func(*gin.Context) (string, bool) { return "alice", true },
+		Session: func(c *gin.Context, id string) (string, time.Time, bool) {
+			if id != "chat-alice" {
+				c.AbortWithStatus(http.StatusNotFound)
+				return "", time.Time{}, false
+			}
+			return "alice", time.Now(), true
+		},
+		WriteError:       func(c *gin.Context, _ error) { c.AbortWithStatus(http.StatusNotFound) },
+		ArtifactNotFound: api.ErrNotFound,
+		ServeFile:        func(*gin.Context, bool) { t.Fatal("opened unauthorized stream") },
+		Attachment:       func(name string) string { return name },
+	}
+	httpapi.RegisterArtifactCatalog(engine, cfg)
+	httpapi.RegisterSessionArtifacts(engine.Group("/sessions/:id"), cfg)
+	for _, endpoint := range []string{"GET /content", "GET /versions", "GET /versions/1/content", "GET /download", "GET /raw", "HEAD /download", "HEAD /raw", "DELETE "} {
+		method, path, _ := strings.Cut(endpoint, " ")
+		w := httptest.NewRecorder()
+		engine.ServeHTTP(w, httptest.NewRequest(method, "/artifacts/"+otherID+path, nil))
+		if w.Code != http.StatusNotFound || bytes.Contains(w.Body.Bytes(), []byte("bob")) {
+			t.Fatalf("foreign %s: %d %q", endpoint, w.Code, w.Body)
+		}
+	}
+	if !service.Owned(ctx, otherID, "bob") {
+		t.Fatal("foreign artifact removed")
+	}
+	for _, owner := range []string{"alice", "bob"} {
+		for _, path := range []string{"/artifacts", "/artifacts/pack"} {
+			w := httptest.NewRecorder()
+			engine.ServeHTTP(w, httptest.NewRequest("GET", "/sessions/chat-"+owner+path, nil))
+			if owner == "bob" && w.Code != http.StatusNotFound || owner == "alice" && w.Code != http.StatusOK {
+				t.Fatalf("%s %s: %d", owner, path, w.Code)
+			}
+		}
+	}
+}

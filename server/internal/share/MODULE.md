@@ -6,7 +6,7 @@ Artifacts, previews, and tools.
 
 ## Responsibilities
 
-Share issues single-use preview tickets and bearer credentials for authenticated Solo and workflow drawers.
+Share issues single-use preview tickets and bearer credentials for authenticated Agent drawers.
 
 ## Owned tables
 
@@ -15,11 +15,9 @@ Share issues single-use preview tickets and bearer credentials for authenticated
 - `EmbedTicket`
 <!-- END GENERATED: owned tables -->
 
-The upgrade removes the four retired public access tables after unfinished legacy runs have been cancelled.
-
 ## Public API
 
-The composition root calls EmbeddingFor to supply the [embedding contract](api/embed.go). A ticket binds one username, run, Solo node and browser origin. The HTTP layer checks that this user still controls the same resident at the time of each request.
+The composition root calls EmbeddingFor to supply the [embedding contract](api/embed.go). A ticket binds one username, session and browser origin. The HTTP layer checks that this user still controls the same resident at the time of each request.
 
 ## Allowed dependencies
 

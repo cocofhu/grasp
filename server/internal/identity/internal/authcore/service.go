@@ -2,6 +2,7 @@
 package auth
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
@@ -10,7 +11,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/database"
-	"github.com/cocofhu/grasp/internal/identity/internal/accountname"
+	"github.com/cocofhu/grasp/internal/identity/api/accountname"
 	"github.com/cocofhu/grasp/internal/identity/internal/store"
 
 	"golang.org/x/crypto/bcrypt"
@@ -40,8 +41,8 @@ func NewService(db *gorm.DB, cfg func() *config.Config) *Service {
 	return &Service{db: database.NewHandle(db), cfg: cfg}
 }
 
-func (s *Service) Login(username, password string) (*IssuedSession, error) {
-	db := s.db.Connection()
+func (s *Service) Login(ctx context.Context, username, password string) (*IssuedSession, error) {
+	db := s.db.For(ctx).WithContext(ctx)
 	user, err := findAccount(db, accountname.Normalize(username))
 	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, err
@@ -79,11 +80,11 @@ func (s *Service) createSession(db *gorm.DB, user store.Account) (*IssuedSession
 	return &IssuedSession{Session: sess, Token: token}, nil
 }
 
-func (s *Service) ValidateSession(token string) (*store.Session, error) {
+func (s *Service) ValidateSession(ctx context.Context, token string) (*store.Session, error) {
 	if token == "" {
 		return nil, gorm.ErrRecordNotFound
 	}
-	return findActiveSession(s.db.Connection(), tokenDigest(token))
+	return findActiveSession(s.db.For(ctx).WithContext(ctx), tokenDigest(token))
 }
 
 func findActiveSession(db *gorm.DB, id string) (*store.Session, error) {
@@ -95,15 +96,15 @@ func findActiveSession(db *gorm.DB, id string) (*store.Session, error) {
 	return &sess, err
 }
 
-func (s *Service) DeleteSession(token string) error {
+func (s *Service) DeleteSession(ctx context.Context, token string) error {
 	if token == "" {
 		return nil
 	}
-	return s.db.Connection().Delete(&store.Session{}, "id = ?", tokenDigest(token)).Error
+	return s.db.For(ctx).WithContext(ctx).Delete(&store.Session{}, "id = ?", tokenDigest(token)).Error
 }
 
-func (s *Service) IsAdmin(username string) bool {
-	user, err := findAccount(s.db.Connection(), username)
+func (s *Service) IsAdmin(ctx context.Context, username string) bool {
+	user, err := findAccount(s.db.For(ctx).WithContext(ctx), username)
 	return err == nil && !user.Disabled && user.IsAdmin
 }
 

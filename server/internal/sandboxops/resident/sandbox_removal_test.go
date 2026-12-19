@@ -5,23 +5,26 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/models"
 	"gorm.io/gorm"
+
+	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
 )
 
 func TestSandboxDeleteFailureKeepsCleanupRowAndScope(t *testing.T) {
 	db := newTestDB(t)
 	ds := &dockerState{}
 	s := newSandboxService(t, db, ds)
+	const sessionID = "delete-failure"
 	row := &models.Sandbox{
-		Name: "grasp-sb-delete-failure", Purpose: models.SandboxPurposeSolo,
-		Status: models.SandboxStatusRunning, RunID: "solo-delete-failure",
+		Name:   sandboxtest.LocalID("grasp-sb-delete-failure"),
+		Status: models.SandboxStatusRunning, ProjectOwner: "alice", ProjectID: new("shop"),
 	}
 	if err := db.Create(row).Error; err != nil {
 		t.Fatal(err)
 	}
 	ds.setStatus(row.Name, "running")
-	ds.host.SetActiveNode(row.RunID, "resident-node", nil, "")
+	ds.host.SetActiveSession(sessionID, &models.AgentCapabilities{}, "")
 	var destroyedIDs []uint
 	s.SetSoloSandboxDestroyHook(func(id uint) { destroyedIDs = append(destroyedIDs, id) })
 
@@ -46,7 +49,7 @@ func TestSandboxDeleteFailureKeepsCleanupRowAndScope(t *testing.T) {
 	if len(destroyedIDs) != 1 || destroyedIDs[0] != row.ID {
 		t.Fatalf("Solo destroy hook = %v", destroyedIDs)
 	}
-	if active := ds.host.ActiveNode(row.RunID); active != "resident-node" {
-		t.Fatalf("scope released before deletion committed, active node = %q", active)
+	if active := ds.host.ActiveCaps(sessionID); active == nil {
+		t.Fatalf("scope released before deletion committed, grants = %+v", active)
 	}
 }

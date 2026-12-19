@@ -18,8 +18,8 @@ import (
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
-	projectapi "github.com/cocofhu/grasp/internal/project/api"
-	"github.com/cocofhu/grasp/internal/project/projecttest"
+	repositoryapi "github.com/cocofhu/grasp/internal/repositories/api"
+	"github.com/cocofhu/grasp/internal/repositories/repositorytest"
 	"gorm.io/gorm"
 )
 
@@ -62,37 +62,37 @@ func TestReadReferenceUsesPinnedSnapshotAndOwnCursor(t *testing.T) {
 		{ID: "ref-bob", Kind: models.ReferenceKindSolo, Target: "bobs", Anchor: "b1"},
 		{ID: "ref_%", Kind: models.ReferenceKindSolo, Target: "other"},
 	}
-	seedSoloMessages(t, db, sb.ThreadID, at, models.SoloMessage{ID: "c1", Role: "user", Content: "看 @登录重构", References: refs})
+	seedSoloMessages(t, db, sb.SessionID, at, models.SoloMessage{ID: "c1", Role: "user", Content: "看 @登录重构", References: refs})
 	// A non-user row naming the ref must not attach it.
-	seedSoloMessages(t, db, sb.ThreadID, at.Add(time.Minute), models.SoloMessage{ID: "c2", Role: "assistant", Content: "x", References: []models.MessageReference{{ID: "ref-fake", Kind: models.ReferenceKindSolo, Target: "other"}}})
+	seedSoloMessages(t, db, sb.SessionID, at.Add(time.Minute), models.SoloMessage{ID: "c2", Role: "assistant", Content: "x", References: []models.MessageReference{{ID: "ref-fake", Kind: models.ReferenceKindSolo, Target: "other"}}})
 
-	first, err := svc.ReadReference(sb.RunID, "ref-solo", mcp.ConversationHistoryRequest{View: "messages", Limit: 2})
+	first, err := svc.ReadReference(sb.SessionID, "ref-solo", mcp.ConversationHistoryRequest{View: "messages", Limit: 2})
 	if err != nil || first.Ref != "ref-solo" || first.ConversationID != "other" || len(first.Messages) != 2 || first.Messages[1].ID != "o3" || !first.HasMore {
 		t.Fatalf("first page: %+v %v", first, err)
 	}
-	second, err := svc.ReadReference(sb.RunID, "ref-solo", mcp.ConversationHistoryRequest{View: "summary", Limit: 2, Cursor: first.NextCursor})
+	second, err := svc.ReadReference(sb.SessionID, "ref-solo", mcp.ConversationHistoryRequest{View: "summary", Limit: 2, Cursor: first.NextCursor})
 	if err != nil || len(second.Messages) != 1 || second.Messages[0].ID != "o1" || !strings.Contains(second.Summary, "保留圆角") || strings.Contains(second.Summary, "新消息") {
 		t.Fatalf("second page leaked past the anchor: %+v %v", second, err)
 	}
-	if _, err := svc.ReadReference(sb.RunID, "ref-empty", mcp.ConversationHistoryRequest{Cursor: first.NextCursor}); err == nil {
+	if _, err := svc.ReadReference(sb.SessionID, "ref-empty", mcp.ConversationHistoryRequest{Cursor: first.NextCursor}); err == nil {
 		t.Fatal("cursor reused across references")
 	}
-	own, _ := svc.ReadConversationHistory(sb.RunID, mcp.ConversationHistoryRequest{View: "messages", Limit: 1})
-	if _, err := svc.ReadReference(sb.RunID, "ref-solo", mcp.ConversationHistoryRequest{Cursor: own.HistoryVersion}); err == nil {
+	own, _ := svc.ReadConversationHistory(sb.SessionID, mcp.ConversationHistoryRequest{View: "messages", Limit: 1})
+	if _, err := svc.ReadReference(sb.SessionID, "ref-solo", mcp.ConversationHistoryRequest{Cursor: own.HistoryVersion}); err == nil {
 		t.Fatal("v1 history cursor accepted for a reference")
 	}
-	if _, err := svc.ReadConversationHistory(sb.RunID, mcp.ConversationHistoryRequest{Cursor: first.NextCursor}); err == nil {
+	if _, err := svc.ReadConversationHistory(sb.SessionID, mcp.ConversationHistoryRequest{Cursor: first.NextCursor}); err == nil {
 		t.Fatal("reference cursor accepted for own history")
 	}
-	if empty, err := svc.ReadReference(sb.RunID, "ref-empty", mcp.ConversationHistoryRequest{}); err != nil || len(empty.Messages) != 0 || !strings.Contains(empty.Summary, "尚无历史") {
+	if empty, err := svc.ReadReference(sb.SessionID, "ref-empty", mcp.ConversationHistoryRequest{}); err != nil || len(empty.Messages) != 0 || !strings.Contains(empty.Summary, "尚无历史") {
 		t.Fatalf("empty reference: %+v %v", empty, err)
 	}
 	var hint *mcp.ReferenceHintError
-	if _, err := svc.ReadReference(sb.RunID, "ref-gh", mcp.ConversationHistoryRequest{}); !errors.As(err, &hint) || !strings.Contains(hint.Hint, "gh pr view 7") {
+	if _, err := svc.ReadReference(sb.SessionID, "ref-gh", mcp.ConversationHistoryRequest{}); !errors.As(err, &hint) || !strings.Contains(hint.Hint, "gh pr view 7") {
 		t.Fatalf("github hint: %v", err)
 	}
 	for _, ref := range []string{"ref-bob", "ref-fake", "ref-missing", "", "ref"} {
-		if _, err := svc.ReadReference(sb.RunID, ref, mcp.ConversationHistoryRequest{}); err == nil {
+		if _, err := svc.ReadReference(sb.SessionID, ref, mcp.ConversationHistoryRequest{}); err == nil {
 			t.Fatalf("%q readable", ref)
 		}
 	}
@@ -101,12 +101,12 @@ func TestReadReferenceUsesPinnedSnapshotAndOwnCursor(t *testing.T) {
 	}
 	// A deleted target stops being readable even with a valid handle.
 	db.Delete(&models.SoloSession{ID: "other"})
-	if _, err := svc.ReadReference(sb.RunID, "ref-solo", mcp.ConversationHistoryRequest{}); err == nil || !strings.Contains(err.Error(), "已被删除") {
+	if _, err := svc.ReadReference(sb.SessionID, "ref-solo", mcp.ConversationHistoryRequest{}); err == nil || !strings.Contains(err.Error(), "已被删除") {
 		t.Fatalf("deleted target: %v", err)
 	}
 	// Closed or idle sessions still serve their history to references.
 	db.Model(&models.SoloSession{}).Where("id = ?", "empty").Update("status", models.SoloStatusClosed)
-	if _, err := svc.ReadReference(sb.RunID, "ref-empty", mcp.ConversationHistoryRequest{}); err != nil {
+	if _, err := svc.ReadReference(sb.SessionID, "ref-empty", mcp.ConversationHistoryRequest{}); err != nil {
 		t.Fatalf("closed target: %v", err)
 	}
 }
@@ -115,14 +115,14 @@ func TestPastedDiscussionReferenceWithoutRepositoryCredentials(t *testing.T) {
 	plugintest.Requires(t, "reference")
 	solo, _, _, _ := referenceFixture(t)
 	const link = "https://github.com/acme/web/discussions/42"
-	refs, err := solo.PrepareScopedReferences(context.Background(), ReferenceScope("alice", "", nil), []ReferenceInput{
+	refs, err := prepareFixtureReferences(solo, context.Background(), ReferenceScope("alice", "", nil), []ReferenceInput{
 		{Kind: string(models.ReferenceKindGitHubDiscussion), Target: link + "#discussioncomment-7"},
 	})
 	if err != nil || len(refs) != 1 || refs[0].Kind != models.ReferenceKindGitHubDiscussion ||
 		refs[0].Target != "acme/web#42" || refs[0].URL != link || refs[0].Access != models.ReferenceAccessUnchecked {
 		t.Fatalf("prepared Discussion: %+v %v", refs, err)
 	}
-	block := solo.RenderReferenceBlock(lang.ZH, refs)
+	block := solo.renderReferenceBlock(lang.ZH, refs)
 	if !strings.Contains(block, `read-github-discussion.py" `+link) || strings.Contains(block, "/issues/") {
 		t.Fatalf("Discussion reference block: %s", block)
 	}
@@ -135,11 +135,11 @@ func referenceFixture(t *testing.T) (*SoloService, *gorm.DB, *codehostingtest.Gi
 	solo, _, _, db := newSoloFixture(t, port, 3)
 	gh, srv := codehostingtest.NewGitHub(t)
 	solo.SetGitHubAPIForTest(srv.URL, srv.Client())
-	p, err := solo.Projects().Create(projectapi.Input{Name: "web", RepoURL: "https://github.com/acme/web.git", DefaultBranch: "main"}, "alice")
+	p, err := solo.Repositories().Create(repositoryapi.Input{Name: "web", RepoURL: "https://github.com/acme/web.git", DefaultBranch: "main"}, "alice")
 	if err != nil {
 		t.Fatal(err)
 	}
-	view, err := solo.Create(context.Background(), "alice", SoloCreateInput{AgentName: "agentA", Repos: []SoloRepoChoice{{ProjectID: p.ID}}})
+	view, err := solo.Create(context.Background(), "alice", SoloCreateInput{AgentName: "agentA", ProjectID: testProject(t, solo, []models.RepoChoice{{RepositoryID: p.ID}})})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -154,7 +154,6 @@ func referenceFixture(t *testing.T) (*SoloService, *gorm.DB, *codehostingtest.Gi
 func TestSoloSendPinsReferencesWhenTheTurnBegins(t *testing.T) {
 	plugintest.Requires(t, "reference")
 	solo, db, _, id := referenceFixture(t)
-	solo.SetModelAlignerForTest(&recordAligner{})
 	at := time.Now().Add(-time.Hour)
 	for _, s := range []models.SoloSession{
 		{ID: "older", UserID: "alice", Title: "登录重构", Status: models.SoloStatusClosed},
@@ -166,27 +165,7 @@ func TestSoloSendPinsReferencesWhenTheTurnBegins(t *testing.T) {
 	}
 	seedSoloMessages(t, db, "older", at, models.SoloMessage{ID: "x1", Role: "user", Content: "要求：保留圆角"})
 
-	for _, tc := range []struct {
-		refs []ReferenceInput
-		code apperr.Code
-	}{
-		{[]ReferenceInput{{Kind: "solo", Target: id}}, "self_reference"},
-		{[]ReferenceInput{{Kind: "solo", Target: "bobs"}}, "reference_session_not_found"},
-		{[]ReferenceInput{{Kind: "solo", Target: ""}}, "reference_session_not_found"},
-		{[]ReferenceInput{{Kind: "jira", Target: "X-1"}}, "reference_kind_invalid"},
-		{[]ReferenceInput{{Kind: "github_issue", Target: "#3"}}, "reference_github_invalid"},
-		{[]ReferenceInput{{Kind: "github_issue", Target: "a/b#1"}, {Kind: "github_issue", Target: "a/b#2"}, {Kind: "github_issue", Target: "a/b#3"}, {Kind: "github_issue", Target: "a/b#4"}, {Kind: "github_issue", Target: "a/b#5"}, {Kind: "github_issue", Target: "a/b#6"}}, "reference_limit"},
-	} {
-		_, err := solo.SendWithReferences(id, "alice", "x", nil, tc.refs)
-		var se *SoloError
-		if !errors.As(err, &se) || se.Code != tc.code {
-			t.Fatalf("%v: got %v want %s", tc.refs, err, tc.code)
-		}
-	}
-	if _, err := solo.SendWithReferences(id, "alice", "  ", nil, nil); err == nil {
-		t.Fatal("empty message accepted")
-	}
-
+	assertInvalidReferences(t, solo, id)
 	gate := newGateChat(true)
 	solo.SetChatterForTest(gate)
 	if _, err := solo.SendWithReferences(id, "alice", "第一轮", nil, nil); err != nil {
@@ -260,11 +239,11 @@ func TestSoloSendPinsReferencesWhenTheTurnBegins(t *testing.T) {
 	if !strings.Contains(prompt, "gh issue view 1 -R acme/down") {
 		t.Fatal("unchecked GitHub reference must still be listed")
 	}
-	if !strings.Contains(bare, "（见引用）") {
+	if !strings.Contains(bare, "[/用户引用的上下文]") || strings.Contains(bare, "（见引用）") {
 		t.Fatalf("reference-only prompt: %s", bare)
 	}
 
-	// A new CLI sees earlier references in its preamble.
+	// An explicitly requested context export includes pinned references.
 	preamble := solo.contextPreamble(id, "none", "")
 	if !strings.Contains(preamble, "此前用户 @ 引用过的上下文") || !strings.Contains(preamble, got[0].ID) || !strings.Contains(preamble, "GitHub acme/web#7") {
 		t.Fatalf("preamble: %s", preamble)
@@ -393,37 +372,32 @@ func TestSearchReferences(t *testing.T) {
 	}
 }
 
-func TestSoloCreateCarriesReferencesIntoTheFirstTurn(t *testing.T) {
+func TestSoloReferencesArePinnedOnlyOnExplicitSend(t *testing.T) {
 	plugintest.Requires(t, "reference")
 	solo, db, _, first := referenceFixture(t)
-	solo.SetModelAlignerForTest(&recordAligner{})
 	gate := newGateChat(false)
 	solo.SetChatterForTest(gate)
 	if err := db.Create(&models.SoloSession{ID: "older", UserID: "alice", Title: "登录重构", Status: models.SoloStatusClosed}).Error; err != nil {
 		t.Fatal(err)
 	}
 	seedSoloMessages(t, db, "older", time.Now().Add(-time.Hour), models.SoloMessage{ID: "y1", Role: "user", Content: "要求：保留圆角"})
-	var before int64
-	db.Model(&models.SoloSession{}).Count(&before)
-	if _, err := solo.Create(context.Background(), "alice", SoloCreateInput{AgentName: "agentA", Text: "x", References: []ReferenceInput{{Kind: "solo", Target: "bobs-or-missing"}}}); err == nil {
-		t.Fatal("bad reference accepted at create")
-	}
-	var after int64
-	db.Model(&models.SoloSession{}).Count(&after)
-	if after != before {
-		t.Fatal("a rejected create left a session behind")
-	}
-	// Closing the fixture session frees the sandbox slot for the new one.
-	if _, err := solo.Close(context.Background(), first, "alice"); err != nil {
+	source, err := solo.Require(first, "alice")
+	if err != nil {
 		t.Fatal(err)
 	}
-	view, err := solo.Create(context.Background(), "alice", SoloCreateInput{AgentName: "agentA", References: []ReferenceInput{{Kind: "solo", Target: "older"}, {Kind: "github_pr", Target: "acme/web#7"}}})
+	view, err := solo.Create(context.Background(), "alice", SoloCreateInput{AgentName: "agentA", ProjectID: source.ProjectID})
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _, _ = solo.Close(context.Background(), view.ID, "alice") })
-	if view.Title != "@登录重构" {
-		t.Fatalf("title from first reference: %q", view.Title)
+	if _, err = solo.SendWithReferences(view.ID, "alice", "x", nil, []ReferenceInput{{Kind: "solo", Target: "bobs-or-missing"}}); err == nil {
+		t.Fatal("foreign reference accepted")
+	}
+	if msgs, err := solo.Messages(view.ID, "alice"); err != nil || len(msgs) > 0 {
+		t.Fatalf("unexpected messages %v: %v", msgs, err)
+	}
+	if _, err = solo.SendWithReferences(view.ID, "alice", "", nil, []ReferenceInput{{Kind: "solo", Target: "older"}, {Kind: "github_pr", Target: "acme/web#7"}}); err != nil {
+		t.Fatal(err)
 	}
 	var msgs []models.SoloMessage
 	waitFor(t, "first turn", func() bool {
@@ -436,7 +410,7 @@ func TestSoloCreateCarriesReferencesIntoTheFirstTurn(t *testing.T) {
 	waitFor(t, "prompt", func() bool {
 		gate.mu.Lock()
 		defer gate.mu.Unlock()
-		return len(gate.prompts) == 1 && strings.Contains(gate.prompts[0], "保留圆角") && strings.Contains(gate.prompts[0], "（见引用）")
+		return len(gate.prompts) == 1 && strings.Contains(gate.prompts[0], "保留圆角") && !strings.Contains(gate.prompts[0], "（见引用）")
 	})
 }
 
@@ -456,8 +430,8 @@ func TestSearchLaunchReferences(t *testing.T) {
 	if res.Source != "none" || res.Hint != referenceHintNoRepo {
 		t.Fatalf("no repos picked: %+v", res)
 	}
-	var p projecttest.Row
-	if err := projecttest.First(db.Where("name = ?", "web"), &p); err != nil {
+	var p repositorytest.Row
+	if err := repositorytest.First(db.Where("name = ?", "web"), &p); err != nil {
 		t.Fatal(err)
 	}
 	res, err = solo.SearchLaunchReferences(ctx, "alice", "agentA", []string{" " + p.ID, ""}, ReferenceSearchQuery{Lane: "github", Query: "bug"})
@@ -468,9 +442,33 @@ func TestSearchLaunchReferences(t *testing.T) {
 		t.Fatalf("scoped to picked repo: %q", q)
 	}
 	if _, err := solo.SearchLaunchReferences(ctx, "alice", "agentA", []string{"missing"}, ReferenceSearchQuery{Lane: "github"}); err == nil {
-		t.Fatal("unknown project accepted")
+		t.Fatal("unknown repository accepted")
 	}
 	if _, err := solo.SearchLaunchReferences(ctx, "alice", "", nil, ReferenceSearchQuery{Lane: "nope"}); err == nil {
 		t.Fatal("unknown lane")
 	}
+}
+
+func assertInvalidReferences(t *testing.T, solo *SoloService, id string) {
+	for _, tc := range []struct {
+		refs []ReferenceInput
+		code apperr.Code
+	}{
+		{[]ReferenceInput{{Kind: "solo", Target: id}}, "self_reference"},
+		{[]ReferenceInput{{Kind: "solo", Target: "bobs"}}, "reference_session_not_found"},
+		{[]ReferenceInput{{Kind: "solo", Target: ""}}, "reference_session_not_found"},
+		{[]ReferenceInput{{Kind: "jira", Target: "X-1"}}, "reference_kind_invalid"},
+		{[]ReferenceInput{{Kind: "github_issue", Target: "#3"}}, "reference_github_invalid"},
+		{[]ReferenceInput{{Kind: "github_issue", Target: "a/b#1"}, {Kind: "github_issue", Target: "a/b#2"}, {Kind: "github_issue", Target: "a/b#3"}, {Kind: "github_issue", Target: "a/b#4"}, {Kind: "github_issue", Target: "a/b#5"}, {Kind: "github_issue", Target: "a/b#6"}}, "reference_limit"},
+	} {
+		_, err := solo.SendWithReferences(id, "alice", "x", nil, tc.refs)
+		var se *SoloError
+		if !errors.As(err, &se) || se.Code != tc.code {
+			t.Fatalf("%v: got %v want %s", tc.refs, err, tc.code)
+		}
+	}
+	if _, err := solo.SendWithReferences(id, "alice", "  ", nil, nil); err == nil {
+		t.Fatal("empty message accepted")
+	}
+
 }

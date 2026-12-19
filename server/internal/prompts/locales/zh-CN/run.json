@@ -1,5 +1,0 @@
-{
-  "no_start_node": "工作流没有可执行节点",
-  "title_images": "{{.N}}张图",
-  "title_with_images": "{{.Text}} · {{.N}}图"
-}

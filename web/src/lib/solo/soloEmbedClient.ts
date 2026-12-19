@@ -4,8 +4,8 @@ import type { ScopedSessionModelCatalog } from './useSessionModelCatalog'
 import { rootWsUrl } from '@/lib/api/httpCore'
 import { previewSessionRequest } from '@/lib/inbox/embedChat'
 
-export function soloEmbedClient(runId: string, token: string, onExpired?: () => void) {
-  const base = `/embed-api/solo/${encodeURIComponent(runId)}`
+export function soloEmbedClient(sessionId: string, token: string, onExpired?: () => void) {
+  const base = `/embed-api/solo/${encodeURIComponent(sessionId)}`
   const request = previewSessionRequest(base, token, onExpired)
   return {
     ...createSoloChatClient(request, path => rootWsUrl(base + path), () => ''),

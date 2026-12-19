@@ -21,6 +21,7 @@ services:
       - gateway-data:/data
     environment:
       SBGW_CONFIG: /etc/sandbox-gateway/config.yaml
+      # SQLite uses this mounted file. Set SBGW_DB_DRIVER when supplying SBGW_DB_DSN.
       SBGW_DB_PATH: /data/gateway.db
       SBGW_DB_DRIVER: ${SBGW_DB_DRIVER:-}
       SBGW_DB_DSN: ${SBGW_DB_DSN:-}

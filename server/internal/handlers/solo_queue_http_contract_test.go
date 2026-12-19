@@ -8,8 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/sandboxops"
-	solosession "github.com/cocofhu/grasp/internal/soloflow/session"
+	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
+
+	"github.com/google/uuid"
 
 	"github.com/cocofhu/grasp/internal/chatsession"
 	"github.com/cocofhu/grasp/internal/models"
@@ -18,21 +19,36 @@ import (
 	"github.com/cocofhu/grasp/internal/shutdown"
 )
 
+// recordQueuedTurn checks the generated ID before normalizing it in a snapshot.
+func (c *m4HTTPContract) recordQueuedTurn(name string, w *httptest.ResponseRecorder) string {
+	c.t.Helper()
+	body := c.record(name, w, http.StatusOK).(map[string]any)
+	id, _ := body["userMsgId"].(string)
+	if uuid.Validate(id) != nil {
+		c.t.Fatalf("%s: missing or invalid userMsgId in %v", name, body)
+	}
+	body["userMsgId"] = "<server-assigned UUID>"
+	return id
+}
+
 func TestM4SoloQueueHTTPContract(t *testing.T) {
 	hn := newHarness(t)
-	hn.h.Solo = solosession.NewSoloService(hn.db, hn.sandboxService(), hn.h.Agents, nil)
+
 	hn.h.Preview = newPreviewFixture(hn.db, hn.mgr)
 	chat := &m4SoloQueueChatter{started: make(chan struct{}, 1)}
 	hn.soloService().SetChatterForTest(chat)
-	hn.soloService().SetModelAlignerForTest(m4SoloQueueModelAligner{})
+	acp, port := sandboxtest.ACPServer(t)
+	t.Cleanup(acp.Close)
+	hn.fg.ACPPort = port
+	project := "project-m4-solo-queue-session"
 	sandbox := models.Sandbox{
-		Name: "m4-solo-queue", RunID: "m4-solo-queue-run", ThreadID: "m4-solo-queue-session",
-		Purpose: models.SandboxPurposeSolo, Status: models.SandboxStatusRunning,
+		Name: sandboxtest.LocalID("m4-solo-queue"), ProjectID: &project, ProjectOwner: "admin", Token: "test-password", Host: "127.0.0.1", ACPPort: port,
+		Status: models.SandboxStatusRunning,
 	}
 	seedM4HTTPRows(t, hn, &sandbox)
 	hn.fg.Seed(sandbox.Name)
 	session := models.SoloSession{
-		ID: sandbox.ThreadID, UserID: "admin", SandboxID: sandbox.ID, Status: models.SoloStatusRunning,
+		ID: "m4-solo-queue-session", ProjectID: project, SpaceID: "root", ChatID: "fixture-chat", UserID: "admin", SandboxID: sandbox.ID, Status: models.SoloStatusRunning,
 	}
 	seedM4HTTPRows(t, hn, &session)
 	t.Cleanup(func() { _ = hn.h.Solo.Cancel(session.ID, session.UserID) })
@@ -49,14 +65,14 @@ func TestM4SoloQueueHTTPContract(t *testing.T) {
 	contract.request("browser_missing_owner", http.MethodPost, "/api/solo/sessions/missing"+cancel, nil, 404)
 	contract.request("browser_malformed_reorder", http.MethodPut, browser+queue, "bad body", 400)
 
-	embed := "/embed-api/solo/" + sandbox.RunID
-	valid := m4SoloQueueBearer(t, hn, sandbox.RunID, session.UserID)
-	wrongRun := m4SoloQueueBearer(t, hn, "a-different-run", session.UserID)
-	wrongOwner := m4SoloQueueBearer(t, hn, sandbox.RunID, "a-different-owner")
+	embed := "/embed-api/solo/" + session.ID
+	valid := m4SoloQueueBearer(t, hn, session.ID, session.UserID)
+	wrongSession := m4SoloQueueBearer(t, hn, "a-different-session", session.UserID)
+	wrongOwner := m4SoloQueueBearer(t, hn, session.ID, "a-different-owner")
 	embedRequest := func(method, suffix string, body any) *httptest.ResponseRecorder {
 		return hn.doEmbed(method, embed+suffix, body, valid)
 	}
-	contract.record("embed_wrong_run", hn.doEmbed(http.MethodPut, embed+queue, map[string]any{}, wrongRun), 401)
+	contract.record("embed_wrong_session", hn.doEmbed(http.MethodPut, embed+queue, map[string]any{}, wrongSession), 401)
 	contract.record("embed_wrong_owner", hn.doEmbed(http.MethodDelete, embed+missing, nil, wrongOwner), 401)
 	contract.record("embed_anonymous_steer", hn.doEmbed(http.MethodPost, embed+missing+"/steer", nil, nil), 401)
 	contract.record("embed_cold_cancel", embedRequest(http.MethodPost, cancel, nil), 200)
@@ -65,20 +81,23 @@ func TestM4SoloQueueHTTPContract(t *testing.T) {
 	contract.record("embed_cold_steer", embedRequest(http.MethodPost, missing+"/steer", nil), 404)
 	contract.record("embed_malformed_reorder", embedRequest(http.MethodPut, queue, "bad body"), 400)
 
-	contract.request("browser_start", http.MethodPost, browser+"/turns", map[string]any{"text": "browser active"}, 200)
+	active := contract.recordQueuedTurn("browser_start", hn.do(http.MethodPost, browser+"/turns", map[string]any{"text": "browser active"}))
 	select {
 	case <-chat.started:
 	case <-time.After(3 * time.Second):
 		t.Fatal("the original worker did not start the turn")
 	}
-	contract.record("embed_start", embedRequest(http.MethodPost, "/turns", map[string]any{"text": "embed waiting"}), 200)
-	contract.request("browser_append", http.MethodPost, browser+"/turns", map[string]any{"text": "browser waiting"}, 200)
-	events, unsubscribe, err := hn.h.Solo.Subscribe(session.ID, session.UserID, -1)
+	first := contract.recordQueuedTurn("embed_start", embedRequest(http.MethodPost, "/turns", map[string]any{"text": "embed waiting"}))
+	second := contract.recordQueuedTurn("browser_append", hn.do(http.MethodPost, browser+"/turns", map[string]any{"text": "browser waiting"}))
+	events, unsubscribe, err := hn.h.Solo.Subscribe(session.ID, session.UserID, -1, "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer unsubscribe()
 	activeID, firstID, secondID := expectM4SoloQueueIDs(t, events)
+	if active != activeID || first != firstID || second != secondID {
+		t.Fatal("HTTP message IDs do not match the session queue")
+	}
 	assertTurnStates(t, hn.do(http.MethodGet, browser+"?turnId="+activeID+"&turnId="+firstID, nil), map[string]string{activeID: "active", firstID: "queued"})
 	contract.record("embed_reorder", embedRequest(http.MethodPut, queue, map[string]any{"ids": []string{secondID, firstID}}), 200)
 	contract.request("browser_duplicate_reorder", http.MethodPut, browser+queue, map[string]any{"ids": []string{secondID, secondID}}, 409)
@@ -149,10 +168,10 @@ func expectM4SoloQueueInterrupted(t *testing.T, events <-chan chatsession.Event)
 	}
 }
 
-func m4SoloQueueBearer(t *testing.T, hn *harness, runID, user string) map[string]string {
+func m4SoloQueueBearer(t *testing.T, hn *harness, sessionID, user string) map[string]string {
 	t.Helper()
 	ticket, _, err := hn.h.Embed.IssueTicket(t.Context(), shareapi.EmbedClaims{
-		Kind: shareapi.EmbedSolo, RunID: runID, NodeID: models.SoloNodeID,
+		Kind: shareapi.EmbedSolo, SessionID: sessionID,
 		Username: user, GraspOrigin: "https://grasp.example",
 	})
 	if err != nil {
@@ -177,10 +196,4 @@ func (*m4SoloQueueChatter) Cancel(uint) {}
 
 func (*m4SoloQueueChatter) Steer(context.Context, uint, string, []models.PromptImage) (sandboxgw.SteerStatus, error) {
 	return sandboxgw.SteerDeclined, nil
-}
-
-type m4SoloQueueModelAligner struct{}
-
-func (m4SoloQueueModelAligner) AlignChatSettings(context.Context, uint, string, string, string) (sandboxops.ChatSwitch, error) {
-	return sandboxops.ChatSwitch{}, nil
 }

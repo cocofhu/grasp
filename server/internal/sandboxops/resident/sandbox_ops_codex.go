@@ -7,5 +7,5 @@ import (
 
 // SetCodexLogins wires the shared Hub into the resident Sandbox operations.
 func (s *Service) SetCodexLogins(hub *runtime.CodexLoginHub) {
-	s.codex = sandboxops.NewCodexResidents(hub)
+	s.chatLogins = sandboxops.NewCodexResidents(hub)
 }

@@ -32,14 +32,14 @@ func TestSandboxVNCRecycledAndBadHost(t *testing.T) {
 	fg := sandboxtest.New(t)
 	mgr := sandbox.NewManager(fg.Client(), sandbox.ManagerOptions{InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace"})
 	skills := agentcatalogtest.New(t.TempDir())
-	hostMCP := mcp.NewHost(artifact.NewLegacyService(db))
+	hostMCP := mcp.NewHost(mcp.NewArtifactStore(artifact.New(db, 0).API()))
 	sbx := resident.New(db, mgr, skills, hostMCP, resident.Options{Max: 2, IdleTTL: time.Minute}, ledgertest.Writer(db))
 	bsvc := browser.New(&nopSandboxExec{}, browser.Config{})
 	h := &Handlers{Browser: bsvc, Sbx: sbx}
 	r := gin.New()
 	r.GET("/ws/sandboxes/:sandboxId/vnc", h.SandboxVNC)
 
-	row := models.Sandbox{Name: "sb-gone", Purpose: "solo", Status: "running"}
+	row := models.Sandbox{Name: "sb-gone", ProjectID: new("vnc"), ProjectOwner: "alice", Status: "running"}
 	if err := db.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}

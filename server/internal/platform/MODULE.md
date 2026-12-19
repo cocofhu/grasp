@@ -28,6 +28,11 @@ None.
 
 Core infrastructure supplies common storage and transport contracts. Domain modules own their table definitions.
 
+The database package creates missing tables only while installing an empty
+store or resuming a matching, unfinished bootstrap. Reopening an installation
+and issuing setup codes both validate the live catalog against the embedded
+dialect snapshot. Neither operation repairs or migrates the schema.
+
 ## In-process state
 
 Individual infrastructure packages document their own startup settings and shared state.

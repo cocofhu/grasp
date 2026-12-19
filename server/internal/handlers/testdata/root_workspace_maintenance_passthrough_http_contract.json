@@ -5,7 +5,6 @@
     "cacheControl": "",
     "body": {
       "code": "authentication_required",
-      "error": "unauthorized",
       "message": "unauthorized"
     }
   },
@@ -15,7 +14,6 @@
     "cacheControl": "",
     "body": {
       "code": "authentication_required",
-      "error": "unauthorized",
       "message": "unauthorized"
     }
   },
@@ -28,9 +26,9 @@
       "extension": {
         "state": null
       },
+      "pendingTasks": 0,
       "safeToStop": true,
-      "soloTurns": 0,
-      "workflowDrivers": 0
+      "soloTurns": 0
     }
   },
   "conflict_null_status": {
@@ -39,7 +37,6 @@
     "cacheControl": "",
     "body": {
       "code": "maintenance_conflict",
-      "error": "workspace maintenance is blocked",
       "message": "workspace maintenance is blocked",
       "status": null
     }

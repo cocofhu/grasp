@@ -1,4 +1,4 @@
-import { applyAcp, type AcpReply, type ReplyStep, type ToolLabeler } from '@/lib/run/acpReply'
+import { applyAcp, type AcpReply, type ReplyStep, type ToolLabeler } from '@/lib/conversation/acpReply'
 import type { ArtifactAttachment, ChatMessageMetadata, ClarifyImage, ReactAnnotation, ReactForm, ReactQuestion } from '@/lib/shared/types'
 import type { MessageReference, SoloMessage } from '@/lib/api/apiTypes'
 
@@ -36,23 +36,6 @@ function addMs(iso: string, ms?: number): string | undefined {
   const t = Date.parse(iso)
   if (!Number.isFinite(t) || !ms) return undefined
   return new Date(t - ms).toISOString()
-}
-
-/** Replies saved before #1475 kept at most this many frames and lost the rest. The server folds
- * them on read and flags them with eventsTruncated; an unfolded copy still has exactly this many. */
-const LEGACY_EVENT_CAP = 6000
-
-/** What full says after the text shown, with its own leading whitespace, comparing without whitespace; null when shown is not where full starts. */
-export function textAfter(shown: string, full: string): string | null {
-  let i = 0
-  for (let j = 0; j < shown.length; j++) {
-    if (/\s/.test(shown[j]!)) continue
-    while (i < full.length && /\s/.test(full[i]!)) i++
-    if (full[i] !== shown[j]) return null
-    i++
-  }
-  const rest = full.slice(i)
-  return rest.trim() ? rest.trimEnd() : ''
 }
 
 /** Rebuilds the transcript from persisted messages. */
@@ -93,15 +76,6 @@ export function turnsFromMessages(messages: SoloMessage[], label: ToolLabeler, t
       if (!turn.steps.length && m.content) {
         turn.text = m.content
         turn.steps.push({ kind: 'message', text: m.content })
-      } else if (m.content && (m.eventsTruncated || m.events?.length === LEGACY_EVENT_CAP)) {
-        // The saved content keeps the whole reply; show what the cut timeline lost.
-        const rest = textAfter(turn.text, m.content)
-        if (rest) {
-          const last = turn.steps[turn.steps.length - 1]
-          if (last?.kind === 'message') last.text = last.text.replace(/\s+$/, '') + rest
-          else turn.steps.push({ kind: 'message', text: rest.trimStart() })
-          turn.text = m.content
-        }
       }
       if (m.status === 'ok' || m.status === 'failed' || m.status === 'stopped') turn.finalized = true
       if (m.status && m.status !== 'ok') turn.status = m.status

@@ -2,7 +2,6 @@ package prompts
 
 import (
 	"errors"
-	"net/http"
 	"strings"
 
 	"github.com/cocofhu/grasp/internal/apperr"
@@ -24,8 +23,6 @@ func APIError(status int, key Key, args Args) *apperr.Error {
 func (e *Error) APIError(status int) *apperr.Error {
 	code := apperr.Code(strings.ReplaceAll(string(e.Key), ".", "_"))
 	switch e.Key {
-	case GraphEdgeMismatch, GraphFanoutAmbiguous, GraphSuccessMissing, GraphSuccessCycle, GraphEdgeUnsupported, GraphUnknownNodeType, GraphRollbackLimitInvalid:
-		status = http.StatusBadRequest
 	case CommandAttachments:
 		code = apperr.CommandHasAttachments
 	case CommandSharedContext:

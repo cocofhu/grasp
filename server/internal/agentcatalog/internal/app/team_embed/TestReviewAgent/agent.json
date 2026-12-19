@@ -12,22 +12,8 @@
     }
   ],
   "capabilities": {
-    "interaction": "auto",
     "tools": [
       "set_preview"
-    ],
-    "reads": [
-      "*"
-    ],
-    "writes": [
-      {
-        "schema": "test_result",
-        "required": true
-      },
-      {
-        "schema": "review",
-        "required": true
-      }
     ]
   }
 }

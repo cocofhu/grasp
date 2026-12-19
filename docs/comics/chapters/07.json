@@ -288,7 +288,7 @@
         "dialogue": [
           [["豆包娘", "手机小键盘敲`@`再切分类，拇指要抽筋啦！"]],
           [["Kimi娘", "别硬敲！点旁边的`+`菜单，手指直点标签选！"]],
-          [["豆包娘", "单手点两下秒喂资料，通勤审批太爽啦！"]],
+          [["豆包娘", "单手点两下秒喂资料，通勤协作太爽啦！"]],
           [["Kimi娘", "电脑敲`@`或拖，手机点`+`指尖飞，照样丝滑！"]]
         ]
       },
@@ -298,7 +298,7 @@
         "dialogue": [
           [["Doubao-chan", "Switching mobile keyboards for @ and tabs is giving my thumb cramps!"]],
           [["Kimi-chan", "Skip typing! Tap the + menu right beside the box and pick a tab!"]],
-          [["Doubao-chan", "Two thumb taps and sent—approving tasks on the subway feels awesome!"]],
+          [["Doubao-chan", "Two thumb taps and sent—sharing files on the subway feels awesome!"]],
           [["Kimi-chan", "Type @ or drag on desktop, tap + on mobile—silky smooth everywhere!"]]
         ]
       }
@@ -343,7 +343,7 @@
         "summary": "Drop just an @ reference with zero text—Grasp launches and auto-titles from it!",
         "dialogue": [
           [["Doubao-chan", "This issue explains everything—do I still have to type filler text to send?"]],
-          [["GPT-chan", "Zero words needed—it even auto-titles the run from your first ref."]],
+          [["GPT-chan", "Zero words needed—it even auto-titles the session from your first ref."]],
           [["Doubao-chan", "No naming, no preamble—just drop the chip and launch!"]],
           [["Kimi-chan", "A clear issue is its own brief—drop the ref and go straight to work!"]]
         ]
@@ -369,29 +369,6 @@
           [["Claude-chan", "Modes have different repo scopes—it clears mismatched refs but keeps your text!"]],
           [["DeepSeek-chan", "False alarm! Carrying another repo's refs into the wrong run would've been chaos!"]],
           [["Claude-chan", "Mismatched refs clear cleanly, while your carefully written prompt stays safe!"]]
-        ]
-      }
-    },
-    {
-      "id": "137",
-      "zh-CN": {
-        "title": "匿名审批页禁引用",
-        "summary": "匿名审批页禁用`@`引用，守住工作区私有边界！",
-        "dialogue": [
-          [["GLM娘", "我审批能用`@`，外部匿名审批页咋藏起来了？"]],
-          [["Claude娘", "安全隔离！绝不能让未登录访客用`@`翻私有库！"]],
-          [["Grok娘", "啧，想敲个`@`顺走你们机密会话都没门！"]],
-          [["Claude娘", "匿名访客只看该看的那份，不准满屋翻抽屉！"]]
-        ]
-      },
-      "en": {
-        "title": "No @ on Guest Approvals",
-        "summary": "Anonymous approval links hide @ references to protect private workspace data!",
-        "dialogue": [
-          [["GLM-chan", "I have @ in my approval box—why is it hidden on external guest links?"]],
-          [["Claude-chan", "Security isolation! Unauthenticated guests must never browse private repos via @!"]],
-          [["Grok-chan", "Drat—can't even type @ to snoop on your secret chats!"]],
-          [["Claude-chan", "Guests see only the item up for approval—no rummaging through your drawers!"]]
         ]
       }
     },

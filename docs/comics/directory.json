@@ -6,7 +6,7 @@
         "zh-CN": "开始使用",
         "en": "Getting started"
       },
-      "feature": "014",
+      "feature": "002",
       "chapters": [
         1,
         2,
@@ -16,7 +16,8 @@
       "shortTitle": {
         "zh-CN": "开始使用",
         "en": "Getting started"
-      }
+      },
+      "artwork": "085"
     },
     {
       "slug": "environment",
@@ -57,21 +58,20 @@
     {
       "slug": "team",
       "title": {
-        "zh-CN": "工作流与团队",
-        "en": "Workflows and teams"
+        "zh-CN": "团队协作",
+        "en": "Team collaboration"
       },
-      "feature": "205",
+      "feature": "281",
       "chapters": [
-        11,
-        12,
         13,
         14,
         15
       ],
       "shortTitle": {
-        "zh-CN": "工作流",
-        "en": "Workflows"
-      }
+        "zh-CN": "团队",
+        "en": "Team"
+      },
+      "artwork": "161"
     },
     {
       "slug": "deployment",
@@ -87,7 +87,6 @@
         21,
         22,
         23,
-        24,
         25
       ],
       "shortTitle": {

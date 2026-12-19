@@ -6,75 +6,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 )
-
-func TestToolSessionInvalidationsCoalesceAndCleanUp(t *testing.T) {
-	h := NewHost(&memOutcomeStore{})
-	grantScope(h, "a")
-	grantScope(h, "b")
-	sid := h.newToolSession("a")
-	otherSID := h.newToolSession("b")
-	stream := &toolStream{wake: make(chan struct{}, 1), done: make(chan struct{})}
-	other := &toolStream{wake: make(chan struct{}, 1), done: make(chan struct{})}
-	h.toolSessions["a"][sid].stream = stream
-	h.toolSessions["b"][otherSID].stream = other
-	h.SetOutcomeAllowed("a", true)
-	<-stream.wake
-	h.SetOutcomeAllowed("a", true)
-	select {
-	case <-stream.wake:
-		t.Fatal("setting the same flag must not send another notification")
-	default:
-	}
-	for i := 0; i < 100; i++ {
-		h.SetOutcomeAllowed("a", i%2 != 0)
-	}
-	if len(stream.wake) != 1 {
-		t.Fatal("slow subscriber must retain exactly one invalidation")
-	}
-	if len(other.wake) != 0 {
-		t.Fatal("notification leaked to another run")
-	}
-	endScope(h, "a")
-	select {
-	case <-stream.done:
-	default:
-		t.Fatal("ending the scope must close the stream")
-	}
-	if h.hasToolSession("a", sid) || h.OutcomeAllowed("a") || h.ToolsListGeneration("a") != 0 {
-		t.Fatal("ending the scope must clear session and tool-surface state")
-	}
-	if !h.hasToolSession("b", otherSID) {
-		t.Fatal("ending the scope affected another run")
-	}
-	h.deleteToolSession("b", otherSID)
-	h.deleteToolSession("b", otherSID) // idempotent cleanup must not close twice
-	if len(h.toolSessions) != 0 {
-		t.Fatal("empty session maps must be removed")
-	}
-}
-
-func TestToolSessionConcurrentChangeAndCleanup(t *testing.T) {
-	h := NewHost(&memOutcomeStore{})
-	grantScope(h, "r")
-	var wg sync.WaitGroup
-	for i := 0; i < 8; i++ {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			for j := 0; j < 100; j++ {
-				sid := h.newToolSession("r")
-				h.SetOutcomeAllowed("r", j%2 == 0)
-				h.deleteToolSession("r", sid)
-			}
-		}()
-	}
-	wg.Wait()
-	endScope(h, "r")
-}
 
 func TestAcceptsEventStream(t *testing.T) {
 	for _, tc := range []struct {
@@ -98,7 +32,7 @@ func (brokenMCPBody) Read([]byte) (int, error) { return 0, errors.New("broken re
 func (brokenMCPBody) Close() error             { return nil }
 
 func TestRunHTTPTransportErrorsAndLegacyPOST(t *testing.T) {
-	h := NewHost(&memOutcomeStore{})
+	h := NewHost(&memoryArtifacts{})
 	token := grantScope(h, "r")
 	sid := h.newToolSession("r")
 	for _, tc := range []struct {
@@ -121,7 +55,7 @@ func TestRunHTTPTransportErrorsAndLegacyPOST(t *testing.T) {
 			r.Header.Set(mcpSessionHeader, tc.session)
 			r.Header.Set("Accept", tc.accept)
 			w := httptest.NewRecorder()
-			h.ServeRunHTTP(w, r, "r", token)
+			h.ServeSessionHTTP(w, r, "r", token)
 			if w.Code != tc.status {
 				t.Fatalf("status=%d want=%d body=%s", w.Code, tc.status, w.Body)
 			}
@@ -133,12 +67,12 @@ func TestRunHTTPTransportErrorsAndLegacyPOST(t *testing.T) {
 	w := httptest.NewRecorder()
 	r := httptest.NewRequest(http.MethodPost, "/mcp", nil)
 	r.Body = brokenMCPBody{}
-	h.ServeRunHTTP(w, r, "r", token)
+	h.ServeSessionHTTP(w, r, "r", token)
 	if w.Code != http.StatusBadRequest {
 		t.Fatalf("broken body: %d", w.Code)
 	}
 	w = httptest.NewRecorder()
-	h.ServeRunHTTP(w, r, "r", "wrong")
+	h.ServeSessionHTTP(w, r, "r", "wrong")
 	if w.Code != http.StatusUnauthorized {
 		t.Fatalf("wrong token: %d", w.Code)
 	}
@@ -152,7 +86,7 @@ func TestRunHTTPTransportErrorsAndLegacyPOST(t *testing.T) {
 		r := httptest.NewRequest(http.MethodPost, "https://mcp.example/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"ping"}`))
 		r.Header.Set("Origin", origin)
 		w := httptest.NewRecorder()
-		h.ServeRunHTTP(w, r, "r", token)
+		h.ServeSessionHTTP(w, r, "r", token)
 		want := http.StatusForbidden
 		if origin == "https://mcp.example" {
 			want = http.StatusOK
@@ -164,9 +98,9 @@ func TestRunHTTPTransportErrorsAndLegacyPOST(t *testing.T) {
 }
 
 // A session ID the server forgot (restart, another replica) is re-adopted for
-// a valid token, but never once the scope ended or while another run holds it.
+// a valid token, but never once the scope ended or while another conversation holds it.
 func TestRunHTTPReadoptsUnknownSessionOnlyForBoundToken(t *testing.T) {
-	h := NewHost(&memOutcomeStore{})
+	h := NewHost(&memoryArtifacts{})
 	token := grantScope(h, "r")
 	sid := h.newToolSession("r")
 	h.closeToolSessionsLocked("r")
@@ -174,7 +108,7 @@ func TestRunHTTPReadoptsUnknownSessionOnlyForBoundToken(t *testing.T) {
 		r := httptest.NewRequest(http.MethodPost, "/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"ping"}`))
 		r.Header.Set(mcpSessionHeader, sid)
 		w := httptest.NewRecorder()
-		h.ServeRunHTTP(w, r, "r", tok)
+		h.ServeSessionHTTP(w, r, "r", tok)
 		return w.Code
 	}
 	if got := ping(token); got != http.StatusOK {
@@ -186,7 +120,7 @@ func TestRunHTTPReadoptsUnknownSessionOnlyForBoundToken(t *testing.T) {
 	grantScope(h, "other")
 	foreign := h.newToolSession("other")
 	if h.adoptToolSession("r", foreign) {
-		t.Fatal("a session live under another run must not be adopted")
+		t.Fatal("a session live under another conversation must not be adopted")
 	}
 	endScope(h, "r")
 	if got := ping(token); got != http.StatusUnauthorized {
@@ -202,7 +136,7 @@ func (*unflushableMCPWriter) Write(p []byte) (int, error) { return len(p), nil }
 func (*unflushableMCPWriter) WriteHeader(int)             {}
 
 func TestToolStreamCannotFlushReleasesSubscription(t *testing.T) {
-	h := NewHost(&memOutcomeStore{})
+	h := NewHost(&memoryArtifacts{})
 	grantScope(h, "r")
 	sid := h.newToolSession("r")
 	w := &unflushableMCPWriter{header: make(http.Header)}
@@ -214,7 +148,7 @@ func TestToolStreamCannotFlushReleasesSubscription(t *testing.T) {
 }
 
 func TestToolStreamCanceledRequestReleasesSubscription(t *testing.T) {
-	h := NewHost(&memOutcomeStore{})
+	h := NewHost(&memoryArtifacts{})
 	grantScope(h, "r")
 	sid := h.newToolSession("r")
 	ctx, cancel := context.WithCancel(context.Background())
@@ -237,7 +171,7 @@ func TestToolStreamCanceledRequestReleasesSubscription(t *testing.T) {
 }
 
 func TestCloseToolStreamsEndsStreamsKeepsSessions(t *testing.T) {
-	h := NewHost(&memOutcomeStore{})
+	h := NewHost(&memoryArtifacts{})
 	grantScope(h, "r")
 	sid := h.newToolSession("r")
 	done := make(chan struct{})

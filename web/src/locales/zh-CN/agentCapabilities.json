@@ -1,0 +1,69 @@
+{
+  "agentCapabilities": {
+    "tools": {
+      "ask_question": {
+        "label": "提问",
+        "desc": "提供选项，等待用户选择。"
+      },
+      "ask_form": {
+        "label": "表单收集",
+        "desc": "用表单收集环境地址等明文信息。"
+      },
+      "set_artifact_preview": {
+        "label": "产物预览",
+        "desc": "在对话旁展示产物或页面草稿。"
+      },
+      "set_preview": {
+        "label": "应用预览",
+        "desc": "在沙箱中运行应用，实时预览并选取元素。"
+      },
+      "workspace_create": {
+        "label": "创建子工作区",
+        "desc": "准备仓库和分支，不创建会话或发送消息。"
+      },
+      "agent_handoff": {
+        "label": "交接任务",
+        "desc": "由另一位助手在新会话中立即开始，可随时停止。"
+      },
+      "read_artifact": {
+        "label": "读取产物",
+        "desc": "打开会话中的产物。"
+      },
+      "write_artifact": {
+        "label": "写入产物",
+        "desc": "在会话中创建或更新产物。"
+      },
+      "list_artifacts": {
+        "label": "列出产物",
+        "desc": "查看本会话的产物列表。"
+      },
+      "upload_image_artifact": {
+        "label": "上传图片",
+        "desc": "将图片保存为会话产物。"
+      },
+      "get_history": {
+        "label": "读取历史",
+        "desc": "查看本会话中较早的消息。"
+      },
+      "read_reference": {
+        "label": "读取引用",
+        "desc": "查看用户添加的引用内容。"
+      },
+      "send_file": {
+        "label": "发送文件",
+        "desc": "将文件发送到本会话。"
+      },
+      "upload_file_artifact": {
+        "label": "上传文件",
+        "desc": "将文件保存为会话产物。"
+      },
+      "send_artifact": {
+        "label": "发送产物",
+        "desc": "将已有产物发送到本会话。"
+      }
+    },
+    "errors": {
+      "tool": "工具「{value}」不可授权"
+    }
+  }
+}

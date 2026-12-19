@@ -152,7 +152,7 @@ func TestManagerCreateUsesSANDBOXInject(t *testing.T) {
 	if _, ok := env["GIT_SSH_KNOWN_HOSTS"]; ok {
 		t.Fatal("GIT_SSH_KNOWN_HOSTS must not appear in create env")
 	}
-	// Prefer Env inject; gateway config.bundleUrl should stay unset.
+	// The gateway request carries the entire input set in Env.
 	if cfg, _ := fg.lastCreate["config"].(map[string]any); cfg != nil {
 		t.Fatalf("expected no gateway config inject when SANDBOX_INJECT used, got %+v", cfg)
 	}

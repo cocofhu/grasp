@@ -4,8 +4,8 @@ import "testing"
 
 func TestSetEnvRoundtrip(t *testing.T) {
 	s := &Sandbox{}
-	if len(s.Env()) != 0 {
-		t.Fatalf("empty: %v", s.Env())
+	if got, err := s.Env(); err != nil || len(got) != 0 {
+		t.Fatalf("empty: %v, %v", got, err)
 	}
 	s.SetEnv(nil)
 	if s.EnvJSON != "" {
@@ -16,8 +16,8 @@ func TestSetEnvRoundtrip(t *testing.T) {
 		t.Fatalf("empty encode: %q", s.EnvJSON)
 	}
 	s.SetEnv(map[string]string{"A": "1", "B": "two"})
-	got := s.Env()
-	if got["A"] != "1" || got["B"] != "two" {
+	got, err := s.Env()
+	if err != nil || got["A"] != "1" || got["B"] != "two" {
 		t.Fatalf("%v", got)
 	}
 }
@@ -41,28 +41,28 @@ func TestSetEndpointsRoundtrip(t *testing.T) {
 func TestSetLabelsRoundtrip(t *testing.T) {
 	s := &Sandbox{}
 	s.SetLabels(map[string]string{"team": "ops", "env": "dev"})
-	got := s.Labels()
-	if got["team"] != "ops" || got["env"] != "dev" {
+	got, err := s.Labels()
+	if err != nil || got["team"] != "ops" || got["env"] != "dev" {
 		t.Fatalf("%v", got)
 	}
 }
 
-func TestBadJSONDecodeEmpty(t *testing.T) {
-	s := &Sandbox{
-		EnvJSON:       "{not-json",
-		EndpointsJSON: "[]",
-		LabelsJSON:    "{",
+func TestInvalidEnvOrLabelsNeverReturnPartialData(t *testing.T) {
+	for _, data := range []string{"{", "null", "[]", `{"valid":"yes","invalid":null}`, `{"valid":"yes","invalid":1}`} {
+		s := &Sandbox{EnvJSON: data, LabelsJSON: data}
+		if got, err := s.Env(); err == nil || got != nil {
+			t.Fatalf("decoded invalid env %q: %v", data, got)
+		}
+		if got, err := s.Labels(); err == nil || got != nil {
+			t.Fatalf("decoded invalid labels %q: %v", data, got)
+		}
 	}
-	if len(s.Env()) != 0 {
-		t.Fatalf("env: %v", s.Env())
-	}
-	// EndpointsJSON that is valid JSON but not object → decodeIntMap returns empty on type mismatch...
-	// actually Unmarshal into map fails for array → empty
+}
+
+func TestInvalidEndpointMap(t *testing.T) {
+	s := &Sandbox{EndpointsJSON: "[]"}
 	if len(s.Endpoints()) != 0 {
 		t.Fatalf("endpoints: %v", s.Endpoints())
-	}
-	if len(s.Labels()) != 0 {
-		t.Fatalf("labels: %v", s.Labels())
 	}
 
 	s.EndpointsJSON = `{"not-int":"x","22":"h:22"}`

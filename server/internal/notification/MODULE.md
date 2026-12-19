@@ -6,15 +6,11 @@ Shared platform services.
 
 ## Responsibilities
 
-Notification lists completed and failed workflow runs for the signed-in account. It owns the `notification_reads` and `notification_baselines` tables. Run owns the terminal-run query and provides the fields used by the inbox through `run/api.NotificationRunReader`.
+The inbox lists the signed-in account’s closed and failed sessions. The [session query](../solo/internal/store/notification.go) supplies titles, status and timestamps in descending order of last update and session ID. The service computes read counts before filtering and pagination.
 
-- `api` defines the notification view, service methods and validation errors.
-- `internal/store` reads the account baseline and existing markers and preserves insert-ignore on the existing unique constraints.
-- `Service` orders items by approximate completion time and run ID, then applies the read filter and pagination. The filtered total and inbox-wide read counts are computed before paging.
+First access establishes the account baseline. Older items count as read. A single read request includes `sessionId`. The service checks ownership and terminal status before writing a marker. Mark-all reads the account’s unread items on the server. A unique account and session key makes repeat writes idempotent.
 
-First access establishes the account baseline. Runs finishing at or before that time count as read without a marker. Mark-all scans unread runs in the same order as the inbox and writes one marker at a time. The existing unique constraints serialize duplicate inserts. The module uses the existing database handle, registration sequence and transaction boundaries.
-
-`GET /api/notifications`, `POST /api/notifications/read` and `POST /api/notifications/read-all` are documented in `server/openapi/paths/notification.yaml`. [`httpapi`](httpapi/notifications.go) serves them; the HTTP layer passes in the session account and the API error format, and the Gin router keeps the session middleware, origin checks, drain behavior and registration order.
+The [HTTP adapter](httpapi/notifications.go) serves `GET /api/notifications`, `POST /api/notifications/read` and `POST /api/notifications/read-all` behind the browser session middleware.
 
 ## Owned tables
 
@@ -30,7 +26,7 @@ Consumers use the `api` notification view and read-marker operations.
 ## Allowed dependencies
 
 <!-- BEGIN GENERATED: allowed dependencies -->
-- `run`
+- `solo`
 <!-- END GENERATED: allowed dependencies -->
 
 ## Invariants

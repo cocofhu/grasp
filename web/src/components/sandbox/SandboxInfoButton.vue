@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
+import ConversationActions from '@/components/projects/ConversationActions.vue'
 import { fmtCost } from '@/components/token-analytics/tokenAnalyticsShared'
 import Icon from '@/components/ui/Icon.vue'
 import AppButton from '@/components/ui/AppButton.vue'
@@ -9,7 +10,7 @@ import AppSwitch from '@/components/ui/AppSwitch.vue'
 import TruncatedTextTooltip from '@/components/ui/TruncatedTextTooltip.vue'
 import { api } from '@/lib/api/api'
 import type { SoloSession, SoloTaskInfo } from '@/lib/api/apiTypes'
-import { fmtTokenCount } from '@/lib/run/tokenUsage'
+import { fmtTokenCount } from '@/lib/conversation/tokenUsage'
 import { copyToClipboard } from '@/lib/shared/copyToClipboard'
 import { LANGUAGE_NAMES } from '@/lib/shared/locale'
 import { formatBytes, relTime } from '@/lib/shared/format'
@@ -29,6 +30,7 @@ const props = withDefaults(defineProps<{
   waking: boolean
   /** Embedded views show state only. */
   readonly?: boolean
+  conversationActions?: { close: () => void; remove: () => void }
   /** The action whose request is in flight. */
   pending?: SandboxAction
   keepAliveSaving?: boolean
@@ -242,6 +244,8 @@ function onKeydown(e: KeyboardEvent) {
   }
 }
 
+watch(() => props.session.id, () => hide())
+
 watch(open, (value) => {
   if (value) {
     document.addEventListener('pointerdown', onDocPointer, true)
@@ -378,6 +382,13 @@ function onIDELaunch() {
               <span class="text-right tabular-nums text-txt2">{{ backupText }}</span>
             </div>
           </section>
+          <ConversationActions
+            v-if="!readonly && conversationActions"
+            class="sandbox-info-conversation"
+            :session="session"
+            v-on="conversationActions"
+            @dismiss="hide(true)"
+          />
         </div>
 
         <footer class="sandbox-info-footer">
@@ -441,18 +452,6 @@ function onIDELaunch() {
                     </TruncatedTextTooltip>
                     <span v-else class="sandbox-info-note">{{ taskInfo?.usage.unpricedTotal ? t('pages.tokenAnalytics.kpiCostUnpriced') : '—' }}</span>
                   </dd>
-                  <template v-if="taskInfo?.workflowRuns.length">
-                    <dt>{{ t('pages.solo.sandboxInfo.details.workflowRuns') }}</dt>
-                    <dd>
-                      <ul class="space-y-0.5" data-testid="sandbox-info-workflow-runs">
-                        <li v-for="run in taskInfo.workflowRuns" :key="run.id">
-                          <RouterLink class="sandbox-info-link block truncate" :to="`/runs/${encodeURIComponent(run.id)}`" :title="run.workflowName" @click="hide()">
-                            {{ run.workflowName }}
-                          </RouterLink>
-                        </li>
-                      </ul>
-                    </dd>
-                  </template>
                 </dl>
                 <dl class="sandbox-info-rows">
                   <dt>{{ t('pages.solo.sandboxInfo.details.agent') }}</dt>
@@ -465,8 +464,8 @@ function onIDELaunch() {
                   <dd class="truncate" :title="repoText">{{ repoText }}</dd>
                   <dt>{{ t('pages.solo.sandboxInfo.details.workdir') }}</dt>
                   <dd class="flex items-center justify-end gap-1">
-                    <span class="min-w-0 break-all font-mono">{{ SANDBOX_WORKSPACE }}</span>
-                    <button type="button" class="sandbox-info-copy" :aria-label="t('pages.solo.sandboxInfo.copy')" @click="copy('workdir', SANDBOX_WORKSPACE)">
+                    <span class="min-w-0 break-all font-mono">{{ session.workDir || SANDBOX_WORKSPACE }}</span>
+                    <button type="button" class="sandbox-info-copy" :aria-label="t('pages.solo.sandboxInfo.copy')" @click="copy('workdir', session.workDir || SANDBOX_WORKSPACE)">
                       <Icon :name="copied === 'workdir' ? 'check' : 'copy'" :size="12" aria-hidden="true" />
                     </button>
                   </dd>
@@ -566,6 +565,7 @@ function onIDELaunch() {
 }
 .sandbox-info-row-label { flex: none; color: rgb(var(--c-txt2)); }
 .sandbox-info-runtime .sandbox-info-note { margin: -1px 0 4px; }
+.sandbox-info-conversation { margin-top: 6px; padding-top: 6px; border-top: 1px solid rgb(var(--c-line)); }
 .sandbox-info-footer {
   display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 43px;
   padding: 5px 10px 5px 9px; border-top: 1px solid rgb(var(--c-line));

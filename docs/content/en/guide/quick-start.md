@@ -13,6 +13,8 @@ keywords: [install, self-host, start.sh, Docker, sign in, doctor]
 
 You need a Linux host with Git, Docker, and Docker Compose installed. The startup script pulls the published images and starts both the Grasp server and its Docker sandbox gateway on the host. For shared hosts, production environments, Kubernetes, or E2B, start with [Deployment configuration](/en/help/configuration/).
 
+> This release needs a separate empty database for each of Grasp and the gateway, fresh data directories and dedicated sandbox resources. Existing data will not migrate automatically. Keep the previous deployment and its data together for rollback.
+
 ## Start the published stack {#start}
 
 The release Compose setup uses host networking. By default, Grasp and the Docker gateway listen on all host interfaces on ports `8080` and `8899`. For local evaluation, restrict both ports to localhost with host firewall or security group rules.
@@ -23,7 +25,7 @@ cd grasp
 ./start.sh -d
 ```
 
-Open [http://localhost:8080](http://localhost:8080) on the host, run `./start.sh setup-code` to issue a one-time setup code, and create the first administrator account in the browser (use `./start.sh dev setup-code` for the source development mode). Start fresh installations with an empty database, empty data directories, and dedicated sandbox resources.
+Open [http://localhost:8080](http://localhost:8080) on the host, run `./start.sh setup-code` to issue a one-time setup code, and create the first administrator account in the browser (use `./start.sh dev setup-code` for the source development mode).
 
 Verify both health endpoints from the host:
 

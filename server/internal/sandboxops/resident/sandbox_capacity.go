@@ -3,12 +3,12 @@ package resident
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/cocofhu/grasp/internal/models"
-	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox"
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
-	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/record"
-	"github.com/cocofhu/grasp/internal/sandboxops"
+	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/api/record"
+	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox/api/storage"
 )
 
 type SandboxCapacity = sandboxapi.Capacity
@@ -34,39 +34,24 @@ func (s *Service) createSandboxRow(row *sandboxrecord.Resident) error {
 	})
 }
 
-func (s *Service) admitSoloOpening(row *sandboxrecord.Resident, workflow bool) (*sandboxrecord.Resident, error) {
-	if !workflow {
-		return nil, s.createSandboxRow(row)
-	}
-	records := sandboxrecords.NewRecords(s.db)
-	var prior *sandboxrecord.Resident
-	err := s.admitSandbox(func(ctx context.Context) error {
-		var err error
-		prior, err = records.WorkflowResident(ctx, row.RunID, row.ThreadID)
-		if err != nil || prior != nil {
-			return err
-		}
-		return records.InsertAdmitted(ctx, row)
-	})
-	if err == nil {
-		return prior, nil
-	}
-	var limit sandboxops.ErrSandboxLimit
-	if !errors.As(err, &limit) {
-		return nil, err
-	}
-	// A simultaneous opener can claim the last available slot. The
-	// reservation still belongs to this session and can be adopted.
-	if existing, lookupErr := records.WorkflowResident(context.Background(), row.RunID, row.ThreadID); lookupErr == nil && existing != nil {
-		return existing, nil
-	}
-	return nil, err
-}
-
 func (s *Service) admitSandbox(insert func(context.Context) error) error {
-	s.capacityMu.Lock()
-	defer s.capacityMu.Unlock()
-	return s.admission.Create(insert)
+	attempt := func() error {
+		s.capacityMu.Lock()
+		defer s.capacityMu.Unlock()
+		return s.admission.Create(insert)
+	}
+	err := attempt()
+	if !errors.Is(err, sandboxapi.ErrCapacity) {
+		return err
+	}
+	// A gateway outage may have left an uncertain reservation. Recheck
+	// outside both the quota lock and the transaction before rejecting.
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	if s.startup.RetryStarts(ctx) {
+		return attempt()
+	}
+	return err
 }
 
 // reserveSandbox includes recovery in the same quota as creation. Its caller

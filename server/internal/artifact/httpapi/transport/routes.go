@@ -6,8 +6,8 @@ import (
 	"net/http"
 	"path/filepath"
 	"strings"
+	"time"
 
-	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/artifact/api"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/gin-gonic/gin"
@@ -15,21 +15,17 @@ import (
 
 // Config binds the existing HTTP writers and dependencies to the artifact routes.
 type Config struct {
-	Artifacts     func() api.Service
-	Run           func(string) (models.Run, bool)
-	ServeFile     func(*gin.Context, bool)
-	ArtifactWrite gin.HandlerFunc
+	Artifacts func() api.Service
+	User      func(*gin.Context) (string, bool)
+	Session   func(c *gin.Context, id string) (title string, created time.Time, ok bool)
+	ServeFile func(*gin.Context, bool)
 
 	Page       func(*gin.Context) (page, pageSize int, ok bool)
 	Envelope   func(items any, total, page, pageSize int) gin.H
 	Attachment func(string) string
 
 	WriteError       func(*gin.Context, error)
-	WriteErrorStatus func(*gin.Context, int, error)
-	WriteCodedError  func(*gin.Context, *apperr.Error, gin.H)
-	WritePublicError func(*gin.Context, *apperr.Error, gin.H)
 	ArtifactNotFound error
-	RunNotFound      error
 }
 
 // ServeOpenedArtifact writes the same file response for every artifact entry point.

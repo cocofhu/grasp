@@ -126,7 +126,7 @@ func TestPostgresSandboxPersistence(t *testing.T) {
 	if err != nil || len(rows) != 1 || rows[0].ID != sb.ID || rows[0].Status != models.StatusRunning || rows[0].Endpoints()[22] != "127.0.0.1:2222" {
 		t.Fatalf("sandbox metadata after restart: rows=%+v err=%v", rows, err)
 	}
-	if _, err := conn.Exec(ctx, "DROP TABLE gateway_schema_v1"); err != nil {
+	if _, err := conn.Exec(ctx, "DROP TABLE gateway_bootstrap"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := conn.Exec(ctx, "ALTER TABLE sandboxes ADD COLUMN purpose text"); err != nil {
@@ -141,4 +141,9 @@ func TestPostgresSandboxPersistence(t *testing.T) {
 	if !strings.Contains(err.Error(), "empty sandbox-gateway database") {
 		t.Fatalf("unexpected error for a shared database: %v", err)
 	}
+}
+
+func TestPostgresSchemaSnapshot(t *testing.T) {
+	cfg, _ := postgresTestDatabase(t)
+	database.CheckSnapshotForTest(t, cfg)
 }

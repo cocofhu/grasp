@@ -5,13 +5,12 @@ import (
 	"net/url"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/agentcatalog"
 	"github.com/cocofhu/grasp/internal/lang"
 )
 
 func TestProtectedOnboardingAgentRejectsDeleteAndRename(t *testing.T) {
 	hn := newHarness(t)
-	names := append(append([]string{}, agentcatalog.CanonicalOnboardingNames(lang.ZH)...), agentcatalog.CanonicalOnboardingNames(lang.EN)...)
+	names := append(append([]string{}, hn.agents.Builtins().CanonicalOnboardingNames(lang.ZH)...), hn.agents.Builtins().CanonicalOnboardingNames(lang.EN)...)
 	for _, name := range names {
 		w := hn.do(http.MethodPost, "/api/agents", map[string]any{"inheritModel": false, "acpBackend": "cursor", "name": name})
 		if w.Code != http.StatusCreated {
