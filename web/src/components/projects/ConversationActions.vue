@@ -17,7 +17,6 @@ const { sessions } = useSoloSessions()
 const project = computed(() => projects.value.find((row) => row.id === session.projectId))
 const current = computed(() => project.value?.spaces.find((row) => row.id === session.spaceId))
 const targets = computed(() => sessions.value.filter((row) => row.sourceSessionId === session.id))
-const latest = computed(() => targets.value[0])
 const closed = computed(() => session.status === 'closed' || session.status === 'error')
 
 function workspace(kind: 'inspect' | 'child') {
@@ -26,17 +25,6 @@ function workspace(kind: 'inspect' | 'child') {
 </script>
 
 <template>
-  <button
-    v-if="latest"
-    type="button"
-    class="flex min-w-0 max-w-48 items-center gap-1 rounded-lg bg-accent/10 px-2 py-1 text-xs font-medium text-accent-2"
-    data-testid="handoff-target"
-    :title="t('projects.started', { agent: latest.agentName })"
-    @click="router.push('/solo/' + latest.id)"
-  >
-    <Icon name="users" :size="14" />
-    <span class="truncate">{{ latest.agentName }} · {{ t('projects.openTarget') }}</span>
-  </button>
   <OptionsMenu v-slot="{ close }" test-id="conversation-options" :label="t('projects.more')">
     <button
       v-for="target in targets"

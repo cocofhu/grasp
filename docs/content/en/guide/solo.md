@@ -15,7 +15,7 @@ Create or choose a project on the home page and send a message, with or without 
 
 Choose a model independently for each chat. Manually opening another chat starts an empty conversation. Use the same workspace to share files or a [child workspace](/en/guide/workspaces/) for independent edits.
 
-An authorized agent can use [`agent_handoff`](/en/help/grasp-tool/#handoff) to start a new chat immediately. Only the explicit task goes to the recipient. History and attachments stay in the original chat. Use the notification or **Open conversation** in the original chat to follow progress, stop the task or continue the conversation. Stopping the original chat leaves the recipient running.
+An authorized agent can use [`agent_handoff`](/en/help/grasp-tool/#handoff) to start a new chat immediately. Only the explicit task goes to the recipient. History and attachments stay in the original chat. Choose **Open conversation** in the notification or select the recipient’s chat from **More actions** (…) in the original chat. There you can follow progress, stop the task or continue the conversation. Stopping the original chat leaves the recipient running.
 
 After a disconnect the client checks the receipt by conversation and request ID. An accepted request executes once. When its status is unknown, keep the draft until delivery can be verified.
 
