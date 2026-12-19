@@ -246,7 +246,13 @@ onBeforeUnmount(() => {
 .home-composer {
   container: home-composer / inline-size;
 }
+.home-composer :deep(.chat-input) {
+  min-height: min(8.5rem, 18dvh);
+}
 @container home-composer (max-width: 520px) {
+  .home-composer :deep(.chat-input) {
+    min-height: min(6.5rem, 14dvh);
+  }
   .home-composer :deep(.composer-tools) {
     flex-basis: 100%;
     gap: 5px;

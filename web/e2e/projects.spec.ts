@@ -44,6 +44,26 @@ test('the home project stays beside Send and keeps drafts separate even with a l
   await expect(input).toHaveValue('Notes draft')
 })
 
+test('the home composer keeps room for a multiline request and grows with longer drafts', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await installWorkspaceApiDefaults(page)
+  await routeApi(page, '**/api/projects', route => route.fulfill({ json: { projects: [shop] } }))
+  await page.goto('/workspace-config.html?view=/dashboard')
+  const input = page.getByTestId('home-input')
+  await expect(input).toBeEditable()
+  await page.evaluate(() => document.fonts.ready)
+  const toolbar = page.getByTestId('composer-shell-toolbar')
+  const initial = await input.evaluate(el => el.clientHeight)
+  const toolbarTop = (await toolbar.boundingBox())!.y
+  await input.fill('One\nTwo\nThree\nFour\nFive')
+  await expect.poll(() => input.evaluate(el => el.scrollHeight)).toBeLessThanOrEqual(initial + 1)
+  expect((await toolbar.boundingBox())!.y).toBeCloseTo(toolbarTop, 0)
+  await input.fill('One\nTwo\nThree\nFour\nFive\nSix\nSeven')
+  await expect.poll(() => input.evaluate(el => el.clientHeight)).toBeGreaterThan(initial)
+  await input.clear()
+  await expect.poll(() => input.evaluate(el => el.clientHeight)).toBe(initial)
+})
+
 test('a short phone leaves room for the navigation button below the last project', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 568 })
   await installWorkspaceApiDefaults(page)
