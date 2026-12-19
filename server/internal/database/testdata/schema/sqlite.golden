@@ -177,7 +177,7 @@ table "embed_tickets"
   index "idx_embed_tickets_run_id" ("run_id") unique=false
   index "idx_embed_tickets_ticket_hash" ("ticket_hash") unique=true
 
-table "grasp_schema_v3"
+table "grasp_schema_v4"
   column "id" type="INTEGER" nullable=true default=none
   primary key ("id")
 
@@ -256,7 +256,6 @@ table "projects"
   column "id" type="TEXT" nullable=true default=none
   column "name" type="TEXT" nullable=false default=none
   column "owner" type="TEXT" nullable=false default=none
-  column "personal" type="numeric" nullable=false default=none
   column "repos" type="TEXT" nullable=false default=none
   column "request_id" type="TEXT" nullable=false default=none
   column "revision" type="INTEGER" nullable=false default=none

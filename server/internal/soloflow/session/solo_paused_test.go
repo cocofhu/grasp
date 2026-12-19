@@ -20,7 +20,7 @@ type pausedTurnFixture struct {
 func newPausedTurnFixture(t *testing.T, status models.SoloStatus) pausedTurnFixture {
 	t.Helper()
 	solo, svc, gateway, db := newSoloFixture(t, 0, 2)
-	view, err := solo.Create(t.Context(), "alice", SoloCreateInput{AgentName: "agentA"})
+	view, err := solo.Create(t.Context(), "alice", SoloCreateInput{ProjectID: testProject(t, solo, nil), AgentName: "agentA"})
 	if err != nil {
 		t.Fatal(err)
 	}

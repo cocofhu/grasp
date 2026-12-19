@@ -55,7 +55,7 @@ func checkReleaseRetry(t *testing.T, recoverOnStartup bool) {
 	ctx := t.Context()
 	port, check := flakyReleaseBridge(t)
 	s, _, _, db := newSoloFixture(t, port, 1)
-	opened, err := s.Create(ctx, "alice", SoloCreateInput{AgentName: "agentA"})
+	opened, err := s.Create(ctx, "alice", SoloCreateInput{ProjectID: testProject(t, s, nil), AgentName: "agentA"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -147,7 +147,7 @@ func TestOldCloseCannotStopResumedConversation(t *testing.T) {
 func TestDeletedSessionDoesNotReuseArtifactNamespace(t *testing.T) {
 	s, source := readySource(t)
 	ctx := t.Context()
-	in := SoloCreateInput{RequestID: "first", AgentName: "agentA", Title: "original"}
+	in := SoloCreateInput{ProjectID: source.ProjectID, RequestID: "first", AgentName: "agentA", Title: "original"}
 	opened, err := s.Create(ctx, source.UserID, in)
 	if err != nil {
 		t.Fatal(err)

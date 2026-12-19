@@ -51,7 +51,6 @@ type Project struct {
 	SetupScripts   map[string]string `json:"setupScripts,omitempty"`
 	ID             string            `json:"id"`
 	Name           string            `json:"name"`
-	Personal       bool              `json:"personal"`
 	DefaultSpaceID string            `json:"defaultSpaceId"`
 	Spaces         []Space           `json:"spaces"`
 }

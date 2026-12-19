@@ -15,7 +15,7 @@ keywords: [API, OpenAPI, 项目, 会话, 消息回执, 子工作区, 交接]
 | --- | --- |
 | `GET /repositories` | 列出可供项目和工作区选择的 Git 仓库。 |
 | `POST /repositories` | 用 `name` 和 `repoUrl` 登记仓库。需要授权时加上 `credentialId`。 |
-| `GET /projects` | 列出当前账号的项目、个人空间和工作区。不会启动沙箱。 |
+| `GET /projects` | 按创建时间从新到旧列出当前账号的项目和工作区。新账号返回空列表。 |
 | `POST /projects` | 创建项目和默认工作区。仓库列表可以为空。 |
 | `POST /projects/{projectId}/spaces` | 准备一个子工作区。逐一检查仓库结果和 `ready` 字段。 |
 | `PATCH /projects/{projectId}/setup` | 用 `repositoryId` 指定项目中的仓库，为它设置初始化脚本 `script`。空脚本可停用后续执行。 |
@@ -50,7 +50,7 @@ keywords: [API, OpenAPI, 项目, 会话, 消息回执, 子工作区, 交接]
 
 ## 交接与消息送达 {#handoff}
 
-`POST /api/solo/sessions` 创建空会话。获授权的 [MCP 交接工具](/help/grasp-tool/#handoff) 可以直接开启独立会话并发送首条消息。以下路径相对于 `/api/solo/sessions/{id}`，请使用实际收件会话的 ID。
+`POST /api/solo/sessions` 需要传入 `projectId` 和 `agentName`。不指定 `spaceId` 时，在该项目的默认工作区创建空会话。获授权的 [MCP 交接工具](/help/grasp-tool/#handoff) 可以直接开启独立会话并发送首条消息。以下路径相对于 `/api/solo/sessions/{id}`，请使用实际收件会话的 ID。
 
 1. 用户每次发送时，用单独的 `clientMessageId` 调用 `POST /turns`。如果连接中断，先查 `GET /receipts/{clientMessageId}`。未确认送达时保留草稿，避免重复发送。
 2. `GET /artifacts` 和 `GET /preview` 查询指定会话的产物与预览。`GET /changes` 展示该会话所在工作区的文件变化，同目录内其他会话的改动也可能出现。

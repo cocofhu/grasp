@@ -21,7 +21,7 @@ const repo: SpaceRepo = {
 const child: Space = { id: 'work', projectId: 'shop', name: 'Cart', parentId: 'root', ready: true, repos: [repo] }
 const root: Space = { ...child, id: 'root', parentId: undefined, repos: [{ ...repo, branch: 'main' }] }
 const sibling: Space = { ...child, id: 'other', name: 'Tests', repos: [{ ...repo, branch: 'qa' }] }
-const project: Project = { id: 'shop', name: 'Shop', personal: false, defaultSpaceId: 'root', spaces: [sibling, child, root] }
+const project: Project = { id: 'shop', name: 'Shop', defaultSpaceId: 'root', spaces: [sibling, child, root] }
 const pair = { repositoryId: 'web', targetId: 'root' }
 const review: MergeReview = {
   ...pair,

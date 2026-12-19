@@ -44,7 +44,7 @@ func startSteerSolo(t *testing.T, chat soloChatter) (*SoloService, string) {
 	acp, port := fakeACPServer(t)
 	t.Cleanup(acp.Close)
 	solo, _, _, _ := newSoloFixture(t, port, 3)
-	v, err := solo.Create(context.Background(), "alice", SoloCreateInput{AgentName: "agentA"})
+	v, err := solo.Create(context.Background(), "alice", SoloCreateInput{ProjectID: testProject(t, solo, nil), AgentName: "agentA"})
 	if err != nil {
 		t.Fatal(err)
 	}

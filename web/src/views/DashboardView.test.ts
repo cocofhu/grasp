@@ -6,7 +6,6 @@ import { loadAppMessages } from '@/test/appMessages'
 import { i18n } from '@/lib/shared/i18n'
 import { api } from '@/lib/api/api'
 import { useAuth } from '@/lib/composables/useAuth'
-import { useWorkspaceContext } from '@/lib/composables/useWorkspaceContext'
 import { discardDrafts } from '@/lib/solo/sessionDrafts'
 import { resetProjects, useProjects } from '@/lib/solo/useProjects'
 import type { Project, Space } from '@/lib/api/clients/projectsClient'
@@ -17,11 +16,10 @@ import ProjectManager from '@/components/projects/ProjectManager.vue'
 
 beforeAll(() => loadAppMessages())
 const root: Space = { id: 'root', projectId: 'shop', name: 'main', ready: true, repos: [] }
-const personal = { ...root, id: 'home', projectId: 'personal' }
+const notes = { ...root, id: 'home', name: 'Notes', projectId: 'notes' }
 const shop: Project = {
   id: 'shop',
   name: 'Shop',
-  personal: false,
   defaultSpaceId: root.id,
   spaces: [
     root,
@@ -30,8 +28,8 @@ const shop: Project = {
   ],
 }
 const projects: Project[] = [
+  { id: 'notes', name: 'Notes', defaultSpaceId: notes.id, spaces: [notes] },
   shop,
-  { id: 'personal', name: '', personal: true, defaultSpaceId: 'home', spaces: [personal] },
 ]
 const chat = {
   id: 'chat',
@@ -88,39 +86,57 @@ afterEach(() => {
 })
 
 describe('project dashboard', () => {
-  it('localizes the default group, preserves custom names and keeps the full model in the tooltip', async () => {
-    const { workspace } = useWorkspaceContext()
-    const original = workspace.value
-    const locale = i18n.global.locale.value
-    await loadAppMessages('en')
-    vi.spyOn(api, 'getWorkspace').mockResolvedValue({ name: '工作区', description: '' })
+  it('lists peer projects directly under the heading and keeps the full model in the tooltip', async () => {
     vi.spyOn(api, 'listSoloSessions').mockResolvedValue({
       sessions: [{ ...chat, initialModelId: 'deepseek/deepseek-flash' }],
       maxSandboxes: 4,
     })
     const { wrapper } = await render()
-    try {
-      workspace.value = { name: '工作区', description: '' }
-      await flushPromises()
-      const group = wrapper.get('[data-testid="project-group"]')
-      expect(group.text()).toContain('Workspace')
-      workspace.value = { name: 'Local Mac', description: '' }
-      await flushPromises()
-      expect(group.text()).toContain('Local Mac')
-      const link = wrapper.get('[data-testid="project-chat-chat"]')
-      expect(link.get('.chat-model').text()).toBe('flash')
-      expect(link.attributes('title')).toContain('deepseek/deepseek-flash')
-    } finally {
-      wrapper.unmount()
-      workspace.value = original
-      i18n.global.locale.value = locale
-    }
+    const tree = wrapper.getComponent(ProjectTree)
+    expect(tree.find('[data-testid="project-group"]').exists()).toBe(false)
+    expect(tree.element.children[1]?.classList.contains('project-branch')).toBe(true)
+    const roots = tree.findAll('.space-heading:not(.nested) .space-name')
+    expect(roots.map((row) => row.text())).toEqual(['Notes', 'Shop'])
+    for (const row of roots) expect(row.get('svg').attributes('data-icon')).toBe('project')
+    const link = wrapper.get('[data-testid="project-chat-chat"]')
+    expect(link.get('.chat-model').text()).toBe('flash')
+    expect(link.attributes('title')).toContain('deepseek/deepseek-flash')
+    wrapper.unmount()
+  })
+
+  it('offers to create the first project without creating one on page load', async () => {
+    vi.mocked(api.listProjects).mockResolvedValue({ projects: [] })
+    vi.mocked(api.listSoloSessions).mockResolvedValue({ sessions: [], maxSandboxes: 4 })
+    const create = vi.spyOn(api, 'createProject').mockResolvedValue(shop)
+    const { wrapper } = await render()
+    expect(create).not.toHaveBeenCalled()
+    expect(wrapper.find('[data-testid="home-input"]').exists()).toBe(false)
+    expect(wrapper.findAll('.project-branch')).toHaveLength(0)
+    await wrapper.get('[data-testid="home-new-project"]').trigger('click')
+    await wrapper.get('[data-testid="workspace-name"]').setValue('Shop')
+    await wrapper.get('[data-testid="workspace-create"]').trigger('click')
+    await flushPromises()
+    expect(create).toHaveBeenCalledWith({ name: 'Shop', repos: [], requestId: expect.any(String) })
+    expect(wrapper.get('[data-testid="home-project-trigger"]').text()).toContain('Shop')
+    expect(wrapper.get('[data-testid="home-input"]').attributes('disabled')).toBeUndefined()
+    expect(api.createSoloSession).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+
+  it('keeps the destination of a draft when another tab creates a project', async () => {
+    const { wrapper } = await render()
+    const input = wrapper.get<HTMLInputElement>('[data-testid="home-input"]')
+    await input.setValue('Notes draft')
+    vi.mocked(api.listProjects).mockResolvedValue({ projects: [...projects].reverse() })
+    await useProjects().refresh()
+    await flushPromises()
+    expect(useProjects().home.value?.id).toBe('notes')
+    expect(input.element.value).toBe('Notes draft')
+    wrapper.unmount()
   })
 
   it('marks the current chat and its workspace, keeping the tool name on the chat link', async () => {
     const { wrapper: w, router } = await render()
-    const group = w.get('[data-testid="project-group"]')
-    expect(group.text()).toContain('2')
     expect(w.find('.space-heading.current').exists()).toBe(false)
     await router.push('/solo/chat')
     await flushPromises()
@@ -141,13 +157,13 @@ describe('project dashboard', () => {
     expect(w.get('[data-testid="space-toggle-checkout"]').attributes('title')).toContain('Mobile')
     await toggle.trigger('click')
     expect(w.find('[data-testid="project-chat-chat"]').exists()).toBe(false)
-    expect(useProjects().home.value?.personal).toBe(true)
+    expect(useProjects().home.value?.id).toBe('notes')
     expect((input.element as HTMLTextAreaElement).value).toBe('Check this')
     await w.get('[data-testid="home-send"]').trigger('click')
     await flushPromises()
     expect(api.createSoloSession).toHaveBeenCalledWith(
       expect.objectContaining({
-        projectId: 'personal',
+        projectId: 'notes',
         spaceId: 'home',
         agentName: 'Solo',
         requestId: expect.any(String),
@@ -167,7 +183,7 @@ describe('project dashboard', () => {
     const input = w.get('[data-testid="home-input"]')
     await input.setValue('Notes')
     const picker = w.get('[data-testid="composer-shell-toolbar"] [data-testid="home-project-trigger"]')
-    expect(picker.find('[data-icon="globe"]').exists()).toBe(true)
+    expect(picker.find('[data-icon="project"]').exists()).toBe(true)
     await picker.trigger('click')
     await flushPromises()
     const panel = () => w.get('[data-testid="home-project-panel"]')
@@ -185,7 +201,7 @@ describe('project dashboard', () => {
     expect(picker.attributes('aria-expanded')).toBe('false')
     expect((input.element as HTMLTextAreaElement).value).toBe('')
     await input.setValue('Shop task')
-    useProjects().selection.value = 'personal'
+    useProjects().selection.value = 'notes'
     await flushPromises()
     expect((input.element as HTMLTextAreaElement).value).toBe('Notes')
     expect(api.createSoloSession).not.toHaveBeenCalled()

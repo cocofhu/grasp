@@ -23,7 +23,7 @@ func TestSoloMessagePageWalksBackByTurn(t *testing.T) {
 	defer acp.Close()
 	solo, _, _, db := newSoloFixture(t, port, 3)
 	solo.SetChatterForTest(newGateChat(false))
-	view, err := solo.Create(context.Background(), "alice", SoloCreateInput{AgentName: "agentA"})
+	view, err := solo.Create(context.Background(), "alice", SoloCreateInput{ProjectID: testProject(t, solo, nil), AgentName: "agentA"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -72,7 +72,7 @@ func TestSoloSavedRepliesFoldOnRead(t *testing.T) {
 	defer acp.Close()
 	solo, _, _, db := newSoloFixture(t, port, 3)
 	solo.SetChatterForTest(newGateChat(false))
-	view, err := solo.Create(context.Background(), "alice", SoloCreateInput{AgentName: "agentA"})
+	view, err := solo.Create(context.Background(), "alice", SoloCreateInput{ProjectID: testProject(t, solo, nil), AgentName: "agentA"})
 	if err != nil {
 		t.Fatal(err)
 	}

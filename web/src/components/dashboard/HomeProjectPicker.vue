@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import SoloPickerShell from '@/components/solo/SoloPickerShell.vue'
 import ProjectIcon from '@/components/projects/ProjectIcon.vue'
@@ -9,15 +8,9 @@ import { useProjects } from '@/lib/solo/useProjects'
 defineProps<{ disabled: boolean; counts: ReadonlyMap<string, number> }>()
 const { t } = useI18n()
 const { projects, home, selection, manager } = useProjects()
-const options = computed(() => projects.value.map((project) => ({
-  id: project.id,
-  personal: project.personal,
-  label: project.personal ? t('projects.personal') : project.name,
-})))
-const current = computed(() => options.value.find((option) => option.id === home.value?.id))
 
 function matches(query: string) {
-  return options.value.filter((option) => option.label.toLowerCase().includes(query))
+  return projects.value.filter((project) => project.name.toLowerCase().includes(query))
 }
 </script>
 
@@ -25,7 +18,7 @@ function matches(query: string) {
   <SoloPickerShell
     class="home-project"
     test-id="home-project"
-    :label="current?.label || t('projects.pick')"
+    :label="home?.name || t('projects.pick')"
     :disabled="disabled"
     :search-placeholder="t('projects.pick')"
     :panel-width="288"
@@ -33,7 +26,7 @@ function matches(query: string) {
     flat
   >
     <template #trigger>
-      <ProjectIcon :personal="current?.personal" />
+      <ProjectIcon />
       <span class="sr-only">{{ t('projects.location') }}</span>
     </template>
     <template #default="{ close, query }">
@@ -43,13 +36,13 @@ function matches(query: string) {
         type="button"
         role="option"
         data-picker-opt
-        :aria-selected="current?.id === option.id"
+        :aria-selected="home?.id === option.id"
         @click="selection = option.id; close()"
       >
-        <ProjectIcon :personal="option.personal" :size="17" />
-        <span class="min-w-0 flex-1 truncate" :title="option.label">{{ option.label }}</span>
+        <ProjectIcon :size="17" />
+        <span class="min-w-0 flex-1 truncate" :title="option.name">{{ option.name }}</span>
         <span class="shrink-0 text-xs text-txt2">{{ t('projects.count', { count: counts.get(option.id) || 0 }) }}</span>
-        <Icon name="check" :size="15" class="shrink-0 text-accent-2" :class="{ invisible: current?.id !== option.id }" />
+        <Icon name="check" :size="15" class="shrink-0 text-accent-2" :class="{ invisible: home?.id !== option.id }" />
       </button>
       <div v-if="!matches(query).length" class="solo-picker-empty" role="status">{{ t('projects.noMatch') }}</div>
     </template>

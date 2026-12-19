@@ -57,7 +57,7 @@ window.fetch = async (input, init) => {
   calls.push({ path: url.pathname, method, body })
   let data: any = { status: 'ok' }
   if (path === '/workspace') { if (method !== 'GET') Object.assign(workspace, body); data = workspace }
-  else if (path === '/projects') data = {projects:[{id:'personal',name:'',personal:true,defaultSpaceId:'root',spaces:[{id:'root',projectId:'personal',name:'default',repos:[],ready:true}]}]}
+  else if (path === '/projects') data = {projects:[{ id: 'notes', name: 'Notes', defaultSpaceId: 'root', spaces: [{ id: 'root', projectId: 'notes', name: 'Notes', repos: [], ready: true }] }]}
   else if (path === '/artifacts') {
     if (params.get('artifacts') === 'fail' && artifactTreeAttempts++ === 0) return new Response('{}',{status:503})
     const query = (url.searchParams.get('q') || '').toLocaleLowerCase()
@@ -69,7 +69,7 @@ window.fetch = async (input, init) => {
   else if (/^\/artifacts\/[^/]+$/.test(path) && method === 'DELETE') { const index = artifactFiles.findIndex(file => file.id === path.split('/')[2]); if (index >= 0) artifactFiles.splice(index, 1); return new Response(null, { status: 204 }) }
   else if (path === '/agents') data = [{ name: 'manager', description: '协调团队与执行团队', acpBackend: 'opencode', configRoot: '/config', workspaceDir: '/workspace', env: {}, mcp: [], capabilities: { outlets: [] } }]
   else if (path === '/repositories') data = []
-  else if (path === '/solo/sessions') data = { sessions: [...new Set(artifactFiles.map(file=>file.runId))].map(id=>({id,title:artifactFiles.find(file=>file.runId===id).runTitle,agentName:'Solo',status:'closed',projectId:'personal',spaceId:'root'})), maxSandboxes: 15, usedSandboxes: 0 }
+  else if (path === '/solo/sessions') data = { sessions: [...new Set(artifactFiles.map(file=>file.runId))].map(id=>({id,title:artifactFiles.find(file=>file.runId===id).runTitle,agentName:'Solo',status:'closed',projectId:'notes',spaceId:'root'})), maxSandboxes: 15, usedSandboxes: 0 }
   else if (path === '/workspace/credentials') data = { items: [] }
   else if (path === '/workspace/shared-agent-config') data = { env: {}, mcp: [], files: [], acpBackend: 'opencode', configRoot: '/config', workspaceDir: '/workspace' }
   else if (path === '/settings') {

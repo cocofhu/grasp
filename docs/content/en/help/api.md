@@ -15,7 +15,7 @@ These endpoints serve the signed-in Grasp client. Requests use the current accou
 | --- | --- |
 | `GET /repositories` | List Git repositories available to projects and workspaces. |
 | `POST /repositories` | Register a repository with `name` and `repoUrl`. Include `credentialId` if authentication is required. |
-| `GET /projects` | List this account's projects, personal space and workspaces without starting a sandbox. |
+| `GET /projects` | List this account’s projects and workspaces, newest project first. New accounts receive an empty list. |
 | `POST /projects` | Create a project and its default workspace. Repositories are optional. |
 | `POST /projects/{projectId}/spaces` | Prepare a child workspace. Check each repository and the `ready` flag. |
 | `PATCH /projects/{projectId}/setup` | Use `repositoryId` to select a repository in this project and set its initialization `script`. An empty script disables future runs. |
@@ -50,7 +50,7 @@ Keep the same `requestId` when retrying a creation request. HTTP 200 can include
 
 ## Handoff and message delivery {#handoff}
 
-`POST /api/solo/sessions` opens an empty chat. An authorized [MCP handoff](/en/help/grasp-tool/#handoff) opens a separate chat and queues its first message automatically. The following paths use the receiving chat’s ID and are relative to `/api/solo/sessions/{id}`.
+`POST /api/solo/sessions` requires `projectId` and `agentName`. Omit `spaceId` to open an empty chat in the project’s default workspace. An authorized [MCP handoff](/en/help/grasp-tool/#handoff) opens a separate chat and queues its first message automatically. The following paths use the receiving chat’s ID and are relative to `/api/solo/sessions/{id}`.
 
 1. For each message the user sends, call `POST /turns` with a distinct `clientMessageId`. After disconnection, check `GET /receipts/{clientMessageId}` first and keep the draft while delivery is uncertain.
 2. Use `GET /artifacts` and `GET /preview` for the chat's own artifacts and preview. `GET /changes` shows files in its workspace. Other chats using that directory may have contributed changes.

@@ -139,7 +139,7 @@ func referenceFixture(t *testing.T) (*SoloService, *gorm.DB, *codehostingtest.Gi
 	if err != nil {
 		t.Fatal(err)
 	}
-	view, err := solo.Create(context.Background(), "alice", SoloCreateInput{AgentName: "agentA", ProjectID: testRepositoryProject(t, solo, []models.RepoChoice{{RepositoryID: p.ID}})})
+	view, err := solo.Create(context.Background(), "alice", SoloCreateInput{AgentName: "agentA", ProjectID: testProject(t, solo, []models.RepoChoice{{RepositoryID: p.ID}})})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -35,7 +35,7 @@
 
 </div>
 
-**Grasp** brings coding Agents, terminals, previews and code together in a project. Each account starts with a default project called Personal space. You can chat without a Git repository.
+**Grasp** brings coding Agents, terminals, previews and code together in a project. Create a project on the home page to start chatting. Git repositories are optional.
 
 ## Two ways to work
 
@@ -76,7 +76,7 @@ The sandbox runtime image is pulled when the first sandbox is created, or ahead 
 
 1. Use `./start.sh setup-code` and create the first administrator account.
 2. Save a tool credential or model API account, create a model configuration and select it for an Agent.
-3. Select a project, Agent and model on the home page. Write a task and send it. To work with Git, register the repository in Settings → Repositories and choose it when creating a project. Private repositories also need a credential.
+3. Create or select a project on the home page, then choose an Agent and model. Write a task and send it. To work with Git, register the repository in Settings → Repositories and choose it when creating a project. Private repositories also need a credential.
 
 ## Handoff
 
@@ -115,7 +115,7 @@ The web app connects to the Go server over HTTP and WebSocket. The project servi
 
 ## FAQ
 
-**Do I need a repository?** A tool credential and a configured model are enough for chat. Add repositories to a project when you need Git branches.
+**Do I need a repository?** Create a project without a repository and choose an Agent with a configured model and tool credential. Add repositories to a project when you need Git branches.
 
 **Does closing a chat delete my files?** The workspace and branches remain. Put only mutually trusted tasks in one project since the filesystem is shared. For remote deployments read [SECURITY.md](SECURITY.md).
 

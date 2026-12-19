@@ -30,6 +30,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
+import uuid
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent.parent
@@ -221,7 +222,7 @@ class Run:
         self.log(f'onboarded: agents={agents}')
 
     def solo(self):
-        project = next(f for f in self.req('/api/projects')['projects'] if f['personal'])
+        project = self.req('/api/projects', {'name': 'Bilingual chat', 'requestId': str(uuid.uuid4())})
         s = self.req('/api/solo/sessions', {'agentName': self.solo_agent, 'title': 'Solo session',
                                              'projectId': project['id'], 'spaceId': project['defaultSpaceId']})
         if s.get('projectId') != project['id'] or s.get('spaceId') != project['defaultSpaceId']:

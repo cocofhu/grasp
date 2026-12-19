@@ -4,7 +4,7 @@ import { installWorkspaceApiDefaults } from './helpers/workspaceApiDefaults'
 
 const root = { id: 'root', name: 'root', projectId: 'shop', ready: true, repos: [] }
 const mobile = { ...root, id: 'mobile', name: 'Mobile', parentId: root.id }
-const shop = { id: 'shop', name: 'Shop', personal: false, defaultSpaceId: root.id, spaces: [root, mobile] }
+const shop = { id: 'shop', name: 'Shop', defaultSpaceId: root.id, spaces: [root, mobile] }
 
 async function openSidebar(page: Page) {
   if (page.viewportSize()!.width > 940) return page.getByTestId('app-shell-sidebar-slot')
@@ -14,10 +14,10 @@ async function openSidebar(page: Page) {
 
 test('the home project stays beside Send and keeps drafts separate even with a long name', async ({ page }) => {
   await installWorkspaceApiDefaults(page)
-  const personal = { ...root, id: 'home', projectId: 'personal' }
+  const notes = { ...root, id: 'home', name: 'Notes', projectId: 'notes' }
   const name = 'Shop · checkout and payment integration for the mobile storefront'
   const projects = [
-    { id: 'personal', name: '', personal: true, defaultSpaceId: personal.id, spaces: [personal] },
+    { id: 'notes', name: 'Notes', defaultSpaceId: notes.id, spaces: [notes] },
     { ...shop, name },
   ]
   await routeApi(page, '**/api/projects', (route) => route.fulfill({ json: { projects } }))
@@ -25,10 +25,12 @@ test('the home project stays beside Send and keeps drafts separate even with a l
   const input = page.getByTestId('home-input')
   const toolbar = page.getByTestId('composer-shell-toolbar')
   const picker = toolbar.getByTestId('home-project-trigger')
-  await input.fill('Personal draft')
+  await expect(picker).toContainText('Notes')
+  await input.fill('Notes draft')
   await picker.click()
   const panel = page.getByTestId('home-project-panel')
   await expect(panel).toBeInViewport({ ratio: 1 })
+  await expect(panel.locator('[data-icon=project]')).toHaveCount(2)
   await panel.getByRole('option').filter({ hasText: name }).click()
   await expect(picker).toContainText(name)
   await expect(input).toHaveValue('')
@@ -39,7 +41,47 @@ test('the home project stays beside Send and keeps drafts separate even with a l
   expect(await toolbar.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
   await picker.click()
   await panel.getByRole('option').first().click()
-  await expect(input).toHaveValue('Personal draft')
+  await expect(input).toHaveValue('Notes draft')
+})
+
+test('the first project is opt-in and opens an empty, usable composer', async ({ page }) => {
+  await installWorkspaceApiDefaults(page)
+  const requests: unknown[] = []
+  await routeApi(page, '**/api/projects', async route => {
+    if (route.request().method() === 'POST') {
+      requests.push(route.request().postDataJSON())
+      return route.fulfill({ json: shop })
+    }
+    return route.fulfill({ json: { projects: requests.length ? [shop] : [] } })
+  })
+  await routeApi(page, '**/api/repositories', route => route.fulfill({ json: [] }))
+  await page.goto('/workspace-config.html?view=/dashboard')
+  const create = page.getByTestId('home-new-project')
+  await expect(create).toBeVisible()
+  await expect(page.getByTestId('home-input')).toHaveCount(0)
+  expect(requests).toEqual([])
+  await create.click()
+  await page.getByTestId('workspace-name').fill('Shop')
+  await page.getByTestId('workspace-create').click()
+  await expect(page.getByTestId('home-input')).toBeEnabled()
+  await expect(page.getByTestId('home-project-trigger')).toContainText('Shop')
+  expect(requests).toEqual([{ name: 'Shop', repos: [], requestId: expect.any(String) }])
+  const sidebar = await openSidebar(page)
+  await expect(sidebar.getByTestId('project-group')).toHaveCount(0)
+  await expect(sidebar.getByTestId('space-toggle-root')).toHaveText('Shop')
+  await expect(sidebar.getByTestId('space-toggle-root').locator('[data-icon=project]')).toBeVisible()
+})
+
+test('New chat offers project creation when the account has no projects', async ({ page }) => {
+  await installWorkspaceApiDefaults(page)
+  await routeApi(page, '**/api/projects', route => route.fulfill({ json: { projects: [] } }))
+  await routeApi(page, '**/api/repositories', route => route.fulfill({ json: [] }))
+  await page.goto('/workspace-config.html?view=/solo')
+  await page.getByTestId('solo-new').click()
+  await expect(page.getByTestId('solo-create-modal')).toHaveCount(0)
+  await page.getByTestId('chat-new-project').click()
+  await expect(page.getByTestId('workspace-name')).toBeEditable()
+  await expect(page.getByTestId('chat-new-project')).toHaveCount(0)
 })
 
 test('project expansion preserves the draft and an agent-created conversation opens without resending its task', async ({ page }) => {

@@ -76,7 +76,7 @@ func TestWorkspaceVisibilityOnlyChangesPresentation(t *testing.T) {
 		}
 		reloaded := projects.New(f.db, nil, nil, nil)
 		list, err := reloaded.List(t.Context(), "alice")
-		if err != nil || len(list) != 2 || len(list[1].Spaces) != 2 || list[1].Spaces[1].Hidden != hidden {
+		if err != nil || len(list) != 1 || len(list[0].Spaces) != 2 || list[0].Spaces[1].Hidden != hidden {
 			t.Fatalf("visibility did not persist: %+v %v", list, err)
 		}
 		loc, err := reloaded.Resolve(t.Context(), "alice", f.root.ID, member.ID)
@@ -425,7 +425,7 @@ func TestWorkspaceRemovalDoesNotFollowLinksAndCanResume(t *testing.T) {
 	_, err := svc.Resolve(t.Context(), "alice", f.root.ID, space.ID)
 	status(t, err, 409)
 	list, err := svc.List(t.Context(), "alice")
-	if err != nil || !list[1].Spaces[1].RemovalPending || list[1].Spaces[1].Ready {
+	if err != nil || len(list) != 1 || len(list[0].Spaces) != 2 || !list[0].Spaces[1].RemovalPending || list[0].Spaces[1].Ready {
 		t.Fatalf("lost interrupted state: %+v %v", list, err)
 	}
 	router := httpHandler(svc)

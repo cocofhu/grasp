@@ -30,7 +30,7 @@ func TestSoloReplyKeepsQuestionsRaisedThisTurn(t *testing.T) {
 	acp, port := fakeACPServer(t)
 	defer acp.Close()
 	solo, _, _, _, host := newSoloFixtureWithHost(t, port, 3)
-	view, err := solo.Create(context.Background(), "alice", SoloCreateInput{AgentName: "agentA"})
+	view, err := solo.Create(context.Background(), "alice", SoloCreateInput{ProjectID: testProject(t, solo, nil), AgentName: "agentA"})
 	if err != nil {
 		t.Fatal(err)
 	}

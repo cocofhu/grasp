@@ -19,7 +19,7 @@ Suppose your storefront project contains a web client and an API. Whether a seco
 
 Each project uses one sandbox. Chats keep their own messages, models and tool permissions. **Agents working in the same directory can edit the same file at the same time.** If you only want a review, state that in the request. Use separate worktrees when agents need to edit the same lines independently.
 
-A workspace sets the starting directory. A child workspace can still access other directories and services inside the sandbox. Create another project for a separate environment. For a conversation without code, choose Personal space and skip repository selection.
+A workspace sets the starting directory. A child workspace can still access other directories and services inside the sandbox. Create another project for a separate environment. For a conversation without code, skip repository selection when creating a project.
 
 ## Prepare a child workspace {#create}
 

@@ -20,7 +20,7 @@ Start without a repository for a regular conversation. To work with code, save t
 
 ## Send a first message {#solo}
 
-Select Personal space, an Agent and a model on the home page. Send “List the current directory.” The sandbox starts on demand. Inspect the Agent’s tool grants. An empty list grants no Grasp tools.
+On the home page, click **New project**, enter a name and click **Create**. Repositories are optional. Select an Agent and a model. Send “List the current directory.” The sandbox starts on demand. Inspect the Agent’s tool grants. An empty list grants no Grasp tools.
 
 ## Ask a second Agent to review changes {#handoff}
 

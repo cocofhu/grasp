@@ -17,7 +17,7 @@ const { t } = useI18n()
 const router = useRouter()
 const launcher = useSoloLauncher()
 const { agents, agentName, initialModelId, reasoningEffort, serviceTier, modelChoices, loading, creating, error, limitOpen } = launcher
-const { spaces, home, refresh } = useProjects()
+const { spaces, home, refresh, manager, empty, error: projectError } = useProjects()
 const { active } = useSoloSessions()
 const title = ref('')
 const selected = ref(spaceId || '')
@@ -29,6 +29,10 @@ onMounted(async () => {
   if (presetAgent && agents.value.some(a => a.name === presetAgent)) agentName.value = presetAgent
   else if (prior) await launcher.preselect(prior)
 })
+function createProject() {
+  emit('close')
+  manager.value = { kind: 'project' }
+}
 async function submit() {
   if (!target.value?.space.ready) return
   const row = await launcher.start(target.value.space, undefined, title.value)
@@ -38,7 +42,12 @@ async function submit() {
 
 <template>
   <AppModal open :title="t('projects.chat')" :width="490" close-on-esc @close="!creating && emit('close')">
-    <form id="new-chat" class="space-y-4" data-testid="solo-create-modal" @submit.prevent="submit">
+    <p v-if="empty" class="text-sm text-txt2">{{ t('projects.firstProject') }}</p>
+    <p v-else-if="projectError && !spaces.length" class="text-sm text-err" role="alert">
+      {{ t('projects.loadFailed') }}
+      <button type="button" @click="refresh()">{{ t('common.buttons.retry') }}</button>
+    </p>
+    <form v-else-if="spaces.length" id="new-chat" class="space-y-4" data-testid="solo-create-modal" @submit.prevent="submit">
       <label class="block">
         <span class="label">{{ t('projects.location') }}</span>
         <select v-model="selected" class="input w-full" :disabled="creating">
@@ -64,7 +73,10 @@ async function submit() {
     </form>
     <template #footer>
       <AppButton variant="ghost" :disabled="creating" @click="emit('close')">{{ t('common.buttons.cancel') }}</AppButton>
-      <AppButton variant="primary" :loading="creating" :disabled="!target?.space.ready || !launcher.canStart.value" @click="submit">{{ t('projects.create') }}</AppButton>
+      <AppButton v-if="empty" variant="primary" icon="plus" data-testid="chat-new-project" @click="createProject">
+        {{ t('projects.newProject') }}
+      </AppButton>
+      <AppButton v-else-if="spaces.length" variant="primary" :loading="creating" :disabled="!target?.space.ready || !launcher.canStart.value" @click="submit">{{ t('projects.create') }}</AppButton>
     </template>
   </AppModal>
   <SoloLimitModal :open="limitOpen" @close="limitOpen = false" @freed="limitOpen = false" />

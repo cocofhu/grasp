@@ -213,7 +213,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Projects including the personal space. Listing does not start a sandbox. */
+            /** @description Projects owned by the account, newest first. Listing creates no projects or sandboxes. */
             200: {
                 headers: {
                     [name: string]: unknown;

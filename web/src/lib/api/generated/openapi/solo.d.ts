@@ -35,7 +35,7 @@ export interface paths {
         /** List owned Solo sessions and sandbox capacity */
         get: operations["listSoloSessions"];
         put?: never;
-        /** Create an empty session without sending a message */
+        /** Create an empty session in an existing project */
         post: operations["createSoloSession"];
         delete?: never;
         options?: never;
@@ -314,9 +314,9 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    agentName?: string;
+                    agentName: string;
                     title?: string;
-                    projectId?: string;
+                    projectId: string;
                     spaceId?: string;
                     requestId?: string;
                     initialModelId?: string;

@@ -46,7 +46,7 @@ const partial: Space = {
   ready: false,
   repos: [child.repos[0]!, { ...child.repos[1]!, ready: false, error: 'branchConflict' }],
 }
-const project: Project = { id: 'f', name: 'Shop', personal: false, defaultSpaceId: 'root', spaces: [root, child] }
+const project: Project = { id: 'f', name: 'Shop', defaultSpaceId: 'root', spaces: [root, child] }
 const session = {
   id: 'source',
   agentName: 'Owner',

@@ -45,7 +45,7 @@ try {
     assert.ok(response.ok(), 'list projects')
     return (await response.json()).projects
   }
-  assert.equal((await list()).length, 1, 'one personal project after setup')
+  assert.deepEqual(await list(), [], 'listing projects leaves a new account empty')
   const requestId = randomUUID()
   const create = async () => {
     const saved = await context.request.post(projects, {
@@ -57,7 +57,7 @@ try {
   const id = await create()
   assert.ok(id, 'saved project has an ID')
   assert.equal(await create(), id, 'retry returns the original project')
-  assert.equal((await list()).filter(project => project.id === id).length, 1, 'no duplicate projects')
+  assert.deepEqual((await list()).map(project => project.id), [id], 'only the requested project exists')
 
   for (const path of pages) {
     current = path

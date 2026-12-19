@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n'
 import HomeYumeCharacter from '@/components/dashboard/HomeYumeCharacter.vue'
 import HomeProjectPicker from '@/components/dashboard/HomeProjectPicker.vue'
 import ProjectIcon from '@/components/projects/ProjectIcon.vue'
+import AppButton from '@/components/ui/AppButton.vue'
 import Icon from '@/components/ui/Icon.vue'
 import ChatImagePreviewModal from '@/components/ui/ChatImagePreviewModal.vue'
 import ChatComposer from '@/components/chat/ChatComposer.vue'
@@ -25,7 +26,7 @@ import { relTime } from '@/lib/shared/format'
 const { t } = useI18n()
 const router = useRouter()
 const { preview, openChatImagePreview, closeChatImagePreview } = useChatImagePreview()
-const { projects, manager, home, selection, spaces, refresh, error: projectError } = useProjects()
+const { projects, manager, home, selection, spaces, refresh, empty, error: projectError } = useProjects()
 const { active, usedSandboxes, maxSandboxes } = useSoloSessions()
 const launcher = useSoloLauncher()
 const {
@@ -98,7 +99,19 @@ onBeforeUnmount(() => {
         <HomeYumeCharacter :attentive="attentive" :typing-tick="typingTick" :cheer-tick="cheerTick" />
         <h1>{{ homeSubtitle || t('pages.dashboard.heroSubtitle') }}</h1>
       </div>
-      <div class="home-composer relative" @focusin="attentive = true" @focusout="attentive = false" @input="typingTick++">
+      <div v-if="empty" class="flex flex-col items-center gap-4 text-center">
+        <p class="text-sm text-txt2">{{ t('projects.firstProject') }}</p>
+        <AppButton
+          variant="primary"
+          icon="plus"
+          :glow="false"
+          data-testid="home-new-project"
+          @click="manager = { kind: 'project' }"
+        >
+          {{ t('projects.newProject') }}
+        </AppButton>
+      </div>
+      <div v-else-if="home" class="home-composer relative" @focusin="attentive = true" @focusout="attentive = false" @input="typingTick++">
         <ChatComposer
           :draft="draft"
           :picks="[]"
@@ -175,7 +188,7 @@ onBeforeUnmount(() => {
           </button>
         </div>
       </section>
-      <section class="group-block">
+      <section v-if="projects.length" class="group-block">
         <div class="section-title">
           <h2>{{ t('projects.title') }}</h2>
           <RouterLink class="more" to="/settings/repositories"
@@ -192,8 +205,8 @@ onBeforeUnmount(() => {
             @click="selection = project.id"
           >
             <span class="flex min-w-0 items-center gap-2">
-              <ProjectIcon :personal="project.personal" />
-              <b class="truncate">{{ project.personal ? t('projects.personal') : project.name }}</b>
+              <ProjectIcon />
+              <b class="truncate">{{ project.name }}</b>
               <Icon v-if="project.id === home?.id" name="check" :size="14" class="ml-auto shrink-0 text-accent" />
             </span>
             <small>{{ t('projects.count', { count: counts.get(project.id) || 0 }) }}</small>

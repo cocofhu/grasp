@@ -29,7 +29,7 @@ const { manager, collapsed } = useProjects()
 const store = useSoloSessions()
 const { pins, isPinned, pin, unpin } = useSidebarPins()
 const root = computed(() => space.id === project.defaultSpaceId)
-const name = computed(() => (root.value ? (project.personal ? t('projects.personal') : project.name) : space.name))
+const name = computed(() => (root.value ? project.name : space.name))
 const expanded = computed(() => !collapsed.value.has(space.id))
 const children = computed(() => visibleChildren(project, space))
 const rows = computed(() =>
@@ -103,7 +103,7 @@ function manage(kind: 'child' | 'inspect' | 'delete') {
         :data-testid="'space-toggle-' + space.id"
         @click="expanded ? collapsed.add(space.id) : collapsed.delete(space.id)"
       >
-        <ProjectIcon v-if="root" :personal="project.personal" />
+        <ProjectIcon v-if="root" />
         <Icon v-else name="git" :size="15" class="space-icon shrink-0" />
         <span class="truncate">{{ name }}</span>
         <Icon
@@ -162,11 +162,11 @@ function manage(kind: 'child' | 'inspect' | 'delete') {
       </OptionsMenu>
     </div>
     <div v-if="expanded && (children.length || rows.length || branches)" class="tree">
-      <div v-if="branches || rows.length" class="space-chats" :class="{ current: activeSpaceId === space.id }">
+      <div v-if="branches || rows.length" class="space-chats">
         <div v-if="branches" class="branch-line" :title="branchDetails" :data-testid="'space-branches-' + space.id">
           <Icon name="git" :size="14" class="shrink-0" />
           <span class="truncate">{{ branches }}</span>
-          <span v-if="root" class="primary-label">{{ t('projects.primary') }}</span>
+          <span v-if="root && children.length" class="primary-label">{{ t('projects.primary') }}</span>
         </div>
         <div v-for="row in rows" :key="row.id" class="chat-row" :class="{ selected: route.params.id === row.id }">
           <form v-if="renaming === row.id" class="flex-1" @submit.prevent="commitRename(row)">
@@ -249,10 +249,10 @@ function manage(kind: 'child' | 'inspect' | 'delete') {
   transition: background 0.15s;
 }
 .space-heading {
-  height: 38px;
+  height: 36px;
   font-size: 14px;
   padding-right: 7px;
-  font-weight: 600;
+  font-weight: 550;
 }
 .space-heading.nested {
   height: 35px;
@@ -289,26 +289,17 @@ function manage(kind: 'child' | 'inspect' | 'delete') {
   background: rgb(var(--c-txt) / 0.075);
 }
 .tree {
-  margin: 0 0 7px 12px;
+  margin: 0 0 6px 16px;
 }
 .tree .tree { margin-left: 9px; }
 .tree .tree .tree .tree { margin-left: 3px; }
-.space-chats {
-  padding: 3px;
-  border-radius: 12px;
-  border: 1px solid transparent;
-}
-.space-chats.current {
-  background: rgb(var(--c-txt) / .035);
-  border-color: rgb(var(--c-txt) / .09);
-}
 .branch-line {
   display: flex;
   align-items: center;
   gap: 7px;
-  padding: 3px 9px 5px;
+  padding: 1px 9px 5px;
   font-size: 12px;
-  color: rgb(var(--c-txt2));
+  color: rgb(var(--c-txt3));
 }
 .primary-label {
   flex: none;

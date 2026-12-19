@@ -26,9 +26,8 @@ import (
 )
 
 const (
-	personalRequest = "personal"
-	memberDir       = ".grasp-spaces"
-	defaultRequest  = "root"
+	memberDir      = ".grasp-spaces"
+	defaultRequest = "root"
 )
 
 type Service struct {
@@ -129,12 +128,12 @@ func checkBases(repos []repository.SessionRepo) error {
 	return nil
 }
 
-func (s *Service) newProject(ctx context.Context, user string, in api.ProjectInput, personal bool) (store.Project, error) {
+func (s *Service) newProject(ctx context.Context, user string, in api.ProjectInput) (store.Project, error) {
 	if strings.TrimSpace(user) == "" {
 		return store.Project{}, unauthorized()
 	}
 	in.Name = strings.TrimSpace(in.Name)
-	if !personal && !validRequest(in.RequestID, in.Name) {
+	if !validRequest(in.RequestID, in.Name) {
 		return store.Project{}, invalid("expected request UUID and project name")
 	}
 	signature := digest(in)
@@ -149,7 +148,7 @@ func (s *Service) newProject(ctx context.Context, user string, in api.ProjectInp
 		return store.Project{}, err
 	}
 	project := store.Project{ID: uuid.NewString(), Owner: user, RequestID: in.RequestID, Digest: signature, Name: in.Name,
-		Personal: personal, DefaultSpaceID: uuid.NewString(), Repos: repos}
+		DefaultSpaceID: uuid.NewString(), Repos: repos}
 	root := store.TaskSpace{ID: project.DefaultSpaceID, ProjectID: project.ID, RequestID: defaultRequest, Digest: signature,
 		Name: project.Name, Ready: true, Repos: make([]api.Repo, 0, len(repos))}
 	for _, r := range repos {
@@ -168,8 +167,8 @@ func (s *Service) project(ctx context.Context, user, projectID string) (store.Pr
 	if strings.TrimSpace(user) == "" {
 		return store.Project{}, unauthorized()
 	}
-	if projectID == "" {
-		return s.newProject(ctx, user, api.ProjectInput{RequestID: personalRequest, Name: "Personal space"}, true)
+	if strings.TrimSpace(projectID) == "" {
+		return store.Project{}, invalid("project ID is required")
 	}
 	project, err := s.store.Project(ctx, user, projectID)
 	return project, lookupError(err)
@@ -199,7 +198,7 @@ func (s *Service) views(ctx context.Context, rows []store.Project) ([]api.Projec
 	for i, project := range rows {
 		ids[i] = project.ID
 		indexes[project.ID] = i
-		list[i] = api.Project{ID: project.ID, SetupScripts: project.SetupScripts, Name: project.Name, Personal: project.Personal, DefaultSpaceID: project.DefaultSpaceID, Spaces: []api.Space{}}
+		list[i] = api.Project{ID: project.ID, SetupScripts: project.SetupScripts, Name: project.Name, DefaultSpaceID: project.DefaultSpaceID, Spaces: []api.Space{}}
 	}
 	spaces, err := s.store.Spaces(ctx, ids)
 	if err != nil {
@@ -213,18 +212,21 @@ func (s *Service) views(ctx context.Context, rows []store.Project) ([]api.Projec
 }
 
 func (s *Service) List(ctx context.Context, user string) ([]api.Project, error) {
-	if _, err := s.project(ctx, user, ""); err != nil {
-		return nil, err
+	if strings.TrimSpace(user) == "" {
+		return nil, unauthorized()
 	}
 	rows, err := s.store.Projects(ctx, user)
 	if err != nil {
 		return nil, err
 	}
+	if len(rows) == 0 {
+		return []api.Project{}, nil
+	}
 	return s.views(ctx, rows)
 }
 
 func (s *Service) CreateProject(ctx context.Context, user string, in api.ProjectInput) (api.Project, error) {
-	project, err := s.newProject(ctx, user, in, false)
+	project, err := s.newProject(ctx, user, in)
 	if err != nil {
 		return api.Project{}, err
 	}

@@ -1913,7 +1913,6 @@ export interface components {
             /** Format: uuid */
             id: string;
             name: string;
-            personal: boolean;
             /** Format: uuid */
             defaultSpaceId: string;
             setupScripts?: {

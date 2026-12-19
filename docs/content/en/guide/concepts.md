@@ -13,7 +13,7 @@ An Agent specifies its coding tool, model choices, explicit instructions and too
 
 ## Projects and workspaces {#projects}
 
-A **project** belongs to an account and contains a default workspace, child workspaces and conversations. Each account starts with a project called Personal space.
+A **project** belongs to an account and contains a default workspace, child workspaces and conversations. New accounts start with an empty list. Any project can start without a repository.
 
 A **repository** stores the Git URL, default branch, commit identity and a reference to any access credential. A project can use several repositories. You can also chat without selecting one.
 

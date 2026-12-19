@@ -37,7 +37,7 @@ func TestSoloQueuedTurnsSurviveRestart(t *testing.T) {
 	defer acp.Close()
 	solo, sbx, gateway, db := newSoloFixture(t, port, 3)
 	insertSoloModelConfig(t, db)
-	view, err := solo.Create(context.Background(), "alice", SoloCreateInput{AgentName: "agentA"})
+	view, err := solo.Create(context.Background(), "alice", SoloCreateInput{ProjectID: testProject(t, solo, nil), AgentName: "agentA"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -205,7 +205,7 @@ func TestSoloStartupRestoreDoesNotInterruptNewTurns(t *testing.T) {
 	defer acp.Close()
 	solo, _, _, db := newSoloFixture(t, port, 3)
 	insertSoloModelConfig(t, db)
-	view, err := solo.Create(context.Background(), "alice", SoloCreateInput{AgentName: "agentA"})
+	view, err := solo.Create(context.Background(), "alice", SoloCreateInput{ProjectID: testProject(t, solo, nil), AgentName: "agentA"})
 	if err != nil {
 		t.Fatal(err)
 	}

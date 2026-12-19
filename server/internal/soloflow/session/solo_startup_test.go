@@ -39,7 +39,7 @@ func TestSoloRecoveryLeavesNewSandboxCreationAlone(t *testing.T) {
 			})
 			defer proxy.Close()
 			defer unblock()
-			view, err := startWithMessage(solo, "evaluate this plan")
+			view, err := startWithMessage(t, solo, "evaluate this plan")
 			if err != nil {
 				t.Fatal(err)
 			}

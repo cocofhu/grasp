@@ -23,8 +23,10 @@ The sandbox owner supplies a temporary lease for Git operations.
 - [api](api) declares identifiers, request and response values, and the
   authenticated operations for callers. [schema](schema) provides the owned
   tables to the migration registry.
-- Resolve returns relative directories and separates project clone inputs from
-  the workspace's selected repositories. Callers check readiness before use.
+- List is read-only. Only CreateProject adds a project and its root workspace.
+- Resolve requires a project ID. It returns relative directories and separates
+  project clone inputs from the workspace's selected repositories. Callers
+  check readiness before use.
 - CreateSpace validates inputs before reserving a workspace. LockSession
   rechecks the selection and locks the workspace in the same transaction
   that admits a new or resumed chat.

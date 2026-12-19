@@ -51,7 +51,7 @@ func TestWorkspaceAdmissionRollsBackSessionReopen(t *testing.T) {
 	db := newTestDB(t)
 	s := NewSoloService(db, nil, nil, nil)
 	s.SetProjects(projects.New(db, nil, nil, nil), nil)
-	loc, err := s.projects.Resolve(ctx, "alice", "", "")
+	loc, err := s.projects.Resolve(ctx, "alice", testProject(t, s, nil), "")
 	if err != nil {
 		t.Fatal(err)
 	}

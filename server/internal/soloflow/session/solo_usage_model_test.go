@@ -27,7 +27,7 @@ func TestSoloLedgersUsageUnderTheTurnModel(t *testing.T) {
 			defer acp.Close()
 			solo, _, _, db := newSoloFixture(t, port, 3)
 			ctx := context.Background()
-			v, err := startWithMessage(solo, "hello")
+			v, err := startWithMessage(t, solo, "hello")
 			if err != nil {
 				t.Fatal(err)
 			}

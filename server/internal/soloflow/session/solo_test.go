@@ -150,7 +150,7 @@ func TestSoloPreviewPickStaysOutOfMessageText(t *testing.T) {
 	solo, _, _, _ := newSoloFixture(t, port, 3)
 	gate := newGateChat(false)
 	solo.SetChatterForTest(gate)
-	view, err := solo.Create(context.Background(), "alice", SoloCreateInput{AgentName: "agentA"})
+	view, err := solo.Create(context.Background(), "alice", SoloCreateInput{ProjectID: testProject(t, solo, nil), AgentName: "agentA"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -171,7 +171,7 @@ func TestSoloPreviewPickStaysOutOfMessageText(t *testing.T) {
 func TestSoloSandboxLimit(t *testing.T) {
 	solo, _, _, db := newSoloFixture(t, 0, 1)
 	db.Create(&models.Sandbox{Name: "sb-solo-busy", Purpose: models.SandboxPurposeSolo, Status: "running"})
-	_, err := solo.Create(context.Background(), "alice", SoloCreateInput{AgentName: "agentA"})
+	_, err := solo.Create(context.Background(), "alice", SoloCreateInput{ProjectID: testProject(t, solo, nil), AgentName: "agentA"})
 	var se *SoloError
 	if !errors.As(err, &se) || se.Code != "sandbox_limit" || se.Status != http.StatusConflict {
 		t.Fatalf("want solo_limit, got %v", err)
@@ -186,7 +186,7 @@ func TestSoloSandboxLimit(t *testing.T) {
 func TestSoloCreateValidation(t *testing.T) {
 	solo, _, _, _ := newSoloFixture(t, 0, 3)
 	ctx := context.Background()
-	if _, err := solo.Create(ctx, "alice", SoloCreateInput{AgentName: "nope"}); err == nil {
+	if _, err := solo.Create(ctx, "alice", SoloCreateInput{ProjectID: testProject(t, solo, nil), AgentName: "nope"}); err == nil {
 		t.Fatal("unknown agent should fail")
 	}
 	if _, err := solo.Create(ctx, "alice", SoloCreateInput{AgentName: "agentA", ProjectID: "missing"}); err == nil {
@@ -203,7 +203,7 @@ func TestSoloInitialModelMustBelongToConfiguration(t *testing.T) {
 	if err := db.Save(&row).Error; err != nil {
 		t.Fatal(err)
 	}
-	_, err := solo.Create(context.Background(), "alice", SoloCreateInput{AgentName: "agentA", InitialModelID: "nope"})
+	_, err := solo.Create(context.Background(), "alice", SoloCreateInput{ProjectID: testProject(t, solo, nil), AgentName: "agentA", InitialModelID: "nope"})
 	var se *SoloError
 	if !errors.As(err, &se) || se.Code != "model_not_in_configuration" {
 		t.Fatalf("outside model: %v", err)
@@ -229,7 +229,7 @@ func TestSoloMultiRepoCreate(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	projectID := testRepositoryProject(t, solo, []models.RepoChoice{{RepositoryID: app.ID}, {RepositoryID: api.ID, Branch: "feat/pay"}})
+	projectID := testProject(t, solo, []models.RepoChoice{{RepositoryID: app.ID}, {RepositoryID: api.ID, Branch: "feat/pay"}})
 	v, err := solo.Create(ctx, "alice", SoloCreateInput{AgentName: "agentA", ProjectID: projectID})
 	if err != nil {
 		t.Fatalf("create: %v", err)
@@ -285,7 +285,7 @@ func TestSoloMultiRepoCreate(t *testing.T) {
 	}
 }
 
-func testRepositoryProject(t *testing.T, s *SoloService, repos []models.RepoChoice) string {
+func testProject(t *testing.T, s *SoloService, repos []models.RepoChoice) string {
 	t.Helper()
 	project, err := s.projects.(*projects.Service).CreateProject(context.Background(), "alice", projectapi.ProjectInput{RequestID: "fafb269a-b46c-4edc-859e-61279a1b5fad", Name: "App", Repos: repos})
 	if err != nil {
@@ -294,8 +294,8 @@ func testRepositoryProject(t *testing.T, s *SoloService, repos []models.RepoChoi
 	return project.ID
 }
 
-func startWithMessage(s *SoloService, text string) (*SoloSessionView, error) {
-	v, err := s.Create(context.Background(), "alice", SoloCreateInput{AgentName: "agentA"})
+func startWithMessage(t *testing.T, s *SoloService, text string) (*SoloSessionView, error) {
+	v, err := s.Create(context.Background(), "alice", SoloCreateInput{ProjectID: testProject(t, s, nil), AgentName: "agentA"})
 	if err != nil {
 		return nil, err
 	}
@@ -342,9 +342,7 @@ func TestSoloEmptyWorkspace(t *testing.T) {
 	acp, port := fakeACPServer(t)
 	defer acp.Close()
 	solo, _, fg, _ := newSoloFixture(t, port, 3)
-	v, err := solo.Create(context.Background(), "alice", SoloCreateInput{
-		AgentName: "agentA",
-	})
+	v, err := solo.Create(context.Background(), "alice", SoloCreateInput{ProjectID: testProject(t, solo, nil), AgentName: "agentA"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -402,7 +400,7 @@ func TestSoloTurnHasNoTotalDeadline(t *testing.T) {
 	acp, port := fakeACPServer(t)
 	defer acp.Close()
 	solo, _, _, _ := newSoloFixture(t, port, 3)
-	v, err := solo.Create(context.Background(), "alice", SoloCreateInput{AgentName: "agentA"})
+	v, err := solo.Create(context.Background(), "alice", SoloCreateInput{ProjectID: testProject(t, solo, nil), AgentName: "agentA"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -430,7 +428,7 @@ func TestSoloSendExternalizesImages(t *testing.T) {
 	defer acp.Close()
 	solo, _, _, db := newSoloFixture(t, port, 3)
 	ctx := context.Background()
-	v, err := solo.Create(ctx, "alice", SoloCreateInput{AgentName: "agentA"})
+	v, err := solo.Create(ctx, "alice", SoloCreateInput{ProjectID: testProject(t, solo, nil), AgentName: "agentA"})
 	if err != nil {
 		t.Fatal(err)
 	}

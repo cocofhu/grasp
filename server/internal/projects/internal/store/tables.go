@@ -19,7 +19,6 @@ type Project struct {
 	RequestID      string                   `gorm:"size:36;not null;uniqueIndex:project_request"`
 	Digest         string                   `gorm:"size:64;not null"`
 	Name           string                   `gorm:"size:160;not null"`
-	Personal       bool                     `gorm:"not null"`
 	DefaultSpaceID string                   `gorm:"size:36;not null"`
 	Repos          []repository.SessionRepo `gorm:"serializer:json;not null"`
 	Revision       int64                    `gorm:"not null"`

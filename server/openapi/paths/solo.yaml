@@ -84,7 +84,7 @@
     operationId: createSoloSession
     tags:
     - solo
-    summary: Create an empty session without sending a message
+    summary: Create an empty session in an existing project
     security:
     - WorkspaceSession: []
     requestBody:
@@ -93,6 +93,7 @@
         application/json:
           schema:
             type: object
+            required: [projectId, agentName]
             properties:
               agentName:
                 type: string

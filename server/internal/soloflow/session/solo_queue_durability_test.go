@@ -115,7 +115,7 @@ func newSoloForQueueEdit(t *testing.T, before soloChatter, failSave func() bool)
 	}); err != nil {
 		t.Fatal(err)
 	}
-	view, err := solo.Create(context.Background(), "alice", SoloCreateInput{AgentName: "agentA"})
+	view, err := solo.Create(context.Background(), "alice", SoloCreateInput{ProjectID: testProject(t, solo, nil), AgentName: "agentA"})
 	if err != nil {
 		t.Fatal(err)
 	}

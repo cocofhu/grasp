@@ -180,10 +180,10 @@ table "embed_tickets"
   index "idx_embed_tickets_run_id" ("run_id") unique=false
   index "idx_embed_tickets_ticket_hash" ("ticket_hash") unique=true
 
-table "grasp_schema_v3"
+table "grasp_schema_v4"
   column "id" type="bigint" nullable=false default=none
   primary key ("id")
-  index "grasp_schema_v3_pkey" ("id") unique=true
+  index "grasp_schema_v4_pkey" ("id") unique=true
 
 table "installations"
   column "account_revision" type="bigint" nullable=false default="0"
@@ -262,7 +262,6 @@ table "projects"
   column "id" type="character varying(36)" nullable=false default=none
   column "name" type="character varying(160)" nullable=false default=none
   column "owner" type="character varying(191)" nullable=false default=none
-  column "personal" type="boolean" nullable=false default=none
   column "repos" type="text" nullable=false default=none
   column "request_id" type="character varying(36)" nullable=false default=none
   column "revision" type="bigint" nullable=false default=none

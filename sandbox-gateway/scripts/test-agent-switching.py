@@ -23,6 +23,7 @@ import tempfile
 import time
 import urllib.error
 import urllib.request
+import uuid
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
@@ -284,7 +285,7 @@ class E2E:
             prompt = f'[GRASP_MOCK run={self.run} turn={step["id"]}] Continue the existing task.'
             if index == 0:
                 prompt += ' Remember the task nonce '+self.nonce+'.'
-                project = next(f for f in self.request('/api/projects')['projects'] if f['personal'])
+                project = self.request('/api/projects', {'name': 'Agent switch matrix', 'requestId': str(uuid.uuid4())})
                 session = self.request('/api/solo/sessions', {'projectId': project['id'], 'spaceId': project['defaultSpaceId'], 'agentName': 'AgentMatrixE2E', 'initialConfigurationId': self.groups[step['backend']], 'initialModelId': next(tool['model'] for tool in self.tools if tool['id'] == step['backend']), 'title': 'Credential-free all-agent switch matrix'})
                 session_id = session['id']; self.sessions.append(session_id)
             else:

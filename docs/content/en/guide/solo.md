@@ -9,7 +9,7 @@ keywords: [Solo, chat, terminal, IDE, preview, switch model, restore, attachment
 
 ## Create a conversation {#create}
 
-Personal space is preselected. Choose a project on the home page and send a message, with or without repositories. Clicking a project name in the sidebar only expands or collapses it. Draft text, attachments and references stay with their conversation.
+Create or choose a project on the home page and send a message, with or without repositories. The composer shows the selected project. Clicking a project name in the sidebar only expands or collapses it. Draft text, attachments and references stay with their conversation.
 
 ## Select a model or hand off a task {#switch-model}
 

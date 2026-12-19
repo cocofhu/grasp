@@ -36,7 +36,7 @@ beforeEach(async () => {
   await router.push('/solo/source')
   vi.spyOn(api, 'sendSoloTurn')
   tree.save({
-    id: 'f', name: 'Project', personal: false, defaultSpaceId: 's',
+    id: 'f', name: 'Project', defaultSpaceId: 's',
     spaces: [{ id: 's', projectId: 'f', name: 'Workspace', ready: true, repos: [] }],
   })
 })

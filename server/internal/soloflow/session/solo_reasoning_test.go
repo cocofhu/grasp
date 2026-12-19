@@ -264,8 +264,9 @@ func TestSoloCreateReasoningRejectsBeforeWritingAndRestoresOnRestart(t *testing.
 	defer acp.Close()
 	solo, _, gateway, _ := newSoloFixture(t, port, 3)
 	prepareSoloEfforts(t, solo)
+	projectID := testProject(t, solo, nil)
 	ctx := context.Background()
-	if _, err := solo.Create(ctx, "alice", SoloCreateInput{AgentName: "agentA", ReasoningEffort: "ultra"}); err == nil {
+	if _, err := solo.Create(ctx, "alice", SoloCreateInput{ProjectID: projectID, AgentName: "agentA", ReasoningEffort: "ultra"}); err == nil {
 		t.Fatal("invalid primary effort accepted")
 	}
 	var count int64
@@ -273,7 +274,7 @@ func TestSoloCreateReasoningRejectsBeforeWritingAndRestoresOnRestart(t *testing.
 	if count != 0 {
 		t.Fatal("invalid effort created a session")
 	}
-	view, err := solo.Create(ctx, "alice", SoloCreateInput{AgentName: "agentA", InitialModelID: "aux", ReasoningEffort: "ultra"})
+	view, err := solo.Create(ctx, "alice", SoloCreateInput{ProjectID: projectID, AgentName: "agentA", InitialModelID: "aux", ReasoningEffort: "ultra"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -294,7 +295,7 @@ func TestSoloCreateReasoningRejectsBeforeWritingAndRestoresOnRestart(t *testing.
 	if _, err := solo.Close(ctx, view.ID, "alice"); err != nil {
 		t.Fatal(err)
 	}
-	reset, err := solo.Create(ctx, "alice", SoloCreateInput{AgentName: "agentA"})
+	reset, err := solo.Create(ctx, "alice", SoloCreateInput{ProjectID: projectID, AgentName: "agentA"})
 	if err != nil {
 		t.Fatal(err)
 	}

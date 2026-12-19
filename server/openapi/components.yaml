@@ -3878,11 +3878,10 @@ schemas:
       createdAt: {type: string, format: date-time}
   Project:
     type: object
-    required: [id, name, personal, defaultSpaceId, spaces]
+    required: [id, name, defaultSpaceId, spaces]
     properties:
       id: {type: string, format: uuid}
       name: {type: string}
-      personal: {type: boolean}
       defaultSpaceId: {type: string, format: uuid}
       setupScripts: {type: object, additionalProperties: {type: string}}
       spaces:

@@ -43,7 +43,7 @@ func TestSoloExecutionSnapshotSurvivesSelectionChangesAndFailures(t *testing.T) 
 			defer acp.Close()
 			solo, _, _, db := newSoloFixture(t, port, 3)
 			insertSoloModelConfig(t, db)
-			view, err := solo.Create(context.Background(), "alice", SoloCreateInput{AgentName: "agentA"})
+			view, err := solo.Create(context.Background(), "alice", SoloCreateInput{ProjectID: testProject(t, solo, nil), AgentName: "agentA"})
 			// Create saves the sandbox ID that the ready callback uses to find the session.
 			close(bound)
 			if err != nil {

@@ -13,6 +13,10 @@ import (
 
 func TestProjectRejectsUnsafeAdmissionBeforeGuestAllocation(t *testing.T) {
 	s, _, _, db := newSoloFixture(t, 0, 3)
+	projectID := testProject(t, s, nil)
+	if _, err := s.Create(t.Context(), "alice", SoloCreateInput{AgentName: "agentA"}); err == nil {
+		t.Fatal("started without selecting a project")
+	}
 	s.projects = &partialSpace{Service: s.projects}
 	source := &models.SoloSession{ID: "source", ProjectID: "unrelated", UserID: "alice", AgentName: "agentA", Status: models.SoloStatusRunning}
 	if err := db.Create(source).Error; err != nil {
@@ -31,6 +35,9 @@ func TestProjectRejectsUnsafeAdmissionBeforeGuestAllocation(t *testing.T) {
 		{ServiceTier: "unavailable"},
 		{ReasoningEffort: "unavailable"},
 	} {
+		if bad.ProjectID == "" {
+			bad.ProjectID = projectID
+		}
 		if bad.AgentName == "" {
 			bad.AgentName = "agentA"
 		}

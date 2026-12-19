@@ -28,7 +28,7 @@ func (s *Store) Project(ctx context.Context, user, projectID string) (Project, e
 
 func (s *Store) Projects(ctx context.Context, user string) ([]Project, error) {
 	var rows []Project
-	err := s.dbFor(ctx).Where("owner = ?", user).Order("personal DESC, created_at, id").Find(&rows).Error
+	err := s.dbFor(ctx).Where("owner = ?", user).Order("created_at DESC, id").Find(&rows).Error
 	return rows, err
 }
 

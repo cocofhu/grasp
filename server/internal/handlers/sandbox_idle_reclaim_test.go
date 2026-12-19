@@ -28,14 +28,14 @@ func TestSharedProjectIdleReclaimSupportBeforeSweep(t *testing.T) {
 			h.fg.Driver = tc.driver
 
 			residents := []models.Sandbox{
-				{Name: "project-sandbox", Purpose: models.SandboxPurposeSolo, Status: models.SandboxStatusRunning, ProjectID: new("personal"), ProjectOwner: "admin"},
+				{Name: "project-sandbox", Purpose: models.SandboxPurposeSolo, Status: models.SandboxStatusRunning, ProjectID: new("notes"), ProjectOwner: "admin"},
 			}
 			if err := h.db.Create(&residents).Error; err != nil {
 				t.Fatal(err)
 			}
 			sessions := []models.SoloSession{
-				{ID: "starting", UserID: "admin", ProjectID: "personal", SpaceID: "default", Status: models.SoloStatusStarting},
-				{ID: "active", UserID: "admin", Status: models.SoloStatusRunning, ProjectID: "personal", SpaceID: "default", SandboxID: residents[0].ID},
+				{ID: "starting", UserID: "admin", ProjectID: "notes", SpaceID: "default", Status: models.SoloStatusStarting},
+				{ID: "active", UserID: "admin", Status: models.SoloStatusRunning, ProjectID: "notes", SpaceID: "default", SandboxID: residents[0].ID},
 			}
 			if err := h.db.Create(&sessions).Error; err != nil {
 				t.Fatal(err)

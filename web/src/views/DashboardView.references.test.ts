@@ -39,7 +39,6 @@ vi.mock('@/lib/api/api', async () => {
           {
             id: 'f',
             name: 'web',
-            personal: false,
             defaultSpaceId: 's',
             spaces: [{ id: 's', projectId: 'f', ready: true, repos: [{ repositoryId: 'p1' }] }],
           },

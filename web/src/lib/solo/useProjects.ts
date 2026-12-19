@@ -3,8 +3,6 @@ import { api } from '@/lib/api/api'
 import { useAuth } from '@/lib/composables/useAuth'
 import type { Project, Space } from '@/lib/api/clients/projectsClient'
 
-import { i18n } from '@/lib/shared/i18n'
-
 export function spacePath(project: Project, space: Space) {
   const names: string[] = []
   const seen = new Set<string>()
@@ -15,7 +13,7 @@ export function spacePath(project: Project, space: Space) {
     const id: string | undefined = current.parentId
     current = project.spaces.find((s) => s.id === id)
   }
-  return [project.personal ? i18n.global.t('projects.personal') : project.name, ...names].join(' / ')
+  return [project.name, ...names].join(' / ')
 }
 
 type Manager =
@@ -28,10 +26,9 @@ const loading = ref(false)
 const error = ref('')
 const manager = shallowRef<Manager>()
 const collapsed = ref(new Set<string>())
-const home = computed(
-  () =>
-    projects.value.find((row) => row.id === selection.value) || projects.value.find((row) => row.personal) || projects.value[0],
-)
+const home = computed(() => projects.value.find((row) => row.id === selection.value))
+const loaded = ref(false)
+const empty = computed(() => loaded.value && !projects.value.length && !error.value)
 const spaces = computed(() => projects.value.flatMap((project) => project.spaces.map((space) => ({ project, space }))))
 let version = 0
 let request: Promise<void> | undefined
@@ -40,6 +37,7 @@ export function resetProjects() {
   version++
   request = undefined
   projects.value = []
+  loaded.value = false
   loading.value = false
   error.value = ''
   selection.value = ''
@@ -59,6 +57,9 @@ function refresh() {
     .then((result) => {
       if (generation !== version) return
       projects.value = result.projects || []
+      // A background refresh must not switch the destination of a draft.
+      if (!home.value) selection.value = projects.value[0]?.id || ''
+      loaded.value = true
       error.value = ''
     })
     .catch((cause) => {
@@ -83,7 +84,7 @@ function save(row: Project | Space) {
     const index = projects.value.findIndex((project) => project.id === row.id)
     if (index >= 0) projects.value.splice(index, 1, row)
     else {
-      projects.value.push(row)
+      projects.value.unshift(row)
       selection.value = row.id
     }
     return
@@ -109,5 +110,5 @@ function reveal(spaceId: string) {
 }
 
 export function useProjects() {
-  return { projects, loading, home, spaces, selection, manager, error, refresh, save, reveal, collapsed }
+  return { projects, loading, empty, home, spaces, selection, manager, error, refresh, save, reveal, collapsed }
 }

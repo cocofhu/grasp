@@ -203,7 +203,7 @@ func assertPreviousInstallation(t *testing.T, cfg config.DatabaseConfig) {
 	if err := db.Raw("SELECT title FROM solo_sessions WHERE id='saved'").Scan(&title).Error; err != nil || title != "keep me" {
 		t.Fatalf("legacy session data changed: %q %v", title, err)
 	}
-	if !db.Migrator().HasTable("grasp_schema_v1") || db.Migrator().HasTable("grasp_schema_v3") || db.Migrator().HasTable("projects") || db.Migrator().HasColumn(&models.SoloSession{}, "project_id") {
+	if !db.Migrator().HasTable("grasp_schema_v1") || db.Migrator().HasTable(&database.SchemaBaselineForTest{}) || db.Migrator().HasTable("projects") || db.Migrator().HasColumn(&models.SoloSession{}, "project_id") {
 		t.Fatal("legacy schema changed")
 	}
 }
@@ -243,5 +243,41 @@ func TestRejectsV2RepositoryCatalogWithoutChangingIt(t *testing.T) {
 	err = db.Raw("SELECT count(*) FROM projects, folders WHERE repo_url = 'example.git' AND folders.name = 'Existing project'").Scan(&count).Error
 	if err != nil || count != 1 || db.Migrator().HasTable("repositories") || db.Migrator().HasTable(&database.SchemaBaselineForTest{}) {
 		t.Fatalf("v2 catalog changed, rows = %d, err = %v", count, err)
+	}
+}
+
+// The previous projects table requires a column omitted by every new insert.
+// Opening it as the current schema would break project creation after startup.
+func TestRejectsV3ProjectSchema(t *testing.T) {
+	cfg := config.DatabaseConfig{Path: filepath.Join(t.TempDir(), "v3.db")}
+	db, err := database.ConnectForTest(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, query := range []string{
+		"CREATE TABLE grasp_schema_v3 (id INTEGER PRIMARY KEY)",
+		"INSERT INTO grasp_schema_v3 VALUES (1)",
+		"CREATE TABLE projects (id TEXT PRIMARY KEY, personal BOOLEAN NOT NULL)",
+		"INSERT INTO projects VALUES ('keep', true)",
+	} {
+		if err := db.Exec(query).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := database.Close(db); err != nil {
+		t.Fatal(err)
+	}
+	if opened, err := testSchema.Open(cfg); err == nil || opened != nil {
+		t.Fatal("adopted the v3 project table")
+	}
+	db, err = database.ConnectForTest(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = database.Close(db) }()
+	var count int
+	err = db.Raw("SELECT count(*) FROM projects WHERE id = 'keep' AND personal").Scan(&count).Error
+	if err != nil || count != 1 || db.Migrator().HasTable(&database.SchemaBaselineForTest{}) {
+		t.Fatalf("v3 project data changed, rows = %d, err = %v", count, err)
 	}
 }

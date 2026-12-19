@@ -20,7 +20,7 @@ func readySource(t *testing.T) (*SoloService, *models.SoloSession) {
 	acp, port := fakeACPServer(t)
 	t.Cleanup(acp.Close)
 	s, _, _, _ := newSoloFixture(t, port, 1)
-	v, err := s.Create(t.Context(), "alice", SoloCreateInput{RequestID: uuid.NewString(), AgentName: "agentA"})
+	v, err := s.Create(t.Context(), "alice", SoloCreateInput{ProjectID: testProject(t, s, nil), RequestID: uuid.NewString(), AgentName: "agentA"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -37,10 +37,11 @@ func TestConcurrentConversationsShareOneProject(t *testing.T) {
 	defer acp.Close()
 	s, _, _, db := newSoloFixture(t, port, 1)
 	var wg sync.WaitGroup
+	projectID := testProject(t, s, nil)
 	ids := make([]string, 8)
 	for i := range ids {
 		wg.Go(func() {
-			v, err := s.Create(t.Context(), "alice", SoloCreateInput{RequestID: []string{"x", "y"}[i%2], AgentName: "agentA"})
+			v, err := s.Create(t.Context(), "alice", SoloCreateInput{ProjectID: projectID, RequestID: []string{"x", "y"}[i%2], AgentName: "agentA"})
 			if err != nil {
 				t.Error(err)
 				return
@@ -445,7 +446,7 @@ func TestWorkspaceToolsRPC(t *testing.T) {
 	defer acp.Close()
 	s, _, _, db, host := newSoloFixtureWithHost(t, port, 1)
 	setGrants(t, s, "workspace_create", "agent_handoff")
-	v, err := s.Create(t.Context(), "alice", SoloCreateInput{AgentName: "agentA"})
+	v, err := s.Create(t.Context(), "alice", SoloCreateInput{ProjectID: testProject(t, s, nil), AgentName: "agentA"})
 	if err != nil {
 		t.Fatal(err)
 	}

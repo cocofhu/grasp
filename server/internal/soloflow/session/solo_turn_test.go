@@ -64,7 +64,7 @@ func TestSoloTurnReplyKeepsDeliveredFiles(t *testing.T) {
 	acp, port := fakeACPServer(t)
 	defer acp.Close()
 	solo, _, _, db := newSoloFixture(t, port, 3)
-	v, err := solo.Create(context.Background(), "alice", SoloCreateInput{AgentName: "agentA"})
+	v, err := solo.Create(context.Background(), "alice", SoloCreateInput{ProjectID: testProject(t, solo, nil), AgentName: "agentA"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -95,7 +95,7 @@ func TestSoloTurnDoesNotReplayEarlierMessages(t *testing.T) {
 	acp, port := fakeACPServer(t)
 	defer acp.Close()
 	solo, _, _, db := newSoloFixture(t, port, 3)
-	v, err := solo.Create(context.Background(), "alice", SoloCreateInput{AgentName: "agentA"})
+	v, err := solo.Create(context.Background(), "alice", SoloCreateInput{ProjectID: testProject(t, solo, nil), AgentName: "agentA"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -139,7 +139,7 @@ func TestSoloTurnUsesTheSessionLanguage(t *testing.T) {
 	acp, port := fakeACPServer(t)
 	defer acp.Close()
 	solo, _, _, db := newSoloFixture(t, port, 3)
-	v, err := solo.Create(context.Background(), "alice", SoloCreateInput{AgentName: "agentA"})
+	v, err := solo.Create(context.Background(), "alice", SoloCreateInput{ProjectID: testProject(t, solo, nil), AgentName: "agentA"})
 	if err != nil {
 		t.Fatal(err)
 	}

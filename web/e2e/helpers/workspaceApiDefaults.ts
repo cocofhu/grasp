@@ -17,7 +17,7 @@ export async function installWorkspaceApiDefaults(page: Page) {
     else if (path === '/api/settings/brand') body = { productName: 'Grasp' }
     else if (path === '/api/agents') body = []
     else if (path === '/api/workspace/shared-agent-config') body = { env: {}, mcp: [], files: [], layout: {} }
-    else if (path === '/api/projects') body = {projects:[{id:'personal',name:'',personal:true,defaultSpaceId:'root',spaces:[{id:'root',projectId:'personal',name:'default',repos:[],ready:true}]}]}
+    else if (path === '/api/projects') body = {projects:[{ id: 'notes', name: 'Notes', defaultSpaceId: 'root', spaces: [{ id: 'root', projectId: 'notes', name: 'Notes', repos: [], ready: true }] }]}
     else if(path === '/api/solo/sessions') body = {sessions:[],maxSandboxes:15,usedSandboxes:0}
     await route.fulfill({ json: body })
   })

@@ -1,12 +1,9 @@
 <script setup lang="ts">
-import Icon from '@/components/ui/Icon.vue'
-const { personal = false, size = 18 } = defineProps<{ personal?: boolean; size?: number }>()
+const { size = 18 } = defineProps<{ size?: number }>()
 </script>
 
 <template>
-  <Icon v-if="personal" name="globe" :size="size" class="project-icon personal" />
   <svg
-    v-else
     class="project-icon"
     data-icon="project"
     aria-hidden="true"
@@ -27,5 +24,4 @@ const { personal = false, size = 18 } = defineProps<{ personal?: boolean; size?:
   flex: none;
   color: light-dark(#b77800, #f4b536);
 }
-.project-icon.personal { color: light-dark(#2478cd, #6aaeff); }
 </style>

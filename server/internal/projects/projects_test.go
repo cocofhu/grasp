@@ -87,15 +87,30 @@ func status(t *testing.T, err error, expected int) {
 	}
 }
 
-func TestFirstUseAndIsolation(t *testing.T) {
+func TestExplicitProjectCreationAndIsolation(t *testing.T) {
 	db := projectDB(t)
+	svc := projects.New(db, nil, nil, nil)
+	for range 2 {
+		list, err := svc.List(t.Context(), "a")
+		if err != nil || list == nil || len(list) != 0 {
+			t.Fatalf("expected empty project list: %+v, %v", list, err)
+		}
+		_, err = svc.Resolve(t.Context(), "a", "", "")
+		status(t, err, http.StatusBadRequest)
+	}
+	in := api.ProjectInput{Name: "Notes", RequestID: uuid.NewString()}
 	const count = 12
 	locs := make([]api.Location, count)
 	var wg sync.WaitGroup
 	for i := range locs {
 		wg.Go(func() {
 			service := projects.New(db, nil, nil, nil)
-			v, err := service.Resolve(t.Context(), "a", "", "")
+			project, err := service.CreateProject(t.Context(), "a", in)
+			if err != nil {
+				t.Errorf("create: %v", err)
+				return
+			}
+			v, err := service.Resolve(t.Context(), "a", project.ID, "")
 			if err != nil {
 				t.Errorf("first use: %v", err)
 			}
@@ -106,18 +121,23 @@ func TestFirstUseAndIsolation(t *testing.T) {
 	for _, loc := range locs {
 		if loc.ProjectID == "" || loc.ProjectID != locs[0].ProjectID || loc.SpaceID != locs[0].SpaceID ||
 			!loc.Ready || loc.Dir != "." || len(loc.Repos) != 0 {
-			t.Fatalf("personal space %+v", loc)
+			t.Fatalf("workspace %+v", loc)
 		}
 	}
-	svc := projects.New(db, nil, nil, nil)
 	list, err := svc.List(t.Context(), "a")
-	if err != nil || len(list) != 1 || !list[0].Personal || len(list[0].Spaces) != 1 {
+	if err != nil || len(list) != 1 || list[0].ID != locs[0].ProjectID || list[0].Name != in.Name || len(list[0].Spaces) != 1 {
 		t.Fatalf("list: %+v, %v", list, err)
 	}
 	_, err = svc.Resolve(t.Context(), "b", locs[0].ProjectID, "")
 	status(t, err, http.StatusNotFound)
 	_, err = svc.Resolve(t.Context(), "b", "", locs[0].SpaceID)
-	status(t, err, http.StatusNotFound)
+	status(t, err, http.StatusBadRequest)
+	_, err = svc.Resolve(t.Context(), "a", "", locs[0].SpaceID)
+	status(t, err, http.StatusBadRequest)
+	list, err = svc.List(t.Context(), "b")
+	if err != nil || len(list) != 0 {
+		t.Fatalf("unexpected projects after rejected requests: %+v, %v", list, err)
+	}
 	_, err = svc.List(t.Context(), "")
 	status(t, err, http.StatusUnauthorized)
 }
@@ -168,18 +188,24 @@ func TestProjectHTTPGuardsAndIdempotency(t *testing.T) {
 	request(t, r, "", "GET", "/projects", nil, 401, nil)
 	var list struct{ Projects []api.Project }
 	request(t, r, "alice", "GET", "/projects", nil, 200, &list)
-	if len(list.Projects) != 1 || !list.Projects[0].Personal {
+	if list.Projects == nil || len(list.Projects) != 0 {
 		t.Fatalf("list %+v", list)
 	}
 	in := api.ProjectInput{Name: "Docs", RequestID: uuid.NewString()}
 	var a, b api.Project
 	request(t, r, "alice", "POST", "/projects", in, 200, &a)
 	request(t, r, "alice", "POST", "/projects", in, 200, &b)
-	if a.ID == "" || a.ID != b.ID || a.DefaultSpaceID != b.DefaultSpaceID || a.Personal {
+	if a.ID == "" || a.ID != b.ID || a.DefaultSpaceID != b.DefaultSpaceID {
 		t.Fatalf("duplicate request: %+v / %+v", a, b)
 	}
+	var other api.Project
+	request(t, r, "alice", "POST", "/projects", api.ProjectInput{Name: "Shop", RequestID: uuid.NewString()}, 200, &other)
+	request(t, r, "alice", "GET", "/projects", nil, 200, &list)
+	if len(list.Projects) != 2 || list.Projects[0].ID != other.ID || list.Projects[1].ID != a.ID {
+		t.Fatalf("expected only explicitly created projects, newest first: %+v", list)
+	}
 	request(t, r, "bob", "POST", "/projects/"+a.ID+"/spaces", api.SpaceInput{Name: "bad", RequestID: uuid.NewString()}, 404, nil)
-	request(t, r, "alice", "POST", "/projects/"+a.ID+"/spaces", api.SpaceInput{Name: "bad", ParentID: list.Projects[0].DefaultSpaceID, RequestID: uuid.NewString()}, 404, nil)
+	request(t, r, "alice", "POST", "/projects/"+a.ID+"/spaces", api.SpaceInput{Name: "bad", ParentID: other.DefaultSpaceID, RequestID: uuid.NewString()}, 404, nil)
 	request(t, r, "alice", "DELETE", "/projects/"+a.ID, nil, 404, nil)
 	request(t, r, "alice", "DELETE", "/projects/"+a.ID+"/spaces/"+a.DefaultSpaceID, nil, 404, nil)
 	in.Name = "other"

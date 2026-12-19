@@ -1,13 +1,12 @@
 {
   "projects": {
     "title": "项目",
-    "workspace": "工作区",
     "primary": "主工作区",
     "now": "刚刚",
     "minutes": "{n}分",
     "hours": "{n}时",
     "days": "{n}天",
-    "personal": "个人空间",
+    "firstProject": "新建一个项目就能开始对话，仓库可以稍后添加。",
     "default": "默认目录",
     "new": "新建",
     "newProject": "新建项目",

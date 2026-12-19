@@ -4,6 +4,7 @@ import itertools
 import json
 from pathlib import Path
 import unittest
+import uuid
 from unittest.mock import Mock, patch
 from types import SimpleNamespace
 import tempfile
@@ -30,15 +31,17 @@ class MatrixContracts(unittest.TestCase):
         test.args, test.sessions, test.groups = SimpleNamespace(start_timeout=5), [], {'cursor': 'choice'}
         test.request = Mock(side_effect=[
             None,
-            {'projects': [{'personal': True, 'id': 'project', 'defaultSpaceId': 'space'}]},
+            {'id': 'project', 'defaultSpaceId': 'space'},
             {'id': 'chat'},
             None,
         ])
         test.wait = Mock(side_effect=StopIteration)
         with self.assertRaises(StopIteration):
             test.run_matrix()
-        scenario, projects, created, submitted = test.request.call_args_list
-        self.assertEqual(projects.args[0], '/api/projects')
+        scenario, project, created, submitted = test.request.call_args_list
+        self.assertEqual(project.args[0], '/api/projects')
+        self.assertTrue(project.args[1]['name'])
+        self.assertEqual(uuid.UUID(project.args[1]['requestId']).version, 4)
         self.assertEqual(created.args[0], '/api/solo/sessions')
         self.assertEqual(created.args[1]['projectId'], 'project')
         self.assertEqual(created.args[1]['spaceId'], 'space')
@@ -205,14 +208,17 @@ class BilingualRegressionTests(unittest.TestCase):
             with self.subTest(language=language):
                 run = self.make_run(language)
                 run.req = Mock(side_effect=[
-                    {'projects': [{'personal': True, 'id': 'personal', 'defaultSpaceId': 'space'}]},
-                    {'id': 'solo', 'projectId': 'personal', 'spaceId': 'space'},
+                    {'id': 'project', 'defaultSpaceId': 'space'},
+                    {'id': 'solo', 'projectId': 'project', 'spaceId': 'space'},
                     {'status': 'queued'},
                     {'agentLanguage': language}, [{'role': 'assistant', 'status': 'ok', 'content': sample}],
                 ])
                 run.solo()
-                self.assertEqual(run.req.call_args_list[0].args[0], '/api/projects')
-                self.assertEqual(run.req.call_args_list[1].args[1]['projectId'], 'personal')
+                project = run.req.call_args_list[0]
+                self.assertEqual(project.args[0], '/api/projects')
+                self.assertTrue(project.args[1]['name'])
+                self.assertEqual(uuid.UUID(project.args[1]['requestId']).version, 4)
+                self.assertEqual(run.req.call_args_list[1].args[1]['projectId'], 'project')
                 self.assertEqual(run.req.call_args_list[1].args[1]['spaceId'], 'space')
                 self.assertNotIn('text', run.req.call_args_list[1].args[1])
                 self.assertEqual(run.req.call_args_list[2].args, ('/api/solo/sessions/solo/turns', {'text': run.copy['solo']}))
@@ -221,7 +227,7 @@ class BilingualRegressionTests(unittest.TestCase):
     def test_missing_project_binding_fails(self):
         run = self.make_run('en')
         run.req = Mock(side_effect=[
-            {'projects': [{'personal': True, 'id': 'personal', 'defaultSpaceId': 'space'}]},
+            {'id': 'project', 'defaultSpaceId': 'space'},
             {'id': 'solo', 'projectId': 'other'},
         ])
         with self.assertRaises(AssertionError):
