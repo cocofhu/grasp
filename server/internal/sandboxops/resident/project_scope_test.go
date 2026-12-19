@@ -1,22 +1,17 @@
 package resident
 
 import (
-	sandboxmodule "github.com/cocofhu/grasp/internal/sandbox"
-
 	"context"
 	"errors"
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/models"
-	changes "github.com/cocofhu/grasp/internal/workspacechanges/api/capture"
-
+	sandboxmodule "github.com/cocofhu/grasp/internal/sandbox"
 	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox/api/storage"
-
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
-
 	solo "github.com/cocofhu/grasp/internal/solo/api/storage"
-
 	changesapi "github.com/cocofhu/grasp/internal/workspacechanges/api"
+	changes "github.com/cocofhu/grasp/internal/workspacechanges/api/capture"
 )
 
 type capturedChanges struct {

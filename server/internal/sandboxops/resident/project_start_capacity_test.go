@@ -7,14 +7,11 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/models"
-	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox/api/storage"
-	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
-
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
-
 	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/api/record"
-
+	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox/api/storage"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
+	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
 )
 
 func TestFailedProjectReservationReleasesAndReacquiresCapacity(t *testing.T) {

@@ -2,11 +2,12 @@
 package catalog
 
 import (
+	"gorm.io/gorm"
+
 	"github.com/cocofhu/grasp/internal/credential/api/modelaccess"
 	"github.com/cocofhu/grasp/internal/modelconfig/api"
 	"github.com/cocofhu/grasp/internal/modelconfig/internal/app"
 	"github.com/cocofhu/grasp/internal/modelconfig/internal/store"
-	"gorm.io/gorm"
 )
 
 func NewConnections(db *gorm.DB) api.Connections {

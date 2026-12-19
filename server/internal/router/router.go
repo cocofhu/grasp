@@ -8,6 +8,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/gin-gonic/gin"
+	"github.com/rs/zerolog/log"
+
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/artifact/httpapi"
 	audithttp "github.com/cocofhu/grasp/internal/audit/httpapi"
@@ -19,9 +22,6 @@ import (
 	notificationhttp "github.com/cocofhu/grasp/internal/notification/httpapi"
 	reportinghttp "github.com/cocofhu/grasp/internal/reporting/httpapi"
 	"github.com/cocofhu/grasp/internal/shutdown"
-
-	"github.com/gin-gonic/gin"
-	"github.com/rs/zerolog/log"
 )
 
 // New builds the platform gin engine with all routes registered, behind the
@@ -302,12 +302,18 @@ func registerSandboxTransportRoutes(r *gin.Engine, h *handlers.Handlers) {
 	if h.Auth != nil {
 		sandboxRoutes.Use(h.Auth.SandboxRedirectMiddleware())
 	}
-	sandboxRoutes.Any("/sandbox/:id/*path", h.ProjectSandboxAccess, h.SandboxProxy)
-	sandboxRoutes.Any("/sandbox-bridge/:id/*path", h.ProjectSandboxAccess, h.SandboxACPProxy)
+	// Browser proxies serve HTTP requests and WebSocket upgrades. Gin's Any
+	// also registers CONNECT, which the reverse proxy cannot tunnel.
+	methods := []string{
+		http.MethodGet, http.MethodHead, http.MethodPost, http.MethodPut,
+		http.MethodPatch, http.MethodDelete, http.MethodOptions, http.MethodTrace,
+	}
+	sandboxRoutes.Match(methods, "/sandbox/:id/*path", h.ProjectSandboxAccess, h.SandboxProxy)
+	sandboxRoutes.Match(methods, "/sandbox-bridge/:id/*path", h.ProjectSandboxAccess, h.SandboxACPProxy)
 
 	// Preview proxy is intentionally outside SandboxRedirectMiddleware: iframe
 	// requests cannot carry cf_session; sessionId+port acts as the credential.
-	r.Any("/preview/:sessionId/:port/*path", h.PreviewProxy)
+	r.Match(methods, "/preview/:sessionId/:port/*path", h.PreviewProxy)
 
 	// Cooperative pick.js for IP-direct iframe preview (public static).
 	r.GET("/preview-pick.js", h.PreviewPickScript)

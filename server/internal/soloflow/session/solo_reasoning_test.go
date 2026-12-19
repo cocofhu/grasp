@@ -22,6 +22,19 @@ import (
 	soloapi "github.com/cocofhu/grasp/internal/solo/api"
 )
 
+func reasoningPeerAddr(t *testing.T, peer *httptest.Server) (string, int) {
+	t.Helper()
+	host, rawPort, err := net.SplitHostPort(strings.TrimPrefix(peer.URL, "http://"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	port, err := strconv.Atoi(rawPort)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return host, port
+}
+
 func TestSoloFixedModelUsesNegotiatedDSHEffortsWithoutMetadata(t *testing.T) {
 	selected, effort := "", ""
 	available := []string{"quiet", "deep"}
@@ -52,14 +65,7 @@ func TestSoloFixedModelUsesNegotiatedDSHEffortsWithoutMetadata(t *testing.T) {
 		}
 	}))
 	defer peer.Close()
-	host, rawPort, err := net.SplitHostPort(strings.TrimPrefix(peer.URL, "http://"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	port, err := strconv.Atoi(rawPort)
-	if err != nil {
-		t.Fatal(err)
-	}
+	host, port := reasoningPeerAddr(t, peer)
 	solo, _, _, _ := newSoloFixture(t, 0, 3)
 	connection := modelconfigtest.Connection{ID: "dsh-live", State: "active", Models: []modelrouting.Model{{ID: "kimi"}}}
 	if err := solo.db.Create(&connection).Error; err != nil {
@@ -145,14 +151,7 @@ func TestSoloTargetDSHGroupDoesNotBorrowAnotherRoutesLiveEfforts(t *testing.T) {
 				_ = json.NewEncoder(w).Encode(map[string]any{"selected": "", "reasoningEffort": "", "reasoningEfforts": []string{}})
 			}))
 			defer peer.Close()
-			host, rawPort, err := net.SplitHostPort(strings.TrimPrefix(peer.URL, "http://"))
-			if err != nil {
-				t.Fatal(err)
-			}
-			port, err := strconv.Atoi(rawPort)
-			if err != nil {
-				t.Fatal(err)
-			}
+			host, port := reasoningPeerAddr(t, peer)
 			solo, _, _, db := newSoloFixture(t, 0, 3)
 			connection := modelconfigtest.Connection{ID: "target-account", State: "active", Models: []modelrouting.Model{{ID: "same-model", ReasoningEfforts: []string{"low", "high"}}}}
 			if err := db.Create(&connection).Error; err != nil {

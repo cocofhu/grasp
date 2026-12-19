@@ -2,9 +2,10 @@
 package schema
 
 import (
-	"github.com/cocofhu/grasp/internal/models"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
+
+	"github.com/cocofhu/grasp/internal/models"
 )
 
 // SeedInstallation creates the singleton without overwriting an existing profile

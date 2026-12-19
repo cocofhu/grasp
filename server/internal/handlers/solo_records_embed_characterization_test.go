@@ -12,7 +12,6 @@ import (
 	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
-
 	shareapi "github.com/cocofhu/grasp/internal/share/api"
 )
 

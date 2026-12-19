@@ -3,9 +3,11 @@ package modelaccess
 
 import (
 	"context"
+
+	"gorm.io/gorm"
+
 	"github.com/cocofhu/grasp/internal/credential/api"
 	"github.com/cocofhu/grasp/internal/credential/internal/app"
-	"gorm.io/gorm"
 )
 
 type Reader interface {

@@ -34,6 +34,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+
+	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
 )
 
 const (
@@ -250,7 +252,11 @@ func (s *stack) down() {
 	}
 	// The gateway knows every sandbox it created, including ones the control
 	// plane already let go of.
-	for _, id := range s.gatewaySandboxes() {
+	ids, err := s.gatewaySandboxes()
+	if err != nil {
+		s.t.Logf("could not list sandboxes during cleanup: %v", err)
+	}
+	for _, id := range ids {
 		c := container(id)
 		if c != "" {
 			if out, err := exec.Command("docker", "logs", "--timestamps", c).CombinedOutput(); err == nil {
@@ -287,24 +293,28 @@ func (s *stack) gatewayRequest(method, url string) (*http.Response, error) {
 	return resp, nil
 }
 
-func (s *stack) gatewaySandboxes() []string {
+func (s *stack) gatewaySandboxes() ([]string, error) {
 	resp, err := s.gatewayRequest(http.MethodGet, gatewayAPI)
 	if err != nil {
-		return nil
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("list gateway sandboxes: %s", resp.Status)
 	}
 	var out struct {
 		Sandboxes []struct {
 			ID string `json:"id"`
 		} `json:"sandboxes"`
 	}
-	if json.NewDecoder(resp.Body).Decode(&out) != nil {
-		return nil
+	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+		return nil, err
 	}
 	ids := make([]string, 0, len(out.Sandboxes))
 	for _, sb := range out.Sandboxes {
 		ids = append(ids, sb.ID)
 	}
-	return ids
+	return ids, nil
 }
 
 func (s *stack) gatewayDelete(id string) {
@@ -516,6 +526,32 @@ func (s *stack) expectCapacityLimit(other string) {
 	}
 }
 
+// compose.release.yaml names the gateway "local". Grasp qualifies each
+// sandbox name with this binding, while Docker labels carry the native ID.
+func nativeSandboxID(name string, ids []string) (string, error) {
+	for _, id := range ids {
+		if id != "" && sandboxtest.LocalID(id) == name {
+			return id, nil
+		}
+	}
+	return "", fmt.Errorf("sandbox %q missing from the local gateway inventory", name)
+}
+
+func TestRestartReattachNativeSandboxID(t *testing.T) {
+	ids := []string{"first", "second"}
+	for _, id := range ids {
+		got, err := nativeSandboxID(sandboxtest.LocalID(id), ids)
+		if err != nil || got != id {
+			t.Fatalf("resolved %q to %q: %v", id, got, err)
+		}
+	}
+	for _, name := range []string{"first", sandboxtest.LocalID("missing")} {
+		if _, err := nativeSandboxID(name, ids); err == nil {
+			t.Fatalf("matched unbound or unknown sandbox %q", name)
+		}
+	}
+}
+
 func (s *stack) waitGuest(id string) string {
 	s.t.Helper()
 	var view chatView
@@ -525,7 +561,15 @@ func (s *stack) waitGuest(id string) string {
 			switch view.Status {
 			case "running":
 				if view.Sandbox != nil && view.Sandbox.Name != "" && view.Sandbox.Status == "running" {
-					return view.Sandbox.Name
+					ids, err := s.gatewaySandboxes()
+					if err != nil {
+						s.t.Fatalf("chat %s: %v", id, err)
+					}
+					native, err := nativeSandboxID(view.Sandbox.Name, ids)
+					if err != nil {
+						s.t.Fatalf("chat %s: %v", id, err)
+					}
+					return native
 				}
 			case "error", "closed", "stopped":
 				s.t.Fatalf("chat %s unexpectedly %s: %s", id, view.Status, view.Error)

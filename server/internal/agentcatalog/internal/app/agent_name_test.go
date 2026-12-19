@@ -6,9 +6,9 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	"github.com/cocofhu/grasp/internal/agentcatalog/api/profile"
-
 	"golang.org/x/text/unicode/norm"
+
+	"github.com/cocofhu/grasp/internal/agentcatalog/api/profile"
 )
 
 func TestSuggestAgentRename_v2v3(t *testing.T) {

@@ -14,57 +14,49 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/agentcatalog"
-	"github.com/cocofhu/grasp/internal/agentcatalog/agentcatalogtest"
-	"github.com/cocofhu/grasp/internal/clicatalog"
-	modelcatalog "github.com/cocofhu/grasp/internal/modelconfig/api/catalog"
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 
+	"github.com/cocofhu/grasp/internal/agentcatalog"
+	"github.com/cocofhu/grasp/internal/agentcatalog/agentcatalogtest"
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
 	"github.com/cocofhu/grasp/internal/artifact"
 	"github.com/cocofhu/grasp/internal/audit"
 	"github.com/cocofhu/grasp/internal/authtest"
+	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/config"
-
 	credential "github.com/cocofhu/grasp/internal/credential"
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/handlers"
 	"github.com/cocofhu/grasp/internal/identity"
-
 	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
 	"github.com/cocofhu/grasp/internal/lifecycle"
 	"github.com/cocofhu/grasp/internal/lifecycle/lifecycletest"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/mcp/mcptest"
 	"github.com/cocofhu/grasp/internal/modelconfig"
+	modelcatalog "github.com/cocofhu/grasp/internal/modelconfig/api/catalog"
 	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/onboarding"
 	"github.com/cocofhu/grasp/internal/plugintest"
-
 	preview "github.com/cocofhu/grasp/internal/preview"
-
 	previewtest "github.com/cocofhu/grasp/internal/preview/previewtest"
 	"github.com/cocofhu/grasp/internal/previewexpose"
 	"github.com/cocofhu/grasp/internal/projects"
 	"github.com/cocofhu/grasp/internal/reporting"
 	"github.com/cocofhu/grasp/internal/repositories"
 	"github.com/cocofhu/grasp/internal/router"
-
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
 	"github.com/cocofhu/grasp/internal/sandboxops/resident"
 	"github.com/cocofhu/grasp/internal/share"
 	"github.com/cocofhu/grasp/internal/shutdown"
-
 	solo "github.com/cocofhu/grasp/internal/solo/api/storage"
-
 	solosession "github.com/cocofhu/grasp/internal/soloflow/session"
 	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
 	"github.com/cocofhu/grasp/internal/workspace"
-
 	workspaceapi "github.com/cocofhu/grasp/internal/workspace/api"
 )
 

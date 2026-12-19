@@ -5,11 +5,10 @@ import (
 	"errors"
 	"testing"
 
-	solo "github.com/cocofhu/grasp/internal/solo/api/storage"
-
 	artifactapi "github.com/cocofhu/grasp/internal/artifact/api"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
+	solo "github.com/cocofhu/grasp/internal/solo/api/storage"
 )
 
 type deliveryCall struct {

@@ -3,17 +3,14 @@ package session
 import (
 	"context"
 
-	changes "github.com/cocofhu/grasp/internal/workspacechanges/api/capture"
-
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
 	"github.com/cocofhu/grasp/internal/envauth"
 	"github.com/cocofhu/grasp/internal/models"
-
 	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/api/record"
-
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/sandboxops"
 	"github.com/cocofhu/grasp/internal/solobackup"
+	changes "github.com/cocofhu/grasp/internal/workspacechanges/api/capture"
 )
 
 // SoloResidents are the shared Sandbox operations used by a Solo session.

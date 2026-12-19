@@ -6,15 +6,14 @@ import (
 	"testing"
 	"time"
 
-	soloturn "github.com/cocofhu/grasp/internal/solo/api/turn"
 	"gorm.io/gorm"
 
 	artifactapi "github.com/cocofhu/grasp/internal/artifact/api"
 	"github.com/cocofhu/grasp/internal/chatsession"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/solo/api"
-
 	solo "github.com/cocofhu/grasp/internal/solo/api/storage"
+	soloturn "github.com/cocofhu/grasp/internal/solo/api/turn"
 )
 
 func TestSoloRestorePreservesDeliveredFiles(t *testing.T) {

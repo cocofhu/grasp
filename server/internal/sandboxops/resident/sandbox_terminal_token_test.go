@@ -2,13 +2,13 @@ package resident
 
 import (
 	"context"
-	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
 	"strings"
 	"sync"
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/models"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
+	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
 )
 
 func TestOpenTerminalPassesSandboxToken(t *testing.T) {

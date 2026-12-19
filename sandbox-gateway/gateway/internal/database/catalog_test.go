@@ -7,9 +7,10 @@ import (
 	"path/filepath"
 	"testing"
 
-	"gorm.io/gorm"
 	"sandbox-gateway/internal/config"
 	"sandbox-gateway/internal/models"
+
+	"gorm.io/gorm"
 )
 
 var updateSnapshot = flag.Bool("update", false, "update the gateway schema snapshots")

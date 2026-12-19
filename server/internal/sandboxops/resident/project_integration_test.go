@@ -16,11 +16,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/google/uuid"
 
 	"github.com/cocofhu/grasp/internal/agentcatalog/agentcatalogtest"
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/projects"

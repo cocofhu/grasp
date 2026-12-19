@@ -8,8 +8,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/cocofhu/grasp/internal/config"
 	"gorm.io/gorm"
+
+	"github.com/cocofhu/grasp/internal/config"
 )
 
 type schemaColumn struct {

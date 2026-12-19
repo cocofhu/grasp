@@ -78,55 +78,56 @@ func TestOnboardingKeepsExistingSolo(t *testing.T) {
 }
 
 func TestOnboardingSwitchesSoloLanguage(t *testing.T) {
-	for _, first := range []string{"zh-CN", "en"} {
-		t.Run(first, func(t *testing.T) {
-			svc := newOnboardingHarness(t)
-			bootstrap := func(language string) agentapi.Agent {
-				t.Helper()
-				result, err := svc.Bootstrap(onboardingapi.OnboardingBootstrapRequest{Language: language, ModelConfigurationID: "model-onboarding"})
-				if err != nil || result.SoloLanguageKept {
-					t.Fatalf("bootstrap(%s) = %+v, %v", language, result, err)
-				}
-				solo, _ := svc.Skills.Get(result.SoloAgentID)
-				return solo
-			}
-			solo := bootstrap(first)
-			original := solo.Files[0]
-			solo.Files = append(solo.Files, agentapi.AgentFile{Path: "skills/custom.md", Content: "user notes"})
-			solo.Env["CUSTOM"] = "yes"
-			solo.ModelBinding.ConfigurationID = "model-onboarding-alt"
-			if err := svc.Skills.Save(solo); err != nil {
-				t.Fatal(err)
-			}
-			before, _ := svc.Skills.Get(solo.Name)
-			next := "en"
-			if first == next {
-				next = "zh-CN"
-			}
-			after := bootstrap(next)
-			if after.Language != next || after.Files[0].Content == original.Content ||
-				strings.Contains(after.Files[0].Content, "不要调用") != (next == "zh-CN") {
-				t.Fatalf("Solo after switching to %s: %+v", next, after)
-			}
-			if again := bootstrap(next); !reflect.DeepEqual(again, after) {
-				t.Fatalf("same-language rerun changed Solo: %+v", again)
-			}
-			if restored := bootstrap(first); !reflect.DeepEqual(restored, before) {
-				t.Fatalf("round trip changed Solo: before=%+v after=%+v", before, restored)
-			}
-			after.Language = ""
-			if err := svc.Skills.Save(after); err != nil {
-				t.Fatal(err)
-			}
-			unspecified, _ := svc.Skills.Get(after.Name)
-			result, err := svc.Bootstrap(onboardingapi.OnboardingBootstrapRequest{Language: first, ModelConfigurationID: "model-onboarding"})
-			if err != nil || !result.SoloLanguageKept {
-				t.Fatalf("missing language should require confirmation: %+v, %v", result, err)
-			}
-			if current, _ := svc.Skills.Get(after.Name); !reflect.DeepEqual(current, unspecified) {
-				t.Fatal("onboarding overwrote an Agent without a saved language")
-			}
+	for _, tc := range []struct{ first, next string }{{"zh-CN", "en"}, {"en", "zh-CN"}} {
+		t.Run(tc.first, func(t *testing.T) {
+			checkSoloLanguageSwitch(t, tc.first, tc.next)
 		})
+	}
+}
+
+func checkSoloLanguageSwitch(t *testing.T, first, next string) {
+	t.Helper()
+	svc := newOnboardingHarness(t)
+	bootstrap := func(language string) agentapi.Agent {
+		t.Helper()
+		result, err := svc.Bootstrap(onboardingapi.OnboardingBootstrapRequest{Language: language, ModelConfigurationID: "model-onboarding"})
+		if err != nil || result.SoloLanguageKept {
+			t.Fatalf("bootstrap(%s) = %+v, %v", language, result, err)
+		}
+		solo, _ := svc.Skills.Get(result.SoloAgentID)
+		return solo
+	}
+	solo := bootstrap(first)
+	original := solo.Files[0]
+	solo.Files = append(solo.Files, agentapi.AgentFile{Path: "skills/custom.md", Content: "user notes"})
+	solo.Env["CUSTOM"] = "yes"
+	solo.ModelBinding.ConfigurationID = "model-onboarding-alt"
+	if err := svc.Skills.Save(solo); err != nil {
+		t.Fatal(err)
+	}
+	before, _ := svc.Skills.Get(solo.Name)
+	after := bootstrap(next)
+	if after.Language != next || after.Files[0].Content == original.Content ||
+		strings.Contains(after.Files[0].Content, "不要调用") != (next == "zh-CN") {
+		t.Fatalf("Solo after switching to %s: %+v", next, after)
+	}
+	if again := bootstrap(next); !reflect.DeepEqual(again, after) {
+		t.Fatalf("same-language rerun changed Solo: %+v", again)
+	}
+	if restored := bootstrap(first); !reflect.DeepEqual(restored, before) {
+		t.Fatalf("round trip changed Solo: before=%+v after=%+v", before, restored)
+	}
+	after.Language = ""
+	if err := svc.Skills.Save(after); err != nil {
+		t.Fatal(err)
+	}
+	unspecified, _ := svc.Skills.Get(after.Name)
+	result, err := svc.Bootstrap(onboardingapi.OnboardingBootstrapRequest{Language: first, ModelConfigurationID: "model-onboarding"})
+	if err != nil || !result.SoloLanguageKept {
+		t.Fatalf("missing language should require confirmation: %+v, %v", result, err)
+	}
+	if current, _ := svc.Skills.Get(after.Name); !reflect.DeepEqual(current, unspecified) {
+		t.Fatal("onboarding overwrote an Agent without a saved language")
 	}
 }
 

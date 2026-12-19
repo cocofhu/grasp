@@ -331,26 +331,6 @@
       '502': {$ref: '#/components/responses/SandboxProxyUnavailable'}
       default:
         description: The workload response with the existing proxy header and cookie handling.
-  x-oai-additionalOperations:
-    CONNECT:
-      operationId: sandboxIDEProxyConnect
-      tags:
-      - sandbox
-      summary: Handle CONNECT at the mounted sandbox IDE route
-      description: The workspace session and sandbox are checked before the sandbox proxy reports a transport failure.
-      security:
-      - WorkspaceSession: []
-      responses:
-        '302':
-          $ref: '#/components/responses/SandboxProxyLogin'
-        '400':
-          $ref: '#/components/responses/SandboxTransportTextFailure'
-        '403':
-          $ref: '#/components/responses/ArtifactCrossOrigin'
-        '404':
-          $ref: '#/components/responses/SandboxTransportTextFailure'
-        '502':
-          $ref: '#/components/responses/SandboxProxyUnavailable'
 /sandbox-bridge/{id}/{path}:
   servers: [{url: /}]
   parameters:
@@ -465,25 +445,3 @@
       '502': {$ref: '#/components/responses/SandboxProxyUnavailable'}
       default:
         description: The workload response with the existing proxy header and cookie handling.
-  x-oai-additionalOperations:
-    CONNECT:
-      operationId: sandboxACPProxyConnect
-      tags:
-      - sandbox
-      summary: Handle CONNECT at the mounted sandbox ACP route
-      description: The workspace session and sandbox bridge are checked before the sandbox proxy reports a transport failure.
-      security:
-      - WorkspaceSession: []
-      responses:
-        '302':
-          $ref: '#/components/responses/SandboxProxyLogin'
-        '400':
-          $ref: '#/components/responses/SandboxTransportTextFailure'
-        '401':
-          $ref: '#/components/responses/IdentitySessionUnauthorized'
-        '403':
-          $ref: '#/components/responses/ArtifactCrossOrigin'
-        '404':
-          $ref: '#/components/responses/SandboxTransportTextFailure'
-        '502':
-          $ref: '#/components/responses/SandboxProxyUnavailable'

@@ -9,21 +9,16 @@ import (
 	"testing"
 	"time"
 
-	soloturn "github.com/cocofhu/grasp/internal/solo/api/turn"
-
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
 	"github.com/cocofhu/grasp/internal/apperr"
-
 	artifactapi "github.com/cocofhu/grasp/internal/artifact/api"
 	"github.com/cocofhu/grasp/internal/chatsession"
 	"github.com/cocofhu/grasp/internal/models"
-
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/sandboxops"
-
 	soloapi "github.com/cocofhu/grasp/internal/solo/api"
-
 	solo "github.com/cocofhu/grasp/internal/solo/api/storage"
+	soloturn "github.com/cocofhu/grasp/internal/solo/api/turn"
 )
 
 // The observer cannot start a prompt. Holding the bridge open lets the test

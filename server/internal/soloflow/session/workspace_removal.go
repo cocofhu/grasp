@@ -4,14 +4,13 @@ import (
 	"context"
 	"net/http"
 
-	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/models"
-	changes "github.com/cocofhu/grasp/internal/workspacechanges/api/capture"
 	"gorm.io/gorm"
 
+	"github.com/cocofhu/grasp/internal/apperr"
+	"github.com/cocofhu/grasp/internal/models"
 	projectapi "github.com/cocofhu/grasp/internal/projects/api"
-
 	soloapi "github.com/cocofhu/grasp/internal/solo/api"
+	changes "github.com/cocofhu/grasp/internal/workspacechanges/api/capture"
 )
 
 // requireWritable leaves saved history and individual deletion available

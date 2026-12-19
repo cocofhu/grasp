@@ -3,9 +3,8 @@ package resident
 import (
 	"context"
 
-	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox/api/storage"
-
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
+	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox/api/storage"
 )
 
 // Destroy removes the workload and all recovery points through the resident removal use case.

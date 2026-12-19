@@ -7,7 +7,6 @@ import (
 	artifactapi "github.com/cocofhu/grasp/internal/artifact/api"
 	"github.com/cocofhu/grasp/internal/chatsession"
 	"github.com/cocofhu/grasp/internal/models"
-
 	soloapi "github.com/cocofhu/grasp/internal/solo/api"
 )
 

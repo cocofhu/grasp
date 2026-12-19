@@ -239,26 +239,6 @@
       '502': {$ref: '#/components/responses/PreviewMountedBadGateway'}
       '503': {$ref: '#/components/responses/PreviewMountedUnavailable'}
       default: {$ref: '#/components/responses/PreviewMountedUpstream'}
-  x-oai-additionalOperations:
-    CONNECT:
-      operationId: proxyMountedPreviewConnect
-      tags:
-      - preview
-      summary: Handle CONNECT at the mounted preview route
-      description: The registered preview and runtime availability are checked before the reverse proxy rejects the method.
-      responses:
-        '400':
-          $ref: '#/components/responses/PreviewMountedBadPort'
-        '404':
-          $ref: '#/components/responses/PreviewMountedUnregistered'
-        '409':
-          $ref: '#/components/responses/PreviewMountedRecoveryUnavailable'
-        '410':
-          $ref: '#/components/responses/PreviewMountedGone'
-        '502':
-          $ref: '#/components/responses/PreviewMountedBadGateway'
-        '503':
-          $ref: '#/components/responses/PreviewMountedUnavailable'
 /preview-pick.js:
   servers: [{url: /}]
   get:

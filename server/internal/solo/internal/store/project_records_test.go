@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"gorm.io/gorm"
+
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/lang"
@@ -14,7 +16,6 @@ import (
 	"github.com/cocofhu/grasp/internal/solo/api"
 	soloturn "github.com/cocofhu/grasp/internal/solo/api/turn"
 	"github.com/cocofhu/grasp/internal/solo/internal/store"
-	"gorm.io/gorm"
 )
 
 func projectRecords(t *testing.T) *store.Records {

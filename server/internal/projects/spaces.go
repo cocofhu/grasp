@@ -180,23 +180,8 @@ func (s *Service) Retry(ctx context.Context, user, projectID, spaceID string, in
 	if t.Ready && len(in.Repos) == 0 && len(in.Exclude) == 0 && !slices.ContainsFunc(t.Repos, func(r api.Repo) bool { return !r.Ready }) {
 		return spaceView(t), nil
 	}
-	exclude := make(map[string]bool, len(in.Exclude))
-	for _, id := range in.Exclude {
-		member := findRepo(t, id)
-		if exclude[id] || member == nil || member.Ready {
-			return api.Space{}, invalid("exclude must select failed members only")
-		}
-		exclude[id] = true
-	}
-	if len(exclude) > 0 {
-		if len(exclude) == len(t.Repos) {
-			return api.Space{}, invalid("cannot exclude every repository")
-		}
-		if err := s.checkAbsent(ctx, project, t, exclude); err != nil {
-			return api.Space{}, err
-		}
-		t.Repos = slices.DeleteFunc(t.Repos, func(r api.Repo) bool { return exclude[r.RepositoryID] })
-		t.Ready = complete(&t)
+	if err := s.excludeFailedRepos(ctx, project, &t, in.Exclude); err != nil {
+		return api.Space{}, err
 	}
 	retry := make(map[string]bool, len(in.Repos))
 	changed := make(map[string]bool)
@@ -225,10 +210,10 @@ func (s *Service) Retry(ctx context.Context, user, projectID, spaceID string, in
 	// Invalidate old failures before Git can create a worktree. If the
 	// checkout transaction then rolls back, a subsequent exclusion or
 	// change must check the sandbox for a receipt, even on a retry of all.
-	if len(exclude) == 0 || len(retry) > 0 {
+	if len(in.Exclude) == 0 || len(retry) > 0 {
 		markUnconfirmed(&t, retry)
 	}
-	if len(exclude) > 0 {
+	if len(in.Exclude) > 0 {
 		if err := s.store.SaveSelection(ctx, &project, &t); err != nil {
 			return api.Space{}, err
 		}
@@ -242,6 +227,29 @@ func (s *Service) Retry(ctx context.Context, user, projectID, spaceID string, in
 		}
 	}
 	return s.prepare(ctx, project, parent, &t, retry)
+}
+
+func (s *Service) excludeFailedRepos(ctx context.Context, project store.Project, t *store.TaskSpace, ids []string) error {
+	if len(ids) == 0 {
+		return nil
+	}
+	exclude := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		member := findRepo(*t, id)
+		if exclude[id] || member == nil || member.Ready {
+			return invalid("exclude must select failed members only")
+		}
+		exclude[id] = true
+	}
+	if len(exclude) == len(t.Repos) {
+		return invalid("cannot exclude every repository")
+	}
+	if err := s.checkAbsent(ctx, project, *t, exclude); err != nil {
+		return err
+	}
+	t.Repos = slices.DeleteFunc(t.Repos, func(r api.Repo) bool { return exclude[r.RepositoryID] })
+	t.Ready = complete(t)
+	return nil
 }
 
 func applyRetryPick(member *api.Repo, pick api.RetryPick) {

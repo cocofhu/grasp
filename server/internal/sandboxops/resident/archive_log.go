@@ -4,10 +4,10 @@ import (
 	"context"
 	"strings"
 
-	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox/api/storage"
-
-	"github.com/cocofhu/grasp/internal/textutil"
 	"github.com/rs/zerolog/log"
+
+	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox/api/storage"
+	"github.com/cocofhu/grasp/internal/textutil"
 )
 
 // archiveLog captures a container's combined stdout/stderr and upserts it into

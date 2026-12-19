@@ -4,9 +4,8 @@ package historytest
 import (
 	"github.com/cocofhu/grasp/internal/history/internal/app"
 	"github.com/cocofhu/grasp/internal/lang"
-	soloturn "github.com/cocofhu/grasp/internal/solo/api/turn"
-
 	refapi "github.com/cocofhu/grasp/internal/reference/api"
+	soloturn "github.com/cocofhu/grasp/internal/solo/api/turn"
 )
 
 const MaxAttachmentBytes = app.MaxHistoryAttachmentBytes

@@ -108,8 +108,10 @@ func TestM4PreviewProxyMethods(t *testing.T) {
 	hn.h.Preview = preview
 	hn.host.SetPreviewStore(preview)
 	for _, method := range []string{http.MethodGet, http.MethodHead, http.MethodPost, http.MethodPut,
-		http.MethodPatch, http.MethodDelete, http.MethodOptions, http.MethodTrace, http.MethodConnect} {
+		http.MethodPatch, http.MethodDelete, http.MethodOptions, http.MethodTrace} {
 		expect(method, invalid, http.StatusBadRequest, "bad port")
 		expect(method, path, http.StatusNotFound, "preview not registered")
 	}
+	expect(http.MethodConnect, invalid, http.StatusNotFound, "not found: "+invalid)
+	expect(http.MethodConnect, path, http.StatusNotFound, "not found: "+path)
 }

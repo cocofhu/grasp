@@ -8,7 +8,6 @@ import (
 	"github.com/cocofhu/grasp/internal/clicatalog"
 	modelcatalog "github.com/cocofhu/grasp/internal/modelconfig/api/catalog"
 	"github.com/cocofhu/grasp/internal/models"
-
 	soloapi "github.com/cocofhu/grasp/internal/solo/api"
 )
 

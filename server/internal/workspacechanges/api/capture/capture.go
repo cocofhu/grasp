@@ -1,11 +1,12 @@
 package capture
 
 import (
+	"gorm.io/gorm"
+
 	"github.com/cocofhu/grasp/internal/models"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/workspacechanges/api"
 	"github.com/cocofhu/grasp/internal/workspacechanges/internal/app"
-	"gorm.io/gorm"
 )
 
 // BindCapture supplies the capture API at the point a workspace is attached.

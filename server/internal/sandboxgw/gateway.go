@@ -95,11 +95,11 @@ type GWResources struct {
 }
 
 // Endpoint returns the reachable address for a named or numeric port key.
-func (s *GWSandbox) Endpoint(key string) string {
-	if s == nil {
+func (sb *GWSandbox) Endpoint(key string) string {
+	if sb == nil {
 		return ""
 	}
-	return s.Endpoints[key]
+	return sb.Endpoints[key]
 }
 
 // hostPort splits an "host:port" endpoint into its parts. Returns ("",0) when

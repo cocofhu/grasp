@@ -3,13 +3,12 @@ package credential_test
 import (
 	"testing"
 
-	modelcatalog "github.com/cocofhu/grasp/internal/modelconfig/api/catalog"
-
 	credentialapi "github.com/cocofhu/grasp/internal/credential/api"
 	"github.com/cocofhu/grasp/internal/credential/credentialtest"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/lifecycle/lifecycletest"
 	"github.com/cocofhu/grasp/internal/modelconfig"
+	modelcatalog "github.com/cocofhu/grasp/internal/modelconfig/api/catalog"
 )
 
 func TestCustomIssuerNamesDoNotSelectLegacyCredentialBehavior(t *testing.T) {

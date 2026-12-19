@@ -7,10 +7,8 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
-
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
-
+	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
 	solosession "github.com/cocofhu/grasp/internal/soloflow/session"
 )
 

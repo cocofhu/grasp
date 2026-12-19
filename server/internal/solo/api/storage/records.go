@@ -5,6 +5,8 @@ import (
 	"context"
 	"time"
 
+	"gorm.io/gorm"
+
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
@@ -12,7 +14,6 @@ import (
 	"github.com/cocofhu/grasp/internal/solo/api/transcript"
 	soloturn "github.com/cocofhu/grasp/internal/solo/api/turn"
 	"github.com/cocofhu/grasp/internal/solo/internal/store"
-	"gorm.io/gorm"
 )
 
 // Records binds the operations to one database handle.

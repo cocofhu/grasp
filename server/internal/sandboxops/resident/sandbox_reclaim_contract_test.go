@@ -2,10 +2,10 @@ package resident
 
 import (
 	"context"
-	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
 )
 
 func TestSandboxReclaimKeepsOriginalGuestWhenReleasePointIsMissing(t *testing.T) {

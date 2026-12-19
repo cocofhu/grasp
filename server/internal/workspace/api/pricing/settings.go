@@ -4,8 +4,9 @@ package pricing
 import (
 	"time"
 
-	"github.com/cocofhu/grasp/internal/workspace/internal/store"
 	"gorm.io/gorm"
+
+	"github.com/cocofhu/grasp/internal/workspace/internal/store"
 )
 
 func UnknownModelAlias(db *gorm.DB) string {

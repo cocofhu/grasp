@@ -4,13 +4,10 @@ import (
 	"context"
 
 	"github.com/cocofhu/grasp/internal/models"
-	changes "github.com/cocofhu/grasp/internal/workspacechanges/api/capture"
-
 	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/api/record"
-
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
-
 	changesapi "github.com/cocofhu/grasp/internal/workspacechanges/api"
+	changes "github.com/cocofhu/grasp/internal/workspacechanges/api/capture"
 )
 
 type workspaceCapture interface {

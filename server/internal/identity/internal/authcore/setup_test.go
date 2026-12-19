@@ -7,13 +7,13 @@ import (
 	"testing"
 	"time"
 
+	"gorm.io/gorm"
+
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/identity/internal/store"
 	"github.com/cocofhu/grasp/internal/models"
-
-	"gorm.io/gorm"
 )
 
 func freshAuth(t *testing.T) (*Service, *gorm.DB) {
@@ -174,51 +174,56 @@ func TestNetworkDatabaseSetupAndRestart(t *testing.T) {
 				dsn = databasetest.MySQLDSN(t)
 			}
 			cfg := config.DatabaseConfig{Driver: config.DatabaseDriver(driver), DSN: dsn}
-			root := t.TempDir()
-			db, err := databasetest.OpenWithFiles(cfg, root)
-			if err != nil {
-				t.Fatal(err)
-			}
-			t.Cleanup(func() { _ = database.Close(db) })
-			s := NewService(db, nil)
-			codeDB, err := database.OpenExisting(cfg)
-			if err != nil {
-				t.Fatal(err)
-			}
-			code, err := NewService(codeDB, nil).IssueSetupCode(t.Context())
-			_ = database.Close(codeDB)
-			if err != nil {
-				t.Fatal(err)
-			}
-			session, err := s.setup(t.Context(), code, "owner", "fixture-setup-password")
-			if err != nil {
-				t.Fatal(err)
-			}
-			if err := database.Close(db); err != nil {
-				t.Fatal(err)
-			}
-			reopened, err := databasetest.OpenWithFiles(cfg, root)
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer func() { _ = database.Close(reopened) }()
-			restarted := NewService(reopened, nil)
-			if _, err := restarted.ValidateSession(t.Context(), session.Token); err != nil || !restarted.IsAdmin(t.Context(), "owner") {
-				t.Fatalf("administrator session did not survive restart: %v", err)
-			}
-			if _, err := restarted.Login(t.Context(), "owner", "fixture-setup-password"); err != nil {
-				t.Fatal(err)
-			}
-			if err := reopened.Exec("ALTER TABLE workspaces DROP COLUMN description").Error; err != nil {
-				t.Fatal(err)
-			}
-			if adopted, err := databasetest.OpenWithFiles(cfg, root); err == nil || adopted != nil {
-				t.Fatal("reopened a divergent database")
-			}
-			if reopened.Migrator().HasColumn(&models.Workspace{}, "description") || !restarted.IsAdmin(t.Context(), "owner") {
-				t.Fatal("refusing the database changed its schema or administrator")
-			}
+			checkDatabaseSetupAndRestart(t, cfg)
 		})
+	}
+}
+
+func checkDatabaseSetupAndRestart(t *testing.T, cfg config.DatabaseConfig) {
+	t.Helper()
+	root := t.TempDir()
+	db, err := databasetest.OpenWithFiles(cfg, root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = database.Close(db) })
+	s := NewService(db, nil)
+	codeDB, err := database.OpenExisting(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	code, err := NewService(codeDB, nil).IssueSetupCode(t.Context())
+	_ = database.Close(codeDB)
+	if err != nil {
+		t.Fatal(err)
+	}
+	session, err := s.setup(t.Context(), code, "owner", "fixture-setup-password")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := database.Close(db); err != nil {
+		t.Fatal(err)
+	}
+	reopened, err := databasetest.OpenWithFiles(cfg, root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = database.Close(reopened) }()
+	restarted := NewService(reopened, nil)
+	if _, err := restarted.ValidateSession(t.Context(), session.Token); err != nil || !restarted.IsAdmin(t.Context(), "owner") {
+		t.Fatalf("administrator session did not survive restart: %v", err)
+	}
+	if _, err := restarted.Login(t.Context(), "owner", "fixture-setup-password"); err != nil {
+		t.Fatal(err)
+	}
+	if err := reopened.Exec("ALTER TABLE workspaces DROP COLUMN description").Error; err != nil {
+		t.Fatal(err)
+	}
+	if adopted, err := databasetest.OpenWithFiles(cfg, root); err == nil || adopted != nil {
+		t.Fatal("reopened a divergent database")
+	}
+	if reopened.Migrator().HasColumn(&models.Workspace{}, "description") || !restarted.IsAdmin(t.Context(), "owner") {
+		t.Fatal("refusing the database changed its schema or administrator")
 	}
 }
 

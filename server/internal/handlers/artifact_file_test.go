@@ -10,17 +10,15 @@ import (
 	"strings"
 	"testing"
 
-	artifactapi "github.com/cocofhu/grasp/internal/artifact/api"
-
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
 	"github.com/cocofhu/grasp/internal/artifact"
+	artifactapi "github.com/cocofhu/grasp/internal/artifact/api"
 	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/filestore"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/preview"
 	"github.com/cocofhu/grasp/internal/sandboxops"
-
 	solo "github.com/cocofhu/grasp/internal/solo/api/storage"
 )
 

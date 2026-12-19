@@ -1,11 +1,9 @@
 package session
 
 import (
-	modelcatalog "github.com/cocofhu/grasp/internal/modelconfig/api/catalog"
-
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+	modelcatalog "github.com/cocofhu/grasp/internal/modelconfig/api/catalog"
 	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
-
 	soloapi "github.com/cocofhu/grasp/internal/solo/api"
 )
 

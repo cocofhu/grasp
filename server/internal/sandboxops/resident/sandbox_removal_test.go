@@ -3,11 +3,12 @@ package resident
 import (
 	"context"
 	"errors"
-	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/models"
 	"gorm.io/gorm"
+
+	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
 )
 
 func TestSandboxDeleteFailureKeepsCleanupRowAndScope(t *testing.T) {

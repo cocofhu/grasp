@@ -3,12 +3,12 @@ package resident
 import (
 	"context"
 	"errors"
-	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
 	"slices"
 	"testing"
 	"time"
 
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
 	"github.com/cocofhu/grasp/internal/solobackup"
 )
 

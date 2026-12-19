@@ -4,10 +4,11 @@ import (
 	"context"
 	"errors"
 
+	"gorm.io/gorm"
+
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/solo/api/transcript"
 	"github.com/cocofhu/grasp/internal/textutil"
-	"gorm.io/gorm"
 )
 
 func (s *Records) BoundHistorySession(ctx context.Context, sessionID string, sandboxID uint, agent string) (*transcript.Session, error) {
