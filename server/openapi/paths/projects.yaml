@@ -3,7 +3,7 @@
     operationId: listProjects
     tags: [projects]
     summary: List the signed-in account’s projects and workspaces
-    security: [{WorkspaceSession: []}]
+    security: [{InstallationSession: []}]
     responses:
       '200':
         description: Projects owned by the account, newest first. Listing creates no projects or sandboxes.
@@ -23,7 +23,7 @@
     operationId: createProject
     tags: [projects]
     summary: Create a project and its default workspace
-    security: [{WorkspaceSession: []}]
+    security: [{InstallationSession: []}]
     requestBody:
       required: true
       content:
@@ -49,7 +49,7 @@
     operationId: createSpace
     tags: [projects]
     summary: Prepare one child workspace without sending an Agent task
-    security: [{WorkspaceSession: []}]
+    security: [{InstallationSession: []}]
     requestBody:
       required: true
       content:
@@ -76,7 +76,7 @@
     operationId: retrySpace
     tags: [projects]
     summary: Retry only failed checkouts in this child workspace
-    security: [{WorkspaceSession: []}]
+    security: [{InstallationSession: []}]
     requestBody:
       required: true
       content:
@@ -103,7 +103,7 @@
     operationId: reviewSpace
     tags: [projects]
     summary: Compare a selected repository against another workspace in this project
-    security: [{WorkspaceSession: []}]
+    security: [{InstallationSession: []}]
     requestBody:
       required: true
       content:
@@ -130,7 +130,7 @@
     operationId: mergeSpace
     tags: [projects]
     summary: Merge exactly one reviewed repository into its chosen target
-    security: [{WorkspaceSession: []}]
+    security: [{InstallationSession: []}]
     requestBody:
       required: true
       content:
@@ -156,7 +156,7 @@
     operationId: configureSetup
     tags: [projects]
     summary: Configure a setup script for one repository in this project
-    security: [{WorkspaceSession: []}]
+    security: [{InstallationSession: []}]
     requestBody:
       required: true
       content:
@@ -183,7 +183,7 @@
     operationId: retrySetup
     tags: [projects]
     summary: Retry failed initialization without recreating the checkout
-    security: [{WorkspaceSession: []}]
+    security: [{InstallationSession: []}]
     requestBody:
       required: true
       content:
@@ -210,7 +210,7 @@
     operationId: setSpaceVisibility
     tags: [projects]
     summary: Hide or restore one workspace in the sidebar
-    security: [{WorkspaceSession: []}]
+    security: [{InstallationSession: []}]
     requestBody:
       required: true
       content:
@@ -237,7 +237,7 @@
     operationId: deleteSpace
     tags: [projects]
     summary: Remove the selected worktrees and keep their Git branches
-    security: [{WorkspaceSession: []}]
+    security: [{InstallationSession: []}]
     requestBody:
       required: true
       content:
@@ -264,7 +264,7 @@
     operationId: previewSpaceRemoval
     tags: [projects]
     summary: List all conversations of this workspace and its descendants before removal
-    security: [{WorkspaceSession: []}]
+    security: [{InstallationSession: []}]
     responses:
       '200':
         description: Owner-scoped list including hidden descendants and closed conversations.

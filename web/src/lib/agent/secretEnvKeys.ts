@@ -1,6 +1,6 @@
 import { secretEnvKeys } from '@/data/codingtools.generated.json'
 
-/** Env keys reserved for workspace credentials, in their original filter order. */
+/** Env keys reserved for installation credentials, in their original filter order. */
 export const SECRET_ENV_KEYS: readonly string[] = secretEnvKeys
 
 const SECRET_SET = new Set<string>(SECRET_ENV_KEYS)

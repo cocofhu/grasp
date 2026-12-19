@@ -4,10 +4,10 @@ import (
 	"context"
 	"strings"
 
-	ledgerqueries "github.com/cocofhu/grasp/internal/tokenledger/api/queries"
+	"gorm.io/gorm"
 
 	ledgerapi "github.com/cocofhu/grasp/internal/tokenledger/api"
-	"gorm.io/gorm"
+	ledgerqueries "github.com/cocofhu/grasp/internal/tokenledger/api/queries"
 )
 
 // TokenAccountingStatus makes unavailable or provisional measurements explicit.
@@ -28,7 +28,7 @@ func loadTokenAccountingStatus(ctx context.Context, db *gorm.DB, filter GlobalTo
 		return v
 	}
 	receipts := ledgerapi.ReceiptFilter{
-		Source: ledgerapi.SourceSolo, SessionID: strings.TrimSpace(filter.SessionID),
+		Source: ledgerapi.SourceConversation, SessionID: strings.TrimSpace(filter.SessionID),
 		Phase: ledgerapi.Phase(value(filter.Phase)), Status: ledgerapi.Status(value(filter.Status)),
 	}
 	if window.hasStart {

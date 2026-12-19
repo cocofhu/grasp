@@ -4,9 +4,10 @@ import (
 	"net/http"
 	"strconv"
 
+	"github.com/gin-gonic/gin"
+
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/identity/api"
-	"github.com/gin-gonic/gin"
 )
 
 const (

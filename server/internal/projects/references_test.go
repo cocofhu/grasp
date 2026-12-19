@@ -14,8 +14,8 @@ import (
 	"github.com/cocofhu/grasp/internal/projects/api"
 	catalogmodule "github.com/cocofhu/grasp/internal/repositories"
 	repositoryapi "github.com/cocofhu/grasp/internal/repositories/api"
+	"github.com/cocofhu/grasp/internal/repositories/api/reporef"
 	"github.com/cocofhu/grasp/internal/repositories/schema"
-	"github.com/cocofhu/grasp/internal/repository"
 )
 
 func TestChildOnlyRepositorySurvivesRepositoryDeletionAttempt(t *testing.T) {
@@ -50,7 +50,7 @@ func TestChildOnlyRepositorySurvivesRepositoryDeletionAttempt(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := service.CreateProject(ctx, "bob", api.ProjectInput{Name: "Private", RequestID: uuid.NewString(),
-		Repos: []repository.RepoChoice{{RepositoryID: web.ID}}}); err != nil {
+		Repos: []reporef.RepoChoice{{RepositoryID: web.ID}}}); err != nil {
 		t.Fatal(err)
 	}
 	check("bob", "Private")

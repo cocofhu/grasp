@@ -95,6 +95,7 @@ const MOCK_SANDBOX: SandboxView = {
   containerStatus: 'running',
   busy: false,
   connected: true,
+  keepAlive: false,
   hasCodeServer: true,
   hasAcp: true,
   password: 'secret-password',

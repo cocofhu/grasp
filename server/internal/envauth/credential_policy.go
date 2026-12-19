@@ -22,7 +22,7 @@ func IsGitAuthorizationEnvKey(key string) bool {
 }
 
 // RejectSecretEnvKeys fails when env declares any SecretEnvKeys entry:
-// secrets are configured only through workspace credentials.
+// secrets are configured only through installation credentials.
 func RejectSecretEnvKeys(env map[string]string) error {
 	var hits []string
 	for k := range env {
@@ -34,12 +34,12 @@ func RejectSecretEnvKeys(env map[string]string) error {
 		return nil
 	}
 	sort.Strings(hits)
-	return apperr.New(http.StatusBadRequest, apperr.SecretEnvKey, "configure secrets as workspace credentials; environment variables cannot hold "+strings.Join(hits, ", "),
+	return apperr.New(http.StatusBadRequest, apperr.SecretEnvKey, "configure secrets as installation credentials; environment variables cannot hold "+strings.Join(hits, ", "),
 		map[string]any{"keys": hits})
 }
 
 // StripTemplateSecrets drops secret keys so a packaged Agent template can
-// be saved; secrets belong in workspace credentials.
+// be saved; secrets belong in installation credentials.
 func StripTemplateSecrets(env map[string]string) map[string]string {
 	out := map[string]string{}
 	for k, v := range StripSecretEnvKeys(env) {

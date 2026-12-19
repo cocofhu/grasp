@@ -44,8 +44,10 @@ func TestWorkspaceToolGrants(t *testing.T) {
 		}
 		bothGranted := slices.Contains(grants, create) && slices.Contains(grants, handoff)
 		for _, key := range []string{"workspace", "Workspace"} {
+			checkCall(token, handoff, map[string]any{key: nil}, slices.Contains(grants, handoff))
 			checkCall(token, handoff, map[string]any{key: map[string]any{"name": "review"}}, bothGranted)
 		}
+		checkCall(token, handoff, map[string]any{"workspace": nil, "Workspace": map[string]any{"name": "review"}}, bothGranted)
 	}
 	h.SetActiveSession(id, nil, "")
 	checkWorkspaceToolsListed(t, h.listedTools(id), nil)

@@ -6,7 +6,7 @@ const T = {
   zh: {
     label: "Grasp · 沙箱生命周期", laneA: "Docker / Kubernetes", laneB: "E2B", coldStop: "冷停止", pause: "快照暂停",
     running: "运行中", stopping: "保存中", released: "已释放", restoring: "恢复中", paused: "已暂停", resuming: "恢复中",
-    stop: "停止", archive: "工作区归档", archiveSub: "solo_backup · 本地或 S3", verified: "校验通过", turnEnd: "模型回合结束", idle: "空闲计时",
+    stop: "停止", archive: "工作区归档", archiveSub: "sandbox_backup · 本地或 S3", verified: "校验通过", turnEnd: "模型回合结束", idle: "空闲计时",
     snapshot: "原生快照", snapshotSub: "内存 + 磁盘", noMemory: "不含进程内存", keepMemory: "保留进程内存", tcp: "TCP 连接需重连",
     steps: [
       ["停止或到期", "Docker / K8s 只在手动停止时保存；E2B 回合结束后开始空闲计时。", "停止"],
@@ -18,7 +18,7 @@ const T = {
   en: {
     label: "Grasp · Sandbox lifecycle", laneA: "Docker / Kubernetes", laneB: "E2B", coldStop: "Cold stop", pause: "Snapshot pause",
     running: "Running", stopping: "Saving", released: "Released", restoring: "Restoring", paused: "Paused", resuming: "Resuming",
-    stop: "Stop", archive: "Workspace archive", archiveSub: "solo_backup · local or S3", verified: "Verified", turnEnd: "Model turn ended", idle: "Idle timer",
+    stop: "Stop", archive: "Workspace archive", archiveSub: "sandbox_backup · local or S3", verified: "Verified", turnEnd: "Model turn ended", idle: "Idle timer",
     snapshot: "Native snapshot", snapshotSub: "Memory + disk", noMemory: "No process memory", keepMemory: "Process memory kept", tcp: "TCP reconnects",
     steps: [
       ["Stop or expire", "Docker / K8s save only on a manual stop; E2B starts an idle timer after a turn.", "Stop"],

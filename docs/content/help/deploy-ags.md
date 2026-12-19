@@ -218,7 +218,7 @@ docker compose --env-file /absolute/private/grasp-ags.env -f compose.e2b.yaml ex
 
 ## 第 4 步：部署验证与已知限制 {#verify}
 
-模板探针无法替代完整业务验证。请在 Grasp 中新建 Solo 会话逐项核验：
+模板探针无法替代完整业务验证。请在 Grasp 中新建 会话逐项核验：
 
 - 会话启动成功，Agent 可正常读写 `/root/workspace` 并完成完整回合；
 - 终端、浏览器 IDE（code-server）与应用预览均可用，Agent 的 MCP 调用可正常回连 Grasp；
@@ -227,7 +227,7 @@ docker compose --env-file /absolute/private/grasp-ags.env -f compose.e2b.yaml ex
 - 桌面模板可正常展示远程桌面，桌面 MCP 支持截图与启动应用，Blender MCP 可正常操作场景；
 - 删除会话后，确认 AGS 控制台对应沙箱实例已释放。
 
-**已验证状态与当前限制**：在广州地域（`ap-guangzhou`）的基准验证中，沙箱创建就绪约 10–13 秒、暂停约 10 秒、恢复约 1–4 秒，SSH、IDE、预览、CDP、noVNC、桌面 MCP 与 Blender MCP 均正常工作，恢复后进程与场景保持完整。当前暂未在 AGS 上完成验证的能力包括：沙箱内 Docker-in-Docker、多份快照保留（`solo_backup.keep > 1`）以及 VPC 私有网络模式。
+**已验证状态与当前限制**：在广州地域（`ap-guangzhou`）的基准验证中，沙箱创建就绪约 10–13 秒、暂停约 10 秒、恢复约 1–4 秒，SSH、IDE、预览、CDP、noVNC、桌面 MCP 与 Blender MCP 均正常工作，恢复后进程与场景保持完整。当前暂未在 AGS 上完成验证的能力包括：沙箱内 Docker-in-Docker、多份快照保留（`sandbox_backup.keep > 1`）以及 VPC 私有网络模式。
 
 ## 发布新版本与回滚 {#release}
 

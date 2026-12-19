@@ -2,9 +2,11 @@ package resident
 
 import (
 	"context"
+	"net/http"
 	"strings"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/models"
 	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/api/record"
 	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox/api/storage"
@@ -133,9 +135,23 @@ func (s *Service) cachedRecoveryKind(row *sandboxrecord.Resident) (models.Sandbo
 	return kind, ok
 }
 
-// Every active conversation can keep the project awake. A store outage
-// must not be mistaken for permission to reclaim it.
-func (s *Service) keepAlive(row *sandboxrecord.Resident) bool {
-	n, err := s.sessions.SandboxKeepAlive(row.ID)
-	return err != nil || n > 0
+// SetKeepAlive serializes changes with automatic release and restoration.
+// It never provisions or wakes a workload.
+func (s *Service) SetKeepAlive(ctx context.Context, id uint, on bool) error {
+	unlock, err := s.lockSandboxRecovery(ctx, id)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	row, err := s.Get(id)
+	if err != nil {
+		return err
+	}
+	if !row.HasProject() || row.CleanupPending || row.Status == models.SandboxStatusDeleting {
+		return apperr.New(http.StatusNotFound, apperr.SandboxNotFound, "sandbox not found", nil)
+	}
+	if row.KeepAlive == on {
+		return nil
+	}
+	return sandboxrecords.NewRecords(s.db).SetKeepAlive(ctx, id, on, time.Now())
 }

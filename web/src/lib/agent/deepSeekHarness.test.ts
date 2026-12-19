@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { applyAcpBackend, assembleCreatePayload, freshDraft } from './agentCreateWizard'
 import { fromDraft, toDraft } from './agentStudioDraft'
 import { launchCommand } from './cliModelView'
-import { kindOfItem } from '@/lib/workspace/credentialKinds'
+import { kindOfItem } from '@/lib/installation/credentialKinds'
 describe('DeepSeek Harness named model setup', () => {
  it('retains its tool identity, logo and runtime command', () => {
   expect(launchCommand('deepseek_harness', 'vendor/model')).toBe('dsh --profile acp')

@@ -42,15 +42,15 @@ func newDeviceGitHub(t *testing.T, authorized *atomic.Bool) *httptest.Server {
 func TestGitHubDeviceRoutesDisabled(t *testing.T) {
 	hn := newHarness(t)
 	hn.h.Credentials = lifecycletest.NewCredentialService(hn.db, modelconfig.DeleteConnectionsForCredential)
-	w := hn.do(http.MethodGet, "/api/workspace/credentials/github/device", nil)
+	w := hn.do(http.MethodGet, "/api/installation/credentials/github/device", nil)
 	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"enabled":false`) {
 		t.Fatalf("status=%d %s", w.Code, w.Body.String())
 	}
 	hn.h.GitHubDevice = credential.NewGitHubDeviceFlow(hn.credentials(), func() string { return "" })
 	for _, req := range []struct{ method, path string }{
-		{http.MethodPost, "/api/workspace/credentials/github/device"},
-		{http.MethodPost, "/api/workspace/credentials/github/device/ghd-x/poll"},
-		{http.MethodDelete, "/api/workspace/credentials/github/device/ghd-x"},
+		{http.MethodPost, "/api/installation/credentials/github/device"},
+		{http.MethodPost, "/api/installation/credentials/github/device/ghd-x/poll"},
+		{http.MethodDelete, "/api/installation/credentials/github/device/ghd-x"},
 	} {
 		if w := hn.do(req.method, req.path, map[string]any{"name": "x"}); w.Code != http.StatusNotFound {
 			t.Fatalf("%s %s = %d", req.method, req.path, w.Code)
@@ -68,17 +68,17 @@ func TestGitHubDeviceRoutesSignInAndAudit(t *testing.T) {
 	svc.SetBaseURLs(gh.URL, gh.URL)
 	hn.h.GitHubDevice = svc
 
-	if w := hn.do(http.MethodGet, "/api/workspace/credentials/github/device", nil); !strings.Contains(w.Body.String(), `"enabled":true`) {
+	if w := hn.do(http.MethodGet, "/api/installation/credentials/github/device", nil); !strings.Contains(w.Body.String(), `"enabled":true`) {
 		t.Fatalf("status %s", w.Body.String())
 	}
-	if w := hn.do(http.MethodPost, "/api/workspace/credentials/github/device", map[string]any{"name": ""}); w.Code != http.StatusBadRequest {
+	if w := hn.do(http.MethodPost, "/api/installation/credentials/github/device", map[string]any{"name": ""}); w.Code != http.StatusBadRequest {
 		t.Fatalf("blank name=%d %s", w.Code, w.Body.String())
 	}
-	if w := hn.do(http.MethodPost, "/api/workspace/credentials/github/device", map[string]any{"credentialId": "cred-missing"}); w.Code != http.StatusNotFound {
+	if w := hn.do(http.MethodPost, "/api/installation/credentials/github/device", map[string]any{"credentialId": "cred-missing"}); w.Code != http.StatusNotFound {
 		t.Fatalf("missing target=%d %s", w.Code, w.Body.String())
 	}
 
-	w := hn.do(http.MethodPost, "/api/workspace/credentials/github/device", map[string]any{"name": "Device"})
+	w := hn.do(http.MethodPost, "/api/installation/credentials/github/device", map[string]any{"name": "Device"})
 	if w.Code != http.StatusOK || strings.Contains(w.Body.String(), "dc-secret") {
 		t.Fatalf("start=%d %s", w.Code, w.Body.String())
 	}
@@ -88,12 +88,12 @@ func TestGitHubDeviceRoutesSignInAndAudit(t *testing.T) {
 		t.Fatalf("start=%+v", start)
 	}
 	// Poll before the interval elapses: pending without saving.
-	w = hn.do(http.MethodPost, "/api/workspace/credentials/github/device/"+start.SessionID+"/poll", nil)
+	w = hn.do(http.MethodPost, "/api/installation/credentials/github/device/"+start.SessionID+"/poll", nil)
 	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"status":"pending"`) {
 		t.Fatalf("poll=%d %s", w.Code, w.Body.String())
 	}
 
-	if conflict := hn.do(http.MethodPost, "/api/workspace/credentials/github/device", map[string]any{"name": "device"}); conflict.Code != http.StatusOK {
+	if conflict := hn.do(http.MethodPost, "/api/installation/credentials/github/device", map[string]any{"name": "device"}); conflict.Code != http.StatusOK {
 		t.Fatalf("pending sessions must not reserve an alias: %d", conflict.Code)
 	}
 
@@ -102,13 +102,13 @@ func TestGitHubDeviceRoutesSignInAndAudit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if w := hn.do(http.MethodPost, "/api/workspace/credentials/github/device/"+foreign.SessionID+"/poll", nil); w.Code != http.StatusNotFound {
+	if w := hn.do(http.MethodPost, "/api/installation/credentials/github/device/"+foreign.SessionID+"/poll", nil); w.Code != http.StatusNotFound {
 		t.Fatalf("foreign poll=%d", w.Code)
 	}
-	if w := hn.do(http.MethodDelete, "/api/workspace/credentials/github/device/"+start.SessionID, nil); w.Code != http.StatusOK {
+	if w := hn.do(http.MethodDelete, "/api/installation/credentials/github/device/"+start.SessionID, nil); w.Code != http.StatusOK {
 		t.Fatalf("cancel=%d", w.Code)
 	}
-	if w := hn.do(http.MethodPost, "/api/workspace/credentials/github/device/"+start.SessionID+"/poll", nil); w.Code != http.StatusNotFound {
+	if w := hn.do(http.MethodPost, "/api/installation/credentials/github/device/"+start.SessionID+"/poll", nil); w.Code != http.StatusNotFound {
 		t.Fatalf("cancelled poll=%d", w.Code)
 	}
 }
@@ -126,7 +126,7 @@ func TestGitHubDeviceRoutesSavesCredentialWithoutLeakingToken(t *testing.T) {
 	svc.SetClock(func() time.Time { return now })
 	hn.h.GitHubDevice = svc
 
-	w := hn.do(http.MethodPost, "/api/workspace/credentials/github/device", map[string]any{"name": "Device"})
+	w := hn.do(http.MethodPost, "/api/installation/credentials/github/device", map[string]any{"name": "Device"})
 	var start device.GitHubDeviceStart
 	_ = json.Unmarshal(w.Body.Bytes(), &start)
 	if start.Interval != 5 {
@@ -134,7 +134,7 @@ func TestGitHubDeviceRoutesSavesCredentialWithoutLeakingToken(t *testing.T) {
 	}
 	now = now.Add(5 * time.Second)
 
-	w = hn.do(http.MethodPost, "/api/workspace/credentials/github/device/"+start.SessionID+"/poll", nil)
+	w = hn.do(http.MethodPost, "/api/installation/credentials/github/device/"+start.SessionID+"/poll", nil)
 	body := w.Body.String()
 	if w.Code != http.StatusOK || !strings.Contains(body, `"status":"authorized"`) || !strings.Contains(body, `"githubLogin":"octocat"`) {
 		t.Fatalf("poll=%d %s", w.Code, body)
@@ -142,11 +142,11 @@ func TestGitHubDeviceRoutesSavesCredentialWithoutLeakingToken(t *testing.T) {
 	if strings.Contains(body, "gho_handler_token") || strings.Contains(body, "dc-secret") {
 		t.Fatal("secret leaked in poll response")
 	}
-	list := hn.do(http.MethodGet, "/api/workspace/credentials", nil).Body.String()
+	list := hn.do(http.MethodGet, "/api/installation/credentials", nil).Body.String()
 	if !strings.Contains(list, `"githubLogin":"octocat"`) || strings.Contains(list, "gho_handler_token") {
 		t.Fatalf("list=%s", list)
 	}
-	audit := hn.do(http.MethodGet, "/api/workspace/audit?time=all", nil).Body.String()
+	audit := hn.do(http.MethodGet, "/api/installation/audit?time=all", nil).Body.String()
 	if !strings.Contains(audit, "create credential (github device flow)") || !strings.Contains(audit, "octocat") {
 		t.Fatalf("audit=%s", audit)
 	}

@@ -10,8 +10,8 @@ export interface SandboxEnvEntry {
   secret?: boolean
 }
 
-/** Workspace-level variable (vars.*); secret values masked on read. */
-export interface WorkspaceVariable {
+/** Installation-wide variable (vars.*); secret values masked on read. */
+export interface InstallationVariable {
   name: string
   type: string
   value?: any
@@ -23,9 +23,9 @@ export interface WorkspaceVariable {
   secret?: boolean
 }
 
-type WorkspaceWireDetails = components['schemas']['WorkspaceDetails']
-export type Workspace = Pick<WorkspaceWireDetails, 'name' | 'description'>
-  & Partial<Omit<WorkspaceWireDetails, 'name' | 'description'>>
+type InstallationWireDetails = components['schemas']['InstallationDetails']
+export type Installation = Pick<InstallationWireDetails, 'name' | 'description'>
+  & Partial<Omit<InstallationWireDetails, 'name' | 'description'>>
 
 export type AuditEvent = components['schemas']['AuditEvent']
 export type AuditFacetSession = components['schemas']['AuditFacetSession']
@@ -39,7 +39,7 @@ export type TokenStatsWindow = '24h' | '7d' | '30d' | '90d' | 'all'
 export interface TokenStatsBucket {
   bucket: string
   total: number
-  soloTotal?: number
+  conversationTotal?: number
   /** Usage from failed/cancelled calls (global stats only). */
   failedTotal?: number
   /** Estimated spend for the bucket (global stats only). */
@@ -86,7 +86,7 @@ export interface GlobalTokenStatsKPI {
   outputTokens: number
   cacheReadTokens: number
   cacheWriteTokens: number
-  soloTotal?: number
+  conversationTotal?: number
   /** Usage from failed/cancelled calls. */
   failedTotal?: number
   threadCount: number
@@ -118,7 +118,7 @@ export interface GlobalTokenStatsNamedBucket {
 export interface GlobalTokenStatsTreeNode {
   key: string
   name: string
-  kind: 'solo' | 'session' | string
+  kind: 'conversation' | 'session' | string
   value: number
   cost?: number
   children?: GlobalTokenStatsTreeNode[]
@@ -135,7 +135,7 @@ export interface GlobalTokenStatsFilterOption {
   name: string
 }
 
-export type TokenLedgerSource = 'solo'
+export type TokenLedgerSource = 'conversation'
 
 export type { TokenAccountingStatus, TokenUsageEventRow, TokenUsageEventsPage } from '../api/apiTypes'
 export type TokenLedgerStatus = 'ok' | 'failed' | 'cancelled'

@@ -5,13 +5,13 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/gin-gonic/gin"
+	"github.com/rs/zerolog/log"
+
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/identity/api"
 	"github.com/cocofhu/grasp/internal/identity/api/accountname"
 	"github.com/cocofhu/grasp/internal/lang"
-
-	"github.com/gin-gonic/gin"
-	"github.com/rs/zerolog/log"
 )
 
 // LoginRequest is the JSON body for POST /api/auth/login.
@@ -58,7 +58,7 @@ func (s *HTTP) SetupStatusHandler(c *gin.Context) {
 func (s *HTTP) SetupHandler(c *gin.Context) {
 	var body struct {
 		LoginRequest
-		Code string `json:"setup_code"`
+		Code string `json:"setupCode"`
 	}
 	if !bindAuthJSON(c, &body) || !s.allowAttempt(c, "") {
 		return

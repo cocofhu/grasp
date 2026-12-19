@@ -5,7 +5,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/repository"
+	"github.com/cocofhu/grasp/internal/repositories/api/reporef"
 )
 
 // Lifecycle serializes catalog deletion with publication of project references.
@@ -32,7 +32,7 @@ type Repository struct {
 	DefaultBranch string `json:"defaultBranch,omitempty"`
 	// RepoDirName is the clone directory under the sandbox workspace.
 	RepoDirName string `json:"repoDirName,omitempty"`
-	// CredentialID is the Git token or SSH key from workspace credentials that
+	// CredentialID is the Git token or SSH key from installation credentials that
 	// authorizes this repository only; empty clones without authorization.
 	CredentialID string `json:"credentialId,omitempty"`
 	// CommitName / CommitEmail are the author for commits in this repository;
@@ -64,7 +64,7 @@ type Repositories interface {
 	Create(Input, string) (*Repository, error)
 	Update(string, Input) (*Repository, error)
 	Delete(ctx context.Context, id, user string) error
-	Snapshot([]repository.RepoChoice) ([]repository.SessionRepo, error)
+	Snapshot([]reporef.RepoChoice) ([]reporef.SessionRepo, error)
 	Touch(id string)
 }
 

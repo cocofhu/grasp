@@ -44,7 +44,7 @@ export function mountStory(root, motion) {
     }
   }
 
-  // The Solo request types itself out over the first part of its chapter.
+  // The Conversation request types itself out over the first part of its chapter.
   function setProgress(visual, progress) {
     visual.style.setProperty("--scene-progress", progress.toFixed(3));
     if (visual !== visuals[0]) return;

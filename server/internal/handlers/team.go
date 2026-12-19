@@ -4,11 +4,11 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/gin-gonic/gin"
+
 	"github.com/cocofhu/grasp/internal/agentcatalog/api/profile"
 	"github.com/cocofhu/grasp/internal/apperr"
 	onboardingapi "github.com/cocofhu/grasp/internal/onboarding/api"
-
-	"github.com/gin-gonic/gin"
 )
 
 var errTeamUnavailable = apperr.New(http.StatusServiceUnavailable, apperr.TeamUnavailable, "team service unavailable", nil)
@@ -79,7 +79,7 @@ func (h *Handlers) RetryAgentTeamBootstrap(c *gin.Context) {
 }
 
 // ListAgentTeamTemplates handles GET /api/agent-teams/templates.
-// Includes solo extras (preflight).
+// Includes conversation extras (preflight).
 func (h *Handlers) ListAgentTeamTemplates(c *gin.Context) {
 	if h.Team == nil {
 		c.JSON(http.StatusOK, gin.H{"items": h.Agents.Builtins().AllCreateTemplates()})

@@ -12,10 +12,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/browser"
-	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/gin-gonic/gin"
 	"github.com/gorilla/websocket"
+
+	"github.com/cocofhu/grasp/internal/browser"
+	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 )
 
 type vncRecPage struct {

@@ -15,7 +15,7 @@ import (
 // Reclaim saves one successful recovery point before releasing any runtime
 // resource. All providers share this state transition and retry path.
 func (s *Service) Reclaim(ctx context.Context, id uint) error {
-	unlock, err := s.lockSoloRecovery(ctx, id)
+	unlock, err := s.lockSandboxRecovery(ctx, id)
 	if err != nil {
 		return err
 	}
@@ -44,7 +44,7 @@ func (s *Service) reclaimLocked(ctx context.Context, id uint, automatic bool) er
 		s.MarkModelActivity(id)
 		return fmt.Errorf("sandbox has an active task or queued request")
 	}
-	if automatic && s.keepAlive(row) {
+	if automatic && row.KeepAlive {
 		return errors.New("automatic reclaim is disabled for this sandbox")
 	}
 	if automatic && s.externalBusy(id) {
@@ -70,7 +70,7 @@ func (s *Service) reclaimTarget(id uint, row *sandboxrecord.Resident) sandboxapi
 		Release:   release,
 		IdleSince: s.modelIdleSince(row),
 		OpenWorkspace: func(ctx context.Context) (sandboxapi.ReclaimWorkspace, error) {
-			sb, err := s.soloHandle(ctx, id)
+			sb, err := s.conversationHandle(ctx, id)
 			if err != nil {
 				return sandboxapi.ReclaimWorkspace{}, err
 			}
@@ -101,7 +101,7 @@ func (s *Service) reclaimTarget(id uint, row *sandboxrecord.Resident) sandboxapi
 			return err
 		},
 		NotifyPaused: func() {
-			s.invokeSoloPausedHook(id)
+			s.invokeConversationPausedHook(id)
 		},
 	}
 }

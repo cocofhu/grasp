@@ -1,6 +1,6 @@
 {
   "layer": "app",
-  "context": "Solo 与会话",
+  "context": "会话与消息",
   "summary": "对话队列、取消与重连",
   "paths": [
     "internal/chatsession"

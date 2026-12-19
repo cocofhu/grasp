@@ -1,9 +1,9 @@
 package httpapi
 
 import (
-	auditapi "github.com/cocofhu/grasp/internal/audit/api"
-
 	"github.com/gin-gonic/gin"
+
+	auditapi "github.com/cocofhu/grasp/internal/audit/api"
 )
 
 // Config provides the audit service and the shared workspace HTTP policies.
@@ -19,9 +19,9 @@ type Config struct {
 // Register adds the workspace's audit routes to the session group.
 func Register(api gin.IRoutes, cfg Config) {
 	h := handlers{cfg}
-	api.GET("/workspace/audit", h.list)
-	api.GET("/workspace/audit/facets", h.listFacets)
-	api.GET("/workspace/audit/export", h.export)
+	api.GET("/installation/audit", h.list)
+	api.GET("/installation/audit/facets", h.listFacets)
+	api.GET("/installation/audit/export", h.export)
 }
 
 type handlers struct{ Config }

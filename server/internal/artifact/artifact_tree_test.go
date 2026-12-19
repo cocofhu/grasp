@@ -5,14 +5,13 @@ import (
 
 	"github.com/cocofhu/grasp/internal/artifact"
 	"github.com/cocofhu/grasp/internal/databasetest"
-
 	"github.com/cocofhu/grasp/internal/models"
 )
 
 func TestArtifactSaveOverwriteBumpsRevision(t *testing.T) {
 	db := databasetest.TemporarySQLite(t)
 	arts := artifact.New(db, 0).Store
-	db.Create(&models.SoloSession{ID: "run-wf", UserID: "alice"})
+	db.Create(&models.Conversation{ID: "run-wf", UserID: "alice"})
 
 	if _, err := arts.Save("run-wf", "out.md", "markdown", "x"); err != nil {
 		t.Fatal(err)

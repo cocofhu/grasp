@@ -2,45 +2,67 @@ package handlers_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/repositories"
-	solosession "github.com/cocofhu/grasp/internal/soloflow/session"
+	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
 )
 
-func TestSoloKeepAliveEndpoint(t *testing.T) {
-	hn := newHarness(t)
-	hn.h.Solo = solosession.NewSoloService(hn.db, nil, hn.h.Agents, repositories.New(hn.db, nil, nil))
-	for _, row := range []models.SoloSession{
-		{ID: "live", UserID: "admin", Status: models.SoloStatusStopped},
-		{ID: "closed", UserID: "admin", Status: models.SoloStatusClosed},
-		{ID: "other", UserID: "bob", Status: models.SoloStatusRunning},
-	} {
-		if err := hn.db.Create(&row).Error; err != nil {
-			t.Fatal(err)
+func TestSandboxKeepAliveSharedAcrossProjectChats(t *testing.T) {
+	h := newHarness(t)
+	original := time.Now().Add(-time.Hour).Truncate(time.Second)
+	row := models.Sandbox{ProjectID: new("project"), ProjectOwner: "admin", Name: sandboxtest.LocalID("kept"), Status: models.SandboxStatusStopped, ModelActiveAt: &original}
+	foreign := models.Sandbox{ProjectID: new("foreign"), ProjectOwner: "other", Name: sandboxtest.LocalID("private"), Status: models.SandboxStatusStopped}
+	seedM4HTTPRows(t, h, &row, &foreign)
+	for _, id := range []string{"one", "two"} {
+		seedM4HTTPRows(t, h, &models.Conversation{ID: id, ProjectID: "project", SpaceID: "root", UserID: "admin", Status: models.ConversationStatusRunning, SandboxID: row.ID})
+	}
+	base := fmt.Sprintf("/api/sandboxes/%d", row.ID)
+	path := base + "/keep-alive"
+	for _, body := range []any{map[string]any{}, map[string]any{"keepAlive": "yes"}} {
+		if res := h.do(http.MethodPut, path, body); res.Code != http.StatusBadRequest {
+			t.Fatalf("invalid policy accepted: %d %s", res.Code, res.Body)
 		}
 	}
-	res := hn.do(http.MethodPut, "/api/solo/sessions/live/keep-alive", map[string]bool{"keepAlive": true})
-	var view struct {
-		KeepAlive bool `json:"keepAlive"`
+	update := func(on bool) {
+		t.Helper()
+		res := h.do(http.MethodPut, path, map[string]bool{"keepAlive": on})
+		var view struct {
+			KeepAlive *bool
+			Status    string
+			ID        uint
+		}
+		if res.Code != http.StatusOK || json.Unmarshal(res.Body.Bytes(), &view) != nil || view.KeepAlive == nil || *view.KeepAlive != on || view.Status != "stopped" || view.ID != row.ID {
+			t.Fatalf("policy update changed the environment: %d %s", res.Code, res.Body)
+		}
 	}
-	if res.Code != http.StatusOK || json.Unmarshal(res.Body.Bytes(), &view) != nil || !view.KeepAlive {
-		t.Fatalf("enable: %d %s", res.Code, res.Body)
+	update(true)
+	for _, id := range []string{"one", "two"} {
+		res := h.do(http.MethodGet, "/api/conversations/"+id, nil)
+		var view struct {
+			KeepAlive *bool
+			Sandbox   *struct{ KeepAlive bool }
+		}
+		if res.Code != http.StatusOK || json.Unmarshal(res.Body.Bytes(), &view) != nil || view.KeepAlive != nil || view.Sandbox == nil || !view.Sandbox.KeepAlive {
+			t.Fatalf("chat %s missing shared policy: %d %s", id, res.Code, res.Body)
+		}
 	}
-	var row models.SoloSession
-	hn.db.First(&row, "id = ?", "live")
-	if !row.KeepAlive || row.Status != models.SoloStatusStopped {
-		t.Fatalf("policy must persist without waking the environment: %+v", row)
+	update(false)
+	saved, err := h.sandboxService().Get(row.ID)
+	if err != nil || saved.KeepAlive || saved.ModelActiveAt == nil || !saved.ModelActiveAt.After(original) {
+		t.Fatalf("idle interval not restarted: %v", err)
 	}
-	if res := hn.do(http.MethodPut, "/api/solo/sessions/live/keep-alive", map[string]any{}); res.Code != http.StatusBadRequest {
-		t.Fatalf("missing value: %d %s", res.Code, res.Body)
+	update(false)
+	retry, err := h.sandboxService().Get(row.ID)
+	if err != nil || retry.ModelActiveAt == nil || !retry.ModelActiveAt.Equal(*saved.ModelActiveAt) {
+		t.Fatal("idempotent update extended the idle interval")
 	}
-	if res := hn.do(http.MethodPut, "/api/solo/sessions/closed/keep-alive", map[string]bool{"keepAlive": true}); res.Code != http.StatusConflict {
-		t.Fatalf("closed: %d %s", res.Code, res.Body)
-	}
-	if res := hn.do(http.MethodPut, "/api/solo/sessions/other/keep-alive", map[string]bool{"keepAlive": true}); res.Code != http.StatusNotFound {
-		t.Fatalf("other user's session: %d %s", res.Code, res.Body)
+	for route, method := range map[string]string{"/wake": http.MethodPost, "/keep-alive": http.MethodPut} {
+		if res := h.do(method, fmt.Sprintf("/api/sandboxes/%d", foreign.ID)+route, map[string]bool{"keepAlive": true}); res.Code != http.StatusNotFound {
+			t.Fatalf("foreign sandbox %s: %d", route, res.Code)
+		}
 	}
 }

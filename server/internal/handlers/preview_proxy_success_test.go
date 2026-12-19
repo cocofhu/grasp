@@ -113,13 +113,13 @@ func TestPreviewProxyUsesRegisteredInjectorPort(t *testing.T) {
 	hn.h.Preview = preview
 	hn.host.SetPreviewStore(preview)
 	hn.fg.RequirePublishedPort = true
-	hn.fg.Seed(sandboxtest.LocalID("sb-solo"))
-	hn.fg.SetEndpoints(sandboxtest.LocalID("sb-solo"), map[string]string{"18081": up.Listener.Addr().String()})
+	hn.fg.Seed(sandboxtest.LocalID("sb-conversation"))
+	hn.fg.SetEndpoints(sandboxtest.LocalID("sb-conversation"), map[string]string{"18081": up.Listener.Addr().String()})
 	for injectorPort, host := range map[int]string{0: up.URL, 18081: "http://127.0.0.1:1"} {
-		sessionID := "solo-session-" + strconv.Itoa(injectorPort)
+		sessionID := "conversation-session-" + strconv.Itoa(injectorPort)
 		if err := preview.ReplacePreview(mcp.PreviewPort{
 			SessionID: sessionID, Port: 8899, InjectorPort: injectorPort,
-			Host: host, SandboxName: sandboxtest.LocalID("sb-solo"), Healthy: true,
+			Host: host, SandboxName: sandboxtest.LocalID("sb-conversation"), Healthy: true,
 		}); err != nil {
 			t.Fatal(err)
 		}

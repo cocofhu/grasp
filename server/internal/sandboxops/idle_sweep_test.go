@@ -19,6 +19,17 @@ func (i cleanupInventory) RunningResidents() ([]sandboxrecord.Resident, error) {
 	return i.rows, nil
 }
 
+func (i cleanupInventory) Get(id uint) (*sandboxrecord.Resident, error) {
+	for _, row := range i.rows {
+		if row.ID == id {
+			// Simulate a concurrent policy change after the initial list.
+			row.KeepAlive = id == 4
+			return &row, nil
+		}
+	}
+	return nil, errors.New("unknown sandbox")
+}
+
 func TestCleanupCountsOnlyOwnedResidentsAndSeparatesFailures(t *testing.T) {
 	sweeper := IdleSweeper{
 		Records: cleanupInventory{rows: []sandboxrecord.Resident{
@@ -31,8 +42,8 @@ func TestCleanupCountsOnlyOwnedResidentsAndSeparatesFailures(t *testing.T) {
 		}},
 		ModelBusy:    func(r *sandboxrecord.Resident) bool { return r.ID == 2 },
 		ExternalBusy: func(id uint) bool { return id == 3 },
-		KeepAlive:    func(r *sandboxrecord.Resident) bool { return r.ID == 4 },
-		Reclaim: func(_ context.Context, id uint) error {
+		LockResident: func(context.Context, uint) (func(), error) { return func() {}, nil },
+		ReclaimLocked: func(_ context.Context, id uint, automatic bool) error {
 			if id == 5 {
 				return errors.New("save failed")
 			}

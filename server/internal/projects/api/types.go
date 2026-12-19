@@ -5,14 +5,14 @@ import (
 	"context"
 
 	repositoryapi "github.com/cocofhu/grasp/internal/repositories/api"
-	"github.com/cocofhu/grasp/internal/repository"
+	"github.com/cocofhu/grasp/internal/repositories/api/reporef"
 	"github.com/cocofhu/grasp/internal/sandboxgw"
 )
 
 // Catalog supplies authorized clone descriptors. Repositories retain ownership of
 // repository configuration and credentials.
 type Catalog interface {
-	Snapshot([]repository.RepoChoice) ([]repository.SessionRepo, error)
+	Snapshot([]reporef.RepoChoice) ([]reporef.SessionRepo, error)
 	Get(string) (*repositoryapi.Repository, error)
 	PublishReferences(ctx context.Context, ids []string, publish func(context.Context) error) error
 }
@@ -24,7 +24,7 @@ type RepositoryReferences interface {
 
 // Acquire wakes a project's sandbox for a Git operation and temporarily inhibits
 // idle reclamation. The caller releases the lease even on partial failures.
-type Acquire func(ctx context.Context, user, projectID string, repos []repository.SessionRepo) (*sandboxgw.Sandbox, func(), error)
+type Acquire func(ctx context.Context, user, projectID string, repos []reporef.SessionRepo) (*sandboxgw.Sandbox, func(), error)
 
 // Service exposes operations shared by authenticated requests and workspace
 // tools. No caller supplies an absolute directory or an arbitrary Git URL.
@@ -43,8 +43,8 @@ type Location struct {
 	SpaceID    string
 	Dir        string
 	Ready      bool
-	Repos      []repository.SessionRepo
-	SpaceRepos []repository.SessionRepo
+	Repos      []reporef.SessionRepo
+	SpaceRepos []reporef.SessionRepo
 }
 
 type Project struct {
@@ -85,9 +85,9 @@ type Repo struct {
 }
 
 type ProjectInput struct {
-	RequestID string                  `json:"requestId"`
-	Name      string                  `json:"name"`
-	Repos     []repository.RepoChoice `json:"repos,omitempty"`
+	RequestID string               `json:"requestId"`
+	Name      string               `json:"name"`
+	Repos     []reporef.RepoChoice `json:"repos,omitempty"`
 }
 
 // SpaceInput.Repos distinguishes inheritance (nil) from an explicit empty

@@ -5,10 +5,11 @@ import (
 	"strings"
 	"time"
 
+	"gorm.io/gorm"
+
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/models"
 	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/api/record"
-	"gorm.io/gorm"
 )
 
 type Records struct{ db database.Handle }
@@ -87,6 +88,25 @@ func (s *Records) Touch(id uint, at time.Time) error {
 func (s *Records) MarkModelActivity(id uint, at time.Time) error {
 	return s.connection().Model(&models.Sandbox{}).Where("id = ? AND status <> ?", id, models.SandboxStatusDeleting).
 		Updates(map[string]any{"model_active_at": at, "last_active_at": at}).Error
+}
+
+// SetKeepAlive commits the project policy and idle clock together. Turning
+// reclaim back on gives the environment a full interval before its next sweep.
+func (s *Records) SetKeepAlive(ctx context.Context, id uint, on bool, now time.Time) error {
+	values := map[string]any{"keep_alive": on}
+	if !on {
+		values["model_active_at"] = now
+	}
+	result := s.db.For(ctx).WithContext(ctx).Model(&models.Sandbox{}).
+		Where(projectBinding).Where("id = ? AND cleanup_pending = ? AND status <> ?", id, false, models.SandboxStatusDeleting).
+		Updates(values)
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected == 0 {
+		return gorm.ErrRecordNotFound
+	}
+	return nil
 }
 
 func (s *Records) BeginRemoval(id uint) error {

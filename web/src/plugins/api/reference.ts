@@ -1,7 +1,7 @@
 import type { Component } from 'vue'
 import type { MessageReference, ReferenceKind, ReferenceSearchLane } from '@/lib/api/apiTypes'
 
-export type SourceTab = 'solo' | 'issue' | 'pr' | 'discussion' | 'artifact'
+export type SourceTab = 'conversation' | 'issue' | 'pr' | 'discussion' | 'artifact'
 export type ReferenceLabel = Pick<MessageReference, 'target' | 'title'>
 export type ReferenceLink = Pick<MessageReference, 'target' | 'url' | 'anchor' | 'error'>
 

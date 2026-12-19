@@ -4,7 +4,7 @@
     tags: [notification]
     summary: List session notifications for the signed-in account
     description: First access establishes the account baseline. Counts describe the full inbox independently of the selected filter and page.
-    security: [{WorkspaceSession: []}]
+    security: [{InstallationSession: []}]
     parameters:
       - name: filter
         in: query
@@ -33,7 +33,7 @@
     operationId: markNotificationRead
     tags: [notification]
     summary: Mark one session as read for the signed-in account
-    security: [{WorkspaceSession: []}]
+    security: [{InstallationSession: []}]
     requestBody:
       required: true
       content:
@@ -51,7 +51,7 @@
     operationId: markAllNotificationsRead
     tags: [notification]
     summary: Mark all unread terminal sessions as read for the signed-in account
-    security: [{WorkspaceSession: []}]
+    security: [{InstallationSession: []}]
     responses:
       '200': {$ref: '#/components/responses/NotificationMarkSuccess'}
       '401': {$ref: '#/components/responses/NotificationFailure'}

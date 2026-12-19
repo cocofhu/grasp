@@ -4,12 +4,13 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/gin-gonic/gin"
+
 	"github.com/cocofhu/grasp/internal/apperr"
 	credentialapi "github.com/cocofhu/grasp/internal/credential/api"
 	modelconfigapi "github.com/cocofhu/grasp/internal/modelconfig/api"
 	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
 	"github.com/cocofhu/grasp/internal/modelconfig/api/toolpolicy"
-	"github.com/gin-gonic/gin"
 )
 
 func (h *handlers) listConnections(c *gin.Context) {

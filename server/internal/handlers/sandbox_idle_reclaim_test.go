@@ -6,10 +6,10 @@ import (
 	"strconv"
 	"testing"
 
+	sessionapp "github.com/cocofhu/grasp/internal/conversationops/session"
 	"github.com/cocofhu/grasp/internal/models"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
-	solosession "github.com/cocofhu/grasp/internal/soloflow/session"
 )
 
 func TestSharedProjectIdleReclaimSupportBeforeSweep(t *testing.T) {
@@ -25,7 +25,7 @@ func TestSharedProjectIdleReclaimSupportBeforeSweep(t *testing.T) {
 		t.Run(string(tc.driver), func(t *testing.T) {
 			h := newHarness(t)
 
-			h.h.Solo = solosession.NewSoloService(h.db, h.sandboxService(), h.h.Agents, nil)
+			h.h.Conversation = sessionapp.NewConversationService(h.db, h.sandboxService(), h.h.Agents, nil)
 			h.fg.Driver = tc.driver
 
 			residents := []models.Sandbox{
@@ -34,9 +34,9 @@ func TestSharedProjectIdleReclaimSupportBeforeSweep(t *testing.T) {
 			if err := h.db.Create(&residents).Error; err != nil {
 				t.Fatal(err)
 			}
-			sessions := []models.SoloSession{
-				{ID: "starting", UserID: "admin", ProjectID: "notes", SpaceID: "default", Status: models.SoloStatusStarting},
-				{ID: "active", UserID: "admin", Status: models.SoloStatusRunning, ProjectID: "notes", SpaceID: "default", SandboxID: residents[0].ID},
+			sessions := []models.Conversation{
+				{ID: "starting", UserID: "admin", ProjectID: "notes", SpaceID: "default", Status: models.ConversationStatusStarting},
+				{ID: "active", UserID: "admin", Status: models.ConversationStatusRunning, ProjectID: "notes", SpaceID: "default", SandboxID: residents[0].ID},
 			}
 			if err := h.db.Create(&sessions).Error; err != nil {
 				t.Fatal(err)
@@ -73,7 +73,7 @@ func assertIdleReclaimLists(t *testing.T, h *harness, want string, kind models.S
 		}
 		return rows
 	}
-	sessions := read("/api/solo/sessions").Sessions
+	sessions := read("/api/conversations").Sessions
 	if len(sessions) != 2 {
 		t.Fatalf("session count=%d", len(sessions))
 	}
@@ -84,7 +84,7 @@ func assertIdleReclaimLists(t *testing.T, h *harness, want string, kind models.S
 	}
 	for _, row := range sessions {
 		if row.ID == "active" && (row.Sandbox == nil || row.Sandbox.RecoveryKind != kind) {
-			t.Errorf("Solo sandbox = %+v, want recovery kind %q", row.Sandbox, kind)
+			t.Errorf("Conversation sandbox = %+v, want recovery kind %q", row.Sandbox, kind)
 		}
 	}
 }

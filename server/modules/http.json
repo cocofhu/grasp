@@ -46,9 +46,9 @@
     "sandbox",
     "sandboxops",
     "share",
-    "solo",
-    "soloflow",
-    "workspace",
+    "conversation",
+    "conversationops",
+    "installation",
     "workspacechanges"
   ]
 }

@@ -229,12 +229,10 @@ func (s *Service) DeleteSpace(ctx context.Context, user, projectID, spaceID stri
 		if err := sb.RemoveWorktrees(ctx, plan.trees, true); err != nil {
 			return api.Project{}, conflict("workspace has local changes or cannot be verified")
 		}
-		if err := s.store.BeginRemoval(ctx, &project, plan.spaces, plan.key); err != nil {
-			return api.Project{}, err
-		}
-		// A second controller could have admitted a session during a slow
-		// sandbox wake. Recheck after blocking new admissions in the database.
-		if err := s.checkRemovalSessions(ctx, user, project.ID, plan, in); err != nil {
+		// Another controller can admit a session while the sandbox wakes.
+		if err := s.store.BeginRemoval(ctx, &project, plan.spaces, plan.key, func(tx context.Context) error {
+			return s.checkRemovalSessions(tx, user, project.ID, plan, in)
+		}); err != nil {
 			return api.Project{}, err
 		}
 	}

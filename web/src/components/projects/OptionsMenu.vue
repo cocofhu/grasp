@@ -1,14 +1,14 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
 import Icon from '@/components/ui/Icon.vue'
-import SoloPickerShell from '@/components/solo/SoloPickerShell.vue'
+import ConversationPickerShell from '@/components/conversation/ConversationPickerShell.vue'
 
 defineProps<{ testId: string; label?: string }>()
 const { t } = useI18n()
 </script>
 
 <template>
-  <SoloPickerShell
+  <ConversationPickerShell
     class="options"
     :label="label || t('projects.more')"
     :test-id="testId"
@@ -22,17 +22,17 @@ const { t } = useI18n()
       ><span class="sr-only">{{ text }}</span></template
     >
     <template #default="{ close }"><slot :close="close" /></template>
-  </SoloPickerShell>
+  </ConversationPickerShell>
 </template>
 
 <style scoped>
 .options {
   flex: none;
 }
-.options :deep(.solo-picker__chev) {
+.options :deep(.conversation-picker__chev) {
   display: none;
 }
-.options :deep(.solo-picker__trigger) {
+.options :deep(.conversation-picker__trigger) {
   height: 29px;
   width: 29px;
   padding: 0;
@@ -40,7 +40,7 @@ const { t } = useI18n()
   border-radius: 7px;
   color: rgb(var(--c-txt2));
 }
-.options :deep(.solo-picker__trigger:hover) {
+.options :deep(.conversation-picker__trigger:hover) {
   background: rgb(var(--c-txt) / 0.065);
 }
 :slotted(button) {

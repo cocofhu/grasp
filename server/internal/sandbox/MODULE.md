@@ -22,7 +22,7 @@ The [record store](internal/store/records.go) tracks project allocations, capaci
 ## Allowed dependencies
 
 <!-- BEGIN GENERATED: allowed dependencies -->
-- `solo`
+- `conversation`
 <!-- END GENERATED: allowed dependencies -->
 
 ## Invariants

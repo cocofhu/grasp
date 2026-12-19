@@ -15,7 +15,7 @@ const connections = [
   ["e2b-v1", "E2B_GATEWAY_KEY"], ["k8s-v1", "K8S_GATEWAY_KEY"],
   ["docker-v1", "DOCKER_GATEWAY_KEY"], ["cloud-v1", "CLOUD_GATEWAY_KEY"],
 ];
-const storyModes = ["solo", "preview", "ssh"];
+const storyModes = ["conversation", "preview", "ssh"];
 const copy = {
   "zh-CN": {
     title: "Grasp · 代码和数据不出你的云",
@@ -48,12 +48,12 @@ const copy = {
     practice: ["工作方式", ["从任务下发，", "到可审查的交付。"], "同一项目的会话共用沙箱。Agent 在各仓库目录中编码和测试，你可以在应用预览中标注反馈、交接任务，也能通过本地 IDE 打开同一份工作区。"],
     sandbox: "云端沙箱", changed: "改动文件", sshConnected: "已通过 Grasp SSH 网关连接到 Agent 的工作区", reply: "设置页已加上深色模式，12 项测试全部通过。可打开预览检查效果。",
     scenes: [
-      ["Solo", "在持久化沙箱中编码并验证。", "发起任务后，Agent 读取代码、完成修改并运行测试，结果与改动差异实时回传。", "查看 Solo 界面"],
+      ["Conversation", "在持久化沙箱中编码并验证。", "发起任务后，Agent 读取代码、完成修改并运行测试，结果与改动差异实时回传。", "查看 Conversation 界面"],
       ["应用预览", "在实时预览中直接标注修改点。", "选取页面元素并附带截图反馈，直接发回给 Agent 迭代调整。", "预览指南"],
       ["本地 IDE", "随时用本地 IDE 接管工作区。", "通过内置 SSH 网关直连沙箱，在本地编辑器中打开 Agent 正在使用的工作目录。", "连接指南"],
     ],
     request: "给设置页加上深色模式。", agentSteps: ["读取设置页代码", "加入深色主题与切换开关", "运行测试，12 项通过"], seeResult: "查看这次请求的页面预览",
-    soloAlt: "Grasp Solo 界面中的诊断结果和修复选项。", previewAlt: "Grasp 预览中的外观设置和页面标注工具。",
+    conversationAlt: "Grasp Conversation 界面中的诊断结果和修复选项。", previewAlt: "Grasp 预览中的外观设置和页面标注工具。",
     focus: [["设置页", "检查 Agent 交付的主题设置。"], ["标注", "选中页面上的元素，将意见发回给 Agent。"]],
     ssh: ["本地 IDE", "Grasp SSH 网关", "云端工作区"], close: "关闭大图",
     integrations: "对接你的运行环境。", bridge: "沙箱网关", control: "控制面", controlRole: "管理项目、会话与预览", choose: "选择运行环境",
@@ -96,12 +96,12 @@ const copy = {
     practice: ["How it works", ["From task assignment", "to reviewable delivery."], "Sessions in a project share a sandbox. Agents edit and test code across repositories. Annotate the live preview, hand off a task, or open the same workspace in your local IDE."],
     sandbox: "Cloud sandbox", changed: "Changed file", sshConnected: "Connected to the agent workspace through the Grasp SSH gateway", reply: "Dark mode is added to the settings page and all 12 tests pass. Open the preview to inspect the changes.",
     scenes: [
-      ["Solo", "Code and test inside a persistent sandbox.", "Send a task and let the agent inspect the repo, apply changes, and run tests with live diffs and execution logs.", "View Solo interface"],
+      ["Conversation", "Code and test inside a persistent sandbox.", "Send a task and let the agent inspect the repo, apply changes, and run tests with live diffs and execution logs.", "View Conversation interface"],
       ["App preview", "Annotate changes on the live preview.", "Select UI elements with an automatic screenshot and send targeted feedback directly back to the agent.", "Preview guide"],
       ["Local IDE", "Take over in your own IDE at any time.", "Connect through the built-in SSH gateway to open the exact working directory the agent is using.", "Connection guide"],
     ],
     request: "Add a dark mode setting.", agentSteps: ["Read the settings page", "Add a dark theme and toggle", "Run tests · 12 passed"], seeResult: "See the page preview for this request",
-    soloAlt: "Performance findings and proposed fixes in the Grasp Solo interface.", previewAlt: "The Appearance settings and annotation tools in Grasp preview.",
+    conversationAlt: "Performance findings and proposed fixes in the Grasp Conversation interface.", previewAlt: "The Appearance settings and annotation tools in Grasp preview.",
     focus: [["Appearance", "Inspect the theme settings delivered by the agent."], ["Annotate", "Select an element on the page to send feedback back to the agent."]],
     ssh: ["Local IDE", "Grasp SSH gateway", "Cloud workspace"], close: "Close image",
     integrations: "Connect your sandbox runtimes.", bridge: "Sandbox gateway", control: "Control plane", controlRole: "Manages projects, sessions, and previews", choose: "Choose a runtime",
@@ -192,8 +192,8 @@ const testLines = [
   ["pass", "✓ app/persist-theme.spec.ts (3)"], ["total", "Tests  12 passed (12)"], ["muted", "Duration  2.41s"],
   ["prompt gap", "$ git commit -am \"feat: dark mode\""], ["muted", "[feat/dark-mode 3f9c2a1] +42 −3"],
 ];
-function soloTerminal() {
-  return `<div class="solo-terminal" aria-hidden="true"><div class="solo-terminal__bar"><i></i><i></i><i></i><span>workspace · bash</span></div>
+function conversationTerminal() {
+  return `<div class="conversation-terminal" aria-hidden="true"><div class="conversation-terminal__bar"><i></i><i></i><i></i><span>workspace · bash</span></div>
     <pre>${testLines.map(([kind, text], i) => `<span class="${kind.split(" ").map(k => "term-" + k).join(" ")}" style="--at:${.66 + i * .035}">${text}</span>`).join("\n")}</pre></div>`;
 }
 
@@ -228,20 +228,20 @@ function editorScene(c) {
 }
 
 function access(c, href, url) {
-  const composer = `<div class="composer-scene"><div class="solo-chat">
-    <div class="solo-head"><img src="${url("/assets/logo-mark.svg")}" width="26" height="26" alt="Grasp"><strong>Solo</strong><span>${c.sandbox}</span></div>
+  const composer = `<div class="composer-scene"><div class="conversation-chat">
+    <div class="conversation-head"><img src="${url("/assets/logo-mark.svg")}" width="26" height="26" alt="Grasp"><strong>Conversation</strong><span>${c.sandbox}</span></div>
     <div class="composer-request"><p><span class="sr-only">${c.request}</span><span aria-hidden="true" data-typed>${c.request}</span><i class="composer-caret" aria-hidden="true"></i></p><div><span><img src="${url("/assets/coding-tools/claude.svg")}" width="18" height="18" alt=""> Claude Code</span>
     <a href="#case-preview" aria-label="${c.seeResult}" title="${c.seeResult}">${arrow("up")}</a></div></div>
     <ol class="composer-steps">${c.agentSteps.map((step, i) => `<li style="--at:${.4 + i * .08}">${step}</li>`).join("")}</ol>
-    <p class="solo-diff" style="--at:.64"><span>${c.changed}</span><code>src/views/SettingsView.vue</code><b>+42</b><i>−3</i></p>
-    <p class="solo-reply" style="--at:.9"><img src="${url("/assets/coding-tools/claude.svg")}" width="16" height="16" alt="">${c.reply}</p>
-  </div>${soloTerminal()}</div>`;
+    <p class="conversation-diff" style="--at:.64"><span>${c.changed}</span><code>src/views/SettingsView.vue</code><b>+42</b><i>−3</i></p>
+    <p class="conversation-reply" style="--at:.9"><img src="${url("/assets/coding-tools/claude.svg")}" width="16" height="16" alt="">${c.reply}</p>
+  </div>${conversationTerminal()}</div>`;
   const graphics = [composer, inspection(c, url("/assets/home-preview.webp")), editorScene(c)];
-  const links = [url("/assets/home-solo.webp"), href("/help/gateway/#preview"), href("/help/local-ide/")];
-  return `<section class="evidence-band" id="solo" aria-labelledby="practice-title" data-access><div class="home-wrap access">
+  const links = [url("/assets/home-conversation.webp"), href("/help/gateway/#preview"), href("/help/local-ide/")];
+  return `<section class="evidence-band" id="conversation" aria-labelledby="practice-title" data-access><div class="home-wrap access">
     <header class="section-head"><p class="eyebrow">${c.practice[0]}</p><h2 id="practice-title">${c.practice[1].map(line => `<span>${line}</span>`).join(" ")}</h2><p>${c.practice[2]}</p></header>
     <figure class="app-window"><div class="app-window__bar" aria-hidden="true"><i></i><i></i><i></i><span>grasp.example.com</span></div>
-      <img src="${url("/assets/home-solo.webp")}" alt="${c.soloAlt}" width="1920" height="1200" loading="lazy"></figure>
+      <img src="${url("/assets/home-conversation.webp")}" alt="${c.conversationAlt}" width="1920" height="1200" loading="lazy"></figure>
     <div class="story-flow" data-story><div class="story-stage">
       <div class="story-screen" data-screen hidden>
         <div class="story-screen__window" data-window></div>
@@ -251,7 +251,7 @@ function access(c, href, url) {
       <div class="story-chapters">${storyModes.map((id, i) => `<article id="case-${id}" data-interface="${id}" class="story-step" aria-labelledby="title-${id}">
         <header><p class="story-role">${c.scenes[i][0]}</p><h2 id="title-${id}">${c.scenes[i][1]}</h2></header>
         <div class="case-visual" data-visual="${id}">${graphics[i]}</div>
-        <div class="case-detail"><p>${c.scenes[i][2]}</p><a class="text-link" href="${links[i]}"${i ? "" : ` data-enlarge data-image-alt="${c.soloAlt}" aria-label="${c.scenes[i][3]}"`}>${c.scenes[i][3]}</a></div>
+        <div class="case-detail"><p>${c.scenes[i][2]}</p><a class="text-link" href="${links[i]}"${i ? "" : ` data-enlarge data-image-alt="${c.conversationAlt}" aria-label="${c.scenes[i][3]}"`}>${c.scenes[i][3]}</a></div>
       </article>`).join("")}</div>
     </div></div>
     <dialog class="product-dialog" data-image-dialog aria-label="${c.access}"><button type="button" data-close-image>${c.close}</button><img alt="" width="1600" height="1000"></dialog>
@@ -315,7 +315,7 @@ export function renderHome(locale, url) {
         <h1 id="hero-title">${c.headline.map(line => `<span>${escape(line)}</span>`).join(" ")}</h1>
         <p class="hero-summary">${escape(c.intro)}</p>
         <div class="hero-actions"><a class="button home-deploy" href="${href("/guide/quick-start/")}">${c.deploy}</a>
-          <a class="button hero-explore" href="#solo">${c.explore}</a></div>
+          <a class="button hero-explore" href="#conversation">${c.explore}</a></div>
         <a class="hero-integration" href="${tencentGuide}">
           <span class="hero-integration__mark">AGS</span>
           <span><strong>${c.tencent}</strong> <span class="hero-integration__guide">${c.integrationGuide}</span></span>

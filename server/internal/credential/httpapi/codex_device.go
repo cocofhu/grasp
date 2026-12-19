@@ -4,13 +4,13 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/gin-gonic/gin"
+
 	"github.com/cocofhu/grasp/internal/apperr"
 	auditapi "github.com/cocofhu/grasp/internal/audit/api"
 	"github.com/cocofhu/grasp/internal/codexoauth"
 	deviceapi "github.com/cocofhu/grasp/internal/credential/api/device"
 	"github.com/cocofhu/grasp/internal/models"
-
-	"github.com/gin-gonic/gin"
 )
 
 var errCodexDeviceUnavailable = errors.New("Codex sign-in is not available")
@@ -24,13 +24,13 @@ func (h *deviceHandlers) codexFlow(c *gin.Context) deviceapi.CodexDeviceFlow {
 }
 
 // codexDeviceStatus reports whether "Sign in to ChatGPT with a device code" is available.
-// GET /api/workspace/credentials/codex/device
+// GET /api/installation/credentials/codex/device
 func (h *deviceHandlers) codexDeviceStatus(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"enabled": h.Codex() != nil})
 }
 
 // startCodexDevice requests a user code. The device auth ID never leaves the server.
-// POST /api/workspace/credentials/codex/device
+// POST /api/installation/credentials/codex/device
 func (h *deviceHandlers) startCodexDevice(c *gin.Context) {
 	svc := h.codexFlow(c)
 	if svc == nil {
@@ -50,7 +50,7 @@ func (h *deviceHandlers) startCodexDevice(c *gin.Context) {
 }
 
 // pollCodexDevice checks the sign-in once and saves the login on success.
-// POST /api/workspace/credentials/codex/device/:sessionId/poll
+// POST /api/installation/credentials/codex/device/:sessionId/poll
 func (h *deviceHandlers) pollCodexDevice(c *gin.Context) {
 	svc := h.codexFlow(c)
 	if svc == nil {
@@ -68,7 +68,7 @@ func (h *deviceHandlers) pollCodexDevice(c *gin.Context) {
 			summary, verb = "update credential (codex device code)", "update"
 		}
 		h.RecordAudit(c, auditapi.Record{
-			Action:       models.AuditActionWorkspaceConfig,
+			Action:       models.AuditActionInstallationConfig,
 			ResourceType: "credential", ResourceID: v.ID, Outcome: string(models.AuditOutcomeOK), Summary: summary,
 			Payload: map[string]any{"type": v.Type, "provider": v.Provider, "name": v.Name, "toolId": v.ToolID, "authMethod": "device_code", "operation": verb},
 		})
@@ -77,7 +77,7 @@ func (h *deviceHandlers) pollCodexDevice(c *gin.Context) {
 }
 
 // cancelCodexDevice drops a session; it is idempotent.
-// DELETE /api/workspace/credentials/codex/device/:sessionId
+// DELETE /api/installation/credentials/codex/device/:sessionId
 func (h *deviceHandlers) cancelCodexDevice(c *gin.Context) {
 	svc := h.codexFlow(c)
 	if svc == nil {

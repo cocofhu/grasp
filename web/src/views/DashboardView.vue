@@ -10,25 +10,25 @@ import Icon from '@/components/ui/Icon.vue'
 import ChatImagePreviewModal from '@/components/ui/ChatImagePreviewModal.vue'
 import ChatComposer from '@/components/chat/ChatComposer.vue'
 import ComposerPrimaryAction from '@/components/conversation/ComposerPrimaryAction.vue'
-import SoloAgentSelect from '@/components/solo/SoloAgentSelect.vue'
-import SoloModelSelect from '@/components/solo/SoloModelSelect.vue'
-import SoloLimitModal from '@/components/solo/SoloLimitModal.vue'
+import ConversationAgentSelect from '@/components/conversation/ConversationAgentSelect.vue'
+import ConversationModelSelect from '@/components/conversation/ConversationModelSelect.vue'
+import ConversationLimitModal from '@/components/conversation/ConversationLimitModal.vue'
 import { useChatComposerDraft } from '@/lib/chat/useChatComposerDraft'
 import { newClientMessageId } from '@/lib/chat/clientMessageId'
 import { useBrandSettings } from '@/lib/composables/useBrandSettings'
 import { useSidebarNavigation } from '@/lib/composables/useSidebarNavigation'
 import { useChatImagePreview } from '@/lib/composables/useChatImagePreview'
-import { useSoloLauncher } from '@/lib/solo/useSoloLauncher'
-import { useSoloSessions } from '@/lib/solo/useSoloSessions'
-import { useSessionDraft, drafts, homeSubmissions, type HomeSubmission } from '@/lib/solo/sessionDrafts'
-import { useProjects } from '@/lib/solo/useProjects'
+import { useConversationLauncher } from '@/lib/conversation/useConversationLauncher'
+import { useConversations } from '@/lib/conversation/useConversations'
+import { useSessionDraft, drafts, homeSubmissions, type HomeSubmission } from '@/lib/conversation/sessionDrafts'
+import { useProjects } from '@/lib/conversation/useProjects'
 
 const { t } = useI18n()
 const router = useRouter()
 const { preview, openChatImagePreview, closeChatImagePreview } = useChatImagePreview()
 const { projects, manager, home, selection, refresh, empty, error: projectError } = useProjects()
-const { active } = useSoloSessions()
-const launcher = useSoloLauncher()
+const { active } = useConversations()
+const launcher = useConversationLauncher()
 const {
   agents,
   agentName,
@@ -105,7 +105,7 @@ async function submit() {
   homeSubmissions.delete(key)
   if (mounted && key === draftKey.value && restored.value === request.id) {
     restore()
-    void router.push('/solo/' + row.id)
+    void router.push('/conversations/' + row.id)
   }
 }
 onMounted(() => {
@@ -150,14 +150,14 @@ onBeforeUnmount(() => {
           @preview="openChatImagePreview"
         >
           <template #model>
-            <SoloAgentSelect
+            <ConversationAgentSelect
               v-model="agentName"
               :agents="agents"
               :disabled="creating"
               :loading="loading"
               :invalid="!!error && !agentName"
             />
-            <SoloModelSelect
+            <ConversationModelSelect
               v-model="initialModelId"
               v-model:reasoning-effort="reasoningEffort"
               v-model:service-tier="serviceTier"
@@ -171,7 +171,7 @@ onBeforeUnmount(() => {
           <template #actions>
             <ComposerPrimaryAction
               kind="send"
-              :label="t('pages.solo.chat.send')"
+              :label="t('pages.conversation.chat.send')"
               testid="home-send"
               :disabled="!canSubmit"
               :busy="creating || !!submission?.pending"
@@ -225,7 +225,7 @@ onBeforeUnmount(() => {
         </div>
       </section>
     </div>
-    <SoloLimitModal :open="limitOpen" @close="limitOpen = false" @freed="limitOpen = false" />
+    <ConversationLimitModal :open="limitOpen" @close="limitOpen = false" @freed="limitOpen = false" />
     <ChatImagePreviewModal
       :open="!!preview"
       :src="preview?.src || ''"
@@ -261,18 +261,18 @@ onBeforeUnmount(() => {
     flex-basis: 100%;
     gap: 5px;
   }
-  .home-composer :deep(.composer-tools .solo-picker__trigger) {
+  .home-composer :deep(.composer-tools .conversation-picker__trigger) {
     gap: 4px;
     padding-inline: 6px;
     min-height: 38px;
   }
 }
 @container home-composer (max-width: 310px) {
-  .home-composer :deep(.composer-tools .solo-agent-avatar),
+  .home-composer :deep(.composer-tools .conversation-agent-avatar),
   .home-composer :deep(.composer-tools .vendor-mark) {
     display: none;
   }
-  .home-composer :deep(.composer-tools .solo-picker__trigger) {
+  .home-composer :deep(.composer-tools .conversation-picker__trigger) {
     padding-inline: 4px;
   }
 }

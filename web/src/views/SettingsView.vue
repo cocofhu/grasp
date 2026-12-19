@@ -3,7 +3,7 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { api, type BrandSettings, type SandboxCapacity, type SettingItem } from '@/lib/api/api'
 import { useAuth } from '@/lib/composables/useAuth'
-import { useWorkspaceContext } from '@/lib/composables/useWorkspaceContext'
+import { useInstallationContext } from '@/lib/composables/useInstallationContext'
 import { createListRequestSeq, httpStatusOf } from '@/lib/shared/listRequestSeq'
 import { normalizeUnknownModelDisplayNameInput } from '@/lib/conversation/tokenUsage'
 import AppButton from '@/components/ui/AppButton.vue'
@@ -14,7 +14,7 @@ import { setBrandSettings } from '@/lib/composables/useBrandSettings'
 
 const { t } = useI18n()
 const { user } = useAuth()
-const { workspace, loading: workspaceLoading, error: workspaceError, ensureLoaded } = useWorkspaceContext()
+const { installation, loading: installationLoading, error: installationError, ensureLoaded } = useInstallationContext()
 
 const isAdmin = computed(() => !!user.value?.isAdmin)
 
@@ -54,8 +54,8 @@ const resourceItems = computed(() => resourceKeys.map(itemOf).filter(item => ite
 const form = reactive<Record<string, number>>({})
 const brandForm = reactive<BrandSettings>({ product_name: '', home_subtitle: '' })
 const savedBrand = reactive<BrandSettings>({ product_name: '', home_subtitle: '' })
-const workspaceForm = reactive({ name: '', description: '', unknownModelDisplayName: '' })
-const workspaceSaved = reactive({ name: '', description: '', unknownModelDisplayName: '' })
+const installationForm = reactive({ name: '', description: '', unknownModelDisplayName: '' })
+const installationSaved = reactive({ name: '', description: '', unknownModelDisplayName: '' })
 const nameError = ref('')
 const nameInput = ref<HTMLInputElement | null>(null)
 const displayNameError = ref('')
@@ -75,13 +75,13 @@ const usageSeq = createListRequestSeq()
 const showRefreshProgress = computed(
   () => loading.value && hasInitialLoaded.value && items.value.length > 0,
 )
-const workspaceUnavailable = computed(
-  () => !workspace.value && !workspaceLoading.value && !!workspaceError.value && !loadDenied.value,
+const installationUnavailable = computed(
+  () => !installation.value && !installationLoading.value && !!installationError.value && !loadDenied.value,
 )
 const showSkeleton = computed(() => {
-  if (loadFailed.value || loadDenied.value || workspaceUnavailable.value) return false
+  if (loadFailed.value || loadDenied.value || installationUnavailable.value) return false
   if (loading.value && items.value.length === 0) return true
-  return !workspace.value
+  return !installation.value
 })
 
 let poll: number | undefined
@@ -103,25 +103,25 @@ function hydrateBrand(brand: BrandSettings) {
   setBrandSettings(brand)
 }
 
-function hydrateWorkspace(source: { name?: string; description?: string; unknownModelDisplayName?: string }) {
-  workspaceForm.name = source.name || ''
-  workspaceForm.description = source.description || ''
-  workspaceForm.unknownModelDisplayName = source.unknownModelDisplayName || ''
-  workspaceSaved.name = workspaceForm.name
-  workspaceSaved.description = workspaceForm.description
-  workspaceSaved.unknownModelDisplayName = workspaceForm.unknownModelDisplayName
+function hydrateInstallation(source: { name?: string; description?: string; unknownModelDisplayName?: string }) {
+  installationForm.name = source.name || ''
+  installationForm.description = source.description || ''
+  installationForm.unknownModelDisplayName = source.unknownModelDisplayName || ''
+  installationSaved.name = installationForm.name
+  installationSaved.description = installationForm.description
+  installationSaved.unknownModelDisplayName = installationForm.unknownModelDisplayName
   nameError.value = ''
   displayNameError.value = ''
 }
 
-function clearWorkspaceDraft() {
+function clearInstallationDraft() {
   formEpoch++
-  workspaceForm.name = ''
-  workspaceForm.description = ''
-  workspaceForm.unknownModelDisplayName = ''
-  workspaceSaved.name = ''
-  workspaceSaved.description = ''
-  workspaceSaved.unknownModelDisplayName = ''
+  installationForm.name = ''
+  installationForm.description = ''
+  installationForm.unknownModelDisplayName = ''
+  installationSaved.name = ''
+  installationSaved.description = ''
+  installationSaved.unknownModelDisplayName = ''
   nameError.value = ''
   displayNameError.value = ''
 }
@@ -201,22 +201,22 @@ function platformPatch(): Record<string, number | string> {
   return patch
 }
 
-const workspaceDirty = computed(
+const installationDirty = computed(
   () =>
-    workspaceForm.name !== workspaceSaved.name ||
-    workspaceForm.description !== workspaceSaved.description ||
-    workspaceForm.unknownModelDisplayName !== workspaceSaved.unknownModelDisplayName,
+    installationForm.name !== installationSaved.name ||
+    installationForm.description !== installationSaved.description ||
+    installationForm.unknownModelDisplayName !== installationSaved.unknownModelDisplayName,
 )
 const platformDirty = computed(() => Object.keys(platformPatch()).length > 0)
-const dirty = computed(() => workspaceDirty.value || platformDirty.value)
+const dirty = computed(() => installationDirty.value || platformDirty.value)
 
 function validateBeforeSave(): boolean {
   nameError.value = ''
   displayNameError.value = ''
   error.value = ''
-  if (!workspaceForm.name.trim()) nameError.value = t('pages.workspace.nameRequired')
-  if (normalizeUnknownModelDisplayNameInput(workspaceForm.unknownModelDisplayName).error) {
-    displayNameError.value = t('pages.workspace.unknownModelDisplayNameTooLong')
+  if (!installationForm.name.trim()) nameError.value = t('pages.installation.nameRequired')
+  if (normalizeUnknownModelDisplayNameInput(installationForm.unknownModelDisplayName).error) {
+    displayNameError.value = t('pages.installation.unknownModelDisplayNameTooLong')
   }
   for (const key of ['max_sandboxes', 'sandbox_idle_ttl_minutes']) {
     const item = itemOf(key)
@@ -233,16 +233,16 @@ function validateBeforeSave(): boolean {
 }
 
 function clearUnknownModelDisplayName() {
-  workspaceForm.unknownModelDisplayName = ''
+  installationForm.unknownModelDisplayName = ''
   displayNameError.value = ''
   savedAt.value = 0
   displayNameInput.value?.focus()
 }
 
 function restoreSavedDrafts() {
-  workspaceForm.name = workspaceSaved.name
-  workspaceForm.description = workspaceSaved.description
-  workspaceForm.unknownModelDisplayName = workspaceSaved.unknownModelDisplayName
+  installationForm.name = installationSaved.name
+  installationForm.description = installationSaved.description
+  installationForm.unknownModelDisplayName = installationSaved.unknownModelDisplayName
   nameError.value = ''
   displayNameError.value = ''
   for (const it of items.value) form[it.key] = it.value
@@ -263,34 +263,34 @@ function retryLoad() {
 }
 
 async function save() {
-  if (!workspace.value || !validateBeforeSave()) {
+  if (!installation.value || !validateBeforeSave()) {
     savedAt.value = 0
     return
   }
-  const saveWorkspace = workspaceDirty.value
+  const saveInstallation = installationDirty.value
   const savePlatform = platformDirty.value
-  if (!saveWorkspace && !savePlatform) return
+  if (!saveInstallation && !savePlatform) return
   const epoch = formEpoch
   saving.value = true
   error.value = ''
   savedAt.value = 0
-  let workspaceFailure = ''
+  let installationFailure = ''
   let platformFailure = ''
   try {
-    if (saveWorkspace) {
-      const normalized = normalizeUnknownModelDisplayNameInput(workspaceForm.unknownModelDisplayName)
+    if (saveInstallation) {
+      const normalized = normalizeUnknownModelDisplayNameInput(installationForm.unknownModelDisplayName)
       try {
-        const saved = await api.updateWorkspace({
-          name: workspaceForm.name.trim(),
-          description: workspaceForm.description,
+        const saved = await api.updateInstallation({
+          name: installationForm.name.trim(),
+          description: installationForm.description,
           unknownModelDisplayName: normalized.value,
         })
         if (epoch === formEpoch) {
-          workspace.value = saved
-          hydrateWorkspace(saved)
+          installation.value = saved
+          hydrateInstallation(saved)
         }
       } catch (cause) {
-        if (epoch === formEpoch) workspaceFailure = failureText(cause, t('pages.settings.saveFailed'))
+        if (epoch === formEpoch) installationFailure = failureText(cause, t('pages.settings.saveFailed'))
       }
     }
     if (savePlatform && epoch === formEpoch) {
@@ -306,7 +306,7 @@ async function save() {
     }
     if (epoch !== formEpoch) return
     const parts: string[] = []
-    if (workspaceFailure) parts.push(t('pages.settings.workspaceSaveFailed', { reason: workspaceFailure }))
+    if (installationFailure) parts.push(t('pages.settings.installationSaveFailed', { reason: installationFailure }))
     if (platformFailure) parts.push(t('pages.settings.platformSaveFailed', { reason: platformFailure }))
     error.value = parts.join(' ')
     if (!error.value) savedAt.value = Date.now()
@@ -315,14 +315,14 @@ async function save() {
   }
 }
 
-watch(workspace, (next, prev) => {
+watch(installation, (next, prev) => {
   if (!next) {
-    clearWorkspaceDraft()
+    clearInstallationDraft()
     return
   }
   if (saving.value) return
-  if (prev && workspaceDirty.value) return
-  hydrateWorkspace(next)
+  if (prev && installationDirty.value) return
+  hydrateInstallation(next)
 }, { immediate: true })
 
 onMounted(() => {
@@ -380,7 +380,7 @@ onBeforeUnmount(() => {
     </div>
 
     <div
-      v-else-if="loadFailed || workspaceUnavailable"
+      v-else-if="loadFailed || installationUnavailable"
       role="status"
       data-testid="settings-failed"
       class="settings-card px-5 py-10 text-center"
@@ -392,29 +392,29 @@ onBeforeUnmount(() => {
 
     <template v-else>
       <div class="settings-layout" :class="{ 'opacity-[0.55]': showRefreshProgress }">
-        <SettingsSection icon="flag" :title="t('pages.workspace.metaTitle')" data-testid="workspace-info-section">
+        <SettingsSection icon="flag" :title="t('pages.installation.metaTitle')" data-testid="installation-info-section">
           <div class="settings-fields">
             <div>
-              <label class="label" for="workspace-meta-name">{{ t('pages.workspace.nameLabel') }}</label>
+              <label class="label" for="installation-meta-name">{{ t('pages.installation.nameLabel') }}</label>
               <input
-                id="workspace-meta-name"
+                id="installation-meta-name"
                 ref="nameInput"
-                v-model="workspaceForm.name"
+                v-model="installationForm.name"
                 class="input"
                 autocomplete="off"
                 aria-required="true"
                 :disabled="saving"
                 :aria-invalid="!!nameError"
-                :aria-describedby="nameError ? 'workspace-name-error' : undefined"
+                :aria-describedby="nameError ? 'installation-name-error' : undefined"
                 @input="nameError = ''"
               />
-              <p v-if="nameError" id="workspace-name-error" role="alert" class="mt-1 text-xs text-err" data-testid="workspace-meta-name-error">{{ nameError }}</p>
+              <p v-if="nameError" id="installation-name-error" role="alert" class="mt-1 text-xs text-err" data-testid="installation-meta-name-error">{{ nameError }}</p>
             </div>
             <div>
-              <label class="label" for="workspace-meta-desc">{{ t('pages.workspace.descLabel') }}</label>
+              <label class="label" for="installation-meta-desc">{{ t('pages.installation.descLabel') }}</label>
               <textarea
-                id="workspace-meta-desc"
-                v-model="workspaceForm.description"
+                id="installation-meta-desc"
+                v-model="installationForm.description"
                 rows="2"
                 class="input block resize-y"
                 :disabled="saving"
@@ -422,36 +422,36 @@ onBeforeUnmount(() => {
             </div>
             <div>
               <div class="mb-1.5 flex flex-wrap items-baseline gap-x-2">
-                <label class="label mb-0" for="workspace-meta-unknown-display">{{ t('pages.workspace.unknownModelDisplayNameLabel') }}</label>
-                <span id="workspace-display-hint" class="text-xs text-txt3">{{ t('pages.workspace.unknownModelDisplayNameHelp') }}</span>
+                <label class="label mb-0" for="installation-meta-unknown-display">{{ t('pages.installation.unknownModelDisplayNameLabel') }}</label>
+                <span id="installation-display-hint" class="text-xs text-txt3">{{ t('pages.installation.unknownModelDisplayNameHelp') }}</span>
               </div>
               <div class="relative">
                 <input
-                  id="workspace-meta-unknown-display"
+                  id="installation-meta-unknown-display"
                   ref="displayNameInput"
-                  v-model="workspaceForm.unknownModelDisplayName"
+                  v-model="installationForm.unknownModelDisplayName"
                   class="input pr-11"
                   maxlength="80"
                   autocomplete="off"
-                  data-testid="workspace-meta-unknown-display"
-                  :placeholder="t('pages.workspace.unknownModelDisplayNamePlaceholder')"
+                  data-testid="installation-meta-unknown-display"
+                  :placeholder="t('pages.installation.unknownModelDisplayNamePlaceholder')"
                   :disabled="saving"
                   :aria-invalid="!!displayNameError"
-                  :aria-describedby="displayNameError ? 'workspace-display-error workspace-display-hint' : 'workspace-display-hint'"
+                  :aria-describedby="displayNameError ? 'installation-display-error installation-display-hint' : 'installation-display-hint'"
                   @input="displayNameError = ''"
                 />
                 <button
-                  v-if="workspaceForm.unknownModelDisplayName"
+                  v-if="installationForm.unknownModelDisplayName"
                   type="button"
                   class="settings-clear"
-                  data-testid="workspace-meta-unknown-display-clear"
-                  :aria-label="t('pages.workspace.unknownModelDisplayNameClear')"
-                  :title="t('pages.workspace.unknownModelDisplayNameClear')"
+                  data-testid="installation-meta-unknown-display-clear"
+                  :aria-label="t('pages.installation.unknownModelDisplayNameClear')"
+                  :title="t('pages.installation.unknownModelDisplayNameClear')"
                   :disabled="saving"
                   @click="clearUnknownModelDisplayName"
                 ><Icon name="close" :size="14" /></button>
               </div>
-              <p v-if="displayNameError" id="workspace-display-error" role="alert" class="mt-1 text-xs text-err" data-testid="workspace-meta-unknown-display-error">{{ displayNameError }}</p>
+              <p v-if="displayNameError" id="installation-display-error" role="alert" class="mt-1 text-xs text-err" data-testid="installation-meta-unknown-display-error">{{ displayNameError }}</p>
             </div>
           </div>
         </SettingsSection>

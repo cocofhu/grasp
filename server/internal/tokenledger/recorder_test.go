@@ -8,13 +8,14 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"gorm.io/gorm"
+
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/tokenledger/internal/store"
 	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
-	"gorm.io/gorm"
 )
 
 func TestRecorderSurvivesFailureRestartAndUncertainCommit(t *testing.T) {
@@ -53,8 +54,8 @@ func checkRecorderRestart(t *testing.T, dir string, open func() (*gorm.DB, error
 	}); err != nil {
 		t.Fatal(err)
 	}
-	ledgertest.Record(db, ledgertest.Entry{ID: "actual-turn", Source: "solo", Usage: &models.TokenUsage{InputTokens: 20, CacheReadTokens: 30}})
-	ledgertest.Record(db, ledgertest.Entry{ID: "actual-turn", Source: "solo", Partial: true, Usage: &models.TokenUsage{InputTokens: 10}})
+	ledgertest.Record(db, ledgertest.Entry{ID: "actual-turn", Source: "conversation", Usage: &models.TokenUsage{InputTokens: 20, CacheReadTokens: 30}})
+	ledgertest.Record(db, ledgertest.Entry{ID: "actual-turn", Source: "conversation", Partial: true, Usage: &models.TokenUsage{InputTokens: 10}})
 	if got := ledgertest.Pending(db); got != 1 {
 		t.Fatalf("pending=%d want 1", got)
 	}
@@ -94,7 +95,7 @@ func checkRecorderRestart(t *testing.T, dir string, open func() (*gorm.DB, error
 		t.Fatal(err)
 	}
 	r2.Flush()
-	ledgertest.Record(db2, ledgertest.Entry{ID: "actual-turn", Source: "solo", Usage: &models.TokenUsage{InputTokens: 20, CacheReadTokens: 30}})
+	ledgertest.Record(db2, ledgertest.Entry{ID: "actual-turn", Source: "conversation", Usage: &models.TokenUsage{InputTokens: 20, CacheReadTokens: 30}})
 	assertLedgerTotal(t, db2, 1, 50)
 	if err := os.WriteFile(filepath.Join(journal, ".report-interrupted"), raw, 0o600); err != nil {
 		t.Fatal(err)
@@ -119,7 +120,7 @@ func TestRecordConcurrentReplayAndIncompleteUpgrade(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	entry := ledgertest.Entry{ID: "one-op", Source: "solo", Partial: true}
+	entry := ledgertest.Entry{ID: "one-op", Source: "conversation", Partial: true}
 	ledgertest.Record(db, entry)
 	assertLedgerTotal(t, db, 0, 0)
 	entry.Usage = &models.TokenUsage{InputTokens: 10}
@@ -134,7 +135,7 @@ func TestRecordConcurrentReplayAndIncompleteUpgrade(t *testing.T) {
 	wg.Wait()
 	assertLedgerTotal(t, db, 1, 37)
 	// A stale provisional report must never overwrite the completed one.
-	ledgertest.Record(db, ledgertest.Entry{ID: "one-op", Source: "solo", Partial: true, Usage: &models.TokenUsage{InputTokens: 10}})
+	ledgertest.Record(db, ledgertest.Entry{ID: "one-op", Source: "conversation", Partial: true, Usage: &models.TokenUsage{InputTokens: 10}})
 	assertLedgerTotal(t, db, 1, 37)
 	var receipts []store.TokenUsageReport
 	if err := db.Find(&receipts).Error; err != nil {
@@ -159,7 +160,7 @@ func TestIdempotencyDoesNotDependOnDriverRowsAffected(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	entry := ledgertest.Entry{ID: "same-operation", Source: "solo", Usage: &models.TokenUsage{InputTokens: 12}}
+	entry := ledgertest.Entry{ID: "same-operation", Source: "conversation", Usage: &models.TokenUsage{InputTokens: 12}}
 	ledgertest.Record(db, entry)
 	ledgertest.Record(db, entry)
 	assertLedgerTotal(t, db, 1, 12)
@@ -192,7 +193,7 @@ func TestRecorderRetriesMemoryReportsWhenOnlySQLRecovers(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	entry := ledgertest.Entry{ID: "memory-operation", Source: "solo", Usage: &models.TokenUsage{InputTokens: 23}}
+	entry := ledgertest.Entry{ID: "memory-operation", Source: "conversation", Usage: &models.TokenUsage{InputTokens: 23}}
 	ledgertest.Record(db, entry)
 	assertLedgerTotal(t, db, 0, 0)
 	blocked.Store(false)

@@ -1,0 +1,25 @@
+{
+  "layer": "domain",
+  "context": "平台通用",
+  "summary": "平台信息、设置与变量",
+  "paths": [
+    "internal/installation",
+    "internal/installation/api",
+    "internal/installation/api/capacity",
+    "internal/installation/api/pricing",
+    "internal/installation/internal/store",
+    "internal/installation/schema",
+    "internal/installation/installationtest"
+  ],
+  "routes": [
+    "/api/settings",
+    "/api/installation"
+  ],
+  "tables": [
+    "Setting",
+    "InstallationProfile"
+  ],
+  "deps": [
+    "tokenledger"
+  ]
+}

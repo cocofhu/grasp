@@ -14,10 +14,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gorilla/websocket"
+
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/textutil"
-
-	"github.com/gorilla/websocket"
 )
 
 var testUpgrader = websocket.Upgrader{CheckOrigin: func(*http.Request) bool { return true }}

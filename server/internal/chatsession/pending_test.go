@@ -177,21 +177,21 @@ func TestPendingStoreKeepsOrderAndEnqueueTime(t *testing.T) {
 		t.Fatal(err)
 	}
 	store := NewPendingStore(db)
-	persist := Persister(store, "test", "k1", func(it *storedItem) string { return it.ID })
+	persist := Persister(store, "k1", func(it *storedItem) string { return it.ID })
 	if err := persist(&storedItem{ID: "a", Text: "one"}, true, []*storedItem{{ID: "b", Text: "two"}}); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.Save("test", "k0", []PendingTurn{{ID: "z", Payload: []byte(`{}`)}}); err != nil {
+	if err := store.Save("k0", []PendingTurn{{ID: "z", Payload: []byte(`{}`)}}); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.Save("other", "k1", []PendingTurn{{ID: "o", Payload: []byte(`{}`)}}); err != nil {
+	if err := store.Save("k2", []PendingTurn{{ID: "o", Payload: []byte(`{}`)}}); err != nil {
 		t.Fatal(err)
 	}
-	sessions, keys, err := store.Load("test")
+	sessions, keys, err := store.Load()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Join(keys, ",") != "k1,k0" {
+	if strings.Join(keys, ",") != "k1,k0,k2" {
 		t.Fatalf("keys = %q, want oldest session first", keys)
 	}
 	first := sessions["k1"]
@@ -205,7 +205,7 @@ func TestPendingStoreKeepsOrderAndEnqueueTime(t *testing.T) {
 	if err := persist(&storedItem{ID: "b", Text: "two"}, true, []*storedItem{{ID: "c"}}); err != nil {
 		t.Fatal(err)
 	}
-	sessions, _, _ = store.Load("test")
+	sessions, _, _ = store.Load()
 	again := sessions["k1"]
 	if len(again) != 2 || again[0].ID != "b" || !again[0].Started || again[1].ID != "c" {
 		t.Fatalf("rewritten k1 turns = %+v", again)
@@ -213,15 +213,15 @@ func TestPendingStoreKeepsOrderAndEnqueueTime(t *testing.T) {
 	if !again[0].EnqueuedAt.Equal(enqueued) {
 		t.Fatalf("rewrite moved the enqueue time from %v to %v", enqueued, again[0].EnqueuedAt)
 	}
-	if err := store.Clear("test", "k1", nil); err != nil {
+	if err := store.Clear("k1", nil); err != nil {
 		t.Fatal(err)
 	}
-	sessions, _, _ = store.Load("test")
+	sessions, _, _ = store.Load()
 	if len(sessions["k1"]) != 0 || len(sessions["k0"]) != 1 {
 		t.Fatalf("clear touched other sessions: %+v", sessions)
 	}
-	if other, _, _ := store.Load("other"); len(other["k1"]) != 1 {
-		t.Fatal("surfaces must not share rows")
+	if len(sessions["k2"]) != 1 {
+		t.Fatal("clearing one session removed an unrelated queue")
 	}
 }
 
@@ -244,7 +244,7 @@ func TestPendingStoreDiscardsOnlyRemovedWaiters(t *testing.T) {
 		{{ID: "waiting", Started: true}, {ID: "new"}, {ID: "last"}},
 		nil,
 	} {
-		if err := store.Save("solo", "session", turns); err != nil {
+		if err := store.Save("session", turns); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -255,13 +255,13 @@ func TestPendingStoreDiscardsOnlyRemovedWaiters(t *testing.T) {
 
 func TestPendingStoreWithoutDatabaseStoresNothing(t *testing.T) {
 	var nilStore *PendingStore
-	if Persister(nilStore, "s", "k", func(it *storedItem) string { return it.ID }) != nil {
+	if Persister(nilStore, "k", func(it *storedItem) string { return it.ID }) != nil {
 		t.Fatal("a store without a database must not install a persist hook")
 	}
-	if err := NewPendingStore(nil).Save("s", "k", []PendingTurn{{ID: "x"}}); err != nil {
+	if err := NewPendingStore(nil).Save("k", []PendingTurn{{ID: "x"}}); err != nil {
 		t.Fatal(err)
 	}
-	if sessions, keys, err := nilStore.Load("s"); sessions != nil || keys != nil || err != nil {
+	if sessions, keys, err := nilStore.Load(); sessions != nil || keys != nil || err != nil {
 		t.Fatal("nil store load must be empty")
 	}
 }

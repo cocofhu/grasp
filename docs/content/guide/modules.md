@@ -4,7 +4,7 @@ navTitle: 模块架构
 description: 按代码模块拆解 Web 前端、服务端各层、sandbox-gateway 和沙箱内 backend 的职责与依赖方向。
 section: start
 order: 45
-keywords: [模块, modules, 包, package, server/internal, soloflow, runtime, sandbox, gateway, driver, backend, ACP, Vue]
+keywords: [模块, modules, 包, package, server/internal, conversationops, runtime, sandbox, gateway, driver, backend, ACP, Vue]
 ---
 
 本页按代码模块介绍 Grasp。整体连接方向见[系统架构](/guide/architecture/)。下图按请求到达沙箱的调用路径分组，实线表示调用，虚线表示沙箱回连控制面。服务端代码的模块归属及分层以 `server/modules/` 中各模块的清单和 `server/architecture.json` 为准。
@@ -80,7 +80,7 @@ keywords: [模块, modules, 包, package, server/internal, soloflow, runtime, sa
 
 ### 编排与会话层 {#server-orchestration}
 
-`repositories` 管理 Git 仓库设置。`projects` 管理工作区、仓库签出、初始化、合并及移除。`sandboxops` 按项目分配运行环境并按会话绑定聊天进程。`solo` 保存会话与来源编号，`soloflow` 负责创建会话和派发交接任务，`chatsession` 维护消息队列与回执。`mcp` 按会话检查工具授权。
+`repositories` 管理 Git 仓库设置。`projects` 管理工作区、仓库签出、初始化、合并及移除。`sandboxops` 按项目分配运行环境并按会话绑定聊天进程。`conversation` 保存会话与来源编号，`conversationops` 负责创建会话和派发交接任务，`chatsession` 维护消息队列与回执。`mcp` 按会话检查工具授权。
 
 
 | 包 | 职责 |
@@ -99,10 +99,10 @@ keywords: [模块, modules, 包, package, server/internal, soloflow, runtime, sa
 | --- | --- |
 | `share` | 为登录用户的预览抽屉签发一次性票据并管理嵌入会话 |
 | `modelconfig`、`credential` | `modelconfig/api/modelrouting` 定义模型连接、绑定与路由，`modelconfig/api/toolpolicy` 校验工具能力。模型 API、Git、MCP 与工具共用凭据库。 |
-| `solo`、`sandbox`（`services`） | Solo 会话和消息，以及沙箱状态、容量、绑定和日志 |
+| `conversation`、`sandbox`（`services`） | 会话和消息，以及沙箱状态、容量、绑定和日志 |
 | `artifact`、`preview` | 管理产物版本与交付、应用预览及问题记录 |
 | `tokenledger` | 只追加的 Token 用量账本，供统计页和顶栏读取 |
-| `agentcatalog`、`workspace`、`repositories`、`audit`、`notification`（`services`） | Agent 定义、工作区与设置、Git 仓库、审计事件和通知状态 |
+| `agentcatalog`、`installation`、`repositories`、`audit`、`notification`（`services`） | Agent 定义、平台信息与设置、Git 仓库、审计事件和通知状态 |
 
 `share` 管理 `EmbedTicket` 和 `EmbedSession`，抽屉凭据绑定当前会话。
 
@@ -112,7 +112,7 @@ keywords: [模块, modules, 包, package, server/internal, soloflow, runtime, sa
 | --- | --- |
 | `sandboxgw` | 控制面调用网关、WSP 和 SSH 的客户端 |
 | `previewexpose` | 计算应用预览暴露策略，包括直连、通配子域名反向代理和关闭 |
-| `solobackup` | 已停止沙箱的工作区归档存储，支持使用 S3 兼容存储或本地目录 |
+| `sandboxbackup` | 已停止沙箱的工作区归档存储，支持使用 S3 兼容存储或本地目录 |
 | `clicatalog`、`opencodecatalog`、`codexoauth` | 编码工具的模型目录，以及 Codex 的 ChatGPT 登录与刷新客户端 |
 | `models` | 暂存共享表结构及类型定义。每张表归清单中的领域或编排模块，表结构随模块化迁入 |
 | `database` | 打开 SQLite、MySQL 或 PostgreSQL，首次安装时初始化表结构，重启时校验数据库 |
@@ -171,7 +171,7 @@ keywords: [模块, modules, 包, package, server/internal, soloflow, runtime, sa
 
 ### 会话和产物界面的登记表
 
-工具栏登记表位于 `web/src/lib/chat/conversationToolbarRegistry.ts`。条目声明标识、顺序、图标、标题、适用场景和显示条件。工作区改动入口保留在各自的页头或输入区，沙箱信息沿用 Solo 页头。新增入口时，由该功能提供组件和显示条件。
+工具栏登记表位于 `web/src/lib/chat/conversationToolbarRegistry.ts`。条目声明标识、顺序、图标、标题、适用场景和显示条件。工作区改动入口保留在各自的页头或输入区，沙箱信息沿用 Conversation 页头。新增入口时，由该功能提供组件和显示条件。
 
 面板登记表位于 `web/src/lib/chat/conversationPanelRegistry.ts`。条目声明模式、顺序、标题、图标和未读来源。会话外壳负责键盘操作、焦点和面板宽度。切换资源与产物时，面板继续使用当前工作区实例。
 

@@ -20,7 +20,7 @@ func TestPackSessionArtifacts(t *testing.T) {
 	pngMagic := []byte{0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a}
 	b64 := base64.StdEncoding.EncodeToString(pngMagic)
 
-	h.db.Create(&models.SoloSession{
+	h.db.Create(&models.Conversation{
 		ID: "session-pack-1", UserID: "admin",
 		Title: "给产物页加打包下载", CreatedAt: now,
 	})
@@ -38,7 +38,7 @@ func TestPackSessionArtifacts(t *testing.T) {
 	})
 
 	t.Run("only the selected chat files, with images decoded", func(t *testing.T) {
-		w := h.do("GET", "/api/solo/sessions/session-pack-1/artifacts/pack", nil)
+		w := h.do("GET", "/api/conversations/session-pack-1/artifacts/pack", nil)
 		if w.Code != http.StatusOK {
 			t.Fatalf("pack: %d %s", w.Code, w.Body.String())
 		}
@@ -63,24 +63,24 @@ func TestPackSessionArtifacts(t *testing.T) {
 	})
 
 	t.Run("missing chat 404", func(t *testing.T) {
-		w := h.do("GET", "/api/solo/sessions/ghost-session/artifacts/pack", nil)
+		w := h.do("GET", "/api/conversations/ghost-session/artifacts/pack", nil)
 		if w.Code != http.StatusNotFound {
 			t.Fatalf("want 404, got %d %s", w.Code, w.Body.String())
 		}
 	})
 
 	t.Run("unauthenticated 401", func(t *testing.T) {
-		w := h.doWithCookie("GET", "/api/solo/sessions/session-pack-1/artifacts/pack", nil, "")
+		w := h.doWithCookie("GET", "/api/conversations/session-pack-1/artifacts/pack", nil, "")
 		if w.Code != http.StatusUnauthorized {
 			t.Fatalf("want 401, got %d %s", w.Code, w.Body.String())
 		}
 	})
 
 	t.Run("empty chat still 200 zip", func(t *testing.T) {
-		h.db.Create(&models.SoloSession{
+		h.db.Create(&models.Conversation{
 			ID: "session-pack-empty", UserID: "admin", CreatedAt: now,
 		})
-		w := h.do("GET", "/api/solo/sessions/session-pack-empty/artifacts/pack", nil)
+		w := h.do("GET", "/api/conversations/session-pack-empty/artifacts/pack", nil)
 		if w.Code != http.StatusOK {
 			t.Fatalf("empty pack: %d %s", w.Code, w.Body.String())
 		}

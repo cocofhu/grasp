@@ -15,6 +15,6 @@
     "NotificationRead"
   ],
   "deps": [
-    "solo"
+    "conversation"
   ]
 }

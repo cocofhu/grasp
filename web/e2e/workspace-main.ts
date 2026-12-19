@@ -56,7 +56,7 @@ window.fetch = async (input, init) => {
   try { body = typeof init?.body === 'string' ? JSON.parse(init.body) : undefined } catch { /* fixture request has no JSON body */ }
   calls.push({ path: url.pathname, method, body })
   let data: any = { status: 'ok' }
-  if (path === '/workspace') { if (method !== 'GET') Object.assign(workspace, body); data = workspace }
+  if (path === '/installation') { if (method !== 'GET') Object.assign(workspace, body); data = workspace }
   else if (path === '/projects') data = {projects:[{ id: 'notes', name: 'Notes', defaultSpaceId: 'root', spaces: [{ id: 'root', projectId: 'notes', name: 'Notes', repos: [], ready: true }] }]}
   else if (path === '/artifacts') {
     if (params.get('artifacts') === 'fail' && artifactTreeAttempts++ === 0) return new Response('{}',{status:503})
@@ -69,9 +69,9 @@ window.fetch = async (input, init) => {
   else if (/^\/artifacts\/[^/]+$/.test(path) && method === 'DELETE') { const index = artifactFiles.findIndex(file => file.id === path.split('/')[2]); if (index >= 0) artifactFiles.splice(index, 1); return new Response(null, { status: 204 }) }
   else if (path === '/agents') data = [{ name: 'manager', description: '协调团队与执行团队', acpBackend: 'opencode', configRoot: '/config', workspaceDir: '/workspace', env: {}, mcp: [], capabilities: { outlets: [] } }]
   else if (path === '/repositories') data = []
-  else if (path === '/solo/sessions') data = { sessions: [...new Set(artifactFiles.map(file=>file.sessionId))].map(id=>({id,title:artifactFiles.find(file=>file.sessionId===id).sessionTitle,agentName:'Solo',status:'closed',projectId:'notes',spaceId:'root'})), maxSandboxes: 15, usedSandboxes: 0 }
-  else if (path === '/workspace/credentials') data = { items: [] }
-  else if (path === '/workspace/shared-agent-config') data = { env: {}, mcp: [], files: [], acpBackend: 'opencode', configRoot: '/config', workspaceDir: '/workspace' }
+  else if (path === '/conversations') data = { sessions: [...new Set(artifactFiles.map(file=>file.sessionId))].map(id=>({id,title:artifactFiles.find(file=>file.sessionId===id).sessionTitle,agentName:'Conversation',status:'closed',projectId:'notes',spaceId:'root'})), maxSandboxes: 15, usedSandboxes: 0 }
+  else if (path === '/installation/credentials') data = { items: [] }
+  else if (path === '/installation/shared-agent-config') data = { env: {}, mcp: [], files: [], acpBackend: 'opencode', configRoot: '/config', workspaceDir: '/workspace' }
   else if (path === '/settings') {
     if (method !== 'GET') {
       for (const item of settingsItems) if (!item.locked && body[item.key as string] !== undefined) item.value = body[item.key as string]

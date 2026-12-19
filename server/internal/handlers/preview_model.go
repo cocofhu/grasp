@@ -3,14 +3,13 @@ package handlers
 import (
 	"net/http"
 
-	"github.com/cocofhu/grasp/internal/apperr"
-	modelapi "github.com/cocofhu/grasp/internal/modelconfig/api"
+	"github.com/gin-gonic/gin"
 
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
-
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/clicatalog"
+	modelapi "github.com/cocofhu/grasp/internal/modelconfig/api"
 	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
-	"github.com/gin-gonic/gin"
 )
 
 func (h *Handlers) previewModelAgent(name string) (agentapi.Agent, bool) {
@@ -85,8 +84,8 @@ func (h *Handlers) writePreviewModelCatalog(c *gin.Context, agent agentapi.Agent
 	})
 }
 
-func (h *Handlers) SoloEmbedModelCatalog(c *gin.Context) {
-	row, err := h.Solo.SessionRecord(c.Param("id"), c.GetString(soloEmbedUserKey))
+func (h *Handlers) ConversationEmbedModelCatalog(c *gin.Context) {
+	row, err := h.Conversation.SessionRecord(c.Param("id"), c.GetString(conversationEmbedUserKey))
 	if err != nil {
 		writePublicServiceError(c, http.StatusInternalServerError, err)
 		return

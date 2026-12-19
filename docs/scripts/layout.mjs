@@ -104,7 +104,7 @@ function header(page, url, t, pair) {
     <div class="site-header__inner">
       ${brand(page.locale, url)}
       <nav class="site-nav" aria-label="${escape(t.primary)}">
-        <a class="header-secondary" data-section="solo" href="${url(home)}#solo">${escape(t.capabilities)}</a>
+        <a class="header-secondary" data-section="conversation" href="${url(home)}#conversation">${escape(t.capabilities)}</a>
         <a class="header-secondary" data-section="sandbox" href="${url(home)}#sandbox">${escape(t.sandbox)}</a>
         ${page.kind === "home" || comic ? `<a class="header-secondary" data-section="deploy" href="${page.kind === "home" ? "" : url(home)}#deploy">${escape(t.deploy)}</a>`
           : `<a class="header-secondary" href="${url(localized(page.locale, "/help/configuration/"))}">${escape(t.config)}</a>`}

@@ -5,7 +5,7 @@ import (
 	"strings"
 )
 
-// ToolAuth describes the workspace credential accepted by one coding tool.
+// ToolAuth describes the installation credential accepted by one coding tool.
 type ToolAuth struct {
 	EnvironmentKey string
 	// RuntimeKey is empty for a credential that is written as a file.

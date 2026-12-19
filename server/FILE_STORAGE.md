@@ -2,7 +2,7 @@
 
 ## 在会话中交付文件
 
-- `send_file(path, name?, caption?)` 从当前授权的沙箱工作区导入文件，并向正在执行的回合登记附件。
+- `send_file(path, name?, caption?)` 从当前授权的沙箱平台导入文件，并向正在执行的回合登记附件。
 - `upload_file_artifact` 只导入文件，返回当前会话的产物 ID 和版本。
 - `send_artifact` 发送当前会话中已有的产物。可以指定版本，省略时使用当前版本。
 

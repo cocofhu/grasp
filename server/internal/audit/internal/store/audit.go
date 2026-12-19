@@ -7,10 +7,11 @@ import (
 	"strings"
 	"time"
 
+	"gorm.io/gorm"
+
 	"github.com/cocofhu/grasp/internal/audit/api"
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/models"
-	"gorm.io/gorm"
 )
 
 const postgresDialect = "postgres"
@@ -190,7 +191,7 @@ func (s *Store) listFacetSessions(base api.Filter) ([]api.FacetSession, error) {
 }
 
 func shortSessionID(id string) string {
-	id = strings.TrimPrefix(id, models.SoloSessionPrefix)
+	id = strings.TrimPrefix(id, models.ConversationPrefix)
 	return id[:min(len(id), 8)]
 }
 

@@ -16,20 +16,20 @@ None.
 
 ## Public API
 
-The [module factory](module.go) wires the [onboarding contract](api/onboarding.go) and [team contract](api/team.go) to the Agent catalog, model configuration reader and workspace profile.
+The [module factory](module.go) wires the [onboarding contract](api/onboarding.go) and [team contract](api/team.go) to the Agent catalog, model configuration reader and installation profile.
 
 ## Allowed dependencies
 
 <!-- BEGIN GENERATED: allowed dependencies -->
 - `agentcatalog`
+- `installation`
 - `modelconfig`
 - `runtime`
-- `workspace`
 <!-- END GENERATED: allowed dependencies -->
 
 ## Invariants
 
-The service validates the selected roles and model configurations before saving the team. Repeating setup keeps existing team Agents and adds missing ones. The Solo initialization result reports whether the saved language was retained.
+The service validates the selected roles and model configurations before saving the team. Repeating setup keeps existing team Agents and adds missing ones. The Conversation initialization result reports whether the saved language was retained.
 
 ## In-process state
 

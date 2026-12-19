@@ -5,11 +5,12 @@ import (
 	"errors"
 	"net/http"
 
+	"gorm.io/gorm"
+
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/identity/api"
 	"github.com/cocofhu/grasp/internal/identity/api/accountname"
 	"github.com/cocofhu/grasp/internal/identity/internal/store"
-	"gorm.io/gorm"
 )
 
 type authPorts struct {

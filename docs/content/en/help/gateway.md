@@ -41,4 +41,4 @@ Verify connectivity in both directions—from Grasp to sandboxes and from sandbo
 
 ## Diagnose creation and restore {#diagnose}
 
-Check sandbox status in Solo or chat details alongside the gateway logs. Missing templates, mismatched resource specifications, repository credential failures, and capacity waits are the most common causes of stalled startups. Verify configuration edits with a new Solo session. See [Sandbox lifecycle](/en/help/sandbox-lifecycle/) for reclaim and restore mechanics, and [Troubleshooting](/en/help/troubleshooting/) for symptom-by-symptom fixes.
+Check sandbox status in Conversation or chat details alongside the gateway logs. Missing templates, mismatched resource specifications, repository credential failures, and capacity waits are the most common causes of stalled startups. Verify configuration edits with a new Conversation. See [Sandbox lifecycle](/en/help/sandbox-lifecycle/) for reclaim and restore mechanics, and [Troubleshooting](/en/help/troubleshooting/) for symptom-by-symptom fixes.

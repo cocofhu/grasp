@@ -76,7 +76,7 @@ describe('global.css JSON code tokens (g3.1 / g1.1)', () => {
 describe('Vue consumers no longer hardcode JSON palette (g3.1 / g2)', () => {
   const files = [
     join(vueDir, 'conversation/ArtifactPreview.vue'),
-    join(vueDir, 'workspace/WorkspaceAuditPanel.vue'),
+    join(vueDir, 'installation/InstallationAuditPanel.vue'),
   ]
 
   it.each(files)('%s does not contain old JSON hex', (file) => {

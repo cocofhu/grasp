@@ -6,8 +6,8 @@ import AppButton from '@/components/ui/AppButton.vue'
 import AppModal from '@/components/ui/AppModal.vue'
 import { api } from '@/lib/api/api'
 import { newClientMessageId } from '@/lib/chat/clientMessageId'
-import { spacePath, useProjects } from '@/lib/solo/useProjects'
-import { soloErrorText } from '@/lib/solo/soloErrors'
+import { spacePath, useProjects } from '@/lib/conversation/useProjects'
+import { conversationErrorText } from '@/lib/conversation/conversationErrors'
 import SpaceFields from './SpaceFields.vue'
 import SpaceRetry from './SpaceRetry.vue'
 import WorkspaceDelete from './WorkspaceDelete.vue'
@@ -75,7 +75,7 @@ async function create() {
       manager.value = { kind: 'inspect', spaceId: row.id, projectId: row.projectId }
     }
   } catch (e) {
-    error.value = soloErrorText(e, t, te, locale.value)
+    error.value = conversationErrorText(e, t, te, locale.value)
   } finally {
     busy.value = false
   }

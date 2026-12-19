@@ -15,7 +15,7 @@ import (
 // ConfigHomeSpec describes how to assemble a per-session config home (e.g.
 // /root/.cursor, /root/.claude) for an ACP backend.
 type ConfigHomeSpec struct {
-	// BaseWorkDirSrc, when set, is copied first (workspace shared Agent directory).
+	// BaseWorkDirSrc, when set, is copied first (installation-wide Agent directory).
 	// Agent WorkDirSrc then overlays same-relative paths.
 	BaseWorkDirSrc string
 	// WorkDirSrc, when set, is the agent's working directory on the host

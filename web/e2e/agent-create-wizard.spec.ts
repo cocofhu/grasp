@@ -50,11 +50,11 @@ test('新建 Agent 三步向导浏览器验收', async ({ page }) => {
       })
       return
     }
-    if (url.pathname === '/api/workspace/credentials') return route.fulfill({ json: { items: [{ id: 'cursor-key', name: 'Cursor team', purpose: 'tool_auth', toolId: 'cursor', configured: true }, { id: 'gitlab-access', name: 'GitLab team', purpose:'git', provider: 'gitlab', host: 'https://git.example.test', envKey: 'GITLAB_TOKEN', configured: true }, { id: 'github-access', name: 'GitHub shared', purpose:'git', provider: 'github', envKey: 'GITHUB_TOKEN', configured: true }] } })
-    if (url.pathname === '/api/workspace/model-connections') return route.fulfill({ json: { items: [] } })
-    if (url.pathname === '/api/workspace/model-configurations') return route.fulfill({ json: { items: [{ id: 'cursor-profile', name: 'Cursor 日常模型', backend: 'cursor', binding: { kind: 'platform', credentialId: 'cursor-key', modelId: 'composer-1' }, state: 'active', revision: 1 }] } })
-    if (url.pathname === '/api/workspace/tool-capabilities') return route.fulfill({ json: { items: [{ toolId: 'cursor', modes: ['platform'], protocols: [], adapterState: 'existing' }] } })
-    if (url.pathname === '/api/workspace') return route.fulfill({ json: { name: 'Workspace' } })
+    if (url.pathname === '/api/installation/credentials') return route.fulfill({ json: { items: [{ id: 'cursor-key', name: 'Cursor team', purpose: 'tool_auth', toolId: 'cursor', configured: true }, { id: 'gitlab-access', name: 'GitLab team', purpose:'git', provider: 'gitlab', host: 'https://git.example.test', envKey: 'GITLAB_TOKEN', configured: true }, { id: 'github-access', name: 'GitHub shared', purpose:'git', provider: 'github', envKey: 'GITHUB_TOKEN', configured: true }] } })
+    if (url.pathname === '/api/installation/model-connections') return route.fulfill({ json: { items: [] } })
+    if (url.pathname === '/api/installation/model-configurations') return route.fulfill({ json: { items: [{ id: 'cursor-profile', name: 'Cursor 日常模型', backend: 'cursor', binding: { kind: 'platform', credentialId: 'cursor-key', modelId: 'composer-1' }, state: 'active', revision: 1 }] } })
+    if (url.pathname === '/api/installation/tool-capabilities') return route.fulfill({ json: { items: [{ toolId: 'cursor', modes: ['platform'], protocols: [], adapterState: 'existing' }] } })
+    if (url.pathname === '/api/installation') return route.fulfill({ json: { name: 'Workspace' } })
     await route.fulfill({ status: 200, contentType: 'application/json', body: '[]' })
   })
 
@@ -112,7 +112,7 @@ test('English template dropdown shows localized names without Chinese or interna
   await page.route('**/api/**', async (route) => {
     const url = new URL(route.request().url())
     if (!url.pathname.startsWith('/api/')) return route.continue()
-    if (url.pathname === '/api/workspace') return route.fulfill({ json: { name: 'Workspace' } })
+    if (url.pathname === '/api/installation') return route.fulfill({ json: { name: 'Workspace' } })
     if (url.pathname === '/api/agent-teams/templates') {
       return route.fulfill({
         json: {
@@ -149,17 +149,17 @@ for (const lang of ['zh-CN', 'en']) {
         created = route.request().postDataJSON()
         return route.fulfill({ json: { name: 'deepseek-agent' } })
       }
-      if (url.pathname === '/api/workspace/credentials') return route.fulfill({ json: { items: [
+      if (url.pathname === '/api/installation/credentials') return route.fulfill({ json: { items: [
         { id: 'dsh-key', name: 'DeepSeek team', purpose: 'model_api', issuer: 'deepseek', configured: true },
       ] } })
-      if (url.pathname === '/api/workspace/model-connections') return route.fulfill({ json: { items: [
+      if (url.pathname === '/api/installation/model-connections') return route.fulfill({ json: { items: [
         { id: 'deepseek-connection', name: 'DeepSeek service', providerId: 'deepseek', protocol: 'anthropic-messages', baseUrl: 'https://api.deepseek.com/anthropic', credentialId: 'dsh-key', auth: { scheme: 'x-api-key' }, models: [{ id: 'deepseek-flash', source: 'manual' }], state: 'active', revision: 1 },
       ] } })
-      if (url.pathname === '/api/workspace/tool-capabilities') return route.fulfill({ json: { items: [
+      if (url.pathname === '/api/installation/tool-capabilities') return route.fulfill({ json: { items: [
         { toolId: 'deepseek_harness', modes: ['connection'], protocols: ['anthropic-messages'], routeProfiles: ['deepseek-native'], adapterState: 'existing' },
       ] } })
-      if (url.pathname === '/api/workspace/model-configurations') return route.fulfill({ json: { items: [{ id: 'deepseek-profile', name: 'DeepSeek native', backend: 'deepseek_harness', binding: { kind: 'connection', connectionId: 'deepseek-connection', modelId: 'deepseek-flash', toolSettings: { routeProfile: 'deepseek-native' } }, state: 'active', revision: 1 }] } })
-      if (url.pathname === '/api/workspace') return route.fulfill({ json: { name: 'Workspace' } })
+      if (url.pathname === '/api/installation/model-configurations') return route.fulfill({ json: { items: [{ id: 'deepseek-profile', name: 'DeepSeek native', backend: 'deepseek_harness', binding: { kind: 'connection', connectionId: 'deepseek-connection', modelId: 'deepseek-flash', toolSettings: { routeProfile: 'deepseek-native' } }, state: 'active', revision: 1 }] } })
+      if (url.pathname === '/api/installation') return route.fulfill({ json: { name: 'Workspace' } })
       return route.fulfill({ json: [] })
     })
     await page.setViewportSize({ width: 1179, height: 900 })
@@ -199,11 +199,11 @@ test('model-derived coding tools and searchable models work at 320px', async ({ 
       created = route.request().postDataJSON()
       return route.fulfill({ json: { name: 'compact-tools-agent' } })
     }
-    if (url.pathname === '/api/workspace/credentials') return route.fulfill({ json: { items: [{ id: 'team-key', name: '团队账号', purpose: 'tool_auth', toolId: 'codebuddy', configured: true }, { id: 'git-key', name: '团队 GitHub', purpose:'git', provider: 'github', envKey: 'GITHUB_TOKEN', configured: true }] } })
-    if (url.pathname === '/api/workspace/model-configurations') return route.fulfill({ json: { items: [{ id: 'production-profile', name: '团队生产模型', backend: 'codebuddy', binding: { kind: 'platform', credentialId: 'team-key', modelId: 'vendor/main' }, state: 'active', revision: 1 }] } })
-    if (url.pathname === '/api/workspace/tool-capabilities') return route.fulfill({ json: { items: [{ toolId: 'codebuddy', modes: ['platform'], protocols: [], adapterState: 'existing' }] } })
-    if (url.pathname === '/api/workspace/model-connections') return route.fulfill({ json: { items: [] } })
-    if (url.pathname === '/api/workspace') return route.fulfill({ json: { name: 'Workspace' } })
+    if (url.pathname === '/api/installation/credentials') return route.fulfill({ json: { items: [{ id: 'team-key', name: '团队账号', purpose: 'tool_auth', toolId: 'codebuddy', configured: true }, { id: 'git-key', name: '团队 GitHub', purpose:'git', provider: 'github', envKey: 'GITHUB_TOKEN', configured: true }] } })
+    if (url.pathname === '/api/installation/model-configurations') return route.fulfill({ json: { items: [{ id: 'production-profile', name: '团队生产模型', backend: 'codebuddy', binding: { kind: 'platform', credentialId: 'team-key', modelId: 'vendor/main' }, state: 'active', revision: 1 }] } })
+    if (url.pathname === '/api/installation/tool-capabilities') return route.fulfill({ json: { items: [{ toolId: 'codebuddy', modes: ['platform'], protocols: [], adapterState: 'existing' }] } })
+    if (url.pathname === '/api/installation/model-connections') return route.fulfill({ json: { items: [] } })
+    if (url.pathname === '/api/installation') return route.fulfill({ json: { name: 'Workspace' } })
     return route.fulfill({ json: [] })
   })
   await page.goto('/agent-create-wizard.html')

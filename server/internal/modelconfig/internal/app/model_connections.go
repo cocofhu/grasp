@@ -7,6 +7,9 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/google/uuid"
+	"gorm.io/gorm"
+
 	"github.com/cocofhu/grasp/internal/clicatalog"
 	credentialapi "github.com/cocofhu/grasp/internal/credential/api"
 	"github.com/cocofhu/grasp/internal/envauth"
@@ -14,8 +17,6 @@ import (
 	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
 	"github.com/cocofhu/grasp/internal/modelconfig/api/toolpolicy"
 	"github.com/cocofhu/grasp/internal/modelconfig/internal/store"
-	"github.com/google/uuid"
-	"gorm.io/gorm"
 )
 
 const (

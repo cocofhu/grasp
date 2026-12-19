@@ -16,13 +16,13 @@ func TestSSHKeyKnownHostsHTTPContract(t *testing.T) {
 	setSecretsKey(t)
 	hn := newHarness(t)
 	hn.h.Credentials = lifecycletest.NewCredentialService(hn.db, modelconfig.DeleteConnectionsForCredential)
-	response := hn.do(http.MethodPost, "/api/workspace/credentials", map[string]any{
+	response := hn.do(http.MethodPost, "/api/installation/credentials", map[string]any{
 		"purpose": "ssh", "secretKind": "ssh_known_hosts", "name": "Retired hosts", "value": "host ssh-ed25519 AAAA",
 	})
 	if response.Code != http.StatusBadRequest {
 		t.Fatalf("standalone known hosts status: %d", response.Code)
 	}
-	response = hn.do(http.MethodPost, "/api/workspace/credentials", map[string]any{
+	response = hn.do(http.MethodPost, "/api/installation/credentials", map[string]any{
 		"purpose": "ssh", "name": "Deploy key", "value": "private-handler-ssh-key", "knownHosts": "git.example ssh-ed25519 AAAA\n",
 	})
 	if response.Code != http.StatusOK || strings.Contains(response.Body.String(), "private-handler-ssh-key") {
@@ -32,7 +32,7 @@ func TestSSHKeyKnownHostsHTTPContract(t *testing.T) {
 	if err := json.Unmarshal(response.Body.Bytes(), &view); err != nil || view.KnownHosts != "git.example ssh-ed25519 AAAA" {
 		t.Fatalf("create view = %+v, %v", view, err)
 	}
-	path := "/api/workspace/credentials/" + view.ID
+	path := "/api/installation/credentials/" + view.ID
 	response = hn.do(http.MethodPatch, path, map[string]any{"knownHosts": "bad\x00host"})
 	if response.Code != http.StatusBadRequest {
 		t.Fatalf("NUL known hosts status: %d", response.Code)

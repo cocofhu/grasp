@@ -1,6 +1,6 @@
 package envauth
 
-// SelectedCredentialFunc resolves an explicit workspace credential.
+// SelectedCredentialFunc resolves an explicit installation credential.
 type SelectedCredentialFunc func(credentialID string) (envKey, value string, ok bool)
 
 // GitCredentialValue contains the selected secret and its authorized host
@@ -17,7 +17,7 @@ type GitCredentialValue struct {
 
 type GitCredentialFunc func(credentialID string) (GitCredentialValue, bool)
 
-// EnvSource identifies which layer supplied a Solo environment key.
+// EnvSource identifies which layer supplied a Conversation environment key.
 //
 //grasp:enum
 type EnvSource string

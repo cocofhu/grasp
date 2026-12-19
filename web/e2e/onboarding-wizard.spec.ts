@@ -95,7 +95,7 @@ async function mockOnboardingApi(page: Page, empty = false) {
   if (!pathname.startsWith('/api/')) return route.continue()
   const json = (body: unknown, status = 200) => route.fulfill({ status, json: body })
   if (pathname === '/api/agent-teams/templates') return json({ items: TEMPLATES })
-  if (pathname === '/api/workspace/model-configurations') {
+  if (pathname === '/api/installation/model-configurations') {
    if (route.request().method() === 'POST') {
     const body = route.request().postDataJSON()
     state.configurationWrites.push(body)
@@ -105,7 +105,7 @@ async function mockOnboardingApi(page: Page, empty = false) {
    }
    return json({ items: state.configurations })
   }
-  if (pathname === '/api/workspace/model-connections') {
+  if (pathname === '/api/installation/model-connections') {
    if (route.request().method() === 'POST') {
     const body = route.request().postDataJSON()
     state.connectionWrites.push(body)
@@ -116,7 +116,7 @@ async function mockOnboardingApi(page: Page, empty = false) {
    return json({ items: state.connections })
   }
   if (/^\/api\/workspace\/model-connections\/[^/]+\/models$/.test(pathname)) return json({ models: [] })
-  if (pathname.startsWith('/api/workspace/model-connections/')) {
+  if (pathname.startsWith('/api/installation/model-connections/')) {
    const id = pathname.split('/').at(-1)
    const index = state.connections.findIndex((row) => row.id === id)
    if (index < 0) return json({ code: 'model_connection_not_found', message: 'Missing connection' }, 404)
@@ -127,7 +127,7 @@ async function mockOnboardingApi(page: Page, empty = false) {
    }
    return json(state.connections[index])
   }
-  if (pathname === '/api/workspace/credentials') {
+  if (pathname === '/api/installation/credentials') {
    if (route.request().method() === 'POST') {
     const body = route.request().postDataJSON()
     state.credentialWrites.push(body)
@@ -137,13 +137,13 @@ async function mockOnboardingApi(page: Page, empty = false) {
    }
    return json({ items: state.credentials })
   }
-  if (pathname === '/api/workspace/tool-capabilities') return json({ items: [{ toolId: 'cursor', modes: ['platform'], protocols: [], adapterState: 'existing' }, { toolId: 'opencode', modes: ['platform', 'connection'], protocols: ['openai-chat-completions'], adapterState: 'existing' }, { toolId: 'deepseek_harness', modes: ['platform', 'connection'], protocols: ['openai-chat-completions', 'anthropic-messages'], adapterState: 'existing' }] })
-  if (pathname === '/api/workspace') return json({ name: 'Workspace' })
+  if (pathname === '/api/installation/tool-capabilities') return json({ items: [{ toolId: 'cursor', modes: ['platform'], protocols: [], adapterState: 'existing' }, { toolId: 'opencode', modes: ['platform', 'connection'], protocols: ['openai-chat-completions'], adapterState: 'existing' }, { toolId: 'deepseek_harness', modes: ['platform', 'connection'], protocols: ['openai-chat-completions', 'anthropic-messages'], adapterState: 'existing' }] })
+  if (pathname === '/api/installation') return json({ name: 'Workspace' })
   if (pathname.endsWith('/bootstrap-onboarding')) {
    state.body = route.request().postDataJSON() as BootstrapBody
    if (state.failure) return json({ code: 'onboarding_failure', message: state.failure }, 400)
    if (!state.body.modelConfigurationId) return json({ code: 'model_configuration_required', message: 'Select a saved model' }, 400)
-   return json({ agentIds: state.body.agents?.map((row) => row.name), soloAgentId: 'Solo',  })
+   return json({ agentIds: state.body.agents?.map((row) => row.name), defaultAgentId: 'Assistant',  })
   }
   return json({ items: [] })
  })
@@ -179,7 +179,7 @@ async function walkToTeam(page: Page, lang = 'zh-CN') {
  await expect(page.locator('select')).toHaveCount(0)
  await next(page)
  await step(page, 'team')
- await expect(page.getByTestId('onboarding-solo-agent')).toContainText('Solo')
+ await expect(page.getByTestId('onboarding-default-agent')).toContainText('Assistant')
  await expect(page.locator('[data-testid^="onboarding-team-card-"]')).toHaveCount(4)
 }
 
@@ -187,7 +187,7 @@ for (const lang of ['zh-CN', 'en']) {
  test(`onboarding selects a saved model and assistant roles (${lang})`, async ({ page }) => {
   const state = await mockOnboardingApi(page)
   await walkToTeam(page, lang)
-  await page.screenshot({ path: path.join(OUT, `solo-default-team-${lang}.png`), animations: 'disabled' })
+  await page.screenshot({ path: path.join(OUT, `conversation-default-team-${lang}.png`), animations: 'disabled' })
   const implementName = page.getByTestId('onboarding-team-name-implement')
   await expect(implementName).toHaveAttribute('readonly', '')
   await expect(implementName).toHaveValue(lang === 'en' ? 'Implement' : '实现')
@@ -196,7 +196,7 @@ for (const lang of ['zh-CN', 'en']) {
   await page.screenshot({ path: path.join(OUT, `saved-model-review-${lang}.png`) })
   await next(page)
   await expect(page.getByTestId('onboarding-success')).toBeVisible()
-  await expect(page.getByTestId('onboarding-success-agents')).toContainText('Solo')
+  await expect(page.getByTestId('onboarding-success-agents')).toContainText('Assistant')
   await expect(page.getByTestId('onboarding-success-agents').locator('li')).toHaveCount(5)
   expect(state.body).toMatchObject({ modelConfigurationId: model.id, language: lang })
   expect(state.body).not.toHaveProperty('gitBindings')
@@ -301,7 +301,7 @@ for (const width of [1280, 390]) {
   await next(page)
   await next(page)
   await expect(page.getByTestId('onboarding-success')).toBeVisible()
-  await expect(page.getByTestId('onboarding-success-agents')).toContainText('Solo')
+  await expect(page.getByTestId('onboarding-success-agents')).toContainText('Assistant')
   await expect(page.getByTestId('onboarding-success-agents').locator('li')).toHaveCount(5)
   expect(state.body).toMatchObject({ modelConfigurationId: 'created-model' })
   expect(JSON.stringify(state.body)).not.toContain('test-cursor-secret')
@@ -392,7 +392,7 @@ for (const backend of ['opencode', 'deepseek_harness']) {
  })
 }
 
-test('the four assistant roles stay locked and an empty Solo is created separately', async ({ page }) => {
+test('the four assistant roles stay locked and an empty Conversation is created separately', async ({ page }) => {
  const state = await mockOnboardingApi(page)
  await walkToTeam(page)
  await expect(page.getByTestId('onboarding-team-toggle-test_review')).toHaveCount(0)
@@ -401,7 +401,7 @@ test('the four assistant roles stay locked and an empty Solo is created separate
  await next(page)
  await next(page)
  await expect(page.getByTestId('onboarding-success')).toBeVisible()
- await expect(page.getByTestId('onboarding-success-agents')).toContainText('Solo')
+ await expect(page.getByTestId('onboarding-success-agents')).toContainText('Assistant')
  await expect(page.getByTestId('onboarding-success-agents').locator('li')).toHaveCount(5)
  expect(state.body?.agents).toHaveLength(4)
  expect(state.body?.agents?.map((row) => row.templateId)).toEqual(['clarify', 'implement', 'test_review', 'deliver'])

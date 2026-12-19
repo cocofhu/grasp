@@ -15,19 +15,17 @@ import (
 	"strings"
 	"time"
 
-	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
-
-	"github.com/cocofhu/grasp/internal/models"
-
-	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/lang"
-	"github.com/cocofhu/grasp/internal/prompts"
-	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
-
 	"github.com/gin-gonic/gin"
 	"github.com/gorilla/websocket"
 	"github.com/rs/zerolog/log"
 	"gorm.io/gorm"
+
+	"github.com/cocofhu/grasp/internal/apperr"
+	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
+	"github.com/cocofhu/grasp/internal/lang"
+	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/prompts"
+	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 )
 
 var errSandboxIDInvalid = apperr.New(http.StatusBadRequest, apperr.SandboxIDInvalid, "bad id", nil)
@@ -80,6 +78,41 @@ func (h *Handlers) GetSandbox(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, v.PublicView())
+}
+
+// SetSandboxKeepAlive changes the idle policy without waking a saved project.
+func (h *Handlers) SetSandboxKeepAlive(c *gin.Context) {
+	id, ok := parseUintParam(c, "id")
+	if !ok {
+		writeError(c, errSandboxIDInvalid)
+		return
+	}
+	var body struct {
+		KeepAlive *bool `json:"keepAlive"`
+	}
+	if err := c.ShouldBindJSON(&body); err != nil || body.KeepAlive == nil {
+		writeError(c, apperr.New(http.StatusBadRequest, apperr.KeepAliveRequired, "keepAlive (boolean) is required", nil))
+		return
+	}
+	if err := h.Sbx.SetKeepAlive(c.Request.Context(), id, *body.KeepAlive); err != nil {
+		writeError(c, err)
+		return
+	}
+	h.GetSandbox(c)
+}
+
+// WakeSandbox restores the shared project environment independently of any chat.
+func (h *Handlers) WakeSandbox(c *gin.Context) {
+	id, ok := parseUintParam(c, "id")
+	if !ok {
+		writeError(c, errSandboxIDInvalid)
+		return
+	}
+	if err := h.Sbx.Wake(c.Request.Context(), id); err != nil {
+		writeError(c, err)
+		return
+	}
+	h.GetSandbox(c)
 }
 
 // SandboxCapacity reports the same global admission count used by create and resume.

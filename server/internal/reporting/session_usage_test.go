@@ -12,18 +12,18 @@ import (
 	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
 )
 
-func TestReadSoloTaskTotalsAcrossResidentsExcludeSiblingConversations(t *testing.T) {
+func TestReadConversationTaskTotalsAcrossResidentsExcludeSiblingConversations(t *testing.T) {
 	db := databasetest.TemporarySQLite(t)
 	if _, err := New(db).SaveTokenPricing(TokenPricing{Currency: "USD", Models: map[string]TokenModelPrice{"priced": {Input: 2, CacheWrite: 4}}}); err != nil {
 		t.Fatal(err)
 	}
 	seedLedger(t, db,
-		ledgertest.Event{SessionID: "chat", SandboxID: 11, Source: "solo", Status: "ok", Phase: "chat", ModelKey: "priced", InputTokens: 1_000_000, ModelFilled: true},
-		ledgertest.Event{SessionID: "chat", SandboxID: 15, Source: "solo", Status: "ok", Phase: "chat", ModelKey: "priced", CacheWriteTokens: 500_000},
-		ledgertest.Event{SessionID: "chat", SandboxID: 15, Source: "solo", Status: "failed", Phase: "chat", ModelKey: "unknown", OutputTokens: 50},
-		ledgertest.Event{SessionID: "other", SandboxID: 15, Source: "solo", Status: "ok", Phase: "chat", ModelKey: "priced", CacheWriteTokens: 200_000},
+		ledgertest.Event{SessionID: "chat", SandboxID: 11, Source: "conversation", Status: "ok", Phase: "chat", ModelKey: "priced", InputTokens: 1_000_000, ModelFilled: true},
+		ledgertest.Event{SessionID: "chat", SandboxID: 15, Source: "conversation", Status: "ok", Phase: "chat", ModelKey: "priced", CacheWriteTokens: 500_000},
+		ledgertest.Event{SessionID: "chat", SandboxID: 15, Source: "conversation", Status: "failed", Phase: "chat", ModelKey: "unknown", OutputTokens: 50},
+		ledgertest.Event{SessionID: "other", SandboxID: 15, Source: "conversation", Status: "ok", Phase: "chat", ModelKey: "priced", CacheWriteTokens: 200_000},
 	)
-	info, err := ReadSoloTask(t.Context(), db, "chat", "owner")
+	info, err := ReadConversationTask(t.Context(), db, "chat", "owner")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -37,13 +37,13 @@ func TestReadSoloTaskTotalsAcrossResidentsExcludeSiblingConversations(t *testing
 	if bucket := u.ByModel[models.TokenUsageModelUnknown]; bucket.Source != models.TokenUsageSourceUnknown || bucket.OutputTokens != 50 {
 		t.Errorf("unknown attribution: %+v", bucket)
 	}
-	empty, err := ReadSoloTask(t.Context(), db, "empty", "owner")
+	empty, err := ReadConversationTask(t.Context(), db, "empty", "owner")
 	if err != nil || empty.Usage.Reported || empty.Usage.Cost != nil {
 		t.Fatalf("empty session: %+v %v", empty, err)
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	if _, err := ReadSoloTask(ctx, db, "chat", "owner"); !errors.Is(err, context.Canceled) {
+	if _, err := ReadConversationTask(ctx, db, "chat", "owner"); !errors.Is(err, context.Canceled) {
 		t.Errorf("canceled read: %v", err)
 	}
 }

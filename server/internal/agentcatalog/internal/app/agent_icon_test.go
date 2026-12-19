@@ -154,12 +154,12 @@ func TestIdentityIconExportImportRoundTrip(t *testing.T) {
 		t.Fatalf("imported %+v", imported.Icon)
 	}
 
-	bundle, err := src.ExportWorkspaceAgentsZIP()
+	bundle, err := src.ExportInstallationAgentsZIP()
 	if err != nil {
 		t.Fatal(err)
 	}
 	packed := NewAgentService(t.TempDir())
-	if _, err := packed.ImportWorkspaceAgentsZIP(bundle, ImportWorkspaceAgentsRename); err != nil {
+	if _, err := packed.ImportInstallationAgentsZIP(bundle, ImportInstallationAgentsRename); err != nil {
 		t.Fatal(err)
 	}
 	got, ok := packed.Get("lab")

@@ -11,6 +11,8 @@ import (
 
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 
+	"github.com/cocofhu/grasp/internal/conversation/api/storage"
+	"github.com/cocofhu/grasp/internal/conversation/api/transcript"
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/lang"
@@ -18,8 +20,6 @@ import (
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/plugintest"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
-	"github.com/cocofhu/grasp/internal/solo/api/storage"
-	"github.com/cocofhu/grasp/internal/solo/api/transcript"
 	"gorm.io/gorm"
 )
 
@@ -31,7 +31,7 @@ func conversationHistoryFixture(t *testing.T) (*ConversationHistoryService, *gor
 	}
 	t.Cleanup(func() { _ = database.Close(db) })
 	sb := models.Sandbox{ID: 901, Name: "history-sandbox", Profile: "dev", Status: "running"}
-	session := models.SoloSession{ID: "current-generation", UserID: "alice", AgentName: sb.Profile, SandboxID: sb.ID, Status: models.SoloStatusRunning, Title: "订单页面"}
+	session := models.Conversation{ID: "current-generation", UserID: "alice", AgentName: sb.Profile, SandboxID: sb.ID, Status: models.ConversationStatusRunning, Title: "订单页面"}
 	if err := db.Create(&sb).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -50,7 +50,7 @@ func TestConversationHistoryPagesOriginalMessagesWithinSnapshot(t *testing.T) {
 	svc, db, sb := conversationHistoryFixture(t)
 	at := time.Date(2026, 10, 28, 1, 0, 0, 0, time.UTC)
 	for i := 1; i <= 6; i++ {
-		row := models.SoloMessage{ID: fmt.Sprintf("m%d", i), SessionID: sb.SessionID, Role: "user", Content: fmt.Sprintf("要求%d", i), CreatedAt: at.Add(time.Duration(i) * time.Second)}
+		row := models.ConversationMessage{ID: fmt.Sprintf("m%d", i), SessionID: sb.SessionID, Role: "user", Content: fmt.Sprintf("要求%d", i), CreatedAt: at.Add(time.Duration(i) * time.Second)}
 		if i == 6 {
 			row.Content = strings.Repeat("完整原文", 1000)
 			row.Images = []models.PromptImage{{Data: "inline bytes must not leak", Ref: "blob:attachment", Name: "screen.png", MimeType: "image/png"}}
@@ -67,7 +67,7 @@ func TestConversationHistoryPagesOriginalMessagesWithinSnapshot(t *testing.T) {
 	if len([]rune(first.Messages[0].Content)) != 4000 || first.Messages[0].Images[0].Data != "" || first.Messages[0].Images[0].Ref != "blob:attachment" {
 		t.Fatal("message truncated or inline image exposed")
 	}
-	if err := db.Create(&models.SoloMessage{ID: "m7", SessionID: sb.SessionID, Role: "assistant", Content: "new after snapshot", CreatedAt: at.Add(time.Minute)}).Error; err != nil {
+	if err := db.Create(&models.ConversationMessage{ID: "m7", SessionID: sb.SessionID, Role: "assistant", Content: "new after snapshot", CreatedAt: at.Add(time.Minute)}).Error; err != nil {
 		t.Fatal(err)
 	}
 	second, err := svc.ReadConversationHistory(sb.SessionID, mcp.ConversationHistoryRequest{View: "messages", Limit: 2, Cursor: first.NextCursor})
@@ -85,7 +85,7 @@ func TestConversationHistoryPagesFitTheBudget(t *testing.T) {
 	at := time.Date(2026, 10, 28, 1, 0, 0, 0, time.UTC)
 	output := strings.Repeat("测试输出", 1000)
 	for i := 1; i <= 30; i++ {
-		row := models.SoloMessage{ID: fmt.Sprintf("m%02d", i), SessionID: sb.SessionID, Role: "assistant", Content: fmt.Sprintf("第%d轮完成", i), CreatedAt: at.Add(time.Duration(i) * time.Second)}
+		row := models.ConversationMessage{ID: fmt.Sprintf("m%02d", i), SessionID: sb.SessionID, Role: "assistant", Content: fmt.Sprintf("第%d轮完成", i), CreatedAt: at.Add(time.Duration(i) * time.Second)}
 		for j := 0; j < 3; j++ {
 			call := fmt.Sprintf(`{"op":"event","data":{"type":"session_update","update":{"sessionUpdate":"tool_call","toolCallId":"t%d","title":"bash"}}}`, j)
 			status := "completed"
@@ -148,7 +148,7 @@ func TestConversationHistoryRejectsForeignAndStaleScopes(t *testing.T) {
 	if err != nil || len(empty.Messages) != 0 || !strings.Contains(empty.Summary, "尚无历史") {
 		t.Fatalf("empty history: %+v %v", empty, err)
 	}
-	if err := db.Model(&models.SoloSession{}).Where("id = ?", sb.SessionID).Update("sandbox_id", sb.ID+1).Error; err != nil {
+	if err := db.Model(&models.Conversation{}).Where("id = ?", sb.SessionID).Update("sandbox_id", sb.ID+1).Error; err != nil {
 		t.Fatal(err)
 	}
 	if svc.CanReadConversationHistory(sb.SessionID) {
@@ -287,26 +287,26 @@ func TestHistoryReferenceUsesCallerSnapshotAndHonorsEmptyPin(t *testing.T) {
 	}
 	defer tx.Rollback()
 	ctx := database.WithTx(t.Context(), tx)
-	target := models.SoloSession{ID: "referenced", UserID: "alice"}
+	target := models.Conversation{ID: "referenced", UserID: "alice"}
 	if err := tx.Create(&target).Error; err != nil {
 		t.Fatal(err)
 	}
-	row := models.SoloMessage{ID: "later", SessionID: target.ID, Role: models.SoloMessageRoleUser, Content: "after pin"}
+	row := models.ConversationMessage{ID: "later", SessionID: target.ID, Role: models.ConversationMessageRoleUser, Content: "after pin"}
 	if err := tx.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}
-	ref := models.MessageReference{ID: "ref", UserID: target.UserID, Target: target.ID, Kind: models.ReferenceKindSolo}
+	ref := models.MessageReference{ID: "ref", UserID: target.UserID, Target: target.ID, Kind: models.ReferenceKindConversation}
 	req := mcp.ConversationHistoryRequest{View: models.ConversationHistoryViewMessages}
-	page, err := svc.ReadSoloReference(ctx, active.SessionID, ref, req)
+	page, err := svc.ReadConversationReference(ctx, active.SessionID, ref, req)
 	if err != nil || len(page.Messages) != 0 {
 		t.Fatalf("empty pin returned later messages: %+v, %v", page, err)
 	}
 	req.Cursor = encodeConversationCursor(conversationCursor{Version: 2, SessionID: target.ID, RefID: ref.ID, SnapshotID: row.ID})
-	if _, err := svc.ReadSoloReference(ctx, active.SessionID, ref, req); err == nil {
+	if _, err := svc.ReadConversationReference(ctx, active.SessionID, ref, req); err == nil {
 		t.Fatal("a cursor advanced an empty pin")
 	}
 	ref.Anchor = row.ID
-	page, err = svc.ReadSoloReference(ctx, active.SessionID, ref, req)
+	page, err = svc.ReadConversationReference(ctx, active.SessionID, ref, req)
 	if err != nil || len(page.Messages) != 1 || page.Messages[0].Content != row.Content {
 		t.Fatalf("pinned message not visible in caller transaction: %+v, %v", page, err)
 	}

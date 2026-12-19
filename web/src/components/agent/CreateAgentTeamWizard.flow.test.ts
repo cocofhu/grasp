@@ -37,7 +37,7 @@ function mountWizard(props: Record<string, unknown> = {}) {
         Icon: true,
         AppButton: { template: '<button type="button" v-bind="$attrs"><slot /></button>' },
         ModelBindingEditor: ModelPicker,
-        WorkspaceCredentialsPanel: true,
+        InstallationCredentialsPanel: true,
       },
     },
   })

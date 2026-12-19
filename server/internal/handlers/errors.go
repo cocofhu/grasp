@@ -5,11 +5,14 @@ import (
 	"maps"
 	"net/http"
 
+	"github.com/gin-gonic/gin"
+
 	"github.com/cocofhu/grasp/internal/agentcatalog/api/profile"
 	"github.com/cocofhu/grasp/internal/apperr"
 	artifactapi "github.com/cocofhu/grasp/internal/artifact/api"
 	"github.com/cocofhu/grasp/internal/chatsession"
 	credentialapi "github.com/cocofhu/grasp/internal/credential/api"
+	installationapi "github.com/cocofhu/grasp/internal/installation/api"
 	"github.com/cocofhu/grasp/internal/lang"
 	modelconfigapi "github.com/cocofhu/grasp/internal/modelconfig/api"
 	"github.com/cocofhu/grasp/internal/models"
@@ -17,9 +20,6 @@ import (
 	onboardingapi "github.com/cocofhu/grasp/internal/onboarding/api"
 	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/reporting"
-	workspaceapi "github.com/cocofhu/grasp/internal/workspace/api"
-
-	"github.com/gin-gonic/gin"
 )
 
 var (
@@ -48,8 +48,8 @@ var serviceErrorCodes = []struct {
 	{onboardingapi.ErrTeamValidation, apperr.TeamSetupInvalid},
 	{onboardingapi.ErrTeamAgentConflict, apperr.AgentNameTaken},
 	{onboardingapi.ErrTeamSessionNotFound, apperr.TeamSetupNotFound},
-	{profile.ErrWorkspaceImportMode, apperr.ImportModeInvalid},
-	{workspaceapi.ErrWorkspaceMissing, apperr.WorkspaceMissing},
+	{profile.ErrInstallationImportMode, apperr.ImportModeInvalid},
+	{installationapi.ErrInstallationMissing, apperr.InstallationMissing},
 	{models.ErrGitCredentialHost, apperr.CredentialHostInvalid},
 	{credentialapi.ErrCredentialPurpose, apperr.CredentialPurposeInvalid},
 	{credentialapi.ErrCredentialKnownHosts, apperr.CredentialKnownHostsInvalid},

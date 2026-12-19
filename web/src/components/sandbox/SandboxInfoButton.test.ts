@@ -5,18 +5,18 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import pages from '@/locales/zh-CN/pages.json'
 import common from '@/locales/zh-CN/common.json'
-import type { SoloSession, SoloTaskInfo, SSHGatewayInfo } from '@/lib/api/apiTypes'
+import type { Conversation, ConversationTaskInfo, SSHGatewayInfo } from '@/lib/api/apiTypes'
 import { api } from '@/lib/api/api'
 import { resetSSHGatewayForTest } from '@/lib/sandbox/useSSHGateway'
 import SandboxInfoButton from './SandboxInfoButton.vue'
 
 const gatewayInfo = vi.hoisted(() => ({ value: { enabled: false } as SSHGatewayInfo }))
-const taskInfo = vi.hoisted(() => ({ value: undefined as SoloTaskInfo | undefined }))
+const taskInfo = vi.hoisted(() => ({ value: undefined as ConversationTaskInfo | undefined }))
 vi.mock('@/lib/api/api', () => ({
   api: {
     sshGateway: vi.fn(async () => gatewayInfo.value),
     sandboxIdeUrl: (id: number) => `/sandbox/${id}/?folder=/root/workspace`,
-    getSoloTaskInfo: vi.fn(async () => taskInfo.value),
+    getConversationTaskInfo: vi.fn(async () => taskInfo.value),
   },
 }))
 const copied = vi.hoisted(() => [] as string[])
@@ -26,14 +26,14 @@ vi.mock('@/lib/shared/copyToClipboard', () => ({
 
 const mounted: Array<ReturnType<typeof mount>> = []
 
-function session(patch: Partial<SoloSession> = {}): SoloSession {
+function session(patch: Partial<Conversation> = {}): Conversation {
   return {
     id: 's1', userId: 'alice', title: 't', agentName: 'claude', status: 'running', restarts: 0,
     createdAt: '2026-11-25T10:00:00Z', updatedAt: '2026-11-25T10:00:00Z', busy: false, waiting: 0,
     sandboxId: 12,
     repos: [{ position: 0, repositoryId: 'p', name: 'cocofhu/grasp', repoUrl: 'https://github.com/cocofhu/grasp', repoDirName: 'grasp', branch: 'main' }],
     sandbox: {
-      id: 12, name: 'grasp-solo-7f3a', status: 'running', connected: true, hasCodeServer: true,
+      id: 12, name: 'grasp-conversation-7f3a', status: 'running', keepAlive: false, connected: true, hasCodeServer: true,
       recoveryKind: 'snapshot', destroyAt: new Date(Date.now() + 2 * 3600_000).toISOString(),
       modelActiveAt: new Date(Date.now() - 60_000).toISOString(), createdAt: '2026-11-25T10:02:00Z',
     },
@@ -114,7 +114,7 @@ describe('SandboxInfoButton', () => {
     expect(q('sandbox-info-state')!.textContent).toBe('运行中')
     expect(q('sandbox-info-reclaim')!.textContent).toMatch(/^\d+ 小时 \d+ 分钟后$/)
     expect(q('sandbox-info-lifecycle')!.textContent).not.toContain('到期先保存环境')
-    expect(panel.querySelector('h2')!.textContent).toBe('grasp-solo-7f3a')
+    expect(panel.querySelector('h2')!.textContent).toBe('grasp-conversation-7f3a')
     expect(panel.textContent).toContain('#12')
     expect(q('sandbox-info-web-ide')!.getAttribute('href')).toBe('/sandbox/12/?folder=/root/workspace')
     expect(q('sandbox-info-ide')).toBeNull()
@@ -134,12 +134,10 @@ describe('SandboxInfoButton', () => {
     expect(copied).toEqual(['/root/workspace'])
   })
 
-  it('emits the primary action and keep-alive changes', async () => {
+  it('controls the project sandbox without a second chat close action', async () => {
     const wrapper = await render()
     await openPanel(wrapper)
-    expect(q('sandbox-info-action')!.textContent?.trim()).toBe('保存并停止')
-    q('sandbox-info-action')!.click()
-    expect(wrapper.emitted('action')).toEqual([['stop']])
+    expect(q('sandbox-info-action')).toBeNull()
     q('sandbox-info-keep-alive')!.click()
     expect(wrapper.emitted('keepAlive')).toEqual([[true]])
   })
@@ -158,10 +156,10 @@ describe('SandboxInfoButton', () => {
     }
     const wrapper = await render()
     await openPanel(wrapper)
-    expect(api.getSoloTaskInfo).not.toHaveBeenCalled()
+    expect(api.getConversationTaskInfo).not.toHaveBeenCalled()
     q('sandbox-info-details-toggle')!.click()
     await flushPromises()
-    expect(api.getSoloTaskInfo).toHaveBeenCalledWith('s1', expect.any(AbortSignal))
+    expect(api.getConversationTaskInfo).toHaveBeenCalledWith('s1', expect.any(AbortSignal))
     expect(q('sandbox-info-task-tokens')!.textContent).toContain('1,637,345')
     expect(q('sandbox-info-task-tokens')!.textContent).toContain('用量可能不完整')
     const value = q('sandbox-info-task-value')!
@@ -190,7 +188,7 @@ describe('SandboxInfoButton', () => {
     expect(modelRows[1]!.textContent).toContain('含配置补全')
     expect(modelRows[2]!.textContent).toContain('未知模型')
     expect(modelRows[2]!.textContent).toContain('12,345')
-    const signal = vi.mocked(api.getSoloTaskInfo).mock.calls[0]![1]!
+    const signal = vi.mocked(api.getConversationTaskInfo).mock.calls[0]![1]!
     q('sandbox-info-details-toggle')!.click()
     await flushPromises()
     expect(signal.aborted).toBe(true)
@@ -206,12 +204,12 @@ describe('SandboxInfoButton', () => {
     expect(language.previousElementSibling?.textContent).toBe('Agent 语言')
   })
 
-  it('disables stop while the agent is busy and hides actions when read-only', async () => {
+  it('shows busy activity and hides actions when read-only', async () => {
     const wrapper = await render({ busy: true })
     await openPanel(wrapper)
     expect(q('sandbox-info-state')!.textContent).toBe('运行中 · Agent 执行中')
     expect(q('sandbox-info-reclaim')!.textContent).toBe('任务结束后计时')
-    expect(q('sandbox-info-action')!.hasAttribute('disabled')).toBe(true)
+    expect(q('sandbox-info-action')).toBeNull()
     await wrapper.setProps({ readonly: true })
     expect(q('sandbox-info-action')).toBeNull()
     expect(q('sandbox-info-keep-alive')).toBeNull()
@@ -329,7 +327,7 @@ describe('SandboxInfoButton', () => {
     expect(q('sandbox-ide-vscode')!.getAttribute('href')).toContain(`sbx-12@${window.location.hostname}:2222`)
   })
 
-  it('guides users without a key or permission, and blocks stopped sandboxes', async () => {
+  it('guides users without a key or permission, and blocks closed chats', async () => {
     gatewayInfo.value = { enabled: true, port: 2222, allowed: true, hasKey: false }
     let wrapper = await render()
     await openPanel(wrapper)
@@ -349,9 +347,9 @@ describe('SandboxInfoButton', () => {
 
     resetSSHGatewayForTest()
     gatewayInfo.value = { enabled: true, port: 2222, allowed: true, hasKey: true }
-    wrapper = await render({ session: session({ status: 'stopped', backupAt: new Date().toISOString(), backupSize: 2048 }) })
+    wrapper = await render({ session: session({ status: 'closed', backupAt: new Date().toISOString(), backupSize: 2048 }) })
     panel = await openPanel(wrapper)
-    expect(q('sandbox-info-ide-blocked')!.textContent).toBe('环境已停止，恢复后才能连接')
+    expect(q('sandbox-info-ide-blocked')!.textContent).toBe('会话已关闭，不能再连接')
     expect(q('sandbox-ide-picker-trigger')!.tagName).toBe('BUTTON')
     q('sandbox-ide-picker-trigger')!.click()
     await flushPromises()
@@ -361,7 +359,8 @@ describe('SandboxInfoButton', () => {
     expect(q('sandbox-ide-trae-cn')!.tagName).toBe('BUTTON')
     expect(q('sandbox-ide-trae-cn')!.getAttribute('aria-disabled')).toBe('true')
     expect(q('sandbox-ide-trae-cn')!.hasAttribute('href')).toBe(false)
-    expect(q('sandbox-info-action')!.textContent).toContain('恢复')
+    expect(q('sandbox-info-action')!.textContent).toContain('重新')
+    expect(q('sandbox-info-keep-alive')).toBeNull()
     expect(panel.textContent).toContain('2.0 KiB')
     expect(q('sandbox-info-reclaim')).toBeNull()
     expect(q('sandbox-info-web-ide')).toBeNull()

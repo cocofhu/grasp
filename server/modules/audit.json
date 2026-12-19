@@ -9,7 +9,7 @@
     "internal/audit/internal/store"
   ],
   "routes": [
-    "/api/workspace/audit"
+    "/api/installation/audit"
   ],
   "tables": [
     "AuditEvent"

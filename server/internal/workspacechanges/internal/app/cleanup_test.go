@@ -15,7 +15,6 @@ import (
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/filestore"
-	"github.com/cocofhu/grasp/internal/models"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/workspacechanges/api"
 	changesstore "github.com/cocofhu/grasp/internal/workspacechanges/internal/store"
@@ -32,8 +31,8 @@ func TestArchiveCleanupFollowsRetentionAndOwnerCommit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	scope := api.Scope{Kind: api.SpaceOwner, OwnerID: "cleanup-run", Workspace: "sandbox", Repos: []api.Repo{{RepoDirName: "project"}}}
-	base := changesstore.WorkspaceChangeBaseline{OwnerKind: models.WorkspaceChangeKind(scope.Kind), OwnerID: scope.OwnerID, Trees: api.Trees{"project": {Ref: "initial"}}}
+	scope := api.Scope{SpaceID: "cleanup-run", Workspace: "sandbox", Repos: []api.Repo{{RepoDirName: "project"}}}
+	base := changesstore.WorkspaceChangeBaseline{SpaceID: scope.SpaceID, Trees: api.Trees{"project": {Ref: "initial"}}}
 	if err := db.Create(&base).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -142,9 +141,9 @@ func TestRetireSpaceArchivesOnCommit(t *testing.T) {
 	t.Cleanup(func() { _ = database.Close(db) })
 	ctx := t.Context()
 	service := New(db, 0, testOwners(db))
-	scope := api.Scope{Kind: api.SpaceOwner, OwnerID: "retired", Workspace: "retired", Repos: []api.Repo{{RepoDirName: "web"}}}
+	scope := api.Scope{SpaceID: "retired", Workspace: "retired", Repos: []api.Repo{{RepoDirName: "web"}}}
 	packID := uuid.NewString()
-	base := changesstore.WorkspaceChangeBaseline{OwnerKind: models.WorkspaceChangeKind(scope.Kind), OwnerID: scope.OwnerID, ArchiveID: packID, Trees: api.Trees{"web": {Ref: "before", ArchiveID: uuid.NewString()}}}
+	base := changesstore.WorkspaceChangeBaseline{SpaceID: scope.SpaceID, ArchiveID: packID, Trees: api.Trees{"web": {Ref: "before", ArchiveID: uuid.NewString()}}}
 	if err := db.Create(&base).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -163,7 +162,7 @@ func TestRetireSpaceArchivesOnCommit(t *testing.T) {
 	rollback := errors.New("abort")
 	for _, commit := range []bool{false, true} {
 		err := db.Transaction(func(tx *gorm.DB) error {
-			if err := RetireSpaces(tx, []string{scope.OwnerID}); err != nil {
+			if err := RetireSpaces(tx, []string{scope.SpaceID}); err != nil {
 				return err
 			}
 			if !commit {

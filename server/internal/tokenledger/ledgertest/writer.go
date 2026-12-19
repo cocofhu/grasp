@@ -1,10 +1,11 @@
 package ledgertest
 
 import (
+	"gorm.io/gorm"
+
 	"github.com/cocofhu/grasp/internal/tokenledger"
 	"github.com/cocofhu/grasp/internal/tokenledger/api"
 	"github.com/cocofhu/grasp/internal/tokenledger/internal/app"
-	"gorm.io/gorm"
 )
 
 // Writer constructs the same bound writer used by the server.

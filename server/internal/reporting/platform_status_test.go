@@ -7,10 +7,9 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/databasetest"
+	"github.com/cocofhu/grasp/internal/installation/installationtest"
 	"github.com/cocofhu/grasp/internal/models"
-	soloapi "github.com/cocofhu/grasp/internal/solo/api"
 	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
-	"github.com/cocofhu/grasp/internal/workspace/workspacetest"
 )
 
 func TestPlatformStatus_emptyNullAndTrueZero(t *testing.T) {
@@ -50,27 +49,27 @@ func TestPlatformStatus_todayTokensSum(t *testing.T) {
 	loc := time.FixedZone("UTC+8", 8*3600)
 	now := time.Date(2026, 8, 12, 14, 7, 0, 0, loc)
 
-	err = workspacetest.SeedProfile(db, "P", "")
+	err = installationtest.SeedProfile(db, "P", "")
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	morning := time.Date(2026, 8, 12, 11, 22, 0, 0, loc)
 	srA := morning.UTC()
-	seedLedger(t, db, ledgertest.Event{CreatedAt: srA, Source: "solo", Phase: "chat", Status: "ok", SessionID: "session-a", ModelKey: models.TokenUsageModelUnknown, InputTokens: 12104})
+	seedLedger(t, db, ledgertest.Event{CreatedAt: srA, Source: "conversation", Phase: "chat", Status: "ok", SessionID: "session-a", ModelKey: models.TokenUsageModelUnknown, InputTokens: 12104})
 
 	mid := time.Date(2026, 8, 12, 10, 1, 0, 0, loc)
 	srB := mid.UTC()
-	seedLedger(t, db, ledgertest.Event{CreatedAt: srB, Source: "solo", Phase: "chat", Status: "ok", SessionID: "session-b", ModelKey: models.TokenUsageModelUnknown, InputTokens: 100})
+	seedLedger(t, db, ledgertest.Event{CreatedAt: srB, Source: "conversation", Phase: "chat", Status: "ok", SessionID: "session-b", ModelKey: models.TokenUsageModelUnknown, InputTokens: 100})
 
 	cur := time.Date(2026, 8, 12, 14, 6, 0, 0, loc)
 	srC := cur.UTC()
-	seedLedger(t, db, ledgertest.Event{CreatedAt: srC, Source: "solo", Phase: "chat", Status: "ok", SessionID: "session-c", ModelKey: models.TokenUsageModelUnknown, InputTokens: 4812})
+	seedLedger(t, db, ledgertest.Event{CreatedAt: srC, Source: "conversation", Phase: "chat", Status: "ok", SessionID: "session-c", ModelKey: models.TokenUsageModelUnknown, InputTokens: 4812})
 
 	// Yesterday must not enter todayTokens (g1.2/g1.3).
 	yest := time.Date(2026, 8, 11, 15, 0, 0, 0, loc)
 	srY := yest.UTC()
-	seedLedger(t, db, ledgertest.Event{CreatedAt: srY, Source: "solo", Phase: "chat", Status: "ok", SessionID: "session-yest", ModelKey: models.TokenUsageModelUnknown, InputTokens: 999999})
+	seedLedger(t, db, ledgertest.Event{CreatedAt: srY, Source: "conversation", Phase: "chat", Status: "ok", SessionID: "session-yest", ModelKey: models.TokenUsageModelUnknown, InputTokens: 999999})
 
 	got, err := dash.PlatformStatus(context.Background(), PlatformStatusQuery{
 		UTCOffsetMinutes: intPtr(8 * 60),
@@ -94,8 +93,8 @@ func TestPlatformStatus_allLedgerSources(t *testing.T) {
 		sources []models.TokenLedgerSource
 		units   int64
 	}{
-		{name: "solo_only", sources: []models.TokenLedgerSource{models.TokenLedgerSourceSolo}, units: 1},
-		{name: "solo_reported_zero", sources: []models.TokenLedgerSource{models.TokenLedgerSourceSolo}},
+		{name: "conversation_only", sources: []models.TokenLedgerSource{models.TokenLedgerSourceConversation}, units: 1},
+		{name: "conversation_reported_zero", sources: []models.TokenLedgerSource{models.TokenLedgerSourceConversation}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "platform_sources.db"))
@@ -147,25 +146,25 @@ func TestPlatformStatus_allLedgerSources(t *testing.T) {
 	}
 }
 
-func TestPlatformStatus_activeSoloCountsStayFresh(t *testing.T) {
-	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "platform_solo.db"))
+func TestPlatformStatus_activeConversationCountsStayFresh(t *testing.T) {
+	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "platform_conversation.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	sessions := []models.SoloSession{
-		{ID: "solo-starting", Status: models.SoloStatusStarting},
-		{ID: "solo-running-a", Status: models.SoloStatusRunning},
-		{ID: "solo-running-b", Status: models.SoloStatusRunning},
-		{ID: "solo-closed", Status: models.SoloStatusClosed},
-		{ID: "solo-error", Status: models.SoloStatusError},
+	sessions := []models.Conversation{
+		{ID: "conversation-starting", Status: models.ConversationStatusStarting},
+		{ID: "conversation-running-a", Status: models.ConversationStatusRunning},
+		{ID: "conversation-running-b", Status: models.ConversationStatusRunning},
+		{ID: "conversation-closed", Status: models.ConversationStatusClosed},
+		{ID: "conversation-error", Status: models.ConversationStatusError},
 	}
 	if err := db.Create(&sessions).Error; err != nil {
 		t.Fatal(err)
 	}
 	turns := []models.ChatPendingTurn{
-		{ID: "turn-a", Surface: soloapi.PendingTurnSurface, SessionKey: "solo-running-a", Position: 0, Started: true},
-		{ID: "turn-closed", Surface: soloapi.PendingTurnSurface, SessionKey: "solo-closed", Position: 0, Started: true},
-		{ID: "turn-other", Surface: "pm", SessionKey: "solo-running-b", Position: 0, Started: true},
+		{ID: "turn-a", SessionID: "conversation-running-a", Position: 0, Started: true},
+		{ID: "turn-closed", SessionID: "conversation-closed", Position: 0, Started: true},
+		{ID: "turn-waiting", SessionID: "conversation-running-b", Position: 1, Started: false},
 	}
 	if err := db.Create(&turns).Error; err != nil {
 		t.Fatal(err)
@@ -182,17 +181,16 @@ func TestPlatformStatus_activeSoloCountsStayFresh(t *testing.T) {
 			t.Fatalf("running=%d want %d", got.RunningCount, running)
 		}
 	}
-	// Starting and busy running-a count; idle running-b and a different
-	// surface's active turn do not.
+	// Starting and busy running-a count; idle running-b with only a queued turn does not.
 	assertCounts(2)
-	if err := db.Create(&models.ChatPendingTurn{ID: "turn-b", Surface: soloapi.PendingTurnSurface, SessionKey: "solo-running-b", Position: 0, Started: true}).Error; err != nil {
+	if err := db.Create(&models.ChatPendingTurn{ID: "turn-b", SessionID: "conversation-running-b", Position: 0, Started: true}).Error; err != nil {
 		t.Fatal(err)
 	}
 	assertCounts(3)
-	if err := db.Model(&models.SoloSession{}).Where("id = ?", "solo-starting").Update("status", models.SoloStatusClosed).Error; err != nil {
+	if err := db.Model(&models.Conversation{}).Where("id = ?", "conversation-starting").Update("status", models.ConversationStatusClosed).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Model(&models.SoloSession{}).Where("id = ?", "solo-running-a").Update("status", models.SoloStatusError).Error; err != nil {
+	if err := db.Model(&models.Conversation{}).Where("id = ?", "conversation-running-a").Update("status", models.ConversationStatusError).Error; err != nil {
 		t.Fatal(err)
 	}
 	assertCounts(1)
@@ -206,14 +204,14 @@ func TestPlatformStatus_crossDayTodayReset(t *testing.T) {
 	dash := NewDashboard(db, true)
 	loc := time.FixedZone("UTC+8", 8*3600)
 
-	err = workspacetest.SeedProfile(db, "P", "")
+	err = installationtest.SeedProfile(db, "P", "")
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	day1 := time.Date(2026, 8, 11, 12, 2, 0, 0, loc)
 	sr1 := day1.UTC()
-	seedLedger(t, db, ledgertest.Event{CreatedAt: sr1, Source: "solo", Phase: "chat", Status: "ok", SessionID: "session-d1", ModelKey: models.TokenUsageModelUnknown, InputTokens: 5000})
+	seedLedger(t, db, ledgertest.Event{CreatedAt: sr1, Source: "conversation", Phase: "chat", Status: "ok", SessionID: "session-d1", ModelKey: models.TokenUsageModelUnknown, InputTokens: 5000})
 
 	// New day 00:07 — yesterday excluded; today zero while cumulative exists (g1.3).
 	day2 := time.Date(2026, 8, 12, 0, 7, 0, 0, loc)
@@ -240,12 +238,12 @@ func TestPlatformStatus_readsNewUsageWithoutCache(t *testing.T) {
 	dash := NewDashboard(db, true)
 	loc := time.FixedZone("UTC+8", 8*3600)
 	now := time.Date(2026, 8, 12, 14, 7, 0, 0, loc)
-	err = workspacetest.SeedProfile(db, "P", "")
+	err = installationtest.SeedProfile(db, "P", "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	ts := time.Date(2026, 8, 12, 14, 6, 0, 0, loc).UTC()
-	seedLedger(t, db, ledgertest.Event{CreatedAt: ts, Source: "solo", Phase: "chat", Status: "ok", SessionID: "session1", ModelKey: models.TokenUsageModelUnknown, InputTokens: 10})
+	seedLedger(t, db, ledgertest.Event{CreatedAt: ts, Source: "conversation", Phase: "chat", Status: "ok", SessionID: "session1", ModelKey: models.TokenUsageModelUnknown, InputTokens: 10})
 
 	q := PlatformStatusQuery{UTCOffsetMinutes: intPtr(8 * 60), Now: now.UTC()}
 	first, err := dash.PlatformStatus(context.Background(), q)
@@ -258,7 +256,7 @@ func TestPlatformStatus_readsNewUsageWithoutCache(t *testing.T) {
 
 	// A later report must update cumulative and today together on the next poll.
 	ts2 := time.Date(2026, 8, 12, 14, 6, 30, 0, loc).UTC()
-	seedLedger(t, db, ledgertest.Event{CreatedAt: ts2, Source: "solo", Phase: "chat", Status: "ok", SessionID: "session2", ModelKey: models.TokenUsageModelUnknown, InputTokens: 90})
+	seedLedger(t, db, ledgertest.Event{CreatedAt: ts2, Source: "conversation", Phase: "chat", Status: "ok", SessionID: "session2", ModelKey: models.TokenUsageModelUnknown, InputTokens: 90})
 	second, err := dash.PlatformStatus(context.Background(), q)
 	if err != nil {
 		t.Fatal(err)

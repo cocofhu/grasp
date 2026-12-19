@@ -159,7 +159,7 @@
         "summary": "Docker for speed, K8s for clusters, E2B for hard isolation, AGS for hands-off!",
         "dialogue": [
           [["DeepSeek-chan", "Docker, K8s, E2B, Tencent AGS—how do I tell these four apart?"]],
-          [["Qwen-chan", "Docker is fast solo, K8s fits clusters, and AGS runs turnkey managed!"]],
+          [["Qwen-chan", "Docker is fast conversation, K8s fits clusters, and AGS runs turnkey managed!"]],
           [["GLM-chan", "E2B brings hardware microVM isolation plus idle hot-pause to save money!"]],
           [["Qwen-chan", "No single winner—match your node, cluster, isolation, and hands-off needs!"]]
         ]
@@ -224,8 +224,8 @@
         ]
       },
       "en": {
-        "title": "New Images Can't Fly Solo",
-        "summary": "New sandbox images pull their runtime bundle from Grasp—never run them solo!",
+        "title": "New Images Can't Fly Conversation",
+        "summary": "New sandbox images pull their runtime bundle from Grasp—never run them conversation!",
         "dialogue": [
           [["DeepSeek-chan", "Whoa! Why did standalone docker run on the new image instantly exit 1?"]],
           [["Grok-chan", "You didn't feed it! grasp-bootstrap.sh needs the runtime bundle at boot!"]],

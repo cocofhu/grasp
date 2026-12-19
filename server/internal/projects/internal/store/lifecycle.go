@@ -7,7 +7,8 @@ import (
 	"gorm.io/gorm/clause"
 
 	"github.com/cocofhu/grasp/internal/config"
-	"github.com/cocofhu/grasp/internal/repository"
+	"github.com/cocofhu/grasp/internal/database"
+	"github.com/cocofhu/grasp/internal/repositories/api/reporef"
 )
 
 // LockSessionSpace serializes session publication with workspace removal.
@@ -56,7 +57,7 @@ func pruneCatalog(tx *gorm.DB, project Project) (Project, error) {
 			used[repo.RepositoryID] = true
 		}
 	}
-	repos := make([]repository.SessionRepo, 0, len(project.Repos))
+	repos := make([]reporef.SessionRepo, 0, len(project.Repos))
 	scripts := make(map[string]string)
 	for _, repo := range project.Repos {
 		if used[repo.RepositoryID] {
@@ -94,8 +95,9 @@ func (s *Store) SaveSelection(ctx context.Context, project *Project, t *TaskSpac
 }
 
 // BeginRemoval fences checkout changes and the creation of new descendants
-// before any destructive I/O. No database lock is held during sandbox calls.
-func (s *Store) BeginRemoval(ctx context.Context, project *Project, spaces []TaskSpace, plan string) error {
+// before any destructive I/O. Recheck sessions after locking every space so
+// a concurrent admission rolls back the entire reservation, including revisions.
+func (s *Store) BeginRemoval(ctx context.Context, project *Project, spaces []TaskSpace, plan string, recheck func(context.Context) error) error {
 	err := s.dbFor(ctx).Transaction(func(tx *gorm.DB) error {
 		change := tx.Model(&Project{}).Where("id = ? AND owner = ? AND revision = ?", project.ID, project.Owner, project.Revision).
 			Update("revision", project.Revision+1)
@@ -110,7 +112,7 @@ func (s *Store) BeginRemoval(ctx context.Context, project *Project, spaces []Tas
 				return err
 			}
 		}
-		return nil
+		return recheck(database.WithTx(ctx, tx))
 	})
 	if err == nil {
 		project.Revision++

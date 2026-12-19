@@ -7,19 +7,19 @@ securitySchemes:
     type: http
     scheme: bearer
     description: Short-lived authorization for the requested sandbox configuration archive.
-  WorkspaceSession:
+  InstallationSession:
     type: apiKey
     in: cookie
     name: cf_session
-  SoloDrawerWebSocket:
+  ConversationDrawerWebSocket:
     type: apiKey
     in: header
     name: Sec-WebSocket-Protocol
-    description: The list contains grasp-solo-embed followed by the scoped drawer session token. Only grasp-solo-embed is returned in the response.
-  SoloEmbedBearer:
+    description: The list contains grasp-conversation-embed followed by the scoped drawer session token. Only grasp-conversation-embed is returned in the response.
+  ConversationEmbedBearer:
     type: http
     scheme: bearer
-    description: A redeemed Solo drawer session for the requested session
+    description: A redeemed Conversation drawer session for the requested session
   McpSessionBearer:
     type: http
     scheme: bearer
@@ -117,7 +117,7 @@ responses:
       application/json:
         schema: {$ref: '#/components/schemas/Error'}
   RepositoryUnavailable:
-    description: Solo or credential resolution is unavailable, or the server is draining writes.
+    description: Conversation or credential resolution is unavailable, or the server is draining writes.
     content:
       application/json:
         schema:
@@ -191,14 +191,14 @@ responses:
       application/json:
         schema:
           $ref: '#/components/schemas/Error'
-  WorkspaceCredentialView:
+  InstallationCredentialView:
     description: The resulting credential metadata and masked value
     content:
       application/json:
         schema:
-          $ref: '#/components/schemas/WorkspaceCredentialView'
-  SoloSubmitUnavailable:
-    description: The session is recovering, the queue could not be saved, Solo is unavailable, or the server is draining.
+          $ref: '#/components/schemas/InstallationCredentialView'
+  ConversationSubmitUnavailable:
+    description: The session is recovering, the queue could not be saved, Conversation is unavailable, or the server is draining.
     content:
       application/json:
         schema:
@@ -208,19 +208,19 @@ responses:
               properties:
                 status: {type: string, enum: [shutting_down]}
                 grace_remaining_seconds: {type: integer}
-  SoloChatInvalidUpgrade:
+  ConversationChatInvalidUpgrade:
     description: The request did not negotiate a WebSocket upgrade.
     content:
       text/plain:
         schema: {type: string}
-  SoloQueueEmbedUnauthorized:
-    description: The drawer credential is absent or outside the currently owned Solo sandbox scope.
+  ConversationQueueEmbedUnauthorized:
+    description: The drawer credential is absent or outside the currently owned Conversation sandbox scope.
     headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
     content:
       application/json:
-        schema: {$ref: '#/components/schemas/SoloQueueEmbedInvalid'}
-  SoloQueueUnavailable:
-    description: The queue could not be saved, the Solo service is unavailable or the server is draining.
+        schema: {$ref: '#/components/schemas/ConversationQueueEmbedInvalid'}
+  ConversationQueueUnavailable:
+    description: The queue could not be saved, the Conversation service is unavailable or the server is draining.
     content:
       application/json:
         schema:
@@ -375,13 +375,13 @@ responses:
       application/json:
         schema: {$ref: '#/components/schemas/TokenStatsRetryableError'}
         example: {code: token_stats_timeout, message: token-stats aggregation timed out, retryable: true}
-  WorkspaceDetailsMissing:
-    description: The workspace has not been initialized (workspace_missing).
+  InstallationDetailsMissing:
+    description: The installation has not been initialized (installation_missing).
     content:
       application/json:
         schema: {$ref: '#/components/schemas/Error'}
-  WorkspaceDetailsUnavailable:
-    description: Workspace unavailable (workspace_unavailable), or a storage error.
+  InstallationDetailsUnavailable:
+    description: Installation unavailable (installation_unavailable), or a storage error.
     content:
       application/json:
         schema: {$ref: '#/components/schemas/Error'}
@@ -407,14 +407,14 @@ responses:
       application/json:
         schema: {$ref: '#/components/schemas/Error'}
         example: {code: workspace_unavailable, message: workspace is unavailable}
-  WorkspaceChangesOwnerSoloMissing:
+  WorkspaceChangesOwnerConversationMissing:
     description: The session does not exist or belongs to another account (session_not_found).
     content:
       application/json:
         schema: {$ref: '#/components/schemas/Error'}
-        example: {code: session_not_found, message: solo session not found}
+        example: {code: session_not_found, message: conversation not found}
   WorkspaceChangesServiceUnavailable:
-    description: Workspace changes could not be read (workspace_changes_unavailable), or the Solo service is unavailable (solo_unavailable).
+    description: Workspace changes could not be read (workspace_changes_unavailable), or the Conversation service is unavailable (conversation_unavailable).
     headers:
       Cache-Control: {$ref: '#/components/headers/WorkspaceChangesCacheControl'}
     content:
@@ -422,7 +422,7 @@ responses:
         schema: {$ref: '#/components/schemas/Error'}
         example: {code: workspace_changes_unavailable, message: workspace changes unavailable}
   WorkspaceChangesRefreshUnavailable:
-    description: Workspace changes could not be read (workspace_changes_unavailable), the Solo service is unavailable (solo_unavailable),
+    description: Workspace changes could not be read (workspace_changes_unavailable), the Conversation service is unavailable (conversation_unavailable),
       or the server is draining (server_halting).
     headers:
       Cache-Control: {$ref: '#/components/headers/WorkspaceChangesCacheControl'}
@@ -437,7 +437,7 @@ responses:
         schema: { $ref: '#/components/schemas/Error' }
         example: { code: authentication_required, message: unauthorized}
   ArtifactCrossOrigin:
-    description: Cross-origin workspace session request rejected (cross_origin_session_request)
+    description: Cross-origin login session request rejected (cross_origin_session_request)
     content:
       application/json:
         schema: { $ref: '#/components/schemas/Error' }
@@ -686,29 +686,29 @@ parameters:
       default: 20
       minimum: 1
       maximum: 100
-  SoloChatStreamID:
+  ConversationChatStreamID:
     name: streamId
     in: query
     schema: {type: string}
     description: Stream identifier from the previous queue_state snapshot. A missing or mismatched streamId ignores after and replays the entire active turn.
-  SoloChatAfter:
+  ConversationChatAfter:
     name: after
     in: query
     schema: {type: integer}
     description: Skip active-turn frames at or before this sequence. A missing or malformed value leaves the full active replay available.
-  SoloQueueSessionID:
+  ConversationQueueSessionID:
     name: id
     in: path
     required: true
-    description: The owned Solo session.
+    description: The owned Conversation.
     schema: {type: string}
-  SoloQueueEmbedSessionID:
+  ConversationQueueEmbedSessionID:
     name: sessionId
     in: path
     required: true
     description: Session bound to the drawer.
     schema: {type: string}
-  SoloQueueTurnID:
+  ConversationQueueTurnID:
     name: turnId
     in: path
     required: true
@@ -797,7 +797,7 @@ parameters:
   TokenStatsSourceQuery:
     name: source
     in: query
-    description: Filter by solo or all sources.
+    description: Filter by conversation or all sources.
     schema: {type: string, default: all}
   TokenStatsStatusQuery:
     name: status
@@ -959,22 +959,22 @@ schemas:
     required: [status]
     properties:
       status: {type: string, enum: [alive]}
-  RootWorkspaceMaintenanceStatus:
+  RootInstallationMaintenanceStatus:
     type: object
     nullable: true
     description: The assembled server supplies the listed fields. The handler preserves additional fields and null values returned by the registered callback.
     additionalProperties: true
     properties:
       draining: {type: boolean}
-      soloTurns: {type: integer, minimum: 0}
+      conversationTurns: {type: integer, minimum: 0}
       safeToStop: {type: boolean}
-  RootWorkspaceMaintenanceConflict:
+  RootInstallationMaintenanceConflict:
     allOf:
       - $ref: '#/components/schemas/Error'
       - type: object
         required: [status]
         properties:
-          status: {$ref: '#/components/schemas/RootWorkspaceMaintenanceStatus'}
+          status: {$ref: '#/components/schemas/RootInstallationMaintenanceStatus'}
   RootDoctorArtifactSession:
     type: object
     required: [id, session_a, token_a, session_b, token_b, cleanup_token]
@@ -1036,12 +1036,12 @@ schemas:
       output: *priceInputNumber
       cacheRead: *priceInputNumber
       cacheWrite: *priceInputNumber
-  WorkspaceSshGatewayDisabled:
+  InstallationSshGatewayDisabled:
     type: object
     required: [enabled]
     properties:
       enabled: {type: boolean, enum: [false]}
-  WorkspaceSshGatewayEnabled:
+  InstallationSshGatewayEnabled:
     type: object
     required: [enabled, host, port, hostKeyFingerprint, adminsOnly, allowed, hasKey]
     properties:
@@ -1091,7 +1091,7 @@ schemas:
         description: The flat workspace directory. An empty value derives the name from the URL.
       credentialId:
         type: string
-        description: Optional workspace credential scoped to this clone URL.
+        description: Optional installation credential scoped to this clone URL.
       commitName: {type: string}
       commitEmail: {type: string}
   RepositoryView:
@@ -1144,11 +1144,11 @@ schemas:
 
   OnboardingBootstrapResult:
     type: object
-    required: [agentIds, soloAgentId]
+    required: [agentIds, defaultAgentId]
     properties:
       agentIds: {type: array, items: {type: string}}
-      soloAgentId: {type: string}
-      soloLanguageKept: {type: boolean}
+      defaultAgentId: {type: string}
+      defaultAgentLanguageKept: {type: boolean}
   TeamBootstrapRequest:
     type: object
     required: [prefix, modelConfigurationId]
@@ -1188,7 +1188,7 @@ schemas:
           type: object
           required: [kind, name]
           properties:
-            kind: {type: string, enum: [workspace, agent]}
+            kind: {type: string, enum: [installation, agent]}
             name: {type: string}
             detail: {type: string}
       createdAt: {type: string, format: date-time}
@@ -1533,7 +1533,7 @@ schemas:
         type: array
         items:
           $ref: '#/components/schemas/AuditFacetResource'
-  SoloSessionRecord:
+  ConversationRecord:
     type: object
     required:
     - projectId
@@ -1547,7 +1547,6 @@ schemas:
     - reasoningEffort
     - serviceTier
     - status
-    - keepAlive
     - restarts
     - createdAt
     - updatedAt
@@ -1585,7 +1584,7 @@ schemas:
       repos:
         type: array
         items:
-          $ref: '#/components/schemas/SoloSessionRepository'
+          $ref: '#/components/schemas/ConversationRepository'
       sandboxId:
         type: integer
       status:
@@ -1593,14 +1592,11 @@ schemas:
         enum:
         - starting
         - running
-        - stopping
-        - stopped
+        - closing
         - closed
         - error
       error:
         type: string
-      keepAlive:
-        type: boolean
       restarts:
         type: integer
       lastActiveAt:
@@ -1615,7 +1611,7 @@ schemas:
       updatedAt:
         type: string
         format: date-time
-  SoloSavedMessage:
+  ConversationSavedMessage:
     type: object
     required:
     - id
@@ -1657,11 +1653,11 @@ schemas:
       images:
         type: array
         items:
-          $ref: '#/components/schemas/SoloSubmitImage'
+          $ref: '#/components/schemas/ConversationSubmitImage'
       annotations:
         type: array
         items:
-          $ref: '#/components/schemas/SoloSubmitAnnotation'
+          $ref: '#/components/schemas/ConversationSubmitAnnotation'
       events:
         type: array
         items: {}
@@ -1669,28 +1665,28 @@ schemas:
       files:
         type: array
         items:
-          $ref: '#/components/schemas/SoloDeliveredAttachment'
+          $ref: '#/components/schemas/ConversationDeliveredAttachment'
       references:
         type: array
         items:
-          $ref: '#/components/schemas/SoloSavedReference'
+          $ref: '#/components/schemas/ConversationSavedReference'
       questions:
         type: array
         items:
-          $ref: '#/components/schemas/SoloSavedQuestion'
+          $ref: '#/components/schemas/ConversationSavedQuestion'
       forms:
         type: array
         items:
-          $ref: '#/components/schemas/SoloSavedForm'
+          $ref: '#/components/schemas/ConversationSavedForm'
       usage:
-        $ref: '#/components/schemas/SoloSavedTokenUsage'
+        $ref: '#/components/schemas/ConversationSavedTokenUsage'
       usageByModel:
         type: object
         additionalProperties:
-          $ref: '#/components/schemas/SoloSavedModelUsage'
+          $ref: '#/components/schemas/ConversationSavedModelUsage'
       execution:
-        $ref: '#/components/schemas/SoloSavedExecution'
-  SoloSavedMessagesPage:
+        $ref: '#/components/schemas/ConversationSavedExecution'
+  ConversationSavedMessagesPage:
     type: object
     required:
     - messages
@@ -1699,10 +1695,10 @@ schemas:
       messages:
         type: array
         items:
-          $ref: '#/components/schemas/SoloSavedMessage'
+          $ref: '#/components/schemas/ConversationSavedMessage'
       hasMore:
         type: boolean
-  SoloDeliveredAttachment:
+  ConversationDeliveredAttachment:
     type: object
     required:
     - artifactId
@@ -1725,7 +1721,7 @@ schemas:
         type: integer
       caption:
         type: string
-  SoloSavedReference:
+  ConversationSavedReference:
     type: object
     required:
     - id
@@ -1765,7 +1761,7 @@ schemas:
         - unchecked
       error:
         type: string
-  SoloSavedQuestion:
+  ConversationSavedQuestion:
     type: object
     required:
     - id
@@ -1795,7 +1791,7 @@ schemas:
               type: boolean
             demoHtml:
               type: string
-  SoloSavedForm:
+  ConversationSavedForm:
     type: object
     required:
     - fields
@@ -1828,7 +1824,7 @@ schemas:
               type: boolean
             why:
               type: string
-  SoloSavedTokenUsage:
+  ConversationSavedTokenUsage:
     type: object
     required:
     - inputTokens
@@ -1848,7 +1844,7 @@ schemas:
       cacheWriteTokens:
         type: integer
         format: int64
-  SoloSavedModelUsage:
+  ConversationSavedModelUsage:
     type: object
     required:
     - inputTokens
@@ -1876,7 +1872,7 @@ schemas:
         - unknown
       filled:
         type: boolean
-  SoloSavedExecution:
+  ConversationSavedExecution:
     type: object
     required:
     - agentName
@@ -1898,7 +1894,7 @@ schemas:
       startedAt:
         type: string
         format: date-time
-  SoloEnvironmentKey:
+  ConversationEnvironmentKey:
     type: object
     required:
     - key
@@ -1909,13 +1905,13 @@ schemas:
       source:
         type: string
         description: Typically credential, repository, agent, platform or system.
-  SoloTurnState:
+  ConversationTurnState:
     type: string
     description: A server message's queue or saved state. Absent means no evidence in this session, not authorization to resend. Unknown means recovery is pending.
     enum: [unknown, pending, queued, active, recorded, succeeded, failed, stopped, joined, absent]
-  SoloSessionView:
+  ConversationView:
     type: object
-    required: [projectId, spaceId, workDir, id, userId, title, agentName, agentLanguage, reasoningEffort, serviceTier, status, keepAlive, restarts, createdAt, updatedAt, busy, waiting, reasoningEfforts, serviceTiers]
+    required: [projectId, spaceId, workDir, id, userId, title, agentName, agentLanguage, reasoningEffort, serviceTier, status, restarts, createdAt, updatedAt, busy, waiting, reasoningEfforts, serviceTiers]
     properties:
       projectId: {type: string}
       spaceId: {type: string}
@@ -1934,11 +1930,10 @@ schemas:
       reasoningEffort: {type: string}
       serviceTier: {type: string}
       modelNotice: {type: string}
-      repos: {type: array, items: {$ref: '#/components/schemas/SoloSessionRepository'}}
+      repos: {type: array, items: {$ref: '#/components/schemas/ConversationRepository'}}
       sandboxId: {type: integer}
-      status: {type: string, enum: [starting, running, stopping, stopped, closed, error]}
+      status: {type: string, enum: [starting, running, closing, closed, error]}
       error: {type: string}
-      keepAlive: {type: boolean}
       restarts: {type: integer}
       lastActiveAt: {type: string, format: date-time}
       closedAt: {type: string, format: date-time}
@@ -1949,9 +1944,9 @@ schemas:
       turnStates:
         description: Present only when turnId is supplied. Keys are server user message IDs.
         type: object
-        additionalProperties: {$ref: '#/components/schemas/SoloTurnState'}
-      sandbox: {$ref: '#/components/schemas/SoloResidentView'}
-      capabilities: {$ref: '#/components/schemas/SoloAgentCapabilities'}
+        additionalProperties: {$ref: '#/components/schemas/ConversationTurnState'}
+      sandbox: {$ref: '#/components/schemas/ConversationResidentView'}
+      capabilities: {$ref: '#/components/schemas/ConversationAgentCapabilities'}
       reasoningEfforts: {type: array, items: {type: string}}
       defaultReasoningEffort: {type: string}
       serviceTiers: {type: array, items: {type: string}}
@@ -1962,7 +1957,7 @@ schemas:
       skills: {type: array, items: {type: string}}
       backupSize: {type: integer, format: int64}
       backupAt: {type: string, format: date-time}
-  SoloSessionRepository:
+  ConversationRepository:
     type: object
     required: [position, repositoryId, name, repoUrl, repoDirName]
     properties:
@@ -1972,15 +1967,16 @@ schemas:
       repoUrl: {type: string}
       repoDirName: {type: string}
       branch: {type: string}
-  SoloResidentView:
+  ConversationResidentView:
     type: object
-    required: [id, name, status, connected, hasCodeServer]
+    required: [id, name, status, keepAlive, connected, hasCodeServer]
     properties:
       id: {type: integer}
       name: {type: string}
       status: {type: string}
       containerStatus: {type: string}
       connected: {type: boolean}
+      keepAlive: {type: boolean}
       hasCodeServer: {type: boolean}
       paused: {type: boolean}
       error: {type: string}
@@ -1989,16 +1985,11 @@ schemas:
       modelActiveAt: {type: string, format: date-time}
       destroyAt: {type: string, format: date-time}
       externalSessions: {type: integer}
-  SoloAgentCapabilities:
+  ConversationAgentCapabilities:
     type: object
     properties:
       tools: {type: array, items: {type: string}}
-  SoloResumeInput:
-    type: object
-    nullable: true
-    additionalProperties: false
-    description: An empty body or empty JSON value. The operation uses the newest successful backup.
-  SoloModelInput:
+  ConversationModelInput:
     type: object
     nullable: true
     description: Omitted or null choices keep their applicable current settings. Explicit empty choices request the defaults.
@@ -2007,7 +1998,7 @@ schemas:
       modelId: {type: string, nullable: true}
       reasoningEffort: {type: string, nullable: true}
       serviceTier: {type: string, nullable: true}
-  SoloSubmitInput:
+  ConversationSubmitInput:
     type: object
     nullable: true
     properties:
@@ -2019,17 +2010,17 @@ schemas:
       images:
         type: array
         nullable: true
-        items: {$ref: '#/components/schemas/SoloSubmitImage'}
+        items: {$ref: '#/components/schemas/ConversationSubmitImage'}
       annotations:
         type: array
         nullable: true
-        items: {$ref: '#/components/schemas/SoloSubmitAnnotation'}
+        items: {$ref: '#/components/schemas/ConversationSubmitAnnotation'}
       references:
         type: array
         nullable: true
-        items: {$ref: '#/components/schemas/SoloSubmitReference'}
+        items: {$ref: '#/components/schemas/ConversationSubmitReference'}
       steer: {type: boolean}
-  SoloSubmitImage:
+  ConversationSubmitImage:
     type: object
     description: An attachment with inline base64 data or a stored blob reference.
     properties:
@@ -2039,7 +2030,7 @@ schemas:
       name: {type: string}
       sizeBytes: {type: integer, format: int64}
       history: {type: boolean}
-  SoloSubmitAnnotation:
+  ConversationSubmitAnnotation:
     type: object
     properties:
       jsonPath: {type: string}
@@ -2052,16 +2043,16 @@ schemas:
       tagName: {type: string}
       text: {type: string}
       outerHTML: {type: string}
-  SoloSubmitReference:
+  ConversationSubmitReference:
     type: object
     required: [kind, target]
     properties:
-      kind: {type: string, enum: [solo, github_issue, github_pr, github_discussion, artifact]}
+      kind: {type: string, enum: [conversation, github_issue, github_pr, github_discussion, artifact]}
       target: {type: string}
       revision:
         type: integer
         description: An artifact revision to pin. The current revision is used when a positive revision is not supplied.
-  SoloSubmitWaiting:
+  ConversationSubmitWaiting:
     type: object
     required: [waiting, userMsgId]
     properties:
@@ -2072,7 +2063,7 @@ schemas:
       waiting:
         type: integer
         description: Pending count when this turn joins the queue. It includes this turn and excludes the active turn.
-  SoloQueueOrder:
+  ConversationQueueOrder:
     type: object
     nullable: true
     properties:
@@ -2080,17 +2071,17 @@ schemas:
         type: array
         nullable: true
         items: {type: string}
-  SoloQueueAcknowledged:
+  ConversationQueueAcknowledged:
     type: object
     required: [ok]
     properties:
       ok: {type: boolean, enum: [true]}
-  SoloQueueSteered:
+  ConversationQueueSteered:
     type: object
     required: [steer]
     properties:
       steer: {type: string, enum: [joined, next, queued]}
-  SoloQueueEmbedInvalid:
+  ConversationQueueEmbedInvalid:
     type: object
     required: [code, message]
     properties:
@@ -2098,13 +2089,13 @@ schemas:
       message: {type: string}
   SandboxView:
     type: object
-    required: [id, name, profile, status, createdAt, updatedAt, containerStatus, busy, connected, hasCodeServer, hasAcp]
+    required: [id, name, profile, status, createdAt, updatedAt, containerStatus, keepAlive, busy, connected, hasCodeServer, hasAcp]
     properties:
       id: {type: integer}
       name: {type: string}
       profile: {type: string}
       status: {type: string}
-      repoUrl: {type: string}
+      keepAlive: {type: boolean}
       projectId: {type: string}
       error: {type: string}
       lastActiveAt: {type: string, format: date-time}
@@ -2170,12 +2161,12 @@ schemas:
       found: {type: boolean}
   ReferenceSearchLane:
     type: string
-    enum: [solo, github, discussion, artifact]
-  SoloReferenceCandidate:
+    enum: [conversation, github, discussion, artifact]
+  ConversationReferenceCandidate:
     type: object
     required: [kind, target, title, status]
     properties:
-      kind: {type: string, enum: [solo]}
+      kind: {type: string, enum: [conversation]}
       target: {type: string}
       title: {type: string}
       status: {type: string}
@@ -2220,7 +2211,7 @@ schemas:
         type: array
         items:
           oneOf:
-            - {$ref: '#/components/schemas/SoloReferenceCandidate'}
+            - {$ref: '#/components/schemas/ConversationReferenceCandidate'}
             - {$ref: '#/components/schemas/GitHubReferenceCandidate'}
             - {$ref: '#/components/schemas/ArtifactReferenceCandidate'}
       total: {type: integer}
@@ -2254,7 +2245,7 @@ schemas:
         description: Optional platform path. Unsafe or missing values are replaced by / in the response.
   IdentitySetupRequest:
     type: object
-    required: [username, password, setup_code]
+    required: [username, password, setupCode]
     properties:
       username:
         type: string
@@ -2264,7 +2255,7 @@ schemas:
         format: password
         writeOnly: true
         description: At least 12 characters and at most 72 bytes.
-      setup_code:
+      setupCode:
         type: string
         writeOnly: true
         description: Single-use installation code issued by the server command.
@@ -2386,14 +2377,14 @@ schemas:
     properties:
       origin: {type: string}
       sessionId: {type: string}
-      kind: {type: string, enum: [solo]}
+      kind: {type: string, enum: [conversation]}
   ShareEmbedSession:
     type: object
     required: [token, kind, sessionId, expiresAt]
     properties:
       token: {type: string}
       sessionId: {type: string}
-      kind: {type: string, enum: [solo]}
+      kind: {type: string, enum: [conversation]}
       expiresAt: {type: string, format: date-time}
   SharePromptImage:
     type: object
@@ -2407,7 +2398,7 @@ schemas:
       history: {type: boolean}
   GlobalTokenStatsKPI:
     type: object
-    required: [total, inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens, soloTotal, failedTotal,
+    required: [total, inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens, conversationTotal, failedTotal,
       threadCount, modelCount, eventCount, cacheHitRate, cost, unpricedTotal]
     properties:
       total: {type: integer, format: int64}
@@ -2417,7 +2408,7 @@ schemas:
       outputTokens: {type: integer, format: int64}
       cacheReadTokens: {type: integer, format: int64}
       cacheWriteTokens: {type: integer, format: int64}
-      soloTotal: {type: integer, format: int64}
+      conversationTotal: {type: integer, format: int64}
       failedTotal: {type: integer, format: int64}
       threadCount: {type: integer}
       modelCount: {type: integer}
@@ -2516,7 +2507,7 @@ schemas:
       outputTokens: {type: integer, format: int64}
       cacheReadTokens: {type: integer, format: int64}
       cacheWriteTokens: {type: integer, format: int64}
-      soloTotal: {type: integer, format: int64}
+      conversationTotal: {type: integer, format: int64}
       failedTotal: {type: integer, format: int64}
       cost: {type: number, format: double}
   TokenStatsComposition:
@@ -2611,12 +2602,12 @@ schemas:
       asOf: {type: string, format: date-time}
       timezone: {type: string}
       accounting: {$ref: '#/components/schemas/TokenAccountingStatus'}
-  SoloTaskInfo:
+  ConversationTaskInfo:
     type: object
     required: [usage]
     properties:
-      usage: {$ref: '#/components/schemas/SoloTaskUsage'}
-  SoloTaskUsage:
+      usage: {$ref: '#/components/schemas/ConversationTaskUsage'}
+  ConversationTaskUsage:
     type: object
     required: [inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens, total, reported, incomplete, currency]
     properties:
@@ -2649,7 +2640,7 @@ schemas:
       cacheWriteTokens: {type: integer, format: int64}
       source: {type: string}
       filled: {type: boolean}
-  WorkspaceDetails:
+  InstallationDetails:
     type: object
     required: [name, description, totalTokens, unknownModelDisplayName, createdAt, updatedAt]
     properties:
@@ -2663,7 +2654,7 @@ schemas:
       unknownModelDisplayName: {type: string}
       createdAt: {type: string, format: date-time}
       updatedAt: {type: string, format: date-time}
-  WorkspaceDetailsUpdate:
+  InstallationDetailsUpdate:
     type: object
     properties:
       name:
@@ -2678,15 +2669,15 @@ schemas:
         type: string
         nullable: true
         description: Optional display alias of up to 64 characters after trimming. Empty resets to the default.
-  WorkspaceSettingsResponse:
+  InstallationSettingsResponse:
     type: object
     required: [items, brand]
     properties:
       items:
         type: array
-        items: {$ref: '#/components/schemas/WorkspaceSettingItem'}
-      brand: {$ref: '#/components/schemas/WorkspaceBrandSettings'}
-  WorkspaceSettingItem:
+        items: {$ref: '#/components/schemas/InstallationSettingItem'}
+      brand: {$ref: '#/components/schemas/InstallationBrandSettings'}
+  InstallationSettingItem:
     type: object
     required: [key, value, min, source, locked]
     properties:
@@ -2702,13 +2693,13 @@ schemas:
       locked:
         type: boolean
         description: True when an environment value controls this setting.
-  WorkspaceBrandSettings:
+  InstallationBrandSettings:
     type: object
     required: [product_name, home_subtitle]
     properties:
       product_name: {type: string}
       home_subtitle: {type: string}
-  WorkspaceSettingsPatch:
+  InstallationSettingsPatch:
     type: object
     nullable: true
     additionalProperties: false
@@ -2874,7 +2865,7 @@ schemas:
       code: {type: string, description: Registered apperr.Code identifier.}
       message: {type: string}
       params: {type: object, additionalProperties: true}
-  WorkspaceDeviceLoginInput:
+  InstallationDeviceLoginInput:
     type: object
     properties:
       name:
@@ -2883,7 +2874,7 @@ schemas:
       credentialId:
         type: string
         description: Existing credential to sign in again.
-  WorkspaceDeviceLoginSession:
+  InstallationDeviceLoginSession:
     type: object
     required:
     - sessionId
@@ -2949,7 +2940,7 @@ schemas:
         type: integer
         description: Remaining seconds when pending.
       credential:
-        $ref: '#/components/schemas/WorkspaceCredentialView'
+        $ref: '#/components/schemas/InstallationCredentialView'
       githubLogin:
         type: string
       scopes:
@@ -2987,7 +2978,7 @@ schemas:
         type: integer
         description: Remaining seconds when pending.
       credential:
-        $ref: '#/components/schemas/WorkspaceCredentialView'
+        $ref: '#/components/schemas/InstallationCredentialView'
       email:
         type: string
       error:
@@ -2999,7 +2990,7 @@ schemas:
       updated:
         type: boolean
         description: Returned as true when an existing account was refreshed.
-  WorkspaceCredentialInput:
+  InstallationCredentialInput:
     type: object
     properties:
       purpose:
@@ -3044,7 +3035,7 @@ schemas:
         type: string
         nullable: true
         description: SSH keys only. Omit or send null to retain the stored text; an empty string clears it.
-  WorkspaceCredentialView:
+  InstallationCredentialView:
     type: object
     required:
     - id
@@ -3145,7 +3136,7 @@ schemas:
     type: object
     description: |
       Shared pagination envelope used by GET /api/artifacts and
-      GET /api/workspace/audit (see pagination.go).
+      GET /api/installation/audit (see pagination.go).
     properties:
       total:
         type: integer

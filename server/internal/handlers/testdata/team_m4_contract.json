@@ -83,12 +83,12 @@
         {
           "at": "\u003crequest-time\u003e",
           "kind": "sys",
-          "message": "preparing workspace 工作区"
+          "message": "preparing installation Grasp"
         },
         {
           "at": "\u003crequest-time\u003e",
           "kind": "ok",
-          "message": "workspace ready: 工作区"
+          "message": "installation ready: Grasp"
         },
         {
           "at": "\u003crequest-time\u003e",
@@ -125,8 +125,8 @@
       "prefix": "Pilot",
       "resources": [
         {
-          "kind": "workspace",
-          "name": "工作区"
+          "kind": "installation",
+          "name": "Grasp"
         },
         {
           "detail": "template clarify",

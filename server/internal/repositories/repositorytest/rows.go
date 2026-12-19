@@ -2,8 +2,9 @@
 package repositorytest
 
 import (
-	"github.com/cocofhu/grasp/internal/repositories/internal/fixture"
 	"gorm.io/gorm"
+
+	"github.com/cocofhu/grasp/internal/repositories/internal/fixture"
 )
 
 type Row = fixture.Row

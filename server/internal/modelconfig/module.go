@@ -4,10 +4,11 @@ package modelconfig
 import (
 	"context"
 
+	"gorm.io/gorm"
+
 	"github.com/cocofhu/grasp/internal/modelconfig/api"
 	"github.com/cocofhu/grasp/internal/modelconfig/api/catalog"
 	"github.com/cocofhu/grasp/internal/modelconfig/internal/store"
-	"gorm.io/gorm"
 )
 
 // Module exposes model routing and configuration to the server.

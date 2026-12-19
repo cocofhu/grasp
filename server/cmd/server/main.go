@@ -29,6 +29,10 @@ import (
 	hostingapi "github.com/cocofhu/grasp/internal/codehosting/api"
 	"github.com/cocofhu/grasp/internal/codexlogin"
 	"github.com/cocofhu/grasp/internal/config"
+	conversationapi "github.com/cocofhu/grasp/internal/conversation/api"
+	conversation "github.com/cocofhu/grasp/internal/conversation/api/storage"
+	"github.com/cocofhu/grasp/internal/conversationops"
+	sessionapp "github.com/cocofhu/grasp/internal/conversationops/session"
 	"github.com/cocofhu/grasp/internal/credential"
 	"github.com/cocofhu/grasp/internal/crypto"
 	"github.com/cocofhu/grasp/internal/database"
@@ -36,6 +40,8 @@ import (
 	"github.com/cocofhu/grasp/internal/history"
 	"github.com/cocofhu/grasp/internal/identity"
 	authhttp "github.com/cocofhu/grasp/internal/identity/httpapi"
+	"github.com/cocofhu/grasp/internal/installation"
+	installationapi "github.com/cocofhu/grasp/internal/installation/api"
 	"github.com/cocofhu/grasp/internal/lifecycle"
 	"github.com/cocofhu/grasp/internal/logging"
 	"github.com/cocofhu/grasp/internal/mcp"
@@ -56,20 +62,14 @@ import (
 	sandboxmodule "github.com/cocofhu/grasp/internal/sandbox"
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox/api/storage"
+	"github.com/cocofhu/grasp/internal/sandboxbackup"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/sandboxops"
 	"github.com/cocofhu/grasp/internal/sandboxops/resident"
 	"github.com/cocofhu/grasp/internal/serverschema"
 	"github.com/cocofhu/grasp/internal/share"
 	"github.com/cocofhu/grasp/internal/shutdown"
-	soloapi "github.com/cocofhu/grasp/internal/solo/api"
-	solo "github.com/cocofhu/grasp/internal/solo/api/storage"
-	"github.com/cocofhu/grasp/internal/solobackup"
-	"github.com/cocofhu/grasp/internal/soloflow"
-	solosession "github.com/cocofhu/grasp/internal/soloflow/session"
 	"github.com/cocofhu/grasp/internal/tokenledger"
-	"github.com/cocofhu/grasp/internal/workspace"
-	workspaceapi "github.com/cocofhu/grasp/internal/workspace/api"
 	"github.com/cocofhu/grasp/internal/workspacechanges"
 	changesapi "github.com/cocofhu/grasp/internal/workspacechanges/api"
 	"github.com/cocofhu/grasp/internal/workspacechanges/api/capture"
@@ -119,8 +119,8 @@ func main() {
 		return
 	}
 	freshDirs := []string{cfg.Storage.BlobsRoot, cfg.Engine.ProfilesRoot, agentcatalog.DefaultSharedAgentRoot(cfg.Engine.ProfilesRoot)}
-	if !cfg.SoloBackup.S3.Enabled() {
-		freshDirs = append(freshDirs, cfg.SoloBackup.LocalDir)
+	if !cfg.SandboxBackup.S3.Enabled() {
+		freshDirs = append(freshDirs, cfg.SandboxBackup.LocalDir)
 	}
 	db, err := database.NewSchema(serverschema.Tables(), serverschema.SeedInstallation).OpenWithFiles(cfg.Database, filepath.Join(cfg.Storage.BlobsRoot, "payloads"), freshDirs...)
 	if err != nil {
@@ -144,7 +144,7 @@ func main() {
 	go logSandboxGatewayEnvironment(sbxGateway)
 
 	// At-rest secret encryption reads its key from the live config (security.
-	// secrets_key, with GRASP_SECRETS_KEY env override) so workspace credentials
+	// secrets_key, with GRASP_SECRETS_KEY env override) so installation credentials
 	// stay encrypted in the DB and the key is managed like any other config value.
 	// Without one, non-production servers fall back to a key file beside the DB.
 	fallbackKey := secretsKeyFallback(cfg)
@@ -173,7 +173,7 @@ func main() {
 	ledgerWriter := ledgerModule.Writer()
 
 	artifactModule := artifact.New(db, cfg.Storage.MaxFileBytes)
-	artifactModule.Store.LockSession = solo.NewRecords(db).LockSession
+	artifactModule.Store.LockSession = conversation.NewRecords(db).LockSession
 	artifactModule.Start()
 	host := mcp.NewHost(mcp.NewArtifactStore(artifactModule.API()))
 	host.Start()
@@ -192,8 +192,8 @@ func main() {
 		log.Fatal().Err(err).Msg("blob store init failed")
 	}
 
-	workspaceSvc := workspace.New(db)
-	workspaceSvc.Start()
+	installationSvc := installation.New(db)
+	installationSvc.Start()
 	auditSvc := audit.New(db)
 	auditSvc.Start()
 	credentialRemoval := lifecycle.NewCredentialRemoval(db, credential.NewRemoval(db), modelconfig.DeleteConnectionsForCredential)
@@ -244,8 +244,8 @@ func main() {
 		LockSpace: projects.LockSpace,
 		Members:   workspaceChangeMembers,
 	})
-	settingsSvc := workspace.NewSettingsService(db, nil, config.GetConfig)
-	maxSandboxes := settingsSvc.Value(workspaceapi.KeyMaxSandboxes)
+	settingsSvc := installation.NewSettingsService(db, nil, config.GetConfig)
+	maxSandboxes := settingsSvc.Value(installationapi.KeyMaxSandboxes)
 	embedStore := share.EmbeddingFor(db)
 	host.SetAuditHook(func(sessionID, tool string, args map[string]any, resultText string, isError bool) {
 		outcome := models.AuditOutcomeOK
@@ -312,7 +312,7 @@ func main() {
 	sbxSvc := resident.New(db, sbxMgr, agentSvc, host, resident.Options{
 		MCPEndpoint:          cfg.Server.MCPAdvertise,
 		Env:                  cfg.Sandbox.Env,
-		IdleTTL:              time.Duration(settingsSvc.Value(workspaceapi.KeySandboxIdleTTLMin)) * time.Minute,
+		IdleTTL:              time.Duration(settingsSvc.Value(installationapi.KeySandboxIdleTTLMin)) * time.Minute,
 		MemoryTrim:           resident.MemoryTrimPolicy{IdleAfter: trimIdle, Interval: trimEvery, MinCacheMiB: trimCache},
 		Max:                  maxSandboxes,
 		CredentialReferences: credentialSvc.ResolveReferences,
@@ -323,33 +323,36 @@ func main() {
 	}, ledgerWriter)
 	sbxSvc.SetCodexLogins(codexLogins)
 	issueSvc := preview.NewIssues(db, blobStore)
-	// Conversation history resolves Solo MCP bindings through the preview
-	// service, which is assembled after Solo.
-	var soloMCPBinding func(string) (sandboxapi.PreviewBinding, bool)
-	conversationHistory := history.New(solo.NewRecords(db), func(sessionID string) (sandboxapi.PreviewBinding, bool) {
-		if soloMCPBinding == nil {
+	// The preview service resolves MCP bindings once both services are wired.
+	var conversationMCPBinding func(string) (sandboxapi.PreviewBinding, bool)
+	conversationHistory := history.New(conversation.NewRecords(db), func(sessionID string) (sandboxapi.PreviewBinding, bool) {
+		if conversationMCPBinding == nil {
 			return sandboxapi.PreviewBinding{}, false
 		}
-		return soloMCPBinding(sessionID)
+		return conversationMCPBinding(sessionID)
 	})
 	// Register resident teardown before any startup reconciliation can report a
-	// missing sandbox. Older releases could leave active sessions dangling.
+	// missing sandbox and retire its chats.
 	projectSvc := projects.New(db, repositorySvc, sbxSvc.AcquireProject, sbxSvc.GitCredentialResolver())
 	sbxSvc.SetProjectValidator(projectSvc.Validate)
-	soloSvc := solosession.NewSoloService(db, sbxSvc, agentSvc, repositorySvc)
-	projectSvc.SetWorkspaceSessions(soloSvc)
-	soloSvc.SetProjects(projectSvc, sbxSvc)
-	host.SetWorkspaceTool(soloSvc.WorkspaceTool)
+	conversationSvc := sessionapp.NewConversationService(db, sbxSvc, agentSvc, repositorySvc)
+	projectSvc.SetWorkspaceSessions(conversationSvc)
+	conversationSvc.SetProjects(projectSvc, sbxSvc)
+	host.SetWorkspaceTool(conversationSvc.WorkspaceTool)
 
 	// Feature plugins load once the services behind their core capabilities
 	// exist. Bind turn capture before restoring the session queues.
 	plugins := plugin.NewHost()
 	registerCapabilities(
 		func() error { return artifactapi.References.Provide(plugins, artifact.References(db)) },
-		func() error { return hostingapi.GitHubReferenceCapability.Provide(plugins, soloSvc.GitHubReferences()) },
-		func() error { return soloapi.References.Provide(plugins, solo.ReferenceIndex(soloSvc.Records)) },
 		func() error {
-			return soloapi.ReferenceHistory.Provide(plugins, soloSvc.ReferenceReader(conversationHistory))
+			return hostingapi.GitHubReferenceCapability.Provide(plugins, conversationSvc.GitHubReferences())
+		},
+		func() error {
+			return conversationapi.References.Provide(plugins, conversation.ReferenceIndex(conversationSvc.Records))
+		},
+		func() error {
+			return conversationapi.ReferenceHistory.Provide(plugins, conversationSvc.ReferenceReader(conversationHistory))
 		},
 	)
 	if err := plugins.Load(featurePlugins()...); err != nil {
@@ -362,22 +365,22 @@ func main() {
 	}
 	sbxSvc.SetWorkspaceChanges(captureChanges)
 	references := refapi.Bind(plugins)
-	soloSvc.UseReferences(references)
+	conversationSvc.UseReferences(references)
 	conversationHistory.UseReferences(references)
 	settingsSvc.Bind(sbxSvc)
-	soloSvc.Records.Start()
-	soloSvc.SetBlobStore(blobStore)
-	soloBackups, err := solobackup.New(cfg.SoloBackup)
+	conversationSvc.Records.Start()
+	conversationSvc.SetBlobStore(blobStore)
+	sandboxBackups, err := sandboxbackup.New(cfg.SandboxBackup)
 	if err != nil {
-		log.Fatal().Err(err).Msg("solo backup storage")
+		log.Fatal().Err(err).Msg("sandbox backup storage")
 	}
-	soloSvc.SetBackupStore(soloBackups)
-	sbxSvc.SetBackupKeep(cfg.SoloBackup.Keep)
-	log.Info().Str("store", soloBackups.Kind()).Int("keep", cfg.SoloBackup.Keep).Msg("sandbox recovery storage")
+	sbxSvc.SetBackupStore(sandboxBackups)
+	sbxSvc.SetBackupKeep(cfg.SandboxBackup.Keep)
+	log.Info().Str("store", sandboxBackups.Kind()).Int("keep", cfg.SandboxBackup.Keep).Msg("sandbox recovery storage")
 	// Reconcile DB ↔ gateway on boot and start the idle-TTL sweeper. The
 	// gateway owns image lifecycle now, so there is no local image pre-pull.
 	sbxSvc.ReconcileOnStartup(context.Background())
-	soloSvc.ReconcileSandboxReferences()
+	conversationSvc.ReconcileSandboxReferences()
 	sweeperCtx, stopSweeper := context.WithCancel(context.Background())
 	sweeper := resident.NewSweeper(sbxSvc)
 	sweeper.Start(sweeperCtx)
@@ -395,19 +398,19 @@ func main() {
 	browserSvc.Start()
 	log.Info().Int("max_tabs", cfg.Browser.MaxTabs).Msg("in-sandbox vnc preview enabled")
 
-	sandboxModule := sandboxmodule.New(db, solo.NewRecords(db))
+	sandboxModule := sandboxmodule.New(db, conversation.NewRecords(db))
 	sandboxModule.Start()
 	previewSvc := preview.New(db, sbxMgr, preview.Options{
 		Agents: agentSvc, Sandboxes: sandboxModule.PreviewRecords,
 		ShowDesktopURL: browserSvc.ShowURL,
 	})
 	previewSvc.Start()
-	soloMCPBinding = func(sessionID string) (sandboxapi.PreviewBinding, bool) {
-		row, _, _, ok := previewSvc.SoloMCPBinding(sessionID)
+	conversationMCPBinding = func(sessionID string) (sandboxapi.PreviewBinding, bool) {
+		row, _, _, ok := previewSvc.ConversationMCPBinding(sessionID)
 		return row, ok
 	}
 	host.SetConversationHistoryProvider(conversationHistory)
-	host.SetArtifactPreviewHook(previewSvc.PinSoloArtifact)
+	host.SetArtifactPreviewHook(previewSvc.PinConversationArtifact)
 	previewExposePolicy := cfg.PreviewExposePolicy()
 	for _, s := range previewExposePolicy.Summaries() {
 		ev := log.Info().Str("connection", s.ConnID).Str("strategy", s.Strategy)
@@ -422,15 +425,15 @@ func main() {
 	host.SetPreviewProxyHardening(cfg.Sandbox.PreviewProxyHardening())
 	host.SetPreviewExposePolicy(previewExposePolicy)
 
-	notificationSvc := notification.New(db, solo.NewRecords(db))
+	notificationSvc := notification.New(db, conversation.NewRecords(db))
 	notificationSvc.Start()
 
 	coord := shutdown.New(shutdownHTTPTimeout)
 
 	fileDelivery := artifactModule.Store.NewDelivery(previewSvc.OpenArtifactSource, sandboxops.NewFileDelivery(db))
-	fileDelivery.CurrentTurn = soloSvc.CurrentArtifactTurn
-	fileDelivery.Published = soloSvc.ArtifactDelivered
-	host.SetArtifactFiles(mcp.NewArtifactFiles(artifact.DeliveryOf(fileDelivery), solo.MessageAttachment))
+	fileDelivery.CurrentTurn = conversationSvc.CurrentArtifactTurn
+	fileDelivery.Published = conversationSvc.ArtifactDelivered
+	host.SetArtifactFiles(mcp.NewArtifactFiles(artifact.DeliveryOf(fileDelivery), conversation.MessageAttachment))
 
 	frameAncestors, _ := cfg.Server.FrameAncestorOrigins()
 	githubDevice := credential.NewGitHubDeviceFlow(credentialSvc, func() string { return config.GetConfig().GitHubOAuthClientID() })
@@ -446,7 +449,7 @@ func main() {
 			}
 			return sqlDB.PingContext(ctx)
 		},
-		Workspace:      workspaceSvc,
+		Installation:   installationSvc,
 		Reporting:      reporting.New(db),
 		Arts:           artifactModule.API(),
 		Agents:         agentSvc,
@@ -460,7 +463,7 @@ func main() {
 		Issues:         issueSvc,
 		Notifications:  notificationSvc,
 		MCP:            host,
-		Projects:       projectSvc, Solo: soloSvc,
+		Projects:       projectSvc, Conversation: conversationSvc,
 		Settings:            settingsSvc,
 		Shutdown:            coord,
 		Auth:                authHTTP,
@@ -479,7 +482,7 @@ func main() {
 		InjectBundles:       injectStore,
 		Blobs:               blobStore,
 		Onboarding:          onboarding.New(agentSvc, sharedAgentSvc, onboardingModels),
-		Team:                onboarding.NewTeam(workspaceSvc, agentSvc, onboardingModels),
+		Team:                onboarding.NewTeam(installationSvc, agentSvc, onboardingModels),
 	}
 	wireArtifactMCPPersistence(host, h, previewSvc)
 	var maintenancePrepared atomic.Bool
@@ -490,11 +493,11 @@ func main() {
 		if begin {
 			coord.BeginDraining()
 		}
-		state := map[string]any{"draining": coord.IsDraining(), "soloTurns": soloSvc.ActiveCount()}
-		safe := coord.IsDraining() && soloSvc.ActiveCount() == 0
+		state := map[string]any{"draining": coord.IsDraining(), "conversationTurns": conversationSvc.ActiveCount()}
+		safe := coord.IsDraining() && conversationSvc.ActiveCount() == 0
 		state["safeToStop"] = safe && maintenancePrepared.Load()
 		if begin && safe {
-			if err := sbxSvc.PrepareWorkspaceMaintenance(ctx); err != nil {
+			if err := sbxSvc.PrepareInstallationMaintenance(ctx); err != nil {
 				state["safeToStop"] = false
 				return state, fmt.Errorf("archive interactive sandboxes: %w", err)
 			}
@@ -538,10 +541,10 @@ func main() {
 	}()
 	// Resume cold residents only after their bootstrap/MCP URLs are reachable.
 	// Retry pending chat releases after restart and on each recovery sweep.
-	soloRecovery := soloflow.NewRecoveryProcess(sbxSvc, func() {
-		soloSvc.RecoverSessions(sweeperCtx)
+	conversationRecovery := conversationops.NewRecoveryProcess(sbxSvc, func() {
+		conversationSvc.RecoverSessions(sweeperCtx)
 	})
-	soloRecovery.Start(sweeperCtx)
+	conversationRecovery.Start(sweeperCtx)
 
 	sig := <-quit
 	log.Info().Str("signal", sig.String()).Msg("signal received")
@@ -554,9 +557,9 @@ func main() {
 
 	// Sandboxes and ACP connections are left alone on purpose: closing an ACP
 	// client makes the in-flight turn fail and discard its sandbox, while the
-	// next process recovers session receipts and resumes the recorded visits.
+	// next process recovers session receipts and resumes pending turns.
 	stopSweeper()
-	soloRecovery.Stop()
+	conversationRecovery.Stop()
 	codexLoginMgr.Stop()
 	changes.Stop()
 	sweeper.Stop()
@@ -572,6 +575,9 @@ func main() {
 		log.Warn().Err(err).Msg("http server shutdown")
 	}
 
+	// Setup workers still hold project sandbox leases while commands run.
+	projectSvc.Stop()
+
 	// The Stop calls below only cancel loops and timers; none waits for node
 	// goroutines. Exit without unwinding so those goroutines get no chance to
 	// record failures for work the next process is about to resume.
@@ -582,7 +588,7 @@ func main() {
 	notificationSvc.Stop()
 	previewSvc.Stop()
 	sandboxModule.Stop()
-	soloSvc.Records.Stop()
+	conversationSvc.Records.Stop()
 	agentSvc.Stop()
 	host.Stop()
 	if err := plugins.Stop(context.Background()); err != nil {
@@ -592,7 +598,7 @@ func main() {
 	repositorySvc.Stop()
 	credentialSvc.Stop()
 	auditSvc.Stop()
-	workspaceSvc.Stop()
+	installationSvc.Stop()
 	artifactModule.Stop()
 	configWatcher.Stop()
 	gatewayTimers.Stop()

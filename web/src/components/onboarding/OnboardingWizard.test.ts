@@ -41,7 +41,7 @@ const ModelPicker = {
 }
 const githubToken = { id: 'gh', name: 'GitHub', purpose: 'git', provider: 'github', type: 'git', secretKind: 'token', configured: true, enabled: true }
 const ResourcesPanel = {
-  name: 'WorkspaceCredentialsPanel',
+  name: 'InstallationCredentialsPanel',
   props: { inline: Boolean, scope: String, view: String, setup: Boolean, configurationId: String },
   emits: ['changed', 'modelSaved', 'credentialSaved', 'editing'],
   template: '<section class="resources-panel-stub" />',
@@ -91,7 +91,7 @@ async function mountWizard(props: Record<string, unknown> = {}) {
         Icon: true,
         AppButton: { props: { disabled: Boolean }, template: '<button type="button" :disabled="disabled" v-bind="$attrs"><slot /></button>' },
         ModelBindingEditor: ModelPicker,
-        WorkspaceCredentialsPanel: ResourcesPanel,
+        InstallationCredentialsPanel: ResourcesPanel,
       },
     },
   })
@@ -152,7 +152,7 @@ beforeEach(async () => {
   mocks.listAgentTeamTemplates.mockResolvedValue({ items: [] })
   mocks.bootstrapOnboarding.mockResolvedValue({
     agentIds: ['需求澄清', '实现', '测试评审', '交付'],
-    soloAgentId: 'Solo',
+    defaultAgentId: 'Assistant',
   })
 })
 afterEach(() => {
@@ -335,32 +335,32 @@ describe('OnboardingWizard', () => {
     expect(mocks.bootstrapOnboarding.mock.calls[0][0].modelConfigurationId).toBe('model-review')
     w.unmount()
   })
-  it('creates an empty Solo separately from the four roles', async () => {
+  it('creates the default Agent separately from the four roles', async () => {
     const w = await mountWizard()
     await toTeam(w)
-    expect(w.get('[data-testid="onboarding-solo-agent"]').text()).toContain('Solo')
+    expect(w.get('[data-testid="onboarding-default-agent"]').text()).toContain('Assistant')
     expect(w.findAll('[data-testid^="onboarding-team-card-"]')).toHaveLength(4)
     await next(w)
-    expect(w.find('[data-testid="onboarding-preview-node-Solo"]').exists()).toBe(false)
-    expect(w.find('[data-testid="onboarding-preview-node-solo"]').exists()).toBe(false)
+    expect(w.find('[data-testid="onboarding-preview-node-Assistant"]').exists()).toBe(false)
+    expect(w.find('[data-testid="onboarding-preview-node-assistant"]').exists()).toBe(false)
     await next(w)
     expect(mocks.bootstrapOnboarding.mock.calls[0][0].agents).toHaveLength(4)
-    expect(mocks.bootstrapOnboarding.mock.calls[0][0].agents.some((agent: { name: string }) => agent.name === 'Solo')).toBe(false)
+    expect(mocks.bootstrapOnboarding.mock.calls[0][0].agents.some((agent: { name: string }) => agent.name === 'Assistant')).toBe(false)
     const agents = w.get('[data-testid="onboarding-success-agents"]')
-    expect(agents.text()).toContain('Solo')
-    expect(agents.text()).toContain('pages.onboarding.solo.emptyShort')
-    expect(w.find('[data-testid="onboarding-success-solo-language"]').exists()).toBe(false)
+    expect(agents.text()).toContain('Assistant')
+    expect(agents.text()).toContain('pages.onboarding.defaultAgent.emptyShort')
+    expect(w.find('[data-testid="onboarding-success-default-agent-language"]').exists()).toBe(false)
     expect(agents.findAll('li')).toHaveLength(5)
-    expect(w.emitted('completed')?.[0]?.[0]).toMatchObject({ soloAgentId: 'Solo', agentIds: ['需求澄清', '实现', '测试评审', '交付'] })
+    expect(w.emitted('completed')?.[0]?.[0]).toMatchObject({ defaultAgentId: 'Assistant', agentIds: ['需求澄清', '实现', '测试评审', '交付'] })
     w.unmount()
   })
-  it('explains how to change the language of a customized Solo after onboarding', async () => {
+  it('explains how to change the language of a customized Agent after onboarding', async () => {
     mocks.bootstrapOnboarding.mockResolvedValueOnce({
-      agentIds: [], soloAgentId: 'Solo', soloLanguageKept: true,
+      agentIds: [], defaultAgentId: 'Assistant', defaultAgentLanguageKept: true,
     })
     const w = await mountWizard()
     await complete(w)
-    expect(w.get('[data-testid="onboarding-success-solo-language"]').text()).toContain('pages.onboarding.solo.languageKept')
+    expect(w.get('[data-testid="onboarding-success-default-agent-language"]').text()).toContain('pages.onboarding.defaultAgent.languageKept')
     w.unmount()
   })
   it('does not let a name edit leave the canonical team', async () => {

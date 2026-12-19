@@ -34,7 +34,7 @@ describe('identity icon catalog', () => {
     expect(identityIcon('not-real')).toBeUndefined()
   })
 
-  it('leaves letter avatars on surfaces outside the Solo selector', () => {
+  it('leaves letter avatars on surfaces outside the Conversation selector', () => {
     const untouched = [
       'components/agent/AgentSidebar.vue',
       'components/agent/CreateAgentTeamWizard.vue',

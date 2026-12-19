@@ -9,6 +9,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
+	"github.com/rs/zerolog/log"
+	"gorm.io/gorm"
+
 	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/codehosting"
 	"github.com/cocofhu/grasp/internal/codexoauth"
@@ -17,9 +21,6 @@ import (
 	"github.com/cocofhu/grasp/internal/crypto"
 	"github.com/cocofhu/grasp/internal/envauth"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/google/uuid"
-	"github.com/rs/zerolog/log"
-	"gorm.io/gorm"
 )
 
 var credentialEnvKeyPattern = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
@@ -33,7 +34,7 @@ func validCredentialEnvKey(k string) bool {
 	return credentialEnvKeyPattern.MatchString(k) && !envauth.IsPlatformReservedEnvKey(k)
 }
 
-// CredentialService persists encrypted workspace credentials and resolves
+// CredentialService persists encrypted installation credentials and resolves
 // UI values for runtime injection.
 type CredentialService struct {
 	rows        *store.Store
@@ -537,7 +538,7 @@ func (s *CredentialService) ResolveSelectedValue(credentialID string) (string, s
 	}
 	dec, err := crypto.Decrypt(row.ValueEnc)
 	if err != nil || strings.TrimSpace(dec) == "" {
-		log.Warn().Err(err).Str("credential", row.ID).Msg("skip undecryptable workspace credential")
+		log.Warn().Err(err).Str("credential", row.ID).Msg("skip undecryptable installation credential")
 		return "", "", false
 	}
 	return strings.TrimSpace(row.EnvKey), dec, true

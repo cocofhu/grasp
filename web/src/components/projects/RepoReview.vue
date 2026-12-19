@@ -3,8 +3,8 @@ import { computed, onBeforeUnmount, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { api } from '@/lib/api/api'
 import type { Space, SpaceRepo, Project, MergeReview } from '@/lib/api/clients/projectsClient'
-import { soloErrorText } from '@/lib/solo/soloErrors'
-import { spacePath } from '@/lib/solo/useProjects'
+import { conversationErrorText } from '@/lib/conversation/conversationErrors'
+import { spacePath } from '@/lib/conversation/useProjects'
 import AppButton from '@/components/ui/AppButton.vue'
 import Icon from '@/components/ui/Icon.vue'
 
@@ -110,7 +110,7 @@ async function act(action: Action) {
     review.value = next
     expanded.value = action === 'diff'
   } catch (e) {
-    if (current === generation) error.value = soloErrorText(e, t, te, locale.value) || t('projects.gitFailed')
+    if (current === generation) error.value = conversationErrorText(e, t, te, locale.value) || t('projects.gitFailed')
   } finally {
     if (current === generation) pending.value = undefined
   }

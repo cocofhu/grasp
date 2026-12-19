@@ -17,10 +17,10 @@ const (
 type ReferenceSearchLane string
 
 const (
-	ReferenceSearchLaneSolo       ReferenceSearchLane = "solo"
-	ReferenceSearchLaneGitHub     ReferenceSearchLane = "github"
-	ReferenceSearchLaneDiscussion ReferenceSearchLane = "discussion"
-	ReferenceSearchLaneArtifact   ReferenceSearchLane = "artifact"
+	ReferenceSearchLaneConversation ReferenceSearchLane = "conversation"
+	ReferenceSearchLaneGitHub       ReferenceSearchLane = "github"
+	ReferenceSearchLaneDiscussion   ReferenceSearchLane = "discussion"
+	ReferenceSearchLaneArtifact     ReferenceSearchLane = "artifact"
 )
 
 // AgentModelMode identifies a model source supported by an Agent coding tool.

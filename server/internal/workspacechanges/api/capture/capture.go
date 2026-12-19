@@ -3,7 +3,7 @@ package capture
 import (
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/repositories/api/reporef"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/workspacechanges/api"
 	"github.com/cocofhu/grasp/internal/workspacechanges/internal/app"
@@ -21,11 +21,11 @@ func (bind BindCapture) For(sb *sandbox.Sandbox) api.Capture {
 
 // SpaceScope identifies a physical checkout independently of a conversation
 // and of the current sandbox generation.
-func SpaceScope(spaceID, sessionID string, repos []models.SessionRepo) api.Scope {
-	return api.Scope{Kind: api.SpaceOwner, OwnerID: spaceID, SessionID: sessionID, Workspace: spaceID, Repos: repoRefs(repos)}
+func SpaceScope(spaceID, sessionID string, repos []reporef.SessionRepo) api.Scope {
+	return api.Scope{SpaceID: spaceID, SessionID: sessionID, Workspace: spaceID, Repos: repoRefs(repos)}
 }
 
-func repoRefs(repos []models.SessionRepo) []api.Repo {
+func repoRefs(repos []reporef.SessionRepo) []api.Repo {
 	if repos == nil {
 		return nil
 	}

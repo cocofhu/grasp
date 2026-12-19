@@ -6,12 +6,13 @@ import (
 	"reflect"
 	"strings"
 
+	"github.com/google/uuid"
+	"gorm.io/gorm"
+
 	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/modelconfig/api"
 	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
 	"github.com/cocofhu/grasp/internal/modelconfig/internal/store"
-	"github.com/google/uuid"
-	"gorm.io/gorm"
 )
 
 type ModelConfigurationService struct {

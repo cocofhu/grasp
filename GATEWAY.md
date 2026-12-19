@@ -72,7 +72,7 @@ The gateway Stop/Start operations explicitly pause/resume with memory; provider
 routing must pass readiness again. New E2B guests default to `e2b.autoPause: true`
 (`SBGW_E2B_AUTO_PAUSE`): expiry pauses with a memory snapshot instead of killing
 the guest. Existing guests retain their creation policy. Provider auto-resume
-is disabled; Grasp explicitly resumes paused Solo sandboxes on next use. Grasp
+is disabled; Grasp explicitly resumes paused Conversation sandboxes on next use. Grasp
 Stop still destroys its sandbox. Reinstall with `preserveData=true` reports an
 unsupported operation; snapshot migration is outside this gateway contract.
 

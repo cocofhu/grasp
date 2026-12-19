@@ -16,7 +16,7 @@
     "embedDemo": "预览放大",
     "audit": "审计",
     "credentials": "凭据",
-    "solo": "Solo 对话",
+    "conversation": "对话",
     "repositories": "仓库",
     "sshKeys": "SSH 公钥"
   }

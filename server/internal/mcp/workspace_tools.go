@@ -27,8 +27,8 @@ func (h *Host) workspaceHandler(name string) toolapi.Handler {
 		}
 		if name == string(models.WorkspaceToolHandoff) {
 			// Match the decoder's case-insensitive struct field handling.
-			for key := range call.Arguments {
-				if strings.EqualFold(key, "workspace") && !h.sessionToolAllowed(call.SessionID, string(models.WorkspaceToolCreate)) {
+			for key, value := range call.Arguments {
+				if value != nil && strings.EqualFold(key, "workspace") && !h.sessionToolAllowed(call.SessionID, string(models.WorkspaceToolCreate)) {
 					return h.toolDeniedMsg(call.SessionID, string(models.WorkspaceToolCreate)), true
 				}
 			}

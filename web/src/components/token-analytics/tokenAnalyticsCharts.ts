@@ -51,7 +51,7 @@ export function partLabel(t: Translate, key: TokenPartKey): string {
 }
 
 export function sourceLabel(t: Translate, key: string): string {
-  if (key === 'solo') return t('pages.tokenAnalytics.sourceSolo')
+  if (key === 'conversation') return t('pages.tokenAnalytics.sourceConversation')
   return key
 }
 
@@ -189,7 +189,7 @@ export function trendChartOption(data: GlobalTokenStats | null, mode: TrendMode,
       {
         name: t('pages.tokenAnalytics.lineModes.total'),
         data: data.trend.map((b) => bucketItem(b.total || 0, b.bucket, bw)),
-        color: TOKEN_SOURCE_COLORS.solo,
+        color: TOKEN_SOURCE_COLORS.conversation,
         area: true,
       },
       {

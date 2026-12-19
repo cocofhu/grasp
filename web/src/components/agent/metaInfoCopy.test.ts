@@ -7,7 +7,7 @@ import zhPages from '@/locales/zh-CN/pages.json'
 import enCommon from '@/locales/en/common.json'
 import enPages from '@/locales/en/pages.json'
 import AgentMetaPanel from './AgentMetaPanel.vue'
-import WorkspaceSharedAgentPanel from '@/components/workspace/WorkspaceSharedAgentPanel.vue'
+import InstallationSharedAgentPanel from '@/components/installation/InstallationSharedAgentPanel.vue'
 import { toDraft } from '@/lib/agent/agentStudioDraft'
 const mocks = vi.hoisted(() => ({ getSharedAgentConfig: vi.fn(), listCredentials: vi.fn(), listModelConfigurations: vi.fn(), listModelConnections: vi.fn(), listToolCapabilities: vi.fn() }))
 vi.mock('@/lib/api/api', () => ({ api: mocks }))
@@ -36,7 +36,7 @@ describe('model and shared settings copy', () => {
   expect(meta.find('[data-testid="model-binding-inherit"]').exists()).toBe(false)
   expect(meta.find('[data-testid="model-binding-advanced"]').exists()).toBe(false)
   expect(meta.find('[data-testid="derived-paths-table"]').exists()).toBe(false); meta.unmount()
-  const shared = mount(WorkspaceSharedAgentPanel, { global: { plugins: [i18n(locale)], stubs: { AgentFilesPanel: true, AgentMcpPanel: true, AgentEnvPanel: true } } }); await flushPromises()
+  const shared = mount(InstallationSharedAgentPanel, { global: { plugins: [i18n(locale)], stubs: { AgentFilesPanel: true, AgentMcpPanel: true, AgentEnvPanel: true } } }); await flushPromises()
   await shared.get('[data-testid="shared-agent-subtab-meta"]').trigger('click')
   expect(shared.find('[data-testid="model-binding-editor"]').exists()).toBe(true)
   expect(shared.find('[data-testid="agent-git-credential-picker"]').exists()).toBe(false)

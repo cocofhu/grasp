@@ -9,8 +9,8 @@ import FloatingNavBall from './FloatingNavBall.vue'
 import ShellChromeControls from './ShellChromeControls.vue'
 import Icon from '../ui/Icon.vue'
 import ProjectManager from '@/components/projects/ProjectManager.vue'
-import { useHandoffNotifications } from '@/lib/solo/useHandoffNotifications'
-import { useProjects } from '@/lib/solo/useProjects'
+import { useHandoffNotifications } from '@/lib/conversation/useHandoffNotifications'
+import { useProjects } from '@/lib/conversation/useProjects'
 import {
   drainToast,
   formatGrace,
@@ -29,7 +29,7 @@ import { provideMobileNavOpener } from '@/lib/shared/mobileNav'
 import { loadBrandSettings } from '@/lib/composables/useBrandSettings'
 import { provideSidebarNavigation } from '@/lib/composables/useSidebarNavigation'
 
-const SoloCreateModal = defineAsyncComponent(() => import('@/components/solo/SoloCreateModal.vue'))
+const ConversationCreateModal = defineAsyncComponent(() => import('@/components/conversation/ConversationCreateModal.vue'))
 const { settingsChrome, chatFilter } = provideSidebarNavigation()
 useHandoffNotifications()
 
@@ -211,8 +211,8 @@ onUnmounted(() => stopShutdownPolling())
       </Transition>
     </Teleport>
 
-    <SoloCreateModal
-      v-if="(route.name === 'dashboard' || route.name === 'solo-session') && route.query.new === '1'"
+    <ConversationCreateModal
+      v-if="(route.name === 'dashboard' || route.name === 'conversation-session') && route.query.new === '1'"
       :key="route.fullPath"
       :preset-agent="typeof route.query.agent === 'string' ? route.query.agent : undefined"
       :space-id="typeof route.query.space === 'string' ? route.query.space : undefined"

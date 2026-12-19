@@ -7,7 +7,6 @@ import (
 
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/workspacechanges/api"
 	"github.com/cocofhu/grasp/internal/workspacechanges/internal/store"
 	"github.com/cocofhu/grasp/internal/workspacechanges/workspacechangestest"
@@ -23,7 +22,7 @@ func TestSQLiteReaderContract(t *testing.T) {
 		t.Cleanup(func() { _ = database.Close(db) })
 		for _, seed := range fixture.Baselines {
 			row := store.WorkspaceChangeBaseline{
-				OwnerKind: models.WorkspaceChangeKind(seed.Scope.Kind), OwnerID: seed.Scope.OwnerID,
+				SpaceID:    seed.Scope.SpaceID,
 				Generation: seed.Scope.Generation, Trees: seed.Trees,
 			}
 			if err := db.Create(&row).Error; err != nil {
@@ -36,7 +35,7 @@ func TestSQLiteReaderContract(t *testing.T) {
 				t.Fatal(err)
 			}
 			row := store.WorkspaceChangeSnapshot{
-				OwnerKind: models.WorkspaceChangeKind(seed.Scope.Kind), OwnerID: seed.Scope.OwnerID,
+				SpaceID:    seed.Scope.SpaceID,
 				Generation: seed.Scope.Generation,
 			}
 			if err := json.Unmarshal(payload, &row); err != nil {

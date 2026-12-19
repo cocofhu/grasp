@@ -1,12 +1,17 @@
 // @vitest-environment happy-dom
 import { createI18n } from 'vue-i18n'
 import { mount } from '@vue/test-utils'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import common from '@/locales/zh-CN/common.json'
 import pages from '@/locales/zh-CN/pages.json'
 import AgentEnvPanel from './AgentEnvPanel.vue'
 import AgentMcpPanel from './AgentMcpPanel.vue'
 import type { AgentStudioDraft } from '@/lib/agent/agentStudioDraft'
+
+vi.mock('@/lib/agent/mcpPresets', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@/lib/agent/mcpPresets')>(),
+  loadMcpPresets: vi.fn(async () => []),
+}))
 
 function createI18nPlugin() {
   return createI18n({
@@ -52,7 +57,7 @@ describe('Agent Studio help buttons', () => {
     })
 
     expectOutlineHelpButton(wrapper, '[data-test="env-help-inject"]')
-
+    wrapper.unmount()
   })
 
   it('MCP 顶栏帮助为描边按钮', () => {
@@ -66,6 +71,7 @@ describe('Agent Studio help buttons', () => {
     })
 
     expectOutlineHelpButton(wrapper, '[data-test="mcp-help-link"]')
+    wrapper.unmount()
   })
 
 })

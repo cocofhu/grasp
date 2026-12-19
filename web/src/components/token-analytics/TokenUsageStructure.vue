@@ -17,7 +17,7 @@ const INITIAL_ROWS = 5
 
 function drillPath(node: GlobalTokenStatsTreeNode, parents: DrillTarget[] = []): DrillTarget[] {
   let step: DrillTarget | undefined
-  if (node.kind === 'solo') {
+  if (node.kind === 'conversation') {
     step = { dim: 'source', key: node.kind, name: sourceLabel(t, node.kind) }
   }
   if (node.kind === 'session') step = { dim: 'session', key: node.key, name: node.name }
@@ -32,7 +32,7 @@ const rows = computed(() => positiveNodes(props.tree).map((node) => {
   const drill = drillPath(node)
   return {
     ...node,
-    name: node.kind === 'solo' ? sourceLabel(t, node.kind) : node.name,
+    name: node.kind === 'conversation' ? sourceLabel(t, node.kind) : node.name,
     drill,
     children: positiveNodes(node.children || []).map((child) => ({ ...child, drill: drillPath(child, drill) })),
   }

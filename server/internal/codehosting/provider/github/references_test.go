@@ -15,6 +15,7 @@ import (
 	"github.com/cocofhu/grasp/internal/codehosting/api"
 	"github.com/cocofhu/grasp/internal/codehosting/codehostingtest"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/repositories/api/reporef"
 )
 
 func TestParseGitHubTargets(t *testing.T) {
@@ -44,7 +45,7 @@ func TestParseGitHubTargets(t *testing.T) {
 	if tgt.URL(models.ReferenceKindGitHubPR) != "https://github.com/a/b/pull/2" || tgt.URL(models.ReferenceKindGitHubIssue) != "https://github.com/a/b/issues/2" {
 		t.Fatal("target URLs")
 	}
-	repos := api.GitHubRepositories([]models.SessionRepo{
+	repos := api.GitHubRepositories([]reporef.SessionRepo{
 		{RepoURL: "https://github.com/acme/web.git"}, {RepoURL: "git@github.com:ACME/web"}, {RepoURL: "ssh://git@github.com/acme/api"},
 		{RepoURL: "https://gitlab.com/acme/x"},
 	})

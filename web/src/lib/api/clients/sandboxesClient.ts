@@ -1,4 +1,5 @@
 import { origin, req, wsUrl } from '../httpCore'
+import type { operations } from '../generated/openapi'
 import type {
   DesktopStatus,
   SandboxCapacity,
@@ -8,11 +9,16 @@ import type {
   SandboxView,
 } from '../apiTypes'
 
+type SandboxKeepAliveInput = operations['setSandboxKeepAlive']['requestBody']['content']['application/json']
+
 export const sandboxesClient = {
   sandboxCapacity: () => req<SandboxCapacity>('/sandboxes/capacity'),
   // Sandboxes across all purposes and backends.
   listSandboxes: () => req<SandboxView[]>('/sandboxes'),
   getSandbox: (id: number) => req<SandboxView>(`/sandboxes/${id}`),
+  wakeSandbox: (id: number) => req<SandboxView>(`/sandboxes/${id}/wake`, { method: 'POST' }),
+  setSandboxKeepAlive: (id: number, keepAlive: boolean) =>
+    req<SandboxView>(`/sandboxes/${id}/keep-alive`, { method: 'PUT', body: JSON.stringify({ keepAlive } satisfies SandboxKeepAliveInput) }),
   stopSandbox: (id: number) => req<SandboxStopResult>(`/sandboxes/${id}/stop`, { method: 'POST' }),
   cleanupSandboxes: () => req<SandboxCleanupResult>('/sandboxes/cleanup', { method: 'POST' }),
   sandboxTerminalWsUrl: (id: number) => wsUrl(`/sandboxes/${id}/terminal`),

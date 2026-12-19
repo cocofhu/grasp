@@ -7,15 +7,14 @@ import (
 	"path/filepath"
 	"testing"
 
+	"gorm.io/gorm"
+
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/internal/models"
-
+	"github.com/cocofhu/grasp/internal/repositories/api/reporef"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
-
 	"github.com/cocofhu/grasp/internal/workspacechanges/api"
 	"github.com/cocofhu/grasp/internal/workspacechanges/internal/store"
-	"gorm.io/gorm"
 )
 
 type reviewGitFixture struct {
@@ -66,11 +65,11 @@ func TestWorkspaceChangesArchiveUsesOwnerAndStableFileVersion(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = database.Close(db) })
-	repo := models.SessionRepo{Name: "Project", RepoDirName: "project"}
-	scope := api.Scope{Kind: api.SpaceOwner, OwnerID: "run-review", Workspace: "workspace-a", SessionID: "first-chat",
+	repo := reporef.SessionRepo{Name: "Project", RepoDirName: "project"}
+	scope := api.Scope{SpaceID: "run-review", Workspace: "workspace-a", SessionID: "first-chat",
 		Repos: []api.Repo{{Name: repo.Name, RepoDirName: repo.RepoDirName}}}
 	initial := api.Trees{"project": {Ref: "initial", Head: "initial", Branch: "main"}}
-	if err := db.Create(&store.WorkspaceChangeBaseline{OwnerKind: models.WorkspaceChangeKind(scope.Kind), OwnerID: scope.OwnerID, Trees: initial}).Error; err != nil {
+	if err := db.Create(&store.WorkspaceChangeBaseline{SpaceID: scope.SpaceID, Trees: initial}).Error; err != nil {
 		t.Fatal(err)
 	}
 	service := New(db, 0, testOwners(db))
@@ -95,14 +94,14 @@ func TestWorkspaceChangesArchiveUsesOwnerAndStableFileVersion(t *testing.T) {
 	if err != nil || duplicate.ID != latest.ID {
 		t.Fatalf("unchanged comparison did not reuse archive: %+v (%v)", duplicate, err)
 	}
-	file, err := service.File(ctx, scope.Kind, scope.OwnerID, id, fileID)
+	file, err := service.File(ctx, scope.SpaceID, id, fileID)
 	if err != nil || file.Before == nil || file.After == nil || *file.Before != "initial\n" || *file.After != "after\n" {
 		t.Fatalf("archived payload changed: %+v (%v)", file, err)
 	}
-	if _, err := service.File(ctx, scope.Kind, "another-run", id, fileID); !errors.Is(err, gorm.ErrRecordNotFound) {
+	if _, err := service.File(ctx, "another-run", id, fileID); !errors.Is(err, gorm.ErrRecordNotFound) {
 		t.Fatalf("cross-run file read: %v", err)
 	}
-	if _, err := service.File(ctx, scope.Kind, scope.OwnerID, latest.ID, fileID); !errors.Is(err, gorm.ErrRecordNotFound) {
+	if _, err := service.File(ctx, scope.SpaceID, latest.ID, fileID); !errors.Is(err, gorm.ErrRecordNotFound) {
 		t.Fatalf("cross-snapshot file read: %v", err)
 	}
 }

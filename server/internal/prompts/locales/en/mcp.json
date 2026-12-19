@@ -3,7 +3,7 @@
   "artifact_name_empty": "the product name must not be empty",
   "artifact_preview_missing": "set_artifact_preview failed: product does not exist: {{.Name}}",
   "artifact_preview_ok": "ok: product preview set to {{printf \"%q\" .Name}}",
-  "artifact_preview_solo_unavailable": "set_artifact_preview failed: product preview is not available in Solo",
+  "artifact_preview_conversation_unavailable": "set_artifact_preview failed: product preview is not available in Conversation",
   "ask_form_invalid": "ask_form failed: 'fields' is empty or malformed (each item needs name+label; type is only text|url)",
   "ask_form_ok": "ok: recorded the form ({{.Fields}} {{if eq .Fields 1}}field{{else}}fields{{end}}) and showed it to the user. End this reply and wait until the user has filled it in before continuing.",
   "ask_question_invalid": "ask_question failed: 'questions' is empty or malformed",

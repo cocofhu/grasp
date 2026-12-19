@@ -4,10 +4,10 @@ import type { ModelTokenUsage, TokenUsage, TokenUsageByModel } from '../shared/t
 /** Persistence / API key for unbucketed usage (matches server). */
 export const TOKEN_USAGE_UNKNOWN_MODEL = '未知/未分桶'
 
-/** Default user-visible label when no workspace alias is configured. */
+/** Default user-visible label when no installation alias is configured. */
 export const TOKEN_USAGE_UNKNOWN_MODEL_DISPLAY = '未知模型'
 
-/** Max rune/char length for the workspace unknown-model display name (matches server). */
+/** Max rune/char length for the installation-wide unknown-model display name (matches server). */
 const UNKNOWN_MODEL_DISPLAY_NAME_MAX_LEN = 64
 
 function isUnsetUnknownAlias(v: string): boolean {

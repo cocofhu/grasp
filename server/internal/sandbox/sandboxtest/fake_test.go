@@ -8,10 +8,11 @@ import (
 	"sync"
 	"time"
 
+	"gorm.io/gorm"
+
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/sandbox/api"
 	"github.com/cocofhu/grasp/internal/sandbox/api/record"
-	"gorm.io/gorm"
 )
 
 // memoryRecords keeps detached copies of residents and their saved logs.

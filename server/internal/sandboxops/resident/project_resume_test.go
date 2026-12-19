@@ -106,7 +106,7 @@ func TestProjectObserverCannotReviveClosedOrStaleChat(t *testing.T) {
 		t.Fatal("admitted expired grant")
 	}
 	fresh := f.row(t)
-	if err := f.db.Model(&fresh).Update("status", models.SoloStatusClosed).Error; err != nil {
+	if err := f.db.Model(&fresh).Update("status", models.ConversationStatusClosed).Error; err != nil {
 		t.Fatal(err)
 	}
 	if _, _, err := f.sbx.ResumeTurn(ctx, fixtureBinding(&fresh), agent, "known", nil, nil); err == nil {

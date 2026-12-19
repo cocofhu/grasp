@@ -17,11 +17,11 @@ const { catalogs, resolvePath } = vi.hoisted(() => {
   const catalogs: Record<string, MsgTree> = {
     'zh-CN': {
       shell: { appName: 'Grasp' },
-      route: { login: '登录', solo: '会话' },
+      route: { login: '登录', conversation: '会话' },
     },
     en: {
       shell: { appName: 'Grasp' },
-      route: { login: 'Login', solo: 'Chats' },
+      route: { login: 'Login', conversation: 'Chats' },
     },
   }
   return { catalogs, resolvePath }
@@ -158,7 +158,7 @@ describe('locale', () => {
     updateDocumentTitle('route.login')
     expect(document.title).toBe('Login · Grasp')
 
-    updateDocumentTitle('route.solo')
+    updateDocumentTitle('route.conversation')
     expect(document.title).toBe('Chats · Grasp')
   })
 

@@ -5,8 +5,9 @@ import (
 	"errors"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/database"
 	"gorm.io/gorm"
+
+	"github.com/cocofhu/grasp/internal/database"
 )
 
 type Store struct{ db database.Handle }

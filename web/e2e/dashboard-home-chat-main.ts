@@ -19,7 +19,7 @@ async function bootstrap() {
     history: createMemoryHistory(),
     routes: [
       { path: '/dashboard', component: DashboardView },
-      { path:'/solo/:id?', component: {render:()=>null} },
+      { path:'/conversations/:id?', component: {render:()=>null} },
       { path:'/agents',component:{render:()=>null} },
     ],
   })

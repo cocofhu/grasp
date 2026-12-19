@@ -7,14 +7,14 @@ import { vHoverInk } from '@/lib/shared/hoverInkDirective'
 import { i18n } from '@/lib/shared/i18n'
 import { api } from '@/lib/api/api'
 import type { Project, Space } from '@/lib/api/clients/projectsClient'
-import type { SoloSession } from '@/lib/api/apiTypes'
-import { resetProjects, useProjects } from '@/lib/solo/useProjects'
+import type { Conversation } from '@/lib/api/apiTypes'
+import { resetProjects, useProjects } from '@/lib/conversation/useProjects'
 import ProjectManager from './ProjectManager.vue'
 import RepoReview from './RepoReview.vue'
 
 const router = createRouter({
   history: createMemoryHistory(),
-  routes: [{ path: '/solo/:id', component: { render: () => null } }],
+  routes: [{ path: '/conversations/:id', component: { render: () => null } }],
 })
 const global = { plugins: [i18n, router], directives: { 'hover-ink': vHoverInk }, stubs: { teleport: true } }
 const t = (key: string) => i18n.global.t('projects.' + key)
@@ -53,15 +53,15 @@ const session = {
   spaceId: child.id,
   projectId: project.id,
   status: 'running',
-} as SoloSession
+} as Conversation
 const tree = useProjects()
 beforeAll(() => loadAppMessages())
 beforeEach(async () => {
-  await router.push('/solo/source')
+  await router.push('/conversations/source')
   resetProjects()
   tree.save(structuredClone(project))
   vi.spyOn(api, 'listProjects').mockResolvedValue({ projects: [structuredClone(project)] })
-  vi.spyOn(api, 'listSoloSessions').mockResolvedValue({ sessions: [session], maxSandboxes: 4, usedSandboxes: 1 })
+  vi.spyOn(api, 'listConversations').mockResolvedValue({ sessions: [session], maxSandboxes: 4, usedSandboxes: 1 })
   vi.spyOn(api, 'reviewSpace').mockRejectedValue(new Error('unavailable'))
   vi.spyOn(api, 'previewSpaceRemoval').mockResolvedValue({
     sessions: [
@@ -78,8 +78,8 @@ beforeEach(async () => {
   vi.spyOn(api, 'listModelConfigurations').mockResolvedValue({ items: [] })
   vi.spyOn(api, 'listModelConnections').mockResolvedValue({ items: [] })
   vi.spyOn(api, 'listCredentials').mockResolvedValue({ items: [] })
-  vi.spyOn(api, 'createSoloSession').mockRejectedValue(new Error('unexpected create'))
-  vi.spyOn(api, 'sendSoloTurn').mockRejectedValue(new Error('unexpected send'))
+  vi.spyOn(api, 'createConversation').mockRejectedValue(new Error('unexpected create'))
+  vi.spyOn(api, 'sendConversationTurn').mockRejectedValue(new Error('unexpected send'))
 })
 afterEach(() => {
   vi.restoreAllMocks()
@@ -122,7 +122,7 @@ describe('child workspaces', () => {
     await flushPromises()
     expect(retry).toHaveBeenCalledWith(partial, [{ repositoryId: 'web', branch: 'fix-web' }], undefined)
     expect(w.find('[data-testid="space-retry"]').exists()).toBe(false)
-    expect(api.createSoloSession).not.toHaveBeenCalled()
+    expect(api.createConversation).not.toHaveBeenCalled()
     expect(w.findAllComponents(RepoReview)).toHaveLength(2)
     w.unmount()
   })
@@ -218,7 +218,7 @@ describe('child workspaces', () => {
     await flushPromises()
     expect(retry).toHaveBeenCalledWith(space, 'api')
     expect(w.find('[data-testid=retry-setup]').exists()).toBe(false)
-    expect(api.sendSoloTurn).not.toHaveBeenCalled()
+    expect(api.sendConversationTurn).not.toHaveBeenCalled()
     w.unmount()
   })
 

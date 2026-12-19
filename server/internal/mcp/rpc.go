@@ -6,10 +6,10 @@ import (
 	"maps"
 	"strings"
 
+	"github.com/rs/zerolog/log"
+
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
-
-	"github.com/rs/zerolog/log"
 )
 
 const (

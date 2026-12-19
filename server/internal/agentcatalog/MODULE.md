@@ -17,7 +17,7 @@ None.
 ## Public API
 
 - [Catalog ports](api/catalog.go) separate Studio profile management, onboarding templates and runtime workspace access. Runtime defaults and files come from the same configured catalog. The [profile package](api/profile/profile.go) defines shared validation rules, import limits and MCP presets.
-- Onboarding supplies localized Solo content and the initial configuration. Agent catalog initializes or updates the built-in instructions under the existing write lock, preserving user files and settings. A language switch updates the built-in template only when its contents match the stored language.
+- Onboarding supplies localized Conversation content and the initial configuration. Agent catalog initializes or updates the built-in instructions under the existing write lock, preserving user files and settings. A language switch updates the built-in template only when its contents match the stored language.
 - The composition root supplies model configuration resolution, binding validation, and product capability validation. Backend default directories and Runtime labels are generated from the same coding tool catalog. The `agentcapabilities` package validates the tools granted to each Agent.
 - The Agent service serializes directory renames and updates the sidecar Git repository. It rejects attempts to delete or rename a protected built-in Agent.
 
@@ -33,7 +33,7 @@ None.
 
 ## In-process state
 
-- `internal/app` stores each Agent's `agent.json`, workspace directory, and sidecar Git repository. A lock on each Agent service serializes saving, deleting, renaming, ZIP operations, sidecar writes, and Solo initialization. Shared configuration has its own directory and write lock. Reads keep their existing timing.
+- `internal/app` stores each Agent's `agent.json`, workspace directory, and sidecar Git repository. A lock on each Agent service serializes saving, deleting, renaming, ZIP operations, sidecar writes, and Conversation initialization. Shared configuration has its own directory and write lock. Reads keep their existing timing.
 
 ## Tests
 

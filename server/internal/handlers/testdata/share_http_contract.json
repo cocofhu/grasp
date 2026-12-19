@@ -7,15 +7,15 @@
     "code": "embed_ticket_invalid",
     "message": "The preview ticket is invalid or has expired. Reopen the preview"
   },
-  "solo_embed_session": {
+  "conversation_embed_session": {
     "expiresAt": "\u003cpersisted-expiry\u003e",
-    "kind": "solo",
-    "sessionId": "contract-solo-session",
+    "kind": "conversation",
+    "sessionId": "contract-conversation-session",
     "token": "\u003cpersisted-session-token\u003e"
   },
-  "solo_embed_ticket": {
+  "conversation_embed_ticket": {
     "expiresAt": "\u003cpersisted-expiry\u003e",
-    "sessionId": "contract-solo-session",
+    "sessionId": "contract-conversation-session",
     "ticket": "\u003cpersisted-ticket\u003e"
   }
 }

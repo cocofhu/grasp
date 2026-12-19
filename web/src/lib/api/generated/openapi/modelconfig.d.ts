@@ -6,7 +6,7 @@
 import type { components } from './components';
 
 export interface paths {
-    "/workspace/model-connections": {
+    "/installation/model-connections": {
         parameters: {
             query?: never;
             header?: never;
@@ -24,7 +24,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/workspace/model-connections/{connectionId}": {
+    "/installation/model-connections/{connectionId}": {
         parameters: {
             query?: never;
             header?: never;
@@ -47,7 +47,7 @@ export interface paths {
         patch: operations["patchModelConnection"];
         trace?: never;
     };
-    "/workspace/model-connections/{connectionId}/models": {
+    "/installation/model-connections/{connectionId}/models": {
         parameters: {
             query?: never;
             header?: never;
@@ -67,7 +67,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/workspace/model-configurations": {
+    "/installation/model-configurations": {
         parameters: {
             query?: never;
             header?: never;
@@ -85,7 +85,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/workspace/model-configurations/{configurationId}": {
+    "/installation/model-configurations/{configurationId}": {
         parameters: {
             query?: never;
             header?: never;
@@ -107,7 +107,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/workspace/tool-capabilities": {
+    "/installation/tool-capabilities": {
         parameters: {
             query?: never;
             header?: never;
@@ -181,7 +181,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/embed-api/solo/{sessionId}/model-catalog": {
+    "/embed-api/conversations/{sessionId}/model-catalog": {
         parameters: {
             query?: never;
             header?: never;
@@ -192,7 +192,7 @@ export interface paths {
             cookie?: never;
         };
         /** Read the model catalog scoped to this preview */
-        get: operations["getSoloEmbedModelCatalog"];
+        get: operations["getConversationEmbedModelCatalog"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1186,7 +1186,7 @@ export interface operations {
             };
         };
     };
-    getSoloEmbedModelCatalog: {
+    getConversationEmbedModelCatalog: {
         parameters: {
             query?: never;
             header?: never;

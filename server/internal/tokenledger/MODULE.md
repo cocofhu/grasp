@@ -6,7 +6,7 @@ Shared platform services.
 
 ## Responsibilities
 
-Persist usage reports for actual Agent operations, save events and receipts, and provide queries for Reporting, Solo, and Workspace.
+Persist usage reports for actual Agent operations, save events and receipts, and provide queries for Reporting, Conversation, and Workspace.
 
 ## Owned tables
 
@@ -27,11 +27,11 @@ The SQL tables are `token_usage_events` and `token_usage_reports`. Their definit
 None.
 <!-- END GENERATED: allowed dependencies -->
 
-Reporting and Solo own pricing, time windows, page output, and API responses. The ledger exposes events, aggregate usage, and receipt status.
+Reporting and Conversation own pricing, time windows, page output, and API responses. The ledger exposes events, aggregate usage, and receipt status.
 
 ## Invariants
 
-Persist the journal before committing the receipt and event in one transaction. Replay deduplicates by source, conversation ID and operation ID, and completed reports remain stable. Unmeasured and reported-zero values retain distinct meanings. Solo queries use the caller's existing read-only transaction.
+Persist the journal before committing the receipt and event in one transaction. Replay deduplicates by source, conversation ID and operation ID, and completed reports remain stable. Unmeasured and reported-zero values retain distinct meanings. Conversation queries use the caller's existing read-only transaction.
 
 ## In-process state
 

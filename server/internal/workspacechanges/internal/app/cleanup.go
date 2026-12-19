@@ -4,14 +4,14 @@ import (
 	"context"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/database"
-	"github.com/cocofhu/grasp/internal/filestore"
-	"github.com/cocofhu/grasp/internal/workspacechanges/api"
-	"github.com/cocofhu/grasp/internal/workspacechanges/internal/store"
 	"github.com/google/uuid"
 	"github.com/rs/zerolog/log"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
+
+	"github.com/cocofhu/grasp/internal/database"
+	"github.com/cocofhu/grasp/internal/filestore"
+	"github.com/cocofhu/grasp/internal/workspacechanges/internal/store"
 )
 
 // A publisher has a bounded capture context. An uncommitted directory can
@@ -111,7 +111,7 @@ func RetireSpaces(tx *gorm.DB, ids []string) error {
 	if len(ids) == 0 {
 		return nil
 	}
-	scoped := func() *gorm.DB { return tx.Where("owner_kind = ? AND owner_id IN ?", api.SpaceOwner, ids) }
+	scoped := func() *gorm.DB { return tx.Where("space_id IN ?", ids) }
 	var baselines []store.WorkspaceChangeBaseline
 	if err := scoped().Find(&baselines).Error; err != nil {
 		return err

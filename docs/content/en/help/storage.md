@@ -4,7 +4,7 @@ navTitle: Storage and backups
 description: Choose SQLite, MySQL, or PostgreSQL, configure attachment storage and S3 workspace backups, and plan consistent backup and restore procedures.
 section: deploy
 order: 12
-keywords: [database, SQLite, MySQL, PostgreSQL, DSN, S3, MinIO, backup, solo_backup, blobs_root, secrets_key, restore]
+keywords: [database, SQLite, MySQL, PostgreSQL, DSN, S3, MinIO, backup, sandbox_backup, blobs_root, secrets_key, restore]
 ---
 
 Grasp stores persistent data in four places: the **database**, **attachment and artifact files**, **sandbox workspace archives**, and the **credential encryption master key**. Keep all four on persistent volumes or managed services and back them up as a unit. The sandbox gateway maintains its own separate database for sandbox state and creation specs.
@@ -33,7 +33,7 @@ Configure the gateway database independently (`SBGW_DB_DRIVER`, `SBGW_DB_DSN`). 
 
 ## Credential encryption master key {#secrets-key}
 
-Workspace credentials (API keys, Git tokens, SSH keys) are encrypted in the database using a 32-byte random key supplied as Base64 via `security.secrets_key` or `GRASP_SECRETS_KEY`:
+Installation credentials (API keys, Git tokens, SSH keys) are encrypted in the database using a 32-byte random key supplied as Base64 via `security.secrets_key` or `GRASP_SECRETS_KEY`:
 
 ```bash
 head -c 32 /dev/urandom | base64
@@ -63,43 +63,43 @@ Before stopping a Docker or Kubernetes sandbox, Grasp archives and verifies the 
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
-| `solo_backup.local_dir` / `GRASP_SOLO_BACKUP_DIR` | `data/solo-backups` | Local archive directory when S3 is not configured |
-| `solo_backup.max_bytes` / `GRASP_SOLO_BACKUP_MAX_BYTES` | `4294967296` (4 GiB) | Size limit per compressed archive; oversized workspaces refuse to stop |
-| `solo_backup.keep` / `GRASP_SOLO_BACKUP_KEEP` | `1` | Successful restore points kept per sandbox (shared with E2B snapshots); older points are pruned only after a new save succeeds |
+| `sandbox_backup.local_dir` / `GRASP_SANDBOX_BACKUP_DIR` | `data/sandbox-backups` | Local archive directory when S3 is not configured |
+| `sandbox_backup.max_bytes` / `GRASP_SANDBOX_BACKUP_MAX_BYTES` | `4294967296` (4 GiB) | Size limit per compressed archive; oversized workspaces refuse to stop |
+| `sandbox_backup.keep` / `GRASP_SANDBOX_BACKUP_KEEP` | `1` | Successful restore points kept per sandbox (shared with E2B snapshots); older points are pruned only after a new save succeeds |
 
 ### Configure S3 {#s3}
 
-Setting `solo_backup.s3.bucket` switches workspace archives to S3; leaving it unset uses the local directory. AWS S3 and S3-compatible services such as MinIO, Ceph RGW, and cloud S3 endpoints are supported.
+Setting `sandbox_backup.s3.bucket` switches workspace archives to S3; leaving it unset uses the local directory. AWS S3 and S3-compatible services such as MinIO, Ceph RGW, and cloud S3 endpoints are supported.
 
 | YAML | Environment variable | Default | Meaning |
 | --- | --- | --- | --- |
-| `solo_backup.s3.bucket` | `GRASP_SOLO_BACKUP_S3_BUCKET` | empty | Bucket name; enables S3 when set |
-| `solo_backup.s3.region` | `GRASP_SOLO_BACKUP_S3_REGION` | `us-east-1` | Region |
-| `solo_backup.s3.endpoint` | `GRASP_SOLO_BACKUP_S3_ENDPOINT` | empty | Compatible service endpoint (such as `https://minio.example.com:9000`); blank uses the AWS endpoint for the region |
-| `solo_backup.s3.prefix` | `GRASP_SOLO_BACKUP_S3_PREFIX` | empty | Relative object key prefix (for example `prod/solo`) |
-| `solo_backup.s3.access_key_id` | `GRASP_SOLO_BACKUP_S3_ACCESS_KEY_ID` | empty | Access key ID |
-| `solo_backup.s3.secret_access_key` | `GRASP_SOLO_BACKUP_S3_SECRET_ACCESS_KEY` | empty | Secret access key |
-| `solo_backup.s3.path_style` | `GRASP_SOLO_BACKUP_S3_PATH_STYLE` | `false` | Path-style bucket addressing; typically required for MinIO and self-hosted object stores |
+| `sandbox_backup.s3.bucket` | `GRASP_SANDBOX_BACKUP_S3_BUCKET` | empty | Bucket name; enables S3 when set |
+| `sandbox_backup.s3.region` | `GRASP_SANDBOX_BACKUP_S3_REGION` | `us-east-1` | Region |
+| `sandbox_backup.s3.endpoint` | `GRASP_SANDBOX_BACKUP_S3_ENDPOINT` | empty | Compatible service endpoint (such as `https://minio.example.com:9000`); blank uses the AWS endpoint for the region |
+| `sandbox_backup.s3.prefix` | `GRASP_SANDBOX_BACKUP_S3_PREFIX` | empty | Relative object key prefix (for example `prod/conversation`) |
+| `sandbox_backup.s3.access_key_id` | `GRASP_SANDBOX_BACKUP_S3_ACCESS_KEY_ID` | empty | Access key ID |
+| `sandbox_backup.s3.secret_access_key` | `GRASP_SANDBOX_BACKUP_S3_SECRET_ACCESS_KEY` | empty | Secret access key |
+| `sandbox_backup.s3.path_style` | `GRASP_SANDBOX_BACKUP_S3_PATH_STYLE` | `false` | Path-style bucket addressing; typically required for MinIO and self-hosted object stores |
 
 AWS S3 example:
 
 ```yaml
-solo_backup:
+sandbox_backup:
   keep: 1
   s3:
     bucket: grasp-backups
     region: ap-northeast-1
-    prefix: prod/solo
+    prefix: prod/conversation
 ```
 
 MinIO example with environment credentials:
 
 ```dotenv
-GRASP_SOLO_BACKUP_S3_BUCKET=grasp-backups
-GRASP_SOLO_BACKUP_S3_ENDPOINT=https://minio.example.com:9000
-GRASP_SOLO_BACKUP_S3_PATH_STYLE=true
-GRASP_SOLO_BACKUP_S3_ACCESS_KEY_ID=grasp
-GRASP_SOLO_BACKUP_S3_SECRET_ACCESS_KEY=CHANGE_ME
+GRASP_SANDBOX_BACKUP_S3_BUCKET=grasp-backups
+GRASP_SANDBOX_BACKUP_S3_ENDPOINT=https://minio.example.com:9000
+GRASP_SANDBOX_BACKUP_S3_PATH_STYLE=true
+GRASP_SANDBOX_BACKUP_S3_ACCESS_KEY_ID=grasp
+GRASP_SANDBOX_BACKUP_S3_SECRET_ACCESS_KEY=CHANGE_ME
 ```
 
 Grant the key minimum IAM permissions on `bucket/prefix/*`: `s3:PutObject`, `s3:GetObject`, `s3:DeleteObject`, and `s3:AbortMultipartUpload`. Grasp uploads in `8 MiB` parts and never lists the bucket. Provision the bucket beforehand; manage bucket versioning or lifecycle rules in your object store while Grasp prunes its own older restore points according to `keep`.
@@ -112,7 +112,7 @@ Restart Grasp after changing the configuration. Choose an idle test project and 
 | --- | --- |
 | Grasp database | SQLite file, or MySQL / PostgreSQL database |
 | Attachment and artifact files | Entire `storage.blobs_root` directory |
-| Workspace archives | `solo_backup.local_dir`, or the S3 bucket |
+| Workspace archives | `sandbox_backup.local_dir`, or the S3 bucket |
 | Credential encryption master key | `GRASP_SECRETS_KEY`, plus the auto-generated `secrets.key` in non-`production` mode |
 | Agent profiles | `engine.profiles_root` (default `data/profiles`) |
 | Gateway database | `gateway.db` in the Docker example |

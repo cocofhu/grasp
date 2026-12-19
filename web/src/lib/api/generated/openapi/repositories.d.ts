@@ -37,8 +37,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get a repository and its active Solo session count
-         * @description Counts each starting or running Solo session that includes the repository in its frozen selection. If the activity query fails, the count is zero.
+         * Get a repository and its active Conversation count
+         * @description Counts each starting or running Conversation that includes the repository in its frozen selection. If the activity query fails, the count is zero.
          */
         get: operations["getRepository"];
         /**

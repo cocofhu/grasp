@@ -18,7 +18,7 @@ import (
 // EnsureRunning restores the newest successful point before publishing a
 // running environment. It never falls back to an older point on corruption.
 func (s *Service) EnsureRunning(ctx context.Context, id uint) (*sandbox.Sandbox, bool, error) {
-	unlock, err := s.lockSoloRecovery(ctx, id)
+	unlock, err := s.lockSandboxRecovery(ctx, id)
 	if err != nil {
 		return nil, false, err
 	}
@@ -74,7 +74,7 @@ func (s *Service) resumeTarget(id uint, row *sandboxrecord.Resident) sandboxapi.
 			return nil
 		},
 		Touch:        func() { s.TouchActivity(id) },
-		NotifyPaused: func() { s.invokeSoloPausedHook(row.ID) },
+		NotifyPaused: func() { s.invokeConversationPausedHook(row.ID) },
 		LatestPoint: func() (sandboxapi.ResumePoint, bool) {
 			point, ok := row.LatestRecoveryPoint()
 			if !ok {

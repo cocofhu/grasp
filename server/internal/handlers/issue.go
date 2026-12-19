@@ -4,11 +4,10 @@ import (
 	"net/http"
 	"strings"
 
-	registryapi "github.com/cocofhu/grasp/internal/preview/api"
+	"github.com/gin-gonic/gin"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-
-	"github.com/gin-gonic/gin"
+	registryapi "github.com/cocofhu/grasp/internal/preview/api"
 )
 
 // createPreviewIssueBody is the request payload for CreatePreviewIssue.

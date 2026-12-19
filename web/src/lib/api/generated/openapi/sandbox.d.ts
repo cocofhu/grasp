@@ -80,6 +80,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/sandboxes/{id}/wake": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Wake the shared project sandbox from its latest recovery point */
+        post: operations["wakeSandbox"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sandboxes/{id}/keep-alive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set idle reclamation protection for the shared project sandbox */
+        put: operations["setSandboxKeepAlive"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/sandboxes/{id}/stop": {
         parameters: {
             query?: never;
@@ -351,6 +385,70 @@ export interface operations {
             401: components["responses"]["SandboxReadFailure"];
             403: components["responses"]["SandboxReadFailure"];
             404: components["responses"]["SandboxReadFailure"];
+        };
+    };
+    wakeSandbox: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sandbox record ID. */
+                id: components["parameters"]["SandboxReadID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current sandbox state. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SandboxView"];
+                };
+            };
+            400: components["responses"]["SandboxReadFailure"];
+            401: components["responses"]["IdentitySessionUnauthorized"];
+            403: components["responses"]["ArtifactCrossOrigin"];
+            404: components["responses"]["SandboxReadFailure"];
+            409: components["responses"]["SandboxReadFailure"];
+            503: components["responses"]["ArtifactServerHalting"];
+        };
+    };
+    setSandboxKeepAlive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sandbox record ID. */
+                id: components["parameters"]["SandboxReadID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    keepAlive: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Current sandbox state. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SandboxView"];
+                };
+            };
+            400: components["responses"]["SandboxReadFailure"];
+            401: components["responses"]["IdentitySessionUnauthorized"];
+            403: components["responses"]["ArtifactCrossOrigin"];
+            404: components["responses"]["SandboxReadFailure"];
+            409: components["responses"]["SandboxReadFailure"];
+            503: components["responses"]["ArtifactServerHalting"];
         };
     };
     stopSandbox: {

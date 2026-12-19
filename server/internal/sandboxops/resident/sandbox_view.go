@@ -9,17 +9,15 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/models"
-	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox/api/storage"
-	"github.com/cocofhu/grasp/internal/sandboxops"
-
-	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
-
-	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/api/record"
-
-	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/rs/zerolog/log"
 	"golang.org/x/crypto/ssh"
+
+	"github.com/cocofhu/grasp/internal/models"
+	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
+	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/api/record"
+	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox/api/storage"
+	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
+	"github.com/cocofhu/grasp/internal/sandboxops"
 )
 
 // acpHostPort resolves the live ACP host/port for a sandbox, preferring the
@@ -177,7 +175,7 @@ func (s *Service) DialSSH(ctx context.Context, id uint) (*ssh.Client, func(), er
 	if s.mgr == nil || row.Name == "" {
 		return nil, nil, errSandboxNotReady
 	}
-	unlock, err := s.lockSoloRecovery(ctx, row.ID)
+	unlock, err := s.lockSandboxRecovery(ctx, row.ID)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -392,7 +390,7 @@ func (s *Service) viewWithStatus(ctx context.Context, row *sandboxrecord.Residen
 		Password:        row.Token,
 	}
 	v.DestroyAt = nil
-	if kind, ok := s.cachedRecoveryKind(row); ok && kind == models.SandboxRecoveryKindSnapshot && row.Status == models.SandboxStatusRunning && !busy && !s.keepAlive(row) && !s.externalBusy(row.ID) {
+	if kind, ok := s.cachedRecoveryKind(row); ok && kind == models.SandboxRecoveryKindSnapshot && row.Status == models.SandboxStatusRunning && !busy && !row.KeepAlive && !s.externalBusy(row.ID) {
 		deadline := s.reclaimIdleSince(row).Add(s.IdleTTL())
 		v.DestroyAt = &deadline
 	}

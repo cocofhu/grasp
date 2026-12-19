@@ -65,16 +65,16 @@ type SearchResult = conversationwire.SearchResult
 type HistoryPage = conversationwire.ConversationHistoryPage
 
 const (
-	SoloReference       = conversationwire.SoloReference
-	IssueReference      = conversationwire.IssueReference
-	PullReference       = conversationwire.PullReference
-	DiscussionReference = conversationwire.DiscussionReference
-	ArtifactReference   = conversationwire.ArtifactReference
+	ConversationReference = conversationwire.ConversationReference
+	IssueReference        = conversationwire.IssueReference
+	PullReference         = conversationwire.PullReference
+	DiscussionReference   = conversationwire.DiscussionReference
+	ArtifactReference     = conversationwire.ArtifactReference
 
-	SoloLane       = conversationwire.SoloLane
-	GitHubLane     = conversationwire.GitHubLane
-	DiscussionLane = conversationwire.DiscussionLane
-	ArtifactLane   = conversationwire.ArtifactLane
+	ConversationLane = conversationwire.ConversationLane
+	GitHubLane       = conversationwire.GitHubLane
+	DiscussionLane   = conversationwire.DiscussionLane
+	ArtifactLane     = conversationwire.ArtifactLane
 
 	ArtifactDeleted = conversationwire.ReferenceErrorDeleted
 )

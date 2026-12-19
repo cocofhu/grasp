@@ -3,45 +3,45 @@ package resident
 import (
 	"context"
 
+	"gorm.io/gorm"
+
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+	conversation "github.com/cocofhu/grasp/internal/conversation/api/storage"
 	"github.com/cocofhu/grasp/internal/mcp"
 	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox/api/storage"
+	"github.com/cocofhu/grasp/internal/sandboxbackup"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/sandboxops"
-	solo "github.com/cocofhu/grasp/internal/solo/api/storage"
-	"github.com/cocofhu/grasp/internal/solobackup"
 	ledgerapi "github.com/cocofhu/grasp/internal/tokenledger/api"
 	changes "github.com/cocofhu/grasp/internal/workspacechanges/api/capture"
-
-	"gorm.io/gorm"
 )
 
 // New builds the service.
 func New(db *gorm.DB, mgr *sandbox.Manager, skills agentapi.RuntimeProfiles, host *mcp.Host, opts Options, ledger ledgerapi.Writer) *Service {
 	s := newSandboxState(db, mgr, skills, opts, ledger)
 	s.SetCodexLogins(nil)
-	s.sessions = solo.ProjectSessions(db)
+	s.sessions = conversation.ProjectSessions(db)
 	s.admission = sandboxops.NewAdmission(db, s.MaxSandboxes, func(limit int) error { return sandboxops.ErrSandboxLimit{Max: limit} })
-	s.archives = sandboxops.RecoveryArchives{Store: func() solobackup.Store { return s.backups }}
+	s.archives = sandboxops.RecoveryArchives{Store: func() sandboxbackup.Store { return s.backups }}
 	sandboxRows := sandboxrecords.NewRecords(db)
 	s.workspaceCapture = sandboxops.WorkspaceChanges{
-		Records: sandboxRows, Sessions: s.sessions, Bind: func() changes.BindCapture { return s.changes }, Attach: s.soloHandle,
+		Records: sandboxRows, Sessions: s.sessions, Bind: func() changes.BindCapture { return s.changes }, Attach: s.conversationHandle,
 	}
 	s.sweepRecovery = (sandboxops.RecoverySweep{
-		Records: sandboxRows, Destroy: s.Destroy, Paused: s.invokeSoloPausedHook,
-		Lock: s.lockSoloRecovery, Prune: s.pruneRecoveredResident, Load: s.loadRecoveryState, Gateway: s.Manager, Keep: s.keepRecoveryPoints,
+		Records: sandboxRows, Destroy: s.Destroy, Paused: s.invokeConversationPausedHook,
+		Lock: s.lockSandboxRecovery, Prune: s.pruneRecoveredResident, Load: s.loadRecoveryState, Gateway: s.Manager, Keep: s.keepRecoveryPoints,
 	}).Retry
 	s.idleSweep = sandboxops.IdleSweeper{
 		Records: sandboxRows, Retry: s.RetryRecoveryCleanup,
 		Exempt: s.idleReclaimExempt, ModelBusy: s.modelBusy, ModelIdleSince: s.modelIdleSince,
-		MarkActivity: s.MarkModelActivity, ExternalBusy: s.externalBusy, Due: s.idleDue, KeepAlive: s.keepAlive,
-		Trim: s.maybeTrimMemory, LockResident: s.lockSoloRecovery, Reclaim: s.Reclaim, ReclaimLocked: s.reclaimLocked,
+		MarkActivity: s.MarkModelActivity, ExternalBusy: s.externalBusy, Due: s.idleDue,
+		Trim: s.maybeTrimMemory, LockResident: s.lockSandboxRecovery, ReclaimLocked: s.reclaimLocked,
 	}
 	s.startup = sandboxops.StartupReconciler{
-		Records: sandboxRows, Gateway: s.Manager, Ready: s.waitProjectBridge, Settled: s.invokeSoloRecoveredHook,
+		Records: sandboxRows, Gateway: s.Manager, Ready: s.waitProjectBridge, Settled: s.invokeConversationRecoveredHook,
 	}
 	s.removeResident = (sandboxops.Remover{
-		LockResident: s.lockSoloRecovery, Load: s.loadRemoval,
+		LockResident: s.lockSandboxRecovery, Load: s.loadRemoval,
 		Gateway: s.Manager, WorkloadReleased: workloadReleasedStatus,
 	}).Remove
 	reclaimer := sandboxops.Reclaimer{Gateway: s.Manager, Keep: s.keepRecoveryPoints}

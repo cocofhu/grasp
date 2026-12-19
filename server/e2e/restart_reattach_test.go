@@ -131,7 +131,7 @@ func TestRestartReattach(t *testing.T) {
 			t.Fatalf("chat %d side effect must occur once, got %q (%v)", i, out, err)
 		}
 	}
-	s.mustDo(http.MethodPost, "/api/solo/sessions/"+a.ID+"/close", nil, nil)
+	s.mustDo(http.MethodPost, "/api/conversations/"+a.ID+"/close", nil, nil)
 	if name := s.waitGuest(b.ID); name != guest {
 		t.Fatal("closing one chat affected the other")
 	}
@@ -235,7 +235,7 @@ func (s *stack) up() {
 		s.t.Fatal("setup-code did not return a valid installation code on stdout")
 	}
 	s.mustDo(http.MethodPost, "/api/auth/setup", map[string]any{
-		"username": "admin", "password": e2ePassword, "setup_code": code,
+		"username": "admin", "password": e2ePassword, "setupCode": code,
 	}, nil)
 }
 
@@ -437,7 +437,7 @@ func (s *stack) onboard(model restartModel) {
 	}
 	// Create the same reference chain as the credentials/model configuration UI.
 	// Only the credential request carries the API key; failures must not print it.
-	if code, err := s.do(http.MethodPost, "/api/workspace/credentials", map[string]any{
+	if code, err := s.do(http.MethodPost, "/api/installation/credentials", map[string]any{
 		"purpose": "model_api", "issuer": model.provider, "name": "E2E model key", "value": model.apiKey,
 	}, &credential); err != nil {
 		s.t.Fatalf("create model credential failed with status %d", code)
@@ -445,7 +445,7 @@ func (s *stack) onboard(model restartModel) {
 	if credential.ID == "" {
 		s.t.Fatal("created model credential has no id")
 	}
-	s.mustDo(http.MethodPost, "/api/workspace/model-connections", map[string]any{
+	s.mustDo(http.MethodPost, "/api/installation/model-connections", map[string]any{
 		"name": "E2E model service", "providerId": model.provider,
 		"protocol": "openai-chat-completions", "baseUrl": model.baseURL,
 		"credentialId": credential.ID, "auth": map[string]any{"scheme": "bearer"},
@@ -454,7 +454,7 @@ func (s *stack) onboard(model restartModel) {
 	if connection.ID == "" {
 		s.t.Fatal("created model connection has no id")
 	}
-	s.mustDo(http.MethodPost, "/api/workspace/model-configurations", map[string]any{
+	s.mustDo(http.MethodPost, "/api/installation/model-configurations", map[string]any{
 		"name": "E2E OpenCode model", "backend": "opencode",
 		"binding": map[string]any{"kind": "connection", "connectionId": connection.ID, "modelId": model.id},
 	}, &configuration)
@@ -471,7 +471,7 @@ func (s *stack) onboard(model restartModel) {
 			{"templateId": "deliver", "name": "Deliver"},
 		},
 	}
-	s.mustDo(http.MethodPost, "/api/workspace/bootstrap-onboarding", body, nil)
+	s.mustDo(http.MethodPost, "/api/installation/bootstrap-onboarding", body, nil)
 	var agent map[string]any
 	s.mustDo(http.MethodGet, "/api/agents/Implement", nil, &agent)
 	binding, _ := agent["modelBinding"].(map[string]any)
@@ -512,7 +512,7 @@ func chatRequest(project string) map[string]any {
 func (s *stack) createChat(project string) chatView {
 	s.t.Helper()
 	var result chatView
-	s.mustDo(http.MethodPost, "/api/solo/sessions", chatRequest(project), &result)
+	s.mustDo(http.MethodPost, "/api/conversations", chatRequest(project), &result)
 	if result.ID == "" || result.ProjectID != project || result.SpaceID == "" {
 		s.t.Fatalf("missing chat binding: %+v", result)
 	}
@@ -521,7 +521,7 @@ func (s *stack) createChat(project string) chatView {
 
 func (s *stack) expectCapacityLimit(other string) {
 	s.t.Helper()
-	if code, err := s.do(http.MethodPost, "/api/solo/sessions", chatRequest(other), nil); code != http.StatusConflict {
+	if code, err := s.do(http.MethodPost, "/api/conversations", chatRequest(other), nil); code != http.StatusConflict {
 		s.t.Fatalf("second project got HTTP %d (%v), want capacity conflict", code, err)
 	}
 }
@@ -557,7 +557,7 @@ func (s *stack) waitGuest(id string) string {
 	var view chatView
 	deadline := time.Now().Add(6 * time.Minute)
 	for time.Now().Before(deadline) {
-		if err := s.getJSON("/api/solo/sessions/"+id, &view); err == nil {
+		if err := s.getJSON("/api/conversations/"+id, &view); err == nil {
 			switch view.Status {
 			case "running":
 				if view.Sandbox != nil && view.Sandbox.Name != "" && view.Sandbox.Status == "running" {
@@ -584,7 +584,7 @@ func (s *stack) waitGuest(id string) string {
 func (s *stack) submit(id, text string) admission {
 	s.t.Helper()
 	resp := admission{ClientID: uuid.NewString()}
-	s.mustDo(http.MethodPost, "/api/solo/sessions/"+id+"/turns", map[string]any{
+	s.mustDo(http.MethodPost, "/api/conversations/"+id+"/turns", map[string]any{
 		"text": text, "clientMessageId": resp.ClientID,
 	}, &resp)
 	s.checkReceipt(id, resp)
@@ -594,7 +594,7 @@ func (s *stack) submit(id, text string) admission {
 func (s *stack) checkReceipt(id string, want admission) {
 	s.t.Helper()
 	var receipt struct{ State, UserMsgID string }
-	s.mustDo(http.MethodGet, "/api/solo/sessions/"+id+"/receipts/"+want.ClientID, nil, &receipt)
+	s.mustDo(http.MethodGet, "/api/conversations/"+id+"/receipts/"+want.ClientID, nil, &receipt)
 	if want.UserMsgID == "" || receipt.State != "accepted" || receipt.UserMsgID != want.UserMsgID {
 		s.t.Fatalf("chat %s receipt %+v, expected acknowledgement %+v", id, receipt, want)
 	}
@@ -608,7 +608,7 @@ func (s *stack) waitReply(id, want, forbidden string) {
 			Messages []struct{ Role, Content, Status, Error string }
 			HasMore  bool
 		}
-		s.mustDo(http.MethodGet, "/api/solo/sessions/"+id+"/messages", nil, &page)
+		s.mustDo(http.MethodGet, "/api/conversations/"+id+"/messages", nil, &page)
 		if page.HasMore {
 			s.t.Fatalf("unexpected additional history in chat %s", id)
 		}

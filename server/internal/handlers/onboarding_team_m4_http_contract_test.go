@@ -11,15 +11,15 @@ import (
 	modelcatalog "github.com/cocofhu/grasp/internal/modelconfig/api/catalog"
 	"github.com/cocofhu/grasp/internal/onboarding"
 
+	"github.com/cocofhu/grasp/internal/installation"
 	onboardingapi "github.com/cocofhu/grasp/internal/onboarding/api"
-	"github.com/cocofhu/grasp/internal/workspace"
 )
 
 func TestM4OnboardingHTTPContract(t *testing.T) {
 	setSecretsKey(t)
 	hn := newHarness(t)
 	contract := newM4HTTPContract(t, hn)
-	const path = "/api/workspace/bootstrap-onboarding"
+	const path = "/api/installation/bootstrap-onboarding"
 
 	contract.record("anonymous", hn.doWithCookie(http.MethodPost, path, map[string]any{}, ""), http.StatusUnauthorized)
 	service := hn.h.Onboarding
@@ -38,7 +38,7 @@ func TestM4OnboardingHTTPContract(t *testing.T) {
 	request := map[string]any{"modelConfigurationId": "model-onboarding", "language": "en"}
 	first := contract.request("provision", http.MethodPost, path, request, http.StatusOK).(map[string]any)
 	retry := contract.request("idempotent", http.MethodPost, path, request, http.StatusOK).(map[string]any)
-	if first["soloAgentId"] != onboarding.OnboardingSoloAgentName || !reflect.DeepEqual(first, retry) {
+	if first["defaultAgentId"] != onboarding.DefaultAgentName || !reflect.DeepEqual(first, retry) {
 		t.Fatalf("changed bootstrap result: %v, retry %v", first, retry)
 	}
 	if names, ok := first["agentIds"].([]any); !ok || len(names) != 4 || !reflect.DeepEqual(names, retry["agentIds"]) {
@@ -62,7 +62,7 @@ func TestM4TeamHTTPContract(t *testing.T) {
 
 	seedOnboardingModel(t, hn)
 	models := onboarding.NewModelSelection(modelcatalog.NewConfigurations(hn.db), modelcatalog.NewConnections(hn.db).ResolveConfiguration)
-	team := onboarding.NewTeam(workspace.New(hn.db), hn.agents, models)
+	team := onboarding.NewTeam(installation.New(hn.db), hn.agents, models)
 	hn.h.Team = team
 	contract.request("malformed", http.MethodPost, path, 1, http.StatusBadRequest)
 	contract.request("missing_prefix", http.MethodPost, path, map[string]any{}, http.StatusBadRequest)

@@ -1,10 +1,11 @@
 package databasetest
 
 import (
+	"gorm.io/gorm"
+
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/serverschema"
-	"gorm.io/gorm"
 )
 
 var migratedSchema = database.NewSchema(serverschema.Tables(), serverschema.SeedInstallation)

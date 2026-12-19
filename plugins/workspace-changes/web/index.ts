@@ -10,6 +10,6 @@ const widget = {
 
 export function register(registry: FeatureRegistry) {
   registry.registerConversationWidget('toolbar', {
-    ...widget, id: 'workspace-changes', order: 10, surfaces: ['solo'],
+    ...widget, id: 'workspace-changes', order: 10, surfaces: ['conversation'],
   })
 }

@@ -9,17 +9,17 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gin-gonic/gin"
+	"gorm.io/driver/sqlite"
+	"gorm.io/gorm"
+
+	conversation "github.com/cocofhu/grasp/internal/conversation/api/storage"
 	identityapi "github.com/cocofhu/grasp/internal/identity/api"
 	identityfixtures "github.com/cocofhu/grasp/internal/identity/fixtures"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/notification"
 	notificationapi "github.com/cocofhu/grasp/internal/notification/api"
 	notificationhttp "github.com/cocofhu/grasp/internal/notification/httpapi"
-	solo "github.com/cocofhu/grasp/internal/solo/api/storage"
-
-	"github.com/gin-gonic/gin"
-	"gorm.io/driver/sqlite"
-	"gorm.io/gorm"
 )
 
 func setupNotificationHandler(t *testing.T) (*gin.Engine, *gorm.DB) {
@@ -32,12 +32,12 @@ func setupNotificationHandler(t *testing.T) (*gin.Engine, *gorm.DB) {
 	if err := db.AutoMigrate(
 		&models.NotificationRead{},
 		&models.NotificationBaseline{},
-		&models.SoloSession{},
+		&models.Conversation{},
 		identityfixtures.SessionTable(),
 	); err != nil {
 		t.Fatal(err)
 	}
-	svc := notification.New(db, solo.NewRecords(db))
+	svc := notification.New(db, conversation.NewRecords(db))
 	h := &Handlers{Notifications: svc}
 	r := gin.New()
 	api := r.Group("/api", func(c *gin.Context) {
@@ -50,10 +50,10 @@ func setupNotificationHandler(t *testing.T) (*gin.Engine, *gorm.DB) {
 func TestNotificationHandlersIsolationAndMarkAll(t *testing.T) {
 	r, db := setupNotificationHandler(t)
 	start := time.Date(2026, 8, 10, 12, 0, 0, 0, time.UTC)
-	for i, session := range []models.SoloSession{
-		{ID: "r1", UserID: "alice", Title: "one", Status: models.SoloStatusClosed},
-		{ID: "r2", UserID: "alice", Title: "two", Status: models.SoloStatusError},
-		{ID: "r3", UserID: "bob", Title: "private", Status: models.SoloStatusClosed},
+	for i, session := range []models.Conversation{
+		{ID: "r1", UserID: "alice", Title: "one", Status: models.ConversationStatusClosed},
+		{ID: "r2", UserID: "alice", Title: "two", Status: models.ConversationStatusError},
+		{ID: "r3", UserID: "bob", Title: "private", Status: models.ConversationStatusClosed},
 	} {
 		session.CreatedAt, session.UpdatedAt = start, start.Add(time.Duration(i+1)*time.Minute)
 		if err := db.Create(&session).Error; err != nil {

@@ -15,20 +15,20 @@ const authMocks = vi.hoisted(() => ({ isAdmin: true }))
 const apiMocks = vi.hoisted(() => ({
   getSettings: vi.fn(),
   updateSettings: vi.fn(),
-  updateWorkspace: vi.fn(),
+  updateInstallation: vi.fn(),
   sandboxCapacity: vi.fn(),
 }))
 
-const workspaceState = vi.hoisted(() => {
+const installationState = vi.hoisted(() => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports -- vi.hoisted runs before ESM imports
   const { ref } = require('vue') as typeof import('vue')
-  const workspace = ref<any>({ id: 'ws-1', name: 'Studio', description: 'Our studio', unknownModelDisplayName: '' })
+  const installation = ref<any>({ id: 'ws-1', name: 'Studio', description: 'Our studio', unknownModelDisplayName: '' })
   return {
-    workspace,
+    installation,
     loading: ref(false),
     error: ref(''),
-    ensureLoaded: vi.fn(async () => workspace.value),
-    reload: vi.fn(async () => workspace.value),
+    ensureLoaded: vi.fn(async () => installation.value),
+    reload: vi.fn(async () => installation.value),
   }
 })
 
@@ -40,7 +40,7 @@ vi.mock('@/lib/api/api', async () => {
       ...actual.api,
       getSettings: apiMocks.getSettings,
       updateSettings: apiMocks.updateSettings,
-      updateWorkspace: apiMocks.updateWorkspace,
+      updateInstallation: apiMocks.updateInstallation,
       sandboxCapacity: apiMocks.sandboxCapacity,
     },
   }
@@ -53,8 +53,8 @@ vi.mock('@/lib/composables/useAuth', async () => {
   }
 })
 
-vi.mock('@/lib/composables/useWorkspaceContext', () => ({
-  useWorkspaceContext: () => workspaceState,
+vi.mock('@/lib/composables/useInstallationContext', () => ({
+  useInstallationContext: () => installationState,
 }))
 
 import SettingsView from './SettingsView.vue'
@@ -94,10 +94,10 @@ function mountSettings(locale: 'zh-CN' | 'en' = 'zh-CN') {
 beforeEach(() => {
   apiMocks.sandboxCapacity.mockResolvedValue({ used: 0, limit: 3 })
   authMocks.isAdmin = true
-  workspaceState.workspace.value = { id: 'ws-1', name: 'Studio', description: 'Our studio', unknownModelDisplayName: '' }
-  workspaceState.loading.value = false
-  workspaceState.error.value = ''
-  apiMocks.updateWorkspace.mockImplementation(async (patch: Record<string, unknown>) => ({ ...workspaceState.workspace.value, ...patch }))
+  installationState.installation.value = { id: 'ws-1', name: 'Studio', description: 'Our studio', unknownModelDisplayName: '' }
+  installationState.loading.value = false
+  installationState.error.value = ''
+  apiMocks.updateInstallation.mockImplementation(async (patch: Record<string, unknown>) => ({ ...installationState.installation.value, ...patch }))
 })
 
 describe('SettingsView loading source lock', () => {
@@ -131,7 +131,7 @@ describe('SettingsView brand copy', () => {
     const saveButton = w.findAll('button').find((button) => button.text().includes('保存'))
     await saveButton!.trigger('click')
     await flushPromises()
-    expect(apiMocks.updateWorkspace).not.toHaveBeenCalled()
+    expect(apiMocks.updateInstallation).not.toHaveBeenCalled()
     expect(apiMocks.updateSettings).toHaveBeenCalledWith({
       brand_product_name: 'New Name',
       brand_home_subtitle: 'New subtitle',
@@ -295,7 +295,7 @@ describe('SettingsView loading states', () => {
     await flushPromises()
     expect(w.find('[data-testid="settings-denied"]').exists()).toBe(true)
     expect(w.find('[data-testid="settings-form-skeleton"]').exists()).toBe(false)
-    expect(w.find('[data-testid="workspace-info-section"]').exists()).toBe(false)
+    expect(w.find('[data-testid="installation-info-section"]').exists()).toBe(false)
     w.unmount()
   })
 })
@@ -424,7 +424,7 @@ describe('SettingsView grouped form behavior', () => {
   })
 })
 
-describe('SettingsView workspace information on the general page', () => {
+describe('SettingsView installation information on the general page', () => {
   function saveButton(w: ReturnType<typeof mountSettings>) {
     return w.findAll('button').find((button) => button.text() === '保存')!
   }
@@ -434,44 +434,44 @@ describe('SettingsView workspace information on the general page', () => {
     apiMocks.getSettings.mockResolvedValue(SETTINGS)
     apiMocks.updateSettings.mockResolvedValue(SETTINGS)
     apiMocks.sandboxCapacity.mockResolvedValue({ used: 0, limit: 3 })
-    apiMocks.updateWorkspace.mockImplementation(async (patch: Record<string, unknown>) => ({ ...workspaceState.workspace.value, ...patch }))
+    apiMocks.updateInstallation.mockImplementation(async (patch: Record<string, unknown>) => ({ ...installationState.installation.value, ...patch }))
   })
 
-  it('places workspace information above brand copy and keeps a single footer', async () => {
+  it('places installation information above brand copy and keeps a single footer', async () => {
     const w = mountSettings()
     await flushPromises()
     const titles = w.findAll('h2').map((heading) => heading.text())
-    expect(titles).toEqual(['工作区信息', '品牌文案', '沙箱资源'])
+    expect(titles).toEqual(['平台信息', '品牌文案', '沙箱资源'])
     expect(w.findAll('[data-testid="settings-save-actions"]')).toHaveLength(1)
-    expect(w.get('#workspace-meta-name').element).toHaveProperty('value', 'Studio')
-    expect(w.find('[data-testid="workspace-meta-unknown-display-clear"]').exists()).toBe(false)
+    expect(w.get('#installation-meta-name').element).toHaveProperty('value', 'Studio')
+    expect(w.find('[data-testid="installation-meta-unknown-display-clear"]').exists()).toBe(false)
     expect(w.get('[data-testid="settings-save-actions"]').text()).toContain('重置')
     expect(w.get('[data-testid="settings-save-actions"]').text()).toContain('保存')
     w.unmount()
   })
 
-  it('submits only the workspace when its fields change', async () => {
+  it('submits only the installation when its fields change', async () => {
     const w = mountSettings()
     await flushPromises()
-    await w.get('#workspace-meta-name').setValue('New studio')
-    await w.get('#workspace-meta-desc').setValue('A shared workspace')
+    await w.get('#installation-meta-name').setValue('New studio')
+    await w.get('#installation-meta-desc').setValue('A shared installation')
     await saveButton(w).trigger('click')
     await flushPromises()
-    expect(apiMocks.updateWorkspace).toHaveBeenCalledWith({ name: 'New studio', description: 'A shared workspace', unknownModelDisplayName: '' })
+    expect(apiMocks.updateInstallation).toHaveBeenCalledWith({ name: 'New studio', description: 'A shared installation', unknownModelDisplayName: '' })
     expect(apiMocks.updateSettings).not.toHaveBeenCalled()
-    expect(workspaceState.workspace.value.name).toBe('New studio')
+    expect(installationState.installation.value.name).toBe('New studio')
     expect(w.get('[data-testid="settings-save-actions"]').text()).toContain('已保存')
     expect(saveButton(w).attributes('disabled')).toBeDefined()
     w.unmount()
   })
 
-  it('submits only changed platform values when workspace information is untouched', async () => {
+  it('submits only changed platform values when installation information is untouched', async () => {
     const w = mountSettings()
     await flushPromises()
     await w.get('#setting-max_sandboxes').setValue('8')
     await saveButton(w).trigger('click')
     await flushPromises()
-    expect(apiMocks.updateWorkspace).not.toHaveBeenCalled()
+    expect(apiMocks.updateInstallation).not.toHaveBeenCalled()
     expect(apiMocks.updateSettings).toHaveBeenCalledWith({ max_sandboxes: 8 })
     w.unmount()
   })
@@ -487,12 +487,12 @@ describe('SettingsView workspace information on the general page', () => {
     await flushPromises()
     expect(w.get('#setting-sandbox_memory_mb').attributes('aria-describedby')).toContain('lock-sandbox_memory_mb')
     expect(w.get('#lock-sandbox_memory_mb').text()).toContain('环境变量锁定')
-    await w.get('#workspace-meta-name').setValue('Renamed')
+    await w.get('#installation-meta-name').setValue('Renamed')
     await w.get('#setting-max_sandboxes').setValue('9')
     await w.get('#setting-sandbox_memory_mb').setValue('2048')
     await saveButton(w).trigger('click')
     await flushPromises()
-    expect(apiMocks.updateWorkspace).toHaveBeenCalledWith(expect.objectContaining({ name: 'Renamed' }))
+    expect(apiMocks.updateInstallation).toHaveBeenCalledWith(expect.objectContaining({ name: 'Renamed' }))
     expect(apiMocks.updateSettings).toHaveBeenCalledWith({ max_sandboxes: 9 })
     expect(apiMocks.updateSettings.mock.calls[0]![0]).not.toHaveProperty('brand_product_name')
     expect(apiMocks.updateSettings.mock.calls[0]![0]).not.toHaveProperty('sandbox_memory_mb')
@@ -502,24 +502,24 @@ describe('SettingsView workspace information on the general page', () => {
   it('blocks both requests when the name, display name, or sandbox limit is invalid', async () => {
     const w = mountSettings()
     await flushPromises()
-    await w.get('#workspace-meta-name').setValue('   ')
+    await w.get('#installation-meta-name').setValue('   ')
     await w.get('#setting-max_sandboxes').setValue('8')
     await saveButton(w).trigger('click')
-    expect(apiMocks.updateWorkspace).not.toHaveBeenCalled()
+    expect(apiMocks.updateInstallation).not.toHaveBeenCalled()
     expect(apiMocks.updateSettings).not.toHaveBeenCalled()
-    expect(w.get('[data-testid="workspace-meta-name-error"]').text()).toContain('工作区名称不能为空')
+    expect(w.get('[data-testid="installation-meta-name-error"]').text()).toContain('平台名称不能为空')
 
-    await w.get('#workspace-meta-name').setValue('Studio')
-    await w.get('[data-testid="workspace-meta-unknown-display"]').setValue('x'.repeat(65))
+    await w.get('#installation-meta-name').setValue('Studio')
+    await w.get('[data-testid="installation-meta-unknown-display"]').setValue('x'.repeat(65))
     await saveButton(w).trigger('click')
-    expect(apiMocks.updateWorkspace).not.toHaveBeenCalled()
+    expect(apiMocks.updateInstallation).not.toHaveBeenCalled()
     expect(apiMocks.updateSettings).not.toHaveBeenCalled()
-    expect(w.get('[data-testid="workspace-meta-unknown-display-error"]').text()).toContain('64')
+    expect(w.get('[data-testid="installation-meta-unknown-display-error"]').text()).toContain('64')
 
-    await w.get('[data-testid="workspace-meta-unknown-display"]').setValue('gpt-5')
+    await w.get('[data-testid="installation-meta-unknown-display"]').setValue('gpt-5')
     await w.get('#setting-max_sandboxes').setValue('0')
     await saveButton(w).trigger('click')
-    expect(apiMocks.updateWorkspace).not.toHaveBeenCalled()
+    expect(apiMocks.updateInstallation).not.toHaveBeenCalled()
     expect(apiMocks.updateSettings).not.toHaveBeenCalled()
     expect(w.get('[role="alert"]').text()).toContain('不能小于 1')
     w.unmount()
@@ -529,13 +529,13 @@ describe('SettingsView workspace information on the general page', () => {
     apiMocks.updateSettings.mockRejectedValueOnce(new Error('platform down'))
     const w = mountSettings()
     await flushPromises()
-    await w.get('#workspace-meta-name').setValue('Kept')
+    await w.get('#installation-meta-name').setValue('Kept')
     await w.get('#setting-max_sandboxes').setValue('8')
     await saveButton(w).trigger('click')
     await flushPromises()
     expect(w.get('[role="alert"]').text()).toBe('平台参数保存失败：platform down')
-    expect(w.get('[role="alert"]').text()).not.toContain('工作区信息保存失败')
-    expect(workspaceState.workspace.value.name).toBe('Kept')
+    expect(w.get('[role="alert"]').text()).not.toContain('平台信息保存失败')
+    expect(installationState.installation.value.name).toBe('Kept')
     expect(w.get('#setting-max_sandboxes').element).toHaveProperty('value', '8')
     expect(saveButton(w).attributes('disabled')).toBeUndefined()
 
@@ -545,33 +545,33 @@ describe('SettingsView workspace information on the general page', () => {
     })
     await saveButton(w).trigger('click')
     await flushPromises()
-    expect(apiMocks.updateWorkspace).toHaveBeenCalledTimes(1)
+    expect(apiMocks.updateInstallation).toHaveBeenCalledTimes(1)
     expect(apiMocks.updateSettings).toHaveBeenCalledTimes(2)
     expect(saveButton(w).attributes('disabled')).toBeDefined()
     w.unmount()
   })
 
-  it('retains workspace edits when only that side fails', async () => {
-    apiMocks.updateWorkspace.mockRejectedValueOnce(new Error('workspace down'))
+  it('retains installation edits when only that side fails', async () => {
+    apiMocks.updateInstallation.mockRejectedValueOnce(new Error('installation down'))
     apiMocks.updateSettings.mockResolvedValueOnce({
       ...SETTINGS,
       items: SETTINGS.items.map((item) => item.key === 'max_sandboxes' ? { ...item, value: 8 } : item),
     })
     const w = mountSettings()
     await flushPromises()
-    await w.get('#workspace-meta-name').setValue('Still editing')
+    await w.get('#installation-meta-name').setValue('Still editing')
     await w.get('#setting-max_sandboxes').setValue('8')
     await saveButton(w).trigger('click')
     await flushPromises()
-    expect(w.get('[role="alert"]').text()).toBe('工作区信息保存失败：workspace down')
+    expect(w.get('[role="alert"]').text()).toBe('平台信息保存失败：installation down')
     expect(w.get('[role="alert"]').text()).not.toContain('平台参数保存失败')
-    expect(w.get('#workspace-meta-name').element).toHaveProperty('value', 'Still editing')
+    expect(w.get('#installation-meta-name').element).toHaveProperty('value', 'Still editing')
     expect(w.get('#setting-max_sandboxes').element).toHaveProperty('value', '8')
-    expect(workspaceState.workspace.value.name).toBe('Studio')
+    expect(installationState.installation.value.name).toBe('Studio')
     expect(saveButton(w).attributes('disabled')).toBeUndefined()
     await saveButton(w).trigger('click')
     await flushPromises()
-    expect(apiMocks.updateWorkspace).toHaveBeenCalledTimes(2)
+    expect(apiMocks.updateInstallation).toHaveBeenCalledTimes(2)
     expect(apiMocks.updateSettings).toHaveBeenCalledTimes(1)
     w.unmount()
   })
@@ -579,15 +579,15 @@ describe('SettingsView workspace information on the general page', () => {
   it('hides the saved status after clearing a display name that was just saved', async () => {
     const w = mountSettings()
     await flushPromises()
-    await w.get('[data-testid="workspace-meta-unknown-display"]').setValue('gpt-5')
+    await w.get('[data-testid="installation-meta-unknown-display"]').setValue('gpt-5')
     await saveButton(w).trigger('click')
     await flushPromises()
-    expect(apiMocks.updateWorkspace).toHaveBeenCalledTimes(1)
+    expect(apiMocks.updateInstallation).toHaveBeenCalledTimes(1)
     expect(w.get('[data-testid="settings-save-actions"]').text()).toContain('已保存')
 
-    await w.get('[data-testid="workspace-meta-unknown-display-clear"]').trigger('click')
-    expect(apiMocks.updateWorkspace).toHaveBeenCalledTimes(1)
-    expect(w.get('[data-testid="workspace-meta-unknown-display"]').element).toHaveProperty('value', '')
+    await w.get('[data-testid="installation-meta-unknown-display-clear"]').trigger('click')
+    expect(apiMocks.updateInstallation).toHaveBeenCalledTimes(1)
+    expect(w.get('[data-testid="installation-meta-unknown-display"]').element).toHaveProperty('value', '')
     expect(w.get('[data-testid="settings-save-actions"]').text()).not.toContain('已保存')
     expect(saveButton(w).attributes('disabled')).toBeUndefined()
     w.unmount()
@@ -597,7 +597,7 @@ describe('SettingsView workspace information on the general page', () => {
     apiMocks.updateSettings.mockRejectedValueOnce(new Error('platform down'))
     const w = mountSettings('en')
     await flushPromises()
-    await w.get('#workspace-meta-name').setValue('Kept')
+    await w.get('#installation-meta-name').setValue('Kept')
     await w.get('#setting-max_sandboxes').setValue('8')
     await w.findAll('button').find((button) => button.text() === 'Save')!.trigger('click')
     await flushPromises()
@@ -607,17 +607,17 @@ describe('SettingsView workspace information on the general page', () => {
   })
 
   it('clears the display name locally and saves it with the footer', async () => {
-    workspaceState.workspace.value = { ...workspaceState.workspace.value, unknownModelDisplayName: 'gpt-5' }
+    installationState.installation.value = { ...installationState.installation.value, unknownModelDisplayName: 'gpt-5' }
     const w = mountSettings()
     await flushPromises()
-    await w.get('[data-testid="workspace-meta-unknown-display-clear"]').trigger('click')
-    expect(apiMocks.updateWorkspace).not.toHaveBeenCalled()
-    expect(w.get('[data-testid="workspace-meta-unknown-display"]').element).toHaveProperty('value', '')
+    await w.get('[data-testid="installation-meta-unknown-display-clear"]').trigger('click')
+    expect(apiMocks.updateInstallation).not.toHaveBeenCalled()
+    expect(w.get('[data-testid="installation-meta-unknown-display"]').element).toHaveProperty('value', '')
     expect(w.get('[data-testid="settings-save-actions"]').text()).not.toContain('已保存')
     expect(saveButton(w).attributes('disabled')).toBeUndefined()
     await saveButton(w).trigger('click')
     await flushPromises()
-    expect(apiMocks.updateWorkspace).toHaveBeenCalledWith(expect.objectContaining({ unknownModelDisplayName: '' }))
+    expect(apiMocks.updateInstallation).toHaveBeenCalledWith(expect.objectContaining({ unknownModelDisplayName: '' }))
     expect(apiMocks.updateSettings).not.toHaveBeenCalled()
     w.unmount()
   })
@@ -625,29 +625,29 @@ describe('SettingsView workspace information on the general page', () => {
   it('resets both drafts and ignores a save that finishes after leaving the page', async () => {
     const w = mountSettings()
     await flushPromises()
-    await w.get('#workspace-meta-name').setValue('Temporary')
+    await w.get('#installation-meta-name').setValue('Temporary')
     await w.get('#setting-max_sandboxes').setValue('8')
     await w.findAll('button').find((button) => button.text() === '重置')!.trigger('click')
-    expect(w.get('#workspace-meta-name').element).toHaveProperty('value', 'Studio')
+    expect(w.get('#installation-meta-name').element).toHaveProperty('value', 'Studio')
     expect(w.get('#setting-max_sandboxes').element).toHaveProperty('value', '3')
 
     let resolveSave!: (value: unknown) => void
-    apiMocks.updateWorkspace.mockReturnValueOnce(new Promise((resolve) => { resolveSave = resolve }))
-    await w.get('#workspace-meta-name').setValue('Late')
+    apiMocks.updateInstallation.mockReturnValueOnce(new Promise((resolve) => { resolveSave = resolve }))
+    await w.get('#installation-meta-name').setValue('Late')
     await saveButton(w).trigger('click')
     w.unmount()
     resolveSave({ id: 'ws-1', name: 'Late', description: 'Our studio', unknownModelDisplayName: '' })
     await flushPromises()
-    expect(workspaceState.workspace.value.name).toBe('Studio')
+    expect(installationState.installation.value.name).toBe('Studio')
   })
 
-  it('does not show a saveable workspace form when workspace context failed', async () => {
-    workspaceState.workspace.value = null
-    workspaceState.error.value = 'workspace unavailable'
+  it('does not show a saveable installation form when installation context failed', async () => {
+    installationState.installation.value = null
+    installationState.error.value = 'installation unavailable'
     const w = mountSettings()
     await flushPromises()
     expect(w.find('[data-testid="settings-failed"]').exists()).toBe(true)
-    expect(w.find('#workspace-meta-name').exists()).toBe(false)
+    expect(w.find('#installation-meta-name').exists()).toBe(false)
     expect(w.find('[data-testid="settings-save-actions"]').exists()).toBe(false)
     w.unmount()
   })

@@ -261,22 +261,22 @@
       "id": "015",
       "zh-CN": {
         "title": "查页面卡顿",
-        "summary": "查卡顿开 Solo，10 分钟定位 Top 3 病因！",
+        "summary": "查卡顿开 Conversation，10 分钟定位 Top 3 病因！",
         "dialogue": [
           [["DeepSeek娘", "订单页慢成蜗牛，得先写份排查方案吗？"]],
-          [["GLM娘", "先开Solo会话，进沙箱看看现场！"]],
+          [["GLM娘", "先开Conversation会话，进沙箱看看现场！"]],
           [["GPT娘", "10分钟就揪出慢查询和冗余渲染了？"]],
-          [["GLM娘", "查卡顿开Solo当侦探，找准病因再动刀！"]]
+          [["GLM娘", "查卡顿开Conversation当侦探，找准病因再动刀！"]]
         ]
       },
       "en": {
         "title": "Debugging a Slow Page",
-        "summary": "Open Solo to pinpoint the Top 3 bottlenecks in 10 minutes!",
+        "summary": "Open Conversation to pinpoint the Top 3 bottlenecks in 10 minutes!",
         "dialogue": [
           [["DeepSeek-chan", "The Orders page crawls. Should I write a long plan first?"]],
-          [["GLM-chan", "Open Solo and dive straight into the code!"]],
+          [["GLM-chan", "Open Conversation and dive straight into the code!"]],
           [["GPT-chan", "You nailed the slow queries and extra renders in ten minutes?"]],
-          [["GLM-chan", "Use Solo as your detective first—diagnose cleanly before cutting code!"]]
+          [["GLM-chan", "Use Conversation as your detective first—diagnose cleanly before cutting code!"]]
         ]
       }
     },

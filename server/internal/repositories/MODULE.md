@@ -18,9 +18,9 @@ Repository manages Git repositories for project workspaces, including clone addr
 
 ## Public API
 
-- `api` provides repository values and catalog operations. The Projects module uses the catalog to freeze repository selections. Solo reads and writes the same catalog.
+- `api` provides repository values and catalog operations. The Projects module uses the catalog to freeze repository selections. Conversation reads and writes the same catalog.
 - `internal/app` normalizes inputs, sorts repositories, and freezes repository values. Git credential validation and Runtime share the Codehosting protocol, origin, and scope matching rules. Runtime and Sandbox query the current commit author and credential.
-- Solo reads activity counts from tables owned by Solo. HTTP repository details compute counts from the same frozen repository list.
+- Conversation reads activity counts from tables owned by Conversation. HTTP repository details compute counts from the same frozen repository list.
 
 ## Allowed dependencies
 

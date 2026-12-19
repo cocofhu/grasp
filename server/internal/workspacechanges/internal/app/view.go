@@ -4,10 +4,11 @@ import (
 	"errors"
 	"net/http"
 
+	"gorm.io/gorm"
+
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/workspacechanges/api"
 	"github.com/cocofhu/grasp/internal/workspacechanges/internal/store"
-	"gorm.io/gorm"
 )
 
 func archiveError(err error) error {

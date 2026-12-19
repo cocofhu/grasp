@@ -38,7 +38,7 @@ func (*Provider) ListModels(context.Context) ([]provider.Model, error) {
 	return provider.KimiCodeModels(), nil
 }
 
-// AuthEnv copies the workspace credential onto APIKeyEnv. Exporting
+// AuthEnv copies the installation credential onto APIKeyEnv. Exporting
 // MOONSHOT_API_KEY alone does not authenticate this CLI.
 func (*Provider) AuthEnv(env []string) []string {
 	for _, key := range provider.KimiCodeAuthKeys() {

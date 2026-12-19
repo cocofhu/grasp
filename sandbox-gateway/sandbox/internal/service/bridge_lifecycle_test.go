@@ -333,7 +333,7 @@ func TestBrowserToolsNeverAddHiddenInstructionsToChat(t *testing.T) {
 		return prompt
 	}
 	if prompt := send(first, "chat", "no browser", nil); prompt != "no browser" {
-		t.Fatalf("Solo prompt without browser MCP = %q", prompt)
+		t.Fatalf("Conversation prompt without browser MCP = %q", prompt)
 	}
 
 	native, err := b.connect(openSpec{

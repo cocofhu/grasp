@@ -5,9 +5,10 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/gin-gonic/gin"
+
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/clicatalog"
-	"github.com/gin-gonic/gin"
 )
 
 // ListCliBackendModels answers a tool's platform model choices. OpenCode official

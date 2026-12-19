@@ -4,11 +4,12 @@ import (
 	"context"
 	"time"
 
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
+
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/tokenledger/api"
 	"github.com/cocofhu/grasp/internal/tokenledger/internal/store"
-	"gorm.io/gorm"
-	"gorm.io/gorm/clause"
 )
 
 const totalSQL = "input_tokens + output_tokens + cache_read_tokens + cache_write_tokens"
@@ -82,7 +83,7 @@ func SourceTotals(ctx context.Context, db *gorm.DB) ([]api.SourceTotal, error) {
 
 func SessionUsage(ctx context.Context, db *gorm.DB, sessionID string) (api.UsageByModel, error) {
 	var buckets []api.ModelBucket
-	scope := db.WithContext(ctx).Where("source = ? AND session_id = ?", api.SourceSolo, sessionID)
+	scope := db.WithContext(ctx).Where("source = ? AND session_id = ?", api.SourceConversation, sessionID)
 	// Group by the exact key even when the database uses a case-insensitive collation.
 	modelKeyGroup := "HEX(model_key)"
 	if db.Dialector.Name() == string(config.DatabaseDriverPostgres) {

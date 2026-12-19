@@ -4,8 +4,8 @@ import { useI18n } from 'vue-i18n'
 import { api } from '@/lib/api/api'
 import type { Repository } from '@/lib/api/apiTypes'
 import type { Space, SpaceInput } from '@/lib/api/clients/projectsClient'
-import { soloErrorText } from '@/lib/solo/soloErrors'
-import RepositoryDrawer from '@/components/solo/RepositoryDrawer.vue'
+import { conversationErrorText } from '@/lib/conversation/conversationErrors'
+import RepositoryDrawer from '@/components/conversation/RepositoryDrawer.vue'
 import Icon from '@/components/ui/Icon.vue'
 
 const { parent, repositoryId } = defineProps<{ parent?: Space; repositoryId?: string }>()
@@ -42,7 +42,7 @@ async function load() {
   try {
     repositories.value = await api.listRepositories()
   } catch (e) {
-    error.value = soloErrorText(e, t, te, locale.value)
+    error.value = conversationErrorText(e, t, te, locale.value)
   } finally {
     loading.value = false
   }

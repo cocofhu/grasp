@@ -60,7 +60,7 @@
       "hasMore": false,
       "items": [
         {
-          "action": "workspace.config",
+          "action": "installation.config",
           "actor": "member",
           "callerKind": "member",
           "id": "aud-d",
@@ -360,7 +360,7 @@
       "hasMore": false,
       "items": [
         {
-          "action": "workspace.config",
+          "action": "installation.config",
           "actor": "member",
           "callerKind": "member",
           "id": "aud-d",

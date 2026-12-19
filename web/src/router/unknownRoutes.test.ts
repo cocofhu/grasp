@@ -9,7 +9,7 @@ vi.mock('@/lib/shared/routePending', () => ({ installRoutePendingGuards: () => {
 // rendering so navigating lazy routes does not compile their unrelated UI trees.
 vi.mock('@/views/LoginView.vue', () => ({ default: { render: () => null } }))
 vi.mock('@/views/DashboardView.vue', () => ({ default: { render: () => null } }))
-vi.mock('@/views/SoloView.vue', () => ({ default: { render: () => null } }))
+vi.mock('@/views/ConversationPage.vue', () => ({ default: { render: () => null } }))
 vi.mock('@/views/SettingsView.vue', () => ({ default: { render: () => null } }))
 
 const { createAppRouter } = await import('./index')
@@ -38,9 +38,9 @@ describe('unknown routes', () => {
 
   it('accepts workspace creation parameters only on a current route', async () => {
     const router = createAppRouter(createMemoryHistory())
-    await router.push('/solo?q=past#list')
+    await router.push('/conversations?q=past#list')
     expect(router.currentRoute.value.fullPath).toBe('/dashboard')
-    await router.push('/solo?new=1&space=branch&agent=Builder')
+    await router.push('/conversations?new=1&space=branch&agent=Builder')
     expect(router.currentRoute.value.fullPath).toBe('/dashboard')
     await router.push('/dashboard?new=1&space=branch&agent=Builder')
     expect(router.currentRoute.value.fullPath).toBe('/dashboard?new=1&space=branch&agent=Builder')
@@ -48,7 +48,7 @@ describe('unknown routes', () => {
 
   it('opens a session directly by id', async () => {
     const router = createAppRouter(createMemoryHistory())
-    await router.push('/solo/s-1')
-    expect(router.currentRoute.value.name).toBe('solo-session')
+    await router.push('/conversations/s-1')
+    expect(router.currentRoute.value.name).toBe('conversation-session')
   })
 })

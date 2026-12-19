@@ -16,11 +16,11 @@ const sample: Artifact = { id: 'art-1', name: 'notes.md', kind: 'markdown', sess
 let treeCalls = 0
 let listCalls = 0
 const delay = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
-api.listSoloSessions = async () => {
+api.listConversations = async () => {
   treeCalls += 1
   if (scenario === 'pending') await delay(delayMs)
   if (scenario === 'fail' && treeCalls === 1) { await delay(100); throw new Error('network') }
-  return { sessions: [{ id: 'run-1', title:'Notes'}, { id:'run-2', title:'Review'}] } as Awaited<ReturnType<typeof api.listSoloSessions>>
+  return { sessions: [{ id: 'run-1', title:'Notes'}, { id:'run-2', title:'Review'}] } as Awaited<ReturnType<typeof api.listConversations>>
 }
 api.listArtifacts = async () => {
   listCalls += 1

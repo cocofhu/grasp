@@ -32,8 +32,9 @@ type SandboxView struct {
 // PublicView projects the public fields of the sandbox record and its live status.
 func (v SandboxView) PublicView() sandboxapi.View {
 	return sandboxapi.View{
-		ID: v.ID, ProjectID: v.ProjectID, ProjectOwner: v.ProjectOwner, Name: v.Name, Profile: v.Profile, Status: string(v.Status),
-		RepoURL: v.RepoURL, Error: v.Error,
+		KeepAlive: v.KeepAlive,
+		ID:        v.ID, ProjectID: v.ProjectID, ProjectOwner: v.ProjectOwner, Name: v.Name, Profile: v.Profile, Status: string(v.Status),
+		Error:        v.Error,
 		LastActiveAt: v.LastActiveAt, ModelActiveAt: v.ModelActiveAt, RecoveryKind: string(v.RecoveryKind),
 		CleanupPending: v.CleanupPending, DestroyAt: v.DestroyAt, CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt,
 		ContainerStatus: string(v.ContainerStatus), Busy: v.Busy, Connected: v.Connected,

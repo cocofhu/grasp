@@ -143,7 +143,6 @@ var statusExceptions = map[string]string{
 	"ModelCatalogUnavailable":    "pre-existing: 503 and in-band 200",
 	"OpenCodeCatalogUnavailable": "pre-existing: 503 and in-band 200",
 	"SharedAgentUnavailable":     "pre-existing: 404 and 500; review",
-	"WorkspaceUnavailable":       "pre-existing: 409 and 500; review",
 }
 
 func TestCodeKeepsOneStatus(t *testing.T) {

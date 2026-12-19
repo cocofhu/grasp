@@ -37,7 +37,7 @@ describe('groupBySession', () => {
   })
 
   it('trims uuid-style session ids to the first segment', () => {
-    expect(sessionIdShort('solo-388ce786-9f3d-4f6f-8d33-bd89c2820a1b')).toBe('#solo-388ce786')
+    expect(sessionIdShort('conversation-388ce786-9f3d-4f6f-8d33-bd89c2820a1b')).toBe('#conversation-388ce786')
     expect(sessionIdShort('388ce786-9f3d-4f6f-8d33-bd89c2820a1b')).toBe('#388ce786')
   })
 

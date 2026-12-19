@@ -10,6 +10,7 @@ import (
 	_ "github.com/cocofhu/grasp/internal/filestore" // registers file-backed payload serializers
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/prompts"
+	"github.com/cocofhu/grasp/internal/repositories/api/reporef"
 )
 
 // EnvEntry is one session-scoped sandbox OS environment variable (key/value + secret flag).
@@ -20,12 +21,12 @@ type EnvEntry struct {
 	Secret bool   `json:"secret,omitempty"`
 }
 
-// Workspace stores installation-wide settings.
-type Workspace struct {
+// InstallationProfile stores installation-wide settings.
+type InstallationProfile struct {
 	ID          string `gorm:"primaryKey" json:"-"`
 	Name        string `gorm:"size:191" json:"name"`
 	Description string `json:"description"`
-	// UnknownModelDisplayName is an optional workspace-level display alias for the
+	// UnknownModelDisplayName is an optional installation-level display alias for the
 	// 「未知/未分桶」token bucket. Empty means use the default label. Does not
 	// change persisted UsageByModel keys or merge with real model buckets.
 	UnknownModelDisplayName string    `json:"unknownModelDisplayName,omitempty"`
@@ -371,6 +372,8 @@ type SteerItem struct {
 
 // Sandbox tracks one durable project allocation across guest replacements.
 type Sandbox struct {
+	// KeepAlive protects this project from automatic idle reclaim.
+	KeepAlive bool `gorm:"not null;default:false" json:"keepAlive"`
 	// The unique project binding survives host sleep and gateway ID changes.
 	ProjectID    *string `gorm:"size:64;uniqueIndex" json:"projectId,omitempty"`
 	ProjectOwner string  `gorm:"size:191" json:"-"`
@@ -386,10 +389,10 @@ type Sandbox struct {
 	Host           string            `json:"-"`
 	ACPPort        int               `json:"-"`
 	CodeServerPort int               `json:"-"`
-	RepoURL        string            `json:"repoUrl,omitempty"`
+
 	// Repos holds initial repository bindings for the default workspace.
-	Repos []SessionRepo `gorm:"serializer:json" json:"-"`
-	Token string        `json:"-"`
+	Repos []reporef.SessionRepo `gorm:"serializer:json" json:"-"`
+	Token string                `json:"-"`
 
 	// Error carries the startup failure reason when Status == "error".
 	Error string `json:"error,omitempty"`
@@ -438,7 +441,7 @@ type SandboxLog struct {
 // Setting is a single UI-editable platform knob (key/value), forming a DB
 // override layer above the read-only config file. Value is a JSON-encoded
 // scalar so ints/bools/strings share one table. Only a small fixed set of keys
-// is used (platform scheduling params); see workspace.SettingsService.
+// is used (platform scheduling params); see installation.SettingsService.
 type Setting struct {
 	Key       string    `gorm:"primaryKey" json:"key"`
 	Value     string    `json:"value"`
@@ -488,10 +491,10 @@ type PreviewIssue struct {
 	CreatedAt time.Time          `json:"createdAt"`
 }
 
-// AllModels lists all tables in their original migration order.
-func AllModels(ledgerTables, workspaceChangeTables, shareTables, identityTables, sshKeyTables, credentialTables, modelconfigTables, repositoryTables, sandboxTables, soloTables []any) []any {
+// AllModels assembles the tables for a fresh installation.
+func AllModels(ledgerTables, workspaceChangeTables, shareTables, identityTables, sshKeyTables, credentialTables, modelconfigTables, repositoryTables, sandboxTables, conversationTables []any) []any {
 	return slices.Concat([]any{
-		&Workspace{},
+		&InstallationProfile{},
 		&Artifact{}, &ArtifactVersion{}, &ArtifactDelivery{},
 	}, sandboxTables, []any{
 		&Setting{},
@@ -501,14 +504,14 @@ func AllModels(ledgerTables, workspaceChangeTables, shareTables, identityTables,
 	}, credentialTables, modelconfigTables, shareTables, []any{
 		&NotificationRead{},
 		&NotificationBaseline{},
-	}, ledgerTables, repositoryTables, soloTables, []any{
+	}, ledgerTables, repositoryTables, conversationTables, []any{
 		&ChatPendingTurn{},
 		&ChatReceipt{},
 	}, sshKeyTables)
 }
 
-// WorkspaceID is the primary key of the singleton workspace row.
-const WorkspaceID = "default"
+// InstallationID is the primary key of the singleton installation row.
+const InstallationID = "default"
 
-// DefaultWorkspaceName is the display name of a newly created workspace.
-const DefaultWorkspaceName = "工作区"
+// DefaultInstallationName is the display name of a new installation.
+const DefaultInstallationName = "Grasp"

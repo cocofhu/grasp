@@ -105,7 +105,7 @@ cd grasp
 
 <br>
 
-- API Key 与 Git 凭据只在工作区凭据设置中配置，切勿提交到代码仓库。
+- API Key 与 Git 凭据只在平台凭据设置中配置，切勿提交到代码仓库。
 - 通过 digest 固定镜像版本，参见 [Release images and smoke](CONTRIBUTING.md#release-images-and-smoke)。
 - 使用反向代理时保留原始 Host 请求头及非默认端口（nginx 设置见 [SECURITY.md](SECURITY.md)）。登录与预览抽屉的来源校验会使用它。
 - 工作区页面默认禁止被 iframe 嵌入。需要嵌入门户时，把门户来源写进 `GRASP_FRAME_ANCESTORS`，详见 [server/CONFIGURATION.md](server/CONFIGURATION.md)。

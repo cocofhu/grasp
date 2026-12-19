@@ -6,7 +6,7 @@ info:
     OpenAPI contract for selected platform endpoints.
 
     **Pagination pattern (shared):** GET /api/artifacts,
-    and GET /api/workspace/audit always return the paginated
+    and GET /api/installation/audit always return the paginated
     envelope `{ items, total, page, pageSize, hasMore }` as implemented in
     `internal/handlers/pagination.go` (`parsePagination`, `paginatedResponse`).
     Omitted `page` / `pageSize` default to `1` / `20`; `maxPageSize=100`;
@@ -24,11 +24,11 @@ tags:
 
   - name: reporting
     description: Workspace analytics and platform status
-  - name: solo
-    description: Solo sessions and usage
+  - name: conversation
+    description: Conversations and usage
   - name: repositories
-    description: Git repositories available to Solo sessions
-  - name: workspace
+    description: Git repositories available to Conversations
+  - name: installation
     description: Workspace settings and totals
 
   - name: audit
@@ -47,13 +47,13 @@ tags:
     description: Installation, browser sessions, accounts, SSH public keys
 
   - name: reference
-    description: Search candidates scoped to a Solo session
+    description: Search candidates scoped to a Conversation
 
   - name: sandbox
     description: Sandbox observation and admission capacity
 
-  - name: soloflow
-    description: Solo turn execution and its waiting queue
+  - name: conversationops
+    description: Conversation turn execution and its waiting queue
   - name: preview
     description: Mounted previews and feedback
   - name: mcp

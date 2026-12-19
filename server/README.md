@@ -10,7 +10,7 @@
 
 ## ACP 后端怎么用
 
-各后端的 Key 统一保存在**工作区凭据**中，编码工具厂商授权与通用模型 API 账号分别保存。
+各后端的 Key 统一保存在**平台凭据**中，编码工具厂商授权与通用模型 API 账号分别保存。
 先在「模型」中保存编码工具、凭据和上游模型的具名配置，再让 Agent 绑定该配置或继承默认配置。
 下面的 CLI 环境变量仅说明运行时注入结果；站点等选项可由 Agent env 管理，模型路由以保存的配置为准。
 Codex 平台授权使用登录文件，启动前写入沙箱 `auth.json`。
@@ -32,20 +32,20 @@ Agent Studio 的 Env 页会按当前后端提示所需 Key;CodeBuddy / Trae 另�
 ### Cursor
 
 1. Meta:`acpBackend = cursor`(默认)。
-2. 工作区凭据「Cursor API Key」保存 Key(来自 Cursor Dashboard / CLI 登录后的 API Key)。
+2. 平台凭据「Cursor API Key」保存 Key(来自 Cursor Dashboard / CLI 登录后的 API Key)。
 
 无「国际/国内站」区分;全球一套端点。
 
 ### Claude Code
 
 1. Meta:`acpBackend = claude_code`。
-2. 工作区凭据「Claude Code API Key」保存 Key(来自 Anthropic Console)。
+2. 平台凭据「Claude Code API Key」保存 Key(来自 Anthropic Console)。
 3. 可选透传(平台不改写):Agent env 中的 `ANTHROPIC_BASE_URL` 等网关变量。
 
 ### CodeBuddy
 
 1. Meta:`acpBackend = codebuddy`。
-2. 工作区凭据「CodeBuddy API Key」保存 Key。
+2. 平台凭据「CodeBuddy API Key」保存 Key。
 3. **必须选对站点**(Key 与站点绑定;错站会 401 `not_found`)。在「新建模型组」选择平台凭据时一并选择站点(国际站 / 国内站 / iOA),
    模型组保存的站点(`toolSettings.site`)覆盖 Agent env 里的 `GRASP_CODEBUDDY_REGION`;Agent env 里手动写的 `CODEBUDDY_INTERNET_ENVIRONMENT` 仍然优先;
    未设置站点的旧模型组仍按下表读取 Agent env:
@@ -73,7 +73,7 @@ Agent Studio 的 Env 页会按当前后端提示所需 Key;CodeBuddy / Trae 另�
 ### Trae
 
 1. Meta:`acpBackend = trae`。
-2. 工作区凭据「Trae API Token」保存 CLI 登录令牌(须含 `trae-lt-` 前缀;注入沙箱时写成 `TRAECLI_PERSONAL_ACCESS_TOKEN`)。
+2. 平台凭据「Trae API Token」保存 CLI 登录令牌(须含 `trae-lt-` 前缀;注入沙箱时写成 `TRAECLI_PERSONAL_ACCESS_TOKEN`)。
 3. 令牌在 Trae 企业控制台 **个人信息 → 访问令牌 → CLI 登录令牌** 生成
    (见 [CLI 登录令牌](https://docs.trae.cn/cli_login-token);旗舰版)。
 4. 站点:在「新建模型组」选择平台凭据时选择;模型组的站点覆盖 Agent env 里的 `GRASP_TRAE_REGION`;手动写的 `TRAECLI_HOST`(如企业专属域名)仍然优先。
@@ -97,7 +97,7 @@ Agent Studio 的 Env 页会按当前后端提示所需 Key;CodeBuddy / Trae 另�
 
 ### OpenCode
 
-1. 工作区凭据中的「OpenCode CLI」保存官方 Key，域为 `tool_auth` / `toolId=opencode`。OpenCode（`opencode/<模型>`）与 OpenCode Go（`opencode-go/<模型>`）是两套订阅：各存一把同类型钥匙，用别名区分。一份模型配置只绑一把钥匙。保存时不核对钥匙属于哪一家，配错要到运行才失败。第三方模型服务的 Key 仍保存在「API 账号」。
+1. 平台凭据中的「OpenCode CLI」保存官方 Key，域为 `tool_auth` / `toolId=opencode`。OpenCode（`opencode/<模型>`）与 OpenCode Go（`opencode-go/<模型>`）是两套订阅：各存一把同类型钥匙，用别名区分。一份模型配置只绑一把钥匙。保存时不核对钥匙属于哪一家，配错要到运行才失败。第三方模型服务的 Key 仍保存在「API 账号」。
 2. 创建模型配置，选择 OpenCode CLI 和所需授权。官方模式可以使用 `opencode/<模型>` 或 `opencode-go/<模型>`，目录更新后两边都会出现。同一配置的主模型与辅助模型必须同属一家。没有非空模型时仍只启用 `opencode`；主模型留空但辅助模型全是 Go 时只启用 `opencode-go`。API 账号模式仍使用所选连接的原始模型 ID。
 3. 官方模式只注入选中的 Key，映射为 `OPENCODE_API_KEY`。非空模型全属 Go 时，隔离配置只启用原生 `opencode-go`；全属 Zen 或没有非空模型时仍只启用 `opencode`。不覆盖该 provider 的原生模型 SDK 与端点。旧全局、项目配置和账号不会覆盖路由；独立 data/state 目录保留会话历史。该模式要求 OpenCode >=1.4.1，不兼容的 CLI 会明确报错。
 4. API 账号模式继续按所选协议生成连接适配器，不复用厂商授权；模型 ID 中的 `/` 原样保留。厂商文档见 https://opencode.ai/docs/providers/ 与 https://opencode.ai/docs/go/
@@ -116,14 +116,14 @@ Agent Studio 的 Env 页会按当前后端提示所需 Key;CodeBuddy / Trae 另�
 ### Codex
 
 1. 在模型配置中选择 Codex，使用平台授权或兼容的 Responses API 账号，再让 Agent 绑定该配置。
-2. 平台授权在工作区凭据「Codex Login File」保存登录文件；通用 API Key 保存在「API 账号」，不能粘贴到登录文件字段。
+2. 平台授权在平台凭据「Codex Login File」保存登录文件；通用 API Key 保存在「API 账号」，不能粘贴到登录文件字段。
 3. 平台模式启动前把登录文件写到配置目录的 `auth.json`，不注入 `OPENAI_API_KEY`；缺文件时拒绝启动。API 账号模式使用明确选择的连接与模型。
 4. 平台模式一轮结束后若登录文件更新，加密写回同一条凭据；登录被拒绝或无法刷新时不写回。
 
 ### DeepSeek Harness
 
 1. 在「用编码工具」路径选择 **DeepSeek Harness**，或设置 Agent 的 `acpBackend = deepseek_harness`，使用原生 `dsh` 执行。
-2. 工作区凭据「DeepSeek Harness」保存官方 DeepSeek Key，创建模型配置时选择该授权；运行时把 `GRASP_DEEPSEEK_API_KEY` 映射为 `DEEPSEEK_API_KEY`，固定使用官方原生路由。通用模型 Key 保存为 API 账号，并通过兼容连接模式使用。
+2. 平台凭据「DeepSeek Harness」保存官方 DeepSeek Key，创建模型配置时选择该授权；运行时把 `GRASP_DEEPSEEK_API_KEY` 映射为 `DEEPSEEK_API_KEY`，固定使用官方原生路由。通用模型 Key 保存为 API 账号，并通过兼容连接模式使用。
 3. 官方模式默认 `deepseek-flash`，也可在模型配置中选择 `deepseek-v4-pro`。沙箱通过 ACP `session/set_config_option` 应用模型，不向 `dsh` 传 `--model`。
 4. `CONFIG_ROOT` 映射为 `DSH_HOME`。生成的 `AGENTS.md` 合并角色指令和显式 `alwaysApply: true` 的规则，保留条件规则原文件与完整 `skills/`。stdio/HTTP MCP 经 ACP 创建会话时传入。
 5. 沙箱镜像预装固定版本 `@deepseek-ai/dsh@0.2.1-rc.2`，需要 `IMAGE_LEVEL >= 2`。按服务端、沙箱镜像的顺序发布；已有旧镜像中的运行时热更新不会安装 dsh。
@@ -134,17 +134,17 @@ dsh ACP 文本按已提交的消息块推送，`usage_update` 仅表示上下文
 
 - 使用 [Kimi Code 订阅控制台](https://www.kimi.com/code/console) 创建的 API Key，保存为工作区的 Kimi Code 凭据。国内站连接 `https://api.kimi.com/coding/v1`，国际站连接 `https://api.kimi.ai/coding/v1`。
 - 模型使用订阅版 ID：`k3.1-pro`、`k3.1-pro-highspeed`、`k3`、`k3-256k`、`kimi-for-coding`（K2.8 Preview）和 `kimi-for-coding-highspeed`（K2.7 Code Highspeed），实际访问权限由订阅决定。旧配置中的 `kimi-k3.1-pro`、`kimi-k3.1-pro-highspeed` 和 `kimi-k3` 会映射到对应订阅模型。
-- 除 K2.7 Code Highspeed 外，上述模型提供 `low` / `high` / `max` 思考强度。Solo 默认使用模型提供的 `max`，没有 `max` 时使用列表最后一档。修改在下一轮应用，原生 ACP 确认后再请求模型；并行聊天的模型和强度配置独立保存。
+- 除 K2.7 Code Highspeed 外，上述模型提供 `low` / `high` / `max` 思考强度。Conversation 默认使用模型提供的 `max`，没有 `max` 时使用列表最后一档。修改在下一轮应用，原生 ACP 确认后再请求模型；并行聊天的模型和强度配置独立保存。
 
-### 模型目录与 Solo 会话设置
+### 模型目录与 会话设置
 
-- `GET /api/workspace/model-connections/:connectionId/models` 使用该连接绑定的 API 账号读取模型目录，仅返回 ID、名称和明确提供的能力信息，不写入连接的模型列表。标准模型目录不可用时返回 `{ "models": [], "error": "..." }`，可重试或手动填写；只有保存配置时选中的模型会追加到账号。
-- 创建 Solo 会话时可传 `reasoningEffort`；`POST /api/solo/sessions/:id/model` 可单独提交 `modelId`、`reasoningEffort` 或同时提交。省略模型会保留当前模型，空强度表示默认。仅接受当前模型及适配器提供的档位，明确的 `reasoning:false` 优先。
+- `GET /api/installation/model-connections/:connectionId/models` 使用该连接绑定的 API 账号读取模型目录，仅返回 ID、名称和明确提供的能力信息，不写入连接的模型列表。标准模型目录不可用时返回 `{ "models": [], "error": "..." }`，可重试或手动填写；只有保存配置时选中的模型会追加到账号。
+- 创建 会话时可传 `reasoningEffort`；`POST /api/conversations/:id/model` 可单独提交 `modelId`、`reasoningEffort` 或同时提交。省略模型会保留当前模型，空强度表示默认。仅接受当前模型及适配器提供的档位，明确的 `reasoning:false` 优先。
 - 模型与强度设置在下一轮开始前共同应用；失败恢复已确认设置，不影响正在运行的一轮。旧运行时继续支持模型选择，但不接受其未公布的非默认强度设置。
 
 ### 速查:凭据键 → 容器变量
 
-| acpBackend | 工作区凭据键 | 容器内 CLI 变量 |
+| acpBackend | 平台凭据键 | 容器内 CLI 变量 |
 |------------|------------|-----------------|
 | `cursor` | `GRASP_CURSOR_API_KEY` | `CURSOR_API_KEY` |
 | `claude_code` | `GRASP_CLAUDE_API_KEY` | `ANTHROPIC_API_KEY` |
@@ -176,7 +176,7 @@ Grasp、gateway 与箱内运行时的配置项、默认值和 E2B 最小清单�
 | `GRASP_MCP_ADVERTISE` | `http://host.docker.internal:<PORT>` | 沙箱回连 MCP 和下载运行时/配置包的 API 基址。远程部署需设置沙箱内可达的地址 |
 | `GRASP_PROFILES_ROOT` | `data/profiles` | Agent profile 规则根(挂入 `{configRoot}/rules`) |
 
-> 仓库地址和凭据来自用户选择的仓库。项目内授权的会话共享仓库文件，凭据由工作区凭据页面管理。
+> 仓库地址和凭据来自用户选择的仓库。项目内授权的会话共享仓库文件，凭据由平台凭据页面管理。
 
 ## 配置与存储
 
@@ -206,13 +206,13 @@ sandbox: { gateways, default_gateway, env, chat_idle_timeout_seconds, ... }
 ```
 
 > GitLab/代码托管**不在**这份服务端配置里：仓库地址和凭据选择走「设置 → 仓库」，凭据本身只走
-> 工作区凭据 UI，不是平台级配置。
+> 平台凭据 UI，不是平台级配置。
 
 环境变量覆盖(env 优先级最高,上表对应字段):`GRASP_PORT`、`GRASP_DB`、
 `GRASP_PROFILES_ROOT`、`GRASP_MCP_ADVERTISE`、
 `GRASP_SANDBOX_GATEWAYS`、`GRASP_CHAT_IDLE_SEC` 等。沙箱镜像不在本服务配置，由 sandbox-gateway 决定。
 
-> **ACP 与 Git 鉴权只来自工作区凭据**:各后端 API Key 与 Git Token / SSH 从工作区凭据解析后按需传给对应的会话或仓库，不进平台配置或镜像。Agent Studio 不继承工作区 env。
+> **ACP 与 Git 鉴权只来自平台凭据**:各后端 API Key 与 Git Token / SSH 从平台凭据解析后按需传给对应的会话或仓库，不进平台配置或镜像。Agent Studio 不继承工作区 env。
 
 完整选项表见 [`CONFIGURATION.md`](CONFIGURATION.md)。公开发布栈见仓库根
 `compose.release.yaml` 与 `./release-smoke.sh`；镜像发布见 `.github/workflows/publish-image.yml`。
@@ -251,10 +251,10 @@ GRASP_PORT=8090 \
 go run ./cmd/server
 ```
 
-先在工作区凭据 UI 保存 `acpBackend` 对应的鉴权，可附带 Git 凭据。
+先在平台凭据 UI 保存 `acpBackend` 对应的鉴权，可附带 Git 凭据。
 CodeBuddy / Trae 站点等非敏感选项的 env 写法见上文「ACP 后端怎么用」。
 
-调用 `POST /api/solo/sessions` 时指定 `projectId`。省略 `spaceId` 会使用项目默认工作区。手动创建的会话从空白开始。发送消息时附上唯一的 `clientMessageId`，重连后通过 `GET /api/solo/sessions/:id/receipts/:clientMessageId` 查询回执。同一请求重试时保留原编号和内容。
+调用 `POST /api/conversations` 时指定 `projectId`。省略 `spaceId` 会使用项目默认工作区。手动创建的会话从空白开始。发送消息时附上唯一的 `clientMessageId`，重连后通过 `GET /api/conversations/:id/receipts/:clientMessageId` 查询回执。同一请求重试时保留原编号和内容。
 
 产物、预览、嵌入页面和审计事件通过 `sessionId` 关联会话。会话在准备附件或交接任务时，只占用自己的队列锁。项目沙箱的启动和恢复另有独立的保护。
 
@@ -272,7 +272,7 @@ MCP 的 `workspace_create` 只准备工作区，返回 `spaceId` 和 `ready`。`
 
 ```bash
 go test ./...
-go test -race ./internal/chatsession ./internal/projects ./internal/soloflow/... ./internal/mcp
+go test -race ./internal/chatsession ./internal/projects ./internal/conversationops/... ./internal/mcp
 ```
 
 Docker 验收步骤和环境要求见 [共享沙箱集成测试](internal/sandboxops/resident/project_integration_test.go)。

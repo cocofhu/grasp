@@ -10,14 +10,15 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"golang.org/x/crypto/ssh"
+	"gorm.io/gorm"
+
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/identity/api"
 	"github.com/cocofhu/grasp/internal/identity/internal/store"
 	"github.com/cocofhu/grasp/internal/sshkey"
-	"golang.org/x/crypto/ssh"
-	"gorm.io/gorm"
 )
 
 const maxSSHKeysPerUser = 20

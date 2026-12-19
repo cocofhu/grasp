@@ -14,14 +14,14 @@ import (
 	"strings"
 	"time"
 
-	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
+	"github.com/gin-gonic/gin"
+	"github.com/rs/zerolog/log"
+	"gorm.io/gorm"
 
 	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/gin-gonic/gin"
-	"github.com/rs/zerolog/log"
-	"gorm.io/gorm"
+	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 )
 
 const (
@@ -32,11 +32,11 @@ const (
 
 // previewSession verifies the authenticated owner before exposing chat metadata.
 func (h *Handlers) previewSession(c *gin.Context) bool {
-	user, ok := h.soloReady(c)
+	user, ok := h.conversationReady(c)
 	if !ok {
 		return false
 	}
-	if _, err := h.Solo.SessionRecord(c.Param("id"), user); err != nil {
+	if _, err := h.Conversation.SessionRecord(c.Param("id"), user); err != nil {
 		writeError(c, err)
 		return false
 	}
@@ -165,7 +165,7 @@ func (h *Handlers) livePreviewUpstream(c *gin.Context, reg mcp.PreviewPort, requ
 				cancel()
 				// Restoration can exceed the short upstream health-probe budget.
 				if err := h.Sbx.EnsureRunningByName(c.Request.Context(), sandboxName); err != nil {
-					if errors.Is(err, gorm.ErrRecordNotFound) || errors.Is(err, sandboxapi.ErrSoloSandboxGone) {
+					if errors.Is(err, gorm.ErrRecordNotFound) || errors.Is(err, sandboxapi.ErrConversationSandboxGone) {
 						c.String(http.StatusGone, "sandbox recycled")
 						return "", false
 					}

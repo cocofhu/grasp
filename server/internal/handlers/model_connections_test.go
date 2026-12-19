@@ -73,7 +73,7 @@ func TestModelConnectionHandlerLifecycle(t *testing.T) {
 	if response.Code != 200 || !strings.Contains(response.Body.String(), `"revision":2`) {
 		t.Fatalf("update: %d %s", response.Code, response.Body)
 	}
-	if response = request("GET", "/api/workspace/tool-capabilities", ""); response.Code != 200 || !strings.Contains(response.Body.String(), `"verification":"not-run"`) {
+	if response = request("GET", "/api/installation/tool-capabilities", ""); response.Code != 200 || !strings.Contains(response.Body.String(), `"verification":"not-run"`) {
 		t.Fatal(response.Body)
 	}
 	for _, method := range []string{"POST", "PUT"} {
@@ -131,7 +131,7 @@ func TestModelConnectionDiscoveryMetadataAndSafeRetryError(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	path := "/api/workspace/model-connections/" + connection.ID + "/models"
+	path := "/api/installation/model-connections/" + connection.ID + "/models"
 	response := hn.do(http.MethodGet, path, nil)
 	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `"source":"discovered"`) || !strings.Contains(response.Body.String(), `"id":"provider/raw-model"`) || strings.Contains(response.Body.String(), "discovery-private-key") {
 		t.Fatalf("discovery API: %d %s", response.Code, response.Body.String())
@@ -141,7 +141,7 @@ func TestModelConnectionDiscoveryMetadataAndSafeRetryError(t *testing.T) {
 	if response.Code != http.StatusBadGateway || strings.Contains(response.Body.String(), `"models":`) || !strings.Contains(response.Body.String(), `"code":"model_discovery_failed"`) || !strings.Contains(response.Body.String(), `"message":`) || strings.Contains(response.Body.String(), `"error":`) || strings.Contains(response.Body.String(), "discovery-private-key") {
 		t.Fatalf("unsafe discovery failure: %d %s", response.Code, response.Body.String())
 	}
-	if response = hn.do(http.MethodGet, "/api/workspace/model-connections/missing/models", nil); response.Code != http.StatusNotFound {
+	if response = hn.do(http.MethodGet, "/api/installation/model-connections/missing/models", nil); response.Code != http.StatusNotFound {
 		t.Fatalf("missing connection discovery: %d", response.Code)
 	}
 	hn.cookie = ""

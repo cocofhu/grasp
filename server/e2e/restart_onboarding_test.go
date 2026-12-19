@@ -72,16 +72,16 @@ func TestRestartReattachOnboardingContract(t *testing.T) {
 	}
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
-	router.POST("/api/workspace/credentials", h.CreateCredential)
+	router.POST("/api/installation/credentials", h.CreateCredential)
 	modelconfighttp.Register(router.Group("/api"), h.ModelConfigRouteConfig())
-	router.POST("/api/workspace/bootstrap-onboarding", h.BootstrapOnboarding)
+	router.POST("/api/installation/bootstrap-onboarding", h.BootstrapOnboarding)
 	router.GET("/api/agents/:name", h.GetAgent)
 	router.PUT("/api/agents/:name", h.SaveAgent)
 
 	// A rejected old request proves the test is using the new onboarding
 	// contract rather than a permissive stand-in for the production API.
 	old := httptest.NewRecorder()
-	req := httptest.NewRequest(http.MethodPost, "/api/workspace/bootstrap-onboarding", strings.NewReader(`{"acpBackend":"opencode","apiKey":"old-key","openCodeProvider":"deepseek","openCodeModel":"deepseek-chat"}`))
+	req := httptest.NewRequest(http.MethodPost, "/api/installation/bootstrap-onboarding", strings.NewReader(`{"acpBackend":"opencode","apiKey":"old-key","openCodeProvider":"deepseek","openCodeModel":"deepseek-chat"}`))
 	req.Header.Set("Content-Type", "application/json")
 	router.ServeHTTP(old, req)
 	if old.Code != http.StatusBadRequest || !strings.Contains(old.Body.String(), "modelConfigurationId is required") {
@@ -119,8 +119,8 @@ func TestRestartReattachOnboardingContract(t *testing.T) {
 	seen := append([]recordedRequest(nil), requests...)
 	mu.Unlock()
 	want := []string{
-		"POST /api/workspace/credentials", "POST /api/workspace/model-connections",
-		"POST /api/workspace/model-configurations", "POST /api/workspace/bootstrap-onboarding",
+		"POST /api/installation/credentials", "POST /api/installation/model-connections",
+		"POST /api/installation/model-configurations", "POST /api/installation/bootstrap-onboarding",
 		"GET /api/agents/Implement",
 	}
 	var actual []string

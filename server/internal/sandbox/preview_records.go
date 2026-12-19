@@ -5,38 +5,38 @@ import (
 	"errors"
 	"strings"
 
+	"gorm.io/gorm"
+
+	conversationapi "github.com/cocofhu/grasp/internal/conversation/api"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/sandbox/api"
 	"github.com/cocofhu/grasp/internal/sandbox/api/storage"
-
-	soloapi "github.com/cocofhu/grasp/internal/solo/api"
-	"gorm.io/gorm"
 )
 
 type previewRecords struct {
-	sessions  soloapi.PreviewSessions
+	sessions  conversationapi.PreviewSessions
 	residents storage.Inventory
 }
 
 // NewPreviewRecords resolves a preview only for a chat's current project resident.
-func NewPreviewRecords(db *gorm.DB, sessions soloapi.PreviewSessions) api.PreviewRecords {
+func NewPreviewRecords(db *gorm.DB, sessions conversationapi.PreviewSessions) api.PreviewRecords {
 	return &previewRecords{sessions: sessions, residents: storage.NewRecords(db)}
 }
 
-func (s *previewRecords) binding(sessionID, user string) (api.PreviewBinding, soloapi.ChatBinding, bool) {
+func (s *previewRecords) binding(sessionID, user string) (api.PreviewBinding, conversationapi.ChatBinding, bool) {
 	if s.sessions == nil || sessionID == "" {
-		return api.PreviewBinding{}, soloapi.ChatBinding{}, false
+		return api.PreviewBinding{}, conversationapi.ChatBinding{}, false
 	}
 	chat, err := s.sessions.ChatBinding(context.Background(), sessionID)
 	if err != nil || !chat.Running || chat.ProjectID == "" ||
 		chat.UserID == "" || user != "" && chat.UserID != user || chat.SandboxID == 0 {
-		return api.PreviewBinding{}, soloapi.ChatBinding{}, false
+		return api.PreviewBinding{}, conversationapi.ChatBinding{}, false
 	}
 	sb, err := s.residents.Get(chat.SandboxID)
 	if err != nil || sb.CleanupPending || !sb.OwnedBy(chat.UserID) || *sb.ProjectID != chat.ProjectID ||
 		strings.TrimSpace(sb.Name) == "" {
-		return api.PreviewBinding{}, soloapi.ChatBinding{}, false
+		return api.PreviewBinding{}, conversationapi.ChatBinding{}, false
 	}
 	return api.PreviewBinding{
 		ID: sb.ID, Name: sb.Name, Profile: chat.AgentName, SessionID: sessionID, Token: sb.Token, WorkDir: chat.WorkDir,
@@ -49,7 +49,7 @@ func (s *previewRecords) Session(sessionID string) (api.PreviewBinding, lang.Tag
 	return row, lang.OrDefault(chat.Language), ok
 }
 
-func (s *previewRecords) OwnedSolo(sessionID, user string) (api.PreviewBinding, bool) {
+func (s *previewRecords) OwnedConversation(sessionID, user string) (api.PreviewBinding, bool) {
 	if user == "" {
 		return api.PreviewBinding{}, false
 	}
@@ -57,7 +57,7 @@ func (s *previewRecords) OwnedSolo(sessionID, user string) (api.PreviewBinding, 
 	return row, ok && row.Running
 }
 
-func (s *previewRecords) PinSoloArtifact(sessionID, name string) error {
+func (s *previewRecords) PinConversationArtifact(sessionID, name string) error {
 	row, chat, ok := s.binding(sessionID, "")
 	if !ok || !row.Running {
 		return errors.New("session is not active")

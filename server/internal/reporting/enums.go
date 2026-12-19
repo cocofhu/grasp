@@ -34,9 +34,9 @@ const (
 type GlobalTokenStatsSource string
 
 const (
-	GlobalTokenStatsSourceAll   GlobalTokenStatsSource = "all"
-	GlobalTokenStatsSourceSolo  GlobalTokenStatsSource = "solo"
-	GlobalTokenStatsSourceUnset GlobalTokenStatsSource = ""
+	GlobalTokenStatsSourceAll          GlobalTokenStatsSource = "all"
+	GlobalTokenStatsSourceConversation GlobalTokenStatsSource = "conversation"
+	GlobalTokenStatsSourceUnset        GlobalTokenStatsSource = ""
 )
 
 // tokenUsageOrder selects the ordering of token usage events.

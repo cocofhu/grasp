@@ -14,7 +14,7 @@ const root = defineComponent({
     return () => h('main', { class: 'mx-auto max-w-4xl px-4 py-5' }, [
       h('header', { class: 'flex items-center justify-between border-b border-line pb-4' }, [
         h('h1', { class: 'text-sm font-semibold text-txt' }, '部署配置更新'),
-        h(WorkspaceChangesEntry, { target: { kind: 'solo', id: 'solo-review' }, revision: String(revision.value) }),
+        h(WorkspaceChangesEntry, { target: { kind: 'conversation', id: 'conversation-review' }, revision: String(revision.value) }),
       ]),
       h('section', { class: 'mx-auto mt-16 max-w-lg' }, [
         h('textarea', { class: 'w-full rounded-lg border border-line bg-surface p-3 text-sm text-txt', placeholder: '输入消息' }),

@@ -9,9 +9,9 @@
 # 优先级:显式环境变量 > 本文件(经 ConfigMap 下发)> 代码默认值。
 # 设置页管理的参数另有数据库覆盖：环境变量 > 设置页保存值 > 本文件 > 默认值。
 # 平台服务的高敏密钥生产走 K8s Secret 注入环境变量,不放本文件。
-# ACP / Git 运行时凭据只在工作区凭据 UI 管理，不在本文件配置。
+# ACP / Git 运行时凭据只在平台凭据 UI 管理，不在本文件配置。
 #
-# 每个仓库分别选择代码托管地址和工作区凭据。平台无需固定的 GitLab 地址或令牌。
+# 每个仓库分别选择代码托管地址和平台凭据。平台无需固定的 GitLab 地址或令牌。
 
 server:
   port: 8080
@@ -27,7 +27,7 @@ server:
   # 禁止把未挂载 MCP 的前端 SPA 入口域名配到这里。
   #
   # 生产值请显式写 API 入口(示例):
-  #   mcp_advertise: "https://approving-api.example.com"
+  #   mcp_advertise: "https://grasp-api.example.com"
   # DinD/本地请留空以使用 host.docker.internal。
   mcp_advertise: ""
 
@@ -72,7 +72,7 @@ sandbox:
   # 通用环境变量透传(厂商无关):逐条注入沙箱容器。
   # 默认 SKIP_INNER_DOCKER=0(启用 DinD);设为 "1" 则不启动内层 dockerd。
   env: {}
-  # ACP 后端非密钥选项(厂商中立):合并进沙箱 Env。密钥请在工作区凭据中配置。
+  # ACP 后端非密钥选项(厂商中立):合并进沙箱 Env。密钥请在平台凭据中配置。
   acp_env: {}
   # Agent 无动作时限(秒):沙箱判定 Agent 既无输出、也无 CPU/IO 活动这么久,
   # 先续跑一次,仍无活动则中断本轮。正在编译、测试、下载的命令算作有活动。
@@ -117,7 +117,7 @@ browser:
 auth:
   session_ttl: 168h
 
-# secrets_key 是存储加密主密钥(AES-256),用于加密工作区凭据
+# secrets_key 是存储加密主密钥(AES-256),用于加密平台凭据
 # 在 DB 里的密文。视作固定盐:设一次后保持不变,轮换会导致已存
 # 密文无法解密。生成:`head -c 32 /dev/urandom | base64`。生产建议经 K8s Secret
 # 注入环境变量 GRASP_SECRETS_KEY 覆盖本值,不要把真实密钥提交进 git。
@@ -126,7 +126,7 @@ auth:
 security:
   secrets_key: ""
 
-# 可选:「用 GitHub 登录」(OAuth Device Flow)添加 github.com 工作区凭据。
+# 可选:「用 GitHub 登录」(OAuth Device Flow)添加 github.com 平台凭据。
 # 在 GitHub 注册自己的 OAuth App 并勾选 Enable Device Flow,填其 Client ID;
 # 无需 client secret。环境变量 GRASP_GITHUB_OAUTH_CLIENT_ID 优先。留空则只能粘贴 Token。
 github:
@@ -141,5 +141,5 @@ codex_login:
   auth_base_url: https://auth.openai.com
 
 # 文件备份与 E2B 快照共用保留数量；仅保存/停止时产生，始终恢复最新成功版本。
-solo_backup:
+sandbox_backup:
   keep: 1

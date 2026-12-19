@@ -63,16 +63,16 @@ describe('user-facing copy remediation keys', () => {
 
   it('unknown model display name settings copy avoids 分桶 jargon', () => {
     const keys = [
-      'pages.workspace.unknownModelDisplayNameLabel',
-      'pages.workspace.unknownModelDisplayNamePlaceholder',
-      'pages.workspace.unknownModelDisplayNameHelp',
-      'pages.workspace.unknownModelDisplayNameClear',
+      'pages.installation.unknownModelDisplayNameLabel',
+      'pages.installation.unknownModelDisplayNamePlaceholder',
+      'pages.installation.unknownModelDisplayNameHelp',
+      'pages.installation.unknownModelDisplayNameClear',
     ]
     for (const k of keys) {
       expect(zh.global.t(k)).not.toMatch(/分桶/)
       expect(en.global.t(k)).not.toMatch(/unbucket/i)
     }
-    expect(zh.global.t('pages.workspace.unknownModelDisplayNameLabel')).toBe('未知模型显示名')
+    expect(zh.global.t('pages.installation.unknownModelDisplayNameLabel')).toBe('未知模型显示名')
     expect(zh.global.t('pages.tokenByModel.unknownBadge')).toBe('未知')
   })
 

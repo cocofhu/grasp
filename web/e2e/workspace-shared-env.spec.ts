@@ -27,7 +27,7 @@ const MOCK_SHARED_AGENT = {
 async function gotoSharedAgentEnv(page: import('@playwright/test').Page) {
   await page.setViewportSize({ width: 1280, height: 800 })
   await seedOnboardingDismissed(page)
-  await routeApi(page, '**/api/workspace', async (route) => {
+  await routeApi(page, '**/api/installation', async (route) => {
     if (route.request().method() === 'GET' || route.request().method() === 'PUT') {
       await route.fulfill({
         status: 200,
@@ -38,7 +38,7 @@ async function gotoSharedAgentEnv(page: import('@playwright/test').Page) {
     }
     await route.continue()
   })
-  await routeApi(page, '**/api/workspace/shared-agent-config', async (route) => {
+  await routeApi(page, '**/api/installation/shared-agent-config', async (route) => {
     const method = route.request().method()
     if (method === 'GET' || method === 'PUT') {
       await route.fulfill({

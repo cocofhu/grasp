@@ -4,8 +4,8 @@ import { useI18n } from 'vue-i18n'
 import AppButton from '@/components/ui/AppButton.vue'
 import { api } from '@/lib/api/api'
 import type { Project, Space, SpaceRepo } from '@/lib/api/clients/projectsClient'
-import { useProjects } from '@/lib/solo/useProjects'
-import { soloErrorText } from '@/lib/solo/soloErrors'
+import { useProjects } from '@/lib/conversation/useProjects'
+import { conversationErrorText } from '@/lib/conversation/conversationErrors'
 
 const { project, space, repo } = defineProps<{ project: Project; space: Space; repo: SpaceRepo }>()
 const { t, te, locale } = useI18n()
@@ -39,7 +39,7 @@ async function submit(retry: boolean) {
       saved.value = true
     }
   } catch (e) {
-    error.value = soloErrorText(e, t, te, locale.value)
+    error.value = conversationErrorText(e, t, te, locale.value)
   } finally {
     busy.value = false
   }

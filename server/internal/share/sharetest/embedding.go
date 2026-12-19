@@ -90,5 +90,5 @@ func lookupEmbedClaims(records map[string]api.EmbedClaims, key string, now time.
 }
 
 func hasEmbedOwner(claims api.EmbedClaims) bool {
-	return claims.Kind == api.EmbedSolo && claims.Username != ""
+	return claims.Kind == api.EmbedConversation && claims.Username != ""
 }

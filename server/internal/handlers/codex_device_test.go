@@ -53,13 +53,13 @@ func newDeviceOpenAI(t *testing.T, authorized *atomic.Bool, disabled bool) *http
 
 func TestCodexDeviceRoutesUnavailable(t *testing.T) {
 	hn := newHarness(t)
-	if w := hn.do(http.MethodGet, "/api/workspace/credentials/codex/device", nil); !strings.Contains(w.Body.String(), `"enabled":false`) {
+	if w := hn.do(http.MethodGet, "/api/installation/credentials/codex/device", nil); !strings.Contains(w.Body.String(), `"enabled":false`) {
 		t.Fatalf("status %s", w.Body.String())
 	}
 	for _, req := range []struct{ method, path string }{
-		{http.MethodPost, "/api/workspace/credentials/codex/device"},
-		{http.MethodPost, "/api/workspace/credentials/codex/device/cxd-x/poll"},
-		{http.MethodDelete, "/api/workspace/credentials/codex/device/cxd-x"},
+		{http.MethodPost, "/api/installation/credentials/codex/device"},
+		{http.MethodPost, "/api/installation/credentials/codex/device/cxd-x/poll"},
+		{http.MethodDelete, "/api/installation/credentials/codex/device/cxd-x"},
 	} {
 		if w := hn.do(req.method, req.path, map[string]any{"name": "x"}); w.Code != http.StatusNotFound {
 			t.Fatalf("%s %s = %d", req.method, req.path, w.Code)
@@ -78,19 +78,19 @@ func TestCodexDeviceRoutesSignIn(t *testing.T) {
 	svc.SetClock(func() time.Time { return clock })
 	hn.h.CodexDevice = svc
 
-	if w := hn.do(http.MethodGet, "/api/workspace/credentials/codex/device", nil); !strings.Contains(w.Body.String(), `"enabled":true`) {
+	if w := hn.do(http.MethodGet, "/api/installation/credentials/codex/device", nil); !strings.Contains(w.Body.String(), `"enabled":true`) {
 		t.Fatalf("status %s", w.Body.String())
 	}
-	if w := hn.do(http.MethodPost, "/api/workspace/credentials/codex/device", map[string]any{"name": ""}); w.Code != http.StatusBadRequest {
+	if w := hn.do(http.MethodPost, "/api/installation/credentials/codex/device", map[string]any{"name": ""}); w.Code != http.StatusBadRequest {
 		t.Fatalf("blank name=%d", w.Code)
 	}
-	w := hn.do(http.MethodPost, "/api/workspace/credentials/codex/device", map[string]any{"name": "ChatGPT"})
+	w := hn.do(http.MethodPost, "/api/installation/credentials/codex/device", map[string]any{"name": "ChatGPT"})
 	if w.Code != http.StatusOK || strings.Contains(w.Body.String(), "dev-secret") || !strings.Contains(w.Body.String(), api.URL+"/codex/device") {
 		t.Fatalf("start=%d %s", w.Code, w.Body.String())
 	}
 	var start device.CodexDeviceStart
 	_ = json.Unmarshal(w.Body.Bytes(), &start)
-	poll := "/api/workspace/credentials/codex/device/" + start.SessionID + "/poll"
+	poll := "/api/installation/credentials/codex/device/" + start.SessionID + "/poll"
 	clock = clock.Add(6 * time.Second)
 	if w := hn.do(http.MethodPost, poll, nil); !strings.Contains(w.Body.String(), `"status":"pending"`) {
 		t.Fatalf("pending %s", w.Body.String())
@@ -104,14 +104,14 @@ func TestCodexDeviceRoutesSignIn(t *testing.T) {
 	if w := hn.do(http.MethodPost, poll, nil); w.Code != http.StatusNotFound || !strings.Contains(w.Body.String(), `"code":"device_login_session_not_found"`) {
 		t.Fatalf("finished session=%d %s", w.Code, w.Body.String())
 	}
-	if w := hn.do(http.MethodDelete, "/api/workspace/credentials/codex/device/"+start.SessionID, nil); w.Code != http.StatusOK {
+	if w := hn.do(http.MethodDelete, "/api/installation/credentials/codex/device/"+start.SessionID, nil); w.Code != http.StatusOK {
 		t.Fatalf("cancel=%d", w.Code)
 	}
-	list := hn.do(http.MethodGet, "/api/workspace/credentials", nil)
+	list := hn.do(http.MethodGet, "/api/installation/credentials", nil)
 	if strings.Contains(list.Body.String(), "rt-handler-secret") {
 		t.Fatal("credential list leaked the refresh token")
 	}
-	if w := hn.do(http.MethodPost, "/api/workspace/credentials/codex/device", map[string]any{"credentialId": "cred-missing"}); w.Code != http.StatusNotFound {
+	if w := hn.do(http.MethodPost, "/api/installation/credentials/codex/device", map[string]any{"credentialId": "cred-missing"}); w.Code != http.StatusNotFound {
 		t.Fatalf("missing target=%d", w.Code)
 	}
 }
@@ -123,12 +123,12 @@ func TestCodexDeviceRoutesNotEnabledAndUpstream(t *testing.T) {
 	var authorized atomic.Bool
 	api := newDeviceOpenAI(t, &authorized, true)
 	hn.h.CodexDevice = credential.NewCodexDeviceFlow(hn.credentials(), api.URL)
-	w := hn.do(http.MethodPost, "/api/workspace/credentials/codex/device", map[string]any{"name": "x"})
+	w := hn.do(http.MethodPost, "/api/installation/credentials/codex/device", map[string]any{"name": "x"})
 	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), `"code":"codex_device_not_enabled"`) {
 		t.Fatalf("not enabled=%d %s", w.Code, w.Body.String())
 	}
 	api.Close()
-	w = hn.do(http.MethodPost, "/api/workspace/credentials/codex/device", map[string]any{"name": "x"})
+	w = hn.do(http.MethodPost, "/api/installation/credentials/codex/device", map[string]any{"name": "x"})
 	if w.Code != http.StatusBadGateway {
 		t.Fatalf("upstream=%d %s", w.Code, w.Body.String())
 	}
@@ -139,7 +139,7 @@ func TestCodexLoginPasteValidationIs400(t *testing.T) {
 	hn := newHarness(t)
 	hn.h.Credentials = lifecycletest.NewCredentialService(hn.db, modelconfig.DeleteConnectionsForCredential)
 	for _, value := range []string{"not json", `{"auth_mode":"chatgpt","tokens":{"access_token":"a"}}`} {
-		w := hn.do(http.MethodPost, "/api/workspace/credentials", map[string]any{"purpose": "tool_auth", "toolId": "codex", "name": "c", "value": value})
+		w := hn.do(http.MethodPost, "/api/installation/credentials", map[string]any{"purpose": "tool_auth", "toolId": "codex", "name": "c", "value": value})
 		if w.Code != http.StatusBadRequest {
 			t.Fatalf("%q = %d %s", value, w.Code, w.Body.String())
 		}
@@ -167,7 +167,7 @@ func TestCodexDeviceRoutesUpstreamDisconnect(t *testing.T) {
 			}))
 			t.Cleanup(api.Close)
 			hn.h.CodexDevice = credential.NewCodexDeviceFlow(hn.credentials(), api.URL)
-			w := hn.do(http.MethodPost, "/api/workspace/credentials/codex/device", map[string]any{"name": "ChatGPT"})
+			w := hn.do(http.MethodPost, "/api/installation/credentials/codex/device", map[string]any{"name": "ChatGPT"})
 			if w.Code != http.StatusBadGateway || !strings.Contains(w.Body.String(), `"code":"codex_sign_in_upstream_failed"`) {
 				t.Fatalf("%s: upstream=%d %s", failure, w.Code, w.Body.String())
 			}

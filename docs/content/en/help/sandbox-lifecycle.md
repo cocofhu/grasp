@@ -4,7 +4,7 @@ navTitle: Sandbox lifecycle
 description: Compare idle reclaim, stop, restore, capacity, and cleanup behavior across Docker, Kubernetes, and E2B backends.
 section: deploy
 order: 40
-keywords: [reclaim, restore, E2B, snapshot, Docker, Kubernetes, backup, solo_backup]
+keywords: [reclaim, restore, E2B, snapshot, Docker, Kubernetes, backup, sandbox_backup]
 ---
 
 Each project has one sandbox shared by its workspaces and chats. The idle timeout in Settings → General applies to E2B only and defaults to **6 hours (360 minutes)**. Docker and Kubernetes sandboxes stay up while idle. The global capacity limit spans all backends and defaults to **15 sandboxes**.
@@ -25,7 +25,7 @@ File archives preserve the workspace while excluding regenerable directories (`n
 
 The idle countdown and **Never auto-reclaim** controls apply to E2B only. The timer starts when a complete model turn finishes with no queued requests (or when a fresh sandbox becomes ready). Generating, thinking, running tools, and awaiting tool results never count as idle, and each completed turn resets the countdown. Timers persist in the database across Grasp restarts. Page polling, WebSockets, IDE/preview views, and ordinary terminal activity do not extend the countdown, so dev servers, downloads, or background commands left behind after a turn are saved and paused with the sandbox on expiry. The sole exception is a local IDE connected through the [SSH gateway](/en/help/local-ide/): while any IDE connection remains active, reclaim is deferred until the last connection closes, at which point a full interval starts again.
 
-Use **Keep running** in the sandbox info panel for E2B. If any connected chat requests it, the whole sandbox stays up. It continues to consume a capacity slot.
+Use **Keep running** in the sandbox info panel for E2B. The project sandbox stores this setting. It stays active even after you close the chat. It continues to consume a capacity slot.
 
 Stopping a reply affects only the current turn in one chat. Manually stopping the environment affects every chat in the project. Check for active or queued work first. An E2B sandbox can become idle while a user is reviewing a draft.
 
@@ -42,13 +42,13 @@ sandbox:
   memory_trim_interval_minutes: 30
   memory_trim_min_cache_mb: 1024
   max_sandboxes: 15
-solo_backup:
+sandbox_backup:
   keep: 1
 ```
 
 ## Recovery points and failure handling {#restore-points}
 
-`solo_backup.keep` controls the number of successful recovery points retained for both file archives and E2B snapshots (default `1`, accepts any positive integer). Older recovery points are pruned only after a new save succeeds. Restore always selects the latest successful recovery point without a manual version picker and never silently falls back if the newest archive is corrupt. File archives write to a local directory by default; see [Storage and backups](/en/help/storage/#s3) to store them on S3-compatible object storage.
+`sandbox_backup.keep` controls the number of successful recovery points retained for both file archives and E2B snapshots (default `1`, accepts any positive integer). Older recovery points are pruned only after a new save succeeds. Restore always selects the latest successful recovery point without a manual version picker and never silently falls back if the newest archive is corrupt. File archives write to a local directory by default; see [Storage and backups](/en/help/storage/#s3) to store them on S3-compatible object storage.
 
 With `keep: 1`, E2B uses native pause and resume. Larger counts commit independent snapshots via the official E2B snapshot API, release the source guest afterwards, and prune older checkpoints once the new save succeeds. Restore prefers the paused guest and falls back to launching from the latest committed snapshot only when the guest is confirmed absent (the provider guest ID changes while the Grasp sandbox identity remains stable). Retaining multiple points increases storage consumption and save duration without adding periodic backups while running.
 
@@ -60,4 +60,4 @@ Failed deletions persist retry intent and retry asynchronously. Because E2B snap
 
 Configure the keys above in YAML or Settings → General (saved UI values override YAML defaults). Lowering the capacity cap never evicts running sandboxes; it only blocks new creations and restores until usage drops below the cap.
 
-Standard E2B requires no proprietary extensions or custom console. Before raising `solo_backup.keep` above `1`, verify that your E2B provider supports the official independent snapshot API; unsupported providers fail explicitly rather than silently falling back to a single point. When upgrading self-hosted E2B stacks, apply storage-reclamation API and database migrations before upgrading the sandbox gateway and Grasp server. Schedule single-node orchestrator upgrades during maintenance windows with no active workloads, and test reclamation against isolated test sandboxes rather than production sessions. See the [E2B deployment notes](https://github.com/cocofhu/grasp/blob/main/sandbox-gateway/deploy/e2b/README.md) for detailed requirements.
+Standard E2B requires no proprietary extensions or custom console. Before raising `sandbox_backup.keep` above `1`, verify that your E2B provider supports the official independent snapshot API; unsupported providers fail explicitly rather than silently falling back to a single point. When upgrading self-hosted E2B stacks, apply storage-reclamation API and database migrations before upgrading the sandbox gateway and Grasp server. Schedule single-node orchestrator upgrades during maintenance windows with no active workloads, and test reclamation against isolated test sandboxes rather than production sessions. See the [E2B deployment notes](https://github.com/cocofhu/grasp/blob/main/sandbox-gateway/deploy/e2b/README.md) for detailed requirements.

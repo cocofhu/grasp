@@ -14,7 +14,7 @@ const mocks = vi.hoisted(() => ({
   exportAgent: vi.fn(),
   renameAgent: vi.fn(),
   deleteAgent: vi.fn(),
-  exportWorkspaceAgents: vi.fn(),
+  exportInstallationAgents: vi.fn(),
   triggerImport: vi.fn(),
 }))
 
@@ -30,15 +30,15 @@ vi.mock('@/lib/api/api', async () => {
       exportAgent: mocks.exportAgent,
       renameAgent: mocks.renameAgent,
       deleteAgent: mocks.deleteAgent,
-      exportWorkspaceAgents: mocks.exportWorkspaceAgents,
+      exportInstallationAgents: mocks.exportInstallationAgents,
     },
   }
 })
 
-vi.mock('@/lib/composables/useWorkspaceContext', async () => {
+vi.mock('@/lib/composables/useInstallationContext', async () => {
   const { ref } = await import('vue')
-  const workspace = ref({ name: 'Workspace', description: '', variables: [] })
-  return { useWorkspaceContext: () => ({ workspace, ensureLoaded: async () => workspace.value, reload: async () => workspace.value }) }
+  const installation = ref({ name: 'Workspace', description: '', variables: [] })
+  return { useInstallationContext: () => ({ installation, ensureLoaded: async () => installation.value, reload: async () => installation.value }) }
 })
 
 vi.mock('@/lib/composables/useBreakpoint', async () => {
@@ -127,7 +127,7 @@ describe('useAgentStudio', () => {
     mocks.exportAgent.mockResolvedValue(new Blob(['x']))
     mocks.renameAgent.mockResolvedValue({ name: 'agent-z', acpBackend: 'cursor' })
     mocks.deleteAgent.mockResolvedValue({ status: 'ok' })
-    mocks.exportWorkspaceAgents.mockResolvedValue({ blob: new Blob(['zip']), filename: 'workspace-agents.zip' })
+    mocks.exportInstallationAgents.mockResolvedValue({ blob: new Blob(['zip']), filename: 'installation-agents.zip' })
   })
 
   afterEach(() => {
@@ -295,7 +295,7 @@ describe('useAgentStudio', () => {
     studio.triggerImport()
     expect(mocks.triggerImport).toHaveBeenCalledTimes(1)
     expect(mocks.triggerImport).toHaveBeenLastCalledWith()
-    studio.onImportWorkspace()
+    studio.onImportInstallation()
     expect(mocks.triggerImport).toHaveBeenCalledTimes(2)
     expect(mocks.triggerImport).toHaveBeenLastCalledWith()
     app.unmount()
@@ -311,18 +311,18 @@ describe('useAgentStudio', () => {
     app.unmount()
   })
 
-  it('exports a workspace bundle after the secrets confirmation', async () => {
+  it('exports an installation bundle after the secrets confirmation', async () => {
     const createObjectURL = vi.fn(() => 'blob:x')
     vi.stubGlobal('URL', Object.assign(URL, { createObjectURL, revokeObjectURL: vi.fn() }))
     const { studio, app } = await withAgentStudio()
     await flushPromises()
 
-    studio.onExportWorkspace()
+    studio.onExportInstallation()
     expect(studio.pendingBundleExport.value).toBe(true)
     expect(studio.showBundleSecrets.value).toBe(true)
-    expect(mocks.exportWorkspaceAgents).not.toHaveBeenCalled()
+    expect(mocks.exportInstallationAgents).not.toHaveBeenCalled()
     await studio.confirmBundleSecrets()
-    expect(mocks.exportWorkspaceAgents).toHaveBeenCalledWith()
+    expect(mocks.exportInstallationAgents).toHaveBeenCalledWith()
     expect(createObjectURL).toHaveBeenCalled()
     expect(studio.showBundleSecrets.value).toBe(false)
     expect(studio.pendingBundleExport.value).toBe(false)

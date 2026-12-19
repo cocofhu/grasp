@@ -1,0 +1,46 @@
+package handlers_test
+
+import (
+	"encoding/json"
+	"net/http"
+	"testing"
+
+	sessionapp "github.com/cocofhu/grasp/internal/conversationops/session"
+	"github.com/cocofhu/grasp/internal/models"
+)
+
+func TestListConversationsReportsWorkspaceWideUsage(t *testing.T) {
+	hn := newHarness(t)
+	hn.h.Conversation = sessionapp.NewConversationService(hn.db, nil, hn.h.Agents, nil)
+	for _, row := range []models.Sandbox{
+		{Name: "own-usage", Status: "running", ProjectID: new("own-project"), ProjectOwner: "admin"},
+		{Name: "other-usage", Status: "running", ProjectID: new("other-project"), ProjectOwner: "someone-else"},
+	} {
+		if err := hn.db.Create(&row).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, row := range []models.Conversation{
+		{ID: "own-usage", UserID: "admin", Status: models.ConversationStatusRunning},
+		{ID: "other-usage", UserID: "someone-else", Status: models.ConversationStatusRunning},
+	} {
+		if err := hn.db.Create(&row).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	res := hn.do(http.MethodGet, "/api/conversations?status=active", nil)
+	if res.Code != http.StatusOK {
+		t.Fatalf("list: %d %s", res.Code, res.Body.String())
+	}
+	var body struct {
+		Sessions      []json.RawMessage `json:"sessions"`
+		MaxSandboxes  int               `json:"maxSandboxes"`
+		UsedSandboxes int               `json:"usedSandboxes"`
+	}
+	if err := json.Unmarshal(res.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if len(body.Sessions) != 1 || body.UsedSandboxes != 2 || body.MaxSandboxes <= 0 {
+		t.Fatalf("usage must count every owner while listing only the caller: %+v", body)
+	}
+}

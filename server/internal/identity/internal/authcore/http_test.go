@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gin-gonic/gin"
+
 	"github.com/cocofhu/grasp/internal/authtest"
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/databasetest"
@@ -17,8 +19,6 @@ import (
 	authhttp "github.com/cocofhu/grasp/internal/identity/httpapi"
 	auth "github.com/cocofhu/grasp/internal/identity/internal/authcore"
 	"github.com/cocofhu/grasp/internal/identity/internal/store"
-
-	"github.com/gin-gonic/gin"
 )
 
 type testedAuthHTTP struct {

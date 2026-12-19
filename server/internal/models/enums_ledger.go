@@ -6,7 +6,7 @@ package models
 type TokenLedgerSource string
 
 const (
-	TokenLedgerSourceSolo TokenLedgerSource = "solo"
+	TokenLedgerSourceConversation TokenLedgerSource = "conversation"
 )
 
 // TokenLedgerPhase identifies the execution phase of a token usage event or report.

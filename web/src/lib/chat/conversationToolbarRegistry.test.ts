@@ -5,7 +5,7 @@ import { createI18n } from 'vue-i18n'
 import ConversationToolbarWidgets from '@/components/chat/ConversationToolbarWidgets.vue'
 import { sandboxInfoToolbarEntry } from '@/components/sandbox/sandboxInfoToolbar'
 import { api } from '@/lib/api/api'
-import type { SoloSession } from '@/lib/api/apiTypes'
+import type { Conversation } from '@/lib/api/apiTypes'
 import { featureHttp } from '@/plugins/api'
 import { resetSSHGatewayForTest } from '@/lib/sandbox/useSSHGateway'
 import common from '@/locales/zh-CN/common.json'
@@ -13,8 +13,8 @@ import pages from '@/locales/zh-CN/pages.json'
 import type { ConversationToolbarContext } from './conversationToolbarRegistry'
 import { withoutWorkspaceChanges } from '@/test/plugins'
 
-const session: SoloSession = {
-  id: 'solo-1', userId: 'user-1', title: 'Conversation', agentName: 'Agent',
+const session: Conversation = {
+  id: 'conversation-1', userId: 'user-1', title: 'Conversation', agentName: 'Agent',
   status: 'running', restarts: 0, createdAt: '', updatedAt: '', busy: false, waiting: 0,
 }
 
@@ -39,8 +39,8 @@ describe('conversation toolbar registrations', () => {
     const add = vi.spyOn(document, 'addEventListener')
     const remove = vi.spyOn(document, 'removeEventListener')
     const wrapper = render({
-      surface: 'solo',
-      workspace: { target: { kind: 'solo', id: 'session-1' } },
+      surface: 'conversation',
+      workspace: { target: { kind: 'conversation', id: 'session-1' } },
     })
     const trigger = wrapper.get('[data-testid="workspace-changes"]')
     vi.spyOn(trigger.element, 'getBoundingClientRect').mockReturnValue(new DOMRect(10, 10, 32, 32))
@@ -61,10 +61,10 @@ describe('conversation toolbar registrations', () => {
   it('stops the sandbox refresh timer and aborts pending details when unmounted', async () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
     vi.spyOn(api, 'sshGateway').mockResolvedValue({ enabled: false })
-    const loadDetails = vi.spyOn(api, 'getSoloTaskInfo').mockReturnValue(new Promise(() => {}))
+    const loadDetails = vi.spyOn(api, 'getConversationTaskInfo').mockReturnValue(new Promise(() => {}))
     const refresh = vi.fn()
     const wrapper = render({
-      surface: 'solo',
+      surface: 'conversation',
       widgets: [sandboxInfoToolbarEntry],
       sandboxInfo: { session, busy: false, paused: false, waking: false, onRefresh: refresh },
     })

@@ -10,7 +10,7 @@
     "internal/share/schema"
   ],
   "routes": [
-    "/api/solo/sessions/:id/embed-ticket",
+    "/api/conversations/:id/embed-ticket",
     "/embed/sessions/:sessionId",
     "/embed-api/origin",
     "/embed-api/session",

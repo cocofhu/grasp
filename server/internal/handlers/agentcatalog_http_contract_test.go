@@ -19,7 +19,7 @@ func TestM4AgentcatalogHTTPContract(t *testing.T) {
 		agents  = "/api/agents"
 		item    = "/api/agents/reviewer"
 		renamed = "/api/agents/review"
-		shared  = "/api/workspace/shared-agent-config"
+		shared  = "/api/installation/shared-agent-config"
 	)
 
 	anonymous := httptest.NewRecorder()

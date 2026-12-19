@@ -82,7 +82,7 @@ nav.chat-message-rail + .scroll-area {
 .agent-timeline .agent-live-message .stream-md-block:last-child > :is(p, ul, ol, h1, h2, h3, h4, pre, blockquote, table, hr):not(:has(~ :is(p, ul, ol, h1, h2, h3, h4, pre, blockquote, table, hr))) {
   margin-bottom: 0;
 }
-/* Solo is outside .chat-thread, so the first block still carries .md's top
+/* Conversation is outside .chat-thread, so the first block still carries .md's top
    margin (8px). That stacks on the previous row's 2px. Clear only the first
    block; later blocks keep their own rhythm. A leading newline must not
    stop this — :first-child would miss it. */
@@ -339,7 +339,7 @@ nav.chat-message-rail + .scroll-area {
 }
 
 
-/* Solo and app-preview drawers share the same conversation measure and inset. */
+/* Conversation and app-preview drawers share the same conversation measure and inset. */
 .chat-pane { container: chat-pane / inline-size; }
 .chat-pane-column { width: 100%; max-width: 780px; min-width: 0; margin-inline: auto; }
 .chat-pane-transcript { padding: 24px 20px 32px; overflow-anchor: none; }

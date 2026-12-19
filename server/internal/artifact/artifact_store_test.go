@@ -12,7 +12,7 @@ import (
 
 func TestArtifactService(t *testing.T) {
 	db := databasetest.TemporarySQLite(t)
-	db.Create(&models.SoloSession{ID: "r1", UserID: "alice"})
+	db.Create(&models.Conversation{ID: "r1", UserID: "alice"})
 	s := artifact.New(db, 0).Store
 
 	id, err := s.Save("r1", "doc", "markdown", "hello")
@@ -82,7 +82,7 @@ func TestArtifactServiceDeleteByID(t *testing.T) {
 	}
 
 	// Same-name Save after hard delete creates a new id.
-	db.Create(&models.SoloSession{ID: "r-rewrite", UserID: "alice"})
+	db.Create(&models.Conversation{ID: "r-rewrite", UserID: "alice"})
 	oldID, err := s.Save("r-rewrite", "doc", "text", "v1")
 	if err != nil {
 		t.Fatal(err)

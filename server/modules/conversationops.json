@@ -1,0 +1,46 @@
+{
+  "layer": "app",
+  "context": "会话与消息",
+  "summary": "会话执行、消息回执与任务交接",
+  "paths": [
+    "internal/conversationops",
+    "internal/conversationops/api",
+    "internal/conversationops/httpapi",
+    "internal/conversationops/session",
+    "internal/modelselection"
+  ],
+  "routes": [
+    "/api/conversations/:id/chat",
+    "/api/conversations/:id/close",
+    "/api/conversations/:id/model",
+    "/api/conversations/:id/queue",
+    "/api/conversations/:id/receipts/:clientMessageId",
+    "/api/conversations/:id/restart",
+    "/api/conversations/:id/resume",
+    "/api/conversations/:id/stop",
+    "/api/conversations/:id/turns",
+    "/api/conversations/:id/wake",
+    "/embed-api/conversations/:sessionId/chat",
+    "/embed-api/conversations/:sessionId/model",
+    "/embed-api/conversations/:sessionId/queue",
+    "/embed-api/conversations/:sessionId/turns"
+  ],
+  "tables": [],
+  "deps": [
+    "projects",
+    "agentcatalog",
+    "artifact",
+    "chatcmd",
+    "chatsession",
+    "history",
+    "modelconfig",
+    "repositories",
+    "reference",
+    "reporting",
+    "runtime",
+    "sandbox",
+    "sandboxops",
+    "conversation",
+    "workspacechanges"
+  ]
+}

@@ -6,9 +6,9 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/browser"
+	installationapi "github.com/cocofhu/grasp/internal/installation/api"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/opencodecatalog"
-	workspaceapi "github.com/cocofhu/grasp/internal/workspace/api"
 )
 
 // Browser connects HTTP preview requests to a sandbox browser.
@@ -46,9 +46,9 @@ type Shutdown interface {
 	IsDraining() bool
 }
 
-// Workspace reads and updates the workspace view and usage summary.
-type Workspace interface {
-	TokenBreakdown() workspaceapi.TokenBreakdown
-	Update(workspaceapi.WorkspacePatch) (workspaceapi.Profile, error)
-	Workspace() (workspaceapi.Profile, error)
+// Installation reads and updates the workspace view and usage summary.
+type Installation interface {
+	TokenBreakdown() installationapi.TokenBreakdown
+	Update(installationapi.InstallationPatch) (installationapi.Profile, error)
+	Installation() (installationapi.Profile, error)
 }

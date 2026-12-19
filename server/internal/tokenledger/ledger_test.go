@@ -21,7 +21,7 @@ func sumRows(rows []store.TokenUsageEvent) int64 {
 
 func TestRowsAttributesUncoveredRemainderToUnknown(t *testing.T) {
 	rows := app.Rows(ledgertest.Entry{
-		Source: models.TokenLedgerSourceSolo,
+		Source: models.TokenLedgerSourceConversation,
 		Usage:  &models.TokenUsage{InputTokens: 100, OutputTokens: 40},
 		ByModel: models.TokenUsageByModel{
 			"gpt-x": {InputTokens: 70, OutputTokens: 40, Source: models.TokenUsageSourceUpstream},
@@ -62,7 +62,7 @@ func TestRecordThreadEvent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ledgertest.Record(db, ledgertest.Entry{Source: models.TokenLedgerSourceSolo, SessionID: "th1",
+	ledgertest.Record(db, ledgertest.Entry{Source: models.TokenLedgerSourceConversation, SessionID: "th1",
 		Status: models.TokenLedgerStatusCancelled, Usage: &models.TokenUsage{OutputTokens: 9}})
 	var r store.TokenUsageEvent
 	if err := db.First(&r).Error; err != nil {

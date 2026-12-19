@@ -3,11 +3,11 @@ package handlers
 import (
 	"strings"
 
+	"github.com/gin-gonic/gin"
+
 	auditapi "github.com/cocofhu/grasp/internal/audit/api"
 	audithttp "github.com/cocofhu/grasp/internal/audit/httpapi"
 	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
-
-	"github.com/gin-gonic/gin"
 )
 
 // AuditRouteConfig shares workspace access, attribution, and pagination with the audit routes.
@@ -35,8 +35,8 @@ func (h *Handlers) auditActorFromContext(c *gin.Context) auditapi.Actor {
 }
 
 // canViewAudit reports whether the caller may list/export audit.
-// Product rule: is_admin OR users who can manage workspace config (UpdateWorkspace).
-// Today any authenticated user can UpdateWorkspace; tests may override via
+// Product rule: is_admin OR users who can manage workspace config (UpdateInstallation).
+// Today any authenticated user can UpdateInstallation; tests may override via
 // CanViewAudit to simulate a read-only denial.
 func (h *Handlers) canViewAudit(c *gin.Context) bool {
 	if h.CanViewAudit != nil {
@@ -56,7 +56,7 @@ func (h *Handlers) canViewAudit(c *gin.Context) bool {
 	if h.Auth.IsAdmin(c.Request.Context(), sess.Username) {
 		return true
 	}
-	// Equivalent to "can UpdateWorkspace": any authenticated user today.
+	// Equivalent to "can UpdateInstallation": any authenticated user today.
 	return true
 }
 

@@ -3,11 +3,11 @@ package app
 import (
 	"context"
 
+	"gorm.io/gorm"
+
 	"github.com/cocofhu/grasp/internal/artifact/api"
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/models"
-
-	"gorm.io/gorm"
 )
 
 // Reads fetches delivered attachments for session replay.
@@ -17,7 +17,7 @@ type Reads struct {
 
 func NewReads(db *gorm.DB) Reads { return Reads{db: database.NewHandle(db)} }
 
-func (q Reads) SoloDeliveries(ctx context.Context, sessionID, turnID string) ([]api.Attachment, error) {
+func (q Reads) ConversationDeliveries(ctx context.Context, sessionID, turnID string) ([]api.Attachment, error) {
 	return readAttachments(q.db.For(ctx).WithContext(ctx).Where("session_id = ? AND turn_id = ?", sessionID, turnID))
 }
 

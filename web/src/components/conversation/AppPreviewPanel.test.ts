@@ -14,8 +14,8 @@ vi.mock('@novnc/novnc/lib/rfb.js', () => ({
 
 const apiMocks = vi.hoisted(() => ({
   sessionPreview: vi.fn(),
-  soloEmbedTicket: vi.fn(),
-  getSoloSession: vi.fn(),
+  conversationEmbedTicket: vi.fn(),
+  getConversation: vi.fn(),
 }))
 
 vi.mock('@/lib/api/api', async () => {
@@ -25,8 +25,8 @@ vi.mock('@/lib/api/api', async () => {
     api: {
       ...actual.api,
       sessionPreview: apiMocks.sessionPreview,
-      soloEmbedTicket: apiMocks.soloEmbedTicket,
-      getSoloSession: apiMocks.getSoloSession,
+      conversationEmbedTicket: apiMocks.conversationEmbedTicket,
+      getConversation: apiMocks.getConversation,
     },
   }
 })
@@ -69,7 +69,7 @@ describe('AppPreviewPanel', () => {
     apiMocks.sessionPreview.mockResolvedValue({
       preview: { port: 5173, label: '前端' },
     })
-    apiMocks.getSoloSession.mockResolvedValue({ sandbox: { id: 7 } })
+    apiMocks.getConversation.mockResolvedValue({ sandbox: { id: 7 } })
   })
 
   it('loads the active preview', async () => {
@@ -83,13 +83,13 @@ describe('AppPreviewPanel', () => {
     wrapper.unmount()
   })
 
-  it('uses the Solo preview and the resident sandbox without extra requests', async () => {
-    const port = { sessionId: 'solo-session', kind: 'port', port: 8899, proxyUrl: '/preview/solo/', healthy: true }
-    const wrapper = mountPanel({ sessionId: 'solo-session', registeredPreview: port, residentSandboxId: 42 })
+  it('uses the Conversation preview and the resident sandbox without extra requests', async () => {
+    const port = { sessionId: 'conversation-session', kind: 'port', port: 8899, proxyUrl: '/preview/conversation/', healthy: true }
+    const wrapper = mountPanel({ sessionId: 'conversation-session', registeredPreview: port, residentSandboxId: 42 })
     try {
       await flushPromises()
       expect(apiMocks.sessionPreview).not.toHaveBeenCalled()
-      expect(apiMocks.getSoloSession).not.toHaveBeenCalled()
+      expect(apiMocks.getConversation).not.toHaveBeenCalled()
       expect(wrapper.get('[data-testid="novnc-stub"]').attributes()).toMatchObject({
         'data-sandbox-id': '42',
         'data-target-port': '8899',
@@ -115,22 +115,22 @@ describe('AppPreviewPanel', () => {
 
   it('says the sandbox is gone when a preview exists but the node has none', async () => {
     vi.useFakeTimers()
-    apiMocks.getSoloSession.mockResolvedValue({ sandbox: null })
+    apiMocks.getConversation.mockResolvedValue({ sandbox: null })
     const wrapper = mountPanel()
     await flushPromises()
     expect(wrapper.find('[data-testid="novnc-stub"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="app-preview-no-sandbox"]').exists()).toBe(true)
-    const sandboxCalls = apiMocks.getSoloSession.mock.calls.length
+    const sandboxCalls = apiMocks.getConversation.mock.calls.length
     await vi.advanceTimersByTimeAsync(5000)
     await flushPromises()
-    expect(apiMocks.getSoloSession.mock.calls.length).toBe(sandboxCalls)
+    expect(apiMocks.getConversation.mock.calls.length).toBe(sandboxCalls)
     wrapper.unmount()
     vi.useRealTimers()
   })
 
   it('shows the empty message with no sandbox and no preview', async () => {
     apiMocks.sessionPreview.mockResolvedValue({ preview: null })
-    apiMocks.getSoloSession.mockResolvedValue({ sandbox: null })
+    apiMocks.getConversation.mockResolvedValue({ sandbox: null })
     const wrapper = mountPanel()
     await flushPromises()
     expect(wrapper.text()).toMatch(/暂无|没有|未/)
@@ -185,11 +185,11 @@ describe('AppPreviewPanel', () => {
 
     const tab = { opener: {} as unknown, closed: false, location: { href: '' } }
     const openSpy = vi.spyOn(window, 'open').mockReturnValue(tab as unknown as Window)
-    apiMocks.soloEmbedTicket.mockResolvedValue({ ticket: 'tk', sessionId: 'run-1', expiresAt: '' })
+    apiMocks.conversationEmbedTicket.mockResolvedValue({ ticket: 'tk', sessionId: 'run-1', expiresAt: '' })
     await wrapper.get('[data-testid="app-preview-direct-open"]').trigger('click')
     await flushPromises()
     expect(openSpy).toHaveBeenCalledWith('about:blank', '_blank')
-    expect(apiMocks.soloEmbedTicket).toHaveBeenCalledWith('session-1')
+    expect(apiMocks.conversationEmbedTicket).toHaveBeenCalledWith('session-1')
     expect(tab.opener).toBeNull()
     expect(tab.location.href).toBe(`http://127.0.0.1:18081/#__grasp_embed&sessionId=run-1&ticket=tk&theme=dark&lang=${locale.value}`)
     openSpy.mockRestore()
@@ -219,18 +219,18 @@ describe('AppPreviewPanel', () => {
   it('stops polling once the sandbox is confirmed absent', async () => {
     vi.useFakeTimers()
     apiMocks.sessionPreview.mockResolvedValue({ preview: null })
-    apiMocks.getSoloSession.mockResolvedValue({ sandbox: null })
+    apiMocks.getConversation.mockResolvedValue({ sandbox: null })
     const wrapper = mountPanel()
     await flushPromises()
     expect(wrapper.find('[data-testid="app-preview-empty"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="hard-load-layer"]').exists()).toBe(false)
     expect(wrapper.text()).toMatch(/沙箱还没启动/)
-    const sandboxCalls = apiMocks.getSoloSession.mock.calls.length
+    const sandboxCalls = apiMocks.getConversation.mock.calls.length
     const previewCalls = apiMocks.sessionPreview.mock.calls.length
     expect(wrapper.attributes('aria-busy')).toBe('false')
     await vi.advanceTimersByTimeAsync(5000)
     await flushPromises()
-    expect(apiMocks.getSoloSession.mock.calls.length).toBe(sandboxCalls)
+    expect(apiMocks.getConversation.mock.calls.length).toBe(sandboxCalls)
     expect(apiMocks.sessionPreview.mock.calls.length).toBe(previewCalls)
     expect(wrapper.find('[data-testid="app-preview-empty"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="app-preview-load-error"]').exists()).toBe(false)
@@ -241,47 +241,47 @@ describe('AppPreviewPanel', () => {
   it('keeps polling while the sandbox is creating and stops once it is running', async () => {
     vi.useFakeTimers()
     apiMocks.sessionPreview.mockResolvedValue({ preview: null })
-    apiMocks.getSoloSession.mockResolvedValue({ sandbox: { id: 4, status: 'creating' } })
+    apiMocks.getConversation.mockResolvedValue({ sandbox: { id: 4, status: 'creating' } })
     const wrapper = mountPanel()
     await flushPromises()
-    expect(apiMocks.getSoloSession).toHaveBeenCalledTimes(1)
-    apiMocks.getSoloSession.mockResolvedValue({ sandbox: { id: 4, status: 'running' } })
+    expect(apiMocks.getConversation).toHaveBeenCalledTimes(1)
+    apiMocks.getConversation.mockResolvedValue({ sandbox: { id: 4, status: 'running' } })
     await vi.advanceTimersByTimeAsync(2500)
     await flushPromises()
-    expect(apiMocks.getSoloSession.mock.calls.length).toBeGreaterThan(1)
+    expect(apiMocks.getConversation.mock.calls.length).toBeGreaterThan(1)
     expect(wrapper.attributes('aria-busy')).toBe('false')
-    const afterReady = apiMocks.getSoloSession.mock.calls.length
+    const afterReady = apiMocks.getConversation.mock.calls.length
     await vi.advanceTimersByTimeAsync(5000)
     await flushPromises()
-    expect(apiMocks.getSoloSession.mock.calls.length).toBe(afterReady)
+    expect(apiMocks.getConversation.mock.calls.length).toBe(afterReady)
     wrapper.unmount()
     await vi.advanceTimersByTimeAsync(5000)
     await flushPromises()
-    expect(apiMocks.getSoloSession.mock.calls.length).toBe(afterReady)
+    expect(apiMocks.getConversation.mock.calls.length).toBe(afterReady)
     vi.useRealTimers()
   })
 
   it('drops the previous node timer when the preview switches nodes', async () => {
     vi.useFakeTimers()
     apiMocks.sessionPreview.mockResolvedValue({ preview: null })
-    apiMocks.getSoloSession.mockResolvedValue({ sandbox: { id: 4, status: 'pulling' } })
+    apiMocks.getConversation.mockResolvedValue({ sandbox: { id: 4, status: 'pulling' } })
     const wrapper = mountPanel()
     await flushPromises()
-    apiMocks.getSoloSession.mockResolvedValue({ sandbox: null })
+    apiMocks.getConversation.mockResolvedValue({ sandbox: null })
     await wrapper.setProps({ sessionId: 'session-2' })
     await flushPromises()
-    expect(apiMocks.getSoloSession).toHaveBeenCalledWith('run-1')
-    const sandboxCalls = apiMocks.getSoloSession.mock.calls.length
+    expect(apiMocks.getConversation).toHaveBeenCalledWith('run-1')
+    const sandboxCalls = apiMocks.getConversation.mock.calls.length
     await vi.advanceTimersByTimeAsync(5000)
     await flushPromises()
-    expect(apiMocks.getSoloSession.mock.calls.length).toBe(sandboxCalls)
+    expect(apiMocks.getConversation.mock.calls.length).toBe(sandboxCalls)
     expect(wrapper.find('[data-testid="app-preview-empty"]').exists()).toBe(true)
     wrapper.unmount()
     vi.useRealTimers()
   })
 
   it('shows the port load failure when the sandbox query itself fails', async () => {
-    apiMocks.getSoloSession.mockRejectedValue(new Error('sandbox-backend-down'))
+    apiMocks.getConversation.mockRejectedValue(new Error('sandbox-backend-down'))
     const wrapper = mountPanel()
     await flushPromises()
     expect(wrapper.find('[data-testid="app-preview-load-error"]').exists()).toBe(true)

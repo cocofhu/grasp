@@ -5,10 +5,11 @@ import (
 	"errors"
 	"unicode/utf8"
 
-	"github.com/cocofhu/grasp/internal/identity/api/accountname"
-	"github.com/cocofhu/grasp/internal/identity/internal/store"
 	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
+
+	"github.com/cocofhu/grasp/internal/identity/api/accountname"
+	"github.com/cocofhu/grasp/internal/identity/internal/store"
 )
 
 var (

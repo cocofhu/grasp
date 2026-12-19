@@ -11,11 +11,11 @@ import (
 
 func TestFormatAuditText(t *testing.T) {
 	txt := formatAuditText([]api.Event{{
-		Actor: "alice", Action: "workspace.config", ResourceType: "workspace", ResourceID: "workspace",
+		Actor: "alice", Action: "installation.config", ResourceType: "workspace", ResourceID: "workspace",
 		Outcome: "ok", Summary: "upd", OccurredAt: time.Now(),
 		Payload: map[string]any{"token": textutil.SecretMask},
 	}})
-	if !strings.Contains(txt, "alice") || !strings.Contains(txt, "workspace.config") {
+	if !strings.Contains(txt, "alice") || !strings.Contains(txt, "installation.config") {
 		t.Fatalf("text export missing fields: %s", txt)
 	}
 }

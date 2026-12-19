@@ -9,13 +9,13 @@ import (
 	"errors"
 	"time"
 
+	"golang.org/x/crypto/bcrypt"
+	"gorm.io/gorm"
+
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/identity/api/accountname"
 	"github.com/cocofhu/grasp/internal/identity/internal/store"
-
-	"golang.org/x/crypto/bcrypt"
-	"gorm.io/gorm"
 )
 
 const ErrInvalidCred = "invalid username or password"

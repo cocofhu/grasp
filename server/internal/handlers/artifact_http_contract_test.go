@@ -60,10 +60,10 @@ func TestArtifactNativeContracts(t *testing.T) {
 	hn := newHarness(t)
 	stamp := artifactContractStamp
 	seedArtifactContractRows(t, hn,
-		&models.SoloSession{ID: "artifact-contract-session", UserID: "admin", Title: "Contract Session", CreatedAt: stamp},
-		&models.SoloSession{ID: "solo-contract", UserID: "admin", CreatedAt: stamp},
+		&models.Conversation{ID: "artifact-contract-session", UserID: "admin", Title: "Contract Session", CreatedAt: stamp},
+		&models.Conversation{ID: "conversation-contract", UserID: "admin", CreatedAt: stamp},
 		&models.Artifact{ID: "contract-report", SessionID: "artifact-contract-session", Name: "report.pdf", Kind: models.ArtifactKindPDF, Content: "%PDF-1.7\n", MimeType: "application/pdf", SizeBytes: 9, CreatedAt: stamp, UpdatedAt: stamp.Add(time.Hour), Revision: 2},
-		&models.Artifact{ID: "contract-notes", SessionID: "solo-contract", Name: "notes.txt", Kind: models.ArtifactKindText, Content: "notes", SizeBytes: 5, CreatedAt: stamp.Add(time.Second), UpdatedAt: stamp.Add(time.Second)},
+		&models.Artifact{ID: "contract-notes", SessionID: "conversation-contract", Name: "notes.txt", Kind: models.ArtifactKindText, Content: "notes", SizeBytes: 5, CreatedAt: stamp.Add(time.Second), UpdatedAt: stamp.Add(time.Second)},
 		&models.ArtifactVersion{ArtifactID: "contract-report", SessionID: "artifact-contract-session", Revision: 1, Kind: models.ArtifactKindPDF, Content: "%PDF-1.5\n", SizeBytes: 9, CreatedAt: stamp},
 		&models.Artifact{ID: "contract-delete", SessionID: "artifact-contract-session", Name: "scratch.txt", Kind: models.ArtifactKindText, Content: "remove", CreatedAt: stamp, UpdatedAt: stamp},
 	)
@@ -76,7 +76,7 @@ func TestArtifactNativeContracts(t *testing.T) {
 		status     int
 	}{
 		{"list_filtered", "/api/artifacts?page=1&pageSize=1&sessionId=artifact-contract-session", http.StatusOK},
-		{"list_grouped", "/api/artifacts?groupBy=session&page=1&pageSize=1&sessionId=solo-contract", http.StatusOK},
+		{"list_grouped", "/api/artifacts?groupBy=session&page=1&pageSize=1&sessionId=conversation-contract", http.StatusOK},
 		{"list_empty_page", "/api/artifacts?page=2&pageSize=1&sessionId=artifact-contract-session", http.StatusOK},
 		{"detail_file", "/api/artifacts/contract-report/content", http.StatusOK},
 		{"detail_first_revision", "/api/artifacts/contract-notes/content", http.StatusOK},
@@ -86,9 +86,9 @@ func TestArtifactNativeContracts(t *testing.T) {
 		{"version_content", "/api/artifacts/contract-report/versions/1/content", http.StatusOK},
 		{"version_invalid", "/api/artifacts/contract-report/versions/zero/content", http.StatusBadRequest},
 		{"version_not_found", "/api/artifacts/contract-report/versions/9/content", http.StatusNotFound},
-		{"session_metadata", "/api/solo/sessions/artifact-contract-session/artifacts", http.StatusOK},
-		{"session_metadata_missing_session", "/api/solo/sessions/nonexistent/artifacts", http.StatusNotFound},
-		{"pack_missing_session", "/api/solo/sessions/nonexistent/artifacts/pack", http.StatusNotFound},
+		{"session_metadata", "/api/conversations/artifact-contract-session/artifacts", http.StatusOK},
+		{"session_metadata_missing_session", "/api/conversations/nonexistent/artifacts", http.StatusNotFound},
+		{"pack_missing_session", "/api/conversations/nonexistent/artifacts/pack", http.StatusNotFound},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			w := hn.do(http.MethodGet, tc.path, nil)
@@ -105,7 +105,7 @@ func TestArtifactNativeContracts(t *testing.T) {
 	}
 	requireArtifactContract(t, hn.do(http.MethodDelete, "/api/artifacts/contract-delete", nil), "detail_not_found", http.StatusNotFound)
 
-	packPath := "/api/solo/sessions/artifact-contract-session/artifacts/pack"
+	packPath := "/api/conversations/artifact-contract-session/artifacts/pack"
 	pack := hn.do(http.MethodGet, packPath, nil)
 	rangePack := requestArtifactContract(hn, http.MethodGet, packPath, map[string]string{"Range": "bytes=0-3"})
 	if pack.Code != http.StatusOK || rangePack.Code != http.StatusPartialContent || rangePack.Body.String() != "PK\x03\x04" {
@@ -138,7 +138,7 @@ func TestArtifactRawAndDownloadContracts(t *testing.T) {
 	stamp := artifactContractStamp
 	const payload = "%PDF-1.7\noffline fixture\n"
 	digest := fmt.Sprintf("%x", sha256.Sum256([]byte(payload)))
-	seedArtifactContractRows(t, hn, &models.SoloSession{ID: "file", UserID: "admin"}, &models.Artifact{ID: "contract-file", SessionID: "file", Name: "report.pdf", Kind: models.ArtifactKindPDF, Content: payload, MimeType: "application/pdf", SHA256: digest, SizeBytes: len(payload), CreatedAt: stamp, UpdatedAt: stamp, Revision: 1})
+	seedArtifactContractRows(t, hn, &models.Conversation{ID: "file", UserID: "admin"}, &models.Artifact{ID: "contract-file", SessionID: "file", Name: "report.pdf", Kind: models.ArtifactKindPDF, Content: payload, MimeType: "application/pdf", SHA256: digest, SizeBytes: len(payload), CreatedAt: stamp, UpdatedAt: stamp, Revision: 1})
 	base := "/api/artifacts/contract-file"
 	for _, mode := range []string{"raw", "download"} {
 		t.Run(mode, func(t *testing.T) {

@@ -9,9 +9,9 @@ import (
 func TestPluginImportBoundaries(t *testing.T) {
 	m := manifest{
 		Modules: map[string]module{
-			"reference": {Paths: []string{"internal/reference/api", "internal/reference/store"}},
-			"workspace": {Paths: []string{"internal/workspace/api"}},
-			"tools":     {Paths: []string{"internal/tools", "internal/tools/registry/api"}},
+			"reference":    {Paths: []string{"internal/reference/api", "internal/reference/store"}},
+			"installation": {Paths: []string{"internal/installation/api"}},
+			"tools":        {Paths: []string{"internal/tools", "internal/tools/registry/api"}},
 		},
 		Seams: map[string]seam{"tools": {Definition: "internal/tools/registry/api"}},
 	}
@@ -23,12 +23,12 @@ func TestPluginImportBoundaries(t *testing.T) {
 		{"cmd/server/plugins_gen.go", "", pluginImportPrefix + "reference", true},
 		{"internal/plugintest/registry_gen.go", "", pluginImportPrefix + "reference", true},
 		{"cmd/server/main.go", "", pluginImportPrefix + "reference", false},
-		{"cmd/server/plugins_gen.go", "", pluginImportPrefix + "reference/source/solo", false},
-		{"plugins/reference/server/module.go", "reference", pluginImportPrefix + "reference/source/solo", true},
+		{"cmd/server/plugins_gen.go", "", pluginImportPrefix + "reference/source/conversation", false},
+		{"plugins/reference/server/module.go", "reference", pluginImportPrefix + "reference/source/conversation", true},
 		{"plugins/reference/server/module.go", "reference", pluginImportPrefix + "other", false},
 		{"plugins/reference/server/module.go", "reference", coreImportPrefix + "internal/reference/api", true},
 		{"plugins/reference/server/module.go", "reference", coreImportPrefix + "internal/reference/store", false},
-		{"plugins/reference/server/module.go", "reference", coreImportPrefix + "internal/workspace/api", false},
+		{"plugins/reference/server/module.go", "reference", coreImportPrefix + "internal/installation/api", false},
 		{"plugins/reference/server/module.go", "reference", coreImportPrefix + "internal/plugin", true},
 		{"plugins/reference/server/module.go", "reference", coreImportPrefix + "internal/plugin/other", false},
 		{"plugins/reference/server/module.go", "reference", coreImportPrefix + "internal/apperr", true},
@@ -48,14 +48,14 @@ func TestPluginImportBoundaries(t *testing.T) {
 
 func TestPluginDeclaresOnlyUsedCoreModules(t *testing.T) {
 	m := manifest{Modules: map[string]module{
-		"reference": {Paths: []string{"internal/reference", "internal/reference/api"}},
-		"workspace": {Paths: []string{"internal/workspace/api"}},
+		"reference":    {Paths: []string{"internal/reference", "internal/reference/api"}},
+		"installation": {Paths: []string{"internal/installation/api"}},
 	}}
-	plugins := map[string]buildmanifest.Plugin{"reference": {CoreModules: []string{"reference", "workspace"}}}
+	plugins := map[string]buildmanifest.Plugin{"reference": {CoreModules: []string{"reference", "installation"}}}
 	used := map[string]map[string]bool{"reference": {"internal/reference/api": true, "internal/plugin": true}}
 	assertFindings(t, m.unusedPluginModules(plugins, used), []string{
-		"plugins/reference/plugin.yaml: plugin reference declares core module workspace but imports none of its api packages; remove it from coreModules",
+		"plugins/reference/plugin.yaml: plugin reference declares core module installation but imports none of its api packages; remove it from coreModules",
 	})
-	used["reference"]["internal/workspace/api"] = true
+	used["reference"]["internal/installation/api"] = true
 	assertFindings(t, m.unusedPluginModules(plugins, used), nil)
 }

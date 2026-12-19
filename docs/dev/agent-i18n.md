@@ -9,9 +9,9 @@
 | Web 界面、浏览器代表用户发给 Agent 的固定文字 | `web/src/locales/{zh-CN,en}/` 下相同的 JSON 文件和键 | vue-i18n 的 `t(key, { count })` 对应 `{count}`。使用新分组文件时，也要在 `web/src/lib/shared/loadLocaleMessages.ts` 两种语言的加载表登记 |
 | 角色使命、工作区技能、平台注入的规则 | `server/internal/agentcatalog/internal/app/team_embed/<Role>/workspace/` 与 `workspace.en/`，或 `server/internal/sandboxgw/confighome/skills_embed/` 与其 `en/` | 两套目录用相同的相对路径。 |
 
-重跑向导时，Solo 按 `workspace/AGENTS.md` 全文识别内置模板，并核对 `agent.json` 中的语言。用户改写或删除的说明会保留，只有请求切换已保存的语言时才需要提示。若配置语言与已识别的内置模板冲突，或配置无法解析，完成页会提示用户在 Agent Studio 中检查。早期安装缺少语言字段时，向导可以从任一内置模板识别原语言。若说明也已自定义，则保留并提示。以后修改内置模板时，要考虑旧模板能否继续识别。
+重跑向导时，Conversation 按 `workspace/AGENTS.md` 全文识别内置模板，并核对 `agent.json` 中的语言。用户改写或删除的说明会保留，只有请求切换已保存的语言时才需要提示。若配置语言与已识别的内置模板冲突，或配置无法解析，完成页会提示用户在 Agent Studio 中检查。早期安装缺少语言字段时，向导可以从任一内置模板识别原语言。若说明也已自定义，则保留并提示。以后修改内置模板时，要考虑旧模板能否继续识别。
 
-Agent Studio 的版本历史只记录 `workspace/`。向导切换语言时会更新 Solo，工作区历史中不会新增版本。例如，从中文切换到英文后恢复旧的工作区版本，`AGENTS.md` 会回到当时的中文内容，目录外的 `agent.json` 仍保存英文设置。此时在 Agent Studio 打开 Solo，核对 Agent 语言和 `AGENTS.md`，按需要调整后保存。
+Agent Studio 的版本历史只记录 `workspace/`。向导切换语言时会更新 Conversation，工作区历史中不会新增版本。例如，从中文切换到英文后恢复旧的工作区版本，`AGENTS.md` 会回到当时的中文内容，目录外的 `agent.json` 仍保存英文设置。此时在 Agent Studio 打开 Conversation，核对 Agent 语言和 `AGENTS.md`，按需要调整后保存。
 
 ## 服务端提示词与快照
 
@@ -23,12 +23,12 @@ Agent Studio 的版本历史只记录 `workspace/`。向导切换语言时会更
 
 ```sh
 go test ./internal/prompts -run '^TestTranslationsTrackChineseSource$' -update
-go test ./internal/soloflow/session -run '^TestSoloContextTextMatchesGolden$' -update
+go test ./internal/conversationops/session -run '^TestConversationContextTextMatchesGolden$' -update
 go test ./internal/mcp -run '^TestHistoryToolsMatchGolden$' -update
 go test ./internal/mcp -run '^TestToolSchemasMatchGolden$' -update-tools
 ```
 
-快照在各包的 `testdata/solo_context`、`testdata/history_tools`、`testdata/tool_schemas`，中英文分别存放。去掉更新标志再运行即可校验。工具 schema 的测试还会比较两种语言的字段结构。
+快照在各包的 `testdata/conversation_context`、`testdata/history_tools`、`testdata/tool_schemas`，中英文分别存放。去掉更新标志再运行即可校验。工具 schema 的测试还会比较两种语言的字段结构。
 
 ## 错误码、日志和存储
 

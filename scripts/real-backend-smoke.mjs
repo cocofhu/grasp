@@ -11,7 +11,7 @@ const { chromium } = createRequire(join(input.web, 'package.json'))('playwright'
 
 const projectName = 'Backend smoke project'
 const pages = [
-  '/dashboard', '/artifacts', '/solo', '/agents',
+  '/dashboard', '/artifacts', '/conversations', '/agents',
   '/sandboxes', '/notifications', '/stats', '/settings', '/settings/repositories',
   '/settings/credentials', '/settings/audit', '/settings/account', '/settings/ssh-keys',
 ]

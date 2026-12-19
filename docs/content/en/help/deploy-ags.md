@@ -218,7 +218,7 @@ Create the initial admin using the installation code in the web UI. To route ses
 
 ## Step 4: Verify and known limitations {#verify}
 
-The template probe does not replace end-to-end verification. Launch a Solo session in Grasp and confirm:
+The template probe does not replace end-to-end verification. Launch a Conversation in Grasp and confirm:
 
 - the session starts cleanly and the agent reads/writes `/root/workspace` and finishes a turn;
 - the terminal, browser IDE (code-server), and app preview work, and MCP calls reach Grasp;
@@ -227,7 +227,7 @@ The template probe does not replace end-to-end verification. Launch a Solo sessi
 - on the desktop template, the desktop streams cleanly, desktop MCP captures screenshots and launches apps, and Blender MCP manipulates scenes;
 - deleting the session removes the corresponding sandbox instance from the AGS console.
 
-**Verified status and current limitations**: In `ap-guangzhou` benchmarks, sandboxes reach ready in roughly 10–13 seconds, pause in ~10 seconds, and resume in 1–4 seconds, with SSH, IDE, previews, CDP, noVNC, desktop MCP, and Blender MCP verified across resume. Capabilities not yet verified on AGS include Docker-in-Docker inside sandboxes, multiple snapshots (`solo_backup.keep > 1`), and VPC private networking.
+**Verified status and current limitations**: In `ap-guangzhou` benchmarks, sandboxes reach ready in roughly 10–13 seconds, pause in ~10 seconds, and resume in 1–4 seconds, with SSH, IDE, previews, CDP, noVNC, desktop MCP, and Blender MCP verified across resume. Capabilities not yet verified on AGS include Docker-in-Docker inside sandboxes, multiple snapshots (`sandbox_backup.keep > 1`), and VPC private networking.
 
 ## Releases and rollback {#release}
 

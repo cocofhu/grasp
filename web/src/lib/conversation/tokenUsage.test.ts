@@ -131,7 +131,7 @@ describe('tokenUsage', () => {
     ).toBe(0)
   })
 
-  it('maps legacy usage to unknown/unbucketed model row', () => {
+  it('maps usage without a model ID to unknown/unbucketed model row', () => {
     const rows = effectiveModelUsageRows(
       { inputTokens: 4, outputTokens: 1, cacheReadTokens: 0, cacheWriteTokens: 0 },
       null,

@@ -11,8 +11,6 @@ const (
 	Running  Status = "running"
 	Closed   Status = "closed"
 	Error    Status = "error"
-	// Stopping revokes this chat's grants while its worker is released.
-	// Stopped chats can resume without disturbing the rest of the project.
-	Stopping Status = "stopping"
-	Stopped  Status = "stopped"
+	// Closing keeps the release intent until the guest acknowledges it.
+	Closing Status = "closing"
 )

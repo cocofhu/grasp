@@ -17,7 +17,7 @@ const mockPick = {
 const mockSandbox = {
   id: 42,
   name: 'e2e-sandbox',
-  profile: 'Solo',
+  profile: 'Conversation',
   status: 'running',
   createdAt: '2026-01-01T00:00:00Z',
   updatedAt: '2026-01-01T00:00:00Z',
@@ -35,7 +35,7 @@ let mockSandboxes = [
   {
     ...mockSandbox,
     id: 43,
-    name: 'solo-4a77895c',
+    name: 'conversation-4a77895c',
     status: 'running',
     busy: true,
     createdAt: '2026-11-22T21:18:12Z',
@@ -45,7 +45,7 @@ let mockSandboxes = [
   {
     ...mockSandbox,
     id: 44,
-    name: 'solo-c0001084',
+    name: 'conversation-c0001084',
     status: 'creating',
     containerStatus: 'starting',
     busy: true,

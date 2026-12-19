@@ -4,11 +4,11 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/gin-gonic/gin"
+
 	"github.com/cocofhu/grasp/internal/agentcatalog/api/profile"
 	"github.com/cocofhu/grasp/internal/apperr"
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
-
-	"github.com/gin-gonic/gin"
 )
 
 // ListMCPPresets handles GET /api/mcp-presets: the built-in MCP templates the
@@ -25,7 +25,7 @@ func (h *Handlers) canWriteSandboxClipboard(row *sandboxapi.ConnectionRecord, us
 	return err == nil && current != nil && current.ProjectOwner == username && current.Name == row.Name && current.Running
 }
 
-// desktopSandbox resolves the sandbox for the desktop routes. Solo sandboxes
+// desktopSandbox resolves the sandbox for the desktop routes. Conversation sandboxes
 // are visible to their owner only.
 func (h *Handlers) desktopSandbox(c *gin.Context) (*sandboxapi.ConnectionRecord, bool) {
 	if h.Sbx == nil {

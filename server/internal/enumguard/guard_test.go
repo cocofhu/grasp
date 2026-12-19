@@ -440,7 +440,7 @@ func namedTypeID(t types.Type) string {
 
 func checkBindings(path string) bool {
 	switch strings.TrimPrefix(path, serverModule+"/internal/") {
-	case "handlers", "models", "solo/api", "solo/internal/store", "soloflow/session":
+	case "handlers", "models", "conversation/api", "conversation/internal/store", "conversationops/session":
 		return true
 	}
 	return path == serverModule+"/internal/enumguard/testdata/sample"

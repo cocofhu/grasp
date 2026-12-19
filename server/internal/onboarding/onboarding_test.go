@@ -142,7 +142,7 @@ func TestOnboardingBootstrapKeepsExistingAndFillsMissing(t *testing.T) {
 		t.Fatal("missing canonical name was not created")
 	}
 	if n := len(svc.Skills.List()); n != 5 {
-		t.Fatalf("agents = %d, want four roles and Solo", n)
+		t.Fatalf("agents = %d, want four roles and Conversation", n)
 	}
 }
 
@@ -274,13 +274,13 @@ func TestOnboardingRejectsRevokedOrMissingReferences(t *testing.T) {
 }
 
 // An English wizard creates English Agents: their language and their role
-// packs, the Solo Agent included.
+// packs, the Conversation Agent included.
 func TestOnboardingBootstrapCreatesAgentsInWizardLanguage(t *testing.T) {
 	svc := newOnboardingHarness(t)
 	if _, err := svc.Bootstrap(onboardingapi.OnboardingBootstrapRequest{ModelConfigurationID: "model-onboarding", Language: "en"}); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range append(append([]string(nil), svc.Skills.Builtins().CanonicalOnboardingNames(lang.EN)...), onboarding.OnboardingSoloAgentName) {
+	for _, name := range append(append([]string(nil), svc.Skills.Builtins().CanonicalOnboardingNames(lang.EN)...), onboarding.DefaultAgentName) {
 		agent, ok := svc.Skills.Get(name)
 		if !ok {
 			t.Fatalf("missing Agent %s", name)

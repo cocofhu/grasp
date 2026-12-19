@@ -10,18 +10,18 @@ func TestMaintenanceSavesSharedWorkspaceAndPreservesChats(t *testing.T) {
 	f := newStopFixture(t)
 	original := f.recovery(t)
 	release := f.sbx.AcquireExternalSession(original.ID)
-	if err := f.sbx.PrepareWorkspaceMaintenance(t.Context()); err == nil {
+	if err := f.sbx.PrepareInstallationMaintenance(t.Context()); err == nil {
 		t.Fatal("active external session ignored")
 	}
 	release()
-	if err := f.sbx.PrepareWorkspaceMaintenance(t.Context()); err != nil {
+	if err := f.sbx.PrepareInstallationMaintenance(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	saved := f.recovery(t)
 	if saved.ID != original.ID || saved.Status != models.SandboxStatusStopped || len(saved.RecoveryPoints) != 1 {
 		t.Fatalf("missing save %+v", saved)
 	}
-	if f.row(t).Status != models.SoloStatusRunning {
+	if f.row(t).Status != models.ConversationStatusRunning {
 		t.Fatal("maintenance closed a chat")
 	}
 	f.resume(t)

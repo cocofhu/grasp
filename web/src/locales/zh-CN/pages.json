@@ -42,7 +42,7 @@
       "heroSubtitle": "我们应该做些什么？"
     },
     "tokenAnalytics": {
-      "sourceSolo": "Solo",
+      "sourceConversation": "会话",
       "accountingIncomplete": "部分回合的用量缺失、尚未同步或来自未核验的历史记录，当前统计值可能与实际消耗存在差异。",
       "title": "用量统计",
       "analysisRange": "分析范围",
@@ -350,7 +350,7 @@
       "toastOk": "已创建团队",
       "toastErr": "生成失败",
       "railSub": "配置模型、仓库和助手团队。",
-      "railFoot": "所有配置之后都能在工作区设置里修改。",
+      "railFoot": "所有配置之后都能在平台设置里修改。",
       "stepOf": "第 {n} 步，共 {total} 步",
       "railDesc": {
         "prefs": "语言、主题与预览能力",
@@ -364,10 +364,10 @@
         "summary": "核对助手与仓库"
       },
       "prefsMeta": "界面语言与主题，以及 Agent 可用的预览能力。",
-      "solo": {
+      "defaultAgent": {
         "emptyShort": "独立会话",
-        "languageKept": "已保留 Solo 的已有配置。如需切换语言，请在 Agent Studio 中检查语言设置和 AGENTS.md。",
-        "description": "新建的 Solo Agent 使用所选模型和向导语言，可用于独立对话。"
+        "languageKept": "已保留 Assistant 的配置。如需切换语言，请在 Agent Studio 中检查语言设置和 AGENTS.md。",
+        "description": "默认助手 Assistant 使用所选的模型和语言，可直接开始对话。"
       },
       "toolSetup": {
         "title": "配置编码工具",
@@ -382,7 +382,7 @@
       },
       "summary": {
         "summary": "将写入",
-        "agentsWithSolo": "{n} 个 + Solo",
+        "agentsWithDefault": "{n} 个 + Assistant",
         "meta": "请检查仓库、凭据与助手配置。"
       }
     },
@@ -394,7 +394,7 @@
       "modelTableTitle": "按模型用量",
       "colSubtotal": "小计"
     },
-    "workspace": {
+    "installation": {
       "homeVisibility": {
         "col": "首页可见",
         "label": "首页可见",
@@ -405,8 +405,8 @@
         "title": "审计",
         "loading": "加载审计事件…",
         "loadFailed": "加载审计失败",
-        "deniedTitle": "无权查看本工作区审计",
-        "deniedDesc": "仅系统管理员，或能够更新/管理该工作区配置的用户可访问。查询与导出均被拒绝。",
+        "deniedTitle": "无权查看本平台审计",
+        "deniedDesc": "仅系统管理员，或能够更新/管理该平台配置的用户可访问。查询与导出均被拒绝。",
         "modeSession": "按会话",
         "modeAll": "全部日志",
         "filterTime": "时间",
@@ -468,8 +468,8 @@
         "summaryFailed": "{summary} 失败 · {reason}"
       },
       "adminRequired": "需要平台管理员权限",
-      "metaTitle": "工作区信息",
-      "nameRequired": "工作区名称不能为空",
+      "metaTitle": "平台信息",
+      "nameRequired": "平台名称不能为空",
       "unknownModelDisplayNameLabel": "未知模型显示名",
       "unknownModelDisplayNamePlaceholder": "例如 gpt-5",
       "unknownModelDisplayNameHelp": "仅用于用量展示，不改变已记录的数据",
@@ -479,7 +479,7 @@
       "colStatus": "状态",
       "colUpdated": "更新时间",
       "sharedAgent": {
-        "extendHint": "本工作区的会话会先使用共享文件、MCP 和环境变量，再由 Agent 同名覆盖。模型与 Git 授权由 Agent 的继承开关分别决定。",
+        "extendHint": "本平台的会话会先使用共享文件、MCP 和环境变量，再由 Agent 同名覆盖。模型与 Git 授权由 Agent 的继承开关分别决定。",
         "discard": "放弃修改"
       },
       "credentials": {
@@ -494,12 +494,12 @@
           "ssh": "SSH 访问",
           "other": "其他凭据"
         },
-        "title": "工作区凭据",
-        "empty": "该工作区暂未提供可管理的凭据。",
+        "title": "平台凭据",
+        "empty": "该平台暂未提供可管理的凭据。",
         "add": "新增",
         "addModel": "新建模型组",
         "create": "新增凭据",
-        "createTitle": "新增工作区凭据",
+        "createTitle": "新增平台凭据",
         "alias": "别名",
         "aliasPlaceholder": "例如：团队共享",
         "invalidHost": "请填写主机或 HTTP(S) 地址，不含路径。",
@@ -633,7 +633,7 @@
           "denied": "登录被拒绝，未保存凭据。",
           "notEnabled": "这个 ChatGPT 账号未开启设备码登录。请在 ChatGPT 安全设置中开启，或改用粘贴登录文件。",
           "retry": "重新获取验证码",
-          "footer": "登录凭据会加密保存在工作区，仅用于所选的 Codex 模型配置。",
+          "footer": "登录凭据会加密保存在平台，仅用于所选的 Codex 模型配置。",
           "saved": "已通过设备码登录保存 Codex 凭据",
           "pasteHint": "粘贴本机 ~/.codex/auth.json 的完整内容（必须含 refresh_token）。保存后由平台自动续期，本机不要再用这份登录运行 codex，以免续期冲突。",
           "authMethodTag": "设备码登录",
@@ -693,7 +693,7 @@
     "settings": {
       "title": "常规",
       "saved": "已保存",
-      "workspaceSaveFailed": "工作区信息保存失败：{reason}",
+      "installationSaveFailed": "平台信息保存失败：{reason}",
       "platformSaveFailed": "平台参数保存失败：{reason}",
       "loadFailed": "加载失败",
       "saveFailed": "保存失败",
@@ -717,7 +717,7 @@
       "settings": {
         "sandbox_memory_mb": "只对新建沙箱生效。自定义内存至少为 1024 MiB。Docker 和 Kubernetes 受网关上限约束，E2B 的值须与所选模板一致。浏览器、Docker 和构建共用这份内存，超出可能触发 OOM。设置 GRASP_SANDBOX_MEMORY_MB 后页面只读。",
         "agent_idle_timeout_minutes": "助手长时间没有活动时尝试恢复。",
-        "sandbox_idle_ttl_minutes": "回合结束且没有排队请求时开始计时，打开 IDE、预览或终端期间也照常计时。到期后保存环境并释放资源，下次使用时恢复。可在会话菜单中开启「永不自动回收」。",
+        "sandbox_idle_ttl_minutes": "回合结束且没有排队请求时开始计时，打开 IDE、预览或终端期间也照常计时。到期后保存环境并释放资源，下次使用时恢复。可在沙箱信息中开启「项目沙箱保持运行」，对共用此沙箱的所有会话生效。",
         "max_sandboxes": "每个项目最多使用一个活动沙箱。"
       },
       "units": {
@@ -812,7 +812,6 @@
           "status": "status",
           "ttl": "空闲回收倒计时",
           "source": "项目",
-          "repoUrl": "repoUrl",
           "createdAt": "createdAt",
           "error": "error"
         },
@@ -884,8 +883,8 @@
       "emptyTeamDesc": "填写团队名与运行配置后，按参考编制自动创建 4 名工程师 Agent。",
       "emptyTeamCta": "创建 Agent 团队",
       "emptyTeamOrSingle": "或新建单个 Agent",
-      "emptyWorkspaceTitle": "本工作区还没有 Agent",
-      "emptyWorkspaceDesc": "新建一个绑定到本工作区的 Agent。团队在创建工作区时已配置。",
+      "emptyWorkspaceTitle": "还没有 Agent",
+      "emptyWorkspaceDesc": "创建一个 Agent，或从文件导入。",
       "unsaved": "未保存",
       "saved": "已保存",
       "tabs": {
@@ -960,7 +959,7 @@
         "sessionVarsTitle": "会话级变量(运行时替换到 url / headers / args / env)",
         "artifactUrl": "当前会话的产物 MCP 地址",
         "artifactToken": "绑定当前会话的访问令牌",
-        "globalVar": "使用工作区变量，例如 {'${vars.feature}'}",
+        "globalVar": "使用平台变量，例如 {'${vars.feature}'}",
         "addGraspTool": "+ 添加 Grasp Tool",
         "addBrowser": "+ 浏览器",
         "addDesktop": "+ 桌面控制",
@@ -989,12 +988,12 @@
         "sessionScopeTag": "session"
       },
       "env": {
-        "hint": "普通环境变量会注入该 Agent 的沙箱容器；ACP Key、Git Token、SSH 等密钥只能在工作区凭据中配置。值支持会话级变量与全局变量 {'${vars.<名字>}'}。",
-        "backendAuthIntro": "acpBackend={backend} 时，请在工作区「凭据」中配置对应 Key（值不会在界面明文回显）：",
-        "backendAuthMasked": "加密保存在工作区凭据中，运行时注入沙箱",
+        "hint": "普通环境变量会注入该 Agent 的沙箱容器；ACP Key、Git Token、SSH 等密钥只能在平台凭据中配置。值支持会话级变量与全局变量 {'${vars.<名字>}'}。",
+        "backendAuthIntro": "acpBackend={backend} 时，请在平台「凭据」中配置对应 Key（值不会在界面明文回显）：",
+        "backendAuthMasked": "加密保存在平台凭据中，运行时注入沙箱",
         "add": "添加环境变量",
         "parseError": "环境变量 JSON 无法解析:",
-        "secretCredentialsOnly": "密钥（ACP Key、Git Token、SSH）请在工作区「凭据」中配置，环境变量不支持该变量",
+        "secretCredentialsOnly": "密钥（ACP Key、Git Token、SSH）请在平台「凭据」中配置，环境变量不支持该变量",
         "goCredentials": "前往凭据",
         "authNotes": {
           "cursor": "Cursor SDK 鉴权",
@@ -1045,14 +1044,14 @@
         "boundary": "此处仅检查字段形态，不会验证变量引用的实际值、Token 有效性、网络连通性或远端 clone / push 权限。",
         "runtimeResolve": "运行时解析",
         "runtimeResolveHint": "仓库列表使用推荐变量时，本页不逐仓展开，将在运行时再解析。这是预期行为，不是错误。",
-        "envHint": "GitHub / GitLab Token 与 SSH 只能在工作区「凭据」中配置，环境变量中不能出现 GITHUB_TOKEN / GITLAB_TOKEN。具体仓库地址请在 Studio 配置。"
+        "envHint": "GitHub / GitLab Token 与 SSH 只能在平台「凭据」中配置，环境变量中不能出现 GITHUB_TOKEN / GITLAB_TOKEN。具体仓库地址请在 Studio 配置。"
       },
       "mobile": {
         "back": "返回",
         "switch": "切换",
         "switchTitle": "切换 Agent / 工作区",
-        "switchAria": "打开工作区 Agent 列表",
-        "sheetTitle": "工作区 Agent",
+        "switchAria": "打开平台 Agent 列表",
+        "sheetTitle": "平台 Agent",
         "desktopOnlyTitle": "建议在桌面使用",
         "desktopOnlyDesc": "「{tab}」需要多栏编辑工作区。手机端仅提供引导，不提供编辑 UI。",
         "backToFiles": "返回 Files",
@@ -1103,7 +1102,7 @@
         "exportSuccess": "已下载 {name}.zip",
         "importSuccess": "Agent「{name}」导入成功",
         "bundleExportSuccess": "已下载 {name}.zip",
-        "bundleImportSuccess": "工作区 Agent 导入成功",
+        "bundleImportSuccess": "平台 Agent 导入成功",
         "bundleSecrets": {
           "title": "导出工作区将带走密钥",
           "body": "导出包内含环境变量/密钥。下载后文件将离开本环境，请仅发送给受信任的接收方。",
@@ -1149,7 +1148,7 @@
           "invalidZip": "ZIP 格式非法，请检查后重试。",
           "missingAgentJson": "ZIP 缺少根目录 agent.json，请检查后重试。",
           "invalidName": "Agent 名称不符合命名规则，请检查 agent.json 或 ZIP 文件名。",
-          "unrecognized": "无法识别该 ZIP，既不是工作区 Agent 包也不是单 Agent 导出。",
+          "unrecognized": "无法识别该 ZIP，既不是平台 Agent 包也不是单 Agent 导出。",
           "rolledBack": "导入失败，已整次回滚。",
           "ok": "知道了"
         }
@@ -1956,8 +1955,8 @@
       "insert": "填入",
       "close": "关闭"
     },
-    "solo": {
-      "title": "Solo 对话",
+    "conversation": {
+      "title": "对话",
       "emptyActive": "没有运行中的会话",
       "untitled": "未命名会话",
       "closeSession": "关闭",
@@ -1972,8 +1971,7 @@
         "running": "运行中",
         "closed": "已关闭",
         "error": "异常",
-        "stopping": "停止中",
-        "stopped": "已停止"
+        "closing": "关闭中"
       },
       "phase": {
         "preparing": "等待沙箱就绪…",
@@ -2016,7 +2014,7 @@
         "manage": "管理 Agent"
       },
       "create": {
-        "title": "新建 Solo 会话",
+        "title": "新建 会话",
         "agent": "Agent",
         "repository": "仓库",
         "titleLabel": "标题（可选）",
@@ -2028,13 +2026,13 @@
       },
       "home": {
         "modeLabel": "首页模式",
-        "modeSolo": "Solo",
+        "modeConversation": "会话",
         "placeholders": [
           "直接和 Agent 对话，比如：帮我看看登录接口为什么偶发 500",
           "让 Agent 在仓库里改个 bug 并推一个分支",
           "问问 Agent 这个仓库的模块是怎么组织的"
         ],
-        "start": "开始 Solo 对话",
+        "start": "开始 对话",
         "noAgent": "请先选择一个 Agent",
         "repositories": "仓库",
         "repositoriesEmpty": "把常用的 Git 仓库添加进来，下次启动时直接选择。"
@@ -2078,8 +2076,10 @@
       "closedBar": {
         "readOnly": "只读",
         "workspaceDeleted": "工作区已删除。你仍可查看或删除这段会话记录。",
-        "text": "会话已关闭，环境不再可恢复。重新启动会创建新环境并克隆仓库，之前的对话会作为上下文发给 Agent。",
-        "restart": "重新启动"
+        "text": "会话已关闭。重新启动后可在当前项目工作区继续对话。",
+        "restart": "重新启动",
+        "backup": "保存于 {time} · {size}",
+        "closing": "正在关闭会话…"
       },
       "close": {
         "title": "关闭会话",
@@ -2106,7 +2106,7 @@
         "includeClosedGitHub": "包含已关闭的 GitHub 内容",
         "tabs": {
           "all": "全部",
-          "solo": "会话",
+          "conversation": "会话",
           "issue": "Issue",
           "pr": "PR",
           "discussion": "讨论",
@@ -2160,14 +2160,6 @@
           "discussion_no_repo": "没有选择 GitHub 仓库，可以粘贴 Discussion 链接引用"
         }
       },
-      "stop": {
-        "action": "停止会话",
-        "hint": "暂停这个会话，稍后可以恢复。",
-        "busy": "请等待当前回复和排队消息结束后再停止",
-        "title": "停止会话",
-        "body": "保留会话历史和文件。其他会话可以继续使用项目中的环境。",
-        "confirm": "停止会话"
-      },
       "wake": {
         "action": "恢复环境",
         "waking": "恢复中…",
@@ -2179,12 +2171,6 @@
         "saving": "正在保存快照，请稍后在当前会话重试。",
         "hint": "环境已暂停，浏览器、终端和 IDE 暂时无法连接。恢复或发送消息后会重新连接并继续使用。"
       },
-      "stoppedBar": {
-        "text": "环境已保存并停止，恢复后可继续会话。",
-        "stopping": "正在保存环境并释放运行资源…",
-        "backup": "保存于 {time} · {size}",
-        "resume": "恢复"
-      },
       "sandboxInfo": {
         "button": "沙箱信息",
         "title": "沙箱",
@@ -2194,21 +2180,17 @@
           "busy": "运行中 · Agent 执行中",
           "paused": "已暂停",
           "waking": "唤醒中…",
-          "stopping": "停止中…",
-          "stopped": "已停止",
           "closed": "已关闭",
-          "error": "异常"
+          "error": "异常",
+          "closing": "关闭中…"
         },
         "step": {
           "pulling": "正在拉取镜像",
           "creating": "正在创建环境"
         },
         "action": {
-          "stop": "保存并停止",
           "wake": "唤醒",
-          "resume": "恢复",
-          "restart": "重新开始",
-          "stopBusy": "Agent 执行中或有排队消息，暂时不能停止"
+          "restart": "重新开始"
         },
         "lifecycle": {
           "kindSnapshot": "E2B",
@@ -2227,7 +2209,7 @@
           "connected": "计时已暂停",
           "afterDisconnect": "全部断开后重新计时",
           "afterTurn": "任务结束后计时",
-          "keepAlive": "保持运行",
+          "keepAlive": "项目沙箱保持运行",
           "lastModel": "最近模型活动",
           "lastModelHint": "模型回合结束且队列为空时，开始空闲计时",
           "backup": "最近保存"
@@ -2244,10 +2226,9 @@
           "adminsOnly": "SSH 连接只对管理员开放",
           "unavailable": {
             "preparing": "环境准备好后才能连接",
-            "stopping": "环境停止中，暂时不能连接",
-            "stopped": "环境已停止，恢复后才能连接",
             "closed": "会话已关闭，不能再连接",
-            "error": "环境异常，暂时不能连接"
+            "error": "环境异常，暂时不能连接",
+            "closing": "会话关闭中，暂时不能连接"
           },
           "sshConnect": "SSH 连接",
           "cnEdition": "中国版",
@@ -2308,7 +2289,7 @@
       "noMatchHint": "换个名称或仓库地址试试。",
       "lastUsed": "{time}使用",
       "neverUsed": "从未使用",
-      "start": "开始 Solo",
+      "start": "开始对话",
       "delete": {
         "title": "删除仓库",
         "body": "确定删除仓库「{name}」？已启动的会话不受影响，它们保存了启动时的仓库配置。",
@@ -2402,7 +2383,7 @@
       "deleteBody": "删除后，使用「{name}」的 SSH 连接会立即断开。",
       "gatewayOff": "管理员尚未开启 SSH 网关，登记的公钥暂时无法使用。",
       "adminsOnly": "SSH 网关只对管理员开放。",
-      "howTo": "在 Solo 会话顶部点击信息图标，可以复制 SSH 命令，或一键用 VS Code / Cursor 打开沙箱。",
+      "howTo": "在 会话顶部点击信息图标，可以复制 SSH 命令，或一键用 VS Code / Cursor 打开沙箱。",
       "saved": "公钥已添加",
       "deleted": "公钥已删除"
     },

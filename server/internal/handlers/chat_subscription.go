@@ -3,14 +3,14 @@ package handlers
 import (
 	"time"
 
-	"github.com/cocofhu/grasp/internal/chatsession"
-
 	"github.com/gorilla/websocket"
+
+	"github.com/cocofhu/grasp/internal/chatsession"
 )
 
 // chatWriteWait bounds a data frame so a peer that stops reading cannot pin the
 // subscription pump. Tests may shorten it. Ping uses the same bound.
-var chatWriteWait = soloWriteWait
+var chatWriteWait = conversationWriteWait
 
 func writeChatJSON(conn *websocket.Conn, v any) error {
 	_ = conn.SetWriteDeadline(time.Now().Add(chatWriteWait))

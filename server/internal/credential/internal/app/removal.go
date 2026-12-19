@@ -4,9 +4,10 @@ import (
 	"context"
 	"errors"
 
+	"gorm.io/gorm"
+
 	"github.com/cocofhu/grasp/internal/credential/internal/store"
 	"github.com/cocofhu/grasp/internal/models"
-	"gorm.io/gorm"
 )
 
 type Removal struct{ rows *store.Store }

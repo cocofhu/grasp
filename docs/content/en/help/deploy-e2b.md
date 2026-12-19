@@ -125,7 +125,7 @@ services:
 ## 4. Pause, resume, and reclaim {#lifecycle}
 
 - Idle reclaim and manual **Stop environment** follow the same save path; `sandbox.idle_ttl_minutes` (default `360`) applies only to E2B.
-- With `solo_backup.keep: 1`, native memory pause is used and resume reconnects to the original guest; with `keep > 1`, named memory snapshots are created and the latest `N` are retained.
+- With `sandbox_backup.keep: 1`, native memory pause is used and resume reconnects to the original guest; with `keep > 1`, named memory snapshots are created and the latest `N` are retained.
 - Ten minutes after a model turn finishes, Grasp drops guest page cache and compacts memory to return free blocks to the host without stopping the guest.
 - Memory snapshots do not preserve open sockets: terminals, model requests, and agent control channels reconnect automatically after resume.
 - The gateway data volume stores guest resume credentials (mode `0700` directory, `0600` files). Back it up alongside secrets and never remove it with `docker compose down -v`.

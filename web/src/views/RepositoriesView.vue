@@ -10,14 +10,14 @@ import EmptyState from '@/components/ui/EmptyState.vue'
 import SettingsPageHeader from '@/components/settings/SettingsPageHeader.vue'
 import SettingsStatStrip from '@/components/settings/SettingsStatStrip.vue'
 import type { SettingsStatItem } from '@/components/settings/settingsStats'
-import RepositoryDrawer from '@/components/solo/RepositoryDrawer.vue'
+import RepositoryDrawer from '@/components/conversation/RepositoryDrawer.vue'
 import { api } from '@/lib/api/api'
 import type { Repository } from '@/lib/api/apiTypes'
 import { relTime } from '@/lib/shared/format'
-import { repoShort } from '@/lib/solo/soloPrefs'
-import { soloErrorText } from '@/lib/solo/soloErrors'
+import { repoShort } from '@/lib/conversation/conversationPrefs'
+import { conversationErrorText } from '@/lib/conversation/conversationErrors'
 
-import { useProjects } from '@/lib/solo/useProjects'
+import { useProjects } from '@/lib/conversation/useProjects'
 
 const { manager } = useProjects()
 const { t, te } = useI18n()
@@ -63,7 +63,7 @@ async function load() {
     repositories.value = await api.listRepositories()
     error.value = ''
   } catch (e) {
-    error.value = soloErrorText(e, t, te)
+    error.value = conversationErrorText(e, t, te)
   } finally {
     loading.value = false
   }
@@ -106,13 +106,13 @@ async function confirmDelete() {
     repositories.value = repositories.value.filter((x) => x.id !== repo.id)
     deleting.value = null
   } catch (e) {
-    deleteError.value = soloErrorText(e, t, te)
+    deleteError.value = conversationErrorText(e, t, te)
   } finally {
     deleteBusy.value = false
   }
 }
 
-// ?edit=<id> deep link (from a Solo session's "edit repository").
+// ?edit=<id> deep link (from a Conversation's "edit repository").
 watch(
   () => [route.query.edit, loading.value] as const,
   ([id, busy]) => {
@@ -184,7 +184,7 @@ onMounted(load)
           <div class="repository-card__body">
             <p v-if="repo.description" class="repository-card__description line-clamp-2 text-[12px] text-txt2">{{ repo.description }}</p>
             <div class="repository-card__meta">
-              <span class="repository-card__tag"><Icon name="branch" :size="11" :interactive="false" />{{ repo.defaultBranch || t('pages.solo.env.remoteDefault') }}</span>
+              <span class="repository-card__tag"><Icon name="branch" :size="11" :interactive="false" />{{ repo.defaultBranch || t('pages.conversation.env.remoteDefault') }}</span>
               <span v-if="repoHost(repo.repoUrl)" class="repository-card__host"><span class="repository-card__host-dot" aria-hidden="true" />{{ repoHost(repo.repoUrl) }}</span>
             </div>
           </div>

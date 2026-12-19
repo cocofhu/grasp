@@ -53,7 +53,7 @@ func SpecFingerprint(spec Spec) string {
 	values := spec.runtimeEnv()
 	for _, k := range fingerprintKeys(values) {
 		// Default Chinese has the pre-language encoding. Credential-only specs
-		// use this hash for the Git binding saved on existing Solo sandboxes.
+		// use this hash for the Git binding saved on existing Conversation sandboxes.
 		if k == EnvAgentLanguage && values[k] == string(lang.Default) {
 			continue
 		}

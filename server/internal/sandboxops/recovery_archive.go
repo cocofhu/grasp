@@ -9,15 +9,16 @@ import (
 	"io"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/solobackup"
 	"github.com/google/uuid"
+
+	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/sandboxbackup"
 )
 
 // RecoveryArchives coordinates archive objects with the Sandbox record's saved
 // recovery points. The caller holds the per-resident lock.
 type RecoveryArchives struct {
-	Store func() solobackup.Store
+	Store func() sandboxbackup.Store
 }
 
 func (a RecoveryArchives) Save(ctx context.Context, id uint, points *[]models.SandboxRecoveryPoint,

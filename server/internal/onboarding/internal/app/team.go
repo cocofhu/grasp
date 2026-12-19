@@ -6,23 +6,23 @@ import (
 	"sync"
 	"time"
 
+	"github.com/google/uuid"
+
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
 	"github.com/cocofhu/grasp/internal/agentcatalog/api/profile"
 	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/envauth"
+	installationapi "github.com/cocofhu/grasp/internal/installation/api"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
 	"github.com/cocofhu/grasp/internal/onboarding/api"
-	workspaceapi "github.com/cocofhu/grasp/internal/workspace/api"
-
-	"github.com/google/uuid"
 )
 
 // TeamService orchestrates Create Agent Team bootstrap + scoped template creates.
 type TeamService struct {
-	Workspace workspaceapi.ProfileReader
-	Skills    agentapi.Provisioning
-	models    *ModelSelection
+	Installation installationapi.ProfileReader
+	Skills       agentapi.Provisioning
+	models       *ModelSelection
 
 	mu         sync.Mutex
 	sessions   map[string]*api.TeamBootstrapSession
@@ -30,13 +30,13 @@ type TeamService struct {
 }
 
 // NewTeamService wires dependencies.
-func NewTeamService(workspace workspaceapi.ProfileReader, skills agentapi.Provisioning, models *ModelSelection) *TeamService {
+func NewTeamService(installation installationapi.ProfileReader, skills agentapi.Provisioning, models *ModelSelection) *TeamService {
 	return &TeamService{
-		Workspace:  workspace,
-		Skills:     skills,
-		models:     models,
-		sessions:   map[string]*api.TeamBootstrapSession{},
-		sessionReq: map[string]normalizedTeamReq{},
+		Installation: installation,
+		Skills:       skills,
+		models:       models,
+		sessions:     map[string]*api.TeamBootstrapSession{},
+		sessionReq:   map[string]normalizedTeamReq{},
 	}
 }
 
@@ -60,7 +60,7 @@ func (s *TeamService) GetSession(id string) (api.TeamBootstrapSession, error) {
 	return cp, nil
 }
 
-// Bootstrap creates engineer Agents in the existing workspace.
+// Bootstrap creates engineer Agents in the existing installation.
 func (s *TeamService) Bootstrap(req api.TeamBootstrapRequest) (api.TeamBootstrapSession, error) {
 	norm, err := s.normalizeRequest(req)
 	if err != nil {
@@ -116,7 +116,7 @@ func (s *TeamService) Retry(sessionID string) (api.TeamBootstrapSession, error) 
 }
 
 type normalizedTeamReq struct {
-	WorkspaceName         string
+	InstallationName      string
 	Prefix                string
 	ModelConfigurationID  string
 	ModelConfigurationIDs []string
@@ -125,15 +125,15 @@ type normalizedTeamReq struct {
 	Env                   map[string]string
 }
 
-func (s *TeamService) readWorkspace() (workspaceapi.Profile, error) {
-	if s.Workspace == nil {
-		return workspaceapi.Profile{}, workspaceapi.ErrWorkspaceMissing
+func (s *TeamService) readInstallation() (installationapi.Profile, error) {
+	if s.Installation == nil {
+		return installationapi.Profile{}, installationapi.ErrInstallationMissing
 	}
-	return s.Workspace.Workspace()
+	return s.Installation.Installation()
 }
 
 func (s *TeamService) normalizeRequest(req api.TeamBootstrapRequest) (normalizedTeamReq, error) {
-	workspace, err := s.readWorkspace()
+	installation, err := s.readInstallation()
 	if err != nil {
 		return normalizedTeamReq{}, err
 	}
@@ -156,7 +156,7 @@ func (s *TeamService) normalizeRequest(req api.TeamBootstrapRequest) (normalized
 		env[k] = v
 	}
 	return normalizedTeamReq{
-		WorkspaceName:         workspace.Name,
+		InstallationName:      installation.Name,
 		Prefix:                prefix,
 		ModelConfigurationID:  configuration.ID,
 		ModelConfigurationIDs: append([]string(nil), req.ModelConfigurationIDs...),
@@ -172,8 +172,8 @@ func (s *TeamService) runBootstrap(sessionID string, req normalizedTeamReq) {
 		s.appendEvent(sessionID, "err", err.Error())
 	}
 
-	s.appendEvent(sessionID, "sys", "preparing workspace "+req.WorkspaceName)
-	ws, err := s.readWorkspace()
+	s.appendEvent(sessionID, "sys", "preparing installation "+req.InstallationName)
+	ws, err := s.readInstallation()
 	if err != nil {
 		fail(err)
 		return
@@ -181,8 +181,8 @@ func (s *TeamService) runBootstrap(sessionID string, req normalizedTeamReq) {
 	s.patchSession(sessionID, func(sess *api.TeamBootstrapSession) {
 		sess.Status = api.TeamSessionRunning
 	})
-	s.addResource(sessionID, api.TeamResourceKindWorkspace, ws.Name, "")
-	s.appendEvent(sessionID, "ok", "workspace ready: "+ws.Name)
+	s.addResource(sessionID, api.TeamResourceKindInstallation, ws.Name, "")
+	s.appendEvent(sessionID, "ok", "installation ready: "+ws.Name)
 
 	roles := s.Skills.Builtins().TeamTemplates()
 	s.appendEvent(sessionID, "warn", fmt.Sprintf("provision %d engineers from templates (inherit mcp/env)", len(roles)))

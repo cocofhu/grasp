@@ -1,7 +1,7 @@
 import type { Agent, AgentCapabilities, AgentIcon, MCPServer, ModelBinding } from '@/lib/api/api'
 import { MODEL_RUNTIME_ENV_KEYS } from './modelRouting'
 import { isSecretEnvKey } from './secretEnvKeys'
-import { GIT_AUTH_ENV_KEYS } from '@/lib/workspace/gitCredentials'
+import { GIT_AUTH_ENV_KEYS } from '@/lib/installation/gitCredentials'
 import { normalizeCapabilities } from '@/lib/agent/agentCapabilities'
 import {
   ACP_BACKENDS,

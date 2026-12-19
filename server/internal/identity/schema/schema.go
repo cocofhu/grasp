@@ -5,9 +5,10 @@ import (
 	"crypto/rand"
 	"strings"
 
-	"github.com/cocofhu/grasp/internal/identity/internal/store"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
+
+	"github.com/cocofhu/grasp/internal/identity/internal/store"
 )
 
 // Tables returns the two identity table groups in their original migration order.

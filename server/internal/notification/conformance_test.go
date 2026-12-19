@@ -4,12 +4,12 @@ import (
 	"testing"
 	"time"
 
+	conversation "github.com/cocofhu/grasp/internal/conversation/api/storage"
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/notification"
 	"github.com/cocofhu/grasp/internal/notification/api"
 	"github.com/cocofhu/grasp/internal/notification/notificationtest"
-	solo "github.com/cocofhu/grasp/internal/solo/api/storage"
 )
 
 func TestNotificationServiceContract(t *testing.T) {
@@ -22,7 +22,7 @@ func TestNotificationServiceContract(t *testing.T) {
 				}
 			})
 			return notificationtest.Fixture{
-				Service: notification.New(db, solo.NewRecords(db)),
+				Service: notification.New(db, conversation.NewRecords(db)),
 				Publish: func(item api.Item) error {
 					startedAt, err := time.Parse(time.RFC3339Nano, item.StartedAt)
 					if err != nil {
@@ -32,8 +32,8 @@ func TestNotificationServiceContract(t *testing.T) {
 					if err != nil {
 						return err
 					}
-					return db.Create(&models.SoloSession{UserID: "alice",
-						ID: item.SessionID, Status: models.SoloStatus(item.Status),
+					return db.Create(&models.Conversation{UserID: "alice",
+						ID: item.SessionID, Status: models.ConversationStatus(item.Status),
 						Title:     item.Title,
 						CreatedAt: startedAt, UpdatedAt: finishedAt,
 					}).Error

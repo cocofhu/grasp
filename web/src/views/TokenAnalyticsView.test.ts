@@ -79,14 +79,14 @@ const sampleData = {
     threadCount: 5,
     modelCount: 2,
   },
-  trend: [{ bucket: '2026-07-01', total: 100, soloTotal: 80, inputTokens: 40, outputTokens: 30, cacheReadTokens: 20, cacheWriteTokens: 10 }],
-  prevTrend: [{ bucket: '2026-06-01', total: 80, soloTotal: 60, inputTokens: 30, outputTokens: 25, cacheReadTokens: 15, cacheWriteTokens: 10 }],
+  trend: [{ bucket: '2026-07-01', total: 100, conversationTotal: 80, inputTokens: 40, outputTokens: 30, cacheReadTokens: 20, cacheWriteTokens: 10 }],
+  prevTrend: [{ bucket: '2026-06-01', total: 80, conversationTotal: 60, inputTokens: 30, outputTokens: 25, cacheReadTokens: 15, cacheWriteTokens: 10 }],
   composition: { inputTokens: 3000, outputTokens: 1500, cacheReadTokens: 400, cacheWriteTokens: 100, total: 5000 },
   modelRanking: [
     { modelKey: 'sonnet', name: 'Sonnet', total: 4000, inputTokens: 2400, outputTokens: 1200, cacheReadTokens: 300, cacheWriteTokens: 100 },
     { modelKey: 'opus', name: 'Opus', total: 1000, inputTokens: 600, outputTokens: 300, cacheReadTokens: 100, cacheWriteTokens: 0 },
   ],
-  modelTrends: [{ key: 'sonnet', name: 'Sonnet', trend: [{ bucket: '2026-07-01', total: 100, soloTotal: 80, inputTokens: 40, outputTokens: 30, cacheReadTokens: 20, cacheWriteTokens: 10 }] }],
+  modelTrends: [{ key: 'sonnet', name: 'Sonnet', trend: [{ bucket: '2026-07-01', total: 100, conversationTotal: 80, inputTokens: 40, outputTokens: 30, cacheReadTokens: 20, cacheWriteTokens: 10 }] }],
   filterOptions: { models: [{ key: 'sonnet', name: 'Sonnet' }] },
 }
 
@@ -370,7 +370,7 @@ describe('TokenAnalyticsView', () => {
     vi.mocked(api.getGlobalTokenStats).mockResolvedValueOnce({
       ...sampleData,
       weekHour,
-      tree: [{ key: '_solo', name: 'Solo', kind: 'solo', value: 3000, children: [{ key: 'agent', name: 'agent', kind: 'session', value: 3000 }] }],
+      tree: [{ key: '_conversation', name: 'Conversation', kind: 'conversation', value: 3000, children: [{ key: 'agent', name: 'agent', kind: 'session', value: 3000 }] }],
     })
     vi.mocked(api.listTokenUsageEvents).mockResolvedValue({ total: 0, page: 1, pageSize: 20, currency: 'USD', items: [] })
     const wrapper = mount(TokenAnalyticsView, { global: { plugins: [i18n], stubs: { teleport: true } } })
@@ -379,7 +379,7 @@ describe('TokenAnalyticsView', () => {
     expect(wrapper.find('[data-testid="token-analytics-plot-weekhour"]').findComponent({ name: 'VChart' }).exists()).toBe(true)
     await wrapper.get('[data-testid="token-structure-node"]').trigger('click')
     await flushPromises()
-    expect(api.getGlobalTokenStats).toHaveBeenLastCalledWith(expect.objectContaining({ source:'solo', sessionId:'agent' }), expect.anything())
+    expect(api.getGlobalTokenStats).toHaveBeenLastCalledWith(expect.objectContaining({ source:'conversation', sessionId:'agent' }), expect.anything())
     expect(wrapper.get('[data-testid="token-drill-breadcrumb"]').text()).toContain('agent')
     wrapper.unmount()
   })
@@ -477,7 +477,7 @@ describe('TokenAnalyticsView', () => {
         {
           bucket: '2026-07-24T20',
           total: 40,
-          soloTotal: 30,
+          conversationTotal: 30,
           inputTokens: 20,
           outputTokens: 10,
           cacheReadTokens: 5,

@@ -217,7 +217,7 @@ func InstallBoundCodexLoginFile(backend clicatalog.Backend, home, body string, e
 	return InstallCodexLoginFile(backend, home, body)
 }
 
-// CodexLoginCredentialID is the workspace credential that supplied the Codex
+// CodexLoginCredentialID is the installation credential that supplied the Codex
 // login, from the selected model configuration.
 func CodexLoginCredentialID(env map[string]string) string {
 	return strings.TrimSpace(env[EnvModelCredentialID])

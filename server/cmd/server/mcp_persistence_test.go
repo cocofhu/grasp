@@ -30,7 +30,7 @@ func persistenceDB(t *testing.T) *gorm.DB {
 	if err := filestore.Attach(db, t.TempDir()); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.AutoMigrate(&models.Sandbox{}, &models.SoloSession{}, &models.SoloMessage{}, &models.Artifact{}, &models.ArtifactVersion{}); err != nil {
+	if err := db.AutoMigrate(&models.Sandbox{}, &models.Conversation{}, &models.ConversationMessage{}, &models.Artifact{}, &models.ArtifactVersion{}); err != nil {
 		t.Fatal(err)
 	}
 	sqlDB, err := db.DB()

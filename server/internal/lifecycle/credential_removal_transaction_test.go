@@ -6,7 +6,7 @@ import (
 	"slices"
 	"testing"
 
-	modelcatalog "github.com/cocofhu/grasp/internal/modelconfig/api/catalog"
+	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/config"
 	credentialapi "github.com/cocofhu/grasp/internal/credential/api"
@@ -15,10 +15,9 @@ import (
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/lifecycle/lifecycletest"
 	"github.com/cocofhu/grasp/internal/modelconfig"
-
 	modelconfigapi "github.com/cocofhu/grasp/internal/modelconfig/api"
+	modelcatalog "github.com/cocofhu/grasp/internal/modelconfig/api/catalog"
 	"github.com/cocofhu/grasp/internal/modelconfig/modelconfigtest"
-	"gorm.io/gorm"
 )
 
 func TestCredentialRemovalRollsBackConnections(t *testing.T) {

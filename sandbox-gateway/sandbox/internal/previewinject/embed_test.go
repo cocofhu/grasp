@@ -46,7 +46,7 @@ func TestEmbedOriginAsksGraspWithSessionToken(t *testing.T) {
 			w.WriteHeader(http.StatusUnauthorized)
 			return
 		}
-		_ = json.NewEncoder(w).Encode(embedOrigin{Origin: "https://grasp.example", SessionID: "chat-a", Kind: "solo"})
+		_ = json.NewEncoder(w).Encode(embedOrigin{Origin: "https://grasp.example", SessionID: "chat-a", Kind: "conversation"})
 	}, "session-token")
 
 	code, got := getEmbed(t, p.URL, "?ticket=tk&sessionId=chat-a")
@@ -67,7 +67,7 @@ func TestEmbedOriginRejects(t *testing.T) {
 			w.WriteHeader(status)
 			return
 		}
-		_ = json.NewEncoder(w).Encode(embedOrigin{Origin: origin, SessionID: sessionID, Kind: "solo"})
+		_ = json.NewEncoder(w).Encode(embedOrigin{Origin: origin, SessionID: sessionID, Kind: "conversation"})
 	}, "session-token")
 
 	if code, _ := getEmbed(t, p.URL, "?sessionId=chat-a"); code != http.StatusNotFound {
@@ -107,7 +107,7 @@ func TestEmbedOriginUsesSharedRuntimeServer(t *testing.T) {
 			w.WriteHeader(http.StatusBadRequest)
 			return
 		}
-		_ = json.NewEncoder(w).Encode(embedOrigin{Origin: "https://grasp.example", SessionID: id, Kind: "solo"})
+		_ = json.NewEncoder(w).Encode(embedOrigin{Origin: "https://grasp.example", SessionID: id, Kind: "conversation"})
 	}))
 	defer grasp.Close()
 	lookup := EmbedLookup{RuntimeURL: grasp.URL + "/sandbox-inject/bootstrap.tgz"}
@@ -115,7 +115,7 @@ func TestEmbedOriginUsesSharedRuntimeServer(t *testing.T) {
 	defer injector.Close()
 	for _, id := range []string{"chat-a", "chat-b"} {
 		code, got := getEmbed(t, injector.URL, "?ticket="+id+"&sessionId="+id)
-		if code != http.StatusOK || got.SessionID != id || got.Kind != "solo" || got.Origin != "https://grasp.example" {
+		if code != http.StatusOK || got.SessionID != id || got.Kind != "conversation" || got.Origin != "https://grasp.example" {
 			t.Fatalf("runtime origin: code=%d got=%+v", code, got)
 		}
 	}

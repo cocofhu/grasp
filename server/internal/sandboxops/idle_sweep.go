@@ -4,11 +4,11 @@ import (
 	"context"
 	"time"
 
+	"github.com/rs/zerolog/log"
+
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/api/record"
 	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox/api/storage"
-
-	"github.com/rs/zerolog/log"
 )
 
 // IdleSweeper applies the idle policy to the owner's persisted residents.
@@ -22,10 +22,8 @@ type IdleSweeper struct {
 	MarkActivity   func(uint)
 	ExternalBusy   func(uint) bool
 	Due            func(*sandboxrecord.Resident, time.Time) bool
-	KeepAlive      func(*sandboxrecord.Resident) bool
 	Trim           func(context.Context, sandboxrecord.Resident, time.Time)
 	LockResident   func(context.Context, uint) (func(), error)
-	Reclaim        func(context.Context, uint) error
 	ReclaimLocked  func(context.Context, uint, bool) error
 }
 
@@ -40,17 +38,34 @@ func (s IdleSweeper) CleanupIdle(ctx context.Context, owner string) (sandboxapi.
 		if owner == "" || row.ProjectOwner != owner {
 			continue
 		}
-		if s.ModelBusy(&row) || s.ExternalBusy(row.ID) || s.KeepAlive(&row) {
-			result.Skipped++
-			continue
-		}
-		if err := s.Reclaim(ctx, row.ID); err != nil {
+		if err := s.cleanupOne(ctx, row.ID, owner, &result); err != nil {
 			result.Failed++
-		} else {
-			result.Stopped++
 		}
 	}
 	return result, nil
+}
+
+// A project can change its idle policy after the inventory read. Recheck
+// under the same lock used for recovery and per-project configuration.
+func (s IdleSweeper) cleanupOne(ctx context.Context, id uint, owner string, result *sandboxapi.CleanupResult) error {
+	unlock, err := s.LockResident(ctx, id)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	row, err := s.Records.Get(id)
+	if err != nil {
+		return err
+	}
+	if row.ProjectOwner != owner || row.KeepAlive || s.ModelBusy(row) || s.ExternalBusy(id) {
+		result.Skipped++
+		return nil
+	}
+	if err := s.ReclaimLocked(ctx, id, false); err != nil {
+		return err
+	}
+	result.Stopped++
+	return nil
 }
 
 // RunSweeper saves idle environments and retries authorized cleanup.
@@ -92,7 +107,7 @@ func (s IdleSweeper) SweepRows(ctx context.Context, rows []sandboxrecord.Residen
 		if s.ExternalBusy(row.ID) {
 			continue
 		}
-		if exempt || !s.Due(&row, now) || s.KeepAlive(&row) {
+		if exempt || !s.Due(&row, now) || row.KeepAlive {
 			s.Trim(ctx, row, now)
 			continue
 		}

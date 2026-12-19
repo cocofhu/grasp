@@ -6,14 +6,14 @@ import { useI18n } from 'vue-i18n'
 import Icon from '@/components/ui/Icon.vue'
 import AnnotationChip from '@/components/conversation/AnnotationChip.vue'
 import ComposerShell from '@/components/conversation/ComposerShell.vue'
-import ComposerReferenceChips from '@/components/solo/ComposerReferenceChips.vue'
-import ReferencePicker from '@/components/solo/ReferencePicker.vue'
-import ReferencePlusMenu from '@/components/solo/ReferencePlusMenu.vue'
+import ComposerReferenceChips from '@/components/conversation/ComposerReferenceChips.vue'
+import ReferencePicker from '@/components/conversation/ReferencePicker.vue'
+import ReferencePlusMenu from '@/components/conversation/ReferencePlusMenu.vue'
 import type { ChatComposerDraft } from '@/lib/chat/useChatComposerDraft'
 import { isComposingKey } from '@/lib/chat/composerKeys'
 import type { MessageReference } from '@/lib/api/apiTypes'
-import { blockedReferenceDrop } from '@/lib/solo/referenceDrag'
-import type { ReferenceScope, ReferenceTab, ScopedReferenceSearch } from '@/lib/solo/useReferenceSearch'
+import { blockedReferenceDrop } from '@/lib/conversation/referenceDrag'
+import type { ReferenceScope, ReferenceTab, ScopedReferenceSearch } from '@/lib/conversation/useReferenceSearch'
 import type { ReactAnnotation } from '@/lib/shared/types'
 import ChatAttachments from './ChatAttachments.vue'
 import ChatComposerTextarea from './ChatComposerTextarea.vue'
@@ -199,8 +199,8 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onPointerDown,
                 type="button"
                 class="chat-action-button"
                 :disabled="disabled"
-                :aria-label="t('pages.solo.chat.attach')"
-                :title="t('pages.solo.chat.attach')"
+                :aria-label="t('pages.conversation.chat.attach')"
+                :title="t('pages.conversation.chat.attach')"
                 aria-haspopup="menu"
                 :aria-expanded="plusOpen"
                 :data-testid="`${testPrefix}-plus`"

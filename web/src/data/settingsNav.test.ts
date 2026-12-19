@@ -13,6 +13,6 @@ describe('Settings navigation', () => {
       expect(isSettingsChrome(item.to, true)).toBe(false)
     }
     expect(settingsItemActive(settingsNavItems[0]!, '/settings/repositories')).toBe(false)
-    expect(isSettingsChrome('/solo/session')).toBe(false)
+    expect(isSettingsChrome('/conversations/session')).toBe(false)
   })
 })

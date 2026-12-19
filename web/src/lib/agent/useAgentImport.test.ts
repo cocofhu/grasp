@@ -7,13 +7,13 @@ import common from '@/locales/zh-CN/common.json'
 import pages from '@/locales/zh-CN/pages.json'
 
 const importAgent = vi.fn()
-const importWorkspaceAgents = vi.fn()
+const importInstallationAgents = vi.fn()
 const peekZipPackage = vi.fn()
 
 vi.mock('@/lib/api/api', () => ({
   api: {
     importAgent: (...args: unknown[]) => importAgent(...args),
-    importWorkspaceAgents: (...args: unknown[]) => importWorkspaceAgents(...args),
+    importInstallationAgents: (...args: unknown[]) => importInstallationAgents(...args),
   },
 }))
 
@@ -68,10 +68,10 @@ async function pickFile(api: ReturnType<typeof useAgentImport>, name: string) {
 describe('useAgentImport', () => {
   beforeEach(() => {
     importAgent.mockReset()
-    importWorkspaceAgents.mockReset()
+    importInstallationAgents.mockReset()
     peekZipPackage.mockReset()
     importAgent.mockResolvedValue({ name: 'agent-a' })
-    importWorkspaceAgents.mockResolvedValue({ created: ['bob', 'carol'] })
+    importInstallationAgents.mockResolvedValue({ created: ['bob', 'carol'] })
   })
 
   it('asks to discard a dirty draft before opening the picker', () => {
@@ -96,40 +96,40 @@ describe('useAgentImport', () => {
     await api.confirmConflict()
     expect(importAgent).toHaveBeenCalledWith(file, { targetName: 'agent-a', mode: 'overwrite' })
     expect(onImported).toHaveBeenCalled()
-    expect(importWorkspaceAgents).not.toHaveBeenCalled()
+    expect(importInstallationAgents).not.toHaveBeenCalled()
   })
 
-  it('imports a workspace bundle', async () => {
-    peekZipPackage.mockResolvedValue({ kind: 'workspace-bundle', agentNames: ['bob', 'carol'] })
+  it('imports an installation bundle', async () => {
+    peekZipPackage.mockResolvedValue({ kind: 'installation-bundle', agentNames: ['bob', 'carol'] })
     const onBundleImported = vi.fn()
     const api = mountHook({ onBundleImported })
     const { file } = await pickFile(api, 'demo-agents.zip')
     expect(api.showBatchConflict.value).toBe(false)
-    expect(importWorkspaceAgents).toHaveBeenCalledWith(file, { mode: 'rename' })
+    expect(importInstallationAgents).toHaveBeenCalledWith(file, { mode: 'rename' })
     expect(onBundleImported).toHaveBeenCalledWith({ created: ['bob', 'carol'] })
     expect(importAgent).not.toHaveBeenCalled()
   })
 
   it('shows one batch dialog for bundle name conflicts', async () => {
-    peekZipPackage.mockResolvedValue({ kind: 'workspace-bundle', agentNames: ['agent-a', 'bob'] })
+    peekZipPackage.mockResolvedValue({ kind: 'installation-bundle', agentNames: ['agent-a', 'bob'] })
     const api = mountHook({ agentNames: () => ['agent-a', 'other'] })
     const { file } = await pickFile(api, 'demo-agents.zip')
     expect(api.showBatchConflict.value).toBe(true)
     expect(api.batchConflictNames.value).toEqual(['agent-a'])
-    expect(importWorkspaceAgents).not.toHaveBeenCalled()
+    expect(importInstallationAgents).not.toHaveBeenCalled()
 
     await api.confirmBatchOverwrite()
-    expect(importWorkspaceAgents).toHaveBeenCalledWith(file, { mode: 'overwrite' })
+    expect(importInstallationAgents).toHaveBeenCalledWith(file, { mode: 'overwrite' })
   })
 
   it('surfaces bundle import failures as a rolled-back error', async () => {
-    peekZipPackage.mockResolvedValue({ kind: 'workspace-bundle', agentNames: ['bob'] })
-    importWorkspaceAgents.mockRejectedValueOnce(new Error('workspace.json kind 无效'))
+    peekZipPackage.mockResolvedValue({ kind: 'installation-bundle', agentNames: ['bob'] })
+    importInstallationAgents.mockRejectedValueOnce(new Error('installation.json kind 无效'))
     const api = mountHook({ agentNames: () => [] })
     await pickFile(api, 'demo-agents.zip')
     expect(api.showImportError.value).toBe(true)
     expect(api.importError.value).toContain(pages.pages.agentStudio.exportImport.importError.rolledBack)
-    expect(api.importError.value).toContain('workspace.json kind 无效')
+    expect(api.importError.value).toContain('installation.json kind 无效')
   })
 
   it('unrecognized zip shows visible error and does not write', async () => {
@@ -139,6 +139,6 @@ describe('useAgentImport', () => {
     expect(api.showImportError.value).toBe(true)
     expect(api.importError.value).toMatch(/无法识别/)
     expect(importAgent).not.toHaveBeenCalled()
-    expect(importWorkspaceAgents).not.toHaveBeenCalled()
+    expect(importInstallationAgents).not.toHaveBeenCalled()
   })
 })

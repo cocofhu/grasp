@@ -13,7 +13,7 @@ import { api } from '@/lib/api/api'
 import { useToast } from '@/lib/composables/useToast'
 import type { Artifact } from '@/lib/shared/types'
 import type { SessionSection } from '@/lib/conversation/artifactGroups'
-import { startReferenceDrag } from '@/lib/solo/referenceDrag'
+import { startReferenceDrag } from '@/lib/conversation/referenceDrag'
 
 const props = withDefaults(
   defineProps<{

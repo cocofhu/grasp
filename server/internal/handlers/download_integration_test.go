@@ -11,7 +11,7 @@ import (
 
 func TestDownloadArtifactImageDecode(t *testing.T) {
 	h := newHarness(t)
-	seedArtifactContractRows(t, h, &models.SoloSession{ID: "r1", UserID: "admin"})
+	seedArtifactContractRows(t, h, &models.Conversation{ID: "r1", UserID: "admin"})
 	pngMagic := []byte{0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a}
 	b64 := base64.StdEncoding.EncodeToString(pngMagic)
 	h.db.Create(&models.Artifact{
@@ -45,7 +45,7 @@ func TestDownloadArtifactImageDecode(t *testing.T) {
 
 func TestArtifactContentPreservesImageReference(t *testing.T) {
 	h := newHarness(t)
-	seedArtifactContractRows(t, h, &models.SoloSession{ID: "r1", UserID: "admin"})
+	seedArtifactContractRows(t, h, &models.Conversation{ID: "r1", UserID: "admin"})
 	shotB64 := base64.StdEncoding.EncodeToString([]byte{0x89, 0x50, 0x4e, 0x47})
 	h.db.Create(&models.Artifact{
 		ID: "shot", SessionID: "r1", Name: "capture.png", Kind: "image", Content: shotB64,

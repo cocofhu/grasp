@@ -14,12 +14,12 @@ import (
 	"github.com/cocofhu/grasp/internal/artifact"
 	artifactapi "github.com/cocofhu/grasp/internal/artifact/api"
 	"github.com/cocofhu/grasp/internal/clicatalog"
+	conversation "github.com/cocofhu/grasp/internal/conversation/api/storage"
 	"github.com/cocofhu/grasp/internal/filestore"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/preview"
 	"github.com/cocofhu/grasp/internal/sandboxops"
-	solo "github.com/cocofhu/grasp/internal/solo/api/storage"
 )
 
 func TestArtifactFileMCPDeliveryAndHTTPRange(t *testing.T) {
@@ -32,28 +32,28 @@ func TestArtifactFileMCPDeliveryAndHTTPRange(t *testing.T) {
 	sb := models.Sandbox{Name: "delivery-sandbox", ProjectID: &project, ProjectOwner: "admin", Status: models.SandboxStatusRunning}
 	seedArtifactContractRows(t, h, &sb)
 	token := mcp.NewToken()
-	seedArtifactContractRows(t, h, &models.SoloSession{ID: "solo-files", UserID: "admin", AgentName: "files", ChatID: "chat-files", ToolToken: token,
-		ProjectID: project, SpaceID: "root", Status: models.SoloStatusRunning, SandboxID: sb.ID})
+	seedArtifactContractRows(t, h, &models.Conversation{ID: "conversation-files", UserID: "admin", AgentName: "files", ChatID: "chat-files", ToolToken: token,
+		ProjectID: project, SpaceID: "root", Status: models.ConversationStatusRunning, SandboxID: sb.ID})
 	arts := artifact.New(h.db, 0).Store
-	arts.LockSession = solo.NewRecords(h.db).LockSession
+	arts.LockSession = conversation.NewRecords(h.db).LockSession
 	var source *preview.Service
 	delivery := arts.NewDelivery(source.OpenArtifactSource, sandboxops.NewFileDelivery(h.db))
 	body := []byte("%PDF-1.7\noriginal report bytes\n")
 	delivery.OpenSource = func(_ context.Context, sessionID, path string) (io.ReadCloser, string, error) {
-		if sessionID != "solo-files" || path != "output/report.pdf" {
+		if sessionID != "conversation-files" || path != "output/report.pdf" {
 			t.Errorf("unexpected source: %s %s", sessionID, path)
 		}
-		return io.NopCloser(bytes.NewReader(body)), "solo-files", nil
+		return io.NopCloser(bytes.NewReader(body)), "conversation-files", nil
 	}
 	delivery.CurrentTurn = func(string) (artifactapi.Turn, error) {
-		return artifactapi.Turn{SessionID: "solo-files", TurnID: "user-1", SandboxID: sb.ID}, nil
+		return artifactapi.Turn{SessionID: "conversation-files", TurnID: "user-1", SandboxID: sb.ID}, nil
 	}
 	h.host.SetArtifactFiles(delivery)
-	h.host.SetActiveSession("solo-files", caps, "")
+	h.host.SetActiveSession("conversation-files", caps, "")
 	call := func(tool string, args map[string]any, credential string) (models.ArtifactAttachment, bool, int) {
 		t.Helper()
 		request, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": map[string]any{"name": tool, "arguments": args}})
-		r := httptest.NewRequest("POST", "/mcp/sessions/solo-files", bytes.NewReader(request))
+		r := httptest.NewRequest("POST", "/mcp/sessions/conversation-files", bytes.NewReader(request))
 		r.Header.Set("Authorization", "Bearer "+credential)
 		r.Header.Set("Content-Type", "application/json")
 		w := httptest.NewRecorder()
@@ -113,7 +113,7 @@ func TestArtifactFileMCPDeliveryAndHTTPRange(t *testing.T) {
 	if _, isErr, _ = call("send_artifact", map[string]any{"artifact_id": "missing"}, token); !isErr {
 		t.Fatal("sent unknown artifact")
 	}
-	var reply models.SoloMessage
+	var reply models.ConversationMessage
 	if err := h.db.First(&reply, "id = ?", "reply:user-1").Error; err != nil || len(reply.Files) != 2 {
 		t.Fatalf("reply=%+v err=%v", reply, err)
 	}

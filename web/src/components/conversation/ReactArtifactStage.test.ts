@@ -1324,8 +1324,8 @@ describe('ReactArtifactStage split drawer', () => {
     })
   })
 
-  it('opens a registered Solo app and surfaces its explicit artifact pin in the artifact drawer', async () => {
-    const sessionId = 'solo-preview'
+  it('opens a registered Conversation app and surfaces its explicit artifact pin in the artifact drawer', async () => {
+    const sessionId = 'conversation-preview'
     const entry = ensureConversationDrawer(sessionId)!
     entry.split = true
     entry.mode = 'resources'
@@ -1341,7 +1341,7 @@ describe('ReactArtifactStage split drawer', () => {
     try {
       const card = '[data-testid="react-artifact-card-app"]'
       expect(wrapper.find(card).exists()).toBe(false)
-      await wrapper.setProps({ registeredPreview: { sessionId, port: 8899, kind: 'port', proxyUrl: '/preview/solo/', healthy: true } })
+      await wrapper.setProps({ registeredPreview: { sessionId, port: 8899, kind: 'port', proxyUrl: '/preview/conversation/', healthy: true } })
       await wrapper.get(card).trigger('click')
       expect(wrapper.get('[data-testid="react-artifact-tab-novnc"]').attributes('aria-selected')).toBe('true')
       expect(wrapper.get('[data-testid="app-preview-stub"]').exists()).toBe(true)

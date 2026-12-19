@@ -8,7 +8,7 @@ import AgentMetaPanel from '../src/components/agent/AgentMetaPanel.vue'
 import AgentEnvPanel from '../src/components/agent/AgentEnvPanel.vue'
 import CliModelSelect from '../src/components/agent/CliModelSelect.vue'
 import ToastHost from '../src/components/ui/ToastHost.vue'
-import WorkspaceSharedAgentPanel from '../src/components/workspace/WorkspaceSharedAgentPanel.vue'
+import InstallationSharedAgentPanel from '../src/components/installation/InstallationSharedAgentPanel.vue'
 import { api } from '../src/lib/api/api'
 import type { CliCatalogModel } from '../src/lib/api/apiTypes'
 
@@ -151,7 +151,7 @@ async function boot() {
                 h(AgentMetaPanel, { draft: draft as never, agentName: 'ImplementAgent' }),
               ])
             : view === 'shared'
-              ? h('div', { class: 'flex h-[1100px] flex-col', 'data-testid': 'shot' }, [h(WorkspaceSharedAgentPanel)])
+              ? h('div', { class: 'flex h-[1100px] flex-col', 'data-testid': 'shot' }, [h(InstallationSharedAgentPanel)])
             : view === 'env'
               ? h('div', { class: 'flex h-[560px] flex-col', 'data-testid': 'shot' }, [h(AgentEnvPanel, { draft: draft as never })])
               : h('div', { class: 'w-[440px] p-6', 'data-testid': 'shot' }, [

@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gorilla/websocket"
+
 	"github.com/cocofhu/grasp/internal/blob"
 	"github.com/cocofhu/grasp/internal/models"
-
-	"github.com/gorilla/websocket"
 )
 
 // steerBridge is a fake bridge whose chats stay open until steered (or

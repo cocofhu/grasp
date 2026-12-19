@@ -50,7 +50,7 @@ describe('AgentEnvPanel secret key hint', () => {
   }
 
   it.each(['GIT_SSH_PRIVATE_KEY', 'GITHUB_TOKEN', 'GRASP_CURSOR_API_KEY', 'ANTHROPIC_API_KEY', 'GRASP_DEEPSEEK_API_KEY', 'DEEPSEEK_API_KEY', 'ACP_DEEPSEEK_API_KEY', 'ACP_DEEPSEEK_HARNESS_API_KEY'])(
-    'shows an inline hint linking to the workspace credentials tab when %s is typed',
+    'shows an inline hint linking to the installation credentials tab when %s is typed',
     async (key) => {
       const d = draft({ env: [{ k: '', v: '' }] })
       const wrapper = mountWithLink(d)
@@ -89,7 +89,7 @@ describe('AgentEnvPanel secret key hint', () => {
     wrapper.unmount()
   })
 
-  it('links to workspace credentials from both shared and Agent editors', async () => {
+  it('links to installation credentials from both shared and Agent editors', async () => {
     const shared = mountWithLink(draft({ env: [{ k: 'GIT_SSH_KNOWN_HOSTS', v: 'x' }] }), 'shared')
     expect(shared.find('[data-test="env-secret-hint"] [data-test="env-secret-credentials-link"]').exists()).toBe(true)
 

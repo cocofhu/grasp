@@ -22,7 +22,7 @@
     "mimeType": "",
     "name": "notes.txt",
     "revision": 1,
-    "sessionId": "solo-contract",
+    "sessionId": "conversation-contract",
     "sha256": "",
     "sizeBytes": 5,
     "updatedAt": "2026-01-02T03:04:06Z"
@@ -42,7 +42,7 @@
         "kind": "text",
         "name": "note.txt",
         "revision": 1,
-        "sessionId": "solo-embed-session",
+        "sessionId": "conversation-embed-session",
         "sizeBytes": 14,
         "updatedAt": "2026-01-02T03:04:05Z"
       }
@@ -96,7 +96,7 @@
         "kind": "text",
         "name": "notes.txt",
         "revision": 1,
-        "sessionId": "solo-contract",
+        "sessionId": "conversation-contract",
         "sizeBytes": 5,
         "updatedAt": "2026-01-02T03:04:06Z"
       }
@@ -111,7 +111,7 @@
   },
   "pack_missing_session": {
     "code": "session_not_found",
-    "message": "solo session not found"
+    "message": "conversation not found"
   },
   "session_metadata": [
     {
@@ -128,7 +128,7 @@
   ],
   "session_metadata_missing_session": {
     "code": "session_not_found",
-    "message": "solo session not found"
+    "message": "conversation not found"
   },
   "version_content": {
     "artifactId": "contract-report",

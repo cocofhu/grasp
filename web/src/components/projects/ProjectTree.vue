@@ -5,8 +5,8 @@ import { useI18n } from 'vue-i18n'
 import Icon from '@/components/ui/Icon.vue'
 import { useSidebarNavigation } from '@/lib/composables/useSidebarNavigation'
 import { useAuth } from '@/lib/composables/useAuth'
-import { spacePath, useProjects } from '@/lib/solo/useProjects'
-import { useSoloSessions } from '@/lib/solo/useSoloSessions'
+import { spacePath, useProjects } from '@/lib/conversation/useProjects'
+import { useConversations } from '@/lib/conversation/useConversations'
 import WorkspaceVisibility from './WorkspaceVisibility.vue'
 import ProjectBranch from './ProjectBranch.vue'
 import SidebarChatSearch from './SidebarChatSearch.vue'
@@ -16,7 +16,7 @@ const { t } = useI18n()
 const { user } = useAuth()
 const route = useRoute()
 const { refresh, projects, error, manager, reveal } = useProjects()
-const sessions = useSoloSessions()
+const sessions = useConversations()
 const { chatFilter } = useSidebarNavigation()
 const searchButton = ref<HTMLButtonElement>()
 function closeSearch() {

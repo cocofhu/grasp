@@ -5,10 +5,10 @@ import (
 	"reflect"
 	"strconv"
 
+	"github.com/gin-gonic/gin"
+
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/models"
-
-	"github.com/gin-gonic/gin"
 )
 
 const (

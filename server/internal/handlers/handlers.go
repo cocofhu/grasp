@@ -14,6 +14,7 @@ import (
 	deviceapi "github.com/cocofhu/grasp/internal/credential/api/device"
 	"github.com/cocofhu/grasp/internal/handlers/internal/ports"
 	identityapi "github.com/cocofhu/grasp/internal/identity/api"
+	installationapi "github.com/cocofhu/grasp/internal/installation/api"
 	modelconfigapi "github.com/cocofhu/grasp/internal/modelconfig/api"
 	notificationapi "github.com/cocofhu/grasp/internal/notification/api"
 	onboardingapi "github.com/cocofhu/grasp/internal/onboarding/api"
@@ -24,7 +25,6 @@ import (
 	reportinghttp "github.com/cocofhu/grasp/internal/reporting/httpapi"
 	shareapi "github.com/cocofhu/grasp/internal/share/api"
 	"github.com/cocofhu/grasp/internal/shutdown"
-	workspaceapi "github.com/cocofhu/grasp/internal/workspace/api"
 	changesapi "github.com/cocofhu/grasp/internal/workspacechanges/api"
 )
 
@@ -40,7 +40,7 @@ type Handlers struct {
 	Ping           func(context.Context) error
 	Projects       ProjectRoutes
 	Maintenance    func(context.Context, bool) (map[string]any, error)
-	Workspace      ports.Workspace
+	Installation   ports.Installation
 	Reporting      reportinghttp.TokenStats
 	Arts           api.Service
 	Agents         agentapi.Profiles
@@ -51,12 +51,12 @@ type Handlers struct {
 	Changes        changesapi.Reader
 	Plugins        *plugin.Host // the router serves the routes the selected plugins register
 	MCP            ports.MCP
-	Solo           ports.Solo
+	Conversation   ports.Conversation
 	Preview        registryapi.Access
 
 	Issues              registryapi.Feedback
 	Notifications       notificationapi.Service
-	Settings            workspaceapi.Settings
+	Settings            installationapi.Settings
 	Shutdown            ports.Shutdown
 	Auth                ports.Authentication
 	Browser             ports.Browser
@@ -80,7 +80,7 @@ type Handlers struct {
 	// SSHGateway is nil when the SSH gateway is disabled.
 	SSHGateway *SSHGatewayInfo
 	// CanViewAudit optionally overrides the default audit ACL
-	// (is_admin OR authenticated user who can UpdateWorkspace). Tests use this
+	// (is_admin OR authenticated user who can UpdateInstallation). Tests use this
 	// to simulate a read-only member denial while production keeps the hook nil.
 	CanViewAudit func(username string) bool
 	// InjectBundles serves ConfigHome .tgz for gateway SANDBOX_INJECT (no session auth).

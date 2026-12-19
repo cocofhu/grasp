@@ -6,7 +6,7 @@
 import type { components } from './components';
 
 export interface paths {
-    "/workspace/bootstrap-onboarding": {
+    "/installation/bootstrap-onboarding": {
         parameters: {
             query?: never;
             header?: never;

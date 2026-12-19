@@ -3,10 +3,10 @@ import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/components/ui/Icon.vue'
 import TruncatedTextTooltip from '@/components/ui/TruncatedTextTooltip.vue'
-import type { SoloTaskInfo } from '@/lib/api/apiTypes'
+import type { ConversationTaskInfo } from '@/lib/api/apiTypes'
 import { effectiveModelUsageRows, fmtTokenCount } from '@/lib/conversation/tokenUsage'
 
-const props = defineProps<{ usage: SoloTaskInfo['usage'] }>()
+const props = defineProps<{ usage: ConversationTaskInfo['usage'] }>()
 const { t } = useI18n()
 const breakdown = ref<HTMLElement>()
 const total = computed(() => fmtTokenCount(props.usage.total))
@@ -34,7 +34,7 @@ function scrollBreakdown(event: KeyboardEvent) {
 <template>
   <TruncatedTextTooltip
     :text="total"
-    :aria-label="`${t('pages.solo.sandboxInfo.details.totalTokens')} ${total}`"
+    :aria-label="`${t('pages.conversation.sandboxInfo.details.totalTokens')} ${total}`"
     class="inline-flex max-w-full cursor-help items-center gap-1.5 rounded-sm font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent/50"
     data-testid="sandbox-info-token-trigger"
     @keydown="scrollBreakdown"
@@ -50,7 +50,7 @@ function scrollBreakdown(event: KeyboardEvent) {
       >
         <div v-if="singleModel" class="mb-2 break-all font-semibold">
           {{ singleModel.name }}
-          <span v-if="singleModel.filled" class="font-normal text-txt2"> · {{ t('pages.solo.sandboxInfo.details.modelBackfill') }}</span>
+          <span v-if="singleModel.filled" class="font-normal text-txt2"> · {{ t('pages.conversation.sandboxInfo.details.modelBackfill') }}</span>
         </div>
         <dl class="grid grid-cols-[max-content_auto] gap-x-5 gap-y-0.5" data-testid="sandbox-info-token-sum">
           <template v-for="part in parts" :key="part.key">
@@ -66,7 +66,7 @@ function scrollBreakdown(event: KeyboardEvent) {
                 <span class="min-w-0 break-all">{{ model.name }}</span>
                 <span class="shrink-0">{{ fmtTokenCount(model.total) }}</span>
               </div>
-              <p v-if="model.filled" class="text-[11px] text-txt2">{{ t('pages.solo.sandboxInfo.details.modelBackfill') }}</p>
+              <p v-if="model.filled" class="text-[11px] text-txt2">{{ t('pages.conversation.sandboxInfo.details.modelBackfill') }}</p>
               <dl class="mt-0.5 grid grid-cols-2 gap-x-3 gap-y-0.5 text-[11px] leading-4">
                 <div v-for="part in parts" :key="part.key" class="flex items-baseline justify-between gap-1">
                   <dt class="text-txt2">{{ part.label }}</dt>

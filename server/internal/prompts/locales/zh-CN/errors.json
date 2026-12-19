@@ -7,6 +7,5 @@
   "sandbox_not_ready": "沙箱尚未就绪",
   "sandbox_not_running": "沙箱容器不在运行（状态：{{.Status}}）",
   "sandbox_recovery_failed": "沙箱恢复未完成，可重试：{{.Detail}}",
-  "session_closed": "会话已关闭，请先重新启动",
-  "session_stopped": "会话已停止，请先恢复"
+  "session_closed": "会话已关闭，请先重新启动"
 }

@@ -85,7 +85,7 @@ test('workspace snapshots keep diff, preview and source on the same version', as
   const { seen, publishNewSnapshot } = await mockChanges(page)
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/workspace-changes.html')
-  expect(seen).not.toContain('/api/solo/sessions/solo-review/changes')
+  expect(seen).not.toContain('/api/conversations/conversation-review/changes')
   const trigger = page.getByTestId('workspace-changes')
   await expect(trigger).toHaveText('')
   await expect(trigger).toHaveAccessibleName('工作区改动')
@@ -130,13 +130,13 @@ test('workspace snapshots keep diff, preview and source on the same version', as
   expect(restored.equals(rendered)).toBe(true)
   publishNewSnapshot()
   await Promise.all([
-    page.waitForResponse(response => response.url().includes('/api/solo/sessions/solo-review/changes')),
+    page.waitForResponse(response => response.url().includes('/api/conversations/conversation-review/changes')),
     page.evaluate(() => window.dispatchEvent(new Event('workspace-fixture-update'))),
   ])
   await expect(diff).toContainText('端口 8090')
   await dialog.getByRole('button', { name: '刷新', exact: true }).click()
   await expect(diff).toContainText('端口 8091')
-  expect(seen).toContain('/api/solo/sessions/solo-review/changes/refresh')
+  expect(seen).toContain('/api/conversations/conversation-review/changes/refresh')
   await dialog.getByTestId('workspace-change-file-row').filter({ hasText: 'legacy.md' }).click()
   await dialog.getByRole('button', { name: '预览', exact: true }).click()
   await expect(dialog.getByText('删除前版本')).toBeVisible()

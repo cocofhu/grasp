@@ -6,15 +6,15 @@
 import type { components } from './components';
 
 export interface paths {
-    "/solo/sessions/{id}/references/search": {
+    "/conversations/{id}/references/search": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Search references from a Solo session */
-        get: operations["searchSoloReferences"];
+        /** Search references from a Conversation */
+        get: operations["searchConversationReferences"];
         put?: never;
         post?: never;
         delete?: never;
@@ -23,14 +23,14 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/solo/references/search": {
+    "/conversations/references/search": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Search references from the Solo launch composer */
+        /** Search references from the Conversation launch composer */
         get: operations["searchLaunchReferences"];
         put?: never;
         post?: never;
@@ -40,15 +40,15 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/embed-api/solo/{sessionId}/references/search": {
+    "/embed-api/conversations/{sessionId}/references/search": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Search references through a Solo drawer session */
-        get: operations["searchSoloEmbedReferences"];
+        /** Search references through a Conversation drawer session */
+        get: operations["searchConversationEmbedReferences"];
         put?: never;
         post?: never;
         delete?: never;
@@ -59,7 +59,7 @@ export interface paths {
     };
 }
 export interface operations {
-    searchSoloReferences: {
+    searchConversationReferences: {
         parameters: {
             query: {
                 lane: components["parameters"]["ReferenceLaneQuery"];
@@ -74,7 +74,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                /** @description Solo session ID */
+                /** @description Conversation ID */
                 id: string;
             };
             cookie?: never;
@@ -120,7 +120,7 @@ export interface operations {
             503: components["responses"]["ReferenceSearchFailure"];
         };
     };
-    searchSoloEmbedReferences: {
+    searchConversationEmbedReferences: {
         parameters: {
             query: {
                 lane: components["parameters"]["ReferenceLaneQuery"];
@@ -135,7 +135,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                /** @description Solo session bound to the drawer */
+                /** @description Conversation bound to the drawer */
                 sessionId: string;
             };
             cookie?: never;

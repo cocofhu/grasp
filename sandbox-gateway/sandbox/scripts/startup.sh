@@ -211,11 +211,11 @@ setup_ssh_credentials() {
     fi
 
     if [ "$has_key" != "1" ] && [ -z "$GIT_SSH_PRIVATE_KEY" ]; then
-        echo "startup.sh: SSH repo_url 需要私钥 (工作区凭据注入或 GIT_SSH_PRIVATE_KEY; host=${host:-unknown})" >&2
+        echo "startup.sh: SSH repo_url 需要私钥 (平台凭据注入或 GIT_SSH_PRIVATE_KEY; host=${host:-unknown})" >&2
         return 1
     fi
     if [ "$has_hosts" != "1" ] && [ -z "$GIT_SSH_KNOWN_HOSTS" ]; then
-        echo "startup.sh: SSH repo_url 需要 known_hosts (工作区凭据注入或 GIT_SSH_KNOWN_HOSTS; host=${host:-unknown})" >&2
+        echo "startup.sh: SSH repo_url 需要 known_hosts (平台凭据注入或 GIT_SSH_KNOWN_HOSTS; host=${host:-unknown})" >&2
         echo "  获取指纹示例: ssh-keyscan -t ed25519,rsa ${host}" >&2
         return 1
     fi

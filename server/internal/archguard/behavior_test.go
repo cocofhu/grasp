@@ -37,10 +37,10 @@ func TestArchitectureSample(t *testing.T) {
 
 func TestManifestPathPriorities(t *testing.T) {
 	fsys := fstest.MapFS{
-		"internal/services/solo_extra.go":    &fstest.MapFile{},
-		"internal/services/solo_turn.go":     &fstest.MapFile{},
-		"internal/services/solo_turn_old.go": &fstest.MapFile{},
-		"internal/stray/file.go":             &fstest.MapFile{},
+		"internal/services/conversation_extra.go":    &fstest.MapFile{},
+		"internal/services/conversation_turn.go":     &fstest.MapFile{},
+		"internal/services/conversation_turn_old.go": &fstest.MapFile{},
+		"internal/stray/file.go":                     &fstest.MapFile{},
 	}
 	files, err := inventory(fsys)
 	if err != nil {
@@ -50,18 +50,18 @@ func TestManifestPathPriorities(t *testing.T) {
 		return module{Layer: "domain", Context: "Fixture", Summary: "Sample", Paths: patterns}
 	}
 	m := manifest{Layers: layers, UnitsOfWork: []string{}, Modules: map[string]module{
-		"broad":   mod("internal/services", "internal/services/solo*.go"),
-		"exact":   mod("internal/services/solo_turn.go"),
+		"broad":   mod("internal/services", "internal/services/conversation*.go"),
+		"exact":   mod("internal/services/conversation_turn.go"),
 		"invalid": mod("internal/stray/*.go"),
-		"narrow":  mod("internal/services/solo_turn*.go"),
-		"tie":     mod("internal/services/solo_tur?.go"),
+		"narrow":  mod("internal/services/conversation_turn*.go"),
+		"tie":     mod("internal/services/conversation_tur?.go"),
 	}}
 	owners, got := m.resolve(fsys, files, nil)
-	if owners.files["internal/services/solo_turn.go"] != "exact" {
+	if owners.files["internal/services/conversation_turn.go"] != "exact" {
 		t.Error("an exact file must win over a wildcard and a directory")
 	}
-	if owners.files["internal/services/solo_extra.go"] != "broad" ||
-		owners.files["internal/services/solo_turn_old.go"] != "narrow" {
+	if owners.files["internal/services/conversation_extra.go"] != "broad" ||
+		owners.files["internal/services/conversation_turn_old.go"] != "narrow" {
 		t.Error("the longest matching wildcard must win")
 	}
 	assertFindings(t, got, []string{
@@ -71,12 +71,12 @@ func TestManifestPathPriorities(t *testing.T) {
 
 	delete(m.Modules, "exact")
 	modTie := m.Modules["tie"]
-	modTie.Paths = []string{"internal/services/solo_?urn*.go"}
+	modTie.Paths = []string{"internal/services/conversation_?urn*.go"}
 	m.Modules["tie"] = modTie
 	_, got = m.resolve(fsys, files, nil)
 	assertFindings(t, got, []string{
-		"internal/services/solo_turn.go: paths \"internal/services/solo_turn*.go\" (narrow) and \"internal/services/solo_?urn*.go\" (tie) have equal precedence; choose one owner",
-		"internal/services/solo_turn_old.go: paths \"internal/services/solo_turn*.go\" (narrow) and \"internal/services/solo_?urn*.go\" (tie) have equal precedence; choose one owner",
+		"internal/services/conversation_turn.go: paths \"internal/services/conversation_turn*.go\" (narrow) and \"internal/services/conversation_?urn*.go\" (tie) have equal precedence; choose one owner",
+		"internal/services/conversation_turn_old.go: paths \"internal/services/conversation_turn*.go\" (narrow) and \"internal/services/conversation_?urn*.go\" (tie) have equal precedence; choose one owner",
 		"internal/stray/file.go: assign this file to one module in modules.json",
 		"modules.json#invalid: wildcard \"internal/stray/*.go\" is allowed only for Go files under internal/services",
 	})

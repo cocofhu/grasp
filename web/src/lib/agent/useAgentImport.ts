@@ -1,6 +1,6 @@
 import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { api, type Agent, type WorkspaceAgentsImportResult } from '@/lib/api/api'
+import { api, type Agent, type InstallationAgentsImportResult } from '@/lib/api/api'
 import {
   peekAgentZipName,
   peekZipPackage,
@@ -17,7 +17,7 @@ export function useAgentImport(opts: {
   dirty: () => boolean
   agentNames: () => string[]
   onImported: (agent: Agent) => void | Promise<void>
-  onBundleImported?: (result: WorkspaceAgentsImportResult) => void | Promise<void>
+  onBundleImported?: (result: InstallationAgentsImportResult) => void | Promise<void>
 }) {
   const { t } = useI18n()
   const toast = useToast()
@@ -38,7 +38,7 @@ export function useAgentImport(opts: {
 
   let pendingFile: File | null = null
 
-  /** Open the file picker for an Agent ZIP or workspace Agent bundle. */
+  /** Open the file picker for an Agent ZIP or installation Agent bundle. */
   function triggerImport() {
     if (opts.dirty()) {
       showDiscardConfirm.value = true
@@ -82,7 +82,7 @@ export function useAgentImport(opts: {
       return
     }
 
-    if (peek.kind === 'workspace-bundle') {
+    if (peek.kind === 'installation-bundle') {
       await beginBundleImport(peek.agentNames)
       return
     }
@@ -215,7 +215,7 @@ export function useAgentImport(opts: {
     if (!file) return
 
     try {
-      const result = await api.importWorkspaceAgents(file, { mode })
+      const result = await api.importInstallationAgents(file, { mode })
       if (opts.onBundleImported) {
         await opts.onBundleImported(result)
       }

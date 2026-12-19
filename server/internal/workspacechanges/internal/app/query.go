@@ -4,9 +4,10 @@ import (
 	"context"
 	"errors"
 
+	"gorm.io/gorm"
+
 	"github.com/cocofhu/grasp/internal/workspacechanges/api"
 	"github.com/cocofhu/grasp/internal/workspacechanges/internal/store"
-	"gorm.io/gorm"
 )
 
 func (s *Service) List(ctx context.Context, scope api.Scope, workspace string) (api.View, error) {
@@ -32,9 +33,9 @@ func (s *Service) List(ctx context.Context, scope api.Scope, workspace string) (
 	return view, nil
 }
 
-func (s *Service) File(ctx context.Context, kind api.OwnerKind, ownerID, snapshotID, fileID string) (api.File, error) {
+func (s *Service) File(ctx context.Context, spaceID, snapshotID, fileID string) (api.File, error) {
 	var snapshot store.WorkspaceChangeSnapshot
-	err := s.db.For(ctx).WithContext(ctx).Take(&snapshot, "id = ? AND owner_kind = ? AND owner_id = ?", snapshotID, kind, ownerID).Error
+	err := s.db.For(ctx).WithContext(ctx).Take(&snapshot, "id = ? AND space_id = ?", snapshotID, spaceID).Error
 	if err != nil {
 		return api.File{}, archiveError(err)
 	}

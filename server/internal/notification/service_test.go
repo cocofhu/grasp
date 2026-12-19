@@ -6,14 +6,13 @@ import (
 	"testing"
 	"time"
 
-	solo "github.com/cocofhu/grasp/internal/solo/api/storage"
+	"gorm.io/driver/sqlite"
+	"gorm.io/gorm"
 
+	conversation "github.com/cocofhu/grasp/internal/conversation/api/storage"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/notification"
 	"github.com/cocofhu/grasp/internal/notification/api"
-
-	"gorm.io/driver/sqlite"
-	"gorm.io/gorm"
 )
 
 func setupNotificationDB(t *testing.T) *gorm.DB {
@@ -25,16 +24,16 @@ func setupNotificationDB(t *testing.T) *gorm.DB {
 	if err := db.AutoMigrate(
 		&models.NotificationRead{},
 		&models.NotificationBaseline{},
-		&models.SoloSession{},
+		&models.Conversation{},
 	); err != nil {
 		t.Fatal(err)
 	}
 	return db
 }
 
-func seedTerminalSession(t *testing.T, db *gorm.DB, id string, status models.SoloStatus, title string, started time.Time, durSec int) {
+func seedTerminalSession(t *testing.T, db *gorm.DB, id string, status models.ConversationStatus, title string, started time.Time, durSec int) {
 	t.Helper()
-	if err := db.Create(&models.SoloSession{
+	if err := db.Create(&models.Conversation{
 		ID: id, UserID: "alice", Title: title, Status: status, CreatedAt: started, UpdatedAt: started.Add(time.Duration(durSec) * time.Second),
 	}).Error; err != nil {
 		t.Fatal(err)
@@ -51,7 +50,7 @@ func listNotifications(svc *notification.Service, username string) ([]api.Item, 
 
 func TestNotificationListFirstAccessHistoryRead(t *testing.T) {
 	db := setupNotificationDB(t)
-	svc := notification.New(db, solo.NewRecords(db))
+	svc := notification.New(db, conversation.NewRecords(db))
 	past := time.Date(2026, 8, 1, 12, 0, 0, 0, time.UTC)
 	seedTerminalSession(t, db, "old-1", "closed", "历史完成", past, 60)
 	seedTerminalSession(t, db, "old-2", "error", "历史失败", past.Add(time.Hour), 30)
@@ -93,7 +92,7 @@ func TestNotificationListFirstAccessHistoryRead(t *testing.T) {
 
 func TestNotificationMarkReadIdempotentAndIsolation(t *testing.T) {
 	db := setupNotificationDB(t)
-	svc := notification.New(db, solo.NewRecords(db))
+	svc := notification.New(db, conversation.NewRecords(db))
 	start := time.Date(2026, 8, 10, 12, 0, 0, 0, time.UTC)
 	seedTerminalSession(t, db, "a", "closed", "A", start, 1)
 	seedTerminalSession(t, db, "b", "error", "B", start.Add(time.Hour), 1)
@@ -167,7 +166,7 @@ func TestNotificationMarkReadIdempotentAndIsolation(t *testing.T) {
 
 func TestNotificationMarkAllReadScansPool(t *testing.T) {
 	db := setupNotificationDB(t)
-	svc := notification.New(db, solo.NewRecords(db))
+	svc := notification.New(db, conversation.NewRecords(db))
 	start := time.Date(2026, 8, 10, 12, 0, 0, 0, time.UTC)
 	seedTerminalSession(t, db, "a", "closed", "A", start, 1)
 	seedTerminalSession(t, db, "b", "error", "B", start.Add(time.Minute), 1)
@@ -198,7 +197,7 @@ func TestNotificationMarkAllReadScansPool(t *testing.T) {
 	}
 
 	// Empty-pool mark-all must not delete existing rows.
-	if err := db.Where("1 = 1").Delete(&models.SoloSession{}).Error; err != nil {
+	if err := db.Where("1 = 1").Delete(&models.Conversation{}).Error; err != nil {
 		t.Fatal(err)
 	}
 	if err := svc.MarkAllRead("alice"); err != nil {
@@ -217,11 +216,11 @@ func TestNotificationSurviveReopen(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db1.AutoMigrate(&models.NotificationRead{}, &models.NotificationBaseline{}, &models.SoloSession{}); err != nil {
+	if err := db1.AutoMigrate(&models.NotificationRead{}, &models.NotificationBaseline{}, &models.Conversation{}); err != nil {
 		t.Fatal(err)
 	}
-	svc1 := notification.New(db1, solo.NewRecords(db1))
-	seedTerminalSession(t, db1, "persist-me", models.SoloStatusClosed, "Persistent", time.Now(), 1)
+	svc1 := notification.New(db1, conversation.NewRecords(db1))
+	seedTerminalSession(t, db1, "persist-me", models.ConversationStatusClosed, "Persistent", time.Now(), 1)
 	if err := svc1.MarkRead("alice", "persist-me"); err != nil {
 		t.Fatal(err)
 	}
@@ -232,7 +231,7 @@ func TestNotificationSurviveReopen(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db2.AutoMigrate(&models.NotificationRead{}, &models.NotificationBaseline{}, &models.SoloSession{}); err != nil {
+	if err := db2.AutoMigrate(&models.NotificationRead{}, &models.NotificationBaseline{}, &models.Conversation{}); err != nil {
 		t.Fatal(err)
 	}
 	var n int64
@@ -244,7 +243,7 @@ func TestNotificationSurviveReopen(t *testing.T) {
 
 func TestNotificationValidation(t *testing.T) {
 	db := setupNotificationDB(t)
-	svc := notification.New(db, solo.NewRecords(db))
+	svc := notification.New(db, conversation.NewRecords(db))
 	if _, err := listNotifications(svc, "  "); err == nil {
 		t.Fatal("expected username required")
 	}
@@ -255,7 +254,7 @@ func TestNotificationValidation(t *testing.T) {
 
 func TestNotificationListPageBeyondFifty(t *testing.T) {
 	db := setupNotificationDB(t)
-	svc := notification.New(db, solo.NewRecords(db))
+	svc := notification.New(db, conversation.NewRecords(db))
 	start := time.Date(2026, 8, 10, 12, 0, 0, 0, time.UTC)
 	for i := 0; i < 55; i++ {
 		seedTerminalSession(t, db, fmt.Sprintf("session-%02d", i), "closed", fmt.Sprintf("N%d", i),
@@ -296,7 +295,7 @@ func TestNotificationListPageBeyondFifty(t *testing.T) {
 
 func TestNotificationListPageFilterAndCounts(t *testing.T) {
 	db := setupNotificationDB(t)
-	svc := notification.New(db, solo.NewRecords(db))
+	svc := notification.New(db, conversation.NewRecords(db))
 	start := time.Date(2026, 8, 10, 12, 0, 0, 0, time.UTC)
 	seedTerminalSession(t, db, "a", "closed", "A", start, 1)
 	seedTerminalSession(t, db, "b", "error", "B", start.Add(time.Minute), 1)
@@ -331,7 +330,7 @@ func TestNotificationListPageFilterAndCounts(t *testing.T) {
 
 func TestNotificationMarkAllReadBeyondPool(t *testing.T) {
 	db := setupNotificationDB(t)
-	svc := notification.New(db, solo.NewRecords(db))
+	svc := notification.New(db, conversation.NewRecords(db))
 	start := time.Date(2026, 8, 10, 12, 0, 0, 0, time.UTC)
 	for i := 0; i < 60; i++ {
 		seedTerminalSession(t, db, fmt.Sprintf("session-%02d", i), "closed", fmt.Sprintf("N%d", i),
@@ -373,7 +372,7 @@ func TestNotificationMarkAllReadBeyondPool(t *testing.T) {
 
 func TestNotificationListSortsByFinishedDesc(t *testing.T) {
 	db := setupNotificationDB(t)
-	svc := notification.New(db, solo.NewRecords(db))
+	svc := notification.New(db, conversation.NewRecords(db))
 	// a starts earlier but finishes later (1h); b finishes 1 min after its start.
 	aStart := time.Date(2026, 8, 10, 12, 0, 0, 0, time.UTC)
 	bStart := time.Date(2026, 8, 10, 13, 0, 0, 0, time.UTC)

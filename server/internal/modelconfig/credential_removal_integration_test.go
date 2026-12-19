@@ -4,17 +4,17 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/internal/lifecycle/lifecycletest"
+	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/credential"
 	credentialapi "github.com/cocofhu/grasp/internal/credential/api"
 	"github.com/cocofhu/grasp/internal/credential/credentialtest"
+	"github.com/cocofhu/grasp/internal/databasetest"
+	"github.com/cocofhu/grasp/internal/lifecycle/lifecycletest"
 	"github.com/cocofhu/grasp/internal/modelconfig"
 	modelconfigapi "github.com/cocofhu/grasp/internal/modelconfig/api"
 	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
 	"github.com/cocofhu/grasp/internal/modelconfig/modelconfigtest"
-	"gorm.io/gorm"
 )
 
 func TestRemoveDropsBoundConnectionsAndKeepsConfigurationsUnavailable(t *testing.T) {

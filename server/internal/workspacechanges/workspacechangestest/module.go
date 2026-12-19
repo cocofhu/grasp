@@ -1,9 +1,10 @@
 package workspacechangestest
 
 import (
+	"gorm.io/gorm"
+
 	"github.com/cocofhu/grasp/internal/projects"
 	"github.com/cocofhu/grasp/internal/workspacechanges"
-	"gorm.io/gorm"
 )
 
 func NewModule(db *gorm.DB) *workspacechanges.Module {

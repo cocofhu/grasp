@@ -11,7 +11,7 @@ import (
 )
 
 const (
-	maxAgentZippedBytes      = profile.WorkspaceAgentsBundleMaxBytes
+	maxAgentZippedBytes      = profile.InstallationAgentsBundleMaxBytes
 	maxAgentExpandedBytes    = 128 << 20
 	maxAgentZIPEntries       = 4096
 	maxAgentZIPMetadataBytes = 2 << 20

@@ -6,6 +6,11 @@ import { describe, expect, it, vi } from 'vitest'
 import common from '@/locales/zh-CN/common.json'
 import pages from '@/locales/zh-CN/pages.json'
 
+vi.mock('@/lib/onboarding/firstInstall', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@/lib/onboarding/firstInstall')>(),
+  probeFirstInstall: vi.fn(async () => {}),
+}))
+
 vi.mock('vue-router', () => ({
   useRoute: () => ({ path: '/', meta: { bare: false, titleKey: 'shell.appName' } }),
   useRouter: () => ({ push: vi.fn() }),

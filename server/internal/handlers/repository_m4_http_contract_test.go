@@ -9,7 +9,9 @@ import (
 	"testing"
 	"time"
 
-	solosession "github.com/cocofhu/grasp/internal/soloflow/session"
+	"github.com/cocofhu/grasp/internal/repositories/api/reporef"
+
+	sessionapp "github.com/cocofhu/grasp/internal/conversationops/session"
 
 	auditapi "github.com/cocofhu/grasp/internal/audit/api"
 	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
@@ -25,7 +27,7 @@ func TestM4RepositoryHTTPContract(t *testing.T) {
 	hn := newHarness(t)
 	removal := lifecycle.NewRepositoryLifecycle(hn.db, repositories.NewRows(hn.db), projects.NewRepositoryReferences(hn.db))
 	repositories := repositories.New(hn.db, nil, removal)
-	hn.h.Solo = solosession.NewSoloService(hn.db, nil, hn.h.Agents, repositories)
+	hn.h.Conversation = sessionapp.NewConversationService(hn.db, nil, hn.h.Agents, repositories)
 	contract := newM4HTTPContract(t, hn)
 	const path = "/api/repositories"
 	const recent = "repository-recent"
@@ -103,7 +105,7 @@ func TestM4RepositoryHTTPContract(t *testing.T) {
 
 	assertM4RepositoryRemoval(t, hn, contract, path, recent, other)
 
-	events, err := hn.h.Audit.ListAllMatching(auditapi.Filter{Action: models.AuditActionWorkspaceConfig}, 10)
+	events, err := hn.h.Audit.ListAllMatching(auditapi.Filter{Action: models.AuditActionInstallationConfig}, 10)
 	if err != nil || len(events) != 3 {
 		t.Fatalf("repository audit: %+v, err %v", events, err)
 	}
@@ -113,23 +115,23 @@ func TestM4RepositoryHTTPContract(t *testing.T) {
 			t.Fatalf("repository audit event %d = %+v, want %+v", i, event, want)
 		}
 	}
-	if err := hn.db.Migrator().DropTable(&models.SoloSession{}); err != nil {
+	if err := hn.db.Migrator().DropTable(&models.Conversation{}); err != nil {
 		t.Fatal(err)
 	}
 	contract.request("ignore_activity_read_error", http.MethodGet, path+"/"+other, nil, http.StatusOK)
-	hn.h.Solo = nil
+	hn.h.Conversation = nil
 	contract.request("service_unavailable", http.MethodGet, path, nil, http.StatusServiceUnavailable)
 	contract.assertGolden("repository_m4_contract.json")
 }
 
 func assertM4RepositoryRemoval(t *testing.T, hn *harness, contract *m4HTTPContract, path, recent, other string) {
 	t.Helper()
-	frozen := models.SessionRepo{Position: 0, RepositoryID: recent, Name: "Recently used", RepoURL: "https://example.com/recent.git", RepoDirName: "recent", Branch: "pinned"}
+	frozen := reporef.SessionRepo{Position: 0, RepositoryID: recent, Name: "Recently used", RepoURL: "https://example.com/recent.git", RepoDirName: "recent", Branch: "pinned"}
 	seedM4HTTPRows(t, hn,
-		&models.SoloSession{ID: "repository-starting", UserID: "another", Status: models.SoloStatusStarting, Repos: []models.SessionRepo{frozen}},
-		&models.SoloSession{ID: "repository-running", UserID: "admin", Status: models.SoloStatusRunning, Repos: []models.SessionRepo{frozen, frozen}},
-		&models.SoloSession{ID: "repository-closed", UserID: "admin", Status: models.SoloStatusClosed, Repos: []models.SessionRepo{frozen}},
-		&models.SoloSession{ID: "repository-other-running", UserID: "admin", Status: models.SoloStatusRunning, Repos: []models.SessionRepo{{RepositoryID: other}}},
+		&models.Conversation{ID: "repository-starting", UserID: "another", Status: models.ConversationStatusStarting, Repos: []reporef.SessionRepo{frozen}},
+		&models.Conversation{ID: "repository-running", UserID: "admin", Status: models.ConversationStatusRunning, Repos: []reporef.SessionRepo{frozen, frozen}},
+		&models.Conversation{ID: "repository-closed", UserID: "admin", Status: models.ConversationStatusClosed, Repos: []reporef.SessionRepo{frozen}},
+		&models.Conversation{ID: "repository-other-running", UserID: "admin", Status: models.ConversationStatusRunning, Repos: []reporef.SessionRepo{{RepositoryID: other}}},
 	)
 	recentPath := path + "/" + recent
 	active := contract.request("active_detail", http.MethodGet, recentPath, nil, http.StatusOK).(map[string]any)
@@ -147,12 +149,12 @@ func assertM4RepositoryRemoval(t *testing.T, hn *harness, contract *m4HTTPContra
 	}
 	contract.request("delete", http.MethodDelete, recentPath, nil, http.StatusOK)
 	contract.request("deleted_detail", http.MethodGet, recentPath, nil, http.StatusNotFound)
-	var solo models.SoloSession
-	if err := hn.db.First(&solo, "id = ?", "repository-starting").Error; err != nil {
+	var conversation models.Conversation
+	if err := hn.db.First(&conversation, "id = ?", "repository-starting").Error; err != nil {
 		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(solo.Repos, []models.SessionRepo{frozen}) {
-		t.Fatalf("frozen Solo repositories changed: %+v", solo.Repos)
+	if !reflect.DeepEqual(conversation.Repos, []reporef.SessionRepo{frozen}) {
+		t.Fatalf("frozen Conversation repositories changed: %+v", conversation.Repos)
 	}
 }
 

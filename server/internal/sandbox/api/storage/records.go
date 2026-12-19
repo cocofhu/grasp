@@ -37,6 +37,7 @@ type Inventory interface {
 }
 
 type Activity interface {
+	SetKeepAlive(context.Context, uint, bool, time.Time) error
 	Touch(id uint, at time.Time) error
 	MarkModelActivity(id uint, at time.Time) error
 	BeginRemoval(id uint) error
@@ -96,7 +97,7 @@ type Residents interface {
 }
 
 type SessionRecovery interface {
-	RecordSoloRecovered(id uint, name string, endpoint sandboxapi.ResidentEndpoint) error
-	RecordSoloRecoveryFailure(id uint, message string) error
+	RecordConversationRecovered(id uint, name string, endpoint sandboxapi.ResidentEndpoint) error
+	RecordConversationRecoveryFailure(id uint, message string) error
 	RecordBridgePending(id uint, message string)
 }

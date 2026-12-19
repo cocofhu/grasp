@@ -6,7 +6,7 @@
 import type { components } from './components';
 
 export interface paths {
-    "/solo/sessions/{id}/changes": {
+    "/conversations/{id}/changes": {
         parameters: {
             query?: never;
             header?: never;
@@ -16,8 +16,8 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** List workspace changes for an owned Solo session */
-        get: operations["listSoloWorkspaceChanges"];
+        /** List workspace changes for an owned Conversation */
+        get: operations["listConversationWorkspaceChanges"];
         put?: never;
         post?: never;
         delete?: never;
@@ -26,7 +26,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/solo/sessions/{id}/changes/refresh": {
+    "/conversations/{id}/changes/refresh": {
         parameters: {
             query?: never;
             header?: never;
@@ -38,15 +38,15 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Refresh workspace changes for an owned Solo session */
-        post: operations["refreshSoloWorkspaceChanges"];
+        /** Refresh workspace changes for an owned Conversation */
+        post: operations["refreshConversationWorkspaceChanges"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/solo/sessions/{id}/changes/{snapshotId}/files/{fileId}": {
+    "/conversations/{id}/changes/{snapshotId}/files/{fileId}": {
         parameters: {
             query?: never;
             header?: never;
@@ -60,8 +60,8 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** Read a snapshot's file change for an owned Solo session */
-        get: operations["getSoloWorkspaceChangeFile"];
+        /** Read a snapshot's file change for an owned Conversation */
+        get: operations["getConversationWorkspaceChangeFile"];
         put?: never;
         post?: never;
         delete?: never;
@@ -72,7 +72,7 @@ export interface paths {
     };
 }
 export interface operations {
-    listSoloWorkspaceChanges: {
+    listConversationWorkspaceChanges: {
         parameters: {
             query?: {
                 /** @description Workspace name. Omit it to let the server choose the current workspace or a recorded one. */
@@ -90,12 +90,12 @@ export interface operations {
             200: components["responses"]["WorkspaceChangesViewResponse"];
             401: components["responses"]["ArtifactUnauthorized"];
             403: components["responses"]["ArtifactCrossOrigin"];
-            404: components["responses"]["WorkspaceChangesOwnerSoloMissing"];
+            404: components["responses"]["WorkspaceChangesOwnerConversationMissing"];
             409: components["responses"]["WorkspaceChangesBlocked"];
             503: components["responses"]["WorkspaceChangesServiceUnavailable"];
         };
     };
-    refreshSoloWorkspaceChanges: {
+    refreshConversationWorkspaceChanges: {
         parameters: {
             query?: {
                 /** @description Workspace name. Omit it to let the server choose the current workspace or a recorded one. */
@@ -113,12 +113,12 @@ export interface operations {
             200: components["responses"]["WorkspaceChangesViewResponse"];
             401: components["responses"]["ArtifactUnauthorized"];
             403: components["responses"]["ArtifactCrossOrigin"];
-            404: components["responses"]["WorkspaceChangesOwnerSoloMissing"];
+            404: components["responses"]["WorkspaceChangesOwnerConversationMissing"];
             409: components["responses"]["WorkspaceChangesBlocked"];
             503: components["responses"]["WorkspaceChangesRefreshUnavailable"];
         };
     };
-    getSoloWorkspaceChangeFile: {
+    getConversationWorkspaceChangeFile: {
         parameters: {
             query?: never;
             header?: never;

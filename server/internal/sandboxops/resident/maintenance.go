@@ -7,9 +7,9 @@ import (
 	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox/api/storage"
 )
 
-// PrepareWorkspaceMaintenance uses the same backup and busy checks as
+// PrepareInstallationMaintenance uses the same backup and busy checks as
 // explicit suspension. No guest is deleted when persistence fails.
-func (s *Service) PrepareWorkspaceMaintenance(ctx context.Context) error {
+func (s *Service) PrepareInstallationMaintenance(ctx context.Context) error {
 	rows, err := sandboxrecords.NewRecords(s.db).RunningResidents()
 	if err != nil {
 		return err

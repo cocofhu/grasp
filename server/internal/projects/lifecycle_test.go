@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -18,6 +19,8 @@ import (
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/projects"
 	"github.com/cocofhu/grasp/internal/projects/api"
+	"github.com/cocofhu/grasp/internal/repositories/api/reporef"
+	"github.com/cocofhu/grasp/internal/sandboxgw"
 )
 
 type sessionRemoval struct {
@@ -151,7 +154,10 @@ func TestWorkspaceRemovalRequiresConfirmedChatIDs(t *testing.T) {
 	if _, err := os.Stat(path); err != nil || sessions.retired != nil || checks != 2 {
 		t.Fatal("stale confirmation caused removal")
 	}
-	// No stale nonempty set can continue a pending removal.
+	if loc, err := f.service.Resolve(t.Context(), "alice", f.root.ID, parent.ID); err != nil || !loc.Ready {
+		t.Fatalf("stale confirmation left a removal pending: %+v %v", loc, err)
+	}
+	// No stale nonempty set can start a new removal.
 	request(t, f.router, "alice", "POST", route, body, 409, nil)
 	var preview api.RemovalPreview
 	request(t, f.router, "alice", "GET", f.spaces()+"/"+parent.ID+"/removal-preview", nil, 200, &preview)
@@ -324,24 +330,52 @@ func checkWorkspaceRemovalAcrossControllers(t *testing.T, db *gorm.DB) {
 	}
 	sessions := new(sessionRemoval)
 	f.service.SetWorkspaceSessions(sessions)
-	// The other controller publishes right after the original check and
-	// before the remover reserves the selected workspaces.
-	sessions.afterCheck = func() {
-		sessions.afterCheck = nil
-		if err := admit(); err != nil {
-			t.Fatal(err)
+	// Hold the sandbox wake after preflight while another controller commits
+	// an admission. Use the same row lock as a real session publication.
+	waking, ready := make(chan struct{}), make(chan struct{})
+	remover := projects.New(db, f.repositories, func(ctx context.Context, user, project string, repos []reporef.SessionRepo) (*sandboxgw.Sandbox, func(), error) {
+		close(waking)
+		select {
+		case <-ctx.Done():
+			return nil, nil, ctx.Err()
+		case <-ready:
+			return f.acquire(ctx, user, project, repos)
 		}
-		sessions.busy = space.ID
+	}, nil)
+	remover.SetWorkspaceSessions(sessions)
+	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	defer cancel()
+	done := make(chan error, 1)
+	go func() {
+		_, err := remover.DeleteSpace(ctx, "alice", f.root.ID, space.ID, api.DeleteInput{})
+		done <- err
+	}()
+	select {
+	case <-waking:
+	case err := <-done:
+		t.Fatalf("removal returned before sandbox wake: %v", err)
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
 	}
-	remove := f.spaces() + "/" + space.ID + "/delete"
-	request(t, f.router, "alice", "POST", remove, "{}", 409, nil)
+	if err := admit(); err != nil {
+		t.Fatal(err)
+	}
+	sessions.busy = space.ID
+	close(ready)
+	status(t, <-done, 409)
 	if sessions.retired != nil || read(t, path) != "100\n" {
 		t.Fatal("removed a checkout after a concurrent admission")
 	}
-	// Even a resolution cached before the reservation must be rejected now.
-	status(t, admit(), 409)
+	// No destructive work began, so the workspace must remain usable.
+	if err := admit(); err != nil {
+		t.Fatalf("failed recheck blocked admission: %v", err)
+	}
+	list, err := publisher.List(t.Context(), "alice")
+	if err != nil || len(list) != 1 || len(list[0].Spaces) != 2 || list[0].Spaces[1].RemovalPending || !list[0].Spaces[1].Ready {
+		t.Fatalf("failed recheck left a removal pending: %+v %v", list, err)
+	}
 	sessions.busy = ""
-	request(t, f.router, "alice", "POST", remove, "{}", 200, nil)
+	request(t, f.router, "alice", "POST", f.spaces()+"/"+space.ID+"/delete", "{}", 200, nil)
 	status(t, admit(), 404)
 }
 

@@ -13,11 +13,11 @@ import (
 
 func TestConversationHistoryIsolatesCurrentContextAndCursor(t *testing.T) {
 	history, db, scope := conversationHistoryFixture(t)
-	if err := db.Model(&models.SoloSession{}).Where("id = ?", scope.SessionID).Update("context_id", "current").Error; err != nil {
+	if err := db.Model(&models.Conversation{}).Where("id = ?", scope.SessionID).Update("context_id", "current").Error; err != nil {
 		t.Fatal(err)
 	}
 	start := time.Date(2026, 10, 28, 1, 0, 0, 0, time.UTC)
-	rows := []models.SoloMessage{
+	rows := []models.ConversationMessage{
 		{ID: "archived-turn", ContextID: "archived", Role: "user", Content: "archived instruction", CreatedAt: start.Add(time.Second)},
 		{ID: "visible-1", ContextID: "current", Role: "user", Content: "current instruction", CreatedAt: start},
 		{ID: "visible-2", ContextID: "current", Role: "assistant", Content: "current reply", CreatedAt: start.Add(2 * time.Second)},

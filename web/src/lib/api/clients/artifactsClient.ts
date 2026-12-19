@@ -69,7 +69,7 @@ export const artifactsClient = {
   artifactDownloadUrl: (id: string, revision?: number) => `${origin()}/api/artifacts/${encodeURIComponent(id)}/download${revision ? `?revision=${revision}` : ''}`,
   artifactRawUrl: (id: string, revision?: number) => `${origin()}/api/artifacts/${encodeURIComponent(id)}/raw${revision ? `?revision=${revision}` : ''}`,
   packSessionArtifacts: async (sessionId: string): Promise<{ blob: Blob; filename: string }> => {
-    const res = await fetch(`${BASE}/solo/sessions/${encodeURIComponent(sessionId)}/artifacts/pack`, {
+    const res = await fetch(`${BASE}/conversations/${encodeURIComponent(sessionId)}/artifacts/pack`, {
       credentials: 'include',
       headers: acceptLanguage(),
     })

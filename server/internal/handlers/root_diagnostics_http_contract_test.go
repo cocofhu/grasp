@@ -118,10 +118,10 @@ func TestRootDoctorArtifactHTTPContract(t *testing.T) {
 	wire.assertGolden("root_doctor_artifact_http_contract.json")
 }
 
-func TestRootWorkspaceMaintenanceHTTPContract(t *testing.T) {
+func TestRootInstallationMaintenanceHTTPContract(t *testing.T) {
 	hn := newHarness(t)
 	wire := newM4HTTPContract(t, hn)
-	const path = "/api/workspace/maintenance"
+	const path = "/api/installation/maintenance"
 	for _, method := range []string{http.MethodGet, http.MethodPost} {
 		wire.request(method+"_non_admin", method, path, nil, http.StatusForbidden)
 	}
@@ -145,13 +145,13 @@ func TestRootWorkspaceMaintenanceHTTPContract(t *testing.T) {
 	if calls != 2 {
 		t.Fatalf("maintenance calls = %d", calls)
 	}
-	wire.assertGolden("root_workspace_maintenance_http_contract.json")
+	wire.assertGolden("root_installation_maintenance_http_contract.json")
 }
 
-func TestRootWorkspaceMaintenancePassthroughHTTPContract(t *testing.T) {
+func TestRootInstallationMaintenancePassthroughHTTPContract(t *testing.T) {
 	hn := newHarness(t)
 	wire := newM4HTTPContract(t, hn)
-	const path = "/api/workspace/maintenance"
+	const path = "/api/installation/maintenance"
 	for _, method := range []string{http.MethodGet, http.MethodPost} {
 		w := httptest.NewRecorder()
 		hn.r.ServeHTTP(w, httptest.NewRequest(method, path, nil))
@@ -166,11 +166,11 @@ func TestRootWorkspaceMaintenancePassthroughHTTPContract(t *testing.T) {
 			return nil, nil
 		}
 		return map[string]any{
-			"draining":     true,
-			"pendingTasks": 0,
-			"soloTurns":    0,
-			"safeToStop":   true,
-			"extension":    map[string]any{"state": nil},
+			"draining":          true,
+			"pendingTasks":      0,
+			"conversationTurns": 0,
+			"safeToStop":        true,
+			"extension":         map[string]any{"state": nil},
 		}, nil
 	}
 	wire.request("read_null_status", http.MethodGet, path, nil, http.StatusOK)
@@ -180,7 +180,7 @@ func TestRootWorkspaceMaintenancePassthroughHTTPContract(t *testing.T) {
 		return nil, errors.New("blocked")
 	}
 	wire.request("conflict_null_status", http.MethodPost, path, nil, http.StatusConflict)
-	wire.assertGolden("root_workspace_maintenance_passthrough_http_contract.json")
+	wire.assertGolden("root_installation_maintenance_passthrough_http_contract.json")
 }
 
 func rootDiagnosticFields(t *testing.T, body any) map[string]any {

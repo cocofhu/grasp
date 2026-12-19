@@ -17,6 +17,7 @@ vi.mock('@/lib/api/api', async () => {
     ...actual,
     api: {
       ...actual.api,
+      artifactVersions: vi.fn().mockResolvedValue([]),
       artifactContent: apiMocks.artifactContent,
       artifactDownloadUrl: apiMocks.artifactDownloadUrl,
       deleteArtifact: apiMocks.deleteArtifact,

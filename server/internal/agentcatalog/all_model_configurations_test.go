@@ -16,8 +16,8 @@ import (
 	modelconfigapi "github.com/cocofhu/grasp/internal/modelconfig/api"
 	modelcatalog "github.com/cocofhu/grasp/internal/modelconfig/api/catalog"
 	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
+	"github.com/cocofhu/grasp/internal/modelselection"
 	"github.com/cocofhu/grasp/internal/runtime"
-	"github.com/cocofhu/grasp/internal/visitmodel"
 )
 
 func TestAllModelConfigurationsPersistAndFollowSharedInheritance(t *testing.T) {
@@ -64,7 +64,7 @@ func TestAllModelConfigurationsPersistAndFollowSharedInheritance(t *testing.T) {
 		t.Fatal(err)
 	}
 	inherited, _ := agents.Get("inherited-all")
-	selected, err := visitmodel.SelectConfiguration(db, agents.Effective(inherited), later.ID)
+	selected, err := modelselection.SelectConfiguration(db, agents.Effective(inherited), later.ID)
 	if err != nil || string(selected.AcpBackend) != string(later.Backend) || selected.ModelBinding.ConfigurationID != later.ID {
 		t.Fatalf("later group not available through inherited defaults: %+v %v", selected, err)
 	}
@@ -72,11 +72,11 @@ func TestAllModelConfigurationsPersistAndFollowSharedInheritance(t *testing.T) {
 	if err := shared.Save(agentapi.SharedAgentConfig{ModelBinding: modelrouting.ConfigurationReference(primary.ID)}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := visitmodel.SelectConfiguration(db, agents.Effective(inherited), later.ID); err == nil {
+	if _, err := modelselection.SelectConfiguration(db, agents.Effective(inherited), later.ID); err == nil {
 		t.Fatal("inherited Agent retained all groups after shared option was cleared")
 	}
 	local, _ := agents.Get("local-all")
-	if _, err := visitmodel.SelectConfiguration(db, agents.Effective(local), later.ID); err != nil {
+	if _, err := modelselection.SelectConfiguration(db, agents.Effective(local), later.ID); err != nil {
 		t.Fatal("shared edit changed an explicit local binding", err)
 	}
 }
@@ -98,7 +98,7 @@ func TestAllModelConfigurationsResolveLiveRoutesWithoutDefaultFallback(t *testin
 	resolve := func(backend string, binding *modelrouting.AgentBinding) (modelrouting.Resolved, error) {
 		return connections.ResolveConfiguration(backend, *binding)
 	}
-	selected, err := visitmodel.SelectConfiguration(db, agent, later.ID)
+	selected, err := modelselection.SelectConfiguration(db, agent, later.ID)
 	if err != nil || selected.AcpBackend != "cursor" || selected.ModelBinding.AllConfigurations {
 		t.Fatalf("dynamic selection did not construct one concrete execution: %+v %v", selected, err)
 	}
@@ -143,7 +143,7 @@ func TestAllModelConfigurationsResolveLiveRoutesWithoutDefaultFallback(t *testin
 		t.Fatal(err)
 	}
 	for _, id := range []string{later.ID, "never-configured"} {
-		if _, err := visitmodel.SelectConfiguration(db, agent, id); err == nil {
+		if _, err := modelselection.SelectConfiguration(db, agent, id); err == nil {
 			t.Fatalf("unavailable dynamic group was selectable: %s", id)
 		}
 		if _, _, _, _, err := selection.Accept(agent.ModelBinding, id, "", ""); err == nil {
@@ -153,7 +153,7 @@ func TestAllModelConfigurationsResolveLiveRoutesWithoutDefaultFallback(t *testin
 	if err := configurations.Delete(primary.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := visitmodel.SelectConfiguration(db, agent, ""); err == nil {
+	if _, err := modelselection.SelectConfiguration(db, agent, ""); err == nil {
 		t.Fatal("missing default silently switched to another configured group")
 	}
 	if err := agents.Save(agent); !errors.Is(err, profile.ErrInvalidAgent) {

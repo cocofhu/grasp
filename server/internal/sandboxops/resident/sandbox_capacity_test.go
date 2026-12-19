@@ -7,15 +7,15 @@ import (
 	"sync"
 	"testing"
 
-	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
+	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/models"
+	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/api/record"
 	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
-	"gorm.io/gorm"
 )
 
 func TestSharedCapacityAcrossIndependentServiceConnections(t *testing.T) {

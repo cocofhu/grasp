@@ -13,7 +13,7 @@ import { useImageAttachments } from '@/lib/composables/useImageAttachments'
 import { attachmentDisplayName, isImageAttachment } from '@/lib/shared/attachments'
 import type { ClarifyImage } from '@/lib/shared/types'
 import type { MessageReference } from '@/lib/api/apiTypes'
-import type { ReferenceDropOutcome } from '@/lib/solo/referenceDrag'
+import type { ReferenceDropOutcome } from '@/lib/conversation/referenceDrag'
 import {
   applyComposerAutoGrow,
   PARAGRAPH_AUTO_GROW_MAX,

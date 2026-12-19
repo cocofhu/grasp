@@ -2,10 +2,10 @@
 package artifact
 
 import (
+	"gorm.io/gorm"
+
 	"github.com/cocofhu/grasp/internal/artifact/api"
 	implementation "github.com/cocofhu/grasp/internal/artifact/internal/app"
-
-	"gorm.io/gorm"
 )
 
 const MaxFileBytes = implementation.MaxArtifactFileBytes

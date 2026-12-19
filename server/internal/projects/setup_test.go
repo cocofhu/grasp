@@ -1,13 +1,19 @@
 package projects_test
 
 import (
+	"context"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/projects"
 	"github.com/cocofhu/grasp/internal/projects/api"
+	"github.com/cocofhu/grasp/internal/repositories/api/reporef"
+	"github.com/cocofhu/grasp/internal/sandboxgw"
 )
 
 func (f *fixture) configure(script string) {
@@ -111,5 +117,72 @@ func TestSetupScopeAndIncludePaths(t *testing.T) {
 		if _, err := os.Lstat(f.path(sp.ID, "web", ".env")); !os.IsNotExist(err) {
 			t.Fatal("unexpected included file")
 		}
+	}
+}
+
+func TestStopCancelsSetupAndWaitsForSandboxRelease(t *testing.T) {
+	f := newFixture(t, "web")
+	f.configure("echo setup")
+	started, cancelled := make(chan struct{}), make(chan struct{})
+	unblock, released := make(chan struct{}), make(chan struct{})
+	var calls atomic.Int32
+	acquire := func(ctx context.Context, user, project string, repos []reporef.SessionRepo) (*sandboxgw.Sandbox, func(), error) {
+		// The first lease prepares the checkout. Only intercept the setup
+		// command on the second lease, after the checkout is ready.
+		if calls.Add(1) != 2 {
+			return f.acquire(ctx, user, project, repos)
+		}
+		restore := sandboxgw.SetExecHook(func(ctx context.Context, _ string, _ int, _ string, _ io.Reader) ([]byte, error) {
+			close(started)
+			select {
+			case <-ctx.Done():
+				close(cancelled)
+				<-unblock
+			case <-unblock:
+			}
+			return nil, ctx.Err()
+		})
+		return f.sb, func() {
+			restore()
+			close(released)
+		}, nil
+	}
+	svc := projects.New(f.db, f.repositories, acquire, nil)
+	t.Cleanup(svc.Stop)
+	t.Cleanup(func() { close(unblock) })
+	f.router = httpHandler(svc)
+	child := f.create(api.SpaceInput{Name: "Interrupted"})
+	wait := func(ch <-chan struct{}, event string) {
+		t.Helper()
+		select {
+		case <-ch:
+		case <-time.After(5 * time.Second):
+			t.Fatalf("timed out waiting for %s", event)
+		}
+	}
+	wait(started, "setup command")
+	done := make(chan struct{})
+	go func() {
+		svc.Stop()
+		close(done)
+	}()
+	wait(cancelled, "setup cancellation")
+	select {
+	case <-done:
+		t.Fatal("Stop returned while the worker still held its lease")
+	default:
+	}
+	unblock <- struct{}{}
+	wait(done, "shutdown")
+	select {
+	case <-released:
+	default:
+		t.Fatal("Stop returned before sandbox release")
+	}
+	// A disconnected guest may still be executing the command. A retry
+	// during the lease must not run it a second time.
+	sp, err := f.service.RetrySetup(t.Context(), "alice", f.root.ID, child.ID, api.SetupInput{RepositoryID: "web"})
+	if err != nil || sp.Repos[0].Setup.State != api.SetupRunning || calls.Load() != 2 {
+		t.Fatalf("interrupted attempt was not fenced: %+v %v", sp, err)
 	}
 }

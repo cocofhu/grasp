@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { expect, it } from 'vitest'
 import { ACP_BACKENDS } from '@/lib/shared/regionPolicy'
-import { CREDENTIAL_KINDS } from '@/lib/workspace/credentialKinds'
+import { CREDENTIAL_KINDS } from '@/lib/installation/credentialKinds'
 import { BACKEND_AUTH_KEYS } from './backendAuthGuide'
 import { launchCommand } from './cliModelView'
 import { SECRET_ENV_KEYS } from './secretEnvKeys'

@@ -14,9 +14,9 @@
     "modelconfig",
     "runtime",
     "sandbox",
-    "solo",
+    "conversation",
     "tokenledger",
-    "workspace",
+    "installation",
     "workspacechanges"
   ]
 }

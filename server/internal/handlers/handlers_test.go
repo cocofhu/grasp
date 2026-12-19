@@ -25,12 +25,16 @@ import (
 	"github.com/cocofhu/grasp/internal/authtest"
 	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/config"
+	conversation "github.com/cocofhu/grasp/internal/conversation/api/storage"
+	sessionapp "github.com/cocofhu/grasp/internal/conversationops/session"
 	credential "github.com/cocofhu/grasp/internal/credential"
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/handlers"
 	"github.com/cocofhu/grasp/internal/identity"
 	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
+	"github.com/cocofhu/grasp/internal/installation"
+	installationapi "github.com/cocofhu/grasp/internal/installation/api"
 	"github.com/cocofhu/grasp/internal/lifecycle"
 	"github.com/cocofhu/grasp/internal/lifecycle/lifecycletest"
 	"github.com/cocofhu/grasp/internal/mcp"
@@ -53,11 +57,7 @@ import (
 	"github.com/cocofhu/grasp/internal/sandboxops/resident"
 	"github.com/cocofhu/grasp/internal/share"
 	"github.com/cocofhu/grasp/internal/shutdown"
-	solo "github.com/cocofhu/grasp/internal/solo/api/storage"
-	solosession "github.com/cocofhu/grasp/internal/soloflow/session"
 	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
-	"github.com/cocofhu/grasp/internal/workspace"
-	workspaceapi "github.com/cocofhu/grasp/internal/workspace/api"
 )
 
 type harness struct {
@@ -80,8 +80,8 @@ type harness struct {
 
 func (hn *harness) sandboxService() *resident.Service { return hn.h.Sbx.(*resident.Service) }
 
-func (hn *harness) soloService() *solosession.SoloService {
-	return hn.h.Solo.(*solosession.SoloService)
+func (hn *harness) conversationService() *sessionapp.ConversationService {
+	return hn.h.Conversation.(*sessionapp.ConversationService)
 }
 
 func (hn *harness) credentials() *credential.Service { return hn.h.Credentials.(*credential.Service) }
@@ -103,7 +103,7 @@ func newHarness(t *testing.T) *harness {
 		t.Fatalf("db: %v", err)
 	}
 	artifactModule := artifact.New(db, 0)
-	artifactModule.Store.LockSession = solo.NewRecords(db).LockSession
+	artifactModule.Store.LockSession = conversation.NewRecords(db).LockSession
 	artifactStore := mcp.NewArtifactStore(artifactModule.API())
 	host := mcp.NewHost(artifactStore)
 	exposePolicy, _, err := previewexpose.NewPolicy(previewexpose.PolicyOptions{
@@ -135,7 +135,7 @@ func newHarness(t *testing.T) *harness {
 	authtest.SeedAccount(t, db, "admin", "fixture-password", false)
 	config.StoreConfig(&config.Config{})
 	authSvc := auth.NewHTTP(identity.NewAuth(db, config.GetConfig).Ports)
-	workspaceSvc := workspace.New(db)
+	installationSvc := installation.New(db)
 	sharedAgent := agentcatalogtest.NewShared(t.TempDir())
 	onboardingCredentials := lifecycletest.NewCredentialService(db, modelconfig.DeleteConnectionsForCredential)
 	repoLifecycle := lifecycle.NewRepositoryLifecycle(db, repositories.NewRows(db), projects.NewRepositoryReferences(db))
@@ -143,18 +143,18 @@ func newHarness(t *testing.T) *harness {
 	onboardingModels := onboarding.NewModelSelection(modelcatalog.NewConfigurations(db), modelcatalog.NewConnections(db).ResolveConfiguration)
 	projectSvc := projects.New(db, onboardingRepositories, sbx.AcquireProject, sbx.GitCredentialResolver())
 	sbx.SetProjectValidator(projectSvc.Validate)
-	soloSvc := solosession.NewSoloService(db, sbx, skills, onboardingRepositories)
-	projectSvc.SetWorkspaceSessions(soloSvc)
-	soloSvc.SetProjects(projectSvc, sbx)
-	host.SetWorkspaceTool(soloSvc.WorkspaceTool)
+	conversationSvc := sessionapp.NewConversationService(db, sbx, skills, onboardingRepositories)
+	projectSvc.SetWorkspaceSessions(conversationSvc)
+	conversationSvc.SetProjects(projectSvc, sbx)
+	host.SetWorkspaceTool(conversationSvc.WorkspaceTool)
 	h := &handlers.Handlers{Ping: func(ctx context.Context) error {
 		sqlDB, err := db.DB()
 		if err != nil {
 			return err
 		}
 		return sqlDB.PingContext(ctx)
-	}, Solo: soloSvc, Projects: projectSvc,
-		Workspace:      workspaceSvc,
+	}, Conversation: conversationSvc, Projects: projectSvc,
+		Installation:   installationSvc,
 		Reporting:      reporting.New(db),
 		Arts:           artifactModule.API(),
 		Agents:         skills,
@@ -258,11 +258,11 @@ func TestHealthAndDashboard(t *testing.T) {
 
 func TestAuthEndpoints(t *testing.T) {
 	h := newHarness(t)
-	if w := h.doWithCookie("GET", "/api/solo/sessions", nil, ""); w.Code != http.StatusUnauthorized {
+	if w := h.doWithCookie("GET", "/api/conversations", nil, ""); w.Code != http.StatusUnauthorized {
 		t.Fatalf("unauth sessions: %d", w.Code)
 	}
 	cookie := h.cookie
-	if w := h.doWithCookie("GET", "/api/solo/sessions", nil, cookie); w.Code != 200 {
+	if w := h.doWithCookie("GET", "/api/conversations", nil, cookie); w.Code != 200 {
 		t.Fatalf("auth sessions: %d %s", w.Code, w.Body.String())
 	}
 	if w := h.doWithCookie("POST", "/api/auth/logout", nil, cookie); w.Code != 200 {
@@ -833,15 +833,15 @@ func decodePageItems(b []byte, out *[]map[string]any) error {
 	return nil
 }
 
-// seedWorkspace configures the singleton workspace directly.
-func (hn *harness) seedWorkspace(body any) *httptest.ResponseRecorder {
+// seedInstallation configures the singleton workspace directly.
+func (hn *harness) seedInstallation(body any) *httptest.ResponseRecorder {
 	b, _ := json.Marshal(body)
 	var in struct {
 		Name        string `json:"name"`
 		Description string `json:"description"`
 	}
 	_ = json.Unmarshal(b, &in)
-	p, err := hn.h.Workspace.Workspace()
+	p, err := hn.h.Installation.Installation()
 	w := httptest.NewRecorder()
 	if err != nil {
 		w.WriteHeader(500)
@@ -851,13 +851,13 @@ func (hn *harness) seedWorkspace(body any) *httptest.ResponseRecorder {
 	if name == "" {
 		name = p.Name
 	}
-	p, err = hn.h.Workspace.Update(workspaceapi.WorkspacePatch{Name: &name, Description: &in.Description})
+	p, err = hn.h.Installation.Update(installationapi.InstallationPatch{Name: &name, Description: &in.Description})
 	if err != nil {
 		w.WriteHeader(400)
 		_ = json.NewEncoder(w).Encode(map[string]any{"error": err.Error()})
 		return w
 	}
-	return hn.do(http.MethodGet, "/api/workspace", nil)
+	return hn.do(http.MethodGet, "/api/installation", nil)
 }
 
 const publicHost = "example.test"

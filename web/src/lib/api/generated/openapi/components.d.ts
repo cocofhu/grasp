@@ -34,15 +34,15 @@ export interface components {
             status: "alive";
         };
         /** @description The assembled server supplies the listed fields. The handler preserves additional fields and null values returned by the registered callback. */
-        RootWorkspaceMaintenanceStatus: ({
+        RootInstallationMaintenanceStatus: ({
             draining?: boolean;
-            soloTurns?: number;
+            conversationTurns?: number;
             safeToStop?: boolean;
         } & {
             [key: string]: unknown;
         }) | null;
-        RootWorkspaceMaintenanceConflict: components["schemas"]["Error"] & {
-            status: components["schemas"]["RootWorkspaceMaintenanceStatus"];
+        RootInstallationMaintenanceConflict: components["schemas"]["Error"] & {
+            status: components["schemas"]["RootInstallationMaintenanceStatus"];
         };
         RootDoctorArtifactSession: {
             /** Format: uuid */
@@ -102,11 +102,11 @@ export interface components {
             /** Format: double */
             cacheWrite?: number | null;
         } | null;
-        WorkspaceSshGatewayDisabled: {
+        InstallationSshGatewayDisabled: {
             /** @enum {boolean} */
             enabled: false;
         };
-        WorkspaceSshGatewayEnabled: {
+        InstallationSshGatewayEnabled: {
             /** @enum {boolean} */
             enabled: true;
             host: string;
@@ -145,7 +145,7 @@ export interface components {
             defaultBranch?: string;
             /** @description The flat workspace directory. An empty value derives the name from the URL. */
             repoDirName?: string;
-            /** @description Optional workspace credential scoped to this clone URL. */
+            /** @description Optional installation credential scoped to this clone URL. */
             credentialId?: string;
             commitName?: string;
             commitEmail?: string;
@@ -190,8 +190,8 @@ export interface components {
         };
         OnboardingBootstrapResult: {
             agentIds: string[];
-            soloAgentId: string;
-            soloLanguageKept?: boolean;
+            defaultAgentId: string;
+            defaultAgentLanguageKept?: boolean;
         };
         TeamBootstrapRequest: {
             prefix: string;
@@ -218,7 +218,7 @@ export interface components {
             }[] | null;
             resources: {
                 /** @enum {string} */
-                kind: "workspace" | "agent";
+                kind: "installation" | "agent";
                 name: string;
                 detail?: string;
             }[] | null;
@@ -436,7 +436,7 @@ export interface components {
             sessions: components["schemas"]["AuditFacetSession"][];
             resources: components["schemas"]["AuditFacetResource"][];
         };
-        SoloSessionRecord: {
+        ConversationRecord: {
             projectId: string;
             spaceId: string;
             workDir: string;
@@ -455,12 +455,11 @@ export interface components {
             reasoningEffort: string;
             serviceTier: string;
             modelNotice?: string;
-            repos?: components["schemas"]["SoloSessionRepository"][];
+            repos?: components["schemas"]["ConversationRepository"][];
             sandboxId?: number;
             /** @enum {string} */
-            status: "starting" | "running" | "stopping" | "stopped" | "closed" | "error";
+            status: "starting" | "running" | "closing" | "closed" | "error";
             error?: string;
-            keepAlive: boolean;
             restarts: number;
             /** Format: date-time */
             lastActiveAt?: string;
@@ -471,7 +470,7 @@ export interface components {
             /** Format: date-time */
             updatedAt: string;
         };
-        SoloSavedMessage: {
+        ConversationSavedMessage: {
             id: string;
             sessionId: string;
             turnId?: string;
@@ -485,25 +484,25 @@ export interface components {
             error?: string;
             /** Format: int64 */
             durationMs?: number;
-            images?: components["schemas"]["SoloSubmitImage"][];
-            annotations?: components["schemas"]["SoloSubmitAnnotation"][];
+            images?: components["schemas"]["ConversationSubmitImage"][];
+            annotations?: components["schemas"]["ConversationSubmitAnnotation"][];
             /** @description Original ACP event JSON in saved order. Payloads are provider-specific. */
             events?: unknown[];
-            files?: components["schemas"]["SoloDeliveredAttachment"][];
-            references?: components["schemas"]["SoloSavedReference"][];
-            questions?: components["schemas"]["SoloSavedQuestion"][];
-            forms?: components["schemas"]["SoloSavedForm"][];
-            usage?: components["schemas"]["SoloSavedTokenUsage"];
+            files?: components["schemas"]["ConversationDeliveredAttachment"][];
+            references?: components["schemas"]["ConversationSavedReference"][];
+            questions?: components["schemas"]["ConversationSavedQuestion"][];
+            forms?: components["schemas"]["ConversationSavedForm"][];
+            usage?: components["schemas"]["ConversationSavedTokenUsage"];
             usageByModel?: {
-                [key: string]: components["schemas"]["SoloSavedModelUsage"];
+                [key: string]: components["schemas"]["ConversationSavedModelUsage"];
             };
-            execution?: components["schemas"]["SoloSavedExecution"];
+            execution?: components["schemas"]["ConversationSavedExecution"];
         };
-        SoloSavedMessagesPage: {
-            messages: components["schemas"]["SoloSavedMessage"][];
+        ConversationSavedMessagesPage: {
+            messages: components["schemas"]["ConversationSavedMessage"][];
             hasMore: boolean;
         };
-        SoloDeliveredAttachment: {
+        ConversationDeliveredAttachment: {
             artifactId: string;
             revision: number;
             name: string;
@@ -512,7 +511,7 @@ export interface components {
             sizeBytes: number;
             caption?: string;
         };
-        SoloSavedReference: {
+        ConversationSavedReference: {
             id: string;
             kind: string;
             target: string;
@@ -528,7 +527,7 @@ export interface components {
             access?: "ok" | "denied" | "unchecked";
             error?: string;
         };
-        SoloSavedQuestion: {
+        ConversationSavedQuestion: {
             id: string;
             prompt: string;
             allowMultiple?: boolean;
@@ -539,7 +538,7 @@ export interface components {
                 demoHtml?: string;
             }[] | null;
         };
-        SoloSavedForm: {
+        ConversationSavedForm: {
             title?: string;
             fields: {
                 name: string;
@@ -552,7 +551,7 @@ export interface components {
                 why?: string;
             }[] | null;
         };
-        SoloSavedTokenUsage: {
+        ConversationSavedTokenUsage: {
             /** Format: int64 */
             inputTokens: number;
             /** Format: int64 */
@@ -562,7 +561,7 @@ export interface components {
             /** Format: int64 */
             cacheWriteTokens: number;
         };
-        SoloSavedModelUsage: {
+        ConversationSavedModelUsage: {
             /** Format: int64 */
             inputTokens: number;
             /** Format: int64 */
@@ -575,7 +574,7 @@ export interface components {
             source?: "upstream" | "via ACP_BRIDGE_MODEL" | "unknown";
             filled?: boolean;
         };
-        SoloSavedExecution: {
+        ConversationSavedExecution: {
             agentName: string;
             backend: string;
             configurationId?: string;
@@ -585,7 +584,7 @@ export interface components {
             /** Format: date-time */
             startedAt: string;
         };
-        SoloEnvironmentKey: {
+        ConversationEnvironmentKey: {
             key: string;
             /** @description Typically credential, repository, agent, platform or system. */
             source: string;
@@ -594,8 +593,8 @@ export interface components {
          * @description A server message's queue or saved state. Absent means no evidence in this session, not authorization to resend. Unknown means recovery is pending.
          * @enum {string}
          */
-        SoloTurnState: "unknown" | "pending" | "queued" | "active" | "recorded" | "succeeded" | "failed" | "stopped" | "joined" | "absent";
-        SoloSessionView: {
+        ConversationTurnState: "unknown" | "pending" | "queued" | "active" | "recorded" | "succeeded" | "failed" | "stopped" | "joined" | "absent";
+        ConversationView: {
             projectId: string;
             spaceId: string;
             workDir: string;
@@ -614,12 +613,11 @@ export interface components {
             reasoningEffort: string;
             serviceTier: string;
             modelNotice?: string;
-            repos?: components["schemas"]["SoloSessionRepository"][];
+            repos?: components["schemas"]["ConversationRepository"][];
             sandboxId?: number;
             /** @enum {string} */
-            status: "starting" | "running" | "stopping" | "stopped" | "closed" | "error";
+            status: "starting" | "running" | "closing" | "closed" | "error";
             error?: string;
-            keepAlive: boolean;
             restarts: number;
             /** Format: date-time */
             lastActiveAt?: string;
@@ -633,10 +631,10 @@ export interface components {
             waiting: number;
             /** @description Present only when turnId is supplied. Keys are server user message IDs. */
             turnStates?: {
-                [key: string]: components["schemas"]["SoloTurnState"];
+                [key: string]: components["schemas"]["ConversationTurnState"];
             };
-            sandbox?: components["schemas"]["SoloResidentView"];
-            capabilities?: components["schemas"]["SoloAgentCapabilities"];
+            sandbox?: components["schemas"]["ConversationResidentView"];
+            capabilities?: components["schemas"]["ConversationAgentCapabilities"];
             reasoningEfforts: string[];
             defaultReasoningEffort?: string;
             serviceTiers: string[];
@@ -650,7 +648,7 @@ export interface components {
             /** Format: date-time */
             backupAt?: string;
         };
-        SoloSessionRepository: {
+        ConversationRepository: {
             position: number;
             repositoryId: string;
             name: string;
@@ -658,12 +656,13 @@ export interface components {
             repoDirName: string;
             branch?: string;
         };
-        SoloResidentView: {
+        ConversationResidentView: {
             id: number;
             name: string;
             status: string;
             containerStatus?: string;
             connected: boolean;
+            keepAlive: boolean;
             hasCodeServer: boolean;
             paused?: boolean;
             error?: string;
@@ -676,32 +675,30 @@ export interface components {
             destroyAt?: string;
             externalSessions?: number;
         };
-        SoloAgentCapabilities: {
+        ConversationAgentCapabilities: {
             tools?: string[];
         };
-        /** @description An empty body or empty JSON value. The operation uses the newest successful backup. */
-        SoloResumeInput: Record<string, never> | null;
         /** @description Omitted or null choices keep their applicable current settings. Explicit empty choices request the defaults. */
-        SoloModelInput: {
+        ConversationModelInput: {
             configurationId?: string | null;
             modelId?: string | null;
             reasoningEffort?: string | null;
             serviceTier?: string | null;
         } | null;
-        SoloSubmitInput: {
+        ConversationSubmitInput: {
             /**
              * Format: uuid
              * @description Idempotency key scoped to the session. Look up its receipt before retrying an interrupted submission.
              */
             clientMessageId?: string;
             text?: string;
-            images?: components["schemas"]["SoloSubmitImage"][] | null;
-            annotations?: components["schemas"]["SoloSubmitAnnotation"][] | null;
-            references?: components["schemas"]["SoloSubmitReference"][] | null;
+            images?: components["schemas"]["ConversationSubmitImage"][] | null;
+            annotations?: components["schemas"]["ConversationSubmitAnnotation"][] | null;
+            references?: components["schemas"]["ConversationSubmitReference"][] | null;
             steer?: boolean;
         } | null;
         /** @description An attachment with inline base64 data or a stored blob reference. */
-        SoloSubmitImage: {
+        ConversationSubmitImage: {
             mimeType?: string;
             data?: string;
             ref?: string;
@@ -710,7 +707,7 @@ export interface components {
             sizeBytes?: number;
             history?: boolean;
         };
-        SoloSubmitAnnotation: {
+        ConversationSubmitAnnotation: {
             jsonPath?: string;
             selector?: string;
             url?: string;
@@ -722,14 +719,14 @@ export interface components {
             text?: string;
             outerHTML?: string;
         };
-        SoloSubmitReference: {
+        ConversationSubmitReference: {
             /** @enum {string} */
-            kind: "solo" | "github_issue" | "github_pr" | "github_discussion" | "artifact";
+            kind: "conversation" | "github_issue" | "github_pr" | "github_discussion" | "artifact";
             target: string;
             /** @description An artifact revision to pin. The current revision is used when a positive revision is not supplied. */
             revision?: number;
         };
-        SoloSubmitWaiting: {
+        ConversationSubmitWaiting: {
             /**
              * Format: uuid
              * @description Server-assigned message ID, stable across retries with the same clientMessageId.
@@ -738,18 +735,18 @@ export interface components {
             /** @description Pending count when this turn joins the queue. It includes this turn and excludes the active turn. */
             waiting: number;
         };
-        SoloQueueOrder: {
+        ConversationQueueOrder: {
             ids?: string[] | null;
         } | null;
-        SoloQueueAcknowledged: {
+        ConversationQueueAcknowledged: {
             /** @enum {boolean} */
             ok: true;
         };
-        SoloQueueSteered: {
+        ConversationQueueSteered: {
             /** @enum {string} */
             steer: "joined" | "next" | "queued";
         };
-        SoloQueueEmbedInvalid: {
+        ConversationQueueEmbedInvalid: {
             /** @enum {string} */
             code: "embed_session_invalid";
             message: string;
@@ -759,7 +756,7 @@ export interface components {
             name: string;
             profile: string;
             status: string;
-            repoUrl?: string;
+            keepAlive: boolean;
             projectId?: string;
             error?: string;
             /** Format: date-time */
@@ -821,10 +818,10 @@ export interface components {
             found: boolean;
         };
         /** @enum {string} */
-        ReferenceSearchLane: "solo" | "github" | "discussion" | "artifact";
-        SoloReferenceCandidate: {
+        ReferenceSearchLane: "conversation" | "github" | "discussion" | "artifact";
+        ConversationReferenceCandidate: {
             /** @enum {string} */
-            kind: "solo";
+            kind: "conversation";
             target: string;
             title: string;
             status: string;
@@ -865,7 +862,7 @@ export interface components {
         };
         ReferenceSearchResult: {
             lane: components["schemas"]["ReferenceSearchLane"];
-            items: (components["schemas"]["SoloReferenceCandidate"] | components["schemas"]["GitHubReferenceCandidate"] | components["schemas"]["ArtifactReferenceCandidate"])[];
+            items: (components["schemas"]["ConversationReferenceCandidate"] | components["schemas"]["GitHubReferenceCandidate"] | components["schemas"]["ArtifactReferenceCandidate"])[];
             total?: number;
             nextPage?: number;
             incomplete?: boolean;
@@ -900,7 +897,7 @@ export interface components {
              */
             password: string;
             /** @description Single-use installation code issued by the server command. */
-            setup_code: string;
+            setupCode: string;
             /** @description Optional platform path. Unsafe or missing values are replaced by / in the response. */
             redirect?: string;
         };
@@ -994,13 +991,13 @@ export interface components {
             origin: string;
             sessionId: string;
             /** @enum {string} */
-            kind: "solo";
+            kind: "conversation";
         };
         ShareEmbedSession: {
             token: string;
             sessionId: string;
             /** @enum {string} */
-            kind: "solo";
+            kind: "conversation";
             /** Format: date-time */
             expiresAt: string;
         };
@@ -1029,7 +1026,7 @@ export interface components {
             /** Format: int64 */
             cacheWriteTokens: number;
             /** Format: int64 */
-            soloTotal: number;
+            conversationTotal: number;
             /** Format: int64 */
             failedTotal: number;
             threadCount: number;
@@ -1131,7 +1128,7 @@ export interface components {
             /** Format: int64 */
             cacheWriteTokens: number;
             /** Format: int64 */
-            soloTotal?: number;
+            conversationTotal?: number;
             /** Format: int64 */
             failedTotal?: number;
             /** Format: double */
@@ -1235,10 +1232,10 @@ export interface components {
             timezone: string;
             accounting: components["schemas"]["TokenAccountingStatus"];
         };
-        SoloTaskInfo: {
-            usage: components["schemas"]["SoloTaskUsage"];
+        ConversationTaskInfo: {
+            usage: components["schemas"]["ConversationTaskUsage"];
         };
-        SoloTaskUsage: {
+        ConversationTaskUsage: {
             /** Format: int64 */
             inputTokens: number;
             /** Format: int64 */
@@ -1278,7 +1275,7 @@ export interface components {
             source?: string;
             filled?: boolean;
         };
-        WorkspaceDetails: {
+        InstallationDetails: {
             name: string;
             description: string;
             /**
@@ -1292,7 +1289,7 @@ export interface components {
             /** Format: date-time */
             updatedAt: string;
         };
-        WorkspaceDetailsUpdate: {
+        InstallationDetailsUpdate: {
             /** @description Trimmed on write. Null or omitted leaves the name unchanged. */
             name?: string | null;
             /** @description Null or omitted leaves the description unchanged. */
@@ -1300,11 +1297,11 @@ export interface components {
             /** @description Optional display alias of up to 64 characters after trimming. Empty resets to the default. */
             unknownModelDisplayName?: string | null;
         };
-        WorkspaceSettingsResponse: {
-            items: components["schemas"]["WorkspaceSettingItem"][];
-            brand: components["schemas"]["WorkspaceBrandSettings"];
+        InstallationSettingsResponse: {
+            items: components["schemas"]["InstallationSettingItem"][];
+            brand: components["schemas"]["InstallationBrandSettings"];
         };
-        WorkspaceSettingItem: {
+        InstallationSettingItem: {
             /** @enum {string} */
             key: "sandbox_idle_ttl_minutes" | "max_sandboxes" | "sandbox_memory_mb" | "agent_idle_timeout_minutes";
             value: number;
@@ -1316,11 +1313,11 @@ export interface components {
             /** @description True when an environment value controls this setting. */
             locked: boolean;
         };
-        WorkspaceBrandSettings: {
+        InstallationBrandSettings: {
             product_name: string;
             home_subtitle: string;
         };
-        WorkspaceSettingsPatch: {
+        InstallationSettingsPatch: {
             sandbox_idle_ttl_minutes?: number | null;
             max_sandboxes?: number | null;
             /** @description Zero follows the gateway, or specify at least 1024 MiB. */
@@ -1458,13 +1455,13 @@ export interface components {
                 [key: string]: unknown;
             };
         };
-        WorkspaceDeviceLoginInput: {
+        InstallationDeviceLoginInput: {
             /** @description Display name used when creating a new credential. */
             name?: string;
             /** @description Existing credential to sign in again. */
             credentialId?: string;
         };
-        WorkspaceDeviceLoginSession: {
+        InstallationDeviceLoginSession: {
             /** @description ID of the active device session owned by this caller. */
             sessionId: string;
             /** @description Code the user enters on the provider authorization page. */
@@ -1491,7 +1488,7 @@ export interface components {
             interval?: number;
             /** @description Remaining seconds when pending. */
             expiresIn?: number;
-            credential?: components["schemas"]["WorkspaceCredentialView"];
+            credential?: components["schemas"]["InstallationCredentialView"];
             githubLogin?: string;
             scopes?: string[];
             scopeWarning?: boolean;
@@ -1509,7 +1506,7 @@ export interface components {
             interval?: number;
             /** @description Remaining seconds when pending. */
             expiresIn?: number;
-            credential?: components["schemas"]["WorkspaceCredentialView"];
+            credential?: components["schemas"]["InstallationCredentialView"];
             email?: string;
             /** @description Application or provider error code. */
             error?: string;
@@ -1518,7 +1515,7 @@ export interface components {
             /** @description Returned as true when an existing account was refreshed. */
             updated?: boolean;
         };
-        WorkspaceCredentialInput: {
+        InstallationCredentialInput: {
             purpose?: string;
             issuer?: string;
             toolId?: string;
@@ -1542,7 +1539,7 @@ export interface components {
             /** @description SSH keys only. Omit or send null to retain the stored text; an empty string clears it. */
             knownHosts?: string | null;
         };
-        WorkspaceCredentialView: {
+        InstallationCredentialView: {
             id: string;
             purpose?: string;
             issuer?: string;
@@ -1595,7 +1592,7 @@ export interface components {
         };
         /**
          * @description Shared pagination envelope used by GET /api/artifacts and
-         *     GET /api/workspace/audit (see pagination.go).
+         *     GET /api/installation/audit (see pagination.go).
          */
         PaginatedResponseBase: {
             /** @description Total matching rows before paging */
@@ -2185,7 +2182,7 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
-        /** @description Solo or credential resolution is unavailable, or the server is draining writes. */
+        /** @description Conversation or credential resolution is unavailable, or the server is draining writes. */
         RepositoryUnavailable: {
             headers: {
                 [name: string]: unknown;
@@ -2290,16 +2287,16 @@ export interface components {
             };
         };
         /** @description The resulting credential metadata and masked value */
-        WorkspaceCredentialView: {
+        InstallationCredentialView: {
             headers: {
                 [name: string]: unknown;
             };
             content: {
-                "application/json": components["schemas"]["WorkspaceCredentialView"];
+                "application/json": components["schemas"]["InstallationCredentialView"];
             };
         };
-        /** @description The session is recovering, the queue could not be saved, Solo is unavailable, or the server is draining. */
-        SoloSubmitUnavailable: {
+        /** @description The session is recovering, the queue could not be saved, Conversation is unavailable, or the server is draining. */
+        ConversationSubmitUnavailable: {
             headers: {
                 [name: string]: unknown;
             };
@@ -2312,7 +2309,7 @@ export interface components {
             };
         };
         /** @description The request did not negotiate a WebSocket upgrade. */
-        SoloChatInvalidUpgrade: {
+        ConversationChatInvalidUpgrade: {
             headers: {
                 [name: string]: unknown;
             };
@@ -2320,18 +2317,18 @@ export interface components {
                 "text/plain": string;
             };
         };
-        /** @description The drawer credential is absent or outside the currently owned Solo sandbox scope. */
-        SoloQueueEmbedUnauthorized: {
+        /** @description The drawer credential is absent or outside the currently owned Conversation sandbox scope. */
+        ConversationQueueEmbedUnauthorized: {
             headers: {
                 "Cache-Control": components["headers"]["IdentityNoStore"];
                 [name: string]: unknown;
             };
             content: {
-                "application/json": components["schemas"]["SoloQueueEmbedInvalid"];
+                "application/json": components["schemas"]["ConversationQueueEmbedInvalid"];
             };
         };
-        /** @description The queue could not be saved, the Solo service is unavailable or the server is draining. */
-        SoloQueueUnavailable: {
+        /** @description The queue could not be saved, the Conversation service is unavailable or the server is draining. */
+        ConversationQueueUnavailable: {
             headers: {
                 [name: string]: unknown;
             };
@@ -2575,8 +2572,8 @@ export interface components {
                 "application/json": components["schemas"]["TokenStatsRetryableError"];
             };
         };
-        /** @description The workspace has not been initialized (workspace_missing). */
-        WorkspaceDetailsMissing: {
+        /** @description The installation has not been initialized (installation_missing). */
+        InstallationDetailsMissing: {
             headers: {
                 [name: string]: unknown;
             };
@@ -2584,8 +2581,8 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
-        /** @description Workspace unavailable (workspace_unavailable), or a storage error. */
-        WorkspaceDetailsUnavailable: {
+        /** @description Installation unavailable (installation_unavailable), or a storage error. */
+        InstallationDetailsUnavailable: {
             headers: {
                 [name: string]: unknown;
             };
@@ -2630,7 +2627,7 @@ export interface components {
             };
         };
         /** @description The session does not exist or belongs to another account (session_not_found). */
-        WorkspaceChangesOwnerSoloMissing: {
+        WorkspaceChangesOwnerConversationMissing: {
             headers: {
                 [name: string]: unknown;
             };
@@ -2638,13 +2635,13 @@ export interface components {
                 /**
                  * @example {
                  *       "code": "session_not_found",
-                 *       "message": "solo session not found"
+                 *       "message": "conversation not found"
                  *     }
                  */
                 "application/json": components["schemas"]["Error"];
             };
         };
-        /** @description Workspace changes could not be read (workspace_changes_unavailable), or the Solo service is unavailable (solo_unavailable). */
+        /** @description Workspace changes could not be read (workspace_changes_unavailable), or the Conversation service is unavailable (conversation_unavailable). */
         WorkspaceChangesServiceUnavailable: {
             headers: {
                 "Cache-Control": components["headers"]["WorkspaceChangesCacheControl"];
@@ -2660,7 +2657,7 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
-        /** @description Workspace changes could not be read (workspace_changes_unavailable), the Solo service is unavailable (solo_unavailable), or the server is draining (server_halting). */
+        /** @description Workspace changes could not be read (workspace_changes_unavailable), the Conversation service is unavailable (conversation_unavailable), or the server is draining (server_halting). */
         WorkspaceChangesRefreshUnavailable: {
             headers: {
                 "Cache-Control": components["headers"]["WorkspaceChangesCacheControl"];
@@ -2691,7 +2688,7 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
-        /** @description Cross-origin workspace session request rejected (cross_origin_session_request) */
+        /** @description Cross-origin login session request rejected (cross_origin_session_request) */
         ArtifactCrossOrigin: {
             headers: {
                 [name: string]: unknown;
@@ -2923,15 +2920,15 @@ export interface components {
         /** @description Maximum events on a list page. Export validates the value and returns every match up to its cap. */
         AuditPageSize: number;
         /** @description Stream identifier from the previous queue_state snapshot. A missing or mismatched streamId ignores after and replays the entire active turn. */
-        SoloChatStreamID: string;
+        ConversationChatStreamID: string;
         /** @description Skip active-turn frames at or before this sequence. A missing or malformed value leaves the full active replay available. */
-        SoloChatAfter: number;
-        /** @description The owned Solo session. */
-        SoloQueueSessionID: string;
+        ConversationChatAfter: number;
+        /** @description The owned Conversation. */
+        ConversationQueueSessionID: string;
         /** @description Session bound to the drawer. */
-        SoloQueueEmbedSessionID: string;
+        ConversationQueueEmbedSessionID: string;
         /** @description The original queued turn identifier. */
-        SoloQueueTurnID: string;
+        ConversationQueueTurnID: string;
         /** @description Sandbox record ID. */
         SandboxReadID: number;
         ReferenceLaneQuery: components["schemas"]["ReferenceSearchLane"];
@@ -2961,7 +2958,7 @@ export interface components {
         TokenStatsTimezoneQuery: string;
         /** @description Timezone fallback in minutes east of UTC. */
         TokenStatsOffsetQuery: number;
-        /** @description Filter by solo or all sources. */
+        /** @description Filter by conversation or all sources. */
         TokenStatsSourceQuery: string;
         /** @description Filter by recorded status, such as ok, failed, or cancelled. */
         TokenStatsStatusQuery: string;

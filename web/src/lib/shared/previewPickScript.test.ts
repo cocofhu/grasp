@@ -222,7 +222,7 @@ describe('preview-pick.js without a ticket', () => {
 describe('preview-pick.js chat drawer', () => {
   const body = '<main><h2>Plan</h2><button id="buy">Buy</button></main>'
   const hash = '#__grasp_embed&sessionId=run-1&ticket=tk1'
-  const reply = { kind: 'solo', origin: GRASP, sessionId: 'run-1' }
+  const reply = { kind: 'conversation', origin: GRASP, sessionId: 'run-1' }
 
   it('picks once from the composer, restoring the same drawer on selection or Escape', async () => {
     const p = openPage(body, { hash, embedReply: reply })
@@ -414,7 +414,7 @@ describe('preview-pick.js chat drawer', () => {
 
 describe('preview-pick.js language', () => {
   const body = '<main><h2>Plan</h2></main>'
-  const reply = { kind: 'solo', origin: GRASP, sessionId: 'run-1' }
+  const reply = { kind: 'conversation', origin: GRASP, sessionId: 'run-1' }
   const toggleText = (p: Page) => (p.shadow.querySelector('[data-role="toggle"]') as HTMLElement).textContent
 
   it('uses the Grasp language from the ticket fragment over the browser language and keeps it', async () => {
@@ -449,7 +449,7 @@ describe('preview-pick.js language', () => {
 describe('preview-pick.js artifact modal', () => {
   const body = '<main><h2>Plan</h2><button id="buy">Buy</button></main>'
   const hash = '#__grasp_embed&sessionId=run-1&ticket=tk1'
-  const reply = { kind: 'solo', origin: GRASP, sessionId: 'run-1' }
+  const reply = { kind: 'conversation', origin: GRASP, sessionId: 'run-1' }
 
   it('keeps Artifact disabled until the chat drawer session is ready', async () => {
     const p = openPage(body, { hash, embedReply: reply })
@@ -742,7 +742,7 @@ describe('preview-pick.js artifact modal', () => {
 describe('preview-pick.js floating chat window', () => {
   const body = '<main><h2>Plan</h2><button id="buy">Buy</button></main>'
   const hash = '#__grasp_embed&sessionId=run-1&ticket=tk1'
-  const reply = { kind: 'solo', origin: GRASP, sessionId: 'run-1' }
+  const reply = { kind: 'conversation', origin: GRASP, sessionId: 'run-1' }
   const savedBase = { origin: GRASP, sessionId: 'run-1', open: true, theme: 'dark' }
 
   function geom(p: Page) {
@@ -1101,7 +1101,7 @@ describe('preview-pick.js floating chat window', () => {
 describe('preview-pick.js image preview window', () => {
   const body = '<main><h2>Plan</h2><button id="buy">Buy</button></main>'
   const hash = '#__grasp_embed&sessionId=run-1&ticket=tk1&lang=zh-CN'
-  const reply = { kind: 'solo', origin: GRASP, sessionId: 'run-1' }
+  const reply = { kind: 'conversation', origin: GRASP, sessionId: 'run-1' }
   const secret = 'https://secret.example/pixel.png?token=s3cret'
 
   function setView(p: Page, w: number, h: number) {

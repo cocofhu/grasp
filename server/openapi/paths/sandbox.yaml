@@ -4,7 +4,7 @@
     tags: [sandbox]
     summary: List sandboxes with their latest gateway status
     description: A failed gateway status listing leaves the records visible with unknown container status.
-    security: [{WorkspaceSession: []}]
+    security: [{InstallationSession: []}]
     responses:
       '200':
         description: Sandboxes in descending creation order.
@@ -21,7 +21,7 @@
     operationId: getSandboxCapacity
     tags: [sandbox]
     summary: Read the shared sandbox admission count
-    security: [{WorkspaceSession: []}]
+    security: [{InstallationSession: []}]
     responses:
       '200':
         description: Current occupancy and the configured limit.
@@ -37,7 +37,7 @@
     tags: [sandbox]
     summary: Save and release idle sandboxes
     description: Reports successful stops, busy or protected sandboxes skipped, and failed stop attempts separately. An inventory failure aborts the request.
-    security: [{WorkspaceSession: []}]
+    security: [{InstallationSession: []}]
     responses:
       '200':
         description: Counts from the cleanup attempt.
@@ -56,7 +56,7 @@
     operationId: getSandbox
     tags: [sandbox]
     summary: Read a sandbox with its latest gateway status
-    security: [{WorkspaceSession: []}]
+    security: [{InstallationSession: []}]
     parameters:
       - {$ref: '#/components/parameters/SandboxReadID'}
     responses:
@@ -69,12 +69,61 @@
       '401': {$ref: '#/components/responses/SandboxReadFailure'}
       '403': {$ref: '#/components/responses/SandboxReadFailure'}
       '404': {$ref: '#/components/responses/SandboxReadFailure'}
+/sandboxes/{id}/wake:
+  post:
+    operationId: wakeSandbox
+    tags: [sandbox]
+    summary: Wake the shared project sandbox from its latest recovery point
+    security: [{InstallationSession: []}]
+    parameters:
+      - {$ref: '#/components/parameters/SandboxReadID'}
+    responses:
+      '200':
+        description: Current sandbox state.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SandboxView'}
+      '400': {$ref: '#/components/responses/SandboxReadFailure'}
+      '401': {$ref: '#/components/responses/IdentitySessionUnauthorized'}
+      '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
+      '404': {$ref: '#/components/responses/SandboxReadFailure'}
+      '409': {$ref: '#/components/responses/SandboxReadFailure'}
+      '503': {$ref: '#/components/responses/ArtifactServerHalting'}
+/sandboxes/{id}/keep-alive:
+  put:
+    operationId: setSandboxKeepAlive
+    tags: [sandbox]
+    summary: Set idle reclamation protection for the shared project sandbox
+    security: [{InstallationSession: []}]
+    parameters:
+      - {$ref: '#/components/parameters/SandboxReadID'}
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [keepAlive]
+            properties:
+              keepAlive: {type: boolean}
+    responses:
+      '200':
+        description: Current sandbox state.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SandboxView'}
+      '400': {$ref: '#/components/responses/SandboxReadFailure'}
+      '401': {$ref: '#/components/responses/IdentitySessionUnauthorized'}
+      '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
+      '404': {$ref: '#/components/responses/SandboxReadFailure'}
+      '409': {$ref: '#/components/responses/SandboxReadFailure'}
+      '503': {$ref: '#/components/responses/ArtifactServerHalting'}
 /sandboxes/{id}/stop:
   post:
     operationId: stopSandbox
     tags: [sandbox]
     summary: Save a sandbox recovery point and release the workload
-    security: [{WorkspaceSession: []}]
+    security: [{InstallationSession: []}]
     parameters:
       - {$ref: '#/components/parameters/SandboxReadID'}
     responses:
@@ -101,7 +150,7 @@
     operationId: getSandboxLog
     tags: [sandbox]
     summary: Read the live or archived sandbox log
-    security: [{WorkspaceSession: []}]
+    security: [{InstallationSession: []}]
     parameters:
       - {$ref: '#/components/parameters/SandboxReadID'}
     responses:
@@ -120,7 +169,7 @@
     tags: [sandbox]
     summary: Open a WebSocket for the sandbox terminal
     description: Sends terminal output as binary frames. Client frames carry input text or terminal size. A terminal-open error is reported on the upgraded WebSocket.
-    security: [{WorkspaceSession: []}]
+    security: [{InstallationSession: []}]
     parameters:
       - {$ref: '#/components/parameters/SandboxReadID'}
     responses:
@@ -136,7 +185,7 @@
     operationId: getSandboxDesktop
     tags: [sandbox]
     summary: Read the desktop state of a running sandbox
-    security: [{WorkspaceSession: []}]
+    security: [{InstallationSession: []}]
     parameters:
       - {$ref: '#/components/parameters/SandboxReadID'}
     responses:
@@ -157,7 +206,7 @@
     operationId: setSandboxDesktopControl
     tags: [sandbox]
     summary: Take or return control of a sandbox desktop
-    security: [{WorkspaceSession: []}]
+    security: [{InstallationSession: []}]
     parameters:
       - {$ref: '#/components/parameters/SandboxReadID'}
     requestBody:
@@ -237,7 +286,7 @@
     operationId: sandboxIDEProxyGet
     tags: [sandbox]
     summary: Forward GET to the sandbox IDE
-    security: [{WorkspaceSession: []}]
+    security: [{InstallationSession: []}]
     responses:
       '302': {$ref: '#/components/responses/SandboxProxyLogin'}
       '400': {$ref: '#/components/responses/SandboxTransportTextFailure'}
@@ -250,7 +299,7 @@
     operationId: sandboxIDEProxyHead
     tags: [sandbox]
     summary: Forward HEAD to the sandbox IDE
-    security: [{WorkspaceSession: []}]
+    security: [{InstallationSession: []}]
     responses:
       '302': {$ref: '#/components/responses/SandboxProxyLogin'}
       '400': {$ref: '#/components/responses/SandboxTransportTextFailure'}
@@ -263,7 +312,7 @@
     operationId: sandboxIDEProxyPost
     tags: [sandbox]
     summary: Forward POST to the sandbox IDE
-    security: [{WorkspaceSession: []}]
+    security: [{InstallationSession: []}]
     responses:
       '302': {$ref: '#/components/responses/SandboxProxyLogin'}
       '400': {$ref: '#/components/responses/SandboxTransportTextFailure'}
@@ -276,7 +325,7 @@
     operationId: sandboxIDEProxyPut
     tags: [sandbox]
     summary: Forward PUT to the sandbox IDE
-    security: [{WorkspaceSession: []}]
+    security: [{InstallationSession: []}]
     responses:
       '302': {$ref: '#/components/responses/SandboxProxyLogin'}
       '400': {$ref: '#/components/responses/SandboxTransportTextFailure'}
@@ -289,7 +338,7 @@
     operationId: sandboxIDEProxyPatch
     tags: [sandbox]
     summary: Forward PATCH to the sandbox IDE
-    security: [{WorkspaceSession: []}]
+    security: [{InstallationSession: []}]
     responses:
       '302': {$ref: '#/components/responses/SandboxProxyLogin'}
       '400': {$ref: '#/components/responses/SandboxTransportTextFailure'}
@@ -302,7 +351,7 @@
     operationId: sandboxIDEProxyDelete
     tags: [sandbox]
     summary: Forward DELETE to the sandbox IDE
-    security: [{WorkspaceSession: []}]
+    security: [{InstallationSession: []}]
     responses:
       '302': {$ref: '#/components/responses/SandboxProxyLogin'}
       '400': {$ref: '#/components/responses/SandboxTransportTextFailure'}
@@ -322,7 +371,7 @@
     operationId: sandboxIDEProxyTrace
     tags: [sandbox]
     summary: Forward TRACE to the sandbox IDE
-    security: [{WorkspaceSession: []}]
+    security: [{InstallationSession: []}]
     responses:
       '302': {$ref: '#/components/responses/SandboxProxyLogin'}
       '400': {$ref: '#/components/responses/SandboxTransportTextFailure'}
@@ -344,7 +393,7 @@
     operationId: sandboxACPProxyGet
     tags: [sandbox]
     summary: Forward GET to the sandbox ACP bridge
-    security: [{WorkspaceSession: []}]
+    security: [{InstallationSession: []}]
     responses:
       '302': {$ref: '#/components/responses/SandboxProxyLogin'}
       '400': {$ref: '#/components/responses/SandboxTransportTextFailure'}
@@ -358,7 +407,7 @@
     operationId: sandboxACPProxyHead
     tags: [sandbox]
     summary: Forward HEAD to the sandbox ACP bridge
-    security: [{WorkspaceSession: []}]
+    security: [{InstallationSession: []}]
     responses:
       '302': {$ref: '#/components/responses/SandboxProxyLogin'}
       '400': {$ref: '#/components/responses/SandboxTransportTextFailure'}
@@ -372,7 +421,7 @@
     operationId: sandboxACPProxyPost
     tags: [sandbox]
     summary: Forward POST to the sandbox ACP bridge
-    security: [{WorkspaceSession: []}]
+    security: [{InstallationSession: []}]
     responses:
       '302': {$ref: '#/components/responses/SandboxProxyLogin'}
       '400': {$ref: '#/components/responses/SandboxTransportTextFailure'}
@@ -386,7 +435,7 @@
     operationId: sandboxACPProxyPut
     tags: [sandbox]
     summary: Forward PUT to the sandbox ACP bridge
-    security: [{WorkspaceSession: []}]
+    security: [{InstallationSession: []}]
     responses:
       '302': {$ref: '#/components/responses/SandboxProxyLogin'}
       '400': {$ref: '#/components/responses/SandboxTransportTextFailure'}
@@ -400,7 +449,7 @@
     operationId: sandboxACPProxyPatch
     tags: [sandbox]
     summary: Forward PATCH to the sandbox ACP bridge
-    security: [{WorkspaceSession: []}]
+    security: [{InstallationSession: []}]
     responses:
       '302': {$ref: '#/components/responses/SandboxProxyLogin'}
       '400': {$ref: '#/components/responses/SandboxTransportTextFailure'}
@@ -414,7 +463,7 @@
     operationId: sandboxACPProxyDelete
     tags: [sandbox]
     summary: Forward DELETE to the sandbox ACP bridge
-    security: [{WorkspaceSession: []}]
+    security: [{InstallationSession: []}]
     responses:
       '302': {$ref: '#/components/responses/SandboxProxyLogin'}
       '400': {$ref: '#/components/responses/SandboxTransportTextFailure'}
@@ -435,7 +484,7 @@
     operationId: sandboxACPProxyTrace
     tags: [sandbox]
     summary: Forward TRACE to the sandbox ACP bridge
-    security: [{WorkspaceSession: []}]
+    security: [{InstallationSession: []}]
     responses:
       '302': {$ref: '#/components/responses/SandboxProxyLogin'}
       '400': {$ref: '#/components/responses/SandboxTransportTextFailure'}

@@ -8,8 +8,8 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/sandboxbackup"
 	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
-	"github.com/cocofhu/grasp/internal/solobackup"
 )
 
 func TestSandboxArchivePruningCommitsDeletionIntentBeforeCleanup(t *testing.T) {
@@ -18,9 +18,9 @@ func TestSandboxArchivePruningCommitsDeletionIntentBeforeCleanup(t *testing.T) {
 	row := models.Sandbox{
 		Name: sandboxtest.LocalID("retained-workspace"), Status: models.SandboxStatusStopped,
 		RecoveryPoints: []models.SandboxRecoveryPoint{
-			{Store: solobackup.KindLocal, Key: "keep", CreatedAt: created.Add(time.Minute)},
-			{Store: solobackup.KindLocal, Key: "failed", CreatedAt: created},
-			{Store: solobackup.KindLocal, Key: "already-pending", CreatedAt: created, Deleting: true},
+			{Store: sandboxbackup.KindLocal, Key: "keep", CreatedAt: created.Add(time.Minute)},
+			{Store: sandboxbackup.KindLocal, Key: "failed", CreatedAt: created},
+			{Store: sandboxbackup.KindLocal, Key: "already-pending", CreatedAt: created, Deleting: true},
 		},
 	}
 	if err := db.Create(&row).Error; err != nil {
@@ -55,8 +55,8 @@ func TestSandboxArchivePruningCommitsDeletionIntentBeforeCleanup(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []models.SandboxRecoveryPoint{
-		{Store: solobackup.KindLocal, Key: "keep", CreatedAt: created.Add(time.Minute)},
-		{Store: solobackup.KindLocal, Key: "failed", CreatedAt: created, Deleting: true},
+		{Store: sandboxbackup.KindLocal, Key: "keep", CreatedAt: created.Add(time.Minute)},
+		{Store: sandboxbackup.KindLocal, Key: "failed", CreatedAt: created, Deleting: true},
 	}
 	if !slices.Equal(latest.RecoveryPoints, want) || !slices.Equal(row.RecoveryPoints, want) {
 		t.Fatalf("retained archive state was %+v, persisted %+v", row.RecoveryPoints, latest.RecoveryPoints)
@@ -64,11 +64,11 @@ func TestSandboxArchivePruningCommitsDeletionIntentBeforeCleanup(t *testing.T) {
 }
 
 type recoveryPruneObserver struct {
-	solobackup.Store
+	sandboxbackup.Store
 	delete func(context.Context, string) error
 }
 
-func (r recoveryPruneObserver) Kind() string { return solobackup.KindLocal }
+func (r recoveryPruneObserver) Kind() string { return sandboxbackup.KindLocal }
 
 func (r recoveryPruneObserver) Delete(ctx context.Context, key string) error {
 	return r.delete(ctx, key)

@@ -12,12 +12,12 @@ import (
 	hostingapi "github.com/cocofhu/grasp/internal/codehosting/api"
 	"github.com/cocofhu/grasp/internal/plugin"
 	"github.com/cocofhu/grasp/internal/reference/api"
-	soloapi "github.com/cocofhu/grasp/internal/solo/api"
+	conversationapi "github.com/cocofhu/grasp/internal/conversation/api"
 	"github.com/cocofhu/grasp/plugins/reference/source/artifact"
 	"github.com/cocofhu/grasp/plugins/reference/source/githubdiscussion"
 	"github.com/cocofhu/grasp/plugins/reference/source/githubissue"
 	"github.com/cocofhu/grasp/plugins/reference/source/githubpr"
-	"github.com/cocofhu/grasp/plugins/reference/source/solo"
+	"github.com/cocofhu/grasp/plugins/reference/source/conversation"
 )
 
 const maxReferences = 5
@@ -40,16 +40,16 @@ func (feature) Register(h *plugin.Host) error {
 	if !ok {
 		return errors.New("the core did not provide the GitHub references capability")
 	}
-	sessions, ok := soloapi.References.Get(h)
+	sessions, ok := conversationapi.References.Get(h)
 	if !ok {
-		return errors.New("the core did not provide the Solo references capability")
+		return errors.New("the core did not provide the Conversation references capability")
 	}
-	history, ok := soloapi.ReferenceHistory.Get(h)
+	history, ok := conversationapi.ReferenceHistory.Get(h)
 	if !ok {
 		return errors.New("the core did not provide the conversation history references capability")
 	}
 	module := newModule(sourceActions{
-		Solo:       soloActions(sessions, history),
+		Conversation:       conversationActions(sessions, history),
 		Issue:      githubActions(github, api.IssueReference),
 		Pull:       githubActions(github, api.PullReference),
 		Discussion: githubActions(github, api.DiscussionReference),
@@ -63,7 +63,7 @@ func (feature) Register(h *plugin.Host) error {
 
 // sourceActions binds each registered source to its data.
 type sourceActions struct {
-	Solo, Issue, Pull, Discussion, Artifact api.Actions
+	Conversation, Issue, Pull, Discussion, Artifact api.Actions
 }
 
 type module struct {
@@ -72,7 +72,7 @@ type module struct {
 
 func newModule(actions sourceActions) *module {
 	m := &module{}
-	m.registry.Register(api.SoloReference, solo.New(actions.Solo))
+	m.registry.Register(api.ConversationReference, conversation.New(actions.Conversation))
 	m.registry.Register(api.IssueReference, githubissue.New(actions.Issue))
 	m.registry.Register(api.PullReference, githubpr.New(actions.Pull))
 	m.registry.Register(api.DiscussionReference, githubdiscussion.New(actions.Discussion))

@@ -95,7 +95,7 @@ func TestExternalSessionOpenedDuringSaveAbortsAutomaticRelease(t *testing.T) {
 	f.fg.Driver = "e2b"
 	row := f.recovery(t)
 	idleSince := f.sbx.modelIdleSince(residentRecord(row))
-	sb, err := f.sbx.soloHandle(context.Background(), row.ID)
+	sb, err := f.sbx.conversationHandle(context.Background(), row.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -118,7 +118,7 @@ func TestManualStopSucceedsWhenTheLastIDEDisconnectsDuringSave(t *testing.T) {
 	row := f.recovery(t)
 	release := f.sbx.AcquireExternalSession(row.ID)
 	idleSince := f.sbx.modelIdleSince(residentRecord(row))
-	sb, err := f.sbx.soloHandle(context.Background(), row.ID)
+	sb, err := f.sbx.conversationHandle(context.Background(), row.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -132,7 +132,7 @@ func TestManualStopSucceedsWhenTheLastIDEDisconnectsDuringSave(t *testing.T) {
 func TestSSHProjectOwnerIgnoresSessionStatus(t *testing.T) {
 	f := newStopFixture(t)
 	id := f.recovery(t).ID
-	if err := f.db.Model(&models.SoloSession{}).Where("id = ?", f.id).Update("status", models.SoloStatusClosed).Error; err != nil {
+	if err := f.db.Model(&models.Conversation{}).Where("id = ?", f.id).Update("status", models.ConversationStatusClosed).Error; err != nil {
 		t.Fatal(err)
 	}
 	if err := f.sbx.AuthorizeSSH("alice", id); err != nil {
@@ -148,7 +148,7 @@ func TestSSHProjectOwnerIgnoresSessionStatus(t *testing.T) {
 func TestDialSSHWaitsForAnIdleSaveHoldingTheRecoveryLock(t *testing.T) {
 	f := newStopFixture(t)
 	row := f.recovery(t)
-	unlock, err := f.sbx.lockSoloRecovery(context.Background(), row.ID)
+	unlock, err := f.sbx.lockSandboxRecovery(context.Background(), row.ID)
 	if err != nil {
 		t.Fatal(err)
 	}

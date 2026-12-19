@@ -6,10 +6,10 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/gin-gonic/gin"
+
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/reporting"
-
-	"github.com/gin-gonic/gin"
 )
 
 // platformStatus returns the shell StatusMetrics (Auth-protected via /api group).

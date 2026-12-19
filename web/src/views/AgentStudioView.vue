@@ -16,7 +16,7 @@ import AgentCreateWizard from '@/components/agent/AgentCreateWizard.vue'
 import AgentIconPicker from '@/components/agent/AgentIconPicker.vue'
 import CreateAgentTeamWizard from '@/components/agent/CreateAgentTeamWizard.vue'
 import TeamBootstrapPanel from '@/components/agent/TeamBootstrapPanel.vue'
-import WorkspaceSharedAgentPanel from '@/components/workspace/WorkspaceSharedAgentPanel.vue'
+import InstallationSharedAgentPanel from '@/components/installation/InstallationSharedAgentPanel.vue'
 import { useAgentStudio } from '@/lib/agent/useAgentStudio'
 
 const props = defineProps<{ embedded?: boolean }>()
@@ -109,7 +109,7 @@ const {
   cancelUnsavedExport,
   discardAndExport,
   saveThenExport,
-  onExportWorkspace,
+  onExportInstallation,
   cancelBundleSecrets,
   confirmBundleSecrets,
   showCreateWizard,
@@ -249,7 +249,7 @@ const switcherEvents = {
   import: triggerImport,
   'create-agent': () => openCreateAgent(),
   'create-team': openCreateTeam,
-  'export-workspace': onExportWorkspace,
+  'export-workspace': onExportInstallation,
 }
 </script>
 <template>
@@ -400,7 +400,7 @@ const switcherEvents = {
             <span>{{ t('pages.agentStudio.mobile.switch') }}</span>
           </button>
         </div>
-        <WorkspaceSharedAgentPanel ref="sharedPanelRef" />
+        <InstallationSharedAgentPanel ref="sharedPanelRef" />
       </div>
 
       <!-- editor -->
@@ -790,7 +790,7 @@ const switcherEvents = {
       </template>
     </AppModal>
 
-    <!-- workspace bundle export secrets warning -->
+    <!-- installation bundle export secrets warning -->
     <AppModal
       :open="showBundleSecrets"
       :title="t('pages.agentStudio.exportImport.bundleSecrets.title')"
@@ -807,7 +807,7 @@ const switcherEvents = {
       </template>
     </AppModal>
 
-    <!-- workspace bundle name conflict -->
+    <!-- installation bundle name conflict -->
     <AppModal
       :open="showBatchConflict"
       :title="t('pages.agentStudio.exportImport.batchConflict.title')"

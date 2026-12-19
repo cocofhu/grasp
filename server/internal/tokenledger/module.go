@@ -3,11 +3,12 @@ package tokenledger
 import (
 	"context"
 
+	"gorm.io/gorm"
+
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/tokenledger/api"
 	"github.com/cocofhu/grasp/internal/tokenledger/internal/app"
-	"gorm.io/gorm"
 )
 
 // Module binds accounting to the database.

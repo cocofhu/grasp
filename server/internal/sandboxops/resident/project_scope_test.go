@@ -5,11 +5,12 @@ import (
 	"errors"
 	"testing"
 
+	conversation "github.com/cocofhu/grasp/internal/conversation/api/storage"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/repositories/api/reporef"
 	sandboxmodule "github.com/cocofhu/grasp/internal/sandbox"
 	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox/api/storage"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
-	solo "github.com/cocofhu/grasp/internal/solo/api/storage"
 	changesapi "github.com/cocofhu/grasp/internal/workspacechanges/api"
 	changes "github.com/cocofhu/grasp/internal/workspacechanges/api/capture"
 )
@@ -33,7 +34,7 @@ func TestProjectSnapshotsBelongToTheCheckout(t *testing.T) {
 	f := newStopFixture(t)
 	ctx := t.Context()
 	row := f.row(t)
-	row.Repos = []models.SessionRepo{{RepositoryID: "web", Name: "web", RepoDirName: "web"}}
+	row.Repos = []reporef.SessionRepo{{RepositoryID: "web", Name: "web", RepoDirName: "web"}}
 	if err := f.db.Save(&row).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -59,12 +60,12 @@ func TestProjectSnapshotsBelongToTheCheckout(t *testing.T) {
 		t.Fatalf("want one snapshot per checkout, got %v", got.finished)
 	}
 	for _, scope := range got.finished {
-		if scope.SessionID != "" || scope.OwnerID == "hidden" || len(scope.Repos) != 1 {
+		if scope.SessionID != "" || scope.SpaceID == "hidden" || len(scope.Repos) != 1 {
 			t.Fatalf("snapshot leaked owner %+v", scope)
 		}
 	}
 	scope := changes.SpaceScope("other-space", "child", row.Repos)
-	if err := f.sbx.RefreshWorkspaceChanges(ctx, scope, scope.OwnerID); err != nil {
+	if err := f.sbx.RefreshWorkspaceChanges(ctx, scope, scope.SpaceID); err != nil {
 		t.Fatal(err)
 	}
 	if len(got.refreshed) != 1 || got.dirs[len(got.dirs)-1] != "/root/workspace/.grasp-spaces/child" {
@@ -83,7 +84,7 @@ func TestPendingProjectCleanupCannotStartAnotherSave(t *testing.T) {
 	f := newStopFixture(t)
 	row := f.row(t)
 	records := sandboxrecords.NewRecords(f.db)
-	module := sandboxmodule.New(f.db, solo.NewRecords(f.db))
+	module := sandboxmodule.New(f.db, conversation.NewRecords(f.db))
 	module.Start()
 	defer module.Stop()
 	if ok, err := records.HasResident(row.SandboxID); err != nil || !ok {

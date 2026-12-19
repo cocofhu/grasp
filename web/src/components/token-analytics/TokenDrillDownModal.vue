@@ -280,7 +280,7 @@ function openSession() {
   const s = current.value
   if (s?.dim !== 'session') return
   emit('close')
-  void router.push(`/solo/${encodeURIComponent(s.key)}`)
+  void router.push(`/conversations/${encodeURIComponent(s.key)}`)
 }
 
 </script>

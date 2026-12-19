@@ -1,6 +1,6 @@
 import { ref } from 'vue'
 import { api } from '@/lib/api/api'
-import { useWorkspaceContext } from '@/lib/composables/useWorkspaceContext'
+import { useInstallationContext } from '@/lib/composables/useInstallationContext'
 import {
   shouldAutoOpenOnboarding,
   isOnboardingSuppressed,
@@ -46,8 +46,8 @@ export function resetFirstInstallProbe(): void {
 
 async function runProbe(generation: number): Promise<void> {
   try {
-    const workspace = await useWorkspaceContext().ensureLoaded()
-    if (generation !== probeGeneration || !workspace || isOnboardingSuppressed()) return
+    const installation = await useInstallationContext().ensureLoaded()
+    if (generation !== probeGeneration || !installation || isOnboardingSuppressed()) return
     const agents = await api.listAgents()
     if (generation !== probeGeneration) return
     if (shouldAutoOpenOnboarding(agents)) {

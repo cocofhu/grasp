@@ -403,3 +403,4 @@ echo "OK: git auth unit smoke passed"
 # Remove CLI mocks for offline Git catalog checks.
 PATH="${PATH#"$HOME/bin:"}" python3 "$ROOT/scripts/test_git_credentials.py"
 python3 "$ROOT/scripts/test_read_github_discussion.py"
+PATH="${PATH#"$HOME/bin:"}" python3 "$ROOT/scripts/test_retained_worktrees.py"

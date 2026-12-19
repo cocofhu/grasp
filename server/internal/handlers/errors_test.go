@@ -8,8 +8,9 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/gin-gonic/gin"
+
+	"github.com/cocofhu/grasp/internal/apperr"
 )
 
 func TestWriteErrorPreservesStatusParamsAndLegacyMessage(t *testing.T) {

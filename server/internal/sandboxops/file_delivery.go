@@ -3,22 +3,23 @@ package sandboxops
 import (
 	"context"
 
-	artifactapi "github.com/cocofhu/grasp/internal/artifact/api"
-	"github.com/cocofhu/grasp/internal/database"
-	soloapi "github.com/cocofhu/grasp/internal/solo/api"
-	solo "github.com/cocofhu/grasp/internal/solo/api/storage"
 	"gorm.io/gorm"
+
+	artifactapi "github.com/cocofhu/grasp/internal/artifact/api"
+	conversationapi "github.com/cocofhu/grasp/internal/conversation/api"
+	conversation "github.com/cocofhu/grasp/internal/conversation/api/storage"
+	"github.com/cocofhu/grasp/internal/database"
 )
 
 // FileDelivery coordinates the receipt and its receiving conversation.
 type FileDelivery struct {
 	db database.Handle
 
-	solo soloapi.FileDeliveryReplies
+	conversation conversationapi.FileDeliveryReplies
 }
 
 func NewFileDelivery(db *gorm.DB) *FileDelivery {
-	return &FileDelivery{db: database.NewHandle(db), solo: solo.NewFileDeliveryReplies(db)}
+	return &FileDelivery{db: database.NewHandle(db), conversation: conversation.NewFileDeliveryReplies(db)}
 }
 
 func (s *FileDelivery) CommitDelivery(ctx context.Context, target artifactapi.DeliveryTarget, file artifactapi.Attachment, receipt artifactapi.DeliveryReceiptWriter) (bool, error) {
@@ -30,7 +31,7 @@ func (s *FileDelivery) CommitDelivery(ctx context.Context, target artifactapi.De
 		if err != nil || !inserted {
 			return err
 		}
-		return s.solo.AppendDeliveryToReply(ctx, target.SessionID, target.TurnID, target.ContextID, file)
+		return s.conversation.AppendDeliveryToReply(ctx, target.SessionID, target.TurnID, target.ContextID, file)
 	})
 	return inserted, err
 }

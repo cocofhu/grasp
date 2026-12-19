@@ -4,7 +4,7 @@ export type * from './apiTypes'
 import { authRedirectPath } from '../composables/useAuth'
 import { req } from './httpCore'
 import type { AuthLoginResponse, AuthMeResponse, Account } from './apiTypes'
-import { workspaceClient } from './clients/workspaceClient'
+import { installationClient } from './clients/installationClient'
 import { previewClient } from './clients/previewClient'
 import { agentsClient } from './clients/agentsClient'
 import { sandboxesClient } from './clients/sandboxesClient'
@@ -13,11 +13,11 @@ import { settingsClient } from './clients/settingsClient'
 import { statsClient } from './clients/statsClient'
 import { notificationsClient } from './clients/notificationsClient'
 import { projectsClient } from './clients/projectsClient'
-import { soloClient } from './clients/soloClient'
+import { conversationClient } from './clients/conversationClient'
 import { sshClient } from './clients/sshClient'
 
 export const api = {
-  ...workspaceClient,
+  ...installationClient,
   ...previewClient,
   ...agentsClient,
   ...sandboxesClient,
@@ -25,7 +25,7 @@ export const api = {
   ...settingsClient,
   ...statsClient,
   ...notificationsClient,
-  ...soloClient,
+  ...conversationClient,
   ...projectsClient,
   ...sshClient,
 }
@@ -39,7 +39,7 @@ const accountsPath = '/admin/accounts'
 export const authApi = {
   setupStatus: () => req<{ required: boolean }>('/auth/setup'),
   setup: (username: string, password: string, setupCode: string, redirect = '/') =>
-    authJSON<AuthLoginResponse>('/auth/setup', 'POST', { username, password, setup_code: setupCode, redirect: authRedirectPath(redirect) }),
+    authJSON<AuthLoginResponse>('/auth/setup', 'POST', { username, password, setupCode, redirect: authRedirectPath(redirect) }),
   changePassword: (current: string, next: string) =>
     authJSON<void>('/auth/password', 'PUT', { current_password: current, new_password: next }),
   accounts: () => req<Account[]>(accountsPath),

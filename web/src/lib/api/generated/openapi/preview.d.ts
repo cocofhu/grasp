@@ -6,7 +6,7 @@
 import type { components } from './components';
 
 export interface paths {
-    "/solo/sessions/{id}/preview": {
+    "/conversations/{id}/preview": {
         parameters: {
             query?: never;
             header?: never;
@@ -25,7 +25,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/solo/sessions/{id}/preview-issues": {
+    "/conversations/{id}/preview-issues": {
         parameters: {
             query?: never;
             header?: never;
@@ -48,7 +48,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/solo/sessions/{id}/preview-issues/{issueId}": {
+    "/conversations/{id}/preview-issues/{issueId}": {
         parameters: {
             query?: never;
             header?: never;
@@ -205,7 +205,7 @@ export interface operations {
                     body?: string;
                     selector?: string;
                     port?: number;
-                    images?: components["schemas"]["SoloSubmitImage"][] | null;
+                    images?: components["schemas"]["ConversationSubmitImage"][] | null;
                 };
             };
         };

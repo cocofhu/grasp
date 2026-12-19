@@ -38,13 +38,13 @@
         "cacheHitRate": 0,
         "cacheReadTokens": 0,
         "cacheWriteTokens": 0,
+        "conversationTotal": 0,
         "cost": 0,
         "eventCount": 0,
         "failedTotal": 0,
         "inputTokens": 0,
         "modelCount": 0,
         "outputTokens": 0,
-        "soloTotal": 0,
         "threadCount": 0,
         "total": 0,
         "unpricedTotal": 0
@@ -317,8 +317,8 @@
     "contentType": "application/json; charset=utf-8",
     "cacheControl": "",
     "body": {
-      "code": "workspace_unavailable",
-      "message": "workspace unavailable"
+      "code": "installation_unavailable",
+      "message": "installation unavailable"
     }
   }
 }

@@ -1,16 +1,16 @@
-// Package historytest exposes the rendering surfaces used by the existing Solo golden tests.
+// Package historytest exposes the rendering surfaces used by the existing Conversation golden tests.
 package historytest
 
 import (
+	conversationturn "github.com/cocofhu/grasp/internal/conversation/api/turn"
 	"github.com/cocofhu/grasp/internal/history/internal/app"
 	"github.com/cocofhu/grasp/internal/lang"
 	refapi "github.com/cocofhu/grasp/internal/reference/api"
-	soloturn "github.com/cocofhu/grasp/internal/solo/api/turn"
 )
 
 const MaxAttachmentBytes = app.MaxHistoryAttachmentBytes
 
-func RenderSummary(l lang.Tag, title string, instructions []soloturn.Instruction) string {
+func RenderSummary(l lang.Tag, title string, instructions []conversationturn.Instruction) string {
 	return app.RenderContextBrief(l, title, instructions, app.OwnHistoryTool)
 }
 
@@ -22,6 +22,6 @@ func RenderSteers(l lang.Tag, steers []string, budget int) string {
 	return app.RenderSteers(l, steers, budget)
 }
 
-func RenderInstructions(l lang.Tag, rows []soloturn.Instruction, budget int) string {
+func RenderInstructions(l lang.Tag, rows []conversationturn.Instruction, budget int) string {
 	return app.RenderUserInstructions(l, rows, budget, app.OwnHistoryTool)
 }

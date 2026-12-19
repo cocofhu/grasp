@@ -8,9 +8,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/gin-gonic/gin"
+
 	"github.com/cocofhu/grasp/internal/artifact/api"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/gin-gonic/gin"
 )
 
 // Config binds the existing HTTP writers and dependencies to the artifact routes.

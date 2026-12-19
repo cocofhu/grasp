@@ -8,11 +8,10 @@ import (
 )
 
 type WorkspaceChangeBaseline struct {
-	OwnerKind  models.WorkspaceChangeKind `gorm:"primaryKey;size:8"`
-	OwnerID    string                     `gorm:"primaryKey;size:128"`
-	Generation int                        `gorm:"primaryKey;autoIncrement:false"`
-	ArchiveID  string                     `gorm:"size:36"`
-	Trees      map[string]api.Tree        `gorm:"serializer:json"`
+	SpaceID    string              `gorm:"primaryKey;size:128"`
+	Generation int                 `gorm:"primaryKey;autoIncrement:false"`
+	ArchiveID  string              `gorm:"size:36"`
+	Trees      map[string]api.Tree `gorm:"serializer:json"`
 }
 
 func (WorkspaceChangeBaseline) TableName() string { return "workspace_change_baselines" }
@@ -20,10 +19,10 @@ func (WorkspaceChangeBaseline) TableName() string { return "workspace_change_bas
 // WorkspaceChangeSnapshot identifies an immutable comparison. Payload bytes
 // are stored separately so listing snapshots never loads file content.
 type WorkspaceChangeSnapshot struct {
-	ID         string                      `gorm:"primaryKey;size:36" json:"id"`
-	OwnerKind  models.WorkspaceChangeKind  `gorm:"index:idx_change_owner,priority:1;size:8" json:"-"`
-	OwnerID    string                      `gorm:"index:idx_change_owner,priority:2;size:128" json:"-"`
-	Generation int                         `gorm:"index:idx_change_owner,priority:3" json:"-"`
+	ID string `gorm:"primaryKey;size:36" json:"id"`
+
+	SpaceID    string                      `gorm:"index:idx_change_space,priority:1;size:128" json:"-"`
+	Generation int                         `gorm:"index:idx_change_space,priority:2" json:"-"`
 	Workspace  string                      `gorm:"size:255" json:"workspace"`
 	CapturedAt time.Time                   `json:"capturedAt"`
 	Repos      []WorkspaceChangeRepository `gorm:"serializer:filejson" json:"repos"`

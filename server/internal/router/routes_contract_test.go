@@ -394,7 +394,7 @@ servers:
       base: {default: api}
 paths:
   /sessions/{id}:
-    get: {tags: [solo]}
+    get: {tags: [conversation]}
   /v1/artifacts/:
     servers: [{url: /}, {url: 'https://grasp.example.test/'}]
     get: {tags: [artifact]}
@@ -407,7 +407,7 @@ paths:
 		t.Fatal(err)
 	}
 	want := map[string][]string{
-		"GET /api/sessions/{id}":       {"solo"},
+		"GET /api/sessions/{id}":       {"conversation"},
 		"GET /v1/artifacts/":           {"artifact"},
 		"HEAD /download/v1/artifacts/": {"artifact"},
 	}
@@ -419,10 +419,10 @@ paths:
 servers: [{url: /api}]
 paths:
   /sessions:
-    get: {tags: [solo]}
+    get: {tags: [conversation]}
   /api/sessions:
     servers: [{url: /}]
-    get: {tags: [solo]}
+    get: {tags: [conversation]}
 `
 	if _, err := openAPIOperations([]byte(duplicate)); err == nil || !strings.Contains(err.Error(), "duplicate effective OpenAPI operation GET /api/sessions") {
 		t.Errorf("effective path collision: %v", err)
@@ -439,13 +439,13 @@ func TestRouteContractReportsDrift(t *testing.T) {
 	}
 	prefixes := map[string]string{
 		"/":                         "http",
-		"/api/sessions":             "solo",
+		"/api/sessions":             "conversation",
 		"/api/sessions/:/artifacts": "artifact",
 		"/assets/*":                 "http",
 	}
 	operations := map[string][]string{
 		"GET /":                            {"http"},
-		"GET /api/sessions/{id}/artifacts": {"solo"},
+		"GET /api/sessions/{id}/artifacts": {"conversation"},
 		"GET /orphan":                      {"http"},
 	}
 	allowlist := map[string]string{
@@ -457,7 +457,7 @@ func TestRouteContractReportsDrift(t *testing.T) {
 	want := []string{
 		"GET /: remove stale route_allowlist.json entry",
 		"GET /api/sessions-extra: assign a route prefix in modules.json",
-		`GET /api/sessions/{id}/artifacts: OpenAPI tags ["solo"] must be ["artifact"] for its module`,
+		`GET /api/sessions/{id}/artifacts: OpenAPI tags ["conversation"] must be ["artifact"] for its module`,
 		"GET /missing: remove stale route_allowlist.json entry",
 		"GET /orphan: OpenAPI operation has no Gin route",
 		"HEAD /assets/{filepath}: route_allowlist.json entry needs a reason",

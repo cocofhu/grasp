@@ -336,7 +336,7 @@
     "cacheControl": "",
     "body": {
       "code": "secret_env_key",
-      "message": "configure secrets as workspace credentials; environment variables cannot hold ANTHROPIC_API_KEY",
+      "message": "configure secrets as installation credentials; environment variables cannot hold ANTHROPIC_API_KEY",
       "params": {
         "keys": [
           "ANTHROPIC_API_KEY"

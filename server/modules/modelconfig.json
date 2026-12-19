@@ -16,10 +16,10 @@
   "routes": [
     "/api/acp-backends/:backend/models",
     "/api/opencode/providers",
-    "/api/workspace/model-configurations",
-    "/api/workspace/model-connections",
-    "/api/workspace/tool-capabilities",
-    "/embed-api/solo/:sessionId/model-catalog"
+    "/api/installation/model-configurations",
+    "/api/installation/model-connections",
+    "/api/installation/tool-capabilities",
+    "/embed-api/conversations/:sessionId/model-catalog"
   ],
   "tables": [
     "ModelConfiguration",

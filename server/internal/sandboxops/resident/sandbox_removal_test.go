@@ -26,7 +26,7 @@ func TestSandboxDeleteFailureKeepsCleanupRowAndScope(t *testing.T) {
 	ds.setStatus(row.Name, "running")
 	ds.host.SetActiveSession(sessionID, &models.AgentCapabilities{}, "")
 	var destroyedIDs []uint
-	s.SetSoloSandboxDestroyHook(func(id uint) { destroyedIDs = append(destroyedIDs, id) })
+	s.SetConversationSandboxDestroyHook(func(id uint) { destroyedIDs = append(destroyedIDs, id) })
 
 	deleteErr := errors.New("resident row delete failed")
 	const callback = "test:fail_resident_row_delete"
@@ -47,7 +47,7 @@ func TestSandboxDeleteFailureKeepsCleanupRowAndScope(t *testing.T) {
 		t.Fatalf("released record: status=%q cleanup=%v err=%v", saved.Status, saved.CleanupPending, err)
 	}
 	if len(destroyedIDs) != 1 || destroyedIDs[0] != row.ID {
-		t.Fatalf("Solo destroy hook = %v", destroyedIDs)
+		t.Fatalf("Conversation destroy hook = %v", destroyedIDs)
 	}
 	if active := ds.host.ActiveCaps(sessionID); active == nil {
 		t.Fatalf("scope released before deletion committed, grants = %+v", active)

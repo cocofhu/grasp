@@ -26,10 +26,10 @@ import (
 	"github.com/cocofhu/grasp/internal/projects"
 	projectapi "github.com/cocofhu/grasp/internal/projects/api"
 	repositoryapi "github.com/cocofhu/grasp/internal/repositories/api"
-	"github.com/cocofhu/grasp/internal/repository"
+	"github.com/cocofhu/grasp/internal/repositories/api/reporef"
+	"github.com/cocofhu/grasp/internal/sandboxbackup"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
-	"github.com/cocofhu/grasp/internal/solobackup"
 )
 
 type integrationRepos map[string]*repositoryapi.Repository
@@ -45,14 +45,14 @@ func (p integrationRepos) PublishReferences(ctx context.Context, _ []string, pub
 	return publish(ctx)
 }
 
-func (p integrationRepos) Snapshot(choices []repository.RepoChoice) ([]repository.SessionRepo, error) {
-	repos := make([]repository.SessionRepo, len(choices))
+func (p integrationRepos) Snapshot(choices []reporef.RepoChoice) ([]reporef.SessionRepo, error) {
+	repos := make([]reporef.SessionRepo, len(choices))
 	for i, c := range choices {
 		r, err := p.Get(c.RepositoryID)
 		if err != nil {
 			return nil, err
 		}
-		repos[i] = repository.SessionRepo{Position: i, RepositoryID: r.ID, Name: r.Name, RepoURL: r.RepoURL, RepoDirName: r.RepoDirName, Branch: "main"}
+		repos[i] = reporef.SessionRepo{Position: i, RepositoryID: r.ID, Name: r.Name, RepoURL: r.RepoURL, RepoDirName: r.RepoDirName, Branch: "main"}
 	}
 	return repos, nil
 }
@@ -81,7 +81,7 @@ func TestProjectIntegration(t *testing.T) {
 		r.Binding.ModelID = "gpt-5"
 		return r, nil
 	}}
-	store, err := solobackup.NewLocal(t.TempDir(), 100<<20)
+	store, err := sandboxbackup.NewLocal(t.TempDir(), 100<<20)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -94,12 +94,12 @@ func TestProjectIntegration(t *testing.T) {
 	}
 	svc, fs := open()
 	id, loc := createNestedWorkspace(t, ctx, svc, fs, manager)
-	chat := func(name string, backend clicatalog.Backend) models.SoloSession {
+	chat := func(name string, backend clicatalog.Backend) models.Conversation {
 		agent := agentapi.Agent{Name: name, AcpBackend: backend, ModelBinding: sandboxtest.FixtureModelBinding()}
 		if err := agents.Save(agent); err != nil {
 			t.Fatal(err)
 		}
-		c := models.SoloSession{ID: uuid.NewString(), UserID: "alice", SandboxID: id, AgentName: name, ProjectID: loc.ProjectID, SpaceID: loc.SpaceID, WorkDir: loc.Dir, Status: models.SoloStatusRunning, ChatID: uuid.NewString(), ToolToken: uuid.NewString()}
+		c := models.Conversation{ID: uuid.NewString(), UserID: "alice", SandboxID: id, AgentName: name, ProjectID: loc.ProjectID, SpaceID: loc.SpaceID, WorkDir: loc.Dir, Status: models.ConversationStatusRunning, ChatID: uuid.NewString(), ToolToken: uuid.NewString()}
 		if err := db.Create(&c).Error; err != nil {
 			t.Fatal(err)
 		}
@@ -124,7 +124,7 @@ func TestProjectIntegration(t *testing.T) {
 
 func createNestedWorkspace(t *testing.T, ctx context.Context, svc *Service, fs *projects.Service, manager *sandbox.Manager) (uint, projectapi.Location) {
 	t.Helper()
-	root, err := fs.CreateProject(ctx, "alice", projectapi.ProjectInput{RequestID: uuid.NewString(), Name: "shop", Repos: []repository.RepoChoice{{RepositoryID: "web"}, {RepositoryID: "api"}}})
+	root, err := fs.CreateProject(ctx, "alice", projectapi.ProjectInput{RequestID: uuid.NewString(), Name: "shop", Repos: []reporef.RepoChoice{{RepositoryID: "web"}, {RepositoryID: "api"}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -163,9 +163,9 @@ func createNestedWorkspace(t *testing.T, ctx context.Context, svc *Service, fs *
 	return id, loc
 }
 
-func verifySharedCheckout(t *testing.T, ctx context.Context, svc *Service, a, b models.SoloSession) {
+func verifySharedCheckout(t *testing.T, ctx context.Context, svc *Service, a, b models.Conversation) {
 	t.Helper()
-	turn := func(c models.SoloSession, step string) error {
+	turn := func(c models.Conversation, step string) error {
 		var events strings.Builder
 		_, _, err := svc.RunChat(sandbox.WithTurnID(ctx, step), fixtureBinding(&c), "[GRASP_MOCK run=workspaces turn="+step+"] Verify this directory.", nil, nil, func(raw json.RawMessage) { events.Write(raw) })
 		if err != nil {
@@ -197,7 +197,7 @@ func verifyColdProject(t *testing.T, ctx context.Context, svc *Service, id uint,
 		t.Fatal(err)
 	}
 	svc, fs := open()
-	if err := svc.EnsureSoloRunning(ctx, id); err != nil {
+	if err := svc.Wake(ctx, id); err != nil {
 		t.Fatal(err)
 	}
 	sb, err := svc.AttachResident(ctx, id)
@@ -219,7 +219,7 @@ func verifyColdProject(t *testing.T, ctx context.Context, svc *Service, id uint,
 	t.Log("cold restore validated all Git identities, worktree paths, tracked edits and untracked files")
 }
 
-func assertConcurrentProjectStart(t *testing.T, svc *Service, projectID string, repos []repository.SessionRepo) uint {
+func assertConcurrentProjectStart(t *testing.T, svc *Service, projectID string, repos []reporef.SessionRepo) uint {
 	t.Helper()
 	var wg sync.WaitGroup
 	var ids [2]uint

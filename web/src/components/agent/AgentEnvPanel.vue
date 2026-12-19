@@ -52,7 +52,7 @@ function openEnvHelp(section: EnvCredentialHelpSection) {
   envHelpOpen.value = true
 }
 
-/** Secrets are owned by workspace credentials; env rows with these keys are rejected on save. */
+/** Secrets are owned by installation credentials; env rows with these keys are rejected on save. */
 const credentialsRoute = computed(() => ({ path: '/settings/credentials' }))
 const rawHasSecretEnvKey = computed(() => props.draft.env.some((e) => isSecretEnvKey(e.k)))
 

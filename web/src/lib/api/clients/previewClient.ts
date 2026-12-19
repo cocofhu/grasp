@@ -2,7 +2,7 @@ import type { ClarifyImage } from '../../shared/types'
 import type { PreviewIssue, PreviewPort } from '../apiTypes'
 import { req } from '../httpCore'
 
-const path = (id: string) => `/solo/sessions/${encodeURIComponent(id)}/preview`
+const path = (id: string) => `/conversations/${encodeURIComponent(id)}/preview`
 export const previewClient = {
   sessionPreview: (sessionId: string, opts?: { signal?: AbortSignal }) =>
     req<{ preview: PreviewPort | null }>(path(sessionId), opts?.signal ? { signal: opts.signal } : undefined),

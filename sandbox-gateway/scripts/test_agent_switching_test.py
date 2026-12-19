@@ -22,7 +22,7 @@ class MatrixContracts(unittest.TestCase):
             {'messages': [{'id': '1'}], 'hasMore': False},
         ])
         self.assertEqual([row['id'] for row in test.messages('chat')], ['1', 'reply:2', '3'])
-        test.request.assert_called_with('/api/solo/sessions/chat/messages?limit=100&cursor=reply%3A2')
+        test.request.assert_called_with('/api/conversations/chat/messages?limit=100&cursor=reply%3A2')
 
     def test_matrix_rejects_a_stalled_message_cursor(self):
         test = runner.E2E.__new__(runner.E2E)
@@ -57,11 +57,11 @@ class MatrixContracts(unittest.TestCase):
         self.assertEqual(project.args[0], '/api/projects')
         self.assertTrue(project.args[1]['name'])
         self.assertEqual(uuid.UUID(project.args[1]['requestId']).version, 4)
-        self.assertEqual(created.args[0], '/api/solo/sessions')
+        self.assertEqual(created.args[0], '/api/conversations')
         self.assertEqual(created.args[1]['projectId'], 'project')
         self.assertEqual(created.args[1]['spaceId'], 'space')
         self.assertNotIn('text', created.args[1])
-        self.assertEqual(submitted.args[0], '/api/solo/sessions/chat/turns')
+        self.assertEqual(submitted.args[0], '/api/conversations/chat/turns')
         self.assertIn(test.nonce, submitted.args[1]['text'])
         history = scenario.args[1]['turns'][1]['actions'][0]
         self.assertEqual(history['kind'], 'history')
@@ -207,7 +207,7 @@ class BilingualRegressionTests(unittest.TestCase):
         run = bilingual.Run.__new__(bilingual.Run)
         run.lang, run.copy = language, bilingual.COPY[language]
         run.args, run.report = SimpleNamespace(turn_timeout=20), {}
-        run.solo_agent = 'Solo'
+        run.conversation_agent = 'Conversation'
         run.procs, run.log = [], Mock()
         return run
 
@@ -224,12 +224,12 @@ class BilingualRegressionTests(unittest.TestCase):
                 run = self.make_run(language)
                 run.req = Mock(side_effect=[
                     {'id': 'project', 'defaultSpaceId': 'space'},
-                    {'id': 'solo', 'projectId': 'project', 'spaceId': 'space'},
+                    {'id': 'conversation', 'projectId': 'project', 'spaceId': 'space'},
                     {'waiting': 1, 'userMsgId': 'first'},
                     {'agentLanguage': language},
                     {'messages': [{'role': 'assistant', 'status': 'ok', 'content': sample}], 'hasMore': False},
                 ])
-                run.solo()
+                run.conversation()
                 project = run.req.call_args_list[0]
                 self.assertEqual(project.args[0], '/api/projects')
                 self.assertTrue(project.args[1]['name'])
@@ -237,17 +237,17 @@ class BilingualRegressionTests(unittest.TestCase):
                 self.assertEqual(run.req.call_args_list[1].args[1]['projectId'], 'project')
                 self.assertEqual(run.req.call_args_list[1].args[1]['spaceId'], 'space')
                 self.assertNotIn('text', run.req.call_args_list[1].args[1])
-                self.assertEqual(run.req.call_args_list[2].args, ('/api/solo/sessions/solo/turns', {'text': run.copy['solo']}))
-                self.assertEqual(run.report['solo']['reply'], sample)
+                self.assertEqual(run.req.call_args_list[2].args, ('/api/conversations/conversation/turns', {'text': run.copy['conversation']}))
+                self.assertEqual(run.report['conversation']['reply'], sample)
 
     def test_missing_project_binding_fails(self):
         run = self.make_run('en')
         run.req = Mock(side_effect=[
             {'id': 'project', 'defaultSpaceId': 'space'},
-            {'id': 'solo', 'projectId': 'other'},
+            {'id': 'conversation', 'projectId': 'other'},
         ])
         with self.assertRaises(AssertionError):
-            run.solo()
+            run.conversation()
 
     def test_setup_uses_a_fresh_password_each_time(self):
         run = self.make_run('en')

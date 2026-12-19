@@ -12,8 +12,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/chatsession"
 	"github.com/gorilla/websocket"
+
+	"github.com/cocofhu/grasp/internal/chatsession"
 )
 
 type acpSessionFrame struct {

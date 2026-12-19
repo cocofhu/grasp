@@ -21,7 +21,7 @@ describe('agentsClient request coverage', () => {
 
   afterEach(() => vi.unstubAllGlobals())
 
-  it('builds agent, team, workspace bundle, and revision requests', async () => {
+  it('builds agent, team, installation bundle, and revision requests', async () => {
     const agent = { name: 'agent / one', description: 'reviewer' } as never
 
     await agentsClient.listAgents()
@@ -47,7 +47,7 @@ describe('agentsClient request coverage', () => {
       method: 'POST',
       body: JSON.stringify({ name: 'renamed' }),
     }))
-    expect(fetchMock).toHaveBeenCalledWith('/api/workspace/bootstrap-onboarding', expect.objectContaining({
+    expect(fetchMock).toHaveBeenCalledWith('/api/installation/bootstrap-onboarding', expect.objectContaining({
       method: 'POST',
       body: JSON.stringify({ modelConfigurationId: 'model-team', gitBindings: { items: [{ credentialId: 'git-team' }] } }),
     }))
@@ -76,12 +76,12 @@ describe('agentsClient request coverage', () => {
     await expect(agentsClient.exportAgent('a')).rejects.toThrow('502 export failed')
   })
 
-  it('exports workspace bundles with every content-disposition filename form', async () => {
+  it('exports installation bundles with every content-disposition filename form', async () => {
     const cases = [
       ["attachment; filename*=UTF-8''report%20pack.zip", 'report pack.zip'],
       ['attachment; filename="quoted.zip"', 'quoted.zip'],
       ['attachment; filename=plain.zip', 'plain.zip'],
-      ['attachment', 'workspace-agents.zip'],
+      ['attachment', 'installation-agents.zip'],
       ["attachment; filename*=UTF-8''%E0%A4%A; filename=\"fallback.zip\"", 'fallback.zip'],
     ]
     for (const [header, filename] of cases) {
@@ -91,30 +91,30 @@ describe('agentsClient request coverage', () => {
           headers: { 'Content-Disposition': header },
         }),
       )
-      await expect(agentsClient.exportWorkspaceAgents()).resolves.toMatchObject({ filename })
+      await expect(agentsClient.exportInstallationAgents()).resolves.toMatchObject({ filename })
     }
-    expect(fetchMock).toHaveBeenCalledWith('/api/workspace/agents/export', {
+    expect(fetchMock).toHaveBeenCalledWith('/api/installation/agents/export', {
       credentials: 'include',
       headers: { 'Accept-Language': 'zh-CN' },
     })
 
     fetchMock.mockResolvedValueOnce(jsonResponse({ code: 'workspace_denied', message: 'workspace denied' }, { status: 403 }))
-    await expect(agentsClient.exportWorkspaceAgents()).rejects.toThrow('workspace denied')
+    await expect(agentsClient.exportInstallationAgents()).rejects.toThrow('workspace denied')
     fetchMock.mockResolvedValueOnce(new Response('oops', { status: 500 }))
-    await expect(agentsClient.exportWorkspaceAgents()).rejects.toThrow('500 export failed')
+    await expect(agentsClient.exportInstallationAgents()).rejects.toThrow('500 export failed')
   })
 
-  it('imports workspace bundles and agents with exact multipart fields and handles failures', async () => {
+  it('imports installation bundles and agents with exact multipart fields and handles failures', async () => {
     const file = new File(['zip'], 'agents.zip')
     const revision = modelCatalogRevision.value
     fetchMock.mockResolvedValueOnce(jsonResponse({ created: ['a'], overwritten: ['b'] }))
-    await expect(agentsClient.importWorkspaceAgents(file, { mode: 'overwrite' })).resolves.toEqual({
+    await expect(agentsClient.importInstallationAgents(file, { mode: 'overwrite' })).resolves.toEqual({
       created: ['a'],
       overwritten: ['b'],
     })
     expect(modelCatalogRevision.value).toBe(revision + 1)
     let [, init] = fetchMock.mock.calls.at(-1)!
-    expect(fetchMock.mock.calls.at(-1)![0]).toBe('/api/workspace/agents/import')
+    expect(fetchMock.mock.calls.at(-1)![0]).toBe('/api/installation/agents/import')
     expect(init).toMatchObject({ method: 'POST', credentials: 'include' })
     expect((init.body as FormData).get('file')).toBe(file)
     expect((init.body as FormData).get('mode')).toBe('overwrite')
@@ -129,9 +129,9 @@ describe('agentsClient request coverage', () => {
     expect((init.body as FormData).get('mode')).toBe('create')
 
     fetchMock.mockResolvedValueOnce(jsonResponse({ code: 'invalid_archive', message: 'bad archive' }, { status: 400 }))
-    await expect(agentsClient.importWorkspaceAgents(file, { mode: 'rename' })).rejects.toThrow('bad archive')
+    await expect(agentsClient.importInstallationAgents(file, { mode: 'rename' })).rejects.toThrow('bad archive')
     fetchMock.mockResolvedValueOnce(new Response('invalid', { status: 422 }))
-    await expect(agentsClient.importWorkspaceAgents(file, { mode: 'rename' })).rejects.toThrow('422 import failed')
+    await expect(agentsClient.importInstallationAgents(file, { mode: 'rename' })).rejects.toThrow('422 import failed')
     fetchMock.mockResolvedValueOnce(jsonResponse({ code: 'name_conflict', message: 'name exists' }, { status: 409 }))
     await expect(agentsClient.importAgent(file, { targetName: 'a', mode: 'create' })).rejects.toThrow('name exists')
     fetchMock.mockResolvedValueOnce(new Response('invalid', { status: 500 }))
@@ -140,7 +140,7 @@ describe('agentsClient request coverage', () => {
     fetchMock.mockResolvedValueOnce(new Response('invalid JSON', { status: 200 }))
     await expect(agentsClient.importAgent(file, { targetName: 'a', mode: 'create' })).rejects.toThrow()
     fetchMock.mockResolvedValueOnce(new Response('invalid JSON', { status: 200 }))
-    await expect(agentsClient.importWorkspaceAgents(file, { mode: 'rename' })).rejects.toThrow()
+    await expect(agentsClient.importInstallationAgents(file, { mode: 'rename' })).rejects.toThrow()
     expect(modelCatalogRevision.value).toBe(revision + 2)
   })
 })

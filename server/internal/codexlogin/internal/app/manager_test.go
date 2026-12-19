@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"gorm.io/gorm"
+
 	"github.com/cocofhu/grasp/internal/codexlogin/codexlogintest"
 	"github.com/cocofhu/grasp/internal/codexoauth"
 	"github.com/cocofhu/grasp/internal/credential"
@@ -22,7 +24,6 @@ import (
 	"github.com/cocofhu/grasp/internal/lifecycle"
 	"github.com/cocofhu/grasp/internal/modelconfig"
 	"github.com/cocofhu/grasp/internal/runtime"
-	"gorm.io/gorm"
 )
 
 type codexMgrFixture struct {

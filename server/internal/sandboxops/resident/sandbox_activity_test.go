@@ -34,17 +34,17 @@ func TestIdleSweepReadsLatestActivityNotStaleCandidate(t *testing.T) {
 	}
 }
 
-func TestIdleSavedSoloDoesNotWakeInBackground(t *testing.T) {
+func TestIdleSavedConversationDoesNotWakeInBackground(t *testing.T) {
 	f := newStopFixture(t)
 	f.fg.Driver = "e2b"
 	row := f.recovery(t)
 	expireModelIdle(t, f.sbx, row.ID)
 	f.sbx.sweepOnce(context.Background())
-	f.sbx.RecoverSoloSandboxes(context.Background())
+	f.sbx.RecoverProjectSandboxes(context.Background())
 	if row := f.recovery(t); row.Status != "stopped" {
 		t.Fatalf("idle recovery woke itself: %s", row.Status)
 	}
-	if f.row(t).Status != models.SoloStatusRunning {
+	if f.row(t).Status != models.ConversationStatusRunning {
 		t.Fatal("automatic idle save closed the conversation")
 	}
 }

@@ -24,7 +24,7 @@ func TestM4AuditTimeWindowPresets(t *testing.T) {
 	} {
 		seedM4HTTPRows(t, hn, &models.AuditEvent{
 			ID: row.id, OccurredAt: now.Add(-row.age), Actor: "admin", CallerKind: models.CallerKindMember,
-			Action: models.AuditActionWorkspaceConfig, ResourceType: "workspace", ResourceID: row.id,
+			Action: models.AuditActionInstallationConfig, ResourceType: "workspace", ResourceID: row.id,
 			Outcome: models.AuditOutcomeOK,
 		})
 	}
@@ -42,7 +42,7 @@ func TestM4AuditTimeWindowPresets(t *testing.T) {
 		{name: "all", url: "?time=all", want: []string{"month", "old", "recent", "week"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			const path = "/api/workspace/audit"
+			const path = "/api/installation/audit"
 			rows := hn.do(http.MethodGet, path+tc.url, nil)
 			if rows.Code != http.StatusOK {
 				t.Fatalf("list status %d, body %s", rows.Code, rows.Body.String())

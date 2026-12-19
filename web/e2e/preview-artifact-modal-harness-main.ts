@@ -97,7 +97,7 @@ async function mountPickBar() {
     const url = String(input)
     if (url.includes('/__grasp/embed-origin')) {
       return new Response(
-        JSON.stringify({ origin: GRASP, sessionId: 'session-1', kind: 'solo' }),
+        JSON.stringify({ origin: GRASP, sessionId: 'session-1', kind: 'conversation' }),
         { status: 200, headers: { 'Content-Type': 'application/json' } },
       )
     }

@@ -26,7 +26,7 @@ func TestArtifactSourceRequiresAnActiveBindingAndReportsExportFailureInThatChat(
 	if err := db.Create(&sb).Error; err != nil {
 		t.Fatal(err)
 	}
-	chat := models.SoloSession{ID: "chat", ProjectID: project, UserID: "owner", SandboxID: sb.ID, Status: models.SoloStatusRunning}
+	chat := models.Conversation{ID: "chat", ProjectID: project, UserID: "owner", SandboxID: sb.ID, Status: models.ConversationStatusRunning}
 	if err := db.Create(&chat).Error; err != nil {
 		t.Fatal(err)
 	}

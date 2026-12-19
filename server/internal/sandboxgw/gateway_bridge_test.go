@@ -15,11 +15,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/config"
-	"github.com/cocofhu/grasp/internal/shutdown"
 	"github.com/go-rod/rod/lib/launcher"
 	"github.com/gorilla/websocket"
 	"golang.org/x/crypto/ssh"
+
+	"github.com/cocofhu/grasp/internal/config"
+	"github.com/cocofhu/grasp/internal/shutdown"
 )
 
 func transportFixture(t *testing.T, driver string, targets map[int]string) (*GatewayClient, *httptest.Server, *atomic.Int32) {

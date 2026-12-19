@@ -6,7 +6,7 @@
 import type { components } from './components';
 
 export interface paths {
-    "/workspace/credentials": {
+    "/installation/credentials": {
         parameters: {
             query?: never;
             header?: never;
@@ -14,17 +14,17 @@ export interface paths {
             cookie?: never;
         };
         /** List current credentials */
-        get: operations["listWorkspaceCredentials"];
+        get: operations["listInstallationCredentials"];
         put?: never;
-        /** Store a workspace credential */
-        post: operations["createWorkspaceCredential"];
+        /** Store a installation credential */
+        post: operations["createInstallationCredential"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/workspace/credentials/{credentialId}": {
+    "/installation/credentials/{credentialId}": {
         parameters: {
             query?: never;
             header?: never;
@@ -34,18 +34,18 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Update a current workspace credential */
-        put: operations["updateWorkspaceCredential"];
+        /** Update a current installation credential */
+        put: operations["updateInstallationCredential"];
         post?: never;
         /** Clear the saved secret and keep the credential */
-        delete: operations["clearWorkspaceCredential"];
+        delete: operations["clearInstallationCredential"];
         options?: never;
         head?: never;
         /** Apply the same credential update through PATCH */
-        patch: operations["patchWorkspaceCredential"];
+        patch: operations["patchInstallationCredential"];
         trace?: never;
     };
-    "/workspace/credentials/github/device": {
+    "/installation/credentials/github/device": {
         parameters: {
             query?: never;
             header?: never;
@@ -63,7 +63,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/workspace/credentials/github/device/{sessionId}/poll": {
+    "/installation/credentials/github/device/{sessionId}/poll": {
         parameters: {
             query?: never;
             header?: never;
@@ -82,7 +82,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/workspace/credentials/github/device/{sessionId}": {
+    "/installation/credentials/github/device/{sessionId}": {
         parameters: {
             query?: never;
             header?: never;
@@ -101,7 +101,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/workspace/credentials/codex/device": {
+    "/installation/credentials/codex/device": {
         parameters: {
             query?: never;
             header?: never;
@@ -119,7 +119,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/workspace/credentials/codex/device/{sessionId}/poll": {
+    "/installation/credentials/codex/device/{sessionId}/poll": {
         parameters: {
             query?: never;
             header?: never;
@@ -138,7 +138,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/workspace/credentials/codex/device/{sessionId}": {
+    "/installation/credentials/codex/device/{sessionId}": {
         parameters: {
             query?: never;
             header?: never;
@@ -157,7 +157,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/workspace/credentials/{credentialId}/account": {
+    "/installation/credentials/{credentialId}/account": {
         parameters: {
             query?: never;
             header?: never;
@@ -169,14 +169,14 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Remove the workspace credential account */
-        delete: operations["removeWorkspaceCredentialAccount"];
+        /** Remove the installation credential account */
+        delete: operations["removeInstallationCredentialAccount"];
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/workspace/credentials/{credentialId}/revoke": {
+    "/installation/credentials/{credentialId}/revoke": {
         parameters: {
             query?: never;
             header?: never;
@@ -187,8 +187,8 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Revoke the workspace credential */
-        post: operations["revokeWorkspaceCredential"];
+        /** Revoke the installation credential */
+        post: operations["revokeInstallationCredential"];
         delete?: never;
         options?: never;
         head?: never;
@@ -197,7 +197,7 @@ export interface paths {
     };
 }
 export interface operations {
-    listWorkspaceCredentials: {
+    listInstallationCredentials: {
         parameters: {
             query?: never;
             header?: never;
@@ -213,7 +213,7 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        items: components["schemas"]["WorkspaceCredentialView"][];
+                        items: components["schemas"]["InstallationCredentialView"][];
                     };
                 };
             };
@@ -223,7 +223,7 @@ export interface operations {
             503: components["responses"]["CredentialError"];
         };
     };
-    createWorkspaceCredential: {
+    createInstallationCredential: {
         parameters: {
             query?: never;
             header?: never;
@@ -232,7 +232,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["WorkspaceCredentialInput"] & {
+                "application/json": components["schemas"]["InstallationCredentialInput"] & {
                     purpose: string;
                     name: string;
                     value: string;
@@ -240,7 +240,7 @@ export interface operations {
             };
         };
         responses: {
-            200: components["responses"]["WorkspaceCredentialView"];
+            200: components["responses"]["InstallationCredentialView"];
             400: components["responses"]["CredentialError"];
             401: components["responses"]["CredentialError"];
             403: components["responses"]["CredentialError"];
@@ -250,7 +250,7 @@ export interface operations {
             503: components["responses"]["CredentialError"];
         };
     };
-    updateWorkspaceCredential: {
+    updateInstallationCredential: {
         parameters: {
             query?: never;
             header?: never;
@@ -261,11 +261,11 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["WorkspaceCredentialInput"];
+                "application/json": components["schemas"]["InstallationCredentialInput"];
             };
         };
         responses: {
-            200: components["responses"]["WorkspaceCredentialView"];
+            200: components["responses"]["InstallationCredentialView"];
             400: components["responses"]["CredentialError"];
             401: components["responses"]["CredentialError"];
             403: components["responses"]["CredentialError"];
@@ -276,7 +276,7 @@ export interface operations {
             503: components["responses"]["CredentialError"];
         };
     };
-    clearWorkspaceCredential: {
+    clearInstallationCredential: {
         parameters: {
             query?: never;
             header?: never;
@@ -306,7 +306,7 @@ export interface operations {
             503: components["responses"]["CredentialError"];
         };
     };
-    patchWorkspaceCredential: {
+    patchInstallationCredential: {
         parameters: {
             query?: never;
             header?: never;
@@ -317,11 +317,11 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["WorkspaceCredentialInput"];
+                "application/json": components["schemas"]["InstallationCredentialInput"];
             };
         };
         responses: {
-            200: components["responses"]["WorkspaceCredentialView"];
+            200: components["responses"]["InstallationCredentialView"];
             400: components["responses"]["CredentialError"];
             401: components["responses"]["CredentialError"];
             403: components["responses"]["CredentialError"];
@@ -363,7 +363,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["WorkspaceDeviceLoginInput"];
+                "application/json": components["schemas"]["InstallationDeviceLoginInput"];
             };
         };
         responses: {
@@ -373,7 +373,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["WorkspaceDeviceLoginSession"];
+                    "application/json": components["schemas"]["InstallationDeviceLoginSession"];
                 };
             };
             400: components["responses"]["CredentialError"];
@@ -472,7 +472,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["WorkspaceDeviceLoginInput"];
+                "application/json": components["schemas"]["InstallationDeviceLoginInput"];
             };
         };
         responses: {
@@ -482,7 +482,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["WorkspaceDeviceLoginSession"];
+                    "application/json": components["schemas"]["InstallationDeviceLoginSession"];
                 };
             };
             400: components["responses"]["CredentialError"];
@@ -550,7 +550,7 @@ export interface operations {
             503: components["responses"]["CredentialError"];
         };
     };
-    removeWorkspaceCredentialAccount: {
+    removeInstallationCredentialAccount: {
         parameters: {
             query?: never;
             header?: never;
@@ -580,7 +580,7 @@ export interface operations {
             503: components["responses"]["CredentialError"];
         };
     };
-    revokeWorkspaceCredential: {
+    revokeInstallationCredential: {
         parameters: {
             query?: never;
             header?: never;

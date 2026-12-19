@@ -7,10 +7,11 @@ import (
 	"sync"
 	"time"
 
+	"github.com/rs/zerolog/log"
+
 	"github.com/cocofhu/grasp/internal/codexoauth"
 	credentialapi "github.com/cocofhu/grasp/internal/credential/api"
 	"github.com/cocofhu/grasp/internal/runtime"
-	"github.com/rs/zerolog/log"
 )
 
 const (

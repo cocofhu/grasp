@@ -4,11 +4,14 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/repositories/api/reporef"
 )
 
 // Resident is the persisted input to a guest lifecycle operation.
 // Sensitive fields and recovery internals are omitted from the JSON view.
 type Resident struct {
+	// KeepAlive protects this project from automatic idle reclaim.
+	KeepAlive bool `json:"keepAlive"`
 	// The unique project binding survives host sleep and gateway ID changes.
 	ProjectID    *string `gorm:"size:64;uniqueIndex" json:"projectId,omitempty"`
 	ProjectOwner string  `gorm:"size:191" json:"-"`
@@ -18,13 +21,13 @@ type Resident struct {
 	Name                   string `json:"name"`
 	Profile                string `json:"profile"`
 
-	Status         models.SandboxStatus          `json:"status"`
-	StartState     models.SandboxStartState      `json:"-"`
-	Host           string                        `json:"-"`
-	ACPPort        int                           `json:"-"`
-	CodeServerPort int                           `json:"-"`
-	RepoURL        string                        `json:"repoUrl,omitempty"`
-	Repos          []models.SessionRepo          `json:"-"`
+	Status         models.SandboxStatus     `json:"status"`
+	StartState     models.SandboxStartState `json:"-"`
+	Host           string                   `json:"-"`
+	ACPPort        int                      `json:"-"`
+	CodeServerPort int                      `json:"-"`
+
+	Repos          []reporef.SessionRepo         `json:"-"`
 	Token          string                        `json:"-"`
 	Error          string                        `json:"error,omitempty"`
 	LastActiveAt   *time.Time                    `json:"lastActiveAt,omitempty"`

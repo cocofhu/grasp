@@ -3,12 +3,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('@/lib/api/api', () => ({
   api: {
-    getWorkspace: vi.fn(),
+    getInstallation: vi.fn(),
     listAgents: vi.fn(),
   },
 }))
 
-vi.mock('@/lib/composables/useWorkspaceContext', () => ({ useWorkspaceContext: () => ({ ensureLoaded: () => import('@/lib/api/api').then(({ api }) => api.getWorkspace()) }) }))
+vi.mock('@/lib/composables/useInstallationContext', () => ({ useInstallationContext: () => ({ ensureLoaded: () => import('@/lib/api/api').then(({ api }) => api.getInstallation()) }) }))
 
 import { api } from '@/lib/api/api'
 import { suppressOnboarding } from './onboardingWizard'
@@ -24,12 +24,12 @@ import {
 } from './firstInstall'
 
 const mocked = {
-  getWorkspace: vi.mocked(api.getWorkspace),
+  getInstallation: vi.mocked(api.getInstallation),
   listAgents: vi.mocked(api.listAgents),
 }
 
-function stubEmptyWorkspace() {
-  mocked.getWorkspace.mockResolvedValue({ name: 'Workspace', description: '', variables: [] } as never)
+function stubEmptyInstallation() {
+  mocked.getInstallation.mockResolvedValue({ name: 'Workspace', description: '', variables: [] } as never)
   mocked.listAgents.mockResolvedValue([] as never)
 }
 
@@ -41,13 +41,13 @@ describe('firstInstall', () => {
   })
 
   it('opens on entry when the workspace is still empty', async () => {
-    stubEmptyWorkspace()
+    stubEmptyInstallation()
     await probeFirstInstall()
     expect(onboardingOpen.value).toBe(true)
   })
 
   it('ignores a previous account probe that completes after reset', async () => {
-    stubEmptyWorkspace()
+    stubEmptyInstallation()
     let release!: (value: never[]) => void
     mocked.listAgents.mockReturnValueOnce(new Promise((resolve) => { release = resolve }))
     const oldProbe = probeFirstInstall()
@@ -59,7 +59,7 @@ describe('firstInstall', () => {
   })
 
   it('stays closed while suppressed and never calls the API', async () => {
-    stubEmptyWorkspace()
+    stubEmptyInstallation()
     suppressOnboarding()
     await probeFirstInstall()
     expect(onboardingOpen.value).toBe(false)
@@ -67,30 +67,30 @@ describe('firstInstall', () => {
   })
 
   it('does not reopen setup for an existing workspace', async () => {
-    stubEmptyWorkspace()
+    stubEmptyInstallation()
     mocked.listAgents.mockResolvedValue([{ name: 'Coder' }] as never)
     await probeFirstInstall()
     expect(onboardingOpen.value).toBe(false)
   })
 
   it('probes once per session so route changes do not reopen it', async () => {
-    stubEmptyWorkspace()
+    stubEmptyInstallation()
     await probeFirstInstall()
     closeFirstInstall()
     await probeFirstInstall()
     expect(onboardingOpen.value).toBe(false)
-    expect(mocked.getWorkspace).toHaveBeenCalledTimes(1)
+    expect(mocked.getInstallation).toHaveBeenCalledTimes(1)
   })
 
   it('stays closed when listing agents fails', async () => {
-    stubEmptyWorkspace()
+    stubEmptyInstallation()
     mocked.listAgents.mockRejectedValue(new Error('network'))
     await expect(probeFirstInstall()).resolves.toBeUndefined()
     expect(onboardingOpen.value).toBe(false)
   })
 
   it('stays silent when the workspace cannot be loaded', async () => {
-    mocked.getWorkspace.mockRejectedValue(new Error('404'))
+    mocked.getInstallation.mockRejectedValue(new Error('404'))
     mocked.listAgents.mockResolvedValue([] as never)
     await expect(probeFirstInstall()).resolves.toBeUndefined()
     expect(onboardingOpen.value).toBe(false)

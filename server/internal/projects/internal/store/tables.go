@@ -7,21 +7,21 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/projects/api"
-	"github.com/cocofhu/grasp/internal/repository"
+	"github.com/cocofhu/grasp/internal/repositories/api/reporef"
 )
 
 // Project freezes base clone identities, including repositories added to
 // descendants later. Credentials are always resolved from the repository catalog.
 type Project struct {
-	SetupScripts   map[string]string        `gorm:"serializer:json"`
-	ID             string                   `gorm:"primaryKey;size:36"`
-	Owner          string                   `gorm:"size:191;not null;uniqueIndex:project_request"`
-	RequestID      string                   `gorm:"size:36;not null;uniqueIndex:project_request"`
-	Digest         string                   `gorm:"size:64;not null"`
-	Name           string                   `gorm:"size:160;not null"`
-	DefaultSpaceID string                   `gorm:"size:36;not null"`
-	Repos          []repository.SessionRepo `gorm:"serializer:json;not null"`
-	Revision       int64                    `gorm:"not null"`
+	SetupScripts   map[string]string     `gorm:"serializer:json"`
+	ID             string                `gorm:"primaryKey;size:36"`
+	Owner          string                `gorm:"size:191;not null;uniqueIndex:project_request"`
+	RequestID      string                `gorm:"size:36;not null;uniqueIndex:project_request"`
+	Digest         string                `gorm:"size:64;not null"`
+	Name           string                `gorm:"size:160;not null"`
+	DefaultSpaceID string                `gorm:"size:36;not null"`
+	Repos          []reporef.SessionRepo `gorm:"serializer:json;not null"`
+	Revision       int64                 `gorm:"not null"`
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
 }

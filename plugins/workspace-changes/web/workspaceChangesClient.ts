@@ -34,7 +34,7 @@ export type WorkspaceChangesView = {
 export type WorkspaceChangeFile = ApiSchemas['schemas']['WorkspaceChangeFile']
 
 function base({ id }: WorkspaceChangesTarget) {
-  return '/solo/sessions/' + encodeURIComponent(id) + '/changes'
+  return '/conversations/' + encodeURIComponent(id) + '/changes'
 }
 
 export const workspaceChangesClient = {

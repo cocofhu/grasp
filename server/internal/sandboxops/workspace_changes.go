@@ -1,29 +1,26 @@
 package sandboxops
 
 import (
-	changes "github.com/cocofhu/grasp/internal/workspacechanges/api/capture"
-
 	"context"
 	"errors"
 	"path"
 
-	"github.com/cocofhu/grasp/internal/models"
-	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox/api/storage"
-
-	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/api/record"
-
-	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
-
-	soloapi "github.com/cocofhu/grasp/internal/solo/api"
-
-	changesapi "github.com/cocofhu/grasp/internal/workspacechanges/api"
 	"gorm.io/gorm"
+
+	conversationapi "github.com/cocofhu/grasp/internal/conversation/api"
+	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/repositories/api/reporef"
+	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/api/record"
+	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox/api/storage"
+	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
+	changesapi "github.com/cocofhu/grasp/internal/workspacechanges/api"
+	changes "github.com/cocofhu/grasp/internal/workspacechanges/api/capture"
 )
 
 // WorkspaceChanges connects directory comparisons to their project resident.
 type WorkspaceChanges struct {
 	Records  sandboxrecords.Records
-	Sessions soloapi.ProjectSessions
+	Sessions conversationapi.ProjectSessions
 	Bind     func() changes.BindCapture
 	Attach   func(context.Context, uint) (*sandbox.Sandbox, error)
 }
@@ -42,7 +39,7 @@ func (p WorkspaceChanges) Archive(ctx context.Context, id uint, sb *sandbox.Sand
 	if err != nil || guest.ProjectID == nil || guest.ProjectOwner == "" {
 		return
 	}
-	_ = p.Sessions.VisitWorkspaces(ctx, id, *guest.ProjectID, guest.ProjectOwner, func(spaceID, dir string, repos []models.SessionRepo) error {
+	_ = p.Sessions.VisitWorkspaces(ctx, id, *guest.ProjectID, guest.ProjectOwner, func(spaceID, dir string, repos []reporef.SessionRepo) error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
@@ -59,7 +56,7 @@ func (p WorkspaceChanges) Archive(ctx context.Context, id uint, sb *sandbox.Sand
 
 // Resolve never wakes the project and cannot be redirected by a query parameter.
 func (p WorkspaceChanges) Resolve(ctx context.Context, scope changesapi.Scope, workspace string) (*sandboxrecord.WorkspaceResident, error) {
-	if workspace != "" && workspace != scope.OwnerID {
+	if workspace != "" && workspace != scope.SpaceID {
 		return nil, changesapi.ErrUnavailable
 	}
 	bound, err := p.Sessions.ChatBinding(ctx, scope.SessionID)
@@ -69,7 +66,7 @@ func (p WorkspaceChanges) Resolve(ctx context.Context, scope changesapi.Scope, w
 		}
 		return nil, err
 	}
-	if bound.SpaceID == "" || bound.SpaceID != scope.OwnerID || bound.ProjectID == "" || bound.UserID == "" || bound.SandboxID == 0 {
+	if bound.SpaceID == "" || bound.SpaceID != scope.SpaceID || bound.ProjectID == "" || bound.UserID == "" || bound.SandboxID == 0 {
 		return nil, changesapi.ErrUnavailable
 	}
 	row, err := p.Records.Get(bound.SandboxID)

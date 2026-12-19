@@ -5,7 +5,7 @@
     tags: [browser]
     summary: Open a WebSocket for sandbox desktop video and control
     description: Streams the existing RFB desktop and JSON controls. A saved sandbox may be resumed.
-    security: [{WorkspaceSession: []}]
+    security: [{InstallationSession: []}]
     parameters:
       - {name: sandboxId, in: path, required: true, schema: {type: string}}
     responses:
@@ -26,7 +26,7 @@
     tags: [browser]
     summary: Open a WebSocket for sandbox desktop audio
     description: Streams raw PCM from a running desktop.
-    security: [{WorkspaceSession: []}]
+    security: [{InstallationSession: []}]
     parameters:
       - {name: sandboxId, in: path, required: true, schema: {type: string}}
     responses:

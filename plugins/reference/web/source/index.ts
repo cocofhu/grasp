@@ -2,11 +2,11 @@ import { artifactSource } from './artifact'
 import { githubDiscussionSource } from './githubDiscussion'
 import { githubIssueSource } from './githubIssue'
 import { githubPRSource } from './githubPR'
-import { soloSource } from './solo'
+import { conversationSource } from './conversation'
 import type { ReferenceSource } from '@/plugins/api/reference'
 
 export const referenceSources: readonly ReferenceSource[] = [
-  soloSource,
+  conversationSource,
   githubIssueSource,
   githubPRSource,
   githubDiscussionSource,

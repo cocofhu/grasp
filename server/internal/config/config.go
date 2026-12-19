@@ -8,7 +8,7 @@
 // Precedence: explicit env > config file > code defaults.
 // High-sensitivity secrets (e.g. gateway credentials) should be injected via K8s
 // Secret env overrides, not ConfigMap / image. ACP and Git host credentials
-// are not platform config; they live in workspace credentials.
+// are not platform config; they live in installation credentials.
 package config
 
 import (
@@ -45,8 +45,8 @@ type Config struct {
 	GitHub   GitHubConfig   `yaml:"github"`
 	// CodexLogin tunes the platform renewal of workspace Codex ChatGPT logins.
 	CodexLogin CodexLoginConfig `yaml:"codex_login"`
-	// SoloBackup stores workspace archives and controls restore-point retention for all sandboxes.
-	SoloBackup SoloBackupConfig `yaml:"solo_backup"`
+	// SandboxBackup stores workspace archives and controls restore-point retention for all sandboxes.
+	SandboxBackup SandboxBackupConfig `yaml:"sandbox_backup"`
 	// SSHGateway lets local IDEs open sandboxes over Remote-SSH.
 	SSHGateway SSHGatewayConfig `yaml:"ssh_gateway"`
 
@@ -85,19 +85,19 @@ func (g SSHGatewayConfig) ListenPort() int {
 // and validated when the config was parsed.
 func (c *Config) PreviewExposePolicy() *previewexpose.Policy { return c.previewExpose }
 
-// SoloBackupConfig selects where a reclaimed sandbox workspace is archived. S3 is
+// SandboxBackupConfig selects where a reclaimed sandbox workspace is archived. S3 is
 // used when a bucket is configured; otherwise archives stay under LocalDir.
-type SoloBackupConfig struct {
+type SandboxBackupConfig struct {
 	LocalDir string `yaml:"local_dir"`
 	// MaxBytes caps one compressed archive; a larger workspace cannot stop.
 	MaxBytes int64 `yaml:"max_bytes"`
 	// Keep is the number of successful restore points retained per sandbox, for both files and E2B snapshots. 0 = 1.
-	Keep int          `yaml:"keep"`
-	S3   SoloBackupS3 `yaml:"s3"`
+	Keep int             `yaml:"keep"`
+	S3   SandboxBackupS3 `yaml:"s3"`
 }
 
-// SoloBackupS3 is an S3-compatible bucket (AWS, MinIO, COS, OSS...).
-type SoloBackupS3 struct {
+// SandboxBackupS3 is an S3-compatible bucket (AWS, MinIO, COS, OSS...).
+type SandboxBackupS3 struct {
 	// Endpoint is an HTTP(S) origin. Empty uses the AWS endpoint for Region.
 	Endpoint        string `yaml:"endpoint"`
 	Region          string `yaml:"region"`
@@ -110,7 +110,7 @@ type SoloBackupS3 struct {
 }
 
 // Enabled reports whether archives go to S3 instead of the local directory.
-func (s SoloBackupS3) Enabled() bool { return strings.TrimSpace(s.Bucket) != "" }
+func (s SandboxBackupS3) Enabled() bool { return strings.TrimSpace(s.Bucket) != "" }
 
 // CodexLoginConfig controls how the platform renews Codex ChatGPT logins. The
 // platform is the only holder of the refresh token; sandboxes get copies
@@ -149,7 +149,7 @@ func (c *Config) CodexAuthBaseURL() string {
 }
 
 // GitHubConfig enables "Sign in with GitHub" (OAuth device flow) for
-// github.com workspace credentials. The OAuth App must have "Enable Device
+// github.com installation credentials. The OAuth App must have "Enable Device
 // Flow" checked; the device flow needs no client secret.
 type GitHubConfig struct {
 	// OAuthClientID is the public client ID of the deployment's OAuth App.
@@ -176,7 +176,7 @@ type StorageConfig struct {
 }
 
 // SecurityConfig holds cross-cutting secrets. SecretsKey is the master key used
-// to encrypt at-rest workspace credentials — treat it like
+// to encrypt at-rest installation credentials — treat it like
 // a fixed salt: set it once and keep it stable, since rotating it makes existing
 // ciphertext undecryptable. Inject via K8s Secret env in production rather than
 // committing it to git.
@@ -531,7 +531,7 @@ func parse(path string) (*Config, error) {
 	if err := rejectSandboxSecretEnv(c); err != nil {
 		return nil, err
 	}
-	if err := validateSoloBackup(c.SoloBackup); err != nil {
+	if err := validateSandboxBackup(c.SandboxBackup); err != nil {
 		return nil, err
 	}
 	if err := validateSSHGateway(c.SSHGateway); err != nil {
@@ -607,12 +607,12 @@ func validateSSHGateway(g SSHGatewayConfig) error {
 }
 
 // rejectSandboxSecretEnv keeps credentials out of platform-wide sandbox env:
-// they are injected from workspace credentials only.
+// they are injected from installation credentials only.
 func rejectSandboxSecretEnv(c *Config) error {
 	for field, env := range map[string]map[string]string{"sandbox.env": c.Sandbox.Env, "sandbox.acp_env": c.Sandbox.AcpEnv} {
 		for k := range env {
 			if envauth.IsSecretEnvKey(k) {
-				return fmt.Errorf("%s: %s must be configured as a workspace credential", field, k)
+				return fmt.Errorf("%s: %s must be configured as a installation credential", field, k)
 			}
 		}
 	}
@@ -704,7 +704,7 @@ func applyEnvOverrides(c *Config) {
 	if v := env("GRASP_BLOBS_ROOT"); v != "" {
 		c.Storage.BlobsRoot = v
 	}
-	applySoloBackupEnv(c)
+	applySandboxBackupEnv(c)
 	if v := env("GRASP_MAX_FILE_BYTES"); v != "" {
 		c.Storage.MaxFileBytes, _ = strconv.ParseInt(v, 10, 64)
 	}
@@ -777,14 +777,14 @@ func setDefaults(c *Config) {
 	if c.Storage.BlobsRoot == "" {
 		c.Storage.BlobsRoot = "data/blobs"
 	}
-	if c.SoloBackup.LocalDir == "" {
-		c.SoloBackup.LocalDir = "data/solo-backups"
+	if c.SandboxBackup.LocalDir == "" {
+		c.SandboxBackup.LocalDir = "data/sandbox-backups"
 	}
-	if c.SoloBackup.MaxBytes <= 0 {
-		c.SoloBackup.MaxBytes = 4 << 30
+	if c.SandboxBackup.MaxBytes <= 0 {
+		c.SandboxBackup.MaxBytes = 4 << 30
 	}
-	if c.SoloBackup.Keep <= 0 {
-		c.SoloBackup.Keep = 1
+	if c.SandboxBackup.Keep <= 0 {
+		c.SandboxBackup.Keep = 1
 	}
 	if c.SSHGateway.Listen == "" {
 		c.SSHGateway.Listen = ":2222"
@@ -947,53 +947,53 @@ func mergeEnvList(c *Config, list string) {
 
 func env(key string) string { return os.Getenv(key) }
 
-func applySoloBackupEnv(c *Config) {
-	b := &c.SoloBackup
+func applySandboxBackupEnv(c *Config) {
+	b := &c.SandboxBackup
 	for key, dst := range map[string]*string{
-		"GRASP_SOLO_BACKUP_DIR":                  &b.LocalDir,
-		"GRASP_SOLO_BACKUP_S3_ENDPOINT":          &b.S3.Endpoint,
-		"GRASP_SOLO_BACKUP_S3_REGION":            &b.S3.Region,
-		"GRASP_SOLO_BACKUP_S3_BUCKET":            &b.S3.Bucket,
-		"GRASP_SOLO_BACKUP_S3_PREFIX":            &b.S3.Prefix,
-		"GRASP_SOLO_BACKUP_S3_ACCESS_KEY_ID":     &b.S3.AccessKeyID,
-		"GRASP_SOLO_BACKUP_S3_SECRET_ACCESS_KEY": &b.S3.SecretAccessKey,
+		"GRASP_SANDBOX_BACKUP_DIR":                  &b.LocalDir,
+		"GRASP_SANDBOX_BACKUP_S3_ENDPOINT":          &b.S3.Endpoint,
+		"GRASP_SANDBOX_BACKUP_S3_REGION":            &b.S3.Region,
+		"GRASP_SANDBOX_BACKUP_S3_BUCKET":            &b.S3.Bucket,
+		"GRASP_SANDBOX_BACKUP_S3_PREFIX":            &b.S3.Prefix,
+		"GRASP_SANDBOX_BACKUP_S3_ACCESS_KEY_ID":     &b.S3.AccessKeyID,
+		"GRASP_SANDBOX_BACKUP_S3_SECRET_ACCESS_KEY": &b.S3.SecretAccessKey,
 	} {
 		if v := env(key); v != "" {
 			*dst = v
 		}
 	}
-	if v := env("GRASP_SOLO_BACKUP_MAX_BYTES"); v != "" {
+	if v := env("GRASP_SANDBOX_BACKUP_MAX_BYTES"); v != "" {
 		b.MaxBytes, _ = strconv.ParseInt(v, 10, 64)
 	}
-	if v := env("GRASP_SOLO_BACKUP_KEEP"); v != "" {
+	if v := env("GRASP_SANDBOX_BACKUP_KEEP"); v != "" {
 		b.Keep, _ = strconv.Atoi(v)
 	}
-	if v := env("GRASP_SOLO_BACKUP_S3_PATH_STYLE"); v != "" {
+	if v := env("GRASP_SANDBOX_BACKUP_S3_PATH_STYLE"); v != "" {
 		b.S3.PathStyle, _ = strconv.ParseBool(v)
 	}
 }
 
-// validateSoloBackup fails startup on a half-configured bucket instead of
+// validateSandboxBackup fails startup on a half-configured bucket instead of
 // silently keeping archives on local disk.
-func validateSoloBackup(b SoloBackupConfig) error {
+func validateSandboxBackup(b SandboxBackupConfig) error {
 	s := b.S3
 	if !s.Enabled() {
 		if s.Endpoint != "" || s.AccessKeyID != "" || s.SecretAccessKey != "" {
-			return fmt.Errorf("solo_backup.s3 requires bucket when endpoint or credentials are set")
+			return fmt.Errorf("sandbox_backup.s3 requires bucket when endpoint or credentials are set")
 		}
 		return nil
 	}
 	if strings.ContainsAny(s.Bucket, "/\\\r\n") {
-		return fmt.Errorf("solo_backup.s3.bucket must be a bucket name")
+		return fmt.Errorf("sandbox_backup.s3.bucket must be a bucket name")
 	}
 	if s.AccessKeyID == "" || s.SecretAccessKey == "" {
-		return fmt.Errorf("solo_backup.s3 requires access_key_id and secret_access_key")
+		return fmt.Errorf("sandbox_backup.s3 requires access_key_id and secret_access_key")
 	}
 	if s.Endpoint != "" {
 		u, err := url.Parse(strings.TrimSpace(s.Endpoint))
 		if err != nil || u.Hostname() == "" || !previewexpose.HTTPScheme(u.Scheme).Valid() ||
 			u.User != nil || u.RawQuery != "" || u.Fragment != "" || (u.Path != "" && u.Path != "/") {
-			return fmt.Errorf("solo_backup.s3.endpoint must be an HTTP(S) origin")
+			return fmt.Errorf("sandbox_backup.s3.endpoint must be an HTTP(S) origin")
 		}
 	}
 	return nil

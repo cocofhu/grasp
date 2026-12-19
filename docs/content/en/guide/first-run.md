@@ -1,7 +1,7 @@
 ---
 title: Complete your first run
 navTitle: First run
-description: Add credentials, create a model group, bind agents, and verify Solo or the default workspace.
+description: Add credentials, create a model group, bind agents, and verify Conversation or the default workspace.
 section: start
 order: 20
 keywords: [onboarding, setup, model group, API account, run]
@@ -18,7 +18,7 @@ keywords: [onboarding, setup, model group, API account, run]
 
 Start without a repository for a regular conversation. To work with code, save the Git URL and any required credential under Settings → Repositories and select the repository when creating a project. Multiple repositories share one workspace root.
 
-## Send a first message {#solo}
+## Send a first message {#conversation}
 
 On the home page, click **New project**, enter a name and click **Create**. Repositories are optional. Select an Agent and a model. Send “List the current directory.” The sandbox starts on demand. Inspect the Agent’s tool grants. An empty list grants no Grasp tools.
 

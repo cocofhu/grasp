@@ -160,7 +160,7 @@ async function loadTree() {
   const gen = ++treeLoadGen
   treeLoading.value = true
   try {
-    const [result, inventory] = await Promise.all([api.listSoloSessions(), api.listArtifacts({ page: 1, pageSize: 1 })])
+    const [result, inventory] = await Promise.all([api.listConversations(), api.listArtifacts({ page: 1, pageSize: 1 })])
     const data = { sessions: result.sessions ?? [], count: inventory.total }
     if (gen !== treeLoadGen) return
     tree.value = data
@@ -312,7 +312,7 @@ watch(
     previewArtifacts.value = []
     if (!sessionId) return
     try {
-      const resources = await api.getSoloResources(sessionId)
+      const resources = await api.getConversationResources(sessionId)
       if (activeArtifact.value?.sessionId !== sessionId) return
       previewArtifacts.value = Array.isArray(resources.artifacts) ? resources.artifacts : []
     } catch {

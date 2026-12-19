@@ -5,16 +5,16 @@ import (
 	"os"
 	"strings"
 
-	"github.com/cocofhu/grasp/internal/clicatalog"
-	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
+	"github.com/rs/zerolog/log"
 
+	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/envauth"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/runtime"
+	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
-	"github.com/rs/zerolog/log"
 )
 
 // LaunchAgent contains the resolved Agent configuration for this preparation.
@@ -124,7 +124,7 @@ func (p Launcher) routeEnv(agent LaunchAgent, backend clicatalog.Backend, track 
 	env := map[string]string{}
 	for k, v := range p.Env {
 		if envauth.IsSecretEnvKey(k) {
-			log.Warn().Str("key", k).Msg("dropped secret key from platform sandbox.env; configure it in workspace credentials")
+			log.Warn().Str("key", k).Msg("dropped secret key from platform sandbox.env; configure it in installation credentials")
 			continue
 		}
 		env[k] = v

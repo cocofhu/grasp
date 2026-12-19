@@ -6,9 +6,9 @@ import (
 
 	"github.com/cocofhu/grasp/internal/envauth"
 	"github.com/cocofhu/grasp/internal/repositories/api"
+	"github.com/cocofhu/grasp/internal/repositories/api/reporef"
 	"github.com/cocofhu/grasp/internal/repositories/internal/app"
 	"github.com/cocofhu/grasp/internal/repositories/internal/store"
-	"github.com/cocofhu/grasp/internal/repository"
 )
 
 type Service = app.Service
@@ -19,10 +19,10 @@ func New(db *gorm.DB, resolve envauth.GitCredentialFunc, lifecycle api.Lifecycle
 
 func NewRows(db *gorm.DB) api.Rows { return store.New(db) }
 
-func FromRepository(p *api.Repository, branch string, position int) repository.SessionRepo {
+func FromRepository(p *api.Repository, branch string, position int) reporef.SessionRepo {
 	return app.FromRepository(p, branch, position)
 }
 
-func ValidateSessionRepos(repos []repository.SessionRepo) error {
+func ValidateSessionRepos(repos []reporef.SessionRepo) error {
 	return app.ValidateSessionRepos(repos)
 }

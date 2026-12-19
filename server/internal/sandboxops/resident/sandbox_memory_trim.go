@@ -4,9 +4,10 @@ import (
 	"context"
 	"time"
 
+	"github.com/rs/zerolog/log"
+
 	"github.com/cocofhu/grasp/internal/models"
 	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/api/record"
-	"github.com/rs/zerolog/log"
 )
 
 // MemoryTrimPolicy controls page-cache trims of idle E2B guests. IdleAfter <= 0
@@ -72,7 +73,7 @@ func (s *Service) trimMemory(ctx context.Context, row sandboxrecord.Resident, st
 			return
 		}
 	}
-	sb, err := s.soloHandle(ctx, row.ID)
+	sb, err := s.conversationHandle(ctx, row.ID)
 	if err != nil {
 		return
 	}

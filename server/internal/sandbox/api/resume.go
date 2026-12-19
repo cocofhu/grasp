@@ -8,8 +8,8 @@ import (
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 )
 
-// ErrSoloSandboxGone identifies a missing workload with no saved file recovery.
-var ErrSoloSandboxGone = errors.New("solo sandbox no longer exists")
+// ErrConversationSandboxGone identifies a missing workload with no saved file recovery.
+var ErrConversationSandboxGone = errors.New("conversation sandbox no longer exists")
 
 // ResumePoint represents the verified backup source for a workspace.
 type ResumePoint struct {

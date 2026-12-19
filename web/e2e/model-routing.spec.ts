@@ -31,7 +31,7 @@ async function setup(page: Page, initial = [] as ReturnType<typeof connection>[]
   const agents: Record<string, unknown>[] = []
   const shared: Record<string, unknown> = { files: [], mcp: [], env: {}, layout: {} }
   const sharedWrites: Record<string, unknown>[] = []
-  await routeApi(page, '**/api/workspace/shared-agent-config', async (route) => {
+  await routeApi(page, '**/api/installation/shared-agent-config', async (route) => {
     if (route.request().method() === 'PUT') {
       const body = route.request().postDataJSON()
       sharedWrites.push(body)
@@ -40,7 +40,7 @@ async function setup(page: Page, initial = [] as ReturnType<typeof connection>[]
     }
     await route.fulfill({ json: shared })
   })
-  await routeApi(page, '**/api/workspace/credentials', async (route) => {
+  await routeApi(page, '**/api/installation/credentials', async (route) => {
     if (route.request().method() === 'POST') {
       const body = route.request().postDataJSON()
       keyWrites.push(body)
@@ -50,8 +50,8 @@ async function setup(page: Page, initial = [] as ReturnType<typeof connection>[]
     }
     await route.fulfill({ json: { items: credentials } })
   })
-  await routeApi(page, '**/api/workspace/tool-capabilities', async (route) => route.fulfill({ json: { items: caps } }))
-  await routeApi(page, '**/api/workspace/model-connections', async (route) => {
+  await routeApi(page, '**/api/installation/tool-capabilities', async (route) => route.fulfill({ json: { items: caps } }))
+  await routeApi(page, '**/api/installation/model-connections', async (route) => {
     if (route.request().method() === 'POST') {
       const body = route.request().postDataJSON()
       connectionWrites.push(body)
@@ -61,7 +61,7 @@ async function setup(page: Page, initial = [] as ReturnType<typeof connection>[]
     }
     await route.fulfill({ json: { items: rows } })
   })
-  await routeApi(page, '**/api/workspace/model-connections/*', async (route) => {
+  await routeApi(page, '**/api/installation/model-connections/*', async (route) => {
     const id = new URL(route.request().url()).pathname.split('/').at(-1)
     const index = rows.findIndex((row) => row.id === id)
     if (index < 0) return route.fulfill({ status: 404, json: { code: 'model_connection_not_found', message: 'missing service' } })
@@ -72,12 +72,12 @@ async function setup(page: Page, initial = [] as ReturnType<typeof connection>[]
     }
     await route.fulfill({ json: rows[index] })
   })
-  await routeApi(page, '**/api/workspace/model-connections/*/models', async (route) => {
+  await routeApi(page, '**/api/installation/model-connections/*/models', async (route) => {
     const id = decodeURIComponent(new URL(route.request().url()).pathname.split('/').at(-2) || '')
     modelCatalogReads.push(id)
     await route.fulfill({ json: modelCatalogs[id] || { models: [] } })
   })
-  await routeApi(page, '**/api/workspace/model-configurations', async (route) => {
+  await routeApi(page, '**/api/installation/model-configurations', async (route) => {
     if (route.request().method() === 'POST') {
       const body = route.request().postDataJSON()
       configurationWrites.push(body)
@@ -87,7 +87,7 @@ async function setup(page: Page, initial = [] as ReturnType<typeof connection>[]
     }
     await route.fulfill({ json: { items: configurations } })
   })
-  await routeApi(page, '**/api/workspace/model-configurations/*', async (route) => {
+  await routeApi(page, '**/api/installation/model-configurations/*', async (route) => {
     const id = new URL(route.request().url()).pathname.split('/').at(-1)
     const index = configurations.findIndex((row) => row.id === id)
     if (index < 0) return route.fulfill({ status: 404, json: { code: 'model_configuration_not_found', message: 'missing configuration' } })
@@ -446,7 +446,7 @@ test('Agent defaults distinguish the default configuration from the configuratio
     { id: 'team-opencode', name: 'Team OpenCode', backend: 'opencode', binding: { kind: 'connection', connectionId: additional.id, modelId: additional.models[0]!.id }, state: 'active', revision: 1 },
     { id: 'disabled-group', name: 'Disabled team model', backend: 'codex', binding: { kind: 'connection', connectionId: primary.id, modelId: primary.models[0]!.id }, state: 'disabled', revision: 1 },
   )
-  state.agents.push({ name: 'Solo', acpBackend: 'codex', inheritModel: true, files: [], mcp: [], env: {}, layout: {} })
+  state.agents.push({ name: 'Conversation', acpBackend: 'codex', inheritModel: true, files: [], mcp: [], env: {}, layout: {} })
   const openDefaults = async (theme = 'light', lang = 'zh-CN') => {
     await page.goto(`/workspace-config.html?view=${encodeURIComponent('/agents?view=defaults')}&theme=${theme}&lang=${lang}`)
     await page.getByTestId('shared-agent-subtab-meta').click()
@@ -541,7 +541,7 @@ test('Agent defaults distinguish the default configuration from the configuratio
   }
   await page.setViewportSize({ width: 1440, height: 960 })
 
-  await page.goto(`/workspace-config.html?view=${encodeURIComponent('/agents?agent=Solo&studioTab=meta')}`)
+  await page.goto(`/workspace-config.html?view=${encodeURIComponent('/agents?agent=Conversation&studioTab=meta')}`)
   const inherited = page.getByTestId('agent-inherit-default').getByTestId('model-binding-inherited-summary')
   await expect(inherited.getByTestId('model-binding-all-summary')).toHaveText('使用全部已启用配置')
   await expect(inherited.locator('[data-icon="layers"]')).toBeVisible()
@@ -551,9 +551,9 @@ test('Agent defaults distinguish the default configuration from the configuratio
   // A group created after the defaults were saved must be inherited too.
   state.configurations.push({ id: 'team-later', name: 'Team later model', backend: 'deepseek_harness', binding: { kind: 'connection', connectionId: later.id, modelId: later.models[0]!.id }, state: 'active', revision: 1 })
   await page.goto('/workspace-config.html?view=/dashboard')
-  const trigger = page.getByTestId('solo-model-select-trigger')
+  const trigger = page.getByTestId('conversation-model-select-trigger')
   await trigger.click()
-  const option = (id: string, modelId: string) => page.getByTestId(`solo-model-option-@group:${JSON.stringify([id, modelId])}`)
+  const option = (id: string, modelId: string) => page.getByTestId(`conversation-model-option-@group:${JSON.stringify([id, modelId])}`)
   await expect(option('team-codex', primary.models[0]!.id)).toBeEnabled()
   await expect(option('team-opencode', additional.models[0]!.id)).toBeEnabled()
   await expect(option('team-later', later.models[0]!.id)).toBeEnabled()
@@ -579,10 +579,10 @@ test('Agent defaults distinguish the default configuration from the configuratio
   expect(state.sharedWrites[1]!.modelBinding).toEqual({ kind: 'configuration', configurationId: 'team-codex' })
   await page.goto('/workspace-config.html?view=/dashboard')
   await trigger.click()
-  await expect(page.getByTestId(`solo-model-option-${primary.models[0]!.id}`)).toBeEnabled()
-  await expect(page.getByTestId('solo-model-select-panel').getByRole('option')).toHaveCount(1)
-  await expect(page.getByTestId('solo-model-select-panel')).not.toContainText('Team OpenCode')
-  await expect(page.getByTestId('solo-model-select-panel')).not.toContainText('Team later model')
+  await expect(page.getByTestId(`conversation-model-option-${primary.models[0]!.id}`)).toBeEnabled()
+  await expect(page.getByTestId('conversation-model-select-panel').getByRole('option')).toHaveCount(1)
+  await expect(page.getByTestId('conversation-model-select-panel')).not.toContainText('Team OpenCode')
+  await expect(page.getByTestId('conversation-model-select-panel')).not.toContainText('Team later model')
 })
 
 test('API accounts offer the provider model catalog and persist only the chosen primary and auxiliary models', async ({ page }, testInfo) => {
@@ -593,7 +593,7 @@ test('API accounts offer the provider model catalog and persist only the chosen 
   const unusedHunyuan = { id: 'hy3-pro', name: 'TokenHub HY', source: 'discovered' }
   const state = await setup(page, [saved])
   state.modelCatalogs[saved.id] = { models: [primary, auxiliary, unused, unusedHunyuan] }
-  await page.route(`**/api/workspace/model-connections/${saved.id}/models`, route => route.fulfill({
+  await page.route(`**/api/installation/model-connections/${saved.id}/models`, route => route.fulfill({
     status: 502,
     json: { code: 'model_discovery_failed', message: 'The models for this connection could not be loaded.' },
   }), { times: 1 })
@@ -861,22 +861,22 @@ for (const backend of ['cursor', 'opencode', 'deepseek_harness']) {
 }
 
 
-test('Solo Fast mode keeps the icons steady and persists independently of reasoning effort', async ({ page }, testInfo) => {
+test('Conversation Fast mode keeps the icons steady and persists independently of reasoning effort', async ({ page }, testInfo) => {
   const state = await setup(page)
   const modelId = 'gpt-6.2-sol'
   const efforts = ['low', 'medium', 'high', 'xhigh', 'max', 'ultra']
   state.credentials.push({ id: 'codex-login', name: 'Codex login', purpose: 'tool_auth', toolId: 'codex', provider: 'codex', secretKind: 'login_file', configured: true, enabled: true })
   state.configurations.push({ id: 'codex-fast', name: 'Codex', backend: 'codex', binding: { kind: 'platform', credentialId: 'codex-login', modelId, auxiliaryModelIds: ['gpt-6.2-astra'] }, state: 'active', revision: 1 })
-  state.agents.push({ name: 'Solo', acpBackend: 'codex', modelBinding: { kind: 'configuration', configurationId: 'codex-fast' }, files: [], mcp: [], env: {}, layout: {} })
+  state.agents.push({ name: 'Conversation', acpBackend: 'codex', modelBinding: { kind: 'configuration', configurationId: 'codex-fast' }, files: [], mcp: [], env: {}, layout: {} })
   await routeApi(page, '**/api/acp-backends/codex/models', route => route.fulfill({ json: { models: [
     { id: modelId, name: 'GPT-6.2 Sol', vendor: 'openai', efforts, serviceTiers: ['fast'] },
     { id: 'gpt-6.2-astra', name: 'GPT-6.2 Astra', vendor: 'openai', efforts, serviceTiers: ['fast'] },
   ] } }))
-  const session = { id: 'solo-fast', title: 'Fast task', agentName: 'Solo', userId: 'preview', status: 'running', createdAt: '', updatedAt: '', restarts: 0, busy: false, waiting: 0, repos: [], backend: 'codex', currentModelId: modelId, currentConfigurationId: 'codex-fast', reasoningEffort: '', reasoningEfforts: efforts, serviceTier: '', serviceTiers: ['fast'] }
+  const session = { id: 'conversation-fast', title: 'Fast task', agentName: 'Conversation', userId: 'preview', status: 'running', createdAt: '', updatedAt: '', restarts: 0, busy: false, waiting: 0, repos: [], backend: 'codex', currentModelId: modelId, currentConfigurationId: 'codex-fast', reasoningEffort: '', reasoningEfforts: efforts, serviceTier: '', serviceTiers: ['fast'] }
   const writes: Record<string, unknown>[] = []
-  await routeApi(page, '**/api/solo/sessions**', async route => {
+  await routeApi(page, '**/api/conversations**', async route => {
     const path = new URL(route.request().url()).pathname
-    if (path === '/api/solo/sessions') return route.fulfill({ json: { sessions: [session], maxSandboxes: 8 } })
+    if (path === '/api/conversations') return route.fulfill({ json: { sessions: [session], maxSandboxes: 8 } })
     if (path.endsWith('/messages')) return route.fulfill({ json: { messages: [], hasMore: false } })
     if (path.endsWith('/env')) return route.fulfill({ json: [] })
     if (path.endsWith('/model')) {
@@ -887,22 +887,22 @@ test('Solo Fast mode keeps the icons steady and persists independently of reason
     }
     return route.fulfill({ json: session })
   })
-  await page.routeWebSocket('**/api/solo/sessions/*/chat*', ws => ws.send(JSON.stringify({ type: 'session', event: 'queue_state', streamId: 'stream', sessionGeneration: 1, revision: 1, busy: false, items: [] })))
+  await page.routeWebSocket('**/api/conversations/*/chat*', ws => ws.send(JSON.stringify({ type: 'session', event: 'queue_state', streamId: 'stream', sessionGeneration: 1, revision: 1, busy: false, items: [] })))
   await page.setViewportSize({ width: 1280, height: 900 })
-  await page.goto('/workspace-config.html?view=/solo/solo-fast')
-  const trigger = page.getByTestId('solo-model-select-trigger')
+  await page.goto('/workspace-config.html?view=/conversations/conversation-fast')
+  const trigger = page.getByTestId('conversation-model-select-trigger')
   await trigger.click()
   await settleVisualTransitions(page)
-  await page.screenshot({ path: testInfo.outputPath('solo-fast-menu-desktop.png'), animations: 'disabled' })
-  const entryIcon = page.getByTestId('solo-effort-open').locator('[data-icon="priority-bolt"]')
+  await page.screenshot({ path: testInfo.outputPath('conversation-fast-menu-desktop.png'), animations: 'disabled' })
+  const entryIcon = page.getByTestId('conversation-effort-open').locator('[data-icon="priority-bolt"]')
   expect((await entryIcon.boundingBox())!.width).toBeGreaterThanOrEqual(24)
-  await page.getByTestId('solo-effort-open').click()
+  await page.getByTestId('conversation-effort-open').click()
   await settleVisualTransitions(page)
-  const slider = page.getByTestId('solo-effort-slider')
-  const reset = page.getByTestId('solo-effort-reset')
+  const slider = page.getByTestId('conversation-effort-slider')
+  const reset = page.getByTestId('conversation-effort-reset')
   await expect(slider).toHaveValue('4')
   await expect(reset).toBeDisabled()
-  const fast = page.getByTestId('solo-fast-toggle')
+  const fast = page.getByTestId('conversation-fast-toggle')
   async function expectClearFastButton() {
     await expect(fast).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
     await expect(fast).toHaveCSS('border-width', '0px')
@@ -910,8 +910,8 @@ test('Solo Fast mode keeps the icons steady and persists independently of reason
   expect((await fast.boundingBox())!.width).toBeGreaterThanOrEqual(36)
   const icon = fast.locator('svg')
   const outline = icon.locator('path').first()
-  const fill = icon.locator('.solo-effort-bolt-fill')
-  const charge = icon.locator('.solo-effort-bolt-charge')
+  const fill = icon.locator('.conversation-effort-bolt-fill')
+  const charge = icon.locator('.conversation-effort-bolt-charge')
   async function expectMonochromeSweep() {
     const ink = await outline.evaluate(path => getComputedStyle(path).stroke)
     await expect(charge).toHaveCSS('fill', ink)
@@ -985,7 +985,7 @@ test('Solo Fast mode keeps the icons steady and persists independently of reason
   await expect(slider).toHaveValue('4')
   await slider.press('Home')
   await expect.poll(() => writes.at(-1)).toEqual({ reasoningEffort: 'low' })
-  const restoreIcon = reset.locator('.solo-effort-reset-icon')
+  const restoreIcon = reset.locator('.conversation-effort-reset-icon')
   const arrow = restoreIcon.locator('.motion-target')
   const restoreAtRest = await restoreIcon.boundingBox()
   expect(restoreAtRest).toMatchObject({ width: 14, height: 14 })
@@ -1013,29 +1013,29 @@ test('Solo Fast mode keeps the icons steady and persists independently of reason
   await expect(fast).toHaveAttribute('aria-pressed', 'true')
   await fast.hover()
   await settleVisualTransitions(page)
-  await page.screenshot({ path: testInfo.outputPath('solo-fast-effort-desktop.png'), animations: 'disabled' })
+  await page.screenshot({ path: testInfo.outputPath('conversation-fast-effort-desktop.png'), animations: 'disabled' })
   await page.keyboard.press('Escape')
   await page.getByTestId('shell-theme-toggle').click()
   await trigger.click()
   await settleVisualTransitions(page)
-  await page.screenshot({ path: testInfo.outputPath('solo-fast-menu-desktop-dark.png'), animations: 'disabled' })
-  await page.getByTestId('solo-effort-open').click()
+  await page.screenshot({ path: testInfo.outputPath('conversation-fast-menu-desktop-dark.png'), animations: 'disabled' })
+  await page.getByTestId('conversation-effort-open').click()
   await fast.hover()
   await settleVisualTransitions(page)
   await expectMonochromeSweep()
-  await page.screenshot({ path: testInfo.outputPath('solo-fast-effort-desktop-dark.png'), animations: 'disabled' })
+  await page.screenshot({ path: testInfo.outputPath('conversation-fast-effort-desktop-dark.png'), animations: 'disabled' })
   await page.reload()
-  await expect(page.getByTestId('solo-model-fast-label')).toHaveText('Fast')
+  await expect(page.getByTestId('conversation-model-fast-label')).toHaveText('Fast')
   await trigger.click()
-  await page.getByTestId('solo-effort-open').click()
+  await page.getByTestId('conversation-effort-open').click()
   await expect(fast).toHaveAttribute('aria-pressed', 'true')
   await expect(slider).toHaveValue('5')
   await page.setViewportSize({ width: 390, height: 844 })
   await settleVisualTransitions(page)
-  const panel = await page.getByTestId('solo-model-select-panel').boundingBox()
+  const panel = await page.getByTestId('conversation-model-select-panel').boundingBox()
   expect(panel!.x).toBeGreaterThanOrEqual(0)
   expect(panel!.x + panel!.width).toBeLessThanOrEqual(390)
-  await page.screenshot({ path: testInfo.outputPath('solo-fast-effort-mobile.png'), animations: 'disabled' })
+  await page.screenshot({ path: testInfo.outputPath('conversation-fast-effort-mobile.png'), animations: 'disabled' })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await fast.hover()
   await expect(icon).toHaveCSS('transition-duration', '0s')
@@ -1059,7 +1059,7 @@ test('Solo Fast mode keeps the icons steady and persists independently of reason
   expect(writes.every(body => !Object.hasOwn(body, 'modelId'))).toBe(true)
 })
 
-test('Solo uses real model names and sends exact model IDs and advertised effort values', async ({ page }, testInfo) => {
+test('Conversation uses real model names and sends exact model IDs and advertised effort values', async ({ page }, testInfo) => {
   const primary = 'kimi-k3.1-pro'
   const auxiliary = 'kimi-k2.5'
   const service = {
@@ -1068,14 +1068,14 @@ test('Solo uses real model names and sends exact model IDs and advertised effort
   }
   const state = await setup(page, [service])
   state.configurations.push({ id: 'kimi-config', name: 'TokenHub', backend: 'deepseek_harness', binding: { kind: 'connection', connectionId: service.id, modelId: primary, auxiliaryModelIds: [auxiliary] }, state: 'active', revision: 1 })
-  state.agents.push({ name: 'Solo', acpBackend: 'deepseek_harness', modelBinding: { kind: 'configuration', configurationId: 'kimi-config' }, files: [], mcp: [], env: {}, layout: {} })
-  const session = { id: 'solo-named-model', title: 'A Solo task', agentName: 'Solo', userId: 'preview', status: 'running', createdAt: '2026-10-26T00:00:00Z', updatedAt: '2026-10-26T00:00:00Z', restarts: 0, busy: false, waiting: 0, repos: [], initialModelId: '', currentModelId: '', reasoningEffort: '', reasoningEfforts: ['low', 'high'] }
+  state.agents.push({ name: 'Conversation', acpBackend: 'deepseek_harness', modelBinding: { kind: 'configuration', configurationId: 'kimi-config' }, files: [], mcp: [], env: {}, layout: {} })
+  const session = { id: 'conversation-named-model', title: 'A Conversation task', agentName: 'Conversation', userId: 'preview', status: 'running', createdAt: '2026-10-26T00:00:00Z', updatedAt: '2026-10-26T00:00:00Z', restarts: 0, busy: false, waiting: 0, repos: [], initialModelId: '', currentModelId: '', reasoningEffort: '', reasoningEfforts: ['low', 'high'] }
   let createBody: Record<string, unknown> | undefined
   const modelWrites: Record<string, unknown>[] = []
   await routeApi(page, '**/api/repositories', route => route.fulfill({ json: [] }))
-  await routeApi(page, '**/api/solo/sessions**', async route => {
+  await routeApi(page, '**/api/conversations**', async route => {
     const pathname = new URL(route.request().url()).pathname
-    if (pathname === '/api/solo/sessions') {
+    if (pathname === '/api/conversations') {
       if (route.request().method() === 'POST') {
         createBody = route.request().postDataJSON()
         session.initialModelId = String(createBody?.initialModelId || '')
@@ -1100,10 +1100,10 @@ test('Solo uses real model names and sends exact model IDs and advertised effort
     }
     return route.fulfill({ json: session })
   })
-  await page.routeWebSocket('**/api/solo/sessions/*/chat*', ws => ws.send(JSON.stringify({ type: 'session', event: 'queue_state', streamId: 'stream', sessionGeneration: 1, revision: 1, busy: false, items: [] })))
+  await page.routeWebSocket('**/api/conversations/*/chat*', ws => ws.send(JSON.stringify({ type: 'session', event: 'queue_state', streamId: 'stream', sessionGeneration: 1, revision: 1, busy: false, items: [] })))
   await page.setViewportSize({ width: 1280, height: 900 })
   await page.goto('/workspace-config.html?view=/dashboard')
-  const trigger = page.getByTestId('solo-model-select-trigger')
+  const trigger = page.getByTestId('conversation-model-select-trigger')
   const expectModelPill = async (framed = true) => {
     await expect(trigger.locator('[data-vendor-mark="kimi"] img')).toBeVisible()
     await expect(trigger.locator('[data-vendor-mark="deepseek_harness"]')).toHaveCount(0)
@@ -1122,38 +1122,38 @@ test('Solo uses real model names and sends exact model IDs and advertised effort
   await expect(trigger).not.toContainText(primary)
   await expectModelPill()
   await trigger.click()
-  await expect(page.getByTestId(`solo-model-option-${primary}`)).toContainText('Kimi upstream model')
-  await expect(page.getByTestId('solo-model-select-panel')).not.toContainText(primary)
-  await expect(page.getByTestId('solo-model-select-panel')).not.toContainText(auxiliary)
+  await expect(page.getByTestId(`conversation-model-option-${primary}`)).toContainText('Kimi upstream model')
+  await expect(page.getByTestId('conversation-model-select-panel')).not.toContainText(primary)
+  await expect(page.getByTestId('conversation-model-select-panel')).not.toContainText(auxiliary)
   await settleVisualTransitions(page)
-  await page.screenshot({ path: testInfo.outputPath('solo-model-menu-home-light.png'), animations: 'disabled' })
-  await page.getByTestId('solo-effort-open').click()
-  const slider = page.getByTestId('solo-effort-slider')
+  await page.screenshot({ path: testInfo.outputPath('conversation-model-menu-home-light.png'), animations: 'disabled' })
+  await page.getByTestId('conversation-effort-open').click()
+  const slider = page.getByTestId('conversation-effort-slider')
   await expect(slider).toHaveAttribute('max', '1')
   await expect(slider).toHaveValue('1')
-  await expect(page.getByTestId('solo-effort-option-ultra')).toHaveCount(0)
-  await expect(page.locator('button[data-testid^="solo-effort-option-"]')).toHaveCount(0)
+  await expect(page.getByTestId('conversation-effort-option-ultra')).toHaveCount(0)
+  await expect(page.locator('button[data-testid^="conversation-effort-option-"]')).toHaveCount(0)
   await settleVisualTransitions(page)
-  await page.screenshot({ path: testInfo.outputPath('solo-model-effort-home.png'), animations: 'disabled' })
+  await page.screenshot({ path: testInfo.outputPath('conversation-model-effort-home.png'), animations: 'disabled' })
   await page.keyboard.press('Escape')
   await page.getByTestId('shell-theme-toggle').click()
   await settleVisualTransitions(page)
   await expectModelPill()
   await trigger.click()
-  await expect(page.getByTestId('solo-model-select-panel')).not.toContainText(primary)
+  await expect(page.getByTestId('conversation-model-select-panel')).not.toContainText(primary)
   await settleVisualTransitions(page)
-  await page.screenshot({ path: testInfo.outputPath('solo-model-menu-home-dark.png'), animations: 'disabled' })
-  await page.getByTestId('solo-effort-open').click()
+  await page.screenshot({ path: testInfo.outputPath('conversation-model-menu-home-dark.png'), animations: 'disabled' })
+  await page.getByTestId('conversation-effort-open').click()
   await expect(slider).toHaveValue('1')
   await settleVisualTransitions(page)
-  await page.screenshot({ path: testInfo.outputPath('solo-model-effort-home-dark.png'), animations: 'disabled' })
+  await page.screenshot({ path: testInfo.outputPath('conversation-model-effort-home-dark.png'), animations: 'disabled' })
   await page.keyboard.press('Escape')
   await page.getByTestId('shell-theme-toggle').click()
   await settleVisualTransitions(page)
   await page.getByTestId('home-input').fill('Use the named model')
   await page.getByTestId('home-send').click()
-  await expect(page.getByTestId('solo-session-pane')).toBeVisible()
-  expect(createBody).toMatchObject({ agentName: 'Solo', reasoningEffort: 'high' })
+  await expect(page.getByTestId('conversation-session-pane')).toBeVisible()
+  expect(createBody).toMatchObject({ agentName: 'Conversation', reasoningEffort: 'high' })
   expect(createBody).not.toHaveProperty('initialModelId')
   await expect(trigger).toContainText('Kimi upstream model')
   await expect(trigger).not.toContainText('TokenHub')
@@ -1161,30 +1161,30 @@ test('Solo uses real model names and sends exact model IDs and advertised effort
   await expectModelPill(false)
   await trigger.click()
   await expectModelPill(false)
-  await expect(page.getByTestId('solo-model-select-panel')).not.toContainText(primary)
-  await page.getByTestId('solo-effort-open').click()
-  await expect(page.getByTestId('solo-effort-slider')).toHaveValue('1')
-  await page.getByTestId('solo-effort-slider').press('Home')
+  await expect(page.getByTestId('conversation-model-select-panel')).not.toContainText(primary)
+  await page.getByTestId('conversation-effort-open').click()
+  await expect(page.getByTestId('conversation-effort-slider')).toHaveValue('1')
+  await page.getByTestId('conversation-effort-slider').press('Home')
   await expect.poll(() => modelWrites.at(-1)).toEqual({ reasoningEffort: 'low' })
-  await page.getByTestId('solo-effort-slider').press('End')
+  await page.getByTestId('conversation-effort-slider').press('End')
   await expect.poll(() => modelWrites.at(-1)).toEqual({ reasoningEffort: 'high' })
-  await page.getByTestId('solo-effort-slider').press('Home')
-  await page.getByTestId('solo-effort-reset').click()
+  await page.getByTestId('conversation-effort-slider').press('Home')
+  await page.getByTestId('conversation-effort-reset').click()
   await expect.poll(() => modelWrites.at(-1)).toEqual({ reasoningEffort: 'high' })
   await page.setViewportSize({ width: 390, height: 900 })
   await expect.poll(async () => {
-    const box = await page.getByTestId('solo-model-select-panel').boundingBox()
+    const box = await page.getByTestId('conversation-model-select-panel').boundingBox()
     return box ? box.x + box.width : Number.POSITIVE_INFINITY
   }).toBeLessThanOrEqual(391)
-  const panel = await page.getByTestId('solo-model-select-panel').boundingBox()
+  const panel = await page.getByTestId('conversation-model-select-panel').boundingBox()
   expect(panel!.x).toBeGreaterThanOrEqual(0)
   await settleVisualTransitions(page)
-  await page.screenshot({ path: testInfo.outputPath('solo-model-effort-session-mobile.png'), animations: 'disabled' })
-  await page.getByTestId('solo-effort-back').click()
-  await page.getByTestId(`solo-model-option-${auxiliary}`).click()
+  await page.screenshot({ path: testInfo.outputPath('conversation-model-effort-session-mobile.png'), animations: 'disabled' })
+  await page.getByTestId('conversation-effort-back').click()
+  await page.getByTestId(`conversation-model-option-${auxiliary}`).click()
   await expect.poll(() => modelWrites.at(-1)?.modelId).toBe(auxiliary)
   await expect(trigger).toContainText('Kimi 2.5')
-  await expect(page.getByTestId('solo-model-effort-label')).toHaveCount(0)
+  await expect(page.getByTestId('conversation-model-effort-label')).toHaveCount(0)
 })
 
 for (const scenario of [
@@ -1192,16 +1192,16 @@ for (const scenario of [
   { backend: 'claude_code', theme: 'dark', width: 1280, ending: 'error' },
   { backend: 'deepseek_harness', theme: 'light', width: 390, ending: 'cancel' },
 ] as const) {
-  test(`Solo activity remains visible between CLI events (${scenario.backend})`, async ({ page }, testInfo) => {
+  test(`Conversation activity remains visible between CLI events (${scenario.backend})`, async ({ page }, testInfo) => {
     const state = await setup(page)
-    state.agents.push({ name: 'Solo', acpBackend: scenario.backend, files: [], mcp: [], env: {}, layout: {} })
-    const session = { id: 'solo-activity', title: '分析项目', agentName: 'Solo', userId: 'preview', status: 'running', createdAt: '2026-10-27T00:00:00Z', updatedAt: '2026-10-27T00:00:00Z', restarts: 0, busy: false, waiting: 0, repos: [] }
+    state.agents.push({ name: 'Conversation', acpBackend: scenario.backend, files: [], mcp: [], env: {}, layout: {} })
+    const session = { id: 'conversation-activity', title: '分析项目', agentName: 'Conversation', userId: 'preview', status: 'running', createdAt: '2026-10-27T00:00:00Z', updatedAt: '2026-10-27T00:00:00Z', restarts: 0, busy: false, waiting: 0, repos: [] }
     let history: Record<string, unknown>[] = []
     let socket: WebSocketRoute | undefined
     let connections = 0
     let cancelled = false
     const emit = (frame: Record<string, unknown>) => {
-      if (!socket) throw new Error('Solo socket has not opened')
+      if (!socket) throw new Error('Conversation socket has not opened')
       socket.send(JSON.stringify(frame))
     }
     const update = (body: Record<string, unknown>) => emit({ type: 'acp', data: { op: 'event', data: { type: 'session_update', update: body } } })
@@ -1215,14 +1215,14 @@ for (const scenario of [
         ? { type: 'session', event: 'error', sessionGeneration: 1, revision: 3, message: 'Model connection failed' }
         : { type: 'session', event: 'turn_done', sessionGeneration: 1, revision: 3, interrupted: ending === 'cancel' })
     }
-    await routeApi(page, '**/api/solo/sessions**', async route => {
+    await routeApi(page, '**/api/conversations**', async route => {
       const pathname = new URL(route.request().url()).pathname
-      if (pathname === '/api/solo/sessions') return route.fulfill({ json: { sessions: [session], maxSandboxes: 8 } })
+      if (pathname === '/api/conversations') return route.fulfill({ json: { sessions: [session], maxSandboxes: 8 } })
       if (pathname.endsWith('/messages')) return route.fulfill({ json: { messages: history, hasMore: false } })
       if (pathname.endsWith('/env')) return route.fulfill({ json: [] })
       return route.fulfill({ json: session })
     })
-    await page.routeWebSocket('**/api/solo/sessions/*/chat*', ws => {
+    await page.routeWebSocket('**/api/conversations/*/chat*', ws => {
       socket = ws
       connections++
       ws.send(JSON.stringify({ type: 'session', event: 'queue_state', streamId: 'stream', sessionGeneration: 1, revision: 1, busy: session.busy, phase: session.busy ? 'running' : '', items: [] }))
@@ -1234,10 +1234,10 @@ for (const scenario of [
       })
     })
     await page.setViewportSize({ width: scenario.width, height: 820 })
-    await page.goto(`/workspace-config.html?view=/solo/${session.id}&theme=${scenario.theme}`)
-    await expect(page.getByTestId('solo-session-pane')).toBeVisible()
+    await page.goto(`/workspace-config.html?view=/conversations/${session.id}&theme=${scenario.theme}`)
+    await expect(page.getByTestId('conversation-session-pane')).toBeVisible()
     await expect.poll(() => connections).toBe(1)
-    const activity = page.getByTestId('solo-agent-activity')
+    const activity = page.getByTestId('conversation-agent-activity')
     await expect(activity).toHaveCount(0)
 
     session.busy = true
@@ -1253,7 +1253,7 @@ for (const scenario of [
     update({ sessionUpdate: 'tool_call_update', toolCallId: 'read-1', status: 'completed' })
     await expect(page.getByTestId('agent-tool-group')).toHaveAttribute('data-state', 'done')
     await expect(activity).toBeVisible()
-    await expect(page.getByTestId('solo-stop')).toBeVisible()
+    await expect(page.getByTestId('conversation-stop')).toBeVisible()
 
     // No new model events arrive here. The live cue must keep moving even
     // though the last tool truthfully has a completed checkmark.
@@ -1261,7 +1261,7 @@ for (const scenario of [
     const initialTime = await lamp.evaluate(el => Number(el.getAnimations()[0]?.currentTime ?? -1))
     expect(initialTime).toBeGreaterThanOrEqual(0)
     await expect.poll(() => lamp.evaluate(el => Number(el.getAnimations()[0]?.currentTime ?? -1))).toBeGreaterThan(initialTime)
-    await page.screenshot({ path: testInfo.outputPath(`solo-activity-${scenario.backend}-${scenario.theme}.png`) })
+    await page.screenshot({ path: testInfo.outputPath(`conversation-activity-${scenario.backend}-${scenario.theme}.png`) })
 
     if (scenario.backend === 'opencode') {
       await socket!.close({ code: 1012, reason: 'reconnect activity regression' })
@@ -1273,7 +1273,7 @@ for (const scenario of [
     await expect(page.getByTestId('agent-timeline-thought')).toContainText('继续检查项目结构。')
     await expect(activity).toBeVisible()
     update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: '正在整理分析结果。' } })
-    await expect(page.getByTestId('solo-agent-message')).toHaveText('正在整理分析结果。')
+    await expect(page.getByTestId('conversation-agent-message')).toHaveText('正在整理分析结果。')
     await expect(activity).toBeVisible()
     update({ sessionUpdate: 'tool_call', toolCallId: 'read-2', title: 'Read', status: 'pending', rawInput: { file_path: 'package.json' } })
     await expect(page.getByTestId('agent-tool-group').last()).toHaveAttribute('data-state', 'running')
@@ -1283,18 +1283,18 @@ for (const scenario of [
     await expect(activity).toBeVisible()
 
     if (scenario.ending === 'cancel') {
-      await page.getByTestId('solo-stop').click()
+      await page.getByTestId('conversation-stop').click()
       await expect.poll(() => cancelled).toBe(true)
     } else finish(scenario.ending)
     await expect(activity).toHaveCount(0)
-    await expect(page.getByTestId('solo-stop')).toHaveCount(0)
-    await expect(page.getByTestId('solo-agent-message')).toHaveText('正在整理分析结果。')
-    if (scenario.ending === 'error') await expect(page.getByTestId('solo-transcript')).toContainText('Model connection failed')
-    if (scenario.ending === 'cancel') await expect(page.getByTestId('solo-transcript')).toContainText('已停止')
+    await expect(page.getByTestId('conversation-stop')).toHaveCount(0)
+    await expect(page.getByTestId('conversation-agent-message')).toHaveText('正在整理分析结果。')
+    if (scenario.ending === 'error') await expect(page.getByTestId('conversation-transcript')).toContainText('Model connection failed')
+    if (scenario.ending === 'cancel') await expect(page.getByTestId('conversation-transcript')).toContainText('已停止')
   })
 }
 
-test('Solo distinguishes equal model IDs across tools and synchronizes saved groups across tabs', async ({ page, context }) => {
+test('Conversation distinguishes equal model IDs across tools and synchronizes saved groups across tabs', async ({ page, context }) => {
   const modelId = 'vendor/shared-model'
   const first = { ...connection('account-a', 'openai-responses', modelId), models: [{ id: modelId, name: 'Shared real model', source: 'manual' }] }
   const second = { ...connection('account-b', 'openai-responses', modelId), models: [{ id: modelId, name: 'Shared real model', source: 'manual' }] }
@@ -1303,13 +1303,13 @@ test('Solo distinguishes equal model IDs across tools and synchronizes saved gro
     { id: 'group-a', name: 'Direct team', backend: 'codex', state: 'active', revision: 1, binding: { kind: 'connection', connectionId: first.id, modelId } },
     { id: 'group-b', name: 'Gateway team', backend: 'opencode', state: 'active', revision: 1, binding: { kind: 'connection', connectionId: second.id, modelId } },
   )
-  state.agents.push({ name: 'Solo', acpBackend: 'codex', modelBinding: { kind: 'configuration', configurationId: 'group-a', configurationIds: ['group-a', 'group-b'] }, files: [], mcp: [], env: {}, layout: {} })
-  const session = { id: 'multi-group', title: 'One continuous task', agentName: 'Solo', userId: 'preview', status: 'running', createdAt: '', updatedAt: '', restarts: 0, busy: false, waiting: 0, repos: [], currentModelId: modelId, currentConfigurationId: 'group-a', backend: 'codex', reasoningEffort: '', reasoningEfforts: [] }
+  state.agents.push({ name: 'Conversation', acpBackend: 'codex', modelBinding: { kind: 'configuration', configurationId: 'group-a', configurationIds: ['group-a', 'group-b'] }, files: [], mcp: [], env: {}, layout: {} })
+  const session = { id: 'multi-group', title: 'One continuous task', agentName: 'Conversation', userId: 'preview', status: 'running', createdAt: '', updatedAt: '', restarts: 0, busy: false, waiting: 0, repos: [], currentModelId: modelId, currentConfigurationId: 'group-a', backend: 'codex', reasoningEffort: '', reasoningEfforts: [] }
   const writes: Record<string, unknown>[] = []
   async function mockSession(target: Page) {
-    await routeApi(target, '**/api/solo/sessions**', async route => {
+    await routeApi(target, '**/api/conversations**', async route => {
       const path = new URL(route.request().url()).pathname
-      if (path === '/api/solo/sessions') return route.fulfill({ json: { sessions: [session], maxSandboxes: 8 } })
+      if (path === '/api/conversations') return route.fulfill({ json: { sessions: [session], maxSandboxes: 8 } })
       if (path.endsWith('/messages')) return route.fulfill({ json: { messages: [], hasMore: false } })
       if (path.endsWith('/env')) return route.fulfill({ json: [] })
       if (path.endsWith('/model')) {
@@ -1321,14 +1321,14 @@ test('Solo distinguishes equal model IDs across tools and synchronizes saved gro
       }
       return route.fulfill({ json: session })
     })
-    await target.routeWebSocket('**/api/solo/sessions/*/chat*', ws => ws.send(JSON.stringify({ type: 'session', event: 'queue_state', streamId: 'stream', sessionGeneration: 1, revision: 1, busy: false, items: [] })))
+    await target.routeWebSocket('**/api/conversations/*/chat*', ws => ws.send(JSON.stringify({ type: 'session', event: 'queue_state', streamId: 'stream', sessionGeneration: 1, revision: 1, busy: false, items: [] })))
   }
   await mockSession(page)
-  await page.goto('/workspace-config.html?view=/solo/multi-group')
-  const trigger = page.getByTestId('solo-model-select-trigger')
+  await page.goto('/workspace-config.html?view=/conversations/multi-group')
+  const trigger = page.getByTestId('conversation-model-select-trigger')
   await trigger.click()
   await expect(page.getByRole('option').filter({ hasText: 'Shared real model' })).toHaveCount(2)
-  const optionId = `solo-model-option-@group:${JSON.stringify(['group-b', modelId])}`
+  const optionId = `conversation-model-option-@group:${JSON.stringify(['group-b', modelId])}`
   const selectedOption = page.getByTestId(optionId)
   await selectedOption.click()
   await expect.poll(() => writes.length).toBe(1)
@@ -1339,15 +1339,15 @@ test('Solo distinguishes equal model IDs across tools and synchronizes saved gro
   const sibling = await context.newPage()
   await setup(sibling, [first, second])
   await routeApi(sibling, '**/api/agents', route => route.fulfill({ json: state.agents }))
-  await routeApi(sibling, '**/api/workspace/model-configurations', route => route.fulfill({ json: { items: state.configurations } }))
-  await routeApi(sibling, '**/api/workspace/model-configurations/group-b', async route => {
+  await routeApi(sibling, '**/api/installation/model-configurations', route => route.fulfill({ json: { items: state.configurations } }))
+  await routeApi(sibling, '**/api/installation/model-configurations/group-b', async route => {
     const body = route.request().postDataJSON()
     state.configurations[1] = { ...state.configurations[1]!, ...body }
     await route.fulfill({ json: state.configurations[1] })
   })
   await mockSession(sibling)
-  await sibling.goto('/workspace-config.html?view=/solo/multi-group')
-  const siblingTrigger = sibling.getByTestId('solo-model-select-trigger')
+  await sibling.goto('/workspace-config.html?view=/conversations/multi-group')
+  const siblingTrigger = sibling.getByTestId('conversation-model-select-trigger')
   await siblingTrigger.click()
   const siblingOption = sibling.getByTestId(optionId)
   await expect(siblingOption).toHaveAttribute('aria-selected', 'true')
@@ -1358,17 +1358,17 @@ test('Solo distinguishes equal model IDs across tools and synchronizes saved gro
     const { api } = await import(/* @vite-ignore */ source)
     await api.updateModelConfiguration('group-b', { name: 'Updated gateway team' })
   }, apiSource)
-  await expect(page.getByTestId('solo-model-select-panel')).toContainText('Updated gateway team')
-  await expect(sibling.getByTestId('solo-model-select-panel')).toContainText('Updated gateway team')
+  await expect(page.getByTestId('conversation-model-select-panel')).toContainText('Updated gateway team')
+  await expect(sibling.getByTestId('conversation-model-select-panel')).toContainText('Updated gateway team')
   await expect(selectedOption).toHaveAttribute('aria-selected', 'true')
   await expect(siblingOption).toHaveAttribute('aria-selected', 'true')
   await sibling.evaluate(async (source) => {
     const { api } = await import(/* @vite-ignore */ source)
     await api.updateModelConfiguration('group-b', { state: 'disabled' })
   }, apiSource)
-  await expect(page.getByTestId('solo-model-invalid-notice')).toBeVisible()
-  await page.getByTestId('solo-input').fill('Continue with existing context')
-  await expect(page.getByTestId('solo-send')).toBeDisabled()
+  await expect(page.getByTestId('conversation-model-invalid-notice')).toBeVisible()
+  await page.getByTestId('conversation-input').fill('Continue with existing context')
+  await expect(page.getByTestId('conversation-send')).toBeDisabled()
   expect(writes).toHaveLength(1)
   await sibling.close()
 })

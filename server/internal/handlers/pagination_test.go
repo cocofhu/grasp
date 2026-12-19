@@ -4,9 +4,9 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/models"
-
 	"github.com/gin-gonic/gin"
+
+	"github.com/cocofhu/grasp/internal/models"
 )
 
 func TestParsePaginationValidation(t *testing.T) {
@@ -54,7 +54,7 @@ func TestPaginatedResponseNilSlice(t *testing.T) {
 	if out["items"] == nil {
 		t.Fatal("items should be empty slice")
 	}
-	var runs []models.SoloSession
+	var runs []models.Conversation
 	out2 := paginatedResponse(runs, 0, 1, 20)
 	if out2["hasMore"] != false {
 		t.Fatal("hasMore")

@@ -76,7 +76,7 @@ describe('api req helpers', () => {
     await api.getRepository('team/web')
     await api.listProjects()
     await api.createProject(project)
-    await api.createSoloSession(session)
+    await api.createConversation(session)
     await api.searchLaunchReferences({ lane: 'github', q: 'fix', agent: 'coder', repositories: ['web', 'api'] })
 
     expect(fetchMock.mock.calls.map(([url, options]) => [url, options?.method || 'GET', options?.body])).toEqual([
@@ -84,8 +84,8 @@ describe('api req helpers', () => {
       ['/api/repositories/team%2Fweb', 'GET', undefined],
       ['/api/projects', 'GET', undefined],
       ['/api/projects', 'POST', JSON.stringify(project)],
-      ['/api/solo/sessions', 'POST', JSON.stringify(session)],
-      ['/api/solo/references/search?lane=github&q=fix&agent=coder&repositories=web%2Capi', 'GET', undefined],
+      ['/api/conversations', 'POST', JSON.stringify(session)],
+      ['/api/conversations/references/search?lane=github&q=fix&agent=coder&repositories=web%2Capi', 'GET', undefined],
     ])
   })
 
@@ -100,7 +100,7 @@ describe('api req helpers', () => {
       .mockResolvedValueOnce(new Response('zip', { status: 200 }))
       .mockResolvedValueOnce(jsonResponse(agent))
       .mockResolvedValueOnce(jsonResponse([]))
-      .mockResolvedValueOnce(jsonResponse({ id: 1, name: 's', profile: 'a1', status: 'running', createdAt: 't', updatedAt: 't', containerStatus: 'up', busy: false, connected: true, hasCodeServer: true, hasAcp: true }))
+      .mockResolvedValueOnce(jsonResponse({ id: 1, name: 's', profile: 'a1', status: 'running', createdAt: 't', updatedAt: 't', containerStatus: 'up', busy: false, connected: true, keepAlive: false, hasCodeServer: true, hasAcp: true }))
       .mockResolvedValueOnce(jsonResponse({ status: 'stopped' }))
       .mockResolvedValueOnce(jsonResponse({ stopped: 1, skipped: 0, failed: 0 }))
       .mockResolvedValueOnce(
@@ -174,7 +174,7 @@ describe('api req helpers', () => {
     await expect(api.getSettings()).resolves.toEqual({ items: [] })
     await expect(api.updateSettings({ a: 1 })).resolves.toEqual({ items: [] })
 
-    await expect(authApi.login('u', 'p', '/solo')).resolves.toMatchObject({ username: 'u' })
+    await expect(authApi.login('u', 'p', '/conversations')).resolves.toMatchObject({ username: 'u' })
     await expect(authApi.logout()).resolves.toEqual({ status: 'ok' })
     await expect(authApi.me()).resolves.toMatchObject({ username: 'u' })
   })
@@ -182,17 +182,17 @@ describe('api req helpers', () => {
   it('blocks mutations when draining and surfaces HTTP errors', async () => {
     vi.mocked(mutationsBlocked).mockReturnValue(true)
     shutdownState.message = 'draining'
-    await expect(api.updateWorkspace({ name: 'x' })).rejects.toThrow('draining')
+    await expect(api.updateInstallation({ name: 'x' })).rejects.toThrow('draining')
     expect(showDrainToast).toHaveBeenCalled()
 
     vi.mocked(mutationsBlocked).mockReturnValue(false)
     fetchMock.mockResolvedValueOnce(
       jsonResponse({ code: 'server_halting', message: 'bye' }, 503),
     )
-    await expect(api.getWorkspace()).rejects.toThrow(i18n.global.t('common.shutdown.notAcceptingRequests'))
+    await expect(api.getInstallation()).rejects.toThrow(i18n.global.t('common.shutdown.notAcceptingRequests'))
 
     fetchMock.mockResolvedValueOnce(jsonResponse({ code: 'workspace_failed', message: 'boom' }, 500))
-    await expect(api.getWorkspace()).rejects.toThrow('boom')
+    await expect(api.getInstallation()).rejects.toThrow('boom')
 
 
     fetchMock.mockResolvedValueOnce(jsonResponse({ code: 'export_failed', message: 'export fail' }, 500))
@@ -242,7 +242,7 @@ describe('artifacts', () => {
     expect(result.filename).toBe('Demo-artifacts.zip')
     expect(result.blob).toBeInstanceOf(Blob)
     const call = fetchMock.mock.calls[0]
-    expect(String(call?.[0])).toContain('/solo/sessions/run-1/artifacts/pack')
+    expect(String(call?.[0])).toContain('/conversations/run-1/artifacts/pack')
     expect(call?.[1]).toMatchObject({ credentials: 'include' })
   })
 })

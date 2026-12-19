@@ -63,7 +63,7 @@ func (h *Host) toolSetArtifactPreview(sessionID, token string, args map[string]a
 			return "set_artifact_preview failed: " + h.message(sessionID, err), true
 		}
 	} else {
-		return h.text(sessionID, prompts.McpArtifactPreviewSoloUnavailable, nil), true
+		return h.text(sessionID, prompts.McpArtifactPreviewConversationUnavailable, nil), true
 	}
 	return h.text(sessionID, prompts.McpArtifactPreviewOk, prompts.Args{"Name": aname}), false
 }

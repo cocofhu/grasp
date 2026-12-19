@@ -43,7 +43,7 @@ Deployment notes:
 
 1. Generate a key pair if you do not already have one: `ssh-keygen -t ed25519`.
 2. Open **SSH keys** from the bottom-left account menu and paste the contents of `~/.ssh/id_ed25519.pub` (ed25519, ECDSA, and RSA of at least 2048 bits are supported).
-3. Inside a Solo session, click the top-right **info icon**, open **SSH connection**, and select your local IDE. Supported entries include VS Code, Cursor, CodeBuddy, CodeBuddy China, Trae, Trae China, Antigravity, and Codex; the picker remembers your last choice.
+3. Inside a Conversation, click the top-right **info icon**, open **SSH connection**, and select your local IDE. Supported entries include VS Code, Cursor, CodeBuddy, CodeBuddy China, Trae, Trae China, Antigravity, and Codex; the picker remembers your last choice.
 4. Accept the browser prompt to launch the desktop app and the IDE's initial remote folder confirmation. The IDE connects to `sbx-12@grasp.example.com:2222` and opens `/root/workspace` directly without modifying `~/.ssh/config`.
 
 | IDE | How it opens |
@@ -69,7 +69,7 @@ One workstation can attach to multiple sandboxes concurrently in separate IDE wi
 - **Paused E2B sandboxes** wake automatically on SSH connect, which can take tens of seconds. VS Code defaults to a 15-second timeout; raise `remote.SSH.connectTimeout` to `60` if connections time out while waking.
 - If the sandbox was stopped manually, resume it in Grasp before reconnecting.
 - **Active IDE connections pause the idle countdown**: An E2B sandbox stays awake with its memory cache intact while any local IDE connection remains open. The Auto-pause row displays "Timer paused" along with the active connection count, and restarts once the last connection closes.
-- The info panel displays the environment type, idle countdown, and latest save timestamp, along with **Save and stop**, **Wake**, **Resume**, and **Keep running** controls. Expand **Details** to inspect recent model activity and workspace path.
+- The info panel displays the environment type, idle countdown, and latest save timestamp, with **Wake** for paused sandboxes and **Keep running** for E2B. Expand **Details** to inspect recent model activity and workspace path.
 
 ## Resource use {#resources}
 

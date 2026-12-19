@@ -20,7 +20,7 @@ const mocks = vi.hoisted(() => ({
   saveAgent: vi.fn(),
   renameAgent: vi.fn(),
   deleteAgent: vi.fn(),
-  exportWorkspaceAgents: vi.fn(),
+  exportInstallationAgents: vi.fn(),
 }))
 
 const breakpointMocks = vi.hoisted(() => {
@@ -50,15 +50,15 @@ vi.mock('@/lib/api/api', async () => {
       saveAgent: mocks.saveAgent,
       renameAgent: mocks.renameAgent,
       deleteAgent: mocks.deleteAgent,
-      exportWorkspaceAgents: mocks.exportWorkspaceAgents,
+      exportInstallationAgents: mocks.exportInstallationAgents,
     },
   }
 })
 
-vi.mock('@/lib/composables/useWorkspaceContext', async () => {
+vi.mock('@/lib/composables/useInstallationContext', async () => {
   const { ref } = await import('vue')
-  const workspace = ref({ name: 'Default', description: '', variables: [] })
-  return { useWorkspaceContext: () => ({ workspace, ensureLoaded: vi.fn(async () => workspace.value), reload: vi.fn(async () => workspace.value) }) }
+  const installation = ref({ name: 'Default', description: '', variables: [] })
+  return { useInstallationContext: () => ({ installation, ensureLoaded: vi.fn(async () => installation.value), reload: vi.fn(async () => installation.value) }) }
 })
 
 vi.mock('@/lib/composables/useBreakpoint', () => ({
@@ -1695,18 +1695,18 @@ describe('AgentStudio sidebar actions', () => {
     expect(click).toHaveBeenCalledTimes(1)
   })
 
-  it('exports a workspace bundle after the secrets warning', async () => {
-    mocks.exportWorkspaceAgents.mockResolvedValue({ blob: new Blob(['zip']), filename: 'workspace-agents.zip' })
+  it('exports an installation bundle after the secrets warning', async () => {
+    mocks.exportInstallationAgents.mockResolvedValue({ blob: new Blob(['zip']), filename: 'installation-agents.zip' })
     vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: vi.fn(() => 'blob:x'), revokeObjectURL: vi.fn() }))
     const wrapper = await mountTreeStudio()
     await flushPromises()
     await wrapper.get('[data-test="header-export"]').trigger('click')
     await flushPromises()
     expect(wrapper.text()).toContain('导出工作区将带走密钥')
-    expect(mocks.exportWorkspaceAgents).not.toHaveBeenCalled()
+    expect(mocks.exportInstallationAgents).not.toHaveBeenCalled()
     await wrapper.findAll('button').find((b) => b.text() === '确认并下载')!.trigger('click')
     await flushPromises()
-    expect(mocks.exportWorkspaceAgents).toHaveBeenCalledWith()
+    expect(mocks.exportInstallationAgents).toHaveBeenCalledWith()
     vi.unstubAllGlobals()
   })
 })
@@ -1866,7 +1866,7 @@ describe('AgentStudio pinned Agent 默认配置', () => {
             AgentGitGuide: true,
             AgentCreateWizard: true,
             AgentSidebar: SidebarStub,
-            WorkspaceSharedAgentPanel: { template: '<div data-testid="shared-panel-stub" />' },
+            InstallationSharedAgentPanel: { template: '<div data-testid="shared-panel-stub" />' },
           },
         },
       }),
@@ -1952,7 +1952,7 @@ describe('AgentStudio Agent 默认配置 — empty workspace, unsaved defaults, 
   const DEFAULTS = '__workspace_defaults__'
   const sharedState = { dirty: false, save: vi.fn(async () => true) }
   const SharedPanelStub = defineComponent({
-    name: 'WorkspaceSharedAgentPanel',
+    name: 'InstallationSharedAgentPanel',
     setup(_p, { expose }) {
       expose({ get dirty() { return sharedState.dirty }, save: () => sharedState.save() })
       return () => h('div', { 'data-testid': 'shared-panel-stub' })
@@ -2001,7 +2001,7 @@ describe('AgentStudio Agent 默认配置 — empty workspace, unsaved defaults, 
             AgentCreateWizard: true,
             CreateAgentTeamWizard: true,
             AgentSidebar: SidebarStub,
-            WorkspaceSharedAgentPanel: SharedPanelStub,
+            InstallationSharedAgentPanel: SharedPanelStub,
           },
         },
       }),

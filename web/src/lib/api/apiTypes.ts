@@ -168,7 +168,7 @@ export interface Agent {
   icon?: AgentIcon | null
 }
 
-/** Workspace-level shared Agent baseline (extend layer; Agent overlays on top). */
+/** Installation-wide shared Agent baseline (extend layer; Agent overlays on top). */
 export interface SharedAgentConfig {
   acpBackend?: BackendId
   modelBinding?: ModelBinding
@@ -178,7 +178,7 @@ export interface SharedAgentConfig {
   layout: AgentLayout
 }
 
-/** Workspace-owned credential metadata. Secret values are never returned by GET. */
+/** Installation-owned credential metadata. Secret values are never returned by GET. */
 export interface CredentialItem {
   purpose?: 'tool_auth' | 'model_api' | 'git' | 'ssh' | 'mcp' | 'custom'
   issuer?: string
@@ -223,9 +223,9 @@ export interface CredentialsResponse {
   items: CredentialItem[]
 }
 
-type WorkspaceCredentialInput = components['schemas']['WorkspaceCredentialInput']
+type InstallationCredentialInput = components['schemas']['InstallationCredentialInput']
 
-export interface CredentialPutBody extends WorkspaceCredentialInput {
+export interface CredentialPutBody extends InstallationCredentialInput {
   purpose?: CredentialItem['purpose']
   secretKind?: CredentialItem['secretKind']
   metadata?: Record<string, unknown>
@@ -233,25 +233,25 @@ export interface CredentialPutBody extends WorkspaceCredentialInput {
   knownHosts?: string
 }
 
-export type DeviceLoginStartBody = components['schemas']['WorkspaceDeviceLoginInput']
+export type DeviceLoginStartBody = components['schemas']['InstallationDeviceLoginInput']
 
 type GitHubDeviceStatusResponse = components['schemas']['GitHubDeviceLoginStatus']
 export type GitHubDeviceLoginStatus = Pick<GitHubDeviceStatusResponse, 'enabled'>
   & Partial<Pick<GitHubDeviceStatusResponse, 'host' | 'scopes'>>
 
-export type GitHubDeviceLoginSession = components['schemas']['WorkspaceDeviceLoginSession']
+export type GitHubDeviceLoginSession = components['schemas']['InstallationDeviceLoginSession']
 export type GitHubDeviceLoginPoll = Omit<components['schemas']['GitHubDeviceLoginPoll'], 'credential'> & {
   credential?: CredentialItem
 }
 
 export type CodexDeviceLoginStatus = components['schemas']['CodexDeviceLoginStatus']
-export type CodexDeviceLoginSession = components['schemas']['WorkspaceDeviceLoginSession']
+export type CodexDeviceLoginSession = components['schemas']['InstallationDeviceLoginSession']
 export type CodexDeviceLoginPoll = Omit<components['schemas']['CodexDeviceLoginPoll'], 'credential'> & {
   credential?: CredentialItem
 }
 
-/** Result of POST /workspace/agents/import. */
-export interface WorkspaceAgentsImportResult {
+/** Result of POST /installation/agents/import. */
+export interface InstallationAgentsImportResult {
   created?: string[]
   overwritten?: string[]
   renamed?: Record<string, string>
@@ -265,7 +265,7 @@ export interface TeamBootstrapEvent {
 }
 
 export interface TeamBootstrapResource {
-  kind: 'workspace' | 'agent'
+  kind: 'installation' | 'agent'
   name: string
   detail?: string
 }
@@ -309,12 +309,12 @@ export interface PlatformStatusMetrics {
 }
 
 /** A setting's configured value, source, and editability. */
-export type SettingItem = components['schemas']['WorkspaceSettingItem'] & {
+export type SettingItem = components['schemas']['InstallationSettingItem'] & {
   /** Optional reason supplied for a locked sandbox memory setting. */
   lockReason?: 'template' | 'unavailable'
 }
 
-export type BrandSettings = components['schemas']['WorkspaceBrandSettings']
+export type BrandSettings = components['schemas']['InstallationBrandSettings']
 
 export type HealthResponse = {
   status: string
@@ -374,29 +374,8 @@ export type NotificationListResponse = components['schemas']['NotificationPage']
 export type Repository = components['schemas']['RepositoryView']
 export type RepositoryInput = components['schemas']['RepositoryInput']
 
-export type SoloStatus = 'starting' | 'running' | 'stopping' | 'stopped' | 'closed' | 'error'
-
-export interface SoloSandboxInfo {
-  id: number
-  name: string
-  /** pulling | creating | running | error | stopped */
-  status: string
-  containerStatus?: string
-  connected: boolean
-  hasCodeServer: boolean
-  /** Live views only: a running session whose sandbox the platform paused. */
-  paused?: boolean
-  error?: string
-  createdAt?: string
-  /** "snapshot" (E2B, idle-reclaimed) or "files" (Docker/Kubernetes). */
-  recoveryKind?: string
-  /** Start of the idle interval; IDE and terminal traffic do not move it. */
-  modelActiveAt?: string
-  /** When idle reclaim saves and pauses the sandbox (live views only). */
-  destroyAt?: string
-  /** Open local IDE connections through the SSH gateway. */
-  externalSessions?: number
-}
+export type ConversationStatus = components['schemas']['ConversationView']['status']
+export type ConversationSandboxInfo = components['schemas']['ConversationResidentView']
 
 /** GET /api/ssh-gateway. Host empty means the host name the page was opened with. */
 export interface SSHGatewayInfo {
@@ -412,7 +391,7 @@ export interface SSHGatewayInfo {
 
 export type UserSSHKey = components['schemas']['IdentitySSHKey']
 
-/** One repository frozen into a Solo session at launch. */
+/** One repository frozen into a Conversation at launch. */
 export interface SessionRepo {
   position: number
   repositoryId: string
@@ -422,13 +401,13 @@ export interface SessionRepo {
   branch?: string
 }
 
-export interface SoloSession {
+export interface Conversation {
   projectId?: string
   workDir?: string
   spaceId?: string
   sourceSessionId?: string
   workspaceDeleted?: boolean
-  turnStates?: Record<string, components['schemas']['SoloTurnState']>
+  turnStates?: Record<string, components['schemas']['ConversationTurnState']>
   id: string
   userId: string
   title: string
@@ -453,10 +432,8 @@ export interface SoloSession {
   /** Ordered repositories frozen at launch. Empty means an empty workspace. */
   repos?: SessionRepo[]
   sandboxId?: number
-  status: SoloStatus
+  status: ConversationStatus
   error?: string
-  /** The environment skips automatic idle reclaim. */
-  keepAlive?: boolean
   /** Docker/Kubernetes environments are never idle-reclaimed; keep-alive does not apply. */
   idleReclaimExempt?: boolean
   restarts: number
@@ -470,14 +447,14 @@ export interface SoloSession {
   busy: boolean
   waiting: number
   steerable?: boolean
-  sandbox?: SoloSandboxInfo
+  sandbox?: ConversationSandboxInfo
   backend?: BackendId | string
   skills?: string[]
   model?: string
   capabilities?: AgentCapabilities
 }
 
-export interface SoloResources {
+export interface ConversationResources {
   sessionId: string
   artifacts: Artifact[]
   previewArtifact: string
@@ -485,7 +462,7 @@ export interface SoloResources {
   preview: PreviewPort | null
 }
 
-export interface SoloTaskInfo {
+export interface ConversationTaskInfo {
   usage: TokenUsage & {
     total: number
     reported: boolean
@@ -497,8 +474,8 @@ export interface SoloTaskInfo {
   }
 }
 
-export interface SoloSessionList {
-  sessions: SoloSession[]
+export interface ConversationList {
+  sessions: Conversation[]
   maxSandboxes: number
   /** Global sandbox slots in use across all backends and purposes. */
   usedSandboxes?: number
@@ -511,7 +488,7 @@ export interface RepoChoice {
   branch?: string
 }
 
-export interface SoloCreateBody {
+export interface ConversationCreateBody {
   agentName: string
   projectId: string
   spaceId: string
@@ -524,7 +501,7 @@ export interface SoloCreateBody {
   title?: string
 }
 
-export type ReferenceKind = 'solo' | 'github_issue' | 'github_pr' | 'github_discussion' | 'artifact'
+export type ReferenceKind = 'conversation' | 'github_issue' | 'github_pr' | 'github_discussion' | 'artifact'
 
 /** What the composer submits; the server resolves everything else. */
 export interface ReferenceInput {
@@ -546,7 +523,7 @@ export interface MessageReference extends ReferenceInput {
   error?: string
 }
 
-export type SoloReferenceCandidate = components['schemas']['SoloReferenceCandidate']
+export type ConversationReferenceCandidate = components['schemas']['ConversationReferenceCandidate']
 export type GitHubReferenceCandidate = components['schemas']['GitHubReferenceCandidate']
 export type ArtifactReferenceCandidate = components['schemas']['ArtifactReferenceCandidate']
 export type ReferenceSearchLane = components['schemas']['ReferenceSearchLane']
@@ -569,7 +546,7 @@ export function queueSteerMark(raw: unknown): QueueSteerMark | undefined {
   return raw === 'pending' || raw === 'queued' ? raw : undefined
 }
 
-export interface SoloMessage {
+export interface ConversationMessage {
   files?: ArtifactAttachment[]
   turnId?: string
   id: string
@@ -593,9 +570,9 @@ export interface SoloMessage {
   createdAt: string
 }
 
-/** One page of a Solo history, oldest first. */
-export interface SoloMessagePage {
-  messages: SoloMessage[]
+/** One page of a Conversation history, oldest first. */
+export interface ConversationMessagePage {
+  messages: ConversationMessage[]
   /** Older messages precede the page. */
   hasMore: boolean
 }

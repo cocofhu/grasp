@@ -4,7 +4,7 @@
     tags: [repositories]
     summary: List repositories available to projects and workspaces
     description: Repositories with recent use come first, followed by unused repositories in reverse update order.
-    security: [{WorkspaceSession: []}]
+    security: [{InstallationSession: []}]
     responses:
       '200':
         description: The ordered repository catalog.
@@ -20,7 +20,7 @@
     operationId: createRepository
     tags: [repositories]
     summary: Register a Git repository
-    security: [{WorkspaceSession: []}]
+    security: [{InstallationSession: []}]
     requestBody:
       required: true
       content:
@@ -43,9 +43,9 @@
   get:
     operationId: getRepository
     tags: [repositories]
-    summary: Get a repository and its active Solo session count
-    description: Counts each starting or running Solo session that includes the repository in its frozen selection. If the activity query fails, the count is zero.
-    security: [{WorkspaceSession: []}]
+    summary: Get a repository and its active Conversation count
+    description: Counts each starting or running Conversation that includes the repository in its frozen selection. If the activity query fails, the count is zero.
+    security: [{InstallationSession: []}]
     responses:
       '200':
         description: Repository details and the active session count.
@@ -61,7 +61,7 @@
     tags: [repositories]
     summary: Replace a repository's editable settings
     description: The updated settings apply to future selections. Existing sessions retain their frozen clone location and branch.
-    security: [{WorkspaceSession: []}]
+    security: [{InstallationSession: []}]
     requestBody:
       required: true
       content:
@@ -80,7 +80,7 @@
     operationId: deleteRepository
     tags: [repositories]
     summary: Remove a repository
-    security: [{WorkspaceSession: []}]
+    security: [{InstallationSession: []}]
     responses:
       '200':
         description: The repository was deleted.

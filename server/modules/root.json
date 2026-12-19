@@ -16,7 +16,7 @@
     "/_internal/doctor",
     "/api/health",
     "/api/live",
-    "/api/workspace/maintenance"
+    "/api/installation/maintenance"
   ],
   "tables": [],
   "deps": [
@@ -43,11 +43,11 @@
     "sandbox",
     "sandboxops",
     "share",
-    "solo",
-    "soloflow",
+    "conversation",
+    "conversationops",
     "sshgateway",
     "tokenledger",
-    "workspace",
+    "installation",
     "workspacechanges"
   ]
 }

@@ -16,7 +16,6 @@ import (
 
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/internal/models"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/workspacechanges/api"
 	"github.com/cocofhu/grasp/internal/workspacechanges/internal/store"
@@ -69,7 +68,7 @@ func TestSpaceBaselineSurvivesIndependentClone(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = database.Close(db) })
-	scope := api.Scope{Kind: api.SpaceOwner, OwnerID: "run-baseline", Workspace: "workspace",
+	scope := api.Scope{SpaceID: "run-baseline", Workspace: "workspace",
 		Repos: []api.Repo{{RepoDirName: repoName}}}
 	service := New(db, 0, testOwners(db))
 	service.Initialize(ctx, &sandbox.Sandbox{WorkspaceDir: first}, scope)
@@ -117,7 +116,7 @@ func TestSpaceBaselineSurvivesIndependentClone(t *testing.T) {
 		t.Fatalf("comparison used the wrong tree: %+v", repo)
 	}
 	snap := snapshotView(archived)
-	file, err := service.File(ctx, scope.Kind, scope.OwnerID, snap.ID, snap.Repos[0].Files[0].ID)
+	file, err := service.File(ctx, scope.SpaceID, snap.ID, snap.Repos[0].Files[0].ID)
 	if err != nil || file.Before == nil || file.After == nil || *file.Before != "original run checkout\n" || *file.After != "new work from the second sandbox\n" {
 		t.Fatalf("incorrect archive %+v (%v)", file, err)
 	}
@@ -162,7 +161,7 @@ func TestRetryExtendsBaselineBeforeComparingLateTurn(t *testing.T) {
 		return cmd.CombinedOutput()
 	})()
 	members := []api.Repo{setup("web")}
-	scope := api.Scope{Kind: api.SpaceOwner, OwnerID: "space", Workspace: "space", Repos: members}
+	scope := api.Scope{SpaceID: "space", Workspace: "space", Repos: members}
 	owners := testOwners(db)
 	owners.Members = func(*gorm.DB, string) ([]api.Repo, error) { return members, nil }
 	service := New(db, 0, owners)
@@ -198,8 +197,8 @@ func TestStaleComparisonCannotReplaceExpandedBaseline(t *testing.T) {
 	ctx := t.Context()
 	owners := testOwners(db)
 	svc := New(db, 0, owners)
-	scope := api.Scope{Kind: api.SpaceOwner, OwnerID: "space", Workspace: "space", Repos: []api.Repo{{RepoDirName: "web"}}}
-	baseline := store.WorkspaceChangeBaseline{OwnerKind: models.WorkspaceChangeKind(scope.Kind), OwnerID: scope.OwnerID, Trees: api.Trees{"web": {Ref: "original", Pack: "one"}, "api": {Ref: "retry"}}}
+	scope := api.Scope{SpaceID: "space", Workspace: "space", Repos: []api.Repo{{RepoDirName: "web"}}}
+	baseline := store.WorkspaceChangeBaseline{SpaceID: scope.SpaceID, Trees: api.Trees{"web": {Ref: "original", Pack: "one"}, "api": {Ref: "retry"}}}
 	if err := db.Create(&baseline).Error; err != nil {
 		t.Fatal(err)
 	}

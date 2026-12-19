@@ -6,8 +6,8 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/envauth"
-	"github.com/cocofhu/grasp/internal/models"
 	repositoryapi "github.com/cocofhu/grasp/internal/repositories/api"
+	"github.com/cocofhu/grasp/internal/repositories/api/reporef"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 )
 
@@ -111,7 +111,7 @@ func TestCloneReposAddsRepositoryAuthorAndCredential(t *testing.T) {
 		}
 		return p.CommitName, p.CommitEmail, p.CredentialID, true
 	}
-	repos := []models.SessionRepo{
+	repos := []reporef.SessionRepo{
 		{RepositoryID: "p1", RepoURL: "https://github.com/team/web.git", RepoDirName: "web", Branch: "main"},
 		{RepositoryID: "p2", RepoURL: "https://github.com/team/api.git"},
 		{RepositoryID: "gone", RepoURL: "https://github.com/team/old.git", RepoDirName: "old"},

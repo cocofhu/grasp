@@ -4,9 +4,10 @@ import (
 	"context"
 	"time"
 
+	"gorm.io/gorm"
+
 	"github.com/cocofhu/grasp/internal/credential/api"
 	"github.com/cocofhu/grasp/internal/database"
-	"gorm.io/gorm"
 )
 
 type Store struct {

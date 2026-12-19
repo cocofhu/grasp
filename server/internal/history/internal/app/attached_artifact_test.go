@@ -9,7 +9,7 @@ import (
 
 func TestArtifactReferenceMustBelongToThisChatAndContext(t *testing.T) {
 	svc, db, sb := conversationHistoryFixture(t)
-	saved := models.SoloMessage{ID: "request", SessionID: sb.SessionID, Role: models.SoloMessageRoleUser,
+	saved := models.ConversationMessage{ID: "request", SessionID: sb.SessionID, Role: models.ConversationMessageRoleUser,
 		References: []models.MessageReference{
 			{ID: "ref_%", Kind: models.ReferenceKindArtifact, Target: "file", Anchor: "4"},
 			{ID: "invalid", Kind: models.ReferenceKindArtifact, Target: "file", Anchor: "0"},
@@ -26,7 +26,7 @@ func TestArtifactReferenceMustBelongToThisChatAndContext(t *testing.T) {
 			t.Fatalf("opened an unpinned reference %q", key)
 		}
 	}
-	if err := db.Model(&models.SoloSession{}).Where("id = ?", sb.SessionID).Update("context_id", "new").Error; err != nil {
+	if err := db.Model(&models.Conversation{}).Where("id = ?", sb.SessionID).Update("context_id", "new").Error; err != nil {
 		t.Fatal(err)
 	}
 	if _, _, err := svc.ResolveArtifactReference(lang.EN, sb.SessionID, "ref_%"); err == nil {

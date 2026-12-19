@@ -297,7 +297,7 @@ a.hero-explore:hover { background: var(--accent-soft); }
 .product-dialog img { display: block; width: auto; max-width: min(94vw, 95rem); max-height: 83dvh; border-radius: .45rem; transform-origin: top left; }
 .product-dialog button { display: block; margin: 0 0 .55rem auto; padding: .35rem .72rem; border: 1px solid #ffffff38; border-radius: .4rem; background: #18181bcc; color: #fff; }
 
-/* —— Solo & IDE scene mockups (neutral zinc) —— */
+/* —— Conversation & IDE scene mockups (neutral zinc) —— */
 .composer-scene, .ide-scene {
   display: grid; position: relative; width: 100%; aspect-ratio: 1.6; margin: 0;
   overflow: hidden; border: 1px solid var(--line); border-radius: .75rem;
@@ -306,11 +306,11 @@ a.hero-explore:hover { background: var(--accent-soft); }
   grid-template-columns: minmax(0, 1.12fr) minmax(0, .88fr); gap: clamp(.6rem, 1.2vw, 1rem);
   padding: clamp(.7rem, 1.3vw, 1.1rem); background: var(--bg); color: var(--ink);
 }
-.solo-chat { display: flex; flex-direction: column; gap: clamp(.4rem, .8vw, .6rem); min-width: 0; }
-.solo-head { display: flex; align-items: center; gap: .5rem; padding-bottom: clamp(.25rem, .6vw, .45rem); color: var(--ink); font: 600 clamp(.78rem, 1vw, .9rem)/1.3 var(--font); }
-.solo-head img { width: 1.5rem; height: auto; }
-.solo-head span { margin-left: auto; padding: .12rem .55rem; border-radius: 99rem; color: #166534; background: #ecfdf5; font-size: .78em; font-weight: 500; }
-.solo-head span::before { content: ""; display: inline-block; width: .42rem; height: .42rem; margin-right: .35rem; border-radius: 50%; background: #22c55e; vertical-align: .08em; }
+.conversation-chat { display: flex; flex-direction: column; gap: clamp(.4rem, .8vw, .6rem); min-width: 0; }
+.conversation-head { display: flex; align-items: center; gap: .5rem; padding-bottom: clamp(.25rem, .6vw, .45rem); color: var(--ink); font: 600 clamp(.78rem, 1vw, .9rem)/1.3 var(--font); }
+.conversation-head img { width: 1.5rem; height: auto; }
+.conversation-head span { margin-left: auto; padding: .12rem .55rem; border-radius: 99rem; color: #166534; background: #ecfdf5; font-size: .78em; font-weight: 500; }
+.conversation-head span::before { content: ""; display: inline-block; width: .42rem; height: .42rem; margin-right: .35rem; border-radius: 50%; background: #22c55e; vertical-align: .08em; }
 .composer-request {
   padding: clamp(.6rem, 1.1vw, .95rem); color: var(--ink); background: #fff;
   border: 1px solid var(--line-strong); border-radius: .65rem;
@@ -341,30 +341,30 @@ a.hero-explore:hover { background: var(--accent-soft); }
   content: ""; flex: none; width: 1rem; height: 1rem; border-radius: 50%;
   background: #18181b url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m4.5 8.2 2.3 2.3 4.7-4.9' fill='none' stroke='white' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/100% no-repeat;
 }
-.solo-diff {
+.conversation-diff {
   --on: clamp(0, calc((var(--scene-progress, 1) - var(--at)) * 9), 1);
   display: flex; align-items: center; gap: .55rem; margin: 0; padding: .48rem .75rem;
   border: 1px solid var(--line); border-radius: .5rem; background: #fff;
   color: var(--subtle); font: 400 clamp(.7rem, .92vw, .8rem)/1.4 var(--font); opacity: var(--on); transform: translateY(calc((1 - var(--on)) * 8px));
 }
-.solo-diff code { overflow: hidden; color: var(--ink); font: 500 1em var(--mono); text-overflow: ellipsis; white-space: nowrap; }
-.solo-diff b, .solo-diff i { font: 600 1em var(--mono); font-style: normal; }
-.solo-diff b { margin-left: auto; color: #15803d; }
-.solo-diff i { color: #b91c1c; }
-.solo-reply {
+.conversation-diff code { overflow: hidden; color: var(--ink); font: 500 1em var(--mono); text-overflow: ellipsis; white-space: nowrap; }
+.conversation-diff b, .conversation-diff i { font: 600 1em var(--mono); font-style: normal; }
+.conversation-diff b { margin-left: auto; color: #15803d; }
+.conversation-diff i { color: #b91c1c; }
+.conversation-reply {
   --on: clamp(0, calc((var(--scene-progress, 1) - var(--at)) * 12), 1);
   display: flex; align-items: flex-start; gap: .5rem; margin: auto 0 0; padding: .58rem .75rem;
   border: 1px solid var(--line); border-radius: .55rem;
   color: #27272a; background: var(--surface); font: 400 clamp(.72rem, .95vw, .84rem)/1.5 var(--font);
   opacity: var(--on); transform: translateY(calc((1 - var(--on)) * 8px));
 }
-.solo-reply img { flex: none; margin-top: .15rem; }
-.solo-terminal { display: flex; flex-direction: column; min-width: 0; overflow: hidden; border-radius: .65rem; background: #18181b; box-shadow: inset 0 0 0 1px #ffffff14; }
-.solo-terminal__bar { display: flex; align-items: center; gap: .32rem; padding: .52rem .7rem; border-bottom: 1px solid #27272a; }
-.solo-terminal__bar i { width: .48rem; height: .48rem; border-radius: 50%; background: #3f3f46; }
-.solo-terminal__bar span { margin-left: .4rem; color: #a1a1aa; font: 400 .7rem/1 var(--mono); }
-.solo-terminal pre { display: grid; align-content: start; gap: .28rem; margin: 0; padding: clamp(.6rem, 1.1vw, .95rem); color: #e4e4e7; font: 400 clamp(.64rem, .86vw, .78rem)/1.5 var(--mono); white-space: pre-wrap; }
-.solo-terminal pre span { --on: clamp(0, calc((var(--scene-progress, 1) - var(--at)) * 14), 1); opacity: var(--on); transform: translateX(calc((1 - var(--on)) * -6px)); }
+.conversation-reply img { flex: none; margin-top: .15rem; }
+.conversation-terminal { display: flex; flex-direction: column; min-width: 0; overflow: hidden; border-radius: .65rem; background: #18181b; box-shadow: inset 0 0 0 1px #ffffff14; }
+.conversation-terminal__bar { display: flex; align-items: center; gap: .32rem; padding: .52rem .7rem; border-bottom: 1px solid #27272a; }
+.conversation-terminal__bar i { width: .48rem; height: .48rem; border-radius: 50%; background: #3f3f46; }
+.conversation-terminal__bar span { margin-left: .4rem; color: #a1a1aa; font: 400 .7rem/1 var(--mono); }
+.conversation-terminal pre { display: grid; align-content: start; gap: .28rem; margin: 0; padding: clamp(.6rem, 1.1vw, .95rem); color: #e4e4e7; font: 400 clamp(.64rem, .86vw, .78rem)/1.5 var(--mono); white-space: pre-wrap; }
+.conversation-terminal pre span { --on: clamp(0, calc((var(--scene-progress, 1) - var(--at)) * 14), 1); opacity: var(--on); transform: translateX(calc((1 - var(--on)) * -6px)); }
 .term-prompt { color: #c4b5fd; }
 .term-pass { color: #86efac; }
 .term-total { margin-top: .35rem; color: #fff; font-weight: 600; }

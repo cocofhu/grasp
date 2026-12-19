@@ -96,16 +96,17 @@ async function generate() {
     files.set(`openapi/${name}.d.ts`, header + "import type { components } from './components';\n\n" + astToString(declarations(ast, ['paths', 'operations'])));
   }
   const alias = (name) => name.replace(/-/g, '_');
+  const additional = await connectDeclarations(spec);
   const index = [
     header.trimEnd(),
-    "import type { components } from './openapi/components';",
+    ...(additional.includes('components[') ? ["import type { components } from './openapi/components';"] : []),
     ...modules.map((name) => `import type { paths as ${alias(name)}Paths, operations as ${alias(name)}Operations } from './openapi/${name}';`),
     '',
     "export type { components, webhooks, $defs } from './openapi/components';",
     '/** Every path of the API; each module declares its own in ./openapi/<module>.d.ts. */',
     `export interface paths extends ${modules.map((name) => `${alias(name)}Paths`).join(', ')} {}`,
     `export interface operations extends ${modules.map((name) => `${alias(name)}Operations`).join(', ')} {}`,
-  ].join('\n') + '\n' + await connectDeclarations(spec);
+  ].join('\n') + '\n' + additional;
   files.set('openapi.d.ts', index);
   return files;
 }

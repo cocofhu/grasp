@@ -6,9 +6,10 @@ import (
 	"fmt"
 	"testing"
 
+	"gorm.io/gorm"
+
 	"github.com/cocofhu/grasp/internal/models"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
-	"gorm.io/gorm"
 )
 
 func TestColdRestoreFinalCommitFailureKeepsAllocatedCapacity(t *testing.T) {
@@ -41,23 +42,23 @@ func TestColdRestoreFinalCommitFailureKeepsAllocatedCapacity(t *testing.T) {
 	}
 }
 
-func TestColdSoloBridgeRetryDoesNotOverwriteRestoredWorkspace(t *testing.T) {
+func TestColdConversationBridgeRetryDoesNotOverwriteRestoredWorkspace(t *testing.T) {
 	f := newStopFixture(t)
 	f.stop(t)
 	row := f.recovery(t)
-	// An idle-saved Solo session stays open and wakes on its next message.
-	f.db.Model(&models.SoloSession{}).Where("id = ?", f.id).Update("status", models.SoloStatusRunning)
-	f.sbx.soloBridgeReady = func(context.Context, *sandbox.Sandbox) error {
+	// An idle-saved Conversation stays open and wakes on its next message.
+	f.db.Model(&models.Conversation{}).Where("id = ?", f.id).Update("status", models.ConversationStatusRunning)
+	f.sbx.conversationBridgeReady = func(context.Context, *sandbox.Sandbox) error {
 		return errors.New("bridge connection delayed")
 	}
-	if err := f.sbx.EnsureSoloRunning(context.Background(), row.ID); err == nil {
+	if err := f.sbx.Wake(context.Background(), row.ID); err == nil {
 		t.Fatal("bridge failure was hidden")
 	}
 	if fresh := f.recovery(t); fresh.Status != "running" || len(f.exec.restoredArchives()) != 1 {
 		t.Fatal("completed restore was not retained for a delayed bridge")
 	}
-	f.sbx.soloBridgeReady = func(context.Context, *sandbox.Sandbox) error { return nil }
-	if err := f.sbx.EnsureSoloRunning(context.Background(), row.ID); err != nil {
+	f.sbx.conversationBridgeReady = func(context.Context, *sandbox.Sandbox) error { return nil }
+	if err := f.sbx.Wake(context.Background(), row.ID); err != nil {
 		t.Fatal(err)
 	}
 	if len(f.exec.restoredArchives()) != 1 {

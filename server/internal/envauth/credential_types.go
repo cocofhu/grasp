@@ -14,7 +14,7 @@ const (
 	CredentialTypeCustom CredentialType = "custom"
 )
 
-// CredentialPurpose describes use of a workspace credential in Credential.Purpose.
+// CredentialPurpose describes use of a installation credential in Credential.Purpose.
 //
 //grasp:enum
 type CredentialPurpose string

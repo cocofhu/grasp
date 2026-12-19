@@ -6,11 +6,11 @@ import { loadAppMessages } from '@/test/appMessages'
 import { i18n } from '@/lib/shared/i18n'
 import { api } from '@/lib/api/api'
 import { useAuth } from '@/lib/composables/useAuth'
-import { discardDrafts } from '@/lib/solo/sessionDrafts'
-import { resetProjects, useProjects } from '@/lib/solo/useProjects'
+import { discardDrafts } from '@/lib/conversation/sessionDrafts'
+import { resetProjects, useProjects } from '@/lib/conversation/useProjects'
 import type { Project, Space } from '@/lib/api/clients/projectsClient'
-import type { SoloSession } from '@/lib/api/apiTypes'
-import SoloModelSelect from '@/components/solo/SoloModelSelect.vue'
+import type { Conversation } from '@/lib/api/apiTypes'
+import ConversationModelSelect from '@/components/conversation/ConversationModelSelect.vue'
 import DashboardView from './DashboardView.vue'
 import ProjectTree from '@/components/projects/ProjectTree.vue'
 import ProjectManager from '@/components/projects/ProjectManager.vue'
@@ -37,17 +37,17 @@ const chat = {
   projectId: 'shop',
   spaceId: 'root',
   title: 'Audit',
-  agentName: 'Solo',
+  agentName: 'Conversation',
   backend: 'opencode',
   status: 'running',
-} as SoloSession
+} as Conversation
 
 async function render() {
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
       { path: '/dashboard', component: DashboardView },
-      { path: '/solo/:id?', component: { render: () => null } },
+      { path: '/conversations/:id?', component: { render: () => null } },
       { path: '/agents', component: { render: () => null } },
     ],
   })
@@ -72,14 +72,15 @@ beforeEach(() => {
   resetProjects()
   discardDrafts()
   vi.spyOn(api, 'listProjects').mockResolvedValue({ projects: structuredClone(projects) })
-  vi.spyOn(api, 'listSoloSessions').mockResolvedValue({ sessions: [chat], maxSandboxes: 4, usedSandboxes: 1 })
-  vi.spyOn(api, 'listAgents').mockResolvedValue([{ name: 'Solo' }] as never)
+  vi.spyOn(api, 'listConversations').mockResolvedValue({ sessions: [chat], maxSandboxes: 4, usedSandboxes: 1 })
+  vi.spyOn(api, 'cliModels').mockResolvedValue({ models: [] })
+  vi.spyOn(api, 'listAgents').mockResolvedValue([{ name: 'Conversation' }] as never)
   vi.spyOn(api, 'listRepositories').mockResolvedValue([])
   vi.spyOn(api, 'listModelConfigurations').mockResolvedValue({ items: [] })
   vi.spyOn(api, 'listModelConnections').mockResolvedValue({ items: [] })
   vi.spyOn(api, 'listCredentials').mockResolvedValue({ items: [] })
-  vi.spyOn(api, 'createSoloSession').mockResolvedValue({ ...chat, id: 'new' })
-  vi.spyOn(api, 'sendSoloTurn').mockResolvedValue({ userMsgId: 'queued' } as never)
+  vi.spyOn(api, 'createConversation').mockResolvedValue({ ...chat, id: 'new' })
+  vi.spyOn(api, 'sendConversationTurn').mockResolvedValue({ userMsgId: 'queued' } as never)
 })
 afterEach(() => {
   vi.restoreAllMocks()
@@ -88,7 +89,7 @@ afterEach(() => {
 
 describe('project dashboard', () => {
   it('lists peer projects and omits models and vendor logos from chat rows and tooltips', async () => {
-    vi.spyOn(api, 'listSoloSessions').mockResolvedValue({
+    vi.spyOn(api, 'listConversations').mockResolvedValue({
       sessions: [{ ...chat, initialModelId: 'deepseek/deepseek-flash', currentModelId: 'openai/gpt-5' }],
       maxSandboxes: 4,
     })
@@ -102,11 +103,11 @@ describe('project dashboard', () => {
     const link = wrapper.get('[data-testid="project-chat-chat"]')
     const home = wrapper.get('[data-testid="dashboard"]')
     expect(home.text()).not.toContain(chat.title)
-    expect(home.find('a[href="/solo"]').exists()).toBe(false)
+    expect(home.find('a[href="/conversations"]').exists()).toBe(false)
     expect(home.find('.recent').exists()).toBe(false)
     expect(link.attributes('title')).toBe('Audit · OpenCode')
     expect(link.html()).not.toMatch(/deepseek|flash|openai|gpt-5|vendor-mark/i)
-    expect(link.find('.solo-dot').exists()).toBe(true)
+    expect(link.find('.conversation-dot').exists()).toBe(true)
     wrapper.unmount()
   })
 
@@ -147,7 +148,7 @@ describe('project dashboard', () => {
 
   it('offers to create the first project without creating one on page load', async () => {
     vi.mocked(api.listProjects).mockResolvedValue({ projects: [] })
-    vi.mocked(api.listSoloSessions).mockResolvedValue({ sessions: [], maxSandboxes: 4 })
+    vi.mocked(api.listConversations).mockResolvedValue({ sessions: [], maxSandboxes: 4 })
     const create = vi.spyOn(api, 'createProject').mockResolvedValue(shop)
     const { wrapper } = await render()
     expect(create).not.toHaveBeenCalled()
@@ -160,7 +161,7 @@ describe('project dashboard', () => {
     expect(create).toHaveBeenCalledWith({ name: 'Shop', repos: [], requestId: expect.any(String) })
     expect(wrapper.get('[data-testid="home-project-trigger"]').text()).toContain('Shop')
     expect(wrapper.get('[data-testid="home-input"]').attributes('disabled')).toBeUndefined()
-    expect(api.createSoloSession).not.toHaveBeenCalled()
+    expect(api.createConversation).not.toHaveBeenCalled()
     wrapper.unmount()
   })
 
@@ -179,7 +180,7 @@ describe('project dashboard', () => {
   it('marks the current chat and its workspace, keeping the tool name on the chat link', async () => {
     const { wrapper: w, router } = await render()
     expect(w.find('.space-heading.current').exists()).toBe(false)
-    await router.push('/solo/chat')
+    await router.push('/conversations/chat')
     await flushPromises()
     expect(w.get('.space-heading.current .space-name').text()).toBe('Shop')
     const link = w.get('[data-testid="project-chat-chat"]')
@@ -202,26 +203,26 @@ describe('project dashboard', () => {
     expect((input.element as HTMLTextAreaElement).value).toBe('Check this')
     await w.get('[data-testid="home-send"]').trigger('click')
     await flushPromises()
-    expect(api.createSoloSession).toHaveBeenCalledWith(
+    expect(api.createConversation).toHaveBeenCalledWith(
       expect.objectContaining({
         projectId: 'notes',
         spaceId: 'home',
-        agentName: 'Solo',
+        agentName: 'Conversation',
         requestId: expect.any(String),
       }),
     )
-    expect(vi.mocked(api.createSoloSession).mock.calls[0]?.[0]).not.toHaveProperty('text')
-    expect(api.sendSoloTurn).toHaveBeenCalledWith(
+    expect(vi.mocked(api.createConversation).mock.calls[0]?.[0]).not.toHaveProperty('text')
+    expect(api.sendConversationTurn).toHaveBeenCalledWith(
       'new',
       expect.objectContaining({ text: 'Check this', clientMessageId: expect.any(String) }),
     )
-    expect(router.currentRoute.value.path).toBe('/solo/new')
+    expect(router.currentRoute.value.path).toBe('/conversations/new')
     w.unmount()
   })
 
   it.each([false, true])('keeps one submission through remount and preserves newer edits (%s)', async (edit) => {
     let finish!: () => void
-    vi.mocked(api.sendSoloTurn).mockImplementationOnce(() => new Promise(resolve => {
+    vi.mocked(api.sendConversationTurn).mockImplementationOnce(() => new Promise(resolve => {
       finish = () => resolve({ userMsgId: 'first' } as never)
     }))
     const first = await render()
@@ -232,7 +233,7 @@ describe('project dashboard', () => {
     const { wrapper, router } = await render()
     const input = wrapper.get<HTMLTextAreaElement>('[data-testid="home-input"]')
     await wrapper.get('[data-testid="home-send"]').trigger('click')
-    expect(api.createSoloSession).toHaveBeenCalledTimes(1)
+    expect(api.createConversation).toHaveBeenCalledTimes(1)
     if (edit) {
       await input.setValue('New draft')
       useProjects().selection.value = 'shop'
@@ -245,14 +246,14 @@ describe('project dashboard', () => {
     expect(input.element.value).toBe(edit ? 'New draft' : '')
     expect(router.currentRoute.value.path).toBe('/dashboard')
     if (!edit) await wrapper.get('[data-testid="home-send"]').trigger('click')
-    expect(api.sendSoloTurn).toHaveBeenCalledTimes(1)
-    expect(api.sendSoloTurn).toHaveBeenCalledWith('new', expect.objectContaining({ text: 'Original' }))
+    expect(api.sendConversationTurn).toHaveBeenCalledTimes(1)
+    expect(api.sendConversationTurn).toHaveBeenCalledWith('new', expect.objectContaining({ text: 'Original' }))
     wrapper.unmount()
   })
 
   it.each([true, false])('recovers the selected model and create ID unless explicitly changed (change=%s)', async (change) => {
     vi.mocked(api.listAgents).mockResolvedValue([{
-      name: 'Solo', acpBackend: 'codex', modelBinding: { kind: 'configuration', configurationId: 'config' },
+      name: 'Conversation', acpBackend: 'codex', modelBinding: { kind: 'configuration', configurationId: 'config' },
     }] as never)
     vi.mocked(api.listModelConfigurations).mockResolvedValue({ items: [{
       id: 'config', backend: 'codex', state: 'active', name: 'Example',
@@ -263,9 +264,9 @@ describe('project dashboard', () => {
       id: 'provider', state: 'active', credentialId: 'key', models: [{ id: 'primary' }, { id: 'aux', reasoningEfforts: ['low', 'high'] }],
       modelServiceTiers: { aux: ['fast'] },
     }] } as never)
-    vi.mocked(api.createSoloSession).mockRejectedValueOnce(new Error('lost response'))
+    vi.mocked(api.createConversation).mockRejectedValueOnce(new Error('lost response'))
     const first = await render()
-    const picker = first.wrapper.getComponent(SoloModelSelect)
+    const picker = first.wrapper.getComponent(ConversationModelSelect)
     picker.vm.$emit('update:modelValue', 'aux')
     picker.vm.$emit('update:reasoningEffort', 'low')
     picker.vm.$emit('update:serviceTier', 'fast')
@@ -274,24 +275,24 @@ describe('project dashboard', () => {
     await flushPromises()
     first.wrapper.unmount()
     const { wrapper } = await render()
-    const restored = wrapper.getComponent(SoloModelSelect)
+    const restored = wrapper.getComponent(ConversationModelSelect)
     expect(restored.props()).toMatchObject({ modelValue: 'aux', reasoningEffort: 'low', serviceTier: 'fast' })
     if (change) restored.vm.$emit('update:reasoningEffort', 'high')
     await wrapper.get('[data-testid="home-send"]').trigger('click')
     await flushPromises()
-    const calls = vi.mocked(api.createSoloSession).mock.calls
+    const calls = vi.mocked(api.createConversation).mock.calls
     expect(calls).toHaveLength(2)
     expect(calls[0]![0]).toMatchObject({ initialModelId: 'aux', reasoningEffort: 'low', serviceTier: 'fast' })
     if (change) {
       expect(calls[1]![0].requestId).not.toBe(calls[0]![0].requestId)
       expect(calls[1]![0].reasoningEffort).toBe('high')
     } else expect(calls[1]).toEqual(calls[0])
-    expect(api.sendSoloTurn).toHaveBeenCalledTimes(1)
+    expect(api.sendConversationTurn).toHaveBeenCalledTimes(1)
     wrapper.unmount()
   })
 
   it('retries an unchanged home draft with its original creation ID after navigation', async () => {
-    vi.mocked(api.createSoloSession).mockRejectedValueOnce(new Error('lost response'))
+    vi.mocked(api.createConversation).mockRejectedValueOnce(new Error('lost response'))
     const first = await render()
     await first.wrapper.get('[data-testid="home-input"]').setValue('Original')
     await first.wrapper.get('[data-testid="home-send"]').trigger('click')
@@ -300,10 +301,10 @@ describe('project dashboard', () => {
     const { wrapper } = await render()
     await wrapper.get('[data-testid="home-send"]').trigger('click')
     await flushPromises()
-    const calls = vi.mocked(api.createSoloSession).mock.calls
+    const calls = vi.mocked(api.createConversation).mock.calls
     expect(calls).toHaveLength(2)
     expect(calls[1]).toEqual(calls[0])
-    expect(api.sendSoloTurn).toHaveBeenCalledTimes(1)
+    expect(api.sendConversationTurn).toHaveBeenCalledTimes(1)
     wrapper.unmount()
   })
 
@@ -333,7 +334,7 @@ describe('project dashboard', () => {
     useProjects().selection.value = 'notes'
     await flushPromises()
     expect((input.element as HTMLTextAreaElement).value).toBe('Notes')
-    expect(api.createSoloSession).not.toHaveBeenCalled()
+    expect(api.createConversation).not.toHaveBeenCalled()
     w.unmount()
   })
 
@@ -357,7 +358,7 @@ describe('project dashboard', () => {
     expect(create.mock.calls[0]?.[0]).toEqual({ name: 'Empty', repos: [], requestId: expect.any(String) })
     expect(create.mock.calls[1]).toEqual(create.mock.calls[0])
     expect(useProjects().selection.value).toBe('empty')
-    expect(api.createSoloSession).not.toHaveBeenCalled()
+    expect(api.createConversation).not.toHaveBeenCalled()
     w.unmount()
   })
 })

@@ -6,7 +6,7 @@ import (
 	"github.com/cocofhu/grasp/internal/lang"
 )
 
-// Text the platform stores on a Solo session or a sandbox renders in the
+// Text the platform stores on a Conversation or a sandbox renders in the
 // language of the Agent it serves.
 
 // maxFailureText bounds a failure stored on a record.

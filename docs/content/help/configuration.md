@@ -72,5 +72,5 @@ Grasp 通过 `CONFIG_PATH` 指定配置文件，默认读取 `config.yaml`；沙
 
 1. 分别访问 Grasp `/api/health` 与沙箱网关 `/healthz`，并核对启动日志中打印的后端类型与配置来源。
 2. 打开「设置 → 常规」，确认各项参数的生效值、配置来源与环境变量锁定状态。
-3. 使用目标 Agent 新建一个 Solo 会话，核对所连网关、模板、资源规格与预览入口；可结合[首次运行](/guide/first-run/)逐项核验模型与仓库克隆。
+3. 使用目标 Agent 新建一个 会话，核对所连网关、模板、资源规格与预览入口；可结合[首次运行](/guide/first-run/)逐项核验模型与仓库克隆。
 4. 如需查阅网关与沙箱内部完整参数，见[网关参数](/help/gateway-reference/)及仓库中的[部署参数参考](https://github.com/cocofhu/grasp/blob/main/CONFIGURATION.md)。

@@ -6,7 +6,7 @@
 import type { components } from './components';
 
 export interface paths {
-    "/solo/sessions/{id}/embed-ticket": {
+    "/conversations/{id}/embed-ticket": {
         parameters: {
             query?: never;
             header?: never;
@@ -18,8 +18,8 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Issue a Solo session embed ticket */
-        post: operations["issueSoloEmbedTicket"];
+        /** Issue a Conversation embed ticket */
+        post: operations["issueConversationEmbedTicket"];
         delete?: never;
         options?: never;
         head?: never;
@@ -129,7 +129,7 @@ export interface paths {
         put?: never;
         /**
          * Redeem an authenticated preview drawer ticket
-         * @description Consumes a one-time ticket for a Solo session. Public approval and preview credentials are invalid.
+         * @description Consumes a one-time ticket for a Conversation. Public approval and preview credentials are invalid.
          */
         post: operations["redeemShareEmbedTicket"];
         delete?: never;
@@ -180,7 +180,7 @@ export interface paths {
     };
 }
 export interface operations {
-    issueSoloEmbedTicket: {
+    issueConversationEmbedTicket: {
         parameters: {
             query?: never;
             header?: never;

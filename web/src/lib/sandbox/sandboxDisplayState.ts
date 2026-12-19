@@ -1,4 +1,4 @@
-import type { SoloSession, SoloStatus } from '@/lib/api/apiTypes'
+import type { Conversation, ConversationStatus } from '@/lib/api/apiTypes'
 
 /** One user-facing sandbox state, merged from the session, sandbox and wake flags. */
 export type SandboxDisplayKind =
@@ -7,8 +7,7 @@ export type SandboxDisplayKind =
   | 'busy'
   | 'paused'
   | 'waking'
-  | 'stopping'
-  | 'stopped'
+  | 'closing'
   | 'closed'
   | 'error'
 
@@ -16,20 +15,18 @@ export type SandboxDisplayKind =
 export type SandboxTone = 'ok' | 'pending' | 'idle' | 'err'
 
 /** The primary action the info card offers for a state. */
-export type SandboxAction = 'stop' | 'wake' | 'resume' | 'restart' | null
+export type SandboxAction = 'wake' | 'restart' | null
 
 export interface SandboxDisplayState {
   kind: SandboxDisplayKind
   tone: SandboxTone
   action: SandboxAction
-  /** The action exists but cannot run now (stop while a turn or queue is active). */
-  actionDisabled: boolean
   /** pulling / creating while preparing. */
   step?: string
 }
 
 export interface SandboxDisplayInput {
-  status: SoloStatus | string | undefined
+  status: ConversationStatus | string | undefined
   sandboxStatus?: string
   paused: boolean
   waking: boolean
@@ -43,14 +40,13 @@ const TONES: Record<SandboxDisplayKind, SandboxTone> = {
   busy: 'ok',
   paused: 'idle',
   waking: 'pending',
-  stopping: 'pending',
-  stopped: 'idle',
+  closing: 'pending',
   closed: 'idle',
   error: 'err',
 }
 
-function state(kind: SandboxDisplayKind, action: SandboxAction = null, actionDisabled = false, step?: string): SandboxDisplayState {
-  return { kind, tone: TONES[kind], action, actionDisabled, ...(step ? { step } : {}) }
+function state(kind: SandboxDisplayKind, action: SandboxAction = null, step?: string): SandboxDisplayState {
+  return { kind, tone: TONES[kind], action, ...(step ? { step } : {}) }
 }
 
 export function sandboxDisplayState(input: SandboxDisplayInput): SandboxDisplayState {
@@ -60,18 +56,16 @@ export function sandboxDisplayState(input: SandboxDisplayInput): SandboxDisplayS
       return state('error', 'restart')
     case 'closed':
       return state('closed', 'restart')
-    case 'stopping':
-      return state('stopping')
-    case 'stopped':
-      return state('stopped', 'resume')
+    case 'closing':
+      return state('closing')
     case 'running':
       if (sandboxStatus === 'error') return state('error', 'restart')
       if (input.waking) return state('waking')
       if (input.paused) return state('paused', 'wake')
-      if (input.busy || input.queued > 0) return state('busy', 'stop', true)
-      return state('running', 'stop')
+      if (input.busy || input.queued > 0) return state('busy')
+      return state('running')
     default:
-      return state('preparing', null, false, sandboxStatus === 'pulling' || sandboxStatus === 'creating' ? sandboxStatus : undefined)
+      return state('preparing', null, sandboxStatus === 'pulling' || sandboxStatus === 'creating' ? sandboxStatus : undefined)
   }
 }
 
@@ -93,7 +87,7 @@ function date(value?: string): Date | undefined {
   return Number.isNaN(d.getTime()) ? undefined : d
 }
 
-export function sandboxLifecycle(session: Pick<SoloSession, 'sandbox' | 'keepAlive' | 'idleReclaimExempt'>): SandboxLifecycle {
+export function sandboxLifecycle(session: Pick<Conversation, 'sandbox' | 'idleReclaimExempt'>): SandboxLifecycle {
   const sb = session.sandbox
   const recovery = sb?.recoveryKind
   const kind = recovery === 'snapshot' || recovery === 'files' ? recovery : session.idleReclaimExempt ? 'files' : 'unknown'
@@ -101,7 +95,7 @@ export function sandboxLifecycle(session: Pick<SoloSession, 'sandbox' | 'keepAli
   const destroyAt = date(sb?.destroyAt)
   let reclaim: SandboxReclaim = 'none'
   if (session.idleReclaimExempt || kind === 'files') reclaim = 'exempt'
-  else if (session.keepAlive) reclaim = 'keepAlive'
+  else if (sb?.keepAlive) reclaim = 'keepAlive'
   else if (connections > 0) reclaim = 'connected'
   else if (destroyAt) reclaim = 'countdown'
   return { kind, reclaim, connections, ...(destroyAt ? { destroyAt } : {}), ...(date(sb?.modelActiveAt) ? { modelActiveAt: date(sb?.modelActiveAt) } : {}) }

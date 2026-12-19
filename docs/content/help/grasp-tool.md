@@ -41,7 +41,7 @@ keywords: [MCP, grasp-tool, 工具目录, 产物, 预览, 对话历史, workspac
 | --- | --- |
 | `ask_question(questions)` | 在支持提问的对话中发出结构化单选或多选题，可标记推荐选项。 |
 | `ask_form(fields, title?)` | 收集文本或网址。 |
-| `get_history(view?, cursor?, limit?)` | 读取当前 Solo 会话的摘要，或按页获取消息快照。 |
+| `get_history(view?, cursor?, limit?)` | 读取当前 会话的摘要，或按页获取消息快照。 |
 | `read_reference(ref, view?, cursor?, limit?)` | 读取用户明确引用的会话快照或固定版本产物。GitHub 引用返回读取命令。 |
 
 ## 预览 {#preview}

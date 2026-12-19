@@ -9,13 +9,13 @@ import { Preview, PREVIEW_FRAMES } from "./scenes/Preview";
 import { References, REFERENCES_FRAMES } from "./scenes/References";
 import { S3Backup, S3BACKUP_FRAMES } from "./scenes/S3Backup";
 import { QuickStart, QUICKSTART_FRAMES } from "./scenes/QuickStart";
-import { Solo, SOLO_FRAMES } from "./scenes/Solo";
+import { Conversation, CONVERSATION_FRAMES } from "./scenes/Conversation";
 import { Ssh, SSH_FRAMES } from "./scenes/Ssh";
 import { Transport, TRANSPORT_FRAMES } from "./scenes/Transport";
 
 export const scenes = [
   { id: "quickstart", component: QuickStart, frames: QUICKSTART_FRAMES },
-  { id: "solo", component: Solo, frames: SOLO_FRAMES },
+  { id: "conversation", component: Conversation, frames: CONVERSATION_FRAMES },
   { id: "transport", component: Transport, frames: TRANSPORT_FRAMES },
   { id: "lifecycle", component: Lifecycle, frames: LIFECYCLE_FRAMES },
   { id: "ssh", component: Ssh, frames: SSH_FRAMES },

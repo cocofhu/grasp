@@ -22,7 +22,7 @@ import (
 	"github.com/cocofhu/grasp/internal/envauth"
 	"github.com/cocofhu/grasp/internal/projects/api"
 	"github.com/cocofhu/grasp/internal/projects/internal/store"
-	"github.com/cocofhu/grasp/internal/repository"
+	"github.com/cocofhu/grasp/internal/repositories/api/reporef"
 )
 
 const (
@@ -37,12 +37,21 @@ type Service struct {
 	repositories api.Catalog
 	acquire      api.Acquire
 	resolve      envauth.GitCredentialFunc
+
+	setupMu      sync.Mutex
+	setupCtx     context.Context
+	cancelSetups context.CancelFunc
+	setupWG      sync.WaitGroup
 }
 
 var _ api.Service = (*Service)(nil)
 
 func New(db *gorm.DB, repositories api.Catalog, acquire api.Acquire, resolve envauth.GitCredentialFunc) *Service {
-	return &Service{store: store.New(db), repositories: repositories, acquire: acquire, resolve: resolve}
+	ctx, cancel := context.WithCancel(context.Background())
+	return &Service{
+		store: store.New(db), repositories: repositories, acquire: acquire, resolve: resolve,
+		setupCtx: ctx, cancelSetups: cancel,
+	}
 }
 
 func NewRepositoryReferences(db *gorm.DB) api.RepositoryReferences {
@@ -94,9 +103,9 @@ func validRequest(id, name string) bool {
 		utf8.RuneCountInString(name) <= 160 && !strings.ContainsAny(name, "\r\n\x00")
 }
 
-func (s *Service) snapshot(choices []repository.RepoChoice) ([]repository.SessionRepo, error) {
+func (s *Service) snapshot(choices []reporef.RepoChoice) ([]reporef.SessionRepo, error) {
 	if len(choices) == 0 {
-		return []repository.SessionRepo{}, nil
+		return []reporef.SessionRepo{}, nil
 	}
 	if s.repositories == nil {
 		return nil, apperr.New(http.StatusServiceUnavailable, apperr.APIServiceUnavailable, "catalog unavailable", nil)
@@ -113,7 +122,7 @@ func (s *Service) snapshot(choices []repository.RepoChoice) ([]repository.Sessio
 
 var dirName = regexp.MustCompile(`^[a-zA-Z0-9._-]+$`)
 
-func checkBases(repos []repository.SessionRepo) error {
+func checkBases(repos []reporef.SessionRepo) error {
 	repositories := make(map[string]bool)
 	dirs := map[string]bool{memberDir: true, ".git": true, ".": true, "..": true}
 	for _, repo := range repos {
@@ -237,17 +246,17 @@ func (s *Service) CreateProject(ctx context.Context, user string, in api.Project
 	return list[0], nil
 }
 
-func baseOf(project store.Project, id string) (repository.SessionRepo, bool) {
+func baseOf(project store.Project, id string) (reporef.SessionRepo, bool) {
 	for _, repo := range project.Repos {
 		if repo.RepositoryID == id {
 			return repo, true
 		}
 	}
-	return repository.SessionRepo{}, false
+	return reporef.SessionRepo{}, false
 }
 
-func spaceRepos(project store.Project, sp store.TaskSpace) ([]repository.SessionRepo, error) {
-	repos := make([]repository.SessionRepo, 0, len(sp.Repos))
+func spaceRepos(project store.Project, sp store.TaskSpace) ([]reporef.SessionRepo, error) {
+	repos := make([]reporef.SessionRepo, 0, len(sp.Repos))
 	for _, member := range sp.Repos {
 		if sp.Ready && !member.Ready {
 			continue
@@ -293,7 +302,7 @@ func (s *Service) Resolve(ctx context.Context, user, projectID, spaceID string) 
 	return api.Location{ProjectID: project.ID, SpaceID: sp.ID, Dir: dir, Ready: sp.Ready, Repos: rootRepos, SpaceRepos: repos}, nil
 }
 
-func (s *Service) initialRepos(ctx context.Context, project store.Project) ([]repository.SessionRepo, error) {
+func (s *Service) initialRepos(ctx context.Context, project store.Project) ([]reporef.SessionRepo, error) {
 	root, err := s.space(ctx, project, project.DefaultSpaceID)
 	if err != nil {
 		return nil, err

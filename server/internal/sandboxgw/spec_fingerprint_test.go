@@ -54,7 +54,7 @@ func TestPersistedGitBindingFingerprintSurvivesLanguageSupport(t *testing.T) {
 	spec := Spec{GitCredentials: []GitCredential{{ID: "repo", Kind: RepoCredentialSSH}}}
 	// This digest was stored by the version before languages was added to sandbox environments.
 	if got := SpecFingerprint(spec); got != "64c1a9edccd01960b30b10548e18e29cf3777e83685ed27b96d78d277eeb41d5" {
-		t.Fatalf("existing Solo Git binding would be marked stale: %s", got)
+		t.Fatalf("existing Conversation Git binding would be marked stale: %s", got)
 	}
 }
 

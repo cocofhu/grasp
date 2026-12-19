@@ -7,6 +7,5 @@
   "sandbox_not_ready": "The sandbox is not ready yet.",
   "sandbox_not_running": "The sandbox container is not running (status: {{.Status}}).",
   "sandbox_recovery_failed": "Restoring the sandbox did not finish; you can retry: {{.Detail}}",
-  "session_closed": "The session is closed. Restart it first.",
-  "session_stopped": "Resume the session to continue."
+  "session_closed": "The session is closed. Restart it first."
 }

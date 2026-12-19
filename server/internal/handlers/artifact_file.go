@@ -6,12 +6,13 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
+
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/artifact/api"
 	"github.com/cocofhu/grasp/internal/artifact/httpapi/transport"
 	"github.com/cocofhu/grasp/internal/mcp"
-	"github.com/gin-gonic/gin"
-	"gorm.io/gorm"
 )
 
 func artifactRevisionQuery(c *gin.Context) (int, bool) {
@@ -71,13 +72,13 @@ func (h *Handlers) serveArtifactVersion(c *gin.Context, id string, rev int, down
 func (h *Handlers) ArtifactRouteConfig() transport.Config {
 	return transport.Config{
 		Artifacts: func() api.Service { return h.Arts },
-		User:      h.soloReady,
+		User:      h.conversationReady,
 		Session: func(c *gin.Context, id string) (string, time.Time, bool) {
-			user, ok := h.soloReady(c)
+			user, ok := h.conversationReady(c)
 			if !ok {
 				return "", time.Time{}, false
 			}
-			session, err := h.Solo.SessionRecord(id, user)
+			session, err := h.Conversation.SessionRecord(id, user)
 			if err != nil {
 				writeError(c, err)
 				return "", time.Time{}, false

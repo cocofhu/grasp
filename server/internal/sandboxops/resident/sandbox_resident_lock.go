@@ -5,8 +5,8 @@ import (
 	"sync"
 )
 
-func (s *Service) lockSoloRecovery(ctx context.Context, id uint) (func(), error) {
-	return acquireLock(ctx, &s.soloRecoveryLocks, id)
+func (s *Service) lockSandboxRecovery(ctx context.Context, id uint) (func(), error) {
+	return acquireLock(ctx, &s.sandboxRecoveryLocks, id)
 }
 
 func (s *Service) lockChat(ctx context.Context, id string) (func(), error) {

@@ -12,8 +12,8 @@ export const sandboxInfoToolbarEntry: ConversationToolbarWidget = {
   id: 'sandbox-info',
   order: 20,
   icon: 'info',
-  titleKey: 'pages.solo.sandboxInfo.button',
-  surfaces: ['solo'],
+  titleKey: 'pages.conversation.sandboxInfo.button',
+  surfaces: ['conversation'],
   component: SandboxInfoButton,
   bindings: context => context.sandboxInfo,
 }

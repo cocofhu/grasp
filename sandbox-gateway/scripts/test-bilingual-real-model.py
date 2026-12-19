@@ -39,10 +39,10 @@ WORD = re.compile(r'[A-Za-z\u4e00-\u9fff]')
 
 COPY = {
     'zh-CN': {
-        'solo': '请先用 get_history 工具看一下本会话历史，然后用两句话告诉我：你是谁，以及你能帮我做什么。',
+        'conversation': '请先用 get_history 工具看一下本会话历史，然后用两句话告诉我：你是谁，以及你能帮我做什么。',
     },
     'en': {
-        'solo': 'First use the get_history tool to look at this session, then tell me in two sentences who you are and what you can help me with.',
+        'conversation': 'First use the get_history tool to look at this session, then tell me in two sentences who you are and what you can help me with.',
     },
 }
 
@@ -197,7 +197,7 @@ class Run:
         config = {'server': {'port': port, 'deployment_mode': 'local-demo', 'mcp_advertise': f'http://host.docker.internal:{port}', 'public_advertise': self.base},
                   'database': {'path': str(self.data/'grasp.db')}, 'engine': {'profiles_root': str(self.data/'profiles')},
                   'sandbox': {'gateways': [{'id': 'local', 'url': gw, 'api_key': key, 'transport': 'direct'}], 'runtime_bundle': str(Path(self.args.runtime_bundle).resolve()), 'work_dir': str(self.data/'configs')},
-                  'solo_backup': {'local_dir': str(self.data/'solo-backups')}}
+                  'sandbox_backup': {'local_dir': str(self.data/'sandbox-backups')}}
         cfg = self.data/'config.json'
         cfg.write_text(json.dumps(config))
         cfg.chmod(0o600)
@@ -205,53 +205,53 @@ class Run:
         self.launch([str(Path(self.args.server).resolve()), str(cfg)], senv, 'server')
         self.wait(lambda: self.req('/api/health').get('ready'), 'server', 90)
         code = subprocess.check_output([str(Path(self.args.server).resolve()), 'setup-code', str(cfg)], cwd=ROOT, env=senv, text=True).strip()
-        self.req('/api/auth/setup', {'username': 'admin', 'password': secrets.token_urlsafe(32), 'setup_code': code})
+        self.req('/api/auth/setup', {'username': 'admin', 'password': secrets.token_urlsafe(32), 'setupCode': code})
 
     def req_abs(self, url):
         with urllib.request.urlopen(url, timeout=10) as r:
             return r.status == 200
 
     def onboard(self):
-        cred = self.req('/api/workspace/credentials', {'purpose': 'tool_auth', 'toolId': 'deepseek_harness', 'name': 'DeepSeek', 'value': os.environ['DEEPSEEK_API_KEY']})
-        cfg = self.req('/api/workspace/model-configurations', {'name': 'DeepSeek Flash', 'backend': 'deepseek_harness', 'binding': {'kind': 'platform', 'credentialId': cred['id'], 'modelId': 'deepseek-flash'}, 'state': 'active'})
-        git = self.req('/api/workspace/credentials', {'purpose': 'git', 'provider': 'gitlab', 'name': 'Local git', 'host': f'http://host.docker.internal:{self.git_port}', 'value': 'local-token'})
-        res = self.req('/api/workspace/bootstrap-onboarding', {'modelConfigurationId': cfg['id'], 'language': self.lang, 'repoUrl': self.repo_url, 'repoBranch': 'main', 'repoCredentialId': git['id'], 'commitName': 'Grasp E2E', 'commitEmail': 'e2e@example.com'})
-        self.solo_agent = res['soloAgentId']
+        cred = self.req('/api/installation/credentials', {'purpose': 'tool_auth', 'toolId': 'deepseek_harness', 'name': 'DeepSeek', 'value': os.environ['DEEPSEEK_API_KEY']})
+        cfg = self.req('/api/installation/model-configurations', {'name': 'DeepSeek Flash', 'backend': 'deepseek_harness', 'binding': {'kind': 'platform', 'credentialId': cred['id'], 'modelId': 'deepseek-flash'}, 'state': 'active'})
+        git = self.req('/api/installation/credentials', {'purpose': 'git', 'provider': 'gitlab', 'name': 'Local git', 'host': f'http://host.docker.internal:{self.git_port}', 'value': 'local-token'})
+        res = self.req('/api/installation/bootstrap-onboarding', {'modelConfigurationId': cfg['id'], 'language': self.lang, 'repoUrl': self.repo_url, 'repoBranch': 'main', 'repoCredentialId': git['id'], 'commitName': 'Grasp E2E', 'commitEmail': 'e2e@example.com'})
+        self.conversation_agent = res['conversationAgentId']
         agents = {a['name']: a.get('language', '') for a in self.req('/api/agents')}
         self.report['onboarding'] = {'agents': agents}
         self.log(f'onboarded: agents={agents}')
 
-    def solo(self):
+    def conversation(self):
         project = self.req('/api/projects', {'name': 'Bilingual chat', 'requestId': str(uuid.uuid4())})
-        s = self.req('/api/solo/sessions', {'agentName': self.solo_agent, 'title': 'Solo session',
+        s = self.req('/api/conversations', {'agentName': self.conversation_agent, 'title': 'Conversation',
                                              'projectId': project['id'], 'spaceId': project['defaultSpaceId']})
         if s.get('projectId') != project['id'] or s.get('spaceId') != project['defaultSpaceId']:
-            raise AssertionError('Solo session was not bound to its selected project and workspace')
+            raise AssertionError('Conversation was not bound to its selected project and workspace')
         sid = s['id']
-        self.req('/api/solo/sessions/'+sid+'/turns', {'text': self.copy['solo']})
+        self.req('/api/conversations/'+sid+'/turns', {'text': self.copy['conversation']})
 
         def done():
-            st = self.req('/api/solo/sessions/'+sid)
-            msgs = self.req('/api/solo/sessions/'+sid+'/messages')['messages']
+            st = self.req('/api/conversations/'+sid)
+            msgs = self.req('/api/conversations/'+sid+'/messages')['messages']
             if st.get('status') == 'error':
-                raise RuntimeError('solo session error: '+str(st.get('error')))
+                raise RuntimeError('conversation error: '+str(st.get('error')))
             replies = [m for m in msgs if m['role'] == 'assistant']
             if st.get('busy') or not replies:
                 return None
             return st, msgs, replies[-1]
-        st, msgs, reply = self.wait(done, 'solo reply', self.args.turn_timeout)
+        st, msgs, reply = self.wait(done, 'conversation reply', self.args.turn_timeout)
         tools = [json.loads(e) if isinstance(e, str) else e for e in reply.get('events', [])]
         names = sorted({str(((t.get('data') or {}).get('update') or {}).get('title', '')) for t in tools if ((t.get('data') or {}).get('update') or {}).get('sessionUpdate') == 'tool_call'})
         system = [m['content'] for m in msgs if m['role'] == 'system']
-        self.report['solo'] = {'agentLanguage': st.get('agentLanguage'), 'reply': reply.get('content', ''), 'hanShare': han_share(reply.get('content', '')), 'tools': names, 'status': reply.get('status'), 'error': reply.get('error'), 'system': system}
-        self.log(f'solo reply ({han_share(reply.get("content", ""))} Han): {reply.get("content", "")[:300]!r} tools={names}')
+        self.report['conversation'] = {'agentLanguage': st.get('agentLanguage'), 'reply': reply.get('content', ''), 'hanShare': han_share(reply.get('content', '')), 'tools': names, 'status': reply.get('status'), 'error': reply.get('error'), 'system': system}
+        self.log(f'conversation reply ({han_share(reply.get("content", ""))} Han): {reply.get("content", "")[:300]!r} tools={names}')
 
         status = reply.get('status')
         if status != 'ok' or reply.get('error'):
-            raise AssertionError(f'Solo reply ended with {status}: {reply.get("error")}')
+            raise AssertionError(f'Conversation reply ended with {status}: {reply.get("error")}')
         if st.get('agentLanguage') != self.lang:
-            raise AssertionError(f'Solo language is {st.get("agentLanguage")}, expected {self.lang}')
-        check_language(self.lang, 'Solo reply', [reply.get('content', '')])
+            raise AssertionError(f'Conversation language is {st.get("agentLanguage")}, expected {self.lang}')
+        check_language(self.lang, 'Conversation reply', [reply.get('content', '')])
 
     def stop(self):
         for p in self.procs:
@@ -277,7 +277,7 @@ def main():
         run.start_git()
         run.start_platform()
         run.onboard()
-        run.solo()
+        run.conversation()
     except Exception as e:
         run.report['error'] = str(e)
         run.log(f'error: {e}')

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** Stage placeholder for a Solo sandbox the provider paused; resume shares the composer's action. */
+/** Stage placeholder for a Conversation sandbox the provider paused; resume shares the composer's action. */
 import { useI18n } from 'vue-i18n'
 import AppButton from '@/components/ui/AppButton.vue'
 import Icon from '@/components/ui/Icon.vue'
@@ -16,9 +16,9 @@ const { t } = useI18n()
         <Icon name="user-hold" :size="20" />
       </div>
       <h3 class="mb-1.5 text-[14px] font-semibold text-txt">
-        {{ waking ? t('pages.solo.pausedStage.waking') : t('pages.solo.pausedStage.title') }}
+        {{ waking ? t('pages.conversation.pausedStage.waking') : t('pages.conversation.pausedStage.title') }}
       </h3>
-      <p class="mb-4 text-[12.5px] leading-relaxed text-txt2">{{ t('pages.solo.pausedStage.hint') }}</p>
+      <p class="mb-4 text-[12.5px] leading-relaxed text-txt2">{{ t('pages.conversation.pausedStage.hint') }}</p>
       <AppButton
         size="sm"
         variant="primary"
@@ -27,7 +27,7 @@ const { t } = useI18n()
         :disabled="waking"
         data-testid="react-artifact-sandbox-resume"
         @click="emit('resume')"
-      >{{ waking ? t('pages.solo.wake.waking') : t('pages.solo.wake.action') }}</AppButton>
+      >{{ waking ? t('pages.conversation.wake.waking') : t('pages.conversation.wake.action') }}</AppButton>
     </div>
   </div>
 </template>

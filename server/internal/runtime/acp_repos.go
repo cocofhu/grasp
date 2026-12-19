@@ -3,7 +3,7 @@ package runtime
 import (
 	"strings"
 
-	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/repositories/api/reporef"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 )
 
@@ -22,7 +22,7 @@ func safeRepoName(name string) bool {
 // CloneReposWithRepositoryAuth turns frozen repositories into the ordered clone
 // list. A branch override is keyed by directory. The optional repository lookup
 // adds the current commit author and credential for each repository.
-func CloneReposWithRepositoryAuth(repos []models.SessionRepo, branches map[string]string, repository func(string) (name, email, credentialID string, ok bool)) ([]sandbox.RepoSpec, []RepoCredential) {
+func CloneReposWithRepositoryAuth(repos []reporef.SessionRepo, branches map[string]string, repository func(string) (name, email, credentialID string, ok bool)) ([]sandbox.RepoSpec, []RepoCredential) {
 	seen := map[string]bool{}
 	var specs []sandbox.RepoSpec
 	var creds []RepoCredential

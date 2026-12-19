@@ -5,12 +5,12 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/gin-gonic/gin"
+
 	"github.com/cocofhu/grasp/internal/apperr"
 	auditapi "github.com/cocofhu/grasp/internal/audit/api"
 	deviceapi "github.com/cocofhu/grasp/internal/credential/api/device"
 	"github.com/cocofhu/grasp/internal/models"
-
-	"github.com/gin-gonic/gin"
 )
 
 type deviceStartBody struct {
@@ -28,14 +28,14 @@ func (h *deviceHandlers) githubFlow(c *gin.Context) deviceapi.GitHubDeviceFlow {
 }
 
 // githubDeviceStatus reports whether "Sign in with GitHub" is available.
-// GET /api/workspace/credentials/github/device
+// GET /api/installation/credentials/github/device
 func (h *deviceHandlers) githubDeviceStatus(c *gin.Context) {
 	svc := h.GitHub()
 	c.JSON(http.StatusOK, gin.H{"enabled": svc != nil && svc.Enabled(), "host": deviceapi.GitHubDeviceHost, "scopes": strings.Fields(deviceapi.GitHubDeviceScopes)})
 }
 
 // startGitHubDevice requests a device code. The device_code never leaves the server.
-// POST /api/workspace/credentials/github/device
+// POST /api/installation/credentials/github/device
 func (h *deviceHandlers) startGitHubDevice(c *gin.Context) {
 	svc := h.githubFlow(c)
 	if svc == nil {
@@ -55,7 +55,7 @@ func (h *deviceHandlers) startGitHubDevice(c *gin.Context) {
 }
 
 // pollGitHubDevice checks the authorization once and saves the credential on success.
-// POST /api/workspace/credentials/github/device/:sessionId/poll
+// POST /api/installation/credentials/github/device/:sessionId/poll
 func (h *deviceHandlers) pollGitHubDevice(c *gin.Context) {
 	svc := h.githubFlow(c)
 	if svc == nil {
@@ -73,7 +73,7 @@ func (h *deviceHandlers) pollGitHubDevice(c *gin.Context) {
 			summary, verb = "update credential (github device flow)", "update"
 		}
 		h.RecordAudit(c, auditapi.Record{
-			Action:       models.AuditActionWorkspaceConfig,
+			Action:       models.AuditActionInstallationConfig,
 			ResourceType: "credential", ResourceID: v.ID, Outcome: string(models.AuditOutcomeOK), Summary: summary,
 			Payload: map[string]any{"type": v.Type, "provider": v.Provider, "name": v.Name, "host": v.Host, "githubLogin": out.GitHubLogin, "scopes": out.Scopes, "authMethod": "device_flow", "operation": verb},
 		})
@@ -82,7 +82,7 @@ func (h *deviceHandlers) pollGitHubDevice(c *gin.Context) {
 }
 
 // cancelGitHubDevice drops a session; it is idempotent.
-// DELETE /api/workspace/credentials/github/device/:sessionId
+// DELETE /api/installation/credentials/github/device/:sessionId
 func (h *deviceHandlers) cancelGitHubDevice(c *gin.Context) {
 	svc := h.githubFlow(c)
 	if svc == nil {

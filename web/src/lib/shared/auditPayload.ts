@@ -21,10 +21,10 @@ export function formatAuditSummary(event: AuditEvent): string {
   if (event.action !== 'mcp.call' || !message || typeof message !== 'object') return event.summary
   const { action, detail, reason } = message as Record<string, unknown>
   if (typeof action !== 'string' || !/^[a-z][a-z0-9_]*$/.test(action)) return event.summary
-  const key = `pages.workspace.audit.mcpActions.${action}`
+  const key = `pages.installation.audit.mcpActions.${action}`
   const { t, te } = i18n.global
   if (!te(key)) return event.summary
   const summary = t(key, { detail: typeof detail === 'string' ? detail : '' }).trimEnd()
   if (event.outcome !== 'fail' || typeof reason !== 'string' || !reason) return summary
-  return t('pages.workspace.audit.summaryFailed', { summary, reason })
+  return t('pages.installation.audit.summaryFailed', { summary, reason })
 }

@@ -15,7 +15,7 @@ export type GlobalTokenStatsParams = {
   granularity?: 'hour' | 'day' | 'week' | string
   timezone?: string
   utcOffsetMinutes?: number
-  source?: 'all' | 'solo' | string
+  source?: 'all' | 'conversation' | string
   status?: 'ok' | 'failed' | 'cancelled' | string
   phase?: 'production' | 'interactive' | 'chat' | string
   modelKey?: string

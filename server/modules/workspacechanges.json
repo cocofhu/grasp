@@ -13,7 +13,7 @@
     "plugins/workspace-changes/server"
   ],
   "routes": [
-    "/api/solo/sessions/:id/changes"
+    "/api/conversations/:id/changes"
   ],
   "tables": [
     "WorkspaceChangeBaseline",

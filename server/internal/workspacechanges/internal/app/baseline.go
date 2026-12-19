@@ -8,16 +8,17 @@ import (
 	"maps"
 	"time"
 
+	"github.com/google/uuid"
+	"gorm.io/gorm"
+
 	"github.com/cocofhu/grasp/internal/filestore"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/workspacechanges/api"
 	"github.com/cocofhu/grasp/internal/workspacechanges/internal/store"
-	"github.com/google/uuid"
-	"gorm.io/gorm"
 )
 
 func baselinePin(scope api.Scope, directory string) string {
-	key := fmt.Sprintf("%s/%s/%d/%s", scope.Kind, scope.OwnerID, scope.Generation, directory)
+	key := fmt.Sprintf("%s/%d/%s", scope.SpaceID, scope.Generation, directory)
 	return fmt.Sprintf("refs/grasp/changes/%x", sha256.Sum256([]byte(key)))
 }
 
@@ -27,7 +28,7 @@ func (s *Service) saveBaseline(ctx context.Context, scope api.Scope, row *store.
 
 func (s *Service) publishBaseline(ctx context.Context, scope api.Scope, row *store.WorkspaceChangeBaseline, archiveID string) error {
 	return s.db.For(ctx).WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := s.owners.LockSpace(tx, scope.OwnerID); err != nil {
+		if err := s.owners.LockSpace(tx, scope.SpaceID); err != nil {
 			return err
 		}
 		var live store.WorkspaceChangeBaseline

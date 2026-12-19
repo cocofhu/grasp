@@ -3,7 +3,7 @@ import { computed, onBeforeUnmount, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AppModal from '@/components/ui/AppModal.vue'
 import Icon from '@/components/ui/Icon.vue'
-import SoloPickerShell from '@/components/solo/SoloPickerShell.vue'
+import ConversationPickerShell from '@/components/conversation/ConversationPickerShell.vue'
 import type { SSHGatewayInfo } from '@/lib/api/apiTypes'
 import { copyToClipboard } from '@/lib/shared/copyToClipboard'
 import {
@@ -46,11 +46,11 @@ function link(option: RemoteIDEOption, cn = false) {
 }
 
 function label(option: RemoteIDEOption, cn = false) {
-  return cn ? `${option.label} ${t('pages.solo.sandboxInfo.ide.cnEdition')}` : option.label
+  return cn ? `${option.label} ${t('pages.conversation.sandboxInfo.ide.cnEdition')}` : option.label
 }
 
 const triggerLabel = computed(() => {
-  if (!preferred.value || !preferredOption.value) return t('pages.solo.sandboxInfo.ide.sshConnect')
+  if (!preferred.value || !preferredOption.value) return t('pages.conversation.sandboxInfo.ide.sshConnect')
   return label(preferredOption.value, preferred.value.cn)
 })
 
@@ -79,16 +79,16 @@ onBeforeUnmount(() => {
 })
 
 const infoRows = computed(() => [
-  { key: 'user', label: t('pages.solo.sandboxInfo.ide.user'), value: sshUser(props.sandboxId) },
-  { key: 'host', label: t('pages.solo.sandboxInfo.ide.host'), value: endpoint.value.host },
-  { key: 'port', label: t('pages.solo.sandboxInfo.ide.port'), value: String(endpoint.value.port) },
-  { key: 'path', label: t('pages.solo.sandboxInfo.ide.path'), value: SANDBOX_WORKSPACE },
+  { key: 'user', label: t('pages.conversation.sandboxInfo.ide.user'), value: sshUser(props.sandboxId) },
+  { key: 'host', label: t('pages.conversation.sandboxInfo.ide.host'), value: endpoint.value.host },
+  { key: 'port', label: t('pages.conversation.sandboxInfo.ide.port'), value: String(endpoint.value.port) },
+  { key: 'path', label: t('pages.conversation.sandboxInfo.ide.path'), value: SANDBOX_WORKSPACE },
 ])
 </script>
 
 <template>
   <div class="ide-menu-root" data-testid="sandbox-ide-menu">
-    <SoloPickerShell
+    <ConversationPickerShell
       class="ide-picker"
       :label="triggerLabel"
       test-id="sandbox-ide-picker"
@@ -121,10 +121,10 @@ const infoRows = computed(() => [
       <template #footer="{ close }">
         <button type="button" data-picker-opt data-testid="sandbox-ide-info" @click="openInfo(close)">
           <Icon name="info" :size="15" class="shrink-0 text-txt3" aria-hidden="true" />
-          <span class="flex-1">{{ t('pages.solo.sandboxInfo.ide.info') }}</span>
+          <span class="flex-1">{{ t('pages.conversation.sandboxInfo.ide.info') }}</span>
         </button>
       </template>
-    </SoloPickerShell>
+    </ConversationPickerShell>
 
     <Teleport to="body">
       <!-- Keep the shared modal above the sandbox panel and its backdrop. -->
@@ -132,7 +132,7 @@ const infoRows = computed(() => [
         <AppModal
           :open="showInfo"
           inline
-          :title="t('pages.solo.sandboxInfo.ide.info')"
+          :title="t('pages.conversation.sandboxInfo.ide.info')"
           :width="600"
           :close-label="t('common.buttons.close')"
           close-on-esc
@@ -141,10 +141,10 @@ const infoRows = computed(() => [
         >
           <div class="ide-dialog-body">
             <section class="ide-command">
-              <div class="ide-command-label">{{ t('pages.solo.sandboxInfo.ide.command') }}</div>
-              <div class="ide-code" :title="t('pages.solo.sandboxInfo.ide.commandHint')">
+              <div class="ide-command-label">{{ t('pages.conversation.sandboxInfo.ide.command') }}</div>
+              <div class="ide-code" :title="t('pages.conversation.sandboxInfo.ide.commandHint')">
                 <code data-testid="sandbox-info-command">{{ command }}</code>
-                <button type="button" class="ide-copy" :aria-label="t('pages.solo.sandboxInfo.copy')" data-testid="sandbox-info-copy-command" @click="copy('command', command)">
+                <button type="button" class="ide-copy" :aria-label="t('pages.conversation.sandboxInfo.copy')" data-testid="sandbox-info-copy-command" @click="copy('command', command)">
                   <Icon :name="copied === 'command' ? 'check' : 'copy'" :size="14" aria-hidden="true" />
                 </button>
               </div>
@@ -153,14 +153,14 @@ const infoRows = computed(() => [
               <div v-for="row in infoRows" :key="row.key" class="ide-field">
                 <span class="ide-field-label">{{ row.label }}</span>
                 <span class="ide-field-value font-mono">{{ row.value }}</span>
-                <button type="button" class="ide-copy" :aria-label="t('pages.solo.sandboxInfo.copy')" :data-testid="`sandbox-ide-copy-${row.key}`" @click="copy(row.key, row.value)">
+                <button type="button" class="ide-copy" :aria-label="t('pages.conversation.sandboxInfo.copy')" :data-testid="`sandbox-ide-copy-${row.key}`" @click="copy(row.key, row.value)">
                   <Icon :name="copied === row.key ? 'check' : 'copy'" :size="14" aria-hidden="true" />
                 </button>
               </div>
               <div v-if="info.hostKeyFingerprint" class="ide-field">
-                <span class="ide-field-label">{{ t('pages.solo.sandboxInfo.ide.hostKey') }}</span>
+                <span class="ide-field-label">{{ t('pages.conversation.sandboxInfo.ide.hostKey') }}</span>
                 <span class="ide-field-value font-mono">{{ info.hostKeyFingerprint }}</span>
-                <button type="button" class="ide-copy" :aria-label="t('pages.solo.sandboxInfo.copy')" data-testid="sandbox-ide-copy-fingerprint" @click="copy('fingerprint', info.hostKeyFingerprint)">
+                <button type="button" class="ide-copy" :aria-label="t('pages.conversation.sandboxInfo.copy')" data-testid="sandbox-ide-copy-fingerprint" @click="copy('fingerprint', info.hostKeyFingerprint)">
                   <Icon :name="copied === 'fingerprint' ? 'check' : 'copy'" :size="14" aria-hidden="true" />
                 </button>
               </div>
@@ -168,11 +168,11 @@ const infoRows = computed(() => [
             <details class="ide-details">
               <summary>
                 <Icon name="chevron-right" :size="14" :interactive="false" aria-hidden="true" />
-                <span>{{ t('pages.solo.sandboxInfo.ide.config') }}</span>
+                <span>{{ t('pages.conversation.sandboxInfo.ide.config') }}</span>
               </summary>
               <div class="ide-code is-block">
                 <pre data-testid="sandbox-info-config">{{ configSnippet }}</pre>
-                <button type="button" class="ide-copy" :aria-label="t('pages.solo.sandboxInfo.copy')" data-testid="sandbox-info-copy-config" @click="copy('config', configSnippet)">
+                <button type="button" class="ide-copy" :aria-label="t('pages.conversation.sandboxInfo.copy')" data-testid="sandbox-info-copy-config" @click="copy('config', configSnippet)">
                   <Icon :name="copied === 'config' ? 'check' : 'copy'" :size="14" aria-hidden="true" />
                 </button>
               </div>
@@ -186,8 +186,8 @@ const infoRows = computed(() => [
 
 <style scoped>
 .ide-menu-root { display: flex; max-width: 100%; }
-.ide-picker.solo-picker { max-width: 100%; }
-.ide-picker :deep(.solo-picker__trigger) {
+.ide-picker.conversation-picker { max-width: 100%; }
+.ide-picker :deep(.conversation-picker__trigger) {
   height: 28px;
   padding-inline: 7px;
   border-color: rgb(var(--c-line));
@@ -195,8 +195,8 @@ const infoRows = computed(() => [
   background: rgb(var(--c-base));
   color: rgb(var(--c-txt));
 }
-.ide-picker :deep(.solo-picker__trigger:hover),
-.ide-picker :deep(.solo-picker__trigger[aria-expanded="true"]) {
+.ide-picker :deep(.conversation-picker__trigger:hover),
+.ide-picker :deep(.conversation-picker__trigger[aria-expanded="true"]) {
   border-color: rgb(var(--c-line-strong));
   background: rgb(var(--c-elevated));
 }

@@ -5,20 +5,20 @@ import (
 	"errors"
 	"io"
 	"path/filepath"
-
 	"strings"
 	"testing"
 	"time"
 
+	"gorm.io/gorm"
+	"gorm.io/gorm/logger"
+
 	"github.com/cocofhu/grasp/internal/artifact"
 	"github.com/cocofhu/grasp/internal/config"
+	conversation "github.com/cocofhu/grasp/internal/conversation/api/storage"
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/filestore"
 	"github.com/cocofhu/grasp/internal/models"
-	solo "github.com/cocofhu/grasp/internal/solo/api/storage"
-	"gorm.io/gorm"
-	"gorm.io/gorm/logger"
 )
 
 type fileSaveTrace struct {
@@ -75,7 +75,7 @@ func withArtifactDatabases(t *testing.T, test func(*testing.T, config.DatabaseDr
 
 func seedFileSaveOwners(t *testing.T, db *gorm.DB) {
 	t.Helper()
-	if err := db.Create(&models.SoloSession{ID: "trace-run", UserID: "owner"}).Error; err != nil {
+	if err := db.Create(&models.Conversation{ID: "trace-run", UserID: "owner"}).Error; err != nil {
 		t.Fatal(err)
 	}
 }
@@ -87,7 +87,7 @@ func assertFileSaveSQL(t *testing.T, driver config.DatabaseDriver, owner string,
 	if driver == config.DatabaseDriverSQLite {
 		lock = ""
 	}
-	expected := []string{"SELECT id FROM solo_sessions WHERE id = " + literal + lock}
+	expected := []string{"SELECT id FROM conversations WHERE id = " + literal + lock}
 	expected = append(expected, "SELECT * FROM artifacts WHERE session_id = "+literal+" AND name = 'trace.txt' ORDER BY artifacts.id LIMIT 1"+lock)
 	for _, statement := range writes {
 		expected = append(expected, strings.ReplaceAll(statement, "{owner}", literal))
@@ -121,7 +121,7 @@ func testArtifactFileSaveSQLAndRollback(t *testing.T, driver config.DatabaseDriv
 	t.Helper()
 	seedFileSaveOwners(t, db)
 	store := artifact.New(db, 0).Store
-	store.LockSession = solo.NewRecords(db).LockSession
+	store.LockSession = conversation.NewRecords(db).LockSession
 	save := func(owner, contents string) func() (models.Artifact, error) {
 		return func() (models.Artifact, error) {
 			return store.SaveFile(t.Context(), owner, "trace.txt", strings.NewReader(contents))

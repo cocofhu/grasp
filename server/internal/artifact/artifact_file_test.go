@@ -73,17 +73,17 @@ func TestArtifactDeliveryDurableIdempotentAndTurnBound(t *testing.T) {
 	var source *preview.Service
 	arts := artifact.New(db, 0).Store
 	s := arts.NewDelivery(source.OpenArtifactSource, sandboxops.NewFileDelivery(db))
-	turn := artifactapi.Turn{SessionID: "solo-session", TurnID: "human-1", SandboxID: 3}
+	turn := artifactapi.Turn{SessionID: "conversation-session", TurnID: "human-1", SandboxID: 3}
 	s.CurrentTurn = func(string) (artifactapi.Turn, error) { return turn, nil }
 	s.OpenSource = func(context.Context, string, string) (io.ReadCloser, string, error) {
-		return io.NopCloser(strings.NewReader("%PDF-1.7\nreport")), "solo-session", nil
+		return io.NopCloser(strings.NewReader("%PDF-1.7\nreport")), "conversation-session", nil
 	}
 	ctx := context.Background()
-	a, err := s.SendFile(ctx, "solo-session", "report.pdf", "", "Result")
+	a, err := s.SendFile(ctx, "conversation-session", "report.pdf", "", "Result")
 	if err != nil {
 		t.Fatal(err)
 	}
-	duplicate, err := s.SendFile(ctx, "solo-session", "report.pdf", "", "Result")
+	duplicate, err := s.SendFile(ctx, "conversation-session", "report.pdf", "", "Result")
 	if err != nil || a != duplicate {
 		t.Fatalf("duplicate=%+v err=%v", duplicate, err)
 	}
@@ -92,7 +92,7 @@ func TestArtifactDeliveryDurableIdempotentAndTurnBound(t *testing.T) {
 	if count != 1 {
 		t.Fatalf("delivery count=%d", count)
 	}
-	var message models.SoloMessage
+	var message models.ConversationMessage
 	if err = db.First(&message, "id = ?", "reply:human-1").Error; err != nil {
 		t.Fatal(err)
 	}
@@ -105,9 +105,9 @@ func TestArtifactDeliveryDurableIdempotentAndTurnBound(t *testing.T) {
 	}
 	s.OpenSource = func(context.Context, string, string) (io.ReadCloser, string, error) {
 		turn.TurnID = "human-2"
-		return io.NopCloser(strings.NewReader("%PDF-1.7\nnew report")), "solo-session", nil
+		return io.NopCloser(strings.NewReader("%PDF-1.7\nnew report")), "conversation-session", nil
 	}
-	if _, err = s.SendFile(ctx, "solo-session", "new.pdf", "", "late"); err == nil {
+	if _, err = s.SendFile(ctx, "conversation-session", "new.pdf", "", "late"); err == nil {
 		t.Fatal("late import attached to another turn")
 	}
 	db.Model(&models.ArtifactDelivery{}).Count(&count)
@@ -115,7 +115,7 @@ func TestArtifactDeliveryDurableIdempotentAndTurnBound(t *testing.T) {
 		t.Fatalf("late delivery count=%d", count)
 	}
 	s.CurrentTurn = func(string) (artifactapi.Turn, error) { return artifactapi.Turn{}, errors.New("turn ended") }
-	if _, err = s.SendExisting(ctx, "solo-session", a.ArtifactID, 1, ""); err == nil {
+	if _, err = s.SendExisting(ctx, "conversation-session", a.ArtifactID, 1, ""); err == nil {
 		t.Fatal("sent without active turn")
 	}
 }

@@ -11,13 +11,14 @@ import (
 	"testing"
 	"time"
 
+	"golang.org/x/crypto/ssh"
+
 	"github.com/cocofhu/grasp/internal/authtest"
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/identity"
 	"github.com/cocofhu/grasp/internal/identity/api"
 	"github.com/cocofhu/grasp/internal/sshgateway"
 	"github.com/cocofhu/grasp/internal/sshkey"
-	"golang.org/x/crypto/ssh"
 )
 
 // startEchoSSHD answers every exec with "sandbox:<command>".

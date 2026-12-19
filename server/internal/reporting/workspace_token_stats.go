@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
+	pricingconfig "github.com/cocofhu/grasp/internal/installation/api/pricing"
 	"github.com/cocofhu/grasp/internal/models"
-	pricingconfig "github.com/cocofhu/grasp/internal/workspace/api/pricing"
 )
 
 // Token-stats window presets and errors.
@@ -38,10 +38,10 @@ type TokenStatsTrendBucket struct {
 	OutputTokens     int64  `json:"outputTokens"`
 	CacheReadTokens  int64  `json:"cacheReadTokens"`
 	CacheWriteTokens int64  `json:"cacheWriteTokens"`
-	// SoloTotal / FailedTotal / Cost are populated by global stats only.
-	SoloTotal   int64   `json:"soloTotal,omitempty"`
-	FailedTotal int64   `json:"failedTotal,omitempty"`
-	Cost        float64 `json:"cost,omitempty"`
+	// ConversationTotal / FailedTotal / Cost are populated by global stats only.
+	ConversationTotal int64   `json:"conversationTotal,omitempty"`
+	FailedTotal       int64   `json:"failedTotal,omitempty"`
+	Cost              float64 `json:"cost,omitempty"`
 }
 
 // TokenStatsComposition is the four-component sum for the selected window.

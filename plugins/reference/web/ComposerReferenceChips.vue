@@ -108,7 +108,7 @@ function MirrorText() {
   for (const token of shown.value) {
     if (token.start > at) out.push(text.slice(at, token.start))
     const span = text.slice(token.start, token.end)
-    out.push(h('span', { class: ['composer-ref', `composer-ref--${token.ref.kind}`], 'data-testid': 'solo-reference-chip' }, [
+    out.push(h('span', { class: ['composer-ref', `composer-ref--${token.ref.kind}`], 'data-testid': 'conversation-reference-chip' }, [
       h('span', { class: 'composer-ref__at' }, [
         h('span', { class: ['composer-ref__icon', referenceTone(token.ref)] }, [h(Icon, { name: referenceIcon(token.ref), size: 12, interactive: false })]),
         h('span', { class: 'composer-ref__glyph' }, '@'),
@@ -160,7 +160,7 @@ function MirrorText() {
   -webkit-box-decoration-break: clone;
   box-decoration-break: clone;
 }
-.composer-ref--solo {
+.composer-ref--conversation {
   background: rgb(var(--c-ok) / 0.12);
   box-shadow: 0 0 0 2px rgb(var(--c-ok) / 0.12);
 }
@@ -168,7 +168,7 @@ html:not(.light) .composer-ref {
   background: rgb(var(--c-accent) / 0.22);
   box-shadow: 0 0 0 2px rgb(var(--c-accent) / 0.22);
 }
-html:not(.light) .composer-ref--solo {
+html:not(.light) .composer-ref--conversation {
   background: rgb(var(--c-ok) / 0.16);
   box-shadow: 0 0 0 2px rgb(var(--c-ok) / 0.16);
 }

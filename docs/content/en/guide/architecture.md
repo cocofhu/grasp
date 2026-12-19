@@ -66,7 +66,7 @@ As a result, the image only needs updating when system packages, agent CLIs, too
 | --- | --- |
 | Credential encryption master key | `security.secrets_key`. Changing it makes existing credentials undecryptable |
 | Attachments and artifact files | `storage.blobs_root` |
-| Workspace archives of stopped sandboxes | `solo_backup.local_dir` or the configured S3-compatible store |
+| Workspace archives of stopped sandboxes | `sandbox_backup.local_dir` or the configured S3-compatible store |
 | Agent configuration | `engine.profiles_root` |
 | Sandbox records and creation specs | The gateway's own database, `gateway.db` in the Docker example |
 | Workspace files and uncommitted changes | Inside the sandbox; archived or snapshotted on stop |

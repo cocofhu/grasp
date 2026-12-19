@@ -171,7 +171,7 @@
         "title": "升级完新老会话都要验",
         "summary": "升级完必须双线验收：新沙箱对话预览，老会话恢复续聊！",
         "dialogue": [
-          [["DeepSeek娘", "新Solo聊两句没报错，升级收工！下班吃火锅去咯！"]],
+          [["DeepSeek娘", "新Conversation聊两句没报错，升级收工！下班吃火锅去咯！"]],
           [["Claude娘", "火锅先放放！只验新会话，明天老同事唤醒旧会话全炸咋办？"]],
           [["DeepSeek娘", "有道理！完整的升级验收具体要查哪两条线才不漏老用户？"]],
           [["Kimi娘", "双线验收：新沙箱对话预览，老暂停停止会话恢复续聊！"]]
@@ -181,7 +181,7 @@
         "title": "Verify New & Old Sessions",
         "summary": "Verify upgrades on two tracks: new sandbox chat/preview AND resuming old sessions!",
         "dialogue": [
-          [["DeepSeek-chan", "New Solo replied without error—upgrade verified! Time to go eat hotpot!"]],
+          [["DeepSeek-chan", "New Conversation replied without error—upgrade verified! Time to go eat hotpot!"]],
           [["Claude-chan", "Hold the hotpot! Only checking new chats—what if old paused sessions crash tomorrow?"]],
           [["DeepSeek-chan", "Good catch! What two tracks make a complete post-upgrade acceptance check?"]],
           [["Kimi-chan", "Dual check: new sandbox chat plus preview, and old paused sessions resume cleanly!"]]

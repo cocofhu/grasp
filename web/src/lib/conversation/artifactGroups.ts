@@ -11,7 +11,7 @@ function sortByCreatedAtDesc(artifacts: Artifact[]): Artifact[] {
   return [...artifacts].sort((x, y) => new Date(y.createdAt).getTime() - new Date(x.createdAt).getTime())
 }
 
-/** Short session id for section titles: solo-388ce786-9f3d-… → #solo-388ce786. */
+/** Short session id for section titles: conversation-388ce786-9f3d-… → #conversation-388ce786. */
 export function sessionIdShort(id: string): string {
   return '#' + id.replace(/^((?:[a-z]+-)?[0-9a-f]{8})-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, '$1')
 }

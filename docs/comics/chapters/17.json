@@ -68,7 +68,7 @@
         "dialogue": [
           [["DeepSeek-chan", "For team prod launch, ./start.sh dev -d is super handy with hot reload, right?"]],
           [["Grok-chan", "Wearing greasy coveralls to a board meeting? dev is strictly for hacking source!"]],
-          [["DeepSeek-chan", "Oops! Then which outfit fits solo trials versus real team production?"]],
+          [["DeepSeek-chan", "Oops! Then which outfit fits conversation trials versus real team production?"]],
           [["Claude-chan", "Quick try: ./start.sh -d; coding: dev; team prod: production Compose override!"]]
         ]
       }
@@ -445,20 +445,20 @@
       "id": "340",
       "zh-CN": {
         "title": "三分钟冒烟",
-        "summary": "超管、模型、Solo、终端、预览，三分钟五步排雷交付！",
+        "summary": "超管、模型、Conversation、终端、预览，三分钟五步排雷交付！",
         "dialogue": [
           [["DeepSeek娘", "健康灯全绿还不能交付？总不能测一整个下午吧？"]],
-          [["Gemini娘", "三分钟跑5步就行！安装码建超管、配模型组、开Solo读文件！"]],
+          [["Gemini娘", "三分钟跑5步就行！安装码建超管、配模型组、开Conversation读文件！"]],
           [["豆包娘", "前三步秒过啦！后面最容易藏雷的两步验啥呀？"]],
           [["Gemini娘", "验终端和更改列表，再起HTML看预览！五步全绿放心官宣喵！"]]
         ]
       },
       "en": {
         "title": "The 3-Minute Smoke Test",
-        "summary": "Admin, models, Solo, terminal, preview—five steps in three minutes before launch!",
+        "summary": "Admin, models, Conversation, terminal, preview—five steps in three minutes before launch!",
         "dialogue": [
           [["DeepSeek-chan", "Health checks are green—do I really need to test all afternoon before launch?"]],
-          [["Gemini-chan", "Just three minutes, five steps! Create admin, set models, run Solo file read!"]],
+          [["Gemini-chan", "Just three minutes, five steps! Create admin, set models, run Conversation file read!"]],
           [["Doubao-chan", "First three flew by! What bugs do the final two checks catch?"]],
           [["Gemini-chan", "Check terminal plus changes list, then serve a quick HTML preview—5/5 green, ship it!"]]
         ]

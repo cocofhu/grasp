@@ -6,20 +6,20 @@ import (
 	"sync/atomic"
 	"time"
 
+	"gorm.io/gorm"
+
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+	conversationapi "github.com/cocofhu/grasp/internal/conversation/api"
 	"github.com/cocofhu/grasp/internal/envauth"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
+	"github.com/cocofhu/grasp/internal/sandboxbackup"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/sandboxops"
-	soloapi "github.com/cocofhu/grasp/internal/solo/api"
-	"github.com/cocofhu/grasp/internal/solobackup"
 	ledgerapi "github.com/cocofhu/grasp/internal/tokenledger/api"
 	changes "github.com/cocofhu/grasp/internal/workspacechanges/api/capture"
-
-	"gorm.io/gorm"
 )
 
 type sessionScope interface {
@@ -35,7 +35,7 @@ type Service struct {
 	chatLogins              *sandboxops.CodexResidents
 	projectStarts           sync.Map
 	chatLocks               sync.Map
-	sessions                soloapi.ProjectSessions
+	sessions                conversationapi.ProjectSessions
 	chats                   map[string]*sessionBridge
 	validateWorkspace       func(context.Context, string, string, *sandbox.Sandbox) error
 	db                      *gorm.DB
@@ -59,7 +59,7 @@ type Service struct {
 	max              atomic.Int64
 	capacityMu       sync.Mutex
 	admission        sandboxAdmission
-	backups          solobackup.Store
+	backups          sandboxbackup.Store
 	archives         residentRecoveryArchives
 	sweepRecovery    func(context.Context)
 	idleSweep        idleSweeper
@@ -67,17 +67,17 @@ type Service struct {
 	changes          changes.BindCapture
 	workspaceCapture workspaceCapture
 	backupKeep       atomic.Int64
-	soloBusy         func(uint) bool
-	// soloOnDestroy updates all conversations when their shared sandbox is removed.
-	soloOnDestroy   func(sandboxID uint)
-	soloOnRecovered func(sandboxID uint)
-	// soloOnPaused reports a running resident the provider paused.
-	soloOnPaused func(sandboxID uint)
+	conversationBusy func(uint) bool
+	// conversationOnDestroy updates all conversations when their shared sandbox is removed.
+	conversationOnDestroy   func(sandboxID uint)
+	conversationOnRecovered func(sandboxID uint)
+	// conversationOnPaused reports a running resident the provider paused.
+	conversationOnPaused func(sandboxID uint)
 
 	mu sync.Mutex
 	// Per-resident locks serialize recovery with explicit destruction without
 	// making one unavailable sandbox block every other session.
-	soloRecoveryLocks sync.Map
+	sandboxRecoveryLocks sync.Map
 	// modelActive tracks model turns concurrent with an idle-reclamation probe.
 	modelActive map[uint]time.Time
 	// projectUses protects Git and setup operations without holding the
@@ -91,8 +91,8 @@ type Service struct {
 	memoryTrim       MemoryTrimPolicy
 	// recoveryKinds caches each sandbox's gateway recovery kind for the sweeper.
 	recoveryKinds map[uint]models.SandboxRecoveryKind
-	// soloBridgeReady defaults to sandbox.WaitForACPReady; tests replace it.
-	soloBridgeReady func(context.Context, *sandbox.Sandbox) error
+	// conversationBridgeReady defaults to sandbox.WaitForACPReady; tests replace it.
+	conversationBridgeReady func(context.Context, *sandbox.Sandbox) error
 }
 
 // Options configures the service.
@@ -100,7 +100,7 @@ type Options struct {
 	ModelBinding func(string, *modelrouting.AgentBinding) (modelrouting.Resolved, error)
 	MCPEndpoint  string
 	// Env is the vendor-neutral sandbox env (e.g. CURSOR_API_KEY for the
-	// reference image), injected into Solo sandboxes.
+	// reference image), injected into Conversation sandboxes.
 	Env     map[string]string
 	IdleTTL time.Duration
 	Max     int
@@ -129,18 +129,18 @@ func newSandboxState(db *gorm.DB, mgr *sandbox.Manager, skills agentapi.RuntimeP
 	}
 	s := &Service{
 		db: db, mgr: mgr, skills: skills, ledger: ledger,
-		mcpEndpoint:          opts.MCPEndpoint,
-		env:                  opts.Env,
-		credentialReferences: opts.CredentialReferences,
-		modelBinding:         opts.ModelBinding,
-		soloBridgeReady:      opts.BridgeReady,
-		selectedCredential:   opts.SelectedCredential,
-		gitCredential:        opts.GitCredential,
-		repository:           opts.Repository,
-		modelActive:          map[uint]time.Time{},
-		memoryTrims:          map[uint]*memoryTrimState{},
-		memoryTrim:           opts.MemoryTrim,
-		recoveryKinds:        map[uint]models.SandboxRecoveryKind{},
+		mcpEndpoint:             opts.MCPEndpoint,
+		env:                     opts.Env,
+		credentialReferences:    opts.CredentialReferences,
+		modelBinding:            opts.ModelBinding,
+		conversationBridgeReady: opts.BridgeReady,
+		selectedCredential:      opts.SelectedCredential,
+		gitCredential:           opts.GitCredential,
+		repository:              opts.Repository,
+		modelActive:             map[uint]time.Time{},
+		memoryTrims:             map[uint]*memoryTrimState{},
+		memoryTrim:              opts.MemoryTrim,
+		recoveryKinds:           map[uint]models.SandboxRecoveryKind{},
 	}
 	s.idleTTL.Store(int64(opts.IdleTTL))
 	s.max.Store(int64(opts.Max))

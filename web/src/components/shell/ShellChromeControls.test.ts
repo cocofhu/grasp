@@ -267,7 +267,7 @@ describe('ShellChromeControls notifications (g1.2)', () => {
     await wrapper.find('[data-testid="session-notifications-item"]').trigger('click')
     await flushPromises()
     expect(push).toHaveBeenCalledWith({ path: '/notifications' })
-    expect(push).not.toHaveBeenCalledWith('/solo/fail-1')
+    expect(push).not.toHaveBeenCalledWith('/conversations/fail-1')
     expect(wrapper.find('[data-testid="session-notifications-badge"]').text()).toBe('1')
     wrapper.unmount()
   })

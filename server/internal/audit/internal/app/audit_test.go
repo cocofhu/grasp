@@ -40,7 +40,7 @@ func TestAuditMaskAndRecord(t *testing.T) {
 
 	s.Record(api.Record{
 		Actor:        api.ActorFromUsername("alice"),
-		Action:       models.AuditActionWorkspaceConfig,
+		Action:       models.AuditActionInstallationConfig,
 		ResourceType: "workspace",
 		ResourceID:   "workspace",
 		Outcome:      string(models.AuditOutcomeOK),
@@ -75,7 +75,7 @@ func TestAuditMaskAndRecord(t *testing.T) {
 		if ev.Action == "session.start" && !ev.Unattributable {
 			t.Fatalf("system actor should be unattributable: %#v", ev)
 		}
-		if ev.Action == models.AuditActionWorkspaceConfig && (ev.Actor != "alice" || ev.Unattributable) {
+		if ev.Action == models.AuditActionInstallationConfig && (ev.Actor != "alice" || ev.Unattributable) {
 			t.Fatalf("alice attribution: %#v", ev)
 		}
 	}

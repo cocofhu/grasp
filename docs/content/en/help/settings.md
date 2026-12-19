@@ -13,7 +13,7 @@ Open Settings → General. The page lists Workspace information, Brand copy, and
 
 **Default 360 minutes; minimum 1 minute.** Applies to automatic idle reclaim on E2B backends only. The countdown begins once a complete model turn finishes and the message queue is empty; viewing the web UI, opening previews, or using a regular terminal does not reset it. While a local IDE remains connected through the Grasp SSH gateway, reclaim is deferred until the last connection closes, after which a fresh interval starts.
 
-Changes apply to subsequent idle checks. Check the backend and keep-alive state in the sandbox info panel. If any chat enables **Keep running**, the shared sandbox stays active. The YAML key is `sandbox.idle_ttl_minutes`.
+Changes apply to subsequent idle checks. Check the backend and keep-alive state in the sandbox info panel. Enabling **Keep running** keeps the shared project sandbox active even after you close a chat. The YAML key is `sandbox.idle_ttl_minutes`.
 
 ## Sandbox limit {#sandbox-capacity}
 

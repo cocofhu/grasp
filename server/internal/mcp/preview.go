@@ -11,14 +11,14 @@ import (
 	"sync"
 	"time"
 
-	registryapi "github.com/cocofhu/grasp/internal/preview/api"
+	"github.com/rs/zerolog/log"
 
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp/internal/previewview"
 	"github.com/cocofhu/grasp/internal/models"
+	registryapi "github.com/cocofhu/grasp/internal/preview/api"
 	previewapi "github.com/cocofhu/grasp/internal/previewexpose/api"
 	"github.com/cocofhu/grasp/internal/prompts"
-	"github.com/rs/zerolog/log"
 )
 
 const (

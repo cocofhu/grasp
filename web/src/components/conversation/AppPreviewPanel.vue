@@ -100,7 +100,7 @@ async function loadSandbox(gen: number) {
     return
   }
   const sessionId = props.sessionId
-  const sbx = await api.getSoloSession(sessionId)
+  const sbx = await api.getConversation(sessionId)
   if (gen !== loadGen || props.sessionId !== sessionId) return
   applySandboxView(sbx.sandbox || null)
 }
@@ -202,7 +202,7 @@ onUnmounted(() => {
 
 const issueDirectTicket = computed(() => {
   const id = props.sessionId
-  return id ? () => api.soloEmbedTicket(id) : undefined
+  return id ? () => api.conversationEmbedTicket(id) : undefined
 })
 </script>
 

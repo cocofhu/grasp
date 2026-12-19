@@ -19,7 +19,7 @@
         "TestReview",
         "Deliver"
       ],
-      "soloAgentId": "Solo"
+      "defaultAgentId": "Assistant"
     }
   },
   "invalid_body": {
@@ -63,7 +63,7 @@
         "TestReview",
         "Deliver"
       ],
-      "soloAgentId": "Solo"
+      "defaultAgentId": "Assistant"
     }
   },
   "service_unavailable": {

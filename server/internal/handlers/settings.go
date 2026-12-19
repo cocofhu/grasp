@@ -5,23 +5,24 @@ import (
 	"io"
 	"net/http"
 
+	"github.com/gin-gonic/gin"
+
 	"github.com/cocofhu/grasp/internal/apperr"
 	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
-	workspaceapi "github.com/cocofhu/grasp/internal/workspace/api"
-	"github.com/gin-gonic/gin"
+	installationapi "github.com/cocofhu/grasp/internal/installation/api"
 )
 
 // GetSettings returns scheduling params and instance brand overrides to every
 // authenticated shell user.
 func (h *Handlers) GetSettings(c *gin.Context) {
 	items := h.Settings.Effective()
-	c.JSON(http.StatusOK, workspaceapi.SettingsResponse{Items: items, Brand: h.Settings.Brand()})
+	c.JSON(http.StatusOK, installationapi.SettingsResponse{Items: items, Brand: h.Settings.Brand()})
 }
 
 // UpdateSettings persists a patch of platform scheduling params and applies
 // them at runtime. Only keys present are changed; env-locked keys are ignored.
 func (h *Handlers) UpdateSettings(c *gin.Context) {
-	var body workspaceapi.SettingsPatch
+	var body installationapi.SettingsPatch
 	decoder := json.NewDecoder(http.MaxBytesReader(c.Writer, c.Request.Body, 16<<10))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&body); err != nil {
@@ -37,23 +38,23 @@ func (h *Handlers) UpdateSettings(c *gin.Context) {
 	}
 	patch := map[string]int{}
 	for key, value := range map[string]*int{
-		workspaceapi.KeySandboxIdleTTLMin: body.SandboxIdleTTLMin,
-		workspaceapi.KeyMaxSandboxes:      body.MaxSandboxes,
-		workspaceapi.KeySandboxMemoryMB:   body.SandboxMemoryMB,
-		workspaceapi.KeyAgentIdleMin:      body.AgentIdleMin,
+		installationapi.KeySandboxIdleTTLMin: body.SandboxIdleTTLMin,
+		installationapi.KeyMaxSandboxes:      body.MaxSandboxes,
+		installationapi.KeySandboxMemoryMB:   body.SandboxMemoryMB,
+		installationapi.KeyAgentIdleMin:      body.AgentIdleMin,
 	} {
 		if value != nil {
 			patch[key] = *value
 		}
 	}
-	items, err := h.Settings.UpdateWithBrand(patch, workspaceapi.BrandPatch{
+	items, err := h.Settings.UpdateWithBrand(patch, installationapi.BrandPatch{
 		ProductName: body.BrandProductName, HomeSubtitle: body.BrandHomeSubtitle,
 	})
 	if err != nil {
 		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
-	c.JSON(http.StatusOK, workspaceapi.SettingsResponse{Items: items, Brand: h.Settings.Brand()})
+	c.JSON(http.StatusOK, installationapi.SettingsResponse{Items: items, Brand: h.Settings.Brand()})
 }
 
 // requireAdmin writes 403 and returns false unless the session is an admin.

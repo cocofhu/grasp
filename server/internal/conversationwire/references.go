@@ -5,27 +5,28 @@ import (
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/repositories/api/reporef"
 )
 
 // Reference and Repository are embedded values in messages and run attributes.
 type Reference = models.MessageReference
-type Repository = models.SessionRepo
+type Repository = reporef.SessionRepo
 type ReferenceKind = models.ReferenceKind
 type ReferenceState = models.ReferenceState
 type SearchLane = models.ReferenceSearchLane
 
 const (
-	SoloReference       = models.ReferenceKindSolo
-	IssueReference      = models.ReferenceKindGitHubIssue
-	PullReference       = models.ReferenceKindGitHubPR
-	DiscussionReference = models.ReferenceKindGitHubDiscussion
-	ArtifactReference   = models.ReferenceKindArtifact
-	UnsetReference      = models.ReferenceKindUnset
+	ConversationReference = models.ReferenceKindConversation
+	IssueReference        = models.ReferenceKindGitHubIssue
+	PullReference         = models.ReferenceKindGitHubPR
+	DiscussionReference   = models.ReferenceKindGitHubDiscussion
+	ArtifactReference     = models.ReferenceKindArtifact
+	UnsetReference        = models.ReferenceKindUnset
 
-	SoloLane       = models.ReferenceSearchLaneSolo
-	GitHubLane     = models.ReferenceSearchLaneGitHub
-	DiscussionLane = models.ReferenceSearchLaneDiscussion
-	ArtifactLane   = models.ReferenceSearchLaneArtifact
+	ConversationLane = models.ReferenceSearchLaneConversation
+	GitHubLane       = models.ReferenceSearchLaneGitHub
+	DiscussionLane   = models.ReferenceSearchLaneDiscussion
+	ArtifactLane     = models.ReferenceSearchLaneArtifact
 
 	ReferenceErrorDeleted = models.ReferenceErrorDeleted
 
@@ -34,9 +35,9 @@ const (
 	ReferenceAccessUnchecked = models.ReferenceAccessUnchecked
 )
 
-// SoloCandidate is a Solo session offered in the @ reference picker. It never
+// ConversationCandidate is a Conversation offered in the @ reference picker. It never
 // carries message text.
-type SoloCandidate struct {
+type ConversationCandidate struct {
 	Kind         ReferenceKind `json:"kind"`
 	Target       string        `json:"target"`
 	Title        string        `json:"title"`

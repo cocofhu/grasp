@@ -8,14 +8,14 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/google/uuid"
+
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/codehosting"
 	"github.com/cocofhu/grasp/internal/envauth"
 	"github.com/cocofhu/grasp/internal/repositories/api"
+	"github.com/cocofhu/grasp/internal/repositories/api/reporef"
 	"github.com/cocofhu/grasp/internal/repositories/internal/store"
-	"github.com/cocofhu/grasp/internal/repository"
-
-	"github.com/google/uuid"
 )
 
 type Service struct {
@@ -74,7 +74,7 @@ func normalizeInput(in api.Input) (api.Input, error) {
 		return in, inputError(http.StatusBadRequest, apperr.BranchInvalid, "branch name must not contain spaces, | or ,")
 	}
 	if in.RepoDirName == "" {
-		in.RepoDirName = repository.RepoNameFromURL(in.RepoURL)
+		in.RepoDirName = reporef.RepoNameFromURL(in.RepoURL)
 	}
 	if in.RepoDirName != "" && (!repoDirPattern.MatchString(in.RepoDirName) || in.RepoDirName == "." || in.RepoDirName == "..") {
 		return in, inputError(http.StatusBadRequest, apperr.RepoDirInvalid, "directory name may contain only letters, digits, '.', '_' and '-'")
@@ -253,8 +253,8 @@ func (s *Service) PublishReferences(ctx context.Context, ids []string, publish f
 
 // Snapshot freezes the chosen repositories in order, each on its chosen
 // branch or its default branch.
-func (s *Service) Snapshot(choices []repository.RepoChoice) ([]repository.SessionRepo, error) {
-	out := make([]repository.SessionRepo, 0, len(choices))
+func (s *Service) Snapshot(choices []reporef.RepoChoice) ([]reporef.SessionRepo, error) {
+	out := make([]reporef.SessionRepo, 0, len(choices))
 	for i, c := range choices {
 		p, err := s.Get(c.RepositoryID)
 		if err != nil {

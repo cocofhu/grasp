@@ -9,7 +9,7 @@ import Icon from '@/components/ui/Icon.vue'
 import LazyMedia from '@/components/ui/LazyMedia.vue'
 import ArtifactFilePreview from '@/components/conversation/ArtifactFilePreview.vue'
 import FileTypeIcon from './FileTypeIcon.vue'
-import { startReferenceDrag } from '@/lib/solo/referenceDrag'
+import { startReferenceDrag } from '@/lib/conversation/referenceDrag'
 
 defineProps<{ files?: ArtifactAttachment[] }>()
 const { t } = useI18n()

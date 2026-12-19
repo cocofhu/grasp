@@ -17,7 +17,7 @@ import (
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/router"
 
-	solosession "github.com/cocofhu/grasp/internal/soloflow/session"
+	sessionapp "github.com/cocofhu/grasp/internal/conversationops/session"
 	"github.com/gorilla/websocket"
 )
 
@@ -90,7 +90,7 @@ func TestProductionSandboxVNCValidSessionEntersHandler(t *testing.T) {
 
 func TestProductionSandboxACPClipboardRequiresProjectOwner(t *testing.T) {
 	hn := newHarness(t)
-	hn.h.Solo = solosession.NewSoloService(hn.db, nil, hn.h.Agents, nil)
+	hn.h.Conversation = sessionapp.NewConversationService(hn.db, nil, hn.h.Agents, nil)
 	platform := httptest.NewServer(hn.r)
 	defer platform.Close()
 	var calls atomic.Int32
@@ -112,7 +112,7 @@ func TestProductionSandboxACPClipboardRequiresProjectOwner(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, owner := range []string{"other-user", "admin"} {
-		session := models.SoloSession{ID: "solo-clipboard-" + owner, UserID: owner, AgentName: "a", Status: models.SoloStatusRunning}
+		session := models.Conversation{ID: "conversation-clipboard-" + owner, UserID: owner, AgentName: "a", Status: models.ConversationStatusRunning}
 		if err := hn.db.Create(&session).Error; err != nil {
 			t.Fatal(err)
 		}
@@ -160,7 +160,7 @@ func TestProductionPreviewOriginCannotUseWorkspaceCookie(t *testing.T) {
 		path   string
 	}{
 		{http.MethodGet, "/api/auth/me"},
-		{http.MethodGet, "/api/solo/sessions/other-session/chat"},
+		{http.MethodGet, "/api/conversations/other-session/chat"},
 		{http.MethodGet, "/api/sandboxes/1/terminal"},
 		{http.MethodGet, "/sandbox-vnc/1/ws"},
 		{http.MethodPost, "/api/auth/logout"},
@@ -186,7 +186,7 @@ func TestProductionWorkspaceSocketRejectsPreviewOrigin(t *testing.T) {
 	hn := newHarness(t)
 	srv := httptest.NewServer(hn.r)
 	defer srv.Close()
-	address := "ws" + strings.TrimPrefix(srv.URL, "http") + "/api/solo/sessions/other-session/chat"
+	address := "ws" + strings.TrimPrefix(srv.URL, "http") + "/api/conversations/other-session/chat"
 	headers := http.Header{
 		"Origin": {"http://127.0.0.1:19000"},
 		"Cookie": {(&http.Cookie{Name: auth.CookieName, Value: hn.cookie}).String()},

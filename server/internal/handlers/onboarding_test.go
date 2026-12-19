@@ -35,14 +35,14 @@ func TestBootstrapOnboardingAPI(t *testing.T) {
 	hn := newHarness(t)
 	seedOnboardingModel(t, hn)
 
-	w := hn.do("POST", "/api/workspace/bootstrap-onboarding", map[string]any{
+	w := hn.do("POST", "/api/installation/bootstrap-onboarding", map[string]any{
 		"modelConfigurationId": "",
 	})
 	if w.Code != http.StatusBadRequest {
 		t.Fatalf("no key: %d %s", w.Code, w.Body.String())
 	}
 
-	w = hn.do("POST", "/api/workspace/bootstrap-onboarding", map[string]any{
+	w = hn.do("POST", "/api/installation/bootstrap-onboarding", map[string]any{
 		"modelConfigurationId": "model-onboarding",
 		"agents":               []map[string]any{{"templateId": "implement"}},
 	})
@@ -50,12 +50,12 @@ func TestBootstrapOnboardingAPI(t *testing.T) {
 		t.Fatalf("team without clarify: %d %s", w.Code, w.Body.String())
 	}
 
-	w = hn.seedWorkspace(map[string]any{"name": "BootProj"})
+	w = hn.seedInstallation(map[string]any{"name": "BootProj"})
 	if w.Code != http.StatusOK {
 		t.Fatalf("configure workspace: %d %s", w.Code, w.Body.String())
 	}
 
-	w = hn.do("POST", "/api/workspace/bootstrap-onboarding", map[string]any{
+	w = hn.do("POST", "/api/installation/bootstrap-onboarding", map[string]any{
 		"modelConfigurationId": "model-onboarding",
 	})
 	if w.Code != http.StatusOK {
@@ -74,7 +74,7 @@ func TestBootstrapOnboardingAPI(t *testing.T) {
 		}
 	}
 
-	w = hn.do("POST", "/api/workspace/bootstrap-onboarding", map[string]any{
+	w = hn.do("POST", "/api/installation/bootstrap-onboarding", map[string]any{
 		"modelConfigurationId": "model-onboarding",
 	})
 	if w.Code != http.StatusOK {
@@ -84,11 +84,11 @@ func TestBootstrapOnboardingAPI(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &res); err != nil {
 		t.Fatal(err)
 	}
-	if len(res.AgentIDs) != len(hn.agents.Builtins().CanonicalOnboardingNames(lang.ZH)) || res.SoloAgentID != onboarding.OnboardingSoloAgentName {
+	if len(res.AgentIDs) != len(hn.agents.Builtins().CanonicalOnboardingNames(lang.ZH)) || res.DefaultAgentID != onboarding.DefaultAgentName {
 		t.Fatalf("bad result: %+v", res)
 	}
 
-	w = hn.do("POST", "/api/workspace/bootstrap-onboarding", map[string]any{
+	w = hn.do("POST", "/api/installation/bootstrap-onboarding", map[string]any{
 		"modelConfigurationId": "model-onboarding",
 	})
 	if w.Code != http.StatusOK {
@@ -96,14 +96,14 @@ func TestBootstrapOnboardingAPI(t *testing.T) {
 	}
 	var res2 onboardingapi.OnboardingBootstrapResult
 	_ = json.Unmarshal(w.Body.Bytes(), &res2)
-	if res2.SoloAgentID != res.SoloAgentID || !slices.Equal(res.AgentIDs, res2.AgentIDs) {
+	if res2.DefaultAgentID != res.DefaultAgentID || !slices.Equal(res.AgentIDs, res2.AgentIDs) {
 		t.Fatal("bootstrap changed the saved team")
 	}
 	repositories, err := hn.onboardingRepositories.List()
 	if err != nil || len(repositories) != 0 {
 		t.Fatalf("unexpected repository provisioning: %+v %v", repositories, err)
 	}
-	for _, name := range append(res.AgentIDs, res.SoloAgentID) {
+	for _, name := range append(res.AgentIDs, res.DefaultAgentID) {
 		agent, ok := hn.h.Agents.Get(name)
 		if !ok || agent.Env["GITHUB_TOKEN"] != "" || len(agent.CredentialBindings) != 0 {
 			t.Fatalf("unexpected Git authorization for Agent %s", name)

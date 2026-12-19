@@ -14,7 +14,7 @@ type Repository struct {
 	DefaultBranch string `json:"defaultBranch,omitempty"`
 	// RepoDirName is the clone directory under the sandbox workspace.
 	RepoDirName string `json:"repoDirName,omitempty"`
-	// CredentialID is the Git token or SSH key from workspace credentials that
+	// CredentialID is the Git token or SSH key from installation credentials that
 	// authorizes this repository only; empty clones without authorization.
 	CredentialID string `json:"credentialId,omitempty"`
 	// CommitName / CommitEmail are the author for commits in this repository;

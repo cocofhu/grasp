@@ -8,8 +8,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/codexoauth"
 	"github.com/rs/zerolog/log"
+
+	"github.com/cocofhu/grasp/internal/codexoauth"
 )
 
 // CodexFileIO is the part of a sandbox the hub writes the login copy through.

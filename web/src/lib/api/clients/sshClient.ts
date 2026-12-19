@@ -2,7 +2,7 @@ import { req } from '../httpCore'
 import type { SSHGatewayInfo, UserSSHKey } from '../apiTypes'
 import type { operations } from '../generated/openapi'
 
-type SSHGatewayResponse = operations['getWorkspaceSshGateway']['responses'][200]['content']['application/json']
+type SSHGatewayResponse = operations['getInstallationSshGateway']['responses'][200]['content']['application/json']
 
 export const sshClient = {
   sshGateway: (): Promise<SSHGatewayInfo> => req<SSHGatewayResponse>('/ssh-gateway'),

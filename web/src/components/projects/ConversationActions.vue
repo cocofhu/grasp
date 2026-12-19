@@ -3,16 +3,16 @@ import { computed, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import Icon from '@/components/ui/Icon.vue'
-import type { SoloSession } from '@/lib/api/apiTypes'
-import { useProjects } from '@/lib/solo/useProjects'
-import { useSoloSessions } from '@/lib/solo/useSoloSessions'
+import type { Conversation } from '@/lib/api/apiTypes'
+import { useProjects } from '@/lib/conversation/useProjects'
+import { useConversations } from '@/lib/conversation/useConversations'
 
-const { session } = defineProps<{ session: SoloSession }>()
+const { session } = defineProps<{ session: Conversation }>()
 const emit = defineEmits<{ dismiss: []; close: []; remove: [] }>()
 const { t } = useI18n()
 const router = useRouter()
 const { projects, manager, refresh } = useProjects()
-const { sessions } = useSoloSessions()
+const { sessions } = useConversations()
 const project = computed(() => projects.value.find((row) => row.id === session.projectId))
 const current = computed(() => project.value?.spaces.find((row) => row.id === session.spaceId))
 const targets = computed(() => sessions.value.filter((row) => row.sourceSessionId === session.id))
@@ -47,7 +47,7 @@ function workspace(kind: 'inspect' | 'child') {
       data-picker-opt
       data-testid="handoff-conversation"
       :title="target.title || target.agentName"
-      @click="emit('dismiss'); router.push('/solo/' + target.id)"
+      @click="emit('dismiss'); router.push('/conversations/' + target.id)"
     >
       <Icon name="users" :size="14" />
       <span class="shrink-0">{{ t('projects.handoffChat') }}</span>
@@ -62,7 +62,7 @@ function workspace(kind: 'inspect' | 'child') {
       class="conversation-end"
       @click="emit('dismiss'); emit('remove')"
     >
-      <Icon name="trash" :size="14" />{{ t('pages.solo.delete.title') }}
+      <Icon name="trash" :size="14" />{{ t('pages.conversation.delete.title') }}
     </button>
     <button
       v-else
@@ -72,7 +72,7 @@ function workspace(kind: 'inspect' | 'child') {
       class="conversation-end"
       @click="emit('dismiss'); emit('close')"
     >
-      <Icon name="history" :size="14" />{{ t('pages.solo.close.title') }}
+      <Icon name="history" :size="14" />{{ t('pages.conversation.close.title') }}
     </button>
   </div>
 </template>

@@ -164,7 +164,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/solo/sessions/{id}/artifacts": {
+    "/conversations/{id}/artifacts": {
         parameters: {
             query?: never;
             header?: never;
@@ -183,7 +183,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/solo/sessions/{id}/artifacts/pack": {
+    "/conversations/{id}/artifacts/pack": {
         parameters: {
             query?: never;
             header?: never;
@@ -202,7 +202,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/embed-api/solo/{sessionId}/artifacts": {
+    "/embed-api/conversations/{sessionId}/artifacts": {
         parameters: {
             query?: never;
             header?: never;
@@ -212,10 +212,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List artifact metadata for the embedded Solo drawer
-         * @description The drawer credential is bound to the requested session and its currently owned Solo sandbox.
+         * List artifact metadata for the embedded Conversation drawer
+         * @description The drawer credential is bound to the requested session and its currently owned Conversation sandbox.
          */
-        get: operations["listSoloEmbedArtifacts"];
+        get: operations["listConversationEmbedArtifacts"];
         put?: never;
         post?: never;
         delete?: never;
@@ -789,7 +789,7 @@ export interface operations {
             };
         };
     };
-    listSoloEmbedArtifacts: {
+    listConversationEmbedArtifacts: {
         parameters: {
             query?: never;
             header?: never;

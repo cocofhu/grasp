@@ -1,0 +1,151 @@
+// Package storage exposes conversation operations grouped by responsibility.
+package storage
+
+import (
+	"context"
+	"time"
+
+	"gorm.io/gorm"
+
+	"github.com/cocofhu/grasp/internal/conversation/api"
+	"github.com/cocofhu/grasp/internal/conversation/api/transcript"
+	conversationturn "github.com/cocofhu/grasp/internal/conversation/api/turn"
+	"github.com/cocofhu/grasp/internal/conversation/internal/store"
+	"github.com/cocofhu/grasp/internal/lang"
+	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/prompts"
+	"github.com/cocofhu/grasp/internal/repositories/api/reporef"
+)
+
+// Records binds the operations to one database handle.
+type Records interface {
+	Start()
+	Stop()
+	SessionRecords
+	TurnRecords
+	ResidentRecords
+	WorkspaceLifecycle
+}
+
+// SessionRecords manages the session lifecycle and its settings.
+type SessionRecords interface {
+	Conversations
+	Creation
+	SessionLifecycle
+	Settings
+}
+
+// TurnRecords persists turns and reads their conversation history.
+type TurnRecords interface {
+	Queue
+	Turns
+	Messages
+	TranscriptQueries
+	transcript.Reader
+}
+
+// ResidentRecords owns the association between sessions and their sandbox.
+type ResidentRecords interface {
+	ResidentBinding
+	ResidentQueries
+}
+
+func NewRecords(db *gorm.DB) Records { return store.NewRecords(db) }
+
+// NewGuardedRecords verifies turn ownership in the transaction that saves each message.
+func NewGuardedRecords(db *gorm.DB, guard func(*gorm.DB, string, string, string) error) Records {
+	return store.NewRecords(db).WithTurnGuard(guard)
+}
+
+type Conversations interface {
+	Load(id string) (*api.Session, error)
+	Require(id, user string) (*api.Session, error)
+	SessionLanguage(id string) lang.Tag
+	Env(id, user string) ([]api.EnvEntry, error)
+	ListOwned(user string, activeOnly bool) ([]api.Session, error)
+	CountActiveForPlatform(ctx context.Context) (int64, error)
+}
+
+type Creation interface {
+	CreateSession(row *api.Session) error
+	CreateSessionWithKey(ctx context.Context, key string, row *api.Session) error
+	LockHandoffSource(ctx context.Context, source *api.Session) error
+	CreationSessionID(ctx context.Context, key string) (string, error)
+}
+
+type SessionLifecycle interface {
+	LockSession(ctx context.Context, id string) error
+	PendingChatCloses(ctx context.Context) ([]api.Session, error)
+	SaveConversationCloseError(row *api.Session, message string) error
+	TransitionChat(ctx context.Context, old, next *api.Session) (bool, error)
+	UpdateTitle(id, title string) error
+	DeleteSessionRows(ctx context.Context, row *api.Session, deleteChanges func(context.Context, *gorm.DB, string) error) error
+}
+
+type Messages interface {
+	Messages(id, user string) ([]models.ConversationMessage, error)
+	ReadMessagePage(id, user, before string, limit int) ([]models.ConversationMessage, bool, error)
+	MessageHasAttachment(sessionID, messageID, ref string) bool
+	PreviewMessageAttachments(sessionID, messageID string) []models.PromptImage
+	AppendSystem(id string, key prompts.Key, args prompts.Args)
+	HasDialogue(id string) bool
+}
+
+type Settings interface {
+	WriteContextChange(ctx context.Context, sessionID string, change api.ContextChange, started time.Time) error
+	SaveCurrentModelSelection(id, configuration, model, effort, tier string) error
+	RememberAppliedRoute(id, configuration, model, effort, tier string) error
+	PinPreview(ctx context.Context, chat api.ChatBinding, name string) error
+}
+
+type Queue interface {
+	StopDiscardedInputs(ctx context.Context, sessionID string, ids []string) error
+	SessionsUsingSandbox(sandboxID uint) []string
+	UnfinishedTurnStart(sessionID, turnID string) (time.Time, error)
+	StopPreparingInput(sessionID, turnID string, claim string) error
+	SettleOwnedTurn(sessionID, turnID, claim string) (bool, error)
+	SavedTurnStates(ctx context.Context, sessionID string, ids []string) (map[string]api.TurnState, error)
+}
+
+type Turns interface {
+	RecordPreparationFailure(ctx context.Context, sessionID, turnID, contextID string, started time.Time, err error, render func(lang.Tag, error) string, claim string)
+	SaveHandoffMessage(ctx context.Context, row *api.Session, turnID, text string) error
+	SaveUserMessage(sessionID string, input conversationturn.UserTurn, started time.Time,
+		pin func(*api.Session, []models.MessageReference) []models.MessageReference,
+	) (conversationturn.SavedUser, error)
+	RecordConversationPromptFailure(turnID, message string)
+	SaveTurnResult(sessionID, turnID string, started time.Time, out conversationturn.TurnResult,
+		readFiles func(context.Context, string, string) ([]models.ArtifactAttachment, error),
+	) error
+}
+
+type ResidentBinding interface {
+	ReloadSession(row *api.Session) error
+	SaveOpeningEnvironment(id string, sources map[string]string)
+	MarkResidentReady(id string, sandboxID uint) bool
+	MarkResidentStartFailed(id string, sandboxID uint, message string) bool
+	BindOpeningResident(id string, sandboxID uint, configuration, model, effort, tier string) error
+	MarkResidentRecovered(id string) bool
+	MarkResidentGone(id string, sandboxID uint, message string) bool
+}
+
+type ResidentQueries interface {
+	SessionsWithResidentStatus(sandboxID uint, status models.ConversationStatus) []api.Session
+	SessionsWithResidentStatuses(sandboxID uint, statuses []models.ConversationStatus) []api.Session
+	StartingOrRunningWithResident() []api.Session
+}
+
+type WorkspaceLifecycle interface {
+	ChatBinding(ctx context.Context, id string) (api.ChatBinding, error)
+	VisitWorkspaces(ctx context.Context, id uint, projectID, user string, visit func(spaceID, dir string, repos []reporef.SessionRepo) error) error
+	WorkspaceSessions(ctx context.Context, user, projectID string, ids []string) ([]api.Session, error)
+	RetireWorkspaceRows(ctx context.Context, rows []api.Session, remove bool, deleteChanges func(context.Context, *gorm.DB, string) error, retire func(*gorm.DB) error) error
+}
+
+type TranscriptQueries interface {
+	TerminalSessions(user string) ([]api.TerminalSession, error)
+	HasTerminalSession(user, id string) (bool, error)
+	ReadPinnedReferenceAnchor(sessionID string) (string, int, error)
+	ReadReferenceInstructions(targetID, anchorID string) ([]conversationturn.Instruction, bool)
+	ReadReferenceCandidatePage(userID, skipID, term string, page int) ([]api.Session, error)
+}

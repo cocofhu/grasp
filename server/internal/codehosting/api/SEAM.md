@@ -16,7 +16,7 @@ The GitHub provider also reads issues, pull requests, and Discussions.
 | GitLab provider | `internal/codehosting/provider/gitlab` | GitLab repository catalog entries and bilingual MR instructions |
 | Credential and runtime consumers | `internal/credential`, `internal/runtime` | Validate the stored origin, select the existing token key, and apply the repository scope before handing credentials to the sandbox |
 | DeliverAgent | `internal/agentcatalog/internal/app/team_embed.go` | Assemble the two provider fragments in the original localized role pack. The sandbox Agent runs the existing CLI creation and reuse steps |
-| Reference consumer | `internal/soloflow/session/solo_reference*.go` | Share one GitHub client across Issue, PR, and Discussion lookups. Pass reference credentials lazily within the current repository scope |
+| Reference consumer | `internal/conversationops/session/conversation_reference*.go` | Share one GitHub client across Issue, PR, and Discussion lookups. Pass reference credentials lazily within the current repository scope |
 
 `internal/codehosting/module.go` registers `github` and `gitlab` in
 `newRegistry`. The existing credential provider aliases select the origin
@@ -27,7 +27,7 @@ receives both provider fragments in its language.
 
 Capability methods take `context.Context` first. GitHub's lazy token resolver
 is a caller-supplied dependency alongside the search DTO. The client shares
-its existing cache and rate-limit state within one Solo service instance.
+its existing cache and rate-limit state within one Conversation service instance.
 The public reference parser still accepts only the existing GitHub targets.
 General repository scopes keep the existing SSH handling.
 

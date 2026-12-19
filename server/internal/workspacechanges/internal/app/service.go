@@ -1,4 +1,4 @@
-// Package app keeps a read-only view of Solo and run workspaces.
+// Package app keeps a read-only view of Conversation and run workspaces.
 package app
 
 import (
@@ -10,15 +10,15 @@ import (
 	"sync"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/database"
-	"github.com/cocofhu/grasp/internal/models"
-	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
-	"github.com/cocofhu/grasp/internal/workspacechanges/api"
-	"github.com/cocofhu/grasp/internal/workspacechanges/internal/store"
 	"github.com/google/uuid"
 	"github.com/rs/zerolog/log"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
+
+	"github.com/cocofhu/grasp/internal/database"
+	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
+	"github.com/cocofhu/grasp/internal/workspacechanges/api"
+	"github.com/cocofhu/grasp/internal/workspacechanges/internal/store"
 )
 
 type Service struct {
@@ -61,11 +61,11 @@ func (s *Service) acquire(ctx context.Context) (func(), error) {
 }
 
 func (s *Service) scoped(db *gorm.DB, scope api.Scope) *gorm.DB {
-	return db.Where("owner_kind = ? AND owner_id = ? AND generation = ?", scope.Kind, scope.OwnerID, scope.Generation)
+	return db.Where("space_id = ? AND generation = ?", scope.SpaceID, scope.Generation)
 }
 
 func (s *Service) ownerMutex(scope api.Scope) *sync.Mutex {
-	return &s.locks[sha256.Sum256([]byte(string(scope.Kind) + "/" + scope.OwnerID))[0]%uint8(len(s.locks))]
+	return &s.locks[sha256.Sum256([]byte(scope.SpaceID))[0]%uint8(len(s.locks))]
 }
 
 // Initialize reserves the baseline before reading Git. A failed first read
@@ -77,7 +77,7 @@ func (s *Service) Initialize(ctx context.Context, sb treeReader, scope api.Scope
 	mu := s.ownerMutex(scope)
 	mu.Lock()
 	defer mu.Unlock()
-	if scope.OwnerID == "" {
+	if scope.SpaceID == "" {
 		return
 	}
 	scope, err := s.currentScope(s.db.For(ctx).WithContext(ctx), scope)
@@ -85,10 +85,10 @@ func (s *Service) Initialize(ctx context.Context, sb treeReader, scope api.Scope
 		s.report(scope, err)
 		return
 	}
-	row := store.WorkspaceChangeBaseline{OwnerKind: models.WorkspaceChangeKind(scope.Kind), OwnerID: scope.OwnerID, Generation: scope.Generation}
+	row := store.WorkspaceChangeBaseline{SpaceID: scope.SpaceID, Generation: scope.Generation}
 	claimed := false
 	err = s.db.For(ctx).WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := s.owners.LockSpace(tx, scope.OwnerID); err != nil {
+		if err := s.owners.LockSpace(tx, scope.SpaceID); err != nil {
 			return err
 		}
 		res := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&row)
@@ -218,7 +218,7 @@ func (s *Service) compare(ctx context.Context, sb treeReader, scope api.Scope, b
 	}
 	defer release()
 	item := &store.WorkspaceChangeSnapshot{
-		ID: uuid.NewString(), OwnerKind: models.WorkspaceChangeKind(scope.Kind), OwnerID: scope.OwnerID, Generation: scope.Generation,
+		ID: uuid.NewString(), SpaceID: scope.SpaceID, Generation: scope.Generation,
 		Workspace: scope.Workspace, CapturedAt: at,
 		Repos: make([]store.WorkspaceChangeRepository, len(scope.Repos)),
 	}
@@ -254,7 +254,7 @@ func (s *Service) compare(ctx context.Context, sb treeReader, scope api.Scope, b
 		return nil, err
 	}
 	err = s.db.For(archiveCtx).WithContext(archiveCtx).Transaction(func(tx *gorm.DB) error {
-		if err := s.owners.LockSpace(tx, scope.OwnerID); err != nil {
+		if err := s.owners.LockSpace(tx, scope.SpaceID); err != nil {
 			return err
 		}
 		latest, err := s.currentScope(tx, scope)
@@ -342,6 +342,6 @@ func sameComparison(last, next *store.WorkspaceChangeSnapshot) bool {
 
 func (s *Service) report(scope api.Scope, err error) {
 	if err != nil {
-		log.Debug().Str("scope", string(scope.Kind)).Str("id", scope.OwnerID).Msg("workspace change snapshot unavailable")
+		log.Debug().Str("spaceId", scope.SpaceID).Msg("workspace change snapshot unavailable")
 	}
 }

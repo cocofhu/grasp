@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { createI18n } from 'vue-i18n'
 import common from '@/locales/zh-CN/common.json'
 import type { MessageReference } from '@/lib/api/apiTypes'
-import { REFERENCE_DRAG_TYPE, type ReferenceDropOutcome } from '@/lib/solo/referenceDrag'
+import { REFERENCE_DRAG_TYPE, type ReferenceDropOutcome } from '@/lib/conversation/referenceDrag'
 import AttachmentDropZone from './AttachmentDropZone.vue'
 import { withoutReference } from '@/test/plugins'
 
@@ -87,7 +87,7 @@ describe('AttachmentDropZone', () => {
   })
 
   describe('references', () => {
-    const payload = JSON.stringify({ kind: 'solo', target: 's1', title: '登录' })
+    const payload = JSON.stringify({ kind: 'conversation', target: 's1', title: '登录' })
     const refData = (raw = payload) => ({ types: [REFERENCE_DRAG_TYPE, 'text/plain'], dropEffect: 'none', getData: (type: string) => (type === REFERENCE_DRAG_TYPE ? raw : '') }) as unknown as DataTransfer
 
     it.skipIf(withoutReference)('shows the reference hint and hands the dropped reference over', async () => {
@@ -100,7 +100,7 @@ describe('AttachmentDropZone', () => {
       expect(w.get('[data-testid="attachment-drop-hint"]').attributes('data-kind')).toBe('reference')
       expect(w.get('[data-testid="attachment-drop-hint"]').text()).toContain('松开以引用')
       expect((await drag(w.get('textarea').element, 'drop', data)).defaultPrevented).toBe(true)
-      expect(seen).toEqual([{ kind: 'solo', target: 's1', title: '登录' }])
+      expect(seen).toEqual([{ kind: 'conversation', target: 's1', title: '登录' }])
       expect(w.find('[data-testid="attachment-drop-notice"]').exists()).toBe(false)
       expect(w.emitted('files')).toBeUndefined()
       w.unmount()

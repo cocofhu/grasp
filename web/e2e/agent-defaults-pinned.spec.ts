@@ -38,14 +38,14 @@ const MODEL_CONFIGURATION = {
 async function openStudio(page: Page, view: string, width = 1440) {
   await page.setViewportSize({ width, height: 900 })
   await installWorkspaceApiDefaults(page)
-  await routeApi(page, '**/api/workspace/credentials', async (route) => route.fulfill({ json: { items: [MODEL_KEY] } }))
-  await routeApi(page, '**/api/workspace/model-connections', async (route) => route.fulfill({ json: { items: [MODEL_CONNECTION] } }))
-  await routeApi(page, '**/api/workspace/model-configurations', async (route) => route.fulfill({ json: { items: [MODEL_CONFIGURATION] } }))
+  await routeApi(page, '**/api/installation/credentials', async (route) => route.fulfill({ json: { items: [MODEL_KEY] } }))
+  await routeApi(page, '**/api/installation/model-connections', async (route) => route.fulfill({ json: { items: [MODEL_CONNECTION] } }))
+  await routeApi(page, '**/api/installation/model-configurations', async (route) => route.fulfill({ json: { items: [MODEL_CONFIGURATION] } }))
   await routeApi(page, '**/api/agents', async (route) => {
     if (route.request().method() === 'GET') await route.fulfill({ json: AGENTS })
     else await route.continue()
   })
-  await routeApi(page, '**/api/workspace/shared-agent-config', async (route) => { await route.fulfill({ json: SHARED }) })
+  await routeApi(page, '**/api/installation/shared-agent-config', async (route) => { await route.fulfill({ json: SHARED }) })
   await page.goto(`/workspace-config.html?view=${encodeURIComponent(view)}`)
   await dismissOnboardingIfOpen(page)
 }
@@ -117,7 +117,7 @@ test('tool permissions stay visible on narrow screens and save only the selected
 test('with no Agents the empty state still opens Agent 默认配置, and the old link lands there', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await installWorkspaceApiDefaults(page)
-  await routeApi(page, '**/api/workspace/shared-agent-config', async (route) => { await route.fulfill({ json: SHARED }) })
+  await routeApi(page, '**/api/installation/shared-agent-config', async (route) => { await route.fulfill({ json: SHARED }) })
   await page.goto(`/workspace-config.html?view=${encodeURIComponent('/agents')}`)
   await dismissOnboardingIfOpen(page)
   await expect(page.getByTestId('agent-studio-empty-team')).toBeVisible()

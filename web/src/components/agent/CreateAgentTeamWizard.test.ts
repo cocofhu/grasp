@@ -12,6 +12,7 @@ vi.mock('@/lib/api/api', async () => {
     ...actual,
     api: {
       ...actual.api,
+      listMcpPresets: vi.fn().mockResolvedValue({ presets: [] }),
       listModelConfigurations: vi.fn().mockResolvedValue({ items: [] }),
       getSharedAgentConfig: vi.fn().mockResolvedValue({ env: {}, files: [], mcp: [], layout: {} }),
     },
@@ -34,7 +35,7 @@ describe('CreateAgentTeamWizard', () => {
           AppButton: { template: '<button type="button" v-bind="$attrs"><slot /></button>' },
 
           ModelBindingEditor: true,
-          WorkspaceCredentialsPanel: true,
+          InstallationCredentialsPanel: true,
         },
       },
     })

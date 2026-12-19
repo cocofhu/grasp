@@ -7,8 +7,8 @@
     "internal/preview/api"
   ],
   "routes": [
-    "/api/solo/sessions/:id/preview",
-    "/api/solo/sessions/:id/preview-issues",
+    "/api/conversations/:id/preview",
+    "/api/conversations/:id/preview-issues",
     "/preview/:sessionId/:port",
     "/preview-pick.js"
   ],

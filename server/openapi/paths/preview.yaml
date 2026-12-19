@@ -1,11 +1,11 @@
-/solo/sessions/{id}/preview:
+/conversations/{id}/preview:
   parameters:
     - {name: id, in: path, required: true, schema: {type: string}}
   get:
     operationId: getSessionPreview
     tags: [preview]
     summary: Read the session's current preview registration
-    security: [{WorkspaceSession: []}]
+    security: [{InstallationSession: []}]
     responses:
       '200':
         description: The active preview, or null when none can be resolved.
@@ -17,14 +17,14 @@
               properties:
                 preview: {$ref: '#/components/schemas/SessionPreview'}
       '401': {$ref: '#/components/responses/IdentitySessionUnauthorized'}
-/solo/sessions/{id}/preview-issues:
+/conversations/{id}/preview-issues:
   parameters:
     - {name: id, in: path, required: true, schema: {type: string}}
   get:
     operationId: listSessionPreviewIssues
     tags: [preview]
     summary: List reported feedback for the session in creation order
-    security: [{WorkspaceSession: []}]
+    security: [{InstallationSession: []}]
     responses:
       '200':
         description: Feedback items in ascending creation order.
@@ -44,7 +44,7 @@
     tags: [preview]
     summary: Record feedback for the session
     description: Supply nonblank text, at least one image, or both. The API trims text and selector.
-    security: [{WorkspaceSession: []}]
+    security: [{InstallationSession: []}]
     requestBody:
       required: true
       content:
@@ -58,7 +58,7 @@
               images:
                 type: array
                 nullable: true
-                items: {$ref: '#/components/schemas/SoloSubmitImage'}
+                items: {$ref: '#/components/schemas/ConversationSubmitImage'}
     responses:
       '200':
         description: The saved feedback item.
@@ -70,7 +70,7 @@
       '404': {$ref: '#/components/responses/PreviewFeedbackSessionMissing'}
       '500': {$ref: '#/components/responses/PreviewFeedbackWriteFailed'}
       '503': {$ref: '#/components/responses/PreviewFeedbackUnavailable'}
-/solo/sessions/{id}/preview-issues/{issueId}:
+/conversations/{id}/preview-issues/{issueId}:
   parameters:
     - {name: id, in: path, required: true, schema: {type: string}}
     - {name: issueId, in: path, required: true, schema: {type: string}}
@@ -78,7 +78,7 @@
     operationId: deleteSessionPreviewIssue
     tags: [preview]
     summary: Remove feedback within the specified session
-    security: [{WorkspaceSession: []}]
+    security: [{InstallationSession: []}]
     responses:
       '200':
         description: Deletion finished, including when the item is already absent.

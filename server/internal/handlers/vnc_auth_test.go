@@ -6,12 +6,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/sandboxops/resident"
-
-	"github.com/cocofhu/grasp/internal/artifact"
+	"github.com/gin-gonic/gin"
 
 	"github.com/cocofhu/grasp/internal/agentcatalog/agentcatalogtest"
-
+	"github.com/cocofhu/grasp/internal/artifact"
 	"github.com/cocofhu/grasp/internal/authtest"
 	"github.com/cocofhu/grasp/internal/browser"
 	"github.com/cocofhu/grasp/internal/databasetest"
@@ -20,9 +18,8 @@ import (
 	"github.com/cocofhu/grasp/internal/mcp"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
+	"github.com/cocofhu/grasp/internal/sandboxops/resident"
 	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
-
-	"github.com/gin-gonic/gin"
 )
 
 func TestSandboxVNCRequiresSessionWhenAuthEnabled(t *testing.T) {

@@ -35,7 +35,7 @@ export type EmbedTicket = components['schemas']['EmbedTicket']
 export type EmbedSession = {
   token: string
   expiresAt: string
-  kind: 'solo'
+  kind: 'conversation'
 }
 
 type RedeemResponse = Omit<EmbedSession, 'kind'> & { kind?: string; sessionId?: string; error?: string }
@@ -113,7 +113,7 @@ export function loadEmbedSession(sessionId: string, now = Date.now()): EmbedSess
     if (!raw) return null
     const s = JSON.parse(raw) as Partial<EmbedSession>
     if (typeof s.token !== 'string' || !s.token || typeof s.expiresAt !== 'string') return null
-    if (s.kind !== 'solo' || !(Date.parse(s.expiresAt) > now)) {
+    if (s.kind !== 'conversation' || !(Date.parse(s.expiresAt) > now)) {
       clearEmbedSession(sessionId)
       return null
     }
@@ -164,7 +164,7 @@ export async function redeemEmbedTicket(ticket: string, sessionId: string): Prom
   if (res.status === 401) return null
   if (!res.ok) throw await responseError(res, String(res.status))
   const body = (await res.json()) as RedeemResponse
-  if (body.kind !== 'solo' || !body.token || !Number.isFinite(Date.parse(body.expiresAt)) || body.sessionId !== sessionId) return null
+  if (body.kind !== 'conversation' || !body.token || !Number.isFinite(Date.parse(body.expiresAt)) || body.sessionId !== sessionId) return null
   return { token: body.token, expiresAt: body.expiresAt, kind: body.kind }
 }
 

@@ -2,8 +2,11 @@ package resident
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
+
+	"github.com/cocofhu/grasp/internal/models"
 )
 
 func (w *workspaceExec) trimCount() int {
@@ -48,7 +51,7 @@ func TestControlPlaneTurnRefreshesPersistedInterval(t *testing.T) {
 	f.fg.Driver = "e2b"
 	row := f.recovery(t)
 	old := expireModelIdle(t, f.sbx, row.ID)
-	f.sbx.soloBusy = func(uint) bool { return true }
+	f.sbx.conversationBusy = func(uint) bool { return true }
 	f.sbx.sweepOnce(context.Background())
 	got := f.recovery(t)
 	if got.Status != "running" || got.ModelActiveAt == nil || !got.ModelActiveAt.After(old) {
@@ -56,7 +59,7 @@ func TestControlPlaneTurnRefreshesPersistedInterval(t *testing.T) {
 	}
 }
 
-func TestSoloKeepAliveSkipsAutomaticReclaimOnly(t *testing.T) {
+func TestProjectKeepAliveSkipsAutomaticReclaimOnly(t *testing.T) {
 	f := newStopFixture(t)
 	f.fg.Driver = "e2b"
 	row := f.recovery(t)
@@ -164,5 +167,46 @@ func TestSweepTrimsIdleKeepAliveSandbox(t *testing.T) {
 	waitFor(t, "trim", func() bool { return f.exec.trimCount() == 1 })
 	if got := f.recovery(t); got.Status != "running" {
 		t.Fatalf("keep-alive sandbox reclaimed: %s", got.Status)
+	}
+}
+
+func TestProjectPolicyAndWakeDoNotRequireAnOpenChat(t *testing.T) {
+	f := newStopFixture(t)
+	id := f.recovery(t).ID
+	ctx := t.Context()
+	if err := f.sbx.SetKeepAlive(ctx, id, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.db.Where("sandbox_id = ?", id).Delete(&models.Conversation{}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := f.sbx.Stop(ctx, id); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.sbx.Wake(ctx, id); err != nil {
+		t.Fatal(err)
+	}
+	got, err := f.sbx.Get(id)
+	if err != nil || !got.KeepAlive || got.Status != models.SandboxStatusRunning || len(f.exec.restoredArchives()) != 1 {
+		t.Fatalf("wake lost project data or policy: %v", err)
+	}
+	if err := f.sbx.Wake(ctx, id); err != nil || len(f.exec.restoredArchives()) != 1 {
+		t.Fatalf("second wake repeated project restoration: %v", err)
+	}
+}
+
+func TestKeepAliveCannotRaceProjectRelease(t *testing.T) {
+	f := newStopFixture(t)
+	id := f.recovery(t).ID
+	unlock, err := f.sbx.lockSandboxRecovery(t.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	err = f.sbx.SetKeepAlive(ctx, id, true)
+	unlock()
+	if !errors.Is(err, context.Canceled) || f.recovery(t).KeepAlive {
+		t.Fatalf("cancelled change bypassed recovery lock: %v", err)
 	}
 }

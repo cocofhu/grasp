@@ -8,11 +8,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/gin-gonic/gin"
+
+	sessionapp "github.com/cocofhu/grasp/internal/conversationops/session"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/repositories"
-	solosession "github.com/cocofhu/grasp/internal/soloflow/session"
-
-	"github.com/gin-gonic/gin"
 )
 
 func TestRepositoryHTTPIgnoresLegacyRuntimeFields(t *testing.T) {
@@ -27,7 +27,7 @@ func TestRepositoryHTTPIgnoresLegacyRuntimeFields(t *testing.T) {
 			_ = sqlDB.Close()
 		}
 	})
-	h := &Handlers{Solo: solosession.NewSoloService(db, nil, nil, repositories.New(db, nil, nil))}
+	h := &Handlers{Conversation: sessionapp.NewConversationService(db, nil, nil, repositories.New(db, nil, nil))}
 	r := gin.New()
 	r.POST("/api/repositories", h.CreateRepository)
 	r.PUT("/api/repositories/:id", h.UpdateRepository)

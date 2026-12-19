@@ -61,12 +61,12 @@ func normalizeShareContractEmbedTicket(t *testing.T, hn *harness, body map[strin
 		t.Fatal("ticket does not match the expected response scope")
 	}
 	claims, ok := hn.h.Embed.PeekTicket(context.Background(), ticket)
-	if !ok || models.EmbedKind(claims.Kind) != models.EmbedKindSolo || claims.SessionID != sessionID {
+	if !ok || models.EmbedKind(claims.Kind) != models.EmbedKindConversation || claims.SessionID != sessionID {
 		t.Fatal("ticket does not match the persisted claims")
 	}
 	shareContractExpiry(t, body, claims.ExpiresAt, start.Add(share.EmbedTicketTTL), time.Now().Add(share.EmbedTicketTTL))
 	if claims.Username != "admin" {
-		t.Fatal("Solo ticket is not bound to the session owner")
+		t.Fatal("Conversation ticket is not bound to the session owner")
 	}
 	body["ticket"] = "<persisted-ticket>"
 	return ticket
@@ -82,23 +82,23 @@ func redeemShareContractTicket(t *testing.T, hn *harness, ticket, sessionID stri
 	}
 	body := shareContractJSON(t, w, http.StatusOK)
 	token, _ := body["token"].(string)
-	if !share.IsEmbedSessionToken(token) || body["kind"] != string(models.EmbedKindSolo) || body["sessionId"] != sessionID {
+	if !share.IsEmbedSessionToken(token) || body["kind"] != string(models.EmbedKindConversation) || body["sessionId"] != sessionID {
 		t.Fatal("redeemed session does not match expected response scope")
 	}
 	claims, ok := hn.h.Embed.LookupSession(context.Background(), token)
-	if !ok || models.EmbedKind(claims.Kind) != models.EmbedKindSolo || claims.SessionID != sessionID {
+	if !ok || models.EmbedKind(claims.Kind) != models.EmbedKindConversation || claims.SessionID != sessionID {
 		t.Fatal("redeemed session does not match the persisted claims")
 	}
 	ttl := share.EmbedSessionTTL
 	shareContractExpiry(t, body, claims.ExpiresAt, start.Add(ttl), time.Now().Add(ttl))
 	if claims.Username != "admin" {
-		t.Fatal("Solo embed session is not bound to the session owner")
+		t.Fatal("Conversation embed session is not bound to the session owner")
 	}
 	body["token"] = "<persisted-session-token>"
 	requireShareContract(t, sample, body)
 }
 
-func TestSoloEmbedHTTPContracts(t *testing.T) {
+func TestConversationEmbedHTTPContracts(t *testing.T) {
 	hn := newHarness(t)
 
 	preview := newPreviewFixture(hn.db, hn.mgr)
@@ -106,7 +106,7 @@ func TestSoloEmbedHTTPContracts(t *testing.T) {
 	hn.h.Preview = preview
 	hn.host.SetPreviewStore(preview)
 	hn.host.SetPreviewSandboxOps(preview)
-	const sessionID = "contract-solo-session"
+	const sessionID = "contract-conversation-session"
 	project := "contract-project"
 	sb := models.Sandbox{
 		Name: sandboxtest.LocalID("contract-share-box"), ProjectOwner: "admin", ProjectID: &project, Status: models.SandboxStatusRunning,
@@ -114,7 +114,7 @@ func TestSoloEmbedHTTPContracts(t *testing.T) {
 	if err := hn.db.Create(&sb).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := hn.db.Create(&models.SoloSession{ID: sessionID, UserID: "admin", AgentName: "share-agent", ProjectID: project, SpaceID: "root", SandboxID: sb.ID, Status: models.SoloStatusRunning}).Error; err != nil {
+	if err := hn.db.Create(&models.Conversation{ID: sessionID, UserID: "admin", AgentName: "share-agent", ProjectID: project, SpaceID: "root", SandboxID: sb.ID, Status: models.ConversationStatusRunning}).Error; err != nil {
 		t.Fatal(err)
 	}
 	if err := hn.h.Agents.Save(agentapi.Agent{Name: "share-agent", AcpBackend: clicatalog.BackendCursor, Capabilities: testPreviewCaps}); err != nil {
@@ -127,16 +127,16 @@ func TestSoloEmbedHTTPContracts(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	manage := "/api/solo/sessions/" + sessionID
+	manage := "/api/conversations/" + sessionID
 	start := time.Now()
 	w := hn.do(http.MethodPost, manage+"/embed-ticket", nil)
 	body := shareContractJSON(t, w, http.StatusOK)
-	soloTicket := normalizeShareContractEmbedTicket(t, hn, body, sessionID, start)
-	requireShareContract(t, "solo_embed_ticket", body)
-	request := map[string]string{"ticket": soloTicket}
+	conversationTicket := normalizeShareContractEmbedTicket(t, hn, body, sessionID, start)
+	requireShareContract(t, "conversation_embed_ticket", body)
+	request := map[string]string{"ticket": conversationTicket}
 	denied := hn.doEmbed(http.MethodPost, "/embed-api/session", request, map[string]string{"Origin": "http://" + publicHost})
 	requireShareContract(t, "embed_csrf", shareContractJSON(t, denied, http.StatusForbidden))
-	redeemShareContractTicket(t, hn, soloTicket, sessionID, "solo_embed_session")
+	redeemShareContractTicket(t, hn, conversationTicket, sessionID, "conversation_embed_session")
 	replayed := hn.doEmbed(http.MethodPost, "/embed-api/session", request, redeemHeaders())
 	if replayed.Header().Get("Cache-Control") != "no-store" {
 		t.Fatalf("ticket replay cache headers: %v", replayed.Header())

@@ -123,20 +123,20 @@
       "id": "087",
       "zh-CN": {
         "title": "跨会话咋传代码",
-        "summary": "跨 Solo 默认隔离，推分支或 @ 引用安全交接！",
+        "summary": "跨 Conversation 默认隔离，推分支或 @ 引用安全交接！",
         "dialogue": [
-          [["DeepSeek娘", "Solo A改完的代码，新开Solo B咋全看不见？！"]],
-          [["GLM娘", "每间Solo独立，102室看不见101室草稿！"]],
+          [["DeepSeek娘", "Conversation A改完的代码，新开Conversation B咋全看不见？！"]],
+          [["GLM娘", "每间Conversation独立，102室看不见101室草稿！"]],
           [["Kimi娘", "想接着干就推远端分支再选，或直接用@引用上下文！"]],
           [["GLM娘", "默认隔离是保护，推分支或@引用想传才传更安全！"]]
         ]
       },
       "en": {
         "title": "Passing Code Across Sessions",
-        "summary": "Separate Solo sessions stay isolated—push a branch or @-reference to share!",
+        "summary": "Separate Conversations stay isolated—push a branch or @-reference to share!",
         "dialogue": [
-          [["DeepSeek-chan", "I edited code in Solo A—why did Solo B show old files?!"]],
-          [["GLM-chan", "Every Solo session gets its own room—102 can't peek at 101's drafts!"]],
+          [["DeepSeek-chan", "I edited code in Conversation A—why did Conversation B show old files?!"]],
+          [["GLM-chan", "Every Conversation gets its own room—102 can't peek at 101's drafts!"]],
           [["Kimi-chan", "Want to continue? Push a remote branch first, or use @ context reference!"]],
           [["GLM-chan", "Isolation protects you by default—push a branch or @-mention when sharing!"]]
         ]

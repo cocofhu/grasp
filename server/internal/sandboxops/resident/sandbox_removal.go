@@ -34,7 +34,7 @@ func (s *Service) loadRemoval(id uint) (sandboxapi.Removal, error) {
 		CleanupFailure: func(err error, released bool) error {
 			return s.cleanupFailure(id, err, released)
 		},
-		NotifySessions: func() { s.invokeSoloDestroyHook(row.ID) },
+		NotifySessions: func() { s.invokeConversationDestroyHook(row.ID) },
 		Delete:         func() error { return records.Delete(id) },
 		Complete: func() {
 			s.forgetModelActivity(id)

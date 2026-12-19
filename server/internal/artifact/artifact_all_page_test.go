@@ -16,7 +16,7 @@ import (
 func TestArtifactAllPage(t *testing.T) {
 	db := databasetest.TemporarySQLite(t)
 	arts := artifact.New(db, 0).Store
-	db.Create(&models.SoloSession{ID: "r-art", UserID: "alice", Title: "Session Title"})
+	db.Create(&models.Conversation{ID: "r-art", UserID: "alice", Title: "Session Title"})
 	id, err := arts.Save("r-art", "a.md", "markdown", "hi")
 	if err != nil {
 		t.Fatal(err)
@@ -54,11 +54,11 @@ func TestArtifactAllPageBySession(t *testing.T) {
 	now := time.Now()
 
 	// Three sessions for Alice; chat-new has two artifacts (newest latestAt).
-	db.Create(&models.SoloSession{ID: "chat-old", UserID: "alice", Title: "Old Session"})
-	db.Create(&models.SoloSession{ID: "chat-mid", UserID: "alice", Title: "Mid Session"})
-	db.Create(&models.SoloSession{ID: "chat-new", UserID: "alice", Title: "New Session"})
-	db.Create(&models.SoloSession{ID: "chat-other", UserID: "bob", Title: "Other session"})
-	db.Create(&models.SoloSession{ID: "chat-loose", UserID: "charlie", Title: "Loose"})
+	db.Create(&models.Conversation{ID: "chat-old", UserID: "alice", Title: "Old Session"})
+	db.Create(&models.Conversation{ID: "chat-mid", UserID: "alice", Title: "Mid Session"})
+	db.Create(&models.Conversation{ID: "chat-new", UserID: "alice", Title: "New Session"})
+	db.Create(&models.Conversation{ID: "chat-other", UserID: "bob", Title: "Other session"})
+	db.Create(&models.Conversation{ID: "chat-loose", UserID: "charlie", Title: "Loose"})
 
 	db.Create(&models.Artifact{ID: "a-old", SessionID: "chat-old", Name: "old.md", CreatedAt: now.Add(-3 * time.Hour)})
 	db.Create(&models.Artifact{ID: "a-mid", SessionID: "chat-mid", Name: "mid.md", CreatedAt: now.Add(-2 * time.Hour)})
@@ -170,7 +170,7 @@ func TestArtifactSessionSearch(t *testing.T) {
 		catalog := artifact.New(db, 0).API()
 		for _, owner := range []string{"alice", "bob"} {
 			id := "chat-" + owner
-			if err := db.Create(&models.SoloSession{ID: id, UserID: owner, Title: "Check 50%"}).Error; err != nil {
+			if err := db.Create(&models.Conversation{ID: id, UserID: owner, Title: "Check 50%"}).Error; err != nil {
 				t.Fatal(err)
 			}
 			for _, name := range []string{"report_v1.page.html", "report-v1.page.html"} {

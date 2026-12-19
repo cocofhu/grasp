@@ -17,14 +17,14 @@ import (
 )
 
 const (
-	// OnboardingSoloAgentName is the role-free Agent created for Solo sessions.
-	OnboardingSoloAgentName = "Solo"
+	// DefaultAgentName is the role-free Agent created for new chats.
+	DefaultAgentName = profile.DefaultAgentName
 )
 
 // OnboardingRequiredTemplateIDs must all be part of the onboarding team.
 var OnboardingRequiredTemplateIDs = []string{"clarify", "implement", "test_review", "deliver"}
 
-// Service configures the built-in team and the role-free Solo Agent.
+// Service configures the built-in team and the default Agent.
 type Service struct {
 	Skills      agentapi.Provisioning
 	SharedAgent agentapi.SharedSettings
@@ -97,15 +97,15 @@ func (s *Service) Bootstrap(req api.OnboardingBootstrapRequest) (api.OnboardingB
 		agentIDs = append(agentIDs, tmpl.Name)
 	}
 
-	soloLanguageKept, err := ensureOnboardingSolo(s.Skills, loc, configuration, req.ModelConfigurationIDs, region)
+	defaultAgentLanguageKept, err := ensureDefaultAgent(s.Skills, loc, configuration, req.ModelConfigurationIDs, region)
 	if err != nil {
-		return api.OnboardingBootstrapResult{}, fmt.Errorf("configure Solo agent: %w", err)
+		return api.OnboardingBootstrapResult{}, fmt.Errorf("configure default Agent: %w", err)
 	}
 
 	return api.OnboardingBootstrapResult{
-		AgentIDs:         agentIDs,
-		SoloAgentID:      OnboardingSoloAgentName,
-		SoloLanguageKept: soloLanguageKept,
+		AgentIDs:                 agentIDs,
+		DefaultAgentID:           DefaultAgentName,
+		DefaultAgentLanguageKept: defaultAgentLanguageKept,
 	}, nil
 }
 
@@ -171,9 +171,9 @@ func (s *Service) resolveOnboardingTeam(lang string, choices []api.OnboardingAge
 	return out, nil
 }
 
-func soloDefaultMCP() []agentapi.MCPServer {
-	out := make([]agentapi.MCPServer, 0, len(soloMCPPresetIDs))
-	for _, id := range soloMCPPresetIDs {
+func defaultAgentMCP() []agentapi.MCPServer {
+	out := make([]agentapi.MCPServer, 0, len(defaultAgentMCPPresetIDs))
+	for _, id := range defaultAgentMCPPresetIDs {
 		if m, ok := profile.MCPPresetServer(id); ok {
 			out = append(out, m)
 		}
@@ -181,7 +181,7 @@ func soloDefaultMCP() []agentapi.MCPServer {
 	return out
 }
 
-// seedSharedMCP gives a new workspace's shared Agent the browser MCP, so
+// seedSharedMCP gives a new installation's shared Agent the browser MCP, so
 // every Agent inherits it. An entry with the same name is left as is.
 func (s *Service) seedSharedMCP() error {
 	if s.SharedAgent == nil {
@@ -224,4 +224,4 @@ func applyOnboardingAgentRegion(env map[string]string, backend, region string) {
 	}
 }
 
-var soloMCPPresetIDs = []string{profile.MCPPresetGraspTool, profile.MCPPresetBrowser, profile.MCPPresetDesktop}
+var defaultAgentMCPPresetIDs = []string{profile.MCPPresetGraspTool, profile.MCPPresetBrowser, profile.MCPPresetDesktop}

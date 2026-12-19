@@ -18,22 +18,22 @@
   },
   "session_not_found": {
     "code": "session_not_found",
-    "message": "solo session not found"
+    "message": "conversation not found"
   },
   "session_required": {
     "code": "authentication_required",
     "message": "unauthorized"
   },
-  "solo_file": {
-    "after": "solo\n",
+  "conversation_file": {
+    "after": "conversation\n",
     "before": "",
-    "patch": "@@ -0,0 +1 @@\n+solo\n"
+    "patch": "@@ -0,0 +1 @@\n+conversation\n"
   },
-  "solo_ready": {
+  "conversation_ready": {
     "canRefresh": true,
     "snapshot": {
       "capturedAt": "2025-01-02T11:00:00Z",
-      "id": "solo-current",
+      "id": "conversation-current",
       "repos": [
         {
           "added": 2,

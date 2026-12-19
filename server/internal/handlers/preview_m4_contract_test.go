@@ -14,12 +14,12 @@ func TestM4PreviewRegistryAndIssues(t *testing.T) {
 	hn := newHarness(t)
 	stamp := time.Date(2025, time.January, 2, 12, 0, 0, 0, time.UTC)
 	const sessionID = "m4-preview"
-	seedM4HTTPRows(t, hn, &models.SoloSession{ID: sessionID, UserID: "admin"}, &models.SoloSession{ID: "other", UserID: "admin"})
+	seedM4HTTPRows(t, hn, &models.Conversation{ID: sessionID, UserID: "admin"}, &models.Conversation{ID: "other", UserID: "admin"})
 	preview := newPreviewFixture(hn.db, hn.h.Sbx.Manager())
 	hn.h.Preview = preview
 	hn.host.SetPreviewStore(preview)
 	contract := newM4HTTPContract(t, hn)
-	const base = "/api/solo/sessions/" + sessionID
+	const base = "/api/conversations/" + sessionID
 	const issues = base + "/preview-issues"
 	contract.request("preview_empty", http.MethodGet, base+"/preview", nil, http.StatusOK)
 	if err := preview.ReplacePreview(mcp.PreviewPort{
@@ -42,7 +42,7 @@ func TestM4PreviewRegistryAndIssues(t *testing.T) {
 	contract.request("issues_empty", http.MethodGet, issues, nil, http.StatusOK)
 	contract.request("issue_empty", http.MethodPost, issues, map[string]string{"body": "   "}, http.StatusBadRequest)
 	contract.request("issue_bad_json", http.MethodPost, issues, "invalid object", http.StatusBadRequest)
-	contract.request("issue_session_missing", http.MethodPost, "/api/solo/sessions/missing/preview-issues", map[string]string{"body": "note"}, http.StatusNotFound)
+	contract.request("issue_session_missing", http.MethodPost, "/api/conversations/missing/preview-issues", map[string]string{"body": "note"}, http.StatusNotFound)
 	var missingCount int64
 	if err := hn.db.Model(&models.PreviewIssue{}).Where("session_id = ?", "missing").Count(&missingCount).Error; err != nil || missingCount != 0 {
 		t.Fatalf("feedback rows for missing session = %d, err = %v", missingCount, err)
@@ -69,7 +69,7 @@ func TestM4PreviewRegistryAndIssues(t *testing.T) {
 	}
 	m4HTTPRequestTime(t, createdMap, "createdAt", row.CreatedAt, before, after)
 	createdMap["id"] = "<persisted-preview-issue-id>"
-	contract.request("issue_other_session_delete", http.MethodDelete, "/api/solo/sessions/other/preview-issues/"+id, nil, http.StatusOK)
+	contract.request("issue_other_session_delete", http.MethodDelete, "/api/conversations/other/preview-issues/"+id, nil, http.StatusOK)
 	list := contract.request("issues_list", http.MethodGet, issues, nil, http.StatusOK).(map[string]any)
 	items, ok := list["issues"].([]any)
 	if !ok || len(items) != 1 {

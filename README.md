@@ -105,7 +105,7 @@ The web app connects to the Go server over HTTP and WebSocket. The project servi
 
 <br>
 
-- Store API keys and Git credentials only in the workspace credentials settings; never commit them.
+- Store API keys and Git credentials only in the installation credentials settings; never commit them.
 - Pin images by digest; see [Release images and smoke](CONTRIBUTING.md#release-images-and-smoke).
 - Behind a reverse proxy, preserve the original `Host` header including a non-default port (nginx: `proxy_set_header Host $http_host`). Share links and the origin check for signed-in requests depend on it. See [SECURITY.md](SECURITY.md).
 - Workspace pages refuse iframe embedding. To embed them in a portal, list its origin in `GRASP_FRAME_ANCESTORS`; see [server/CONFIGURATION.md](server/CONFIGURATION.md).

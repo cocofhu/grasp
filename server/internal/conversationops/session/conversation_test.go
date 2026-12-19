@@ -1,0 +1,513 @@
+package session
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"gorm.io/gorm"
+
+	"github.com/cocofhu/grasp/internal/agentcatalog"
+	"github.com/cocofhu/grasp/internal/agentcatalog/agentcatalogtest"
+	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+	"github.com/cocofhu/grasp/internal/apperr"
+	"github.com/cocofhu/grasp/internal/artifact"
+	"github.com/cocofhu/grasp/internal/blob"
+	"github.com/cocofhu/grasp/internal/clicatalog"
+	"github.com/cocofhu/grasp/internal/conversation/api/workspaceowner"
+	"github.com/cocofhu/grasp/internal/lifecycle"
+	"github.com/cocofhu/grasp/internal/mcp"
+	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
+	"github.com/cocofhu/grasp/internal/modelconfig/modelconfigtest"
+	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/plugintest"
+	"github.com/cocofhu/grasp/internal/projects"
+	projectapi "github.com/cocofhu/grasp/internal/projects/api"
+	"github.com/cocofhu/grasp/internal/repositories"
+	repositoryapi "github.com/cocofhu/grasp/internal/repositories/api"
+	"github.com/cocofhu/grasp/internal/repositories/api/reporef"
+	"github.com/cocofhu/grasp/internal/runtime"
+	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
+	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
+	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
+)
+
+// SendWithReferences queues a user turn with explicit @ picks and returns the
+// number of turns ahead of it. References only come from refs; the text is
+// never parsed for @.
+func (s *ConversationService) SendWithReferences(id, user, text string, images []models.PromptImage, refs []ReferenceInput, picks ...models.ReactAnnotation) (int, error) {
+	result, err := s.QueueTurn(id, user, ConversationTurnInput{Text: text, Images: images, References: refs, Annotations: picks})
+	return result.Waiting, err
+}
+
+func TestRepositoryValidation(t *testing.T) {
+	db := newTestDB(t)
+	ps := repositories.New(db, nil, nil)
+
+	cases := []struct {
+		name string
+		in   repositoryapi.Input
+		code apperr.Code
+	}{
+		{"empty name", repositoryapi.Input{RepoURL: "https://x/y.git"}, "name_required"},
+		{"bad url", repositoryapi.Input{Name: "a", RepoURL: "ftp://x"}, "repo_url_invalid"},
+		{"bad dir", repositoryapi.Input{Name: "a", RepoURL: "https://x/y.git", RepoDirName: "../up"}, "repo_dir_invalid"},
+	}
+	for _, tc := range cases {
+		_, err := ps.Create(tc.in, "alice")
+		var se *ConversationError
+		if !errors.As(err, &se) || se.Code != tc.code {
+			t.Fatalf("%s: got %v, want code %s", tc.name, err, tc.code)
+		}
+	}
+
+	p, err := ps.Create(repositoryapi.Input{
+		Name: " demo ", RepoURL: "git@github.com:acme/demo.git", DefaultBranch: "main",
+	}, "alice")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.Name != "demo" || p.RepoDirName != "demo" || p.DefaultBranch != "main" || p.RepoURL != "git@github.com:acme/demo.git" {
+		t.Fatalf("normalized repository: %+v", p)
+	}
+	if _, err := ps.Create(repositoryapi.Input{Name: "demo", RepoURL: "https://x/y.git"}, "bob"); err == nil {
+		t.Fatal("duplicate name should be rejected")
+	}
+	upd, err := ps.Update(p.ID, repositoryapi.Input{Name: "demo", RepoURL: "https://github.com/acme/demo.git", Description: "kept"})
+	if err != nil || upd.RepoURL != "https://github.com/acme/demo.git" || upd.Description != "kept" || upd.RepoDirName != "demo" {
+		t.Fatalf("update keeps clone fields: %+v %v", upd, err)
+	}
+}
+
+func newConversationFixture(t *testing.T, acpPort, maxConversation int) (*ConversationService, *SandboxService, *sandboxtest.FakeGateway, *gorm.DB) {
+	t.Helper()
+	conversation, sbx, fg, db, _ := newConversationFixtureWithHost(t, acpPort, maxConversation)
+	return conversation, sbx, fg, db
+}
+
+type conversationFixtureResident struct {
+	*SandboxService
+	resolve func(string, *modelrouting.AgentBinding) (modelrouting.Resolved, error)
+}
+
+func newConversationFixtureWithHost(t *testing.T, acpPort, maxConversation int) (*ConversationService, *SandboxService, *sandboxtest.FakeGateway, *gorm.DB, *mcp.Host) {
+	t.Helper()
+	return newConversationFixtureWithManager(t, acpPort, maxConversation, nil)
+}
+
+func newConversationFixtureWithManager(t *testing.T, acpPort, maxConversation int, makeManager func(*sandboxtest.FakeGateway) *sandbox.Manager) (*ConversationService, *SandboxService, *sandboxtest.FakeGateway, *gorm.DB, *mcp.Host) {
+	t.Helper()
+	db := newTestDB(t)
+	if err := db.Create(&modelconfigtest.Configuration{ID: "sandbox-fixture", Name: "Fixture", Backend: "cursor", State: "active", Binding: modelrouting.Binding{Kind: "platform", CredentialID: "k", ModelID: "fixture-model"}}).Error; err != nil {
+		t.Fatal(err)
+	}
+	fg := sandboxtest.New(t)
+	fg.ACPPort = acpPort
+	if makeManager == nil {
+		makeManager = func(fg *sandboxtest.FakeGateway) *sandbox.Manager {
+			return sandbox.NewManager(fg.Client(), sandbox.ManagerOptions{InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace", InjectStore: sandbox.NewBundleStore(), InjectAdvertise: "http://mcp.local"})
+		}
+	}
+	mgr := makeManager(fg)
+	root := t.TempDir()
+	skills := agentcatalogtest.New(root)
+	if err := skills.Save(agentapi.Agent{
+		Name: "agentA", AcpBackend: clicatalog.BackendCursor, ModelBinding: sandboxTestModelBinding(),
+		Files: []agentapi.AgentFile{{Path: "rules/a.md", Content: "# a"}},
+		Env:   map[string]string{"AGENT_FLAG": "1"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	host := mcp.NewHost(mcp.NewArtifactStore(artifact.New(db, 0).API()))
+	fixture := &conversationFixtureResident{resolve: sandboxTestModelResolver}
+	sbx := NewSandboxService(db, mgr, skills, host, SandboxOptions{
+		MCPEndpoint: "http://mcp.local", IdleTTL: time.Minute, Max: maxConversation,
+		BridgeReady: func(context.Context, *sandbox.Sandbox) error { return nil },
+		ModelBinding: func(backend string, binding *modelrouting.AgentBinding) (modelrouting.Resolved, error) {
+			return fixture.resolve(backend, binding)
+		},
+		GitCredential: func(id string) (runtime.GitCredentialValue, bool) {
+			if id == "cred-proj" {
+				return runtime.GitCredentialValue{EnvKey: "GITHUB_TOKEN", Secret: "ghp-repository", Host: "https://github.com"}, true
+			}
+			return runtime.GitCredentialValue{}, false
+		},
+	}, ledgertest.Writer(db))
+	fixture.SandboxService = sbx
+	repositories := repositories.New(db, nil, lifecycle.NewRepositoryLifecycle(db, repositories.NewRows(db), projects.NewRepositoryReferences(db)))
+	conversation := NewConversationService(db, fixture, skills, repositories)
+	projectSvc := projects.New(db, repositories, sbx.AcquireProject, sbx.GitCredentialResolver())
+	sbx.SetProjectValidator(projectSvc.Validate)
+	conversation.SetProjects(projectSvc, sbx)
+	host.SetWorkspaceTool(conversation.WorkspaceTool)
+	plugintest.UseReferences(t, db, conversation)
+	return conversation, sbx, fg, db, host
+}
+
+func TestConversationPreviewPickStaysOutOfMessageText(t *testing.T) {
+	acp, port := fakeACPServer(t)
+	defer acp.Close()
+	conversation, _, _, _ := newConversationFixture(t, port, 3)
+	gate := newGateChat(false)
+	conversation.SetChatterForTest(gate)
+	view, err := conversation.Create(context.Background(), "alice", ConversationCreateInput{ProjectID: testProject(t, conversation, nil), AgentName: "agentA"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pick := models.ReactAnnotation{Selector: "#heading", OuterHTML: "<h1>Old title</h1>"}
+	if _, err := conversation.SendWithReferences(view.ID, "alice", "", nil, nil, pick); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "picked turn", func() bool { return gate.count() == 1 })
+	if prompt := gate.snapshot()[0]; !strings.Contains(prompt, "#heading") || !strings.Contains(prompt, "Old title") {
+		t.Fatalf("Agent prompt missing pick: %q", prompt)
+	}
+	messages, err := conversation.Messages(view.ID, "alice")
+	if err != nil || len(messages) == 0 || messages[0].Content != "" || len(messages[0].Annotations) != 1 || messages[0].Annotations[0].Selector != "#heading" {
+		t.Fatalf("persisted pick: %+v, %v", messages, err)
+	}
+}
+
+func TestConversationSandboxLimit(t *testing.T) {
+	conversation, _, _, db := newConversationFixture(t, 0, 1)
+	db.Create(&models.Sandbox{Name: "sb-conversation-busy", Status: "running"})
+	_, err := conversation.Create(context.Background(), "alice", ConversationCreateInput{ProjectID: testProject(t, conversation, nil), AgentName: "agentA"})
+	var se *ConversationError
+	if !errors.As(err, &se) || se.Code != "sandbox_limit" || se.Status != http.StatusConflict {
+		t.Fatalf("want conversation_limit, got %v", err)
+	}
+	var n int64
+	db.Model(&models.Conversation{}).Count(&n)
+	if n != 0 {
+		t.Fatalf("rejected create must not persist a session, got %d", n)
+	}
+}
+
+func TestConversationCreateValidation(t *testing.T) {
+	conversation, _, _, _ := newConversationFixture(t, 0, 3)
+	ctx := context.Background()
+	if _, err := conversation.Create(ctx, "alice", ConversationCreateInput{ProjectID: testProject(t, conversation, nil), AgentName: "nope"}); err == nil {
+		t.Fatal("unknown agent should fail")
+	}
+	if _, err := conversation.Create(ctx, "alice", ConversationCreateInput{AgentName: "agentA", ProjectID: "missing"}); err == nil {
+		t.Fatal("unknown project should fail")
+	}
+}
+
+func TestConversationInitialModelMustBelongToConfiguration(t *testing.T) {
+	conversation, _, _, db := newConversationFixture(t, 0, 3)
+	row := modelconfigtest.Configuration{
+		ID: "sandbox-fixture", Name: "Fixture", Backend: "cursor", State: "active",
+		Binding: modelrouting.Binding{Kind: "platform", CredentialID: "k", ModelID: "primary", AuxiliaryModelIDs: []string{"aux"}},
+	}
+	if err := db.Save(&row).Error; err != nil {
+		t.Fatal(err)
+	}
+	_, err := conversation.Create(context.Background(), "alice", ConversationCreateInput{ProjectID: testProject(t, conversation, nil), AgentName: "agentA", InitialModelID: "nope"})
+	var se *ConversationError
+	if !errors.As(err, &se) || se.Code != "model_not_in_configuration" {
+		t.Fatalf("outside model: %v", err)
+	}
+}
+
+func TestConversationMultiRepoCreate(t *testing.T) {
+	acp, port := fakeACPServer(t)
+	defer acp.Close()
+	conversation, _, fg, db := newConversationFixture(t, port, 4)
+	ctx := context.Background()
+	ps := conversation.Repositories()
+	app, err := ps.Create(repositoryapi.Input{
+		Name: "app", RepoURL: "https://github.com/acme/app.git", DefaultBranch: "main",
+	}, "alice")
+	if err != nil {
+		t.Fatal(err)
+	}
+	api, err := ps.Create(repositoryapi.Input{
+		Name: "api", RepoURL: "https://github.com/acme/api.git", DefaultBranch: "develop",
+	}, "alice")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	projectID := testProject(t, conversation, []reporef.RepoChoice{{RepositoryID: app.ID}, {RepositoryID: api.ID, Branch: "feat/pay"}})
+	v, err := conversation.Create(ctx, "alice", ConversationCreateInput{AgentName: "agentA", ProjectID: projectID})
+	if err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	if len(v.Repos) != 2 || v.Repos[0].RepositoryID != app.ID || v.Repos[0].Branch != "main" || v.Repos[1].Branch != "feat/pay" {
+		t.Fatalf("snapshot: %+v", v.Repos)
+	}
+	want := "app|https://github.com/acme/app.git|main,api|https://github.com/acme/api.git|feat/pay"
+	waitFor(t, "multi repo running", func() bool {
+		row, err := conversation.Require(v.ID, "alice")
+		return err == nil && row.Status == models.ConversationStatusRunning && fg.LastCreateEnv()["GIT_REPOS"] == want
+	})
+	env := fg.LastCreateEnv()
+	if env["APP_ENV"] != "" || env["API_TOKEN"] != "" || env["GITHUB_TOKEN"] != "" {
+		t.Fatalf("repository config leaked into env: APP_ENV=%q API_TOKEN=%q GITHUB_TOKEN=%q", env["APP_ENV"], env["API_TOKEN"], env["GITHUB_TOKEN"])
+	}
+
+	appRow, _ := ps.Get(app.ID)
+	apiRow, _ := ps.Get(api.ID)
+	if appRow.LastUsedAt == nil || apiRow.LastUsedAt == nil {
+		t.Fatal("every selected repository should record last used")
+	}
+
+	active, err := workspaceowner.ActiveRepositorySessions(conversation.db, api.ID)
+	if err != nil || len(active) != 1 || active[0].ID != v.ID {
+		t.Fatalf("second repo active sessions: %+v %v", active, err)
+	}
+
+	if _, err := ps.Update(app.ID, repositoryapi.Input{
+		Name: "app", RepoURL: app.RepoURL, DefaultBranch: "dev",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := conversation.Close(ctx, v.ID, "alice"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := conversation.Restart(ctx, v.ID, "alice"); err != nil {
+		t.Fatalf("restart: %v", err)
+	}
+	waitFor(t, "restart snapshot", func() bool {
+		row, err := conversation.Require(v.ID, "alice")
+		return err == nil && row.Status == models.ConversationStatusRunning
+	})
+	env = fg.LastCreateEnv()
+	if env["GIT_REPOS"] != want || env["APP_ENV"] != "" {
+		t.Fatalf("restart should keep the clone snapshot only, GIT_REPOS=%q APP_ENV=%q", env["GIT_REPOS"], env["APP_ENV"])
+	}
+
+	var n int64
+	db.Model(&models.Conversation{}).Where("id = ?", v.ID).Count(&n)
+	if n != 1 {
+		t.Fatalf("session missing after restart: %d", n)
+	}
+}
+
+func testProject(t *testing.T, s *ConversationService, repos []reporef.RepoChoice) string {
+	t.Helper()
+	project, err := s.projects.(*projects.Service).CreateProject(context.Background(), "alice", projectapi.ProjectInput{RequestID: "fafb269a-b46c-4edc-859e-61279a1b5fad", Name: "App", Repos: repos})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return project.ID
+}
+
+func startWithMessage(t *testing.T, s *ConversationService, text string) (*ConversationView, error) {
+	v, err := s.Create(context.Background(), "alice", ConversationCreateInput{ProjectID: testProject(t, s, nil), AgentName: "agentA"})
+	if err != nil {
+		return nil, err
+	}
+	_, err = s.QueueTurn(v.ID, "alice", ConversationTurnInput{Text: text})
+	return v, err
+}
+
+func TestConversationActiveSessionsCountsEverySnapshotRepo(t *testing.T) {
+	db := newTestDB(t)
+	running := []reporef.SessionRepo{
+		{Position: 0, RepositoryID: "first", Name: "first"},
+		{Position: 1, RepositoryID: "second", Name: "second"},
+	}
+	if err := db.Create(&models.Conversation{
+		ID: "multi", UserID: "alice", AgentName: "agentA", Status: models.ConversationStatusRunning, Repos: running,
+	}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Create(&models.Conversation{
+		ID: "starting", UserID: "alice", AgentName: "agentA", Status: models.ConversationStatusStarting, Repos: []reporef.SessionRepo{{RepositoryID: "starting"}},
+	}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Create(&models.Conversation{
+		ID: "closed", UserID: "alice", AgentName: "agentA", Status: models.ConversationStatusClosed,
+		Repos: []reporef.SessionRepo{{Position: 0, RepositoryID: "second", Name: "second"}},
+	}).Error; err != nil {
+		t.Fatal(err)
+	}
+	second, err := workspaceowner.ActiveRepositorySessions(db, "second")
+	if err != nil || len(second) != 1 || second[0].ID != "multi" {
+		t.Fatalf("second: %+v %v", second, err)
+	}
+	starting, err := workspaceowner.ActiveRepositorySessions(db, "starting")
+	if err != nil || len(starting) != 1 || starting[0].ID != "starting" {
+		t.Fatalf("starting: %+v %v", starting, err)
+	}
+	if got, err := workspaceowner.ActiveRepositorySessions(db, "missing"); err != nil || len(got) != 0 {
+		t.Fatalf("missing: %+v %v", got, err)
+	}
+}
+
+func TestConversationEmptyInstallation(t *testing.T) {
+	acp, port := fakeACPServer(t)
+	defer acp.Close()
+	conversation, _, fg, _ := newConversationFixture(t, port, 3)
+	v, err := conversation.Create(context.Background(), "alice", ConversationCreateInput{ProjectID: testProject(t, conversation, nil), AgentName: "agentA"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(v.Repos) != 0 {
+		t.Fatalf("empty workspace: %+v", v.Session)
+	}
+	waitFor(t, "empty GIT_REPOS", func() bool {
+		env := fg.LastCreateEnv()
+		return env != nil && env["GIT_REPOS"] == ""
+	})
+}
+
+// imageChat records the prompt and attachments one Conversation turn hands to the model.
+type imageChat struct {
+	mu     sync.Mutex
+	text   string
+	images []models.PromptImage
+	calls  int
+	done   chan struct{}
+}
+
+func (c *imageChat) ChatWithTimeout(_ context.Context, _ uint, text string, images []models.PromptImage, _ time.Duration, _ *models.ChatExecution, _ func(json.RawMessage)) (*models.TokenUsage, models.TokenUsageByModel, error) {
+	c.mu.Lock()
+	c.calls++
+	c.text = text
+	c.images = append([]models.PromptImage(nil), images...)
+	c.mu.Unlock()
+	select {
+	case <-c.done:
+	default:
+		close(c.done)
+	}
+	return &models.TokenUsage{}, nil, nil
+}
+
+func (c *imageChat) Cancel(uint) {}
+
+// deadlineChat records the total limit one Conversation turn hands to the chat layer.
+type deadlineChat struct {
+	timeout     time.Duration
+	hasDeadline bool
+	done        chan struct{}
+}
+
+func (c *deadlineChat) ChatWithTimeout(ctx context.Context, _ uint, _ string, _ []models.PromptImage, timeout time.Duration, _ *models.ChatExecution, _ func(json.RawMessage)) (*models.TokenUsage, models.TokenUsageByModel, error) {
+	c.timeout = timeout
+	_, c.hasDeadline = ctx.Deadline()
+	close(c.done)
+	return &models.TokenUsage{}, nil, nil
+}
+
+func (c *deadlineChat) Cancel(uint) {}
+
+func TestConversationTurnHasNoTotalDeadline(t *testing.T) {
+	acp, port := fakeACPServer(t)
+	defer acp.Close()
+	conversation, _, _, _ := newConversationFixture(t, port, 3)
+	v, err := conversation.Create(context.Background(), "alice", ConversationCreateInput{ProjectID: testProject(t, conversation, nil), AgentName: "agentA"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "sandbox ready", func() bool {
+		row, err := conversation.Require(v.ID, "alice")
+		return err == nil && row.Status == models.ConversationStatusRunning
+	})
+	chat := &deadlineChat{done: make(chan struct{})}
+	conversation.SetChatterForTest(chat)
+	if _, err := conversation.SendWithReferences(v.ID, "alice", "a long coding task", nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-chat.done:
+	case <-time.After(8 * time.Second):
+		t.Fatal("timed out waiting for the Conversation turn")
+	}
+	if chat.hasDeadline || chat.timeout > 0 {
+		t.Fatalf("Conversation turn got a total limit: deadline=%v timeout=%s", chat.hasDeadline, chat.timeout)
+	}
+}
+
+func TestConversationSendExternalizesImages(t *testing.T) {
+	acp, port := fakeACPServer(t)
+	defer acp.Close()
+	conversation, _, _, db := newConversationFixture(t, port, 3)
+	ctx := context.Background()
+	v, err := conversation.Create(ctx, "alice", ConversationCreateInput{ProjectID: testProject(t, conversation, nil), AgentName: "agentA"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "sandbox ready", func() bool {
+		row, err := conversation.Require(v.ID, "alice")
+		return err == nil && row.Status == models.ConversationStatusRunning
+	})
+
+	chat := &imageChat{done: make(chan struct{})}
+	conversation.SetChatterForTest(chat)
+	raw := []models.PromptImage{{Data: "aGVsbG8=", MimeType: "image/png", Name: "shot.png"}}
+	if _, err := conversation.SendWithReferences(v.ID, "alice", "", raw, nil); err == nil || !strings.Contains(err.Error(), "blob store not configured") {
+		t.Fatalf("missing blob store: %v", err)
+	}
+	if chat.calls != 0 {
+		t.Fatal("dropped attachment was still sent")
+	}
+
+	conversation.SetBlobStore(blob.NewMemory())
+	if _, err := conversation.SendWithReferences(v.ID, "alice", "", raw, nil); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-chat.done:
+	case <-time.After(8 * time.Second):
+		t.Fatal("timed out waiting for the image turn")
+	}
+
+	chat.mu.Lock()
+	gotText, gotImages := chat.text, chat.images
+	chat.mu.Unlock()
+	if gotText != "" {
+		t.Fatalf("prompt = %q", gotText)
+	}
+	if len(gotImages) != 1 || !strings.HasPrefix(gotImages[0].Ref, "blob:") || gotImages[0].Data != "" || gotImages[0].Name != "shot.png" || gotImages[0].MimeType != "image/png" {
+		t.Fatalf("chat images = %+v", gotImages)
+	}
+
+	msgs, err := conversation.Messages(v.ID, "alice")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var stored models.ConversationMessage
+	for _, m := range msgs {
+		if m.Role == "user" {
+			stored = m
+		}
+	}
+	if stored.ID == "" || stored.Content != "" {
+		t.Fatalf("user message = %+v", stored)
+	}
+	if len(stored.Images) != 1 || stored.Images[0].Ref != gotImages[0].Ref || stored.Images[0].Data != "" {
+		t.Fatalf("stored images = %+v", stored.Images)
+	}
+	var row models.ConversationMessage
+	if err := db.First(&row, "id = ?", stored.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if len(row.Images) != 1 || row.Images[0].Data != "" || row.Images[0].Ref != gotImages[0].Ref {
+		t.Fatalf("db images = %+v", row.Images)
+	}
+}
+
+func counts(t *testing.T, db *gorm.DB) (sessions, sandboxes int64) {
+	t.Helper()
+	if err := db.Model(&models.Conversation{}).Count(&sessions).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Model(&models.Sandbox{}).Count(&sandboxes).Error; err != nil {
+		t.Fatal(err)
+	}
+	return sessions, sandboxes
+}
+
+func conversationFixtureAgentCatalog(service *ConversationService) *agentcatalog.Service {
+	return service.agents.(*agentcatalog.Service)
+}

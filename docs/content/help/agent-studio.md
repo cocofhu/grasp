@@ -19,7 +19,7 @@ keywords: [Agent Studio, 智能体, AGENTS.md, skill, skills, MCP, mcp.json, 环
 每个会话在沙箱内使用独立的工具配置目录。Agent Studio 的「工作目录」管理助手配置文件，业务代码位于对话选择的工作区。常见的配置文件包括
 
 - `AGENTS.md` 等规则文件，描述角色职责、约束与交付标准；
-- `skills/<名称>/SKILL.md`，每个目录对应一个 skill，可在对话中通过 `/skill <名称>` 调用，见 [Solo 对话命令](/guide/solo/#commands)；
+- `skills/<名称>/SKILL.md`，每个目录对应一个 skill，可在对话中通过 `/skill <名称>` 调用，见 [对话命令](/guide/conversations/#commands)；
 - 角色所需的模板、脚本或参考资料，可在线新建、编辑，或右键文件夹上传。
 
 每次在 Studio 中保存或通过 MCP 写入都会生成新版本。右侧「历史」可查看单个文件的版本差异；回滚会将整个工作目录恢复至目标版本，并删除此后新建的文件，原有历史仍会保留并追加一条恢复记录。
@@ -45,6 +45,6 @@ keywords: [Agent Studio, 智能体, AGENTS.md, skill, skills, MCP, mcp.json, 环
 ## 导入与导出 {#import-export}
 
 - **单个 Agent** 导出为 ZIP，根目录包含 `agent.json` 与工作目录。仅导出已保存版本，存在未保存修改时会先提示。
-- **工作区 Agent 包**一次导出全部 Agent。导出包内含环境变量，下载前会弹出确认，请仅分发给可信接收方。
+- **平台 Agent 包**一次导出全部 Agent。导出包内含环境变量，下载前会弹出确认，请仅分发给可信接收方。
 - **导入**时若遇到同名 Agent，可选择覆盖、重命名导入（按 `name_v2` 规则）或取消。任一步骤失败都会整次回滚，不留半成品。
 - 仓库内置四个预置角色，在仓库根目录执行 `./agents/pack.sh` 生成 ZIP（英文版加 `--lang en`）后导入，再在 Studio 中指定编码工具与模型组。

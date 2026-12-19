@@ -51,7 +51,7 @@ func seedExposedSubdomainHarness(t *testing.T, baseA, baseB string, upstreamURL 
 	if err := hn.db.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := hn.db.Create(&models.SoloSession{ID: "chat-sub", UserID: "admin", ProjectID: project, SandboxID: row.ID, Status: models.SoloStatusRunning}).Error; err != nil {
+	if err := hn.db.Create(&models.Conversation{ID: "chat-sub", UserID: "admin", ProjectID: project, SandboxID: row.ID, Status: models.ConversationStatusRunning}).Error; err != nil {
 		t.Fatal(err)
 	}
 	hn.fg.Seed(row.Name)

@@ -4,8 +4,8 @@ import { onMounted, onUnmounted, provide, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/components/ui/Icon.vue'
-import SoloSessionPane from '@/components/solo/SoloSessionPane.vue'
-import { soloEmbedClient } from '@/lib/solo/soloEmbedClient'
+import ConversationPane from '@/components/conversation/ConversationPane.vue'
+import { conversationEmbedClient } from '@/lib/conversation/conversationEmbedClient'
 import {
   EMBED_PAGE_PICK_KEY, EMBED_PICK_REQUEST_MESSAGE, EMBED_LANG_MESSAGE, EMBED_READY_MESSAGE, EMBED_SESSION_MESSAGE,
   clearEmbedSession, loadEmbedSession, parseEmbedPickMessage, parseEmbedThemeFromHash, parseEmbedLocaleFromHash,
@@ -22,8 +22,8 @@ const sessionId = String(route.params.sessionId || '')
 
 const phase = ref<'connecting' | 'ready' | 'expired' | 'network'>('connecting')
 const connectionError = ref('')
-const solo = ref<ReturnType<typeof soloEmbedClient>>()
-const soloChat = ref<InstanceType<typeof SoloSessionPane> | null>(null)
+const conversation = ref<ReturnType<typeof conversationEmbedClient>>()
+const conversationChat = ref<InstanceType<typeof ConversationPane> | null>(null)
 let announced = false
 let disposed = false
 
@@ -83,14 +83,14 @@ async function connect() {
     }
   }
   if (!session) return expire()
-  solo.value = soloEmbedClient(sessionId, session.token, expire)
+  conversation.value = conversationEmbedClient(sessionId, session.token, expire)
   phase.value = 'ready'
 }
 
 function expire() {
   if (disposed) return
   clearEmbedSession(sessionId)
-  solo.value = undefined
+  conversation.value = undefined
   phase.value = 'expired'
   postToPage({ type: EMBED_SESSION_MESSAGE, ok: false })
 }
@@ -129,7 +129,7 @@ function onMessage(e: MessageEvent) {
     return
   }
   const pick = parseEmbedPickMessage(e.data)
-  if (pick) soloChat.value?.addPick(pick)
+  if (pick) conversationChat.value?.addPick(pick)
 }
 
 onMounted(() => {
@@ -149,11 +149,11 @@ onUnmounted(() => {
 
 <template>
   <div class="flex h-screen flex-col overflow-hidden bg-base text-txt" data-testid="embed-chat-root">
-    <SoloSessionPane
-      v-if="phase === 'ready' && solo"
-      ref="soloChat"
+    <ConversationPane
+      v-if="phase === 'ready' && conversation"
+      ref="conversationChat"
       :session-id="sessionId"
-      :embedded="solo"
+      :embedded="conversation"
       @ready="ready"
     />
     <div

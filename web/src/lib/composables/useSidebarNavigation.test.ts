@@ -11,7 +11,7 @@ afterEach(() => { mounted.splice(0).forEach((wrapper) => wrapper.unmount()) })
 async function setup(path = '/settings') {
   useAuth().setUser({ username: 'navigation-user', expiresAt: '2099-01-01T00:00:00Z' })
   const router = createRouter({ history: createMemoryHistory(), routes: [
-    ...['/settings', '/settings/credentials', '/settings/audit', '/notifications', '/agents', '/dashboard', '/solo', '/stats'].map((path) => ({ path, component: { render: () => null } })),
+    ...['/settings', '/settings/credentials', '/settings/audit', '/notifications', '/agents', '/dashboard', '/conversations', '/stats'].map((path) => ({ path, component: { render: () => null } })),
     { path: '/sandboxes/:id/console', component: { render: () => null }, meta: { full: true } },
   ] })
   await router.push(path)
@@ -28,7 +28,7 @@ describe('sidebar navigation context', () => {
   it('cancels a pending composer focus when leaving the dashboard or switching accounts', async () => {
     const { router, navigation } = await setup('/dashboard')
     navigation.newRequestPending.value = true
-    await router.push('/solo')
+    await router.push('/conversations')
     expect(navigation.newRequestPending.value).toBe(false)
     await router.push('/dashboard')
     navigation.newRequestPending.value = true
@@ -53,7 +53,7 @@ describe('sidebar navigation context', () => {
     expect(navigation.settingsToggleTo.value).toBe('/dashboard')
   })
   it('returns from settings to the last workspace address including filters and hash', async () => {
-    const workspacePath = '/solo?q=debug#chat-list'
+    const workspacePath = '/conversations?q=debug#chat-list'
     const { router, navigation } = await setup(workspacePath)
     expect(navigation.settingsToggleTo.value).toBe('/settings')
     navigation.requestMode(new MouseEvent('click'), navigation.settingsToggleTo.value, 'settings')
@@ -72,26 +72,26 @@ describe('sidebar navigation context', () => {
     expect(navigation.settingsToggleTo.value).toBe('/stats?window=7d')
   })
   it('does not replace the workspace return address with a full editor opened from settings', async () => {
-    const { router, navigation } = await setup('/solo?q=complete')
+    const { router, navigation } = await setup('/conversations?q=complete')
     await router.push('/settings')
     await router.push('/sandboxes/1/console')
     await router.push('/agents')
     expect(navigation.settingsChrome.value).toBe(true)
-    expect(navigation.settingsToggleTo.value).toBe('/solo?q=complete')
+    expect(navigation.settingsToggleTo.value).toBe('/conversations?q=complete')
   })
   it('retains the workspace return address when its navigation is blocked', async () => {
-    const { router, navigation } = await setup('/solo?q=complete')
+    const { router, navigation } = await setup('/conversations?q=complete')
     await router.push('/settings')
-    const stop = router.beforeEach((to) => to.path === '/solo' ? false : undefined)
+    const stop = router.beforeEach((to) => to.path === '/conversations' ? false : undefined)
     navigation.requestMode(new MouseEvent('click'), navigation.settingsToggleTo.value, 'workspace')
     await router.push(navigation.settingsToggleTo.value)
     expect(router.currentRoute.value.path).toBe('/settings')
     expect(navigation.settingsChrome.value).toBe(true)
-    expect(navigation.settingsToggleTo.value).toBe('/solo?q=complete')
+    expect(navigation.settingsToggleTo.value).toBe('/conversations?q=complete')
     stop()
     navigation.requestMode(new MouseEvent('click'), navigation.settingsToggleTo.value, 'workspace')
     await router.push(navigation.settingsToggleTo.value)
-    expect(router.currentRoute.value.fullPath).toBe('/solo?q=complete')
+    expect(router.currentRoute.value.fullPath).toBe('/conversations?q=complete')
     expect(navigation.settingsChrome.value).toBe(false)
   })
   it('keeps /stats in workspace mode on a direct visit, a later jump, and an account switch', async () => {
@@ -113,15 +113,15 @@ describe('sidebar navigation context', () => {
   })
   it('resets navigation context when accounts change', async () => {
     const { router, navigation } = await setup()
-    await router.push('/solo')
+    await router.push('/conversations')
     useAuth().setUser({ username: 'another-user', expiresAt: '2099-01-01T00:00:00Z' })
     await nextTick()
     expect(navigation.settingsChrome.value).toBe(false)
   })
   it('clears the remembered workspace address when accounts change in settings', async () => {
-    const { router, navigation } = await setup('/solo?q=complete')
+    const { router, navigation } = await setup('/conversations?q=complete')
     await router.push('/settings')
-    expect(navigation.settingsToggleTo.value).toBe('/solo?q=complete')
+    expect(navigation.settingsToggleTo.value).toBe('/conversations?q=complete')
     useAuth().setUser({ username: 'another-user', expiresAt: '2099-01-01T00:00:00Z' })
     await nextTick()
     expect(navigation.settingsChrome.value).toBe(true)

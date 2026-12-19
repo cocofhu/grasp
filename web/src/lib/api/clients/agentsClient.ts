@@ -8,7 +8,7 @@ import type {
   AgentTemplate,
   CliModelsResponse,
   MCPPreset,
-  WorkspaceAgentsImportResult,
+  InstallationAgentsImportResult,
   TeamBootstrapRequest,
   TeamBootstrapSession,
 } from '../apiTypes'
@@ -50,7 +50,7 @@ export const agentsClient = {
       agents?: { templateId: string; name?: string; modelConfigurationId?: string }[]
     },
   ) =>
-    req<OnboardingBootstrapResult>(`/workspace/bootstrap-onboarding`, {
+    req<OnboardingBootstrapResult>(`/installation/bootstrap-onboarding`, {
       method: 'POST',
       body: JSON.stringify(body),
     }),
@@ -105,8 +105,8 @@ export const agentsClient = {
     }
     return res.blob()
   },
-  exportWorkspaceAgents: async (): Promise<{ blob: Blob; filename: string }> => {
-    const res = await fetch(`${BASE}/workspace/agents/export`, {
+  exportInstallationAgents: async (): Promise<{ blob: Blob; filename: string }> => {
+    const res = await fetch(`${BASE}/installation/agents/export`, {
       credentials: 'include',
       headers: acceptLanguage(),
     })
@@ -116,18 +116,18 @@ export const agentsClient = {
     const blob = await res.blob()
     const filename = filenameFromContentDisposition(
       res.headers.get('Content-Disposition'),
-      'workspace-agents.zip',
+      'installation-agents.zip',
     )
     return { blob, filename }
   },
-  importWorkspaceAgents: async (
+  importInstallationAgents: async (
     zipFile: File,
     opts: { mode: 'rename' | 'overwrite' },
-  ): Promise<WorkspaceAgentsImportResult> => {
+  ): Promise<InstallationAgentsImportResult> => {
     const fd = new FormData()
     fd.append('file', zipFile)
     fd.append('mode', opts.mode)
-    const res = await fetch(`${BASE}/workspace/agents/import`, {
+    const res = await fetch(`${BASE}/installation/agents/import`, {
       method: 'POST',
       credentials: 'include',
       headers: acceptLanguage(),
@@ -136,7 +136,7 @@ export const agentsClient = {
     if (!res.ok) {
       throw await responseError(res, `${res.status} import failed`)
     }
-    const result = (await res.json()) as WorkspaceAgentsImportResult
+    const result = (await res.json()) as InstallationAgentsImportResult
     invalidateModelCatalog()
     return result
   },

@@ -189,7 +189,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {name: server-core, dir: server, key: server, pkgs: "./internal/projects/... ./internal/sandboxgw/... ./internal/runtime/... ./internal/sandboxops/resident/... ./internal/soloflow/session/... ./internal/chatsession/..."}
+          - {name: server-core, dir: server, key: server, pkgs: "./internal/projects/... ./internal/sandboxgw/... ./internal/runtime/... ./internal/sandboxops/resident/... ./internal/conversationops/session/... ./internal/chatsession/..."}
           - {name: server-handlers, dir: server, key: server, pkgs: "./internal/handlers/..."}
           - {name: server-rest, dir: server, key: server, pkgs: "REST"}
           - {name: plugins, dir: plugins, key: server, pkgs: "PLUGINS", sum: "plugins/*/server/go.sum"}
@@ -220,7 +220,7 @@ jobs:
             exit 0
           fi
           if [[ "$PKGS" == "REST" ]]; then
-            PKGS="$(go list ./... | grep -vE '/internal/(projects|sandboxgw|runtime|sandboxops/resident|soloflow/session|handlers|chatsession)(/|$)' | tr '\n' ' ')"
+            PKGS="$(go list ./... | grep -vE '/internal/(projects|sandboxgw|runtime|sandboxops/resident|conversationops/session|handlers|chatsession)(/|$)' | tr '\n' ' ')"
           fi
           # shellcheck disable=SC2086 # PKGS is a space-separated package list
           go test -race -count=1 -timeout 25m $PKGS
@@ -228,8 +228,8 @@ jobs:
         if: needs.changes.outputs[matrix.key] == 'true' && matrix.name == 'server-core'
         run: >-
           go test -race -count=20 -timeout 5m
-          -run '^(TestSessionPanickingTurnPublishesErrorAndKeepsPumping|TestMessageReceiptAcrossReplays|TestConcurrentConversationsShareOneProject|TestHandoffOpensOnlyReviewedDraft|TestCombinedProposalRetriesOnlyTheClaimedWorkspace|TestSoloQueuedTurnsSurviveRestart|TestSoloSendPinsReferencesWhenTheTurnBegins)$'
-          ./internal/soloflow ./internal/chatsession ./internal/soloflow/session
+          -run '^(TestSessionPanickingTurnPublishesErrorAndKeepsPumping|TestMessageReceiptAcrossReplays|TestConcurrentConversationsShareOneProject|TestHandoffOpensOnlyReviewedDraft|TestCombinedProposalRetriesOnlyTheClaimedWorkspace|TestConversationQueuedTurnsSurviveRestart|TestConversationSendPinsReferencesWhenTheTurnBegins)$'
+          ./internal/conversationops ./internal/chatsession ./internal/conversationops/session
 
   # Build and scan the Grasp server+web image (same context/file as
   # publish-image). No push, no secrets, so fork PRs run it too.
@@ -313,7 +313,7 @@ jobs:
           fi
           # Cases that need a feature plugin call it.skipIf(withoutReference) or similar from src/test/plugins.ts.
           npm test
-      - name: Smoke-test sign-in, Run, Solo and artifacts without feature plugins
+      - name: Smoke-test sign-in, Run, Conversation and artifacts without feature plugins
         working-directory: web
         run: |
           npx playwright install --with-deps chromium

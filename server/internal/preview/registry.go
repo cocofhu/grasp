@@ -9,18 +9,15 @@ import (
 	"strings"
 	"time"
 
-	previewapi "github.com/cocofhu/grasp/internal/preview/api"
-
-	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
-
-	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
-
-	"github.com/cocofhu/grasp/internal/lang"
-	"github.com/cocofhu/grasp/internal/models"
-	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
-
 	"github.com/rs/zerolog/log"
 	"gorm.io/gorm"
+
+	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+	"github.com/cocofhu/grasp/internal/lang"
+	"github.com/cocofhu/grasp/internal/models"
+	previewapi "github.com/cocofhu/grasp/internal/preview/api"
+	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
+	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 )
 
 // Service persists active preview registrations and resolves their upstreams.
@@ -164,24 +161,24 @@ func (s *Service) PreviewSandbox(sessionID string) (sandboxapi.PreviewBinding, b
 	return row, ok && strings.TrimSpace(row.Name) != ""
 }
 
-// SoloPreviewSession checks the current Solo sandbox against its owner.
-func (s *Service) SoloPreviewSession(sessionID, user string) (sandboxapi.PreviewBinding, bool) {
+// ConversationPreviewSession checks the current Conversation sandbox against its owner.
+func (s *Service) ConversationPreviewSession(sessionID, user string) (sandboxapi.PreviewBinding, bool) {
 	if s.opts.Sandboxes == nil {
 		return sandboxapi.PreviewBinding{}, false
 	}
-	return s.opts.Sandboxes.OwnedSolo(sessionID, user)
+	return s.opts.Sandboxes.OwnedConversation(sessionID, user)
 }
 
-// PinSoloArtifact updates the pin for the current Solo sandbox.
-func (s *Service) PinSoloArtifact(sessionID, name string) error {
-	return s.opts.Sandboxes.PinSoloArtifact(sessionID, name)
+// PinConversationArtifact updates the pin for the current Conversation sandbox.
+func (s *Service) PinConversationArtifact(sessionID, name string) error {
+	return s.opts.Sandboxes.PinConversationArtifact(sessionID, name)
 }
 
-// SoloMCPBinding resolves a running Solo session's sandbox, Agent capabilities
+// ConversationMCPBinding resolves a running Conversation's sandbox, Agent capabilities
 // and frozen language, including after a server restart. Both the current
 // session binding and the persisted Agent must exist.
 // Nil capabilities preserve basic artifact access without granting Agent tools.
-func (s *Service) SoloMCPBinding(sessionID string) (sandboxapi.PreviewBinding, *models.AgentCapabilities, lang.Tag, bool) {
+func (s *Service) ConversationMCPBinding(sessionID string) (sandboxapi.PreviewBinding, *models.AgentCapabilities, lang.Tag, bool) {
 	if s.opts.Sandboxes == nil {
 		return sandboxapi.PreviewBinding{}, nil, lang.Default, false
 	}
@@ -227,7 +224,7 @@ func (s *Service) PreviewUpstream(ctx context.Context, sandboxName string, port 
 // DirectPreview checks the current session's Agent permission.
 func (s *Service) DirectPreview(sessionID string) bool {
 
-	_, caps, _, ok := s.SoloMCPBinding(sessionID)
+	_, caps, _, ok := s.ConversationMCPBinding(sessionID)
 	return ok && caps.CanPreview()
 }
 

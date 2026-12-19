@@ -40,10 +40,10 @@
     "internal/previewexpose/provider/none",
     "internal/previewexpose/provider/subdomain",
     "internal/prompts",
-    "internal/repository",
+    "internal/repositories/api/reporef",
     "internal/sessionstate",
     "internal/shutdown",
-    "internal/solobackup",
+    "internal/sandboxbackup",
     "internal/sshkey",
     "internal/textutil",
     "internal/version"

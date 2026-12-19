@@ -19,14 +19,14 @@ func TestSearchRoutesServeTheResolvedScope(t *testing.T) {
 		query api.SearchQuery
 	}
 	failure := errors.New("search failed")
-	solo := api.Actions{SearchPage: func(_ context.Context, scope api.Scope, q api.SearchQuery) (conversationwire.SearchResult, error) {
+	conversation := api.Actions{SearchPage: func(_ context.Context, scope api.Scope, q api.SearchQuery) (conversationwire.SearchResult, error) {
 		seen.scope, seen.query = scope, q
 		if q.Query == "fail" {
 			return conversationwire.SearchResult{}, failure
 		}
 		return conversationwire.SearchResult{}, nil
 	}}
-	m := newModule(sourceActions{Solo: solo})
+	m := newModule(sourceActions{Conversation: conversation})
 	host, err := plugin.Load(routeFixture{m})
 	if err != nil {
 		t.Fatal(err)
@@ -53,21 +53,21 @@ func TestSearchRoutesServeTheResolvedScope(t *testing.T) {
 		m.serveSearch(w, r)
 		return w
 	}
-	w := request("/?lane=solo&q=login&state=open&kind=github_pr&page=2")
+	w := request("/?lane=conversation&q=login&state=open&kind=github_pr&page=2")
 	if w.Code != http.StatusOK || w.Header().Get("Content-Type") != "application/json; charset=utf-8" {
 		t.Fatalf("search: %d %s", w.Code, w.Header().Get("Content-Type"))
 	}
-	want := api.SearchQuery{Lane: api.SoloLane, Query: "login", State: "open", Kinds: []string{"github_pr"}, Page: 2}
+	want := api.SearchQuery{Lane: api.ConversationLane, Query: "login", State: "open", Kinds: []string{"github_pr"}, Page: 2}
 	if seen.scope.UserID != "alice" || seen.query.Query != want.Query || seen.query.State != want.State ||
 		seen.query.Page != want.Page || !slices.Equal(seen.query.Kinds, want.Kinds) || seen.query.Lane != want.Lane {
 		t.Fatalf("search saw %+v", seen)
 	}
-	if request("/?lane=solo&q=fail"); !errors.Is(failed, failure) {
+	if request("/?lane=conversation&q=fail"); !errors.Is(failed, failure) {
 		t.Fatalf("failure = %v", failed)
 	}
 
 	w = httptest.NewRecorder()
-	m.serveSearch(w, httptest.NewRequest(http.MethodGet, "/?lane=solo", nil))
+	m.serveSearch(w, httptest.NewRequest(http.MethodGet, "/?lane=conversation", nil))
 	if w.Code != http.StatusInternalServerError {
 		t.Fatalf("unresolved scope: %d", w.Code)
 	}

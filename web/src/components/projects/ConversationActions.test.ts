@@ -6,26 +6,26 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { loadAppMessages } from '@/test/appMessages'
 import { i18n } from '@/lib/shared/i18n'
 import { api } from '@/lib/api/api'
-import type { SoloSession } from '@/lib/api/apiTypes'
+import type { Conversation } from '@/lib/api/apiTypes'
 import { useAuth } from '@/lib/composables/useAuth'
 import { useToast } from '@/lib/composables/useToast'
-import { drafts } from '@/lib/solo/sessionDrafts'
-import { useProjects } from '@/lib/solo/useProjects'
-import { useHandoffNotifications } from '@/lib/solo/useHandoffNotifications'
-import { useSoloSessions } from '@/lib/solo/useSoloSessions'
+import { drafts } from '@/lib/conversation/sessionDrafts'
+import { useProjects } from '@/lib/conversation/useProjects'
+import { useHandoffNotifications } from '@/lib/conversation/useHandoffNotifications'
+import { useConversations } from '@/lib/conversation/useConversations'
 import SandboxInfoButton from '@/components/sandbox/SandboxInfoButton.vue'
 
 const router = createRouter({
   history: createMemoryHistory(),
-  routes: [{ path: '/solo/:id', component: { render: () => null } }],
+  routes: [{ path: '/conversations/:id', component: { render: () => null } }],
 })
 const global = { plugins: [i18n, router], stubs: { teleport: true } }
-const source: SoloSession = {
+const source: Conversation = {
   id: 'source', projectId: 'f', spaceId: 's', userId: 'alice', title: 'Initial chat',
   agentName: 'Owner', status: 'running', restarts: 0, createdAt: '', updatedAt: '', busy: true, waiting: 0,
 }
 const target = { ...source, id: 'target', title: 'Code review', agentName: 'Reviewer', sourceSessionId: source.id }
-const store = useSoloSessions()
+const store = useConversations()
 const toast = useToast()
 const auth = useAuth()
 const tree = useProjects()
@@ -45,8 +45,8 @@ function renderSandbox() {
 beforeAll(() => loadAppMessages())
 beforeEach(async () => {
   auth.setUser({ username: 'alice', expiresAt: '2099-01-01T00:00:00Z' })
-  await router.push('/solo/source')
-  vi.spyOn(api, 'sendSoloTurn')
+  await router.push('/conversations/source')
+  vi.spyOn(api, 'sendConversationTurn')
   tree.save({
     id: 'f', name: 'Project', defaultSpaceId: 's',
     spaces: [{ id: 's', projectId: 'f', name: 'Workspace', ready: true, repos: [] }],
@@ -62,7 +62,7 @@ describe('one-way agent handoffs', () => {
     const wrapper = mount(defineComponent({ setup() { useHandoffNotifications(); return () => null } }), { global })
     const old = { ...target, id: 'old', createdAt: '2025-01-01T00:00:00Z' }
     const recent = { ...target, id: 'recent', createdAt: '2025-01-02T00:00:00Z' }
-    vi.spyOn(api, 'listSoloSessions').mockRejectedValueOnce(new Error('offline'))
+    vi.spyOn(api, 'listConversations').mockRejectedValueOnce(new Error('offline'))
       .mockResolvedValueOnce({ sessions: [old, recent], maxSandboxes: 1 })
     await store.refresh()
     expect(store.loaded.value).toBe(false)
@@ -91,7 +91,7 @@ describe('one-way agent handoffs', () => {
   it('announces a new destination once, without navigation, sending or modifying a draft', async () => {
     const wrapper = mount(defineComponent({ setup() { useHandoffNotifications(); return () => null } }), { global })
     const previous = { ...target, id: 'old' }
-    vi.spyOn(api, 'listSoloSessions').mockResolvedValueOnce({ sessions: [source, previous], maxSandboxes: 1 })
+    vi.spyOn(api, 'listConversations').mockResolvedValueOnce({ sessions: [source, previous], maxSandboxes: 1 })
     await store.refresh()
     expect(toast.toasts.value).toEqual([])
     drafts.set(source.id, { text: 'my draft', tokens: [], images: [], picks: [] })
@@ -109,7 +109,7 @@ describe('one-way agent handoffs', () => {
     expect(router.currentRoute.value.params.id).toBe(target.id)
     expect(drafts.get(source.id)?.text).toBe('my draft')
     expect(drafts.has(target.id)).toBe(false)
-    expect(api.sendSoloTurn).not.toHaveBeenCalled()
+    expect(api.sendConversationTurn).not.toHaveBeenCalled()
     store.upsert({ ...target, id: 'another' })
     await nextTick()
     expect(toast.toasts.value).toHaveLength(1)
@@ -145,7 +145,7 @@ describe('one-way agent handoffs', () => {
     expect(wrapper.find('[data-testid="handoff-return"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="handoff-recover"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="handoff-target"]').exists()).toBe(false)
-    expect(api.sendSoloTurn).not.toHaveBeenCalled()
+    expect(api.sendConversationTurn).not.toHaveBeenCalled()
     wrapper.unmount()
   })
 })

@@ -1,7 +1,7 @@
 {
   "layer": "domain",
   "context": "Agent 与模型",
-  "summary": "Agent 定义、MCP 预设与工作区 Agent 文件",
+  "summary": "Agent 定义、MCP 预设与平台 Agent 文件",
   "paths": [
     "internal/agentcatalog",
     "internal/agentcatalog/api",
@@ -12,8 +12,8 @@
     "/api/agents",
     "/api/agent-teams/templates",
     "/api/mcp-presets",
-    "/api/workspace/agents",
-    "/api/workspace/shared-agent-config"
+    "/api/installation/agents",
+    "/api/installation/shared-agent-config"
   ],
   "tables": [],
   "deps": [

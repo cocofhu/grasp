@@ -14,7 +14,7 @@ const MOCK_STATS = {
     outputTokens: 3000,
     cacheReadTokens: 800,
     cacheWriteTokens: 200,
-    soloTotal: 9000,
+    conversationTotal: 9000,
     threadCount: 1,
     modelCount: 1,
     failedTotal: 300,
@@ -25,7 +25,7 @@ const MOCK_STATS = {
   },
   currency: 'USD',
   sources: [
-    { key: 'solo', name: 'solo', total: 9000 },
+    { key: 'conversation', name: 'conversation', total: 9000 },
   ],
   statuses: [
     { key: 'ok', name: 'ok', total: 8700 },
@@ -36,7 +36,7 @@ const MOCK_STATS = {
   ],
   weekHour: Array.from({ length: 7 }, (_, d) => Array.from({ length: 24 }, (_, h) => (d < 5 && h >= 9 && h <= 19 ? (h * 37 + d * 11) % 400 : 0))),
   tree: [
-    { key: '_solo', name: 'Solo', kind: 'solo', value: 9000, children: [
+    { key: '_conversation', name: 'Conversation', kind: 'conversation', value: 9000, children: [
       { key: 's1', name: 'Release notes', kind: 'session', value: 9000 },
     ] },
   ],
@@ -45,7 +45,7 @@ const MOCK_STATS = {
     {
       bucket: '2026-07-01',
       total: 9000,
-      soloTotal: 9000,
+      conversationTotal: 9000,
       inputTokens: 5000,
       outputTokens: 3000,
       cacheReadTokens: 800,
@@ -79,7 +79,7 @@ const MOCK_EVENTS = {
     {
       id: 1,
       at: '2026-07-01T10:00:00Z',
-      source: 'solo',
+      source: 'conversation',
       phase: 'chat',
       status: 'ok',
       sessionId: 'r1',
@@ -114,11 +114,11 @@ async function openStatsPage(page: Page, overrides: Record<string, unknown> = {}
 }
 
 const SKEWED_STATS = {
-  kpi: { ...MOCK_STATS.kpi, total: 1_000_000, soloTotal: 1_000_000, threadCount: 3 },
+  kpi: { ...MOCK_STATS.kpi, total: 1_000_000, conversationTotal: 1_000_000, threadCount: 3 },
   tree: [
     { key:'w-dominant', name:'前端开发', kind:'session', value:981_000 },
     { key:'w-small', name:'回归测试', kind:'session', value:10_000 },
-    { key:'_solo', name:'Solo', kind:'session', value:9_000 },
+    { key:'_conversation', name:'Conversation', kind:'session', value:9_000 },
   ],
 }
 
@@ -214,7 +214,7 @@ test.describe('Global token analytics', () => {
       for (const [key, name, total, share] of [
         ['w-dominant', '前端开发', '981K', '98.1%'],
         ['w-small', '回归测试', '10K', '1.0%'],
-        ['_solo', 'Solo', '9K', '0.9%'],
+        ['_conversation', 'Conversation', '9K', '0.9%'],
       ]) {
         const row = structure.locator(`[data-testid="token-structure-row"][data-key="${key}"]`)
         await expect(row.getByTestId('token-structure-source').getByText(name, { exact: true })).toBeVisible()

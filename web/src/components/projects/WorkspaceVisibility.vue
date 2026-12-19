@@ -3,7 +3,7 @@ import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { api } from '@/lib/api/api'
 import type { Space } from '@/lib/api/clients/projectsClient'
-import { useProjects } from '@/lib/solo/useProjects'
+import { useProjects } from '@/lib/conversation/useProjects'
 
 const { space } = defineProps<{ space: Space }>()
 const emit = defineEmits<{ done: [] }>()

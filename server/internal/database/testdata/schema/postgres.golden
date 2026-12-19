@@ -91,12 +91,11 @@ table "chat_pending_turns"
   column "id" type="character varying(191)" nullable=false default=none
   column "payload" type="text" nullable=true default=none
   column "position" type="bigint" nullable=true default=none
-  column "session_key" type="character varying(191)" nullable=true default=none
+  column "session_id" type="character varying(191)" nullable=false default=none
   column "started" type="boolean" nullable=true default=none
-  column "surface" type="character varying(64)" nullable=true default=none
   primary key ("id")
   index "chat_pending_turns_pkey" ("id") unique=true
-  index "idx_chat_pending_session" ("surface", "session_key") unique=false
+  index "idx_chat_pending_session" ("session_id") unique=false
 
 table "chat_receipts"
   column "created_at" type="timestamp with time zone" nullable=true default=none
@@ -106,6 +105,89 @@ table "chat_receipts"
   column "turn_id" type="character varying(191)" nullable=false default=none
   primary key ("session_id", "request_id")
   index "chat_receipts_pkey" ("session_id", "request_id") unique=true
+
+table "conversation_creation_keys"
+  column "digest" type="character varying(64)" nullable=false default=none
+  column "session_id" type="character varying(64)" nullable=true default=none
+  primary key ("digest")
+  index "conversation_creation_keys_pkey" ("digest") unique=true
+  index "idx_conversation_creation_keys_session_id" ("session_id") unique=true
+
+table "conversation_messages"
+  column "annotations" type="text" nullable=true default=none
+  column "content" type="text" nullable=true default=none
+  column "context_id" type="text" nullable=true default=none
+  column "created_at" type="timestamp with time zone" nullable=true default=none
+  column "duration_ms" type="bigint" nullable=true default=none
+  column "error" type="text" nullable=true default=none
+  column "events" type="text" nullable=true default=none
+  column "execution" type="text" nullable=true default=none
+  column "files" type="text" nullable=true default=none
+  column "forms" type="text" nullable=true default=none
+  column "id" type="text" nullable=false default=none
+  column "images" type="text" nullable=true default=none
+  column "message_references" type="text" nullable=true default=none
+  column "preview_shared" type="boolean" nullable=true default=none
+  column "questions" type="text" nullable=true default=none
+  column "role" type="text" nullable=true default=none
+  column "session_id" type="text" nullable=true default=none
+  column "status" type="text" nullable=true default=none
+  column "turn_id" type="text" nullable=true default=none
+  column "usage" type="text" nullable=true default=none
+  column "usage_by_model" type="text" nullable=true default=none
+  primary key ("id")
+  index "conversation_messages_pkey" ("id") unique=true
+  index "idx_conversation_messages_session_id" ("session_id") unique=false
+  index "idx_conversation_messages_turn_id" ("turn_id") unique=false
+
+table "conversations"
+  column "agent_language" type="text" nullable=true default=none
+  column "agent_name" type="text" nullable=true default=none
+  column "applied_configuration_id" type="text" nullable=true default=none
+  column "applied_model_id" type="text" nullable=true default=none
+  column "applied_reasoning_effort" type="text" nullable=true default=none
+  column "applied_service_tier" type="text" nullable=true default=none
+  column "chat_id" type="character varying(64)" nullable=true default=none
+  column "chat_version" type="bigint" nullable=false default="0"
+  column "closed_at" type="timestamp with time zone" nullable=true default=none
+  column "context_id" type="text" nullable=true default=none
+  column "context_reset_pending" type="text" nullable=true default=none
+  column "context_reset_turn_id" type="text" nullable=true default=none
+  column "create_digest" type="text" nullable=true default=none
+  column "created_at" type="timestamp with time zone" nullable=true default=none
+  column "current_configuration_id" type="text" nullable=true default=none
+  column "current_model_id" type="text" nullable=true default=none
+  column "current_reasoning_effort" type="text" nullable=true default=none
+  column "current_service_tier" type="text" nullable=true default=none
+  column "env_sources" type="text" nullable=true default=none
+  column "error" type="text" nullable=true default=none
+  column "id" type="text" nullable=false default=none
+  column "initial_configuration_id" type="text" nullable=true default=none
+  column "initial_model_id" type="text" nullable=true default=none
+  column "last_active_at" type="timestamp with time zone" nullable=true default=none
+  column "model_notice" type="text" nullable=true default=none
+  column "preview_artifact" type="text" nullable=true default=none
+  column "project_id" type="character varying(64)" nullable=false default=none
+  column "repos" type="text" nullable=true default=none
+  column "restarts" type="bigint" nullable=true default=none
+  column "sandbox_id" type="bigint" nullable=true default=none
+  column "source_session_id" type="text" nullable=true default=none
+  column "space_id" type="character varying(64)" nullable=false default=none
+  column "status" type="text" nullable=true default=none
+  column "title" type="text" nullable=true default=none
+  column "tool_token" type="text" nullable=true default=none
+  column "updated_at" type="timestamp with time zone" nullable=true default=none
+  column "user_id" type="text" nullable=true default=none
+  column "work_dir" type="text" nullable=true default=none
+  column "workspace_deleted" type="boolean" nullable=false default="false"
+  primary key ("id")
+  index "conversations_pkey" ("id") unique=true
+  index "idx_conversations_agent_name" ("agent_name") unique=false
+  index "idx_conversations_project_id" ("project_id") unique=false
+  index "idx_conversations_sandbox_id" ("sandbox_id") unique=false
+  index "idx_conversations_space_id" ("space_id") unique=false
+  index "idx_conversations_status" ("status") unique=false
+  index "idx_conversations_user_id" ("user_id") unique=false
 
 table "credentials"
   column "builtin_slot" type="text" nullable=true default=none
@@ -169,6 +251,16 @@ table "grasp_bootstrap"
   column "id" type="bigint" nullable=false default=none
   primary key ("id")
   index "grasp_bootstrap_pkey" ("id") unique=true
+
+table "installation_profiles"
+  column "created_at" type="timestamp with time zone" nullable=true default=none
+  column "description" type="text" nullable=true default=none
+  column "id" type="text" nullable=false default=none
+  column "name" type="character varying(191)" nullable=true default=none
+  column "unknown_model_display_name" type="text" nullable=true default=none
+  column "updated_at" type="timestamp with time zone" nullable=true default=none
+  primary key ("id")
+  index "installation_profiles_pkey" ("id") unique=true
 
 table "installations"
   column "account_revision" type="bigint" nullable=false default="0"
@@ -292,6 +384,7 @@ table "sandboxes"
   column "git_bindings_fingerprint" type="text" nullable=true default=none
   column "host" type="text" nullable=true default=none
   column "id" type="bigint" nullable=false default="nextval('sandboxes_id_seq'::regclass)"
+  column "keep_alive" type="boolean" nullable=false default="false"
   column "last_active_at" type="timestamp with time zone" nullable=true default=none
   column "model_active_at" type="timestamp with time zone" nullable=true default=none
   column "name" type="character varying(191)" nullable=true default=none
@@ -301,7 +394,6 @@ table "sandboxes"
   column "recovery_kind" type="text" nullable=true default=none
   column "recovery_phase" type="text" nullable=true default=none
   column "recovery_points" type="text" nullable=true default=none
-  column "repo_url" type="text" nullable=true default=none
   column "repos" type="text" nullable=true default=none
   column "start_state" type="character varying(16)" nullable=false default="''::character varying"
   column "status" type="text" nullable=true default=none
@@ -352,91 +444,6 @@ table "settings"
   column "value" type="text" nullable=true default=none
   primary key ("key")
   index "settings_pkey" ("key") unique=true
-
-table "solo_creation_keys"
-  column "digest" type="character varying(64)" nullable=false default=none
-  column "session_id" type="character varying(64)" nullable=true default=none
-  primary key ("digest")
-  index "idx_solo_creation_keys_session_id" ("session_id") unique=true
-  index "solo_creation_keys_pkey" ("digest") unique=true
-
-table "solo_messages"
-  column "annotations" type="text" nullable=true default=none
-  column "content" type="text" nullable=true default=none
-  column "context_id" type="text" nullable=true default=none
-  column "created_at" type="timestamp with time zone" nullable=true default=none
-  column "duration_ms" type="bigint" nullable=true default=none
-  column "error" type="text" nullable=true default=none
-  column "events" type="text" nullable=true default=none
-  column "execution" type="text" nullable=true default=none
-  column "files" type="text" nullable=true default=none
-  column "forms" type="text" nullable=true default=none
-  column "id" type="text" nullable=false default=none
-  column "images" type="text" nullable=true default=none
-  column "message_references" type="text" nullable=true default=none
-  column "preview_shared" type="boolean" nullable=true default=none
-  column "questions" type="text" nullable=true default=none
-  column "role" type="text" nullable=true default=none
-  column "session_id" type="text" nullable=true default=none
-  column "status" type="text" nullable=true default=none
-  column "turn_id" type="text" nullable=true default=none
-  column "usage" type="text" nullable=true default=none
-  column "usage_by_model" type="text" nullable=true default=none
-  primary key ("id")
-  index "idx_solo_messages_session_id" ("session_id") unique=false
-  index "idx_solo_messages_turn_id" ("turn_id") unique=false
-  index "solo_messages_pkey" ("id") unique=true
-
-table "solo_sessions"
-  column "agent_language" type="text" nullable=true default=none
-  column "agent_name" type="text" nullable=true default=none
-  column "applied_configuration_id" type="text" nullable=true default=none
-  column "applied_model_id" type="text" nullable=true default=none
-  column "applied_reasoning_effort" type="text" nullable=true default=none
-  column "applied_service_tier" type="text" nullable=true default=none
-  column "chat_id" type="character varying(64)" nullable=true default=none
-  column "chat_version" type="bigint" nullable=false default="0"
-  column "close_requested" type="boolean" nullable=false default="false"
-  column "closed_at" type="timestamp with time zone" nullable=true default=none
-  column "context_id" type="text" nullable=true default=none
-  column "context_reset_pending" type="text" nullable=true default=none
-  column "context_reset_turn_id" type="text" nullable=true default=none
-  column "create_digest" type="text" nullable=true default=none
-  column "created_at" type="timestamp with time zone" nullable=true default=none
-  column "current_configuration_id" type="text" nullable=true default=none
-  column "current_model_id" type="text" nullable=true default=none
-  column "current_reasoning_effort" type="text" nullable=true default=none
-  column "current_service_tier" type="text" nullable=true default=none
-  column "env_sources" type="text" nullable=true default=none
-  column "error" type="text" nullable=true default=none
-  column "id" type="text" nullable=false default=none
-  column "initial_configuration_id" type="text" nullable=true default=none
-  column "initial_model_id" type="text" nullable=true default=none
-  column "keep_alive" type="boolean" nullable=false default="false"
-  column "last_active_at" type="timestamp with time zone" nullable=true default=none
-  column "model_notice" type="text" nullable=true default=none
-  column "preview_artifact" type="text" nullable=true default=none
-  column "project_id" type="character varying(64)" nullable=true default=none
-  column "repos" type="text" nullable=true default=none
-  column "restarts" type="bigint" nullable=true default=none
-  column "sandbox_id" type="bigint" nullable=true default=none
-  column "source_session_id" type="text" nullable=true default=none
-  column "space_id" type="character varying(64)" nullable=true default=none
-  column "status" type="text" nullable=true default=none
-  column "title" type="text" nullable=true default=none
-  column "tool_token" type="text" nullable=true default=none
-  column "updated_at" type="timestamp with time zone" nullable=true default=none
-  column "user_id" type="text" nullable=true default=none
-  column "work_dir" type="text" nullable=true default=none
-  column "workspace_deleted" type="boolean" nullable=false default="false"
-  primary key ("id")
-  index "idx_solo_sessions_agent_name" ("agent_name") unique=false
-  index "idx_solo_sessions_project_id" ("project_id") unique=false
-  index "idx_solo_sessions_sandbox_id" ("sandbox_id") unique=false
-  index "idx_solo_sessions_space_id" ("space_id") unique=false
-  index "idx_solo_sessions_status" ("status") unique=false
-  index "idx_solo_sessions_user_id" ("user_id") unique=false
-  index "solo_sessions_pkey" ("id") unique=true
 
 table "task_spaces"
   column "created_at" type="timestamp with time zone" nullable=true default=none
@@ -516,11 +523,10 @@ table "user_ssh_keys"
 table "workspace_change_baselines"
   column "archive_id" type="character varying(36)" nullable=true default=none
   column "generation" type="bigint" nullable=false default=none
-  column "owner_id" type="character varying(128)" nullable=false default=none
-  column "owner_kind" type="character varying(8)" nullable=false default=none
+  column "space_id" type="character varying(128)" nullable=false default=none
   column "trees" type="text" nullable=true default=none
-  primary key ("owner_kind", "owner_id", "generation")
-  index "workspace_change_baselines_pkey" ("owner_kind", "owner_id", "generation") unique=true
+  primary key ("space_id", "generation")
+  index "workspace_change_baselines_pkey" ("space_id", "generation") unique=true
 
 table "workspace_change_contents"
   column "after" type="text" nullable=true default=none
@@ -542,20 +548,9 @@ table "workspace_change_snapshots"
   column "captured_at" type="timestamp with time zone" nullable=true default=none
   column "generation" type="bigint" nullable=true default=none
   column "id" type="character varying(36)" nullable=false default=none
-  column "owner_id" type="character varying(128)" nullable=true default=none
-  column "owner_kind" type="character varying(8)" nullable=true default=none
   column "repos" type="text" nullable=true default=none
+  column "space_id" type="character varying(128)" nullable=true default=none
   column "workspace" type="character varying(255)" nullable=true default=none
   primary key ("id")
-  index "idx_change_owner" ("owner_kind", "owner_id", "generation") unique=false
+  index "idx_change_space" ("space_id", "generation") unique=false
   index "workspace_change_snapshots_pkey" ("id") unique=true
-
-table "workspaces"
-  column "created_at" type="timestamp with time zone" nullable=true default=none
-  column "description" type="text" nullable=true default=none
-  column "id" type="text" nullable=false default=none
-  column "name" type="character varying(191)" nullable=true default=none
-  column "unknown_model_display_name" type="text" nullable=true default=none
-  column "updated_at" type="timestamp with time zone" nullable=true default=none
-  primary key ("id")
-  index "workspaces_pkey" ("id") unique=true

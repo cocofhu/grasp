@@ -1,0 +1,49 @@
+---
+title: Work in Conversation
+navTitle: Conversations
+description: Open a persistent sandbox session, switch models or tools, inspect previews, and resume stopped environments.
+section: use
+order: 10
+keywords: [Conversation, chat, terminal, IDE, preview, switch model, restore, attachments]
+---
+
+## Create a conversation {#create}
+
+Create or choose a project on the home page and send a message, with or without repositories. The composer shows the selected project. Clicking a project name in the sidebar only expands or collapses it. Draft text, attachments and references stay with their conversation.
+
+## Select a model or hand off a task {#switch-model}
+
+Choose a model independently for each chat. Manually opening another chat starts an empty conversation. Use the same workspace to share files or a [child workspace](/en/guide/workspaces/) for independent edits.
+
+An authorized agent can use [`agent_handoff`](/en/help/grasp-tool/#handoff) to start a new chat immediately. Only the explicit task goes to the recipient. History and attachments stay in the original chat. Choose **Open conversation** in the notification or select the recipient’s chat from **Sandbox info** in the original chat. There you can follow progress, stop the task or continue the conversation. Closing the original chat leaves the recipient running.
+
+After a disconnect the client checks the receipt by conversation and request ID. An accepted request executes once. When its status is unknown, keep the draft until delivery can be verified.
+
+## Open a terminal, preview, or IDE {#tools}
+
+- **Terminal**: Run commands directly inside the sandbox to inspect files and processes.
+- **Preview**: Open an application registered by the agent; proxy and subdomain behavior depend on [Gateway and previews](/en/help/gateway/#preview).
+- **Local IDE**: Available once an administrator enables the SSH gateway and you register a public key; see [Local IDE](/en/help/local-ide/).
+- **Attachments**: Drag or paste files into the composer (up to 50 MiB per file).
+
+Type `@` to cite other sessions, GitHub issues, PRs, Discussions, or workspace artifacts (see [@ references](/en/guide/concepts/#references)), and click **Changes** at the top right to review diffs (see [Review workspace changes](/en/guide/concepts/#workspace-changes)).
+
+## Chat commands {#commands}
+
+Send these commands on their own line in the composer:
+
+| Command | Effect |
+| --- | --- |
+| `/new` | Starts a fresh model context so subsequent turns no longer carry prior dialogue; earlier messages remain visible in the UI, and workspace files are untouched |
+| `/compact` | Compacts context by restarting the coding tool's session on the next turn with a concise platform-generated excerpt, useful when long threads degrade model recall |
+| `/skill <name> [task]` | Activates the skill defined in `skills/<name>/SKILL.md` in the agent's workspace for this turn, with an optional task description |
+
+Send `/new` and `/compact` by themselves without attachments, references, or annotations. They apply at the start of the next turn and stay marked pending until that turn succeeds. External guest preview chats cannot reset context. Unknown skill names return an error; manage skills in [Agent Studio](/en/help/agent-studio/#files).
+
+## Close or restart a chat {#lifecycle}
+
+Open **Sandbox info** in the upper right to view the workspace, create a child workspace or close the chat. Once the chat is closed, you can restart or delete it.
+
+Closing affects only this conversation. Other chats, worktrees and branches stay in place. Keep-alive and wake apply to the shared project sandbox. Only E2B reclaims idle environments. With keep-alive off, it waits until the entire project reaches the idle timeout. Recovery verifies repositories and worktree links. If an identity or path differs, preserve the files and investigate the error.
+
+After a workspace is deleted, retained conversations remain available as read-only history. See [Hide or delete a workspace](/en/guide/workspaces/#remove).

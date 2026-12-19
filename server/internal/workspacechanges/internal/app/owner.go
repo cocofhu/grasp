@@ -16,7 +16,7 @@ func (s *Service) currentScope(db *gorm.DB, scope api.Scope) (api.Scope, error) 
 	if s.owners.Members == nil {
 		return scope, nil
 	}
-	repos, err := s.owners.Members(db, scope.OwnerID)
+	repos, err := s.owners.Members(db, scope.SpaceID)
 	scope.Repos = repos
 	return scope, err
 }

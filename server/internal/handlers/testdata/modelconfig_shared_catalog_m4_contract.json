@@ -1,5 +1,5 @@
 {
-  "solo_owner": {
+  "conversation_owner": {
     "status": 200,
     "contentType": "application/json; charset=utf-8",
     "cacheControl": "no-store",
@@ -296,7 +296,7 @@
       ]
     }
   },
-  "solo_wrong_token_kind": {
+  "conversation_wrong_token_kind": {
     "status": 401,
     "contentType": "application/json; charset=utf-8",
     "cacheControl": "no-store",

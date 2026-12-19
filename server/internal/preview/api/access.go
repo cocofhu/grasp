@@ -15,5 +15,5 @@ type Access interface {
 	PreviewConnection(sandboxName string) (string, bool)
 	SandboxForSession(sessionID string) (string, bool)
 	PreviewSandbox(sessionID string) (previewbinding.Binding, bool)
-	SoloPreviewSession(sessionID, user string) (previewbinding.Binding, bool)
+	ConversationPreviewSession(sessionID, user string) (previewbinding.Binding, bool)
 }

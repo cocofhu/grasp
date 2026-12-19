@@ -131,7 +131,7 @@
     tags: [identity]
     summary: Read the current browser session
     security:
-    - {WorkspaceSession: []}
+    - {InstallationSession: []}
     responses:
       '200':
         description: Current account, current administrator status and session expiry.
@@ -149,7 +149,7 @@
     tags: [identity]
     summary: Change the password of the current account
     security:
-    - {WorkspaceSession: []}
+    - {InstallationSession: []}
     parameters:
     - {$ref: '#/components/parameters/IdentityForwardedProto'}
     requestBody:
@@ -190,7 +190,7 @@
     summary: List workspace accounts
     description: Requires an administrator session.
     security:
-    - {WorkspaceSession: []}
+    - {InstallationSession: []}
     responses:
       '200':
         description: Accounts sorted by username. An empty result is an array.
@@ -210,7 +210,7 @@
     summary: Create a workspace account
     description: Requires an administrator session.
     security:
-    - {WorkspaceSession: []}
+    - {InstallationSession: []}
     requestBody:
       required: true
       content:
@@ -255,7 +255,7 @@
     description: Requires an administrator session. Omitted or null fields keep their current value. A changed account
       version revokes existing sessions for that account.
     security:
-    - {WorkspaceSession: []}
+    - {InstallationSession: []}
     parameters:
     - {$ref: '#/components/parameters/IdentityForwardedProto'}
     requestBody:
@@ -298,7 +298,7 @@
     summary: "Reset another account\u2019s password"
     description: Requires an administrator session.
     security:
-    - {WorkspaceSession: []}
+    - {InstallationSession: []}
     requestBody:
       required: true
       content:
@@ -333,7 +333,7 @@
     tags: [identity]
     summary: List SSH public keys registered by the current account
     security:
-    - {WorkspaceSession: []}
+    - {InstallationSession: []}
     responses:
       '200':
         description: Keys in creation order, with key ID as a tie-breaker. The keys array is present even when empty.
@@ -350,7 +350,7 @@
     tags: [identity]
     summary: Register an SSH public key for the current account
     security:
-    - {WorkspaceSession: []}
+    - {InstallationSession: []}
     requestBody:
       required: true
       content:
@@ -391,7 +391,7 @@
     tags: [identity]
     summary: Delete a registered SSH public key
     security:
-    - {WorkspaceSession: []}
+    - {InstallationSession: []}
     responses:
       '200':
         description: Key deleted. Gateway connections using it are revoked when the gateway is enabled.

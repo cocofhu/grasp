@@ -20,17 +20,17 @@ describe('login redirect query preservation (g3.4)', () => {
   it('string replace keeps focus/tab query; object path drops it', async () => {
     const routes = [
       { path: '/login', component: { template: '<div />' } },
-      { path: '/solo/:id', component: { template: '<div />' } },
+      { path: '/conversations/:id', component: { template: '<div />' } },
     ]
     const keep = createRouter({ history: createMemoryHistory(), routes })
     await keep.push('/login')
-    await keep.replace(authRedirectPath('/solo/r1?focus=reply&tab=artifacts'))
-    expect(keep.currentRoute.value.path).toBe('/solo/r1')
+    await keep.replace(authRedirectPath('/conversations/r1?focus=reply&tab=artifacts'))
+    expect(keep.currentRoute.value.path).toBe('/conversations/r1')
     expect(keep.currentRoute.value.query).toEqual({ focus: 'reply', tab: 'artifacts' })
 
     const drop = createRouter({ history: createMemoryHistory(), routes })
     await drop.push('/login')
-    await drop.replace({ path: '/solo/r1?focus=reply&tab=artifacts' })
+    await drop.replace({ path: '/conversations/r1?focus=reply&tab=artifacts' })
     expect(drop.currentRoute.value.query).toEqual({})
   })
 })

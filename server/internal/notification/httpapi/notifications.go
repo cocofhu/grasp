@@ -7,10 +7,10 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/gin-gonic/gin"
+
 	"github.com/cocofhu/grasp/internal/apperr"
 	notificationapi "github.com/cocofhu/grasp/internal/notification/api"
-
-	"github.com/gin-gonic/gin"
 )
 
 // statusOK acknowledges a successful marker write.

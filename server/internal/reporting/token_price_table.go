@@ -8,9 +8,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/models"
-	pricingconfig "github.com/cocofhu/grasp/internal/workspace/api/pricing"
 	"gorm.io/gorm"
+
+	pricingconfig "github.com/cocofhu/grasp/internal/installation/api/pricing"
+	"github.com/cocofhu/grasp/internal/models"
 )
 
 // Supported pricing currencies.

@@ -20,7 +20,7 @@ test('creates the first administrator, manages accounts and signs in again', asy
       return
     }
     expect(route.request().postDataJSON()).toMatchObject({
-      username: 'owner', password: 'first-password', setup_code: 'test-installation-code',
+      username: 'owner', password: 'first-password', setupCode: 'test-installation-code',
     })
     initialized = true
     signedIn = true

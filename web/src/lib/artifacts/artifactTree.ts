@@ -1,11 +1,11 @@
 import type { LocationQuery } from 'vue-router'
 import type { ResourceListItem } from '@/components/ui/ResourceList.vue'
-import type { SoloSession } from '@/lib/api/apiTypes'
+import type { Conversation } from '@/lib/api/apiTypes'
 
-export type ArtifactTree = { sessions: SoloSession[]; count: number }
+export type ArtifactTree = { sessions: Conversation[]; count: number }
 export type ArtifactSelection = { kind: 'all' } | { kind: 'session'; sessionId: string }
 type Labels = { session: string; all: string }
-const title = (row: SoloSession) => row.title || row.agentName || row.id
+const title = (row: Conversation) => row.title || row.agentName || row.id
 export function buildArtifactTreeNodes(tree: ArtifactTree | null, labels: Labels): ResourceListItem[] {
   if (!tree) return []
   return [

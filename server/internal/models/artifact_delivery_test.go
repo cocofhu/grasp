@@ -4,11 +4,12 @@ import (
 	"path/filepath"
 	"testing"
 
+	"gorm.io/driver/sqlite"
+	"gorm.io/gorm"
+
 	artifactqueries "github.com/cocofhu/grasp/internal/artifact/api/queries"
 	"github.com/cocofhu/grasp/internal/filestore"
 	"github.com/cocofhu/grasp/internal/models"
-	"gorm.io/driver/sqlite"
-	"gorm.io/gorm"
 )
 
 func TestDeliveredFilesRehydrateOnlyTheOriginalChatAndTurn(t *testing.T) {
@@ -19,7 +20,7 @@ func TestDeliveredFilesRehydrateOnlyTheOriginalChatAndTurn(t *testing.T) {
 	if err = filestore.Attach(db, t.TempDir()); err != nil {
 		t.Fatal(err)
 	}
-	if err = db.AutoMigrate(&models.ArtifactDelivery{}, &models.SoloMessage{}); err != nil {
+	if err = db.AutoMigrate(&models.ArtifactDelivery{}, &models.ConversationMessage{}); err != nil {
 		t.Fatal(err)
 	}
 	file := models.ArtifactAttachment{ArtifactID: "file", Revision: 1, Name: "report.pdf", Kind: "pdf"}
@@ -34,26 +35,26 @@ func TestDeliveredFilesRehydrateOnlyTheOriginalChatAndTurn(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	history := artifactqueries.SoloReads(db)
+	history := artifactqueries.ConversationReads(db)
 	for i, turn := range []string{"first", "second"} {
-		files, err := history.SoloDeliveries(t.Context(), "session", turn)
+		files, err := history.ConversationDeliveries(t.Context(), "session", turn)
 		if err != nil || len(files) != 1 || files[0].ArtifactID != file.ArtifactID || files[0].Revision != i+1 {
 			t.Fatalf("turn %s files=%+v (%v)", turn, files, err)
 		}
 	}
-	message := models.SoloMessage{
+	message := models.ConversationMessage{
 		ID: "delivery", SessionID: "session", TurnID: "second",
-		Role: models.SoloMessageRoleAssistant, Status: models.SoloMessageStatusOK,
+		Role: models.ConversationMessageRoleAssistant, Status: models.ConversationMessageStatusOK,
 		Files: []models.ArtifactAttachment{second},
 	}
 	if err := db.Create(&message).Error; err != nil {
 		t.Fatal(err)
 	}
-	var reply models.SoloMessage
+	var reply models.ConversationMessage
 	if err := db.First(&reply, "id = ?", message.ID).Error; err != nil {
 		t.Fatal(err)
 	}
-	if reply.Status != models.SoloMessageStatusOK || reply.Content != "" || reply.TurnID != message.TurnID ||
+	if reply.Status != models.ConversationMessageStatusOK || reply.Content != "" || reply.TurnID != message.TurnID ||
 		len(reply.Files) != 1 || reply.Files[0] != second {
 		t.Fatalf("file-only reply lost its outcome or revision: %+v", reply)
 	}

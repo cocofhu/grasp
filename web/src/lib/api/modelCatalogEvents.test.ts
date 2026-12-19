@@ -37,7 +37,7 @@ describe('model directory save notifications', () => {
     expect(modelCatalogRevision.value).toBe(0)
     await req('/agents/example', { method: 'PUT', body: '{}' })
     await req('/agents/example/rename', { method: 'POST', body: '{}' })
-    await req('/workspace/model-configurations/group', { method: 'PUT', body: '{}' })
+    await req('/installation/model-configurations/group', { method: 'PUT', body: '{}' })
     expect(modelCatalogRevision.value).toBe(3)
     fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ code: 'save_failed', message: 'failed save' }), { status: 500 }))
     await expect(req('/agents/example', { method: 'PUT', body: '{}' })).rejects.toThrow('failed save')

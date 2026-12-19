@@ -11,16 +11,8 @@ import (
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/api/record"
 	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox/api/storage"
-
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 )
-
-func firstRepoURL(repos []models.SessionRepo) string {
-	if len(repos) == 0 {
-		return ""
-	}
-	return repos[0].RepoURL
-}
 
 func chatUsageResult(chatCtx context.Context, client *sandbox.ACPClient, result *sandbox.ChatResult, err error) (*models.TokenUsage, models.TokenUsageByModel, error) {
 	if result == nil {

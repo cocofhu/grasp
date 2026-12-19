@@ -4,13 +4,13 @@ import { Badge, C, Card, Caret, Cursor, FONT, Hud, Icon, Lang, Logo, MONO, Rippl
 
 const T = {
   zh: {
-    label: "Grasp · @ 引用", title: "Solo · 主题重构", tabs: ["会话", "GitHub", "讨论", "产物"], search: "搜索…",
-    issue: "设置页支持深色模式", issueMeta: "issue · web", session: "上周的主题讨论", sessionMeta: "Solo 会话 · 已关闭", artifact: "规格.md", artifactMeta: "产物 · v3",
+    label: "Grasp · @ 引用", title: "Conversation · 主题重构", tabs: ["会话", "GitHub", "讨论", "产物"], search: "搜索…",
+    issue: "设置页支持深色模式", issueMeta: "issue · web", session: "上周的主题讨论", sessionMeta: "会话 · 已关闭", artifact: "规格.md", artifactMeta: "产物 · v3",
     prompt: "按引用的需求实现，保持规格一致。", count: "3 / 5",
     reads: ["read_reference · 会话里用户要求的摘要", "gh issue view 128 --comments", "read_reference · 规格.md v3"],
     notes: ["默认跟随系统", "暗色要过对比度", "开关放在外观页"], snapshot: "本轮开始时的快照", later: "之后的新消息", ignored: "不会混进来",
     steps: [
-      ["输入 @ 选择类型", "在 Solo 输入框输入 @ 或点「+」，按类型搜索要引用的内容。", "@"],
+      ["输入 @ 选择类型", "在 Conversation 输入框输入 @ 或点「+」，按类型搜索要引用的内容。", "@"],
       ["引用 GitHub issue", "输入 #编号或粘贴链接，平台用沙箱同一份 Git 凭据检查访问。", "issue"],
       ["加上会话和产物", "已关闭的会话也能引用；产物会记下发送时的版本。每条最多 5 个。", "更多"],
       ["Agent 读取引用", "Agent 用 read_reference 分页读取，GitHub 内容在沙箱里用 gh 读。", "读取"],
@@ -18,13 +18,13 @@ const T = {
     ],
   },
   en: {
-    label: "Grasp · @ references", title: "Solo · Theme refactor", tabs: ["Sessions", "GitHub", "Discussions", "Artifacts"], search: "Search…",
-    issue: "Dark mode for settings", issueMeta: "issue · web", session: "Last week's theme thread", sessionMeta: "Solo session · closed", artifact: "spec.md", artifactMeta: "artifact · v3",
+    label: "Grasp · @ references", title: "Conversation · Theme refactor", tabs: ["Sessions", "GitHub", "Discussions", "Artifacts"], search: "Search…",
+    issue: "Dark mode for settings", issueMeta: "issue · web", session: "Last week's theme thread", sessionMeta: "Conversation · closed", artifact: "spec.md", artifactMeta: "artifact · v3",
     prompt: "Implement the referenced request and keep the spec.", count: "3 / 5",
     reads: ["read_reference · summary of the user's asks", "gh issue view 128 --comments", "read_reference · spec.md v3"],
     notes: ["Default to system", "Dark must pass contrast", "Toggle lives in Appearance"], snapshot: "Snapshot at turn start", later: "Later messages", ignored: "not included",
     steps: [
-      ["Type @ and pick a kind", "Type @ or press + in the Solo composer, then search by kind.", "@"],
+      ["Type @ and pick a kind", "Type @ or press + in the Conversation composer, then search by kind.", "@"],
       ["Reference a GitHub issue", "Type #number or paste a link; access is checked with the sandbox's Git credential.", "Issue"],
       ["Add a session and an artifact", "Closed sessions work too; artifacts keep the version you sent. Up to 5 per message.", "More"],
       ["The agent reads them", "It pages through with read_reference and reads GitHub with gh in the sandbox.", "Read"],
@@ -57,7 +57,7 @@ export const References: React.FC<{ lang: Lang }> = ({ lang }) => {
   ];
   const results = tab === 1 ? [["github", "#128 " + t.issue, t.issueMeta], ["github", "#131 Theme tokens", "PR · web"]]
     : tab === 3 ? [["doc", t.artifact, t.artifactMeta], ["doc", "plan.md", "v2"]]
-    : [["spark", t.session, t.sessionMeta], ["spark", "Release checklist", "Solo"]];
+    : [["spark", t.session, t.sessionMeta], ["spark", "Release checklist", "Conversation"]];
   return (
     <Scene shots={shots} hud={<Hud label={t.label} steps={steps} end={REFERENCES_FRAMES} />}>
       <Window x={240} y={330} w={1040} h={640} start={4} title={t.title}>

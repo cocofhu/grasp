@@ -140,7 +140,7 @@ const MOCK_EVENTS = [
     actorDisplay: 'API Key',
     unattributable: false,
     callerKind: 'apikey',
-    action: 'workspace.config',
+    action: 'installation.config',
     resourceType: 'workspace',
     resourceId: '',
     resource: 'workspace',
@@ -220,7 +220,7 @@ const MOCK_EVENTS = [
     actorDisplay: '系统',
     unattributable: true,
     callerKind: 'system',
-    action: 'workspace.config',
+    action: 'installation.config',
     resourceType: 'workspace',
     resourceId: '',
     resource: 'workspace',
@@ -313,7 +313,7 @@ function filterEvents(url: URL) {
 
 async function stubWorkspaceApis(page: Page) {
   await seedOnboardingDismissed(page)
-  await routeApi(page, '**/api/workspace', async (route) => {
+  await routeApi(page, '**/api/installation', async (route) => {
     if (route.request().method() === 'GET') {
       await route.fulfill({
         status: 200,
@@ -325,7 +325,7 @@ async function stubWorkspaceApis(page: Page) {
     await route.continue()
   })
 
-  await routeApi(page, '**/api/workspace/audit/facets**', async (route) => {
+  await routeApi(page, '**/api/installation/audit/facets**', async (route) => {
     const url = new URL(route.request().url())
     const sessionId = url.searchParams.get('sessionId')
     await route.fulfill({
@@ -334,7 +334,7 @@ async function stubWorkspaceApis(page: Page) {
       body: JSON.stringify(facetsFor(sessionId)),
     })
   })
-  await routeApi(page, '**/api/workspace/audit?**', async (route) => {
+  await routeApi(page, '**/api/installation/audit?**', async (route) => {
     const url = new URL(route.request().url())
     await route.fulfill({
       status: 200,
@@ -342,7 +342,7 @@ async function stubWorkspaceApis(page: Page) {
       body: JSON.stringify(filterEvents(url)),
     })
   })
-  await routeApi(page, '**/api/workspace/audit/export**', async (route) => {
+  await routeApi(page, '**/api/installation/audit/export**', async (route) => {
     await route.fulfill({
       status: 200,
       contentType: 'application/json',
@@ -459,7 +459,7 @@ test.describe('审计 Tab 双模式 Demo 验收', () => {
   test('无会话空态可切全部日志', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 900 })
     await stubWorkspaceApis(page)
-    await routeApi(page, '**/api/workspace/audit/facets**', async (route) => {
+    await routeApi(page, '**/api/installation/audit/facets**', async (route) => {
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
@@ -599,7 +599,7 @@ test.describe('审计 Tab 双模式 Demo 验收', () => {
   test('有权但 0 条事件时空态可切全部日志', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 900 })
     await stubWorkspaceApis(page)
-    await routeApi(page, '**/api/workspace/audit?**', async (route) => {
+    await routeApi(page, '**/api/installation/audit?**', async (route) => {
       await route.fulfill({
         status: 200,
         contentType: 'application/json',

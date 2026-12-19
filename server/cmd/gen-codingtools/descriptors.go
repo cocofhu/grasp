@@ -304,7 +304,7 @@ func checkOrders(tools []tool) error {
 	for _, item := range tools {
 		c := item.Credential
 		if names[c.Constant] || keys[c.EnvironmentKey] {
-			return fmt.Errorf("%s reuses a workspace credential key or constant", item.ID)
+			return fmt.Errorf("%s reuses a installation credential key or constant", item.ID)
 		}
 		names[c.Constant], keys[c.EnvironmentKey] = true, true
 	}

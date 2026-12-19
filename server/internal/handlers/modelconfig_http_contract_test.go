@@ -34,8 +34,8 @@ import (
 )
 
 const (
-	modelConnectionPath    = "/api/workspace/model-connections"
-	modelConfigurationPath = "/api/workspace/model-configurations"
+	modelConnectionPath    = "/api/installation/model-connections"
+	modelConfigurationPath = "/api/installation/model-configurations"
 )
 
 func newModelconfigHTTPHarness(t *testing.T) *harness {
@@ -193,7 +193,7 @@ func TestM4ModelconfigCatalogHTTPContract(t *testing.T) {
 	wire := newM4HTTPContract(t, hn)
 	const providers = "/api/opencode/providers"
 	const backend = "/api/acp-backends/"
-	wire.request("capabilities", http.MethodGet, "/api/workspace/tool-capabilities", nil, http.StatusOK)
+	wire.request("capabilities", http.MethodGet, "/api/installation/tool-capabilities", nil, http.StatusOK)
 	wire.request("cli_unknown", http.MethodGet, backend+"missing/models", nil, http.StatusOK)
 	wire.request("cli_unconfigured", http.MethodGet, backend+"opencode/models", nil, http.StatusOK)
 	wire.request("providers_unconfigured", http.MethodGet, providers, nil, http.StatusServiceUnavailable)
@@ -229,7 +229,7 @@ func TestM4ModelconfigSharedCatalogHTTPContract(t *testing.T) {
 	hn.h.Preview = newPreviewFixture(hn.db, hn.mgr)
 	hn.host.SetPreviewStore(hn.h.Preview.(*preview.Service))
 	hn.host.SetPreviewSandboxOps(hn.h.Preview.(*preview.Service))
-	const soloID = "model-catalog-solo"
+	const conversationID = "model-catalog-conversation"
 	project := "catalog-project"
 	if err := hn.h.Agents.Save(agentapi.Agent{Name: visitWireAgent, AcpBackend: clicatalog.BackendCodex,
 		Capabilities: testPreviewCaps, ModelBinding: modelrouting.ConfigurationReference(visitWireGroup),
@@ -253,30 +253,30 @@ func TestM4ModelconfigSharedCatalogHTTPContract(t *testing.T) {
 	}))
 	t.Cleanup(bridge.Close)
 	address := bridge.Listener.Addr().(*net.TCPAddr)
-	sandbox := models.Sandbox{Name: sandboxtest.LocalID("catalog-solo-sandbox"), ProjectID: &project, ProjectOwner: "admin",
+	sandbox := models.Sandbox{Name: sandboxtest.LocalID("catalog-conversation-sandbox"), ProjectID: &project, ProjectOwner: "admin",
 		Profile: visitWireAgent, Status: models.SandboxStatusRunning,
 		Host: address.IP.String(), ACPPort: address.Port, Token: bridgePassword}
 	seedM4HTTPRows(t, hn, &sandbox)
-	seedM4HTTPRows(t, hn, &models.SoloSession{ID: soloID, ProjectID: project, SpaceID: "root", UserID: "admin", AgentName: sandbox.Profile,
-		SandboxID: sandbox.ID, Status: models.SoloStatusRunning})
+	seedM4HTTPRows(t, hn, &models.Conversation{ID: conversationID, ProjectID: project, SpaceID: "root", UserID: "admin", AgentName: sandbox.Profile,
+		SandboxID: sandbox.ID, Status: models.ConversationStatusRunning})
 
 	preview := hn.h.Preview.(*preview.Service)
 	preview.SetAgentsForTest(hn.h.Agents)
 	if err := preview.ReplacePreview(mcp.PreviewPort{
-		SessionID: soloID, Port: 18080, SandboxName: sandbox.Name, Host: strings.TrimRight(embedDirectURL, "/"),
+		SessionID: conversationID, Port: 18080, SandboxName: sandbox.Name, Host: strings.TrimRight(embedDirectURL, "/"),
 		Healthy: true, ExposeStrategy: previewexpose.StrategyDirect,
 	}); err != nil {
 		t.Fatal(err)
 	}
-	issued := hn.do(http.MethodPost, "/api/solo/sessions/"+soloID+"/embed-ticket", nil)
+	issued := hn.do(http.MethodPost, "/api/conversations/"+conversationID+"/embed-ticket", nil)
 	if issued.Code != http.StatusOK {
-		t.Fatalf("issue Solo embed token: %d %s", issued.Code, issued.Body)
+		t.Fatalf("issue Conversation embed token: %d %s", issued.Code, issued.Body)
 	}
-	soloToken := redeem(t, hn, parseJSON(t, issued)["ticket"].(string))["token"].(string)
-	soloPath := "/embed-api/solo/" + soloID + "/model-catalog"
-	wire.record("solo_owner", hn.doEmbed(http.MethodGet, soloPath, nil, bearerHeader(soloToken)), http.StatusOK)
-	wire.record("solo_wrong_token_kind", hn.doEmbed(http.MethodGet, soloPath, nil, bearerHeader(parseJSON(t, issued)["ticket"].(string))), http.StatusUnauthorized)
+	conversationToken := redeem(t, hn, parseJSON(t, issued)["ticket"].(string))["token"].(string)
+	conversationPath := "/embed-api/conversations/" + conversationID + "/model-catalog"
+	wire.record("conversation_owner", hn.doEmbed(http.MethodGet, conversationPath, nil, bearerHeader(conversationToken)), http.StatusOK)
+	wire.record("conversation_wrong_token_kind", hn.doEmbed(http.MethodGet, conversationPath, nil, bearerHeader(parseJSON(t, issued)["ticket"].(string))), http.StatusUnauthorized)
 
-	assertModelconfigMetadataOnly(t, wire, "fixture-key", bridgePassword, soloToken)
+	assertModelconfigMetadataOnly(t, wire, "fixture-key", bridgePassword, conversationToken)
 	wire.assertGolden("modelconfig_shared_catalog_m4_contract.json")
 }

@@ -5,8 +5,9 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/gorilla/websocket"
+
+	"github.com/cocofhu/grasp/internal/models"
 )
 
 func TestRetryUsageRetainsAllAttemptsWithoutLeakingOldErrors(t *testing.T) {

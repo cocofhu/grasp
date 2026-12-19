@@ -10,14 +10,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/sandboxops/resident"
-	solosession "github.com/cocofhu/grasp/internal/soloflow/session"
-
-	"github.com/cocofhu/grasp/internal/artifact"
+	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/agentcatalog/agentcatalogtest"
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
-
+	"github.com/cocofhu/grasp/internal/artifact"
+	sessionapp "github.com/cocofhu/grasp/internal/conversationops/session"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	identityapi "github.com/cocofhu/grasp/internal/identity/api"
 	"github.com/cocofhu/grasp/internal/mcp"
@@ -25,10 +24,8 @@ import (
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
+	"github.com/cocofhu/grasp/internal/sandboxops/resident"
 	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
-
-	"github.com/gin-gonic/gin"
-	"gorm.io/gorm"
 )
 
 type desktopFixture struct {
@@ -52,7 +49,7 @@ func newDesktopFixture(t *testing.T) *desktopFixture {
 	agents := agentcatalogtest.New(t.TempDir())
 	sbx := resident.New(db, mgr, agents, mcp.NewHost(mcp.NewArtifactStore(artifact.New(db, 0).API())), resident.Options{Max: 2, IdleTTL: time.Minute}, ledgertest.Writer(db))
 	f := &desktopFixture{db: db, clipboard: make(chan string, 1)}
-	f.h = &Handlers{Sbx: sbx, Agents: agents, Solo: solosession.NewSoloService(db, nil, agents, nil)}
+	f.h = &Handlers{Sbx: sbx, Agents: agents, Conversation: sessionapp.NewConversationService(db, nil, agents, nil)}
 	f.r = gin.New()
 	f.r.Use(func(c *gin.Context) {
 		if u := c.GetHeader("X-Test-User"); u != "" {

@@ -1,0 +1,552 @@
+package conversationops
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"maps"
+	"net/http"
+	"slices"
+	"sync"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/rs/zerolog/log"
+
+	"github.com/cocofhu/grasp/internal/apperr"
+	"github.com/cocofhu/grasp/internal/chatsession"
+	"github.com/cocofhu/grasp/internal/models"
+)
+
+// RestoreTarget is the stored state needed to decide when to restore a queue.
+type RestoreTarget struct {
+	Status    models.ConversationStatus
+	SandboxID uint
+}
+
+// RuntimePorts supply the existing chat, stored records and resident access.
+type RuntimePorts[C any] struct {
+	NewChat      func(id string) *C
+	QueueOf      func(*C) *chatsession.Session[*Turn]
+	ChatReady    func() bool
+	IngestImages func(context.Context, []models.PromptImage) ([]models.PromptImage, error)
+	LoadSession  func(string) (RestoreTarget, error)
+	SessionIDs   func(uint) []string
+	SandboxState func(uint) (models.SandboxStatus, error)
+	Settle       func(sessionID, turnID, claim string) (bool, error)
+	ResumeStart  func(sessionID, turnID string) (time.Time, error)
+	CanResume    func() bool
+}
+
+// Runtime owns the worker registry and recovery of persisted Conversation turns.
+type Runtime[C any] struct {
+	mu      *sync.Mutex
+	chats   map[string]*C
+	ports   RuntimePorts[C]
+	pending *chatsession.PendingStore
+
+	admissions chatsession.Registry[*sessionAdmission]
+
+	// Only protect recovery metadata. Never wait for a session, database
+	// or sandbox while holding this lock.
+	restoreMu        sync.Mutex
+	restoreEnabled   bool
+	deferredRestores map[string]bool
+	// Non-nil until the first successful scan. A cancellation can complete
+	// while the scan is reading a stale copy of that session's queue.
+	clearedBeforeScan map[string]bool
+}
+
+// NewRuntime records the previous process's pending queues before new turns can enter.
+func NewRuntime[C any](mu *sync.Mutex, pending *chatsession.PendingStore, ports RuntimePorts[C]) *Runtime[C] {
+	r := &Runtime[C]{mu: mu, chats: make(map[string]*C), ports: ports, pending: pending}
+	r.deferredRestores = make(map[string]bool)
+	if _, keys, err := r.loadConversationQueues(); err == nil {
+		for _, id := range keys {
+			r.deferredRestores[id] = true
+		}
+	} else {
+		r.clearedBeforeScan = make(map[string]bool)
+		log.Error().Err(err).Msg("scan Conversation queues before admission")
+	}
+	return r
+}
+
+// PendingStore is the persistence store used by each of this runtime's workers.
+func (r *Runtime[C]) PendingStore() *chatsession.PendingStore { return r.pending }
+
+// Lookup returns the existing chat without creating a worker.
+func (r *Runtime[C]) Lookup(id string) *C {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.chats[id]
+}
+
+// Acquire creates at most one worker per session. NewChat may read storage.
+func (r *Runtime[C]) Acquire(id string) *C {
+	if c := r.Lookup(id); c != nil {
+		return c
+	}
+	_, unlock := r.lockSession(id)
+	defer unlock()
+	return r.acquireLocked(id)
+}
+
+func (r *Runtime[C]) acquireLocked(id string) *C {
+	if c := r.Lookup(id); c != nil {
+		return c
+	}
+	c := r.ports.NewChat(id)
+	r.mu.Lock()
+	r.chats[id] = c
+	r.mu.Unlock()
+	return c
+}
+
+// Forget discards the registry entry at the end of a session's lifetime.
+func (r *Runtime[C]) Forget(id string) {
+	_, unlock := r.lockSession(id)
+	defer unlock()
+	r.mu.Lock()
+	delete(r.chats, id)
+	r.mu.Unlock()
+}
+
+// ActiveCount reports chats with a running or queued turn.
+func (r *Runtime[C]) ActiveCount() int {
+	r.mu.Lock()
+	chats := slices.Collect(maps.Values(r.chats))
+	r.mu.Unlock()
+	n := 0
+	for _, c := range chats {
+		if !r.ports.QueueOf(c).Ready() {
+			n++
+		}
+	}
+	return n
+}
+
+// Deferred reports whether an older process left turns waiting for recovery.
+func (r *Runtime[C]) Deferred(id string) bool {
+	r.restoreMu.Lock()
+	defer r.restoreMu.Unlock()
+	return r.deferredRestores[id]
+}
+
+// ConversationRecoveryPending gates admission and status reads until the first scan
+// succeeds. Only Deferred identifies actual work that may wake a resident.
+func (r *Runtime[C]) ConversationRecoveryPending(id string) bool {
+	_, unlock := r.lockSession(id)
+	defer unlock()
+	return r.recoveryPendingLocked(id)
+}
+
+func (r *Runtime[C]) recoveryPendingLocked(id string) bool {
+	r.restoreMu.Lock()
+	defer r.restoreMu.Unlock()
+	return r.clearedBeforeScan != nil || r.deferredRestores[id]
+}
+
+// ContentDigest fingerprints the original input before server-side enrichment.
+func ContentDigest(v any) (string, error) {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return "", err
+	}
+	sum := sha256.Sum256(b)
+	return hex.EncodeToString(sum[:]), nil
+}
+
+// Every operation that may admit, restore or clear a FIFO serializes on
+// its session. A lease covers waiters too, so the last unlock can reclaim
+// the entry without racing a concurrent caller for the same session.
+type sessionAdmission struct {
+	mu        sync.Mutex
+	preparing map[string]chan struct{}
+}
+
+// Idle is called only once the registry has no outstanding leases.
+// Reservations survive the unlocked reference preparation interval.
+func (a *sessionAdmission) Idle() bool { return len(a.preparing) == 0 }
+
+func (r *Runtime[C]) lockSession(id string) (*sessionAdmission, func()) {
+	a, release := r.admissions.AcquireOrCreate(id, func() *sessionAdmission {
+		return &sessionAdmission{}
+	})
+	a.mu.Lock()
+	return a, func() {
+		a.mu.Unlock()
+		release()
+	}
+}
+
+// BeginSubmission reserves the request before recovery locks or reference
+// resolution. An identical retry waits for the durable receipt or rejection.
+func (r *Runtime[C]) BeginSubmission(id, requestID, digest string) (string, func(), error) {
+	for {
+		a, unlock := r.lockSession(id)
+		if done := a.preparing[requestID]; done != nil {
+			unlock()
+			<-done
+			continue
+		}
+		original, err := r.pending.Receipt(context.Background(), id, requestID, digest)
+		if err != nil || original != "" {
+			unlock()
+			return original, nil, err
+		}
+		done := make(chan struct{})
+		if a.preparing == nil {
+			a.preparing = make(map[string]chan struct{})
+		}
+		a.preparing[requestID] = done
+		unlock()
+		return "", func() {
+			a, unlock := r.lockSession(id)
+			delete(a.preparing, requestID)
+			close(done)
+			unlock()
+		}, nil
+	}
+}
+
+// LookupReceipt serializes the absence check with admission. A failed recovery
+// scan must never tell the browser to retry an ambiguous request.
+func (r *Runtime[C]) LookupReceipt(ctx context.Context, id, requestID, digest string) (string, bool, error) {
+	a, unlock := r.lockSession(id)
+	defer unlock()
+	turn, err := r.pending.Receipt(ctx, id, requestID, digest)
+	pending := a.preparing[requestID] != nil || r.recoveryPendingLocked(id)
+	return turn, turn != "" || (err == nil && !pending), err
+}
+
+// AdmitFirst commits a new conversation and its initial plain-text task
+// together. Only the creator starts a worker. A crash after commit leaves
+// the complete FIFO for the ordinary startup recovery path.
+func (r *Runtime[C]) AdmitFirst(id string, turn *Turn, publish func(save func(context.Context) error) error) error {
+	_, unlock := r.lockSession(id)
+	defer unlock()
+	if r.recoveryPendingLocked(id) || !r.ports.ChatReady() {
+		return apperr.New(http.StatusServiceUnavailable, apperr.SessionRecovering, "message queue is unavailable", nil)
+	}
+	turn.ID = uuid.NewString()
+	payload, err := json.Marshal(turn)
+	if err != nil {
+		return err
+	}
+	entry := chatsession.PendingTurn{ID: turn.ID, Payload: payload, RequestID: turn.ClientMessageID, Digest: turn.RequestDigest}
+	if err := publish(func(ctx context.Context) error {
+		return r.pending.SaveFirst(ctx, id, entry)
+	}); err != nil {
+		return err
+	}
+	turn.Claim = uuid.NewString()
+	r.ports.QueueOf(r.acquireLocked(id)).RestoreSaved([]*Turn{turn}, []chatsession.PendingTurn{entry})
+	return nil
+}
+
+// Enqueue admits a turn after the previous queue has recovered.
+func (r *Runtime[C]) Enqueue(id string, turn *Turn) (int, error) {
+	_, unlock := r.lockSession(id)
+	defer unlock()
+	if key, _ := turn.ReceiptKey(); key != "" {
+		if turn.RequestDigest == "" {
+			payload := *turn
+			payload.ID = ""
+			digest, err := ContentDigest(payload)
+			if err != nil {
+				return 0, err
+			}
+			turn.RequestDigest = digest
+		}
+		original, err := r.pending.Receipt(context.Background(), id, key, turn.RequestDigest)
+		if err != nil {
+			return 0, err
+		}
+		if original != "" {
+			turn.ID = original
+			return 0, nil
+		}
+	}
+	if r.recoveryPendingLocked(id) {
+		return 0, apperr.New(http.StatusServiceUnavailable, apperr.SessionRecovering, "workspace and message queue are recovering; retry shortly", nil)
+	}
+	images, err := r.ports.IngestImages(context.Background(), turn.Images)
+	if err != nil {
+		return 0, fmt.Errorf("ingest attachments: %w", err)
+	}
+	if !r.ports.ChatReady() {
+		return 0, errors.New("conversation unavailable")
+	}
+	turn.ID = uuid.NewString()
+	turn.Claim = uuid.NewString()
+	turn.Images = images
+	n, err := r.ports.QueueOf(r.acquireLocked(id)).Enqueue(turn, nil)
+	return n, err
+}
+
+// RestoreQueuedTurns returns unfinished turns from the previous process to their FIFO.
+func (r *Runtime[C]) RestoreQueuedTurns() {
+	if !r.ports.ChatReady() {
+		return
+	}
+	r.restoreMu.Lock()
+	r.restoreEnabled = true
+	needed := r.clearedBeforeScan != nil || len(r.deferredRestores) != 0
+	r.restoreMu.Unlock()
+	if needed {
+		r.restoreConversationQueues(nil)
+	}
+}
+
+// If the initial scan failed, no new Conversation turn has been admitted. Publish
+// the entire set of old queues before opening admission to other sessions.
+func (r *Runtime[C]) publishScan(keys []string) {
+	r.restoreMu.Lock()
+	defer r.restoreMu.Unlock()
+	if r.clearedBeforeScan == nil {
+		return
+	}
+	for _, id := range keys {
+		if !r.clearedBeforeScan[id] {
+			r.deferredRestores[id] = true
+		}
+	}
+	r.clearedBeforeScan = nil
+}
+
+func (r *Runtime[C]) restoreConversationQueues(allowed map[string]bool) {
+	sessions, keys, err := r.loadConversationQueues()
+	if err != nil {
+		log.Error().Err(err).Msg("conversation: load queued turns failed")
+		return
+	}
+	r.publishScan(keys)
+	for _, id := range keys {
+		if (allowed == nil || allowed[id]) && r.Deferred(id) {
+			r.restoreSession(id, sessions[id])
+		}
+	}
+}
+
+// A transient read can affect either the pre-admission scan or the startup
+// restore. Retry only the read, never replay an already restored live FIFO.
+func (r *Runtime[C]) loadConversationQueues() (map[string][]chatsession.PendingTurn, []string, error) {
+	sessions, keys, err := r.pending.Load()
+	for retry := 1; err != nil && retry < 3; retry++ {
+		time.Sleep(time.Duration(retry) * 25 * time.Millisecond)
+		sessions, keys, err = r.pending.Load()
+	}
+	return sessions, keys, err
+}
+
+func (r *Runtime[C]) restoreSession(id string, stored []chatsession.PendingTurn) {
+	_, unlock := r.lockSession(id)
+	defer unlock()
+	// A concurrent recovery or cancellation can win after the snapshot.
+	if !r.Deferred(id) {
+		return
+	}
+	target, err := r.ports.LoadSession(id)
+	if err != nil {
+		var failure *apperr.Error
+		if !errors.As(err, &failure) || failure.Code != apperr.SessionNotFound {
+			log.Warn().Err(err).Str("session", id).Msg("conversation: defer unreadable session")
+			return
+		}
+	}
+	if err != nil || target.Status == models.ConversationStatusClosing || target.Status == models.ConversationStatusClosed || target.Status == models.ConversationStatusError {
+		_ = r.clearDeferredLocked(id, stopUnfinished, stored)
+		return
+	}
+	if r.ports.SandboxState != nil && target.SandboxID != 0 {
+		if state, err := r.ports.SandboxState(target.SandboxID); err != nil || state != models.SandboxStatusRunning {
+			return
+		}
+	}
+	turns, err := r.interruptedTurns(id, stored)
+	if err != nil {
+		log.Warn().Err(err).Str("session", id).Msg("conversation: defer interrupted turn settlement")
+		return
+	}
+	if len(turns) == 0 {
+		_ = r.clearDeferredLocked(id, nil, stored)
+		return
+	}
+	r.ports.QueueOf(r.acquireLocked(id)).RestoreSaved(turns, stored)
+	r.finishRecovery(id)
+	log.Info().Str("session", id).Int("turns", len(turns)).Msg("conversation: queued turns restored")
+}
+
+func (r *Runtime[C]) interruptedTurns(id string, stored []chatsession.PendingTurn) ([]*Turn, error) {
+	var turns []*Turn
+	for _, t := range stored {
+		var q Turn
+		if err := json.Unmarshal(t.Payload, &q); err != nil || q.ID == "" {
+			log.Warn().Err(err).Str("session", id).Str("turn", t.ID).Msg("conversation: unreadable queued turn skipped")
+			continue
+		}
+		if q.SteerTargetID != "" {
+			// A crash can leave the intent after the running Agent consumed
+			// this input. There is no independent turn to settle or replay.
+			log.Warn().Str("session", id).Str("turn", q.ID).Str("target", q.SteerTargetID).
+				Msg("conversation: skip steering with unknown delivery outcome")
+			continue
+		}
+		if t.Started || !q.ResumeStartedAt.IsZero() {
+			settled, err := r.reconcileStarted(id, &q)
+			if err != nil {
+				return nil, err
+			}
+			if settled {
+				continue
+			}
+		}
+		// Change the activation payload so that a former worker cannot
+		// checkpoint dispatch, clear the queue or overwrite the result.
+		q.Claim = uuid.NewString()
+		turns = append(turns, &q)
+	}
+	return turns, nil
+}
+
+// A persisted input may already be running on the guest. Only the worker
+// reconnects, outside the admission lock and ahead of later turns.
+func (r *Runtime[C]) reconcileStarted(id string, q *Turn) (bool, error) {
+	if r.ports.ResumeStart != nil && !q.Command.ChangesContext() {
+		started, err := r.ports.ResumeStart(id, q.ID)
+		if err != nil {
+			return false, err
+		}
+		// Activation can precede sandbox preparation by minutes. A handoff
+		// still carrying its admission marker has never reached the agent.
+		// A terminal transcript wins over a stale active snapshot.
+		if q.HandoffContextID != nil && q.ResumeStartedAt.IsZero() {
+			return started.IsZero(), nil
+		}
+		if !started.IsZero() && (r.ports.CanResume == nil || r.ports.CanResume()) {
+			q.ResumeStartedAt = started
+			return false, nil
+		}
+	}
+	return r.ports.Settle(id, q.ID, q.Claim)
+}
+
+// RetryDeferredRestores restores queues waiting on the newly recovered resident.
+func (r *Runtime[C]) RetryDeferredRestores(sandboxID uint) {
+	r.restoreMu.Lock()
+	enabled, rescan, pending := r.restoreEnabled, r.clearedBeforeScan != nil, len(r.deferredRestores) != 0
+	r.restoreMu.Unlock()
+	if !enabled {
+		return
+	}
+	if rescan {
+		r.restoreConversationQueues(nil)
+		return
+	}
+	if !pending {
+		return
+	}
+	allowed := make(map[string]bool)
+	for _, id := range r.ports.SessionIDs(sandboxID) {
+		if r.Deferred(id) {
+			allowed[id] = true
+		}
+	}
+	if len(allowed) != 0 {
+		r.restoreConversationQueues(allowed)
+	}
+}
+
+func recoveringTurn() error {
+	return apperr.New(http.StatusServiceUnavailable, apperr.SessionRecovering, "waiting to reconnect to the active turn", nil)
+}
+
+// CancelDeferred cannot acknowledge cancellation of a possibly live guest
+// operation until a worker has reattached. Keep its recovery record intact.
+func (r *Runtime[C]) CancelDeferred(id string) error {
+	_, unlock := r.lockSession(id)
+	defer unlock()
+	if !r.recoveryPendingLocked(id) {
+		return nil
+	}
+	if r.ports.CanResume == nil || r.ports.CanResume() {
+		return r.clearDeferredLocked(id, func(started bool, payload []byte) (bool, error) {
+			var q Turn
+			if json.Unmarshal(payload, &q) != nil || !q.ResumeStartedAt.IsZero() ||
+				started && q.HandoffContextID == nil {
+				return false, recoveringTurn()
+			}
+			return true, nil
+		}, nil)
+	}
+	return r.clearDeferredLocked(id, stopUnfinished, nil)
+}
+
+// ClearStopped also checks disk after the startup scan: another process
+// may have left a pending row not known to the in-memory registry.
+func (r *Runtime[C]) ClearStopped(id string) error {
+	_, unlock := r.lockSession(id)
+	defer unlock()
+	return r.clearDeferredLocked(id, stopUnfinished, nil)
+}
+
+// ClearDeferred drops the saved queue before an ended session can recover it.
+func (r *Runtime[C]) ClearDeferred(id string) error {
+	_, unlock := r.lockSession(id)
+	defer unlock()
+	if !r.recoveryPendingLocked(id) {
+		return nil
+	}
+	return r.clearDeferredLocked(id, stopUnfinished, nil)
+}
+
+// No local worker remains to save a final status for these inputs.
+func stopUnfinished(bool, []byte) (bool, error) { return true, nil }
+
+func (r *Runtime[C]) clearDeferredLocked(id string, policy chatsession.ClearPolicy, observed []chatsession.PendingTurn) error {
+	store := r.pending
+	if observed != nil {
+		// The startup scan can predate an enqueue in another controller.
+		// Only clear the snapshot that recovery actually reconciled.
+		store = store.Fenced()
+		store.Expect(observed)
+	}
+	if err := store.Clear(id, policy); err != nil {
+		if errors.Is(err, chatsession.ErrQueueReplaced) {
+			r.finishRecovery(id)
+			return nil
+		}
+		var appErr *apperr.Error
+		if errors.As(err, &appErr) {
+			return err
+		}
+		log.Warn().Err(err).Str("session", id).Msg("conversation: clear deferred queue failed")
+		return apperr.Wrap(err, http.StatusServiceUnavailable, apperr.APIServiceUnavailable, "could not clear the message queue", nil)
+	}
+	r.finishRecovery(id)
+	return nil
+}
+
+func (r *Runtime[C]) finishRecovery(id string) {
+	r.restoreMu.Lock()
+	defer r.restoreMu.Unlock()
+	if r.clearedBeforeScan != nil {
+		r.clearedBeforeScan[id] = true
+	}
+	delete(r.deferredRestores, id)
+}
+
+// Subscribe delivers the current queue state, then the requested replay and live events.
+func Subscribe(queue *chatsession.Session[*Turn], stream *chatsession.Stream, after int, live func(map[string]any, bool), session func(map[string]any)) (<-chan chatsession.Event, func()) {
+	return stream.Subscribe(func() (map[string]any, bool) {
+		snapshot := queue.Snapshot()
+		state := snapshot.QueueState()
+		live(state, snapshot.Busy)
+		session(state)
+		return state, snapshot.Busy
+	}, after)
+}

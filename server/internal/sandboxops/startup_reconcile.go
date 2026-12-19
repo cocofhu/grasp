@@ -5,12 +5,9 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/models"
-	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox/api/storage"
-
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
-
 	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/api/record"
-
+	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox/api/storage"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 )
 
@@ -129,7 +126,7 @@ func (s StartupReconciler) observe(ctx context.Context, mgr *sandbox.Manager, ro
 	case string(models.SandboxObservationNotFound), string(models.SandboxObservationError):
 		reason := "guest status: " + status
 		if !checking {
-			return s.Records.RecordSoloRecoveryFailure(row.ID, reason) == nil
+			return s.Records.RecordConversationRecoveryFailure(row.ID, reason) == nil
 		}
 		released := status == string(models.SandboxObservationNotFound)
 		if !released && row.Status == models.SandboxStatusError {
@@ -148,7 +145,7 @@ func (s StartupReconciler) attach(ctx context.Context, mgr *sandbox.Manager, row
 	}
 	endpoint := sandboxapi.ResidentEndpoint{Host: sb.Host, ACPPort: sb.Port, CodeServerPort: sb.CodeServerPort}
 	if row.StartState != models.SandboxStartChecking {
-		return s.Records.RecordSoloRecovered(row.ID, name, endpoint) == nil
+		return s.Records.RecordConversationRecovered(row.ID, name, endpoint) == nil
 	}
 	// A running provider guest may still be preparing its checkout.
 	if s.Ready != nil {

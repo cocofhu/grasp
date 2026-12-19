@@ -145,16 +145,16 @@ func TestTranslationsTrackChineseSource(t *testing.T) {
 }
 
 func TestTextRendersNamedArguments(t *testing.T) {
-	if got := Text(lang.EN, SoloOlderOmitted, Args{"Count": 3}); !strings.HasPrefix(got, "(3 earlier messages") {
+	if got := Text(lang.EN, ConversationOlderOmitted, Args{"Count": 3}); !strings.HasPrefix(got, "(3 earlier messages") {
 		t.Fatalf("en = %q", got)
 	}
-	if got := Text("", SoloRoleUser, nil); got != "用户" {
+	if got := Text("", ConversationRoleUser, nil); got != "用户" {
 		t.Fatalf("unset language = %q", got)
 	}
 	if got := Text(lang.EN, ReferenceSessionEntry, Args{"ID": "r", "Title": "t", "Messages": 1}); !strings.HasSuffix(got, "(1 message") {
 		t.Fatalf("singular = %q", got)
 	}
-	if got := Text(lang.EN, SoloMessage, Args{"Role": "User"}); got != string(SoloMessage) {
+	if got := Text(lang.EN, ConversationMessage, Args{"Role": "User"}); got != string(ConversationMessage) {
 		t.Fatalf("missing argument rendered %q", got)
 	}
 }

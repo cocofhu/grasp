@@ -12,7 +12,7 @@ interface BootChecklistStep {
 
 // The sandbox boot row in the chat's folded tool-row look (使用了 N 个工具),
 // shared by session startup
-// (SoloStartupCard). Callers own the step states; nothing here advances on
+// (ConversationStartupCard). Callers own the step states; nothing here advances on
 // its own.
 withDefaults(defineProps<{
   title: string

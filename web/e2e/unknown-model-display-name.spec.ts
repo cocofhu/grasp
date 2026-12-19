@@ -28,7 +28,7 @@ function aliasedTokenStats() {
       {
         bucket: '2026-07-20',
         total: 180,
-        soloTotal: 0,
+        conversationTotal: 0,
         inputTokens: 80,
         outputTokens: 60,
         cacheReadTokens: 20,
@@ -55,14 +55,14 @@ function aliasedTokenStats() {
 }
 
 test.describe('未知模型显示名', () => {
-  test('工作区信息：配置/保存/清空显示名', async ({ page }) => {
+  test('平台信息：配置/保存/清空显示名', async ({ page }) => {
     await seedOnboardingDismissed(page)
     await page.setViewportSize({ width: 1280, height: 900 })
 
     let workspace = { ...BASE_WORKSPACE, unknownModelDisplayName: '' as string }
     let lastPatch: Record<string, unknown> | null = null
 
-    await routeApi(page, '**/api/workspace', async (route) => {
+    await routeApi(page, '**/api/installation', async (route) => {
       const method = route.request().method()
       if (method === 'GET') {
         await route.fulfill({
@@ -115,16 +115,16 @@ test.describe('未知模型显示名', () => {
     await dismissOnboardingIfOpen(page)
     await expect(page.getByRole('heading', { name: '常规', exact: true })).toBeVisible({ timeout: 15_000 })
     await expect(page.getByTestId('settings-save-actions')).toBeVisible()
-    await expect(page.getByTestId('nav-settings-chrome').getByRole('link', { name: '工作区信息' })).toHaveCount(0)
+    await expect(page.getByTestId('nav-settings-chrome').getByRole('link', { name: '平台信息' })).toHaveCount(0)
 
-    const input = page.getByTestId('workspace-meta-unknown-display')
+    const input = page.getByTestId('installation-meta-unknown-display')
     await expect(input).toBeVisible()
     await expect(page.getByText('未知模型显示名', { exact: true })).toBeVisible()
     await expect(input).toHaveAttribute('placeholder', /例如 gpt-5/)
     await expect(input).toHaveAccessibleDescription('仅用于用量展示，不改变已记录的数据')
-    await expect(page.getByTestId('workspace-meta-unknown-display-clear')).toHaveCount(0)
+    await expect(page.getByTestId('installation-meta-unknown-display-clear')).toHaveCount(0)
     // 空态/帮助不出现「分桶」行话（标签「未知模型显示名」本身合规）
-    const help = page.locator('label[for="workspace-meta-unknown-display"]').locator('..')
+    const help = page.locator('label[for="installation-meta-unknown-display"]').locator('..')
     await expect(help).not.toContainText('分桶')
 
     await page.screenshot({ path: path.join(shotDir, '01-meta-empty.png'), fullPage: false })
@@ -136,7 +136,7 @@ test.describe('未知模型显示名', () => {
 
     await page.screenshot({ path: path.join(shotDir, '02-meta-saved-gpt5.png'), fullPage: false })
 
-    await page.getByTestId('workspace-meta-unknown-display-clear').click()
+    await page.getByTestId('installation-meta-unknown-display-clear').click()
     await expect(input).toHaveValue('')
     await expect(input).toBeFocused()
     expect(lastPatch?.unknownModelDisplayName).toBe('gpt-5')
@@ -148,8 +148,8 @@ test.describe('未知模型显示名', () => {
   function globalModelStats(stats: ReturnType<typeof aliasedTokenStats>) {
     return {
       ...stats,
-      kpi: { total: 180, inputTokens: 80, outputTokens: 60, cacheReadTokens: 20, cacheWriteTokens: 20, soloTotal: 180, threadCount: 1, modelCount: 2 },
-      sources: [{ key: 'solo', name:'solo', total: 180 }],
+      kpi: { total: 180, inputTokens: 80, outputTokens: 60, cacheReadTokens: 20, cacheWriteTokens: 20, conversationTotal: 180, threadCount: 1, modelCount: 2 },
+      sources: [{ key: 'conversation', name:'conversation', total: 180 }],
       tree: [], prevTrend: [], modelTrends: [],
       filterOptions: { models: stats.modelRanking.map((model) => ({ key: model.modelKey, name: model.name })) },
     }

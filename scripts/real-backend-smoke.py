@@ -48,7 +48,7 @@ def write_config(work, port):
         "ssh_gateway": {"enabled": False},
         "storage": {"blobs_root": str(data / "blobs")},
         "engine": {"profiles_root": str(data / "profiles")},
-        "solo_backup": {"local_dir": str(data / "backup")},
+        "sandbox_backup": {"local_dir": str(data / "backup")},
     }))
     config.chmod(0o600)
     return config, url

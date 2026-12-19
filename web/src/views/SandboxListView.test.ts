@@ -51,6 +51,7 @@ const LIST_ROW: SandboxView = {
   containerStatus: 'running',
   busy: false,
   connected: false,
+  keepAlive: false,
   hasCodeServer: true,
   hasAcp: true,
 }

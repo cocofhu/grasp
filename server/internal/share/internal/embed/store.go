@@ -15,12 +15,12 @@ import (
 	"strings"
 	"time"
 
+	"gorm.io/gorm"
+
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/models"
 	shareapi "github.com/cocofhu/grasp/internal/share/api"
-
 	sharestore "github.com/cocofhu/grasp/internal/share/internal/store"
-	"gorm.io/gorm"
 )
 
 const (
@@ -67,7 +67,7 @@ func newSecret() (string, error) {
 	return hex.EncodeToString(buf), nil
 }
 
-// ValidTicketShape recognizes single-use Solo drawer tickets.
+// ValidTicketShape recognizes single-use Conversation drawer tickets.
 func ValidTicketShape(s string) bool { return validSecretShape(strings.TrimSpace(s)) }
 
 func validSecretShape(s string) bool {
@@ -85,7 +85,7 @@ func IsSessionToken(s string) bool {
 }
 
 func validClaims(c Claims) bool {
-	return c.Kind == models.EmbedKindSolo && strings.TrimSpace(c.SessionID) != "" && strings.TrimSpace(c.Username) != ""
+	return c.Kind == models.EmbedKindConversation && strings.TrimSpace(c.SessionID) != "" && strings.TrimSpace(c.Username) != ""
 }
 
 // IssueTicket mints a one-shot ticket. GraspOrigin is the browser-facing

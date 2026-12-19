@@ -4,11 +4,12 @@ package workspacechanges
 import (
 	"context"
 
+	"gorm.io/gorm"
+
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/shutdown"
 	"github.com/cocofhu/grasp/internal/workspacechanges/api"
 	"github.com/cocofhu/grasp/internal/workspacechanges/internal/app"
-	"gorm.io/gorm"
 )
 
 type Owners = app.Owners

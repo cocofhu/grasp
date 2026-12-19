@@ -38,9 +38,9 @@ type OnboardingAgentChoice struct {
 
 // OnboardingBootstrapResult is returned after a successful (idempotent) bootstrap.
 type OnboardingBootstrapResult struct {
-	AgentIDs         []string `json:"agentIds"`
-	SoloAgentID      string   `json:"soloAgentId"`
-	SoloLanguageKept bool     `json:"soloLanguageKept,omitempty"`
+	AgentIDs                 []string `json:"agentIds"`
+	DefaultAgentID           string   `json:"defaultAgentId"`
+	DefaultAgentLanguageKept bool     `json:"defaultAgentLanguageKept,omitempty"`
 }
 
 type Onboarding interface {

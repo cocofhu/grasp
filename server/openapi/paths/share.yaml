@@ -1,4 +1,4 @@
-/solo/sessions/{id}/embed-ticket:
+/conversations/{id}/embed-ticket:
   parameters:
   - name: id
     in: path
@@ -6,11 +6,11 @@
     schema: {type: string}
     description: Session ID.
   post:
-    operationId: issueSoloEmbedTicket
+    operationId: issueConversationEmbedTicket
     tags: [share]
-    summary: Issue a Solo session embed ticket
+    summary: Issue a Conversation embed ticket
     security:
-    - WorkspaceSession: []
+    - InstallationSession: []
     responses:
       '200':
         description: Short-lived, single-use drawer ticket. This response does not start an embed session.
@@ -119,7 +119,7 @@
     operationId: redeemShareEmbedTicket
     tags: [share]
     summary: Redeem an authenticated preview drawer ticket
-    description: Consumes a one-time ticket for a Solo session. Public approval and preview credentials are invalid.
+    description: Consumes a one-time ticket for a Conversation. Public approval and preview credentials are invalid.
     parameters:
     - name: X-Grasp-Embed
       in: header

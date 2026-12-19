@@ -5,7 +5,7 @@ import { Badge, Beam, C, Card, FONT, Hud, Icon, Lang, Logo, MONO, Ripple, Scene,
 const T = {
   zh: {
     label: "Grasp · 模型组与智能体", creds: "账号", platform: "Claude Code 平台授权", api: "兼容 API 账号", group: "模型组 · 主力", tool: "编码工具", account: "账号", main: "主模型", aux: "辅助模型", reasoning: "推理",
-    agent: "实现 Agent", inherit: "继承默认配置", chosen: "选择模型组", backup: "备选", defaultMark: "默认组", session: "Solo · 本轮", run: "运行信息",
+    agent: "实现 Agent", inherit: "继承默认配置", chosen: "选择模型组", backup: "备选", defaultMark: "默认组", session: "Conversation · 本轮", run: "运行信息",
     steps: [
       ["保存账号", "在凭据里保存工具平台授权或兼容的 API 账号，密钥只放在这里。", "账号"],
       ["组成模型组", "模型组把编码工具、账号、主模型、辅助模型和推理参数存成一条配置。", "模型组"],
@@ -15,7 +15,7 @@ const T = {
   },
   en: {
     label: "Grasp · Model groups and agents", creds: "Accounts", platform: "Claude Code platform login", api: "Compatible API account", group: "Model group · Primary", tool: "Coding tool", account: "Account", main: "Main model", aux: "Auxiliary", reasoning: "Reasoning",
-    agent: "Implement agent", inherit: "Inherit defaults", chosen: "Choose groups", backup: "Backup", defaultMark: "Default", session: "Solo · this turn", run: "Run info",
+    agent: "Implement agent", inherit: "Inherit defaults", chosen: "Choose groups", backup: "Backup", defaultMark: "Default", session: "Conversation · this turn", run: "Run info",
     steps: [
       ["Save accounts", "Save tool platform logins or compatible API accounts under Credentials; secrets live only there.", "Accounts"],
       ["Build a model group", "A group stores the coding tool, account, main and auxiliary models, and reasoning settings.", "Group"],

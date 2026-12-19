@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	pricingconfig "github.com/cocofhu/grasp/internal/workspace/api/pricing"
+	pricingconfig "github.com/cocofhu/grasp/internal/installation/api/pricing"
 )
 
 func TestReportingPricingHTTPContract(t *testing.T) {

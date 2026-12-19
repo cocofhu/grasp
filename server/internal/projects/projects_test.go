@@ -27,7 +27,7 @@ import (
 	"github.com/cocofhu/grasp/internal/projects/api"
 	"github.com/cocofhu/grasp/internal/projects/schema"
 	repositoryapi "github.com/cocofhu/grasp/internal/repositories/api"
-	"github.com/cocofhu/grasp/internal/repository"
+	"github.com/cocofhu/grasp/internal/repositories/api/reporef"
 	"github.com/cocofhu/grasp/internal/sandboxgw"
 )
 
@@ -44,8 +44,8 @@ func (p repositories) PublishReferences(ctx context.Context, _ []string, publish
 	return publish(ctx)
 }
 
-func (p repositories) Snapshot(in []repository.RepoChoice) ([]repository.SessionRepo, error) {
-	repos := make([]repository.SessionRepo, len(in))
+func (p repositories) Snapshot(in []reporef.RepoChoice) ([]reporef.SessionRepo, error) {
+	repos := make([]reporef.SessionRepo, len(in))
 	for i, c := range in {
 		entry, err := p.Get(c.RepositoryID)
 		if err != nil {
@@ -55,7 +55,7 @@ func (p repositories) Snapshot(in []repository.RepoChoice) ([]repository.Session
 		if branch == "" {
 			branch = entry.DefaultBranch
 		}
-		repos[i] = repository.SessionRepo{Position: i, RepositoryID: entry.ID, Name: entry.Name, RepoURL: entry.RepoURL,
+		repos[i] = reporef.SessionRepo{Position: i, RepositoryID: entry.ID, Name: entry.Name, RepoURL: entry.RepoURL,
 			RepoDirName: entry.RepoDirName, Branch: branch}
 	}
 	return repos, nil
@@ -211,7 +211,7 @@ func TestProjectHTTPGuardsAndIdempotency(t *testing.T) {
 	in.Name = "other"
 	request(t, r, "alice", "POST", "/projects", in, 409, nil)
 	in.RequestID = uuid.NewString()
-	in.Repos = []repository.RepoChoice{{RepositoryID: "unsafe"}}
+	in.Repos = []reporef.RepoChoice{{RepositoryID: "unsafe"}}
 	request(t, r, "alice", "POST", "/projects", in, 400, nil)
 	for _, body := range []string{"null", "{}", "{", "{}{}", "{\"owner\":\"bob\"}", "{\"directory\":\"..\"}"} {
 		request(t, r, "alice", "POST", "/projects", body, 400, nil)
@@ -293,17 +293,18 @@ func newFixtureWithDB(t *testing.T, db *gorm.DB, initial ...string) *fixture {
 		cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL="+f.config, "GIT_CONFIG_NOSYSTEM=1")
 		return cmd.CombinedOutput()
 	}))
-	f.acquire = func(_ context.Context, user, project string, repos []repository.SessionRepo) (*sandboxgw.Sandbox, func(), error) {
+	f.acquire = func(_ context.Context, user, project string, repos []reporef.SessionRepo) (*sandboxgw.Sandbox, func(), error) {
 		if user != "alice" || project != f.root.ID || len(repos) != len(initial) {
 			return nil, nil, fmt.Errorf("unexpected acquire %s %s", project, user)
 		}
 		return f.sb, func() {}, nil
 	}
 	f.service = projects.New(f.db, f.repositories, f.acquire, nil)
+	t.Cleanup(f.service.Stop)
 	f.router = httpHandler(f.service)
 	in := api.ProjectInput{Name: "Shop", RequestID: uuid.NewString()}
 	for _, name := range initial {
-		in.Repos = append(in.Repos, repository.RepoChoice{RepositoryID: name})
+		in.Repos = append(in.Repos, reporef.RepoChoice{RepositoryID: name})
 		f.git(f.workspace, "clone", f.repositories[name].RepoURL, name)
 	}
 	request(t, f.router, "alice", "POST", "/projects", in, 200, &f.root)
@@ -716,7 +717,7 @@ func TestLateCheckoutCannotRecreateRemovedMember(t *testing.T) {
 			f := newFixture(t, "web", "api")
 			f.service.SetWorkspaceSessions(new(sessionRemoval))
 			var id string
-			wait := func(ctx context.Context, user, project string, repos []repository.SessionRepo) (*sandboxgw.Sandbox, func(), error) {
+			wait := func(ctx context.Context, user, project string, repos []reporef.SessionRepo) (*sandboxgw.Sandbox, func(), error) {
 				list, err := f.service.List(ctx, user)
 				if err != nil {
 					t.Fatal(err)

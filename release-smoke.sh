@@ -104,7 +104,7 @@ def request(path, expected, payload=None):
 if not request("setup", 200)["required"]:
     raise RuntimeError("the fresh database did not require setup")
 credentials = {
-    "setup_code": os.environ["GRASP_SMOKE_SETUP_CODE"],
+    "setupCode": os.environ["GRASP_SMOKE_SETUP_CODE"],
     "username": "release-smoke",
     "password": secrets.token_urlsafe(24),
 }

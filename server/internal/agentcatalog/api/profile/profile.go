@@ -13,20 +13,21 @@ import (
 )
 
 const (
-	WorkDirName                   = "workspace"
-	DefaultConfigRoot             = "/root/.cursor"
-	DefaultWorkspaceDir           = "/root/workspace"
-	WorkspaceAgentsBundleMaxBytes = 64 << 20
-	AgentZIPMaxRequestBytes       = WorkspaceAgentsBundleMaxBytes + 1<<20
+	DefaultAgentName                 = "Assistant"
+	WorkDirName                      = "workspace"
+	DefaultConfigRoot                = "/root/.cursor"
+	DefaultWorkspaceDir              = "/root/workspace"
+	InstallationAgentsBundleMaxBytes = 64 << 20
+	AgentZIPMaxRequestBytes          = InstallationAgentsBundleMaxBytes + 1<<20
 )
 
 var (
-	ErrInvalidAgent             = errors.New("invalid agent")
-	ErrInvalidAcpBackend        = errors.New("invalid acpBackend")
-	ErrWorkspaceImportMode      = errors.New("invalid import mode")
-	ErrProtectedOnboardingAgent = apperr.New(http.StatusConflict, apperr.AgentProtected, "built-in Agents cannot be deleted or renamed", nil)
-	ErrWorkspaceBundleTooLarge  = apperr.New(http.StatusBadRequest, apperr.BundleTooLarge, "the workspace Agent package exceeds the 64 MiB limit", nil)
-	ErrAgentZIPBudget           = apperr.New(http.StatusRequestEntityTooLarge, apperr.AgentZIPBudgetExceeded, "the Agent ZIP exceeds the import resource limits", nil)
+	ErrInvalidAgent               = errors.New("invalid agent")
+	ErrInvalidAcpBackend          = errors.New("invalid acpBackend")
+	ErrInstallationImportMode     = errors.New("invalid import mode")
+	ErrProtectedOnboardingAgent   = apperr.New(http.StatusConflict, apperr.AgentProtected, "built-in Agents cannot be deleted or renamed", nil)
+	ErrInstallationBundleTooLarge = apperr.New(http.StatusBadRequest, apperr.BundleTooLarge, "the installation Agent package exceeds the 64 MiB limit", nil)
+	ErrAgentZIPBudget             = apperr.New(http.StatusRequestEntityTooLarge, apperr.AgentZIPBudgetExceeded, "the Agent ZIP exceeds the import resource limits", nil)
 )
 
 // NormalizeAcpBackend returns the trimmed backend when it is known, else "".

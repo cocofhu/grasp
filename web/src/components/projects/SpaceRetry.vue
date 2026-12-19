@@ -5,8 +5,8 @@ import AppButton from '@/components/ui/AppButton.vue'
 import Icon from '@/components/ui/Icon.vue'
 import { api } from '@/lib/api/api'
 import type { Space } from '@/lib/api/clients/projectsClient'
-import { useProjects } from '@/lib/solo/useProjects'
-import { soloErrorText } from '@/lib/solo/soloErrors'
+import { useProjects } from '@/lib/conversation/useProjects'
+import { conversationErrorText } from '@/lib/conversation/conversationErrors'
 
 const { space } = defineProps<{ space: Space }>()
 const emit = defineEmits<{ ready: [space: Space]; busy: [busy: boolean] }>()
@@ -47,7 +47,7 @@ async function retry(exclude?: string) {
     save(next)
     if (next.ready) emit('ready', next)
   } catch (e) {
-    error.value = soloErrorText(e, t, te, locale.value)
+    error.value = conversationErrorText(e, t, te, locale.value)
   } finally {
     busy.value = false
     emit('busy', false)

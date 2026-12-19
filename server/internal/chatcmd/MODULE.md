@@ -2,7 +2,7 @@
 
 ## Context
 
-Solo and sessions.
+Conversation and sessions.
 
 ## Responsibilities
 

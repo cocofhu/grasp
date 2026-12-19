@@ -7,13 +7,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
-
 	"github.com/cocofhu/grasp/internal/databasetest"
+	"github.com/cocofhu/grasp/internal/installation"
+	installationapi "github.com/cocofhu/grasp/internal/installation/api"
+	"github.com/cocofhu/grasp/internal/installation/installationtest"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/workspace"
-	workspaceapi "github.com/cocofhu/grasp/internal/workspace/api"
-	"github.com/cocofhu/grasp/internal/workspace/workspacetest"
+	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
 )
 
 func TestGlobalTokenStatsEmpty(t *testing.T) {
@@ -50,12 +49,12 @@ func TestGlobalTokenStatsAggregation(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	err = workspacetest.SeedProfile(db, "GlobalStats", "")
+	err = installationtest.SeedProfile(db, "GlobalStats", "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	dayIn := time.Date(2026, 7, 24, 10, 0, 0, 0, loc).UTC()
-	seedLedger(t, db, ledgertest.Event{CreatedAt: dayIn, Source: "solo", Phase: "chat", Status: "ok", SessionID: "session-g1", ModelKey: models.TokenUsageModelUnknown, InputTokens: 100, OutputTokens: 50, CacheReadTokens: 10, CacheWriteTokens: 5})
+	seedLedger(t, db, ledgertest.Event{CreatedAt: dayIn, Source: "conversation", Phase: "chat", Status: "ok", SessionID: "session-g1", ModelKey: models.TokenUsageModelUnknown, InputTokens: 100, OutputTokens: 50, CacheReadTokens: 10, CacheWriteTokens: 5})
 
 	res, err := s.GlobalTokenStats(context.Background(), GlobalTokenStatsQuery{
 		Window:   TokenStatsWindow7d,
@@ -92,16 +91,16 @@ func TestGlobalTokenStatsModelRebucketByDefaultModel(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	err = workspacetest.SeedProfile(db, "Grasp", "")
+	err = installationtest.SeedProfile(db, "Grasp", "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := workspace.New(db).Update(workspaceapi.WorkspacePatch{UnknownModelDisplayName: aliasPtr("kimi-k3")}); err != nil {
+	if _, err := installation.New(db).Update(installationapi.InstallationPatch{UnknownModelDisplayName: aliasPtr("kimi-k3")}); err != nil {
 		t.Fatal(err)
 	}
 	dayIn := time.Date(2026, 7, 24, 10, 0, 0, 0, loc).UTC()
-	seedLedger(t, db, ledgertest.Event{CreatedAt: dayIn, Source: "solo", Phase: "chat", Status: "ok", SessionID: "session-rb1", ModelKey: models.TokenUsageModelUnknown, InputTokens: 60, OutputTokens: 40})
-	seedLedger(t, db, ledgertest.Event{CreatedAt: dayIn, Source: "solo", Phase: "chat", Status: "ok", SessionID: "session-rb1", ModelKey: "kimi-k3", InputTokens: 100, OutputTokens: 50})
+	seedLedger(t, db, ledgertest.Event{CreatedAt: dayIn, Source: "conversation", Phase: "chat", Status: "ok", SessionID: "session-rb1", ModelKey: models.TokenUsageModelUnknown, InputTokens: 60, OutputTokens: 40})
+	seedLedger(t, db, ledgertest.Event{CreatedAt: dayIn, Source: "conversation", Phase: "chat", Status: "ok", SessionID: "session-rb1", ModelKey: "kimi-k3", InputTokens: 100, OutputTokens: 50})
 
 	res, err := s.GlobalTokenStats(context.Background(), GlobalTokenStatsQuery{
 		Window:   TokenStatsWindow7d,
@@ -145,16 +144,16 @@ func TestGlobalTokenStatsModelFilterAfterRebucket(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	err = workspacetest.SeedProfile(db, "Grasp", "")
+	err = installationtest.SeedProfile(db, "Grasp", "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := workspace.New(db).Update(workspaceapi.WorkspacePatch{UnknownModelDisplayName: aliasPtr("kimi-k3")}); err != nil {
+	if _, err := installation.New(db).Update(installationapi.InstallationPatch{UnknownModelDisplayName: aliasPtr("kimi-k3")}); err != nil {
 		t.Fatal(err)
 	}
 	dayIn := time.Date(2026, 7, 24, 10, 0, 0, 0, loc).UTC()
-	seedLedger(t, db, ledgertest.Event{CreatedAt: dayIn, Source: "solo", Phase: "chat", Status: "ok", SessionID: "session-rbf1", ModelKey: models.TokenUsageModelUnknown, InputTokens: 60, OutputTokens: 40})
-	seedLedger(t, db, ledgertest.Event{CreatedAt: dayIn, Source: "solo", Phase: "chat", Status: "ok", SessionID: "session-rbf1", ModelKey: "kimi-k3", InputTokens: 100, OutputTokens: 50})
+	seedLedger(t, db, ledgertest.Event{CreatedAt: dayIn, Source: "conversation", Phase: "chat", Status: "ok", SessionID: "session-rbf1", ModelKey: models.TokenUsageModelUnknown, InputTokens: 60, OutputTokens: 40})
+	seedLedger(t, db, ledgertest.Event{CreatedAt: dayIn, Source: "conversation", Phase: "chat", Status: "ok", SessionID: "session-rbf1", ModelKey: "kimi-k3", InputTokens: 100, OutputTokens: 50})
 
 	unfiltered, err := s.GlobalTokenStats(context.Background(), GlobalTokenStatsQuery{
 		Window:   TokenStatsWindow7d,
@@ -202,17 +201,17 @@ func TestGlobalTokenStats24hPrevWindowDelta(t *testing.T) {
 		t.Fatal(err)
 	}
 	now := time.Date(2026, 7, 25, 12, 0, 0, 0, time.UTC) // 20:00 Shanghai
-	err = workspacetest.SeedProfile(db, "G24h", "")
+	err = installationtest.SeedProfile(db, "G24h", "")
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	// Previous 24h: [Jul 23 20:00, Jul 24 20:00) Shanghai — 100 tokens at Jul 24 10:00.
 	prevTS := time.Date(2026, 7, 24, 10, 0, 0, 0, loc).UTC()
-	seedLedger(t, db, ledgertest.Event{CreatedAt: prevTS, Source: "solo", Phase: "chat", Status: "ok", SessionID: "session-prev", ModelKey: models.TokenUsageModelUnknown, InputTokens: 100})
+	seedLedger(t, db, ledgertest.Event{CreatedAt: prevTS, Source: "conversation", Phase: "chat", Status: "ok", SessionID: "session-prev", ModelKey: models.TokenUsageModelUnknown, InputTokens: 100})
 	// Current 24h: [Jul 24 20:00, Jul 25 20:00] — 200 tokens at Jul 25 08:00.
 	curTS := time.Date(2026, 7, 25, 8, 0, 0, 0, loc).UTC()
-	seedLedger(t, db, ledgertest.Event{CreatedAt: curTS, Source: "solo", Phase: "chat", Status: "ok", SessionID: "session-cur", ModelKey: models.TokenUsageModelUnknown, InputTokens: 200})
+	seedLedger(t, db, ledgertest.Event{CreatedAt: curTS, Source: "conversation", Phase: "chat", Status: "ok", SessionID: "session-cur", ModelKey: models.TokenUsageModelUnknown, InputTokens: 200})
 
 	res, err := s.GlobalTokenStats(context.Background(), GlobalTokenStatsQuery{
 		Window:   TokenStatsWindow24h,
@@ -252,7 +251,7 @@ func TestGlobalTokenStats24hEmptyWindow(t *testing.T) {
 	}
 	s := New(db)
 	now := time.Date(2026, 7, 25, 12, 0, 0, 0, time.UTC)
-	if err := workspacetest.SeedProfile(db, "EmptyG24h", ""); err != nil {
+	if err := installationtest.SeedProfile(db, "EmptyG24h", ""); err != nil {
 		t.Fatal(err)
 	}
 	res, err := s.GlobalTokenStats(context.Background(), GlobalTokenStatsQuery{

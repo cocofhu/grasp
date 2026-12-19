@@ -228,7 +228,7 @@ func (f *Fake) SessionUsage(ctx context.Context, sessionID string) (api.UsageByM
 	var out api.UsageByModel
 	buckets := make(map[string]api.ModelUsage)
 	for _, receipt := range f.snapshot() {
-		if receipt.entry.Source == api.SourceSolo && receipt.entry.SessionID == sessionID {
+		if receipt.entry.Source == api.SourceConversation && receipt.entry.SessionID == sessionID {
 			if len(receipt.events) > 0 {
 				out.Reported++
 			}
@@ -237,7 +237,7 @@ func (f *Fake) SessionUsage(ctx context.Context, sessionID string) (api.UsageByM
 			}
 		}
 		for _, event := range receipt.events {
-			if event.Source != api.SourceSolo || event.SessionID != sessionID {
+			if event.Source != api.SourceConversation || event.SessionID != sessionID {
 				continue
 			}
 			bucket := buckets[event.ModelKey]

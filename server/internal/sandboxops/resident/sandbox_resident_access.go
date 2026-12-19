@@ -15,14 +15,14 @@ func (s *Service) EffectiveAgent(agent agentapi.Agent) agentapi.Agent {
 	return s.skills.Effective(agent)
 }
 
-// LockRecovery serializes Solo admission with resident recovery or release.
+// LockRecovery serializes Conversation admission with resident recovery or release.
 func (s *Service) LockRecovery(ctx context.Context, id uint) (func(), error) {
-	return s.lockSoloRecovery(ctx, id)
+	return s.lockSandboxRecovery(ctx, id)
 }
 
 // AttachResident returns the existing live guest without waking it.
 func (s *Service) AttachResident(ctx context.Context, id uint) (*sandbox.Sandbox, error) {
-	return s.soloHandle(ctx, id)
+	return s.conversationHandle(ctx, id)
 }
 
 func (s *Service) WorkspaceCaptureBinder() changes.BindCapture {
@@ -44,6 +44,6 @@ func (s *Service) TakeSandboxAsks(sessionID string) ([]models.ReactQuestion, []m
 	return s.tools.TakePendingQuestions(sessionID), s.tools.TakePendingForms(sessionID)
 }
 
-func (s *Service) SetSoloBusyLookup(lookup func(uint) bool) {
-	s.soloBusy = lookup
+func (s *Service) SetConversationBusyLookup(lookup func(uint) bool) {
+	s.conversationBusy = lookup
 }

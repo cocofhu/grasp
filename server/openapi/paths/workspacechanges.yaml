@@ -1,50 +1,50 @@
-/solo/sessions/{id}/changes:
+/conversations/{id}/changes:
   parameters:
     - {$ref: '#/components/parameters/WorkspaceChangesOwnerID'}
   get:
-    operationId: listSoloWorkspaceChanges
+    operationId: listConversationWorkspaceChanges
     tags: [workspacechanges]
-    summary: List workspace changes for an owned Solo session
+    summary: List workspace changes for an owned Conversation
     security:
-      - {WorkspaceSession: []}
+      - {InstallationSession: []}
     parameters:
       - {$ref: '#/components/parameters/WorkspaceChangesWorkspaceQuery'}
     responses:
       '200': {$ref: '#/components/responses/WorkspaceChangesViewResponse'}
       '401': {$ref: '#/components/responses/ArtifactUnauthorized'}
       '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
-      '404': {$ref: '#/components/responses/WorkspaceChangesOwnerSoloMissing'}
+      '404': {$ref: '#/components/responses/WorkspaceChangesOwnerConversationMissing'}
       '409': {$ref: '#/components/responses/WorkspaceChangesBlocked'}
       '503': {$ref: '#/components/responses/WorkspaceChangesServiceUnavailable'}
-/solo/sessions/{id}/changes/refresh:
+/conversations/{id}/changes/refresh:
   parameters:
     - {$ref: '#/components/parameters/WorkspaceChangesOwnerID'}
   post:
-    operationId: refreshSoloWorkspaceChanges
+    operationId: refreshConversationWorkspaceChanges
     tags: [workspacechanges]
-    summary: Refresh workspace changes for an owned Solo session
+    summary: Refresh workspace changes for an owned Conversation
     security:
-      - {WorkspaceSession: []}
+      - {InstallationSession: []}
     parameters:
       - {$ref: '#/components/parameters/WorkspaceChangesWorkspaceQuery'}
     responses:
       '200': {$ref: '#/components/responses/WorkspaceChangesViewResponse'}
       '401': {$ref: '#/components/responses/ArtifactUnauthorized'}
       '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
-      '404': {$ref: '#/components/responses/WorkspaceChangesOwnerSoloMissing'}
+      '404': {$ref: '#/components/responses/WorkspaceChangesOwnerConversationMissing'}
       '409': {$ref: '#/components/responses/WorkspaceChangesBlocked'}
       '503': {$ref: '#/components/responses/WorkspaceChangesRefreshUnavailable'}
-/solo/sessions/{id}/changes/{snapshotId}/files/{fileId}:
+/conversations/{id}/changes/{snapshotId}/files/{fileId}:
   parameters:
     - {$ref: '#/components/parameters/WorkspaceChangesOwnerID'}
     - {$ref: '#/components/parameters/WorkspaceChangesSnapshotID'}
     - {$ref: '#/components/parameters/WorkspaceChangesFileID'}
   get:
-    operationId: getSoloWorkspaceChangeFile
+    operationId: getConversationWorkspaceChangeFile
     tags: [workspacechanges]
-    summary: Read a snapshot's file change for an owned Solo session
+    summary: Read a snapshot's file change for an owned Conversation
     security:
-      - {WorkspaceSession: []}
+      - {InstallationSession: []}
     responses:
       '200': {$ref: '#/components/responses/WorkspaceChangesFileResponse'}
       '401': {$ref: '#/components/responses/ArtifactUnauthorized'}

@@ -8,7 +8,7 @@ import (
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/repositories"
 	repositoryapi "github.com/cocofhu/grasp/internal/repositories/api"
-	"github.com/cocofhu/grasp/internal/repository"
+	"github.com/cocofhu/grasp/internal/repositories/api/reporef"
 )
 
 func TestWorkspaceSnapshotsRejectAmbiguousRepositories(t *testing.T) {
@@ -25,10 +25,10 @@ func TestWorkspaceSnapshotsRejectAmbiguousRepositories(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = svc.Snapshot([]repository.RepoChoice{{RepositoryID: first.ID}, {RepositoryID: fork.ID}}); repositoryErrCode(err) != apperr.RepoDirConflict {
+	if _, err = svc.Snapshot([]reporef.RepoChoice{{RepositoryID: first.ID}, {RepositoryID: fork.ID}}); repositoryErrCode(err) != apperr.RepoDirConflict {
 		t.Fatalf("duplicate clone paths: %v", err)
 	}
-	if err = repositories.ValidateSessionRepos([]repository.SessionRepo{{Name: "bad", Branch: "bad|branch"}}); repositoryErrCode(err) != apperr.BranchInvalidRepo {
+	if err = repositories.ValidateSessionRepos([]reporef.SessionRepo{{Name: "bad", Branch: "bad|branch"}}); repositoryErrCode(err) != apperr.BranchInvalidRepo {
 		t.Fatalf("unsafe override: %v", err)
 	}
 	in.RepoDirName = "fork"

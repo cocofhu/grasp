@@ -7,17 +7,17 @@ import (
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/repositories/api"
-	"github.com/cocofhu/grasp/internal/repository"
+	"github.com/cocofhu/grasp/internal/repositories/api/reporef"
 )
 
 // FromRepository freezes a repository at a position, on branch or its
 // default branch.
-func FromRepository(p *api.Repository, branch string, position int) repository.SessionRepo {
+func FromRepository(p *api.Repository, branch string, position int) reporef.SessionRepo {
 	b := strings.TrimSpace(branch)
 	if b == "" {
 		b = strings.TrimSpace(p.DefaultBranch)
 	}
-	return repository.SessionRepo{
+	return reporef.SessionRepo{
 		Position:     position,
 		RepositoryID: p.ID,
 		Name:         p.Name,
@@ -30,7 +30,7 @@ func FromRepository(p *api.Repository, branch string, position int) repository.S
 func resolvedRepoDir(dir, repoURL string) string {
 	name := strings.TrimSpace(dir)
 	if name == "" {
-		name = repository.RepoNameFromURL(repoURL)
+		name = reporef.RepoNameFromURL(repoURL)
 	}
 	if name == "" {
 		name = "repo"
@@ -39,14 +39,14 @@ func resolvedRepoDir(dir, repoURL string) string {
 }
 
 // ValidateSessionRepos rejects clone directories used twice and unusable branches.
-func ValidateSessionRepos(repos []repository.SessionRepo) error {
+func ValidateSessionRepos(repos []reporef.SessionRepo) error {
 	if err := validateRepoDirs(repos); err != nil {
 		return err
 	}
 	return validateRepoBranches(repos)
 }
 
-func validateRepoDirs(repos []repository.SessionRepo) error {
+func validateRepoDirs(repos []reporef.SessionRepo) error {
 	order := make([]string, 0)
 	names := map[string][]string{}
 	for _, repo := range repos {
@@ -67,7 +67,7 @@ func validateRepoDirs(repos []repository.SessionRepo) error {
 	return nil
 }
 
-func validateRepoBranches(repos []repository.SessionRepo) error {
+func validateRepoBranches(repos []reporef.SessionRepo) error {
 	for _, repo := range repos {
 		if strings.ContainsAny(repo.Branch, " |,") {
 			return apperr.New(http.StatusBadRequest, apperr.BranchInvalidRepo,

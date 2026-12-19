@@ -7,8 +7,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/identity/internal/store"
 	"gorm.io/gorm"
+
+	"github.com/cocofhu/grasp/internal/identity/internal/store"
 )
 
 const setupCodeLifetime = 30 * time.Minute

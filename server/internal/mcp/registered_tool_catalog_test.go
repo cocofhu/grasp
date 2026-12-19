@@ -17,7 +17,7 @@ func fileTools(l lang.Tag) []map[string]any {
 	return NewHost(nil).tools.DescribeGroup(toolapi.Files, l)
 }
 
-// Solo's negative capability contract also checks the retired tool name.
+// Conversation's negative capability contract also checks the retired tool name.
 const liveUpdateTool = "live_update"
 
 func conversationHistoryTool(l lang.Tag) map[string]any {

@@ -17,7 +17,7 @@ export interface paths {
          * Read this user's SSH gateway connection information
          * @description The service reports its enabled state, its connection details when enabled, and whether the current account can use it and has a registered public key.
          */
-        get: operations["getWorkspaceSshGateway"];
+        get: operations["getInstallationSshGateway"];
         put?: never;
         post?: never;
         delete?: never;
@@ -28,7 +28,7 @@ export interface paths {
     };
 }
 export interface operations {
-    getWorkspaceSshGateway: {
+    getInstallationSshGateway: {
         parameters: {
             query?: never;
             header?: never;
@@ -43,7 +43,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["WorkspaceSshGatewayDisabled"] | components["schemas"]["WorkspaceSshGatewayEnabled"];
+                    "application/json": components["schemas"]["InstallationSshGatewayDisabled"] | components["schemas"]["InstallationSshGatewayEnabled"];
                 };
             };
             401: components["responses"]["ArtifactUnauthorized"];

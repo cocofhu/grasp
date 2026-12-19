@@ -367,7 +367,7 @@ async function main() {
   const originalDirs = ["zh", "en"].map(lang => path.join(root, "site", "assets", "comics", lang));
   await fs.cp(path.join(root, "site"), out, { recursive: true, filter: file => !originalDirs.includes(file) });
   const { sheets, complete } = await restoreComicEditions();
-  const captures = [["solo", "home-solo"], ["visual-clarify", "home-preview"]];
+  const captures = [["conversation", "home-conversation"], ["visual-clarify", "home-preview"]];
   await Promise.all(captures.map(([source, target]) => fs.copyFile(
     path.join(root, "..", "media", "screenshots", source + ".webp"), path.join(out, "assets", target + ".webp"),
   )));

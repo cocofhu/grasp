@@ -34,7 +34,7 @@
     summary: Delete an artifact
     description: Delete an owned artifact.
     security:
-      - WorkspaceSession: []
+      - InstallationSession: []
     responses:
       '204':
         description: Artifact deleted
@@ -56,7 +56,7 @@
     tags: [artifact]
     summary: Read artifact content and metadata
     security:
-      - WorkspaceSession: []
+      - InstallationSession: []
     responses:
       '200':
         description: Current artifact. The content is an empty string for audio, video, PDF and file artifacts.
@@ -76,7 +76,7 @@
     tags: [artifact]
     summary: List archived artifact versions
     security:
-      - WorkspaceSession: []
+      - InstallationSession: []
     responses:
       '200':
         description: Archived metadata in ascending revision order
@@ -100,7 +100,7 @@
     tags: [artifact]
     summary: Read archived artifact content and metadata
     security:
-      - WorkspaceSession: []
+      - InstallationSession: []
     responses:
       '200':
         description: Archived revision. The content is an empty string for audio, video, PDF and file artifacts.
@@ -129,7 +129,7 @@
     summary: Read raw artifact bytes
     description: Safe preview types may display inline. Other types are attachments.
     security:
-      - WorkspaceSession: []
+      - InstallationSession: []
     parameters: &artifactFileConditions
       - $ref: '#/components/parameters/ArtifactRange'
       - $ref: '#/components/parameters/ArtifactIfRange'
@@ -155,7 +155,7 @@
     summary: Inspect raw artifact response headers
     description: Uses the same media type, byte range and conditions as GET, with an empty body.
     security:
-      - WorkspaceSession: []
+      - InstallationSession: []
     parameters: *artifactFileConditions
     responses:
       '200': { $ref: '#/components/responses/ArtifactHead' }
@@ -187,7 +187,7 @@
     summary: Download artifact bytes
     description: Attachment using the stored type when valid, with application/octet-stream as the usual fallback.
     security:
-      - WorkspaceSession: []
+      - InstallationSession: []
     parameters: *artifactFileConditions
     responses:
       '200': { $ref: '#/components/responses/ArtifactDownloadBytes' }
@@ -207,7 +207,7 @@
     summary: Inspect download artifact response headers
     description: Uses the same media type, byte range and conditions as GET, with an empty body.
     security:
-      - WorkspaceSession: []
+      - InstallationSession: []
     parameters: *artifactFileConditions
     responses:
       '200': { $ref: '#/components/responses/ArtifactHead' }
@@ -229,7 +229,7 @@
           Content-Range: { $ref: '#/components/headers/ArtifactContentRange' }
       '503':
         description: File could not be opened (artifact_file_unavailable)
-/solo/sessions/{id}/artifacts:
+/conversations/{id}/artifacts:
   parameters:
     - $ref: '#/components/parameters/ArtifactID'
   get:
@@ -237,7 +237,7 @@
     tags: [artifact]
     summary: List metadata for artifacts in a session
     security:
-      - WorkspaceSession: []
+      - InstallationSession: []
     responses:
       '200':
         description: Metadata in creation order. A session with no matching artifacts returns an empty collection.
@@ -248,7 +248,7 @@
               items: { $ref: '#/components/schemas/ArtifactMetadata' }
       '401': { $ref: '#/components/responses/ArtifactUnauthorized' }
       '403': { $ref: '#/components/responses/ArtifactCrossOrigin' }
-/solo/sessions/{id}/artifacts/pack:
+/conversations/{id}/artifacts/pack:
   parameters:
     - $ref: '#/components/parameters/ArtifactID'
   get:
@@ -256,7 +256,7 @@
     tags: [artifact]
     summary: Download a ZIP of artifacts in a session
     security:
-      - WorkspaceSession: []
+      - InstallationSession: []
     parameters: *artifactFileConditions
     responses:
       '200':
@@ -303,18 +303,18 @@
             example:
               code: artifact_pack_unavailable
               message: The artifact archive could not be prepared
-/embed-api/solo/{sessionId}/artifacts:
+/embed-api/conversations/{sessionId}/artifacts:
   servers:
     - url: /
   parameters:
     - $ref: '#/components/parameters/ArtifactSessionID'
   get:
-    operationId: listSoloEmbedArtifacts
+    operationId: listConversationEmbedArtifacts
     tags: [artifact]
-    summary: List artifact metadata for the embedded Solo drawer
-    description: The drawer credential is bound to the requested session and its currently owned Solo sandbox.
+    summary: List artifact metadata for the embedded Conversation drawer
+    description: The drawer credential is bound to the requested session and its currently owned Conversation sandbox.
     security:
-      - SoloEmbedBearer: []
+      - ConversationEmbedBearer: []
     responses:
       '200':
         description: Artifacts in creation order

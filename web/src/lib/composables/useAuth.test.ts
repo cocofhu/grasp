@@ -7,7 +7,7 @@ describe('useAuth', () => {
     expect(authRedirectPath('https://evil')).toBe('/')
     expect(authRedirectPath('//evil')).toBe('/')
     expect(authRedirectPath('/runs?x=1')).toBe('/runs?x=1')
-    expect(authRedirectPath('/solo/r1?focus=reply&tab=artifacts')).toBe('/solo/r1?focus=reply&tab=artifacts')
+    expect(authRedirectPath('/conversations/r1?focus=reply&tab=artifacts')).toBe('/conversations/r1?focus=reply&tab=artifacts')
 
     const auth = useAuth()
     auth.clearUser()

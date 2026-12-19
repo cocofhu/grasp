@@ -2,7 +2,7 @@ package api
 
 import "context"
 
-// SoloReads reads delivered attachments for an individual Solo turn.
-type SoloReads interface {
-	SoloDeliveries(ctx context.Context, sessionID, turnID string) ([]Attachment, error)
+// ConversationReads reads delivered attachments for an individual Conversation turn.
+type ConversationReads interface {
+	ConversationDeliveries(ctx context.Context, sessionID, turnID string) ([]Attachment, error)
 }

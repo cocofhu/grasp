@@ -3,9 +3,10 @@ package store
 import (
 	"context"
 
+	"gorm.io/gorm/clause"
+
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/models"
-	"gorm.io/gorm/clause"
 )
 
 // DeliveryReceipt holds the receipt prepared for a single delivery attempt.

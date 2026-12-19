@@ -7,8 +7,8 @@ import ChatUserMessage from '../src/components/conversation/ChatUserMessage.vue'
 import ChatComposer from '../src/components/chat/ChatComposer.vue'
 import { useChatComposerDraft } from '../src/lib/chat/useChatComposerDraft'
 import ArtifactFileAttachments from '../src/components/chat/ArtifactFileAttachments.vue'
-import ReferenceChip from '../src/components/solo/ReferenceChip.vue'
-import { toReferenceInput } from '../src/lib/solo/referenceTokens'
+import ReferenceChip from '../src/components/conversation/ReferenceChip.vue'
+import { toReferenceInput } from '../src/lib/conversation/referenceTokens'
 import type { ReferenceInput } from '../src/lib/api/apiTypes'
 
 initLocale()
@@ -38,14 +38,14 @@ const App = defineComponent({
           h(ArtifactFileAttachments, {
             files: [{ artifactId: 'art-1', revision: 2, kind: 'markdown', name: 'design.md', sizeBytes: 48 }],
           }),
-          h(ReferenceChip, { reference: { kind: 'solo', target: 'sess-other', title: '登录重构', id: 'ref-1', messages: 4 } }),
+          h(ReferenceChip, { reference: { kind: 'conversation', target: 'sess-other', title: '登录重构', id: 'ref-1', messages: 4 } }),
         ]),
         h('pre', { class: 'mb-3 rounded border border-line bg-elevated p-2 text-[11px]', 'data-testid': 'reference-drag-last-sent' },
           lastSent.value ? JSON.stringify(lastSent.value) : '(尚未发送)'),
         h('div', { 'data-testid': 'clarify-hot-actions' }, [h(ChatComposer, {
           draft, scope: { sessionId: 'run-reference-drag' },
           picks: [], placeholder: 'Enter a message', testPrefix: 'clarify', pickTestId: 'preview-pick',
-          scopedSearch: async () => ({ lane: 'solo', items: [], source: 'search' }),
+          scopedSearch: async () => ({ lane: 'conversation', items: [], source: 'search' }),
           onSend: send,
         }, { actions: () => h('button', { 'data-testid': 'clarify-send-icon', onClick: send }, 'Send') })]),
       ])

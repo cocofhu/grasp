@@ -66,7 +66,7 @@ CDP 和 noVNC 没有应用层鉴权，只在容器网络或集群内部可达，
 | --- | --- |
 | 凭据加密主密钥 | `security.secrets_key`。更换后已有凭据无法解密 |
 | 附件与产物文件 | `storage.blobs_root` |
-| 已停止沙箱的工作区归档 | `solo_backup.local_dir`，或配置的 S3 兼容存储 |
+| 已停止沙箱的工作区归档 | `sandbox_backup.local_dir`，或配置的 S3 兼容存储 |
 | 智能体配置 | `engine.profiles_root` |
 | 沙箱记录与创建规格 | 网关自己的数据库，Docker 示例为 `gateway.db` |
 | 工作区文件与未提交的改动 | 沙箱内。停止时进入归档或快照 |

@@ -11,7 +11,7 @@ import (
 
 func TestRegisteredSourcesRunContract(t *testing.T) {
 	want := []conversationwire.ReferenceKind{
-		conversationwire.SoloReference,
+		conversationwire.ConversationReference,
 		conversationwire.IssueReference,
 		conversationwire.PullReference,
 		conversationwire.DiscussionReference,
@@ -23,7 +23,7 @@ func TestRegisteredSourcesRunContract(t *testing.T) {
 	for _, kind := range want {
 		t.Run(string(kind), func(t *testing.T) {
 			referencetest.RunContractTests(t, func(actions api.Actions) api.Entry {
-				m := newModule(sourceActions{Solo: actions, Issue: actions, Pull: actions, Discussion: actions, Artifact: actions})
+				m := newModule(sourceActions{Conversation: actions, Issue: actions, Pull: actions, Discussion: actions, Artifact: actions})
 				entry, ok := m.registry.Lookup(kind)
 				if !ok {
 					t.Fatalf("%s is absent from the registry", kind)

@@ -6,9 +6,9 @@ import (
 	"testing"
 
 	artifactapi "github.com/cocofhu/grasp/internal/artifact/api"
+	conversation "github.com/cocofhu/grasp/internal/conversation/api/storage"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
-	solo "github.com/cocofhu/grasp/internal/solo/api/storage"
 )
 
 type deliveryCall struct {
@@ -52,7 +52,7 @@ func TestMCPArtifactFileAdapterContract(t *testing.T) {
 	delivery := &recordingArtifactDelivery{file: artifactapi.Attachment{
 		ArtifactID: id, Revision: 3, Name: name, Kind: string(models.ArtifactKindText), MimeType: "text/plain", SizeBytes: 25, Caption: "report",
 	}}
-	files := mcp.NewArtifactFiles(delivery, solo.MessageAttachment)
+	files := mcp.NewArtifactFiles(delivery, conversation.MessageAttachment)
 	wantFile := models.ArtifactAttachment{
 		ArtifactID: id, Revision: 3, Name: name, Kind: models.ArtifactKindText, MimeType: "text/plain", SizeBytes: 25, Caption: "report",
 	}

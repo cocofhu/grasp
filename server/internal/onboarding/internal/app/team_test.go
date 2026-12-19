@@ -6,6 +6,9 @@ import (
 	"testing"
 	"time"
 
+	"gorm.io/driver/sqlite"
+	"gorm.io/gorm"
+
 	"github.com/cocofhu/grasp/internal/agentcatalog"
 	"github.com/cocofhu/grasp/internal/agentcatalog/agentcatalogtest"
 	"github.com/cocofhu/grasp/internal/credential"
@@ -13,17 +16,14 @@ import (
 	"github.com/cocofhu/grasp/internal/credential/credentialtest"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/filestore"
+	"github.com/cocofhu/grasp/internal/installation"
+	"github.com/cocofhu/grasp/internal/installation/installationtest"
 	modelcatalog "github.com/cocofhu/grasp/internal/modelconfig/api/catalog"
 	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
 	"github.com/cocofhu/grasp/internal/modelconfig/modelconfigtest"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/onboarding/api"
 	"github.com/cocofhu/grasp/internal/serverschema"
-	"github.com/cocofhu/grasp/internal/workspace"
-	"github.com/cocofhu/grasp/internal/workspace/workspacetest"
-
-	"gorm.io/driver/sqlite"
-	"gorm.io/gorm"
 )
 
 // closeOnCleanup drops a shared-cache memory database once the test ends, so a
@@ -51,10 +51,10 @@ func TestTeamBootstrap_CreatesRoster(t *testing.T) {
 	}
 	root := t.TempDir()
 	skills := agentcatalogtest.New(filepath.Join(root, "profiles"))
-	if err := db.Create(&models.Workspace{ID: models.WorkspaceID, Name: models.DefaultWorkspaceName}).Error; err != nil {
+	if err := db.Create(&models.InstallationProfile{ID: models.InstallationID, Name: models.DefaultInstallationName}).Error; err != nil {
 		t.Fatal(err)
 	}
-	team := NewTeamService(workspace.New(db), skills, nil)
+	team := NewTeamService(installation.New(db), skills, nil)
 	initTeamModel(t, team, db, skills)
 	var alternate modelconfigtest.Configuration
 	if err := db.First(&alternate, "id = ?", "model-team").Error; err != nil {
@@ -104,7 +104,7 @@ func TestTeamBootstrap_CreatesRoster(t *testing.T) {
 		t.Fatalf("mcp=%+v", ag.MCP)
 	}
 	for _, r := range cur.Resources {
-		if r.Kind != "workspace" && r.Kind != "agent" {
+		if r.Kind != "installation" && r.Kind != "agent" {
 			t.Fatalf("unexpected resource kind %q", r.Kind)
 		}
 	}
@@ -124,10 +124,10 @@ func TestCreateAgentFromTemplate_Conflict(t *testing.T) {
 	}
 	root := t.TempDir()
 	skills := agentcatalogtest.New(filepath.Join(root, "profiles"))
-	if err := db.Create(&models.Workspace{ID: models.WorkspaceID, Name: models.DefaultWorkspaceName}).Error; err != nil {
+	if err := db.Create(&models.InstallationProfile{ID: models.InstallationID, Name: models.DefaultInstallationName}).Error; err != nil {
 		t.Fatal(err)
 	}
-	team := NewTeamService(workspace.New(db), skills, nil)
+	team := NewTeamService(installation.New(db), skills, nil)
 	initTeamModel(t, team, db, skills)
 
 	_, err = team.CreateAgentFromTemplate(CreateFromTemplateArgs{
@@ -176,12 +176,12 @@ func TestTeamRequiresSavedModel(t *testing.T) {
 		t.Fatal(err)
 	}
 	closeOnCleanup(t, db)
-	if err := workspacetest.SeedProfile(db, "Team", ""); err != nil {
+	if err := installationtest.SeedProfile(db, "Team", ""); err != nil {
 		t.Fatal(err)
 	}
 	agents := agentcatalogtest.New(t.TempDir())
 	models := NewModelSelection(modelcatalog.NewConfigurations(db), modelcatalog.NewConnections(db).ResolveConfiguration)
-	team := NewTeamService(workspace.New(db), agents, models)
+	team := NewTeamService(installation.New(db), agents, models)
 	_, err = team.Bootstrap(api.TeamBootstrapRequest{Prefix: "Demo"})
 	if !errors.Is(err, api.ErrTeamValidation) {
 		t.Fatalf("want model selection error, got %v", err)

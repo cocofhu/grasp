@@ -3,21 +3,20 @@ package handlers
 import (
 	"context"
 
-	"github.com/cocofhu/grasp/internal/models"
-	changes "github.com/cocofhu/grasp/internal/workspacechanges/api/capture"
-
-	changesapi "github.com/cocofhu/grasp/internal/workspacechanges/api"
-
-	changeshttp "github.com/cocofhu/grasp/internal/workspacechanges/httpapi"
 	"github.com/gin-gonic/gin"
+
+	"github.com/cocofhu/grasp/internal/models"
+	changesapi "github.com/cocofhu/grasp/internal/workspacechanges/api"
+	changes "github.com/cocofhu/grasp/internal/workspacechanges/api/capture"
+	changeshttp "github.com/cocofhu/grasp/internal/workspacechanges/httpapi"
 )
 
-func (h *Handlers) SoloWorkspaceChanges(c *gin.Context) {
-	user, ok := h.soloReady(c)
+func (h *Handlers) ConversationWorkspaceChanges(c *gin.Context) {
+	user, ok := h.conversationReady(c)
 	if !ok {
 		return
 	}
-	session, err := h.Solo.SessionRecord(c.Param("id"), user)
+	session, err := h.Conversation.SessionRecord(c.Param("id"), user)
 	if err != nil {
 		writeError(c, err)
 		return
@@ -38,7 +37,7 @@ func (h *Handlers) serveWorkspaceChanges(c *gin.Context, scope changesapi.Scope,
 			if current == nil {
 				return "", false
 			}
-			return scope.OwnerID, current.Status == models.SandboxStatusRunning && !current.CleanupPending
+			return scope.SpaceID, current.Status == models.SandboxStatusRunning && !current.CleanupPending
 		}
 	}
 	changeshttp.Serve(c, scope, live, opts)

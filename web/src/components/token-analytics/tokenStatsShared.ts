@@ -8,7 +8,7 @@ export const TOKEN_PART_COLORS = {
 
 /** Trend/rank source colors. */
 export const TOKEN_SOURCE_COLORS = {
-  solo: '#6d5cff',
+  conversation: '#6d5cff',
 } as const
 
 export type TokenPartKey = keyof typeof TOKEN_PART_COLORS

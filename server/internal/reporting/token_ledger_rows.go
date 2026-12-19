@@ -37,7 +37,7 @@ func ledgerByModel(ev ledgerapi.Event) models.TokenUsageByModel {
 // loadLedgerTokenUsageRows maps ledger rows onto the global aggregation shape.
 func (s *Service) loadLedgerTokenUsageRows(ctx context.Context, f ledgerRowFilter) ([]globalTokenUsageRow, error) {
 	reader := ledgerqueries.ReaderFor(s.db)
-	filter := ledgerapi.EventFilter{Since: f.since, Sources: []ledgerapi.Source{ledgerapi.SourceSolo}}
+	filter := ledgerapi.EventFilter{Since: f.since, Sources: []ledgerapi.Source{ledgerapi.SourceConversation}}
 	out := make([]globalTokenUsageRow, 0, 256)
 	var cursor ledgerapi.EventCursor
 	for {
@@ -58,7 +58,7 @@ func (s *Service) loadLedgerTokenUsageRows(ctx context.Context, f ledgerRowFilte
 				usage:     ledgerUsage(ev),
 				byModel:   ledgerByModel(ev),
 				sessionID: ev.SessionID,
-				source:    models.TokenLedgerSourceSolo,
+				source:    models.TokenLedgerSourceConversation,
 				status:    models.TokenLedgerStatus(orDefault(string(ev.Status), string(models.TokenLedgerStatusOK))),
 				phase:     string(ev.Phase),
 			})

@@ -26,10 +26,13 @@ None.
 - `audit`
 - `browser`
 - `codexlogin`
+- `conversation`
+- `conversationops`
 - `credential`
 - `history`
 - `http`
 - `identity`
+- `installation`
 - `lifecycle`
 - `mcp`
 - `modelconfig`
@@ -44,11 +47,8 @@ None.
 - `sandbox`
 - `sandboxops`
 - `share`
-- `solo`
-- `soloflow`
 - `sshgateway`
 - `tokenledger`
-- `workspace`
 - `workspacechanges`
 <!-- END GENERATED: allowed dependencies -->
 

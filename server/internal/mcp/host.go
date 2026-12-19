@@ -17,6 +17,8 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/rs/zerolog/log"
+
 	artifactapi "github.com/cocofhu/grasp/internal/artifact/api"
 	"github.com/cocofhu/grasp/internal/lang"
 	toolapi "github.com/cocofhu/grasp/internal/mcp/toolreg/api"
@@ -24,7 +26,6 @@ import (
 	previewapi "github.com/cocofhu/grasp/internal/previewexpose/api"
 	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/shutdown"
-	"github.com/rs/zerolog/log"
 )
 
 // ErrUnauthorized is returned when a token does not match the session scope.
@@ -56,7 +57,7 @@ type Host struct {
 	// The worker drains each session’s structured prompts at turn completion.
 	pending      map[string][]models.ReactQuestion
 	pendingForms map[string][]models.ReactForm
-	// conversationHistory reads the current Solo conversation from its original
+	// conversationHistory reads the current conversation from its original
 	// message store. The session token supplies scope; callers never choose a thread.
 	conversationHistory ConversationHistoryProvider
 	// scopes are consulted in order by authorize; the first that owns a sessionID

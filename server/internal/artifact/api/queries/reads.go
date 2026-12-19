@@ -8,4 +8,4 @@ import (
 	"github.com/cocofhu/grasp/internal/artifact/internal/app"
 )
 
-func SoloReads(db *gorm.DB) api.SoloReads { return app.NewReads(db) }
+func ConversationReads(db *gorm.DB) api.ConversationReads { return app.NewReads(db) }

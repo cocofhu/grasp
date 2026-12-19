@@ -27,7 +27,7 @@ function mountShell(props: { scopeKey?: string; sessionId?: string; chatOnly?: b
     setup() { onMounted(mountedStage); return () => h('div', { 'data-testid': 'stage-slot' }, '产物') },
   })
   const wrapper = mount(ReviewShell, {
-    props: { scopeKey: 'solo:session-1', sessionId: 'session-1', ...props },
+    props: { scopeKey: 'conversation:session-1', sessionId: 'session-1', ...props },
     slots: { sidebar: () => h(Chat), stage: () => h(Stage) },
     attachTo: document.body,
     global: { plugins: [createI18n({ legacy: false, locale: 'zh-CN', messages: { 'zh-CN': pages } })] },
@@ -89,7 +89,7 @@ describe('ReviewShell conversation layout', () => {
       expect(openArtifact).toHaveBeenCalledWith('review.json')
       await host.openArtifact({ preview: true })
       expect(openPreview).toHaveBeenCalledOnce()
-      await host.wrapper.setProps({ scopeKey: 'solo:session-2' })
+      await host.wrapper.setProps({ scopeKey: 'conversation:session-2' })
       await flushPromises()
       expect(host.wrapper.get('[data-testid="stage-slot"]').isVisible()).toBe(false)
     } finally { unregister() }
@@ -131,7 +131,7 @@ describe('ReviewShell conversation layout', () => {
     expect(artifact.attributes('aria-pressed')).toBe('true')
     expect(host.wrapper.get('[data-testid="conversation-resource-toggle"]').attributes('aria-pressed')).toBe('false')
     const epoch = entry!.resetEpoch
-    await host.wrapper.setProps({ scopeKey: 'solo:session-2' })
+    await host.wrapper.setProps({ scopeKey: 'conversation:session-2' })
     await flushPromises()
     expect(host.wrapper.get('[data-testid="conversation-artifact-panel"]').isVisible()).toBe(false)
     expect(artifact.attributes('aria-pressed')).toBe('false')
@@ -162,7 +162,7 @@ describe('ReviewShell conversation layout', () => {
 describe('ReviewShell chat links', () => {
   const mountWithLinks = (props: { sessionId?: string; chatOnly?: boolean } = {}) =>
     mount(ReviewShell, {
-      props: { scopeKey: 'solo:session-1', sessionId: 'session-1', splitDrawer: true, ...props },
+      props: { scopeKey: 'conversation:session-1', sessionId: 'session-1', splitDrawer: true, ...props },
       slots: {
         sidebar: () => h('div', { class: 'chat-prose' }, [
           h('a', { href: 'http://127.0.0.1:5173/login', 'data-testid': 'local' }, 'local'),
@@ -227,7 +227,7 @@ describe('ReviewShell artifact panel session', () => {
       const pending = mountShell({
         rememberArtifactPanel: true,
         splitDrawer: true,
-        scopeKey: 'solo:pending:1',
+        scopeKey: 'conversation:pending:1',
         sessionId: 'session-pending',
       })
       expect(pending.wrapper.get('[data-testid="stage-slot"]').isVisible()).toBe(false)
@@ -242,7 +242,7 @@ describe('ReviewShell artifact panel session', () => {
       expect(localStorage.getItem(PANEL_MEMORY_STORAGE_KEY)).not.toBeNull()
 
       const epoch = ensureConversationDrawer('session-pending')!.resetEpoch
-      await pending.wrapper.setProps({ scopeKey: 'solo:pending:2' })
+      await pending.wrapper.setProps({ scopeKey: 'conversation:pending:2' })
       expect(pending.wrapper.get('[data-testid="stage-slot"]').isVisible()).toBe(true)
       expect(pending.wrapper.get('[data-testid="conversation-panel-toggle"]').attributes('aria-pressed')).toBe('true')
       expect(readArtifactPanelOpen()).toBe(true)
@@ -253,7 +253,7 @@ describe('ReviewShell artifact panel session', () => {
       const recent = mountShell({
         rememberArtifactPanel: true,
         splitDrawer: true,
-        scopeKey: 'solo:recent:1',
+        scopeKey: 'conversation:recent:1',
         sessionId: 'session-recent',
       })
       expect(recent.wrapper.get('[data-testid="stage-slot"]').isVisible()).toBe(true)
@@ -264,7 +264,7 @@ describe('ReviewShell artifact panel session', () => {
       expect(readArtifactPanelOpen()).toBe(false)
       expect(recent.wrapper.get('[data-testid="stage-slot"]').isVisible()).toBe(false)
 
-      await recent.wrapper.setProps({ scopeKey: 'solo:recent:2' })
+      await recent.wrapper.setProps({ scopeKey: 'conversation:recent:2' })
       expect(recent.wrapper.get('[data-testid="stage-slot"]').isVisible()).toBe(false)
       expect(recent.wrapper.get('[data-testid="conversation-panel-toggle"]').attributes('aria-pressed')).toBe('false')
       expect(readArtifactPanelOpen()).toBe(false)
@@ -272,7 +272,7 @@ describe('ReviewShell artifact panel session', () => {
       recent.wrapper.unmount()
       const back = mountShell({
         rememberArtifactPanel: true,
-        scopeKey: 'solo:pending:3',
+        scopeKey: 'conversation:pending:3',
         sessionId: 'session-pending',
       })
       expect(back.wrapper.get('[data-testid="stage-slot"]').isVisible()).toBe(true)
@@ -283,12 +283,12 @@ describe('ReviewShell artifact panel session', () => {
       const fresh = mountShell({
         rememberArtifactPanel: true,
         splitDrawer: true,
-        scopeKey: 'solo:new:1',
+        scopeKey: 'conversation:new:1',
         sessionId: 'session-new',
       })
       expect(fresh.wrapper.get('[data-testid="stage-slot"]').isVisible()).toBe(false)
       await fresh.wrapper.get('[data-testid="conversation-panel-toggle"]').trigger('click')
-      await fresh.wrapper.setProps({ scopeKey: 'solo:new:2' })
+      await fresh.wrapper.setProps({ scopeKey: 'conversation:new:2' })
       expect(fresh.wrapper.get('[data-testid="stage-slot"]').isVisible()).toBe(true)
       expect(readArtifactPanelOpen('session-recent')).toBe(false)
       expect(openArtifact).not.toHaveBeenCalled()
@@ -300,44 +300,44 @@ describe('ReviewShell artifact panel session', () => {
   })
 
   it('reopens each chat on its own home, also after a reload', async () => {
-    const soloA = { rememberArtifactPanel: true, splitDrawer: true, panelMemoryKey: 'solo:a' }
-    const first = mountShell({ ...soloA, scopeKey: 'solo:a:pending', sessionId: '' })
+    const conversationA = { rememberArtifactPanel: true, splitDrawer: true, panelMemoryKey: 'conversation:a' }
+    const first = mountShell({ ...conversationA, scopeKey: 'conversation:a:pending', sessionId: '' })
     await first.wrapper.get('[data-testid="conversation-resource-toggle"]').trigger('click')
-    expect(readArtifactPanelOpen('solo:a')).toBe(true)
-    expect(readRememberedPanelMode('solo:a')).toBe('resources')
-    await first.wrapper.setProps({ scopeKey: 'solo:a:session-a', sessionId: 'session-a' })
+    expect(readArtifactPanelOpen('conversation:a')).toBe(true)
+    expect(readRememberedPanelMode('conversation:a')).toBe('resources')
+    await first.wrapper.setProps({ scopeKey: 'conversation:a:session-a', sessionId: 'session-a' })
     expect(first.wrapper.get('[data-testid="conversation-artifact-panel"]').attributes('data-drawer-mode')).toBe('resources')
     first.wrapper.unmount()
 
-    const soloB = { rememberArtifactPanel: true, splitDrawer: true, panelMemoryKey: 'solo:b' }
-    const other = mountShell({ ...soloB, scopeKey: 'solo:b:session-b', sessionId: 'session-b' })
+    const conversationB = { rememberArtifactPanel: true, splitDrawer: true, panelMemoryKey: 'conversation:b' }
+    const other = mountShell({ ...conversationB, scopeKey: 'conversation:b:session-b', sessionId: 'session-b' })
     expect(other.wrapper.get('[data-testid="conversation-resource-toggle"]').attributes('aria-pressed')).toBe('true')
     await other.wrapper.get('[data-testid="conversation-resource-toggle"]').trigger('click')
-    expect(readArtifactPanelOpen('solo:b')).toBe(false)
+    expect(readArtifactPanelOpen('conversation:b')).toBe(false)
     other.wrapper.unmount()
 
-    const back = mountShell({ ...soloA, scopeKey: 'solo:a:session-a', sessionId: 'session-a' })
+    const back = mountShell({ ...conversationA, scopeKey: 'conversation:a:session-a', sessionId: 'session-a' })
     expect(back.wrapper.get('[data-testid="stage-slot"]').isVisible()).toBe(true)
     expect(back.wrapper.get('[data-testid="conversation-resource-toggle"]').attributes('aria-pressed')).toBe('true')
     expect(back.wrapper.get('[data-testid="conversation-panel-toggle"]').attributes('aria-pressed')).toBe('false')
     await back.wrapper.get('[data-testid="conversation-panel-toggle"]').trigger('click')
-    expect(readRememberedPanelMode('solo:a')).toBe('artifacts')
+    expect(readRememberedPanelMode('conversation:a')).toBe('artifacts')
     back.wrapper.unmount()
 
-    const closed = mountShell({ ...soloB, scopeKey: 'solo:b:session-b', sessionId: 'session-b' })
+    const closed = mountShell({ ...conversationB, scopeKey: 'conversation:b:session-b', sessionId: 'session-b' })
     expect(closed.wrapper.get('[data-testid="stage-slot"]').isVisible()).toBe(false)
   })
 
   it('ignores broken stored memory', () => {
     localStorage.setItem(PANEL_MEMORY_STORAGE_KEY, '{not json')
-    expect(readArtifactPanelOpen('solo:x')).toBe(false)
-    localStorage.setItem(PANEL_MEMORY_STORAGE_KEY, JSON.stringify({ last: { open: 'yes' }, chats: [['solo:x', { open: true, mode: 'bogus' }], ['solo:y', null], [7, { open: true }], 'bad'] }))
+    expect(readArtifactPanelOpen('conversation:x')).toBe(false)
+    localStorage.setItem(PANEL_MEMORY_STORAGE_KEY, JSON.stringify({ last: { open: 'yes' }, chats: [['conversation:x', { open: true, mode: 'bogus' }], ['conversation:y', null], [7, { open: true }], 'bad'] }))
     expect(readArtifactPanelOpen()).toBe(false)
-    expect(readArtifactPanelOpen('solo:x')).toBe(true)
-    expect(readRememberedPanelMode('solo:x')).toBe('artifacts')
-    expect(readArtifactPanelOpen('solo:y')).toBe(false)
-    localStorage.setItem(PANEL_MEMORY_STORAGE_KEY, JSON.stringify({ chats: { 'solo:x': { open: true } } }))
-    expect(readArtifactPanelOpen('solo:x')).toBe(false)
+    expect(readArtifactPanelOpen('conversation:x')).toBe(true)
+    expect(readRememberedPanelMode('conversation:x')).toBe('artifacts')
+    expect(readArtifactPanelOpen('conversation:y')).toBe(false)
+    localStorage.setItem(PANEL_MEMORY_STORAGE_KEY, JSON.stringify({ chats: { 'conversation:x': { open: true } } }))
+    expect(readArtifactPanelOpen('conversation:x')).toBe(false)
   })
 
   it('drops the least recently used chats first, numeric session ids included', () => {
@@ -355,13 +355,13 @@ describe('ReviewShell artifact panel session', () => {
   })
 
   it('keeps chats another tab wrote', () => {
-    writeArtifactPanelOpen(true, 'resources', 'solo:here')
+    writeArtifactPanelOpen(true, 'resources', 'conversation:here')
     const stored = JSON.parse(localStorage.getItem(PANEL_MEMORY_STORAGE_KEY)!) as { last: unknown; chats: [string, unknown][] }
-    stored.chats.push(['solo:other-tab', { open: true, mode: 'artifacts' }])
+    stored.chats.push(['conversation:other-tab', { open: true, mode: 'artifacts' }])
     localStorage.setItem(PANEL_MEMORY_STORAGE_KEY, JSON.stringify(stored))
-    writeArtifactPanelOpen(false, undefined, 'solo:here')
-    expect(readArtifactPanelOpen('solo:other-tab')).toBe(true)
-    expect(readArtifactPanelOpen('solo:here')).toBe(false)
+    writeArtifactPanelOpen(false, undefined, 'conversation:here')
+    expect(readArtifactPanelOpen('conversation:other-tab')).toBe(true)
+    expect(readArtifactPanelOpen('conversation:here')).toBe(false)
   })
 
   it('opens a cited file once and does not open it again when the scope changes', async () => {
@@ -373,7 +373,7 @@ describe('ReviewShell artifact panel session', () => {
       expect(openArtifact).toHaveBeenCalledTimes(1)
       expect(openArtifact).toHaveBeenCalledWith('review.json')
       expect(readArtifactPanelOpen()).toBe(true)
-      await host.wrapper.setProps({ scopeKey: 'solo:session-2' })
+      await host.wrapper.setProps({ scopeKey: 'conversation:session-2' })
       expect(host.wrapper.get('[data-testid="stage-slot"]').isVisible()).toBe(true)
       expect(openArtifact).toHaveBeenCalledTimes(1)
       expect(readArtifactPanelOpen()).toBe(true)

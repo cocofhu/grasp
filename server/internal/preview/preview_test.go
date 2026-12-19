@@ -7,13 +7,12 @@ import (
 	"testing"
 	"time"
 
-	preview "github.com/cocofhu/grasp/internal/preview"
-	previewtest "github.com/cocofhu/grasp/internal/preview/previewtest"
-
 	"github.com/cocofhu/grasp/internal/browser"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
+	preview "github.com/cocofhu/grasp/internal/preview"
+	previewtest "github.com/cocofhu/grasp/internal/preview/previewtest"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
 )
@@ -192,7 +191,7 @@ func TestPreviewServiceWithFakeGateway(t *testing.T) {
 	if err := db.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Create(&models.SoloSession{ID: "session", UserID: "user", ProjectID: project, SandboxID: row.ID, Status: models.SoloStatusRunning}).Error; err != nil {
+	if err := db.Create(&models.Conversation{ID: "session", UserID: "user", ProjectID: project, SandboxID: row.ID, Status: models.ConversationStatusRunning}).Error; err != nil {
 		t.Fatal(err)
 	}
 	name, ok := svc.SandboxForSession("session")

@@ -15,8 +15,8 @@ vi.mock('vue-router', () => ({
   useRoute: () => ({ params: { sessionId: 'run-1' } }),
 }))
 
-vi.mock('@/lib/solo/soloEmbedClient', () => ({
-  soloEmbedClient: () => ({ listArtifacts: mocks.artifacts }),
+vi.mock('@/lib/conversation/conversationEmbedClient', () => ({
+  conversationEmbedClient: () => ({ listArtifacts: mocks.artifacts }),
 }))
 
 vi.mock('@/components/conversation/ReactArtifactStage.vue', () => ({
@@ -80,7 +80,7 @@ afterEach(() => {
 
 describe('EmbedSessionArtifactsView', () => {
   it('reuses the drawer session and mounts the artifact stage without app preview', async () => {
-    saveEmbedSession('run-1', { kind: 'solo', token: 'gse_' + 'ab'.repeat(16), expiresAt: '2099-01-01T00:00:00Z' })
+    saveEmbedSession('run-1', { kind: 'conversation', token: 'gse_' + 'ab'.repeat(16), expiresAt: '2099-01-01T00:00:00Z' })
     const w = mount(EmbedSessionArtifactsView, {
       global: { plugins: [i18n()], stubs: { Icon: true } },
     })
@@ -105,7 +105,7 @@ describe('EmbedSessionArtifactsView', () => {
   })
 
   it('opens the first file regardless of its name', async () => {
-    saveEmbedSession('run-1', { kind: 'solo', token: 'gse_' + 'ab'.repeat(16), expiresAt: '2099-01-01T00:00:00Z' })
+    saveEmbedSession('run-1', { kind: 'conversation', token: 'gse_' + 'ab'.repeat(16), expiresAt: '2099-01-01T00:00:00Z' })
     mocks.artifacts.mockResolvedValue({
       status: 'active',
       artifacts: [
@@ -148,7 +148,7 @@ describe('EmbedSessionArtifactsView', () => {
   })
 
   it('shows feedback files supplied by the session', async () => {
-    saveEmbedSession('run-1', { kind: 'solo', token: 'gse_' + 'ab'.repeat(16), expiresAt: '2099-01-01T00:00:00Z' })
+    saveEmbedSession('run-1', { kind: 'conversation', token: 'gse_' + 'ab'.repeat(16), expiresAt: '2099-01-01T00:00:00Z' })
     mocks.artifacts.mockResolvedValue({
       status: 'active',
       artifacts: [

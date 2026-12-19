@@ -105,7 +105,7 @@ func TestPersisterRejectsIncompleteSnapshots(t *testing.T) {
 		Body any
 	}
 	store := NewPendingStore(db)
-	save := Persister(store, "solo", "a", func(q payload) string { return q.ID })
+	save := Persister(store, "a", func(q payload) string { return q.ID })
 	valid := payload{ID: "valid"}
 	invalid := payload{ID: "invalid", Body: make(chan int)}
 	if err := save(payload{}, false, []payload{valid}); err != nil {
@@ -117,7 +117,7 @@ func TestPersisterRejectsIncompleteSnapshots(t *testing.T) {
 	if err := save(valid, true, []payload{invalid}); err == nil {
 		t.Error("encoded invalid pending item")
 	}
-	saved, _, err := store.Load("solo")
+	saved, _, err := store.Load()
 	if err != nil || len(saved["a"]) != 1 || saved["a"][0].Started || saved["a"][0].ID != valid.ID {
 		t.Fatalf("partial queue committed: %+v err=%v", saved, err)
 	}
@@ -167,7 +167,7 @@ func TestPendingStoreVerifiesUncertainCommit(t *testing.T) {
 	db.Statement.ConnPool = pool
 	store := NewPendingStore(db)
 	initial := []PendingTurn{{ID: "a", Payload: []byte("one")}, {ID: "b", Payload: []byte("two")}}
-	if err := store.Save("solo", "a", initial); err != nil {
+	if err := store.Save("a", initial); err != nil {
 		t.Fatalf("missed committed write: %v", err)
 	}
 	pool.rollback = true
@@ -177,12 +177,12 @@ func TestPendingStoreVerifiesUncertainCommit(t *testing.T) {
 		{{ID: "a", Started: true, Payload: initial[0].Payload}, initial[1]},
 		{{ID: "a", Payload: []byte("changed")}, initial[1]},
 	} {
-		if err := store.Save("solo", "a", attempt); err == nil {
+		if err := store.Save("a", attempt); err == nil {
 			t.Fatalf("accepted rolled-back edit: %v", attempt)
 		}
 	}
 	pool.rollback = false
-	if err := store.Clear("solo", "a", nil); err != nil {
+	if err := store.Clear("a", nil); err != nil {
 		t.Fatalf("missed committed removal: %v", err)
 	}
 }

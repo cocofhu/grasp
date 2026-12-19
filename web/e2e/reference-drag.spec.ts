@@ -44,7 +44,7 @@ test.describe('Drag a session or an artifact into a composer', () => {
     await page.goto('/reference-drag.html')
     const sources = page.getByTestId('drag-sources')
     const artifact = sources.getByTestId('artifact-file-chip')
-    const session = sources.getByTestId('solo-reference-chip')
+    const session = sources.getByTestId('conversation-reference-chip')
     const input = page.getByTestId('clarify-input')
     await expect(input).toBeVisible()
 
@@ -53,7 +53,7 @@ test.describe('Drag a session or an artifact into a composer', () => {
     await expect(input).toHaveValue('对比一下 @design.md ')
     await session.dragTo(input)
     await expect(input).toHaveValue('对比一下 @design.md @登录重构 ')
-    await expect(page.locator('[data-testid="clarify-hot-actions"] [data-testid="solo-reference-chip"]')).toHaveCount(2)
+    await expect(page.locator('[data-testid="clarify-hot-actions"] [data-testid="conversation-reference-chip"]')).toHaveCount(2)
     await expect(page.getByTestId('attachment-drop-hint')).toHaveCount(0)
 
     await session.dragTo(input)
@@ -65,7 +65,7 @@ test.describe('Drag a session or an artifact into a composer', () => {
     await expect(sent).toContainText('"text":"对比一下 @design.md @登录重构"')
     expect(JSON.parse(await sent.innerText()).references).toEqual([
       { kind: 'artifact', target: 'art-1', revision: 2 },
-      { kind: 'solo', target: 'sess-other' },
+      { kind: 'conversation', target: 'sess-other' },
     ])
   })
 

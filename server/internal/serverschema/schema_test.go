@@ -6,15 +6,16 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/serverschema"
 	"gorm.io/gorm/schema"
+
+	"github.com/cocofhu/grasp/internal/serverschema"
 )
 
 func TestTableRegistrationOrder(t *testing.T) {
 	// The schema snapshots compare sorted catalogs. This checks the order that
 	// startup passes to GORM when individual modules register their tables.
 	want := strings.Fields(`
-    workspaces
+    installation_profiles
     artifacts
     artifact_versions
     artifact_deliveries
@@ -43,9 +44,9 @@ func TestTableRegistrationOrder(t *testing.T) {
     repositories
     projects
     task_spaces
-    solo_sessions
-    solo_creation_keys
-    solo_messages
+    conversations
+    conversation_creation_keys
+    conversation_messages
     chat_pending_turns
     chat_receipts
     user_ssh_keys

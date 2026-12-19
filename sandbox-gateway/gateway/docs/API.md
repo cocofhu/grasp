@@ -263,9 +263,11 @@ missing inputs from current defaults or container inspection. Explicit
 deletion remains available.
 
 Start and Reinstall check the saved resource limits against the current
-policy. A saved zero means unlimited. If the gateway now enforces a maximum
-for that resource, it rejects the operation before changing the workload.
-New creation defaults never replace saved limits.
+policy. A saved zero means unlimited. Docker permits this when the configured
+default for that resource is zero. Its maximum still applies to explicit
+requests. If both the default and maximum are positive, the gateway rejects
+a saved unlimited allocation before changing the workload. New creation
+defaults never replace saved limits.
 
 ## Lifecycle
 
@@ -427,7 +429,7 @@ cannot tell).
 ### Saved environment lifecycle
 
 `POST /sandboxes/:id/stop` accepts `{"backupKeep": 1}` (positive integer,
-empty body defaults to 1). Grasp supplies `solo_backup.keep`. Before calling
+empty body defaults to 1). Grasp supplies `sandbox_backup.keep`. Before calling
 Stop on Docker or Kubernetes, the client must commit and verify its workspace
 archive: Stop deletes the container or Deployment/Pods/PVC and exclusive
 services/secrets. The gateway retains the sandbox record and original creation

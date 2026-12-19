@@ -3,7 +3,7 @@ import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/components/ui/Icon.vue'
 import type { MessageReference } from '@/lib/api/apiTypes'
-import { hasReferenceDrag, readReferenceDrag, type ReferenceDropOutcome } from '@/lib/solo/referenceDrag'
+import { hasReferenceDrag, readReferenceDrag, type ReferenceDropOutcome } from '@/lib/conversation/referenceDrag'
 
 const props = defineProps<{
   disabled?: boolean

@@ -10,8 +10,8 @@
   ],
   "tables": [],
   "deps": [
-    "solo",
+    "conversation",
     "tokenledger",
-    "workspace"
+    "installation"
   ]
 }

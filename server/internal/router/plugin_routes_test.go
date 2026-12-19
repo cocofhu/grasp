@@ -31,7 +31,7 @@ func TestPluginRoutesMount(t *testing.T) {
 	reached := false
 	r := pluginPlatform(t, func(h *plugin.Host) error {
 		claimed := http.HandlerFunc(func(http.ResponseWriter, *http.Request) { reached = true })
-		if err := h.Handle(http.MethodGet, "/api/solo/references/search", claimed); err != nil {
+		if err := h.Handle(http.MethodGet, "/api/conversations/references/search", claimed); err != nil {
 			return err
 		}
 		return h.Handle(http.MethodGet, "/api/plugins/demo/items/:id", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -40,7 +40,7 @@ func TestPluginRoutesMount(t *testing.T) {
 	})
 
 	w := httptest.NewRecorder()
-	r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/solo/references/search", nil))
+	r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/conversations/references/search", nil))
 	if w.Code != http.StatusServiceUnavailable || reached {
 		t.Fatalf("claimed route must run the core scope handler first: %d reached=%v", w.Code, reached)
 	}

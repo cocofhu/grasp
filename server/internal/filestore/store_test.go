@@ -10,10 +10,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/filestore"
-	"github.com/cocofhu/grasp/internal/models"
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
+
+	"github.com/cocofhu/grasp/internal/filestore"
+	"github.com/cocofhu/grasp/internal/models"
 )
 
 func fileDB(t *testing.T) *gorm.DB {
@@ -25,7 +26,7 @@ func fileDB(t *testing.T) *gorm.DB {
 	if err = filestore.Attach(db, t.TempDir()); err != nil {
 		t.Fatal(err)
 	}
-	if err = db.AutoMigrate(&models.Artifact{}, &models.ArtifactVersion{}, &models.SoloMessage{}); err != nil {
+	if err = db.AutoMigrate(&models.Artifact{}, &models.ArtifactVersion{}, &models.ConversationMessage{}); err != nil {
 		t.Fatal(err)
 	}
 	return db

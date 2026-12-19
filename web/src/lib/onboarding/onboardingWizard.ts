@@ -4,8 +4,8 @@ import { locale } from '@/lib/shared/locale'
 import { theme } from '@/lib/shared/theme'
 import { normalizeAgentName, validateAgentName } from '@/lib/agent/agentIO'
 
-/** Empty Agent created by first-install setup for Solo conversations. */
-export const ONBOARDING_SOLO_AGENT_NAME = 'Solo'
+/** Default Agent created during initial setup. */
+export const DEFAULT_AGENT_NAME = 'Assistant'
 
 /** Built-in templates the wizard creates, in display order (server TeamEngineerTemplates). */
 export type OnboardingTemplateId = 'clarify' | 'implement' | 'test_review' | 'deliver'
@@ -144,8 +144,8 @@ type OnboardingBootstrapBody = {
 
 export type OnboardingBootstrapResult = {
   agentIds: string[]
-  soloAgentId?: string
-  soloLanguageKept?: boolean
+  defaultAgentId?: string
+  defaultAgentLanguageKept?: boolean
 }
 
 /**
@@ -170,7 +170,7 @@ export function suppressOnboarding(): void {
   }
 }
 
-/** Agent role names used when bootstrapping an empty workspace. */
+/** Agent role names used when initializing an installation. */
 export function deriveOnboardingAgentNames(lang: AppLocale = 'zh-CN'): string[] {
   return onboardingRoleNames(lang)
 }

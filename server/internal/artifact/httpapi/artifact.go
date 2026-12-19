@@ -8,11 +8,12 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/gin-gonic/gin"
+
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/artifact/api"
 	"github.com/cocofhu/grasp/internal/artifact/httpapi/transport"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/gin-gonic/gin"
 )
 
 const artifactGroupingSession = "session"

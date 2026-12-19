@@ -14,6 +14,7 @@ import (
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/models"
 	repositoryapi "github.com/cocofhu/grasp/internal/repositories/api"
+	"github.com/cocofhu/grasp/internal/repositories/api/reporef"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
 )
@@ -40,7 +41,7 @@ func TestRepoCredentialsStageEachRepository(t *testing.T) {
 	s := newSandboxService(t, db, ds)
 	s.gitCredential = serviceGitValue
 	s.repository = serviceRepoLookup(repositoryapi.Repository{ID: "p-web", CredentialID: "gh", CommitName: "Bot", CommitEmail: "bot@example.com"}, repositoryapi.Repository{ID: "p-api", CredentialID: "gh"})
-	repos := []models.SessionRepo{
+	repos := []reporef.SessionRepo{
 		{RepositoryID: "p-web", RepoURL: "https://github.com/team/web.git", RepoDirName: "web"},
 		{RepositoryID: "p-api", RepoURL: "https://github.com/team/api.git", RepoDirName: "api"},
 	}
@@ -116,7 +117,7 @@ func TestRepoCredentialFailureBlocksSandboxStart(t *testing.T) {
 	s := newSandboxService(t, db, ds)
 	s.gitCredential = serviceGitValue
 	s.repository = serviceRepoLookup(repositoryapi.Repository{ID: "p", CredentialID: "gone"})
-	repos := []models.SessionRepo{{RepositoryID: "p", RepoURL: "https://github.com/team/web.git", RepoDirName: "web"}}
+	repos := []reporef.SessionRepo{{RepositoryID: "p", RepoURL: "https://github.com/team/web.git", RepoDirName: "web"}}
 	row, err := s.ProjectSandbox(t.Context(), "alice", "git-invalid", repos)
 	if err != nil {
 		t.Fatal(err)

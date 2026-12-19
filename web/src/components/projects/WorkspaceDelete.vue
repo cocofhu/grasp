@@ -6,15 +6,15 @@ import AppButton from '@/components/ui/AppButton.vue'
 import AppModal from '@/components/ui/AppModal.vue'
 import { api } from '@/lib/api/api'
 import type { Project, Space } from '@/lib/api/clients/projectsClient'
-import { useProjects, spacePath } from '@/lib/solo/useProjects'
-import { useSoloSessions } from '@/lib/solo/useSoloSessions'
-import { soloErrorText } from '@/lib/solo/soloErrors'
+import { useProjects, spacePath } from '@/lib/conversation/useProjects'
+import { useConversations } from '@/lib/conversation/useConversations'
+import { conversationErrorText } from '@/lib/conversation/conversationErrors'
 import { descendants } from './workspaceTree'
 
 const { project, space } = defineProps<{ project: Project; space: Space }>()
 const { t, te, locale } = useI18n()
 const { save, manager, refresh } = useProjects()
-const chats = useSoloSessions()
+const chats = useConversations()
 const route = useRoute()
 const router = useRouter()
 const deleteChildren = ref(false)
@@ -35,7 +35,7 @@ async function loadPreview() {
   try {
     preview.value = await api.previewSpaceRemoval(space)
   } catch (e) {
-    error.value = soloErrorText(e, t, te, locale.value)
+    error.value = conversationErrorText(e, t, te, locale.value)
   }
 }
 onMounted(loadPreview)
@@ -70,7 +70,7 @@ async function remove() {
     void chats.refresh()
   } catch (e) {
     error.value =
-      (e as { status?: number }).status === 409 ? t('projects.deleteBlocked') : soloErrorText(e, t, te, locale.value)
+      (e as { status?: number }).status === 409 ? t('projects.deleteBlocked') : conversationErrorText(e, t, te, locale.value)
     void refresh()
   } finally {
     busy.value = false
@@ -110,7 +110,7 @@ async function remove() {
         <AppButton v-else-if="error" size="sm" @click="loadPreview">{{ t('common.buttons.retry') }}</AppButton>
         <p v-else>{{ t('common.loading.inProgress') }}</p>
         <ul v-if="affected.length" class="max-h-24 overflow-auto text-xs text-txt3">
-          <li v-for="row in affected" :key="row.id">{{ row.title || t('pages.solo.untitled') }}</li>
+          <li v-for="row in affected" :key="row.id">{{ row.title || t('pages.conversation.untitled') }}</li>
         </ul>
         <p v-if="!deleteSessions" class="mt-1 text-xs text-txt3">{{ t('projects.readOnly') }}</p>
       </section>

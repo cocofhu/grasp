@@ -1,9 +1,10 @@
 package sandbox
 
 import (
-	"github.com/cocofhu/grasp/internal/sandbox/api"
-	soloapi "github.com/cocofhu/grasp/internal/solo/api"
 	"gorm.io/gorm"
+
+	conversationapi "github.com/cocofhu/grasp/internal/conversation/api"
+	"github.com/cocofhu/grasp/internal/sandbox/api"
 )
 
 // Module provides the sandbox record views used by the server.
@@ -11,7 +12,7 @@ type Module struct {
 	PreviewRecords api.PreviewRecords
 }
 
-func New(db *gorm.DB, sessions soloapi.PreviewSessions) *Module {
+func New(db *gorm.DB, sessions conversationapi.PreviewSessions) *Module {
 	return &Module{PreviewRecords: NewPreviewRecords(db, sessions)}
 }
 

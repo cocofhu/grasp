@@ -60,7 +60,7 @@ func TestOpenSQLiteTestClonesSchema(t *testing.T) {
 			t.Errorf("table missing for %T", m)
 		}
 	}
-	if err := db.Create(&models.SoloSession{ID: "cloned", ProjectID: "project", UserID: "alice", Status: models.SoloStatusRunning}).Error; err != nil {
+	if err := db.Create(&models.Conversation{ID: "cloned", ProjectID: "project", UserID: "alice", Status: models.ConversationStatusRunning}).Error; err != nil {
 		t.Fatalf("insert into cloned schema: %v", err)
 	}
 }
@@ -71,7 +71,7 @@ func TestOpenMemory(t *testing.T) {
 		t.Fatalf("open memory: %v", err)
 	}
 	defer func() { _ = database.Close(db) }()
-	if !db.Migrator().HasTable(&models.SoloSession{}) {
+	if !db.Migrator().HasTable(&models.Conversation{}) {
 		t.Fatal("session table missing in memory db")
 	}
 }
@@ -83,7 +83,7 @@ func TestOpenWithExistingQueryAndBadPath(t *testing.T) {
 		t.Fatalf("open with query: %v", err)
 	}
 	defer func() { _ = database.Close(db) }()
-	if !db.Migrator().HasTable(&models.SoloSession{}) {
+	if !db.Migrator().HasTable(&models.Conversation{}) {
 		t.Fatal("migrate failed for dsn with query")
 	}
 	// An unwritable path surfaces an open error rather than panicking.
@@ -110,7 +110,7 @@ func TestOpenSQLiteDriver(t *testing.T) {
 		t.Fatalf("open sqlite via Open: %v", err)
 	}
 	defer func() { _ = database.Close(db) }()
-	if !db.Migrator().HasTable(&models.SoloSession{}) {
+	if !db.Migrator().HasTable(&models.Conversation{}) {
 		t.Fatal("session table missing")
 	}
 }

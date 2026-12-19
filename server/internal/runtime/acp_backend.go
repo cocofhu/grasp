@@ -8,10 +8,11 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/rs/zerolog/log"
+
 	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/envauth"
 	"github.com/cocofhu/grasp/internal/prompts"
-	"github.com/rs/zerolog/log"
 )
 
 // Region / site env keys written by Agent Studio or set manually.
@@ -84,10 +85,10 @@ func ResolveConfigRoot(backend clicatalog.Backend, layoutConfigRoot string) stri
 	return DefaultConfigRoot(backend)
 }
 
-// authSpec maps the workspace credential key of a backend onto the env var its
+// authSpec maps the installation credential key of a backend onto the env var its
 // in-container CLI reads.
 type authSpec struct {
-	credKey string // workspace credential env key (envauth preset)
+	credKey string // installation credential env key (envauth preset)
 	cliKey  string // env var the bridge CLI reads
 }
 
@@ -256,7 +257,7 @@ func mergeSettingsAuthIntoEnv(env, settingsAuth map[string]string) map[string]st
 	return out
 }
 
-// mergeAuthEnv copies the workspace credential key onto the CLI key read by the
+// mergeAuthEnv copies the installation credential key onto the CLI key read by the
 // sandbox bridge. When requireAuth is false (workspace settings.json
 // exists), missing keys do not error; region normalization still applies.
 func mergeAuthEnv(backend clicatalog.Backend, env map[string]string, requireAuth bool) (map[string]string, error) {

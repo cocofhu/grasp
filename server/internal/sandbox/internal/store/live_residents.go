@@ -51,14 +51,14 @@ func (s *Records) PendingStarts() ([]sandboxrecord.Resident, error) {
 	return readResidents(s.db.For(context.Background()).Where(projectBinding).Where("start_state = ? AND cleanup_pending = ?", models.SandboxStartChecking, false))
 }
 
-func (s *Records) RecordSoloRecovered(id uint, name string, endpoint sandboxapi.ResidentEndpoint) error {
+func (s *Records) RecordConversationRecovered(id uint, name string, endpoint sandboxapi.ResidentEndpoint) error {
 	return s.db.For(context.Background()).Model(&models.Sandbox{}).Where("id = ? AND status = ? AND cleanup_pending = ?", id, models.SandboxStatusRunning, false).Updates(map[string]any{
 		"error": "", "name": name,
 		"host": endpoint.Host, "acp_port": endpoint.ACPPort, "code_server_port": endpoint.CodeServerPort,
 	}).Error
 }
 
-func (s *Records) RecordSoloRecoveryFailure(id uint, message string) error {
+func (s *Records) RecordConversationRecoveryFailure(id uint, message string) error {
 	return s.db.For(context.Background()).Model(&models.Sandbox{}).Where("id = ? AND status = ? AND cleanup_pending = ?", id, models.SandboxStatusRunning, false).Updates(map[string]any{
 		"status": models.SandboxStatusError, "error": message,
 	}).Error

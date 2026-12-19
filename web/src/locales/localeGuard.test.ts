@@ -24,7 +24,7 @@ const zh = merged(zhFiles)
 /** English values that intentionally contain Chinese. */
 const CJK_ALLOWED = new Set([
   'shell.langSelect',
-  'pages.workspace.channels.badgeFeishu',
+  'pages.installation.channels.badgeFeishu',
 ])
 
 describe('locale guard', () => {

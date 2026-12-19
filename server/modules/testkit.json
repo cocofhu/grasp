@@ -25,7 +25,7 @@
     "internal/runtime/adaptertest",
     "internal/sandboxgw/sandboxtest",
     "internal/share/sharetest",
-    "internal/solo/solotest",
+    "internal/conversation/conversationtest",
     "internal/tokenledger/ledgertest",
     "internal/workspacechanges/workspacechangestest"
   ],

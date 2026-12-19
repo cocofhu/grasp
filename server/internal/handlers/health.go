@@ -6,10 +6,11 @@ import (
 	"strings"
 	"time"
 
+	"github.com/gin-gonic/gin"
+
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/version"
-	"github.com/gin-gonic/gin"
 )
 
 // SandboxInject serves a short-lived ConfigHome .tgz for gateway

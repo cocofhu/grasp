@@ -44,8 +44,8 @@ function makeRouter() {
         component: { template: '<div data-testid="token-analytics-page" />' },
       },
       {
-        path: '/solo/:id',
-        name: 'solo-session',
+        path: '/conversations/:id',
+        name: 'conversation-session',
         component: { template: '<div />' },
       },
     ],
@@ -428,12 +428,12 @@ describe('StatusMetrics', () => {
 
   it('the running filter leaves the current chat intact', async () => {
     const { w, router } = await mountMetrics()
-    await router.push('/solo/current')
+    await router.push('/conversations/current')
     await flushPromises()
     await w.find('[data-testid="status-metrics-running"]').trigger('click')
     await flushPromises()
     expect(chatFilter.value).toBe('running')
-    expect(router.currentRoute.value.path).toBe('/solo/current')
+    expect(router.currentRoute.value.path).toBe('/conversations/current')
     w.unmount()
   })
 

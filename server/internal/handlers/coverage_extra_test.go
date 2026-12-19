@@ -27,26 +27,26 @@ func TestGetSessionPreview(t *testing.T) {
 		ProxyURL: "/preview/chat1/3000/", Healthy: true, RegisteredAt: time.Now(),
 	})
 
-	seedM4HTTPRows(t, hn, &models.SoloSession{ID: "chat1", UserID: "admin"}, &models.SoloSession{ID: "missing", UserID: "admin"}, &models.SoloSession{ID: "foreign", UserID: "other"})
-	if res := hn.do("GET", "/api/solo/sessions/foreign/preview", nil); res.Code != http.StatusNotFound {
+	seedM4HTTPRows(t, hn, &models.Conversation{ID: "chat1", UserID: "admin"}, &models.Conversation{ID: "missing", UserID: "admin"}, &models.Conversation{ID: "foreign", UserID: "other"})
+	if res := hn.do("GET", "/api/conversations/foreign/preview", nil); res.Code != http.StatusNotFound {
 		t.Fatalf("foreign preview: %d", res.Code)
 	}
 	var body struct {
 		Preview *mcp.PreviewPort `json:"preview"`
 	}
-	w := hn.do("GET", "/api/solo/sessions/chat1/preview", nil)
+	w := hn.do("GET", "/api/conversations/chat1/preview", nil)
 	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil || w.Code != http.StatusOK ||
 		body.Preview == nil || body.Preview.Port != 3000 || body.Preview.Label != "app" {
 		t.Fatalf("active preview: %d %s (%v)", w.Code, w.Body.String(), err)
 	}
 
-	w = hn.do("GET", "/api/solo/sessions/missing/preview", nil)
+	w = hn.do("GET", "/api/conversations/missing/preview", nil)
 	if w.Code != http.StatusOK || strings.TrimSpace(w.Body.String()) != `{"preview":null}` {
 		t.Fatalf("missing preview: %d %s", w.Code, w.Body.String())
 	}
 
 	hn.h.MCP = nil
-	w = hn.do("GET", "/api/solo/sessions/chat1/preview", nil)
+	w = hn.do("GET", "/api/conversations/chat1/preview", nil)
 	if w.Code != http.StatusOK || strings.TrimSpace(w.Body.String()) != `{"preview":null}` {
 		t.Fatalf("nil mcp: %d %s", w.Code, w.Body.String())
 	}

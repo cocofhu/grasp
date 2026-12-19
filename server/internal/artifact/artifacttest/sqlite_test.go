@@ -22,8 +22,8 @@ func TestSQLiteContract(t *testing.T) {
 				t.Error(err)
 			}
 		})
-		for id, status := range map[string]models.SoloStatus{activeSession: models.SoloStatusRunning, closedSession: models.SoloStatusClosed} {
-			if err := db.Create(&models.SoloSession{ID: id, UserID: "owner", Status: status}).Error; err != nil {
+		for id, status := range map[string]models.ConversationStatus{activeSession: models.ConversationStatusRunning, closedSession: models.ConversationStatusClosed} {
+			if err := db.Create(&models.Conversation{ID: id, UserID: "owner", Status: status}).Error; err != nil {
 				t.Fatal(err)
 			}
 		}

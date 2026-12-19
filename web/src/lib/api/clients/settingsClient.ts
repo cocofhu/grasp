@@ -5,8 +5,8 @@ import type {
 } from '../apiTypes'
 import type { components } from '../generated/openapi'
 
-type SettingsResponse = components['schemas']['WorkspaceSettingsResponse']
-type SettingsPatch = components['schemas']['WorkspaceSettingsPatch']
+type SettingsResponse = components['schemas']['InstallationSettingsResponse']
+type SettingsPatch = components['schemas']['InstallationSettingsPatch']
 
 export const settingsClient = {
   health: () => req<HealthResponse>(`/health`),

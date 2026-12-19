@@ -6,11 +6,10 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	"github.com/cocofhu/grasp/internal/sandboxops"
-
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
+	"github.com/cocofhu/grasp/internal/sandboxops"
 )
 
 func TestFailureTextRendersInTheRecordLanguage(t *testing.T) {
@@ -34,7 +33,7 @@ func TestFailureTextRendersInTheRecordLanguage(t *testing.T) {
 func TestPreviewLanguageBelongsToSession(t *testing.T) {
 	db := newTestDB(t)
 	for _, language := range []lang.Tag{lang.EN, lang.ZH} {
-		row := models.SoloSession{ID: string(language), SandboxID: 1, AgentLanguage: string(language)}
+		row := models.Conversation{ID: string(language), SandboxID: 1, AgentLanguage: string(language)}
 		if err := db.Create(&row).Error; err != nil {
 			t.Fatal(err)
 		}

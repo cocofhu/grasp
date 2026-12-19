@@ -51,8 +51,8 @@ Admin accounts can additionally:
 
 - save changes under Settings → General; see [General settings](/en/help/settings/);
 - edit model pricing in usage analytics;
-- run workspace maintenance operations;
-- connect to any sandbox through the SSH gateway. Regular members may connect only to their own Solo sandboxes, and `ssh_gateway.admins_only` restricts access solely to admins; see [Local IDE](/en/help/local-ide/).
+- run installation maintenance operations;
+- connect to any sandbox through the SSH gateway. Regular members may connect only to their own Conversation sandboxes, and `ssh_gateway.admins_only` restricts access solely to admins; see [Local IDE](/en/help/local-ide/).
 
 ## Addresses {#addresses}
 
@@ -76,7 +76,7 @@ Embedding Grasp inside an iframe is blocked by default. To permit it, list allow
 
 ## Before going live {#checklist}
 
-1. `GRASP_DEPLOYMENT_MODE=production`, the initial admin has been created via installation code, and `trusted_proxies` matches the active proxy CIDR.
+1. `GRASP_DEPLOYMENT_MODE=production`, the initial admin has been created vian installation code, and `trusted_proxies` matches the active proxy CIDR.
 2. `GRASP_SECRETS_KEY` is configured and backed up; see [Storage and backups](/en/help/storage/#secrets-key).
 3. Grasp and the sandbox gateway share a strong random API key, and the gateway is not exposed to the public internet.
 4. `public_advertise` serves over HTTPS and `mcp_advertise` is reachable from inside sandboxes.

@@ -18,7 +18,7 @@ func TestDeviceLoginHTTPContract(t *testing.T) {
 	hn := newHarness(t)
 	hn.h.Credentials = lifecycletest.NewCredentialService(hn.db, modelconfig.DeleteConnectionsForCredential)
 	wire := newM4HTTPContract(t, hn)
-	const base = "/api/workspace/credentials/"
+	const base = "/api/installation/credentials/"
 	for _, provider := range []string{"github", "codex"} {
 		path := base + provider + "/device"
 		wire.request(provider+"_disabled", http.MethodGet, path, nil, http.StatusOK)

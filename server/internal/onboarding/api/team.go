@@ -35,7 +35,7 @@ type TeamBootstrapEvent struct {
 
 // TeamBootstrapResource is one created resource for the progress panel.
 type TeamBootstrapResource struct {
-	Kind   TeamResourceKind `json:"kind"` // workspace|agent
+	Kind   TeamResourceKind `json:"kind"` // installation|agent
 	Name   string           `json:"name"`
 	Detail string           `json:"detail,omitempty"`
 }
@@ -65,14 +65,14 @@ const (
 	TeamSessionFailed   TeamSessionStatus = "failed"
 )
 
-// TeamResourceKind identifies a workspace or agent reported by team setup.
+// TeamResourceKind identifies an installation or agent reported by team setup.
 //
 //grasp:enum
 type TeamResourceKind string
 
 const (
-	TeamResourceKindAgent     TeamResourceKind = "agent"
-	TeamResourceKindWorkspace TeamResourceKind = "workspace"
+	TeamResourceKindAgent        TeamResourceKind = "agent"
+	TeamResourceKindInstallation TeamResourceKind = "installation"
 )
 
 // Team provisions and observes one team session at a time.

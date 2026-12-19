@@ -122,10 +122,27 @@ func (s *Service) RetrySetup(ctx context.Context, user, projectID, spaceID strin
 	return spaceView(t), nil
 }
 
+// Stop prevents new setup workers from joining the group, cancels their
+// sandbox calls and waits for them to release their leases before teardown.
+func (s *Service) Stop() {
+	s.setupMu.Lock()
+	s.cancelSetups()
+	s.setupMu.Unlock()
+	s.setupWG.Wait()
+}
+
 func (s *Service) launchSetups(project store.Project, t store.TaskSpace) {
+	s.setupMu.Lock()
+	defer s.setupMu.Unlock()
+	if s.setupCtx.Err() != nil {
+		return
+	}
 	for _, r := range t.Repos {
 		if setupActive(r) && r.Setup.State == api.SetupQueued {
-			go s.runSetup(project.Owner, project.ID, t.ID, r.RepositoryID, r.Setup.StartedAt)
+			repository, started := r.RepositoryID, r.Setup.StartedAt
+			s.setupWG.Go(func() {
+				s.runSetup(project.Owner, project.ID, t.ID, repository, started)
+			})
 		}
 	}
 }
@@ -151,7 +168,7 @@ func (s *Service) setupStep(ctx context.Context, user, projectID, spaceID, repos
 }
 
 func (s *Service) runSetup(user, projectID, spaceID, repository string, started time.Time) {
-	ctx, cancel := context.WithDeadline(context.Background(), started.Add(6*time.Minute))
+	ctx, cancel := context.WithDeadline(s.setupCtx, started.Add(6*time.Minute))
 	defer cancel()
 	var tree sandboxgw.Worktree
 	var project store.Project
@@ -177,7 +194,12 @@ func (s *Service) runSetup(user, projectID, spaceID, repository string, started 
 			release()
 		}
 	}
-	finish, done := context.WithTimeout(context.Background(), 30*time.Second)
+	// A shutdown may interrupt the connection while the guest command is
+	// still running. Keep the attempt leased until its outcome is safe to retry.
+	if s.setupCtx.Err() != nil {
+		return
+	}
+	finish, done := context.WithTimeout(s.setupCtx, 30*time.Second)
 	defer done()
 	if saveErr := s.setupStep(finish, user, projectID, spaceID, repository, started, api.SetupRunning, func(_ store.Project, _ store.TaskSpace, r *api.Repo) {
 		r.Setup.State = api.SetupSucceeded

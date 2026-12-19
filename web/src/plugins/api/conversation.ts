@@ -1,10 +1,10 @@
 import type { Component } from 'vue'
 
-export type ConversationSurface = 'conversation' | 'solo'
+export type ConversationSurface = 'conversation' | 'conversation'
 
 /** The workspace a conversation surface shows. A turn id narrows it to one completed turn. */
 export type ConversationWorkspaceTarget = {
-  kind: 'solo'
+  kind: 'conversation'
   id: string
   turnId?: string
 }

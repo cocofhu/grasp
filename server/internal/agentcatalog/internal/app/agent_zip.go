@@ -55,7 +55,7 @@ func (s *AgentService) ExportZIP(name string) ([]byte, error) {
 }
 
 // writeAgentToZip writes one agent's export snapshot into zw under prefix
-// ("" for single-agent ZIP, "agents/{name}/" for workspace packages).
+// ("" for single-agent ZIP, "agents/{name}/" for installation packages).
 // agent.json is stored uncompressed. Caller must hold s.mu.
 func (s *AgentService) writeAgentToZip(zw *zip.Writer, name, prefix string) error {
 	a, ok := s.Get(name)
@@ -152,7 +152,7 @@ func agentZIPEntryName(raw, prefix string) (string, bool) {
 	if prefix != "" {
 		return strings.CutPrefix(name, prefix)
 	}
-	// A single-agent import skips entries belonging to a workspace bundle.
+	// A single-agent import skips entries belonging to an installation bundle.
 	return name, !strings.HasPrefix(name, "agents/")
 }
 

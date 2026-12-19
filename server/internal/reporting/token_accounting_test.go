@@ -19,7 +19,7 @@ func TestTokenAccountingDistinguishesMissingZeroAndProvisionalReports(t *testing
 	w := New(db)
 	d := NewDashboard(db, true)
 	now := time.Date(2026, 8, 12, 12, 0, 0, 0, time.UTC)
-	entry := ledgertest.Entry{ID: "missing", At: now, Source: models.TokenLedgerSourceSolo}
+	entry := ledgertest.Entry{ID: "missing", At: now, Source: models.TokenLedgerSourceConversation}
 	ledgertest.Record(db, entry)
 	assertStatus := func(wantTokens *int64, incomplete bool) {
 		t.Helper()

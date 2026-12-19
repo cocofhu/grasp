@@ -118,7 +118,7 @@ function itemTitle(item: {
 
 async function onItemClick(item: { sessionId: string }) {
   markRead(item.sessionId)
-  await router.push('/solo/' + encodeURIComponent(item.sessionId))
+  await router.push('/conversations/' + encodeURIComponent(item.sessionId))
 }
 
 onMounted(() => {

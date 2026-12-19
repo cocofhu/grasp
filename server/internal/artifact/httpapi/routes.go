@@ -1,8 +1,9 @@
 package httpapi
 
 import (
-	"github.com/cocofhu/grasp/internal/artifact/httpapi/transport"
 	"github.com/gin-gonic/gin"
+
+	"github.com/cocofhu/grasp/internal/artifact/httpapi/transport"
 )
 
 // RegisterSessionArtifacts is mounted on the session router group.

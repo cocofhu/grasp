@@ -5,19 +5,20 @@ import (
 	"encoding/json"
 
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+	conversationapi "github.com/cocofhu/grasp/internal/conversation/api"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/repositories/api/reporef"
 	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/api/record"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
-	soloapi "github.com/cocofhu/grasp/internal/solo/api"
 )
 
 // ProjectRuntime separates compute ownership from a chat's native execution.
 // A caller must resolve the project and authorize the conversation first.
 type ProjectRuntime interface {
-	ProjectSandbox(ctx context.Context, user, projectID string, repos []models.SessionRepo) (*sandboxrecord.Resident, error)
-	BindChat(context.Context, soloapi.ChatBinding, agentapi.Agent, string) (map[string]string, error)
-	CloseChat(context.Context, soloapi.ChatBinding) error
+	ProjectSandbox(ctx context.Context, user, projectID string, repos []reporef.SessionRepo) (*sandboxrecord.Resident, error)
+	BindChat(context.Context, conversationapi.ChatBinding, agentapi.Agent, string) (map[string]string, error)
+	CloseChat(context.Context, conversationapi.ChatBinding) error
 	SessionClient(sessionID string) *sandbox.ACPClient
-	ResumeTurn(context.Context, soloapi.ChatBinding, agentapi.Agent, string, *models.ChatExecution, func(json.RawMessage)) (*models.TokenUsage, models.TokenUsageByModel, error)
-	RunChat(context.Context, soloapi.ChatBinding, string, []models.PromptImage, *models.ChatExecution, func(json.RawMessage)) (*models.TokenUsage, models.TokenUsageByModel, error)
+	ResumeTurn(context.Context, conversationapi.ChatBinding, agentapi.Agent, string, *models.ChatExecution, func(json.RawMessage)) (*models.TokenUsage, models.TokenUsageByModel, error)
+	RunChat(context.Context, conversationapi.ChatBinding, string, []models.PromptImage, *models.ChatExecution, func(json.RawMessage)) (*models.TokenUsage, models.TokenUsageByModel, error)
 }

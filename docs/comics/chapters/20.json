@@ -128,7 +128,7 @@
           [["DeepSeek娘", "急着发版容量满啦！我直接上宿主机`docker rm -f`砍几个容器腾坑！"]],
           [["Claude娘", "住手！硬`rm -f`会把同事未提交的代码剁碎，去Grasp沙箱页！"]],
           [["DeepSeek娘", "好险没剁下去！去沙箱页文明腾坑按啥顺序下手？"], ["Grok娘", "按文明三步优先级下手！"]],
-          [["Claude娘", "先对闲置Solo点停止归档释放，再关结案会话，再取消卡死运行！"]]
+          [["Claude娘", "先对闲置Conversation点停止归档释放，再关结案会话，再取消卡死运行！"]]
         ]
       },
       "en": {
@@ -138,7 +138,7 @@
           [["DeepSeek-chan", "Slots are full before release! Let me docker rm -f a few host containers!"]],
           [["Claude-chan", "Drop the axe! Force-removing destroys uncommitted code—use the Grasp Sandboxes page!"]],
           [["DeepSeek-chan", "Close call! In what polite order should I reclaim slots on this page?"], ["Grok-chan", "Follow the safe three-step priority!"]],
-          [["Claude-chan", "Stop idle Solo to archive first, close done chats second, cancel stuck runs last!"]]
+          [["Claude-chan", "Stop idle Conversation to archive first, close done chats second, cancel stuck runs last!"]]
         ]
       }
     },

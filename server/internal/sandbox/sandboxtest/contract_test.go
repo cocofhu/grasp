@@ -6,10 +6,12 @@ import (
 	"testing"
 	"time"
 
+	"gorm.io/gorm"
+
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/repositories/api/reporef"
 	"github.com/cocofhu/grasp/internal/sandbox/api"
 	"github.com/cocofhu/grasp/internal/sandbox/api/record"
-	"gorm.io/gorm"
 )
 
 const absentID = 50_000
@@ -20,7 +22,7 @@ func checkResidentCRUD(t *testing.T, store records) {
 	older := record.Resident{
 		Name: "older", Status: models.SandboxStatusRunning,
 		CreatedAt: epoch, UpdatedAt: epoch.Add(time.Hour),
-		Repos: []models.SessionRepo{{RepositoryID: "docs"}},
+		Repos: []reporef.SessionRepo{{RepositoryID: "docs"}},
 	}
 	insertResident(t, store, &older)
 	newer := record.Resident{

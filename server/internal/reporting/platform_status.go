@@ -45,11 +45,11 @@ func (s *Dashboard) PlatformStatus(ctx context.Context, q PlatformStatusQuery) (
 		now = time.Now().UTC()
 	}
 	out := PlatformStatusMetrics{AsOf: now, Timezone: label}
-	solos, err := s.solo.CountActiveForPlatform(ctx)
+	conversations, err := s.conversation.CountActiveForPlatform(ctx)
 	if err != nil {
 		return PlatformStatusMetrics{}, err
 	}
-	out.RunningCount += solos
+	out.RunningCount += conversations
 	if s.includeTokenTotals {
 		start := truncateLocalDay(now.In(loc)).UTC()
 		totals, err := ledgerqueries.ReaderFor(s.db).PlatformTotals(ctx, start, now.UTC())

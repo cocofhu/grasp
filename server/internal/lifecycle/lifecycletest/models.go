@@ -3,17 +3,16 @@ package lifecycletest
 import (
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/clicatalog"
-	modelcatalog "github.com/cocofhu/grasp/internal/modelconfig/api/catalog"
+	"gorm.io/gorm"
 
+	"github.com/cocofhu/grasp/internal/clicatalog"
 	credentialapi "github.com/cocofhu/grasp/internal/credential/api"
 	"github.com/cocofhu/grasp/internal/credential/credentialtest"
 	"github.com/cocofhu/grasp/internal/modelconfig"
-
 	modelconfigapi "github.com/cocofhu/grasp/internal/modelconfig/api"
+	modelcatalog "github.com/cocofhu/grasp/internal/modelconfig/api/catalog"
 	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
 	"github.com/cocofhu/grasp/internal/modelconfig/modelconfigtest"
-	"gorm.io/gorm"
 )
 
 // ModelConfigurationFixture saves the shared configuration in the provided database.

@@ -197,11 +197,11 @@ describe('rendered timeline gaps', () => {
         </div>
         <details class="agent-thought"><summary class="agent-thought-summary" id="after-line">思考过程</summary></details>
       </div>
-      <div class="timeline agent-timeline" id="solo">
-        <div class="agent-tools"><button class="agent-tools-head" id="solo-head">使用了 1 个工具</button></div>
+      <div class="timeline agent-timeline" id="conversation">
+        <div class="agent-tools"><button class="agent-tools-head" id="conversation-head">使用了 1 个工具</button></div>
         <div class="chat-prose md agent-live-message"><span>
-          <p id="solo-a">第一段</p>
-          <p id="solo-b">第二段</p>
+          <p id="conversation-a">第一段</p>
+          <p id="conversation-b">第二段</p>
         </span></div>
       </div>
       <div class="chat-thread"><div class="timeline agent-timeline" id="stream">
@@ -224,8 +224,8 @@ describe('rendered timeline gaps', () => {
           detailToNext: boxGap(document.querySelector('.agent-tool-detail')!, byId('after-output')),
           foldedToNext: boxGap(byId('folded-head'), byId('after-folded')),
           listToNext: boxGap(byId('line'), byId('after-line')),
-          soloToProse: boxGap(byId('solo-head'), byId('solo-a')),
-          soloParagraphs: boxGap(byId('solo-a'), byId('solo-b')),
+          conversationToProse: boxGap(byId('conversation-head'), byId('conversation-a')),
+          conversationParagraphs: boxGap(byId('conversation-a'), byId('conversation-b')),
           streamParagraphs: boxGap(byId('stream-a'), byId('stream-b')),
           tableSlack: Math.round((tableMessage.getBoundingClientRect().bottom - table.getBoundingClientRect().bottom) * 100) / 100,
         }
@@ -234,8 +234,8 @@ describe('rendered timeline gaps', () => {
       expect(gap.detailToNext).toBe(2)
       expect(gap.foldedToNext).toBe(2)
       expect(gap.listToNext).toBe(2)
-      expect(gap.soloToProse).toBe(2)
-      expect(gap.soloParagraphs).toBe(8)
+      expect(gap.conversationToProse).toBe(2)
+      expect(gap.conversationParagraphs).toBe(8)
       expect(gap.streamParagraphs).toBe(11)
       expect(gap.tableSlack).toBe(0)
     } finally {

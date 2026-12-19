@@ -233,8 +233,8 @@
     "contentType": "application/json; charset=utf-8",
     "cacheControl": "",
     "body": {
-      "code": "solo_unavailable",
-      "message": "solo unavailable"
+      "code": "conversation_unavailable",
+      "message": "conversation unavailable"
     }
   },
   "sorted_repositories": {

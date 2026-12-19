@@ -6,6 +6,6 @@ describe('Application navigation', () => {
     const primary = sidebarNavGroups.flatMap(group => group.items)
     expect(primary.map(item => item.to)).toEqual(['/dashboard', '/stats', '/settings'])
     expect(primary.filter(item => isHomeSectionPath(item.to))).toHaveLength(1)
-    expect(isHomeSectionPath('/solo/id')).toBe(false)
+    expect(isHomeSectionPath('/conversations/id')).toBe(false)
   })
 })

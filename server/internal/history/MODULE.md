@@ -6,7 +6,7 @@ Queries and onboarding.
 
 ## Responsibilities
 
-Read an authorized conversation’s history and the references explicitly attached to its messages. [Solo](../solo/api/transcript) owns the live binding check, snapshot queries and saved references. History validates cursors, enforces response budgets and renders the result.
+Read an authorized conversation’s history and the references explicitly attached to its messages. [Conversation](../conversation/api/transcript) owns the live binding check, snapshot queries and saved references. History validates cursors, enforces response budgets and renders the result.
 
 ## Owned tables
 
@@ -16,15 +16,15 @@ None.
 
 ## Public API
 
-[New](module.go) provides the conversation-history, pinned-reference, and artifact-reference methods used by the MCP host. Solo uses the same module to build context preambles and render pinned user instructions.
+[New](module.go) provides the conversation-history, pinned-reference, and artifact-reference methods used by the MCP host. Conversation uses the same module to build context preambles and render pinned user instructions.
 
 ## Allowed dependencies
 
 <!-- BEGIN GENERATED: allowed dependencies -->
+- `conversation`
 - `mcp`
 - `reference`
 - `sandbox`
-- `solo`
 <!-- END GENERATED: allowed dependencies -->
 
 ## Invariants
@@ -37,4 +37,4 @@ History reads persisted transcripts and current caller scope. The selected Refer
 
 ## Tests
 
-Run `go test ./internal/history/... ./internal/handlers` from `server/`. The [Solo context golden tests](../soloflow/session/solo_context_golden_test.go) also exercise the shared rendering and attached references.
+Run `go test ./internal/history/... ./internal/handlers` from `server/`. The [Conversation context golden tests](../conversationops/session/conversation_context_golden_test.go) also exercise the shared rendering and attached references.

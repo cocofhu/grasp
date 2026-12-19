@@ -2,9 +2,9 @@
 package httpapi
 
 import (
-	modelconfigapi "github.com/cocofhu/grasp/internal/modelconfig/api"
-
 	"github.com/gin-gonic/gin"
+
+	modelconfigapi "github.com/cocofhu/grasp/internal/modelconfig/api"
 )
 
 const statusOK = "ok"
@@ -20,19 +20,19 @@ type Config struct {
 // Register adds the model configuration routes to the workspace session group.
 func Register(api gin.IRoutes, cfg Config) {
 	h := handlers{cfg}
-	api.GET("/workspace/model-connections", h.listConnections)
-	api.POST("/workspace/model-connections", h.createConnection)
-	api.GET("/workspace/model-connections/:connectionId", h.getConnection)
-	api.GET("/workspace/model-connections/:connectionId/models", h.listConnectionModels)
-	api.PUT("/workspace/model-connections/:connectionId", h.updateConnection)
-	api.PATCH("/workspace/model-connections/:connectionId", h.updateConnection)
-	api.DELETE("/workspace/model-connections/:connectionId", h.deleteConnection)
-	api.GET("/workspace/model-configurations", h.listConfigurations)
-	api.POST("/workspace/model-configurations", h.createConfiguration)
-	api.GET("/workspace/model-configurations/:configurationId", h.getConfiguration)
-	api.PUT("/workspace/model-configurations/:configurationId", h.updateConfiguration)
-	api.DELETE("/workspace/model-configurations/:configurationId", h.deleteConfiguration)
-	api.GET("/workspace/tool-capabilities", h.toolCapabilities)
+	api.GET("/installation/model-connections", h.listConnections)
+	api.POST("/installation/model-connections", h.createConnection)
+	api.GET("/installation/model-connections/:connectionId", h.getConnection)
+	api.GET("/installation/model-connections/:connectionId/models", h.listConnectionModels)
+	api.PUT("/installation/model-connections/:connectionId", h.updateConnection)
+	api.PATCH("/installation/model-connections/:connectionId", h.updateConnection)
+	api.DELETE("/installation/model-connections/:connectionId", h.deleteConnection)
+	api.GET("/installation/model-configurations", h.listConfigurations)
+	api.POST("/installation/model-configurations", h.createConfiguration)
+	api.GET("/installation/model-configurations/:configurationId", h.getConfiguration)
+	api.PUT("/installation/model-configurations/:configurationId", h.updateConfiguration)
+	api.DELETE("/installation/model-configurations/:configurationId", h.deleteConfiguration)
+	api.GET("/installation/tool-capabilities", h.toolCapabilities)
 }
 
 type handlers struct{ Config }

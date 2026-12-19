@@ -26,7 +26,7 @@ type AuditEvent struct {
 
 // Audit action namespaces.
 const (
-	AuditActionWorkspaceConfig = "workspace.config"
+	AuditActionInstallationConfig = "installation.config"
 
 	AuditActionSandboxSSH = "sandbox.ssh"
 

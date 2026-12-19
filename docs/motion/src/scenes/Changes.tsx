@@ -4,7 +4,7 @@ import { Badge, C, Card, Cursor, FONT, Hud, Icon, Lang, Logo, MONO, Scene, Step,
 
 const T = {
   zh: {
-    label: "Grasp · 查看工作区改动", title: "Solo · 设置页深色模式", changes: "更改", total: "累计改动 · 自首次检出", files: "文件", turn: "本轮改动", turnSub: "最近一轮前后对比",
+    label: "Grasp · 查看工作区改动", title: "Conversation · 设置页深色模式", changes: "更改", total: "累计改动 · 自首次检出", files: "文件", turn: "本轮改动", turnSub: "最近一轮前后对比",
     workspace: "工作区", current: "当前沙箱", archived: "归档 · 11-29 18:40", reply: "已把开关移到外观页，并补了对比度测试。",
     steps: [
       ["打开「更改」", "在会话右上角打开，按仓库看分支和累计增删。", "更改"],
@@ -14,7 +14,7 @@ const T = {
     ],
   },
   en: {
-    label: "Grasp · Workspace changes", title: "Solo · Dark mode for settings", changes: "Changes", total: "Total · since first checkout", files: "Files", turn: "This turn", turnSub: "Before and after the last turn",
+    label: "Grasp · Workspace changes", title: "Conversation · Dark mode for settings", changes: "Changes", total: "Total · since first checkout", files: "Files", turn: "This turn", turnSub: "Before and after the last turn",
     workspace: "Workspace", current: "Current sandbox", archived: "Archive · 11-29 18:40", reply: "Moved the toggle to Appearance and added a contrast test.",
     steps: [
       ["Open Changes", "Open it at the top right of your session to see branches and totals per repository.", "Changes"],

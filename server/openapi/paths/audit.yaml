@@ -1,11 +1,11 @@
-/workspace/audit:
+/installation/audit:
   get:
-    operationId: listWorkspaceAudit
+    operationId: listInstallationAudit
     tags:
     - audit
     summary: List audit events and aggregate counts
     security:
-    - WorkspaceSession: []
+    - InstallationSession: []
     parameters:
     - $ref: '#/components/parameters/AuditTime'
     - $ref: '#/components/parameters/AuditFrom'
@@ -55,14 +55,14 @@
           application/json:
             schema:
               $ref: '#/components/schemas/Error'
-/workspace/audit/facets:
+/installation/audit/facets:
   get:
-    operationId: listWorkspaceAuditFacets
+    operationId: listInstallationAuditFacets
     tags:
     - audit
     summary: List session and resource filter options
     security:
-    - WorkspaceSession: []
+    - InstallationSession: []
     parameters:
     - $ref: '#/components/parameters/AuditTime'
     - $ref: '#/components/parameters/AuditFrom'
@@ -105,14 +105,14 @@
           application/json:
             schema:
               $ref: '#/components/schemas/Error'
-/workspace/audit/export:
+/installation/audit/export:
   get:
-    operationId: exportWorkspaceAudit
+    operationId: exportInstallationAudit
     tags:
     - audit
     summary: Export up to 5000 matching audit events
     security:
-    - WorkspaceSession: []
+    - InstallationSession: []
     parameters:
     - $ref: '#/components/parameters/AuditTime'
     - $ref: '#/components/parameters/AuditFrom'

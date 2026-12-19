@@ -11,7 +11,7 @@ import (
 type EmbedKind string
 
 const (
-	EmbedSolo EmbedKind = "solo"
+	EmbedConversation EmbedKind = "conversation"
 )
 
 // EmbedClaims describes the scope carried by a ticket or a drawer session.

@@ -116,12 +116,7 @@ func (m *Manager) bind(ctx context.Context, id string, body []byte) (*worker, er
 		}
 	}
 	m.remove(id)
-	for key, w := range m.chats {
-		if w.exited() {
-			m.remove(key)
-		}
-	}
-	if len(m.chats) >= m.limit {
+	if m.reapExited() >= m.limit {
 		return nil, errBusy
 	}
 	if err := ctx.Err(); err != nil {
@@ -136,6 +131,24 @@ func (m *Manager) bind(ctx context.Context, id string, body []byte) (*worker, er
 	m.chats[id] = w
 	m.mu.Unlock()
 	return w, nil
+}
+
+// reapExited runs under change, which serializes all binding changes.
+// Release mu before removing workers so shutdown never waits on a reader.
+func (m *Manager) reapExited() int {
+	m.mu.RLock()
+	count := len(m.chats)
+	var exited []string
+	for id, w := range m.chats {
+		if w.exited() {
+			exited = append(exited, id)
+		}
+	}
+	m.mu.RUnlock()
+	for _, id := range exited {
+		m.remove(id)
+	}
+	return count - len(exited)
 }
 
 // requestBody authenticates platform calls separately from console cookies.

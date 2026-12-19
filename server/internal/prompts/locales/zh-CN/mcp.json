@@ -3,7 +3,7 @@
   "artifact_name_empty": "产物名不能为空",
   "artifact_preview_missing": "set_artifact_preview failed: 产物不存在: {{.Name}}",
   "artifact_preview_ok": "ok: 已设置产物预览 {{printf \"%q\" .Name}}",
-  "artifact_preview_solo_unavailable": "set_artifact_preview failed: Solo 产物预览不可用",
+  "artifact_preview_conversation_unavailable": "set_artifact_preview failed: Conversation 产物预览不可用",
   "ask_form_invalid": "ask_form failed: 'fields' 为空或格式不正确(每项需要 name+label; type 仅 text|url)",
   "ask_form_ok": "ok: 已记录表单({{.Fields}} 个字段)并展示给用户。请结束本轮回复,等待用户填写后再继续。",
   "ask_question_invalid": "ask_question failed: 'questions' 为空或格式不正确",

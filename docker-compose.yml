@@ -37,7 +37,7 @@ services:
       GRASP_SANDBOX_GATEWAYS: '[{"id":"local","url":"http://127.0.0.1:${GRASP_GATEWAY_PORT:-8899}","transport":"direct","api_key_env":"SANDBOX_GATEWAY_API_KEY"}]'
       SANDBOX_GATEWAY_API_KEY: ${SANDBOX_GATEWAY_API_KEY:-grasp-local-demo}
       GRASP_DEPLOYMENT_MODE: ${GRASP_DEPLOYMENT_MODE:-local-demo}
-      # 工作区凭据 AES 主密钥(也可写在 server/config.yaml 的 security.secrets_key)。
+      # 平台凭据 AES 主密钥(也可写在 server/config.yaml 的 security.secrets_key)。
       # .env 里设了就会覆盖 YAML;未设则走配置文件。
       GRASP_SECRETS_KEY: ${GRASP_SECRETS_KEY:-}
       # 可选:GitHub OAuth App 的 Client ID(勾选 Enable Device Flow),开启「用 GitHub 登录」。

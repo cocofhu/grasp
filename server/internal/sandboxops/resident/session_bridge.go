@@ -9,13 +9,13 @@ import (
 	"strings"
 
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+	conversationapi "github.com/cocofhu/grasp/internal/conversation/api"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/runtime"
 	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/api/record"
 	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox/api/storage"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/sandboxops"
-	soloapi "github.com/cocofhu/grasp/internal/solo/api"
 )
 
 var _ sandboxops.ProjectRuntime = (*Service)(nil)
@@ -66,7 +66,7 @@ func (s *Service) disconnectSessions(sandboxID uint) {
 	}
 }
 
-func (s *Service) chatLocation(row soloapi.ChatBinding) (*sandboxrecord.Resident, error) {
+func (s *Service) chatLocation(row conversationapi.ChatBinding) (*sandboxrecord.Resident, error) {
 	sb, err := s.Get(row.SandboxID)
 	if err != nil {
 		return nil, err
@@ -79,7 +79,7 @@ func (s *Service) chatLocation(row soloapi.ChatBinding) (*sandboxrecord.Resident
 
 // authorizedChat attaches to an existing guest only. The caller holds this
 // chat's lifecycle lock, so a close cannot pass admission concurrently.
-func (s *Service) authorizedChat(ctx context.Context, row soloapi.ChatBinding, agent agentapi.Agent) (*sandbox.Sandbox, error) {
+func (s *Service) authorizedChat(ctx context.Context, row conversationapi.ChatBinding, agent agentapi.Agent) (*sandbox.Sandbox, error) {
 	if current, err := s.sessions.ChatBinding(ctx, row.ID); err != nil || current != row || !current.Running || agent.Name != row.AgentName {
 		return nil, errors.New("agent session no longer current")
 	}
@@ -93,7 +93,7 @@ func (s *Service) authorizedChat(ctx context.Context, row soloapi.ChatBinding, a
 	if row.WorkDir == "" || path.IsAbs(row.WorkDir) || path.Clean(row.WorkDir) != row.WorkDir || row.WorkDir == ".." || strings.HasPrefix(row.WorkDir, "../") {
 		return nil, errors.New("invalid session directory")
 	}
-	sb, err := s.soloHandle(ctx, owner.ID)
+	sb, err := s.conversationHandle(ctx, owner.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -101,7 +101,7 @@ func (s *Service) authorizedChat(ctx context.Context, row soloapi.ChatBinding, a
 	return sb, nil
 }
 
-func (s *Service) trackChat(row soloapi.ChatBinding, client *sandbox.ACPClient) {
+func (s *Service) trackChat(row conversationapi.ChatBinding, client *sandbox.ACPClient) {
 	s.mu.Lock()
 	if s.chats == nil {
 		s.chats = make(map[string]*sessionBridge)
@@ -112,7 +112,7 @@ func (s *Service) trackChat(row soloapi.ChatBinding, client *sandbox.ACPClient) 
 
 // BindChat resolves current authorization on every turn. Preparing files in
 // the host's private temporary directory cannot mutate the shared workspace.
-func (s *Service) BindChat(ctx context.Context, row soloapi.ChatBinding, agent agentapi.Agent, effort string) (map[string]string, error) {
+func (s *Service) BindChat(ctx context.Context, row conversationapi.ChatBinding, agent agentapi.Agent, effort string) (map[string]string, error) {
 	unlock, err := s.lockChat(ctx, row.ID)
 	if err != nil {
 		return nil, err
@@ -185,7 +185,7 @@ func (s *Service) BindChat(ctx context.Context, row soloapi.ChatBinding, agent a
 }
 
 // RunChat uses the exact bridge incarnation prepared for this queue item.
-func (s *Service) RunChat(ctx context.Context, row soloapi.ChatBinding, text string, images []models.PromptImage, execution *models.ChatExecution, onEvent func(json.RawMessage)) (*models.TokenUsage, models.TokenUsageByModel, error) {
+func (s *Service) RunChat(ctx context.Context, row conversationapi.ChatBinding, text string, images []models.PromptImage, execution *models.ChatExecution, onEvent func(json.RawMessage)) (*models.TokenUsage, models.TokenUsageByModel, error) {
 	client := s.SessionClient(row.ID)
 	if client == nil || client.ChatID() != row.ChatID {
 		return nil, nil, errors.New("agent session expired")
@@ -209,7 +209,7 @@ func (s *Service) RunChat(ctx context.Context, row soloapi.ChatBinding, text str
 
 // ResumeTurn observes the exact operation submitted before a server restart.
 // It never provisions a CLI, sends another prompt or retries a login failure.
-func (s *Service) ResumeTurn(ctx context.Context, row soloapi.ChatBinding, agent agentapi.Agent, turnID string, execution *models.ChatExecution, onEvent func(json.RawMessage)) (*models.TokenUsage, models.TokenUsageByModel, error) {
+func (s *Service) ResumeTurn(ctx context.Context, row conversationapi.ChatBinding, agent agentapi.Agent, turnID string, execution *models.ChatExecution, onEvent func(json.RawMessage)) (*models.TokenUsage, models.TokenUsageByModel, error) {
 	if turnID == "" {
 		return nil, nil, errors.New("missing operation ID")
 	}
@@ -233,7 +233,7 @@ func (s *Service) ResumeTurn(ctx context.Context, row soloapi.ChatBinding, agent
 
 // Keep the chat available for cancellation and steering while waiting. Only
 // admission is serialized. An in-progress turn must never block CloseChat.
-func (s *Service) reconnectChat(ctx context.Context, row soloapi.ChatBinding, agent agentapi.Agent, execution *models.ChatExecution) (*sandbox.ACPClient, error) {
+func (s *Service) reconnectChat(ctx context.Context, row conversationapi.ChatBinding, agent agentapi.Agent, execution *models.ChatExecution) (*sandbox.ACPClient, error) {
 	unlock, err := s.lockChat(ctx, row.ID)
 	if err != nil {
 		return nil, err
@@ -258,7 +258,7 @@ func (s *Service) reconnectChat(ctx context.Context, row soloapi.ChatBinding, ag
 }
 
 // CloseChat revokes the session's scope without waking a sleeping project.
-func (s *Service) CloseChat(ctx context.Context, row soloapi.ChatBinding) error {
+func (s *Service) CloseChat(ctx context.Context, row conversationapi.ChatBinding) error {
 	if row.SandboxID == 0 || row.ChatID == "" || (row.ToolToken == "" && !row.Closing) {
 		return nil
 	}
@@ -282,7 +282,7 @@ func (s *Service) CloseChat(ctx context.Context, row soloapi.ChatBinding) error 
 	if s.tools != nil && row.ID != "" {
 		s.tools.ReleaseSession(row.ID, "session closed")
 	}
-	release, err := s.lockSoloRecovery(ctx, row.SandboxID)
+	release, err := s.lockSandboxRecovery(ctx, row.SandboxID)
 	if err != nil {
 		return err
 	}
@@ -299,7 +299,7 @@ func (s *Service) CloseChat(ctx context.Context, row soloapi.ChatBinding) error 
 	if owner.Status != models.SandboxStatusRunning {
 		return nil
 	}
-	sb, err := s.soloHandle(ctx, row.SandboxID)
+	sb, err := s.conversationHandle(ctx, row.SandboxID)
 	if err != nil {
 		return err
 	}

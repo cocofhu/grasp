@@ -1,6 +1,6 @@
 {
   "layer": "domain",
-  "context": "Solo 与会话",
+  "context": "会话与消息",
   "summary": "项目、工作区与多仓库工作树",
   "paths": [
     "internal/projects",

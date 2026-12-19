@@ -216,13 +216,13 @@ func checkDatabaseSetupAndRestart(t *testing.T, cfg config.DatabaseConfig) {
 	if _, err := restarted.Login(t.Context(), "owner", "fixture-setup-password"); err != nil {
 		t.Fatal(err)
 	}
-	if err := reopened.Exec("ALTER TABLE workspaces DROP COLUMN description").Error; err != nil {
+	if err := reopened.Exec("ALTER TABLE installation_profiles DROP COLUMN description").Error; err != nil {
 		t.Fatal(err)
 	}
 	if adopted, err := databasetest.OpenWithFiles(cfg, root); err == nil || adopted != nil {
 		t.Fatal("reopened a divergent database")
 	}
-	if reopened.Migrator().HasColumn(&models.Workspace{}, "description") || !restarted.IsAdmin(t.Context(), "owner") {
+	if reopened.Migrator().HasColumn(&models.InstallationProfile{}, "description") || !restarted.IsAdmin(t.Context(), "owner") {
 		t.Fatal("refusing the database changed its schema or administrator")
 	}
 }

@@ -31,7 +31,7 @@ func seedAgent(t *testing.T, hn *harness, name string) {
 
 func seedArtifactOwner(t *testing.T, db *gorm.DB, id string) {
 	t.Helper()
-	row := models.SoloSession{ID: id, UserID: "admin", Title: "fixture", Status: models.SoloStatusRunning}
+	row := models.Conversation{ID: id, UserID: "admin", Title: "fixture", Status: models.ConversationStatusRunning}
 	if err := db.FirstOrCreate(&row, "id = ?", id).Error; err != nil {
 		t.Fatal(err)
 	}

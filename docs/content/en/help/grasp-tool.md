@@ -41,7 +41,7 @@ A successful handoff returns `spaceId`, `ready: true` and `targetSessionId` once
 | --- | --- |
 | `ask_question(questions)` | Presents single- or multiple-choice questions in a supported conversation, with optional recommended choices. |
 | `ask_form(fields, title?)` | Collects text or URLs. |
-| `get_history(view?, cursor?, limit?)` | Reads a summary or paginated message snapshot of the current Solo session. |
+| `get_history(view?, cursor?, limit?)` | Reads a summary or paginated message snapshot of the current Conversation. |
 | `read_reference(ref, view?, cursor?, limit?)` | Reads conversation snapshots or pinned artifact revisions explicitly referenced by the user. GitHub references return commands for reading the linked content. |
 
 ## Previews {#preview}

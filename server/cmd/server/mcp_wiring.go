@@ -11,7 +11,7 @@ import (
 // Resolve the agent grant from the current session after a process restart.
 func wireArtifactMCPPersistence(host *mcp.Host, h *handlers.Handlers, preview *preview.Service) {
 	host.SetSessionSource(h.WithDoctorSessions(func(id string) (*models.AgentCapabilities, lang.Tag, bool) {
-		_, caps, l, ok := preview.SoloMCPBinding(id)
+		_, caps, l, ok := preview.ConversationMCPBinding(id)
 		return caps, l, ok
 	}))
 }

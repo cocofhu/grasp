@@ -1,11 +1,11 @@
-/workspace/model-connections:
+/installation/model-connections:
   get:
     operationId: listModelConnections
     tags:
     - modelconfig
     summary: List saved model connections
     security:
-    - WorkspaceSession: []
+    - InstallationSession: []
     responses:
       '200':
         description: Saved non-secret connection metadata.
@@ -44,7 +44,7 @@
     - modelconfig
     summary: Save a model connection
     security:
-    - WorkspaceSession: []
+    - InstallationSession: []
     requestBody:
       required: true
       content:
@@ -88,7 +88,7 @@
           application/json:
             schema:
               $ref: '#/components/schemas/Error'
-/workspace/model-connections/{connectionId}:
+/installation/model-connections/{connectionId}:
   parameters:
   - name: connectionId
     in: path
@@ -102,7 +102,7 @@
     - modelconfig
     summary: Read a saved model connection
     security:
-    - WorkspaceSession: []
+    - InstallationSession: []
     responses:
       '200':
         description: Non-secret connection metadata.
@@ -140,7 +140,7 @@
     - modelconfig
     summary: Replace a saved model connection
     security:
-    - WorkspaceSession: []
+    - InstallationSession: []
     requestBody:
       required: true
       content:
@@ -190,7 +190,7 @@
     - modelconfig
     summary: Replace a saved model connection through the PATCH alias
     security:
-    - WorkspaceSession: []
+    - InstallationSession: []
     requestBody:
       required: true
       content:
@@ -240,7 +240,7 @@
     - modelconfig
     summary: Remove a saved model connection
     security:
-    - WorkspaceSession: []
+    - InstallationSession: []
     responses:
       '200':
         description: The connection was removed.
@@ -279,7 +279,7 @@
           application/json:
             schema:
               $ref: '#/components/schemas/Error'
-/workspace/model-connections/{connectionId}/models:
+/installation/model-connections/{connectionId}/models:
   parameters:
   - name: connectionId
     in: path
@@ -293,7 +293,7 @@
     - modelconfig
     summary: Read models advertised by the saved connection
     security:
-    - WorkspaceSession: []
+    - InstallationSession: []
     responses:
       '200':
         description: Advertised metadata without changing the saved catalog.
@@ -338,14 +338,14 @@
           application/json:
             schema:
               $ref: '#/components/schemas/Error'
-/workspace/model-configurations:
+/installation/model-configurations:
   get:
     operationId: listModelConfigurations
     tags:
     - modelconfig
     summary: List saved model configurations
     security:
-    - WorkspaceSession: []
+    - InstallationSession: []
     responses:
       '200':
         description: Saved configurations and their binding references.
@@ -384,7 +384,7 @@
     - modelconfig
     summary: Save a model configuration
     security:
-    - WorkspaceSession: []
+    - InstallationSession: []
     requestBody:
       required: true
       content:
@@ -422,7 +422,7 @@
           application/json:
             schema:
               $ref: '#/components/schemas/Error'
-/workspace/model-configurations/{configurationId}:
+/installation/model-configurations/{configurationId}:
   parameters:
   - name: configurationId
     in: path
@@ -436,7 +436,7 @@
     - modelconfig
     summary: Read a saved model configuration
     security:
-    - WorkspaceSession: []
+    - InstallationSession: []
     responses:
       '200':
         description: The saved model selection and binding references.
@@ -474,7 +474,7 @@
     - modelconfig
     summary: Replace a saved model configuration
     security:
-    - WorkspaceSession: []
+    - InstallationSession: []
     requestBody:
       required: true
       content:
@@ -524,7 +524,7 @@
     - modelconfig
     summary: Remove a saved model configuration
     security:
-    - WorkspaceSession: []
+    - InstallationSession: []
     responses:
       '200':
         description: The configuration was removed.
@@ -563,14 +563,14 @@
           application/json:
             schema:
               $ref: '#/components/schemas/Error'
-/workspace/tool-capabilities:
+/installation/tool-capabilities:
   get:
     operationId: listToolCapabilities
     tags:
     - modelconfig
     summary: List model routing support by coding tool
     security:
-    - WorkspaceSession: []
+    - InstallationSession: []
     responses:
       '200':
         description: Coding tool protocols, adapter state and recorded evidence.
@@ -611,7 +611,7 @@
     - modelconfig
     summary: List a coding tool’s platform models
     security:
-    - WorkspaceSession: []
+    - InstallationSession: []
     parameters:
     - name: site
       in: query
@@ -658,7 +658,7 @@
     - modelconfig
     summary: List provider metadata from the OpenCode catalog
     security:
-    - WorkspaceSession: []
+    - InstallationSession: []
     responses:
       '200':
         description: Provider metadata and fetch time.
@@ -714,7 +714,7 @@
     - modelconfig
     summary: List one OpenCode provider’s models
     security:
-    - WorkspaceSession: []
+    - InstallationSession: []
     responses:
       '200':
         description: Provider model identifiers and labels. An unknown provider returns an empty list.
@@ -767,7 +767,7 @@
           application/json:
             schema:
               $ref: '#/components/schemas/Error'
-/embed-api/solo/{sessionId}/model-catalog:
+/embed-api/conversations/{sessionId}/model-catalog:
   servers:
   - url: /
   parameters:
@@ -778,12 +778,12 @@
     schema:
       type: string
   get:
-    operationId: getSoloEmbedModelCatalog
+    operationId: getConversationEmbedModelCatalog
     tags:
     - modelconfig
     summary: Read the model catalog scoped to this preview
     security:
-    - SoloEmbedBearer: []
+    - ConversationEmbedBearer: []
     responses:
       '200':
         description: Allowed model metadata and availability, with connection and credential details redacted.

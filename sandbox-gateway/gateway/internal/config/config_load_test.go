@@ -29,6 +29,11 @@ func TestBackendDefaultsAndIsolation(t *testing.T) {
 			t.Fatal("incorrect defaults")
 		}
 		cpu, mem, disk, err := c.ResourcePolicy().Resolve(c.DefaultImage(), 0, 0, 0)
+		if err == nil {
+			if err := c.ResourcePolicy().ValidateSaved(c.DefaultImage(), cpu, mem, disk); err != nil {
+				t.Fatalf("%s cannot start its own defaults: %v", driver, err)
+			}
+		}
 		if driver == "docker" && (err != nil || cpu != 0 || mem != 0 || disk != 0) {
 			t.Fatal("docker sandboxes must default to unlimited resources")
 		}

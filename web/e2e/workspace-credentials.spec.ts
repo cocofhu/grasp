@@ -25,12 +25,12 @@ const modelConnection = {
 }
 
 async function mockModelConnections(page: Page) {
-  await routeApi(page, '**/api/workspace/model-connections', async (route) => route.fulfill({ json: { items: [modelConnection] } }))
+  await routeApi(page, '**/api/installation/model-connections', async (route) => route.fulfill({ json: { items: [modelConnection] } }))
 }
 
 async function openCredentialList(page: Page) {
   await installWorkspaceApiDefaults(page)
-  await routeApi(page, '**/api/workspace/credentials', async (route) => route.fulfill({ json: { items: credentialItems } }))
+  await routeApi(page, '**/api/installation/credentials', async (route) => route.fulfill({ json: { items: credentialItems } }))
   await mockModelConnections(page)
   await page.goto('/workspace-config.html?view=/settings/credentials')
   await expect(page.getByTestId('workspace-credential-section-coding')).toBeVisible()
@@ -60,8 +60,8 @@ test('credential editing uses workspace settings, sends an explicit value and ke
   await installWorkspaceApiDefaults(page)
   const item = { id: 'cursor-api', purpose: 'tool_auth', toolId: 'cursor', secretKind: 'api_key', issuer: 'cursor', enabled: true, type: 'ai', name: 'Cursor API key', provider: 'cursor', envKey: 'GRASP_CURSOR_API_KEY', configured: true, masked: 'test-…1234' }
   const puts: unknown[] = []
-  await routeApi(page, '**/api/workspace/credentials', async (route) => route.fulfill({ json: { items: [item] } }))
-  await routeApi(page, '**/api/workspace/credentials/cursor-api', async (route) => {
+  await routeApi(page, '**/api/installation/credentials', async (route) => route.fulfill({ json: { items: [item] } }))
+  await routeApi(page, '**/api/installation/credentials/cursor-api', async (route) => {
     puts.push(route.request().postDataJSON())
     await route.fulfill({ json: { ...item, masked: 'test-…5678' } })
   })
@@ -250,10 +250,10 @@ test('a model API key can be replaced on a narrow screen while its value stays m
   await mockModelConnections(page)
   let masked = 'model-…5678'
   const puts: unknown[] = []
-  await routeApi(page, '**/api/workspace/credentials', async (route) => route.fulfill({
+  await routeApi(page, '**/api/installation/credentials', async (route) => route.fulfill({
     json: { items: credentialItems.map((item) => item.id === 'model-api' ? { ...item, masked } : item) },
   }))
-  await routeApi(page, '**/api/workspace/credentials/model-api', async (route) => {
+  await routeApi(page, '**/api/installation/credentials/model-api', async (route) => {
     puts.push(route.request().postDataJSON())
     masked = 'model-…9999'
     await route.fulfill({ json: { ...credentialItems.find((item) => item.id === 'model-api'), masked } })
@@ -287,17 +287,17 @@ test('the trash button deletes unfilled Agent CLI credentials and API accounts a
   const unfilled = { id: 'cursor-empty', purpose: 'tool_auth', toolId: 'cursor', secretKind: 'api_key', issuer: 'cursor', enabled: true, type: 'ai', name: '123123', provider: 'cursor', envKey: 'GRASP_CURSOR_API_KEY', configured: false }
   const deletes: string[] = []
   await installWorkspaceApiDefaults(page)
-  await routeApi(page, '**/api/workspace/credentials', async (route) => {
+  await routeApi(page, '**/api/installation/credentials', async (route) => {
     if (route.request().method() === 'GET') await route.fulfill({ json: { items: [cli, unfilled, empty, kept] } })
     else await route.fallback()
   })
   for (const id of ['empty-api', 'cursor-empty']) {
-    await routeApi(page, `**/api/workspace/credentials/${id}/account`, async (route) => {
+    await routeApi(page, `**/api/installation/credentials/${id}/account`, async (route) => {
       deletes.push(`${route.request().method()} ${new URL(route.request().url()).pathname}`)
       await route.fulfill({ json: { status: 'removed' } })
     })
   }
-  await routeApi(page, '**/api/workspace/model-connections', async (route) => route.fulfill({ json: { items: [] } }))
+  await routeApi(page, '**/api/installation/model-connections', async (route) => route.fulfill({ json: { items: [] } }))
   await page.goto('/workspace-config.html?view=/settings/credentials')
   const coding = page.getByTestId('workspace-credential-section-coding')
   const accounts = page.getByTestId('workspace-credential-section-api')
@@ -321,7 +321,7 @@ test('the trash button deletes unfilled Agent CLI credentials and API accounts a
 
   page.once('dialog', (dialog) => { void dialog.accept() })
   await removeUnfilled.click()
-  await expect.poll(() => deletes).toEqual(['DELETE /api/workspace/credentials/cursor-empty/account'])
+  await expect.poll(() => deletes).toEqual(['DELETE /api/installation/credentials/cursor-empty/account'])
   await expect(unfilledAlias).toHaveCount(0)
   await expect(page.getByTestId('toast-host')).toContainText('凭据已删除')
   await expect(coding.locator('.credentials-section-count')).toHaveText('1')
@@ -335,7 +335,7 @@ test('the trash button deletes unfilled Agent CLI credentials and API accounts a
   })
   await accounts.getByTestId('workspace-credential-delete-empty-api').click()
   expect(await confirmed).toBe('删除 API 账号「1」后，使用此 API 账号的模型配置会失效，绑定这些配置的 Agent 将无法运行。确认删除？')
-  await expect.poll(() => deletes).toEqual(['DELETE /api/workspace/credentials/cursor-empty/account', 'DELETE /api/workspace/credentials/empty-api/account'])
+  await expect.poll(() => deletes).toEqual(['DELETE /api/installation/credentials/cursor-empty/account', 'DELETE /api/installation/credentials/empty-api/account'])
   await expect(alias).toHaveCount(0)
   await expect(page.getByTestId('toast-host')).toContainText('API 账号已删除')
   await expect(accounts.locator('.credentials-section-count')).toHaveText('1')
@@ -352,8 +352,8 @@ test('an empty Cursor slot does not duplicate the current CursorDefault credenti
     { id: 'cursor-default', purpose: 'tool_auth', toolId: 'cursor', secretKind: 'api_key', type: 'ai', provider: 'cursor', name: 'CursorDefault', configured: true, masked: 'cursor-…1234' },
   ]
   const writes: string[] = []
-  page.on('request', request => { if (request.url().includes('/api/workspace/credentials') && request.method() !== 'GET') writes.push(request.method()) })
-  await routeApi(page, '**/api/workspace/credentials', async route => route.fulfill({ json: { items: rows } }))
+  page.on('request', request => { if (request.url().includes('/api/installation/credentials') && request.method() !== 'GET') writes.push(request.method()) })
+  await routeApi(page, '**/api/installation/credentials', async route => route.fulfill({ json: { items: rows } }))
   await page.goto('/workspace-config.html?view=/settings/credentials')
   const coding = page.getByTestId('workspace-credential-section-coding')
   await expect(page.getByTestId('workspace-credential-alias')).toHaveText(['CursorDefault'])
@@ -371,7 +371,7 @@ test('GitLab Host is configured with its token and can be changed without enteri
   const rows: Record<string, unknown>[] = []
   const creates: Record<string, unknown>[] = []
   const updates: Record<string, unknown>[] = []
-  await routeApi(page, '**/api/workspace/credentials', async route => {
+  await routeApi(page, '**/api/installation/credentials', async route => {
     if (route.request().method() === 'POST') {
       const body = route.request().postDataJSON()
       creates.push(body)
@@ -381,7 +381,7 @@ test('GitLab Host is configured with its token and can be changed without enteri
       await route.fulfill({ json: row })
     } else await route.fulfill({ json: { items: rows } })
   })
-  await routeApi(page, '**/api/workspace/credentials/gitlab-team', async route => {
+  await routeApi(page, '**/api/installation/credentials/gitlab-team', async route => {
     const body = route.request().postDataJSON()
     updates.push(body)
     rows[0] = { ...rows[0], host: new URL(body.host).origin }
@@ -420,15 +420,15 @@ async function mockCodexDevice(page: Page, rows: Record<string, unknown>[], poll
   const cancels: string[] = []
   await installWorkspaceApiDefaults(page)
   await mockModelConnections(page)
-  await routeApi(page, '**/api/workspace/credentials', async (route) => route.fulfill({ json: { items: rows } }))
-  await routeApi(page, '**/api/workspace/credentials/codex/device', async (route) => {
+  await routeApi(page, '**/api/installation/credentials', async (route) => route.fulfill({ json: { items: rows } }))
+  await routeApi(page, '**/api/installation/credentials/codex/device', async (route) => {
     if (route.request().method() === 'GET') return route.fulfill({ json: { enabled: true } })
     const body = route.request().postDataJSON()
     starts.push(body)
     await route.fulfill({ json: { sessionId: 'cdx-e2e', userCode: 'ABCD-1234', verificationUri: 'https://auth.openai.com/codex/device', expiresIn: 900, interval: 3 } })
   })
-  await routeApi(page, '**/api/workspace/credentials/codex/device/cdx-e2e/poll', async (route) => route.fulfill({ json: pollReply(starts[starts.length - 1] ?? {}) }))
-  await routeApi(page, '**/api/workspace/credentials/codex/device/cdx-e2e', async (route) => {
+  await routeApi(page, '**/api/installation/credentials/codex/device/cdx-e2e/poll', async (route) => route.fulfill({ json: pollReply(starts[starts.length - 1] ?? {}) }))
+  await routeApi(page, '**/api/installation/credentials/codex/device/cdx-e2e', async (route) => {
     cancels.push('cdx-e2e')
     await route.fulfill({ json: { status: 'cancelled' } })
   })

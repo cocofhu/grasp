@@ -10,6 +10,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/repositories/api/reporef"
 	"github.com/cocofhu/grasp/internal/runtime"
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/api/record"
@@ -25,7 +26,7 @@ func (s *Service) SetProjectValidator(validate func(context.Context, string, str
 
 // ProjectSandbox allocates compute independently of agents. No conversation
 // profile, token or provider is used to bootstrap the shared container.
-func (s *Service) ProjectSandbox(ctx context.Context, user, projectID string, repos []models.SessionRepo) (*sandboxrecord.Resident, error) {
+func (s *Service) ProjectSandbox(ctx context.Context, user, projectID string, repos []reporef.SessionRepo) (*sandboxrecord.Resident, error) {
 	if projectID == "" || user == "" {
 		return nil, errors.New("missing project ownership")
 	}
@@ -46,7 +47,7 @@ func (s *Service) ProjectSandbox(ctx context.Context, user, projectID string, re
 		return row, nil
 	}
 	if row == nil {
-		row = &sandboxrecord.Resident{ProjectID: &projectID, ProjectOwner: user, Name: sandbox.NewContainerName(), Token: mcp.NewToken(), Repos: repos, RepoURL: firstRepoURL(repos), Status: models.SandboxStatusCreating}
+		row = &sandboxrecord.Resident{ProjectID: &projectID, ProjectOwner: user, Name: sandbox.NewContainerName(), Token: mcp.NewToken(), Repos: repos, Status: models.SandboxStatusCreating}
 		if err := s.createSandboxRow(row); err != nil {
 			if existing, getErr := records.ProjectResident(ctx, user, projectID); getErr == nil && existing != nil {
 				return existing, nil
@@ -93,7 +94,7 @@ func (s *Service) startProject(row sandboxrecord.Resident) {
 	records := sandboxrecords.NewRecords(s.db)
 	fail := func(cause error) {
 		if changed, err := records.FailStart(row.ID, row.Name, truncErr(cause), true); err == nil && changed {
-			s.invokeSoloRecoveredHook(row.ID)
+			s.invokeConversationRecoveredHook(row.ID)
 		}
 	}
 	check := func(cause error) {
@@ -127,13 +128,13 @@ func (s *Service) startProject(row sandboxrecord.Resident) {
 		return
 	}
 	if saved {
-		s.invokeSoloRecoveredHook(row.ID)
+		s.invokeConversationRecoveredHook(row.ID)
 	}
 }
 
 // AcquireProject serializes recovery, then pins the guest while callers
 // perform Git or setup work. Other chats can enter during a long script.
-func (s *Service) AcquireProject(ctx context.Context, user, projectID string, repos []models.SessionRepo) (*sandbox.Sandbox, func(), error) {
+func (s *Service) AcquireProject(ctx context.Context, user, projectID string, repos []reporef.SessionRepo) (*sandbox.Sandbox, func(), error) {
 	row, err := s.ProjectSandbox(ctx, user, projectID, repos)
 	if err != nil {
 		return nil, nil, err
@@ -143,7 +144,7 @@ func (s *Service) AcquireProject(ctx context.Context, user, projectID string, re
 			return nil, nil, err
 		}
 	}
-	release, err := s.lockSoloRecovery(ctx, row.ID)
+	release, err := s.lockSandboxRecovery(ctx, row.ID)
 	if err != nil {
 		return nil, nil, err
 	}

@@ -115,9 +115,9 @@ YAML 中在各自的 `database` 段设置 `driver: postgres` 和 `dsn`。DSN 支
 | `storage.driver` | `GRASP_STORAGE_DRIVER` | `local` | 附件存储类型 |
 | `storage.blobs_root` | `GRASP_BLOBS_ROOT` | `data/blobs` | 附件文件目录，与数据库一起备份 |
 | `storage.max_file_bytes` | `GRASP_MAX_FILE_BYTES` | `134217728`（128 MiB） | 单个文件导入上限 |
-| `solo_backup.local_dir` | `GRASP_SOLO_BACKUP_DIR` | `data/solo-backups` | 沙箱工作区备份目录；S3 配置见完整环境变量表 |
-| `solo_backup.max_bytes` | `GRASP_SOLO_BACKUP_MAX_BYTES` | `4294967296`（4 GiB） | 单个压缩备份上限 |
-| `solo_backup.keep` | `GRASP_SOLO_BACKUP_KEEP` | `1` | 每个沙箱保留的成功恢复点，文件备份和 E2B 快照共用；取消运行删除全部 |
+| `sandbox_backup.local_dir` | `GRASP_SANDBOX_BACKUP_DIR` | `data/sandbox-backups` | 沙箱工作区备份目录；S3 配置见完整环境变量表 |
+| `sandbox_backup.max_bytes` | `GRASP_SANDBOX_BACKUP_MAX_BYTES` | `4294967296`（4 GiB） | 单个压缩备份上限 |
+| `sandbox_backup.keep` | `GRASP_SANDBOX_BACKUP_KEEP` | `1` | 每个沙箱保留的成功恢复点，文件备份和 E2B 快照共用；取消运行删除全部 |
 
 `GRASP_PUBLIC_ADVERTISE` 与 `GRASP_MCP_ADVERTISE` 可以不同：前者给浏览器使用，后者给沙箱使用。选择 gateway transport 不会替代沙箱到 Grasp 的 MCP / 运行时下载回连路径。
 
@@ -172,7 +172,7 @@ Grasp 默认不覆盖 CPU、内存或磁盘。设置页将内存填回 `0` 会�
 
 可在设置页调整沙箱空闲时长和容量。同一项目中的会话共享沙箱，后台探测失败时保留资源。
 
-Docker/K8s 只在手动停止时保存并校验工作区归档，再删除运行资源（K8s 包括 PVC），空闲不回收；E2B 空闲到期或停止时等完整快照持久化后暂停，不重复打包文件。`solo_backup.keep` 默认 1；运行中无周期备份，恢复始终使用最新成功版本。完整失败、恢复和取消语义见 [沙箱生命周期](docs/content/help/sandbox-lifecycle.md)。
+Docker/K8s 只在手动停止时保存并校验工作区归档，再删除运行资源（K8s 包括 PVC），空闲不回收；E2B 空闲到期或停止时等完整快照持久化后暂停，不重复打包文件。`sandbox_backup.keep` 默认 1；运行中无周期备份，恢复始终使用最新成功版本。完整失败、恢复和取消语义见 [沙箱生命周期](docs/content/help/sandbox-lifecycle.md)。
 
 ### 浏览器与其他平台选项
 
@@ -186,7 +186,7 @@ Docker/K8s 只在手动停止时保存并校验工作区归档，再删除运行
 | `browser.container_idle_ttl_seconds` | `600 秒` | 没有 tab 时清理缓存的 CDP 连接，不销毁沙箱 |
 | `browser.desktop_idle_ttl_seconds` | `0` | 没人观看时释放预览页面的时限；平台打开的页面关闭，Agent 自己的页面只断开连接；`0` 表示随沙箱保留 |
 
-GitHub 设备码登录（`github.oauth_client_id`，默认空）、Codex 登录续期（`codex_login`）和沙箱 S3 备份（`solo_backup.s3`）的字段与默认值见 [完整环境变量表](server/CONFIGURATION.md)。OpenCode 模型目录由 `sandbox.opencode_catalog_url` / `GRASP_OPENCODE_CATALOG_URL` 指定，未配置时使用 `https://models.dev/api.json`。
+GitHub 设备码登录（`github.oauth_client_id`，默认空）、Codex 登录续期（`codex_login`）和沙箱 S3 备份（`sandbox_backup.s3`）的字段与默认值见 [完整环境变量表](server/CONFIGURATION.md)。OpenCode 模型目录由 `sandbox.opencode_catalog_url` / `GRASP_OPENCODE_CATALOG_URL` 指定，未配置时使用 `https://models.dev/api.json`。
 
 ## Gateway 公共配置
 
@@ -324,7 +324,7 @@ CPU 为正整数核数，内存为 MiB，`diskGi` 是构建探针验证的最低
 | `INNER_DOCKER_STORAGE_DRIVER` | `vfs` | 内层 Docker 存储驱动 |
 | `PREVIEW_DIRECT` / `PREVIEW_PORT` | 空 | 直连预览注入开关与应用端口，由平台预览配置决定 |
 
-模型 API key、工具登录文件、Git Token 和 SSH 私钥在工作区「凭据」中管理。Git 凭据由仓库绑定，模型凭据由具名模型配置选择；它们不属于这份平台部署配置。
+模型 API key、工具登录文件、Git Token 和 SSH 私钥在平台「凭据」中管理。Git 凭据由仓库绑定，模型凭据由具名模型配置选择；它们不属于这份平台部署配置。
 
 镜像负责系统依赖与原始 `grasp-bootstrap.sh`，运行逻辑由 Grasp 发布的 runtime bundle 提供。热更新不会重跑首次启动中的凭据、clone、dockerd、code-server 初始化；详见 [镜像与运行时包](sandbox-gateway/sandbox/README.md#镜像与运行时包)。
 

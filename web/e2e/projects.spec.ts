@@ -149,7 +149,7 @@ test('New chat offers project creation when the account has no projects', async 
   await routeApi(page, '**/api/projects', route => route.fulfill({ json: { projects: [] } }))
   await routeApi(page, '**/api/repositories', route => route.fulfill({ json: [] }))
   await page.goto('/workspace-config.html?view=' + encodeURIComponent('/dashboard?new=1'))
-  await expect(page.getByTestId('solo-create-modal')).toHaveCount(0)
+  await expect(page.getByTestId('conversation-create-modal')).toHaveCount(0)
   await page.getByTestId('chat-new-project').click()
   await expect(page.getByTestId('workspace-name')).toBeEditable()
   await expect(page.getByTestId('chat-new-project')).toHaveCount(0)
@@ -160,22 +160,22 @@ test('chat search stays in the sidebar, and the retired list opens home', async 
   const chat = { id: 'abc', projectId: shop.id, spaceId: root.id, title: 'Current chat', agentName: 'Builder', status: 'running', busy: true }
   const history = { ...chat, id: 'old', title: 'Old notes', status: 'closed', busy: false, workspaceDeleted: true }
   await routeApi(page, '**/api/projects', route => route.fulfill({ json: { projects: [shop] } }))
-  await routeApi(page, '**/api/solo/sessions', route => route.fulfill({ json: { sessions: [chat, history] } }))
-  await page.goto('/workspace-config.html?view=/solo')
+  await routeApi(page, '**/api/conversations', route => route.fulfill({ json: { sessions: [chat, history] } }))
+  await page.goto('/workspace-config.html?view=/conversations')
   const home = page.getByTestId('dashboard')
   await expect(home).toBeVisible()
   await page.getByTestId('home-input').fill('Unsent draft')
   const sidebar = await openSidebar(page)
   await expect(sidebar.getByTestId('project-chat-abc')).toBeVisible()
   await expect(home).not.toContainText(chat.title)
-  await expect(page.getByTestId('solo-list')).toHaveCount(0)
-  await expect(page.locator('a[href="/solo"]')).toHaveCount(0)
+  await expect(page.getByTestId('conversation-list')).toHaveCount(0)
+  await expect(page.locator('a[href="/conversations"]')).toHaveCount(0)
   await sidebar.getByTestId('search-chats').click()
   const search = sidebar.getByRole('searchbox')
   await expect(search).toBeFocused()
-  await expect(sidebar.getByTestId('chat-result-old')).toHaveAttribute('href', '/solo/old')
+  await expect(sidebar.getByTestId('chat-result-old')).toHaveAttribute('href', '/conversations/old')
   await search.fill('current')
-  await expect(sidebar.getByTestId('chat-result-abc')).toHaveAttribute('href', '/solo/abc')
+  await expect(sidebar.getByTestId('chat-result-abc')).toHaveAttribute('href', '/conversations/abc')
   await expect(sidebar.getByTestId('project-chat-abc')).toHaveCount(0)
   await search.press('Escape')
   await expect(sidebar.getByTestId('search-chats')).toBeFocused()
@@ -187,7 +187,7 @@ test('chat search stays in the sidebar, and the retired list opens home', async 
   const child = sidebar.locator('.space-heading').filter({ has: page.getByTestId('space-toggle-mobile') })
   if (await page.evaluate(() => matchMedia('(hover: hover)').matches)) await child.hover()
   await child.locator('a.compose').click()
-  const modal = page.getByTestId('solo-create-modal')
+  const modal = page.getByTestId('conversation-create-modal')
   await expect(modal.locator('select').first()).toHaveValue('mobile')
   await page.keyboard.press('Escape')
   await expect(modal).toHaveCount(0)
@@ -204,7 +204,7 @@ test('the sidebar shows branches only on child workspaces and omits chat models 
     status: 'running', backend: 'opencode', initialModelId: 'deepseek/deepseek-flash', createdAt: new Date().toISOString(),
   }
   await routeApi(page, '**/api/projects', route => route.fulfill({ json: { projects: [project] } }))
-  await routeApi(page, '**/api/solo/sessions', route => route.fulfill({ json: { sessions: [chat] } }))
+  await routeApi(page, '**/api/conversations', route => route.fulfill({ json: { sessions: [chat] } }))
   await page.goto('/workspace-config.html?view=/dashboard')
   const sidebar = await openSidebar(page)
   const toggle = sidebar.getByTestId('space-toggle-root')
@@ -253,7 +253,7 @@ test('project expansion preserves the draft and an agent-created conversation op
     id: 'source',
     title: 'Checkout',
     userId: 'workspace-config-test',
-    agentName: 'Solo',
+    agentName: 'Assistant',
     projectId: shop.id,
     spaceId: root.id,
     status: 'running',
@@ -272,10 +272,10 @@ test('project expansion preserves the draft and an agent-created conversation op
   let started = false
   await routeApi(page, '**/api/projects', (route) => route.fulfill({ json: { projects: [shop] } }))
   const modelBinding = { kind: 'configuration', configurationId: 'shared' }
-  await routeApi(page, '**/api/workspace/credentials', (route) =>
+  await routeApi(page, '**/api/installation/credentials', (route) =>
     route.fulfill({ json: { items: [{ id: 'key', configured: true }] } }),
   )
-  await routeApi(page, '**/api/workspace/model-configurations', (route) =>
+  await routeApi(page, '**/api/installation/model-configurations', (route) =>
     route.fulfill({
       json: {
         items: [
@@ -296,16 +296,16 @@ test('project expansion preserves the draft and an agent-created conversation op
   await routeApi(page, '**/api/agents', (route) =>
     route.fulfill({
       json: [
-        { name: 'Solo', modelBinding, capabilities: { tools: ['agent_handoff'] } },
+        { name: 'Assistant', modelBinding, capabilities: { tools: ['agent_handoff'] } },
         { name: 'Reviewer', modelBinding },
       ],
     }),
   )
-  await routeApi(page, '**/api/solo/sessions**', async (route) => {
+  await routeApi(page, '**/api/conversations**', async (route) => {
     const path = new URL(route.request().url()).pathname
     const post = route.request().method() === 'POST'
     if (post) requests.push({ path, data: route.request().postDataJSON() })
-    if (path === '/api/solo/sessions') {
+    if (path === '/api/conversations') {
       if (post) return route.fulfill({ json: source })
       return route.fulfill({
         json: { sessions: started ? [target, source] : [source], maxSandboxes: 5, usedSandboxes: 1 },
@@ -320,7 +320,7 @@ test('project expansion preserves the draft and an agent-created conversation op
   })
 
   let announce: (() => void) | undefined
-  await page.routeWebSocket('**/api/solo/sessions/*/chat*', (socket) => {
+  await page.routeWebSocket('**/api/conversations/*/chat*', (socket) => {
     if (socket.url().includes('/source/')) {
       announce = () => {
         started = true
@@ -345,10 +345,10 @@ test('project expansion preserves the draft and an agent-created conversation op
     await expect(page.getByTestId('project-chat-source')).toHaveCount(0)
     await expect(home).toHaveValue('    Inspect totals  \n')
     await toggle.click()
-    await expect(page.getByTestId('project-chat-source').locator('.solo-dot')).toBeVisible()
+    await expect(page.getByTestId('project-chat-source').locator('.conversation-dot')).toBeVisible()
   }
   await page.getByTestId('home-send').click()
-  const composer = page.getByTestId('solo-input')
+  const composer = page.getByTestId('conversation-input')
   await expect(composer).toBeEnabled()
   await expect.poll(() => requests.length).toBe(2)
   await expect.poll(() => !!announce).toBe(true)
@@ -362,9 +362,9 @@ test('project expansion preserves the draft and an agent-created conversation op
   await expect(info.getByTestId('conversation-child')).toBeVisible()
   await info.getByTestId('conversation-close').click()
   await expect(info).toHaveCount(0)
-  await expect(page.getByTestId('solo-close-modal')).toBeVisible()
+  await expect(page.getByTestId('conversation-close-modal')).toBeVisible()
   await page.keyboard.press('Escape')
-  await expect(page.getByTestId('solo-close-modal')).toHaveCount(0)
+  await expect(page.getByTestId('conversation-close-modal')).toHaveCount(0)
   await toggle.click()
   const link = info.getByTestId('handoff-conversation')
   await expect(link).toContainText('Review')
@@ -373,17 +373,17 @@ test('project expansion preserves the draft and an agent-created conversation op
   await expect(page.getByTestId('manual-handoff')).toHaveCount(0)
   await link.click()
   await expect(info).toHaveCount(0)
-  await expect(page.getByTestId('solo-transcript').getByText('Review totals')).toBeVisible()
+  await expect(page.getByTestId('conversation-transcript').getByText('Review totals')).toBeVisible()
   await expect(composer).toHaveValue('')
   await expect(link).toHaveCount(0)
-  expect(requests.map((item) => item.path)).toEqual(['/api/solo/sessions', '/api/solo/sessions/source/turns'])
+  expect(requests.map((item) => item.path)).toEqual(['/api/conversations', '/api/conversations/source/turns'])
   expect(requests[0]?.data).toMatchObject({ projectId: 'shop', spaceId: 'root' })
   expect(requests[0]?.data).not.toHaveProperty('text')
   expect(requests[1]?.data.text).toBe('    Inspect totals  \n')
   await composer.fill('    Review tax rounding  \n')
-  await page.getByTestId('solo-send').click()
+  await page.getByTestId('conversation-send').click()
   await expect.poll(() => requests.length).toBe(3)
-  expect(requests[2]?.path).toBe('/api/solo/sessions/target/turns')
+  expect(requests[2]?.path).toBe('/api/conversations/target/turns')
   expect(requests[2]?.data).toEqual({ text: '    Review tax rounding  \n', images: [], clientMessageId: expect.any(String) })
 })
 
@@ -504,4 +504,61 @@ test('removal previews chats outside the sidebar and keeps children and history 
   expect(requests).toEqual([{ expectedSpaceIds: ['mobile'], deleteChildren: false, deleteSessions: false }])
   await expect(sidebar.getByTestId('space-toggle-mobile')).toHaveCount(0)
   await expect(sidebar.getByTestId('space-toggle-nested')).toBeVisible()
+})
+
+test('wake and keep-alive affect the project sandbox while close and restart target only the chat', async ({ page }) => {
+  await installWorkspaceApiDefaults(page)
+  await routeApi(page, '**/api/projects', route => route.fulfill({ json: { projects: [shop] } }))
+  const sandbox = {
+    id: 72, name: 'shop-runtime', status: 'stopped', containerStatus: 'exited',
+    recoveryKind: 'snapshot', keepAlive: false, connected: false, hasCodeServer: false,
+  }
+  const chat = {
+    id: 'checkout', title: 'Checkout', agentName: 'Assistant', userId: 'workspace-config-test',
+    projectId: shop.id, spaceId: root.id, status: 'running', sandboxId: sandbox.id, busy: false, waiting: 0,
+  }
+  const snapshot = () => ({ ...chat, sandbox: { ...sandbox, paused: sandbox.status === 'stopped' } })
+  const writes: string[] = []
+  await routeApi(page, '**/api/sandboxes/72/{wake,keep-alive}', async route => {
+    const request = route.request()
+    const path = new URL(request.url()).pathname
+    writes.push(`${request.method()} ${path}`)
+    if (path.endsWith('/wake')) {
+      expect(request.postData()).toBeNull()
+      Object.assign(sandbox, { status: 'running', containerStatus: 'running', connected: true })
+    } else {
+      expect(request.postDataJSON()).toEqual({ keepAlive: true })
+      sandbox.keepAlive = true
+    }
+    await route.fulfill({ json: { ...sandbox, profile: 'test', busy: false, hasAcp: true, createdAt: '', updatedAt: '' } })
+  })
+  await routeApi(page, '**/api/conversations**', async route => {
+    const path = new URL(route.request().url()).pathname
+    if (path === '/api/conversations') return route.fulfill({ json: { sessions: [snapshot()], maxSandboxes: 5, usedSandboxes: 1 } })
+    if (path.endsWith('/messages')) return route.fulfill({ json: { messages: [], hasMore: false } })
+    if (path.endsWith('/resources')) return route.fulfill({ json: { artifacts: [] } })
+    if (route.request().method() === 'POST') {
+      writes.push(`POST ${path}`)
+      chat.status = path.endsWith('/close') ? 'closed' : 'running'
+    }
+    await route.fulfill({ json: snapshot() })
+  })
+  await page.routeWebSocket('**/api/conversations/*/chat*', socket => {
+    socket.send(JSON.stringify({ type: 'session', event: 'queue_state', streamId: 'stream', sessionGeneration: 1, revision: 1, busy: false, items: [] }))
+  })
+  await page.goto('/workspace-config.html?view=/conversations/checkout')
+  await page.getByTestId('conversation-wake-sandbox').click()
+  await expect(page.getByTestId('conversation-wake-sandbox')).toHaveCount(0)
+  await page.getByTestId('sandbox-info-toggle').click()
+  const toggle = page.getByTestId('sandbox-info-keep-alive')
+  await toggle.click()
+  await expect(toggle).toBeChecked()
+  await page.getByTestId('conversation-close').click()
+  await page.getByTestId('conversation-close-confirm').click()
+  await page.getByTestId('conversation-restart').click()
+  await expect(page.getByTestId('conversation-input')).toBeEditable()
+  expect(writes).toEqual([
+    'POST /api/sandboxes/72/wake', 'PUT /api/sandboxes/72/keep-alive',
+    'POST /api/conversations/checkout/close', 'POST /api/conversations/checkout/restart',
+  ])
 })

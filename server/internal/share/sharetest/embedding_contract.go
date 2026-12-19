@@ -23,7 +23,7 @@ func checkEmbedExchange(t *testing.T, embedding api.Embedding) {
 	t.Helper()
 	ctx := t.Context()
 	input := api.EmbedClaims{
-		Kind: api.EmbedSolo, SessionID: " contract-session ",
+		Kind: api.EmbedConversation, SessionID: " contract-session ",
 		Username: " owner ", GraspOrigin: " https://grasp.test/ ",
 		ExpiresAt: time.Unix(0, 0),
 	}
@@ -34,7 +34,7 @@ func checkEmbedExchange(t *testing.T, embedding api.Embedding) {
 		t.Fatalf("IssueTicket expiry %v, error %v", expiresAt, err)
 	}
 	expected := api.EmbedClaims{
-		Kind: api.EmbedSolo, SessionID: "contract-session", Username: "owner",
+		Kind: api.EmbedConversation, SessionID: "contract-session", Username: "owner",
 		GraspOrigin: "https://grasp.test", ExpiresAt: expiresAt,
 	}
 	for range 2 {
@@ -70,9 +70,9 @@ func checkEmbedExchange(t *testing.T, embedding api.Embedding) {
 func checkEmbedInvalidScope(t *testing.T, embedding api.Embedding) {
 	t.Helper()
 	for _, claims := range []api.EmbedClaims{
-		{Kind: api.EmbedSolo, SessionID: "session", GraspOrigin: "https://grasp.test"},
-		{Kind: api.EmbedSolo, SessionID: " ", Username: "user", GraspOrigin: "https://grasp.test"},
-		{Kind: api.EmbedSolo, SessionID: "session", Username: "user"},
+		{Kind: api.EmbedConversation, SessionID: "session", GraspOrigin: "https://grasp.test"},
+		{Kind: api.EmbedConversation, SessionID: " ", Username: "user", GraspOrigin: "https://grasp.test"},
+		{Kind: api.EmbedConversation, SessionID: "session", Username: "user"},
 	} {
 		ticket, expiresAt, err := embedding.IssueTicket(t.Context(), claims)
 		if ticket != "" || !expiresAt.IsZero() {

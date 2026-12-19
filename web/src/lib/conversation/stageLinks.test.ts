@@ -29,7 +29,7 @@ describe('isLoopbackUrl', () => {
     for (const u of ['http://127.0.0.1:5173/', 'https://localhost/x', 'http://0.0.0.0:3000', 'http://[::1]:8080/', 'http://app.localhost:3000', 'http://127.1.2.3/']) {
       expect(isLoopbackUrl(u)).toBe(true)
     }
-    for (const u of ['https://github.com/', 'http://127.0.0.1.evil.com/', 'ftp://localhost/', '/solo/s2', 'not a url', 'http://10.0.0.1/']) {
+    for (const u of ['https://github.com/', 'http://127.0.0.1.evil.com/', 'ftp://localhost/', '/conversations/s2', 'not a url', 'http://10.0.0.1/']) {
       expect(isLoopbackUrl(u)).toBe(false)
     }
   })

@@ -95,7 +95,7 @@ export interface operations {
                 timezone?: components["parameters"]["TokenStatsTimezoneQuery"];
                 /** @description Timezone fallback in minutes east of UTC. */
                 utcOffsetMinutes?: components["parameters"]["TokenStatsOffsetQuery"];
-                /** @description Filter by solo or all sources. */
+                /** @description Filter by conversation or all sources. */
                 source?: components["parameters"]["TokenStatsSourceQuery"];
                 /** @description Filter by recorded status, such as ok, failed, or cancelled. */
                 status?: components["parameters"]["TokenStatsStatusQuery"];
@@ -124,7 +124,7 @@ export interface operations {
             400: components["responses"]["TokenStatsInvalidQuery"];
             401: components["responses"]["ArtifactUnauthorized"];
             403: components["responses"]["ArtifactCrossOrigin"];
-            500: components["responses"]["WorkspaceDetailsUnavailable"];
+            500: components["responses"]["InstallationDetailsUnavailable"];
             503: components["responses"]["TokenStatsAggregationTimeout"];
         };
     };
@@ -143,7 +143,7 @@ export interface operations {
                 timezone?: components["parameters"]["TokenStatsTimezoneQuery"];
                 /** @description Timezone fallback in minutes east of UTC. */
                 utcOffsetMinutes?: components["parameters"]["TokenStatsOffsetQuery"];
-                /** @description Filter by solo or all sources. */
+                /** @description Filter by conversation or all sources. */
                 source?: components["parameters"]["TokenStatsSourceQuery"];
                 /** @description Filter by recorded status, such as ok, failed, or cancelled. */
                 status?: components["parameters"]["TokenStatsStatusQuery"];
@@ -178,7 +178,7 @@ export interface operations {
             400: components["responses"]["TokenStatsInvalidQuery"];
             401: components["responses"]["ArtifactUnauthorized"];
             403: components["responses"]["ArtifactCrossOrigin"];
-            500: components["responses"]["WorkspaceDetailsUnavailable"];
+            500: components["responses"]["InstallationDetailsUnavailable"];
             503: components["responses"]["TokenStatsAggregationTimeout"];
         };
     };
@@ -202,7 +202,7 @@ export interface operations {
             };
             401: components["responses"]["ArtifactUnauthorized"];
             403: components["responses"]["ArtifactCrossOrigin"];
-            500: components["responses"]["WorkspaceDetailsUnavailable"];
+            500: components["responses"]["InstallationDetailsUnavailable"];
         };
     };
     replaceTokenPricing: {
@@ -246,7 +246,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            500: components["responses"]["WorkspaceDetailsUnavailable"];
+            500: components["responses"]["InstallationDetailsUnavailable"];
             503: components["responses"]["ArtifactServerHalting"];
         };
     };

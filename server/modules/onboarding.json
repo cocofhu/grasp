@@ -9,13 +9,13 @@
   ],
   "routes": [
     "/api/agent-teams/bootstrap",
-    "/api/workspace/bootstrap-onboarding"
+    "/api/installation/bootstrap-onboarding"
   ],
   "tables": [],
   "deps": [
     "agentcatalog",
     "modelconfig",
     "runtime",
-    "workspace"
+    "installation"
   ]
 }

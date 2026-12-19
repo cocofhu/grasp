@@ -402,7 +402,7 @@
         "summary": "一把便宜 Key 跑全链路，跳过 Git 照看预览！",
         "dialogue": [
           [["DeepSeek娘", "就一把便宜Key还没绑Git，只能发呆吗？"]],
-          [["千问娘", "全员和Solo都能共用同一默认模型组！"]],
+          [["千问娘", "全员和Conversation都能共用同一默认模型组！"]],
           [["DeepSeek娘", "真假？不绑库靠一把便宜Key也能做预览？"]],
           [["千问娘", "一把Key跑通全链路，低成本先爽玩起来！"]]
         ]
@@ -412,7 +412,7 @@
         "summary": "One budget API key runs the whole flow—even previews without Git!",
         "dialogue": [
           [["DeepSeek-chan", "I only have one budget key and no Git repo—am I stuck?"]],
-          [["Qwen-chan", "Every agent and Solo mode can share that one default model group!"]],
+          [["Qwen-chan", "Every agent and Conversation mode can share that one default model group!"]],
           [["DeepSeek-chan", "Seriously?! One budget key with zero Git still builds live previews?"]],
           [["Qwen-chan", "One key unlocks the whole ride—jump in cheap and have fun!"]]
         ]

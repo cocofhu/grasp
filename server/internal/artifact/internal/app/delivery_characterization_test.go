@@ -9,26 +9,27 @@ import (
 	"testing"
 	"time"
 
+	"gorm.io/gorm"
+	"gorm.io/gorm/logger"
+
 	"github.com/cocofhu/grasp/internal/artifact/api"
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/sandboxops"
-	"gorm.io/gorm"
-	"gorm.io/gorm/logger"
 )
 
 const (
-	deliverySessionID = "solo-session"
+	deliverySessionID = "conversation-session"
 	deliveryAsset     = "delivery-artifact"
 
 	insertReceipt = "INSERT INTO artifact_deliveries"
 	selectReceipt = "SELECT * FROM artifact_deliveries"
 
-	selectReply = "SELECT * FROM solo_messages"
-	updateReply = "UPDATE solo_messages"
-	insertReply = "INSERT INTO solo_messages"
+	selectReply = "SELECT * FROM conversation_messages"
+	updateReply = "UPDATE conversation_messages"
+	insertReply = "INSERT INTO conversation_messages"
 )
 
 func TestArtifactDeliveryPersistence(t *testing.T) {
@@ -57,7 +58,7 @@ func TestArtifactDeliveryPersistence(t *testing.T) {
 			})
 			f := newDeliveryFixture(t, db)
 
-			f.checkSoloDelivery()
+			f.checkConversationDelivery()
 		})
 	}
 }
@@ -155,18 +156,18 @@ func (f *deliveryFixture) assertReceipts(db *gorm.DB, turnID string, want int64)
 	}
 }
 
-func (f *deliveryFixture) checkSoloDelivery() {
+func (f *deliveryFixture) checkConversationDelivery() {
 	f.t.Helper()
 	oldFile := models.ArtifactAttachment{ArtifactID: "old-artifact", Revision: 1, Name: "old.txt", Kind: models.ArtifactKindText}
-	old := models.SoloMessage{ID: "reply:solo-existing", SessionID: "solo-session", TurnID: "solo-existing", ContextID: "old-context",
-		Role: models.SoloMessageRoleAssistant, Content: "existing reply", Files: []models.ArtifactAttachment{oldFile}}
+	old := models.ConversationMessage{ID: "reply:conversation-existing", SessionID: "conversation-session", TurnID: "conversation-existing", ContextID: "old-context",
+		Role: models.ConversationMessageRoleAssistant, Content: "existing reply", Files: []models.ArtifactAttachment{oldFile}}
 	if err := f.db.Create(&old).Error; err != nil {
 		f.t.Fatal(err)
 	}
-	failure := errors.New("last Solo reply write failed")
+	failure := errors.New("last Conversation reply write failed")
 	rejectCreate, rejectUpdate := true, false
 	reject := func(tx *gorm.DB) {
-		if tx.Statement.Table == "solo_messages" {
+		if tx.Statement.Table == "conversation_messages" {
 			f.assertReceipts(tx.Session(&gorm.Session{NewDB: true, Logger: logger.Discard}), f.turn.TurnID, 1)
 			_ = tx.AddError(failure)
 		}
@@ -185,36 +186,36 @@ func (f *deliveryFixture) checkSoloDelivery() {
 	}); err != nil {
 		f.t.Fatal(err)
 	}
-	f.turn = api.Turn{SessionID: old.SessionID, TurnID: "solo-new", ContextID: "new-context"}
-	f.send("solo-new-rollback", "original", failure, false, insertReceipt, selectReply, updateReply)
+	f.turn = api.Turn{SessionID: old.SessionID, TurnID: "conversation-new", ContextID: "new-context"}
+	f.send("conversation-new-rollback", "original", failure, false, insertReceipt, selectReply, updateReply)
 	f.assertReceipts(f.db, f.turn.TurnID, 0)
-	var reply models.SoloMessage
+	var reply models.ConversationMessage
 	if err := f.db.First(&reply, "id = ?", "reply:"+f.turn.TurnID).Error; !errors.Is(err, gorm.ErrRecordNotFound) {
 		f.t.Fatalf("new reply after rollback: %+v, %v", reply, err)
 	}
 	rejectCreate = false
-	f.send("solo-new-commit", "original", nil, true, insertReceipt, selectReply, updateReply, insertReply)
-	f.send("solo-duplicate", "another caption", nil, false, insertReceipt, selectReceipt)
+	f.send("conversation-new-commit", "original", nil, true, insertReceipt, selectReply, updateReply, insertReply)
+	f.send("conversation-duplicate", "another caption", nil, false, insertReceipt, selectReceipt)
 	f.assertReceipts(f.db, f.turn.TurnID, 1)
 	f.assertReply("reply:"+f.turn.TurnID, f.turn.ContextID, "", f.withCaption("original"))
 
 	f.turn = api.Turn{SessionID: old.SessionID, TurnID: old.TurnID, ContextID: "new-context"}
 	rejectUpdate = true
-	f.send("solo-existing-rollback", "original", failure, false, insertReceipt, selectReply)
+	f.send("conversation-existing-rollback", "original", failure, false, insertReceipt, selectReply)
 	f.assertReceipts(f.db, f.turn.TurnID, 0)
 	f.assertReply(old.ID, old.ContextID, old.Content, oldFile)
 	rejectUpdate = false
-	f.send("solo-existing-commit", "original", nil, true, insertReceipt, selectReply, updateReply)
+	f.send("conversation-existing-commit", "original", nil, true, insertReceipt, selectReply, updateReply)
 	f.assertReply(old.ID, old.ContextID, old.Content, oldFile, f.withCaption("original"))
 }
 
 func (f *deliveryFixture) assertReply(id, contextID, content string, files ...models.ArtifactAttachment) {
 	f.t.Helper()
-	var row models.SoloMessage
+	var row models.ConversationMessage
 	if err := f.db.First(&row, "id = ?", id).Error; err != nil {
 		f.t.Fatal(err)
 	}
-	if row.SessionID != f.turn.SessionID || row.TurnID != f.turn.TurnID || row.Role != models.SoloMessageRoleAssistant ||
+	if row.SessionID != f.turn.SessionID || row.TurnID != f.turn.TurnID || row.Role != models.ConversationMessageRoleAssistant ||
 		row.ContextID != contextID || row.Content != content || !slices.Equal(row.Files, files) {
 		f.t.Errorf("reply %q = %+v, want the saved context %q, content %q, files %v", id, row, contextID, content, files)
 	}

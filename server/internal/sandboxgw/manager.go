@@ -10,18 +10,16 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/envauth"
-	"github.com/cocofhu/grasp/internal/repository"
-
-	hostingapi "github.com/cocofhu/grasp/internal/codehosting/api"
-
 	"github.com/google/uuid"
 	"github.com/rs/zerolog/log"
 
 	"github.com/cocofhu/grasp/internal/blob"
+	hostingapi "github.com/cocofhu/grasp/internal/codehosting/api"
 	"github.com/cocofhu/grasp/internal/config"
+	"github.com/cocofhu/grasp/internal/envauth"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/repositories/api/reporef"
 )
 
 // containerPrefix labels approving-managed sandboxes so they can be listed and
@@ -238,7 +236,7 @@ func ApplyRepoEnv(env map[string]string, repos []RepoSpec) {
 
 // RepoNameFromURL derives a workspace subdir name from a clone URL: the last
 // path segment without a trailing ".git". Empty when it can't be derived.
-func RepoNameFromURL(raw string) string { return repository.RepoNameFromURL(raw) }
+func RepoNameFromURL(raw string) string { return reporef.RepoNameFromURL(raw) }
 
 // EncodeRepos serializes repos into the GIT_REPOS env var consumed by the
 // sandbox startup script: comma-separated "name|url|branch" entries.

@@ -134,7 +134,7 @@ func TestInstalledSchemaRejectsDrift(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer func() { _ = database.Close(db) }()
-			if err := db.Exec("UPDATE workspaces SET name = 'saved'").Error; err != nil {
+			if err := db.Exec("UPDATE installation_profiles SET name = 'saved'").Error; err != nil {
 				t.Fatal(err)
 			}
 			if deployment, err := database.OpenExisting(cfg); err != nil {
@@ -142,12 +142,12 @@ func TestInstalledSchemaRejectsDrift(t *testing.T) {
 			} else {
 				_ = database.Close(deployment)
 			}
-			if err := db.Exec("ALTER TABLE workspaces DROP COLUMN description").Error; err != nil {
+			if err := db.Exec("ALTER TABLE installation_profiles DROP COLUMN description").Error; err != nil {
 				t.Fatal(err)
 			}
 			assertRefused(t, cfg, files)
 			var name string
-			if err := db.Raw("SELECT name FROM workspaces").Scan(&name).Error; err != nil || name != "saved" || db.Migrator().HasColumn("workspaces", "description") {
+			if err := db.Raw("SELECT name FROM installation_profiles").Scan(&name).Error; err != nil || name != "saved" || db.Migrator().HasColumn("installation_profiles", "description") {
 				t.Fatalf("startup modified a divergent installation: name=%q err=%v", name, err)
 			}
 		})
@@ -171,7 +171,7 @@ func TestInstallationRequiresExactStructureAndIdentity(t *testing.T) {
 		"INSERT INTO grasp_bootstrap SELECT 2, fingerprint, complete FROM grasp_bootstrap",
 		"DROP TABLE task_spaces",
 		"DROP INDEX idx_delivery_turn",
-		"CREATE UNIQUE INDEX new_index ON workspaces(name)",
+		"CREATE UNIQUE INDEX new_index ON installation_profiles(name)",
 		"ALTER TABLE artifacts ADD COLUMN unexpected TEXT",
 		"CREATE TABLE foreign_table (id INT)",
 		"CREATE VIEW foreign_view AS SELECT 1",
@@ -212,7 +212,7 @@ func TestInterruptedInstallationRequiresMatchingTablesAndEmptyStorage(t *testing
 		t.Fatal(err)
 	}
 	assertRefused(t, cfg, t.TempDir())
-	if db.Migrator().HasTable("workspaces") || db.Migrator().HasColumn("projects", "name") {
+	if db.Migrator().HasTable("installation_profiles") || db.Migrator().HasColumn("projects", "name") {
 		t.Fatal("bootstrap wrote to an unrecognized partial installation")
 	}
 }

@@ -4,7 +4,7 @@ navTitle: Module architecture
 description: Responsibilities and dependency direction of the web front end, each server layer, sandbox-gateway and the in-sandbox backend, module by module.
 section: start
 order: 45
-keywords: [modules, packages, server/internal, soloflow, runtime, sandbox, gateway, driver, backend, ACP, Vue]
+keywords: [modules, packages, server/internal, conversationops, runtime, sandbox, gateway, driver, backend, ACP, Vue]
 ---
 
 This page walks through Grasp by code module. For the overall split and connection directions, see [Architecture](/en/guide/architecture/). The diagram runs left to right from the web front end through the four server layers to sandbox-gateway and the in-sandbox backend. Solid lines show calls and dependencies; the dashed line shows sandboxes calling back to the control plane.
@@ -65,7 +65,7 @@ The code lives in `server/`: a Go service using Gin for HTTP and GORM for data a
 
 ### Orchestration and sessions {#server-orchestration}
 
-The `repositories` module stores Git repository settings. The `projects` module manages workspaces, repository checkouts, setup, merges and removal. `sandboxops` allocates a sandbox per project and binds native chats. `solo` stores conversations and source IDs, `soloflow` opens sessions and dispatches tasks, `chatsession` owns queues and delivery receipts, and `mcp` verifies tool grants.
+The `repositories` module stores Git repository settings. The `projects` module manages workspaces, repository checkouts, setup, merges and removal. `sandboxops` allocates a sandbox per project and binds native chats. `conversation` stores conversations and source IDs, `conversationops` opens sessions and dispatches tasks, `chatsession` owns queues and delivery receipts, and `mcp` verifies tool grants.
 
 
 | Package | Responsibility |
@@ -84,7 +84,7 @@ The `repositories` module stores Git repository settings. The `projects` module 
 | --- | --- |
 | `sandboxgw` | Gateway, WSP and SSH clients for the server; see the next table |
 | `workspacechanges` | Read-only view of project workspaces behind the Changes panel's branches, line counts and per-file diffs |
-| `solobackup` | Workspace archive storage for stopped sandboxes: an S3-compatible bucket when configured, otherwise a local directory |
+| `sandboxbackup` | Workspace archive storage for stopped sandboxes: an S3-compatible bucket when configured, otherwise a local directory |
 
 The gateway client lives in `internal/sandboxgw`.
 

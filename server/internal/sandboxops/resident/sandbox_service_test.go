@@ -6,23 +6,21 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/artifact"
-	"github.com/cocofhu/grasp/internal/clicatalog"
-	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/api/record"
+	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/agentcatalog/agentcatalogtest"
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
-
+	"github.com/cocofhu/grasp/internal/artifact"
+	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/runtime"
+	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/api/record"
+	"github.com/cocofhu/grasp/internal/sandboxbackup"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
 	"github.com/cocofhu/grasp/internal/sandboxops"
-	"github.com/cocofhu/grasp/internal/solobackup"
 	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
-
-	"gorm.io/gorm"
 )
 
 // dockerState wraps a fake sandbox-gateway so the service tests can drive
@@ -71,13 +69,13 @@ func newSandboxService(t *testing.T, db *gorm.DB, ds *dockerState) *SandboxServi
 		Max:          2,
 		ModelBinding: sandboxTestModelResolver,
 	}, ledgertest.Writer(db))
-	s.soloBridgeReady = bridgeAlwaysReady
+	s.conversationBridgeReady = bridgeAlwaysReady
 	return s
 }
 
 func installRecoveryStorage(t *testing.T, s *SandboxService) {
 	t.Helper()
-	store, err := solobackup.NewLocal(t.TempDir(), 1<<20)
+	store, err := sandboxbackup.NewLocal(t.TempDir(), 1<<20)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -428,19 +426,6 @@ func TestSandboxACPConnection(t *testing.T) {
 	}
 	if _, _, err := s.acpHostPort(ctx, 999); err == nil {
 		t.Fatal("missing sandbox should error")
-	}
-}
-
-// Running sandboxes prefer live gateway logs (including successful empty reads).
-func TestFirstRepoURL(t *testing.T) {
-	if firstRepoURL(nil) != "" {
-		t.Fatal("nil repos")
-	}
-	if firstRepoURL([]models.SessionRepo{}) != "" {
-		t.Fatal("empty repos")
-	}
-	if got := firstRepoURL([]models.SessionRepo{{RepoURL: "https://a.git"}, {RepoURL: "https://b.git"}}); got != "https://a.git" {
-		t.Fatalf("first = %q", got)
 	}
 }
 

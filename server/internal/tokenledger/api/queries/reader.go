@@ -4,11 +4,12 @@ import (
 	"context"
 	"time"
 
+	"gorm.io/gorm"
+
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/tokenledger/api"
 	"github.com/cocofhu/grasp/internal/tokenledger/internal/app"
 	"github.com/cocofhu/grasp/internal/tokenledger/internal/store/query"
-	"gorm.io/gorm"
 )
 
 type reader struct {
@@ -20,7 +21,7 @@ func ReaderFor(db *gorm.DB) api.Reader {
 	return reader{db: database.NewHandle(db)}
 }
 
-// SessionReaderFor uses the caller's existing transaction for Solo usage queries.
+// SessionReaderFor uses the caller's existing transaction for Conversation usage queries.
 func SessionReaderFor(tx *gorm.DB) api.SessionReader {
 	return reader{db: database.NewHandle(tx)}
 }

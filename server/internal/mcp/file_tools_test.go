@@ -44,38 +44,38 @@ func (s *fileMetadataStore) LookupArtifact(session, name string) (artifactapi.Ar
 }
 
 func TestFileToolsScopeDispatchAndAvailability(t *testing.T) {
-	store := &fileMetadataStore{row: artifactapi.Artifact{ID: "file-1", SessionID: "solo-files", Name: "report.pdf", Kind: "pdf", Revision: 3}}
+	store := &fileMetadataStore{row: artifactapi.Artifact{ID: "file-1", SessionID: "conversation-files", Name: "report.pdf", Kind: "pdf", Revision: 3}}
 	h := NewHost(store)
-	token := grantScope(h, "solo-files")
-	h.SetActiveSession("solo-files", capsFiles, "")
+	token := grantScope(h, "conversation-files")
+	h.SetActiveSession("conversation-files", capsFiles, "")
 	f := &testFileTools{}
-	if _, failed := h.runFileTool("solo-files", "bad", "send_file", nil); !failed {
+	if _, failed := h.runFileTool("conversation-files", "bad", "send_file", nil); !failed {
 		t.Fatal("unauthorized call accepted")
 	}
-	if _, failed := h.runFileTool("solo-files", token, "send_file", nil); !failed {
+	if _, failed := h.runFileTool("conversation-files", token, "send_file", nil); !failed {
 		t.Fatal("missing service accepted")
 	}
 	h.SetArtifactFiles(f)
 	for name, want := range map[string]string{"send_file": "send", "upload_file_artifact": "import", "send_artifact": "existing"} {
-		out, failed := h.runTool("solo-files", token, name, map[string]any{"path": "output/report.pdf", "artifact_id": "file-1", "revision": 3})
-		if failed || f.called != want || f.session != "solo-files" || !strings.Contains(out, `"revision":3`) {
+		out, failed := h.runTool("conversation-files", token, name, map[string]any{"path": "output/report.pdf", "artifact_id": "file-1", "revision": 3})
+		if failed || f.called != want || f.session != "conversation-files" || !strings.Contains(out, `"revision":3`) {
 			t.Fatalf("%s out=%s f=%+v failed=%v", name, out, f, failed)
 		}
 	}
 	for _, args := range []map[string]any{{"artifact_id": "file-1", "revision": -1}, {"artifact_id": "file-1", "revision": 0}, {"artifact_id": "other"}} {
-		if _, failed := h.runFileTool("solo-files", token, "send_artifact", args); !failed {
+		if _, failed := h.runFileTool("conversation-files", token, "send_artifact", args); !failed {
 			t.Fatal("invalid artifact accepted")
 		}
 	}
 	store.row.SessionID = "another-session"
-	if _, failed := h.runFileTool("solo-files", token, "send_artifact", map[string]any{"artifact_id": "file-1"}); !failed {
+	if _, failed := h.runFileTool("conversation-files", token, "send_artifact", map[string]any{"artifact_id": "file-1"}); !failed {
 		t.Fatal("cross-session artifact accepted")
 	}
 	f.err = errors.New("source unavailable")
-	if _, failed := h.runFileTool("solo-files", token, "send_file", nil); !failed {
+	if _, failed := h.runFileTool("conversation-files", token, "send_file", nil); !failed {
 		t.Fatal("source error ignored")
 	}
-	if _, failed := h.runFileTool("solo-files", token, "unknown", nil); !failed {
+	if _, failed := h.runFileTool("conversation-files", token, "unknown", nil); !failed {
 		t.Fatal("unknown tool accepted")
 	}
 	plain := NewHost(&memStore{})
@@ -87,8 +87,8 @@ func TestFileToolsScopeDispatchAndAvailability(t *testing.T) {
 	if len(fileTools(lang.ZH)) != 3 {
 		t.Fatal("missing file tool schemas")
 	}
-	store.row.SessionID = "solo-files"
-	body, err := h.ReadArtifact("solo-files", token, "report.pdf")
+	store.row.SessionID = "conversation-files"
+	body, err := h.ReadArtifact("conversation-files", token, "report.pdf")
 	if err != nil || !strings.Contains(body, `"artifactId":"file-1"`) {
 		t.Fatalf("binary read=%s err=%v", body, err)
 	}

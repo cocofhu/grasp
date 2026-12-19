@@ -65,7 +65,7 @@ func TestInterruptedArchiveCannotUseOlderPointToAuthorizeRelease(t *testing.T) {
 	}
 }
 
-func TestSoloWakeFailureKeepsReleaseIntentRetryable(t *testing.T) {
+func TestConversationWakeFailureKeepsReleaseIntentRetryable(t *testing.T) {
 	for _, driver := range []string{"docker", "kubernetes", "e2b"} {
 		t.Run(driver, func(t *testing.T) {
 			f := newStopFixture(t)
@@ -76,21 +76,21 @@ func TestSoloWakeFailureKeepsReleaseIntentRetryable(t *testing.T) {
 			if err := f.sbx.Reclaim(context.Background(), row.ID); err == nil {
 				t.Fatal("partial release reported success")
 			}
-			if err := f.sbx.EnsureSoloRunning(context.Background(), row.ID); err == nil {
-				t.Fatal("uncompleted release reported a running Solo environment")
+			if err := f.sbx.Wake(context.Background(), row.ID); err == nil {
+				t.Fatal("uncompleted release reported a running Conversation environment")
 			}
 			if fresh := f.recovery(t); fresh.Status != "saving" || fresh.RecoveryPhase != "releasing" || stops != 2 {
-				t.Fatalf("Solo error erased pending release: status=%s phase=%s stops=%d", fresh.Status, fresh.RecoveryPhase, stops)
+				t.Fatalf("Conversation error erased pending release: status=%s phase=%s stops=%d", fresh.Status, fresh.RecoveryPhase, stops)
 			}
 			f.fg.FailStop = false
-			if err := f.sbx.EnsureSoloRunning(context.Background(), row.ID); err != nil {
+			if err := f.sbx.Wake(context.Background(), row.ID); err != nil {
 				t.Fatal(err)
 			}
 			if fresh := f.recovery(t); fresh.Status != "running" || fresh.RecoveryPhase != "" || stops < 3 {
-				t.Fatalf("Solo could not finish release and restore: status=%s phase=%s stops=%d", fresh.Status, fresh.RecoveryPhase, stops)
+				t.Fatalf("Conversation could not finish release and restore: status=%s phase=%s stops=%d", fresh.Status, fresh.RecoveryPhase, stops)
 			}
 			if driver != "e2b" && len(f.exec.restoredArchives()) != 1 {
-				t.Fatal("Solo did not restore its saved workspace")
+				t.Fatal("Conversation did not restore its saved workspace")
 			}
 		})
 	}
@@ -119,7 +119,7 @@ func TestReleaseIntentSurvivesLegacyErrorStatus(t *testing.T) {
 func TestRecoveryDoesNotSuspendProjectForOneClosingSession(t *testing.T) {
 	f := newStopFixture(t)
 	row := f.recovery(t)
-	if err := f.db.Model(&models.SoloSession{}).Where("id = ?", f.id).Update("status", models.SoloStatusStopping).Error; err != nil {
+	if err := f.db.Model(&models.Conversation{}).Where("id = ?", f.id).Update("status", models.ConversationStatusClosing).Error; err != nil {
 		t.Fatal(err)
 	}
 	f.sbx.RetryRecoveryCleanup(t.Context())

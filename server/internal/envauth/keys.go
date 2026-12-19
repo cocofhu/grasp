@@ -13,7 +13,7 @@ const (
 	EnvGitSSHKnownHosts = "GIT_SSH_KNOWN_HOSTS"
 )
 
-// credentialEnvKeys are the secret preset keys of workspace credentials.
+// credentialEnvKeys are the secret preset keys of installation credentials.
 var credentialEnvKeys = append(workspaceToolEnvKeys, EnvGitHubToken, EnvGitLabToken, EnvGitSSHPrivateKey, EnvGitSSHKnownHosts)
 
 // IsPlatformAuthEnvKey reports ACP provider auth keys and accepted aliases.

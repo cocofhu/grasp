@@ -190,7 +190,7 @@ describe('Markdown code blocks', () => {
   })
 })
 
-const SCREENSHOT_URL = 'http://127.0.0.1:18080/solo/s-running'
+const SCREENSHOT_URL = 'http://127.0.0.1:18080/conversation/s-running'
 const SCREENSHOT_SENTENCE =
   `${SCREENSHOT_URL}（中文）。这是模拟会话，不是真实后端。交付时不要把会话环境入口加回更多菜单、错误卡或空态。`
 
@@ -250,7 +250,7 @@ describe('bare URL boundary', () => {
   it('keeps balanced parentheses, percent-encoding, and IPv6 inside the link', () => {
     const wiki = 'https://en.wikipedia.org/wiki/URL_(disambiguation)'
     const encoded = 'https://example.com/%E4%B8%AD'
-    const ipv6 = 'http://[::1]:8080/solo'
+    const ipv6 = 'http://[::1]:8080/conversation'
     for (const render of renders) {
       expect(anchors(render(`${wiki}（说明）`))).toEqual([{ href: wiki, text: wiki }])
       expect(anchors(render(`${encoded}文`))).toEqual([{ href: encoded, text: encoded }])
@@ -300,8 +300,8 @@ describe('bare URL boundary', () => {
       expect(anchors(render('http://example.com/a 然后'))).toEqual([
         { href: 'http://example.com/a', text: 'http://example.com/a' },
       ])
-      const inline = render('`http://127.0.0.1:18080/solo/s-running（中文）`')
-      const fenced = render('```\nhttp://127.0.0.1:18080/solo/s-running（中文）。\n```')
+      const inline = render('`http://127.0.0.1:18080/conversation/s-running（中文）`')
+      const fenced = render('```\nhttp://127.0.0.1:18080/conversation/s-running（中文）。\n```')
       expect(inline).not.toContain('<a ')
       expect(inline).toContain('s-running（中文）')
       expect(fenced).not.toContain('<a ')

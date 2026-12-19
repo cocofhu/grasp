@@ -18,7 +18,7 @@ type Agent struct {
 	// AcpBackend selects the ACP bridge (cursor | claude_code | codebuddy | trae | opencode | codex | deepseek_harness | kimi_code).
 	// Required on save.
 	AcpBackend clicatalog.Backend `json:"acpBackend"`
-	// Language describes the Agent's workspace and sets its Solo language.
+	// Language describes the Agent's workspace and sets its conversation language.
 	Language string `json:"language,omitempty"`
 	// Files is the agent's working directory, copied into ConfigRoot at run.
 	Files []AgentFile `json:"files"`
@@ -123,23 +123,23 @@ const (
 	ImportZIPOverwrite ImportZIPMode = "overwrite"
 )
 
-// ImportWorkspaceAgentsMode selects batch rename vs overwrite.
-type ImportWorkspaceAgentsMode string
+// ImportInstallationAgentsMode selects batch rename vs overwrite.
+type ImportInstallationAgentsMode string
 
 const (
-	ImportWorkspaceAgentsRename    ImportWorkspaceAgentsMode = "rename"
-	ImportWorkspaceAgentsOverwrite ImportWorkspaceAgentsMode = "overwrite"
+	ImportInstallationAgentsRename    ImportInstallationAgentsMode = "rename"
+	ImportInstallationAgentsOverwrite ImportInstallationAgentsMode = "overwrite"
 )
 
-// ImportWorkspaceAgentsResult is returned after a successful workspace import.
-type ImportWorkspaceAgentsResult struct {
+// ImportInstallationAgentsResult is returned after a successful workspace import.
+type ImportInstallationAgentsResult struct {
 	Created     []string          `json:"created,omitempty"`
 	Overwritten []string          `json:"overwritten,omitempty"`
 	Renamed     map[string]string `json:"renamed,omitempty"`
 }
 
-// SoloInstructions pairs an onboarding language with its built-in workspace instructions.
-type SoloInstructions struct {
+// DefaultAgentInstructions pairs an onboarding language with its built-in workspace instructions.
+type DefaultAgentInstructions struct {
 	Language lang.Tag
 	Content  string
 }

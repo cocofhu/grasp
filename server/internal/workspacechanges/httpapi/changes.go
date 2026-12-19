@@ -6,10 +6,11 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/workspacechanges/api"
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
+
+	"github.com/cocofhu/grasp/internal/apperr"
+	"github.com/cocofhu/grasp/internal/workspacechanges/api"
 )
 
 type Options struct {
@@ -27,7 +28,7 @@ func Serve(c *gin.Context, scope api.Scope, live bool, opts Options) {
 	c.Header("Cache-Control", "private, no-store")
 	ctx := c.Request.Context()
 	if id := c.Param("snapshotId"); id != "" {
-		file, err := opts.Reader.File(ctx, scope.Kind, scope.OwnerID, id, c.Param("fileId"))
+		file, err := opts.Reader.File(ctx, scope.SpaceID, id, c.Param("fileId"))
 		if err != nil {
 			writeLookupError(c, err, opts.WriteError)
 			return

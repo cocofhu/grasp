@@ -32,7 +32,7 @@ Each conversation uses its selected Agent and model configuration. The project h
 
 ## In-process state
 
-Backend registration and Codex login coordination are local to the process. SoloFlow coordinates turns and SandboxOps manages the project sandbox.
+Backend registration and Codex login coordination are local to the process. ConversationOps coordinates turns and SandboxOps manages the project sandbox.
 
 ## Tests
 

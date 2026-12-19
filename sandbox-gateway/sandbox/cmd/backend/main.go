@@ -117,7 +117,7 @@ func newChats(primary, agentModel string) *service.ChatManager {
 	}
 	if initial := strings.TrimSpace(os.Getenv("GRASP_INITIAL_CHAT_MODEL")); initial != "" && service.ModelSelectable(initial) {
 		chats.Default().SetModel(initial)
-		zlog.Info().Str("model", initial).Msg("solo initial chat model")
+		zlog.Info().Str("model", initial).Msg("conversation initial chat model")
 	}
 	if path, err := service.DefaultPointerPath(); err != nil {
 		zlog.Warn().Err(err).Msg("agent session pointer is not persisted")

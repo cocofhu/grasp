@@ -29,7 +29,7 @@ func TestCatalogIsolation(t *testing.T) {
 	var otherID string
 	for _, owner := range []string{"alice", "bob"} {
 		sessionID := "chat-" + owner
-		row := models.SoloSession{ID: sessionID, UserID: owner, Title: owner + " title"}
+		row := models.Conversation{ID: sessionID, UserID: owner, Title: owner + " title"}
 		if err := db.Create(&row).Error; err != nil {
 			t.Fatal(err)
 		}

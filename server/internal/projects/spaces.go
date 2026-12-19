@@ -13,7 +13,7 @@ import (
 	"github.com/cocofhu/grasp/internal/codehosting"
 	"github.com/cocofhu/grasp/internal/projects/api"
 	"github.com/cocofhu/grasp/internal/projects/internal/store"
-	"github.com/cocofhu/grasp/internal/repository"
+	"github.com/cocofhu/grasp/internal/repositories/api/reporef"
 	"github.com/cocofhu/grasp/internal/sandboxgw"
 )
 
@@ -126,7 +126,7 @@ func (s *Service) members(project *store.Project, parent store.TaskSpace, in api
 			}
 		}
 	}
-	choices := make([]repository.RepoChoice, len(picks))
+	choices := make([]reporef.RepoChoice, len(picks))
 	for i, pick := range picks {
 		choices[i].RepositoryID = pick.RepositoryID
 	}

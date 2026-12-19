@@ -340,12 +340,12 @@ func TestParseRejectsDeepSeekSecretAliases(t *testing.T) {
 					t.Fatal(err)
 				}
 				if _, err := parse(path); err == nil {
-					t.Fatalf("sandbox.%s accepted %s outside workspace credentials", field, key)
+					t.Fatalf("sandbox.%s accepted %s outside installation credentials", field, key)
 				}
 			}
 			t.Setenv("GRASP_SANDBOX_ENV", key+"=synthetic-key")
 			if _, err := parse(filepath.Join(dir, "missing.yaml")); err == nil {
-				t.Fatalf("GRASP_SANDBOX_ENV accepted %s outside workspace credentials", key)
+				t.Fatalf("GRASP_SANDBOX_ENV accepted %s outside installation credentials", key)
 			}
 		})
 	}

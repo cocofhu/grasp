@@ -6,5 +6,5 @@ package models
 type EmbedKind string
 
 const (
-	EmbedKindSolo EmbedKind = "solo"
+	EmbedKindConversation EmbedKind = "conversation"
 )

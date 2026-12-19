@@ -37,7 +37,7 @@ func NormalizeAuxiliaryModels(binding *Binding) error {
 }
 
 // AcceptsConfiguredModel reports whether modelID may be used for one chat or
-// Solo start. Empty means follow the primary model.
+// Conversation start. Empty means follow the primary model.
 func AcceptsConfiguredModel(binding Binding, modelID string) bool {
 	modelID = strings.TrimSpace(modelID)
 	if modelID == "" || modelID == strings.TrimSpace(binding.ModelID) {

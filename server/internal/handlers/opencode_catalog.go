@@ -4,8 +4,9 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/gin-gonic/gin"
+
+	"github.com/cocofhu/grasp/internal/apperr"
 )
 
 type openCodeProviderDTO struct {

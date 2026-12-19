@@ -102,7 +102,7 @@ describe('ChatUserMessage markdown', () => {
     })
     await nextTick()
     expect(w.find('h1').exists()).toBe(false)
-    const chips = w.findAll('[data-testid="solo-reference-chip"]')
+    const chips = w.findAll('[data-testid="conversation-reference-chip"]')
     expect(chips.map((c) => c.text())).toEqual(['#815', '#814'])
     expect(chips[1]!.attributes('href')).toBe('https://github.com/acme/web/pull/814')
     expect(w.text()).toBe('#815 #814 这两个看看')

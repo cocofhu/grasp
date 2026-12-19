@@ -104,7 +104,7 @@
     "hidden": "Hidden workspaces · {count}",
     "findHidden": "Find a hidden workspace",
     "deleteSpace": "Delete workspace",
-    "deleteHint": "Close active chats and back up changes first. Git branches are kept. Worktrees stay in .grasp-spaces/.retained and still use disk space.",
+    "deleteHint": "Close active chats and back up changes first. Git branches are kept. Worktrees stay in .grasp-spaces/.retained and count toward disk and backup limits.",
     "deleteChildren": "Also delete all nested workspaces",
     "deleteSessions": "Permanently delete chats in the removed workspaces",
     "deleteList": "Workspaces to delete",

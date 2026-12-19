@@ -4,7 +4,7 @@ navTitle: 核心概念
 description: 了解项目、工作区、会话归属以及共享文件和工具授权。
 section: start
 order: 30
-keywords: [Agent, Solo, Sandbox, artifact, MCP]
+keywords: [Agent, Conversation, Sandbox, artifact, MCP]
 ---
 
 ## 助手与模型组 {#agents}
@@ -35,11 +35,11 @@ keywords: [Agent, Solo, Sandbox, artifact, MCP]
 
 ## 对话中的 @ 引用 {#references}
 
-![动画：在 Solo 输入框输入 @ 选择类型，用 #128 引用 GitHub issue，再加上会话和产物，发送后 Agent 用 read_reference 和 gh 读取，内容固定在本轮开始时的快照。](/assets/help/video/references-zh.mp4)
+![动画：在对话输入框输入 @ 选择类型，用 #128 引用 GitHub issue，再加上会话和产物，发送后 Agent 用 read_reference 和 gh 读取，内容固定在本轮开始时的快照。](/assets/help/video/references-zh.mp4)
 
-在 Solo 输入框（包括首页发起新会话的输入框）中输入 `@` 搜索，或点击「+」选择引用类型，即可将外部上下文带入本轮对话：
+在对话输入框（包括首页发起新会话的输入框）中输入 `@` 搜索，或点击「+」选择引用类型，即可将外部上下文带入本轮对话：
 
-- **个人 Solo 会话**：按标题搜索，已关闭会话同样可选。发送后 Agent 会先收到被引用会话的用户需求摘要；如需完整记录，Agent 通过 `grasp-tool` 的 `read_reference` 工具分页读取。内容锁定在本轮开始时的快照，后续新增消息不会混入。
+- **个人 会话**：按标题搜索，已关闭会话同样可选。发送后 Agent 会先收到被引用会话的用户需求摘要；如需完整记录，Agent 通过 `grasp-tool` 的 `read_reference` 工具分页读取。内容锁定在本轮开始时的快照，后续新增消息不会混入。
 - **GitHub Issue / PR**：在当前会话挂载的 GitHub 仓库中搜索（首页启动时按已选仓库搜索），也可直接输入 `#编号` 或粘贴链接。平台使用沙箱同款 Git 凭据校验访问权限，Agent 在沙箱内通过 `gh` 读取最新正文、评论与代码差异。
 - **GitHub Discussion**：支持按关键词或编号搜索（仓库凭据需具备读取讨论的权限），也可直接粘贴链接。公开讨论页面可免登录读取正文、采纳答案与可见回复；私有讨论则使用目标仓库凭据，按评论与楼中回复分页读取。
 - **工作区产物**支持按文件名搜索。发送消息后，点击消息中的产物标签即可在当前页预览或下载文件。预览、下载和 Agent 通过 `read_reference` 读取的内容都使用发送时锁定的版本。

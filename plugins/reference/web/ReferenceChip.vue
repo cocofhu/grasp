@@ -24,7 +24,7 @@ const href = computed(() => {
   if (!props.link || (props.reference.kind === 'artifact' && warn.value)) return ''
   return referenceHref(props.reference)
 })
-const external = computed(() => props.reference.kind !== 'solo')
+const external = computed(() => props.reference.kind !== 'conversation')
 const previewOpen = ref(false)
 // A reused chip must never switch an open preview to a different file or revision.
 watch(href, () => { previewOpen.value = false })
@@ -43,17 +43,17 @@ const linkAttrs = computed(() => {
 })
 /** New references store a denial code; older ones stored the message itself. */
 function deniedReason(error?: string): string {
-  const key = `pages.solo.reference.deniedReasons.${error}`
+  const key = `pages.conversation.reference.deniedReasons.${error}`
   return error && te(key) ? t(key) : error || ''
 }
 const tip = computed(() => {
   const r = props.reference
-  if (r.error === 'deleted') return t(r.kind === 'artifact' ? 'pages.solo.reference.artifactDeleted' : 'pages.solo.reference.deleted')
-  if (r.access === 'denied') return t('pages.solo.reference.denied', { reason: deniedReason(r.error) })
-  if (r.access === 'unchecked') return t('pages.solo.reference.unchecked')
+  if (r.error === 'deleted') return t(r.kind === 'artifact' ? 'pages.conversation.reference.artifactDeleted' : 'pages.conversation.reference.deleted')
+  if (r.access === 'denied') return t('pages.conversation.reference.denied', { reason: deniedReason(r.error) })
+  if (r.access === 'unchecked') return t('pages.conversation.reference.unchecked')
   const parts = [r.title || label.value]
-  if (r.kind === 'solo' && typeof r.messages === 'number') parts.push(t('pages.solo.reference.pinned', { n: r.messages }))
-  if (r.kind === 'artifact' && (r.anchor || r.revision)) parts.push(t('pages.solo.reference.artifactRevision', { n: r.anchor || r.revision }))
+  if (r.kind === 'conversation' && typeof r.messages === 'number') parts.push(t('pages.conversation.reference.pinned', { n: r.messages }))
+  if (r.kind === 'artifact' && (r.anchor || r.revision)) parts.push(t('pages.conversation.reference.artifactRevision', { n: r.anchor || r.revision }))
   return parts.join(' · ')
 })
 /** Sent chips can be dragged into a composer again, keeping a pinned artifact revision. */
@@ -76,7 +76,7 @@ function onDragStart(e: DragEvent) {
     :class="[`ref-chip--${reference.kind}`, { 'ref-chip--warn': warn }]"
     :title="tip"
     :draggable="dragRef ? 'true' : undefined"
-    data-testid="solo-reference-chip"
+    data-testid="conversation-reference-chip"
     @dragstart="onDragStart"
   >
     <span class="ref-chip__icon" :class="tone" :data-icon="icon"><Icon :name="icon" :size="12" :interactive="false" /></span>
@@ -85,7 +85,7 @@ function onDragStart(e: DragEvent) {
       v-if="removable"
       type="button"
       class="ref-chip__x"
-      :aria-label="t('pages.solo.reference.remove', { label })"
+      :aria-label="t('pages.conversation.reference.remove', { label })"
       @mousedown.prevent
       @click.stop.prevent="emit('remove')"
     ><Icon name="close" :size="10" /></button>
@@ -116,7 +116,7 @@ a.ref-chip:hover,
 .ref-chip[href]:hover {
   background: rgb(var(--c-accent) / 0.2);
 }
-.ref-chip--solo {
+.ref-chip--conversation {
   background: rgb(var(--c-ok) / 0.12);
 }
 .ref-chip--warn {
@@ -180,7 +180,7 @@ html:not(.light) a.ref-chip:hover,
 html:not(.light) .ref-chip[href]:hover {
   background: rgb(var(--c-accent) / 0.28);
 }
-html:not(.light) .ref-chip--solo {
+html:not(.light) .ref-chip--conversation {
   background: rgb(var(--c-ok) / 0.14);
   box-shadow: inset 0 0 0 1px rgb(var(--c-ok) / 0.26);
 }

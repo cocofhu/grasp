@@ -9,7 +9,7 @@ import "time"
 type Source string
 
 const (
-	SourceSolo Source = "solo"
+	SourceConversation Source = "conversation"
 )
 
 // Phase classifies when an operation ran.

@@ -11,12 +11,12 @@ import (
 	"github.com/cocofhu/grasp/internal/audit"
 	auditapi "github.com/cocofhu/grasp/internal/audit/api"
 	"github.com/cocofhu/grasp/internal/config"
+	sessionapp "github.com/cocofhu/grasp/internal/conversationops/session"
 	"github.com/cocofhu/grasp/internal/conversationwire"
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/plugintest"
-	solosession "github.com/cocofhu/grasp/internal/soloflow/session"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 )
@@ -68,9 +68,9 @@ func TestPostgresSearchMatchesSQLite(t *testing.T) {
 			}
 			t.Cleanup(func() { _ = database.Close(db) })
 
-			t.Run("solo references", func(t *testing.T) {
+			t.Run("conversation references", func(t *testing.T) {
 				plugintest.Requires(t, "reference")
-				sessions := []models.SoloSession{
+				sessions := []models.Conversation{
 					{ID: "wanted", UserID: "alice", Title: "CLI_100% report"},
 					{ID: "wildcard", UserID: "alice", Title: "CLIX1000 report"},
 					{ID: "other-user", UserID: "bob", Title: "CLI_100% report"},
@@ -78,17 +78,17 @@ func TestPostgresSearchMatchesSQLite(t *testing.T) {
 				if err := db.Create(&sessions).Error; err != nil {
 					t.Fatal(err)
 				}
-				solo := solosession.NewSoloService(db, nil, nil, nil)
-				plugintest.UseReferences(t, db, solo)
-				scope := solosession.ReferenceScope("alice", "", nil)
-				results, err := solo.SearchScopedReferences(t.Context(), scope,
-					solosession.ReferenceSearchQuery{Lane: "solo", Query: "cli_100%"})
+				conversation := sessionapp.NewConversationService(db, nil, nil, nil)
+				plugintest.UseReferences(t, db, conversation)
+				scope := sessionapp.ReferenceScope("alice", "", nil)
+				results, err := conversation.SearchScopedReferences(t.Context(), scope,
+					sessionapp.ReferenceSearchQuery{Lane: "conversation", Query: "cli_100%"})
 				if err != nil {
 					t.Fatal(err)
 				}
-				items := results.Items.([]conversationwire.SoloCandidate)
+				items := results.Items.([]conversationwire.ConversationCandidate)
 				if len(items) != 1 || items[0].Target != "wanted" {
-					t.Fatalf("Solo reference search returned %+v", items)
+					t.Fatalf("Conversation reference search returned %+v", items)
 				}
 			})
 
@@ -112,7 +112,7 @@ func TestPostgresSearchMatchesSQLite(t *testing.T) {
 			})
 
 			t.Run("artifacts", func(t *testing.T) {
-				if err := db.Create(&[]models.SoloSession{{ID: "art", UserID: "alice"}, {ID: "private", UserID: "bob"}}).Error; err != nil {
+				if err := db.Create(&[]models.Conversation{{ID: "art", UserID: "alice"}, {ID: "private", UserID: "bob"}}).Error; err != nil {
 					t.Fatal(err)
 				}
 				artifacts := []models.Artifact{

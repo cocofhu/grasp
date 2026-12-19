@@ -6,11 +6,11 @@ Queries and onboarding.
 
 ## Responsibilities
 
-Reporting assembles platform status, session usage and token analytics. Solo supplies the active session count. TokenLedger supplies usage and accounting records. Workspace stores the price table and the display name for unknown models.
+Reporting assembles platform status, session usage and token analytics. Conversation supplies the active session count. TokenLedger supplies usage and accounting records. Workspace stores the price table and the display name for unknown models.
 
 The [HTTP adapter](httpapi/routes.go) serves status, usage events and pricing. Updating prices requires an administrator. The dashboard can include cumulative and local-day totals from one SQL snapshot.
 
-After the caller verifies conversation ownership, [session usage](solo_task_info.go) aggregates ledger entries across the session’s sandboxes. The response separates estimated cost, unpriced tokens and incomplete accounting.
+After the caller verifies conversation ownership, [session usage](conversation_task_info.go) aggregates ledger entries across the session’s sandboxes. The response separates estimated cost, unpriced tokens and incomplete accounting.
 
 ## Owned tables
 
@@ -25,9 +25,9 @@ Reporting provides dashboard, usage, and pricing views to authenticated handlers
 ## Allowed dependencies
 
 <!-- BEGIN GENERATED: allowed dependencies -->
-- `solo`
+- `conversation`
+- `installation`
 - `tokenledger`
-- `workspace`
 <!-- END GENERATED: allowed dependencies -->
 
 ## Invariants

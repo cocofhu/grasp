@@ -6,18 +6,17 @@ import (
 	"io"
 	"time"
 
+	"gorm.io/gorm"
+
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
-	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox/api/storage"
-
 	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/api/record"
-
+	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox/api/storage"
+	"github.com/cocofhu/grasp/internal/sandboxbackup"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
-	"github.com/cocofhu/grasp/internal/solobackup"
-	"gorm.io/gorm"
 )
 
-func (s *Service) SetBackupStore(store solobackup.Store) { s.backups = store }
+func (s *Service) SetBackupStore(store sandboxbackup.Store) { s.backups = store }
 func (s *Service) SetBackupKeep(keep int) {
 	if keep < 1 {
 		keep = 1
@@ -82,7 +81,7 @@ func (s *Service) modelBusy(row *sandboxrecord.Resident) bool {
 	s.mu.Lock()
 	used := s.projectUses[row.ID] > 0
 	s.mu.Unlock()
-	return used || s.soloBusy != nil && s.soloBusy(row.ID)
+	return used || s.conversationBusy != nil && s.conversationBusy(row.ID)
 }
 
 func (s *Service) recheckBeforeRelease(ctx context.Context, row *sandboxrecord.Resident, sb *sandbox.Sandbox, idleSince time.Time, automatic bool) error {
@@ -93,7 +92,7 @@ func (s *Service) recheckBeforeRelease(ctx context.Context, row *sandboxrecord.R
 	if s.modelBusy(fresh) || s.modelIdleSince(fresh).After(idleSince) {
 		return errors.New("a model turn started while saving")
 	}
-	if automatic && s.keepAlive(fresh) {
+	if automatic && fresh.KeepAlive {
 		return errors.New("automatic reclaim was disabled while saving")
 	}
 	if automatic && s.externalBusy(fresh.ID) {

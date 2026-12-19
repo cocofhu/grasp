@@ -2,8 +2,9 @@
 package audit
 
 import (
-	"github.com/cocofhu/grasp/internal/audit/internal/app"
 	"gorm.io/gorm"
+
+	"github.com/cocofhu/grasp/internal/audit/internal/app"
 )
 
 // Service is the database-backed implementation of the audit contract.

@@ -4,14 +4,14 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/gin-gonic/gin"
+
 	"github.com/cocofhu/grasp/internal/agentcatalog/api/profile"
 	"github.com/cocofhu/grasp/internal/apperr"
 	onboardingapi "github.com/cocofhu/grasp/internal/onboarding/api"
-
-	"github.com/gin-gonic/gin"
 )
 
-// BootstrapOnboarding handles POST /api/workspace/bootstrap-onboarding.
+// BootstrapOnboarding handles POST /api/installation/bootstrap-onboarding.
 // Validate model and template selections before provisioning any Agents.
 func (h *Handlers) BootstrapOnboarding(c *gin.Context) {
 	if h.Onboarding == nil {

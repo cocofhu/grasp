@@ -6,21 +6,18 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/sandboxops/resident"
-
-	"github.com/cocofhu/grasp/internal/artifact"
+	"github.com/gin-gonic/gin"
 
 	"github.com/cocofhu/grasp/internal/agentcatalog/agentcatalogtest"
-
+	"github.com/cocofhu/grasp/internal/artifact"
 	"github.com/cocofhu/grasp/internal/browser"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
+	"github.com/cocofhu/grasp/internal/sandboxops/resident"
 	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
-
-	"github.com/gin-gonic/gin"
 )
 
 func TestSandboxVNCEarlyNilAndNotFound(t *testing.T) {

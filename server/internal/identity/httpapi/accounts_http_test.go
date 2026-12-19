@@ -65,16 +65,16 @@ func TestAccountHTTPSetupAndManagement(t *testing.T) {
 	do("GET", "/auth/setup", "", nil, 200, `"required":true`)
 	doError("POST", "/auth/setup", strings.Repeat("x", 4097), nil, 413, "body_too_large", "request body too large")
 	doError("POST", "/auth/setup", "{", nil, 400, "request_invalid", "invalid body")
-	doError("POST", "/auth/setup", `{"setup_code":"invalid"}`, nil, 401, "invalid_setup_code", "invalid or expired setup code")
+	doError("POST", "/auth/setup", `{"setupCode":"invalid"}`, nil, 401, "invalid_setup_code", "invalid or expired setup code")
 	code, err := ports.Installation.IssueSetupCode(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
-	doError("POST", "/auth/setup", `{"setup_code":"`+code+`","username":"?"}`, nil, 400, "invalid_username",
+	doError("POST", "/auth/setup", `{"setupCode":"`+code+`","username":"?"}`, nil, 400, "invalid_username",
 		"username must be 3-32 lowercase letters, digits, dots, underscores or hyphens")
-	doError("POST", "/auth/setup", `{"setup_code":"`+code+`","username":"owner","password":"short"}`, nil, 400, "invalid_password",
+	doError("POST", "/auth/setup", `{"setupCode":"`+code+`","username":"owner","password":"short"}`, nil, 400, "invalid_password",
 		"password must be at least 12 characters and at most 72 bytes")
-	admin := do("POST", "/auth/setup", `{"setup_code":"`+code+`","username":"Owner","password":"fixture-owner-password","redirect":"/settings/account"}`,
+	admin := do("POST", "/auth/setup", `{"setupCode":"`+code+`","username":"Owner","password":"fixture-owner-password","redirect":"/settings/account"}`,
 		nil, 201, `"redirect":"/settings/account"`).Result().Cookies()[0]
 	do("GET", "/auth/setup", "", nil, 200, `"required":false`)
 	doError("POST", "/auth/setup", `{}`, nil, 409, "setup_complete", "setup is already complete")

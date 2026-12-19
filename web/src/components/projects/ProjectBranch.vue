@@ -4,15 +4,15 @@ import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 import ProjectIcon from '@/components/projects/ProjectIcon.vue'
 import Icon from '@/components/ui/Icon.vue'
-import SoloStatusDot from '@/components/solo/SoloStatusDot.vue'
+import ConversationStatusDot from '@/components/conversation/ConversationStatusDot.vue'
 import { api } from '@/lib/api/api'
 import type { Project, Space } from '@/lib/api/clients/projectsClient'
-import type { SoloSession } from '@/lib/api/apiTypes'
-import { spacePath, useProjects } from '@/lib/solo/useProjects'
-import { backendLabel } from '@/lib/solo/soloPrefs'
-import { SOLO_TITLE_MAX, useSoloSessions } from '@/lib/solo/useSoloSessions'
-import { drafts } from '@/lib/solo/sessionDrafts'
-import { startReferenceDrag } from '@/lib/solo/referenceDrag'
+import type { Conversation } from '@/lib/api/apiTypes'
+import { spacePath, useProjects } from '@/lib/conversation/useProjects'
+import { backendLabel } from '@/lib/conversation/conversationPrefs'
+import { CONVERSATION_TITLE_MAX, useConversations } from '@/lib/conversation/useConversations'
+import { drafts } from '@/lib/conversation/sessionDrafts'
+import { startReferenceDrag } from '@/lib/conversation/referenceDrag'
 import { useSidebarPins, orderWithPins } from '@/lib/inbox/sidebarPins'
 import OptionsMenu from './OptionsMenu.vue'
 import { visibleChildren } from './workspaceTree'
@@ -23,7 +23,7 @@ const emit = defineEmits<{ navigate: [] }>()
 const { t } = useI18n()
 const route = useRoute()
 const { manager, collapsed } = useProjects()
-const store = useSoloSessions()
+const store = useConversations()
 const { pins, isPinned, pin, unpin } = useSidebarPins()
 const root = computed(() => space.id === project.defaultSpaceId)
 const name = computed(() => (root.value ? project.name : space.name))
@@ -32,7 +32,7 @@ const children = computed(() => visibleChildren(project, space))
 const rows = computed(() =>
   orderWithPins(
     store.active.value.filter((s) => s.projectId === project.id && s.spaceId === space.id),
-    (row) => 'solo:' + row.id,
+    (row) => 'conversation:' + row.id,
     pins.value,
   ),
 )
@@ -46,23 +46,23 @@ const branchDetails = computed(() => {
   if (root.value && children.value.length) details.unshift(t('projects.primary'))
   return details.join('\n')
 })
-function chatLabel(row: SoloSession) {
-  return [row.title || t('pages.solo.untitled'), backendLabel(row.backend) || row.agentName].filter(Boolean).join(' · ')
+function chatLabel(row: Conversation) {
+  return [row.title || t('pages.conversation.untitled'), backendLabel(row.backend) || row.agentName].filter(Boolean).join(' · ')
 }
 const renaming = ref('')
 const title = ref('')
 const renameError = ref('')
 const saving = ref(false)
-function rename(row: SoloSession) {
+function rename(row: Conversation) {
   title.value = row.title
   renameError.value = ''
   renaming.value = row.id
 }
-async function commitRename(row: SoloSession) {
+async function commitRename(row: Conversation) {
   if (!title.value.trim() || saving.value) return
   saving.value = true
   try {
-    store.upsert(await api.renameSoloSession(row.id, title.value.trim()))
+    store.upsert(await api.renameConversation(row.id, title.value.trim()))
     renaming.value = ''
   } catch {
     renameError.value = t('nav.pendingRenameFailed')
@@ -163,7 +163,7 @@ function manage(kind: 'child' | 'inspect' | 'delete') {
             <input
               :ref="(el) => (el as HTMLInputElement | null)?.focus()"
               v-model="title"
-              :maxlength="SOLO_TITLE_MAX"
+              :maxlength="CONVERSATION_TITLE_MAX"
               :aria-label="t('projects.rename')"
               :readonly="saving"
               class="input w-full !py-1 !text-sm"
@@ -175,16 +175,16 @@ function manage(kind: 'child' | 'inspect' | 'delete') {
           <template v-else>
             <RouterLink
               class="chat-link"
-              :to="'/solo/' + row.id"
+              :to="'/conversations/' + row.id"
               :title="chatLabel(row)"
               :data-testid="'project-chat-' + row.id"
               @click="emit('navigate')"
               @keydown.f2.prevent="rename(row)"
-              @dragstart="startReferenceDrag($event, { kind: 'solo', target: row.id, title: row.title })"
+              @dragstart="startReferenceDrag($event, { kind: 'conversation', target: row.id, title: row.title })"
             >
-              <SoloStatusDot :status="row.status" :busy="row.busy" />
-              <span class="chat-title truncate">{{ row.title || t('pages.solo.untitled') }}</span>
-              <Icon v-if="isPinned('solo:' + row.id)" name="pin" :size="12" />
+              <ConversationStatusDot :status="row.status" :busy="row.busy" />
+              <span class="chat-title truncate">{{ row.title || t('pages.conversation.untitled') }}</span>
+              <Icon v-if="isPinned('conversation:' + row.id)" name="pin" :size="12" />
               <span v-if="drafts.has(row.id)" class="shrink-0 text-[11px] text-accent-2">{{ t('projects.draft') }}</span>
             </RouterLink>
             <OptionsMenu
@@ -200,9 +200,9 @@ function manage(kind: 'child' | 'inspect' | 'delete') {
               </button>
               <button
                 data-picker-opt
-                @click="close(); isPinned('solo:' + row.id) ? unpin('solo:' + row.id) : pin('solo:' + row.id)"
+                @click="close(); isPinned('conversation:' + row.id) ? unpin('conversation:' + row.id) : pin('conversation:' + row.id)"
               >
-                <Icon name="pin" :size="15" />{{ t(isPinned('solo:' + row.id) ? 'nav.pendingUnpin' : 'nav.pendingPin') }}
+                <Icon name="pin" :size="15" />{{ t(isPinned('conversation:' + row.id) ? 'nav.pendingUnpin' : 'nav.pendingPin') }}
               </button>
             </OptionsMenu>
           </template>
@@ -315,7 +315,7 @@ function manage(kind: 'child' | 'inspect' | 'delete') {
   gap: 9px;
   padding-inline: 9px;
 }
-.chat-link :deep(.solo-dot) {
+.chat-link :deep(.conversation-dot) {
   width: 6px;
   height: 6px;
 }
@@ -341,11 +341,11 @@ function manage(kind: 'child' | 'inspect' | 'delete') {
   .chat-link { gap: 5px; padding-inline: 4px 2px; }
 }
 @media (hover: hover) and (pointer: fine) {
-  .chat-row:not(:hover, :has(:focus-visible, .solo-picker--open)) :deep(.options) {
+  .chat-row:not(:hover, :has(:focus-visible, .conversation-picker--open)) :deep(.options) {
     position: absolute;
     right: 2px;
   }
-  :is(.space-heading, .chat-row):not(:hover, :has(:focus-visible, .solo-picker--open)) :is(.compose, .options) {
+  :is(.space-heading, .chat-row):not(:hover, :has(:focus-visible, .conversation-picker--open)) :is(.compose, .options) {
     opacity: 0;
     pointer-events: none;
   }

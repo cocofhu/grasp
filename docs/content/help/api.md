@@ -52,8 +52,14 @@ keywords: [API, OpenAPI, 项目, 会话, 消息回执, 子工作区, 交接]
 
 ## 交接与消息送达 {#handoff}
 
-`POST /api/solo/sessions` 需要传入 `projectId` 和 `agentName`。不指定 `spaceId` 时，在该项目的默认工作区创建空会话。获授权的 [MCP 交接工具](/help/grasp-tool/#handoff) 可以直接开启独立会话并发送首条消息。以下路径相对于 `/api/solo/sessions/{id}`，请使用实际收件会话的 ID。
+`POST /api/conversations` 需要传入 `projectId` 和 `agentName`。不指定 `spaceId` 时，在该项目的默认工作区创建空会话。获授权的 [MCP 交接工具](/help/grasp-tool/#handoff) 可以直接开启独立会话并发送首条消息。以下路径相对于 `/api/conversations/{id}`，请使用实际收件会话的 ID。
 
 1. 用户每次发送时，用单独的 `clientMessageId` 调用 `POST /turns`。普通入队响应含服务端分配的 `userMsgId` 和排队数 `waiting`。如果连接中断，先查 `GET /receipts/{clientMessageId}`。未确认送达时保留草稿，避免重复发送。
 2. `GET /messages` 返回 `messages` 和 `hasMore`，每页按时间从早到晚排列。默认读取最近 20 条，最多 100 条。若 `hasMore` 为真，将本页首条消息的 ID 作为 `cursor` 获取更早的消息。
 3. `GET /artifacts` 和 `GET /preview` 查询指定会话的产物与预览。`GET /changes` 展示该会话所在工作区的文件变化，同目录内其他会话的改动也可能出现。
+
+## 会话与沙箱 {#lifecycle}
+
+`POST /api/conversations/{id}/close` 只关闭当前会话。用 `POST /api/conversations/{id}/restart` 在原工作区重启已关闭或失败的会话。停止当前任务使用 `POST /api/conversations/{id}/turns/cancel`。
+
+同一项目的会话共享一个 `sandboxId`。用 `PUT /api/sandboxes/{sandboxId}/keep-alive` 和 `{"keepAlive":true}` 阻止自动回收。显式停止和唤醒分别使用 `POST /api/sandboxes/{sandboxId}/stop` 与 `POST /api/sandboxes/{sandboxId}/wake`。这些操作影响整个项目。

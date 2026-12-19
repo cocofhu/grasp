@@ -239,7 +239,7 @@ func (sn Snapshot) QueueState() map[string]any {
 // rejects the item.
 type Admit[T any] func(active T, hasActive bool, pending []T) error
 
-// Queue validation errors are also exposed by the review and Solo APIs.
+// Queue validation errors are also exposed by the review and Conversation APIs.
 var (
 	ErrNotFound          = errors.New("item not found")
 	ErrItemIDRequired    = errors.New("item id required")

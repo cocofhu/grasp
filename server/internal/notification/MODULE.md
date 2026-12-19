@@ -6,7 +6,7 @@ Shared platform services.
 
 ## Responsibilities
 
-The inbox lists the signed-in account’s closed and failed sessions. The [session query](../solo/internal/store/notification.go) supplies titles, status and timestamps in descending order of last update and session ID. The service computes read counts before filtering and pagination.
+The inbox lists the signed-in account’s closed and failed sessions. The [session query](../conversation/internal/store/notification.go) supplies titles, status and timestamps in descending order of last update and session ID. The service computes read counts before filtering and pagination.
 
 First access establishes the account baseline. Older items count as read. A single read request includes `sessionId`. The service checks ownership and terminal status before writing a marker. Mark-all reads the account’s unread items on the server. A unique account and session key makes repeat writes idempotent.
 
@@ -26,7 +26,7 @@ Consumers use the `api` notification view and read-marker operations.
 ## Allowed dependencies
 
 <!-- BEGIN GENERATED: allowed dependencies -->
-- `solo`
+- `conversation`
 <!-- END GENERATED: allowed dependencies -->
 
 ## Invariants

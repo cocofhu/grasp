@@ -37,7 +37,7 @@ func TestSandboxResumeReportsGoneWithoutStartingOrChangingTheRow(t *testing.T) {
 	row := f.recovery(t)
 	f.fg.SetStatus(row.Name, string(models.SandboxObservationNotFound))
 	guest, warm, err := f.sbx.EnsureRunning(context.Background(), row.ID)
-	if !errors.Is(err, ErrSoloSandboxGone) || warm || guest != nil {
+	if !errors.Is(err, ErrConversationSandboxGone) || warm || guest != nil {
 		t.Fatalf("missing guest result: attached=%t warm=%t err=%v", guest != nil, warm, err)
 	}
 	saved := f.recovery(t)

@@ -56,7 +56,7 @@ func requireAccounting(t *testing.T, ledger api.Reader, filter api.ReceiptFilter
 func checkFinalization(t *testing.T, ledger Ledger, at time.Time) {
 	ctx := t.Context()
 	const writer, reviewer = "writer", "reviewer"
-	entry := api.Entry{ID: "operation", At: at, Source: api.SourceSolo, SessionID: writer, Partial: true}
+	entry := api.Entry{ID: "operation", At: at, Source: api.SourceConversation, SessionID: writer, Partial: true}
 	ledger.Record(ctx, entry)
 	if rows := readEvents(t, ledger, api.EventFilter{}, api.EventCursor{}); len(rows) != 0 {
 		t.Fatalf("unavailable report wrote events: %+v", rows)
@@ -112,7 +112,7 @@ func checkMeasuredZero(t *testing.T, ledger Ledger, at time.Time) {
 	}
 	requireAccounting(t, ledger, api.ReceiptFilter{}, 0)
 
-	missing := api.Entry{ID: "missing-measurement", Source: api.SourceSolo, At: at, SessionID: thread}
+	missing := api.Entry{ID: "missing-measurement", Source: api.SourceConversation, At: at, SessionID: thread}
 	ledger.Record(ctx, missing)
 	if rows := readEvents(t, ledger, api.EventFilter{}, api.EventCursor{}); len(rows) != 0 {
 		t.Fatalf("missing usage wrote events: %+v", rows)
@@ -150,20 +150,20 @@ func checkEventBounds(t *testing.T, ledger Ledger, start time.Time) {
 	ctx := t.Context()
 	end := start.Add(2 * time.Second)
 	for _, entry := range []api.Entry{
-		{ID: "before", At: start.Add(-time.Second), Source: api.SourceSolo, Usage: &api.Usage{InputTokens: 3}},
+		{ID: "before", At: start.Add(-time.Second), Source: api.SourceConversation, Usage: &api.Usage{InputTokens: 3}},
 		{
-			ID: "start", At: start, Source: api.SourceSolo, Usage: &api.Usage{InputTokens: 9, OutputTokens: 5},
+			ID: "start", At: start, Source: api.SourceConversation, Usage: &api.Usage{InputTokens: 9, OutputTokens: 5},
 			ByModel: map[string]api.ModelUsage{" model-a ": {InputTokens: 4, OutputTokens: 5, Source: api.ModelSourceUpstream}},
 		},
-		{ID: "end", At: end, Source: api.SourceSolo, Usage: &api.Usage{InputTokens: 7}},
-		{ID: "after", At: end.Add(time.Second), Source: api.SourceSolo, Usage: &api.Usage{InputTokens: 11}},
+		{ID: "end", At: end, Source: api.SourceConversation, Usage: &api.Usage{InputTokens: 7}},
+		{ID: "after", At: end.Add(time.Second), Source: api.SourceConversation, Usage: &api.Usage{InputTokens: 11}},
 	} {
 		ledger.Record(ctx, entry)
 	}
-	filter := api.EventFilter{Since: &start, Sources: []api.Source{api.SourceSolo}}
+	filter := api.EventFilter{Since: &start, Sources: []api.Source{api.SourceConversation}}
 	rows := readEvents(t, ledger, filter, api.EventCursor{})
 	if len(rows) != 4 || !rows[0].CreatedAt.Equal(start) || !rows[1].CreatedAt.Equal(start) ||
-		rows[2].Source != api.SourceSolo || rows[2].ID <= rows[1].ID || rows[1].ID <= rows[0].ID {
+		rows[2].Source != api.SourceConversation || rows[2].ID <= rows[1].ID || rows[1].ID <= rows[0].ID {
 		t.Fatalf("filtered events = %+v", rows)
 	}
 	byModel := map[string]int64{rows[0].ModelKey: rows[0].Total(), rows[1].ModelKey: rows[1].Total()}
@@ -183,7 +183,7 @@ func checkEventBounds(t *testing.T, ledger Ledger, start time.Time) {
 	for _, source := range sources {
 		bySource[source.Source] = source.Total
 	}
-	if err != nil || len(sources) != 1 || bySource[api.SourceSolo] != 35 {
+	if err != nil || len(sources) != 1 || bySource[api.SourceConversation] != 35 {
 		t.Fatalf("totals by source = %+v, %v", sources, err)
 	}
 }
@@ -192,7 +192,7 @@ func checkReceiptFilters(t *testing.T, ledger Ledger, start time.Time) {
 	ctx := t.Context()
 	end := start.Add(2 * time.Second)
 	entry := api.Entry{
-		ID: "start-receipt", At: start, Source: api.SourceSolo, Phase: api.PhaseChat, Status: api.StatusFailed,
+		ID: "start-receipt", At: start, Source: api.SourceConversation, Phase: api.PhaseChat, Status: api.StatusFailed,
 		SessionID: "target",
 	}
 	ledger.Record(ctx, entry)
@@ -223,19 +223,19 @@ func checkSessionUsage(t *testing.T, ledger Ledger, at time.Time) {
 	const thread = "target-thread"
 	entries := []api.Entry{
 		{
-			ID: "case-one", At: at, Source: api.SourceSolo, SessionID: thread,
+			ID: "case-one", At: at, Source: api.SourceConversation, SessionID: thread,
 			ByModel: map[string]api.ModelUsage{"Model-X": {InputTokens: 4, OutputTokens: 2}},
 		},
 		{
-			ID: "case-two", At: at, Source: api.SourceSolo, SessionID: thread, Partial: true,
+			ID: "case-two", At: at, Source: api.SourceConversation, SessionID: thread, Partial: true,
 			ByModel: map[string]api.ModelUsage{"Model-X": {InputTokens: 6, CacheReadTokens: 1, Source: api.ModelSourceBridge}},
 		},
 		{
-			ID: "other-case", At: at, Source: api.SourceSolo, SessionID: thread,
+			ID: "other-case", At: at, Source: api.SourceConversation, SessionID: thread,
 			ByModel: map[string]api.ModelUsage{"model-x": {InputTokens: 11, CacheWriteTokens: 2}},
 		},
-		{ID: "unavailable-thread", At: at, Source: api.SourceSolo, SessionID: thread},
-		{ID: "unrelated-thread", At: at, Source: api.SourceSolo, SessionID: "other-thread", Usage: &api.Usage{InputTokens: 99}},
+		{ID: "unavailable-thread", At: at, Source: api.SourceConversation, SessionID: thread},
+		{ID: "unrelated-thread", At: at, Source: api.SourceConversation, SessionID: "other-thread", Usage: &api.Usage{InputTokens: 99}},
 	}
 	for _, entry := range entries {
 		ledger.Record(ctx, entry)

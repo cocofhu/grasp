@@ -79,7 +79,7 @@
         "title": "复活上周老会话",
         "summary": "已关闭旧会话随时`@`引用复活，绝不从零再聊！",
         "dialogue": [
-          [["DeepSeek娘", "上周关掉的Solo摸透了订单表，得手抄一遍吗？"]],
+          [["DeepSeek娘", "上周关掉的Conversation摸透了订单表，得手抄一遍吗？"]],
           [["Kimi娘", "不用当复制工具人！`@`搜标题就能引回来！"]],
           [["DeepSeek娘", "关了的会话还能通灵复活，半小时分析没白费！"]],
           [["Kimi娘", "会话虽关记忆常在，随时`@`回来当外挂！"]]
@@ -89,7 +89,7 @@
         "title": "Revive Last Week's Session",
         "summary": "Reference closed sessions anytime with @—never explain the same schema twice!",
         "dialogue": [
-          [["DeepSeek-chan", "Last week's closed Solo mapped all our order tables—gotta copy-paste it all?"]],
+          [["DeepSeek-chan", "Last week's closed Conversation mapped all our order tables—gotta copy-paste it all?"]],
           [["Kimi-chan", "Skip manual copying! Just type @ and search its title!"]],
           [["DeepSeek-chan", "You can resurrect a closed session?! That half-hour deep dive wasn't wasted!"]],
           [["Kimi-chan", "Sessions close, knowledge stays—summon them with @ anytime!"]]

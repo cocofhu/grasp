@@ -14,10 +14,11 @@ import (
 	"testing"
 	"time"
 
+	sessionapp "github.com/cocofhu/grasp/internal/conversationops/session"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/repositories/api/reporef"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
-	solosession "github.com/cocofhu/grasp/internal/soloflow/session"
 	"github.com/cocofhu/grasp/internal/workspacechanges/workspacechangestest"
 )
 
@@ -101,20 +102,20 @@ func workspaceChangesCaptureRequest(t *testing.T, input io.Reader) {
 func seedWorkspaceChangesHTTPContract(t *testing.T, hn *harness) {
 	t.Helper()
 	stamp := time.Date(2025, time.January, 2, 11, 0, 0, 0, time.UTC)
-	repos := []models.SessionRepo{{Name: "Repository", RepoDirName: "repository"}}
+	repos := []reporef.SessionRepo{{Name: "Repository", RepoDirName: "repository"}}
 	trees := map[string]workspacechangestest.Tree{"repository": {Ref: "base-tree", Head: "base-head", Branch: "main"}}
 	project := "project"
-	soloSandbox := models.Sandbox{Name: sandboxtest.LocalID("solo-checkout"), ProjectID: &project, ProjectOwner: "admin", Status: models.SandboxStatusRunning, CreatedAt: stamp, UpdatedAt: stamp}
-	seedWorkspaceChangesContractRows(t, hn, &soloSandbox)
+	conversationSandbox := models.Sandbox{Name: sandboxtest.LocalID("conversation-checkout"), ProjectID: &project, ProjectOwner: "admin", Status: models.SandboxStatusRunning, CreatedAt: stamp, UpdatedAt: stamp}
+	seedWorkspaceChangesContractRows(t, hn, &conversationSandbox)
 	seedWorkspaceChangesContractRows(t, hn,
-		&models.SoloSession{ID: "changes-solo", UserID: "admin", ProjectID: project, SpaceID: "shared", SandboxID: soloSandbox.ID, Repos: repos, Status: models.SoloStatusRunning},
-		&models.SoloSession{ID: "sibling", UserID: "admin", ProjectID: project, SpaceID: "shared", SandboxID: soloSandbox.ID, Repos: repos, Status: models.SoloStatusRunning},
-		&models.SoloSession{ID: "child", UserID: "admin", ProjectID: project, SpaceID: "child", SandboxID: soloSandbox.ID, Repos: repos, Status: models.SoloStatusRunning},
-		&models.SoloSession{ID: "empty", UserID: "admin", ProjectID: project, SpaceID: "empty", Status: models.SoloStatusRunning},
-		&models.SoloSession{ID: "changes-hidden", UserID: "other-account", ProjectID: "other", SpaceID: "other", Repos: repos, Status: models.SoloStatusRunning},
-		&workspacechangestest.Baseline{OwnerKind: "space", OwnerID: "shared", Trees: trees},
+		&models.Conversation{ID: "changes-conversation", UserID: "admin", ProjectID: project, SpaceID: "shared", SandboxID: conversationSandbox.ID, Repos: repos, Status: models.ConversationStatusRunning},
+		&models.Conversation{ID: "sibling", UserID: "admin", ProjectID: project, SpaceID: "shared", SandboxID: conversationSandbox.ID, Repos: repos, Status: models.ConversationStatusRunning},
+		&models.Conversation{ID: "child", UserID: "admin", ProjectID: project, SpaceID: "child", SandboxID: conversationSandbox.ID, Repos: repos, Status: models.ConversationStatusRunning},
+		&models.Conversation{ID: "empty", UserID: "admin", ProjectID: project, SpaceID: "empty", Status: models.ConversationStatusRunning},
+		&models.Conversation{ID: "changes-hidden", UserID: "other-account", ProjectID: "other", SpaceID: "other", Repos: repos, Status: models.ConversationStatusRunning},
+		&workspacechangestest.Baseline{SpaceID: "shared", Trees: trees},
 	)
-	hn.fg.Seed(soloSandbox.Name)
+	hn.fg.Seed(conversationSandbox.Name)
 
 	linesAdded, linesDeleted := 2, 0
 	repository := workspacechangestest.Repository{
@@ -127,12 +128,12 @@ func seedWorkspaceChangesHTTPContract(t *testing.T, hn *harness) {
 			{ID: "changed-binary", Path: "assets/binary.dat", Status: models.WorkspaceChangeStatusModified},
 		},
 	}
-	solo := workspacechangestest.Snapshot{
-		ID: "solo-current", OwnerKind: "space", OwnerID: "shared",
+	conversation := workspacechangestest.Snapshot{
+		ID: "conversation-current", SpaceID: "shared",
 		Workspace: "shared", CapturedAt: stamp, Repos: []workspacechangestest.Repository{repository},
 	}
-	seedWorkspaceChangesContractRows(t, hn, &solo,
-		&workspacechangestest.Content{SnapshotID: solo.ID, FileID: "changed-text", Patch: []byte("@@ -0,0 +1 @@\n+solo\n"), After: []byte("solo\n")},
+	seedWorkspaceChangesContractRows(t, hn, &conversation,
+		&workspacechangestest.Content{SnapshotID: conversation.ID, FileID: "changed-text", Patch: []byte("@@ -0,0 +1 @@\n+conversation\n"), After: []byte("conversation\n")},
 	)
 }
 
@@ -141,7 +142,7 @@ func TestWorkspaceChangesHTTPContracts(t *testing.T) {
 	module := workspacechangestest.NewModule(hn.db)
 	hn.h.Changes = module.Reader()
 	hn.sandboxService().SetWorkspaceChanges(module.Bind)
-	hn.h.Solo = solosession.NewSoloService(hn.db, hn.sandboxService(), hn.h.Agents, nil)
+	hn.h.Conversation = sessionapp.NewConversationService(hn.db, hn.sandboxService(), hn.h.Agents, nil)
 	seedWorkspaceChangesHTTPContract(t, hn)
 
 	captures := 0
@@ -158,24 +159,24 @@ func TestWorkspaceChangesHTTPContracts(t *testing.T) {
 		return []byte(`[{"ref":"new-tree","head":"new-head","branch":"topic"}]`), nil
 	}))
 
-	const siblingPath = "/api/solo/sessions/sibling/changes"
-	const soloPath = "/api/solo/sessions/changes-solo/changes"
-	const hiddenPath = "/api/solo/sessions/changes-hidden/changes"
+	const siblingPath = "/api/conversations/sibling/changes"
+	const conversationPath = "/api/conversations/changes-conversation/changes"
+	const hiddenPath = "/api/conversations/changes-hidden/changes"
 	for _, tc := range []struct {
 		sample, method, path string
 		status               int
 	}{
-		{"solo_ready", http.MethodGet, siblingPath, http.StatusOK},
-		{"solo_ready", http.MethodPost, siblingPath + "/refresh", http.StatusOK},
-		{"no_repositories", http.MethodGet, "/api/solo/sessions/empty/changes", http.StatusOK},
-		{"empty_file", http.MethodGet, siblingPath + "/solo-current/files/changed-binary", http.StatusOK},
-		{"change_not_found", http.MethodGet, "/api/solo/sessions/child/changes/solo-current/files/changed-text", http.StatusNotFound},
+		{"conversation_ready", http.MethodGet, siblingPath, http.StatusOK},
+		{"conversation_ready", http.MethodPost, siblingPath + "/refresh", http.StatusOK},
+		{"no_repositories", http.MethodGet, "/api/conversations/empty/changes", http.StatusOK},
+		{"empty_file", http.MethodGet, siblingPath + "/conversation-current/files/changed-binary", http.StatusOK},
+		{"change_not_found", http.MethodGet, "/api/conversations/child/changes/conversation-current/files/changed-text", http.StatusNotFound},
 		{"refresh_blocked", http.MethodGet, siblingPath + "?scope=turn&turnId=user-1", http.StatusConflict},
-		{"solo_ready", http.MethodGet, soloPath, http.StatusOK},
-		{"solo_ready", http.MethodPost, soloPath + "/refresh", http.StatusOK},
-		{"solo_file", http.MethodGet, soloPath + "/solo-current/files/changed-text", http.StatusOK},
-		{"change_not_found", http.MethodGet, soloPath + "/run-snapshot/files/changed-text", http.StatusNotFound},
-		{"refresh_blocked", http.MethodPost, soloPath + "/refresh?workspace=run-checkout", http.StatusConflict},
+		{"conversation_ready", http.MethodGet, conversationPath, http.StatusOK},
+		{"conversation_ready", http.MethodPost, conversationPath + "/refresh", http.StatusOK},
+		{"conversation_file", http.MethodGet, conversationPath + "/conversation-current/files/changed-text", http.StatusOK},
+		{"change_not_found", http.MethodGet, conversationPath + "/run-snapshot/files/changed-text", http.StatusNotFound},
+		{"refresh_blocked", http.MethodPost, conversationPath + "/refresh?workspace=run-checkout", http.StatusConflict},
 	} {
 		t.Run(tc.sample, func(t *testing.T) {
 			requireWorkspaceChangesContract(t, hn.do(tc.method, tc.path, nil), tc.sample, tc.status, changesPrivateCache)
@@ -190,8 +191,8 @@ func TestWorkspaceChangesHTTPContracts(t *testing.T) {
 		t.Fatalf("capture requests = %d after the failed refresh, want 3", captures)
 	}
 	requireWorkspaceChangesContract(t, hn.do(http.MethodGet, hiddenPath, nil), "session_not_found", http.StatusNotFound, "")
-	requireWorkspaceChangesContract(t, hn.do(http.MethodGet, hiddenPath+"/solo-history/files/changed-text", nil), "session_not_found", http.StatusNotFound, "")
+	requireWorkspaceChangesContract(t, hn.do(http.MethodGet, hiddenPath+"/conversation-history/files/changed-text", nil), "session_not_found", http.StatusNotFound, "")
 	requireWorkspaceChangesContract(t, hn.doWithCookie(http.MethodGet, siblingPath, nil, ""), "session_required", http.StatusUnauthorized, "")
 	hn.h.Changes = nil
-	requireWorkspaceChangesContract(t, hn.do(http.MethodGet, soloPath, nil), "changes_unavailable", http.StatusServiceUnavailable, "")
+	requireWorkspaceChangesContract(t, hn.do(http.MethodGet, conversationPath, nil), "changes_unavailable", http.StatusServiceUnavailable, "")
 }

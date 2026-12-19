@@ -4,10 +4,10 @@ import { i18n } from '../src/lib/shared/i18n'
 import { initLocale, setLocale } from '../src/lib/shared/locale'
 import { setTheme } from '../src/lib/shared/theme'
 import VendorMark from '../src/components/agent/VendorMark.vue'
-import CredentialProviderLogo from '../src/components/workspace/CredentialProviderLogo.vue'
+import CredentialProviderLogo from '../src/components/installation/CredentialProviderLogo.vue'
 import AgentTimeline from '../src/components/conversation/AgentTimeline.vue'
 import ChatUserMessage from '../src/components/conversation/ChatUserMessage.vue'
-import SoloModelSelect from '../src/components/solo/SoloModelSelect.vue'
+import ConversationModelSelect from '../src/components/conversation/ConversationModelSelect.vue'
 import type { ChatMessageMetadata } from '../src/lib/shared/types'
 
 const marks = [
@@ -42,21 +42,21 @@ async function bootstrap() {
         ]),
       ]))),
       h('section', { class: 'mb-8 rounded-lg border border-line p-4', 'data-testid': 'actual-selector' }, [
-        h(SoloModelSelect, { modelValue: selected.value, 'onUpdate:modelValue': (value: string) => { selected.value = value }, flat: true, models: [
+        h(ConversationModelSelect, { modelValue: selected.value, 'onUpdate:modelValue': (value: string) => { selected.value = value }, flat: true, models: [
           { id: 'glm-current', name: 'GLM current selection', vendor: 'zhipu', backend: false, unavailable: false },
           { id: 'deepseek-current', name: 'DeepSeek', vendor: 'deepseek', backend: false, unavailable: false },
         ] }),
       ]),
-      ...['Solo', 'Handoff'].map(kind => h('section', { class: 'mb-8 rounded-lg border border-line p-4', 'data-testid': 'chat-'+kind.toLowerCase() }, [
+      ...['Conversation', 'Handoff'].map(kind => h('section', { class: 'mb-8 rounded-lg border border-line p-4', 'data-testid': 'chat-'+kind.toLowerCase() }, [
         h('h2', { class: 'mb-4 text-sm text-txt2' }, kind),
         h(ChatUserMessage, { text: 'Continue the task.', createdAt: '2026-10-28T08:00:00Z' }),
         h(AgentTimeline, { parts: [{ kind: 'message', text: 'This reply records its own execution and token usage.' }], completed: true, metadata, startedAt: metadata.startedAt, endedAt: metadata.endedAt }),
       ])),
-      ...['solo', 'handoff'].map(kind => h('section', { class: 'mb-8 rounded-lg border border-line p-4', 'data-testid': 'fold-'+kind }, [
+      ...['conversation', 'handoff'].map(kind => h('section', { class: 'mb-8 rounded-lg border border-line p-4', 'data-testid': 'fold-'+kind }, [
         h('button', { type: 'button', 'data-testid': 'start-turn', onClick: () => { active.value[kind] = true } }, 'Start next turn'),
         h('button', { type: 'button', 'data-testid': 'finish-turn', onClick: () => { active.value[kind] = false } }, 'Finish turn'),
         h(AgentTimeline, {
-          ...(kind === 'solo'
+          ...(kind === 'conversation'
             ? { parts: [{ kind: 'thought', text: 'Private process detail' }, { kind: 'tool', title: 'Read', status: 'completed' }, { kind: 'message', text: 'Final answer remains visible.' }] }
             : { thought: 'Private process detail', tools: [{ title: 'Read', status: 'completed' }], text: 'Final answer remains visible.' }),
           streaming: !!active.value[kind], completed: !active.value[kind], startedAt: metadata.startedAt, endedAt: metadata.endedAt,

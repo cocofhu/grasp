@@ -4,7 +4,7 @@ navTitle: Core concepts
 description: Learn how projects, workspaces, conversations and tool permissions fit together.
 section: start
 order: 30
-keywords: [agent, Solo, sandbox, artifact, MCP]
+keywords: [agent, Conversation, sandbox, artifact, MCP]
 ---
 
 ## Agents and model configurations {#agents}
@@ -35,11 +35,11 @@ Review the branch, diff and untracked files per repository in Changes. Changes c
 
 ## @ references in chat {#references}
 
-![Animation: type @ in the Solo composer, reference a GitHub issue with #128, add a session and an artifact, then the agent reads them with read_reference and gh, frozen at the turn's snapshot.](/assets/help/video/references-en.mp4)
+![Animation: type @ in the Conversation composer, reference a GitHub issue with #128, add a session and an artifact, then the agent reads them with read_reference and gh, frozen at the turn's snapshot.](/assets/help/video/references-en.mp4)
 
-Type `@` in the Solo composer (including on the home page) or click **+** to attach external context to a turn:
+Type `@` in the Conversation composer (including on the home page) or click **+** to attach external context to a turn:
 
-- **Your other Solo sessions**: Search by title, including closed sessions. The agent receives a summary of user requests from that session and can paginate the full transcript using `grasp-tool`'s `read_reference`. Content is snapshotted at the start of the turn, so later messages do not leak in.
+- **Your other Conversations**: Search by title, including closed sessions. The agent receives a summary of user requests from that session and can paginate the full transcript using `grasp-tool`'s `read_reference`. Content is snapshotted at the start of the turn, so later messages do not leak in.
 - **GitHub issues and pull requests**: Search within repositories mounted in the session (or selected on the home page), type `#number`, or paste a link directly. Grasp verifies access with the sandbox's Git credential, and the agent reads the latest body, comments, and diffs via `gh`.
 - **GitHub Discussions**: Search by keyword or number (requires a repository credential with discussion read access) or paste a URL directly. Public discussions can be read without authentication; private discussions use the target repository's credential and paginate comments and nested replies separately.
 - **Workspace artifacts** are searchable by filename. After sending a message, click the artifact in the conversation to preview or download it without leaving the page. Previews, downloads, and agent reads via `read_reference` all use the version pinned when you sent the message.

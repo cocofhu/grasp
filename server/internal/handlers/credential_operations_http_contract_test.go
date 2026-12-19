@@ -15,7 +15,7 @@ import (
 	"github.com/cocofhu/grasp/internal/modelconfig"
 )
 
-const contractCredentials = "/api/workspace/credentials"
+const contractCredentials = "/api/installation/credentials"
 
 func TestM4CredentialOperationsHTTPContract(t *testing.T) {
 	setSecretsKey(t)

@@ -243,7 +243,7 @@ function collectFiles(draft: WizardDraft): AgentFile[] {
 }
 
 /** Assemble POST /agents payload. Skip Rules still writes default rule.
- * Token-class keys are always stripped from env (write them in Workspace shared Agent config).
+ * Token-class keys are always stripped from env (write them in Installation-wide Agent config).
  * When templateId is set (not blank), payload includes templateId and omits default identity files
  * so the server can copy the embed pack and its capabilities; blank Agents start with
  * blankAgentCapabilities(). */

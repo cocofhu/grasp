@@ -16,17 +16,9 @@ type Enabled struct{}
 // Feature enables directory snapshots. No actor or turn is inferred from a Git diff.
 var Feature = plugin.NewSlot[Enabled]("workspace changes")
 
-// OwnerKind identifies which lifetime a workspace change belongs to.
-//
-//grasp:enum
-type OwnerKind string
-
-const SpaceOwner OwnerKind = "space"
-
 // Scope describes the owner and repositories of a captured workspace.
 type Scope struct {
-	Kind                          OwnerKind
-	OwnerID, SessionID, Workspace string
+	SpaceID, SessionID, Workspace string
 	Generation                    int
 	Repos                         []Repo
 }
@@ -49,7 +41,7 @@ type Tree struct {
 
 type Reader interface {
 	List(ctx context.Context, scope Scope, workspace string) (View, error)
-	File(ctx context.Context, kind OwnerKind, ownerID, snapshotID, fileID string) (File, error)
+	File(ctx context.Context, spaceID, snapshotID, fileID string) (File, error)
 }
 
 // Capture is bound to a single workspace by the caller's adapter.

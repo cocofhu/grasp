@@ -1,9 +1,9 @@
-/workspace/bootstrap-onboarding:
+/installation/bootstrap-onboarding:
   post:
     operationId: bootstrapOnboarding
     tags: [onboarding]
     summary: Configure the built-in Agents
-    security: [{WorkspaceSession: []}]
+    security: [{InstallationSession: []}]
     requestBody:
       required: true
       content:
@@ -27,7 +27,7 @@
     operationId: bootstrapAgentTeam
     tags: [onboarding]
     summary: Begin provisioning a team from built-in roles
-    security: [{WorkspaceSession: []}]
+    security: [{InstallationSession: []}]
     requestBody:
       required: true
       content:
@@ -57,7 +57,7 @@
     operationId: getAgentTeamBootstrap
     tags: [onboarding]
     summary: Read a team provisioning session and its progress
-    security: [{WorkspaceSession: []}]
+    security: [{InstallationSession: []}]
     responses:
       '200':
         description: Current team provisioning state and progress events.
@@ -74,7 +74,7 @@
     operationId: retryAgentTeamBootstrap
     tags: [onboarding]
     summary: Continue provisioning a failed team
-    security: [{WorkspaceSession: []}]
+    security: [{InstallationSession: []}]
     responses:
       '202':
         description: Current state of the retried provisioning session.

@@ -51,15 +51,6 @@ const (
 	PreviewPortKindURL   = previewtypes.PreviewPortKindURL
 )
 
-// WorkspaceChangeKind identifies the owner of a change baseline or snapshot.
-//
-//grasp:enum
-type WorkspaceChangeKind string
-
-const (
-	WorkspaceChangesSpace WorkspaceChangeKind = "space"
-)
-
 // WorkspaceChangeStatus is the raw Git diff status letter in WorkspaceChangePath.Status.
 //
 //grasp:enum

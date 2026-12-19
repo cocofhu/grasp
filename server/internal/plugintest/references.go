@@ -11,32 +11,32 @@ import (
 	artifactapi "github.com/cocofhu/grasp/internal/artifact/api"
 	"github.com/cocofhu/grasp/internal/codehosting"
 	hostingapi "github.com/cocofhu/grasp/internal/codehosting/api"
+	conversationapi "github.com/cocofhu/grasp/internal/conversation/api"
+	conversation "github.com/cocofhu/grasp/internal/conversation/api/storage"
 	"github.com/cocofhu/grasp/internal/conversationwire"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/plugin"
 	refapi "github.com/cocofhu/grasp/internal/reference/api"
-	soloapi "github.com/cocofhu/grasp/internal/solo/api"
-	solo "github.com/cocofhu/grasp/internal/solo/api/storage"
 )
 
 // capabilities are the core services behind the plugin capability slots.
 type capabilities struct {
 	github  hostingapi.GitHubReferenceAccess
-	reads   soloReads
-	summary soloSummary
+	reads   conversationReads
+	summary conversationSummary
 }
 
-type soloReads interface {
-	ReadSoloReference(context.Context, string, conversationwire.Reference, conversationwire.ConversationHistoryRequest) (conversationwire.ConversationHistoryPage, error)
+type conversationReads interface {
+	ReadConversationReference(context.Context, string, conversationwire.Reference, conversationwire.ConversationHistoryRequest) (conversationwire.ConversationHistoryPage, error)
 }
 
-type soloSummary interface {
-	SoloReferenceSummary(lang.Tag, conversationwire.Reference, int) string
+type conversationSummary interface {
+	ConversationReferenceSummary(lang.Tag, conversationwire.Reference, int) string
 }
 
-type soloReader struct {
-	soloReads
-	soloSummary
+type conversationReader struct {
+	conversationReads
+	conversationSummary
 }
 
 // Host provides the core capabilities from db, as the composition root does,
@@ -62,8 +62,8 @@ func host(t testing.TB, db *gorm.DB, c capabilities) *plugin.Host {
 	for _, err := range []error{
 		artifactapi.References.Provide(h, artifact.References(db)),
 		hostingapi.GitHubReferenceCapability.Provide(h, c.github),
-		soloapi.References.Provide(h, solo.ReferenceIndex(solo.NewRecords(db))),
-		soloapi.ReferenceHistory.Provide(h, soloReader{c.reads, c.summary}),
+		conversationapi.References.Provide(h, conversation.ReferenceIndex(conversation.NewRecords(db))),
+		conversationapi.ReferenceHistory.Provide(h, conversationReader{c.reads, c.summary}),
 	} {
 		if err != nil {
 			t.Fatal(err)
@@ -80,14 +80,14 @@ type ReferenceUser interface {
 	UseReferences(refapi.Module)
 }
 
-// GitHubOwner supplies the GitHub capability, as the Solo service does with
+// GitHubOwner supplies the GitHub capability, as the Conversation service does with
 // its sandbox credentials and test API.
 type GitHubOwner interface {
 	GitHubReferences() hostingapi.GitHubReferenceAccess
 }
 
 // UseReferences gives the services one reference service, as the composition
-// root does. The Solo service supplies the GitHub capability and pinned
+// root does. The Conversation service supplies the GitHub capability and pinned
 // summaries; conversation history supplies reads of referenced sessions. The
 // returned host carries the plugin routes that serve the same service.
 func UseReferences(t testing.TB, db *gorm.DB, users ...ReferenceUser) *plugin.Host {
@@ -97,10 +97,10 @@ func UseReferences(t testing.TB, db *gorm.DB, users ...ReferenceUser) *plugin.Ho
 		if g, ok := user.(GitHubOwner); ok {
 			c.github = g.GitHubReferences()
 		}
-		if r, ok := user.(soloReads); ok {
+		if r, ok := user.(conversationReads); ok {
 			c.reads = r
 		}
-		if r, ok := user.(soloSummary); ok {
+		if r, ok := user.(conversationSummary); ok {
 			c.summary = r
 		}
 	}
@@ -149,10 +149,10 @@ func (anonymousGitHub) Token([]conversationwire.Repository, string, string) stri
 // unavailableHistory stands in for services a test does not use.
 type unavailableHistory struct{}
 
-func (unavailableHistory) ReadSoloReference(context.Context, string, conversationwire.Reference, conversationwire.ConversationHistoryRequest) (conversationwire.ConversationHistoryPage, error) {
+func (unavailableHistory) ReadConversationReference(context.Context, string, conversationwire.Reference, conversationwire.ConversationHistoryRequest) (conversationwire.ConversationHistoryPage, error) {
 	return conversationwire.ConversationHistoryPage{}, errors.New("conversation history is not part of this test")
 }
 
-func (unavailableHistory) SoloReferenceSummary(lang.Tag, conversationwire.Reference, int) string {
+func (unavailableHistory) ConversationReferenceSummary(lang.Tag, conversationwire.Reference, int) string {
 	return ""
 }

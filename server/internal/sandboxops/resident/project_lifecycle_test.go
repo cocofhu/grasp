@@ -74,9 +74,9 @@ func TestProjectWorkersShareOnlyTheirWorkspace(t *testing.T) {
 		t.Fatal(err)
 	}
 	agent := agentapi.Agent{Name: "agentA", AcpBackend: clicatalog.BackendCursor, ModelBinding: sandboxTestModelBinding(), Capabilities: &agentcapabilities.AgentCapabilities{Tools: []string{agentcapabilities.ToolAgentHandoff}}}
-	makeChat := func(name string) models.SoloSession {
+	makeChat := func(name string) models.Conversation {
 		t.Helper()
-		row := models.SoloSession{ID: name, UserID: "alice", AgentName: agent.Name, SandboxID: id, ProjectID: "project", SpaceID: "default", WorkDir: ".", ChatID: "worker-" + name, ToolToken: "token-" + name, Status: models.SoloStatusRunning}
+		row := models.Conversation{ID: name, UserID: "alice", AgentName: agent.Name, SandboxID: id, ProjectID: "project", SpaceID: "default", WorkDir: ".", ChatID: "worker-" + name, ToolToken: "token-" + name, Status: models.ConversationStatusRunning}
 		if err := db.Create(&row).Error; err != nil {
 			t.Fatal(err)
 		}
@@ -120,20 +120,20 @@ func TestProjectWorkersShareOnlyTheirWorkspace(t *testing.T) {
 	}
 	ds.setStatus(saved.Name, "exited")
 	var paused uint
-	svc.SetSoloSandboxPausedHook(func(sandboxID uint) { paused = sandboxID })
+	svc.SetConversationSandboxPausedHook(func(sandboxID uint) { paused = sandboxID })
 	svc.observeProjectPauses(ctx)
 	if paused != id || svc.SessionClient(b.ID) != nil {
 		t.Fatal("paused guest retained an active binding")
 	}
 	var observed uint
-	svc.SetSoloBusyLookup(func(uint) bool { return false })
-	svc.SetSoloSandboxRecoveredHook(func(id uint) { observed = id })
-	svc.RecoverSoloSandboxes(ctx)
+	svc.SetConversationBusyLookup(func(uint) bool { return false })
+	svc.SetConversationSandboxRecoveredHook(func(id uint) { observed = id })
+	svc.RecoverProjectSandboxes(ctx)
 	if observed != 0 {
 		t.Fatal("paused project resumed without work")
 	}
-	svc.SetSoloBusyLookup(func(id uint) bool { return id == saved.ID })
-	svc.RecoverSoloSandboxes(ctx)
+	svc.SetConversationBusyLookup(func(id uint) bool { return id == saved.ID })
+	svc.RecoverProjectSandboxes(ctx)
 	if observed != id {
 		t.Fatal("queued work did not wake paused project")
 	}
@@ -179,7 +179,7 @@ func TestProjectValidatorRunsBeforePublishingRecovery(t *testing.T) {
 		}
 		return errors.New("missing worktree")
 	})
-	if err := f.sbx.EnsureSoloRunning(t.Context(), saved.SandboxID); err == nil {
+	if err := f.sbx.Wake(t.Context(), saved.SandboxID); err == nil {
 		t.Fatal("failed validation was ignored")
 	}
 	if row := f.recovery(t); row.Status == models.SandboxStatusRunning || len(row.RecoveryPoints) != 1 {
@@ -226,7 +226,7 @@ func TestProjectStartupAdoptsReservationWithoutWakingSavedProject(t *testing.T) 
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	svc.RunSoloRecovery(ctx, func() { t.Error("queue resumed after shutdown") })
+	svc.RunProjectRecovery(ctx, func() { t.Error("queue resumed after shutdown") })
 	sweeper := NewSweeper(svc)
 	sweeper.Start(ctx)
 	sweeper.Stop()
@@ -240,8 +240,8 @@ func TestProjectReadinessRetryDoesNotReplayArchive(t *testing.T) {
 		t.Fatal("last recovery point could be pruned")
 	}
 	saved := f.stop(t)
-	f.sbx.soloBridgeReady = func(context.Context, *sandbox.Sandbox) error { return errors.New("still starting") }
-	if err := f.sbx.EnsureSoloRunning(ctx, saved.SandboxID); err == nil {
+	f.sbx.conversationBridgeReady = func(context.Context, *sandbox.Sandbox) error { return errors.New("still starting") }
+	if err := f.sbx.Wake(ctx, saved.SandboxID); err == nil {
 		t.Fatal("reported a ready bridge after failure")
 	}
 	if restored := f.exec.restoredArchives(); len(restored) != 1 {
@@ -251,8 +251,8 @@ func TestProjectReadinessRetryDoesNotReplayArchive(t *testing.T) {
 	if live.Status != models.SandboxStatusRunning || len(live.RecoveryPoints) != 1 {
 		t.Fatal("lost completed restore")
 	}
-	f.sbx.soloBridgeReady = bridgeAlwaysReady
-	if err := f.sbx.EnsureSoloRunning(ctx, saved.SandboxID); err != nil {
+	f.sbx.conversationBridgeReady = bridgeAlwaysReady
+	if err := f.sbx.Wake(ctx, saved.SandboxID); err != nil {
 		t.Fatal(err)
 	}
 	if restored := f.exec.restoredArchives(); len(restored) != 1 {
@@ -271,7 +271,7 @@ func TestProjectReadinessFailureCanBeRetriedWithoutAnAgent(t *testing.T) {
 	db := newTestDB(t)
 	ds := &dockerState{}
 	svc := newSandboxService(t, db, ds)
-	svc.soloBridgeReady = func(context.Context, *sandbox.Sandbox) error { return errors.New("bridge unavailable") }
+	svc.conversationBridgeReady = func(context.Context, *sandbox.Sandbox) error { return errors.New("bridge unavailable") }
 	ctx, cancel := context.WithTimeout(t.Context(), 90*time.Second)
 	defer cancel()
 	if _, _, err := svc.AcquireProject(ctx, "alice", "project", nil); err == nil {

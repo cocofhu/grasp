@@ -16,7 +16,7 @@
     "embedDemo": "Enlarged preview",
     "audit": "Audit",
     "credentials": "Credentials",
-    "solo": "Solo chats",
+    "conversation": "Chats",
     "repositories": "Repositories",
     "sshKeys": "SSH keys"
   }

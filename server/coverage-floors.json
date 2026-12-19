@@ -27,11 +27,11 @@
   "sandboxgw": 85,
   "sandboxops": 83,
   "share": 79,
-  "solo": 91,
-  "soloflow": 84,
+  "conversation": 91,
+  "conversationops": 84,
   "sshgateway": 93,
   "testkit": 83,
   "tokenledger": 86,
-  "workspace": 93,
+  "installation": 93,
   "workspacechanges": 83
 }

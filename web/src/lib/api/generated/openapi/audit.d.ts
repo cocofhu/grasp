@@ -6,7 +6,7 @@
 import type { components } from './components';
 
 export interface paths {
-    "/workspace/audit": {
+    "/installation/audit": {
         parameters: {
             query?: never;
             header?: never;
@@ -14,7 +14,7 @@ export interface paths {
             cookie?: never;
         };
         /** List audit events and aggregate counts */
-        get: operations["listWorkspaceAudit"];
+        get: operations["listInstallationAudit"];
         put?: never;
         post?: never;
         delete?: never;
@@ -23,7 +23,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/workspace/audit/facets": {
+    "/installation/audit/facets": {
         parameters: {
             query?: never;
             header?: never;
@@ -31,7 +31,7 @@ export interface paths {
             cookie?: never;
         };
         /** List session and resource filter options */
-        get: operations["listWorkspaceAuditFacets"];
+        get: operations["listInstallationAuditFacets"];
         put?: never;
         post?: never;
         delete?: never;
@@ -40,7 +40,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/workspace/audit/export": {
+    "/installation/audit/export": {
         parameters: {
             query?: never;
             header?: never;
@@ -48,7 +48,7 @@ export interface paths {
             cookie?: never;
         };
         /** Export up to 5000 matching audit events */
-        get: operations["exportWorkspaceAudit"];
+        get: operations["exportInstallationAudit"];
         put?: never;
         post?: never;
         delete?: never;
@@ -59,7 +59,7 @@ export interface paths {
     };
 }
 export interface operations {
-    listWorkspaceAudit: {
+    listInstallationAudit: {
         parameters: {
             query?: {
                 /** @description Time window. Select 24h, 7d, 30d or all. Missing and unrecognized values use 24h. */
@@ -147,7 +147,7 @@ export interface operations {
             };
         };
     };
-    listWorkspaceAuditFacets: {
+    listInstallationAuditFacets: {
         parameters: {
             query?: {
                 /** @description Time window. Select 24h, 7d, 30d or all. Missing and unrecognized values use 24h. */
@@ -221,7 +221,7 @@ export interface operations {
             };
         };
     };
-    exportWorkspaceAudit: {
+    exportInstallationAudit: {
         parameters: {
             query?: {
                 /** @description Time window. Select 24h, 7d, 30d or all. Missing and unrecognized values use 24h. */

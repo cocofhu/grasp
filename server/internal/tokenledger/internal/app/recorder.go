@@ -11,9 +11,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/database"
 	"github.com/rs/zerolog/log"
 	"gorm.io/gorm"
+
+	"github.com/cocofhu/grasp/internal/database"
 )
 
 const recorderName = "grasp-token-ledger"

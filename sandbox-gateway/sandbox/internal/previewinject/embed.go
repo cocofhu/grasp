@@ -22,7 +22,7 @@ type EmbedLookup struct {
 	// SessionURL is GRASP_ARTIFACT_URL: <grasp>/mcp/sessions/<sessionId>.
 	SessionURL string
 	Token      string
-	// Solo sandboxes can have artifact MCP configured only inside the agent.
+	// Conversation sandboxes can have artifact MCP configured only inside the agent.
 	// The runtime download URL still identifies the Grasp server.
 	RuntimeURL string
 	Client     *http.Client
@@ -102,7 +102,7 @@ func (l EmbedLookup) lookup(r *http.Request, ticket, sessionID string) (embedOri
 	if json.NewDecoder(io.LimitReader(resp.Body, 4096)).Decode(&got) != nil {
 		return embedOrigin{}, false
 	}
-	if got.Kind != "solo" || got.SessionID != sessionID || !validOrigin(got.Origin) {
+	if got.Kind != "conversation" || got.SessionID != sessionID || !validOrigin(got.Origin) {
 		return embedOrigin{}, false
 	}
 	return got, true

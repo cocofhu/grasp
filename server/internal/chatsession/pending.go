@@ -103,26 +103,26 @@ func (p *PendingStore) enabled() bool { return p != nil && p.db != nil }
 
 // SaveFirst joins the caller's session creation transaction. The first
 // receipt and FIFO snapshot become visible with their new conversation.
-func (p *PendingStore) SaveFirst(ctx context.Context, surface, key string, first PendingTurn) error {
+func (p *PendingStore) SaveFirst(ctx context.Context, key string, first PendingTurn) error {
 	if !p.enabled() {
 		return ErrPendingSave
 	}
 	db := database.NewHandle(p.db).For(ctx).WithContext(ctx)
-	return NewPendingStore(db).Save(surface, key, []PendingTurn{first})
+	return NewPendingStore(db).Save(key, []PendingTurn{first})
 }
 
 // Save replaces the stored turns of one session with turns, in order.
-func (p *PendingStore) Save(surface, key string, turns []PendingTurn) error {
-	return p.save(surface, key, turns, nil)
+func (p *PendingStore) Save(key string, turns []PendingTurn) error {
+	return p.save(key, turns, nil)
 }
 
 // Clear drops a queue without a live worker. The owner can identify activated
 // turns that never reached the agent and settle them like ordinary waiters.
-func (p *PendingStore) Clear(surface, key string, policy ClearPolicy) error {
-	return p.save(surface, key, nil, policy)
+func (p *PendingStore) Clear(key string, policy ClearPolicy) error {
+	return p.save(key, nil, policy)
 }
 
-func (p *PendingStore) save(surface, key string, turns []PendingTurn, policy ClearPolicy) error {
+func (p *PendingStore) save(key string, turns []PendingTurn, policy ClearPolicy) error {
 	if !p.enabled() {
 		return nil
 	}
@@ -133,7 +133,7 @@ func (p *PendingStore) save(surface, key string, turns []PendingTurn, policy Cle
 	var staged bool
 	err := p.db.Transaction(func(tx *gorm.DB) error {
 		var existing []models.ChatPendingTurn
-		query := tx.Select(fields).Where("surface = ? AND session_key = ?", surface, key)
+		query := tx.Select(fields).Where("session_id = ?", key)
 		if policy != nil || p.fenced {
 			query = query.Order("position asc").Clauses(clause.Locking{Strength: "UPDATE"})
 		}
@@ -153,7 +153,7 @@ func (p *PendingStore) save(surface, key string, turns []PendingTurn, policy Cle
 		if err := p.discardWaiters(database.WithTx(tx.Statement.Context, tx), key, existing, turns, policy); err != nil {
 			return err
 		}
-		if err := replacePendingTurns(tx, surface, key, existing, turns); err != nil {
+		if err := replacePendingTurns(tx, key, existing, turns); err != nil {
 			return err
 		}
 		staged = true
@@ -162,7 +162,7 @@ func (p *PendingStore) save(surface, key string, turns []PendingTurn, policy Cle
 	// A failed COMMIT acknowledgement can follow a successful write. The
 	// session still serializes edits, so verify this exact snapshot before
 	// deciding whether a caller must retry.
-	if err != nil && staged && p.matches(surface, key, turns) {
+	if err != nil && staged && p.matches(key, turns) {
 		err = nil
 	}
 	if err == nil && p.fenced {
@@ -173,12 +173,12 @@ func (p *PendingStore) save(surface, key string, turns []PendingTurn, policy Cle
 
 // replacePendingTurns preserves enqueue times and creates receipts only for
 // new requests. Both writes belong to the caller's queue transaction.
-func replacePendingTurns(tx *gorm.DB, surface, key string, existing []models.ChatPendingTurn, turns []PendingTurn) error {
+func replacePendingTurns(tx *gorm.DB, key string, existing []models.ChatPendingTurn, turns []PendingTurn) error {
 	enqueued := make(map[string]time.Time, len(existing))
 	for _, row := range existing {
 		enqueued[row.ID] = row.CreatedAt
 	}
-	if err := tx.Where("surface = ? AND session_key = ?", surface, key).
+	if err := tx.Where("session_id = ?", key).
 		Delete(&models.ChatPendingTurn{}).Error; err != nil {
 		return err
 	}
@@ -199,15 +199,15 @@ func replacePendingTurns(tx *gorm.DB, surface, key string, existing []models.Cha
 				}
 			}
 		}
-		rows = append(rows, models.ChatPendingTurn{ID: t.ID, Surface: surface, SessionKey: key,
+		rows = append(rows, models.ChatPendingTurn{ID: t.ID, SessionID: key,
 			Position: i, Started: t.Started, Payload: t.Payload, CreatedAt: at})
 	}
 	return tx.Create(&rows).Error
 }
 
-func (p *PendingStore) matches(surface, key string, turns []PendingTurn) bool {
+func (p *PendingStore) matches(key string, turns []PendingTurn) bool {
 	var rows []models.ChatPendingTurn
-	err := p.db.Where("surface = ? AND session_key = ?", surface, key).Order("position asc").Find(&rows).Error
+	err := p.db.Where("session_id = ?", key).Order("position asc").Find(&rows).Error
 	return err == nil && samePending(rows, turns)
 }
 func samePending(rows []models.ChatPendingTurn, turns []PendingTurn) bool {
@@ -223,23 +223,23 @@ func samePending(rows []models.ChatPendingTurn, turns []PendingTurn) bool {
 	return true
 }
 
-// Load returns every stored session of surface, each in FIFO order, and the
+// Load returns every stored session of each in FIFO order, and the
 // session keys ordered by their oldest turn.
-func (p *PendingStore) Load(surface string) (map[string][]PendingTurn, []string, error) {
+func (p *PendingStore) Load() (map[string][]PendingTurn, []string, error) {
 	if !p.enabled() {
 		return nil, nil, nil
 	}
 	var rows []models.ChatPendingTurn
-	if err := p.db.Where("surface = ?", surface).Order("session_key asc, position asc").Find(&rows).Error; err != nil {
+	if err := p.db.Order("session_id asc, position asc").Find(&rows).Error; err != nil {
 		return nil, nil, err
 	}
 	out := map[string][]PendingTurn{}
 	first := map[string]time.Time{}
 	for _, row := range rows {
-		out[row.SessionKey] = append(out[row.SessionKey], PendingTurn{ID: row.ID, Started: row.Started,
+		out[row.SessionID] = append(out[row.SessionID], PendingTurn{ID: row.ID, Started: row.Started,
 			Payload: row.Payload, EnqueuedAt: row.CreatedAt})
-		if at, ok := first[row.SessionKey]; !ok || row.CreatedAt.Before(at) {
-			first[row.SessionKey] = row.CreatedAt
+		if at, ok := first[row.SessionID]; !ok || row.CreatedAt.Before(at) {
+			first[row.SessionID] = row.CreatedAt
 		}
 	}
 	keys := make([]string, 0, len(out))
@@ -257,7 +257,7 @@ func (p *PendingStore) Load(surface string) (map[string][]PendingTurn, []string,
 
 // Persister builds complete FIFO snapshots. A failed encoding must never
 // replace the durable queue with a partial list.
-func Persister[T any](p *PendingStore, surface, key string, id func(T) string) func(T, bool, []T) error {
+func Persister[T any](p *PendingStore, key string, id func(T) string) func(T, bool, []T) error {
 	if !p.enabled() {
 		return nil
 	}
@@ -285,25 +285,25 @@ func Persister[T any](p *PendingStore, surface, key string, id func(T) string) f
 				return err
 			}
 		}
-		return p.Save(surface, key, turns)
+		return p.Save(key, turns)
 	}
 }
 
 // HasPending checks for an unfinished turn without modifying a newer incarnation.
-func (p *PendingStore) HasPending(surface, key string) (bool, error) {
+func (p *PendingStore) HasPending(key string) (bool, error) {
 	if !p.enabled() {
 		return false, nil
 	}
 	var n int64
-	err := p.db.Model(&models.ChatPendingTurn{}).Where("surface = ? AND session_key = ?", surface, key).Count(&n).Error
+	err := p.db.Model(&models.ChatPendingTurn{}).Where("session_id = ?", key).Count(&n).Error
 	return n > 0, err
 }
 
 // Check the same activation token used by the FIFO in the transaction
 // that settles the transcript. A retired worker must leave its successor alone.
-func OwnsTurn(tx *gorm.DB, surface, sessionID, turnID, claim string) (bool, error) {
+func OwnsTurn(tx *gorm.DB, sessionID, turnID, claim string) (bool, error) {
 	var pending models.ChatPendingTurn
-	err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("payload").Where("surface = ? AND session_key = ? AND id = ? AND started = ?", surface, sessionID, turnID, true).Take(&pending).Error
+	err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("payload").Where("session_id = ? AND id = ? AND started = ?", sessionID, turnID, true).Take(&pending).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return false, nil
 	}

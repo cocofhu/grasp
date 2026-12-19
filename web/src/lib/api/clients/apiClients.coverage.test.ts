@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { workspaceClient } from './workspaceClient'
+import { installationClient } from './installationClient'
 import { agentsClient } from './agentsClient'
 
 describe('API clients (Vitest 4 coverage: exercise request builders)', () => {
@@ -26,51 +26,51 @@ describe('API clients (Vitest 4 coverage: exercise request builders)', () => {
   it('reads an API-account model catalog by encoded connection ID without sending credentials or a body', async () => {
     const result = { models: [{ id: 'provider/Exact.Model:latest', name: 'Provider model', source: 'discovered' }] }
     vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify(result), { status: 200, headers: { 'Content-Type': 'application/json' } }))
-    expect(await workspaceClient.listModelConnectionModels('team/account name')).toEqual(result)
+    expect(await installationClient.listModelConnectionModels('team/account name')).toEqual(result)
     const [url, options] = vi.mocked(fetch).mock.calls[0]!
-    expect(String(url)).toBe('/api/workspace/model-connections/team%2Faccount%20name/models')
+    expect(String(url)).toBe('/api/installation/model-connections/team%2Faccount%20name/models')
     expect(options?.body).toBeUndefined()
     expect(options?.method || 'GET').toBe('GET')
   })
 
   it('drives the Codex device sign-in endpoints with encoded session IDs', async () => {
-    await workspaceClient.getCodexDeviceLogin()
-    await workspaceClient.startCodexDeviceLogin({ credentialId: 'cred-1' })
-    await workspaceClient.pollCodexDeviceLogin('cdx/1')
-    await workspaceClient.cancelCodexDeviceLogin('cdx/1')
+    await installationClient.getCodexDeviceLogin()
+    await installationClient.startCodexDeviceLogin({ credentialId: 'cred-1' })
+    await installationClient.pollCodexDeviceLogin('cdx/1')
+    await installationClient.cancelCodexDeviceLogin('cdx/1')
     const calls = vi.mocked(fetch).mock.calls.map(([url, options]) => [String(url), options?.method || 'GET', options?.body])
     expect(calls).toEqual([
-      ['/api/workspace/credentials/codex/device', 'GET', undefined],
-      ['/api/workspace/credentials/codex/device', 'POST', JSON.stringify({ credentialId: 'cred-1' })],
-      ['/api/workspace/credentials/codex/device/cdx%2F1/poll', 'POST', undefined],
-      ['/api/workspace/credentials/codex/device/cdx%2F1', 'DELETE', undefined],
+      ['/api/installation/credentials/codex/device', 'GET', undefined],
+      ['/api/installation/credentials/codex/device', 'POST', JSON.stringify({ credentialId: 'cred-1' })],
+      ['/api/installation/credentials/codex/device/cdx%2F1/poll', 'POST', undefined],
+      ['/api/installation/credentials/codex/device/cdx%2F1', 'DELETE', undefined],
     ])
   })
 
-  it('workspaceClient builds audit/credential/draft URLs and issues req', async () => {
-    await workspaceClient.getWorkspace()
-    await workspaceClient.getWorkspace()
-    await workspaceClient.updateWorkspace({ name: 'n2' })
-    await workspaceClient.getSharedAgentConfig()
-    await workspaceClient.putSharedAgentConfig({
+  it('installationClient builds audit/credential/draft URLs and issues req', async () => {
+    await installationClient.getInstallation()
+    await installationClient.getInstallation()
+    await installationClient.updateInstallation({ name: 'n2' })
+    await installationClient.getSharedAgentConfig()
+    await installationClient.putSharedAgentConfig({
       files: [],
       mcp: [],
       env: {},
       layout: {},
     })
-    await workspaceClient.listCredentials()
-    await workspaceClient.createCredential({
+    await installationClient.listCredentials()
+    await installationClient.createCredential({
       type: 'custom',
       name: 'demo',
       value: 'secret',
     })
-    await workspaceClient.putCredential('cred-1', {
+    await installationClient.putCredential('cred-1', {
       type: 'custom',
       name: 'demo',
       value: 'rotated',
     })
-    await workspaceClient.removeCredential('cred-1')
-    await workspaceClient.listAudit({
+    await installationClient.removeCredential('cred-1')
+    await installationClient.listAudit({
       time: '7d',
       actor: 'alice',
       callerKind: 'member',
@@ -83,8 +83,8 @@ describe('API clients (Vitest 4 coverage: exercise request builders)', () => {
       page: 2,
       pageSize: 10,
     })
-    await workspaceClient.listAuditFacets({ time: '7d', sessionId: 'r', from: 'a', to: 'b' })
-    const url = workspaceClient.exportAuditUrl({
+    await installationClient.listAuditFacets({ time: '7d', sessionId: 'r', from: 'a', to: 'b' })
+    const url = installationClient.exportAuditUrl({
       format: 'text',
       time: '7d',
       actor: 'alice',

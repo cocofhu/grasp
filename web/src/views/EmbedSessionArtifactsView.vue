@@ -16,7 +16,7 @@ import {
 } from '@/lib/inbox/embedChat'
 import { isAbortError } from '@/lib/shared/loadingRequest'
 import { setThemeOverride } from '@/lib/shared/theme'
-import { soloEmbedClient } from '@/lib/solo/soloEmbedClient'
+import { conversationEmbedClient } from '@/lib/conversation/conversationEmbedClient'
 import type { Artifact } from '@/lib/shared/types'
 
 const POLL_MS = 4000
@@ -110,7 +110,7 @@ async function refresh(opts: { silent: boolean }) {
   previewAbort = new AbortController()
   const previewSignal = previewAbort.signal
   try {
-    const res = await soloEmbedClient(sessionId, token.value, expire).listArtifacts(previewSignal)
+    const res = await conversationEmbedClient(sessionId, token.value, expire).listArtifacts(previewSignal)
     if (previewSignal.aborted) return
     artifacts.value = res.artifacts || []
     loadErr.value = ''

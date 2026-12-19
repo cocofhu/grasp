@@ -52,8 +52,8 @@ describe('OnboardingTeamCard', () => {
     expect(zh.text()).toContain('模型组')
     expect(zh.get('[data-test="app-select-trigger"]').attributes('aria-label')).toBe('模型组')
     expect(i18n.global.t('pages.onboarding.team.meta')).toContain('指定模型组')
-    expect(i18n.global.t('pages.onboarding.solo.description')).toBe(
-      '新建的 Solo Agent 使用所选模型和向导语言，可用于独立对话。',
+    expect(i18n.global.t('pages.onboarding.defaultAgent.description')).toBe(
+      '默认助手 Assistant 使用所选的模型和语言，可直接开始对话。',
     )
     expect(zh.text()).toContain('需求澄清')
     expect(zh.text()).toContain('阶段 1')
@@ -65,8 +65,8 @@ describe('OnboardingTeamCard', () => {
     expect(en.text()).toContain('Model group')
     expect(en.get('[data-test="app-select-trigger"]').attributes('aria-label')).toBe('Model group')
     expect(i18n.global.t('pages.onboarding.team.meta')).toContain('model group')
-    expect(i18n.global.t('pages.onboarding.solo.description')).toBe(
-      'A new Solo Agent uses the selected model and wizard language for independent conversations.',
+    expect(i18n.global.t('pages.onboarding.defaultAgent.description')).toBe(
+      'Assistant uses the selected model and language for new chats.',
     )
     expect(en.text()).toContain('Test & review')
     expect(en.text()).not.toContain('Human review')

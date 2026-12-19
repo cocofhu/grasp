@@ -62,10 +62,10 @@ const props = withDefaults(
     remoteKind?: ReactStageRemoteKind
     /** Force-hide app / sandbox remote card and tab (artifact-only embed modal). */
     hideAppPreview?: boolean
-    /** Optional sandbox supplied by a standalone conversation (Solo). */
+    /** Optional sandbox supplied by a standalone conversation (Conversation). */
     sandbox?: { id: number; hasCodeServer?: boolean } | null
     sandboxLoading?: boolean
-    /** Solo: the provider paused the sandbox; sandbox tabs show a resume placeholder. */
+    /** Conversation: the provider paused the sandbox; sandbox tabs show a resume placeholder. */
     sandboxPaused?: boolean
     sandboxWaking?: boolean
     /** Sandbox that owns the logs. */
@@ -90,7 +90,7 @@ const props = withDefaults(
 const emit = defineEmits<{
   pick: [payload: AppPreviewPickPayload]
   stagedPick: [payload: AppPreviewPickPayload | null]
-  /** Solo: resume a paused sandbox from the stage placeholder. */
+  /** Conversation: resume a paused sandbox from the stage placeholder. */
   resume: []
 }>()
 

@@ -1,14 +1,13 @@
 package reporting
 
 import (
-	pricingconfig "github.com/cocofhu/grasp/internal/workspace/api/pricing"
-
 	"context"
 	"errors"
 	"sort"
 	"strings"
 	"time"
 
+	pricingconfig "github.com/cocofhu/grasp/internal/installation/api/pricing"
 	"github.com/cocofhu/grasp/internal/models"
 )
 
@@ -40,18 +39,18 @@ type GlobalTokenStatsQuery struct {
 
 // GlobalTokenStatsKPI is overview counters for the analytics page.
 type GlobalTokenStatsKPI struct {
-	Total            int64    `json:"total"`
-	PrevTotal        *int64   `json:"prevTotal,omitempty"`
-	DeltaPct         *float64 `json:"deltaPct,omitempty"`
-	InputTokens      int64    `json:"inputTokens"`
-	OutputTokens     int64    `json:"outputTokens"`
-	CacheReadTokens  int64    `json:"cacheReadTokens"`
-	CacheWriteTokens int64    `json:"cacheWriteTokens"`
-	SoloTotal        int64    `json:"soloTotal"`
-	FailedTotal      int64    `json:"failedTotal"`
-	ThreadCount      int      `json:"threadCount"`
-	ModelCount       int      `json:"modelCount"`
-	EventCount       int      `json:"eventCount"`
+	Total             int64    `json:"total"`
+	PrevTotal         *int64   `json:"prevTotal,omitempty"`
+	DeltaPct          *float64 `json:"deltaPct,omitempty"`
+	InputTokens       int64    `json:"inputTokens"`
+	OutputTokens      int64    `json:"outputTokens"`
+	CacheReadTokens   int64    `json:"cacheReadTokens"`
+	CacheWriteTokens  int64    `json:"cacheWriteTokens"`
+	ConversationTotal int64    `json:"conversationTotal"`
+	FailedTotal       int64    `json:"failedTotal"`
+	ThreadCount       int      `json:"threadCount"`
+	ModelCount        int      `json:"modelCount"`
+	EventCount        int      `json:"eventCount"`
 	// CacheHitRate is cacheRead / (input + cacheRead + cacheWrite), 0..1.
 	CacheHitRate  float64  `json:"cacheHitRate"`
 	Cost          float64  `json:"cost"`
@@ -78,7 +77,7 @@ type GlobalTokenStatsNamedBucket struct {
 type GlobalTokenStatsTreeNode struct {
 	Key      string                     `json:"key"`
 	Name     string                     `json:"name"`
-	Kind     string                     `json:"kind"` // solo|session
+	Kind     string                     `json:"kind"` // conversation|session
 	Value    int64                      `json:"value"`
 	Cost     float64                    `json:"cost,omitempty"`
 	Children []GlobalTokenStatsTreeNode `json:"children,omitempty"`
@@ -505,27 +504,27 @@ func filterRowsByWindow(rows []globalTokenUsageRow, win windowSlice, loc *time.L
 
 type tokenBucketAgg struct {
 	input, output, cacheRead, cacheWrite int64
-	solo, failed                         int64
+	conversation, failed                 int64
 	cost                                 float64
 }
 
 type globalAgg struct {
-	buckets      map[string]*tokenBucketAgg
-	composition  TokenStatsComposition
-	soloTot      int64
-	failedTot    int64
-	cost         float64
-	unpricedTot  int64
-	events       int
-	models       map[string]*tokenModelAgg
-	modelCost    map[string]float64
-	sources      map[string]*namedAgg
-	statuses     map[string]*namedAgg
-	phases       map[string]*namedAgg
-	modelBuckets map[string]map[string]*tokenBucketAgg
-	sessionSet   map[string]struct{}
-	weekHour     [][]int64
-	tree         *treeAgg
+	buckets         map[string]*tokenBucketAgg
+	composition     TokenStatsComposition
+	conversationTot int64
+	failedTot       int64
+	cost            float64
+	unpricedTot     int64
+	events          int
+	models          map[string]*tokenModelAgg
+	modelCost       map[string]float64
+	sources         map[string]*namedAgg
+	statuses        map[string]*namedAgg
+	phases          map[string]*namedAgg
+	modelBuckets    map[string]map[string]*tokenBucketAgg
+	sessionSet      map[string]struct{}
+	weekHour        [][]int64
+	tree            *treeAgg
 }
 
 type namedAgg struct {
@@ -637,12 +636,12 @@ func aggregateGlobalRows(rows []globalTokenUsageRow, loc *time.Location, bucketW
 			agg.unpricedTot += total
 		}
 
-		agg.soloTot += total
+		agg.conversationTot += total
 		if row.sessionID != "" {
 			agg.sessionSet[row.sessionID] = struct{}{}
 		}
 
-		namedAddTo(agg.sources, orDefault(string(row.source), string(models.TokenLedgerSourceSolo)), row)
+		namedAddTo(agg.sources, orDefault(string(row.source), string(models.TokenLedgerSourceConversation)), row)
 		namedAddTo(agg.statuses, orDefault(string(row.status), string(models.TokenLedgerStatusOK)), row)
 		namedAddTo(agg.phases, orDefault(row.phase, string(models.TokenLedgerPhaseChat)), row)
 
@@ -684,7 +683,7 @@ func aggregateGlobalRows(rows []globalTokenUsageRow, loc *time.Location, bucketW
 			mbk.output += bu.OutputTokens
 			mbk.cacheRead += bu.CacheReadTokens
 			mbk.cacheWrite += bu.CacheWriteTokens
-			mbk.solo += tot
+			mbk.conversation += tot
 
 		}
 	}
@@ -713,7 +712,7 @@ func namedAddTo(m map[string]*namedAgg, key string, row globalTokenUsageRow) {
 
 func addTreeRow(p *treeAgg, row globalTokenUsageRow) {
 	total := row.usage.Total()
-	mid := p.child("_solo", "Solo", "solo")
+	mid := p.child("_conversation", "Conversation", "conversation")
 	mid.total += total
 	mid.cost += row.cost
 	if row.sessionID != "" {
@@ -774,7 +773,7 @@ func addUsageToBucket(b *tokenBucketAgg, u models.TokenUsage) {
 	b.cacheRead += u.CacheReadTokens
 	b.cacheWrite += u.CacheWriteTokens
 	tot := u.Total()
-	b.solo += tot
+	b.conversation += tot
 }
 
 func bucketsFromAgg(buckets map[string]*tokenBucketAgg, nowLocal time.Time, win windowSlice, bucketWidth TokenStatsBucket) []TokenStatsTrendBucket {
@@ -796,15 +795,15 @@ func bucketsFromAgg(buckets map[string]*tokenBucketAgg, nowLocal time.Time, win 
 			continue
 		}
 		out = append(out, TokenStatsTrendBucket{
-			Bucket:           k,
-			Total:            b.input + b.output + b.cacheRead + b.cacheWrite,
-			SoloTotal:        b.solo,
-			FailedTotal:      b.failed,
-			InputTokens:      b.input,
-			OutputTokens:     b.output,
-			CacheReadTokens:  b.cacheRead,
-			CacheWriteTokens: b.cacheWrite,
-			Cost:             b.cost,
+			Bucket:            k,
+			Total:             b.input + b.output + b.cacheRead + b.cacheWrite,
+			ConversationTotal: b.conversation,
+			FailedTotal:       b.failed,
+			InputTokens:       b.input,
+			OutputTokens:      b.output,
+			CacheReadTokens:   b.cacheRead,
+			CacheWriteTokens:  b.cacheWrite,
+			Cost:              b.cost,
 		})
 	}
 	return out
@@ -816,18 +815,18 @@ func fillTrendBuckets(nowLocal time.Time, win windowSlice, bucketWidth TokenStat
 
 func buildGlobalKPI(cur, prev *globalAgg) GlobalTokenStatsKPI {
 	kpi := GlobalTokenStatsKPI{
-		Total:            cur.composition.Total,
-		InputTokens:      cur.composition.InputTokens,
-		OutputTokens:     cur.composition.OutputTokens,
-		CacheReadTokens:  cur.composition.CacheReadTokens,
-		CacheWriteTokens: cur.composition.CacheWriteTokens,
-		SoloTotal:        cur.soloTot,
-		FailedTotal:      cur.failedTot,
-		ThreadCount:      len(cur.sessionSet),
-		ModelCount:       len(cur.models),
-		EventCount:       cur.events,
-		Cost:             cur.cost,
-		UnpricedTotal:    cur.unpricedTot,
+		Total:             cur.composition.Total,
+		InputTokens:       cur.composition.InputTokens,
+		OutputTokens:      cur.composition.OutputTokens,
+		CacheReadTokens:   cur.composition.CacheReadTokens,
+		CacheWriteTokens:  cur.composition.CacheWriteTokens,
+		ConversationTotal: cur.conversationTot,
+		FailedTotal:       cur.failedTot,
+		ThreadCount:       len(cur.sessionSet),
+		ModelCount:        len(cur.models),
+		EventCount:        cur.events,
+		Cost:              cur.cost,
+		UnpricedTotal:     cur.unpricedTot,
 	}
 	if denom := cur.composition.InputTokens + cur.composition.CacheReadTokens + cur.composition.CacheWriteTokens; denom > 0 {
 		kpi.CacheHitRate = float64(cur.composition.CacheReadTokens) / float64(denom)
@@ -860,10 +859,10 @@ func trendFromBuckets(buckets map[string]*tokenBucketAgg) []TokenStatsTrendBucke
 	for _, k := range keys {
 		b := buckets[k]
 		out = append(out, TokenStatsTrendBucket{
-			Bucket:    k,
-			Total:     b.input + b.output + b.cacheRead + b.cacheWrite,
-			SoloTotal: b.solo,
-			Cost:      b.cost,
+			Bucket:            k,
+			Total:             b.input + b.output + b.cacheRead + b.cacheWrite,
+			ConversationTotal: b.conversation,
+			Cost:              b.cost,
 		})
 	}
 	return out

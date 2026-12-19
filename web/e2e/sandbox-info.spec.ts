@@ -11,7 +11,7 @@ async function openPanel(page: import('@playwright/test').Page, query: string) {
 for (const theme of ['dark', 'light']) {
   test(`running sandbox panel stays inside the viewport under its trigger (${theme})`, async ({ page }) => {
     const panel = await openPanel(page, `theme=${theme}`)
-    await expect(panel.getByRole('heading', { name: 'grasp-solo-7f3a' })).toHaveCSS('color', await panel.evaluate(el => getComputedStyle(el).color))
+    await expect(panel.getByRole('heading', { name: 'grasp-conversation-7f3a' })).toHaveCSS('color', await panel.evaluate(el => getComputedStyle(el).color))
     await expect(page.getByTestId('sandbox-info-state')).toHaveText('运行中')
     await expect(page.getByTestId('sandbox-info-reclaim')).toHaveText(/\d+ 小时 \d+ 分钟后/)
     await expect(page.getByTestId('sandbox-info-lifecycle')).not.toContainText(/到期先保存环境|本地 IDE 连接期间暂停计时/)
@@ -94,7 +94,7 @@ for (const theme of ['dark', 'light']) {
   })
 }
 
-for (const state of ['busy', 'connected', 'paused', 'docker', 'stopped', 'error', 'starting']) {
+for (const state of ['busy', 'connected', 'paused', 'docker', 'closing', 'closed', 'error', 'starting']) {
   test(`sandbox info panel renders the ${state} state`, async ({ page }) => {
     await openPanel(page, `state=${state}`)
     await page.screenshot({ path: test.info().outputPath(`sandbox-info-${state}.png`) })

@@ -64,9 +64,9 @@ func TestGetHistoryAuthorizesScopeAndValidatesInput(t *testing.T) {
 	}
 }
 
-func TestGetHistoryIsListedOnlyForSoloWithProvider(t *testing.T) {
+func TestGetHistoryIsListedOnlyForConversationWithProvider(t *testing.T) {
 	h := NewHost(&memStore{})
-	const sessionID = "solo-current"
+	const sessionID = "conversation-current"
 	grantScope(h, sessionID)
 	h.SetActiveSession(sessionID, capsHistory, "")
 	listed := func() bool {
@@ -86,7 +86,7 @@ func TestGetHistoryIsListedOnlyForSoloWithProvider(t *testing.T) {
 	}
 	h.SetConversationHistoryProvider(&conversationHistoryFake{})
 	if !listed() {
-		t.Fatal("Solo cannot discover history")
+		t.Fatal("Conversation cannot discover history")
 	}
 	h.SetActiveSession(sessionID, nil, "")
 	if listed() {

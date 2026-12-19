@@ -61,18 +61,18 @@ describe('embedChat', () => {
 
   it('keeps the drawer token per session and drops it once expired', () => {
     const now = Date.parse('2026-09-01T00:00:00Z')
-    saveEmbedSession('r', { kind: 'solo', token: 'gse_x', expiresAt: '2026-09-01T01:00:00Z' })
+    saveEmbedSession('r', { kind: 'conversation', token: 'gse_x', expiresAt: '2026-09-01T01:00:00Z' })
     expect(loadEmbedSession('r', now)?.token).toBe('gse_x')
     expect(loadEmbedSession('other', now)).toBeNull()
     expect(loadEmbedSession('r', Date.parse('2026-09-01T02:00:00Z'))).toBeNull()
     expect(localStorage.length).toBe(0)
 
-    saveEmbedSession('r', { kind: 'solo', token: 'gse_y', expiresAt: '2026-09-01T01:00:00Z' })
+    saveEmbedSession('r', { kind: 'conversation', token: 'gse_y', expiresAt: '2026-09-01T01:00:00Z' })
     clearEmbedSession('r')
     expect(loadEmbedSession('r', now)).toBeNull()
 
-    saveEmbedSession('r', { kind: 'solo', token: 'gse_z', expiresAt: '2026-09-01T01:00:00Z' })
-    saveEmbedSession('r2', { kind: 'solo', token: 'gse_w', expiresAt: '2026-09-01T01:00:00Z' })
+    saveEmbedSession('r', { kind: 'conversation', token: 'gse_z', expiresAt: '2026-09-01T01:00:00Z' })
+    saveEmbedSession('r2', { kind: 'conversation', token: 'gse_w', expiresAt: '2026-09-01T01:00:00Z' })
     localStorage.setItem('unrelated', 'keep')
     clearAllEmbedSessions()
     expect(loadEmbedSession('r', now)).toBeNull()
@@ -82,10 +82,10 @@ describe('embedChat', () => {
 
   it('redeems with the embed header and rejects a session for another session', async () => {
     const fetchMock = vi.fn().mockResolvedValue(
-      new Response(JSON.stringify({ kind: 'solo', token: 'gse_z', sessionId: 'r', expiresAt: '2026-09-01T12:00:00Z' })),
+      new Response(JSON.stringify({ kind: 'conversation', token: 'gse_z', sessionId: 'r', expiresAt: '2026-09-01T12:00:00Z' })),
     )
     vi.stubGlobal('fetch', fetchMock)
-    await expect(redeemEmbedTicket('tk', 'r')).resolves.toEqual({ kind: 'solo', token: 'gse_z', expiresAt: '2026-09-01T12:00:00Z' })
+    await expect(redeemEmbedTicket('tk', 'r')).resolves.toEqual({ kind: 'conversation', token: 'gse_z', expiresAt: '2026-09-01T12:00:00Z' })
     const [url, init] = fetchMock.mock.calls[0]
     expect(url).toBe('/embed-api/session')
     expect(init.credentials).toBe('omit')
@@ -93,7 +93,7 @@ describe('embedChat', () => {
     expect(JSON.parse(init.body)).toEqual({ ticket: 'tk' })
 
     fetchMock.mockResolvedValueOnce(
-      new Response(JSON.stringify({ kind: 'solo', token: 'gse_z', sessionId: 'other', expiresAt: '2026-09-01T12:00:00Z' })),
+      new Response(JSON.stringify({ kind: 'conversation', token: 'gse_z', sessionId: 'other', expiresAt: '2026-09-01T12:00:00Z' })),
     )
     await expect(redeemEmbedTicket('tk', 'r')).resolves.toBeNull()
     fetchMock.mockResolvedValueOnce(new Response('{}', { status: 401 }))
@@ -132,7 +132,7 @@ describe('embedChat', () => {
     i18n.global.locale.value = locale
     const body = { code: 'reference_limit', message: 'a message can include at most 8 references', params: { limit: 8 } }
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(body), { status: 400 })))
-    await expect(previewSessionRequest('/embed-api/solo/r', 'tk')('/messages')).rejects.toMatchObject({
+    await expect(previewSessionRequest('/embed-api/conversations/r', 'tk')('/messages')).rejects.toMatchObject({
       status: 400, code: 'reference_limit', params: { limit: 8 }, message,
     })
   })
@@ -140,7 +140,7 @@ describe('embedChat', () => {
   it('uses the same coded failures as the main API and ignores malformed responses', async () => {
     i18n.global.setLocaleMessage('en', await loadLocaleMessages('en'))
     i18n.global.locale.value = 'en'
-    const request = previewSessionRequest('/embed-api/solo/r', 'tk')
+    const request = previewSessionRequest('/embed-api/conversations/r', 'tk')
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ code: 'csrf', message: '请求未通过安全校验' }), { status: 403 })))
     await expect(request('/messages')).rejects.toMatchObject({ status: 403, message: i18n.global.t('errors.csrf') })
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ error: '会话已关闭' }), { status: 500 })))

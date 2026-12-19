@@ -40,7 +40,7 @@ func TestSessionRecorderRetriesInvalidJournalDirectory(t *testing.T) {
 func TestSessionTurnAccountingAfterRecorderRestart(t *testing.T) {
 	dir := t.TempDir()
 	entry := api.Entry{
-		ID: "turn-3", Source: api.SourceSolo, Phase: api.PhaseChat,
+		ID: "turn-3", Source: api.SourceConversation, Phase: api.PhaseChat,
 		SessionID: "writer", SandboxID: 17,
 		ByModel: map[string]api.ModelUsage{"primary": {InputTokens: 9, OutputTokens: 4, CacheReadTokens: 2, Source: api.ModelSourceUpstream}},
 	}

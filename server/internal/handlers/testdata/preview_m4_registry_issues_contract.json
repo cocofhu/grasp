@@ -71,7 +71,7 @@
     "cacheControl": "",
     "body": {
       "code": "session_not_found",
-      "message": "solo session not found"
+      "message": "conversation not found"
     }
   },
   "issues_after_delete": {

@@ -8,9 +8,9 @@ import (
 // PreviewBinding describes the sandbox currently selected for a preview.
 type PreviewBinding = previewbinding.Binding
 
-// PreviewRecords resolves current preview bindings and updates the Solo pin.
+// PreviewRecords resolves current preview bindings and updates the Conversation pin.
 type PreviewRecords interface {
 	Session(sessionID string) (PreviewBinding, lang.Tag, bool)
-	OwnedSolo(sessionID, user string) (PreviewBinding, bool)
-	PinSoloArtifact(sessionID, name string) error
+	OwnedConversation(sessionID, user string) (PreviewBinding, bool)
+	PinConversationArtifact(sessionID, name string) error
 }

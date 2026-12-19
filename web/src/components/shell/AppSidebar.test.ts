@@ -29,7 +29,7 @@ vi.mock('@/lib/api/api', async () => {
   const actual = await vi.importActual<typeof import('@/lib/api/api')>('@/lib/api/api')
   return {
     ...actual,
-    api: { ...actual.api, listSoloSessions: vi.fn().mockResolvedValue({ sessions: [], maxSandboxes: 0 }) },
+    api: { ...actual.api, listConversations: vi.fn().mockResolvedValue({ sessions: [], maxSandboxes: 0 }) },
     authApi: { logout: vi.fn().mockResolvedValue(undefined) },
   }
 })
@@ -77,7 +77,7 @@ describe('AppSidebar', () => {
 
   it.each([
     ['/dashboard', '/dashboard'],
-    ['/solo/abc', ''],
+    ['/conversations/abc', ''],
     ['/stats', '/stats'],
   ])('labels the app rail and marks the current section for %s', (path, activeHref) => {
     routeState.path = path

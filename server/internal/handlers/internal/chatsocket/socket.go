@@ -19,7 +19,7 @@ const (
 	cancelTurn = "cancel"
 )
 
-// Socket serves the existing Solo transcript frames. Cancel is nil for viewers.
+// Socket serves the existing Conversation transcript frames. Cancel is nil for viewers.
 type Socket struct {
 	Upgrader    websocket.Upgrader
 	ExpiresAt   time.Time
@@ -54,8 +54,8 @@ func (s Socket) Serve(c *gin.Context) {
 		s.Pump(conn, s.Events, func(v any) error {
 			if s.SandboxID != 0 {
 				frame, _ := v.(map[string]any)
-				if id, ok := frame["sandboxId"].(uint); ok && (id != s.SandboxID || frame["status"] != string(models.SoloStatusRunning)) {
-					return errors.New("Solo preview sandbox changed")
+				if id, ok := frame["sandboxId"].(uint); ok && (id != s.SandboxID || frame["status"] != string(models.ConversationStatusRunning)) {
+					return errors.New("Conversation preview sandbox changed")
 				}
 			}
 			return s.Write(conn, v)

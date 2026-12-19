@@ -10,9 +10,9 @@ afterEach(() => {
 describe('redirectToLogin', () => {
   it('sends app pages to login with the return path', () => {
     const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => {})
-    history.replaceState(null, '', '/solo/r1?tab=log')
+    history.replaceState(null, '', '/conversations/r1?tab=log')
     redirectToLogin()
-    expect(assign).toHaveBeenCalledWith(`/login?redirect=${encodeURIComponent('/solo/r1?tab=log')}`)
+    expect(assign).toHaveBeenCalledWith(`/login?redirect=${encodeURIComponent('/conversations/r1?tab=log')}`)
   })
 
   it.each(['/login', '/embed/sessions/r1/chat'])('leaves %s alone', (path) => {

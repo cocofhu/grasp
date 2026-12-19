@@ -7,10 +7,10 @@ import "time"
 // rewritten whenever the FIFO changes so a restarted server can put waiters
 // back in order instead of dropping them.
 type ChatPendingTurn struct {
-	ID         string `gorm:"primaryKey;size:191"`
-	Surface    string `gorm:"size:64;index:idx_chat_pending_session,priority:1"`
-	SessionKey string `gorm:"size:191;index:idx_chat_pending_session,priority:2"`
-	Position   int
+	ID string `gorm:"primaryKey;size:191"`
+
+	SessionID string `gorm:"size:191;not null;index:idx_chat_pending_session"`
+	Position  int
 	// Started marks the active turn. Its human message may already be in the
 	// transcript, so a restart settles it instead of running it again.
 	Started   bool

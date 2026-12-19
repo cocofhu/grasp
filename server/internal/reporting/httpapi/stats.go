@@ -6,15 +6,16 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/gin-gonic/gin"
+
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/reporting"
-	"github.com/gin-gonic/gin"
 )
 
 // parseGlobalTokenStatsQuery reads the shared /stats/token filter params.
 // Query: window=24h|7d|30d|90d|all (default all), from/to=YYYY-MM-DD (custom
 // range, overrides window), granularity=hour|day|week, timezone,
-// utcOffsetMinutes, source=all|solo, status=ok|failed|cancelled,
+// utcOffsetMinutes, source=all|conversation, status=ok|failed|cancelled,
 // phase=chat, modelKey, sessionId.
 func (h *handlers) parseGlobalTokenStatsQuery(c *gin.Context) (reporting.GlobalTokenStatsQuery, bool) {
 	q := reporting.GlobalTokenStatsQuery{
@@ -57,7 +58,7 @@ func (h *handlers) writeTokenStatsError(c *gin.Context, err error) {
 func (h *handlers) globalTokenStats(c *gin.Context) {
 	svc := h.Stats()
 	if svc == nil {
-		h.WriteError(c, h.WorkspaceUnavailable)
+		h.WriteError(c, h.InstallationUnavailable)
 		return
 	}
 	q, ok := h.parseGlobalTokenStatsQuery(c)
@@ -77,7 +78,7 @@ func (h *handlers) globalTokenStats(c *gin.Context) {
 func (h *handlers) tokenUsageEvents(c *gin.Context) {
 	svc := h.Stats()
 	if svc == nil {
-		h.WriteError(c, h.WorkspaceUnavailable)
+		h.WriteError(c, h.InstallationUnavailable)
 		return
 	}
 	q, ok := h.parseGlobalTokenStatsQuery(c)
@@ -100,7 +101,7 @@ func (h *handlers) tokenUsageEvents(c *gin.Context) {
 func (h *handlers) tokenPricing(c *gin.Context) {
 	svc := h.Stats()
 	if svc == nil {
-		h.WriteError(c, h.WorkspaceUnavailable)
+		h.WriteError(c, h.InstallationUnavailable)
 		return
 	}
 	c.JSON(http.StatusOK, svc.TokenPricing())
@@ -110,7 +111,7 @@ func (h *handlers) tokenPricing(c *gin.Context) {
 func (h *handlers) updateTokenPricing(c *gin.Context) {
 	svc := h.Stats()
 	if svc == nil {
-		h.WriteError(c, h.WorkspaceUnavailable)
+		h.WriteError(c, h.InstallationUnavailable)
 		return
 	}
 	if !h.RequireAdmin(c) {

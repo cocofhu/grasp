@@ -38,5 +38,5 @@ export const projectsClient = {
       targetBranch,
     }),
   deliveryReceipt: (sessionId: string, clientId: string) =>
-    req<Schemas['SessionReceipt']>(`/solo/sessions/${enc(sessionId)}/receipts/${enc(clientId)}`),
+    req<Schemas['SessionReceipt']>(`/conversations/${enc(sessionId)}/receipts/${enc(clientId)}`),
 }

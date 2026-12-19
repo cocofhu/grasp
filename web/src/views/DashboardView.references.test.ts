@@ -7,19 +7,19 @@ import pages from '@/locales/zh-CN/pages.json'
 
 const mocks = vi.hoisted(() => ({
   push: vi.fn(),
-  createSoloSession: vi.fn(),
+  createConversation: vi.fn(),
   searchLaunchReferences: vi.fn(),
-  sendSoloTurn: vi.fn(),
+  sendConversationTurn: vi.fn(),
 }))
 
-vi.mock('@/lib/composables/useWorkspaceContext', async () => {
+vi.mock('@/lib/composables/useInstallationContext', async () => {
   const { ref } = await import('vue')
-  const workspace = ref({ name: '工作区', description: '', variables: [] })
+  const installation = ref({ name: '工作区', description: '', variables: [] })
   return {
-    useWorkspaceContext: () => ({
-      workspace,
-      ensureLoaded: async () => workspace.value,
-      reload: async () => workspace.value,
+    useInstallationContext: () => ({
+      installation,
+      ensureLoaded: async () => installation.value,
+      reload: async () => installation.value,
     }),
   }
 })
@@ -34,7 +34,7 @@ vi.mock('@/lib/api/api', async () => {
   return {
     ...actual,
     api: {
-      sendSoloTurn: mocks.sendSoloTurn,
+      sendConversationTurn: mocks.sendConversationTurn,
       listProjects: vi.fn(async () => ({
         projects: [
           {
@@ -46,24 +46,24 @@ vi.mock('@/lib/api/api', async () => {
         ],
       })),
       listAgents: vi.fn(async () => [
-        { name: 'Solo', acpBackend: 'cursor' },
+        { name: 'Conversation', acpBackend: 'cursor' },
         { name: 'clarifier', capabilities: { interaction: 'clarify', tools: ['ask_question'] } },
       ]),
       listRepositories: vi.fn(async () => [
         { id: 'p1', name: 'web', repoUrl: 'https://github.com/acme/web.git', defaultBranch: 'main' },
       ]),
-      listSoloSessions: vi.fn(async () => ({ items: [], maxSandboxes: 5 })),
+      listConversations: vi.fn(async () => ({ items: [], maxSandboxes: 5 })),
       listModelConfigurations: vi.fn(async () => ({ items: [] })),
       listModelConnections: vi.fn(async () => ({ items: [] })),
       listCredentials: vi.fn(async () => ({ items: [] })),
       cliModels: vi.fn(async () => ({ models: [] })),
-      createSoloSession: mocks.createSoloSession,
+      createConversation: mocks.createConversation,
       searchLaunchReferences: mocks.searchLaunchReferences,
     },
   }
 })
 
-import { discardDrafts } from '@/lib/solo/sessionDrafts'
+import { discardDrafts } from '@/lib/conversation/sessionDrafts'
 import DashboardView from './DashboardView.vue'
 import { withoutReference } from '@/test/plugins'
 
@@ -97,12 +97,12 @@ async function typeAt(w: ReturnType<typeof mountDashboard>, value: string) {
 beforeEach(() => {
   discardDrafts()
   localStorage.clear()
-  localStorage.setItem('grasp.home.lastSoloAgent', 'Solo')
+  localStorage.setItem('grasp.home.lastConversationAgent', 'Conversation')
   Element.prototype.scrollIntoView = vi.fn()
-  mocks.createSoloSession.mockReset()
-  mocks.createSoloSession.mockResolvedValue({
+  mocks.createConversation.mockReset()
+  mocks.createConversation.mockResolvedValue({
     id: 'new',
-    agentName: 'Solo',
+    agentName: 'Conversation',
     status: 'starting',
     title: '',
     createdAt: '',
@@ -110,8 +110,8 @@ beforeEach(() => {
   })
   mocks.searchLaunchReferences.mockReset()
   mocks.searchLaunchReferences.mockImplementation(async (p: { lane: string }) =>
-    p.lane === 'solo'
-      ? { lane: 'solo', items: [{ kind: 'solo', target: 's2', title: '登录重构', status: 'closed' }] }
+    p.lane === 'conversation'
+      ? { lane: 'conversation', items: [{ kind: 'conversation', target: 's2', title: '登录重构', status: 'closed' }] }
       : {
           lane: p.lane,
           items:
@@ -136,16 +136,16 @@ afterEach(() => {
   document.body.innerHTML = ''
 })
 
-describe('home Solo composer @ references', () => {
+describe('home Conversation composer @ references', () => {
   it.skipIf(withoutReference)(
     'searches with the picked agent and repositories and starts the session with the references',
     async () => {
       const w = mountDashboard()
       await flushPromises()
       await typeAt(w, '参考 @登')
-      expect(w.find('[data-testid="solo-reference-picker"]').exists()).toBe(true)
+      expect(w.find('[data-testid="conversation-reference-picker"]').exists()).toBe(true)
       expect(mocks.searchLaunchReferences).toHaveBeenCalledWith(
-        expect.objectContaining({ lane: 'solo', q: '登', agent: 'Solo', repositories: ['p1'] }),
+        expect.objectContaining({ lane: 'conversation', q: '登', agent: 'Conversation', repositories: ['p1'] }),
         expect.anything(),
       )
       const ta = w.get('[data-testid="home-input"]')
@@ -153,16 +153,16 @@ describe('home Solo composer @ references', () => {
       await ta.trigger('keydown', { key: 'Enter' })
       await flushPromises()
       expect((ta.element as HTMLTextAreaElement).value).toBe('参考 @登录重构 ')
-      expect(w.findAll('[data-testid="home-composer-references"] [data-testid="solo-reference-chip"]').length).toBe(1)
+      expect(w.findAll('[data-testid="home-composer-references"] [data-testid="conversation-reference-chip"]').length).toBe(1)
 
       await w.get('[data-testid="home-send"]').trigger('click')
       await flushPromises()
-      expect(mocks.createSoloSession).toHaveBeenCalledWith(
-        expect.objectContaining({ agentName: 'Solo', projectId: 'f', spaceId: 's' }),
+      expect(mocks.createConversation).toHaveBeenCalledWith(
+        expect.objectContaining({ agentName: 'Conversation', projectId: 'f', spaceId: 's' }),
       )
-      expect(mocks.sendSoloTurn).toHaveBeenCalledWith(
+      expect(mocks.sendConversationTurn).toHaveBeenCalledWith(
         'new',
-        expect.objectContaining({ text: '参考 @登录重构 ', references: [{ kind: 'solo', target: 's2' }] }),
+        expect.objectContaining({ text: '参考 @登录重构 ', references: [{ kind: 'conversation', target: 's2' }] }),
       )
       expect((ta.element as HTMLTextAreaElement).value).toBe('')
     },
@@ -178,31 +178,31 @@ describe('home Solo composer @ references', () => {
     await ta.trigger('input')
     await new Promise((r) => setTimeout(r, 300))
     await flushPromises()
-    expect(w.find('[data-testid="solo-reference-picker"]').exists()).toBe(false)
+    expect(w.find('[data-testid="conversation-reference-picker"]').exists()).toBe(false)
 
     await ta.trigger('compositionend')
     await new Promise((r) => setTimeout(r, 300))
     await flushPromises()
-    expect(w.find('[data-testid="solo-reference-picker"]').exists()).toBe(true)
+    expect(w.find('[data-testid="conversation-reference-picker"]').exists()).toBe(true)
   })
 
   it.skipIf(withoutReference)('opens right after Chinese text and keeps the prefix when picking', async () => {
     const w = mountDashboard()
     await flushPromises()
     await typeAt(w, '打完@')
-    expect(w.find('[data-testid="solo-reference-picker"]').exists()).toBe(true)
+    expect(w.find('[data-testid="conversation-reference-picker"]').exists()).toBe(true)
     const ta = w.get('[data-testid="home-input"]')
     await ta.trigger('keydown', { key: 'ArrowDown' })
     await ta.trigger('keydown', { key: 'Enter' })
     await flushPromises()
     expect((ta.element as HTMLTextAreaElement).value).toBe('打完 @登录重构 ')
-    expect(w.findAll('[data-testid="home-composer-references"] [data-testid="solo-reference-chip"]').length).toBe(1)
+    expect(w.findAll('[data-testid="home-composer-references"] [data-testid="conversation-reference-chip"]').length).toBe(1)
 
     await w.get('[data-testid="home-send"]').trigger('click')
     await flushPromises()
-    expect(mocks.sendSoloTurn).toHaveBeenCalledWith(
+    expect(mocks.sendConversationTurn).toHaveBeenCalledWith(
       'new',
-      expect.objectContaining({ text: '打完 @登录重构 ', references: [{ kind: 'solo', target: 's2' }] }),
+      expect.objectContaining({ text: '打完 @登录重构 ', references: [{ kind: 'conversation', target: 's2' }] }),
     )
   })
 
@@ -215,7 +215,7 @@ describe('home Solo composer @ references', () => {
       await w.get('[data-testid="home-plus-github"]').trigger('click')
       await new Promise((r) => setTimeout(r, 300))
       await flushPromises()
-      await w.get('[data-testid="solo-reference-option-acme/web#3"]').trigger('click')
+      await w.get('[data-testid="conversation-reference-option-acme/web#3"]').trigger('click')
       await flushPromises()
       const el = w.get('[data-testid="home-input"]').element as HTMLTextAreaElement
       expect(el.value).toBe('@acme/web#3 ')
@@ -231,7 +231,7 @@ describe('home Solo composer @ references', () => {
 
       await w.get('[data-testid="home-send"]').trigger('click')
       await flushPromises()
-      expect(mocks.sendSoloTurn).toHaveBeenCalledWith(
+      expect(mocks.sendConversationTurn).toHaveBeenCalledWith(
         'new',
         expect.objectContaining({
           references: [

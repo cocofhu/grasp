@@ -1,4 +1,4 @@
-// Package schema supplies the Sandbox tables at their original migration positions.
+// Package schema supplies the Sandbox tables for a new installation.
 package schema
 
 import "github.com/cocofhu/grasp/internal/sandbox/internal/store"

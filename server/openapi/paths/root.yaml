@@ -28,19 +28,19 @@
         content:
           application/json:
             schema: {$ref: '#/components/schemas/RootLiveness'}
-/workspace/maintenance:
+/installation/maintenance:
   get:
-    operationId: getWorkspaceMaintenance
-    summary: Read the workspace maintenance status
+    operationId: getInstallationMaintenance
+    summary: Read the installation maintenance status
     description: Requires a workspace administrator. Reads the status without asking the server to begin draining.
     tags: [root]
-    security: [{WorkspaceSession: []}]
-    responses: &rootWorkspaceMaintenanceResponses
+    security: [{InstallationSession: []}]
+    responses: &rootInstallationMaintenanceResponses
       '200':
         description: The current state returned by the maintenance callback.
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/RootWorkspaceMaintenanceStatus'}
+            schema: {$ref: '#/components/schemas/RootInstallationMaintenanceStatus'}
       '401':
         description: A workspace session is required.
         content:
@@ -55,19 +55,19 @@
         description: The callback reports a maintenance conflict and includes the current state.
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/RootWorkspaceMaintenanceConflict'}
+            schema: {$ref: '#/components/schemas/RootInstallationMaintenanceConflict'}
       '503':
         description: The maintenance callback is unavailable.
         content:
           application/json:
             schema: {$ref: '#/components/schemas/Error'}
   post:
-    operationId: requestWorkspaceMaintenance
-    summary: Request workspace maintenance
+    operationId: requestInstallationMaintenance
+    summary: Request installation maintenance
     description: Requires a workspace administrator. Requests drain and prepares eligible idle interactive sandboxes when the server is safe to stop.
     tags: [root]
-    security: [{WorkspaceSession: []}]
-    responses: *rootWorkspaceMaintenanceResponses
+    security: [{InstallationSession: []}]
+    responses: *rootInstallationMaintenanceResponses
 /_internal/doctor/artifact-sessions:
   servers: [{url: /}]
   post:

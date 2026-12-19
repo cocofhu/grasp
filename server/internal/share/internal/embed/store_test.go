@@ -7,13 +7,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/models"
-	shareapi "github.com/cocofhu/grasp/internal/share/api"
-
-	sharestore "github.com/cocofhu/grasp/internal/share/internal/store"
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
+
+	"github.com/cocofhu/grasp/internal/models"
+	shareapi "github.com/cocofhu/grasp/internal/share/api"
+	sharestore "github.com/cocofhu/grasp/internal/share/internal/store"
 )
 
 func newTestStore(t *testing.T) *Store {
@@ -32,7 +32,7 @@ func newTestStore(t *testing.T) *Store {
 
 func sessionClaims() Claims {
 	return Claims{
-		Kind:        models.EmbedKindSolo,
+		Kind:        models.EmbedKindConversation,
 		SessionID:   "session-1",
 		Username:    "admin",
 		GraspOrigin: "http://grasp.example/",
@@ -108,10 +108,10 @@ func TestExchangeKeepsTicketWhenSessionInsertFails(t *testing.T) {
 func TestIssueRejectsIncompleteClaims(t *testing.T) {
 	s := newTestStore(t)
 	bad := []Claims{
-		{Kind: models.EmbedKindSolo, SessionID: "r", GraspOrigin: "http://g"},
+		{Kind: models.EmbedKindConversation, SessionID: "r", GraspOrigin: "http://g"},
 		{Kind: "share", SessionID: "r", GraspOrigin: "http://g"},
 		{Kind: "other", SessionID: "r", Username: "u", GraspOrigin: "http://g"},
-		{Kind: models.EmbedKindSolo, SessionID: "r", Username: "u"},
+		{Kind: models.EmbedKindConversation, SessionID: "r", Username: "u"},
 	}
 	for i, c := range bad {
 		if _, _, err := s.IssueTicket(c); err == nil {
@@ -130,7 +130,7 @@ func TestSessionLookup(t *testing.T) {
 		t.Fatalf("token shape %q", token)
 	}
 	c, ok := s.LookupSession(token)
-	if !ok || c.Username != "admin" || c.Kind != models.EmbedKindSolo {
+	if !ok || c.Username != "admin" || c.Kind != models.EmbedKindConversation {
 		t.Fatalf("lookup ok=%v %+v", ok, c)
 	}
 	if _, ok := s.LookupSession(strings.TrimPrefix(token, SessionPrefix)); ok {

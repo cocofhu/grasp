@@ -23,13 +23,13 @@ None.
 <!-- BEGIN GENERATED: allowed dependencies -->
 - `agentcatalog`
 - `artifact`
+- `conversation`
+- `installation`
 - `mcp`
 - `modelconfig`
 - `runtime`
 - `sandbox`
-- `solo`
 - `tokenledger`
-- `workspace`
 - `workspacechanges`
 <!-- END GENERATED: allowed dependencies -->
 

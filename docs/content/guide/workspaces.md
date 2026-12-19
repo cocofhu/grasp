@@ -76,6 +76,24 @@ config/dev.local.json
 
 删除时会将工作树移到项目下的 `.grasp-spaces/.removing/<工作区 ID>/` 并逐仓复查。发现改动时会尝试移回原处。如果原路径已被其他进程重新创建，请先停止写入，用 `git worktree list` 确认路径，检查并备份原处和暂存目录中的文件，再处理冲突。
 
-复查通过后，工作树会移到 `.grasp-spaces/.retained/<工作区 ID>/<仓库目录>/`，并与原分支脱离。已经进入该目录的终端仍可能继续写入。系统不会定时清空这些目录，它们会继续占用沙箱磁盘。要回收空间，请先停掉使用目录的终端、助手和后台进程，核对并备份包括忽略文件在内的内容，再从对应的默认仓库用 `git worktree remove` 移除已确认可清理的目录。
+复查通过后，工作树会移到 `.grasp-spaces/.retained/<工作区 ID>/<仓库目录>/`，并与原分支脱离。已经进入该目录的终端仍能继续写入，所以系统不会定时清空它。
 
 只读历史会保留工作区的更改快照。永久删除最后一条相关历史，或移除没有保留对话的工作区后，系统会把差异归档加入后台回收队列。
+
+### 手动清理保留目录 {#retained}
+
+保留工作树会占用沙箱磁盘，并随工作区一起归档。归档会跳过 `node_modules`、`.venv`、`__pycache__`、`.cache` 和 `.pnpm-store`。单份压缩归档默认上限为 4 GiB（`sandbox_backup.max_bytes`）。超出上限时，依赖文件备份的沙箱无法完成停机。每个沙箱默认保留 1 个成功的恢复点（`sandbox_backup.keep`）。调整恢复点数量不会清理保留工作树。
+
+在沙箱终端中运行以下命令，只查看各目录占用的磁盘字节数和完整路径。如果终端没有设置 `WORKSPACE_DIR`，工具默认从 `/root/workspace` 查找。
+
+```bash
+/opt/grasp-runtime/current/scripts/retained-worktrees.py
+```
+
+先停止使用该目录的终端、助手和后台进程，检查并另行备份需要保留的数据，包括被忽略的文件。然后在其他目录运行下例，把工作区 ID 和仓库目录名 `web` 换成列表中的实际值。
+
+```bash
+/opt/grasp-runtime/current/scripts/retained-worktrees.py --remove 98199168-074e-43c8-a8e2-e0e32afdab09 web
+```
+
+核对路径后，按提示再次输入完整工作区 ID。工具会复查并通过 `git worktree remove` 只移除指定的工作树，保留分支和其他仓库。遇到符号链接、Git 登记不符、原分支无法访问当前提交、本地修改、未跟踪或忽略的文件时，工具会停止。请检查并备份这些内容后再处理。

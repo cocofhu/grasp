@@ -12,10 +12,10 @@ vi.mock('@/lib/inbox/embedChat', async () => {
   const actual = await vi.importActual<typeof import('@/lib/inbox/embedChat')>('@/lib/inbox/embedChat')
   return { ...actual, redeemEmbedTicket: mocks.redeem }
 })
-vi.mock('@/lib/solo/soloEmbedClient', () => ({
-  soloEmbedClient: (_: string, token: string, expire: () => void) => ({ token, expire }),
+vi.mock('@/lib/conversation/conversationEmbedClient', () => ({
+  conversationEmbedClient: (_: string, token: string, expire: () => void) => ({ token, expire }),
 }))
-vi.mock('@/components/solo/SoloSessionPane.vue', () => ({
+vi.mock('@/components/conversation/ConversationPane.vue', () => ({
   default: defineComponent({
     props: ['embedded'],
     emits: ['ready'],
@@ -52,7 +52,7 @@ afterEach(() => vi.restoreAllMocks())
 describe('EmbedSessionChatView', () => {
   it('applies the opening language before announcing the chat, including after refresh', async () => {
     await setLocale('en')
-    saveEmbedSession('run-1', { kind: 'solo', token: 'gse_a', expiresAt: '2099-01-01T00:00:00Z' })
+    saveEmbedSession('run-1', { kind: 'conversation', token: 'gse_a', expiresAt: '2099-01-01T00:00:00Z' })
     history.replaceState(null, '', '/embed/sessions/run-1/chat#theme=light&lang=zh-CN')
     const w = mountView()
     await vi.waitFor(() => expect(w.get('[data-testid="chat-stub"]').attributes('data-token')).toBe('gse_a'))
@@ -64,7 +64,7 @@ describe('EmbedSessionChatView', () => {
 
   it('redeems the fragment ticket, strips it from the URL and keeps the token', async () => {
     history.replaceState(null, '', '/embed/sessions/run-1/chat#ticket=tk1')
-    mocks.redeem.mockResolvedValue({ kind: 'solo', token: 'gse_a', expiresAt: '2099-01-01T00:00:00Z' })
+    mocks.redeem.mockResolvedValue({ kind: 'conversation', token: 'gse_a', expiresAt: '2099-01-01T00:00:00Z' })
     const w = mountView()
     await flushPromises()
     expect(mocks.redeem).toHaveBeenCalledWith('tk1', 'run-1')
@@ -74,7 +74,7 @@ describe('EmbedSessionChatView', () => {
   })
 
   it('reuses the stored token after a reload without a ticket', async () => {
-    saveEmbedSession('run-1', { kind: 'solo', token: 'gse_b', expiresAt: '2099-01-01T00:00:00Z' })
+    saveEmbedSession('run-1', { kind: 'conversation', token: 'gse_b', expiresAt: '2099-01-01T00:00:00Z' })
     const w = mountView()
     await flushPromises()
     expect(mocks.redeem).not.toHaveBeenCalled()
@@ -91,7 +91,7 @@ describe('EmbedSessionChatView', () => {
   })
 
   it('drops the token when the chat reports it invalid', async () => {
-    saveEmbedSession('run-1', { kind: 'solo', token: 'gse_c', expiresAt: '2099-01-01T00:00:00Z' })
+    saveEmbedSession('run-1', { kind: 'conversation', token: 'gse_c', expiresAt: '2099-01-01T00:00:00Z' })
     const w = mountView()
     await flushPromises()
     await w.getComponent('[data-testid="chat-stub"]').trigger('click')
@@ -112,7 +112,7 @@ describe('EmbedSessionChatView', () => {
     const parent = { postMessage: vi.fn() }
     Object.defineProperty(window, 'parent', { value: parent, configurable: true })
     try {
-      saveEmbedSession('run-1', { kind: 'solo', token: 'gse_d', expiresAt: '2099-01-01T00:00:00Z' })
+      saveEmbedSession('run-1', { kind: 'conversation', token: 'gse_d', expiresAt: '2099-01-01T00:00:00Z' })
       const w = mountView()
       await flushPromises()
       expect(parent.postMessage).not.toHaveBeenCalled()
@@ -132,7 +132,7 @@ describe('EmbedSessionChatView', () => {
     Object.defineProperty(window, 'parent', { value: parent, configurable: true })
     const before = locale.value
     try {
-      saveEmbedSession('run-1', { kind: 'solo', token: 'gse_l', expiresAt: '2099-01-01T00:00:00Z' })
+      saveEmbedSession('run-1', { kind: 'conversation', token: 'gse_l', expiresAt: '2099-01-01T00:00:00Z' })
       const w = mountView()
       await flushPromises()
       await w.getComponent('[data-testid="chat-stub"]').vm.$emit('ready')
@@ -156,7 +156,7 @@ describe('EmbedSessionChatView', () => {
       expect(parent.postMessage.mock.calls.map((c) => c[0])).toEqual([{ type: 'grasp-embed:session', ok: false }])
 
       parent.postMessage.mockClear()
-      saveEmbedSession('run-1', { kind: 'solo', token: 'gse_e', expiresAt: '2099-01-01T00:00:00Z' })
+      saveEmbedSession('run-1', { kind: 'conversation', token: 'gse_e', expiresAt: '2099-01-01T00:00:00Z' })
       const live = mountView()
       await flushPromises()
       await live.getComponent('[data-testid="chat-stub"]').trigger('click')
@@ -197,7 +197,7 @@ describe('EmbedSessionChatView', () => {
     const parent = { postMessage: vi.fn() }
     vi.stubGlobal('parent', parent)
     try {
-      saveEmbedSession('run-1', { kind: 'solo', token: 'valid', expiresAt: '2099-01-01T00:00:00Z' })
+      saveEmbedSession('run-1', { kind: 'conversation', token: 'valid', expiresAt: '2099-01-01T00:00:00Z' })
       const w = mountView()
       await flushPromises()
       const data = { type: 'grasp-embed:pick', payload: { selector: 'button.next', tagName: 'BUTTON' } }

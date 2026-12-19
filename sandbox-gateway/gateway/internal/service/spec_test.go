@@ -195,3 +195,35 @@ func TestSavedUnlimitedResourcesRespectCurrentPolicy(t *testing.T) {
 		t.Fatalf("rejected restore changed the saved state: %v", err)
 	}
 }
+
+func TestDockerDefaultLimitsSurviveColdStartAndReinstall(t *testing.T) {
+	cfg, err := config.DefaultForDriver("docker")
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc, drv, _ := testService(t)
+	svc.cfg.Resources = cfg.ResourcePolicy()
+	sb, err := svc.Create(t.Context(), CreateRequest{MemoryMB: 1024})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitSvcRunning(t, svc, sb.ID)
+	want := driver.Resources{MemoryMB: 1024}
+	if err := svc.Stop(t.Context(), sb.ID, 1); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.StartPrepared(t.Context(), sb.ID, driver.StartOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	waitSvcRunning(t, svc, sb.ID)
+	if got := drv.LastCreate().Resources; got != want {
+		t.Fatalf("cold start changed limits from %+v to %+v", want, got)
+	}
+	if err := svc.Reinstall(t.Context(), sb.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	waitSvcRunning(t, svc, sb.ID)
+	if got, _, called := drv.LastReinstall(); !called || got.Resources != want {
+		t.Fatal("reinstall changed the saved limits")
+	}
+}

@@ -1,25 +1,24 @@
 package sandboxops
 
 import (
-	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox/api/storage"
+	"gorm.io/gorm"
 
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+	conversation "github.com/cocofhu/grasp/internal/conversation/api/storage"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
-
-	solo "github.com/cocofhu/grasp/internal/solo/api/storage"
-	"gorm.io/gorm"
+	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox/api/storage"
 )
 
 // SessionScopeSource verifies the individual bearer and its project on every request.
 func SessionScopeSource(db *gorm.DB, agents agentapi.Getter) mcp.ScopeSource {
-	residents, sessions := sandboxrecords.NewRecords(db), solo.NewRecords(db)
+	residents, sessions := sandboxrecords.NewRecords(db), conversation.NewRecords(db)
 	return func(sessionID string) (string, bool, bool) {
 		row, err := sessions.Load(sessionID)
 		if err != nil {
 			return "", false, false
 		}
-		if row.Status != models.SoloStatusRunning || row.ToolToken == "" || row.ChatID == "" {
+		if row.Status != models.ConversationStatusRunning || row.ToolToken == "" || row.ChatID == "" {
 			return "", false, true
 		}
 		sb, err := residents.Get(row.SandboxID)

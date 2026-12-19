@@ -21,7 +21,7 @@ export function paletteColor(i: number): string {
 }
 
 export const TOKEN_LEDGER_SOURCE_COLORS: Record<string, string> = {
-  solo: '#f59e0b',
+  conversation: '#f59e0b',
 }
 
 export const TOKEN_LEDGER_STATUS_COLORS: Record<string, string> = {
@@ -34,7 +34,7 @@ export const TOKEN_LEDGER_PHASE_COLORS: Record<string, string> = {
   chat: '#22a6b3',
 }
 
-export type TokenSourceFilter = 'all' | 'solo'
+export type TokenSourceFilter = 'all' | 'conversation'
 export type TokenStatusFilter = '' | 'ok' | 'failed' | 'cancelled'
 export type TokenPhaseFilter = '' | 'chat'
 export type TokenGranularityFilter = '' | 'hour' | 'day' | 'week'

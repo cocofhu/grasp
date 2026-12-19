@@ -38,8 +38,8 @@ type Profiles interface {
 type Workspace interface {
 	ExportZIP(name string) ([]byte, error)
 	ImportZIPReader(archive io.ReaderAt, size int64, targetName string, mode ImportZIPMode) (Agent, error)
-	ExportWorkspaceAgentsZIP() ([]byte, error)
-	ImportWorkspaceAgentsZIP(raw []byte, mode ImportWorkspaceAgentsMode) (ImportWorkspaceAgentsResult, error)
+	ExportInstallationAgentsZIP() ([]byte, error)
+	ImportInstallationAgentsZIP(raw []byte, mode ImportInstallationAgentsMode) (ImportInstallationAgentsResult, error)
 	ListRevisions(agent string, limit int) ([]VcsCommitMeta, error)
 	DiffRevision(agent, sha string) (string, error)
 	RestoreWorkspaceVcs(agent, sha, author, reason string) (string, error)
@@ -66,6 +66,6 @@ type Provisioning interface {
 	Save(Agent) error
 	List() []Agent
 	WorkDir(name string) string
-	EnsureOnboardingSolo(SoloInstructions, []SoloInstructions, func() Agent) (bool, error)
+	EnsureDefaultAgent(DefaultAgentInstructions, []DefaultAgentInstructions, func() Agent) (bool, error)
 	Builtins() Builtins
 }

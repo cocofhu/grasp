@@ -33,17 +33,15 @@ type SnapshotFixture struct {
 }
 
 type scopeKey struct {
-	kind       api.OwnerKind
 	owner      string
 	generation int
 }
 
 func key(scope api.Scope) scopeKey {
-	return scopeKey{scope.Kind, scope.OwnerID, scope.Generation}
+	return scopeKey{scope.SpaceID, scope.Generation}
 }
 
 type fileKey struct {
-	kind                  api.OwnerKind
 	owner, snapshot, file string
 }
 
@@ -80,7 +78,7 @@ func NewReader(fixture ReaderFixture) api.Reader {
 						After:  presentContent(path.HasAfter, body.After),
 					}
 				}
-				r.files[fileKey{scope.kind, scope.owner, entry.Snapshot.ID, path.ID}] = file
+				r.files[fileKey{scope.owner, entry.Snapshot.ID, path.ID}] = file
 			}
 		}
 	}
@@ -118,11 +116,11 @@ func (r *reader) List(ctx context.Context, scope api.Scope, workspace string) (a
 	return view, nil
 }
 
-func (r *reader) File(ctx context.Context, kind api.OwnerKind, ownerID, snapshotID, fileID string) (api.File, error) {
+func (r *reader) File(ctx context.Context, spaceID, snapshotID, fileID string) (api.File, error) {
 	if err := ctx.Err(); err != nil {
 		return api.File{}, apperr.Wrap(err, http.StatusServiceUnavailable, apperr.WorkspaceChangesUnavailable, "workspace changes unavailable", nil)
 	}
-	file, ok := r.files[fileKey{kind, ownerID, snapshotID, fileID}]
+	file, ok := r.files[fileKey{spaceID, snapshotID, fileID}]
 	if !ok {
 		return api.File{}, apperr.New(http.StatusNotFound, apperr.WorkspaceChangeNotFound, "workspace change not found", nil)
 	}

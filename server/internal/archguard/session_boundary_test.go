@@ -58,7 +58,7 @@ func sandboxGatewayRoute(imports map[string][]string, start string) []string {
 
 func TestSessionSandboxBoundary(t *testing.T) {
 	runtime := coreImportPrefix + "internal/runtime"
-	port := coreImportPrefix + "internal/solo/api"
+	port := coreImportPrefix + "internal/conversation/api"
 	preview := coreImportPrefix + "internal/sandbox/api/previewbinding"
 	for _, tc := range []struct {
 		name    string

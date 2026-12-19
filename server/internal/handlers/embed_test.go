@@ -89,7 +89,7 @@ func seedDirectPreview(t *testing.T, hn *harness, sessionID string) {
 	project := "embed-page"
 	sb := models.Sandbox{Name: sandboxtest.LocalID("sb-" + sessionID), ProjectID: &project, ProjectOwner: "admin", Status: models.SandboxStatusRunning}
 	seedM4HTTPRows(t, hn, &sb)
-	seedM4HTTPRows(t, hn, &models.SoloSession{ID: sessionID, UserID: "admin", AgentName: "frame-agent", ProjectID: project, SpaceID: "root", SandboxID: sb.ID, Status: models.SoloStatusRunning})
+	seedM4HTTPRows(t, hn, &models.Conversation{ID: sessionID, UserID: "admin", AgentName: "frame-agent", ProjectID: project, SpaceID: "root", SandboxID: sb.ID, Status: models.ConversationStatusRunning})
 	if err := preview.ReplacePreview(mcp.PreviewPort{
 		SessionID: sessionID, Port: 18080, Label: "Direct", SandboxName: sb.Name,
 		Host: strings.TrimRight(embedDirectURL, "/"), Healthy: true, RegisteredAt: time.Now(),

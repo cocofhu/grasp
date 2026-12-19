@@ -9,9 +9,9 @@ import pages from '@/locales/zh-CN/pages.json'
 import type { Artifact } from '@/lib/shared/types'
 
 const apiMocks = vi.hoisted(() => ({
-  listSoloSessions: vi.fn(),
+  listConversations: vi.fn(),
   listArtifacts: vi.fn(),
-  getSoloResources: vi.fn(),
+  getConversationResources: vi.fn(),
 }))
 
 const viewport = vi.hoisted(() => ({ mobile: false }))
@@ -22,9 +22,9 @@ vi.mock('@/lib/api/api', async () => {
     ...actual,
     api: {
       ...actual.api,
-      listSoloSessions: apiMocks.listSoloSessions,
+      listConversations: apiMocks.listConversations,
       listArtifacts: apiMocks.listArtifacts,
-      getSoloResources: apiMocks.getSoloResources,
+      getConversationResources: apiMocks.getConversationResources,
     },
   }
 })
@@ -125,9 +125,9 @@ beforeEach(() => {
   vi.clearAllMocks()
   localStorage.clear()
   viewport.mobile = false
-  apiMocks.listSoloSessions.mockResolvedValue(tree)
+  apiMocks.listConversations.mockResolvedValue(tree)
   apiMocks.listArtifacts.mockImplementation(({pageSize}) => Promise.resolve(pageSize === 1 ? {total:4} : page([art('a1'), art('a2')])))
-  apiMocks.getSoloResources.mockResolvedValue({ id: 'run-1', artifacts: [] })
+  apiMocks.getConversationResources.mockResolvedValue({ id: 'run-1', artifacts: [] })
 })
 
 afterEach(() => {
@@ -139,7 +139,7 @@ afterEach(() => {
 describe('ArtifactsView', () => {
   it('shows skeletons (not the empty state) while the tree is pending', async () => {
     let resolveTree!: (v: typeof tree) => void
-    apiMocks.listSoloSessions.mockImplementation(() => new Promise((r) => (resolveTree = r)))
+    apiMocks.listConversations.mockImplementation(() => new Promise((r) => (resolveTree = r)))
     const w = await mountAt('/artifacts')
     await flushPromises()
 
@@ -231,7 +231,7 @@ describe('ArtifactsView', () => {
   })
 
   it('cold tree failure shows a retry that reloads', async () => {
-    apiMocks.listSoloSessions.mockRejectedValueOnce(new Error('network'))
+    apiMocks.listConversations.mockRejectedValueOnce(new Error('network'))
     const w = await mountAt('/artifacts')
     await flushPromises()
     expect(w.find('[data-testid="artifacts-load-failed"]').exists()).toBe(true)
@@ -239,7 +239,7 @@ describe('ArtifactsView', () => {
     await w.find('[data-testid="artifacts-retry"]').trigger('click')
     await flushPromises()
     expect(w.find('[data-testid="artifacts-load-failed"]').exists()).toBe(false)
-    expect(apiMocks.listSoloSessions).toHaveBeenCalledTimes(2)
+    expect(apiMocks.listConversations).toHaveBeenCalledTimes(2)
     expect(lastListCall()).toMatchObject({})
   })
 
@@ -314,7 +314,7 @@ describe('ArtifactsView', () => {
     await w.find('[data-testid="preview-delete"]').trigger('click')
     await flushPromises()
 
-    expect(apiMocks.listSoloSessions).toHaveBeenCalledTimes(2)
+    expect(apiMocks.listConversations).toHaveBeenCalledTimes(2)
     expect(w.find('[data-testid="artifacts-total"]').text()).toBe('3 个文件')
     expect(w.find('[data-testid="list-title"]').text()).toBe('1 个会话 · 1')
     expect(w.find('[data-testid="preview-id"]').text()).toBe('a2')
@@ -323,7 +323,7 @@ describe('ArtifactsView', () => {
   it('falls back to all sources when a delete empties the selected session', async () => {
     const w = await mountAt('/artifacts?session=w1')
     await flushPromises()
-    apiMocks.listSoloSessions.mockResolvedValue({ ...tree, count: 2, sessions: [] })
+    apiMocks.listConversations.mockResolvedValue({ ...tree, count: 2, sessions: [] })
     apiMocks.listArtifacts.mockResolvedValue(page([art('a9')]))
     await w.find('[data-testid="preview-delete"]').trigger('click')
     await flushPromises()
@@ -435,7 +435,7 @@ describe('ArtifactsView', () => {
     expect(w.text()).not.toContain('Browse, find and download files from sessions and conversations.')
     w.unmount()
 
-    apiMocks.listSoloSessions.mockResolvedValueOnce({ count: 0, sessionCount: 0, sessions: [] })
+    apiMocks.listConversations.mockResolvedValueOnce({ count: 0, sessionCount: 0, sessions: [] })
     apiMocks.listArtifacts.mockResolvedValueOnce(page([]))
     const empty = await mountAt('/artifacts')
     await flushPromises()

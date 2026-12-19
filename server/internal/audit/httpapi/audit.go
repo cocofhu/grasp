@@ -8,11 +8,11 @@ import (
 	"strings"
 	"time"
 
+	"github.com/gin-gonic/gin"
+
 	"github.com/cocofhu/grasp/internal/apperr"
 	auditapi "github.com/cocofhu/grasp/internal/audit/api"
 	"github.com/cocofhu/grasp/internal/models"
-
-	"github.com/gin-gonic/gin"
 )
 
 var errAuditUnavailable = apperr.New(http.StatusServiceUnavailable, apperr.AuditUnavailable, "audit unavailable", nil)
@@ -101,7 +101,7 @@ func (h *handlers) parseAuditFacetsFilter(c *gin.Context) (auditapi.Filter, bool
 }
 
 // listFacets returns Session / resource options for dual-mode filters.
-// GET /api/workspace/audit/facets
+// GET /api/installation/audit/facets
 func (h *handlers) listFacets(c *gin.Context) {
 	svc := h.Service()
 	if svc == nil {
@@ -124,7 +124,7 @@ func (h *handlers) listFacets(c *gin.Context) {
 }
 
 // list returns a paginated audit timeline.
-// GET /api/workspace/audit
+// GET /api/installation/audit
 func (h *handlers) list(c *gin.Context) {
 	svc := h.Service()
 	if svc == nil {
@@ -159,7 +159,7 @@ func (h *handlers) list(c *gin.Context) {
 
 // export exports matching audit events as JSON or plain text and
 // records an audit.export meta-event on success.
-// GET /api/workspace/audit/export?format=json|text
+// GET /api/installation/audit/export?format=json|text
 func (h *handlers) export(c *gin.Context) {
 	svc := h.Service()
 	if svc == nil {

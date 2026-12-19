@@ -15,7 +15,7 @@ async function mockApi(page: Page) {
     }
     const p = new URL(route.request().url()).pathname
     if (p.includes('/projects')) return route.fulfill({ json: { projects: [] } })
-    if (p.includes('/solo/sessions')) return route.fulfill({ json: { sessions: [] } })
+    if (p.includes('/conversations')) return route.fulfill({ json: { sessions: [] } })
     if (p.includes('/health') || p.includes('/live')) {
       await route.fulfill({ json: { status: 'ok', ready: true } })
       return
@@ -37,10 +37,10 @@ async function mockApi(page: Page) {
   })
 }
 
-async function openSoloSession(page: Page) {
+async function openConversation(page: Page) {
   await mockApi(page)
   await page.setViewportSize({ width: 1280, height: 800 })
-  await page.goto('/desktop-sidebar-hide.html?start=/solo/s1')
+  await page.goto('/desktop-sidebar-hide.html?start=/conversations/s1')
   await expect(page.getByTestId('page-live')).toBeVisible({ timeout: PAGE_READY_MS })
 }
 
@@ -120,7 +120,7 @@ test.describe('desktop sidebar hide', () => {
   test.describe.configure({ timeout: 120_000 })
 
   test('hide from brand, open from floating ball, persist, no toast', async ({ page }) => {
-    await openSoloSession(page)
+    await openConversation(page)
     const aside = sidebar(page)
     await expect(aside).toBeVisible()
     const expandedWidth = await page.locator('main').evaluate((el) => el.getBoundingClientRect().width)
@@ -204,7 +204,7 @@ test.describe('desktop sidebar hide', () => {
     await expect(page.getByTestId('floating-nav-ball')).toBeVisible()
     await page.screenshot({ path: path.join(shotDir, '05-other-console-hidden-ball.png') })
 
-    await page.goto('/desktop-sidebar-hide.html?start=/solo/s1')
+    await page.goto('/desktop-sidebar-hide.html?start=/conversations/s1')
     await expect(page.getByTestId('page-live')).toBeVisible({ timeout: PAGE_READY_MS })
     await expect(page.getByTestId('desktop-nav-edge-open')).toHaveCount(0)
     await expect(page.getByTestId('floating-nav-ball')).toBeVisible()
@@ -214,7 +214,7 @@ test.describe('desktop sidebar hide', () => {
   test('mobile floating ball opens drawer; returning to desktop keeps remembered hide', async ({
     page,
   }) => {
-    await openSoloSession(page)
+    await openConversation(page)
     await page.getByTestId('desktop-nav-hide').click()
     await expectSidebarCollapsed(page)
 

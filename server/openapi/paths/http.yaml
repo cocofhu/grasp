@@ -205,7 +205,7 @@
     tags: [http]
     summary: Read a stored attachment
     description: The response media type comes from supported image bytes, the stored media type, or the attachment name. Seekable storage supports single and multipart byte ranges.
-    security: [{WorkspaceSession: []}]
+    security: [{InstallationSession: []}]
     responses:
       '200':
         description: Bytes of the current attachment.
@@ -286,7 +286,7 @@
     tags: [http]
     summary: Read response headers for a stored attachment
     description: The status and headers describe the selected attachment response. HEAD responses have an empty body.
-    security: [{WorkspaceSession: []}]
+    security: [{InstallationSession: []}]
     responses:
       '200':
         description: Headers for the full attachment.

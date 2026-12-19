@@ -5,7 +5,7 @@ import Icon from '@/components/ui/Icon.vue'
 import AppButton from '@/components/ui/AppButton.vue'
 import AppSelect from '@/components/ui/AppSelect.vue'
 import ModelBindingEditor from '@/components/agent/ModelBindingEditor.vue'
-import WorkspaceCredentialsPanel from '@/components/workspace/WorkspaceCredentialsPanel.vue'
+import InstallationCredentialsPanel from '@/components/installation/InstallationCredentialsPanel.vue'
 import AppModal from '@/components/ui/AppModal.vue'
 import { boundConfigurationIds } from '@/lib/agent/modelBindings'
 import { findPreset, loadMcpPresets, presetDraft, type MCPPreset } from '@/lib/agent/mcpPresets'
@@ -436,7 +436,7 @@ const hasArtifact = computed(() => draft.value.mcp.some((m) => m.name.trim() ===
       </div>
     </div>
     <AppModal :open="resourceManagerOpen" :title="c.configureKeys" :width="1000" trap-focus close-on-esc @close="refreshResources">
-      <div class="flex h-[70vh] min-h-0"><WorkspaceCredentialsPanel /></div>
+      <div class="flex h-[70vh] min-h-0"><InstallationCredentialsPanel /></div>
     </AppModal>
   </Teleport>
 </template>

@@ -157,7 +157,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/workspace/shared-agent-config": {
+    "/installation/shared-agent-config": {
         parameters: {
             query?: never;
             header?: never;
@@ -175,7 +175,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/workspace/agents/export": {
+    "/installation/agents/export": {
         parameters: {
             query?: never;
             header?: never;
@@ -184,11 +184,11 @@ export interface paths {
         };
         /**
          * Export every workspace Agent as one ZIP
-         * @description Downloads a workspace package (`workspace.json` with
-         *     `kind: workspace-agents`, `schemaVersion: 1` + `agents/{name}/`)
+         * @description Downloads an installation package (`installation.json` with
+         *     `kind: installation-agents`, `schemaVersion: 1` + `agents/{name}/`)
          *     containing every Agent. Filename is `<workspace name>-agents.zip`.
          */
-        get: operations["exportWorkspaceAgents"];
+        get: operations["exportInstallationAgents"];
         put?: never;
         post?: never;
         delete?: never;
@@ -197,7 +197,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/workspace/agents/import": {
+    "/installation/agents/import": {
         parameters: {
             query?: never;
             header?: never;
@@ -207,12 +207,12 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Import a workspace Agent package (atomic)
-         * @description Multipart import of a `workspace-agents` ZIP (max 64MiB). `mode` is
+         * Import an installation Agent package (atomic)
+         * @description Multipart import of a `installation-agents` ZIP (max 64MiB). `mode` is
          *     `rename` (default, name conflicts get a new name) or `overwrite`.
          *     Single-agent ZIPs are rejected. Failures roll back the whole import.
          */
-        post: operations["importWorkspaceAgents"];
+        post: operations["importInstallationAgents"];
         delete?: never;
         options?: never;
         head?: never;
@@ -626,7 +626,7 @@ export interface operations {
             503: components["responses"]["AgentCatalogDraining"];
         };
     };
-    exportWorkspaceAgents: {
+    exportInstallationAgents: {
         parameters: {
             query?: never;
             header?: never;
@@ -660,7 +660,7 @@ export interface operations {
             };
         };
     };
-    importWorkspaceAgents: {
+    importInstallationAgents: {
         parameters: {
             query?: never;
             header?: never;

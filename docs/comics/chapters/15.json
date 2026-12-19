@@ -40,8 +40,8 @@
         ]
       },
       "en": {
-        "title": "Solo Build vs. 1-Click Team",
-        "summary": "Build solo for specialists, or 1-click Create Team for 4 pre-wired core roles!",
+        "title": "Conversation Build vs. 1-Click Team",
+        "summary": "Build conversation for specialists, or 1-click Create Team for 4 pre-wired core roles!",
         "dialogue": [
           [["Doubao-chan", "Building four standard dev roles from zero feels exhausting—any 1-click pack?"]],
           [["GLM-chan", "Hit Create Agent Team! Instant 4-role squad pre-wired with grasp-tool!"]],
@@ -386,7 +386,7 @@
       },
       "en": {
         "title": "Safe Agent ZIP Export",
-        "summary": "Exports pack only saved versions with secret refs—workspace bundles add a pre-download check!",
+        "summary": "Exports pack only saved versions with secret refs—installation bundles add a pre-download check!",
         "dialogue": [
           [["DeepSeek-chan", "Another team wants my Agent ZIP—will unsaved drafts or real keys leak?!"]],
           [["Kimi-chan", "Single ZIP ships saved versions with key refs; workspace packs confirm before export!"]],

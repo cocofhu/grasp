@@ -82,14 +82,14 @@ func TestLostCreateResponseKeepsReservationUntilVerified(t *testing.T) {
 	ds.fg.FailList = false
 	ds.fg.SetStatus("actual", "pending")
 	ds.fg.SetLabel("actual", sandbox.CorrelationNameKey(), row.Name)
-	svc.RecoverSoloSandboxes(t.Context())
+	svc.RecoverProjectSandboxes(t.Context())
 	check()
 	ds.fg.SetStatus("actual", "running")
-	svc.soloBridgeReady = func(context.Context, *sandbox.Sandbox) error { return errors.New("preparing") }
-	svc.RecoverSoloSandboxes(t.Context())
+	svc.conversationBridgeReady = func(context.Context, *sandbox.Sandbox) error { return errors.New("preparing") }
+	svc.RecoverProjectSandboxes(t.Context())
 	check()
-	svc.soloBridgeReady = bridgeAlwaysReady
-	svc.RecoverSoloSandboxes(t.Context())
+	svc.conversationBridgeReady = bridgeAlwaysReady
+	svc.RecoverProjectSandboxes(t.Context())
 	got, err := svc.Get(row.ID)
 	if err != nil || got.Name != sandboxtest.LocalID("actual") || got.Status != models.SandboxStatusRunning || got.StartState != models.SandboxStartNormal || got.Token != row.Token {
 		t.Fatalf("did not adopt lost response: %+v %v", got, err)
@@ -109,7 +109,7 @@ func TestStartupRetriesIncompleteInventoryAndProtectsReplacement(t *testing.T) {
 		t.Fatalf("failed list returned quota %+v, %v", c, err)
 	}
 	ds.fg.FailList = false
-	svc.RecoverSoloSandboxes(t.Context())
+	svc.RecoverProjectSandboxes(t.Context())
 	if c, err := svc.Capacity(); err != nil || c.Used != 0 {
 		t.Fatalf("absent allocation held quota %+v %v", c, err)
 	}
@@ -125,7 +125,7 @@ func TestStartupRetriesIncompleteInventoryAndProtectsReplacement(t *testing.T) {
 	if changed, err := records.CompleteStart(row.ID, row.Name, "stale", sandboxapi.ResidentEndpoint{}, "", time.Now()); err != nil || changed {
 		t.Fatalf("stale adoption: changed=%v err=%v", changed, err)
 	}
-	svc.RecoverSoloSandboxes(t.Context())
+	svc.RecoverProjectSandboxes(t.Context())
 	if saved, err := svc.Get(row.ID); err != nil || saved.Name != replacement.Name || saved.Status != models.SandboxStatusCreating {
 		t.Fatalf("lost current launch: %+v %v", saved, err)
 	}
@@ -185,7 +185,7 @@ func TestStartupAdoptsPausedGuestsWithoutHoldingQuota(t *testing.T) {
 			ds.fg.SetStatus(actual, "stopped")
 			ds.fg.SetLabel(actual, sandbox.CorrelationNameKey(), row.Name)
 			svc.ReconcileOnStartup(ctx)
-			svc.RecoverSoloSandboxes(ctx)
+			svc.RecoverProjectSandboxes(ctx)
 			if cap, err := svc.Capacity(); err != nil || cap.Used != 0 {
 				t.Fatalf("paused guest took quota: %+v %v", cap, err)
 			}
@@ -194,7 +194,7 @@ func TestStartupAdoptsPausedGuestsWithoutHoldingQuota(t *testing.T) {
 				got.ID != row.ID || got.Name != actual || got.Token != row.Token {
 				t.Fatalf("lost the paused instance: %+v, %v", got, err)
 			}
-			if err := svc.EnsureSoloRunning(ctx, row.ID); err != nil {
+			if err := svc.Wake(ctx, row.ID); err != nil {
 				t.Fatal(err)
 			}
 			if cap, err := svc.Capacity(); err != nil || cap.Used != 1 {
@@ -218,7 +218,7 @@ func TestProjectSetupProtectsGuestWithoutBlockingTurns(t *testing.T) {
 	}
 	admission, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
-	if err := svc.EnsureSoloRunning(admission, row.ID); err != nil {
+	if err := svc.Wake(admission, row.ID); err != nil {
 		t.Fatalf("turn admission blocked behind setup: %v", err)
 	}
 	_, second, err := svc.AcquireProject(admission, "alice", "shop", nil)

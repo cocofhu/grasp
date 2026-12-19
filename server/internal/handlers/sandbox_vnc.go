@@ -5,9 +5,10 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/gin-gonic/gin"
+
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
-	"github.com/gin-gonic/gin"
 )
 
 // SandboxVNC is the one VNC address of a sandbox: /sandbox-vnc/:sandboxId/ws.

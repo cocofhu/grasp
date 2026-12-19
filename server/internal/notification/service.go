@@ -5,11 +5,11 @@ import (
 	"strings"
 	"time"
 
+	"gorm.io/gorm"
+
+	conversationapi "github.com/cocofhu/grasp/internal/conversation/api"
 	"github.com/cocofhu/grasp/internal/notification/api"
 	"github.com/cocofhu/grasp/internal/notification/internal/store"
-	soloapi "github.com/cocofhu/grasp/internal/solo/api"
-
-	"gorm.io/gorm"
 )
 
 //grasp:enum
@@ -24,12 +24,12 @@ const (
 // Service annotates account-owned chat summaries with read state.
 type Service struct {
 	store  store.Store
-	source soloapi.NotificationSource
+	source conversationapi.NotificationSource
 }
 
 var _ api.Service = (*Service)(nil)
 
-func New(db *gorm.DB, source soloapi.NotificationSource) *Service {
+func New(db *gorm.DB, source conversationapi.NotificationSource) *Service {
 	return &Service{store: store.New(db), source: source}
 }
 

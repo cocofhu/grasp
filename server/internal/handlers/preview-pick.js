@@ -1999,7 +1999,7 @@ var GraspRuntimeIcons=(function(d){"use strict";const A={"file-audio":{body:'<pa
       })
       .then(function (v) {
         if (!v || v.sessionId !== frag.sessionId ||
-          v.kind !== 'solo' || !/^https?:\/\/[^/?#]+$/.test(v.origin || '')) {
+          v.kind !== 'conversation' || !/^https?:\/\/[^/?#]+$/.test(v.origin || '')) {
           clearPending();
           return;
         }

@@ -5,10 +5,10 @@ import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount, toValue, ty
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import type AgentFilesPanel from '@/components/agent/AgentFilesPanel.vue'
-import { api, type Agent, type WorkspaceAgentsImportResult, type TeamBootstrapSession } from '@/lib/api/api'
+import { api, type Agent, type InstallationAgentsImportResult, type TeamBootstrapSession } from '@/lib/api/api'
 import { createListRequestSeq, httpStatusOf } from '@/lib/shared/listRequestSeq'
 import { useBreakpoint } from '@/lib/composables/useBreakpoint'
-import { useWorkspaceContext } from '@/lib/composables/useWorkspaceContext'
+import { useInstallationContext } from '@/lib/composables/useInstallationContext'
 import { downloadZip, validateAgentName, normalizeAgentName } from '@/lib/agent/agentIO'
 import { agentConfigRelPath } from '@/lib/agent/backendAuthGuide'
 import { useAgentImport } from '@/lib/agent/useAgentImport'
@@ -39,7 +39,7 @@ const { isMobile } = useBreakpoint()
 const route = useRoute()
 const router = useRouter()
 
-const { ensureLoaded: loadWorkspace, reload: reloadWorkspace } = useWorkspaceContext()
+const { ensureLoaded: loadInstallation, reload: reloadInstallation } = useInstallationContext()
 const embedded = computed(() => toValue(opts?.embedded) === true)
 const hideTeamCreate = computed(() => embedded.value)
 const showCreateTeam = computed(() => !hideTeamCreate.value)
@@ -185,7 +185,7 @@ const showBundleSecrets = ref(false)
 const pendingBundleExport = ref(false)
 
 
-async function onBundleImported(_result: WorkspaceAgentsImportResult) {
+async function onBundleImported(_result: InstallationAgentsImportResult) {
   try {
     const list = await api.listAgents()
     agents.value = filterAgentsByScope(list)
@@ -400,7 +400,7 @@ async function load() {
   loadFailed.value = false
   loadDenied.value = false
   try {
-    const [list] = await Promise.all([api.listAgents(), loadWorkspace()])
+    const [list] = await Promise.all([api.listAgents(), loadInstallation()])
     if (!studioSeq.isCurrentSeq(localSeq)) return
     agents.value = filterAgentsByScope(list)
     applyingStudioQuery = true
@@ -600,7 +600,7 @@ async function saveThenExport() {
   if (activeName.value) await doExport(activeName.value)
 }
 
-function onExportWorkspace() {
+function onExportInstallation() {
   if (exporting.value) return
   pendingBundleExport.value = true
   if (dirty.value) {
@@ -623,7 +623,7 @@ async function confirmBundleSecrets() {
   exporting.value = true
   error.value = ''
   try {
-    const { blob, filename } = await api.exportWorkspaceAgents()
+    const { blob, filename } = await api.exportInstallationAgents()
     downloadZip(blob, filename)
     const base = filename.replace(/\.zip$/i, '')
     showToast(t('pages.agentStudio.exportImport.bundleExportSuccess', { name: base }))
@@ -634,7 +634,7 @@ async function confirmBundleSecrets() {
   }
 }
 
-function onImportWorkspace() {
+function onImportInstallation() {
   triggerImport()
 }
 
@@ -672,16 +672,16 @@ async function refreshAgentsList() {
   }
 }
 
-async function refreshWorkspace() {
+async function refreshInstallation() {
   try {
-    await reloadWorkspace()
+    await reloadInstallation()
   } catch {
     /* ignore */
   }
 }
 
 async function onTeamBootstrapRefresh() {
-  await Promise.all([refreshWorkspace(), refreshAgentsList()])
+  await Promise.all([refreshInstallation(), refreshAgentsList()])
 }
 
 function onTeamBootstrapDone(name?: string) {
@@ -977,10 +977,10 @@ onBeforeUnmount(() => {
   cancelUnsavedExport,
   discardAndExport,
   saveThenExport,
-  onExportWorkspace,
+  onExportInstallation,
   cancelBundleSecrets,
   confirmBundleSecrets,
-  onImportWorkspace,
+  onImportInstallation,
   showCreateWizard,
   showTeamWizard,
   teamBootstrapSessionId,

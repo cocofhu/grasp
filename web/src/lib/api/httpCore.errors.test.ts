@@ -72,14 +72,14 @@ describe('req error mapping', () => {
   it('preserves a shutdown refusal alongside the localized drain message', async () => {
     i18n.global.setLocaleMessage('zh-CN', await loadLocaleMessages('zh-CN'))
     respond(503, { code: 'server_halting', message: 'Server is stopping' })
-    await expect(req('/solo/sessions/s1/turns', { method: 'POST' })).rejects.toMatchObject({
+    await expect(req('/conversations/s1/turns', { method: 'POST' })).rejects.toMatchObject({
       status: 503, code: 'server_halting', message: i18n.global.t('common.shutdown.notAcceptingRequests'),
     })
   })
 
   it('keeps metadata and message for a non-draining 503', async () => {
     respond(503, { code: 'unknown_code', message: 'service is unavailable' })
-    await expect(req('/solo/sessions')).rejects.toMatchObject({ status: 503, code: 'unknown_code', message: 'service is unavailable' })
+    await expect(req('/conversations')).rejects.toMatchObject({ status: 503, code: 'unknown_code', message: 'service is unavailable' })
   })
 
   it('replaces the operator-facing missing-key error with plain copy', async () => {
@@ -87,7 +87,7 @@ describe('req error mapping', () => {
     i18n.global.locale.value = 'en'
     const diagnostic = 'server secrets key is missing or invalid'
     respond(412, { code: 'secrets_key_missing', message: diagnostic })
-    const err = await req('/workspace/credentials', { method: 'POST', body: '{}' }).catch((e) => e)
+    const err = await req('/installation/credentials', { method: 'POST', body: '{}' }).catch((e) => e)
     expect(err).toMatchObject({ status: 412, code: 'secrets_key_missing' })
     expect(err.message).toBe(i18n.global.t('errors.secrets_key_missing'))
     expect(err.message).not.toBe(diagnostic)
@@ -95,7 +95,7 @@ describe('req error mapping', () => {
 
   it('exposes a credential conflict through its parameters', async () => {
     respond(409, { code: 'alias_taken', message: 'credential alias is taken', params: { alias: 'example' } })
-    await expect(req('/workspace/credentials', { method: 'POST', body: '{}' })).rejects.toMatchObject({
+    await expect(req('/installation/credentials', { method: 'POST', body: '{}' })).rejects.toMatchObject({
       status: 409, code: 'alias_taken', params: { alias: 'example' },
     })
   })
@@ -104,7 +104,7 @@ describe('req error mapping', () => {
     ['/opencode/providers', 'opencode_catalog_unavailable'],
     ['/opencode/providers/official/models', 'opencode_catalog_unavailable'],
     ['/acp-backends/opencode/models', 'model_catalog_unavailable'],
-    ['/workspace/model-connections/account/models', 'model_discovery_failed'],
+    ['/installation/model-connections/account/models', 'model_discovery_failed'],
     ['/sandboxes/1/log', 'sandbox_log_unavailable'],
   ])('rejects an upstream failure for %s with a localized message', async (path, code) => {
     i18n.global.setLocaleMessage('en', await loadLocaleMessages('en'))

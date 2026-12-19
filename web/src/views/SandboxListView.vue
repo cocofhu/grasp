@@ -10,7 +10,7 @@ import { api, type SandboxView } from '@/lib/api/api'
 import { codedErrorMessage } from '@/lib/api/apiErrors'
 import { httpStatusOf } from '@/lib/shared/listRequestSeq'
 import { copyToClipboard } from '@/lib/shared/copyToClipboard'
-import { useProjects } from '@/lib/solo/useProjects'
+import { useProjects } from '@/lib/conversation/useProjects'
 import { useBreakpoint } from '@/lib/composables/useBreakpoint'
 import { useToast } from '@/lib/composables/useToast'
 import { formatRemaining } from '@/components/sandbox/idleCountdown'
@@ -177,7 +177,6 @@ const detailMetaRows = computed(() => {
     { key: 'status', label: t('pages.sandboxes.detail.fields.status'), value: statusOf(s).label, plain: true, error: false },
     { key: 'ttl', label: t('pages.sandboxes.detail.fields.ttl'), value: ttl(s), plain: true, error: false },
     { key: 'source', label: t('pages.sandboxes.detail.fields.source'), value: sourceText(s), plain: true, error: false },
-    { key: 'repoUrl', label: t('pages.sandboxes.detail.fields.repoUrl'), value: s.repoUrl || '—', plain: false, error: false },
     { key: 'createdAt', label: t('pages.sandboxes.detail.fields.createdAt'), value: new Date(s.createdAt).toLocaleString(), plain: true, error: false },
   ]
   if (s.error) {

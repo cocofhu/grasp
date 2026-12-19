@@ -70,7 +70,7 @@ func TestReadReferenceAuthorizesAndValidates(t *testing.T) {
 	}
 }
 
-func TestReadReferenceAlwaysListedForSolo(t *testing.T) {
+func TestReadReferenceAlwaysListedForConversation(t *testing.T) {
 	h := NewHost(&memStore{})
 	grantScope(h, "current")
 	h.SetActiveSession("current", capsHistory, "")
@@ -107,7 +107,7 @@ func TestReadReferenceAlwaysListedForSolo(t *testing.T) {
 
 func TestHistoryToolsFollowTheReadingAgentLanguage(t *testing.T) {
 	h := NewHost(&memStore{})
-	sessionID := models.SoloSessionPrefix + "en"
+	sessionID := models.ConversationPrefix + "en"
 	token := grantScope(h, sessionID)
 	f := &referenceFake{}
 	h.SetConversationHistoryProvider(f)

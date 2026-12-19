@@ -14,7 +14,7 @@
     "internal/sandboxops/admission.go#Admission.Create",
     "internal/sandboxops/admission.go#Admission.Reserve",
     "internal/sandboxops/file_delivery.go#FileDelivery.CommitDelivery",
-    "internal/soloflow/session/solo_record_queries.go#SoloService.publishSession"
+    "internal/conversationops/session/conversation_record_queries.go#ConversationService.publishSession"
   ],
   "seams": {
     "agent-backends": {
@@ -74,7 +74,7 @@
         "plugins/reference/server/source/githubdiscussion",
         "plugins/reference/server/source/githubissue",
         "plugins/reference/server/source/githubpr",
-        "plugins/reference/server/source/solo"
+        "plugins/reference/server/source/conversation"
       ],
       "config": ""
     }

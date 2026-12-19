@@ -76,6 +76,24 @@ Check the affected list before confirming. By default, direct children move to t
 
 During removal, Grasp moves the worktrees to `.grasp-spaces/.removing/<workspace ID>/` in the project and checks each repository again. If it finds changes, it tries to move the worktrees back. If another process has recreated the original path, stop writes, check the paths with `git worktree list`, and back up files in both locations before resolving the conflict.
 
-After verification, each checkout moves to `.grasp-spaces/.retained/<workspace ID>/<repository directory>/` with a detached HEAD. A terminal already inside the directory can still write to it. These directories use sandbox disk space and have no automatic expiry. To reclaim space, stop terminals, agents and background processes using the directory. Inspect and back up the files, including ignored files, before using `git worktree remove` from the corresponding default repository.
+After verification, each checkout moves to `.grasp-spaces/.retained/<workspace ID>/<repository directory>/` with a detached HEAD. A terminal already in that directory can still write to it, so Grasp keeps the checkout without automatic expiry.
 
 Read-only chats keep the workspace change snapshots available. Grasp queues the archives for cleanup when the last retained chat is permanently deleted or when a workspace is removed without keeping any chats.
+
+### Reclaim disk space from retained worktrees {#retained}
+
+Retained worktrees use sandbox disk space and count toward workspace archives. Archives exclude `node_modules`, `.venv`, `__pycache__`, `.cache` and `.pnpm-store`. Each compressed archive has a default limit of 4 GiB (`sandbox_backup.max_bytes`). A sandbox that relies on file backups cannot finish stopping if its archive exceeds the limit. Each sandbox keeps one successful restore point by default (`sandbox_backup.keep`). Changing that count does not remove retained worktrees.
+
+Run this command in a sandbox terminal to list the disk usage in bytes and full path of each retained checkout. The command makes no changes. It uses `WORKSPACE_DIR`, defaulting to `/root/workspace` if unset.
+
+```bash
+/opt/grasp-runtime/current/scripts/retained-worktrees.py
+```
+
+Stop terminals, agents and background processes using the directory. Inspect and back up anything you want to keep, including ignored files. From another directory, run the following command with the workspace ID and repository directory name from the listing in place of the example ID and `web`.
+
+```bash
+/opt/grasp-runtime/current/scripts/retained-worktrees.py --remove 98199168-074e-43c8-a8e2-e0e32afdab09 web
+```
+
+Check the path and enter the full workspace ID again when prompted. The tool rechecks the checkout and runs `git worktree remove` for that checkout alone. It keeps branches and other repositories. It stops if it finds symbolic links, inconsistent Git registration, a commit unreachable from the original branch, local changes, untracked files or ignored files. Inspect and back up the affected content before proceeding.

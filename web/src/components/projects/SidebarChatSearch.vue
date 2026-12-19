@@ -2,15 +2,15 @@
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/components/ui/Icon.vue'
-import SoloStatusDot from '@/components/solo/SoloStatusDot.vue'
-import { startReferenceDrag } from '@/lib/solo/referenceDrag'
-import { useSoloSessions } from '@/lib/solo/useSoloSessions'
-import { sessionRepoLabel } from '@/lib/solo/sessionRepos'
+import ConversationStatusDot from '@/components/conversation/ConversationStatusDot.vue'
+import { startReferenceDrag } from '@/lib/conversation/referenceDrag'
+import { useConversations } from '@/lib/conversation/useConversations'
+import { sessionRepoLabel } from '@/lib/conversation/sessionRepos'
 
 const { running } = defineProps<{ running: boolean }>()
 defineEmits<{ close: []; navigate: [] }>()
 const { t } = useI18n()
-const { sessions, ended, loaded } = useSoloSessions()
+const { sessions, ended, loaded } = useConversations()
 const input = ref<HTMLInputElement>()
 const closeButton = ref<HTMLButtonElement>()
 const search = ref('')
@@ -58,23 +58,23 @@ onMounted(() => {
       {{ t(running ? 'shell.statusMetrics.running' : 'projects.history') }}
     </h2>
     <p v-if="loaded && !matches.length && (query || running)" role="status" class="px-2 py-2 text-xs text-txt3">
-      {{ t(query ? 'projects.noMatch' : 'pages.solo.emptyActive') }}
+      {{ t(query ? 'projects.noMatch' : 'pages.conversation.emptyActive') }}
     </p>
     <RouterLink
       v-for="row in matches"
       :key="row.id"
-      :to="'/solo/' + row.id"
+      :to="'/conversations/' + row.id"
       class="flex min-h-11 items-center gap-2 rounded-md px-2 py-1.5 text-[13px] hover:bg-elevated"
       :data-testid="'chat-result-' + row.id"
       @click="$emit('navigate')"
-      @dragstart="startReferenceDrag($event, { kind: 'solo', target: row.id, title: row.title || '' })"
+      @dragstart="startReferenceDrag($event, { kind: 'conversation', target: row.id, title: row.title || '' })"
     >
-      <SoloStatusDot :status="row.status" :busy="row.busy" />
+      <ConversationStatusDot :status="row.status" :busy="row.busy" />
       <span class="min-w-0 flex-1">
-        <span class="block truncate text-txt">{{ row.title || t('pages.solo.untitled') }}</span>
+        <span class="block truncate text-txt">{{ row.title || t('pages.conversation.untitled') }}</span>
         <span class="block truncate text-xs text-txt3">{{ [row.agentName, sessionRepoLabel(row)].filter(Boolean).join(' · ') }}</span>
       </span>
-      <span v-if="row.workspaceDeleted" class="shrink-0 text-xs text-txt2">{{ t('pages.solo.closedBar.readOnly') }}</span>
+      <span v-if="row.workspaceDeleted" class="shrink-0 text-xs text-txt2">{{ t('pages.conversation.closedBar.readOnly') }}</span>
     </RouterLink>
   </section>
 </template>

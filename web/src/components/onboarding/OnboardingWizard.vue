@@ -6,7 +6,7 @@ import Icon from '@/components/ui/Icon.vue'
 import AppButton from '@/components/ui/AppButton.vue'
 import { api, type CredentialItem, type ModelBinding, type ModelConfiguration } from '@/lib/api/api'
 import ModelBindingEditor from '@/components/agent/ModelBindingEditor.vue'
-import WorkspaceCredentialsPanel from '@/components/workspace/WorkspaceCredentialsPanel.vue'
+import InstallationCredentialsPanel from '@/components/installation/InstallationCredentialsPanel.vue'
 import { bindingProblem, credentialUsable, useRoutingCopy } from '@/lib/agent/modelRouting'
 import type { AgentTemplate } from '@/lib/api/apiTypes'
 import OnboardingTeamCard from './OnboardingTeamCard.vue'
@@ -16,7 +16,7 @@ import type { AppLocale } from '@/lib/shared/loadLocaleMessages'
 import { useToast } from '@/lib/composables/useToast'
 import {
   ONBOARDING_STEPS,
-  ONBOARDING_SOLO_AGENT_NAME,
+  DEFAULT_AGENT_NAME,
   applyDefaultTeamNames,
   assembleBootstrapBody,
   deriveOnboardingAgentNames,
@@ -140,7 +140,7 @@ watch([activeIndex, () => props.open], async () => {
 }, { immediate: true })
 const summaryItems = computed(() => [
   { id: 'backend', label: t('pages.onboarding.steps.model'), value: backendSummary.value, ok: true },
-  { id: 'agents', label: 'Agent', value: t('pages.onboarding.summary.agentsWithSolo', { n: enabledTeam.value.length }), ok: true },
+  { id: 'agents', label: 'Agent', value: t('pages.onboarding.summary.agentsWithDefault', { n: enabledTeam.value.length }), ok: true },
 ])
 const wizardTitle = computed(() => {
   if ((props.mode || 'firstInstall') === 'retry') return t('pages.onboarding.titleRetry')
@@ -153,7 +153,7 @@ const nameIssues = computed(() => teamNameIssues(draft.value.team))
 const enabledTeam = computed(() => draft.value.team.filter((m) => m.enabled))
 const successAgentNames = computed(() => {
   const team = result.value?.agentIds?.length ? result.value.agentIds : enabledTeam.value.map(member => member.name).filter(Boolean)
-  return [...new Set([...team, ...(result.value?.soloAgentId ? [result.value.soloAgentId] : [])])]
+  return [...new Set([...team, ...(result.value?.defaultAgentId ? [result.value.defaultAgentId] : [])])]
 })
 
 watch(defaultAgentNames, (names) => applyDefaultTeamNames(draft.value.team, names), { immediate: true })
@@ -395,7 +395,7 @@ function editAgents() {
                   <ul class="mt-3 space-y-2" data-testid="onboarding-success-agents">
                     <li v-for="n in successAgentNames" :key="n" class="flex items-center gap-2.5 text-[13px] text-txt">
                       <span class="onb-avatar">{{ n.slice(0, 1) }}</span
-                      ><span>{{ n }}<span v-if="n === result?.soloAgentId" class="ml-2 text-[11px] text-txt3">{{ t('pages.onboarding.solo.emptyShort') }}</span></span>
+                      ><span>{{ n }}<span v-if="n === result?.defaultAgentId" class="ml-2 text-[11px] text-txt3">{{ t('pages.onboarding.defaultAgent.emptyShort') }}</span></span>
                     </li>
                   </ul>
                 </section>
@@ -404,9 +404,9 @@ function editAgents() {
                     {{ t('pages.onboarding.success.written') }}
                   </div>
                   <ul class="mt-3 space-y-2.5 text-[12.5px] leading-5">
-                    <li v-if="result?.soloLanguageKept" class="onb-status is-warn" data-testid="onboarding-success-solo-language">
+                    <li v-if="result?.defaultAgentLanguageKept" class="onb-status is-warn" data-testid="onboarding-success-default-agent-language">
                       <Icon name="alert" :size="14" />
-                      <span>{{ t('pages.onboarding.solo.languageKept') }}</span>
+                      <span>{{ t('pages.onboarding.defaultAgent.languageKept') }}</span>
                     </li>
                     <li class="onb-status is-ok" data-testid="onboarding-success-preview">
                       <Icon name="check" :size="14" />
@@ -516,12 +516,12 @@ function editAgents() {
 
                 <template v-else-if="currentStep.id === 'credentials'">
                   <p class="onb-lede">{{ t('pages.onboarding.credentialsSetup.description') }}</p>
-                  <WorkspaceCredentialsPanel class="mt-6" inline scope="model" view="credentials" @credential-saved="completeCredentialStep" @editing="resourceEditing = $event" />
+                  <InstallationCredentialsPanel class="mt-6" inline scope="model" view="credentials" @credential-saved="completeCredentialStep" @editing="resourceEditing = $event" />
                 </template>
 
                 <template v-else-if="currentStep.id === 'model'">
                   <p class="onb-lede">{{ t('pages.onboarding.toolSetup.description') }}</p>
-                  <WorkspaceCredentialsPanel class="mt-6" inline scope="model" view="models" setup :configuration-id="draft.modelConfigurationId" @model-saved="selectSavedModel" @editing="resourceEditing = $event" />
+                  <InstallationCredentialsPanel class="mt-6" inline scope="model" view="models" setup :configuration-id="draft.modelConfigurationId" @model-saved="selectSavedModel" @editing="resourceEditing = $event" />
                   <section v-if="!resourceEditing && models.length" class="onb-card mt-4" data-testid="onboarding-section-model">
                     <div class="onb-label">{{ t('pages.onboarding.toolSetup.existing') }}</div>
                     <ModelBindingEditor :key="resourcesVersion" v-model="modelBinding" :allow-all-configurations="false" @validity="modelValid = $event" />
@@ -565,12 +565,12 @@ function editAgents() {
                   <p class="onb-hint mt-3">
                     {{ t('pages.onboarding.team.foot') }}
                   </p>
-                  <section class="onb-card mt-4" data-testid="onboarding-solo-agent">
+                  <section class="onb-card mt-4" data-testid="onboarding-default-agent">
                     <div class="flex items-start gap-3">
                       <span class="onb-avatar shrink-0">S</span>
                       <div>
-                        <div class="onb-card-title">{{ ONBOARDING_SOLO_AGENT_NAME }}</div>
-                        <p class="onb-card-desc">{{ t('pages.onboarding.solo.description') }}</p>
+                        <div class="onb-card-title">{{ DEFAULT_AGENT_NAME }}</div>
+                        <p class="onb-card-desc">{{ t('pages.onboarding.defaultAgent.description') }}</p>
                       </div>
                     </div>
                   </section>

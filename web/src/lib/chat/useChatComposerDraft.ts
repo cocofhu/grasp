@@ -1,7 +1,7 @@
 import { computed, ref, type Ref } from 'vue'
 import type ChatComposerTextarea from '@/components/chat/ChatComposerTextarea.vue'
 import { useImageAttachments } from '@/lib/composables/useImageAttachments'
-import { useReferenceComposer } from '@/lib/solo/useReferenceComposer'
+import { useReferenceComposer } from '@/lib/conversation/useReferenceComposer'
 
 export function useChatComposerDraft(defaultRepo: Ref<string> = ref('')) {
   const input = ref('')

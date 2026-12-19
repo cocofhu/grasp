@@ -9,12 +9,12 @@ import AppButton from '@/components/ui/AppButton.vue'
 import AppSwitch from '@/components/ui/AppSwitch.vue'
 import TruncatedTextTooltip from '@/components/ui/TruncatedTextTooltip.vue'
 import { api } from '@/lib/api/api'
-import type { SoloSession, SoloTaskInfo } from '@/lib/api/apiTypes'
+import type { Conversation, ConversationTaskInfo } from '@/lib/api/apiTypes'
 import { fmtTokenCount } from '@/lib/conversation/tokenUsage'
 import { copyToClipboard } from '@/lib/shared/copyToClipboard'
 import { LANGUAGE_NAMES } from '@/lib/shared/locale'
 import { formatBytes, relTime } from '@/lib/shared/format'
-import { sessionRepos } from '@/lib/solo/sessionRepos'
+import { sessionRepos } from '@/lib/conversation/sessionRepos'
 import { sandboxDisplayState, sandboxLifecycle, type SandboxAction } from '@/lib/sandbox/sandboxDisplayState'
 import { SANDBOX_WORKSPACE } from '@/lib/sandbox/sshConnect'
 import { useSSHGateway } from '@/lib/sandbox/useSSHGateway'
@@ -23,7 +23,7 @@ import SandboxIdeMenu from './SandboxIdeMenu.vue'
 import SandboxTokenTooltip from './SandboxTokenTooltip.vue'
 
 const props = withDefaults(defineProps<{
-  session: SoloSession
+  session: Conversation
   busy: boolean
   queued?: number
   paused: boolean
@@ -55,7 +55,7 @@ const panelStyle = ref<Record<string, string>>({})
 const sheet = ref(false)
 const now = ref(Date.now())
 const copied = ref('')
-const taskInfo = ref<SoloTaskInfo>()
+const taskInfo = ref<ConversationTaskInfo>()
 const taskInfoFailed = ref(false)
 let tick: ReturnType<typeof setInterval> | undefined
 let refreshTimer: ReturnType<typeof setInterval> | undefined
@@ -73,7 +73,7 @@ const display = computed(() => sandboxDisplayState({
   queued: props.queued,
 }))
 const lifecycle = computed(() => sandboxLifecycle(props.session))
-const stateLabel = computed(() => t(`pages.solo.sandboxInfo.state.${display.value.kind}`))
+const stateLabel = computed(() => t(`pages.conversation.sandboxInfo.state.${display.value.kind}`))
 const environmentRunning = computed(() => display.value.kind === 'running' || display.value.kind === 'busy')
 
 const duration = computed(() => {
@@ -81,34 +81,34 @@ const duration = computed(() => {
   if (display.value.kind !== 'running' || reclaim !== 'countdown' || !destroyAt) return ''
   return formatRemaining(destroyAt.getTime() - now.value, '', (hours, minutes, seconds) => {
     const unit = hours ? 'hours' : minutes ? 'minutes' : 'seconds'
-    return t(`pages.solo.sandboxInfo.lifecycle.duration.${unit}`, { hours, minutes, seconds })
+    return t(`pages.conversation.sandboxInfo.lifecycle.duration.${unit}`, { hours, minutes, seconds })
   })
 })
 const reclaimText = computed(() => {
   if (!environmentRunning.value) return ''
   const l = lifecycle.value
   switch (l.reclaim) {
-    case 'exempt': return t('pages.solo.sandboxInfo.lifecycle.exempt')
-    case 'keepAlive': return t('pages.solo.sandboxInfo.lifecycle.keptAlive')
-    case 'connected': return t('pages.solo.sandboxInfo.lifecycle.connected')
+    case 'exempt': return t('pages.conversation.sandboxInfo.lifecycle.exempt')
+    case 'keepAlive': return t('pages.conversation.sandboxInfo.lifecycle.keptAlive')
+    case 'connected': return t('pages.conversation.sandboxInfo.lifecycle.connected')
     case 'countdown':
-      if (display.value.kind === 'busy') return t('pages.solo.sandboxInfo.lifecycle.afterTurn')
+      if (display.value.kind === 'busy') return t('pages.conversation.sandboxInfo.lifecycle.afterTurn')
       return duration.value
-        ? t('pages.solo.sandboxInfo.lifecycle.countdown', { time: duration.value })
-        : t('pages.solo.sandboxInfo.lifecycle.soon')
+        ? t('pages.conversation.sandboxInfo.lifecycle.countdown', { time: duration.value })
+        : t('pages.conversation.sandboxInfo.lifecycle.soon')
     default:
       return display.value.kind === 'busy' && l.kind === 'snapshot'
-        ? t('pages.solo.sandboxInfo.lifecycle.afterTurn')
+        ? t('pages.conversation.sandboxInfo.lifecycle.afterTurn')
         : ''
   }
 })
 const showRuntimeStatus = computed(() => !!(reclaimText.value || lifecycle.value.connections))
 const kindText = computed(() => {
-  if (lifecycle.value.kind === 'snapshot') return t('pages.solo.sandboxInfo.lifecycle.kindSnapshot')
-  if (lifecycle.value.kind === 'files') return t('pages.solo.sandboxInfo.lifecycle.kindFiles')
+  if (lifecycle.value.kind === 'snapshot') return t('pages.conversation.sandboxInfo.lifecycle.kindSnapshot')
+  if (lifecycle.value.kind === 'files') return t('pages.conversation.sandboxInfo.lifecycle.kindFiles')
   return ''
 })
-const keepAliveVisible = computed(() => !props.readonly && lifecycle.value.kind === 'snapshot' && !props.session.idleReclaimExempt)
+const keepAliveVisible = computed(() => !props.readonly && props.session.status === 'running' && !!props.session.sandboxId && lifecycle.value.kind === 'snapshot' && !props.session.idleReclaimExempt)
 const backupText = computed(() => {
   const { backupAt, backupSize } = props.session
   if (!backupAt) return ''
@@ -118,7 +118,7 @@ const backupText = computed(() => {
 
 const repos = computed(() => sessionRepos(props.session))
 const repoText = computed(() => {
-  if (!repos.value.length) return t('pages.solo.sandboxInfo.details.emptyRepo')
+  if (!repos.value.length) return t('pages.conversation.sandboxInfo.details.emptyRepo')
   const names = repos.value.map((r) => r.name).join(', ')
   const branch = repos.value.length === 1 ? repos.value[0]?.branch : undefined
   return branch ? `${names} · ${branch}` : names
@@ -131,19 +131,18 @@ const canUseSSH = computed(() => sshVisible.value && ssh.value?.allowed !== fals
 const ideBlocked = computed(() => {
   switch (display.value.kind) {
     case 'preparing':
-    case 'stopping':
-    case 'stopped':
+    case 'closing':
     case 'closed':
     case 'error':
-      return t(`pages.solo.sandboxInfo.ide.unavailable.${display.value.kind}`)
+      return t(`pages.conversation.sandboxInfo.ide.unavailable.${display.value.kind}`)
     default:
       return ''
   }
 })
 const ideWakes = computed(() => display.value.kind === 'paused' || display.value.kind === 'waking')
 
-const actionLabel = computed(() => display.value.action ? t(`pages.solo.sandboxInfo.action.${display.value.action}`) : '')
-const actionIcon = computed(() => ({ stop: 'stop', wake: 'play', resume: 'play', restart: 'refresh' } as const)[display.value.action || 'stop'])
+const actionLabel = computed(() => display.value.action ? t(`pages.conversation.sandboxInfo.action.${display.value.action}`) : '')
+const actionIcon = computed(() => display.value.action === 'wake' ? 'play' : 'refresh')
 const webIdeUrl = computed(() => environmentRunning.value && props.session.sandbox?.hasCodeServer && sandboxId.value
   ? api.sandboxIdeUrl(sandboxId.value)
   : '')
@@ -161,7 +160,7 @@ watch(
       if (loading) return
       loading = true
       try {
-        const next = await api.getSoloTaskInfo(sessionId, controller.signal)
+        const next = await api.getConversationTaskInfo(sessionId, controller.signal)
         if (!controller.signal.aborted) taskInfo.value = next
       } catch {
         if (!controller.signal.aborted) taskInfoFailed.value = true
@@ -271,7 +270,7 @@ async function copy(key: string, text: string) {
 }
 
 function runAction() {
-  if (display.value.action && !display.value.actionDisabled) emit('action', display.value.action)
+  if (display.value.action) emit('action', display.value.action)
 }
 
 /** The IDE link opens the app; a paused sandbox starts waking at the same time. */
@@ -287,8 +286,8 @@ function onIDELaunch() {
       type="button"
       class="sandbox-info-trigger"
       data-testid="sandbox-info-toggle"
-      :aria-label="t('pages.solo.sandboxInfo.button')"
-      :title="`${t('pages.solo.sandboxInfo.button')} · ${stateLabel}`"
+      :aria-label="t('pages.conversation.sandboxInfo.button')"
+      :title="`${t('pages.conversation.sandboxInfo.button')} · ${stateLabel}`"
       aria-haspopup="dialog"
       :aria-expanded="open ? 'true' : 'false'"
       :aria-pressed="open"
@@ -305,7 +304,7 @@ function onIDELaunch() {
         class="sandbox-info-panel"
         :class="{ 'is-sheet': sheet }"
         role="dialog"
-        :aria-label="t('pages.solo.sandboxInfo.button')"
+        :aria-label="t('pages.conversation.sandboxInfo.button')"
         tabindex="-1"
         :style="panelStyle"
         data-testid="sandbox-info-panel"
@@ -319,7 +318,7 @@ function onIDELaunch() {
                 :class="{ 'font-mono': session.sandbox?.name }"
                 :title="session.sandbox?.name"
               >
-                {{ session.sandbox?.name || t('pages.solo.sandboxInfo.title') }}
+                {{ session.sandbox?.name || t('pages.conversation.sandboxInfo.title') }}
               </h2>
               <p v-if="sandboxId || kindText" class="sandbox-info-meta">
                 <span v-if="sandboxId" class="font-mono">#{{ sandboxId }}</span>
@@ -332,53 +331,53 @@ function onIDELaunch() {
               <span data-testid="sandbox-info-state">{{ stateLabel }}</span>
             </span>
           </header>
-          <p v-if="display.step" class="sandbox-info-note mt-2">{{ t(`pages.solo.sandboxInfo.step.${display.step}`) }}</p>
+          <p v-if="display.step" class="sandbox-info-note mt-2">{{ t(`pages.conversation.sandboxInfo.step.${display.step}`) }}</p>
           <p v-if="display.kind === 'error' && (session.error || session.sandbox?.error)" class="mt-2 break-words text-xs text-err" data-testid="sandbox-info-error">
             {{ session.error || session.sandbox?.error }}
           </p>
 
           <div v-if="sshVisible || webIdeUrl" class="sandbox-info-connect">
             <div v-if="sshVisible && ssh" class="min-w-0" data-testid="sandbox-info-ide">
-              <p v-if="ssh.allowed === false" class="sandbox-info-note">{{ t('pages.solo.sandboxInfo.ide.adminsOnly') }}</p>
+              <p v-if="ssh.allowed === false" class="sandbox-info-note">{{ t('pages.conversation.sandboxInfo.ide.adminsOnly') }}</p>
               <div v-else-if="!ssh.hasKey" class="sandbox-info-note flex flex-wrap items-center gap-x-2" data-testid="sandbox-info-no-key">
-                <span>{{ t('pages.solo.sandboxInfo.ide.noKey') }}</span>
-                <RouterLink to="/settings/ssh-keys" class="sandbox-info-link" @click="hide()">{{ t('pages.solo.sandboxInfo.ide.addKey') }}</RouterLink>
+                <span>{{ t('pages.conversation.sandboxInfo.ide.noKey') }}</span>
+                <RouterLink to="/settings/ssh-keys" class="sandbox-info-link" @click="hide()">{{ t('pages.conversation.sandboxInfo.ide.addKey') }}</RouterLink>
               </div>
               <SandboxIdeMenu v-else :sandbox-id="sandboxId" :info="ssh" :blocked="ideBlocked" @launch="onIDELaunch" />
             </div>
             <a v-if="webIdeUrl" :href="webIdeUrl" target="_blank" rel="noopener" class="sandbox-info-web-ide" data-testid="sandbox-info-web-ide">
-              <Icon name="stage-ide" :size="14" aria-hidden="true" />{{ t('pages.solo.sandboxInfo.webIde') }}
+              <Icon name="stage-ide" :size="14" aria-hidden="true" />{{ t('pages.conversation.sandboxInfo.webIde') }}
               <Icon name="arrow-right" :size="11" class="-rotate-45 text-txt3" aria-hidden="true" />
             </a>
             <p v-if="canUseSSH && ideBlocked" class="sandbox-info-note basis-full" data-testid="sandbox-info-ide-blocked">{{ ideBlocked }}</p>
-            <p v-else-if="canUseSSH && ideWakes" class="sandbox-info-note basis-full">{{ t('pages.solo.sandboxInfo.ide.pausedHint') }}</p>
+            <p v-else-if="canUseSSH && ideWakes" class="sandbox-info-note basis-full">{{ t('pages.conversation.sandboxInfo.ide.pausedHint') }}</p>
           </div>
 
           <section v-if="showRuntimeStatus || keepAliveVisible || backupText" class="sandbox-info-runtime" data-testid="sandbox-info-lifecycle">
             <div v-if="showRuntimeStatus">
               <div v-if="reclaimText" class="sandbox-info-runtime-row">
                 <span class="sandbox-info-row-label">
-                  {{ lifecycle.reclaim === 'exempt' ? t('pages.solo.sandboxInfo.lifecycle.idlePolicy') : t('pages.solo.sandboxInfo.lifecycle.autoPause') }}
+                  {{ lifecycle.reclaim === 'exempt' ? t('pages.conversation.sandboxInfo.lifecycle.idlePolicy') : t('pages.conversation.sandboxInfo.lifecycle.autoPause') }}
                 </span>
                 <span class="text-right font-medium tabular-nums" data-testid="sandbox-info-reclaim">{{ reclaimText }}</span>
               </div>
               <p v-if="lifecycle.connections" class="sandbox-info-note">
-                <span data-testid="sandbox-info-connections">{{ t('pages.solo.sandboxInfo.ide.connections', lifecycle.connections) }}</span>
-                <template v-if="lifecycle.reclaim === 'connected' && environmentRunning"> · {{ t('pages.solo.sandboxInfo.lifecycle.afterDisconnect') }}</template>
+                <span data-testid="sandbox-info-connections">{{ t('pages.conversation.sandboxInfo.ide.connections', lifecycle.connections) }}</span>
+                <template v-if="lifecycle.reclaim === 'connected' && environmentRunning"> · {{ t('pages.conversation.sandboxInfo.lifecycle.afterDisconnect') }}</template>
               </p>
             </div>
             <label v-if="keepAliveVisible" class="sandbox-info-runtime-row">
-              <span class="sandbox-info-row-label">{{ t('pages.solo.sandboxInfo.lifecycle.keepAlive') }}</span>
+              <span class="sandbox-info-row-label">{{ t('pages.conversation.sandboxInfo.lifecycle.keepAlive') }}</span>
               <AppSwitch
-                :model-value="!!session.keepAlive"
+                :model-value="!!session.sandbox?.keepAlive"
                 :disabled="keepAliveSaving"
-                :aria-label="t('pages.solo.sandboxInfo.lifecycle.keepAlive')"
+                :aria-label="t('pages.conversation.sandboxInfo.lifecycle.keepAlive')"
                 data-testid="sandbox-info-keep-alive"
                 @update:model-value="emit('keepAlive', $event)"
               />
             </label>
             <div v-if="backupText" class="sandbox-info-runtime-row">
-              <span class="sandbox-info-row-label">{{ t('pages.solo.sandboxInfo.lifecycle.backup') }}</span>
+              <span class="sandbox-info-row-label">{{ t('pages.conversation.sandboxInfo.lifecycle.backup') }}</span>
               <span class="text-right tabular-nums text-txt2">{{ backupText }}</span>
             </div>
           </section>
@@ -401,17 +400,14 @@ function onIDELaunch() {
             @click="detailsOpen = !detailsOpen"
           >
             <Icon name="chevron-right" :size="14" :interactive="false" class="ui-fold-chevron" aria-hidden="true" />
-            {{ t('pages.solo.sandboxInfo.details.title') }}
+            {{ t('pages.conversation.sandboxInfo.details.title') }}
           </button>
           <AppButton
             v-if="!readonly && display.action"
             size="sm"
-            :variant="display.action === 'stop' ? 'ghost' : 'primary'"
-            :class="{ 'sandbox-info-stop': display.action === 'stop' }"
+            variant="primary"
             :icon="actionIcon"
             :loading="pending === display.action"
-            :disabled="display.actionDisabled"
-            :title="display.actionDisabled ? t('pages.solo.sandboxInfo.action.stopBusy') : undefined"
             data-testid="sandbox-info-action"
             @click="runAction"
           >{{ actionLabel }}</AppButton>
@@ -427,14 +423,14 @@ function onIDELaunch() {
             <div v-if="detailsOpen" class="ui-fold-inner">
               <div class="sandbox-info-details">
                 <dl v-if="!readonly" class="sandbox-info-rows">
-                  <dt>{{ t('pages.solo.sandboxInfo.details.totalTokens') }}</dt>
+                  <dt>{{ t('pages.conversation.sandboxInfo.details.totalTokens') }}</dt>
                   <dd class="tabular-nums" data-testid="sandbox-info-task-tokens">
                     <SandboxTokenTooltip v-if="taskInfo?.usage.reported" :usage="taskInfo.usage" />
                     <span v-else-if="taskInfo" class="sandbox-info-note">{{ t('pages.chatMessageInfo.notReported') }}</span>
                     <span v-else class="sandbox-info-note">{{ t(taskInfoFailed ? 'common.loading.failed' : 'common.loading.inProgress') }}</span>
-                    <span v-if="taskInfo?.usage.incomplete" class="sandbox-info-note block">{{ t('pages.solo.sandboxInfo.details.incompleteUsage') }}</span>
+                    <span v-if="taskInfo?.usage.incomplete" class="sandbox-info-note block">{{ t('pages.conversation.sandboxInfo.details.incompleteUsage') }}</span>
                   </dd>
-                  <dt>{{ t('pages.solo.sandboxInfo.details.taskValue') }}</dt>
+                  <dt>{{ t('pages.conversation.sandboxInfo.details.taskValue') }}</dt>
                   <dd class="tabular-nums" data-testid="sandbox-info-task-value">
                     <TruncatedTextTooltip
                       v-if="taskInfo?.usage.cost != null"
@@ -443,9 +439,9 @@ function onIDELaunch() {
                     >
                       <template #tooltip>
                         <dl class="grid grid-cols-[max-content_auto] gap-x-5 gap-y-0.5 py-0.5 tabular-nums" data-testid="sandbox-info-task-value-breakdown">
-                          <dt class="text-txt2">{{ t('pages.solo.sandboxInfo.details.pricedTokens') }}</dt>
+                          <dt class="text-txt2">{{ t('pages.conversation.sandboxInfo.details.pricedTokens') }}</dt>
                           <dd class="text-right">{{ fmtTokenCount(taskInfo.usage.total - (taskInfo.usage.unpricedTotal ?? 0)) }}</dd>
-                          <dt class="text-txt2">{{ t('pages.solo.sandboxInfo.details.unpricedTokens') }}</dt>
+                          <dt class="text-txt2">{{ t('pages.conversation.sandboxInfo.details.unpricedTokens') }}</dt>
                           <dd class="text-right">{{ fmtTokenCount(taskInfo.usage.unpricedTotal ?? 0) }}</dd>
                         </dl>
                       </template>
@@ -454,29 +450,29 @@ function onIDELaunch() {
                   </dd>
                 </dl>
                 <dl class="sandbox-info-rows">
-                  <dt>{{ t('pages.solo.sandboxInfo.details.agent') }}</dt>
+                  <dt>{{ t('pages.conversation.sandboxInfo.details.agent') }}</dt>
                   <dd>{{ session.agentName }}</dd>
                   <template v-if="session.agentLanguage">
                     <dt>{{ t('common.agentLanguage.label') }}</dt>
                     <dd data-testid="sandbox-info-agent-language">{{ LANGUAGE_NAMES[session.agentLanguage] }}</dd>
                   </template>
-                  <dt>{{ t('pages.solo.sandboxInfo.details.repo') }}</dt>
+                  <dt>{{ t('pages.conversation.sandboxInfo.details.repo') }}</dt>
                   <dd class="truncate" :title="repoText">{{ repoText }}</dd>
-                  <dt>{{ t('pages.solo.sandboxInfo.details.workdir') }}</dt>
+                  <dt>{{ t('pages.conversation.sandboxInfo.details.workdir') }}</dt>
                   <dd class="flex items-center justify-end gap-1">
                     <span class="min-w-0 break-all font-mono">{{ session.workDir || SANDBOX_WORKSPACE }}</span>
-                    <button type="button" class="sandbox-info-copy" :aria-label="t('pages.solo.sandboxInfo.copy')" @click="copy('workdir', session.workDir || SANDBOX_WORKSPACE)">
+                    <button type="button" class="sandbox-info-copy" :aria-label="t('pages.conversation.sandboxInfo.copy')" @click="copy('workdir', session.workDir || SANDBOX_WORKSPACE)">
                       <Icon :name="copied === 'workdir' ? 'check' : 'copy'" :size="12" aria-hidden="true" />
                     </button>
                   </dd>
                 </dl>
                 <dl v-if="lifecycle.modelActiveAt || session.sandbox?.createdAt" class="sandbox-info-rows sandbox-info-times tabular-nums">
                   <template v-if="lifecycle.modelActiveAt">
-                    <dt>{{ t('pages.solo.sandboxInfo.lifecycle.lastModel') }}</dt>
-                    <dd :title="t('pages.solo.sandboxInfo.lifecycle.lastModelHint')">{{ relTime(lifecycle.modelActiveAt.toISOString()) }}</dd>
+                    <dt>{{ t('pages.conversation.sandboxInfo.lifecycle.lastModel') }}</dt>
+                    <dd :title="t('pages.conversation.sandboxInfo.lifecycle.lastModelHint')">{{ relTime(lifecycle.modelActiveAt.toISOString()) }}</dd>
                   </template>
                   <template v-if="session.sandbox?.createdAt">
-                    <dt>{{ t('pages.solo.sandboxInfo.details.created') }}</dt>
+                    <dt>{{ t('pages.conversation.sandboxInfo.details.created') }}</dt>
                     <dd>{{ new Date(session.sandbox.createdAt).toLocaleString() }}</dd>
                   </template>
                 </dl>
@@ -549,7 +545,7 @@ function onIDELaunch() {
   padding: 0 6px; border-radius: 6px; font-size: 12px; font-weight: 500;
   color: rgb(var(--c-txt2));
 }
-.sandbox-info-web-ide:hover, .sandbox-info-details-toggle:hover, .sandbox-info-stop:hover:enabled { background: rgb(var(--c-elevated)); }
+.sandbox-info-web-ide:hover, .sandbox-info-details-toggle:hover { background: rgb(var(--c-elevated)); }
 .sandbox-info-details-toggle[aria-expanded="true"] { color: rgb(var(--c-txt)); }
 .sandbox-info-details-toggle .ui-fold-chevron { transition-property: rotate; }
 .sandbox-info-details-toggle[aria-expanded="true"] .ui-fold-chevron { rotate: 90deg; }
@@ -569,9 +565,6 @@ function onIDELaunch() {
 .sandbox-info-footer {
   display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 43px;
   padding: 5px 10px 5px 9px; border-top: 1px solid rgb(var(--c-line));
-}
-.sandbox-info-stop:is(:hover, :focus-visible):enabled {
-  color: color-mix(in srgb, rgb(var(--c-err)) 76%, rgb(var(--c-txt)));
 }
 .sandbox-info-details { padding: 0 15px 13px; }
 .sandbox-info-rows {

@@ -36,18 +36,18 @@ func TestReaderContract(t *testing.T, candidate func(*testing.T, ReaderFixture) 
 	t.Run("payload_and_not_found", func(t *testing.T) { checkPayload(t, r) })
 }
 
-func contractScope(kind api.OwnerKind, owner string, generation int) api.Scope {
+func contractScope(owner string, generation int) api.Scope {
 	return api.Scope{
-		Kind: kind, OwnerID: owner, Generation: generation, Workspace: owner,
+		SpaceID: owner, Generation: generation, Workspace: owner,
 		Repos: []api.Repo{{Name: "Project", RepoDirName: "project"}},
 	}
 }
 
 func contractFixture() ReaderFixture {
-	scope := contractScope(api.SpaceOwner, contractOwner, currentGeneration)
-	pending := contractScope(api.SpaceOwner, pendingOwner, currentGeneration)
-	reserved := contractScope(api.SpaceOwner, reservedOwner, currentGeneration)
-	historic := contractScope(api.SpaceOwner, contractOwner, previousGeneration)
+	scope := contractScope(contractOwner, currentGeneration)
+	pending := contractScope(pendingOwner, currentGeneration)
+	reserved := contractScope(reservedOwner, currentGeneration)
+	historic := contractScope(contractOwner, previousGeneration)
 	now := time.Now().UTC()
 	build := func(scope api.Scope, id string, stamp time.Time) SnapshotFixture {
 		return SnapshotFixture{Scope: scope, Snapshot: api.Snapshot{ID: id, Workspace: scope.Workspace, CapturedAt: stamp, Repos: contractDiffs()}, Files: map[string]api.File{changedFile: contractFile()}}
@@ -62,7 +62,7 @@ func contractFixture() ReaderFixture {
 
 func checkSelections(t *testing.T, r api.Reader) {
 	for owner, status := range map[string]api.ViewStatus{contractOwner: api.ViewReady, pendingOwner: api.ViewPending, reservedOwner: api.ViewUnavailable, otherOwner: api.ViewUnavailable} {
-		scope := contractScope(api.SpaceOwner, owner, currentGeneration)
+		scope := contractScope(owner, currentGeneration)
 		view, err := r.List(t.Context(), scope, "")
 		if err != nil || view.Status != status {
 			t.Fatalf("owner=%s got %+v, %v", owner, view, err)
@@ -103,7 +103,7 @@ func contractFile() api.File {
 
 func checkPayload(t *testing.T, r api.Reader) {
 	t.Helper()
-	scope := contractScope(api.SpaceOwner, contractOwner, currentGeneration)
+	scope := contractScope(contractOwner, currentGeneration)
 	view, err := r.List(t.Context(), scope, "")
 	if err != nil || view.Snapshot == nil {
 		t.Fatalf("List ready snapshot = %+v, %v", view, err)
@@ -114,22 +114,22 @@ func checkPayload(t *testing.T, r api.Reader) {
 
 	file, empty := contractFile(), api.File{}
 	for _, c := range []struct {
-		name                    string
-		kind                    api.OwnerKind
+		name string
+
 		owner, snapshot, fileID string
 		want                    *api.File
 	}{
-		{"empty_patch_absent_before_and_present_after", api.SpaceOwner, contractOwner, currentSummary, changedFile, &file},
-		{"metadata_without_a_content_row", api.SpaceOwner, contractOwner, currentSummary, metadataFile, &empty},
-		{"historic_file_remains_addressable", api.SpaceOwner, contractOwner, historicSummary, changedFile, &file},
-		{"missing_snapshot", api.SpaceOwner, contractOwner, "missing", changedFile, nil},
-		{"wrong_owner", api.SpaceOwner, otherOwner, currentSummary, changedFile, nil},
+		{"empty_patch_absent_before_and_present_after", contractOwner, currentSummary, changedFile, &file},
+		{"metadata_without_a_content_row", contractOwner, currentSummary, metadataFile, &empty},
+		{"historic_file_remains_addressable", contractOwner, historicSummary, changedFile, &file},
+		{"missing_snapshot", contractOwner, "missing", changedFile, nil},
+		{"wrong_owner", otherOwner, currentSummary, changedFile, nil},
 
-		{"file_in_other_snapshot", api.SpaceOwner, contractOwner, olderSummary, changedFile, nil},
-		{"missing_content_row", api.SpaceOwner, contractOwner, currentSummary, missingBodyFile, nil},
+		{"file_in_other_snapshot", contractOwner, olderSummary, changedFile, nil},
+		{"missing_content_row", contractOwner, currentSummary, missingBodyFile, nil},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			got, err := r.File(t.Context(), c.kind, c.owner, c.snapshot, c.fileID)
+			got, err := r.File(t.Context(), c.owner, c.snapshot, c.fileID)
 			if c.want != nil {
 				if err != nil || !reflect.DeepEqual(got, *c.want) {
 					t.Fatalf("File = %+v, %v, want %+v", got, err, *c.want)

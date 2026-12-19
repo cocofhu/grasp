@@ -2,7 +2,7 @@
 
 ## Context
 
-Solo conversations and shared execution.
+Project workspaces and shared execution.
 
 ## Responsibilities
 
@@ -72,8 +72,9 @@ The sandbox owner supplies a temporary lease for Git operations.
   Git branches remain available, including any unmerged commits.
 - DeleteSpace requires the full workspace ID list for cascading removal
   and the full chat ID list for permanent chat deletion. An empty chat
-  list is an explicit confirmation. The service checks chats again after
-  reserving the workspaces and before touching any files.
+  list is an explicit confirmation. The service rechecks chats inside
+  the reservation transaction. A conflict rolls back all reservations
+  before the first worktree is moved.
 - An interrupted removal reserves the selected workspaces and options for
   retry. If chat deletion already committed, a retry can finish with the
   original confirmation. A deleted workspace keeps its creation request key
@@ -83,7 +84,9 @@ The sandbox owner supplies a temporary lease for Git operations.
 
 Project metadata operations are serialized locally. Request keys, optimistic
 revision numbers and per-repository progress survive restarts. Agents editing
-files do not acquire a workspace-wide write lock.
+files do not acquire a workspace-wide write lock. Stop cancels setup workers
+and waits for their sandbox leases to be released. An interrupted attempt
+remains leased until expiry so its command cannot be immediately repeated.
 
 ## Tests
 

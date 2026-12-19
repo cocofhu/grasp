@@ -6,15 +6,15 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
+	"gorm.io/gorm"
+
 	"github.com/cocofhu/grasp/internal/artifact/api"
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/filestore"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/textutil"
-
-	"github.com/google/uuid"
-	"gorm.io/gorm"
 )
 
 // Sentinel errors for ArtifactService.DeleteByID (mapped by HTTP handlers).
@@ -193,9 +193,9 @@ func (s *ArtifactService) allQuery(ctx context.Context, f ArtifactFilter) *gorm.
 		Select(`artifacts.id,
 			artifacts.name, artifacts.kind, artifacts.size_bytes, artifacts.created_at, artifacts.updated_at, artifacts.revision,
 			artifacts.mime_type, artifacts.sha256, artifacts.session_id, artifacts.private_file,
-			solo_sessions.title as session_title`).
-		Joins("JOIN solo_sessions ON solo_sessions.id = artifacts.session_id").
-		Where("solo_sessions.user_id = ? AND solo_sessions.user_id <> ''", f.UserID)
+			conversations.title as session_title`).
+		Joins("JOIN conversations ON conversations.id = artifacts.session_id").
+		Where("conversations.user_id = ? AND conversations.user_id <> ''", f.UserID)
 	if f.SessionID != "" {
 		query = query.Where("artifacts.session_id = ?", f.SessionID)
 	}
@@ -209,7 +209,7 @@ func (s *ArtifactService) allQuery(ctx context.Context, f ArtifactFilter) *gorm.
 		}
 		query = query.Where(
 			"(LOWER(artifacts.name"+collation+")"+like+
-				" OR LOWER(COALESCE(solo_sessions.title, '')"+collation+")"+like+")",
+				" OR LOWER(COALESCE(conversations.title, '')"+collation+")"+like+")",
 			pattern, `\`, pattern, `\`,
 		)
 	}

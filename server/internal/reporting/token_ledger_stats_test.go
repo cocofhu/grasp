@@ -8,10 +8,11 @@ import (
 	"testing"
 	"time"
 
+	"gorm.io/gorm"
+
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
-	"gorm.io/gorm"
 )
 
 func seedLedger(t *testing.T, db *gorm.DB, rows ...ledgertest.Event) {
@@ -32,14 +33,14 @@ func TestGlobalTokenStatsLedgerDimensionsAndCost(t *testing.T) {
 	now := time.Date(2026, 7, 25, 12, 0, 0, 0, time.UTC) // Saturday
 	at := time.Date(2026, 7, 24, 9, 30, 0, 0, time.UTC)  // Friday 09:xx UTC
 	seedLedger(t, db,
-		ledgertest.Event{CreatedAt: at, Source: "solo", Phase: "chat", Status: "ok",
+		ledgertest.Event{CreatedAt: at, Source: "conversation", Phase: "chat", Status: "ok",
 			SessionID: "th2", ModelKey: "m-priced",
 			InputTokens: 1_000_000, OutputTokens: 500_000},
-		ledgertest.Event{CreatedAt: at, Source: "solo", Phase: "chat", Status: "failed",
+		ledgertest.Event{CreatedAt: at, Source: "conversation", Phase: "chat", Status: "failed",
 			SessionID: "th2", ModelKey: "m-free", InputTokens: 100},
-		ledgertest.Event{CreatedAt: at, Source: "solo", Phase: "chat", Status: "ok",
+		ledgertest.Event{CreatedAt: at, Source: "conversation", Phase: "chat", Status: "ok",
 			SessionID: "th1", SandboxID: 3, ModelKey: "m-priced", CacheReadTokens: 1_000_000},
-		ledgertest.Event{CreatedAt: at, Source: "solo", Phase: "chat", Status: "cancelled",
+		ledgertest.Event{CreatedAt: at, Source: "conversation", Phase: "chat", Status: "cancelled",
 			SessionID: "th1", ModelKey: "m-priced", OutputTokens: 10},
 	)
 	if _, err := s.SaveTokenPricing(TokenPricing{Currency: "usd", Models: map[string]TokenModelPrice{
@@ -53,7 +54,7 @@ func TestGlobalTokenStatsLedgerDimensionsAndCost(t *testing.T) {
 		t.Fatal(err)
 	}
 	k := res.KPI
-	if k.Total != 2_500_110 || k.SoloTotal != k.Total || k.FailedTotal != 110 {
+	if k.Total != 2_500_110 || k.ConversationTotal != k.Total || k.FailedTotal != 110 {
 		t.Fatalf("kpi=%+v", k)
 	}
 	// 1M in*2 + 0.5M out*10 + 1M cacheRead*0.5 + 10 out*10/1e6
@@ -78,7 +79,7 @@ func TestGlobalTokenStatsLedgerDimensionsAndCost(t *testing.T) {
 		}
 		return m
 	}
-	if src := byKey(res.Sources); len(src) != 1 || src["solo"] != k.Total {
+	if src := byKey(res.Sources); len(src) != 1 || src["conversation"] != k.Total {
 		t.Fatalf("sources=%v", src)
 	}
 	if st := byKey(res.Statuses); st["failed"] != 100 || st["cancelled"] != 10 {
@@ -91,18 +92,18 @@ func TestGlobalTokenStatsLedgerDimensionsAndCost(t *testing.T) {
 		t.Fatalf("weekHour[Fri][9]=%d want %d", res.WeekHour[4][9], k.Total)
 	}
 
-	if len(res.Tree) != 1 || res.Tree[0].Kind != "solo" || len(res.Tree[0].Children) != 2 {
+	if len(res.Tree) != 1 || res.Tree[0].Kind != "conversation" || len(res.Tree[0].Children) != 2 {
 		t.Fatalf("tree=%+v", res.Tree)
 	}
 
-	solo, err := s.GlobalTokenStats(context.Background(), GlobalTokenStatsQuery{
-		Window: TokenStatsWindow7d, Timezone: "UTC", Now: now, Source: GlobalTokenStatsSourceSolo, SessionID: "th1",
+	conversation, err := s.GlobalTokenStats(context.Background(), GlobalTokenStatsQuery{
+		Window: TokenStatsWindow7d, Timezone: "UTC", Now: now, Source: GlobalTokenStatsSourceConversation, SessionID: "th1",
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if solo.KPI.Total != 1_000_010 {
-		t.Fatalf("solo filter total=%d", solo.KPI.Total)
+	if conversation.KPI.Total != 1_000_010 {
+		t.Fatalf("conversation filter total=%d", conversation.KPI.Total)
 	}
 	failed, err := s.GlobalTokenStats(context.Background(), GlobalTokenStatsQuery{
 		Window: TokenStatsWindow7d, Timezone: "UTC", Now: now, Status: "failed", SessionID: "th2",
@@ -119,8 +120,8 @@ func TestGlobalTokenStatsLedgerDimensionsAndCost(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if chat.KPI.Total != k.Total || chat.KPI.SoloTotal != k.Total {
-		t.Fatalf("phase=chat total=%d solo=%d", chat.KPI.Total, chat.KPI.SoloTotal)
+	if chat.KPI.Total != k.Total || chat.KPI.ConversationTotal != k.Total {
+		t.Fatalf("phase=chat total=%d conversation=%d", chat.KPI.Total, chat.KPI.ConversationTotal)
 	}
 }
 
@@ -141,7 +142,7 @@ func TestGlobalTokenStatsCacheHitRateCountsCacheWrite(t *testing.T) {
 	}
 
 	seedLedger(t, db,
-		ledgertest.Event{CreatedAt: now.Add(-time.Hour), Source: "solo", Status: "ok", ModelKey: "m",
+		ledgertest.Event{CreatedAt: now.Add(-time.Hour), Source: "conversation", Status: "ok", ModelKey: "m",
 			InputTokens: 50, CacheReadTokens: 9_690, CacheWriteTokens: 260, OutputTokens: 100},
 	)
 	res, err := s.GlobalTokenStats(context.Background(), GlobalTokenStatsQuery{Window: TokenStatsWindow7d, Timezone: "UTC", Now: now})
@@ -161,9 +162,9 @@ func TestGlobalTokenStatsCustomRangeAndGranularity(t *testing.T) {
 	s := New(db)
 	now := time.Date(2026, 7, 25, 12, 0, 0, 0, time.UTC)
 	seedLedger(t, db,
-		ledgertest.Event{CreatedAt: time.Date(2026, 7, 10, 3, 0, 0, 0, time.UTC), Source: "solo", Status: "ok", ModelKey: "m", InputTokens: 10},
-		ledgertest.Event{CreatedAt: time.Date(2026, 7, 12, 3, 0, 0, 0, time.UTC), Source: "solo", Status: "ok", ModelKey: "m", InputTokens: 20},
-		ledgertest.Event{CreatedAt: time.Date(2026, 7, 8, 3, 0, 0, 0, time.UTC), Source: "solo", Status: "ok", ModelKey: "m", InputTokens: 5},
+		ledgertest.Event{CreatedAt: time.Date(2026, 7, 10, 3, 0, 0, 0, time.UTC), Source: "conversation", Status: "ok", ModelKey: "m", InputTokens: 10},
+		ledgertest.Event{CreatedAt: time.Date(2026, 7, 12, 3, 0, 0, 0, time.UTC), Source: "conversation", Status: "ok", ModelKey: "m", InputTokens: 20},
+		ledgertest.Event{CreatedAt: time.Date(2026, 7, 8, 3, 0, 0, 0, time.UTC), Source: "conversation", Status: "ok", ModelKey: "m", InputTokens: 5},
 	)
 	res, err := s.GlobalTokenStats(context.Background(), GlobalTokenStatsQuery{
 		From: "2026-07-10", To: "2026-07-12", Timezone: "UTC", Now: now,
@@ -221,11 +222,11 @@ func TestTokenUsageEventsPagingAndFilters(t *testing.T) {
 	var rows []ledgertest.Event
 	for i := 0; i < 5; i++ {
 		rows = append(rows, ledgertest.Event{
-			CreatedAt: now.Add(-time.Duration(i) * time.Hour), Source: "solo", Status: "ok",
+			CreatedAt: now.Add(-time.Duration(i) * time.Hour), Source: "conversation", Status: "ok",
 			SessionID: "r1", ModelKey: "m", InputTokens: int64(10 * (i + 1)),
 		})
 	}
-	rows = append(rows, ledgertest.Event{CreatedAt: now, Source: "solo", SessionID: "r2", Phase: "chat", Status: "ok", ModelKey: "m", InputTokens: 999})
+	rows = append(rows, ledgertest.Event{CreatedAt: now, Source: "conversation", SessionID: "r2", Phase: "chat", Status: "ok", ModelKey: "m", InputTokens: 999})
 	seedLedger(t, db, rows...)
 
 	page, err := s.TokenUsageEvents(context.Background(), TokenUsageEventsQuery{

@@ -4,9 +4,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	previewtest "github.com/cocofhu/grasp/internal/preview/previewtest"
-
 	"github.com/cocofhu/grasp/internal/databasetest"
+	previewtest "github.com/cocofhu/grasp/internal/preview/previewtest"
 )
 
 func TestIssueServiceCRUD(t *testing.T) {

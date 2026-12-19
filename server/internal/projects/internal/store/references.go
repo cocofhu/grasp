@@ -9,7 +9,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/repository"
+	"github.com/cocofhu/grasp/internal/repositories/api/reporef"
 )
 
 // CheckRepositoryRemoval runs while the caller holds the catalog lock. Project.Repos
@@ -21,7 +21,7 @@ func (s *Store) CheckRepositoryRemoval(ctx context.Context, repositoryID, user s
 	used := false
 	err := s.dbFor(ctx).Select("id", "owner", "repos").FindInBatches(&projects, 128, func(_ *gorm.DB, _ int) error {
 		for _, project := range projects {
-			if !slices.ContainsFunc(project.Repos, func(r repository.SessionRepo) bool { return r.RepositoryID == repositoryID }) {
+			if !slices.ContainsFunc(project.Repos, func(r reporef.SessionRepo) bool { return r.RepositoryID == repositoryID }) {
 				continue
 			}
 			used = true

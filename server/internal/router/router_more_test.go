@@ -22,13 +22,13 @@ func TestIsDrainBlocked(t *testing.T) {
 		method, path string
 		want         bool
 	}{
-		{http.MethodGet, "/api/solo/sessions", false},
+		{http.MethodGet, "/api/conversations", false},
 		{http.MethodHead, "/api/x", false},
 		{http.MethodOptions, "/api/x", false},
 		{http.MethodPost, "/api/health", false},
 		{http.MethodPost, "/api/live", false},
-		{http.MethodPost, "/api/solo/sessions", true},
-		{http.MethodDelete, "/api/solo/sessions/1", true},
+		{http.MethodPost, "/api/conversations", true},
+		{http.MethodDelete, "/api/conversations/1", true},
 		{http.MethodPost, "/mcp/sessions/1", false},
 	}
 	for _, tc := range cases {
@@ -46,7 +46,7 @@ func TestDrainMiddleware(t *testing.T) {
 	r := New(h, config.GetConfig)
 
 	w := httptest.NewRecorder()
-	r.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/api/solo/sessions", nil))
+	r.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/api/conversations", nil))
 	if w.Code != http.StatusServiceUnavailable {
 		t.Fatalf("draining POST: %d %s", w.Code, w.Body.String())
 	}

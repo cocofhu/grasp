@@ -9,13 +9,12 @@ import (
 	"path"
 	"strings"
 
-	"github.com/cocofhu/grasp/internal/textutil"
+	"github.com/gin-gonic/gin"
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/artifact/api"
 	"github.com/cocofhu/grasp/internal/models"
-
-	"github.com/gin-gonic/gin"
+	"github.com/cocofhu/grasp/internal/textutil"
 )
 
 const artifactDirectoryFallbackFolder = "folder"

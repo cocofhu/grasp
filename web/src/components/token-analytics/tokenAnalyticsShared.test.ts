@@ -27,14 +27,14 @@ describe('tokenAnalyticsShared', () => {
   })
 
   it('narrows filters along a drill path; later steps win on the same dimension', () => {
-    const base = { ...defaultTokenStatsFilters(), window: '30d' as const, source: 'solo' as const }
+    const base = { ...defaultTokenStatsFilters(), window: '30d' as const, source: 'conversation' as const }
     const out = applyDrill(base, [
       { dim: 'session', key: 'w1', name: 'W1' },
       { dim: 'bucket', key: '2026-07-02', name: '07-02', bucketWidth: 'day' },
     ])
     expect(out).toMatchObject({
       sessionId: 'w1',
-      source: 'solo',
+      source: 'conversation',
       window: 'custom',
       from: '2026-07-02',
       to: '2026-07-02',
@@ -133,7 +133,7 @@ describe('tokenAnalyticsCharts', () => {
         { modelKey: 'b', name: 'B', total: 6, inputTokens: 3, outputTokens: 3 },
       ],
       sources: [
-        { key: 'solo', name: 'solo', total: 5, inputTokens: 3, outputTokens: 2 },
+        { key: 'conversation', name: 'conversation', total: 5, inputTokens: 3, outputTokens: 2 },
       ],
       statuses: [
         { key: 'ok', name: 'ok', total: 8, inputTokens: 4, outputTokens: 4 },
@@ -147,7 +147,7 @@ describe('tokenAnalyticsCharts', () => {
     const open = openBreakdowns.map((b) => b.id)
     expect(open).toEqual(expect.arrayContaining(['model', 'status']))
     expect(open).not.toContain('phase')
-    const locked = listDrillBreakdowns(rich, { source: 'solo', status: 'ok', sessionId: 'r1' }, t).map((b) => b.id)
+    const locked = listDrillBreakdowns(rich, { source: 'conversation', status: 'ok', sessionId: 'r1' }, t).map((b) => b.id)
     for (const id of ['status']) expect(locked).not.toContain(id)
     expect(locked).toEqual(expect.arrayContaining(['model']))
     const phaseLocked = listDrillBreakdowns(rich, { phase: 'chat' }, t).map((b) => b.id)

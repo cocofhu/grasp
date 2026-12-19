@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/cocofhu/grasp/internal/conversation/api/transcript"
+	conversationturn "github.com/cocofhu/grasp/internal/conversation/api/turn"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
@@ -16,8 +18,6 @@ import (
 	refapi "github.com/cocofhu/grasp/internal/reference/api"
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
-	"github.com/cocofhu/grasp/internal/solo/api/transcript"
-	soloturn "github.com/cocofhu/grasp/internal/solo/api/turn"
 
 	"github.com/rs/zerolog/log"
 )
@@ -226,7 +226,7 @@ func emptyReferencePage() mcp.ConversationHistoryPage {
 	return mcp.ConversationHistoryPage{Messages: []mcp.ConversationHistoryMessage{}}
 }
 
-func (s *ConversationHistoryService) readAttachedSolo(ctx context.Context, input refapi.ReadRequest) (mcp.ConversationHistoryPage, error) {
+func (s *ConversationHistoryService) readAttachedConversation(ctx context.Context, input refapi.ReadRequest) (mcp.ConversationHistoryPage, error) {
 	ref, req := input.Reference, input.Page
 	unavailable := errors.New(prompts.Text(req.Language, prompts.HistoryReferenceSessionUnavailable, nil))
 	if ref.UserID == "" || s.reader == nil {
@@ -274,7 +274,7 @@ func conversationMessage(l lang.Tag, row transcript.Message) mcp.ConversationHis
 		images[i].Data = ""
 	}
 	reply := replyOf(l, row.Events)
-	return mcp.ConversationHistoryMessage{ID: row.ID, Role: string(row.Role), Content: soloHistoryContent(l, row), Status: string(row.Status), Files: row.Files,
+	return mcp.ConversationHistoryMessage{ID: row.ID, Role: string(row.Role), Content: conversationHistoryContent(l, row), Status: string(row.Status), Files: row.Files,
 		Error: row.Error, Images: images, CreatedAt: row.CreatedAt, ToolResults: conversationTools(reply), Steers: reply.Steers(), SteerItems: reply.SteerItems()}
 }
 
@@ -288,7 +288,7 @@ func replyOf(l lang.Tag, events []json.RawMessage) *sandbox.Reply {
 	return reply
 }
 
-func soloHistoryContent(l lang.Tag, row transcript.Message) string {
+func conversationHistoryContent(l lang.Tag, row transcript.Message) string {
 	return historyContent(l, row.Content, row.Annotations)
 }
 
@@ -358,7 +358,7 @@ func historyExcerpt(l lang.Tag, content string, budget int, via string) string {
 	return string(runes[:budget]) + prompts.Text(l, prompts.HistoryExcerpt, prompts.Args{"Tool": via})
 }
 
-func RenderContextBrief(l lang.Tag, title string, instructions []soloturn.Instruction, via string) string {
+func RenderContextBrief(l lang.Tag, title string, instructions []conversationturn.Instruction, via string) string {
 	var b strings.Builder
 	b.WriteString(prompts.Text(l, prompts.HistorySummaryTask, prompts.Args{"Title": title}))
 	b.WriteString(RenderUserInstructions(l, instructions, historySummaryRunes, via))
@@ -369,7 +369,7 @@ func RenderContextBrief(l lang.Tag, title string, instructions []soloturn.Instru
 // Include corrections from the entire conversation, not just its beginning.
 // When a ledger itself exceeds budget, retain later user decisions first and
 // disclose the missing range instead of silently presenting stale constraints.
-func RenderUserInstructions(l lang.Tag, rows []soloturn.Instruction, budget int, via string) string {
+func RenderUserInstructions(l lang.Tag, rows []conversationturn.Instruction, budget int, via string) string {
 	var parts []string
 	omitted := 0
 	for i := len(rows) - 1; i >= 0; i-- {
@@ -456,7 +456,7 @@ func ReadContextPreamble(reader transcript.Reader, l lang.Tag, sessionID, except
 	}
 	var b strings.Builder
 	b.WriteString(header)
-	b.WriteString(prompts.Text(l, prompts.SoloPreambleIntro, nil))
+	b.WriteString(prompts.Text(l, prompts.ConversationPreambleIntro, nil))
 	b.WriteString(RenderUserInstructions(l, data.Instructions, instructionBudget, OwnHistoryTool))
 	referenceIndex := renderReferences(l, data.References)
 	if compact && len([]rune(referenceIndex)) > 3000 {
@@ -464,7 +464,7 @@ func ReadContextPreamble(reader transcript.Reader, l lang.Tag, sessionID, except
 	}
 	b.WriteString(referenceIndex)
 	if total > int64(len(recent)) {
-		b.WriteString(prompts.Text(l, prompts.SoloOlderOmitted, prompts.Args{"Count": total - int64(len(recent))}))
+		b.WriteString(prompts.Text(l, prompts.ConversationOlderOmitted, prompts.Args{"Count": total - int64(len(recent))}))
 	}
 	// Keep complete recent turns when they fit. Very large individual messages
 	// are explicitly marked as excerpts with a stable ID for full retrieval.
@@ -472,33 +472,33 @@ func ReadContextPreamble(reader transcript.Reader, l lang.Tag, sessionID, except
 	var parts []string
 	for _, row := range recent {
 		if budget <= 500 {
-			b.WriteString(prompts.Text(l, prompts.SoloRecentOmitted, nil))
+			b.WriteString(prompts.Text(l, prompts.ConversationRecentOmitted, nil))
 			break
 		}
 		var part strings.Builder
 		reply := replyOf(l, row.Events)
-		content := historyExcerpt(l, strings.TrimSpace(soloHistoryContent(l, row)), min(budget-200, 8000), OwnHistoryTool)
-		role := prompts.Text(l, prompts.SoloRoleUser, nil)
-		if row.Role == models.SoloMessageRoleAssistant {
-			role = prompts.Text(l, prompts.SoloRoleAssistant, nil)
+		content := historyExcerpt(l, strings.TrimSpace(conversationHistoryContent(l, row)), min(budget-200, 8000), OwnHistoryTool)
+		role := prompts.Text(l, prompts.ConversationRoleUser, nil)
+		if row.Role == models.ConversationMessageRoleAssistant {
+			role = prompts.Text(l, prompts.ConversationRoleAssistant, nil)
 			part.WriteString(RenderSteers(l, reply.Steers(), min(budget/4, 4000)))
 		}
-		part.WriteString(prompts.Text(l, prompts.SoloMessage, prompts.Args{"Role": role, "Content": content, "ID": row.ID}))
+		part.WriteString(prompts.Text(l, prompts.ConversationMessage, prompts.Args{"Role": role, "Content": content, "ID": row.ID}))
 		for _, image := range row.Images {
 			attachment := prompts.Args{"Name": image.Name, "MimeType": image.MimeType, "Ref": image.Ref}
 			if _, ok := resend[strings.TrimSpace(image.Ref)]; ok {
 				attachment["Dir"] = sandboxAttachmentRoot + strings.TrimPrefix(strings.TrimSpace(image.Ref), "blob:") + "/"
-				part.WriteString(prompts.Text(l, prompts.SoloAttachmentResent, attachment))
+				part.WriteString(prompts.Text(l, prompts.ConversationAttachmentResent, attachment))
 				continue
 			}
-			part.WriteString(prompts.Text(l, prompts.SoloAttachment, attachment))
+			part.WriteString(prompts.Text(l, prompts.ConversationAttachment, attachment))
 		}
-		if row.Status == models.SoloMessageStatusFailed || row.Status == models.SoloMessageStatusStopped {
-			part.WriteString(prompts.Text(l, prompts.SoloTurnStatus, prompts.Args{"Status": row.Status, "Error": row.Error}))
+		if row.Status == models.ConversationMessageStatusFailed || row.Status == models.ConversationMessageStatusStopped {
+			part.WriteString(prompts.Text(l, prompts.ConversationTurnStatus, prompts.Args{"Status": row.Status, "Error": row.Error}))
 		}
 		tools := conversationTools(reply)
 		for _, tool := range tools[max(0, len(tools)-3):] {
-			part.WriteString(prompts.Text(l, prompts.SoloToolResult, prompts.Args{"Title": tool.Title, "Status": tool.Status,
+			part.WriteString(prompts.Text(l, prompts.ConversationToolResult, prompts.Args{"Title": tool.Title, "Status": tool.Status,
 				"Text": historyExcerpt(l, tool.Text, 1000, OwnHistoryTool)}))
 		}
 		part.WriteString("\n")

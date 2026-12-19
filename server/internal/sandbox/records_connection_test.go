@@ -6,13 +6,13 @@ import (
 	"path/filepath"
 	"testing"
 
+	"gorm.io/gorm"
+
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/sandbox/api/record"
-
 	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox/api/storage"
-	"gorm.io/gorm"
 )
 
 func TestRecordsKeepTheSuppliedConnectionAndStatementContext(t *testing.T) {

@@ -8,7 +8,7 @@ import (
 	"github.com/cocofhu/grasp/internal/tokenledger/api/usageinput"
 )
 
-// recordTurnUsage ledgers one ACP turn of a platform sandbox chat (Solo,
+// recordTurnUsage ledgers one ACP turn of a platform sandbox chat (Conversation,
 // preview visitors). The operation id keeps replays and Codex login
 // retries to one report each; a turn without one is still recorded once.
 // Failed and stopped turns consumed tokens too.
@@ -31,5 +31,5 @@ func recordTurnUsage(ctx context.Context, ledger ledgerapi.Writer, e ledgerapi.E
 
 // Usage is attributed to a conversation even when several share a project.
 func sandboxChatUsage(sessionID string, sandboxID uint) ledgerapi.Entry {
-	return ledgerapi.Entry{Source: ledgerapi.SourceSolo, Phase: ledgerapi.PhaseChat, SessionID: sessionID, SandboxID: sandboxID}
+	return ledgerapi.Entry{Source: ledgerapi.SourceConversation, Phase: ledgerapi.PhaseChat, SessionID: sessionID, SandboxID: sandboxID}
 }

@@ -43,7 +43,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/workspace/maintenance": {
+    "/installation/maintenance": {
         parameters: {
             query?: never;
             header?: never;
@@ -51,16 +51,16 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Read the workspace maintenance status
+         * Read the installation maintenance status
          * @description Requires a workspace administrator. Reads the status without asking the server to begin draining.
          */
-        get: operations["getWorkspaceMaintenance"];
+        get: operations["getInstallationMaintenance"];
         put?: never;
         /**
-         * Request workspace maintenance
+         * Request installation maintenance
          * @description Requires a workspace administrator. Requests drain and prepares eligible idle interactive sandboxes when the server is safe to stop.
          */
-        post: operations["requestWorkspaceMaintenance"];
+        post: operations["requestInstallationMaintenance"];
         delete?: never;
         options?: never;
         head?: never;
@@ -199,7 +199,7 @@ export interface operations {
             };
         };
     };
-    getWorkspaceMaintenance: {
+    getInstallationMaintenance: {
         parameters: {
             query?: never;
             header?: never;
@@ -214,7 +214,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["RootWorkspaceMaintenanceStatus"];
+                    "application/json": components["schemas"]["RootInstallationMaintenanceStatus"];
                 };
             };
             /** @description A workspace session is required. */
@@ -241,7 +241,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["RootWorkspaceMaintenanceConflict"];
+                    "application/json": components["schemas"]["RootInstallationMaintenanceConflict"];
                 };
             };
             /** @description The maintenance callback is unavailable. */
@@ -255,7 +255,7 @@ export interface operations {
             };
         };
     };
-    requestWorkspaceMaintenance: {
+    requestInstallationMaintenance: {
         parameters: {
             query?: never;
             header?: never;
@@ -270,7 +270,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["RootWorkspaceMaintenanceStatus"];
+                    "application/json": components["schemas"]["RootInstallationMaintenanceStatus"];
                 };
             };
             /** @description A workspace session is required. */
@@ -297,7 +297,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["RootWorkspaceMaintenanceConflict"];
+                    "application/json": components["schemas"]["RootInstallationMaintenanceConflict"];
                 };
             };
             /** @description The maintenance callback is unavailable. */

@@ -378,7 +378,7 @@
         "title": "暂停与多快照",
         "summary": "keep为1走原生暂停，大于1调独立快照并毁原机！",
         "dialogue": [
-          [["DeepSeek娘", "`solo_backup.keep`填1和填3，不就多留两份还原点，底层一样吧？"]],
+          [["DeepSeek娘", "`sandbox_backup.keep`填1和填3，不就多留两份还原点，底层一样吧？"]],
           [["Kimi娘", "天差地别！默认`keep: 1`走E2B原生暂停恢复！"]],
           [["千问娘", "而`keep > 1`会调独立快照API存多份历史，顺手销毁原guest！"]],
           [["Kimi娘", "只留最新状态用默认1最利索，真要多历史时间点再开大于1！"]]
@@ -388,7 +388,7 @@
         "title": "Native Pause vs. Multi-Snapshot",
         "summary": "keep: 1 pauses natively; keep > 1 uses Snapshot API and destroys old guests!",
         "dialogue": [
-          [["DeepSeek-chan", "Changing solo_backup.keep from 1 to 3 just keeps extra pause points, same engine?"]],
+          [["DeepSeek-chan", "Changing sandbox_backup.keep from 1 to 3 just keeps extra pause points, same engine?"]],
           [["Kimi-chan", "Totally different! Default keep: 1 uses native E2B in-place pause and resume!"]],
           [["Qwen-chan", "keep > 1 invokes the Snapshot API for history and destroys the original guest!"]],
           [["Kimi-chan", "Need only the latest state? Keep 1; raise above 1 for multi-point history!"]]

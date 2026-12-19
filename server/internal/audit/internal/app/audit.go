@@ -5,12 +5,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/audit/api"
-	"github.com/cocofhu/grasp/internal/audit/internal/store"
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/google/uuid"
 	"github.com/rs/zerolog/log"
 	"gorm.io/gorm"
+
+	"github.com/cocofhu/grasp/internal/audit/api"
+	"github.com/cocofhu/grasp/internal/audit/internal/store"
+	"github.com/cocofhu/grasp/internal/models"
 )
 
 // Service applies audit recording rules and delegates database access to its store.

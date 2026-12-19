@@ -41,11 +41,11 @@ func TestSharedConfigurationExposesExplicitModelDefaults(t *testing.T) {
 	}
 	h.sharedAgent.SetModelResolver(resolve)
 	h.agents.SetSharedAgent(h.sharedAgent)
-	w := h.do("PUT", "/api/workspace/shared-agent-config", map[string]any{"env": map[string]string{"FEATURE": "keep", "ACP_BRIDGE_MODEL": "ignored"}})
+	w := h.do("PUT", "/api/installation/shared-agent-config", map[string]any{"env": map[string]string{"FEATURE": "keep", "ACP_BRIDGE_MODEL": "ignored"}})
 	if w.Code != 200 {
 		t.Fatalf("put = %d %s", w.Code, w.Body.String())
 	}
-	w = h.do("GET", "/api/workspace/shared-agent-config", nil)
+	w = h.do("GET", "/api/installation/shared-agent-config", nil)
 	if w.Code != 200 {
 		t.Fatalf("get = %d", w.Code)
 	}
@@ -62,7 +62,7 @@ func TestSharedConfigurationExposesExplicitModelDefaults(t *testing.T) {
 	if env["FEATURE"] != "keep" || env["ACP_BRIDGE_MODEL"] != nil {
 		t.Fatal("shared config did not restrict environment to non-model settings")
 	}
-	w = h.do("PUT", "/api/workspace/shared-agent-config", map[string]any{"acpBackend": "codex", "modelBinding": map[string]any{"kind": "configuration", "configurationId": "model-onboarding"}})
+	w = h.do("PUT", "/api/installation/shared-agent-config", map[string]any{"acpBackend": "codex", "modelBinding": map[string]any{"kind": "configuration", "configurationId": "model-onboarding"}})
 	if w.Code != 200 {
 		t.Fatalf("save defaults = %d %s", w.Code, w.Body.String())
 	}
@@ -74,7 +74,7 @@ func TestSharedConfigurationExposesExplicitModelDefaults(t *testing.T) {
 	if saved.AcpBackend != "cursor" || saved.ModelBinding == nil || saved.ModelBinding.ConfigurationID != "model-onboarding" {
 		t.Fatal("defaults lost references or accepted an independent CLI")
 	}
-	w = h.do("PUT", "/api/workspace/shared-agent-config", map[string]any{"modelBinding": map[string]any{"kind": "configuration", "configurationId": "missing"}})
+	w = h.do("PUT", "/api/installation/shared-agent-config", map[string]any{"modelBinding": map[string]any{"kind": "configuration", "configurationId": "missing"}})
 	if w.Code != 400 || h.h.SharedAgent.Get().ModelBinding.ConfigurationID != "model-onboarding" {
 		t.Fatal("invalid default model did not return 400 before overwriting defaults")
 	}
@@ -130,7 +130,7 @@ func checkOnboardingReference(t *testing.T, body []byte) {
 
 func checkRejectedBindingOverrides(t *testing.T, h *harness) {
 	t.Helper()
-	for _, path := range []string{"/api/agents/inherit-defaults", "/api/workspace/shared-agent-config"} {
+	for _, path := range []string{"/api/agents/inherit-defaults", "/api/installation/shared-agent-config"} {
 		for field, value := range map[string]any{"credentialId": "", "connectionId": "other", "modelId": "override", "auxiliaryModelIds": []string{"extra"}, "toolSettings": map[string]any{}} {
 			w := h.do("PUT", path, map[string]any{"inheritModel": false, "modelBinding": map[string]any{
 				"kind": "configuration", "configurationId": "model-onboarding", field: value,

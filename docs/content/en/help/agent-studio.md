@@ -19,7 +19,7 @@ Open Settings → Agent Studio to manage agents. The defaults entry provides inh
 Each chat has its own tool configuration directory in the sandbox. Studio manages agent configuration files. Project files stay in the workspace selected for the chat. Typical configuration files include the following.
 
 - rule files such as `AGENTS.md` describing the role, constraints, and delivery standards;
-- `skills/<name>/SKILL.md`, one folder per skill, invoked in chat with `/skill <name>`; see [Solo chat commands](/en/guide/solo/#commands);
+- `skills/<name>/SKILL.md`, one folder per skill, invoked in chat with `/skill <name>`; see [Chat commands](/en/guide/conversations/#commands);
 - templates, scripts, or reference material required by the role, created or edited inline or uploaded via folder context menu.
 
 Every Studio save or MCP write records a revision. History on the right displays file revisions and diffs. Restoring reverts the entire working directory to that revision and removes files created afterwards while preserving previous history with a new restore entry.
@@ -45,6 +45,6 @@ After adding `grasp-tool`, select only the tools the agent needs. An empty grant
 ## Import and export {#import-export}
 
 - **A single agent** exports as a ZIP with `agent.json` and the working directory at its root. Only the saved revision is exported; unsaved changes trigger a prompt first.
-- **The workspace agent bundle** exports every agent at once. Because it includes environment variables, a confirmation dialog appears before download; share it only with trusted recipients.
+- **The installation agent bundle** exports every agent at once. Because it includes environment variables, a confirmation dialog appears before download; share it only with trusted recipients.
 - **On import**, name collisions offer overwrite, rename (following the `name_v2` convention), or cancel. Any failure rolls back the entire import.
 - The repository ships four preset roles. Run `./agents/pack.sh --lang en` in the repository root to generate their English ZIPs (omit `--lang en` for Chinese), import them, and assign a coding tool and model group in Studio.

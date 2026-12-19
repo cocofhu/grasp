@@ -207,80 +207,81 @@ const (
 	RequestFailed                  Code = "request_failed"
 	RequestInvalid                 Code = "request_invalid"
 	ResourceNotFound               Code = "resource_not_found"
-	ResumeOptionsInvalid           Code = "resume_options_invalid"
-	SandboxBridgeNotReady          Code = "sandbox_bridge_not_ready"
-	SandboxBusy                    Code = "sandbox_busy"
-	SandboxCapacityUnavailable     Code = "sandbox_capacity_unavailable"
-	SandboxDestroyBusy             Code = "sandbox_destroy_busy"
-	SandboxIDInvalid               Code = "sandbox_id_invalid"
-	SandboxIDRequired              Code = "sandbox_id_required"
-	SandboxLimit                   Code = "sandbox_limit"
-	SandboxLogUnavailable          Code = "sandbox_log_unavailable"
-	SandboxNotFound                Code = "sandbox_not_found"
-	SandboxNotReady                Code = "sandbox_not_ready"
-	SandboxNotRunning              Code = "sandbox_not_running"
-	SandboxRecoveryFailed          Code = "sandbox_recovery_failed"
-	SandboxServiceUnavailable      Code = "sandbox_service_unavailable"
-	SecretEnvKey                   Code = "secret_env_key"
-	SecretPlaceholderNewKey        Code = "secret_placeholder_new_key"
-	SecretPlaceholderPublicValue   Code = "secret_placeholder_public_value"
-	SecretsKeyMissing              Code = "secrets_key_missing"
-	SelfReference                  Code = "self_reference"
-	ServerHalting                  Code = "server_halting"
-	ServiceTierUnavailable         Code = "service_tier_unavailable"
-	SessionActive                  Code = "session_active"
-	SessionBusy                    Code = "session_busy"
-	SessionClosed                  Code = "session_closed"
-	SessionCloseRequired           Code = "session_close_required"
-	SessionError                   Code = "session_error"
-	SessionNotFound                Code = "session_not_found"
-	SessionNotRunning              Code = "session_not_running"
-	SessionNotStopped              Code = "session_not_stopped"
-	SessionRecovering              Code = "session_recovering"
-	SessionStopped                 Code = "session_stopped"
-	SettingAboveMax                Code = "setting_above_max"
-	SettingBelowMin                Code = "setting_below_min"
-	SettingMemoryTooSmall          Code = "setting_memory_too_small"
-	SetupComplete                  Code = "setup_complete"
-	SharedAgentUnavailable         Code = "shared_agent_unavailable"
-	SkillNotFound                  Code = "skill_not_found"
-	SkillRequired                  Code = "skill_required"
-	SoloQueueFull                  Code = "solo_queue_full"
-	SoloUnavailable                Code = "solo_unavailable"
-	SSHKeyExists                   Code = "ssh_key_exists"
-	SSHKeyIDInvalid                Code = "ssh_key_id_invalid"
-	SSHKeyInvalid                  Code = "ssh_key_invalid"
-	SSHKeyLimit                    Code = "ssh_key_limit"
-	SSHKeyNotFound                 Code = "ssh_key_not_found"
-	SSHKeyRSATooShort              Code = "ssh_key_rsa_too_short"
-	SSHKeysUnavailable             Code = "ssh_keys_unavailable"
-	SSHKeyTypeUnsupported          Code = "ssh_key_type_unsupported"
-	StatsRangeInvalid              Code = "stats_range_invalid"
-	StatsTimezoneInvalid           Code = "stats_timezone_invalid"
-	StatsWindowInvalid             Code = "stats_window_invalid"
-	TeamSetupInvalid               Code = "team_setup_invalid"
-	TeamSetupNotFound              Code = "team_setup_not_found"
-	TeamUnavailable                Code = "team_unavailable"
-	TitleRequired                  Code = "title_required"
-	TokenPricingInvalid            Code = "token_pricing_invalid"
-	TokenStatsTimeout              Code = "token_stats_timeout"
-	TurnChanged                    Code = "turn_changed"
-	TurnNotFound                   Code = "turn_not_found"
-	UploadFileRequired             Code = "upload_file_required"
-	UpstreamUnavailable            Code = "upstream_unavailable"
-	UTCOffsetInvalid               Code = "utc_offset_invalid"
-	VCSFailed                      Code = "vcs_failed"
-	VCSRevisionNotFound            Code = "vcs_revision_not_found"
-	WakeFailed                     Code = "wake_failed"
-	WorkspaceChangeNotFound        Code = "workspace_change_not_found"
-	WorkspaceChangesUnavailable    Code = "workspace_changes_unavailable"
-	WorkspaceFileTooLarge          Code = "workspace_file_too_large"
-	WorkspaceMissing               Code = "workspace_missing"
-	WorkspaceNameRequired          Code = "workspace_name_required"
-	WorkspaceUnavailable           Code = "workspace_unavailable"
-	ZIPInvalid                     Code = "zip_invalid"
-	ZIPPathInvalid                 Code = "zip_path_invalid"
-	ZIPReadFailed                  Code = "zip_read_failed"
+
+	SandboxBridgeNotReady        Code = "sandbox_bridge_not_ready"
+	SandboxBusy                  Code = "sandbox_busy"
+	SandboxCapacityUnavailable   Code = "sandbox_capacity_unavailable"
+	SandboxDestroyBusy           Code = "sandbox_destroy_busy"
+	SandboxIDInvalid             Code = "sandbox_id_invalid"
+	SandboxIDRequired            Code = "sandbox_id_required"
+	SandboxLimit                 Code = "sandbox_limit"
+	SandboxLogUnavailable        Code = "sandbox_log_unavailable"
+	SandboxNotFound              Code = "sandbox_not_found"
+	SandboxNotReady              Code = "sandbox_not_ready"
+	SandboxNotRunning            Code = "sandbox_not_running"
+	SandboxRecoveryFailed        Code = "sandbox_recovery_failed"
+	SandboxServiceUnavailable    Code = "sandbox_service_unavailable"
+	SecretEnvKey                 Code = "secret_env_key"
+	SecretPlaceholderNewKey      Code = "secret_placeholder_new_key"
+	SecretPlaceholderPublicValue Code = "secret_placeholder_public_value"
+	SecretsKeyMissing            Code = "secrets_key_missing"
+	SelfReference                Code = "self_reference"
+	ServerHalting                Code = "server_halting"
+	ServiceTierUnavailable       Code = "service_tier_unavailable"
+	SessionActive                Code = "session_active"
+	SessionBusy                  Code = "session_busy"
+	SessionClosed                Code = "session_closed"
+	SessionCloseRequired         Code = "session_close_required"
+	SessionError                 Code = "session_error"
+	SessionNotFound              Code = "session_not_found"
+	SessionNotRunning            Code = "session_not_running"
+
+	SessionRecovering Code = "session_recovering"
+
+	SettingAboveMax         Code = "setting_above_max"
+	SettingBelowMin         Code = "setting_below_min"
+	SettingMemoryTooSmall   Code = "setting_memory_too_small"
+	SetupComplete           Code = "setup_complete"
+	SharedAgentUnavailable  Code = "shared_agent_unavailable"
+	SkillNotFound           Code = "skill_not_found"
+	SkillRequired           Code = "skill_required"
+	ConversationQueueFull   Code = "conversation_queue_full"
+	ConversationUnavailable Code = "conversation_unavailable"
+	SSHKeyExists            Code = "ssh_key_exists"
+	SSHKeyIDInvalid         Code = "ssh_key_id_invalid"
+	SSHKeyInvalid           Code = "ssh_key_invalid"
+	SSHKeyLimit             Code = "ssh_key_limit"
+	SSHKeyNotFound          Code = "ssh_key_not_found"
+	SSHKeyRSATooShort       Code = "ssh_key_rsa_too_short"
+	SSHKeysUnavailable      Code = "ssh_keys_unavailable"
+	SSHKeyTypeUnsupported   Code = "ssh_key_type_unsupported"
+	StatsRangeInvalid       Code = "stats_range_invalid"
+	StatsTimezoneInvalid    Code = "stats_timezone_invalid"
+	StatsWindowInvalid      Code = "stats_window_invalid"
+	TeamSetupInvalid        Code = "team_setup_invalid"
+	TeamSetupNotFound       Code = "team_setup_not_found"
+	TeamUnavailable         Code = "team_unavailable"
+	TitleRequired           Code = "title_required"
+	TokenPricingInvalid     Code = "token_pricing_invalid"
+	TokenStatsTimeout       Code = "token_stats_timeout"
+	TurnChanged             Code = "turn_changed"
+	TurnNotFound            Code = "turn_not_found"
+	UploadFileRequired      Code = "upload_file_required"
+	UpstreamUnavailable     Code = "upstream_unavailable"
+	UTCOffsetInvalid        Code = "utc_offset_invalid"
+	VCSFailed               Code = "vcs_failed"
+	VCSRevisionNotFound     Code = "vcs_revision_not_found"
+
+	WorkspaceChangeNotFound     Code = "workspace_change_not_found"
+	WorkspaceChangesUnavailable Code = "workspace_changes_unavailable"
+	WorkspaceFileTooLarge       Code = "workspace_file_too_large"
+	InstallationMissing         Code = "installation_missing"
+	InstallationNameRequired    Code = "installation_name_required"
+	InstallationUnavailable     Code = "installation_unavailable"
+	WorkspaceUnavailable        Code = "workspace_unavailable"
+	ZIPInvalid                  Code = "zip_invalid"
+	ZIPPathInvalid              Code = "zip_path_invalid"
+	ZIPReadFailed               Code = "zip_read_failed"
 )
 
 var codes = []Code{
@@ -481,7 +482,7 @@ var codes = []Code{
 	RequestFailed,
 	RequestInvalid,
 	ResourceNotFound,
-	ResumeOptionsInvalid,
+
 	SandboxBridgeNotReady,
 	SandboxBusy,
 	SandboxCapacityUnavailable,
@@ -509,9 +510,9 @@ var codes = []Code{
 	SessionError,
 	SessionNotFound,
 	SessionNotRunning,
-	SessionNotStopped,
+
 	SessionRecovering,
-	SessionStopped,
+
 	SettingAboveMax,
 	SettingBelowMin,
 	SettingMemoryTooSmall,
@@ -519,8 +520,8 @@ var codes = []Code{
 	SharedAgentUnavailable,
 	SkillNotFound,
 	SkillRequired,
-	SoloQueueFull,
-	SoloUnavailable,
+	ConversationQueueFull,
+	ConversationUnavailable,
 	SSHKeyExists,
 	SSHKeyIDInvalid,
 	SSHKeyInvalid,
@@ -545,12 +546,13 @@ var codes = []Code{
 	UTCOffsetInvalid,
 	VCSFailed,
 	VCSRevisionNotFound,
-	WakeFailed,
+
 	WorkspaceChangeNotFound,
 	WorkspaceChangesUnavailable,
 	WorkspaceFileTooLarge,
-	WorkspaceMissing,
-	WorkspaceNameRequired,
+	InstallationMissing,
+	InstallationNameRequired,
+	InstallationUnavailable,
 	WorkspaceUnavailable,
 	ZIPInvalid,
 	ZIPPathInvalid,

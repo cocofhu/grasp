@@ -1,11 +1,11 @@
-/solo/sessions/{id}/references/search:
+/conversations/{id}/references/search:
   get:
-    operationId: searchSoloReferences
+    operationId: searchConversationReferences
     tags: [reference]
-    summary: Search references from a Solo session
-    security: [{WorkspaceSession: []}]
+    summary: Search references from a Conversation
+    security: [{InstallationSession: []}]
     parameters:
-      - {name: id, in: path, required: true, description: Solo session ID, schema: {type: string}}
+      - {name: id, in: path, required: true, description: Conversation ID, schema: {type: string}}
       - {$ref: '#/components/parameters/ReferenceLaneQuery'}
       - {$ref: '#/components/parameters/ReferenceQuery'}
       - {$ref: '#/components/parameters/ReferenceKindQuery'}
@@ -18,12 +18,12 @@
       '404': {$ref: '#/components/responses/ReferenceSearchFailure'}
       '500': {$ref: '#/components/responses/ReferenceSearchFailure'}
       '503': {$ref: '#/components/responses/ReferenceSearchFailure'}
-/solo/references/search:
+/conversations/references/search:
   get:
     operationId: searchLaunchReferences
     tags: [reference]
-    summary: Search references from the Solo launch composer
-    security: [{WorkspaceSession: []}]
+    summary: Search references from the Conversation launch composer
+    security: [{InstallationSession: []}]
     parameters:
       - {$ref: '#/components/parameters/ReferenceLaneQuery'}
       - {$ref: '#/components/parameters/ReferenceQuery'}
@@ -39,15 +39,15 @@
       '404': {$ref: '#/components/responses/ReferenceSearchFailure'}
       '500': {$ref: '#/components/responses/ReferenceSearchFailure'}
       '503': {$ref: '#/components/responses/ReferenceSearchFailure'}
-/embed-api/solo/{sessionId}/references/search:
+/embed-api/conversations/{sessionId}/references/search:
   servers: [{url: /}]
   get:
-    operationId: searchSoloEmbedReferences
+    operationId: searchConversationEmbedReferences
     tags: [reference]
-    summary: Search references through a Solo drawer session
-    security: [{SoloEmbedBearer: []}]
+    summary: Search references through a Conversation drawer session
+    security: [{ConversationEmbedBearer: []}]
     parameters:
-      - {name: sessionId, in: path, required: true, description: Solo session bound to the drawer, schema: {type: string}}
+      - {name: sessionId, in: path, required: true, description: Conversation bound to the drawer, schema: {type: string}}
       - {$ref: '#/components/parameters/ReferenceLaneQuery'}
       - {$ref: '#/components/parameters/ReferenceQuery'}
       - {$ref: '#/components/parameters/ReferenceKindQuery'}

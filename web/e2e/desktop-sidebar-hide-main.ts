@@ -27,12 +27,12 @@ async function bootstrap() {
   useAuth().setUser({ username: 'admin', expiresAt: '2099-01-01T00:00:00Z', isAdmin: true })
 
   const params = new URLSearchParams(window.location.search)
-  const start = params.get('start') || '/solo/s1'
+  const start = params.get('start') || '/conversations/s1'
 
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
-      { path: '/solo/:id', component: stub('page-live', '会话') },
+      { path: '/conversations/:id', component: stub('page-live', '会话') },
       { path: '/sandboxes/:id/console', component: ConsolePage, meta: { full: true } },
     ],
   })

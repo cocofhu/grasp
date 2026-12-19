@@ -1,0 +1,232 @@
+package resident
+
+import (
+	"context"
+	"errors"
+	"io"
+	"strings"
+	"sync"
+	"testing"
+
+	"gorm.io/gorm"
+
+	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+	"github.com/cocofhu/grasp/internal/conversation/api"
+	"github.com/cocofhu/grasp/internal/conversation/api/storage"
+	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/sandboxbackup"
+	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
+	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
+)
+
+func fixtureBinding(row *models.Conversation) api.ChatBinding {
+	return storage.BindingFor((*api.Session)(row))
+}
+
+// workspaceExec stands in for tar inside the guest.
+type workspaceExec struct {
+	mu        sync.Mutex
+	archive   string
+	failTar   bool
+	restored  []string
+	archives  int
+	failUntar bool
+	guestBusy bool
+	trims     []string
+}
+
+func (w *workspaceExec) install(t *testing.T) {
+	t.Helper()
+	t.Cleanup(sandbox.SetExecHook(func(_ context.Context, _ string, _ int, command string, stdin io.Reader) ([]byte, error) {
+		w.mu.Lock()
+		defer w.mu.Unlock()
+		switch {
+		case strings.Contains(command, "'python3' '-'"):
+			if w.guestBusy {
+				return []byte(`{"busy":true}`), nil
+			}
+			return []byte(`{"busy":false}`), nil
+		case strings.Contains(command, "'sh' '-s' '--'"):
+			w.trims = append(w.trims, command)
+			return []byte(`{"cachedKiB":4194304,"freedKiB":3145728}`), nil
+		case strings.Contains(command, "-czf"):
+			w.archives++
+			if !strings.Contains(command, "--exclude=node_modules") {
+				return nil, errors.New("dependency directories were archived")
+			}
+			if w.failTar {
+				return nil, errors.New("tar: read error")
+			}
+			return []byte(w.archive), nil
+		case strings.Contains(command, "-xzf"):
+			b, _ := io.ReadAll(stdin)
+			if w.failUntar {
+				return []byte("tar: corrupt archive"), errors.New("exit 2")
+			}
+			w.restored = append(w.restored, string(b))
+		}
+		return nil, nil
+	}))
+}
+
+func (w *workspaceExec) restoredArchives() []string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return append([]string(nil), w.restored...)
+}
+
+type stopFixture struct {
+	sbx   *SandboxService
+	fg    *sandboxtest.FakeGateway
+	db    *gorm.DB
+	exec  *workspaceExec
+	store sandboxbackup.Store
+	id    string
+}
+
+func newStopFixture(t *testing.T) *stopFixture {
+	t.Helper()
+	db := newTestDB(t)
+	ds := &dockerState{}
+	sbx := newSandboxService(t, db, ds)
+	store, err := sandboxbackup.NewLocal(t.TempDir(), 1<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sbx.SetBackupStore(store)
+	exec := &workspaceExec{archive: "workspace-archive-v1"}
+	exec.install(t)
+	projectID := "project"
+	row := models.Sandbox{ProjectID: &projectID, ProjectOwner: "alice", Name: sandboxtest.LocalID("project-sandbox"), Status: models.SandboxStatusRunning, Token: "project-token", ACPPort: 34567}
+	if err := db.Create(&row).Error; err != nil {
+		t.Fatal(err)
+	}
+	ds.setStatus(row.Name, "running")
+	chat := models.Conversation{ID: "chat-a", UserID: "alice", AgentName: "agentA", ProjectID: projectID, SpaceID: "default", WorkDir: ".", ChatID: "a", ToolToken: "a-token", SandboxID: row.ID, Status: models.ConversationStatusRunning}
+	if err := db.Create(&chat).Error; err != nil {
+		t.Fatal(err)
+	}
+	return &stopFixture{sbx: sbx, fg: ds.fg, db: db, exec: exec, store: store, id: chat.ID}
+}
+
+func (f *stopFixture) row(t *testing.T) models.Conversation {
+	t.Helper()
+	var row models.Conversation
+	if err := f.db.First(&row, "id = ?", f.id).Error; err != nil {
+		t.Fatal(err)
+	}
+	return row
+}
+
+func (f *stopFixture) waitStatus(t *testing.T, status models.ConversationStatus) models.Conversation {
+	t.Helper()
+	waitFor(t, "session "+string(status), func() bool { return f.row(t).Status == status })
+	return f.row(t)
+}
+
+func (f *stopFixture) stop(t *testing.T) models.Conversation {
+	t.Helper()
+	if err := f.sbx.Stop(t.Context(), f.row(t).SandboxID); err != nil {
+		t.Fatal(err)
+	}
+	if f.recovery(t).Status != models.SandboxStatusStopped {
+		t.Fatal("project was not saved")
+	}
+	return f.waitStatus(t, models.ConversationStatusRunning)
+}
+
+func (f *stopFixture) resume(t *testing.T) {
+	t.Helper()
+	if err := f.sbx.Wake(t.Context(), f.row(t).SandboxID); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.db.Model(&models.Conversation{}).Where("id = ?", f.id).Update("status", models.ConversationStatusRunning).Error; err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (f *stopFixture) keepAlive(t *testing.T, on bool) {
+	t.Helper()
+	if err := f.sbx.SetKeepAlive(t.Context(), f.row(t).SandboxID, on); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (f *stopFixture) recovery(t *testing.T) *models.Sandbox {
+	t.Helper()
+	row, err := f.sbx.Get(f.row(t).SandboxID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return (*models.Sandbox)(row)
+}
+
+func TestChatRejectsStaleModelGroupWithSameModelName(t *testing.T) {
+	f := newStopFixture(t)
+	row := f.row(t)
+	before := fixtureBinding(&row)
+	if err := f.db.Model(&row).Update("current_configuration_id", "other-group").Error; err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.sbx.BindChat(t.Context(), before, agentapi.Agent{Name: row.AgentName}, "medium"); err == nil || !strings.Contains(err.Error(), "no longer current") {
+		t.Fatalf("bound a stale model group: %v", err)
+	}
+}
+
+func TestRotatedChatRejectsDelayedBindAndIgnoresDelayedClose(t *testing.T) {
+	f := newStopFixture(t)
+	row := f.row(t)
+	old := fixtureBinding(&row)
+	if err := f.db.Model(&row).Update("tool_token", "rotated").Error; err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.sbx.BindChat(t.Context(), old, agentapi.Agent{Name: row.AgentName}, ""); err == nil || !strings.Contains(err.Error(), "no longer current") {
+		t.Fatalf("bound a stale grant: %v", err)
+	}
+	if err := f.sbx.CloseChat(t.Context(), old); err != nil {
+		t.Fatalf("closed the current worker from a stale grant: %v", err)
+	}
+}
+
+func TestRestoreProjectRetainsDirtyWorkspaceAndUsesNoAgent(t *testing.T) {
+	f := newStopFixture(t)
+	f.stop(t)
+	saved := f.recovery(t)
+	if len(saved.RecoveryPoints) != 1 || saved.Profile != "" || saved.ProjectID == nil || *saved.ProjectID != "project" || saved.ProjectOwner != "alice" {
+		t.Fatalf("bad save: %+v", saved)
+	}
+	f.resume(t)
+	if restored := f.exec.restoredArchives(); len(restored) != 1 || restored[0] != f.exec.archive {
+		t.Fatalf("restored=%v", restored)
+	}
+	if got := f.recovery(t); got.Status != models.SandboxStatusRunning || got.ID != saved.ID || got.Token != saved.Token {
+		t.Fatal("project identity changed on resume")
+	}
+}
+
+func TestFailedProjectSaveLeavesWorkspaceLive(t *testing.T) {
+	f := newStopFixture(t)
+	f.exec.failTar = true
+	if err := f.sbx.Stop(t.Context(), f.recovery(t).ID); err == nil {
+		t.Fatal("save failure ignored")
+	}
+	if row := f.recovery(t); row.Status != models.SandboxStatusRunning || len(row.RecoveryPoints) != 1 || !row.RecoveryPoints[0].Deleting {
+		t.Fatalf("bad state %+v", row)
+	}
+}
+
+func TestCorruptProjectArchiveNeverStartsOrDeletesTheSavedPoint(t *testing.T) {
+	f := newStopFixture(t)
+	f.stop(t)
+	before := f.recovery(t)
+	key := before.RecoveryPoints[0].Key
+	if err := f.store.Delete(t.Context(), key); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := f.sbx.EnsureRunning(t.Context(), before.ID); err == nil {
+		t.Fatal("missing archive accepted")
+	}
+	if after := f.recovery(t); after.Status != models.SandboxStatusStopped || len(after.RecoveryPoints) != 1 || after.RecoveryPoints[0].Key != key {
+		t.Fatalf("lost recovery point %+v", after)
+	}
+}

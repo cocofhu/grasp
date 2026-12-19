@@ -1,0 +1,603 @@
+/embed-api/conversations/{sessionId}/chat:
+  servers: [{url: /}]
+  get:
+    operationId: connectConversationEmbedChat
+    tags: [conversationops]
+    summary: Open the embedded drawer's Chat subscription
+    description: The token is bound to the current owned Conversation sandbox. The worker keeps running when the subscription closes.
+    security: [{ConversationDrawerWebSocket: []}]
+    parameters:
+      - {$ref: '#/components/parameters/ConversationQueueEmbedSessionID'}
+      - {$ref: '#/components/parameters/ConversationChatAfter'}
+      - {$ref: '#/components/parameters/ConversationChatStreamID'}
+      - {name: Origin, in: header, required: true, schema: {type: string}, description: The current Grasp origin.}
+    responses:
+      '101':
+        description: The Conversation WebSocket was negotiated with the fixed subprotocol.
+        headers:
+          Sec-WebSocket-Protocol:
+            schema: {type: string, enum: [grasp-conversation-embed]}
+      '400':
+        description: The drawer credential was accepted and the request did not negotiate a WebSocket upgrade.
+        headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
+        content:
+          text/plain:
+            schema: {type: string}
+      '401':
+        description: The required origin or subprotocol is missing, or the drawer token is invalid for the current binding. Token validation failures include Cache-Control no-store.
+        headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ConversationQueueEmbedInvalid'}
+      '404':
+        description: The owned session disappeared between credential validation and subscription.
+        headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Error'}
+/embed-api/conversations/{sessionId}/model:
+  servers: [{url: /}]
+  post:
+    operationId: setConversationEmbedModel
+    tags: [conversationops]
+    summary: Set the next-turn model settings of an owned Conversation
+    security: [{ConversationEmbedBearer: []}]
+    parameters:
+      - {$ref: '#/components/parameters/ConversationQueueEmbedSessionID'}
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ConversationModelInput'}
+    responses:
+      '200':
+        description: The current session view and its next-turn model selection.
+        headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ConversationView'}
+      '401': {$ref: '#/components/responses/ConversationQueueEmbedUnauthorized'}
+      '400':
+        description: The model group, model, reasoning effort, speed tier or request body is invalid.
+        headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Error'}
+      '404':
+        description: The session is missing or belongs to a different user.
+        headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Error'}
+      '409':
+        description: The session is closed or its resident is unavailable.
+        headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Error'}
+      '500':
+        description: The session operation could not be completed.
+        headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Error'}
+/embed-api/conversations/{sessionId}/turns:
+  servers: [{url: /}]
+  post:
+    operationId: startConversationEmbedTurn
+    tags: [conversationops]
+    summary: Submit a turn to the Conversation worker
+    description: The worker preserves the turn after the submitting request returns. Set steer to try delivering the turn into the running conversation now.
+    security: [{ConversationEmbedBearer: []}]
+    parameters:
+      - {$ref: '#/components/parameters/ConversationQueueEmbedSessionID'}
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ConversationSubmitInput'}
+    responses:
+      '200':
+        description: The original queue's waiting count or the outcome of a steer request.
+        headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - {$ref: '#/components/schemas/ConversationSubmitWaiting'}
+                - {$ref: '#/components/schemas/ConversationQueueSteered'}
+      '401': {$ref: '#/components/responses/ConversationQueueEmbedUnauthorized'}
+      '400':
+        description: The request body, turn content, reference or command cannot be accepted.
+        headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Error'}
+      '404':
+        description: The owned session or one of its referenced records cannot be found.
+        headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Error'}
+      '409':
+        description: The session is closed or unavailable, the queue is full, or the turn cannot be admitted.
+        headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Error'}
+      '503':
+        description: The session is recovering or the queue could not be saved.
+        headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Error'}
+/embed-api/conversations/{sessionId}/turns/cancel:
+  servers: [{url: /}]
+  post:
+    operationId: cancelConversationEmbedTurn
+    tags: [conversationops]
+    summary: Cancel the active Conversation turn and clear its waiting queue
+    security: [{ConversationEmbedBearer: []}]
+    parameters:
+      - {$ref: '#/components/parameters/ConversationQueueEmbedSessionID'}
+    responses:
+      '200':
+        description: Cancellation and pending cleanup were requested.
+        headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ConversationQueueAcknowledged'}
+      '401': {$ref: '#/components/responses/ConversationQueueEmbedUnauthorized'}
+      '404':
+        description: The Conversation is missing or belongs to another user.
+        headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Error'}
+      '503':
+        description: The queue change could not be saved.
+        headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Error'}
+/embed-api/conversations/{sessionId}/queue:
+  servers: [{url: /}]
+  put:
+    operationId: reorderConversationEmbedQueue
+    tags: [conversationops]
+    summary: Apply the order of the waiting Conversation turns
+    security: [{ConversationEmbedBearer: []}]
+    parameters:
+      - {$ref: '#/components/parameters/ConversationQueueEmbedSessionID'}
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ConversationQueueOrder'}
+    responses:
+      '200':
+        description: The waiting order was accepted. An absent worker accepts a syntactically valid request as a no-op.
+        headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ConversationQueueAcknowledged'}
+      '401': {$ref: '#/components/responses/ConversationQueueEmbedUnauthorized'}
+      '400':
+        description: The JSON body cannot be decoded.
+        headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Error'}
+      '404':
+        description: The Conversation is missing or belongs to another user.
+        headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Error'}
+      '409':
+        description: The submitted order does not list exactly the current waiting turns of an existing worker.
+        headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Error'}
+      '503':
+        description: The queue change could not be saved.
+        headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Error'}
+/embed-api/conversations/{sessionId}/queue/{turnId}:
+  servers: [{url: /}]
+  delete:
+    operationId: removeConversationEmbedQueuedTurn
+    tags: [conversationops]
+    summary: Remove a waiting Conversation turn
+    security: [{ConversationEmbedBearer: []}]
+    parameters:
+      - {$ref: '#/components/parameters/ConversationQueueEmbedSessionID'}
+      - {$ref: '#/components/parameters/ConversationQueueTurnID'}
+    responses:
+      '200':
+        description: A waiting turn was removed.
+        headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ConversationQueueAcknowledged'}
+      '401': {$ref: '#/components/responses/ConversationQueueEmbedUnauthorized'}
+      '404':
+        description: The session is missing or not owned by the caller, or no worker was found for the requested turn.
+        headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Error'}
+      '409':
+        description: The turn is active or absent from an existing worker queue.
+        headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Error'}
+      '503':
+        description: The queue change could not be saved.
+        headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Error'}
+/embed-api/conversations/{sessionId}/queue/{turnId}/steer:
+  servers: [{url: /}]
+  post:
+    operationId: steerConversationEmbedQueuedTurn
+    tags: [conversationops]
+    summary: Steer a waiting Conversation turn into the active worker
+    security: [{ConversationEmbedBearer: []}]
+    parameters:
+      - {$ref: '#/components/parameters/ConversationQueueEmbedSessionID'}
+      - {$ref: '#/components/parameters/ConversationQueueTurnID'}
+    responses:
+      '200':
+        description: The original worker determined how to handle the turn.
+        headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ConversationQueueSteered'}
+      '401': {$ref: '#/components/responses/ConversationQueueEmbedUnauthorized'}
+      '404':
+        description: The Conversation or requested waiting turn could not be found.
+        headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Error'}
+      '409':
+        description: The queue transition could not be applied.
+        headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Error'}
+      '503':
+        description: The queue change could not be saved.
+        headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Error'}
+/conversations/{id}/chat:
+  get:
+    operationId: connectConversationChat
+    tags: [conversationops]
+    summary: Open the browser's Chat subscription
+    description: The subscription starts with the current queue state and replays unseen frames of the active turn. Disconnecting leaves the worker running.
+    security: [{InstallationSession: []}]
+    parameters:
+      - {$ref: '#/components/parameters/ConversationQueueSessionID'}
+      - {$ref: '#/components/parameters/ConversationChatAfter'}
+      - {$ref: '#/components/parameters/ConversationChatStreamID'}
+    responses:
+      '101':
+        description: The Conversation WebSocket was negotiated.
+      '400': {$ref: '#/components/responses/ConversationChatInvalidUpgrade'}
+      '401': {$ref: '#/components/responses/IdentitySessionUnauthorized'}
+      '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
+      '404':
+        description: The session is missing or belongs to a different user.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Error'}
+      '503':
+        description: Conversation is unavailable.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Error'}
+/conversations/{id}/close:
+  post:
+    operationId: closeConversation
+    tags: [conversationops]
+    summary: Close and retain the history of an owned Conversation
+    security: [{InstallationSession: []}]
+    parameters:
+      - {$ref: '#/components/parameters/ConversationQueueSessionID'}
+    responses:
+      '200':
+        description: The current closed view, including on repeated close.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ConversationView'}
+      '401': {$ref: '#/components/responses/IdentitySessionUnauthorized'}
+      '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
+      '404':
+        description: The session is missing or belongs to a different user.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Error'}
+      '500':
+        description: The session operation could not be completed.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Error'}
+      '503':
+        description: Conversation is unavailable or the server is draining.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Error'}
+/conversations/{id}/restart:
+  post:
+    operationId: restartConversation
+    tags: [conversationops]
+    summary: Start a fresh resident for an ended Conversation
+    security: [{InstallationSession: []}]
+    parameters:
+      - {$ref: '#/components/parameters/ConversationQueueSessionID'}
+    responses:
+      '200':
+        description: The view of the restarted session.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ConversationView'}
+      '401': {$ref: '#/components/responses/IdentitySessionUnauthorized'}
+      '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
+      '400':
+        description: The session Agent or its configuration cannot be used.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Error'}
+      '404':
+        description: The session is missing or belongs to a different user.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Error'}
+      '409':
+        description: The session is still active or Sandbox capacity prevents a new resident.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Error'}
+      '500':
+        description: The session operation could not be completed.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Error'}
+      '503':
+        description: Conversation is unavailable or the server is draining.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Error'}
+/conversations/{id}/model:
+  post:
+    operationId: setConversationModel
+    tags: [conversationops]
+    summary: Set the next-turn model settings of an owned Conversation
+    security: [{InstallationSession: []}]
+    parameters:
+      - {$ref: '#/components/parameters/ConversationQueueSessionID'}
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ConversationModelInput'}
+    responses:
+      '200':
+        description: The current session view and its next-turn model selection.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ConversationView'}
+      '401': {$ref: '#/components/responses/IdentitySessionUnauthorized'}
+      '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
+      '400':
+        description: The model group, model, reasoning effort, speed tier or request body is invalid.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Error'}
+      '404':
+        description: The session is missing or belongs to a different user.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Error'}
+      '409':
+        description: The session is closed or its resident is unavailable.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Error'}
+      '500':
+        description: The session operation could not be completed.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Error'}
+      '503':
+        description: Conversation is unavailable or the server is draining.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Error'}
+/conversations/{id}/turns:
+  post:
+    operationId: startConversationTurn
+    tags: [conversationops]
+    summary: Submit a turn to the Conversation worker
+    description: The worker preserves the turn after the submitting request returns. Set steer to try delivering the turn into the running conversation now.
+    security: [{InstallationSession: []}]
+    parameters:
+      - {$ref: '#/components/parameters/ConversationQueueSessionID'}
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ConversationSubmitInput'}
+    responses:
+      '200':
+        description: The original queue's waiting count or the outcome of a steer request.
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - {$ref: '#/components/schemas/ConversationSubmitWaiting'}
+                - {$ref: '#/components/schemas/ConversationQueueSteered'}
+      '401': {$ref: '#/components/responses/IdentitySessionUnauthorized'}
+      '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
+      '400':
+        description: The request body, turn content, reference or command cannot be accepted.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Error'}
+      '404':
+        description: The owned session or one of its referenced records cannot be found.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Error'}
+      '409':
+        description: The session is closed or unavailable, the queue is full, or the turn cannot be admitted.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Error'}
+      '503': {$ref: '#/components/responses/ConversationSubmitUnavailable'}
+/conversations/{id}/turns/cancel:
+  post:
+    operationId: cancelConversationTurn
+    tags: [conversationops]
+    summary: Stop the active turn
+    description: Cancel only this session and clear its waiting queue.
+    security: [{InstallationSession: []}]
+    parameters:
+      - {$ref: '#/components/parameters/ConversationQueueSessionID'}
+    responses:
+      '200':
+        description: The stop request was accepted. The stream reports subsequent queue state.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ConversationQueueAcknowledged'}
+      '401': {$ref: '#/components/responses/IdentitySessionUnauthorized'}
+      '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
+      '404':
+        description: The Conversation is missing or belongs to another user.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Error'}
+      '409':
+        description: The target turn is no longer current.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Error'}
+      '503': {$ref: '#/components/responses/ConversationQueueUnavailable'}
+/conversations/{id}/queue:
+  put:
+    operationId: reorderConversationQueue
+    tags: [conversationops]
+    summary: Apply the order of the waiting Conversation turns
+    security: [{InstallationSession: []}]
+    parameters:
+      - {$ref: '#/components/parameters/ConversationQueueSessionID'}
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ConversationQueueOrder'}
+    responses:
+      '200':
+        description: The waiting order was accepted. An absent worker accepts a syntactically valid request as a no-op.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ConversationQueueAcknowledged'}
+      '401': {$ref: '#/components/responses/IdentitySessionUnauthorized'}
+      '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
+      '400':
+        description: The JSON body cannot be decoded.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Error'}
+      '404':
+        description: The Conversation is missing or belongs to another user.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Error'}
+      '409':
+        description: The submitted order does not list exactly the current waiting turns of an existing worker.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Error'}
+      '503': {$ref: '#/components/responses/ConversationQueueUnavailable'}
+/conversations/{id}/queue/{turnId}:
+  delete:
+    operationId: removeConversationQueuedTurn
+    tags: [conversationops]
+    summary: Remove a waiting Conversation turn
+    security: [{InstallationSession: []}]
+    parameters:
+      - {$ref: '#/components/parameters/ConversationQueueSessionID'}
+      - {$ref: '#/components/parameters/ConversationQueueTurnID'}
+    responses:
+      '200':
+        description: A waiting turn was removed.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ConversationQueueAcknowledged'}
+      '401': {$ref: '#/components/responses/IdentitySessionUnauthorized'}
+      '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
+      '404':
+        description: The session is missing or not owned by the caller, or no worker was found for the requested turn.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Error'}
+      '409':
+        description: The turn is active or absent from an existing worker queue.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Error'}
+      '503': {$ref: '#/components/responses/ConversationQueueUnavailable'}
+/conversations/{id}/queue/{turnId}/steer:
+  post:
+    operationId: steerConversationQueuedTurn
+    tags: [conversationops]
+    summary: Steer a waiting Conversation turn into the active worker
+    security: [{InstallationSession: []}]
+    parameters:
+      - {$ref: '#/components/parameters/ConversationQueueSessionID'}
+      - {$ref: '#/components/parameters/ConversationQueueTurnID'}
+    responses:
+      '200':
+        description: The original worker determined how to handle the turn.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ConversationQueueSteered'}
+      '401': {$ref: '#/components/responses/IdentitySessionUnauthorized'}
+      '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
+      '404':
+        description: The Conversation or requested waiting turn could not be found.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Error'}
+      '409':
+        description: The queue transition could not be applied.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Error'}
+      '503': {$ref: '#/components/responses/ConversationQueueUnavailable'}
+/conversations/{id}/receipts/{clientMessageId}:
+  parameters:
+    - {name: id, in: path, required: true, schema: {type: string}}
+    - {name: clientMessageId, in: path, required: true, schema: {type: string}}
+  get:
+    operationId: getSessionReceipt
+    tags: [conversationops]
+    summary: Check delivery before retrying. Keep the draft when delivery is unknown.
+    security: [{InstallationSession: []}]
+    responses:
+      '200':
+        description: Current persisted state
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SessionReceipt'}
+      default: {$ref: '#/components/responses/ProjectFailure'}
