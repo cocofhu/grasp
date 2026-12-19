@@ -211,14 +211,20 @@ func (s *Records) messageCount(id string) int64 {
 
 func (s *Records) HasDialogue(id string) bool { return s.messageCount(id) > 0 }
 
-// ListOwned returns up to 200 personal sessions in descending update order.
+// ListOwned always includes active sessions. The history limit is independent
+// so archiving a large workspace cannot evict another project's live chats.
 func (s *Records) ListOwned(user string, activeOnly bool) ([]models.SoloSession, error) {
-	q := s.db.For(context.Background()).Where("user_id = ?", user)
+	db := s.db.For(context.Background())
+	active := []models.SoloStatus{models.SoloStatusStarting, models.SoloStatusRunning, models.SoloStatusStopping, models.SoloStatusStopped}
+	q := db.Where("user_id = ?", user)
 	if activeOnly {
-		q = q.Where("status IN ?", []models.SoloStatus{models.SoloStatusStarting, models.SoloStatusRunning,
-			models.SoloStatusStopping, models.SoloStatusStopped})
+		q = q.Where("status IN ?", active)
+	} else {
+		// MySQL needs a derived table around a limited IN subquery.
+		recent := db.Model(&models.SoloSession{}).Select("id").Where("user_id = ? AND status NOT IN ?", user, active).Order("updated_at DESC, id").Limit(200)
+		q = q.Where("(status IN ? OR id IN (?))", active, db.Table("(?) AS history", recent).Select("id"))
 	}
 	var rows []models.SoloSession
-	err := q.Order("updated_at desc").Limit(200).Find(&rows).Error
+	err := q.Order("updated_at DESC, id").Find(&rows).Error
 	return rows, err
 }

@@ -23,10 +23,7 @@ func (s *Records) WorkspaceSessions(ctx context.Context, user, projectID string,
 
 // RetireWorkspaceRows atomically detaches history or deletes it using the
 // normal conversation cleanup. A stale session incarnation aborts the batch.
-func (s *Records) RetireWorkspaceRows(ctx context.Context, rows []models.SoloSession, remove bool, deleteChanges func(context.Context, *gorm.DB, string) error) error {
-	if len(rows) == 0 {
-		return nil
-	}
+func (s *Records) RetireWorkspaceRows(ctx context.Context, rows []models.SoloSession, remove bool, deleteChanges func(context.Context, *gorm.DB, string) error, retire func(*gorm.DB) error) error {
 	return s.db.For(ctx).WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		for i := range rows {
 			row := &rows[i]
@@ -41,7 +38,7 @@ func (s *Records) RetireWorkspaceRows(ctx context.Context, rows []models.SoloSes
 			}
 			change := tx.Model(&models.SoloSession{}).
 				Where("id = ? AND status = ? AND chat_version = ?", row.ID, row.Status, row.ChatVersion).
-				Updates(map[string]any{
+				UpdateColumns(map[string]any{
 					"workspace_deleted": true, "status": models.SoloStatusClosed, "closed_at": gorm.Expr("COALESCE(closed_at, ?)", time.Now()),
 					"chat_version": row.ChatVersion + 1, "sandbox_id": 0, "keep_alive": false, "close_requested": false,
 					"chat_id": "", "tool_token": "", "work_dir": "",
@@ -53,6 +50,6 @@ func (s *Records) RetireWorkspaceRows(ctx context.Context, rows []models.SoloSes
 				return apperr.New(http.StatusConflict, apperr.RequestConflict, "session changed during workspace removal", nil)
 			}
 		}
-		return nil
+		return retire(tx)
 	})
 }

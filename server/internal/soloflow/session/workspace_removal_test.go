@@ -7,6 +7,8 @@ import (
 	"slices"
 	"testing"
 
+	"gorm.io/gorm"
+
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/projects"
@@ -234,7 +236,7 @@ func TestWorkspaceRetirementRequiresClosedSessionsBeforeDeletingChats(t *testing
 		t.Fatalf("partial deletion before final check: %v %v", rows, err)
 	}
 	set(models.SoloStatusRunning)
-	if err := s.RetireWorkspaceRows(ctx, rows, true, deleteSessionChanges); err == nil {
+	if err := s.RetireWorkspaceRows(ctx, rows, true, deleteSessionChanges, func(*gorm.DB) error { return nil }); err == nil {
 		t.Fatal("stale snapshot deleted reopened session")
 	}
 	if messages, err := s.Messages("first", "user"); err != nil || len(messages) != 1 {
@@ -254,5 +256,34 @@ func TestWorkspaceRetirementRequiresClosedSessionsBeforeDeletingChats(t *testing
 		if _, err := s.CreationSessionID(ctx, "key-"+id); err == nil {
 			t.Fatal("released creation key", id)
 		}
+	}
+}
+
+func TestArchivedHistoryDoesNotEvictOtherProjects(t *testing.T) {
+	s := NewSoloService(newTestDB(t), nil, nil, nil)
+	live := models.SoloSession{ID: "active", UserID: "alice", ProjectID: "other", SpaceID: "other", Status: models.SoloStatusRunning}
+	if err := s.CreateSession(&live); err != nil {
+		t.Fatal(err)
+	}
+	var first models.SoloSession
+	for i := range 201 {
+		row := models.SoloSession{ID: fmt.Sprintf("old-%03d", i), UserID: "alice", ProjectID: "work", SpaceID: "child", Status: models.SoloStatusClosed}
+		if err := s.CreateSession(&row); err != nil {
+			t.Fatal(err)
+		}
+		if i == 0 {
+			first = row
+		}
+	}
+	if err := s.RetireWorkspaceSessions(t.Context(), "alice", "work", []string{"child"}, false); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := s.ListOwned("alice", false)
+	if err != nil || len(rows) != 201 || !slices.ContainsFunc(rows, func(row models.SoloSession) bool { return row.ID == live.ID }) {
+		t.Fatalf("rows=%d err=%v", len(rows), err)
+	}
+	archived, err := s.Load(first.ID)
+	if err != nil || !archived.WorkspaceDeleted || !archived.UpdatedAt.Equal(first.UpdatedAt) {
+		t.Fatalf("archive changed last activity: %v %v", archived, err)
 	}
 }

@@ -134,7 +134,14 @@ func (f *Fake) ListOwned(user string, activeOnly bool) ([]api.SessionRecord, err
 		}
 		return cmp.Compare(left.ID, right.ID)
 	})
-	return rows[:min(len(rows), 200)], nil
+	history := 0
+	return slices.DeleteFunc(rows, func(row api.SessionRecord) bool {
+		if isActive(row.Status) {
+			return false
+		}
+		history++
+		return history > 200
+	}), nil
 }
 
 func isActive(status string) bool {

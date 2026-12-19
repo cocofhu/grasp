@@ -12,6 +12,7 @@ import (
 	projectapi "github.com/cocofhu/grasp/internal/projects/api"
 	sandboxmodule "github.com/cocofhu/grasp/internal/sandbox"
 	"github.com/cocofhu/grasp/internal/solo"
+	"github.com/cocofhu/grasp/internal/workspacechanges"
 	"gorm.io/gorm"
 )
 
@@ -46,7 +47,17 @@ func (s *SoloService) publishSession(ctx context.Context, user string, loc proje
 }
 
 func (s *soloRows) deleteSessionRows(ctx context.Context, row *models.SoloSession) error {
-	return s.DeleteSessionRows(ctx, row, deleteSessionChanges)
+	return s.DeleteSessionRows(ctx, row, func(ctx context.Context, tx *gorm.DB, id string) error {
+		if err := deleteSessionChanges(ctx, tx, id); err != nil || !row.WorkspaceDeleted {
+			return err
+		}
+		ids := []string{row.SpaceID}
+		remaining, err := s.WorkspaceSessions(database.WithTx(ctx, tx), row.UserID, row.ProjectID, ids)
+		if err != nil || len(remaining) > 0 {
+			return err
+		}
+		return workspacechanges.RetireSpaces(tx, ids)
+	})
 }
 
 // The workspace baseline belongs to the directory and survives a chat ending.

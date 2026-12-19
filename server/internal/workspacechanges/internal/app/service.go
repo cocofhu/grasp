@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"io"
+	"slices"
 	"sync"
 	"time"
 
@@ -79,9 +80,14 @@ func (s *Service) Initialize(ctx context.Context, sb treeReader, scope api.Scope
 	if scope.OwnerID == "" {
 		return
 	}
+	scope, err := s.currentScope(s.db.For(ctx).WithContext(ctx), scope)
+	if err != nil {
+		s.report(scope, err)
+		return
+	}
 	row := store.WorkspaceChangeBaseline{OwnerKind: models.WorkspaceChangeKind(scope.Kind), OwnerID: scope.OwnerID, Generation: scope.Generation}
 	claimed := false
-	err := s.db.For(ctx).WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	err = s.db.For(ctx).WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := s.owners.LockSpace(tx, scope.OwnerID); err != nil {
 			return err
 		}
@@ -89,13 +95,21 @@ func (s *Service) Initialize(ctx context.Context, sb treeReader, scope api.Scope
 		claimed = res.RowsAffected > 0
 		return res.Error
 	})
-	if err != nil || !claimed {
+	if err != nil {
 		s.report(scope, err)
 		return
 	}
 	captureCtx, cancel := context.WithTimeout(ctx, 16*time.Second)
 	defer cancel()
-	trees, err := s.capture(captureCtx, sb, scope, true)
+	if !claimed {
+		if err := s.scoped(s.db.For(ctx).WithContext(captureCtx), scope).Take(&row).Error; err != nil {
+			s.report(scope, err)
+			return
+		}
+		s.report(scope, s.extendBaseline(captureCtx, sb, scope, &row))
+		return
+	}
+	trees, err := s.capture(captureCtx, sb, scope, true, false)
 	if err == nil {
 		row.Trees = trees
 		err = s.saveBaseline(captureCtx, scope, &row)
@@ -109,7 +123,7 @@ func (s *Service) Initialize(ctx context.Context, sb treeReader, scope api.Scope
 	s.report(scope, s.archiveBaseline(ctx, sb, scope, &row))
 }
 
-func (s *Service) capture(ctx context.Context, sb treeReader, scope api.Scope, baseline bool) (api.Trees, error) {
+func (s *Service) capture(ctx context.Context, sb treeReader, scope api.Scope, baseline, checkout bool) (api.Trees, error) {
 	release, err := s.acquire(ctx)
 	if err != nil {
 		return nil, err
@@ -122,6 +136,12 @@ func (s *Service) capture(ctx context.Context, sb treeReader, scope api.Scope, b
 		if baseline {
 			queries[i].Pin = baselinePin(scope, dir)
 			queries[i].TreeOnly = true
+			if checkout {
+				queries[i].From = repo.BaseSHA
+				if queries[i].From == "" {
+					queries[i].From = "HEAD"
+				}
+			}
 		}
 	}
 	trees, err := sb.CaptureWorkspaceTrees(ctx, queries)
@@ -173,7 +193,17 @@ func (s *Service) record(ctx context.Context, sb treeReader, scope api.Scope) (*
 	if len(baseline.Trees) == 0 {
 		return nil, nil
 	}
-	after, err := s.capture(ctx, sb, scope, false)
+	scope, err := s.currentScope(s.db.For(ctx).WithContext(ctx), scope)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.extendBaseline(ctx, sb, scope, &baseline); err != nil {
+		return nil, err
+	}
+	if len(scope.Repos) < len(baseline.Trees) {
+		return nil, api.ErrUnavailable
+	}
+	after, err := s.capture(ctx, sb, scope, false, false)
 	if err != nil {
 		return nil, err
 	}
@@ -226,6 +256,13 @@ func (s *Service) compare(ctx context.Context, sb treeReader, scope api.Scope, b
 	err = s.db.For(archiveCtx).WithContext(archiveCtx).Transaction(func(tx *gorm.DB) error {
 		if err := s.owners.LockSpace(tx, scope.OwnerID); err != nil {
 			return err
+		}
+		latest, err := s.currentScope(tx, scope)
+		if err != nil {
+			return err
+		}
+		if !slices.Equal(scope.Repos, latest.Repos) {
+			return api.ErrUnavailable
 		}
 		if err := tx.Create(item).Error; err != nil {
 			return err

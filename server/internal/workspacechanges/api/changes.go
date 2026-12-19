@@ -32,6 +32,7 @@ type Scope struct {
 }
 
 type Repo struct {
+	BaseSHA                    string
 	Name, RepoDirName, RepoURL string
 }
 
@@ -39,10 +40,11 @@ type Repo struct {
 type Trees map[string]Tree
 
 type Tree struct {
-	Ref    string
-	Head   string
-	Branch string
-	Pack   string `json:"pack,omitempty"`
+	ArchiveID string `json:"archiveId,omitempty"`
+	Ref       string
+	Head      string
+	Branch    string
+	Pack      string `json:"pack,omitempty"`
 }
 
 type Reader interface {

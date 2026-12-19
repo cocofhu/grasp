@@ -9,15 +9,16 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+	"gorm.io/gorm"
+
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/filestore"
 	"github.com/cocofhu/grasp/internal/models"
-
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/workspacechanges/api"
 	changesstore "github.com/cocofhu/grasp/internal/workspacechanges/internal/store"
-	"github.com/google/uuid"
 )
 
 func TestArchiveCleanupFollowsRetentionAndOwnerCommit(t *testing.T) {
@@ -129,6 +130,59 @@ func TestRestartDrainsRetiredArchivesBeforeNextTick(t *testing.T) {
 		case <-ctx.Done():
 			t.Fatalf("startup cleanup left %d records", len(remaining))
 		case <-time.After(10 * time.Millisecond):
+		}
+	}
+}
+
+func TestRetireSpaceArchivesOnCommit(t *testing.T) {
+	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "retire.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = database.Close(db) })
+	ctx := t.Context()
+	service := New(db, 0, testOwners(db))
+	scope := api.Scope{Kind: api.SpaceOwner, OwnerID: "retired", Workspace: "retired", Repos: []api.Repo{{RepoDirName: "web"}}}
+	packID := uuid.NewString()
+	base := changesstore.WorkspaceChangeBaseline{OwnerKind: models.WorkspaceChangeKind(scope.Kind), OwnerID: scope.OwnerID, ArchiveID: packID, Trees: api.Trees{"web": {Ref: "before", ArchiveID: uuid.NewString()}}}
+	if err := db.Create(&base).Error; err != nil {
+		t.Fatal(err)
+	}
+	snap, err := service.record(ctx, &reviewGitFixture{after: sandbox.WorkspaceTree{Ref: "after"}}, scope)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ref string
+	if err := db.Model(&changesstore.WorkspaceChangeContent{}).Where("snapshot_id = ?", snap.ID).Select("after").Row().Scan(&ref); err != nil {
+		t.Fatal(err)
+	}
+	files, err := filestore.FromDB(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rollback := errors.New("abort")
+	for _, commit := range []bool{false, true} {
+		err := db.Transaction(func(tx *gorm.DB) error {
+			if err := RetireSpaces(tx, []string{scope.OwnerID}); err != nil {
+				return err
+			}
+			if !commit {
+				return rollback
+			}
+			return nil
+		})
+		if commit && err != nil || !commit && !errors.Is(err, rollback) {
+			t.Fatal(err)
+		}
+		var count int64
+		if err := db.Model(&changesstore.WorkspaceChangeGarbage{}).Count(&count).Error; err != nil || commit && count != 3 || !commit && count != 0 {
+			t.Fatalf("garbage=%d err=%v", count, err)
+		}
+		if err := service.collectArchives(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := files.Read(ctx, ref); commit && !errors.Is(err, os.ErrNotExist) || !commit && err != nil {
+			t.Fatalf("commit=%t read=%v", commit, err)
 		}
 	}
 }

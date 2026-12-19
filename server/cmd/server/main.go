@@ -19,6 +19,8 @@ import (
 	"syscall"
 	"time"
 
+	"gorm.io/gorm"
+
 	"github.com/cocofhu/grasp/internal/agentcapabilities"
 
 	"github.com/cocofhu/grasp/internal/history"
@@ -256,6 +258,7 @@ func main() {
 	}
 	changes := workspacechanges.New(db, cfg.Storage.MaxFileBytes, workspacechanges.Owners{
 		LockSpace: projects.LockSpace,
+		Members:   workspaceChangeMembers,
 	})
 	settingsSvc := workspace.NewSettingsService(db, nil, config.GetConfig)
 	maxSandboxes := settingsSvc.Value(workspaceapi.KeyMaxSandboxes)
@@ -689,4 +692,19 @@ func registerCapabilities(providers ...func() error) {
 			log.Fatal().Err(err).Msg("plugin capabilities")
 		}
 	}
+}
+
+// workspaceChangeMembers supplies current membership even for an older chat.
+func workspaceChangeMembers(db *gorm.DB, id string) ([]changesapi.Repo, error) {
+	members, err := projects.ChangeMembers(db, id)
+	if err != nil {
+		return nil, err
+	}
+	repos := make([]changesapi.Repo, 0, len(members))
+	for _, r := range members {
+		if r.Ready {
+			repos = append(repos, changesapi.Repo{Name: r.Name, RepoDirName: r.RepoDirName, BaseSHA: r.BaseSHA})
+		}
+	}
+	return repos, nil
 }

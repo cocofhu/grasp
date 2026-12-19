@@ -4,9 +4,12 @@ import (
 	"context"
 	"net/http"
 
+	"gorm.io/gorm"
+
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/models"
 	projectapi "github.com/cocofhu/grasp/internal/projects/api"
+	"github.com/cocofhu/grasp/internal/workspacechanges"
 )
 
 // requireWritable leaves saved history and individual deletion available
@@ -72,7 +75,21 @@ func (s *SoloService) RetireWorkspaceSessions(ctx context.Context, user, project
 	if err != nil {
 		return err
 	}
-	if err := s.RetireWorkspaceRows(ctx, rows, remove, deleteSessionChanges); err != nil {
+	retained := make(map[string]bool)
+	if !remove {
+		for _, row := range rows {
+			retained[row.SpaceID] = true
+		}
+	}
+	var expired []string
+	for _, id := range ids {
+		if !retained[id] {
+			expired = append(expired, id)
+		}
+	}
+	if err := s.RetireWorkspaceRows(ctx, rows, remove, deleteSessionChanges, func(tx *gorm.DB) error {
+		return workspacechanges.RetireSpaces(tx, expired)
+	}); err != nil {
 		return err
 	}
 	for _, row := range rows {

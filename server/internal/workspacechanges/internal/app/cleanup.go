@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/filestore"
+	"github.com/cocofhu/grasp/internal/workspacechanges/api"
 	"github.com/cocofhu/grasp/internal/workspacechanges/internal/store"
 	"github.com/google/uuid"
 	"github.com/rs/zerolog/log"
@@ -98,4 +99,41 @@ func (s *Service) collectArchives(ctx context.Context) error {
 		after = entries[len(entries)-1].ID
 	}
 	return ctx.Err()
+}
+
+// RetireSpaces runs in the session owner's deletion transaction. Retire the
+// packs as well as snapshot content, including packs added by later retries.
+func RetireSpaces(tx *gorm.DB, ids []string) error {
+	if len(ids) == 0 {
+		return nil
+	}
+	scoped := func() *gorm.DB { return tx.Where("owner_kind = ? AND owner_id IN ?", api.SpaceOwner, ids) }
+	var baselines []store.WorkspaceChangeBaseline
+	if err := scoped().Find(&baselines).Error; err != nil {
+		return err
+	}
+	var snapshots []string
+	if err := scoped().Model(&store.WorkspaceChangeSnapshot{}).Pluck("id", &snapshots).Error; err != nil {
+		return err
+	}
+	if len(snapshots) > 0 {
+		if err := tx.Where("snapshot_id IN ?", snapshots).Delete(&store.WorkspaceChangeContent{}).Error; err != nil {
+			return err
+		}
+		if err := scoped().Delete(&store.WorkspaceChangeSnapshot{}).Error; err != nil {
+			return err
+		}
+	}
+	if err := scoped().Delete(&store.WorkspaceChangeBaseline{}).Error; err != nil {
+		return err
+	}
+	for _, row := range baselines {
+		snapshots = append(snapshots, row.ArchiveID)
+		for _, tree := range row.Trees {
+			if tree.ArchiveID != "" {
+				snapshots = append(snapshots, tree.ArchiveID)
+			}
+		}
+	}
+	return retireArchives(tx, snapshots)
 }

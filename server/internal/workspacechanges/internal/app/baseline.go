@@ -21,18 +21,35 @@ func baselinePin(scope api.Scope, directory string) string {
 }
 
 func (s *Service) saveBaseline(ctx context.Context, scope api.Scope, row *store.WorkspaceChangeBaseline) error {
+	return s.publishBaseline(ctx, scope, row, "")
+}
+
+func (s *Service) publishBaseline(ctx context.Context, scope api.Scope, row *store.WorkspaceChangeBaseline, archiveID string) error {
 	return s.db.For(ctx).WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := s.owners.LockSpace(tx, scope.OwnerID); err != nil {
 			return err
 		}
+		var live store.WorkspaceChangeBaseline
+		if err := s.scoped(tx, scope).Take(&live).Error; err != nil {
+			return err
+		}
+		if live.ArchiveID != "" && row.ArchiveID != live.ArchiveID {
+			return api.ErrUnavailable
+		}
+		for name, tree := range live.Trees {
+			incoming := row.Trees[name]
+			if incoming.Ref != tree.Ref || tree.Pack != "" && tree.Pack != incoming.Pack {
+				return api.ErrUnavailable
+			}
+		}
 		res := s.scoped(tx.Model(&store.WorkspaceChangeBaseline{}), scope).Select("Trees", "ArchiveID").Updates(row)
-		if res.Error != nil || row.ArchiveID == "" {
+		if res.Error != nil || archiveID == "" {
 			return res.Error
 		}
 		if res.RowsAffected == 0 {
 			return gorm.ErrRecordNotFound
 		}
-		return tx.Delete(&store.WorkspaceChangeGarbage{ID: row.ArchiveID}).Error
+		return tx.Delete(&store.WorkspaceChangeGarbage{ID: archiveID}).Error
 	})
 }
 
@@ -60,6 +77,7 @@ func (s *Service) archiveBaseline(ctx context.Context, sb treeReader, scope api.
 		}
 	}()
 	var failures []error
+	var publishedPack bool
 	for _, repo := range scope.Repos {
 		dir := directory(repo)
 		tree := row.Trees[dir]
@@ -76,14 +94,20 @@ func (s *Service) archiveBaseline(ctx context.Context, sb treeReader, scope api.
 			failures = append(failures, fmt.Errorf("archive baseline for %s: %w", dir, err))
 			continue
 		}
+		if row.ArchiveID == "" {
+			row.ArchiveID = archiveID
+		}
+		if row.ArchiveID != archiveID {
+			tree.ArchiveID = archiveID
+		}
 		row.Trees[dir] = tree
-		row.ArchiveID = archiveID
+		publishedPack = true
 	}
-	if row.ArchiveID != "" {
+	if publishedPack {
 		// Keep completed packs if a later repository exhausted the transfer budget.
 		commitCtx, stop := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
 		defer stop()
-		if err := s.saveBaseline(commitCtx, scope, row); err != nil {
+		if err := s.publishBaseline(commitCtx, scope, row, archiveID); err != nil {
 			failures = append(failures, err)
 		} else {
 			published = true
@@ -131,4 +155,34 @@ func (s *Service) restoreBaseline(ctx context.Context, sb treeReader, scope api.
 	defer func() { _ = pack.Close() }()
 	query.Pin = baselinePin(scope, query.Directory)
 	return sb.RestoreWorkspaceTree(ctx, query, pack)
+}
+
+// extendBaseline compares newly available members against their checkout
+// receipts, even when the first refresh is after the user's edits.
+func (s *Service) extendBaseline(ctx context.Context, sb treeReader, scope api.Scope, row *store.WorkspaceChangeBaseline) error {
+	missing := scope
+	missing.Repos = nil
+	for _, r := range scope.Repos {
+		if _, ok := row.Trees[directory(r)]; !ok {
+			missing.Repos = append(missing.Repos, r)
+		}
+	}
+	if len(missing.Repos) == 0 || len(row.Trees) == 0 {
+		return nil
+	}
+	added, err := s.capture(ctx, sb, missing, true, true)
+	if err != nil {
+		return err
+	}
+	if len(added) != len(missing.Repos) {
+		return api.ErrUnavailable
+	}
+	for name, tree := range added {
+		row.Trees[name] = tree
+	}
+	if err := s.saveBaseline(ctx, scope, row); err != nil {
+		return err
+	}
+	s.report(scope, s.archiveBaseline(ctx, sb, missing, row))
+	return nil
 }

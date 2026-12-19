@@ -66,3 +66,6 @@ func repoRefs(repos []models.SessionRepo) []api.Repo {
 	}
 	return refs
 }
+
+// RetireSpaces releases archives when no retained history references a removed space.
+func RetireSpaces(tx *gorm.DB, ids []string) error { return app.RetireSpaces(tx, ids) }
