@@ -2,12 +2,13 @@
 package repositories
 
 import (
+	"gorm.io/gorm"
+
 	"github.com/cocofhu/grasp/internal/envauth"
 	"github.com/cocofhu/grasp/internal/repositories/api"
 	"github.com/cocofhu/grasp/internal/repositories/internal/app"
 	"github.com/cocofhu/grasp/internal/repositories/internal/store"
 	"github.com/cocofhu/grasp/internal/repository"
-	"gorm.io/gorm"
 )
 
 type Service = app.Service

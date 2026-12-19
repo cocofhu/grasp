@@ -2,8 +2,9 @@
 package fixture
 
 import (
-	"github.com/cocofhu/grasp/internal/repositories/internal/store"
 	"gorm.io/gorm"
+
+	"github.com/cocofhu/grasp/internal/repositories/internal/store"
 )
 
 type Row store.Repository
