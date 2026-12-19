@@ -34,7 +34,7 @@ func TestInstallationUnavailableFailsClosed(t *testing.T) {
 	h.h.Installation = nil
 	for _, method := range []string{"GET", "PUT"} {
 		if w := h.do(method, "/api/installation", nil); w.Code != 500 {
-			t.Fatalf("missing workspace %s: %d", method, w.Code)
+			t.Fatalf("missing installation %s: %d", method, w.Code)
 		}
 	}
 }

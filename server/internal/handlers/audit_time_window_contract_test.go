@@ -24,7 +24,7 @@ func TestM4AuditTimeWindowPresets(t *testing.T) {
 	} {
 		seedM4HTTPRows(t, hn, &models.AuditEvent{
 			ID: row.id, OccurredAt: now.Add(-row.age), Actor: "admin", CallerKind: models.CallerKindMember,
-			Action: models.AuditActionInstallationConfig, ResourceType: "workspace", ResourceID: row.id,
+			Action: models.AuditActionInstallationConfig, ResourceType: "installation", ResourceID: row.id,
 			Outcome: models.AuditOutcomeOK,
 		})
 	}

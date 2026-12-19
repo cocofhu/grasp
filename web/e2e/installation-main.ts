@@ -24,7 +24,7 @@ const settingsItems = [
   lockReason: key === 'sandbox_memory_mb' && templateMemory ? 'template' : undefined,
 }))
 const brand = { product_name: 'Grasp', home_subtitle: '让团队协调每一次交付' }
-const installation: any = { name: '工作区', description: '团队共用的团队与执行配置', unknownModelDisplayName: '' }
+const installation: any = { name: '示例平台', description: '团队共用的执行配置', unknownModelDisplayName: '' }
 const artifactFiles: any[] = params.get('artifacts') === 'empty' ? [] : Array.from({ length: 24 }, (_, index) => ({
   id: `artifact-${index + 1}`, name: index === 0 ? 'release-notes.md' : index === 1 ? 'review.json' : index === 2 ? 'page.html' : index === 3 ? 'feedback_index.json' : `implementation-${index + 1}.md`,
   kind: index === 2 ? 'html' : [1, 3].includes(index) ? 'json' : 'markdown',

@@ -33,7 +33,7 @@ type SharedAgentService struct {
 	resolveModel func(*modelrouting.AgentBinding) (string, error)
 }
 
-// SetModelResolver validates the workspace default model configuration.
+// SetModelResolver validates the installation default model configuration.
 func (s *SharedAgentService) SetModelResolver(model func(*modelrouting.AgentBinding) (string, error)) {
 	s.resolveModel = model
 }

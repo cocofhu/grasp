@@ -244,7 +244,7 @@ func (s *AgentService) readConfig(name string) (agentConfig, bool) {
 	if err != nil {
 		return cfg, errors.Is(err, fs.ErrNotExist)
 	}
-	// Never run an invalid local binding with the workspace default.
+	// Never run an invalid local binding with the installation default.
 	if err := json.Unmarshal(b, &cfg); err != nil {
 		return agentConfig{}, false
 	}
@@ -341,7 +341,7 @@ func (s *AgentService) prepareSave(a Agent) (agentWrite, error) {
 	}
 	effective := s.Effective(a)
 	if a.InheritModel && effective.ModelBinding == nil {
-		return agentWrite{}, fmt.Errorf("%w: workspace default model is not configured", profile.ErrInvalidAgent)
+		return agentWrite{}, fmt.Errorf("%w: installation default model is not configured", profile.ErrInvalidAgent)
 	}
 	backend, err := profile.ParseAcpBackend(string(effective.AcpBackend))
 	if err != nil {

@@ -6,7 +6,7 @@ import (
 	"github.com/cocofhu/grasp/internal/agentcatalog/api/profile"
 )
 
-// A missing inheritance switch uses the workspace default. Explicit false is
+// A missing inheritance switch uses the installation default. Explicit false is
 // a local configuration choice and is always preserved when saving/exporting.
 func (c *agentConfig) UnmarshalJSON(data []byte) error {
 	type plain agentConfig

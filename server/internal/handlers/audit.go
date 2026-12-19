@@ -10,7 +10,7 @@ import (
 	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
 )
 
-// AuditRouteConfig shares workspace access, attribution, and pagination with the audit routes.
+// AuditRouteConfig shares installation access, attribution, and pagination with the audit routes.
 func (h *Handlers) AuditRouteConfig() audithttp.Config {
 	return audithttp.Config{
 		Service:    func() auditapi.Service { return h.Audit },
@@ -35,7 +35,7 @@ func (h *Handlers) auditActorFromContext(c *gin.Context) auditapi.Actor {
 }
 
 // canViewAudit reports whether the caller may list/export audit.
-// Product rule: is_admin OR users who can manage workspace config (UpdateInstallation).
+// Product rule: is_admin OR users who can manage this installation (UpdateInstallation).
 // Today any authenticated user can UpdateInstallation; tests may override via
 // CanViewAudit to simulate a read-only denial.
 func (h *Handlers) canViewAudit(c *gin.Context) bool {

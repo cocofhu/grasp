@@ -13,7 +13,7 @@ function mountSwitcher() {
     props: {
       label: 'alpha',
       nodes: [{ id: 'alpha', label: 'alpha' }, { id: 'beta', label: 'beta' }],
-      pinned: [{ id: '__workspace_defaults__', label: 'Agent 默认配置' }],
+      pinned: [{ id: '__installation_defaults__', label: 'Agent 默认配置' }],
       activeKey: 'alpha',
     },
     global: { plugins: [createI18n({ legacy: false, locale: 'zh-CN', messages: { 'zh-CN': { ...common, ...pages } } })], stubs: { Icon: true } },
@@ -111,7 +111,7 @@ describe('Agent switcher', () => {
     }
 
     expect(wrapper.emitted('import')).toHaveLength(1)
-    expect(wrapper.emitted('export-workspace')).toHaveLength(1)
+    expect(wrapper.emitted('export-installation-agents')).toHaveLength(1)
     expect(wrapper.emitted('create-team')).toHaveLength(1)
     expect(wrapper.emitted('create-agent')).toHaveLength(1)
     expect(wrapper.emitted('rename')).toEqual([['beta']])

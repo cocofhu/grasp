@@ -1623,12 +1623,12 @@ describe('AgentStudio sidebar actions', () => {
   })
   const SidebarStub = defineComponent({
     props: { nodes: Array, activeKey: String },
-    emits: ['create-agent', 'import', 'export-workspace', 'select'],
+    emits: ['create-agent', 'import', 'export-installation-agents', 'select'],
     template:
       '<div data-test="sidebar" :data-active-key="activeKey" :data-nodes="nodes.map((n) => n.id).join(\',\')">' +
       '<button data-test="header-create" @click="$emit(\'create-agent\')">create</button>' +
       '<button data-test="header-import" @click="$emit(\'import\')">import</button>' +
-      '<button data-test="header-export" @click="$emit(\'export-workspace\')">export</button>' +
+      '<button data-test="header-export" @click="$emit(\'export-installation-agents\')">export</button>' +
       '</div>',
   })
   const WizardStub = defineComponent({
@@ -1685,7 +1685,7 @@ describe('AgentStudio sidebar actions', () => {
     expect(wrapper.get('[data-test="create-wizard"]').attributes('data-existing-names')).toBe('legacy')
   })
 
-  it('opens the file picker directly for workspace import', async () => {
+  it('opens the file picker directly for installation import', async () => {
     const wrapper = await mountTreeStudio()
     await flushPromises()
     const fileInput = wrapper.get('input[type="file"][accept=".zip"]').element as HTMLInputElement
@@ -1886,10 +1886,10 @@ describe('AgentStudio pinned Agent 默认配置', () => {
     const { wrapper, router } = await mountWithDefaults({ agent: 'alpha' })
     const buttons = wrapper.findAll('[data-test="sidebar-stub"] button')
     expect(buttons[0].text()).toBe('默认配置')
-    await pick(wrapper, '__workspace_defaults__')
+    await pick(wrapper, '__installation_defaults__')
     expect(wrapper.find('[data-testid="studio-defaults-pane"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="shared-panel-stub"]').exists()).toBe(true)
-    expect(wrapper.get('[data-test="sidebar-stub"]').attributes('data-active')).toBe('__workspace_defaults__')
+    expect(wrapper.get('[data-test="sidebar-stub"]').attributes('data-active')).toBe('__installation_defaults__')
     expect(router.currentRoute.value.query).toEqual({ view: 'defaults' })
   })
 
@@ -1904,7 +1904,7 @@ describe('AgentStudio pinned Agent 默认配置', () => {
     mocks.listAgents.mockResolvedValue(agents())
     const { wrapper, router } = await mountWithDefaults({ agent: 'alpha', studioTab: 'mcp' })
     expect(router.currentRoute.value.query.studioTab).toBe('mcp')
-    await pick(wrapper, '__workspace_defaults__')
+    await pick(wrapper, '__installation_defaults__')
     expect(wrapper.find('[data-testid="studio-defaults-pane"]').exists()).toBe(true)
     await pick(wrapper, 'alpha')
     expect(wrapper.find('[data-testid="studio-defaults-pane"]').exists()).toBe(false)
@@ -1915,7 +1915,7 @@ describe('AgentStudio pinned Agent 默认配置', () => {
   it('opens another Agent on the same tab after the defaults', async () => {
     mocks.listAgents.mockResolvedValue(agents())
     const { wrapper, router } = await mountWithDefaults({ agent: 'alpha', studioTab: 'mcp' })
-    await pick(wrapper, '__workspace_defaults__')
+    await pick(wrapper, '__installation_defaults__')
     await pick(wrapper, 'beta')
     expect(wrapper.find('[data-testid="studio-defaults-pane"]').exists()).toBe(false)
     expect(router.currentRoute.value.query.agent).toBe('beta')
@@ -1948,8 +1948,8 @@ describe('AgentStudio pinned Agent 默认配置', () => {
   })
 })
 
-describe('AgentStudio Agent 默认配置 — empty workspace, unsaved defaults, URL as the source', () => {
-  const DEFAULTS = '__workspace_defaults__'
+describe('AgentStudio Agent 默认配置 — empty agent catalog, unsaved defaults, URL as the source', () => {
+  const DEFAULTS = '__installation_defaults__'
   const sharedState = { dirty: false, save: vi.fn(async () => true) }
   const SharedPanelStub = defineComponent({
     name: 'InstallationSharedAgentPanel',
@@ -2028,7 +2028,7 @@ describe('AgentStudio Agent 默认配置 — empty workspace, unsaved defaults, 
   })
 
   // B1
-  it('opens Agent 默认配置 from ?view=defaults when the workspace has no Agents', async () => {
+  it('opens Agent 默认配置 from ?view=defaults when the installation has no Agents', async () => {
     mocks.listAgents.mockResolvedValue([])
     const { wrapper } = await mountAt('/agents?view=defaults')
     expect(pane(wrapper)).toBe(true)

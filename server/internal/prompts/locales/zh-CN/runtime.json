@@ -1,8 +1,8 @@
 {
-  "auth_missing": "鉴权未配置:请在平台凭据中配置 {{.Key}}，或在工作区共享 Agent 工作目录或该 Agent 工作目录添加 settings.json",
+  "auth_missing": "鉴权未配置。请在平台凭据中设置 {{.Key}}。也可以在平台共享的 Agent 目录或当前 Agent 的工作目录中添加 settings.json",
   "auth_missing_deepseek": "鉴权未配置:请在平台凭据中配置 {{.Key}}",
   "auth_missing_kimi": "需要 Kimi Code 的订阅 API Key：请在平台凭据中配置 {{.Key}}",
-  "auth_missing_opencode": "鉴权未配置:请在平台凭据中配置 {{.Key}}，或在工作区共享 Agent 工作目录或该 Agent 工作目录添加 opencode.json 或 settings.json",
+  "auth_missing_opencode": "鉴权未配置。请在平台凭据中设置 {{.Key}}。也可以在平台共享的 Agent 目录或当前 Agent 的工作目录中添加 opencode.json 或 settings.json",
   "codex_login_missing": "缺少 Codex 登录：请在平台凭据中用设备码登录 ChatGPT，或粘贴登录文件（本机 ~/.codex/auth.json）",
   "codex_login_rejected": "Codex 登录已失效或无法刷新，请在平台凭据中用设备码重新登录 ChatGPT，或请重新粘贴登录文件（~/.codex/auth.json）",
   "codex_login_rejected_detail": "{{.Login}}: {{.Detail}}",

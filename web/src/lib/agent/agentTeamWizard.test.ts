@@ -9,7 +9,7 @@ import {
 } from '@/lib/agent/agentTeamWizard'
 
 describe('agentTeamWizard', () => {
-  it('requires model selection before the optional workspace settings', () => {
+  it('requires model selection before the optional MCP and environment settings', () => {
     expect(TEAM_WIZARD_STEPS).toHaveLength(5)
     expect(TEAM_WIZARD_STEPS.map((s) => s.id)).toEqual(['team', 'model', 'mcp', 'env', 'review'])
   })

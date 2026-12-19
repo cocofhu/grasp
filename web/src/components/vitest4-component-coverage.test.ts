@@ -23,7 +23,7 @@ describe('component shallow mount coverage (vitest 4 remapping)', () => {
       vi.fn(async (input: RequestInfo | URL) => {
         const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
         const path = new URL(url, 'http://localhost').pathname
-        // These list clients return arrays directly; workspace model/credential
+        // These list clients return arrays directly. Installation model and credential
         // clients use an items envelope. Keep setup mocks faithful to both.
         const arrayList = ['/api/agents', '/api/repositories', '/api/sandboxes'].includes(path)
           || /^\/api\/conversations\/[^/]+\/(messages|env)$/.test(path)

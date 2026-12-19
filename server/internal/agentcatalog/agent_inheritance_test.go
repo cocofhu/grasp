@@ -40,7 +40,7 @@ func TestAgentMissingInheritanceSwitchesUseCurrentDefaultsWithoutWriting(t *test
 	}
 	agent, ok := agents.Get("default-agent")
 	if !ok || !agent.InheritModel {
-		t.Fatal("missing switches did not select workspace defaults")
+		t.Fatal("missing switches did not select installation defaults")
 	}
 	effective := agents.Effective(agent)
 	if string(effective.AcpBackend) != string(configuration.Backend) || effective.ModelBinding.ConfigurationID != configuration.ID {

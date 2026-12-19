@@ -30,6 +30,11 @@ function menuAction(action: string): HTMLButtonElement {
 }
 
 describe('Agent list sidebar', () => {
+  it('offers agent creation or import when the catalog is empty', () => {
+    const wrapper = mountSidebar({ nodes: [], activeKey: '' })
+    expect(wrapper.get('[data-testid="resource-list-empty"]').text()).toBe('还没有 Agent，请创建或导入一个。')
+  })
+
   it('lists all Agents directly and forwards selection', async () => {
     const wrapper = mountSidebar()
     expect(wrapper.findAll('[data-resource-key]')).toHaveLength(2)
@@ -54,7 +59,7 @@ describe('Agent list sidebar', () => {
     }
     expect(wrapper.emitted('open-manage')).toBeUndefined()
     expect(wrapper.emitted('import')).toHaveLength(1)
-    expect(wrapper.emitted('export-workspace')).toEqual([[]])
+    expect(wrapper.emitted('export-installation-agents')).toEqual([[]])
     expect(wrapper.emitted('create-agent')).toEqual([[]])
     expect(wrapper.emitted('create-team')).toHaveLength(1)
     wrapper.unmount()
@@ -157,9 +162,9 @@ describe('Agent list sidebar', () => {
   })
 
   it('right-click on an operable row offers only rename and delete without changing selection', async () => {
-    const wrapper = mountSidebar({ pinned: [{ id: '__workspace_defaults__', label: 'Agent 默认配置' }] })
+    const wrapper = mountSidebar({ pinned: [{ id: '__installation_defaults__', label: 'Agent 默认配置' }] })
     const pinnedEvent = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 12, clientY: 12 })
-    wrapper.get('[data-resource-key="__workspace_defaults__"]').element.dispatchEvent(pinnedEvent)
+    wrapper.get('[data-resource-key="__installation_defaults__"]').element.dispatchEvent(pinnedEvent)
     await flushPromises()
     expect(document.querySelector('[data-testid="agent-row-menu"]')).toBeNull()
 

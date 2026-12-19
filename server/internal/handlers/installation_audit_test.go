@@ -11,9 +11,9 @@ func TestInstallationAuditListExportAndPermission(t *testing.T) {
 	hn := newHarness(t)
 
 	// Configure installation → should write installation.config audit
-	w := hn.seedInstallation(map[string]any{"name": "AuditWorkspace", "description": "d"})
+	w := hn.seedInstallation(map[string]any{"name": "AuditInstallation", "description": "d"})
 	if w.Code != http.StatusOK {
-		t.Fatalf("configure workspace: %d %s", w.Code, w.Body.String())
+		t.Fatalf("configure installation: %d %s", w.Code, w.Body.String())
 	}
 
 	w = hn.do(http.MethodPatch, "/api/installation", map[string]any{"description": "updated"})

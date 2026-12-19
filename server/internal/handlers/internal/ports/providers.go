@@ -46,7 +46,7 @@ type Shutdown interface {
 	IsDraining() bool
 }
 
-// Installation reads and updates the workspace view and usage summary.
+// Installation reads and updates the installation profile and usage summary.
 type Installation interface {
 	TokenBreakdown() installationapi.TokenBreakdown
 	Update(installationapi.InstallationPatch) (installationapi.Profile, error)

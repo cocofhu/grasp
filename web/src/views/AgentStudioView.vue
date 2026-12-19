@@ -144,7 +144,7 @@ async function focusCliModel() {
 
 /* ── Agent 默认配置 lives in the same list as the Agents (pinned first item), so there is no
  *    second page to switch to. ── */
-const DEFAULTS_KEY = '__workspace_defaults__'
+const DEFAULTS_KEY = '__installation_defaults__'
 const pinnedNodes = computed(() => [{ id: DEFAULTS_KEY, label: t('nav.sharedAgent'), icon: 'skills' }])
 const sharedPanelRef = ref<{ dirty: boolean; save: () => Promise<boolean> } | null>(null)
 // Leaving the defaults some other way (settings nav, back): put the Agent back in the URL.
@@ -249,7 +249,7 @@ const switcherEvents = {
   import: triggerImport,
   'create-agent': () => openCreateAgent(),
   'create-team': openCreateTeam,
-  'export-workspace': onExportInstallation,
+  'export-installation-agents': onExportInstallation,
 }
 </script>
 <template>
@@ -320,8 +320,8 @@ const switcherEvents = {
         data-testid="agent-studio-empty-team"
       >
         <template v-if="embedded">
-          <h2 class="m-0 text-[18px] font-semibold text-txt">{{ t('pages.agentStudio.emptyWorkspaceTitle') }}</h2>
-          <p class="m-0 max-w-md text-[13px] leading-6 text-txt3">{{ t('pages.agentStudio.emptyWorkspaceDesc') }}</p>
+          <h2 class="m-0 text-[18px] font-semibold text-txt">{{ t('pages.agentStudio.emptyCatalogTitle') }}</h2>
+          <p class="m-0 max-w-md text-[13px] leading-6 text-txt3">{{ t('pages.agentStudio.emptyCatalogDesc') }}</p>
           <AppButton variant="primary" icon="plus" data-testid="agent-studio-empty-create" @click="openCreateAgent()">
             {{ t('common.buttons.newAgent') }}
           </AppButton>
@@ -381,7 +381,7 @@ const switcherEvents = {
         />
       </div>
 
-      <!-- workspace defaults -->
+      <!-- installation defaults -->
       <div v-else-if="showDefaults" class="flex min-h-0 min-w-0 flex-col overflow-hidden" data-testid="studio-defaults-pane">
         <div data-test="studio-name-bar" class="toolbar-inline-row flex items-center gap-2 border-b border-line px-4">
           <Icon name="skills" :size="15" class="shrink-0 text-accent-2" />

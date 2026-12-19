@@ -92,6 +92,6 @@ func TestAgentRejectsMixedBindingsOnDisk(t *testing.T) {
 		t.Fatal("invalid local configuration remained available for execution")
 	}
 	if got := NewSharedAgentService(dir).Get(); got.ModelBinding != nil {
-		t.Fatal("loaded an invalid workspace model configuration")
+		t.Fatal("loaded an invalid installation model configuration")
 	}
 }

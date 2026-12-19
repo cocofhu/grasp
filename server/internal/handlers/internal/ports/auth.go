@@ -42,7 +42,7 @@ type AuthenticationSetup interface {
 	SetupStatusHandler(c *gin.Context)
 }
 
-// Credentials manages the credential views that workspace routes expose.
+// Credentials manages the credential views that installation routes expose.
 type Credentials interface {
 	Clear(id string) error
 	Create(in credentialapi.CredentialInput) (credentialapi.CredentialView, error)

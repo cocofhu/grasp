@@ -11,7 +11,7 @@ const emit = defineEmits<{
   (e: 'import'): void
   (e: 'create-agent'): void
   (e: 'create-team'): void
-  (e: 'export-workspace'): void
+  (e: 'export-installation-agents'): void
 }>()
 const { t } = useI18n()
 const context = ref<{ name: string; x: number; y: number } | null>(null)
@@ -136,7 +136,7 @@ function onListScroll() {
 function runMoreAction(action: 'import' | 'export' | 'team') {
   void closeMore()
   if (action === 'import') emit('import')
-  else if (action === 'export') emit('export-workspace')
+  else if (action === 'export') emit('export-installation-agents')
   else emit('create-team')
 }
 

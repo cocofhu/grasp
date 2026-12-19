@@ -14,7 +14,7 @@ vi.mock('@/lib/api/api', () => ({ api: mocks }))
 function i18n(locale: string) { return createI18n({ legacy: false, locale, messages: { 'zh-CN': { ...zhCommon, ...zhPages }, en: { ...enCommon, ...enPages } } }) }
 beforeEach(() => { mocks.getSharedAgentConfig.mockResolvedValue({ files: [], mcp: [], env: {}, layout: {} }); for (const method of ['listCredentials', 'listModelConfigurations', 'listModelConnections', 'listToolCapabilities'] as const) mocks[method].mockResolvedValue({ items: [] }) })
 describe('model and shared settings copy', () => {
- it.each(['zh-CN', 'en'])('uses one inherited CLI card for Agent and explicit controls for workspace defaults (%s)', async locale => {
+ it.each(['zh-CN', 'en'])('uses one inherited CLI card for Agent and explicit controls for installation defaults (%s)', async locale => {
   mocks.getSharedAgentConfig.mockResolvedValue({ acpBackend: 'cursor', modelBinding: { kind: 'configuration', configurationId: 'cfg' }, files: [], mcp: [], env: {}, layout: {} })
   mocks.listModelConfigurations.mockResolvedValue({ items: [{ id: 'cfg', name: 'Team Cursor model', backend: 'cursor', state: 'active', binding: { kind: 'platform', credentialId: 'key', modelId: 'auto' } }] })
   mocks.listCredentials.mockResolvedValue({ items: [{ id: 'key', purpose: 'tool_auth', toolId: 'cursor', configured: true }] })
@@ -23,7 +23,7 @@ describe('model and shared settings copy', () => {
   expect(meta.findAll('[data-testid="agent-inherit-default-switch"]')).toHaveLength(1)
   expect(meta.get('[data-testid="agent-inherit-default-switch"]').attributes('aria-checked')).toBe('true')
   expect(meta.get('[data-testid="model-binding-inherited-summary"]').text()).toContain('Cursor')
-  expect(meta.get('[data-testid="model-binding-inherited-summary"]').text()).toContain(locale === 'en' ? 'Workspace default' : '工作区默认')
+  expect(meta.get('[data-testid="model-binding-inherited-summary"]').text()).toContain(locale === 'en' ? 'Installation default' : '平台默认')
   expect(meta.get('[title="Team Cursor model"]').exists()).toBe(true)
   for (const id of ['agent-inherit-model', 'agent-inherit-git', 'model-binding-configuration-select', 'git-credential-add', 'agent-credential-bindings']) expect(meta.find(`[data-testid="${id}"]`).exists()).toBe(false)
   await meta.get('[data-testid="agent-inherit-default-switch"]').trigger('click'); await flushPromises()

@@ -401,7 +401,7 @@ test('Agent defaults save a model, and a new Agent inherits it after reload', as
   await expect(page.getByTestId('agent-inherit-default')).toHaveCount(1)
   const inheritedCard = page.getByTestId('agent-inherit-default').getByTestId('model-binding-inherited-summary')
   await expect(inheritedCard).toContainText('Codex')
-  await expect(inheritedCard).toContainText('工作区默认')
+  await expect(inheritedCard).toContainText('平台默认')
   await expect(inheritedCard).not.toContainText('Team Codex default')
   await expect(inheritedCard.locator('[title="Team Codex default"]')).toHaveCount(1)
   for (const id of ['agent-inherit-model', 'model-binding-configuration-select', 'meta-config-root', 'meta-workspace-dir', 'agent-git-credential-picker']) await expect(page.getByTestId(id)).toHaveCount(0)
@@ -430,7 +430,7 @@ test('Agent defaults save a model, and a new Agent inherits it after reload', as
   await expect(page.getByTestId('agent-inherit-default-switch')).toHaveAttribute('aria-checked', 'true')
   await expect(card.getByTestId('agent-inherit-custom-summary')).toHaveCount(0)
   await expect(inheritedCard.locator('[data-provider-logo="codex"]')).toBeVisible()
-  await expect(inheritedCard).toContainText('工作区默认')
+  await expect(inheritedCard).toContainText('平台默认')
   await expect.poll(cardSize).toEqual(inheritedSize)
   await captureRuntimeBindings(page, 'agent-inherit-model', testInfo)
 })
@@ -546,7 +546,7 @@ test('Agent defaults distinguish the default configuration from the configuratio
   await expect(inherited.getByTestId('model-binding-all-summary')).toHaveText('使用全部已启用配置')
   await expect(inherited.locator('[data-icon="layers"]')).toBeVisible()
   await expect(inherited.locator('[data-provider-logo]')).toHaveCount(0)
-  await expect(inherited).toContainText('工作区默认 · 默认使用的模型配置：Team Codex default')
+  await expect(inherited).toContainText('平台默认 · 默认使用的模型配置：Team Codex default')
 
   // A group created after the defaults were saved must be inherited too.
   state.configurations.push({ id: 'team-later', name: 'Team later model', backend: 'deepseek_harness', binding: { kind: 'connection', connectionId: later.id, modelId: later.models[0]!.id }, state: 'active', revision: 1 })

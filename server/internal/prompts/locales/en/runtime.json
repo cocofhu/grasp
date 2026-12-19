@@ -1,8 +1,8 @@
 {
-  "auth_missing": "Authentication is not configured: set {{.Key}} in the installation credentials, or add settings.json to the shared Agent workspace or this Agent's workspace",
+  "auth_missing": "Authentication is not configured. Set {{.Key}} in the installation credentials. You can also add settings.json to the installation's shared Agent directory or this Agent's working directory.",
   "auth_missing_deepseek": "Authentication is not configured: set {{.Key}} in the installation credentials",
   "auth_missing_kimi": "A Kimi Code subscription API key is required: set {{.Key}} in the installation credentials",
-  "auth_missing_opencode": "Authentication is not configured: set {{.Key}} in the installation credentials, or add opencode.json or settings.json to the shared Agent workspace or this Agent's workspace",
+  "auth_missing_opencode": "Authentication is not configured. Set {{.Key}} in the installation credentials. You can also add opencode.json or settings.json to the installation's shared Agent directory or this Agent's working directory.",
   "codex_login_missing": "Codex is not signed in. Sign in to ChatGPT with a device code in the installation credentials, or paste the login file (~/.codex/auth.json on your machine).",
   "codex_login_rejected": "The Codex login expired or cannot be refreshed. Sign in to ChatGPT again with a device code in the installation credentials, or re-paste the login file (~/.codex/auth.json).",
   "codex_login_rejected_detail": "{{.Login}}: {{.Detail}}",

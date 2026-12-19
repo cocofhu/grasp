@@ -232,7 +232,7 @@ describe('CreateAgentTeamWizard flow', () => {
     expect(service.headers).toEqual([{ k: 'X-Test', v: 'value' }])
     w.unmount()
   })
-  it('submits only the selected configuration reference with workspace settings', async () => {
+  it('submits only the selected configuration reference with the team settings', async () => {
     const w = mountWizard()
     await flushPromises()
     const vm = w.vm as any

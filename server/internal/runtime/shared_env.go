@@ -34,7 +34,7 @@ func ModelIndependentEnv(env map[string]string) map[string]string {
 	return envauth.ModelIndependentEnv(env)
 }
 
-// ApplyInheritedModelEnv replaces the saved routing site with the workspace default.
+// ApplyInheritedModelEnv replaces the saved routing site with the installation default.
 func ApplyInheritedModelEnv(env, shared map[string]string) {
 	envauth.ApplyInheritedModelEnv(env, shared)
 }

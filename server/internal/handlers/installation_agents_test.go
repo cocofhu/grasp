@@ -41,7 +41,7 @@ func postMultipart(t *testing.T, hn *harness, path string, fields map[string]str
 func TestInstallationAgentsExportImportHTTP(t *testing.T) {
 	hn := newHarness(t)
 	if w := hn.seedInstallation(map[string]any{"name": "BundleDst"}); w.Code != http.StatusOK {
-		t.Fatalf("rename workspace: %d %s", w.Code, w.Body.String())
+		t.Fatalf("rename installation: %d %s", w.Code, w.Body.String())
 	}
 	for _, name := range []string{"bundle-a", "bundle-b"} {
 		if err := hn.h.Agents.Save(agentapi.Agent{AcpBackend: clicatalog.BackendCursor, Name: name}); err != nil {
@@ -75,7 +75,7 @@ func TestInstallationAgentsExportImportHTTP(t *testing.T) {
 
 	w = postMultipart(t, hn, "/api/installation/agents/import", map[string]string{"mode": "overwrite"}, bundle)
 	if w.Code != http.StatusOK {
-		t.Fatalf("overwrite workspace agents want 200 got %d %s", w.Code, w.Body.String())
+		t.Fatalf("overwrite installation agents want 200 got %d %s", w.Code, w.Body.String())
 	}
 
 	single := hn.do(http.MethodGet, "/api/agents/bundle-a/export", nil)

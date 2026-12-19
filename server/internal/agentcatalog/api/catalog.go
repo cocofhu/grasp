@@ -46,7 +46,7 @@ type Workspace interface {
 	SaveAgentWithVcs(agent Agent, author, reason string, recordVcs bool) ([]string, error)
 }
 
-// SharedSettings reads and replaces the workspace's Agent defaults.
+// SharedSettings reads and replaces the installation's Agent defaults.
 type SharedSettings interface {
 	Get() SharedAgentConfig
 	Save(SharedAgentConfig) error

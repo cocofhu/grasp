@@ -833,7 +833,7 @@ func decodePageItems(b []byte, out *[]map[string]any) error {
 	return nil
 }
 
-// seedInstallation configures the singleton workspace directly.
+// seedInstallation configures the installation profile directly.
 func (hn *harness) seedInstallation(body any) *httptest.ResponseRecorder {
 	b, _ := json.Marshal(body)
 	var in struct {

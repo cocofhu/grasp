@@ -80,7 +80,7 @@ type codexUnsaved struct {
 }
 
 // CodexLoginManager is the only holder and user of Codex refresh tokens. It
-// renews each workspace login well before the access token expires, merges
+// renews each installation login well before the access token expires, merges
 // concurrent renewals of one login, stores the result with a compare-and-swap
 // and only then pushes the token-free copy to running sandboxes.
 type CodexLoginManager struct {

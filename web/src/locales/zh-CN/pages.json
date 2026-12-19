@@ -883,8 +883,8 @@
       "emptyTeamDesc": "填写团队名与运行配置后，按参考编制自动创建 4 名工程师 Agent。",
       "emptyTeamCta": "创建 Agent 团队",
       "emptyTeamOrSingle": "或新建单个 Agent",
-      "emptyWorkspaceTitle": "还没有 Agent",
-      "emptyWorkspaceDesc": "创建一个 Agent，或从文件导入。",
+      "emptyCatalogTitle": "还没有 Agent",
+      "emptyCatalogDesc": "创建一个 Agent，或从文件导入。",
       "unsaved": "未保存",
       "saved": "已保存",
       "tabs": {
@@ -903,7 +903,7 @@
         "moreActions": "更多操作",
         "title": "智能体",
         "searchPlaceholder": "搜索智能体",
-        "empty": "暂无工作区，请先创建工作区。",
+        "empty": "还没有 Agent，请创建或导入一个。",
         "lockedHint": "内置助手不能删除或重命名。",
         "contextRename": "重命名",
         "contextDelete": "删除",
@@ -1186,7 +1186,7 @@
           "meta": "创建工程师时一并写入。"
         },
         "review": {
-          "meta": "确认后将在当前工作区按参考编制创建 4 名工程师。",
+          "meta": "确认后将在平台上按参考编制创建 4 名工程师。",
           "team": "团队",
           "none": "无",
           "roster": "编制：4 名工程师",
@@ -1198,7 +1198,7 @@
         },
         "progress": {
           "title": "建团 · {name}",
-          "sub": "自动建团：工作区 / 工程师 Agent",
+          "sub": "配置平台并创建工程师 Agent",
           "starting": "starting…",
           "running": "running",
           "ready": "team ready · {n} agents",
@@ -1339,7 +1339,7 @@
         },
         "managedBy": "由元信息里的模型管理",
         "inheritDefault": "继承默认配置",
-        "inheritDefaultFrom": "工作区默认",
+        "inheritDefaultFrom": "平台默认",
         "pickOne": "选择一个模型",
         "specifySub": "只对这个 Agent 生效",
         "defaultUnavailable": "默认配置不可用。",

@@ -47,7 +47,7 @@ type ModelBindingResolver func(string, *modelrouting.AgentBinding) (modelrouting
 
 // ApplyModelBinding replaces the coding-provider selection as a unit.
 // Git/SSH credentials remain independent. A missing or revoked reference fails
-// before a sandbox is created instead of falling back to a workspace secret.
+// before a sandbox is created instead of falling back to an installation credential.
 func ApplyModelBinding(env map[string]string, backend string, binding *modelrouting.AgentBinding, resolve ModelBindingResolver) error {
 	if err := modelrouting.ValidateConfigurationReference(binding); err != nil {
 		return err

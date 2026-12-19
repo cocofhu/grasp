@@ -23,7 +23,7 @@ import { MODEL_RUNTIME_ENV_KEYS } from '@/lib/agent/modelRouting'
 
 const props = defineProps<{
   draft: AgentStudioDraft
-  /** agent = Studio 单 Agent；shared = 工作区共享配置 */
+  /** agent = Studio 单 Agent；shared = 平台共享配置 */
   context?: 'agent' | 'shared'
 }>()
 const emit = defineEmits<{ toast: [msg: string]; 'open-settings-file': []; 'edit-model': [] }>()

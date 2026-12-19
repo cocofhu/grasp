@@ -19,7 +19,7 @@ type CodexFileIO interface {
 	ReadFile(ctx context.Context, path string) ([]byte, error)
 }
 
-// CodexLoginSource holds the full workspace login and is the only place that
+// CodexLoginSource holds the full installation login and is the only place that
 // refreshes it. Both calls return the sandbox copy (no refresh token) and its
 // version.
 type CodexLoginSource interface {
@@ -47,7 +47,7 @@ type codexReg struct {
 	access  string
 }
 
-// CodexLoginHub tracks every sandbox that runs on a workspace Codex login and
+// CodexLoginHub tracks every sandbox that runs on an installation Codex login and
 // keeps their auth.json in step with the platform's copy: it pushes a new copy
 // after each platform refresh or re-login, re-checks before every turn, and
 // recovers a turn whose login was refused. Sandboxes never write back.

@@ -43,7 +43,7 @@ type Config struct {
 	Security SecurityConfig `yaml:"security"`
 	Storage  StorageConfig  `yaml:"storage"`
 	GitHub   GitHubConfig   `yaml:"github"`
-	// CodexLogin tunes the platform renewal of workspace Codex ChatGPT logins.
+	// CodexLogin tunes renewal of Codex ChatGPT logins managed by this installation.
 	CodexLogin CodexLoginConfig `yaml:"codex_login"`
 	// SandboxBackup stores workspace archives and controls restore-point retention for all sandboxes.
 	SandboxBackup SandboxBackupConfig `yaml:"sandbox_backup"`

@@ -13,7 +13,7 @@ const emit = defineEmits<{
   (e: 'import'): void
   (e: 'create-agent'): void
   (e: 'create-team'): void
-  (e: 'export-workspace'): void
+  (e: 'export-installation-agents'): void
 }>()
 const { t } = useI18n()
 const open = ref(false)
@@ -111,7 +111,7 @@ onBeforeUnmount(() => {
         @import="hide(); emit('import')"
         @create-agent="hide(); emit('create-agent')"
         @create-team="hide(); emit('create-team')"
-        @export-workspace="hide(); emit('export-workspace')"
+        @export-installation-agents="hide(); emit('export-installation-agents')"
       />
     </div>
   </div>

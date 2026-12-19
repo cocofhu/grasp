@@ -70,7 +70,7 @@ async function gotoSharedAgentEnv(page: import('@playwright/test').Page) {
   await page.getByTestId('shared-agent-subtab-env').click()
 }
 
-test.describe('工作区共享 Agent env', () => {
+test.describe('平台共享 Agent 环境变量', () => {
   test('共享 env 可见 APP_NAME 与 API_URL；无旧沙箱页签', async ({ page }) => {
     await gotoSharedAgentEnv(page)
 

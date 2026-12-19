@@ -28,7 +28,7 @@ var (
 	ErrCodexLoginFileAPIKey         = codexoauth.ErrCodexLoginFileAPIKey
 	ErrCodexLoginFileInvalid        = codexoauth.ErrCodexLoginFileInvalid
 	ErrCodexLoginFileNoRefreshToken = codexoauth.ErrCodexLoginFileNoRefreshToken
-	// ErrCodexLoginFileMissing is returned before the CLI starts when the workspace
+	// ErrCodexLoginFileMissing is returned before the CLI starts when the installation
 	// has no Codex login file.
 	ErrCodexLoginFileMissing = prompts.NewError(prompts.RuntimeCodexLoginMissing, nil)
 	// ErrCodexLoginRejected marks a turn whose Codex login was refused
@@ -91,7 +91,7 @@ func InstallCodexLoginFile(backend clicatalog.Backend, home, body string) error 
 var codexPrepareTimeout = 45 * time.Second
 
 // InstallCodexLoginCopy writes the sandbox copy (no refresh token) of the
-// bound workspace Codex login into home, renewing a login close to expiry
+// bound installation Codex login into home, renewing a login close to expiry
 // first. It returns the credential and copy version to register with hub, or
 // empty strings when the platform does not manage this login (another backend,
 // a Responses connection, or no login).
@@ -112,7 +112,7 @@ func InstallCodexLoginCopy(ctx context.Context, hub *CodexLoginHub, backend clic
 	return credentialID, version, nil
 }
 
-// CodexLoginCredentialForBinding is the workspace Codex login a reattached
+// CodexLoginCredentialForBinding is the installation Codex login a reattached
 // sandbox runs on, or "" when the binding does not use one.
 func CodexLoginCredentialForBinding(backend clicatalog.Backend, binding *modelrouting.AgentBinding, resolve ModelBindingResolver) string {
 	if NormalizeBackend(string(backend)) != clicatalog.BackendCodex || binding == nil {

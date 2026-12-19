@@ -30,7 +30,7 @@ describe('Agent saved configuration editing', () => {
   expect(w.find('[data-testid="agent-inherit-custom-summary"]').exists()).toBe(false)
   const card = w.get('[data-testid="model-binding-inherited-summary"]')
   expect(card.text()).toContain('CodeBuddy')
-  expect(card.text()).toContain('工作区默认')
+  expect(card.text()).toContain('平台默认')
   expect(card.text()).not.toContain('Team Buddy')
   expect(card.get('[title="Team Buddy"]').exists()).toBe(true)
   expect(w.find('[data-testid="model-binding-configuration-select"]').exists()).toBe(false)

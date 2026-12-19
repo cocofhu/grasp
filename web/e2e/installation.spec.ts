@@ -111,8 +111,8 @@ for (const theme of ['light', 'dark']) test(`long settings pages scroll by wheel
   await expect(page.getByTestId('settings-save-actions')).toBeInViewport()
 })
 
-test('an old integrations link opens General with the reorganized settings sidebar', async ({ page }) => {
-  await page.goto('/installation.html?view=/settings%3Fintegrations%3D1')
+test('General shows the installation settings and ignores unrelated query parameters', async ({ page }) => {
+  await page.goto('/installation.html?view=/settings%3Funrelated%3D1')
   const sidebar = page.getByTestId('nav-settings-chrome')
   await expect(sidebar).toBeVisible()
   await expect(sidebar.getByRole('link', { name: '常规', exact: true })).toHaveAttribute('aria-current', 'page')
@@ -126,9 +126,10 @@ test('an old integrations link opens General with the reorganized settings sideb
   await expect(page.getByTestId('nav-settings-chrome').locator('a[href="/settings/shared-agent"]')).toHaveCount(0)
   await expect(sidebar.getByTestId('settings-nav-group')).toHaveText(['配置', '工作区工具', '活动记录'])
   await expect(page.getByTestId('installation-meta-delete')).toHaveCount(0)
-  await page.locator('#installation-meta-name').fill('共享研发工作区')
+  await expect(page.locator('#installation-meta-name')).toHaveValue('示例平台')
+  await page.locator('#installation-meta-name').fill('研发平台')
   await page.getByTestId('settings-save-actions').getByRole('button', { name: '保存', exact: true }).click()
-  await expect.poll(async () => page.evaluate(() => (window as any).__installationFixture.installation.name)).toBe('共享研发工作区')
+  await expect.poll(async () => page.evaluate(() => (window as any).__installationFixture.installation.name)).toBe('研发平台')
 })
 
 test('390px drawer offers projects and directory navigation', async ({ page }) => {
