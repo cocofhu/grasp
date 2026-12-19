@@ -44,6 +44,23 @@ test('the home project stays beside Send and keeps drafts separate even with a l
   await expect(input).toHaveValue('Notes draft')
 })
 
+test('a short phone leaves room for the navigation button below the last project', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 })
+  await installWorkspaceApiDefaults(page)
+  const notes = { id: 'notes', name: 'Notes', defaultSpaceId: 'home', spaces: [{ ...root, id: 'home', projectId: 'notes' }] }
+  await routeApi(page, '**/api/projects', route => route.fulfill({ json: { projects: [shop, notes] } }))
+  await page.goto('/workspace-config.html?view=/dashboard')
+  const create = page.getByTestId('dashboard').locator('.project-cards .create')
+  const ball = page.getByTestId('floating-nav-ball')
+  await expect(create).toBeVisible()
+  await expect(ball).toBeVisible()
+  await page.evaluate(() => document.fonts.ready)
+  const box = (await create.boundingBox())!
+  expect(box.y + box.height).toBeLessThan((await ball.boundingBox())!.y)
+  await create.click()
+  await expect(page.getByTestId('workspace-name')).toBeEditable()
+})
+
 test('New request focuses the composer and keeps its draft and project across navigation', async ({ page }) => {
   await installWorkspaceApiDefaults(page)
   const notes = { id: 'notes', name: 'Notes', defaultSpaceId: 'home', spaces: [{ ...root, id: 'home', projectId: 'notes' }] }
@@ -59,6 +76,7 @@ test('New request focuses the composer and keeps its draft and project across na
   await expect(input).toHaveValue('Save for later')
   await openSidebar(page)
   await sidebar.locator('a[href="/stats"]').click()
+  await expect(page.getByTestId('token-analytics-page')).toBeVisible()
   await expect(page.getByTestId('home-input')).toHaveCount(0)
   await openSidebar(page)
   await action.click()

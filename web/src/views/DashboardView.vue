@@ -368,7 +368,7 @@ h1 {
 @media (max-width: 700px) {
   .home-content {
     width: calc(100% - 30px);
-    padding: 6px 0 36px;
+    padding: 6px 0 72px;
   }
   .mascot {
     --yume-w: 165px;
@@ -383,6 +383,19 @@ h1 {
   .project-cards button {
     padding: 10px;
     gap: 5px;
+  }
+}
+@media (max-width: 700px) and (max-height: 640px) {
+  .mascot {
+    --yume-w: 64px;
+    flex-direction: row;
+    justify-content: center;
+    gap: 6px;
+    margin-bottom: 14px;
+  }
+  h1 {
+    margin: 0;
+    text-align: left;
   }
 }
 </style>
