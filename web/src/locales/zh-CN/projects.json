@@ -1,6 +1,7 @@
 {
   "projects": {
     "title": "项目",
+    "workspace": "工作区",
     "primary": "主工作区",
     "now": "刚刚",
     "minutes": "{n}分",

@@ -6,6 +6,7 @@ import { loadAppMessages } from '@/test/appMessages'
 import { i18n } from '@/lib/shared/i18n'
 import { api } from '@/lib/api/api'
 import { useAuth } from '@/lib/composables/useAuth'
+import { useWorkspaceContext } from '@/lib/composables/useWorkspaceContext'
 import { discardDrafts } from '@/lib/solo/sessionDrafts'
 import { resetProjects, useProjects } from '@/lib/solo/useProjects'
 import type { Project, Space } from '@/lib/api/clients/projectsClient'
@@ -87,6 +88,35 @@ afterEach(() => {
 })
 
 describe('project dashboard', () => {
+  it('localizes the default group, preserves custom names and keeps the full model in the tooltip', async () => {
+    const { workspace } = useWorkspaceContext()
+    const original = workspace.value
+    const locale = i18n.global.locale.value
+    await loadAppMessages('en')
+    vi.spyOn(api, 'getWorkspace').mockResolvedValue({ name: '工作区', description: '' })
+    vi.spyOn(api, 'listSoloSessions').mockResolvedValue({
+      sessions: [{ ...chat, initialModelId: 'deepseek/deepseek-flash' }],
+      maxSandboxes: 4,
+    })
+    const { wrapper } = await render()
+    try {
+      workspace.value = { name: '工作区', description: '' }
+      await flushPromises()
+      const group = wrapper.get('[data-testid="project-group"]')
+      expect(group.text()).toContain('Workspace')
+      workspace.value = { name: 'Local Mac', description: '' }
+      await flushPromises()
+      expect(group.text()).toContain('Local Mac')
+      const link = wrapper.get('[data-testid="project-chat-chat"]')
+      expect(link.get('.chat-model').text()).toBe('flash')
+      expect(link.attributes('title')).toContain('deepseek/deepseek-flash')
+    } finally {
+      wrapper.unmount()
+      workspace.value = original
+      i18n.global.locale.value = locale
+    }
+  })
+
   it('marks the current chat and its workspace, keeping the tool name on the chat link', async () => {
     const { wrapper: w, router } = await render()
     const group = w.get('[data-testid="project-group"]')

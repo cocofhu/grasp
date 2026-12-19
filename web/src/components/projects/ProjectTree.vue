@@ -15,6 +15,11 @@ const { t } = useI18n()
 const { user } = useAuth()
 const route = useRoute()
 const { workspace } = useWorkspaceContext()
+const groupName = computed(() => {
+  const name = workspace.value?.name
+  // The server stores models.DefaultWorkspaceName before a locale is selected.
+  return name && name !== '工作区' ? name : t('projects.workspace')
+})
 const showProjects = ref(true)
 const { refresh, projects, error, manager, reveal } = useProjects()
 const sessions = useSoloSessions()
@@ -130,7 +135,7 @@ onBeforeUnmount(() => {
       @click="showProjects = !showProjects"
     >
       <Icon name="server" :size="17" class="shrink-0 text-txt2" />
-      <span class="truncate">{{ workspace?.name || t('projects.location') }}</span>
+      <span class="truncate">{{ groupName }}</span>
       <span class="project-count">{{ roots.length }}</span>
       <Icon :name="showProjects ? 'chevron-down' : 'chevron-right'" :size="14" class="ml-auto shrink-0 text-txt3" />
     </button>

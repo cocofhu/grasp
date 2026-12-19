@@ -46,6 +46,15 @@ function modelName(row: SoloSession) {
   const chosen = row.currentModelSet ? row.currentModelId : row.initialModelId
   return chosen || row.model || ''
 }
+function modelLabel(row: SoloSession) {
+  const id = modelName(row)
+  const name = id.split('/').pop() || id
+  const vendor = modelVendor(id)
+  // A long provider prefix repeats the logo. Keep the full ID in the link title.
+  return name.length > 11 && vendor && name.toLowerCase().startsWith(vendor + '-')
+    ? name.slice(vendor.length + 1)
+    : name
+}
 function recentTime(row: SoloSession) {
   const elapsed = serverNow() - Date.parse(row.lastActiveAt || row.updatedAt || row.createdAt)
   if (!Number.isFinite(elapsed)) return ''
@@ -189,7 +198,7 @@ function manage(kind: 'child' | 'inspect' | 'delete') {
               <span class="chat-title truncate">{{ row.title || t('pages.solo.untitled') }}</span>
               <Icon v-if="isPinned('solo:' + row.id)" name="pin" :size="12" />
               <span v-if="drafts.has(row.id)" class="shrink-0 text-[11px] text-accent-2">{{ t('projects.draft') }}</span>
-              <span v-else-if="modelName(row)" class="chat-model truncate">{{ modelName(row).split('/').pop() }}</span>
+              <span v-else-if="modelName(row)" class="chat-model truncate">{{ modelLabel(row) }}</span>
               <time :datetime="row.lastActiveAt || row.updatedAt || row.createdAt">{{ recentTime(row) }}</time>
             </RouterLink>
             <OptionsMenu

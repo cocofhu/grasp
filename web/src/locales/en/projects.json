@@ -1,6 +1,7 @@
 {
   "projects": {
     "title": "Projects",
+    "workspace": "Workspace",
     "primary": "primary",
     "now": "now",
     "minutes": "{n}m",
