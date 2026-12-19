@@ -70,8 +70,12 @@ If Git encounters a conflict during the merge itself, run `git status` in the **
 
 Choose **Hide workspace** to tidy the sidebar and keep the files and conversations. Search **Hidden workspaces** and choose **Show in sidebar** to restore it. The project’s default directory stays visible and cannot be deleted.
 
-**Delete workspace** removes the selected working directories and keeps Git branches. Close active chats and wait for setup to finish. Commit or back up local work, including untracked and ignored files. Deletion stops on unverified paths or local changes. Recognized ignored dependency and cache directories may be removed.
+**Delete workspace** removes the selected working directories and keeps Git branches. Close active chats and wait for setup to finish. Commit or back up local work, including untracked and ignored files. Deletion stops on unverified paths or local changes.
 
 Check the affected list before confirming. By default, direct children move to the top of the project with their descendants intact, and conversations in removed workspaces become read-only. You can separately opt to delete all nested workspaces and to permanently delete affected chats. If removal is interrupted, retry with the original choices.
 
 During removal, Grasp moves the worktrees to `.grasp-spaces/.removing/<workspace ID>/` in the project and checks each repository again. If it finds changes, it tries to move the worktrees back. If another process has recreated the original path, stop writes, check the paths with `git worktree list`, and back up files in both locations before resolving the conflict.
+
+After verification, each checkout moves to `.grasp-spaces/.retained/<workspace ID>/<repository directory>/` with a detached HEAD. A terminal already inside the directory can still write to it. These directories use sandbox disk space and have no automatic expiry. To reclaim space, stop terminals, agents and background processes using the directory. Inspect and back up the files, including ignored files, before using `git worktree remove` from the corresponding default repository.
+
+Read-only chats keep the workspace change snapshots available. Grasp queues the archives for cleanup when the last retained chat is permanently deleted or when a workspace is removed without keeping any chats.

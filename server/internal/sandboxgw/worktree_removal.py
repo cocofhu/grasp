@@ -80,10 +80,18 @@ def remove_worktrees(data):
             removable_tree(row, data["caches"], target.parent)
         for parent, staging, trees in plan:
             require(not any(parent.iterdir()), "dirty")
+        # A shell can keep writing through its cwd or an open descriptor
+        # even after a rename. Keep the entire checkout until the sandbox
+        # owner can quiesce writers and inspect it before reclamation.
+        if not parked and not plan:
+            return True
+        retained = directory(ROOT / SPACES / ".retained", create=True)
         for row, base, target, original in parked:
-            # Never force removal or delete branch refs. Writes to the old
-            # pathname can no longer land in the directory Git removes.
-            git(base, "worktree", "remove", "--", str(target))
+            saved = directory(retained / row["space"], create=True) / target.name
+            require(not os.path.lexists(saved), "dirty")
+            git(base, "worktree", "move", "--", str(target), str(saved))
+            # Release the branch without a checkout/reset or touching files.
+            git(saved, "update-ref", "--no-deref", "HEAD", commit(saved))
         for parent, staging, trees in plan:
             staging.rmdir()
             parent.rmdir()

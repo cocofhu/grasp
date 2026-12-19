@@ -376,12 +376,11 @@ func (s *Service) prepare(ctx context.Context, project store.Project, parent sto
 	}
 	defer release()
 	if len(t.Repos) == 0 {
-		result, err := sb.PrepareWorktree(ctx, sandboxgw.CheckoutInput{Worktree: sandboxgw.Worktree{SpaceID: t.ID}})
-		if err != nil || result.Error != "" {
-			return s.recordFailure(ctx, t, retry)
-		}
-		t.Ready = true
-		return spaceView(*t), s.store.SaveProgress(ctx, t)
+		err := s.store.Checkout(ctx, t, func() {
+			result, err := sb.PrepareWorktree(ctx, sandboxgw.CheckoutInput{Worktree: sandboxgw.Worktree{SpaceID: t.ID}})
+			t.Ready = err == nil && result.Error == ""
+		})
+		return spaceView(*t), err
 	}
 
 	spaces, err := s.store.Spaces(ctx, []string{project.ID})
@@ -399,21 +398,22 @@ func (s *Service) prepare(ctx context.Context, project store.Project, parent sto
 			input.AllowClone = true
 			err = s.refreshGit(ctx, project, sb, ready, r.RepositoryID)
 		}
-		var result sandboxgw.CheckoutResult
-		if err == nil {
-			result, err = sb.PrepareWorktree(ctx, input)
-		}
-		if err != nil {
-			r.Error = checkoutUnavailable
-		} else {
-			applyCheckoutResult(r, result)
-		}
-		if r.Ready {
-			ready[r.RepositoryID] = true
-			s.planSetup(ctx, project, t, r, sb)
-		}
-		t.Ready = complete(t)
-		if err := s.store.SaveProgress(ctx, t); err != nil {
+		if err := s.store.Checkout(ctx, t, func() {
+			var result sandboxgw.CheckoutResult
+			if err == nil {
+				result, err = sb.PrepareWorktree(ctx, input)
+			}
+			if err != nil {
+				r.Error = checkoutUnavailable
+			} else {
+				applyCheckoutResult(r, result)
+			}
+			if r.Ready {
+				ready[r.RepositoryID] = true
+				s.planSetup(ctx, project, t, r, sb)
+			}
+			t.Ready = complete(t)
+		}); err != nil {
 			return api.Space{}, err
 		}
 	}

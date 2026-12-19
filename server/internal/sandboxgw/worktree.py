@@ -363,6 +363,11 @@ def compare(data, merge):
         ancestor = git(base, "merge-base", target_sha, source_sha)
         conflict = ancestor not in (source_sha, target_sha) and merge_conflicts(base, target_sha, source_sha)
         mergeable = ancestor != source_sha and not conflict and not snapshot["dirty"] and not snapshot["targetDirty"]
+        if mergeable:
+            try:
+                check_new_paths(target, target_sha if ancestor == target_sha else ancestor, source_sha)
+            except Failure:
+                mergeable = False
         return dict(snapshot, diff=patch[:cap].decode("utf-8", "replace"), truncated=len(patch) > cap,
                     conflict=conflict, mergeable=mergeable)
     require(not snapshot["dirty"] and not snapshot["targetDirty"], "dirty")
@@ -410,23 +415,69 @@ def merge_candidate(base, target_sha, source_sha):
                    "-m", "Merge commit " + source_sha)
 
 
-def check_new_paths(target, old, new):
-    # read-tree may overwrite ignored files even for a two-tree checkout.
-    # Check additions, including renamed destinations, without enumerating
-    # every ignored file in large dependency directories.
+def delta(target, old, new, kind):
     limit = 4 * 1024 * 1024
-    paths = git(target, "diff-tree", "-r", "-z", "--no-renames", "--name-only",
-                "--diff-filter=A", old, new, "--", limit=limit)
-    require(len(paths) <= limit, "dirty")
-    for raw in paths.split(b"\0"):
-        if not raw:
-            continue
+    raw = git(target, "diff-tree", "-r", "-z", "--no-renames", "--name-only",
+              "--diff-filter=" + kind, old, new, "--", limit=limit)
+    require(len(raw) <= limit, "dirty")
+    return [os.fsdecode(p) for p in raw.split(b"\0") if p]
+
+
+def check_new_paths(target, old, new):
+    added = delta(target, old, new, "A")
+    removed = {target / p for p in delta(target, old, new, "D")} if added else set()
+    for name in added:
         path = target
-        parts = os.fsdecode(raw).split("/")
-        for component in parts[:-1]:
-            path /= component
-            require(not path.is_symlink() and (not path.exists() or path.is_dir()), "dirty")
-        require(not os.path.lexists(path / parts[-1]), "dirty")
+        for part in Path(name).parts:
+            path /= part
+            if path in removed or not os.path.lexists(path):
+                break
+            require(not path.is_symlink() and path.is_dir(), "dirty")
+        else:
+            # A directory can become a file only if Git will remove every
+            # entry. Never follow a link into an unrelated checkout.
+            for entry in path.rglob("*"):
+                require(entry in removed or (not entry.is_symlink() and entry.is_dir()), "dirty")
+    return added
+
+
+def install_additions(target, old, new, added):
+    # Materialize additions privately. Let Git update tracked files and
+    # remove old paths (including file/directory swaps), but never give
+    # read-tree -u permission to overwrite an ignored destination.
+    admin = directory(Path(git(target, "rev-parse", "--absolute-git-dir")))
+    with tempfile.TemporaryDirectory(dir=admin) as scratch:
+        stage = Path(scratch)
+        incoming = directory(stage / "incoming", create=True)
+        env = {**GIT_ENV, "GIT_INDEX_FILE": str(stage / "index")}
+        git(target, "read-tree", new, env=env)
+        for i in range(0, len(added), 128):
+            group = added[i:i + 128]
+            git(target, "checkout-index", "--prefix=" + str(incoming) + "/", "--", *group, env=env)
+            git(target, "update-index", "--force-remove", "--", *group, env=env)
+        middle = git(target, "write-tree", env=env)
+        require(not dirty(target), "dirty")
+        check_new_paths(target, old, new)
+        git(target, "read-tree", "-m", "-u", old, middle)
+        placed = []
+        try:
+            for name in added:
+                dest = target / name
+                require(dest.parent.resolve() == dest.parent, "dirty")
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                # link(2) is exclusive even if a writer races the last
+                # check. It also preserves executable bits and symlinks.
+                os.link(incoming / name, dest, follow_symlinks=False)
+                placed.append(name)
+            git(target, "read-tree", "-i", "-m", middle, new)
+        except Exception as error:
+            for name in reversed(placed):
+                dest = target / name
+                if dest.parent.resolve() == dest.parent and os.path.lexists(dest) and os.path.samestat(
+                        dest.lstat(), (incoming / name).lstat()):
+                    dest.unlink()
+            git(target, "read-tree", "-m", "-u", middle, old, allow_failure=True)
+            raise Failure("dirty") from error
 
 
 def publish_merge(base, source, target, snapshot):
@@ -440,7 +491,7 @@ def publish_merge(base, source, target, snapshot):
             require(not dirty(source) and not dirty(target), "dirty")
             require(branch(source) == snapshot["branch"] and branch(target) == snapshot["targetBranch"]
                     and commit(source) == tip and commit(target) == old, "stale")
-            check_new_paths(target, old, new or tip)
+            added = check_new_paths(target, old, new or tip)
             if not new:
                 # Preserve the existing conflict-resolution UX without
                 # giving merge permission to advance any branch.
@@ -448,6 +499,8 @@ def publish_merge(base, source, target, snapshot):
                     "--no-overwrite-ignore", "--no-autostash", tip, allow_failure=True)
                 require(git(target, "rev-parse", "--verify", "MERGE_HEAD", allow_failure=True) == tip
                         and git(target, "ls-files", "--unmerged", limit=1), "gitFailed")
+            elif added:
+                install_additions(target, old, new, added)
             else:
                 # Two-tree checkout refuses conflicting local tracked edits.
                 # The branch update is conditional on the reviewed old tip.

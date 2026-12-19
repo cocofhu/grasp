@@ -104,7 +104,7 @@
     "hidden": "已隐藏工作区 · {count}",
     "findHidden": "搜索已隐藏的工作区",
     "deleteSpace": "删除工作区",
-    "deleteHint": "将移除工作目录并保留 Git 分支。请先关闭活跃对话，提交或备份本地改动。",
+    "deleteHint": "请先关闭活跃对话并备份改动。移除后保留 Git 分支，工作树暂存于 .grasp-spaces/.retained，仍占用磁盘。",
     "deleteChildren": "同时删除所有下级工作区",
     "deleteSessions": "同时永久删除被移除工作区的对话",
     "deleteList": "将删除的工作区",

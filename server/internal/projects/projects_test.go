@@ -704,3 +704,35 @@ func TestRestoredCopyDoesNotModifyOriginalAndChecksParentIdentity(t *testing.T) 
 		t.Fatal("missing ownership receipt accepted")
 	}
 }
+
+func TestLateCheckoutCannotRecreateRemovedMember(t *testing.T) {
+	for _, action := range []string{"delete", "exclude"} {
+		t.Run(action, func(t *testing.T) {
+			f := newFixture(t, "web", "api")
+			f.service.SetWorkspaceSessions(new(sessionRemoval))
+			var id string
+			wait := func(ctx context.Context, user, project string, repos []repository.SessionRepo) (*sandboxgw.Sandbox, func(), error) {
+				list, err := f.service.List(ctx, user)
+				if err != nil {
+					t.Fatal(err)
+				}
+				id = list[0].Spaces[1].ID
+				if action == "delete" {
+					_, err = f.service.DeleteSpace(ctx, user, project, id, api.DeleteInput{})
+				} else {
+					_, err = f.service.Retry(ctx, user, project, id, api.RetryInput{Exclude: []string{"web"}})
+				}
+				if err != nil {
+					t.Fatal(err)
+				}
+				return f.acquire(ctx, user, project, repos)
+			}
+			other := projects.New(f.db, f.repositories, wait, nil)
+			_, err := other.CreateSpace(t.Context(), "alice", f.root.ID, api.SpaceInput{RequestID: uuid.NewString(), Name: "topic", Branch: "topic"})
+			status(t, err, 409)
+			if _, err = os.Stat(filepath.Join(f.workspace, ".grasp-spaces", id, "web")); !os.IsNotExist(err) || f.git(f.path("", "web"), "branch", "--list", "topic") != "" {
+				t.Fatal("stale checkout published")
+			}
+		})
+	}
+}

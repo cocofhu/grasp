@@ -121,3 +121,29 @@ func (s *Store) Existing(ctx context.Context, user, requestID string) (Project, 
 	r := s.dbFor(ctx).Where("owner = ? AND request_id = ?", user, requestID).Limit(1).Find(&row)
 	return row, r.RowsAffected == 1, r.Error
 }
+
+// Checkout serializes one checkout with exclusion and removal. Wait for the
+// resident and resolve credentials before reserving the workspace. A stale
+// caller must lose before it can create any files, even on SQLite.
+func (s *Store) Checkout(ctx context.Context, t *TaskSpace, apply func()) error {
+	next := *t
+	err := s.dbFor(ctx).Transaction(func(tx *gorm.DB) error {
+		current, err := s.LockSessionSpace(database.WithTx(ctx, tx), t.ProjectID, t.ID)
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return changed()
+		}
+		if err != nil {
+			return err
+		}
+		if current.RemovalID != "" || current.Revision != t.Revision {
+			return changed()
+		}
+		apply()
+		next = *t
+		return saveProgress(tx, &next)
+	})
+	if err == nil {
+		t.Revision = next.Revision
+	}
+	return err
+}
