@@ -66,12 +66,13 @@ func validateTurnOrder(items []*Turn) error {
 
 // QueueHooks access the live chat and resident used by the original session.
 type QueueHooks struct {
-	Execute     func(context.Context, *Turn) (bool, error)
-	Publish     func(string, map[string]any)
-	BeforeTurn  func(*Turn, <-chan struct{})
-	CancelTurn  func()
-	SteerTarget func() (sandboxID uint, running bool)
-	Backend     func() any
+	BeforeCancel func(*Turn) error
+	Execute      func(context.Context, *Turn) (bool, error)
+	Publish      func(string, map[string]any)
+	BeforeTurn   func(*Turn, <-chan struct{})
+	CancelTurn   func()
+	SteerTarget  func() (sandboxID uint, running bool)
+	Backend      func() any
 }
 
 // NewQueue builds the single FIFO and replay stream for a Solo session.
@@ -88,6 +89,17 @@ func NewQueue(id string, language lang.Tag, pending *chatsession.PendingStore, h
 		Publish:       hooks.Publish,
 		Persist:       chatsession.Persister(pending, PendingSurface, id, func(q *Turn) string { return q.ID }),
 		ValidateOrder: validateTurnOrder,
+		BeforeCancel: func(active *Turn, pending []*Turn) error {
+			for _, q := range pending {
+				if !q.ResumeStartedAt.IsZero() {
+					return recoveringTurn()
+				}
+			}
+			if active != nil && hooks.BeforeCancel != nil {
+				return hooks.BeforeCancel(active)
+			}
+			return nil
+		},
 		TurnBeginExtra: func(q *Turn) map[string]any {
 			return map[string]any{"userMsgId": q.ID}
 		},

@@ -1,93 +1,92 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AppModal from '@/components/ui/AppModal.vue'
 import AppButton from '@/components/ui/AppButton.vue'
 import Icon from '@/components/ui/Icon.vue'
-import SoloStatusDot from './SoloStatusDot.vue'
 import { api } from '@/lib/api/api'
+import type { SandboxView, SoloSession } from '@/lib/api/apiTypes'
 import { isSoloComputing, useSoloSessions } from '@/lib/solo/useSoloSessions'
-import { soloErrorText } from '@/lib/solo/soloErrors'
-import { sessionRepoLabel } from '@/lib/solo/sessionRepos'
+import { useProjects } from '@/lib/solo/useProjects'
 
-defineProps<{ open: boolean }>()
+const props = defineProps<{ open: boolean }>()
 const emit = defineEmits<{ (e: 'close'): void; (e: 'freed'): void }>()
-const { t, te, locale } = useI18n()
+const { t } = useI18n()
 const store = useSoloSessions()
-const closing = ref('')
-const stopping = ref('')
-const error = ref('')
-// A failed session still holds quota while its environment binding remains.
-const holders = computed(() => [
-  ...store.active.value.filter(isSoloComputing),
-  ...store.ended.value.filter((s) => s.status === 'error' && !!s.sandboxId),
-])
+const { projects } = useProjects()
+const inventory = ref<SandboxView[]>()
+// A refresh can replace one running guest with another at the same usage.
+watch([() => props.open, store.sessions], async ([open], _, onCleanup) => {
+  inventory.value = undefined
+  if (!open) return
+  let current = true
+  onCleanup(() => { current = false })
+  try {
+    const rows = await api.listSandboxes()
+    if (current) inventory.value = rows
+  } catch {
+    // Session bindings still identify shared guests during an inventory outage.
+  }
+}, { immediate: true })
+
+const holders = computed(() => {
+  const groups = new Map<number, { id: number; projectId?: string; name?: string; chats: SoloSession[] }>()
+  // An idle project can keep its guest even after the last chat closes.
+  for (const row of inventory.value ?? []) {
+    if (row.status !== 'stopped' && row.status !== 'error') {
+      groups.set(row.id, { id: row.id, projectId: row.projectId, name: row.name, chats: [] })
+    }
+  }
+  for (const session of store.sessions.value) {
+    const id = session.sandboxId || session.sandbox?.id
+    if (!id || session.sandbox?.paused || session.status === 'closed' || session.status === 'stopped') continue
+    let group = groups.get(id)
+    if (!group && !inventory.value && (isSoloComputing(session) || session.status === 'error')) {
+      group = { id, projectId: session.projectId, name: session.sandbox?.name, chats: [] }
+      groups.set(id, group)
+    }
+    if (group) {
+      group.projectId ||= session.projectId
+      group.chats.push(session)
+    }
+  }
+  return [...groups.values()].map(group => ({
+    ...group,
+    project: projects.value.find(p => p.id === group.projectId)?.name,
+    titles: group.chats.map(chat => chat.title || t('pages.solo.untitled')).join(' · '),
+  }))
+})
 const others = computed(() => Math.max(0, store.usedSandboxes.value - holders.value.length))
-const slotAvailable = computed(() => store.loaded.value && !store.error.value && store.usedSandboxes.value < store.maxSandboxes.value)
-
-/** Stopping frees the quota once the backup finishes; the session stays resumable. */
-async function stopOne(id: string) {
-  stopping.value = id
-  error.value = ''
-  try {
-    store.upsert(await api.stopSoloSession(id))
-  } catch (e) {
-    error.value = soloErrorText(e, t, te, locale.value)
-  } finally {
-    stopping.value = ''
-  }
-}
-
-async function closeOne(id: string) {
-  closing.value = id
-  error.value = ''
-  try {
-    store.upsert(await api.closeSoloSession(id))
-    await store.refresh()
-    if (slotAvailable.value) emit('freed')
-  } catch (e) {
-    error.value = soloErrorText(e, t, te, locale.value)
-  } finally {
-    closing.value = ''
-  }
-}
+const slotAvailable = computed(() => store.loaded.value && !store.loading.value && !store.error.value && store.usedSandboxes.value < store.maxSandboxes.value)
 </script>
 
 <template>
   <AppModal :open="open" :title="t('pages.solo.limitTitle')" :width="460" close-on-esc @close="emit('close')">
     <div class="space-y-3 text-[13px] text-txt2" data-testid="solo-limit-modal">
-      <p v-if="store.usedSandboxes.value > 0">{{ t('pages.solo.limitUsage', { used: store.usedSandboxes.value, max: store.maxSandboxes.value }) }}</p>
+      <p v-if="slotAvailable">{{ t('pages.solo.limitFreed') }}</p>
+      <p v-else-if="store.usedSandboxes.value > 0">{{ t('pages.solo.limitUsage', { used: store.usedSandboxes.value, max: store.maxSandboxes.value }) }}</p>
       <p v-else>{{ t('pages.solo.limitHint', { max: store.maxSandboxes.value }) }}</p>
-      <ul v-if="holders.length || slotAvailable" class="divide-y divide-line/70 rounded-lg border border-line">
-        <li v-for="s in holders" :key="s.id" class="flex items-center gap-3 px-3 py-2.5">
-          <SoloStatusDot :status="s.status" :busy="s.busy" />
+      <ul v-if="holders.length && !slotAvailable" class="max-h-64 divide-y divide-line/70 overflow-y-auto rounded-lg border border-line">
+        <li v-for="guest in holders" :key="guest.id" class="flex items-center gap-3 px-3 py-2.5">
+          <Icon name="terminal" :size="16" class="shrink-0 text-txt3" />
           <div class="min-w-0 flex-1">
-            <div class="truncate text-txt">{{ s.title || t('pages.solo.untitled') }}</div>
-            <div class="truncate text-[11px] text-txt3">{{ sessionRepoLabel(s) ? `${s.agentName} · ${sessionRepoLabel(s)}` : s.agentName }}</div>
+            <div class="flex items-center gap-2">
+              <span class="truncate font-medium text-txt">{{ guest.project || guest.name || t('pages.sandboxes.title') }}</span>
+              <span class="text-xs text-txt3">#{{ guest.id }}</span>
+              <span class="ml-auto shrink-0 text-xs">{{ t('projects.count', { count: guest.chats.length }) }}</span>
+            </div>
+            <p v-if="guest.titles" class="mt-0.5 line-clamp-2 break-words text-xs text-txt3" :title="guest.titles">{{ guest.titles }}</p>
           </div>
-          <AppButton
-            v-if="s.status === 'running' && !s.busy"
-            size="sm"
-            variant="ghost"
-            :loading="stopping === s.id"
-            :data-testid="`solo-limit-stop-${s.id}`"
-            @click="stopOne(s.id)"
-          >
-            {{ t('pages.solo.stop.action') }}
-          </AppButton>
-          <AppButton size="sm" variant="outline" :loading="closing === s.id" @click="closeOne(s.id)">
-            {{ t('pages.solo.closeSession') }}
-          </AppButton>
-        </li>
-        <li v-if="!holders.length && slotAvailable" class="px-3 py-4 text-center text-txt3">
-          <Icon name="check" :size="14" class="mr-1 inline text-ok" />{{ t('pages.solo.limitFreed') }}
         </li>
       </ul>
-      <p v-if="others" class="text-[12px] text-txt3" data-testid="solo-limit-others">{{ t('pages.solo.limitOthers', { count: others }) }}</p>
-      <p v-if="error" class="text-[12px] text-err">{{ error }}</p>
+      <p v-if="others && !slotAvailable" class="text-xs text-txt3" data-testid="solo-limit-others">{{ t('pages.solo.limitOthers', { count: others }) }}</p>
     </div>
     <template #footer>
+      <RouterLink v-if="!slotAvailable" to="/sandboxes" class="mr-auto text-[13px] text-accent-2 hover:underline" @click="emit('close')">
+        {{ t('pages.solo.manageSandboxes') }}
+      </RouterLink>
       <AppButton v-if="slotAvailable" variant="primary" data-testid="sandbox-limit-retry" @click="emit('freed')">{{ t('common.buttons.retry') }}</AppButton>
+      <AppButton v-else variant="outline" :loading="store.loading.value" data-testid="sandbox-limit-refresh" @click="store.refresh()">{{ t('common.buttons.refresh') }}</AppButton>
       <AppButton variant="ghost" @click="emit('close')">{{ t('common.buttons.close') }}</AppButton>
     </template>
   </AppModal>

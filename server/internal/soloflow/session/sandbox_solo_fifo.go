@@ -69,6 +69,15 @@ func (s *SoloService) clearDeferredQueue(id string) {
 func (s *SoloService) newChat(id string) *soloChat {
 	c := &soloChat{svc: s, id: id, streamID: rand.Text()}
 	hooks := soloflow.QueueHooks{
+		BeforeCancel: func(q *soloTurn) error {
+			if q.HandoffContextID == nil || !q.ResumeStartedAt.IsZero() {
+				return nil
+			}
+			if err := s.StopPreparingInput(id, q.ID); err != nil {
+				return chatsession.ErrPendingSave
+			}
+			return nil
+		},
 		Execute: c.execute,
 		Publish: c.publish,
 		BeforeTurn: func(q *soloTurn, _ <-chan struct{}) {
@@ -216,7 +225,7 @@ func (s *SoloService) queueActions() soloflow.QueueActions {
 			return err
 		},
 		Lookup:        s.findQueue,
-		ClearDeferred: s.runtime.ClearDeferred,
+		ClearDeferred: s.runtime.CancelDeferred,
 	}
 }
 

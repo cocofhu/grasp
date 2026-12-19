@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/models"
@@ -42,8 +43,12 @@ func (p *PendingStore) WithDiscard(fn func(context.Context, string, []string) er
 	return &PendingStore{db: p.db, onDiscard: fn}
 }
 
-func (p *PendingStore) discardWaiters(ctx context.Context, key string, before []models.ChatPendingTurn, after []PendingTurn, undispatched func([]byte) bool) error {
-	if p.onDiscard == nil || len(before) == 0 {
+// ClearPolicy decides which removed turns need settlement. Returning an
+// error vetoes the entire edit before any turn or transcript is changed.
+type ClearPolicy func(started bool, payload []byte) (settle bool, err error)
+
+func (p *PendingStore) discardWaiters(ctx context.Context, key string, before []models.ChatPendingTurn, after []PendingTurn, policy ClearPolicy) error {
+	if p.onDiscard == nil && policy == nil || len(before) == 0 {
 		return nil
 	}
 	kept := make(map[string]bool, len(after))
@@ -52,11 +57,22 @@ func (p *PendingStore) discardWaiters(ctx context.Context, key string, before []
 	}
 	var removed []string
 	for _, row := range before {
-		if !kept[row.ID] && (!row.Started || undispatched != nil && undispatched(row.Payload)) {
+		if kept[row.ID] {
+			continue
+		}
+		settle := !row.Started
+		if policy != nil {
+			var err error
+			settle, err = policy(row.Started, row.Payload)
+			if err != nil {
+				return err
+			}
+		}
+		if settle {
 			removed = append(removed, row.ID)
 		}
 	}
-	if len(removed) == 0 {
+	if len(removed) == 0 || p.onDiscard == nil {
 		return nil
 	}
 	return p.onDiscard(ctx, key, removed)
@@ -81,26 +97,29 @@ func (p *PendingStore) Save(surface, key string, turns []PendingTurn) error {
 
 // Clear drops a queue without a live worker. The owner can identify activated
 // turns that never reached the agent and settle them like ordinary waiters.
-func (p *PendingStore) Clear(surface, key string, undispatched func([]byte) bool) error {
-	return p.save(surface, key, nil, undispatched)
+func (p *PendingStore) Clear(surface, key string, policy ClearPolicy) error {
+	return p.save(surface, key, nil, policy)
 }
 
-func (p *PendingStore) save(surface, key string, turns []PendingTurn, undispatched func([]byte) bool) error {
+func (p *PendingStore) save(surface, key string, turns []PendingTurn, policy ClearPolicy) error {
 	if !p.enabled() {
 		return nil
 	}
 	fields := []string{"id", "created_at", "started"}
-	if undispatched != nil {
+	if policy != nil {
 		fields = append(fields, "payload")
 	}
 	var staged bool
 	err := p.db.Transaction(func(tx *gorm.DB) error {
 		var existing []models.ChatPendingTurn
-		if err := tx.Select(fields).Where("surface = ? AND session_key = ?", surface, key).
-			Find(&existing).Error; err != nil {
+		query := tx.Select(fields).Where("surface = ? AND session_key = ?", surface, key)
+		if policy != nil {
+			query = query.Clauses(clause.Locking{Strength: "UPDATE"})
+		}
+		if err := query.Find(&existing).Error; err != nil {
 			return err
 		}
-		if err := p.discardWaiters(database.WithTx(tx.Statement.Context, tx), key, existing, turns, undispatched); err != nil {
+		if err := p.discardWaiters(database.WithTx(tx.Statement.Context, tx), key, existing, turns, policy); err != nil {
 			return err
 		}
 		enqueued := make(map[string]time.Time, len(existing))

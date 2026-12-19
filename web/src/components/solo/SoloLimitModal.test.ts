@@ -7,11 +7,13 @@ import pages from '@/locales/zh-CN/pages.json'
 
 const api = vi.hoisted(() => ({
   listSoloSessions: vi.fn(),
+  listSandboxes: vi.fn(),
   stopSoloSession: vi.fn(),
   closeSoloSession: vi.fn(),
 }))
 vi.mock('@/lib/api/api', () => ({ api }))
 
+import { useProjects } from '@/lib/solo/useProjects'
 import SoloLimitModal from './SoloLimitModal.vue'
 import { isSoloActive, isSoloComputing, useSoloSessions } from '@/lib/solo/useSoloSessions'
 
@@ -25,6 +27,7 @@ function mountModal() {
       plugins: [createI18n({ legacy: false, locale: 'zh-CN', missingWarn: false, fallbackWarn: false, messages: { 'zh-CN': pages } })],
       stubs: {
         Icon: true,
+        RouterLink: { props: ['to'], template: '<a :href="to"><slot /></a>' },
         AppModal: { props: ['open'], template: '<div v-if="open"><slot /><slot name="footer" /></div>' },
       },
     },
@@ -36,7 +39,8 @@ describe('SoloLimitModal', () => {
     vi.clearAllMocks()
     const store = useSoloSessions()
     store.sessions.value = []
-    store.usedSandboxes.value = 0
+    api.listSandboxes.mockResolvedValue([])
+    store.usedSandboxes.value = 15
     store.maxSandboxes.value = 15
     store.loaded.value = true
     store.error.value = ''
@@ -49,60 +53,64 @@ describe('SoloLimitModal', () => {
     expect(isSoloComputing({ status: 'stopped' })).toBe(false)
   })
 
-  it('lists only sessions holding a sandbox and stops an idle running one', async () => {
+  it('groups chats by sandbox, including a guest without open chats, and links to management', async () => {
     const store = useSoloSessions()
-    store.upsert(row('a', 'running'))
-    store.upsert(row('b', 'running', { busy: true }))
-    store.upsert(row('c', 'stopped'))
-    api.stopSoloSession.mockResolvedValueOnce(row('a', 'stopping'))
+    useProjects().projects.value = [{ id: 'p', name: 'Shop', defaultSpaceId: 'a', spaces: [] }]
+    store.upsert(row('Menu', 'running', { sandboxId: 7, projectId: 'p' }))
+    store.upsert(row('Cart', 'running', { sandboxId: 7, projectId: 'p', busy: true }))
+    store.upsert(row('Closed chat', 'closed', { sandboxId: 7 }))
+    store.upsert(row('Paused', 'stopped', { sandboxId: 9 }))
+    api.listSandboxes.mockResolvedValueOnce([
+      { id: 7, name: 'guest', projectId: 'p', status: 'running' },
+      { id: 8, name: 'idle', status: 'running' },
+      { id: 9, name: 'asleep', status: 'stopped' },
+    ])
     const wrapper = mountModal()
     await flushPromises()
     const items = wrapper.findAll('li')
-    expect(items.map((li) => li.text()).join('|')).not.toContain('c')
     expect(items).toHaveLength(2)
-    expect(wrapper.find('[data-testid="solo-limit-stop-b"]').exists()).toBe(false)
-    await wrapper.get('[data-testid="solo-limit-stop-a"]').trigger('click')
-    await flushPromises()
-    expect(api.stopSoloSession).toHaveBeenCalledWith('a')
-    expect(store.computing.value.find((s) => s.id === 'a')?.status).toBe('stopping')
-    expect(wrapper.find('[data-testid="solo-limit-stop-a"]').exists()).toBe(false)
+    for (const text of ['Shop', '#7', 'Menu', 'Cart']) expect(items[0].text()).toContain(text)
+    expect(items[1].text()).toContain('idle')
+    expect(wrapper.text()).not.toMatch(/Closed chat|Paused|asleep/)
+    expect(wrapper.get('a').attributes('href')).toBe('/sandboxes')
+    expect(wrapper.find('li button').exists()).toBe(false)
+    expect(api.closeSoloSession).not.toHaveBeenCalled()
+    expect(api.stopSoloSession).not.toHaveBeenCalled()
+    wrapper.unmount()
   })
 
-  it('does not retry until cancellation has actually released a global slot', async () => {
-    const store = useSoloSessions()
-    store.upsert(row('mine', 'running'))
-    store.usedSandboxes.value = 15
-    api.closeSoloSession.mockResolvedValueOnce(row('mine', 'closed'))
-    api.listSoloSessions.mockResolvedValueOnce({ sessions: [row('mine', 'closed')], maxSandboxes: 15, usedSandboxes: 15 })
+  it('refreshes the inventory even if global usage has not changed', async () => {
+    api.listSandboxes.mockResolvedValueOnce([{ id: 7, name: 'old', status: 'running' }])
     const wrapper = mountModal()
-    await wrapper.findAll('button').find(button => button.text() === pages.pages.solo.closeSession)!.trigger('click')
     await flushPromises()
-    expect(wrapper.emitted('freed')).toBeUndefined()
+    expect(wrapper.get('li').text()).toContain('#7')
+    api.listSoloSessions.mockResolvedValueOnce({ sessions: [], maxSandboxes: 15, usedSandboxes: 15 })
+    api.listSandboxes.mockResolvedValueOnce([{ id: 8, name: 'new', status: 'running' }])
+    await wrapper.get('[data-testid="sandbox-limit-refresh"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('li').text()).toContain('#8')
+    wrapper.unmount()
+  })
+
+  it('only enables retry after a global slot is released', async () => {
+    const wrapper = mountModal()
+    await flushPromises()
     expect(wrapper.find('[data-testid="sandbox-limit-retry"]').exists()).toBe(false)
     expect(wrapper.text()).toContain('15 / 15')
     expect(wrapper.get('[data-testid="solo-limit-others"]').text()).toContain('清理中')
-
-    api.listSoloSessions.mockResolvedValueOnce({ sessions: [row('mine', 'closed')], maxSandboxes: 15, usedSandboxes: 14 })
-    await store.refresh()
+    api.listSoloSessions.mockResolvedValueOnce({ sessions: [], maxSandboxes: 15, usedSandboxes: 14 })
+    await wrapper.get('[data-testid="sandbox-limit-refresh"]').trigger('click')
     await flushPromises()
     await wrapper.get('[data-testid="sandbox-limit-retry"]').trigger('click')
     expect(wrapper.emitted('freed')).toHaveLength(1)
     wrapper.unmount()
   })
 
-  it('shows a stop failure', async () => {
-    useSoloSessions().upsert(row('a', 'running'))
-    api.stopSoloSession.mockRejectedValueOnce(new Error('backup unavailable'))
-    const wrapper = mountModal()
-    await flushPromises()
-    await wrapper.get('[data-testid="solo-limit-stop-a"]').trigger('click')
-    await flushPromises()
-    expect(wrapper.text()).toContain('backup unavailable')
-  })
-
-  it('shows workspace-wide usage, failed sessions holding a sandbox and slots held by others', async () => {
+  it('deduplicates known bindings if the inventory is unavailable', async () => {
     const store = useSoloSessions()
-    store.upsert(row('mine', 'running'))
+    api.listSandboxes.mockRejectedValueOnce(new Error('offline'))
+    store.upsert(row('mine', 'running', { sandboxId: 4 }))
+    store.upsert(row('peer', 'running', { sandboxId: 4 }))
     store.upsert(row('broken', 'error', { sandboxId: 7 }))
     store.upsert(row('gone', 'error'))
     store.usedSandboxes.value = 4
@@ -110,9 +118,10 @@ describe('SoloLimitModal', () => {
     const wrapper = mountModal()
     await flushPromises()
     expect(wrapper.text()).toContain('已用 4 / 4')
-    const titles = wrapper.findAll('li').map((li) => li.text())
-    expect(titles.some((t) => t.includes('broken'))).toBe(true)
-    expect(titles.some((t) => t.includes('gone'))).toBe(false)
+    expect(wrapper.findAll('li')).toHaveLength(2)
+    expect(wrapper.text()).toContain('broken')
+    expect(wrapper.text()).not.toContain('gone')
     expect(wrapper.get('[data-testid="solo-limit-others"]').text()).toContain('2')
+    wrapper.unmount()
   })
 })

@@ -192,20 +192,30 @@ func (s *Service) Retry(ctx context.Context, user, projectID, spaceID string, in
 		if len(exclude) == len(t.Repos) {
 			return api.Space{}, invalid("cannot exclude every repository")
 		}
-		if err := s.checkExcluded(ctx, project, t, exclude); err != nil {
+		if err := s.checkAbsent(ctx, project, t, exclude); err != nil {
 			return api.Space{}, err
 		}
 		t.Repos = slices.DeleteFunc(t.Repos, func(r api.Repo) bool { return exclude[r.RepositoryID] })
 		t.Ready = complete(&t)
 	}
 	retry := make(map[string]bool, len(in.Repos))
+	changed := make(map[string]bool)
+	original := t
+	original.Repos = slices.Clone(t.Repos)
 	for _, pick := range in.Repos {
 		member := findRepo(t, pick.RepositoryID)
 		if retry[pick.RepositoryID] || member == nil || member.Ready {
 			return api.Space{}, invalid("retry must select failed members only")
 		}
 		retry[pick.RepositoryID] = true
+		before := *member
 		applyRetryPick(member, pick)
+		if member.BaseRef != before.BaseRef || member.Branch != before.Branch || member.AutoBranch != before.AutoBranch {
+			changed[pick.RepositoryID] = true
+		}
+	}
+	if err := s.checkAbsent(ctx, project, original, changed); err != nil {
+		return api.Space{}, err
 	}
 	parent, err := s.space(ctx, project, t.ParentID)
 	if err != nil {
@@ -244,10 +254,10 @@ func applyRetryPick(member *api.Repo, pick api.RetryPick) {
 
 // Only uncertain checkouts need a sandbox read. A confirmed branch or base
 // error remains excludable offline. Never orphan files after a lost reply.
-func (s *Service) checkExcluded(ctx context.Context, project store.Project, t store.TaskSpace, exclude map[string]bool) error {
+func (s *Service) checkAbsent(ctx context.Context, project store.Project, t store.TaskSpace, selected map[string]bool) error {
 	var checks []sandboxgw.CheckoutInput
 	for _, member := range t.Repos {
-		if !exclude[member.RepositoryID] {
+		if !selected[member.RepositoryID] {
 			continue
 		}
 		switch member.Error {
@@ -256,7 +266,7 @@ func (s *Service) checkExcluded(ctx context.Context, project store.Project, t st
 			if err != nil {
 				return err
 			}
-			checks = append(checks, sandboxgw.CheckoutInput{Worktree: tree, AutoBranch: member.AutoBranch})
+			checks = append(checks, sandboxgw.CheckoutInput{Worktree: tree, AutoBranch: member.AutoBranch, BaseRef: member.BaseRef})
 		}
 	}
 	if len(checks) == 0 {
@@ -270,7 +280,7 @@ func (s *Service) checkExcluded(ctx context.Context, project store.Project, t st
 	for _, check := range checks {
 		receipt, err := sb.CheckoutReceipt(ctx, check)
 		if err != nil || receipt.BaseSHA != "" {
-			return conflict("checkout may already exist. Retry the repository before excluding it")
+			return conflict("checkout may already exist. Retry the original checkout before changing the selection")
 		}
 	}
 	return nil

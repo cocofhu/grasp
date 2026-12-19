@@ -23,10 +23,21 @@ export interface Delivery {
 // the original draft even after a navigation.
 export const drafts = shallowReactive(new Map<string, Draft>())
 export const deliveries = ref(new Map<string, Delivery[]>())
+// The home composer can unmount while either POST is still in flight.
+// A restored draft retains this ID only until its next edit.
+export interface HomeSubmission {
+  id: string
+  snapshot: Draft
+  pending: boolean
+  attempt?: { key: string; requestId: string }
+  error?: string
+}
+export const homeSubmissions = shallowReactive(new Map<string, HomeSubmission>())
 let epoch = 0
 export function discardDrafts() {
   epoch++
   drafts.clear()
+  homeSubmissions.clear()
   deliveries.value.clear()
 }
 const { user } = useAuth()

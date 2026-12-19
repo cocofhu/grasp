@@ -52,6 +52,14 @@ func TestHandoffCancelBeforeRecovery(t *testing.T) {
 					t.Fatalf("failed clear did not roll back: %v, %v, %v", err, states, readErr)
 				}
 			}
+			if tc.marker == nil {
+				err := restarted.Cancel(row.ID, row.UserID)
+				pending, started := pendingTurnCount(t, restarted, row.ID)
+				if err == nil || pending != 1 || started != 1 || !restarted.runtime.Deferred(row.ID) {
+					t.Fatalf("lost dispatch before reconnect: %v, pending=%d started=%d", err, pending, started)
+				}
+				return
+			}
 			if err := restarted.Cancel(row.ID, row.UserID); err != nil {
 				t.Fatal(err)
 			}

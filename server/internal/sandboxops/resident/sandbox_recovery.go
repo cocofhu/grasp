@@ -77,7 +77,10 @@ func (s *Service) idleDue(row *sandboxrecord.Resident, now time.Time) bool {
 
 // modelBusy reports control-plane turns and queued requests.
 func (s *Service) modelBusy(row *sandboxrecord.Resident) bool {
-	return s.soloBusy != nil && s.soloBusy(row.ID)
+	s.mu.Lock()
+	used := s.projectUses[row.ID] > 0
+	s.mu.Unlock()
+	return used || s.soloBusy != nil && s.soloBusy(row.ID)
 }
 
 func (s *Service) recheckBeforeRelease(ctx context.Context, row *sandboxrecord.Resident, sb *sandbox.Sandbox, idleSince time.Time, automatic bool) error {

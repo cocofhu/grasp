@@ -175,7 +175,7 @@ func TestLostCheckoutReceiptNeverOrphansAWorktree(t *testing.T) {
 			}
 			return out, err
 		})
-		child := f.create(api.SpaceInput{Name: "Network"})
+		child := f.create(api.SpaceInput{Name: "Network", Repos: []api.Pick{{RepositoryID: "web", BaseRef: "main"}, {RepositoryID: "api"}}})
 		reset()
 		if lose == 1 {
 			if !child.Ready || !child.Repos[0].Ready {
@@ -188,9 +188,10 @@ func TestLostCheckoutReceiptNeverOrphansAWorktree(t *testing.T) {
 		}
 		route := f.spaces() + "/" + child.ID + "/retry"
 		request(t, f.router, "alice", "POST", route, api.RetryInput{Exclude: []string{"web"}}, 409, nil)
+		request(t, f.router, "alice", "POST", route, `{"repos":[{"repositoryId":"web","baseRef":"release"}]}`, 409, nil)
 		var ready api.Space
 		request(t, f.router, "alice", "POST", route, api.RetryInput{}, 200, &ready)
-		if !ready.Ready || len(ready.Repos) != 2 || ready.Repos[0].Branch != "network" {
+		if !ready.Ready || len(ready.Repos) != 2 || ready.Repos[0].Branch != "network" || ready.Repos[0].BaseRef != "main" {
 			t.Fatal("receipt could not be reattached")
 		}
 	}

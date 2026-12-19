@@ -160,3 +160,76 @@ func TestAdmissionRechecksLostAllocationAfterGatewayReturns(t *testing.T) {
 		t.Fatalf("expected a single guest: %d %v", len(guests), err)
 	}
 }
+
+func TestStartupAdoptsPausedGuestsWithoutHoldingQuota(t *testing.T) {
+	for _, state := range []models.SandboxStatus{models.SandboxStatusRunning, models.SandboxStatusCreating, models.SandboxStatusError} {
+		t.Run(string(state), func(t *testing.T) {
+			ctx := t.Context()
+			ds := &dockerState{}
+			svc := newSandboxService(t, newTestDB(t), ds)
+			svc.SetMaxSandboxes(1)
+			row := sandboxrecord.Resident{Name: "original", ProjectOwner: "alice", ProjectID: new("shop"), Token: "kept",
+				Status: state, Purpose: models.SandboxPurposeSolo}
+			actual := row.Name
+			if state != models.SandboxStatusRunning {
+				actual = "retained"
+				row.StartState = models.SandboxStartChecking
+			}
+			if err := svc.createSandboxRow(&row); err != nil {
+				t.Fatal(err)
+			}
+			ds.fg.Driver = "e2b"
+			ds.fg.SetStatus(actual, "stopped")
+			ds.fg.SetLabel(actual, sandbox.CorrelationNameKey(), row.Name)
+			svc.ReconcileOnStartup(ctx, nil)
+			svc.RecoverSoloSandboxes(ctx)
+			if cap, err := svc.Capacity(); err != nil || cap.Used != 0 {
+				t.Fatalf("paused guest took quota: %+v %v", cap, err)
+			}
+			got, err := svc.ProjectSandbox(ctx, "alice", "shop", nil)
+			if err != nil || got.Status != models.SandboxStatusStopped || got.StartState != models.SandboxStartNormal ||
+				got.ID != row.ID || got.Name != actual || got.Token != row.Token {
+				t.Fatalf("lost the paused instance: %+v, %v", got, err)
+			}
+			if err := svc.EnsureSoloRunning(ctx, row.ID); err != nil {
+				t.Fatal(err)
+			}
+			if cap, err := svc.Capacity(); err != nil || cap.Used != 1 {
+				t.Fatalf("did not reserve capacity on resume: %+v %v", cap, err)
+			}
+		})
+	}
+}
+
+func TestProjectSetupProtectsGuestWithoutBlockingTurns(t *testing.T) {
+	svc := newSandboxService(t, newTestDB(t), &dockerState{})
+	ctx := t.Context()
+	_, release, err := svc.AcquireProject(ctx, "alice", "shop", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	row, err := svc.ProjectSandbox(ctx, "alice", "shop", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	admission, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	if err := svc.EnsureSoloRunning(admission, row.ID); err != nil {
+		t.Fatalf("turn admission blocked behind setup: %v", err)
+	}
+	_, second, err := svc.AcquireProject(admission, "alice", "shop", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer second()
+	release()
+	release()
+	if !svc.modelBusy(row) || svc.Reclaim(ctx, row.ID) == nil || svc.Destroy(ctx, row.ID) == nil {
+		t.Fatal("guest was not protected for the remaining operation")
+	}
+	second()
+	if svc.modelBusy(row) {
+		t.Fatal("finished setup still holds the guest")
+	}
+}

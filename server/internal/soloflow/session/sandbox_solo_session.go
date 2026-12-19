@@ -640,6 +640,9 @@ func (s *SoloService) Delete(ctx context.Context, id, user string) error {
 	if row.Status == models.SoloStatusStarting || row.Status == models.SoloStatusRunning || row.Status == models.SoloStatusStopping {
 		return soloErr(http.StatusConflict, apperr.SessionCloseRequired, "close the session before deleting it")
 	}
+	if err := s.checkSessionIdle(id); err != nil {
+		return err
+	}
 	if err := s.deleteSessionRows(ctx, row); err != nil {
 		return err
 	}

@@ -53,6 +53,7 @@ After file copying, the script runs in the new worktree using Bash with `-e` and
 - **Branch name taken**. If the client is ready but the API checkout failed, change the API branch and choose **Retry failed repositories only**. The client worktree and its edits stay in place. Choose **Exclude** to drop a failed repository you no longer need. You cannot exclude the last repository.
 - **Optional checkout failed**. Agents creating workspaces over MCP can set `required: false` on individual repositories. If all required checkouts are ready, continue in the successful repositories and fix the optional one later. If every checkout failed, recover at least one first.
 - **Missing or ambiguous base**. Enter a commit ID or a full reference such as `refs/heads/main`. For clone failures, check the URL and credentials.
+- **Connection lost during checkout**. Retry with the original base and branch to recover an existing checkout. Changing either conflicts with a worktree that was already created. Create another workspace if you need a different starting point.
 - **Unsafe directory**. Preserve the files and inspect the Git links. After a restore, run `git worktree list`, `git branch --show-current` and `git status --short` in the affected repository to verify paths, branches and local changes.
 - **Setup script or copy failed**. Check the log, the include file, and any files the script already created. Correct the issue and choose **Retry setup**. This repeats copying and the configured commands in the existing worktree.
 
@@ -72,3 +73,5 @@ Choose **Hide workspace** to tidy the sidebar and keep the files and conversatio
 **Delete workspace** removes the selected working directories and keeps Git branches. Close active chats and wait for setup to finish. Commit or back up local work, including untracked and ignored files. Deletion stops on unverified paths or local changes. Recognized ignored dependency and cache directories may be removed.
 
 Check the affected list before confirming. By default, direct children move to the top of the project with their descendants intact, and conversations in removed workspaces become read-only. You can separately opt to delete all nested workspaces and to permanently delete affected chats. If removal is interrupted, retry with the original choices.
+
+During removal, Grasp moves the worktrees to `.grasp-spaces/.removing/<workspace ID>/` in the project and checks each repository again. If it finds changes, it tries to move the worktrees back. If another process has recreated the original path, stop writes, check the paths with `git worktree list`, and back up files in both locations before resolving the conflict.

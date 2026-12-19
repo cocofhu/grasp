@@ -14,12 +14,64 @@ import (
 type handoffPreparationGate struct {
 	SoloResidents
 	entered atomic.Bool
+	release chan struct{}
 }
 
 func (g *handoffPreparationGate) EnsureSoloRunning(ctx context.Context, _ uint) error {
 	g.entered.Store(true)
 	<-ctx.Done()
+	if g.release != nil {
+		<-g.release
+	}
 	return ctx.Err()
+}
+
+func TestCancelIsDurableBeforeOldWorkerExits(t *testing.T) {
+	s, source := readySource(t)
+	setGrants(t, s, "agent_handoff")
+	gate := &handoffPreparationGate{SoloResidents: s.sbx, release: make(chan struct{})}
+	old := NewSoloService(s.db, gate, s.agents, s.repositories)
+	old.SetProjects(s.projects, s.env)
+	old.SetChatterForTest(newRestoreChat(false))
+	target := runWorkspaceTool(t, old, source, "agent_handoff", map[string]any{"agentName": source.AgentName, "prompt": "cancel now"})
+	id := target.TargetSessionID
+	queue := old.findQueue(id)
+	defer func() {
+		close(gate.release)
+		queue.Cancel(true)
+		waitFor(t, "old worker cleanup", queue.Idle)
+	}()
+	waitFor(t, "preparation", gate.entered.Load)
+	restore := injectSoloRestoreFailure(t, s.db, "stop")
+	err := old.Cancel(id, source.UserID)
+	restore()
+	if err == nil {
+		t.Fatal("failed checkpoint acknowledged")
+	}
+	if err := s.db.Exec(`CREATE TRIGGER skip_stop BEFORE UPDATE OF status ON solo_messages
+		BEGIN SELECT RAISE(IGNORE); END`).Error; err != nil {
+		t.Fatal(err)
+	}
+	err = old.Cancel(id, source.UserID)
+	if dropErr := s.db.Exec("DROP TRIGGER skip_stop").Error; dropErr != nil {
+		t.Fatal(dropErr)
+	}
+	if err == nil {
+		t.Fatal("skipped checkpoint acknowledged")
+	}
+	if err := old.Cancel(id, source.UserID); err != nil {
+		t.Fatal(err)
+	}
+	restarted := NewSoloService(s.db, s.sbx, s.agents, s.repositories)
+	restarted.SetProjects(s.projects, s.env)
+	after := newRestoreChat(false)
+	restarted.SetChatterForTest(after)
+	restarted.RestoreQueuedTurns()
+	rows, err := restarted.Messages(id, source.UserID)
+	if err != nil || len(rows) == 0 || rows[0].Status != models.SoloMessageStatusStopped ||
+		restarted.findQueue(id) != nil || len(after.seen()) != 0 || queue.Ready() {
+		t.Fatalf("cancelled request was replayed or not settled: %+v, %v", rows, err)
+	}
 }
 
 func TestHandoffRestartAfterActivation(t *testing.T) {

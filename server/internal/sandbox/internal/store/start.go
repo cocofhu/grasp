@@ -18,6 +18,15 @@ func (s *Records) initialStart(id uint, reservation string) *gorm.DB {
 		Where("status IN ? OR (status = ? AND start_state = ?)", []models.SandboxStatus{models.SandboxStatusCreating, models.SandboxStatusPulling}, models.SandboxStatusError, models.SandboxStartChecking)
 }
 
+// AdoptPausedStart keeps a confirmed, stopped guest under its gateway ID.
+// It must reserve capacity again before resuming the original workspace.
+func (s *Records) AdoptPausedStart(id uint, reservation, name string) bool {
+	result := s.initialStart(id, reservation).Where("start_state = ?", models.SandboxStartChecking).
+		Updates(map[string]any{"name": name, "start_state": models.SandboxStartNormal,
+			"status": models.SandboxStatusStopped, "error": ""})
+	return result.Error == nil && result.RowsAffected == 1
+}
+
 // CheckStart separates uncertain results from new launches still in progress.
 func (s *Records) CheckStart(id uint, reservation, message string) error {
 	return s.initialStart(id, reservation).Updates(map[string]any{

@@ -397,6 +397,31 @@ func (r *Runtime[C]) RetryDeferredRestores(sandboxID uint) {
 	}
 }
 
+func recoveringTurn() error {
+	return apperr.New(http.StatusServiceUnavailable, apperr.SessionRecovering, "waiting to reconnect to the active turn", nil)
+}
+
+// CancelDeferred cannot acknowledge cancellation of a possibly live guest
+// operation until a worker has reattached. Keep its recovery record intact.
+func (r *Runtime[C]) CancelDeferred(id string) error {
+	r.restoreMu.Lock()
+	defer r.restoreMu.Unlock()
+	if !r.recoveryPendingLocked(id) {
+		return nil
+	}
+	if r.ports.CanResume == nil || r.ports.CanResume() {
+		return r.clearDeferredLocked(id, func(started bool, payload []byte) (bool, error) {
+			var q Turn
+			if json.Unmarshal(payload, &q) != nil || !q.ResumeStartedAt.IsZero() ||
+				started && q.HandoffContextID == nil {
+				return false, recoveringTurn()
+			}
+			return true, nil
+		})
+	}
+	return r.clearDeferredLocked(id, undispatchedHandoff)
+}
+
 // ClearDeferred drops the saved queue before an ended session can recover it.
 func (r *Runtime[C]) ClearDeferred(id string) error {
 	r.restoreMu.Lock()
@@ -407,13 +432,17 @@ func (r *Runtime[C]) ClearDeferred(id string) error {
 	return r.clearDeferredLocked(id, undispatchedHandoff)
 }
 
-func undispatchedHandoff(payload []byte) bool {
+func undispatchedHandoff(started bool, payload []byte) (bool, error) {
 	var q Turn
-	return json.Unmarshal(payload, &q) == nil && q.HandoffContextID != nil && q.ResumeStartedAt.IsZero()
+	return !started || json.Unmarshal(payload, &q) == nil && q.HandoffContextID != nil && q.ResumeStartedAt.IsZero(), nil
 }
 
-func (r *Runtime[C]) clearDeferredLocked(id string, undispatched func([]byte) bool) error {
-	if err := r.pending.Clear(PendingSurface, id, undispatched); err != nil {
+func (r *Runtime[C]) clearDeferredLocked(id string, policy chatsession.ClearPolicy) error {
+	if err := r.pending.Clear(PendingSurface, id, policy); err != nil {
+		var appErr *apperr.Error
+		if errors.As(err, &appErr) {
+			return err
+		}
 		log.Warn().Err(err).Str("session", id).Msg("solo: clear deferred queue failed")
 		return apperr.Wrap(err, http.StatusServiceUnavailable, apperr.APIServiceUnavailable, "could not clear the message queue", nil)
 	}

@@ -3,11 +3,14 @@ package session
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"net/http"
 	"sync"
 	"testing"
 	"time"
 
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+	"github.com/cocofhu/grasp/internal/apperr"
 	artifactapi "github.com/cocofhu/grasp/internal/artifact/api"
 	"github.com/cocofhu/grasp/internal/chatsession"
 	"github.com/cocofhu/grasp/internal/models"
@@ -77,6 +80,34 @@ func savedGuestOperation(t *testing.T, result error, reset string) (*SoloService
 func TestRecoveredGuestOperation(t *testing.T) {
 	t.Run("live", func(t *testing.T) { checkRecoveredGuest(t, nil) })
 	t.Run("lost", func(t *testing.T) { checkRecoveredGuest(t, sandbox.ErrTurnUnavailable) })
+}
+
+func TestCancelRetainsGuestOperationUntilReconnected(t *testing.T) {
+	s, row, g := savedGuestOperation(t, nil, "")
+	defer close(g.proceed)
+	var problem *apperr.Error
+	if err := s.Cancel(row.ID, row.UserID); !errors.As(err, &problem) || problem.Code != apperr.SessionRecovering || problem.Status != http.StatusServiceUnavailable {
+		t.Fatalf("expected a retryable recovery error, got %v", err)
+	}
+	if pending, started := pendingTurnCount(t, s, row.ID); pending != 1 || started != 1 {
+		t.Fatalf("lost the guest operation: %d %d", pending, started)
+	}
+	s.RestoreQueuedTurns()
+	select {
+	case key := <-g.entered:
+		if key != "chat/request" {
+			t.Fatal(key)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("did not reattach")
+	}
+	if err := s.Cancel(row.ID, row.UserID); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "cancelled after reattach", s.findQueue(row.ID).Idle)
+	if start, err := s.UnfinishedTurnStart(row.ID, "request"); err != nil || !start.IsZero() {
+		t.Fatalf("guest operation was not settled: %v %v", start, err)
+	}
 }
 
 func checkRecoveredGuest(t *testing.T, result error) {

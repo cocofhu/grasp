@@ -214,6 +214,54 @@ describe('project dashboard', () => {
     w.unmount()
   })
 
+  it.each([false, true])('keeps one submission through remount and preserves newer edits (%s)', async (edit) => {
+    let finish!: () => void
+    vi.mocked(api.sendSoloTurn).mockImplementationOnce(() => new Promise(resolve => {
+      finish = () => resolve({ userMsgId: 'first' } as never)
+    }))
+    const first = await render()
+    await first.wrapper.get('[data-testid="home-input"]').setValue('Original')
+    await first.wrapper.get('[data-testid="home-send"]').trigger('click')
+    await flushPromises()
+    first.wrapper.unmount()
+    const { wrapper, router } = await render()
+    const input = wrapper.get<HTMLTextAreaElement>('[data-testid="home-input"]')
+    await wrapper.get('[data-testid="home-send"]').trigger('click')
+    expect(api.createSoloSession).toHaveBeenCalledTimes(1)
+    if (edit) {
+      await input.setValue('New draft')
+      useProjects().selection.value = 'shop'
+      await flushPromises()
+    }
+    finish()
+    await flushPromises()
+    useProjects().selection.value = 'notes'
+    await flushPromises()
+    expect(input.element.value).toBe(edit ? 'New draft' : '')
+    expect(router.currentRoute.value.path).toBe('/dashboard')
+    if (!edit) await wrapper.get('[data-testid="home-send"]').trigger('click')
+    expect(api.sendSoloTurn).toHaveBeenCalledTimes(1)
+    expect(api.sendSoloTurn).toHaveBeenCalledWith('new', expect.objectContaining({ text: 'Original' }))
+    wrapper.unmount()
+  })
+
+  it('retries an unchanged home draft with its original creation ID after navigation', async () => {
+    vi.mocked(api.createSoloSession).mockRejectedValueOnce(new Error('lost response'))
+    const first = await render()
+    await first.wrapper.get('[data-testid="home-input"]').setValue('Original')
+    await first.wrapper.get('[data-testid="home-send"]').trigger('click')
+    await flushPromises()
+    first.wrapper.unmount()
+    const { wrapper } = await render()
+    await wrapper.get('[data-testid="home-send"]').trigger('click')
+    await flushPromises()
+    const calls = vi.mocked(api.createSoloSession).mock.calls
+    expect(calls).toHaveLength(2)
+    expect(calls[1]).toEqual(calls[0])
+    expect(api.sendSoloTurn).toHaveBeenCalledTimes(1)
+    wrapper.unmount()
+  })
+
   it('returns to the correct draft when switching the composer between projects', async () => {
     const { wrapper: w } = await render()
     const input = w.get('[data-testid="home-input"]')
@@ -255,6 +303,9 @@ describe('project dashboard', () => {
     await w.get('[data-testid="workspace-create"]').trigger('click')
     await flushPromises()
     expect(w.get('[role=alert]').text()).toContain('offline')
+    vi.mocked(api.listProjects).mockResolvedValue({ projects: [{ ...shop, id: 'empty', name: 'Empty' }, ...projects] })
+    await useProjects().refresh()
+    expect(useProjects().selection.value).toBe('notes')
     await w.get('[data-testid="workspace-create"]').trigger('click')
     await flushPromises()
     expect(create).toHaveBeenCalledTimes(2)

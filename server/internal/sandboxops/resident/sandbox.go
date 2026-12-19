@@ -84,6 +84,9 @@ type Service struct {
 	soloRecoveryLocks sync.Map
 	// modelActive tracks model turns concurrent with an idle-reclamation probe.
 	modelActive map[uint]time.Time
+	// projectUses protects Git and setup operations without holding the
+	// recovery mutex across long guest commands.
+	projectUses map[uint]int
 	// externalSessions counts open user connections (SSH gateway) per sandbox;
 	// externalEnded is when the last one closed and restarts the idle interval.
 	externalSessions map[uint]int

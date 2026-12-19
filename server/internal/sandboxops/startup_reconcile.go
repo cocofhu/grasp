@@ -118,7 +118,12 @@ func (s StartupReconciler) observe(ctx context.Context, mgr *sandbox.Manager, ro
 	switch status {
 	case string(models.SandboxObservationRunning):
 		return s.attach(ctx, mgr, row, guest.ID)
-	case string(models.SandboxObservationStopped), string(models.SandboxObservationExited), string(models.SandboxObservationNotFound), string(models.SandboxObservationError):
+	case string(models.SandboxObservationStopped), string(models.SandboxObservationExited):
+		if checking {
+			return s.Records.AdoptPausedStart(row.ID, row.Name, guest.ID)
+		}
+		return s.Records.RecordPaused(row.ID, row.Name)
+	case string(models.SandboxObservationNotFound), string(models.SandboxObservationError):
 		reason := "guest status: " + status
 		if !checking {
 			return s.Records.RecordSoloRecoveryFailure(row.ID, reason) == nil

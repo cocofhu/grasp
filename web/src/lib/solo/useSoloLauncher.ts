@@ -5,7 +5,7 @@ import { loadCliModels } from '@/lib/agent/cliCatalog'
 import type { Agent, CliCatalogModel, CredentialItem, ModelConfiguration, ModelConnection, SoloSession } from '@/lib/api/apiTypes'
 import type { Space } from '@/lib/api/clients/projectsClient'
 import { newClientMessageId } from '@/lib/chat/clientMessageId'
-import { recordDelivery, type Draft } from './sessionDrafts'
+import { recordDelivery, type Draft, type HomeSubmission } from './sessionDrafts'
 import { useAuth } from '@/lib/composables/useAuth'
 import { boundModelChoices, configurationCatalog, defaultReasoningEffort, listedEfforts } from './configuredModels'
 import { parseModelRoute, boundConfigurationIds, effectiveModelAgent } from '@/lib/agent/modelBindings'
@@ -161,7 +161,7 @@ export function useSoloLauncher() {
   // has a separate id and delivery receipt, even when the session is new.
   let attempt: { key: string; requestId: string } | undefined
   const { user } = useAuth()
-  async function start(space: Space, draft?: Draft, title = '') {
+  async function start(space: Space, draft?: Draft, title = '', submission?: HomeSubmission) {
     if (creating.value || !space.ready) return null
     error.value = ''
     const settings = prepare()
@@ -169,15 +169,18 @@ export function useSoloLauncher() {
     const owner = user.value?.username
     const input = { ...settings, projectId: space.projectId, spaceId: space.id, title: title.trim() || undefined }
     const key = JSON.stringify(input)
-    if (attempt?.key !== key) attempt = { key, requestId: newClientMessageId() }
+    const previous = submission ? submission.attempt : attempt
+    const request = previous?.key === key ? previous : { key, requestId: newClientMessageId() }
+    if (submission) submission.attempt = request
+    else attempt = request
     creating.value = true
     try {
-      const row = await api.createSoloSession({ ...input, requestId: attempt.requestId })
+      const row = await api.createSoloSession({ ...input, requestId: request.requestId })
       attempt = undefined
       if (user.value?.username !== owner) return null
       store.upsert(row)
       if (draft && (draft.text.trim() || draft.images.length || draft.tokens.length)) {
-        const clientMessageId = newClientMessageId()
+        const clientMessageId = submission?.id ?? newClientMessageId()
         try {
           await api.sendSoloTurn(row.id, {
             clientMessageId,

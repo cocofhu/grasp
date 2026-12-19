@@ -34,7 +34,10 @@ func (s *Records) SessionsUsingSandbox(sandboxID uint) []string {
 // and before a final reply was committed. An attachment placeholder is not
 // a completed reply, and must survive reconnection.
 func (s *Records) UnfinishedTurnStart(sessionID, turnID string) (time.Time, error) {
-	db := s.connection()
+	return unfinishedTurnStart(s.connection(), sessionID, turnID)
+}
+
+func unfinishedTurnStart(db *gorm.DB, sessionID, turnID string) (time.Time, error) {
 	var user models.SoloMessage
 	err := db.Select("created_at").Where("session_id = ? AND id = ? AND role = ?", sessionID, turnID, models.SoloMessageRoleUser).
 		Where("status IS NULL OR status = ?", models.SoloMessageStatusUnset).
@@ -45,6 +48,31 @@ func (s *Records) UnfinishedTurnStart(sessionID, turnID string) (time.Time, erro
 		return time.Time{}, nil
 	}
 	return user.CreatedAt, err
+}
+
+// StopPreparingInput persists cancellation before dispatch. A replaced
+// worker must not overwrite a reply already settled by its successor.
+func (s *Records) StopPreparingInput(sessionID, turnID string) error {
+	return s.connection().Transaction(func(tx *gorm.DB) error {
+		if err := lockTurnSession(tx, sessionID); err != nil {
+			return err
+		}
+		started, err := unfinishedTurnStart(tx, sessionID, turnID)
+		if err != nil || started.IsZero() {
+			return err
+		}
+		stopped := tx.Model(&models.SoloMessage{}).
+			Where("session_id = ? AND id = ? AND role = ?", sessionID, turnID, models.SoloMessageRoleUser).
+			Where("status IS NULL OR status = ?", models.SoloMessageStatusUnset).
+			Update("status", models.SoloMessageStatusStopped)
+		if stopped.Error != nil {
+			return stopped.Error
+		}
+		if stopped.RowsAffected != 1 {
+			return errors.New("handoff cancellation was not saved")
+		}
+		return nil
+	})
 }
 
 // SettleInterruptedTurn closes a turn the restart cut off. It reports false
@@ -63,6 +91,9 @@ func (s *Records) SettleInterruptedTurn(sessionID, turnID string) (bool, error) 
 	}
 	reason := prompts.Text(s.SessionLanguage(sessionID), prompts.StatusRestartStopped, nil)
 	return true, db.Transaction(func(tx *gorm.DB) error {
+		if err := lockTurnSession(tx, sessionID); err != nil {
+			return err
+		}
 		return stopInterruptedTurn(tx, user, reason)
 	})
 }

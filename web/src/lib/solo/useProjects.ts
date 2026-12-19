@@ -83,10 +83,7 @@ function save(row: Project | Space) {
   if ('spaces' in row) {
     const index = projects.value.findIndex((project) => project.id === row.id)
     if (index >= 0) projects.value.splice(index, 1, row)
-    else {
-      projects.value.unshift(row)
-      selection.value = row.id
-    }
+    else projects.value.unshift(row)
     return
   }
   const target = projects.value.find((project) => project.id === row.projectId)

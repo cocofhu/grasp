@@ -2225,7 +2225,8 @@
       "closeSession": "关闭",
       "limitTitle": "沙箱已达上限",
       "limitHint": "最多同时运行 {max} 个沙箱。停止一个空闲环境后再试。",
-      "limitUsage": "全部沙箱已用 {used} / {max} 个名额。停止一个空闲环境，或取消不再需要的运行后再试。",
+      "limitUsage": "全部沙箱已用 {used} / {max} 个名额。同一项目的会话共享沙箱。请前往沙箱管理停止空闲沙箱后重试。",
+      "manageSandboxes": "管理沙箱",
       "limitOthers": "另有 {count} 个名额由其他沙箱占用或仍在清理中。",
       "limitFreed": "已有空位，可以重新启动了",
       "status": {

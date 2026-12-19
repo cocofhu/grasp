@@ -1,6 +1,6 @@
-def removable_tree(row, caches):
+def removable_tree(row, caches, parent):
     base = base_repo(row)
-    tree = linked(base, row)
+    tree = linked(base, row, parent=parent)
     meta, moved = link_metadata(base, tree)
     require(not moved and not any((meta / name).exists() for name in (
         "locked", "index.lock", "MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD",
@@ -28,33 +28,70 @@ def removable_tree(row, caches):
     return base, tree
 
 
-def remove_worktrees(data):
+def removal_plan(data):
     require(data["spaces"])
-    trees = []
-    directories = []
     for item in data["spaces"]:
         space_id = item["space"]
         require(UUID.fullmatch(space_id))
         parent = ROOT / SPACES / space_id
-        require(parent.resolve() == parent)
-        if item["allowMissing"] and not parent.exists():
+        staging = ROOT / SPACES / ".removing" / space_id
+        require(parent.resolve() == parent and staging.resolve() == staging)
+        resume = item["allowMissing"]
+        if resume and not parent.exists() and not staging.exists():
             continue
-        directories.append(space(space_id))
+        parent = space(space_id)
         members = {row["repo"]: row for row in item["trees"]}
-        remaining = {p.name for p in parent.iterdir()}
-        require(remaining <= members.keys(), "dirty")
+        live = {p.name for p in parent.iterdir()}
+        staged = set()
+        if staging.exists():
+            require(resume)
+            staged = {p.name for p in directory(staging).iterdir()}
+        require(not live & staged and live | staged <= members.keys(), "dirty")
+        trees = []
         for name, row in members.items():
             require(row["space"] == space_id)
-            if item["allowMissing"] and name not in remaining:
+            if resume and name not in live | staged:
                 continue
-            trees.append(removable_tree(row, data["caches"]))
+            base, tree = removable_tree(row, data["caches"], staging if name in staged else parent)
+            trees.append((row, base, tree))
+        yield parent, staging, trees
 
-    if not data["checkOnly"]:
-        for base, tree in trees:
-            # Never use --force or delete a branch. Even commits that have not
-            # been merged stay reachable through the original named ref.
-            git(base, "worktree", "remove", "--", str(tree))
-        for parent in directories:
-            # A concurrent extra file must block cleanup instead of being lost.
+
+def remove_worktrees(data):
+    plan = list(removal_plan(data))
+    if data["checkOnly"]:
+        return True
+
+    # Move each checkout with Git so the administrative backlink stays
+    # valid. A crash between moves leaves a deterministic path for retry.
+    # Do not unlink anything until every isolated checkout passes again.
+    parked = []
+    try:
+        for parent, staging, trees in plan:
+            directory(staging.parent, create=True)
+            directory(staging, create=True)
+            for row, base, tree in trees:
+                target = staging / tree.name
+                if tree != target:
+                    require(not os.path.lexists(target))
+                    git(base, "worktree", "move", "--", str(tree), str(target))
+                parked.append((row, base, target, parent / tree.name))
+        for row, base, target, original in parked:
+            removable_tree(row, data["caches"], target.parent)
+        for parent, staging, trees in plan:
+            require(not any(parent.iterdir()), "dirty")
+        for row, base, target, original in parked:
+            # Never force removal or delete branch refs. Writes to the old
+            # pathname can no longer land in the directory Git removes.
+            git(base, "worktree", "remove", "--", str(target))
+        for parent, staging, trees in plan:
+            staging.rmdir()
             parent.rmdir()
+    except Exception:
+        # Never overwrite a concurrently recreated path. If a move back
+        # fails, leave the worktree in .removing for recovery or retry.
+        for _, base, target, original in reversed(parked):
+            if target.is_dir() and not target.is_symlink() and not os.path.lexists(original):
+                git(base, "worktree", "move", "--", str(target), str(original), allow_failure=True)
+        raise
     return True

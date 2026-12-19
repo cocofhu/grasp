@@ -122,6 +122,9 @@ type Config[T any] struct {
 	// CancelTurn asks the runtime to stop its turn (e.g. ACP cancel). Cancel
 	// calls it even with no active item, to stop a turn started elsewhere.
 	CancelTurn func()
+	// BeforeCancel runs under the same state lock as CheckpointActive.
+	// A failure must leave the active worker free to proceed or retry.
+	BeforeCancel func(T, []T) error
 	// SteerTurn (optional) offers a pending item to the active turn (Steer).
 	// It runs under the transition gate and must return once ctx ends, which
 	// happens on cancel and shortly after the active turn ends; without it
@@ -422,6 +425,13 @@ func (s *Session[T]) cancel(clearQueue bool, turnID string) (bool, error) {
 		s.mu.Unlock()
 		s.transitionMu.Unlock()
 		return false, nil
+	}
+	if s.cfg.BeforeCancel != nil {
+		if err := s.cfg.BeforeCancel(s.active, s.queue); err != nil {
+			s.mu.Unlock()
+			s.transitionMu.Unlock()
+			return false, err
+		}
 	}
 	var dropped []T
 	if clearQueue && len(s.queue) > 0 {

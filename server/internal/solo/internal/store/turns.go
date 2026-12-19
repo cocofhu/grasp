@@ -13,6 +13,13 @@ import (
 	"github.com/cocofhu/grasp/internal/models"
 )
 
+// Serialize transcript writes with permanent deletion, including workers
+// still winding down in a previous controller process.
+func lockTurnSession(tx *gorm.DB, id string) error {
+	return tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("id").
+		Take(&models.SoloSession{}, "id = ?", id).Error
+}
+
 // RecordPreparationFailure leaves a reply even when the CLI never starts. The
 // transcript renders failures on assistant rows, including after a reload.
 func (s *Records) RecordPreparationFailure(ctx context.Context, sessionID, turnID, contextID string, started time.Time, err error, render func(lang.Tag, error) string) {
@@ -21,14 +28,21 @@ func (s *Records) RecordPreparationFailure(ctx context.Context, sessionID, turnI
 		status = models.SoloMessageStatusStopped
 	}
 	errText := render(s.SessionLanguage(sessionID), err)
-	s.connection().Model(&models.SoloMessage{}).Where("id = ?", turnID).
-		Updates(map[string]any{"status": status, "error": errText})
 	reply := models.SoloMessage{
 		ID: "reply:" + turnID, TurnID: turnID, SessionID: sessionID, ContextID: contextID, Role: models.SoloMessageRoleAssistant,
 		Status: status, Error: errText, DurationMs: time.Since(started).Milliseconds(),
 	}
-	if perr := s.connection().Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "id"}},
-		DoUpdates: clause.AssignmentColumns([]string{"status", "error", "duration_ms", "turn_id"})}).Create(&reply).Error; perr != nil {
+	if perr := s.connection().Transaction(func(tx *gorm.DB) error {
+		if err := lockTurnSession(tx, sessionID); err != nil {
+			return err
+		}
+		if err := tx.Model(&models.SoloMessage{}).Where("session_id = ? AND id = ?", sessionID, turnID).
+			Updates(map[string]any{"status": status, "error": errText}).Error; err != nil {
+			return err
+		}
+		return tx.Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "id"}},
+			DoUpdates: clause.AssignmentColumns([]string{"status", "error", "duration_ms", "turn_id"})}).Create(&reply).Error
+	}); perr != nil {
 		log.Warn().Err(perr).Str("session", sessionID).Msg("solo preparation failure persist failed")
 	}
 }
@@ -66,6 +80,9 @@ func (s *Records) SaveUserMessage(sessionID string, input UserTurn, started time
 	// A resumed operation observes the saved user turn without rebinding the
 	// agent. Make ownership of its pending reset durable before dispatch.
 	err = s.connection().Transaction(func(tx *gorm.DB) error {
+		if err := lockTurnSession(tx, sessionID); err != nil {
+			return err
+		}
 		if err := tx.Create(&userMsg).Error; err != nil {
 			return err
 		}
@@ -103,6 +120,9 @@ func (s *Records) SaveTurnResult(sessionID, turnID string, started time.Time, ou
 	}
 	reply.Files = append(reply.Files, deliveries...)
 	return db.Transaction(func(tx *gorm.DB) error {
+		if err := lockTurnSession(tx, sessionID); err != nil {
+			return err
+		}
 		if out.Text != "" || len(out.Events) > 0 || out.Failed || len(reply.Files) > 0 || len(out.Questions) > 0 || len(out.Forms) > 0 {
 			// Delivery owns the placeholder's files. A tool may finish between the
 			// delivery query above and this upsert; never overwrite its attachments.

@@ -119,6 +119,9 @@ func TestRecoveryOnlyObservesMatchingUnfinishedMessages(t *testing.T) {
 	}
 	r := store.NewRecords(db)
 	now := time.Now().UTC().Truncate(time.Microsecond)
+	if err := db.Create(&models.SoloSession{ID: "a", UserID: "alice"}).Error; err != nil {
+		t.Fatal(err)
+	}
 	rows := []models.SoloMessage{
 		{ID: "turn", SessionID: "a", Role: models.SoloMessageRoleUser, CreatedAt: now},
 		{ID: "attachment", SessionID: "a", TurnID: "turn", Role: models.SoloMessageRoleAssistant},
@@ -138,5 +141,26 @@ func TestRecoveryOnlyObservesMatchingUnfinishedMessages(t *testing.T) {
 	}
 	if start, err := r.UnfinishedTurnStart("a", "turn"); err != nil || !start.IsZero() {
 		t.Fatalf("completed turn: %v %v", start, err)
+	}
+}
+
+func TestReplyCannotRecreateDeletedHistory(t *testing.T) {
+	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "delete.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := store.NewRecords(db)
+	row := models.SoloSession{ID: "gone", UserID: "alice", Status: models.SoloStatusClosed}
+	if err := db.Create(&row).Error; err != nil {
+		t.Fatal(err)
+	}
+	saved := r.SaveTurnResult(row.ID, "first", time.Now(), store.TurnResult{Text: "late output"},
+		func(context.Context, string, string) ([]models.ArtifactAttachment, error) {
+			// The other controller commits deletion while the worker collects files.
+			return nil, db.Delete(&row).Error
+		})
+	var count int64
+	if err := db.Model(&models.SoloMessage{}).Where("session_id = ?", row.ID).Count(&count).Error; err != nil || count != 0 || saved == nil {
+		t.Fatalf("late reply survived deletion: count=%d save=%v query=%v", count, saved, err)
 	}
 }

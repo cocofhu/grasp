@@ -19,6 +19,16 @@ func (s *SoloService) requireWritable(id, user string) (*models.SoloSession, err
 	return row, err
 }
 
+func (s *SoloService) checkSessionIdle(id string) error {
+	if s.runtime.SoloRecoveryPending(id) {
+		return soloErr(http.StatusConflict, apperr.SessionBusy, "session is still recovering")
+	}
+	if c := s.lookup(id); c != nil && !c.sess.Ready() {
+		return soloErr(http.StatusConflict, apperr.SessionBusy, "session is still stopping")
+	}
+	return nil
+}
+
 func (s *SoloService) inactiveWorkspaceSessions(ctx context.Context, user, projectID string, ids []string) ([]models.SoloSession, error) {
 	rows, err := s.WorkspaceSessions(ctx, user, projectID, ids)
 	if err != nil {
@@ -30,8 +40,8 @@ func (s *SoloService) inactiveWorkspaceSessions(ctx context.Context, user, proje
 		default:
 			return nil, soloErr(http.StatusConflict, apperr.SessionCloseRequired, "close sessions before workspace removal")
 		}
-		if c := s.lookup(row.ID); c != nil && !c.sess.Ready() || s.runtime.Deferred(row.ID) {
-			return nil, soloErr(http.StatusConflict, apperr.SessionBusy, "session is still stopping")
+		if err := s.checkSessionIdle(row.ID); err != nil {
+			return nil, err
 		}
 	}
 	return rows, nil

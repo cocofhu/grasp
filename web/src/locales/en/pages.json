@@ -2225,7 +2225,8 @@
       "closeSession": "Close",
       "limitTitle": "Sandbox limit reached",
       "limitHint": "Up to {max} sandboxes can run at once. Stop an idle environment and try again.",
-      "limitUsage": "{used} of {max} sandbox slots are in use. Stop an idle environment, or cancel a run you no longer need, then try again.",
+      "limitUsage": "{used} of {max} sandbox slots are in use. Chats in a project share one sandbox. Stop an idle sandbox in sandbox management and try again.",
+      "manageSandboxes": "Manage sandboxes",
       "limitOthers": "{count} more slots belong to other sandboxes or are still being released.",
       "limitFreed": "A slot is free, you can start again",
       "status": {

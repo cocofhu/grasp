@@ -113,6 +113,13 @@ func injectSoloRestoreFailure(t *testing.T, db *gorm.DB, failure string) func() 
 	}); err != nil {
 		t.Fatal(err)
 	}
+	if err := db.Callback().Update().Before("gorm:update").Register("test:stop-input", func(tx *gorm.DB) {
+		if tx.Statement.Schema != nil && tx.Statement.Schema.Name == "SoloMessage" && broken.Load() && failure == "stop" {
+			_ = tx.AddError(fault)
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
 	if err := db.Callback().Delete().Before("gorm:delete").Register("test:clear-queue", func(tx *gorm.DB) {
 		if tx.Statement.Schema != nil && tx.Statement.Schema.Name == "ChatPendingTurn" && broken.Load() && failure == "clear" {
 			_ = tx.AddError(fault)

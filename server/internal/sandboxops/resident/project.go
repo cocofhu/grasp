@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"sync"
 	"time"
 
 	"github.com/cocofhu/grasp/internal/mcp"
@@ -130,8 +131,8 @@ func (s *Service) startProject(row sandboxrecord.Resident) {
 	}
 }
 
-// AcquireProject holds the lifecycle lock only for a Git operation. Running
-// conversations remain independent, including those using the same checkout.
+// AcquireProject serializes recovery, then pins the guest while callers
+// perform Git or setup work. Other chats can enter during a long script.
 func (s *Service) AcquireProject(ctx context.Context, user, projectID string, repos []models.SessionRepo) (*sandbox.Sandbox, func(), error) {
 	row, err := s.ProjectSandbox(ctx, user, projectID, repos)
 	if err != nil {
@@ -151,7 +152,21 @@ func (s *Service) AcquireProject(ctx context.Context, user, projectID string, re
 		release()
 		return nil, nil, fmt.Errorf("open project environment: %w", err)
 	}
-	return sb, func() { s.MarkModelActivity(row.ID); release() }, nil
+	s.mu.Lock()
+	if s.projectUses == nil {
+		s.projectUses = make(map[uint]int)
+	}
+	s.projectUses[row.ID]++
+	s.mu.Unlock()
+	release()
+	return sb, sync.OnceFunc(func() {
+		s.MarkModelActivity(row.ID)
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if s.projectUses[row.ID]--; s.projectUses[row.ID] == 0 {
+			delete(s.projectUses, row.ID)
+		}
+	}), nil
 }
 
 // WorkspaceDir is the guest root from which all space paths are resolved.

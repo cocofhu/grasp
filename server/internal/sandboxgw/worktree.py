@@ -1,6 +1,7 @@
 """Git operations for a single managed project. Input is provided on stdin."""
 
 import os
+from contextlib import contextmanager
 from pathlib import Path
 import re
 import subprocess
@@ -23,12 +24,12 @@ def require(condition, error="unsafeDirectory"):
         raise Failure(error)
 
 
-def git(cwd, *args, allow_failure=False, limit=0, exit_code=False):
+def git(cwd, *args, allow_failure=False, limit=0, exit_code=False, env=GIT_ENV):
     # Server-initiated checks must not launch project hooks, diff programs or
     # text converters. Keep stdout bounded for large patches and path lists.
     cmd = ["git", "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", *args]
     with tempfile.TemporaryFile() as output:
-        ret = subprocess.run(cmd, cwd=cwd, env=GIT_ENV, stdin=subprocess.DEVNULL,
+        ret = subprocess.run(cmd, cwd=cwd, env=env, stdin=subprocess.DEVNULL,
                              stdout=subprocess.DEVNULL if exit_code else output,
                              stderr=subprocess.DEVNULL, timeout=240)
         if exit_code:
@@ -123,7 +124,7 @@ def link_metadata(base, tree):
     old = Path(backlink.read_text().strip())
     if not old.is_absolute():
         old = (meta / old).resolve()
-    require(old.parts[-4:] == (SPACES, tree.parent.name, tree.name, ".git"))
+    require(old == link or old.parts[-4:] == (SPACES, tree.parent.name, tree.name, ".git"))
     common = meta / "commondir"
     require(common.is_file() and not common.is_symlink() and
             (meta / common.read_text().strip()).resolve() == base / ".git")
@@ -139,15 +140,19 @@ def replace_link(path, value):
         os.replace(replacement, path)
 
 
-def linked(base, row, repair=False, receipt=None):
+def linked(base, row, repair=False, receipt=None, parent=None):
     if not row["space"]:
         return base
-    tree = directory(space(row["space"]) / row["repo"])
+    tree = directory((parent or space(row["space"])) / row["repo"])
     meta, moved = link_metadata(base, tree)
     marker = meta / "grasp.json"
     require(marker.is_file() and not marker.is_symlink() and marker.stat().st_size <= 1024 * 1024)
     record = json.loads(marker.read_text())
     expected = row["branch"]
+    if receipt is not None:
+        # The resolved commit alone cannot identify a retry: changing the
+        # start ref clears the cached SHA, even if the first add succeeded.
+        require(record.get("ref", "") == row["ref"], "branchConflict")
     if receipt is not None and row.get("autoBranch"):
         # A lost response may predate persisting the collision suffix. Only
         # recover the generated name from a receipt for the same request.
@@ -290,7 +295,7 @@ def checkout(row, result):
     sha = start_commit(row, source)
     changed = status(source)
     paths = [entry[3:].decode("utf-8", "replace") for entry in changed.split(b"\0") if entry]
-    result.update(space=row["space"], requestedBranch=row["branch"], base=sha,
+    result.update(space=row["space"], requestedBranch=row["branch"], ref=row["ref"], base=sha,
                   skipped=paths[:100], truncated=len(paths) > 100 or len(changed) > 65536)
     name = add_worktree(base, target, sha, row)
     result["branch"] = name
@@ -363,20 +368,91 @@ def compare(data, merge):
     require(not snapshot["dirty"] and not snapshot["targetDirty"], "dirty")
     for field in ("headSha", "targetSha", "branch", "targetBranch"):
         require(snapshot[field] == data["review"][field], "stale")
-    out = git(target, "merge", "--no-squash", "--commit", "--no-edit", "--no-overwrite-ignore", "--no-autostash",
-              source_sha, allow_failure=True)
-    if out is None:
-        require(git(target, "rev-parse", "--verify", "MERGE_HEAD", allow_failure=True) == source_sha,
-                "gitFailed")
-        return dict(conflict=True, sha=commit(target))
-    # A successful exit is insufficient if a branch-local merge option
-    # left a staged merge. Report success only for the reviewed history.
-    merged = commit(target)
-    require(branch(target) == snapshot["targetBranch"] and
-            git(target, "rev-parse", "--verify", "MERGE_HEAD", allow_failure=True) is None and
-            git(target, "merge-base", "--is-ancestor", source_sha, merged, allow_failure=True) is not None,
-            "gitFailed")
-    return dict(conflict=False, sha=merged)
+    return publish_merge(base, source, target, snapshot)
+
+
+@contextmanager
+def prepared_ref(repo, command):
+    # Git holds the ref locks until commit or EOF (abort). Checking HEAD
+    # again *after* prepare also catches a switch between two equal tips.
+    with subprocess.Popen(["git", "-c", "core.hooksPath=/dev/null", "update-ref", "--stdin"],
+                          cwd=repo, env=GIT_ENV, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                          stderr=subprocess.DEVNULL, text=True) as proc:
+        proc.stdin.write("start\n" + command + "\nprepare\n")
+        proc.stdin.flush()
+        require(proc.stdout.readline() == "start: ok\n" and
+                proc.stdout.readline() == "prepare: ok\n", "stale")
+        yield
+        proc.stdin.write("commit\n")
+        proc.stdin.flush()
+        require(proc.stdout.readline() == "commit: ok\n", "gitFailed")
+
+
+def merge_candidate(base, target_sha, source_sha):
+    ancestor = git(base, "merge-base", target_sha, source_sha)
+    require(ancestor != source_sha, "stale")
+    if ancestor == target_sha:
+        return source_sha
+    # Build a tree against immutable commits, outside both live checkouts.
+    # Only objects are shared. This also works before Git 2.38's merge-tree.
+    with tempfile.TemporaryDirectory() as scratch:
+        fmt = "sha256" if len(source_sha) == 64 else "sha1"
+        git(scratch, "init", "--quiet", "--template=", "--object-format=" + fmt)
+        env = {**GIT_ENV, "GIT_OBJECT_DIRECTORY": str(directory(base / ".git" / "objects"))}
+        git(scratch, "checkout", "--quiet", "--detach", target_sha, env=env)
+        out = git(scratch, "-c", "user.name=Review", "-c", "user.email=review@example.invalid",
+                  "merge", "--no-commit", "--no-ff", source_sha, env=env, allow_failure=True)
+        if out is None:
+            require(git(scratch, "ls-files", "--unmerged", limit=1, env=env), "gitFailed")
+            return None
+        tree = git(scratch, "write-tree", env=env)
+        return git(base, "commit-tree", tree, "-p", target_sha, "-p", source_sha,
+                   "-m", "Merge commit " + source_sha)
+
+
+def check_new_paths(target, old, new):
+    # read-tree may overwrite ignored files even for a two-tree checkout.
+    # Check additions, including renamed destinations, without enumerating
+    # every ignored file in large dependency directories.
+    limit = 4 * 1024 * 1024
+    paths = git(target, "diff-tree", "-r", "-z", "--no-renames", "--name-only",
+                "--diff-filter=A", old, new, "--", limit=limit)
+    require(len(paths) <= limit, "dirty")
+    for raw in paths.split(b"\0"):
+        if not raw:
+            continue
+        path = target
+        parts = os.fsdecode(raw).split("/")
+        for component in parts[:-1]:
+            path /= component
+            require(not path.is_symlink() and (not path.exists() or path.is_dir()), "dirty")
+        require(not os.path.lexists(path / parts[-1]), "dirty")
+
+
+def publish_merge(base, source, target, snapshot):
+    old, tip = snapshot["targetSha"], snapshot["headSha"]
+    new = merge_candidate(base, old, tip)
+    ref = "refs/heads/" + snapshot["targetBranch"]
+    # Use a separate prepared transaction on the source worktree so
+    # its own symbolic HEAD and its branch are both pinned during publish.
+    with prepared_ref(source, "verify HEAD " + tip):
+        with prepared_ref(target, f"update {ref} {new or old} {old}"):
+            require(not dirty(source) and not dirty(target), "dirty")
+            require(branch(source) == snapshot["branch"] and branch(target) == snapshot["targetBranch"]
+                    and commit(source) == tip and commit(target) == old, "stale")
+            check_new_paths(target, old, new or tip)
+            if not new:
+                # Preserve the existing conflict-resolution UX without
+                # giving merge permission to advance any branch.
+                git(target, "merge", "--no-squash", "--no-ff", "--no-commit", "--no-edit",
+                    "--no-overwrite-ignore", "--no-autostash", tip, allow_failure=True)
+                require(git(target, "rev-parse", "--verify", "MERGE_HEAD", allow_failure=True) == tip
+                        and git(target, "ls-files", "--unmerged", limit=1), "gitFailed")
+            else:
+                # Two-tree checkout refuses conflicting local tracked edits.
+                # The branch update is conditional on the reviewed old tip.
+                git(target, "read-tree", "-m", "-u", old, new)
+    return dict(conflict=new is None, sha=new or old)
 
 
 def run():

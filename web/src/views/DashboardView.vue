@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watchPostEffect } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch, watchPostEffect } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import HomeYumeCharacter from '@/components/dashboard/HomeYumeCharacter.vue'
@@ -15,12 +15,13 @@ import SoloModelSelect from '@/components/solo/SoloModelSelect.vue'
 import SoloStatusDot from '@/components/solo/SoloStatusDot.vue'
 import SoloLimitModal from '@/components/solo/SoloLimitModal.vue'
 import { useChatComposerDraft } from '@/lib/chat/useChatComposerDraft'
+import { newClientMessageId } from '@/lib/chat/clientMessageId'
 import { useBrandSettings } from '@/lib/composables/useBrandSettings'
 import { useSidebarNavigation } from '@/lib/composables/useSidebarNavigation'
 import { useChatImagePreview } from '@/lib/composables/useChatImagePreview'
 import { useSoloLauncher } from '@/lib/solo/useSoloLauncher'
 import { useSoloSessions } from '@/lib/solo/useSoloSessions'
-import { useSessionDraft, drafts } from '@/lib/solo/sessionDrafts'
+import { useSessionDraft, drafts, homeSubmissions, type HomeSubmission } from '@/lib/solo/sessionDrafts'
 import { spacePath, useProjects } from '@/lib/solo/useProjects'
 import { relTime } from '@/lib/shared/format'
 
@@ -52,8 +53,13 @@ const scope = computed(() => ({
   repositories: space.value?.repos?.map((repo) => repo.repositoryId) || [],
 }))
 const draft = useChatComposerDraft()
-const draftKey = computed(() => (space.value ? 'home:' + space.value.id : ''))
-const { capture, restore } = useSessionDraft(draftKey, draft)
+const draftKey = computed(() => (space.value ? 'home:' + space.value.projectId + ':' + space.value.id : ''))
+const { capture, restore, restored, current } = useSessionDraft(draftKey, draft)
+const submission = computed(() => homeSubmissions.get(draftKey.value))
+// A different mount may own the request. Only clear the original version.
+watch(submission, (next, prior) => {
+  if (!next && prior && restored.value === prior.id && current()) restore()
+})
 const { newRequestPending } = useSidebarNavigation()
 // The sidebar can be used before the project list and composer have mounted.
 watchPostEffect(() => {
@@ -68,6 +74,7 @@ const canSubmit = computed(
   () =>
     !!space.value?.ready &&
     !creating.value &&
+    !submission.value?.pending &&
     !!(draft.input.value.trim() || draft.attach.attachments.value.length || draft.mention.refs.value.length),
 )
 const recent = computed(() =>
@@ -85,14 +92,25 @@ let mounted = true
 async function submit() {
   if (!canSubmit.value || !space.value || draft.attach.blockSendIfOversized()) return
   const key = draftKey.value
-  const snapshot = capture()
+  const previous = submission.value
+  const request: HomeSubmission = previous && previous.id === restored.value
+    ? { ...previous, pending: true, error: '' }
+    : { id: newClientMessageId(), snapshot: JSON.parse(JSON.stringify(capture())), pending: true }
+  restored.value = request.id
+  homeSubmissions.set(key, request)
   cheerTick.value++
-  const row = await launcher.start(space.value, snapshot)
-  if (!row) return
-  drafts.delete(key)
-  if (!mounted || key !== draftKey.value) return
-  restore()
-  void router.push('/solo/' + row.id)
+  const row = await launcher.start(space.value, request.snapshot, '', request)
+  if (!current() || homeSubmissions.get(key) !== request) return
+  if (!row) {
+    homeSubmissions.set(key, { ...request, pending: false, error: error.value })
+    return
+  }
+  if (drafts.get(key)?.restoredId === request.id) drafts.delete(key)
+  homeSubmissions.delete(key)
+  if (mounted && key === draftKey.value && restored.value === request.id) {
+    restore()
+    void router.push('/solo/' + row.id)
+  }
 }
 onMounted(() => {
   void refresh()
@@ -160,7 +178,7 @@ onBeforeUnmount(() => {
               :label="t('pages.solo.chat.send')"
               testid="home-send"
               :disabled="!canSubmit"
-              :busy="creating"
+              :busy="creating || !!submission?.pending"
               @click="submit"
             />
           </template>
@@ -178,8 +196,8 @@ onBeforeUnmount(() => {
           {{ t('projects.notReady') }}
         </button>
       </div>
-      <p v-if="error || projectError" role="alert" class="my-2 text-[13px] text-err">
-        {{ error || projectError }}
+      <p v-if="error || submission?.error || projectError" role="alert" class="my-2 text-[13px] text-err">
+        {{ error || submission?.error || projectError }}
         <button v-if="projectError" @click="refresh()">{{ t('common.buttons.retry') }}</button>
       </p>
       <section v-if="recent.length" class="group-block">

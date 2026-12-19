@@ -14,7 +14,7 @@ import WorkspaceDelete from './WorkspaceDelete.vue'
 import WorktreeSetup from './WorktreeSetup.vue'
 import RepoReview from './RepoReview.vue'
 
-const { projects, manager, save, refresh } = useProjects()
+const { projects, manager, save, refresh, selection } = useProjects()
 const { t, te, locale } = useI18n()
 const router = useRouter()
 const project = computed(() => {
@@ -65,6 +65,7 @@ async function create() {
       const row = await api.createProject({ name: input.name, repos: input.repos, requestId })
       if (start !== manager.value) return
       save(row)
+      selection.value = row.id
       manager.value = undefined
       void router.push('/dashboard')
     } else {

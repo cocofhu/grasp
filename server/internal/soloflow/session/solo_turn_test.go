@@ -170,3 +170,48 @@ func TestSoloTurnUsesTheSessionLanguage(t *testing.T) {
 		t.Fatalf("first prompt = %q", first)
 	}
 }
+
+type drainingChat struct {
+	entered chan struct{}
+	release chan struct{}
+}
+
+func (c drainingChat) ChatWithTimeout(ctx context.Context, _ uint, _ string, _ []models.PromptImage, _ time.Duration, _ *models.ChatExecution, onEvent func(json.RawMessage)) (*models.TokenUsage, models.TokenUsageByModel, error) {
+	onEvent(soloChunk("guest", "agent_message_chunk", "partial answer"))
+	close(c.entered)
+	<-c.release
+	return nil, nil, ctx.Err()
+}
+
+func (drainingChat) Cancel(uint) {}
+
+func TestPermanentDeleteWaitsForReplyWriter(t *testing.T) {
+	s, row := readySource(t)
+	chat := drainingChat{entered: make(chan struct{}), release: make(chan struct{})}
+	done := sync.OnceFunc(func() { close(chat.release) })
+	defer done()
+	s.SetChatterForTest(chat)
+	if _, err := s.SendWithReferences(row.ID, row.UserID, "hold", nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-chat.entered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("worker did not start")
+	}
+	if _, err := s.Close(t.Context(), row.ID, row.UserID); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Delete(t.Context(), row.ID, row.UserID); err == nil {
+		t.Fatal("deleted a transcript while its writer was still running")
+	}
+	done()
+	waitFor(t, "writer exit", s.findQueue(row.ID).Idle)
+	if err := s.Delete(t.Context(), row.ID, row.UserID); err != nil {
+		t.Fatal(err)
+	}
+	var n int64
+	if err := s.db.Model(&models.SoloMessage{}).Where("session_id = ?", row.ID).Count(&n).Error; err != nil || n != 0 {
+		t.Fatalf("deleted transcript returned: %v %d", err, n)
+	}
+}
