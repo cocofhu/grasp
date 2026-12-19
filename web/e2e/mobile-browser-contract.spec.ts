@@ -148,7 +148,7 @@ test.describe('mobile browser contract', () => {
       if (mode === 'manual') await page.getByTestId('conversation-history-error').getByRole('button').tap()
       await expect.poll(() => reads, { timeout: 15_000 }).toBe(2)
       session.busy = false
-      const metadata = page.waitForResponse(r => new URL(r.url()).pathname.endsWith('/sessions/retry'))
+      const metadata = page.waitForResponse(r => new URL(r.url()).pathname === `/api/conversations/${session.id}`)
       await open()
       idle()
       await metadata
@@ -332,7 +332,7 @@ test.describe('mobile browser contract', () => {
           session.waiting = 1
           return route.fulfill({ json: { waiting: 1, userMsgId: next.id } })
         }
-        if (!session.busy && path.endsWith('/sessions/partial')) idleChecks++
+        if (!session.busy && path === `/api/conversations/${session.id}`) idleChecks++
         const state = session.busy ? 'queued' : completed ? 'succeeded' : 'absent'
         return route.fulfill({ json: { ...session, turnStates: { [next.id]: state } } })
       })
