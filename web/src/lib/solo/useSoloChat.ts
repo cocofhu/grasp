@@ -16,7 +16,7 @@ import { emptyAgentTurn, turnsFromMessages, type SoloTurn } from './acpTurn'
 import { soloErrorText } from './soloErrors'
 import { defaultReasoningEffort, listedEfforts } from './configuredModels'
 import { useSoloSessions } from './useSoloSessions'
-import { useFolders } from './useFolders'
+import { useProjects } from './useProjects'
 import { toReferenceInput } from './referenceTokens'
 
 export type { SoloQueueItem } from './soloMessageSync'
@@ -99,7 +99,7 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
   }
   const toolFallback = () => t('pages.solo.toolFallback')
   const sessions = useSoloSessions()
-  const folders = useFolders()
+  const projects = useProjects()
 
   const session = shallowRef<SoloSession | null>(null)
   const turns = ref<SoloTurn[]>([])
@@ -968,7 +968,7 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
       case 'workspace_changed':
         if (!transport.soloChatProtocols) {
           void refreshAfterChange(sessions)
-          void refreshAfterChange(folders)
+          void refreshAfterChange(projects)
         }
         break
       case 'artifact': {
@@ -1582,7 +1582,7 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
     return !!v
   }
 
-  // The folder manager can delete a stopped workspace while this chat is
+  // The project manager can delete a stopped workspace while this chat is
   // still open. Its refreshed session list takes precedence over an old view.
   watch(() => sessions.sessions.value.find(row => row.id === sessionId.value), row => {
     if (transport.soloChatProtocols || !row?.workspaceDeleted || session.value?.id !== row.id || session.value.workspaceDeleted) return

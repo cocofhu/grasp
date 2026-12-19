@@ -11,7 +11,7 @@ const mocks = vi.hoisted(() => {
   const listSoloMessages = vi.fn()
   return {
     listSoloSessions: vi.fn(),
-    listFolders: vi.fn(),
+    listProjects: vi.fn(),
     getSoloSession: vi.fn(),
     listSoloMessages,
     listSoloMessagePage: vi.fn(),
@@ -156,7 +156,7 @@ describe('useSoloChat', () => {
 
   it('refreshes workspace and target links without adding a turn to the source', async () => {
     mocks.listSoloSessions.mockResolvedValue({ sessions: [session(), session({ id: 'child', sourceSessionId: 's1' })] })
-    mocks.listFolders.mockResolvedValue({ folders: [] })
+    mocks.listProjects.mockResolvedValue({ projects: [] })
     const { chat, app } = mountChat()
     await flushPromises()
     const socket = FakeSocket.all[0]!
@@ -164,7 +164,7 @@ describe('useSoloChat', () => {
     socket.emit({ type: 'session', event: 'workspace_changed' })
     await flushPromises()
     expect(mocks.listSoloSessions).toHaveBeenCalledTimes(1)
-    expect(mocks.listFolders).toHaveBeenCalledTimes(1)
+    expect(mocks.listProjects).toHaveBeenCalledTimes(1)
     expect(mocks.sendSoloTurn).not.toHaveBeenCalled()
     expect(chat.turns.value).toEqual([])
     app.unmount()
@@ -174,7 +174,7 @@ describe('useSoloChat', () => {
     const { useSoloSessions } = await import('./useSoloSessions')
     mocks.listSoloSessions.mockResolvedValueOnce({ sessions: [session()] })
       .mockResolvedValue({ sessions: [session(), session({ id: 'target', sourceSessionId: 's1' })] })
-    mocks.listFolders.mockResolvedValue({ folders: [] })
+    mocks.listProjects.mockResolvedValue({ projects: [] })
     const { app } = mountChat()
     try {
       await flushPromises()
@@ -185,7 +185,7 @@ describe('useSoloChat', () => {
       await flushPromises()
       expect(useSoloSessions().sessions.value.some((row) => row.id === 'target')).toBe(true)
       expect(mocks.listSoloSessions).toHaveBeenCalledTimes(2)
-      expect(mocks.listFolders).toHaveBeenCalledTimes(2)
+      expect(mocks.listProjects).toHaveBeenCalledTimes(2)
     } finally {
       app.unmount()
     }

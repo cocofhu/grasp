@@ -36,12 +36,12 @@ func TestWriteErrorPreservesStatusParamsAndLegacyMessage(t *testing.T) {
 func TestWriteErrorPreservesTheLegacyShapeWithoutParams(t *testing.T) {
 	w := httptest.NewRecorder()
 	ctx, _ := gin.CreateTestContext(w)
-	writeError(ctx, apperr.New(http.StatusNotFound, apperr.ProjectNotFound, "repository not found", nil))
+	writeError(ctx, apperr.New(http.StatusNotFound, apperr.RepositoryNotFound, "repository not found", nil))
 	var payload map[string]string
 	if err := json.Unmarshal(w.Body.Bytes(), &payload); err != nil {
 		t.Fatal(err)
 	}
-	if w.Code != http.StatusNotFound || payload["code"] != string(apperr.ProjectNotFound) || payload["message"] != payload["error"] {
+	if w.Code != http.StatusNotFound || payload["code"] != string(apperr.RepositoryNotFound) || payload["message"] != payload["error"] {
 		t.Fatalf("error response: %d %s", w.Code, w.Body)
 	}
 }

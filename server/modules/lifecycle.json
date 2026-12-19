@@ -9,9 +9,9 @@
   "tables": [],
   "deps": [
     "credential",
-    "folders",
+    "projects",
     "modelconfig",
-    "project",
+    "repositories",
     "workspacechanges"
   ]
 }

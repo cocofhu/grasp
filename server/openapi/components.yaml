@@ -106,17 +106,17 @@ responses:
     content:
       '*/*':
         schema: {type: string, format: binary}
-  FolderFailure:
-    description: Request refused. A missing or unauthorized folder or workspace is reported identically.
+  ProjectFailure:
+    description: Request refused. A missing or unauthorized project or workspace is reported identically.
     content:
       application/json:
         schema: {$ref: '#/components/schemas/ArtifactError'}
-  ProjectFailure:
+  RepositoryFailure:
     description: The request, session or repository could not be accepted. The error code identifies the reason.
     content:
       application/json:
         schema: {$ref: '#/components/schemas/ArtifactError'}
-  ProjectUnavailable:
+  RepositoryUnavailable:
     description: Solo or credential resolution is unavailable, or the server is draining writes.
     content:
       application/json:
@@ -127,11 +127,11 @@ responses:
               properties:
                 status: {type: string, enum: [shutting_down]}
                 grace_remaining_seconds: {type: integer}
-  ProjectWritten:
+  RepositoryWritten:
     description: The saved repository settings.
     content:
       application/json:
-        schema: {$ref: '#/components/schemas/ProjectView'}
+        schema: {$ref: '#/components/schemas/RepositoryView'}
   OnboardingFailure:
     description: The error code identifies the request, access, configuration or provisioning failure.
     content:
@@ -1087,7 +1087,7 @@ schemas:
         properties:
           code: {type: integer}
           message: {type: string}
-  ProjectInput:
+  RepositoryInput:
     type: object
     required: [name, repoUrl]
     properties:
@@ -1105,7 +1105,7 @@ schemas:
         description: Optional workspace credential scoped to this clone URL.
       commitName: {type: string}
       commitEmail: {type: string}
-  ProjectView:
+  RepositoryView:
     type: object
     required: [id, name, repoUrl, createdAt, updatedAt]
     properties:
@@ -1122,11 +1122,11 @@ schemas:
       lastUsedAt: {type: string, format: date-time}
       createdAt: {type: string, format: date-time}
       updatedAt: {type: string, format: date-time}
-  ProjectDetail:
+  RepositoryDetail:
     type: object
-    required: [project, activeSessions]
+    required: [repository, activeSessions]
     properties:
-      project: {$ref: '#/components/schemas/ProjectView'}
+      repository: {$ref: '#/components/schemas/RepositoryView'}
       activeSessions: {type: integer, minimum: 0}
   AgentCatalogFile:
     type: object
@@ -1588,7 +1588,7 @@ schemas:
   SoloSessionRecord:
     type: object
     required:
-    - folderId
+    - projectId
     - spaceId
     - workDir
     - id
@@ -1604,7 +1604,7 @@ schemas:
     - createdAt
     - updatedAt
     properties:
-      folderId: {type: string}
+      projectId: {type: string}
       spaceId: {type: string}
       workDir: {type: string}
       sourceSessionId: {type: string}
@@ -1963,16 +1963,16 @@ schemas:
         type: string
       source:
         type: string
-        description: Typically credential, project, agent, platform or system.
+        description: Typically credential, repository, agent, platform or system.
   SoloTurnState:
     type: string
     description: A server message's queue or saved state. Absent means no evidence in this session, not authorization to resend. Unknown means recovery is pending.
     enum: [unknown, pending, queued, active, recorded, succeeded, failed, stopped, joined, absent]
   SoloSessionView:
     type: object
-    required: [folderId, spaceId, workDir, id, userId, title, agentName, agentLanguage, reasoningEffort, serviceTier, status, keepAlive, restarts, createdAt, updatedAt, busy, waiting, reasoningEfforts, serviceTiers]
+    required: [projectId, spaceId, workDir, id, userId, title, agentName, agentLanguage, reasoningEffort, serviceTier, status, keepAlive, restarts, createdAt, updatedAt, busy, waiting, reasoningEfforts, serviceTiers]
     properties:
-      folderId: {type: string}
+      projectId: {type: string}
       spaceId: {type: string}
       workDir: {type: string}
       sourceSessionId: {type: string}
@@ -2021,10 +2021,10 @@ schemas:
       backupAt: {type: string, format: date-time}
   SoloSessionRepository:
     type: object
-    required: [position, projectId, name, repoUrl, repoDirName]
+    required: [position, repositoryId, name, repoUrl, repoDirName]
     properties:
       position: {type: integer}
-      projectId: {type: string}
+      repositoryId: {type: string}
       name: {type: string}
       repoUrl: {type: string}
       repoDirName: {type: string}
@@ -2167,7 +2167,7 @@ schemas:
       purpose: {type: string}
       status: {type: string}
       repoUrl: {type: string}
-      folderId: {type: string}
+      projectId: {type: string}
       error: {type: string}
       lastActiveAt: {type: string, format: date-time}
       modelActiveAt: {type: string, format: date-time}
@@ -3876,7 +3876,7 @@ schemas:
         items: {$ref: '#/components/schemas/SharePromptImage'}
       status: {type: string}
       createdAt: {type: string, format: date-time}
-  Folder:
+  Project:
     type: object
     required: [id, name, personal, defaultSpaceId, spaces]
     properties:
@@ -3888,7 +3888,7 @@ schemas:
       spaces:
         type: array
         items: {$ref: '#/components/schemas/TaskSpace'}
-  FolderInput:
+  ProjectInput:
     type: object
     additionalProperties: false
     required: [requestId, name]
@@ -3900,16 +3900,16 @@ schemas:
         items:
           type: object
           additionalProperties: false
-          required: [projectId]
+          required: [repositoryId]
           properties:
-            projectId: {type: string}
+            repositoryId: {type: string}
             branch: {type: string}
   TaskSpace:
     type: object
-    required: [id, name, folderId, ready, repos]
+    required: [id, name, projectId, ready, repos]
     properties:
       id: {type: string, format: uuid}
-      folderId: {type: string, format: uuid}
+      projectId: {type: string, format: uuid}
       parentId: {type: string, format: uuid}
       name: {type: string}
       hidden: {type: boolean}
@@ -3922,9 +3922,9 @@ schemas:
         items: {$ref: '#/components/schemas/SpaceRepository'}
   SpaceRepository:
     type: object
-    required: [projectId, name, repoDirName, branch, ready]
+    required: [repositoryId, name, repoDirName, branch, ready]
     properties:
-      projectId: {type: string}
+      repositoryId: {type: string}
       name: {type: string}
       repoDirName: {type: string}
       branch: {type: string}
@@ -3945,19 +3945,19 @@ schemas:
   SpaceRepositoryInput:
     type: object
     additionalProperties: false
-    required: [projectId]
+    required: [repositoryId]
     properties:
-      projectId: {type: string}
+      repositoryId: {type: string}
       required: {type: boolean, description: Defaults to true.}
       branch: {type: string, description: Overrides the common new branch name.}
-      baseRef: {type: string, description: "A branch, tag or commit. Defaults to main or the configured project default."}
+      baseRef: {type: string, description: "A branch, tag or commit. Defaults to main or the configured repository default."}
   TaskSpaceInput:
     type: object
     additionalProperties: false
     required: [name, requestId]
     properties:
       requestId: {type: string, format: uuid}
-      parentId: {type: string, description: Defaults to the folder's default workspace.}
+      parentId: {type: string, description: Defaults to the project's default workspace.}
       name: {type: string, minLength: 1, maxLength: 160}
       branch: {type: string, description: New branch name for repositories without overrides. Omit to generate a unique branch from the workspace name.}
       repos:
@@ -3978,24 +3978,24 @@ schemas:
         items:
           type: object
           additionalProperties: false
-          required: [projectId]
+          required: [repositoryId]
           properties:
-            projectId: {type: string}
+            repositoryId: {type: string}
             baseRef: {type: string}
             branch: {type: string}
   SpaceReviewInput:
     type: object
     additionalProperties: false
-    required: [projectId, targetId]
+    required: [repositoryId, targetId]
     properties:
-      projectId: {type: string}
-      targetId: {type: string, format: uuid, description: Target workspace in the same folder.}
+      repositoryId: {type: string}
+      targetId: {type: string, format: uuid, description: Target workspace in the same project.}
       summaryOnly: {type: boolean, description: Check merge readiness without computing the diff.}
   SpaceReview:
     type: object
-    required: [projectId, targetId, headSha, targetSha, branch, targetBranch, diff, dirty, targetDirty, conflict, mergeable, truncated]
+    required: [repositoryId, targetId, headSha, targetSha, branch, targetBranch, diff, dirty, targetDirty, conflict, mergeable, truncated]
     properties:
-      projectId: {type: string}
+      repositoryId: {type: string}
       targetId: {type: string, format: uuid}
       headSha: {type: string}
       targetSha: {type: string}
@@ -4011,9 +4011,9 @@ schemas:
   SpaceMergeInput:
     type: object
     additionalProperties: false
-    required: [projectId, targetId, headSha, targetSha, branch, targetBranch]
+    required: [repositoryId, targetId, headSha, targetSha, branch, targetBranch]
     properties:
-      projectId: {type: string}
+      repositoryId: {type: string}
       targetId: {type: string, format: uuid}
       headSha: {type: string}
       targetSha: {type: string}
@@ -4040,19 +4040,19 @@ schemas:
       startedAt: {type: string, format: date-time}
       log: {type: string}
       copied: {type: integer}
-  FolderSetupInput:
+  ProjectSetupInput:
     type: object
     additionalProperties: false
-    required: [projectId, script]
+    required: [repositoryId, script]
     properties:
-      projectId: {type: string}
+      repositoryId: {type: string}
       script: {type: string, maxLength: 8192, description: Bash command for future worktrees. An empty string clears it.}
   WorktreeSetupInput:
     type: object
     additionalProperties: false
-    required: [projectId]
+    required: [repositoryId]
     properties:
-      projectId: {type: string}
+      repositoryId: {type: string}
   SpaceVisibilityInput:
     type: object
     additionalProperties: false
@@ -4071,7 +4071,7 @@ schemas:
         type: array
         description: Reject removal if the previewed set of workspaces changed.
         items: {type: string, format: uuid}
-      deleteChildren: {type: boolean, description: Remove all descendants. By default direct children move to the folder root.}
+      deleteChildren: {type: boolean, description: Remove all descendants. By default direct children move to the project root.}
       deleteSessions: {type: boolean, description: Delete chats of removed workspaces. By default retain read-only history.}
   SpaceRemovalPreview:
     type: object

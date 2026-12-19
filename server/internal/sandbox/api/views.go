@@ -4,8 +4,8 @@ import "time"
 
 // View carries the public sandbox record and its current gateway observation.
 type View struct {
-	FolderID          *string           `json:"folderId,omitempty"`
-	FolderOwner       string            `json:"-"`
+	ProjectID         *string           `json:"projectId,omitempty"`
+	ProjectOwner      string            `json:"-"`
 	ID                uint              `json:"id"`
 	Name              string            `json:"name"`
 	Profile           string            `json:"profile"`

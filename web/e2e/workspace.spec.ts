@@ -118,7 +118,7 @@ test('an old integrations link opens General with the reorganized settings sideb
   await expect(sidebar.getByRole('link', { name: '常规', exact: true })).toHaveAttribute('aria-current', 'page')
   await expect(sidebar.getByRole('link', { name: '集成', exact: true })).toHaveCount(0)
   await expect(page.getByRole('heading', { name: '常规', exact: true })).toBeVisible()
-  for (const path of ['/artifacts', '/settings/projects', '/agents', '/settings/credentials', '/settings/audit']) await expect(page.getByTestId('nav-settings-chrome').locator(`a[href="${path}"]`)).toBeVisible()
+  for (const path of ['/artifacts', '/settings/repositories', '/agents', '/settings/credentials', '/settings/audit']) await expect(page.getByTestId('nav-settings-chrome').locator(`a[href="${path}"]`)).toBeVisible()
   await expect(page.getByTestId('nav-settings-chrome').locator('a[href="/settings/workspace"]')).toHaveCount(0)
   for (const path of ['/assistant', '/settings/assistant', '/settings/external-mcp', '/settings/schedules', '/settings/notification-policy', '/settings/channels']) await expect(page.getByTestId('nav-settings-chrome').locator(`a[href="${path}"]`)).toHaveCount(0)
   await expect(page.getByTestId('nav-settings-chrome').getByRole('link', { name: '工作区信息' })).toHaveCount(0)
@@ -131,7 +131,7 @@ test('an old integrations link opens General with the reorganized settings sideb
   await expect.poll(async () => page.evaluate(() => (window as any).__workspaceFixture.workspace.name)).toBe('共享研发工作区')
 })
 
-test('390px drawer offers folders and directory navigation', async ({ page }) => {
+test('390px drawer offers projects and directory navigation', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/workspace.html')
   const toggle = page.getByTestId('floating-nav-ball')
@@ -141,13 +141,13 @@ test('390px drawer offers folders and directory navigation', async ({ page }) =>
   await expect(drawer).toBeVisible()
   await expect(drawer.locator('a[href="/dashboard"] [data-icon="home-start"]')).toBeVisible()
   await expect(drawer.getByTestId('space-toggle-root')).toBeVisible()
-  await expect(drawer.getByTestId('new-folder-action')).toBeVisible()
+  await expect(drawer.getByTestId('new-project-action')).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false)
 })
 
 test('settings tool links keep the settings directory until explicitly leaving it', async ({ page }) => {
   await page.goto('/workspace.html?view=/settings')
-  for (const path of ['/artifacts', '/settings/projects', '/settings/audit']) {
+  for (const path of ['/artifacts', '/settings/repositories', '/settings/audit']) {
     const settings = page.getByTestId('nav-settings-chrome')
     await settings.locator(`a[href="${path}"]`).click()
     await expect(settings).toBeVisible()
@@ -167,7 +167,7 @@ test('settings tool links keep the settings directory until explicitly leaving i
   await expect(page.getByTestId('nav-workspace-chrome')).toBeVisible()
   await expect(page.getByTestId('sidebar-app-rail')).toBeVisible()
   await page.getByTestId('sidebar-settings-toggle').click()
-  await page.getByTestId('nav-settings-chrome').locator('a[href="/settings/projects"]').click()
+  await page.getByTestId('nav-settings-chrome').locator('a[href="/settings/repositories"]').click()
   await page.getByTestId('nav-back-home').click()
   await expect(page.getByTestId('nav-workspace-chrome')).toBeVisible()
   await expect(page.getByTestId('nav-settings-chrome')).toHaveCount(0)
@@ -179,12 +179,12 @@ test('mobile settings tool navigation survives closing and reopening the drawer'
   await page.getByTestId('floating-nav-ball').click()
   const drawer = page.getByTestId('mobile-nav-drawer')
   await expect(drawer.getByTestId('mobile-settings-title')).toHaveText('设置')
-  await drawer.getByTestId('nav-settings-chrome').locator('a[href="/settings/projects"]').click()
+  await drawer.getByTestId('nav-settings-chrome').locator('a[href="/settings/repositories"]').click()
   await expect(drawer).toHaveCount(0)
   await page.getByTestId('floating-nav-ball').click()
   await expect(drawer.getByTestId('nav-settings-chrome')).toBeVisible()
   await expect(drawer.getByTestId('mobile-settings-title')).toBeVisible()
-  await expect(drawer.getByTestId('nav-settings-chrome').locator('a[href="/settings/projects"]')).toHaveClass(/active/)
+  await expect(drawer.getByTestId('nav-settings-chrome').locator('a[href="/settings/repositories"]')).toHaveClass(/active/)
   await drawer.getByTestId('nav-back-home').click()
   await expect(drawer).toHaveCount(0)
   await page.getByTestId('floating-nav-ball').click()

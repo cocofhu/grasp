@@ -40,8 +40,8 @@ func TestTableRegistrationOrder(t *testing.T) {
     notification_baselines
     token_usage_events
     token_usage_reports
+    repositories
     projects
-    folders
     task_spaces
     solo_sessions
     solo_creation_keys

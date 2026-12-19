@@ -5,8 +5,8 @@ type SidebarNavGroup = { titleKey?: string; items: SidebarNavItem[] }
 export const sidebarNavGroups: SidebarNavGroup[] = [
   {
     items: [
-      { to: '/dashboard', icon: 'home-start', labelKey: 'folders.goHome' },
-      { to: '/solo', icon: 'search', labelKey: 'folders.search' },
+      { to: '/dashboard', icon: 'home-start', labelKey: 'projects.goHome' },
+      { to: '/solo', icon: 'search', labelKey: 'projects.search' },
       { to: '/stats', icon: 'chart', labelKey: 'nav.stats' },
       { to: '/settings', icon: 'settings', labelKey: 'nav.settings' },
     ],

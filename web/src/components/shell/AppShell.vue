@@ -8,9 +8,9 @@ import BrandLogo from './BrandLogo.vue'
 import FloatingNavBall from './FloatingNavBall.vue'
 import ShellChromeControls from './ShellChromeControls.vue'
 import Icon from '../ui/Icon.vue'
-import FolderManager from '@/components/folders/FolderManager.vue'
+import ProjectManager from '@/components/projects/ProjectManager.vue'
 import { useHandoffNotifications } from '@/lib/solo/useHandoffNotifications'
-import { useFolders } from '@/lib/solo/useFolders'
+import { useProjects } from '@/lib/solo/useProjects'
 import {
   drainToast,
   formatGrace,
@@ -33,7 +33,7 @@ const { settingsChrome } = provideSidebarNavigation()
 useHandoffNotifications()
 
 const route = useRoute()
-const { manager } = useFolders()
+const { manager } = useProjects()
 const { t } = useI18n()
 const full = computed(() => route.meta.full === true)
 const draining = computed(() => isDraining())
@@ -208,7 +208,7 @@ onUnmounted(() => stopShutdownPolling())
       </Transition>
     </Teleport>
 
-    <FolderManager v-if="manager" :key="manager.kind" />
+    <ProjectManager v-if="manager" :key="manager.kind" />
   </div>
 </template>
 

@@ -105,14 +105,14 @@ func TestSoloEmbedHTTPContracts(t *testing.T) {
 	hn.host.SetPreviewStore(preview)
 	hn.host.SetPreviewSandboxOps(preview)
 	const runID, nodeID = "contract-solo-run", "solo"
-	folder := "contract-folder"
+	project := "contract-project"
 	sb := models.Sandbox{
-		Name: "contract-share-box", FolderOwner: "admin", FolderID: &folder, Purpose: models.SandboxPurposeSolo, Status: models.SandboxStatusRunning,
+		Name: "contract-share-box", ProjectOwner: "admin", ProjectID: &project, Purpose: models.SandboxPurposeSolo, Status: models.SandboxStatusRunning,
 	}
 	if err := hn.db.Create(&sb).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := hn.db.Create(&models.SoloSession{ID: runID, UserID: "admin", AgentName: "share-agent", FolderID: folder, SpaceID: "root", SandboxID: sb.ID, Status: models.SoloStatusRunning}).Error; err != nil {
+	if err := hn.db.Create(&models.SoloSession{ID: runID, UserID: "admin", AgentName: "share-agent", ProjectID: project, SpaceID: "root", SandboxID: sb.ID, Status: models.SoloStatusRunning}).Error; err != nil {
 		t.Fatal(err)
 	}
 	if err := hn.h.Agents.Save(agentapi.Agent{Name: "share-agent", AcpBackend: clicatalog.BackendCursor, Capabilities: testPreviewCaps}); err != nil {

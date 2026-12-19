@@ -67,6 +67,28 @@ describe('notifications client', () => {
 })
 
 describe('api req helpers', () => {
+  it('keeps repository selection separate from a project and its session space', async () => {
+    fetchMock.mockImplementation(() => Promise.resolve(jsonResponse({})))
+    const project = { name: 'Shop', requestId: 'create', repos: [{ repositoryId: 'web' }] }
+    const session = { agentName: 'coder', requestId: 'launch', projectId: 'shop', spaceId: 'main' }
+
+    await api.listRepositories()
+    await api.getRepository('team/web')
+    await api.listProjects()
+    await api.createProject(project)
+    await api.createSoloSession(session)
+    await api.searchLaunchReferences({ lane: 'github', q: 'fix', agent: 'coder', repositories: ['web', 'api'] })
+
+    expect(fetchMock.mock.calls.map(([url, options]) => [url, options?.method || 'GET', options?.body])).toEqual([
+      ['/api/repositories', 'GET', undefined],
+      ['/api/repositories/team%2Fweb', 'GET', undefined],
+      ['/api/projects', 'GET', undefined],
+      ['/api/projects', 'POST', JSON.stringify(project)],
+      ['/api/solo/sessions', 'POST', JSON.stringify(session)],
+      ['/api/solo/references/search?lane=github&q=fix&agent=coder&repositories=web%2Capi', 'GET', undefined],
+    ])
+  })
+
   it('covers agents, sandboxes, artifacts, and settings', async () => {
     const agent = { name: 'a1', files: [] }
     fetchMock

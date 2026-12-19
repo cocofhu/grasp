@@ -15,7 +15,7 @@ import (
 	"time"
 )
 
-// Folder-backed sessions address a specific sandbox chat on every operation.
+// Project-backed sessions address a specific sandbox chat on every operation.
 // The default route is used only by the standalone sandbox console.
 type chatKey struct{}
 

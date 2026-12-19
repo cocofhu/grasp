@@ -15,9 +15,9 @@ func TestM4SandboxHTTPContract(t *testing.T) {
 	c.request("list_empty", http.MethodGet, sandboxes, nil, http.StatusOK)
 	stamp := time.Date(2025, time.January, 2, 11, 0, 0, 0, time.UTC)
 	seedM4HTTPRows(t, hn,
-		&models.Sandbox{ID: 101, FolderID: new("folder-101"), FolderOwner: "admin", Name: "m4-live", Profile: "fixture-agent", Purpose: models.SandboxPurposeSolo, Status: models.SandboxStatusRunning,
+		&models.Sandbox{ID: 101, ProjectID: new("project-101"), ProjectOwner: "admin", Name: "m4-live", Profile: "fixture-agent", Purpose: models.SandboxPurposeSolo, Status: models.SandboxStatusRunning,
 			ACPPort: 4170, CodeServerPort: 4171, CreatedAt: stamp, UpdatedAt: stamp, LastActiveAt: &stamp},
-		&models.Sandbox{ID: 102, FolderID: new("folder-102"), FolderOwner: "admin", Name: "m4-archived", Profile: "fixture-agent", Purpose: models.SandboxPurposeSolo, Status: models.SandboxStatusStopped,
+		&models.Sandbox{ID: 102, ProjectID: new("project-102"), ProjectOwner: "admin", Name: "m4-archived", Profile: "fixture-agent", Purpose: models.SandboxPurposeSolo, Status: models.SandboxStatusStopped,
 			CreatedAt: stamp.Add(time.Hour), UpdatedAt: stamp.Add(time.Hour)},
 		&models.SandboxLog{Name: "m4-archived", Content: "archived line\n", CreatedAt: stamp, UpdatedAt: stamp},
 	)

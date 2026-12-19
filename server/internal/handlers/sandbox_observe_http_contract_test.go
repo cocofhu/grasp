@@ -51,7 +51,7 @@ func seedM4Desktop(t *testing.T, hn *harness, id uint, state models.SandboxStatu
 		t.Fatal(err)
 	}
 	seedM4HTTPRows(t, hn, &models.Sandbox{
-		ID: id, FolderID: new("desktop-" + strconv.Itoa(int(id))), FolderOwner: "admin", Name: "m4-desktop-" + strconv.FormatUint(uint64(id), 10), Host: host, ACPPort: acpPort,
+		ID: id, ProjectID: new("desktop-" + strconv.Itoa(int(id))), ProjectOwner: "admin", Name: "m4-desktop-" + strconv.FormatUint(uint64(id), 10), Host: host, ACPPort: acpPort,
 		Purpose: models.SandboxPurposeSolo, Status: state, Token: "m4-desktop-fixture-password",
 	})
 }

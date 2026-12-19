@@ -100,9 +100,9 @@ func TestBootstrapOnboardingAPI(t *testing.T) {
 	if res2.SoloAgentID != res.SoloAgentID || !slices.Equal(res.AgentIDs, res2.AgentIDs) {
 		t.Fatal("bootstrap changed the saved team")
 	}
-	projects, err := hn.onboardingProjects.List()
-	if err != nil || len(projects) != 0 {
-		t.Fatalf("unexpected repository provisioning: %+v %v", projects, err)
+	repositories, err := hn.onboardingRepositories.List()
+	if err != nil || len(repositories) != 0 {
+		t.Fatalf("unexpected repository provisioning: %+v %v", repositories, err)
 	}
 	for _, name := range append(res.AgentIDs, res.SoloAgentID) {
 		agent, ok := hn.h.Agents.Get(name)

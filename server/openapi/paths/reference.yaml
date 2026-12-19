@@ -31,7 +31,7 @@
       - {$ref: '#/components/parameters/ReferenceStateQuery'}
       - {$ref: '#/components/parameters/ReferencePageQuery'}
       - {name: agent, in: query, description: Selected Agent name, schema: {type: string}}
-      - {name: projects, in: query, description: Comma-separated project IDs, schema: {type: string}}
+      - {name: repositories, in: query, description: Comma-separated repository IDs, schema: {type: string}}
     responses:
       '200': {$ref: '#/components/responses/ReferenceSearchResult'}
       '400': {$ref: '#/components/responses/ReferenceSearchFailure'}

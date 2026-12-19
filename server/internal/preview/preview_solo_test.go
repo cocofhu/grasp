@@ -42,11 +42,11 @@ func TestPreviewServiceSoloLookupAndPermissions(t *testing.T) {
 	}{
 		{name: "shared resident", wantLookup: true, wantDirect: true, wantBinding: true},
 		{name: "wrong requested node", nodeID: "other", wantBinding: true},
-		{name: "wrong folder owner", change: func(sb *models.Sandbox, _ *models.SoloSession, _ *agentapi.Agent) { sb.FolderOwner = "other" }},
+		{name: "wrong project owner", change: func(sb *models.Sandbox, _ *models.SoloSession, _ *agentapi.Agent) { sb.ProjectOwner = "other" }},
 		{name: "unnamed sandbox", change: func(sb *models.Sandbox, _ *models.SoloSession, _ *agentapi.Agent) { sb.Name = "" }},
 		{name: "missing session", noSession: true},
 		{name: "previous restart generation", change: func(_ *models.Sandbox, session *models.SoloSession, _ *agentapi.Agent) { session.SandboxID++ }},
-		{name: "wrong session", change: func(sb *models.Sandbox, _ *models.SoloSession, _ *agentapi.Agent) { sb.FolderID = nil }},
+		{name: "wrong session", change: func(sb *models.Sandbox, _ *models.SoloSession, _ *agentapi.Agent) { sb.ProjectID = nil }},
 		{name: "wrong agent", change: func(_ *models.Sandbox, session *models.SoloSession, _ *agentapi.Agent) {
 			session.AgentName = "other-agent"
 		}, wantLookup: true},
@@ -59,7 +59,7 @@ func TestPreviewServiceSoloLookupAndPermissions(t *testing.T) {
 		{name: "failed session", change: func(_ *models.Sandbox, session *models.SoloSession, _ *agentapi.Agent) {
 			session.Status = models.SoloStatusError
 		}},
-		{name: "other folder", change: func(_ *models.Sandbox, session *models.SoloSession, _ *agentapi.Agent) { session.FolderID = "other" }},
+		{name: "other project", change: func(_ *models.Sandbox, session *models.SoloSession, _ *agentapi.Agent) { session.ProjectID = "other" }},
 		{name: "no preview grant", change: func(_ *models.Sandbox, _ *models.SoloSession, agent *agentapi.Agent) { agent.Capabilities.Tools = nil }, wantLookup: true, wantBinding: true},
 		{name: "nil capabilities", change: func(_ *models.Sandbox, _ *models.SoloSession, agent *agentapi.Agent) { agent.Capabilities = nil }, wantLookup: true, wantBinding: true},
 		{name: "deleted agent", noAgent: true, wantLookup: true},
@@ -71,9 +71,9 @@ func TestPreviewServiceSoloLookupAndPermissions(t *testing.T) {
 			agent := agentapi.Agent{Name: "preview-agent", AcpBackend: clicatalog.BackendCursor, Capabilities: &models.AgentCapabilities{
 				Tools: []string{models.ToolSetPreview},
 			}}
-			folder := "f"
-			sb := models.Sandbox{ID: 312, Name: "sb-solo", FolderID: &folder, FolderOwner: "owner", Token: "persisted-token", Status: "running"}
-			session := models.SoloSession{ID: "session", UserID: "owner", FolderID: folder, AgentName: agent.Name, SandboxID: sb.ID, Status: models.SoloStatusRunning}
+			project := "f"
+			sb := models.Sandbox{ID: 312, Name: "sb-solo", ProjectID: &project, ProjectOwner: "owner", Token: "persisted-token", Status: "running"}
+			session := models.SoloSession{ID: "session", UserID: "owner", ProjectID: project, AgentName: agent.Name, SandboxID: sb.ID, Status: models.SoloStatusRunning}
 			if tc.change != nil {
 				tc.change(&sb, &session, &agent)
 			}
@@ -119,13 +119,13 @@ func TestPreviewServiceSoloLookupAndPermissions(t *testing.T) {
 func TestPreviewSessionOwnsPinAndDrawer(t *testing.T) {
 	db := databasetest.TemporarySQLite(t)
 	svc := previewtest.New(db, nil, preview.Options{})
-	folder := "shared"
-	sb := models.Sandbox{Name: "shared", FolderID: &folder, FolderOwner: "owner", Status: "running"}
+	project := "shared"
+	sb := models.Sandbox{Name: "shared", ProjectID: &project, ProjectOwner: "owner", Status: "running"}
 	if err := db.Create(&sb).Error; err != nil {
 		t.Fatal(err)
 	}
 	for _, id := range []string{"chat-a", "chat-b"} {
-		session := models.SoloSession{ID: id, FolderID: folder, UserID: "owner", AgentName: id, SandboxID: sb.ID, Status: models.SoloStatusRunning, WorkDir: id}
+		session := models.SoloSession{ID: id, ProjectID: project, UserID: "owner", AgentName: id, SandboxID: sb.ID, Status: models.SoloStatusRunning, WorkDir: id}
 		if err := db.Create(&session).Error; err != nil {
 			t.Fatal(err)
 		}
@@ -191,14 +191,14 @@ func TestPreviewServiceSoloSetPreview(t *testing.T) {
 	host.SetPreviewExposePolicy(exposePolicy)
 	host.AddScopeSource(sandboxops.SoloScopeSource(db, agents))
 	const runID = "chat-id"
-	folder := "f"
+	project := "f"
 	token := mcp.NewToken()
 	host.SetActiveNode(runID, "solo", agent.Capabilities.Clone(), "")
-	sb := models.Sandbox{Name: "sb-solo", Token: "guest-token", FolderOwner: "owner", FolderID: &folder, Status: "running"}
+	sb := models.Sandbox{Name: "sb-solo", Token: "guest-token", ProjectOwner: "owner", ProjectID: &project, Status: "running"}
 	if err := db.Create(&sb).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Create(&models.SoloSession{ID: runID, FolderID: folder, UserID: "owner", ToolToken: token, ChatID: "guest-chat", SandboxID: sb.ID, AgentName: agent.Name, Status: models.SoloStatusRunning}).Error; err != nil {
+	if err := db.Create(&models.SoloSession{ID: runID, ProjectID: project, UserID: "owner", ToolToken: token, ChatID: "guest-chat", SandboxID: sb.ID, AgentName: agent.Name, Status: models.SoloStatusRunning}).Error; err != nil {
 		t.Fatal(err)
 	}
 	var switched, checked bool

@@ -9,8 +9,8 @@ import (
 
 	"backend/internal/auth"
 	"backend/internal/config"
-	"backend/internal/folderchat"
 	"backend/internal/logging"
+	"backend/internal/projectchat"
 	"backend/internal/router"
 	"backend/internal/service"
 
@@ -86,15 +86,15 @@ func main() {
 		LoginHTMLPath: loginPath,
 	}
 	var closeRuntime func()
-	if os.Getenv("GRASP_FOLDER_RUNTIME") == "1" {
+	if os.Getenv("GRASP_PROJECT_RUNTIME") == "1" {
 		if deps.Auth == nil {
-			zlog.Fatal().Msg("folder runtime requires authentication")
+			zlog.Fatal().Msg("project runtime requires authentication")
 		}
-		deps.Folder, err = folderchat.New(os.Getenv("WORKSPACE_DIR"), authPassword, service.MaxChatsFromEnv())
+		deps.Project, err = projectchat.New(os.Getenv("WORKSPACE_DIR"), authPassword, service.MaxChatsFromEnv())
 		if err != nil {
-			zlog.Fatal().Err(err).Msg("invalid folder runtime configuration")
+			zlog.Fatal().Err(err).Msg("invalid project runtime configuration")
 		}
-		closeRuntime = deps.Folder.Close
+		closeRuntime = deps.Project.Close
 	} else {
 		deps.Chats = newChats(service.DefaultChatID, agentModel)
 		deps.Chats.StartDefaultAgent()

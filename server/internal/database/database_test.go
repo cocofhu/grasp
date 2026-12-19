@@ -60,7 +60,7 @@ func TestOpenSQLiteTestClonesSchema(t *testing.T) {
 			t.Errorf("table missing for %T", m)
 		}
 	}
-	if err := db.Create(&models.SoloSession{ID: "cloned", FolderID: "folder", UserID: "alice", Status: models.SoloStatusRunning}).Error; err != nil {
+	if err := db.Create(&models.SoloSession{ID: "cloned", ProjectID: "project", UserID: "alice", Status: models.SoloStatusRunning}).Error; err != nil {
 		t.Fatalf("insert into cloned schema: %v", err)
 	}
 }

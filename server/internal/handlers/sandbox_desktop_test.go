@@ -104,7 +104,7 @@ func (f *desktopFixture) bridge(t *testing.T) (string, int) {
 func (f *desktopFixture) sandbox(t *testing.T, row models.Sandbox) uint {
 	t.Helper()
 	host, port := f.bridge(t)
-	row.FolderOwner, row.FolderID = "alice", new("desktop-"+strconv.Itoa(port))
+	row.ProjectOwner, row.ProjectID = "alice", new("desktop-"+strconv.Itoa(port))
 	row.Name, row.Host, row.ACPPort, row.Token = "sb-desktop-"+strconv.Itoa(port), host, port, "pw"
 	if row.Status == "" {
 		row.Status = "running"
@@ -195,7 +195,7 @@ func TestSandboxDesktopRejects(t *testing.T) {
 	}
 }
 
-func TestSandboxDesktopFolderOwnerOnly(t *testing.T) {
+func TestSandboxDesktopProjectOwnerOnly(t *testing.T) {
 	f := newDesktopFixture(t)
 
 	id := utoa(f.sandbox(t, models.Sandbox{Purpose: models.SandboxPurposeSolo}))
@@ -214,7 +214,7 @@ func TestSandboxDesktopFolderOwnerOnly(t *testing.T) {
 	}
 }
 
-func TestDesktopClipboardWriterRequiresFolderOwner(t *testing.T) {
+func TestDesktopClipboardWriterRequiresProjectOwner(t *testing.T) {
 	f := newDesktopFixture(t)
 
 	id := f.sandbox(t, models.Sandbox{Purpose: models.SandboxPurposeSolo})
@@ -242,14 +242,14 @@ func TestDesktopClipboardWriterRequiresFolderOwner(t *testing.T) {
 	default:
 		t.Fatal("owner's write did not reach the sandbox")
 	}
-	if err := f.db.Model(&models.Sandbox{}).Where("id = ?", id).Update("folder_owner", "bob").Error; err != nil {
+	if err := f.db.Model(&models.Sandbox{}).Where("id = ?", id).Update("project_owner", "bob").Error; err != nil {
 		t.Fatal(err)
 	}
 	if _, err := write(t.Context(), "expired ownership"); err == nil || len(f.clipboard) != 0 {
-		t.Fatalf("writer must reject after the folder owner changes, got %v", err)
+		t.Fatalf("writer must reject after the project owner changes, got %v", err)
 	}
 	if _, err := opts.clipboardState(t.Context(), sandbox.DesktopClipboardState{}); err == nil {
-		t.Fatal("clipboard state must reject after the folder owner changes")
+		t.Fatal("clipboard state must reject after the project owner changes")
 	}
 	if f.h.desktopClipboardOptions(&sandboxapi.ConnectionRecord{Solo: true}, "alice").setClipboard != nil {
 		t.Fatal("Sandbox without an owner received a clipboard writer")

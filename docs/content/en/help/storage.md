@@ -104,7 +104,7 @@ GRASP_SOLO_BACKUP_S3_SECRET_ACCESS_KEY=CHANGE_ME
 
 Grant the key minimum IAM permissions on `bucket/prefix/*`: `s3:PutObject`, `s3:GetObject`, `s3:DeleteObject`, and `s3:AbortMultipartUpload`. Grasp uploads in `8 MiB` parts and never lists the bucket. Provision the bucket beforehand; manage bucket versioning or lifecycle rules in your object store while Grasp prunes its own older restore points according to `keep`.
 
-Restart Grasp after changing the configuration. Choose an idle test folder and stop its Docker or Kubernetes sandbox. Verify a new object under `prefix/`. After restoring, check files, branches and uncommitted changes in the default directory and child workspaces. One archive covers all workspaces in that sandbox. Keep it intact when backing up and restoring. For access errors, check endpoint, region, `path_style` and credentials.
+Restart Grasp after changing the configuration. Choose an idle test project and stop its Docker or Kubernetes sandbox. Verify a new object under `prefix/`. After restoring, check files, branches and uncommitted changes in the default directory and child workspaces. One archive covers all workspaces in that sandbox. Keep it intact when backing up and restoring. For access errors, check endpoint, region, `path_style` and credentials.
 
 ## Backup and restore {#backup}
 
@@ -120,4 +120,4 @@ Restart Grasp after changing the configuration. Choose an idle test folder and s
 
 The safest backup procedure pauses writes and snapshots the database and file directory together. For online backups, snapshot the database first, then copy the file directory while retaining every file referenced during the window. Always restore the database and file directory from the same backup set; images rendering as `blob:` or returning `404` indicate mismatched backup timestamps. See [Quick start](/en/guide/quick-start/#backup) for the release stack's directory layout.
 
-After an upgrade, older inline payloads migrate to file references in the background. To verify completion manually, run `go run ./cmd/migrate-files -config /path/to/config.yaml` inside `server/`; migration is complete only when the summary reports zero failures and `deferred=0`. Older server versions cannot read a migrated database, so rollbacks must restore both the pre-upgrade database and file directory together.
+This release cannot reuse the previous database. Start with separate empty databases for Grasp and the gateway, fresh storage volumes and dedicated sandbox resources. Existing chats, workflows and artifacts remain with the previous installation. To roll back, use that version with its database, files and keys from the same backup set.

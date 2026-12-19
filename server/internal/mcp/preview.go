@@ -442,7 +442,7 @@ func (h *Host) setPreviewPort(runID, nodeID string, port int, label string) (Pre
 
 	direct := h.previewDirect(runID, nodeID)
 	switcher, _ := ops.(previewInjectSwitcher)
-	sw, previous, err := h.switchFolderPreview(ctx, switcher, runID, nodeID, sandboxName, port, direct)
+	sw, previous, err := h.switchProjectPreview(ctx, switcher, runID, nodeID, sandboxName, port, direct)
 	if err != nil {
 		return PreviewRegistration{}, err
 	}
@@ -746,7 +746,7 @@ func (h *Host) annotatePreviewTransport(p PreviewPort) PreviewPort {
 	return p
 }
 
-func (h *Host) switchFolderPreview(ctx context.Context, switcher previewInjectSwitcher, runID, nodeID, sandboxName string, port int, direct bool) (InjectSwitch, *PreviewPort, error) {
+func (h *Host) switchProjectPreview(ctx context.Context, switcher previewInjectSwitcher, runID, nodeID, sandboxName string, port int, direct bool) (InjectSwitch, *PreviewPort, error) {
 	if !direct || switcher == nil {
 		return InjectSwitch{}, nil, nil
 	}
@@ -754,7 +754,7 @@ func (h *Host) switchFolderPreview(ctx context.Context, switcher previewInjectSw
 	if err != nil {
 		return InjectSwitch{}, nil, err
 	}
-	// Only the owning session can repoint the folder's shared injector.
+	// Only the owning session can repoint the project's shared injector.
 	if previous != nil && (previous.RunID != runID || previous.NodeID != nodeID) {
 		return InjectSwitch{}, nil, nil
 	}

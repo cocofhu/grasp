@@ -12,7 +12,7 @@ import { artifactsClient } from './clients/artifactsClient'
 import { settingsClient } from './clients/settingsClient'
 import { statsClient } from './clients/statsClient'
 import { notificationsClient } from './clients/notificationsClient'
-import { foldersClient } from './clients/foldersClient'
+import { projectsClient } from './clients/projectsClient'
 import { soloClient } from './clients/soloClient'
 import { sshClient } from './clients/sshClient'
 
@@ -26,7 +26,7 @@ export const api = {
   ...statsClient,
   ...notificationsClient,
   ...soloClient,
-  ...foldersClient,
+  ...projectsClient,
   ...sshClient,
 }
 

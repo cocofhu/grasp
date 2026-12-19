@@ -1511,7 +1511,7 @@ export interface operations {
                     "application/json": components["schemas"]["SessionReceipt"];
                 };
             };
-            default: components["responses"]["FolderFailure"];
+            default: components["responses"]["ProjectFailure"];
         };
     };
 }

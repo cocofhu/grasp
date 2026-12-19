@@ -26,7 +26,7 @@ func TestM4SoloSocketContract(t *testing.T) {
 	hn.h.Preview = newPreviewFixture(hn.db, hn.mgr)
 	chatter := &m4SoloSocketChatter{begin: make(chan m4SoloSocketCall, 1)}
 	hn.soloService().SetChatterForTest(chatter)
-	session := seedSocketFolder(t, hn)
+	session := seedSocketProject(t, hn)
 	browserURI := "/api/solo/sessions/" + session.ID
 	drawerURI := "/embed-api/solo/" + session.ID + "/chat"
 	server := httptest.NewServer(hn.r)
@@ -368,18 +368,18 @@ func (c *m4SoloSocketChatter) ChatWithTimeout(ctx context.Context, _ uint, _ str
 
 func (*m4SoloSocketChatter) Cancel(uint) {}
 
-func seedSocketFolder(t *testing.T, hn *harness) models.SoloSession {
+func seedSocketProject(t *testing.T, hn *harness) models.SoloSession {
 	acp, port := sandboxtest.ACPServer(t)
 	t.Cleanup(acp.Close)
 	hn.fg.ACPPort = port
-	folder := "folder-m4-solo-socket-session"
+	project := "project-m4-solo-socket-session"
 	sandbox := models.Sandbox{
-		Name: "m4-solo-socket", FolderID: &folder, FolderOwner: "admin", Token: "test-password", Host: "127.0.0.1", ACPPort: port,
+		Name: "m4-solo-socket", ProjectID: &project, ProjectOwner: "admin", Token: "test-password", Host: "127.0.0.1", ACPPort: port,
 		Purpose: models.SandboxPurposeSolo, Status: models.SandboxStatusRunning,
 	}
 	seedM4HTTPRows(t, hn, &sandbox)
 	hn.fg.Seed(sandbox.Name)
-	session := models.SoloSession{ID: "m4-solo-socket-session", FolderID: folder, SpaceID: "root", ChatID: "fixture-chat", UserID: "admin", SandboxID: sandbox.ID, Status: models.SoloStatusRunning}
+	session := models.SoloSession{ID: "m4-solo-socket-session", ProjectID: project, SpaceID: "root", ChatID: "fixture-chat", UserID: "admin", SandboxID: sandbox.ID, Status: models.SoloStatusRunning}
 	seedM4HTTPRows(t, hn, &session, &models.SoloSession{ID: "wrong-owner", UserID: "different-user", Status: models.SoloStatusRunning})
 	t.Cleanup(func() { _ = hn.h.Solo.Cancel(session.ID, session.UserID) })
 	return session

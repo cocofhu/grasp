@@ -97,7 +97,7 @@ func registerSessionAPI(r *gin.Engine, h *handlers.Handlers, plugins *pluginRout
 	}
 	registerAccountAndPlatformRoutes(api, h)
 	registerWorkspaceRoutes(api, h)
-	registerProjectRoutes(api, h)
+	registerRepositoryRoutes(api, h)
 	registerSoloRoutes(api, h, plugins)
 	registerCatalogRoutes(api, h)
 	registerSandboxRoutes(api, h)
@@ -168,16 +168,16 @@ func registerWorkspaceRoutes(api *gin.RouterGroup, h *handlers.Handlers) {
 	api.POST("/agent-teams/bootstrap/:id/retry", h.RetryAgentTeamBootstrap)
 }
 
-func registerProjectRoutes(api *gin.RouterGroup, h *handlers.Handlers) {
-	api.GET("/projects", h.ListProjects)
-	api.POST("/projects", h.CreateProject)
-	api.GET("/projects/:id", h.GetProject)
-	api.PUT("/projects/:id", h.UpdateProject)
-	api.DELETE("/projects/:id", h.DeleteProject)
+func registerRepositoryRoutes(api *gin.RouterGroup, h *handlers.Handlers) {
+	api.GET("/repositories", h.ListRepositories)
+	api.POST("/repositories", h.CreateRepository)
+	api.GET("/repositories/:id", h.GetRepository)
+	api.PUT("/repositories/:id", h.UpdateRepository)
+	api.DELETE("/repositories/:id", h.DeleteRepository)
 }
 
 func registerSoloRoutes(api *gin.RouterGroup, h *handlers.Handlers, plugins *pluginRoutes) {
-	h.RegisterFolders(api)
+	h.RegisterProjects(api)
 	api.GET("/solo/sessions", h.ListSoloSessions)
 	api.POST("/solo/sessions", h.CreateSoloSession)
 	plugins.claim(api, http.MethodGet, "/solo/references/search", h.LaunchReferenceScope)
@@ -237,7 +237,7 @@ func registerSandboxRoutes(api *gin.RouterGroup, h *handlers.Handlers) {
 	api.GET("/sandboxes", h.ListSandboxes)
 	api.GET("/sandboxes/capacity", h.SandboxCapacity)
 	api.POST("/sandboxes/cleanup", h.CleanupSandboxes)
-	sandbox := api.Group("/sandboxes/:id", h.FolderSandboxAccess)
+	sandbox := api.Group("/sandboxes/:id", h.ProjectSandboxAccess)
 	sandbox.GET("", h.GetSandbox)
 	sandbox.POST("/stop", h.StopSandbox)
 	sandbox.GET("/terminal", h.SandboxTerminal)
@@ -302,8 +302,8 @@ func registerSandboxTransportRoutes(r *gin.Engine, h *handlers.Handlers) {
 	if h.Auth != nil {
 		sandboxRoutes.Use(h.Auth.SandboxRedirectMiddleware())
 	}
-	sandboxRoutes.Any("/sandbox/:id/*path", h.FolderSandboxAccess, h.SandboxProxy)
-	sandboxRoutes.Any("/sandbox-bridge/:id/*path", h.FolderSandboxAccess, h.SandboxACPProxy)
+	sandboxRoutes.Any("/sandbox/:id/*path", h.ProjectSandboxAccess, h.SandboxProxy)
+	sandboxRoutes.Any("/sandbox-bridge/:id/*path", h.ProjectSandboxAccess, h.SandboxACPProxy)
 
 	// Preview proxy is intentionally outside SandboxRedirectMiddleware: iframe
 	// requests cannot carry cf_session; runId+nodeId+port acts as the credential.
@@ -314,9 +314,9 @@ func registerSandboxTransportRoutes(r *gin.Engine, h *handlers.Handlers) {
 
 	// The one VNC address of a sandbox desktop (WebSocket): noVNC RFB proxy +
 	// CDP Pick/navigate control. App ports are pages on this desktop.
-	r.GET("/sandbox-vnc/:sandboxId/ws", h.FolderSandboxAccess, h.SandboxVNC)
+	r.GET("/sandbox-vnc/:sandboxId/ws", h.ProjectSandboxAccess, h.SandboxVNC)
 	// Sound of that desktop (raw PCM over WebSocket), opened next to the VNC socket.
-	r.GET("/sandbox-audio/:sandboxId/ws", h.FolderSandboxAccess, h.SandboxAudio)
+	r.GET("/sandbox-audio/:sandboxId/ws", h.ProjectSandboxAccess, h.SandboxAudio)
 }
 
 // workspaceFramingMeta tells the SPA that a framed workspace page is allowed;

@@ -49,7 +49,6 @@ import (
 	"github.com/cocofhu/grasp/internal/credential"
 	"github.com/cocofhu/grasp/internal/crypto"
 	"github.com/cocofhu/grasp/internal/database"
-	"github.com/cocofhu/grasp/internal/folders"
 	"github.com/cocofhu/grasp/internal/handlers"
 	"github.com/cocofhu/grasp/internal/identity"
 	authhttp "github.com/cocofhu/grasp/internal/identity/httpapi"
@@ -61,8 +60,9 @@ import (
 	"github.com/cocofhu/grasp/internal/notification"
 	"github.com/cocofhu/grasp/internal/onboarding"
 	"github.com/cocofhu/grasp/internal/opencodecatalog"
-	"github.com/cocofhu/grasp/internal/project"
+	"github.com/cocofhu/grasp/internal/projects"
 	"github.com/cocofhu/grasp/internal/reporting"
+	"github.com/cocofhu/grasp/internal/repositories"
 	"github.com/cocofhu/grasp/internal/router"
 	"github.com/cocofhu/grasp/internal/runtime"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
@@ -206,11 +206,11 @@ func main() {
 	credentialRemoval := lifecycle.NewCredentialRemoval(db, credential.NewRemoval(db), modelconfig.DeleteConnectionsForCredential)
 	credentialSvc := credential.New(db, credentialRemoval.RemoveCredential)
 	credentialSvc.Start()
-	projectLifecycle := lifecycle.NewProjectLifecycle(db, project.NewRows(db), folders.NewProjectReferences(db))
-	projectSvc := project.New(db, credentialSvc.ResolveGitValue, projectLifecycle)
-	projectSvc.Start()
-	projectLookup := func(id string) (name, email, credentialID string, ok bool) {
-		p, err := projectSvc.Get(id)
+	repositoryLifecycle := lifecycle.NewRepositoryLifecycle(db, repositories.NewRows(db), projects.NewRepositoryReferences(db))
+	repositorySvc := repositories.New(db, credentialSvc.ResolveGitValue, repositoryLifecycle)
+	repositorySvc.Start()
+	repositoryLookup := func(id string) (name, email, credentialID string, ok bool) {
+		p, err := repositorySvc.Get(id)
 		if err != nil || p == nil {
 			return "", "", "", false
 		}
@@ -259,7 +259,7 @@ func main() {
 		return row.Token
 	}
 	changes := workspacechanges.New(db, cfg.Storage.MaxFileBytes, workspacechanges.Owners{
-		LockSpace: folders.LockSpace,
+		LockSpace: projects.LockSpace,
 	})
 	settingsSvc := workspace.NewSettingsService(db, nil, config.GetConfig)
 	maxSandboxes := settingsSvc.Value(workspaceapi.KeyMaxSandboxes)
@@ -343,7 +343,7 @@ func main() {
 		ModelBinding:         resolveModelBinding,
 		SelectedCredential:   credentialSvc.ResolveSelectedValue,
 		GitCredential:        credentialSvc.ResolveGitValue,
-		Project:              projectLookup,
+		Repository:           repositoryLookup,
 	}, ledgerWriter)
 	sbxSvc.SetCodexLogins(codexLogins)
 	issueSvc := preview.NewIssues(db, blobStore)
@@ -358,11 +358,11 @@ func main() {
 	})
 	// Register resident teardown before any startup reconciliation can report a
 	// missing sandbox. Older releases could leave active sessions dangling.
-	folderSvc := folders.New(db, projectSvc, sbxSvc.AcquireFolder, sbxSvc.GitCredentialResolver())
-	sbxSvc.SetFolderValidator(folderSvc.Validate)
-	soloSvc := solosession.NewSoloService(db, sbxSvc, agentSvc, projectSvc)
-	folderSvc.SetWorkspaceSessions(soloSvc)
-	soloSvc.SetFolders(folderSvc, sbxSvc)
+	projectSvc := projects.New(db, repositorySvc, sbxSvc.AcquireProject, sbxSvc.GitCredentialResolver())
+	sbxSvc.SetProjectValidator(projectSvc.Validate)
+	soloSvc := solosession.NewSoloService(db, sbxSvc, agentSvc, repositorySvc)
+	projectSvc.SetWorkspaceSessions(soloSvc)
+	soloSvc.SetProjects(projectSvc, sbxSvc)
 	host.SetWorkspaceTool(soloSvc.WorkspaceTool)
 
 	// Feature plugins load once the services behind their core capabilities
@@ -491,7 +491,7 @@ func main() {
 		Issues:        issueSvc,
 		Notifications: notificationSvc,
 		MCP:           host,
-		Folders:       folderSvc, Solo: soloSvc,
+		Projects:      projectSvc, Solo: soloSvc,
 		Settings:            settingsSvc,
 		Shutdown:            coord,
 		Auth:                authHTTP,
@@ -539,7 +539,7 @@ func main() {
 	}
 	sshKeys := identity.NewSSHKeys(db, config.GetConfig)
 	h.SSHKeys = sshKeys
-	sshGateway, sshGatewayInfo, err := startSSHGateway(cfg.SSHGateway, sshKeys, sbxSvc, folderSSHAudit(sbxSvc.Get, auditSvc))
+	sshGateway, sshGatewayInfo, err := startSSHGateway(cfg.SSHGateway, sshKeys, sbxSvc, projectSSHAudit(sbxSvc.Get, auditSvc))
 	if err != nil {
 		log.Fatal().Err(err).Msg("ssh gateway")
 	}
@@ -620,7 +620,7 @@ func main() {
 		log.Warn().Err(err).Msg("stop feature plugins")
 	}
 	modelConfigModule.Stop()
-	projectSvc.Stop()
+	repositorySvc.Stop()
 	credentialSvc.Stop()
 	auditSvc.Stop()
 	workspaceSvc.Stop()

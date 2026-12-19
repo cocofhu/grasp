@@ -15,10 +15,10 @@ import (
 	"gorm.io/gorm"
 )
 
-// WorkspaceChanges connects directory comparisons to their folder resident.
+// WorkspaceChanges connects directory comparisons to their project resident.
 type WorkspaceChanges struct {
 	Records  *sandboxrecords.Records
-	Sessions soloapi.FolderSessions
+	Sessions soloapi.ProjectSessions
 	Bind     func() workspacechanges.BindCapture
 	Attach   func(context.Context, uint) (*sandbox.Sandbox, error)
 }
@@ -34,10 +34,10 @@ func (p WorkspaceChanges) Archive(ctx context.Context, id uint, sb *sandbox.Sand
 		return
 	}
 	guest, err := p.Records.Get(id)
-	if err != nil || guest.FolderID == nil || guest.FolderOwner == "" {
+	if err != nil || guest.ProjectID == nil || guest.ProjectOwner == "" {
 		return
 	}
-	_ = p.Sessions.VisitWorkspaces(ctx, id, *guest.FolderID, guest.FolderOwner, func(spaceID, dir string, repos []models.SessionRepo) error {
+	_ = p.Sessions.VisitWorkspaces(ctx, id, *guest.ProjectID, guest.ProjectOwner, func(spaceID, dir string, repos []models.SessionRepo) error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
@@ -52,7 +52,7 @@ func (p WorkspaceChanges) Archive(ctx context.Context, id uint, sb *sandbox.Sand
 	})
 }
 
-// Resolve never wakes the folder and cannot be redirected by a query parameter.
+// Resolve never wakes the project and cannot be redirected by a query parameter.
 func (p WorkspaceChanges) Resolve(ctx context.Context, scope changesapi.Scope, workspace string) (*sandboxrecord.WorkspaceResident, error) {
 	if workspace != "" && workspace != scope.OwnerID {
 		return nil, changesapi.ErrUnavailable
@@ -64,7 +64,7 @@ func (p WorkspaceChanges) Resolve(ctx context.Context, scope changesapi.Scope, w
 		}
 		return nil, err
 	}
-	if bound.SpaceID == "" || bound.SpaceID != scope.OwnerID || bound.FolderID == "" || bound.UserID == "" || bound.SandboxID == 0 {
+	if bound.SpaceID == "" || bound.SpaceID != scope.OwnerID || bound.ProjectID == "" || bound.UserID == "" || bound.SandboxID == 0 {
 		return nil, changesapi.ErrUnavailable
 	}
 	row, err := p.Records.Get(bound.SandboxID)
@@ -74,7 +74,7 @@ func (p WorkspaceChanges) Resolve(ctx context.Context, scope changesapi.Scope, w
 	if err != nil {
 		return nil, err
 	}
-	if row.FolderID == nil || *row.FolderID != bound.FolderID || row.FolderOwner != bound.UserID {
+	if row.ProjectID == nil || *row.ProjectID != bound.ProjectID || row.ProjectOwner != bound.UserID {
 		return nil, changesapi.ErrUnavailable
 	}
 	return &sandboxrecord.WorkspaceResident{ID: row.ID, Name: row.Name, Status: row.Status, CleanupPending: row.CleanupPending, WorkDir: bound.WorkDir}, nil

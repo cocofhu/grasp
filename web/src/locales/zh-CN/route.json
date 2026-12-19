@@ -17,7 +17,7 @@
     "audit": "审计",
     "credentials": "凭据",
     "solo": "Solo 对话",
-    "projects": "仓库",
+    "repositories": "仓库",
     "sshKeys": "SSH 公钥"
   }
 }

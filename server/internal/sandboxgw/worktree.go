@@ -157,9 +157,9 @@ func (s *Sandbox) MergeWorktree(ctx context.Context, pair WorktreePair, review W
 	return out, err
 }
 
-// RefreshFolderGit installs only the per-repository Git catalog. It does not
+// RefreshProjectGit installs only the per-repository Git catalog. It does not
 // restart the guest, change chat configuration, or place credentials in a tree.
-func (s *Sandbox) RefreshFolderGit(ctx context.Context, credentials []GitCredential) error {
+func (s *Sandbox) RefreshProjectGit(ctx context.Context, credentials []GitCredential) error {
 	files, err := gitCatalogFiles(credentials)
 	if err != nil {
 		return err

@@ -130,7 +130,7 @@ export function useDraftDelivery(
       failed: rejected,
       confirmed: (id) => confirmed(owner, id),
     })
-    if (!ok && !failure) rejected(clientMessageId, t('folders.unknown'), true)
+    if (!ok && !failure) rejected(clientMessageId, t('projects.unknown'), true)
   }
   return {
     submit,

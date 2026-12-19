@@ -26,7 +26,7 @@ func TestM4SoloSubmitHTTPContract(t *testing.T) {
 		t.Fatal(err)
 	}
 	solo := solosession.NewSoloService(hn.db, hn.sandboxService(), hn.h.Agents, nil)
-	solo.SetFolders(hn.h.Folders, hn.sandboxService())
+	solo.SetProjects(hn.h.Projects, hn.sandboxService())
 	hn.useReferences(t, solo)
 	hn.h.Solo = solo
 	hn.h.Preview = newPreviewFixture(hn.db, hn.mgr)
@@ -38,14 +38,14 @@ func TestM4SoloSubmitHTTPContract(t *testing.T) {
 	acp, port := sandboxtest.ACPServer(t)
 	t.Cleanup(acp.Close)
 	hn.fg.ACPPort = port
-	folder := "folder-m4-solo-submit-session"
+	project := "project-m4-solo-submit-session"
 	sbx := models.Sandbox{
-		Name: "m4-solo-submit", FolderID: &folder, FolderOwner: "admin", Token: "test-password", Host: "127.0.0.1", ACPPort: port,
+		Name: "m4-solo-submit", ProjectID: &project, ProjectOwner: "admin", Token: "test-password", Host: "127.0.0.1", ACPPort: port,
 		Purpose: models.SandboxPurposeSolo, Status: models.SandboxStatusRunning,
 	}
 	seedM4HTTPRows(t, hn, &sbx)
 	hn.fg.Seed(sbx.Name)
-	session := models.SoloSession{ID: "m4-solo-submit-session", FolderID: folder, SpaceID: "root", ChatID: "fixture-chat", UserID: "admin", SandboxID: sbx.ID, Status: models.SoloStatusRunning}
+	session := models.SoloSession{ID: "m4-solo-submit-session", ProjectID: project, SpaceID: "root", ChatID: "fixture-chat", UserID: "admin", SandboxID: sbx.ID, Status: models.SoloStatusRunning}
 	seedM4HTTPRows(t, hn, &session,
 		&models.SoloSession{ID: "stopped", UserID: "admin", Status: models.SoloStatusStopped},
 		&models.SoloSession{ID: "closed", UserID: "admin", Status: models.SoloStatusClosed},

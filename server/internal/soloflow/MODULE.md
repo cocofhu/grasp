@@ -6,13 +6,13 @@ Solo and sessions.
 
 ## Responsibilities
 
-The session service resolves a folder and workspace, selects an Agent and creates an empty conversation. The folder owns the sandbox. Each chat binds its own worker, working directory, credentials, model, and revocable tool token. Closing a chat leaves the sandbox and other conversations intact.
+The session service resolves a project and workspace, selects an Agent and creates an empty conversation. The project owns the sandbox. Each chat binds its own worker, working directory, credentials, model, and revocable tool token. Closing a chat leaves the sandbox and other conversations intact.
 
 One FIFO and one worker process a conversation’s turns. The chat queue stores the user request ID and receipt atomically. An in-flight submission reserves its ID before waiting on the resident or resolving references. A receipt query reports unknown until the queue accepts or rejects it. After reconnection an unchanged retry uses the same ID, even when the first receipt query reported no record.
 
 A successful resumed turn consumes only the context reset associated with its saved user input. Closing revokes tool access immediately. A conversation remains in the stopping state until the sandbox acknowledges worker release. The next recovery sweep or an explicit retry continues the same release. A stale request cannot stop a newer chat incarnation.
 
-Manual session creation opens an empty conversation. An authorized MCP `agent_handoff` call starts a separate conversation and queues the supplied task immediately. The target uses its own Agent configuration in the current workspace or another ready workspace in the same folder. An inline child workspace requires both `workspace_create` and `agent_handoff` grants. The service rechecks the source token and grants after checkout. If the workspace is unavailable, the receiving Agent cannot start.
+Manual session creation opens an empty conversation. An authorized MCP `agent_handoff` call starts a separate conversation and queues the supplied task immediately. The target uses its own Agent configuration in the current workspace or another ready workspace in the same project. An inline child workspace requires both `workspace_create` and `agent_handoff` grants. The service rechecks the source token and grants after checkout. If the workspace is unavailable, the receiving Agent cannot start.
 
 The browser receives a `workspace_changed` event to refresh its own workspace and session lists. A notification opens the new conversation, where the owner can cancel the task. The caller receives the workspace and target identifiers without waiting for a reply. Users can still read conversations from deleted workspaces unless they chose to remove the history as well. Those conversations cannot start a worker.
 
@@ -35,12 +35,12 @@ The browser and preview drawer use the same authenticated turn and cancellation 
 - `artifact`
 - `chatcmd`
 - `chatsession`
-- `folders`
 - `history`
 - `modelconfig`
-- `project`
+- `projects`
 - `reference`
 - `reporting`
+- `repositories`
 - `runtime`
 - `sandbox`
 - `sandboxops`
@@ -52,7 +52,7 @@ The browser and preview drawer use the same authenticated turn and cancellation 
 
 The admitted handoff stays first until it starts or is withdrawn. Its stored context ID marks the input as awaiting dispatch, even while the worker prepares the sandbox. The worker clears this marker in a durable active checkpoint before calling the agent. Recovery can restart preparation for an unfinished input with the marker. After the checkpoint, it only reconnects or settles the existing operation.
 
-An MCP request ID is scoped to its source conversation and tool. If omitted, identical inputs deduplicate by content. The session creation key binds the complete request, including its prompt. The [session publication transaction](session/solo_record_queries.go) rechecks the workspace, locks the source conversation and writes the new conversation, creation key, first user message, FIFO entry and receipt together. The FIFO entry identifies the stored input even when its context ID is empty. A worker restoring a waiting handoff reuses that row and dispatches the prompt once. Only the caller that commits its own session ID starts the receiving worker. A failed write leaves the session list unchanged. Startup recovery can load any committed first turn that has yet to run. The only content sent is the explicit prompt of up to 2,048 Unicode code points. Source history, references, attachments, and terminal output stay out of the handoff. The receiver’s reply stays in its own conversation. Concurrent conversations in the same folder can run independently.
+An MCP request ID is scoped to its source conversation and tool. If omitted, identical inputs deduplicate by content. The session creation key binds the complete request, including its prompt. The [session publication transaction](session/solo_record_queries.go) rechecks the workspace, locks the source conversation and writes the new conversation, creation key, first user message, FIFO entry and receipt together. The FIFO entry identifies the stored input even when its context ID is empty. A worker restoring a waiting handoff reuses that row and dispatches the prompt once. Only the caller that commits its own session ID starts the receiving worker. A failed write leaves the session list unchanged. Startup recovery can load any committed first turn that has yet to run. The only content sent is the explicit prompt of up to 2,048 Unicode code points. Source history, references, attachments, and terminal output stay out of the handoff. The receiver’s reply stays in its own conversation. Concurrent conversations in the same project can run independently.
 
 ## In-process state
 

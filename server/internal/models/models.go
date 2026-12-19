@@ -381,11 +381,11 @@ type SteerItem struct {
 	Attachments []PromptImage `json:"attachments,omitempty"`
 }
 
-// Sandbox tracks one durable folder allocation across guest replacements.
+// Sandbox tracks one durable project allocation across guest replacements.
 type Sandbox struct {
-	// The unique folder binding survives host sleep and gateway ID changes.
-	FolderID    *string `gorm:"size:64;uniqueIndex" json:"folderId,omitempty"`
-	FolderOwner string  `gorm:"size:191" json:"-"`
+	// The unique project binding survives host sleep and gateway ID changes.
+	ProjectID    *string `gorm:"size:64;uniqueIndex" json:"projectId,omitempty"`
+	ProjectOwner string  `gorm:"size:191" json:"-"`
 
 	// The fingerprint identifies which Git credentials were installed.
 	GitBindingsFingerprint string            `json:"-"`
@@ -508,7 +508,7 @@ type PreviewIssue struct {
 }
 
 // AllModels lists all tables in their original migration order.
-func AllModels(ledgerTables, workspaceChangeTables, shareTables, identityTables, sshKeyTables, credentialTables, modelconfigTables, projectTables, sandboxTables, soloTables []any) []any {
+func AllModels(ledgerTables, workspaceChangeTables, shareTables, identityTables, sshKeyTables, credentialTables, modelconfigTables, repositoryTables, sandboxTables, soloTables []any) []any {
 	return slices.Concat([]any{
 		&Workspace{},
 		&Artifact{}, &ArtifactVersion{}, &ArtifactDelivery{},
@@ -520,7 +520,7 @@ func AllModels(ledgerTables, workspaceChangeTables, shareTables, identityTables,
 	}, credentialTables, modelconfigTables, shareTables, []any{
 		&NotificationRead{},
 		&NotificationBaseline{},
-	}, ledgerTables, projectTables, soloTables, []any{
+	}, ledgerTables, repositoryTables, soloTables, []any{
 		&ChatPendingTurn{},
 		&ChatReceipt{},
 	}, sshKeyTables)

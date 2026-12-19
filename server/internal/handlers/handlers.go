@@ -12,7 +12,6 @@ import (
 	auditapi "github.com/cocofhu/grasp/internal/audit/api"
 	"github.com/cocofhu/grasp/internal/blob"
 	deviceapi "github.com/cocofhu/grasp/internal/credential/api/device"
-	folderapi "github.com/cocofhu/grasp/internal/folders/api"
 	"github.com/cocofhu/grasp/internal/handlers/internal/ports"
 	identityapi "github.com/cocofhu/grasp/internal/identity/api"
 	modelconfigapi "github.com/cocofhu/grasp/internal/modelconfig/api"
@@ -21,6 +20,7 @@ import (
 	"github.com/cocofhu/grasp/internal/plugin"
 	registryapi "github.com/cocofhu/grasp/internal/preview/api"
 	previewapi "github.com/cocofhu/grasp/internal/previewexpose/api"
+	projectapi "github.com/cocofhu/grasp/internal/projects/api"
 	reportinghttp "github.com/cocofhu/grasp/internal/reporting/httpapi"
 	shareapi "github.com/cocofhu/grasp/internal/share/api"
 	"github.com/cocofhu/grasp/internal/shutdown"
@@ -28,17 +28,17 @@ import (
 	changesapi "github.com/cocofhu/grasp/internal/workspacechanges/api"
 )
 
-// FolderRoutes adds route registration at the HTTP boundary. Applications
+// ProjectRoutes adds route registration at the HTTP boundary. Applications
 // that only resolve workspaces depend on the transport-neutral service.
-type FolderRoutes interface {
-	folderapi.Service
+type ProjectRoutes interface {
+	projectapi.Service
 	Register(gin.IRoutes, func(*gin.Context) (string, bool), func(*gin.Context, error))
 }
 
 // Handlers bundles dependencies for route handlers.
 type Handlers struct {
 	Ping                func(context.Context) error
-	Folders             FolderRoutes
+	Projects            ProjectRoutes
 	Maintenance         func(context.Context, bool) (map[string]any, error)
 	Workspace           ports.Workspace
 	Reporting           reportinghttp.TokenStats

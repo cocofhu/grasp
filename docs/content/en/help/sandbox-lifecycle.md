@@ -7,7 +7,7 @@ order: 40
 keywords: [reclaim, restore, E2B, snapshot, Docker, Kubernetes, backup, solo_backup]
 ---
 
-Each folder has one sandbox shared by its workspaces and chats. The idle timeout in Settings → General applies to E2B only and defaults to **6 hours (360 minutes)**. Docker and Kubernetes sandboxes stay up while idle. The global capacity limit spans all backends and defaults to **15 sandboxes**.
+Each project has one sandbox shared by its workspaces and chats. The idle timeout in Settings → General applies to E2B only and defaults to **6 hours (360 minutes)**. Docker and Kubernetes sandboxes stay up while idle. The global capacity limit spans all backends and defaults to **15 sandboxes**.
 
 ![Animation: Docker / Kubernetes save an archive and delete the container on stop, then rebuild and restore; E2B pauses with a snapshot on idle expiry and resumes with memory.](/assets/help/video/lifecycle-en.mp4)
 
@@ -27,7 +27,7 @@ The idle countdown and **Never auto-reclaim** controls apply to E2B only. The ti
 
 Use **Keep running** in the sandbox info panel for E2B. If any connected chat requests it, the whole sandbox stays up. It continues to consume a capacity slot.
 
-Stopping a reply affects only the current turn in one chat. Manually stopping the environment affects every chat in the folder. Check for active or queued work first. An E2B sandbox can become idle while a user is reviewing a draft.
+Stopping a reply affects only the current turn in one chat. Manually stopping the environment affects every chat in the project. Check for active or queued work first. An E2B sandbox can become idle while a user is reviewing a draft.
 
 After recovery, check each repository’s worktree, branch and files. If validation fails, preserve the directory and inspect its Git links before making changes. See [Workspace recovery](/en/guide/workspaces/#retry).
 

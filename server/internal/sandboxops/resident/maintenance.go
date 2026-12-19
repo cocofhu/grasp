@@ -19,7 +19,7 @@ func (s *Service) PrepareWorkspaceMaintenance(ctx context.Context) error {
 			return fmt.Errorf("sandbox %d has an open external connection", row.ID)
 		}
 		if err := s.Reclaim(ctx, row.ID); err != nil {
-			return fmt.Errorf("save folder sandbox %d: %w", row.ID, err)
+			return fmt.Errorf("save project sandbox %d: %w", row.ID, err)
 		}
 	}
 	return nil

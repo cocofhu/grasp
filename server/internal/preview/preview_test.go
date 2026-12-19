@@ -187,12 +187,12 @@ func TestPreviewServiceWithFakeGateway(t *testing.T) {
 		t.Logf("detached check (may need exec hook): %v", err)
 	}
 
-	folder := "f"
-	row := models.Sandbox{Name: "sb-prev", FolderID: &folder, FolderOwner: "user", Status: "running"}
+	project := "f"
+	row := models.Sandbox{Name: "sb-prev", ProjectID: &project, ProjectOwner: "user", Status: "running"}
 	if err := db.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Create(&models.SoloSession{ID: "session", UserID: "user", FolderID: folder, SandboxID: row.ID, Status: models.SoloStatusRunning}).Error; err != nil {
+	if err := db.Create(&models.SoloSession{ID: "session", UserID: "user", ProjectID: project, SandboxID: row.ID, Status: models.SoloStatusRunning}).Error; err != nil {
 		t.Fatal(err)
 	}
 	name, ok := svc.SandboxForRunNode("session", "solo")

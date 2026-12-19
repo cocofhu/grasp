@@ -19,7 +19,7 @@ func TestM4SoloRecordWritesAndExtras(t *testing.T) {
 	seedM4HTTPRows(t, hn,
 		&models.SoloSession{ID: "records-stopped", UserID: "admin", Title: "Stopped", AgentName: "records-agent", AgentLanguage: "en",
 			Status: models.SoloStatusStopped, CreatedAt: stamp, UpdatedAt: stamp, LastActiveAt: &stamp,
-			EnvSources: map[string]string{"PROJECT_Z": "project", "CREDENTIAL": "credential", "PROJECT_A": "project", "PLATFORM": "platform", "SYSTEM": "system", "AGENT": "agent"}},
+			EnvSources: map[string]string{"REPOSITORY_Z": "repository", "CREDENTIAL": "credential", "REPOSITORY_A": "repository", "PLATFORM": "platform", "SYSTEM": "system", "AGENT": "agent"}},
 		&models.SoloSession{ID: "records-closed", UserID: "admin", Title: "Closed", AgentName: "records-agent", AgentLanguage: "en",
 			Status: models.SoloStatusClosed, CreatedAt: stamp, UpdatedAt: stamp, ClosedAt: &stamp},
 		&models.SoloSession{ID: "records-running", UserID: "admin", Title: "Running", AgentName: "records-agent", AgentLanguage: "en",

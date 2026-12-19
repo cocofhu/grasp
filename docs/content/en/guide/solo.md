@@ -9,7 +9,7 @@ keywords: [Solo, chat, terminal, IDE, preview, switch model, restore, attachment
 
 ## Create a conversation {#create}
 
-Personal space is preselected. Choose a folder on the home page and send a message, with or without repositories. Clicking a folder name in the sidebar only expands or collapses it. Draft text, attachments and references stay with their conversation.
+Personal space is preselected. Choose a project on the home page and send a message, with or without repositories. Clicking a project name in the sidebar only expands or collapses it. Draft text, attachments and references stay with their conversation.
 
 ## Select a model or hand off a task {#switch-model}
 
@@ -42,6 +42,6 @@ Send `/new` and `/compact` by themselves without attachments, references, or ann
 
 ## Stop, restore, or close {#lifecycle}
 
-Stopping or closing affects only this conversation. Other chats, worktrees and branches stay in place. The sandbox can be reclaimed when the entire folder is idle. Recovery verifies repositories and worktree links. If an identity or path differs, preserve the files and investigate the error.
+Stopping or closing affects only this conversation. Other chats, worktrees and branches stay in place. The sandbox can be reclaimed when the entire project is idle. Recovery verifies repositories and worktree links. If an identity or path differs, preserve the files and investigate the error.
 
 After a workspace is deleted, retained conversations remain available as read-only history. See [Hide or delete a workspace](/en/guide/workspaces/#remove).

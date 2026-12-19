@@ -21,8 +21,8 @@ func object(props map[string]any, required ...string) map[string]any {
 func workspaceProperties() map[string]any {
 	str := map[string]any{"type": "string"}
 	repo := object(map[string]any{
-		"projectId": str, "baseRef": str, "branch": str, "required": map[string]any{"type": "boolean", "default": true},
-	}, "projectId")
+		"repositoryId": str, "baseRef": str, "branch": str, "required": map[string]any{"type": "boolean", "default": true},
+	}, "repositoryId")
 	return map[string]any{
 		"requestId": str, "name": str, "branch": str, "repos": map[string]any{"type": "array", "items": repo},
 	}

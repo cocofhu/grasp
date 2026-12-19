@@ -111,7 +111,7 @@ func TestWorkspaceTreesPreserveIndexAndPreview(t *testing.T) {
 		t.Fatal(err)
 	}
 	git("-C", nested, "init", "-b", "main")
-	write(nested+"/draft.txt", "Uncommitted nested project\n")
+	write(nested+"/draft.txt", "Uncommitted nested repository\n")
 	// The unchanged size and mtime match the cached entries. Git relies on
 	// the index's own timestamp to recheck the file contents in this case.
 	setMtime("00-large.txt")

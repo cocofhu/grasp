@@ -28,7 +28,7 @@ type SoloCreationKey struct {
 // shared idle-recovery policy; saved environments wake before the next turn.
 type SoloSession struct {
 	WorkspaceDeleted bool   `gorm:"not null;default:false" json:"workspaceDeleted,omitempty"`
-	FolderID         string `gorm:"size:64;index" json:"folderId"`
+	ProjectID        string `gorm:"size:64;index" json:"projectId"`
 	SpaceID          string `gorm:"size:64;index" json:"spaceId"`
 	SourceSessionID  string `json:"sourceSessionId,omitempty"`
 	// A sandbox is shared, but every conversation owns its bridge and grants.
@@ -91,7 +91,7 @@ type SoloSession struct {
 	KeepAlive bool `gorm:"not null;default:false" json:"keepAlive"`
 
 	// EnvSources maps each injected env key to where it came from
-	// (platform | agent | project | credential | system). Values are never stored.
+	// (platform | agent | repository | credential | system). Values are never stored.
 	EnvSources map[string]string `gorm:"serializer:json" json:"-"`
 	// Restarts counts sandbox re-creations.
 	Restarts     int        `json:"restarts"`

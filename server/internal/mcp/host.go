@@ -1,7 +1,7 @@
 // Package mcp implements the built-in grasp-tool MCP host.
 //
 // Each conversation has its own endpoint, grants and revocable token.
-// A shared folder sandbox never identifies the caller of a tool.
+// A shared project sandbox never identifies the caller of a tool.
 package mcp
 
 import (

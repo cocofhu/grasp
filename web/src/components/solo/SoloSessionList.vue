@@ -49,13 +49,13 @@ function repoMeta(session: SoloSession) {
   <section class="solo-list" :class="{ 'solo-list--embedded': embedded }" data-testid="solo-list">
     <header v-if="!embedded" class="solo-list__head">
       <div class="min-w-0 flex-1">
-        <h1 class="text-[15px] font-semibold text-txt">{{ t('folders.showAll') }}</h1>
+        <h1 class="text-[15px] font-semibold text-txt">{{ t('projects.showAll') }}</h1>
         <p class="truncate text-[11.5px] text-txt3">{{ t('pages.solo.capacity', { n: store.usedSandboxes.value, max: store.maxSandboxes.value }) }}</p>
       </div>
       <AppButton size="sm" variant="primary" icon="plus" data-testid="solo-new" @click="emit('create')">{{ t('pages.solo.newSession') }}</AppButton>
     </header>
 
-    <input v-model="search" type="search" class="input mb-3 w-full" :placeholder="t('folders.search')" :aria-label="t('folders.search')" />
+    <input v-model="search" type="search" class="input mb-3 w-full" :placeholder="t('projects.search')" :aria-label="t('projects.search')" />
     <div class="solo-list__tabs" role="tablist">
       <button
         v-for="f in (['active', 'all'] as const)"

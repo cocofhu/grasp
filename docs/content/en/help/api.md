@@ -1,36 +1,52 @@
 ---
-title: Folder and chat endpoints
+title: Project, repository and chat endpoints
 navTitle: Chat API
 description: Prepare workspaces, track handoffs, verify message delivery and inspect Git changes in the Grasp client.
 section: use
 order: 25
-keywords: [API, OpenAPI, folders, chats, message receipts, workspaces, handoff]
+keywords: [API, OpenAPI, projects, chats, message receipts, workspaces, handoff]
 ---
 
 These endpoints serve the signed-in Grasp client. Requests use the current account's login session and the `/api` prefix. Keep session cookies, sandbox tokens and credentials private. See the [server OpenAPI definitions](https://github.com/cocofhu/grasp/tree/main/server/openapi) for request and response formats.
 
-## Choose a workspace {#folders}
+## Choose a workspace {#projects}
 
 | Request | Purpose |
 | --- | --- |
-| `GET /folders` | List this account's folders, personal space and workspaces without starting a sandbox. |
-| `POST /folders` | Create a folder and its default workspace. Repositories are optional. |
-| `POST /folders/{folderId}/spaces` | Prepare a child workspace. Check each repository and the `ready` flag. |
-| `PATCH /folders/{folderId}/setup` | Set the `script` for a `projectId` in this folder. An empty script disables future runs. |
+| `GET /repositories` | List Git repositories available to projects and workspaces. |
+| `POST /repositories` | Register a repository with `name` and `repoUrl`. Include `credentialId` if authentication is required. |
+| `GET /projects` | List this account's projects, personal space and workspaces without starting a sandbox. |
+| `POST /projects` | Create a project and its default workspace. Repositories are optional. |
+| `POST /projects/{projectId}/spaces` | Prepare a child workspace. Check each repository and the `ready` flag. |
+| `PATCH /projects/{projectId}/setup` | Use `repositoryId` to select a repository in this project and set its initialization `script`. An empty script disables future runs. |
 
-The following paths are relative to `/api/folders/{folderId}/spaces/{spaceId}`.
+To select a repository for a new project, call `GET /api/repositories` and use the selected repository’s `id` as `repositoryId` in `repos`. This example shows the request body for `POST /api/projects`. Substitute the real repository ID and generate a fresh `requestId` for each new project.
+
+```json
+{
+  "requestId": "b961114a-3df6-452a-9363-0b56310c0e09",
+  "name": "Storefront",
+  "repos": [
+    { "repositoryId": "31cf4220-7f66-4f92-9062-c96d9a86f59d", "branch": "main" }
+  ]
+}
+```
+
+The response’s `id` is the new `projectId`. Its `defaultSpaceId` is the `spaceId` of the default workspace. Use these two values when opening a chat there.
+
+The following paths are relative to `/api/projects/{projectId}/spaces/{spaceId}`.
 
 | Request | Purpose |
 | --- | --- |
-| `POST /retry` | Send `{}` for all failures, `repos` to retry selected failures or `exclude` to remove failed project IDs. Already prepared worktrees stay intact. |
-| `POST /setup` | Retry failed setup for a child checkout using its `projectId`. Running and successful jobs are left alone. |
-| `POST /review` | Send `projectId` and `targetId`. Use `summaryOnly: true` for status, then request the full diff for review. |
-| `POST /merge` | Supply the same pair and the reviewed `branch`, `targetBranch`, `headSha` and `targetSha` to merge one repository locally. |
+| `POST /retry` | Send `{}` for all failures, `repos` to retry selected failures or `exclude` to remove failed repository IDs. Already prepared worktrees stay intact. |
+| `POST /setup` | Retry failed setup for a child checkout using its `repositoryId`. Running and successful jobs are left alone. |
+| `POST /review` | Send `repositoryId` and `targetId`. Use `summaryOnly: true` for status, then request the full diff for review. |
+| `POST /merge` | Supply the same `repositoryId`, `targetId` and the reviewed `branch`, `targetBranch`, `headSha` and `targetSha` to merge one repository locally. |
 | `PATCH /visibility` | Set `hidden` to hide a child workspace or show it again. |
 | `GET /removal-preview` | List all chats for the current workspace and descendants. Supply the reviewed `expectedSpaceIds` on deletion and the selected workspaces’ `expectedSessionIds` for permanent chat removal to reject stale previews. |
-| `POST /delete` | Remove worktrees and keep branches. By default, direct children move to the folder root and chats become read-only. Opt in separately to `deleteChildren` and `deleteSessions`. |
+| `POST /delete` | Remove worktrees and keep branches. By default, direct children move to the project root and chats become read-only. Opt in separately to `deleteChildren` and `deleteSessions`. |
 
-Keep the same `requestId` when retrying a creation request. HTTP 200 can include individual checkout failures. A ready workspace may still have failed optional repositories or a setup script in progress. Review again if either branch or commit has changed. See [Folders and child workspaces](/en/guide/workspaces/).
+Keep the same `requestId` when retrying a creation request. HTTP 200 can include individual checkout failures. A ready workspace may still have failed optional repositories or a setup script in progress. Review again if either branch or commit has changed. See [Projects and child workspaces](/en/guide/workspaces/).
 
 ## Handoff and message delivery {#handoff}
 

@@ -66,8 +66,8 @@ func TestSoloQueuedTurnsSurviveRestart(t *testing.T) {
 	}
 
 	// A new service on the same database stands in for the next process.
-	restarted := NewSoloService(db, sbx, solo.agents, solo.projects)
-	restarted.SetFolders(solo.folders, sbx)
+	restarted := NewSoloService(db, sbx, solo.agents, solo.repositories)
+	restarted.SetProjects(solo.projects, sbx)
 	after := newRestoreChat(false)
 	restarted.SetChatterForTest(after)
 	if _, err := restarted.SendWithReferences(id, "alice", "must not overwrite saved queue", nil, nil); err == nil {
@@ -153,7 +153,7 @@ func TestSoloRestoreRunsATurnThatNeverReachedTheTranscript(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	solo = NewSoloService(db, solo.sbx, solo.agents, solo.projects)
+	solo = NewSoloService(db, solo.sbx, solo.agents, solo.repositories)
 	if failNext.Swap(true) {
 		t.Fatal("missing initial scan")
 	}
@@ -187,7 +187,7 @@ func TestSoloRestoreDropsTurnsOfEndedSessions(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	solo = NewSoloService(db, solo.sbx, solo.agents, solo.projects)
+	solo = NewSoloService(db, solo.sbx, solo.agents, solo.repositories)
 	solo.SetChatterForTest(newRestoreChat(false))
 	solo.RestoreQueuedTurns()
 	for _, id := range []string{"solo-closed", "solo-error", "solo-deleted"} {

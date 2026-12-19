@@ -2,8 +2,8 @@ import type { ClarifyImage, ReactAnnotation } from '../../shared/types'
 import { req, wsUrl } from '../httpCore'
 import type { components, operations } from '../generated/openapi'
 import type {
-  Project,
-  ProjectInput,
+  Repository,
+  RepositoryInput,
   ReferenceInput,
   ReferenceSearchLane,
   ReferenceSearchResult,
@@ -88,15 +88,15 @@ export function createSoloChatClient(req: <T>(path: string, init?: RequestInit) 
 
 export const soloClient = {
   ...createSoloChatClient(req, wsUrl, id => `/solo/sessions/${enc(id)}`),
-  listProjects: () => req<Project[]>('/projects'),
-  getProject: (id: string) =>
-    req<{ project: Project; activeSessions: number }>(`/projects/${enc(id)}`),
-  createProject: (body: ProjectInput) =>
-    req<Project>('/projects', { method: 'POST', body: JSON.stringify(body) }),
-  updateProject: (id: string, body: ProjectInput) =>
-    req<Project>(`/projects/${enc(id)}`, { method: 'PUT', body: JSON.stringify(body) }),
-  deleteProject: (id: string) =>
-    req<{ ok: boolean }>(`/projects/${enc(id)}`, { method: 'DELETE' }),
+  listRepositories: () => req<Repository[]>('/repositories'),
+  getRepository: (id: string) =>
+    req<components['schemas']['RepositoryDetail']>(`/repositories/${enc(id)}`),
+  createRepository: (body: RepositoryInput) =>
+    req<Repository>('/repositories', { method: 'POST', body: JSON.stringify(body) }),
+  updateRepository: (id: string, body: RepositoryInput) =>
+    req<Repository>(`/repositories/${enc(id)}`, { method: 'PUT', body: JSON.stringify(body) }),
+  deleteRepository: (id: string) =>
+    req<{ ok: boolean }>(`/repositories/${enc(id)}`, { method: 'DELETE' }),
 
   listSoloSessions: (params?: { status?: 'active' }) =>
     req<SoloSessionList>(`/solo/sessions${params?.status ? `?status=${params.status}` : ''}`),
@@ -128,10 +128,10 @@ export const soloClient = {
   /** Resumes the same sandbox of a running session after the platform paused it. */
   wakeSoloSession: (id: string) =>
     req<SoloSession>(`/solo/sessions/${enc(id)}/wake`, { method: 'POST' }),
-  /** Before a session exists: agent and picked projects stand in for it. */
-  searchLaunchReferences: <T>(params: ReferenceSearchParams & { agent: string; projects: string[] }, signal?: AbortSignal) => {
+  /** Before a session exists: agent and picked repositories stand in for it. */
+  searchLaunchReferences: <T>(params: ReferenceSearchParams & { agent: string; repositories: string[] }, signal?: AbortSignal) => {
     const qs = new URLSearchParams({ lane: params.lane, q: params.q, agent: params.agent })
-    if (params.projects.length) qs.set('projects', params.projects.join(','))
+    if (params.repositories.length) qs.set('repositories', params.repositories.join(','))
     if (params.kind) qs.set('kind', params.kind)
     if (params.state) qs.set('state', params.state)
     if (params.page && params.page > 1) qs.set('page', String(params.page))

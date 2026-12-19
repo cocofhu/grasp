@@ -16,7 +16,7 @@ import (
 type SessionRecord struct {
 	WorkspaceDeleted       bool                     `json:"workspaceDeleted,omitempty"`
 	WorkDir                string                   `json:"workDir"`
-	FolderID               string                   `json:"folderId"`
+	ProjectID              string                   `json:"projectId"`
 	SpaceID                string                   `json:"spaceId"`
 	SourceSessionID        string                   `json:"sourceSessionId,omitempty"`
 	ID                     string                   `json:"id"`

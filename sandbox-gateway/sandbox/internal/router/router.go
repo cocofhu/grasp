@@ -16,8 +16,8 @@ import (
 
 	"backend/internal/auth"
 	"backend/internal/desktop"
-	"backend/internal/folderchat"
 	"backend/internal/handler"
+	"backend/internal/projectchat"
 	"backend/internal/service"
 
 	"github.com/gin-gonic/gin"
@@ -27,7 +27,7 @@ import (
 type Dependencies struct {
 	WebRoot       string // 含 index.html 与 static/ 的目录（绝对路径）
 	Chats         *service.ChatManager
-	Folder        *folderchat.Manager
+	Project       *projectchat.Manager
 	Auth          *auth.Guard // 非 nil 且 Enabled() 时启用口令与登录页
 	LoginHTMLPath string      // login.html 绝对路径（启用 Auth 时必填）
 }
@@ -42,8 +42,8 @@ func New(deps *Dependencies) *gin.Engine {
 	r.Use(corsMiddleware())
 
 	var activity handler.Runtime = deps.Chats
-	if deps.Folder != nil {
-		activity = deps.Folder
+	if deps.Project != nil {
+		activity = deps.Project
 	}
 	// Registered before the password guard: loopback-only, see handler.RuntimeBusy.
 	r.GET("/api/runtime/busy", handler.RuntimeBusy(activity))
@@ -61,13 +61,13 @@ func New(deps *Dependencies) *gin.Engine {
 
 	indexFile := handler.IndexPath(deps.WebRoot)
 	r.GET("/", handler.IndexHTML(indexFile))
-	if folder := deps.Folder; folder != nil {
-		r.PUT("/api/chat-bindings/:id", folder.Binding)
-		r.DELETE("/api/chat-bindings/:id", folder.Binding)
+	if project := deps.Project; project != nil {
+		r.PUT("/api/chat-bindings/:id", project.Binding)
+		r.DELETE("/api/chat-bindings/:id", project.Binding)
 		for _, path := range []string{"/ws", "/api/prompt_queue", "/api/events", "/api/capabilities", "/api/models"} {
-			r.GET(path, folder.Proxy)
+			r.GET(path, project.Proxy)
 		}
-		r.POST("/api/model", folder.Proxy)
+		r.POST("/api/model", project.Proxy)
 	} else {
 		registerChat(r, deps.Chats)
 		r.GET("/api/chats", handler.ChatsList(deps.Chats))

@@ -1,4 +1,4 @@
-"""Git operations for a single managed folder. Input is provided on stdin."""
+"""Git operations for a single managed project. Input is provided on stdin."""
 
 import os
 from pathlib import Path

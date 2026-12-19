@@ -3,7 +3,8 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import HomeYumeCharacter from '@/components/dashboard/HomeYumeCharacter.vue'
-import HomeFolderPicker from '@/components/dashboard/HomeFolderPicker.vue'
+import HomeProjectPicker from '@/components/dashboard/HomeProjectPicker.vue'
+import ProjectIcon from '@/components/projects/ProjectIcon.vue'
 import Icon from '@/components/ui/Icon.vue'
 import ChatImagePreviewModal from '@/components/ui/ChatImagePreviewModal.vue'
 import ChatComposer from '@/components/chat/ChatComposer.vue'
@@ -18,13 +19,13 @@ import { useChatImagePreview } from '@/lib/composables/useChatImagePreview'
 import { useSoloLauncher } from '@/lib/solo/useSoloLauncher'
 import { useSoloSessions } from '@/lib/solo/useSoloSessions'
 import { useSessionDraft, drafts } from '@/lib/solo/sessionDrafts'
-import { spacePath, useFolders } from '@/lib/solo/useFolders'
+import { spacePath, useProjects } from '@/lib/solo/useProjects'
 import { relTime } from '@/lib/shared/format'
 
 const { t } = useI18n()
 const router = useRouter()
 const { preview, openChatImagePreview, closeChatImagePreview } = useChatImagePreview()
-const { folders, manager, home, selection, spaces, refresh, error: folderError } = useFolders()
+const { projects, manager, home, selection, spaces, refresh, error: projectError } = useProjects()
 const { active, usedSandboxes, maxSandboxes } = useSoloSessions()
 const launcher = useSoloLauncher()
 const {
@@ -46,7 +47,7 @@ const cheerTick = ref(0)
 const space = computed(() => home.value?.spaces.find((s) => s.id === home.value?.defaultSpaceId))
 const scope = computed(() => ({
   agent: agentName.value,
-  projects: space.value?.repos?.map((repo) => repo.projectId) || [],
+  repositories: space.value?.repos?.map((repo) => repo.repositoryId) || [],
 }))
 const draft = useChatComposerDraft()
 const draftKey = computed(() => (space.value ? 'home:' + space.value.id : ''))
@@ -62,10 +63,10 @@ const recent = computed(() =>
     .sort((a, b) => Date.parse(b.lastActiveAt || b.createdAt) - Date.parse(a.lastActiveAt || a.createdAt))
     .slice(0, 3),
 )
-const paths = computed(() => new Map(spaces.value.map(({ folder, space }) => [space.id, spacePath(folder, space)])))
+const paths = computed(() => new Map(spaces.value.map(({ project, space }) => [space.id, spacePath(project, space)])))
 const counts = computed(() => {
   const map = new Map<string, number>()
-  for (const row of active.value) if (row.folderId) map.set(row.folderId, (map.get(row.folderId) || 0) + 1)
+  for (const row of active.value) if (row.projectId) map.set(row.projectId, (map.get(row.projectId) || 0) + 1)
   return map
 })
 let mounted = true
@@ -102,7 +103,7 @@ onBeforeUnmount(() => {
           :draft="draft"
           :picks="[]"
           :scope="scope"
-          :placeholder="t('folders.prompt')"
+          :placeholder="t('projects.prompt')"
           :disabled="!space?.ready || creating"
           caret-picker
           test-prefix="home"
@@ -127,7 +128,7 @@ onBeforeUnmount(() => {
             />
           </template>
           <template #context>
-            <HomeFolderPicker :disabled="creating" :counts="counts" />
+            <HomeProjectPicker :disabled="creating" :counts="counts" />
           </template>
           <template #actions>
             <ComposerPrimaryAction
@@ -148,21 +149,21 @@ onBeforeUnmount(() => {
         <button
           v-if="space && !space.ready"
           class="text-xs text-warn"
-          @click="manager = { kind: 'inspect', folderId: space.folderId, spaceId: space.id }"
+          @click="manager = { kind: 'inspect', projectId: space.projectId, spaceId: space.id }"
         >
-          {{ t('folders.notReady') }}
+          {{ t('projects.notReady') }}
         </button>
       </div>
-      <p v-if="error || folderError" role="alert" class="my-2 text-[13px] text-err">
-        {{ error || folderError }}
-        <button v-if="folderError" @click="refresh()">{{ t('common.buttons.retry') }}</button>
+      <p v-if="error || projectError" role="alert" class="my-2 text-[13px] text-err">
+        {{ error || projectError }}
+        <button v-if="projectError" @click="refresh()">{{ t('common.buttons.retry') }}</button>
       </p>
       <section v-if="recent.length" class="group-block">
         <div class="section-title">
           <h2>{{ t('pages.solo.home.recent') }}</h2>
           <span class="usage">{{ t('pages.solo.capacity', { n: usedSandboxes, max: maxSandboxes }) }}</span>
           <RouterLink to="/solo" class="more"
-            >{{ t('folders.showAll') }}<Icon name="chevron-right" :size="13"
+            >{{ t('projects.showAll') }}<Icon name="chevron-right" :size="13"
           /></RouterLink>
         </div>
         <div class="recent">
@@ -176,29 +177,29 @@ onBeforeUnmount(() => {
       </section>
       <section class="group-block">
         <div class="section-title">
-          <h2>{{ t('folders.title') }}</h2>
-          <RouterLink class="more" to="/settings/projects"
-            >{{ t('folders.manage') }}<Icon name="chevron-right" :size="13"
+          <h2>{{ t('projects.title') }}</h2>
+          <RouterLink class="more" to="/settings/repositories"
+            >{{ t('projects.manage') }}<Icon name="chevron-right" :size="13"
           /></RouterLink>
         </div>
-        <div class="folder-cards">
+        <div class="project-cards">
           <button
-            v-for="folder in folders"
-            :key="folder.id"
-            :aria-pressed="folder.id === home?.id"
+            v-for="project in projects"
+            :key="project.id"
+            :aria-pressed="project.id === home?.id"
             :disabled="creating"
-            data-testid="folder-card"
-            @click="selection = folder.id"
+            data-testid="project-card"
+            @click="selection = project.id"
           >
             <span class="flex min-w-0 items-center gap-2">
-              <Icon name="folder" :size="18" class="shrink-0" :class="folder.id === home?.id ? 'text-accent-2' : 'text-txt2'" />
-              <b class="truncate">{{ folder.personal ? t('folders.personal') : folder.name }}</b>
-              <Icon v-if="folder.id === home?.id" name="check" :size="14" class="ml-auto shrink-0 text-accent" />
+              <ProjectIcon :personal="project.personal" />
+              <b class="truncate">{{ project.personal ? t('projects.personal') : project.name }}</b>
+              <Icon v-if="project.id === home?.id" name="check" :size="14" class="ml-auto shrink-0 text-accent" />
             </span>
-            <small>{{ t('folders.count', { count: counts.get(folder.id) || 0 }) }}</small>
+            <small>{{ t('projects.count', { count: counts.get(project.id) || 0 }) }}</small>
           </button>
-          <button class="create" :disabled="creating" @click="manager = { kind: 'folder' }">
-            <Icon name="plus" :size="16" />{{ t('folders.newFolder') }}
+          <button class="create" :disabled="creating" @click="manager = { kind: 'project' }">
+            <Icon name="plus" :size="16" />{{ t('projects.newProject') }}
           </button>
         </div>
       </section>
@@ -328,12 +329,12 @@ time {
   min-width: 58px;
   text-align: right;
 }
-.folder-cards {
+.project-cards {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 10px;
 }
-.folder-cards button {
+.project-cards button {
   min-width: 0;
   padding: 11px 13px;
   display: grid;
@@ -347,26 +348,26 @@ time {
     background 0.15s,
     border-color 0.15s;
 }
-.folder-cards button:hover {
+.project-cards button:hover {
   border-color: rgb(var(--c-accent) / 0.45);
   background: rgb(var(--c-accent) / 0.025);
 }
-.folder-cards button[aria-pressed='true'] {
+.project-cards button[aria-pressed='true'] {
   border-color: rgb(var(--c-accent) / 0.55);
   background: rgb(var(--c-accent) / 0.065);
 }
-.folder-cards b {
+.project-cards b {
   color: rgb(var(--c-txt));
   font-weight: 550;
   font-size: 13px;
 }
-.folder-cards small {
+.project-cards small {
   font-size: 11px;
   display: flex;
   gap: 7px;
   align-items: center;
 }
-.folder-cards button.create {
+.project-cards button.create {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -374,7 +375,7 @@ time {
   font-size: 13px;
 }
 @media (max-width: 1020px) {
-  .folder-cards {
+  .project-cards {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
@@ -411,7 +412,7 @@ time {
     gap: 8px;
     padding: 11px 10px;
   }
-  .folder-cards button {
+  .project-cards button {
     padding: 10px;
     gap: 5px;
   }

@@ -1,10 +1,10 @@
 # Grasp 后端(Go)
 
-服务端按账户管理文件夹和工作区。一个文件夹最多有一个活动沙箱，每个会话单独绑定编码工具和凭据。消息按会话排队，断线后按请求编号查询回执。
+服务端按账户管理项目和工作区。一个项目最多有一个活动沙箱，每个会话单独绑定编码工具和凭据。消息按会话排队，断线后按请求编号查询回执。
 
 ## 沙箱与会话
 
-- [文件夹和子工作区](../docs/content/guide/workspaces.md)说明并发编辑、代码起点、部分重试与恢复策略。
+- [项目和子工作区](../docs/content/guide/workspaces.md)说明并发编辑、代码起点、部分重试与恢复策略。
 - [内置工具](../docs/content/help/grasp-tool.md)说明工具授权。创建工作区和交接任务分别授权。授权后助手可以直接调用，无需用户再次确认。
 - [模块边界](../docs/content/guide/modules.md)及 `modules/` 定义运行时服务和持久化职责。
 
@@ -177,7 +177,7 @@ Grasp、gateway 与箱内运行时的配置项、默认值和 E2B 最小清单�
 | `GRASP_MCP_ADVERTISE` | `http://host.docker.internal:<PORT>` | 沙箱回连 MCP 和下载运行时/配置包的 API 基址。远程部署需设置沙箱内可达的地址 |
 | `GRASP_PROFILES_ROOT` | `data/profiles` | Agent profile 规则根(挂入 `{configRoot}/rules`) |
 
-> 仓库地址和凭据来自用户选择的仓库。文件夹内授权的会话共享仓库文件，凭据由工作区凭据页面管理。
+> 仓库地址和凭据来自用户选择的仓库。项目内授权的会话共享仓库文件，凭据由工作区凭据页面管理。
 
 ## 配置与存储
 
@@ -238,7 +238,7 @@ CDP/noVNC。K8s 存量 LB 在 gateway 启动调和完成前仍可能对外暴露
 
 ## 初始化数据
 
-使用独立空库启动。首次打开文件夹列表时按需创建个人空间。旧版数据库不会自动转换，请保留原版二进制、数据卷和密钥以便回退。
+使用独立空库启动。首次打开项目列表时按需创建个人空间。旧版数据库不会自动转换，请保留原版二进制、数据卷和密钥以便回退。
 
 ## 运行(真实沙箱)
 
@@ -256,21 +256,21 @@ CodeBuddy / Trae 站点等非敏感选项的 env 写法见上文「ACP 后端怎
 
 手动调用 `POST /api/solo/sessions` 创建空会话。用户发送消息时带上唯一标识，重连后先查回执。
 
-MCP 的 `workspace_create` 只准备工作区，返回 `spaceId` 和 `ready`。`agent_handoff` 使用 `agentName` 和 `prompt`，在当前工作区或同一文件夹内指定的 `spaceId` 中启动另一个会话。也可传入 `workspace` 新建子工作区，这时需同时具备两项授权。工作区未就绪时不会启动助手。重试时沿用同一 `requestId`，省略时相同输入视为同一请求。
+MCP 的 `workspace_create` 只准备工作区，返回 `spaceId` 和 `ready`。`agent_handoff` 使用 `agentName` 和 `prompt`，在当前工作区或同一项目内指定的 `spaceId` 中启动另一个会话。也可传入 `workspace` 新建子工作区，这时需同时具备两项授权。工作区未就绪时不会启动助手。重试时沿用同一 `requestId`，省略时相同输入视为同一请求。
 
 接手助手只收到明确提供的任务说明，最多 2048 个字符。消息入队后立即返回 `targetSessionId`，无须等待执行结束。用户可以从通知打开新会话并停止执行。结果只保留在新会话中。
 
 ## Git 接入
 
 在仓库设置里登记地址、默认分支、目录名和提交身份，选择对应的 HTTPS 或 SSH 凭据。使用 SSH 时先配置可信的主机密钥。
-文件夹可以不绑定仓库。多仓库的会话默认从工作区根目录启动，创建子工作区时可分别选择起点和分支。
+项目可以不绑定仓库。多仓库的会话默认从工作区根目录启动，创建子工作区时可分别选择起点和分支。
 同一目录允许并行写入，编辑同一文件可能相互覆盖。需要隔离时，先提交要共享的改动，再创建子工作区。
 
 ## 测试
 
 ```bash
 go test ./...
-go test -race ./internal/chatsession ./internal/folders ./internal/soloflow/session ./internal/mcp
+go test -race ./internal/chatsession ./internal/projects ./internal/soloflow/session ./internal/mcp
 ```
 
-Docker 验收步骤和环境要求见 [共享沙箱集成测试](internal/sandboxops/resident/folder_integration_test.go)。
+Docker 验收步骤和环境要求见 [共享沙箱集成测试](internal/sandboxops/resident/project_integration_test.go)。

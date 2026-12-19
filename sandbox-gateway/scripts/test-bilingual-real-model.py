@@ -3,7 +3,7 @@
 
 Starts a real Grasp server, sandbox gateway and Docker sandboxes built from
 this checkout, onboards in the given language with DeepSeek Harness, then runs
-one folder-bound session. Verify the selected language against the original
+one project-bound session. Verify the selected language against the original
 response and keep report.json on failure.
 
 Build the inputs as ci-agent-e2e.yml does (server, gateway, runtime bundle and
@@ -221,11 +221,11 @@ class Run:
         self.log(f'onboarded: agents={agents}')
 
     def solo(self):
-        folder = next(f for f in self.req('/api/folders')['folders'] if f['personal'])
+        project = next(f for f in self.req('/api/projects')['projects'] if f['personal'])
         s = self.req('/api/solo/sessions', {'agentName': self.solo_agent, 'title': 'Solo session',
-                                             'folderId': folder['id'], 'spaceId': folder['defaultSpaceId']})
-        if s.get('folderId') != folder['id'] or s.get('spaceId') != folder['defaultSpaceId']:
-            raise AssertionError('Solo session was not bound to its selected folder and workspace')
+                                             'projectId': project['id'], 'spaceId': project['defaultSpaceId']})
+        if s.get('projectId') != project['id'] or s.get('spaceId') != project['defaultSpaceId']:
+            raise AssertionError('Solo session was not bound to its selected project and workspace')
         sid = s['id']
         self.req('/api/solo/sessions/'+sid+'/turns', {'text': self.copy['solo']})
 

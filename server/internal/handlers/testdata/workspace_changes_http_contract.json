@@ -46,7 +46,7 @@
           "baseSha": "base-head",
           "branch": "topic",
           "deleted": 0,
-          "directory": "project",
+          "directory": "repository",
           "fileCount": 2,
           "files": [
             {
@@ -73,7 +73,7 @@
           ],
           "from": "base-tree",
           "headSha": "new-head",
-          "name": "Project",
+          "name": "Repository",
           "to": "new-tree"
         }
       ],

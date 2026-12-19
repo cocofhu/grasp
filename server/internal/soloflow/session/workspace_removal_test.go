@@ -8,9 +8,9 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/folders"
-	folderapi "github.com/cocofhu/grasp/internal/folders/api"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/projects"
+	projectapi "github.com/cocofhu/grasp/internal/projects/api"
 )
 
 func TestWorkspaceRemovalPreviewExceedsSidebarLimit(t *testing.T) {
@@ -18,19 +18,19 @@ func TestWorkspaceRemovalPreviewExceedsSidebarLimit(t *testing.T) {
 	ids := []string{"target", "child"}
 	statuses := []models.SoloStatus{models.SoloStatusRunning, models.SoloStatusStarting, models.SoloStatusStopping,
 		models.SoloStatusStopped, models.SoloStatusClosed, models.SoloStatusError}
-	want := make([]folderapi.RemovalSession, 201)
+	want := make([]projectapi.RemovalSession, 201)
 	for i := range want {
-		row := models.SoloSession{ID: fmt.Sprintf("chat-%03d", i), UserID: "alice", FolderID: "work", SpaceID: ids[i%len(ids)],
+		row := models.SoloSession{ID: fmt.Sprintf("chat-%03d", i), UserID: "alice", ProjectID: "work", SpaceID: ids[i%len(ids)],
 			Title: fmt.Sprintf("Chat %d", i), Status: statuses[i%len(statuses)]}
 		if err := s.CreateSession(&row); err != nil {
 			t.Fatal(err)
 		}
-		want[i] = folderapi.RemovalSession{ID: row.ID, SpaceID: row.SpaceID, Title: row.Title}
+		want[i] = projectapi.RemovalSession{ID: row.ID, SpaceID: row.SpaceID, Title: row.Title}
 	}
 	for _, row := range []models.SoloSession{
-		{ID: "sibling", UserID: "alice", FolderID: "work", SpaceID: "other"},
-		{ID: "private", UserID: "bob", FolderID: "work", SpaceID: "child"},
-		{ID: "outside", UserID: "alice", FolderID: "elsewhere", SpaceID: "target"},
+		{ID: "sibling", UserID: "alice", ProjectID: "work", SpaceID: "other"},
+		{ID: "private", UserID: "bob", ProjectID: "work", SpaceID: "child"},
+		{ID: "outside", UserID: "alice", ProjectID: "elsewhere", SpaceID: "target"},
 	} {
 		if err := s.CreateSession(&row); err != nil {
 			t.Fatal(err)
@@ -50,12 +50,12 @@ func TestWorkspaceAdmissionRollsBackSessionReopen(t *testing.T) {
 	ctx := t.Context()
 	db := newTestDB(t)
 	s := NewSoloService(db, nil, nil, nil)
-	s.SetFolders(folders.New(db, nil, nil, nil), nil)
-	loc, err := s.folders.Resolve(ctx, "alice", "", "")
+	s.SetProjects(projects.New(db, nil, nil, nil), nil)
+	loc, err := s.projects.Resolve(ctx, "alice", "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	row := models.SoloSession{ID: "stopped", UserID: "alice", FolderID: loc.FolderID, SpaceID: loc.SpaceID, Status: models.SoloStatusStopped}
+	row := models.SoloSession{ID: "stopped", UserID: "alice", ProjectID: loc.ProjectID, SpaceID: loc.SpaceID, Status: models.SoloStatusStopped}
 	if err := s.CreateSession(&row); err != nil {
 		t.Fatal(err)
 	}
@@ -89,8 +89,8 @@ func TestWorkspaceRetirementPreservesSearchableReadOnlyHistory(t *testing.T) {
 	ctx := t.Context()
 	db := newTestDB(t)
 	s := NewSoloService(db, nil, nil, nil)
-	const user, folder, space, id = "alice", "work", "target", "retained"
-	row := models.SoloSession{ID: id, FolderID: folder, SpaceID: space, UserID: user, Status: models.SoloStatusStopped,
+	const user, project, space, id = "alice", "work", "target", "retained"
+	row := models.SoloSession{ID: id, ProjectID: project, SpaceID: space, UserID: user, Status: models.SoloStatusStopped,
 		Title: "Find this transcript", SandboxID: 42, WorkDir: "somewhere", ToolToken: "grant", ChatID: "binding", KeepAlive: true}
 	if err := s.CreateSessionWithKey(ctx, "reserved", &row); err != nil {
 		t.Fatal(err)
@@ -102,9 +102,9 @@ func TestWorkspaceRetirementPreservesSearchableReadOnlyHistory(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, other := range []models.SoloSession{
-		{ID: "other-folder", UserID: user, FolderID: "other", SpaceID: space, Status: models.SoloStatusRunning},
-		{ID: "child", UserID: user, FolderID: folder, SpaceID: "child", Status: models.SoloStatusRunning},
-		{ID: "another-owner", UserID: "bob", FolderID: folder, SpaceID: space, Status: models.SoloStatusRunning},
+		{ID: "other-project", UserID: user, ProjectID: "other", SpaceID: space, Status: models.SoloStatusRunning},
+		{ID: "child", UserID: user, ProjectID: project, SpaceID: "child", Status: models.SoloStatusRunning},
+		{ID: "another-owner", UserID: "bob", ProjectID: project, SpaceID: space, Status: models.SoloStatusRunning},
 	} {
 		if err := s.CreateSession(&other); err != nil {
 			t.Fatal(err)
@@ -112,21 +112,21 @@ func TestWorkspaceRetirementPreservesSearchableReadOnlyHistory(t *testing.T) {
 	}
 	s.runtime.Acquire(id)
 	spaces := []string{space}
-	if err := s.CheckWorkspaceSessions(ctx, user, folder, spaces); err != nil {
+	if err := s.CheckWorkspaceSessions(ctx, user, project, spaces); err != nil {
 		t.Fatal(err)
 	}
 	for range 2 {
-		if err := s.RetireWorkspaceSessions(ctx, user, folder, spaces, false); err != nil {
+		if err := s.RetireWorkspaceSessions(ctx, user, project, spaces, false); err != nil {
 			t.Fatal(err)
 		}
 	}
 	saved, err := s.Require(id, user)
-	if err != nil || !saved.WorkspaceDeleted || saved.SpaceID != space || saved.FolderID != folder || saved.Status != models.SoloStatusClosed ||
+	if err != nil || !saved.WorkspaceDeleted || saved.SpaceID != space || saved.ProjectID != project || saved.Status != models.SoloStatusClosed ||
 		saved.SandboxID != 0 || saved.ToolToken != "" || saved.ChatID != "" || saved.KeepAlive || saved.WorkDir != "" || saved.ClosedAt == nil || saved.ChatVersion != 1 {
 		t.Fatalf("unsafe history: %+v %v", saved, err)
 	}
 	assertRetiredHistoryReadable(t, s, id, user)
-	for _, other := range []string{"other-folder", "child", "another-owner"} {
+	for _, other := range []string{"other-project", "child", "another-owner"} {
 		got, err := s.Load(other)
 		if err != nil || got.WorkspaceDeleted || got.Status != models.SoloStatusRunning {
 			t.Fatalf("unrelated session changed: %+v %v", got, err)
@@ -205,7 +205,7 @@ func TestWorkspaceRetirementRequiresClosedSessionsBeforeDeletingChats(t *testing
 	s := NewSoloService(db, nil, nil, nil)
 	ids := []string{"first", "second"}
 	for _, id := range ids {
-		session := models.SoloSession{ID: id, UserID: "user", FolderID: "folder", SpaceID: id, Status: models.SoloStatusError}
+		session := models.SoloSession{ID: id, UserID: "user", ProjectID: "project", SpaceID: id, Status: models.SoloStatusError}
 		if err := s.CreateSessionWithKey(ctx, "key-"+id, &session); err != nil {
 			t.Fatal(err)
 		}
@@ -221,15 +221,15 @@ func TestWorkspaceRetirementRequiresClosedSessionsBeforeDeletingChats(t *testing
 	}
 	for _, status := range []models.SoloStatus{models.SoloStatusStarting, models.SoloStatusRunning, models.SoloStatusStopping} {
 		set(status)
-		if err := s.CheckWorkspaceSessions(ctx, "user", "folder", ids); err == nil {
+		if err := s.CheckWorkspaceSessions(ctx, "user", "project", ids); err == nil {
 			t.Fatalf("accepted %s", status)
 		}
-		if err := s.RetireWorkspaceSessions(ctx, "user", "folder", ids, true); err == nil {
+		if err := s.RetireWorkspaceSessions(ctx, "user", "project", ids, true); err == nil {
 			t.Fatalf("deleted %s", status)
 		}
 	}
 	set(models.SoloStatusClosed)
-	rows, err := s.WorkspaceSessions(ctx, "user", "folder", ids)
+	rows, err := s.WorkspaceSessions(ctx, "user", "project", ids)
 	if err != nil || len(rows) != 2 {
 		t.Fatalf("partial deletion before final check: %v %v", rows, err)
 	}
@@ -241,10 +241,10 @@ func TestWorkspaceRetirementRequiresClosedSessionsBeforeDeletingChats(t *testing
 		t.Fatalf("partial deletion after rollback: %+v %v", messages, err)
 	}
 	set(models.SoloStatusStopped)
-	if err := s.RetireWorkspaceSessions(ctx, "user", "folder", ids, true); err != nil {
+	if err := s.RetireWorkspaceSessions(ctx, "user", "project", ids, true); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.RetireWorkspaceSessions(ctx, "user", "folder", ids, true); err != nil {
+	if err := s.RetireWorkspaceSessions(ctx, "user", "project", ids, true); err != nil {
 		t.Fatal(err)
 	}
 	for _, id := range ids {

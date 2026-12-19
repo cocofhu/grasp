@@ -165,7 +165,7 @@ func (s *Service) resumeForAccess(ctx context.Context, row *sandboxrecord.Reside
 
 // DialSSH opens a root SSH client to sandbox id for the SSH gateway and holds
 // it against idle reclaim until release is called. Like the web terminal it
-// wakes a paused folder. Waking, dialing
+// wakes a paused project. Waking, dialing
 // and taking the hold share the recovery lock, so an idle save either finishes
 // before the wake or sees the hold.
 func (s *Service) DialSSH(ctx context.Context, id uint) (*ssh.Client, func(), error) {
@@ -192,16 +192,16 @@ func (s *Service) DialSSH(ctx context.Context, id uint) (*ssh.Client, func(), er
 	return cli, s.AcquireExternalSession(row.ID), nil
 }
 
-// AuthorizeSSH does not reveal whether another user's folder exists.
+// AuthorizeSSH does not reveal whether another user's project exists.
 func (s *Service) AuthorizeSSH(username string, id uint) error {
 	row, err := s.Get(id)
-	if err != nil || row.FolderID == nil || username == "" || row.FolderOwner != username || row.CleanupPending {
+	if err != nil || row.ProjectID == nil || username == "" || row.ProjectOwner != username || row.CleanupPending {
 		return errSSHNoAccess(id)
 	}
 	return nil
 }
 
-// EnsureRunningByName wakes an explicitly accessed folder.
+// EnsureRunningByName wakes an explicitly accessed project.
 func (s *Service) EnsureRunningByName(ctx context.Context, name string) error {
 	row, err := sandboxrecords.NewRecords(s.db).ByName(name)
 	if err != nil {
@@ -247,7 +247,7 @@ func (s *Service) ConnectionRecord(id uint) (*sandboxapi.ConnectionRecord, error
 		return nil, err
 	}
 	return &sandboxapi.ConnectionRecord{
-		ID: row.ID, FolderOwner: row.FolderOwner, Name: row.Name, ThreadID: row.ThreadID, Status: string(row.Status),
+		ID: row.ID, ProjectOwner: row.ProjectOwner, Name: row.Name, ThreadID: row.ThreadID, Status: string(row.Status),
 		Solo: row.Purpose == models.SandboxPurposeSolo, Running: row.Status == models.SandboxStatusRunning,
 		CodeServerPort: row.CodeServerPort, ACPPort: row.ACPPort, Token: row.Token,
 	}, nil

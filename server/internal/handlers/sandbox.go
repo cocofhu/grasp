@@ -118,7 +118,7 @@ func (h *Handlers) ListSandboxes(c *gin.Context) {
 	}
 	owned := make([]sandboxapi.View, 0, len(views))
 	for _, v := range views {
-		if v.FolderOwner == user {
+		if v.ProjectOwner == user {
 			owned = append(owned, v)
 		}
 	}
@@ -448,9 +448,9 @@ code{background:#1a2332;color:#9ecbff;padding:.12rem .4rem;border-radius:4px;fon
 		`</div></body></html>`
 }
 
-// FolderSandboxAccess binds interactive and proxy requests to the same
+// ProjectSandboxAccess binds interactive and proxy requests to the same
 // account check as chat, including upgrades outside the normal API group.
-func (h *Handlers) FolderSandboxAccess(c *gin.Context) {
+func (h *Handlers) ProjectSandboxAccess(c *gin.Context) {
 	if _, bound := auth.GetSession(c); !bound && h.Auth != nil {
 		if _, ok := h.Auth.RequireSession(c); !ok {
 			c.Abort()
@@ -473,7 +473,7 @@ func (h *Handlers) FolderSandboxAccess(c *gin.Context) {
 		return
 	}
 	row, err := h.Sbx.ConnectionRecord(id)
-	if err != nil || row == nil || user == "" || row.FolderOwner != user {
+	if err != nil || row == nil || user == "" || row.ProjectOwner != user {
 		writeError(c, apperr.New(http.StatusNotFound, apperr.SandboxNotFound, "sandbox not found", map[string]any{"sandbox": id}))
 		c.Abort()
 	}

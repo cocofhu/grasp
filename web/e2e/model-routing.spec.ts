@@ -1065,7 +1065,7 @@ test('Solo uses real model names and sends exact model IDs and advertised effort
   const session = { id: 'solo-named-model', title: 'A Solo task', agentName: 'Solo', userId: 'preview', status: 'running', createdAt: '2026-10-26T00:00:00Z', updatedAt: '2026-10-26T00:00:00Z', restarts: 0, busy: false, waiting: 0, repos: [], initialModelId: '', currentModelId: '', currentModelSet: false, reasoningEffort: '', reasoningEfforts: ['low', 'high'] }
   let createBody: Record<string, unknown> | undefined
   const modelWrites: Record<string, unknown>[] = []
-  await routeApi(page, '**/api/projects', route => route.fulfill({ json: [] }))
+  await routeApi(page, '**/api/repositories', route => route.fulfill({ json: [] }))
   await routeApi(page, '**/api/solo/sessions**', async route => {
     const pathname = new URL(route.request().url()).pathname
     if (pathname === '/api/solo/sessions') {

@@ -1,0 +1,20 @@
+{
+  "layer": "domain",
+  "context": "平台通用",
+  "summary": "Git 仓库目录",
+  "paths": [
+    "internal/repositories",
+    "internal/repositories/api",
+    "internal/repositories/internal/app",
+    "internal/repositories/internal/fixture",
+    "internal/repositories/internal/store",
+    "internal/repositories/schema"
+  ],
+  "routes": [
+    "/api/repositories"
+  ],
+  "tables": [
+    "Repository"
+  ],
+  "deps": []
+}

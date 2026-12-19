@@ -2,7 +2,7 @@
   "number": 6,
   "season": 2,
   "title": {"zh-CN": "仓库与 Git 授权", "en": "Repositories and Git access"},
-  "description": {"zh-CN": "登记项目、关联分支并配置 Git 访问。", "en": "Register projects, work with branches, and configure Git access."},
+  "description": {"zh-CN": "登记仓库、关联分支并配置 Git 访问。", "en": "Register repositories, work with branches, and configure Git access."},
   "episodes": [
     {
       "id": "101",

@@ -27,7 +27,6 @@ None.
 - `browser`
 - `codexlogin`
 - `credential`
-- `folders`
 - `history`
 - `http`
 - `identity`
@@ -37,9 +36,10 @@ None.
 - `notification`
 - `onboarding`
 - `preview`
-- `project`
+- `projects`
 - `reference`
 - `reporting`
+- `repositories`
 - `runtime`
 - `sandbox`
 - `sandboxops`

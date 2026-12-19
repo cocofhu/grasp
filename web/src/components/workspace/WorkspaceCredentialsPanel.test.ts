@@ -454,7 +454,7 @@ describe('WorkspaceCredentialsPanel', () => {
     expect(wrapper.get('[data-testid="workspace-credential-known-hosts-label-ssh"]').text()).toBe('未配置已知主机')
     expect(wrapper.text()).not.toContain('AI / API Key')
     expect(wrapper.text()).not.toContain('不回显')
-    expect(wrapper.text()).not.toContain('凭据由项目统一管理')
+    expect(wrapper.text()).not.toMatch(/凭据由(?:项目|仓库)统一管理/)
     expect(wrapper.text()).not.toContain('编码助手和模型调用使用的密钥')
     expect(wrapper.text()).not.toContain('拉取、推送和合并请求使用的凭据')
     expect(wrapper.text()).not.toContain('通过 SSH 访问仓库时使用')

@@ -93,7 +93,7 @@ func TestM4SandboxProxyStandardMethodsContract(t *testing.T) {
 	hn.fg.Seed(name)
 	hn.fg.SetEndpoints(name, map[string]string{"ide": address, "session": address})
 	seedM4HTTPRows(t, hn, &models.Sandbox{
-		ID: 532, FolderID: new("folder-532"), FolderOwner: "admin", Name: name, Purpose: models.SandboxPurposeSolo,
+		ID: 532, ProjectID: new("project-532"), ProjectOwner: "admin", Name: name, Purpose: models.SandboxPurposeSolo,
 		Status: models.SandboxStatusRunning, CodeServerPort: port, ACPPort: port,
 	})
 	server := httptest.NewServer(hn.r)

@@ -17,8 +17,8 @@ import (
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/plugin"
-	projectapi "github.com/cocofhu/grasp/internal/project/api"
 	refapi "github.com/cocofhu/grasp/internal/reference/api"
+	repositoryapi "github.com/cocofhu/grasp/internal/repositories/api"
 	soloflowapi "github.com/cocofhu/grasp/internal/soloflow/api"
 	soloflowhttp "github.com/cocofhu/grasp/internal/soloflow/httpapi"
 	solosession "github.com/cocofhu/grasp/internal/soloflow/session"
@@ -54,12 +54,12 @@ func (h *Handlers) soloReady(c *gin.Context) (string, bool) {
 	return h.sessionUser(c)
 }
 
-// ListProjects handles GET /api/projects.
-func (h *Handlers) ListProjects(c *gin.Context) {
+// ListRepositories handles GET /api/repositories.
+func (h *Handlers) ListRepositories(c *gin.Context) {
 	if _, ok := h.soloReady(c); !ok {
 		return
 	}
-	rows, err := h.Solo.Projects().List()
+	rows, err := h.Solo.Repositories().List()
 	if err != nil {
 		writeError(c, err)
 		return
@@ -67,77 +67,77 @@ func (h *Handlers) ListProjects(c *gin.Context) {
 	c.JSON(http.StatusOK, rows)
 }
 
-// GetProject handles GET /api/projects/:id.
-func (h *Handlers) GetProject(c *gin.Context) {
+// GetRepository handles GET /api/repositories/:id.
+func (h *Handlers) GetRepository(c *gin.Context) {
 	if _, ok := h.soloReady(c); !ok {
 		return
 	}
-	p, err := h.Solo.Projects().Get(c.Param("id"))
+	p, err := h.Solo.Repositories().Get(c.Param("id"))
 	if err != nil {
 		writeError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"project": p, "activeSessions": h.Solo.ActiveProjectSessionCount(p.ID)})
+	c.JSON(http.StatusOK, gin.H{"repository": p, "activeSessions": h.Solo.ActiveRepositorySessionCount(p.ID)})
 }
 
-// CreateProject handles POST /api/projects.
-func (h *Handlers) CreateProject(c *gin.Context) {
+// CreateRepository handles POST /api/repositories.
+func (h *Handlers) CreateRepository(c *gin.Context) {
 	user, ok := h.soloReady(c)
 	if !ok {
 		return
 	}
-	var in projectapi.Input
+	var in repositoryapi.Input
 	if err := c.ShouldBindJSON(&in); err != nil {
 		writeError(c, errInvalidRequestBody)
 		return
 	}
-	p, err := h.Solo.Projects().Create(in, user)
+	p, err := h.Solo.Repositories().Create(in, user)
 	if err != nil {
 		writeError(c, err)
 		return
 	}
-	h.recordProjectAudit(c, p.ID, "create project", p.Name)
+	h.recordRepositoryAudit(c, p.ID, "create repository", p.Name)
 	c.JSON(http.StatusOK, p)
 }
 
-// UpdateProject handles PUT /api/projects/:id.
-func (h *Handlers) UpdateProject(c *gin.Context) {
+// UpdateRepository handles PUT /api/repositories/:id.
+func (h *Handlers) UpdateRepository(c *gin.Context) {
 	if _, ok := h.soloReady(c); !ok {
 		return
 	}
-	var in projectapi.Input
+	var in repositoryapi.Input
 	if err := c.ShouldBindJSON(&in); err != nil {
 		writeError(c, errInvalidRequestBody)
 		return
 	}
-	p, err := h.Solo.Projects().Update(c.Param("id"), in)
+	p, err := h.Solo.Repositories().Update(c.Param("id"), in)
 	if err != nil {
 		writeError(c, err)
 		return
 	}
-	h.recordProjectAudit(c, p.ID, "update project", p.Name)
+	h.recordRepositoryAudit(c, p.ID, "update repository", p.Name)
 	c.JSON(http.StatusOK, p)
 }
 
-// DeleteProject handles DELETE /api/projects/:id.
-func (h *Handlers) DeleteProject(c *gin.Context) {
+// DeleteRepository handles DELETE /api/repositories/:id.
+func (h *Handlers) DeleteRepository(c *gin.Context) {
 	user, ok := h.soloReady(c)
 	if !ok {
 		return
 	}
 	id := c.Param("id")
-	if err := h.Solo.Projects().Delete(c.Request.Context(), id, user); err != nil {
+	if err := h.Solo.Repositories().Delete(c.Request.Context(), id, user); err != nil {
 		writeError(c, err)
 		return
 	}
-	h.recordProjectAudit(c, id, "delete project", "")
+	h.recordRepositoryAudit(c, id, "delete repository", "")
 	c.JSON(http.StatusOK, gin.H{"ok": true})
 }
 
-func (h *Handlers) recordProjectAudit(c *gin.Context, id, summary, name string) {
+func (h *Handlers) recordRepositoryAudit(c *gin.Context, id, summary, name string) {
 	h.recordAudit(auditapi.Record{
 		Actor: h.auditActorFromContext(c), Action: models.AuditActionWorkspaceConfig,
-		ResourceType: "project", ResourceID: id, Outcome: string(models.AuditOutcomeOK),
+		ResourceType: "repository", ResourceID: id, Outcome: string(models.AuditOutcomeOK),
 		Summary: summary, Payload: map[string]any{"name": name},
 	})
 }
@@ -458,18 +458,18 @@ func (h *Handlers) SoloReferenceScope(c *gin.Context) {
 }
 
 // LaunchReferenceScope resolves the scope of the launch composer: agent and
-// projects (comma separated ids) stand in for the session not created yet.
+// repositories (comma separated ids) stand in for the session not created yet.
 func (h *Handlers) LaunchReferenceScope(c *gin.Context) {
 	user, ok := h.soloReady(c)
 	if !ok {
 		c.Abort()
 		return
 	}
-	var projects []string
-	if raw := c.Query("projects"); raw != "" {
-		projects = strings.Split(raw, ",")
+	var repositories []string
+	if raw := c.Query("repositories"); raw != "" {
+		repositories = strings.Split(raw, ",")
 	}
-	scope, err := h.Solo.LaunchReferenceScope(user, c.Query("agent"), projects)
+	scope, err := h.Solo.LaunchReferenceScope(user, c.Query("agent"), repositories)
 	useReferenceScope(c, scope, err, writeError)
 }
 
@@ -657,9 +657,9 @@ func (h *Handlers) SoloReceipt(c *gin.Context) {
 	c.JSON(http.StatusOK, receipt)
 }
 
-func (h *Handlers) RegisterFolders(routes gin.IRoutes) {
-	if h.Folders != nil {
-		h.Folders.Register(routes, h.sessionUser, writeError)
+func (h *Handlers) RegisterProjects(routes gin.IRoutes) {
+	if h.Projects != nil {
+		h.Projects.Register(routes, h.sessionUser, writeError)
 	}
 }
 

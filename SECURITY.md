@@ -19,18 +19,18 @@ security fixes until a longer support matrix is published.
 - Coordinated disclosure: agree on a public date after a fix or mitigation is
   available, or after a reasonable remediation window
 
-## Folder and session access
+## Project and session access
 
-Treat a folder as a shared filesystem. Sessions in it may read each other's
+Treat a project as a shared filesystem. Sessions in it may read each other's
 files and use the same toolchain. A Git worktree separates edits but does
 not isolate untrusted code. Keep workloads with different trust requirements
 in separate sandboxes. Treat preview tickets and session credentials as secrets
 and keep them out of reports, logs and screenshots.
 
-Use a fresh database and separate storage for the folder release. Keep the
+This release requires a fresh database and separate storage. Keep the
 previous deployment's database, files and keys together. Before reopening
 access after rollback, review any credentials and links the old version can
-restore. See the [deployment and rollback guide](docs/dev/folder-release.md).
+restore. See the [deployment and rollback guide](docs/dev/project-release.md).
 
 ## Safe harbor
 

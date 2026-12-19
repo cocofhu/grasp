@@ -50,7 +50,7 @@ type soloResidentHooks interface {
 type soloResidentWorkspace interface {
 	WorkspaceCaptureBinder() workspacechanges.BindCapture
 	GitCredentialResolver() envauth.GitCredentialFunc
-	ProjectCommitLookup() func(id string) (name, email, credentialID string, ok bool)
+	RepositoryCommitLookup() func(id string) (name, email, credentialID string, ok bool)
 }
 
 type soloResidentChat interface {

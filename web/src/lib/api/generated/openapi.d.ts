@@ -8,7 +8,6 @@ import type { paths as artifactPaths, operations as artifactOperations } from '.
 import type { paths as auditPaths, operations as auditOperations } from './openapi/audit';
 import type { paths as browserPaths, operations as browserOperations } from './openapi/browser';
 import type { paths as credentialPaths, operations as credentialOperations } from './openapi/credential';
-import type { paths as foldersPaths, operations as foldersOperations } from './openapi/folders';
 import type { paths as httpPaths, operations as httpOperations } from './openapi/http';
 import type { paths as identityPaths, operations as identityOperations } from './openapi/identity';
 import type { paths as mcpPaths, operations as mcpOperations } from './openapi/mcp';
@@ -16,9 +15,10 @@ import type { paths as modelconfigPaths, operations as modelconfigOperations } f
 import type { paths as notificationPaths, operations as notificationOperations } from './openapi/notification';
 import type { paths as onboardingPaths, operations as onboardingOperations } from './openapi/onboarding';
 import type { paths as previewPaths, operations as previewOperations } from './openapi/preview';
-import type { paths as projectPaths, operations as projectOperations } from './openapi/project';
+import type { paths as projectsPaths, operations as projectsOperations } from './openapi/projects';
 import type { paths as referencePaths, operations as referenceOperations } from './openapi/reference';
 import type { paths as reportingPaths, operations as reportingOperations } from './openapi/reporting';
+import type { paths as repositoriesPaths, operations as repositoriesOperations } from './openapi/repositories';
 import type { paths as rootPaths, operations as rootOperations } from './openapi/root';
 import type { paths as sandboxPaths, operations as sandboxOperations } from './openapi/sandbox';
 import type { paths as sharePaths, operations as shareOperations } from './openapi/share';
@@ -30,8 +30,8 @@ import type { paths as workspacechangesPaths, operations as workspacechangesOper
 
 export type { components, webhooks, $defs } from './openapi/components';
 /** Every path of the API; each module declares its own in ./openapi/<module>.d.ts. */
-export interface paths extends agentcatalogPaths, artifactPaths, auditPaths, browserPaths, credentialPaths, foldersPaths, httpPaths, identityPaths, mcpPaths, modelconfigPaths, notificationPaths, onboardingPaths, previewPaths, projectPaths, referencePaths, reportingPaths, rootPaths, sandboxPaths, sharePaths, soloPaths, soloflowPaths, sshgatewayPaths, workspacePaths, workspacechangesPaths {}
-export interface operations extends agentcatalogOperations, artifactOperations, auditOperations, browserOperations, credentialOperations, foldersOperations, httpOperations, identityOperations, mcpOperations, modelconfigOperations, notificationOperations, onboardingOperations, previewOperations, projectOperations, referenceOperations, reportingOperations, rootOperations, sandboxOperations, shareOperations, soloOperations, soloflowOperations, sshgatewayOperations, workspaceOperations, workspacechangesOperations {}
+export interface paths extends agentcatalogPaths, artifactPaths, auditPaths, browserPaths, credentialPaths, httpPaths, identityPaths, mcpPaths, modelconfigPaths, notificationPaths, onboardingPaths, previewPaths, projectsPaths, referencePaths, reportingPaths, repositoriesPaths, rootPaths, sandboxPaths, sharePaths, soloPaths, soloflowPaths, sshgatewayPaths, workspacePaths, workspacechangesPaths {}
+export interface operations extends agentcatalogOperations, artifactOperations, auditOperations, browserOperations, credentialOperations, httpOperations, identityOperations, mcpOperations, modelconfigOperations, notificationOperations, onboardingOperations, previewOperations, projectsOperations, referenceOperations, reportingOperations, repositoriesOperations, rootOperations, sandboxOperations, shareOperations, soloOperations, soloflowOperations, sshgatewayOperations, workspaceOperations, workspacechangesOperations {}
 
 /** Additional operations declared for HTTP clients. */
 export interface additionalPaths {

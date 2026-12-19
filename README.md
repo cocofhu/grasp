@@ -35,7 +35,7 @@
 
 </div>
 
-**Grasp** brings coding Agents, terminals, previews and code together in a folder. Each account starts with a personal space. You can chat without a Git repository.
+**Grasp** brings coding Agents, terminals, previews and code together in a project. Each account starts with a default project called Personal space. You can chat without a Git repository.
 
 ## Two ways to work
 
@@ -44,7 +44,7 @@
 | Ask another Agent to check uncommitted work | Current workspace | Both Agents see the files immediately. Concurrent edits to the same file can overwrite each other. |
 | Compare two implementations | New child workspace | Each selected repository gets a separate Git worktree. Branches start from `main` by default and receive a unique name. You can override both per repository. |
 
-One active sandbox serves the entire folder. Conversations manage their own model, tools, messages, cancellation and usage. Child workspaces can be nested. Projects can use setup scripts and `.worktreeinclude`. Review and merge repositories individually. Merging keeps branches and worktrees. You can hide, show or delete a workspace manually. See [Multi-repository workspaces](docs/content/en/guide/workspaces.md).
+All conversations in a project share one active sandbox. Conversations manage their own model, tools, messages, cancellation and usage. Child workspaces can be nested. Each repository can have its own setup script and `.worktreeinclude` file. Review and merge repositories individually. Merging keeps branches and worktrees. You can hide, show or delete a workspace manually. See [Multi-repository workspaces](docs/content/en/guide/workspaces.md).
 
 ## Quick start
 
@@ -76,7 +76,7 @@ The sandbox runtime image is pulled when the first sandbox is created, or ahead 
 
 1. Use `./start.sh setup-code` and create the first administrator account.
 2. Save a tool credential or model API account, create a model configuration and select it for an Agent.
-3. Select a folder, Agent and model on the home page. Write a task and send it. To work with Git, register the repository URL and credential first.
+3. Select a project, Agent and model on the home page. Write a task and send it. To work with Git, register the repository in Settings → Repositories and choose it when creating a project. Private repositories also need a credential.
 
 ## Handoff
 
@@ -90,7 +90,7 @@ A conversation you start manually opens blank. Agents have two independent MCP g
 
 ## Architecture
 
-The web app connects to the Go server over HTTP and WebSocket. The folder service manages directories and Git worktrees. The gateway allocates and restores sandboxes. Each conversation gets a distinct chat connection and tool token. See [Architecture](docs/content/en/guide/architecture.md).
+The web app connects to the Go server over HTTP and WebSocket. The project service manages directories and Git worktrees. The gateway allocates and restores sandboxes. Each conversation gets a distinct chat connection and tool token. See [Architecture](docs/content/en/guide/architecture.md).
 
 ## Deployment
 
@@ -115,9 +115,9 @@ The web app connects to the Go server over HTTP and WebSocket. The folder servic
 
 ## FAQ
 
-**Do I need a repository?** A tool credential and a configured model are enough for chat. Add repositories to a folder when you need Git branches.
+**Do I need a repository?** A tool credential and a configured model are enough for chat. Add repositories to a project when you need Git branches.
 
-**Does closing a chat delete my files?** The workspace and branches remain. Put only mutually trusted tasks in one folder since the filesystem is shared. For remote deployments read [SECURITY.md](SECURITY.md).
+**Does closing a chat delete my files?** The workspace and branches remain. Put only mutually trusted tasks in one project since the filesystem is shared. For remote deployments read [SECURITY.md](SECURITY.md).
 
 ## Documentation
 

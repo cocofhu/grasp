@@ -36,7 +36,7 @@ const routes: RouteRecordRaw[] = [
   { path: '/stats', name: 'stats', component: () => import('@/views/TokenAnalyticsView.vue'), meta: { titleKey: 'route.stats' } },
   { path: '/solo', name: 'solo', component: () => import('@/views/SoloView.vue'), meta: { titleKey: 'route.solo' } },
   { path: '/solo/:id', name: 'solo-session', component: () => import('@/views/SoloView.vue'), meta: { titleKey: 'route.solo' } },
-  { path: '/settings/projects', name: 'projects', component: () => import('@/views/ProjectsView.vue'), meta: { titleKey: 'route.projects' } },
+  { path: '/settings/repositories', name: 'repositories', component: () => import('@/views/RepositoriesView.vue'), meta: { titleKey: 'route.repositories' } },
   // Defaults now live inside Agent Studio (pinned first item); keep old links working.
   { path: '/settings/credentials', name: 'credentials', component: () => import('@/views/WorkspaceToolView.vue'), meta: { titleKey: 'route.credentials', workspaceTool: 'credentials', workspaceTitle: 'nav.credentials' } },
   { path: '/settings/audit', name: 'audit', component: () => import('@/views/WorkspaceToolView.vue'), meta: { titleKey: 'route.audit', workspaceTool: 'audit', workspaceTitle: 'nav.audit' } },

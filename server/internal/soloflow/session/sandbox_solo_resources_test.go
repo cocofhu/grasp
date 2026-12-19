@@ -14,7 +14,7 @@ import (
 	"gorm.io/gorm"
 )
 
-func TestSoloResourceSandboxUsesOwnedFolderAndConversationNamespace(t *testing.T) {
+func TestSoloResourceSandboxUsesOwnedProjectAndConversationNamespace(t *testing.T) {
 	for _, scenario := range []struct {
 		name         string
 		selected     string
@@ -22,11 +22,11 @@ func TestSoloResourceSandboxUsesOwnedFolderAndConversationNamespace(t *testing.T
 		namespace    string
 		wantNotFound bool
 	}{
-		{name: "current folder", selected: "current", user: "owner", namespace: "session"},
-		{name: "other folder", selected: "other", user: "owner", wantNotFound: true},
+		{name: "current project", selected: "current", user: "owner", namespace: "session"},
+		{name: "other project", selected: "other", user: "owner", wantNotFound: true},
 		{name: "unowned guest", selected: "unowned", user: "owner", wantNotFound: true},
 		{name: "wrong owner", selected: "foreign", user: "owner", wantNotFound: true},
-		{name: "no folder guest", user: "owner"},
+		{name: "no project guest", user: "owner"},
 		{name: "missing guest", selected: "missing", user: "owner"},
 		{name: "another account", selected: "current", user: "other", wantNotFound: true},
 	} {
@@ -40,8 +40,8 @@ func TestSoloResourceSandboxUsesOwnedFolderAndConversationNamespace(t *testing.T
 					t.Error(err)
 				}
 			})
-			ids := seedResourceFolders(t, db)
-			row := models.SoloSession{ID: "session", UserID: "owner", FolderID: "folder", AgentName: "alice", SandboxID: ids[scenario.selected], Status: models.SoloStatusRunning}
+			ids := seedResourceProjects(t, db)
+			row := models.SoloSession{ID: "session", UserID: "owner", ProjectID: "project", AgentName: "alice", SandboxID: ids[scenario.selected], Status: models.SoloStatusRunning}
 			if err := db.Create(&row).Error; err != nil {
 				t.Fatal(err)
 			}
@@ -61,13 +61,13 @@ func TestSoloResourceSandboxUsesOwnedFolderAndConversationNamespace(t *testing.T
 	}
 }
 
-func seedResourceFolders(t *testing.T, db *gorm.DB) map[string]uint {
+func seedResourceProjects(t *testing.T, db *gorm.DB) map[string]uint {
 	t.Helper()
 	residents := []models.Sandbox{
-		{ID: 101, Name: "current", FolderID: new("folder"), FolderOwner: "owner"},
-		{ID: 102, Name: "other", FolderID: new("elsewhere"), FolderOwner: "owner"},
+		{ID: 101, Name: "current", ProjectID: new("project"), ProjectOwner: "owner"},
+		{ID: 102, Name: "other", ProjectID: new("elsewhere"), ProjectOwner: "owner"},
 		{ID: 103, Name: "unowned"},
-		{ID: 104, Name: "foreign", FolderID: new("foreign"), FolderOwner: "other"},
+		{ID: 104, Name: "foreign", ProjectID: new("foreign"), ProjectOwner: "other"},
 	}
 	ids := map[string]uint{"missing": 200}
 	for _, resident := range residents {

@@ -75,8 +75,8 @@ func checkReleaseRetry(t *testing.T, recoverOnStartup bool) {
 	}
 	pending := assertReleasePending(t, s, id)
 	if recoverOnStartup {
-		next := NewSoloService(db, s.sbx, s.agents, s.projects)
-		next.SetFolders(s.folders, s.env)
+		next := NewSoloService(db, s.sbx, s.agents, s.repositories)
+		next.SetProjects(s.projects, s.env)
 		next.RecoverSessions(ctx)
 		next.RecoverSessions(ctx)
 	} else if _, err := stop(ctx, id, "alice"); err != nil {

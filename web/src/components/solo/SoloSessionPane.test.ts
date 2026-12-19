@@ -21,8 +21,7 @@ const box = vi.hoisted(() => ({
     artifactRunId: string
     workspaceDeleted?: boolean
     projectId: string
-    project?: { name?: string }
-    repos: Array<{ position: number; projectId: string; name: string; repoUrl: string; repoDirName: string; branch: string }>
+    repos: Array<{ position: number; repositoryId: string; name: string; repoUrl: string; repoDirName: string; branch: string }>
     initialModelId?: string
     currentModelId?: string
     currentModelSet?: boolean
@@ -123,9 +122,8 @@ const sessionState = (box.session = ref<NonNullable<typeof box.session>['value']
   agentName: 'Coder',
   status: 'running',
   artifactRunId: '',
-  projectId: '',
-  project: undefined as { name?: string } | undefined,
-  repos: [] as Array<{ position: number; projectId: string; name: string; repoUrl: string; repoDirName: string; branch: string }>,
+  projectId: 'shop',
+  repos: [] as Array<{ position: number; repositoryId: string; name: string; repoUrl: string; repoDirName: string; branch: string }>,
 }))
 const statusState = (box.status = ref('running'))
 const phaseState = (box.phase = ref(''))
@@ -175,7 +173,7 @@ describe('SoloSessionPane', () => {
     const previous = sessionState.value
     sessionState.value = {
       ...previous,
-      repos: [{ position: 0, projectId: 'p1', name: 'Example', repoUrl: 'https://example.com/repo.git', repoDirName: 'repo', branch: 'main' }],
+      repos: [{ position: 0, repositoryId: 'p1', name: 'Example', repoUrl: 'https://example.com/repo.git', repoDirName: 'repo', branch: 'main' }],
     }
     const wrapper = mountPane(pages, { ReviewShell: false })
     const toolbarIds = () => wrapper.get('.conversation-toolbar').findAll('button[data-testid]')
@@ -605,10 +603,10 @@ describe('SoloSessionPane', () => {
       agentName: 'Coder',
       status: 'error',
       artifactRunId: '',
-      projectId: '',
+      projectId: 'shop',
       repos: [
-        { position: 0, projectId: 'web', name: 'webapp', repoUrl: 'https://github.com/acme/webapp.git', repoDirName: 'webapp', branch: 'main' },
-        { position: 1, projectId: 'api', name: 'api', repoUrl: 'https://github.com/acme/api.git', repoDirName: 'api', branch: 'main' },
+        { position: 0, repositoryId: 'web', name: 'webapp', repoUrl: 'https://github.com/acme/webapp.git', repoDirName: 'webapp', branch: 'main' },
+        { position: 1, repositoryId: 'api', name: 'api', repoUrl: 'https://github.com/acme/api.git', repoDirName: 'api', branch: 'main' },
       ],
     }
     const wrapper = mountPane(pages)
@@ -619,8 +617,8 @@ describe('SoloSessionPane', () => {
 
     const links = wrapper.findAll('[data-testid^="solo-error-edit-"]')
     expect(links.map((link) => link.attributes('href'))).toEqual([
-      '/settings/projects?edit=web',
-      '/settings/projects?edit=api',
+      '/settings/repositories?edit=web',
+      '/settings/repositories?edit=api',
     ])
     expect(links[0]?.text()).toContain('修改 webapp')
     expect(links[1]?.text()).toContain('修改 api')

@@ -1,0 +1,196 @@
+package projects
+
+import (
+	"context"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/rs/zerolog/log"
+
+	"github.com/cocofhu/grasp/internal/projects/api"
+	"github.com/cocofhu/grasp/internal/projects/internal/store"
+	"github.com/cocofhu/grasp/internal/sandboxgw"
+)
+
+// ConfigureSetup stores commands in the owner's project, never in a global
+// repository shared with other users. An empty command disables future setup.
+func (s *Service) ConfigureSetup(ctx context.Context, user, projectID, _ string, in api.SetupConfig) (api.Project, error) {
+	if in.Script == nil || len(*in.Script) > 8192 || !utf8.ValidString(*in.Script) || strings.ContainsRune(*in.Script, 0) {
+		return api.Project{}, invalid("invalid setup script")
+	}
+	project, release, err := s.mutate(ctx, user, projectID)
+	if err != nil {
+		return api.Project{}, err
+	}
+	defer release()
+	if _, ok := baseOf(project, in.RepositoryID); !ok {
+		return api.Project{}, invalid("unknown repository")
+	}
+	if project.SetupScripts == nil {
+		project.SetupScripts = map[string]string{}
+	}
+	if strings.TrimSpace(*in.Script) == "" {
+		delete(project.SetupScripts, in.RepositoryID)
+	} else {
+		project.SetupScripts[in.RepositoryID] = strings.ReplaceAll(*in.Script, "\r\n", "\n")
+	}
+	if err := s.store.SaveSetupConfig(ctx, &project); err != nil {
+		return api.Project{}, err
+	}
+	result, err := s.views(ctx, []store.Project{project})
+	if err != nil {
+		return api.Project{}, err
+	}
+	return result[0], nil
+}
+
+// Never infer Git readiness from the state of a repository command. A session
+// can start as soon as its checkouts are safe, even while dependencies install.
+func (s *Service) planSetup(ctx context.Context, project store.Project, t *store.TaskSpace, r *api.Repo, sb *sandboxgw.Sandbox) {
+	tree, err := treeOf(project, *t, *r)
+	var result sandboxgw.SetupResult
+	if err == nil {
+		result, err = sb.PopulateWorktree(ctx, tree)
+	}
+	run := &api.Setup{StartedAt: time.Now().UTC(), Copied: result.Copied}
+	switch {
+	case err != nil:
+		run.State = api.SetupFailed
+		run.Log = "Could not copy .worktreeinclude files. Check paths, ignore rules and file sizes."
+	case project.SetupScripts[r.RepositoryID] != "":
+		run.State = api.SetupQueued
+	case result.Copied > 0:
+		run.State = api.SetupSucceeded
+	default:
+		r.Setup = nil
+		return
+	}
+	r.Setup = run
+}
+
+const setupLease = 7 * time.Minute
+
+func setupPending(job *api.Setup) bool {
+	return job != nil && (job.State == api.SetupRunning || job.State == api.SetupQueued)
+}
+
+func setupActive(repo api.Repo) bool {
+	return setupPending(repo.Setup) && time.Since(repo.Setup.StartedAt) < setupLease
+}
+
+// After a controller restart an expired attempt may have run. Never silently
+// repeat commands with unknown outcomes. The owner can inspect and retry.
+func exposeSetupProgress(t *store.TaskSpace) {
+	for i, r := range t.Repos {
+		if setupPending(r.Setup) && !setupActive(r) {
+			failed := *r.Setup
+			failed.State = api.SetupFailed
+			failed.Log = "Setup was interrupted. Check the worktree before retrying."
+			t.Repos[i].Setup = &failed
+		}
+	}
+}
+
+func (s *Service) RetrySetup(ctx context.Context, user, projectID, spaceID string, in api.SetupInput) (api.Space, error) {
+	project, unlock, err := s.mutate(ctx, user, projectID)
+	if err != nil {
+		return api.Space{}, err
+	}
+	defer unlock()
+	t, err := s.space(ctx, project, spaceID)
+	if err != nil {
+		return api.Space{}, err
+	}
+	r := findRepo(t, in.RepositoryID)
+	if t.ID == project.DefaultSpaceID || r == nil || !r.Ready {
+		return api.Space{}, invalid("expected a prepared child checkout")
+	}
+	if r.Setup == nil || r.Setup.State == api.SetupSucceeded || setupActive(*r) {
+		return spaceView(t), nil
+	}
+	sb, release, err := s.open(ctx, project)
+	if err != nil {
+		return api.Space{}, err
+	}
+	defer release()
+	s.planSetup(ctx, project, &t, r, sb)
+	if err := s.store.SaveProgress(ctx, &t); err != nil {
+		return api.Space{}, err
+	}
+	s.launchSetups(project, t)
+	return spaceView(t), nil
+}
+
+func (s *Service) launchSetups(project store.Project, t store.TaskSpace) {
+	for _, r := range t.Repos {
+		if setupActive(r) && r.Setup.State == api.SetupQueued {
+			go s.runSetup(project.Owner, project.ID, t.ID, r.RepositoryID, r.Setup.StartedAt)
+		}
+	}
+}
+
+// Serialize the claim and result with project mutations, never the execution.
+// The revision check in SaveProgress also fences a second control plane.
+func (s *Service) setupStep(ctx context.Context, user, projectID, spaceID, repository string, started time.Time, from api.WorktreeSetupState, change func(store.Project, store.TaskSpace, *api.Repo)) error {
+	project, unlock, err := s.mutate(ctx, user, projectID)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	t, err := s.space(ctx, project, spaceID)
+	if err != nil {
+		return err
+	}
+	r := findRepo(t, repository)
+	if r == nil || r.Setup == nil || r.Setup.State != from || !r.Setup.StartedAt.Equal(started) {
+		return conflict("setup attempt changed")
+	}
+	change(project, t, r)
+	return s.store.SaveProgress(ctx, &t)
+}
+
+func (s *Service) runSetup(user, projectID, spaceID, repository string, started time.Time) {
+	ctx, cancel := context.WithDeadline(context.Background(), started.Add(6*time.Minute))
+	defer cancel()
+	var tree sandboxgw.Worktree
+	var project store.Project
+	var treeErr error
+	err := s.setupStep(ctx, user, projectID, spaceID, repository, started, api.SetupQueued, func(currentProject store.Project, t store.TaskSpace, r *api.Repo) {
+		project = currentProject
+		tree, treeErr = treeOf(currentProject, t, *r)
+		r.Setup.State = api.SetupRunning
+	})
+	if err != nil {
+		return
+	}
+	var result sandboxgw.SetupResult
+	script := project.SetupScripts[repository]
+	if treeErr != nil {
+		err = treeErr
+	} else if script != "" {
+		var sb *sandboxgw.Sandbox
+		var release func()
+		sb, release, err = s.open(ctx, project)
+		if err == nil {
+			result, err = sb.RunWorktreeSetup(ctx, tree, script)
+			release()
+		}
+	}
+	finish, done := context.WithTimeout(context.Background(), 30*time.Second)
+	defer done()
+	if saveErr := s.setupStep(finish, user, projectID, spaceID, repository, started, api.SetupRunning, func(_ store.Project, _ store.TaskSpace, r *api.Repo) {
+		r.Setup.State = api.SetupSucceeded
+		r.Setup.Log = result.Log
+		if err != nil || result.Failed {
+			r.Setup.State = api.SetupFailed
+		}
+		if err != nil {
+			r.Setup.Log = "Setup could not finish. Check the sandbox and retry."
+		}
+	}); saveErr != nil {
+		// Do not log commands or output. An uncertain completion can be
+		// retried explicitly by the owner after the lease expires.
+		log.Warn().Str("space", spaceID).Str("repository", repository).Msg("could not persist worktree setup result")
+	}
+}

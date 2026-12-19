@@ -9,8 +9,8 @@
   "unitsOfWork": [
     "internal/chatsession/pending.go#PendingStore.Save",
     "internal/lifecycle/credential.go#CredentialRemoval.RemoveCredential",
-    "internal/lifecycle/project.go#ProjectLifecycle.RemoveProject",
-    "internal/lifecycle/project.go#ProjectLifecycle.PublishReferences",
+    "internal/lifecycle/repository.go#RepositoryLifecycle.RemoveRepository",
+    "internal/lifecycle/repository.go#RepositoryLifecycle.PublishReferences",
     "internal/sandboxops/admission.go#Admission.Create",
     "internal/sandboxops/admission.go#Admission.Reserve",
     "internal/sandboxops/file_delivery.go#FileDelivery.CommitDelivery",

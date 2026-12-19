@@ -4,7 +4,7 @@ import { settingsNavItems, settingsItemActive, isSettingsChrome } from './settin
 describe('Settings navigation', () => {
   it('retains management, activity and artifact links', () => {
     expect(settingsNavItems.map(item => item.to)).toEqual([
-      '/settings', '/agents', '/sandboxes', '/settings/projects', '/settings/credentials', '/artifacts', '/notifications', '/settings/audit',
+      '/settings', '/agents', '/sandboxes', '/settings/repositories', '/settings/credentials', '/artifacts', '/notifications', '/settings/audit',
     ])
     for (const item of settingsNavItems) {
       expect(settingsItemActive(item, item.to)).toBe(true)
@@ -12,7 +12,7 @@ describe('Settings navigation', () => {
       expect(isSettingsChrome(item.to)).toBe(true)
       expect(isSettingsChrome(item.to, true)).toBe(false)
     }
-    expect(settingsItemActive(settingsNavItems[0]!, '/settings/projects')).toBe(false)
+    expect(settingsItemActive(settingsNavItems[0]!, '/settings/repositories')).toBe(false)
     expect(isSettingsChrome('/solo/session')).toBe(false)
   })
 })

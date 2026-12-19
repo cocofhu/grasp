@@ -11,7 +11,7 @@ const (
 	SoloStatusClosed   SoloStatus = "closed"
 	SoloStatusError    SoloStatus = "error"
 	// Stopping revokes this chat's grants while its worker is released.
-	// Stopped chats can resume without disturbing the rest of the folder.
+	// Stopped chats can resume without disturbing the rest of the project.
 	SoloStatusStopping SoloStatus = "stopping"
 	SoloStatusStopped  SoloStatus = "stopped"
 )

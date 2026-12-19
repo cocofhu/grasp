@@ -95,14 +95,14 @@ func TestPostgresSearchMatchesSQLite(t *testing.T) {
 			t.Run("audit", func(t *testing.T) {
 				audits := audit.New(db)
 				audits.Record(auditapi.Record{
-					Action: "folder.save", ResourceType: "folder", ResourceID: "Example",
-					Summary: `Saved folder/Example to C:\Workspace`,
+					Action: "project.save", ResourceType: "project", ResourceID: "Example",
+					Summary: `Saved project/Example to C:\Workspace`,
 				})
 				for _, filter := range []auditapi.Filter{
 					{Search: `c:\workspace`},
 					{Resource: `c:\workspace`},
-					{Resource: "folder/example"},
-					{Action: "FOLDER"},
+					{Resource: "project/example"},
+					{Action: "PROJECT"},
 				} {
 					items, total, err := audits.ListPage(filter)
 					if err != nil || total != 1 || len(items) != 1 {

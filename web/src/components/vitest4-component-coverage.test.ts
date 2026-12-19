@@ -25,7 +25,7 @@ describe('component shallow mount coverage (vitest 4 remapping)', () => {
         const path = new URL(url, 'http://localhost').pathname
         // These list clients return arrays directly; workspace model/credential
         // clients use an items envelope. Keep setup mocks faithful to both.
-        const arrayList = ['/api/agents', '/api/projects', '/api/sandboxes'].includes(path)
+        const arrayList = ['/api/agents', '/api/repositories', '/api/sandboxes'].includes(path)
           || /^\/api\/solo\/sessions\/[^/]+\/(messages|env)$/.test(path)
         const body = arrayList ? [] : path === '/api/solo/sessions' ? { sessions: [], maxSandboxes: 5 } : { items: [] }
         return new Response(JSON.stringify(body), { status: 200 })

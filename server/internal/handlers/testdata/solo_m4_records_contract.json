@@ -86,12 +86,12 @@
         "source": "credential"
       },
       {
-        "key": "PROJECT_A",
-        "source": "project"
+        "key": "REPOSITORY_A",
+        "source": "repository"
       },
       {
-        "key": "PROJECT_Z",
-        "source": "project"
+        "key": "REPOSITORY_Z",
+        "source": "repository"
       },
       {
         "key": "AGENT",
@@ -136,10 +136,10 @@
       "agentName": "records-agent",
       "busy": false,
       "createdAt": "2025-01-02T10:00:00Z",
-      "folderId": "",
       "id": "records-stopped",
       "keepAlive": true,
       "lastActiveAt": "2025-01-02T10:00:00Z",
+      "projectId": "",
       "reasoningEffort": "",
       "reasoningEfforts": [],
       "restarts": 0,

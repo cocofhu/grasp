@@ -21,7 +21,7 @@ import (
 func New(db *gorm.DB, mgr *sandbox.Manager, skills *agentcatalog.Service, host *mcp.Host, opts Options, ledger ledgerapi.Writer) *Service {
 	s := newSandboxState(db, mgr, skills, opts, ledger)
 	s.SetCodexLogins(nil)
-	s.sessions = solo.FolderSessions(db)
+	s.sessions = solo.ProjectSessions(db)
 	s.admission = sandboxops.NewAdmission(db, s.MaxSandboxes, func(limit int) error { return sandboxops.ErrSandboxLimit{Max: limit} })
 	s.archives = sandboxops.RecoveryArchives{Store: func() solobackup.Store { return s.backups }}
 	sandboxRows := sandboxrecords.NewRecords(db)
@@ -39,7 +39,7 @@ func New(db *gorm.DB, mgr *sandbox.Manager, skills *agentcatalog.Service, host *
 		Trim: s.maybeTrimMemory, LockResident: s.lockSoloRecovery, Reclaim: s.Reclaim, ReclaimLocked: s.reclaimLocked,
 	}
 	s.startup = sandboxops.StartupReconciler{
-		Records: sandboxRows, Gateway: s.Manager, Ready: s.waitFolderBridge, Settled: s.invokeSoloRecoveredHook,
+		Records: sandboxRows, Gateway: s.Manager, Ready: s.waitProjectBridge, Settled: s.invokeSoloRecoveredHook,
 	}
 	s.removeResident = (sandboxops.Remover{
 		LockResident: s.lockSoloRecovery, Load: s.loadRemoval,

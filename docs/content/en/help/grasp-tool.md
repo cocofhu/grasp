@@ -11,7 +11,7 @@ Configure `grasp-tool` and individual grants in [Agent Studio](/en/help/agent-st
 
 ## Prepare a workspace and hand off a task {#handoff}
 
-The two tools have separate grants and run immediately. They use the calling chat’s folder, including when it is already in a child workspace.
+The two tools have separate grants and run immediately. They use the calling chat’s project, including when it is already in a child workspace.
 
 | Tool | Effect |
 | --- | --- |
@@ -20,7 +20,7 @@ The two tools have separate grants and run immediately. They use the calling cha
 
 To review local changes, omit both location arguments. To use a prepared checkout, pass its `spaceId`. For a fresh checkout, pass `workspace` with `name` and optional `branch` and `repos`. This last option requires both grants. Supply at most one of `spaceId` and `workspace`.
 
-Omitting `repos` selects the parent’s ready repositories. Pass `[]` for an empty directory or list entries with `projectId` and optional `baseRef`, `branch` and `required` (default `true`). If `ready` is false, no task has started. [Recover the checkout](/en/guide/workspaces/#retry) and retry. Keep the same `requestId` and arguments on retry. Without a key, identical calls to the same tool in this chat count as retries. Use a fresh key to intentionally repeat a task.
+Omitting `repos` selects the parent’s ready repositories. Pass `[]` for an empty directory or list entries with `repositoryId` and optional `baseRef`, `branch` and `required` (default `true`). If `ready` is false, no task has started. [Recover the checkout](/en/guide/workspaces/#retry) and retry. Keep the same `requestId` and arguments on retry. Without a key, identical calls to the same tool in this chat count as retries. Use a fresh key to intentionally repeat a task.
 
 A successful handoff returns `spaceId`, `ready: true` and `targetSessionId` once the message is queued. Only the task text is sent. The new chat has its own history, attachments and tool permissions. The caller neither waits for a reply nor receives the result automatically. Users can open the destination from the notification or the source chat to inspect progress and stop the task.
 
@@ -49,4 +49,4 @@ A successful handoff returns `spaceId`, `ready: true` and `targetSessionId` once
 - Use `set_preview(port, label?)` for a running sandbox app or `set_preview(url, label?)` for an external link. Supply either a port or a URL.
 - Use `set_artifact_preview(name)` to pin an existing artifact in this chat.
 
-Choose distinct listening ports for apps in the same folder. Each chat keeps its own preview selection. See [App previews](/en/help/preview/).
+Choose distinct listening ports for apps in the same project. Each chat keeps its own preview selection. See [App previews](/en/help/preview/).

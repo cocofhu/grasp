@@ -129,7 +129,7 @@ func TestManualStopSucceedsWhenTheLastIDEDisconnectsDuringSave(t *testing.T) {
 	}
 }
 
-func TestSSHFolderOwnerIgnoresSessionStatus(t *testing.T) {
+func TestSSHProjectOwnerIgnoresSessionStatus(t *testing.T) {
 	f := newStopFixture(t)
 	id := f.recovery(t).ID
 	if err := f.db.Model(&models.SoloSession{}).Where("id = ?", f.id).Update("status", models.SoloStatusClosed).Error; err != nil {

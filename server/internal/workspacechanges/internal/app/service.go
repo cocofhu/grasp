@@ -137,7 +137,7 @@ func (s *Service) capture(ctx context.Context, sb treeReader, scope api.Scope, b
 	return out, nil
 }
 
-// Finish records the shared checkout after a chat settles or before the folder sleeps.
+// Finish records the shared checkout after a chat settles or before the project sleeps.
 func (s *Service) Finish(ctx context.Context, sb treeReader, scope api.Scope) {
 	if s == nil || sb == nil || len(scope.Repos) == 0 {
 		return

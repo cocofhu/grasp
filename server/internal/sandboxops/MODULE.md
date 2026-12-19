@@ -6,7 +6,7 @@ Sandbox and execution.
 
 ## Responsibilities
 
-[resident.Service](resident/sandbox.go) owns folder admission, startup, guest recovery, external activity and live chat connections. The chat service owns conversations and queued messages. Workspace management owns Git worktree identities and validates them before a restored guest can be used.
+[resident.Service](resident/sandbox.go) owns project admission, startup, guest recovery, external activity and live chat connections. The chat service owns conversations and queued messages. Workspace management owns Git worktree identities and validates them before a restored guest can be used.
 
 ## Owned tables
 
@@ -16,7 +16,7 @@ None.
 
 ## Public API
 
-[FolderSandbox and AcquireFolder](resident/folder.go) allocate one shared environment and give Git operations a bounded lease. [BindChat, RunChat and CloseChat](resident/session_bridge.go) resolve the selected Agent and operate on an individual chat. The [launcher](launch.go) prepares the Agent’s own configuration and credentials. Preview language is read by session ID.
+[ProjectSandbox and AcquireProject](resident/project.go) allocate one shared environment and give Git operations a bounded lease. [BindChat, RunChat and CloseChat](resident/session_bridge.go) resolve the selected Agent and operate on an individual chat. The [launcher](launch.go) prepares the Agent’s own configuration and credentials. Preview language is read by session ID.
 
 ## Allowed dependencies
 
@@ -36,7 +36,7 @@ None.
 
 ## Invariants
 
-A folder launch contains only shared settings and repository credentials. The server prepares an Agent’s environment, model, tools and private configuration home on each chat binding. A missing grant leaves the platform tool list empty. A close revokes only that chat. The folder recovery lock protects changes to the guest lifecycle and Git setup. Independent chat turns can run concurrently in the same directory.
+A project launch contains only shared settings and repository credentials. The server prepares an Agent’s environment, model, tools and private configuration home on each chat binding. A missing grant leaves the platform tool list empty. A close revokes only that chat. The project recovery lock protects changes to the guest lifecycle and Git setup. Independent chat turns can run concurrently in the same directory.
 
 Idle suspension checks every active conversation, external connection and guest job. A failed activity probe blocks release. Snapshot providers can suspend automatically. File-backed providers save a verified workspace archive on explicit suspension and restore the archive before publishing readiness. Interrupted saves leave the original guest intact. The [startup reconciler](startup_reconcile.go) adopts an interrupted allocation by its gateway correlation name. It records uncertain allocations before probing, retries incomplete observations separately from live launches and notifies every starting chat after readiness or confirmed failure. A missing create response alone cannot authorize another guest.
 
@@ -46,4 +46,4 @@ The live registry maps a conversation ID to its current ACP client. Codex creden
 
 ## Tests
 
-Run `go test ./internal/sandboxops/...` from `server/` for lifecycle and failure tests. [TestFolderIntegration](resident/folder_integration_test.go) uses an isolated Docker gateway, two local Git repositories, nested worktrees, real Codex and OpenCode processes and a local model fixture. Set `GRASP_FOLDER_E2E=1`, `GRASP_LIVE_GATEWAY`, `GRASP_SANDBOX_GATEWAY_API_KEY` and `GRASP_RUNTIME_BUNDLE`, then run `go test ./internal/sandboxops/resident -run '^TestFolderIntegration$' -count=1 -timeout=6m`. The test creates and tears down its own guest.
+Run `go test ./internal/sandboxops/...` from `server/` for lifecycle and failure tests. [TestProjectIntegration](resident/project_integration_test.go) uses an isolated Docker gateway, two local Git repositories, nested worktrees, real Codex and OpenCode processes and a local model fixture. Set `GRASP_PROJECT_E2E=1`, `GRASP_LIVE_GATEWAY`, `GRASP_SANDBOX_GATEWAY_API_KEY` and `GRASP_RUNTIME_BUNDLE`, then run `go test ./internal/sandboxops/resident -run '^TestProjectIntegration$' -count=1 -timeout=6m`. The test creates and tears down its own guest.

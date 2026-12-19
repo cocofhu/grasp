@@ -26,15 +26,15 @@ func TestM4SoloQueueHTTPContract(t *testing.T) {
 	acp, port := sandboxtest.ACPServer(t)
 	t.Cleanup(acp.Close)
 	hn.fg.ACPPort = port
-	folder := "folder-m4-solo-queue-session"
+	project := "project-m4-solo-queue-session"
 	sandbox := models.Sandbox{
-		Name: "m4-solo-queue", FolderID: &folder, FolderOwner: "admin", Token: "test-password", Host: "127.0.0.1", ACPPort: port,
+		Name: "m4-solo-queue", ProjectID: &project, ProjectOwner: "admin", Token: "test-password", Host: "127.0.0.1", ACPPort: port,
 		Purpose: models.SandboxPurposeSolo, Status: models.SandboxStatusRunning,
 	}
 	seedM4HTTPRows(t, hn, &sandbox)
 	hn.fg.Seed(sandbox.Name)
 	session := models.SoloSession{
-		ID: "m4-solo-queue-session", FolderID: folder, SpaceID: "root", ChatID: "fixture-chat", UserID: "admin", SandboxID: sandbox.ID, Status: models.SoloStatusRunning,
+		ID: "m4-solo-queue-session", ProjectID: project, SpaceID: "root", ChatID: "fixture-chat", UserID: "admin", SandboxID: sandbox.ID, Status: models.SoloStatusRunning,
 	}
 	seedM4HTTPRows(t, hn, &session)
 	t.Cleanup(func() { _ = hn.h.Solo.Cancel(session.ID, session.UserID) })

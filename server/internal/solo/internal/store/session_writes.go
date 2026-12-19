@@ -43,7 +43,7 @@ func (s *Records) LockHandoffSource(ctx context.Context, source *models.SoloSess
 	var row models.SoloSession
 	err := s.db.For(ctx).WithContext(ctx).Clauses(clause.Locking{Strength: "UPDATE"}).
 		Select("tool_token", "status", "workspace_deleted").
-		Where("id = ? AND user_id = ? AND folder_id = ?", source.ID, source.UserID, source.FolderID).Take(&row).Error
+		Where("id = ? AND user_id = ? AND project_id = ?", source.ID, source.UserID, source.ProjectID).Take(&row).Error
 	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 		return err
 	}

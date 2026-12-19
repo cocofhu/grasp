@@ -95,7 +95,7 @@ let mockSandboxes = [
   {
     ...mockSandbox,
     id: 48,
-    name: 'folder-629ec231',
+    name: 'project-629ec231',
     profile: 'Codex',
     purpose: 'solo',
     status: 'running',
@@ -107,7 +107,7 @@ let mockSandboxes = [
   {
     ...mockSandbox,
     id: 49,
-    name: 'folder-4075299e',
+    name: 'project-4075299e',
     profile: 'Claude Code',
     purpose: 'solo',
     status: 'running',
@@ -119,7 +119,7 @@ let mockSandboxes = [
   {
     ...mockSandbox,
     id: 50,
-    name: 'folder-a3d66ebb',
+    name: 'project-a3d66ebb',
     profile: 'OpenCode',
     purpose: 'solo',
     status: 'creating',

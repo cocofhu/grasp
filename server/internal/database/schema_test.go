@@ -203,7 +203,45 @@ func assertPreviousInstallation(t *testing.T, cfg config.DatabaseConfig) {
 	if err := db.Raw("SELECT title FROM solo_sessions WHERE id='saved'").Scan(&title).Error; err != nil || title != "keep me" {
 		t.Fatalf("legacy session data changed: %q %v", title, err)
 	}
-	if !db.Migrator().HasTable("grasp_schema_v1") || db.Migrator().HasTable("grasp_schema_v2") || db.Migrator().HasTable("folders") || db.Migrator().HasColumn(&models.SoloSession{}, "folder_id") {
+	if !db.Migrator().HasTable("grasp_schema_v1") || db.Migrator().HasTable("grasp_schema_v3") || db.Migrator().HasTable("projects") || db.Migrator().HasColumn(&models.SoloSession{}, "project_id") {
 		t.Fatal("legacy schema changed")
+	}
+}
+
+// The old catalog used the same table name as the new project aggregate.
+// AutoMigrate would silently mix two unrelated kinds of data.
+func TestRejectsV2RepositoryCatalogWithoutChangingIt(t *testing.T) {
+	cfg := config.DatabaseConfig{Path: filepath.Join(t.TempDir(), "v2.db")}
+	db, err := database.ConnectForTest(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, query := range []string{
+		"CREATE TABLE grasp_schema_v2 (id INTEGER PRIMARY KEY)",
+		"INSERT INTO grasp_schema_v2 VALUES (1)",
+		"CREATE TABLE projects (id TEXT PRIMARY KEY, repo_url TEXT)",
+		"INSERT INTO projects VALUES ('repo', 'example.git')",
+		"CREATE TABLE folders (id TEXT PRIMARY KEY, name TEXT)",
+		"INSERT INTO folders VALUES ('shared', 'Existing project')",
+	} {
+		if err := db.Exec(query).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := database.Close(db); err != nil {
+		t.Fatal(err)
+	}
+	if opened, err := testSchema.Open(cfg); err == nil || opened != nil {
+		t.Fatal("adopted the v2 catalog as projects")
+	}
+	db, err = database.ConnectForTest(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = database.Close(db) }()
+	var count int
+	err = db.Raw("SELECT count(*) FROM projects, folders WHERE repo_url = 'example.git' AND folders.name = 'Existing project'").Scan(&count).Error
+	if err != nil || count != 1 || db.Migrator().HasTable("repositories") || db.Migrator().HasTable(&database.SchemaBaselineForTest{}) {
+		t.Fatalf("v2 catalog changed, rows = %d, err = %v", count, err)
 	}
 }

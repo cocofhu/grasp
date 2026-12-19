@@ -13,7 +13,7 @@ import (
 )
 
 // EnsureSoloRunning is the turn admission barrier. It depends only on the
-// folder's compute allocation, never on an arbitrary chat's profile or status.
+// project's compute allocation, never on an arbitrary chat's profile or status.
 func (s *Service) EnsureSoloRunning(ctx context.Context, id uint) error {
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Minute)
 	defer cancel()
@@ -26,7 +26,7 @@ func (s *Service) EnsureSoloRunning(ctx context.Context, id uint) error {
 	if err != nil {
 		return prompts.APIError(http.StatusServiceUnavailable, prompts.ErrorsSandboxRecoveryFailed, prompts.Args{"Detail": err})
 	}
-	if err := s.waitFolderBridge(ctx, sb); err != nil {
+	if err := s.waitProjectBridge(ctx, sb); err != nil {
 		// Workspace restoration has committed. Retry readiness without
 		// extracting the archive a second time over newer edits.
 		sandboxrecords.NewRecords(s.db).RecordBridgePending(id, truncErr(err))
@@ -35,9 +35,9 @@ func (s *Service) EnsureSoloRunning(ctx context.Context, id uint) error {
 	return nil
 }
 
-func (s *Service) waitFolderBridge(ctx context.Context, sb *sandbox.Sandbox) error {
+func (s *Service) waitProjectBridge(ctx context.Context, sb *sandbox.Sandbox) error {
 	if sb == nil {
-		return errors.New("folder guest is unavailable")
+		return errors.New("project guest is unavailable")
 	}
 	if s.soloBridgeReady != nil {
 		return s.soloBridgeReady(ctx, sb)
@@ -45,7 +45,7 @@ func (s *Service) waitFolderBridge(ctx context.Context, sb *sandbox.Sandbox) err
 	return sandbox.WaitForACPReady(ctx, sb.Host, sb.Port, sb.Password, 120*time.Second)
 }
 
-// RecoverSoloSandboxes retries durable queued work. Saved folders with no
+// RecoverSoloSandboxes retries durable queued work. Saved projects with no
 // pending turns stay asleep until an explicit access.
 func (s *Service) RecoverSoloSandboxes(ctx context.Context) {
 	s.startup.RetryStarts(ctx)
@@ -61,7 +61,7 @@ func (s *Service) RecoverSoloSandboxes(ctx context.Context) {
 		if ctx.Err() != nil {
 			return
 		}
-		if row.CleanupPending || row.FolderID == nil || !s.soloBusy(row.ID) || row.Status == models.SandboxStatusSaving || row.Status == models.SandboxStatusResuming {
+		if row.CleanupPending || row.ProjectID == nil || !s.soloBusy(row.ID) || row.Status == models.SandboxStatusSaving || row.Status == models.SandboxStatusResuming {
 			continue
 		}
 		if s.EnsureSoloRunning(ctx, row.ID) == nil {
@@ -79,7 +79,7 @@ func (s *Service) RunSoloRecovery(ctx context.Context, retryQueues func()) {
 			return
 		case <-ticker.C:
 			s.RecoverSoloSandboxes(ctx)
-			s.observeFolderPauses(ctx)
+			s.observeProjectPauses(ctx)
 			if ctx.Err() == nil && retryQueues != nil {
 				retryQueues()
 			}
@@ -87,7 +87,7 @@ func (s *Service) RunSoloRecovery(ctx context.Context, retryQueues func()) {
 	}
 }
 
-func (s *Service) observeFolderPauses(ctx context.Context) {
+func (s *Service) observeProjectPauses(ctx context.Context) {
 	if s.mgr == nil {
 		return
 	}
@@ -100,7 +100,7 @@ func (s *Service) observeFolderPauses(ctx context.Context) {
 		if ctx.Err() != nil {
 			return
 		}
-		if row.FolderID == nil || row.CleanupPending {
+		if row.ProjectID == nil || row.CleanupPending {
 			continue
 		}
 		status, err := s.mgr.ProbeStatus(ctx, row.Name)
@@ -111,7 +111,7 @@ func (s *Service) observeFolderPauses(ctx context.Context) {
 		if err != nil {
 			return
 		}
-		// A turn may have resumed this folder while we were waiting.
+		// A turn may have resumed this project while we were waiting.
 		again, err := s.mgr.ProbeStatus(ctx, row.Name)
 		if err == nil && again == status && records.RecordPaused(row.ID, row.Name) {
 			s.disconnectSessions(row.ID)

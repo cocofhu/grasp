@@ -31,11 +31,11 @@ func (s *Service) ensureRunningLocked(ctx context.Context, id uint) (*sandbox.Sa
 	if err != nil {
 		return nil, false, err
 	}
-	if row.FolderID == nil || row.FolderOwner == "" {
-		return nil, false, errors.New("sandbox has no folder owner")
+	if row.ProjectID == nil || row.ProjectOwner == "" {
+		return nil, false, errors.New("sandbox has no project owner")
 	}
 	if row.StartState != models.SandboxStartNormal {
-		return nil, false, errors.New("folder allocation not ready")
+		return nil, false, errors.New("project allocation not ready")
 	}
 	if row.CleanupPending || row.Status == models.SandboxStatusDeleting {
 		return nil, false, errors.New("sandbox cancellation cleanup is in progress")
@@ -55,10 +55,10 @@ func (s *Service) resumeTarget(id uint, row *sandboxrecord.Resident) sandboxapi.
 	records := sandboxrecords.NewRecords(s.db)
 	return sandboxapi.ResumeTarget{
 		Validate: func(ctx context.Context, sb *sandbox.Sandbox) error {
-			if row.FolderID == nil || s.validateWorkspace == nil {
+			if row.ProjectID == nil || s.validateWorkspace == nil {
 				return nil
 			}
-			return s.validateWorkspace(ctx, row.FolderOwner, *row.FolderID, sb)
+			return s.validateWorkspace(ctx, row.ProjectOwner, *row.ProjectID, sb)
 		},
 		Name: row.Name, Password: row.Token,
 		RecordedRunning: row.Status == models.SandboxStatusRunning,

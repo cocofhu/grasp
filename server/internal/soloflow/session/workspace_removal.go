@@ -5,8 +5,8 @@ import (
 	"net/http"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	folderapi "github.com/cocofhu/grasp/internal/folders/api"
 	"github.com/cocofhu/grasp/internal/models"
+	projectapi "github.com/cocofhu/grasp/internal/projects/api"
 )
 
 // requireWritable leaves saved history and individual deletion available
@@ -19,8 +19,8 @@ func (s *SoloService) requireWritable(id, user string) (*models.SoloSession, err
 	return row, err
 }
 
-func (s *SoloService) inactiveWorkspaceSessions(ctx context.Context, user, folderID string, ids []string) ([]models.SoloSession, error) {
-	rows, err := s.WorkspaceSessions(ctx, user, folderID, ids)
+func (s *SoloService) inactiveWorkspaceSessions(ctx context.Context, user, projectID string, ids []string) ([]models.SoloSession, error) {
+	rows, err := s.WorkspaceSessions(ctx, user, projectID, ids)
 	if err != nil {
 		return nil, err
 	}
@@ -39,26 +39,26 @@ func (s *SoloService) inactiveWorkspaceSessions(ctx context.Context, user, folde
 
 // PreviewWorkspaceSessions projects only the fields needed for confirmation.
 // Include every status regardless of the sidebar's search and pagination.
-func (s *SoloService) PreviewWorkspaceSessions(ctx context.Context, user, folderID string, ids []string) ([]folderapi.RemovalSession, error) {
-	rows, err := s.WorkspaceSessions(ctx, user, folderID, ids)
+func (s *SoloService) PreviewWorkspaceSessions(ctx context.Context, user, projectID string, ids []string) ([]projectapi.RemovalSession, error) {
+	rows, err := s.WorkspaceSessions(ctx, user, projectID, ids)
 	if err != nil {
 		return nil, err
 	}
-	preview := make([]folderapi.RemovalSession, len(rows))
+	preview := make([]projectapi.RemovalSession, len(rows))
 	for i, row := range rows {
-		preview[i] = folderapi.RemovalSession{ID: row.ID, SpaceID: row.SpaceID, Title: row.Title}
+		preview[i] = projectapi.RemovalSession{ID: row.ID, SpaceID: row.SpaceID, Title: row.Title}
 	}
 	return preview, nil
 }
 
 // CheckWorkspaceSessions never stops a conversation on the user's behalf.
-func (s *SoloService) CheckWorkspaceSessions(ctx context.Context, user, folderID string, ids []string) error {
-	_, err := s.inactiveWorkspaceSessions(ctx, user, folderID, ids)
+func (s *SoloService) CheckWorkspaceSessions(ctx context.Context, user, projectID string, ids []string) error {
+	_, err := s.inactiveWorkspaceSessions(ctx, user, projectID, ids)
 	return err
 }
 
-func (s *SoloService) RetireWorkspaceSessions(ctx context.Context, user, folderID string, ids []string, remove bool) error {
-	rows, err := s.inactiveWorkspaceSessions(ctx, user, folderID, ids)
+func (s *SoloService) RetireWorkspaceSessions(ctx context.Context, user, projectID string, ids []string, remove bool) error {
+	rows, err := s.inactiveWorkspaceSessions(ctx, user, projectID, ids)
 	if err != nil {
 		return err
 	}

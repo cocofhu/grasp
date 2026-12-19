@@ -116,7 +116,7 @@ func TestReleaseIntentSurvivesLegacyErrorStatus(t *testing.T) {
 	}
 }
 
-func TestRecoveryDoesNotSuspendFolderForOneClosingSession(t *testing.T) {
+func TestRecoveryDoesNotSuspendProjectForOneClosingSession(t *testing.T) {
 	f := newStopFixture(t)
 	row := f.recovery(t)
 	if err := f.db.Model(&models.SoloSession{}).Where("id = ?", f.id).Update("status", models.SoloStatusStopping).Error; err != nil {
@@ -124,6 +124,6 @@ func TestRecoveryDoesNotSuspendFolderForOneClosingSession(t *testing.T) {
 	}
 	f.sbx.RetryRecoveryCleanup(t.Context())
 	if fresh := f.recovery(t); fresh.Status != models.SandboxStatusRunning || fresh.Name != row.Name {
-		t.Fatal("session transition suspended a shared folder")
+		t.Fatal("session transition suspended a shared project")
 	}
 }

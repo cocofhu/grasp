@@ -189,7 +189,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {name: server-core, dir: server, key: server, pkgs: "./internal/folders/... ./internal/sandboxgw/... ./internal/runtime/... ./internal/sandboxops/resident/... ./internal/soloflow/session/... ./internal/chatsession/..."}
+          - {name: server-core, dir: server, key: server, pkgs: "./internal/projects/... ./internal/sandboxgw/... ./internal/runtime/... ./internal/sandboxops/resident/... ./internal/soloflow/session/... ./internal/chatsession/..."}
           - {name: server-handlers, dir: server, key: server, pkgs: "./internal/handlers/..."}
           - {name: server-rest, dir: server, key: server, pkgs: "REST"}
           - {name: plugins, dir: plugins, key: server, pkgs: "PLUGINS", sum: "plugins/*/server/go.sum"}
@@ -220,7 +220,7 @@ jobs:
             exit 0
           fi
           if [[ "$PKGS" == "REST" ]]; then
-            PKGS="$(go list ./... | grep -vE '/internal/(folders|sandboxgw|runtime|sandboxops/resident|soloflow/session|handlers|chatsession)(/|$)' | tr '\n' ' ')"
+            PKGS="$(go list ./... | grep -vE '/internal/(projects|sandboxgw|runtime|sandboxops/resident|soloflow/session|handlers|chatsession)(/|$)' | tr '\n' ' ')"
           fi
           # shellcheck disable=SC2086 # PKGS is a space-separated package list
           go test -race -count=1 -timeout 25m $PKGS
@@ -228,7 +228,7 @@ jobs:
         if: needs.changes.outputs[matrix.key] == 'true' && matrix.name == 'server-core'
         run: >-
           go test -race -count=20 -timeout 5m
-          -run '^(TestSessionPanickingTurnPublishesErrorAndKeepsPumping|TestMessageReceiptAcrossReplays|TestConcurrentConversationsShareOneFolder|TestHandoffOpensOnlyReviewedDraft|TestCombinedProposalRetriesOnlyTheClaimedWorkspace|TestSoloQueuedTurnsSurviveRestart|TestSoloSendPinsReferencesWhenTheTurnBegins)$'
+          -run '^(TestSessionPanickingTurnPublishesErrorAndKeepsPumping|TestMessageReceiptAcrossReplays|TestConcurrentConversationsShareOneProject|TestHandoffOpensOnlyReviewedDraft|TestCombinedProposalRetriesOnlyTheClaimedWorkspace|TestSoloQueuedTurnsSurviveRestart|TestSoloSendPinsReferencesWhenTheTurnBegins)$'
           ./internal/soloflow ./internal/chatsession ./internal/soloflow/session
 
   # Build and scan the Grasp server+web image (same context/file as

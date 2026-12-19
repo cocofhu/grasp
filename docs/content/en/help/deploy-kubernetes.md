@@ -19,6 +19,8 @@ The reference deployment has three parts: Grasp and the sandbox gateway in the c
 
 ## Before you start {#before}
 
+> Use new databases, empty PVCs and a dedicated sandbox namespace for this release. Keep the previous volumes and configuration for rollback.
+
 ```bash
 kubectl get nodes -L kubernetes.io/arch
 kubectl get storageclass
@@ -63,7 +65,7 @@ kubectl auth can-i get pods --subresource=log -n grasp-sandboxes \
 
 Both checks should return `yes`. The gateway is scoped strictly to managing Deployments, Services, Secrets, and PVCs and reading Pods inside `grasp-sandboxes`; never grant it `cluster-admin`.
 
-Generate secrets on first install (during migrations, restore the original encryption key from backup instead):
+Generate secrets for a new deployment with the following commands. When restoring a backup of the same version, use its original encryption key.
 
 ```bash
 (

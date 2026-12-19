@@ -177,24 +177,7 @@ table "embed_tickets"
   index "idx_embed_tickets_run_id" ("run_id") unique=false
   index "idx_embed_tickets_ticket_hash" ("ticket_hash") unique=true
 
-table "folders"
-  column "created_at" type="datetime" nullable=true default=none
-  column "default_space_id" type="TEXT" nullable=false default=none
-  column "digest" type="TEXT" nullable=false default=none
-  column "id" type="TEXT" nullable=true default=none
-  column "name" type="TEXT" nullable=false default=none
-  column "owner" type="TEXT" nullable=false default=none
-  column "personal" type="numeric" nullable=false default=none
-  column "repos" type="TEXT" nullable=false default=none
-  column "request_id" type="TEXT" nullable=false default=none
-  column "revision" type="INTEGER" nullable=false default=none
-  column "setup_scripts" type="TEXT" nullable=true default=none
-  column "updated_at" type="datetime" nullable=true default=none
-  primary key ("id")
-  index "folder_request" ("owner", "request_id") unique=true
-  index "sqlite_autoindex_folders_1" ("id") unique=true
-
-table "grasp_schema_v2"
+table "grasp_schema_v3"
   column "id" type="INTEGER" nullable=true default=none
   primary key ("id")
 
@@ -267,6 +250,23 @@ table "preview_issues"
   index "sqlite_autoindex_preview_issues_1" ("id") unique=true
 
 table "projects"
+  column "created_at" type="datetime" nullable=true default=none
+  column "default_space_id" type="TEXT" nullable=false default=none
+  column "digest" type="TEXT" nullable=false default=none
+  column "id" type="TEXT" nullable=true default=none
+  column "name" type="TEXT" nullable=false default=none
+  column "owner" type="TEXT" nullable=false default=none
+  column "personal" type="numeric" nullable=false default=none
+  column "repos" type="TEXT" nullable=false default=none
+  column "request_id" type="TEXT" nullable=false default=none
+  column "revision" type="INTEGER" nullable=false default=none
+  column "setup_scripts" type="TEXT" nullable=true default=none
+  column "updated_at" type="datetime" nullable=true default=none
+  primary key ("id")
+  index "project_request" ("owner", "request_id") unique=true
+  index "sqlite_autoindex_projects_1" ("id") unique=true
+
+table "repositories"
   column "commit_email" type="TEXT" nullable=true default=none
   column "commit_name" type="TEXT" nullable=true default=none
   column "created_at" type="datetime" nullable=true default=none
@@ -281,8 +281,8 @@ table "projects"
   column "repo_url" type="TEXT" nullable=true default=none
   column "updated_at" type="datetime" nullable=true default=none
   primary key ("id")
-  index "idx_projects_name" ("name") unique=true
-  index "sqlite_autoindex_projects_1" ("id") unique=true
+  index "idx_repositories_name" ("name") unique=true
+  index "sqlite_autoindex_repositories_1" ("id") unique=true
 
 table "run_preview_ports"
   column "expose_key" type="TEXT" nullable=true default=none
@@ -320,8 +320,6 @@ table "sandboxes"
   column "code_server_port" type="INTEGER" nullable=true default=none
   column "created_at" type="datetime" nullable=true default=none
   column "error" type="TEXT" nullable=true default=none
-  column "folder_id" type="TEXT" nullable=true default=none
-  column "folder_owner" type="TEXT" nullable=true default=none
   column "git_bindings_fingerprint" type="TEXT" nullable=true default=none
   column "host" type="TEXT" nullable=true default=none
   column "id" type="INTEGER" nullable=true default=none
@@ -330,6 +328,8 @@ table "sandboxes"
   column "name" type="TEXT" nullable=true default=none
   column "preview_artifact" type="TEXT" nullable=true default=none
   column "profile" type="TEXT" nullable=true default=none
+  column "project_id" type="TEXT" nullable=true default=none
+  column "project_owner" type="TEXT" nullable=true default=none
   column "purpose" type="TEXT" nullable=true default=none
   column "recovery_kind" type="TEXT" nullable=true default=none
   column "recovery_phase" type="TEXT" nullable=true default=none
@@ -342,9 +342,9 @@ table "sandboxes"
   column "updated_at" type="datetime" nullable=true default=none
   primary key ("id")
   index "idx_sandboxes_cleanup_pending" ("cleanup_pending") unique=false
-  index "idx_sandboxes_folder_id" ("folder_id") unique=true
   index "idx_sandboxes_last_active_at" ("last_active_at") unique=false
   index "idx_sandboxes_name" ("name") unique=true
+  index "idx_sandboxes_project_id" ("project_id") unique=true
 
 table "sessions"
   column "account_version" type="INTEGER" nullable=false default=none
@@ -422,7 +422,6 @@ table "solo_sessions"
   column "current_service_tier" type="TEXT" nullable=true default=none
   column "env_sources" type="TEXT" nullable=true default=none
   column "error" type="TEXT" nullable=true default=none
-  column "folder_id" type="TEXT" nullable=true default=none
   column "id" type="TEXT" nullable=true default=none
   column "initial_configuration_id" type="TEXT" nullable=true default=none
   column "initial_model_id" type="TEXT" nullable=true default=none
@@ -430,6 +429,7 @@ table "solo_sessions"
   column "last_active_at" type="datetime" nullable=true default=none
   column "model_notice" type="TEXT" nullable=true default=none
   column "preview_artifact" type="TEXT" nullable=true default=none
+  column "project_id" type="TEXT" nullable=true default=none
   column "repos" type="TEXT" nullable=true default=none
   column "restarts" type="INTEGER" nullable=true default=none
   column "sandbox_id" type="INTEGER" nullable=true default=none
@@ -444,7 +444,7 @@ table "solo_sessions"
   column "workspace_deleted" type="numeric" nullable=false default="false"
   primary key ("id")
   index "idx_solo_sessions_agent_name" ("agent_name") unique=false
-  index "idx_solo_sessions_folder_id" ("folder_id") unique=false
+  index "idx_solo_sessions_project_id" ("project_id") unique=false
   index "idx_solo_sessions_sandbox_id" ("sandbox_id") unique=false
   index "idx_solo_sessions_space_id" ("space_id") unique=false
   index "idx_solo_sessions_status" ("status") unique=false
@@ -455,11 +455,11 @@ table "task_spaces"
   column "created_at" type="datetime" nullable=true default=none
   column "deleted_at" type="datetime" nullable=true default=none
   column "digest" type="TEXT" nullable=false default=none
-  column "folder_id" type="TEXT" nullable=false default=none
   column "hidden" type="numeric" nullable=false default="false"
   column "id" type="TEXT" nullable=true default=none
   column "name" type="TEXT" nullable=false default=none
   column "parent_id" type="TEXT" nullable=false default=none
+  column "project_id" type="TEXT" nullable=false default=none
   column "ready" type="numeric" nullable=false default=none
   column "removal_id" type="TEXT" nullable=false default="\"\""
   column "repos" type="TEXT" nullable=false default=none
@@ -467,7 +467,7 @@ table "task_spaces"
   column "revision" type="INTEGER" nullable=false default=none
   column "updated_at" type="datetime" nullable=true default=none
   primary key ("id")
-  index "space_request" ("folder_id", "request_id") unique=true
+  index "space_request" ("project_id", "request_id") unique=true
   index "sqlite_autoindex_task_spaces_1" ("id") unique=true
 
 table "token_usage_events"

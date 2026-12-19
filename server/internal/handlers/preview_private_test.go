@@ -20,12 +20,12 @@ func seedPrivatePathPreview(t *testing.T, hn *harness, upstream string) {
 	hn.h.Preview = preview
 	hn.host.SetPreviewStore(preview)
 	hn.host.SetPreviewSandboxOps(preview)
-	folder := "folder"
-	row := models.Sandbox{Name: "private-sandbox", FolderID: &folder, FolderOwner: "admin", Status: "running"}
+	project := "project"
+	row := models.Sandbox{Name: "private-sandbox", ProjectID: &project, ProjectOwner: "admin", Status: "running"}
 	if err := hn.db.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := hn.db.Create(&models.SoloSession{ID: "private-run", UserID: "admin", FolderID: folder, SandboxID: row.ID, Status: models.SoloStatusRunning}).Error; err != nil {
+	if err := hn.db.Create(&models.SoloSession{ID: "private-run", UserID: "admin", ProjectID: project, SandboxID: row.ID, Status: models.SoloStatusRunning}).Error; err != nil {
 		t.Fatal(err)
 	}
 	hn.fg.Seed(row.Name)

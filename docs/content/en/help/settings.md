@@ -17,7 +17,7 @@ Changes apply to subsequent idle checks. Check the backend and keep-alive state 
 
 ## Sandbox limit {#sandbox-capacity}
 
-**Default 15, minimum 1.** All backends share this limit. Provisioning, active and terminating sandboxes all count. The limit restricts new sandboxes and restores. Chats in one folder share a single slot.
+**Default 15, minimum 1.** All backends share this limit. Provisioning, active and terminating sandboxes all count. The limit restricts new sandboxes and restores. Chats in one project share a single slot.
 
 **Sandboxes in use** at the top of Sandbox resources shows current usage against the limit and refreshes every 5 seconds. Lowering the cap allows existing workloads to finish and holds new requests until slots become available. YAML key: `sandbox.max_sandboxes`.
 

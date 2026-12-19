@@ -68,7 +68,7 @@ func (s *Records) RecordResumed(id uint, endpoint sandboxapi.ResidentEndpoint, g
 
 func (s *Records) RecoveryCandidates() ([]sandboxrecord.RecoveryCandidate, error) {
 	var rows []models.Sandbox
-	if err := s.connection().Where("folder_id IS NOT NULL").Find(&rows).Error; err != nil {
+	if err := s.connection().Where("project_id IS NOT NULL").Find(&rows).Error; err != nil {
 		return nil, err
 	}
 	candidates := make([]sandboxrecord.RecoveryCandidate, len(rows))

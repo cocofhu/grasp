@@ -133,7 +133,7 @@ func (s *Service) cachedRecoveryKind(row *sandboxrecord.Resident) (models.Sandbo
 	return kind, ok
 }
 
-// Every active conversation can keep the folder awake. A store outage
+// Every active conversation can keep the project awake. A store outage
 // must not be mistaken for permission to reclaim it.
 func (s *Service) keepAlive(row *sandboxrecord.Resident) bool {
 	n, err := s.sessions.SandboxKeepAlive(row.ID)

@@ -57,7 +57,7 @@ func checkRestoredDelivery(t *testing.T, finished bool) {
 			t.Fatal(err)
 		}
 	}
-	restarted := NewSoloService(db, old.sbx, old.agents, old.projects)
+	restarted := NewSoloService(db, old.sbx, old.agents, old.repositories)
 	restarted.SetChatterForTest(newRestoreChat(false))
 	if !finished {
 		checkInterruptedDeliveryRollback(t, restarted, db, row)

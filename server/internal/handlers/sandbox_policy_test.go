@@ -13,10 +13,10 @@ import (
 	workspaceapi "github.com/cocofhu/grasp/internal/workspace/api"
 )
 
-func TestCapacityEndpointCountsAllFoldersAndUncertainCleanup(t *testing.T) {
+func TestCapacityEndpointCountsAllProjectsAndUncertainCleanup(t *testing.T) {
 	h := newHarness(t)
 	for _, status := range []models.SandboxStatus{"creating", "running", "saving", "error", "stopped"} {
-		row := models.Sandbox{Name: string(status), Status: status, Purpose: models.SandboxPurposeSolo, FolderID: new(string(status)), FolderOwner: "admin"}
+		row := models.Sandbox{Name: string(status), Status: status, Purpose: models.SandboxPurposeSolo, ProjectID: new(string(status)), ProjectOwner: "admin"}
 		if err := h.db.Create(&row).Error; err != nil {
 			t.Fatal(err)
 		}

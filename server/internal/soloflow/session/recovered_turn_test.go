@@ -20,7 +20,7 @@ import (
 // The observer cannot start a prompt. Holding the bridge open lets the test
 // inspect the scope that tools and preview see between replay and completion.
 type recoveringGuest struct {
-	sandboxops.FolderRuntime
+	sandboxops.ProjectRuntime
 	entered chan string
 	proceed chan struct{}
 	result  error
@@ -42,11 +42,11 @@ func (g *recoveringGuest) ResumeTurn(ctx context.Context, row soloapi.ChatBindin
 func savedGuestOperation(t *testing.T, result error, reset string) (*SoloService, models.SoloSession, *recoveringGuest) {
 	t.Helper()
 	old, sbx, _, db := newSoloFixture(t, 0, 3)
-	guest := models.Sandbox{Name: "shared", FolderID: new("folder"), FolderOwner: "alice", Status: models.SandboxStatusRunning, Purpose: models.SandboxPurposeSolo}
+	guest := models.Sandbox{Name: "shared", ProjectID: new("project"), ProjectOwner: "alice", Status: models.SandboxStatusRunning, Purpose: models.SandboxPurposeSolo}
 	if err := db.Create(&guest).Error; err != nil {
 		t.Fatal(err)
 	}
-	row := models.SoloSession{ID: "recovery", AgentName: "agentA", UserID: "alice", FolderID: "folder", SpaceID: "root", ContextID: "current", ContextResetPending: reset,
+	row := models.SoloSession{ID: "recovery", AgentName: "agentA", UserID: "alice", ProjectID: "project", SpaceID: "root", ContextID: "current", ContextResetPending: reset,
 		SandboxID: guest.ID, ChatID: "chat", ToolToken: "authorization", Status: models.SoloStatusRunning,
 		AppliedModelSet: true, AppliedConfigurationID: "sandbox-fixture", CurrentConfigurationID: "sandbox-fixture",
 		AppliedReasoningEffort: "high", CurrentReasoningEffort: "low"}
@@ -68,9 +68,9 @@ func savedGuestOperation(t *testing.T, result error, reset string) (*SoloService
 	if err := solo.NewFileDeliveryReplies(db).AppendDeliveryToReply(t.Context(), row.ID, turnID, row.ContextID, file); err != nil {
 		t.Fatal(err)
 	}
-	g := &recoveringGuest{FolderRuntime: sbx, entered: make(chan string, 1), proceed: make(chan struct{}), result: result}
-	restarted := NewSoloService(db, old.sbx, old.agents, old.projects)
-	restarted.SetFolders(old.folders, g)
+	g := &recoveringGuest{ProjectRuntime: sbx, entered: make(chan string, 1), proceed: make(chan struct{}), result: result}
+	restarted := NewSoloService(db, old.sbx, old.agents, old.repositories)
+	restarted.SetProjects(old.projects, g)
 	return restarted, row, g
 }
 
@@ -145,7 +145,7 @@ func TestArtifactsRefuseInactiveOrUnrelatedOperation(t *testing.T) {
 	if got := svc.previewPending(row.ID); len(got) != 0 {
 		t.Errorf("preview returned a queue for an inactive session")
 	}
-	for _, update := range []map[string]any{{"folder_id": "other"}, {"folder_id": row.FolderID, "sandbox_id": 0}, {"status": models.SoloStatusStopped}} {
+	for _, update := range []map[string]any{{"project_id": "other"}, {"project_id": row.ProjectID, "sandbox_id": 0}, {"status": models.SoloStatusStopped}} {
 		if err := svc.db.Model(&models.SoloSession{}).Where("id = ?", row.ID).Updates(update).Error; err != nil {
 			t.Fatal(err)
 		}

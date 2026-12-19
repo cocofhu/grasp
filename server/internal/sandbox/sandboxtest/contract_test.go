@@ -20,7 +20,7 @@ func checkResidentCRUD(t *testing.T, store records) {
 	older := record.Resident{
 		Name: "older", Purpose: models.SandboxPurposeSolo, Status: models.SandboxStatusRunning,
 		CreatedAt: epoch, UpdatedAt: epoch.Add(time.Hour),
-		Repos: []models.SessionRepo{{ProjectID: "docs"}},
+		Repos: []models.SessionRepo{{RepositoryID: "docs"}},
 	}
 	insertResident(t, store, &older)
 	newer := record.Resident{
@@ -32,16 +32,16 @@ func checkResidentCRUD(t *testing.T, store records) {
 		t.Fatalf("both inserted residents have ID %d", older.ID)
 	}
 
-	older.Repos[0].ProjectID = "modified input"
+	older.Repos[0].RepositoryID = "modified input"
 	got := getResident(t, store, older.ID)
 	if got.Name != older.Name || got.Purpose != older.Purpose || got.Status != older.Status ||
 		!got.CreatedAt.Equal(older.CreatedAt) || !got.UpdatedAt.Equal(older.UpdatedAt) ||
-		len(got.Repos) != 1 || got.Repos[0].ProjectID != "docs" {
+		len(got.Repos) != 1 || got.Repos[0].RepositoryID != "docs" {
 		t.Fatalf("resident read by ID = %+v", got)
 	}
-	got.Repos[0].ProjectID = "modified result"
+	got.Repos[0].RepositoryID = "modified result"
 	byName, err := store.ByName(older.Name)
-	if err != nil || byName == nil || byName.ID != older.ID || len(byName.Repos) != 1 || byName.Repos[0].ProjectID != "docs" {
+	if err != nil || byName == nil || byName.ID != older.ID || len(byName.Repos) != 1 || byName.Repos[0].RepositoryID != "docs" {
 		t.Fatalf("resident read by name = %+v, %v", byName, err)
 	}
 
@@ -150,10 +150,10 @@ func checkCapacityAndRemoval(t *testing.T, store records) {
 }
 
 func checkArchives(t *testing.T, store records) {
-	row := record.Resident{Name: "folder-box", Status: models.SandboxStatusRunning}
+	row := record.Resident{Name: "project-box", Status: models.SandboxStatusRunning}
 	insertResident(t, store, &row)
 	requireOK(t, store.SaveArchive(row.Name, "initial"))
-	requireOK(t, store.SaveArchive("another-folder", "foreign output"))
+	requireOK(t, store.SaveArchive("another-project", "foreign output"))
 	requireOK(t, store.SaveArchive(row.Name, "newest"))
 	requireOK(t, store.Delete(row.ID))
 	content, err := store.ReadArchive(row.Name)

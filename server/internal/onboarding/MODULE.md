@@ -16,7 +16,7 @@ None.
 
 ## Public API
 
-The [module factory](module.go) wires the [onboarding contract](api/onboarding.go) and [team contract](api/team.go) to the existing Agent, model configuration, workflow, workspace and project owners.
+The [module factory](module.go) wires the [onboarding contract](api/onboarding.go) and [team contract](api/team.go) to the existing Agent, model configuration, workflow, workspace and repository owners.
 
 ## Allowed dependencies
 

@@ -103,8 +103,8 @@ export interface operations {
                 page?: components["parameters"]["ReferencePageQuery"];
                 /** @description Selected Agent name */
                 agent?: string;
-                /** @description Comma-separated project IDs */
-                projects?: string;
+                /** @description Comma-separated repository IDs */
+                repositories?: string;
             };
             header?: never;
             path?: never;

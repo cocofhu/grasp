@@ -98,7 +98,7 @@
                 type: string
               title:
                 type: string
-              folderId: {type: string}
+              projectId: {type: string}
               spaceId: {type: string}
               requestId: {type: string}
               initialModelId:

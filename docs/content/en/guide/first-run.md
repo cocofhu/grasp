@@ -16,7 +16,7 @@ keywords: [onboarding, setup, model group, API account, run]
 
 ## Repositories are optional {#repository}
 
-Start without a repository for a regular conversation. To work with code, save the Git URL and credential under Repositories and select the repository when creating a folder. Multiple repositories share one workspace root.
+Start without a repository for a regular conversation. To work with code, save the Git URL and any required credential under Settings → Repositories and select the repository when creating a project. Multiple repositories share one workspace root.
 
 ## Send a first message {#solo}
 
@@ -24,4 +24,4 @@ Select Personal space, an Agent and a model on the home page. Send “List the c
 
 ## Ask a second Agent to review changes {#handoff}
 
-Open a new, empty chat in the same workspace, pick a second agent and send “Review my latest changes without editing any files.” The chats share files and keep separate histories. An agent with [MCP handoff permission](/en/help/grasp-tool/#handoff) can also start the task directly. Open the new chat from the notification. For independent development, see [Folders and child workspaces](/en/guide/workspaces/).
+Open a new, empty chat in the same workspace, pick a second agent and send “Review my latest changes without editing any files.” The chats share files and keep separate histories. An agent with [MCP handoff permission](/en/help/grasp-tool/#handoff) can also start the task directly. Open the new chat from the notification. For independent development, see [Projects and child workspaces](/en/guide/workspaces/).

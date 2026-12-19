@@ -80,7 +80,7 @@ keywords: [模块, modules, 包, package, server/internal, engine, runtime, sand
 
 ### 编排与会话层 {#server-orchestration}
 
-文件夹与仓库的签出、初始化、合并及移除归 `folders` 管理。`sandboxops` 按文件夹分配运行环境并按会话绑定聊天进程。`solo` 保存会话与来源编号，`soloflow` 负责创建会话和派发交接任务，`chatsession` 维护消息队列与回执。`mcp` 按会话检查工具授权。
+`repositories` 管理 Git 仓库设置。`projects` 管理工作区、仓库签出、初始化、合并及移除。`sandboxops` 按项目分配运行环境并按会话绑定聊天进程。`solo` 保存会话与来源编号，`soloflow` 负责创建会话和派发交接任务，`chatsession` 维护消息队列与回执。`mcp` 按会话检查工具授权。
 
 
 | 包 | 职责 |
@@ -102,7 +102,7 @@ keywords: [模块, modules, 包, package, server/internal, engine, runtime, sand
 | `solo`、`sandbox`（`services`） | Solo 会话和消息，以及沙箱状态、容量、绑定和日志 |
 | `artifact`、`preview` | 管理产物版本与交付、应用预览及问题记录 |
 | `tokenledger` | 只追加的 Token 用量账本，供统计页和顶栏读取 |
-| `agentcatalog`、`workspace`、`project`、`audit`、`notification`（`services`） | Agent 定义、工作区与设置、项目、审计事件和通知状态 |
+| `agentcatalog`、`workspace`、`repositories`、`audit`、`notification`（`services`） | Agent 定义、工作区与设置、Git 仓库、审计事件和通知状态 |
 
 `share` 管理 `EmbedTicket` 和 `EmbedSession`，抽屉凭据绑定当前会话。
 

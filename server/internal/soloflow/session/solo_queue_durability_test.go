@@ -73,7 +73,7 @@ func assertQueueAfterRestart(t *testing.T, solo *SoloService, db *gorm.DB, id st
 func restoredQueuePrompts(t *testing.T, solo *SoloService, db *gorm.DB, id string) []string {
 	t.Helper()
 	// No later mutation in the old process can repair the snapshot.
-	restarted := NewSoloService(db, solo.sbx, solo.agents, solo.projects)
+	restarted := NewSoloService(db, solo.sbx, solo.agents, solo.repositories)
 	after := newRestoreChat(false)
 	restarted.SetChatterForTest(after)
 	restarted.RestoreQueuedTurns()

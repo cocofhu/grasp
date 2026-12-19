@@ -6,7 +6,7 @@ Sandbox and execution.
 
 ## Responsibilities
 
-Provide gateway, SSH, browser and ACP clients for folder environments. Build private Agent configuration trees from explicit settings.
+Provide gateway, SSH, browser and ACP clients for project environments. Build private Agent configuration trees from explicit settings.
 
 ## Owned tables
 
@@ -16,7 +16,7 @@ None.
 
 ## Public API
 
-[Spec.ForFolder, OpenChat and CloseChat](folder_chat.go) separate guest lifecycle from chat configuration. [Chat scope](acp/chat_scope.go) carries the chat ID and binding generation. [Configuration assembly](confighome/confighome.go) stages user files and authorized MCP transports for the selected provider.
+[Spec.ForProject, OpenChat and CloseChat](project_chat.go) separate guest lifecycle from chat configuration. [Chat scope](acp/chat_scope.go) carries the chat ID and binding generation. [Configuration assembly](confighome/confighome.go) stages user files and authorized MCP transports for the selected provider.
 
 [Worktree operations](worktree.go) prepare and verify managed checkouts, compare branches and apply reviewed merges. [Setup](worktree_setup.go) copies explicitly included local files and runs owner-configured commands. [Removal](worktree_removal.go) checks the full selection before unlinking managed worktrees.
 
@@ -28,7 +28,7 @@ None.
 
 ## Invariants
 
-A shared guest is provisioned without provider credentials. Turns, cancellation, model settings and event recovery target the selected chat. The gateway rejects unbound requests in folder mode. A stale platform MCP entry in Agent files is removed when the grant is empty and its credentials are replaced when the grant changes.
+A shared guest is provisioned without provider credentials. Turns, cancellation, model settings and event recovery target the selected chat. The gateway rejects unbound requests in project mode. A stale platform MCP entry in Agent files is removed when the grant is empty and its credentials are replaced when the grant changes.
 
 Only a linked worktree with matching repository metadata and a managed receipt can be removed. The client refuses unexpected files, local edits and ignored files outside regenerable cache directories and byte-identical copies listed in `.worktreeinclude`. It never forces Git removal or deletes a branch.
 
@@ -38,4 +38,4 @@ Connection clients and archive operations reuse their current gateway configurat
 
 ## Tests
 
-Run `go test ./internal/sandboxgw/...` from `server/`. [TestFolderChatNative](folder_chat_integration_test.go) exercises two native CLIs against a deterministic local model when `GRASP_FOLDER_E2E=1`.
+Run `go test ./internal/sandboxgw/...` from `server/`. [TestProjectChatNative](project_chat_integration_test.go) exercises two native CLIs against a deterministic local model when `GRASP_PROJECT_E2E=1`.

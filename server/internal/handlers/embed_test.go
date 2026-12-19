@@ -84,10 +84,10 @@ func seedDirectPreview(t *testing.T, hn *harness, runID, nodeID string) {
 	if err := hn.h.Agents.Save(agentapi.Agent{Name: "frame-agent", AcpBackend: clicatalog.BackendCursor, Capabilities: &models.AgentCapabilities{Tools: []string{models.ToolSetPreview}}}); err != nil {
 		t.Fatal(err)
 	}
-	folder := "embed-page"
-	sb := models.Sandbox{Name: "sb-" + runID + "-" + nodeID, FolderID: &folder, FolderOwner: "admin", Purpose: models.SandboxPurposeSolo, Status: models.SandboxStatusRunning}
+	project := "embed-page"
+	sb := models.Sandbox{Name: "sb-" + runID + "-" + nodeID, ProjectID: &project, ProjectOwner: "admin", Purpose: models.SandboxPurposeSolo, Status: models.SandboxStatusRunning}
 	seedM4HTTPRows(t, hn, &sb)
-	seedM4HTTPRows(t, hn, &models.SoloSession{ID: runID, UserID: "admin", AgentName: "frame-agent", FolderID: folder, SpaceID: "root", SandboxID: sb.ID, Status: models.SoloStatusRunning})
+	seedM4HTTPRows(t, hn, &models.SoloSession{ID: runID, UserID: "admin", AgentName: "frame-agent", ProjectID: project, SpaceID: "root", SandboxID: sb.ID, Status: models.SoloStatusRunning})
 	if err := preview.ReplacePreview(mcp.PreviewPort{
 		RunID: runID, NodeID: nodeID, Port: 18080, Label: "Direct", SandboxName: "sb-" + runID + "-" + nodeID,
 		Host: strings.TrimRight(embedDirectURL, "/"), Healthy: true, RegisteredAt: time.Now(),

@@ -10,7 +10,7 @@ import (
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 )
 
-// A folder keeps its resident ID across allocation attempts. The candidate's
+// A project keeps its resident ID across allocation attempts. The candidate's
 // reservation name prevents a delayed reconciliation from settling a new one.
 func (s *Records) initialStart(id uint, reservation string) *gorm.DB {
 	return s.db.For(context.Background()).Model(&models.Sandbox{}).

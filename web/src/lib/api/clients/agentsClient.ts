@@ -41,7 +41,7 @@ export const agentsClient = {
       modelConfigurationId: string
       language?: string
       region?: string
-      /** Registers this repository with its credential and commit author, for use in folders. */
+      /** Registers this repository with its credential and commit author, for use in projects. */
       repoUrl?: string
       repoBranch?: string
       repoCredentialId?: string

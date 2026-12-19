@@ -316,7 +316,7 @@ export interface operations {
                 "application/json": {
                     agentName?: string;
                     title?: string;
-                    folderId?: string;
+                    projectId?: string;
                     spaceId?: string;
                     requestId?: string;
                     initialModelId?: string;

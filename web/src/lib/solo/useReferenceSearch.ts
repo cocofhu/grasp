@@ -16,17 +16,17 @@ type LaneParams = Omit<ReferenceSearchParams, 'lane' | 'page'>
 
 export type ReferenceScope =
   | { sessionId: string }
-  | { agent: string; projects: string[] }
+  | { agent: string; repositories: string[] }
 
 function scopeKey(scope: ReferenceScope) {
   if ('sessionId' in scope) return `s:${scope.sessionId}`
-  return `l:${scope.agent}:${scope.projects.join(',')}`
+  return `l:${scope.agent}:${scope.repositories.join(',')}`
 }
 
 function fetchLane(scope: ReferenceScope, params: ReferenceSearchParams, signal: AbortSignal, scopedSearch?: ScopedReferenceSearch) {
   if (scopedSearch) return scopedSearch<any>('sessionId' in scope ? scope.sessionId : '', params, signal)
   if ('sessionId' in scope) return api.searchSoloReferences<any>(scope.sessionId, params, signal)
-  return api.searchLaunchReferences<any>({ ...params, agent: scope.agent, projects: scope.projects }, signal)
+  return api.searchLaunchReferences<any>({ ...params, agent: scope.agent, repositories: scope.repositories }, signal)
 }
 type LaneState<T> = {
   items: T[]

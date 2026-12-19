@@ -9,7 +9,7 @@ import (
 func selectedGitCatalog() []GitCredential {
 	return []GitCredential{
 		{ID: "team", Kind: RepoCredentialGitHubHTTPS, Secret: "synthetic-team-token", Preferred: true, Login: "octocat"},
-		{ID: "project", Kind: RepoCredentialGitHubHTTPS, Scope: "https://github.com/example/project.git", Secret: "synthetic-project-token"},
+		{ID: "repository", Kind: RepoCredentialGitHubHTTPS, Scope: "https://github.com/example/repository.git", Secret: "synthetic-repository-token"},
 		{ID: "gitlab", Kind: RepoCredentialGitLabHTTPS, Scope: "git.example.com", Secret: "synthetic-gitlab-token"},
 		{ID: "ssh", Kind: RepoCredentialSSH, Scope: "ssh.example.com", Secret: "synthetic-private-key\n", KnownHosts: "ssh.example.com ssh-ed25519 SYNTHETIC\n"},
 	}

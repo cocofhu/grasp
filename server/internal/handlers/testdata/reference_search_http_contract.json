@@ -48,8 +48,8 @@
     "lane": "solo",
     "source": "search"
   },
-  "launch_unknown_project": {
-    "code": "project_not_found",
+  "launch_unknown_repository": {
+    "code": "repository_not_found",
     "error": "repository not found",
     "message": "repository not found"
   },

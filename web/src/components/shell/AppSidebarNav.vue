@@ -7,7 +7,7 @@ import { sidebarNavGroups } from '@/data/sidebarNav'
 import { settingsItemActive, settingsNavItems } from '@/data/settingsNav'
 import { useSessionNotifications } from '@/lib/run/useSessionNotifications'
 import { useSidebarNavigation } from '@/lib/composables/useSidebarNavigation'
-import FolderTree from '@/components/folders/FolderTree.vue'
+import ProjectTree from '@/components/projects/ProjectTree.vue'
 
 const props = defineProps<{ drawer?: boolean; rail?: boolean; workspaceLists?: boolean }>()
 const emit = defineEmits<{ (e: 'navigate'): void }>()
@@ -102,7 +102,7 @@ const primaryItems = computed(() => props.rail
       </template>
     </div>
 
-    <!-- Primary navigation and the folder tree. -->
+    <!-- Primary navigation and the project tree. -->
     <div v-else-if="primaryGroup" key="workspace" class="nav-chrome-pane">
     <div class="workspace-links" data-testid="nav-workspace-chrome">
       <RouterLink
@@ -124,7 +124,7 @@ const primaryItems = computed(() => props.rail
       </RouterLink>
     </div>
 
-    <FolderTree v-if="workspaceLists" @navigate="onNavigate" />
+    <ProjectTree v-if="workspaceLists" @navigate="onNavigate" />
     </div>
     </Transition>
     </div>

@@ -44,8 +44,8 @@ func checkHandoffRestart(t *testing.T, dispatched, stop bool) {
 	if !dispatched {
 		residents = gate
 	}
-	old := NewSoloService(s.db, residents, s.agents, s.projects)
-	old.SetFolders(s.folders, s.env)
+	old := NewSoloService(s.db, residents, s.agents, s.repositories)
+	old.SetProjects(s.projects, s.env)
 	before := newRestoreChat(true)
 	old.SetChatterForTest(before)
 	const prompt = "review after activation"
@@ -85,8 +85,8 @@ func checkHandoffRestart(t *testing.T, dispatched, stop bool) {
 		}
 	}
 
-	restarted := NewSoloService(s.db, s.sbx, s.agents, s.projects)
-	restarted.SetFolders(s.folders, s.env)
+	restarted := NewSoloService(s.db, s.sbx, s.agents, s.repositories)
+	restarted.SetProjects(s.projects, s.env)
 	after := newRestoreChat(false)
 	restarted.SetChatterForTest(after)
 	restarted.RestoreQueuedTurns()

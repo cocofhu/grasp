@@ -8,7 +8,7 @@ import SoloAgentSelect from './SoloAgentSelect.vue'
 import SoloModelSelect from './SoloModelSelect.vue'
 import SoloLimitModal from './SoloLimitModal.vue'
 import { useSoloLauncher } from '@/lib/solo/useSoloLauncher'
-import { spacePath, useFolders } from '@/lib/solo/useFolders'
+import { spacePath, useProjects } from '@/lib/solo/useProjects'
 import { useSoloSessions } from '@/lib/solo/useSoloSessions'
 
 const { presetAgent, spaceId } = defineProps<{ presetAgent?: string; spaceId?: string }>()
@@ -17,7 +17,7 @@ const { t } = useI18n()
 const router = useRouter()
 const launcher = useSoloLauncher()
 const { agents, agentName, initialModelId, reasoningEffort, serviceTier, modelChoices, loading, creating, error, limitOpen } = launcher
-const { spaces, home, refresh } = useFolders()
+const { spaces, home, refresh } = useProjects()
 const { active } = useSoloSessions()
 const title = ref('')
 const selected = ref(spaceId || '')
@@ -37,12 +37,12 @@ async function submit() {
 </script>
 
 <template>
-  <AppModal open :title="t('folders.chat')" :width="490" close-on-esc @close="!creating && emit('close')">
+  <AppModal open :title="t('projects.chat')" :width="490" close-on-esc @close="!creating && emit('close')">
     <form id="new-chat" class="space-y-4" data-testid="solo-create-modal" @submit.prevent="submit">
       <label class="block">
-        <span class="label">{{ t('folders.location') }}</span>
+        <span class="label">{{ t('projects.location') }}</span>
         <select v-model="selected" class="input w-full" :disabled="creating">
-          <option v-for="row in spaces" :key="row.space.id" :value="row.space.id" :disabled="!row.space.ready">{{ spacePath(row.folder, row.space) }}</option>
+          <option v-for="row in spaces" :key="row.space.id" :value="row.space.id" :disabled="!row.space.ready">{{ spacePath(row.project, row.space) }}</option>
         </select>
       </label>
       <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -59,12 +59,12 @@ async function submit() {
         <span class="label">{{ t('pages.solo.create.titleLabel') }}</span>
         <input v-model="title" class="input w-full" maxlength="60" />
       </label>
-      <p class="break-words text-xs text-txt3">{{ t('folders.tools') }} · {{ launcher.agent.value?.capabilities?.tools?.join(', ') || t('folders.none') }}</p>
+      <p class="break-words text-xs text-txt3">{{ t('projects.tools') }} · {{ launcher.agent.value?.capabilities?.tools?.join(', ') || t('projects.none') }}</p>
       <p v-if="error" class="text-[13px] text-err" role="alert">{{ error }}</p>
     </form>
     <template #footer>
       <AppButton variant="ghost" :disabled="creating" @click="emit('close')">{{ t('common.buttons.cancel') }}</AppButton>
-      <AppButton variant="primary" :loading="creating" :disabled="!target?.space.ready || !launcher.canStart.value" @click="submit">{{ t('folders.create') }}</AppButton>
+      <AppButton variant="primary" :loading="creating" :disabled="!target?.space.ready || !launcher.canStart.value" @click="submit">{{ t('projects.create') }}</AppButton>
     </template>
   </AppModal>
   <SoloLimitModal :open="limitOpen" @close="limitOpen = false" @freed="limitOpen = false" />

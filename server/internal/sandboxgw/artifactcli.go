@@ -27,7 +27,7 @@ const mcpSpaProxyPath = "/usr/local/bin/grasp-mcp-spa-proxy"
 const uploadGrant = ".grasp-upload.json"
 
 // ConfigureImageUpload stores a helper credential only in a granted chat's
-// temporary config overlay. The folder environment and shell never receive it.
+// temporary config overlay. The project environment and shell never receive it.
 func ConfigureImageUpload(home string, platform []MCPServerSpec, tools []string) error {
 	if home == "" {
 		return nil

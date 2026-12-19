@@ -30,13 +30,13 @@ type soloSandboxScope interface {
 	TakeSoloAsks(sessionID string) ([]models.ReactQuestion, []models.ReactForm)
 }
 
-// Service owns admission, activity, recovery and cleanup for folder environments.
+// Service owns admission, activity, recovery and cleanup for project environments.
 // Backend differences are hidden behind the manager; capacity and idle policy are shared.
 type Service struct {
 	chatLogins              *sandboxops.CodexResidents
-	folderStarts            sync.Map
+	projectStarts           sync.Map
 	chatLocks               sync.Map
-	sessions                soloapi.FolderSessions
+	sessions                soloapi.ProjectSessions
 	chats                   map[string]*sessionBridge
 	validateWorkspace       func(context.Context, string, string, *sandbox.Sandbox) error
 	db                      *gorm.DB
@@ -57,7 +57,7 @@ type Service struct {
 	modelBinding         func(string, *modelrouting.Binding) (modelrouting.Resolved, error)
 	selectedCredential   envauth.SelectedCredentialFunc
 	gitCredential        envauth.GitCredentialFunc
-	project              func(id string) (name, email, credentialID string, ok bool)
+	repository           func(id string) (name, email, credentialID string, ok bool)
 	// Atomic tunables are read from lifecycle and admission paths under different locks.
 	idleTTL          atomic.Int64
 	max              atomic.Int64
@@ -119,8 +119,8 @@ type Options struct {
 	SelectedCredential envauth.SelectedCredentialFunc
 	// GitCredential resolves the secret and host of a repository's credential.
 	GitCredential envauth.GitCredentialFunc
-	// Project reads a repository's current commit author and credential ID.
-	Project func(id string) (name, email, credentialID string, ok bool)
+	// Repository reads a repository's current commit author and credential ID.
+	Repository func(id string) (name, email, credentialID string, ok bool)
 }
 
 func newSandboxState(db *gorm.DB, mgr *sandbox.Manager, skills *agentcatalog.Service, opts Options, ledger ledgerapi.Writer) *Service {
@@ -140,7 +140,7 @@ func newSandboxState(db *gorm.DB, mgr *sandbox.Manager, skills *agentcatalog.Ser
 		soloBridgeReady:      opts.BridgeReady,
 		selectedCredential:   opts.SelectedCredential,
 		gitCredential:        opts.GitCredential,
-		project:              opts.Project,
+		repository:           opts.Repository,
 		modelActive:          map[uint]time.Time{},
 		memoryTrims:          map[uint]*memoryTrimState{},
 		memoryTrim:           opts.MemoryTrim,

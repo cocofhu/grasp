@@ -27,12 +27,12 @@ func TestArtifactFileMCPDeliveryAndHTTPRange(t *testing.T) {
 	if err := h.h.Agents.Save(agentapi.Agent{Name: "files", AcpBackend: clicatalog.BackendCursor, Capabilities: caps}); err != nil {
 		t.Fatal(err)
 	}
-	folder := "deliveries"
-	sb := models.Sandbox{Name: "delivery-sandbox", FolderID: &folder, FolderOwner: "admin", Status: models.SandboxStatusRunning, Purpose: models.SandboxPurposeSolo}
+	project := "deliveries"
+	sb := models.Sandbox{Name: "delivery-sandbox", ProjectID: &project, ProjectOwner: "admin", Status: models.SandboxStatusRunning, Purpose: models.SandboxPurposeSolo}
 	seedArtifactContractRows(t, h, &sb)
 	token := mcp.NewToken()
 	seedArtifactContractRows(t, h, &models.SoloSession{ID: "solo-files", UserID: "admin", AgentName: "files", ChatID: "chat-files", ToolToken: token,
-		FolderID: folder, SpaceID: "root", Status: models.SoloStatusRunning, SandboxID: sb.ID})
+		ProjectID: project, SpaceID: "root", Status: models.SoloStatusRunning, SandboxID: sb.ID})
 	arts := artifact.New(h.db, 0).Legacy()
 	arts.LockSession = solo.NewRecords(h.db).LockSession
 	var source *preview.Service

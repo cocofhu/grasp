@@ -181,7 +181,7 @@ func soloSourceRank(src envauth.EnvSource) int {
 	switch src {
 	case envauth.EnvSourceCredential:
 		return 0
-	case envauth.EnvSourceProject:
+	case envauth.EnvSourceRepository:
 		return 1
 	case envauth.EnvSourceAgent:
 		return 2

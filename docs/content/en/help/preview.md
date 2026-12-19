@@ -7,7 +7,7 @@ order: 45
 keywords: [preview, set_preview, annotate, feedback, desktop, noVNC]
 ---
 
-Two chats in one folder can preview different apps. Use a different listening port for each service. A shared desktop still shows the same sandbox screen.
+Two chats in one project can preview different apps. Use a different listening port for each service. A shared desktop still shows the same sandbox screen.
 
 ## The agent registers a preview {#register}
 

@@ -723,4 +723,4 @@
         content:
           application/json:
             schema: {$ref: '#/components/schemas/SessionReceipt'}
-      default: {$ref: '#/components/responses/FolderFailure'}
+      default: {$ref: '#/components/responses/ProjectFailure'}

@@ -13,7 +13,7 @@ The Docker driver is designed for a single Linux host: Grasp and the sandbox gat
 
 ## Before you start {#before}
 
-> Before upgrading, stop writes and back up the database, attachments, artifacts, workspace archives and credential encryption key. Verify the restore in isolation. See [Storage and backups](/en/help/storage/).
+> This release needs a separate empty database for each of Grasp and the gateway, fresh data directories and dedicated sandbox resources. Existing data will not migrate automatically. Keep the previous deployment and its data together for rollback. See [Backup and restore](/en/help/storage/#backup).
 
 - A Linux amd64 host with Git, Docker Engine, and Compose v2 installed, plus an operator account with Docker socket access.
 - A domain name, a TLS reverse proxy, and persistent disk storage with adequate capacity.
@@ -128,6 +128,6 @@ curl --connect-timeout 5 --max-time 15 -I https://git.internal.example.com
 | Secrets and deploy config | `production.env` and the override outside the repository |
 | Uncommitted files in a sandbox | Sandbox container writable layer (**not** inside `.localdata`) |
 
-To back up, pause new tasks and writes, then back up all three data directories together with the deployment config. Because Grasp stop and reclaim operations can remove containers, never treat UI Stop as a backup—commit changes to Git or download files separately. Before upgrading, take a full backup and record current image digests, then run the same `pull` and `up -d` commands. Added environment variables require recreating containers; `restart` does not reload them. See [Storage and backups](/en/help/storage/) for details.
+Pause new tasks and writes, then back up all three data directories with the deployment configuration and record the current image digests. Stopping or reclaiming a sandbox can remove its container. Push important changes to Git or download them separately. Deploy this release from a new working directory with an empty `.localdata` to preserve the previous installation. Recreate containers after changing environment variables because `restart` does not reload them. See [Storage and backups](/en/help/storage/).
 
 See the repository's full [Docker deployment guide](https://github.com/cocofhu/grasp/blob/main/sandbox-gateway/deploy/docker/README.md).

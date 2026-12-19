@@ -18,8 +18,8 @@ import (
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
-	projectapi "github.com/cocofhu/grasp/internal/project/api"
-	"github.com/cocofhu/grasp/internal/project/projecttest"
+	repositoryapi "github.com/cocofhu/grasp/internal/repositories/api"
+	"github.com/cocofhu/grasp/internal/repositories/repositorytest"
 	"gorm.io/gorm"
 )
 
@@ -135,11 +135,11 @@ func referenceFixture(t *testing.T) (*SoloService, *gorm.DB, *codehostingtest.Gi
 	solo, _, _, db := newSoloFixture(t, port, 3)
 	gh, srv := codehostingtest.NewGitHub(t)
 	solo.SetGitHubAPIForTest(srv.URL, srv.Client())
-	p, err := solo.Projects().Create(projectapi.Input{Name: "web", RepoURL: "https://github.com/acme/web.git", DefaultBranch: "main"}, "alice")
+	p, err := solo.Repositories().Create(repositoryapi.Input{Name: "web", RepoURL: "https://github.com/acme/web.git", DefaultBranch: "main"}, "alice")
 	if err != nil {
 		t.Fatal(err)
 	}
-	view, err := solo.Create(context.Background(), "alice", SoloCreateInput{AgentName: "agentA", FolderID: testRepositoryFolder(t, solo, []models.RepoChoice{{ProjectID: p.ID}})})
+	view, err := solo.Create(context.Background(), "alice", SoloCreateInput{AgentName: "agentA", ProjectID: testRepositoryProject(t, solo, []models.RepoChoice{{RepositoryID: p.ID}})})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -385,7 +385,7 @@ func TestSoloReferencesArePinnedOnlyOnExplicitSend(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	view, err := solo.Create(context.Background(), "alice", SoloCreateInput{AgentName: "agentA", FolderID: source.FolderID})
+	view, err := solo.Create(context.Background(), "alice", SoloCreateInput{AgentName: "agentA", ProjectID: source.ProjectID})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -430,8 +430,8 @@ func TestSearchLaunchReferences(t *testing.T) {
 	if res.Source != "none" || res.Hint != referenceHintNoRepo {
 		t.Fatalf("no repos picked: %+v", res)
 	}
-	var p projecttest.Row
-	if err := projecttest.First(db.Where("name = ?", "web"), &p); err != nil {
+	var p repositorytest.Row
+	if err := repositorytest.First(db.Where("name = ?", "web"), &p); err != nil {
 		t.Fatal(err)
 	}
 	res, err = solo.SearchLaunchReferences(ctx, "alice", "agentA", []string{" " + p.ID, ""}, ReferenceSearchQuery{Lane: "github", Query: "bug"})
@@ -442,7 +442,7 @@ func TestSearchLaunchReferences(t *testing.T) {
 		t.Fatalf("scoped to picked repo: %q", q)
 	}
 	if _, err := solo.SearchLaunchReferences(ctx, "alice", "agentA", []string{"missing"}, ReferenceSearchQuery{Lane: "github"}); err == nil {
-		t.Fatal("unknown project accepted")
+		t.Fatal("unknown repository accepted")
 	}
 	if _, err := solo.SearchLaunchReferences(ctx, "alice", "", nil, ReferenceSearchQuery{Lane: "nope"}); err == nil {
 		t.Fatal("unknown lane")

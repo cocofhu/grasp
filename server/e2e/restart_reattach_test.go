@@ -79,10 +79,10 @@ func TestRestartReattach(t *testing.T) {
 	}
 	s.onboard(model)
 	s.mustDo(http.MethodPut, "/api/settings", map[string]any{"max_sandboxes": 1}, nil)
-	folder := s.createFolder("Shared")
-	other := s.createFolder("Separate")
-	a := s.createChat(folder)
-	b := s.createChat(folder)
+	project := s.createProject("Shared")
+	other := s.createProject("Separate")
+	a := s.createChat(project)
+	b := s.createChat(project)
 	if a.ID == b.ID || a.SandboxID == 0 || a.SandboxID != b.SandboxID || a.SpaceID != b.SpaceID {
 		t.Fatalf("two chats must share the checkout and sandbox, got %+v and %+v", a, b)
 	}
@@ -135,7 +135,7 @@ func TestRestartReattach(t *testing.T) {
 	}
 	s.mustDo(http.MethodPut, "/api/settings", map[string]any{"max_sandboxes": 2}, nil)
 	if name := s.waitGuest(s.createChat(other).ID); name == guest {
-		t.Fatal("separate folders share the same sandbox")
+		t.Fatal("separate projects share the same sandbox")
 	}
 }
 
@@ -476,34 +476,34 @@ func (s *stack) onboard(model restartModel) {
 }
 
 type chatView struct {
-	ID, FolderID, SpaceID, Status, Error string
-	SandboxID                            uint
-	Sandbox                              *struct{ Name, Status string }
+	ID, ProjectID, SpaceID, Status, Error string
+	SandboxID                             uint
+	Sandbox                               *struct{ Name, Status string }
 }
 
 type admission struct {
 	ClientID, UserMsgID string
 }
 
-func (s *stack) createFolder(name string) string {
+func (s *stack) createProject(name string) string {
 	s.t.Helper()
 	var result struct{ ID string }
-	s.mustDo(http.MethodPost, "/api/folders", map[string]any{"name": name, "requestId": uuid.NewString()}, &result)
+	s.mustDo(http.MethodPost, "/api/projects", map[string]any{"name": name, "requestId": uuid.NewString()}, &result)
 	if result.ID == "" {
-		s.t.Fatal("empty folder ID")
+		s.t.Fatal("empty project ID")
 	}
 	return result.ID
 }
 
-func chatRequest(folder string) map[string]any {
-	return map[string]any{"folderId": folder, "agentName": "Implement", "requestId": uuid.NewString()}
+func chatRequest(project string) map[string]any {
+	return map[string]any{"projectId": project, "agentName": "Implement", "requestId": uuid.NewString()}
 }
 
-func (s *stack) createChat(folder string) chatView {
+func (s *stack) createChat(project string) chatView {
 	s.t.Helper()
 	var result chatView
-	s.mustDo(http.MethodPost, "/api/solo/sessions", chatRequest(folder), &result)
-	if result.ID == "" || result.FolderID != folder || result.SpaceID == "" {
+	s.mustDo(http.MethodPost, "/api/solo/sessions", chatRequest(project), &result)
+	if result.ID == "" || result.ProjectID != project || result.SpaceID == "" {
 		s.t.Fatalf("missing chat binding: %+v", result)
 	}
 	return result
@@ -512,7 +512,7 @@ func (s *stack) createChat(folder string) chatView {
 func (s *stack) expectCapacityLimit(other string) {
 	s.t.Helper()
 	if code, err := s.do(http.MethodPost, "/api/solo/sessions", chatRequest(other), nil); code != http.StatusConflict {
-		s.t.Fatalf("second folder got HTTP %d (%v), want capacity conflict", code, err)
+		s.t.Fatalf("second project got HTTP %d (%v), want capacity conflict", code, err)
 	}
 }
 

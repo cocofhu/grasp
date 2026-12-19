@@ -37,7 +37,7 @@ func checkSoloRestoreFailure(t *testing.T, failure string) {
 		t.Fatal(err)
 	}
 	recoverStorage := injectSoloRestoreFailure(t, db, failure)
-	svc := NewSoloService(db, old.sbx, old.agents, old.projects)
+	svc := NewSoloService(db, old.sbx, old.agents, old.repositories)
 	svc.SetChatterForTest(newRestoreChat(false))
 	if failure == "clear" {
 		if err := svc.Cancel(row.ID, row.UserID); err == nil {

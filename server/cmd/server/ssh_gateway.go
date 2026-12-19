@@ -60,10 +60,10 @@ func startSSHGateway(c config.SSHGatewayConfig, keys *identity.SSHKeys, sbx *res
 	}, nil
 }
 
-func folderSSHAudit(sandbox func(uint) (*sandboxrecord.Resident, error), recorder auditapi.Recorder) func(sshgateway.Identity, uint) {
+func projectSSHAudit(sandbox func(uint) (*sandboxrecord.Resident, error), recorder auditapi.Recorder) func(sshgateway.Identity, uint) {
 	return func(who sshgateway.Identity, id uint) {
 		row, err := sandbox(id)
-		if err != nil || row.Purpose != models.SandboxPurposeSolo || row.FolderOwner != who.Username {
+		if err != nil || row.Purpose != models.SandboxPurposeSolo || row.ProjectOwner != who.Username {
 			return
 		}
 		recorder.Record(auditapi.Record{

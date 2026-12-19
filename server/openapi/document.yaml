@@ -26,7 +26,7 @@ tags:
     description: Workspace analytics and platform status
   - name: solo
     description: Solo sessions and usage
-  - name: project
+  - name: repositories
     description: Git repositories available to Solo sessions
   - name: workspace
     description: Workspace settings and totals
@@ -68,5 +68,5 @@ tags:
 
   - name: onboarding
     description: First-install Agent team provisioning
-  - name: folders
-    description: Account-owned folders, nested task workspaces, repository review and merge
+  - name: projects
+    description: Account-owned projects, nested task workspaces, repository review and merge

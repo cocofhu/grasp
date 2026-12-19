@@ -17,7 +17,7 @@
     "audit": "Audit",
     "credentials": "Credentials",
     "solo": "Solo chats",
-    "projects": "Repositories",
+    "repositories": "Repositories",
     "sshKeys": "SSH keys"
   }
 }

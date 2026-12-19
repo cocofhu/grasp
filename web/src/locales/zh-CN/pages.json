@@ -358,7 +358,7 @@
         "created": "已创建",
         "written": "已写入配置",
         "startChat": "开始对话",
-        "startChatHint": "选择文件夹并发送第一条消息。",
+        "startChatHint": "选择项目并发送第一条消息。",
         "editAgents": "管理助手",
         "editAgentsHint": "编辑助手的指令、模型和工具。"
       },
@@ -781,7 +781,7 @@
         "sandbox_memory_mb": "只对新建沙箱生效。自定义内存至少为 1024 MiB。Docker 和 Kubernetes 受网关上限约束，E2B 的值须与所选模板一致。浏览器、Docker 和构建共用这份内存，超出可能触发 OOM。设置 GRASP_SANDBOX_MEMORY_MB 后页面只读。",
         "agent_idle_timeout_minutes": "助手长时间没有活动时尝试恢复。",
         "sandbox_idle_ttl_minutes": "回合结束且没有排队请求时开始计时，打开 IDE、预览或终端期间也照常计时。到期后保存环境并释放资源，下次使用时恢复。可在会话菜单中开启「永不自动回收」。",
-        "max_sandboxes": "每个文件夹最多使用一个活动沙箱。"
+        "max_sandboxes": "每个项目最多使用一个活动沙箱。"
       },
       "units": {
         "mib": "MiB"
@@ -828,7 +828,7 @@
         "creatingHint": "正在准备资源"
       },
       "errorPrefix": "出错:",
-      "empty": "暂无沙箱。首次使用文件夹时会按需创建。",
+      "empty": "暂无沙箱。首次使用项目时会按需创建。",
       "copyId": "复制 ID",
       "copied": "已复制",
       "cleanupTitle": "回收空闲沙箱",
@@ -2279,7 +2279,7 @@
       "create": {
         "title": "新建 Solo 会话",
         "agent": "Agent",
-        "project": "仓库",
+        "repository": "仓库",
         "titleLabel": "标题（可选）",
         "titlePlaceholder": "留空则用第一条消息作为标题",
         "firstMessage": "第一条消息（可选）",
@@ -2299,8 +2299,8 @@
         "noAgent": "请先选择一个 Agent",
         "recent": "进行中的 Solo",
         "viewAll": "全部会话",
-        "projects": "仓库",
-        "projectsEmpty": "把常用的 Git 仓库添加进来，下次启动时直接选择。"
+        "repositories": "仓库",
+        "repositoriesEmpty": "把常用的 Git 仓库添加进来，下次启动时直接选择。"
       },
       "header": {
         "close": "关闭"
@@ -2346,14 +2346,14 @@
       },
       "close": {
         "title": "关闭会话",
-        "body": "会话历史和工作目录会保留。同一文件夹里的其他会话可以继续工作。",
+        "body": "会话历史和工作目录会保留。同一项目里的其他会话可以继续工作。",
         "busy": "Agent 正在执行，关闭会中断当前任务。",
         "confirm": "关闭会话"
       },
       "delete": {
         "title": "删除会话",
         "body": "会删除这个会话和全部消息记录，此操作不可撤销。",
-        "bodyActive": "将关闭并永久删除这个会话及其消息。文件夹中的文件会保留。",
+        "bodyActive": "将关闭并永久删除这个会话及其消息。项目中的文件会保留。",
         "confirm": "删除"
       },
       "env": {
@@ -2428,7 +2428,7 @@
         "hint": "暂停这个会话，稍后可以恢复。",
         "busy": "请等待当前回复和排队消息结束后再停止",
         "title": "停止会话",
-        "body": "保留会话历史和文件。其他会话可以继续使用文件夹中的环境。",
+        "body": "保留会话历史和文件。其他会话可以继续使用项目中的环境。",
         "confirm": "停止会话"
       },
       "wake": {
@@ -2559,14 +2559,14 @@
         "plan": "计划"
       }
     },
-    "projects": {
+    "repositories": {
       "title": "仓库",
-      "subtitle": "为 Solo 会话登记 Git 仓库，启动会话时自动克隆。",
+      "subtitle": "登记 Git 仓库，供项目和工作区使用。",
       "new": "添加仓库",
       "edit": "编辑仓库",
       "search": "搜索仓库",
       "empty": "还没有仓库",
-      "emptyHint": "添加一个 Git 仓库，之后在首页或 Solo 页选择它即可启动带仓库的会话。",
+      "emptyHint": "添加 Git 仓库后，创建项目或工作区时即可选择它。",
       "noMatch": "没有匹配的仓库",
       "noMatchHint": "换个名称或仓库地址试试。",
       "lastUsed": "{time}使用",
@@ -2629,9 +2629,9 @@
         "modelsTools": "覆盖编码工具",
         "modelsProblems": "需要处理",
         "toolUnit": "种",
-        "projectsTotal": "仓库",
-        "projectsUsed": "使用过",
-        "projectsHosts": "代码托管主机"
+        "repositoriesTotal": "仓库",
+        "repositoriesUsed": "使用过",
+        "repositoriesHosts": "代码托管主机"
       },
       "modelStatus": {
         "available": "可用",

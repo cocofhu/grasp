@@ -24,15 +24,15 @@ func TestM4SoloRecordEmbedReads(t *testing.T) {
 		t.Fatal(err)
 	}
 	const sessionID = "record-embed-session"
-	folder := "record-embed-folder"
+	project := "record-embed-project"
 	now := time.Date(2025, time.January, 2, 10, 0, 0, 0, time.UTC)
 	sb := &models.Sandbox{
-		Name: "record-embed-box", FolderID: &folder, FolderOwner: "admin",
+		Name: "record-embed-box", ProjectID: &project, ProjectOwner: "admin",
 		Purpose: models.SandboxPurposeSolo, Status: models.SandboxStatusRunning, CreatedAt: now, UpdatedAt: now,
 	}
 	seedM4HTTPRows(t, hn, sb)
 	seedM4HTTPRows(t, hn, &models.SoloSession{
-		ID: sessionID, UserID: "admin", SandboxID: sb.ID, AgentName: "saved-agent", FolderID: folder, SpaceID: "root",
+		ID: sessionID, UserID: "admin", SandboxID: sb.ID, AgentName: "saved-agent", ProjectID: project, SpaceID: "root",
 		Status: models.SoloStatusRunning, Title: "Embedded", AgentLanguage: "en",
 		CreatedAt: now, UpdatedAt: now,
 	})

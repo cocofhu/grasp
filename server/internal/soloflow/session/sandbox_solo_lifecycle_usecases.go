@@ -106,7 +106,7 @@ func (s *SoloService) finishStop(ctx context.Context, pending *models.SoloSessio
 	s.clearDeferredQueue(row.ID)
 	if row.SandboxID != 0 && row.ChatID != "" {
 		if s.env == nil {
-			return errors.New("folder runtime unavailable")
+			return errors.New("project runtime unavailable")
 		}
 		if err := s.env.CloseChat(ctx, solo.BindingFor(row)); err != nil {
 			stored := s.SaveSoloCloseError(row, prompts.StoredFailureText(row.Language(), err))
@@ -176,14 +176,14 @@ func (s *SoloService) reopenChat(ctx context.Context, id, user string, restart b
 	if _, err := s.sessionAgent(row); err != nil {
 		return nil, err
 	}
-	loc, err := s.folders.Resolve(ctx, user, row.FolderID, row.SpaceID)
+	loc, err := s.projects.Resolve(ctx, user, row.ProjectID, row.SpaceID)
 	if err != nil {
 		return nil, err
 	}
 	if !loc.Ready || loc.Dir != row.WorkDir {
 		return nil, soloErr(http.StatusConflict, apperr.RequestConflict, "workspace is not ready")
 	}
-	sb, err := s.env.FolderSandbox(ctx, user, loc.FolderID, loc.Repos)
+	sb, err := s.env.ProjectSandbox(ctx, user, loc.ProjectID, loc.Repos)
 	if err != nil {
 		return nil, err
 	}

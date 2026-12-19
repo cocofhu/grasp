@@ -33,8 +33,8 @@ func (s *Service) GitCredentialResolver() envauth.GitCredentialFunc {
 	return s.gitCredential
 }
 
-func (s *Service) ProjectCommitLookup() func(id string) (name, email, credentialID string, ok bool) {
-	return s.project
+func (s *Service) RepositoryCommitLookup() func(id string) (name, email, credentialID string, ok bool) {
+	return s.repository
 }
 
 func (s *Service) TakeSandboxAsks(runID string) ([]models.ReactQuestion, []models.ReactForm) {

@@ -28,11 +28,11 @@ func TestSoloResourcesUseCurrentOwnedSandbox(t *testing.T) {
 	const runID = "current"
 	token := mcp.NewToken()
 	hn.host.SetActiveNode(runID, "solo", &models.AgentCapabilities{Tools: []string{models.ToolSetArtifactPreview}}, "")
-	sb := models.Sandbox{Name: "current-sandbox", FolderID: new("current-folder"), FolderOwner: "admin", Token: "guest", Purpose: models.SandboxPurposeSolo, Status: "running"}
+	sb := models.Sandbox{Name: "current-sandbox", ProjectID: new("current-project"), ProjectOwner: "admin", Token: "guest", Purpose: models.SandboxPurposeSolo, Status: "running"}
 	if err := hn.db.Create(&sb).Error; err != nil {
 		t.Fatal(err)
 	}
-	row := models.SoloSession{ID: runID, UserID: "admin", FolderID: *sb.FolderID, ChatID: "worker", ToolToken: token, AgentName: "agent", SandboxID: sb.ID, Status: models.SoloStatusRunning}
+	row := models.SoloSession{ID: runID, UserID: "admin", ProjectID: *sb.ProjectID, ChatID: "worker", ToolToken: token, AgentName: "agent", SandboxID: sb.ID, Status: models.SoloStatusRunning}
 	if err := hn.db.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}

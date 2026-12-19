@@ -6,7 +6,7 @@ Artifacts, previews, and tools.
 
 ## Responsibilities
 
-Register app previews and user feedback for an authenticated chat. HTTP and MCP resolve the same session, folder and current sandbox. The session owns its pinned artifact and preview registration. A new preview in a sibling chat uses its own published port when the folder injector is occupied.
+Register app previews and user feedback for an authenticated chat. HTTP and MCP resolve the same session, project and current sandbox. The session owns its pinned artifact and preview registration. A new preview in a sibling chat uses its own published port when the project injector is occupied.
 
 ## Owned tables
 

@@ -9,9 +9,9 @@ import (
 // Resident is the persisted input to a guest lifecycle operation.
 // Sensitive fields and recovery internals are omitted from the JSON view.
 type Resident struct {
-	// The unique folder binding survives host sleep and gateway ID changes.
-	FolderID    *string `gorm:"size:64;uniqueIndex" json:"folderId,omitempty"`
-	FolderOwner string  `gorm:"size:191" json:"-"`
+	// The unique project binding survives host sleep and gateway ID changes.
+	ProjectID    *string `gorm:"size:64;uniqueIndex" json:"projectId,omitempty"`
+	ProjectOwner string  `gorm:"size:191" json:"-"`
 
 	GitBindingsFingerprint string                        `json:"-"`
 	ID                     uint                          `json:"id"`

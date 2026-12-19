@@ -180,27 +180,10 @@ table "embed_tickets"
   index "idx_embed_tickets_run_id" ("run_id") unique=false
   index "idx_embed_tickets_ticket_hash" ("ticket_hash") unique=true
 
-table "folders"
-  column "created_at" type="timestamp with time zone" nullable=true default=none
-  column "default_space_id" type="character varying(36)" nullable=false default=none
-  column "digest" type="character varying(64)" nullable=false default=none
-  column "id" type="character varying(36)" nullable=false default=none
-  column "name" type="character varying(160)" nullable=false default=none
-  column "owner" type="character varying(191)" nullable=false default=none
-  column "personal" type="boolean" nullable=false default=none
-  column "repos" type="text" nullable=false default=none
-  column "request_id" type="character varying(36)" nullable=false default=none
-  column "revision" type="bigint" nullable=false default=none
-  column "setup_scripts" type="text" nullable=true default=none
-  column "updated_at" type="timestamp with time zone" nullable=true default=none
-  primary key ("id")
-  index "folder_request" ("owner", "request_id") unique=true
-  index "folders_pkey" ("id") unique=true
-
-table "grasp_schema_v2"
+table "grasp_schema_v3"
   column "id" type="bigint" nullable=false default=none
   primary key ("id")
-  index "grasp_schema_v2_pkey" ("id") unique=true
+  index "grasp_schema_v3_pkey" ("id") unique=true
 
 table "installations"
   column "account_revision" type="bigint" nullable=false default="0"
@@ -273,6 +256,23 @@ table "preview_issues"
   index "preview_issues_pkey" ("id") unique=true
 
 table "projects"
+  column "created_at" type="timestamp with time zone" nullable=true default=none
+  column "default_space_id" type="character varying(36)" nullable=false default=none
+  column "digest" type="character varying(64)" nullable=false default=none
+  column "id" type="character varying(36)" nullable=false default=none
+  column "name" type="character varying(160)" nullable=false default=none
+  column "owner" type="character varying(191)" nullable=false default=none
+  column "personal" type="boolean" nullable=false default=none
+  column "repos" type="text" nullable=false default=none
+  column "request_id" type="character varying(36)" nullable=false default=none
+  column "revision" type="bigint" nullable=false default=none
+  column "setup_scripts" type="text" nullable=true default=none
+  column "updated_at" type="timestamp with time zone" nullable=true default=none
+  primary key ("id")
+  index "project_request" ("owner", "request_id") unique=true
+  index "projects_pkey" ("id") unique=true
+
+table "repositories"
   column "commit_email" type="text" nullable=true default=none
   column "commit_name" type="text" nullable=true default=none
   column "created_at" type="timestamp with time zone" nullable=true default=none
@@ -287,8 +287,8 @@ table "projects"
   column "repo_url" type="text" nullable=true default=none
   column "updated_at" type="timestamp with time zone" nullable=true default=none
   primary key ("id")
-  index "idx_projects_name" ("name") unique=true
-  index "projects_pkey" ("id") unique=true
+  index "idx_repositories_name" ("name") unique=true
+  index "repositories_pkey" ("id") unique=true
 
 table "run_preview_ports"
   column "expose_key" type="character varying(191)" nullable=true default=none
@@ -328,8 +328,6 @@ table "sandboxes"
   column "code_server_port" type="bigint" nullable=true default=none
   column "created_at" type="timestamp with time zone" nullable=true default=none
   column "error" type="text" nullable=true default=none
-  column "folder_id" type="character varying(64)" nullable=true default=none
-  column "folder_owner" type="character varying(191)" nullable=true default=none
   column "git_bindings_fingerprint" type="text" nullable=true default=none
   column "host" type="text" nullable=true default=none
   column "id" type="bigint" nullable=false default="nextval('sandboxes_id_seq'::regclass)"
@@ -338,6 +336,8 @@ table "sandboxes"
   column "name" type="character varying(191)" nullable=true default=none
   column "preview_artifact" type="text" nullable=true default=none
   column "profile" type="text" nullable=true default=none
+  column "project_id" type="character varying(64)" nullable=true default=none
+  column "project_owner" type="character varying(191)" nullable=true default=none
   column "purpose" type="text" nullable=true default=none
   column "recovery_kind" type="text" nullable=true default=none
   column "recovery_phase" type="text" nullable=true default=none
@@ -350,9 +350,9 @@ table "sandboxes"
   column "updated_at" type="timestamp with time zone" nullable=true default=none
   primary key ("id")
   index "idx_sandboxes_cleanup_pending" ("cleanup_pending") unique=false
-  index "idx_sandboxes_folder_id" ("folder_id") unique=true
   index "idx_sandboxes_last_active_at" ("last_active_at") unique=false
   index "idx_sandboxes_name" ("name") unique=true
+  index "idx_sandboxes_project_id" ("project_id") unique=true
   index "sandboxes_pkey" ("id") unique=true
 
 table "sessions"
@@ -431,7 +431,6 @@ table "solo_sessions"
   column "current_service_tier" type="text" nullable=true default=none
   column "env_sources" type="text" nullable=true default=none
   column "error" type="text" nullable=true default=none
-  column "folder_id" type="character varying(64)" nullable=true default=none
   column "id" type="text" nullable=false default=none
   column "initial_configuration_id" type="text" nullable=true default=none
   column "initial_model_id" type="text" nullable=true default=none
@@ -439,6 +438,7 @@ table "solo_sessions"
   column "last_active_at" type="timestamp with time zone" nullable=true default=none
   column "model_notice" type="text" nullable=true default=none
   column "preview_artifact" type="text" nullable=true default=none
+  column "project_id" type="character varying(64)" nullable=true default=none
   column "repos" type="text" nullable=true default=none
   column "restarts" type="bigint" nullable=true default=none
   column "sandbox_id" type="bigint" nullable=true default=none
@@ -453,7 +453,7 @@ table "solo_sessions"
   column "workspace_deleted" type="boolean" nullable=false default="false"
   primary key ("id")
   index "idx_solo_sessions_agent_name" ("agent_name") unique=false
-  index "idx_solo_sessions_folder_id" ("folder_id") unique=false
+  index "idx_solo_sessions_project_id" ("project_id") unique=false
   index "idx_solo_sessions_sandbox_id" ("sandbox_id") unique=false
   index "idx_solo_sessions_space_id" ("space_id") unique=false
   index "idx_solo_sessions_status" ("status") unique=false
@@ -464,11 +464,11 @@ table "task_spaces"
   column "created_at" type="timestamp with time zone" nullable=true default=none
   column "deleted_at" type="timestamp with time zone" nullable=true default=none
   column "digest" type="character varying(64)" nullable=false default=none
-  column "folder_id" type="character varying(36)" nullable=false default=none
   column "hidden" type="boolean" nullable=false default="false"
   column "id" type="character varying(36)" nullable=false default=none
   column "name" type="character varying(160)" nullable=false default=none
   column "parent_id" type="character varying(36)" nullable=false default=none
+  column "project_id" type="character varying(36)" nullable=false default=none
   column "ready" type="boolean" nullable=false default=none
   column "removal_id" type="character varying(64)" nullable=false default="''::character varying"
   column "repos" type="text" nullable=false default=none
@@ -476,7 +476,7 @@ table "task_spaces"
   column "revision" type="bigint" nullable=false default=none
   column "updated_at" type="timestamp with time zone" nullable=true default=none
   primary key ("id")
-  index "space_request" ("folder_id", "request_id") unique=true
+  index "space_request" ("project_id", "request_id") unique=true
   index "task_spaces_pkey" ("id") unique=true
 
 table "token_usage_events"

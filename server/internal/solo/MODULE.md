@@ -6,7 +6,7 @@ Solo and sessions.
 
 ## Responsibilities
 
-The record store owns session identity, membership in a folder and workspace, environment key provenance, selected and applied model settings, messages, attachments, and creation keys. Pagination keeps a turn together and uses message IDs to order identical timestamps. Recovery marks unfinished replies interrupted without losing files already delivered.
+The record store owns session identity, membership in a project and workspace, environment key provenance, selected and applied model settings, messages, attachments, and creation keys. Pagination keeps a turn together and uses message IDs to order identical timestamps. Recovery marks unfinished replies interrupted without losing files already delivered.
 
 ## Owned tables
 
@@ -18,7 +18,7 @@ The record store owns session identity, membership in a folder and workspace, en
 
 ## Public API
 
-The APIs expose owned session reads, saved messages, delivery and reference projections, and idempotent session creation. Solo flow owns the queue, worker, and handoff operation. The folder service owns workspace preparation. `LockHandoffSource` checks the active source and its token under a row lock until the new conversation and its first receipt commit.
+The APIs expose owned session reads, saved messages, delivery and reference projections, and idempotent session creation. Solo flow owns the queue, worker, and handoff operation. The project service owns workspace preparation. `LockHandoffSource` checks the active source and its token under a row lock until the new conversation and its first receipt commit.
 
 ## Allowed dependencies
 

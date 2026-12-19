@@ -12,7 +12,7 @@ import (
 
 func TestCreationKeyFollowsSessionTransaction(t *testing.T) {
 	ctx := t.Context()
-	store := folderRecords(t)
+	store := projectRecords(t)
 	row := models.SoloSession{ID: "a", UserID: "u", Status: models.SoloStatusClosed}
 	if err := store.CreateSessionWithKey(ctx, "key", &row); err == nil {
 		t.Fatal("duplicate session ID committed")
@@ -38,7 +38,7 @@ func TestCreationKeyFollowsSessionTransaction(t *testing.T) {
 }
 
 func TestRevokedGrantBlocksStaleTransition(t *testing.T) {
-	store := folderRecords(t)
+	store := projectRecords(t)
 	row, err := store.Load("a")
 	if err != nil {
 		t.Fatal(err)

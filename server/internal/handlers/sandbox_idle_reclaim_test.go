@@ -11,7 +11,7 @@ import (
 	solosession "github.com/cocofhu/grasp/internal/soloflow/session"
 )
 
-func TestSharedFolderIdleReclaimSupportBeforeSweep(t *testing.T) {
+func TestSharedProjectIdleReclaimSupportBeforeSweep(t *testing.T) {
 	for _, tc := range []struct {
 		driver sandbox.Driver
 		kind   models.SandboxRecoveryKind
@@ -28,14 +28,14 @@ func TestSharedFolderIdleReclaimSupportBeforeSweep(t *testing.T) {
 			h.fg.Driver = tc.driver
 
 			residents := []models.Sandbox{
-				{Name: "folder-sandbox", Purpose: models.SandboxPurposeSolo, Status: models.SandboxStatusRunning, FolderID: new("personal"), FolderOwner: "admin"},
+				{Name: "project-sandbox", Purpose: models.SandboxPurposeSolo, Status: models.SandboxStatusRunning, ProjectID: new("personal"), ProjectOwner: "admin"},
 			}
 			if err := h.db.Create(&residents).Error; err != nil {
 				t.Fatal(err)
 			}
 			sessions := []models.SoloSession{
-				{ID: "starting", UserID: "admin", FolderID: "personal", SpaceID: "default", Status: models.SoloStatusStarting},
-				{ID: "active", UserID: "admin", Status: models.SoloStatusRunning, FolderID: "personal", SpaceID: "default", SandboxID: residents[0].ID},
+				{ID: "starting", UserID: "admin", ProjectID: "personal", SpaceID: "default", Status: models.SoloStatusStarting},
+				{ID: "active", UserID: "admin", Status: models.SoloStatusRunning, ProjectID: "personal", SpaceID: "default", SandboxID: residents[0].ID},
 			}
 			if err := h.db.Create(&sessions).Error; err != nil {
 				t.Fatal(err)

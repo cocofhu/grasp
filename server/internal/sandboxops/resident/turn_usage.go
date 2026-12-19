@@ -29,7 +29,7 @@ func recordTurnUsage(ctx context.Context, ledger ledgerapi.Writer, e ledgerapi.E
 	}
 }
 
-// Usage is attributed to a conversation even when several share a folder.
+// Usage is attributed to a conversation even when several share a project.
 func sandboxChatUsage(threadID string, sandboxID uint) ledgerapi.Entry {
 	return ledgerapi.Entry{Source: ledgerapi.SourceSolo, Phase: ledgerapi.PhaseChat, ThreadID: threadID, SandboxID: sandboxID}
 }

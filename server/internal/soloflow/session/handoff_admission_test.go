@@ -39,8 +39,8 @@ func TestHandoffUserMessageFailureRollsBackAndRetriesAfterRestart(t *testing.T) 
 		t.Fatalf("failed handoff ran %v", seen)
 	}
 
-	restarted := NewSoloService(s.db, s.sbx, s.agents, s.projects)
-	restarted.SetFolders(s.folders, s.env)
+	restarted := NewSoloService(s.db, s.sbx, s.agents, s.repositories)
+	restarted.SetProjects(s.projects, s.env)
 	restarted.SetChatterForTest(chat)
 	restarted.RestoreQueuedTurns()
 	result := runWorkspaceTool(t, restarted, source, "agent_handoff", args)
@@ -62,7 +62,7 @@ func TestHandoffRestoresCommittedPromptBeforeWorkerStarts(t *testing.T) {
 	// Stop at the first worker acquisition, after the real transaction has
 	// committed and before the queue can mark the turn as started.
 	crash := errors.New("process exit before dispatch")
-	publisher := &SoloService{soloRows: s.soloRows, sbx: s.sbx, agents: s.agents, folders: s.folders, env: s.env}
+	publisher := &SoloService{soloRows: s.soloRows, sbx: s.sbx, agents: s.agents, projects: s.projects, env: s.env}
 	publisher.runtime = soloflow.NewRuntime(&publisher.mu, s.runtime.PendingStore(), soloflow.RuntimePorts[soloChat]{
 		ChatReady: func() bool { return true },
 		NewChat:   func(string) *soloChat { panic(crash) },
@@ -85,8 +85,8 @@ func TestHandoffRestoresCommittedPromptBeforeWorkerStarts(t *testing.T) {
 		t.Fatalf("expected one waiting turn, got %d turns, %d started", total, started)
 	}
 
-	restarted := NewSoloService(s.db, s.sbx, s.agents, s.projects)
-	restarted.SetFolders(s.folders, s.env)
+	restarted := NewSoloService(s.db, s.sbx, s.agents, s.repositories)
+	restarted.SetProjects(s.projects, s.env)
 	chat := newRestoreChat(false)
 	restarted.SetChatterForTest(chat)
 	restarted.RestoreQueuedTurns()

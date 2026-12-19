@@ -226,7 +226,7 @@ func TestM4ModelconfigSharedCatalogHTTPContract(t *testing.T) {
 	hn.host.SetPreviewStore(hn.h.Preview.(*preview.Service))
 	hn.host.SetPreviewSandboxOps(hn.h.Preview.(*preview.Service))
 	const soloID = "model-catalog-solo"
-	folder := "catalog-folder"
+	project := "catalog-project"
 	if err := hn.h.Agents.Save(agentapi.Agent{Name: visitWireAgent, AcpBackend: modelrouting.BackendCodex,
 		Capabilities: testPreviewCaps, ModelBinding: modelrouting.ConfigurationReference(visitWireGroup),
 	}); err != nil {
@@ -249,11 +249,11 @@ func TestM4ModelconfigSharedCatalogHTTPContract(t *testing.T) {
 	}))
 	t.Cleanup(bridge.Close)
 	address := bridge.Listener.Addr().(*net.TCPAddr)
-	sandbox := models.Sandbox{Name: "catalog-solo-sandbox", FolderID: &folder, FolderOwner: "admin",
+	sandbox := models.Sandbox{Name: "catalog-solo-sandbox", ProjectID: &project, ProjectOwner: "admin",
 		Profile: visitWireAgent, Purpose: models.SandboxPurposeSolo, Status: models.SandboxStatusRunning,
 		Host: address.IP.String(), ACPPort: address.Port, Token: bridgePassword}
 	seedM4HTTPRows(t, hn, &sandbox)
-	seedM4HTTPRows(t, hn, &models.SoloSession{ID: soloID, FolderID: folder, SpaceID: "root", UserID: "admin", AgentName: sandbox.Profile,
+	seedM4HTTPRows(t, hn, &models.SoloSession{ID: soloID, ProjectID: project, SpaceID: "root", UserID: "admin", AgentName: sandbox.Profile,
 		SandboxID: sandbox.ID, Status: models.SoloStatusRunning})
 
 	preview := hn.h.Preview.(*preview.Service)

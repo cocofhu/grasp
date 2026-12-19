@@ -85,7 +85,7 @@ func TestProductionSandboxVNCValidSessionEntersHandler(t *testing.T) {
 	assertNoWSUpgrade(t, w)
 }
 
-func TestProductionSandboxACPClipboardRequiresFolderOwner(t *testing.T) {
+func TestProductionSandboxACPClipboardRequiresProjectOwner(t *testing.T) {
 	hn := newHarness(t)
 	hn.h.Solo = solosession.NewSoloService(hn.db, nil, hn.h.Agents, nil)
 	platform := httptest.NewServer(hn.r)
@@ -117,7 +117,7 @@ func TestProductionSandboxACPClipboardRequiresFolderOwner(t *testing.T) {
 		if err := hn.db.Create(&session).Error; err != nil {
 			t.Fatal(err)
 		}
-		row := models.Sandbox{Name: session.ID, Host: host, ACPPort: port, Status: "running", Purpose: models.SandboxPurposeSolo, FolderID: new(session.ID), FolderOwner: owner}
+		row := models.Sandbox{Name: session.ID, Host: host, ACPPort: port, Status: "running", Purpose: models.SandboxPurposeSolo, ProjectID: new(session.ID), ProjectOwner: owner}
 		if err := hn.db.Create(&row).Error; err != nil {
 			t.Fatal(err)
 		}

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { SoloMessage } from '@/lib/api/apiTypes'
 import { textAfter, turnsFromMessages } from './acpTurn'
-import { draftFromProject, draftProblems, emptyDraft, inputFromDraft, isRepoUrl, repoNameFromUrl } from './projectForm'
+import { draftFromRepository, draftProblems, emptyDraft, inputFromDraft, isRepoUrl, repoNameFromUrl } from './repositoryForm'
 import { repoShort } from './soloPrefs'
 import { soloErrorText } from './soloErrors'
 import { repoTriggerLabel, sessionRepoLabel, soloCreateChoices } from './sessionRepos'
@@ -107,11 +107,11 @@ describe('session repos', () => {
     expect(repoTriggerLabel([], () => '', '不绑定仓库')).toBe('不绑定仓库')
     expect(repoTriggerLabel(['a'], (id) => (id === 'a' ? 'grasp' : ''), '不绑定仓库')).toBe('grasp')
     expect(repoTriggerLabel(['a', 'b', 'c'], (id) => id, '不绑定仓库')).toBe('a +2')
-    expect(sessionRepoLabel({ repos: [{ position: 0, projectId: 'a', name: 'grasp', repoUrl: 'https://github.com/acme/grasp.git', repoDirName: 'grasp' }] })).toBe('grasp')
+    expect(sessionRepoLabel({ repos: [{ position: 0, repositoryId: 'a', name: 'grasp', repoUrl: 'https://github.com/acme/grasp.git', repoDirName: 'grasp' }] })).toBe('grasp')
     expect(sessionRepoLabel({
       repos: [
-        { position: 0, projectId: 'a', name: 'grasp', repoUrl: 'https://github.com/acme/grasp.git', repoDirName: 'grasp' },
-        { position: 1, projectId: 'b', name: 'webapp', repoUrl: 'https://github.com/acme/webapp.git', repoDirName: 'webapp' },
+        { position: 0, repositoryId: 'a', name: 'grasp', repoUrl: 'https://github.com/acme/grasp.git', repoDirName: 'grasp' },
+        { position: 1, repositoryId: 'b', name: 'webapp', repoUrl: 'https://github.com/acme/webapp.git', repoDirName: 'webapp' },
       ],
     })).toBe('grasp +1')
     expect(sessionRepoLabel({})).toBe('')
@@ -121,8 +121,8 @@ describe('session repos', () => {
 
   it('sends branch overrides only when they are non-empty', () => {
     expect(soloCreateChoices([' a ', 'b'], { a: ' feat ', b: '  ' })).toEqual([
-      { projectId: 'a', branch: 'feat' },
-      { projectId: 'b' },
+      { repositoryId: 'a', branch: 'feat' },
+      { repositoryId: 'b' },
     ])
     expect(soloCreateChoices([], {})).toEqual([])
   })
@@ -147,7 +147,7 @@ describe('session repos', () => {
   })
 })
 
-describe('projectForm', () => {
+describe('repositoryForm', () => {
   it('validates repo URLs and derives directory names', () => {
     expect(isRepoUrl('https://github.com/acme/app.git')).toBe(true)
     expect(isRepoUrl('git@github.com:acme/app.git')).toBe(true)
@@ -178,7 +178,7 @@ describe('projectForm', () => {
       createdAt: '',
       updatedAt: '',
     }
-    const draft = draftFromProject(raw)
+    const draft = draftFromRepository(raw)
     const body = inputFromDraft(draft)
     expect(body).toEqual({
       name: 'app',
@@ -219,14 +219,14 @@ describe('projectForm', () => {
 
   it('keeps the repository URL placeholder to a single HTTPS example', async () => {
     const zh = (await import('@/locales/zh-CN/pages.json')).default as {
-      pages: { projects: { form: { repoUrlPlaceholder: string }; subtitle: string } }
+      pages: { repositories: { form: { repoUrlPlaceholder: string }; subtitle: string } }
     }
     const en = (await import('@/locales/en/pages.json')).default as {
-      pages: { projects: { form: { repoUrlPlaceholder: string }; subtitle: string } }
+      pages: { repositories: { form: { repoUrlPlaceholder: string }; subtitle: string } }
     }
-    expect(zh.pages.projects.form.repoUrlPlaceholder).toBe('https://github.com/acme/app.git')
-    expect(en.pages.projects.form.repoUrlPlaceholder).toBe('https://github.com/acme/app.git')
-    expect(zh.pages.projects.subtitle).not.toMatch(/凭据|环境变量/)
-    expect(en.pages.projects.subtitle).not.toMatch(/credential|variable/i)
+    expect(zh.pages.repositories.form.repoUrlPlaceholder).toBe('https://github.com/acme/app.git')
+    expect(en.pages.repositories.form.repoUrlPlaceholder).toBe('https://github.com/acme/app.git')
+    expect(zh.pages.repositories.subtitle).not.toMatch(/凭据|环境变量/)
+    expect(en.pages.repositories.subtitle).not.toMatch(/credential|variable/i)
   })
 })

@@ -5,9 +5,9 @@ import (
 
 	"github.com/cocofhu/grasp/internal/chatsession"
 	"github.com/cocofhu/grasp/internal/models"
-	projectapi "github.com/cocofhu/grasp/internal/project/api"
 	referenceapi "github.com/cocofhu/grasp/internal/reference/api"
 	"github.com/cocofhu/grasp/internal/reporting"
+	repositoryapi "github.com/cocofhu/grasp/internal/repositories/api"
 	"github.com/cocofhu/grasp/internal/solo"
 	soloapi "github.com/cocofhu/grasp/internal/solo/api"
 	soloflowapi "github.com/cocofhu/grasp/internal/soloflow/api"
@@ -27,12 +27,12 @@ type Solo interface {
 
 // SoloSessions manages owned Solo sessions and their metadata.
 type SoloSessions interface {
-	ActiveProjectSessionCount(id string) int
+	ActiveRepositorySessionCount(id string) int
 	Create(ctx context.Context, user string, in session.SoloCreateInput) (*session.SoloSessionView, error)
 	Delete(ctx context.Context, id string, user string) error
 	Get(ctx context.Context, id string, user string) (*session.SoloSessionView, error)
 	List(ctx context.Context, user string, status string) ([]session.SoloSessionView, error)
-	Projects() projectapi.Repositories
+	Repositories() repositoryapi.Repositories
 	RenameSession(id string, user string, title string) (soloapi.SessionRecord, error)
 	SessionRecord(id string, user string) (soloapi.SessionRecord, error)
 }
@@ -90,5 +90,5 @@ type SoloModels interface {
 // SoloReferences resolves references for a Solo turn.
 type SoloReferences interface {
 	SessionReferenceScope(id string, user string) (referenceapi.Scope, error)
-	LaunchReferenceScope(user string, agentName string, projectIDs []string) (referenceapi.Scope, error)
+	LaunchReferenceScope(user string, agentName string, repositoryIDs []string) (referenceapi.Scope, error)
 }

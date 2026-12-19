@@ -6,7 +6,7 @@ Sandbox and execution.
 
 ## Responsibilities
 
-The [record store](internal/store/records.go) tracks folder allocations, capacity, recovery points and container logs. One unique folder ID selects the allocation across starts, pauses and provider restarts. The owner is checked before a guest connection is exposed. Each chat selects its own model, tools and directory.
+The [record store](internal/store/records.go) tracks project allocations, capacity, recovery points and container logs. One unique project ID selects the allocation across starts, pauses and provider restarts. The owner is checked before a guest connection is exposed. Each chat selects its own model, tools and directory.
 
 ## Owned tables
 
@@ -17,7 +17,7 @@ The [record store](internal/store/records.go) tracks folder allocations, capacit
 
 ## Public API
 
-[Folder records](internal/store/folder.go) support allocation, guarded retry and observed pause. [Recovery records](internal/store/recovery.go) persist save and release intent. The [resident service](../sandboxops/MODULE.md) coordinates these operations with the gateway. The desktop and proxy entry points read [connection records](api/connections.go).
+[Project records](internal/store/project.go) support allocation, guarded retry and observed pause. [Recovery records](internal/store/recovery.go) persist save and release intent. The [resident service](../sandboxops/MODULE.md) coordinates these operations with the gateway. The desktop and proxy entry points read [connection records](api/connections.go).
 
 ## Allowed dependencies
 
@@ -28,7 +28,7 @@ The [record store](internal/store/records.go) tracks folder allocations, capacit
 
 ## Invariants
 
-Admission reserves capacity in the same transaction that inserts a guest. The [start record](internal/store/start.go) keeps an uncertain initial allocation in quota while the gateway is being checked. A confirmed unallocated folder releases its slot. Retrying it reserves capacity under the same lock and rotates the reservation name, so delayed results cannot settle a new attempt. Previously running guests require recovery. A save commits its verified point before workload release. A failed release retains the intent and its saved point. Sweeps skip unbound rows. Stopping a chat has no effect on the allocation.
+Admission reserves capacity in the same transaction that inserts a guest. The [start record](internal/store/start.go) keeps an uncertain initial allocation in quota while the gateway is being checked. A confirmed unallocated project releases its slot. Retrying it reserves capacity under the same lock and rotates the reservation name, so delayed results cannot settle a new attempt. Previously running guests require recovery. A save commits its verified point before workload release. A failed release retains the intent and its saved point. Sweeps skip unbound rows. Stopping a chat has no effect on the allocation.
 
 ## In-process state
 

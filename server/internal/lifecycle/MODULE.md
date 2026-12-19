@@ -6,7 +6,7 @@ Application orchestration.
 
 ## Responsibilities
 
-Coordinate removals of projects and credentials that span module owners. Each owner validates references and participates in the caller’s transaction.
+Coordinate removals of repositories and credentials that span module owners. Each owner validates references and participates in the caller’s transaction.
 
 ## Owned tables
 
@@ -16,21 +16,21 @@ None.
 
 ## Public API
 
-ProjectLifecycle.RemoveProject and CredentialRemoval.RemoveCredential implement the transaction boundary for their respective catalogs. ProjectLifecycle.PublishReferences locks the selected repository rows while Folders records a new checkout.
+RepositoryLifecycle.RemoveRepository and CredentialRemoval.RemoveCredential implement the transaction boundary for their respective catalogs. RepositoryLifecycle.PublishReferences locks the selected repository rows while Projects records a new checkout.
 
 ## Allowed dependencies
 
 <!-- BEGIN GENERATED: allowed dependencies -->
 - `credential`
-- `folders`
 - `modelconfig`
-- `project`
+- `projects`
+- `repositories`
 - `workspacechanges`
 <!-- END GENERATED: allowed dependencies -->
 
 ## Invariants
 
-A failed operation must roll back all writes. A project cannot be removed while a root or descendant workspace needs it, including an unfinished checkout. Only the requesting user's workspace names appear in the conflict response.
+A failed operation must roll back all writes. A repository cannot be removed while a root or descendant workspace needs it, including an unfinished checkout. Only the requesting user's workspace names appear in the conflict response.
 
 ## In-process state
 

@@ -14,16 +14,16 @@ import (
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/chatcmd"
-	folderapi "github.com/cocofhu/grasp/internal/folders/api"
 	"github.com/cocofhu/grasp/internal/models"
+	projectapi "github.com/cocofhu/grasp/internal/projects/api"
 	"github.com/cocofhu/grasp/internal/soloflow"
 )
 
-// Only the source session can supply the owner, folder and parent directory.
+// Only the source session can supply the owner, project and parent directory.
 type workspaceFields struct {
-	Name   string           `json:"name"`
-	Branch string           `json:"branch,omitempty"`
-	Repos  []folderapi.Pick `json:"repos"`
+	Name   string            `json:"name"`
+	Branch string            `json:"branch,omitempty"`
+	Repos  []projectapi.Pick `json:"repos"`
 }
 
 type handoffInput struct {
@@ -155,7 +155,7 @@ func (s *SoloService) executeWorkspaceTool(ctx context.Context, source *models.S
 				return workspaceResult{}, agentNotFound(in.AgentName)
 			}
 		}
-		space, err := s.folders.CreateSpace(ctx, source.UserID, source.FolderID, folderapi.SpaceInput{
+		space, err := s.projects.CreateSpace(ctx, source.UserID, source.ProjectID, projectapi.SpaceInput{
 			RequestID: request, ParentID: source.SpaceID, Name: in.Workspace.Name, Branch: in.Workspace.Branch, Repos: in.Workspace.Repos,
 		})
 		if err != nil {
@@ -174,7 +174,7 @@ func (s *SoloService) executeWorkspaceTool(ctx context.Context, source *models.S
 	}
 	first.turn.RequestDigest = turnDigest
 	target, err := s.reserveSession(ctx, source.UserID, SoloCreateInput{
-		RequestID: creationID, SourceSessionID: source.ID, FolderID: source.FolderID,
+		RequestID: creationID, SourceSessionID: source.ID, ProjectID: source.ProjectID,
 		SpaceID: result.SpaceID, AgentName: in.AgentName,
 	}, digest, first)
 	if err != nil {
@@ -190,7 +190,7 @@ type handoffTask struct {
 	turn   soloTurn
 }
 
-func (s *SoloService) publishHandoff(ctx context.Context, loc folderapi.Location, key string, row *models.SoloSession, first *handoffTask) error {
+func (s *SoloService) publishHandoff(ctx context.Context, loc projectapi.Location, key string, row *models.SoloSession, first *handoffTask) error {
 	// Checkout may be slow. Recheck grants after preparation, then fence
 	// lifecycle changes in the same transaction that admits the first turn.
 	if _, err := s.toolSource(first.source.ID, first.source.ToolToken, models.WorkspaceToolHandoff, first.create); err != nil {

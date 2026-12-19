@@ -27,8 +27,8 @@ export function useHandoffNotifications() {
       const known = new Set(previous.map((row) => row.id))
       for (const row of rows) {
         if (known.has(row.id) || row.userId !== user.value.username || router.currentRoute.value.params.id === row.id) continue
-        const notice = toast.show(t('folders.started', { agent: row.agentName }), 'success', {
-          action: { label: t('folders.openTarget'), run: () => void router.push('/solo/' + row.id) },
+        const notice = toast.show(t('projects.started', { agent: row.agentName }), 'success', {
+          action: { label: t('projects.openTarget'), run: () => void router.push('/solo/' + row.id) },
         })
         notices.set(row.id, notice)
       }

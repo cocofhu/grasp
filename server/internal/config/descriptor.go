@@ -69,7 +69,7 @@ func OptionDescriptors() []OptionDescriptor {
 		{Env: "GRASP_SSH_GATEWAY_HOST_KEY_PATH", YAML: "ssh_gateway.host_key_path", Type: optionPath, Default: "data/ssh-gateway/host_ed25519_key", Sensitive: true, ZH: "网关主机私钥路径，首次启动自动生成；必须放在持久卷上并由所有副本共享，否则客户端会提示主机密钥变更", EN: "Gateway host private key, generated on first start; keep it on a persistent volume shared by all replicas or clients will warn that the host key changed"},
 		{Env: "GRASP_SSH_GATEWAY_MAX_CONNS", YAML: "ssh_gateway.max_conns", Type: optionInteger, Default: "200", ZH: "网关同时连接数上限", EN: "Maximum concurrent gateway connections"},
 		{Env: "GRASP_SSH_GATEWAY_MAX_CONNS_PER_SANDBOX", YAML: "ssh_gateway.max_conns_per_sandbox", Type: optionInteger, Default: "10", ZH: "单个沙箱同时连接数上限", EN: "Maximum concurrent connections per sandbox"},
-		{Env: "GRASP_SSH_GATEWAY_ADMINS_ONLY", YAML: "ssh_gateway.admins_only", Type: optionBoolean, Default: "false", ZH: "开启后仅管理员可通过 SSH 网关连接。关闭时，文件夹所有者可连接自己的沙箱", EN: "Restrict SSH gateway access to admins. When disabled, folder owners can connect to their sandboxes"},
+		{Env: "GRASP_SSH_GATEWAY_ADMINS_ONLY", YAML: "ssh_gateway.admins_only", Type: optionBoolean, Default: "false", ZH: "开启后仅管理员可通过 SSH 网关连接。关闭时，项目所有者可连接自己的沙箱", EN: "Restrict SSH gateway access to admins. When disabled, project owners can connect to their sandboxes"},
 		{Env: "GRASP_CODEX_LOGIN_AUTH_BASE_URL", YAML: "codex_login.auth_base_url", Type: optionURL, Default: "https://auth.openai.com", ZH: "OpenAI 登录服务地址，用于 Codex 登录续期和设备码登录；请求遵循 HTTPS_PROXY", EN: "OpenAI auth server for Codex login renewal and device-code sign-in; requests honor HTTPS_PROXY"},
 	}
 }

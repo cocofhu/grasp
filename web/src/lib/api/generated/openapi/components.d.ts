@@ -136,7 +136,7 @@ export interface components {
                 message: string;
             };
         };
-        ProjectInput: {
+        RepositoryInput: {
             /** @description Repository name, at most 80 characters after trimming. */
             name: string;
             description?: string;
@@ -150,7 +150,7 @@ export interface components {
             commitName?: string;
             commitEmail?: string;
         };
-        ProjectView: {
+        RepositoryView: {
             id: string;
             name: string;
             description?: string;
@@ -168,8 +168,8 @@ export interface components {
             /** Format: date-time */
             updatedAt: string;
         };
-        ProjectDetail: {
-            project: components["schemas"]["ProjectView"];
+        RepositoryDetail: {
+            repository: components["schemas"]["RepositoryView"];
             activeSessions: number;
         };
         AgentCatalogFile: {
@@ -454,7 +454,7 @@ export interface components {
             resources: components["schemas"]["AuditFacetResource"][];
         };
         SoloSessionRecord: {
-            folderId: string;
+            projectId: string;
             spaceId: string;
             workDir: string;
             sourceSessionId?: string;
@@ -605,7 +605,7 @@ export interface components {
         };
         SoloEnvironmentKey: {
             key: string;
-            /** @description Typically credential, project, agent, platform or system. */
+            /** @description Typically credential, repository, agent, platform or system. */
             source: string;
         };
         /**
@@ -614,7 +614,7 @@ export interface components {
          */
         SoloTurnState: "unknown" | "pending" | "queued" | "active" | "recorded" | "succeeded" | "failed" | "stopped" | "joined" | "absent";
         SoloSessionView: {
-            folderId: string;
+            projectId: string;
             spaceId: string;
             workDir: string;
             sourceSessionId?: string;
@@ -671,7 +671,7 @@ export interface components {
         };
         SoloSessionRepository: {
             position: number;
-            projectId: string;
+            repositoryId: string;
             name: string;
             repoUrl: string;
             repoDirName: string;
@@ -784,7 +784,7 @@ export interface components {
             purpose: string;
             status: string;
             repoUrl?: string;
-            folderId?: string;
+            projectId?: string;
             error?: string;
             /** Format: date-time */
             lastActiveAt?: string;
@@ -1909,7 +1909,7 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
         };
-        Folder: {
+        Project: {
             /** Format: uuid */
             id: string;
             name: string;
@@ -1921,12 +1921,12 @@ export interface components {
             };
             spaces: components["schemas"]["TaskSpace"][];
         };
-        FolderInput: {
+        ProjectInput: {
             /** Format: uuid */
             requestId: string;
             name: string;
             repos?: {
-                projectId: string;
+                repositoryId: string;
                 branch?: string;
             }[];
         };
@@ -1934,7 +1934,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             /** Format: uuid */
-            folderId: string;
+            projectId: string;
             /** Format: uuid */
             parentId?: string;
             name: string;
@@ -1945,7 +1945,7 @@ export interface components {
             repos: components["schemas"]["SpaceRepository"][];
         };
         SpaceRepository: {
-            projectId: string;
+            repositoryId: string;
             name: string;
             repoDirName: string;
             branch: string;
@@ -1963,18 +1963,18 @@ export interface components {
             skippedTruncated?: boolean;
         };
         SpaceRepositoryInput: {
-            projectId: string;
+            repositoryId: string;
             /** @description Defaults to true. */
             required?: boolean;
             /** @description Overrides the common new branch name. */
             branch?: string;
-            /** @description A branch, tag or commit. Defaults to main or the configured project default. */
+            /** @description A branch, tag or commit. Defaults to main or the configured repository default. */
             baseRef?: string;
         };
         TaskSpaceInput: {
             /** Format: uuid */
             requestId: string;
-            /** @description Defaults to the folder's default workspace. */
+            /** @description Defaults to the project's default workspace. */
             parentId?: string;
             name: string;
             /** @description New branch name for repositories without overrides. Omit to generate a unique branch from the workspace name. */
@@ -1987,23 +1987,23 @@ export interface components {
             exclude?: string[];
             /** @description Optional corrections for failed members. Successful checkouts are never recreated. */
             repos?: {
-                projectId: string;
+                repositoryId: string;
                 baseRef?: string;
                 branch?: string;
             }[];
         };
         SpaceReviewInput: {
-            projectId: string;
+            repositoryId: string;
             /**
              * Format: uuid
-             * @description Target workspace in the same folder.
+             * @description Target workspace in the same project.
              */
             targetId: string;
             /** @description Check merge readiness without computing the diff. */
             summaryOnly?: boolean;
         };
         SpaceReview: {
-            projectId: string;
+            repositoryId: string;
             /** Format: uuid */
             targetId: string;
             headSha: string;
@@ -2020,7 +2020,7 @@ export interface components {
             truncated: boolean;
         };
         SpaceMergeInput: {
-            projectId: string;
+            repositoryId: string;
             /** Format: uuid */
             targetId: string;
             headSha: string;
@@ -2048,13 +2048,13 @@ export interface components {
             log?: string;
             copied?: number;
         };
-        FolderSetupInput: {
-            projectId: string;
+        ProjectSetupInput: {
+            repositoryId: string;
             /** @description Bash command for future worktrees. An empty string clears it. */
             script: string;
         };
         WorktreeSetupInput: {
-            projectId: string;
+            repositoryId: string;
         };
         SpaceVisibilityInput: {
             hidden: boolean;
@@ -2064,7 +2064,7 @@ export interface components {
             expectedSessionIds?: string[];
             /** @description Reject removal if the previewed set of workspaces changed. */
             expectedSpaceIds?: string[];
-            /** @description Remove all descendants. By default direct children move to the folder root. */
+            /** @description Remove all descendants. By default direct children move to the project root. */
             deleteChildren?: boolean;
             /** @description Delete chats of removed workspaces. By default retain read-only history. */
             deleteSessions?: boolean;
@@ -2217,16 +2217,7 @@ export interface components {
                 "*/*": string;
             };
         };
-        /** @description Request refused. A missing or unauthorized folder or workspace is reported identically. */
-        FolderFailure: {
-            headers: {
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["ArtifactError"];
-            };
-        };
-        /** @description The request, session or repository could not be accepted. The error code identifies the reason. */
+        /** @description Request refused. A missing or unauthorized project or workspace is reported identically. */
         ProjectFailure: {
             headers: {
                 [name: string]: unknown;
@@ -2235,8 +2226,17 @@ export interface components {
                 "application/json": components["schemas"]["ArtifactError"];
             };
         };
+        /** @description The request, session or repository could not be accepted. The error code identifies the reason. */
+        RepositoryFailure: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ArtifactError"];
+            };
+        };
         /** @description Solo or credential resolution is unavailable, or the server is draining writes. */
-        ProjectUnavailable: {
+        RepositoryUnavailable: {
             headers: {
                 [name: string]: unknown;
             };
@@ -2249,12 +2249,12 @@ export interface components {
             };
         };
         /** @description The saved repository settings. */
-        ProjectWritten: {
+        RepositoryWritten: {
             headers: {
                 [name: string]: unknown;
             };
             content: {
-                "application/json": components["schemas"]["ProjectView"];
+                "application/json": components["schemas"]["RepositoryView"];
             };
         };
         /** @description The error code identifies the request, access, configuration or provisioning failure. */

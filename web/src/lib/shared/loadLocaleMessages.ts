@@ -6,7 +6,7 @@ const modules: Record<AppLocale, () => Promise<Record<string, unknown>[]>> = {
   'zh-CN': () =>
     Promise.all([
       import('../../locales/zh-CN/nav.json').then((m) => m.default),
-      import('../../locales/zh-CN/folders.json').then((m) => m.default),
+      import('../../locales/zh-CN/projects.json').then((m) => m.default),
       import('../../locales/zh-CN/route.json').then((m) => m.default),
       import('../../locales/zh-CN/common.json').then((m) => m.default),
       import('../../locales/zh-CN/errors.json').then((m) => m.default),
@@ -17,7 +17,7 @@ const modules: Record<AppLocale, () => Promise<Record<string, unknown>[]>> = {
   en: () =>
     Promise.all([
       import('../../locales/en/nav.json').then((m) => m.default),
-      import('../../locales/en/folders.json').then((m) => m.default),
+      import('../../locales/en/projects.json').then((m) => m.default),
       import('../../locales/en/route.json').then((m) => m.default),
       import('../../locales/en/common.json').then((m) => m.default),
       import('../../locales/en/errors.json').then((m) => m.default),

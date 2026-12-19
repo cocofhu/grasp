@@ -23,7 +23,7 @@
     "audit": "审计",
     "sharedAgent": "默认配置",
     "credentials": "凭据",
-    "projects": "仓库",
+    "repositories": "仓库",
     "sshKeys": "SSH 公钥"
   }
 }

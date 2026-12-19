@@ -1,7 +1,7 @@
 {
   "artifact": [
     {
-      "description": "Prepare a child workspace here. Reuse requestId on retries. Use the returned spaceId for agent_handoff once ready. Omit repos to inherit the parent’s ready repositories, or use [] for none. Each baseRef accepts a branch or commit and defaults to main, falling back to the project default. Omit branch to derive a new branch from the workspace name. Each repository is required by default. Set required to false for optional repositories. If all checkouts fail, work pauses. No conversation or task is sent.",
+      "description": "Prepare a child workspace here. Reuse requestId on retries. Use the returned spaceId for agent_handoff once ready. Omit repos to inherit the parent’s ready repositories, or use [] for none. Each baseRef accepts a branch or commit and defaults to main, falling back to the repository default. Omit branch to derive a new branch from the workspace name. Each repository is required by default. Set required to false for optional repositories. If all checkouts fail, work pauses. No conversation or task is sent.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -21,7 +21,7 @@
                 "branch": {
                   "type": "string"
                 },
-                "projectId": {
+                "repositoryId": {
                   "type": "string"
                 },
                 "required": {
@@ -30,7 +30,7 @@
                 }
               },
               "required": [
-                "projectId"
+                "repositoryId"
               ],
               "type": "object"
             },
@@ -48,7 +48,7 @@
       "name": "workspace_create"
     },
     {
-      "description": "Start another agent immediately with one explicit task of up to 2048 characters. Only prompt is sent. Do not include history, logs or attachments. Omit spaceId for the current workspace, supply a ready spaceId in this folder, or supply workspace to create a child with workspace_create permission. Keep requestId stable on retries. If ready is false, no conversation started. No reply or result is returned.",
+      "description": "Start another agent immediately with one explicit task of up to 2048 characters. Only prompt is sent. Do not include history, logs or attachments. Omit spaceId for the current workspace, supply a ready spaceId in this project, or supply workspace to create a child with workspace_create permission. Keep requestId stable on retries. If ready is false, no conversation started. No reply or result is returned.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -85,7 +85,7 @@
                     "branch": {
                       "type": "string"
                     },
-                    "projectId": {
+                    "repositoryId": {
                       "type": "string"
                     },
                     "required": {
@@ -94,7 +94,7 @@
                     }
                   },
                   "required": [
-                    "projectId"
+                    "repositoryId"
                   ],
                   "type": "object"
                 },

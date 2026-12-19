@@ -10,8 +10,8 @@ import (
 
 	"github.com/google/uuid"
 
-	folderapi "github.com/cocofhu/grasp/internal/folders/api"
 	"github.com/cocofhu/grasp/internal/models"
+	projectapi "github.com/cocofhu/grasp/internal/projects/api"
 	"github.com/cocofhu/grasp/internal/sandboxgw"
 )
 
@@ -24,7 +24,7 @@ func readySource(t *testing.T) (*SoloService, *models.SoloSession) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, "initial folder", func() bool { r, err := s.Load(v.ID); return err == nil && r.Status != models.SoloStatusStarting })
+	waitFor(t, "initial project", func() bool { r, err := s.Load(v.ID); return err == nil && r.Status != models.SoloStatusStarting })
 	r, err := s.Load(v.ID)
 	if err != nil || r.Status != models.SoloStatusRunning {
 		t.Fatalf("open: %v %s", err, r.Error)
@@ -32,7 +32,7 @@ func readySource(t *testing.T) (*SoloService, *models.SoloSession) {
 	return s, r
 }
 
-func TestConcurrentConversationsShareOneFolder(t *testing.T) {
+func TestConcurrentConversationsShareOneProject(t *testing.T) {
 	acp, port := fakeACPServer(t)
 	defer acp.Close()
 	s, _, _, db := newSoloFixture(t, port, 1)
@@ -75,24 +75,24 @@ func setGrants(t *testing.T, s *SoloService, grants ...string) {
 }
 
 type partialSpace struct {
-	folderapi.Service
+	projectapi.Service
 	ready   bool
-	calls   map[string]folderapi.SpaceInput
+	calls   map[string]projectapi.SpaceInput
 	created func()
 }
 
-func (f *partialSpace) CreateSpace(_ context.Context, _, _ string, in folderapi.SpaceInput) (folderapi.Space, error) {
+func (f *partialSpace) CreateSpace(_ context.Context, _, _ string, in projectapi.SpaceInput) (projectapi.Space, error) {
 	f.calls[in.RequestID] = in
 	if f.created != nil {
 		f.created()
 	}
-	return folderapi.Space{ID: "child", Ready: f.ready}, nil
+	return projectapi.Space{ID: "child", Ready: f.ready}, nil
 }
-func (f *partialSpace) Resolve(ctx context.Context, user, folder, space string) (folderapi.Location, error) {
+func (f *partialSpace) Resolve(ctx context.Context, user, project, space string) (projectapi.Location, error) {
 	if space == "child" {
-		return folderapi.Location{FolderID: folder, SpaceID: space, Ready: f.ready, Dir: ".grasp-spaces/child"}, nil
+		return projectapi.Location{ProjectID: project, SpaceID: space, Ready: f.ready, Dir: ".grasp-spaces/child"}, nil
 	}
-	return f.Service.Resolve(ctx, user, folder, space)
+	return f.Service.Resolve(ctx, user, project, space)
 }
 
 func runWorkspaceTool(t *testing.T, s *SoloService, source *models.SoloSession, tool string, args map[string]any) workspaceResult {
@@ -212,8 +212,8 @@ func TestHandoffConcurrentAndRestartReplay(t *testing.T) {
 	}
 	result := runWorkspaceTool(t, s, source, "agent_handoff", args)
 	waitFor(t, "first handoff settled", s.findQueue(result.TargetSessionID).Idle)
-	restarted := NewSoloService(s.db, s.sbx, s.agents, s.projects)
-	restarted.SetFolders(s.folders, s.env)
+	restarted := NewSoloService(s.db, s.sbx, s.agents, s.repositories)
+	restarted.SetProjects(s.projects, s.env)
 	restarted.SetChatterForTest(gate)
 	restarted.RestoreQueuedTurns()
 	if replay := runWorkspaceTool(t, restarted, source, "agent_handoff", args); replay != result {
@@ -271,8 +271,8 @@ func TestHandoffRollsBackCreationOnAdmissionFailure(t *testing.T) {
 
 func TestWorkspaceToolsValidateScopeAndInputBeforeEffects(t *testing.T) {
 	s, source := readySource(t)
-	f := &partialSpace{Service: s.folders, ready: true, calls: map[string]folderapi.SpaceInput{}}
-	s.folders = f
+	f := &partialSpace{Service: s.projects, ready: true, calls: map[string]projectapi.SpaceInput{}}
+	s.projects = f
 	deny := func(token, tool string, args map[string]any) {
 		t.Helper()
 		if _, err := s.WorkspaceTool(t.Context(), source.ID, token, tool, args); err == nil {
@@ -294,7 +294,7 @@ func TestWorkspaceToolsValidateScopeAndInputBeforeEffects(t *testing.T) {
 	deny(source.ToolToken, "unknown", nil)
 	for _, args := range []map[string]any{
 		{}, {"name": " "}, {"name": "new", "parentId": "foreign"}, {"name": "new", "prompt": "hidden"}, {"name": make(chan int)},
-		{"name": "new", "repos": []any{map[string]any{"projectId": "id", "url": "other"}}},
+		{"name": "new", "repos": []any{map[string]any{"repositoryId": "id", "url": "other"}}},
 	} {
 		deny(source.ToolToken, "workspace_create", args)
 	}
@@ -303,7 +303,7 @@ func TestWorkspaceToolsValidateScopeAndInputBeforeEffects(t *testing.T) {
 		{"spaceId": "foreign"}, {"workspace": workspace, "spaceId": source.SpaceID},
 		{"workspace": map[string]any{"name": "new", "parentId": "other"}},
 		{"workspace": map[string]any{"name": "new", "requestId": "forged"}},
-		{"userId": "bob"}, {"folderId": "foreign"}, {"confirm": true}, {"workspaceProposalId": "obsolete"},
+		{"userId": "bob"}, {"projectId": "foreign"}, {"confirm": true}, {"workspaceProposalId": "obsolete"},
 		{"references": []any{}}, {"images": []any{}}, {"initialModelId": "other"}, {"sourceSessionId": "other"},
 		{"requestId": strings.Repeat("a", 129)}, {"requestId": " "}, {"prompt": ""}, {"prompt": "\t "},
 		{"prompt": strings.Repeat("ø", models.HandoffPromptLimit+1)}, {"prompt": "/compact"}, {"prompt": "/new"}, {"prompt": "/skill review"},
@@ -329,8 +329,8 @@ func TestCreateWorkspaceOnlyAndHandoffToExistingSpace(t *testing.T) {
 	s, source := readySource(t)
 	gate := newGateChat(false)
 	s.SetChatterForTest(gate)
-	f := &partialSpace{Service: s.folders, ready: true, calls: map[string]folderapi.SpaceInput{}}
-	s.folders = f
+	f := &partialSpace{Service: s.projects, ready: true, calls: map[string]projectapi.SpaceInput{}}
+	s.projects = f
 	setGrants(t, s, "workspace_create")
 	args := map[string]any{"name": "feature", "repos": []any{}, "requestId": "workspace"}
 	space := runWorkspaceTool(t, s, source, "workspace_create", args)
@@ -362,8 +362,8 @@ func TestInlineWorkspaceHandoffNeedsReadyCheckoutAndLiveGrants(t *testing.T) {
 	s, source := readySource(t)
 	gate := newGateChat(false)
 	s.SetChatterForTest(gate)
-	f := &partialSpace{Service: s.folders, calls: map[string]folderapi.SpaceInput{}}
-	s.folders = f
+	f := &partialSpace{Service: s.projects, calls: map[string]projectapi.SpaceInput{}}
+	s.projects = f
 	setGrants(t, s, "agent_handoff", "workspace_create")
 	args := map[string]any{"agentName": source.AgentName, "prompt": "review", "requestId": "combined", "workspace": map[string]any{"name": "feature"}}
 	blocked := runWorkspaceTool(t, s, source, "agent_handoff", args)
@@ -398,7 +398,7 @@ func TestInlineWorkspaceHandoffNeedsReadyCheckoutAndLiveGrants(t *testing.T) {
 	}
 }
 
-func (f *partialSpace) LockSession(context.Context, string, folderapi.Location) error {
+func (f *partialSpace) LockSession(context.Context, string, projectapi.Location) error {
 	return nil
 }
 
@@ -408,8 +408,8 @@ func TestHandoffIndependentControllersShareOneAdmission(t *testing.T) {
 	gate := newGateChat(true)
 	defer gate.release()
 	s.SetChatterForTest(gate)
-	peer := NewSoloService(s.db, s.sbx, s.agents, s.projects)
-	peer.SetFolders(s.folders, s.env)
+	peer := NewSoloService(s.db, s.sbx, s.agents, s.repositories)
+	peer.SetProjects(s.projects, s.env)
 	peer.SetChatterForTest(gate)
 	peer.RestoreQueuedTurns()
 

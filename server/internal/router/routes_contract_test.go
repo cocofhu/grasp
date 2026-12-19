@@ -13,7 +13,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/folders"
+	"github.com/cocofhu/grasp/internal/projects"
 
 	"github.com/cocofhu/grasp/internal/buildmanifest"
 	"github.com/cocofhu/grasp/internal/config"
@@ -31,7 +31,7 @@ func TestRoutesContract(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h := &handlers.Handlers{Folders: folders.New(db, nil, nil, nil), Auth: &auth.HTTP{}, Plugins: plugintest.Host(t, db)}
+	h := &handlers.Handlers{Projects: projects.New(db, nil, nil, nil), Auth: &auth.HTTP{}, Plugins: plugintest.Host(t, db)}
 	routes := newPlatform(h, func() *config.Config { return nil }).Routes()
 
 	var manifest struct {

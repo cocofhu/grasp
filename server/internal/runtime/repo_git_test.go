@@ -7,7 +7,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/envauth"
 	"github.com/cocofhu/grasp/internal/models"
-	projectapi "github.com/cocofhu/grasp/internal/project/api"
+	repositoryapi "github.com/cocofhu/grasp/internal/repositories/api"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 )
 
@@ -99,26 +99,26 @@ func TestGitCredentialHostConstrainsRepositoryURL(t *testing.T) {
 	}
 }
 
-func TestCloneReposAddsProjectAuthorAndCredential(t *testing.T) {
-	projects := map[string]*projectapi.Project{
+func TestCloneReposAddsRepositoryAuthorAndCredential(t *testing.T) {
+	repositories := map[string]*repositoryapi.Repository{
 		"p1": {ID: "p1", CredentialID: "gh", CommitName: "Bot", CommitEmail: "bot@example.com"},
 		"p2": {ID: "p2"},
 	}
 	lookup := func(id string) (name, email, credentialID string, ok bool) {
-		p, ok := projects[id]
+		p, ok := repositories[id]
 		if !ok {
 			return "", "", "", false
 		}
 		return p.CommitName, p.CommitEmail, p.CredentialID, true
 	}
 	repos := []models.SessionRepo{
-		{ProjectID: "p1", RepoURL: "https://github.com/team/web.git", RepoDirName: "web", Branch: "main"},
-		{ProjectID: "p2", RepoURL: "https://github.com/team/api.git"},
-		{ProjectID: "gone", RepoURL: "https://github.com/team/old.git", RepoDirName: "old"},
-		{ProjectID: "p1", RepoURL: "https://github.com/team/web.git", RepoDirName: "web"},
-		{ProjectID: "bad", RepoURL: "https://github.com/team/x.git", RepoDirName: "../x"},
+		{RepositoryID: "p1", RepoURL: "https://github.com/team/web.git", RepoDirName: "web", Branch: "main"},
+		{RepositoryID: "p2", RepoURL: "https://github.com/team/api.git"},
+		{RepositoryID: "gone", RepoURL: "https://github.com/team/old.git", RepoDirName: "old"},
+		{RepositoryID: "p1", RepoURL: "https://github.com/team/web.git", RepoDirName: "web"},
+		{RepositoryID: "bad", RepoURL: "https://github.com/team/x.git", RepoDirName: "../x"},
 	}
-	specs, creds := CloneReposWithProjectAuth(repos, map[string]string{"api": "feature"}, lookup)
+	specs, creds := CloneReposWithRepositoryAuth(repos, map[string]string{"api": "feature"}, lookup)
 	if len(specs) != 3 || specs[0].Name != "web" || specs[0].Branch != "main" || specs[1].Name != "api" || specs[1].Branch != "feature" || specs[2].Name != "old" {
 		t.Fatalf("specs = %+v", specs)
 	}
@@ -128,7 +128,7 @@ func TestCloneReposAddsProjectAuthorAndCredential(t *testing.T) {
 	if len(creds) != 1 || creds[0] != (RepoCredential{Repo: "web", URL: "https://github.com/team/web.git", CredentialID: "gh"}) {
 		t.Fatalf("creds = %+v", creds)
 	}
-	if specs, creds := CloneReposWithProjectAuth(repos, nil, nil); len(specs) != 3 || creds != nil || specs[0].AuthorName != "" {
+	if specs, creds := CloneReposWithRepositoryAuth(repos, nil, nil); len(specs) != 3 || creds != nil || specs[0].AuthorName != "" {
 		t.Fatalf("without lookup = %+v %+v", specs, creds)
 	}
 }

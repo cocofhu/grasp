@@ -9,7 +9,7 @@ import (
 
 func BindingFor(row *models.SoloSession) api.ChatBinding {
 	return api.ChatBinding{
-		ID: row.ID, FolderID: row.FolderID, SpaceID: row.SpaceID, UserID: row.UserID, WorkDir: row.WorkDir,
+		ID: row.ID, ProjectID: row.ProjectID, SpaceID: row.SpaceID, UserID: row.UserID, WorkDir: row.WorkDir,
 		AgentName: row.AgentName, ChatID: row.ChatID, ToolToken: row.ToolToken, SandboxID: row.SandboxID,
 		ChatVersion: row.ChatVersion, Closing: row.Status == models.SoloStatusStopping,
 		CurrentConfigurationID: row.CurrentConfigurationID, CurrentModelID: row.CurrentModelID, CurrentReasoningEffort: row.CurrentReasoningEffort, CurrentServiceTier: row.CurrentServiceTier,
@@ -27,9 +27,9 @@ func (s *Records) ChatBinding(ctx context.Context, id string) (api.ChatBinding, 
 
 // VisitWorkspaces captures each physical checkout once, even with several agents
 // working in the same directory. The guest owner must match every session.
-func (s *Records) VisitWorkspaces(ctx context.Context, id uint, folderID, user string, visit func(spaceID, dir string, repos []models.SessionRepo) error) error {
+func (s *Records) VisitWorkspaces(ctx context.Context, id uint, projectID, user string, visit func(spaceID, dir string, repos []models.SessionRepo) error) error {
 	var rows []models.SoloSession
-	err := s.connection().WithContext(ctx).Where("sandbox_id = ? AND folder_id = ? AND user_id = ? AND space_id <> ''", id, folderID, user).
+	err := s.connection().WithContext(ctx).Where("sandbox_id = ? AND project_id = ? AND user_id = ? AND space_id <> ''", id, projectID, user).
 		Select("space_id", "work_dir", "repos").Order("updated_at desc").Find(&rows).Error
 	if err != nil {
 		return err

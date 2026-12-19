@@ -14,7 +14,7 @@ async function mockApi(page: Page) {
       return
     }
     const p = new URL(route.request().url()).pathname
-    if (p.includes('/folders')) return route.fulfill({ json: { folders: [] } })
+    if (p.includes('/projects')) return route.fulfill({ json: { projects: [] } })
     if (p.includes('/solo/sessions')) return route.fulfill({ json: { sessions: [] } })
     if (p.includes('/health') || p.includes('/live')) {
       await route.fulfill({ json: { status: 'ok', ready: true } })

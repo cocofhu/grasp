@@ -33,12 +33,12 @@ func TestSoloEmbedBindsToCurrentOwnedSandbox(t *testing.T) {
 		t.Fatal(err)
 	}
 	const sessionID = "solo-embed-run"
-	folder := "embed"
-	sb := models.Sandbox{Name: "solo-embed-sandbox", FolderOwner: "admin", FolderID: &folder, Purpose: models.SandboxPurposeSolo, Status: "running"}
+	project := "embed"
+	sb := models.Sandbox{Name: "solo-embed-sandbox", ProjectOwner: "admin", ProjectID: &project, Purpose: models.SandboxPurposeSolo, Status: "running"}
 	if err := hn.db.Create(&sb).Error; err != nil {
 		t.Fatal(err)
 	}
-	row := models.SoloSession{ID: sessionID, UserID: "admin", FolderID: folder, SpaceID: "root", AgentName: "solo-preview-agent", SandboxID: sb.ID, Status: models.SoloStatusRunning}
+	row := models.SoloSession{ID: sessionID, UserID: "admin", ProjectID: project, SpaceID: "root", AgentName: "solo-preview-agent", SandboxID: sb.ID, Status: models.SoloStatusRunning}
 	if err := hn.db.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -93,7 +93,7 @@ func TestSoloEmbedBindsToCurrentOwnedSandbox(t *testing.T) {
 	}
 	path := "/embed-api/solo/" + sessionID
 	requireSoloEmbedArtifacts(t, hn, path, sessionID, token)
-	sibling := models.SoloSession{ID: "sibling", UserID: "admin", AgentName: row.AgentName, FolderID: folder, SpaceID: "root", SandboxID: sb.ID, Status: models.SoloStatusRunning}
+	sibling := models.SoloSession{ID: "sibling", UserID: "admin", AgentName: row.AgentName, ProjectID: project, SpaceID: "root", SandboxID: sb.ID, Status: models.SoloStatusRunning}
 	seedM4HTTPRows(t, hn, &sibling)
 	for _, sub := range []string{"/messages", "/artifacts"} {
 		if w := hn.doEmbed(http.MethodGet, "/embed-api/solo/"+sibling.ID+sub, nil, bearerHeader(token)); w.Code != http.StatusUnauthorized {
@@ -101,14 +101,14 @@ func TestSoloEmbedBindsToCurrentOwnedSandbox(t *testing.T) {
 		}
 	}
 	requireSoloEmbedHistory(t, hn, path, token, attachment.String())
-	for _, field := range []string{"folder_id", "folder_owner"} {
+	for _, field := range []string{"project_id", "project_owner"} {
 		if err := hn.db.Model(&sb).Update(field, "other").Error; err != nil {
 			t.Fatal(err)
 		}
 		if w := hn.doEmbed(http.MethodGet, path+"/artifacts", nil, bearerHeader(token)); w.Code != http.StatusUnauthorized {
 			t.Fatalf("wrong %s: %d", field, w.Code)
 		}
-		if err := hn.db.Model(&sb).Updates(map[string]any{"folder_id": folder, "folder_owner": "admin"}).Error; err != nil {
+		if err := hn.db.Model(&sb).Updates(map[string]any{"project_id": project, "project_owner": "admin"}).Error; err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -146,15 +146,15 @@ func TestSoloEmbedChatDisconnectsWhenSandboxChanges(t *testing.T) {
 
 	hn.h.Preview = newPreviewFixture(hn.db, hn.mgr)
 
-	folder := "original-folder"
+	project := "original-project"
 	sb := models.Sandbox{
-		Name: "original-sandbox", FolderOwner: "admin", FolderID: &folder, Purpose: models.SandboxPurposeSolo, Status: models.SandboxStatusRunning,
+		Name: "original-sandbox", ProjectOwner: "admin", ProjectID: &project, Purpose: models.SandboxPurposeSolo, Status: models.SandboxStatusRunning,
 	}
 	if err := hn.db.Create(&sb).Error; err != nil {
 		t.Fatal(err)
 	}
 	session := models.SoloSession{
-		ID: "solo-preview-session", UserID: "admin", FolderID: folder, SpaceID: "root", AgentName: "solo-agent", SandboxID: sb.ID, Status: models.SoloStatusRunning,
+		ID: "solo-preview-session", UserID: "admin", ProjectID: project, SpaceID: "root", AgentName: "solo-agent", SandboxID: sb.ID, Status: models.SoloStatusRunning,
 	}
 	if err := hn.db.Create(&session).Error; err != nil {
 		t.Fatal(err)
@@ -198,11 +198,11 @@ func TestSoloEmbedChatDisconnectsWhenSandboxChanges(t *testing.T) {
 
 	// A stream must drop a changed sandbox binding before delivering
 	// subsequent status frames.
-	if err := hn.db.Model(&sb).Update("folder_id", nil).Error; err != nil {
+	if err := hn.db.Model(&sb).Update("project_id", nil).Error; err != nil {
 		t.Fatal(err)
 	}
 	replacement := models.Sandbox{
-		Name: "replacement-sandbox", FolderOwner: "admin", FolderID: &folder, Purpose: models.SandboxPurposeSolo, Status: models.SandboxStatusRunning,
+		Name: "replacement-sandbox", ProjectOwner: "admin", ProjectID: &project, Purpose: models.SandboxPurposeSolo, Status: models.SandboxStatusRunning,
 	}
 	if err := hn.db.Create(&replacement).Error; err != nil {
 		t.Fatal(err)

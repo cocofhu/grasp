@@ -27,7 +27,7 @@
   ],
   "tables": [],
   "deps": [
-    "folders",
+    "projects",
     "agentcatalog",
     "artifact",
     "audit",
@@ -40,7 +40,7 @@
     "notification",
     "onboarding",
     "preview",
-    "project",
+    "repositories",
     "reference",
     "reporting",
     "sandbox",

@@ -92,7 +92,7 @@ func workspaceChangesCaptureRequest(t *testing.T, input io.Reader) {
 	if err := json.Unmarshal(raw, &req); err != nil {
 		t.Fatal(err)
 	}
-	if req.Operation != "capture" || len(req.Repositories) != 1 || req.Repositories[0] != (sandbox.WorkspaceTreeQuery{Directory: "project"}) {
+	if req.Operation != "capture" || len(req.Repositories) != 1 || req.Repositories[0] != (sandbox.WorkspaceTreeQuery{Directory: "repository"}) {
 		t.Fatalf("unexpected refresh capture request: %+v", req)
 	}
 }
@@ -100,24 +100,24 @@ func workspaceChangesCaptureRequest(t *testing.T, input io.Reader) {
 func seedWorkspaceChangesHTTPContract(t *testing.T, hn *harness) {
 	t.Helper()
 	stamp := time.Date(2025, time.January, 2, 11, 0, 0, 0, time.UTC)
-	repos := []models.SessionRepo{{Name: "Project", RepoDirName: "project"}}
-	trees := map[string]workspacechangestest.Tree{"project": {Ref: "base-tree", Head: "base-head", Branch: "main"}}
-	folder := "folder"
-	soloSandbox := models.Sandbox{Name: "solo-checkout", FolderID: &folder, FolderOwner: "admin", Status: models.SandboxStatusRunning, CreatedAt: stamp, UpdatedAt: stamp}
+	repos := []models.SessionRepo{{Name: "Repository", RepoDirName: "repository"}}
+	trees := map[string]workspacechangestest.Tree{"repository": {Ref: "base-tree", Head: "base-head", Branch: "main"}}
+	project := "project"
+	soloSandbox := models.Sandbox{Name: "solo-checkout", ProjectID: &project, ProjectOwner: "admin", Status: models.SandboxStatusRunning, CreatedAt: stamp, UpdatedAt: stamp}
 	seedWorkspaceChangesContractRows(t, hn, &soloSandbox)
 	seedWorkspaceChangesContractRows(t, hn,
-		&models.SoloSession{ID: "changes-solo", UserID: "admin", FolderID: folder, SpaceID: "shared", SandboxID: soloSandbox.ID, Repos: repos, Status: models.SoloStatusRunning},
-		&models.SoloSession{ID: "sibling", UserID: "admin", FolderID: folder, SpaceID: "shared", SandboxID: soloSandbox.ID, Repos: repos, Status: models.SoloStatusRunning},
-		&models.SoloSession{ID: "child", UserID: "admin", FolderID: folder, SpaceID: "child", SandboxID: soloSandbox.ID, Repos: repos, Status: models.SoloStatusRunning},
-		&models.SoloSession{ID: "empty", UserID: "admin", FolderID: folder, SpaceID: "empty", Status: models.SoloStatusRunning},
-		&models.SoloSession{ID: "changes-hidden", UserID: "other-account", FolderID: "other", SpaceID: "other", Repos: repos, Status: models.SoloStatusRunning},
+		&models.SoloSession{ID: "changes-solo", UserID: "admin", ProjectID: project, SpaceID: "shared", SandboxID: soloSandbox.ID, Repos: repos, Status: models.SoloStatusRunning},
+		&models.SoloSession{ID: "sibling", UserID: "admin", ProjectID: project, SpaceID: "shared", SandboxID: soloSandbox.ID, Repos: repos, Status: models.SoloStatusRunning},
+		&models.SoloSession{ID: "child", UserID: "admin", ProjectID: project, SpaceID: "child", SandboxID: soloSandbox.ID, Repos: repos, Status: models.SoloStatusRunning},
+		&models.SoloSession{ID: "empty", UserID: "admin", ProjectID: project, SpaceID: "empty", Status: models.SoloStatusRunning},
+		&models.SoloSession{ID: "changes-hidden", UserID: "other-account", ProjectID: "other", SpaceID: "other", Repos: repos, Status: models.SoloStatusRunning},
 		&workspacechangestest.Baseline{OwnerKind: "space", OwnerID: "shared", Trees: trees},
 	)
 	hn.fg.Seed(soloSandbox.Name)
 
 	linesAdded, linesDeleted := 2, 0
-	project := workspacechangestest.Repository{
-		Name: "Project", Directory: "project", Branch: "topic", BaseBranch: "main",
+	repository := workspacechangestest.Repository{
+		Name: "Repository", Directory: "repository", Branch: "topic", BaseBranch: "main",
 		BaseSHA: "base-head", HeadSHA: "new-head", From: "base-tree", To: "new-tree",
 		Added: linesAdded, Deleted: linesDeleted, FileCount: 2,
 		Files: []workspacechangestest.Path{
@@ -128,7 +128,7 @@ func seedWorkspaceChangesHTTPContract(t *testing.T, hn *harness) {
 	}
 	solo := workspacechangestest.Snapshot{
 		ID: "solo-current", OwnerKind: "space", OwnerID: "shared",
-		Workspace: "shared", CapturedAt: stamp, Repos: []workspacechangestest.Repository{project},
+		Workspace: "shared", CapturedAt: stamp, Repos: []workspacechangestest.Repository{repository},
 	}
 	seedWorkspaceChangesContractRows(t, hn, &solo,
 		&workspacechangestest.Content{SnapshotID: solo.ID, FileID: "changed-text", Patch: []byte("@@ -0,0 +1 @@\n+solo\n"), After: []byte("solo\n")},

@@ -34,7 +34,7 @@ func (s IdleSweeper) CleanupIdle(ctx context.Context, owner string) (destroyed, 
 		return 0, 0
 	}
 	for _, row := range rows {
-		if owner == "" || row.FolderOwner != owner {
+		if owner == "" || row.ProjectOwner != owner {
 			continue
 		}
 		if s.ExternalBusy(row.ID) || s.KeepAlive(&row) {

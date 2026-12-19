@@ -19,10 +19,10 @@ func safeRepoName(name string) bool {
 	return !strings.ContainsAny(name, "/\\")
 }
 
-// CloneReposWithProjectAuth turns frozen repositories into the ordered clone
-// list. A branch override is keyed by directory. The optional project lookup
+// CloneReposWithRepositoryAuth turns frozen repositories into the ordered clone
+// list. A branch override is keyed by directory. The optional repository lookup
 // adds the current commit author and credential for each repository.
-func CloneReposWithProjectAuth(repos []models.SessionRepo, branches map[string]string, project func(string) (name, email, credentialID string, ok bool)) ([]sandbox.RepoSpec, []RepoCredential) {
+func CloneReposWithRepositoryAuth(repos []models.SessionRepo, branches map[string]string, repository func(string) (name, email, credentialID string, ok bool)) ([]sandbox.RepoSpec, []RepoCredential) {
 	seen := map[string]bool{}
 	var specs []sandbox.RepoSpec
 	var creds []RepoCredential
@@ -40,8 +40,8 @@ func CloneReposWithProjectAuth(repos []models.SessionRepo, branches map[string]s
 		if b := strings.TrimSpace(branches[name]); b != "" {
 			spec.Branch = b
 		}
-		if project != nil {
-			if author, email, credentialID, ok := project(r.ProjectID); ok {
+		if repository != nil {
+			if author, email, credentialID, ok := repository(r.RepositoryID); ok {
 				spec.AuthorName, spec.AuthorEmail = author, email
 				if id := strings.TrimSpace(credentialID); id != "" {
 					creds = append(creds, RepoCredential{Repo: name, URL: repoURL, CredentialID: id})

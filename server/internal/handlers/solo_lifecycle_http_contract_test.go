@@ -29,15 +29,15 @@ func TestM4SoloLifecycleHTTPContract(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	folder := "folder-with-model"
+	project := "project-with-model"
 	sandbox := models.Sandbox{
-		Name: "m4-solo-lifecycle", FolderID: &folder, FolderOwner: "admin",
+		Name: "m4-solo-lifecycle", ProjectID: &project, ProjectOwner: "admin",
 		Profile: "M4Solo", Purpose: models.SandboxPurposeSolo, Status: models.SandboxStatusRunning, CreatedAt: stamp, UpdatedAt: stamp,
 	}
 	seedM4HTTPRows(t, hn, &sandbox)
 	hn.fg.Seed(sandbox.Name)
 	session := models.SoloSession{
-		ID: "with-model", FolderID: folder, SpaceID: "root", ChatID: "fixture-chat", UserID: "admin", Title: "Retain next-session choice", AgentName: "M4Solo", AgentLanguage: "en",
+		ID: "with-model", ProjectID: project, SpaceID: "root", ChatID: "fixture-chat", UserID: "admin", Title: "Retain next-session choice", AgentName: "M4Solo", AgentLanguage: "en",
 		SandboxID: sandbox.ID, Status: models.SoloStatusRunning, CreatedAt: stamp, UpdatedAt: stamp,
 		CurrentModelSet: true, CurrentModelID: "gpt-6-astra", CurrentReasoningEffort: "high",
 		AppliedConfigurationID: config.ID, AppliedModelSet: true, AppliedModelID: "gpt-6-astra", AppliedReasoningEffort: "high",

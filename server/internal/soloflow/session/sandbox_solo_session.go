@@ -12,7 +12,7 @@ import (
 	"sync"
 	"time"
 
-	folderapi "github.com/cocofhu/grasp/internal/folders/api"
+	projectapi "github.com/cocofhu/grasp/internal/projects/api"
 
 	"github.com/cocofhu/grasp/internal/sandboxops"
 	"github.com/cocofhu/grasp/internal/visitmodel"
@@ -29,8 +29,8 @@ import (
 	modelapi "github.com/cocofhu/grasp/internal/modelconfig/api"
 	"github.com/cocofhu/grasp/internal/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
-	projectapi "github.com/cocofhu/grasp/internal/project/api"
 	refapi "github.com/cocofhu/grasp/internal/reference/api"
+	repositoryapi "github.com/cocofhu/grasp/internal/repositories/api"
 	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/record"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/solo/workspaceowner"
@@ -52,7 +52,7 @@ var soloWakeRetryDelay = 3 * time.Second
 
 // SoloCreateInput reserves an empty conversation. Sending is a separate action.
 type SoloCreateInput struct {
-	FolderID               string `json:"folderId"`
+	ProjectID              string `json:"projectId"`
 	SpaceID                string `json:"spaceId"`
 	SourceSessionID        string `json:"-"`
 	RequestID              string `json:"requestId"`
@@ -122,20 +122,20 @@ type soloAgentCatalog interface {
 	Effective(agentapi.Agent) agentapi.Agent
 }
 
-// SoloService runs Solo sessions: one Agent, an optional project, a resident
-// sandbox and a FIFO of chat turns per session.
+// SoloService runs one Agent and a FIFO of turns per session. A project
+// shares its sandbox across workspaces, each with its own repository selection.
 type SoloService struct {
-	folders folderapi.Service
-	env     sandboxops.FolderRuntime
+	projects projectapi.Service
+	env      sandboxops.ProjectRuntime
 	soloRows
 	blobs blob.Store
 
-	sbx       SoloResidents
-	agents    soloAgentCatalog
-	projects  projectapi.Repositories
-	chat      soloChatter
-	runtime   *soloflow.Runtime[soloChat]
-	releasing sync.Map // concurrent user and recovery attempts, keyed by session ID
+	sbx          SoloResidents
+	agents       soloAgentCatalog
+	repositories repositoryapi.Repositories
+	chat         soloChatter
+	runtime      *soloflow.Runtime[soloChat]
+	releasing    sync.Map // concurrent user and recovery attempts, keyed by session ID
 
 	// mu guards the chat registry, github and pausedSandboxes.
 	mu     sync.Mutex
@@ -171,9 +171,9 @@ type soloTurn = soloflow.Turn
 
 // NewSoloService builds the service. sbx may be nil in tests that only touch
 // persistence.
-func NewSoloService(db *gorm.DB, sbx SoloResidents, agents soloAgentCatalog, projects projectapi.Repositories) *SoloService {
+func NewSoloService(db *gorm.DB, sbx SoloResidents, agents soloAgentCatalog, repositories repositoryapi.Repositories) *SoloService {
 	s := &SoloService{
-		soloRows: newSoloRows(db), sbx: sbx, agents: agents, projects: projects,
+		soloRows: newSoloRows(db), sbx: sbx, agents: agents, repositories: repositories,
 		pausedSandboxes: map[uint]bool{},
 	}
 	s.runtime = s.newSoloRuntime()
@@ -206,11 +206,11 @@ func (s *SoloService) SetBlobStore(store blob.Store) { s.blobs = store }
 // SetChatterForTest replaces the sandbox chat backend.
 func (s *SoloService) SetChatterForTest(c soloChatter) { s.chat = c }
 
-func (s *SoloService) Projects() projectapi.Repositories { return s.projects }
+func (s *SoloService) Repositories() repositoryapi.Repositories { return s.repositories }
 
-// ActiveProjectSessionCount counts active Solo sessions with this repository.
-func (s *SoloService) ActiveProjectSessionCount(id string) int {
-	active, _ := workspaceowner.ActiveProjectSessions(s.db, id)
+// ActiveRepositorySessionCount counts active Solo sessions with this repository.
+func (s *SoloService) ActiveRepositorySessionCount(id string) int {
+	active, _ := workspaceowner.ActiveRepositorySessions(s.db, id)
 	return len(active)
 }
 
@@ -228,7 +228,7 @@ func (s *SoloService) ResourceSandbox(id, user string) (models.Sandbox, error) {
 	if err != nil {
 		return sb, err
 	}
-	if resident.FolderID == nil || *resident.FolderID != row.FolderID || resident.FolderOwner != user {
+	if resident.ProjectID == nil || *resident.ProjectID != row.ProjectID || resident.ProjectOwner != user {
 		return sb, soloErr(http.StatusNotFound, apperr.SessionNotFound, "session resource unavailable")
 	}
 	sb = models.Sandbox(*resident)
@@ -425,25 +425,25 @@ func truncRunes(s string, n int) string {
 	return string(r[:n]) + "…"
 }
 
-func (s *SoloService) SetFolders(folders folderapi.Service, env sandboxops.FolderRuntime) {
-	s.folders, s.env = folders, env
+func (s *SoloService) SetProjects(projects projectapi.Service, env sandboxops.ProjectRuntime) {
+	s.projects, s.env = projects, env
 }
 
-func (s *SoloService) resolveSessionLocation(ctx context.Context, user string, in SoloCreateInput) (folderapi.Location, error) {
-	loc, err := s.folders.Resolve(ctx, user, in.FolderID, in.SpaceID)
+func (s *SoloService) resolveSessionLocation(ctx context.Context, user string, in SoloCreateInput) (projectapi.Location, error) {
+	loc, err := s.projects.Resolve(ctx, user, in.ProjectID, in.SpaceID)
 	if err != nil {
-		return folderapi.Location{}, err
+		return projectapi.Location{}, err
 	}
 	if !loc.Ready {
-		return folderapi.Location{}, soloErr(http.StatusConflict, apperr.RequestConflict, "workspace is not ready")
+		return projectapi.Location{}, soloErr(http.StatusConflict, apperr.RequestConflict, "workspace is not ready")
 	}
 	if in.SourceSessionID != "" {
 		source, err := s.requireWritable(in.SourceSessionID, user)
 		if err != nil {
-			return folderapi.Location{}, err
+			return projectapi.Location{}, err
 		}
-		if source.FolderID != loc.FolderID {
-			return folderapi.Location{}, soloErr(http.StatusConflict, apperr.RequestConflict, "source belongs to another folder")
+		if source.ProjectID != loc.ProjectID {
+			return projectapi.Location{}, soloErr(http.StatusConflict, apperr.RequestConflict, "source belongs to another project")
 		}
 	}
 	return loc, nil
@@ -466,8 +466,8 @@ func (s *SoloService) Create(ctx context.Context, user string, in SoloCreateInpu
 // reserveSession binds the complete request digest to the new session.
 // For a handoff the first turn is part of the same database transaction.
 func (s *SoloService) reserveSession(ctx context.Context, user string, in SoloCreateInput, digest string, first *handoffTask) (*models.SoloSession, error) {
-	if s.sbx == nil || s.agents == nil || s.folders == nil || s.env == nil {
-		return nil, errors.New("folder service unavailable")
+	if s.sbx == nil || s.agents == nil || s.projects == nil || s.env == nil {
+		return nil, errors.New("project service unavailable")
 	}
 	key, err := creationKey(user, in.RequestID)
 	if err != nil {
@@ -497,9 +497,9 @@ func (s *SoloService) reserveSession(ctx context.Context, user string, in SoloCr
 		return nil, err
 	}
 	row.CreateDigest = digest
-	row.FolderID, row.SpaceID, row.SourceSessionID, row.WorkDir = loc.FolderID, loc.SpaceID, in.SourceSessionID, loc.Dir
+	row.ProjectID, row.SpaceID, row.SourceSessionID, row.WorkDir = loc.ProjectID, loc.SpaceID, in.SourceSessionID, loc.Dir
 	row.ToolToken, row.ChatID = rand.Text()+rand.Text(), uuid.NewString()
-	sb, err := s.env.FolderSandbox(ctx, user, loc.FolderID, loc.Repos)
+	sb, err := s.env.ProjectSandbox(ctx, user, loc.ProjectID, loc.Repos)
 	if err != nil {
 		var lim sandboxops.ErrSandboxLimit
 		if errors.As(err, &lim) {
@@ -527,9 +527,9 @@ func (s *SoloService) reserveSession(ctx context.Context, user string, in SoloCr
 		}
 		return nil, err
 	}
-	if s.projects != nil {
+	if s.repositories != nil {
 		for _, repo := range loc.SpaceRepos {
-			s.projects.Touch(repo.ProjectID)
+			s.repositories.Touch(repo.RepositoryID)
 		}
 	}
 	// A very fast launch can finish between reservation and insertion.

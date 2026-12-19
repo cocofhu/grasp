@@ -11,8 +11,8 @@ import (
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 )
 
-// StartupReconciler observes folder-owned guests. A process restart is never
-// authority to delete a checkout or to wake a sleeping folder.
+// StartupReconciler observes project-owned guests. A process restart is never
+// authority to delete a checkout or to wake a sleeping project.
 type StartupReconciler struct {
 	Records *sandboxrecords.Records
 	Gateway func() *sandbox.Manager
@@ -83,7 +83,7 @@ func (s StartupReconciler) reconcile(ctx context.Context, rows []sandboxrecord.R
 		if ctx.Err() != nil {
 			return
 		}
-		if row.FolderID == nil || row.CleanupPending || row.RecoveryPhase != models.SandboxRecoveryPhaseUnset {
+		if row.ProjectID == nil || row.CleanupPending || row.RecoveryPhase != models.SandboxRecoveryPhaseUnset {
 			continue
 		}
 		if row.StartState != models.SandboxStartChecking && row.Status != models.SandboxStatusRunning {
@@ -103,7 +103,7 @@ func (s StartupReconciler) observe(ctx context.Context, mgr *sandbox.Manager, ro
 		}
 		reason := row.Error
 		if reason == "" {
-			reason = "interrupted folder allocation"
+			reason = "interrupted project allocation"
 		}
 		changed, err := s.Records.FailStart(row.ID, row.Name, reason, true)
 		return err == nil && changed

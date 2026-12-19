@@ -3,7 +3,7 @@ import { useI18n } from 'vue-i18n'
 import { api } from '@/lib/api/api'
 import { loadCliModels } from '@/lib/agent/cliCatalog'
 import type { Agent, CliCatalogModel, CredentialItem, ModelConfiguration, ModelConnection, SoloSession } from '@/lib/api/apiTypes'
-import type { Space } from '@/lib/api/clients/foldersClient'
+import type { Space } from '@/lib/api/clients/projectsClient'
 import { newClientMessageId } from '@/lib/chat/clientMessageId'
 import { recordDelivery, type Draft } from './sessionDrafts'
 import { useAuth } from '@/lib/composables/useAuth'
@@ -167,7 +167,7 @@ export function useSoloLauncher() {
     const settings = prepare()
     if (!settings) return null
     const owner = user.value?.username
-    const input = { ...settings, folderId: space.folderId, spaceId: space.id, title: title.trim() || undefined }
+    const input = { ...settings, projectId: space.projectId, spaceId: space.id, title: title.trim() || undefined }
     const key = JSON.stringify(input)
     if (attempt?.key !== key) attempt = { key, requestId: newClientMessageId() }
     creating.value = true

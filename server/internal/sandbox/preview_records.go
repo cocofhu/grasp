@@ -17,7 +17,7 @@ type previewRecords struct {
 	residents *Records
 }
 
-// NewPreviewRecords resolves a preview only for a chat's current folder resident.
+// NewPreviewRecords resolves a preview only for a chat's current project resident.
 func NewPreviewRecords(db *gorm.DB, sessions soloapi.PreviewSessions) api.PreviewRecords {
 	return &previewRecords{sessions: sessions, residents: NewRecords(db)}
 }
@@ -27,13 +27,13 @@ func (s *previewRecords) binding(sessionID, user string) (api.PreviewBinding, so
 		return api.PreviewBinding{}, soloapi.ChatBinding{}, false
 	}
 	chat, err := s.sessions.ChatBinding(context.Background(), sessionID)
-	if err != nil || !chat.Running || chat.FolderID == "" ||
+	if err != nil || !chat.Running || chat.ProjectID == "" ||
 		chat.UserID == "" || user != "" && chat.UserID != user || chat.SandboxID == 0 {
 		return api.PreviewBinding{}, soloapi.ChatBinding{}, false
 	}
 	sb, err := s.residents.Get(chat.SandboxID)
-	if err != nil || sb.CleanupPending || sb.FolderID == nil || *sb.FolderID != chat.FolderID ||
-		sb.FolderOwner != chat.UserID || strings.TrimSpace(sb.Name) == "" {
+	if err != nil || sb.CleanupPending || sb.ProjectID == nil || *sb.ProjectID != chat.ProjectID ||
+		sb.ProjectOwner != chat.UserID || strings.TrimSpace(sb.Name) == "" {
 		return api.PreviewBinding{}, soloapi.ChatBinding{}, false
 	}
 	return api.PreviewBinding{

@@ -383,34 +383,8 @@ type NotificationPage = components['schemas']['NotificationPage']
 export type NotificationListResponse = Partial<Omit<NotificationPage, 'items'>> & { items: NotificationListItem[] }
 
 /** A registered Git repository with its own access credential and commit author. */
-export interface Project {
-  id: string
-  name: string
-  description?: string
-  repoUrl: string
-  defaultBranch?: string
-  repoDirName?: string
-  /** Git token or SSH key from workspace credentials; empty clones without authorization. */
-  credentialId?: string
-  /** Commit author in this repository; empty keeps the sandbox default. */
-  commitName?: string
-  commitEmail?: string
-  createdBy?: string
-  lastUsedAt?: string
-  createdAt: string
-  updatedAt: string
-}
-
-export interface ProjectInput {
-  name: string
-  description?: string
-  repoUrl: string
-  defaultBranch?: string
-  repoDirName?: string
-  credentialId?: string
-  commitName?: string
-  commitEmail?: string
-}
+export type Repository = components['schemas']['RepositoryView']
+export type RepositoryInput = components['schemas']['RepositoryInput']
 
 export type SoloStatus = 'starting' | 'running' | 'stopping' | 'stopped' | 'closed' | 'error'
 
@@ -453,7 +427,7 @@ export type UserSSHKey = components['schemas']['IdentitySSHKey']
 /** One repository frozen into a Solo session at launch. */
 export interface SessionRepo {
   position: number
-  projectId: string
+  repositoryId: string
   name: string
   repoUrl: string
   repoDirName: string
@@ -461,7 +435,7 @@ export interface SessionRepo {
 }
 
 export interface SoloSession {
-  folderId?: string
+  projectId?: string
   workDir?: string
   spaceId?: string
   sourceSessionId?: string
@@ -547,16 +521,16 @@ export interface SoloSessionList {
   usedSandboxes?: number
 }
 
-/** A registered repository picked for a folder or workspace. */
+/** A registered repository picked for a project or workspace. */
 export interface RepoChoice {
-  projectId: string
+  repositoryId: string
   /** Empty uses the repository's default branch. */
   branch?: string
 }
 
 export interface SoloCreateBody {
   agentName: string
-  folderId: string
+  projectId: string
   spaceId: string
   requestId: string
   /** Empty follows the Agent configuration's primary model. */

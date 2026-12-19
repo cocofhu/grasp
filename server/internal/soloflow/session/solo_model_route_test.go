@@ -10,7 +10,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/agentcatalog"
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
-	"github.com/cocofhu/grasp/internal/project"
+	"github.com/cocofhu/grasp/internal/repositories"
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/chatsession"
@@ -47,7 +47,7 @@ func TestSoloRouteSettingsNotifyViewersWithoutApplyingTheNextTurn(t *testing.T) 
 	if err := soloFixtureAgentCatalog(base).Save(agent); err != nil {
 		t.Fatal(err)
 	}
-	solo := NewSoloService(db, nil, base.agents, project.New(db, nil, nil))
+	solo := NewSoloService(db, nil, base.agents, repositories.New(db, nil, nil))
 	row := models.SoloSession{
 		ID: "notified-settings", UserID: "alice", AgentName: "agentA", Status: models.SoloStatusRunning,
 		InitialConfigurationID: "sandbox-fixture", CurrentConfigurationID: "sandbox-fixture", AppliedConfigurationID: "sandbox-fixture",
@@ -167,7 +167,7 @@ func TestSoloGroupQualifiedSelectionKeepsDefaultAndChoosesItsTool(t *testing.T) 
 		t.Fatal(err)
 	}
 	// No sandbox is needed to exercise API selection and persisted routing.
-	solo := NewSoloService(db, nil, base.agents, project.New(db, nil, nil))
+	solo := NewSoloService(db, nil, base.agents, repositories.New(db, nil, nil))
 	row := models.SoloSession{
 		ID: "qualified-route", UserID: "alice", AgentName: "agentA", Status: models.SoloStatusRunning,
 		InitialConfigurationID: "sandbox-fixture", CurrentConfigurationID: "sandbox-fixture", AppliedConfigurationID: "sandbox-fixture",
@@ -231,7 +231,7 @@ func TestSoloKeepsRouteWhenAgentDefaultChanges(t *testing.T) {
 	if err := db.Create(&explicit).Error; err != nil {
 		t.Fatal(err)
 	}
-	solo := NewSoloService(db, nil, base.agents, project.New(db, nil, nil))
+	solo := NewSoloService(db, nil, base.agents, repositories.New(db, nil, nil))
 	pinned, err := solo.Require(old.ID, "alice")
 	if err != nil || pinned.InitialConfigurationID != "sandbox-fixture" || pinned.CurrentConfigurationID != "sandbox-fixture" || pinned.AppliedConfigurationID != "sandbox-fixture" {
 		t.Fatalf("stored route changed: %+v %v", pinned, err)

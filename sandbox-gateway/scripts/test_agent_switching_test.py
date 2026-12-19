@@ -30,15 +30,17 @@ class MatrixContracts(unittest.TestCase):
         test.args, test.sessions, test.groups = SimpleNamespace(start_timeout=5), [], {'cursor': 'choice'}
         test.request = Mock(side_effect=[
             None,
-            {'folders': [{'personal': True, 'id': 'folder', 'defaultSpaceId': 'space'}]},
+            {'projects': [{'personal': True, 'id': 'project', 'defaultSpaceId': 'space'}]},
             {'id': 'chat'},
             None,
         ])
         test.wait = Mock(side_effect=StopIteration)
         with self.assertRaises(StopIteration):
             test.run_matrix()
-        scenario, _, created, submitted = test.request.call_args_list
+        scenario, projects, created, submitted = test.request.call_args_list
+        self.assertEqual(projects.args[0], '/api/projects')
         self.assertEqual(created.args[0], '/api/solo/sessions')
+        self.assertEqual(created.args[1]['projectId'], 'project')
         self.assertEqual(created.args[1]['spaceId'], 'space')
         self.assertNotIn('text', created.args[1])
         self.assertEqual(submitted.args[0], '/api/solo/sessions/chat/turns')
@@ -203,23 +205,24 @@ class BilingualRegressionTests(unittest.TestCase):
             with self.subTest(language=language):
                 run = self.make_run(language)
                 run.req = Mock(side_effect=[
-                    {'folders': [{'personal': True, 'id': 'personal', 'defaultSpaceId': 'space'}]},
-                    {'id': 'solo', 'folderId': 'personal', 'spaceId': 'space'},
+                    {'projects': [{'personal': True, 'id': 'personal', 'defaultSpaceId': 'space'}]},
+                    {'id': 'solo', 'projectId': 'personal', 'spaceId': 'space'},
                     {'status': 'queued'},
                     {'agentLanguage': language}, [{'role': 'assistant', 'status': 'ok', 'content': sample}],
                 ])
                 run.solo()
-                self.assertEqual(run.req.call_args_list[1].args[1]['folderId'], 'personal')
+                self.assertEqual(run.req.call_args_list[0].args[0], '/api/projects')
+                self.assertEqual(run.req.call_args_list[1].args[1]['projectId'], 'personal')
                 self.assertEqual(run.req.call_args_list[1].args[1]['spaceId'], 'space')
                 self.assertNotIn('text', run.req.call_args_list[1].args[1])
                 self.assertEqual(run.req.call_args_list[2].args, ('/api/solo/sessions/solo/turns', {'text': run.copy['solo']}))
                 self.assertEqual(run.report['solo']['reply'], sample)
 
-    def test_missing_folder_binding_fails(self):
+    def test_missing_project_binding_fails(self):
         run = self.make_run('en')
         run.req = Mock(side_effect=[
-            {'folders': [{'personal': True, 'id': 'personal', 'defaultSpaceId': 'space'}]},
-            {'id': 'solo', 'folderId': 'other'},
+            {'projects': [{'personal': True, 'id': 'personal', 'defaultSpaceId': 'space'}]},
+            {'id': 'solo', 'projectId': 'other'},
         ])
         with self.assertRaises(AssertionError):
             run.solo()

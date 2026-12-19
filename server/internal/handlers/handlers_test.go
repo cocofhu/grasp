@@ -27,7 +27,6 @@ import (
 	credential "github.com/cocofhu/grasp/internal/credential"
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/internal/folders"
 	"github.com/cocofhu/grasp/internal/handlers"
 	"github.com/cocofhu/grasp/internal/identity"
 	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
@@ -44,8 +43,9 @@ import (
 	preview "github.com/cocofhu/grasp/internal/preview"
 	previewtest "github.com/cocofhu/grasp/internal/preview/previewtest"
 	"github.com/cocofhu/grasp/internal/previewexpose"
-	"github.com/cocofhu/grasp/internal/project"
+	"github.com/cocofhu/grasp/internal/projects"
 	"github.com/cocofhu/grasp/internal/reporting"
+	"github.com/cocofhu/grasp/internal/repositories"
 	"github.com/cocofhu/grasp/internal/router"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
@@ -61,19 +61,19 @@ import (
 )
 
 type harness struct {
-	r                     http.Handler
-	h                     *handlers.Handlers
-	agents                *agentcatalog.Service
-	sharedAgent           *agentcatalog.Shared
-	db                    *gorm.DB
-	payloadRoot           string
-	host                  *mcp.Host
-	artifactStore         mcp.Store
-	cookie                string
-	fg                    *sandboxtest.FakeGateway
-	mgr                   *sandbox.Manager
-	onboardingCredentials *credential.Service
-	onboardingProjects    *project.Service
+	r                      http.Handler
+	h                      *handlers.Handlers
+	agents                 *agentcatalog.Service
+	sharedAgent            *agentcatalog.Shared
+	db                     *gorm.DB
+	payloadRoot            string
+	host                   *mcp.Host
+	artifactStore          mcp.Store
+	cookie                 string
+	fg                     *sandboxtest.FakeGateway
+	mgr                    *sandbox.Manager
+	onboardingCredentials  *credential.Service
+	onboardingRepositories *repositories.Service
 }
 
 // The test fixtures are concrete where setup needs operations outside the HTTP port.
@@ -138,14 +138,14 @@ func newHarness(t *testing.T) *harness {
 	workspaceSvc := workspace.New(db)
 	sharedAgent := agentcatalogtest.NewShared(t.TempDir())
 	onboardingCredentials := lifecycletest.NewCredentialService(db, modelconfig.DeleteConnectionsForCredential)
-	projects := lifecycle.NewProjectLifecycle(db, project.NewRows(db), folders.NewProjectReferences(db))
-	onboardingProjects := project.New(db, onboardingCredentials.ResolveGitValue, projects)
+	repoLifecycle := lifecycle.NewRepositoryLifecycle(db, repositories.NewRows(db), projects.NewRepositoryReferences(db))
+	onboardingRepositories := repositories.New(db, onboardingCredentials.ResolveGitValue, repoLifecycle)
 	onboardingModels := onboarding.NewModelSelection(modelconfig.NewConfigurations(db), modelconfig.NewConnections(db).Resolve)
-	folderSvc := folders.New(db, onboardingProjects, sbx.AcquireFolder, sbx.GitCredentialResolver())
-	sbx.SetFolderValidator(folderSvc.Validate)
-	soloSvc := solosession.NewSoloService(db, sbx, skills, onboardingProjects)
-	folderSvc.SetWorkspaceSessions(soloSvc)
-	soloSvc.SetFolders(folderSvc, sbx)
+	projectSvc := projects.New(db, onboardingRepositories, sbx.AcquireProject, sbx.GitCredentialResolver())
+	sbx.SetProjectValidator(projectSvc.Validate)
+	soloSvc := solosession.NewSoloService(db, sbx, skills, onboardingRepositories)
+	projectSvc.SetWorkspaceSessions(soloSvc)
+	soloSvc.SetProjects(projectSvc, sbx)
 	host.SetWorkspaceTool(soloSvc.WorkspaceTool)
 	h := &handlers.Handlers{Ping: func(ctx context.Context) error {
 		sqlDB, err := db.DB()
@@ -153,7 +153,7 @@ func newHarness(t *testing.T) *harness {
 			return err
 		}
 		return sqlDB.PingContext(ctx)
-	}, Solo: soloSvc, Folders: folderSvc,
+	}, Solo: soloSvc, Projects: projectSvc,
 		Workspace:      workspaceSvc,
 		Reporting:      reporting.New(db),
 		Arts:           artifactModule.API(),
@@ -178,7 +178,7 @@ func newHarness(t *testing.T) *harness {
 		r: router.New(h, config.GetConfig), h: h, db: db, host: host, artifactStore: artifactStore,
 		agents: skills, sharedAgent: sharedAgent,
 		payloadRoot: filepath.Join(dbDir, "payloads"), fg: fg, mgr: mgr,
-		onboardingCredentials: onboardingCredentials, onboardingProjects: onboardingProjects,
+		onboardingCredentials: onboardingCredentials, onboardingRepositories: onboardingRepositories,
 	}
 	hn.cookie = hn.login(t)
 	return hn
@@ -436,7 +436,7 @@ func TestSandboxEndpoints(t *testing.T) {
 		t.Fatalf("destroy bad id: %d", w.Code)
 	}
 	// Seed a stopped sandbox and exercise stop/log endpoints.
-	h.db.Create(&models.Sandbox{FolderID: new("test-folder"), FolderOwner: "admin", Name: "grasp-sb-h1", Purpose: "solo", Status: "stopped"})
+	h.db.Create(&models.Sandbox{ProjectID: new("test-project"), ProjectOwner: "admin", Name: "grasp-sb-h1", Purpose: "solo", Status: "stopped"})
 	var row models.Sandbox
 	h.db.Where("name = ?", "grasp-sb-h1").First(&row)
 	if w := h.do("GET", "/api/sandboxes/999/log", nil); w.Code != 404 {
@@ -468,7 +468,7 @@ func TestSandboxProxyEndpoints(t *testing.T) {
 		t.Fatalf("removed /sandbox-acp mount: %d", w.Code)
 	}
 	// No code-server / no acp -> 404.
-	h.db.Create(&models.Sandbox{FolderID: new("test-folder"), FolderOwner: "admin", Name: "grasp-sb-p1", Purpose: "solo", Status: "running"})
+	h.db.Create(&models.Sandbox{ProjectID: new("test-project"), ProjectOwner: "admin", Name: "grasp-sb-p1", Purpose: "solo", Status: "running"})
 	var row models.Sandbox
 	h.db.Where("name = ?", "grasp-sb-p1").First(&row)
 	if w := h.do("GET", "/sandbox/"+uintToStr(row.ID)+"/", nil); w.Code != 404 {
@@ -498,7 +498,7 @@ func TestSandboxProxySuccess(t *testing.T) {
 		"session": upHost,
 		"ssh":     "127.0.0.1:2222",
 	})
-	h.db.Create(&models.Sandbox{FolderID: new("test-folder"), FolderOwner: "admin", Name: sbName, Purpose: "solo", Status: "running", CodeServerPort: port, ACPPort: port})
+	h.db.Create(&models.Sandbox{ProjectID: new("test-project"), ProjectOwner: "admin", Name: sbName, Purpose: "solo", Status: "running", CodeServerPort: port, ACPPort: port})
 	var row models.Sandbox
 	h.db.Where("name = ?", sbName).First(&row)
 
@@ -557,7 +557,7 @@ func TestSandboxProxyAutoLogin(t *testing.T) {
 		"session": upHost,
 		"ssh":     "127.0.0.1:2222",
 	})
-	h.db.Create(&models.Sandbox{FolderID: new("test-folder"), FolderOwner: "admin",
+	h.db.Create(&models.Sandbox{ProjectID: new("test-project"), ProjectOwner: "admin",
 		Name: sbName, Purpose: "solo", Status: "running",
 		CodeServerPort: port, ACPPort: port, Token: "tok-secret",
 	})
@@ -615,7 +615,7 @@ func TestSandboxProxyDialsGatewayHostPort(t *testing.T) {
 		"session": wantACP,
 		"ssh":     "10.42.9.9:22",
 	})
-	h.db.Create(&models.Sandbox{FolderID: new("test-folder"), FolderOwner: "admin",
+	h.db.Create(&models.Sandbox{ProjectID: new("test-project"), ProjectOwner: "admin",
 		Name: sbName, Purpose: "solo", Status: "running",
 		Host: "10.42.9.10", CodeServerPort: port, ACPPort: port,
 	})
@@ -671,7 +671,7 @@ func TestSandboxProxyErrorHandler(t *testing.T) {
 		"session": dialACP,
 		"ssh":     "127.0.0.1:1",
 	})
-	h.db.Create(&models.Sandbox{FolderID: new("test-folder"), FolderOwner: "admin",
+	h.db.Create(&models.Sandbox{ProjectID: new("test-project"), ProjectOwner: "admin",
 		Name: sbName, Purpose: "solo", Status: "running",
 		Host: "127.0.0.1", CodeServerPort: 1, ACPPort: 1,
 	})

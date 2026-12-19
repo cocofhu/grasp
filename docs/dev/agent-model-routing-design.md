@@ -13,7 +13,7 @@ Agent
  │                         └─ connection → ModelConnection + 模型 ID + 工具角色配置
  │                                           └─ Credential
 
-Project（仓库）
+Repository（仓库）
  └─ credentialId → 一个 Git / SSH Credential + 提交用户名、邮箱
 ```
 
@@ -37,13 +37,13 @@ Agent 向导使用“基础信息 → 工具与模型 → 确认创建”。编�
 
 ## 仓库 Git 授权
 
-Git 授权属于仓库（Project），不属于 Agent。仓库保存地址、默认分支、目录名、`credentialId`（GitHub / GitLab Token 或 SSH 密钥）以及提交用户名、邮箱。保存时校验凭据存在、未吊销、与地址的协议一致，Token 的 Host 与地址主机一致。
+Git 授权由仓库（Repository）管理。仓库保存地址、默认分支、目录名、`credentialId`（GitHub / GitLab Token 或 SSH 密钥）以及提交用户名、邮箱。保存时校验凭据存在、未吊销、与地址的协议一致，Token 的 Host 与地址主机一致。
 
 GitHub / GitLab 凭据保存 `host`，默认分别为 `https://github.com` / `https://gitlab.com`，也可填写自建站点及端口。Host 与 Token 在同一凭据中管理，不使用独立的 GitLab URL 凭据。
 
-工作流在 `defaults.repos` 绑定仓库（`{projectId, branch?}`，有序）；启动运行时可以传 `repos` 选择其中一部分并改分支，结果快照到 `Run.Repos`，省略时取全部绑定仓库。Solo 会话同样保存仓库快照。导入工作流时丢弃绑定，因为仓库 ID 只在本工作区有效。
+项目（Project）通过 `repos` 选择仓库，列表中的每项都包含 `repositoryId` 和可选的 `branch`。项目保存仓库地址、目录和分支。子工作区可以选择部分仓库或添加其他仓库。创建会话时通过 `projectId` 和 `spaceId` 定位工作区，按顺序记录已就绪的仓库。
 
-沙箱每次启动都按快照里的仓库实时读取凭据和提交身份：凭据以 `repo:<目录名>` 进入受限 catalog，只对该仓库地址生效；提交身份经 `GIT_REPO_AUTHORS` 写入各仓库的 `git config`。凭据失效时明确报错，不尝试其他账号，也不使用宿主环境中的 Token。仓库凭据参与沙箱 Git 指纹，变化时要求重新打开会话；工作流共享沙箱在节点切换时重新配置整组仓库凭据。
+沙箱启动时按仓库快照读取当前凭据和提交身份。凭据以 `repo:<目录名>` 进入受限目录，只对该仓库地址生效。提交身份经 `GIT_REPO_AUTHORS` 写入各仓库的 `git config`。凭据失效时明确报错，不尝试其他账号，也不使用宿主环境中的 Token。同一项目中的所有会话共享 Git 环境。
 
 ## 会话选择与历史交接
 

@@ -1,15 +1,15 @@
 ---
 title: Work on code with multiple agents
-navTitle: Folders and child workspaces
+navTitle: Projects and child workspaces
 description: Choose a shared directory or separate Git worktrees, prepare several repositories, recover from setup errors and review each merge.
 section: use
 order: 12
-keywords: [folders, workspaces, repositories, Git, worktrees, branches, handoff, merge, recovery]
+keywords: [projects, workspaces, repositories, Git, worktrees, branches, handoff, merge, recovery]
 ---
 
 ## Choose where to work {#choose}
 
-Suppose your storefront folder contains a web client and an API. Whether a second agent can see the changes you just made depends on the working directory.
+Suppose your storefront project contains a web client and an API. Whether a second agent can see the changes you just made depends on the working directory.
 
 | Goal | Where to start |
 | --- | --- |
@@ -17,16 +17,16 @@ Suppose your storefront folder contains a web client and an API. Whether a secon
 | Continue working on a prepared branch | Choose an existing workspace to keep its branch and local edits. |
 | Try a different API implementation and decide later whether to merge it | Create a child workspace with just the API repository. It gets a separate branch and worktree. |
 
-Each folder uses one sandbox. Chats keep their own messages, models and tool permissions. **Agents working in the same directory can edit the same file at the same time.** If you only want a review, state that in the request. Use separate worktrees when agents need to edit the same lines independently.
+Each project uses one sandbox. Chats keep their own messages, models and tool permissions. **Agents working in the same directory can edit the same file at the same time.** If you only want a review, state that in the request. Use separate worktrees when agents need to edit the same lines independently.
 
-A workspace sets the starting directory. A child workspace can still access other directories and services inside the sandbox. Create another folder for a separate environment. For a conversation without code, choose Personal space and skip repository selection.
+A workspace sets the starting directory. A child workspace can still access other directories and services inside the sandbox. Create another project for a separate environment. For a conversation without code, choose Personal space and skip repository selection.
 
 ## Prepare a child workspace {#create}
 
-1. Open **More actions** on a folder or existing child workspace and choose **New child workspace**.
+1. Open **More actions** on a project or existing child workspace and choose **New child workspace**.
 2. Name it, for example “Try a new checkout API”. Keep the parent’s ready repositories, change the selection or select none for an empty directory. The web form treats selected repositories as required. You can exclude a failed repository after creation.
 3. Leave **New branch** empty to generate a name from the workspace name. If the name is taken, Grasp tries suffixes such as `-2` and `-3`. You can also specify a shared name such as `experiment/checkout` or override it per repository.
-4. Check **Base branch or commit** for each repository. Leaving it blank tries local `main`, then `origin/main`, then the project’s default branch. Enter a branch or commit explicitly if you need to build on an earlier workspace’s work.
+4. Check **Base branch or commit** for each repository. Leaving it blank tries local `main`, then `origin/main`, then the repository’s default branch. Enter a branch or commit explicitly if you need to build on an earlier workspace’s work.
 5. Choose **Create**. If you selected repositories, you can chat when all required repositories and at least one repository overall are ready.
 
 A new worktree starts from a Git commit. Staged changes, local edits and untracked files stay in the original directory. Check the skipped changes in the workspace view or run `git status --short` in the original repository for the complete list.
@@ -35,7 +35,7 @@ Creating a workspace sends no message. You can open an empty chat yourself or as
 
 ## Copy local files and run setup {#setup}
 
-To copy selected ignored files, add a UTF-8 `.worktreeinclude` file to the repository in the folder’s **default directory**. Use one literal relative path per line. A directory includes its contents. For example, a project might list local test data and a generated configuration file.
+To copy selected ignored files, add a UTF-8 `.worktreeinclude` file to the repository in the project’s **default directory**. Use one literal relative path per line. A directory includes its contents. The following example includes local test data and a generated configuration file.
 
 ```text
 test-data/local/
@@ -44,7 +44,7 @@ config/dev.local.json
 
 Only regular files ignored by Git in both checkouts are copied. Existing files are preserved. Avoid secrets, absolute paths, `..`, `.git`, symbolic links, wildcards and negated patterns. Blank lines and lines starting with `#` are ignored. Keep the list within 64 KiB and 256 entries, with at most 1,024 files and 32 MiB of copied data.
 
-For dependency installation, open **View folder** or **View workspace**, find the repository, and save a trusted command such as `npm ci` under **Setup Script**. It applies to new worktrees of this repository in this folder. Clear and save to disable it. Keep secrets out of commands and logs.
+For dependency installation, open **View project** or **View workspace**, find the repository, and save a trusted command such as `npm ci` under **Setup Script**. It applies to new worktrees of this repository in this project. Clear and save to disable it. Keep secrets out of commands and logs.
 
 After file copying, the script runs in the new worktree using Bash with `-e` and `pipefail`. `GRASP_REPO_ROOT` points to the default checkout and `GRASP_WORKTREE_ROOT` to the new worktree. Scripts can contain up to 8 KiB and run for up to four minutes. The setup log shows the last 4 KiB of output. You can chat while setup runs or after a failure. Wait for it to finish before running dependent commands.
 
@@ -58,7 +58,7 @@ After file copying, the script runs in the new worktree using Bash with `-e` and
 
 ## Review and merge one repository at a time {#merge}
 
-1. Commit the changes to merge. Open **View workspace** on the child and choose a ready destination containing the same repository in this folder under **Merge into**.
+1. Commit the changes to merge. Open **View workspace** on the child and choose a ready destination containing the same repository in this project under **Merge into**.
 2. Check the repository’s status. Clean up local changes on both sides. If a conflict is predicted, reconcile the branches and review again. A conflict check leaves both worktrees untouched.
 3. Select **Review changes**. Check both branch names and commit IDs. The diff shows committed source changes since the common ancestor. If the diff is truncated, inspect it with `git diff TARGET...SOURCE` using the displayed commit IDs. The web client requires a complete review to enable merging.
 4. Choose **Confirm merge** for this repository. Review again if either branch or commit changed. The merge updates the local target branch and may create a merge commit. Push separately when ready.
@@ -67,8 +67,8 @@ If Git encounters a conflict during the merge itself, run `git status` in the **
 
 ## Hide or delete a workspace {#remove}
 
-Choose **Hide workspace** to tidy the sidebar and keep the files and conversations. Search **Hidden workspaces** and choose **Show in sidebar** to restore it. The folder’s default directory stays visible and cannot be deleted.
+Choose **Hide workspace** to tidy the sidebar and keep the files and conversations. Search **Hidden workspaces** and choose **Show in sidebar** to restore it. The project’s default directory stays visible and cannot be deleted.
 
 **Delete workspace** removes the selected working directories and keeps Git branches. Close active chats and wait for setup to finish. Commit or back up local work, including untracked and ignored files. Deletion stops on unverified paths or local changes. Recognized ignored dependency and cache directories may be removed.
 
-Check the affected list before confirming. By default, direct children move to the top of the folder with their descendants intact, and conversations in removed workspaces become read-only. You can separately opt to delete all nested workspaces and to permanently delete affected chats. If removal is interrupted, retry with the original choices.
+Check the affected list before confirming. By default, direct children move to the top of the project with their descendants intact, and conversations in removed workspaces become read-only. You can separately opt to delete all nested workspaces and to permanently delete affected chats. If removal is interrupted, retry with the original choices.

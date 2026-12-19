@@ -9,10 +9,10 @@ import { join } from 'node:path'
 const input = JSON.parse(await readFile(process.argv[2], 'utf8'))
 const { chromium } = createRequire(join(input.web, 'package.json'))('playwright')
 
-const folderName = 'Backend smoke folder'
+const projectName = 'Backend smoke project'
 const pages = [
   '/dashboard', '/artifacts', '/solo', '/agents',
-  '/sandboxes', '/notifications', '/stats', '/settings', '/settings/projects',
+  '/sandboxes', '/notifications', '/stats', '/settings', '/settings/repositories',
   '/settings/credentials', '/settings/audit', '/settings/account', '/settings/ssh-keys',
 ]
 
@@ -39,25 +39,25 @@ try {
   const me = await context.request.get(input.base + '/api/auth/me')
   assert.equal(me.status(), 200, 'session after first-run setup')
 
-  const folders = input.base + '/api/folders'
+  const projects = input.base + '/api/projects'
   const list = async () => {
-    const response = await context.request.get(folders)
-    assert.ok(response.ok(), 'list folders')
-    return (await response.json()).folders
+    const response = await context.request.get(projects)
+    assert.ok(response.ok(), 'list projects')
+    return (await response.json()).projects
   }
-  assert.equal((await list()).length, 1, 'one personal folder after setup')
+  assert.equal((await list()).length, 1, 'one personal project after setup')
   const requestId = randomUUID()
   const create = async () => {
-    const saved = await context.request.post(folders, {
-      data: { requestId, name: folderName, repos: [] },
+    const saved = await context.request.post(projects, {
+      data: { requestId, name: projectName, repos: [] },
     })
-    assert.ok(saved.ok(), `save folder: ${saved.status()} ${await saved.text()}`)
+    assert.ok(saved.ok(), `save project: ${saved.status()} ${await saved.text()}`)
     return (await saved.json()).id
   }
   const id = await create()
-  assert.ok(id, 'saved folder has an ID')
-  assert.equal(await create(), id, 'retry returns the original folder')
-  assert.equal((await list()).filter(folder => folder.id === id).length, 1, 'no duplicate folders')
+  assert.ok(id, 'saved project has an ID')
+  assert.equal(await create(), id, 'retry returns the original project')
+  assert.equal((await list()).filter(project => project.id === id).length, 1, 'no duplicate projects')
 
   for (const path of pages) {
     current = path
@@ -69,7 +69,7 @@ try {
     if (location.startsWith('/login')) failures.push(`${path}: redirected to the login page`)
     const text = (await page.locator('#app').innerText()).trim()
     if (text.length < 20) failures.push(`${path}: page did not render`)
-    if (path === '/dashboard' && !text.includes(folderName)) failures.push(`${path}: saved folder is not listed`)
+    if (path === '/dashboard' && !text.includes(projectName)) failures.push(`${path}: saved project is not listed`)
     if (failures.length > before) {
       await page.screenshot({ path: join(input.output, path.replaceAll('/', '_') + '.png'), fullPage: true })
     }

@@ -21,7 +21,7 @@
     "internal/plugintest",
     "internal/preview/previewtest",
     "internal/previewexpose/previewexposetest",
-    "internal/project/projecttest",
+    "internal/repositories/repositorytest",
     "internal/runtime/adaptertest",
     "internal/sandboxgw/sandboxtest",
     "internal/share/sharetest",

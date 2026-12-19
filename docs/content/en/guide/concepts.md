@@ -1,7 +1,7 @@
 ---
 title: Grasp core concepts
 navTitle: Core concepts
-description: Learn how folders, workspaces, conversations and tool permissions fit together.
+description: Learn how projects, workspaces, conversations and tool permissions fit together.
 section: start
 order: 30
 keywords: [agent, Solo, sandbox, artifact, MCP]
@@ -11,13 +11,17 @@ keywords: [agent, Solo, sandbox, artifact, MCP]
 
 An Agent specifies its coding tool, model choices, explicit instructions and tool grants. Each conversation tracks its own model selection, transcript and usage.
 
-## Folders and workspaces {#folders}
+## Projects and workspaces {#projects}
 
-A folder belongs to an account. It contains a default directory, optional repositories, child workspaces and conversations. Regular conversations appear directly under the folder. Child workspaces use independent Git worktrees and can have children of their own.
+A **project** belongs to an account and contains a default workspace, child workspaces and conversations. Each account starts with a project called Personal space.
+
+A **repository** stores the Git URL, default branch, commit identity and a reference to any access credential. A project can use several repositories. You can also chat without selecting one.
+
+A **workspace** sets the agent’s starting directory. Chats in the default workspace appear directly under the project. A child workspace creates a separate Git worktree for each selected repository and can have children of its own.
 
 ## Conversations and sandboxes {#sandboxes}
 
-A folder shares one active sandbox. Each conversation has its own chat process and tool token. Working directories select a starting location. Only put mutually trusted tasks in one folder because the filesystem and tools are shared.
+Conversations in the same project share one active sandbox. Each conversation has its own chat process and tool token. Working directories select a starting location. Only put mutually trusted tasks in one project because the filesystem and tools are shared.
 
 ### Paste into a remote desktop {#desktop-clipboard}
 
@@ -27,7 +31,7 @@ You can also open the toolbar's **Clipboard** dialog, enter or paste text, and c
 
 ## Review workspace changes {#workspace-changes}
 
-Review the branch, diff and untracked files per repository in Changes. Changes can come from multiple Agents and terminal commands. Simultaneous edits can overwrite each other. For isolation, [create a child workspace](/en/guide/workspaces/).
+Review the branch, diff and untracked files per repository in Changes. Changes can come from multiple Agents and terminal commands. Simultaneous edits can overwrite each other. To edit code independently, [create a child workspace](/en/guide/workspaces/). For a separate runtime environment, create a new project.
 
 ## @ references in chat {#references}
 

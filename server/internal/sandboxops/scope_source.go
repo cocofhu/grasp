@@ -9,7 +9,7 @@ import (
 	"gorm.io/gorm"
 )
 
-// SoloScopeSource verifies the individual bearer and its folder on every request.
+// SoloScopeSource verifies the individual bearer and its project on every request.
 func SoloScopeSource(db *gorm.DB, agents agentapi.Getter) mcp.ScopeSource {
 	residents, sessions := sandboxrecords.NewRecords(db), solo.NewRecords(db)
 	return func(runID string) (string, bool, bool) {
@@ -21,7 +21,7 @@ func SoloScopeSource(db *gorm.DB, agents agentapi.Getter) mcp.ScopeSource {
 			return "", false, true
 		}
 		sb, err := residents.Get(row.SandboxID)
-		if err != nil || sb.Status != models.SandboxStatusRunning || sb.CleanupPending || sb.FolderID == nil || *sb.FolderID != row.FolderID || sb.FolderOwner != row.UserID {
+		if err != nil || sb.Status != models.SandboxStatusRunning || sb.CleanupPending || sb.ProjectID == nil || *sb.ProjectID != row.ProjectID || sb.ProjectOwner != row.UserID {
 			return "", false, true
 		}
 		if agents != nil {

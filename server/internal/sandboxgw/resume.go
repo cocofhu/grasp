@@ -20,7 +20,7 @@ func (m *Manager) ResumePrepared(ctx context.Context, id string, spec Spec) (*Sa
 	if m.gw == nil {
 		return nil, fmt.Errorf("no gateway client")
 	}
-	if strings.TrimSpace(spec.ConfigHome) == "" && spec.Env["GRASP_FOLDER_RUNTIME"] != "1" {
+	if strings.TrimSpace(spec.ConfigHome) == "" && spec.Env["GRASP_PROJECT_RUNTIME"] != "1" {
 		return nil, fmt.Errorf("cold resume requires a prepared agent configuration")
 	}
 	current, err := m.gw.Get(ctx, id)

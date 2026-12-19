@@ -2,7 +2,7 @@ import { errorParams } from '@/lib/api/apiErrors'
 
 type Translate = (key: string, named?: Record<string, unknown>) => string
 
-/** Localizes a typed Solo / project API error by its code, else its message. */
+/** Localizes a typed Solo / repository API error by its code, else its message. */
 export function soloErrorText(e: unknown, t: Translate, te: (key: string) => boolean, locale = 'zh-CN'): string {
   const err = e as { code?: string; message?: string; params?: Record<string, unknown> } | null
   const key = `errors.${typeof err?.code === 'string' ? err.code : ''}`

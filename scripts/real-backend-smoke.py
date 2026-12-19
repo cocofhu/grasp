@@ -2,7 +2,7 @@
 """Drive the built web app against a real Grasp server in a real browser.
 
 Start the given server binary on SQLite with the given web build, then run
-real-backend-smoke.mjs: first-run setup through the login page, a folder
+real-backend-smoke.mjs: first-run setup through the login page, a project
 created twice with the same request ID, and every main page. A 5xx response, a page error or a
 page that does not render fails the check. No sandbox gateway is configured.
 """

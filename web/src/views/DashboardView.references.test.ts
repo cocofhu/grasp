@@ -34,14 +34,14 @@ vi.mock('@/lib/api/api', async () => {
     ...actual,
     api: {
       sendSoloTurn: mocks.sendSoloTurn,
-      listFolders: vi.fn(async () => ({
-        folders: [
+      listProjects: vi.fn(async () => ({
+        projects: [
           {
             id: 'f',
             name: 'web',
             personal: false,
             defaultSpaceId: 's',
-            spaces: [{ id: 's', folderId: 'f', ready: true, repos: [{ projectId: 'p1' }] }],
+            spaces: [{ id: 's', projectId: 'f', ready: true, repos: [{ repositoryId: 'p1' }] }],
           },
         ],
       })),
@@ -49,7 +49,7 @@ vi.mock('@/lib/api/api', async () => {
         { name: 'Solo', acpBackend: 'cursor' },
         { name: 'clarifier', capabilities: { interaction: 'clarify', tools: ['ask_question'] } },
       ]),
-      listProjects: vi.fn(async () => [
+      listRepositories: vi.fn(async () => [
         { id: 'p1', name: 'web', repoUrl: 'https://github.com/acme/web.git', defaultBranch: 'main' },
       ]),
       listSoloSessions: vi.fn(async () => ({ items: [], maxSandboxes: 5 })),
@@ -138,14 +138,14 @@ afterEach(() => {
 
 describe('home Solo composer @ references', () => {
   it.skipIf(withoutReference)(
-    'searches with the picked agent and projects and starts the session with the references',
+    'searches with the picked agent and repositories and starts the session with the references',
     async () => {
       const w = mountDashboard()
       await flushPromises()
       await typeAt(w, '参考 @登')
       expect(w.find('[data-testid="solo-reference-picker"]').exists()).toBe(true)
       expect(mocks.searchLaunchReferences).toHaveBeenCalledWith(
-        expect.objectContaining({ lane: 'solo', q: '登', agent: 'Solo', projects: ['p1'] }),
+        expect.objectContaining({ lane: 'solo', q: '登', agent: 'Solo', repositories: ['p1'] }),
         expect.anything(),
       )
       const ta = w.get('[data-testid="home-input"]')
@@ -158,7 +158,7 @@ describe('home Solo composer @ references', () => {
       await w.get('[data-testid="home-send"]').trigger('click')
       await flushPromises()
       expect(mocks.createSoloSession).toHaveBeenCalledWith(
-        expect.objectContaining({ agentName: 'Solo', folderId: 'f', spaceId: 's' }),
+        expect.objectContaining({ agentName: 'Solo', projectId: 'f', spaceId: 's' }),
       )
       expect(mocks.sendSoloTurn).toHaveBeenCalledWith(
         'new',

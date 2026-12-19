@@ -19,7 +19,7 @@ import (
 	"github.com/cocofhu/grasp/internal/soloflow"
 )
 
-var _ sandboxops.FolderRuntime = (*Service)(nil)
+var _ sandboxops.ProjectRuntime = (*Service)(nil)
 
 type sessionBridge struct {
 	sandboxID uint
@@ -72,7 +72,7 @@ func (s *Service) chatLocation(row soloapi.ChatBinding) (*sandboxrecord.Resident
 	if err != nil {
 		return nil, err
 	}
-	if row.ChatID == "" || (row.ToolToken == "" && !row.Closing) || row.FolderID == "" || sb.FolderID == nil || *sb.FolderID != row.FolderID || sb.FolderOwner != row.UserID || sb.CleanupPending {
+	if row.ChatID == "" || (row.ToolToken == "" && !row.Closing) || row.ProjectID == "" || sb.ProjectID == nil || *sb.ProjectID != row.ProjectID || sb.ProjectOwner != row.UserID || sb.CleanupPending {
 		return nil, errors.New("session does not own the selected environment")
 	}
 	return sb, nil
@@ -89,7 +89,7 @@ func (s *Service) authorizedChat(ctx context.Context, row soloapi.ChatBinding, a
 		return nil, err
 	}
 	if owner.Status != models.SandboxStatusRunning {
-		return nil, errors.New("folder environment is not running")
+		return nil, errors.New("project environment is not running")
 	}
 	if row.WorkDir == "" || path.IsAbs(row.WorkDir) || path.Clean(row.WorkDir) != row.WorkDir || row.WorkDir == ".." || strings.HasPrefix(row.WorkDir, "../") {
 		return nil, errors.New("invalid session directory")
@@ -253,7 +253,7 @@ func (s *Service) reconnectChat(ctx context.Context, row soloapi.ChatBinding, ag
 	return client, nil
 }
 
-// CloseChat revokes the session's scope without waking a sleeping folder.
+// CloseChat revokes the session's scope without waking a sleeping project.
 func (s *Service) CloseChat(ctx context.Context, row soloapi.ChatBinding) error {
 	if row.SandboxID == 0 || row.ChatID == "" || (row.ToolToken == "" && !row.Closing) {
 		return nil

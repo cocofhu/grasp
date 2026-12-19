@@ -352,9 +352,9 @@ func TestSandboxStopDestroyCleanup(t *testing.T) {
 		t.Fatal("destroy missing should error")
 	}
 
-	// CleanupIdle saves only the running folder, ignoring unowned guests.
-	folderID := "bulk"
-	db.Create(&models.Sandbox{Name: "grasp-sb-c", FolderID: &folderID, FolderOwner: "alice", Purpose: models.SandboxPurposeSolo, Status: "running"})
+	// CleanupIdle saves only the running project, ignoring unowned guests.
+	projectID := "bulk"
+	db.Create(&models.Sandbox{Name: "grasp-sb-c", ProjectID: &projectID, ProjectOwner: "alice", Purpose: models.SandboxPurposeSolo, Status: "running"})
 	ds.setStatus("grasp-sb-c", "running")
 	destroyed, _ := s.CleanupIdle(ctx, "alice")
 	if destroyed < 1 {

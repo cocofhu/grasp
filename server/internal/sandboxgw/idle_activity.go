@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-// RuntimeActivity includes all executing or queued turns. Folder runtimes
+// RuntimeActivity includes all executing or queued turns. Project runtimes
 // also count terminal commands and detached services in their workspaces.
 // Failure is deliberately unknown (an error), never evidence of inactivity.
 func (s *Sandbox) RuntimeActivity(ctx context.Context) (bool, error) {

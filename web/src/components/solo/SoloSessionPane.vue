@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import ConversationActions from '@/components/folders/ConversationActions.vue'
+import ConversationActions from '@/components/projects/ConversationActions.vue'
 import { useDraftDelivery } from '@/lib/solo/useDraftDelivery'
 import ArtifactFileAttachments from '@/components/chat/ArtifactFileAttachments.vue'
 import ChatFileAttachment from '@/components/chat/ChatFileAttachment.vue'
@@ -253,7 +253,7 @@ const editTargets = computed(() => {
   const seen = new Set<string>()
   const out: { id: string; name: string }[] = []
   for (const repo of repos.value) {
-    const id = repo.projectId?.trim()
+    const id = repo.repositoryId?.trim()
     if (!id || seen.has(id)) continue
     seen.add(id)
     out.push({ id, name: repo.name })
@@ -702,7 +702,7 @@ function turnInterrupted(turn: { status?: string; error?: string; streaming: boo
               <RouterLink
                 v-for="target in editTargets"
                 :key="target.id"
-                :to="`/settings/projects?edit=${target.id}`"
+                :to="`/settings/repositories?edit=${target.id}`"
                 class="solo-error-link"
                 :data-testid="`solo-error-edit-${target.id}`"
               >
@@ -825,7 +825,7 @@ function turnInterrupted(turn: { status?: string; error?: string; streaming: boo
                 <span>{{ failure.error }}</span>
               </p>
             </div>
-            <AppButton v-if="failure.unknown && !embedded" size="sm" variant="outline" :loading="delivery.checking.value.has(failure.id)" @click="delivery.check(failure.id)">{{ t('folders.check') }}</AppButton>
+            <AppButton v-if="failure.unknown && !embedded" size="sm" variant="outline" :loading="delivery.checking.value.has(failure.id)" @click="delivery.check(failure.id)">{{ t('projects.check') }}</AppButton>
             <AppButton
               v-if="!failure.unknown || embedded"
               size="sm"

@@ -90,13 +90,13 @@ func newStopFixture(t *testing.T) *stopFixture {
 	sbx.SetBackupStore(store)
 	exec := &workspaceExec{archive: "workspace-archive-v1"}
 	exec.install(t)
-	folderID := "folder"
-	row := models.Sandbox{FolderID: &folderID, FolderOwner: "alice", Name: "folder-sandbox", Purpose: models.SandboxPurposeSolo, Status: models.SandboxStatusRunning, Token: "folder-token", ACPPort: 34567}
+	projectID := "project"
+	row := models.Sandbox{ProjectID: &projectID, ProjectOwner: "alice", Name: "project-sandbox", Purpose: models.SandboxPurposeSolo, Status: models.SandboxStatusRunning, Token: "project-token", ACPPort: 34567}
 	if err := db.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}
 	ds.setStatus(row.Name, "running")
-	chat := models.SoloSession{ID: "chat-a", UserID: "alice", AgentName: "agentA", FolderID: folderID, SpaceID: "default", WorkDir: ".", ChatID: "a", ToolToken: "a-token", SandboxID: row.ID, Status: models.SoloStatusRunning}
+	chat := models.SoloSession{ID: "chat-a", UserID: "alice", AgentName: "agentA", ProjectID: projectID, SpaceID: "default", WorkDir: ".", ChatID: "a", ToolToken: "a-token", SandboxID: row.ID, Status: models.SoloStatusRunning}
 	if err := db.Create(&chat).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -124,7 +124,7 @@ func (f *stopFixture) stop(t *testing.T) models.SoloSession {
 		t.Fatal(err)
 	}
 	if f.recovery(t).Status != models.SandboxStatusStopped {
-		t.Fatal("folder was not saved")
+		t.Fatal("project was not saved")
 	}
 	return f.waitStatus(t, models.SoloStatusRunning)
 }
@@ -185,7 +185,7 @@ func TestRotatedChatRejectsDelayedBindAndIgnoresDelayedClose(t *testing.T) {
 	}
 }
 
-func TestRestoreFolderRetainsDirtyWorkspaceAndUsesNoAgent(t *testing.T) {
+func TestRestoreProjectRetainsDirtyWorkspaceAndUsesNoAgent(t *testing.T) {
 	f := newStopFixture(t)
 	f.stop(t)
 	saved := f.recovery(t)
@@ -197,11 +197,11 @@ func TestRestoreFolderRetainsDirtyWorkspaceAndUsesNoAgent(t *testing.T) {
 		t.Fatalf("restored=%v", restored)
 	}
 	if got := f.recovery(t); got.Status != models.SandboxStatusRunning || got.ID != saved.ID || got.Token != saved.Token {
-		t.Fatal("folder identity changed on resume")
+		t.Fatal("project identity changed on resume")
 	}
 }
 
-func TestFailedFolderSaveLeavesWorkspaceLive(t *testing.T) {
+func TestFailedProjectSaveLeavesWorkspaceLive(t *testing.T) {
 	f := newStopFixture(t)
 	f.exec.failTar = true
 	if err := f.sbx.Stop(t.Context(), f.recovery(t).ID); err == nil {
@@ -212,7 +212,7 @@ func TestFailedFolderSaveLeavesWorkspaceLive(t *testing.T) {
 	}
 }
 
-func TestCorruptFolderArchiveNeverStartsOrDeletesTheSavedPoint(t *testing.T) {
+func TestCorruptProjectArchiveNeverStartsOrDeletesTheSavedPoint(t *testing.T) {
 	f := newStopFixture(t)
 	f.stop(t)
 	before := f.recovery(t)

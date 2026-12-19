@@ -21,7 +21,7 @@ Always use `production` for shared, remote, or production deployments.
 
 ## Login accounts {#accounts}
 
-Accounts are stored in the Grasp database. Web sessions (`/api`) and the SSH gateway share these accounts. Folders belong to individual accounts. Chats in one folder share a sandbox. Use separate folders for workloads with different trust requirements.
+Accounts are stored in the Grasp database. Web sessions (`/api`) and the SSH gateway share these accounts. Projects belong to individual accounts. Chats in one project share a sandbox. Use separate projects for workloads with different trust requirements.
 
 1. Start a fresh deployment with an empty database, then issue a one-time installation code from the deployment terminal:
 

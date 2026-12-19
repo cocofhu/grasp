@@ -11,10 +11,10 @@ import (
 	soloapi "github.com/cocofhu/grasp/internal/solo/api"
 )
 
-// FolderRuntime separates compute ownership from a chat's native execution.
-// A caller must resolve the folder and authorize the conversation first.
-type FolderRuntime interface {
-	FolderSandbox(ctx context.Context, user, folderID string, repos []models.SessionRepo) (*sandboxrecord.Resident, error)
+// ProjectRuntime separates compute ownership from a chat's native execution.
+// A caller must resolve the project and authorize the conversation first.
+type ProjectRuntime interface {
+	ProjectSandbox(ctx context.Context, user, projectID string, repos []models.SessionRepo) (*sandboxrecord.Resident, error)
 	BindChat(context.Context, soloapi.ChatBinding, agentapi.Agent, string) (map[string]string, error)
 	CloseChat(context.Context, soloapi.ChatBinding) error
 	SessionClient(sessionID string) *sandbox.ACPClient

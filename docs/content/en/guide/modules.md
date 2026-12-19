@@ -65,7 +65,7 @@ The code lives in `server/`: a Go service using Gin for HTTP and GORM for data a
 
 ### Orchestration and sessions {#server-orchestration}
 
-The `folders` module manages directories, repository checkouts, setup, merges and removal. `sandboxops` allocates a sandbox per folder and binds native chats. `solo` stores conversations and source IDs, `soloflow` opens sessions and dispatches tasks, `chatsession` owns queues and delivery receipts, and `mcp` verifies tool grants.
+The `repositories` module stores Git repository settings. The `projects` module manages workspaces, repository checkouts, setup, merges and removal. `sandboxops` allocates a sandbox per project and binds native chats. `solo` stores conversations and source IDs, `soloflow` opens sessions and dispatches tasks, `chatsession` owns queues and delivery receipts, and `mcp` verifies tool grants.
 
 
 | Package | Responsibility |

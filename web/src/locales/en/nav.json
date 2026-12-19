@@ -23,7 +23,7 @@
     "audit": "Audit",
     "sharedAgent": "Agent defaults",
     "credentials": "Credentials",
-    "projects": "Repositories",
+    "repositories": "Repositories",
     "sshKeys": "SSH keys"
   }
 }

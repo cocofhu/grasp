@@ -8,10 +8,10 @@ import (
 )
 
 func (s *Service) prepareRecoveryInputs(row *sandboxrecord.Resident) (sandbox.Spec, error) {
-	if row.FolderID == nil || row.FolderOwner == "" {
-		return sandbox.Spec{}, errors.New("sandbox has no folder owner")
+	if row.ProjectID == nil || row.ProjectOwner == "" {
+		return sandbox.Spec{}, errors.New("sandbox has no project owner")
 	}
-	spec, err := s.folderSpec(row, true)
+	spec, err := s.projectSpec(row, true)
 	if err == nil {
 		row.GitBindingsFingerprint = gitBindingsFingerprint(spec.GitCredentials)
 	}

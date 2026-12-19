@@ -11,8 +11,8 @@ import (
 // PinPreview checks the chat's ownership and current resident at write time.
 func (s *Records) PinPreview(ctx context.Context, chat api.ChatBinding, name string) error {
 	result := s.db.For(ctx).WithContext(ctx).Model(&models.SoloSession{}).
-		Where("id = ? AND user_id = ? AND folder_id = ? AND sandbox_id = ? AND status = ?",
-			chat.ID, chat.UserID, chat.FolderID, chat.SandboxID, models.SoloStatusRunning).
+		Where("id = ? AND user_id = ? AND project_id = ? AND sandbox_id = ? AND status = ?",
+			chat.ID, chat.UserID, chat.ProjectID, chat.SandboxID, models.SoloStatusRunning).
 		UpdateColumn("preview_artifact", name)
 	if result.Error != nil {
 		return result.Error

@@ -19,11 +19,11 @@ func (h *Handlers) ListMCPPresets(c *gin.Context) {
 }
 
 func (h *Handlers) canWriteSandboxClipboard(row *sandboxapi.ConnectionRecord, username string) bool {
-	if row == nil || username == "" || row.FolderOwner != username {
+	if row == nil || username == "" || row.ProjectOwner != username {
 		return false
 	}
 	current, err := h.Sbx.ConnectionRecord(row.ID)
-	return err == nil && current != nil && current.FolderOwner == username && current.Name == row.Name && current.Running
+	return err == nil && current != nil && current.ProjectOwner == username && current.Name == row.Name && current.Running
 }
 
 // desktopSandbox resolves the sandbox for the desktop routes. Solo sandboxes
@@ -43,7 +43,7 @@ func (h *Handlers) desktopSandbox(c *gin.Context) (*sandboxapi.ConnectionRecord,
 		writeError(c, apperr.New(http.StatusNotFound, apperr.SandboxNotFound, "sandbox not found", map[string]any{"sandbox": id}))
 		return nil, false
 	}
-	if user := sessionUsername(c); row.FolderOwner == "" || row.FolderOwner != user {
+	if user := sessionUsername(c); row.ProjectOwner == "" || row.ProjectOwner != user {
 		writeError(c, apperr.New(http.StatusNotFound, apperr.SandboxNotFound, "sandbox not found", map[string]any{"sandbox": id}))
 		return nil, false
 	}

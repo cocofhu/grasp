@@ -42,7 +42,7 @@ function mountLauncher() {
   return launcher
 }
 
-const space = { folderId: 'folder', id: 'space', name: 'Workspace', ready: true, repos: [] }
+const space = { projectId: 'project', id: 'space', name: 'Workspace', ready: true, repos: [] }
 const draft = (text: string) => ({ text, tokens: [], picks: [], images: [] })
 describe('useSoloLauncher', () => {
   beforeAll(() => loadAppMessages())
@@ -292,7 +292,7 @@ describe('useSoloLauncher', () => {
     expect(launcher.modelChoices.value).toMatchObject([{ id: '', name: 'Cursor daily', hint: '交给编码工具选择', vendor: 'cursor', backend: true, unavailable: false }])
     await launcher.start(space, draft('Let the tool choose'))
     const body = mocks.createSoloSession.mock.calls.at(-1)?.[0]
-    expect(body).toMatchObject({ agentName: 'Solo', folderId: 'folder' })
+    expect(body).toMatchObject({ agentName: 'Solo', projectId: 'project' })
     expect(body).not.toHaveProperty('initialModelId')
     expect(body).not.toHaveProperty('reasoningEffort')
   })
@@ -304,7 +304,7 @@ describe('useSoloLauncher', () => {
     const row = await launcher.start(space, draft(visible))
     expect(row?.id).toBe('s1')
     const requestId = mocks.createSoloSession.mock.calls[0]![0].requestId
-    expect(mocks.createSoloSession).toHaveBeenCalledWith({ requestId, agentName: 'coder', folderId: 'folder', spaceId: 'space', title: undefined })
+    expect(mocks.createSoloSession).toHaveBeenCalledWith({ requestId, agentName: 'coder', projectId: 'project', spaceId: 'space', title: undefined })
     expect(mocks.sendSoloTurn).toHaveBeenCalledWith('s1', { clientMessageId: expect.any(String), text: visible, references: [], images: [] })
     expect(mocks.sendSoloTurn.mock.calls[0]?.[1]?.clientMessageId).not.toBe(requestId)
   })

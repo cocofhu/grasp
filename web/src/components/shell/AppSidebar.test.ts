@@ -8,8 +8,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import common from '@/locales/zh-CN/common.json'
 import pages from '@/locales/zh-CN/pages.json'
 import shell from '@/locales/zh-CN/shell.json'
-import folders from '@/locales/zh-CN/folders.json'
-import enFolders from '@/locales/en/folders.json'
+import projects from '@/locales/zh-CN/projects.json'
+import enProjects from '@/locales/en/projects.json'
 import nav from '@/locales/zh-CN/nav.json'
 import enCommon from '@/locales/en/common.json'
 import enPages from '@/locales/en/pages.json'
@@ -41,7 +41,7 @@ function mountSidebar() {
   const i18n = createI18n({
     legacy: false,
     locale: 'zh-CN',
-    messages: { 'zh-CN': { ...common, ...pages, ...shell, ...nav, ...folders } },
+    messages: { 'zh-CN': { ...common, ...pages, ...shell, ...nav, ...projects } },
   })
   return mount(AppSidebar, {
     global: {
@@ -97,7 +97,7 @@ describe('AppSidebar', () => {
     const i18n = createI18n({
       legacy: false,
       locale: 'en',
-      messages: { en: { ...enCommon, ...enPages, ...enShell, ...enNav, ...enFolders } },
+      messages: { en: { ...enCommon, ...enPages, ...enShell, ...enNav, ...enProjects } },
     })
     const wrapper = mount(AppSidebar, {
       global: {
@@ -198,7 +198,7 @@ describe('AppSidebar', () => {
     const i18n = createI18n({
       legacy: false,
       locale: 'zh-CN',
-      messages: { 'zh-CN': { ...common, ...pages, ...shell, ...nav, ...folders } },
+      messages: { 'zh-CN': { ...common, ...pages, ...shell, ...nav, ...projects } },
     })
     const wrapper = mount(AppSidebar, {
       global: {
