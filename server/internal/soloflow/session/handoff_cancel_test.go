@@ -1,15 +1,69 @@
 package session
 
 import (
+	"encoding/json"
 	"errors"
 	"sync/atomic"
 	"testing"
 
 	"gorm.io/gorm"
 
+	"github.com/cocofhu/grasp/internal/chatsession"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/solo/api"
 )
+
+// The HTTP listener accepts cancellation before the startup sweep has a worker
+// to settle a handoff that was preparing its sandbox during shutdown.
+func TestHandoffCancelBeforeRecovery(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		marker *string
+		status models.SoloMessageStatus
+		want   api.TurnState
+	}{
+		{name: "preparing", marker: new(""), want: api.TurnStopped},
+		{name: "dispatched", want: api.TurnRecorded},
+		{name: "already failed", marker: new(""), status: models.SoloMessageStatusFailed, want: api.TurnFailed},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, row := readySource(t)
+			msg := models.SoloMessage{ID: "first", SessionID: row.ID, Role: models.SoloMessageRoleUser, Content: "review", Status: tc.status}
+			if err := s.db.Create(&msg).Error; err != nil {
+				t.Fatal(err)
+			}
+			payload, err := json.Marshal(&soloTurn{ID: msg.ID, Text: msg.Content, HandoffContextID: tc.marker})
+			if err != nil {
+				t.Fatal(err)
+			}
+			active := chatsession.PendingTurn{ID: msg.ID, Started: true, Payload: payload}
+			if err := s.runtime.PendingStore().Save(soloPendingSurface, row.ID, []chatsession.PendingTurn{active}); err != nil {
+				t.Fatal(err)
+			}
+
+			restarted := NewSoloService(s.db, s.sbx, s.agents, s.repositories)
+			restarted.SetProjects(s.projects, s.env)
+			if tc.want == api.TurnStopped {
+				restore := injectSoloRestoreFailure(t, s.db, "clear")
+				err = restarted.Cancel(row.ID, row.UserID)
+				restore()
+				states, readErr := restarted.SavedTurnStates(t.Context(), row.ID, []string{msg.ID})
+				if err == nil || readErr != nil || states[msg.ID] != api.TurnRecorded || !restarted.runtime.Deferred(row.ID) {
+					t.Fatalf("failed clear did not roll back: %v, %v, %v", err, states, readErr)
+				}
+			}
+			if err := restarted.Cancel(row.ID, row.UserID); err != nil {
+				t.Fatal(err)
+			}
+			restarted.RestoreQueuedTurns()
+			states, err := restarted.TurnStates(t.Context(), row.ID, row.UserID, []string{msg.ID})
+			pending, _ := pendingTurnCount(t, restarted, row.ID)
+			if err != nil || states[msg.ID] != tc.want || pending != 0 || restarted.findQueue(row.ID) != nil {
+				t.Fatalf("after cancel: got %v, want %v, pending=%d, err=%v", states, tc.want, pending, err)
+			}
+		})
+	}
+}
 
 func TestHandoffCancelBeforeDispatch(t *testing.T) {
 	for _, tc := range []struct {

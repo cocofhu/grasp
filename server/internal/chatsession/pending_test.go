@@ -213,7 +213,7 @@ func TestPendingStoreKeepsOrderAndEnqueueTime(t *testing.T) {
 	if !again[0].EnqueuedAt.Equal(enqueued) {
 		t.Fatalf("rewrite moved the enqueue time from %v to %v", enqueued, again[0].EnqueuedAt)
 	}
-	if err := store.Clear("test", "k1"); err != nil {
+	if err := store.Clear("test", "k1", nil); err != nil {
 		t.Fatal(err)
 	}
 	sessions, _, _ = store.Load("test")

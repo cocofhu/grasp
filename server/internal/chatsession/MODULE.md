@@ -33,7 +33,7 @@ None.
 
 Only a matching steering claim can return an undelivered item to the queue. A failed release records non-delivery for recovery. Queue order and cancellation also cover pending releases.
 
-When a waiting input already has a transcript row, `PendingStore.Save` calls the owner's discard hook in the FIFO transaction. Removing a waiter and marking its input stopped succeed or roll back together. Active turns keep their normal worker finalization.
+When a waiting input already has a transcript row, `PendingStore.Save` calls the owner's discard hook in the FIFO transaction. Removing a waiter and marking its input stopped succeed or roll back together. A live worker finalizes its active turn. When clearing a queue before recovery, the owner can identify an active turn that never reached the Agent and settle it in the same transaction.
 
 `CheckpointActive` persists a replacement for the current turn under the queue lock. A failed write leaves the active item unchanged. A successful checkpoint survives subsequent queue edits.
 

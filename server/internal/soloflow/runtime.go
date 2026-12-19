@@ -300,7 +300,7 @@ func (r *Runtime[C]) restoreSessionLocked(id string, stored []chatsession.Pendin
 		}
 	}
 	if err != nil || target.Status == models.SoloStatusStopping || target.Status == models.SoloStatusStopped || target.Status == models.SoloStatusClosed || target.Status == models.SoloStatusError {
-		_ = r.clearDeferredLocked(id)
+		_ = r.clearDeferredLocked(id, undispatchedHandoff)
 		return
 	}
 	if r.ports.SandboxState != nil && target.SandboxID != 0 {
@@ -314,7 +314,7 @@ func (r *Runtime[C]) restoreSessionLocked(id string, stored []chatsession.Pendin
 		return
 	}
 	if len(turns) == 0 {
-		_ = r.clearDeferredLocked(id)
+		_ = r.clearDeferredLocked(id, nil)
 		return
 	}
 	delete(r.deferredRestores, id)
@@ -404,11 +404,16 @@ func (r *Runtime[C]) ClearDeferred(id string) error {
 	if !r.deferredRestores[id] && !r.soloScanFailed {
 		return nil
 	}
-	return r.clearDeferredLocked(id)
+	return r.clearDeferredLocked(id, undispatchedHandoff)
 }
 
-func (r *Runtime[C]) clearDeferredLocked(id string) error {
-	if err := r.pending.Clear(PendingSurface, id); err != nil {
+func undispatchedHandoff(payload []byte) bool {
+	var q Turn
+	return json.Unmarshal(payload, &q) == nil && q.HandoffContextID != nil && q.ResumeStartedAt.IsZero()
+}
+
+func (r *Runtime[C]) clearDeferredLocked(id string, undispatched func([]byte) bool) error {
+	if err := r.pending.Clear(PendingSurface, id, undispatched); err != nil {
 		log.Warn().Err(err).Str("session", id).Msg("solo: clear deferred queue failed")
 		return apperr.Wrap(err, http.StatusServiceUnavailable, apperr.APIServiceUnavailable, "could not clear the message queue", nil)
 	}

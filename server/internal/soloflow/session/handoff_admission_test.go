@@ -13,17 +13,28 @@ import (
 )
 
 func TestHandoffUserMessageFailureRollsBackAndRetriesAfterRestart(t *testing.T) {
+	for _, tc := range []struct {
+		name, reject string
+	}{
+		{"insert error", "RAISE(ABORT, 'user message insert failed')"},
+		{"no row inserted", "RAISE(IGNORE)"},
+	} {
+		t.Run(tc.name, func(t *testing.T) { checkHandoffInsertFailure(t, tc.reject) })
+	}
+}
+
+func checkHandoffInsertFailure(t *testing.T, reject string) {
+	t.Helper()
 	s, source := readySource(t)
 	setGrants(t, s, "agent_handoff")
 	chat := newRestoreChat(false)
 	s.SetChatterForTest(chat)
-	var injected atomic.Bool
-	if err := s.db.Callback().Create().Before("gorm:create").Register("test:fail-first-user", func(tx *gorm.DB) {
-		msg, ok := tx.Statement.Dest.(*models.SoloMessage)
-		if ok && msg.Role == models.SoloMessageRoleUser && injected.CompareAndSwap(false, true) {
-			_ = tx.AddError(errors.New("user message insert failed"))
-		}
-	}); err != nil {
+	// Exercise SQLite itself, including a skipped insert that returns no error.
+	if err := s.db.Exec(`CREATE TRIGGER reject_handoff BEFORE INSERT ON solo_messages
+		WHEN NEW.role = 'user' AND EXISTS (
+			SELECT 1 FROM solo_sessions WHERE id = NEW.session_id AND source_session_id <> ''
+		)
+		BEGIN SELECT ` + reject + `; END`).Error; err != nil {
 		t.Fatal(err)
 	}
 
@@ -31,14 +42,17 @@ func TestHandoffUserMessageFailureRollsBackAndRetriesAfterRestart(t *testing.T) 
 	args := map[string]any{"requestId": "stable", "agentName": source.AgentName, "prompt": prompt}
 	out, err := s.WorkspaceTool(t.Context(), source.ID, source.ToolToken, "agent_handoff", args)
 	waitFor(t, "failed handoff idle", func() bool { return s.ActiveCount() == 0 })
-	if !injected.Load() || err == nil || out != "" {
-		t.Fatalf("user insert failure injected=%t, handoff returned %q, %v", injected.Load(), out, err)
+	if err == nil || out != "" {
+		t.Fatalf("handoff accepted a missing user message: %q, %v", out, err)
 	}
 	assertSettledHandoffRows(t, s.db, 0)
 	if seen := chat.seen(); len(seen) != 0 {
 		t.Fatalf("failed handoff ran %v", seen)
 	}
 
+	if err := s.db.Exec("DROP TRIGGER reject_handoff").Error; err != nil {
+		t.Fatal(err)
+	}
 	restarted := NewSoloService(s.db, s.sbx, s.agents, s.repositories)
 	restarted.SetProjects(s.projects, s.env)
 	restarted.SetChatterForTest(chat)

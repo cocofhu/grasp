@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/rs/zerolog/log"
@@ -36,10 +37,18 @@ func (s *Records) RecordPreparationFailure(ctx context.Context, sessionID, turnI
 // opening the session. The new session already has its activity timestamp
 // and has no references to pin or pending context reset.
 func (s *Records) SaveHandoffMessage(ctx context.Context, row *models.SoloSession, turnID, text string) error {
-	return s.db.For(ctx).WithContext(ctx).Create(&models.SoloMessage{
+	result := s.db.For(ctx).WithContext(ctx).Create(&models.SoloMessage{
 		ID: turnID, SessionID: row.ID, ContextID: row.ContextID,
 		Role: models.SoloMessageRoleUser, Content: text,
-	}).Error
+	})
+	if result.Error != nil {
+		return result.Error
+	}
+	// The worker reuses this row. A skipped insert must abort admission too.
+	if result.RowsAffected != 1 {
+		return errors.New("handoff user message was not inserted")
+	}
+	return nil
 }
 
 // SaveUserMessage persists the user row, pinning its references first.
