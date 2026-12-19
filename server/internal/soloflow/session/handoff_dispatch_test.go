@@ -3,6 +3,7 @@ package session
 import (
 	"context"
 	"encoding/json"
+	"sync"
 	"sync/atomic"
 	"testing"
 
@@ -159,4 +160,52 @@ func checkHandoffRestart(t *testing.T, dispatched, stop bool) {
 		rows[1].TurnID != turn.ID || rows[1].Status != models.SoloMessageStatusStopped || len(after.seen()) != 0 {
 		t.Fatalf("replayed a stopped or dispatched turn: %v, %+v, %v", after.seen(), rows, err)
 	}
+}
+
+type pausedHandoff struct {
+	SoloResidents
+	entered, release chan struct{}
+}
+
+func (g *pausedHandoff) EnsureSoloRunning(ctx context.Context, id uint) error {
+	close(g.entered)
+	<-g.release
+	return g.SoloResidents.EnsureSoloRunning(ctx, id)
+}
+
+func TestOverlappingControllersDispatchOnce(t *testing.T) {
+	s, source := readySource(t)
+	setGrants(t, s, "agent_handoff")
+	gate := &pausedHandoff{s.sbx, make(chan struct{}), make(chan struct{})}
+	old := NewSoloService(s.db, gate, s.agents, s.repositories)
+	old.SetProjects(s.projects, s.env)
+	before, after := newRestoreChat(false), newRestoreChat(true)
+	old.SetChatterForTest(before)
+	target := runWorkspaceTool(t, old, source, "agent_handoff", map[string]any{"agentName": source.AgentName, "prompt": "review"})
+	id := target.TargetSessionID
+	release := sync.OnceFunc(func() { close(gate.release) })
+	defer release()
+	waitFor(t, "first controller preparing", func() bool {
+		select {
+		case <-gate.entered:
+			return true
+		default:
+			return false
+		}
+	})
+	restarted := NewSoloService(s.db, s.sbx, s.agents, s.repositories)
+	restarted.SetProjects(s.projects, s.env)
+	restarted.SetChatterForTest(after)
+	resumed := sync.OnceFunc(func() { close(after.release) })
+	defer resumed()
+	restarted.RestoreQueuedTurns()
+	waitFor(t, "second controller dispatched", func() bool { return len(after.seen()) == 1 })
+	release()
+	waitFor(t, "superseded controller retired", old.findQueue(id).Idle)
+	if n, active := pendingTurnCount(t, restarted, id); n != 1 || active != 1 || len(before.seen()) != 0 {
+		t.Fatalf("stale dispatch %v, remaining %d/%d", before.seen(), n, active)
+	}
+	resumed()
+	waitFor(t, "winner completed", restarted.findQueue(id).Idle)
+	assertCompletedHandoff(t, restarted, id, source.UserID, "review", after.seen())
 }

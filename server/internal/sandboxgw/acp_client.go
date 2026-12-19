@@ -51,12 +51,16 @@ const (
 )
 
 var (
+	ErrResumePending      = acp.ErrResumePending
 	ErrTurnUnavailable    = acp.ErrTurnUnavailable
 	ErrConnClosed         = acp.ErrConnClosed
 	ErrChatIdle           = acp.ErrChatIdle
 	ErrAgentStuck         = acp.ErrAgentStuck
 	ErrSandboxTurnTimeout = acp.ErrSandboxTurnTimeout
 )
+
+// WithCancelOnResume restricts a saved cancellation to its original operation.
+func WithCancelOnResume(ctx context.Context) context.Context { return acp.WithCancelOnResume(ctx) }
 
 // WithTurnID correlates a stored user message with its bridge operation.
 func WithTurnID(ctx context.Context, id string) context.Context {

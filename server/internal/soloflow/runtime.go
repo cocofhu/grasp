@@ -242,7 +242,8 @@ func (r *Runtime[C]) AdmitFirst(id string, turn *Turn, publish func(save func(co
 	}); err != nil {
 		return err
 	}
-	r.ports.QueueOf(r.acquireLocked(id)).Restore([]*Turn{turn})
+	turn.Claim = uuid.NewString()
+	r.ports.QueueOf(r.acquireLocked(id)).RestoreSaved([]*Turn{turn}, []chatsession.PendingTurn{entry})
 	return nil
 }
 
@@ -373,7 +374,7 @@ func (r *Runtime[C]) restoreSession(id string, stored []chatsession.PendingTurn)
 		_ = r.clearDeferredLocked(id, nil)
 		return
 	}
-	r.ports.QueueOf(r.acquireLocked(id)).Restore(turns)
+	r.ports.QueueOf(r.acquireLocked(id)).RestoreSaved(turns, stored)
 	r.finishRecovery(id)
 	log.Info().Str("session", id).Int("turns", len(turns)).Msg("solo: queued turns restored")
 }
@@ -402,6 +403,9 @@ func (r *Runtime[C]) interruptedTurns(id string, stored []chatsession.PendingTur
 				continue
 			}
 		}
+		// Change the activation payload so that a former worker cannot
+		// checkpoint dispatch, clear the queue or overwrite the result.
+		q.Claim = uuid.NewString()
 		turns = append(turns, &q)
 	}
 	return turns, nil
@@ -477,6 +481,14 @@ func (r *Runtime[C]) CancelDeferred(id string) error {
 			return true, nil
 		})
 	}
+	return r.clearDeferredLocked(id, undispatchedHandoff)
+}
+
+// ClearStopped also checks disk after the startup scan: another process
+// may have left a pending row not known to the in-memory registry.
+func (r *Runtime[C]) ClearStopped(id string) error {
+	_, unlock := r.lockSession(id)
+	defer unlock()
 	return r.clearDeferredLocked(id, undispatchedHandoff)
 }
 

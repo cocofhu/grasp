@@ -216,10 +216,15 @@ func (s *Service) ResumeTurn(ctx context.Context, row soloapi.ChatBinding, agent
 	}
 	client, err := s.reconnectChat(ctx, row, agent, execution)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, errors.Join(sandbox.ErrResumePending, err)
 	}
 	defer s.MarkModelActivity(row.SandboxID)
 	result, err := client.ResumeTurn(ctx, turnID, onEvent)
+	if errors.Is(err, sandbox.ErrResumePending) || ctx.Err() == nil && !errors.Is(err, sandbox.ErrTurnUnavailable) &&
+		(result == nil || result.Interrupted && result.StopReason == sandbox.ACPStopUnset) {
+		s.detachSession(row.ID, client)
+		return nil, nil, errors.Join(sandbox.ErrResumePending, err)
+	}
 	if err != nil {
 		s.detachSession(row.ID, client)
 	}

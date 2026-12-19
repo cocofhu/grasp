@@ -52,10 +52,15 @@ func unfinishedTurnStart(db *gorm.DB, sessionID, turnID string) (time.Time, erro
 
 // StopPreparingInput persists cancellation before dispatch. A replaced
 // worker must not overwrite a reply already settled by its successor.
-func (s *Records) StopPreparingInput(sessionID, turnID string) error {
+func (s *Records) StopPreparingInput(sessionID, turnID string, claim ...string) error {
 	return s.connection().Transaction(func(tx *gorm.DB) error {
 		if err := lockTurnSession(tx, sessionID); err != nil {
 			return err
+		}
+		if ok, err := s.ownsTurn(tx, sessionID, turnID, claim); err != nil {
+			return err
+		} else if !ok {
+			return errors.New("turn ownership changed")
 		}
 		started, err := unfinishedTurnStart(tx, sessionID, turnID)
 		if err != nil || started.IsZero() {
@@ -78,6 +83,11 @@ func (s *Records) StopPreparingInput(sessionID, turnID string) error {
 // SettleInterruptedTurn closes a turn the restart cut off. It reports false
 // when the turn never reached the transcript, so it can simply run again.
 func (s *Records) SettleInterruptedTurn(sessionID, turnID string) (bool, error) {
+	return s.SettleOwnedTurn(sessionID, turnID, "")
+}
+
+// SettleOwnedTurn checks the observer's claim before recording a lost operation.
+func (s *Records) SettleOwnedTurn(sessionID, turnID, claim string) (bool, error) {
 	var user models.SoloMessage
 	db := s.connection()
 	if err := db.First(&user, "id = ? AND session_id = ?", turnID, sessionID).Error; err != nil {
@@ -92,6 +102,9 @@ func (s *Records) SettleInterruptedTurn(sessionID, turnID string) (bool, error) 
 	reason := prompts.Text(s.SessionLanguage(sessionID), prompts.StatusRestartStopped, nil)
 	return true, db.Transaction(func(tx *gorm.DB) error {
 		if err := lockTurnSession(tx, sessionID); err != nil {
+			return err
+		}
+		if ok, err := s.ownsTurn(tx, sessionID, turnID, []string{claim}); err != nil || !ok {
 			return err
 		}
 		return stopInterruptedTurn(tx, user, reason)

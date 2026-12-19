@@ -166,3 +166,24 @@ func checkHandoffCancellation(t *testing.T, remove, failUpdate bool) {
 	waitFor(t, "cancelled handoff idle", s.findQueue(id).Idle)
 	check(api.TurnStopped, 0)
 }
+
+func TestStopRetriesFailedRecoveryCleanup(t *testing.T) {
+	s, row, turnID := savedHandoffForCancel(t, new(""), "")
+	restore := injectSoloRestoreFailure(t, s.db, "clear")
+	_, err := s.Stop(t.Context(), row.ID, row.UserID)
+	restore()
+	got, loadErr := s.Load(row.ID)
+	if err == nil || loadErr != nil || got.Status != models.SoloStatusStopping {
+		t.Fatalf("stop=%v load=%v row=%v", err, loadErr, got)
+	}
+	if n, _ := pendingTurnCount(t, s, row.ID); n != 1 {
+		t.Fatal("lost pending turn")
+	}
+	if _, err = s.Stop(t.Context(), row.ID, row.UserID); err != nil {
+		t.Fatal(err)
+	}
+	states, err := s.SavedTurnStates(t.Context(), row.ID, []string{turnID})
+	if n, _ := pendingTurnCount(t, s, row.ID); n != 0 || err != nil || states[turnID] != api.TurnStopped {
+		t.Fatalf("remaining=%d, states=%v err=%v", n, states, err)
+	}
+}

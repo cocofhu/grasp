@@ -8,12 +8,22 @@ import (
 )
 
 type turnIDKey struct{}
+type cancelOnResumeKey struct{}
+
+// WithCancelOnResume retries a saved cancellation only after the gateway
+// proves that the named operation is still active on this conversation.
+func WithCancelOnResume(ctx context.Context) context.Context {
+	return context.WithValue(ctx, cancelOnResumeKey{}, true)
+}
 
 // WithTurnID carries the durable message identity on the authenticated bridge,
 // separately from the text and attachments sent to the model.
 func WithTurnID(ctx context.Context, id string) context.Context {
 	return context.WithValue(ctx, turnIDKey{}, id)
 }
+
+// ErrResumePending reports loss of the observer, not loss of the operation.
+var ErrResumePending = errors.New("sandbox operation is still being recovered")
 
 var ErrTurnUnavailable = errors.New("the sandbox no longer has this chat operation")
 
@@ -56,14 +66,25 @@ func (c *ACPClient) ResumeTurn(ctx context.Context, turnID string, onEvent func(
 	}
 	opID := "g-" + turnID
 	result := &ChatResult{OpID: opID, language: c.language}
-	defer c.trackOperation(opID)()
 	if c.replayTurn(snapshot.Events, result, onEvent) {
 		return c.finishTurn(result)
 	}
 	if !snapshot.active(opID) {
 		return nil, ErrTurnUnavailable
 	}
-	return c.readTurn(ctx, result, c.agentIdle(), onEvent, nil)
+	// Publish the cancellation target only after the snapshot confirms it.
+	defer c.trackOperation(opID)()
+	if ctx.Value(cancelOnResumeKey{}) == true {
+		if !c.CancelTurnAndWait(opID, cancelAckWait) {
+			return nil, ErrResumePending
+		}
+		return result, context.Canceled
+	}
+	result, err = c.readTurn(ctx, result, c.agentIdle(), onEvent, nil)
+	if c.BridgeState().Desynced {
+		return nil, ErrResumePending
+	}
+	return result, err
 }
 
 func (c *ACPClient) observeChat(ctx context.Context) (bridgeSnapshot, error) {
@@ -87,7 +108,10 @@ func (c *ACPClient) observeChat(ctx context.Context) (bridgeSnapshot, error) {
 			if op != bridgeOpConnected {
 				continue
 			}
-			if json.Unmarshal(raw, &snapshot) != nil || snapshot.ChatID != c.chatID || snapshot.SessionID == "" {
+			if json.Unmarshal(raw, &snapshot) != nil || snapshot.SessionID == "" {
+				return snapshot, ErrResumePending
+			}
+			if snapshot.ChatID != c.chatID {
 				return snapshot, ErrTurnUnavailable
 			}
 			c.setConnected(snapshot.SessionID)

@@ -101,9 +101,13 @@ func (s *SoloService) finishStop(ctx context.Context, pending *models.SoloSessio
 		return soloErr(http.StatusConflict, apperr.RequestConflict, "stale cleanup request")
 	}
 	if c := s.lookup(row.ID); c != nil {
-		c.sess.Cancel(true)
+		if err := c.sess.CancelChecked(true); err != nil {
+			return err
+		}
 	}
-	s.clearDeferredQueue(row.ID)
+	if err := s.runtime.ClearStopped(row.ID); err != nil {
+		return err
+	}
 	if row.SandboxID != 0 && row.ChatID != "" {
 		if s.env == nil {
 			return errors.New("project runtime unavailable")
@@ -172,6 +176,11 @@ func (s *SoloService) reopenChat(ctx context.Context, id, user string, restart b
 	}
 	if c := s.lookup(id); c != nil && !c.sess.Ready() {
 		return nil, soloErr(http.StatusConflict, apperr.SessionBusy, "session is still stopping")
+	}
+	if pending, err := s.runtime.PendingStore().HasPending(soloPendingSurface, row.ID); err != nil {
+		return nil, err
+	} else if pending {
+		return nil, soloErr(http.StatusConflict, apperr.SessionBusy, "previous session has unfinished work")
 	}
 	if _, err := s.sessionAgent(row); err != nil {
 		return nil, err

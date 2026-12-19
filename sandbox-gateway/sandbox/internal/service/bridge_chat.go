@@ -479,11 +479,22 @@ func (b *Bridge) ChatWithLimits(text, opID, action string, images []PromptImage,
 		}
 	}
 
+	if _, ok := b.admittedOps[opID]; ok {
+		b.enqueueMu.Unlock()
+		b.BroadcastQueueState()
+		return nil
+	}
 	b.queueMu.Lock()
 	if len(b.promptQueue) >= MaxPromptQueueItems {
 		b.queueMu.Unlock()
 		b.enqueueMu.Unlock()
 		return fmt.Errorf(i18n.F(i18n.QueueFull), MaxPromptQueueItems)
+	}
+	if strings.HasPrefix(opID, "g-") {
+		if b.admittedOps == nil {
+			b.admittedOps = make(map[string]struct{})
+		}
+		b.admittedOps[opID] = struct{}{}
 	}
 	b.promptQueue = append(b.promptQueue, queuedPrompt{Text: t, OpID: opID, Action: action, Images: images, MaxDuration: maxDuration, IdleTimeout: idleTimeout})
 	b.queueMu.Unlock()

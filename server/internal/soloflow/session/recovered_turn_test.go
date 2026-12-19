@@ -84,7 +84,8 @@ func TestRecoveredGuestOperation(t *testing.T) {
 
 func TestCancelRetainsGuestOperationUntilReconnected(t *testing.T) {
 	s, row, g := savedGuestOperation(t, nil, "")
-	defer close(g.proceed)
+	release := sync.OnceFunc(func() { close(g.proceed) })
+	defer release()
 	var problem *apperr.Error
 	if err := s.Cancel(row.ID, row.UserID); !errors.As(err, &problem) || problem.Code != apperr.SessionRecovering || problem.Status != http.StatusServiceUnavailable {
 		t.Fatalf("expected a retryable recovery error, got %v", err)
@@ -101,10 +102,14 @@ func TestCancelRetainsGuestOperationUntilReconnected(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("did not reattach")
 	}
-	if err := s.Cancel(row.ID, row.UserID); err != nil {
-		t.Fatal(err)
+	if err := s.Cancel(row.ID, row.UserID); !errors.As(err, &problem) || problem.Status != 503 {
+		t.Fatalf("observer without an attached operation accepted cancellation: %v", err)
 	}
-	waitFor(t, "cancelled after reattach", s.findQueue(row.ID).Idle)
+	if n, started := pendingTurnCount(t, s, row.ID); n != 1 || started != 1 {
+		t.Fatalf("lost operation: %d/%d", n, started)
+	}
+	release()
+	waitFor(t, "finished after reattach", s.findQueue(row.ID).Idle)
 	if start, err := s.UnfinishedTurnStart(row.ID, "request"); err != nil || !start.IsZero() {
 		t.Fatalf("guest operation was not settled: %v %v", start, err)
 	}
@@ -224,5 +229,101 @@ func TestReattachedTurnConsumesOnlyItsOwnSuccessfulReset(t *testing.T) {
 				t.Fatalf("reset = %q, owner = %q", after.ContextResetPending, after.ContextResetTurnID)
 			}
 		})
+	}
+}
+
+type retryGuest struct {
+	*recoveringGuest
+	attempts int
+}
+
+func (g *retryGuest) ResumeTurn(ctx context.Context, row soloapi.ChatBinding, a agentapi.Agent, id string, exec *models.ChatExecution, on func(json.RawMessage)) (*models.TokenUsage, models.TokenUsageByModel, error) {
+	g.attempts++
+	if g.attempts == 1 {
+		return nil, nil, sandbox.ErrConnClosed
+	}
+	return g.recoveringGuest.ResumeTurn(ctx, row, a, id, exec, on)
+}
+
+func TestResumeRetriesWithSameOperation(t *testing.T) {
+	s, row, g := savedGuestOperation(t, nil, "")
+	guest := &retryGuest{recoveringGuest: g}
+	s.env = guest
+	release := sync.OnceFunc(func() { close(g.proceed) })
+	defer release()
+	s.RestoreQueuedTurns()
+	select {
+	case key := <-g.entered:
+		if key != "chat/request" || guest.attempts != 2 {
+			t.Fatalf("retry: %s, %d", key, guest.attempts)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("did not retry observer")
+	}
+	if n, active := pendingTurnCount(t, s, row.ID); n != 1 || active != 1 {
+		t.Fatal("lost active operation")
+	}
+	if start, err := s.UnfinishedTurnStart(row.ID, "request"); err != nil || start.IsZero() {
+		t.Fatalf("premature settlement: %v %v", start, err)
+	}
+	release()
+	waitFor(t, "finished after retry", s.findQueue(row.ID).Idle)
+	messages, err := s.Messages(row.ID, row.UserID)
+	if err != nil || len(messages) != 2 || messages[1].Content != "recovered" || messages[1].Status != models.SoloMessageStatusOK {
+		t.Fatalf("retry result: %+v %v", messages, err)
+	}
+}
+
+type lostCancelAckGuest struct {
+	*recoveringGuest
+	client *sandbox.ACPClient
+	first  bool
+}
+
+func (g *lostCancelAckGuest) SessionClient(string) *sandbox.ACPClient { return g.client }
+func (g *lostCancelAckGuest) ResumeTurn(ctx context.Context, row soloapi.ChatBinding, a agentapi.Agent, id string, exec *models.ChatExecution, on func(json.RawMessage)) (*models.TokenUsage, models.TokenUsageByModel, error) {
+	if g.first {
+		g.first = false
+		g.entered <- id
+		select {
+		case <-ctx.Done():
+			return nil, nil, sandbox.ErrResumePending
+		case <-g.proceed:
+			return nil, nil, sandbox.ErrTurnUnavailable
+		}
+	}
+	return g.recoveringGuest.ResumeTurn(ctx, row, a, id, exec, on)
+}
+
+func TestRecoveredCancellationSurvivesLostAck(t *testing.T) {
+	s, row, g := savedGuestOperation(t, context.Canceled, "")
+	release := sync.OnceFunc(func() { close(g.proceed) })
+	defer release()
+	client := new(sandbox.ACPClient)
+	client.SeedBridgeForTest(sandbox.BridgeState{}, "", "g-request")
+	s.env = &lostCancelAckGuest{recoveringGuest: g, client: client, first: true}
+	s.RestoreQueuedTurns()
+	waitFor(t, "operation attached", func() bool { return len(g.entered) == 1 })
+	<-g.entered
+	if err := s.Cancel(row.ID, row.UserID); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "observer reconnected after lost ack", func() bool { return len(g.entered) == 1 })
+	stored, _, err := s.runtime.PendingStore().Load(soloPendingSurface)
+	if err != nil || len(stored[row.ID]) != 1 {
+		t.Fatalf("cancel checkpoint missing: %v", err)
+	}
+	var turn soloTurn
+	if err := json.Unmarshal(stored[row.ID][0].Payload, &turn); err != nil || !turn.CancelOnResume || turn.ID != "request" {
+		t.Fatalf("cancel checkpoint: %+v %v", turn, err)
+	}
+	if start, err := s.UnfinishedTurnStart(row.ID, "request"); err != nil || start.IsZero() {
+		t.Fatal("reported stopped before cancellation acknowledgement")
+	}
+	release()
+	waitFor(t, "cancel acknowledged", s.findQueue(row.ID).Idle)
+	messages, err := s.Messages(row.ID, row.UserID)
+	if err != nil || len(messages) != 2 || messages[1].Status != models.SoloMessageStatusStopped {
+		t.Fatalf("cancel result: %+v %v", messages, err)
 	}
 }

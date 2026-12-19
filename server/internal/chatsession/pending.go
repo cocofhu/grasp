@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"sort"
 	"time"
 
@@ -28,6 +29,8 @@ type PendingTurn struct {
 // restarted server can restore them. A nil store, or one without a database,
 // stores nothing.
 type PendingStore struct {
+	expected  []PendingTurn
+	fenced    bool
 	db        *gorm.DB
 	onDiscard func(context.Context, string, []string) error
 }
@@ -35,6 +38,24 @@ type PendingStore struct {
 // NewPendingStore wraps db.
 func NewPendingStore(db *gorm.DB) *PendingStore {
 	return &PendingStore{db: db}
+}
+
+// ErrQueueReplaced signals that another process has advanced the stored FIFO.
+var ErrQueueReplaced = errors.New("durable queue changed in another controller")
+
+// Fenced makes a private, serialized writer for one FIFO. A recovered worker
+// must present the snapshot it read, even for the first activation.
+func (p *PendingStore) Fenced() *PendingStore {
+	if !p.enabled() {
+		return nil
+	}
+	return &PendingStore{db: p.db, onDiscard: p.onDiscard, fenced: true}
+}
+
+func (p *PendingStore) Expect(items []PendingTurn) {
+	if p != nil {
+		p.expected = items
+	}
 }
 
 // WithDiscard returns a store that settles removed waiters in the same
@@ -106,18 +127,21 @@ func (p *PendingStore) save(surface, key string, turns []PendingTurn, policy Cle
 		return nil
 	}
 	fields := []string{"id", "created_at", "started"}
-	if policy != nil {
+	if policy != nil || p.fenced {
 		fields = append(fields, "payload")
 	}
 	var staged bool
 	err := p.db.Transaction(func(tx *gorm.DB) error {
 		var existing []models.ChatPendingTurn
 		query := tx.Select(fields).Where("surface = ? AND session_key = ?", surface, key)
-		if policy != nil {
-			query = query.Clauses(clause.Locking{Strength: "UPDATE"})
+		if policy != nil || p.fenced {
+			query = query.Order("position asc").Clauses(clause.Locking{Strength: "UPDATE"})
 		}
 		if err := query.Find(&existing).Error; err != nil {
 			return err
+		}
+		if p.fenced && !samePending(existing, p.expected) {
+			return ErrQueueReplaced
 		}
 		if err := p.discardWaiters(database.WithTx(tx.Statement.Context, tx), key, existing, turns, policy); err != nil {
 			return err
@@ -132,7 +156,10 @@ func (p *PendingStore) save(surface, key string, turns []PendingTurn, policy Cle
 	// session still serializes edits, so verify this exact snapshot before
 	// deciding whether a caller must retry.
 	if err != nil && staged && p.matches(surface, key, turns) {
-		return nil
+		err = nil
+	}
+	if err == nil && p.fenced {
+		p.expected = turns
 	}
 	return err
 }
@@ -174,7 +201,10 @@ func replacePendingTurns(tx *gorm.DB, surface, key string, existing []models.Cha
 func (p *PendingStore) matches(surface, key string, turns []PendingTurn) bool {
 	var rows []models.ChatPendingTurn
 	err := p.db.Where("surface = ? AND session_key = ?", surface, key).Order("position asc").Find(&rows).Error
-	if err != nil || len(rows) != len(turns) {
+	return err == nil && samePending(rows, turns)
+}
+func samePending(rows []models.ChatPendingTurn, turns []PendingTurn) bool {
+	if len(rows) != len(turns) {
 		return false
 	}
 	for i, row := range rows {
@@ -250,4 +280,32 @@ func Persister[T any](p *PendingStore, surface, key string, id func(T) string) f
 		}
 		return p.Save(surface, key, turns)
 	}
+}
+
+// HasPending checks for an unfinished turn without modifying a newer incarnation.
+func (p *PendingStore) HasPending(surface, key string) (bool, error) {
+	if !p.enabled() {
+		return false, nil
+	}
+	var n int64
+	err := p.db.Model(&models.ChatPendingTurn{}).Where("surface = ? AND session_key = ?", surface, key).Count(&n).Error
+	return n > 0, err
+}
+
+// Check the same activation token used by the FIFO in the transaction
+// that settles the transcript. A retired worker must leave its successor alone.
+func OwnsTurn(tx *gorm.DB, surface, sessionID, turnID, claim string) (bool, error) {
+	var pending models.ChatPendingTurn
+	err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("payload").Where("surface = ? AND session_key = ? AND id = ? AND started = ?", surface, sessionID, turnID, true).Take(&pending).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	var saved struct{ Claim string }
+	if err := json.Unmarshal(pending.Payload, &saved); err != nil {
+		return false, err
+	}
+	return saved.Claim == claim, nil
 }

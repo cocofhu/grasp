@@ -20,9 +20,26 @@ func lockTurnSession(tx *gorm.DB, id string) error {
 		Take(&models.SoloSession{}, "id = ?", id).Error
 }
 
+// WithTurnGuard lets the queue owner validate the active turn inside
+// transcript transactions without exposing its tables to the Solo store.
+func (s *Records) WithTurnGuard(guard func(*gorm.DB, string, string, string) (bool, error)) *Records {
+	s.turnGuard = guard
+	return s
+}
+
+func (s *Records) ownsTurn(tx *gorm.DB, sessionID, turnID string, claim []string) (bool, error) {
+	if len(claim) == 0 || claim[0] == "" {
+		return true, nil
+	}
+	if s.turnGuard == nil {
+		return false, errors.New("turn owner unavailable")
+	}
+	return s.turnGuard(tx, sessionID, turnID, claim[0])
+}
+
 // RecordPreparationFailure leaves a reply even when the CLI never starts. The
 // transcript renders failures on assistant rows, including after a reload.
-func (s *Records) RecordPreparationFailure(ctx context.Context, sessionID, turnID, contextID string, started time.Time, err error, render func(lang.Tag, error) string) {
+func (s *Records) RecordPreparationFailure(ctx context.Context, sessionID, turnID, contextID string, started time.Time, err error, render func(lang.Tag, error) string, claim ...string) {
 	status := models.SoloMessageStatusFailed
 	if ctx.Err() != nil {
 		status = models.SoloMessageStatusStopped
@@ -34,6 +51,9 @@ func (s *Records) RecordPreparationFailure(ctx context.Context, sessionID, turnI
 	}
 	if perr := s.connection().Transaction(func(tx *gorm.DB) error {
 		if err := lockTurnSession(tx, sessionID); err != nil {
+			return err
+		}
+		if ok, err := s.ownsTurn(tx, sessionID, turnID, claim); err != nil || !ok {
 			return err
 		}
 		if err := tx.Model(&models.SoloMessage{}).Where("session_id = ? AND id = ?", sessionID, turnID).
@@ -121,6 +141,9 @@ func (s *Records) SaveTurnResult(sessionID, turnID string, started time.Time, ou
 	reply.Files = append(reply.Files, deliveries...)
 	return db.Transaction(func(tx *gorm.DB) error {
 		if err := lockTurnSession(tx, sessionID); err != nil {
+			return err
+		}
+		if ok, err := s.ownsTurn(tx, sessionID, turnID, []string{out.Claim}); err != nil || !ok {
 			return err
 		}
 		if out.Text != "" || len(out.Events) > 0 || out.Failed || len(reply.Files) > 0 || len(out.Questions) > 0 || len(out.Forms) > 0 {

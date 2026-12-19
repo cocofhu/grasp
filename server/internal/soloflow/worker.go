@@ -24,6 +24,8 @@ const (
 
 // Turn is the persisted payload of one waiting Solo turn.
 type Turn struct {
+	Claim          string `json:",omitempty"`
+	CancelOnResume bool   `json:",omitempty"`
 	// Keep a restored active operation identifiable even across a second
 	// restart while the worker is still taking the item out of the queue.
 	ResumeStartedAt time.Time `json:",omitzero"`
@@ -78,10 +80,12 @@ type QueueHooks struct {
 // NewQueue builds the single FIFO and replay stream for a Solo session.
 func NewQueue(id string, language lang.Tag, pending *chatsession.PendingStore, hooks QueueHooks) (*chatsession.Session[*Turn], *chatsession.Stream) {
 	stream := chatsession.NewFoldingStream(streamBuffer, acpchunk.Folder{})
+	pending = pending.Fenced()
 	cfg := chatsession.Config[*Turn]{
-		Capacity: queueCapacity,
-		Full:     apperr.New(http.StatusConflict, apperr.SoloQueueFull, "the Solo session queue is full; wait a moment", nil),
-		Language: language,
+		ExpectSnapshot: pending.Expect,
+		Capacity:       queueCapacity,
+		Full:           apperr.New(http.StatusConflict, apperr.SoloQueueFull, "the Solo session queue is full; wait a moment", nil),
+		Language:       language,
 		View: func(q *Turn) chatsession.ItemView {
 			return chatsession.ItemView{ID: q.ID, ClientMessageID: q.ClientMessageID, Text: q.Text, Images: q.Images, Annotations: q.Annotations, References: q.References}
 		},
@@ -89,6 +93,14 @@ func NewQueue(id string, language lang.Tag, pending *chatsession.PendingStore, h
 		Publish:       hooks.Publish,
 		Persist:       chatsession.Persister(pending, PendingSurface, id, func(q *Turn) string { return q.ID }),
 		ValidateOrder: validateTurnOrder,
+		MarkCancel: func(q *Turn) (*Turn, bool) {
+			if q.ResumeStartedAt.IsZero() {
+				return q, false
+			}
+			marked := *q
+			marked.CancelOnResume = true
+			return &marked, true
+		},
 		BeforeCancel: func(active *Turn, pending []*Turn) error {
 			for _, q := range pending {
 				if !q.ResumeStartedAt.IsZero() {

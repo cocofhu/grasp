@@ -675,3 +675,23 @@ func waitConnected(b *Bridge) error {
 	}
 	return nil
 }
+
+func TestBridgeDeduplicatesDurableTurn(t *testing.T) {
+	b, first := lifeBridge(t, &lifeAgent{transport: provider.LongLived})
+	dialBridge(t, b)
+	send := func() {
+		if err := b.ChatWithLimits("review", "g-turn", "chat", nil, 0, 0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	send()
+	awaitPrompt(t, first)
+	send()
+	b.queueMu.Lock()
+	n := len(b.promptQueue)
+	b.queueMu.Unlock()
+	close(first.release)
+	if n != 0 {
+		t.Fatalf("duplicate deliveries queued: %d", n)
+	}
+}

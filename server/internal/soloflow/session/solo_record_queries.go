@@ -23,7 +23,14 @@ type soloRows struct {
 }
 
 func newSoloRows(db *gorm.DB) soloRows {
-	return soloRows{db: db, Records: solo.NewRecords(db), residentRecords: sandboxmodule.NewRecords(db)}
+	records := solo.NewRecords(db).WithTurnGuard(func(tx *gorm.DB, id, turn, claim string) (bool, error) {
+		ok, err := chatsession.OwnsTurn(tx, soloPendingSurface, id, turn, claim)
+		if err == nil && !ok {
+			err = chatsession.ErrQueueReplaced
+		}
+		return ok, err
+	})
+	return soloRows{db: db, Records: records, residentRecords: sandboxmodule.NewRecords(db)}
 }
 
 // publishSession serializes session changes with workspace deletion. The

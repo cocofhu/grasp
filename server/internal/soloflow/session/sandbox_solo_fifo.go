@@ -3,8 +3,12 @@ package session
 import (
 	"context"
 	"crypto/rand"
+	"errors"
+	"net/http"
+	"sync/atomic"
 
 	"github.com/cocofhu/grasp/internal/acpchunk"
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/blob"
 	"github.com/cocofhu/grasp/internal/chatsession"
 	"github.com/cocofhu/grasp/internal/models"
@@ -68,12 +72,23 @@ func (s *SoloService) clearDeferredQueue(id string) {
 
 func (s *SoloService) newChat(id string) *soloChat {
 	c := &soloChat{svc: s, id: id, streamID: rand.Text()}
+	var observing atomic.Bool
 	hooks := soloflow.QueueHooks{
 		BeforeCancel: func(q *soloTurn) error {
-			if q.HandoffContextID == nil || !q.ResumeStartedAt.IsZero() {
+			if !q.ResumeStartedAt.IsZero() {
+				client := s.env.SessionClient(id)
+				if client == nil || !client.IsConnected() || client.InFlightOpID() != "g-"+q.ID {
+					return apperr.New(http.StatusServiceUnavailable, apperr.SessionRecovering, "waiting to reconnect to the active turn", nil)
+				}
 				return nil
 			}
-			if err := s.StopPreparingInput(id, q.ID); err != nil {
+			if q.HandoffContextID == nil {
+				return nil
+			}
+			if err := s.StopPreparingInput(id, q.ID, q.Claim); err != nil {
+				if errors.Is(err, chatsession.ErrQueueReplaced) {
+					return err
+				}
 				return chatsession.ErrPendingSave
 			}
 			return nil
@@ -82,6 +97,7 @@ func (s *SoloService) newChat(id string) *soloChat {
 		Publish: c.publish,
 		BeforeTurn: func(q *soloTurn, _ <-chan struct{}) {
 			c.mu.Lock()
+			observing.Store(!q.ResumeStartedAt.IsZero())
 			c.turnID = q.ID
 			c.phase = SoloPhasePreparing
 			c.reply = sandbox.Reply{}
@@ -90,6 +106,11 @@ func (s *SoloService) newChat(id string) *soloChat {
 			c.mu.Unlock()
 		},
 		CancelTurn: func() {
+			// The resumed ACP reader handles cancellation through its context,
+			// with the exact operation ID and the normal acknowledgement wait.
+			if observing.Load() {
+				return
+			}
 			if s.env != nil && s.chat == nil {
 				if client := s.env.SessionClient(id); client != nil {
 					_ = client.Cancel()

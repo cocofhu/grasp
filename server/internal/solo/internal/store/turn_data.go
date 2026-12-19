@@ -22,6 +22,7 @@ type SavedUser struct {
 }
 
 type TurnResult struct {
+	Claim        string
 	ContextID    string
 	NoticeBefore string
 	Execution    *models.ChatExecution

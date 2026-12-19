@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/acpchunk"
+	"github.com/cocofhu/grasp/internal/chatsession"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
@@ -105,7 +106,7 @@ func (c *soloChat) execute(ctx context.Context, q *soloTurn) (bool, error) {
 			return soloflow.SavedTurn{ID: row.ID, ContextID: row.ContextID, References: row.References}, err
 		},
 		PreparationFailed: func(ctx context.Context, user soloflow.SavedTurn, started time.Time, err error) {
-			c.svc.RecordPreparationFailure(ctx, c.id, user.ID, user.ContextID, started, err, prompts.StoredFailureText)
+			c.svc.RecordPreparationFailure(ctx, c.id, user.ID, user.ContextID, started, err, prompts.StoredFailureText, q.Claim)
 		},
 		Prepare: c.prepareTurn,
 		BuildInput: func(q *soloTurn, refs []models.MessageReference, prep soloTurnPrep) soloflow.TurnInput {
@@ -122,12 +123,18 @@ func (c *soloChat) execute(ctx context.Context, q *soloTurn) (bool, error) {
 			}
 			return c.runAgent(ctx, prep, in)
 		},
-		SaveResult: c.saveResult,
+		SaveResult: func(id string, started time.Time, prep soloTurnPrep, in soloflow.TurnInput, out soloflow.TurnOutput) error {
+			if errors.Is(out.Err, chatsession.ErrQueueReplaced) {
+				return out.Err
+			}
+			return c.saveResult(id, started, prep, in, out, q.Claim)
+		},
 	})
 }
 
-func (c *soloChat) saveResult(turnID string, started time.Time, prep soloTurnPrep, in soloflow.TurnInput, out soloflow.TurnOutput) error {
+func (c *soloChat) saveResult(turnID string, started time.Time, prep soloTurnPrep, in soloflow.TurnInput, out soloflow.TurnOutput, claim string) error {
 	return c.svc.SaveTurnResult(c.id, turnID, started, solo.TurnResult{
+		Claim:     claim,
 		ContextID: prep.row.ContextID, NoticeBefore: prep.noticeBefore, Execution: prep.execution,
 		Text: out.Text, Events: out.Events, Usage: out.Usage, ByModel: out.ByModel,
 		Questions: out.Questions, Forms: out.Forms, Status: out.Status, ErrorText: out.ErrorText,
@@ -138,13 +145,30 @@ func (c *soloChat) saveResult(turnID string, started time.Time, prep soloTurnPre
 // resumeTurn observes one durable operation on the existing bridge. It must
 // never rebuild the prompt, write another input or configure a new provider.
 func (c *soloChat) resumeTurn(ctx context.Context, q *soloTurn) (bool, error) {
+	for delay := 200 * time.Millisecond; ; delay = min(5*time.Second, delay*2) {
+		stopped, err := c.observeTurn(ctx, q)
+		if !retryObservation(err) {
+			return stopped, err
+		}
+		log.Warn().Err(err).Str("session", c.id).Dur("retry", delay).Msg("reconnecting to existing sandbox operation")
+		// A cancellation whose acknowledgement was lost remains pending.
+		// Reconnect without reusing the cancelled transport context.
+		time.Sleep(delay)
+	}
+}
+
+func retryObservation(err error) bool {
+	return errors.Is(err, sandbox.ErrResumePending) || errors.Is(err, sandbox.ErrConnClosed) || errors.Is(err, context.DeadlineExceeded)
+}
+
+func (c *soloChat) observeTurn(ctx context.Context, q *soloTurn) (bool, error) {
 	s := c.svc
 	row, err := s.Load(c.id)
 	if err != nil {
-		return false, err
+		return false, errors.Join(sandbox.ErrResumePending, err)
 	}
 	if row.Status != models.SoloStatusRunning || row.ChatID == "" || row.SandboxID == 0 || s.env == nil {
-		_, err = s.SettleInterruptedTurn(c.id, q.ID)
+		_, err = s.SettleOwnedTurn(c.id, q.ID, q.Claim)
 		return true, err
 	}
 	applied := *row
@@ -157,19 +181,32 @@ func (c *soloChat) resumeTurn(ctx context.Context, q *soloTurn) (bool, error) {
 	}
 	prep := soloTurnPrep{sandboxID: row.SandboxID, row: row, resumeID: q.ID, execution: s.turnExecutionSnapshot(&applied, q.ResumeStartedAt)}
 	c.mu.Lock()
+	c.reply = sandbox.Reply{}
+	c.events = acpchunk.EventLog{}
 	c.sandboxID, c.execution = row.SandboxID, prep.execution
 	c.mu.Unlock()
 	c.setPhase(SoloPhaseRunning)
 	in := soloflow.TurnInput{ResetContext: row.ContextResetPending != "" && row.ContextResetTurnID == q.ID}
-	out := c.runAgent(ctx, prep, in)
+	observing := ctx
+	if q.CancelOnResume || ctx.Err() != nil {
+		observing = sandbox.WithCancelOnResume(context.WithoutCancel(ctx))
+	}
+	out := c.runAgent(observing, prep, in)
+	if retryObservation(out.Err) {
+		return false, out.Err
+	}
 	if errors.Is(out.Err, sandbox.ErrTurnUnavailable) {
-		_, err = s.SettleInterruptedTurn(c.id, q.ID)
+		_, err = s.SettleOwnedTurn(c.id, q.ID, q.Claim)
 		return true, err
 	}
-	if err = c.saveResult(q.ID, q.ResumeStartedAt, prep, in, out); err != nil {
+	if errors.Is(out.Err, context.Canceled) && observing.Err() == nil {
+		out.Status = models.SoloMessageStatusStopped
+		out.ErrorText = prompts.Text(row.Language(), prompts.StatusTurnStopped, nil)
+	}
+	if err = c.saveResult(q.ID, q.ResumeStartedAt, prep, in, out, q.Claim); err != nil {
 		return ctx.Err() != nil, err
 	}
-	return ctx.Err() != nil, out.Err
+	return out.Status == models.SoloMessageStatusStopped, out.Err
 }
 
 // soloTurnPrep is what preparing a turn settled: the running sandbox, the

@@ -113,3 +113,93 @@ func TestStoredTurnSetsOperationID(t *testing.T) {
 		t.Fatalf("result=%+v err=%v", result, err)
 	}
 }
+
+func TestRecoveredTurnCancelsOnlyAfterSnapshot(t *testing.T) {
+	connected, snapshot := make(chan struct{}), make(chan struct{})
+	received := make(chan map[string]any, 1)
+	host, port := desktopBridge(t, func(w http.ResponseWriter, r *http.Request) {
+		conn, err := (&websocket.Upgrader{}).Upgrade(w, r, nil)
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		defer func() { _ = conn.Close() }()
+		close(connected)
+		<-snapshot
+		_ = conn.WriteJSON(map[string]any{"op": "connected", "chatId": "chat", "sessionId": "native", "running": map[string]string{"opId": "g-saved"}})
+		var frame map[string]any
+		if err := conn.ReadJSON(&frame); err != nil {
+			t.Error(err)
+			return
+		}
+		received <- frame
+		_ = conn.WriteJSON(tagged(doneFrame(), "g-saved"))
+	})
+	client := NewACPClient(host, port).WithPassword("fixture").WithChatID("chat")
+	defer client.Close()
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	result := make(chan error, 1)
+	go func() { _, err := client.ResumeTurn(ctx, "saved", nil); result <- err }()
+	select {
+	case <-connected:
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+	if client.InFlightOpID() != "" {
+		t.Error("operation exposed before snapshot")
+	}
+	close(snapshot)
+	for client.InFlightOpID() != "g-saved" {
+		select {
+		case err := <-result:
+			t.Fatalf("resume returned early: %v", err)
+		case <-ctx.Done():
+			t.Fatal(ctx.Err())
+		case <-time.After(time.Millisecond):
+		}
+	}
+	cancel()
+	select {
+	case frame := <-received:
+		if frame["op"] != "cancel" || frame["opId"] != "g-saved" {
+			t.Fatalf("cancel frame: %v", frame)
+		}
+	case <-time.After(time.Second * 3):
+		t.Fatal("no targeted cancel")
+	}
+	if err := <-result; !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancellation: %v", err)
+	}
+}
+
+func TestReplaySavedCancelAfterReconnect(t *testing.T) {
+	frame := make(chan map[string]any, 1)
+	host, port := desktopBridge(t, func(w http.ResponseWriter, r *http.Request) {
+		conn, err := (&websocket.Upgrader{}).Upgrade(w, r, nil)
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		defer func() { _ = conn.Close() }()
+		_ = conn.WriteJSON(map[string]any{"op": "connected", "chatId": "chat", "sessionId": "native", "running": map[string]string{"opId": "g-saved"}})
+		var raw map[string]any
+		if err := conn.ReadJSON(&raw); err != nil {
+			t.Error(err)
+			return
+		}
+		frame <- raw
+		_ = conn.WriteJSON(tagged(doneFrame(), "g-saved"))
+		_, _, _ = conn.ReadMessage()
+	})
+	client := NewACPClient(host, port).WithPassword("fixture").WithChatID("chat")
+	defer client.Close()
+	ctx, cancel := context.WithTimeout(t.Context(), 4*time.Second)
+	defer cancel()
+	if _, err := client.ResumeTurn(WithCancelOnResume(ctx), "saved", nil); !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancellation: %v", err)
+	}
+	if raw := <-frame; raw["op"] != "cancel" || raw["opId"] != "g-saved" {
+		t.Fatalf("wrong frame: %v", raw)
+	}
+}

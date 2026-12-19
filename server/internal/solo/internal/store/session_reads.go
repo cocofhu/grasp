@@ -21,7 +21,10 @@ import (
 	"gorm.io/gorm"
 )
 
-type Records struct{ db database.Handle }
+type Records struct {
+	db        database.Handle
+	turnGuard func(*gorm.DB, string, string, string) (bool, error)
+}
 
 func NewRecords(db *gorm.DB) *Records { return &Records{db: database.NewHandle(db)} }
 

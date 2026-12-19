@@ -121,7 +121,8 @@ type Bridge struct {
 	promptQueue []queuedPrompt
 
 	// 会话校验与入队串行，并与 Connect / watcher 清队列互斥；泵送由 turnMu 保证单 worker。
-	enqueueMu sync.Mutex
+	enqueueMu   sync.Mutex
+	admittedOps map[string]struct{} // Durable operation IDs for the lifetime of this chat, guarded by enqueueMu.
 
 	// 已完成的用户轮次（新 Agent / Connect 时清空；刷新时与 queue 一并下发 userTimeline）
 	userDoneBuf userDoneBuffer
