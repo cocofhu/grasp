@@ -981,3 +981,57 @@ func TestPullImageEmpty(t *testing.T) {
 		t.Fatal("want empty image error")
 	}
 }
+
+// Docker drops port mappings on exit. The caller should see what stopped
+// the workload, even if the daemon can only return part of the diagnostics.
+func TestCreateReportsEarlyExitBeforeCleaningUp(t *testing.T) {
+	unavailable := errors.New("diagnostic unavailable")
+	for _, tc := range []struct {
+		name             string
+		codeErr, logsErr error
+		logs, want       string
+	}{
+		{"exit and logs", nil, nil, "bootstrap failed\n", "exit 23: bootstrap failed"},
+		{"empty logs", nil, nil, " \n", "exit 23"},
+		{"logs unavailable", nil, unavailable, "", "exit 23"},
+		{"exit code unavailable", unavailable, nil, "", "container stopped"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			d := New(Options{})
+			removed := false
+			d.run = func(_ context.Context, _ time.Duration, args ...string) (string, error) {
+				if removed {
+					t.Fatalf("docker command after cleanup: %v", args)
+				}
+				switch args[0] {
+				case "run":
+					return "container-id", nil
+				case "inspect":
+					switch inspectFormat(args) {
+					case "{{.State.Status}}":
+						return "exited", nil
+					case "{{.State.ExitCode}}":
+						return "23\n", tc.codeErr
+					default:
+						return "", errors.New("port mapping disappeared")
+					}
+				case "logs":
+					if !containsPair(args, "--tail", "20") {
+						t.Fatalf("unbounded startup log request: %v", args)
+					}
+					return tc.logs, tc.logsErr
+				case "rm":
+					removed = true
+					return "", nil
+				default:
+					t.Fatalf("unexpected docker command: %v", args)
+					return "", nil
+				}
+			}
+			_, err := d.Create(t.Context(), driver.Spec{ID: "exited", Image: "fixture", Ports: []int{8765}})
+			if err == nil || !strings.HasSuffix(err.Error(), "port 8765: "+tc.want) || !removed {
+				t.Fatalf("create error = %v, removed = %v", err, removed)
+			}
+		})
+	}
+}

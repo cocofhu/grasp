@@ -1,6 +1,7 @@
 package api
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -302,16 +303,35 @@ func (h *Handler) Destroy(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"status": "destroyed"})
 }
 
+// Read exactly one explicit decision. Decoding into a bool field would
+// accept missing, null or duplicate keys and could silently discard a volume.
+func readPreserveData(body io.Reader) (bool, bool) {
+	d := json.NewDecoder(body)
+	if tok, err := d.Token(); err != nil || tok != json.Delim('{') {
+		return false, false
+	}
+	if key, err := d.Token(); err != nil || key != "preserveData" {
+		return false, false
+	}
+	value, err := d.Token()
+	preserve, ok := value.(bool)
+	if err != nil || !ok {
+		return false, false
+	}
+	if tok, err := d.Token(); err != nil || tok != json.Delim('}') {
+		return false, false
+	}
+	_, err = d.Token()
+	return preserve, errors.Is(err, io.EOF)
+}
+
 // Reinstall handles POST /sandboxes/:id/reinstall.
-// Body: {"preserveData": true} — keep PVC/volumes; false or omit wipes data volumes.
 func (h *Handler) Reinstall(c *gin.Context) {
-	var req struct {
-		PreserveData bool `json:"preserveData"`
+	preserve, ok := readPreserveData(http.MaxBytesReader(c.Writer, c.Request.Body, 1024))
+	if !ok {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "expected a single preserveData boolean"})
+		return
 	}
-	if err := c.ShouldBindJSON(&req); err != nil && !errors.Is(err, io.EOF) {
-		log.Warn().Err(err).Str("sandbox_id", c.Param("id")).Msg("reinstall body parse failed; using defaults")
-	}
-	preserve := req.PreserveData
 
 	if err := h.svc.Reinstall(c.Request.Context(), c.Param("id"), preserve); err != nil {
 		h.notFoundOr500(c, err)

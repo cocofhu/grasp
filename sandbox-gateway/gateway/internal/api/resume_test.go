@@ -2,15 +2,21 @@ package api
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
 	"strings"
 	"testing"
 
+	"sandbox-gateway/internal/config"
 	"sandbox-gateway/internal/driver"
+	"sandbox-gateway/internal/models"
 	"sandbox-gateway/internal/service"
+	"sandbox-gateway/internal/store"
 )
 
 func TestStartRejectsMalformedOrOversizedPreparation(t *testing.T) {
@@ -137,5 +143,126 @@ func TestGetAndListRejectMissingSpecWithoutUsingEnvironment(t *testing.T) {
 	}
 	if status, _ := drv.Status(t.Context(), id); status != driver.StatusRunning {
 		t.Fatalf("read changed the live workload: %s", status)
+	}
+}
+
+func TestCorruptRecoveryMetadataRejectsReadsAndLifecycleChanges(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		corrupt func(*models.Sandbox)
+	}{
+		{"truncated spec", func(sb *models.Sandbox) { sb.SpecJSON = `{"Config":{"Headers":"private-value"` }},
+		{"mismatched workspace", func(sb *models.Sandbox) { sb.SetEnv(map[string]string{"WORKSPACE_DIR": "/private-value"}) }},
+		{"null environment entry", func(sb *models.Sandbox) { sb.EnvJSON = `{"TOKEN":"private-value","OTHER":null}` }},
+		{"invalid label type", func(sb *models.Sandbox) { sb.LabelsJSON = `{"t":"1","label":["private-value"]}` }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r, drv, svc, st := testRouterWithStore(t, nil)
+			id := createSandbox(t, r)
+			waitRunning(t, svc, id)
+			row, err := svc.Get(id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			tc.corrupt(row)
+			if err := st.Save(t.Context(), row); err != nil {
+				t.Fatal(err)
+			}
+			// A newer matching row must not be returned as a partial list.
+			other := createSandbox(t, r)
+			waitRunning(t, svc, other)
+			const list = "/api/v1/sandboxes"
+			path := list + "/" + id
+			for _, req := range []struct{ method, path, body string }{
+				{http.MethodGet, path, ""},
+				{http.MethodGet, list, ""},
+				{http.MethodGet, list + "?label=t:1", ""},
+				{http.MethodPost, path + "/stop", ""},
+				{http.MethodPost, path + "/start", ""},
+				{http.MethodPost, path + "/reinstall", `{"preserveData":true}`},
+			} {
+				w := httptest.NewRecorder()
+				r.ServeHTTP(w, httptest.NewRequest(req.method, req.path, bytes.NewBufferString(req.body)))
+				var body map[string]string
+				if w.Code != http.StatusInternalServerError || json.Unmarshal(w.Body.Bytes(), &body) != nil ||
+					len(body) != 1 || body["error"] == "" || strings.Contains(body["error"], "private-value") {
+					t.Fatalf("%s %s returned %d: %s", req.method, req.path, w.Code, w.Body.String())
+				}
+			}
+			if _, _, called := drv.LastReinstall(); called {
+				t.Fatal("corrupt metadata reached the reinstall driver")
+			}
+			if status, err := drv.Status(t.Context(), id); err != nil || status != driver.StatusRunning {
+				t.Fatalf("corrupt metadata changed the running workload: %s, %v", status, err)
+			}
+			if after, err := svc.Get(id); err != nil || after.Status != models.StatusRunning || after.WorkloadReleased {
+				t.Fatalf("rejected lifecycle request changed the saved state: %v", err)
+			}
+		})
+	}
+}
+
+type pendingSnapshotDriver struct{ driver.Driver }
+
+func (pendingSnapshotDriver) PauseSnapshot(context.Context, string, int) error {
+	return fmt.Errorf("private-provider-detail: %w", driver.ErrPausePending)
+}
+
+func (pendingSnapshotDriver) Destroy(context.Context, string) error {
+	return &driver.CleanupPendingError{WorkloadReleased: true}
+}
+
+func (pendingSnapshotDriver) Logs(context.Context, string, int) (string, error) {
+	return "", fmt.Errorf("private-provider-detail: %w", driver.ErrLogsUnsupported)
+}
+
+func TestSnapshotAndCleanupPendingAreNotAcknowledgedAsComplete(t *testing.T) {
+	r, drv, svc, st := testRouterWithStore(t, nil)
+	id := createSandbox(t, r)
+	waitRunning(t, svc, id)
+	pending := service.New(pendingSnapshotDriver{drv}, st, service.Config{})
+	router := NewRouter(NewHandler(pending, config.PortsConfig{}), config.Default())
+	path := "/api/v1/sandboxes/" + id
+
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, httptest.NewRequest(http.MethodGet, path+"/logs", nil))
+	if w.Code != http.StatusNotImplemented || strings.Contains(w.Body.String(), "private-provider-detail") {
+		t.Fatalf("unsupported logs: %d %s", w.Code, w.Body.String())
+	}
+
+	w = httptest.NewRecorder()
+	router.ServeHTTP(w, httptest.NewRequest(http.MethodPost, path+"/stop", nil))
+	var body map[string]string
+	if w.Code != http.StatusServiceUnavailable || json.Unmarshal(w.Body.Bytes(), &body) != nil ||
+		body["error_code"] != "pause_pending" || body["error"] != driver.ErrPausePending.Error() {
+		t.Fatalf("pending snapshot: %d %s", w.Code, w.Body.String())
+	}
+	if sb, err := svc.Get(id); err != nil || sb.Status != models.StatusStopping || sb.WorkloadReleased {
+		t.Fatalf("pending snapshot lost the running workload: %v", err)
+	}
+	for _, target := range []string{path, "/api/v1/sandboxes"} {
+		w = httptest.NewRecorder()
+		router.ServeHTTP(w, httptest.NewRequest(http.MethodGet, target, nil))
+		if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), driver.ErrPausePending.Error()) ||
+			strings.Contains(w.Body.String(), "private-provider-detail") {
+			t.Fatalf("snapshot state on %s: %d %s", target, w.Code, w.Body.String())
+		}
+	}
+
+	w = httptest.NewRecorder()
+	router.ServeHTTP(w, httptest.NewRequest(http.MethodDelete, path, nil))
+	if w.Code != http.StatusInternalServerError {
+		t.Fatalf("pending delete: %d %s", w.Code, w.Body.String())
+	}
+	if sb, err := svc.Get(id); err != nil || sb.Status != models.StatusDeleting || !sb.WorkloadReleased {
+		t.Fatalf("lost the pending cleanup record: %v", err)
+	}
+	w = httptest.NewRecorder()
+	r.ServeHTTP(w, httptest.NewRequest(http.MethodDelete, path, nil))
+	if w.Code != http.StatusOK {
+		t.Fatalf("delete retry: %d %s", w.Code, w.Body.String())
+	}
+	if _, err := svc.Get(id); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("record survived confirmed cleanup: %v", err)
 	}
 }

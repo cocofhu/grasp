@@ -323,12 +323,15 @@ Authorization: Bearer <key>
 ```
 
 Reinstall uses the saved ports, mounts and workspace. It ignores endpoint
-addresses cached from earlier runs.
+addresses cached from earlier runs. The request must contain one JSON object
+with exactly one boolean field, `preserveData`. An empty or invalid body,
+a duplicate key or an extra field returns `400 Bad Request` before any
+workload or volume is changed.
 
 | `preserveData` | Workload storage |
 |----------------|------------------|
 | `true` | Rebuild the container while retaining the PVC or Docker volume. |
-| `false` or omitted | Delete the volume and rebuild with empty storage. |
+| `false` | Delete the volume and rebuild with empty storage. |
 
 Host configuration mounts remain intact. On `202 Accepted`, poll
 `GET /api/v1/sandboxes/:id` until `running` or `error`.

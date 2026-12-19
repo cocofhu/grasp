@@ -217,7 +217,13 @@ func (s *SandboxService) Stop(ctx context.Context, id string, keep int) error {
 		err = s.drv.Destroy(ctx, id)
 	}
 	if err != nil {
-		sb.Error = err.Error()
+		// Get and List expose this field. Keep the public pending message
+		// consistent with Stop even when a provider adds diagnostic context.
+		if errors.Is(err, driver.ErrPausePending) {
+			sb.Error = driver.ErrPausePending.Error()
+		} else {
+			sb.Error = err.Error()
+		}
 		if saveErr := s.store.Save(context.Background(), sb); saveErr != nil {
 			return errors.Join(err, saveErr)
 		}

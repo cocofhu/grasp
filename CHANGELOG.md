@@ -4,6 +4,7 @@ All notable public-release changes are documented here.
 
 ## Unreleased
 
+- 网关重装沙箱时必须显式指定布尔值 `preserveData`。只有 `false` 才表示清空卷。缺失、重复或无效参数会返回 400 并保留现有数据。
 - 沙箱 IDE、ACP 和预览只接收支持的 HTTP 方法。移除无法建立隧道的 CONNECT 路由，WebSocket 升级仍使用 GET。
 - 沙箱恢复只使用创建时保存的规格。目录或规格缺失、损坏或归属不符会阻止恢复。批量清理按 `stopped`、`skipped` 和 `failed` 分别计数，读取清单失败返回 503。读取日志或上游模型目录失败会报告错误，支持重试。
 - 助手只引用已保存的模型配置，导入、读取和保存时都检查引用。页面标注与消息正文分别存放，发送、复制和编辑时保留形似标注的普通文字。

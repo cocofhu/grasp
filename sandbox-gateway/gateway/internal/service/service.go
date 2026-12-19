@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"net"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -567,36 +568,51 @@ func (s *SandboxService) PublishPort(ctx context.Context, id string, port int) (
 	if err != nil {
 		return "", err
 	}
-	if addr, err := s.Host(ctx, id, port); err == nil && strings.TrimSpace(addr) != "" {
-		return addr, nil
-	}
-	pub, ok := s.drv.(portPublisher)
-	if !ok {
+	if port < 1 || port > 65535 || slices.Contains(spec.InternalPorts, port) || slices.Contains(s.cfg.InternalPorts, port) {
 		return "", fmt.Errorf("%w %d", ErrEndpointNotFound, port)
 	}
-	if err := pub.PublishPort(ctx, id, port); err != nil {
+
+	// A previous attempt may have published the port but failed to commit
+	// its record. Only the provider can confirm the current mapping.
+	eps, err := s.drv.Endpoints(ctx, id)
+	if err != nil {
 		return "", err
 	}
+	addr := strings.TrimSpace(eps[port])
+	pub, supported := s.drv.(portPublisher)
+	if addr == "" {
+		if !supported {
+			return "", fmt.Errorf("%w %d", ErrEndpointNotFound, port)
+		}
+		if err := pub.PublishPort(ctx, id, port); err != nil {
+			return "", err
+		}
+	} else if !supported || (slices.Contains(spec.Ports, port) && sb.Endpoints()[port] == addr) {
+		return addr, nil
+	}
+
 	// Publication has already taken effect. Persist the new port even if
 	// the requesting client disconnects before receiving its address.
 	writeCtx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 	defer cancel()
-	eps, err := s.drv.Endpoints(writeCtx, id)
-	if err != nil {
-		return "", err
-	}
-	addr := eps[port]
 	if addr == "" {
-		return "", fmt.Errorf("%w %d", ErrEndpointNotFound, port)
+		eps, err = s.drv.Endpoints(writeCtx, id)
+		if err != nil {
+			return "", err
+		}
+		addr = strings.TrimSpace(eps[port])
+		if addr == "" {
+			return "", fmt.Errorf("%w %d", ErrEndpointNotFound, port)
+		}
 	}
 	sb, err = s.store.Get(writeCtx, id)
 	if err != nil {
 		return "", err
 	}
 	merged := sb.Endpoints()
-	maps.Copy(merged, eps)
+	merged[port] = addr
 	sb.SetEndpoints(merged)
-	spec.Ports = mergePorts(spec.Ports, []int{port})
+	spec.Ports = driver.AppendPort(spec.Ports, port)
 	if err := saveSpec(sb, spec); err != nil {
 		return "", err
 	}

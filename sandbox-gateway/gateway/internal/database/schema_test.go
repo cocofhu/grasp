@@ -279,3 +279,70 @@ func TestGatewayResumesAfterCreatingSandboxTable(t *testing.T) {
 		t.Fatalf("identity after resume %q, err %v", got, err)
 	}
 }
+
+func TestSQLiteBootstrapFailureReleasesLockAndRollsBack(t *testing.T) {
+	for _, stage := range []string{"initial inspection", "allocate identity", "create sandbox table", "verify installation", "mark complete"} {
+		t.Run(stage, func(t *testing.T) {
+			cfg := config.DBConfig{Path: filepath.Join(t.TempDir(), "gateway.db")}
+			dialect, err := dialectorFor(cfg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			db, err := gorm.Open(dialect)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer closeDB(db)
+			injected := errors.New("interrupted " + stage)
+			fail := func(tx *gorm.DB) { _ = tx.AddError(injected) }
+			switch stage {
+			case "initial inspection", "verify installation":
+				reads := 0
+				err = db.Callback().Row().Before("gorm:row").Register("test:catalog", func(tx *gorm.DB) {
+					if !strings.Contains(tx.Statement.SQL.String(), "sqlite_master") {
+						return
+					}
+					reads++
+					if stage == "initial inspection" || reads == 2 {
+						fail(tx)
+					}
+				})
+			case "allocate identity":
+				err = db.Callback().Create().Before("gorm:create").Register("test:identity", fail)
+			case "create sandbox table":
+				err = db.Callback().Raw().Before("gorm:raw").Register("test:sandboxes", func(tx *gorm.DB) {
+					if strings.HasPrefix(tx.Statement.SQL.String(), "CREATE TABLE") && strings.Contains(tx.Statement.SQL.String(), "sandboxes") {
+						fail(tx)
+					}
+				})
+			case "mark complete":
+				err = db.Callback().Update().Before("gorm:update").Register("test:complete", fail)
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			err = withSchemaLock(db, func(tx *gorm.DB) error { return initializeSchema(tx, nil) })
+			if !errors.Is(err, injected) {
+				t.Fatalf("initialization did not surface the original failure: %v", err)
+			}
+			// Another connection must see an empty schema and be able to retry
+			// immediately while the failed connection pool remains open.
+			observer, err := gorm.Open(dialect)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer closeDB(observer)
+			if tables, err := readCatalog(observer); err != nil || len(tables) != 0 {
+				t.Fatalf("failed installation left tables %v: %v", tables, err)
+			}
+			installed, err := Open(cfg)
+			if err != nil {
+				t.Fatalf("retry after rollback: %v", err)
+			}
+			defer closeDB(installed)
+			if _, err := InstallationID(installed); err != nil {
+				t.Fatalf("retry left an incomplete installation: %v", err)
+			}
+		})
+	}
+}
