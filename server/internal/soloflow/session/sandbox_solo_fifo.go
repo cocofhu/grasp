@@ -3,7 +3,6 @@ package session
 import (
 	"context"
 	"crypto/rand"
-	"time"
 
 	"github.com/cocofhu/grasp/internal/acpchunk"
 	"github.com/cocofhu/grasp/internal/blob"
@@ -29,14 +28,10 @@ func (s *SoloService) newSoloRuntime() *soloflow.Runtime[soloChat] {
 			}
 			return soloflow.RestoreTarget{Status: row.Status, SandboxID: row.SandboxID}, nil
 		},
-		SessionIDs: s.SessionsUsingSandbox,
-		Settle:     s.SettleInterruptedTurn,
-		ResumeStart: func(sessionID, turnID string) (time.Time, error) {
-			if s.env == nil || s.chat != nil {
-				return time.Time{}, nil
-			}
-			return s.UnfinishedTurnStart(sessionID, turnID)
-		},
+		SessionIDs:  s.SessionsUsingSandbox,
+		Settle:      s.SettleInterruptedTurn,
+		ResumeStart: s.UnfinishedTurnStart,
+		CanResume:   func() bool { return s.env != nil && s.chat == nil },
 	}
 	if s.sbx != nil {
 		ports.SandboxState = func(id uint) (models.SandboxStatus, error) {

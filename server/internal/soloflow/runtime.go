@@ -35,6 +35,7 @@ type RuntimePorts[C any] struct {
 	SandboxState func(uint) (models.SandboxStatus, error)
 	Settle       func(sessionID, turnID string) (bool, error)
 	ResumeStart  func(sessionID, turnID string) (time.Time, error)
+	CanResume    func() bool
 }
 
 // Runtime owns the worker registry and recovery of persisted Solo turns.
@@ -358,7 +359,13 @@ func (r *Runtime[C]) reconcileStarted(id string, q *Turn) (bool, error) {
 		if err != nil {
 			return false, err
 		}
-		if !started.IsZero() {
+		// Activation can precede sandbox preparation by minutes. A handoff
+		// still carrying its admission marker has never reached the agent.
+		// A terminal transcript wins over a stale active snapshot.
+		if q.HandoffContextID != nil && q.ResumeStartedAt.IsZero() {
+			return started.IsZero(), nil
+		}
+		if !started.IsZero() && (r.ports.CanResume == nil || r.ports.CanResume()) {
 			q.ResumeStartedAt = started
 			return false, nil
 		}

@@ -35,6 +35,8 @@ Only a matching steering claim can return an undelivered item to the queue. A fa
 
 When a waiting input already has a transcript row, `PendingStore.Save` calls the owner's discard hook in the FIFO transaction. Removing a waiter and marking its input stopped succeed or roll back together. Active turns keep their normal worker finalization.
 
+`CheckpointActive` persists a replacement for the current turn under the queue lock. A failed write leaves the active item unchanged. A successful checkpoint survives subsequent queue edits.
+
 Pending turn revisions and queue ordering are shared across reconnects. Cancellation and steering apply to the selected session turn.
 
 ## In-process state

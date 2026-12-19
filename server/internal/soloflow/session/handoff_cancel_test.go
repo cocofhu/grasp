@@ -24,13 +24,10 @@ func TestHandoffCancelBeforeDispatch(t *testing.T) {
 	}
 }
 
-func checkHandoffCancellation(t *testing.T, remove, failUpdate bool) {
+func startBlockedHandoff(t *testing.T, s *SoloService, source *models.SoloSession) string {
 	t.Helper()
-	s, source := readySource(t)
 	setGrants(t, s, "agent_handoff")
-	chat := newRestoreChat(false)
-	s.SetChatterForTest(chat)
-	var blocked, failStatus atomic.Bool
+	var blocked atomic.Bool
 	if err := s.db.Callback().Create().Before("gorm:create").Register("test:block-dispatch", func(tx *gorm.DB) {
 		rows, ok := tx.Statement.Dest.(*[]models.ChatPendingTurn)
 		if ok && len(*rows) > 0 && (*rows)[0].Started {
@@ -40,6 +37,27 @@ func checkHandoffCancellation(t *testing.T, remove, failUpdate bool) {
 	}); err != nil {
 		t.Fatal(err)
 	}
+	args := map[string]any{"agentName": source.AgentName, "prompt": "review"}
+	id := runWorkspaceTool(t, s, source, "agent_handoff", args).TargetSessionID
+	queue := s.findQueue(id)
+	if queue == nil {
+		t.Fatal("handoff did not start a queue")
+	}
+	t.Cleanup(func() {
+		queue.Cancel(true)
+		waitFor(t, "handoff cleanup", queue.Idle)
+	})
+	waitFor(t, "blocked handoff dispatch", blocked.Load)
+	return id
+}
+
+func checkHandoffCancellation(t *testing.T, remove, failUpdate bool) {
+	t.Helper()
+	s, source := readySource(t)
+	chat := newRestoreChat(false)
+	s.SetChatterForTest(chat)
+	var failStatus atomic.Bool
+	defer failStatus.Store(false)
 	if err := s.db.Callback().Update().Before("gorm:update").Register("test:fail-stop", func(tx *gorm.DB) {
 		if tx.Statement.Schema != nil && tx.Statement.Schema.Name == "SoloMessage" && failStatus.Swap(false) {
 			_ = tx.AddError(errors.New("cannot mark message stopped"))
@@ -47,15 +65,7 @@ func checkHandoffCancellation(t *testing.T, remove, failUpdate bool) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	args := map[string]any{"agentName": source.AgentName, "prompt": "review"}
-	id := runWorkspaceTool(t, s, source, "agent_handoff", args).TargetSessionID
-	queue := s.findQueue(id)
-	t.Cleanup(func() {
-		failStatus.Store(false)
-		queue.Cancel(true)
-		waitFor(t, "handoff cleanup", queue.Idle)
-	})
-	waitFor(t, "blocked handoff dispatch", blocked.Load)
+	id := startBlockedHandoff(t, s, source)
 	rows, err := s.Messages(id, source.UserID)
 	if err != nil || len(rows) != 1 || rows[0].Role != models.SoloMessageRoleUser {
 		t.Fatalf("expected one queued user message: %+v, %v", rows, err)
@@ -85,6 +95,6 @@ func checkHandoffCancellation(t *testing.T, remove, failUpdate bool) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, "cancelled handoff idle", queue.Idle)
+	waitFor(t, "cancelled handoff idle", s.findQueue(id).Idle)
 	check(api.TurnStopped, 0)
 }

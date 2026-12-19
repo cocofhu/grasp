@@ -113,6 +113,13 @@ func (c *soloChat) execute(ctx context.Context, q *soloTurn) (bool, error) {
 		},
 		BeginChanges: c.svc.beginWorkspaceChanges,
 		RunAgent: func(ctx context.Context, prep soloTurnPrep, in soloflow.TurnInput) soloflow.TurnOutput {
+			if q.HandoffContextID != nil && in.Err == nil {
+				// Once dispatch is possible, recovery must only reconnect or
+				// settle. A failed checkpoint prevents the agent call.
+				dispatch := *q
+				dispatch.HandoffContextID = nil
+				in.Err = c.sess.CheckpointActive(&dispatch)
+			}
 			return c.runAgent(ctx, prep, in)
 		},
 		SaveResult: c.saveResult,

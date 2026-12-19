@@ -116,6 +116,9 @@ type Config[T any] struct {
 	Accept func(item T) error
 	Drop   func([]T, DropReason) error
 	Order  func([]T) error
+	// ValidateOrder checks a proposed reorder or steer promotion under the
+	// state lock. It must be read-only and may run during a live delivery.
+	ValidateOrder func([]T) error
 	// CancelTurn asks the runtime to stop its turn (e.g. ACP cancel). Cancel
 	// calls it even with no active item, to stop a turn started elsewhere.
 	CancelTurn func()
@@ -464,6 +467,11 @@ func (s *Session[T]) dropLocked(items, remaining []T, reason DropReason) error {
 }
 
 func (s *Session[T]) orderLocked(items []T) error {
+	if s.cfg.ValidateOrder != nil {
+		if err := s.cfg.ValidateOrder(items); err != nil {
+			return err
+		}
+	}
 	if s.cfg.Order != nil {
 		if err := s.cfg.Order(items); err != nil {
 			return err
@@ -745,6 +753,26 @@ func (s *Session[T]) replacePendingLocked(next []T) error {
 		return err
 	}
 	s.queue = next
+	return nil
+}
+
+// CheckpointActive saves an immutable replacement for the current item
+// before an irreversible operation. Later queue edits retain the checkpoint.
+func (s *Session[T]) CheckpointActive(marked T) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.hasActive || s.cfg.View(marked).ID != s.cfg.View(s.active).ID {
+		return ErrNotFound
+	}
+	if s.cancelRequested {
+		return context.Canceled
+	}
+	state := persistState[T]{revision: s.revision + 1, active: marked, hasActive: true, pending: s.queue}
+	if err := s.persist(state); err != nil {
+		return err
+	}
+	s.active = marked
+	s.revision++
 	return nil
 }
 

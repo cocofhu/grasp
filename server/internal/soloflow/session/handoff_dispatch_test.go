@@ -1,0 +1,110 @@
+package session
+
+import (
+	"context"
+	"encoding/json"
+	"sync/atomic"
+	"testing"
+
+	"github.com/cocofhu/grasp/internal/models"
+)
+
+// Hold the old worker after the FIFO has activated the turn but before the
+// sandbox is ready. The replacement service uses the original residents.
+type handoffPreparationGate struct {
+	SoloResidents
+	entered atomic.Bool
+}
+
+func (g *handoffPreparationGate) EnsureSoloRunning(ctx context.Context, _ uint) error {
+	g.entered.Store(true)
+	<-ctx.Done()
+	return ctx.Err()
+}
+
+func TestHandoffRestartAfterActivation(t *testing.T) {
+	for _, tc := range []struct {
+		name             string
+		dispatched, stop bool
+	}{
+		{name: "preparing"},
+		{name: "dispatched", dispatched: true},
+		{name: "stopped during preparation", stop: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) { checkHandoffRestart(t, tc.dispatched, tc.stop) })
+	}
+}
+
+func checkHandoffRestart(t *testing.T, dispatched, stop bool) {
+	t.Helper()
+	s, source := readySource(t)
+	setGrants(t, s, "agent_handoff")
+	gate := &handoffPreparationGate{SoloResidents: s.sbx}
+	residents := s.sbx
+	if !dispatched {
+		residents = gate
+	}
+	old := NewSoloService(s.db, residents, s.agents, s.projects)
+	old.SetFolders(s.folders, s.env)
+	before := newRestoreChat(true)
+	old.SetChatterForTest(before)
+	const prompt = "review after activation"
+	args := map[string]any{"requestId": "activation", "agentName": source.AgentName, "prompt": prompt}
+	target := runWorkspaceTool(t, old, source, "agent_handoff", args)
+	id := target.TargetSessionID
+	queue := old.findQueue(id)
+	if queue == nil {
+		t.Fatalf("handoff did not create a worker: %+v", target)
+	}
+	t.Cleanup(func() {
+		queue.Cancel(true)
+		waitFor(t, "old worker cleanup", queue.Idle)
+	})
+	if dispatched {
+		waitFor(t, "agent received the handoff", func() bool { return len(before.seen()) == 1 })
+	} else {
+		waitFor(t, "handoff preparing", gate.entered.Load)
+	}
+	store := old.runtime.PendingStore()
+	saved, _, err := store.Load(soloPendingSurface)
+	if err != nil || len(saved[id]) != 1 || !saved[id][0].Started {
+		t.Fatalf("missing active handoff: %+v, %v", saved[id], err)
+	}
+	var turn soloTurn
+	if err := json.Unmarshal(saved[id][0].Payload, &turn); err != nil || !turn.ResumeStartedAt.IsZero() || (turn.HandoffContextID == nil) != dispatched {
+		t.Fatalf("wrong dispatch marker for dispatched=%t: %+v, %v", dispatched, turn, err)
+	}
+	if stop {
+		if err := old.Cancel(id, source.UserID); err != nil {
+			t.Fatal(err)
+		}
+		waitFor(t, "cancelled preparation", queue.Idle)
+		// Simulate an exit after the stopped reply but before FIFO cleanup.
+		if err := store.Save(soloPendingSurface, id, saved[id]); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	restarted := NewSoloService(s.db, s.sbx, s.agents, s.projects)
+	restarted.SetFolders(s.folders, s.env)
+	after := newRestoreChat(false)
+	restarted.SetChatterForTest(after)
+	restarted.RestoreQueuedTurns()
+	restarted.RestoreQueuedTurns()
+	if replay := runWorkspaceTool(t, restarted, source, "agent_handoff", args); replay != target {
+		t.Fatalf("retry changed the target: %+v, want %+v", replay, target)
+	}
+	if q := restarted.findQueue(id); q != nil {
+		waitFor(t, "restored handoff", q.Idle)
+	}
+	if !dispatched && !stop {
+		assertCompletedHandoff(t, restarted, id, source.UserID, prompt, append(before.seen(), after.seen()...))
+		return
+	}
+	assertSettledHandoffRows(t, s.db, 1)
+	rows, err := restarted.Messages(id, source.UserID)
+	if err != nil || len(rows) != 2 || rows[0].ID != turn.ID || rows[0].Status != models.SoloMessageStatusStopped ||
+		rows[1].TurnID != turn.ID || rows[1].Status != models.SoloMessageStatusStopped || len(after.seen()) != 0 {
+		t.Fatalf("replayed a stopped or dispatched turn: %v, %+v, %v", after.seen(), rows, err)
+	}
+}

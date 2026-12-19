@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -87,6 +88,41 @@ func TestSessionPersistTracksUnfinishedTurns(t *testing.T) {
 	h.waitIdle(t)
 	if got := p.last(); got != "|" {
 		t.Fatalf("finished session still stores %q", got)
+	}
+}
+
+func TestActiveCheckpointSurvivesQueueEdits(t *testing.T) {
+	h := newHarness()
+	h.hold("first")
+	cfg := h.config()
+	var saved atomic.Pointer[testItem]
+	rejected := &testItem{id: "first"}
+	cfg.Persist = func(active *testItem, _ bool, _ []*testItem) error {
+		if active == rejected {
+			return ErrPendingSave
+		}
+		saved.Store(active)
+		return nil
+	}
+	s := New(cfg)
+	defer s.Cancel(true)
+	original := &testItem{id: "first"}
+	if _, err := s.Enqueue(original, nil); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, func() bool { return s.View().HasActive })
+	if err := s.CheckpointActive(&testItem{id: "stale"}); err != ErrNotFound {
+		t.Fatalf("stale checkpoint returned %v", err)
+	}
+	if err := s.CheckpointActive(rejected); err != ErrPendingSave || s.View().Active != original || saved.Load() != original {
+		t.Fatalf("failed checkpoint changed active item: %v", err)
+	}
+	marked := &testItem{id: "first"}
+	if err := s.CheckpointActive(marked); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Enqueue(&testItem{id: "second"}, nil); err != nil || saved.Load() != marked {
+		t.Fatalf("queue edit lost the active checkpoint: %v", err)
 	}
 }
 

@@ -1,6 +1,7 @@
 package session
 
 import (
+	"encoding/json"
 	"errors"
 	"sync/atomic"
 	"testing"
@@ -96,6 +97,37 @@ func TestHandoffRestoresCommittedPromptBeforeWorkerStarts(t *testing.T) {
 	}
 	waitFor(t, "restored handoff idle", queue.Idle)
 	assertCompletedHandoff(t, restarted, user.SessionID, source.UserID, prompt, chat.seen())
+}
+
+func TestHandoffDispatchCheckpointFailureDoesNotCallAgent(t *testing.T) {
+	s, source := readySource(t)
+	setGrants(t, s, "agent_handoff")
+	chat := newRestoreChat(false)
+	s.SetChatterForTest(chat)
+	var injected atomic.Bool
+	if err := s.db.Callback().Create().Before("gorm:create").Register("test:fail-dispatch", func(tx *gorm.DB) {
+		rows, ok := tx.Statement.Dest.(*[]models.ChatPendingTurn)
+		if !ok || len(*rows) != 1 || !(*rows)[0].Started {
+			return
+		}
+		var q soloTurn
+		if json.Unmarshal((*rows)[0].Payload, &q) == nil && q.HandoffContextID == nil {
+			injected.Store(true)
+			_ = tx.AddError(errors.New("dispatch checkpoint unavailable"))
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	args := map[string]any{"agentName": source.AgentName, "prompt": "review"}
+	target := runWorkspaceTool(t, s, source, "agent_handoff", args)
+	waitFor(t, "failed checkpoint settled", s.findQueue(target.TargetSessionID).Idle)
+	if !injected.Load() || len(chat.seen()) != 0 {
+		t.Fatalf("checkpoint failure injected=%v, agent calls=%v", injected.Load(), chat.seen())
+	}
+	rows, err := s.Messages(target.TargetSessionID, source.UserID)
+	if err != nil || len(rows) != 2 || rows[1].Status != models.SoloMessageStatusFailed || rows[1].TurnID != rows[0].ID {
+		t.Fatalf("missing visible dispatch failure: %+v, %v", rows, err)
+	}
 }
 
 func assertCompletedHandoff(t *testing.T, s *SoloService, target, owner, prompt string, seen []string) {

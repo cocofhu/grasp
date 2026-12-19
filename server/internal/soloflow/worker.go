@@ -47,10 +47,21 @@ type Turn struct {
 }
 
 // joinsRunningTurn reports whether the turn is plain input the running turn
-// can take as is. Commands, references and preview picks are rendered and
-// recorded per turn, so they run as a turn of their own.
+// can take as is. A recorded handoff, commands, references and preview picks
+// each need a turn of their own.
 func (q *Turn) joinsRunningTurn() bool {
-	return q.Command.Name == "" && len(q.References) == 0 && len(q.Annotations) == 0 && !q.PreviewShared
+	return q.HandoffContextID == nil && q.Command.Name == "" && len(q.References) == 0 && len(q.Annotations) == 0 && !q.PreviewShared
+}
+
+// The recorded first prompt must stay ahead of later inputs until it starts
+// or is withdrawn. Other waiters can still change places.
+func validateTurnOrder(items []*Turn) error {
+	for i, item := range items {
+		if i > 0 && item.HandoffContextID != nil {
+			return apperr.New(http.StatusConflict, apperr.RequestConflict, "the queued handoff must remain first", nil)
+		}
+	}
+	return nil
 }
 
 // QueueHooks access the live chat and resident used by the original session.
@@ -73,9 +84,10 @@ func NewQueue(id string, language lang.Tag, pending *chatsession.PendingStore, h
 		View: func(q *Turn) chatsession.ItemView {
 			return chatsession.ItemView{ID: q.ID, ClientMessageID: q.ClientMessageID, Text: q.Text, Images: q.Images, Annotations: q.Annotations, References: q.References}
 		},
-		Execute: hooks.Execute,
-		Publish: hooks.Publish,
-		Persist: chatsession.Persister(pending, PendingSurface, id, func(q *Turn) string { return q.ID }),
+		Execute:       hooks.Execute,
+		Publish:       hooks.Publish,
+		Persist:       chatsession.Persister(pending, PendingSurface, id, func(q *Turn) string { return q.ID }),
+		ValidateOrder: validateTurnOrder,
 		TurnBeginExtra: func(q *Turn) map[string]any {
 			return map[string]any{"userMsgId": q.ID}
 		},

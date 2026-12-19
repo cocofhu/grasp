@@ -50,6 +50,8 @@ The browser and preview drawer use the same authenticated turn and cancellation 
 
 ## Invariants
 
+The admitted handoff stays first until it starts or is withdrawn. Its stored context ID marks the input as awaiting dispatch, even while the worker prepares the sandbox. The worker clears this marker in a durable active checkpoint before calling the agent. Recovery can restart preparation for an unfinished input with the marker. After the checkpoint, it only reconnects or settles the existing operation.
+
 An MCP request ID is scoped to its source conversation and tool. If omitted, identical inputs deduplicate by content. The session creation key binds the complete request, including its prompt. The [session publication transaction](session/solo_record_queries.go) rechecks the workspace, locks the source conversation and writes the new conversation, creation key, first user message, FIFO entry and receipt together. The FIFO entry identifies the stored input even when its context ID is empty. A worker restoring a waiting handoff reuses that row and dispatches the prompt once. Only the caller that commits its own session ID starts the receiving worker. A failed write leaves the session list unchanged. Startup recovery can load any committed first turn that has yet to run. The only content sent is the explicit prompt of up to 2,048 Unicode code points. Source history, references, attachments, and terminal output stay out of the handoff. The receiver’s reply stays in its own conversation. Concurrent conversations in the same folder can run independently.
 
 ## In-process state
