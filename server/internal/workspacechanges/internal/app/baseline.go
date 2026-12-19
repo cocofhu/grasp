@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"maps"
 	"time"
 
 	"github.com/cocofhu/grasp/internal/filestore"
@@ -177,9 +178,7 @@ func (s *Service) extendBaseline(ctx context.Context, sb treeReader, scope api.S
 	if len(added) != len(missing.Repos) {
 		return api.ErrUnavailable
 	}
-	for name, tree := range added {
-		row.Trees[name] = tree
-	}
+	maps.Copy(row.Trees, added)
 	if err := s.saveBaseline(ctx, scope, row); err != nil {
 		return err
 	}

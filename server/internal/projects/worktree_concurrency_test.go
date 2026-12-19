@@ -175,7 +175,7 @@ func TestRemovalRetainsWritesAfterLastCheck(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer web.Close()
+	defer func() { _ = web.Close() }()
 	t.Setenv("WRITER", fmt.Sprintf("/proc/%d/fd/%d", os.Getpid(), web.Fd()))
 	t.Setenv("LAST", filepath.Join(root, ".removing", child.ID, "api"))
 	interceptGit(t, `if [ "$PWD" = "$LAST" ] && [ "$5" = status ]; then printf changed > "$WRITER/.env"; fi`)
