@@ -60,12 +60,12 @@ func TestArtifactNativeContracts(t *testing.T) {
 	hn := newHarness(t)
 	stamp := artifactContractStamp
 	seedArtifactContractRows(t, hn,
-		&models.SoloSession{ID: "artifact-contract-run", UserID: "admin", Title: "Contract Run", CreatedAt: stamp},
+		&models.SoloSession{ID: "artifact-contract-session", UserID: "admin", Title: "Contract Session", CreatedAt: stamp},
 		&models.SoloSession{ID: "solo-contract", UserID: "admin", CreatedAt: stamp},
-		&models.Artifact{ID: "contract-report", RunID: "artifact-contract-run", NodeID: "source", SessionID: "artifact-contract-run", Name: "report.pdf", Kind: models.ArtifactKindPDF, Content: "%PDF-1.7\n", MimeType: "application/pdf", SizeBytes: 9, CreatedAt: stamp, UpdatedAt: stamp.Add(time.Hour), Revision: 2},
-		&models.Artifact{ID: "contract-notes", RunID: "solo-contract", SessionID: "solo-contract", NodeID: "solo", Name: "notes.txt", Kind: models.ArtifactKindText, Content: "notes", SizeBytes: 5, CreatedAt: stamp.Add(time.Second), UpdatedAt: stamp.Add(time.Second)},
-		&models.ArtifactVersion{ArtifactID: "contract-report", RunID: "artifact-contract-run", NodeID: "prior", Revision: 1, Kind: models.ArtifactKindPDF, Content: "%PDF-1.5\n", SizeBytes: 9, CreatedAt: stamp},
-		&models.Artifact{ID: "contract-delete", SessionID: "artifact-contract-run", RunID: "artifact-contract-run", Name: "scratch.txt", Kind: models.ArtifactKindText, Content: "remove", CreatedAt: stamp, UpdatedAt: stamp},
+		&models.Artifact{ID: "contract-report", SessionID: "artifact-contract-session", Name: "report.pdf", Kind: models.ArtifactKindPDF, Content: "%PDF-1.7\n", MimeType: "application/pdf", SizeBytes: 9, CreatedAt: stamp, UpdatedAt: stamp.Add(time.Hour), Revision: 2},
+		&models.Artifact{ID: "contract-notes", SessionID: "solo-contract", Name: "notes.txt", Kind: models.ArtifactKindText, Content: "notes", SizeBytes: 5, CreatedAt: stamp.Add(time.Second), UpdatedAt: stamp.Add(time.Second)},
+		&models.ArtifactVersion{ArtifactID: "contract-report", SessionID: "artifact-contract-session", Revision: 1, Kind: models.ArtifactKindPDF, Content: "%PDF-1.5\n", SizeBytes: 9, CreatedAt: stamp},
+		&models.Artifact{ID: "contract-delete", SessionID: "artifact-contract-session", Name: "scratch.txt", Kind: models.ArtifactKindText, Content: "remove", CreatedAt: stamp, UpdatedAt: stamp},
 	)
 	deleted := hn.do(http.MethodDelete, "/api/artifacts/contract-delete", nil)
 	if deleted.Code != http.StatusNoContent || deleted.Body.Len() != 0 {
@@ -75,9 +75,9 @@ func TestArtifactNativeContracts(t *testing.T) {
 		name, path string
 		status     int
 	}{
-		{"list_filtered", "/api/artifacts?page=1&pageSize=1&sessionId=artifact-contract-run", http.StatusOK},
-		{"list_grouped", "/api/artifacts?groupBy=run&page=1&pageSize=1&sessionId=solo-contract", http.StatusOK},
-		{"list_empty_page", "/api/artifacts?page=2&pageSize=1&sessionId=artifact-contract-run", http.StatusOK},
+		{"list_filtered", "/api/artifacts?page=1&pageSize=1&sessionId=artifact-contract-session", http.StatusOK},
+		{"list_grouped", "/api/artifacts?groupBy=session&page=1&pageSize=1&sessionId=solo-contract", http.StatusOK},
+		{"list_empty_page", "/api/artifacts?page=2&pageSize=1&sessionId=artifact-contract-session", http.StatusOK},
 		{"detail_file", "/api/artifacts/contract-report/content", http.StatusOK},
 		{"detail_legacy_revision", "/api/artifacts/contract-notes/content", http.StatusOK},
 		{"detail_not_found", "/api/artifacts/contract-delete/content", http.StatusNotFound},
@@ -86,9 +86,9 @@ func TestArtifactNativeContracts(t *testing.T) {
 		{"version_content", "/api/artifacts/contract-report/versions/1/content", http.StatusOK},
 		{"version_invalid", "/api/artifacts/contract-report/versions/zero/content", http.StatusBadRequest},
 		{"version_not_found", "/api/artifacts/contract-report/versions/9/content", http.StatusNotFound},
-		{"run_metadata", "/api/solo/sessions/artifact-contract-run/artifacts", http.StatusOK},
-		{"run_metadata_missing_run", "/api/solo/sessions/nonexistent/artifacts", http.StatusNotFound},
-		{"pack_missing_run", "/api/solo/sessions/nonexistent/artifacts/pack", http.StatusNotFound},
+		{"session_metadata", "/api/solo/sessions/artifact-contract-session/artifacts", http.StatusOK},
+		{"session_metadata_missing_session", "/api/solo/sessions/nonexistent/artifacts", http.StatusNotFound},
+		{"pack_missing_session", "/api/solo/sessions/nonexistent/artifacts/pack", http.StatusNotFound},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			w := hn.do(http.MethodGet, tc.path, nil)
@@ -105,14 +105,14 @@ func TestArtifactNativeContracts(t *testing.T) {
 	}
 	requireArtifactContract(t, hn.do(http.MethodDelete, "/api/artifacts/contract-delete", nil), "detail_not_found", http.StatusNotFound)
 
-	packPath := "/api/solo/sessions/artifact-contract-run/artifacts/pack"
+	packPath := "/api/solo/sessions/artifact-contract-session/artifacts/pack"
 	pack := hn.do(http.MethodGet, packPath, nil)
 	rangePack := requestArtifactContract(hn, http.MethodGet, packPath, map[string]string{"Range": "bytes=0-3"})
 	if pack.Code != http.StatusOK || rangePack.Code != http.StatusPartialContent || rangePack.Body.String() != "PK\x03\x04" {
 		t.Fatalf("pack status=%d range status=%d bytes=%q", pack.Code, rangePack.Code, rangePack.Body)
 	}
 	for key, want := range map[string]string{
-		"Content-Type": "application/zip", "Content-Disposition": `attachment; filename="Contract Run-artifacts.zip"; filename*=UTF-8''Contract%20Run-artifacts.zip`,
+		"Content-Type": "application/zip", "Content-Disposition": `attachment; filename="Contract Session-artifacts.zip"; filename*=UTF-8''Contract%20Session-artifacts.zip`,
 		"Last-Modified": stamp.Format(http.TimeFormat), "Content-Range": fmt.Sprintf("bytes 0-3/%d", pack.Body.Len()),
 		"Content-Length": "4", "Accept-Ranges": "bytes", "ETag": "",
 	} {
@@ -138,7 +138,7 @@ func TestArtifactRawAndDownloadContracts(t *testing.T) {
 	stamp := artifactContractStamp
 	const payload = "%PDF-1.7\noffline fixture\n"
 	digest := fmt.Sprintf("%x", sha256.Sum256([]byte(payload)))
-	seedArtifactContractRows(t, hn, &models.SoloSession{ID: "file", UserID: "admin"}, &models.Artifact{ID: "contract-file", SessionID: "file", RunID: "file", Name: "report.pdf", Kind: models.ArtifactKindPDF, Content: payload, MimeType: "application/pdf", SHA256: digest, SizeBytes: len(payload), CreatedAt: stamp, UpdatedAt: stamp, Revision: 1})
+	seedArtifactContractRows(t, hn, &models.SoloSession{ID: "file", UserID: "admin"}, &models.Artifact{ID: "contract-file", SessionID: "file", Name: "report.pdf", Kind: models.ArtifactKindPDF, Content: payload, MimeType: "application/pdf", SHA256: digest, SizeBytes: len(payload), CreatedAt: stamp, UpdatedAt: stamp, Revision: 1})
 	base := "/api/artifacts/contract-file"
 	for _, mode := range []string{"raw", "download"} {
 		t.Run(mode, func(t *testing.T) {

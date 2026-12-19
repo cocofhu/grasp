@@ -288,7 +288,7 @@
         "dialogue": [
           [["DeepSeek娘", "俩服务都要读YAML，合进一个`config.yaml`多方便管理呀！"]],
           [["Claude娘", "别偷这种懒！两个服务配置结构完全不同，硬合只会报错！"]],
-          [["DeepSeek娘", "也是，一个管调度一个管开房，压根不是一套格式。"]],
+          [["DeepSeek娘", "也是，一个管会话一个管开房，压根不是一套格式。"]],
           [["Kimi娘", "各管各家、各自挂载，清清爽爽不打架，排错省一半力！"]]
         ]
       },
@@ -298,7 +298,7 @@
         "dialogue": [
           [["DeepSeek-chan", "Both services read YAML—merging them into one config.yaml is tidier, right?"]],
           [["Claude-chan", "Don't take that shortcut! Their schemas are totally different—merging breaks startup!"]],
-          [["DeepSeek-chan", "Fair point—one schedules workflows, one provisions rooms, totally different formats."]],
+          [["DeepSeek-chan", "One manages sessions, the other provisions sandboxes."]],
           [["Kimi-chan", "Keep configs separate and mount each cleanly—zero clashes, half the debugging!"]]
         ]
       }

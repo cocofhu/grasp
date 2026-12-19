@@ -140,12 +140,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/embed-api/solo/{runId}": {
+    "/embed-api/solo/{sessionId}": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                runId: string;
+                sessionId: string;
             };
             cookie?: never;
         };
@@ -159,12 +159,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/embed-api/solo/{runId}/messages": {
+    "/embed-api/solo/{sessionId}/messages": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                runId: string;
+                sessionId: string;
             };
             cookie?: never;
         };
@@ -178,12 +178,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/embed-api/solo/{runId}/messages/{messageId}/blobs/{blobId}": {
+    "/embed-api/solo/{sessionId}/messages/{messageId}/blobs/{blobId}": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                runId: string;
+                sessionId: string;
                 messageId: string;
                 blobId: string;
             };
@@ -616,7 +616,7 @@ export interface operations {
     listSoloMessages: {
         parameters: {
             query?: {
-                /** @description The oldest message ID already fetched for this session. */
+                /** @description The oldest message ID already fetched for this conversation. */
                 cursor?: string;
                 /** @description Any cursor or page limit selects the paged response. A limit of 1 is raised to 2. */
                 limit?: number;
@@ -695,7 +695,7 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        runId: string;
+                        sessionId: string;
                         artifacts: components["schemas"]["ArtifactListItem"][] | null;
                         previewArtifact: string;
                         preview: components["schemas"]["SessionPreview"];
@@ -814,7 +814,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                runId: string;
+                sessionId: string;
             };
             cookie?: never;
         };
@@ -872,14 +872,14 @@ export interface operations {
     listEmbeddedSoloMessages: {
         parameters: {
             query?: {
-                /** @description The oldest message ID already fetched for this session. */
+                /** @description The oldest message ID already fetched for this conversation. */
                 cursor?: string;
                 /** @description Any cursor or page limit selects the paged response. A limit of 1 is raised to 2. */
                 limit?: number;
             };
             header?: never;
             path: {
-                runId: string;
+                sessionId: string;
             };
             cookie?: never;
         };
@@ -941,7 +941,7 @@ export interface operations {
                 Range?: string;
             };
             path: {
-                runId: string;
+                sessionId: string;
                 messageId: string;
                 blobId: string;
             };

@@ -26,7 +26,7 @@ func NewIssues(db *gorm.DB, blobs blob.Store) *Issues {
 }
 
 // Create records feedback within the session authorized by the HTTP handler.
-func (s *Issues) Create(runID, nodeID, body, selector string, port int, images []previewapi.IssueImage) (previewapi.Issue, error) {
+func (s *Issues) Create(sessionID, body, selector string, port int, images []previewapi.IssueImage) (previewapi.Issue, error) {
 	var attachments []models.PromptImage
 	if images != nil {
 		attachments = make([]models.PromptImage, len(images))
@@ -40,7 +40,7 @@ func (s *Issues) Create(runID, nodeID, body, selector string, port int, images [
 	}
 
 	issue := models.PreviewIssue{
-		ID: "iss-" + uuid.NewString()[:8], RunID: runID, NodeID: nodeID,
+		ID: "iss-" + uuid.NewString()[:8], SessionID: sessionID,
 
 		Body: body, Selector: selector, Port: port, Images: attachments,
 		Status: models.PreviewIssueStatusOpen, CreatedAt: time.Now(),
@@ -51,10 +51,10 @@ func (s *Issues) Create(runID, nodeID, body, selector string, port int, images [
 	return issueValue(issue), nil
 }
 
-// ListByRunNode returns issues for a single run/node (oldest first) for the UI.
-func (s *Issues) ListByRunNode(runID, nodeID string) []previewapi.Issue {
+// ListBySession returns issues for a single session (oldest first) for the UI.
+func (s *Issues) ListBySession(sessionID string) []previewapi.Issue {
 	var rows []models.PreviewIssue
-	s.db.Where("run_id = ? AND node_id = ?", runID, nodeID).Order("created_at asc").Find(&rows)
+	s.db.Where("session_id = ?", sessionID).Order("created_at asc").Find(&rows)
 	return issueValues(rows)
 }
 
@@ -78,16 +78,16 @@ func issueValue(row models.PreviewIssue) previewapi.Issue {
 		}
 	}
 	return previewapi.Issue{
-		ID: row.ID, RunID: row.RunID, NodeID: row.NodeID,
+		ID: row.ID, SessionID: row.SessionID,
 
 		Body: row.Body, Selector: row.Selector, Port: row.Port, Images: attachments,
 		Status: row.Status, CreatedAt: row.CreatedAt,
 	}
 }
 
-// Delete hard-removes an issue within a run namespace (a user deletes their own
+// Delete hard-removes an issue within the session (a user deletes their own
 // reported problem from the UI).
-func (s *Issues) Delete(runID, nodeID, id string) error {
-	return s.db.Where("run_id = ? AND node_id = ? AND id = ?", runID, nodeID, id).
+func (s *Issues) Delete(sessionID, id string) error {
+	return s.db.Where("session_id = ? AND id = ?", sessionID, id).
 		Delete(&models.PreviewIssue{}).Error
 }

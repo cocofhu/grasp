@@ -52,7 +52,7 @@ func (s *Service) RecoverSoloSandboxes(ctx context.Context) {
 	if s.soloBusy == nil || s.mgr == nil {
 		return
 	}
-	rows, err := sandboxrecords.NewRecords(s.db).SoloRecovering()
+	rows, err := sandboxrecords.NewRecords(s.db).RecoveringResidents()
 	if err != nil {
 		return
 	}
@@ -92,7 +92,7 @@ func (s *Service) observeProjectPauses(ctx context.Context) {
 		return
 	}
 	records := sandboxrecords.NewRecords(s.db)
-	rows, err := records.SoloRunning()
+	rows, err := records.RunningResidents()
 	if err != nil {
 		return
 	}

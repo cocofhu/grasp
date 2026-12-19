@@ -19,7 +19,7 @@ type connFakePreviewOps struct {
 	direct bool
 }
 
-func (f *connFakePreviewOps) DirectPreview(_, _ string) bool { return f.direct }
+func (f *connFakePreviewOps) DirectPreview(_ string) bool { return f.direct }
 
 func (f *connFakePreviewOps) PreviewConnection(sandboxName string) (string, bool) {
 	if c, ok := f.conns[sandboxName]; ok {
@@ -57,14 +57,14 @@ func TestPreviewExposeSubdomainLifecycleAndReuse(t *testing.T) {
 	h.SetPreviewSandboxOps(ops)
 	h.SetPreviewExposePolicy(pol)
 	tok := grantScope(h, "r1")
-	h.SetActiveNode("r1", "n1", capsPreview, "")
+	h.SetActiveSession("r1", capsPreview, "")
 
 	// 1. First set_preview mints a 32-hex subdomain key.
 	resp := callPreviewTool(t, h, "r1", tok, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"set_preview","arguments":{"port":5173,"label":"App"}}}`)
 	if previewResultIsError(resp) {
 		t.Fatalf("set_preview failed: %s", previewResultText(t, resp))
 	}
-	p1 := activePreviewOrFail(t, h, "r1", "n1")
+	p1 := activePreviewOrFail(t, h, "r1")
 	if p1.ExposeStrategy != previewexpose.StrategySubdomain || !origin.ValidKey(p1.ExposeKey) {
 		t.Fatalf("unexpected expose binding: %+v", p1)
 	}
@@ -72,20 +72,20 @@ func TestPreviewExposeSubdomainLifecycleAndReuse(t *testing.T) {
 	if p1.DirectURL != wantURL {
 		t.Fatalf("DirectURL = %q, want %q", p1.DirectURL, wantURL)
 	}
-	if got, ok := h.PreviewByExposeKey(p1.ExposeKey); !ok || got.RunID != "r1" || got.DirectURL != wantURL {
+	if got, ok := h.PreviewByExposeKey(p1.ExposeKey); !ok || got.SessionID != "r1" || got.DirectURL != wantURL {
 		t.Fatalf("PreviewByExposeKey failed: ok=%v got=%+v", ok, got)
 	}
 
 	// 2. Re-registering same sandbox + same port reuses the existing key (Live reload stability).
 	callPreviewTool(t, h, "r1", tok, `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"set_preview","arguments":{"port":5173,"label":"App v2"}}}`)
-	p2 := activePreviewOrFail(t, h, "r1", "n1")
+	p2 := activePreviewOrFail(t, h, "r1")
 	if p2.ExposeKey != p1.ExposeKey {
 		t.Fatalf("expected key reuse on same sandbox+port, got %q != %q", p2.ExposeKey, p1.ExposeKey)
 	}
 
 	// 3. Changing port mints a fresh key and invalidates the old key.
 	callPreviewTool(t, h, "r1", tok, `{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"set_preview","arguments":{"port":8080,"label":"API"}}}`)
-	p3 := activePreviewOrFail(t, h, "r1", "n1")
+	p3 := activePreviewOrFail(t, h, "r1")
 	if p3.ExposeKey == p1.ExposeKey || !origin.ValidKey(p3.ExposeKey) {
 		t.Fatalf("expected rotated key on port change, got %q", p3.ExposeKey)
 	}
@@ -96,7 +96,7 @@ func TestPreviewExposeSubdomainLifecycleAndReuse(t *testing.T) {
 	// 4. Changing sandbox mints a fresh key.
 	ops.name = "sb-e2b-new"
 	callPreviewTool(t, h, "r1", tok, `{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"set_preview","arguments":{"port":8080,"label":"API"}}}`)
-	p4 := activePreviewOrFail(t, h, "r1", "n1")
+	p4 := activePreviewOrFail(t, h, "r1")
 	if p4.ExposeKey == p3.ExposeKey {
 		t.Fatal("expected rotated key on sandbox change")
 	}
@@ -114,7 +114,7 @@ func TestPreviewExposeSubdomainLifecycleAndReuse(t *testing.T) {
 		t.Fatalf("NewPolicy moved: %v", err)
 	}
 	h.SetPreviewExposePolicy(polNewBase)
-	pMoved := activePreviewOrFail(t, h, "r1", "n1")
+	pMoved := activePreviewOrFail(t, h, "r1")
 	if pMoved.DirectURL != "https://"+p4.ExposeKey+".moved.third-site.com/" {
 		t.Fatalf("DirectURL after base_url change = %q", pMoved.DirectURL)
 	}
@@ -125,7 +125,7 @@ func TestPreviewExposeSubdomainLifecycleAndReuse(t *testing.T) {
 		Connections:     []previewexpose.ConnSpec{{ConnID: "e2b", Transport: "gateway", Strategy: previewexpose.StrategyNone}},
 	})
 	h.SetPreviewExposePolicy(polNone)
-	if pClosed := activePreviewOrFail(t, h, "r1", "n1"); pClosed.DirectURL != "" {
+	if pClosed := activePreviewOrFail(t, h, "r1"); pClosed.DirectURL != "" {
 		t.Fatalf("expected empty DirectURL after strategy switch to none, got %q", pClosed.DirectURL)
 	}
 }
@@ -160,10 +160,10 @@ func TestPreviewExposeLegacyRowsMultiGatewayAndUnknownConnection(t *testing.T) {
 
 	// Legacy direct row without ExposeStrategy works without migration.
 	h.replacePreviewMem(PreviewPort{
-		RunID: "r-dir", NodeID: "n1", Kind: PreviewKindPort, Port: 5173,
+		SessionID: "r-dir", Kind: PreviewKindPort, Port: 5173,
 		SandboxName: "sb-direct", Host: "http://10.0.0.5:18080", Healthy: true,
 	})
-	if got := activePreviewOrFail(t, h, "r-dir", "n1"); got.DirectURL != "http://10.0.0.5:18080/" {
+	if got := activePreviewOrFail(t, h, "r-dir"); got.DirectURL != "http://10.0.0.5:18080/" {
 		t.Fatalf("legacy direct row DirectURL = %q", got.DirectURL)
 	}
 
@@ -174,32 +174,32 @@ func TestPreviewExposeLegacyRowsMultiGatewayAndUnknownConnection(t *testing.T) {
 		t.Fatal(err)
 	}
 	for i, stored := range []api.Binding{{Strategy: api.None}, {Strategy: api.Subdomain, Key: ticket}} {
-		runID := "r-switched-" + string(stored.Strategy)
+		sessionID := "r-switched-" + string(stored.Strategy)
 		h.replacePreviewMem(PreviewPort{
-			RunID: runID, NodeID: "n1", Kind: PreviewKindPort, Port: 5174 + i,
+			SessionID: sessionID, Kind: PreviewKindPort, Port: 5174 + i,
 			SandboxName: "sb-direct", Host: "http://10.0.0.5:18080", Healthy: true,
 			ExposeStrategy: string(stored.Strategy), ExposeKey: stored.Key,
 		})
-		if got := activePreviewOrFail(t, h, runID, "n1"); got.DirectURL != "" {
+		if got := activePreviewOrFail(t, h, sessionID); got.DirectURL != "" {
 			t.Fatalf("%s row exposed after switching to direct: %q", stored.Strategy, got.DirectURL)
 		}
 	}
 
 	// Legacy row on subdomain gateway without ExposeKey does NOT lazy-bind.
 	h.replacePreviewMem(PreviewPort{
-		RunID: "r-e2b-old", NodeID: "n1", Kind: PreviewKindPort, Port: 5173,
+		SessionID: "r-e2b-old", Kind: PreviewKindPort, Port: 5173,
 		SandboxName: "sb-e2b", Host: "http://127.0.0.1:43210", Healthy: true,
 	})
-	if got := activePreviewOrFail(t, h, "r-e2b-old", "n1"); got.DirectURL != "" {
+	if got := activePreviewOrFail(t, h, "r-e2b-old"); got.DirectURL != "" {
 		t.Fatalf("legacy row without key must not lazy-bind, got %q", got.DirectURL)
 	}
 
 	// Unknown connection fails closed to none.
 	h.replacePreviewMem(PreviewPort{
-		RunID: "r-unk", NodeID: "n1", Kind: PreviewKindPort, Port: 5173,
+		SessionID: "r-unk", Kind: PreviewKindPort, Port: 5173,
 		SandboxName: "sb-unknown", Host: "http://10.0.0.9:18080", Healthy: true,
 	})
-	if got := activePreviewOrFail(t, h, "r-unk", "n1"); got.DirectURL != "" {
+	if got := activePreviewOrFail(t, h, "r-unk"); got.DirectURL != "" {
 		t.Fatalf("unknown connection must fail closed, got %q", got.DirectURL)
 	}
 }
@@ -229,14 +229,14 @@ func TestPreviewExposeBindDegradesToNoneWithNote(t *testing.T) {
 
 	canceled, cancel := context.WithCancel(context.Background())
 	cancel()
-	reg, err := h.savePreviewPort(canceled, ops, "r1", "n1", "sb", 5173, 0, "App", "http://127.0.0.1:43210", 123)
+	reg, err := h.savePreviewPort(canceled, ops, "r1", "sb", 5173, 0, "App", "http://127.0.0.1:43210", 123)
 	if err != nil {
 		t.Fatalf("savePreviewPort must degrade instead of failing: %v", err)
 	}
 	if reg.PublicURL != "" || !strings.Contains(reg.Note, "降级") {
 		t.Fatalf("expected degraded registration with note, got %+v", reg)
 	}
-	p := activePreviewOrFail(t, h, "r1", "n1")
+	p := activePreviewOrFail(t, h, "r1")
 	if p.ExposeStrategy != previewexpose.StrategyNone || p.DirectURL != "" {
 		t.Fatalf("expected stored strategy none, got %+v", p)
 	}

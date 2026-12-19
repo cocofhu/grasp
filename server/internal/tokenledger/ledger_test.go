@@ -62,13 +62,13 @@ func TestRecordThreadEvent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ledgertest.Record(db, ledgertest.Entry{Source: models.TokenLedgerSourceSolo, ThreadID: "th1",
+	ledgertest.Record(db, ledgertest.Entry{Source: models.TokenLedgerSourceSolo, SessionID: "th1",
 		Status: models.TokenLedgerStatusCancelled, Usage: &models.TokenUsage{OutputTokens: 9}})
 	var r store.TokenUsageEvent
 	if err := db.First(&r).Error; err != nil {
 		t.Fatal(err)
 	}
-	if r.ThreadID != "th1" || r.Status != models.TokenLedgerStatusCancelled {
+	if r.SessionID != "th1" || r.Status != models.TokenLedgerStatusCancelled {
 		t.Fatalf("row=%+v", r)
 	}
 }

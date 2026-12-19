@@ -15,24 +15,21 @@ const (
 	booleanTextTrue = "true"
 )
 
-// runTool dispatches a single built-in MCP tool call and returns its result
-// text plus an error flag (callTool wraps this into a JSON-RPC response and
-// records the trace). Splitting dispatch from transport keeps every tool's
-// in/out observable in one place.
-func (h *Host) runTool(runID, token, name string, args map[string]any) (string, bool) {
+// runTool enforces session grants before dispatching the built-in tool.
+func (h *Host) runTool(sessionID, token, name string, args map[string]any) (string, bool) {
 	tool, ok := h.tools.Lookup(toolapi.ToolName(name))
 	if !ok {
 		return "unknown tool: " + name, true
 	}
-	if !h.authorize(runID, token) || !h.nodeToolAllowed(runID, name) {
-		return h.toolDeniedMsg(runID, name), true
+	if !h.authorize(sessionID, token) || !h.sessionToolAllowed(sessionID, name) {
+		return h.toolDeniedMsg(sessionID, name), true
 	}
-	return tool.Call(context.Background(), toolapi.Invocation{RunID: runID, Token: token, Arguments: args})
+	return tool.Call(context.Background(), toolapi.Invocation{SessionID: sessionID, Token: token, Arguments: args})
 }
 
-// nodeToolAllowed gates a tool by the active Agent's capabilities.
-func (h *Host) nodeToolAllowed(runID, tool string) bool {
-	return toolAllowed(h.ActiveCaps(runID), tool)
+// sessionToolAllowed gates a tool by the active Agent's capabilities.
+func (h *Host) sessionToolAllowed(sessionID, tool string) bool {
+	return toolAllowed(h.ActiveCaps(sessionID), tool)
 }
 
 // parseQuestions coerces the loosely-typed ask_question arguments into

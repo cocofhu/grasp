@@ -4,8 +4,8 @@ import { i18n } from '../src/lib/shared/i18n'
 import { initLocale } from '../src/lib/shared/locale'
 import { setTheme } from '../src/lib/shared/theme'
 import { installIdleScrollbar } from '../src/lib/shared/idleScrollbar'
-import ArtifactPreview from '../src/components/run/ArtifactPreview.vue'
-import ArtifactList from '../src/components/run/ArtifactList.vue'
+import ArtifactPreview from '../src/components/conversation/ArtifactPreview.vue'
+import ArtifactList from '../src/components/conversation/ArtifactList.vue'
 import type { Artifact } from '../src/lib/shared/types'
 import { api } from '../src/lib/api/api'
 
@@ -32,8 +32,7 @@ const notesArt: Artifact = {
   id: 'art-notes',
   name: 'notes.json',
   kind: 'json',
-  nodeId: 'react',
-  runId: 'run-friendly-e2e',
+  sessionId: 'run-friendly-e2e',
 
   sizeBytes: 12,
   createdAt: '2026-09-09T00:00:00Z',
@@ -43,8 +42,7 @@ const clarifiedArt: Artifact = {
   id: 'art-clarify',
   name: 'clarified_requirement.json',
   kind: 'json',
-  nodeId: 'react',
-  runId: 'run-friendly-e2e',
+  sessionId: 'run-friendly-e2e',
 
   sizeBytes: 100,
   createdAt: '2026-09-09T00:00:00Z',
@@ -54,8 +52,7 @@ const planArt: Artifact = {
   id: 'art-plan',
   name: 'plan.json',
   kind: 'json',
-  nodeId: 'approve',
-  runId: 'run-friendly-e2e',
+  sessionId: 'run-friendly-e2e',
 
   sizeBytes: 32,
   createdAt: '2026-09-09T00:00:00Z',
@@ -92,10 +89,10 @@ const App = defineComponent({
               artifacts: [clarifiedArt, notesArt, planArt],
               scope: 'platform',
               activeId: selected.value.id,
-              runSections: [
+              sessionSections: [
                 {
-                  runId: 'run-friendly-e2e',
-                  runTitle: 'Run 1',
+                  sessionId: 'run-friendly-e2e',
+                  sessionTitle: 'Run 1',
                   items: [clarifiedArt, notesArt, planArt],
                 },
               ],
@@ -116,7 +113,7 @@ const App = defineComponent({
         [
           h(ArtifactPreview, {
             artifact: scenario === 'notes' ? notesArt : clarifiedArt,
-            scope: 'run',
+            scope: 'session',
             annotatable: false,
             hideDelete: true,
           }),

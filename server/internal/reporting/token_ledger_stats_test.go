@@ -33,14 +33,14 @@ func TestGlobalTokenStatsLedgerDimensionsAndCost(t *testing.T) {
 	at := time.Date(2026, 7, 24, 9, 30, 0, 0, time.UTC)  // Friday 09:xx UTC
 	seedLedger(t, db,
 		ledgertest.Event{CreatedAt: at, Source: "solo", Phase: "chat", Status: "ok",
-			ThreadID: "th2", ModelKey: "m-priced",
+			SessionID: "th2", ModelKey: "m-priced",
 			InputTokens: 1_000_000, OutputTokens: 500_000},
 		ledgertest.Event{CreatedAt: at, Source: "solo", Phase: "chat", Status: "failed",
-			ThreadID: "th2", ModelKey: "m-free", InputTokens: 100},
+			SessionID: "th2", ModelKey: "m-free", InputTokens: 100},
 		ledgertest.Event{CreatedAt: at, Source: "solo", Phase: "chat", Status: "ok",
-			ThreadID: "th1", SandboxID: 3, ModelKey: "m-priced", CacheReadTokens: 1_000_000},
+			SessionID: "th1", SandboxID: 3, ModelKey: "m-priced", CacheReadTokens: 1_000_000},
 		ledgertest.Event{CreatedAt: at, Source: "solo", Phase: "chat", Status: "cancelled",
-			ThreadID: "th1", ModelKey: "m-priced", OutputTokens: 10},
+			SessionID: "th1", ModelKey: "m-priced", OutputTokens: 10},
 	)
 	if _, err := s.SaveTokenPricing(TokenPricing{Currency: "usd", Models: map[string]TokenModelPrice{
 		"m-priced": {Input: 2, Output: 10, CacheRead: 0.5},
@@ -222,10 +222,10 @@ func TestTokenUsageEventsPagingAndFilters(t *testing.T) {
 	for i := 0; i < 5; i++ {
 		rows = append(rows, ledgertest.Event{
 			CreatedAt: now.Add(-time.Duration(i) * time.Hour), Source: "solo", Status: "ok",
-			ThreadID: "r1", ModelKey: "m", InputTokens: int64(10 * (i + 1)),
+			SessionID: "r1", ModelKey: "m", InputTokens: int64(10 * (i + 1)),
 		})
 	}
-	rows = append(rows, ledgertest.Event{CreatedAt: now, Source: "solo", ThreadID: "r2", Phase: "chat", Status: "ok", ModelKey: "m", InputTokens: 999})
+	rows = append(rows, ledgertest.Event{CreatedAt: now, Source: "solo", SessionID: "r2", Phase: "chat", Status: "ok", ModelKey: "m", InputTokens: 999})
 	seedLedger(t, db, rows...)
 
 	page, err := s.TokenUsageEvents(context.Background(), TokenUsageEventsQuery{

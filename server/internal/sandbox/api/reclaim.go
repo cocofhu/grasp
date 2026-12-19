@@ -32,5 +32,5 @@ type ReclaimTarget struct {
 	HasBackup     func() bool
 	BeginSave     func(kind string) error
 	MarkReleasing func() error
-	NotifySolo    func(automatic bool)
+	NotifyPaused  func()
 }

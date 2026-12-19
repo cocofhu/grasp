@@ -67,7 +67,7 @@
             schema: {$ref: '#/components/schemas/SessionPreviewIssue'}
       '400': {$ref: '#/components/responses/PreviewFeedbackInvalid'}
       '401': {$ref: '#/components/responses/IdentitySessionUnauthorized'}
-      '404': {$ref: '#/components/responses/PreviewFeedbackRunMissing'}
+      '404': {$ref: '#/components/responses/PreviewFeedbackSessionMissing'}
       '500': {$ref: '#/components/responses/PreviewFeedbackWriteFailed'}
       '503': {$ref: '#/components/responses/PreviewFeedbackUnavailable'}
 /solo/sessions/{id}/preview-issues/{issueId}:
@@ -77,7 +77,7 @@
   delete:
     operationId: deleteSessionPreviewIssue
     tags: [preview]
-    summary: Remove feedback within the specified run and node
+    summary: Remove feedback within the specified session
     security: [{WorkspaceSession: []}]
     responses:
       '200':
@@ -92,11 +92,10 @@
       '401': {$ref: '#/components/responses/IdentitySessionUnauthorized'}
       '500': {$ref: '#/components/responses/PreviewFeedbackWriteFailed'}
       '503': {$ref: '#/components/responses/PreviewFeedbackUnavailable'}
-/preview/{runId}/{nodeId}/{port}/{path}:
+/preview/{sessionId}/{port}/{path}:
   servers: [{url: /}]
   parameters:
-    - {name: runId, in: path, required: true, schema: {type: string}}
-    - {name: nodeId, in: path, required: true, schema: {type: string}}
+    - {name: sessionId, in: path, required: true, schema: {type: string}}
     - {name: port, in: path, required: true, schema: {type: integer, minimum: 1}}
     - name: path
       in: path

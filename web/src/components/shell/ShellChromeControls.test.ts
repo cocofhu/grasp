@@ -60,8 +60,8 @@ import { __resetNotificationsPageEntryForTests } from '@/lib/composables/useNoti
 import {
   __resetSessionNotificationsForTests,
   NOTIFICATION_PANEL_LIMIT,
-} from '@/lib/run/useSessionNotifications'
-import type { SessionNotificationItem } from '@/lib/run/useSessionNotifications'
+} from '@/lib/conversation/useSessionNotifications'
+import type { SessionNotificationItem } from '@/lib/conversation/useSessionNotifications'
 import ShellChromeControls from './ShellChromeControls.vue'
 
 function run(partial: Partial<SessionEvent> & Pick<SessionEvent, 'id' | 'status'>): SessionEvent {
@@ -147,7 +147,6 @@ describe('ShellChromeControls notifications (g1.2)', () => {
       id,
       name: 'summary.md',
       kind: 'markdown',
-      nodeId: 'n1',
       sessionId: 'ok-2',
       sizeBytes: 10,
       createdAt: '2026-08-10T12:00:00Z',
@@ -168,26 +167,26 @@ describe('ShellChromeControls notifications (g1.2)', () => {
     expect(wrapper.find('[data-testid="lang"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="shell-theme-toggle"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="shell-theme-toggle"]').classes()).toContain('h-8')
-    const bell = wrapper.find('[data-testid="run-notifications-bell"]')
+    const bell = wrapper.find('[data-testid="session-notifications-bell"]')
     expect(bell.exists()).toBe(true)
     expect(bell.classes()).toContain('h-8')
     expect(bell.attributes('aria-label')).toBe('通知')
     expect(bell.attributes('aria-haspopup')).toBe('true')
     expect(bell.attributes('aria-expanded')).toBe('false')
-    expect(wrapper.find('[data-testid="run-notifications-badge"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="session-notifications-badge"]').exists()).toBe(false)
     wrapper.unmount()
   })
 
   it('shows panel empty state without a clickable runs escape', async () => {
     const wrapper = mountChrome()
     await flushPromises()
-    await wrapper.find('[data-testid="run-notifications-bell"]').trigger('click')
+    await wrapper.find('[data-testid="session-notifications-bell"]').trigger('click')
     await nextTick()
-    expect(wrapper.find('[data-testid="run-notifications-panel"]').exists()).toBe(true)
-    const empty = wrapper.find('[data-testid="run-notifications-empty"]')
+    expect(wrapper.find('[data-testid="session-notifications-panel"]').exists()).toBe(true)
+    const empty = wrapper.find('[data-testid="session-notifications-empty"]')
     expect(empty.text()).toContain('暂无通知')
     expect(empty.text()).toContain('执行完成或失败后才会出现')
-    expect(empty.text()).toContain('运行')
+    expect(empty.text()).toContain('会话')
     expect(empty.find('a').exists()).toBe(false)
     expect(empty.find('button').exists()).toBe(false)
     wrapper.unmount()
@@ -208,7 +207,7 @@ describe('ShellChromeControls notifications (g1.2)', () => {
     const wrapper = mountChrome()
     await flushPromises()
 
-    const badge = wrapper.find('[data-testid="run-notifications-badge"]')
+    const badge = wrapper.find('[data-testid="session-notifications-badge"]')
     expect(badge.exists()).toBe(true)
     expect(badge.text()).toBe('12')
     expect(badge.classes().join(' ')).toMatch(/bg-err/)
@@ -218,20 +217,20 @@ describe('ShellChromeControls notifications (g1.2)', () => {
     expect(badge.classes()).toContain('rounded-full')
     expect(badge.classes()).toContain('h-3.5')
 
-    await wrapper.find('[data-testid="run-notifications-bell"]').trigger('click')
+    await wrapper.find('[data-testid="session-notifications-bell"]').trigger('click')
     await nextTick()
-    expect(wrapper.findAll('[data-testid="run-notifications-item"]')).toHaveLength(
+    expect(wrapper.findAll('[data-testid="session-notifications-item"]')).toHaveLength(
       NOTIFICATION_PANEL_LIMIT,
     )
     expect(NOTIFICATION_PANEL_LIMIT).toBe(5)
-    expect(wrapper.find('[data-testid="run-notifications-more"]').text()).toContain('还有 7 条')
-    expect(wrapper.find('[data-testid="run-notifications-view-all"]').text()).toBe('查看全部通知')
+    expect(wrapper.find('[data-testid="session-notifications-more"]').text()).toContain('还有 7 条')
+    expect(wrapper.find('[data-testid="session-notifications-view-all"]').text()).toBe('查看全部通知')
 
-    await wrapper.find('[data-testid="run-notifications-mark-all"]').trigger('click')
+    await wrapper.find('[data-testid="session-notifications-mark-all"]').trigger('click')
     await nextTick()
-    expect(wrapper.find('[data-testid="run-notifications-badge"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="session-notifications-badge"]').exists()).toBe(false)
 
-    await wrapper.find('[data-testid="run-notifications-view-all"]').trigger('click')
+    await wrapper.find('[data-testid="session-notifications-view-all"]').trigger('click')
     expect(push).toHaveBeenCalledWith({ path: '/notifications' })
     expect(push).not.toHaveBeenCalledWith(
       expect.objectContaining({ path: '/runs' }),
@@ -248,10 +247,10 @@ describe('ShellChromeControls notifications (g1.2)', () => {
     ])
     const wrapper = mountChrome()
     await flushPromises()
-    expect(wrapper.find('[data-testid="run-notifications-badge"]').exists()).toBe(false)
-    await wrapper.find('[data-testid="run-notifications-bell"]').trigger('click')
+    expect(wrapper.find('[data-testid="session-notifications-badge"]').exists()).toBe(false)
+    await wrapper.find('[data-testid="session-notifications-bell"]').trigger('click')
     await nextTick()
-    const item = wrapper.find('[data-testid="run-notifications-item"]')
+    const item = wrapper.find('[data-testid="session-notifications-item"]')
     expect(item.attributes('data-before-baseline')).toBe('true')
     expect(item.attributes('data-unread')).toBe('false')
     expect(item.text()).toContain('基线前·不计未读')
@@ -262,14 +261,14 @@ describe('ShellChromeControls notifications (g1.2)', () => {
     seedList([asItem(run({ id: 'fail-1', status: 'failed', title: 'boom' }))])
     const wrapper = mountChrome()
     await flushPromises()
-    expect(wrapper.find('[data-testid="run-notifications-badge"]').text()).toBe('1')
-    await wrapper.find('[data-testid="run-notifications-bell"]').trigger('click')
+    expect(wrapper.find('[data-testid="session-notifications-badge"]').text()).toBe('1')
+    await wrapper.find('[data-testid="session-notifications-bell"]').trigger('click')
     await nextTick()
-    await wrapper.find('[data-testid="run-notifications-item"]').trigger('click')
+    await wrapper.find('[data-testid="session-notifications-item"]').trigger('click')
     await flushPromises()
     expect(push).toHaveBeenCalledWith({ path: '/notifications' })
-    expect(push).not.toHaveBeenCalledWith('/runs/fail-1')
-    expect(wrapper.find('[data-testid="run-notifications-badge"]').text()).toBe('1')
+    expect(push).not.toHaveBeenCalledWith('/solo/fail-1')
+    expect(wrapper.find('[data-testid="session-notifications-badge"]').text()).toBe('1')
     wrapper.unmount()
   })
 
@@ -277,9 +276,9 @@ describe('ShellChromeControls notifications (g1.2)', () => {
     seedList([asItem(run({ id: 'ok-1', status: 'completed', title: 'done' }))])
     const wrapper = mountChrome()
     await flushPromises()
-    await wrapper.find('[data-testid="run-notifications-bell"]').trigger('click')
+    await wrapper.find('[data-testid="session-notifications-bell"]').trigger('click')
     await nextTick()
-    await wrapper.find('[data-testid="run-notifications-item"]').trigger('click')
+    await wrapper.find('[data-testid="session-notifications-item"]').trigger('click')
     await flushPromises()
     await nextTick()
     expect(push).toHaveBeenCalledWith({ path: '/notifications' })
@@ -294,25 +293,25 @@ describe('ShellChromeControls notifications (g1.2)', () => {
     ])
     const wrapper = mountChrome()
     await flushPromises()
-    await wrapper.find('[data-testid="run-notifications-bell"]').trigger('click')
+    await wrapper.find('[data-testid="session-notifications-bell"]').trigger('click')
     await nextTick()
-    const panel = wrapper.find('[data-testid="run-notifications-panel"]')
+    const panel = wrapper.find('[data-testid="session-notifications-panel"]')
     expect(panel.classes()).toEqual(expect.arrayContaining(['bg-surface', 'border-line', 'rounded-xl']))
     expect(panel.classes()).not.toContain('bg-elevated')
     expect(panel.classes()).not.toContain('border-line-strong')
-    expect(wrapper.find('[data-testid="run-notifications-unread"]').text()).toBe('1 条未读')
-    const [read, unread] = wrapper.findAll('[data-testid="run-notifications-item"]')
+    expect(wrapper.find('[data-testid="session-notifications-unread"]').text()).toBe('1 条未读')
+    const [read, unread] = wrapper.findAll('[data-testid="session-notifications-item"]')
     // No bordered status chip, no "click to view" hint; status leads the meta line.
-    expect(read.find('[data-testid="run-notifications-status"]').text()).toBe('已完成')
-    expect(read.find('[data-testid="run-notifications-status"]').classes()).not.toContain('text-err')
+    expect(read.find('[data-testid="session-notifications-status"]').text()).toBe('已完成')
+    expect(read.find('[data-testid="session-notifications-status"]').classes()).not.toContain('text-err')
     expect(read.text()).not.toContain('点击查看')
     expect(read.html()).not.toMatch(/border-ok|border-err/)
-    expect(read.find('[data-testid="run-notifications-unread-dot"]').exists()).toBe(false)
-    expect(read.find('[data-testid="run-notifications-title"]').classes()).toContain('text-txt2')
-    expect(unread.find('[data-testid="run-notifications-status"]').classes()).toContain('text-err')
-    expect(unread.find('[data-testid="run-notifications-unread-dot"]').exists()).toBe(true)
-    expect(unread.find('[data-testid="run-notifications-title"]').classes()).toContain('font-medium')
-    const viewAll = wrapper.find('[data-testid="run-notifications-view-all"]')
+    expect(read.find('[data-testid="session-notifications-unread-dot"]').exists()).toBe(false)
+    expect(read.find('[data-testid="session-notifications-title"]').classes()).toContain('text-txt2')
+    expect(unread.find('[data-testid="session-notifications-status"]').classes()).toContain('text-err')
+    expect(unread.find('[data-testid="session-notifications-unread-dot"]').exists()).toBe(true)
+    expect(unread.find('[data-testid="session-notifications-title"]').classes()).toContain('font-medium')
+    const viewAll = wrapper.find('[data-testid="session-notifications-view-all"]')
     expect(viewAll.classes()).not.toContain('border')
     expect(viewAll.classes()).not.toContain('text-accent-2')
     wrapper.unmount()
@@ -322,11 +321,11 @@ describe('ShellChromeControls notifications (g1.2)', () => {
     seedList([asItem(run({ id: 'ok-1', status: 'completed', title: 'done' }), { unread: false })])
     const wrapper = mountChrome()
     await flushPromises()
-    await wrapper.find('[data-testid="run-notifications-bell"]').trigger('click')
+    await wrapper.find('[data-testid="session-notifications-bell"]').trigger('click')
     await nextTick()
-    expect(wrapper.find('[data-testid="run-notifications-unread"]').exists()).toBe(false)
-    expect(wrapper.find('[data-testid="run-notifications-panel"]').text()).not.toContain('0 条未读')
-    expect(wrapper.find('[data-testid="run-notifications-mark-all"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="session-notifications-unread"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="session-notifications-panel"]').text()).not.toContain('0 条未读')
+    expect(wrapper.find('[data-testid="session-notifications-mark-all"]').exists()).toBe(false)
     wrapper.unmount()
   })
 
@@ -342,9 +341,9 @@ describe('ShellChromeControls notifications (g1.2)', () => {
     ])
     const wrapper = mountChrome()
     await flushPromises()
-    await wrapper.find('[data-testid="run-notifications-bell"]').trigger('click')
+    await wrapper.find('[data-testid="session-notifications-bell"]').trigger('click')
     await nextTick()
-    const item = wrapper.find('[data-testid="run-notifications-item"]')
+    const item = wrapper.find('[data-testid="session-notifications-item"]')
     expect(item.text()).toContain('自我迭代')
     expect(item.text()).not.toMatch(/运行中/)
     wrapper.unmount()
@@ -537,7 +536,7 @@ describe('ShellChromeControls theme hover (g3)', () => {
     expect(src).toMatch(/280ms ease/)
     expect(sidebarSrc).toMatch(/\[data-testid="shell-theme-toggle"\]:is\(:hover, :focus-visible\)\)\s*\{[^}]*color:\s*rgb\(var\(--c-txt\)\)/)
     expect(sidebarSrc).not.toMatch(/\[data-testid="lang-select-trigger"\]:is\(:hover/)
-    expect(sidebarSrc).not.toMatch(/\[data-testid="run-notifications-bell"\]:is\(:hover/)
+    expect(sidebarSrc).not.toMatch(/\[data-testid="session-notifications-bell"\]:is\(:hover/)
     expect(readme).not.toMatch(/theme controls/)
     expect(readme).toMatch(/hidden sun or moon/)
     expect(readme).toMatch(/visible icon still plays one hover or keyboard/)
@@ -559,7 +558,7 @@ describe('ShellChromeControls theme hover (g3)', () => {
         'focus-visible:text-txt',
         'motion-reduce:transition-none',
       ]))
-      const bell = wrapper.get('[data-testid="run-notifications-bell"]')
+      const bell = wrapper.get('[data-testid="session-notifications-bell"]')
       expect(bell.classes()).not.toContain('focus-visible:bg-elevated')
       expect(bell.classes()).not.toContain('rounded-md')
       wrapper.unmount()
@@ -725,11 +724,11 @@ describe('ShellChromeControls unread badge pop', () => {
 
     const sidebar = mountChrome('sidebar')
     await flushPromises()
-    expect(sidebar.find('[data-testid="run-notifications-badge"]').exists()).toBe(false)
+    expect(sidebar.find('[data-testid="session-notifications-badge"]').exists()).toBe(false)
 
     mockUnread(2, [asItem(run({ id: 'a', status: 'failed' })), asItem(run({ id: 'b', status: 'completed' }))])
     await refreshFromFocus()
-    const badge2 = sidebar.find('[data-testid="run-notifications-badge"]')
+    const badge2 = sidebar.find('[data-testid="session-notifications-badge"]')
     expect(badge2.text()).toBe('2')
     expect(badge2.classes()).toContain('shell-unread-badge')
     expect(badge2.classes().join(' ')).toMatch(/bg-err/)
@@ -741,13 +740,13 @@ describe('ShellChromeControls unread badge pop', () => {
       asItem(run({ id: 'c', status: 'completed' })),
     ])
     await refreshFromFocus()
-    const badge3 = sidebar.find('[data-testid="run-notifications-badge"]')
+    const badge3 = sidebar.find('[data-testid="session-notifications-badge"]')
     expect(badge3.text()).toBe('3')
     expect(badge3.element).not.toBe(node2)
 
     mockUnread(2, [asItem(run({ id: 'a', status: 'completed' })), asItem(run({ id: 'b', status: 'completed' }))])
     await refreshFromFocus()
-    const badgeBack = sidebar.find('[data-testid="run-notifications-badge"]')
+    const badgeBack = sidebar.find('[data-testid="session-notifications-badge"]')
     expect(badgeBack.text()).toBe('2')
     expect(badgeBack.element).not.toBe(badge3.element)
     expect(badgeBack.classes().join(' ')).toMatch(/bg-accent/)
@@ -755,37 +754,37 @@ describe('ShellChromeControls unread badge pop', () => {
 
     mockUnread(2, [asItem(run({ id: 'a', status: 'failed' })), asItem(run({ id: 'b', status: 'completed' }))])
     await refreshFromFocus()
-    const recolored = sidebar.find('[data-testid="run-notifications-badge"]')
+    const recolored = sidebar.find('[data-testid="session-notifications-badge"]')
     expect(recolored.text()).toBe('2')
     expect(recolored.element).toBe(accentNode)
     expect(recolored.classes().join(' ')).toMatch(/bg-err/)
 
     mockUnread(99, [asItem(run({ id: 'a', status: 'completed' }))])
     await refreshFromFocus()
-    const capped = sidebar.find('[data-testid="run-notifications-badge"]')
+    const capped = sidebar.find('[data-testid="session-notifications-badge"]')
     expect(capped.text()).toBe('99+')
     const cappedNode = capped.element
 
     mockUnread(100, [asItem(run({ id: 'a', status: 'completed' }))])
     await refreshFromFocus()
-    const stillCapped = sidebar.find('[data-testid="run-notifications-badge"]')
+    const stillCapped = sidebar.find('[data-testid="session-notifications-badge"]')
     expect(stillCapped.text()).toBe('99+')
     expect(stillCapped.element).toBe(cappedNode)
 
     mockUnread(0, [])
     await refreshFromFocus()
-    expect(sidebar.find('[data-testid="run-notifications-badge"]').exists()).toBe(false)
-    expect(sidebar.find('[data-testid="run-notifications-bell"]').classes().join(' ')).not.toMatch(/shell-badge-pop|rotate/)
+    expect(sidebar.find('[data-testid="session-notifications-badge"]').exists()).toBe(false)
+    expect(sidebar.find('[data-testid="session-notifications-bell"]').classes().join(' ')).not.toMatch(/shell-badge-pop|rotate/)
 
     const bar = mountChrome('bar')
     await flushPromises()
     mockUnread(1, [asItem(run({ id: 'bar-1', status: 'completed' }))])
     await refreshFromFocus()
-    const barBadge = bar.find('[data-testid="run-notifications-badge"]')
+    const barBadge = bar.find('[data-testid="session-notifications-badge"]')
     expect(barBadge.text()).toBe('1')
     expect(barBadge.classes()).toContain('shell-unread-badge')
     expect(barBadge.classes()).toContain('h-4')
-    const sidebarAgain = sidebar.find('[data-testid="run-notifications-badge"]')
+    const sidebarAgain = sidebar.find('[data-testid="session-notifications-badge"]')
     expect(sidebarAgain.text()).toBe('1')
     expect(sidebarAgain.classes()).toContain('shell-unread-badge')
     expect(sidebarAgain.classes()).toContain('h-3.5')

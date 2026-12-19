@@ -24,20 +24,15 @@ const (
 	AgentNameInvalid               Code = "agent_name_invalid"
 	AgentNameTaken                 Code = "agent_name_taken"
 	AgentNoBackend                 Code = "agent_no_backend"
-	AgentNoCapabilities            Code = "agent_no_capabilities"
 	AgentNotFound                  Code = "agent_not_found"
 	AgentProtected                 Code = "agent_protected"
-	AgentRenameRollbackFailed      Code = "agent_rename_rollback_failed"
 	AgentServiceUnavailable        Code = "agent_service_unavailable"
 	AgentTargetNameRequired        Code = "agent_target_name_required"
+	AgentToolUngrantable           Code = "agent_tool_ungrantable"
 	AgentZIPBudgetExceeded         Code = "agent_zip_budget_exceeded"
 	AliasTaken                     Code = "alias_taken"
-	APIKeyNotFound                 Code = "api_key_not_found"
-	APIKeyRequired                 Code = "api_key_required"
 	APIServiceUnavailable          Code = "api_service_unavailable"
-	ArtifactDeleteRunActive        Code = "artifact_delete_run_active"
 	ArtifactFileUnavailable        Code = "artifact_file_unavailable"
-	ArtifactFilterConflict         Code = "artifact_filter_conflict"
 	ArtifactNotFound               Code = "artifact_not_found"
 	ArtifactPackUnavailable        Code = "artifact_pack_unavailable"
 	ArtifactRecordNotFound         Code = "artifact_record_not_found"
@@ -54,9 +49,6 @@ const (
 	AuthenticationRequired         Code = "authentication_required"
 	AuthUnavailable                Code = "auth_unavailable"
 	BackupUnavailable              Code = "backup_unavailable"
-	BaselineWorkflowUnavailable    Code = "baseline_workflow_unavailable"
-	BindingsStaleModel             Code = "bindings_stale_model"
-	BindingsStaleRepo              Code = "bindings_stale_repo"
 	BlobIDInvalid                  Code = "blob_id_invalid"
 	BlobReadFailed                 Code = "blob_read_failed"
 	BlobStoreUnavailable           Code = "blob_store_unavailable"
@@ -140,33 +132,6 @@ const (
 	GitHubStatus                   Code = "github_status"
 	GitHubTimeout                  Code = "github_timeout"
 	GitHubUnauthorized             Code = "github_unauthorized"
-	GraphCapsClarifyNeedsTool      Code = "graph_caps_clarify_needs_tool"
-	GraphCapsInteractionInvalid    Code = "graph_caps_interaction_invalid"
-	GraphCapsInvalid               Code = "graph_caps_invalid"
-	GraphCapsMissing               Code = "graph_caps_missing"
-	GraphCapsRoundsNegative        Code = "graph_caps_rounds_negative"
-	GraphCapsSchemaDuplicate       Code = "graph_caps_schema_duplicate"
-	GraphCapsSchemaUnknown         Code = "graph_caps_schema_unknown"
-	GraphCapsToolUngrantable       Code = "graph_caps_tool_ungrantable"
-	GraphEdgeDangling              Code = "graph_edge_dangling"
-	GraphEdgeMismatch              Code = "graph_edge_mismatch"
-	GraphSuccessMissing            Code = "graph_success_missing"
-	GraphSuccessCycle              Code = "graph_success_cycle"
-	GraphEdgeUnsupported           Code = "graph_edge_unsupported"
-	GraphEmpty                     Code = "graph_empty"
-	GraphFanoutAmbiguous           Code = "graph_fanout_ambiguous"
-	GraphInputHasIncoming          Code = "graph_input_has_incoming"
-	GraphInputMissing              Code = "graph_input_missing"
-	GraphInputMultiple             Code = "graph_input_multiple"
-	GraphNudgeInvalid              Code = "graph_nudge_invalid"
-	GraphOutputHasOutgoing         Code = "graph_output_has_outgoing"
-	GraphOutputMissing             Code = "graph_output_missing"
-	GraphRollbackLimitInvalid      Code = "graph_rollback_limit_invalid"
-	GraphTimeoutInvalid            Code = "graph_timeout_invalid"
-	GraphUnknownNodeType           Code = "graph_unknown_node_type"
-	ImportEdgeDangling             Code = "import_edge_dangling"
-	ImportFieldMissing             Code = "import_field_missing"
-	ImportJSONInvalid              Code = "import_json_invalid"
 	ImportModeInvalid              Code = "import_mode_invalid"
 	ImportRolledBack               Code = "import_rolled_back"
 	ImportSchemaUnsupported        Code = "import_schema_unsupported"
@@ -178,9 +143,6 @@ const (
 	KeepAliveRequired              Code = "keep_alive_required"
 	KimiCodeAPIKeyOnly             Code = "kimi_code_api_key_only"
 	LastAdmin                      Code = "last_admin"
-	LaunchMessageNoDialogue        Code = "launch_message_no_dialogue"
-	LaunchModelNotClarify          Code = "launch_model_not_clarify"
-	LaunchModelUnverifiable        Code = "launch_model_unverifiable"
 	LimitInvalid                   Code = "limit_invalid"
 	LimitTooLarge                  Code = "limit_too_large"
 	MaintenanceConflict            Code = "maintenance_conflict"
@@ -201,12 +163,8 @@ const (
 	NameRequired                   Code = "name_required"
 	NameTaken                      Code = "name_taken"
 	NameTooLong                    Code = "name_too_long"
-	NodeAgentDeleted               Code = "node_agent_deleted"
-	NodeAgentMissing               Code = "node_agent_missing"
-	NodeAgentUnset                 Code = "node_agent_unset"
-	NodeNotFound                   Code = "node_not_found"
 	Nonce                          Code = "nonce"
-	NotificationRunRequired        Code = "notification_run_required"
+	NotificationSessionRequired    Code = "notification_session_required"
 	NotificationsUnavailable       Code = "notifications_unavailable"
 	OnboardingAgentNameDuplicate   Code = "onboarding_agent_name_duplicate"
 	OnboardingAgentNameFixed       Code = "onboarding_agent_name_fixed"
@@ -242,7 +200,6 @@ const (
 	ReferenceRevisionNotFound      Code = "reference_revision_not_found"
 	ReferenceScopeUnavailable      Code = "reference_scope_unavailable"
 	ReferenceSessionNotFound       Code = "reference_session_not_found"
-	ReplyContentRequired           Code = "reply_content_required"
 	RepoDirConflict                Code = "repo_dir_conflict"
 	RepoDirInvalid                 Code = "repo_dir_invalid"
 	RepoURLInvalid                 Code = "repo_url_invalid"
@@ -250,20 +207,7 @@ const (
 	RequestFailed                  Code = "request_failed"
 	RequestInvalid                 Code = "request_invalid"
 	ResourceNotFound               Code = "resource_not_found"
-	ResumeNodeMissing              Code = "resume_node_missing"
-	ResumeNoHistory                Code = "resume_no_history"
 	ResumeOptionsInvalid           Code = "resume_options_invalid"
-	ResumeStatusInvalid            Code = "resume_status_invalid"
-	RunDeleteActive                Code = "run_delete_active"
-	RunInputRequired               Code = "run_input_required"
-	RunNotFound                    Code = "run_not_found"
-	RunPriorityInvalid             Code = "run_priority_invalid"
-	RunReadFailed                  Code = "run_read_failed"
-	RunRepoDeleted                 Code = "run_repo_deleted"
-	RunRepoUnbound                 Code = "run_repo_unbound"
-	RunTagInvalid                  Code = "run_tag_invalid"
-	RunTagsUnavailable             Code = "run_tags_unavailable"
-	RunTriggerInvalid              Code = "run_trigger_invalid"
 	SandboxBridgeNotReady          Code = "sandbox_bridge_not_ready"
 	SandboxBusy                    Code = "sandbox_busy"
 	SandboxCapacityUnavailable     Code = "sandbox_capacity_unavailable"
@@ -277,7 +221,6 @@ const (
 	SandboxNotRunning              Code = "sandbox_not_running"
 	SandboxRecoveryFailed          Code = "sandbox_recovery_failed"
 	SandboxServiceUnavailable      Code = "sandbox_service_unavailable"
-	SandboxSwitching               Code = "sandbox_switching"
 	SecretEnvKey                   Code = "secret_env_key"
 	SecretPlaceholderNewKey        Code = "secret_placeholder_new_key"
 	SecretPlaceholderPublicValue   Code = "secret_placeholder_public_value"
@@ -329,17 +272,6 @@ const (
 	VCSFailed                      Code = "vcs_failed"
 	VCSRevisionNotFound            Code = "vcs_revision_not_found"
 	WakeFailed                     Code = "wake_failed"
-	WorkflowAgentsDeleted          Code = "workflow_agents_deleted"
-	WorkflowLanguageInvalid        Code = "workflow_language_invalid"
-	WorkflowNameExists             Code = "workflow_name_exists"
-	WorkflowNameRequired           Code = "workflow_name_required"
-	WorkflowNotFound               Code = "workflow_not_found"
-	WorkflowNotPublished           Code = "workflow_not_published"
-	WorkflowReferenceRenameFailed  Code = "workflow_reference_rename_failed"
-	WorkflowRepoNotFound           Code = "workflow_repo_not_found"
-	WorkflowVersionInvalid         Code = "workflow_version_invalid"
-	WorkflowVersionNotFound        Code = "workflow_version_not_found"
-	WorkflowVisibilityRequired     Code = "workflow_visibility_required"
 	WorkspaceChangeNotFound        Code = "workspace_change_not_found"
 	WorkspaceChangesUnavailable    Code = "workspace_changes_unavailable"
 	WorkspaceFileTooLarge          Code = "workspace_file_too_large"
@@ -366,20 +298,15 @@ var codes = []Code{
 	AgentNameInvalid,
 	AgentNameTaken,
 	AgentNoBackend,
-	AgentNoCapabilities,
 	AgentNotFound,
 	AgentProtected,
-	AgentRenameRollbackFailed,
 	AgentServiceUnavailable,
 	AgentTargetNameRequired,
+	AgentToolUngrantable,
 	AgentZIPBudgetExceeded,
 	AliasTaken,
-	APIKeyNotFound,
-	APIKeyRequired,
 	APIServiceUnavailable,
-	ArtifactDeleteRunActive,
 	ArtifactFileUnavailable,
-	ArtifactFilterConflict,
 	ArtifactNotFound,
 	ArtifactPackUnavailable,
 	ArtifactRecordNotFound,
@@ -396,9 +323,6 @@ var codes = []Code{
 	AuthenticationRequired,
 	AuthUnavailable,
 	BackupUnavailable,
-	BaselineWorkflowUnavailable,
-	BindingsStaleModel,
-	BindingsStaleRepo,
 	BlobIDInvalid,
 	BlobReadFailed,
 	BlobStoreUnavailable,
@@ -482,33 +406,6 @@ var codes = []Code{
 	GitHubStatus,
 	GitHubTimeout,
 	GitHubUnauthorized,
-	GraphCapsClarifyNeedsTool,
-	GraphCapsInteractionInvalid,
-	GraphCapsInvalid,
-	GraphCapsMissing,
-	GraphCapsRoundsNegative,
-	GraphCapsSchemaDuplicate,
-	GraphCapsSchemaUnknown,
-	GraphCapsToolUngrantable,
-	GraphEdgeDangling,
-	GraphEdgeMismatch,
-	GraphSuccessMissing,
-	GraphSuccessCycle,
-	GraphEdgeUnsupported,
-	GraphEmpty,
-	GraphFanoutAmbiguous,
-	GraphInputHasIncoming,
-	GraphInputMissing,
-	GraphInputMultiple,
-	GraphNudgeInvalid,
-	GraphOutputHasOutgoing,
-	GraphOutputMissing,
-	GraphRollbackLimitInvalid,
-	GraphTimeoutInvalid,
-	GraphUnknownNodeType,
-	ImportEdgeDangling,
-	ImportFieldMissing,
-	ImportJSONInvalid,
 	ImportModeInvalid,
 	ImportRolledBack,
 	ImportSchemaUnsupported,
@@ -520,9 +417,6 @@ var codes = []Code{
 	KeepAliveRequired,
 	KimiCodeAPIKeyOnly,
 	LastAdmin,
-	LaunchMessageNoDialogue,
-	LaunchModelNotClarify,
-	LaunchModelUnverifiable,
 	LimitInvalid,
 	LimitTooLarge,
 	MaintenanceConflict,
@@ -543,12 +437,8 @@ var codes = []Code{
 	NameRequired,
 	NameTaken,
 	NameTooLong,
-	NodeAgentDeleted,
-	NodeAgentMissing,
-	NodeAgentUnset,
-	NodeNotFound,
 	Nonce,
-	NotificationRunRequired,
+	NotificationSessionRequired,
 	NotificationsUnavailable,
 	OnboardingAgentNameDuplicate,
 	OnboardingAgentNameFixed,
@@ -584,7 +474,6 @@ var codes = []Code{
 	ReferenceRevisionNotFound,
 	ReferenceScopeUnavailable,
 	ReferenceSessionNotFound,
-	ReplyContentRequired,
 	RepoDirConflict,
 	RepoDirInvalid,
 	RepoURLInvalid,
@@ -592,20 +481,7 @@ var codes = []Code{
 	RequestFailed,
 	RequestInvalid,
 	ResourceNotFound,
-	ResumeNodeMissing,
-	ResumeNoHistory,
 	ResumeOptionsInvalid,
-	ResumeStatusInvalid,
-	RunDeleteActive,
-	RunInputRequired,
-	RunNotFound,
-	RunPriorityInvalid,
-	RunReadFailed,
-	RunRepoDeleted,
-	RunRepoUnbound,
-	RunTagInvalid,
-	RunTagsUnavailable,
-	RunTriggerInvalid,
 	SandboxBridgeNotReady,
 	SandboxBusy,
 	SandboxCapacityUnavailable,
@@ -619,7 +495,6 @@ var codes = []Code{
 	SandboxNotRunning,
 	SandboxRecoveryFailed,
 	SandboxServiceUnavailable,
-	SandboxSwitching,
 	SecretEnvKey,
 	SecretPlaceholderNewKey,
 	SecretPlaceholderPublicValue,
@@ -671,17 +546,6 @@ var codes = []Code{
 	VCSFailed,
 	VCSRevisionNotFound,
 	WakeFailed,
-	WorkflowAgentsDeleted,
-	WorkflowLanguageInvalid,
-	WorkflowNameExists,
-	WorkflowNameRequired,
-	WorkflowNotFound,
-	WorkflowNotPublished,
-	WorkflowReferenceRenameFailed,
-	WorkflowRepoNotFound,
-	WorkflowVersionInvalid,
-	WorkflowVersionNotFound,
-	WorkflowVisibilityRequired,
 	WorkspaceChangeNotFound,
 	WorkspaceChangesUnavailable,
 	WorkspaceFileTooLarge,

@@ -1,2 +1,2 @@
-// Package httpapi serves the artifact catalog and the run artifact routes.
+// Package httpapi serves the artifact catalog and session artifact routes.
 package httpapi

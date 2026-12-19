@@ -31,7 +31,7 @@ func soloActions(sessions soloapi.ReferenceIndex, history soloapi.ReferenceReade
 			return prepareSession(ctx, sessions, scope, in.Target)
 		},
 		ReadPage: func(ctx context.Context, req api.ReadRequest) (conversationwire.ConversationHistoryPage, error) {
-			return history.ReadSoloReference(ctx, req.RunID, req.Reference, req.Page)
+			return history.ReadSoloReference(ctx, req.SessionID, req.Reference, req.Page)
 		},
 		DisplayReference: func(_ context.Context, req api.DisplayRequest) api.Display {
 			return api.Display{Text: renderSession(req.Language, req.Reference, history)}

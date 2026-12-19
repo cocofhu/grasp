@@ -43,7 +43,7 @@ export interface paths {
         get: operations["getRepository"];
         /**
          * Replace a repository's editable settings
-         * @description The updated settings apply to future selections. Existing sessions and runs retain their frozen clone location and branch.
+         * @description The updated settings apply to future selections. Existing sessions retain their frozen clone location and branch.
          */
         put: operations["updateRepository"];
         post?: never;

@@ -22,11 +22,11 @@ type mcpHTTPClient struct {
 	sid   string
 }
 
-func newMCPHTTPClient(t *testing.T, srv *httptest.Server, runID, token string) *mcpHTTPClient {
+func newMCPHTTPClient(t *testing.T, srv *httptest.Server, sessionID, token string) *mcpHTTPClient {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	t.Cleanup(cancel)
-	c := &mcpHTTPClient{t: t, ctx: ctx, http: srv.Client(), url: srv.URL + "/mcp/sessions/" + runID, token: token}
+	c := &mcpHTTPClient{t: t, ctx: ctx, http: srv.Client(), url: srv.URL + "/mcp/sessions/" + sessionID, token: token}
 	resp := c.request(http.MethodPost, `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}`, "")
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
@@ -136,17 +136,17 @@ func expectToolsChanged(t *testing.T, scan *bufio.Scanner) {
 
 func TestMCPStreamRefreshesCachedUngrantedTools(t *testing.T) {
 	h := newHarness(t)
-	token := mcptest.Grant(h.host, "run-stream")
-	h.host.SetActiveNode("run-stream", "solo", nil, "")
+	token := mcptest.Grant(h.host, "chat-stream")
+	h.host.SetActiveSession("chat-stream", nil, "")
 	srv := httptest.NewServer(h.r)
 	defer srv.Close()
-	c := newMCPHTTPClient(t, srv, "run-stream", token)
+	c := newMCPHTTPClient(t, srv, "chat-stream", token)
 	cached := c.tools()
 	if cached["ask_question"] {
 		t.Fatal("Ungranted must hide ask_question")
 	}
 	_, scan := c.listen()
-	h.host.SetActiveNode("run-stream", "solo", testClarifyCaps, "")
+	h.host.SetActiveSession("chat-stream", testClarifyCaps, "")
 	expectToolsChanged(t, scan)
 	// The simulated client only refreshes its cache in response to the SSE
 	// notification, then permits the tool call through that refreshed cache.
@@ -158,12 +158,12 @@ func TestMCPStreamRefreshesCachedUngrantedTools(t *testing.T) {
 	if out := c.rpc(call); out["isError"] == true {
 		t.Fatalf("Granted tool call failed: %v", out)
 	}
-	h.host.SetActiveNode("run-stream", "solo", nil, "")
+	h.host.SetActiveSession("chat-stream", nil, "")
 	expectToolsChanged(t, scan)
 	if c.tools()["ask_question"] || c.rpc(call)["isError"] != true {
 		t.Fatal("revoking Granted must hide and reject ask_question")
 	}
-	mcptest.End(h.host, "run-stream")
+	mcptest.End(h.host, "chat-stream")
 	if scan.Scan() {
 		t.Fatalf("ending the scope must close the stream, got %q", scan.Text())
 	}
@@ -171,11 +171,11 @@ func TestMCPStreamRefreshesCachedUngrantedTools(t *testing.T) {
 
 func TestMCPStreamSessionsReconnectAndDelete(t *testing.T) {
 	h := newHarness(t)
-	token := mcptest.Grant(h.host, "run-stream")
+	token := mcptest.Grant(h.host, "chat-stream")
 	srv := httptest.NewServer(h.r)
 	defer srv.Close()
-	a := newMCPHTTPClient(t, srv, "run-stream", token)
-	b := newMCPHTTPClient(t, srv, "run-stream", token)
+	a := newMCPHTTPClient(t, srv, "chat-stream", token)
+	b := newMCPHTTPClient(t, srv, "chat-stream", token)
 	if a.sid == b.sid {
 		t.Fatal("different clients need distinct sessions")
 	}
@@ -186,7 +186,7 @@ func TestMCPStreamSessionsReconnectAndDelete(t *testing.T) {
 	}
 	_, other := b.listen()
 
-	h.host.SetActiveNode("run-stream", "solo", testClarifyCaps, "")
+	h.host.SetActiveSession("chat-stream", testClarifyCaps, "")
 	expectToolsChanged(t, current)
 	expectToolsChanged(t, other)
 	resp := a.request(http.MethodDelete, "", "")
@@ -201,34 +201,34 @@ func TestMCPStreamSessionsReconnectAndDelete(t *testing.T) {
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("reused session ID should be re-adopted, got %d", resp.StatusCode)
 	}
-	h.host.SetActiveNode("run-stream", "solo", nil, "")
+	h.host.SetActiveSession("chat-stream", nil, "")
 	expectToolsChanged(t, other)
 	// Disconnect B, change the surface offline, and reconnect. The new GET
 	// must invalidate even though no stream existed when the change occurred.
 	resp = b.request(http.MethodGet, "", "text/event-stream")
 	_ = resp.Body.Close()
-	h.host.SetActiveNode("run-stream", "solo", testClarifyCaps, "")
+	h.host.SetActiveSession("chat-stream", testClarifyCaps, "")
 	_, reconnected := b.listen()
 	expectToolsChanged(t, reconnected)
-	mcptest.End(h.host, "run-stream")
+	mcptest.End(h.host, "chat-stream")
 	if reconnected.Scan() {
 		t.Fatal("ending the scope must close the reconnected stream")
 	}
 }
 
-func TestMCPStreamRunIsolationAndAuthorization(t *testing.T) {
+func TestMCPStreamSessionIsolationAndAuthorization(t *testing.T) {
 	h := newHarness(t)
-	tokenA := mcptest.Grant(h.host, "run-a")
-	tokenB := mcptest.Grant(h.host, "run-b")
+	tokenA := mcptest.Grant(h.host, "chat-a")
+	tokenB := mcptest.Grant(h.host, "chat-b")
 	srv := httptest.NewServer(h.r)
 	defer srv.Close()
-	a := newMCPHTTPClient(t, srv, "run-a", tokenA)
-	b := newMCPHTTPClient(t, srv, "run-b", tokenB)
+	a := newMCPHTTPClient(t, srv, "chat-a", tokenA)
+	b := newMCPHTTPClient(t, srv, "chat-b", tokenB)
 	b.sid = a.sid
 	resp := b.request(http.MethodGet, "", "text/event-stream")
 	_ = resp.Body.Close()
 	if resp.StatusCode != http.StatusNotFound {
-		t.Fatalf("cross-run session must be 404, got %d", resp.StatusCode)
+		t.Fatalf("cross-session session must be 404, got %d", resp.StatusCode)
 	}
 	a.token = tokenB
 	resp = a.request(http.MethodGet, "", "text/event-stream")
@@ -242,10 +242,10 @@ func TestMCPStreamRunIsolationAndAuthorization(t *testing.T) {
 	if resp.StatusCode != http.StatusNotAcceptable {
 		t.Fatalf("GET without SSE Accept must be 406, got %d", resp.StatusCode)
 	}
-	h.host.SetActiveNode("run-a", "solo", testClarifyCaps, "")
+	h.host.SetActiveSession("chat-a", testClarifyCaps, "")
 	_, stream := a.listen()
 	expectToolsChanged(t, stream) // catches a change made before the first GET
-	mcptest.End(h.host, "run-a")
+	mcptest.End(h.host, "chat-a")
 	if stream.Scan() {
 		t.Fatal("ending the scope must close the stream")
 	}

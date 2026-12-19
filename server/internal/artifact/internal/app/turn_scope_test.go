@@ -18,28 +18,28 @@ import (
 func TestDeliveryRejectsMissingAndChangedTurns(t *testing.T) {
 	ctx := t.Context()
 	s := &ArtifactDeliveryService{}
-	if _, err := s.SendExisting(ctx, "source", "solo", "id", 1, ""); err == nil {
+	if _, err := s.SendExisting(ctx, "source", "id", 1, ""); err == nil {
 		t.Fatal("delivery without a session")
 	}
-	s.CurrentTurn = func(string, string) (ArtifactTurn, error) {
+	s.CurrentTurn = func(string) (ArtifactTurn, error) {
 		return ArtifactTurn{SessionID: "sibling", TurnID: "other"}, nil
 	}
-	if _, err := s.SendFile(ctx, "source", "solo", "file", "", ""); err == nil {
+	if _, err := s.SendFile(ctx, "source", "file", "", ""); err == nil {
 		t.Fatal("another chat was allowed to send a file")
 	}
 	before := ArtifactTurn{SessionID: "source", TurnID: "first"}
-	if _, err := s.deliver(ctx, "source", "solo", before, models.ArtifactAttachment{}, ""); err == nil {
+	if _, err := s.deliver(ctx, "source", before, models.ArtifactAttachment{}, ""); err == nil {
 		t.Fatal("an attachment crossed a turn boundary")
 	}
-	s.CurrentTurn = func(string, string) (ArtifactTurn, error) { return before, nil }
+	s.CurrentTurn = func(string) (ArtifactTurn, error) { return before, nil }
 	caption := strings.Repeat("x", 1001)
-	if _, err := s.deliver(ctx, "source", "solo", before, models.ArtifactAttachment{}, caption); err == nil {
+	if _, err := s.deliver(ctx, "source", before, models.ArtifactAttachment{}, caption); err == nil {
 		t.Fatal("oversized attachment caption")
 	}
-	if _, err := s.SendFile(ctx, "source", "solo", "file", "", caption); err == nil {
+	if _, err := s.SendFile(ctx, "source", "file", "", caption); err == nil {
 		t.Fatal("oversized file caption")
 	}
-	if _, err := s.Import(ctx, "source", "solo", " ", ""); err == nil {
+	if _, err := s.Import(ctx, "source", " ", ""); err == nil {
 		t.Fatal("blank file path")
 	}
 }
@@ -47,26 +47,26 @@ func TestDeliveryRejectsMissingAndChangedTurns(t *testing.T) {
 func TestDeliveryImportChecksTheGuestAndSession(t *testing.T) {
 	s := &ArtifactDeliveryService{}
 	refused := errors.New("turn revoked")
-	s.CurrentTurn = func(string, string) (ArtifactTurn, error) { return ArtifactTurn{}, refused }
-	if _, err := s.Import(t.Context(), "source", "solo", "file", ""); !errors.Is(err, refused) {
+	s.CurrentTurn = func(string) (ArtifactTurn, error) { return ArtifactTurn{}, refused }
+	if _, err := s.Import(t.Context(), "source", "file", ""); !errors.Is(err, refused) {
 		t.Fatalf("import after revocation: %v", err)
 	}
-	s.CurrentTurn = func(string, string) (ArtifactTurn, error) {
+	s.CurrentTurn = func(string) (ArtifactTurn, error) {
 		return ArtifactTurn{SessionID: "source", TurnID: "active"}, nil
 	}
-	s.OpenSource = func(ctx context.Context, _, _, _ string) (io.ReadCloser, string, error) {
+	s.OpenSource = func(ctx context.Context, _, _ string) (io.ReadCloser, string, error) {
 		if api.TurnID(ctx) != "active" {
 			t.Error("missing turn scope")
 		}
 		return nil, "", refused
 	}
-	if _, err := s.SendFile(t.Context(), "source", "solo", "file", "", ""); !errors.Is(err, refused) {
+	if _, err := s.SendFile(t.Context(), "source", "file", "", ""); !errors.Is(err, refused) {
 		t.Fatalf("unexpected guest error: %v", err)
 	}
-	s.OpenSource = func(context.Context, string, string, string) (io.ReadCloser, string, error) {
+	s.OpenSource = func(context.Context, string, string) (io.ReadCloser, string, error) {
 		return io.NopCloser(strings.NewReader("private")), "sibling", nil
 	}
-	if _, err := s.Import(t.Context(), "source", "solo", "path/file", ""); err == nil {
+	if _, err := s.Import(t.Context(), "source", "path/file", ""); err == nil {
 		t.Fatal("a sibling guest substituted the file")
 	}
 }
@@ -82,25 +82,25 @@ func TestChatFileRevisionIsPinnedWhenSendingExistingArtifact(t *testing.T) {
 	s := f.service
 	s.Published = nil
 	s.Arts = NewArtifactService(db)
-	f.turn = ArtifactTurn{SessionID: deliveryRunID, TurnID: "upload"}
-	s.OpenSource = func(ctx context.Context, run, _, path string) (io.ReadCloser, string, error) {
+	f.turn = ArtifactTurn{SessionID: deliverySessionID, TurnID: "upload"}
+	s.OpenSource = func(ctx context.Context, run, path string) (io.ReadCloser, string, error) {
 		return io.NopCloser(strings.NewReader("summary")), run, nil
 	}
 	for _, name := range []string{"sample.md", "sample.csv", "sample.yaml", "sample.json"} {
-		file, err := s.Import(t.Context(), deliveryRunID, "solo", "reports/"+name, "")
+		file, err := s.Import(t.Context(), deliverySessionID, "reports/"+name, "")
 		if err != nil || file.Name != name || file.Revision != 1 {
 			t.Fatalf("file %s: %+v %v", name, file, err)
 		}
-		sent, err := s.SendExisting(t.Context(), deliveryRunID, "solo", file.ArtifactID, 1, "for review")
+		sent, err := s.SendExisting(t.Context(), deliverySessionID, file.ArtifactID, 1, "for review")
 		if err != nil || sent.Caption != "for review" || sent.Revision != 1 {
 			t.Fatalf("file %s: %+v %v", name, sent, err)
 		}
 	}
-	foreign, err := s.Arts.SaveFile(t.Context(), "sibling", "solo", "private", "sibling", strings.NewReader("hidden"))
+	foreign, err := s.Arts.SaveFile(t.Context(), "sibling", "private", strings.NewReader("hidden"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.SendExisting(t.Context(), deliveryRunID, "solo", foreign.ID, 1, ""); err == nil {
+	if _, err := s.SendExisting(t.Context(), deliverySessionID, foreign.ID, 1, ""); err == nil {
 		t.Fatal("sent a sibling artifact")
 	}
 }

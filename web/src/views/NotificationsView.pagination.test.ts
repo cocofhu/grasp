@@ -75,15 +75,15 @@ import {
   NOTIFICATION_PAGE_SIZE,
   NOTIFICATION_PANEL_LIMIT,
   useSessionNotifications,
-} from '@/lib/run/useSessionNotifications'
-import type { SessionNotificationItem } from '@/lib/run/useSessionNotifications'
+} from '@/lib/conversation/useSessionNotifications'
+import type { SessionNotificationItem } from '@/lib/conversation/useSessionNotifications'
 
 const listStore = ref<SessionNotificationItem[]>([])
 import NotificationsView from './NotificationsView.vue'
 
 const viewSrc = readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'NotificationsView.vue'), 'utf8')
 const poolSrc = readFileSync(
-  join(dirname(fileURLToPath(import.meta.url)), '../lib/run/useSessionNotifications.ts'),
+  join(dirname(fileURLToPath(import.meta.url)), '../lib/conversation/useSessionNotifications.ts'),
   'utf8',
 )
 
@@ -154,7 +154,6 @@ async function mountView(items: SessionNotificationItem[]) {
     history: createMemoryHistory(),
     routes: [
       { path: '/notifications', component: NotificationsView },
-      { path: '/runs/:id', component: { template: '<div data-testid="run-detail" />' } },
     ],
   })
   await router.push('/notifications')
@@ -320,8 +319,6 @@ describe('NotificationsView pagination (g1/g2/g4)', () => {
     expect(wrapper.get('[data-testid="notifications-mark-all"]').text()).toContain('全部已读')
     expect(wrapper.text()).toContain('暂无通知')
     expect(wrapper.text()).toContain('执行完成或失败后才会出现在这里')
-    expect(wrapper.text()).not.toContain('查看工作流完成与失败的消息，及时了解执行结果。')
-    expect(wrapper.text()).not.toContain('Review completed and failed workflows and their results.')
     wrapper.unmount()
   })
 

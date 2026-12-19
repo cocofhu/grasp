@@ -1,13 +1,11 @@
 <script setup lang="ts">
 import AttachmentDropZone from '@/components/chat/AttachmentDropZone.vue'
-import { computed, inject, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { textareaCaretRect } from '@/lib/shared/textareaCaret'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/components/ui/Icon.vue'
-import AnnotationChip from '@/components/run/AnnotationChip.vue'
-import { emptyComposerAction } from '@/lib/chat/emptyComposerAction'
-import ComposerPrimaryAction from '@/components/run/ComposerPrimaryAction.vue'
-import ComposerShell from '@/components/run/ComposerShell.vue'
+import AnnotationChip from '@/components/conversation/AnnotationChip.vue'
+import ComposerShell from '@/components/conversation/ComposerShell.vue'
 import ComposerReferenceChips from '@/components/solo/ComposerReferenceChips.vue'
 import ReferencePicker from '@/components/solo/ReferencePicker.vue'
 import ReferencePlusMenu from '@/components/solo/ReferencePlusMenu.vue'
@@ -38,12 +36,6 @@ const props = withDefaults(defineProps<{
 const emit = defineEmits<{ send: []; 'remove-pick': [index: number]; preview: [src: string, label: string] }>()
 const { t } = useI18n()
 const { attach, mention, input, composing, textareaComponent } = props.draft
-const idleAction = inject(emptyComposerAction, undefined)?.action
-const primary = computed(() => {
-  if (!idleAction?.value || props.disabled || composing.value || input.value.trim()) return
-  if (attach.attachments.value.length || mention.refs.value.length || props.picks.length) return
-  return idleAction.value
-})
 const { fileInput } = attach
 const { picker, trigger, pickerTab } = mention
 const plusOpen = ref(false)
@@ -223,16 +215,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onPointerDown,
           <slot name="context" />
         </template>
         <template #toolbar-end>
-          <ComposerPrimaryAction
-            v-if="primary"
-            kind="confirm"
-            :disabled="primary.disabled"
-            :title="primary.title"
-            :label="primary.label"
-            :testid="primary.testid"
-            @click="primary.invoke"
-          />
-          <slot v-else name="actions" />
+          <slot name="actions" />
         </template>
       </ComposerShell>
     </div>

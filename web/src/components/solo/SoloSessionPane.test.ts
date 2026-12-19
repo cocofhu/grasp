@@ -8,7 +8,7 @@ beforeEach(discardDrafts)
 import type { SoloTurn } from '@/lib/solo/acpTurn'
 import { turnsFromMessages } from '@/lib/solo/acpTurn'
 import type { SoloResources } from '@/lib/api/apiTypes'
-import ReactArtifactStage from '@/components/run/ReactArtifactStage.vue'
+import ReactArtifactStage from '@/components/conversation/ReactArtifactStage.vue'
 
 const box = vi.hoisted(() => ({
   getResources: vi.fn<(id: string, signal: AbortSignal) => Promise<SoloResources>>(),
@@ -18,7 +18,6 @@ const box = vi.hoisted(() => ({
     title: string
     agentName: string
     status: string
-    artifactRunId: string
     workspaceDeleted?: boolean
     projectId: string
     repos: Array<{ position: number; repositoryId: string; name: string; repoUrl: string; repoDirName: string; branch: string }>
@@ -121,7 +120,6 @@ const sessionState = (box.session = ref<NonNullable<typeof box.session>['value']
   title: 'Solo',
   agentName: 'Coder',
   status: 'running',
-  artifactRunId: '',
   projectId: 'shop',
   repos: [] as Array<{ position: number; repositoryId: string; name: string; repoUrl: string; repoDirName: string; branch: string }>,
 }))
@@ -448,25 +446,26 @@ describe('SoloSessionPane', () => {
     }
   })
 
-  it('passes only the current sandbox generation’s preview resources to the stage', async () => {
+  it('passes only the current session’s preview resources to the stage', async () => {
     const initial = sessionState.value
     let finishOld!: (value: SoloResources) => void
     const oldRequest = new Promise<SoloResources>((resolve) => { finishOld = resolve })
-    const port = { runId: 'solo-new', nodeId: 'solo', kind: 'port', port: 8899, proxyUrl: '/preview/new/', healthy: true }
+    const port = { sessionId: 'solo-new', kind: 'port', port: 8899, proxyUrl: '/preview/new/', healthy: true }
     box.getResources
       .mockReturnValueOnce(oldRequest)
-      .mockResolvedValueOnce({ runId: 'solo-new', artifacts: [], previewArtifact: 'demo.html', preview: port })
-    sessionState.value = { ...initial, artifactRunId: 'solo-old' }
+      .mockResolvedValueOnce({ sessionId: 'solo-new', artifacts: [], previewArtifact: 'demo.html', preview: port })
+    sessionState.value = { ...initial, id: 's1' }
     const wrapper = mountPane(pages)
     try {
       await flushPromises()
-      sessionState.value = { ...initial, artifactRunId: 'solo-new' }
+      await wrapper.setProps({ sessionId: 'solo-new' })
+      sessionState.value = { ...initial, id: 'solo-new' }
       await flushPromises()
-      finishOld({ runId: 'solo-old', artifacts: [], previewArtifact: 'old.html', preview: null })
+      finishOld({ sessionId: 's1', artifacts: [], previewArtifact: 'old.html', preview: null })
       await flushPromises()
       expect(box.getResources.mock.calls[0]?.[1].aborted).toBe(true)
       const stage = wrapper.getComponent(ReactArtifactStage)
-      expect(stage.props('nodeId')).toBe('solo')
+      expect(stage.props('sessionId')).toBe('solo-new')
       expect(stage.props('previewArtifact')).toBe('demo.html')
       expect(stage.props('registeredPreview')).toEqual(port)
     } finally {
@@ -600,7 +599,6 @@ describe('SoloSessionPane', () => {
       title: 'Solo',
       agentName: 'Coder',
       status: 'error',
-      artifactRunId: '',
       projectId: 'shop',
       repos: [
         { position: 0, repositoryId: 'web', name: 'webapp', repoUrl: 'https://github.com/acme/webapp.git', repoDirName: 'webapp', branch: 'main' },

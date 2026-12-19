@@ -302,7 +302,7 @@ func isToolKind(k ACPSessionUpdate) bool {
 
 // AcpEvents flattens an aggregated ChatResult into the ordered AcpEvent
 // timeline (thought → plan → tool calls → narration, then the interleaved
-// kind=timeline steps of the open row) the run/sandbox UIs render. Single conversion shared by the live turn, the sandbox event-log
+// kind=timeline steps of the open row) the session and sandbox UIs render. Single conversion shared by the live turn, the sandbox event-log
 // reader, and the interactive console — there is one source of truth for the
 // event log: the sandbox itself.
 func (r *ChatResult) AcpEvents() []models.AcpEvent {

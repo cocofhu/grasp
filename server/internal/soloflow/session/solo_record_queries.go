@@ -51,7 +51,7 @@ func (s *soloRows) deliveredTurnFiles(ctx context.Context, sessionID, turnID str
 	deliveries, err := artifact.SoloReads(s.db).SoloDeliveries(ctx, sessionID, turnID)
 	var out []models.ArtifactAttachment
 	for _, file := range deliveries {
-		out = append(out, artifact.LegacyAttachment(file))
+		out = append(out, artifact.ToMessageAttachment(file))
 	}
 	return out, err
 }

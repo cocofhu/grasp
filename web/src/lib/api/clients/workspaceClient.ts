@@ -119,8 +119,7 @@ export const workspaceClient = {
       callerKind?: string
       action?: string
       resource?: string
-      runId?: string
-      nodeId?: string
+      sessionId?: string
       search?: string
       from?: string
       to?: string
@@ -134,8 +133,7 @@ export const workspaceClient = {
     if (params?.callerKind) q.set('callerKind', params.callerKind)
     if (params?.action) q.set('action', params.action)
     if (params?.resource) q.set('resource', params.resource)
-    if (params?.runId) q.set('runId', params.runId)
-    if (params?.nodeId) q.set('nodeId', params.nodeId)
+    if (params?.sessionId) q.set('sessionId', params.sessionId)
     if (params?.search) q.set('search', params.search)
     if (params?.from) q.set('from', params.from)
     if (params?.to) q.set('to', params.to)
@@ -146,18 +144,18 @@ export const workspaceClient = {
     )
   },
 
-  /** Run / node / resource options for dual-mode audit filters. */
+  /** Session and resource options for audit filters. */
   listAuditFacets: (
     params?: {
       time?: string
-      runId?: string
+      sessionId?: string
       from?: string
       to?: string
     },
   ) => {
     const q = new URLSearchParams()
     q.set('time', params?.time || '24h')
-    if (params?.runId) q.set('runId', params.runId)
+    if (params?.sessionId) q.set('sessionId', params.sessionId)
     if (params?.from) q.set('from', params.from)
     if (params?.to) q.set('to', params.to)
     return req<AuditFacets>(`/workspace/audit/facets?${q}`)
@@ -172,8 +170,7 @@ export const workspaceClient = {
       callerKind?: string
       action?: string
       resource?: string
-      runId?: string
-      nodeId?: string
+      sessionId?: string
       search?: string
     },
   ) => {
@@ -184,8 +181,7 @@ export const workspaceClient = {
     if (params?.callerKind) q.set('callerKind', params.callerKind)
     if (params?.action) q.set('action', params.action)
     if (params?.resource) q.set('resource', params.resource)
-    if (params?.runId) q.set('runId', params.runId)
-    if (params?.nodeId) q.set('nodeId', params.nodeId)
+    if (params?.sessionId) q.set('sessionId', params.sessionId)
     if (params?.search) q.set('search', params.search)
     return `${origin()}/api/workspace/audit/export?${q}`
   },

@@ -21,14 +21,14 @@ func hasHan(s string) bool {
 // argument errors, product validation errors and successes alike.
 func TestEnglishAgentGetsEnglishToolText(t *testing.T) {
 	h := NewHost(&memStore{})
-	runID := "r-en"
-	tok := grantScope(h, runID)
+	sessionID := "r-en"
+	tok := grantScope(h, sessionID)
 	tc := func(name, argsJSON string) string {
 		return `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"` + name + `","arguments":` + argsJSON + `}}`
 	}
 	check := func(name, argsJSON string, wantErr bool) {
 		t.Helper()
-		txt, isErr := toolText(t, call(t, h, runID, tok, tc(name, argsJSON)))
+		txt, isErr := toolText(t, call(t, h, sessionID, tok, tc(name, argsJSON)))
 		if isErr != wantErr {
 			t.Errorf("%s %s: isError=%v, want %v: %s", name, argsJSON, isErr, wantErr, txt)
 		}
@@ -37,8 +37,8 @@ func TestEnglishAgentGetsEnglishToolText(t *testing.T) {
 		}
 	}
 
-	h.SetActiveNode(runID, "clarify", capsClarify, lang.EN)
-	list := call(t, h, runID, tok, `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`)
+	h.SetActiveSession(sessionID, capsClarify, lang.EN)
+	list := call(t, h, sessionID, tok, `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`)
 	if raw, _ := json.Marshal(list); hasHan(string(raw)) {
 		t.Errorf("tools/list carries Chinese for an English Agent")
 	}
@@ -48,7 +48,7 @@ func TestEnglishAgentGetsEnglishToolText(t *testing.T) {
 	check("set_artifact_preview", `{"name":"missing.md"}`, true)
 	check("write_artifact", `{"name":"preflight.json","content":"{}"}`, true)
 
-	h.SetActiveNode(runID, "pf", capsClarify, lang.EN)
+	h.SetActiveSession(sessionID, capsClarify, lang.EN)
 	check("ask_form", `{"fields":[]}`, true)
 	check("ask_form", `{"fields":[{"name":"db","label":"Database","type":"url"}]}`, false)
 }

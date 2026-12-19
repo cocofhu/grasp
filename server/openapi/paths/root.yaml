@@ -78,7 +78,7 @@
     security: [{DoctorBearer: []}]
     responses:
       '201':
-        description: The two diagnostic run identities and the session cleanup credential.
+        description: The two diagnostic session identities and the session cleanup credential.
         content:
           application/json:
             schema: {$ref: '#/components/schemas/RootDoctorArtifactSession'}

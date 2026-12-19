@@ -51,9 +51,9 @@ func (s *Service) ReplacePreview(rec previewapi.PreviewPort) error {
 	if k := strings.TrimSpace(rec.ExposeKey); k != "" {
 		exposeKey = &k
 	}
-	row := models.RunPreviewPort{
-		RunID: rec.RunID, NodeID: rec.NodeID,
-		Kind: rec.Kind, Port: rec.Port, ExternalURL: rec.URL, Label: rec.Label,
+	row := models.SessionPreviewPort{
+		SessionID: rec.SessionID,
+		Kind:      rec.Kind, Port: rec.Port, ExternalURL: rec.URL, Label: rec.Label,
 		ProxyURL: rec.ProxyURL, SandboxName: rec.SandboxName, Host: rec.Host, InjectorPort: rec.InjectorPort,
 		ExposeStrategy: strings.TrimSpace(rec.ExposeStrategy), ExposeKey: exposeKey, Healthy: rec.Healthy,
 		KeepalivePID: rec.KeepalivePID, RegisteredAt: rec.RegisteredAt,
@@ -66,17 +66,17 @@ func (s *Service) ReplacePreview(rec previewapi.PreviewPort) error {
 		}
 	}
 	return s.db.Transaction(func(tx *gorm.DB) error {
-		selector := tx.Where("run_id = ? AND node_id = ?", rec.RunID, rec.NodeID)
-		if err := selector.Delete(&models.RunPreviewPort{}).Error; err != nil {
+		selector := tx.Where("session_id = ?", rec.SessionID)
+		if err := selector.Delete(&models.SessionPreviewPort{}).Error; err != nil {
 			return err
 		}
 		return tx.Create(&row).Error
 	})
 }
 
-// ActivePreview returns the run/node's registration, or nil when none.
-func (s *Service) ActivePreview(runID, nodeID string) (*previewapi.PreviewPort, error) {
-	return s.findPreview(s.db.Where("run_id = ? AND node_id = ?", runID, nodeID))
+// ActivePreview returns the session's registration, or nil when none.
+func (s *Service) ActivePreview(sessionID string) (*previewapi.PreviewPort, error) {
+	return s.findPreview(s.db.Where("session_id = ?", sessionID))
 }
 
 // ActivePreviewForSandbox returns the sole owner of the shared injector.
@@ -87,9 +87,9 @@ func (s *Service) ActivePreviewForSandbox(sandboxName string) (*previewapi.Previ
 	return s.findPreview(s.db.Where("sandbox_name = ? AND injector_port > 0", sandboxName))
 }
 
-// GetPreviewPort returns the run/node's registration when it serves port.
-func (s *Service) GetPreviewPort(runID, nodeID string, port int) (*previewapi.PreviewPort, bool) {
-	rec, err := s.findPreview(s.db.Where("run_id = ? AND node_id = ? AND port = ?", runID, nodeID, port))
+// GetPreviewPort returns the session's registration when it serves port.
+func (s *Service) GetPreviewPort(sessionID string, port int) (*previewapi.PreviewPort, bool) {
+	rec, err := s.findPreview(s.db.Where("session_id = ? AND port = ?", sessionID, port))
 	return rec, err == nil && rec != nil
 }
 
@@ -103,7 +103,7 @@ func (s *Service) PreviewByExposeKey(key string) (*previewapi.PreviewPort, error
 }
 
 func (s *Service) findPreview(q *gorm.DB) (*previewapi.PreviewPort, error) {
-	var row models.RunPreviewPort
+	var row models.SessionPreviewPort
 	err := q.First(&row).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, nil
@@ -116,7 +116,7 @@ func (s *Service) findPreview(q *gorm.DB) (*previewapi.PreviewPort, error) {
 		exposeKey = *row.ExposeKey
 	}
 	return &previewapi.PreviewPort{
-		RunID: row.RunID, NodeID: row.NodeID, Kind: row.Kind,
+		SessionID: row.SessionID, Kind: row.Kind,
 		Port: row.Port, URL: row.ExternalURL, Label: row.Label,
 		ProxyURL: row.ProxyURL, SandboxName: row.SandboxName, Host: row.Host, InjectorPort: row.InjectorPort,
 		ExposeStrategy: row.ExposeStrategy, ExposeKey: exposeKey, Healthy: row.Healthy,
@@ -124,18 +124,18 @@ func (s *Service) findPreview(q *gorm.DB) (*previewapi.PreviewPort, error) {
 	}, nil
 }
 
-func (s *Service) UpdatePreviewHealth(runID, nodeID string, port int, healthy bool) error {
-	return s.db.Model(&models.RunPreviewPort{}).
-		Where("run_id = ? AND node_id = ? AND port = ?", runID, nodeID, port).
+func (s *Service) UpdatePreviewHealth(sessionID string, port int, healthy bool) error {
+	return s.db.Model(&models.SessionPreviewPort{}).
+		Where("session_id = ? AND port = ?", sessionID, port).
 		Update("healthy", healthy).Error
 }
 
 // UpdatePreviewHost persists the resolved upstream host so subsequent proxy
 // requests (or a split-out proxy service) can dial it without re-resolving the
 // container IP through the sandbox manager.
-func (s *Service) UpdatePreviewHost(runID, nodeID string, port int, host string) error {
-	return s.db.Model(&models.RunPreviewPort{}).
-		Where("run_id = ? AND node_id = ? AND port = ?", runID, nodeID, port).
+func (s *Service) UpdatePreviewHost(sessionID string, port int, host string) error {
+	return s.db.Model(&models.SessionPreviewPort{}).
+		Where("session_id = ? AND port = ?", sessionID, port).
 		Update("host", host).Error
 }
 
@@ -149,43 +149,43 @@ func (s *Service) ContainerIP(ctx context.Context, sandboxName string) (string, 
 	return s.mgr.ContainerIP(ctx, sandboxName)
 }
 
-// SandboxForRunNode returns the docker container name for a run/node sandbox.
-func (s *Service) SandboxForRunNode(runID, nodeID string) (string, bool) {
-	row, ok := s.PreviewSandbox(runID, nodeID)
+// SandboxForSession returns the docker container name for a session sandbox.
+func (s *Service) SandboxForSession(sessionID string) (string, bool) {
+	row, ok := s.PreviewSandbox(sessionID)
 	return row.Name, ok
 }
 
 // PreviewSandbox resolves the current sandbox of a session.
-func (s *Service) PreviewSandbox(runID, nodeID string) (sandboxapi.PreviewBinding, bool) {
-	if s.opts.Sandboxes == nil || runID == "" || nodeID == "" {
+func (s *Service) PreviewSandbox(sessionID string) (sandboxapi.PreviewBinding, bool) {
+	if s.opts.Sandboxes == nil || sessionID == "" {
 		return sandboxapi.PreviewBinding{}, false
 	}
-	row, _, ok := s.opts.Sandboxes.SoloNode(runID, nodeID)
+	row, _, ok := s.opts.Sandboxes.Session(sessionID)
 	return row, ok && strings.TrimSpace(row.Name) != ""
 }
 
 // SoloPreviewSession checks the current Solo sandbox against its owner.
-func (s *Service) SoloPreviewSession(runID, user string) (sandboxapi.PreviewBinding, bool) {
+func (s *Service) SoloPreviewSession(sessionID, user string) (sandboxapi.PreviewBinding, bool) {
 	if s.opts.Sandboxes == nil {
 		return sandboxapi.PreviewBinding{}, false
 	}
-	return s.opts.Sandboxes.OwnedSolo(runID, user)
+	return s.opts.Sandboxes.OwnedSolo(sessionID, user)
 }
 
 // PinSoloArtifact updates the pin for the current Solo sandbox.
-func (s *Service) PinSoloArtifact(runID, nodeID, name string) error {
-	return s.opts.Sandboxes.PinSoloArtifact(runID, nodeID, name)
+func (s *Service) PinSoloArtifact(sessionID, name string) error {
+	return s.opts.Sandboxes.PinSoloArtifact(sessionID, name)
 }
 
 // SoloMCPBinding resolves a running Solo session's sandbox, Agent capabilities
 // and frozen language, including after a server restart. Both the current
 // session binding and the persisted Agent must exist.
-// Nil capabilities preserve basic artifact access without granting node tools.
-func (s *Service) SoloMCPBinding(runID string) (sandboxapi.PreviewBinding, *models.AgentCapabilities, lang.Tag, bool) {
+// Nil capabilities preserve basic artifact access without granting Agent tools.
+func (s *Service) SoloMCPBinding(sessionID string) (sandboxapi.PreviewBinding, *models.AgentCapabilities, lang.Tag, bool) {
 	if s.opts.Sandboxes == nil {
 		return sandboxapi.PreviewBinding{}, nil, lang.Default, false
 	}
-	row, language, ok := s.opts.Sandboxes.SoloNode(runID, models.SoloNodeID)
+	row, language, ok := s.opts.Sandboxes.Session(sessionID)
 	if !ok || s.opts.Agents == nil {
 		return sandboxapi.PreviewBinding{}, nil, lang.Default, false
 	}
@@ -225,10 +225,8 @@ func (s *Service) PreviewUpstream(ctx context.Context, sandboxName string, port 
 }
 
 // DirectPreview checks the current session's Agent permission.
-func (s *Service) DirectPreview(sessionID, nodeID string) bool {
-	if nodeID != models.SoloNodeID {
-		return false
-	}
+func (s *Service) DirectPreview(sessionID string) bool {
+
 	_, caps, _, ok := s.SoloMCPBinding(sessionID)
 	return ok && caps.CanPreview()
 }
@@ -331,14 +329,14 @@ exec "$s" set-upstream %d
 	return parseInjectSwitch(out)
 }
 
-// agentOutputMappingKey selects the product promoted into a preview workspace mapping.
+// injectResultKey identifies a field in the injector response.
 //
 //grasp:enum
-type agentOutputMappingKey string
+type injectResultKey string
 
 const (
-	agentOutputMappingKeyResult      agentOutputMappingKey = "result"
-	agentOutputMappingKeyPreviewPort agentOutputMappingKey = "preview_port"
+	injectResultKeyResult      injectResultKey = "result"
+	injectResultKeyPreviewPort injectResultKey = "preview_port"
 )
 
 // parseInjectSwitch reads the last "result=<status> preview_port=<n>" line.
@@ -353,9 +351,9 @@ func parseInjectSwitch(out string) (previewapi.InjectSwitch, error) {
 		for _, f := range strings.Fields(line) {
 			k, v, _ := strings.Cut(f, "=")
 			switch k {
-			case string(agentOutputMappingKeyResult):
+			case string(injectResultKeyResult):
 				res.Result = v
-			case string(agentOutputMappingKeyPreviewPort):
+			case string(injectResultKeyPreviewPort):
 				res.PreviewPort, _ = strconv.Atoi(v)
 			}
 		}

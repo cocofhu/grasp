@@ -42,14 +42,14 @@ func newToolRegistry(host *Host) *toolapi.Registry {
 	return registry
 }
 
-func bindTool(call func(runID, token string, args map[string]any) (string, bool)) toolapi.Handler {
+func bindTool(call func(sessionID, token string, args map[string]any) (string, bool)) toolapi.Handler {
 	return func(_ context.Context, invocation toolapi.Invocation) (string, bool) {
-		return call(invocation.RunID, invocation.Token, invocation.Arguments)
+		return call(invocation.SessionID, invocation.Token, invocation.Arguments)
 	}
 }
 
-func bindNamedTool(call func(runID, token, name string, args map[string]any) (string, bool), name toolapi.ToolName) toolapi.Handler {
+func bindNamedTool(call func(sessionID, token, name string, args map[string]any) (string, bool), name toolapi.ToolName) toolapi.Handler {
 	return func(_ context.Context, invocation toolapi.Invocation) (string, bool) {
-		return call(invocation.RunID, invocation.Token, string(name), invocation.Arguments)
+		return call(invocation.SessionID, invocation.Token, string(name), invocation.Arguments)
 	}
 }

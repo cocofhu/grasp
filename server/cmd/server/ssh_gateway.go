@@ -63,11 +63,11 @@ func startSSHGateway(c config.SSHGatewayConfig, keys *identity.SSHKeys, sbx *res
 func projectSSHAudit(sandbox func(uint) (*sandboxrecord.Resident, error), recorder auditapi.Recorder) func(sshgateway.Identity, uint) {
 	return func(who sshgateway.Identity, id uint) {
 		row, err := sandbox(id)
-		if err != nil || row.Purpose != models.SandboxPurposeSolo || row.ProjectOwner != who.Username {
+		if err != nil || !row.OwnedBy(who.Username) {
 			return
 		}
 		recorder.Record(auditapi.Record{
-			Actor: audit.ActorFromUsername(who.Username), Action: models.AuditActionRunSSH,
+			Actor: audit.ActorFromUsername(who.Username), Action: models.AuditActionSandboxSSH,
 			ResourceType: "sandbox", ResourceID: strconv.FormatUint(uint64(id), 10),
 			Outcome: string(models.AuditOutcomeOK),
 		})

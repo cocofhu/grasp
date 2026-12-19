@@ -1,12 +1,12 @@
 /**
  * Draws `pre.md-mermaid` blocks from markdown.ts as SVG wherever the HTML
- * lands (v-html in chat, artifact preview, node output). One document-level
+ * lands (v-html in chat, artifact preview). One document-level
  * observer covers every surface, and a `<html>` class change redraws the
  * diagrams in the new theme. The source code stays visible until an SVG is
  * ready and remains the fallback when Mermaid cannot parse it.
  */
-import { withMermaidSerial } from '@/components/run/mermaidRenderQueue'
-import { mermaidThemeName, themeVars } from '@/components/run/mermaidTheme'
+import { withMermaidSerial } from '@/components/conversation/mermaidRenderQueue'
+import { mermaidThemeName, themeVars } from '@/components/conversation/mermaidTheme'
 
 const SELECTOR = 'pre.md-mermaid'
 /** SVGs kept per theme+source so a block re-rendered by Vue swaps back in before paint. */

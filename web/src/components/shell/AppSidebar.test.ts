@@ -285,11 +285,11 @@ describe('AppSidebar', () => {
   })
 
   it('logout clears leftover embed drawer tokens', async () => {
-    localStorage.setItem('grasp.embed.run-1.n1', JSON.stringify({ token: 'gse_x', expiresAt: '2099-01-01T00:00:00Z' }))
+    localStorage.setItem('grasp.embed.session-1', JSON.stringify({ token: 'gse_x', expiresAt: '2099-01-01T00:00:00Z' }))
     const wrapper = mountSidebar()
     wrapper.getComponent(SidebarAccountMenu).vm.$emit('logout')
     await flushPromises()
-    expect(localStorage.getItem('grasp.embed.run-1.n1')).toBeNull()
+    expect(localStorage.getItem('grasp.embed.session-1')).toBeNull()
     wrapper.unmount()
   })
 })

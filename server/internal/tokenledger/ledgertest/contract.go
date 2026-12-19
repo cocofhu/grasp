@@ -27,7 +27,7 @@ func RunContractTests(t *testing.T, open func(*testing.T) Ledger) {
 		{"unavailable_and_reported_zero", checkMeasuredZero},
 		{"event_cursor_and_inclusive_totals", checkEventBounds},
 		{"receipt_dimensions_and_bounds", checkReceiptFilters},
-		{"case_sensitive_thread_usage", checkThreadUsage},
+		{"case_sensitive_thread_usage", checkSessionUsage},
 	} {
 		t.Run(fixture.name, func(t *testing.T) {
 			fixture.test(t, open(t), at)
@@ -56,7 +56,7 @@ func requireAccounting(t *testing.T, ledger api.Reader, filter api.ReceiptFilter
 func checkFinalization(t *testing.T, ledger Ledger, at time.Time) {
 	ctx := t.Context()
 	const writer, reviewer = "writer", "reviewer"
-	entry := api.Entry{ID: "operation", At: at, Source: api.SourceSolo, ThreadID: writer, Partial: true}
+	entry := api.Entry{ID: "operation", At: at, Source: api.SourceSolo, SessionID: writer, Partial: true}
 	ledger.Record(ctx, entry)
 	if rows := readEvents(t, ledger, api.EventFilter{}, api.EventCursor{}); len(rows) != 0 {
 		t.Fatalf("unavailable report wrote events: %+v", rows)
@@ -93,10 +93,10 @@ func checkFinalization(t *testing.T, ledger Ledger, at time.Time) {
 	}
 	requireAccounting(t, ledger, api.ReceiptFilter{}, 0)
 
-	final.ThreadID = reviewer
+	final.SessionID = reviewer
 	ledger.Record(ctx, final)
 	rows := readEvents(t, ledger, api.EventFilter{}, api.EventCursor{})
-	if len(rows) != 2 || rows[0].ThreadID != writer || rows[1].ThreadID != reviewer ||
+	if len(rows) != 2 || rows[0].SessionID != writer || rows[1].SessionID != reviewer ||
 		rows[0].ReportID == rows[1].ReportID {
 		t.Fatalf("operation IDs from different sessions: %+v", rows)
 	}
@@ -112,7 +112,7 @@ func checkMeasuredZero(t *testing.T, ledger Ledger, at time.Time) {
 	}
 	requireAccounting(t, ledger, api.ReceiptFilter{}, 0)
 
-	missing := api.Entry{ID: "missing-measurement", Source: api.SourceSolo, At: at, ThreadID: thread}
+	missing := api.Entry{ID: "missing-measurement", Source: api.SourceSolo, At: at, SessionID: thread}
 	ledger.Record(ctx, missing)
 	if rows := readEvents(t, ledger, api.EventFilter{}, api.EventCursor{}); len(rows) != 0 {
 		t.Fatalf("missing usage wrote events: %+v", rows)
@@ -140,7 +140,7 @@ func checkMeasuredZero(t *testing.T, ledger Ledger, at time.Time) {
 	if rows = readEvents(t, ledger, api.EventFilter{}, api.EventCursor{}); len(rows) != 1 || rows[0].Total() != 0 {
 		t.Fatalf("invalid or already-recorded usage changed events: %+v", rows)
 	}
-	usage, err := ledger.ThreadUsage(ctx, thread)
+	usage, err := ledger.SessionUsage(ctx, thread)
 	if err != nil || usage.Reported != 1 || usage.Incomplete != 2 || len(usage.Buckets) != 1 {
 		t.Fatalf("reported-zero thread usage = %+v, %v", usage, err)
 	}
@@ -193,7 +193,7 @@ func checkReceiptFilters(t *testing.T, ledger Ledger, start time.Time) {
 	end := start.Add(2 * time.Second)
 	entry := api.Entry{
 		ID: "start-receipt", At: start, Source: api.SourceSolo, Phase: api.PhaseChat, Status: api.StatusFailed,
-		ThreadID: "target",
+		SessionID: "target",
 	}
 	ledger.Record(ctx, entry)
 	last := entry
@@ -202,7 +202,7 @@ func checkReceiptFilters(t *testing.T, ledger Ledger, start time.Time) {
 	for i, change := range []func(*api.Entry){
 		func(e *api.Entry) { e.At = start.Add(-time.Second) },
 		func(e *api.Entry) { e.At = end.Add(time.Second) },
-		func(e *api.Entry) { e.ThreadID = "other-session" },
+		func(e *api.Entry) { e.SessionID = "other-session" },
 		func(e *api.Entry) { e.Phase = api.PhaseUnset },
 		func(e *api.Entry) { e.Status = api.StatusCancelled },
 		func(e *api.Entry) { e.Usage = &api.Usage{} },
@@ -214,33 +214,33 @@ func checkReceiptFilters(t *testing.T, ledger Ledger, start time.Time) {
 	}
 	requireAccounting(t, ledger, api.ReceiptFilter{
 		Since: &start, Through: &end, Source: entry.Source, Phase: entry.Phase, Status: entry.Status,
-		ThreadID: entry.ThreadID,
+		SessionID: entry.SessionID,
 	}, 2)
 }
 
-func checkThreadUsage(t *testing.T, ledger Ledger, at time.Time) {
+func checkSessionUsage(t *testing.T, ledger Ledger, at time.Time) {
 	ctx := t.Context()
 	const thread = "target-thread"
 	entries := []api.Entry{
 		{
-			ID: "case-one", At: at, Source: api.SourceSolo, ThreadID: thread,
+			ID: "case-one", At: at, Source: api.SourceSolo, SessionID: thread,
 			ByModel: map[string]api.ModelUsage{"Model-X": {InputTokens: 4, OutputTokens: 2}},
 		},
 		{
-			ID: "case-two", At: at, Source: api.SourceSolo, ThreadID: thread, Partial: true,
+			ID: "case-two", At: at, Source: api.SourceSolo, SessionID: thread, Partial: true,
 			ByModel: map[string]api.ModelUsage{"Model-X": {InputTokens: 6, CacheReadTokens: 1, Source: api.ModelSourceBridge}},
 		},
 		{
-			ID: "other-case", At: at, Source: api.SourceSolo, ThreadID: thread,
+			ID: "other-case", At: at, Source: api.SourceSolo, SessionID: thread,
 			ByModel: map[string]api.ModelUsage{"model-x": {InputTokens: 11, CacheWriteTokens: 2}},
 		},
-		{ID: "unavailable-thread", At: at, Source: api.SourceSolo, ThreadID: thread},
-		{ID: "unrelated-thread", At: at, Source: api.SourceSolo, ThreadID: "other-thread", Usage: &api.Usage{InputTokens: 99}},
+		{ID: "unavailable-thread", At: at, Source: api.SourceSolo, SessionID: thread},
+		{ID: "unrelated-thread", At: at, Source: api.SourceSolo, SessionID: "other-thread", Usage: &api.Usage{InputTokens: 99}},
 	}
 	for _, entry := range entries {
 		ledger.Record(ctx, entry)
 	}
-	got, err := ledger.ThreadUsage(ctx, thread)
+	got, err := ledger.SessionUsage(ctx, thread)
 	if err != nil || got.Reported != 3 || got.Incomplete != 2 || len(got.Buckets) != 2 {
 		t.Fatalf("thread usage = %+v, %v", got, err)
 	}

@@ -15,24 +15,24 @@ import AppModal from '@/components/ui/AppModal.vue'
 import ChatImageThumb from '@/components/ui/ChatImageThumb.vue'
 import LazyMedia from '@/components/ui/LazyMedia.vue'
 import ChatImagePreviewModal from '@/components/ui/ChatImagePreviewModal.vue'
-import AgentTimeline from '@/components/run/AgentTimeline.vue'
-import ChatUserMessage from '@/components/run/ChatUserMessage.vue'
-import ThinkingBusyCue from '@/components/run/ThinkingBusyCue.vue'
-import ReactArtifactStage from '@/components/run/ReactArtifactStage.vue'
-import ComposerPrimaryAction from '@/components/run/ComposerPrimaryAction.vue'
-import ClarifyQuestionDeck from '@/components/run/ClarifyQuestionDeck.vue'
-import ClarifyFormCard from '@/components/run/ClarifyFormCard.vue'
-import ClarifyDemoWindow from '@/components/run/ClarifyDemoWindow.vue'
+import AgentTimeline from '@/components/conversation/AgentTimeline.vue'
+import ChatUserMessage from '@/components/conversation/ChatUserMessage.vue'
+import ThinkingBusyCue from '@/components/conversation/ThinkingBusyCue.vue'
+import ReactArtifactStage from '@/components/conversation/ReactArtifactStage.vue'
+import ComposerPrimaryAction from '@/components/conversation/ComposerPrimaryAction.vue'
+import ClarifyQuestionDeck from '@/components/conversation/ClarifyQuestionDeck.vue'
+import ClarifyFormCard from '@/components/conversation/ClarifyFormCard.vue'
+import ClarifyDemoWindow from '@/components/conversation/ClarifyDemoWindow.vue'
 import type { soloEmbedClient } from '@/lib/solo/soloEmbedClient'
 import { appendPreviewPick, readPreviewMessage, type AppPreviewPickPayload } from '@/lib/shared/previewPickUrl'
-import ReviewShell from '@/components/run/ReviewShell.vue'
+import ReviewShell from '@/components/conversation/ReviewShell.vue'
 import { useChatTailScroll } from '@/lib/chat/chatScroll'
 import { resolveComposerWidgets, type ConversationToolbarContext } from '@/lib/chat/conversationToolbarRegistry'
 import ChatComposer from '@/components/chat/ChatComposer.vue'
 import ContextCommandNotice from '@/components/chat/ContextCommandNotice.vue'
 import { useChatComposerDraft } from '@/lib/chat/useChatComposerDraft'
 import ChatMessageRail from '@/components/chat/ChatMessageRail.vue'
-import PendingSendQueuePanel, { type PendingQueueRow } from '@/components/run/PendingSendQueuePanel.vue'
+import PendingSendQueuePanel, { type PendingQueueRow } from '@/components/conversation/PendingSendQueuePanel.vue'
 import SoloStartupCard from './SoloStartupCard.vue'
 import SoloLimitModal from './SoloLimitModal.vue'
 import SoloModelSelect from './SoloModelSelect.vue'
@@ -47,7 +47,7 @@ import { chatImageSrc } from '@/lib/shared/compositeText'
 import { lastMessageText } from '@/lib/chat/messagePreview'
 import { useChatImagePreview } from '@/lib/composables/useChatImagePreview'
 import { useToast } from '@/lib/composables/useToast'
-import { partsOf } from '@/lib/run/acpReply'
+import { partsOf } from '@/lib/conversation/acpReply'
 import { useFormDraft, useQuestionDeck } from '@/lib/inbox/clarifyAnswers'
 import { useSoloChat } from '@/lib/solo/useSoloChat'
 import { modelRouteValue } from '@/lib/agent/modelBindings'
@@ -312,10 +312,10 @@ watch(
 )
 
 watch(
-  [() => props.sessionId, () => session.value?.artifactRunId, status],
-  ([id, runId, currentStatus], _, onCleanup) => {
-    if (resources.value?.runId !== runId) resources.value = undefined
-    if (!runId || props.embedded) return
+  [() => props.sessionId, () => session.value?.id, status],
+  ([id, loadedId, currentStatus], _, onCleanup) => {
+    if (resources.value?.sessionId !== id) resources.value = undefined
+    if (!id || loadedId !== id || props.embedded) return
     const controller = new AbortController()
     let loading = false
     async function refresh() {
@@ -323,7 +323,7 @@ watch(
       loading = true
       try {
         const next = await api.getSoloResources(id, controller.signal)
-        if (!controller.signal.aborted && next.runId === runId) resources.value = next
+        if (!controller.signal.aborted && next.sessionId === id) resources.value = next
       } catch {
         // Keep the last successful read across transient polling failures.
       } finally {
@@ -615,9 +615,10 @@ function turnInterrupted(turn: { status?: string; error?: string; streaming: boo
 
     <ReviewShell
       v-else-if="session"
-      :scope-key="`solo:${props.sessionId}:${session.artifactRunId || 'pending'}`"
-      :run-id="session.artifactRunId || ''"
-      :run-name="title"
+      :scope-key="`solo:${props.sessionId}`"
+      :session-id="props.sessionId"
+      :session-name="title"
+      :artifacts="resources?.artifacts"
       :toolbar="historyOnly ? undefined : toolbar"
       :chat-only="!!embedded || historyOnly"
       split-drawer
@@ -636,9 +637,7 @@ function turnInterrupted(turn: { status?: string; error?: string; streaming: boo
           :artifacts="resources?.artifacts || []"
           :preview-artifact="resources?.previewArtifact"
           :registered-preview="status === 'running' ? resources?.preview ?? null : null"
-          :solo-session-id="props.sessionId"
-          :run-id="session.artifactRunId || ''"
-          node-id="solo"
+          :session-id="props.sessionId"
           :sandbox="sandboxResource"
           :sandbox-loading="sandboxResourceLoading"
           :sandbox-paused="!embedded && sandboxPaused"

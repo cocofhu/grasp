@@ -10,7 +10,7 @@ type PreviewBinding = previewbinding.Binding
 
 // PreviewRecords resolves current preview bindings and updates the Solo pin.
 type PreviewRecords interface {
-	SoloNode(runID, nodeID string) (PreviewBinding, lang.Tag, bool)
-	OwnedSolo(runID, user string) (PreviewBinding, bool)
-	PinSoloArtifact(runID, nodeID, name string) error
+	Session(sessionID string) (PreviewBinding, lang.Tag, bool)
+	OwnedSolo(sessionID, user string) (PreviewBinding, bool)
+	PinSoloArtifact(sessionID, name string) error
 }

@@ -9,8 +9,6 @@ vi.mock('@/lib/shared/routePending', () => ({ installRoutePendingGuards: () => {
 // rendering so navigating lazy routes does not compile their unrelated UI trees.
 vi.mock('@/views/LoginView.vue', () => ({ default: { render: () => null } }))
 vi.mock('@/views/DashboardView.vue', () => ({ default: { render: () => null } }))
-vi.mock('@/views/RunDetailView.vue', () => ({ default: { render: () => null } }))
-vi.mock('@/views/RunLiveView.vue', () => ({ default: { render: () => null } }))
 vi.mock('@/views/SettingsView.vue', () => ({ default: { render: () => null } }))
 
 const { createAppRouter } = await import('./index')
@@ -29,7 +27,7 @@ describe('unknown routes', () => {
     expect(router.currentRoute.value.fullPath).not.toContain('/nodes/')
   })
 
-  it.each(['/board', '/runs/run-1', '/runs/run-1/live', '/workflows', '/runs/run-1/nodes/clarify', '/public/approvals', '/public/approvals/app'])(
+  it.each(['/board', '/runs/run-1', '/runs/run-1/live', '/sessions', '/runs/run-1/nodes/clarify', '/public/approvals', '/public/approvals/app'])(
     'does not expose %s', async (path) => {
       const router = createAppRouter(createMemoryHistory())
       await router.push(path + '?share=secret')

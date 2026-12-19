@@ -35,7 +35,7 @@ const binary: WorkspaceChangedPath = {
   hasBefore: false, hasAfter: false, hasPatch: false,
 }
 const saved: WorkspaceChangeSnapshot = {
-  id: 'saved', workspace: 'workspace-a', nodeId: 'implement', capturedAt: '2026-11-20T08:22:00Z',
+  id: 'saved', workspace: 'workspace-a', capturedAt: '2026-11-20T08:22:00Z',
   repos: [
     {
       name: 'grasp-deploy', directory: 'grasp-deploy', branch: 'update-deployment', baseBranch: 'main',

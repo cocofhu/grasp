@@ -34,12 +34,12 @@ describe('embedChat', () => {
     expect(parseEmbedTicketFromHash('#ticket=abc')).toBe('abc')
     expect(parseEmbedTicketFromHash('#t=abc')).toBe('')
     expect(parseEmbedTicketFromHash('')).toBe('')
-    const t = { ticket: 'a b', runId: 'r', nodeId: 'n', expiresAt: '' }
+    const t = { ticket: 'a b', sessionId: 'r', expiresAt: '' }
     expect(directPreviewEmbedUrl('http://10.0.0.5:18080/x#old', t, 'light')).toBe(
-      'http://10.0.0.5:18080/x#__grasp_embed&run=r&node=n&ticket=a+b&theme=light',
+      'http://10.0.0.5:18080/x#__grasp_embed&sessionId=r&ticket=a+b&theme=light',
     )
     expect(directPreviewEmbedUrl('http://10.0.0.5:18080/x', t, 'dark', 'zh-CN')).toBe(
-      'http://10.0.0.5:18080/x#__grasp_embed&run=r&node=n&ticket=a+b&theme=dark&lang=zh-CN',
+      'http://10.0.0.5:18080/x#__grasp_embed&sessionId=r&ticket=a+b&theme=dark&lang=zh-CN',
     )
     expect(directPreviewReachableUrl('http://127.0.0.1:18081/', '21.130.250.101')).toBe('http://21.130.250.101:18081/')
     expect(directPreviewReachableUrl('http://127.0.0.1:18081/', 'localhost')).toBe('http://127.0.0.1:18081/')
@@ -59,33 +59,33 @@ describe('embedChat', () => {
     expect(parseEmbedLocaleFromHash('#ticket=a')).toBeNull()
   })
 
-  it('keeps the drawer token per run/node and drops it once expired', () => {
+  it('keeps the drawer token per session and drops it once expired', () => {
     const now = Date.parse('2026-09-01T00:00:00Z')
-    saveEmbedSession('r', 'n', { kind: 'solo', token: 'gse_x', expiresAt: '2026-09-01T01:00:00Z' })
-    expect(loadEmbedSession('r', 'n', now)?.token).toBe('gse_x')
-    expect(loadEmbedSession('r', 'other', now)).toBeNull()
-    expect(loadEmbedSession('r', 'n', Date.parse('2026-09-01T02:00:00Z'))).toBeNull()
+    saveEmbedSession('r', { kind: 'solo', token: 'gse_x', expiresAt: '2026-09-01T01:00:00Z' })
+    expect(loadEmbedSession('r', now)?.token).toBe('gse_x')
+    expect(loadEmbedSession('other', now)).toBeNull()
+    expect(loadEmbedSession('r', Date.parse('2026-09-01T02:00:00Z'))).toBeNull()
     expect(localStorage.length).toBe(0)
 
-    saveEmbedSession('r', 'n', { kind: 'solo', token: 'gse_y', expiresAt: '2026-09-01T01:00:00Z' })
-    clearEmbedSession('r', 'n')
-    expect(loadEmbedSession('r', 'n', now)).toBeNull()
+    saveEmbedSession('r', { kind: 'solo', token: 'gse_y', expiresAt: '2026-09-01T01:00:00Z' })
+    clearEmbedSession('r')
+    expect(loadEmbedSession('r', now)).toBeNull()
 
-    saveEmbedSession('r', 'n', { kind: 'solo', token: 'gse_z', expiresAt: '2026-09-01T01:00:00Z' })
-    saveEmbedSession('r2', 'n2', { kind: 'solo', token: 'gse_w', expiresAt: '2026-09-01T01:00:00Z' })
+    saveEmbedSession('r', { kind: 'solo', token: 'gse_z', expiresAt: '2026-09-01T01:00:00Z' })
+    saveEmbedSession('r2', { kind: 'solo', token: 'gse_w', expiresAt: '2026-09-01T01:00:00Z' })
     localStorage.setItem('unrelated', 'keep')
     clearAllEmbedSessions()
-    expect(loadEmbedSession('r', 'n', now)).toBeNull()
-    expect(loadEmbedSession('r2', 'n2', now)).toBeNull()
+    expect(loadEmbedSession('r', now)).toBeNull()
+    expect(loadEmbedSession('r2', now)).toBeNull()
     expect(localStorage.getItem('unrelated')).toBe('keep')
   })
 
-  it('redeems with the embed header and rejects a session for another node', async () => {
+  it('redeems with the embed header and rejects a session for another session', async () => {
     const fetchMock = vi.fn().mockResolvedValue(
-      new Response(JSON.stringify({ kind: 'solo', token: 'gse_z', runId: 'r', nodeId: 'n', expiresAt: '2026-09-01T12:00:00Z' })),
+      new Response(JSON.stringify({ kind: 'solo', token: 'gse_z', sessionId: 'r', expiresAt: '2026-09-01T12:00:00Z' })),
     )
     vi.stubGlobal('fetch', fetchMock)
-    await expect(redeemEmbedTicket('tk', 'r', 'n')).resolves.toEqual({ kind: 'solo', token: 'gse_z', expiresAt: '2026-09-01T12:00:00Z' })
+    await expect(redeemEmbedTicket('tk', 'r')).resolves.toEqual({ kind: 'solo', token: 'gse_z', expiresAt: '2026-09-01T12:00:00Z' })
     const [url, init] = fetchMock.mock.calls[0]
     expect(url).toBe('/embed-api/session')
     expect(init.credentials).toBe('omit')
@@ -93,22 +93,22 @@ describe('embedChat', () => {
     expect(JSON.parse(init.body)).toEqual({ ticket: 'tk' })
 
     fetchMock.mockResolvedValueOnce(
-      new Response(JSON.stringify({ kind: 'solo', token: 'gse_z', runId: 'r', nodeId: 'other', expiresAt: '2026-09-01T12:00:00Z' })),
+      new Response(JSON.stringify({ kind: 'solo', token: 'gse_z', sessionId: 'other', expiresAt: '2026-09-01T12:00:00Z' })),
     )
-    await expect(redeemEmbedTicket('tk', 'r', 'n')).resolves.toBeNull()
+    await expect(redeemEmbedTicket('tk', 'r')).resolves.toBeNull()
     fetchMock.mockResolvedValueOnce(new Response('{}', { status: 401 }))
-    await expect(redeemEmbedTicket('tk', 'r', 'n')).resolves.toBeNull()
+    await expect(redeemEmbedTicket('tk', 'r')).resolves.toBeNull()
     fetchMock.mockResolvedValueOnce(new Response('{}', { status: 502 }))
-    await expect(redeemEmbedTicket('tk', 'r', 'n')).rejects.toThrow('502')
+    await expect(redeemEmbedTicket('tk', 'r')).rejects.toThrow('502')
   })
 
   it.each(['share', 'app-preview', 'session', undefined])('rejects stored and redeemed credentials of kind %s', async (kind) => {
-    const data = { kind, token: 'retired', expiresAt: '2099-01-01T01:00:00Z', runId: 'r', nodeId: 'n' }
-    localStorage.setItem('grasp.embed.r.n', JSON.stringify(data))
-    expect(loadEmbedSession('r', 'n')).toBeNull()
-    expect(localStorage.getItem('grasp.embed.r.n')).toBeNull()
+    const data = { kind, token: 'retired', expiresAt: '2099-01-01T01:00:00Z', sessionId: 'r' }
+    localStorage.setItem('grasp.embed.r', JSON.stringify(data))
+    expect(loadEmbedSession('r')).toBeNull()
+    expect(localStorage.getItem('grasp.embed.r')).toBeNull()
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(data))))
-    await expect(redeemEmbedTicket('tk', 'r', 'n')).resolves.toBeNull()
+    await expect(redeemEmbedTicket('tk', 'r')).resolves.toBeNull()
   })
 
   it('accepts only well-formed pick messages', () => {

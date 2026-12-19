@@ -11,7 +11,7 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description Session ID or Solo session ID, as named by the path. */
+                /** @description Session ID. */
                 id: string;
             };
             cookie?: never;
@@ -26,15 +26,13 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/embed/runs/{runId}/nodes/{nodeId}/chat": {
+    "/embed/sessions/{sessionId}/chat": {
         parameters: {
             query?: never;
             header?: never;
             path: {
                 /** @description Session ID. */
-                runId: string;
-                /** @description Conversation channel. */
-                nodeId: string;
+                sessionId: string;
             };
             cookie?: never;
         };
@@ -51,15 +49,13 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/embed/runs/{runId}/nodes/{nodeId}/artifacts": {
+    "/embed/sessions/{sessionId}/artifacts": {
         parameters: {
             query?: never;
             header?: never;
             path: {
                 /** @description Session ID. */
-                runId: string;
-                /** @description Conversation channel. */
-                nodeId: string;
+                sessionId: string;
             };
             cookie?: never;
         };
@@ -76,15 +72,13 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/embed/runs/{runId}/nodes/{nodeId}/image": {
+    "/embed/sessions/{sessionId}/image": {
         parameters: {
             query?: never;
             header?: never;
             path: {
                 /** @description Session ID. */
-                runId: string;
-                /** @description Conversation channel. */
-                nodeId: string;
+                sessionId: string;
             };
             cookie?: never;
         };
@@ -101,15 +95,13 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/embed/runs/{runId}/nodes/{nodeId}/demo": {
+    "/embed/sessions/{sessionId}/demo": {
         parameters: {
             query?: never;
             header?: never;
             path: {
                 /** @description Session ID. */
-                runId: string;
-                /** @description Conversation channel. */
-                nodeId: string;
+                sessionId: string;
             };
             cookie?: never;
         };
@@ -146,13 +138,13 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/embed-api/origin/{runId}": {
+    "/embed-api/origin/{sessionId}": {
         parameters: {
             query?: never;
             header?: never;
             path: {
                 /** @description Session ID. */
-                runId: string;
+                sessionId: string;
             };
             cookie?: never;
         };
@@ -176,7 +168,7 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** Read the embed origin under an MCP run credential */
+        /** Read the embed origin under an MCP session credential */
         get: operations["getMcpShareEmbedOrigin"];
         put?: never;
         post?: never;
@@ -193,7 +185,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description Session ID or Solo session ID, as named by the path. */
+                /** @description Session ID. */
                 id: string;
             };
             cookie?: never;
@@ -211,7 +203,7 @@ export interface operations {
             };
             401: components["responses"]["ArtifactUnauthorized"];
             403: components["responses"]["ArtifactCrossOrigin"];
-            /** @description The run, node or owned Solo session cannot be found. */
+            /** @description The owned session cannot be found. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -259,9 +251,7 @@ export interface operations {
             header?: never;
             path: {
                 /** @description Session ID. */
-                runId: string;
-                /** @description Conversation channel. */
-                nodeId: string;
+                sessionId: string;
             };
             cookie?: never;
         };
@@ -276,9 +266,7 @@ export interface operations {
             header?: never;
             path: {
                 /** @description Session ID. */
-                runId: string;
-                /** @description Conversation channel. */
-                nodeId: string;
+                sessionId: string;
             };
             cookie?: never;
         };
@@ -293,9 +281,7 @@ export interface operations {
             header?: never;
             path: {
                 /** @description Session ID. */
-                runId: string;
-                /** @description Conversation channel. */
-                nodeId: string;
+                sessionId: string;
             };
             cookie?: never;
         };
@@ -310,9 +296,7 @@ export interface operations {
             header?: never;
             path: {
                 /** @description Session ID. */
-                runId: string;
-                /** @description Conversation channel. */
-                nodeId: string;
+                sessionId: string;
             };
             cookie?: never;
         };
@@ -408,13 +392,11 @@ export interface operations {
             query: {
                 /** @description Unredeemed short-lived embed ticket. */
                 ticket: string;
-                /** @description The node bound to this ticket. */
-                nodeId: string;
             };
             header?: never;
             path: {
                 /** @description Session ID. */
-                runId: string;
+                sessionId: string;
             };
             cookie?: never;
         };
@@ -457,8 +439,6 @@ export interface operations {
             query: {
                 /** @description Unredeemed short-lived embed ticket. */
                 ticket: string;
-                /** @description When present, the node required to match this ticket. */
-                nodeId?: string;
             };
             header?: never;
             path: {

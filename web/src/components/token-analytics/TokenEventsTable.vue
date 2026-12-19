@@ -2,7 +2,7 @@
 import SlidingTabs from '@/components/ui/SlidingTabs.vue'
 import { useI18n } from 'vue-i18n'
 import type { TokenUsageEventRow } from '@/lib/shared/types'
-import { fmtCompactTokenCount, fmtTokenCount } from '@/lib/run/tokenUsage'
+import { fmtCompactTokenCount, fmtTokenCount } from '@/lib/conversation/tokenUsage'
 import { TOKEN_LEDGER_STATUS_COLORS, fmtCost, type DrillTarget } from './tokenAnalyticsShared'
 import { phaseLabel, sourceLabel, statusLabel } from './tokenAnalyticsCharts'
 

@@ -258,11 +258,11 @@ func (c *soloChat) runAgent(ctx context.Context, prep soloTurnPrep, in soloflow.
 		}
 		return s.env.RunChat(ctx, solo.BindingFor(prep.row), prompt, images, prep.execution, c.onAcp)
 	}
-	askRunID, takeAsks := func(uint) string { return c.id }, s.takeSoloAsks
+	askSessionID, takeAsks := func(uint) string { return c.id }, s.takeSoloAsks
 	return soloflow.RunAgent(ctx, prep.sandboxID, in, soloflow.AgentSteps{
-		AskRunID: askRunID,
-		TakeAsks: takeAsks,
-		Chat:     chat,
+		AskSessionID: askSessionID,
+		TakeAsks:     takeAsks,
+		Chat:         chat,
 		DrainReply: func() (string, []json.RawMessage) {
 			c.mu.Lock()
 			text, frames := strings.TrimSpace(c.reply.Text()), c.events.Frames()

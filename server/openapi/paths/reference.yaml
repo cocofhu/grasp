@@ -39,7 +39,7 @@
       '404': {$ref: '#/components/responses/ReferenceSearchFailure'}
       '500': {$ref: '#/components/responses/ReferenceSearchFailure'}
       '503': {$ref: '#/components/responses/ReferenceSearchFailure'}
-/embed-api/solo/{runId}/references/search:
+/embed-api/solo/{sessionId}/references/search:
   servers: [{url: /}]
   get:
     operationId: searchSoloEmbedReferences
@@ -47,7 +47,7 @@
     summary: Search references through a Solo drawer session
     security: [{SoloEmbedBearer: []}]
     parameters:
-      - {name: runId, in: path, required: true, description: Solo session bound to the drawer, schema: {type: string}}
+      - {name: sessionId, in: path, required: true, description: Solo session bound to the drawer, schema: {type: string}}
       - {$ref: '#/components/parameters/ReferenceLaneQuery'}
       - {$ref: '#/components/parameters/ReferenceQuery'}
       - {$ref: '#/components/parameters/ReferenceKindQuery'}

@@ -320,7 +320,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The two diagnostic run identities and the session cleanup credential. */
+            /** @description The two diagnostic session identities and the session cleanup credential. */
             201: {
                 headers: {
                     [name: string]: unknown;

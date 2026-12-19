@@ -14,7 +14,7 @@
   "routes": [
     "/api/solo/references/search",
     "/api/solo/sessions/:id/references/search",
-    "/embed-api/solo/:runId/references/search"
+    "/embed-api/solo/:sessionId/references/search"
   ],
   "tables": [],
   "deps": [

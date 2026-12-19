@@ -24,33 +24,33 @@ func usesErrorCodes() {
 	_ = apperr.New(400, apperr.RequestInvalid, "m", nil)
 }
 
-func usesEnums(run models.SoloSession, node struct{ Kind models.WorkspaceToolKind }, db *gorm.DB, n int) {
-	_ = run.Status == "running" // want
-	switch run.Status {
+func usesEnums(chat models.SoloSession, tool struct{ Kind models.WorkspaceToolKind }, db *gorm.DB, n int) {
+	_ = chat.Status == "running" // want
+	switch chat.Status {
 	case "error": // want
 	}
-	_ = models.SoloStatus("starting")                                       // want
-	_ = models.SoloStatus("run" + "ning")                                   // want
-	_ = run.Status == raw                                                   // want
-	_ = []models.SoloMessageStatus{"running"}                               // want
-	_ = node.Kind == "agent_handoff"                                        // want
-	db.Where("status = ?", "running")                                       // want
-	db.Where("kind = ?", "agent_handoff")                                   // want
-	db.Where("name = ? AND status NOT IN ?", "output", []string{"running"}) // want
-	db.Where("note = '?' AND runs.\"status\" = ?", "starting")              // want
-	db.Where("status IN (?, ?)", models.SoloStatusRunning, "error")         // want
-	db.First(&run, "status = ?", "running")                                 // want
-	db.Update("status", "running")                                          // want
-	_ = map[string]any{"status": "cancelled"}                               // want
-	_ = gin.H{"kind": "agent_handoff"}                                      // want
-	_ = "SELECT * FROM runs WHERE status = 'starting'"                      // want
-	_ = "SELECT * FROM runs WHERE \"status\" NOT IN ('starting', 'error')"  // want
+	_ = models.SoloStatus("starting")                                               // want
+	_ = models.SoloStatus("run" + "ning")                                           // want
+	_ = chat.Status == raw                                                          // want
+	_ = []models.SoloMessageStatus{"running"}                                       // want
+	_ = tool.Kind == "agent_handoff"                                                // want
+	db.Where("status = ?", "running")                                               // want
+	db.Where("kind = ?", "agent_handoff")                                           // want
+	db.Where("name = ? AND status NOT IN ?", "output", []string{"running"})         // want
+	db.Where("note = '?' AND solo_sessions.\"status\" = ?", "starting")             // want
+	db.Where("status IN (?, ?)", models.SoloStatusRunning, "error")                 // want
+	db.First(&chat, "status = ?", "running")                                        // want
+	db.Update("status", "running")                                                  // want
+	_ = map[string]any{"status": "cancelled"}                                       // want
+	_ = gin.H{"kind": "agent_handoff"}                                              // want
+	_ = "SELECT * FROM solo_sessions WHERE status = 'starting'"                     // want
+	_ = "SELECT * FROM solo_sessions WHERE \"status\" NOT IN ('starting', 'error')" // want
 
 	var sb struct{ Status string }
 	const sandboxRunning = "running"
 	_ = sb.Status == sandboxRunning
-	_ = run.Status == models.SoloStatusRunning
-	db.Where("purpose = ?", "run")
+	_ = chat.Status == models.SoloStatusRunning
+	db.Where("title = ?", "chat")
 	db.Where("name = ?", "output")
 	db.Where("status = ?", models.SoloStatusStarting)
 	db.Where("status = ?", string(models.SoloStatusStarting))
@@ -75,7 +75,7 @@ type sampleRow struct {
 	Name   string
 }
 
-func comparesEnumFields(row sampleRow, ptr *sampleRow, local string, run models.SoloSession, request *http.Request) {
+func comparesEnumFields(row sampleRow, ptr *sampleRow, local string, chat models.SoloSession, request *http.Request) {
 	type runStatus = models.SoloStatus
 	var status runStatus = models.SoloStatusRunning
 	_ = (row.Status) == string(status) // want
@@ -93,7 +93,7 @@ func comparesEnumFields(row sampleRow, ptr *sampleRow, local string, run models.
 	_ = row.Status == plain(models.SoloStatusRunning) // want
 
 	_ = local == string(models.SoloStatusRunning)
-	_ = run.Status == models.SoloStatusRunning
+	_ = chat.Status == models.SoloStatusRunning
 	_ = request.Method == string(models.SoloStatusRunning)
 	type distinct string
 	var other struct{ Status distinct }

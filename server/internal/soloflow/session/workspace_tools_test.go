@@ -455,7 +455,11 @@ func TestWorkspaceToolsRPC(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	host.SetActiveNode(source.ID, models.SoloNodeID, &models.AgentCapabilities{Tools: []string{"workspace_create", "agent_handoff"}}, "")
+	host.SetActiveSession(source.ID, &models.AgentCapabilities{Tools: []string{"workspace_create", "agent_handoff"}}, "")
+	var traces []any
+	host.SetAuditHook(func(_, _ string, args map[string]any, result string, _ bool) {
+		traces = append(traces, []any{args, result})
+	})
 	gate := newGateChat(false)
 	s.SetChatterForTest(gate)
 	t.Cleanup(sandboxgw.SetExecHook(func(_ context.Context, _ string, _ int, command string, _ io.Reader) ([]byte, error) {
@@ -504,7 +508,6 @@ func TestWorkspaceToolsRPC(t *testing.T) {
 	if n, _ := counts(t, db); n != 2 || gate.count() != 1 || gate.snapshot()[0] != task {
 		t.Fatalf("wrong RPC execution, sessions=%d turns=%d", n, gate.count())
 	}
-	traces := host.TakeMcpCalls(source.ID, models.SoloNodeID)
 	raw, err := json.Marshal(traces)
 	if err != nil || len(traces) != 4 || strings.Contains(string(raw), task) {
 		t.Fatal("private handoff task leaked into a source trace or trace missing")

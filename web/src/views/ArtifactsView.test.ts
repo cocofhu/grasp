@@ -45,8 +45,7 @@ function art(id: string, overrides: Partial<Artifact> = {}): Artifact {
     id,
     name: `${id}.md`,
     kind: 'markdown',
-    nodeId: 'n1',
-    runId: 'run-1',
+    sessionId: 'run-1',
     sizeBytes: 1,
     createdAt: '2026-09-13T00:00:00Z',
     ...overrides,
@@ -159,7 +158,7 @@ describe('ArtifactsView', () => {
     await flushPromises()
 
     expect(router.currentRoute.value.query).toEqual({})
-    expect(lastListCall()).toEqual({ page: 1, pageSize: 20, groupBy: 'run', q: undefined })
+    expect(lastListCall()).toEqual({ page: 1, pageSize: 20, groupBy: 'session', q: undefined })
     expect(w.find('[data-testid="artifacts-breadcrumb"]').text()).toBe('产物')
     expect(w.find('[data-testid="list-title"]').text()).toBe('2 个会话 · 2')
     expect(w.find('[data-testid="preview-id"]').text()).toBe('a1')
@@ -433,7 +432,6 @@ describe('ArtifactsView', () => {
     expect(w.text()).toContain('产物')
     expect(w.get('[data-testid="artifacts-total"]').text()).toContain('4')
     expect(w.text()).toContain('全部来源')
-    expect(w.text()).not.toContain('浏览、检索和下载工作流与会话生成的文件。')
     expect(w.text()).not.toContain('Browse, find and download files from sessions and conversations.')
     w.unmount()
 
@@ -443,6 +441,5 @@ describe('ArtifactsView', () => {
     await flushPromises()
     expect(empty.get('[data-testid="artifacts-empty"]').text()).toContain('还没有产物')
     expect(empty.text()).toContain('会话生成的文件会显示在这里。')
-    expect(empty.text()).not.toContain('浏览、检索和下载工作流与会话生成的文件。')
   })
 })

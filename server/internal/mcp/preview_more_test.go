@@ -22,7 +22,7 @@ func (m *memPreviewStore) ReplacePreview(rec PreviewPort) error {
 	}
 	kept := m.ports[:0]
 	for _, p := range m.ports {
-		if p.RunID == rec.RunID && p.NodeID == rec.NodeID {
+		if p.SessionID == rec.SessionID {
 			continue
 		}
 		kept = append(kept, p)
@@ -30,12 +30,12 @@ func (m *memPreviewStore) ReplacePreview(rec PreviewPort) error {
 	m.ports = append(kept, rec)
 	return nil
 }
-func (m *memPreviewStore) ActivePreview(runID, nodeID string) (*PreviewPort, error) {
+func (m *memPreviewStore) ActivePreview(sessionID string) (*PreviewPort, error) {
 	if m.err != nil {
 		return nil, m.err
 	}
 	for i, p := range m.ports {
-		if p.RunID == runID && p.NodeID == nodeID {
+		if p.SessionID == sessionID {
 			return &m.ports[i], nil
 		}
 	}
@@ -66,7 +66,7 @@ type fakePreviewOps struct {
 	detachProbes int
 }
 
-func (f *fakePreviewOps) SandboxForRunNode(string, string) (string, bool) { return f.name, f.ok }
+func (f *fakePreviewOps) SandboxForSession(string) (string, bool) { return f.name, f.ok }
 func (f *fakePreviewOps) ProbeHTTPPort(context.Context, string, int) bool {
 	f.probes++
 	if f.probes <= len(f.probeSeq) {
@@ -106,7 +106,7 @@ func TestSetPreviewProbesBeforeDetachCheck(t *testing.T) {
 	h := NewHost(&memStore{})
 	ops := &fakePreviewOps{name: "sb", ok: true, healthy: true, probeSeq: []bool{false, false}, up: "http://10.0.0.1:1"}
 	h.SetPreviewSandboxOps(ops)
-	if _, err := h.setPreviewPort("r", "n", 3000, ""); err != nil {
+	if _, err := h.setPreviewPort("r", 3000, ""); err != nil {
 		t.Fatalf("app that binds on the third probe should register: %v", err)
 	}
 	if ops.detachChecks != 1 || ops.detachProbes != 3 {
@@ -122,7 +122,7 @@ func TestSetPreviewUnreachableSkipsDetachCheck(t *testing.T) {
 	h := NewHost(&memStore{})
 	ops := &fakePreviewOps{name: "sb", ok: true, healthy: false}
 	h.SetPreviewSandboxOps(ops)
-	_, err := h.setPreviewPort("r", "n", 3000, "")
+	_, err := h.setPreviewPort("r", 3000, "")
 	if err == nil {
 		t.Fatal("unreachable port should fail")
 	}
@@ -156,7 +156,7 @@ func TestSetPreviewUnreachableNamesListenAddress(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			h := NewHost(&memStore{})
 			h.SetPreviewSandboxOps(&listenPreviewOps{fakePreviewOps: &fakePreviewOps{name: "sb", ok: true, up: tc.up}, addrs: tc.addrs, err: tc.err})
-			_, err := h.setPreviewPort("r", "n", 3000, "")
+			_, err := h.setPreviewPort("r", 3000, "")
 			if err == nil {
 				t.Fatal("want error")
 			}
@@ -174,7 +174,7 @@ func TestSetPreviewDetachCheckErrorCarriesReason(t *testing.T) {
 	h := NewHost(&memStore{})
 	ops := &fakePreviewOps{name: "sb", ok: true, healthy: true, detachErr: errors.New("preview: cannot see the process listening on port 3000 (exit status 1)")}
 	h.SetPreviewSandboxOps(ops)
-	_, err := h.setPreviewPort("r", "n", 3000, "")
+	_, err := h.setPreviewPort("r", 3000, "")
 	if err == nil || !strings.Contains(err.Error(), "cannot see the process") || !strings.Contains(err.Error(), "可以访问") {
 		t.Fatalf("check failure should keep the script reason: %v", err)
 	}
@@ -187,7 +187,7 @@ func TestSetPreviewRefusesListenerAttachedToAgent(t *testing.T) {
 	h.SetPreviewStore(store)
 	attached := &AttachedListenerError{Port: 3000, PID: 41, Cwd: "/root/workspace", Cmd: "npm run dev"}
 	h.SetPreviewSandboxOps(&fakePreviewOps{name: "sb", ok: true, healthy: true, detachErr: attached})
-	_, err := h.setPreviewPort("r", "n", 3000, "")
+	_, err := h.setPreviewPort("r", 3000, "")
 	if err == nil || err.Error() != attached.Error() {
 		t.Fatalf("the Agent must get the relaunch hint verbatim: %v", err)
 	}
@@ -199,7 +199,7 @@ func TestSetPreviewRefusesListenerAttachedToAgent(t *testing.T) {
 	if len(store.ports) != 0 {
 		t.Fatalf("an attached listener must not be registered: %+v", store.ports)
 	}
-	if _, ok := h.ActivePreview("r", "n"); ok {
+	if _, ok := h.ActivePreview("r"); ok {
 		t.Fatal("no active preview expected")
 	}
 }
@@ -233,7 +233,7 @@ func (f *fakePreviewOps) PreviewUpstream(context.Context, string, int) (string, 
 func (f *fakePreviewOps) ShowPreviewOnDesktop(sandboxName string, port int) {
 	f.shown = append(f.shown, fmt.Sprintf("%s:%d", sandboxName, port))
 }
-func (f *fakePreviewOps) DirectPreview(string, string) bool       { return f.direct }
+func (f *fakePreviewOps) DirectPreview(string) bool               { return f.direct }
 func (f *fakePreviewOps) PreviewConnection(string) (string, bool) { return "", true }
 
 // useDirectExposure gives h the policy of a single direct gateway connection.
@@ -277,22 +277,22 @@ func TestParsePreviewPortTypes(t *testing.T) {
 func TestActivePreviewPrefersMemory(t *testing.T) {
 	h := NewHost(&memStore{})
 	store := &memPreviewStore{ports: []PreviewPort{{
-		RunID: "r", NodeID: "n", Port: 1, Label: "db", ProxyURL: "/preview/r/n/1/",
+		SessionID: "r", Port: 1, Label: "db", ProxyURL: "/preview/r/1/",
 	}}}
 	h.SetPreviewStore(store)
 	h.SetPreviewSandboxOps(&fakePreviewOps{name: "sb", ok: true, healthy: true, up: "http://10.0.0.1:1"})
 
 	// A newly registered memory value supersedes the persisted value.
 	h.mu.Lock()
-	h.previewMem = map[string]PreviewPort{"r|n": {
-		RunID: "r", NodeID: "n", Port: 2, Label: "mem", ProxyURL: "/preview/r/n/2/",
+	h.previewMem = map[string]PreviewPort{"r": {
+		SessionID: "r", Port: 2, Label: "mem", ProxyURL: "/preview/r/2/",
 	}}
 	h.mu.Unlock()
-	if active, ok := h.ActivePreview("r", "n"); !ok || active.Port != 2 {
+	if active, ok := h.ActivePreview("r"); !ok || active.Port != 2 {
 		t.Fatalf("active=%+v ok=%v", active, ok)
 	}
 
-	reg, err := h.setPreviewPort("r", "n", 3000, "web")
+	reg, err := h.setPreviewPort("r", 3000, "web")
 	if err != nil || reg.ProxyURL == "" {
 		t.Fatalf("setPreviewPort: %v %+v", err, reg)
 	}
@@ -300,38 +300,27 @@ func TestActivePreviewPrefersMemory(t *testing.T) {
 	if len(ops.shown) != 1 || ops.shown[0] != "sb:3000" {
 		t.Fatalf("shown=%v", ops.shown)
 	}
-	if _, err := h.setPreviewPort("r", "n", 0, ""); err == nil {
+	if _, err := h.setPreviewPort("r", 0, ""); err == nil {
 		t.Fatal("port 0")
 	}
-	if _, err := h.setPreviewPort("r", "n", 70000, ""); err == nil {
+	if _, err := h.setPreviewPort("r", 70000, ""); err == nil {
 		t.Fatal("port high")
 	}
 	_ = time.Second
-}
-
-func TestPreviewKeepalivePID(t *testing.T) {
-	h := NewHost(&memStore{})
-	h.SetPreviewSandboxOps(&fakePreviewOps{name: "sb", ok: true, healthy: true, up: "http://10.0.0.1:3000"})
-	if _, err := h.setPreviewPort("r", "n", 3000, "web"); err != nil {
-		t.Fatal(err)
-	}
-	if pid := h.PreviewKeepalivePID("r", "n"); pid != 4242 {
-		t.Fatalf("keepalive pid=%d", pid)
-	}
 }
 
 func TestSetPreviewDirectStillShowsDesktopAndSetsDirectURL(t *testing.T) {
 	h := NewHost(&memStore{})
 	h.SetPreviewSandboxOps(&fakePreviewOps{name: "sb", ok: true, healthy: true, up: "http://10.0.0.8:18081", direct: true})
 	useDirectExposure(t, h)
-	if _, err := h.setPreviewPort("r", "n", 18081, "web"); err != nil {
+	if _, err := h.setPreviewPort("r", 18081, "web"); err != nil {
 		t.Fatal(err)
 	}
 	ops := h.previewOps.(*fakePreviewOps)
 	if len(ops.shown) != 1 || ops.shown[0] != "sb:18081" {
 		t.Fatalf("direct mode must still show the app on the desktop: %v", ops.shown)
 	}
-	active, ok := h.ActivePreview("r", "n")
+	active, ok := h.ActivePreview("r")
 	if !ok || active.Mode != "direct" || active.DirectURL != "http://10.0.0.8:18081/" {
 		t.Fatalf("active=%+v ok=%v", active, ok)
 	}

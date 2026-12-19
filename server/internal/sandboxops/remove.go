@@ -48,9 +48,7 @@ func (r Remover) Remove(ctx context.Context, id uint) error {
 	if err := target.Prune(ctx); err != nil {
 		return target.CleanupFailure(err, true)
 	}
-	if target.Solo {
-		defer target.NotifySolo()
-	}
+	defer target.NotifySessions()
 	if err := target.Delete(); err != nil {
 		return err
 	}

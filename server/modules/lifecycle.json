@@ -1,6 +1,6 @@
 {
   "layer": "app",
-  "context": "工作流与运行",
+  "context": "应用编排",
   "summary": "跨模块的删除与清理工作单元",
   "paths": [
     "internal/lifecycle"

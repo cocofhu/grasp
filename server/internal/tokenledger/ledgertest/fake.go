@@ -49,7 +49,7 @@ func (f *Fake) Record(_ context.Context, entry api.Entry) {
 	if entry.At.IsZero() {
 		entry.At = time.Now().UTC()
 	}
-	reportID := fmt.Sprintf("%x", sha256.Sum256([]byte(string(entry.Source)+"\x00"+entry.ThreadID+"\x00"+entry.ID)))
+	reportID := fmt.Sprintf("%x", sha256.Sum256([]byte(string(entry.Source)+"\x00"+entry.SessionID+"\x00"+entry.ID)))
 	events := projectEvents(entry, reportID)
 	var total int64
 	for _, event := range events {
@@ -116,7 +116,7 @@ func projectEvents(entry api.Entry, reportID string) []api.Event {
 	}
 	base := api.Event{
 		ReportID: reportID, CreatedAt: entry.At, Source: entry.Source, Phase: entry.Phase, Status: status,
-		ThreadID: entry.ThreadID, SandboxID: entry.SandboxID,
+		SessionID: entry.SessionID, SandboxID: entry.SandboxID,
 	}
 	events := make([]api.Event, 0, len(buckets))
 	for key, bucket := range buckets {
@@ -182,7 +182,7 @@ func matchesReceipt(f api.ReceiptFilter, e api.Entry) bool {
 	return (f.Since == nil || !e.At.Before(*f.Since)) &&
 		(f.Through == nil || !e.At.After(*f.Through)) &&
 		(len(f.Source) == 0 || e.Source == f.Source) &&
-		(f.ThreadID == "" || e.ThreadID == f.ThreadID) &&
+		(f.SessionID == "" || e.SessionID == f.SessionID) &&
 		(f.Phase == api.PhaseUnset || e.Phase == f.Phase) &&
 		(f.Status == api.StatusUnset || e.Status == f.Status)
 }
@@ -221,14 +221,14 @@ func (f *Fake) SourceTotals(ctx context.Context) ([]api.SourceTotal, error) {
 	return out, nil
 }
 
-func (f *Fake) ThreadUsage(ctx context.Context, threadID string) (api.UsageByModel, error) {
+func (f *Fake) SessionUsage(ctx context.Context, sessionID string) (api.UsageByModel, error) {
 	if err := ctx.Err(); err != nil {
 		return api.UsageByModel{}, err
 	}
 	var out api.UsageByModel
 	buckets := make(map[string]api.ModelUsage)
 	for _, receipt := range f.snapshot() {
-		if receipt.entry.Source == api.SourceSolo && receipt.entry.ThreadID == threadID {
+		if receipt.entry.Source == api.SourceSolo && receipt.entry.SessionID == sessionID {
 			if len(receipt.events) > 0 {
 				out.Reported++
 			}
@@ -237,7 +237,7 @@ func (f *Fake) ThreadUsage(ctx context.Context, threadID string) (api.UsageByMod
 			}
 		}
 		for _, event := range receipt.events {
-			if event.Source != api.SourceSolo || event.ThreadID != threadID {
+			if event.Source != api.SourceSolo || event.SessionID != sessionID {
 				continue
 			}
 			bucket := buckets[event.ModelKey]

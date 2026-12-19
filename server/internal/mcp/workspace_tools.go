@@ -22,18 +22,18 @@ func (h *Host) workspaceHandler(name string) toolapi.Handler {
 		h.mu.RLock()
 		workspaceTool := h.workspaceTool
 		h.mu.RUnlock()
-		if workspaceTool == nil || !h.authorize(call.RunID, call.Token) || !h.nodeToolAllowed(call.RunID, name) {
-			return h.toolDeniedMsg(call.RunID, name), true
+		if workspaceTool == nil || !h.authorize(call.SessionID, call.Token) || !h.sessionToolAllowed(call.SessionID, name) {
+			return h.toolDeniedMsg(call.SessionID, name), true
 		}
 		if name == string(models.WorkspaceToolHandoff) {
 			// Match the decoder's case-insensitive struct field handling.
 			for key := range call.Arguments {
-				if strings.EqualFold(key, "workspace") && !h.nodeToolAllowed(call.RunID, string(models.WorkspaceToolCreate)) {
-					return h.toolDeniedMsg(call.RunID, string(models.WorkspaceToolCreate)), true
+				if strings.EqualFold(key, "workspace") && !h.sessionToolAllowed(call.SessionID, string(models.WorkspaceToolCreate)) {
+					return h.toolDeniedMsg(call.SessionID, string(models.WorkspaceToolCreate)), true
 				}
 			}
 		}
-		result, err := workspaceTool(ctx, call.RunID, call.Token, name, call.Arguments)
+		result, err := workspaceTool(ctx, call.SessionID, call.Token, name, call.Arguments)
 		if err != nil {
 			return err.Error(), true
 		}

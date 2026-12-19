@@ -11,7 +11,7 @@ import (
 )
 
 func TestSQLiteContract(t *testing.T) {
-	RunContract(t, func(t *testing.T, limit int64, runs map[string]bool) Store {
+	RunContract(t, func(t *testing.T, limit int64) Store {
 		t.Helper()
 		db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "artifact.db"))
 		if err != nil {
@@ -22,8 +22,8 @@ func TestSQLiteContract(t *testing.T) {
 				t.Error(err)
 			}
 		})
-		for id := range runs {
-			if err := db.Create(&models.SoloSession{ID: id, UserID: "owner"}).Error; err != nil {
+		for id, status := range map[string]models.SoloStatus{activeSession: models.SoloStatusRunning, closedSession: models.SoloStatusClosed} {
+			if err := db.Create(&models.SoloSession{ID: id, UserID: "owner", Status: status}).Error; err != nil {
 				t.Fatal(err)
 			}
 		}

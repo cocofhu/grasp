@@ -5,7 +5,6 @@ import { createI18n } from 'vue-i18n'
 import { describe, expect, it, vi } from 'vitest'
 import ConversationWorkspace from '@/components/chat/ConversationWorkspace.vue'
 import pages from '@/locales/zh-CN/pages.json'
-import * as artifactUnread from './artifactUnread'
 
 describe('conversation panel registrations', () => {
   it('disposes the shared stage and shell subscriptions on unmount only', async () => {
@@ -14,8 +13,6 @@ describe('conversation panel registrations', () => {
       observe() {}
       disconnect = disconnect
     })
-    const unsubscribe = vi.fn()
-    const subscription = vi.spyOn(artifactUnread, 'onRunArtifactEdit').mockReturnValue(unsubscribe)
     const stageUnmounted = vi.fn()
     const Stage = defineComponent({
       setup() {
@@ -36,19 +33,15 @@ describe('conversation panel registrations', () => {
       await artifacts.trigger('click')
       await artifacts.trigger('click')
       await flushPromises()
-      expect(subscription).toHaveBeenCalledOnce()
       expect(wrapper.get('[data-testid="registry-stage"]').element).toBe(stage)
       expect(stageUnmounted).not.toHaveBeenCalled()
-      expect(unsubscribe).not.toHaveBeenCalled()
       expect(disconnect).not.toHaveBeenCalled()
     } finally {
       wrapper.unmount()
-      subscription.mockRestore()
       vi.unstubAllGlobals()
     }
 
     expect(stageUnmounted).toHaveBeenCalledOnce()
-    expect(unsubscribe).toHaveBeenCalledOnce()
     expect(disconnect).toHaveBeenCalledOnce()
   })
 })

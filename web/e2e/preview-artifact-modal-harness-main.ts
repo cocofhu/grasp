@@ -1,6 +1,5 @@
 /**
  * Browser harness: Artifact modal stage (hideAppPreview) + preview-pick bar.
- * Temporary for test-node gate screenshots / acceptance.
  */
 import '../src/styles/global.css'
 import { createApp, defineComponent, h, ref } from 'vue'
@@ -8,10 +7,10 @@ import { i18n } from '../src/lib/shared/i18n'
 import { initLocale } from '../src/lib/shared/locale'
 import { setTheme } from '../src/lib/shared/theme'
 import { installIdleScrollbar } from '../src/lib/shared/idleScrollbar'
-import ReactArtifactStage from '../src/components/run/ReactArtifactStage.vue'
+import ReactArtifactStage from '../src/components/conversation/ReactArtifactStage.vue'
 import type { Artifact } from '../src/lib/shared/types'
 import { api } from '../src/lib/api/api'
-import { resetStageOpenStateForTests } from '../src/lib/run/reactArtifactPreview'
+import { resetStageOpenStateForTests } from '../src/lib/conversation/reactArtifactPreview'
 
 const params = new URLSearchParams(location.search)
 const mode = params.get('mode') || 'stage'
@@ -26,8 +25,7 @@ const research: Artifact = {
   id: 'a1',
   name: 'research.json',
   kind: 'json',
-  nodeId: 'approve_1',
-  runId: 'run-1',
+  sessionId: 'session-1',
 
   sizeBytes: 120,
   createdAt: '2026-09-29T00:00:00Z',
@@ -40,8 +38,7 @@ const plan: Artifact = {
   id: 'a2',
   name: 'plan.json',
   kind: 'json',
-  nodeId: 'approve_1',
-  runId: 'run-1',
+  sessionId: 'session-1',
 
   sizeBytes: 80,
   createdAt: '2026-09-29T00:05:00Z',
@@ -54,18 +51,7 @@ const plan: Artifact = {
   if (!hit) throw new Error('missing ' + id)
   return { ...hit }
 }
-;(api as { nodePreview: () => Promise<{ preview: unknown }> }).nodePreview = async () => ({
-  preview: {
-    port: 5173,
-    label: '前端',
-    runId: 'run-1',
-    nodeId: 'approve_1',
-    proxyUrl: '/p',
-    healthy: true,
-  },
-})
 ;(api as { artifactVersions: () => Promise<unknown[]> }).artifactVersions = async () => []
-;(api as { getRunNodeSandbox: () => Promise<{ id: number }> }).getRunNodeSandbox = async () => ({ id: 42 })
 
 async function mountStage() {
   const App = defineComponent({
@@ -84,8 +70,7 @@ async function mountStage() {
             h(ReactArtifactStage, {
               class: 'min-h-0 flex-1',
               artifacts: artifacts.value,
-              runId: 'run-1',
-              nodeId: 'approve_1',
+              sessionId: 'session-1',
               hideAppPreview: true,
               remoteKind: 'app',
               annotatable: false,
@@ -112,7 +97,7 @@ async function mountPickBar() {
     const url = String(input)
     if (url.includes('/__grasp/embed-origin')) {
       return new Response(
-        JSON.stringify({ origin: GRASP, runId: 'run-1', nodeId: 'solo', kind: 'solo' }),
+        JSON.stringify({ origin: GRASP, sessionId: 'session-1', kind: 'solo' }),
         { status: 200, headers: { 'Content-Type': 'application/json' } },
       )
     }
@@ -122,7 +107,7 @@ async function mountPickBar() {
   history.replaceState(
     null,
     '',
-    location.pathname + location.search + '#__grasp_embed&run=run-1&node=solo&ticket=tk1',
+    location.pathname + location.search + '#__grasp_embed&sessionId=session-1&ticket=tk1',
   )
   await new Promise<void>((resolve, reject) => {
     const s = document.createElement('script')

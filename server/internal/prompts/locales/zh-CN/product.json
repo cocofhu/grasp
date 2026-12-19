@@ -1,4 +1,0 @@
-{
-  "mermaid_node_missing": "mermaid 语法校验需要 node: {{.Err}}",
-  "mermaid_script_missing": "mermaid 语法校验脚本不可用: {{.Err}}"
-}

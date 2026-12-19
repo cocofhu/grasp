@@ -24,7 +24,7 @@ func (s *SoloService) UseReferences(m refapi.Module) { s.referenceSources = m }
 // SoloReferenceReads reads a referenced session's saved conversation.
 // Conversation history implements it.
 type SoloReferenceReads interface {
-	ReadSoloReference(ctx context.Context, runID string, ref conversationwire.Reference, page conversationwire.ConversationHistoryRequest) (conversationwire.ConversationHistoryPage, error)
+	ReadSoloReference(ctx context.Context, sessionID string, ref conversationwire.Reference, page conversationwire.ConversationHistoryRequest) (conversationwire.ConversationHistoryPage, error)
 }
 
 // ReferenceReader combines this service's pinned summaries with history's reads

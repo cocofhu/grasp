@@ -85,7 +85,7 @@ func TestRootDoctorArtifactHTTPContract(t *testing.T) {
 	id := rootDiagnosticString(t, fields, "id")
 	cleanup := rootDiagnosticString(t, fields, "cleanup_token")
 	t.Cleanup(func() { request(http.MethodDelete, base+"/"+id, local, token, cleanup) })
-	for key, prefix := range map[string]string{"id": "", "cleanup_token": "", "run_a": "doctor-a-", "run_b": "doctor-b-"} {
+	for key, prefix := range map[string]string{"id": "", "cleanup_token": "", "session_a": "doctor-a-", "session_b": "doctor-b-"} {
 		value := rootDiagnosticString(t, fields, key)
 		suffix, ok := strings.CutPrefix(value, prefix)
 		if _, err := uuid.Parse(suffix); !ok || err != nil {
@@ -166,11 +166,11 @@ func TestRootWorkspaceMaintenancePassthroughHTTPContract(t *testing.T) {
 			return nil, nil
 		}
 		return map[string]any{
-			"draining":        true,
-			"workflowDrivers": 0,
-			"soloTurns":       0,
-			"safeToStop":      true,
-			"extension":       map[string]any{"state": nil},
+			"draining":     true,
+			"pendingTasks": 0,
+			"soloTurns":    0,
+			"safeToStop":   true,
+			"extension":    map[string]any{"state": nil},
 		}, nil
 	}
 	wire.request("read_null_status", http.MethodGet, path, nil, http.StatusOK)

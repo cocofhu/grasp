@@ -19,9 +19,8 @@ import (
 )
 
 const (
-	deliveryRunID  = "solo-session"
-	deliveryNodeID = "delivery-node"
-	deliveryAsset  = "delivery-artifact"
+	deliverySessionID = "solo-session"
+	deliveryAsset     = "delivery-artifact"
 
 	insertReceipt = "INSERT INTO artifact_deliveries"
 	selectReceipt = "SELECT * FROM artifact_deliveries"
@@ -97,14 +96,14 @@ func newDeliveryFixture(t *testing.T, db *gorm.DB) *deliveryFixture {
 	ctx := context.WithValue(t.Context(), deliveryRequestKey{}, "request")
 	trace := &deliveryTrace{Interface: logger.Discard, request: ctx, t: t}
 	stored := db.WithContext(context.WithValue(t.Context(), deliveryRequestKey{}, "stored")).Session(&gorm.Session{Logger: trace})
-	f := &deliveryFixture{t: t, db: db, trace: trace, service: NewFileDeliveryService(stored, nil, nil, sandboxops.NewFileDelivery(stored)),
+	f := &deliveryFixture{t: t, db: db, trace: trace, service: NewArtifactService(stored).NewDelivery(nil, sandboxops.NewFileDelivery(stored)),
 		attachment: models.ArtifactAttachment{ArtifactID: deliveryAsset, Revision: 2, Name: "report.pdf", Kind: models.ArtifactKindPDF, MimeType: "application/pdf", SizeBytes: 42},
 	}
-	f.service.CurrentTurn = func(string, string) (ArtifactTurn, error) { return f.turn, nil }
-	f.service.Published = func(runID, nodeID string, turn ArtifactTurn, attachment models.ArtifactAttachment) {
+	f.service.CurrentTurn = func(string) (ArtifactTurn, error) { return f.turn, nil }
+	f.service.Published = func(turn ArtifactTurn, attachment models.ArtifactAttachment) {
 		f.publications++
-		if runID != deliveryRunID || nodeID != deliveryNodeID || turn != f.turn || attachment != f.withCaption("original") {
-			t.Errorf("published (%q, %q, %+v, %+v)", runID, nodeID, turn, attachment)
+		if turn != f.turn || attachment != f.withCaption("original") {
+			t.Errorf("published (%+v, %+v)", turn, attachment)
 		}
 		// The normal database handle must see the receipt during publication.
 		f.assertReceipts(db, turn.TurnID, 1)
@@ -122,7 +121,7 @@ func (f *deliveryFixture) send(label, caption string, wantErr error, wantPublica
 	f.t.Helper()
 	f.trace.statements = []string{}
 	before := f.publications
-	got, err := f.service.deliver(f.trace.request, deliveryRunID, deliveryNodeID, f.turn, f.attachment, caption)
+	got, err := f.service.deliver(f.trace.request, deliverySessionID, f.turn, f.attachment, caption)
 	captured := f.trace.statements
 	f.trace.statements = nil
 	if !errors.Is(err, wantErr) || got != f.withCaption("original") {

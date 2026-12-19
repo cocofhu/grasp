@@ -17,16 +17,13 @@ table "artifact_deliveries"
   column "kind" type="longtext" nullable=true default=none
   column "mime_type" type="longtext" nullable=true default=none
   column "name" type="longtext" nullable=true default=none
-  column "node_id" type="varchar(128)" nullable=true default=none
   column "revision" type="bigint" nullable=true default=none
-  column "run_id" type="varchar(64)" nullable=true default=none
   column "session_id" type="varchar(191)" nullable=true default=none
   column "size_bytes" type="bigint" nullable=true default=none
   column "turn_id" type="varchar(191)" nullable=true default=none
   primary key ("id")
   index "PRIMARY" ("id") unique=true
-  index "idx_artifact_deliveries_session_id" ("session_id") unique=false
-  index "idx_delivery_turn" ("run_id", "node_id", "turn_id") unique=false
+  index "idx_delivery_turn" ("session_id", "turn_id") unique=false
 
 table "artifact_versions"
   column "artifact_id" type="varchar(191)" nullable=true default=none
@@ -35,15 +32,14 @@ table "artifact_versions"
   column "id" type="bigint unsigned" nullable=false default=none
   column "kind" type="longtext" nullable=true default=none
   column "mime_type" type="longtext" nullable=true default=none
-  column "node_id" type="longtext" nullable=true default=none
   column "revision" type="bigint" nullable=true default=none
-  column "run_id" type="varchar(191)" nullable=true default=none
+  column "session_id" type="varchar(191)" nullable=true default=none
   column "sha256" type="longtext" nullable=true default=none
   column "size_bytes" type="bigint" nullable=true default=none
   column "turn_id" type="varchar(191)" nullable=true default=none
   primary key ("id")
   index "PRIMARY" ("id") unique=true
-  index "idx_artifact_versions_run_id" ("run_id") unique=false
+  index "idx_artifact_versions_session_id" ("session_id") unique=false
   index "idx_artifact_versions_turn_id" ("turn_id") unique=false
   index "idx_artver_art_rev" ("artifact_id", "revision") unique=false
 
@@ -54,11 +50,8 @@ table "artifacts"
   column "kind" type="longtext" nullable=true default=none
   column "mime_type" type="longtext" nullable=true default=none
   column "name" type="longtext" nullable=true default=none
-  column "node_id" type="longtext" nullable=true default=none
   column "private_file" type="tinyint(1)" nullable=true default=none
   column "revision" type="bigint" nullable=true default=none
-  column "run_id" type="varchar(191)" nullable=true default=none
-  column "run_title" type="longtext" nullable=true default=none
   column "session_id" type="varchar(191)" nullable=true default=none
   column "sha256" type="longtext" nullable=true default=none
   column "size_bytes" type="bigint" nullable=true default=none
@@ -66,7 +59,6 @@ table "artifacts"
   column "updated_at" type="datetime(3)" nullable=true default=none
   primary key ("id")
   index "PRIMARY" ("id") unique=true
-  index "idx_artifacts_run_id" ("run_id") unique=false
   index "idx_artifacts_session_id" ("session_id") unique=false
   index "idx_artifacts_turn_id" ("turn_id") unique=false
 
@@ -76,13 +68,12 @@ table "audit_events"
   column "caller_kind" type="varchar(191)" nullable=true default=none
   column "created_at" type="datetime(3)" nullable=true default=none
   column "id" type="varchar(191)" nullable=false default=none
-  column "node_id" type="varchar(191)" nullable=true default=none
   column "occurred_at" type="datetime(3)" nullable=true default=none
   column "outcome" type="longtext" nullable=true default=none
   column "payload" type="longtext" nullable=true default=none
   column "resource_id" type="varchar(191)" nullable=true default=none
   column "resource_type" type="varchar(191)" nullable=true default=none
-  column "run_id" type="varchar(191)" nullable=true default=none
+  column "session_id" type="varchar(191)" nullable=true default=none
   column "summary" type="longtext" nullable=true default=none
   column "unattributable" type="tinyint(1)" nullable=true default=none
   primary key ("id")
@@ -90,11 +81,10 @@ table "audit_events"
   index "idx_audit_events_action" ("action") unique=false
   index "idx_audit_events_actor" ("actor") unique=false
   index "idx_audit_events_caller_kind" ("caller_kind") unique=false
-  index "idx_audit_events_node_id" ("node_id") unique=false
   index "idx_audit_events_occurred_at" ("occurred_at") unique=false
   index "idx_audit_events_resource_id" ("resource_id") unique=false
   index "idx_audit_events_resource_type" ("resource_type") unique=false
-  index "idx_audit_events_run_id" ("run_id") unique=false
+  index "idx_audit_events_session_id" ("session_id") unique=false
 
 table "chat_pending_turns"
   column "created_at" type="datetime(3)" nullable=true default=none
@@ -148,17 +138,13 @@ table "embed_sessions"
   column "expires_at" type="datetime(3)" nullable=true default=none
   column "id" type="bigint unsigned" nullable=false default=none
   column "kind" type="varchar(16)" nullable=false default=none
-  column "lane" type="varchar(16)" nullable=true default=none
-  column "node_id" type="varchar(128)" nullable=false default=none
-  column "run_id" type="varchar(64)" nullable=false default=none
-  column "share_token_hash" type="varchar(64)" nullable=true default=none
+  column "session_id" type="varchar(64)" nullable=false default=none
   column "token_hash" type="varchar(64)" nullable=false default=none
   column "username" type="varchar(128)" nullable=true default=none
   primary key ("id")
   index "PRIMARY" ("id") unique=true
   index "idx_embed_sessions_expires_at" ("expires_at") unique=false
-  index "idx_embed_sessions_run_id" ("run_id") unique=false
-  index "idx_embed_sessions_share_token_hash" ("share_token_hash") unique=false
+  index "idx_embed_sessions_session_id" ("session_id") unique=false
   index "idx_embed_sessions_token_hash" ("token_hash") unique=true
 
 table "embed_tickets"
@@ -168,19 +154,16 @@ table "embed_tickets"
   column "grasp_origin" type="varchar(512)" nullable=false default=none
   column "id" type="bigint unsigned" nullable=false default=none
   column "kind" type="varchar(16)" nullable=false default=none
-  column "lane" type="varchar(16)" nullable=true default=none
-  column "node_id" type="varchar(128)" nullable=false default=none
-  column "run_id" type="varchar(64)" nullable=false default=none
-  column "share_token_hash" type="varchar(64)" nullable=true default=none
+  column "session_id" type="varchar(64)" nullable=false default=none
   column "ticket_hash" type="varchar(64)" nullable=false default=none
   column "username" type="varchar(128)" nullable=true default=none
   primary key ("id")
   index "PRIMARY" ("id") unique=true
   index "idx_embed_tickets_expires_at" ("expires_at") unique=false
-  index "idx_embed_tickets_run_id" ("run_id") unique=false
+  index "idx_embed_tickets_session_id" ("session_id") unique=false
   index "idx_embed_tickets_ticket_hash" ("ticket_hash") unique=true
 
-table "grasp_schema_v4"
+table "grasp_schema_v5"
   column "id" type="bigint unsigned" nullable=false default=none
   primary key ("id")
   index "PRIMARY" ("id") unique=true
@@ -246,14 +229,13 @@ table "preview_issues"
   column "created_at" type="datetime(3)" nullable=true default=none
   column "id" type="varchar(191)" nullable=false default=none
   column "images" type="longtext" nullable=true default=none
-  column "node_id" type="longtext" nullable=true default=none
   column "port" type="bigint" nullable=true default=none
-  column "run_id" type="varchar(191)" nullable=true default=none
   column "selector" type="longtext" nullable=true default=none
+  column "session_id" type="varchar(191)" nullable=true default=none
   column "status" type="longtext" nullable=true default=none
   primary key ("id")
   index "PRIMARY" ("id") unique=true
-  index "idx_preview_issues_run_id" ("run_id") unique=false
+  index "idx_preview_issues_session_id" ("session_id") unique=false
 
 table "projects"
   column "created_at" type="datetime(3)" nullable=true default=none
@@ -289,28 +271,6 @@ table "repositories"
   index "PRIMARY" ("id") unique=true
   index "idx_repositories_name" ("name") unique=true
 
-table "run_preview_ports"
-  column "expose_key" type="varchar(191)" nullable=true default=none
-  column "expose_strategy" type="longtext" nullable=true default=none
-  column "external_url" type="longtext" nullable=true default=none
-  column "healthy" type="tinyint(1)" nullable=true default=none
-  column "host" type="longtext" nullable=true default=none
-  column "id" type="bigint unsigned" nullable=false default=none
-  column "injector_port" type="bigint" nullable=true default=none
-  column "keepalive_p_id" type="bigint" nullable=true default=none
-  column "kind" type="varchar(191)" nullable=true default="port"
-  column "label" type="longtext" nullable=true default=none
-  column "node_id" type="varchar(191)" nullable=true default=none
-  column "port" type="bigint" nullable=true default=none
-  column "proxy_url" type="longtext" nullable=true default=none
-  column "registered_at" type="datetime(3)" nullable=true default=none
-  column "run_id" type="varchar(191)" nullable=true default=none
-  column "sandbox_name" type="longtext" nullable=true default=none
-  primary key ("id")
-  index "PRIMARY" ("id") unique=true
-  index "idx_preview_expose_key" ("expose_key") unique=true
-  index "idx_preview_run_node" ("run_id", "node_id") unique=true
-
 table "sandbox_logs"
   column "content" type="longtext" nullable=true default=none
   column "created_at" type="datetime(3)" nullable=true default=none
@@ -333,11 +293,9 @@ table "sandboxes"
   column "last_active_at" type="datetime(3)" nullable=true default=none
   column "model_active_at" type="datetime(3)" nullable=true default=none
   column "name" type="varchar(191)" nullable=true default=none
-  column "preview_artifact" type="longtext" nullable=true default=none
   column "profile" type="longtext" nullable=true default=none
   column "project_id" type="varchar(64)" nullable=true default=none
   column "project_owner" type="varchar(191)" nullable=true default=none
-  column "purpose" type="longtext" nullable=true default=none
   column "recovery_kind" type="longtext" nullable=true default=none
   column "recovery_phase" type="longtext" nullable=true default=none
   column "recovery_points" type="longtext" nullable=true default=none
@@ -353,6 +311,27 @@ table "sandboxes"
   index "idx_sandboxes_last_active_at" ("last_active_at") unique=false
   index "idx_sandboxes_name" ("name") unique=true
   index "idx_sandboxes_project_id" ("project_id") unique=true
+
+table "session_preview_ports"
+  column "expose_key" type="varchar(191)" nullable=true default=none
+  column "expose_strategy" type="longtext" nullable=true default=none
+  column "external_url" type="longtext" nullable=true default=none
+  column "healthy" type="tinyint(1)" nullable=true default=none
+  column "host" type="longtext" nullable=true default=none
+  column "id" type="bigint unsigned" nullable=false default=none
+  column "injector_port" type="bigint" nullable=true default=none
+  column "keepalive_p_id" type="bigint" nullable=true default=none
+  column "kind" type="varchar(191)" nullable=true default="port"
+  column "label" type="longtext" nullable=true default=none
+  column "port" type="bigint" nullable=true default=none
+  column "proxy_url" type="longtext" nullable=true default=none
+  column "registered_at" type="datetime(3)" nullable=true default=none
+  column "sandbox_name" type="longtext" nullable=true default=none
+  column "session_id" type="varchar(191)" nullable=true default=none
+  primary key ("id")
+  index "PRIMARY" ("id") unique=true
+  index "idx_preview_expose_key" ("expose_key") unique=true
+  index "idx_preview_session" ("session_id") unique=true
 
 table "sessions"
   column "account_version" type="bigint unsigned" nullable=false default=none
@@ -491,17 +470,17 @@ table "token_usage_events"
   column "phase" type="varchar(32)" nullable=true default=none
   column "report_id" type="varchar(64)" nullable=true default=none
   column "sandbox_id" type="bigint unsigned" nullable=true default=none
+  column "session_id" type="varchar(191)" nullable=true default=none
   column "source" type="varchar(16)" nullable=true default=none
   column "status" type="varchar(16)" nullable=true default=none
-  column "thread_id" type="varchar(191)" nullable=true default=none
   primary key ("id")
   index "PRIMARY" ("id") unique=true
   index "idx_token_usage_events_created_at" ("created_at") unique=false
   index "idx_token_usage_events_model_key" ("model_key") unique=false
   index "idx_token_usage_events_report_id" ("report_id") unique=false
+  index "idx_token_usage_events_session_id" ("session_id") unique=false
   index "idx_token_usage_events_source" ("source") unique=false
   index "idx_token_usage_events_status" ("status") unique=false
-  index "idx_token_usage_events_thread_id" ("thread_id") unique=false
 
 table "token_usage_reports"
   column "committed" type="tinyint(1)" nullable=false default="0"
@@ -510,16 +489,16 @@ table "token_usage_reports"
   column "partial" type="tinyint(1)" nullable=true default=none
   column "phase" type="varchar(32)" nullable=true default=none
   column "reported" type="tinyint(1)" nullable=true default=none
+  column "session_id" type="varchar(191)" nullable=true default=none
   column "source" type="varchar(16)" nullable=true default=none
   column "status" type="varchar(16)" nullable=true default=none
-  column "thread_id" type="varchar(191)" nullable=true default=none
   column "total" type="bigint" nullable=true default=none
   primary key ("id")
   index "PRIMARY" ("id") unique=true
   index "idx_token_usage_reports_created_at" ("created_at") unique=false
   index "idx_token_usage_reports_reported" ("reported") unique=false
+  index "idx_token_usage_reports_session_id" ("session_id") unique=false
   index "idx_token_usage_reports_source" ("source") unique=false
-  index "idx_token_usage_reports_thread_id" ("thread_id") unique=false
 
 table "user_ssh_keys"
   column "created_at" type="datetime(3)" nullable=true default=none

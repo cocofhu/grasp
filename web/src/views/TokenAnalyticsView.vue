@@ -10,7 +10,7 @@ import type {
   TokenStatsWindow,
   GlobalTokenStatsNamedBucket,
 } from '@/lib/shared/types'
-import { fmtCompactTokenCount, fmtTokenCount } from '@/lib/run/tokenUsage'
+import { fmtCompactTokenCount, fmtTokenCount } from '@/lib/conversation/tokenUsage'
 import { TOKEN_PART_COLORS, TOKEN_PART_KEYS } from '@/components/token-analytics/tokenStatsShared'
 import { useToast } from '@/lib/composables/useToast'
 import { useAuth } from '@/lib/composables/useAuth'
@@ -143,7 +143,7 @@ const statusOptions = computed(() => [
 ])
 const phaseOptions = computed(() => [
   { value: '', label: t('pages.tokenAnalytics.phaseAll') },
-  ...(['production', 'interactive', 'chat'] as const).map((p) => ({ value: p, label: phaseLabel(t, p) })),
+  { value: 'chat', label: phaseLabel(t, 'chat') },
 ])
 
 function setFilter<K extends keyof TokenStatsFilters>(key: K, value: TokenStatsFilters[K]) {
@@ -722,7 +722,7 @@ const fxCount = computed(() => fxChips.value.length)
               >
                 <div class="text-[11px] text-txt3">{{ t('pages.tokenAnalytics.kpiInOutCache') }}</div>
                 <div class="mt-2.5 flex justify-between gap-3 text-[13px] text-txt2">
-                  <span>{{ t('pages.executionTimeline.partInput') }}</span>
+                  <span>{{ t('pages.tokenBreakdown.partInput') }}</span>
                   <b
                     class="text-base font-bold tabular-nums text-txt"
                     data-testid="token-analytics-kpi-input"
@@ -732,7 +732,7 @@ const fxCount = computed(() => fxChips.value.length)
                   </b>
                 </div>
                 <div class="mt-2.5 flex justify-between gap-3 text-[13px] text-txt2">
-                  <span>{{ t('pages.executionTimeline.partOutput') }}</span>
+                  <span>{{ t('pages.tokenBreakdown.partOutput') }}</span>
                   <b
                     class="text-base font-bold tabular-nums text-txt"
                     data-testid="token-analytics-kpi-output"
@@ -746,19 +746,19 @@ const fxCount = computed(() => fxChips.value.length)
                   data-testid="token-analytics-kpi-detail"
                 >
                   <div class="flex justify-between gap-4 py-0.5">
-                    <span>{{ t('pages.executionTimeline.partInput') }}</span>
+                    <span>{{ t('pages.tokenBreakdown.partInput') }}</span>
                     <span class="tabular-nums">{{ fmtTokenCount(data.kpi.inputTokens) }}</span>
                   </div>
                   <div class="flex justify-between gap-4 py-0.5">
-                    <span>{{ t('pages.executionTimeline.partOutput') }}</span>
+                    <span>{{ t('pages.tokenBreakdown.partOutput') }}</span>
                     <span class="tabular-nums">{{ fmtTokenCount(data.kpi.outputTokens) }}</span>
                   </div>
                   <div class="flex justify-between gap-4 py-0.5">
-                    <span>{{ t('pages.executionTimeline.partCacheRead') }}</span>
+                    <span>{{ t('pages.tokenBreakdown.partCacheRead') }}</span>
                     <span class="tabular-nums">{{ fmtTokenCount(data.kpi.cacheReadTokens) }}</span>
                   </div>
                   <div class="flex justify-between gap-4 py-0.5">
-                    <span>{{ t('pages.executionTimeline.partCacheWrite') }}</span>
+                    <span>{{ t('pages.tokenBreakdown.partCacheWrite') }}</span>
                     <span class="tabular-nums">{{ fmtTokenCount(data.kpi.cacheWriteTokens) }}</span>
                   </div>
                 </div>
@@ -904,10 +904,10 @@ const fxCount = computed(() => fxChips.value.length)
             </div>
             <TokenChartCard
               :heading-level="3"
-              id="nodeWf"
+              id="executionMix"
               class="usage-detail-card"
               data-testid="token-analytics-node-wf"
-              :title="t('pages.tokenAnalytics.charts.nodeWf')"
+              :title="t('pages.tokenAnalytics.charts.executionMix')"
               :hint="t('pages.tokenAnalytics.charts.piesHint')"
             >
               <div class="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-4">
@@ -1218,9 +1218,6 @@ const fxCount = computed(() => fxChips.value.length)
 .usage-share-track { display: block; width: 48px; height: 4px; border-radius: 4px; overflow: hidden; background: rgb(var(--c-elevated)); }
 .usage-share-track > span { display: block; height: 100%; border-radius: inherit; background: rgb(var(--c-accent) / 0.6); }
 .usage-runs-panel { margin-top: 24px; }
-.usage-run-index { flex-shrink: 0; width: 18px; color: rgb(var(--c-txt3) / 0.7); font-size: 11px; font-variant-numeric: tabular-nums; }
-.usage-run-title { color: rgb(var(--c-txt)); }
-.usage-run-title:hover { color: rgb(var(--c-accent)); }
 .usage-table-footer { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 20px; border-top: 1px solid rgb(var(--c-line) / 0.6); font-size: 12px; color: rgb(var(--c-txt3)); }
 @media (prefers-reduced-motion: reduce) {
   .usage-export, .usage-expand { transition: none; }

@@ -54,7 +54,8 @@ func New(db *gorm.DB, mgr *sandbox.Manager, skills *agentcatalog.Service, host *
 		if skills != nil {
 			agents = skills
 		}
-		s.soloScope = sandboxops.BindScope(host, sandboxops.SoloScopeSource(db, agents))
+		host.AddScopeSource(sandboxops.SessionScopeSource(db, agents))
+		s.tools = host
 	}
 	return s
 }

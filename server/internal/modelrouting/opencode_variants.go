@@ -63,7 +63,7 @@ func ValidEffortToken(effort string) bool {
 
 // SessionEffortChoices is the menu a chat may change. A saved token that is
 // not already one of the documented levels is fixed to this model, so the
-// menu is empty and the run keeps that token.
+// menu is empty and the session keeps that token.
 func SessionEffortChoices(catalog []string, saved string) []string {
 	saved = strings.TrimSpace(saved)
 	if !ValidEffortToken(saved) {

@@ -34,7 +34,6 @@ type ResumeTarget struct {
 	SavedFiles      bool
 	SavedSnapshot   bool
 	DetectRecovery  bool
-	Solo            bool
 	RecoverOriginal func() error
 	Touch           func()
 	NotifyPaused    func()

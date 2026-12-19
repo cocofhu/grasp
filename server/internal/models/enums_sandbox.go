@@ -1,8 +1,5 @@
 package models
 
-// SoloNodeID is the synthetic node identifier used for Solo preview resources.
-const SoloNodeID = "solo"
-
 // SandboxObservationStatus records a live gateway or driver probe result.
 //
 //grasp:enum
@@ -60,16 +57,6 @@ const (
 	SandboxStartNormal   SandboxStartState = ""
 	SandboxStartChecking SandboxStartState = "checking"
 	SandboxStartReleased SandboxStartState = "released"
-)
-
-// SandboxPurpose identifies the owner of a Sandbox.
-//
-//grasp:enum
-type SandboxPurpose string
-
-const (
-	// SandboxPurposeSolo records ownership; lifecycle policy is shared by all purposes.
-	SandboxPurposeSolo SandboxPurpose = "solo"
 )
 
 // SandboxRecoveryKind describes the backup format in Sandbox.RecoveryKind.

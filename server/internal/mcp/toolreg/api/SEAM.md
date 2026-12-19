@@ -33,7 +33,7 @@ to validate both language declarations and verify that invoking a registered
 action forwards its scoped input and returns its result. The production
 registry test checks the same declaration contract for each registered
 provider and verifies the 14 listable and 15 callable tools. The JSON-RPC
-snapshots also cover workflow and Solo listing, authorization, scope and
+snapshots also cover session tool listing, authorization, scope and
 error responses at the server entry point.
 
 ## Add a provider

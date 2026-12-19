@@ -26,8 +26,7 @@ export interface PaginatedResponse<T> {
 }
 
 export interface PreviewPort {
-  runId: string
-  nodeId: string
+  sessionId: string
   kind: 'port' | 'url' | string
   port: number
   /** External absolute URL when kind=url. */
@@ -36,7 +35,7 @@ export interface PreviewPort {
   proxyUrl: string
   healthy: boolean
   registeredAt?: string
-  /** "direct" when node switch direct_preview is on. */
+  /** "direct" when direct preview is on. */
   mode?: 'direct' | 'vnc' | string
   /** Browser-facing http://IP:port/ when mode=direct. */
   directUrl?: string
@@ -44,8 +43,7 @@ export interface PreviewPort {
 
 export interface PreviewIssue {
   id: string
-  runId: string
-  nodeId: string
+  sessionId: string
   body: string
   selector?: string
   port?: number
@@ -205,7 +203,6 @@ export interface CredentialItem {
   configured: boolean
   /** Masked display value (for example, a key prefix); never the plaintext secret. */
   masked?: string
-  source?: string
   enabled?: boolean
   metadata?: Record<string, unknown>
   createdAt?: string
@@ -490,12 +487,11 @@ export interface SoloSession {
   backend?: BackendId | string
   skills?: string[]
   model?: string
-  artifactRunId?: string
   capabilities?: AgentCapabilities
 }
 
 export interface SoloResources {
-  runId: string
+  sessionId: string
   artifacts: Artifact[]
   previewArtifact: string
   /** The active preview, null when none is registered. */

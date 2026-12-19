@@ -384,8 +384,8 @@ describe('StatusMetrics', () => {
       expect(w.find(`[data-testid="${id}"]`).classes()).not.toContain('tip-open')
       w.unmount()
     }
-    const runIds = ['status-metrics-running'] as const
-    for (const id of runIds) {
+    const sessionIds = ['status-metrics-running'] as const
+    for (const id of sessionIds) {
       const { w, router } = await mountMetrics()
       await flushPromises()
       const aria = w.find(`[data-testid="${id}"]`).attributes('aria-label') ?? ''

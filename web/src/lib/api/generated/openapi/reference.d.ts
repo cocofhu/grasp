@@ -40,7 +40,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/embed-api/solo/{runId}/references/search": {
+    "/embed-api/solo/{sessionId}/references/search": {
         parameters: {
             query?: never;
             header?: never;
@@ -136,7 +136,7 @@ export interface operations {
             header?: never;
             path: {
                 /** @description Solo session bound to the drawer */
-                runId: string;
+                sessionId: string;
             };
             cookie?: never;
         };

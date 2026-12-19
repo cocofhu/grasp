@@ -34,7 +34,7 @@ func TestCatalogIsolation(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, content := range []string{"previous", "current"} {
-			id, err := service.Save(ctx, sessionID, "solo", "same.txt", "text", owner+" "+content)
+			id, err := service.Save(ctx, sessionID, "same.txt", "text", owner+" "+content)
 			if err != nil {
 				t.Fatal(err)
 			}

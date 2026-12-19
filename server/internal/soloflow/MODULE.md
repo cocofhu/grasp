@@ -56,7 +56,12 @@ An MCP request ID is scoped to its source conversation and tool. If omitted, ide
 
 ## In-process state
 
-The live chat tracks the current turn phase and attached Sandbox.
+The live chat tracks the current turn phase and attached sandbox.
+
+The [queue runtime](runtime.go) serializes receipts, admission, cancellation of deferred work and recovery by session ID. A pending client request retains its reservation while references are prepared. The registry reclaims each lock after its final caller and reservation leave. Attachment storage, worker creation and handoff publication take place outside the shared registry and recovery metadata locks. The project recovery lock separately protects access to the same guest.
+
+If the startup scan fails, new turns wait for a successful scan. A cancellation that commits during the retry takes precedence over its stale snapshot. Concurrent retries recheck the session under its lock before handing work to a worker.
+
 After the listener is available, `RecoveryProcess` probes the existing guests
 and restores queued turns when the recovery context remains active. The
 periodic recovery loop then checks guests every 30 seconds under the same
@@ -64,4 +69,4 @@ lifetime.
 
 ## Tests
 
-Run `go test ./internal/soloflow/...` from `server/`.
+Run `go test -race ./internal/soloflow/...` from `server/`. The [concurrency tests](runtime_concurrency_test.go) hold one session at a storage, transaction, worker or recovery boundary while another admits a message and reads its receipt.

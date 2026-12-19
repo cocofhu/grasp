@@ -69,13 +69,6 @@ func (s *Service) cleanupFailure(id uint, err error, workloadReleased bool) erro
 	return errors.Join(err, sandboxrecords.NewRecords(s.db).RecordCleanupFailure(id, message, workloadReleased))
 }
 
-// releaseSandboxScope frees the namespace when a Solo sandbox leaves.
-func (s *Service) releaseSandboxScope(purpose models.SandboxPurpose, runID, reason string) {
-	if s.soloScope != nil {
-		s.soloScope.ReleaseSolo(purpose, runID, reason)
-	}
-}
-
 type idleSweeper interface {
 	CleanupIdle(context.Context, string) (int, int)
 	Run(context.Context)

@@ -9,8 +9,8 @@ const { t, te } = useI18n()
 <template>
   <div class="flex flex-wrap gap-1 text-[12px] leading-6 text-txt2" data-testid="capability-summary">
     <span v-if="!caps?.tools?.length" class="text-txt3">{{ t('projects.tools') }} · {{ t('projects.none') }}</span>
-    <span v-for="tool in caps?.tools" :key="tool" class="chip text-txt3" :title="t(`nodes.capabilities.tools.${tool}.desc`)">
-      {{ te(`nodes.capabilities.tools.${tool}.label`) ? t(`nodes.capabilities.tools.${tool}.label`) : tool }}
+    <span v-for="tool in caps?.tools" :key="tool" class="chip text-txt3" :title="t(`agentCapabilities.tools.${tool}.desc`)">
+      {{ te(`agentCapabilities.tools.${tool}.label`) ? t(`agentCapabilities.tools.${tool}.label`) : tool }}
     </span>
   </div>
 </template>

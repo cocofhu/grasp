@@ -9,7 +9,7 @@ const pluginRoot = normalizePath(fileURLToPath(new URL('../plugins', import.meta
 const pluginCoverage = pluginCoverageGlobs(pluginRoot)
 
 // The app is served at root "/" everywhere. Under a approving preview sandbox it
-// is reverse-proxied at /preview/<runId>/<nodeId>/<port>/, but the platform's
+// is reverse-proxied at /preview/<sessionId>/<port>/, but the platform's
 // PreviewProxy transparently re-anchors HTML (injects <base>, rewrites root-
 // absolute asset URLs), so the app needs no base/path awareness of its own.
 export default defineConfig(({ command }) => {
@@ -99,7 +99,7 @@ export default defineConfig(({ command }) => {
         // Desktop noVNC is /sandbox-vnc/:id/ws, outside /api. Without this proxy the
         // dev server never upgrades the socket, so the preview stays on "connecting".
         '/sandbox-vnc/': { target: process.env.VITE_API_PROXY || 'http://localhost:8080', ws: true },
-        // App preview reverse-proxy lives at /preview/:runId/:nodeId/:port/* (outside
+        // App preview reverse-proxy lives at /preview/:sessionId/:port/* (outside
         // /api). Without this, Vite dev swallows iframe requests and returns SPA HTML.
         '/preview/': { target: process.env.VITE_API_PROXY || 'http://localhost:8080', changeOrigin: true, ws: true },
         '/preview-pick.js': { target: process.env.VITE_API_PROXY || 'http://localhost:8080', changeOrigin: true },

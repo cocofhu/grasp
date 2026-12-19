@@ -11,7 +11,7 @@
   ],
   "routes": [
     "/api/solo/sessions",
-    "/embed-api/solo/:runId"
+    "/embed-api/solo/:sessionId"
   ],
   "tables": [
     "SoloCreationKey",

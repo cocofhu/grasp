@@ -10,7 +10,7 @@ import { relTime } from '@/lib/shared/format'
 import {
   NOTIFICATION_PAGE_SIZE,
   useSessionNotifications,
-} from '@/lib/run/useSessionNotifications'
+} from '@/lib/conversation/useSessionNotifications'
 import type { NotificationReadFilter } from '@/lib/api/clients/notificationsClient'
 
 type ReadFilter = NotificationReadFilter
@@ -174,7 +174,7 @@ defineExpose({
         <div v-else-if="!pagedItems.length" class="flex h-full items-center justify-center px-6 py-14">
           <EmptyState icon="bell"
             :title="filter === 'all' ? t('shell.notifications.empty') : t('pages.notifications.filterEmpty')"
-            :desc="filter === 'all' ? `${t('shell.notifications.emptyHint')} ${t('shell.notifications.emptyRunsHint')}` : t('pages.notifications.filterEmptyHint')"
+            :desc="filter === 'all' ? `${t('shell.notifications.emptyHint')} ${t('shell.notifications.emptySessionsHint')}` : t('pages.notifications.filterEmptyHint')"
           />
         </div>
         <div v-else>
@@ -195,7 +195,7 @@ defineExpose({
                       <Icon :key="item.status" :name="item.status === 'failed' ? 'alert' : 'check'" :size="12" />{{ statusLabel(item.status) }}
                     </span>
                     <span class="notification-source" :title="item.sessionId">{{ item.sessionId }}</span>
-                    <span class="notification-run-id" :title="item.sessionId">{{ item.sessionId }}</span>
+                    <span class="notification-session-id" :title="item.sessionId">{{ item.sessionId }}</span>
                     <span v-if="item.beforeBaseline" class="notification-baseline" data-testid="notifications-before-baseline">{{ t('shell.notifications.beforeBaseline') }}</span>
                   </span>
                 </span>
@@ -423,7 +423,7 @@ defineExpose({
   white-space: nowrap;
 }
 
-.notification-run-id {
+.notification-session-id {
   max-width: min(100%, 160px);
   min-width: 0;
   overflow: hidden;
@@ -499,7 +499,7 @@ defineExpose({
   .notification-source {
     max-width: min(100%, 170px);
   }
-  .notification-run-id {
+  .notification-session-id {
     max-width: min(100%, 130px);
   }
   .notification-trailing {

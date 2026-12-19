@@ -39,7 +39,6 @@ const (
 	auditScalarArgMessage auditScalarArg = "message"
 	auditScalarArgPort    auditScalarArg = "port"
 	auditScalarArgLabel   auditScalarArg = "label"
-	auditScalarArgNodeID  auditScalarArg = "node_id"
 	auditScalarArgRef     auditScalarArg = "ref"
 )
 

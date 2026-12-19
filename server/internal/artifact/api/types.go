@@ -14,38 +14,37 @@ type Filter struct {
 
 // Artifact describes the live revision of a stored artifact.
 type Artifact struct {
-	ID          string    `json:"id"`
-	RunID       string    `json:"runId"`
-	NodeID      string    `json:"nodeId"`
-	Name        string    `json:"name"`
-	Kind        string    `json:"kind"`
-	SizeBytes   int       `json:"sizeBytes"`
-	Content     string    `json:"-"`
-	MimeType    string    `json:"mimeType,omitempty"`
-	SHA256      string    `json:"sha256,omitempty"`
-	SessionID   string    `json:"sessionId,omitempty"`
-	PrivateFile bool      `json:"-"`
-	PathRef     string    `json:"-"`
-	CreatedAt   time.Time `json:"createdAt"`
-	UpdatedAt   time.Time `json:"updatedAt"`
-	Revision    int       `json:"revision"`
-	RunTitle    string    `json:"runTitle,omitempty"`
+	ID string `json:"id"`
+
+	Name         string    `json:"name"`
+	Kind         string    `json:"kind"`
+	SizeBytes    int       `json:"sizeBytes"`
+	Content      string    `json:"-"`
+	MimeType     string    `json:"mimeType,omitempty"`
+	SHA256       string    `json:"sha256,omitempty"`
+	SessionID    string    `json:"sessionId"`
+	PrivateFile  bool      `json:"-"`
+	PathRef      string    `json:"-"`
+	CreatedAt    time.Time `json:"createdAt"`
+	UpdatedAt    time.Time `json:"updatedAt"`
+	Revision     int       `json:"revision"`
+	SessionTitle string    `json:"sessionTitle,omitempty"`
 }
 
 // Version describes a superseded revision of a stored artifact.
 type Version struct {
-	ID         uint      `json:"-"`
-	ArtifactID string    `json:"artifactId"`
-	RunID      string    `json:"runId"`
-	NodeID     string    `json:"nodeId"`
-	Revision   int       `json:"revision"`
-	Kind       string    `json:"kind"`
-	SizeBytes  int       `json:"sizeBytes"`
-	Content    string    `json:"-"`
-	MimeType   string    `json:"mimeType,omitempty"`
-	SHA256     string    `json:"sha256,omitempty"`
-	PathRef    string    `json:"-"`
-	CreatedAt  time.Time `json:"createdAt"`
+	ID         uint   `json:"-"`
+	ArtifactID string `json:"artifactId"`
+	SessionID  string `json:"sessionId"`
+
+	Revision  int       `json:"revision"`
+	Kind      string    `json:"kind"`
+	SizeBytes int       `json:"sizeBytes"`
+	Content   string    `json:"-"`
+	MimeType  string    `json:"mimeType,omitempty"`
+	SHA256    string    `json:"sha256,omitempty"`
+	PathRef   string    `json:"-"`
+	CreatedAt time.Time `json:"createdAt"`
 }
 
 // Attachment identifies the exact artifact revision attached to a turn.
@@ -73,17 +72,10 @@ type File struct {
 	SHA256   string
 }
 
-// Stamp identifies the live revision of a named run artifact.
-type Stamp struct {
-	Name     string
-	Node     string
-	Revision int
-}
-
-// Info is a per-run artifact listing entry.
+// Info is a per-session artifact listing entry.
 type Info struct {
 	Name string `json:"name"`
-	Node string `json:"node"`
+
 	Size int    `json:"size"`
 	Note string `json:"note,omitempty"`
 }

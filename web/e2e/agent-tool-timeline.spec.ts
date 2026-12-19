@@ -47,7 +47,7 @@ test.describe('Agent 工具调用时间线', () => {
       await expect(groups.nth(0).getByTestId('agent-tool-icon').nth(1)).toHaveAttribute('data-icon', 'doc')
       await expect(groups.nth(1)).toHaveAttribute('data-state', 'failed')
       const failedRow = groups.nth(1).locator('[data-testid="agent-tool-row"][data-state="failed"]')
-      await expect(failedRow).toContainText('写入调研结论')
+      await expect(failedRow).toContainText('写入产物')
       await expect(failedRow).toContainText('失败')
       await page.screenshot({ path: path.join(shotDir, `tool-timeline-thoughts-collapsed-${theme}.png`) })
       await page.setViewportSize({ width: 390, height: 720 })

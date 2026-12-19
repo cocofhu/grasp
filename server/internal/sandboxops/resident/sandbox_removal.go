@@ -3,7 +3,6 @@ package resident
 import (
 	"context"
 
-	"github.com/cocofhu/grasp/internal/models"
 	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox"
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 )
@@ -20,7 +19,7 @@ func (s *Service) loadRemoval(id uint) (sandboxapi.Removal, error) {
 	}
 	records := sandboxrecords.NewRecords(s.db)
 	return sandboxapi.Removal{
-		Name: row.Name, Solo: row.Purpose == models.SandboxPurposeSolo,
+		Name: row.Name,
 		Busy: func() bool { return s.modelBusy(row) },
 		ArchiveWorkspace: func(ctx context.Context) {
 			s.archiveWorkspaceChanges(ctx, row, nil)
@@ -35,8 +34,8 @@ func (s *Service) loadRemoval(id uint) (sandboxapi.Removal, error) {
 		CleanupFailure: func(err error, released bool) error {
 			return s.cleanupFailure(id, err, released)
 		},
-		NotifySolo: func() { s.invokeSoloDestroyHook(row.ID) },
-		Delete:     func() error { return records.Delete(id) },
+		NotifySessions: func() { s.invokeSoloDestroyHook(row.ID) },
+		Delete:         func() error { return records.Delete(id) },
 		Complete: func() {
 			s.forgetModelActivity(id)
 		},

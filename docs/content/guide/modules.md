@@ -4,7 +4,7 @@ navTitle: 模块架构
 description: 按代码模块拆解 Web 前端、服务端各层、sandbox-gateway 和沙箱内 backend 的职责与依赖方向。
 section: start
 order: 45
-keywords: [模块, modules, 包, package, server/internal, engine, runtime, sandbox, gateway, driver, backend, ACP, Vue]
+keywords: [模块, modules, 包, package, server/internal, soloflow, runtime, sandbox, gateway, driver, backend, ACP, Vue]
 ---
 
 本页按代码模块介绍 Grasp。整体连接方向见[系统架构](/guide/architecture/)。下图按请求到达沙箱的调用路径分组，实线表示调用，虚线表示沙箱回连控制面。服务端代码的模块归属及分层以 `server/modules/` 中各模块的清单和 `server/architecture.json` 为准。
@@ -58,7 +58,7 @@ keywords: [模块, modules, 包, package, server/internal, engine, runtime, sand
 
 ## Web 前端 {#web}
 
-代码在 `web/`，技术栈是 Vue 3、Vue Router、Pinia、vue-i18n、Vue Flow 和 ECharts。
+代码在 `web/`，技术栈是 Vue 3、Vue Router、Pinia、vue-i18n 和 ECharts。
 
 | 目录 | 职责 |
 | --- | --- |
@@ -74,7 +74,7 @@ keywords: [模块, modules, 包, package, server/internal, engine, runtime, sand
 
 | 包 | 职责 |
 | --- | --- |
-| `router` | 注册 `/api`、`/v1`、`/mcp/runs/:runId`、沙箱代理和预览抽屉路由 |
+| `router` | 注册 `/api`、`/v1`、`/mcp/sessions/:sessionId`、沙箱代理和预览抽屉路由 |
 | `sshgateway` | 本地 IDE 的 SSH 入口，按 `sbx-<id>` 用户名选择沙箱，用登记的公钥认证 |
 | `browser` | 沙箱桌面预览：连接沙箱的 CDP（`9222`）做页面选取和导航，把 websockify（`6080`）的画面经 noVNC 推给界面 |
 
@@ -88,9 +88,9 @@ keywords: [模块, modules, 包, package, server/internal, engine, runtime, sand
 | `chatsession` | 各处 Agent 对话共用的控制器：待执行回合队列、单一执行者、取消机制以及客户端重连重建所需的控制帧。浏览器断开不会导致回合失败 |
 | `chatcmd` | 平台提供的 Agent 对话命令 |
 | `runtime` | 生成 Agent 启动配置、提示词和交接内容，解析模型绑定、Codex 登录和仓库凭据 |
-| `sandboxops` | 启动、重连和回收会话沙箱，读取实时与归档日志 |
-| `mcp` | 内置 `grasp-tool` MCP 服务。每次运行或会话有独立端点和令牌，读写都限定在该运行的命名空间内 |
-| `reference` | `services/solo_reference*.go` 中跨会话、产物与凭据的 @ 引用查询 |
+| `sandboxops` | 启动、重连和回收项目沙箱，读取实时与归档日志 |
+| `mcp` | 内置 `grasp-tool` MCP 服务。端点和令牌按会话分配，每个会话只能读写自己的产物 |
+| `reference` | 在当前会话授权范围内查询 @ 引用，对会话消息和产物版本固定引用位置 |
 | `reporting`、`history`、`onboarding` | 用量统计、对话历史和初始化 |
 
 ### 领域层 {#server-domain}
@@ -175,7 +175,7 @@ keywords: [模块, modules, 包, package, server/internal, engine, runtime, sand
 
 面板登记表位于 `web/src/lib/chat/conversationPanelRegistry.ts`。条目声明模式、顺序、标题、图标和未读来源。会话外壳负责键盘操作、焦点和面板宽度。切换资源与产物时，面板继续使用当前工作区实例。
 
-产物预览登记表位于 `web/src/lib/run/artifactPreviewRegistry.ts`。条目声明匹配条件和优先顺序。预览外壳保留加载、重试、放大和导出操作。组件卸载时清理自己创建的监听、计时和请求。
+产物预览登记表位于 `web/src/lib/conversation/artifactPreviewRegistry.ts`。条目声明匹配条件和优先顺序。预览外壳保留加载、重试、放大和导出操作。组件卸载时清理自己创建的监听、计时和请求。
 
 ## sandbox-gateway {#gateway}
 

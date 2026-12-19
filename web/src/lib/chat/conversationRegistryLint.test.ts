@@ -24,7 +24,7 @@ describe('conversation component registry lint', () => {
   })
 
   it('rejects a concrete preview component instead of a registry lookup', async () => {
-    const rules = await lintRegistryImports('src/components/run/ArtifactPreview.vue', `
+    const rules = await lintRegistryImports('src/components/conversation/ArtifactPreview.vue', `
       import HtmlPreview from './HtmlPreview.vue'
       const loadMedia = () => import(\`./ArtifactFilePreview.vue\`)
     `)

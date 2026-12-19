@@ -21,8 +21,8 @@ Modelconfig manages workspace model connections, model configurations, binding r
 
 ## Public API
 
-- `api` provides connection and configuration contracts and independently injectable binding and configuration readers. HTTP and Engine call those readers.
-- `clicatalog.Backend` is the named enum shared by the CLI catalog, credentials, workflow execution records, and Solo execution records. Modelconfig routing DTOs use the same enum.
+- `api` provides connection and configuration contracts and independently injectable binding and configuration readers. HTTP handlers and session services use those readers.
+- `clicatalog.Backend` is the named enum shared by the CLI catalog, credentials and session execution records. Modelconfig routing DTOs use the same enum.
 
 ## Allowed dependencies
 

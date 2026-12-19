@@ -37,23 +37,23 @@ type ProjectRoutes interface {
 
 // Handlers bundles dependencies for route handlers.
 type Handlers struct {
-	Ping                func(context.Context) error
-	Projects            ProjectRoutes
-	Maintenance         func(context.Context, bool) (map[string]any, error)
-	Workspace           ports.Workspace
-	Reporting           reportinghttp.TokenStats
-	Arts                api.Service
-	Agents              agentapi.Profiles
-	AgentWorkspace      agentapi.Workspace
-	SharedAgent         agentapi.SharedSettings
-	Dash                reportinghttp.Dashboard
-	Sbx                 ports.Sandbox
-	Changes             changesapi.Reader
-	Plugins             *plugin.Host // the router serves the routes the selected plugins register
-	MCP                 ports.MCP
-	Solo                ports.Solo
-	Preview             registryapi.Access
-	PreviewLanguage     registryapi.SandboxLanguage
+	Ping           func(context.Context) error
+	Projects       ProjectRoutes
+	Maintenance    func(context.Context, bool) (map[string]any, error)
+	Workspace      ports.Workspace
+	Reporting      reportinghttp.TokenStats
+	Arts           api.Service
+	Agents         agentapi.Profiles
+	AgentWorkspace agentapi.Workspace
+	SharedAgent    agentapi.SharedSettings
+	Dash           reportinghttp.Dashboard
+	Sbx            ports.Sandbox
+	Changes        changesapi.Reader
+	Plugins        *plugin.Host // the router serves the routes the selected plugins register
+	MCP            ports.MCP
+	Solo           ports.Solo
+	Preview        registryapi.Access
+
 	Issues              registryapi.Feedback
 	Notifications       notificationapi.Service
 	Settings            workspaceapi.Settings

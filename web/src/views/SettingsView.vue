@@ -5,7 +5,7 @@ import { api, type BrandSettings, type SandboxCapacity, type SettingItem } from 
 import { useAuth } from '@/lib/composables/useAuth'
 import { useWorkspaceContext } from '@/lib/composables/useWorkspaceContext'
 import { createListRequestSeq, httpStatusOf } from '@/lib/shared/listRequestSeq'
-import { normalizeUnknownModelDisplayNameInput } from '@/lib/run/tokenUsage'
+import { normalizeUnknownModelDisplayNameInput } from '@/lib/conversation/tokenUsage'
 import AppButton from '@/components/ui/AppButton.vue'
 import Icon from '@/components/ui/Icon.vue'
 import SettingsSection from '@/components/settings/SettingsSection.vue'

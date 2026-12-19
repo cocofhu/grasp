@@ -13,55 +13,45 @@ import (
 func TestArtifactMCPStoreListingContract(t *testing.T) {
 	db := databasetest.TemporarySQLite(t)
 	store := mcp.NewArtifactStore(artifact.New(db, 0).API())
-	const runID = "boundary-run"
+	const sessionID = "boundary-session"
 	assertListing := func(expected string) {
 		t.Helper()
-		got, err := json.Marshal(store.List(runID))
+		got, err := json.Marshal(store.List(sessionID))
 		if err != nil || string(got) != expected {
 			t.Fatalf("MCP listing = %s (%v), want %s", got, err, expected)
 		}
 	}
 	assertListing(`[]`)
-	for _, input := range []struct{ run, name, body string }{
-		{runID, "notes.json", `{"n":1}`},
-		{runID, "notes.json", `{"n":2}`},
-		{runID, "feedback_index.json", `{"old":true}`},
-		{runID, "feedback.review.r1.json", `{"old":true}`},
-		{"other-run", "foreign.json", `{}`},
+	for _, input := range []struct{ session, name, body string }{
+		{sessionID, "notes.json", `{"n":1}`},
+		{sessionID, "notes.json", `{"n":2}`},
+		{"other-session", "foreign.json", `{}`},
 	} {
-		if _, err := store.Save(input.run, "n1", input.name, "json", input.body); err != nil {
+		if _, err := store.Save(input.session, input.name, "json", input.body); err != nil {
 			t.Fatal(err)
 		}
 	}
-	assertListing(`[{"name":"notes.json","node":"n1","size":7}]`)
-	for _, name := range []string{"feedback_index.json", "feedback.review.r1.json", "foreign.json"} {
-		if _, found := store.Get(runID, name); found {
+	assertListing(`[{"name":"notes.json","size":7}]`)
+	for _, name := range []string{"foreign.json"} {
+		if _, found := store.Get(sessionID, name); found {
 			t.Fatalf("Get returned %q outside the visible listing", name)
 		}
 	}
-	if body, found := store.Get(runID, "notes.json"); !found || body != `{"n":2}` {
+	if body, found := store.Get(sessionID, "notes.json"); !found || body != `{"n":2}` {
 		t.Fatalf("Get = %q, %t", body, found)
 	}
-	assertArtifactLookup(t, store, runID)
-	stamps, ok := store.(mcp.StampStore)
-	if !ok {
-		t.Fatal("MCP store lacks the revision capability")
-	}
-	views := stamps.Stamps(runID)
-	if len(views) != 1 || views[0] != (mcp.ArtifactStamp{Name: "notes.json", Node: "n1", Revision: 2}) {
-		t.Fatalf("Stamps = %#v", views)
-	}
+	assertArtifactLookup(t, store, sessionID)
 	deleter, ok := store.(mcp.ArtifactDeleter)
 	if !ok {
 		t.Fatal("MCP store lacks the deletion capability")
 	}
-	if err := deleter.Delete(runID, "notes.json"); err != nil {
+	if err := deleter.Delete(sessionID, "notes.json"); err != nil {
 		t.Fatal(err)
 	}
 	assertListing(`[]`)
 }
 
-func assertArtifactLookup(t *testing.T, store mcp.Store, runID string) {
+func assertArtifactLookup(t *testing.T, store mcp.Store, sessionID string) {
 	t.Helper()
 	metadata, ok := store.(interface {
 		LookupArtifact(string, string) (artifactapi.Artifact, bool)
@@ -70,7 +60,7 @@ func assertArtifactLookup(t *testing.T, store mcp.Store, runID string) {
 	if !ok {
 		t.Fatal("MCP store lacks Artifact metadata lookups")
 	}
-	byName, found := metadata.LookupArtifact(runID, "notes.json")
+	byName, found := metadata.LookupArtifact(sessionID, "notes.json")
 	if !found || byName.ID == "" || byName.Revision != 2 {
 		t.Fatalf("LookupArtifact returned %#v, %t", byName, found)
 	}

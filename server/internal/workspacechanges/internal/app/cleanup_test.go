@@ -98,7 +98,7 @@ func TestArchiveCleanupFollowsRetentionAndOwnerCommit(t *testing.T) {
 	assertRef(stagedRef, false)
 }
 
-func TestRestartDrainsRetiredWorkflowArchivesBeforeNextTick(t *testing.T) {
+func TestRestartDrainsRetiredArchivesBeforeNextTick(t *testing.T) {
 	db := databasetest.TemporarySQLite(t)
 	svc := New(db, 0, testOwners(db))
 	// Include more than one batch and an unexpired, in-flight capture.

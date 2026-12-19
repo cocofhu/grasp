@@ -67,8 +67,8 @@ func (f *Fake) ListPage(username, filter string, page, pageSize int) (api.Page, 
 	defer f.mu.Unlock()
 
 	history := f.reader(username)
-	runs := slices.DeleteFunc(slices.Collect(maps.Values(f.items)), func(e entry) bool { return e.owner != username })
-	slices.SortFunc(runs, func(left, right entry) int {
+	sessions := slices.DeleteFunc(slices.Collect(maps.Values(f.items)), func(e entry) bool { return e.owner != username })
+	slices.SortFunc(sessions, func(left, right entry) int {
 		if order := cmp.Compare(right.finishedAt.UnixMilli(), left.finishedAt.UnixMilli()); order != 0 {
 			return order
 		}
@@ -76,10 +76,10 @@ func (f *Fake) ListPage(username, filter string, page, pageSize int) (api.Page, 
 	})
 
 	filter = strings.ToLower(strings.TrimSpace(filter))
-	result := api.Page{Page: page, PageSize: pageSize, AllCount: int64(len(runs)), Items: []api.Item{}}
-	matches := make([]api.Item, 0, len(runs))
-	for _, run := range runs {
-		item := history.item(run)
+	result := api.Page{Page: page, PageSize: pageSize, AllCount: int64(len(sessions)), Items: []api.Item{}}
+	matches := make([]api.Item, 0, len(sessions))
+	for _, session := range sessions {
+		item := history.item(session)
 		if item.Unread {
 			result.UnreadCount++
 		}
@@ -125,8 +125,8 @@ func (f *Fake) MarkAllRead(username string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	history := f.reader(username)
-	for id, run := range f.items {
-		if run.owner == username && history.item(run).Unread {
+	for id, session := range f.items {
+		if session.owner == username && history.item(session).Unread {
 			history.marked[id] = true
 		}
 	}
@@ -140,9 +140,9 @@ func (f *Fake) reader(username string) *reader {
 	return f.readers[username]
 }
 
-func (r *reader) item(run entry) api.Item {
-	item := run.item
-	item.BeforeBaseline = !run.finishedAt.IsZero() && !run.finishedAt.After(r.enabledAt)
-	item.Unread = run.finishedAt.After(r.enabledAt) && !r.marked[item.SessionID]
+func (r *reader) item(session entry) api.Item {
+	item := session.item
+	item.BeforeBaseline = !session.finishedAt.IsZero() && !session.finishedAt.After(r.enabledAt)
+	item.Unread = session.finishedAt.After(r.enabledAt) && !r.marked[item.SessionID]
 	return item
 }

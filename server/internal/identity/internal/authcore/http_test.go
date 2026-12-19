@@ -64,7 +64,7 @@ func TestLoginHandlerSuccess(t *testing.T) {
 	body, _ := json.Marshal(map[string]string{
 		"username": "admin",
 		"password": "secret",
-		"redirect": "/workflows",
+		"redirect": "/projects",
 	})
 	w := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodPost, "/login", bytes.NewReader(body))
@@ -77,7 +77,7 @@ func TestLoginHandlerSuccess(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
 		t.Fatal(err)
 	}
-	if resp["username"] != "admin" || resp["redirect"] != "/workflows" {
+	if resp["username"] != "admin" || resp["redirect"] != "/projects" {
 		t.Fatalf("response: %+v", resp)
 	}
 	cookies := w.Result().Cookies()

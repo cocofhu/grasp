@@ -6,36 +6,42 @@ const source = new URL("../comics/chapters/", import.meta.url);
 export const comicChapters = readdirSync(source).sort().map(file =>
   JSON.parse(readFileSync(new URL(file, source), "utf8")));
 const { topics } = JSON.parse(readFileSync(new URL("../directory.json", source), "utf8"));
-export const comicAssets = JSON.parse(readFileSync(new URL("../assets.json", source), "utf8"));
+const chaptersByNumber = new Map(comicChapters.map(chapter => [chapter.number, chapter]));
 export const episodes = comicChapters.flatMap(chapter => chapter.episodes);
 const pageSize = 10;
-if (episodes.length !== 500 || episodes.some((episode, i) => episode.id !== String(i + 1).padStart(3, "0"))) {
-  throw new Error("The comic collection must contain episodes 001 through 500 in order.");
+// Episode IDs are permanent reader URLs. Retiring a chapter must leave the others intact.
+if (!episodes.length || episodes.some(({ id }, i) => !/^[0-9]{3}$/.test(id) || (i > 0 && id <= episodes[i - 1].id))) {
+  throw new Error("Comic IDs must be unique, ordered three-digit numbers.");
+}
+const listed = topics.flatMap(topic => topic.chapters);
+if (new Set(listed).size !== comicChapters.length || listed.length !== comicChapters.length ||
+    listed.some(number => !chaptersByNumber.has(number))) {
+  throw new Error("Every comic chapter must appear in exactly one topic.");
 }
 
 const language = {
   "zh-CN": {
-    name: "概念漫画", intro: "用四格漫画读懂 Grasp 的沙箱、工作流和代码交付。",
+    name: "概念漫画", intro: "用四格漫画读懂 Grasp 的项目、沙箱和代码交付。",
     start: "开始阅读", browse: "按主题浏览",
-    build: "在沙箱中实现与测试", buildScene: "工作流面板上，澄清、实现和测试均已完成，流程停在审批节点。",
-    review: "审批后提交 PR", reviewScene: "审批者在打着对勾的 PR 卡片旁盖章。",
+    build: "使用独立的项目沙箱", buildScene: "开发者在沙箱中处理项目任务。",
+    review: "在应用预览中验收", reviewScene: "开发者在浏览器中查看应用预览。",
     library: "漫画目录", topics: "漫画主题", feature: "本主题选读",
     search: "搜索漫画", results: "搜索结果", count: "找到 {count} 篇", empty: "换个标题或篇号试试。", reset: "清除搜索",
     page: "第 {page} / {total} 页", prevPage: "上一页", nextPage: "下一页", pages: "篇目翻页",
     episode: "第 {n} 话", previous: "上一篇", next: "下一篇", neighbors: "继续阅读", story: "四格漫画",
-    original: "查看原图", download: "下载漫画", bundle: "下载原图包",
+    original: "查看原图", download: "下载漫画",
     preview: "要在本地预览漫画原图，请在 docs 目录运行以下命令。",
   },
   en: {
-    name: "Concept Comics", intro: "A four-panel guide to sandboxes, workflows, and code delivery in Grasp.",
+    name: "Concept Comics", intro: "A four-panel guide to projects, sandboxes, and code delivery in Grasp.",
     start: "Start reading", browse: "Browse by topic",
-    build: "Build and test in a sandbox", buildScene: "The workflow shows checks for clarification, implementation, and tests. The approval gate is waiting.",
-    review: "Approve and open a PR", reviewScene: "A reviewer stamps approval beside a pull-request card with a green check.",
+    build: "Use a project sandbox", buildScene: "Developers work on a project in its sandbox.",
+    review: "Review the live preview", reviewScene: "Developers inspect the app in a browser.",
     library: "Comic library", topics: "Comic topics", feature: "Featured comic",
     search: "Search comics", results: "Search results", count: "{count} results", empty: "Try another title or episode number.", reset: "Clear search",
     page: "Page {page} of {total}", prevPage: "Previous page", nextPage: "Next page", pages: "Comic list pages",
     episode: "Episode {n}", previous: "Previous comic", next: "Next comic", neighbors: "Continue reading", story: "Four-panel comic",
-    original: "View original", download: "Download comic", bundle: "Download artwork bundle",
+    original: "View original", download: "Download comic",
     preview: "To preview the comic artwork locally, run these commands in the docs directory.",
   },
 };
@@ -62,15 +68,16 @@ function chapterListing(chapter, locale, url) {
 }
 
 function topicShelf(topic, locale, url, t) {
-  const feature = episodes[Number(topic.feature) - 1];
+  const feature = episodes.find(episode => episode.id === topic.feature);
+  if (!feature) throw new Error("Unknown featured comic " + topic.feature);
   return `<section class="comic-topic" id="${topicId(topic)}" aria-labelledby="${topicId(topic)}-title">
     <h4 id="${topicId(topic)}-title" class="comic-topic-name">${escape(topic.title[locale])}</h4>
     <div class="comic-shelf">
       <a class="comic-feature" href="${url(comicRoute(locale, feature.id))}">
-        <div class="comic-feature-art"><img src="${asset(url, "feature-" + feature.id)}" width="720" height="360" alt="" loading="lazy" decoding="async"></div>
+        <div class="comic-feature-art"><img src="${asset(url, "feature-" + (topic.artwork ?? feature.id))}" width="720" height="360" alt="" loading="lazy" decoding="async"></div>
         <div class="comic-feature-caption"><span><small>${t.feature}</small><strong>${escape(feature[locale].title)}</strong></span><span class="comic-feature-arrow">${arrow("right")}</span></div>
       </a>
-      <div class="comic-chapters">${topic.chapters.map(n => chapterListing(comicChapters[n - 1], locale, url)).join("")}</div>
+      <div class="comic-chapters">${topic.chapters.map(n => chapterListing(chaptersByNumber.get(n), locale, url)).join("")}</div>
     </div></section>`;
 }
 
@@ -103,8 +110,8 @@ export function renderComicSection(locale, url) {
           <a class="text-link" href="#comic-directory">${t.browse} ${arrow("down")}</a></div>
       </div>
       <div class="comic-cover-strip">
-        <figure><img src="${asset(url, "workflow-gate")}" width="672" height="396" alt="${escape(t.buildScene)}" loading="lazy" decoding="async"><figcaption>${t.build}</figcaption></figure>
-        <figure><img src="${asset(url, "pr-approval")}" width="672" height="396" alt="${escape(t.reviewScene)}" loading="lazy" decoding="async"><figcaption>${t.review}</figcaption></figure>
+        <figure><img src="${asset(url, "feature-085")}" width="720" height="360" alt="${escape(t.buildScene)}" loading="lazy" decoding="async"><figcaption>${t.build}</figcaption></figure>
+        <figure><img src="${asset(url, "feature-161")}" width="720" height="360" alt="${escape(t.reviewScene)}" loading="lazy" decoding="async"><figcaption>${t.review}</figcaption></figure>
       </div>
     </header>
     ${library(locale, url, t)}
@@ -126,7 +133,8 @@ export function renderComicReader(chapter, episode, locale, url, sheet) {
     return `<li style="aspect-ratio:${w}/${h}"><img src="${image}" width="${width}" height="${height}" alt="${escape(lines)}"
       style="width:${100 * width / w}%;left:${-100 * x / w}%;top:${-100 * y / h}%"></li>`;
   }).join("");
-  const neighbors = [[episodes[episodeNumber - 2], "prev", t.previous], [episodes[episodeNumber], "next", t.next]]
+  const index = episodes.indexOf(episode);
+  const neighbors = [[episodes[index - 1], "prev", t.previous], [episodes[index + 1], "next", t.next]]
     .filter(([other]) => other).map(([other, rel, label]) =>
       `<a rel="${rel}" href="${url(comicRoute(locale, other.id))}"><small>${label}</small><strong>${escape(other[locale].title)}</strong>${arrow("right")}</a>`).join("");
   const main = `<main class="comic-reader" id="main">
@@ -136,7 +144,11 @@ export function renderComicReader(chapter, episode, locale, url, sheet) {
     </header>
     ${sheet ? `<ol class="comic-panels" aria-label="${t.story}">${frames}</ol>` :
       `<aside class="comic-local-preview"><p>${t.preview}</p><pre><code>npm run comics:fetch
-npm run build</code></pre><a href="${escape(comicAssets.url)}">${t.bundle} ${arrow("down")}</a></aside>`}
+npm run comics:fetch-source
+npm ci --prefix comics/lettering
+npm exec --prefix comics/lettering -- playwright install --only-shell chromium
+npm run comics:render
+npm run build -- --require-comics</code></pre></aside>`}
     <nav class="comic-neighbors" aria-label="${t.neighbors}">${neighbors}</nav>
   </main>`;
   return layout({ locale, route: comicRoute(locale, episode.id), kind: "comic", title: item.title, description: item.summary }, url, main);

@@ -307,16 +307,16 @@ iframe 内嵌它。跨源页面无法由 Grasp 注入脚本,参考实现在**沙
 - 脚本在页内画 Pick 操作条(Shadow DOM)。没有对话抽屉时,点选暂存在页内
   (最多 20 条,存 `sessionStorage`,同标签页整页跳转后仍在)。
 - **对话抽屉**:Grasp 打开预览时在片段里带一次性票据
-  `#__grasp_embed&run=<runId>&node=<nodeId>&ticket=<ticket>&theme=<dark|light>&lang=<zh-CN|en>`(票据 60 秒,只能兑换一次;
+  `#__grasp_embed&sessionId=<sessionId>&ticket=<ticket>&theme=<dark|light>&lang=<zh-CN|en>`(票据 60 秒,只能兑换一次;
   `theme` / `lang` 是打开时 Grasp 的主题和界面语言)。
-  脚本读到后立即从地址栏去掉,再请求同域 `GET /__grasp/embed-origin?ticket=&node=`。
-  注入层用沙箱环境里的 `GRASP_ARTIFACT_URL` / `GRASP_ARTIFACT_TOKEN` 调
-  `GET <GRASP_ARTIFACT_URL>/embed-origin?ticket=&nodeId=`(Bearer run token,不消耗票据),
-  只在 Grasp 确认后返回 `{origin, runId, nodeId}`;缺凭证、票据无效或 origin 不是纯
-  `http(s)://host[:port]` 时一律 404,脚本退回无抽屉模式。抽屉的 origin 只信这一步的
+  脚本读到后立即从地址栏去掉,再请求同域 `GET /__grasp/embed-origin?ticket=&sessionId=`。
+  注入层通过会话端点的 `/embed-origin` 校验票据。共享项目运行时通过 Grasp 的
+  `GET /embed-api/origin/<sessionId>?ticket=<ticket>` 校验。查询不消耗票据。
+  只在 Grasp 确认票据属于所请求会话时返回 `{origin, sessionId, kind}`。
+  校验失败时返回 404。抽屉只使用平台校验过的
   结果,不信 URL。
-- 抽屉是 Shadow DOM 里右侧的 iframe:`<origin>/embed/runs/<runId>/nodes/<nodeId>/chat#ticket=<ticket>&theme=<theme>`。
-  该页用票据换对话凭证后存在自己的 `localStorage`;`{origin, run, node, open, theme, lang}` 存在应用页的
+- 抽屉是 Shadow DOM 里右侧的 iframe:`<origin>/embed/sessions/<sessionId>/chat#ticket=<ticket>&theme=<theme>`。
+  该页用票据换对话凭证后存在自己的 `localStorage`;`{origin, sessionId, open, theme, lang}` 存在应用页的
   `localStorage`(不含票据)。同一浏览器里整页跳转、新标签和关掉再打开同一地址都会用已存凭证重建抽屉。
 - **直接打开预览地址**:地址栏没有票据、也没有同一浏览器里仍有效的抽屉凭证时,不建抽屉,也不会自己去要票据。
   右下角「取点」「对话」照常显示但禁用,悬停提示从 Grasp 预览页重新打开。票据只由登录后的 Grasp 在点击地址或
@@ -329,9 +329,8 @@ iframe 内嵌它。跨源页面无法由 Grasp 注入脚本,参考实现在**沙
   (就绪时也发一次)。抽屉页只跟随显示,不改用户在 Grasp 里保存的主题。
 - 语言反过来由抽屉决定:就绪时和 Grasp 界面语言变化时,抽屉向页面发 `{type:'grasp-embed:lang', lang}`,
   操作条和 Live 浮层随之切换中英文。没有收到时依次用片段里的 `lang`、已存的抽屉记录、浏览器语言。
-- 抽屉只能对话,不能确认/驳回;这些仍在 Grasp 页面完成。
 - 对改写的 HTML,注入层保留 CSP 响应头和页面内的 CSP `<meta>`。新增许可限于预览脚本、
-  带 nonce 的 Grasp 样式、同域 `/__grasp/embed-origin` 和当前运行的 `/embed/runs/<runId>/nodes/` iframe 路径。
+  带 nonce 的 Grasp 样式、同域 `/__grasp/embed-origin` 和Grasp 的 `/embed/sessions/` iframe 路径。
   浏览器所用的 Grasp 域由票据校验。应用的 `frame-ancestors` 等指令及报告策略继续生效。
   CSP 响应头含 `sandbox` 或有效策略明确禁用脚本时,注入层跳过该 HTML。
 - 回环(应用 ← 注入进程)走 OUTPUT,不进 PREROUTING,不会环。

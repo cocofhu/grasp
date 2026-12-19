@@ -29,18 +29,17 @@ const headerEmbedRequest = "X-Grasp-Embed"
 
 type embedTicketResponse struct {
 	Ticket    string    `json:"ticket"`
-	RunID     string    `json:"runId"`
-	NodeID    string    `json:"nodeId"`
+	SessionID string    `json:"sessionId"`
 	ExpiresAt time.Time `json:"expiresAt"`
 }
 
 // directPreviewOrigin returns the active direct preview origin ("" when none).
 // Only this page may frame the chat drawer.
-func (h *Handlers) directPreviewOrigin(runID, nodeID string) string {
+func (h *Handlers) directPreviewOrigin(sessionID string) string {
 	if h.MCP == nil {
 		return ""
 	}
-	p, ok := h.MCP.ActivePreview(runID, nodeID)
+	p, ok := h.MCP.ActivePreview(sessionID)
 	if !ok || p.Mode != mcp.PreviewModeDirect || !h.privatePreviewBound(p) {
 		return ""
 	}
@@ -71,7 +70,7 @@ func (h *Handlers) issueEmbedTicket(c *gin.Context, claims shareapi.EmbedClaims)
 		writeError(c, errEmbedTicketFailed)
 		return
 	}
-	c.JSON(http.StatusOK, embedTicketResponse{Ticket: ticket, RunID: claims.RunID, NodeID: claims.NodeID, ExpiresAt: exp})
+	c.JSON(http.StatusOK, embedTicketResponse{Ticket: ticket, SessionID: claims.SessionID, ExpiresAt: exp})
 }
 
 var sameOriginRequest = previewrouting.SameOriginRequest
@@ -113,53 +112,48 @@ func (h *Handlers) RedeemEmbedSession(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{
 		"token":     token,
 		"kind":      claims.Kind,
-		"runId":     claims.RunID,
-		"nodeId":    claims.NodeID,
+		"sessionId": claims.SessionID,
+
 		"expiresAt": exp,
 	})
 }
 
 // EmbedChatPage serves the SPA for the drawer, artifact modal, and image frame.
-// Only the node's registered direct preview origins may frame it.
-// GET /embed/runs/:runId/nodes/:nodeId/chat
-// GET /embed/runs/:runId/nodes/:nodeId/artifacts
-// GET /embed/runs/:runId/nodes/:nodeId/image
-// GET /embed/runs/:runId/nodes/:nodeId/demo
+// Only the session's registered direct preview origins may frame it.
+// GET /embed/sessions/:sessionId/chat
+// GET /embed/sessions/:sessionId/artifacts
+// GET /embed/sessions/:sessionId/image
+// GET /embed/sessions/:sessionId/demo
 func (h *Handlers) EmbedChatPage(c *gin.Context) {
-	previewrouting.ServeEmbedPage(c, h.directPreviewOrigin(mcpSessionParam(c), c.Param("nodeId")))
+	previewrouting.ServeEmbedPage(c, h.directPreviewOrigin(c.Param("sessionId")))
 }
 
 // MCPEmbedOrigin lets the sandbox learn which Grasp origin serves the drawer
 // for a ticket, without consuming it.
-// GET /mcp/sessions/:sessionId/embed-origin?ticket=&nodeId=
+// GET /mcp/sessions/:sessionId/embed-origin?ticket=
 func (h *Handlers) MCPEmbedOrigin(c *gin.Context) {
-	runID := mcpSessionParam(c)
-	if h.MCP == nil || !h.MCP.AuthorizeRun(runID, bearer(c.GetHeader("Authorization"))) {
+	sessionID := c.Param("sessionId")
+	if h.MCP == nil || !h.MCP.AuthorizeSession(sessionID, bearer(c.GetHeader("Authorization"))) {
 		writeError(c, errAuthenticationRequired)
 		return
 	}
-	h.writeEmbedTicketOrigin(c, runID, strings.TrimSpace(c.Query("nodeId")))
+	h.writeEmbedTicketOrigin(c, sessionID)
 }
 
 // EmbedTicketOrigin supports the sandbox injector when no artifact MCP
 // credential was provisioned. The one-shot ticket is already a bearer for
-// the drawer. This endpoint only reads its origin, scoped to the run and node.
+// the drawer. This endpoint only reads its origin, scoped to the session.
 func (h *Handlers) EmbedTicketOrigin(c *gin.Context) {
 	c.Header("Cache-Control", "no-store")
-	nodeID := strings.TrimSpace(c.Query("nodeId"))
-	if nodeID == "" {
-		writeLegacyError(c, errEmbedTicketInvalid, "invalid_ticket", nil)
-		return
-	}
-	h.writeEmbedTicketOrigin(c, mcpSessionParam(c), nodeID)
+	h.writeEmbedTicketOrigin(c, c.Param("sessionId"))
 }
 
-func (h *Handlers) writeEmbedTicketOrigin(c *gin.Context, runID, nodeID string) {
+func (h *Handlers) writeEmbedTicketOrigin(c *gin.Context, sessionID string) {
 	if h.Embed == nil {
 		writeError(c, errEmbedUnavailable)
 		return
 	}
-	body, ok := previewrouting.TicketOrigin(c, h.Embed, runID, nodeID)
+	body, ok := previewrouting.TicketOrigin(c, h.Embed, sessionID)
 	if !ok {
 		writeLegacyError(c, errEmbedTicketInvalid, "invalid_ticket", nil)
 		return

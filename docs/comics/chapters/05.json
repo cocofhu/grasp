@@ -77,22 +77,22 @@
       "id": "084",
       "zh-CN": {
         "title": "副本 ≠ 原件",
-        "summary": "沙箱只改 Git 工作副本，没你批准推送远端纹丝不动！",
+        "summary": "改动发生在 Git 工作副本，推送才会影响远端。",
         "dialogue": [
           [["DeepSeek娘", "慢着！它改的是我笔记本，还是GitHub主源码？！"]],
-          [["Claude娘", "都不是！沙箱只拷了一份工作副本，原件稳锁远端！"]],
-          [["DeepSeek娘", "只有我检查满意批准推送，变更才会正式回远端？"]],
-          [["Claude娘", "副本随便改、原件绝不伤，没你点头一根毛不动！"]]
+          [["Claude娘", "都不是！沙箱只拷了一份工作副本，推送才改远端！"]],
+          [["DeepSeek娘", "要先检查变更，再决定是否推送到远端？"]],
+          [["Claude娘", "记得检查差异，再推到自己的分支！"]]
         ]
       },
       "en": {
         "title": "Working Copy ≠ Original",
-        "summary": "Sandboxes only edit a Git copy—your remote stays untouched until approved!",
+        "summary": "Sandbox edits affect a Git working copy until pushed.",
         "dialogue": [
           [["DeepSeek-chan", "Hold on! Is it rewriting my laptop or our main GitHub repo?!"]],
-          [["Claude-chan", "Neither! Sandboxes only clone a working copy—the original stays locked remotely!"]],
-          [["DeepSeek-chan", "Changes only go back to GitHub after I review and approve pushing?"]],
-          [["Claude-chan", "Edit the copy freely, protect the original—nothing moves without your nod!"]]
+          [["Claude-chan", "The sandbox clones a working copy. A push updates the remote."]],
+          [["DeepSeek-chan", "So I should review the changes before pushing to GitHub?"]],
+          [["Claude-chan", "Check the diff, then push to your own branch!"]]
         ]
       }
     },
@@ -116,29 +116,6 @@
           [["Claude-chan", "Use Grasp! Every task gets its own isolated sandbox—zero interference!"]],
           [["DeepSeek-chan", "I broke the deps... did I blow up your workspace too?!"], ["GPT-chan", "Not even a scratch over here~"]],
           [["Claude-chan", "Only the temporary sandbox broke—your local code stays completely spotless!"]]
-        ]
-      }
-    },
-    {
-      "id": "086",
-      "zh-CN": {
-        "title": "同流程接力棒",
-        "summary": "跨运行严隔离、同工作流共沙箱，实现测试无缝传接力！",
-        "dialogue": [
-          [["DeepSeek娘", "每个任务都隔离，那写码没提交，测试节点咋看得到？"]],
-          [["GLM娘", "同一次工作流所有节点共用同一间沙箱，直接接力！"]],
-          [["DeepSeek娘", "不用每步提交拉取，整条产线共用一张桌传接力棒！"]],
-          [["Claude娘", "跨运行严隔离、同流程共工作台，隔离接力两不误！"]]
-        ]
-      },
-      "en": {
-        "title": "Relay Baton in One Flow",
-        "summary": "Isolated across runs, shared within one workflow—dev and QA hand off seamlessly!",
-        "dialogue": [
-          [["DeepSeek-chan", "If tasks are isolated, how does Test see my uncommitted code?"]],
-          [["GLM-chan", "Every node in the same workflow run shares one sandbox—seamless relay!"]],
-          [["DeepSeek-chan", "No committing and pulling every step—the whole pipeline shares one desk!"]],
-          [["Claude-chan", "Isolated across runs, shared inside one flow—best of both worlds!"]]
         ]
       }
     },
@@ -271,12 +248,12 @@
       },
       "en": {
         "title": "Least-Privilege Repo Access",
-        "summary": "Sandboxes can't see internal or ungranted repos—credentials inject per run only!",
+        "summary": "Sandboxes can't see internal or ungranted repos—use scoped credentials!",
         "dialogue": [
           [["Grok-chan", "What if a rogue sandbox sneaks over the network into other private repos?"]],
-          [["Claude-chan", "Zero chance! By default it's blind—only your approved per-run credential goes in!"]],
+          [["Claude-chan", "Zero chance! By default it's blind—use only the credentials needed for the repo!"]],
           [["Qwen-chan", "No skeleton keys—it only unlocks the exact door you hand it!"]],
-          [["Claude-chan", "Registered on demand, injected per run—least privilege down to the crack!"]]
+          [["Claude-chan", "Registered on demand, injected when needed—least privilege down to the crack!"]]
         ]
       }
     },
@@ -307,21 +284,21 @@
       "id": "094",
       "zh-CN": {
         "title": "关标签页≠拆工作台",
-        "summary": "关网页不拆沙箱，主动停关取消或回收才释放！",
+        "summary": "关网页不拆沙箱，停止沙箱或回收才释放！",
         "dialogue": [
           [["DeepSeek娘", "不敢切标签页也不敢关网页开会，怕沙箱当场自毁！"]],
           [["GPT娘", "放心去开会，关标签页绝不等于拆工作台！"]],
-          [["千问娘", "仅主动停止、关闭、取消，或E2B空闲回收才会释放！"]],
+          [["千问娘", "停止沙箱或E2B空闲回收才会释放！"]],
           [["GPT娘", "别当人肉监视器，该开会开会，后台稳稳干完。"]]
         ]
       },
       "en": {
         "title": "Closing Tabs Won't Kill It",
-        "summary": "Closing tabs keeps sandboxes alive—only Stop, Close, Cancel, or E2B idle releases them!",
+        "summary": "Closing tabs keeps sandboxes alive—stop the sandbox when done!",
         "dialogue": [
           [["DeepSeek-chan", "I daren't switch tabs or go to my meeting—won't the sandbox self-destruct?!"]],
           [["GPT-chan", "Go to your meeting—closing a browser tab never tears down the sandbox!"]],
-          [["Qwen-chan", "Only Stop, Close, Cancel Run, or E2B idle timeout ever releases a sandbox!"]],
+          [["Qwen-chan", "Stop the sandbox directly, or let E2B reclaim it when idle!"]],
           [["GPT-chan", "Stop babysitting progress bars—attend your meeting while it finishes steadily."]]
         ]
       }

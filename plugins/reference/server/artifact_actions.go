@@ -58,7 +58,7 @@ func searchArtifacts(ctx context.Context, artifacts artifactapi.ReferenceReader,
 	items := make([]artifactCandidate, 0, len(page.Items))
 	for _, a := range page.Items {
 		items = append(items, artifactCandidate{Kind: api.ArtifactReference, Target: a.ID, Title: a.Name, FileKind: a.Kind,
-			Source: cmp.Or(a.RunTitle, a.RunID)})
+			Source: cmp.Or(a.SessionTitle, a.SessionID)})
 	}
 	return conversationwire.SearchResult{Lane: string(api.ArtifactLane), Items: items, Total: &page.Total, NextPage: page.NextPage,
 		Source: string(conversationwire.ReferenceSearchSourceSearch)}, nil
@@ -121,8 +121,7 @@ func readArtifact(ctx context.Context, artifacts artifactapi.ReferenceAccess, re
 }
 
 func artifactDownload(refID string) string {
-	// Solo configures grasp-tool in mcp.json even when it does not set the
-	// workflow environment variables. Use either source without printing credentials.
+	// Read the session endpoint from the environment or the tool configuration.
 	return fmt.Sprintf(`python3 - <<'PY'
 import json, os, shutil, tempfile, urllib.request
 from pathlib import Path

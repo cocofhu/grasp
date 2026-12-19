@@ -7,22 +7,22 @@ import (
 )
 
 type conversationHistoryFake struct {
-	runID string
-	req   ConversationHistoryRequest
-	calls int
-	err   error
+	sessionID string
+	req       ConversationHistoryRequest
+	calls     int
+	err       error
 }
 
-func (f *conversationHistoryFake) ReadConversationHistory(runID string, req ConversationHistoryRequest) (ConversationHistoryPage, error) {
+func (f *conversationHistoryFake) ReadConversationHistory(sessionID string, req ConversationHistoryRequest) (ConversationHistoryPage, error) {
 	f.calls++
-	f.runID, f.req = runID, req
+	f.sessionID, f.req = sessionID, req
 	return ConversationHistoryPage{ConversationID: "current-thread", HistoryVersion: "snapshot", Messages: []ConversationHistoryMessage{{ID: "original", Role: "user", Content: "保留圆角要求"}}}, f.err
 }
 
 func TestGetHistoryAuthorizesScopeAndValidatesInput(t *testing.T) {
 	h := NewHost(&memStore{})
 	token := grantScope(h, "current")
-	h.SetActiveNode("current", "solo", capsHistory, "")
+	h.SetActiveSession("current", capsHistory, "")
 	f := &conversationHistoryFake{}
 	h.SetConversationHistoryProvider(f)
 	for _, tc := range []struct {
@@ -47,7 +47,7 @@ func TestGetHistoryAuthorizesScopeAndValidatesInput(t *testing.T) {
 		t.Fatalf("unauthorized input reached provider: %d", f.calls)
 	}
 	text, failed := h.runTool("current", token, "get_history", nil)
-	if failed || !strings.Contains(text, "保留圆角要求") || f.runID != "current" || f.req.View != "summary" || f.req.Limit != 20 {
+	if failed || !strings.Contains(text, "保留圆角要求") || f.sessionID != "current" || f.req.View != "summary" || f.req.Limit != 20 {
 		t.Fatalf("default request: %s %+v", text, f)
 	}
 	text, failed = h.runTool("current", token, "get_history", map[string]any{"view": "messages", "cursor": "opaque", "limit": 3})
@@ -66,11 +66,11 @@ func TestGetHistoryAuthorizesScopeAndValidatesInput(t *testing.T) {
 
 func TestGetHistoryIsListedOnlyForSoloWithProvider(t *testing.T) {
 	h := NewHost(&memStore{})
-	const runID = "solo-current"
-	grantScope(h, runID)
-	h.SetActiveNode(runID, "solo", capsHistory, "")
+	const sessionID = "solo-current"
+	grantScope(h, sessionID)
+	h.SetActiveSession(sessionID, capsHistory, "")
 	listed := func() bool {
-		for _, tool := range h.listedTools(runID) {
+		for _, tool := range h.listedTools(sessionID) {
 			if tool["name"] == "get_history" {
 				annotations, _ := tool["annotations"].(map[string]any)
 				if annotations["readOnlyHint"] != true || annotations["destructiveHint"] != false || annotations["idempotentHint"] != true || annotations["openWorldHint"] != false {
@@ -88,7 +88,7 @@ func TestGetHistoryIsListedOnlyForSoloWithProvider(t *testing.T) {
 	if !listed() {
 		t.Fatal("Solo cannot discover history")
 	}
-	h.SetActiveNode(runID, "solo", nil, "")
+	h.SetActiveSession(sessionID, nil, "")
 	if listed() {
 		t.Fatal("history advertised after revocation")
 	}

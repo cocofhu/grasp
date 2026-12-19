@@ -9,8 +9,8 @@ import (
 	"github.com/cocofhu/grasp/internal/repository"
 )
 
-// SoloArtifactRunPrefix reserves the run namespace used by resident Solo sandboxes.
-const SoloArtifactRunPrefix = "solo-"
+// SoloSessionPrefix identifies newly created conversations.
+const SoloSessionPrefix = "solo-"
 
 type (
 	RepoChoice  = repository.RepoChoice
@@ -127,8 +127,7 @@ type MessageReference struct {
 	Access    ReferenceAccess `json:"access,omitempty"`
 	Error     string          `json:"error,omitempty"`
 	CreatedAt time.Time       `json:"createdAt"`
-	// UserID is the sender on workflow run turns. Server only: it is carried
-	// in memory and persisted through RunReference, never in client JSON.
+	// UserID is resolved from the owning session on the server.
 	UserID string `json:"-"`
 }
 

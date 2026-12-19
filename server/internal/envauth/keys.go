@@ -3,6 +3,9 @@ package envauth
 import "strings"
 
 const (
+	// The sandbox gateway controls these settings.
+	BridgePasswordEnv   = "ACP_BRIDGE_PASSWORD"
+	EnvRepoAuthors      = "GIT_REPO_AUTHORS"
 	EnvACPBridgeModel   = "ACP_BRIDGE_MODEL"
 	EnvGitHubToken      = "GITHUB_TOKEN"
 	EnvGitLabToken      = "GITLAB_TOKEN"
@@ -35,20 +38,14 @@ func IsSecretEnvKey(k string) bool {
 }
 
 // IsPlatformReservedEnvKey reports env keys the platform injects into every
-// sandbox (run coordinates, platform MCP endpoints/tokens, layout, passwords).
+// sandbox (platform MCP endpoints/tokens, layout, passwords).
 // User-managed credentials must never shadow them.
 func IsPlatformReservedEnvKey(k string) bool {
 	switch k {
-	case "GRASP_RUN_ID", "GRASP_NODE_ID", "CONFIG_ROOT", "AGENT_PROVIDER",
-		"ROOT_PASSWORD", "ACP_BRIDGE_PASSWORD":
+	case "CONFIG_ROOT", "AGENT_PROVIDER", "ROOT_PASSWORD", BridgePasswordEnv:
 		return true
 	}
-	for _, prefix := range []string{"GRASP_ARTIFACT_"} {
-		if strings.HasPrefix(k, prefix) {
-			return true
-		}
-	}
-	return false
+	return strings.HasPrefix(k, "GRASP_ARTIFACT_")
 }
 
 // OverlayEnv merges shared (base) and agent (overlay) env; Agent wins per key.
@@ -84,7 +81,7 @@ func StripSecretEnvKeys(env map[string]string) map[string]string {
 
 // SecretEnvKeys lists env keys that may only be supplied by workspace
 // credentials: the credential preset keys plus the CLI auth keys they map to.
-// Agent env, shared Agent env, run env and platform sandbox.env never carry them.
+// Agent env, shared Agent env and platform sandbox.env never carry them.
 func SecretEnvKeys() []string {
 	out := make([]string, 0, len(credentialEnvKeys)+len(cliAuthEnvKeys))
 	out = append(out, credentialEnvKeys...)

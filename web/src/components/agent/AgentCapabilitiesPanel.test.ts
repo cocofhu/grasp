@@ -4,7 +4,7 @@ import { mount } from '@vue/test-utils'
 import { reactive } from 'vue'
 import { describe, expect, it } from 'vitest'
 import common from '@/locales/zh-CN/common.json'
-import nodes from '@/locales/zh-CN/nodes.json'
+import capabilityLabels from '@/locales/zh-CN/agentCapabilities.json'
 import pages from '@/locales/zh-CN/pages.json'
 import type { AgentCapabilities } from '@/lib/api/apiTypes'
 import type { AgentStudioDraft } from '@/lib/agent/agentStudioDraft'
@@ -15,7 +15,7 @@ function mountPanel(capabilities: AgentCapabilities | null) {
   const i18n = createI18n({
     legacy: false,
     locale: 'zh-CN',
-    messages: { 'zh-CN': { ...common, ...nodes, ...pages } },
+    messages: { 'zh-CN': { ...common, ...capabilityLabels, ...pages } },
   })
   const wrapper = mount(AgentCapabilitiesPanel, { props: { draft }, global: { plugins: [i18n] } })
   return { wrapper, draft }

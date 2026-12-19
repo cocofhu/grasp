@@ -34,7 +34,7 @@ const (
 type ToolName string
 
 type Invocation struct {
-	RunID     string
+	SessionID string
 	Token     string
 	Arguments map[string]any
 }

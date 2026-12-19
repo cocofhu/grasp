@@ -11,7 +11,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import type { Component } from 'vue'
 import common from '@/locales/zh-CN/common.json'
 import pages from '@/locales/zh-CN/pages.json'
-import nodes from '@/locales/zh-CN/nodes.json'
+import capabilities from '@/locales/zh-CN/agentCapabilities.json'
 import nav from '@/locales/zh-CN/nav.json'
 
 const loaders = import.meta.glob('@/components/**/*.vue')
@@ -49,7 +49,7 @@ describe('component shallow mount coverage (vitest 4 remapping)', () => {
     const i18n = createI18n({
       legacy: false,
       locale: 'zh-CN',
-      messages: { 'zh-CN': { ...common, ...pages, ...nodes, ...nav } },
+      messages: { 'zh-CN': { ...common, ...pages, ...capabilities, ...nav } },
     })
     const router = createRouter({
       history: createMemoryHistory(),
@@ -60,7 +60,7 @@ describe('component shallow mount coverage (vitest 4 remapping)', () => {
     const pinia = createPinia()
 
     let mounted = 0
-    const skip = /MermaidDiagram|NodeOutputPanel|NovncPreviewPanel|HtmlPreview|WorkflowCanvas/
+    const skip = /MermaidDiagram|NovncPreviewPanel|HtmlPreview/
     for (const [path, load] of Object.entries(loaders)) {
       if (skip.test(path)) continue
       const mod = (await load()) as { default: Component }
@@ -75,13 +75,10 @@ describe('component shallow mount coverage (vitest 4 remapping)', () => {
             existingNames: [],
             agentName: 'a',
             workspace: { name: 'n', description: '', variables: [] },
-            gate: { id: 'g', nodeId: 'n', status: 'pending', actions: [] },
-            run: { id: 'r', status: 'running' },
             items: [],
             value: '',
             title: 't',
             diagram: { format: 'mermaid', source: 'graph TD;A-->B' },
-            nodeRun: { nodeId: 'n1', status: 'pending', outputs: {}, events: [], mcpCalls: [] },
           },
           global: {
             plugins: [i18n, pinia, router],

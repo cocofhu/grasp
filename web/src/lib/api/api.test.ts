@@ -100,7 +100,7 @@ describe('api req helpers', () => {
       .mockResolvedValueOnce(new Response('zip', { status: 200 }))
       .mockResolvedValueOnce(jsonResponse(agent))
       .mockResolvedValueOnce(jsonResponse([]))
-      .mockResolvedValueOnce(jsonResponse({ id: 1, name: 's', profile: 'a1', purpose: 'solo', status: 'running', createdAt: 't', updatedAt: 't', containerStatus: 'up', busy: false, connected: true, hasCodeServer: true, hasAcp: true }))
+      .mockResolvedValueOnce(jsonResponse({ id: 1, name: 's', profile: 'a1', status: 'running', createdAt: 't', updatedAt: 't', containerStatus: 'up', busy: false, connected: true, hasCodeServer: true, hasAcp: true }))
       .mockResolvedValueOnce(jsonResponse({ status: 'ok' }))
       .mockResolvedValueOnce(jsonResponse({ destroyed: 1, skipped: 0 }))
       .mockResolvedValueOnce(
@@ -110,13 +110,13 @@ describe('api req helpers', () => {
         jsonResponse({ items: [{ id: 'art' }], total: 1, page: 1, pageSize: 20, hasMore: false }),
       )
       .mockResolvedValueOnce(jsonResponse({ id: 'art', content: 'x' }))
-      .mockResolvedValueOnce(jsonResponse([{ artifactId: 'art', revision: 1, nodeId: 'n', sizeBytes: 1, createdAt: 't' }]))
+      .mockResolvedValueOnce(jsonResponse([{ artifactId: 'art', revision: 1, sizeBytes: 1, createdAt: 't' }]))
       .mockResolvedValueOnce(jsonResponse({ artifactId: 'art', revision: 1, content: 'old' }))
       .mockResolvedValueOnce(new Response(null, { status: 204 }))
       .mockResolvedValueOnce(jsonResponse({ content: 'log', live: true, found: true }))
       .mockResolvedValueOnce(jsonResponse({ preview: null }))
       .mockResolvedValueOnce(jsonResponse({ issues: [] }))
-      .mockResolvedValueOnce(jsonResponse({ id: 'i1', runId: 'r', nodeId: 'n', body: 'b', status: 'open', createdAt: 't' }))
+      .mockResolvedValueOnce(jsonResponse({ id: 'i1', sessionId: 'r', body: 'b', status: 'open', createdAt: 't' }))
       .mockResolvedValueOnce(jsonResponse({ status: 'ok' }))
       .mockResolvedValueOnce(jsonResponse({ status: 'ok', ready: true }))
       .mockResolvedValueOnce(jsonResponse({ items: [] }))
@@ -150,10 +150,10 @@ describe('api req helpers', () => {
       /\/artifacts\?sessionId=s&q=x&page=1&pageSize=10$/,
     )
     await expect(
-      api.listArtifacts({ sessionId: 's', page: 1, pageSize: 20, groupBy: 'run' }),
+      api.listArtifacts({ sessionId: 's', page: 1, pageSize: 20, groupBy: 'session' }),
     ).resolves.toMatchObject({ total: 1 })
     expect(String(fetchMock.mock.calls.at(-1)?.[0])).toMatch(
-      /\/artifacts\?sessionId=s&groupBy=run&page=1&pageSize=20$/,
+      /\/artifacts\?sessionId=s&groupBy=session&page=1&pageSize=20$/,
     )
     await expect(api.artifactContent('art')).resolves.toMatchObject({ id: 'art' })
     await expect(api.artifactVersions('art')).resolves.toMatchObject([{ revision: 1 }])
@@ -216,7 +216,7 @@ describe('api req helpers', () => {
 })
 
 describe('artifacts', () => {
-  it('packRunArtifacts downloads zip with credentials and filename', async () => {
+  it('packSessionArtifacts downloads zip with credentials and filename', async () => {
     fetchMock.mockResolvedValueOnce(
       new Response(new Blob(['PK']), {
         status: 200,
@@ -226,7 +226,7 @@ describe('artifacts', () => {
         },
       }),
     )
-    const result = await api.packRunArtifacts('run-1')
+    const result = await api.packSessionArtifacts('run-1')
     expect(result.filename).toBe('Demo-artifacts.zip')
     expect(result.blob).toBeInstanceOf(Blob)
     const call = fetchMock.mock.calls[0]

@@ -9,12 +9,12 @@
   "routes": [
     "/api/solo/sessions/:id/preview",
     "/api/solo/sessions/:id/preview-issues",
-    "/preview/:runId/:nodeId/:port",
+    "/preview/:sessionId/:port",
     "/preview-pick.js"
   ],
   "tables": [
     "PreviewIssue",
-    "RunPreviewPort"
+    "SessionPreviewPort"
   ],
   "deps": [
     "agentcatalog",

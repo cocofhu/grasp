@@ -28,16 +28,3 @@ func InferWriteArtifactKind(name string) string {
 		return "markdown"
 	}
 }
-
-// Historical feedback-ledger file names. Lists, search, and reads treat these
-// as absent. The names stay recognizable so leftover rows are not shown.
-const (
-	FeedbackIndexArtifactName = "feedback_index.json"
-	FeedbackArtifactPrefix    = "feedback."
-)
-
-// IsFeedbackArtifactName reports whether name is a historical feedback-ledger file.
-func IsFeedbackArtifactName(name string) bool {
-	name = strings.TrimSpace(name)
-	return name == FeedbackIndexArtifactName || strings.HasPrefix(name, FeedbackArtifactPrefix)
-}

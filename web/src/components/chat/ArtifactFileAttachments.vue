@@ -7,7 +7,7 @@ import { fileBadge, sizeLabel } from '@/lib/shared/artifactBadge'
 import AppModal from '@/components/ui/AppModal.vue'
 import Icon from '@/components/ui/Icon.vue'
 import LazyMedia from '@/components/ui/LazyMedia.vue'
-import ArtifactFilePreview from '@/components/run/ArtifactFilePreview.vue'
+import ArtifactFilePreview from '@/components/conversation/ArtifactFilePreview.vue'
 import FileTypeIcon from './FileTypeIcon.vue'
 import { startReferenceDrag } from '@/lib/solo/referenceDrag'
 

@@ -34,7 +34,7 @@ func TestSandboxAudioEarlyFailures(t *testing.T) {
 	fg := sandboxtest.New(t)
 	mgr := sandbox.NewManager(fg.Client(), sandbox.ManagerOptions{InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace"})
 	skills := agentcatalogtest.New(t.TempDir())
-	hostMCP := mcp.NewHost(artifact.NewLegacyService(db))
+	hostMCP := mcp.NewHost(mcp.NewArtifactStore(artifact.New(db, 0).API()))
 	sbx := resident.New(db, mgr, skills, hostMCP, resident.Options{Max: 2, IdleTTL: time.Minute}, ledgertest.Writer(db))
 	bsvc := browser.New(&nopSandboxExec{}, browser.Config{})
 
@@ -43,7 +43,7 @@ func TestSandboxAudioEarlyFailures(t *testing.T) {
 	r.GET("/a-nil-sbx/:sandboxId", (&Handlers{Browser: bsvc}).SandboxAudio)
 	r.GET("/a/:sandboxId", (&Handlers{Browser: bsvc, Sbx: sbx}).SandboxAudio)
 
-	stopped := models.Sandbox{Name: "sb-stopped", Purpose: "solo", Status: "stopped"}
+	stopped := models.Sandbox{Name: "sb-stopped", ProjectID: new("audio"), ProjectOwner: "alice", Status: "stopped"}
 	if err := db.Create(&stopped).Error; err != nil {
 		t.Fatal(err)
 	}

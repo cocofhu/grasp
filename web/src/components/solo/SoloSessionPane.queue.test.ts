@@ -24,7 +24,6 @@ vi.mock('vue-router', () => ({
 vi.mock('@/lib/api/api', () => ({
   blobContentUrl: (ref: string) => `/api/blobs/${ref.slice(5)}`,
   api: {
-    runArtifacts: vi.fn(async () => []),
     searchSoloReferences: vi.fn(async () => ({ lane: 'solo', items: [] })),
   },
 }))
@@ -43,7 +42,7 @@ vi.mock('@/lib/solo/useSoloSessions', () => ({ useSoloSessions: () => ({ session
 vi.mock('@/lib/solo/useSoloChat', () => ({
   useSoloChat: () => ({
     session: ref({
-      id: 's1', title: 'Solo', agentName: 'Coder', status: 'running', artifactRunId: '', projectId: 'shop',
+      id: 's1', title: 'Solo', agentName: 'Coder', status: 'running', projectId: 'shop',
       repos: [{ position: 0, repositoryId: 'p1', name: 'web', repoUrl: 'https://github.com/acme/web.git', repoDirName: 'web', branch: 'main' }],
     }),
     turns: ref([]),

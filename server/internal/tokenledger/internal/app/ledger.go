@@ -26,7 +26,7 @@ type Entry struct {
 	Source    models.TokenLedgerSource
 	Phase     models.TokenLedgerPhase
 	Status    models.TokenLedgerStatus
-	ThreadID  string
+	SessionID string
 	SandboxID uint
 	Usage     *models.TokenUsage
 	ByModel   models.TokenUsageByModel
@@ -89,7 +89,7 @@ func Rows(e Entry) []store.TokenUsageEvent {
 			Source:           e.Source,
 			Phase:            e.Phase,
 			Status:           status,
-			ThreadID:         e.ThreadID,
+			SessionID:        e.SessionID,
 			SandboxID:        e.SandboxID,
 			ModelKey:         key,
 			ModelSource:      b.Source,
@@ -104,7 +104,7 @@ func Rows(e Entry) []store.TokenUsageEvent {
 		// An explicit all-zero report still marks usage as reported (UI shows 0, not —).
 		out = append(out, store.TokenUsageEvent{
 			CreatedAt: at, Source: e.Source, Phase: e.Phase, Status: status,
-			ThreadID:  e.ThreadID,
+			SessionID: e.SessionID,
 			SandboxID: e.SandboxID, ModelKey: models.TokenUsageModelUnknown,
 			ModelSource: models.TokenUsageSourceUnknown,
 		})
@@ -131,7 +131,7 @@ func Record(db *gorm.DB, e Entry) {
 	if e.ID == "" {
 		e.ID = uuid.NewString()
 	}
-	id := fmt.Sprintf("%x", sha256.Sum256([]byte(string(e.Source)+"\x00"+e.ThreadID+"\x00"+e.ID)))
+	id := fmt.Sprintf("%x", sha256.Sum256([]byte(string(e.Source)+"\x00"+e.SessionID+"\x00"+e.ID)))
 	rows := Rows(e)
 	for i := range rows {
 
@@ -139,7 +139,7 @@ func Record(db *gorm.DB, e Entry) {
 	}
 	report := pendingReport{Receipt: store.TokenUsageReport{
 		ID: id, CreatedAt: e.At, Source: e.Source, Phase: e.Phase, Status: e.Status,
-		ThreadID: e.ThreadID, Reported: len(rows) > 0, Partial: e.Partial,
+		SessionID: e.SessionID, Reported: len(rows) > 0, Partial: e.Partial,
 	}, Rows: rows}
 	for _, row := range rows {
 		report.Receipt.Total += row.Total()

@@ -50,7 +50,7 @@ func newDesktopFixture(t *testing.T) *desktopFixture {
 	fg := sandboxtest.New(t)
 	mgr := sandbox.NewManager(fg.Client(), sandbox.ManagerOptions{InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace"})
 	agents := agentcatalogtest.New(t.TempDir())
-	sbx := resident.New(db, mgr, agents, mcp.NewHost(artifact.NewLegacyService(db)), resident.Options{Max: 2, IdleTTL: time.Minute}, ledgertest.Writer(db))
+	sbx := resident.New(db, mgr, agents, mcp.NewHost(mcp.NewArtifactStore(artifact.New(db, 0).API())), resident.Options{Max: 2, IdleTTL: time.Minute}, ledgertest.Writer(db))
 	f := &desktopFixture{db: db, clipboard: make(chan string, 1)}
 	f.h = &Handlers{Sbx: sbx, Agents: agents, Solo: solosession.NewSoloService(db, nil, agents, nil)}
 	f.r = gin.New()
@@ -139,7 +139,7 @@ func TestListMCPPresets(t *testing.T) {
 
 func TestSandboxDesktopStatusAndControl(t *testing.T) {
 	f := newDesktopFixture(t)
-	id := utoa(f.sandbox(t, models.Sandbox{Purpose: models.SandboxPurposeSolo}))
+	id := utoa(f.sandbox(t, models.Sandbox{}))
 
 	w := f.do(http.MethodGet, "/api/sandboxes/"+id+"/desktop", "alice", "")
 	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"mode":"desktop"`) {
@@ -164,8 +164,8 @@ func TestSandboxDesktopStatusAndControl(t *testing.T) {
 
 func TestSandboxDesktopRejects(t *testing.T) {
 	f := newDesktopFixture(t)
-	stopped := utoa(f.sandbox(t, models.Sandbox{Purpose: models.SandboxPurposeSolo, Status: "stopped"}))
-	running := utoa(f.sandbox(t, models.Sandbox{Purpose: models.SandboxPurposeSolo}))
+	stopped := utoa(f.sandbox(t, models.Sandbox{Status: "stopped"}))
+	running := utoa(f.sandbox(t, models.Sandbox{}))
 	cases := []struct {
 		method, path, body string
 		code               int
@@ -198,7 +198,7 @@ func TestSandboxDesktopRejects(t *testing.T) {
 func TestSandboxDesktopProjectOwnerOnly(t *testing.T) {
 	f := newDesktopFixture(t)
 
-	id := utoa(f.sandbox(t, models.Sandbox{Purpose: models.SandboxPurposeSolo}))
+	id := utoa(f.sandbox(t, models.Sandbox{}))
 
 	if w := f.do(http.MethodGet, "/api/sandboxes/"+id+"/desktop", "bob", ""); w.Code != http.StatusNotFound {
 		t.Fatalf("other user status %d", w.Code)
@@ -217,7 +217,7 @@ func TestSandboxDesktopProjectOwnerOnly(t *testing.T) {
 func TestDesktopClipboardWriterRequiresProjectOwner(t *testing.T) {
 	f := newDesktopFixture(t)
 
-	id := f.sandbox(t, models.Sandbox{Purpose: models.SandboxPurposeSolo})
+	id := f.sandbox(t, models.Sandbox{})
 	row, err := f.h.Sbx.ConnectionRecord(id)
 	if err != nil {
 		t.Fatal(err)
@@ -251,7 +251,7 @@ func TestDesktopClipboardWriterRequiresProjectOwner(t *testing.T) {
 	if _, err := opts.clipboardState(t.Context(), sandbox.DesktopClipboardState{}); err == nil {
 		t.Fatal("clipboard state must reject after the project owner changes")
 	}
-	if f.h.desktopClipboardOptions(&sandboxapi.ConnectionRecord{Solo: true}, "alice").setClipboard != nil {
+	if f.h.desktopClipboardOptions(&sandboxapi.ConnectionRecord{}, "alice").setClipboard != nil {
 		t.Fatal("Sandbox without an owner received a clipboard writer")
 	}
 }

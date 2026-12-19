@@ -39,7 +39,6 @@
       "name": "m4-live",
       "profile": "fixture-agent",
       "projectId": "project-101",
-      "purpose": "solo",
       "status": "running",
       "updatedAt": "2025-01-02T11:00:00Z"
     }
@@ -72,7 +71,6 @@
       "name": "m4-archived",
       "profile": "fixture-agent",
       "projectId": "project-102",
-      "purpose": "solo",
       "status": "stopped",
       "updatedAt": "2025-01-02T12:00:00Z"
     }
@@ -99,7 +97,6 @@
         "name": "m4-archived",
         "profile": "fixture-agent",
         "projectId": "project-102",
-        "purpose": "solo",
         "status": "stopped",
         "updatedAt": "2025-01-02T12:00:00Z"
       },
@@ -115,7 +112,6 @@
         "name": "m4-live",
         "profile": "fixture-agent",
         "projectId": "project-101",
-        "purpose": "solo",
         "status": "running",
         "updatedAt": "2025-01-02T11:00:00Z"
       }

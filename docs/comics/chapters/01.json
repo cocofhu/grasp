@@ -5,29 +5,6 @@
   "description": {"zh-CN": "Grasp 的用途、开源许可、常见成本和适用场景。", "en": "What Grasp does, when to use it, what it costs, and how it is licensed."},
   "episodes": [
     {
-      "id": "001",
-      "zh-CN": {
-        "title": "一句话交 PR",
-        "summary": "一句话进 Grasp，审批通过的 PR 出来！",
-        "dialogue": [
-          [["DeepSeek娘", "加个小按钮，拉会催测一周就没了！"]],
-          [["Claude娘", "用Grasp自托管！一句话进，自动问清写码跑测！"]],
-          [["DeepSeek娘", "写完不会一激动直接合进线上吧？"]],
-          [["GPT娘", "交付前必停门禁，等你拍板再交PR。"]]
-        ]
-      },
-      "en": {
-        "title": "One Sentence to PR",
-        "summary": "One sentence into Grasp, one approved PR out!",
-        "dialogue": [
-          [["DeepSeek-chan", "Just one tiny button, and meetings already ate my whole week!"]],
-          [["Claude-chan", "Self-host Grasp! Drop one sentence—it clarifies, codes, and tests automatically!"]],
-          [["DeepSeek-chan", "Wait—won't it get excited and merge straight into production?!"]],
-          [["GPT-chan", "It always stops at the gate—you approve, then it opens the PR."]]
-        ]
-      }
-    },
-    {
       "id": "002",
       "zh-CN": {
         "title": "代码不出云",
@@ -82,17 +59,17 @@
           [["千问娘", "加个导出CSV按钮，Grasp真能一条龙？"]],
           [["Gemini娘", "选列、出原型、写码跑测、给样例和Diff！"]],
           [["千问娘", "连样例表格都备齐了，PR也帮我交？"]],
-          [["Claude娘", "你点批准它交PR，苦活全归它！"]]
+          [["Claude娘", "你核对改动，再让它帮忙提PR！"]]
         ]
       },
       "en": {
         "title": "Add an Export Button",
-        "summary": "From columns and prototypes to tests and PRs, you just approve!",
+        "summary": "Check the CSV and tests before opening the PR.",
         "dialogue": [
           [["Qwen-chan", "Can Grasp really handle an Export CSV button end to end?"]],
           [["Gemini-chan", "Pick columns, preview UI, pass tests, then hand you CSV and Diff!"]],
           [["Qwen-chan", "Even a sample spreadsheet is ready—and it files the PR too?"]],
-          [["Claude-chan", "You tap Approve, it files the PR—AI does the heavy lifting!"]]
+          [["Claude-chan", "Review the changes and ask it to open the PR!"]]
         ]
       }
     },
@@ -123,22 +100,22 @@
       "id": "006",
       "zh-CN": {
         "title": "调度 Cursor",
-        "summary": "调度 Cursor 等工具，补齐沙箱审批和账单！",
+        "summary": "调度 Cursor 等工具，补齐沙箱、预览和账单！",
         "dialogue": [
           [["千问娘", "买了一堆编码会员，装Grasp要全扔吗？"]],
           [["GPT娘", "不替代，Grasp当它们的项目经理直接调度！"]],
           [["千问娘", "那Grasp自己忙活啥，光在旁边喊加油？"]],
-          [["Claude娘", "补齐沙箱、审批和账单，战力直接翻十倍！"]]
+          [["Claude娘", "补齐沙箱、预览和账单，战力直接翻十倍！"]]
         ]
       },
       "en": {
         "title": "Orchestrating Cursor & More",
-        "summary": "Orchestrate Cursor and friends with sandboxes, gates, and billing!",
+        "summary": "Orchestrate Cursor and friends with sandboxes, previews, and billing!",
         "dialogue": [
           [["Qwen-chan", "I paid for coding memberships—does Grasp make me toss them?"]],
           [["GPT-chan", "Never—Grasp acts as their project manager and dispatches them directly!"]],
           [["Qwen-chan", "Then what does Grasp actually do besides cheer from the sidelines?"]],
-          [["Claude-chan", "It adds sandboxes, approvals, and billing—10x stronger together!"]]
+          [["Claude-chan", "It adds sandboxes, previews, and billing—10x stronger together!"]]
         ]
       }
     },
@@ -148,7 +125,7 @@
         "title": "和 Dify 的区别",
         "summary": "Dify 是万金油，Grasp 是现成软件交付产线！",
         "dialogue": [
-          [["Grok娘", "不就画布连线嘛，拿Dify搭一套不行？"]],
+          [["Grok娘", "要做项目开发，拿Dify搭一套不行？"]],
           [["Claude娘", "Dify是万金油，Grasp专为软件交付而生！"]],
           [["DeepSeek娘", "拿通用工具拼这四样，胶水得写到退休吧！"]],
           [["Claude娘", "省下拼乐高功夫，直接开现成交付产线！"]]
@@ -158,7 +135,7 @@
         "title": "Grasp vs. Dify",
         "summary": "Dify is general-purpose; Grasp is a ready-made delivery line!",
         "dialogue": [
-          [["Grok-chan", "Just boxes and wires—can't I build this in Dify instead?"]],
+          [["Grok-chan", "Can't I put together the same development tools in Dify?"]],
           [["Claude-chan", "Dify is a Swiss Army knife; Grasp is purpose-built for shipping software!"]],
           [["DeepSeek-chan", "Gluing those four pieces in a generic tool would take forever!"]],
           [["Claude-chan", "Skip the DIY Lego glue—launch a real delivery line today!"]]
@@ -184,7 +161,7 @@
           [["DeepSeek-chan", "Should I launch Grasp just to fix one tiny typo?"]],
           [["Grok-chan", "Don't use a sledgehammer on a fly—fix tiny stuff locally!"]],
           [["DeepSeek-chan", "Rare honest advice! Then when does Grasp really shine?"]],
-          [["GPT-chan", "Real repos, team handoffs, and full dev-test-approve cycles—total game changer."]]
+          [["GPT-chan", "Real repos, team handoffs, and code reviews and tests—total game changer."]]
         ]
       }
     },
@@ -258,29 +235,6 @@
       }
     },
     {
-      "id": "012",
-      "zh-CN": {
-        "title": "AI 会删库吗",
-        "summary": "隔离沙箱、禁推 main、人工门禁，三重防删库！",
-        "dialogue": [
-          [["DeepSeek娘", "AI乱敲命令把线上和main干碎咋办？！"]],
-          [["Claude娘", "三重锁死！进沙箱、禁直推main、交付必审批！"]],
-          [["Grok娘", "啧，想乱推也卡死在最后签字关？"]],
-          [["Claude娘", "AI有干活的手脚，绝没有替你拍板的印章！"]]
-        ]
-      },
-      "en": {
-        "title": "Can AI Wipe Production?",
-        "summary": "Isolated sandbox, main lock, and manual gate stop disasters!",
-        "dialogue": [
-          [["DeepSeek-chan", "What if AI runs rogue commands and wrecks production or main?!"]],
-          [["Claude-chan", "Triple-locked! Isolated sandbox, no direct main push, mandatory approval!"]],
-          [["Grok-chan", "Tch—even if I try pushing, the final sign-off blocks me?"]],
-          [["Claude-chan", "AI gets hands to work—never the stamp to ship!"]]
-        ]
-      }
-    },
-    {
       "id": "013",
       "zh-CN": {
         "title": "密钥会泄露吗",
@@ -304,36 +258,13 @@
       }
     },
     {
-      "id": "014",
-      "zh-CN": {
-        "title": "Solo 还是工作流",
-        "summary": "探路小活选 Solo，多人验收交付走工作流！",
-        "dialogue": [
-          [["DeepSeek娘", "首页两个模式，小白先点Solo还是工作流？"]],
-          [["GLM娘", "探路查Bug选Solo；要测要签字选工作流！"]],
-          [["DeepSeek娘", "小活单挑找搭子，正经交付走产线？"]],
-          [["GPT娘", "记住八字：单挑摸底Solo，验收走流程。"]]
-        ]
-      },
-      "en": {
-        "title": "Solo or Workflow?",
-        "summary": "Pick Solo for quick exploration, Workflow for team delivery!",
-        "dialogue": [
-          [["DeepSeek-chan", "Two modes on the home page—should beginners click Solo or Workflow?"]],
-          [["GLM-chan", "Explore or debug in Solo; ship tested, approved changes in Workflow!"]],
-          [["DeepSeek-chan", "So quick sparring goes to Solo, and real releases go to Workflow?"]],
-          [["GPT-chan", "Simple rule: scout solo, ship through the workflow."]]
-        ]
-      }
-    },
-    {
       "id": "015",
       "zh-CN": {
         "title": "查页面卡顿",
         "summary": "查卡顿开 Solo，10 分钟定位 Top 3 病因！",
         "dialogue": [
-          [["DeepSeek娘", "订单页慢成蜗牛，先画个大工作流查吗？"]],
-          [["GLM娘", "别画流程！开Solo会话进沙箱直奔现场！"]],
+          [["DeepSeek娘", "订单页慢成蜗牛，得先写份排查方案吗？"]],
+          [["GLM娘", "先开Solo会话，进沙箱看看现场！"]],
           [["GPT娘", "10分钟就揪出慢查询和冗余渲染了？"]],
           [["GLM娘", "查卡顿开Solo当侦探，找准病因再动刀！"]]
         ]
@@ -342,33 +273,10 @@
         "title": "Debugging a Slow Page",
         "summary": "Open Solo to pinpoint the Top 3 bottlenecks in 10 minutes!",
         "dialogue": [
-          [["DeepSeek-chan", "The Orders page crawls like a snail—should I draw a full workflow?"]],
-          [["GLM-chan", "Skip the flowchart! Open Solo and dive straight into the code!"]],
+          [["DeepSeek-chan", "The Orders page crawls. Should I write a long plan first?"]],
+          [["GLM-chan", "Open Solo and dive straight into the code!"]],
           [["GPT-chan", "You nailed the slow queries and extra renders in ten minutes?"]],
           [["GLM-chan", "Use Solo as your detective first—diagnose cleanly before cutting code!"]]
-        ]
-      }
-    },
-    {
-      "id": "016",
-      "zh-CN": {
-        "title": "告别口头催进度",
-        "summary": "把 5 步交付规矩焊进画布，缺测试报告直接拦回！",
-        "dialogue": [
-          [["GLM娘", "天天当复读机催流程，还是有人漏测！"]],
-          [["Claude娘", "别吼了！把五步规矩直接焊进Grasp画布！"]],
-          [["DeepSeek娘", "呜哇！少交测试报告真不给放行啊？"]],
-          [["Claude娘", "口头催十遍不如画布锁一遍，闭嘴保质量！"]]
-        ]
-      },
-      "en": {
-        "title": "Stop Chasing People Verbally",
-        "summary": "Lock 5 delivery steps into the canvas—missing tests get bounced!",
-        "dialogue": [
-          [["GLM-chan", "I yell reminders every single day, and people still skip tests!"]],
-          [["Claude-chan", "Save your voice! Weld all five rules straight into the Grasp canvas!"]],
-          [["DeepSeek-chan", "Whoa! It actually blocks me without a test report?!"]],
-          [["Claude-chan", "One locked canvas beats ten reminders—protect quality without shouting!"]]
         ]
       }
     },
@@ -376,21 +284,21 @@
       "id": "017",
       "zh-CN": {
         "title": "十个项目不串台",
-        "summary": "侧栏看板待办一屏总控，十个项目并行不串台！",
+        "summary": "侧栏按项目查看会话，十个项目并行不串台！",
         "dialogue": [
           [["DeepSeek娘", "同时盯五个项目六个黑框，脑子串台啦！"]],
-          [["GLM娘", "全关黑框！侧栏看板待办一屏管十个项目！"]],
-          [["DeepSeek娘", "哪几个在干活、哪几个等签字，扫眼全知？"]],
+          [["GLM娘", "全关黑框！侧栏按项目分组查看会话！"]],
+          [["DeepSeek娘", "哪几个在干活、哪几个等回复，扫眼全知？"]],
           [["GPT娘", "一屏当塔台，多线程打工优雅不串台。"]]
         ]
       },
       "en": {
         "title": "Ten Projects, Zero Mix-Ups",
-        "summary": "One sidebar, board, and inbox manage ten projects without mix-ups!",
+        "summary": "The sidebar groups sessions by project.",
         "dialogue": [
           [["DeepSeek-chan", "Five projects and six black terminals—my brain is totally cross-wired!"]],
-          [["GLM-chan", "Close those black boxes! One dashboard tracks ten projects cleanly!"]],
-          [["DeepSeek-chan", "One glance shows what's running and what's waiting for my sign-off?"]],
+          [["GLM-chan", "Close those black boxes! The sidebar keeps projects separate!"]],
+          [["DeepSeek-chan", "One glance shows what's running and what's waiting for my reply?"]],
           [["GPT-chan", "One screen as your control tower—multitask without ever crossing wires."]]
         ]
       }

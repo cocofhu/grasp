@@ -53,7 +53,7 @@
         "overviewHint": "Reported usage for the current filters",
         "breakdown": "Composition and rankings",
         "patterns": "Timing and execution",
-        "details": "Model and run details"
+        "details": "Model and session details"
       },
       "loading": "Loading…",
       "loadFailed": "Load failed. Please retry.",
@@ -80,11 +80,9 @@
       },
       "barDimensions": {
         "model": "Model",
-        "nodeType": "Node type",
         "source": "Source",
         "status": "Status",
-        "phase": "Phase",
-        "run": "Run"
+        "phase": "Phase"
       },
       "charts": {
         "lines": "Usage trend",
@@ -93,32 +91,29 @@
         "bars": "Consumption ranking",
         "barsHints": {
           "model": "Stacked usage by model",
-          "nodeType": "Stacked usage by node type",
           "source": "Stacked usage by source",
           "status": "Stacked usage by status",
-          "phase": "Stacked usage by phase",
-          "run": "Stacked usage by run"
+          "phase": "Stacked usage by phase"
         },
         "area": "Usage composition over time",
         "areaHint": "Source, input/output/cache, or outcome over time",
         "heat": "Models vs workspaces",
-        "nodeWf": "Execution composition",
         "sourcePie": "By source",
         "compPie": "Input/output/cache",
         "projPie": "By workspace",
         "modelPie": "By model",
-        "nodePie": "Node type",
         "heatHint": "Click a cell for details",
         "statusPie": "Call status",
         "phasePie": "Phase",
         "costRank": "Cost ranking",
         "costRankHint": "Estimated from configured prices",
         "weekHour": "Time-of-week",
-        "weekHourHint": "Weekday × hour (local time)"
+        "weekHourHint": "Weekday × hour (local time)",
+        "executionMix": "Execution composition"
       },
       "structure": {
         "title": "Usage structure",
-        "hint": "Ranked by usage. Select a source or node type for details.",
+        "hint": "Ranked by usage. Select an item for details.",
         "showMore": "Show all ({count})",
         "showLess": "Show less",
         "shareLabel": "Share"
@@ -126,9 +121,6 @@
       "tables": {
         "breakdown": "Usage details",
         "modelsTab": "Models",
-        "visibleRuns": "Showing {shown} of {total}",
-        "runs": "Highest-usage runs",
-        "colRun": "Run",
         "colModel": "Model",
         "colTotal": "Total",
         "colInput": "Input",
@@ -141,7 +133,6 @@
         "details": "Details"
       },
       "filterApplied": "Filtered: {name}",
-      "nodeTypeAll": "Node type: all",
       "statusAll": "Status: all",
       "phaseAll": "Phase: all",
       "statuses": {
@@ -151,8 +142,6 @@
         "failedOrCancelled": "Failed / cancelled"
       },
       "phases": {
-        "production": "Execution",
-        "interactive": "Interactive revise",
         "chat": "Chat"
       },
       "granularity": {
@@ -175,13 +164,11 @@
       "kpiCacheDetail": "Cache read {read} · write {write}",
       "kpiFailed": "Failed / cancelled usage",
       "kpiFailedShare": "{pct} of total",
-      "kpiAvgPerRun": "Avg {n} per run",
       "unknownModel": "Unknown model",
       "exportCsv": "Export CSV",
       "fxFilter": "Filter",
       "fxAll": "All",
       "fxModel": "Model",
-      "fxNodeType": "Node type",
       "fxStatus": "Status",
       "fxPhase": "Phase",
       "fxClearAll": "Clear all",
@@ -201,11 +188,9 @@
         "title": "Usage details",
         "dims": {
           "model": "Model",
-          "nodeType": "Node type",
           "source": "Source",
           "status": "Status",
           "phase": "Phase",
-          "run": "Run",
           "bucket": "Time",
           "session": "Session"
         },
@@ -217,7 +202,7 @@
         "calls": "Calls",
         "nestedHint": "Click any chart element here to drill further; use the path above to go back",
         "apply": "Apply as page filter",
-        "openRun": "Open run"
+        "openSession": "Open session"
       },
       "events": {
         "sortBy": "Sort",
@@ -228,7 +213,7 @@
         },
         "colTime": "Time",
         "colSource": "Source / phase",
-        "colScope": "Run / node",
+        "colScope": "Session",
         "thread": "Thread",
         "empty": "No calls"
       },
@@ -362,7 +347,7 @@
         "editAgents": "Manage agents",
         "editAgentsHint": "Edit instructions, models and tools."
       },
-      "toastOk": "Generated — Run not started automatically",
+      "toastOk": "Team created",
       "toastErr": "Bootstrap failed",
       "railSub": "Set up your model, repository and agents.",
       "railFoot": "You can change all of this later.",
@@ -422,7 +407,7 @@
         "loadFailed": "Failed to load audit",
         "deniedTitle": "No permission to view this workspace's audit",
         "deniedDesc": "Only system admins or users who can update/manage this workspace's config may access. List and export are denied.",
-        "modeRun": "By Run",
+        "modeSession": "By session",
         "modeAll": "All logs",
         "filterTime": "Time",
         "filterAll": "All",
@@ -431,7 +416,7 @@
         "time24h": "Last 24 hours",
         "time7d": "Last 7 days",
         "time30d": "Last 30 days",
-        "noRun": "No runs",
+        "noSession": "No sessions",
         "callerMemberSub": "Signed-in user",
         "callerApiKeySub": "External trigger",
         "callerSystemSub": "Automation",
@@ -439,12 +424,11 @@
         "callerApiKey": "User API Key",
         "callerSystem": "System",
         "callerExternal": "External",
-        "callerExternalSub": "Temporary approval link",
+        "callerExternalSub": "External request",
         "colTime": "Time",
-        "colNode": "Node",
         "colCaller": "Caller",
         "colResource": "Resource",
-        "colRun": "Run",
+        "colSession": "Session",
         "colOutcome": "Result",
         "colSummary": "Summary",
         "export": "Export",
@@ -455,58 +439,28 @@
         "statTotal": "Total",
         "statOk": "OK",
         "statFail": "Failed",
-        "runCapped": "Showing the first {n} events. Narrow filters or switch to All logs.",
-        "groupEvents": "{n}",
         "filterExpand": "Expand filters",
         "filterCollapse": "Collapse",
         "cardExpandHint": "Tap for caller / resource",
         "cardCollapseHint": "Tap to collapse",
         "emptyTitle": "No matching audit events",
         "emptyDesc": "Try clearing filters or another keyword",
-        "emptyRunsTitle": "No runs in this time range",
-        "emptyRunsDesc": "Switch to",
+        "emptySessionsTitle": "No sessions in this time range",
+        "emptySessionsDesc": "Switch to",
         "outcomeOk": "OK",
         "outcomeFail": "Failed",
-        "runHasMcp": "Includes MCP",
         "mcpActions": {
           "read_artifact": "read artifact {detail}",
           "write_artifact": "write artifact {detail}",
           "list_artifacts": "list artifacts",
           "ask_question": "ask question",
           "ask_form": "ask form",
-          "list_run_history": "read run history",
           "get_history": "read session history",
           "read_reference": "read reference {detail}",
-          "get_history_detail": "read history detail {detail}",
           "set_preview": "register preview",
           "set_preview_label": "register preview · {detail}",
           "set_preview_port": "register preview · port {detail}",
-          "page_state": "read preview page",
-          "page_click": "click preview element",
-          "page_input": "fill preview input",
-          "page_select": "select preview option",
-          "page_scroll": "scroll preview page",
-          "update_plan_status": "update plan status",
-          "update_plan_status_value": "update plan status · {detail}",
           "call": "call {detail}",
-          "get_research": "read research",
-          "set_research": "write research {detail}",
-          "get_root_cause": "read root cause",
-          "set_root_cause": "write root cause {detail}",
-          "get_clarified_requirement": "read clarified requirement",
-          "set_clarified_requirement": "write clarified requirement {detail}",
-          "get_plan": "read plan",
-          "set_plan": "write plan {detail}",
-          "get_test_result": "read test result",
-          "set_test_result": "write test result {detail}",
-          "get_review": "read review",
-          "set_review": "write review {detail}",
-          "get_implementation_result": "read implementation result",
-          "set_implementation_result": "write implementation result {detail}",
-          "get_merge_request": "read merge request",
-          "set_merge_request": "write merge request {detail}",
-          "get_preflight": "read preflight",
-          "set_preflight": "write preflight {detail}",
           "workspace_create": "Create workspace {detail}",
           "agent_handoff": "Hand off task {detail}"
         },
@@ -525,7 +479,7 @@
       "colStatus": "Status",
       "colUpdated": "Updated",
       "sharedAgent": {
-        "extendHint": "Workspace Runs and Solo sessions overlay Agent settings on shared files, MCP and environment variables. Each Agent separately opts into model and Git defaults.",
+        "extendHint": "Workspace sessions overlay Agent settings on shared files, MCP and environment variables. Each Agent separately opts into model and Git defaults.",
         "discard": "Discard"
       },
       "credentials": {
@@ -602,7 +556,6 @@
         "accountDeleteConfirm": "After deleting API account \"{alias}\", model configurations using this API account will stop working, and Agents bound to those configurations will no longer run. Delete it?",
         "accountDeleted": "API account deleted",
         "accountDeleteFailed": "Could not delete the API account",
-        "managedByAdapter": "Managed by the {source} settings and shown here for workspace visibility.",
         "updatedAt": "Last updated: {time}",
         "githubDevice": {
           "site": "Site",
@@ -706,22 +659,6 @@
       "nameLabel": "Name",
       "descLabel": "Description (optional)"
     },
-    "runDetail": {
-      "tabs": {
-        "artifacts": "Artifacts"
-      },
-      "sandboxLog": {
-        "title": "Sandbox container log · stdout/stderr",
-        "live": "live",
-        "archived": "archived",
-        "errorBadge": "error",
-        "errorTitle": "Unable to read sandbox log",
-        "loadFailed": "Could not read sandbox log. Please retry.",
-        "liveEmpty": "(connected · no stdout/stderr output yet)",
-        "pending": "Node not started yet; no sandbox log",
-        "empty": "No sandbox log (container not created or recycled without archive)"
-      }
-    },
     "notifications": {
       "title": "Notifications",
       "loading": "Loading notifications…",
@@ -747,11 +684,11 @@
       "allSources": "All sources",
       "total": "{n} files",
       "backToFiles": "Back to files",
-      "runGroups": "{n} chats",
       "pageSummary": "Page {page} of {pages}",
       "clearSearch": "Clear search",
       "searchPlaceholder": "Search artifacts…",
-      "noMatchingSources": "No matching sources"
+      "noMatchingSources": "No matching sources",
+      "sessionGroups": "{n} chats"
     },
     "settings": {
       "title": "General",
@@ -835,12 +772,8 @@
       "cleanupWarning": "Save idle environments before releasing their resources. They restore when needed. Sandboxes with active work are skipped; a failed save keeps the environment.",
       "cleanupConfirm": "Release the currently idle sandboxes?",
       "meta": {
-        "source": "Source",
+        "source": "Project",
         "created": "Created"
-      },
-      "purpose": {
-        "run": "Run",
-        "solo": "Solo"
       },
       "status": {
         "busy": "In chat",
@@ -850,9 +783,6 @@
         "stopped": "Stopped",
         "running": "Running",
         "notFound": "Container missing"
-      },
-      "source": {
-        "solo": "Solo session"
       },
       "ttl": {
         "busy": "Running (recycle paused)",
@@ -867,7 +797,7 @@
         "sectionEndpointsGateway": "Server connection endpoints",
         "gatewayEndpointsHint": "These local addresses are for the Grasp server. Use the Grasp links above for sessions, the IDE and the terminal.",
         "sectionEndpointsHint": "Operators may reach authenticated services (session / ide / ssh). Numeric port keys are filtered. Direct access needs separate auth — do not open in the browser.",
-        "endpointsNotice": "CDP / noVNC are not directly reachable. No app-layer auth. Use the platform proxy /sandbox-vnc/:sandboxId/ws only (one desktop per sandbox; app ports are pages on it) (Session required when Auth is enabled; validity only, no sandbox/run ownership check). session/ide use their own passwords; ssh uses ROOT_PASSWORD or SSH_KEY.",
+        "endpointsNotice": "CDP / noVNC are not directly reachable. No app-layer auth. Use the platform proxy /sandbox-vnc/:sandboxId/ws only (one desktop per sandbox; app ports are pages on it) (Session required when Auth is enabled; validity only, no sandbox ownership check). session/ide use their own passwords; ssh uses ROOT_PASSWORD or SSH_KEY.",
         "endpointsEmpty": "No direct endpoints available (gateway unreachable or no named ports).",
         "loadFailed": "Failed to load sandbox details",
         "copy": "Copy",
@@ -877,10 +807,9 @@
           "id": "id",
           "name": "name",
           "profile": "profile",
-          "purpose": "purpose",
           "status": "status",
           "ttl": "Idle timeout remaining",
-          "source": "Source",
+          "source": "Project",
           "repoUrl": "repoUrl",
           "createdAt": "createdAt",
           "error": "error"
@@ -1026,10 +955,9 @@
         "hint": "Full mcp.json written to {configRoot}/mcp.json and injected in ACP. New agents include grasp-tool by default.",
         "formEdit": "Form editor",
         "rawJson": "Raw JSON",
-        "runVarsTitle": "Run-scoped variables (substituted in url/headers/args/env)",
-        "runScopeTag": "run",
-        "artifactUrl": "run-scoped artifact MCP endpoint",
-        "artifactToken": "run-bound access token",
+        "sessionVarsTitle": "Session-scoped variables (substituted in url/headers/args/env)",
+        "artifactUrl": "Session artifact MCP endpoint",
+        "artifactToken": "Session access token",
         "globalVar": "Use workspace variables, e.g. {'${vars.feature}'}",
         "addGraspTool": "+ Add Grasp Tool",
         "addBrowser": "+ Browser",
@@ -1041,7 +969,7 @@
           "artifact": "Grasp Tool"
         },
         "scopeNote": {
-          "artifact": "Run-isolated artifact service for this run.",
+          "artifact": "Private artifact service for the current session.",
           "desktopImage": "Works only in desktop-image sandboxes; on the default image the tools return a clear notice."
         },
         "serviceName": "Service name e.g. context7",
@@ -1055,10 +983,11 @@
         "env": "Environment",
         "addEnv": "+ Add variable",
         "addService": "Add MCP server",
-        "parseError": "Invalid MCP JSON:"
+        "parseError": "Invalid MCP JSON:",
+        "sessionScopeTag": "session"
       },
       "env": {
-        "hint": "Ordinary environment variables are injected into the Agent sandbox. Secrets (ACP keys, Git tokens, SSH) can only be configured in Workspace credentials. Values support run-scoped and {'${vars.NAME}'} globals.",
+        "hint": "Ordinary environment variables are injected into the Agent sandbox. Secrets (ACP keys, Git tokens, SSH) can only be configured in Workspace credentials. Values support session-scoped and {'${vars.NAME}'} globals.",
         "backendAuthIntro": "When acpBackend={backend}, configure the matching key in Workspace credentials (values are not shown in plain text):",
         "backendAuthMasked": "Stored encrypted in workspace credentials and injected at runtime",
         "add": "Add env var",
@@ -1250,7 +1179,7 @@
           "addHeader": "Add header",
           "add": "Add MCP",
           "restoreArtifact": "Restore grasp-tool preset",
-          "runVars": "Run vars: {'${GRASP_ARTIFACT_URL}'} / {'${GRASP_ARTIFACT_TOKEN}'}"
+          "sessionVars": "Session variables: {'${GRASP_ARTIFACT_URL}'} / {'${GRASP_ARTIFACT_TOKEN}'}"
         },
         "env": {
           "meta": "Written to every engineer on creation."
@@ -1372,7 +1301,7 @@
         "useTyped": "Use custom ID \"{id}\"",
         "enterHint": "Or just press Enter",
         "noMatch": "Nothing matches \"{q}\"",
-        "typedDetail": "This ID is not in the shortlist. Grasp hands it to {cli} unchanged; if {cli} does not know it, the run fails.",
+        "typedDetail": "This ID is not in the shortlist. Grasp hands it to {cli} unchanged; if {cli} does not know it, the session fails.",
         "catalogFailed": "The shortlist is unavailable right now; type a model ID instead.",
         "noCatalog": "This CLI has no shortlist; type a model ID instead.",
         "contextLabel": "Context",
@@ -1411,15 +1340,8 @@
       }
     },
     "clarify": {
-      "me": "Me",
-      "myChoice": "My choices",
       "choicePrefix": "My choices:",
-      "skipPrefix": "Answers skipped",
-      "skipUserReplyLabel": "User reply",
-      "skipInputPlaceholder": "Sending skips this round — recommended/default options won't be used…",
-      "questionsThisRound": "Questions this turn · {n}",
       "recommended": "Recommended",
-      "recommendedLabel": "Recommended: {label}",
       "single": "Single",
       "multiple": "Multiple",
       "otherPlaceholder": "Other (optional)…",
@@ -1429,17 +1351,11 @@
       "applyRecommendedTitle": "Auto-fill recommended (or first) options and submit",
       "submitChoices": "Confirm selection",
       "formPrefix": "My form:",
-      "myForm": "My form",
       "formsThisRound": "Forms this turn · {n}",
       "submitForm": "Submit form",
-      "thinking": "Agent is thinking…",
-      "thinkingBusy": "Thinking…",
       "thought": "Thought process",
-      "thoughtGenerating": "Generating…",
       "thoughtInterrupted": "Interrupted",
-      "toolsUsed": "Used {n} tool | Used {n} tools",
       "explored": "Explored",
-      "exploring": "Exploring",
       "exploreFiles": "{n} file | {n} files",
       "exploreSearches": "{n} search | {n} searches",
       "exploreLists": "{n} listing | {n} listings",
@@ -1475,7 +1391,6 @@
       "thoughtDone": "Thought",
       "toolRunning": "Running",
       "toolFailed": "Failed",
-      "toolDone": "Done",
       "toolInput": "Input",
       "toolOutput": "Output",
       "toolOpenArtifact": "View",
@@ -1502,103 +1417,24 @@
           "read_artifact": "Read artifact",
           "list_artifacts": "List artifacts",
           "upload_image_artifact": "Upload image",
+          "upload_file_artifact": "Upload files",
+          "send_file": "Send files",
+          "send_artifact": "Send artifacts",
           "set_artifact_preview": "Pin preview",
           "set_preview": "Register preview",
-          "set_plan": "Write plan",
-          "get_plan": "Read plan",
-          "update_plan_status": "Update plan progress",
-          "set_clarified_requirement": "Write requirement spec",
-          "get_clarified_requirement": "Read requirement spec",
-          "set_research": "Write research",
-          "get_research": "Read research",
-          "set_root_cause": "Write root cause",
-          "get_root_cause": "Read root cause",
-          "set_test_result": "Write test result",
-          "get_test_result": "Read test result",
-          "set_review": "Write review",
-          "get_review": "Read review",
-          "set_implementation_result": "Write implementation result",
-          "get_implementation_result": "Read implementation result",
-          "set_merge_request": "Write merge request",
-          "get_merge_request": "Read merge request",
-          "set_preflight": "Write preflight",
-          "get_preflight": "Read preflight",
           "ask_question": "Ask you",
           "ask_form": "Ask for a form",
-          "page_state": "Read page",
-          "page_click": "Click page",
-          "page_input": "Type text",
-          "page_select": "Pick option",
-          "page_scroll": "Scroll page",
-          "list_run_history": "List past runs",
-          "get_history_detail": "Read past run"
+          "get_history": "Read history",
+          "read_reference": "Read references",
+          "workspace_create": "Create a child workspace",
+          "agent_handoff": "Hand off a task"
         }
       },
-      "turnCompleted": "Done",
       "turnElapsed": "Took {time}",
       "turnProcess": "This turn",
-      "emptyFailTitle": "No output this turn",
-      "replyFailTitle": "This turn didn't finish",
-      "emptyFailDesc": "The assistant returned no message. You can retry the last turn.",
-      "retry": "Retry",
-      "done": "Interaction complete — continuing",
-      "closed": "Run ended — interaction closed",
-      "connectingInputPlaceholder": "Connecting — input is temporarily unavailable",
-      "connectingStageTitle": "Preparing the session",
-      "connectingStagePullingTitle": "Pulling the image",
-      "connectingStageHint": "Artifacts will appear here when the session is ready",
-      "addImage": "Add attachment",
-      "clarifyInputPlaceholder": "Describe the goal first…",
-      "clarifyEmptyHint": "State the goal first. The agent will use tools to align requirements and only ask when a real decision is needed.",
-      "reviewInputPlaceholder": "Add annotations or change notes…",
-      "confirmFlow": "Confirm & continue",
-      "confirmFlowTitle": "Confirm the requirements and finish clarification",
-      "confirmFlowHint": "Confirm the requirements and finish clarification",
-      "confirmFlowPrompt": "Confirm the requirements and finish clarification",
-      "confirmFlowOverlayTitle": "Confirmed & continued",
-      "confirmFlowOverlaySub": "Continuing to the next node",
-      "handoffStep": "Hand off to the next node",
-      "handoffStepTo": "Hand off to {name}",
-      "handoffDone": "Confirmed and handed off",
-      "handoffDoneTo": "Handed off to {name}",
-      "handoffFrom": "Handoff from {name}",
-      "handoffFromPlatform": "Handoff from {name} (written by the platform)",
-      "segmentChat": "{name} · {n} messages",
-      "segmentAuto": "{name} ran automatically",
-      "segmentGate": "{name} approval",
-      "segmentGateRejected": "{name} approval · rejected",
-      "segmentCurrent": "Current node",
-      "followAuto": "Next node is running automatically",
-      "followAutoTo": "{name} is running automatically",
-      "followAutoBadge": "Continues here when done",
-      "followWaiting": "Waiting for the next node",
-      "followWaitingTo": "{name} is starting",
-      "followWaitingBadge": "Type here once ready",
-      "followEndedFailed": "Run failed",
-      "followEndedCancelled": "Run cancelled",
-      "followError": "Can't load run progress right now",
-      "followErrorBadge": "Retrying…",
-      "segmentAutoGroup": "{names} ran automatically",
-      "priorRecordLoading": "Loading the execution record…",
-      "priorRecordEmpty": "No execution record",
-      "priorRecordFailed": "Couldn't load the execution record",
-      "followEnded": "Run completed",
-      "confirmFlowDialogTitle": "Confirm continuation",
-      "confirmFlowDialogDiscardEdits": "Unsaved edits will be discarded.",
-      "confirmFlowDialogDiscardDraft": "The unsent draft will be discarded.",
-      "confirmFlowDialogDiscardBoth": "Unsaved edits and the unsent draft will be discarded.",
-      "confirmFlowDialogConfirm": "Confirm continuation",
-      "confirmFlowDialogRetry": "No confirmation receipt received. Check your connection and try again in this dialog.",
-      "confirmFlowDialogDone": "Confirmation sent",
-      "sandboxBusy": "The sandbox still has an Agent turn running. Confirm would queue behind it — abort that turn, then confirm.",
-      "abortAndConfirm": "Abort current turn and confirm",
-      "sandboxOrphanBanner": "The sandbox still has a turn the platform is no longer tracking{op}, and the sandbox has not finished.",
-      "sandboxOrphanCancel": "Abort sandbox turn",
-      "validating": "Validating…",
       "demoEnlarge": "Enlarge",
       "demoSelected": "Selected",
       "readonly": "Read-only",
-      "unreadFab": "{n} new messages — click to jump to bottom",
       "queueDragTitle": "Drag to reorder",
       "queueTitle": "Outbound queue · {n}",
       "queueDragAria": "Drag to change send order",
@@ -1614,24 +1450,10 @@
       "queueSteerQueuedBadge": "After this turn",
       "queueSteerQueuedTitle": "The running turn did not take this message; it is sent when the turn finishes",
       "steerLabel": "Steer",
-      "queueCancelled": "Removed: “{text}”",
-      "queueReordered": "Order updated",
-      "queueActionFailed": "Queue update failed: {msg}",
-      "queueEditRefilled": "Moved back to the composer — send again to re-queue",
-      "visitEndedResend": "The run has ended, so this message was not sent. Send it again after resuming.",
-      "visitEndedAutoRetry": "The run has ended, so this message was not sent. It will be sent automatically after resuming.",
-      "draftKept": "The run has ended. Your draft is kept and will be back in the composer after resuming.",
-      "stashImagesDropped": "{n} image(s) were too large to keep. Add them again after resuming.",
-      "queueEditLost": "Draft was queued, but the item to edit could not be found. Click the pencil on the queue row again.",
       "queueAttachmentBadge": "Files×{n}",
-      "queueAnnotationBadge": "Note",
-      "observeInputPlaceholder": "Running automatically. Stop to take over the chat",
-      "observeStoppingPlaceholder": "Stopping…",
-      "observeStop": "Stop and take over",
-      "observeStopTitle": "Stop the automatic run and take this node over"
+      "queueAnnotationBadge": "Note"
     },
     "reviewComposer": {
-      "alreadyAdded": "Already added",
       "chipField": "Whole field",
       "chipQuote": "Excerpt",
       "chipUnbound": "Unbound field",
@@ -1657,9 +1479,9 @@
       "appCardTitle": "App preview",
       "appCardMeta": "App preview · pick to annotate",
       "readonlyBadge": "Read-only",
-      "novncMissing": "This node has no sandbox, so noVNC cannot open.",
-      "ideMissing": "This node has no sandbox, so the IDE cannot open.",
-      "terminalMissing": "This node has no sandbox, so the terminal cannot open.",
+      "novncMissing": "This session has no sandbox, so noVNC cannot open.",
+      "ideMissing": "This session has no sandbox, so the IDE cannot open.",
+      "terminalMissing": "This session has no sandbox, so the terminal cannot open.",
       "terminalReconnecting": "Sandbox connection lost. Reconnecting…",
       "tabBadgeNew": "New",
       "tabBadgeUpdated": "Updated",
@@ -1787,71 +1609,6 @@
       "directChatUnavailable": "The preview opened without the chat drawer this time. Continue the conversation here.",
       "directPopupBlocked": "The browser blocked the new tab. Click here to open the preview."
     },
-    "gateApproval": {
-      "loadingArtifact": "Loading artifact…",
-      "upstreamContext": "Upstream context",
-      "upstreamEnlarge": "Enlarge upstream context",
-      "upstreamReadonlyFooter": "Read-only reference · does not change the approval target",
-      "upstreamLoadFailed": "Failed to load upstream context: {error}",
-      "upstreamRetry": "Retry",
-      "upstreamViewStructured": "Structured",
-      "upstreamViewRaw": "Raw JSON",
-      "commentPins": {
-        "inspectTitle": "Inspect / annotate element",
-        "placeholder": "Comment on this element…",
-        "savePin": "Comment",
-        "sendToChat": "Send to chat",
-        "noScreenshot": "No screenshot · selector kept",
-        "shotPreview": "Element screenshot",
-        "tabComments": "Comments",
-        "tabArtifact": "Artifact",
-        "empty": "No saved comments",
-        "badgeLabel": "Note",
-        "hasShot": "Has screenshot",
-        "noShot": "No screenshot",
-        "notAgent": "Not to Agent",
-        "edit": "Edit",
-        "delete": "Delete",
-        "committedBanner": "Artifact written · for next node (not Agent)",
-        "metaCommitted": "Written · annotations → next node (not Agent)",
-        "metaDraft": "Draft · {n} notes (edit before write)",
-        "writeArtifact": "Write artifact for next node",
-        "writing": "Writing…",
-        "hardScopeHint": "Hard scope: only change marked areas; ask before going out of scope. Delivered as artifact, not via Agent chat.",
-        "savedToast": "Pinned annotation #{n}",
-        "sentToChatToast": "Pinned and added to chat draft #{n}",
-        "deletedToast": "Deleted annotation #{n} (draft synced; seq not reused)",
-        "writtenToast": "Artifact written for next node (not sent to Agent)",
-        "writeFailed": "Failed to write annotation artifact",
-        "invalidateFailed": "Local commit cleared, but clearing the server artifact failed; retry or write again",
-        "screenshotWarn": "Screenshot failed; you can still annotate (no image)",
-        "previewEmpty": "(no annotations)",
-        "previewRouteNote": "not sent to the Agent",
-        "previewHardScope": "Change only the marked areas; ask before going beyond them"
-      },
-      "reviewFeedback": {
-        "title": "Review feedback",
-        "placeholder": "Enter review feedback…",
-        "send": "Submit review",
-        "record": "Record feedback",
-        "sending": "Submitting…",
-        "empty": "No review feedback yet. Enter feedback to submit.",
-        "hint": "Ctrl/⌘ + Enter to submit",
-        "attached": "Attached element:",
-        "detach": "Remove",
-        "delete": "Delete this entry",
-        "expandHistory": "Show history ({n})",
-        "collapseHistory": "Hide history",
-        "requirePick": "You can pick an element in the preview to locate it (optional)",
-        "mustPick": "Pick an element in the preview before submitting review",
-        "requireScreenshot": "Element screenshot is required; cannot submit if capture failed",
-        "requireBody": "Enter review feedback before submitting",
-        "status": {
-          "open": "Pending revision",
-          "resolved": "Resolved"
-        }
-      }
-    },
     "clarifyBootLoader": {
       "stepPulling": {
         "title": "Pulling image…",
@@ -1872,22 +1629,6 @@
         "workspace": "Prepare workspace",
         "agent": "Connect Agent"
       }
-    },
-    "executionTimeline": {
-      "header": "Execution timeline · {n} runs (chronological, incl. repeats)",
-      "empty": "No executions yet",
-      "iterationTitle": "This node ran more than once. Open a visit to inspect its results.",
-      "duration": "Duration {time}",
-      "tokensEmpty": "tokens —",
-      "partInput": "Input",
-      "partOutput": "Output",
-      "partCacheRead": "Cache read",
-      "partCacheWrite": "Cache write",
-      "footerLabel": "Run summary · items with usage only · wall-clock denominator",
-      "totalTokens": "Total tokens",
-      "tokenRate": "token/s",
-      "wallClock": "Wall clock",
-      "dash": "—"
     },
     "plan": {
       "defaultTitle": "Implementation plan",
@@ -1924,18 +1665,18 @@
     },
     "artifactList": {
       "platform": "Platform artifacts",
-      "run": "Run artifacts",
       "emptyPlatform": "No platform artifacts",
-      "emptyRun": "No artifacts in this run",
-      "artSearchPlaceholder": "Search artifacts (name / node / run)…",
-      "matchCount": "({n} runs matched)",
+      "artSearchPlaceholder": "Search by file or session…",
+      "matchCount": "({n} sessions matched)",
       "noMatchingArtifacts": "No matching artifacts",
       "expandAll": "Expand",
       "collapseAll": "Collapse",
       "pack": "Pack",
       "packing": "Packing…",
       "packFailed": "Pack failed. Please try again.",
-      "packEmptyDisabled": "No artifacts in this run"
+      "packEmptyDisabled": "No artifacts in this session",
+      "session": "Session artifacts",
+      "emptySession": "No artifacts in this session"
     },
     "artifactPreview": {
       "emptyHint": "Select a file to preview.",
@@ -1954,7 +1695,6 @@
       "deleteWarning": "This cannot be undone: the artifact will be permanently deleted.",
       "deleteConfirm": "Delete artifact \"{name}\"?",
       "deleteSuccess": "Artifact deleted",
-      "deleteErrorRunNotEnded": "Cannot delete while the run is still active",
       "deleteErrorNotFound": "Artifact not found or already deleted",
       "deleteErrorGeneric": "Delete failed",
       "loading": "Loading artifact…",
@@ -1966,7 +1706,8 @@
       "fallbackPlainText": "fallback · plain text",
       "modeToggleAria": "Preview mode",
       "modeStructured": "Structured UI",
-      "modeRaw": "Raw JSON"
+      "modeRaw": "Raw JSON",
+      "deleteErrorSessionActive": "Cannot delete while the session is active"
     },
     "product": {
       "clarifiedRequirement": {
@@ -2142,7 +1883,8 @@
       "expiredTitle": "This artifact preview has disconnected",
       "expiredHint": "Reopen the preview from Grasp to continue browsing artifacts.",
       "networkError": "Could not reach Grasp. Check the connection and try again.",
-      "loadError": "Could not load artifacts. Try again shortly."
+      "loadError": "Could not load artifacts. Try again shortly.",
+      "selectSource": "Choose a session to find the file you want to view."
     },
     "chatNavigation": {
       "ariaLabel": "Conversation navigation",
@@ -2164,14 +1906,7 @@
       "openArtifactsUnread": "Open artifacts, {n} unviewed",
       "openArtifactsUnreadCap": "Open artifacts, 99 or more unviewed",
       "backToChat": "Back to chat",
-      "resizePanel": "Resize artifact preview",
-      "chooseArtifact": "View artifacts here",
-      "chooseArtifactHint": "Open an artifact reference in the conversation to preview its content here.",
-      "fileSources": "File sources",
-      "selectSource": "Choose a run to identify the file you want to view.",
-      "noMatchingArtifact": "There are no files with this exact name on this results page.",
-      "loading": "Loading artifact…",
-      "deletedArtifact": "This artifact has been deleted."
+      "resizePanel": "Resize artifact preview"
     },
     "chatMessageInfo": {
       "title": "Statistics",
@@ -2674,7 +2409,6 @@
       "changes": "Workspace changes",
       "turn": "Turn changes",
       "sessionTitle": "Session changes",
-      "runTitle": "Run changes",
       "files": "Files",
       "fileCount": "{n} files",
       "archivedAt": "Archived {time}",
@@ -2713,20 +2447,30 @@
       "toolbar": "Selection actions",
       "add": "Add to Chat"
     },
-    "audit": {
-      "stages": {
-        "input": "Input",
-        "output": "Output",
-        "set_var": "Set variable",
-        "branch": "Branch",
-        "agent": "Agent",
-        "human_gate": "Gate",
-        "clarify": "Clarify",
-        "implement": "Implement",
-        "test_review": "Test review",
-        "deliver": "Deliver"
-      },
-      "system": "System / unowned"
+    "sandboxLog": {
+      "title": "Sandbox container log · stdout/stderr",
+      "live": "live",
+      "archived": "archived",
+      "errorBadge": "error",
+      "errorTitle": "Unable to read sandbox log",
+      "loadFailed": "Could not read sandbox log. Please retry.",
+      "liveEmpty": "(connected · no stdout/stderr output yet)",
+      "pending": "No sandbox logs are available yet.",
+      "empty": "No sandbox log (container not created or recycled without archive)"
+    },
+    "commentPins": {
+      "inspectTitle": "Inspect / annotate element",
+      "placeholder": "Comment on this element…",
+      "savePin": "Comment",
+      "sendToChat": "Send to chat",
+      "noScreenshot": "No screenshot · selector kept",
+      "shotPreview": "Element screenshot"
+    },
+    "tokenBreakdown": {
+      "partInput": "Input",
+      "partOutput": "Output",
+      "partCacheRead": "Cache read",
+      "partCacheWrite": "Cache write"
     }
   }
 }

@@ -172,7 +172,7 @@ func (s *SoloService) lockedEffort(agent agentapi.Agent, model string) (string, 
 }
 
 // configuredOpenCodeEffort is the variant saved on the model group. An empty
-// result means the run uses OpenCode's default. A session can still change the
+// result means the session uses OpenCode's default. A session can still change the
 // variant afterwards without writing it back here.
 func (s *SoloService) configuredOpenCodeEffort(agent agentapi.Agent, model string) string {
 	if agent.ModelBinding == nil || agent.ModelBinding.Kind != modelrouting.BindingConfiguration || strings.TrimSpace(string(agent.AcpBackend)) != string(modelrouting.BackendOpenCode) {

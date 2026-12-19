@@ -16,7 +16,6 @@ func Session(view *solosession.SoloSessionView) *soloapi.SessionView {
 		Busy:                   view.Busy,
 		Waiting:                view.Waiting,
 		Sandbox:                sandboxView(view.Sandbox),
-		ArtifactRunID:          view.ArtifactRunID,
 		Capabilities:           view.Capabilities,
 		ReasoningEfforts:       view.ReasoningEfforts,
 		DefaultReasoningEffort: view.DefaultReasoningEffort,

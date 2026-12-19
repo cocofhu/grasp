@@ -9,7 +9,7 @@
   get:
     operationId: openMcpSessionEventStream
     tags: [mcp]
-    summary: Open the run's MCP tool notification stream
+    summary: Open the session's MCP tool notification stream
     description: >-
       Send `Accept: text/event-stream` and the MCP session ID. Changes to the available tools can trigger stream notifications.
     security: [{McpSessionBearer: []}]
@@ -44,7 +44,7 @@
   post:
     operationId: postMcpSessionMessage
     tags: [mcp]
-    summary: Send one JSON-RPC message to the run-scoped MCP server
+    summary: Send one JSON-RPC message to the session-scoped MCP server
     description: Sessionless messages are accepted. An initialize response creates a session for stream notifications and termination.
     security: [{McpSessionBearer: []}]
     parameters:
@@ -82,7 +82,7 @@
   delete:
     operationId: deleteMcpSessionSession
     tags: [mcp]
-    summary: End an MCP session for this run
+    summary: End an MCP connection for this session
     security: [{McpSessionBearer: []}]
     parameters: *requiredMcpSessionSession
     responses:

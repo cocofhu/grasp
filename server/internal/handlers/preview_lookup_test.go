@@ -41,13 +41,13 @@ func TestLookupPreviewAndResolveDesktop(t *testing.T) {
 	})
 	mgr := sandbox.NewManager(fg.Client(), sandbox.ManagerOptions{InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace"})
 	skills := agentcatalogtest.New(t.TempDir())
-	hostMCP := mcp.NewHost(artifact.NewLegacyService(db))
+	hostMCP := mcp.NewHost(mcp.NewArtifactStore(artifact.New(db, 0).API()))
 	sbx := resident.New(db, mgr, skills, hostMCP, resident.Options{Max: 2, IdleTTL: time.Minute}, ledgertest.Writer(db))
 	preview := previewtest.New(db, mgr, preview.Options{})
 	hostMCP.SetPreviewStore(preview)
 
 	_ = preview.ReplacePreview(mcp.PreviewPort{
-		RunID: "r1", NodeID: "n1", Port: 3000, Label: "web",
+		SessionID: "r1", Port: 3000, Label: "web",
 		Host: "http://10.0.0.5:3000", SandboxName: "sb1", Healthy: true,
 		RegisteredAt: time.Now(),
 	})
@@ -56,7 +56,7 @@ func TestLookupPreviewAndResolveDesktop(t *testing.T) {
 	}).Error
 
 	h := &Handlers{MCP: hostMCP, Preview: preview, Sbx: sbx}
-	if reg := h.lookupPreviewRegistration("r1", "n1", 3000); reg.Host == "" || reg.SandboxName != "sb1" {
+	if reg := h.lookupPreviewRegistration("r1", 3000); reg.Host == "" || reg.SandboxName != "sb1" {
 		t.Fatalf("lookup = %+v", reg)
 	}
 
@@ -83,7 +83,7 @@ func TestSandboxVNCDisabledPaths(t *testing.T) {
 	fg := sandboxtest.New(t)
 	mgr := sandbox.NewManager(fg.Client(), sandbox.ManagerOptions{InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace"})
 	skills := agentcatalogtest.New(t.TempDir())
-	hostMCP := mcp.NewHost(artifact.NewLegacyService(db))
+	hostMCP := mcp.NewHost(mcp.NewArtifactStore(artifact.New(db, 0).API()))
 	sbx := resident.New(db, mgr, skills, hostMCP, resident.Options{Max: 2, IdleTTL: time.Minute}, ledgertest.Writer(db))
 
 	h := &Handlers{Sbx: sbx} // Browser nil

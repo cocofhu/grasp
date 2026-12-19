@@ -14,24 +14,24 @@ type memoryArtifacts struct {
 	data map[string]map[string]string
 }
 
-func (m *memoryArtifacts) Save(runID, nodeID, name, kind, content string) (string, error) {
+func (m *memoryArtifacts) Save(sessionID, name, kind, content string) (string, error) {
 	if m.data == nil {
 		m.data = map[string]map[string]string{}
 	}
-	if m.data[runID] == nil {
-		m.data[runID] = map[string]string{}
+	if m.data[sessionID] == nil {
+		m.data[sessionID] = map[string]string{}
 	}
-	m.data[runID][name] = content
+	m.data[sessionID][name] = content
 	return "id-" + name, nil
 }
-func (m *memoryArtifacts) Get(runID, name string) (string, bool) {
-	c, ok := m.data[runID][name]
+func (m *memoryArtifacts) Get(sessionID, name string) (string, bool) {
+	c, ok := m.data[sessionID][name]
 	return c, ok
 }
-func (m *memoryArtifacts) List(runID string) []ArtifactInfo { return nil }
-func (m *memoryArtifacts) Delete(runID, name string) error {
-	if m.data != nil && m.data[runID] != nil {
-		delete(m.data[runID], name)
+func (m *memoryArtifacts) List(sessionID string) []ArtifactInfo { return nil }
+func (m *memoryArtifacts) Delete(sessionID, name string) error {
+	if m.data != nil && m.data[sessionID] != nil {
+		delete(m.data[sessionID], name)
 	}
 	return nil
 }

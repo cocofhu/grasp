@@ -9,7 +9,7 @@ import SlidingTabs from '@/components/ui/SlidingTabs.vue'
 import { api, type SandboxView } from '@/lib/api/api'
 import { httpStatusOf } from '@/lib/shared/listRequestSeq'
 import { copyToClipboard } from '@/lib/shared/copyToClipboard'
-import { sandboxPurposeLabelKey, sandboxSourceTextKey } from '@/lib/agent/sandboxPurposeLabel'
+import { useProjects } from '@/lib/solo/useProjects'
 import { useBreakpoint } from '@/lib/composables/useBreakpoint'
 import { useToast } from '@/lib/composables/useToast'
 import { formatRemaining } from '@/components/sandbox/idleCountdown'
@@ -22,6 +22,7 @@ const NAMED_ENDPOINT_KEYS = ['session', 'ide', 'ssh'] as const
 let hasInitialLoaded = false
 
 const router = useRouter()
+const { projects } = useProjects()
 const { t } = useI18n()
 const toast = useToast()
 const { isMobile } = useBreakpoint()
@@ -125,13 +126,8 @@ async function load({ showLoading = false }: { showLoading?: boolean } = {}) {
   }
 }
 
-function purposeOf(s: SandboxView): { label: string; cls: string } {
-  const label = t(sandboxPurposeLabelKey(s.purpose))
-  return { label, cls: 'border-line text-txt3' }
-}
-
 function statusOf(s: SandboxView): { label: string; cls: string } {
-  // "creating" takes precedence over "busy": a run sandbox is marked busy while
+  // "creating" takes precedence over "busy": a sandbox is marked busy while
   // it provisions, but the user needs to see it is still starting up.
   if (s.status === 'pulling') return { label: t('pages.sandboxes.status.pulling'), cls: 'border-warn/30 text-warn' }
   if (s.status === 'creating') return { label: t('pages.sandboxes.status.creating'), cls: 'border-warn/30 text-warn' }
@@ -150,7 +146,8 @@ function ttl(s: SandboxView): string {
 }
 
 function sourceText(s: SandboxView): string {
-  return t(sandboxSourceTextKey(s.purpose)!)
+  if (!s.projectId) return t('common.format.empty')
+  return projects.value.find((p) => p.id === s.projectId)?.name || s.projectId
 }
 
 function proxyPaths(id: number) {
@@ -175,7 +172,6 @@ const detailMetaRows = computed(() => {
     { key: 'id', label: t('pages.sandboxes.detail.fields.id'), value: String(s.id), plain: false, error: false },
     { key: 'name', label: t('pages.sandboxes.detail.fields.name'), value: s.name, plain: false, error: false },
     { key: 'profile', label: t('pages.sandboxes.detail.fields.profile'), value: s.profile, plain: false, error: false },
-    { key: 'purpose', label: t('pages.sandboxes.detail.fields.purpose'), value: purposeOf(s).label, plain: true, error: false },
     { key: 'status', label: t('pages.sandboxes.detail.fields.status'), value: statusOf(s).label, plain: true, error: false },
     { key: 'ttl', label: t('pages.sandboxes.detail.fields.ttl'), value: ttl(s), plain: true, error: false },
     { key: 'source', label: t('pages.sandboxes.detail.fields.source'), value: sourceText(s), plain: true, error: false },
@@ -466,7 +462,6 @@ onBeforeUnmount(() => {
           </div>
 
           <div class="mt-2.5 flex flex-wrap gap-1.5">
-            <span class="chip" :class="purposeOf(s).cls">{{ purposeOf(s).label }}</span>
             <span class="chip border-line text-txt3">{{ t('pages.sandboxes.detail.fields.ttl') }} {{ ttl(s) }}</span>
           </div>
 
@@ -526,7 +521,6 @@ onBeforeUnmount(() => {
             <tr>
               <th class="px-4 py-3 font-medium">{{ t('common.table.sandbox') }}</th>
               <th class="px-4 py-3 font-medium">{{ t('common.table.agent') }}</th>
-              <th class="px-4 py-3 font-medium">{{ t('common.table.purpose') }}</th>
               <th class="px-4 py-3 font-medium">{{ t('common.table.source') }}</th>
               <th class="px-4 py-3 font-medium">{{ t('common.table.status') }}</th>
               <th class="px-4 py-3 font-medium">{{ t('common.table.recycleCountdown') }}</th>
@@ -542,9 +536,6 @@ onBeforeUnmount(() => {
                 </td>
                 <td class="px-4 py-2.5">
                   <div class="h-3 w-[60%] rounded bg-elevated animate-pulse" />
-                </td>
-                <td class="px-4 py-2.5">
-                  <div class="h-3 w-12 rounded bg-elevated animate-pulse" />
                 </td>
                 <td class="px-4 py-2.5">
                   <div class="h-3 w-[70%] rounded bg-elevated animate-pulse" />
@@ -564,7 +555,7 @@ onBeforeUnmount(() => {
               </tr>
             </template>
             <tr v-else-if="loadDenied">
-              <td colspan="8" class="px-4 py-10 text-center">
+              <td colspan="7" class="px-4 py-10 text-center">
                 <div role="status" data-testid="sandbox-list-denied" class="px-5 py-8">
                   <Icon name="lock" :size="22" class="mx-auto mb-3 text-warn" />
                   <h3 class="text-sm font-semibold text-txt">{{ t('common.asyncState.permissionDeniedTitle') }}</h3>
@@ -576,7 +567,7 @@ onBeforeUnmount(() => {
               </td>
             </tr>
             <tr v-else-if="initialLoadFailed">
-              <td colspan="8" class="px-4 py-10 text-center">
+              <td colspan="7" class="px-4 py-10 text-center">
                 <div role="status" data-testid="sandbox-list-failed" class="px-5 py-8">
                   <h3 class="text-sm font-semibold text-txt">{{ t('common.asyncState.loadFailedTitle') }}</h3>
                   <p class="mt-1 text-xs text-txt2">{{ t('common.asyncState.loadFailedDesc') }}</p>
@@ -587,12 +578,12 @@ onBeforeUnmount(() => {
               </td>
             </tr>
             <tr v-else-if="!rows.length">
-              <td colspan="8" class="px-4 py-10 text-center text-sm text-txt3">
+              <td colspan="7" class="px-4 py-10 text-center text-sm text-txt3">
                 {{ t('pages.sandboxes.empty') }}
               </td>
             </tr>
             <tr v-else-if="!filteredRows.length">
-              <td colspan="8" class="px-4 py-10 text-center text-sm text-txt3">
+              <td colspan="7" class="px-4 py-10 text-center text-sm text-txt3">
                 {{ t('pages.sandboxes.noMatching') }}
               </td>
             </tr>
@@ -604,7 +595,6 @@ onBeforeUnmount(() => {
                   </div>
                 </td>
                 <td class="px-4 py-2.5 text-txt2">{{ s.profile }}</td>
-                <td class="px-4 py-2.5"><span class="chip" :class="purposeOf(s).cls">{{ purposeOf(s).label }}</span></td>
                 <td class="px-4 py-2.5">
                   <span class="text-[12px] text-txt3">{{ sourceText(s) }}</span>
                 </td>

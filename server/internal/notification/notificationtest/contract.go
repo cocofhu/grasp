@@ -30,7 +30,7 @@ func RunContract(t *testing.T, open func(*testing.T) Fixture) {
 		if _, err := service.ListPage(" ", "", 1, 20); !errors.Is(err, api.ErrUsernameRequired) {
 			t.Errorf("ListPage with blank reader: %v", err)
 		}
-		if err := service.MarkRead(" ", "run"); !errors.Is(err, api.ErrUsernameRequired) {
+		if err := service.MarkRead(" ", "session"); !errors.Is(err, api.ErrUsernameRequired) {
 			t.Errorf("MarkRead with blank reader: %v", err)
 		}
 		if err := service.MarkRead("alice", " "); !errors.Is(err, api.ErrSessionIDRequired) {

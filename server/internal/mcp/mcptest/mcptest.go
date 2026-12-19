@@ -1,5 +1,5 @@
 // Package mcptest provides an in-memory artifact MCP namespace owner for tests
-// that need a token without a real workflow run, Solo session or sandbox.
+// that need a token without a real session or sandbox.
 package mcptest
 
 import (
@@ -27,28 +27,28 @@ func scopesFor(h *mcp.Host) *scopes {
 	return s
 }
 
-func (s *scopes) resolve(runID string) (string, bool, bool) {
+func (s *scopes) resolve(sessionID string) (string, bool, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	tok, ok := s.tokens[runID]
+	tok, ok := s.tokens[sessionID]
 	return tok, ok, ok
 }
 
-// Grant makes runID a live namespace on h and returns a fresh token.
-func Grant(h *mcp.Host, runID string) string {
+// Grant makes sessionID a live namespace on h and returns a fresh token.
+func Grant(h *mcp.Host, sessionID string) string {
 	s := scopesFor(h)
 	tok := mcp.NewToken()
 	s.mu.Lock()
-	s.tokens[runID] = tok
+	s.tokens[sessionID] = tok
 	s.mu.Unlock()
 	return tok
 }
 
-// End ends runID's namespace on h and releases the host's state for it.
-func End(h *mcp.Host, runID string) {
+// End ends sessionID's namespace on h and releases the host's state for it.
+func End(h *mcp.Host, sessionID string) {
 	s := scopesFor(h)
 	s.mu.Lock()
-	delete(s.tokens, runID)
+	delete(s.tokens, sessionID)
 	s.mu.Unlock()
-	h.ReleaseRun(runID, "test")
+	h.ReleaseSession(sessionID, "test")
 }

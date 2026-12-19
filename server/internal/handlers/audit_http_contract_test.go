@@ -29,30 +29,30 @@ func TestM4AuditHTTPContract(t *testing.T) {
 	latest := first.Add(time.Hour)
 	seedM4HTTPRows(t, hn,
 		&models.AuditEvent{ID: "aud-a", OccurredAt: first, Actor: "member", CallerKind: models.CallerKindMember,
-			Action: models.AuditActionRunStart, ResourceType: "run", ResourceID: "run-a", RunID: "run-a", Outcome: models.AuditOutcomeOK, Summary: "started"},
+			Action: "session.start", ResourceType: "session", ResourceID: "chat-a", SessionID: "chat-a", Outcome: models.AuditOutcomeOK, Summary: "started"},
 		&models.AuditEvent{ID: "aud-b", OccurredAt: latest, Actor: "remote", CallerKind: models.CallerKindExternal,
-			Action: models.AuditActionMCPCall, ResourceType: "mcp", ResourceID: "read_file", RunID: "run-a", NodeID: "research", Outcome: models.AuditOutcomeFail,
+			Action: models.AuditActionMCPCall, ResourceType: "mcp", ResourceID: "read_file", SessionID: "chat-a", Outcome: models.AuditOutcomeFail,
 			Summary: "read audit fixture", Payload: map[string]any{"token": "****", "details": map[string]any{"n": 2}}},
 		&models.AuditEvent{ID: "aud-c", OccurredAt: latest, Actor: "system", Unattributable: true, CallerKind: models.CallerKindSystem,
-			Action: models.AuditActionRunCancelled, ResourceType: "run", ResourceID: "run-a", RunID: "run-a", Outcome: models.AuditOutcomeOK},
+			Action: "session.cancelled", ResourceType: "session", ResourceID: "chat-a", SessionID: "chat-a", Outcome: models.AuditOutcomeOK},
 		&models.AuditEvent{ID: "aud-d", OccurredAt: first, Actor: "member", CallerKind: models.CallerKindMember,
 			Action: models.AuditActionWorkspaceConfig, ResourceID: "unclassified", Outcome: models.AuditOutcomeOK, Payload: map[string]any{}},
 	)
 	contract.request("first_page", http.MethodGet, audit+"?time=all&pageSize=2", nil, 200)
 	contract.request("second_page", http.MethodGet, audit+"?time=all&page=2&pageSize=2", nil, 200)
-	contract.request("filtered_list", http.MethodGet, audit+"?time=all&runId=run-a&action=mcp&resource=mcp%2Fread_file&callerKind=external&nodeId=research&search=fixture", nil, 200)
+	contract.request("filtered_list", http.MethodGet, audit+"?time=all&sessionId=chat-a&action=mcp&resource=mcp%2Fread_file&callerKind=external&search=fixture", nil, 200)
 	contract.request("explicit_time_bounds", http.MethodGet, audit+"?time=24h&from=2025-02-03T04:05:06Z&to=2025-02-03T04:05:06Z", nil, 200)
-	normalizeAuditFacetTime(t, contract.request("scoped_facets", http.MethodGet, facets+"?time=all&runId=run-a", nil, 200), latest)
+	normalizeAuditFacetTime(t, contract.request("scoped_facets", http.MethodGet, facets+"?time=all&sessionId=chat-a", nil, 200), latest)
 	normalizeAuditFacetTime(t, contract.request("global_facets", http.MethodGet, facets+"?time=all", nil, 200), latest)
 
-	jsonExport := hn.do(http.MethodGet, export+"?time=all&format=JSON&runId=run-a&pageSize=1", nil)
+	jsonExport := hn.do(http.MethodGet, export+"?time=all&format=JSON&sessionId=chat-a&pageSize=1", nil)
 	if got := jsonExport.Header().Get("Content-Disposition"); got != `attachment; filename="workspace-audit.json"` {
 		t.Fatalf("JSON export attachment = %q", got)
 	}
 	contract.record("json_export", jsonExport, 200)
 
 	before := time.Now()
-	textExport := hn.do(http.MethodGet, export+"?time=all&format=txt&runId=run-a", nil)
+	textExport := hn.do(http.MethodGet, export+"?time=all&format=txt&sessionId=chat-a", nil)
 	after := time.Now()
 	if got := textExport.Header().Get("Content-Disposition"); got != `attachment; filename="workspace-audit.txt"` {
 		t.Fatalf("text export attachment = %q", got)
@@ -103,14 +103,14 @@ func TestM4AuditHTTPContract(t *testing.T) {
 
 func normalizeAuditFacetTime(t *testing.T, body any, latest time.Time) {
 	t.Helper()
-	runs := body.(map[string]any)["runs"].([]any)
-	if len(runs) != 1 {
-		t.Fatalf("audit runs = %#v, want one run", runs)
+	sessions := body.(map[string]any)["sessions"].([]any)
+	if len(sessions) != 1 {
+		t.Fatalf("audit sessions = %#v, want one session", sessions)
 	}
-	run := runs[0].(map[string]any)
+	session := sessions[0].(map[string]any)
 	const layout = "2006-01-02 15:04"
-	if got, want := run["label"], latest.Local().Format(layout)+" · a"; got != want {
-		t.Fatalf("audit run label = %q, want %q", got, want)
+	if got, want := session["label"], latest.Local().Format(layout)+" · chat-a"; got != want {
+		t.Fatalf("audit session label = %q, want %q", got, want)
 	}
-	run["label"] = latest.UTC().Format(layout) + " · a"
+	session["label"] = latest.UTC().Format(layout) + " · chat-a"
 }

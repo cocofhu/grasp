@@ -116,20 +116,20 @@ func TestPostgresSearchMatchesSQLite(t *testing.T) {
 					t.Fatal(err)
 				}
 				artifacts := []models.Artifact{
-					{ID: "report", RunID: "art", SessionID: "art", Name: "Report.md"},
-					{ID: "foreign", RunID: "private", SessionID: "private", Name: "Private.md"},
+					{ID: "report", SessionID: "art", Name: "Report.md"},
+					{ID: "foreign", SessionID: "private", Name: "Private.md"},
 				}
 				if err := db.Create(&artifacts).Error; err != nil {
 					t.Fatal(err)
 				}
-				svc := artifact.NewLegacyService(db)
+				svc := artifact.New(db, 0).Store
 				items, total := svc.AllPage(artifactapi.Filter{UserID: "alice"}, 1, 10)
 				if total != 1 || len(items) != 1 || items[0].ID != "report" {
 					t.Errorf("artifact list: total=%d items=%+v", total, items)
 				}
 				localized := []models.Artifact{
-					{ID: "upper", RunID: "art", SessionID: "art", Name: "Ébauche.md"},
-					{ID: "lower", RunID: "art", SessionID: "art", Name: "ébauche.md"},
+					{ID: "upper", SessionID: "art", Name: "Ébauche.md"},
+					{ID: "lower", SessionID: "art", Name: "ébauche.md"},
 				}
 				if err := db.Create(&localized).Error; err != nil {
 					t.Fatal(err)

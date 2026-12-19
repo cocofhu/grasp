@@ -43,7 +43,7 @@ func soloContextSnapshot(t *testing.T, l lang.Tag) map[string]string {
 	}
 	svc, db, sb := conversationHistoryFixture(t)
 	title := say("订单页面", "Order page")
-	if err := db.Model(&models.SoloSession{}).Where("id = ?", sb.ThreadID).Update("title", title).Error; err != nil {
+	if err := db.Model(&models.SoloSession{}).Where("id = ?", sb.SessionID).Update("title", title).Error; err != nil {
 		t.Fatal(err)
 	}
 	at := time.Date(2026, 10, 28, 9, 0, 0, 0, time.Local)
@@ -77,7 +77,7 @@ func soloContextSnapshot(t *testing.T, l lang.Tag) map[string]string {
 		models.SoloMessage{ID: "u2", Role: "user", Content: say("本轮输入", "this turn")},
 	)
 	for i := range rows {
-		rows[i].SessionID, rows[i].CreatedAt = sb.ThreadID, at.Add(time.Duration(i)*time.Second)
+		rows[i].SessionID, rows[i].CreatedAt = sb.SessionID, at.Add(time.Duration(i)*time.Second)
 		if err := db.Create(&rows[i]).Error; err != nil {
 			t.Fatal(err)
 		}
@@ -86,7 +86,7 @@ func soloContextSnapshot(t *testing.T, l lang.Tag) map[string]string {
 	plugintest.UseReferences(t, db, solo)
 	out := map[string]string{}
 	render := func(name string, compact bool) {
-		text, _, err := solo.contextPreambleChecked(l, sb.ThreadID, "u2", "<header>\n", "", compact)
+		text, _, err := solo.contextPreambleChecked(l, sb.SessionID, "u2", "<header>\n", "", compact)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -95,7 +95,7 @@ func soloContextSnapshot(t *testing.T, l lang.Tag) map[string]string {
 	render("preamble", false)
 	render("preamble_compact", true)
 
-	page, err := svc.ReadConversationHistory(sb.RunID, mcp.ConversationHistoryRequest{View: "summary", Language: l})
+	page, err := svc.ReadConversationHistory(sb.SessionID, mcp.ConversationHistoryRequest{View: "summary", Language: l})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -155,10 +155,10 @@ func soloContextSnapshot(t *testing.T, l lang.Tag) map[string]string {
 func emptySummary(t *testing.T, l lang.Tag, title, contextID string) string {
 	t.Helper()
 	svc, db, sb := conversationHistoryFixture(t)
-	if err := db.Model(&models.SoloSession{}).Where("id = ?", sb.ThreadID).Updates(map[string]any{"title": title, "context_id": contextID}).Error; err != nil {
+	if err := db.Model(&models.SoloSession{}).Where("id = ?", sb.SessionID).Updates(map[string]any{"title": title, "context_id": contextID}).Error; err != nil {
 		t.Fatal(err)
 	}
-	page, err := svc.ReadConversationHistory(sb.RunID, mcp.ConversationHistoryRequest{View: "summary", Language: l})
+	page, err := svc.ReadConversationHistory(sb.SessionID, mcp.ConversationHistoryRequest{View: "summary", Language: l})
 	if err != nil {
 		t.Fatal(err)
 	}

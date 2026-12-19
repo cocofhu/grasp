@@ -10,7 +10,7 @@ import { isDraining } from '@/lib/composables/useShutdownState'
 import { requestNotificationsPageReset } from '@/lib/composables/useNotificationsPageEntry'
 import { locale, setLocale, type AppLocale } from '@/lib/shared/locale'
 import { relTime } from '@/lib/shared/format'
-import { useSessionNotifications } from '@/lib/run/useSessionNotifications'
+import { useSessionNotifications } from '@/lib/conversation/useSessionNotifications'
 
 /** Avoid stopPolling when a sibling chrome instance (sidebar + drawer) remains mounted. */
 let chromePollMounts = 0
@@ -101,7 +101,7 @@ function closePanel() {
 function onDocClick(ev: MouseEvent) {
   if (!panelOpen.value) return
   const root = bellWrapEl.value
-  const panel = document.querySelector('[data-testid="run-notifications-panel"]')
+  const panel = document.querySelector('[data-testid="session-notifications-panel"]')
   const t = ev.target
   if (!(t instanceof Node)) return
   if (root?.contains(t) || panel?.contains(t)) return
@@ -249,7 +249,7 @@ defineExpose({
             layout === 'sidebar' ? 'h-8 w-8' : 'h-9 w-9',
             panelOpen ? 'bg-elevated text-txt' : '',
           ]"
-          data-testid="run-notifications-bell"
+          data-testid="session-notifications-bell"
           :aria-label="t('shell.notifications.title')"
           aria-haspopup="true"
           :aria-expanded="panelOpen ? 'true' : 'false'"
@@ -266,7 +266,7 @@ defineExpose({
                 : 'right-0.5 top-0.5 h-4 min-w-4 px-1 text-[10px]',
               hasUnreadFailed ? 'bg-err' : 'bg-accent',
             ]"
-            data-testid="run-notifications-badge"
+            data-testid="session-notifications-badge"
           >{{ badgeLabel }}</span>
         </button>
       </div>
@@ -275,24 +275,24 @@ defineExpose({
     <Teleport to="body">
       <div
         v-if="panelOpen"
-        class="run-notifications-panel z-[60] flex max-h-[min(420px,70vh)] flex-col rounded-xl border border-line bg-surface p-1.5"
+        class="session-notifications-panel z-[60] flex max-h-[min(420px,70vh)] flex-col rounded-xl border border-line bg-surface p-1.5"
         role="menu"
         :aria-label="t('shell.notifications.title')"
-        data-testid="run-notifications-panel"
+        data-testid="session-notifications-panel"
         :style="panelStyle"
         @click.stop
       >
         <div class="mb-1 flex min-h-[40px] items-center justify-between gap-2 border-b border-line px-2 pb-1.5 pt-0.5">
           <h3 class="m-0 text-[13px] font-medium text-txt">{{ t('shell.notifications.title') }}</h3>
           <div class="flex items-center gap-2">
-            <span v-if="unreadCount > 0" class="text-[11px] tabular-nums text-txt3" data-testid="run-notifications-unread">
+            <span v-if="unreadCount > 0" class="text-[11px] tabular-nums text-txt3" data-testid="session-notifications-unread">
               {{ t('shell.notifications.unreadCount', { n: unreadCount }) }}
             </span>
             <button
               v-if="unreadCount > 0"
               type="button"
-              class="run-notifications-action rounded-[7px] border-0 bg-transparent px-2 py-1 text-[11px] text-txt2"
-              data-testid="run-notifications-mark-all"
+              class="session-notifications-action rounded-[7px] border-0 bg-transparent px-2 py-1 text-[11px] text-txt2"
+              data-testid="session-notifications-mark-all"
               @click="onMarkAllRead"
             >
               {{ t('shell.notifications.markAllRead') }}
@@ -304,18 +304,18 @@ defineExpose({
           <div
             v-if="!previewItems.length"
             class="px-5 py-9 text-center"
-            data-testid="run-notifications-empty"
+            data-testid="session-notifications-empty"
           >
             <p class="m-0 text-[13px] text-txt2">{{ t('shell.notifications.empty') }}</p>
             <p class="mt-1.5 text-xs text-txt3">{{ t('shell.notifications.emptyHint') }}</p>
-            <p class="mt-1.5 text-xs text-txt3">{{ t('shell.notifications.emptyRunsHint') }}</p>
+            <p class="mt-1.5 text-xs text-txt3">{{ t('shell.notifications.emptySessionsHint') }}</p>
           </div>
           <button
             v-for="item in previewItems"
             :key="item.sessionId"
             type="button"
-            class="run-notifications-action relative block w-full rounded-[7px] py-2 pl-2 pr-6 text-left"
-            data-testid="run-notifications-item"
+            class="session-notifications-action relative block w-full rounded-[7px] py-2 pl-2 pr-6 text-left"
+            data-testid="session-notifications-item"
             :data-session-id="item.sessionId"
             :data-status="item.status"
             :data-unread="item.unread ? 'true' : 'false'"
@@ -325,24 +325,24 @@ defineExpose({
             <span
               v-if="item.unread"
               class="absolute right-2.5 top-[15px] h-1.5 w-1.5 rounded-full bg-accent"
-              data-testid="run-notifications-unread-dot"
+              data-testid="session-notifications-unread-dot"
               aria-hidden="true"
             />
             <div
               class="mb-0.5 truncate text-[13px]"
               :class="item.unread ? 'font-medium text-txt' : 'text-txt2'"
-              data-testid="run-notifications-title"
+              data-testid="session-notifications-title"
             >{{ itemTitle(item) }}</div>
-            <div class="truncate text-[11px] text-txt3" data-testid="run-notifications-meta">
+            <div class="truncate text-[11px] text-txt3" data-testid="session-notifications-meta">
               <span
                 :class="item.status === 'failed' ? 'text-err' : ''"
-                data-testid="run-notifications-status"
+                data-testid="session-notifications-status"
               >{{ statusLabel(item.status) }}</span>
               · {{ itemContext(item) }}
               · {{ relTime(item.finishedApprox || item.startedAt) }}
               <template v-if="item.beforeBaseline">
                 ·
-                <span data-testid="run-notifications-before-baseline">{{
+                <span data-testid="session-notifications-before-baseline">{{
                   t('shell.notifications.beforeBaseline')
                 }}</span>
               </template>
@@ -354,14 +354,14 @@ defineExpose({
           <div
             v-if="remainingCount > 0"
             class="px-2 pt-1 text-[11px] text-txt3"
-            data-testid="run-notifications-more"
+            data-testid="session-notifications-more"
           >
             {{ t('shell.notifications.moreHint', { n: remainingCount }) }}
           </div>
           <button
             type="button"
-            class="run-notifications-action flex h-9 w-full items-center rounded-[7px] border-0 bg-transparent px-2 text-left text-[13px] text-txt2"
-            data-testid="run-notifications-view-all"
+            class="session-notifications-action flex h-9 w-full items-center rounded-[7px] border-0 bg-transparent px-2 text-left text-[13px] text-txt2"
+            data-testid="session-notifications-view-all"
             @click="viewAll"
           >
             {{ t('shell.notifications.viewAll') }}
@@ -433,17 +433,17 @@ html.theme-vt-capture .shell-theme-icon :deep(.app-icon path) {
 }
 
 /* Same popover shell and rows as SidebarAccountMenu (surface, line, 12px, 7px rows). */
-.run-notifications-panel {
+.session-notifications-panel {
   box-shadow: 0 10px 32px rgb(0 0 0 / .12);
 }
-.run-notifications-action {
+.session-notifications-action {
   transition: background-color 140ms ease, color 140ms ease;
 }
-.run-notifications-action:hover {
+.session-notifications-action:hover {
   background: rgb(var(--c-txt) / .05);
   color: rgb(var(--c-txt));
 }
-.run-notifications-action:focus-visible {
+.session-notifications-action:focus-visible {
   outline: 2px solid rgb(var(--c-accent) / .55);
   outline-offset: -2px;
 }
@@ -473,7 +473,7 @@ html.theme-vt-capture .shell-theme-icon :deep(.app-icon path) {
     opacity: 0;
   }
 
-  .run-notifications-action {
+  .session-notifications-action {
     transition: none;
   }
 

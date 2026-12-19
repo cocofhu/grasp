@@ -266,7 +266,7 @@ type ServerConfig struct {
 	// DeploymentMode controls deployment defaults, including secret key storage.
 	DeploymentMode string `yaml:"deployment_mode"`
 	// MCPAdvertise is the base URL the in-container Cursor agent uses to reach
-	// the run-scoped grasp-tool MCP. Empty defaults to
+	// the session-scoped grasp-tool MCP. Empty defaults to
 	// http://host.docker.internal:<port>.
 	MCPAdvertise string `yaml:"mcp_advertise"`
 	// PublicAdvertise is the browser-facing base URL for preview proxy links.

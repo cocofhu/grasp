@@ -772,14 +772,14 @@
           application/json:
             schema:
               $ref: '#/components/schemas/ArtifactError'
-/embed-api/solo/{runId}/model-catalog:
+/embed-api/solo/{sessionId}/model-catalog:
   servers:
   - url: /
   parameters:
-  - name: runId
+  - name: sessionId
     in: path
     required: true
-    description: Synthetic run identifier for the owned Solo sandbox.
+    description: Session bound to the drawer.
     schema:
       type: string
   get:

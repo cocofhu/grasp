@@ -67,7 +67,7 @@ var serviceErrorCodes = []struct {
 	{reporting.ErrInvalidTokenStatsTimezone, apperr.StatsTimezoneInvalid},
 	{reporting.ErrInvalidTokenStatsRange, apperr.StatsRangeInvalid},
 	{reporting.ErrInvalidTokenPricing, apperr.TokenPricingInvalid},
-	{notificationapi.ErrSessionIDRequired, apperr.NotificationRunRequired},
+	{notificationapi.ErrSessionIDRequired, apperr.NotificationSessionRequired},
 	{notificationapi.ErrUsernameRequired, apperr.AuthenticationRequired},
 	{onboardingapi.ErrOnboardingModelRequired, apperr.OnboardingModelRequired},
 }

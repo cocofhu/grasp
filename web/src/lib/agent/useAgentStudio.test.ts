@@ -207,7 +207,7 @@ describe('useAgentStudio', () => {
   })
 
   it('follows a rename only when the open agent is the one renamed', async () => {
-    mocks.renameAgent.mockImplementation(async (_from: string, next: string) => ({ name: next, acpBackend: 'cursor', updatedWorkflowCount: 0 }))
+    mocks.renameAgent.mockImplementation(async (_from: string, next: string) => ({ name: next, acpBackend: 'cursor' }))
     const { studio, app } = await withAgentStudio()
     await flushPromises()
     studio.draft.value!.files.push({ path: 'note.md', content: 'dirty' })

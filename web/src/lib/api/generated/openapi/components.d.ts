@@ -47,9 +47,9 @@ export interface components {
         RootDoctorArtifactSession: {
             /** Format: uuid */
             id: string;
-            run_a: string;
+            session_a: string;
             token_a: string;
-            run_b: string;
+            session_b: string;
             token_b: string;
             /** Format: uuid */
             cleanup_token: string;
@@ -366,7 +366,7 @@ export interface components {
             /** @description RFC 3339 approximation based on the start and recorded duration, or an empty string when unavailable. */
             finishedApprox: string;
             unread: boolean;
-            /** @description The run finished at or before the account baseline, so it is read without an explicit marker. */
+            /** @description The session finished at or before the account baseline, so it is read without an explicit marker. */
             beforeBaseline: boolean;
         };
         NotificationPage: {
@@ -406,10 +406,8 @@ export interface components {
             resourceId: string;
             /** @description Resource type and ID joined by a slash when both are present. */
             resource: string;
-            /** @description Empty when there is no associated run. */
-            runId: string;
-            /** @description Empty when there is no associated node. */
-            nodeId: string;
+            /** @description Empty when there is no associated session. */
+            sessionId: string;
             outcome: string;
             summary: string;
             payload: {
@@ -433,15 +431,11 @@ export interface components {
             hasMore: boolean;
             stats: components["schemas"]["AuditStats"];
         };
-        AuditFacetRun: {
-            runId: string;
+        AuditFacetSession: {
+            sessionId: string;
             label: string;
             failed: boolean;
             mcp: boolean;
-        };
-        AuditFacetNode: {
-            nodeId: string;
-            label: string;
         };
         AuditFacetResource: {
             resourceType: string;
@@ -449,8 +443,7 @@ export interface components {
             resource: string;
         };
         AuditFacets: {
-            runs: components["schemas"]["AuditFacetRun"][];
-            nodes: components["schemas"]["AuditFacetNode"][];
+            sessions: components["schemas"]["AuditFacetSession"][];
             resources: components["schemas"]["AuditFacetResource"][];
         };
         SoloSessionRecord: {
@@ -654,7 +647,6 @@ export interface components {
                 [key: string]: components["schemas"]["SoloTurnState"];
             };
             sandbox?: components["schemas"]["SoloResidentView"];
-            artifactRunId?: string;
             capabilities?: components["schemas"]["SoloAgentCapabilities"];
             reasoningEfforts: string[];
             defaultReasoningEffort?: string;
@@ -781,7 +773,6 @@ export interface components {
             id: number;
             name: string;
             profile: string;
-            purpose: string;
             status: string;
             repoUrl?: string;
             projectId?: string;
@@ -1016,22 +1007,19 @@ export interface components {
         };
         EmbedTicket: {
             ticket: string;
-            runId: string;
-            nodeId: string;
+            sessionId: string;
             /** Format: date-time */
             expiresAt: string;
         };
         ShareEmbedOrigin: {
             origin: string;
-            runId: string;
-            nodeId: string;
+            sessionId: string;
             /** @enum {string} */
             kind: "solo";
         };
         ShareEmbedSession: {
             token: string;
-            runId: string;
-            nodeId: string;
+            sessionId: string;
             /** @enum {string} */
             kind: "solo";
             /** Format: date-time */
@@ -1377,14 +1365,12 @@ export interface components {
         };
         WorkspaceChangesWorkspace: {
             id: string;
-            nodeId?: string;
             /** Format: date-time */
             capturedAt: string;
         };
         WorkspaceChangeSnapshot: {
             id: string;
             workspace: string;
-            nodeId?: string;
             iteration?: number;
             turnId?: string;
             interrupted?: boolean;
@@ -1444,15 +1430,13 @@ export interface components {
         };
         ArtifactMetadata: {
             id: string;
-            runId: string;
-            nodeId: string;
+            sessionId: string;
             name: string;
             kind: string;
             sizeBytes: number;
             mimeType?: string;
             sha256?: string;
-            sessionId?: string;
-            runTitle?: string;
+            sessionTitle?: string;
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */
@@ -1461,8 +1445,7 @@ export interface components {
         };
         ArtifactContent: {
             id: string;
-            runId: string;
-            nodeId: string;
+            sessionId: string;
             name: string;
             kind: string;
             sizeBytes: number;
@@ -1479,8 +1462,7 @@ export interface components {
         };
         ArtifactVersion: {
             artifactId: string;
-            runId: string;
-            nodeId: string;
+            sessionId: string;
             revision: number;
             kind: string;
             sizeBytes: number;
@@ -1491,8 +1473,8 @@ export interface components {
         };
         ArtifactVersionContent: {
             artifactId: string;
+            sessionId: string;
             revision: number;
-            nodeId: string;
             kind: string;
             mimeType: string;
             sha256: string;
@@ -1614,7 +1596,6 @@ export interface components {
             envKey?: string;
             knownHosts?: string;
             masked?: string;
-            source?: string;
             /** Format: int64 */
             secretRevision: number;
             configured: boolean;
@@ -1641,15 +1622,14 @@ export interface components {
          */
         ArtifactListItem: {
             id: string;
-            runId: string;
-            nodeId: string;
+            sessionId: string;
             name: string;
             kind: string;
             sizeBytes: number;
             /** Format: date-time */
             createdAt: string;
-            /** @description From LEFT JOIN runs.title; omitted when empty */
-            runTitle?: string;
+            /** @description Title of the owning session, omitted when empty */
+            sessionTitle?: string;
         };
         /**
          * @description Shared pagination envelope used by GET /api/artifacts and
@@ -1883,8 +1863,7 @@ export interface components {
             unavailableConfigurationIds: string[];
         };
         SessionPreview: {
-            runId: string;
-            nodeId: string;
+            sessionId: string;
             kind?: string;
             port: number;
             url?: string;
@@ -1899,8 +1878,7 @@ export interface components {
         } | null;
         SessionPreviewIssue: {
             id: string;
-            runId: string;
-            nodeId: string;
+            sessionId: string;
             body: string;
             selector?: string;
             port?: number;
@@ -2077,7 +2055,7 @@ export interface components {
         };
     };
     responses: {
-        /** @description Missing, invalid or out-of-scope run credential. The optional MCP host returns an application error when unavailable. */
+        /** @description Missing, invalid or out-of-scope session credential. The optional MCP host returns an application error when unavailable. */
         McpSessionUnauthorized: {
             headers: {
                 [name: string]: unknown;
@@ -2096,7 +2074,7 @@ export interface components {
                 "text/plain": string;
             };
         };
-        /** @description The session could not be found or adopted for this run. */
+        /** @description The requested session could not be found. */
         McpSessionSessionNotFound: {
             headers: {
                 [name: string]: unknown;
@@ -2126,8 +2104,8 @@ export interface components {
                 "application/json": components["schemas"]["ArtifactError"];
             };
         };
-        /** @description The feedback run does not exist (run_not_found). */
-        PreviewFeedbackRunMissing: {
+        /** @description The requested session was not found. */
+        PreviewFeedbackSessionMissing: {
             headers: {
                 [name: string]: unknown;
             };
@@ -2731,7 +2709,7 @@ export interface components {
                 "application/json": components["schemas"]["WorkspaceChangesRefreshError"];
             };
         };
-        /** @description Missing, invalid or out-of-scope session or run credential */
+        /** @description Missing, invalid or out-of-scope session credential */
         ArtifactUnauthorized: {
             headers: {
                 [name: string]: unknown;
@@ -2966,8 +2944,8 @@ export interface components {
         AuditFrom: string;
         /** @description Inclusive end time. */
         AuditTo: string;
-        /** @description Match the associated run ID. In facets this scopes node and resource options. */
-        AuditRunID: string;
+        /** @description Match the associated session ID. In facets this scopes resource options. */
+        AuditSessionID: string;
         /** @description Match the exact actor username. */
         AuditActor: string;
         /** @description Match the exact attribution class. */
@@ -2976,8 +2954,6 @@ export interface components {
         AuditAction: string;
         /** @description Match a resource type and ID or search resource fields and summary. */
         AuditResource: string;
-        /** @description Match the associated node ID. */
-        AuditNodeID: string;
         /** @description Search summary, resource type, resource ID and action. */
         AuditSearch: string;
         /** @description Page number, starting at one. Export validates the value and returns every match up to its cap. */
@@ -2990,8 +2966,8 @@ export interface components {
         SoloChatAfter: number;
         /** @description The owned Solo session. */
         SoloQueueSessionID: string;
-        /** @description Run identifier of the sandbox currently bound to the Solo drawer. */
-        SoloQueueEmbedRunID: string;
+        /** @description Session bound to the drawer. */
+        SoloQueueEmbedSessionID: string;
         /** @description The original queued turn identifier. */
         SoloQueueTurnID: string;
         /** @description Sandbox record ID. */
@@ -3033,7 +3009,7 @@ export interface components {
         TokenStatsModelKeyQuery: string;
         /** @description Filter by chat session ID. */
         TokenStatsSessionIDQuery: string;
-        /** @description Run or Solo session ID for the requested workspace. */
+        /** @description Session ID for the requested workspace. */
         WorkspaceChangesOwnerID: string;
         /** @description ID of a snapshot belonging to the owner in the path. */
         WorkspaceChangesSnapshotID: string;
@@ -3042,7 +3018,7 @@ export interface components {
         /** @description Workspace name. Omit it to let the server choose the current workspace or a recorded one. */
         WorkspaceChangesWorkspaceQuery: string;
         ArtifactID: string;
-        ArtifactRunID: string;
+        ArtifactSessionID: string;
         /** @description Positive revision number. Omission or an empty value selects the current revision. */
         ArtifactRevision: number;
         ArtifactRange: string;
@@ -3062,20 +3038,16 @@ export interface components {
          */
         PageSizeQuery: number;
         /**
-         * @description Case-insensitive substring search against artifact `name`, `nodeId`,
-         *     and associated run `title` (SQL `LOWER LIKE` with `%` wildcards).
-         *     With `groupBy=run`, `q` selects which Runs qualify; expansion returns
-         *     the full Run (see operation description).
+         * @description Case-insensitive search on artifact name and session title.
+         *     With `groupBy=session`, all artifacts of matching sessions are returned.
          */
         ArtifactSearchQuery: string;
         /**
-         * @description Pagination grouping mode.
-         *     Omit or use any value other than `run` to page by artifact row
-         *     (`total` / `pageSize` = artifact count).
-         *     Set to `run` to page by Run (`total` / `pageSize` = Run count;
-         *     `items` = flat whole-Run artifact lists for the page).
+         * @description Omit to page by artifact. Set to `session` to page by conversation.
+         *     In this mode total and pageSize count sessions, and items contains
+         *     all artifacts for the selected sessions in a flat list.
          */
-        ArtifactGroupByQuery: "run";
+        ArtifactGroupByQuery: "session";
     };
     requestBodies: never;
     headers: {

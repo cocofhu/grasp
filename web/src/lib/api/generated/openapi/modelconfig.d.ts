@@ -181,13 +181,13 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/embed-api/solo/{runId}/model-catalog": {
+    "/embed-api/solo/{sessionId}/model-catalog": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                /** @description Synthetic run identifier for the owned Solo sandbox. */
-                runId: string;
+                /** @description Session bound to the drawer. */
+                sessionId: string;
             };
             cookie?: never;
         };
@@ -1171,8 +1171,8 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description Synthetic run identifier for the owned Solo sandbox. */
-                runId: string;
+                /** @description Session bound to the drawer. */
+                sessionId: string;
             };
             cookie?: never;
         };

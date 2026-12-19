@@ -30,7 +30,7 @@ func Validate(agent string, caps *AgentCapabilities) error {
 	}
 	for _, name := range caps.Tools {
 		if !slices.Contains(GrantableTools, name) {
-			return prompts.NewError(prompts.GraphCapsToolUngrantable, prompts.Args{"Tool": name})
+			return prompts.NewError(prompts.AgentToolUngrantable, prompts.Args{"Tool": name})
 		}
 	}
 	return nil

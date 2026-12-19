@@ -22,28 +22,28 @@ func scopesFor(h *Host) *testScopes {
 	return s
 }
 
-func (s *testScopes) resolve(runID string) (string, bool, bool) {
+func (s *testScopes) resolve(sessionID string) (string, bool, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	tok, ok := s.tokens[runID]
+	tok, ok := s.tokens[sessionID]
 	return tok, ok, ok
 }
 
-// grantScope makes runID a live namespace on h and returns a fresh token.
-func grantScope(h *Host, runID string) string {
+// grantScope makes sessionID a live namespace on h and returns a fresh token.
+func grantScope(h *Host, sessionID string) string {
 	s := scopesFor(h)
 	tok := NewToken()
 	s.mu.Lock()
-	s.tokens[runID] = tok
+	s.tokens[sessionID] = tok
 	s.mu.Unlock()
 	return tok
 }
 
-// endScope ends runID's namespace and releases the host's state for it.
-func endScope(h *Host, runID string) {
+// endScope ends sessionID's namespace and releases the host's state for it.
+func endScope(h *Host, sessionID string) {
 	s := scopesFor(h)
 	s.mu.Lock()
-	delete(s.tokens, runID)
+	delete(s.tokens, sessionID)
 	s.mu.Unlock()
-	h.ReleaseRun(runID, "test")
+	h.ReleaseSession(sessionID, "test")
 }

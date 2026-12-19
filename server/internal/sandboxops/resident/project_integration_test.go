@@ -145,8 +145,8 @@ func createNestedWorkspace(t *testing.T, ctx context.Context, svc *Service, fs *
 			t.Error(err)
 		}
 	})
-	if row.Profile != "" || row.ThreadID != "" {
-		t.Fatal("project depends on a specific agent or session")
+	if row.Profile != "" || !row.OwnedBy("alice") || *row.ProjectID != root.ID {
+		t.Fatal("sandbox is not bound to the expected project independently of the agent")
 	}
 	t.Logf("shared sandbox %s, project %s", row.Name, root.ID)
 	for _, branch := range []string{"feature", "review"} {

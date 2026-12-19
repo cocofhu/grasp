@@ -94,7 +94,7 @@ describe('TokenUsageStructure', () => {
   })
 
   it('expands long rankings without losing the remaining categories', async () => {
-    const wrapper = mountStructure(Array.from({ length: 7 }, (_, i) => ({ kind: 'session', key: `w${i}`, name: `Workflow ${i}`, value: 10 - i })))
+    const wrapper = mountStructure(Array.from({ length: 7 }, (_, i) => ({ kind: 'session', key: `w${i}`, name: `Session ${i}`, value: 10 - i })))
     expect(wrapper.findAll('[data-testid="token-structure-row"]')).toHaveLength(5)
     const toggle = wrapper.find('[data-testid="token-structure-expand"]')
     expect(toggle.text()).toBe('Show all (7)')

@@ -10,7 +10,7 @@ Coordinate pending chat turns, steering, cancellation, and reconnectable event s
 
 For queues configured with snapshot persistence, save each edit and the start marker before publishing or dispatching it. A failed edit leaves the previous queue visible. If COMMIT fails after the statements succeed, verify the ordered snapshot before acknowledging it.
 
-Workflow receipts keep dispatch evidence separate from a user's stop request. A queued or preparing turn has not reached the Agent. Cancellation clears pending payloads and saves that evidence together. Recovery preserves uncertain steering attempts until their outcome is known.
+Each submission receipt identifies a turn by its session and client request ID. The receipt survives queue removal, so a client can retry after losing the acknowledgement. A steering attempt with an unknown delivery outcome must never be replayed as a separate turn.
 
 ## Owned tables
 
@@ -21,7 +21,7 @@ Workflow receipts keep dispatch evidence separate from a user's stop request. A 
 
 ## Public API
 
-The session, pending queue, and stream types expose the current turn state to workflow and Solo callers. For an MCP handoff, `PendingStore.SaveFirst` writes the first turn and receipt in the caller’s conversation creation transaction. The worker restores that turn only after commit.
+The session, pending queue, and stream types expose the current turn state to the conversation service. For an MCP handoff, `PendingStore.SaveFirst` writes the first turn and receipt in the caller’s conversation creation transaction. The worker restores that turn only after commit.
 
 ## Allowed dependencies
 

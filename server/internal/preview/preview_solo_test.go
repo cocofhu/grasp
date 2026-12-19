@@ -31,7 +31,6 @@ import (
 func TestPreviewServiceSoloLookupAndPermissions(t *testing.T) {
 	for _, tc := range []struct {
 		name        string
-		nodeID      string
 		change      func(*models.Sandbox, *models.SoloSession, *agentapi.Agent)
 		noSession   bool
 		noAgent     bool
@@ -41,7 +40,6 @@ func TestPreviewServiceSoloLookupAndPermissions(t *testing.T) {
 		wantBinding bool
 	}{
 		{name: "shared resident", wantLookup: true, wantDirect: true, wantBinding: true},
-		{name: "wrong requested node", nodeID: "other", wantBinding: true},
 		{name: "wrong project owner", change: func(sb *models.Sandbox, _ *models.SoloSession, _ *agentapi.Agent) { sb.ProjectOwner = "other" }},
 		{name: "unnamed sandbox", change: func(sb *models.Sandbox, _ *models.SoloSession, _ *agentapi.Agent) { sb.Name = "" }},
 		{name: "missing session", noSession: true},
@@ -94,15 +92,11 @@ func TestPreviewServiceSoloLookupAndPermissions(t *testing.T) {
 			if !tc.noCatalog {
 				svc.SetAgentsForTest(agents)
 			}
-			nodeID := tc.nodeID
-			if nodeID == "" {
-				nodeID = "solo"
-			}
-			name, ok := svc.SandboxForRunNode(session.ID, nodeID)
+			name, ok := svc.SandboxForSession(session.ID)
 			if ok != tc.wantLookup || (ok && name != sb.Name) {
-				t.Fatalf("SandboxForRunNode = %q, %v; want lookup %v", name, ok, tc.wantLookup)
+				t.Fatalf("SandboxForSession = %q, %v; want lookup %v", name, ok, tc.wantLookup)
 			}
-			if got := svc.DirectPreview(session.ID, nodeID); got != tc.wantDirect {
+			if got := svc.DirectPreview(session.ID); got != tc.wantDirect {
 				t.Fatalf("DirectPreview = %v; want %v", got, tc.wantDirect)
 			}
 			binding, caps, _, ok := svc.SoloMCPBinding(session.ID)
@@ -129,7 +123,7 @@ func TestPreviewSessionOwnsPinAndDrawer(t *testing.T) {
 		if err := db.Create(&session).Error; err != nil {
 			t.Fatal(err)
 		}
-		if err := svc.PinSoloArtifact(id, models.SoloNodeID, id+".html"); err != nil {
+		if err := svc.PinSoloArtifact(id, id+".html"); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -141,7 +135,7 @@ func TestPreviewSessionOwnsPinAndDrawer(t *testing.T) {
 		if err := db.Take(&session, "id = ?", id).Error; err != nil || session.PreviewArtifact != id+".html" {
 			t.Fatalf("wrong pin %q: %v", session.PreviewArtifact, err)
 		}
-		if binding, ok := svc.SoloPreviewSession(id, "owner"); !ok || binding.Profile != id || binding.ThreadID != id || binding.WorkDir != id {
+		if binding, ok := svc.SoloPreviewSession(id, "owner"); !ok || binding.Profile != id || binding.SessionID != id || binding.WorkDir != id {
 			t.Fatalf("wrong binding %+v", binding)
 		}
 	}
@@ -151,7 +145,7 @@ func TestPreviewSessionOwnsPinAndDrawer(t *testing.T) {
 	if _, ok := svc.SoloPreviewSession("chat-a", "owner"); ok {
 		t.Fatal("broken resident")
 	}
-	if err := svc.PinSoloArtifact("chat-a", models.SoloNodeID, "bad"); err == nil {
+	if err := svc.PinSoloArtifact("chat-a", "bad"); err == nil {
 		t.Fatal("unbound pin")
 	}
 }
@@ -179,7 +173,7 @@ func TestPreviewServiceSoloSetPreview(t *testing.T) {
 	mgr := sandbox.NewManager(fg.Client(), sandbox.ManagerOptions{InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace"})
 	svc := previewtest.New(db, mgr, preview.Options{})
 	svc.SetAgentsForTest(agents)
-	host := mcp.NewHost(artifact.NewLegacyService(db))
+	host := mcp.NewHost(mcp.NewArtifactStore(artifact.New(db, 0).API()))
 	host.SetPreviewStore(svc)
 	host.SetPreviewSandboxOps(svc)
 	exposePolicy, _, err := previewexpose.NewPolicy(previewexpose.PolicyOptions{
@@ -189,16 +183,16 @@ func TestPreviewServiceSoloSetPreview(t *testing.T) {
 		t.Fatal(err)
 	}
 	host.SetPreviewExposePolicy(exposePolicy)
-	host.AddScopeSource(sandboxops.SoloScopeSource(db, agents))
-	const runID = "chat-id"
+	host.AddScopeSource(sandboxops.SessionScopeSource(db, agents))
+	const sessionID = "chat-id"
 	project := "f"
 	token := mcp.NewToken()
-	host.SetActiveNode(runID, "solo", agent.Capabilities.Clone(), "")
+	host.SetActiveSession(sessionID, agent.Capabilities.Clone(), "")
 	sb := models.Sandbox{Name: "sb-solo", Token: "guest-token", ProjectOwner: "owner", ProjectID: &project, Status: "running"}
 	if err := db.Create(&sb).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Create(&models.SoloSession{ID: runID, ProjectID: project, UserID: "owner", ToolToken: token, ChatID: "guest-chat", SandboxID: sb.ID, AgentName: agent.Name, Status: models.SoloStatusRunning}).Error; err != nil {
+	if err := db.Create(&models.SoloSession{ID: sessionID, ProjectID: project, UserID: "owner", ToolToken: token, ChatID: "guest-chat", SandboxID: sb.ID, AgentName: agent.Name, Status: models.SoloStatusRunning}).Error; err != nil {
 		t.Fatal(err)
 	}
 	var switched, checked bool
@@ -221,7 +215,7 @@ func TestPreviewServiceSoloSetPreview(t *testing.T) {
 
 	call := func() (bool, string) {
 		t.Helper()
-		status, body := host.ServeRPC(runID, token, []byte(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"set_preview","arguments":{"port":3080,"label":"Solo app"}}}`))
+		status, body := host.ServeRPC(sessionID, token, []byte(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"set_preview","arguments":{"port":3080,"label":"Solo app"}}}`))
 		var response struct {
 			Result struct {
 				IsError bool                    `json:"isError"`
@@ -239,16 +233,12 @@ func TestPreviewServiceSoloSetPreview(t *testing.T) {
 	if !switched || !checked {
 		t.Fatalf("preview did not switch injector and check the listener: switched=%v checked=%v", switched, checked)
 	}
-	rec, ok := svc.GetPreviewPort(runID, "solo", 3080)
+	rec, ok := svc.GetPreviewPort(sessionID, 3080)
 	if !ok || !rec.Healthy || rec.Host != app.URL || rec.SandboxName != sb.Name || rec.KeepalivePID != 4242 || rec.InjectorPort != 18081 {
 		t.Fatalf("persisted preview = %+v, %v", rec, ok)
 	}
 
-	host.SetActiveNode(runID, "other", agent.Capabilities.Clone(), "")
-	if isError, text := call(); !isError || !strings.Contains(text, "沙箱未就绪") {
-		t.Fatalf("wrong node registered Solo preview: isError=%v text=%s", isError, text)
-	}
-	host.SetActiveNode(runID, "solo", &models.AgentCapabilities{}, "")
+	host.SetActiveSession(sessionID, &models.AgentCapabilities{}, "")
 	if isError, text := call(); !isError {
 		t.Fatalf("ungranted Agent registered Solo preview: %s", text)
 	}

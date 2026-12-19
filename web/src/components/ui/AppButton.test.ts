@@ -313,7 +313,7 @@ describe('AppButton', () => {
       props: { variant: 'primary', icon: 'plus' },
       slots: {
         default: () => [
-          h('span', { 'data-slot-label': '' }, '新建工作流'),
+          h('span', { 'data-slot-label': '' }, '新建会话'),
           h('svg', { 'data-slot-icon': '' }),
         ],
       },

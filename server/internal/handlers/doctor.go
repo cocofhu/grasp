@@ -105,9 +105,9 @@ func (h *Handlers) startDoctorArtifactSession(c *gin.Context) {
 	session := doctorArtifactSession{
 		created: artifacthttpapi.DoctorArtifactSessionCreated{
 			ID:           id,
-			RunA:         doctorSessionPrefix + "a-" + uuid.NewString(),
+			SessionA:     doctorSessionPrefix + "a-" + uuid.NewString(),
 			TokenA:       mcp.NewToken(),
-			RunB:         doctorSessionPrefix + "b-" + uuid.NewString(),
+			SessionB:     doctorSessionPrefix + "b-" + uuid.NewString(),
 			TokenB:       mcp.NewToken(),
 			CleanupToken: uuid.NewString(),
 		},
@@ -147,9 +147,9 @@ func (h *Handlers) cleanupDoctorArtifactSession(id, cleanupToken string) error {
 	if session.timer != nil {
 		session.timer.Stop()
 	}
-	h.MCP.ReleaseRun(session.created.RunA, "doctor_cleanup")
-	h.MCP.ReleaseRun(session.created.RunB, "doctor_cleanup")
-	return h.Arts.DeleteForRuns(context.Background(), session.created.RunA, session.created.RunB)
+	h.MCP.ReleaseSession(session.created.SessionA, "doctor_cleanup")
+	h.MCP.ReleaseSession(session.created.SessionB, "doctor_cleanup")
+	return h.Arts.DeleteForSessions(context.Background(), session.created.SessionA, session.created.SessionB)
 }
 
 // doctorScope authorizes the diagnostic namespaces while their session
@@ -162,9 +162,9 @@ func (h *Handlers) doctorScope(sessionID string) (string, bool, bool) {
 	defer h.doctorMu.Unlock()
 	for _, session := range h.doctorSessions {
 		switch sessionID {
-		case session.created.RunA:
+		case session.created.SessionA:
 			return session.created.TokenA, true, true
-		case session.created.RunB:
+		case session.created.SessionB:
 			return session.created.TokenB, true, true
 		}
 	}
@@ -173,16 +173,16 @@ func (h *Handlers) doctorScope(sessionID string) (string, bool, bool) {
 
 // WithDoctorSessions gives live local diagnostics only the two artifact
 // operations they exercise. Scope authentication still checks each token.
-func (h *Handlers) WithDoctorSessions(next mcp.ActiveNodeSource) mcp.ActiveNodeSource {
-	return func(id string) (string, *models.AgentCapabilities, lang.Tag, bool) {
+func (h *Handlers) WithDoctorSessions(next mcp.SessionSource) mcp.SessionSource {
+	return func(id string) (*models.AgentCapabilities, lang.Tag, bool) {
 		_, live, owned := h.doctorScope(id)
 		if !owned {
 			return next(id)
 		}
 		if !live {
-			return "", nil, lang.Default, false
+			return nil, lang.Default, false
 		}
-		return models.SoloNodeID, &models.AgentCapabilities{Tools: []string{"write_artifact", "read_artifact"}}, lang.Default, true
+		return &models.AgentCapabilities{Tools: []string{"write_artifact", "read_artifact"}}, lang.Default, true
 	}
 }
 

@@ -6,7 +6,7 @@
       "英语"
     ]
   },
-  "components/run/AgentSteerBubble.vue": {
+  "components/conversation/AgentSteerBubble.vue": {
     "reason": "Recognizes the Chinese attachment line of steerText and the server's SteerText, and the older inline image count; the English format sits beside them.",
     "literals": [
       "/(?:^|\\n)\\[附件\\] ([^\\n]*)$/u",
@@ -15,7 +15,7 @@
       "[附件]"
     ]
   },
-  "components/run/PlanView.vue": {
+  "components/conversation/PlanView.vue": {
     "reason": "Recognizes the Chinese not-applicable value Agents write in plans, beside N/A.",
     "literals": [
       "不涉及"
@@ -56,7 +56,7 @@
       "需求澄清"
     ]
   },
-  "lib/run/tokenUsage.ts": {
+  "lib/conversation/tokenUsage.ts": {
     "reason": "Stored unknown-model bucket key and its default alias, matching the server and persisted usage rows.",
     "literals": [
       "未知/未分桶",

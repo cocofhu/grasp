@@ -133,14 +133,14 @@ type GlobalTokenStatsResult struct {
 }
 
 type globalTokenUsageRow struct {
-	id       uint
-	ts       time.Time
-	usage    models.TokenUsage
-	byModel  models.TokenUsageByModel
-	threadID string
-	source   models.TokenLedgerSource
-	status   models.TokenLedgerStatus
-	phase    string
+	id        uint
+	ts        time.Time
+	usage     models.TokenUsage
+	byModel   models.TokenUsageByModel
+	sessionID string
+	source    models.TokenLedgerSource
+	status    models.TokenLedgerStatus
+	phase     string
 	// cost is filled after model rebucketing; priced=false when unpriced.
 	cost   float64
 	priced bool
@@ -479,7 +479,7 @@ func filterGlobalRowUsage(row globalTokenUsageRow, q GlobalTokenStatsQuery, sour
 	if ph := strings.TrimSpace(q.Phase); ph != "" && orDefault(row.phase, string(models.TokenLedgerPhaseChat)) != ph {
 		return models.TokenUsage{}, false
 	}
-	if rid := strings.TrimSpace(q.SessionID); rid != "" && row.threadID != rid {
+	if rid := strings.TrimSpace(q.SessionID); rid != "" && row.sessionID != rid {
 		return models.TokenUsage{}, false
 	}
 	if modelKey != "" {
@@ -523,7 +523,7 @@ type globalAgg struct {
 	statuses     map[string]*namedAgg
 	phases       map[string]*namedAgg
 	modelBuckets map[string]map[string]*tokenBucketAgg
-	threadSet    map[string]struct{}
+	sessionSet   map[string]struct{}
 	weekHour     [][]int64
 	tree         *treeAgg
 }
@@ -602,7 +602,7 @@ func aggregateGlobalRows(rows []globalTokenUsageRow, loc *time.Location, bucketW
 		statuses:     map[string]*namedAgg{},
 		phases:       map[string]*namedAgg{},
 		modelBuckets: map[string]map[string]*tokenBucketAgg{},
-		threadSet:    map[string]struct{}{},
+		sessionSet:   map[string]struct{}{},
 		weekHour:     emptyWeekHour(),
 		tree:         &treeAgg{},
 	}
@@ -638,8 +638,8 @@ func aggregateGlobalRows(rows []globalTokenUsageRow, loc *time.Location, bucketW
 		}
 
 		agg.soloTot += total
-		if row.threadID != "" {
-			agg.threadSet[row.threadID] = struct{}{}
+		if row.sessionID != "" {
+			agg.sessionSet[row.sessionID] = struct{}{}
 		}
 
 		namedAddTo(agg.sources, orDefault(string(row.source), string(models.TokenLedgerSourceSolo)), row)
@@ -716,8 +716,8 @@ func addTreeRow(p *treeAgg, row globalTokenUsageRow) {
 	mid := p.child("_solo", "Solo", "solo")
 	mid.total += total
 	mid.cost += row.cost
-	if row.threadID != "" {
-		session := mid.child(row.threadID, row.threadID, "session")
+	if row.sessionID != "" {
+		session := mid.child(row.sessionID, row.sessionID, "session")
 		session.total += total
 		session.cost += row.cost
 	}
@@ -823,7 +823,7 @@ func buildGlobalKPI(cur, prev *globalAgg) GlobalTokenStatsKPI {
 		CacheWriteTokens: cur.composition.CacheWriteTokens,
 		SoloTotal:        cur.soloTot,
 		FailedTotal:      cur.failedTot,
-		ThreadCount:      len(cur.threadSet),
+		ThreadCount:      len(cur.sessionSet),
 		ModelCount:       len(cur.models),
 		EventCount:       cur.events,
 		Cost:             cur.cost,

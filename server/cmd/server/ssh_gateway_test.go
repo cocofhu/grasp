@@ -5,7 +5,10 @@ import (
 	"path/filepath"
 	"testing"
 
+	auditapi "github.com/cocofhu/grasp/internal/audit/api"
+	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/record"
 	"github.com/cocofhu/grasp/internal/sandboxops/resident"
+	"github.com/cocofhu/grasp/internal/sshgateway"
 
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/database"
@@ -54,5 +57,27 @@ func TestStartSSHGateway(t *testing.T) {
 	cfg.HostKeyPath = filepath.Join(busy.Addr().String(), "\x00")
 	if _, _, err := startSSHGateway(cfg, keys, sbx); err == nil {
 		t.Fatal("an unusable host key path must fail startup")
+	}
+}
+
+type sshAuditLog []auditapi.Record
+
+func (l *sshAuditLog) Record(event auditapi.Record) {
+	*l = append(*l, event)
+}
+
+func TestProjectSSHAuditRequiresProjectOwner(t *testing.T) {
+	var events sshAuditLog
+	row := &sandboxrecord.Resident{ProjectOwner: "alice"}
+	connected := projectSSHAudit(func(uint) (*sandboxrecord.Resident, error) { return row, nil }, &events)
+	alice := sshgateway.Identity{Username: "alice"}
+	connected(alice, 1)
+	row.ProjectID = new("")
+	connected(alice, 2)
+	row.ProjectID = new("shop")
+	connected(sshgateway.Identity{Username: "bob"}, 3)
+	connected(alice, 4)
+	if len(events) != 1 || events[0].Actor.Username != "alice" || events[0].ResourceID != "4" {
+		t.Fatalf("project SSH events: %+v", events)
 	}
 }

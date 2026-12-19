@@ -14,36 +14,22 @@ type AuditEvent struct {
 	Action       string     `gorm:"index" json:"action"`
 	ResourceType string     `gorm:"index" json:"resourceType"`
 	ResourceID   string     `gorm:"index" json:"resourceId"`
-	// RunID / NodeID are first-class filter fields (elevated from payload).
-	// Empty means the event is not associated with a run/node — never fabricate.
-	RunID     string         `gorm:"index" json:"runId"`
-	NodeID    string         `gorm:"index" json:"nodeId"`
+	// SessionID is a first-class filter (elevated from payload).
+	// Events outside a conversation leave it empty.
+	SessionID string `gorm:"index" json:"sessionId"`
+
 	Outcome   AuditOutcome   `json:"outcome"` // ok | fail
 	Summary   string         `json:"summary"`
 	Payload   map[string]any `gorm:"serializer:filejson" json:"payload"`
 	CreatedAt time.Time      `json:"createdAt"`
 }
 
-// Audit action namespaces (aligned with Demo filters).
+// Audit action namespaces.
 const (
 	AuditActionWorkspaceConfig = "workspace.config"
-	AuditActionWorkflowCreate  = "workflow.create"
-	AuditActionWorkflowUpdate  = "workflow.update"
-	AuditActionWorkflowDelete  = "workflow.delete"
-	AuditActionWorkflowPublish = "workflow.publish"
-	AuditActionGateDecide      = "gate.decide"
-	AuditActionGateShareCreate = "gate.share.create"
-	AuditActionGateShareRegen  = "gate.share.regen"
-	AuditActionGateShareRevoke = "gate.share.revoke"
-	AuditActionGateShareUse    = "gate.share.use"
-	AuditActionRunStart        = "run.start"
-	AuditActionRunSSH          = "run.ssh"
-	AuditActionRunSession      = "run.session"
-	AuditActionRunCancel       = "run.cancel"
-	AuditActionNodeTakeover    = "node.takeover"
-	AuditActionRunCompleted    = "run.completed"
-	AuditActionRunFailed       = "run.failed"
-	AuditActionRunCancelled    = "run.cancelled"
-	AuditActionMCPCall         = "mcp.call"
-	AuditActionAuditExport     = "audit.export"
+
+	AuditActionSandboxSSH = "sandbox.ssh"
+
+	AuditActionMCPCall     = "mcp.call"
+	AuditActionAuditExport = "audit.export"
 )

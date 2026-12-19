@@ -45,7 +45,7 @@ func (r Resumer) EnsureRunningLocked(ctx context.Context, target sandboxapi.Resu
 		// A failed cold Create may leave a gateway record and files to restore.
 		// ResumePrepared still needs the gateway record.
 	}
-	if target.Solo && (status == string(models.SandboxObservationStopped) || status == string(models.SandboxObservationExited)) {
+	if status == string(models.SandboxObservationStopped) || status == string(models.SandboxObservationExited) {
 		target.NotifyPaused()
 	}
 	return r.resumeSavedOrStopped(ctx, target, status, prepare)

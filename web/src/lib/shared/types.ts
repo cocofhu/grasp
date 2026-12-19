@@ -28,15 +28,14 @@ export type Workspace = Pick<WorkspaceWireDetails, 'name' | 'description'>
   & Partial<Omit<WorkspaceWireDetails, 'name' | 'description'>>
 
 type AuditWireEvent = components['schemas']['AuditEvent']
-type OptionalAuditFields = 'callerKind' | 'resource' | 'runId' | 'nodeId'
+type OptionalAuditFields = 'callerKind' | 'resource' | 'sessionId'
 
 /** Masked audit event, including older responses with omitted fields. */
 export type AuditEvent = Omit<AuditWireEvent, OptionalAuditFields | 'payload'>
   & Partial<Pick<AuditWireEvent, OptionalAuditFields>>
   & { payload?: NonNullable<AuditWireEvent['payload']> }
 
-export type AuditFacetRun = components['schemas']['AuditFacetRun']
-export type AuditFacetNode = components['schemas']['AuditFacetNode']
+export type AuditFacetSession = components['schemas']['AuditFacetSession']
 export type AuditFacetResource = components['schemas']['AuditFacetResource']
 export type AuditFacets = components['schemas']['AuditFacets']
 export type AuditStats = components['schemas']['AuditStats']
@@ -204,7 +203,7 @@ export interface AcpEvent {
   at?: string
   /** Turn token usage; turn_end only. */
   usage?: TokenUsage | null
-  /** prompt text was cut (storage cap, or a preview on run detail). */
+  /** Prompt text was truncated. */
   truncated?: boolean
   /** kind=timeline only. */
   parts?: AgentPart[]
@@ -310,19 +309,17 @@ export interface Artifact {
   kind: ArtifactKind
   mimeType?: string
   sha256?: string
-  sessionId?: string
-  nodeId: string
-  runId: string
-  runTitle?: string
+  sessionId: string
+  sessionTitle?: string
   sizeBytes: number
   createdAt: string
   /** Bumped on every Save upsert; used for external-change detection. */
   updatedAt?: string
-  /** Concurrency token from GET /content or gate save; send as If-Match on save. */
+  /** Content revision used for conditional writes. */
   etag?: string
   /** Same-name write_artifact overwrite count (1 on first write). */
   revision?: number
-  /** Omitted in run/inbox list responses; load via GET /api/artifacts/:id/content. */
+  /** Omitted in session/inbox list responses; load via GET /api/artifacts/:id/content. */
   content?: string
 }
 
@@ -335,7 +332,7 @@ export interface ClarifyImage {
   /** blob:{id} reference after server-side externalization. */
   ref?: string
   /**
-   * Direct display URL (public gate opaque image route). Preferred by imgSrc
+   * Direct display URL. Preferred by imgSrc
    * over ref/data so preview workbench never embeds blob: or /api/blobs paths.
    */
   url?: string

@@ -19,7 +19,6 @@ const mocks = vi.hoisted(() => ({
   saveAgent: vi.fn(),
   renameAgent: vi.fn(),
   deleteAgent: vi.fn(),
-  listRunTags: vi.fn(),
   exportWorkspaceAgents: vi.fn(),
 }))
 
@@ -50,7 +49,6 @@ vi.mock('@/lib/api/api', async () => {
       saveAgent: mocks.saveAgent,
       renameAgent: mocks.renameAgent,
       deleteAgent: mocks.deleteAgent,
-      listRunTags: mocks.listRunTags,
       exportWorkspaceAgents: mocks.exportWorkspaceAgents,
     },
   }
@@ -152,7 +150,6 @@ beforeEach(() => {
   removeStudioToasts()
   vi.clearAllMocks()
   breakpointMocks.isMobile.value = false
-  mocks.listRunTags.mockResolvedValue({ tags: [] })
   mocks.saveAgent.mockImplementation(async (payload: Agent) => payload)
   mocks.deleteAgent.mockResolvedValue({ status: 'ok' })
 })
@@ -280,12 +277,12 @@ describe('AgentStudio MCP tab', () => {
     expect(wrapper.text()).not.toContain('Agent 通用平台 MCP')
     expect(wrapper.text()).not.toContain('GRASP_MEMORY_URL')
     expect(wrapper.text()).not.toContain('整份 mcp.json 由你配置')
-    expect(wrapper.text()).not.toContain('运行级变量(运行时替换')
+    expect(wrapper.text()).not.toContain('会话级变量(运行时替换')
     expect(wrapper.get('[data-test="mcp-help-link"]').text()).toBe('帮助')
     expect(wrapper.find('[data-test="mcp-add-grasp-tool"]').exists()).toBe(false)
     expect(wrapper.get('[data-mcp-name="grasp-tool"] [data-test="mcp-display-name"]').text()).toBe('Grasp Tool')
     expect(wrapper.get('[data-mcp-name="grasp-tool"] [data-test="mcp-preset-key"]').text()).toBe('grasp-tool')
-    expect(wrapper.get('[data-mcp-name="grasp-tool"] [data-test="mcp-scope-note"]').text()).toContain('本次运行隔离的产物服务')
+    expect(wrapper.get('[data-mcp-name="grasp-tool"] [data-test="mcp-scope-note"]').text()).toContain('当前会话的产物服务')
     expect(wrapper.findAll('input').filter((el) => (el.element as HTMLInputElement).value === 'grasp-tool')).toHaveLength(0)
   })
 
@@ -429,7 +426,7 @@ describe('AgentStudio MCP config help', () => {
     expect(modal.text()).toContain('整份 mcp.json 由你配置')
     expect(modal.text()).toContain('/root/.codebuddy/mcp.json')
     expect(modal.text()).toContain('GRASP_ARTIFACT_URL')
-    expect(wrapper.find('[data-test="mcp-help-run"]').exists()).toBe(true)
+    expect(wrapper.find('[data-test="mcp-help-session"]').exists()).toBe(true)
     expect(modal.text()).not.toContain('GRASP_MEMORY_URL')
     expect(wrapper.find('[data-help-chip]').exists()).toBe(false)
   })
@@ -561,7 +558,6 @@ describe('AgentStudio list context actions', () => {
 
     await openRowAction(wrapper, 'legacy', 'rename')
     expect(wrapper.get('[data-resource-key="legacy"]').attributes('aria-current')).toBe('true')
-    expect(wrapper.text()).not.toContain('工作流引用不会自动更新')
     expect(wrapper.text()).toContain('同时更新助手目录')
     await wrapper.findAll('button').find((b) => b.text() === '取消')!.trigger('click')
     await flushPromises()
@@ -611,7 +607,6 @@ describe('AgentStudio list context actions', () => {
     await flushPromises()
     expect(mocks.renameAgent).toHaveBeenCalledWith('legacy', 'legacy2')
     expect(document.body.textContent || '').toContain('改名成功')
-    expect(document.body.textContent || '').not.toContain('已更新 0 个工作流')
 
     await openRowAction(wrapper, 'legacy2', 'rename')
     await renameInput().setValue('legacy3')
@@ -620,8 +615,6 @@ describe('AgentStudio list context actions', () => {
     expect(mocks.renameAgent).toHaveBeenCalledWith('legacy2', 'legacy3')
     const body = document.body.textContent || ''
     expect(body).toContain('改名成功')
-    expect(body).not.toContain('已更新 0 个工作流')
-    expect(body).not.toContain('已更新 3 个工作流')
   })
 
   it('delete confirm names the agent, and deleting the open agent clears selection', async () => {
@@ -1592,14 +1585,12 @@ describe('AgentStudio env credential help', () => {
     wrapper.unmount()
   })
 
-  it('opens generic env help when run-tags rejects (404 noise)', async () => {
+  it('opens generic environment help in the injection tab', async () => {
     mocks.listAgents.mockResolvedValue([agent('public')])
-    mocks.listRunTags.mockRejectedValue(new Error('not found'))
     const wrapper = await mountStudioWithHelp()
     await flushPromises()
     await openEnvTab(wrapper)
 
-    void mocks.listRunTags().catch(() => {})
     await wrapper.get('[data-test="env-help-inject"]').trigger('click')
     await flushPromises()
 

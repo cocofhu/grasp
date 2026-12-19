@@ -27,7 +27,7 @@ import (
 
 // ConversationScopeSource resolves a current, authorized sandbox generation.
 // Production uses the same resolver as persisted grasp-tool authorization.
-type ConversationScopeSource func(runID string) (sandboxapi.PreviewBinding, bool)
+type ConversationScopeSource func(sessionID string) (sandboxapi.PreviewBinding, bool)
 
 type ConversationHistoryService struct {
 	db               database.Handle
@@ -83,18 +83,18 @@ func encodeConversationCursor(cursor conversationCursor) string {
 	return base64.RawURLEncoding.EncodeToString(data)
 }
 
-func (s *ConversationHistoryService) sessionForRun(l lang.Tag, runID string) (*models.SoloSession, error) {
+func (s *ConversationHistoryService) boundSession(l lang.Tag, sessionID string) (*models.SoloSession, error) {
 	unavailable := errors.New(prompts.Text(l, prompts.HistoryUnavailable, nil))
 	db := s.db.For(context.Background())
 	if db == nil || s.binding == nil {
 		return nil, unavailable
 	}
-	sb, ok := s.binding(runID)
-	if !ok || sb.RunID != runID || !sb.Solo || sb.ThreadID == "" {
+	sb, ok := s.binding(sessionID)
+	if !ok || sb.SessionID != sessionID || sessionID == "" {
 		return nil, unavailable
 	}
 	var session models.SoloSession
-	err := db.Where("id = ? AND sandbox_id = ? AND agent_name = ? AND status = ?", sb.ThreadID, sb.ID, sb.Profile, models.SoloStatusRunning).First(&session).Error
+	err := db.Where("id = ? AND sandbox_id = ? AND agent_name = ? AND status = ?", sb.SessionID, sb.ID, sb.Profile, models.SoloStatusRunning).First(&session).Error
 	if err != nil {
 		return nil, unavailable
 	}
@@ -102,15 +102,15 @@ func (s *ConversationHistoryService) sessionForRun(l lang.Tag, runID string) (*m
 }
 
 // CanReadConversationHistory checks the same live binding used by the read.
-func (s *ConversationHistoryService) CanReadConversationHistory(runID string) bool {
-	_, err := s.sessionForRun(lang.Default, runID)
+func (s *ConversationHistoryService) CanReadConversationHistory(sessionID string) bool {
+	_, err := s.boundSession(lang.Default, sessionID)
 	return err == nil
 }
 
 // ReadConversationHistory reads the original message rows; no artifact or
 // secondary conversation store is created. Cursors cannot cross session scope.
-func (s *ConversationHistoryService) ReadConversationHistory(runID string, req mcp.ConversationHistoryRequest) (mcp.ConversationHistoryPage, error) {
-	session, err := s.sessionForRun(req.Language, runID)
+func (s *ConversationHistoryService) ReadConversationHistory(sessionID string, req mcp.ConversationHistoryRequest) (mcp.ConversationHistoryPage, error) {
+	session, err := s.boundSession(req.Language, sessionID)
 	if err != nil {
 		return mcp.ConversationHistoryPage{Messages: []mcp.ConversationHistoryMessage{}}, err
 	}
@@ -245,12 +245,12 @@ const historySummaryRunes = 2000
 
 // ReadReference reads a product or conversation explicitly attached to the
 // current conversation.
-func (s *ConversationHistoryService) ReadReference(runID, refID string, req mcp.ConversationHistoryRequest) (mcp.ConversationHistoryPage, error) {
-	ref, err := s.attachedReference(req.Language, runID, refID)
+func (s *ConversationHistoryService) ReadReference(sessionID, refID string, req mcp.ConversationHistoryRequest) (mcp.ConversationHistoryPage, error) {
+	ref, err := s.attachedReference(req.Language, sessionID, refID)
 	if err != nil {
 		return emptyReferencePage(), err
 	}
-	return s.references().Read(context.Background(), refapi.ReadRequest{RunID: runID, Reference: *ref, Page: req})
+	return s.references().Read(context.Background(), refapi.ReadRequest{SessionID: sessionID, Reference: *ref, Page: req})
 }
 
 func emptyReferencePage() mcp.ConversationHistoryPage {
@@ -263,14 +263,14 @@ func (s *ConversationHistoryService) readAttachedSolo(_ context.Context, input r
 	if ref.UserID == "" || s.db.Connection().Where("id = ? AND user_id = ?", ref.Target, ref.UserID).First(&target).Error != nil {
 		return emptyReferencePage(), errors.New(prompts.Text(req.Language, prompts.HistoryReferenceSessionUnavailable, nil))
 	}
-	log.Debug().Str("run", input.RunID).Str("ref", ref.ID).Str("target_session", target.ID).Msg("reference_read")
+	log.Debug().Str("session_id", input.SessionID).Str("ref", ref.ID).Str("target_session", target.ID).Msg("reference_read")
 	return s.readSession(historyScope{SessionID: target.ID, Title: target.Title, AnchorID: ref.Anchor, RefID: ref.ID}, req)
 }
 
 // ResolveArtifactReference resolves only handles attached to this destination.
 // The MCP host checks the destination's live token before calling it.
-func (s *ConversationHistoryService) ResolveArtifactReference(l lang.Tag, runID, refID string) (string, int, error) {
-	ref, err := s.attachedReference(l, runID, refID)
+func (s *ConversationHistoryService) ResolveArtifactReference(l lang.Tag, sessionID, refID string) (string, int, error) {
+	ref, err := s.attachedReference(l, sessionID, refID)
 	if err != nil {
 		return "", 0, err
 	}
@@ -278,9 +278,9 @@ func (s *ConversationHistoryService) ResolveArtifactReference(l lang.Tag, runID,
 	return ref.Target, revision, err
 }
 
-func (s *ConversationHistoryService) attachedReference(l lang.Tag, runID, refID string) (*models.MessageReference, error) {
+func (s *ConversationHistoryService) attachedReference(l lang.Tag, sessionID, refID string) (*models.MessageReference, error) {
 	db := s.db.For(context.Background())
-	session, err := s.sessionForRun(l, runID)
+	session, err := s.boundSession(l, sessionID)
 	if err == nil {
 		ref, err := findAttachedReference(db, session, refID)
 		if err != nil {

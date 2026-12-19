@@ -19,32 +19,31 @@ type Store interface {
 }
 
 type readStore interface {
-	LookupContent(ctx context.Context, runID, name string) (string, bool, error)
-	GetRecord(ctx context.Context, runID, name string) (api.Artifact, bool)
-	Get(ctx context.Context, runID, name string) (string, bool)
+	LookupContent(ctx context.Context, sessionID, name string) (string, bool, error)
+	GetRecord(ctx context.Context, sessionID, name string) (api.Artifact, bool)
+	Get(ctx context.Context, sessionID, name string) (string, bool)
 	GetByID(ctx context.Context, id string) (api.Artifact, bool)
-	ByRun(ctx context.Context, runID string) []api.Artifact
-	List(ctx context.Context, runID string) []api.Info
+	BySession(ctx context.Context, sessionID string) []api.Artifact
+	List(ctx context.Context, sessionID string) []api.Info
 	ListVersions(ctx context.Context, id string) []api.Version
 	GetVersion(ctx context.Context, id string, revision int) (api.Version, bool)
 }
 
 type writeStore interface {
-	Save(ctx context.Context, runID, nodeID, name, kind, content string) (string, error)
-	SaveFile(ctx context.Context, runID, nodeID, name, sessionID string, reader io.Reader) (api.Artifact, error)
-	Delete(ctx context.Context, runID, name string) error
+	Save(ctx context.Context, sessionID, name, kind, content string) (string, error)
+	SaveFile(ctx context.Context, sessionID, name string, reader io.Reader) (api.Artifact, error)
+	Delete(ctx context.Context, sessionID, name string) error
 	DeleteByID(ctx context.Context, id string) error
 }
 
 const (
-	activeRun         = "contract-active"
-	terminalRun       = "contract-terminal"
-	fileLimit   int64 = 64
+	activeSession       = "contract-active"
+	closedSession       = "contract-terminal"
+	fileLimit     int64 = 64
 )
 
-// RunContract gives each case a fresh store. The factory receives the file size
-// limit and the fixture run IDs, with true indicating a terminal run.
-func RunContract(t *testing.T, open func(*testing.T, int64, map[string]bool) Store) {
+// RunContract gives each case a fresh store with the specified size limit.
+func RunContract(t *testing.T, open func(*testing.T, int64) Store) {
 	t.Helper()
 	for _, scenario := range []struct {
 		name string
@@ -52,21 +51,21 @@ func RunContract(t *testing.T, open func(*testing.T, int64, map[string]bool) Sto
 	}{
 		{"revisions", checkRevisions},
 		{"missing", checkMissing},
-		{"reserved_names", checkReservedNames},
+		{"ordinary_names", checkOrdinaryNames},
 		{"seekable_file_revisions", checkFileRevisions},
 		{"failed_save_preserves_revision", checkFailedSave},
 		{"deletion", checkDeletion},
 	} {
 		t.Run(scenario.name, func(t *testing.T) {
-			store := open(t, fileLimit, map[string]bool{activeRun: false, terminalRun: true})
+			store := open(t, fileLimit)
 			scenario.test(t, store)
 		})
 	}
 }
 
-func save(t *testing.T, store Store, run, node, name, kind, content string) string {
+func save(t *testing.T, store Store, session, name, kind, content string) string {
 	t.Helper()
-	id, err := store.Save(t.Context(), run, node, name, kind, content)
+	id, err := store.Save(t.Context(), session, name, kind, content)
 	if err != nil || id == "" {
 		t.Fatalf("Save(%q) = %q, %v", name, id, err)
 	}
@@ -76,21 +75,21 @@ func save(t *testing.T, store Store, run, node, name, kind, content string) stri
 func checkRevisions(t *testing.T, store Store) {
 	ctx := t.Context()
 	const name, updated = "result.txt", "updated"
-	id := save(t, store, activeRun, "first", name, "text", "original")
+	id := save(t, store, activeSession, name, "text", "original")
 	for _, change := range []struct {
-		node, kind, content string
-		revision            int
+		kind, content string
+		revision      int
 	}{
-		{"first", "text", "original", 1},
-		{"second", "text", updated, 2},
-		{"third", "markdown", updated, 3},
+		{"text", "original", 1},
+		{"text", updated, 2},
+		{"markdown", updated, 3},
 	} {
-		if got := save(t, store, activeRun, change.node, name, change.kind, change.content); got != id {
+		if got := save(t, store, activeSession, name, change.kind, change.content); got != id {
 			t.Fatalf("Save changed ID from %q to %q", id, got)
 		}
-		row, ok := store.GetRecord(ctx, activeRun, name)
+		row, ok := store.GetRecord(ctx, activeSession, name)
 		if !ok || row.ID != id || row.Revision != change.revision ||
-			row.Content != change.content || row.Kind != change.kind || row.NodeID != change.node {
+			row.Content != change.content || row.Kind != change.kind {
 			t.Fatalf("live revision %d = %+v, found=%v", change.revision, row, ok)
 		}
 	}
@@ -99,10 +98,10 @@ func checkRevisions(t *testing.T, store Store) {
 		t.Fatalf("archived revisions = %+v", versions)
 	}
 	for i, change := range []struct {
-		node, content string
+		content string
 	}{
-		{"first", "original"},
-		{"second", updated},
+		{"original"},
+		{updated},
 	} {
 		revision := i + 1
 		if versions[i].Revision != revision || versions[i].Content != "" {
@@ -110,34 +109,34 @@ func checkRevisions(t *testing.T, store Store) {
 		}
 		got, ok := store.GetVersion(ctx, id, revision)
 		if !ok || got.ArtifactID != id || got.Revision != revision ||
-			got.NodeID != change.node || got.Content != change.content {
+			got.Content != change.content {
 			t.Fatalf("GetVersion(%d) = %+v, found=%v", revision, got, ok)
 		}
 	}
 	if _, ok := store.GetVersion(ctx, id, 3); ok {
 		t.Error("GetVersion returned the current revision as an archived snapshot")
 	}
-	if got, found, err := store.LookupContent(ctx, activeRun, name); err != nil || !found || got != updated {
+	if got, found, err := store.LookupContent(ctx, activeSession, name); err != nil || !found || got != updated {
 		t.Fatalf("LookupContent = %q, %t, %v", got, found, err)
 	}
-	if got, ok := store.Get(ctx, activeRun, name); !ok || got != updated {
+	if got, ok := store.Get(ctx, activeSession, name); !ok || got != updated {
 		t.Errorf("Get = %q, found=%v", got, ok)
 	}
-	if rows := store.ByRun(ctx, activeRun); len(rows) != 1 || rows[0].ID != id || rows[0].Content != "" {
-		t.Errorf("ByRun = %+v", rows)
+	if rows := store.BySession(ctx, activeSession); len(rows) != 1 || rows[0].ID != id || rows[0].Content != "" {
+		t.Errorf("BySession = %+v", rows)
 	}
 }
 
 func checkMissing(t *testing.T, store Store) {
 	ctx := t.Context()
 	const unknown = "absent"
-	if record, ok := store.GetRecord(ctx, activeRun, unknown); ok || record != (api.Artifact{}) {
+	if record, ok := store.GetRecord(ctx, activeSession, unknown); ok || record != (api.Artifact{}) {
 		t.Errorf("missing GetRecord = %+v, found=%v", record, ok)
 	}
-	if got, found, err := store.LookupContent(ctx, activeRun, unknown); err != nil || found || got != "" {
+	if got, found, err := store.LookupContent(ctx, activeSession, unknown); err != nil || found || got != "" {
 		t.Fatalf("missing LookupContent = %q, %t, %v", got, found, err)
 	}
-	if content, ok := store.Get(ctx, activeRun, unknown); ok || content != "" {
+	if content, ok := store.Get(ctx, activeSession, unknown); ok || content != "" {
 		t.Errorf("missing Get = %q, found=%v", content, ok)
 	}
 	if record, ok := store.GetByID(ctx, unknown); ok || record != (api.Artifact{}) {
@@ -146,55 +145,43 @@ func checkMissing(t *testing.T, store Store) {
 	if version, ok := store.GetVersion(ctx, unknown, 1); ok || version != (api.Version{}) {
 		t.Errorf("missing GetVersion = %+v, found=%v", version, ok)
 	}
-	if list := store.List(ctx, activeRun); list == nil || len(list) != 0 {
+	if list := store.List(ctx, activeSession); list == nil || len(list) != 0 {
 		t.Errorf("empty List = %#v", list)
 	}
-	if list := store.ByRun(ctx, activeRun); list == nil || len(list) != 0 {
-		t.Errorf("empty ByRun = %#v", list)
+	if list := store.BySession(ctx, activeSession); list == nil || len(list) != 0 {
+		t.Errorf("empty BySession = %#v", list)
 	}
 	if versions := store.ListVersions(ctx, unknown); versions == nil || len(versions) != 0 {
 		t.Errorf("empty ListVersions = %#v", versions)
 	}
 	requireMissingFile(t, store, api.FileRef{ID: unknown})
-	if err := store.Delete(ctx, activeRun, unknown); err != nil {
+	if err := store.Delete(ctx, activeSession, unknown); err != nil {
 		t.Errorf("Delete missing name: %v", err)
 	}
 	if err := store.DeleteByID(ctx, unknown); err == nil {
 		t.Error("DeleteByID accepted a missing artifact")
 	}
 
-	save(t, store, activeRun, "writer", "empty.txt", "text", "")
-	if content, ok := store.Get(ctx, activeRun, "empty.txt"); !ok || content != "" {
+	save(t, store, activeSession, "empty.txt", "text", "")
+	if content, ok := store.Get(ctx, activeSession, "empty.txt"); !ok || content != "" {
 		t.Errorf("stored empty content = %q, found=%v", content, ok)
 	}
 }
 
-func checkReservedNames(t *testing.T, store Store) {
+func checkOrdinaryNames(t *testing.T, store Store) {
 	ctx := t.Context()
-	id := save(t, store, activeRun, "writer", "plan.json", "json", "{}")
-	if _, err := store.SaveFile(ctx, activeRun, "writer", "plan.json", "", strings.NewReader("[]")); err == nil {
-		t.Error("SaveFile replaced a reserved contract artifact")
-	}
-	plan, ok := store.GetByID(ctx, id)
-	if !ok || plan.Content != "{}" || plan.Revision != 1 || len(store.ListVersions(ctx, id)) != 0 {
-		t.Fatalf("reserved artifact after rejected import = %+v, found=%v", plan, ok)
-	}
-
-	for _, name := range []string{"feedback_index.json", "feedback.old.json"} {
-		hiddenID := save(t, store, activeRun, "writer", name, "json", "{}")
-		if _, ok := store.GetRecord(ctx, activeRun, name); ok {
-			t.Errorf("GetRecord exposed historical artifact %q", name)
+	names := []string{"report.page.html", "feedback_index.json", "feedback.old.json"}
+	for _, name := range names {
+		id := save(t, store, activeSession, name, "text", "contents")
+		if row, ok := store.GetRecord(ctx, activeSession, name); !ok || row.ID != id {
+			t.Fatalf("missing %q", name)
 		}
-		if _, ok := store.GetByID(ctx, hiddenID); ok {
-			t.Errorf("GetByID exposed historical artifact %q", name)
+		if _, ok := store.GetByID(ctx, id); !ok {
+			t.Fatalf("missing id %q", id)
 		}
-		requireMissingFile(t, store, api.FileRef{ID: hiddenID})
 	}
-	if list := store.List(ctx, activeRun); len(list) != 1 || list[0].Name != "plan.json" {
-		t.Errorf("List included hidden artifacts: %+v", list)
-	}
-	if list := store.ByRun(ctx, activeRun); len(list) != 1 || list[0].ID != id {
-		t.Errorf("ByRun included hidden artifacts: %+v", list)
+	if len(store.List(ctx, activeSession)) != len(names) || len(store.BySession(ctx, activeSession)) != len(names) {
+		t.Fatal("missing session artifacts")
 	}
 }
 
@@ -207,7 +194,7 @@ func checkFileRevisions(t *testing.T, store Store) {
 	)
 	importFile := func(content string, revision int) api.Artifact {
 		t.Helper()
-		row, err := store.SaveFile(ctx, activeRun, "writer", name, activeRun, strings.NewReader(content))
+		row, err := store.SaveFile(ctx, activeSession, name, strings.NewReader(content))
 		if err != nil || row.ID == "" || row.Content != "" || row.Revision != revision ||
 			models.ArtifactKind(row.Kind) != models.ArtifactKindPDF || row.MimeType != "application/pdf" || row.SizeBytes != len(content) {
 			t.Fatalf("SaveFile revision %d = %+v, %v", revision, row, err)
@@ -231,7 +218,7 @@ func checkFileRevisions(t *testing.T, store Store) {
 		{"oversize", strings.NewReader(strings.Repeat("x", int(fileLimit)+1))},
 		{"read error", io.MultiReader(strings.NewReader("partial"), iotest.ErrReader(io.ErrUnexpectedEOF))},
 	} {
-		if _, err := store.SaveFile(ctx, activeRun, "writer", name, activeRun, failure.reader); err == nil {
+		if _, err := store.SaveFile(ctx, activeSession, name, failure.reader); err == nil {
 			t.Errorf("%s upload succeeded", failure.name)
 		}
 	}
@@ -289,22 +276,21 @@ func checkFailedSave(t *testing.T, store Store) {
 	ctx := t.Context()
 	const (
 		name            = "photo.png"
-		originalNode    = "original"
 		originalContent = "unchanged"
 		textKind        = string(models.ArtifactKindText)
 	)
-	id := save(t, store, activeRun, originalNode, name, textKind, originalContent)
-	if _, err := store.Save(ctx, activeRun, "replacement", name, "image", "not-base64%%%"); err == nil {
+	id := save(t, store, activeSession, name, textKind, originalContent)
+	if _, err := store.Save(ctx, activeSession, name, "image", "not-base64%%%"); err == nil {
 		t.Error("Save accepted invalid image bytes")
 	}
 	row, ok := store.GetByID(ctx, id)
-	if !ok || row.Revision != 1 || row.NodeID != originalNode || models.ArtifactKind(row.Kind) != models.ArtifactKindText || row.Content != originalContent {
+	if !ok || row.Revision != 1 || models.ArtifactKind(row.Kind) != models.ArtifactKindText || row.Content != originalContent {
 		t.Fatalf("failed save changed the live row: %+v, found=%v", row, ok)
 	}
 	if archived := store.ListVersions(ctx, id); len(archived) != 0 {
 		t.Errorf("failed save archived a revision: %+v", archived)
 	}
-	if got := save(t, store, activeRun, "valid", name, "text", "replacement"); got != id {
+	if got := save(t, store, activeSession, name, "text", "replacement"); got != id {
 		t.Errorf("valid retry changed ID from %q to %q", id, got)
 	}
 	if row, ok := store.GetByID(ctx, id); !ok || row.Revision != 2 {
@@ -315,28 +301,28 @@ func checkFailedSave(t *testing.T, store Store) {
 func checkDeletion(t *testing.T, store Store) {
 	ctx := t.Context()
 	const name = "result.txt"
-	save(t, store, activeRun, "writer", name, "text", "active original")
-	active := save(t, store, activeRun, "writer", name, "text", "active updated")
-	save(t, store, terminalRun, "writer", name, "text", "terminal original")
-	terminal := save(t, store, terminalRun, "writer", name, "text", "terminal updated")
+	save(t, store, activeSession, name, "text", "active original")
+	active := save(t, store, activeSession, name, "text", "active updated")
+	save(t, store, closedSession, name, "text", "terminal original")
+	terminal := save(t, store, closedSession, name, "text", "terminal updated")
 	if active == terminal {
-		t.Fatal("same-name artifacts in different runs share an ID")
+		t.Fatal("same-name artifacts in different sessions share an ID")
 	}
 	if err := store.DeleteByID(ctx, terminal); err != nil {
 		t.Fatalf("DeleteByID terminal artifact: %v", err)
 	}
 	requireDeleted(t, store, terminal)
 	if versions := store.ListVersions(ctx, active); len(versions) != 1 || versions[0].Revision != 1 {
-		t.Errorf("deleting another run changed active revisions: %+v", versions)
+		t.Errorf("deleting another session changed active revisions: %+v", versions)
 	}
-	if err := store.Delete(ctx, activeRun, name); err != nil {
-		t.Fatalf("Delete by run and name: %v", err)
+	if err := store.Delete(ctx, activeSession, name); err != nil {
+		t.Fatalf("Delete by session and name: %v", err)
 	}
 	requireDeleted(t, store, active)
-	if err := store.Delete(ctx, activeRun, name); err != nil {
-		t.Errorf("repeated Delete by run and name: %v", err)
+	if err := store.Delete(ctx, activeSession, name); err != nil {
+		t.Errorf("repeated Delete by session and name: %v", err)
 	}
-	orphan := save(t, store, "missing-run", "writer", name, "text", "orphaned")
+	orphan := save(t, store, "missing-session", name, "text", "orphaned")
 	if err := store.DeleteByID(ctx, orphan); err != nil {
 		t.Fatalf("DeleteByID orphan artifact: %v", err)
 	}

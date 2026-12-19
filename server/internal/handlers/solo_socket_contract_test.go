@@ -36,8 +36,8 @@ func TestM4SoloSocketContract(t *testing.T) {
 	browserHeaders.Set("Cookie", (&http.Cookie{Name: "cf_session", Value: hn.cookie}).String())
 	wrongOrigin := browserHeaders.Clone()
 	wrongOrigin.Set("Origin", "https://unrelated.example")
-	newDrawerDialer := func(run string) *websocket.Dialer {
-		token := strings.TrimPrefix(m4SoloQueueBearer(t, hn, run, session.UserID)["Authorization"], "Bearer ")
+	newDrawerDialer := func(sessionID string) *websocket.Dialer {
+		token := strings.TrimPrefix(m4SoloQueueBearer(t, hn, sessionID, session.UserID)["Authorization"], "Bearer ")
 		return &websocket.Dialer{HandshakeTimeout: 3 * time.Second, Subprotocols: []string{"grasp-solo-embed", token}}
 	}
 	plain := &websocket.Dialer{HandshakeTimeout: 3 * time.Second}
@@ -58,7 +58,7 @@ func TestM4SoloSocketContract(t *testing.T) {
 		{"browser_origin", browserURI + "/chat", "cross_origin_session_request", "", plain, wrongOrigin, 403},
 		{"browser_owner", "/api/solo/sessions/wrong-owner/chat", "session_not_found", "", plain, browserHeaders, 404},
 		{"embed_missing_protocol", drawerURI, "embed_session_invalid", "", plain, withOrigin, 401},
-		{"embed_invalid_scope", drawerURI, "embed_session_invalid", "no-store", newDrawerDialer("another-run"), withOrigin, 401},
+		{"embed_invalid_scope", drawerURI, "embed_session_invalid", "no-store", newDrawerDialer("another-session"), withOrigin, 401},
 	} {
 		assertM4SoloSocketDenial(t, server.URL, denied)
 	}
@@ -375,7 +375,7 @@ func seedSocketProject(t *testing.T, hn *harness) models.SoloSession {
 	project := "project-m4-solo-socket-session"
 	sandbox := models.Sandbox{
 		Name: "m4-solo-socket", ProjectID: &project, ProjectOwner: "admin", Token: "test-password", Host: "127.0.0.1", ACPPort: port,
-		Purpose: models.SandboxPurposeSolo, Status: models.SandboxStatusRunning,
+		Status: models.SandboxStatusRunning,
 	}
 	seedM4HTTPRows(t, hn, &sandbox)
 	hn.fg.Seed(sandbox.Name)

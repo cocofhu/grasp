@@ -24,8 +24,8 @@ type fakeArtifacts struct {
 
 func (f fakeArtifacts) SearchArtifactReferences(_ context.Context, _, query string, page int) (artifactapi.ReferencePage, error) {
 	return artifactapi.ReferencePage{Items: []artifactapi.Artifact{
-		{ID: "a1", Name: query, Kind: "markdown", RunTitle: "Run title", RunID: "run-1"},
-		{ID: "a2", Name: "plain", Kind: "image", RunID: "run-2"},
+		{ID: "a1", Name: query, Kind: "markdown", SessionTitle: "Run title", SessionID: "run-1"},
+		{ID: "a2", Name: "plain", Kind: "image", SessionID: "run-2"},
 	}, Total: 2, NextPage: page + 1}, nil
 }
 

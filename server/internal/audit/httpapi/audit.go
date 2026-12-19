@@ -66,15 +66,14 @@ func (h *handlers) parseAuditListFilter(c *gin.Context) (auditapi.Filter, bool) 
 		CallerKind: c.Query("callerKind"),
 		Action:     c.Query("action"),
 		Resource:   c.Query("resource"),
-		RunID:      c.Query("runId"),
-		NodeID:     c.Query("nodeId"),
+		SessionID:  c.Query("sessionId"),
 		Search:     c.Query("search"),
 		Page:       page,
 		PageSize:   size,
 	}, true
 }
 
-// parseAuditFacetsFilter parses time (+ optional runId / from / to) for facets.
+// parseAuditFacetsFilter parses time (+ optional sessionId / from / to) for facets.
 // Action-namespace cascade is no longer used.
 func (h *handlers) parseAuditFacetsFilter(c *gin.Context) (auditapi.Filter, bool) {
 	from, to := timeWindow(c.DefaultQuery("time", "24h"))
@@ -95,13 +94,13 @@ func (h *handlers) parseAuditFacetsFilter(c *gin.Context) (auditapi.Filter, bool
 		to = &t
 	}
 	return auditapi.Filter{
-		From:  from,
-		To:    to,
-		RunID: c.Query("runId"),
+		From:      from,
+		To:        to,
+		SessionID: c.Query("sessionId"),
 	}, true
 }
 
-// listFacets returns Run / node / resource options for dual-mode filters.
+// listFacets returns Session / resource options for dual-mode filters.
 // GET /api/workspace/audit/facets
 func (h *handlers) listFacets(c *gin.Context) {
 	svc := h.Service()
@@ -213,8 +212,7 @@ func (h *handlers) export(c *gin.Context) {
 		"callerKind": f.CallerKind,
 		"action":     f.Action,
 		"resource":   f.Resource,
-		"runId":      f.RunID,
-		"nodeId":     f.NodeID,
+		"sessionId":  f.SessionID,
 		"search":     f.Search,
 		"from":       f.From,
 		"to":         f.To,

@@ -19,14 +19,14 @@ securitySchemes:
   SoloEmbedBearer:
     type: http
     scheme: bearer
-    description: A redeemed Solo drawer session for the requested run
+    description: A redeemed Solo drawer session for the requested session
   McpSessionBearer:
     type: http
     scheme: bearer
-    description: MCP credential scoped to the requesting run
+    description: MCP credential scoped to the requesting session
 responses:
   McpSessionUnauthorized:
-    description: Missing, invalid or out-of-scope run credential. The optional MCP host returns an application error when unavailable.
+    description: Missing, invalid or out-of-scope session credential. The optional MCP host returns an application error when unavailable.
     content:
       text/plain:
         schema: {type: string}
@@ -38,7 +38,7 @@ responses:
       text/plain:
         schema: {type: string}
   McpSessionSessionNotFound:
-    description: The session could not be found or adopted for this run.
+    description: The requested session could not be found.
     content:
       text/plain:
         schema: {type: string}
@@ -56,8 +56,8 @@ responses:
     content:
       application/json:
         schema: {$ref: '#/components/schemas/ArtifactError'}
-  PreviewFeedbackRunMissing:
-    description: The feedback run does not exist (run_not_found).
+  PreviewFeedbackSessionMissing:
+    description: The requested session was not found.
     content:
       application/json:
         schema: {$ref: '#/components/schemas/ArtifactError'}
@@ -431,7 +431,7 @@ responses:
         schema: {$ref: '#/components/schemas/WorkspaceChangesRefreshError'}
         example: {code: workspace_changes_unavailable, message: workspace changes unavailable, error: workspace changes unavailable}
   ArtifactUnauthorized:
-    description: Missing, invalid or out-of-scope session or run credential
+    description: Missing, invalid or out-of-scope session credential
     content:
       application/json:
         schema: { $ref: '#/components/schemas/ArtifactError' }
@@ -634,10 +634,10 @@ parameters:
     schema:
       type: string
       format: date-time
-  AuditRunID:
-    name: runId
+  AuditSessionID:
+    name: sessionId
     in: query
-    description: Match the associated run ID. In facets this scopes node and resource options.
+    description: Match the associated session ID. In facets this scopes resource options.
     schema:
       type: string
   AuditActor:
@@ -662,12 +662,6 @@ parameters:
     name: resource
     in: query
     description: Match a resource type and ID or search resource fields and summary.
-    schema:
-      type: string
-  AuditNodeID:
-    name: nodeId
-    in: query
-    description: Match the associated node ID.
     schema:
       type: string
   AuditSearch:
@@ -709,11 +703,11 @@ parameters:
     required: true
     description: The owned Solo session.
     schema: {type: string}
-  SoloQueueEmbedRunID:
-    name: runId
+  SoloQueueEmbedSessionID:
+    name: sessionId
     in: path
     required: true
-    description: Run identifier of the sandbox currently bound to the Solo drawer.
+    description: Session bound to the drawer.
     schema: {type: string}
   SoloQueueTurnID:
     name: turnId
@@ -830,7 +824,7 @@ parameters:
     name: id
     in: path
     required: true
-    description: Run or Solo session ID for the requested workspace.
+    description: Session ID for the requested workspace.
     schema: {type: string}
   WorkspaceChangesSnapshotID:
     name: snapshotId
@@ -854,8 +848,8 @@ parameters:
     in: path
     required: true
     schema: { type: string }
-  ArtifactRunID:
-    name: runId
+  ArtifactSessionID:
+    name: sessionId
     in: path
     required: true
     schema: { type: string }
@@ -917,10 +911,8 @@ parameters:
     in: query
     required: false
     description: |
-      Case-insensitive substring search against artifact `name`, `nodeId`,
-      and associated run `title` (SQL `LOWER LIKE` with `%` wildcards).
-      With `groupBy=run`, `q` selects which Runs qualify; expansion returns
-      the full Run (see operation description).
+      Case-insensitive search on artifact name and session title.
+      With `groupBy=session`, all artifacts of matching sessions are returned.
     schema:
       type: string
       example: plan
@@ -929,15 +921,13 @@ parameters:
     in: query
     required: false
     description: |
-      Pagination grouping mode.
-      Omit or use any value other than `run` to page by artifact row
-      (`total` / `pageSize` = artifact count).
-      Set to `run` to page by Run (`total` / `pageSize` = Run count;
-      `items` = flat whole-Run artifact lists for the page).
+      Omit to page by artifact. Set to `session` to page by conversation.
+      In this mode total and pageSize count sessions, and items contains
+      all artifacts for the selected sessions in a flat list.
     schema:
       type: string
-      enum: [run]
-      example: run
+      enum: [session]
+      example: session
 
 schemas:
   RootReadinessReady:
@@ -988,12 +978,12 @@ schemas:
           status: {$ref: '#/components/schemas/RootWorkspaceMaintenanceStatus'}
   RootDoctorArtifactSession:
     type: object
-    required: [id, run_a, token_a, run_b, token_b, cleanup_token]
+    required: [id, session_a, token_a, session_b, token_b, cleanup_token]
     properties:
       id: {type: string, format: uuid}
-      run_a: {type: string}
+      session_a: {type: string}
       token_a: {type: string}
-      run_b: {type: string}
+      session_b: {type: string}
       token_b: {type: string}
       cleanup_token: {type: string, format: uuid}
   TokenPricingTable:
@@ -1403,7 +1393,7 @@ schemas:
       unread: {type: boolean}
       beforeBaseline:
         type: boolean
-        description: The run finished at or before the account baseline, so it is read without an explicit marker.
+        description: The session finished at or before the account baseline, so it is read without an explicit marker.
   NotificationPage:
     type: object
     required: [items, page, pageSize, total, allCount, unreadCount, readCount]
@@ -1444,8 +1434,7 @@ schemas:
     - resourceType
     - resourceId
     - resource
-    - runId
-    - nodeId
+    - sessionId
     - outcome
     - summary
     - payload
@@ -1472,12 +1461,9 @@ schemas:
       resource:
         type: string
         description: Resource type and ID joined by a slash when both are present.
-      runId:
+      sessionId:
         type: string
-        description: Empty when there is no associated run.
-      nodeId:
-        type: string
-        description: Empty when there is no associated node.
+        description: Empty when there is no associated session.
       outcome:
         type: string
       summary:
@@ -1527,32 +1513,14 @@ schemas:
         type: boolean
       stats:
         $ref: '#/components/schemas/AuditStats'
-  AuditFacetRun:
+  AuditFacetSession:
     type: object
-    required:
-    - runId
-    - label
-    - failed
-    - mcp
+    required: [sessionId, label, failed, mcp]
     properties:
-      runId:
-        type: string
-      label:
-        type: string
-      failed:
-        type: boolean
-      mcp:
-        type: boolean
-  AuditFacetNode:
-    type: object
-    required:
-    - nodeId
-    - label
-    properties:
-      nodeId:
-        type: string
-      label:
-        type: string
+      sessionId: {type: string}
+      label: {type: string}
+      failed: {type: boolean}
+      mcp: {type: boolean}
   AuditFacetResource:
     type: object
     required:
@@ -1569,18 +1537,13 @@ schemas:
   AuditFacets:
     type: object
     required:
-    - runs
-    - nodes
+    - sessions
     - resources
     properties:
-      runs:
+      sessions:
         type: array
         items:
-          $ref: '#/components/schemas/AuditFacetRun'
-      nodes:
-        type: array
-        items:
-          $ref: '#/components/schemas/AuditFacetNode'
+          $ref: '#/components/schemas/AuditFacetSession'
       resources:
         type: array
         items:
@@ -2007,7 +1970,6 @@ schemas:
         type: object
         additionalProperties: {$ref: '#/components/schemas/SoloTurnState'}
       sandbox: {$ref: '#/components/schemas/SoloResidentView'}
-      artifactRunId: {type: string}
       capabilities: {$ref: '#/components/schemas/SoloAgentCapabilities'}
       reasoningEfforts: {type: array, items: {type: string}}
       defaultReasoningEffort: {type: string}
@@ -2159,12 +2121,11 @@ schemas:
       message: {type: string}
   SandboxView:
     type: object
-    required: [id, name, profile, purpose, status, createdAt, updatedAt, containerStatus, busy, connected, hasCodeServer, hasAcp]
+    required: [id, name, profile, status, createdAt, updatedAt, containerStatus, busy, connected, hasCodeServer, hasAcp]
     properties:
       id: {type: integer}
       name: {type: string}
       profile: {type: string}
-      purpose: {type: string}
       status: {type: string}
       repoUrl: {type: string}
       projectId: {type: string}
@@ -2442,27 +2403,24 @@ schemas:
         description: One authorized-keys public key line.
   EmbedTicket:
     type: object
-    required: [ticket, runId, nodeId, expiresAt]
+    required: [ticket, sessionId, expiresAt]
     properties:
       ticket: {type: string}
-      runId: {type: string}
-      nodeId: {type: string}
+      sessionId: {type: string}
       expiresAt: {type: string, format: date-time}
   ShareEmbedOrigin:
     type: object
-    required: [origin, runId, nodeId, kind]
+    required: [origin, sessionId, kind]
     properties:
       origin: {type: string}
-      runId: {type: string}
-      nodeId: {type: string}
+      sessionId: {type: string}
       kind: {type: string, enum: [solo]}
   ShareEmbedSession:
     type: object
-    required: [token, kind, runId, nodeId, expiresAt]
+    required: [token, kind, sessionId, expiresAt]
     properties:
       token: {type: string}
-      runId: {type: string}
-      nodeId: {type: string}
+      sessionId: {type: string}
       kind: {type: string, enum: [solo]}
       expiresAt: {type: string, format: date-time}
   SharePromptImage:
@@ -2477,7 +2435,7 @@ schemas:
       history: {type: boolean}
   GlobalTokenStatsKPI:
     type: object
-    required: [total, inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens, soloTotal, failedTotal, runCount,
+    required: [total, inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens, soloTotal, failedTotal,
       threadCount, modelCount, eventCount, cacheHitRate, cost, unpricedTotal]
     properties:
       total: {type: integer, format: int64}
@@ -2820,7 +2778,6 @@ schemas:
     required: [id, capturedAt]
     properties:
       id: {type: string}
-      nodeId: {type: string}
       capturedAt: {type: string, format: date-time}
   WorkspaceChangeSnapshot:
     type: object
@@ -2828,7 +2785,6 @@ schemas:
     properties:
       id: {type: string}
       workspace: {type: string}
-      nodeId: {type: string}
       iteration: {type: integer}
       turnId: {type: string}
       interrupted: {type: boolean}
@@ -2898,28 +2854,25 @@ schemas:
         description: Error parameters when present
   ArtifactMetadata:
     type: object
-    required: [id, runId, nodeId, name, kind, sizeBytes, createdAt, updatedAt, revision]
+    required: [id, sessionId, name, kind, sizeBytes, createdAt, updatedAt, revision]
     properties:
       id: { type: string }
-      runId: { type: string }
-      nodeId: { type: string }
+      sessionId: { type: string }
       name: { type: string }
       kind: { type: string }
       sizeBytes: { type: integer }
       mimeType: { type: string }
       sha256: { type: string }
-      sessionId: { type: string }
-      runTitle: { type: string }
+      sessionTitle: { type: string }
       createdAt: { type: string, format: date-time }
       updatedAt: { type: string, format: date-time }
       revision: { type: integer }
   ArtifactContent:
     type: object
-    required: [id, runId, nodeId, name, kind, sizeBytes, mimeType, sha256, createdAt, content, etag, revision]
+    required: [id, sessionId, name, kind, sizeBytes, mimeType, sha256, createdAt, content, etag, revision]
     properties:
       id: { type: string }
-      runId: { type: string }
-      nodeId: { type: string }
+      sessionId: { type: string }
       name: { type: string }
       kind: { type: string }
       sizeBytes: { type: integer }
@@ -2934,11 +2887,10 @@ schemas:
         description: Legacy unset revisions appear as 1
   ArtifactVersion:
     type: object
-    required: [artifactId, runId, nodeId, revision, kind, sizeBytes, createdAt]
+    required: [artifactId, sessionId, revision, kind, sizeBytes, createdAt]
     properties:
       artifactId: { type: string }
-      runId: { type: string }
-      nodeId: { type: string }
+      sessionId: { type: string }
       revision: { type: integer }
       kind: { type: string }
       sizeBytes: { type: integer }
@@ -2947,11 +2899,11 @@ schemas:
       sha256: { type: string }
   ArtifactVersionContent:
     type: object
-    required: [artifactId, revision, nodeId, kind, mimeType, sha256, sizeBytes, createdAt, content]
+    required: [artifactId, sessionId, revision, kind, mimeType, sha256, sizeBytes, createdAt, content]
     properties:
       artifactId: { type: string }
+      sessionId: { type: string }
       revision: { type: integer }
-      nodeId: { type: string }
       kind: { type: string }
       mimeType: { type: string }
       sha256: { type: string }
@@ -3195,8 +3147,6 @@ schemas:
         type: string
       masked:
         type: string
-      source:
-        type: string
       secretRevision:
         type: integer
         format: int64
@@ -3236,9 +3186,7 @@ schemas:
     properties:
       id:
         type: string
-      runId:
-        type: string
-      nodeId:
+      sessionId:
         type: string
       name:
         type: string
@@ -3249,10 +3197,10 @@ schemas:
       createdAt:
         type: string
         format: date-time
-      runTitle:
+      sessionTitle:
         type: string
-        description: From LEFT JOIN runs.title; omitted when empty
-    required: [id, runId, nodeId, name, kind, sizeBytes, createdAt]
+        description: Title of the owning session, omitted when empty
+    required: [id, sessionId, name, kind, sizeBytes, createdAt]
 
   PaginatedResponseBase:
     type: object
@@ -3847,10 +3795,9 @@ schemas:
   SessionPreview:
     type: object
     nullable: true
-    required: [runId, nodeId, port, proxyUrl, healthy, registeredAt]
+    required: [sessionId, port, proxyUrl, healthy, registeredAt]
     properties:
-      runId: {type: string}
-      nodeId: {type: string}
+      sessionId: {type: string}
       kind: {type: string}
       port: {type: integer}
       url: {type: string}
@@ -3863,11 +3810,10 @@ schemas:
       registeredAt: {type: string, format: date-time}
   SessionPreviewIssue:
     type: object
-    required: [id, runId, nodeId, body, status, createdAt]
+    required: [id, sessionId, body, status, createdAt]
     properties:
       id: {type: string}
-      runId: {type: string}
-      nodeId: {type: string}
+      sessionId: {type: string}
       body: {type: string}
       selector: {type: string}
       port: {type: integer}

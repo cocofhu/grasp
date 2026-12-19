@@ -23,18 +23,18 @@ func TestGetSessionPreview(t *testing.T) {
 	hn.h.Preview = preview
 
 	_ = preview.ReplacePreview(mcp.PreviewPort{
-		RunID: "run1", NodeID: "solo", Port: 3000, Label: "app",
-		ProxyURL: "/preview/run1/solo/3000/", Healthy: true, RegisteredAt: time.Now(),
+		SessionID: "chat1", Port: 3000, Label: "app",
+		ProxyURL: "/preview/chat1/3000/", Healthy: true, RegisteredAt: time.Now(),
 	})
 
-	seedM4HTTPRows(t, hn, &models.SoloSession{ID: "run1", UserID: "admin"}, &models.SoloSession{ID: "missing", UserID: "admin"}, &models.SoloSession{ID: "foreign", UserID: "other"})
+	seedM4HTTPRows(t, hn, &models.SoloSession{ID: "chat1", UserID: "admin"}, &models.SoloSession{ID: "missing", UserID: "admin"}, &models.SoloSession{ID: "foreign", UserID: "other"})
 	if res := hn.do("GET", "/api/solo/sessions/foreign/preview", nil); res.Code != http.StatusNotFound {
 		t.Fatalf("foreign preview: %d", res.Code)
 	}
 	var body struct {
 		Preview *mcp.PreviewPort `json:"preview"`
 	}
-	w := hn.do("GET", "/api/solo/sessions/run1/preview", nil)
+	w := hn.do("GET", "/api/solo/sessions/chat1/preview", nil)
 	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil || w.Code != http.StatusOK ||
 		body.Preview == nil || body.Preview.Port != 3000 || body.Preview.Label != "app" {
 		t.Fatalf("active preview: %d %s (%v)", w.Code, w.Body.String(), err)
@@ -46,7 +46,7 @@ func TestGetSessionPreview(t *testing.T) {
 	}
 
 	hn.h.MCP = nil
-	w = hn.do("GET", "/api/solo/sessions/run1/preview", nil)
+	w = hn.do("GET", "/api/solo/sessions/chat1/preview", nil)
 	if w.Code != http.StatusOK || strings.TrimSpace(w.Body.String()) != `{"preview":null}` {
 		t.Fatalf("nil mcp: %d %s", w.Code, w.Body.String())
 	}
@@ -56,7 +56,7 @@ func TestPreviewProxyUnavailable(t *testing.T) {
 	hn := newHarness(t)
 	// Preview nil → 503
 	w := httptest.NewRecorder()
-	req := httptest.NewRequest(http.MethodGet, "/preview/r/n/3000/", nil)
+	req := httptest.NewRequest(http.MethodGet, "/preview/r/3000/", nil)
 	req.AddCookie(&http.Cookie{Name: auth.CookieName, Value: hn.cookie})
 	hn.r.ServeHTTP(w, req)
 	if w.Code != http.StatusServiceUnavailable {
@@ -68,7 +68,7 @@ func TestPreviewProxyUnavailable(t *testing.T) {
 	hn.host.SetPreviewStore(preview)
 
 	w = httptest.NewRecorder()
-	req = httptest.NewRequest(http.MethodGet, "/preview/r/n/bad/", nil)
+	req = httptest.NewRequest(http.MethodGet, "/preview/r/bad/", nil)
 	req.AddCookie(&http.Cookie{Name: auth.CookieName, Value: hn.cookie})
 	hn.r.ServeHTTP(w, req)
 	if w.Code != http.StatusBadRequest {

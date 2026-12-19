@@ -2,7 +2,7 @@
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { GlobalTokenStatsTreeNode } from '@/lib/shared/types'
-import { fmtCompactTokenCount, fmtTokenCount } from '@/lib/run/tokenUsage'
+import { fmtCompactTokenCount, fmtTokenCount } from '@/lib/conversation/tokenUsage'
 import { sourceLabel } from './tokenAnalyticsCharts'
 import type { DrillTarget } from './tokenAnalyticsShared'
 

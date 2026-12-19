@@ -21,8 +21,7 @@ type IssueImage struct {
 // Issue is a human-reported preview problem shown in the UI and review flow.
 type Issue struct {
 	ID        string                          `json:"id"`
-	RunID     string                          `json:"runId"`
-	NodeID    string                          `json:"nodeId"`
+	SessionID string                          `json:"sessionId"`
 	Body      string                          `json:"body"`
 	Selector  string                          `json:"selector,omitempty"`
 	Port      int                             `json:"port,omitempty"`
@@ -33,7 +32,7 @@ type Issue struct {
 
 // Feedback creates, reads and deletes preview issues for a session.
 type Feedback interface {
-	Create(runID, nodeID, body, selector string, port int, images []IssueImage) (Issue, error)
-	ListByRunNode(runID, nodeID string) []Issue
-	Delete(runID, nodeID, id string) error
+	Create(sessionID, body, selector string, port int, images []IssueImage) (Issue, error)
+	ListBySession(sessionID string) []Issue
+	Delete(sessionID, id string) error
 }

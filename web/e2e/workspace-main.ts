@@ -27,8 +27,8 @@ const brand = { product_name: 'Grasp', home_subtitle: '让团队协调每一次�
 const workspace: any = { name: '工作区', description: '团队共用的团队与执行配置', unknownModelDisplayName: '' }
 const artifactFiles: any[] = params.get('artifacts') === 'empty' ? [] : Array.from({ length: 24 }, (_, index) => ({
   id: `artifact-${index + 1}`, name: index === 0 ? 'release-notes.md' : index === 1 ? 'review.json' : index === 2 ? 'page.html' : index === 3 ? 'feedback_index.json' : `implementation-${index + 1}.md`,
-  kind: index === 2 ? 'html' : [1, 3].includes(index) ? 'json' : 'markdown', nodeId: index < 3 ? 'deliver' : 'review',
-  runId: index < 12 ? 'run-1' : index < 22 ? 'run-2' : 'session-run', runTitle: index < 12 ? '优化团队审批交互' : index < 22 ? '修复回归测试中的不稳定用例' : '检查发布前配置',
+  kind: index === 2 ? 'html' : [1, 3].includes(index) ? 'json' : 'markdown',
+  sessionId: index < 12 ? 'run-1' : index < 22 ? 'run-2' : 'session-run', sessionTitle: index < 12 ? '优化团队审批交互' : index < 22 ? '修复回归测试中的不稳定用例' : '检查发布前配置',
   sizeBytes: 2340 + index * 20, createdAt: `2026-10-20T09:${String(59-index).padStart(2, '0')}:00Z`, revision: index === 2 ? 2 : 1,
 }))
 function isHiddenLedger(name: string) {
@@ -61,15 +61,15 @@ window.fetch = async (input, init) => {
   else if (path === '/artifacts') {
     if (params.get('artifacts') === 'fail' && artifactTreeAttempts++ === 0) return new Response('{}',{status:503})
     const query = (url.searchParams.get('q') || '').toLocaleLowerCase()
-    const items = visibleArtifactFiles().filter(file => (!url.searchParams.has('sessionId') || file.runId === url.searchParams.get('sessionId')) && [file.name, file.nodeId, file.runTitle].some(value => value.toLocaleLowerCase().includes(query)))
-    data = { items, total: url.searchParams.has("groupBy") ? new Set(items.map(file => file.runId)).size : items.length, page: 1, pageSize: 20 }
+    const items = visibleArtifactFiles().filter(file => (!url.searchParams.has('sessionId') || file.sessionId === url.searchParams.get('sessionId')) && [file.name, file.sessionTitle].some(value => value.toLocaleLowerCase().includes(query)))
+    data = { items, total: url.searchParams.has("groupBy") ? new Set(items.map(file => file.sessionId)).size : items.length, page: 1, pageSize: 20 }
   }
   else if (/^\/artifacts\/[^/]+\/versions$/.test(path)) data = []
   else if (/^\/artifacts\/[^/]+\/content$/.test(path)) { const file = artifactFiles.find(file => file.id === path.split('/')[2]); data = { ...file, content: artifactContent(file) } }
   else if (/^\/artifacts\/[^/]+$/.test(path) && method === 'DELETE') { const index = artifactFiles.findIndex(file => file.id === path.split('/')[2]); if (index >= 0) artifactFiles.splice(index, 1); return new Response(null, { status: 204 }) }
   else if (path === '/agents') data = [{ name: 'manager', description: '协调团队与执行团队', acpBackend: 'opencode', configRoot: '/config', workspaceDir: '/workspace', env: {}, mcp: [], capabilities: { outlets: [] } }]
   else if (path === '/repositories') data = []
-  else if (path === '/solo/sessions') data = { sessions: [...new Set(artifactFiles.map(file=>file.runId))].map(id=>({id,title:artifactFiles.find(file=>file.runId===id).runTitle,agentName:'Solo',status:'closed',projectId:'notes',spaceId:'root'})), maxSandboxes: 15, usedSandboxes: 0 }
+  else if (path === '/solo/sessions') data = { sessions: [...new Set(artifactFiles.map(file=>file.sessionId))].map(id=>({id,title:artifactFiles.find(file=>file.sessionId===id).sessionTitle,agentName:'Solo',status:'closed',projectId:'notes',spaceId:'root'})), maxSandboxes: 15, usedSandboxes: 0 }
   else if (path === '/workspace/credentials') data = { items: [] }
   else if (path === '/workspace/shared-agent-config') data = { env: {}, mcp: [], files: [], acpBackend: 'opencode', configRoot: '/config', workspaceDir: '/workspace' }
   else if (path === '/settings') {

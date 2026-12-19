@@ -18,14 +18,14 @@ var epoch = time.Date(2026, time.January, 2, 3, 4, 5, 0, time.UTC)
 
 func checkResidentCRUD(t *testing.T, store records) {
 	older := record.Resident{
-		Name: "older", Purpose: models.SandboxPurposeSolo, Status: models.SandboxStatusRunning,
+		Name: "older", Status: models.SandboxStatusRunning,
 		CreatedAt: epoch, UpdatedAt: epoch.Add(time.Hour),
 		Repos: []models.SessionRepo{{RepositoryID: "docs"}},
 	}
 	insertResident(t, store, &older)
 	newer := record.Resident{
 		Name: "newer", CreatedAt: epoch.Add(time.Minute), UpdatedAt: epoch.Add(time.Minute),
-		Purpose: models.SandboxPurposeSolo, Status: models.SandboxStatusStopped,
+		Status: models.SandboxStatusStopped,
 	}
 	insertResident(t, store, &newer)
 	if older.ID == newer.ID {
@@ -34,7 +34,7 @@ func checkResidentCRUD(t *testing.T, store records) {
 
 	older.Repos[0].RepositoryID = "modified input"
 	got := getResident(t, store, older.ID)
-	if got.Name != older.Name || got.Purpose != older.Purpose || got.Status != older.Status ||
+	if got.Name != older.Name || got.Status != older.Status ||
 		!got.CreatedAt.Equal(older.CreatedAt) || !got.UpdatedAt.Equal(older.UpdatedAt) ||
 		len(got.Repos) != 1 || got.Repos[0].RepositoryID != "docs" {
 		t.Fatalf("resident read by ID = %+v", got)
@@ -67,7 +67,7 @@ func checkResidentCRUD(t *testing.T, store records) {
 
 func checkStart(t *testing.T, store records) {
 	row := record.Resident{
-		Name: "placeholder", Purpose: models.SandboxPurposeSolo,
+		Name:   "placeholder",
 		Status: models.SandboxStatusCreating, Error: "earlier attempt",
 	}
 	insertResident(t, store, &row)

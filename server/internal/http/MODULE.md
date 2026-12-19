@@ -6,7 +6,7 @@ HTTP entry points.
 
 ## Responsibilities
 
-Mount existing REST, browser, share, and WebSocket routes and translate domain values for the transport.
+Mount REST, browser, embedded preview and WebSocket routes and translate domain values for the transport.
 
 ## Owned tables
 
@@ -48,7 +48,7 @@ Router supplies route groups and middleware. Handlers use the bound module reade
 
 ## Invariants
 
-Authorization and origin checks remain on the existing entry points. Transport responses retain their existing field and error shapes.
+The router separates preview hosts from the main application. Embed tickets and drawer credentials bind access to one session. The sandbox desktop route checks the authenticated project owner.
 
 ## In-process state
 

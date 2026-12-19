@@ -42,7 +42,7 @@
       '403': { $ref: '#/components/responses/ArtifactCrossOrigin' }
       '404': { $ref: '#/components/responses/ArtifactRecordNotFound' }
       '409':
-        description: The artifact's run is still active (artifact_delete_run_active)
+        description: The artifact's session is still active (artifact_delete_session_active)
         content:
           application/json:
             schema: { $ref: '#/components/schemas/ArtifactError' }
@@ -260,12 +260,12 @@
     parameters: *artifactFileConditions
     responses:
       '200':
-        description: ZIP archive with the run title or ID in its filename
+        description: ZIP archive with the session title or ID in its filename
         headers: &artifactArchiveHeaders
           Content-Disposition: { $ref: '#/components/headers/V1ArtifactDisposition' }
           Content-Length: { $ref: '#/components/headers/ArtifactFileLength' }
           Last-Modified:
-            description: Run start time as an HTTP date, when available
+            description: Session start time as an HTTP date, when available
             schema: { type: string }
           Accept-Ranges: { $ref: '#/components/headers/V1ArtifactAcceptRanges' }
         content:
@@ -286,7 +286,7 @@
       '401': { $ref: '#/components/responses/ArtifactUnauthorized' }
       '403': { $ref: '#/components/responses/ArtifactCrossOrigin' }
       '404':
-        description: Run not found (run_not_found)
+        description: Session not found
         content:
           application/json:
             schema: { $ref: '#/components/schemas/ArtifactError' }
@@ -304,16 +304,16 @@
               code: artifact_pack_unavailable
               message: The artifact archive could not be prepared
               error: artifact_pack_unavailable
-/embed-api/solo/{runId}/artifacts:
+/embed-api/solo/{sessionId}/artifacts:
   servers:
     - url: /
   parameters:
-    - $ref: '#/components/parameters/ArtifactRunID'
+    - $ref: '#/components/parameters/ArtifactSessionID'
   get:
     operationId: listSoloEmbedArtifacts
     tags: [artifact]
     summary: List artifact metadata for the embedded Solo drawer
-    description: The drawer credential is bound to the requested run and its currently owned Solo sandbox.
+    description: The drawer credential is bound to the requested session and its currently owned Solo sandbox.
     security:
       - SoloEmbedBearer: []
     responses:
@@ -349,13 +349,13 @@
     - name: refId
       in: path
       required: true
-      description: Reference ID assigned in the authorized run
+      description: Reference ID assigned in the authorized session
       schema: { type: string }
   get:
     operationId: downloadMcpArtifactReference
     tags: [artifact]
     summary: Download an attached artifact reference
-    description: Returns the revision attached to the reference, scoped to its destination run.
+    description: Returns the revision attached to the reference, scoped to its destination session.
     security:
       - McpSessionBearer: []
     parameters: *artifactFileConditions

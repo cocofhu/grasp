@@ -258,7 +258,7 @@ func TestNotificationListPageBeyondFifty(t *testing.T) {
 	svc := notification.New(db, solo.NewRecords(db))
 	start := time.Date(2026, 8, 10, 12, 0, 0, 0, time.UTC)
 	for i := 0; i < 55; i++ {
-		seedTerminalSession(t, db, fmt.Sprintf("run-%02d", i), "closed", fmt.Sprintf("N%d", i),
+		seedTerminalSession(t, db, fmt.Sprintf("session-%02d", i), "closed", fmt.Sprintf("N%d", i),
 			start.Add(time.Duration(i)*time.Minute), 30)
 	}
 	if err := db.Create(&models.NotificationBaseline{
@@ -289,8 +289,8 @@ func TestNotificationListPageBeyondFifty(t *testing.T) {
 	}
 	// Oldest notification appears on the last page.
 	last := page3.Items[len(page3.Items)-1]
-	if last.SessionID != "run-00" {
-		t.Fatalf("expected oldest run-00 on page3 tail, got %s", last.SessionID)
+	if last.SessionID != "session-00" {
+		t.Fatalf("expected oldest session-00 on page3 tail, got %s", last.SessionID)
 	}
 }
 
@@ -334,7 +334,7 @@ func TestNotificationMarkAllReadBeyondPool(t *testing.T) {
 	svc := notification.New(db, solo.NewRecords(db))
 	start := time.Date(2026, 8, 10, 12, 0, 0, 0, time.UTC)
 	for i := 0; i < 60; i++ {
-		seedTerminalSession(t, db, fmt.Sprintf("run-%02d", i), "closed", fmt.Sprintf("N%d", i),
+		seedTerminalSession(t, db, fmt.Sprintf("session-%02d", i), "closed", fmt.Sprintf("N%d", i),
 			start.Add(time.Duration(i)*time.Minute), 30)
 	}
 	if err := db.Create(&models.NotificationBaseline{

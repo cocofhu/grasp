@@ -11,7 +11,7 @@
   ],
   "routes": [
     "/api/solo/sessions/:id/embed-ticket",
-    "/embed/runs/:runId/nodes/:nodeId",
+    "/embed/sessions/:sessionId",
     "/embed-api/origin",
     "/embed-api/session",
     "/mcp/sessions/:sessionId/embed-origin"

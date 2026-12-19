@@ -82,10 +82,10 @@ function toggleTool(tool: string, on: boolean) {
               />
               <span>
                 <span class="block text-[12px] text-txt">
-                  {{ t(`nodes.capabilities.tools.${tool}.label`) }}
+                  {{ t(`agentCapabilities.tools.${tool}.label`) }}
                   <span class="ml-1 font-mono text-[11px] text-txt3">{{ tool }}</span>
                 </span>
-                <span class="block text-[11px] leading-5 text-txt3">{{ t(`nodes.capabilities.tools.${tool}.desc`) }}</span>
+                <span class="block text-[11px] leading-5 text-txt3">{{ t(`agentCapabilities.tools.${tool}.desc`) }}</span>
               </span>
             </label>
           </li>

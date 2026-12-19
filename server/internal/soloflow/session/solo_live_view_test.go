@@ -33,7 +33,7 @@ func TestSoloGetReturnsSavedSessionWhenLiveProbesHang(t *testing.T) {
 	soloLiveViewBudget = 100 * time.Millisecond
 	defer func() { soloLiveViewBudget = budget }()
 
-	box := models.Sandbox{Name: "overloaded", Status: "running", Purpose: models.SandboxPurposeSolo, CodeServerPort: 8744, ThreadID: "overloaded"}
+	box := models.Sandbox{Name: "overloaded", Status: "running", CodeServerPort: 8744}
 	if err := db.Create(&box).Error; err != nil {
 		t.Fatal(err)
 	}

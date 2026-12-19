@@ -227,7 +227,7 @@
       "message": "The embedded session has expired or is invalid. Reopen the preview"
     }
   },
-  "embed_wrong_run": {
+  "embed_wrong_session": {
     "status": 401,
     "contentType": "application/json; charset=utf-8",
     "cacheControl": "no-store",

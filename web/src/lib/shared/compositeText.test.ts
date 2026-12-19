@@ -41,14 +41,14 @@ describe('imgSrc', () => {
     expect(imgSrc({ mimeType: 'image/png' })).toBe('')
   })
 
-  it('prefers public gate url over blob ref (g2.1)', () => {
+  it('prefers explicit image URL over blob ref (g2.1)', () => {
     expect(
       imgSrc({
-        url: '/public/approvals/images/0?token=abc',
+        url: '/image.png?token=abc',
         ref: 'blob:abc123',
         mimeType: 'image/png',
       }),
-    ).toBe('/public/approvals/images/0?token=abc')
+    ).toBe('/image.png?token=abc')
   })
 })
 
@@ -62,7 +62,7 @@ describe('chatImageSrc', () => {
 })
 
 describe('formatImageCountFull', () => {
-  it('matches backend run title style', () => {
+  it('matches backend session title style', () => {
     expect(formatImageCountFull(1)).toBe('1张图')
     expect(formatImageCountFull(3)).toBe('3张图')
   })

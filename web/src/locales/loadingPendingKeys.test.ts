@@ -22,8 +22,6 @@ function atPath(root: unknown, path: string): unknown {
 
 describe('loading/pending Demo-locked locale keys', () => {
   const demoCommon: Array<[string, string, string]> = [
-    ['buttons.approving', '批准中…', 'Approving…'],
-    ['buttons.rejecting', '驳回中…', 'Rejecting…'],
     ['buttons.sending', '发送中…', 'Sending…'],
     ['buttons.submitting', '提交中…', 'Submitting…'],
     ['buttons.refreshing', '正在刷新…', 'Refreshing…'],

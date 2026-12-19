@@ -1,4 +1,4 @@
-import { applyAcp, type AcpReply, type ReplyStep, type ToolLabeler } from '@/lib/run/acpReply'
+import { applyAcp, type AcpReply, type ReplyStep, type ToolLabeler } from '@/lib/conversation/acpReply'
 import type { ArtifactAttachment, ChatMessageMetadata, ClarifyImage, ReactAnnotation, ReactForm, ReactQuestion } from '@/lib/shared/types'
 import type { MessageReference, SoloMessage } from '@/lib/api/apiTypes'
 

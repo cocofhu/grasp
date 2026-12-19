@@ -40,8 +40,7 @@ func EmbeddingFor(db *gorm.DB) api.Embedding {
 func (e embedding) IssueTicket(_ context.Context, claims api.EmbedClaims) (string, time.Time, error) {
 	ticket, expiresAt, err := e.store.IssueTicket(embed.Claims{
 		Kind:        models.EmbedKind(claims.Kind),
-		RunID:       claims.RunID,
-		NodeID:      claims.NodeID,
+		SessionID:   claims.SessionID,
 		Username:    claims.Username,
 		GraspOrigin: claims.GraspOrigin,
 		ExpiresAt:   claims.ExpiresAt,
@@ -73,8 +72,7 @@ func apiEmbedClaims(claims *embed.Claims) *api.EmbedClaims {
 	}
 	return &api.EmbedClaims{
 		Kind:        api.EmbedKind(claims.Kind),
-		RunID:       claims.RunID,
-		NodeID:      claims.NodeID,
+		SessionID:   claims.SessionID,
 		Username:    claims.Username,
 		GraspOrigin: claims.GraspOrigin,
 		ExpiresAt:   claims.ExpiresAt,

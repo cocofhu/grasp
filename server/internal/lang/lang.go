@@ -1,4 +1,4 @@
-// Package lang defines the languages supported by Agent sessions and workflows.
+// Package lang defines the languages supported by Agent sessions.
 package lang
 
 import (
@@ -14,7 +14,7 @@ const (
 	ZH Tag = "zh-CN"
 	EN Tag = "en"
 
-	// Default is the language of text no Agent or workflow configures.
+	// Default is used when the Agent has no configured language.
 	Default = ZH
 )
 
@@ -102,14 +102,6 @@ func OrDefault(t Tag) Tag {
 		return t
 	}
 	return Default
-}
-
-// Resolve picks the workflow override, then the Agent's configured language.
-func Resolve(workflow, agent string) Tag {
-	if t := Tag(workflow); slices.Contains(Supported, t) {
-		return t
-	}
-	return OrDefault(Tag(agent))
 }
 
 // FromAcceptLanguage picks the first supported language of an Accept-Language

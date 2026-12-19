@@ -23,19 +23,19 @@ func (h *Handlers) SandboxInject(c *gin.Context) {
 	h.InjectBundles.ServeHTTP(c.Writer, c.Request, c.Param("id"))
 }
 
-// MCPRPC is the run-scoped grasp-tool MCP endpoint. The in-container
+// MCPRPC is the session-scoped grasp-tool MCP endpoint. The in-container
 // Cursor agent connects here (URL + Bearer token injected at ACP
 // session/new) and calls write_artifact / read_artifact / list_artifacts.
 // Streamable-HTTP: POST carries JSON-RPC, GET streams server notifications,
 // and DELETE terminates only the identified MCP session.
 func (h *Handlers) MCPRPC(c *gin.Context) {
-	runID := mcpSessionParam(c)
+	sessionID := c.Param("sessionId")
 	token := bearer(c.GetHeader("Authorization"))
 	if h.MCP == nil {
 		writeError(c, apperr.New(http.StatusUnauthorized, apperr.AuthenticationRequired, "unauthorized", nil))
 		return
 	}
-	h.MCP.ServeRunHTTP(c.Writer, c.Request, runID, token)
+	h.MCP.ServeSessionHTTP(c.Writer, c.Request, sessionID, token)
 }
 
 func bearer(h string) string {
@@ -90,11 +90,4 @@ func (h *Handlers) Health(c *gin.Context) {
 // Live is the liveness probe: always 200 while the process is up.
 func (h *Handlers) Live(c *gin.Context) {
 	c.JSON(http.StatusOK, serverProbeResponse{Status: models.ServerProbeStatusAlive})
-}
-
-func mcpSessionParam(c *gin.Context) string {
-	if id := c.Param("sessionId"); id != "" {
-		return id
-	}
-	return c.Param("runId")
 }

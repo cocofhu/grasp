@@ -53,8 +53,7 @@ const SAMPLE: AuditEvent = {
   resourceType: 'mcp',
   resourceId: 'tool',
   resource: 'mcp/tool',
-  runId: 'run-1',
-  nodeId: 'n1',
+  sessionId: 'run-1',
   outcome: 'ok',
   summary: 'called tool',
   payload: { foo: 'bar' },
@@ -84,8 +83,7 @@ describe('WorkspaceAuditPanel', () => {
     breakpoint.isMobile.value = false
     apiMocks.exportAuditUrl.mockReturnValue('http://example.test/export')
     apiMocks.listAuditFacets.mockResolvedValue({
-      runs: [{ runId: 'run-1', label: 'Run 1', failed: false, mcp: false }],
-      nodes: [{ nodeId: 'n1', label: 'Node 1' }],
+      sessions: [{ sessionId: 'run-1', label: 'Run 1', failed: false, mcp: false }],
       resources: [{ resourceType: 'mcp', resourceId: 'tool', resource: 'mcp/tool' }],
     })
     apiMocks.listAudit.mockResolvedValue({
@@ -98,7 +96,7 @@ describe('WorkspaceAuditPanel', () => {
     })
   })
 
-  it('loads run-mode events, expands payload, exports, and switches to all mode', async () => {
+  it('loads session mode events, expands payload, exports, and switches to all mode', async () => {
     const w = mountPanel()
     await flushPromises()
     expect(w.get('[data-testid="workspace-audit-panel"]').exists()).toBe(true)
@@ -144,8 +142,7 @@ describe('WorkspaceAuditPanel', () => {
 
   it('renders empty run state when there are no events', async () => {
     apiMocks.listAuditFacets.mockResolvedValue({
-      runs: [],
-      nodes: [],
+      sessions: [],
       resources: [],
     })
     apiMocks.listAudit.mockResolvedValue({
@@ -159,19 +156,19 @@ describe('WorkspaceAuditPanel', () => {
     const w = mountPanel()
     await flushPromises()
     expect(
-      w.find('[data-testid="workspace-audit-empty-runs"]').exists()
+      w.find('[data-testid="workspace-audit-empty-sessions"]').exists()
         || w.find('[data-testid="audit-empty"]').exists()
         || w.find('[data-testid="workspace-audit-empty"]').exists(),
     ).toBe(true)
     w.unmount()
   })
 
-  it('shows event seconds and hides a node id that repeats the group title', async () => {
+  it('shows event seconds in session mode', async () => {
     const at = '2026-01-01T08:09:07Z'
     apiMocks.listAudit.mockResolvedValue({
       items: [
-        { ...SAMPLE, id: 'e1', occurredAt: at, nodeId: 'solo' },
-        { ...SAMPLE, id: 'e2', occurredAt: at, nodeId: 'clarify_2wn4' },
+        { ...SAMPLE, id: 'e1', occurredAt: at },
+        { ...SAMPLE, id: 'e2', occurredAt: at },
       ],
       total: 2,
       page: 1,
@@ -187,8 +184,6 @@ describe('WorkspaceAuditPanel', () => {
     const expected = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:07`
     expect(w.get('[data-testid="workspace-audit-event-e1"] .time-main').text()).toBe(expected)
 
-    expect(w.get('[data-testid="workspace-audit-group-head-solo"]').find('.nid').exists()).toBe(false)
-    expect(w.get('[data-testid="workspace-audit-group-head-clarify_2wn4"] .nid').text()).toBe('clarify_2wn4')
     w.unmount()
   })
 
@@ -201,12 +196,10 @@ describe('WorkspaceAuditPanel', () => {
     expect(src).toContain('pages.workspace.audit.emptyTitle')
     const w = mountPanel()
     await flushPromises()
-    expect(w.get('[data-testid="workspace-audit-mode-run"]').text()).toContain('按 Run 查看')
+    expect(w.get('[data-testid="workspace-audit-mode-session"]').text()).toContain('按会话')
     expect(w.get('[data-testid="workspace-audit-mode-all"]').text()).toContain('全部日志')
     expect(w.get('[data-testid="workspace-audit-search"]').exists()).toBe(true)
     expect(w.get('[data-testid="workspace-audit-export"]').text()).toContain('导出')
-    expect(w.text()).not.toContain('查看工作流与系统操作，追踪工具调用和执行结果。')
-    expect(w.text()).not.toContain('Trace workflow and system actions, tool calls and execution results.')
     w.unmount()
   })
 
@@ -216,7 +209,7 @@ describe('WorkspaceAuditPanel', () => {
     expect(src).not.toMatch(/\.seg button:hover[^{]*\{[^}]*--c-txt\)/)
     const w = mountPanel()
     await flushPromises()
-    expect(w.get('[data-testid="workspace-audit-mode-run"]').classes()).toContain('on')
+    expect(w.get('[data-testid="workspace-audit-mode-session"]').classes()).toContain('on')
     expect(w.get('[data-testid="workspace-audit-mode-all"]').classes()).not.toContain('on')
     w.unmount()
   })

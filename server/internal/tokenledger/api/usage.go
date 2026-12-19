@@ -74,7 +74,7 @@ type Entry struct {
 	Source    Source
 	Phase     Phase
 	Status    Status
-	ThreadID  string
+	SessionID string
 	SandboxID uint
 	Usage     *Usage
 	ByModel   map[string]ModelUsage
@@ -88,7 +88,7 @@ type Event struct {
 	Source      Source      `json:"source"`
 	Phase       Phase       `json:"phase,omitempty"`
 	Status      Status      `json:"status"`
-	ThreadID    string      `json:"threadId,omitempty"`
+	SessionID   string      `json:"sessionId,omitempty"`
 	SandboxID   uint        `json:"sandboxId,omitempty"`
 	ModelKey    string      `json:"modelKey"`
 	ModelSource ModelSource `json:"modelSource,omitempty"`

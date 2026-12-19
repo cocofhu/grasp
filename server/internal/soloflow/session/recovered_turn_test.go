@@ -45,7 +45,7 @@ func (g *recoveringGuest) ResumeTurn(ctx context.Context, row soloapi.ChatBindin
 func savedGuestOperation(t *testing.T, result error, reset string) (*SoloService, models.SoloSession, *recoveringGuest) {
 	t.Helper()
 	old, sbx, _, db := newSoloFixture(t, 0, 3)
-	guest := models.Sandbox{Name: "shared", ProjectID: new("project"), ProjectOwner: "alice", Status: models.SandboxStatusRunning, Purpose: models.SandboxPurposeSolo}
+	guest := models.Sandbox{Name: "shared", ProjectID: new("project"), ProjectOwner: "alice", Status: models.SandboxStatusRunning}
 	if err := db.Create(&guest).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -130,7 +130,7 @@ func checkRecoveredGuest(t *testing.T, result error) {
 	if start, err := svc.UnfinishedTurnStart(row.ID, "request"); err != nil || !start.IsZero() {
 		t.Fatalf("completed turn remained resumable: %v %v", start, err)
 	}
-	if _, err := svc.CurrentArtifactTurn(row.ID, models.SoloNodeID); err == nil {
+	if _, err := svc.CurrentArtifactTurn(row.ID); err == nil {
 		t.Fatal("completed operation accepted another delivery")
 	}
 	msgs, err := svc.Messages(row.ID, row.UserID)
@@ -152,11 +152,11 @@ func checkRecoveredGuest(t *testing.T, result error) {
 
 func checkRecoveredScope(t *testing.T, svc *SoloService, row models.SoloSession, live bool) {
 	t.Helper()
-	turn, err := svc.CurrentArtifactTurn(row.ID, models.SoloNodeID)
+	turn, err := svc.CurrentArtifactTurn(row.ID)
 	if err != nil || turn.SessionID != row.ID || turn.TurnID != "request" || turn.SandboxID != row.SandboxID || turn.ContextID != row.ContextID {
 		t.Fatalf("bad recovered scope: %+v %v", turn, err)
 	}
-	svc.ArtifactDelivered(row.ID, models.SoloNodeID, turn, models.ArtifactAttachment{ArtifactID: "report", Revision: 7})
+	svc.ArtifactDelivered(turn, models.ArtifactAttachment{ArtifactID: "report", Revision: 7})
 	if id := svc.PreviewActiveTurnID(row.ID); id != turn.TurnID {
 		t.Fatalf("preview selected turn %q", id)
 	}
@@ -168,8 +168,8 @@ func checkRecoveredScope(t *testing.T, svc *SoloService, row models.SoloSession,
 
 func TestArtifactsRefuseInactiveOrUnrelatedOperation(t *testing.T) {
 	svc, row, _ := savedGuestOperation(t, nil, "")
-	for _, scope := range []struct{ id, node string }{{row.ID, "different"}, {row.ID, models.SoloNodeID}, {"missing", models.SoloNodeID}} {
-		if _, err := svc.CurrentArtifactTurn(scope.id, scope.node); err == nil {
+	for _, scope := range []string{row.ID, "missing"} {
+		if _, err := svc.CurrentArtifactTurn(scope); err == nil {
 			t.Fatalf("inactive operation %+v accepted", scope)
 		}
 	}
@@ -180,7 +180,7 @@ func TestArtifactsRefuseInactiveOrUnrelatedOperation(t *testing.T) {
 		if err := svc.db.Model(&models.SoloSession{}).Where("id = ?", row.ID).Updates(update).Error; err != nil {
 			t.Fatal(err)
 		}
-		if _, err := svc.CurrentArtifactTurn(row.ID, models.SoloNodeID); err == nil {
+		if _, err := svc.CurrentArtifactTurn(row.ID); err == nil {
 			t.Fatal("accepted an unattached guest")
 		}
 	}

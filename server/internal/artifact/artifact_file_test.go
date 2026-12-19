@@ -19,10 +19,10 @@ import (
 
 func TestArtifactFileImportVersionsAndSQLReferences(t *testing.T) {
 	db := databasetest.TemporarySQLite(t)
-	s := artifact.New(db, 0).Legacy()
+	s := artifact.New(db, 0).Store
 	ctx := context.Background()
 	first := []byte("%PDF-1.7\noriginal PDF bytes\n")
-	a, err := s.SaveFile(ctx, "session", "writer", "报告.pdf", "session", bytes.NewReader(first))
+	a, err := s.SaveFile(ctx, "session", "报告.pdf", bytes.NewReader(first))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -36,12 +36,12 @@ func TestArtifactFileImportVersionsAndSQLReferences(t *testing.T) {
 	if !filestore.IsRef(raw) {
 		t.Fatalf("SQL contains file: %q", raw)
 	}
-	unchanged, err := s.SaveFile(ctx, "session", "writer", "报告.pdf", "session", bytes.NewReader(first))
+	unchanged, err := s.SaveFile(ctx, "session", "报告.pdf", bytes.NewReader(first))
 	if err != nil || unchanged.ID != a.ID || unchanged.Revision != 1 {
 		t.Fatalf("idempotent write=%+v err=%v", unchanged, err)
 	}
 	second := []byte("%PDF-1.7\nupdated PDF bytes\n")
-	a, err = s.SaveFile(ctx, "session", "writer", "报告.pdf", "session", bytes.NewReader(second))
+	a, err = s.SaveFile(ctx, "session", "报告.pdf", bytes.NewReader(second))
 	if err != nil || a.Revision != 2 {
 		t.Fatalf("update=%+v err=%v", a, err)
 	}
@@ -61,7 +61,7 @@ func TestArtifactFileImportVersionsAndSQLReferences(t *testing.T) {
 		t.Fatalf("versions=%+v", versions)
 	}
 	for _, name := range []string{"../bad.pdf", "", "bad\nname.pdf"} {
-		if _, err = s.SaveFile(ctx, "session", "writer", name, "session", bytes.NewReader(first)); err == nil {
+		if _, err = s.SaveFile(ctx, "session", name, bytes.NewReader(first)); err == nil {
 			t.Fatalf("accepted %q", name)
 		}
 	}
@@ -70,19 +70,19 @@ func TestArtifactFileImportVersionsAndSQLReferences(t *testing.T) {
 func TestArtifactDeliveryDurableIdempotentAndTurnBound(t *testing.T) {
 	db := databasetest.TemporarySQLite(t)
 	var source *preview.Service
-	arts := artifact.New(db, 0).Legacy()
-	s := artifact.NewLegacyDelivery(db, arts, source.OpenArtifactSource, sandboxops.NewFileDelivery(db))
+	arts := artifact.New(db, 0).Store
+	s := arts.NewDelivery(source.OpenArtifactSource, sandboxops.NewFileDelivery(db))
 	turn := artifact.Turn{SessionID: "solo-session", TurnID: "human-1", SandboxID: 3}
-	s.CurrentTurn = func(string, string) (artifact.Turn, error) { return turn, nil }
-	s.OpenSource = func(context.Context, string, string, string) (io.ReadCloser, string, error) {
+	s.CurrentTurn = func(string) (artifact.Turn, error) { return turn, nil }
+	s.OpenSource = func(context.Context, string, string) (io.ReadCloser, string, error) {
 		return io.NopCloser(strings.NewReader("%PDF-1.7\nreport")), "solo-session", nil
 	}
 	ctx := context.Background()
-	a, err := s.SendFile(ctx, "solo-session", "solo", "report.pdf", "", "Result")
+	a, err := s.SendFile(ctx, "solo-session", "report.pdf", "", "Result")
 	if err != nil {
 		t.Fatal(err)
 	}
-	duplicate, err := s.SendFile(ctx, "solo-session", "solo", "report.pdf", "", "Result")
+	duplicate, err := s.SendFile(ctx, "solo-session", "report.pdf", "", "Result")
 	if err != nil || a != duplicate {
 		t.Fatalf("duplicate=%+v err=%v", duplicate, err)
 	}
@@ -102,19 +102,19 @@ func TestArtifactDeliveryDurableIdempotentAndTurnBound(t *testing.T) {
 	if bytes.Contains(encoded, []byte(filestore.Prefix)) || bytes.Contains(encoded, []byte("%PDF")) {
 		t.Fatalf("message exposes storage or bytes: %s", encoded)
 	}
-	s.OpenSource = func(context.Context, string, string, string) (io.ReadCloser, string, error) {
+	s.OpenSource = func(context.Context, string, string) (io.ReadCloser, string, error) {
 		turn.TurnID = "human-2"
 		return io.NopCloser(strings.NewReader("%PDF-1.7\nnew report")), "solo-session", nil
 	}
-	if _, err = s.SendFile(ctx, "solo-session", "solo", "new.pdf", "", "late"); err == nil {
+	if _, err = s.SendFile(ctx, "solo-session", "new.pdf", "", "late"); err == nil {
 		t.Fatal("late import attached to another turn")
 	}
 	db.Model(&models.ArtifactDelivery{}).Count(&count)
 	if count != 1 {
 		t.Fatalf("late delivery count=%d", count)
 	}
-	s.CurrentTurn = func(string, string) (artifact.Turn, error) { return artifact.Turn{}, errors.New("turn ended") }
-	if _, err = s.SendExisting(ctx, "solo-session", "solo", a.ArtifactID, 1, ""); err == nil {
+	s.CurrentTurn = func(string) (artifact.Turn, error) { return artifact.Turn{}, errors.New("turn ended") }
+	if _, err = s.SendExisting(ctx, "solo-session", a.ArtifactID, 1, ""); err == nil {
 		t.Fatal("sent without active turn")
 	}
 }

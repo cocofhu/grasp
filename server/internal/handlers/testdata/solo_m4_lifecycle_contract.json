@@ -72,7 +72,6 @@
     "body": {
       "agentLanguage": "en",
       "agentName": "M4Solo",
-      "artifactRunId": "with-model",
       "backend": "codex",
       "busy": false,
       "createdAt": "2025-01-03T01:02:03Z",
@@ -132,7 +131,6 @@
     "body": {
       "agentLanguage": "en",
       "agentName": "M4Solo",
-      "artifactRunId": "with-model",
       "backend": "codex",
       "busy": false,
       "createdAt": "2025-01-03T01:02:03Z",

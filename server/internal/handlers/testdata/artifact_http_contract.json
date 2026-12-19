@@ -7,10 +7,8 @@
     "kind": "pdf",
     "mimeType": "application/pdf",
     "name": "report.pdf",
-    "nodeId": "source",
     "revision": 2,
-    "runId": "artifact-contract-run",
-    "sessionId": "artifact-contract-run",
+    "sessionId": "artifact-contract-session",
     "sha256": "",
     "sizeBytes": 9,
     "updatedAt": "2026-01-02T04:04:05Z"
@@ -23,9 +21,7 @@
     "kind": "text",
     "mimeType": "",
     "name": "notes.txt",
-    "nodeId": "solo",
     "revision": 1,
-    "runId": "solo-contract",
     "sessionId": "solo-contract",
     "sha256": "",
     "sizeBytes": 5,
@@ -46,16 +42,14 @@
         "id": "embedded-note",
         "kind": "text",
         "name": "note.txt",
-        "nodeId": "solo",
         "revision": 0,
-        "runId": "solo-embed-run",
-        "sessionId": "solo-embed-run",
+        "sessionId": "solo-embed-session",
         "sizeBytes": 14,
         "updatedAt": "2026-01-02T03:04:05Z"
       }
     ]
   },
-  "embed_wrong_run": {
+  "embed_wrong_session": {
     "code": "embed_session_invalid",
     "error": "invalid_session",
     "message": "The embedded session has expired or is invalid. Reopen the preview"
@@ -86,11 +80,9 @@
         "kind": "pdf",
         "mimeType": "application/pdf",
         "name": "report.pdf",
-        "nodeId": "source",
         "revision": 2,
-        "runId": "artifact-contract-run",
-        "runTitle": "Contract Run",
-        "sessionId": "artifact-contract-run",
+        "sessionId": "artifact-contract-session",
+        "sessionTitle": "Contract Session",
         "sizeBytes": 9,
         "updatedAt": "2026-01-02T04:04:05Z"
       }
@@ -107,9 +99,7 @@
         "id": "contract-notes",
         "kind": "text",
         "name": "notes.txt",
-        "nodeId": "solo",
         "revision": 0,
-        "runId": "solo-contract",
         "sessionId": "solo-contract",
         "sizeBytes": 5,
         "updatedAt": "2026-01-02T03:04:06Z"
@@ -124,27 +114,25 @@
     "error": "unauthorized",
     "message": "unauthorized"
   },
-  "pack_missing_run": {
+  "pack_missing_session": {
     "code": "session_not_found",
     "error": "solo session not found",
     "message": "solo session not found"
   },
-  "run_metadata": [
+  "session_metadata": [
     {
       "createdAt": "2026-01-02T03:04:05Z",
       "id": "contract-report",
       "kind": "pdf",
       "mimeType": "application/pdf",
       "name": "report.pdf",
-      "nodeId": "source",
       "revision": 2,
-      "runId": "artifact-contract-run",
-      "sessionId": "artifact-contract-run",
+      "sessionId": "artifact-contract-session",
       "sizeBytes": 9,
       "updatedAt": "2026-01-02T04:04:05Z"
     }
   ],
-  "run_metadata_missing_run": {
+  "session_metadata_missing_session": {
     "code": "session_not_found",
     "error": "solo session not found",
     "message": "solo session not found"
@@ -155,8 +143,8 @@
     "createdAt": "2026-01-02T03:04:05Z",
     "kind": "pdf",
     "mimeType": "",
-    "nodeId": "prior",
     "revision": 1,
+    "sessionId": "artifact-contract-session",
     "sha256": "",
     "sizeBytes": 9
   },
@@ -175,9 +163,8 @@
       "artifactId": "contract-report",
       "createdAt": "2026-01-02T03:04:05Z",
       "kind": "pdf",
-      "nodeId": "prior",
       "revision": 1,
-      "runId": "artifact-contract-run",
+      "sessionId": "artifact-contract-session",
       "sizeBytes": 9
     }
   ],

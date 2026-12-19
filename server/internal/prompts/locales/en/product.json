@@ -1,4 +1,0 @@
-{
-  "mermaid_node_missing": "mermaid syntax checking needs node: {{.Err}}",
-  "mermaid_script_missing": "the mermaid syntax check script is not available: {{.Err}}"
-}

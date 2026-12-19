@@ -18,7 +18,6 @@ const mockSandbox = {
   id: 42,
   name: 'e2e-sandbox',
   profile: 'Solo',
-  purpose: 'solo',
   status: 'running',
   createdAt: '2026-01-01T00:00:00Z',
   updatedAt: '2026-01-01T00:00:00Z',
@@ -97,7 +96,6 @@ let mockSandboxes = [
     id: 48,
     name: 'project-629ec231',
     profile: 'Codex',
-    purpose: 'solo',
     status: 'running',
     busy: false,
     createdAt: '2026-11-22T17:39:21Z',
@@ -109,7 +107,6 @@ let mockSandboxes = [
     id: 49,
     name: 'project-4075299e',
     profile: 'Claude Code',
-    purpose: 'solo',
     status: 'running',
     busy: true,
     createdAt: '2026-11-22T17:39:05Z',
@@ -121,7 +118,6 @@ let mockSandboxes = [
     id: 50,
     name: 'project-a3d66ebb',
     profile: 'OpenCode',
-    purpose: 'solo',
     status: 'creating',
     containerStatus: 'starting',
     busy: true,
@@ -240,22 +236,6 @@ export default defineConfig({
             }
             res.setHeader('Content-Type', 'application/json')
             res.end(JSON.stringify({ ok: true, ...e2eOpts, count: vncConnectCount }))
-            return
-          }
-
-          if (req.url?.match(/^\/api\/runs\/[^/]+\/nodes\/[^/]+\/preview\/?(\?.*)?$/)) {
-            res.setHeader('Content-Type', 'application/json')
-            res.end(
-              JSON.stringify({
-                preview: { port: 3000, label: '前端', proxyUrl: 'http://mock-app:3000/' },
-              }),
-            )
-            return
-          }
-
-          if (req.url?.match(/^\/api\/runs\/[^/]+\/nodes\/[^/]+\/sandbox\/?(\?.*)?$/) && req.method === 'GET') {
-            res.setHeader('Content-Type', 'application/json')
-            res.end(JSON.stringify(mockSandbox))
             return
           }
 

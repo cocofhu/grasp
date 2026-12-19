@@ -5,7 +5,7 @@ import { useI18n } from 'vue-i18n'
 import Icon from '../ui/Icon.vue'
 import { sidebarNavGroups } from '@/data/sidebarNav'
 import { settingsItemActive, settingsNavItems } from '@/data/settingsNav'
-import { useSessionNotifications } from '@/lib/run/useSessionNotifications'
+import { useSessionNotifications } from '@/lib/conversation/useSessionNotifications'
 import { useSidebarNavigation } from '@/lib/composables/useSidebarNavigation'
 import ProjectTree from '@/components/projects/ProjectTree.vue'
 

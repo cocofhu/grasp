@@ -37,11 +37,11 @@ func (s *Service) RepositoryCommitLookup() func(id string) (name, email, credent
 	return s.repository
 }
 
-func (s *Service) TakeSandboxAsks(runID string) ([]models.ReactQuestion, []models.ReactForm) {
-	if s.soloScope == nil {
+func (s *Service) TakeSandboxAsks(sessionID string) ([]models.ReactQuestion, []models.ReactForm) {
+	if s.tools == nil {
 		return nil, nil
 	}
-	return s.soloScope.TakeSoloAsks(runID)
+	return s.tools.TakePendingQuestions(sessionID), s.tools.TakePendingForms(sessionID)
 }
 
 func (s *Service) SetSoloBusyLookup(lookup func(uint) bool) {

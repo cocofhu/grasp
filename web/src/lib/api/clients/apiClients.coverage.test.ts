@@ -76,15 +76,14 @@ describe('API clients (Vitest 4 coverage: exercise request builders)', () => {
       callerKind: 'member',
       action: 'x',
       resource: 'r',
-      runId: 'r',
-      nodeId: 'n',
+      sessionId: 'r',
       search: 'q',
       from: 'a',
       to: 'b',
       page: 2,
       pageSize: 10,
     })
-    await workspaceClient.listAuditFacets({ time: '7d', runId: 'r', from: 'a', to: 'b' })
+    await workspaceClient.listAuditFacets({ time: '7d', sessionId: 'r', from: 'a', to: 'b' })
     const url = workspaceClient.exportAuditUrl({
       format: 'text',
       time: '7d',
@@ -92,8 +91,7 @@ describe('API clients (Vitest 4 coverage: exercise request builders)', () => {
       callerKind: 'member',
       action: 'x',
       resource: 'r',
-      runId: 'r',
-      nodeId: 'n',
+      sessionId: 'r',
       search: 'q',
     })
     expect(url).toContain('/audit/export')

@@ -16,7 +16,7 @@ import (
 var searchRoutes = []string{
 	"/api/solo/sessions/:id/references/search",
 	"/api/solo/references/search",
-	"/embed-api/solo/:runId/references/search",
+	"/embed-api/solo/:sessionId/references/search",
 }
 
 // handleSearch claims the @ picker endpoints. One lane per request, so a slow

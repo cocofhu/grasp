@@ -11,13 +11,13 @@ import (
 
 func TestArtifactSaveOverwriteBumpsRevision(t *testing.T) {
 	db := databasetest.TemporarySQLite(t)
-	arts := artifact.NewLegacyService(db)
+	arts := artifact.New(db, 0).Store
 	db.Create(&models.SoloSession{ID: "run-wf", UserID: "alice"})
 
-	if _, err := arts.Save("run-wf", "n", "out.md", "markdown", "x"); err != nil {
+	if _, err := arts.Save("run-wf", "out.md", "markdown", "x"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := arts.Save("run-wf", "n2", "out.md", "markdown", "y"); err != nil {
+	if _, err := arts.Save("run-wf", "out.md", "markdown", "y"); err != nil {
 		t.Fatal(err)
 	}
 	rec, _ := arts.GetRecord("run-wf", "out.md")

@@ -30,7 +30,7 @@ var (
 	// ErrCodexLoginFileMissing is returned before the CLI starts when the workspace
 	// has no Codex login file.
 	ErrCodexLoginFileMissing = prompts.NewError(prompts.RuntimeCodexLoginMissing, nil)
-	// ErrCodexLoginRejected marks a node attempt whose Codex login was refused
+	// ErrCodexLoginRejected marks a turn whose Codex login was refused
 	// and could not be renewed by the platform. Retrying cannot help until the
 	// user signs in again, so callers must not auto-retry it.
 	ErrCodexLoginRejected = codexoauth.ErrLoginRejected

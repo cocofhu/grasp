@@ -60,7 +60,7 @@ describe('radius zero clearance', () => {
   })
 
   it('ClarifyDemoFrame root uses card radius rounded-lg', () => {
-    const src = read('components/run/ClarifyDemoFrame.vue')
+    const src = read('components/conversation/ClarifyDemoFrame.vue')
     expect(src).toMatch(/class="[^"]*\brounded-lg\b[^"]*border/)
   })
 

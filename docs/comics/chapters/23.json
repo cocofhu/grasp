@@ -74,29 +74,6 @@
       }
     },
     {
-      "id": "444",
-      "zh-CN": {
-        "title": "工作流绑错组",
-        "summary": "Solo能聊工作流报缺？进工作室查绑组和默认组！",
-        "dialogue": [
-          [["DeepSeek娘", "同一模型Solo好好的，进工作流报不可用，搞歧视啊？！"]],
-          [["Grok娘", "哪是模型挑食，你压根没在Agent Studio给角色绑组！"]],
-          [["DeepSeek娘", "绑进槽里啦，咋还是报错不肯跑呀？"]],
-          [["Gemini娘", "多组绑定还要核对『默认组』指对没，一挪就绿！"]]
-        ]
-      },
-      "en": {
-        "title": "Check Workflow Model Binding",
-        "summary": "Works in Solo, missing in Workflow? Check role binding and Default Group!",
-        "dialogue": [
-          [["DeepSeek-chan", "Same model chats great in Solo but fails in Workflow—favoritism?!"]],
-          [["Grok-chan", "Not picky—you never bound a model group to that role in Agent Studio!"]],
-          [["DeepSeek-chan", "I bound the group! Why is the workflow still refusing to run?"]],
-          [["Gemini-chan", "With multiple groups bound, check that the Default Group flag points right!"]]
-        ]
-      }
-    },
-    {
       "id": "445",
       "zh-CN": {
         "title": "单模型找不到",
@@ -160,7 +137,7 @@
         "dialogue": [
           [["DeepSeek-chan", "It went red in one second saying branch not found—whose fault is this?!"]],
           [["Grok-chan", "Check side one first: typo in launch branch, or already deleted after merge!"]],
-          [["DeepSeek-chan", "The main repo branch exists! Why does this multi-repo run still fail fast?"]],
+          [["DeepSeek-chan", "The main repo branch exists! Why does this multi-repo project still fail fast?"]],
           [["Grok-chan", "Check secondary repos! Any missing permission or branch aborts the whole clone!"]]
         ]
       }

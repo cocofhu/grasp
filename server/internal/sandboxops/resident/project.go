@@ -46,7 +46,7 @@ func (s *Service) ProjectSandbox(ctx context.Context, user, projectID string, re
 		return row, nil
 	}
 	if row == nil {
-		row = &sandboxrecord.Resident{ProjectID: &projectID, ProjectOwner: user, Name: sandbox.NewContainerName(), Token: mcp.NewToken(), Repos: repos, RepoURL: firstRepoURL(repos), Purpose: models.SandboxPurposeSolo, Status: models.SandboxStatusCreating}
+		row = &sandboxrecord.Resident{ProjectID: &projectID, ProjectOwner: user, Name: sandbox.NewContainerName(), Token: mcp.NewToken(), Repos: repos, RepoURL: firstRepoURL(repos), Status: models.SandboxStatusCreating}
 		if err := s.createSandboxRow(row); err != nil {
 			if existing, getErr := records.ProjectResident(ctx, user, projectID); getErr == nil && existing != nil {
 				return existing, nil

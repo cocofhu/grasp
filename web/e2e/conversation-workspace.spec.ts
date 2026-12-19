@@ -43,17 +43,17 @@ async function expectMessageRailGap(rail: Locator, content: Locator) {
 
 test('Solo opens a registered app and the pinned HTML from its thumbnail', async ({ page }) => {
   await installWorkspaceApiDefaults(page)
-  const session = { id: 'preview-check', title: 'Solo preview', agentName: 'Demo', status: 'running', artifactRunId: 'solo-preview-check', sandboxId: 42 }
-  const runId = session.artifactRunId
+  const session = { id: 'preview-check', title: 'Solo preview', agentName: 'Demo', status: 'running', sandboxId: 42 }
+  const sessionId = session.id
   const content = '<!doctype html><html><body><h1>Solo preview smoke</h1></body></html>'
-  const artifact = { id: 'art-demo', runId, nodeId: 'solo', name: 'demo.html', kind: 'html', sizeBytes: content.length, revision: 1, createdAt: '2026-11-03T00:00:00Z' }
-  const registered = { runId, nodeId: 'solo', kind: 'port', port: 8899, label: 'Demo app', proxyUrl: '/preview/solo-preview-check/solo/8899/', healthy: true }
+  const artifact = { id: 'art-demo', sessionId, name: 'demo.html', kind: 'html', sizeBytes: content.length, revision: 1, createdAt: '2026-11-03T00:00:00Z' }
+  const registered = { sessionId, kind: 'port', port: 8899, label: 'Demo app', proxyUrl: '/preview/preview-check/8899/', healthy: true }
   await routeApi(page, '**/api/solo/sessions**', async (route) => {
     const path = new URL(route.request().url()).pathname
     if (path === '/api/solo/sessions') return route.fulfill({ json: { sessions: [session], maxSandboxes: 8 } })
     if (path.endsWith('/messages')) return route.fulfill({ json: [] })
     if (path.endsWith('/resources')) return route.fulfill({
-      json: { runId, previewArtifact: artifact.name, artifacts: [artifact], preview: registered },
+      json: { sessionId, previewArtifact: artifact.name, artifacts: [artifact], preview: registered },
     })
     await route.fulfill({ json: session })
   })
@@ -211,21 +211,21 @@ test('a direct Solo preview streams the reply to a message with a picked element
   await installWorkspaceApiDefaults(page)
   const grasp = new URL(baseURL!).origin
   const direct = grasp
-  const session = { id: 'solo-chat-check', title: 'Solo preview', agentName: 'Demo', status: 'running', artifactRunId: 'solo-preview-chat-check', sandboxId: 42 }
-  const runId = session.artifactRunId
-  const ticket = { ticket: 'solo-preview-ticket', runId, nodeId: 'solo', expiresAt: '2099-01-01T00:00:00Z' }
+  const session = { id: 'solo-chat-check', title: 'Solo preview', agentName: 'Demo', status: 'running', sandboxId: 42 }
+  const sessionId = session.id
+  const ticket = { ticket: 'solo-preview-ticket', sessionId, expiresAt: '2099-01-01T00:00:00Z' }
   const token = 'solo-preview-token'
   const modelBodies: unknown[] = []
   let savedTurn: SoloMessage[] = []
   let publish: ((frame: object) => void) | undefined
   const previewUrl = direct + '/solo-preview-fixture'
-  const registered = { runId, nodeId: 'solo', kind: 'port', port: 8899, label: 'Demo app', mode: 'direct', directUrl: previewUrl, healthy: true }
+  const registered = { sessionId, kind: 'port', port: 8899, label: 'Demo app', mode: 'direct', directUrl: previewUrl, healthy: true }
   await routeApi(page, '**/api/solo/sessions**', async (route) => {
     const path = new URL(route.request().url()).pathname
     if (path === '/api/solo/sessions') return route.fulfill({ json: { sessions: [session], maxSandboxes: 8 } })
     if (path.endsWith('/messages')) return route.fulfill({ json: [] })
     if (path.endsWith('/embed-ticket')) return route.fulfill({ json: ticket })
-    if (path.endsWith('/resources')) return route.fulfill({ json: { runId, artifacts: [], preview: registered } })
+    if (path.endsWith('/resources')) return route.fulfill({ json: { sessionId, artifacts: [], preview: registered } })
     await route.fulfill({ json: session })
   })
   await page.routeWebSocket('**/api/solo/sessions/*/chat*', (ws) => ws.send(JSON.stringify({ type: 'session', event: 'queue_state', busy: false, items: [] })))
@@ -236,9 +236,9 @@ test('a direct Solo preview streams the reply to a message with a picked element
   }))
   await context.route(direct + '/__grasp/embed-origin?*', (route) => {
     expect(new URL(route.request().url()).searchParams.get('ticket')).toBe(ticket.ticket)
-    return route.fulfill({ json: { origin: grasp, runId, nodeId: 'solo', kind: 'solo' } })
+    return route.fulfill({ json: { origin: grasp, sessionId, kind: 'solo' } })
   })
-  await context.route(`${grasp}/embed/runs/${runId}/nodes/solo/chat`, async (route) => {
+  await context.route(`${grasp}/embed/sessions/${sessionId}/chat`, async (route) => {
     const entry = fileURLToPath(new URL('../src/main.ts', import.meta.url))
     await route.fulfill({
       contentType: 'text/html',
@@ -247,9 +247,9 @@ test('a direct Solo preview streams the reply to a message with a picked element
   })
   await context.route(grasp + '/embed-api/session', (route) => {
     expect(route.request().postDataJSON()).toEqual({ ticket: ticket.ticket })
-    return route.fulfill({ json: { kind: 'solo', token, runId, nodeId: 'solo', expiresAt: ticket.expiresAt } })
+    return route.fulfill({ json: { kind: 'solo', token, sessionId, expiresAt: ticket.expiresAt } })
   })
-  await context.route(grasp + '/embed-api/solo/' + runId + '**', (route) => {
+  await context.route(grasp + '/embed-api/solo/' + sessionId + '**', (route) => {
     expect(route.request().headers().authorization).toBe(`Bearer ${token}`)
     const path = new URL(route.request().url()).pathname
     if (path.endsWith('/messages')) return route.fulfill({ json: [{
@@ -269,7 +269,7 @@ test('a direct Solo preview streams the reply to a message with a picked element
     }
     return route.fulfill({ json: session })
   })
-  await context.routeWebSocket(`**/embed-api/solo/${runId}/chat*`, (ws) => {
+  await context.routeWebSocket(`**/embed-api/solo/${sessionId}/chat*`, (ws) => {
     publish = frame => ws.send(JSON.stringify(frame))
     publish({ type: 'session', event: 'queue_state', seq: 0, busy: false, items: [], status: 'running', sandboxId: session.sandboxId })
   })
@@ -304,7 +304,7 @@ test('a direct Solo preview streams the reply to a message with a picked element
   await expect(drawer.getByTestId('solo-preview-pick')).toContainText('#feature')
   await expect(drawer.getByTestId('solo-input')).toHaveValue('Update this heading')
   await expect(drawer.getByTestId('solo-plus-menu')).toHaveCount(0)
-  const submitted = preview.waitForRequest(request => request.url().endsWith('/' + runId + '/turns'))
+  const submitted = preview.waitForRequest(request => request.url().endsWith('/' + sessionId + '/turns'))
   await drawer.getByTestId('solo-send').click()
   const body = (await submitted).postDataJSON()
   expect(body.text).toBe('Update this heading')

@@ -1,5 +1,5 @@
 // Command server boots the approving backend: config, logging, database +
-// seed, the grasp-tool MCP host, the workflow scheduler, the session service
+// seed, the grasp-tool MCP host, the session service
 // engine, and the HTTP/WS API.
 package main
 
@@ -29,7 +29,6 @@ import (
 
 	"github.com/cocofhu/grasp/internal/sandboxops/resident"
 
-	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/lifecycle"
 	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox"
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
@@ -82,8 +81,6 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/rs/zerolog/log"
 )
-
-const mcpAuditNode = "mcp"
 
 const (
 	// shutdownHTTPTimeout bounds how long shutdown waits for in-flight HTTP
@@ -179,10 +176,9 @@ func main() {
 	ledgerWriter := ledgerModule.Writer()
 
 	artifactModule := artifact.New(db, cfg.Storage.MaxFileBytes)
-	artifactModule.Legacy().LockSession = solo.NewRecords(db).LockSession
+	artifactModule.Store.LockSession = solo.NewRecords(db).LockSession
 	artifactModule.Start()
-	artifactSvc := artifactModule.Legacy()
-	host := mcp.NewHost(artifactSvc)
+	host := mcp.NewHost(mcp.NewArtifactStore(artifactModule.API()))
 	host.Start()
 	// Shared ConfigHome .tgz registry for gateway config.bundleUrl inject
 	// (startup.sh extracts before agent start). Served at /sandbox-inject/:id.
@@ -264,7 +260,7 @@ func main() {
 	settingsSvc := workspace.NewSettingsService(db, nil, config.GetConfig)
 	maxSandboxes := settingsSvc.Value(workspaceapi.KeyMaxSandboxes)
 	embedStore := share.EmbeddingFor(db)
-	host.SetAuditHook(func(runID, nodeID, tool string, args map[string]any, resultText string, isError bool) {
+	host.SetAuditHook(func(sessionID, tool string, args map[string]any, resultText string, isError bool) {
 		outcome := models.AuditOutcomeOK
 		if isError {
 			outcome = models.AuditOutcomeFail
@@ -274,10 +270,6 @@ func main() {
 		if len(resultText) > 2000 {
 			resultPayload = resultText[:2000] + "…"
 		}
-		node := strings.TrimSpace(nodeID)
-		if node == mcpAuditNode {
-			node = ""
-		}
 		summary := mcp.DescribeMCPAudit(tool, args, resultText, isError)
 		auditSvc.Record(auditapi.Record{
 			Actor:        audit.SystemActor(), // MCP host has no Session
@@ -285,16 +277,14 @@ func main() {
 			Action:       models.AuditActionMCPCall,
 			ResourceType: "mcp",
 			ResourceID:   tool,
-			RunID:        runID,
-			NodeID:       node,
+			SessionID:    sessionID,
 			Outcome:      string(outcome),
 			// Semantic summary from original args (before Record masks payload).
 			// History is not backfilled; export emits the stored Summary as-is.
 			Summary: summary.Text,
 			Payload: map[string]any{
 				"tool":       tool,
-				"runId":      runID,
-				"nodeId":     node,
+				"sessionId":  sessionID,
 				"mcpSummary": map[string]any{"action": summary.Action, "detail": summary.Detail, "reason": summary.Reason},
 				"arguments":  args,
 				"result":     resultPayload,
@@ -350,11 +340,11 @@ func main() {
 	// Conversation history resolves Solo MCP bindings through the preview
 	// service, which is assembled after Solo.
 	var soloMCPBinding func(string) (sandboxapi.PreviewBinding, bool)
-	conversationHistory := history.New(db, func(runID string) (sandboxapi.PreviewBinding, bool) {
+	conversationHistory := history.New(db, func(sessionID string) (sandboxapi.PreviewBinding, bool) {
 		if soloMCPBinding == nil {
 			return sandboxapi.PreviewBinding{}, false
 		}
-		return soloMCPBinding(runID)
+		return soloMCPBinding(sessionID)
 	})
 	// Register resident teardown before any startup reconciliation can report a
 	// missing sandbox. Older releases could leave active sessions dangling.
@@ -426,8 +416,8 @@ func main() {
 		ShowDesktopURL: browserSvc.ShowURL,
 	})
 	previewSvc.Start()
-	soloMCPBinding = func(runID string) (sandboxapi.PreviewBinding, bool) {
-		row, _, _, ok := previewSvc.SoloMCPBinding(runID)
+	soloMCPBinding = func(sessionID string) (sandboxapi.PreviewBinding, bool) {
+		row, _, _, ok := previewSvc.SoloMCPBinding(sessionID)
 		return row, ok
 	}
 	host.SetConversationHistoryProvider(conversationHistory)
@@ -455,10 +445,10 @@ func main() {
 
 	coord := shutdown.New(shutdownHTTPTimeout)
 
-	fileDelivery := artifact.NewLegacyDelivery(db, artifactSvc, previewSvc.OpenArtifactSource, sandboxops.NewFileDelivery(db))
+	fileDelivery := artifactModule.Store.NewDelivery(previewSvc.OpenArtifactSource, sandboxops.NewFileDelivery(db))
 	fileDelivery.CurrentTurn = soloSvc.CurrentArtifactTurn
 	fileDelivery.Published = soloSvc.ArtifactDelivered
-	host.SetArtifactFiles(mcp.NewArtifactFiles(artifact.DeliveryOf(fileDelivery), artifact.LegacyAttachment))
+	host.SetArtifactFiles(mcp.NewArtifactFiles(artifact.DeliveryOf(fileDelivery), artifact.ToMessageAttachment))
 
 	frameAncestors, _ := cfg.Server.FrameAncestorOrigins()
 	githubDevice := credential.NewGitHubDeviceFlow(credentialSvc, func() string { return config.GetConfig().GitHubOAuthClientID() })
@@ -485,13 +475,10 @@ func main() {
 		Changes:        changesReader,
 		Plugins:        plugins,
 		Preview:        previewSvc,
-		PreviewLanguage: func(solo bool, threadID, runID, nodeID string) lang.Tag {
-			return sandboxops.PreviewAgentLanguage(db, threadID)
-		},
-		Issues:        issueSvc,
-		Notifications: notificationSvc,
-		MCP:           host,
-		Projects:      projectSvc, Solo: soloSvc,
+		Issues:         issueSvc,
+		Notifications:  notificationSvc,
+		MCP:            host,
+		Projects:       projectSvc, Solo: soloSvc,
 		Settings:            settingsSvc,
 		Shutdown:            coord,
 		Auth:                authHTTP,

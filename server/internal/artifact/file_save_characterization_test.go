@@ -45,7 +45,7 @@ func (trace *fileSaveTrace) record(t *testing.T, label string, save func() (mode
 	return row, err, statements
 }
 
-func withFileSaveDatabases(t *testing.T, test func(*testing.T, config.DatabaseDriver, *gorm.DB, *fileSaveTrace)) {
+func withArtifactDatabases(t *testing.T, test func(*testing.T, config.DatabaseDriver, *gorm.DB, *fileSaveTrace)) {
 	t.Helper()
 	for _, driver := range []config.DatabaseDriver{config.DatabaseDriverSQLite, config.DatabaseDriverMySQL, config.DatabaseDriverPostgres} {
 		t.Run(string(driver), func(t *testing.T) {
@@ -88,7 +88,7 @@ func assertFileSaveSQL(t *testing.T, driver config.DatabaseDriver, owner string,
 		lock = ""
 	}
 	expected := []string{"SELECT id FROM solo_sessions WHERE id = " + literal + lock}
-	expected = append(expected, "SELECT * FROM artifacts WHERE run_id = "+literal+" AND name = 'trace.txt' ORDER BY artifacts.id LIMIT 1"+lock)
+	expected = append(expected, "SELECT * FROM artifacts WHERE session_id = "+literal+" AND name = 'trace.txt' ORDER BY artifacts.id LIMIT 1"+lock)
 	for _, statement := range writes {
 		expected = append(expected, strings.ReplaceAll(statement, "{owner}", literal))
 	}
@@ -114,17 +114,17 @@ func assertFileSaveSQL(t *testing.T, driver config.DatabaseDriver, owner string,
 }
 
 func TestArtifactFileSaveSQLAndRollback(t *testing.T) {
-	withFileSaveDatabases(t, testArtifactFileSaveSQLAndRollback)
+	withArtifactDatabases(t, testArtifactFileSaveSQLAndRollback)
 }
 
 func testArtifactFileSaveSQLAndRollback(t *testing.T, driver config.DatabaseDriver, db *gorm.DB, trace *fileSaveTrace) {
 	t.Helper()
 	seedFileSaveOwners(t, db)
-	store := artifact.New(db, 0).Legacy()
+	store := artifact.New(db, 0).Store
 	store.LockSession = solo.NewRecords(db).LockSession
 	save := func(owner, contents string) func() (models.Artifact, error) {
 		return func() (models.Artifact, error) {
-			return store.SaveFile(t.Context(), owner, "trace-node", "trace.txt", owner, strings.NewReader(contents))
+			return store.SaveFile(t.Context(), owner, "trace.txt", strings.NewReader(contents))
 		}
 	}
 
@@ -138,14 +138,14 @@ func testArtifactFileSaveSQLAndRollback(t *testing.T, driver config.DatabaseDriv
 		writes                []string
 	}{
 		{"file-run-create", "trace-run", "original", 1, create},
-		{"file-run-identical", "trace-run", "original", 1, []string{"UPDATE artifacts SET private_file=true,session_id='trace-run' WHERE id ="}},
+		{"file-run-identical", "trace-run", "original", 1, []string{"UPDATE artifacts SET private_file=true WHERE id ="}},
 		{"file-run-replace", "trace-run", "updated", 2, []string{"INSERT INTO artifact_versions", "UPDATE artifacts SET"}},
 	} {
 		row, err, statements := trace.record(t, event.label, save(event.owner, event.content))
 		if err != nil || row.Revision != event.revision || row.Content != "" || !row.PrivateFile {
 			t.Fatalf("%s revision=%d content=%q private=%t error=%v", event.label, row.Revision, row.Content, row.PrivateFile, err)
 		}
-		if row.SessionID != event.owner || row.RunID != event.owner {
+		if row.SessionID != event.owner {
 			t.Fatalf("wrong session attribution %+v", row)
 		}
 		assertFileSaveSQL(t, driver, event.owner, statements, event.writes)

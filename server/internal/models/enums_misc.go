@@ -13,8 +13,6 @@ const (
 	FormFieldTypeURL   FormFieldType = "url"
 )
 
-const ()
-
 // AuditOutcome is the recorded result in AuditEvent.Outcome.
 //
 //grasp:enum
@@ -36,17 +34,6 @@ const (
 	CallerKindAPIKey   CallerKind = "apikey"
 	CallerKindSystem   CallerKind = "system"
 	CallerKindExternal CallerKind = "external"
-)
-
-// HandoffSource identifies the author in UpstreamHandoff.Source.
-//
-//grasp:enum
-type HandoffSource string
-
-const (
-	HandoffSourceUnset    HandoffSource = ""
-	HandoffSourceAgent    HandoffSource = "agent"
-	HandoffSourcePlatform HandoffSource = "platform"
 )
 
 type PreviewIssueStatus = previewtypes.PreviewIssueStatus
@@ -85,16 +72,4 @@ const (
 	WorkspaceChangeStatusRenamed    WorkspaceChangeStatus = "R"
 	WorkspaceChangeStatusCopied     WorkspaceChangeStatus = "C"
 	WorkspaceChangeStatusTypeChange WorkspaceChangeStatus = "T"
-)
-
-// PriorityLabel is the API label for the stored integer run priority.
-//
-//grasp:enum
-type PriorityLabel string
-
-const (
-	PriorityLabelUnset  PriorityLabel = ""
-	PriorityLabelLow    PriorityLabel = "low"
-	PriorityLabelNormal PriorityLabel = "normal"
-	PriorityLabelHigh   PriorityLabel = "high"
 )

@@ -153,7 +153,7 @@ func (s *Service) attachedIDEAddress(ctx context.Context, name string) (string, 
 	return fmt.Sprintf("%s:%d", host, sb.CodeServerPort), true
 }
 
-// resumeForAccess restores every sandbox purpose for an explicit IDE or
+// resumeForAccess restores the project workspace for an explicit IDE or
 // terminal request. Polling/list endpoints never call it.
 func (s *Service) resumeForAccess(ctx context.Context, row *sandboxrecord.Resident) error {
 	if s.mgr == nil || row.Name == "" {
@@ -195,7 +195,7 @@ func (s *Service) DialSSH(ctx context.Context, id uint) (*ssh.Client, func(), er
 // AuthorizeSSH does not reveal whether another user's project exists.
 func (s *Service) AuthorizeSSH(username string, id uint) error {
 	row, err := s.Get(id)
-	if err != nil || row.ProjectID == nil || username == "" || row.ProjectOwner != username || row.CleanupPending {
+	if err != nil || !row.OwnedBy(username) || row.CleanupPending {
 		return errSSHNoAccess(id)
 	}
 	return nil
@@ -246,9 +246,12 @@ func (s *Service) ConnectionRecord(id uint) (*sandboxapi.ConnectionRecord, error
 	if err != nil {
 		return nil, err
 	}
+	if !row.HasProject() {
+		return nil, fmt.Errorf("not found")
+	}
 	return &sandboxapi.ConnectionRecord{
-		ID: row.ID, ProjectOwner: row.ProjectOwner, Name: row.Name, ThreadID: row.ThreadID, Status: string(row.Status),
-		Solo: row.Purpose == models.SandboxPurposeSolo, Running: row.Status == models.SandboxStatusRunning,
+		ID: row.ID, ProjectOwner: row.ProjectOwner, Name: row.Name, Status: string(row.Status),
+		Running:        row.Status == models.SandboxStatusRunning,
 		CodeServerPort: row.CodeServerPort, ACPPort: row.ACPPort, Token: row.Token,
 	}, nil
 }

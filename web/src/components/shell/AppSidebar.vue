@@ -228,7 +228,7 @@ async function onHideNav() {
 }
 .sidebar-footer :deep([data-testid="lang-select-trigger"]),
 .sidebar-footer :deep([data-testid="shell-theme-toggle"]),
-.sidebar-footer :deep([data-testid="run-notifications-bell"]) {
+.sidebar-footer :deep([data-testid="session-notifications-bell"]) {
   border-radius: 8px;
   color: rgb(var(--c-txt2));
 }

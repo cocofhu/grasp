@@ -89,8 +89,7 @@ func (s *CredentialService) githubLoginOnce(ctx context.Context, token string) f
 	}
 }
 
-// validCredentialType lists the types stored in Credential. Workflow keys are
-// a read-only adapter view over their own service and cannot be created here.
+// validCredentialType lists the credential types supported by the workspace.
 func validCredentialType(t models.CredentialType) bool {
 	switch models.CredentialType(strings.ToLower(strings.TrimSpace(string(t)))) {
 	case models.CredentialTypeAI, models.CredentialTypeGit, models.CredentialTypeSSH, models.CredentialTypeMCP, models.CredentialTypeCustom:
@@ -136,7 +135,7 @@ func credentialView(row store.Credential) CredentialView {
 				return ""
 			}
 			return "••••••••"
-		}(), Source: string(api.CredentialViewSourceWorkspace), Configured: strings.TrimSpace(row.ValueEnc) != "",
+		}(), Configured: strings.TrimSpace(row.ValueEnc) != "",
 		Enabled: row.Enabled, RevokedAt: row.RevokedAt, Metadata: row.Metadata,
 		CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
 	}
@@ -635,7 +634,7 @@ func rejectCodexLoginValue(provider, envKey, value string) error {
 
 // CredentialEnvKeys returns the environment keys bound by active workspace
 // credentials that carry a value. Callers use this set
-// to prevent a per-run environment snapshot from shadowing a workspace
+// to prevent a per-session environment snapshot from shadowing a workspace
 // credential binding. Cleared credentials do not block Run env values.
 // The values themselves are intentionally not resolved here.
 func (s *CredentialService) CredentialEnvKeys() map[string]struct{} {

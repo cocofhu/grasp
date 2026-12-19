@@ -104,7 +104,7 @@ func (s *Service) TokenUsageEvents(ctx context.Context, q TokenUsageEventsQuery)
 		cost, priced := pricing.Cost(mk, u)
 		items = append(items, TokenUsageEventRow{
 			ID: row.id, At: row.ts.In(loc), Source: string(row.source), Phase: row.phase, Status: string(row.status),
-			SessionID: row.threadID, ModelKey: mk, Total: u.Total(),
+			SessionID: row.sessionID, ModelKey: mk, Total: u.Total(),
 			InputTokens: u.InputTokens, OutputTokens: u.OutputTokens,
 			CacheReadTokens: u.CacheReadTokens, CacheWriteTokens: u.CacheWriteTokens,
 			Cost: cost, Priced: priced,

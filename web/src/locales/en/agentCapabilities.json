@@ -1,0 +1,69 @@
+{
+  "agentCapabilities": {
+    "tools": {
+      "ask_question": {
+        "label": "Ask questions",
+        "desc": "Ask a question with choices for the user."
+      },
+      "ask_form": {
+        "label": "Collect form",
+        "desc": "Have the human fill plaintext fields such as environment URLs or accounts"
+      },
+      "set_artifact_preview": {
+        "label": "Product preview",
+        "desc": "Show a product or page draft next to the conversation"
+      },
+      "set_preview": {
+        "label": "App preview",
+        "desc": "Start a service in the sandbox for live preview and element picking"
+      },
+      "workspace_create": {
+        "label": "Create a child workspace",
+        "desc": "Prepare the selected repositories and branches without starting a conversation or sending a message."
+      },
+      "agent_handoff": {
+        "label": "Hand off a task",
+        "desc": "Start another agent with one short message in a new conversation. You can open it and stop the task. Creating a workspace requires a separate grant."
+      },
+      "read_artifact": {
+        "label": "Read artifacts",
+        "desc": "Open artifacts from this chat."
+      },
+      "write_artifact": {
+        "label": "Write artifacts",
+        "desc": "Create or update artifacts in this chat."
+      },
+      "list_artifacts": {
+        "label": "List artifacts",
+        "desc": "See the list of artifacts in this chat."
+      },
+      "upload_image_artifact": {
+        "label": "Upload images",
+        "desc": "Save images as chat artifacts."
+      },
+      "get_history": {
+        "label": "Read history",
+        "desc": "Look up earlier messages in this chat."
+      },
+      "read_reference": {
+        "label": "Read references",
+        "desc": "Open references added by the user."
+      },
+      "send_file": {
+        "label": "Send files",
+        "desc": "Send files to this chat."
+      },
+      "upload_file_artifact": {
+        "label": "Upload files",
+        "desc": "Save files as chat artifacts."
+      },
+      "send_artifact": {
+        "label": "Send artifacts",
+        "desc": "Send existing artifacts to this chat."
+      }
+    },
+    "errors": {
+      "tool": "Tool \"{value}\" cannot be granted"
+    }
+  }
+}

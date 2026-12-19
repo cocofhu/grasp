@@ -13,7 +13,7 @@ import (
 func TestValidateRedirect(t *testing.T) {
 	cases := map[string]string{
 		"":            "/",
-		"/workflows":  "/workflows",
+		"/projects":   "/projects",
 		"//evil.com":  "/",
 		"http://x":    "/",
 		"/sandbox/1/": "/sandbox/1/",

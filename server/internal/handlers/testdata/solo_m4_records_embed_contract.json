@@ -271,7 +271,6 @@
     "body": {
       "agentLanguage": "en",
       "agentName": "saved-agent",
-      "artifactRunId": "record-embed-session",
       "busy": false,
       "createdAt": "2025-01-02T10:00:00Z",
       "id": "record-embed-session",
@@ -301,7 +300,7 @@
       "workDir": "/root/workspace"
     }
   },
-  "session_wrong_run": {
+  "session_wrong_session": {
     "status": 401,
     "contentType": "application/json; charset=utf-8",
     "cacheControl": "no-store",

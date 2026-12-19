@@ -4,8 +4,7 @@
 # 承载业务二进制 + 前端静态产物;运行时配置由环境变量 + ConfigMap 挂载的
 # CONFIG_PATH 提供,镜像内不 COPY 任何配置 / 密钥。
 #
-# 需要 CGO(go-sqlite3)。运行阶段用 node:24-bookworm-slim:既有 glibc/SQLite
-# 运行时依赖,也提供 node 供 set_plan 做 Mermaid 11.x 语法校验。
+# go-sqlite3 使用 CGO。构建层和运行层统一采用 Debian Bookworm 的 glibc。
 
 # --- 构建时选择 ---
 FROM golang:1.26-bookworm AS feature-selection
@@ -107,9 +106,7 @@ RUN COMMIT_SHA="${GIT_COMMIT:-$GITHUB_SHA}" && \
 RUN CGO_ENABLED=1 go build -trimpath -ldflags="-s -w" -o /out/grasp ./cmd/doctor
 
 # --- 运行 ---
-# 使用 node bookworm-slim 作为运行底包,使 set_plan 的 Mermaid 11.x 语法校验
-# (node + 内嵌 bundle.mjs)在镜像内可用,并与 web-builder 同 glibc。
-FROM node:24.24.0-bookworm-slim
+FROM debian:bookworm-slim
 RUN apt-get update && \
     apt-get install -y --no-install-recommends --only-upgrade libgnutls30 perl-base && \
     rm -rf /var/lib/apt/lists/*

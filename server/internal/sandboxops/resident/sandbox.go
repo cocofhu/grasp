@@ -24,10 +24,11 @@ import (
 	"gorm.io/gorm"
 )
 
-type soloSandboxScope interface {
-	ActivateSolo(sessionID string, capabilities *models.AgentCapabilities, language lang.Tag)
-	ReleaseSolo(purpose models.SandboxPurpose, sessionID, reason string)
-	TakeSoloAsks(sessionID string) ([]models.ReactQuestion, []models.ReactForm)
+type sessionScope interface {
+	SetActiveSession(sessionID string, capabilities *models.AgentCapabilities, language lang.Tag)
+	ReleaseSession(sessionID, reason string)
+	TakePendingQuestions(sessionID string) []models.ReactQuestion
+	TakePendingForms(sessionID string) []models.ReactForm
 }
 
 // Service owns admission, activity, recovery and cleanup for project environments.
@@ -42,7 +43,7 @@ type Service struct {
 	db                      *gorm.DB
 	mgr                     *sandbox.Manager
 	skills                  *agentcatalog.Service
-	soloScope               soloSandboxScope
+	tools                   sessionScope
 	removeResident          func(context.Context, uint) error
 	reclaimWithGuest        func(context.Context, sandboxapi.ReclaimTarget, bool) error
 	finishSavedGuestRelease func(context.Context, sandboxapi.ReclaimRelease, func(context.Context) error) error
@@ -72,7 +73,7 @@ type Service struct {
 	workspaceCapture workspaceCapture
 	backupKeep       atomic.Int64
 	soloBusy         func(uint) bool
-	// soloOnDestroy tells the Solo service a purpose=solo sandbox is gone.
+	// soloOnDestroy updates all conversations when their shared sandbox is removed.
 	soloOnDestroy   func(sandboxID uint)
 	soloOnRecovered func(sandboxID uint)
 	// soloOnPaused reports a running resident the provider paused.

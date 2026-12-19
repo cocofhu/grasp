@@ -28,7 +28,7 @@ func TestM4SoloRecordEmbedReads(t *testing.T) {
 	now := time.Date(2025, time.January, 2, 10, 0, 0, 0, time.UTC)
 	sb := &models.Sandbox{
 		Name: "record-embed-box", ProjectID: &project, ProjectOwner: "admin",
-		Purpose: models.SandboxPurposeSolo, Status: models.SandboxStatusRunning, CreatedAt: now, UpdatedAt: now,
+		Status: models.SandboxStatusRunning, CreatedAt: now, UpdatedAt: now,
 	}
 	seedM4HTTPRows(t, hn, sb)
 	seedM4HTTPRows(t, hn, &models.SoloSession{
@@ -61,7 +61,7 @@ func TestM4SoloRecordEmbedReads(t *testing.T) {
 		},
 	})
 	ticket, _, err := hn.h.Embed.IssueTicket(context.Background(), shareapi.EmbedClaims{
-		Kind: shareapi.EmbedSolo, RunID: sessionID, NodeID: models.SoloNodeID, Username: "admin", GraspOrigin: "http://" + publicHost,
+		Kind: shareapi.EmbedSolo, SessionID: sessionID, Username: "admin", GraspOrigin: "http://" + publicHost,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -74,7 +74,7 @@ func TestM4SoloRecordEmbedReads(t *testing.T) {
 	embed := newM4HTTPContract(t, hn)
 	headers := bearerHeader(token)
 	embed.record("session_owner", hn.doEmbed(http.MethodGet, path, nil, headers), http.StatusOK)
-	embed.record("session_wrong_run", hn.doEmbed(http.MethodGet, "/embed-api/solo/another", nil, headers), http.StatusUnauthorized)
+	embed.record("session_wrong_session", hn.doEmbed(http.MethodGet, "/embed-api/solo/another", nil, headers), http.StatusUnauthorized)
 	full := embed.record("messages_full", hn.doEmbed(http.MethodGet, path+"/messages", nil, headers), http.StatusOK)
 	normalizeSoloEmbedAttachment(t, full, ref.String())
 	page := embed.record("messages_page", hn.doEmbed(http.MethodGet, path+"/messages?limit=2", nil, headers), http.StatusOK)

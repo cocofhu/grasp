@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { formatUnreadBadge } from '@/lib/run/useSessionNotifications'
+import { formatUnreadBadge } from '@/lib/conversation/useSessionNotifications'
 
 const props = defineProps<{
   count: number

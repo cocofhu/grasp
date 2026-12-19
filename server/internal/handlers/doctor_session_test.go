@@ -15,8 +15,8 @@ func TestDoctorUsesScopedSessionMCP(t *testing.T) {
 	const key = "doctor-local"
 	t.Setenv("GRASP_DOCTOR_TOKEN", key)
 	h := newHarness(t)
-	h.host.SetActiveNodeSource(h.h.WithDoctorSessions(func(id string) (string, *models.AgentCapabilities, lang.Tag, bool) {
-		return "", nil, lang.Default, false
+	h.host.SetSessionSource(h.h.WithDoctorSessions(func(id string) (*models.AgentCapabilities, lang.Tag, bool) {
+		return nil, lang.Default, false
 	}))
 	request := func(method, path, token, cleanup, body string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(method, path, strings.NewReader(body))
@@ -36,7 +36,7 @@ func TestDoctorUsesScopedSessionMCP(t *testing.T) {
 	}
 	const write = `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"write_artifact","arguments":{"name":"probe.txt","kind":"text","content":"test-ok"}}}`
 	const read = `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"read_artifact","arguments":{"name":"probe.txt"}}}`
-	a, b := "/mcp/sessions/"+s["run_a"], "/mcp/sessions/"+s["run_b"]
+	a, b := "/mcp/sessions/"+s["session_a"], "/mcp/sessions/"+s["session_b"]
 	for _, tc := range []struct {
 		url, token, body string
 		status           int

@@ -16,7 +16,7 @@ type Selection struct {
 	Connection    func(string) (modelrouting.Connection, error)
 }
 
-// Accept verifies group, model and effort before a workflow enters the queue.
+// Accept verifies group, model and effort before a turn enters the queue.
 func (v Selection) Accept(binding *modelrouting.Binding, configurationID, modelID, effort string) (storedConfig, storedModel, storedEffort string, backend modelrouting.Backend, err error) {
 	if err := modelrouting.ValidateConfigurationReference(binding); err != nil {
 		return "", "", "", modelrouting.BackendUnset, apperr.Wrap(err, http.StatusBadRequest, apperr.AgentModelConfigurationInvalid, err.Error(), nil)

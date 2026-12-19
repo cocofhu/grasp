@@ -192,20 +192,20 @@
       "id": "149",
       "zh-CN": {
         "title": "关沙箱看改动",
-        "summary": "沙箱已释放？打开历史运行「更改」归档照看Diff！",
+        "summary": "沙箱已释放？打开历史会话「更改」归档照看Diff！",
         "dialogue": [
           [["DeepSeek娘", "上周沙箱早回收了，现在要查改了哪几行咋办？"]],
-          [["Claude娘", "只要留有归档，进那次运行详情的『更改』照样看！"]],
+          [["Claude娘", "只要留有归档，进那次会话的『更改』照样看！"]],
           [["千问娘", "沙箱人走茶凉，改动归档仍在岗当防锅盾！"]],
           [["Claude娘", "环境可回收，归档永留痕，上周老账随时查！"]]
         ]
       },
       "en": {
         "title": "View Archived Diffs Later",
-        "summary": "Sandbox already released? Open the past run's Changes archive to inspect diffs anytime!",
+        "summary": "Sandbox already released? Open the past session's Changes archive to inspect diffs anytime!",
         "dialogue": [
           [["DeepSeek-chan", "Last week's sandbox was already recycled—how do I check which lines changed?"]],
-          [["Claude-chan", "As long as the archive is kept, open that run's Changes panel anytime!"]],
+          [["Claude-chan", "As long as the archive is kept, open that session's Changes panel anytime!"]],
           [["Qwen-chan", "Even after the sandbox shuts down, the diff archive stays on duty as proof!"]],
           [["Claude-chan", "Sandboxes recycle, archives remain—pull up last week's diffs anytime!"]]
         ]
@@ -273,7 +273,7 @@
         "title": "Reject Verbal 'All Passed'",
         "summary": "Never trust verbal 'tested!'—demand a structured test_result with real outputs!",
         "dialogue": [
-          [["DeepSeek-chan", "It sounds so sincere saying everything passed—I'll just hit Approve!"]],
+          [["DeepSeek-chan", "It sounds so sincere saying everything passed—I'll just sign off!"]],
           [["Grok-chan", "Verbal promises mean nothing!"], ["Claude-chan", "Demand a test_result with real cases and logs!"]],
           [["DeepSeek-chan", "Whoa! That cheerful 'all passed' was pure wishful thinking!"]],
           [["Claude-chan", "Rule #1 of review: skip sweet talk, trust only structured test_result!"]]
@@ -284,22 +284,22 @@
       "id": "153",
       "zh-CN": {
         "title": "大海捞针找 CSV",
-        "summary": "进产物库按当前运行或文件名一筛，秒捞目标CSV！",
+        "summary": "进产物库按当前会话或文件名一筛，秒捞目标CSV！",
         "dialogue": [
           [["DeepSeek娘", "几百个产物堆成山，刚导出的订单CSV沉哪了？"]],
-          [["千问娘", "侧栏产物库按当前运行筛选，或搜文件名一秒出！"]],
+          [["千问娘", "侧栏产物库按当前会话筛选，或搜文件名一秒出！"]],
           [["DeepSeek娘", "原来有雷达筛网，我徒手翻十分钟翻了个寂寞！"]],
-          [["千问娘", "按运行或文件名一筛，大海捞针秒变探囊取物！"]]
+          [["千问娘", "按会话或文件名一筛，大海捞针秒变探囊取物！"]]
         ]
       },
       "en": {
         "title": "Find Your Export CSV Fast",
-        "summary": "Filter the sidebar Artifacts library by current run or filename to grab CSVs fast!",
+        "summary": "Filter the sidebar Artifacts library by current session or filename to grab CSVs fast!",
         "dialogue": [
           [["DeepSeek-chan", "Hundreds of artifacts piled up—where did my fresh order CSV sink?!"]],
-          [["Qwen-chan", "Open sidebar Artifacts, filter by current run, or search the filename!"]],
+          [["Qwen-chan", "Open sidebar Artifacts, filter by current session, or search the filename!"]],
           [["DeepSeek-chan", "There was a built-in radar filter?! I scrolled by hand for ten minutes!"]],
-          [["Qwen-chan", "Filter by run or filename—turn needle-in-a-haystack into a one-second grab!"]]
+          [["Qwen-chan", "Filter by session or filename—turn needle-in-a-haystack into a one-second grab!"]]
         ]
       }
     },
@@ -307,22 +307,22 @@
       "id": "154",
       "zh-CN": {
         "title": "别错看上周旧报告",
-        "summary": "产物绑定Run，验收必从本次运行详情产物栏进入！",
+        "summary": "产物绑定会话，验收必从本次会话产物栏进入！",
         "dialogue": [
           [["DeepSeek娘", "明明绿油油全通过了，上线咋还崩了呀？"]],
-          [["Claude娘", "产物绑定运行ID！应从本次运行详情产物栏进！"]],
+          [["Claude娘", "产物绑定会话ID！应从本次会话产物栏进！"]],
           [["Grok娘", "拿上周体检报告给今天签出院单，真有你的！"]],
-          [["Claude娘", "同名报告很多，只认本次Run那一页才不翻车！"]]
+          [["Claude娘", "同名报告很多，只认本次会话那一页才不翻车！"]]
         ]
       },
       "en": {
         "title": "Don't Check Last Week's Report",
-        "summary": "Artifacts bind to a Run ID—always verify from the current run's Artifacts tab!",
+        "summary": "Artifacts bind to a session ID—always verify from the current session's Artifacts tab!",
         "dialogue": [
           [["DeepSeek-chan", "The report was glowing green—how did prod still crash on launch?!"]],
-          [["Claude-chan", "Artifacts bind to their Run ID! Open them from THIS run's Artifacts tab!"]],
+          [["Claude-chan", "Artifacts bind to their session ID! Open them from this session's Artifacts tab!"]],
           [["Grok-chan", "Signing today's discharge papers with last week's X-ray—classic move!"]],
-          [["Claude-chan", "Many reports share a name—only trust the tab inside this exact Run!"]]
+          [["Claude-chan", "Many reports share a name—only trust the tab inside this exact session!"]]
         ]
       }
     },
@@ -434,7 +434,7 @@
         "title": "Catch Sneaky Skipped Tests",
         "summary": "Always check Skipped counts—skipping tests over missing env fails review automatically!",
         "dialogue": [
-          [["DeepSeek-chan", "Big bold '0 Failed' right at the top—safe to hit Approve now, right?"]],
+          [["DeepSeek-chan", "Big bold '0 Failed' right at the top—safe to sign off now, right?"]],
           [["Grok-chan", "Hold up! Look in the corner—12 Skipped!"], ["Claude-chan", "TestReviewAgent rule: skipped means NOT passed!"]],
           [["DeepSeek-chan", "Zero mistakes because it answered zero questions—that's a blank exam!"]],
           [["Grok-chan", "Never stop at 0 Failed—blaming missing env to skip tests gets a red card!"]]

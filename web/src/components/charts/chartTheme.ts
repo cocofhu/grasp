@@ -1,6 +1,6 @@
 /** Shared ECharts chart chrome aligned with Token Analytics (用量统计). */
 import { theme } from '@/lib/shared/theme'
-import { fmtCompactTokenCount } from '@/lib/run/tokenUsage'
+import { fmtCompactTokenCount } from '@/lib/conversation/tokenUsage'
 
 const CHART_AXIS = {
   axisLine: { show: false },

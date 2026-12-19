@@ -32,9 +32,9 @@ func TestSoloEmbedBindsToCurrentOwnedSandbox(t *testing.T) {
 	}}); err != nil {
 		t.Fatal(err)
 	}
-	const sessionID = "solo-embed-run"
+	const sessionID = "solo-embed-session"
 	project := "embed"
-	sb := models.Sandbox{Name: "solo-embed-sandbox", ProjectOwner: "admin", ProjectID: &project, Purpose: models.SandboxPurposeSolo, Status: "running"}
+	sb := models.Sandbox{Name: "solo-embed-sandbox", ProjectOwner: "admin", ProjectID: &project, Status: "running"}
 	if err := hn.db.Create(&sb).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -56,7 +56,7 @@ func TestSoloEmbedBindsToCurrentOwnedSandbox(t *testing.T) {
 		}
 	}
 	if err := preview.ReplacePreview(mcp.PreviewPort{
-		RunID: sessionID, NodeID: "solo", Port: 8899, SandboxName: sb.Name, Host: strings.TrimRight(embedDirectURL, "/"), Healthy: true,
+		SessionID: sessionID, Port: 8899, SandboxName: sb.Name, Host: strings.TrimRight(embedDirectURL, "/"), Healthy: true,
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -76,20 +76,20 @@ func TestSoloEmbedBindsToCurrentOwnedSandbox(t *testing.T) {
 	}
 	ticket, _ := parseJSON(t, issued)["ticket"].(string)
 	originPath := "/embed-api/origin/" + sessionID
-	for _, path := range []string{originPath + "?ticket=" + ticket, originPath + "?nodeId=other&ticket=" + ticket,
-		"/embed-api/origin/other?nodeId=solo&ticket=" + ticket} {
+	for _, path := range []string{originPath, originPath + "?ticket=invalid",
+		"/embed-api/origin/other?ticket=" + ticket} {
 		if w := hn.doEmbed(http.MethodGet, path, nil, nil); w.Code != http.StatusNotFound {
 			t.Fatalf("unscoped injector lookup: %d", w.Code)
 		}
 	}
-	origin := hn.doEmbed(http.MethodGet, originPath+"?nodeId=solo&ticket="+ticket, nil, nil)
+	origin := hn.doEmbed(http.MethodGet, originPath+"?ticket="+ticket, nil, nil)
 	if origin.Code != http.StatusOK || parseJSON(t, origin)["kind"] != string(models.EmbedKindSolo) {
 		t.Fatalf("injector origin: %d %s", origin.Code, origin.Body)
 	}
 	claims := redeem(t, hn, ticket)
 	token, _ := claims["token"].(string)
-	if claims["kind"] != string(models.EmbedKindSolo) || claims["runId"] != sessionID || token == "" {
-		t.Fatalf("wrong claims: kind=%v run=%v", claims["kind"], claims["runId"])
+	if claims["kind"] != string(models.EmbedKindSolo) || claims["sessionId"] != sessionID || token == "" {
+		t.Fatalf("wrong claims: kind=%v session=%v", claims["kind"], claims["sessionId"])
 	}
 	path := "/embed-api/solo/" + sessionID
 	requireSoloEmbedArtifacts(t, hn, path, sessionID, token)
@@ -127,13 +127,13 @@ func requireSoloEmbedArtifacts(t *testing.T, hn *harness, path, sessionID, token
 	requireArtifactContract(t, emptyArtifacts, "embed_empty", http.StatusOK)
 	stamp := artifactContractStamp
 	seedArtifactContractRows(t, hn, &models.Artifact{
-		ID: "embedded-note", RunID: sessionID, NodeID: "solo", SessionID: sessionID, Name: "note.txt", Kind: models.ArtifactKindText, Content: "hidden payload", SizeBytes: 14,
+		ID: "embedded-note", SessionID: sessionID, Name: "note.txt", Kind: models.ArtifactKindText, Content: "hidden payload", SizeBytes: 14,
 		CreatedAt: stamp, UpdatedAt: stamp,
 	})
 	artifacts := hn.doEmbed(http.MethodGet, artifactsPath, nil, bearerHeader(token))
 	requireArtifactContract(t, artifacts, "embed_metadata", http.StatusOK)
-	denied := hn.doEmbed(http.MethodGet, "/embed-api/solo/another-run/artifacts", nil, bearerHeader(token))
-	requireArtifactContract(t, denied, "embed_wrong_run", http.StatusUnauthorized)
+	denied := hn.doEmbed(http.MethodGet, "/embed-api/solo/another-session/artifacts", nil, bearerHeader(token))
+	requireArtifactContract(t, denied, "embed_wrong_session", http.StatusUnauthorized)
 	for _, w := range []*httptest.ResponseRecorder{emptyArtifacts, artifacts, denied} {
 		if w.Header().Get("Cache-Control") != "no-store" {
 			t.Fatalf("artifact embed cache header: %v", w.Header())
@@ -148,7 +148,7 @@ func TestSoloEmbedChatDisconnectsWhenSandboxChanges(t *testing.T) {
 
 	project := "original-project"
 	sb := models.Sandbox{
-		Name: "original-sandbox", ProjectOwner: "admin", ProjectID: &project, Purpose: models.SandboxPurposeSolo, Status: models.SandboxStatusRunning,
+		Name: "original-sandbox", ProjectOwner: "admin", ProjectID: &project, Status: models.SandboxStatusRunning,
 	}
 	if err := hn.db.Create(&sb).Error; err != nil {
 		t.Fatal(err)
@@ -163,7 +163,7 @@ func TestSoloEmbedChatDisconnectsWhenSandboxChanges(t *testing.T) {
 	server := httptest.NewServer(hn.r)
 	defer server.Close()
 	ticket, _, err := hn.h.Embed.IssueTicket(context.Background(), shareapi.EmbedClaims{
-		Kind: shareapi.EmbedSolo, RunID: session.ID, NodeID: "solo", Username: session.UserID, GraspOrigin: server.URL,
+		Kind: shareapi.EmbedSolo, SessionID: session.ID, Username: session.UserID, GraspOrigin: server.URL,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -202,7 +202,7 @@ func TestSoloEmbedChatDisconnectsWhenSandboxChanges(t *testing.T) {
 		t.Fatal(err)
 	}
 	replacement := models.Sandbox{
-		Name: "replacement-sandbox", ProjectOwner: "admin", ProjectID: &project, Purpose: models.SandboxPurposeSolo, Status: models.SandboxStatusRunning,
+		Name: "replacement-sandbox", ProjectOwner: "admin", ProjectID: &project, Status: models.SandboxStatusRunning,
 	}
 	if err := hn.db.Create(&replacement).Error; err != nil {
 		t.Fatal(err)
@@ -245,8 +245,8 @@ func requireSoloEmbedHistory(t *testing.T, hn *harness, path, token, attachment 
 	if w := hn.doEmbed(http.MethodGet, path+"/messages?limit=x", nil, bearerHeader(token)); w.Code != http.StatusBadRequest {
 		t.Fatalf("bad limit: %d %s", w.Code, w.Body)
 	}
-	if w := hn.doEmbed(http.MethodGet, "/embed-api/solo/another-run/messages", nil, bearerHeader(token)); w.Code != http.StatusUnauthorized {
-		t.Fatalf("another run: %d", w.Code)
+	if w := hn.doEmbed(http.MethodGet, "/embed-api/solo/another-session/messages", nil, bearerHeader(token)); w.Code != http.StatusUnauthorized {
+		t.Fatalf("another session: %d", w.Code)
 	}
 
 	attachmentPath := "/blobs/" + strings.TrimPrefix(attachment, "blob:")

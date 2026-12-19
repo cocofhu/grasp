@@ -60,7 +60,7 @@ describe('mobile scroll contract — shell single-exit lock (plan g3.2)', () => 
     // The artifact canvas delegates independent scrolling to its file and
     // preview panes; the view must keep both height-constrained.
     expect(read('ArtifactsView.vue')).toMatch(/artifact-browser min-h-0 flex-1/)
-    const artifactComponents = join(dir, '../components/run')
+    const artifactComponents = join(dir, '../components/conversation')
     expect(readFileSync(join(artifactComponents, 'ArtifactList.vue'), 'utf8')).toMatch(/overflow-y-auto/)
     expect(readFileSync(join(artifactComponents, 'ArtifactPreview.vue'), 'utf8')).toMatch(/overflow-y-auto/)
   })

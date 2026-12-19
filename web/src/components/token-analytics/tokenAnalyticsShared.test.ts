@@ -140,21 +140,16 @@ describe('tokenAnalyticsCharts', () => {
         { key: 'failed', name: 'failed', total: 6, inputTokens: 4, outputTokens: 2 },
       ],
       phases: [
-        { key: 'production', name: 'production', total: 7, inputTokens: 4, outputTokens: 3 },
         { key: 'chat', name: 'chat', total: 7, inputTokens: 4, outputTokens: 3 },
       ],
     } as unknown as GlobalTokenStats
     const openBreakdowns = listDrillBreakdowns(rich, {}, t)
     const open = openBreakdowns.map((b) => b.id)
-    expect(open).toEqual(expect.arrayContaining(['model', 'status', 'phase']))
-    const phaseRows = openBreakdowns.find((b) => b.id === 'phase')?.rows ?? []
-    expect(phaseRows.map((r) => r.drill)).toEqual([
-      { dim: 'phase', key: 'production', name: 'pages.tokenAnalytics.phases.production' },
-      { dim: 'phase', key: 'chat', name: 'pages.tokenAnalytics.phases.chat' },
-    ])
+    expect(open).toEqual(expect.arrayContaining(['model', 'status']))
+    expect(open).not.toContain('phase')
     const locked = listDrillBreakdowns(rich, { source: 'solo', status: 'ok', sessionId: 'r1' }, t).map((b) => b.id)
     for (const id of ['status']) expect(locked).not.toContain(id)
-    expect(locked).toEqual(expect.arrayContaining(['model', 'phase']))
+    expect(locked).toEqual(expect.arrayContaining(['model']))
     const phaseLocked = listDrillBreakdowns(rich, { phase: 'chat' }, t).map((b) => b.id)
     expect(phaseLocked).not.toContain('phase')
     expect(phaseLocked).toEqual(expect.arrayContaining(['status']))

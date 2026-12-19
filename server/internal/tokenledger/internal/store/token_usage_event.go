@@ -14,7 +14,7 @@ type TokenUsageEvent struct {
 	Source      models.TokenLedgerSource     `gorm:"index;size:16" json:"source"`
 	Phase       models.TokenLedgerPhase      `gorm:"size:32" json:"phase,omitempty"`
 	Status      models.TokenLedgerStatus     `gorm:"index;size:16" json:"status"`
-	ThreadID    string                       `gorm:"index" json:"threadId,omitempty"`
+	SessionID   string                       `gorm:"index" json:"sessionId,omitempty"`
 	SandboxID   uint                         `json:"sandboxId,omitempty"`
 	ModelKey    string                       `gorm:"index" json:"modelKey"`
 	ModelSource models.ModelTokenUsageSource `gorm:"size:32" json:"modelSource,omitempty"`
@@ -41,7 +41,7 @@ type TokenUsageReport struct {
 	Source    models.TokenLedgerSource `gorm:"index;size:16" json:"source"`
 	Phase     models.TokenLedgerPhase  `gorm:"size:32" json:"phase"`
 	Status    models.TokenLedgerStatus `gorm:"size:16" json:"status"`
-	ThreadID  string                   `gorm:"index" json:"threadId,omitempty"`
+	SessionID string                   `gorm:"index" json:"sessionId,omitempty"`
 	Reported  bool                     `gorm:"index" json:"reported"`
 	Partial   bool                     `json:"partial"`
 	Total     int64                    `json:"total"`

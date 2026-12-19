@@ -30,7 +30,7 @@ func ReadSoloTask(ctx context.Context, db *gorm.DB, sessionID, userID string) (S
 }
 
 func soloTaskUsage(db *gorm.DB, id string) (SoloTaskUsage, error) {
-	ledgerUsage, err := tokenledger.ThreadReaderFor(db).ThreadUsage(db.Statement.Context, id)
+	ledgerUsage, err := tokenledger.SessionReaderFor(db).SessionUsage(db.Statement.Context, id)
 	if err != nil {
 		return SoloTaskUsage{}, err
 	}

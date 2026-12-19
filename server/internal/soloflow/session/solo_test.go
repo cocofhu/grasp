@@ -118,7 +118,7 @@ func newSoloFixtureWithManager(t *testing.T, acpPort, maxSolo int, makeManager f
 	}); err != nil {
 		t.Fatal(err)
 	}
-	host := mcp.NewHost(artifact.NewLegacyService(db))
+	host := mcp.NewHost(mcp.NewArtifactStore(artifact.New(db, 0).API()))
 	fixture := &soloFixtureResident{resolve: sandboxTestModelResolver}
 	sbx := NewSandboxService(db, mgr, skills, host, SandboxOptions{
 		MCPEndpoint: "http://mcp.local", IdleTTL: time.Minute, Max: maxSolo,
@@ -170,7 +170,7 @@ func TestSoloPreviewPickStaysOutOfMessageText(t *testing.T) {
 
 func TestSoloSandboxLimit(t *testing.T) {
 	solo, _, _, db := newSoloFixture(t, 0, 1)
-	db.Create(&models.Sandbox{Name: "sb-solo-busy", Purpose: models.SandboxPurposeSolo, Status: "running"})
+	db.Create(&models.Sandbox{Name: "sb-solo-busy", Status: "running"})
 	_, err := solo.Create(context.Background(), "alice", SoloCreateInput{ProjectID: testProject(t, solo, nil), AgentName: "agentA"})
 	var se *SoloError
 	if !errors.As(err, &se) || se.Code != "sandbox_limit" || se.Status != http.StatusConflict {

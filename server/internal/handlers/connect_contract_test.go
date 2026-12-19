@@ -40,7 +40,7 @@ func TestSandboxConnectContract(t *testing.T) {
 	hn.fg.Seed(name)
 	hn.fg.SetEndpoints(name, map[string]string{"ide": address, "session": address})
 	seedM4HTTPRows(t, hn, &models.Sandbox{
-		ID: 532, ProjectID: new("project-532"), ProjectOwner: "admin", Name: name, Purpose: models.SandboxPurposeSolo,
+		ID: 532, ProjectID: new("project-532"), ProjectOwner: "admin", Name: name,
 		Status: models.SandboxStatusRunning, CodeServerPort: port, ACPPort: port,
 	})
 	server := httptest.NewServer(hn.r)
@@ -96,7 +96,7 @@ func TestMountedPreviewConnectContract(t *testing.T) {
 	hn.h.Preview = preview
 	hn.host.SetPreviewStore(preview)
 	if err := preview.ReplacePreview(mcp.PreviewPort{
-		RunID: "connect", NodeID: "n1", Port: 9191, Label: "preview", Host: upstream.URL,
+		SessionID: "connect", Port: 9191, Label: "preview", Host: upstream.URL,
 		Healthy: true, RegisteredAt: time.Now(),
 	}); err != nil {
 		t.Fatal(err)
@@ -110,7 +110,7 @@ func TestMountedPreviewConnectContract(t *testing.T) {
 		"/invalid/nested": http.StatusBadRequest,
 		"/9192/nested":    http.StatusNotFound,
 	} {
-		req, err := http.NewRequestWithContext(ctx, http.MethodConnect, server.URL+"/preview/connect/n1"+suffix, nil)
+		req, err := http.NewRequestWithContext(ctx, http.MethodConnect, server.URL+"/preview/connect"+suffix, nil)
 		if err != nil {
 			t.Fatal(err)
 		}

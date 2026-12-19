@@ -4,8 +4,7 @@ const (
 	EnvModelConnection   = "GRASP_MODEL_CONNECTION"
 	EnvModelAPIKey       = "GRASP_MODEL_API_KEY"
 	EnvModelCredentialID = "GRASP_MODEL_CREDENTIAL_ID"
-	// EnvModelConfigurationID freezes the selected group alongside the launch
-	// environment, so parked workflow sessions retain their original identity.
+	// EnvModelConfigurationID pins the selected group for this session.
 	EnvModelConfigurationID = "GRASP_MODEL_CONFIGURATION_ID"
 	// EnvConfiguredModels is the ordered allow-list for interactive switching.
 	// Index 0 is the primary model and may be empty when the tool should choose.
@@ -24,7 +23,7 @@ const (
 	EnvTraeCLIHost       = "TRAECLI_HOST"
 )
 
-// EnvACPBridgeReasoningEffort is the variant for this run. OpenCode receives it
+// EnvACPBridgeReasoningEffort is the variant for this session. OpenCode receives it
 // as model#variant. Tools that already negotiate an effort keep their own path.
 const EnvACPBridgeReasoningEffort = "ACP_BRIDGE_REASONING_EFFORT"
 
@@ -33,7 +32,7 @@ const EnvACPBridgeReasoningEffort = "ACP_BRIDGE_REASONING_EFFORT"
 const EnvACPBridgeServiceTier = "ACP_BRIDGE_SERVICE_TIER"
 
 // ClearModelRoutingEnv removes only coding authentication and derived model
-// routing. It deliberately leaves repository, SSH, MCP and run coordinates.
+// routing. It deliberately leaves repository, SSH and MCP settings.
 func ClearModelRoutingEnv(env map[string]string) {
 	for _, key := range ModelRoutingEnvKeys() {
 		delete(env, key)

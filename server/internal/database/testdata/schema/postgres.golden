@@ -17,16 +17,13 @@ table "artifact_deliveries"
   column "kind" type="text" nullable=true default=none
   column "mime_type" type="text" nullable=true default=none
   column "name" type="text" nullable=true default=none
-  column "node_id" type="character varying(128)" nullable=true default=none
   column "revision" type="bigint" nullable=true default=none
-  column "run_id" type="character varying(64)" nullable=true default=none
   column "session_id" type="character varying(191)" nullable=true default=none
   column "size_bytes" type="bigint" nullable=true default=none
   column "turn_id" type="character varying(191)" nullable=true default=none
   primary key ("id")
   index "artifact_deliveries_pkey" ("id") unique=true
-  index "idx_artifact_deliveries_session_id" ("session_id") unique=false
-  index "idx_delivery_turn" ("run_id", "node_id", "turn_id") unique=false
+  index "idx_delivery_turn" ("session_id", "turn_id") unique=false
 
 table "artifact_versions"
   column "artifact_id" type="text" nullable=true default=none
@@ -35,15 +32,14 @@ table "artifact_versions"
   column "id" type="bigint" nullable=false default="nextval('artifact_versions_id_seq'::regclass)"
   column "kind" type="text" nullable=true default=none
   column "mime_type" type="text" nullable=true default=none
-  column "node_id" type="text" nullable=true default=none
   column "revision" type="bigint" nullable=true default=none
-  column "run_id" type="text" nullable=true default=none
+  column "session_id" type="text" nullable=true default=none
   column "sha256" type="text" nullable=true default=none
   column "size_bytes" type="bigint" nullable=true default=none
   column "turn_id" type="character varying(191)" nullable=true default=none
   primary key ("id")
   index "artifact_versions_pkey" ("id") unique=true
-  index "idx_artifact_versions_run_id" ("run_id") unique=false
+  index "idx_artifact_versions_session_id" ("session_id") unique=false
   index "idx_artifact_versions_turn_id" ("turn_id") unique=false
   index "idx_artver_art_rev" ("artifact_id", "revision") unique=false
 
@@ -54,11 +50,8 @@ table "artifacts"
   column "kind" type="text" nullable=true default=none
   column "mime_type" type="text" nullable=true default=none
   column "name" type="text" nullable=true default=none
-  column "node_id" type="text" nullable=true default=none
   column "private_file" type="boolean" nullable=true default=none
   column "revision" type="bigint" nullable=true default=none
-  column "run_id" type="text" nullable=true default=none
-  column "run_title" type="text" nullable=true default=none
   column "session_id" type="character varying(191)" nullable=true default=none
   column "sha256" type="text" nullable=true default=none
   column "size_bytes" type="bigint" nullable=true default=none
@@ -66,7 +59,6 @@ table "artifacts"
   column "updated_at" type="timestamp with time zone" nullable=true default=none
   primary key ("id")
   index "artifacts_pkey" ("id") unique=true
-  index "idx_artifacts_run_id" ("run_id") unique=false
   index "idx_artifacts_session_id" ("session_id") unique=false
   index "idx_artifacts_turn_id" ("turn_id") unique=false
 
@@ -76,13 +68,12 @@ table "audit_events"
   column "caller_kind" type="text" nullable=true default=none
   column "created_at" type="timestamp with time zone" nullable=true default=none
   column "id" type="text" nullable=false default=none
-  column "node_id" type="text" nullable=true default=none
   column "occurred_at" type="timestamp with time zone" nullable=true default=none
   column "outcome" type="text" nullable=true default=none
   column "payload" type="text" nullable=true default=none
   column "resource_id" type="text" nullable=true default=none
   column "resource_type" type="text" nullable=true default=none
-  column "run_id" type="text" nullable=true default=none
+  column "session_id" type="text" nullable=true default=none
   column "summary" type="text" nullable=true default=none
   column "unattributable" type="boolean" nullable=true default=none
   primary key ("id")
@@ -90,11 +81,10 @@ table "audit_events"
   index "idx_audit_events_action" ("action") unique=false
   index "idx_audit_events_actor" ("actor") unique=false
   index "idx_audit_events_caller_kind" ("caller_kind") unique=false
-  index "idx_audit_events_node_id" ("node_id") unique=false
   index "idx_audit_events_occurred_at" ("occurred_at") unique=false
   index "idx_audit_events_resource_id" ("resource_id") unique=false
   index "idx_audit_events_resource_type" ("resource_type") unique=false
-  index "idx_audit_events_run_id" ("run_id") unique=false
+  index "idx_audit_events_session_id" ("session_id") unique=false
 
 table "chat_pending_turns"
   column "created_at" type="timestamp with time zone" nullable=true default=none
@@ -148,17 +138,13 @@ table "embed_sessions"
   column "expires_at" type="timestamp with time zone" nullable=true default=none
   column "id" type="bigint" nullable=false default="nextval('embed_sessions_id_seq'::regclass)"
   column "kind" type="character varying(16)" nullable=false default=none
-  column "lane" type="character varying(16)" nullable=true default=none
-  column "node_id" type="character varying(128)" nullable=false default=none
-  column "run_id" type="character varying(64)" nullable=false default=none
-  column "share_token_hash" type="character varying(64)" nullable=true default=none
+  column "session_id" type="character varying(64)" nullable=false default=none
   column "token_hash" type="character varying(64)" nullable=false default=none
   column "username" type="character varying(128)" nullable=true default=none
   primary key ("id")
   index "embed_sessions_pkey" ("id") unique=true
   index "idx_embed_sessions_expires_at" ("expires_at") unique=false
-  index "idx_embed_sessions_run_id" ("run_id") unique=false
-  index "idx_embed_sessions_share_token_hash" ("share_token_hash") unique=false
+  index "idx_embed_sessions_session_id" ("session_id") unique=false
   index "idx_embed_sessions_token_hash" ("token_hash") unique=true
 
 table "embed_tickets"
@@ -168,22 +154,19 @@ table "embed_tickets"
   column "grasp_origin" type="character varying(512)" nullable=false default=none
   column "id" type="bigint" nullable=false default="nextval('embed_tickets_id_seq'::regclass)"
   column "kind" type="character varying(16)" nullable=false default=none
-  column "lane" type="character varying(16)" nullable=true default=none
-  column "node_id" type="character varying(128)" nullable=false default=none
-  column "run_id" type="character varying(64)" nullable=false default=none
-  column "share_token_hash" type="character varying(64)" nullable=true default=none
+  column "session_id" type="character varying(64)" nullable=false default=none
   column "ticket_hash" type="character varying(64)" nullable=false default=none
   column "username" type="character varying(128)" nullable=true default=none
   primary key ("id")
   index "embed_tickets_pkey" ("id") unique=true
   index "idx_embed_tickets_expires_at" ("expires_at") unique=false
-  index "idx_embed_tickets_run_id" ("run_id") unique=false
+  index "idx_embed_tickets_session_id" ("session_id") unique=false
   index "idx_embed_tickets_ticket_hash" ("ticket_hash") unique=true
 
-table "grasp_schema_v4"
+table "grasp_schema_v5"
   column "id" type="bigint" nullable=false default=none
   primary key ("id")
-  index "grasp_schema_v4_pkey" ("id") unique=true
+  index "grasp_schema_v5_pkey" ("id") unique=true
 
 table "installations"
   column "account_revision" type="bigint" nullable=false default="0"
@@ -246,13 +229,12 @@ table "preview_issues"
   column "created_at" type="timestamp with time zone" nullable=true default=none
   column "id" type="text" nullable=false default=none
   column "images" type="text" nullable=true default=none
-  column "node_id" type="text" nullable=true default=none
   column "port" type="bigint" nullable=true default=none
-  column "run_id" type="text" nullable=true default=none
   column "selector" type="text" nullable=true default=none
+  column "session_id" type="text" nullable=true default=none
   column "status" type="text" nullable=true default=none
   primary key ("id")
-  index "idx_preview_issues_run_id" ("run_id") unique=false
+  index "idx_preview_issues_session_id" ("session_id") unique=false
   index "preview_issues_pkey" ("id") unique=true
 
 table "projects"
@@ -289,28 +271,6 @@ table "repositories"
   index "idx_repositories_name" ("name") unique=true
   index "repositories_pkey" ("id") unique=true
 
-table "run_preview_ports"
-  column "expose_key" type="character varying(191)" nullable=true default=none
-  column "expose_strategy" type="text" nullable=true default=none
-  column "external_url" type="text" nullable=true default=none
-  column "healthy" type="boolean" nullable=true default=none
-  column "host" type="text" nullable=true default=none
-  column "id" type="bigint" nullable=false default="nextval('run_preview_ports_id_seq'::regclass)"
-  column "injector_port" type="bigint" nullable=true default=none
-  column "keepalive_p_id" type="bigint" nullable=true default=none
-  column "kind" type="text" nullable=true default="'port'::text"
-  column "label" type="text" nullable=true default=none
-  column "node_id" type="text" nullable=true default=none
-  column "port" type="bigint" nullable=true default=none
-  column "proxy_url" type="text" nullable=true default=none
-  column "registered_at" type="timestamp with time zone" nullable=true default=none
-  column "run_id" type="text" nullable=true default=none
-  column "sandbox_name" type="text" nullable=true default=none
-  primary key ("id")
-  index "idx_preview_expose_key" ("expose_key") unique=true
-  index "idx_preview_run_node" ("run_id", "node_id") unique=true
-  index "run_preview_ports_pkey" ("id") unique=true
-
 table "sandbox_logs"
   column "content" type="text" nullable=true default=none
   column "created_at" type="timestamp with time zone" nullable=true default=none
@@ -333,11 +293,9 @@ table "sandboxes"
   column "last_active_at" type="timestamp with time zone" nullable=true default=none
   column "model_active_at" type="timestamp with time zone" nullable=true default=none
   column "name" type="character varying(191)" nullable=true default=none
-  column "preview_artifact" type="text" nullable=true default=none
   column "profile" type="text" nullable=true default=none
   column "project_id" type="character varying(64)" nullable=true default=none
   column "project_owner" type="character varying(191)" nullable=true default=none
-  column "purpose" type="text" nullable=true default=none
   column "recovery_kind" type="text" nullable=true default=none
   column "recovery_phase" type="text" nullable=true default=none
   column "recovery_points" type="text" nullable=true default=none
@@ -353,6 +311,27 @@ table "sandboxes"
   index "idx_sandboxes_name" ("name") unique=true
   index "idx_sandboxes_project_id" ("project_id") unique=true
   index "sandboxes_pkey" ("id") unique=true
+
+table "session_preview_ports"
+  column "expose_key" type="character varying(191)" nullable=true default=none
+  column "expose_strategy" type="text" nullable=true default=none
+  column "external_url" type="text" nullable=true default=none
+  column "healthy" type="boolean" nullable=true default=none
+  column "host" type="text" nullable=true default=none
+  column "id" type="bigint" nullable=false default="nextval('session_preview_ports_id_seq'::regclass)"
+  column "injector_port" type="bigint" nullable=true default=none
+  column "keepalive_p_id" type="bigint" nullable=true default=none
+  column "kind" type="text" nullable=true default="'port'::text"
+  column "label" type="text" nullable=true default=none
+  column "port" type="bigint" nullable=true default=none
+  column "proxy_url" type="text" nullable=true default=none
+  column "registered_at" type="timestamp with time zone" nullable=true default=none
+  column "sandbox_name" type="text" nullable=true default=none
+  column "session_id" type="text" nullable=true default=none
+  primary key ("id")
+  index "idx_preview_expose_key" ("expose_key") unique=true
+  index "idx_preview_session" ("session_id") unique=true
+  index "session_preview_ports_pkey" ("id") unique=true
 
 table "sessions"
   column "account_version" type="bigint" nullable=false default=none
@@ -491,16 +470,16 @@ table "token_usage_events"
   column "phase" type="character varying(32)" nullable=true default=none
   column "report_id" type="character varying(64)" nullable=true default=none
   column "sandbox_id" type="bigint" nullable=true default=none
+  column "session_id" type="text" nullable=true default=none
   column "source" type="character varying(16)" nullable=true default=none
   column "status" type="character varying(16)" nullable=true default=none
-  column "thread_id" type="text" nullable=true default=none
   primary key ("id")
   index "idx_token_usage_events_created_at" ("created_at") unique=false
   index "idx_token_usage_events_model_key" ("model_key") unique=false
   index "idx_token_usage_events_report_id" ("report_id") unique=false
+  index "idx_token_usage_events_session_id" ("session_id") unique=false
   index "idx_token_usage_events_source" ("source") unique=false
   index "idx_token_usage_events_status" ("status") unique=false
-  index "idx_token_usage_events_thread_id" ("thread_id") unique=false
   index "token_usage_events_pkey" ("id") unique=true
 
 table "token_usage_reports"
@@ -510,15 +489,15 @@ table "token_usage_reports"
   column "partial" type="boolean" nullable=true default=none
   column "phase" type="character varying(32)" nullable=true default=none
   column "reported" type="boolean" nullable=true default=none
+  column "session_id" type="text" nullable=true default=none
   column "source" type="character varying(16)" nullable=true default=none
   column "status" type="character varying(16)" nullable=true default=none
-  column "thread_id" type="text" nullable=true default=none
   column "total" type="bigint" nullable=true default=none
   primary key ("id")
   index "idx_token_usage_reports_created_at" ("created_at") unique=false
   index "idx_token_usage_reports_reported" ("reported") unique=false
+  index "idx_token_usage_reports_session_id" ("session_id") unique=false
   index "idx_token_usage_reports_source" ("source") unique=false
-  index "idx_token_usage_reports_thread_id" ("thread_id") unique=false
   index "token_usage_reports_pkey" ("id") unique=true
 
 table "user_ssh_keys"

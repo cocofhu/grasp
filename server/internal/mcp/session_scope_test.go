@@ -12,17 +12,10 @@ func TestConversationArtifactToolsAndPendingInput(t *testing.T) {
 	first, second := grantScope(h, "one"), grantScope(h, "two")
 	grants := &models.AgentCapabilities{Tools: []string{"write_artifact", "list_artifacts", "read_artifact"}}
 	for _, id := range []string{"one", "two"} {
-		h.SetActiveNode(id, "solo", grants, "")
+		h.SetActiveSession(id, grants, "")
 	}
-	changed := 0
-	h.SetAfterWriteArtifact(func(id, channel, name, body, kind string) {
-		if id != "one" || channel != "solo" || name != "memo.md" || body != "note" {
-			t.Errorf("incorrect change in %s/%s", id, channel)
-		}
-		changed++
-	})
 	args := map[string]any{"name": "memo.md", "content": "note"}
-	if _, failed := h.runTool("one", first, "write_artifact", args); failed || changed != 1 {
+	if _, failed := h.runTool("one", first, "write_artifact", args); failed {
 		t.Fatal("write failed")
 	}
 	if _, failed := h.runTool("one", first, "write_artifact", map[string]any{}); !failed {
@@ -47,18 +40,18 @@ func TestConversationArtifactToolsAndPendingInput(t *testing.T) {
 	if _, err := h.ReadArtifact("one", second, "memo.md"); err == nil {
 		t.Fatal("foreign token read artifacts")
 	}
-	if _, err := h.WriteArtifact("one", second, "solo", "memo.md", "overwrite", ""); err == nil {
+	if _, err := h.WriteArtifact("one", second, "memo.md", "overwrite", ""); err == nil {
 		t.Fatal("foreign token changed an artifact")
 	}
-	h.SetPendingForms("one", "solo", []models.ReactForm{{}})
-	h.SetPendingQuestions("one", "solo", []models.ReactQuestion{{}})
-	if len(h.TakePendingForms("two", "solo")) != 0 || len(h.TakePendingQuestions("two", "solo")) != 0 {
+	h.SetPendingForms("one", []models.ReactForm{{}})
+	h.SetPendingQuestions("one", []models.ReactQuestion{{}})
+	if len(h.TakePendingForms("two")) != 0 || len(h.TakePendingQuestions("two")) != 0 {
 		t.Fatal("crossed sessions")
 	}
-	if len(h.TakePendingForms("one", "solo")) != 1 || len(h.TakePendingQuestions("one", "solo")) != 1 {
+	if len(h.TakePendingForms("one")) != 1 || len(h.TakePendingQuestions("one")) != 1 {
 		t.Fatal("lost pending input")
 	}
-	if len(h.TakePendingForms("one", "solo")) != 0 || len(h.TakePendingQuestions("one", "solo")) != 0 {
+	if len(h.TakePendingForms("one")) != 0 || len(h.TakePendingQuestions("one")) != 0 {
 		t.Fatal("stale pending input")
 	}
 }

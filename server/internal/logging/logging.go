@@ -3,7 +3,7 @@
 // Logging shape:
 //   - single-line JSON to stdout
 //   - fixed fields: level (lowercase), msg, ts (RFC3339Nano)
-//   - high-cardinality values (run_id, node_id, trace_id, ...) are JSON
+//   - high-cardinality values (session_id, trace_id, ...) are JSON
 //     fields, never stream labels
 //   - LOG_PRETTY=1 switches to a human console writer for local dev only
 //

@@ -35,7 +35,7 @@ export interface operations extends agentcatalogOperations, artifactOperations, 
 
 /** Additional operations declared for HTTP clients. */
 export interface additionalPaths {
-    "/preview/{runId}/{nodeId}/{port}/{path}": { CONNECT: connectOperations["proxyMountedPreviewConnect"] };
+    "/preview/{sessionId}/{port}/{path}": { CONNECT: connectOperations["proxyMountedPreviewConnect"] };
     "/sandbox/{id}/{path}": { CONNECT: connectOperations["sandboxIDEProxyConnect"] };
     "/sandbox-bridge/{id}/{path}": { CONNECT: connectOperations["sandboxACPProxyConnect"] };
 }
@@ -45,8 +45,7 @@ export interface connectOperations {
             query?: never;
             header?: never;
             path: {
-                runId: string;
-                nodeId: string;
+                sessionId: string;
                 port: number;
                 /** @description The remaining upstream path, including nested path segments. */
                 path: string;

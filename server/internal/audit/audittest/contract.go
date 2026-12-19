@@ -9,7 +9,6 @@ import (
 )
 
 const (
-	researchNodeID = "research"
 	readArtifactID = "read_artifact"
 )
 
@@ -24,80 +23,77 @@ func CheckFacets(t *testing.T, s Service) {
 
 	s.Record(api.Record{
 		Actor:  api.Actor{Username: "alice"},
-		Action: models.AuditActionRunStart, ResourceType: "run", ResourceID: "run-1",
-		RunID: "run-1", Outcome: string(models.AuditOutcomeOK), Summary: "start",
+		Action: "session.start", ResourceType: "session", ResourceID: "session-1",
+		SessionID: "session-1", Outcome: string(models.AuditOutcomeOK), Summary: "start",
 	})
 	s.Record(api.Record{
 		Actor:  api.Actor{Username: "alice"},
-		Action: models.AuditActionRunCancel, ResourceType: "run", ResourceID: "run-1",
-		RunID: "run-1", Outcome: string(models.AuditOutcomeOK), Summary: "cancel",
+		Action: "session.cancel", ResourceType: "session", ResourceID: "session-1",
+		SessionID: "session-1", Outcome: string(models.AuditOutcomeOK), Summary: "cancel",
 	})
 	s.Record(api.Record{
 		Actor:  api.Actor{Username: "bob"},
 		Action: models.AuditActionMCPCall, ResourceType: "mcp", ResourceID: "tool.a",
-		RunID: "run-1", NodeID: researchNodeID, Outcome: string(models.AuditOutcomeOK), Summary: "mcp",
+		SessionID: "session-1", Outcome: string(models.AuditOutcomeOK), Summary: "mcp",
 	})
 
 	facets, err := s.ListFacets(api.Filter{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(facets.Runs) != 1 || facets.Runs[0].RunID != "run-1" {
-		t.Fatalf("runs: %#v", facets.Runs)
+	if len(facets.Sessions) != 1 || facets.Sessions[0].SessionID != "session-1" {
+		t.Fatalf("sessions: %#v", facets.Sessions)
 	}
-	// Without runId scope, resources cover the whole window.
+	// Without sessionId scope, resources cover the whole window.
 	if len(facets.Resources) != 2 {
 		t.Fatalf("resources want 2 got %#v", facets.Resources)
 	}
 
-	scoped, err := s.ListFacets(api.Filter{RunID: "run-1"})
+	scoped, err := s.ListFacets(api.Filter{SessionID: "session-1"})
 	if err != nil {
 		t.Fatal(err)
-	}
-	if len(scoped.Nodes) != 1 || scoped.Nodes[0].NodeID != researchNodeID {
-		t.Fatalf("nodes: %#v", scoped.Nodes)
 	}
 	if len(scoped.Resources) != 2 {
 		t.Fatalf("scoped resources: %#v", scoped.Resources)
 	}
 }
 
-func CheckRunFilter(t *testing.T, s Service) {
+func CheckSessionFilter(t *testing.T, s Service) {
 	t.Helper()
 
 	s.Record(api.Record{
 		Actor:  api.Actor{Username: "system", Unattributable: true},
-		Action: models.AuditActionRunStart, ResourceType: "run", ResourceID: "run-a",
-		RunID: "run-a", Outcome: string(models.AuditOutcomeOK), Summary: "start",
+		Action: "session.start", ResourceType: "session", ResourceID: "session-a",
+		SessionID: "session-a", Outcome: string(models.AuditOutcomeOK), Summary: "start",
 	})
 	s.Record(api.Record{
 		Actor:  api.Actor{Username: "system", Unattributable: true},
 		Action: models.AuditActionMCPCall, ResourceType: "mcp", ResourceID: readArtifactID,
-		RunID: "run-a", NodeID: researchNodeID, Outcome: string(models.AuditOutcomeOK), Summary: "mcp read",
+		SessionID: "session-a", Outcome: string(models.AuditOutcomeOK), Summary: "mcp read",
 	})
 	s.Record(api.Record{
 		Actor:  api.Actor{Username: "system", Unattributable: true},
 		Action: models.AuditActionMCPCall, ResourceType: "mcp", ResourceID: "other",
-		RunID: "run-b", Outcome: string(models.AuditOutcomeOK), Summary: "other run mcp",
+		SessionID: "session-b", Outcome: string(models.AuditOutcomeOK), Summary: "other session mcp",
 	})
-	// Workspace-level MCP without runId must not appear under selected run.
+	// Workspace-level MCP without sessionId must not appear under selected session.
 	s.Record(api.Record{
 		Actor:  api.Actor{Username: "system", Unattributable: true},
 		Action: models.AuditActionMCPCall, ResourceType: "mcp", ResourceID: "list_artifacts",
 		Outcome: string(models.AuditOutcomeOK), Summary: "workspace mcp",
 	})
 
-	items, total, err := s.ListPage(api.Filter{RunID: "run-a", Page: 1, PageSize: 50})
+	items, total, err := s.ListPage(api.Filter{SessionID: "session-a", Page: 1, PageSize: 50})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if total != 2 {
-		t.Fatalf("run-a total=%d want 2 items=%#v", total, items)
+		t.Fatalf("session-a total=%d want 2 items=%#v", total, items)
 	}
 	var sawMCP bool
 	for _, ev := range items {
-		if ev.RunID != "run-a" {
-			t.Fatalf("leaked run %s", ev.RunID)
+		if ev.SessionID != "session-a" {
+			t.Fatalf("leaked session %s", ev.SessionID)
 		}
 		if ev.Action == models.AuditActionMCPCall {
 			sawMCP = true
@@ -107,10 +103,10 @@ func CheckRunFilter(t *testing.T, s Service) {
 		}
 	}
 	if !sawMCP {
-		t.Fatal("expected mcp.call in run-a list")
+		t.Fatal("expected mcp.call in session-a list")
 	}
 
-	stats, err := s.CountStats(api.Filter{RunID: "run-a"})
+	stats, err := s.CountStats(api.Filter{SessionID: "session-a"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -119,7 +115,7 @@ func CheckRunFilter(t *testing.T, s Service) {
 	}
 
 	narrowed, nTotal, err := s.ListPage(api.Filter{
-		RunID: "run-a", Resource: "mcp/" + readArtifactID, Page: 1, PageSize: 20,
+		SessionID: "session-a", Resource: "mcp/" + readArtifactID, Page: 1, PageSize: 20,
 	})
 	if err != nil {
 		t.Fatal(err)

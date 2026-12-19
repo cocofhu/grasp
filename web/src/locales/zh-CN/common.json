@@ -42,10 +42,6 @@
       "published": "已发布",
       "draft": "草稿"
     },
-    "runTrigger": {
-      "manual": "手动",
-      "api": "API"
-    },
     "pagination": {
       "rangeSummary": "{from}–{to} / {total}",
       "emptySummary": "共 0",
@@ -72,11 +68,9 @@
       "confirmDestroy": "确认销毁",
       "confirmCleanup": "确认清理",
       "save": "保存",
-      "saveRunDraft": "保存运行草稿",
       "reset": "重置",
       "refresh": "刷新",
       "edit": "编辑",
-      "run": "运行",
       "favorite": "收藏",
       "unfavorite": "已收藏",
       "copy": "复制",
@@ -85,21 +79,14 @@
       "delete": "删除",
       "details": "详情",
       "close": "关闭",
-      "viewRun": "查看运行",
       "stayOnPage": "留在当前页",
-      "startRun": "开始运行",
       "newAgent": "新建 Agent",
       "cleanupIdle": "清理空闲",
       "console": "控制台",
       "stop": "停止",
-      "cancelRun": "取消运行",
       "confirmCancelRun": "确认取消",
-      "deleteRun": "删除运行",
       "resumeFromFail": "从失败位置继续",
-      "resumeFromNode": "从此节点继续",
       "loading": "加载中…",
-      "approving": "批准中…",
-      "rejecting": "驳回中…",
       "sending": "发送中…",
       "submitting": "提交中…",
       "refreshing": "正在刷新…",
@@ -130,7 +117,6 @@
       "actionUnavailable": "操作不可用"
     },
     "table": {
-      "run": "运行",
       "trigger": "触发",
       "start": "开始",
       "startTime": "开始时间",
@@ -139,8 +125,7 @@
       "actions": "操作",
       "sandbox": "沙箱",
       "agent": "Agent",
-      "purpose": "用途",
-      "source": "来源",
+      "source": "项目",
       "recycleCountdown": "回收倒计时",
       "createdAt": "创建时间"
     },
@@ -151,12 +136,8 @@
       "permissionDeniedDesc": "你没有查看此资源的权限，可重试或联系管理员。"
     },
     "empty": {
-      "noRuns": "暂无运行记录",
-      "noMatchingRuns": "无匹配运行记录",
       "noMatchingAgents": "无匹配 Agent",
-      "noMatchingOptions": "无匹配项",
-      "selectNode": "选择一个节点",
-      "selectNodeDesc": "在左侧画布点选节点查看输出与日志"
+      "noMatchingOptions": "无匹配项"
     },
     "markdown": {
       "copyCode": "复制代码",
@@ -179,21 +160,6 @@
     "optional": "可选",
     "required": "必填",
     "minutes": "分钟",
-    "gateBodyLabels": {
-      "plan": "计划",
-      "clarifiedRequirement": "需求澄清",
-      "research": "调研",
-      "rootCause": "问题根因",
-      "testResult": "测试结果",
-      "review": "评审结论",
-      "implementationResult": "实现结果",
-      "mergeRequest": "合并请求",
-      "preflight": "环境确认",
-      "pagePreview": "网页预览",
-      "artifact": "产物",
-      "textOutput": "文本输出",
-      "custom": "自定义 · {value}"
-    },
     "bool": {
       "yes": "是",
       "no": "否",
@@ -439,6 +405,21 @@
       "officialFamilyMixed": "主模型与辅助模型必须同属一家：全部为 opencode/<模型>，或全部为 opencode-go/<模型>。",
       "officialModelInvalid": "不是合法的官方模型 ID。请使用 opencode/<模型> 或 opencode-go/<模型>。",
       "officialFamilyHint": "OpenCode 与 OpenCode Go 是两套订阅。各存一把 OpenCode CLI 钥匙，用别名区分；一份模型配置只绑其中一把，主模型与辅助模型必须同属一家。官方模式可以使用 opencode/<模型> 或 opencode-go/<模型>。"
+    },
+    "artifactLabels": {
+      "plan": "计划",
+      "clarifiedRequirement": "需求澄清",
+      "research": "调研",
+      "rootCause": "问题根因",
+      "testResult": "测试结果",
+      "review": "评审结论",
+      "implementationResult": "实现结果",
+      "mergeRequest": "合并请求",
+      "preflight": "环境确认",
+      "pagePreview": "网页预览",
+      "artifact": "产物",
+      "textOutput": "文本输出",
+      "custom": "自定义 · {value}"
     }
   }
 }

@@ -2,7 +2,7 @@ import type { ClarifyImage, CompositeText } from '@/lib/shared/types'
 import { blobContentUrl } from '../api/api'
 import { i18n } from './i18n'
 
-/** Prefer explicit url (public gate opaque image route), then blob:{id}, then data. */
+/** Prefer explicit url, then blob:{id}, then data. */
 export function imgSrc(im: ClarifyImage): string {
   const url = (im.url || '').trim()
   if (url) return url
@@ -58,7 +58,7 @@ export function compositeImages(v: unknown): ClarifyImage[] {
   return []
 }
 
-/** Standalone image-count label (matches backend run title). */
+/** Standalone image-count label (matches backend session title). */
 export function formatImageCountFull(n: number): string {
   return i18n.global.t('common.format.imageCountFull', { n })
 }

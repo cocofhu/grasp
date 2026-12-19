@@ -17,11 +17,10 @@ type ArtifactAttachment struct {
 }
 
 type ArtifactDelivery struct {
-	ID                 string `gorm:"primaryKey;size:80" json:"id"`
-	RunID              string `gorm:"index:idx_delivery_turn,priority:1;size:64" json:"-"`
-	NodeID             string `gorm:"index:idx_delivery_turn,priority:2;size:128" json:"-"`
-	TurnID             string `gorm:"index:idx_delivery_turn,priority:3;size:191" json:"-"`
-	SessionID          string `gorm:"index;size:191" json:"-"`
+	ID string `gorm:"primaryKey;size:80" json:"id"`
+
+	TurnID             string `gorm:"index:idx_delivery_turn,priority:2;size:191" json:"-"`
+	SessionID          string `gorm:"index:idx_delivery_turn,priority:1;size:191" json:"-"`
 	ArtifactAttachment `gorm:"embedded"`
 	CreatedAt          time.Time `json:"createdAt"`
 }

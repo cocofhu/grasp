@@ -12,7 +12,7 @@ import (
 	"github.com/cocofhu/grasp/internal/prompts"
 )
 
-// EnvEntry is one run-scoped sandbox OS environment variable (key/value + secret flag).
+// EnvEntry is one session-scoped sandbox OS environment variable (key/value + secret flag).
 // Secret only affects API/UI read masking; the DB stores plaintext for runtime injection.
 type EnvEntry struct {
 	Key    string `json:"key"`
@@ -33,7 +33,7 @@ type Workspace struct {
 	UpdatedAt               time.Time `json:"updatedAt"`
 }
 
-// TokenUsage is per-node-execution LLM token accounting (input/output/cache).
+// TokenUsage is per-turn LLM token accounting (input/output/cache).
 // A nil *TokenUsage means "not reported" (UI shows —); a non-nil value — even
 // when every counter is 0 — means the provider explicitly reported usage.
 type TokenUsage struct {
@@ -91,28 +91,17 @@ func CloneTokenUsage(src *TokenUsage) *TokenUsage {
 	return &cp
 }
 
-// McpCall is one built-in MCP tool invocation captured during a node execution.
-// Args/Result are truncated compact strings (debugging aid, not full fidelity).
-type McpCall struct {
-	At      string `json:"at"`
-	Tool    string `json:"tool"`
-	Args    string `json:"args,omitempty"`
-	Result  string `json:"result,omitempty"`
-	IsError bool   `json:"isError,omitempty"`
-}
-
-// Artifact is owned by a conversation. RunID identifies its MCP namespace.
+// Artifact is owned by a single session.
 type Artifact struct {
-	ID        string       `gorm:"primaryKey" json:"id"`
-	RunID     string       `gorm:"index" json:"runId"`
-	NodeID    string       `json:"nodeId"`
+	ID string `gorm:"primaryKey" json:"id"`
+
 	Name      string       `json:"name"`
 	Kind      ArtifactKind `json:"kind"`
 	SizeBytes int          `json:"sizeBytes"`
 	Content   string       `gorm:"serializer:filetext" json:"-"`
 	MimeType  string       `json:"mimeType,omitempty"`
 	SHA256    string       `json:"sha256,omitempty"`
-	SessionID string       `gorm:"index;size:191" json:"sessionId,omitempty"`
+	SessionID string       `gorm:"index;size:191" json:"sessionId"`
 	TurnID    string       `gorm:"index;size:191" json:"-"`
 	// Imported files require authenticated access to the owning session.
 	PrivateFile bool      `json:"-"`
@@ -123,8 +112,8 @@ type Artifact struct {
 	UpdatedAt time.Time `json:"updatedAt"`
 	// Revision counts same-name overwrites (1 on first write).
 	Revision int `json:"revision"`
-	// RunTitle is populated by list queries using the session title (read-only).
-	RunTitle string `gorm:"->;column:run_title" json:"runTitle,omitempty"`
+	// SessionTitle is populated by list queries using the session title (read-only).
+	SessionTitle string `gorm:"->;-:migration;column:session_title" json:"sessionTitle,omitempty"`
 }
 
 // ArtifactVersion is a superseded Artifact.Content snapshot. One row per
@@ -132,10 +121,9 @@ type Artifact struct {
 type ArtifactVersion struct {
 	ID         uint   `gorm:"primaryKey" json:"-"`
 	ArtifactID string `gorm:"index:idx_artver_art_rev,priority:1" json:"artifactId"`
-	RunID      string `gorm:"index" json:"runId"`
+	SessionID  string `gorm:"index" json:"sessionId"`
 	TurnID     string `gorm:"index;size:191" json:"-"`
-	// NodeID is the node that wrote THIS version, not the one that replaced it.
-	NodeID    string       `json:"nodeId"`
+
 	Revision  int          `gorm:"index:idx_artver_art_rev,priority:2" json:"revision"`
 	Kind      ArtifactKind `json:"kind"`
 	SizeBytes int          `json:"sizeBytes"`
@@ -360,7 +348,7 @@ func IsChoiceReply(text string) bool {
 	return strings.HasPrefix(text, ChoiceReplyPrefixZH) || strings.HasPrefix(text, ChoiceReplyPrefixEN)
 }
 
-// PromptImage is a chat/run attachment. New persistence uses Ref (blob:{id})
+// PromptImage is a chat attachment. New persistence uses Ref (blob:{id})
 // with bytes in BlobStore; Data is base64 only on inbound requests and when
 // hydrating for ACP wire format. Name is optional; when empty the Bridge falls
 // back to attachment-N.ext.
@@ -388,31 +376,24 @@ type Sandbox struct {
 	ProjectOwner string  `gorm:"size:191" json:"-"`
 
 	// The fingerprint identifies which Git credentials were installed.
-	GitBindingsFingerprint string            `json:"-"`
-	ID                     uint              `gorm:"primaryKey" json:"id"`
-	Name                   string            `gorm:"size:191;uniqueIndex" json:"name"` // docker container name
-	Profile                string            `json:"profile"`
-	Purpose                SandboxPurpose    `json:"purpose"`
-	Status                 SandboxStatus     `json:"status"` // pulling|creating|running|stopped|error
-	StartState             SandboxStartState `gorm:"size:16;not null;default:''" json:"-"`
-	Host                   string            `json:"-"`
-	ACPPort                int               `json:"-"`
-	CodeServerPort         int               `json:"-"`
-	RepoURL                string            `json:"repoUrl,omitempty"`
+	GitBindingsFingerprint string `json:"-"`
+	ID                     uint   `gorm:"primaryKey" json:"id"`
+	Name                   string `gorm:"size:191;uniqueIndex" json:"name"` // docker container name
+	Profile                string `json:"profile"`
+
+	Status         SandboxStatus     `json:"status"` // pulling|creating|running|stopped|error
+	StartState     SandboxStartState `gorm:"size:16;not null;default:''" json:"-"`
+	Host           string            `json:"-"`
+	ACPPort        int               `json:"-"`
+	CodeServerPort int               `json:"-"`
+	RepoURL        string            `json:"repoUrl,omitempty"`
 	// Repos holds initial repository bindings for the default workspace.
 	Repos []SessionRepo `gorm:"serializer:json" json:"-"`
-	// Resource projections populate these from their owning session.
-	RunID    string `gorm:"-" json:"-"`
-	NodeID   string `gorm:"-" json:"-"`
-	ThreadID string `gorm:"-" json:"-"`
-	// PreviewArtifact is the pinned artifact in this Solo sandbox's run namespace.
-	PreviewArtifact string `json:"-"`
-	Token           string `json:"-"`
+	Token string        `json:"-"`
 
 	// Error carries the startup failure reason when Status == "error".
 	Error string `json:"error,omitempty"`
-	// LastActiveAt advances on real work, not list/health polling. The idle
-	// policy is the same for every purpose; only E2B sandboxes are idle-reclaimed.
+	// LastActiveAt records work in the project. List and health polls leave it unchanged.
 	LastActiveAt *time.Time `gorm:"index" json:"lastActiveAt,omitempty"`
 	// ModelActiveAt is when a model turn last ran or ended here, or when the
 	// environment became ready. Idle reclaim and memory trim count from it;
@@ -464,11 +445,11 @@ type Setting struct {
 	UpdatedAt time.Time `json:"updatedAt"`
 }
 
-// RunPreviewPort records a preview keyed by its chat MCP namespace.
-type RunPreviewPort struct {
-	ID          uint            `gorm:"primaryKey" json:"id"`
-	RunID       string          `gorm:"index:idx_preview_run_node,unique" json:"runId"`
-	NodeID      string          `gorm:"index:idx_preview_run_node,unique" json:"nodeId"`
+// SessionPreviewPort records a preview keyed by its chat MCP namespace.
+type SessionPreviewPort struct {
+	ID        uint   `gorm:"primaryKey" json:"id"`
+	SessionID string `gorm:"index:idx_preview_session,unique" json:"sessionId"`
+
 	Kind        PreviewPortKind `gorm:"default:port" json:"kind"`
 	Port        int             `json:"port"`
 	ExternalURL string          `json:"externalUrl,omitempty"`
@@ -496,9 +477,9 @@ type RunPreviewPort struct {
 // PreviewIssue stores user feedback for a conversation. Selector, port and
 // screenshots are optional context captured from a preview.
 type PreviewIssue struct {
-	ID        string             `gorm:"primaryKey" json:"id"`
-	RunID     string             `gorm:"index" json:"runId"`
-	NodeID    string             `json:"nodeId"`
+	ID        string `gorm:"primaryKey" json:"id"`
+	SessionID string `gorm:"index" json:"sessionId"`
+
 	Body      string             `json:"body"`
 	Selector  string             `json:"selector,omitempty"`
 	Port      int                `json:"port,omitempty"`
@@ -515,7 +496,7 @@ func AllModels(ledgerTables, workspaceChangeTables, shareTables, identityTables,
 	}, sandboxTables, []any{
 		&Setting{},
 	}, identityTables, workspaceChangeTables, []any{
-		&RunPreviewPort{}, &PreviewIssue{},
+		&SessionPreviewPort{}, &PreviewIssue{},
 		&AuditEvent{},
 	}, credentialTables, modelconfigTables, shareTables, []any{
 		&NotificationRead{},

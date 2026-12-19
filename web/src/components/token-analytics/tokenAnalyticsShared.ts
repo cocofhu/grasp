@@ -31,14 +31,12 @@ export const TOKEN_LEDGER_STATUS_COLORS: Record<string, string> = {
 }
 
 export const TOKEN_LEDGER_PHASE_COLORS: Record<string, string> = {
-  production: '#5b4dff',
-  interactive: '#a99cff',
   chat: '#22a6b3',
 }
 
 export type TokenSourceFilter = 'all' | 'solo'
 export type TokenStatusFilter = '' | 'ok' | 'failed' | 'cancelled'
-export type TokenPhaseFilter = '' | 'production' | 'interactive' | 'chat'
+export type TokenPhaseFilter = '' | 'chat'
 export type TokenGranularityFilter = '' | 'hour' | 'day' | 'week'
 
 /** Page-level filter state; also the base scope of every drill-down. */

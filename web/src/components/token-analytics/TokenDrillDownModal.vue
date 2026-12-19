@@ -8,7 +8,7 @@ import Pagination from '@/components/ui/Pagination.vue'
 import { registerECharts } from '@/components/charts/echartsSetup'
 import { api } from '@/lib/api/api'
 import type { GlobalTokenStats, TokenUsageEventRow } from '@/lib/shared/types'
-import { fmtCompactTokenCount, fmtTokenCount } from '@/lib/run/tokenUsage'
+import { fmtCompactTokenCount, fmtTokenCount } from '@/lib/conversation/tokenUsage'
 import { TOKEN_PART_COLORS, TOKEN_PART_KEYS } from '@/components/token-analytics/tokenStatsShared'
 import {
   TOKEN_LEDGER_SOURCE_COLORS,
@@ -191,8 +191,8 @@ const miniKpis = computed(() => {
   if (!k) return []
   return [
     { id: 'total', label: t('pages.tokenAnalytics.kpiTotal'), value: fmtCompactTokenCount(k.total), title: fmtTokenCount(k.total) },
-    { id: 'input', label: t('pages.executionTimeline.partInput'), value: fmtCompactTokenCount(k.inputTokens), title: fmtTokenCount(k.inputTokens) },
-    { id: 'output', label: t('pages.executionTimeline.partOutput'), value: fmtCompactTokenCount(k.outputTokens), title: fmtTokenCount(k.outputTokens) },
+    { id: 'input', label: t('pages.tokenBreakdown.partInput'), value: fmtCompactTokenCount(k.inputTokens), title: fmtTokenCount(k.inputTokens) },
+    { id: 'output', label: t('pages.tokenBreakdown.partOutput'), value: fmtCompactTokenCount(k.outputTokens), title: fmtTokenCount(k.outputTokens) },
     { id: 'cache', label: t('pages.tokenAnalytics.cacheHit'), value: fmtHitRatePct(k.cacheHitRate), title: `${fmtTokenCount(k.cacheReadTokens)} / ${fmtTokenCount(k.cacheWriteTokens)}` },
     { id: 'cost', label: t('pages.tokenAnalytics.kpiCost'), value: fmtCost(k.cost, stats.value?.currency), title: '' },
     { id: 'sessions', label: t('pages.tokenAnalytics.drill.calls'), value: String(k.eventCount ?? 0), title: t('pages.tokenAnalytics.kpiSessions', { n: k.threadCount }) },
@@ -276,7 +276,7 @@ function applyToPage() {
   emit('apply', filters.value)
 }
 
-function openRun() {
+function openSession() {
   const s = current.value
   if (s?.dim !== 'session') return
   emit('close')
@@ -406,9 +406,9 @@ function openRun() {
         v-if="current?.dim === 'session'"
         type="button"
         class="rounded-md border border-line px-3 py-1.5 text-xs text-txt2 hover:bg-elevated"
-        data-testid="token-drill-open-run"
-        @click="openRun"
-      >{{ t('pages.tokenAnalytics.drill.openRun') }}</button>
+        data-testid="token-drill-open-session"
+        @click="openSession"
+      >{{ t('pages.tokenAnalytics.drill.openSession') }}</button>
       <button
         type="button"
         class="rounded-md bg-accent px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90"

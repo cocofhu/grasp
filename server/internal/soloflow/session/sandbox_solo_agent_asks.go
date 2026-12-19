@@ -5,10 +5,10 @@ import (
 )
 
 // takeSoloAsks returns and clears what the Agent raised through ask_question
-// and ask_form on the Solo node.
-func (s *SoloService) takeSoloAsks(runID string) ([]models.ReactQuestion, []models.ReactForm) {
-	if runID == "" {
+// and ask_form for the active session.
+func (s *SoloService) takeSoloAsks(sessionID string) ([]models.ReactQuestion, []models.ReactForm) {
+	if sessionID == "" {
 		return nil, nil
 	}
-	return s.sbx.TakeSandboxAsks(runID)
+	return s.sbx.TakeSandboxAsks(sessionID)
 }

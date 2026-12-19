@@ -72,7 +72,7 @@ func (s *Service) chatLocation(row soloapi.ChatBinding) (*sandboxrecord.Resident
 	if err != nil {
 		return nil, err
 	}
-	if row.ChatID == "" || (row.ToolToken == "" && !row.Closing) || row.ProjectID == "" || sb.ProjectID == nil || *sb.ProjectID != row.ProjectID || sb.ProjectOwner != row.UserID || sb.CleanupPending {
+	if row.ChatID == "" || (row.ToolToken == "" && !row.Closing) || !sb.OwnedBy(row.UserID) || *sb.ProjectID != row.ProjectID || sb.CleanupPending {
 		return nil, errors.New("session does not own the selected environment")
 	}
 	return sb, nil
@@ -147,8 +147,8 @@ func (s *Service) BindChat(ctx context.Context, row soloapi.ChatBinding, agent a
 	}
 	// Stage the complete configuration atomically on the session runtime.
 	// The gateway reuses the provider for identical configuration.
-	if s.soloScope != nil {
-		s.soloScope.ActivateSolo(row.ID, agent.Capabilities, row.Language)
+	if s.tools != nil {
+		s.tools.SetActiveSession(row.ID, agent.Capabilities, row.Language)
 	}
 	if prior := s.SessionClient(row.ID); prior != nil {
 		id := prior.ChatID()
@@ -242,8 +242,8 @@ func (s *Service) reconnectChat(ctx context.Context, row soloapi.ChatBinding, ag
 	if s.SessionClient(row.ID) != nil {
 		return nil, errors.New("agent session already attached")
 	}
-	if s.soloScope != nil {
-		s.soloScope.ActivateSolo(row.ID, agent.Capabilities, row.Language)
+	if s.tools != nil {
+		s.tools.SetActiveSession(row.ID, agent.Capabilities, row.Language)
 	}
 	client := sb.ACP(row.Language).WithChatID(row.ChatID).WithExecution(execution)
 	if execution != nil {
@@ -275,7 +275,9 @@ func (s *Service) CloseChat(ctx context.Context, row soloapi.ChatBinding) error 
 	if client := s.SessionClient(row.ID); client != nil && client.ChatID() == row.ChatID {
 		s.detachSession(row.ID, client)
 	}
-	s.releaseSandboxScope(models.SandboxPurposeSolo, row.ID, "session closed")
+	if s.tools != nil && row.ID != "" {
+		s.tools.ReleaseSession(row.ID, "session closed")
+	}
 	release, err := s.lockSoloRecovery(ctx, row.SandboxID)
 	if err != nil {
 		return err

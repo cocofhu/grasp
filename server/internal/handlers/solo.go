@@ -214,18 +214,18 @@ func (h *Handlers) GetSoloResources(c *gin.Context) {
 	if !ok {
 		return
 	}
-	sb, err := h.Solo.SandboxResources(c.Param("id"), user)
+	sessionID := c.Param("id")
+	sb, err := h.Solo.SandboxResources(sessionID, user)
 	if err != nil {
 		writeError(c, err)
 		return
 	}
-	artifacts := h.Arts.BySession(c.Request.Context(), c.Param("id"))
+	artifacts := h.Arts.BySession(c.Request.Context(), sessionID)
 	var preview *mcp.PreviewPort
-	if sb.RunID != "" && sb.Running {
-		preview = h.activePreview(sb.RunID, models.SoloNodeID)
-
+	if sb.Running && sb.SessionID == sessionID {
+		preview = h.activePreview(sessionID)
 	}
-	c.JSON(http.StatusOK, gin.H{"runId": sb.RunID, "artifacts": artifacts, "previewArtifact": sb.PreviewArtifact, "preview": preview})
+	c.JSON(http.StatusOK, gin.H{"sessionId": sessionID, "artifacts": artifacts, "previewArtifact": sb.PreviewArtifact, "preview": preview})
 }
 
 // PatchSoloSession handles PATCH /api/solo/sessions/:id (rename).

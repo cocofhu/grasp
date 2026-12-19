@@ -41,7 +41,7 @@ func TestSessionTurnAccountingAfterRecorderRestart(t *testing.T) {
 	dir := t.TempDir()
 	entry := api.Entry{
 		ID: "turn-3", Source: api.SourceSolo, Phase: api.PhaseChat,
-		ThreadID: "writer", SandboxID: 17,
+		SessionID: "writer", SandboxID: 17,
 		ByModel: map[string]api.ModelUsage{"primary": {InputTokens: 9, OutputTokens: 4, CacheReadTokens: 2, Source: api.ModelSourceUpstream}},
 	}
 	original := writeSessionTurn(t, dir, entry, 0)
@@ -82,7 +82,7 @@ func writeSessionTurn(t *testing.T, dir string, entry api.Entry, previousID uint
 	}
 	if len(rows) != 1 || rows[0].Total() != 15 || rows[0].ModelKey != "primary" ||
 		rows[0].SandboxID != entry.SandboxID ||
-		rows[0].ThreadID != entry.ThreadID || rows[0].ReportID == "" {
+		rows[0].SessionID != entry.SessionID || rows[0].ReportID == "" {
 		t.Fatalf("lost or duplicated session usage: %+v", rows)
 	}
 	return rows[0].ID

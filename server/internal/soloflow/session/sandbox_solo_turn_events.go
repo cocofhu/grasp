@@ -103,25 +103,22 @@ func (s *SoloService) publishStatus(id string) {
 	}, chatsession.KeepNone)
 }
 
-func (s *SoloService) CurrentArtifactTurn(runID, nodeID string) (artifact.Turn, error) {
-	if nodeID != models.SoloNodeID {
-		return artifact.Turn{}, errors.New("invalid Solo node")
-	}
-	session, err := s.Load(runID)
+func (s *SoloService) CurrentArtifactTurn(sessionID string) (artifact.Turn, error) {
+	session, err := s.Load(sessionID)
 	if err != nil {
 		return artifact.Turn{}, err
 	}
 	if session.Status != models.SoloStatusRunning {
 		return artifact.Turn{}, errors.New("inactive session")
 	}
-	sb, err := s.ResourceSandbox(runID, session.UserID)
+	running, err := s.sessionSandboxRunning(session)
 	if err != nil {
 		return artifact.Turn{}, err
 	}
-	if sb.Status != models.SandboxStatusRunning {
+	if !running {
 		return artifact.Turn{}, errors.New("inactive sandbox")
 	}
-	c := s.lookup(runID)
+	c := s.lookup(sessionID)
 	if c == nil {
 		return artifact.Turn{}, errors.New("there is no active Solo turn")
 	}
@@ -129,10 +126,10 @@ func (s *SoloService) CurrentArtifactTurn(runID, nodeID string) (artifact.Turn, 
 	if !v.HasActive || v.Active == nil || v.Active.Command.ChangesContext() {
 		return artifact.Turn{}, errors.New("there is no active Solo turn")
 	}
-	return artifact.Turn{SessionID: sb.ThreadID, TurnID: v.Active.ID, SandboxID: sb.ID, ContextID: session.ContextID}, nil
+	return artifact.Turn{SessionID: session.ID, TurnID: v.Active.ID, SandboxID: session.SandboxID, ContextID: session.ContextID}, nil
 }
 
-func (s *SoloService) ArtifactDelivered(_, _ string, turn artifact.Turn, file models.ArtifactAttachment) {
+func (s *SoloService) ArtifactDelivered(turn artifact.Turn, file models.ArtifactAttachment) {
 	if c := s.lookup(turn.SessionID); c != nil {
 		c.stream.Session(string(SoloEventArtifact), map[string]any{"userMsgId": turn.TurnID, "file": file}, chatsession.KeepAppend)
 	}

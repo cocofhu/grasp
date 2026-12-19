@@ -11,7 +11,7 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description Run or Solo session ID for the requested workspace. */
+                /** @description Session ID for the requested workspace. */
                 id: components["parameters"]["WorkspaceChangesOwnerID"];
             };
             cookie?: never;
@@ -31,7 +31,7 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description Run or Solo session ID for the requested workspace. */
+                /** @description Session ID for the requested workspace. */
                 id: components["parameters"]["WorkspaceChangesOwnerID"];
             };
             cookie?: never;
@@ -51,7 +51,7 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description Run or Solo session ID for the requested workspace. */
+                /** @description Session ID for the requested workspace. */
                 id: components["parameters"]["WorkspaceChangesOwnerID"];
                 /** @description ID of a snapshot belonging to the owner in the path. */
                 snapshotId: components["parameters"]["WorkspaceChangesSnapshotID"];
@@ -80,7 +80,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                /** @description Run or Solo session ID for the requested workspace. */
+                /** @description Session ID for the requested workspace. */
                 id: components["parameters"]["WorkspaceChangesOwnerID"];
             };
             cookie?: never;
@@ -103,7 +103,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                /** @description Run or Solo session ID for the requested workspace. */
+                /** @description Session ID for the requested workspace. */
                 id: components["parameters"]["WorkspaceChangesOwnerID"];
             };
             cookie?: never;
@@ -123,7 +123,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description Run or Solo session ID for the requested workspace. */
+                /** @description Session ID for the requested workspace. */
                 id: components["parameters"]["WorkspaceChangesOwnerID"];
                 /** @description ID of a snapshot belonging to the owner in the path. */
                 snapshotId: components["parameters"]["WorkspaceChangesSnapshotID"];

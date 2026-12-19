@@ -250,7 +250,7 @@ func TestM4ModelconfigSharedCatalogHTTPContract(t *testing.T) {
 	t.Cleanup(bridge.Close)
 	address := bridge.Listener.Addr().(*net.TCPAddr)
 	sandbox := models.Sandbox{Name: "catalog-solo-sandbox", ProjectID: &project, ProjectOwner: "admin",
-		Profile: visitWireAgent, Purpose: models.SandboxPurposeSolo, Status: models.SandboxStatusRunning,
+		Profile: visitWireAgent, Status: models.SandboxStatusRunning,
 		Host: address.IP.String(), ACPPort: address.Port, Token: bridgePassword}
 	seedM4HTTPRows(t, hn, &sandbox)
 	seedM4HTTPRows(t, hn, &models.SoloSession{ID: soloID, ProjectID: project, SpaceID: "root", UserID: "admin", AgentName: sandbox.Profile,
@@ -259,7 +259,7 @@ func TestM4ModelconfigSharedCatalogHTTPContract(t *testing.T) {
 	preview := hn.h.Preview.(*preview.Service)
 	preview.SetAgentsForTest(hn.h.Agents)
 	if err := preview.ReplacePreview(mcp.PreviewPort{
-		RunID: soloID, NodeID: "solo", Port: 18080, SandboxName: sandbox.Name, Host: strings.TrimRight(embedDirectURL, "/"),
+		SessionID: soloID, Port: 18080, SandboxName: sandbox.Name, Host: strings.TrimRight(embedDirectURL, "/"),
 		Healthy: true, Mode: mcp.PreviewModeDirect, DirectURL: embedDirectURL,
 	}); err != nil {
 		t.Fatal(err)

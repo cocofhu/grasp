@@ -4,19 +4,20 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/databasetest"
+	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/artifact"
 	artifactapi "github.com/cocofhu/grasp/internal/artifact/api"
-
+	"github.com/cocofhu/grasp/internal/config"
+	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/models"
 )
 
 func TestArtifactAllPage(t *testing.T) {
 	db := databasetest.TemporarySQLite(t)
-	arts := artifact.NewLegacyService(db)
-	db.Create(&models.SoloSession{ID: "r-art", UserID: "alice", Title: "Run Title"})
-	id, err := arts.Save("r-art", "n", "a.md", "markdown", "hi")
+	arts := artifact.New(db, 0).Store
+	db.Create(&models.SoloSession{ID: "r-art", UserID: "alice", Title: "Session Title"})
+	id, err := arts.Save("r-art", "a.md", "markdown", "hi")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -31,8 +32,8 @@ func TestArtifactAllPage(t *testing.T) {
 		if a.Name == "" || a.SizeBytes == 0 {
 			t.Fatalf("AllPage meta incomplete: %+v", a)
 		}
-		if a.RunTitle != "Run Title" {
-			t.Fatalf("AllPage run_title: got %q", a.RunTitle)
+		if a.SessionTitle != "Session Title" {
+			t.Fatalf("AllPage session_title: got %q", a.SessionTitle)
 		}
 	}
 	rec, ok := arts.GetByID(id)
@@ -47,109 +48,109 @@ func TestArtifactAllPage(t *testing.T) {
 	}
 }
 
-func TestArtifactAllPageByRun(t *testing.T) {
+func TestArtifactAllPageBySession(t *testing.T) {
 	db := databasetest.TemporarySQLite(t)
-	arts := artifact.NewLegacyService(db)
+	arts := artifact.New(db, 0).Store
 	now := time.Now()
 
-	// Three runs under wf; run-new has two artifacts (newest latestAt).
-	db.Create(&models.SoloSession{ID: "run-old", UserID: "alice", Title: "Old Run"})
-	db.Create(&models.SoloSession{ID: "run-mid", UserID: "alice", Title: "Mid Run"})
-	db.Create(&models.SoloSession{ID: "run-new", UserID: "alice", Title: "New Run"})
-	db.Create(&models.SoloSession{ID: "run-other", UserID: "bob", Title: "Other WF"})
-	db.Create(&models.SoloSession{ID: "run-loose", UserID: "charlie", Title: "Loose"})
+	// Three sessions for Alice; chat-new has two artifacts (newest latestAt).
+	db.Create(&models.SoloSession{ID: "chat-old", UserID: "alice", Title: "Old Session"})
+	db.Create(&models.SoloSession{ID: "chat-mid", UserID: "alice", Title: "Mid Session"})
+	db.Create(&models.SoloSession{ID: "chat-new", UserID: "alice", Title: "New Session"})
+	db.Create(&models.SoloSession{ID: "chat-other", UserID: "bob", Title: "Other session"})
+	db.Create(&models.SoloSession{ID: "chat-loose", UserID: "charlie", Title: "Loose"})
 
-	db.Create(&models.Artifact{ID: "a-old", RunID: "run-old", SessionID: "run-old", NodeID: "n", Name: "old.md", CreatedAt: now.Add(-3 * time.Hour)})
-	db.Create(&models.Artifact{ID: "a-mid", RunID: "run-mid", SessionID: "run-mid", NodeID: "n", Name: "mid.md", CreatedAt: now.Add(-2 * time.Hour)})
-	db.Create(&models.Artifact{ID: "a-new1", RunID: "run-new", SessionID: "run-new", NodeID: "plan", Name: "plan.json", CreatedAt: now.Add(-time.Hour)})
-	db.Create(&models.Artifact{ID: "a-new2", RunID: "run-new", SessionID: "run-new", NodeID: "research", Name: "research.json", CreatedAt: now})
-	db.Create(&models.Artifact{ID: "a-other", RunID: "run-other", SessionID: "run-other", NodeID: "n", Name: "other.md", CreatedAt: now})
-	db.Create(&models.Artifact{ID: "a-loose", RunID: "run-loose", SessionID: "run-loose", NodeID: "n", Name: "loose.md", CreatedAt: now})
+	db.Create(&models.Artifact{ID: "a-old", SessionID: "chat-old", Name: "old.md", CreatedAt: now.Add(-3 * time.Hour)})
+	db.Create(&models.Artifact{ID: "a-mid", SessionID: "chat-mid", Name: "mid.md", CreatedAt: now.Add(-2 * time.Hour)})
+	db.Create(&models.Artifact{ID: "a-new1", SessionID: "chat-new", Name: "plan.json", CreatedAt: now.Add(-time.Hour)})
+	db.Create(&models.Artifact{ID: "a-new2", SessionID: "chat-new", Name: "research.json", CreatedAt: now})
+	db.Create(&models.Artifact{ID: "a-other", SessionID: "chat-other", Name: "other.md", CreatedAt: now})
+	db.Create(&models.Artifact{ID: "a-loose", SessionID: "chat-loose", Name: "loose.md", CreatedAt: now})
 
-	// Page size 2 Runs: newest two are run-new + run-mid; total Run count = 3 under wf.
-	page1, total := arts.AllPageByRun(artifactapi.Filter{UserID: "alice"}, 1, 2)
+	// Page size 2 sessions: newest two are chat-new + chat-mid; total session count = 3 for Alice.
+	page1, total := arts.AllPageBySession(artifactapi.Filter{UserID: "alice"}, 1, 2)
 	if total != 3 {
-		t.Fatalf("AllPageByRun total want 3 Runs, got %d", total)
+		t.Fatalf("AllPageBySession total want 3 Runs, got %d", total)
 	}
-	runIDs := uniqueRunIDs(page1)
-	if len(runIDs) != 2 {
-		t.Fatalf("page1 want 2 Runs, got %v (arts=%d)", runIDs, len(page1))
+	sessionIDs := uniqueSessionIDs(page1)
+	if len(sessionIDs) != 2 {
+		t.Fatalf("page1 want 2 Runs, got %v (arts=%d)", sessionIDs, len(page1))
 	}
-	if runIDs[0] != "run-new" || runIDs[1] != "run-mid" {
-		t.Fatalf("page1 order want [run-new, run-mid], got %v", runIDs)
+	if sessionIDs[0] != "chat-new" || sessionIDs[1] != "chat-mid" {
+		t.Fatalf("page1 order want [chat-new, chat-mid], got %v", sessionIDs)
 	}
-	// Whole-Run: run-new must bring both artifacts (not split across pages).
+	// Whole session: chat-new must bring both artifacts (not split across pages).
 	newCount := 0
 	for _, a := range page1 {
-		if a.RunID == "run-new" {
+		if a.SessionID == "chat-new" {
 			newCount++
 		}
 	}
 	if newCount != 2 {
-		t.Fatalf("run-new whole-Run want 2 arts on page1, got %d", newCount)
+		t.Fatalf("chat-new whole session want 2 arts on page1, got %d", newCount)
 	}
 
-	page2, total2 := arts.AllPageByRun(artifactapi.Filter{UserID: "alice"}, 2, 2)
+	page2, total2 := arts.AllPageBySession(artifactapi.Filter{UserID: "alice"}, 2, 2)
 	if total2 != 3 {
 		t.Fatalf("page2 total want 3, got %d", total2)
 	}
-	runIDs2 := uniqueRunIDs(page2)
-	if len(runIDs2) != 1 || runIDs2[0] != "run-old" {
-		t.Fatalf("page2 want [run-old], got %v", runIDs2)
+	sessionIDs2 := uniqueSessionIDs(page2)
+	if len(sessionIDs2) != 1 || sessionIDs2[0] != "chat-old" {
+		t.Fatalf("page2 want [chat-old], got %v", sessionIDs2)
 	}
-	// Cross-page integrity: run-new must not appear on page2.
+	// Cross-page integrity: chat-new must not appear on page2.
 	for _, a := range page2 {
-		if a.RunID == "run-new" {
-			t.Fatal("run-new must not be split onto page2")
+		if a.SessionID == "chat-new" {
+			t.Fatal("chat-new must not be split onto page2")
 		}
 	}
 
-	// Search hits research.json only → still returns whole run-new (plan.json too).
-	hit, hitTotal := arts.AllPageByRun(artifactapi.Filter{UserID: "alice", Q: "research"}, 1, 20)
+	// Search hits research.json only → still returns whole chat-new (plan.json too).
+	hit, hitTotal := arts.AllPageBySession(artifactapi.Filter{UserID: "alice", Q: "research"}, 1, 20)
 	if hitTotal != 1 {
 		t.Fatalf("search total want 1 Run, got %d", hitTotal)
 	}
-	hitRuns := uniqueRunIDs(hit)
-	if len(hitRuns) != 1 || hitRuns[0] != "run-new" {
-		t.Fatalf("search want run-new, got %v", hitRuns)
+	hitSessions := uniqueSessionIDs(hit)
+	if len(hitSessions) != 1 || hitSessions[0] != "chat-new" {
+		t.Fatalf("search want chat-new, got %v", hitSessions)
 	}
 	if len(hit) != 2 {
-		t.Fatalf("search whole-Run want 2 arts, got %d names=%v", len(hit), artifactNames(hit))
+		t.Fatalf("search whole session want 2 arts, got %d names=%v", len(hit), artifactNames(hit))
 	}
 	names := map[string]bool{}
 	for _, a := range hit {
 		names[a.Name] = true
-		if a.RunTitle != "New Run" {
-			t.Fatalf("search run_title want New Run, got %q", a.RunTitle)
+		if a.SessionTitle != "New Session" {
+			t.Fatalf("search session_title want New Session, got %q", a.SessionTitle)
 		}
 	}
 	if !names["plan.json"] || !names["research.json"] {
-		t.Fatalf("search whole-Run missing files: %v", names)
+		t.Fatalf("search whole session missing files: %v", names)
 	}
 
-	other, n := arts.AllPageByRun(artifactapi.Filter{UserID: "bob", SessionID: "run-other"}, 1, 20)
+	other, n := arts.AllPageBySession(artifactapi.Filter{UserID: "bob", SessionID: "chat-other"}, 1, 20)
 	if n != 1 || len(other) != 1 || other[0].Name != "other.md" {
 		t.Fatalf("wrong owner: %+v total=%d", other, n)
 	}
-	if _, n = arts.AllPageByRun(artifactapi.Filter{UserID: "alice", SessionID: "run-other"}, 1, 20); n != 0 {
+	if _, n = arts.AllPageBySession(artifactapi.Filter{UserID: "alice", SessionID: "chat-other"}, 1, 20); n != 0 {
 		t.Fatal("foreign session exposed")
 	}
-	if _, n = arts.AllPageByRun(artifactapi.Filter{}, 1, 20); n != 0 {
+	if _, n = arts.AllPageBySession(artifactapi.Filter{}, 1, 20); n != 0 {
 		t.Fatal("anonymous catalog exposed")
 	}
-	empty, eTotal := arts.AllPageByRun(artifactapi.Filter{UserID: "alice", Q: "zzznomatch999"}, 1, 20)
+	empty, eTotal := arts.AllPageBySession(artifactapi.Filter{UserID: "alice", Q: "zzznomatch999"}, 1, 20)
 	if eTotal != 0 || len(empty) != 0 {
 		t.Fatalf("no match want 0, got total=%d n=%d", eTotal, len(empty))
 	}
 }
 
-func uniqueRunIDs(arts []models.Artifact) []string {
+func uniqueSessionIDs(arts []models.Artifact) []string {
 	seen := map[string]bool{}
 	var out []string
 	for _, a := range arts {
-		if !seen[a.RunID] {
-			seen[a.RunID] = true
-			out = append(out, a.RunID)
+		if !seen[a.SessionID] {
+			seen[a.SessionID] = true
+			out = append(out, a.SessionID)
 		}
 	}
 	return out
@@ -161,4 +162,49 @@ func artifactNames(arts []models.Artifact) []string {
 		out[i] = a.Name
 	}
 	return out
+}
+
+// Catalog filters must have identical escaping and ownership behavior on every driver.
+func TestArtifactSessionSearch(t *testing.T) {
+	withArtifactDatabases(t, func(t *testing.T, _ config.DatabaseDriver, db *gorm.DB, _ *fileSaveTrace) {
+		catalog := artifact.New(db, 0).API()
+		for _, owner := range []string{"alice", "bob"} {
+			id := "chat-" + owner
+			if err := db.Create(&models.SoloSession{ID: id, UserID: owner, Title: "Check 50%"}).Error; err != nil {
+				t.Fatal(err)
+			}
+			for _, name := range []string{"report_v1.page.html", "report-v1.page.html"} {
+				if _, err := catalog.Save(t.Context(), id, name, "html", "<p>hello</p>"); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+		for term, want := range map[string]int{"REPORT_": 1, "50%": 2, "REPORT%": 0} {
+			checkArtifactSearch(t, catalog, term, want)
+		}
+	})
+}
+
+func checkArtifactSearch(t *testing.T, catalog artifactapi.Service, term string, want int) {
+	t.Helper()
+	filter := artifactapi.Filter{UserID: "alice", Q: term}
+	rows, n := catalog.AllPage(t.Context(), filter, 1, 10)
+	if int(n) != want || len(rows) != want {
+		t.Fatalf("query %q: count=%d rows=%+v", term, n, rows)
+	}
+	group, count := catalog.AllPageBySession(t.Context(), filter, 1, 10)
+	if want == 0 {
+		if count != 0 || len(group) != 0 {
+			t.Fatalf("unexpected group %q: %+v", term, group)
+		}
+		return
+	}
+	if count != 1 || len(group) != 2 {
+		t.Fatalf("session search %q: count=%d rows=%+v", term, count, group)
+	}
+	for _, row := range append(rows, group...) {
+		if row.SessionID != "chat-alice" || row.SessionTitle != "Check 50%" {
+			t.Fatalf("unexpected owner for %q: %+v", term, row)
+		}
+	}
 }

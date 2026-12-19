@@ -14,13 +14,13 @@ import (
 )
 
 func TestRunMCPTransportHTTPContract(t *testing.T) {
-	const runID = "mcp-contract"
-	const path = "/mcp/sessions/" + runID
+	const sessionID = "mcp-contract"
+	const path = "/mcp/sessions/" + sessionID
 	const sessionHeader = "Mcp-Session-Id"
 
 	hn := newHarness(t)
 	contract := newM4HTTPContract(t, hn)
-	token := mcptest.Grant(hn.host, runID)
+	token := mcptest.Grant(hn.host, sessionID)
 	authorization := "Bearer " + token
 	call := func(ctx context.Context, method, auth, session, accept, origin, body string) *httptest.ResponseRecorder {
 		t.Helper()
@@ -55,7 +55,7 @@ func TestRunMCPTransportHTTPContract(t *testing.T) {
 	for _, method := range []string{http.MethodGet, http.MethodPost, http.MethodDelete} {
 		check("unauthorized "+method, call(ctx, method, "", "", "", "", ""), http.StatusUnauthorized, plainText, "unauthorized\n")
 	}
-	check("wrong run token", call(ctx, http.MethodPost, "Bearer "+mcptest.Grant(hn.host, "another-run"), "", "", "", ""), http.StatusUnauthorized, plainText, "unauthorized\n")
+	check("wrong session token", call(ctx, http.MethodPost, "Bearer "+mcptest.Grant(hn.host, "another-session"), "", "", "", ""), http.StatusUnauthorized, plainText, "unauthorized\n")
 	check("cross-origin", call(ctx, http.MethodGet, authorization, "", "", "https://elsewhere.example", ""), http.StatusForbidden, plainText, "invalid Origin\n")
 	check("GET missing session", call(ctx, http.MethodGet, authorization, "", "text/event-stream", "", ""), http.StatusBadRequest, plainText, "Mcp-Session-Id required\n")
 	check("DELETE missing session", call(ctx, http.MethodDelete, authorization, "", "", "", ""), http.StatusBadRequest, plainText, "Mcp-Session-Id required\n")
@@ -86,7 +86,7 @@ func TestRunMCPTransportHTTPContract(t *testing.T) {
 	check("delete absent session", call(ctx, http.MethodDelete, authorization, session, "", "", ""), http.StatusOK, "", "")
 	hn.h.MCP = nil
 	contract.record("missing_host", call(ctx, http.MethodPost, authorization, "", "", "", ""), http.StatusUnauthorized)
-	contract.assertGolden("mcp_run_http_contract.json")
+	contract.assertGolden("mcp_session_http_contract.json")
 }
 
 func TestPageBridgeScriptHTTPContract(t *testing.T) {

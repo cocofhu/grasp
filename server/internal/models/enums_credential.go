@@ -5,13 +5,12 @@ import "github.com/cocofhu/grasp/internal/envauth"
 type CredentialType = envauth.CredentialType
 
 const (
-	CredentialTypeUnset    = envauth.CredentialTypeUnset
-	CredentialTypeAI       = envauth.CredentialTypeAI
-	CredentialTypeGit      = envauth.CredentialTypeGit
-	CredentialTypeSSH      = envauth.CredentialTypeSSH
-	CredentialTypeMCP      = envauth.CredentialTypeMCP
-	CredentialTypeCustom   = envauth.CredentialTypeCustom
-	CredentialTypeWorkflow = envauth.CredentialTypeWorkflow
+	CredentialTypeUnset  = envauth.CredentialTypeUnset
+	CredentialTypeAI     = envauth.CredentialTypeAI
+	CredentialTypeGit    = envauth.CredentialTypeGit
+	CredentialTypeSSH    = envauth.CredentialTypeSSH
+	CredentialTypeMCP    = envauth.CredentialTypeMCP
+	CredentialTypeCustom = envauth.CredentialTypeCustom
 )
 
 type CredentialPurpose = envauth.CredentialPurpose

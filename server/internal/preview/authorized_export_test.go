@@ -15,7 +15,7 @@ func TestArtifactSourceRequiresAnActiveBindingAndReportsExportFailureInThatChat(
 	db := databasetest.TemporarySQLite(t)
 	ctx := t.Context()
 	var missing *preview.Service
-	if _, _, err := missing.OpenArtifactSource(ctx, "chat", "solo", "file"); err == nil {
+	if _, _, err := missing.OpenArtifactSource(ctx, "chat", "file"); err == nil {
 		t.Fatal("exported without manager")
 	}
 	gateway := sandboxtest.New(t)
@@ -31,14 +31,14 @@ func TestArtifactSourceRequiresAnActiveBindingAndReportsExportFailureInThatChat(
 		t.Fatal(err)
 	}
 	for _, id := range []string{"other", "chat"} {
-		if _, session, err := svc.OpenArtifactSource(ctx, id, "solo", "report.md"); err == nil || session != "" {
+		if _, session, err := svc.OpenArtifactSource(ctx, id, "report.md"); err == nil || session != "" {
 			t.Fatalf("export from missing chat or resident: %q %v", session, err)
 		}
 	}
 	gateway.Seed(sb.Name)
 	gateway.SetEndpoints(sb.Name, map[string]string{"session": "127.0.0.1:34567"})
 	for _, path := range []string{"report\n.md", "/tmp/report\n.md"} {
-		stream, session, err := svc.OpenArtifactSource(ctx, chat.ID, "solo", path)
+		stream, session, err := svc.OpenArtifactSource(ctx, chat.ID, path)
 		if err == nil || stream != nil || session != chat.ID {
 			t.Fatalf("invalid export path returned stream=%v session=%q err=%v", stream, session, err)
 		}

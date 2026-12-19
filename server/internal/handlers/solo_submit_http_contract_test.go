@@ -41,7 +41,7 @@ func TestM4SoloSubmitHTTPContract(t *testing.T) {
 	project := "project-m4-solo-submit-session"
 	sbx := models.Sandbox{
 		Name: "m4-solo-submit", ProjectID: &project, ProjectOwner: "admin", Token: "test-password", Host: "127.0.0.1", ACPPort: port,
-		Purpose: models.SandboxPurposeSolo, Status: models.SandboxStatusRunning,
+		Status: models.SandboxStatusRunning,
 	}
 	seedM4HTTPRows(t, hn, &sbx)
 	hn.fg.Seed(sbx.Name)

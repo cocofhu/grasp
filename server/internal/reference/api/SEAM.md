@@ -3,7 +3,7 @@
 ## Capability
 
 Search, resolve, describe, pin and read a reference within its authorized
-conversation or workflow scope. The `reference` module owns the
+conversation. The `reference` module owns the
 `reference-sources` seam in `server/architecture.json`.
 
 ## Roles
@@ -28,9 +28,7 @@ reports reference requests as unavailable.
 
 The module registers all five sources explicitly. Issue and PR use the same
 search implementation, counts and case-folded target key. Discussion has a
-separate search lane and key. Data operations use the existing Solo, Run,
-Artifact and GitHub adapters. File attachments and the history response use
-the existing wire values.
+separate search lane and key. The session, artifact and GitHub adapters resolve the selected data and check access before returning it.
 
 ## Contract tests
 
@@ -39,7 +37,7 @@ invalid input errors, read authorization, cursor and context forwarding, and
 both language declarations. `TestRegisteredSourcesRunContract` checks the
 same contract from the production registry. HTTP and MCP integration tests
 cover the repository scope and credential selection, attached versions,
-legacy references, and Solo history authorization.
+snapshot cursors and session history authorization.
 
 ## Add a provider
 

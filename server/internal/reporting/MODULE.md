@@ -6,24 +6,11 @@ Queries and onboarding.
 
 ## Responsibilities
 
-Reporting assembles the platform dashboard and the token analytics, event and
-price responses. Run and Solo own the activity counts. Workspace owns the
-profile and the price setting. Workflow supplies the current workflow count and
-defaults, and Tokenledger supplies usage and accounting.
+Reporting assembles platform status, session usage and token analytics. Solo supplies the active session count. TokenLedger supplies usage and accounting records. Workspace stores the price table and the display name for unknown models.
 
-[`httpapi`](httpapi/routes.go) serves the platform status and token analytics,
-event and pricing routes. The HTTP layer supplies the admin check for pricing
-writes and the count of busy waiting runs from the active workflow visits.
+The [HTTP adapter](httpapi/routes.go) serves status, usage events and pricing. Updating prices requires an administrator. The dashboard can include cumulative and local-day totals from one SQL snapshot.
 
-The dashboard reads running workflows, queued active Solo
-sessions in that order before it reads usage. Its constructor specifies
-whether the caller needs token totals. The authenticated Solo task endpoint
-keeps its ownership check before Reporting starts the existing read-only
-transaction for usage and linked workflow runs.
-
-The existing ledger and pricing HTTP characterization exercises the normal
-routes, including null and zero usage, current prices, timezone handling and
-access checks.
+After the caller verifies conversation ownership, [session usage](solo_task_info.go) aggregates ledger entries across the session’s sandboxes. The response separates estimated cost, unpriced tokens and incomplete accounting.
 
 ## Owned tables
 
@@ -45,7 +32,7 @@ Reporting provides dashboard, usage, and pricing views to authenticated handlers
 
 ## Invariants
 
-Activity and usage reads preserve their original ordering and read-only transaction scope.
+An absent usage report and a reported zero are distinct. The requested timezone determines the boundary of the local day.
 
 ## In-process state
 

@@ -29,7 +29,6 @@
     "internal/i18nguard",
     "internal/lang",
     "internal/logging",
-    "internal/mcp/mermaidvalidate",
     "internal/models",
     "internal/opencodecatalog",
     "internal/plugin",

@@ -6,7 +6,7 @@
 import type { components } from './components';
 
 export interface paths {
-    "/embed-api/solo/{runId}/chat": {
+    "/embed-api/solo/{sessionId}/chat": {
         parameters: {
             query?: never;
             header?: never;
@@ -26,7 +26,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/embed-api/solo/{runId}/model": {
+    "/embed-api/solo/{sessionId}/model": {
         parameters: {
             query?: never;
             header?: never;
@@ -43,7 +43,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/embed-api/solo/{runId}/turns": {
+    "/embed-api/solo/{sessionId}/turns": {
         parameters: {
             query?: never;
             header?: never;
@@ -63,7 +63,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/embed-api/solo/{runId}/turns/cancel": {
+    "/embed-api/solo/{sessionId}/turns/cancel": {
         parameters: {
             query?: never;
             header?: never;
@@ -80,7 +80,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/embed-api/solo/{runId}/queue": {
+    "/embed-api/solo/{sessionId}/queue": {
         parameters: {
             query?: never;
             header?: never;
@@ -97,7 +97,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/embed-api/solo/{runId}/queue/{turnId}": {
+    "/embed-api/solo/{sessionId}/queue/{turnId}": {
         parameters: {
             query?: never;
             header?: never;
@@ -114,7 +114,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/embed-api/solo/{runId}/queue/{turnId}/steer": {
+    "/embed-api/solo/{sessionId}/queue/{turnId}/steer": {
         parameters: {
             query?: never;
             header?: never;
@@ -379,8 +379,8 @@ export interface operations {
                 Origin: string;
             };
             path: {
-                /** @description Run identifier of the sandbox currently bound to the Solo drawer. */
-                runId: components["parameters"]["SoloQueueEmbedRunID"];
+                /** @description Session bound to the drawer. */
+                sessionId: components["parameters"]["SoloQueueEmbedSessionID"];
             };
             cookie?: never;
         };
@@ -431,8 +431,8 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description Run identifier of the sandbox currently bound to the Solo drawer. */
-                runId: components["parameters"]["SoloQueueEmbedRunID"];
+                /** @description Session bound to the drawer. */
+                sessionId: components["parameters"]["SoloQueueEmbedSessionID"];
             };
             cookie?: never;
         };
@@ -500,8 +500,8 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description Run identifier of the sandbox currently bound to the Solo drawer. */
-                runId: components["parameters"]["SoloQueueEmbedRunID"];
+                /** @description Session bound to the drawer. */
+                sessionId: components["parameters"]["SoloQueueEmbedSessionID"];
             };
             cookie?: never;
         };
@@ -569,8 +569,8 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description Run identifier of the sandbox currently bound to the Solo drawer. */
-                runId: components["parameters"]["SoloQueueEmbedRunID"];
+                /** @description Session bound to the drawer. */
+                sessionId: components["parameters"]["SoloQueueEmbedSessionID"];
             };
             cookie?: never;
         };
@@ -614,8 +614,8 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description Run identifier of the sandbox currently bound to the Solo drawer. */
-                runId: components["parameters"]["SoloQueueEmbedRunID"];
+                /** @description Session bound to the drawer. */
+                sessionId: components["parameters"]["SoloQueueEmbedSessionID"];
             };
             cookie?: never;
         };
@@ -683,8 +683,8 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description Run identifier of the sandbox currently bound to the Solo drawer. */
-                runId: components["parameters"]["SoloQueueEmbedRunID"];
+                /** @description Session bound to the drawer. */
+                sessionId: components["parameters"]["SoloQueueEmbedSessionID"];
                 /** @description The original queued turn identifier. */
                 turnId: components["parameters"]["SoloQueueTurnID"];
             };
@@ -740,8 +740,8 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description Run identifier of the sandbox currently bound to the Solo drawer. */
-                runId: components["parameters"]["SoloQueueEmbedRunID"];
+                /** @description Session bound to the drawer. */
+                sessionId: components["parameters"]["SoloQueueEmbedSessionID"];
                 /** @description The original queued turn identifier. */
                 turnId: components["parameters"]["SoloQueueTurnID"];
             };
@@ -1128,7 +1128,7 @@ export interface operations {
                     "application/json": components["schemas"]["ArtifactError"];
                 };
             };
-            /** @description There is no resumable running resident for this session. */
+            /** @description There is no resumable running resident for this conversation. */
             409: {
                 headers: {
                     [name: string]: unknown;

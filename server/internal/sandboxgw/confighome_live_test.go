@@ -77,7 +77,6 @@ func TestLiveGatewayConfigHomeInject(t *testing.T) {
 		Env: map[string]string{
 			"GRASP_ARTIFACT_URL":   "http://api.example.com/mcp/sessions/live-inject-test",
 			"GRASP_ARTIFACT_TOKEN": "live-tok",
-			"GRASP_RUN_ID":         "live-inject-test",
 			"SKIP_INNER_DOCKER":    "1",
 			BridgePasswordEnv:      "live-inject-pw",
 		},

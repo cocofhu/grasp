@@ -17,35 +17,27 @@ func NewArtifactStore(service api.Service) Store {
 
 var (
 	_ Store           = mcpStore{}
-	_ StampStore      = mcpStore{}
 	_ ArtifactDeleter = mcpStore{}
 )
 
-func (s mcpStore) Save(runID, nodeID, name, kind, content string) (string, error) {
-	return s.service.Save(context.Background(), runID, nodeID, name, kind, content)
+func (s mcpStore) Save(sessionID, name, kind, content string) (string, error) {
+	return s.service.Save(context.Background(), sessionID, name, kind, content)
 }
 
-func (s mcpStore) Get(runID, name string) (string, bool) {
-	return s.service.Get(context.Background(), runID, name)
+func (s mcpStore) Get(sessionID, name string) (string, bool) {
+	return s.service.Get(context.Background(), sessionID, name)
 }
 
-func (s mcpStore) List(runID string) []ArtifactInfo {
-	items := s.service.List(context.Background(), runID)
-	out := make([]ArtifactInfo, len(items))
-	copy(out, items)
-	return out
+func (s mcpStore) List(sessionID string) []ArtifactInfo {
+	return s.service.List(context.Background(), sessionID)
 }
 
-func (s mcpStore) Stamps(runID string) []ArtifactStamp {
-	return s.service.Stamps(context.Background(), runID)
+func (s mcpStore) Delete(sessionID, name string) error {
+	return s.service.Delete(context.Background(), sessionID, name)
 }
 
-func (s mcpStore) Delete(runID, name string) error {
-	return s.service.Delete(context.Background(), runID, name)
-}
-
-func (s mcpStore) LookupArtifact(runID, name string) (api.Artifact, bool) {
-	return s.service.GetRecord(context.Background(), runID, name)
+func (s mcpStore) LookupArtifact(sessionID, name string) (api.Artifact, bool) {
+	return s.service.GetRecord(context.Background(), sessionID, name)
 }
 
 func (s mcpStore) LookupArtifactByID(id string) (api.Artifact, bool) {

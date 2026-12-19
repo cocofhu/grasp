@@ -23,24 +23,24 @@ func TestPreviewServiceCRUD(t *testing.T) {
 	svc := previewtest.New(db, nil, preview.Options{})
 
 	rec := mcp.PreviewPort{
-		RunID: "r1", NodeID: "n1", Port: 3000, Label: "web",
-		ProxyURL: "/preview/r1/n1/3000/", Healthy: true, RegisteredAt: time.Now(),
+		SessionID: "r1", Port: 3000, Label: "web",
+		ProxyURL: "/preview/r1/3000/", Healthy: true, RegisteredAt: time.Now(),
 	}
 	if err := svc.ReplacePreview(rec); err != nil {
 		t.Fatal(err)
 	}
-	active, err := svc.ActivePreview("r1", "n1")
+	active, err := svc.ActivePreview("r1")
 	if err != nil || active == nil || active.Port != 3000 || active.Kind != mcp.PreviewKindPort {
 		t.Fatalf("active: %+v err=%v", active, err)
 	}
-	if none, err := svc.ActivePreview("r1", "missing"); err != nil || none != nil {
-		t.Fatalf("missing node: %+v err=%v", none, err)
+	if none, err := svc.ActivePreview("missing"); err != nil || none != nil {
+		t.Fatalf("missing session: %+v err=%v", none, err)
 	}
-	got, ok := svc.GetPreviewPort("r1", "n1", 3000)
+	got, ok := svc.GetPreviewPort("r1", 3000)
 	if !ok || got.Label != "web" {
 		t.Fatalf("get: %+v ok=%v", got, ok)
 	}
-	if _, ok := svc.GetPreviewPort("r1", "n1", 9999); ok {
+	if _, ok := svc.GetPreviewPort("r1", 9999); ok {
 		t.Fatal("missing port should be false")
 	}
 
@@ -49,17 +49,17 @@ func TestPreviewServiceCRUD(t *testing.T) {
 	if err := svc.ReplacePreview(rec); err != nil {
 		t.Fatal(err)
 	}
-	got, _ = svc.GetPreviewPort("r1", "n1", 3000)
+	got, _ = svc.GetPreviewPort("r1", 3000)
 	if got.Label != "web2" {
 		t.Fatalf("replace update label=%q", got.Label)
 	}
-	if err := svc.UpdatePreviewHealth("r1", "n1", 3000, true); err != nil {
+	if err := svc.UpdatePreviewHealth("r1", 3000, true); err != nil {
 		t.Fatal(err)
 	}
-	if err := svc.UpdatePreviewHost("r1", "n1", 3000, "http://10.0.0.1:3000"); err != nil {
+	if err := svc.UpdatePreviewHost("r1", 3000, "http://10.0.0.1:3000"); err != nil {
 		t.Fatal(err)
 	}
-	got, _ = svc.GetPreviewPort("r1", "n1", 3000)
+	got, _ = svc.GetPreviewPort("r1", 3000)
 	if !got.Healthy || got.Host != "http://10.0.0.1:3000" {
 		t.Fatalf("after updates: %+v", got)
 	}
@@ -69,14 +69,14 @@ func TestPreviewServiceKeepsRegistrationsPerChat(t *testing.T) {
 	db := databasetest.TemporarySQLite(t)
 	svc := previewtest.New(db, nil, preview.Options{})
 	first := mcp.PreviewPort{
-		RunID: "r1", NodeID: "solo", SandboxName: "sb-1", Port: 3000, InjectorPort: 18081,
-		ProxyURL: "/preview/r1/node-a/3000/", Healthy: true, RegisteredAt: time.Now(),
+		SessionID: "r1", SandboxName: "sb-1", Port: 3000, InjectorPort: 18081,
+		ProxyURL: "/preview/r1/3000/", Healthy: true, RegisteredAt: time.Now(),
 	}
 	second := first
-	second.RunID = "r2"
+	second.SessionID = "r2"
 	second.InjectorPort = 0
 	second.Port = 4000
-	second.ProxyURL = "/preview/r1/node-b/4000/"
+	second.ProxyURL = "/preview/r2/4000/"
 	second.RegisteredAt = time.Now().Add(time.Second)
 	if err := svc.ReplacePreview(first); err != nil {
 		t.Fatal(err)
@@ -84,16 +84,16 @@ func TestPreviewServiceKeepsRegistrationsPerChat(t *testing.T) {
 	if err := svc.ReplacePreview(second); err != nil {
 		t.Fatal(err)
 	}
-	old, err := svc.ActivePreview("r1", "solo")
+	old, err := svc.ActivePreview("r1")
 	if err != nil || old == nil || old.Port != 3000 {
 		t.Fatalf("old sandbox registration=%+v err=%v", old, err)
 	}
-	current, err := svc.ActivePreview("r2", "solo")
+	current, err := svc.ActivePreview("r2")
 	if err != nil || current == nil || current.Port != 4000 {
 		t.Fatalf("current sandbox registration=%+v err=%v", current, err)
 	}
 	active, err := svc.ActivePreviewForSandbox("sb-1")
-	if err != nil || active == nil || active.RunID != "r1" || active.Port != 3000 {
+	if err != nil || active == nil || active.SessionID != "r1" || active.Port != 3000 {
 		t.Fatalf("active sandbox registration=%+v err=%v", active, err)
 	}
 	if none, err := svc.ActivePreviewForSandbox(""); err != nil || none != nil {
@@ -105,18 +105,18 @@ func TestPreviewServiceReplacesExternalPreviewWithSandboxPreview(t *testing.T) {
 	db := databasetest.TemporarySQLite(t)
 	svc := previewtest.New(db, nil, preview.Options{})
 	if err := svc.ReplacePreview(mcp.PreviewPort{
-		RunID: "r1", NodeID: "n1", Kind: mcp.PreviewKindURL, URL: "https://example.test/app",
+		SessionID: "r1", Kind: mcp.PreviewKindURL, URL: "https://example.test/app",
 		Healthy: true, RegisteredAt: time.Now(),
 	}); err != nil {
 		t.Fatal(err)
 	}
 	if err := svc.ReplacePreview(mcp.PreviewPort{
-		RunID: "r1", NodeID: "n1", SandboxName: "sb-1", Port: 3000,
+		SessionID: "r1", SandboxName: "sb-1", Port: 3000,
 		Healthy: true, RegisteredAt: time.Now().Add(time.Second),
 	}); err != nil {
 		t.Fatal(err)
 	}
-	current, err := svc.ActivePreview("r1", "n1")
+	current, err := svc.ActivePreview("r1")
 	if err != nil || current == nil || current.Port != 3000 {
 		t.Fatalf("active preview=%+v err=%v", current, err)
 	}
@@ -141,7 +141,7 @@ func TestPreviewServiceNilManagerPaths(t *testing.T) {
 	if pid, err := svc.DetachedListener(context.Background(), "x", 80); err != nil || pid != 0 {
 		t.Fatalf("detached check nil mgr: pid=%d err=%v", pid, err)
 	}
-	if name, ok := svc.SandboxForRunNode("r", "n"); ok || name != "" {
+	if name, ok := svc.SandboxForSession("r"); ok || name != "" {
 		t.Fatalf("no sandbox row: %q ok=%v", name, ok)
 	}
 }
@@ -195,9 +195,9 @@ func TestPreviewServiceWithFakeGateway(t *testing.T) {
 	if err := db.Create(&models.SoloSession{ID: "session", UserID: "user", ProjectID: project, SandboxID: row.ID, Status: models.SoloStatusRunning}).Error; err != nil {
 		t.Fatal(err)
 	}
-	name, ok := svc.SandboxForRunNode("session", "solo")
+	name, ok := svc.SandboxForSession("session")
 	if !ok || name != "sb-prev" {
-		t.Fatalf("SandboxForRunNode = %q ok=%v", name, ok)
+		t.Fatalf("SandboxForSession = %q ok=%v", name, ok)
 	}
 
 	svc.ShowPreviewOnDesktop("sb-prev", 0) // no port: no-op

@@ -4,7 +4,7 @@
     in: path
     required: true
     schema: {type: string}
-    description: Session ID or Solo session ID, as named by the path.
+    description: Session ID.
   post:
     operationId: issueSoloEmbedTicket
     tags: [share]
@@ -20,7 +20,7 @@
       '401': {$ref: '#/components/responses/ArtifactUnauthorized'}
       '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
       '404':
-        description: The run, node or owned Solo session cannot be found.
+        description: The owned session cannot be found.
         content:
           application/json:
             schema: {$ref: '#/components/schemas/ArtifactError'}
@@ -48,20 +48,15 @@
                     status: {type: string, enum: [shutting_down]}
                     grace_remaining_seconds: {type: integer}
               - {$ref: '#/components/schemas/ArtifactError'}
-/embed/runs/{runId}/nodes/{nodeId}/chat:
+/embed/sessions/{sessionId}/chat:
   servers:
   - {url: /}
   parameters:
-  - name: runId
+  - name: sessionId
     in: path
     required: true
     schema: {type: string}
     description: Session ID.
-  - name: nodeId
-    in: path
-    required: true
-    schema: {type: string}
-    description: Conversation channel.
   get:
     operationId: openShareEmbedChat
     tags: [share]
@@ -69,20 +64,15 @@
     description: The shell is public; protected content requires a separately redeemed drawer credential.
     responses:
       '200': {$ref: '#/components/responses/ShareEmbedPage'}
-/embed/runs/{runId}/nodes/{nodeId}/artifacts:
+/embed/sessions/{sessionId}/artifacts:
   servers:
   - {url: /}
   parameters:
-  - name: runId
+  - name: sessionId
     in: path
     required: true
     schema: {type: string}
     description: Session ID.
-  - name: nodeId
-    in: path
-    required: true
-    schema: {type: string}
-    description: Conversation channel.
   get:
     operationId: openShareEmbedArtifacts
     tags: [share]
@@ -90,20 +80,15 @@
     description: The shell is public; protected content requires a separately redeemed drawer credential.
     responses:
       '200': {$ref: '#/components/responses/ShareEmbedPage'}
-/embed/runs/{runId}/nodes/{nodeId}/image:
+/embed/sessions/{sessionId}/image:
   servers:
   - {url: /}
   parameters:
-  - name: runId
+  - name: sessionId
     in: path
     required: true
     schema: {type: string}
     description: Session ID.
-  - name: nodeId
-    in: path
-    required: true
-    schema: {type: string}
-    description: Conversation channel.
   get:
     operationId: openShareEmbedImage
     tags: [share]
@@ -111,20 +96,15 @@
     description: The shell is public; protected content requires a separately redeemed drawer credential.
     responses:
       '200': {$ref: '#/components/responses/ShareEmbedPage'}
-/embed/runs/{runId}/nodes/{nodeId}/demo:
+/embed/sessions/{sessionId}/demo:
   servers:
   - {url: /}
   parameters:
-  - name: runId
+  - name: sessionId
     in: path
     required: true
     schema: {type: string}
     description: Session ID.
-  - name: nodeId
-    in: path
-    required: true
-    schema: {type: string}
-    description: Conversation channel.
   get:
     operationId: openShareEmbedDemo
     tags: [share]
@@ -196,11 +176,11 @@
         content:
           application/json:
             schema: {$ref: '#/components/schemas/ArtifactError'}
-/embed-api/origin/{runId}:
+/embed-api/origin/{sessionId}:
   servers:
   - {url: /}
   parameters:
-  - name: runId
+  - name: sessionId
     in: path
     required: true
     schema: {type: string}
@@ -215,11 +195,6 @@
       required: true
       schema: {type: string}
       description: Unredeemed short-lived embed ticket.
-    - name: nodeId
-      in: query
-      required: true
-      schema: {type: string}
-      description: The node bound to this ticket.
     responses:
       '200':
         description: Grasp origin and ticket target.
@@ -253,7 +228,7 @@
   get:
     operationId: getMcpShareEmbedOrigin
     tags: [share]
-    summary: Read the embed origin under an MCP run credential
+    summary: Read the embed origin under an MCP session credential
     security:
     - McpSessionBearer: []
     parameters:
@@ -262,11 +237,6 @@
       required: true
       schema: {type: string}
       description: Unredeemed short-lived embed ticket.
-    - name: nodeId
-      in: query
-      required: false
-      schema: {type: string}
-      description: When present, the node required to match this ticket.
     responses:
       '200':
         description: Grasp origin and ticket target.

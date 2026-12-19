@@ -20,10 +20,10 @@
     "/api/solo/sessions/:id/stop",
     "/api/solo/sessions/:id/turns",
     "/api/solo/sessions/:id/wake",
-    "/embed-api/solo/:runId/chat",
-    "/embed-api/solo/:runId/model",
-    "/embed-api/solo/:runId/queue",
-    "/embed-api/solo/:runId/turns"
+    "/embed-api/solo/:sessionId/chat",
+    "/embed-api/solo/:sessionId/model",
+    "/embed-api/solo/:sessionId/queue",
+    "/embed-api/solo/:sessionId/turns"
   ],
   "tables": [],
   "deps": [

@@ -60,9 +60,9 @@ func New(root string, options Options) *AgentService {
 // Root returns the directory containing the saved Agent profiles.
 func (s *AgentService) Root() string { return s.root }
 
-// GraspToolMCP is the conventional name for the platform's run-scoped
+// GraspToolMCP is the conventional name for the platform's session-scoped
 // grasp-tool. The whole MCP config is user-authored; an Agent wires the
-// grasp-tool by referencing the run-scoped template vars
+// grasp-tool by referencing the session-scoped template vars
 // (${GRASP_ARTIFACT_URL} / ${GRASP_ARTIFACT_TOKEN}) in its url/headers.
 const GraspToolMCP = sandbox.GraspToolMCP
 

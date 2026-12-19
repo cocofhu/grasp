@@ -20,8 +20,8 @@ func TestVerifyArtifactIsolation(t *testing.T) {
 			}
 			w.WriteHeader(http.StatusCreated)
 			_ = json.NewEncoder(w).Encode(artifactSession{
-				ID: "session", RunA: "session-a", TokenA: "token-a",
-				RunB: "session-b", TokenB: "token-b", CleanupToken: "cleanup",
+				ID: "session", SessionA: "session-a", TokenA: "token-a",
+				SessionB: "session-b", TokenB: "token-b", CleanupToken: "cleanup",
 			})
 		case r.Method == http.MethodDelete && r.URL.Path == "/_internal/doctor/artifact-sessions/session":
 			if r.Header.Get("X-Grasp-Doctor-Cleanup") != "cleanup" {

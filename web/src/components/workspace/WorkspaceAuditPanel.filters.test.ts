@@ -49,8 +49,7 @@ function ev(over: Partial<AuditEvent> = {}): AuditEvent {
     resourceType: 'mcp',
     resourceId: 'tool',
     resource: 'mcp/tool',
-    runId: 'run-1',
-    nodeId: 'n1',
+    sessionId: 'run-1',
     outcome: 'ok',
     summary: 'called tool',
     payload: { foo: 'bar' },
@@ -99,11 +98,10 @@ describe('WorkspaceAuditPanel filters and grouping', () => {
     breakpoint.isMobile.value = false
     apiMocks.exportAuditUrl.mockReturnValue('http://example.test/export')
     apiMocks.listAuditFacets.mockResolvedValue({
-      runs: [
-        { runId: 'run-1', label: 'Run 1', failed: false, mcp: false },
-        { runId: 'run-2', label: 'Run 2', failed: true, mcp: true },
+      sessions: [
+        { sessionId: 'run-1', label: 'Run 1', failed: false, mcp: false },
+        { sessionId: 'run-2', label: 'Run 2', failed: true, mcp: true },
       ],
-      nodes: [{ nodeId: 'n1', label: 'Node 1' }],
       resources: [
         { resourceType: 'mcp', resourceId: 'tool', resource: 'mcp/tool' },
         { resourceType: 'gate', resourceId: 'g1', resource: 'gate/g1' },
@@ -121,18 +119,17 @@ describe('WorkspaceAuditPanel filters and grouping', () => {
     await flushPromises()
     const vm = w.vm as any
 
-    expect(vm.mode).toBe('run')
-    expect(vm.runId).toBe('run-1')
+    expect(vm.mode).toBe('session')
+    expect(vm.sessionId).toBe('run-1')
     expect(vm.chips).toEqual([])
 
-    vm.nodeId = 'n1'
     vm.resource = 'mcp/tool'
     vm.search = '  tool  '
     vm.timeWindow = '7d'
     await flushPromises()
-    expect(vm.chips.map((c: any) => c.key)).toEqual(['node', 'resource', 'search', 'time'])
+    expect(vm.chips.map((c: any) => c.key)).toEqual(['resource', 'search', 'time'])
     expect(vm.chips.find((c: any) => c.key === 'search').value).toBe('tool')
-    expect(vm.clearableChips).toHaveLength(4)
+    expect(vm.clearableChips).toHaveLength(3)
 
     vm.timeWindow = '30d'
     await flushPromises()
@@ -140,7 +137,7 @@ describe('WorkspaceAuditPanel filters and grouping', () => {
     w.unmount()
   })
 
-  it('swaps the node chip for a caller chip in all mode', async () => {
+  it('adds a caller chip in all mode', async () => {
     const w = mountPanel()
     await flushPromises()
     const vm = w.vm as any
@@ -173,8 +170,7 @@ describe('WorkspaceAuditPanel filters and grouping', () => {
     expect(vm.resDot('')).toBe('')
     expect(vm.resDot('mcp')).toBe('mcp')
     expect(vm.resDot('mcp/tool')).toBe('mcp')
-    expect(vm.resDot('run/1')).toBe('run')
-    expect(vm.resDot('gate/1')).toBe('gate')
+    expect(vm.resDot('session/1')).toBe('session')
     expect(vm.resDot('workspace/default')).toBe('ws')
     expect(vm.resDot('audit/1')).toBe('aud')
     expect(vm.resDot('other/1')).toBe('')
@@ -190,16 +186,14 @@ describe('WorkspaceAuditPanel filters and grouping', () => {
     await flushPromises()
     const vm = w.vm as any
 
-    expect(vm.shortRun('run-abcdefghij')).toBe('abcdefgh')
-    expect(vm.shortRun('run-abc')).toBe('abc')
+    expect(vm.shortSession('abcdefghij')).toBe('abcdefgh')
+    expect(vm.shortSession('abc')).toBe('abc')
 
     expect(vm.callerLabel(ev({ callerKind: 'apikey' }))).toBeTruthy()
     expect(vm.callerLabel(ev({ callerKind: '', unattributable: true }))).toBeTruthy()
     expect(vm.callerLabel(ev({ callerKind: '', unattributable: false, actor: 'system' }))).toBeTruthy()
     expect(vm.callerLabel(ev({ callerKind: 'weird' }))).toBe('weird')
 
-    expect(vm.nodeLabel()).toBeTruthy()
-    expect(vm.nodeLabel('n1')).toBeTruthy()
 
     expect(vm.resourceAux(ev())).toBe('mcp / tool')
     expect(vm.resourceAux(ev({ resourceType: '', resourceId: '', resource: 'gate/g1' }))).toBe('gate / g1')
@@ -216,108 +210,28 @@ describe('WorkspaceAuditPanel filters and grouping', () => {
     w.unmount()
   })
 
-  it('groups run events by node and defaults expansion to failing groups', async () => {
-    apiMocks.listAudit.mockResolvedValue(
-      paged([
-        ev({ id: 'a', nodeId: 'n1', occurredAt: '2026-01-01T00:00:02Z' }),
-        ev({ id: 'b', nodeId: 'n1', occurredAt: '2026-01-01T00:00:01Z' }),
-        ev({ id: 'c', nodeId: 'n2', outcome: 'fail', occurredAt: '2026-01-01T00:00:03Z' }),
-        ev({ id: 'd', nodeId: '', occurredAt: '2026-01-01T00:00:04Z' }),
-      ]),
-    )
+  it('paginates within the selected session instead of silently capping results', async () => {
+    apiMocks.listAudit.mockResolvedValue(paged([ev({ id: 'p1' })], { total: 900, hasMore: true }))
     const w = mountPanel()
     await flushPromises()
     const vm = w.vm as any
-
-    const groups = vm.runGroups
-    expect(groups.map((g: any) => g.id)).toEqual(['n1', 'n2', '_system'])
-    expect(groups[0].events.map((e: any) => e.id)).toEqual(['b', 'a'])
-    expect(groups[1].fail).toBe(1)
-    expect(groups[2].fullId).toBe('')
-
-    // With a failure present only the failing group is open by default.
-    expect(vm.isGroupOpen(groups[0])).toBe(false)
-    expect(vm.isGroupOpen(groups[1])).toBe(true)
-
-    vm.toggleGroup('n1')
+    expect(vm.total).toBe(900)
+    expect(apiMocks.listAudit).toHaveBeenCalledTimes(1)
+    vm.onPageChange(2)
     await flushPromises()
-    expect(vm.isGroupOpen(vm.runGroups[0])).toBe(true)
-
-    // Toggling an unknown group id is ignored.
-    vm.toggleGroup('nope')
-    expect(Object.keys(vm.groupOpen)).toEqual(['n1'])
-
-    expect(vm.statOk).toBe(3)
-    expect(vm.listFailCount).toBe(1)
-    w.unmount()
-  })
-
-  it('opens every group when nothing failed or only one group exists', async () => {
-    apiMocks.listAudit.mockResolvedValue(
-      paged([ev({ id: 'a', nodeId: 'n1' }), ev({ id: 'b', nodeId: 'n2' })]),
-    )
-    const w = mountPanel()
-    await flushPromises()
-    const vm = w.vm as any
-
-    expect(vm.runGroups.every((g: any) => vm.isGroupOpen(g))).toBe(true)
-    w.unmount()
-  })
-
-  it('prunes stale group overrides when the event set changes', async () => {
-    apiMocks.listAudit.mockResolvedValue(
-      paged([ev({ id: 'a', nodeId: 'n1', outcome: 'fail' }), ev({ id: 'b', nodeId: 'n2' })]),
-    )
-    const w = mountPanel()
-    await flushPromises()
-    const vm = w.vm as any
-
-    vm.toggleGroup('n1')
-    vm.toggleGroup('n2')
-    await flushPromises()
-    expect(Object.keys(vm.groupOpen).sort()).toEqual(['n1', 'n2'])
-
-    apiMocks.listAudit.mockResolvedValue(paged([ev({ id: 'a', nodeId: 'n1', outcome: 'fail' })]))
-    await vm.load(true)
-    await flushPromises()
-    expect(Object.keys(vm.groupOpen)).toEqual(['n1'])
-    w.unmount()
-  })
-
-  it('pages through run-aligned results until hasMore clears', async () => {
-    const page1 = paged([ev({ id: 'p1' })], { total: 2, hasMore: true, stats: undefined })
-    const page2 = paged([ev({ id: 'p2' })], { total: 2, hasMore: false, stats: undefined })
-    apiMocks.listAudit.mockResolvedValueOnce(page1).mockResolvedValueOnce(page2)
-
-    const w = mountPanel()
-    await flushPromises()
-    const vm = w.vm as any
-
-    expect(vm.events.map((e: any) => e.id)).toEqual(['p1', 'p2'])
-    expect(vm.runCapped).toBe(false)
-    expect(vm.runFetched).toBe(2)
-    // Without server stats the panel derives them from the collected page.
-    expect(vm.stats.mcp).toBe(2)
-    w.unmount()
-  })
-
-  it('flags a capped run fetch when the server reports more than it returns', async () => {
-    apiMocks.listAudit.mockResolvedValue(paged([ev({ id: 'p1' })], { total: 900, hasMore: false }))
-    const w = mountPanel()
-    await flushPromises()
-    expect((w.vm as any).runCapped).toBe(true)
+    expect(apiMocks.listAudit).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2, sessionId: 'run-1' }))
     w.unmount()
   })
 
   it('clears the list when run mode has no selected run', async () => {
-    apiMocks.listAuditFacets.mockResolvedValue({ runs: [], nodes: [], resources: [] })
+    apiMocks.listAuditFacets.mockResolvedValue({ sessions: [], resources: [] })
     const w = mountPanel()
     await flushPromises()
     const vm = w.vm as any
 
-    expect(vm.runId).toBe('')
+    expect(vm.sessionId).toBe('')
     expect(vm.events).toEqual([])
-    expect(vm.noRuns).toBe(true)
+    expect(vm.noSessions).toBe(true)
     expect(vm.loading).toBe(false)
     expect(apiMocks.listAudit).not.toHaveBeenCalled()
     w.unmount()
@@ -330,10 +244,10 @@ describe('WorkspaceAuditPanel filters and grouping', () => {
 
     await vm.setMode('all')
     await flushPromises()
-    vm.runId = ''
-    await vm.setMode('run')
+    vm.sessionId = ''
+    await vm.setMode('session')
     await flushPromises()
-    expect(vm.runId).toBe('run-1')
+    expect(vm.sessionId).toBe('run-1')
     w.unmount()
   })
 
@@ -341,14 +255,12 @@ describe('WorkspaceAuditPanel filters and grouping', () => {
     const w = mountPanel()
     await flushPromises()
     const vm = w.vm as any
-    vm.nodeId = 'n1'
     vm.resource = 'mcp/tool'
     vm.openId = 'e1'
 
-    await vm.onRunChange('run-2')
+    await vm.onSessionChange('run-2')
     await flushPromises()
-    expect(vm.runId).toBe('run-2')
-    expect(vm.nodeId).toBe('')
+    expect(vm.sessionId).toBe('run-2')
     expect(vm.resource).toBe('')
     expect(vm.openId).toBeNull()
     w.unmount()
@@ -358,23 +270,22 @@ describe('WorkspaceAuditPanel filters and grouping', () => {
     const w = mountPanel()
     await flushPromises()
     const vm = w.vm as any
-    expect(vm.runId).toBe('run-1')
+    expect(vm.sessionId).toBe('run-1')
 
     apiMocks.listAuditFacets.mockResolvedValue({
-      runs: [{ runId: 'run-9', label: 'Run 9' }],
-      nodes: [],
+      sessions: [{ sessionId: 'run-9', label: 'Run 9' }],
       resources: [],
     })
     await vm.onTimeChange('7d')
     await flushPromises()
     expect(vm.timeWindow).toBe('7d')
-    expect(vm.runId).toBe('run-9')
+    expect(vm.sessionId).toBe('run-9')
 
     // When the window empties entirely the selection is dropped.
-    apiMocks.listAuditFacets.mockResolvedValue({ runs: [], nodes: [], resources: [] })
+    apiMocks.listAuditFacets.mockResolvedValue({ sessions: [], resources: [] })
     await vm.onTimeChange('30d')
     await flushPromises()
-    expect(vm.runId).toBe('')
+    expect(vm.sessionId).toBe('')
     w.unmount()
   })
 
@@ -394,10 +305,7 @@ describe('WorkspaceAuditPanel filters and grouping', () => {
     await flushPromises()
     expect(apiMocks.listAudit.mock.calls.length).toBeGreaterThan(before)
 
-    vm.nodeId = 'n1'
-    vm.clearChip('node')
     await flushPromises()
-    expect(vm.nodeId).toBe('')
 
     vm.callerKind = 'member'
     vm.clearChip('caller')
@@ -422,7 +330,6 @@ describe('WorkspaceAuditPanel filters and grouping', () => {
     await flushPromises()
     const vm = w.vm as any
 
-    vm.nodeId = 'n1'
     vm.callerKind = 'member'
     vm.resource = 'mcp/tool'
     vm.search = 'x'
@@ -431,7 +338,7 @@ describe('WorkspaceAuditPanel filters and grouping', () => {
     await flushPromises()
 
     expect(vm.chips).toEqual([])
-    expect(vm.runId).toBe('run-1')
+    expect(vm.sessionId).toBe('run-1')
     w.unmount()
   })
 
@@ -509,7 +416,7 @@ describe('WorkspaceAuditPanel filters and grouping', () => {
     await flushPromises()
     const vm = w.vm as any
     expect(vm.denied).toBe(false)
-    expect(vm.runOptions).toEqual([])
+    expect(vm.sessionOptions).toEqual([])
     w.unmount()
   })
 
@@ -521,7 +428,7 @@ describe('WorkspaceAuditPanel filters and grouping', () => {
     apiMocks.listAuditFacets.mockClear()
     await vm.loadFacets()
     expect(apiMocks.listAuditFacets).not.toHaveBeenCalled()
-    expect(vm.runOptions).toEqual([])
+    expect(vm.sessionOptions).toEqual([])
 
     // Export is refused rather than producing a download link.
     await vm.exportAudit()
@@ -534,7 +441,6 @@ describe('WorkspaceAuditPanel filters and grouping', () => {
     const w = mountPanel()
     await flushPromises()
     const vm = w.vm as any
-    vm.nodeId = 'n1'
     vm.resource = 'mcp/tool'
     vm.search = ' tool '
 
@@ -545,8 +451,7 @@ describe('WorkspaceAuditPanel filters and grouping', () => {
       time: '24h',
       callerKind: undefined,
       resource: 'mcp/tool',
-      runId: 'run-1',
-      nodeId: 'n1',
+      sessionId: 'run-1',
       search: 'tool',
     })
     expect(toast.success).toHaveBeenCalled()
@@ -578,7 +483,6 @@ describe('WorkspaceAuditPanel filters and grouping', () => {
 
     expect(w.find('[data-testid="workspace-audit-filter-summary"]').exists()).toBe(true)
     expect(vm.filtersExpanded).toBe(false)
-    expect(vm.filterSummaryText).toContain('Run')
 
     await w.get('[data-testid="workspace-audit-filter-summary"]').trigger('click')
     expect(vm.filtersExpanded).toBe(true)
@@ -586,7 +490,6 @@ describe('WorkspaceAuditPanel filters and grouping', () => {
     // All mode summarises the caller instead of the run.
     await vm.setMode('all')
     await flushPromises()
-    expect(vm.filterSummaryText).not.toContain('Run ·')
 
     vm.callerKind = 'apikey'
     await flushPromises()
@@ -600,7 +503,7 @@ describe('WorkspaceAuditPanel filters and grouping', () => {
     await flushPromises()
     const vm = w.vm as any
 
-    vm.runId = 'run-unknown-long-id'
+    vm.sessionId = 'unknown-long-id'
     await flushPromises()
     expect(vm.filterSummaryText).toContain('unknown-')
     w.unmount()

@@ -90,11 +90,9 @@ type SoloSandboxInfo struct {
 // SoloSessionView is the API shape of a session.
 type SoloSessionView struct {
 	models.SoloSession
-	Busy    bool             `json:"busy"`
-	Waiting int              `json:"waiting"`
-	Sandbox *SoloSandboxInfo `json:"sandbox,omitempty"`
-	// ArtifactRunID identifies the conversation in the artifact drawer.
-	ArtifactRunID    string                    `json:"artifactRunId,omitempty"`
+	Busy             bool                      `json:"busy"`
+	Waiting          int                       `json:"waiting"`
+	Sandbox          *SoloSandboxInfo          `json:"sandbox,omitempty"`
 	Capabilities     *models.AgentCapabilities `json:"capabilities,omitempty"`
 	ReasoningEfforts []string                  `json:"reasoningEfforts"`
 	// DefaultReasoningEffort is the listed level the tool itself runs the
@@ -214,26 +212,23 @@ func (s *SoloService) ActiveRepositorySessionCount(id string) int {
 	return len(active)
 }
 
-// ResourceSandbox resolves the current artifact namespace of an owned session.
-func (s *SoloService) ResourceSandbox(id, user string) (models.Sandbox, error) {
-	var sb models.Sandbox
-	row, err := s.Require(id, user)
-	if err != nil || row.SandboxID == 0 {
-		return sb, err
+// sessionSandboxRunning verifies the project binding before allowing live access.
+// A session keeps its stored artifacts even when its guest has been removed.
+func (s *SoloService) sessionSandboxRunning(row *models.SoloSession) (bool, error) {
+	if row.SandboxID == 0 {
+		return false, nil
 	}
 	resident, err := s.residentRecords.Get(row.SandboxID)
 	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return sb, nil
+		return false, nil
 	}
 	if err != nil {
-		return sb, err
+		return false, err
 	}
-	if resident.ProjectID == nil || *resident.ProjectID != row.ProjectID || resident.ProjectOwner != user {
-		return sb, soloErr(http.StatusNotFound, apperr.SessionNotFound, "session resource unavailable")
+	if !resident.OwnedBy(row.UserID) || *resident.ProjectID != row.ProjectID {
+		return false, soloErr(http.StatusNotFound, apperr.SessionNotFound, "session resource unavailable")
 	}
-	sb = models.Sandbox(*resident)
-	sb.ThreadID, sb.RunID, sb.Profile, sb.PreviewArtifact = row.ID, row.ID, row.AgentName, row.PreviewArtifact
-	return sb, nil
+	return !resident.CleanupPending && resident.Status == models.SandboxStatusRunning, nil
 }
 
 // acceptInitialModel checks a Solo start selection against the Agent's current
@@ -361,7 +356,6 @@ func (s *SoloService) view(ctx context.Context, row *models.SoloSession, live bo
 	if sb == nil {
 		return v
 	}
-	v.ArtifactRunID = row.ID
 	if point, ok := sb.LatestRecoveryPoint(); ok {
 		v.BackupSize, v.BackupAt = point.Size, &point.CreatedAt
 	}
@@ -583,7 +577,7 @@ func (s *SoloService) openingSession(user string, in SoloCreateInput, agent agen
 
 	now := time.Now()
 	return &models.SoloSession{
-		ID: models.SoloArtifactRunPrefix + uuid.NewString(), UserID: user, Title: soloTitle(in, agentName), AgentName: agentName,
+		ID: models.SoloSessionPrefix + uuid.NewString(), UserID: user, Title: soloTitle(in, agentName), AgentName: agentName,
 		AgentLanguage: string(lang.OrDefault(lang.Tag(agent.Language))),
 		Repos:         snaps, InitialModelID: initialModel, Status: models.SoloStatusStarting, LastActiveAt: &now,
 		InitialConfigurationID: initialConfiguration, CurrentConfigurationID: initialConfiguration, AppliedConfigurationID: initialConfiguration,

@@ -4,7 +4,7 @@ import { useI18n } from 'vue-i18n'
 import Icon from '@/components/ui/Icon.vue'
 import TruncatedTextTooltip from '@/components/ui/TruncatedTextTooltip.vue'
 import type { SoloTaskInfo } from '@/lib/api/apiTypes'
-import { effectiveModelUsageRows, fmtTokenCount } from '@/lib/run/tokenUsage'
+import { effectiveModelUsageRows, fmtTokenCount } from '@/lib/conversation/tokenUsage'
 
 const props = defineProps<{ usage: SoloTaskInfo['usage'] }>()
 const { t } = useI18n()
@@ -12,10 +12,10 @@ const breakdown = ref<HTMLElement>()
 const total = computed(() => fmtTokenCount(props.usage.total))
 
 const parts = computed(() => [
-  { key: 'inputTokens', label: t('pages.executionTimeline.partInput') },
-  { key: 'outputTokens', label: t('pages.executionTimeline.partOutput') },
-  { key: 'cacheReadTokens', label: t('pages.executionTimeline.partCacheRead') },
-  { key: 'cacheWriteTokens', label: t('pages.executionTimeline.partCacheWrite') },
+  { key: 'inputTokens', label: t('pages.tokenBreakdown.partInput') },
+  { key: 'outputTokens', label: t('pages.tokenBreakdown.partOutput') },
+  { key: 'cacheReadTokens', label: t('pages.tokenBreakdown.partCacheRead') },
+  { key: 'cacheWriteTokens', label: t('pages.tokenBreakdown.partCacheWrite') },
 ] as const)
 
 const models = computed(() => effectiveModelUsageRows(undefined, props.usage.byModel).map(row => ({

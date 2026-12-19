@@ -30,7 +30,6 @@ import (
 	"github.com/cocofhu/grasp/internal/handlers"
 	"github.com/cocofhu/grasp/internal/identity"
 	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
-	lang "github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/lifecycle"
 	"github.com/cocofhu/grasp/internal/lifecycle/lifecycletest"
 	"github.com/cocofhu/grasp/internal/mcp"
@@ -49,7 +48,6 @@ import (
 	"github.com/cocofhu/grasp/internal/router"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
-	"github.com/cocofhu/grasp/internal/sandboxops"
 	"github.com/cocofhu/grasp/internal/sandboxops/resident"
 	"github.com/cocofhu/grasp/internal/share"
 	"github.com/cocofhu/grasp/internal/shutdown"
@@ -103,7 +101,7 @@ func newHarness(t *testing.T) *harness {
 		t.Fatalf("db: %v", err)
 	}
 	artifactModule := artifact.New(db, 0)
-	artifactModule.Legacy().LockSession = solo.NewRecords(db).LockSession
+	artifactModule.Store.LockSession = solo.NewRecords(db).LockSession
 	artifactStore := mcp.NewArtifactStore(artifactModule.API())
 	host := mcp.NewHost(artifactStore)
 	exposePolicy, _, err := previewexpose.NewPolicy(previewexpose.PolicyOptions{
@@ -163,9 +161,7 @@ func newHarness(t *testing.T) *harness {
 		Dash:           reporting.NewDashboard(db, true),
 		Sbx:            sbx,
 		MCP:            host,
-		PreviewLanguage: func(solo bool, threadID, runID, nodeID string) lang.Tag {
-			return sandboxops.PreviewAgentLanguage(db, threadID)
-		},
+
 		Auth:          authSvc,
 		Issues:        issues,
 		Audit:         auditSvc,
@@ -436,7 +432,7 @@ func TestSandboxEndpoints(t *testing.T) {
 		t.Fatalf("destroy bad id: %d", w.Code)
 	}
 	// Seed a stopped sandbox and exercise stop/log endpoints.
-	h.db.Create(&models.Sandbox{ProjectID: new("test-project"), ProjectOwner: "admin", Name: "grasp-sb-h1", Purpose: "solo", Status: "stopped"})
+	h.db.Create(&models.Sandbox{ProjectID: new("test-project"), ProjectOwner: "admin", Name: "grasp-sb-h1", Status: "stopped"})
 	var row models.Sandbox
 	h.db.Where("name = ?", "grasp-sb-h1").First(&row)
 	if w := h.do("GET", "/api/sandboxes/999/log", nil); w.Code != 404 {
@@ -468,7 +464,7 @@ func TestSandboxProxyEndpoints(t *testing.T) {
 		t.Fatalf("removed /sandbox-acp mount: %d", w.Code)
 	}
 	// No code-server / no acp -> 404.
-	h.db.Create(&models.Sandbox{ProjectID: new("test-project"), ProjectOwner: "admin", Name: "grasp-sb-p1", Purpose: "solo", Status: "running"})
+	h.db.Create(&models.Sandbox{ProjectID: new("test-project"), ProjectOwner: "admin", Name: "grasp-sb-p1", Status: "running"})
 	var row models.Sandbox
 	h.db.Where("name = ?", "grasp-sb-p1").First(&row)
 	if w := h.do("GET", "/sandbox/"+uintToStr(row.ID)+"/", nil); w.Code != 404 {
@@ -498,7 +494,7 @@ func TestSandboxProxySuccess(t *testing.T) {
 		"session": upHost,
 		"ssh":     "127.0.0.1:2222",
 	})
-	h.db.Create(&models.Sandbox{ProjectID: new("test-project"), ProjectOwner: "admin", Name: sbName, Purpose: "solo", Status: "running", CodeServerPort: port, ACPPort: port})
+	h.db.Create(&models.Sandbox{ProjectID: new("test-project"), ProjectOwner: "admin", Name: sbName, Status: "running", CodeServerPort: port, ACPPort: port})
 	var row models.Sandbox
 	h.db.Where("name = ?", sbName).First(&row)
 
@@ -558,7 +554,7 @@ func TestSandboxProxyAutoLogin(t *testing.T) {
 		"ssh":     "127.0.0.1:2222",
 	})
 	h.db.Create(&models.Sandbox{ProjectID: new("test-project"), ProjectOwner: "admin",
-		Name: sbName, Purpose: "solo", Status: "running",
+		Name: sbName, Status: "running",
 		CodeServerPort: port, ACPPort: port, Token: "tok-secret",
 	})
 	var row models.Sandbox
@@ -616,7 +612,7 @@ func TestSandboxProxyDialsGatewayHostPort(t *testing.T) {
 		"ssh":     "10.42.9.9:22",
 	})
 	h.db.Create(&models.Sandbox{ProjectID: new("test-project"), ProjectOwner: "admin",
-		Name: sbName, Purpose: "solo", Status: "running",
+		Name: sbName, Status: "running",
 		Host: "10.42.9.10", CodeServerPort: port, ACPPort: port,
 	})
 	var row models.Sandbox
@@ -672,7 +668,7 @@ func TestSandboxProxyErrorHandler(t *testing.T) {
 		"ssh":     "127.0.0.1:1",
 	})
 	h.db.Create(&models.Sandbox{ProjectID: new("test-project"), ProjectOwner: "admin",
-		Name: sbName, Purpose: "solo", Status: "running",
+		Name: sbName, Status: "running",
 		Host: "127.0.0.1", CodeServerPort: 1, ACPPort: 1,
 	})
 	var row models.Sandbox
@@ -713,12 +709,12 @@ func TestSandboxProxyErrorHandler(t *testing.T) {
 func TestMCPRPCEndpoint(t *testing.T) {
 	h := newHarness(t)
 	// Unauthorized (no token).
-	if w := h.do("POST", "/mcp/sessions/run1", map[string]any{}); w.Code != 401 {
+	if w := h.do("POST", "/mcp/sessions/chat1", map[string]any{}); w.Code != 401 {
 		t.Fatalf("mcp unauthorized: %d", w.Code)
 	}
-	tok := mcptest.Grant(h.host, "run1")
+	tok := mcptest.Grant(h.host, "chat1")
 	// GET requires a session created by initialize.
-	req := httptest.NewRequest("GET", "/mcp/sessions/run1", nil)
+	req := httptest.NewRequest("GET", "/mcp/sessions/chat1", nil)
 	req.Header.Set("Authorization", "Bearer "+tok)
 	w := httptest.NewRecorder()
 	h.r.ServeHTTP(w, req)
@@ -726,7 +722,7 @@ func TestMCPRPCEndpoint(t *testing.T) {
 		t.Fatalf("mcp GET without session: %d", w.Code)
 	}
 	// POST JSON-RPC ping.
-	req = httptest.NewRequest("POST", "/mcp/sessions/run1", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"ping"}`))
+	req = httptest.NewRequest("POST", "/mcp/sessions/chat1", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"ping"}`))
 	req.Header.Set("Authorization", "Bearer "+tok)
 	req.Header.Set("Content-Type", "application/json")
 	w = httptest.NewRecorder()
@@ -811,7 +807,7 @@ func TestDoctorArtifactSessionIsLoopbackAndTokenProtected(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &session); err != nil {
 		t.Fatal(err)
 	}
-	if session["id"] == "" || session["run_a"] == "" || session["token_a"] == "" || session["cleanup_token"] == "" {
+	if session["id"] == "" || session["session_a"] == "" || session["token_a"] == "" || session["cleanup_token"] == "" {
 		t.Fatalf("incomplete session: %#v", session)
 	}
 

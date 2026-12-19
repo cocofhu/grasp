@@ -29,7 +29,7 @@ func TestIsDrainBlocked(t *testing.T) {
 		{http.MethodPost, "/api/live", false},
 		{http.MethodPost, "/api/solo/sessions", true},
 		{http.MethodDelete, "/api/solo/sessions/1", true},
-		{http.MethodPost, "/v1/workflows/1/runs", false},
+		{http.MethodPost, "/mcp/sessions/1", false},
 	}
 	for _, tc := range cases {
 		if got := isDrainBlocked(tc.method, tc.path); got != tc.want {
@@ -96,7 +96,7 @@ func TestWorkspacePagesCannotBeFramed(t *testing.T) {
 		}
 	}
 	w := httptest.NewRecorder()
-	r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/embed/runs/run/nodes/solo/wrong-view", nil))
+	r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/embed/sessions/chat/wrong-view", nil))
 	if w.Code != http.StatusNotFound || !strings.HasPrefix(w.Body.String(), "not found:") {
 		t.Fatal("unknown embed route fell back to the workspace")
 	}

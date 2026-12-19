@@ -49,13 +49,13 @@ func bearerHeader(token string) map[string]string {
 
 func TestEmbedChatPageFrameAncestors(t *testing.T) {
 	hn := newHarness(t)
-	seedDirectPreview(t, hn, "run-emb-page", "solo")
+	seedDirectPreview(t, hn, "chat-emb-page")
 
 	for _, path := range []string{
-		"/embed/runs/run-emb-page/nodes/solo/chat",
-		"/embed/runs/run-emb-page/nodes/solo/artifacts",
-		"/embed/runs/run-emb-page/nodes/solo/image",
-		"/embed/runs/run-emb-page/nodes/solo/demo",
+		"/embed/sessions/chat-emb-page/chat",
+		"/embed/sessions/chat-emb-page/artifacts",
+		"/embed/sessions/chat-emb-page/image",
+		"/embed/sessions/chat-emb-page/demo",
 	} {
 		w := hn.doEmbed(http.MethodGet, path, nil, nil)
 		if w.Code != http.StatusOK {
@@ -68,13 +68,13 @@ func TestEmbedChatPageFrameAncestors(t *testing.T) {
 			t.Fatalf("%s must not set X-Frame-Options", path)
 		}
 	}
-	w := hn.doEmbed(http.MethodGet, "/embed/runs/run-emb-page/nodes/nope/chat", nil, nil)
+	w := hn.doEmbed(http.MethodGet, "/embed/sessions/unknown/chat", nil, nil)
 	if csp := w.Header().Get("Content-Security-Policy"); csp != "frame-ancestors 'none'" {
-		t.Fatalf("unknown node csp: %q", csp)
+		t.Fatalf("unknown session csp: %q", csp)
 	}
 }
 
-func seedDirectPreview(t *testing.T, hn *harness, runID, nodeID string) {
+func seedDirectPreview(t *testing.T, hn *harness, sessionID string) {
 	t.Helper()
 	preview := newPreviewFixture(hn.db, hn.mgr)
 	hn.h.Preview = preview
@@ -85,11 +85,11 @@ func seedDirectPreview(t *testing.T, hn *harness, runID, nodeID string) {
 		t.Fatal(err)
 	}
 	project := "embed-page"
-	sb := models.Sandbox{Name: "sb-" + runID + "-" + nodeID, ProjectID: &project, ProjectOwner: "admin", Purpose: models.SandboxPurposeSolo, Status: models.SandboxStatusRunning}
+	sb := models.Sandbox{Name: "sb-" + sessionID, ProjectID: &project, ProjectOwner: "admin", Status: models.SandboxStatusRunning}
 	seedM4HTTPRows(t, hn, &sb)
-	seedM4HTTPRows(t, hn, &models.SoloSession{ID: runID, UserID: "admin", AgentName: "frame-agent", ProjectID: project, SpaceID: "root", SandboxID: sb.ID, Status: models.SoloStatusRunning})
+	seedM4HTTPRows(t, hn, &models.SoloSession{ID: sessionID, UserID: "admin", AgentName: "frame-agent", ProjectID: project, SpaceID: "root", SandboxID: sb.ID, Status: models.SoloStatusRunning})
 	if err := preview.ReplacePreview(mcp.PreviewPort{
-		RunID: runID, NodeID: nodeID, Port: 18080, Label: "Direct", SandboxName: "sb-" + runID + "-" + nodeID,
+		SessionID: sessionID, Port: 18080, Label: "Direct", SandboxName: "sb-" + sessionID,
 		Host: strings.TrimRight(embedDirectURL, "/"), Healthy: true, RegisteredAt: time.Now(),
 		Mode: "direct", DirectURL: embedDirectURL,
 	}); err != nil {

@@ -18,12 +18,12 @@ func TestPreviewProxySandboxRecycled(t *testing.T) {
 	hn.fg.Seed("sb-dead")
 	hn.fg.SetStatus("sb-dead", "stopped")
 	_ = preview.ReplacePreview(mcp.PreviewPort{
-		RunID: "run-d", NodeID: "n", Port: 3000,
+		SessionID: "run-d", Port: 3000,
 		Host: "http://127.0.0.1:9", SandboxName: "sb-dead", RegisteredAt: time.Now(),
 	})
 
 	w := httptest.NewRecorder()
-	req := httptest.NewRequest(http.MethodGet, "/preview/run-d/n/3000/", nil)
+	req := httptest.NewRequest(http.MethodGet, "/preview/run-d/3000/", nil)
 	req.AddCookie(&http.Cookie{Name: auth.CookieName, Value: hn.cookie})
 	hn.r.ServeHTTP(w, req)
 	if w.Code != http.StatusGone {
@@ -42,12 +42,12 @@ func TestPreviewProxyUnhealthy(t *testing.T) {
 		"3000":    "127.0.0.1:1", // closed port → probe fail
 	})
 	_ = preview.ReplacePreview(mcp.PreviewPort{
-		RunID: "run-u", NodeID: "n", Port: 3000,
+		SessionID: "run-u", Port: 3000,
 		Host: "http://127.0.0.1:1", SandboxName: "sb-uh", RegisteredAt: time.Now(),
 	})
 
 	w := httptest.NewRecorder()
-	req := httptest.NewRequest(http.MethodGet, "/preview/run-u/n/3000/", nil)
+	req := httptest.NewRequest(http.MethodGet, "/preview/run-u/3000/", nil)
 	req.AddCookie(&http.Cookie{Name: auth.CookieName, Value: hn.cookie})
 	hn.r.ServeHTTP(w, req)
 	if w.Code != http.StatusServiceUnavailable {

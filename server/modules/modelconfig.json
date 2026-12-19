@@ -17,7 +17,7 @@
     "/api/workspace/model-configurations",
     "/api/workspace/model-connections",
     "/api/workspace/tool-capabilities",
-    "/embed-api/solo/:runId/model-catalog"
+    "/embed-api/solo/:sessionId/model-catalog"
   ],
   "tables": [
     "ModelConfiguration",

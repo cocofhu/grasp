@@ -33,11 +33,11 @@ func readAttachments(query *gorm.DB) ([]api.Attachment, error) {
 
 func ToArtifact(row models.Artifact) api.Artifact {
 	return api.Artifact{
-		ID: row.ID, RunID: row.RunID, NodeID: row.NodeID,
+		ID:   row.ID,
 		Name: row.Name, Kind: string(row.Kind),
 		SizeBytes: row.SizeBytes, Content: row.Content, MimeType: row.MimeType, SHA256: row.SHA256,
 		SessionID: row.SessionID, PrivateFile: row.PrivateFile, PathRef: row.PathRef,
-		CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt, Revision: row.Revision, RunTitle: row.RunTitle,
+		CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt, Revision: row.Revision, SessionTitle: row.SessionTitle,
 	}
 }
 
@@ -46,16 +46,4 @@ func ToAttachment(row models.ArtifactAttachment) api.Attachment {
 		ArtifactID: row.ArtifactID, Revision: row.Revision, Name: row.Name, Kind: string(row.Kind),
 		MimeType: row.MimeType, SizeBytes: row.SizeBytes, Caption: row.Caption,
 	}
-}
-
-// LookupArtifact preserves the optional metadata capability of the legacy store.
-func (s *ArtifactService) LookupArtifact(runID, name string) (api.Artifact, bool) {
-	row, ok := s.GetRecord(runID, name)
-	return ToArtifact(row), ok
-}
-
-// LookupArtifactByID reads the metadata needed to authorize delivery.
-func (s *ArtifactService) LookupArtifactByID(id string) (api.Artifact, bool) {
-	row, ok := s.GetByID(id)
-	return ToArtifact(row), ok
 }

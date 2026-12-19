@@ -356,7 +356,7 @@
       required: false
       schema:
         type: string
-      description: The oldest message ID already fetched for this session.
+      description: The oldest message ID already fetched for this conversation.
     - name: limit
       in: query
       required: false
@@ -425,12 +425,12 @@
             schema:
               type: object
               required:
-              - runId
+              - sessionId
               - artifacts
               - previewArtifact
               - preview
               properties:
-                runId:
+                sessionId:
                   type: string
                 artifacts:
                   type: array
@@ -525,11 +525,11 @@
           application/json:
             schema:
               $ref: '#/components/schemas/ArtifactError'
-/embed-api/solo/{runId}:
+/embed-api/solo/{sessionId}:
   servers:
   - url: /
   parameters:
-  - name: runId
+  - name: sessionId
     in: path
     required: true
     schema:
@@ -589,11 +589,11 @@
           application/json:
             schema:
               $ref: '#/components/schemas/ArtifactError'
-/embed-api/solo/{runId}/messages:
+/embed-api/solo/{sessionId}/messages:
   servers:
   - url: /
   parameters:
-  - name: runId
+  - name: sessionId
     in: path
     required: true
     schema:
@@ -611,7 +611,7 @@
       required: false
       schema:
         type: string
-      description: The oldest message ID already fetched for this session.
+      description: The oldest message ID already fetched for this conversation.
     - name: limit
       in: query
       required: false
@@ -664,11 +664,11 @@
           application/json:
             schema:
               $ref: '#/components/schemas/ArtifactError'
-/embed-api/solo/{runId}/messages/{messageId}/blobs/{blobId}:
+/embed-api/solo/{sessionId}/messages/{messageId}/blobs/{blobId}:
   servers:
   - url: /
   parameters:
-  - name: runId
+  - name: sessionId
     in: path
     required: true
     schema:

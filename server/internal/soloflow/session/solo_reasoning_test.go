@@ -68,7 +68,7 @@ func TestSoloFixedModelUsesNegotiatedDSHEffortsWithoutMetadata(t *testing.T) {
 	if err := soloFixtureAgentCatalog(solo).Save(agent); err != nil {
 		t.Fatal(err)
 	}
-	sandboxRow := models.Sandbox{Name: "live-dsh", Host: host, ACPPort: port, Token: "fixture", Status: "running", Purpose: models.SandboxPurposeSolo, Profile: "agentA", ThreadID: "live-reasoning"}
+	sandboxRow := models.Sandbox{Name: "live-dsh", Host: host, ACPPort: port, Token: "fixture", Status: "running", Profile: "agentA"}
 	if err := solo.db.Create(&sandboxRow).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -171,7 +171,7 @@ func TestSoloTargetDSHGroupDoesNotBorrowAnotherRoutesLiveEfforts(t *testing.T) {
 			if err := soloFixtureAgentCatalog(solo).Save(agent); err != nil {
 				t.Fatal(err)
 			}
-			sandboxRow := models.Sandbox{Name: "old-live-route", Host: host, ACPPort: port, Token: "fixture", Status: "running", Purpose: models.SandboxPurposeSolo, Profile: "agentA", ThreadID: "target-reasoning"}
+			sandboxRow := models.Sandbox{Name: "old-live-route", Host: host, ACPPort: port, Token: "fixture", Status: "running", Profile: "agentA"}
 			if err := db.Create(&sandboxRow).Error; err != nil {
 				t.Fatal(err)
 			}

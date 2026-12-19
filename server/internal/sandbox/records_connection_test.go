@@ -21,7 +21,7 @@ func TestRecordsKeepTheSuppliedConnectionAndStatementContext(t *testing.T) {
 	t.Cleanup(func() { _ = database.Close(db) })
 
 	rollback := errors.New("force sandbox rollback")
-	row := models.Sandbox{Name: "transaction-resident", Purpose: models.SandboxPurposeSolo, Status: models.SandboxStatusRunning}
+	row := models.Sandbox{Name: "transaction-resident", Status: models.SandboxStatusRunning}
 	err = db.Transaction(func(tx *gorm.DB) error {
 		records := sandbox.NewRecords(tx)
 		if err := records.Insert(&row); err != nil {

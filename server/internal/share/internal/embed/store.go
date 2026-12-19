@@ -2,7 +2,7 @@
 //
 // A Grasp page mints a one-shot ticket; the preview tab carries it in its URL
 // fragment; the drawer (served from the Grasp origin) redeems it for a bearer
-// session bound to one run/node. Tickets are visible to the preview app, so
+// session bound to one session. Tickets are visible to the preview app, so
 // they are short-lived, single-use, and only redeemable from the Grasp origin.
 package embed
 
@@ -40,8 +40,7 @@ var (
 // Claims is what a ticket or session is bound to.
 type Claims struct {
 	Kind        models.EmbedKind
-	RunID       string
-	NodeID      string
+	SessionID   string
 	Username    string
 	GraspOrigin string
 	ExpiresAt   time.Time
@@ -87,7 +86,7 @@ func IsSessionToken(s string) bool {
 }
 
 func validClaims(c Claims) bool {
-	return c.Kind == models.EmbedKindSolo && strings.TrimSpace(c.RunID) != "" && strings.TrimSpace(c.NodeID) == models.SoloNodeID && strings.TrimSpace(c.Username) != ""
+	return c.Kind == models.EmbedKindSolo && strings.TrimSpace(c.SessionID) != "" && strings.TrimSpace(c.Username) != ""
 }
 
 // IssueTicket mints a one-shot ticket. GraspOrigin is the browser-facing
@@ -108,8 +107,7 @@ func (s *Store) IssueTicket(c Claims) (string, time.Time, error) {
 	row := sharestore.EmbedTicket{
 		TicketHash:  hashSecret(ticket),
 		Kind:        c.Kind,
-		RunID:       strings.TrimSpace(c.RunID),
-		NodeID:      strings.TrimSpace(c.NodeID),
+		SessionID:   strings.TrimSpace(c.SessionID),
 		Username:    strings.TrimSpace(c.Username),
 		GraspOrigin: strings.TrimRight(strings.TrimSpace(c.GraspOrigin), "/"),
 		ExpiresAt:   exp,
@@ -129,8 +127,7 @@ func (s *Store) IssueTicket(c Claims) (string, time.Time, error) {
 func ticketClaims(row sharestore.EmbedTicket) *Claims {
 	return &Claims{
 		Kind:        row.Kind,
-		RunID:       row.RunID,
-		NodeID:      row.NodeID,
+		SessionID:   row.SessionID,
 		Username:    row.Username,
 		GraspOrigin: row.GraspOrigin,
 		ExpiresAt:   row.ExpiresAt,
@@ -221,8 +218,7 @@ func createSessionTx(tx *gorm.DB, c Claims, now time.Time) (string, time.Time, e
 	row := sharestore.EmbedSession{
 		TokenHash: hashSecret(token),
 		Kind:      c.Kind,
-		RunID:     strings.TrimSpace(c.RunID),
-		NodeID:    strings.TrimSpace(c.NodeID),
+		SessionID: strings.TrimSpace(c.SessionID),
 		Username:  strings.TrimSpace(c.Username),
 		ExpiresAt: exp,
 	}
@@ -247,8 +243,7 @@ func (s *Store) LookupSession(token string) (*Claims, bool) {
 	}
 	claims := &Claims{
 		Kind:      row.Kind,
-		RunID:     row.RunID,
-		NodeID:    row.NodeID,
+		SessionID: row.SessionID,
 		Username:  row.Username,
 		ExpiresAt: row.ExpiresAt,
 	}

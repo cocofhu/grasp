@@ -28,10 +28,10 @@ func TestNestedToolArgumentsAndInvalidAuditRecords(t *testing.T) {
 }
 
 func TestAuditUsesOnlyNonEmptyTextForSessionIdentity(t *testing.T) {
-	m := map[string]any{"runId": 77, "run_id": " ", "RunID": " chat ", "nodeId": false}
-	session, scope := elevateRunNode("", "", "tool", "unused", m)
-	if session != "chat" || scope != "" {
-		t.Fatalf("metadata: %q/%q", session, scope)
+	m := map[string]any{"sessionId": 77, "session_id": " ", "SessionID": " chat "}
+	session := elevateSession("", "tool", "unused", m)
+	if session != "chat" {
+		t.Fatalf("metadata: %q", session)
 	}
 	large := map[string]any{}
 	for _, name := range []string{"one", "two", "three", "four", "five"} {

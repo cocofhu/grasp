@@ -1,4 +1,4 @@
-/embed-api/solo/{runId}/chat:
+/embed-api/solo/{sessionId}/chat:
   servers: [{url: /}]
   get:
     operationId: connectSoloEmbedChat
@@ -7,7 +7,7 @@
     description: The token is bound to the current owned Solo sandbox. The worker keeps running when the subscription closes.
     security: [{SoloDrawerWebSocket: []}]
     parameters:
-      - {$ref: '#/components/parameters/SoloQueueEmbedRunID'}
+      - {$ref: '#/components/parameters/SoloQueueEmbedSessionID'}
       - {$ref: '#/components/parameters/SoloChatAfter'}
       - {$ref: '#/components/parameters/SoloChatStreamID'}
       - {name: Origin, in: header, required: true, schema: {type: string}, description: The current Grasp origin.}
@@ -35,7 +35,7 @@
         content:
           application/json:
             schema: {$ref: '#/components/schemas/ArtifactError'}
-/embed-api/solo/{runId}/model:
+/embed-api/solo/{sessionId}/model:
   servers: [{url: /}]
   post:
     operationId: setSoloEmbedModel
@@ -43,7 +43,7 @@
     summary: Set the next-turn model settings of an owned Solo session
     security: [{SoloEmbedBearer: []}]
     parameters:
-      - {$ref: '#/components/parameters/SoloQueueEmbedRunID'}
+      - {$ref: '#/components/parameters/SoloQueueEmbedSessionID'}
     requestBody:
       required: true
       content:
@@ -81,7 +81,7 @@
         content:
           application/json:
             schema: {$ref: '#/components/schemas/ArtifactError'}
-/embed-api/solo/{runId}/turns:
+/embed-api/solo/{sessionId}/turns:
   servers: [{url: /}]
   post:
     operationId: startSoloEmbedTurn
@@ -90,7 +90,7 @@
     description: The worker preserves the turn after the submitting request returns. Set steer to try delivering the turn into the running conversation now.
     security: [{SoloEmbedBearer: []}]
     parameters:
-      - {$ref: '#/components/parameters/SoloQueueEmbedRunID'}
+      - {$ref: '#/components/parameters/SoloQueueEmbedSessionID'}
     requestBody:
       required: true
       content:
@@ -131,7 +131,7 @@
         content:
           application/json:
             schema: {$ref: '#/components/schemas/ArtifactError'}
-/embed-api/solo/{runId}/turns/cancel:
+/embed-api/solo/{sessionId}/turns/cancel:
   servers: [{url: /}]
   post:
     operationId: cancelSoloEmbedTurn
@@ -139,7 +139,7 @@
     summary: Cancel the active Solo turn and clear its waiting queue
     security: [{SoloEmbedBearer: []}]
     parameters:
-      - {$ref: '#/components/parameters/SoloQueueEmbedRunID'}
+      - {$ref: '#/components/parameters/SoloQueueEmbedSessionID'}
     responses:
       '200':
         description: Cancellation and pending cleanup were requested.
@@ -160,7 +160,7 @@
         content:
           application/json:
             schema: {$ref: '#/components/schemas/ArtifactError'}
-/embed-api/solo/{runId}/queue:
+/embed-api/solo/{sessionId}/queue:
   servers: [{url: /}]
   put:
     operationId: reorderSoloEmbedQueue
@@ -168,7 +168,7 @@
     summary: Apply the order of the waiting Solo turns
     security: [{SoloEmbedBearer: []}]
     parameters:
-      - {$ref: '#/components/parameters/SoloQueueEmbedRunID'}
+      - {$ref: '#/components/parameters/SoloQueueEmbedSessionID'}
     requestBody:
       required: true
       content:
@@ -206,7 +206,7 @@
         content:
           application/json:
             schema: {$ref: '#/components/schemas/ArtifactError'}
-/embed-api/solo/{runId}/queue/{turnId}:
+/embed-api/solo/{sessionId}/queue/{turnId}:
   servers: [{url: /}]
   delete:
     operationId: removeSoloEmbedQueuedTurn
@@ -214,7 +214,7 @@
     summary: Remove a waiting Solo turn
     security: [{SoloEmbedBearer: []}]
     parameters:
-      - {$ref: '#/components/parameters/SoloQueueEmbedRunID'}
+      - {$ref: '#/components/parameters/SoloQueueEmbedSessionID'}
       - {$ref: '#/components/parameters/SoloQueueTurnID'}
     responses:
       '200':
@@ -242,7 +242,7 @@
         content:
           application/json:
             schema: {$ref: '#/components/schemas/ArtifactError'}
-/embed-api/solo/{runId}/queue/{turnId}/steer:
+/embed-api/solo/{sessionId}/queue/{turnId}/steer:
   servers: [{url: /}]
   post:
     operationId: steerSoloEmbedQueuedTurn
@@ -250,7 +250,7 @@
     summary: Steer a waiting Solo turn into the active worker
     security: [{SoloEmbedBearer: []}]
     parameters:
-      - {$ref: '#/components/parameters/SoloQueueEmbedRunID'}
+      - {$ref: '#/components/parameters/SoloQueueEmbedSessionID'}
       - {$ref: '#/components/parameters/SoloQueueTurnID'}
     responses:
       '200':
@@ -481,7 +481,7 @@
           application/json:
             schema: {$ref: '#/components/schemas/ArtifactError'}
       '409':
-        description: There is no resumable running resident for this session.
+        description: There is no resumable running resident for this conversation.
         content:
           application/json:
             schema: {$ref: '#/components/schemas/ArtifactError'}

@@ -20,9 +20,9 @@ func (errReader) Read([]byte) (int, error) { return 0, errors.New("read fail") }
 
 func TestMCPRPCNotificationAndReadError(t *testing.T) {
 	h := newHarness(t)
-	tok := mcptest.Grant(h.host, "run-mcp-gap")
+	tok := mcptest.Grant(h.host, "chat-mcp-gap")
 
-	req := httptest.NewRequest(http.MethodPost, "/mcp/sessions/run-mcp-gap",
+	req := httptest.NewRequest(http.MethodPost, "/mcp/sessions/chat-mcp-gap",
 		bytes.NewReader([]byte(`{"jsonrpc":"2.0","method":"notifications/initialized"}`)))
 	req.Header.Set("Authorization", "Bearer "+tok)
 	w := httptest.NewRecorder()
@@ -34,7 +34,7 @@ func TestMCPRPCNotificationAndReadError(t *testing.T) {
 		t.Fatalf("notification should have empty body, got %q", w.Body.String())
 	}
 
-	req = httptest.NewRequest(http.MethodPost, "/mcp/sessions/run-mcp-gap",
+	req = httptest.NewRequest(http.MethodPost, "/mcp/sessions/chat-mcp-gap",
 		bytes.NewReader([]byte(`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}`)))
 	req.Header.Set("Authorization", "Bearer "+tok)
 	w = httptest.NewRecorder()
@@ -44,7 +44,7 @@ func TestMCPRPCNotificationAndReadError(t *testing.T) {
 		t.Fatalf("initialize session: %d %s", w.Code, w.Body)
 	}
 
-	req = httptest.NewRequest(http.MethodDelete, "/mcp/sessions/run-mcp-gap", nil)
+	req = httptest.NewRequest(http.MethodDelete, "/mcp/sessions/chat-mcp-gap", nil)
 	req.Header.Set("Authorization", "Bearer "+tok)
 	req.Header.Set("Mcp-Session-Id", sid)
 	w = httptest.NewRecorder()
@@ -53,7 +53,7 @@ func TestMCPRPCNotificationAndReadError(t *testing.T) {
 		t.Fatalf("delete ack: %d", w.Code)
 	}
 
-	req = httptest.NewRequest(http.MethodPost, "/mcp/sessions/run-mcp-gap", errReader{})
+	req = httptest.NewRequest(http.MethodPost, "/mcp/sessions/chat-mcp-gap", errReader{})
 	req.Header.Set("Authorization", "Bearer "+tok)
 	w = httptest.NewRecorder()
 	h.r.ServeHTTP(w, req)
@@ -86,8 +86,8 @@ func TestImportAgentValidationBranches(t *testing.T) {
 func TestListArtifactsPaged(t *testing.T) {
 	h := newHarness(t)
 	now := time.Now()
-	seedArtifactOwner(t, h.db, "run-artifacts-paged")
-	h.db.Create(&models.Artifact{ID: "art-page", RunID: "run-artifacts-paged", Name: "a.md", Kind: "markdown", CreatedAt: now})
+	seedArtifactOwner(t, h.db, "chat-artifacts-paged")
+	h.db.Create(&models.Artifact{ID: "art-page", SessionID: "chat-artifacts-paged", Name: "a.md", Kind: "markdown", CreatedAt: now})
 
 	if w := h.do(http.MethodGet, "/api/artifacts?page=1&pageSize=5", nil); w.Code != http.StatusOK {
 		t.Fatalf("paged artifacts: %d %s", w.Code, w.Body.String())

@@ -86,7 +86,7 @@ func (s *Service) Record(rec api.Record) {
 		at = time.Now()
 	}
 	payload := MaskAuditPayload(rec.Payload)
-	runID, nodeID := elevateRunNode(rec.RunID, rec.NodeID, rec.ResourceType, rec.ResourceID, payload)
+	sessionID := elevateSession(rec.SessionID, rec.ResourceType, rec.ResourceID, payload)
 	event := api.Event{
 		ID:             "aud-" + uuid.NewString()[:12],
 		OccurredAt:     at,
@@ -96,8 +96,7 @@ func (s *Service) Record(rec api.Record) {
 		Action:         rec.Action,
 		ResourceType:   rec.ResourceType,
 		ResourceID:     rec.ResourceID,
-		RunID:          runID,
-		NodeID:         nodeID,
+		SessionID:      sessionID,
 		Outcome:        string(outcome),
 		Summary:        rec.Summary,
 		Payload:        payload,
@@ -121,19 +120,15 @@ func resolveCallerKind(explicit models.CallerKind, actor api.Actor) models.Calle
 	return models.CallerKindMember
 }
 
-func elevateRunNode(runID, nodeID, resourceType, resourceID string, payload map[string]any) (string, string) {
-	runID = strings.TrimSpace(runID)
-	nodeID = strings.TrimSpace(nodeID)
-	if runID == "" && strings.EqualFold(strings.TrimSpace(resourceType), "run") {
-		runID = strings.TrimSpace(resourceID)
+func elevateSession(sessionID, resourceType, resourceID string, payload map[string]any) string {
+	sessionID = strings.TrimSpace(sessionID)
+	if sessionID == "" && strings.EqualFold(strings.TrimSpace(resourceType), "session") {
+		sessionID = strings.TrimSpace(resourceID)
 	}
-	if runID == "" {
-		runID = payloadString(payload, "runId", "run_id", "RunID")
+	if sessionID == "" {
+		sessionID = payloadString(payload, "sessionId", "session_id", "SessionID")
 	}
-	if nodeID == "" {
-		nodeID = payloadString(payload, "nodeId", "node_id", "NodeID")
-	}
-	return runID, nodeID
+	return sessionID
 }
 
 func payloadString(p map[string]any, keys ...string) string {

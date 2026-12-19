@@ -58,12 +58,12 @@ func artifactFileKind(name, media string) models.ArtifactKind {
 
 // SaveFile imports bytes from an already-authorized sandbox. File paths never
 // come from the client when serving a download; only the owning record does.
-func (s *ArtifactService) SaveFile(ctx context.Context, runID, nodeID, name, sessionID string, reader io.Reader) (models.Artifact, error) {
+func (s *ArtifactService) SaveFile(ctx context.Context, sessionID, name string, reader io.Reader) (models.Artifact, error) {
 	name = strings.TrimSpace(name)
 	if name == "" || strings.ContainsAny(name, "/\\\x00\r\n") || strings.Contains(name, "..") {
 		return models.Artifact{}, errors.New("invalid artifact name")
 	}
-	if sessionID != runID || sessionID == "" {
+	if sessionID == "" {
 		return models.Artifact{}, errors.New("file does not belong to this session")
 	}
 	store, err := filestore.FromDB(s.db.Connection())
@@ -105,7 +105,7 @@ func (s *ArtifactService) SaveFile(ctx context.Context, runID, nodeID, name, ses
 			return err
 		}
 		var existing models.Artifact
-		findErr := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("run_id = ? AND name = ?", runID, name).First(&existing).Error
+		findErr := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("session_id = ? AND name = ?", sessionID, name).First(&existing).Error
 		if findErr != nil && !errors.Is(findErr, gorm.ErrRecordNotFound) {
 			return findErr
 		}
@@ -116,7 +116,7 @@ func (s *ArtifactService) SaveFile(ctx context.Context, runID, nodeID, name, ses
 				_, previousDigest, _ = filestore.Parse(existing.PathRef)
 			}
 			if previousDigest == digest && existing.Kind == kind && existing.TurnID == turnID {
-				if err := tx.Model(&existing).UpdateColumns(map[string]any{"private_file": true, "session_id": sessionID}).Error; err != nil {
+				if err := tx.Model(&existing).UpdateColumns(map[string]any{"private_file": true}).Error; err != nil {
 					return err
 				}
 				out = existing
@@ -125,7 +125,7 @@ func (s *ArtifactService) SaveFile(ctx context.Context, runID, nodeID, name, ses
 			if existing.Revision < 1 {
 				existing.Revision = 1
 			}
-			version := models.ArtifactVersion{ArtifactID: existing.ID, RunID: runID, NodeID: existing.NodeID, Revision: existing.Revision, Kind: existing.Kind, SizeBytes: existing.SizeBytes, Content: existing.Content, MimeType: existing.MimeType, SHA256: previousDigest, CreatedAt: existing.UpdatedAt}
+			version := models.ArtifactVersion{ArtifactID: existing.ID, SessionID: sessionID, Revision: existing.Revision, Kind: existing.Kind, SizeBytes: existing.SizeBytes, Content: existing.Content, MimeType: existing.MimeType, SHA256: previousDigest, CreatedAt: existing.UpdatedAt}
 			version.TurnID = existing.TurnID
 			if existing.PathRef != "" {
 				version.Content = existing.PathRef
@@ -136,9 +136,9 @@ func (s *ArtifactService) SaveFile(ctx context.Context, runID, nodeID, name, ses
 			existing.Revision++
 			out = existing
 		} else {
-			out = models.Artifact{ID: "art-" + uuid.NewString(), RunID: runID, Name: name, Revision: 1, CreatedAt: now}
+			out = models.Artifact{ID: "art-" + uuid.NewString(), SessionID: sessionID, Name: name, Revision: 1, CreatedAt: now}
 		}
-		out.NodeID, out.Kind, out.Content, out.PathRef = nodeID, kind, ref, ref
+		out.Kind, out.Content, out.PathRef = kind, ref, ref
 		out.TurnID = turnID
 		out.MimeType, out.SHA256, out.SizeBytes, out.UpdatedAt, out.SessionID = media, digest, int(size), now, sessionID
 		out.PrivateFile = true
@@ -167,9 +167,6 @@ func (s *ArtifactService) OpenFile(ctx context.Context, id string, revision int)
 	if err := db.WithContext(ctx).Table("artifacts").Where("id = ?", id).Take(&row).Error; err != nil {
 		return ArtifactFile{}, err
 	}
-	if !visibleArtifactName(row.Name) {
-		return ArtifactFile{}, gorm.ErrRecordNotFound
-	}
 	if row.Revision < 1 {
 		row.Revision = 1
 	}
@@ -182,7 +179,7 @@ func (s *ArtifactService) OpenFile(ctx context.Context, id string, revision int)
 			return ArtifactFile{}, err
 		}
 		row.Stored = version.Stored
-		row.Revision, row.Kind, row.MimeType, row.SHA256, row.SizeBytes, row.NodeID = revision, version.Kind, version.MimeType, version.SHA256, version.SizeBytes, version.NodeID
+		row.Revision, row.Kind, row.MimeType, row.SHA256, row.SizeBytes = revision, version.Kind, version.MimeType, version.SHA256, version.SizeBytes
 		row.UpdatedAt = version.CreatedAt
 	}
 	var reader io.ReadSeekCloser

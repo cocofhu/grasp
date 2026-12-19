@@ -11,7 +11,7 @@ import (
 )
 
 // SandboxVNC is the one VNC address of a sandbox: /sandbox-vnc/:sandboxId/ws.
-// Console, run and review pages all watch the sandbox desktop through it; app
+// Console and session pages all watch the sandbox desktop through it; app
 // ports are pages on that desktop, not addresses of their own.
 func (h *Handlers) SandboxVNC(c *gin.Context) {
 	row, ip := h.desktopViewerSandbox(c, true)

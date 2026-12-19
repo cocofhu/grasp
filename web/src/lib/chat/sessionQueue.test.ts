@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   cloneAnnotations,
   cloneImages,
-  createReviewStateCursor,
+  createSessionStateCursor,
   dropGhostItems,
   isAuthoritativeIdle,
   reconcileQueue,
@@ -20,75 +20,38 @@ const q = (text: string, id?: string, extra: Partial<SessionQueueItem> = {}): Se
 
 describe('sessionQueue', () => {
   it('rejects a delayed enqueue snapshot after several completed turns', () => {
-    const cursor = createReviewStateCursor()
-    const state = (revision: number) => ({ nodeId: 'clarify', sessionGeneration: 4, revision })
-    expect(cursor.accept(state(1))).toBe(true)
+    const cursor = createSessionStateCursor()
+    const state = (revision: number) => ({ sessionGeneration: 4, revision })
+    expect(cursor.acceptServer(state(1))).toBe(true)
     // A, B and C finish before B's captured queue snapshot is published.
-    expect(cursor.accept(state(9))).toBe(true)
-    expect(cursor.accept(state(3))).toBe(false)
-    expect(cursor.accept(state(8))).toBe(false)
-    expect(cursor.accept(state(9))).toBe(true)
+    expect(cursor.acceptServer(state(9))).toBe(true)
+    expect(cursor.acceptServer(state(3))).toBe(false)
+    expect(cursor.acceptServer(state(8))).toBe(false)
+    expect(cursor.acceptServer(state(9))).toBe(true)
   })
 
-  it('isolates node cursors and rejects frames from retired FIFO instances', () => {
-    const cursor = createReviewStateCursor()
-    expect(cursor.accept({ nodeId: 'a', sessionGeneration: 8, revision: 40 })).toBe(true)
-    expect(cursor.accept({ nodeId: 'b', sessionGeneration: 3, revision: 1 })).toBe(true)
-    expect(cursor.accept({ nodeId: 'a', sessionGeneration: 9, revision: 1 })).toBe(true)
-    expect(cursor.accept({ nodeId: 'a', sessionGeneration: 8, revision: 900 })).toBe(false)
-    expect(cursor.accept({ nodeId: 'a', sessionGeneration: 9, revision: 0 })).toBe(false)
+  it('rejects frames from retired FIFO instances', () => {
+    const cursor = createSessionStateCursor()
+    expect(cursor.acceptServer({ sessionGeneration: 8, revision: 40 })).toBe(true)
+    expect(cursor.acceptServer({ sessionGeneration: 9, revision: 1 })).toBe(true)
+    expect(cursor.acceptServer({ sessionGeneration: 8, revision: 900 })).toBe(false)
+    expect(cursor.acceptServer({ sessionGeneration: 9, revision: 0 })).toBe(false)
   })
 
-  it('can rebase at a new server connection without dropping legacy local frames', () => {
-    const cursor = createReviewStateCursor()
-    expect(cursor.accept({ sessionGeneration: 500, revision: 4 })).toBe(true)
-    expect(cursor.accept({})).toBe(true)
+  it('can rebase at a new server connection without dropping unversioned messages', () => {
+    const cursor = createSessionStateCursor()
+    expect(cursor.acceptServer({ sessionGeneration: 500, revision: 4 })).toBe(true)
+    expect(cursor.acceptServer({})).toBe(true)
     cursor.reset()
-    expect(cursor.accept({ sessionGeneration: 1, revision: 0 })).toBe(true)
+    expect(cursor.acceptServer({ sessionGeneration: 1, revision: 0 })).toBe(true)
   })
 
   it('does not let an unversioned server idle or rejection end a versioned active turn', () => {
-    const cursor = createReviewStateCursor()
-    expect(cursor.acceptServer({ nodeId: 'chat', event: 'turn_begin', sessionGeneration: 2, revision: 7 })).toBe(true)
-    expect(cursor.acceptServer({ nodeId: 'chat', event: 'queue_state' })).toBe(false)
-    expect(cursor.acceptServer({ nodeId: 'chat', event: 'error' })).toBe(false)
-    expect(cursor.acceptServer({ nodeId: 'chat', event: 'request_rejected' })).toBe(true)
-    // A local optimistic placeholder has no server version.
-    expect(cursor.accept({ nodeId: 'chat', event: 'turn_begin' })).toBe(true)
-  })
-
-  it('rejects a delayed retired FIFO even when a new viewer never saw its terminal frame', () => {
-    const cursor = createReviewStateCursor()
-    cursor.installSnapshot({}, 30)
-    expect(cursor.acceptServer({ nodeId: 'chat', event: 'queue_state', sessionGeneration: 30, revision: 4 })).toBe(false)
-    expect(cursor.acceptServer({ nodeId: 'chat', event: 'turn_done', sessionGeneration: 29, revision: 900 })).toBe(false)
-    expect(cursor.acceptServer({ nodeId: 'chat', event: 'turn_begin', sessionGeneration: 31, revision: 1 })).toBe(true)
-  })
-
-  it('retains captured active sessions while allowing sessions created after snapshot capture', () => {
-    const cursor = createReviewStateCursor()
-    cursor.installSnapshot({ active: { sessionGeneration: 12, revision: 5 } }, 20)
-    expect(cursor.accept({ nodeId: 'active', sessionGeneration: 12, revision: 6 })).toBe(true)
-    expect(cursor.accept({ nodeId: 'new', sessionGeneration: 21, revision: 1 })).toBe(true)
-    cursor.installSnapshot({}, 20)
-    expect(cursor.accept({ nodeId: 'active', sessionGeneration: 12, revision: 8 })).toBe(false)
-    expect(cursor.accept({ nodeId: 'new', sessionGeneration: 21, revision: 2 })).toBe(true)
-  })
-
-  it('requires an omitted snapshot session to cover the known generation before declaring idle', () => {
-    const cursor = createReviewStateCursor()
-    expect(cursor.acceptSnapshot('chat')).toBe(true)
-    expect(cursor.accept({ nodeId: 'chat', sessionGeneration: 8, revision: 4 })).toBe(true)
-    expect(cursor.acceptSnapshot('chat')).toBe(false)
-    expect(cursor.acceptSnapshot('chat', undefined, 7)).toBe(false)
-    expect(cursor.acceptSnapshot('chat', undefined, Number.NaN)).toBe(false)
-    expect(cursor.acceptSnapshot('chat', { sessionGeneration: 8, revision: 3 }, 8)).toBe(false)
-    expect(cursor.acceptSnapshot('chat', { sessionGeneration: 8, revision: 5 }, 8)).toBe(true)
-    expect(cursor.acceptSnapshot('chat', {}, 8)).toBe(false)
-    expect(cursor.acceptSnapshot('chat', undefined, 8)).toBe(true)
-    cursor.installSnapshot({}, 8)
-    expect(cursor.acceptServer({ nodeId: 'chat', event: 'turn_begin', sessionGeneration: 8, revision: 6 })).toBe(false)
-    expect(cursor.acceptServer({ nodeId: 'chat', event: 'turn_begin', sessionGeneration: 9, revision: 1 })).toBe(true)
+    const cursor = createSessionStateCursor()
+    expect(cursor.acceptServer({ event: 'turn_begin', sessionGeneration: 2, revision: 7 })).toBe(true)
+    expect(cursor.acceptServer({ event: 'queue_state' })).toBe(false)
+    expect(cursor.acceptServer({ event: 'error' })).toBe(false)
+    expect(cursor.acceptServer({ event: 'request_rejected' })).toBe(true)
   })
 
   it('detects authoritative idle', () => {

@@ -11,7 +11,7 @@
   "routes": [
     "/api/artifacts",
     "/api/solo/sessions/:id/artifacts",
-    "/embed-api/solo/:runId/artifacts",
+    "/embed-api/solo/:sessionId/artifacts",
     "/mcp/sessions/:sessionId/references/:refId"
   ],
   "tables": [

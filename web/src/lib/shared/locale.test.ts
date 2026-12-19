@@ -17,11 +17,11 @@ const { catalogs, resolvePath } = vi.hoisted(() => {
   const catalogs: Record<string, MsgTree> = {
     'zh-CN': {
       shell: { appName: 'Grasp' },
-      route: { login: '登录', runs: '运行记录' },
+      route: { login: '登录', solo: '会话' },
     },
     en: {
       shell: { appName: 'Grasp' },
-      route: { login: 'Login', runs: 'Run history' },
+      route: { login: 'Login', solo: 'Chats' },
     },
   }
   return { catalogs, resolvePath }
@@ -62,7 +62,7 @@ describe('locale', () => {
   beforeEach(() => {
     localStorage.clear()
     document.documentElement.lang = ''
-    document.title = 'Grasp · 开发工作流编排'
+    document.title = 'Grasp · 与你的助手一起开发'
     vi.mocked(loadLocaleMessages).mockClear()
     vi.mocked(prefetchLocale).mockClear()
     vi.mocked(i18n.global.setLocaleMessage).mockClear()
@@ -141,9 +141,9 @@ describe('locale', () => {
   })
 
   it('updateDocumentTitle skips writing i18n keys when messages are empty', () => {
-    document.title = 'Grasp · 开发工作流编排'
+    document.title = 'Grasp · 与你的助手一起开发'
     updateDocumentTitle('route.login')
-    expect(document.title).toBe('Grasp · 开发工作流编排')
+    expect(document.title).toBe('Grasp · 与你的助手一起开发')
     expect(document.title).not.toContain('route.login')
     expect(document.title).not.toContain('shell.appName')
   })
@@ -158,8 +158,8 @@ describe('locale', () => {
     updateDocumentTitle('route.login')
     expect(document.title).toBe('Login · Grasp')
 
-    updateDocumentTitle('route.runs')
-    expect(document.title).toBe('Run history · Grasp')
+    updateDocumentTitle('route.solo')
+    expect(document.title).toBe('Chats · Grasp')
   })
 
   it('initLocale refreshes the remembered title even when locale string is unchanged', async () => {
@@ -172,9 +172,9 @@ describe('locale', () => {
 
     vi.resetModules()
     const cold = await import('./locale')
-    document.title = 'Grasp · 开发工作流编排'
+    document.title = 'Grasp · 与你的助手一起开发'
     cold.updateDocumentTitle('route.login')
-    expect(document.title).toBe('Grasp · 开发工作流编排')
+    expect(document.title).toBe('Grasp · 与你的助手一起开发')
     expect(document.title).not.toContain('route.login')
     expect(document.title).not.toContain('shell.appName')
 

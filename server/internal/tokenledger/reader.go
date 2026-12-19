@@ -20,8 +20,8 @@ func ReaderFor(db *gorm.DB) api.Reader {
 	return reader{db: database.NewHandle(db)}
 }
 
-// ThreadReaderFor uses the caller's existing transaction for Solo usage queries.
-func ThreadReaderFor(tx *gorm.DB) api.ThreadReader {
+// SessionReaderFor uses the caller's existing transaction for Solo usage queries.
+func SessionReaderFor(tx *gorm.DB) api.SessionReader {
 	return reader{db: database.NewHandle(tx)}
 }
 
@@ -48,6 +48,6 @@ func (r reader) SourceTotals(ctx context.Context) ([]api.SourceTotal, error) {
 	return query.SourceTotals(ctx, r.db.For(ctx))
 }
 
-func (r reader) ThreadUsage(ctx context.Context, threadID string) (api.UsageByModel, error) {
-	return query.ThreadUsage(ctx, r.db.For(context.Background()), threadID)
+func (r reader) SessionUsage(ctx context.Context, sessionID string) (api.UsageByModel, error) {
+	return query.SessionUsage(ctx, r.db.For(context.Background()), sessionID)
 }

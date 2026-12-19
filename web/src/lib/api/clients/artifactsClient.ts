@@ -28,7 +28,7 @@ function filenameFromContentDisposition(header: string | null, fallback: string)
 }
 
 type ListArtifactsParams = {
-  groupBy?: 'run'
+  groupBy?: 'session'
   sessionId?: string
   page?: number
   pageSize?: number
@@ -51,8 +51,7 @@ export const artifactsClient = {
     req<
       Array<{
         artifactId: string
-        runId?: string
-        nodeId: string
+        sessionId?: string
         revision: number
         kind?: Artifact['kind']
         mimeType?: string
@@ -64,7 +63,6 @@ export const artifactsClient = {
     req<{
       artifactId: string
       revision: number
-      nodeId: string
       kind?: Artifact['kind']
       mimeType?: string
       sizeBytes: number
@@ -76,8 +74,8 @@ export const artifactsClient = {
     ),
   artifactDownloadUrl: (id: string, revision?: number) => `${origin()}/api/artifacts/${encodeURIComponent(id)}/download${revision ? `?revision=${revision}` : ''}`,
   artifactRawUrl: (id: string, revision?: number) => `${origin()}/api/artifacts/${encodeURIComponent(id)}/raw${revision ? `?revision=${revision}` : ''}`,
-  packRunArtifacts: async (runId: string): Promise<{ blob: Blob; filename: string }> => {
-    const res = await fetch(`${BASE}/solo/sessions/${encodeURIComponent(runId)}/artifacts/pack`, {
+  packSessionArtifacts: async (sessionId: string): Promise<{ blob: Blob; filename: string }> => {
+    const res = await fetch(`${BASE}/solo/sessions/${encodeURIComponent(sessionId)}/artifacts/pack`, {
       credentials: 'include',
       headers: acceptLanguage(),
     })
@@ -91,7 +89,7 @@ export const artifactsClient = {
     const blob = await res.blob()
     const filename = filenameFromContentDisposition(
       res.headers.get('Content-Disposition'),
-      `${runId}-artifacts.zip`,
+      `${sessionId}-artifacts.zip`,
     )
     return { blob, filename }
   },

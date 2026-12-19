@@ -6,7 +6,7 @@ Queries and onboarding.
 
 ## Responsibilities
 
-Read conversation history for an authorized session, workflow context, or public embed.
+Read an authorized conversation’s history and the references explicitly attached to its messages.
 
 ## Owned tables
 
@@ -29,7 +29,7 @@ None.
 
 ## Invariants
 
-Read authorization validates the current sandbox generation or the persisted Run before opening a reference. A cursor remains tied to the session, context, and snapshot. Reference providers produce the existing Solo, artifact, and GitHub read responses.
+The live session binding must match the stored conversation, sandbox and Agent. A history cursor stays bound to its session, context and snapshot. Each reference provider checks the requested session, artifact or GitHub item against the attached reference.
 
 ## In-process state
 

@@ -273,7 +273,7 @@ describe('TokenAnalyticsView', () => {
     expect(option.legend?.right).toBe(0)
     expect(option.legend?.bottom).toBeUndefined()
     expect(option.legend?.textStyle?.overflow).toBe('truncate')
-    expect(option.legend?.formatter?.('工作流')).toMatch(/^工作流 {2}\d+\.\d%$/)
+    expect(option.legend?.formatter?.('会话')).toMatch(/^会话 {2}\d+\.\d%$/)
     expect(option.series?.[0]?.label?.show).toBe(false)
     expect(option.series?.[0]?.labelLine?.show).toBe(false)
     expect(option.series?.[0]?.center?.[0]).toBe('26%')

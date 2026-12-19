@@ -58,7 +58,7 @@ test('source chooser supports Escape, empty search and session sources', async (
 test('search restores files and deletion refreshes counts and preview', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/workspace.html?view=/artifacts')
-  const search = page.getByRole('searchbox', { name: /搜索产物/ })
+  const search = page.getByRole('searchbox', { name: /搜索文件或会话/ })
   await search.fill('does-not-exist')
   await expect(page.getByTestId('artifact-list-row')).toHaveCount(0)
   await expect(page.getByTestId('artifacts-list-pane')).toContainText('无匹配产物')

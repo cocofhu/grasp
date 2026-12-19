@@ -23,7 +23,7 @@ type ExitInfo struct {
 	At        time.Time `json:"at,omitempty"`
 }
 
-// Describe renders the exit for node errors and the timeline, in language l.
+// Describe renders the exit for turn errors and the timeline, in language l.
 func (e *ExitInfo) Describe(l lang.Tag) string {
 	switch {
 	case e.OOMKilled && e.MemoryMB > 0:

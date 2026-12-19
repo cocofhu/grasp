@@ -29,7 +29,7 @@ func TestM4SoloQueueHTTPContract(t *testing.T) {
 	project := "project-m4-solo-queue-session"
 	sandbox := models.Sandbox{
 		Name: "m4-solo-queue", ProjectID: &project, ProjectOwner: "admin", Token: "test-password", Host: "127.0.0.1", ACPPort: port,
-		Purpose: models.SandboxPurposeSolo, Status: models.SandboxStatusRunning,
+		Status: models.SandboxStatusRunning,
 	}
 	seedM4HTTPRows(t, hn, &sandbox)
 	hn.fg.Seed(sandbox.Name)
@@ -53,12 +53,12 @@ func TestM4SoloQueueHTTPContract(t *testing.T) {
 
 	embed := "/embed-api/solo/" + session.ID
 	valid := m4SoloQueueBearer(t, hn, session.ID, session.UserID)
-	wrongRun := m4SoloQueueBearer(t, hn, "a-different-run", session.UserID)
+	wrongSession := m4SoloQueueBearer(t, hn, "a-different-session", session.UserID)
 	wrongOwner := m4SoloQueueBearer(t, hn, session.ID, "a-different-owner")
 	embedRequest := func(method, suffix string, body any) *httptest.ResponseRecorder {
 		return hn.doEmbed(method, embed+suffix, body, valid)
 	}
-	contract.record("embed_wrong_run", hn.doEmbed(http.MethodPut, embed+queue, map[string]any{}, wrongRun), 401)
+	contract.record("embed_wrong_session", hn.doEmbed(http.MethodPut, embed+queue, map[string]any{}, wrongSession), 401)
 	contract.record("embed_wrong_owner", hn.doEmbed(http.MethodDelete, embed+missing, nil, wrongOwner), 401)
 	contract.record("embed_anonymous_steer", hn.doEmbed(http.MethodPost, embed+missing+"/steer", nil, nil), 401)
 	contract.record("embed_cold_cancel", embedRequest(http.MethodPost, cancel, nil), 200)
@@ -151,10 +151,10 @@ func expectM4SoloQueueInterrupted(t *testing.T, events <-chan chatsession.Event)
 	}
 }
 
-func m4SoloQueueBearer(t *testing.T, hn *harness, runID, user string) map[string]string {
+func m4SoloQueueBearer(t *testing.T, hn *harness, sessionID, user string) map[string]string {
 	t.Helper()
 	ticket, _, err := hn.h.Embed.IssueTicket(t.Context(), shareapi.EmbedClaims{
-		Kind: shareapi.EmbedSolo, RunID: runID, NodeID: models.SoloNodeID,
+		Kind: shareapi.EmbedSolo, SessionID: sessionID,
 		Username: user, GraspOrigin: "https://grasp.example",
 	})
 	if err != nil {

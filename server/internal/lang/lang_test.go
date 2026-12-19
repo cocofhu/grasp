@@ -23,18 +23,6 @@ func TestOrDefault(t *testing.T) {
 	}
 }
 
-func TestResolve(t *testing.T) {
-	configured := []string{"", string(ZH), string(EN), "fr"}
-	want := [][]Tag{{ZH, ZH, EN, ZH}, {ZH, ZH, ZH, ZH}, {EN, EN, EN, EN}, {ZH, ZH, EN, ZH}}
-	for i, workflow := range configured {
-		for j, agent := range configured {
-			if got := Resolve(workflow, agent); got != want[i][j] {
-				t.Errorf("Resolve(%q, %q) = %q, want %q", workflow, agent, got, want[i][j])
-			}
-		}
-	}
-}
-
 func TestFromAcceptLanguage(t *testing.T) {
 	for header, want := range map[string]Tag{
 		"":                           ZH,

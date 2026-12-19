@@ -25,7 +25,7 @@ func seedPrivatePathPreview(t *testing.T, hn *harness, upstream string) {
 	if err := hn.db.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := hn.db.Create(&models.SoloSession{ID: "private-run", UserID: "admin", ProjectID: project, SandboxID: row.ID, Status: models.SoloStatusRunning}).Error; err != nil {
+	if err := hn.db.Create(&models.SoloSession{ID: "private-session", UserID: "admin", ProjectID: project, SandboxID: row.ID, Status: models.SoloStatusRunning}).Error; err != nil {
 		t.Fatal(err)
 	}
 	hn.fg.Seed(row.Name)
@@ -34,8 +34,8 @@ func seedPrivatePathPreview(t *testing.T, hn *harness, upstream string) {
 		"5174":  "127.0.0.1:1",
 	})
 	if err := preview.ReplacePreview(mcp.PreviewPort{
-		RunID: "private-run", NodeID: "solo", Kind: mcp.PreviewKindPort, Port: 5174,
-		ProxyURL: "/preview/private-run/solo/5174/", Host: "http://127.0.0.1:9", InjectorPort: 18080,
+		SessionID: "private-session", Kind: mcp.PreviewKindPort, Port: 5174,
+		ProxyURL: "/preview/private-session/5174/", Host: "http://127.0.0.1:9", InjectorPort: 18080,
 		SandboxName: row.Name, Healthy: true, RegisteredAt: time.Now(),
 	}); err != nil {
 		t.Fatal(err)
@@ -57,12 +57,12 @@ func TestPrivatePathPreviewStripsProviderHeadersAndChecksUpstream(t *testing.T) 
 	t.Cleanup(up.Close)
 	seedPrivatePathPreview(t, hn, up.URL)
 
-	active, ok := hn.host.ActivePreview("private-run", "solo")
-	if !ok || active.ProxyURL != "/preview/private-run/solo/5174/" || active.DirectURL != "" {
+	active, ok := hn.host.ActivePreview("private-session")
+	if !ok || active.ProxyURL != "/preview/private-session/5174/" || active.DirectURL != "" {
 		t.Fatalf("private preview must be served by the path proxy only: %+v", active)
 	}
 
-	req := httptest.NewRequest(http.MethodGet, "/preview/private-run/solo/5174/api/x", nil)
+	req := httptest.NewRequest(http.MethodGet, "/preview/private-session/5174/api/x", nil)
 	req.Header.Set("E2b-Traffic-Access-Token", "provider-secret")
 	req.Header.Set("X-E2b-Sandbox-Id", "provider-id")
 	req.Header.Set("Proxy-Authorization", "Basic secret")
@@ -78,7 +78,7 @@ func TestPrivatePathPreviewStripsProviderHeadersAndChecksUpstream(t *testing.T) 
 	}
 
 	upstreamPort = "3000"
-	if w := serve(hn, httptest.NewRequest(http.MethodGet, "/preview/private-run/solo/5174/", nil)); w.Code == http.StatusOK {
+	if w := serve(hn, httptest.NewRequest(http.MethodGet, "/preview/private-session/5174/", nil)); w.Code == http.StatusOK {
 		t.Fatal("injector serving another app was proxied")
 	}
 
@@ -86,7 +86,7 @@ func TestPrivatePathPreviewStripsProviderHeadersAndChecksUpstream(t *testing.T) 
 	if err := hn.db.Model(&models.Sandbox{}).Where("name = ?", "private-sandbox").Update("name", "next-generation").Error; err != nil {
 		t.Fatal(err)
 	}
-	if w := serve(hn, httptest.NewRequest(http.MethodGet, "/preview/private-run/solo/5174/", nil)); w.Code != http.StatusGone {
+	if w := serve(hn, httptest.NewRequest(http.MethodGet, "/preview/private-session/5174/", nil)); w.Code != http.StatusGone {
 		t.Fatalf("old sandbox generation remained reachable: %d", w.Code)
 	}
 }

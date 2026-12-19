@@ -2,7 +2,7 @@ package models
 
 import "time"
 
-// NotificationRead records that a user has marked one terminal run as read.
+// NotificationRead records that a user has marked one completed session as read.
 // Table: notification_reads. One row per (username, session_id); insert-ignore.
 type NotificationRead struct {
 	ID        uint      `gorm:"primaryKey" json:"-"`
@@ -15,7 +15,7 @@ func (NotificationRead) TableName() string {
 	return "notification_reads"
 }
 
-// NotificationBaseline is the per-user enable time. Terminal runs at or before
+// NotificationBaseline is the per-user enable time. Sessions that ended at or before
 // EnabledAt are history (always read) without a notification_reads row.
 // Written once on first server sight; never updated.
 type NotificationBaseline struct {

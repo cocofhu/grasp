@@ -105,7 +105,7 @@ describe('req error mapping', () => {
   })
 
   it('keeps the session busy error code', async () => {
-    respond(409, { code: 'sandbox_busy', message: 'workflow session has unfinished turns' })
+    respond(409, { code: 'sandbox_busy', message: 'session has unfinished turns' })
     await expect(req('/x', { method: 'POST', body: '{}' })).rejects.toMatchObject({ status: 409, code: 'sandbox_busy' })
   })
 })

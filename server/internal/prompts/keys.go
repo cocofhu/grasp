@@ -2,6 +2,7 @@ package prompts
 
 // Catalog entries; TestKeysMatchCatalog keeps this list and the locales in sync.
 const (
+	AgentToolUngrantable    Key = "agent.tool_ungrantable"
 	ToolSpecWorkspaceCreate Key = "tool_spec.workspace_create"
 	ToolSpecAgentHandoff    Key = "tool_spec.agent_handoff"
 	AnnotationApplyHint     Key = "annotation.apply_hint"
@@ -33,8 +34,6 @@ const (
 	CryptoSecretsKeyMissing Key = "crypto.secrets_key_missing"
 
 	ErrorsAgentModelConfigurationInvalid Key = "errors.agent_model_configuration_invalid"
-	ErrorsBindingsStaleModel             Key = "errors.bindings_stale_model"
-	ErrorsBindingsStaleRepo              Key = "errors.bindings_stale_repo"
 	ErrorsSandboxBridgeNotReady          Key = "errors.sandbox_bridge_not_ready"
 	ErrorsSandboxDestroyBusy             Key = "errors.sandbox_destroy_busy"
 	ErrorsSandboxLimit                   Key = "errors.sandbox_limit"
@@ -42,20 +41,8 @@ const (
 	ErrorsSandboxNotReady                Key = "errors.sandbox_not_ready"
 	ErrorsSandboxNotRunning              Key = "errors.sandbox_not_running"
 	ErrorsSandboxRecoveryFailed          Key = "errors.sandbox_recovery_failed"
-	ErrorsSandboxSwitching               Key = "errors.sandbox_switching"
 	ErrorsSessionClosed                  Key = "errors.session_closed"
 	ErrorsSessionStopped                 Key = "errors.session_stopped"
-
-	GraphCapsInvalid          Key = "graph.caps_invalid"
-	GraphCapsRoundsNegative   Key = "graph.caps_rounds_negative"
-	GraphCapsToolUngrantable  Key = "graph.caps_tool_ungrantable"
-	GraphEdgeUnsupported      Key = "graph.edge_unsupported"
-	GraphEdgeMismatch         Key = "graph.edge_mismatch"
-	GraphSuccessMissing       Key = "graph.success_missing"
-	GraphSuccessCycle         Key = "graph.success_cycle"
-	GraphFanoutAmbiguous      Key = "graph.fanout_ambiguous"
-	GraphRollbackLimitInvalid Key = "graph.rollback_limit_invalid"
-	GraphUnknownNodeType      Key = "graph.unknown_node_type"
 
 	HistoryExcerpt                     Key = "history.excerpt"
 	HistoryLedgerHeader                Key = "history.ledger_header"
@@ -114,9 +101,6 @@ const (
 	PageProxyUnreachableBody    Key = "page.proxy_unreachable_body"
 	PageProxyUnreachableHeading Key = "page.proxy_unreachable_heading"
 	PageProxyUnreachableTitle   Key = "page.proxy_unreachable_title"
-
-	ProductMermaidNodeMissing   Key = "product.mermaid_node_missing"
-	ProductMermaidScriptMissing Key = "product.mermaid_script_missing"
 
 	ReferenceArtifactDeleted          Key = "reference.artifact_deleted"
 	ReferenceArtifactEntry            Key = "reference.artifact_entry"

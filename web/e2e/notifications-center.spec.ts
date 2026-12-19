@@ -37,9 +37,9 @@ async function openNotifications(page: Page, count: number) {
 test('the empty notification center disables mark all and shows no badge', async ({ page }) => {
   await openNotifications(page, 0)
   await expect(page.getByTestId('notifications-mark-all')).toBeDisabled()
-  await page.getByTestId('run-notifications-bell').click()
-  await expect(page.getByTestId('run-notifications-panel')).toBeVisible()
-  await expect(page.getByTestId('run-notifications-badge')).toHaveCount(0)
+  await page.getByTestId('session-notifications-bell').click()
+  await expect(page.getByTestId('session-notifications-panel')).toBeVisible()
+  await expect(page.getByTestId('session-notifications-badge')).toHaveCount(0)
 })
 
 test('the preview is capped and marking all applies to the whole list after a reload', async ({ page }) => {
@@ -48,8 +48,8 @@ test('the preview is capped and marking all applies to the whole list after a re
   await expect(rows).toHaveCount(20)
   await expect(page.getByTestId('notifications-pagination')).toBeVisible()
   await expect(page.getByTestId('notifications-before-baseline')).toHaveCount(1)
-  await page.getByTestId('run-notifications-bell').click()
-  await expect(page.getByTestId('run-notifications-item')).toHaveCount(5)
+  await page.getByTestId('session-notifications-bell').click()
+  await expect(page.getByTestId('session-notifications-item')).toHaveCount(5)
   await page.keyboard.press('Escape')
   await page.getByTestId('notifications-filter-read').click()
   await expect(rows).toHaveCount(1)
@@ -59,7 +59,7 @@ test('the preview is capped and marking all applies to the whole list after a re
   await posted
   await page.reload()
   await expect(rows).toHaveCount(20)
-  await expect(page.getByTestId('run-notifications-badge')).toHaveCount(0)
+  await expect(page.getByTestId('session-notifications-badge')).toHaveCount(0)
   await page.getByTestId('notifications-filter-unread').click()
   await expect(rows).toHaveCount(0)
 })

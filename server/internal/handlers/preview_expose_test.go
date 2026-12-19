@@ -50,7 +50,7 @@ func seedExposedSubdomainHarness(t *testing.T, baseA, baseB string, upstreamURL 
 	if err := hn.db.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := hn.db.Create(&models.SoloSession{ID: "run-sub", UserID: "admin", ProjectID: project, SandboxID: row.ID, Status: models.SoloStatusRunning}).Error; err != nil {
+	if err := hn.db.Create(&models.SoloSession{ID: "chat-sub", UserID: "admin", ProjectID: project, SandboxID: row.ID, Status: models.SoloStatusRunning}).Error; err != nil {
 		t.Fatal(err)
 	}
 	hn.fg.Seed(row.Name)
@@ -64,8 +64,8 @@ func seedExposedSubdomainHarness(t *testing.T, baseA, baseB string, upstreamURL 
 		t.Fatal(err)
 	}
 	if err := preview.ReplacePreview(mcp.PreviewPort{
-		RunID: "run-sub", NodeID: "solo", Kind: mcp.PreviewKindPort, Port: 5173,
-		ProxyURL: "/preview/run-sub/solo/5173/", Host: upstreamURL, InjectorPort: 18080,
+		SessionID: "chat-sub", Kind: mcp.PreviewKindPort, Port: 5173,
+		ProxyURL: "/preview/chat-sub/5173/", Host: upstreamURL, InjectorPort: 18080,
 		ExposeStrategy: previewexpose.StrategySubdomain, ExposeKey: key,
 		SandboxName: row.Name, Healthy: true, RegisteredAt: time.Now(),
 	}); err != nil {

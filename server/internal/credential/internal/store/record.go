@@ -8,8 +8,6 @@ import (
 
 // Credential is a workspace secret managed from the settings UI.
 // ValueEnc is AES-GCM ciphertext and is never serialized to API responses.
-// Hash-based credentials (workflow keys) keep their existing
-// dedicated models; this model is for reusable runtime secrets.
 type Credential struct {
 	ID             string                      `gorm:"primaryKey" json:"id"`
 	Purpose        models.CredentialPurpose    `gorm:"index" json:"purpose,omitempty"`
@@ -18,7 +16,7 @@ type Credential struct {
 	SecretKind     models.CredentialSecretKind `json:"secretKind,omitempty"`
 	Host           string                      `json:"host,omitempty"`
 	SecretRevision uint64                      `json:"secretRevision"`
-	Type           models.CredentialType       `json:"type"` // ai | git | ssh | mcp | custom | workflow
+	Type           models.CredentialType       `json:"type"`
 	Provider       string                      `json:"provider,omitempty"`
 	Name           string                      `json:"name"`
 	Target         string                      `json:"target,omitempty"`

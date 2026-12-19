@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { conversationPanelVisibleKey } from '@/lib/chat/conversationArtifacts'
-import type { ArtifactVersionChoice } from '@/lib/run/reactArtifactPreview'
+import type { ArtifactVersionChoice } from '@/lib/conversation/reactArtifactPreview'
 
 const props = withDefaults(
   defineProps<{

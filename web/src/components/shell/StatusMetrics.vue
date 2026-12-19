@@ -10,7 +10,7 @@ import {
   type FixedOverlayAboveStyle,
 } from '@/lib/composables/useFixedOverlayAbove'
 import { usePlatformStatusMetrics } from '@/lib/composables/usePlatformStatusMetrics'
-import { fmtCompactTokenCount } from '@/lib/run/tokenUsage'
+import { fmtCompactTokenCount } from '@/lib/conversation/tokenUsage'
 
 const props = withDefaults(
   defineProps<{
@@ -312,7 +312,7 @@ function onCompactStripFocusOut(ev: FocusEvent) {
         >
           <div class="sm-kpi-title">
             <Icon name="runs" :size="14" class="sm-kpi-ico" :interactive="false" aria-hidden="true" />
-            {{ t('shell.statusMetrics.cardRunTitle') }}
+            {{ t('shell.statusMetrics.cardSessionTitle') }}
           </div>
           <div class="sm-kpi-row">
             <span class="sm-kpi-lab">{{ t('shell.statusMetrics.running') }}</span>
@@ -351,7 +351,7 @@ function onCompactStripFocusOut(ev: FocusEvent) {
         <template v-else-if="activeCompactZone === 'run'">
           <div class="sm-kpi-title">
             <Icon name="runs" :size="14" class="sm-kpi-ico" :interactive="false" aria-hidden="true" />
-            {{ t('shell.statusMetrics.cardRunTitle') }}
+            {{ t('shell.statusMetrics.cardSessionTitle') }}
           </div>
           <div class="sm-kpi-row">
             <span class="sm-kpi-lab">{{ t('shell.statusMetrics.running') }}</span>

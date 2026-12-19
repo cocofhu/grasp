@@ -213,7 +213,7 @@ function kindLabel(id: CredentialKindId) { return t(`pages.workspace.credentials
 const secretReady = computed(() => Boolean(createKind.value && (savedCredential.value || createSecret.value.trim()) && (createKind.value !== 'model_api' || (createIssuer.value === 'custom' ? !!effectiveIssuer.value : /^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(effectiveIssuer.value)))))
 
 const orderedItems = computed(() =>
-  items.value.filter((item) => (!isWorkspaceOwned(item) || !!item.purpose) && (props.scope === 'model' ? ['model_api', 'tool_auth'].includes(item.purpose || '') : props.scope === 'git' ? ['git', 'ssh'].includes(item.purpose || '') : true)).sort((a, b) => {
+  items.value.filter((item) => !!item.purpose && (props.scope === 'model' ? ['model_api', 'tool_auth'].includes(item.purpose || '') : props.scope === 'git' ? ['git', 'ssh'].includes(item.purpose || '') : true)).sort((a, b) => {
     // Put the model API key first so the primary setup path is visible without
     // making users scan past Git/SSH slots.
     const aModel = isModelCredential(a) ? 0 : 1
@@ -272,7 +272,7 @@ const credentialStats = computed<SettingsStatItem[]>(() => {
   const list = orderedItems.value
   const configured = list.filter((item) => item.configured).length
   const hosts = new Set(list.filter((item) => kindOfItem(item)?.type === 'git').map((item) => displayHost(item)).filter(Boolean))
-  const pending = list.filter((item) => !item.configured && isWorkspaceEditable(item)).length
+  const pending = list.filter((item) => !item.configured).length
   return [
     { key: 'total', icon: 'key', label: t('pages.settingsOverview.stats.credentialsTotal'), value: list.length, tone: 'accent' },
     { key: 'configured', icon: 'check', label: t('pages.settingsOverview.stats.credentialsConfigured'), value: configured, total: list.length, tone: 'ok' },
@@ -305,12 +305,6 @@ function typeLabel(item: CredentialItem): string {
   return t(credentialTypeKeys[key] || credentialTypeKeys.custom)
 }
 
-function isWorkspaceOwned(item: CredentialItem): boolean {
-  return !item.source || item.source === 'workspace'
-}
-function isWorkspaceEditable(item: CredentialItem): boolean {
-  return isWorkspaceOwned(item)
-}
 function hasGitHost(item: CredentialItem): boolean {
   return item.purpose === 'git' && !!defaultGitCredentialHost(item.provider || '')
 }
@@ -332,8 +326,8 @@ function codexStatusClass(item: CredentialItem): string {
   return CODEX_STATUS_CLASS[item.codexLogin?.status || 'ok'] || 'text-txt3'
 }
 function canRelogin(item: CredentialItem): boolean {
-  if (isCodexLogin(item)) return codexDeviceEnabled.value && isWorkspaceEditable(item) && !item.revokedAt
-  return deviceLoginEnabled.value && isWorkspaceEditable(item) && item.purpose === 'git' && item.provider === 'github' && !item.revokedAt &&
+  if (isCodexLogin(item)) return codexDeviceEnabled.value && !item.revokedAt
+  return deviceLoginEnabled.value && item.purpose === 'git' && item.provider === 'github' && !item.revokedAt &&
     normalizeGitCredentialHost(item.host || defaultGitCredentialHost('github')) === GITHUB_ORIGIN
 }
 function hostChanged(item: CredentialItem): boolean {
@@ -352,7 +346,7 @@ function knownHostsChanged(item: CredentialItem): boolean {
   return hasKnownHosts(item) && normalizeKnownHosts(knownHostsDrafts[item.id] || '') !== normalizeKnownHosts(item.knownHosts || '')
 }
 function canSave(item: CredentialItem): boolean {
-  return isWorkspaceEditable(item) && (!hasGitHost(item) || !!normalizeGitCredentialHost(hostDrafts[item.id] || '')) && (!!drafts[item.id]?.trim() || hostChanged(item) || knownHostsChanged(item))
+  return (!hasGitHost(item) || !!normalizeGitCredentialHost(hostDrafts[item.id] || '')) && (!!drafts[item.id]?.trim() || hostChanged(item) || knownHostsChanged(item))
 }
 
 function updateItems(next: CredentialItem) {
@@ -375,7 +369,6 @@ function setItems(next: CredentialItem[]) {
 }
 
 function startEdit(item: CredentialItem) {
-  if (!isWorkspaceEditable(item)) return
   drafts[item.id] = ''
   hostDrafts[item.id] = displayHost(item)
   knownHostsDrafts[item.id] = item.knownHosts || ''
@@ -751,12 +744,8 @@ async function save(item: CredentialItem) {
   }
 }
 
-function canRemoveCredential(item: CredentialItem) {
-  return !props.inline && isWorkspaceOwned(item)
-}
-
 async function removeCredentialRow(item: CredentialItem) {
-  if (!canRemoveCredential(item) || removing[item.id]) return
+  if (props.inline || removing[item.id]) return
   const alias = itemLabel(item)
   const account = isModelCredential(item)
   if (!window.confirm(t(account ? 'pages.workspace.credentials.accountDeleteConfirm' : 'pages.workspace.credentials.credentialDeleteConfirm', { alias }))) return
@@ -993,7 +982,7 @@ watch(showCreate, (open) => {
                           <span class="sr-only">{{ configuredText(item) }}</span>
                         </span>
                         <div class="credential-row-buttons">
-                          <template v-if="isWorkspaceEditable(item) && !editing[item.id]">
+                          <template v-if="!editing[item.id]">
                             <AppButton
                               v-if="canRelogin(item)"
                               size="sm"
@@ -1021,7 +1010,7 @@ watch(showCreate, (open) => {
                             >{{ t('pages.workspace.credentials.fillIn') }}</AppButton>
                           </template>
                           <AppButton
-                            v-if="canRemoveCredential(item)"
+                            v-if="!inline"
                             size="sm"
                             variant="ghost"
                             class="credential-delete"
@@ -1035,11 +1024,8 @@ watch(showCreate, (open) => {
                         </div>
                       </div>
                     </div>
-                    <p v-if="!isWorkspaceEditable(item)" class="mb-0 mt-3 text-[11px] leading-5 text-txt3">
-                      {{ t('pages.workspace.credentials.managedByAdapter', { source: item.source }) }}
-                    </p>
                     <div
-                      v-else-if="editing[item.id]"
+                      v-if="editing[item.id]"
                       class="credential-editor mt-3 flex min-w-0 flex-col gap-3 border-t border-line/70 pt-3"
                       :data-testid="`workspace-credential-editor-${item.id}`"
                     >

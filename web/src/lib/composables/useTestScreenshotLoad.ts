@@ -13,13 +13,13 @@ type TestScreenshotState =
   | { status: 'success'; src: string; caption?: string; blobUrl: string }
   | { status: 'error'; artifact: string; caption?: string }
 
-/** Run statuses where a final screenshot error (red frame) is allowed. */
-const TERMINAL_RUN_STATUSES = new Set(['completed', 'failed', 'cancelled'])
+/** Session statuses where a final screenshot error (red frame) is allowed. */
+const TERMINAL_SESSION_STATUSES = new Set(['completed', 'failed', 'cancelled'])
 
-/** True when red-frame error is allowed. Missing/empty runStatus defaults to terminal (preview-safe). */
-export function allowsScreenshotError(runStatus?: string | null): boolean {
-  if (runStatus == null || runStatus === '') return true
-  return TERMINAL_RUN_STATUSES.has(runStatus)
+/** True when red-frame error is allowed. Missing/empty sessionStatus defaults to terminal (preview-safe). */
+export function allowsScreenshotError(sessionStatus?: string | null): boolean {
+  if (sessionStatus == null || sessionStatus === '') return true
+  return TERMINAL_SESSION_STATUSES.has(sessionStatus)
 }
 
 function resolveArtifact(name: string, artifacts: Artifact[]): Artifact | undefined {
@@ -47,7 +47,7 @@ function withCaption(st: TestScreenshotState, caption?: string): TestScreenshotS
 export function useTestScreenshotLoad(
   screenshots: Ref<TestScreenshotInput[]>,
   artifacts: Ref<Artifact[]>,
-  runStatus?: Ref<string | undefined | null>,
+  sessionStatus?: Ref<string | undefined | null>,
 ) {
   const states = ref<TestScreenshotState[]>([])
   const contentFingerprints = ref<string[]>([])
@@ -75,7 +75,7 @@ export function useTestScreenshotLoad(
     if (prev?.status === 'success') {
       return withCaption(prev, caption)
     }
-    if (allowsScreenshotError(runStatus?.value)) {
+    if (allowsScreenshotError(sessionStatus?.value)) {
       return { status: 'error', artifact, caption }
     }
     return { status: 'loading', artifact, caption }
@@ -126,7 +126,7 @@ export function useTestScreenshotLoad(
   }
 
   watch(
-    [screenshots, artifacts, () => runStatus?.value],
+    [screenshots, artifacts, () => sessionStatus?.value],
     () => {
       const items = screenshots.value || []
       const arts = artifacts.value || []
@@ -163,14 +163,14 @@ export function useTestScreenshotLoad(
             if (!art) {
               softFailed[i] = true
               nextStates[i] = failureState(artifact, s.caption, undefined)
-            } else if (prev.status === 'error' && !allowsScreenshotError(runStatus?.value)) {
+            } else if (prev.status === 'error' && !allowsScreenshotError(sessionStatus?.value)) {
               // Non-terminal again: demote hard error to loading and retry when resolvable.
               nextStates[i] = { status: 'loading', artifact, caption: s.caption }
               if (art) toFetch.push(i)
             } else if (prev.status === 'loading' && softFailed[i]) {
               // Soft-fail: distinguish from in-flight. Terminal → promote error (F4);
               // non-terminal → retry on poll when artifact is still resolvable (transient 5xx).
-              if (allowsScreenshotError(runStatus?.value)) {
+              if (allowsScreenshotError(sessionStatus?.value)) {
                 nextStates[i] = failureState(artifact, s.caption, undefined)
               } else {
                 nextStates[i] = withCaption(prev, s.caption)

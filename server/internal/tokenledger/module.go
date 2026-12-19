@@ -58,7 +58,7 @@ func entryFromAPI(entry api.Entry) app.Entry {
 	return app.Entry{
 		ID: entry.ID, Partial: entry.Partial, At: entry.At,
 		Source: models.TokenLedgerSource(entry.Source), Phase: models.TokenLedgerPhase(entry.Phase), Status: models.TokenLedgerStatus(entry.Status),
-		ThreadID: entry.ThreadID, SandboxID: entry.SandboxID,
+		SessionID: entry.SessionID, SandboxID: entry.SandboxID,
 		Usage: (*models.TokenUsage)(entry.Usage), ByModel: buckets,
 	}
 }

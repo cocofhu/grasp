@@ -37,16 +37,15 @@ const copy = {
         ["代码与工作区", "代码仓库直接克隆至你的沙箱，编辑、构建和测试都在沙箱内完成。", "仓库与授权", "/help/repositories/"],
         ["运行环境", "沙箱运行在你的 E2B、腾讯云 Agent Sandbox、Kubernetes 或 Docker 环境中。", "沙箱网关", "/help/gateway/"],
         ["模型调用", "自主配置 API Base URL，所有模型请求直连你指定的服务或内网网关。", "凭据与模型组", "/help/agents-models/#credentials"],
-        ["凭据与审计", "凭据使用你的主密钥加密保存，审批链接的创建、使用与吊销均记入审计日志。", "审计日志", "/help/tracking/#audit"],
+        ["凭据与审计", "凭据使用你的主密钥加密保存。审计日志记录操作者、时间和操作结果。", "审计日志", "/help/tracking/#audit"],
       ],
       facts: [["8", "款原生编码工具，另扩展 10 种适配"], ["4", "类沙箱运行时后端"], ["MIT", "开源许可，支持完整自托管"]],
     },
-    boardImage: "/assets/home-board-zh.webp", boardAlt: "Grasp 看板：运行中的 Agent 任务、等待人工处理的审批和最近完成的执行。",
     tools: "编码工具", toolGuide: "配置模型组", moreTools: "查看其余 10 种适配",
     adapterNote: "以下工具通过沙箱内桥接运行时扩展支持，需在沙箱中安装对应 CLI 并配置凭据。", adapterGuide: "接入说明",
     backends: [["E2B", "E2B 部署指南"], ["Kubernetes", "Kubernetes 部署指南"], ["Docker", "Docker 部署指南"], ["公有云沙箱", "公有云接入契约"]],
     access: "云端开发工作区", overview: "全图", inspect: "聚焦界面细节",
-    practice: ["工作方式", ["从任务下发，", "到可审查的交付。"], "在看板上统一追踪每个 Agent 的进展：它在隔离沙箱中完成编码与测试，你在实时应用预览中标注反馈，也可随时通过本地 IDE 接管同一份工作区。"],
+    practice: ["工作方式", ["从任务下发，", "到可审查的交付。"], "同一项目的会话共用沙箱。Agent 在各仓库目录中编码和测试，你可以在应用预览中标注反馈、交接任务，也能通过本地 IDE 打开同一份工作区。"],
     sandbox: "云端沙箱", changed: "改动文件", sshConnected: "已通过 Grasp SSH 网关连接到 Agent 的工作区", reply: "设置页已加上深色模式，12 项测试全部通过。可打开预览检查效果。",
     scenes: [
       ["Solo", "在持久化沙箱中编码并验证。", "发起任务后，Agent 读取代码、完成修改并运行测试，结果与改动差异实时回传。", "查看 Solo 界面"],
@@ -57,7 +56,7 @@ const copy = {
     soloAlt: "Grasp Solo 界面中的诊断结果和修复选项。", previewAlt: "Grasp 预览中的外观设置和页面标注工具。",
     focus: [["设置页", "检查 Agent 交付的主题设置。"], ["标注", "选中页面上的元素，将意见发回给 Agent。"]],
     ssh: ["本地 IDE", "Grasp SSH 网关", "云端工作区"], close: "关闭大图",
-    integrations: "对接你的运行环境。", bridge: "沙箱网关", control: "控制面", controlRole: "调度 Agent、审批与预览", choose: "选择运行环境",
+    integrations: "对接你的运行环境。", bridge: "沙箱网关", control: "控制面", controlRole: "管理项目、会话与预览", choose: "选择运行环境",
     bridgeRole: "创建、连接、回收沙箱", bridgeNote: "每个网关运行一种驱动，控制面可登记多个",
     drivers: ["E2B 驱动", "Kubernetes 驱动", "Docker 驱动", "厂商适配"], links: ["控制 API", "会话与预览"],
     config: "配置示例", boot: "启动服务", register: "网关配置", setupTabs: "部署示例",
@@ -86,16 +85,15 @@ const copy = {
         ["Code and workspaces", "Repositories clone directly into your sandboxes, where all edits, builds, and tests execute.", "Repositories and access", "/help/repositories/"],
         ["Sandbox runtimes", "Sandboxes run on your E2B, Tencent Cloud Agent Sandbox, Kubernetes, or Docker infrastructure.", "Sandbox gateway", "/help/gateway/"],
         ["Model requests", "Configure any compatible API base URL; model traffic goes straight to your chosen service or internal gateway.", "Credentials and model groups", "/help/agents-models/#credentials"],
-        ["Credentials and audit", "Credentials are encrypted with your master key, and every approval link creation, use, and revocation is recorded.", "Audit log", "/help/tracking/#audit"],
+        ["Credentials and audit", "Your master key protects stored credentials. The audit log records who acted, when, and what happened.", "Audit log", "/help/tracking/#audit"],
       ],
       facts: [["8", "built-in coding CLIs, plus 10 adapters"], ["4", "sandbox runtime backends"], ["MIT", "open source and self-hosted"]],
     },
-    boardImage: "/assets/home-board.webp", boardAlt: "The Grasp board: active agent runs, approvals waiting for human review, and recent completions.",
     tools: "Coding tools", toolGuide: "Configure model groups", moreTools: "10 more adapters",
     adapterNote: "These tools are supported through the in-sandbox bridge runtime and require the corresponding CLI and credentials inside the sandbox.", adapterGuide: "Integration guide",
     backends: [["E2B", "E2B deployment guide"], ["Kubernetes", "Kubernetes deployment guide"], ["Docker", "Docker deployment guide"], ["Public cloud", "Public-cloud integration contract"]],
     access: "Cloud development workspace", overview: "Overview", inspect: "Inspect interface details",
-    practice: ["How it works", ["From task assignment", "to reviewable delivery."], "Track every agent on one board. It edits code and runs tests inside an isolated sandbox, while you annotate the live preview or take over the same workspace in your local IDE."],
+    practice: ["How it works", ["From task assignment", "to reviewable delivery."], "Sessions in a project share a sandbox. Agents edit and test code across repositories. Annotate the live preview, hand off a task, or open the same workspace in your local IDE."],
     sandbox: "Cloud sandbox", changed: "Changed file", sshConnected: "Connected to the agent workspace through the Grasp SSH gateway", reply: "Dark mode is added to the settings page and all 12 tests pass. Open the preview to inspect the changes.",
     scenes: [
       ["Solo", "Code and test inside a persistent sandbox.", "Send a task and let the agent inspect the repo, apply changes, and run tests with live diffs and execution logs.", "View Solo interface"],
@@ -106,7 +104,7 @@ const copy = {
     soloAlt: "Performance findings and proposed fixes in the Grasp Solo interface.", previewAlt: "The Appearance settings and annotation tools in Grasp preview.",
     focus: [["Appearance", "Inspect the theme settings delivered by the agent."], ["Annotate", "Select an element on the page to send feedback back to the agent."]],
     ssh: ["Local IDE", "Grasp SSH gateway", "Cloud workspace"], close: "Close image",
-    integrations: "Connect your sandbox runtimes.", bridge: "Sandbox gateway", control: "Control plane", controlRole: "Schedules agents, approvals, and previews", choose: "Choose a runtime",
+    integrations: "Connect your sandbox runtimes.", bridge: "Sandbox gateway", control: "Control plane", controlRole: "Manages projects, sessions, and previews", choose: "Choose a runtime",
     bridgeRole: "Creates, connects, and reclaims sandboxes", bridgeNote: "One driver per gateway; register multiple gateways.",
     drivers: ["E2B driver", "Kubernetes driver", "Docker driver", "Vendor adapter"], links: ["Control API", "Sessions and previews"],
     config: "Configuration examples", boot: "Start Grasp", register: "Gateway settings", setupTabs: "Deployment examples",
@@ -243,7 +241,7 @@ function access(c, href, url) {
   return `<section class="evidence-band" id="solo" aria-labelledby="practice-title" data-access><div class="home-wrap access">
     <header class="section-head"><p class="eyebrow">${c.practice[0]}</p><h2 id="practice-title">${c.practice[1].map(line => `<span>${line}</span>`).join(" ")}</h2><p>${c.practice[2]}</p></header>
     <figure class="app-window"><div class="app-window__bar" aria-hidden="true"><i></i><i></i><i></i><span>grasp.example.com</span></div>
-      <img src="${url(c.boardImage)}" alt="${c.boardAlt}" width="1920" height="1200" loading="lazy"></figure>
+      <img src="${url("/assets/home-solo.webp")}" alt="${c.soloAlt}" width="1920" height="1200" loading="lazy"></figure>
     <div class="story-flow" data-story><div class="story-stage">
       <div class="story-screen" data-screen hidden>
         <div class="story-screen__window" data-window></div>

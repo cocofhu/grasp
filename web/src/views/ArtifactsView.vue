@@ -2,9 +2,9 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
-import ArtifactList from '@/components/run/ArtifactList.vue'
-import ArtifactPreview from '@/components/run/ArtifactPreview.vue'
-import RefreshStrip from '@/components/run/RefreshStrip.vue'
+import ArtifactList from '@/components/conversation/ArtifactList.vue'
+import ArtifactPreview from '@/components/conversation/ArtifactPreview.vue'
+import RefreshStrip from '@/components/conversation/RefreshStrip.vue'
 import AppButton from '@/components/ui/AppButton.vue'
 import AppSkeleton from '@/components/ui/AppSkeleton.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
@@ -25,7 +25,7 @@ import {
   type ArtifactSelection,
 } from '@/lib/artifacts/artifactTree'
 import { useBreakpoint } from '@/lib/composables/useBreakpoint'
-import { groupByRun } from '@/lib/run/artifactGroups'
+import { groupBySession } from '@/lib/conversation/artifactGroups'
 import type { Artifact } from '@/lib/shared/types'
 
 type MobileStep = 'list' | 'preview'
@@ -123,10 +123,10 @@ const treeTotal = computed(() => tree.value?.count ?? 0)
 const selection = computed(() => resolveArtifactSelection(tree.value, selectionFromQuery(route.query)))
 const activeKey = computed(() => selectionTreeKey(selection.value))
 const selectionInfo = computed(() => describeSelection(tree.value, selection.value, treeLabels.value))
-const listTitle = computed(() => t('pages.artifacts.runGroups', { n: pageTotal.value }))
+const listTitle = computed(() => t('pages.artifacts.sessionGroups', { n: pageTotal.value }))
 const pageSummary = computed(() => t('pages.artifacts.pageSummary', { page: page.value, pages: Math.max(1, Math.ceil(pageTotal.value / PAGE_SIZE)) }))
 
-const runSections = computed(() => groupByRun(pageArtifacts.value))
+const sessionSections = computed(() => groupBySession(pageArtifacts.value))
 
 const firstLoad = computed(() => treeLoading.value && !tree.value)
 const noArtifacts = computed(() => !treeLoading.value && !treeFailed.value && !treeTotal.value)
@@ -187,7 +187,7 @@ async function loadPage({ showLoading = true, dropOnFail = false }: { showLoadin
   try {
     const data = await api.listArtifacts({
       ...selectionScope(sel),
-      groupBy: 'run',
+      groupBy: 'session',
       q: searchQ.value || undefined,
       page: page.value,
       pageSize: PAGE_SIZE,
@@ -307,17 +307,17 @@ watch(pageArtifacts, (list) => {
 })
 
 watch(
-  () => activeArtifact.value?.runId,
-  async (runId) => {
+  () => activeArtifact.value?.sessionId,
+  async (sessionId) => {
     previewArtifacts.value = []
-    if (!runId) return
+    if (!sessionId) return
     try {
-      const run = await api.getSoloResources(runId)
-      if (activeArtifact.value?.runId !== runId) return
-      previewArtifacts.value = Array.isArray(run.artifacts) ? run.artifacts : []
+      const resources = await api.getSoloResources(sessionId)
+      if (activeArtifact.value?.sessionId !== sessionId) return
+      previewArtifacts.value = Array.isArray(resources.artifacts) ? resources.artifacts : []
     } catch {
-      if (activeArtifact.value?.runId !== runId) return
-      previewArtifacts.value = pageArtifacts.value.filter((a) => a.runId === runId)
+      if (activeArtifact.value?.sessionId !== sessionId) return
+      previewArtifacts.value = pageArtifacts.value.filter((a) => a.sessionId === sessionId)
     }
   },
 )
@@ -426,7 +426,7 @@ onBeforeUnmount(() => {
             </div>
             <Transition v-else name="ui-fade" mode="out-in">
               <div :key="activeKey" class="flex min-h-0 flex-1 flex-col">
-                <ArtifactList ref="artifactListRef" :artifacts="pageArtifacts" :run-sections="runSections" :active-id="activeArtifact?.id" scope="platform" server-search :search="searchText" :group-total="pageTotal" :header-title="listTitle" hide-count hide-search :empty-text="t('pages.artifacts.emptySelection')" class="min-h-0 flex-1" @select="selectArtifact" />
+                <ArtifactList ref="artifactListRef" :artifacts="pageArtifacts" :session-sections="sessionSections" :active-id="activeArtifact?.id" scope="platform" server-search :search="searchText" :group-total="pageTotal" :header-title="listTitle" hide-count hide-search :empty-text="t('pages.artifacts.emptySelection')" class="min-h-0 flex-1" @select="selectArtifact" />
                 <Pagination v-if="pageTotal > PAGE_SIZE" v-model:page="page" :page-size="PAGE_SIZE" :total="pageTotal" :summary-override="pageSummary" class="shrink-0" />
               </div>
             </Transition>
@@ -436,7 +436,7 @@ onBeforeUnmount(() => {
               <div class="mb-3 h-6 w-48 animate-pulse rounded bg-elevated" />
               <div class="h-64 w-full animate-pulse rounded-md bg-elevated" />
             </div>
-            <ArtifactPreview v-else :artifact="activeArtifact" scope="platform" :artifacts="previewArtifacts" :run-id="activeArtifact?.runId" @deleted="onArtifactDeleted" />
+            <ArtifactPreview v-else :artifact="activeArtifact" scope="platform" :artifacts="previewArtifacts" :session-id="activeArtifact?.sessionId" @deleted="onArtifactDeleted" />
           </div>
         </div>
       </template>

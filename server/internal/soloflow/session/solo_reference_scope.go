@@ -10,7 +10,7 @@ import (
 
 // ReferenceScope stands in for a Solo session outside Solo: the sender, the
 // Agent, and the repositories that GitHub search covers with their own
-// credentials. Workflow launches and run chats build one per request.
+// credentials.
 func ReferenceScope(user, agentName string, repos []models.SessionRepo) refapi.Scope {
 	scope := refapi.Scope{UserID: user, AgentName: strings.TrimSpace(agentName)}
 	for _, r := range repos {

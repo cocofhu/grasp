@@ -39,7 +39,7 @@ type Page = {
 }
 
 const opened: Window[] = []
-type EmbedReply = { origin: string; runId: string; nodeId: string; ticket?: string; kind?: string } | null
+type EmbedReply = { origin: string; sessionId: string; ticket?: string; kind?: string } | null
 
 function openPage(
   body: string,
@@ -141,7 +141,7 @@ describe('preview-pick.js copies', () => {
 
 describe('preview-pick.js without a ticket', () => {
   const body = '<main><h2 class="t">Choose   your\n plan</h2><p>a</p></main>'
-  const saved = JSON.stringify({ origin: GRASP, run: 'run-1', node: 'ap1', open: false })
+  const saved = JSON.stringify({ origin: GRASP, sessionId: 'run-1', open: false })
 
   it('shows Pick and Chat disabled, with a hint to reopen from the preview page', async () => {
     const p = openPage(body)
@@ -221,8 +221,8 @@ describe('preview-pick.js without a ticket', () => {
 
 describe('preview-pick.js chat drawer', () => {
   const body = '<main><h2>Plan</h2><button id="buy">Buy</button></main>'
-  const hash = '#__grasp_embed&run=run-1&node=ap1&ticket=tk1'
-  const reply = { kind: 'solo', origin: GRASP, runId: 'run-1', nodeId: 'ap1' }
+  const hash = '#__grasp_embed&sessionId=run-1&ticket=tk1'
+  const reply = { kind: 'solo', origin: GRASP, sessionId: 'run-1' }
 
   it('picks once from the composer, restoring the same drawer on selection or Escape', async () => {
     const p = openPage(body, { hash, embedReply: reply })
@@ -288,16 +288,15 @@ describe('preview-pick.js chat drawer', () => {
     const p = openPage(body, { hash, embedReply: reply })
     expect(p.win.location.hash).toBe('')
     expect(JSON.parse(p.win.sessionStorage.getItem('__grasp_embed_pending') || '{}')).toMatchObject({
-      run: 'run-1',
-      node: 'ap1',
+      sessionId: 'run-1',
       ticket: 'tk1',
     })
     await settle()
-    expect(p.fetched).toEqual(['http://10.0.0.5:5173/__grasp/embed-origin?ticket=tk1&node=ap1'])
-    expect(p.frame()?.getAttribute('src')).toBe(`${GRASP}/embed/runs/run-1/nodes/ap1/chat#ticket=tk1&theme=dark`)
+    expect(p.fetched).toEqual(['http://10.0.0.5:5173/__grasp/embed-origin?ticket=tk1&sessionId=run-1'])
+    expect(p.frame()?.getAttribute('src')).toBe(`${GRASP}/embed/sessions/run-1/chat#ticket=tk1&theme=dark`)
     expect(p.chatButton().hidden).toBe(false)
     expect(p.drawerOpen()).toBe(true)
-    expect(JSON.parse(p.win.localStorage.getItem('__grasp_embed') || '{}')).toMatchObject({ origin: GRASP, run: 'run-1', node: 'ap1' })
+    expect(JSON.parse(p.win.localStorage.getItem('__grasp_embed') || '{}')).toMatchObject({ origin: GRASP, sessionId: 'run-1' })
     expect(p.win.localStorage.getItem('__grasp_embed')).not.toContain('tk1')
     expect(p.win.sessionStorage.getItem('__grasp_embed_pending')).toContain('tk1')
     p.drawerReady()
@@ -312,13 +311,13 @@ describe('preview-pick.js chat drawer', () => {
     const next = openPage(body, { pending: pending || '', embedReply: reply })
     await settle()
     expect(next.win.location.hash).toBe('')
-    expect(next.fetched).toEqual(['http://10.0.0.5:5173/__grasp/embed-origin?ticket=tk1&node=ap1'])
-    expect(next.frame()?.getAttribute('src')).toBe(`${GRASP}/embed/runs/run-1/nodes/ap1/chat#ticket=tk1&theme=dark`)
+    expect(next.fetched).toEqual(['http://10.0.0.5:5173/__grasp/embed-origin?ticket=tk1&sessionId=run-1'])
+    expect(next.frame()?.getAttribute('src')).toBe(`${GRASP}/embed/sessions/run-1/chat#ticket=tk1&theme=dark`)
     expect(next.drawerOpen()).toBe(true)
   })
 
   it('does not fall back to a saved owner drawer when a shared ticket fails', async () => {
-    const savedEmbed = JSON.stringify({ origin: GRASP, run: 'run-1', node: 'ap1', open: true })
+    const savedEmbed = JSON.stringify({ origin: GRASP, sessionId: 'run-1', open: true })
     const p = openPage(body, { hash, embedReply: { ...reply, kind: 'app-preview' }, savedEmbed })
     await settle()
     expect(p.frame()).toBeNull()
@@ -327,7 +326,7 @@ describe('preview-pick.js chat drawer', () => {
   })
 
   it('stays without a drawer when Grasp does not vouch for the ticket', async () => {
-    for (const bad of [null, { ...reply, runId: 'run-2' }, { ...reply, origin: 'https://grasp.example/x' }]) {
+    for (const bad of [null, { ...reply, sessionId: 'run-2' }, { ...reply, origin: 'https://grasp.example/x' }]) {
       const p = openPage(body, { hash, embedReply: bad })
       await settle()
       expect(p.frame(), JSON.stringify(bad)).toBeNull()
@@ -337,11 +336,11 @@ describe('preview-pick.js chat drawer', () => {
   })
 
   it('reopens the saved drawer on a later page load without a ticket', async () => {
-    const saved = JSON.stringify({ origin: GRASP, run: 'run-1', node: 'ap1', open: false })
+    const saved = JSON.stringify({ origin: GRASP, sessionId: 'run-1', open: false })
     const p = openPage(body, { savedEmbed: saved })
     await settle()
     expect(p.fetched).toEqual([])
-    expect(p.frame()?.getAttribute('src')).toBe(`${GRASP}/embed/runs/run-1/nodes/ap1/chat#theme=dark`)
+    expect(p.frame()?.getAttribute('src')).toBe(`${GRASP}/embed/sessions/run-1/chat#theme=dark`)
     expect(p.drawerOpen()).toBe(false)
     p.chatButton().click()
     expect(p.drawerOpen()).toBe(true)
@@ -399,7 +398,7 @@ describe('preview-pick.js chat drawer', () => {
     await settle()
     const drawerEl = p.shadow.querySelector('[data-role="drawer"]') as HTMLElement
     const themeBtn = p.shadow.querySelector('[data-role="drawer-theme"]') as HTMLButtonElement
-    expect(p.frame()?.getAttribute('src')).toBe(`${GRASP}/embed/runs/run-1/nodes/ap1/chat#ticket=tk1&theme=light`)
+    expect(p.frame()?.getAttribute('src')).toBe(`${GRASP}/embed/sessions/run-1/chat#ticket=tk1&theme=light`)
     expect(drawerEl.classList.contains('light')).toBe(true)
     expect(themeBtn.getAttribute('aria-label')).toBe('Switch to dark')
     const inbox = p.drawerReady()
@@ -415,11 +414,11 @@ describe('preview-pick.js chat drawer', () => {
 
 describe('preview-pick.js language', () => {
   const body = '<main><h2>Plan</h2></main>'
-  const reply = { kind: 'solo', origin: GRASP, runId: 'run-1', nodeId: 'ap1' }
+  const reply = { kind: 'solo', origin: GRASP, sessionId: 'run-1' }
   const toggleText = (p: Page) => (p.shadow.querySelector('[data-role="toggle"]') as HTMLElement).textContent
 
   it('uses the Grasp language from the ticket fragment over the browser language and keeps it', async () => {
-    const p = openPage(body, { hash: '#__grasp_embed&run=run-1&node=ap1&ticket=tk1&lang=zh-CN', embedReply: reply })
+    const p = openPage(body, { hash: '#__grasp_embed&sessionId=run-1&ticket=tk1&lang=zh-CN', embedReply: reply })
     expect(toggleText(p)).toBe('取点')
     await settle()
     expect(JSON.parse(p.win.localStorage.getItem('__grasp_embed') || '{}').lang).toBe('zh-CN')
@@ -432,7 +431,7 @@ describe('preview-pick.js language', () => {
   })
 
   it('switches the toolbar when the drawer reports the Grasp language', async () => {
-    const p = openPage(body, { hash: '#__grasp_embed&run=run-1&node=ap1&ticket=tk1', embedReply: reply })
+    const p = openPage(body, { hash: '#__grasp_embed&sessionId=run-1&ticket=tk1', embedReply: reply })
     await settle()
     p.drawerReady()
     expect(toggleText(p)).toBe('Pick')
@@ -449,8 +448,8 @@ describe('preview-pick.js language', () => {
 
 describe('preview-pick.js artifact modal', () => {
   const body = '<main><h2>Plan</h2><button id="buy">Buy</button></main>'
-  const hash = '#__grasp_embed&run=run-1&node=ap1&ticket=tk1'
-  const reply = { kind: 'solo', origin: GRASP, runId: 'run-1', nodeId: 'ap1' }
+  const hash = '#__grasp_embed&sessionId=run-1&ticket=tk1'
+  const reply = { kind: 'solo', origin: GRASP, sessionId: 'run-1' }
 
   it('keeps Artifact disabled until the chat drawer session is ready', async () => {
     const p = openPage(body, { hash, embedReply: reply })
@@ -472,7 +471,7 @@ describe('preview-pick.js artifact modal', () => {
     expect(p.artifactOpen()).toBe(true)
     expect(p.artifactButton().getAttribute('aria-expanded')).toBe('true')
     expect(p.artifactFrame()?.getAttribute('src')).toBe(
-      `${GRASP}/embed/runs/run-1/nodes/ap1/artifacts#theme=dark`,
+      `${GRASP}/embed/sessions/run-1/artifacts#theme=dark`,
     )
     expect(p.drawerOpen()).toBe(true)
     expect(p.frame()?.getAttribute('src')).toContain('/chat#')
@@ -742,9 +741,9 @@ describe('preview-pick.js artifact modal', () => {
 
 describe('preview-pick.js floating chat window', () => {
   const body = '<main><h2>Plan</h2><button id="buy">Buy</button></main>'
-  const hash = '#__grasp_embed&run=run-1&node=ap1&ticket=tk1'
-  const reply = { kind: 'solo', origin: GRASP, runId: 'run-1', nodeId: 'ap1' }
-  const savedBase = { origin: GRASP, run: 'run-1', node: 'ap1', open: true, theme: 'dark' }
+  const hash = '#__grasp_embed&sessionId=run-1&ticket=tk1'
+  const reply = { kind: 'solo', origin: GRASP, sessionId: 'run-1' }
+  const savedBase = { origin: GRASP, sessionId: 'run-1', open: true, theme: 'dark' }
 
   function geom(p: Page) {
     const el = p.shadow.querySelector('[data-role="drawer"]') as HTMLElement
@@ -1101,8 +1100,8 @@ describe('preview-pick.js floating chat window', () => {
 
 describe('preview-pick.js image preview window', () => {
   const body = '<main><h2>Plan</h2><button id="buy">Buy</button></main>'
-  const hash = '#__grasp_embed&run=run-1&node=ap1&ticket=tk1&lang=zh-CN'
-  const reply = { kind: 'solo', origin: GRASP, runId: 'run-1', nodeId: 'ap1' }
+  const hash = '#__grasp_embed&sessionId=run-1&ticket=tk1&lang=zh-CN'
+  const reply = { kind: 'solo', origin: GRASP, sessionId: 'run-1' }
   const secret = 'https://secret.example/pixel.png?token=s3cret'
 
   function setView(p: Page, w: number, h: number) {
@@ -1182,7 +1181,7 @@ describe('preview-pick.js image preview window', () => {
     expect(p.shadow.querySelectorAll('[data-role="image-modal"]')).toHaveLength(1)
     expect(p.shadow.querySelector('[data-role="image-title"]')?.textContent).toBe('图片预览 · image.png')
     const frame = p.shadow.querySelector('[data-role="image-modal"] iframe') as HTMLIFrameElement
-    expect(frame.getAttribute('src')).toBe(`${GRASP}/embed/runs/run-1/nodes/ap1/image#theme=dark`)
+    expect(frame.getAttribute('src')).toBe(`${GRASP}/embed/sessions/run-1/image#theme=dark`)
     expect(frame.getAttribute('src')).not.toContain('secret')
     expect(p.shadow.textContent || '').not.toContain('s3cret')
     expect(p.shadow.textContent || '').not.toContain('secret.example')
@@ -1347,7 +1346,7 @@ describe('preview-pick.js image preview window', () => {
   })
 
   it('follows the chat card theme and language without closing', async () => {
-    const p = await ready('#__grasp_embed&run=run-1&node=ap1&ticket=tk1&theme=light')
+    const p = await ready('#__grasp_embed&sessionId=run-1&ticket=tk1&theme=light')
     openImage(p, 'image.png')
     const head = p.shadow.querySelector('[data-role="image-head"]') as HTMLElement
     const cs = () => p.win.getComputedStyle(head as unknown as Element)
@@ -1410,7 +1409,7 @@ describe('preview-pick.js image preview window', () => {
     expect(p.shadow.querySelector('[data-role="demo-title"]')?.textContent).toBe('窗口放大查看 · 方案 B')
     expect(p.shadow.textContent || '').not.toContain('secret-demo')
     const frame = modal.querySelector('iframe') as HTMLIFrameElement
-    expect(frame.getAttribute('src')).toBe(`${GRASP}/embed/runs/run-1/nodes/ap1/demo#theme=dark`)
+    expect(frame.getAttribute('src')).toBe(`${GRASP}/embed/sessions/run-1/demo#theme=dark`)
     expect(frame.getAttribute('src')).not.toContain('secret')
     openDemo(p, '方案 C', { html: '<p>other-secret</p>' })
     expect(p.shadow.querySelectorAll('[data-role="demo-modal"]')).toHaveLength(1)

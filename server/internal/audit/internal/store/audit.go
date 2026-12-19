@@ -24,7 +24,7 @@ func (s *Store) Insert(event api.Event, createdAt time.Time) error {
 		ID: event.ID, OccurredAt: event.OccurredAt, Actor: event.Actor,
 		Unattributable: event.Unattributable, CallerKind: models.CallerKind(event.CallerKind),
 		Action: event.Action, ResourceType: event.ResourceType, ResourceID: event.ResourceID,
-		RunID: event.RunID, NodeID: event.NodeID, Outcome: models.AuditOutcome(event.Outcome),
+		SessionID: event.SessionID, Outcome: models.AuditOutcome(event.Outcome),
 		Summary: event.Summary, Payload: event.Payload, CreatedAt: createdAt,
 	}
 	return s.db.For(context.Background()).Create(&row).Error
@@ -37,8 +37,8 @@ func events(rows []models.AuditEvent) []api.Event {
 			ID: row.ID, OccurredAt: row.OccurredAt, Actor: row.Actor,
 			Unattributable: row.Unattributable, CallerKind: string(row.CallerKind),
 			Action: row.Action, ResourceType: row.ResourceType, ResourceID: row.ResourceID,
-			Resource: resourceLabel(row.ResourceType, row.ResourceID), RunID: row.RunID,
-			NodeID: row.NodeID, Outcome: string(row.Outcome), Summary: row.Summary, Payload: row.Payload,
+			Resource: resourceLabel(row.ResourceType, row.ResourceID), SessionID: row.SessionID,
+			Outcome: string(row.Outcome), Summary: row.Summary, Payload: row.Payload,
 		})
 	}
 	return out
@@ -134,10 +134,10 @@ func (s *Store) ListAllMatching(f api.Filter, limit int) ([]api.Event, error) {
 	return events(items), nil
 }
 
-// ListFacets returns Run list (time window) and nodes/resources for an optional Run.
+// ListFacets returns Session list (time window) and resources for an optional Session.
 func (s *Store) ListFacets(f api.Filter) (api.Facets, error) {
 	empty := api.Facets{
-		Runs: []api.FacetRun{}, Nodes: []api.FacetNode{},
+		Sessions:  []api.FacetSession{},
 		Resources: []api.FacetResource{},
 	}
 	if s == nil || s.db.For(context.Background()) == nil {
@@ -145,33 +145,29 @@ func (s *Store) ListFacets(f api.Filter) (api.Facets, error) {
 	}
 	base := api.Filter{From: f.From, To: f.To}
 
-	runs, err := s.listFacetRuns(base)
+	sessions, err := s.listFacetSessions(base)
 	if err != nil {
 		return empty, err
 	}
 
 	scope := base
-	scope.RunID = strings.TrimSpace(f.RunID)
-	nodes, err := s.listFacetNodes(scope)
-	if err != nil {
-		return empty, err
-	}
+	scope.SessionID = strings.TrimSpace(f.SessionID)
 	resources, err := s.listFacetResources(scope)
 	if err != nil {
 		return empty, err
 	}
 
 	return api.Facets{
-		Runs: runs, Nodes: nodes, Resources: resources,
+		Sessions: sessions, Resources: resources,
 	}, nil
 }
 
-func (s *Store) listFacetRuns(base api.Filter) ([]api.FacetRun, error) {
+func (s *Store) listFacetSessions(base api.Filter) ([]api.FacetSession, error) {
 	var events []models.AuditEvent
 	// Newest-first scan then de-dupe: avoids dialect issues with MAX()+Scan into time.Time.
 	err := s.applyFilter(s.db.For(context.Background()).Model(&models.AuditEvent{}), base).
-		Where("run_id <> ''").
-		Select("run_id, occurred_at").
+		Where("session_id <> ''").
+		Select("session_id, occurred_at").
 		Order("occurred_at desc").
 		Limit(3000).
 		Find(&events).Error
@@ -179,34 +175,28 @@ func (s *Store) listFacetRuns(base api.Filter) ([]api.FacetRun, error) {
 		return nil, err
 	}
 	seen := map[string]bool{}
-	out := make([]api.FacetRun, 0)
+	out := make([]api.FacetSession, 0)
 	for _, ev := range events {
-		id := strings.TrimSpace(ev.RunID)
+		id := strings.TrimSpace(ev.SessionID)
 		if id == "" || seen[id] {
 			continue
 		}
 		seen[id] = true
-		run := api.FacetRun{RunID: id, Label: ev.OccurredAt.Local().Format("2006-01-02 15:04") + " · " + shortRunID(id)}
-		run.Failed, run.MCP = s.runFacetOutcome(base, id)
-		out = append(out, run)
+		session := api.FacetSession{SessionID: id, Label: ev.OccurredAt.Local().Format("2006-01-02 15:04") + " · " + shortSessionID(id)}
+		session.Failed, session.MCP = s.sessionFacetOutcome(base, id)
+		out = append(out, session)
 	}
 	return out, nil
 }
 
-func shortRunID(id string) string {
-	short := id
-	if strings.HasPrefix(short, "run-") && len(short) > 4 {
-		short = short[4:]
-	}
-	if len(short) > 8 {
-		short = short[:8]
-	}
-	return short
+func shortSessionID(id string) string {
+	id = strings.TrimPrefix(id, models.SoloSessionPrefix)
+	return id[:min(len(id), 8)]
 }
 
-func (s *Store) runFacetOutcome(base api.Filter, runID string) (failed, hasMCP bool) {
+func (s *Store) sessionFacetOutcome(base api.Filter, sessionID string) (failed, hasMCP bool) {
 	f := base
-	f.RunID = runID
+	f.SessionID = sessionID
 	var mcp, fail int64
 	db := s.db.For(context.Background())
 	_ = s.applyFilter(db.Model(&models.AuditEvent{}), f).
@@ -216,27 +206,6 @@ func (s *Store) runFacetOutcome(base api.Filter, runID string) (failed, hasMCP b
 		Where("outcome = ?", models.AuditOutcomeFail).
 		Count(&fail).Error
 	return fail > 0, mcp > 0
-}
-
-func (s *Store) listFacetNodes(f api.Filter) ([]api.FacetNode, error) {
-	if strings.TrimSpace(f.RunID) == "" {
-		return []api.FacetNode{}, nil
-	}
-	var ids []string
-	err := s.applyFilter(s.db.For(context.Background()).Model(&models.AuditEvent{}), f).
-		Where("node_id <> '' AND node_id <> ?", "run").
-		Select("node_id").
-		Group("node_id").
-		Order("node_id asc").
-		Pluck("node_id", &ids).Error
-	if err != nil {
-		return nil, err
-	}
-	out := make([]api.FacetNode, 0, len(ids))
-	for _, id := range ids {
-		out = append(out, api.FacetNode{NodeID: id, Label: id})
-	}
-	return out, nil
 }
 
 func (s *Store) listFacetResources(f api.Filter) ([]api.FacetResource, error) {
@@ -294,11 +263,8 @@ func (s *Store) applyFilter(q *gorm.DB, f api.Filter) *gorm.DB {
 			q = q.Where("action = ? OR action"+like, act, act+".%")
 		}
 	}
-	if runID := strings.TrimSpace(f.RunID); runID != "" {
-		q = q.Where("run_id = ?", runID)
-	}
-	if nodeID := strings.TrimSpace(f.NodeID); nodeID != "" {
-		q = q.Where("node_id = ?", nodeID)
+	if sessionID := strings.TrimSpace(f.SessionID); sessionID != "" {
+		q = q.Where("session_id = ?", sessionID)
 	}
 	resourceMatch := "resource_type" + like + " OR resource_id" + like + " OR summary" + like
 	if res := strings.TrimSpace(f.Resource); res != "" {

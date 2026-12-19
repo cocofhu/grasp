@@ -12,32 +12,32 @@ import (
 )
 
 // ReferenceReader reads context the user explicitly attached to the
-// current Solo session or workflow run with @. The provider authorizes every
+// current session with @. The provider authorizes every
 // read.
 type ReferenceReader interface {
-	ReadReference(runID, refID string, req ConversationHistoryRequest) (ConversationHistoryPage, error)
+	ReadReference(sessionID, refID string, req ConversationHistoryRequest) (ConversationHistoryPage, error)
 }
 
 type ReferenceArtifact = conversationwire.ReferenceArtifact
 
 // ResolveArtifactReference authorizes downloading the pinned artifact revision
 // through a live destination token and a reference attached to that destination.
-func (h *Host) ResolveArtifactReference(runID, token, refID string) (string, int, error) {
-	if !h.authorize(runID, token) {
+func (h *Host) ResolveArtifactReference(sessionID, token, refID string) (string, int, error) {
+	if !h.authorize(sessionID, token) {
 		return "", 0, ErrUnauthorized
 	}
-	l := h.ActiveLanguage(runID)
+	l := h.ActiveLanguage(sessionID)
 	reader, ok := h.referenceReader().(interface {
-		ResolveArtifactReference(l lang.Tag, runID, refID string) (string, int, error)
+		ResolveArtifactReference(l lang.Tag, sessionID, refID string) (string, int, error)
 	})
 	if !ok {
 		return "", 0, errors.New(prompts.Text(l, prompts.ToolReferenceUnavailable, nil))
 	}
-	return reader.ResolveArtifactReference(l, runID, refID)
+	return reader.ResolveArtifactReference(l, sessionID, refID)
 }
 
 // ReferenceHintError answers a read_reference call for a reference the Agent
-// reads itself (GitHub): the hint carries the commands to run instead.
+// reads itself (GitHub): the hint carries the commands to session instead.
 type ReferenceHintError = conversationwire.ReferenceHintError
 
 // referenceReader returns the configured provider when it also reads
@@ -50,13 +50,13 @@ func (h *Host) referenceReader() ReferenceReader {
 	return reader
 }
 
-func (h *Host) readReference(runID, token string, args map[string]any) (string, bool) {
-	if !h.authorize(runID, token) {
-		return "read_reference failed: " + h.message(runID, ErrUnauthorized), true
+func (h *Host) readReference(sessionID, token string, args map[string]any) (string, bool) {
+	if !h.authorize(sessionID, token) {
+		return "read_reference failed: " + h.message(sessionID, ErrUnauthorized), true
 	}
 	reader := h.referenceReader()
 	if reader == nil {
-		return "read_reference failed: " + prompts.Text(h.ActiveLanguage(runID), prompts.ToolReferenceUnavailable, nil), true
+		return "read_reference failed: " + prompts.Text(h.ActiveLanguage(sessionID), prompts.ToolReferenceUnavailable, nil), true
 	}
 	for key := range args {
 		if key != string(historyArgRef) && key != string(historyArgView) && key != string(historyArgCursor) && key != string(historyArgLimit) {
@@ -68,7 +68,7 @@ func (h *Host) readReference(runID, token string, args map[string]any) (string, 
 		return "read_reference failed: ref is required", true
 	}
 	req := ConversationHistoryRequest{View: models.ConversationHistoryView(asString(args["view"])), Cursor: asString(args["cursor"]), Limit: asInt(args["limit"]),
-		Language: h.ActiveLanguage(runID)}
+		Language: h.ActiveLanguage(sessionID)}
 	if req.View == models.ConversationHistoryViewUnset {
 		req.View = models.ConversationHistoryViewSummary
 	}
@@ -81,17 +81,17 @@ func (h *Host) readReference(runID, token string, args map[string]any) (string, 
 	if req.Limit < 1 || req.Limit > 50 {
 		return "read_reference failed: limit must be between 1 and 50", true
 	}
-	page, err := reader.ReadReference(runID, ref, req)
+	page, err := reader.ReadReference(sessionID, ref, req)
 	if err != nil {
 		var hint *ReferenceHintError
 		if errors.As(err, &hint) {
 			return hint.Hint, false
 		}
-		return "read_reference failed: " + h.message(runID, err), true
+		return "read_reference failed: " + h.message(sessionID, err), true
 	}
 	data, err := json.Marshal(page)
 	if err != nil {
-		return "read_reference failed: " + h.message(runID, err), true
+		return "read_reference failed: " + h.message(sessionID, err), true
 	}
 	return string(data), false
 }

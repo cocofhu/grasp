@@ -25,15 +25,15 @@ func TestPackSessionArtifacts(t *testing.T) {
 		Title: "给产物页加打包下载", CreatedAt: now,
 	})
 	h.db.Create(&models.Artifact{
-		ID: "art-pack-md", RunID: "session-pack-1", SessionID: "session-pack-1", NodeID: "solo",
+		ID: "art-pack-md", SessionID: "session-pack-1",
 		Name: "plan.json", Kind: "json", Content: `{"ok":true}`, SizeBytes: 10, CreatedAt: now,
 	})
 	h.db.Create(&models.Artifact{
-		ID: "art-pack-img", RunID: "session-pack-1", SessionID: "session-pack-1", NodeID: "solo",
+		ID: "art-pack-img", SessionID: "session-pack-1",
 		Name: "shot.png", Kind: "image", Content: b64, SizeBytes: len(b64), CreatedAt: now.Add(time.Second),
 	})
 	h.db.Create(&models.Artifact{
-		ID: "art-pack-evil", RunID: "session-pack-1", SessionID: "session-pack-1", NodeID: "solo",
+		ID: "art-pack-evil", SessionID: "session-pack-1",
 		Name: "../escape/report.md", Kind: "markdown", Content: "safe", SizeBytes: 4, CreatedAt: now.Add(2 * time.Second),
 	})
 

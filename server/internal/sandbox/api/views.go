@@ -4,12 +4,12 @@ import "time"
 
 // View carries the public sandbox record and its current gateway observation.
 type View struct {
-	ProjectID         *string           `json:"projectId,omitempty"`
-	ProjectOwner      string            `json:"-"`
-	ID                uint              `json:"id"`
-	Name              string            `json:"name"`
-	Profile           string            `json:"profile"`
-	Purpose           string            `json:"purpose"`
+	ProjectID    *string `json:"projectId,omitempty"`
+	ProjectOwner string  `json:"-"`
+	ID           uint    `json:"id"`
+	Name         string  `json:"name"`
+	Profile      string  `json:"profile"`
+
 	Status            string            `json:"status"`
 	RepoURL           string            `json:"repoUrl,omitempty"`
 	Error             string            `json:"error,omitempty"`

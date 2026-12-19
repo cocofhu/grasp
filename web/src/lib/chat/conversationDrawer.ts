@@ -4,7 +4,7 @@ import { reactive } from 'vue'
 type ConversationDrawerMode = 'resources' | 'artifacts' | null
 
 interface ConversationDrawerEntry {
-  /** Sandbox-stage hosts opt in; embed and gate approval leave this false. */
+  /** Sandbox-stage hosts opt in; embedded chats leave this false. */
   split: boolean
   mode: ConversationDrawerMode
   /** Bumped when the conversation changes so the stage drops the previous preview. */
@@ -87,13 +87,13 @@ export function writeArtifactPanelOpen(open: boolean, mode?: RememberedPanelMode
   saveMemory(memory)
 }
 
-function keyOf(runId?: string | null): string {
-  return String(runId || '').trim()
+function keyOf(sessionId?: string | null): string {
+  return String(sessionId || '').trim()
 }
 
-/** Shared drawer state for a run. The stage and the conversation shell are not in one inject tree. */
-export function ensureConversationDrawer(runId?: string | null): ConversationDrawerEntry | null {
-  const id = keyOf(runId)
+/** Shared drawer state for a session. The stage and the conversation shell are not in one inject tree. */
+export function ensureConversationDrawer(sessionId?: string | null): ConversationDrawerEntry | null {
+  const id = keyOf(sessionId)
   if (!id) return null
   let entry = drawers.get(id)
   if (!entry) {
@@ -103,8 +103,8 @@ export function ensureConversationDrawer(runId?: string | null): ConversationDra
   return entry ?? null
 }
 
-export function peekConversationDrawer(runId?: string | null): ConversationDrawerEntry | null {
-  const id = keyOf(runId)
+export function peekConversationDrawer(sessionId?: string | null): ConversationDrawerEntry | null {
+  const id = keyOf(sessionId)
   if (!id) return null
   return drawers.get(id) ?? null
 }

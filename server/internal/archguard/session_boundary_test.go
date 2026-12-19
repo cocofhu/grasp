@@ -1,12 +1,8 @@
 package archguard
 
 import (
-	"go/ast"
-	"go/types"
-	"maps"
 	"path"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 
@@ -14,71 +10,27 @@ import (
 )
 
 const (
-	enginePackage   = coreImportPrefix + "internal/engine"
-	sessionExecutor = coreImportPrefix + "internal/engine/internal/sessionexec"
-	sessionBridge   = "internal/engine/session_execution.go"
-	gatewayPackage  = coreImportPrefix + "internal/sandboxgw"
+	queuePackage   = coreImportPrefix + "internal/chatsession"
+	wirePackage    = coreImportPrefix + "internal/conversationwire"
+	gatewayPackage = coreImportPrefix + "internal/sandboxgw"
 )
 
-// inspectSessionSandboxBoundary checks every engine package and all paths
-// from the scheduler and executor to sandbox management.
-func inspectSessionSandboxBoundary(root string, packages []*packages.Package) []finding {
+// Queue persistence and conversation data must remain independent of sandbox management.
+func inspectSessionSandboxBoundary(packages []*packages.Package) []finding {
 	imports := make(map[string][]string)
-	origins := make(map[string]string)
 	for _, pkg := range packages {
-		if pkg.PkgPath == enginePackage || strings.HasPrefix(pkg.PkgPath, enginePackage+"/") {
-			origins[pkg.PkgPath] = strings.TrimPrefix(pkg.PkgPath, coreImportPrefix)
+		for dep := range pkg.Imports {
+			imports[pkg.PkgPath] = append(imports[pkg.PkgPath], dep)
 		}
-		for _, file := range pkg.Syntax {
-			var dependencies []string
-			for _, spec := range file.Imports {
-				dep, _ := strconv.Unquote(spec.Path.Value)
-				dependencies = append(dependencies, dep)
-			}
-			imports[pkg.PkgPath] = append(imports[pkg.PkgPath], dependencies...)
-			if within(root, pkg.Fset.Position(file.Package).Filename) == sessionBridge {
-				origins[sessionBridge] = sessionBridge
-				imports[sessionBridge] = append(dependencies, selectedFieldPackages(file, pkg)...)
-			}
-		}
+		slices.Sort(imports[pkg.PkgPath])
 	}
 	var findings []finding
-	for _, start := range slices.Sorted(maps.Keys(origins)) {
-		if route := sandboxGatewayRoute(imports, start); len(route) != 0 {
-			findings = append(findings, finding{
-				location: origins[start],
-				detail:   "workflow session execution reaches sandbox gateway management: " + strings.Join(route, " -> "),
-			})
+	for _, start := range []string{queuePackage, wirePackage} {
+		if route := sandboxGatewayRoute(imports, start); len(route) > 0 {
+			findings = append(findings, finding{location: strings.TrimPrefix(start, coreImportPrefix), detail: "conversation data reaches sandbox gateway management: " + strings.Join(route, " -> ")})
 		}
 	}
 	return findings
-}
-
-// selectedFieldPackages catches access to the legacy runtime provider through
-// an Engine field, which does not require an import in the dispatch file.
-func selectedFieldPackages(file *ast.File, pkg *packages.Package) []string {
-	var imports []string
-	ast.Inspect(file, func(n ast.Node) bool {
-		selector, ok := n.(*ast.SelectorExpr)
-		if !ok {
-			return true
-		}
-		field, ok := pkg.TypesInfo.Uses[selector.Sel].(*types.Var)
-		if !ok || !field.IsField() {
-			return true
-		}
-		typ := types.Unalias(field.Type())
-		if ptr, ok := typ.(*types.Pointer); ok {
-			typ = types.Unalias(ptr.Elem())
-		}
-		if named, ok := typ.(*types.Named); ok && named.Obj().Pkg() != nil {
-			if from := named.Obj().Pkg().Path(); from != pkg.PkgPath {
-				imports = append(imports, from)
-			}
-		}
-		return true
-	})
-	return imports
 }
 
 func sandboxGatewayRoute(imports map[string][]string, start string) []string {
@@ -104,9 +56,9 @@ func sandboxGatewayRoute(imports map[string][]string, start string) []string {
 	return nil
 }
 
-func TestWorkflowSessionSandboxBoundary(t *testing.T) {
+func TestSessionSandboxBoundary(t *testing.T) {
 	runtime := coreImportPrefix + "internal/runtime"
-	port := coreImportPrefix + "internal/engine/api"
+	port := coreImportPrefix + "internal/solo/api"
 	preview := coreImportPrefix + "internal/sandbox/api/previewbinding"
 	for _, tc := range []struct {
 		name    string
@@ -114,13 +66,11 @@ func TestWorkflowSessionSandboxBoundary(t *testing.T) {
 		imports map[string][]string
 		want    []string
 	}{
-		{"scheduler through runtime", enginePackage, map[string][]string{enginePackage: {runtime}, runtime: {gatewayPackage}},
-			[]string{"internal/engine", "internal/runtime", "internal/sandboxgw"}},
-		{"direct", sessionExecutor, map[string][]string{sessionExecutor: {gatewayPackage}},
-			[]string{strings.TrimPrefix(sessionExecutor, coreImportPrefix), "internal/sandboxgw"}},
-		{"through runtime", sessionBridge, map[string][]string{sessionBridge: {runtime}, runtime: {gatewayPackage}},
-			[]string{sessionBridge, "internal/runtime", "internal/sandboxgw"}},
-		{"through the port", sessionExecutor, map[string][]string{sessionExecutor: {port}, port: {preview}}, nil},
+		{"queue through runtime", queuePackage, map[string][]string{queuePackage: {runtime}, runtime: {gatewayPackage}},
+			[]string{"internal/chatsession", "internal/runtime", "internal/sandboxgw"}},
+		{"direct", wirePackage, map[string][]string{wirePackage: {gatewayPackage}},
+			[]string{strings.TrimPrefix(wirePackage, coreImportPrefix), "internal/sandboxgw"}},
+		{"through the port", wirePackage, map[string][]string{wirePackage: {port}, port: {preview}}, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := sandboxGatewayRoute(tc.imports, tc.start); !slices.Equal(got, tc.want) {

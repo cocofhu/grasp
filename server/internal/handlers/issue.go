@@ -7,7 +7,6 @@ import (
 	registryapi "github.com/cocofhu/grasp/internal/preview/api"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/models"
 
 	"github.com/gin-gonic/gin"
 )
@@ -25,8 +24,8 @@ func (h *Handlers) CreatePreviewIssue(c *gin.Context) {
 	if !h.previewSession(c) {
 		return
 	}
-	runID := c.Param("id")
-	nodeID := models.SoloNodeID
+	sessionID := c.Param("id")
+
 	if h.Issues == nil {
 		writeError(c, apperr.New(http.StatusServiceUnavailable, apperr.PreviewFeedbackUnavailable, "preview feedback unavailable", nil))
 		return
@@ -43,7 +42,7 @@ func (h *Handlers) CreatePreviewIssue(c *gin.Context) {
 		writeError(c, apperr.New(http.StatusBadRequest, apperr.FeedbackContentRequired, "body or images required", nil))
 		return
 	}
-	issue, err := h.Issues.Create(runID, nodeID, body.Body, strings.TrimSpace(body.Selector), body.Port, body.Images)
+	issue, err := h.Issues.Create(sessionID, body.Body, strings.TrimSpace(body.Selector), body.Port, body.Images)
 	if err != nil {
 		writeError(c, err)
 		return
@@ -51,18 +50,18 @@ func (h *Handlers) CreatePreviewIssue(c *gin.Context) {
 	c.JSON(http.StatusOK, issue)
 }
 
-// ListPreviewIssues returns the issues reported against a run/node for the UI.
+// ListPreviewIssues returns the issues reported against a session for the UI.
 func (h *Handlers) ListPreviewIssues(c *gin.Context) {
 	if !h.previewSession(c) {
 		return
 	}
-	runID := c.Param("id")
-	nodeID := models.SoloNodeID
+	sessionID := c.Param("id")
+
 	if h.Issues == nil {
 		c.JSON(http.StatusOK, gin.H{"issues": []any{}})
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"issues": h.Issues.ListByRunNode(runID, nodeID)})
+	c.JSON(http.StatusOK, gin.H{"issues": h.Issues.ListBySession(sessionID)})
 }
 
 // DeletePreviewIssue hard-removes one reported issue (the user deletes their
@@ -75,7 +74,7 @@ func (h *Handlers) DeletePreviewIssue(c *gin.Context) {
 		writeError(c, apperr.New(http.StatusServiceUnavailable, apperr.PreviewFeedbackUnavailable, "preview feedback unavailable", nil))
 		return
 	}
-	if err := h.Issues.Delete(c.Param("id"), models.SoloNodeID, c.Param("issueId")); err != nil {
+	if err := h.Issues.Delete(c.Param("id"), c.Param("issueId")); err != nil {
 		writeError(c, err)
 		return
 	}

@@ -202,18 +202,18 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/embed-api/solo/{runId}/artifacts": {
+    "/embed-api/solo/{sessionId}/artifacts": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                runId: components["parameters"]["ArtifactRunID"];
+                sessionId: components["parameters"]["ArtifactSessionID"];
             };
             cookie?: never;
         };
         /**
          * List artifact metadata for the embedded Solo drawer
-         * @description The drawer credential is bound to the requested run and its currently owned Solo sandbox.
+         * @description The drawer credential is bound to the requested session and its currently owned Solo sandbox.
          */
         get: operations["listSoloEmbedArtifacts"];
         put?: never;
@@ -230,14 +230,14 @@ export interface paths {
             header?: never;
             path: {
                 sessionId: string;
-                /** @description Reference ID assigned in the authorized run */
+                /** @description Reference ID assigned in the authorized session */
                 refId: string;
             };
             cookie?: never;
         };
         /**
          * Download an attached artifact reference
-         * @description Returns the revision attached to the reference, scoped to its destination run.
+         * @description Returns the revision attached to the reference, scoped to its destination session.
          */
         get: operations["downloadMcpArtifactReference"];
         put?: never;
@@ -265,18 +265,14 @@ export interface operations {
                 pageSize?: components["parameters"]["PageSizeQuery"];
                 sessionId?: string;
                 /**
-                 * @description Case-insensitive substring search against artifact `name`, `nodeId`,
-                 *     and associated run `title` (SQL `LOWER LIKE` with `%` wildcards).
-                 *     With `groupBy=run`, `q` selects which Runs qualify; expansion returns
-                 *     the full Run (see operation description).
+                 * @description Case-insensitive search on artifact name and session title.
+                 *     With `groupBy=session`, all artifacts of matching sessions are returned.
                  */
                 q?: components["parameters"]["ArtifactSearchQuery"];
                 /**
-                 * @description Pagination grouping mode.
-                 *     Omit or use any value other than `run` to page by artifact row
-                 *     (`total` / `pageSize` = artifact count).
-                 *     Set to `run` to page by Run (`total` / `pageSize` = Run count;
-                 *     `items` = flat whole-Run artifact lists for the page).
+                 * @description Omit to page by artifact. Set to `session` to page by conversation.
+                 *     In this mode total and pageSize count sessions, and items contains
+                 *     all artifacts for the selected sessions in a flat list.
                  */
                 groupBy?: components["parameters"]["ArtifactGroupByQuery"];
             };
@@ -334,7 +330,7 @@ export interface operations {
             401: components["responses"]["ArtifactUnauthorized"];
             403: components["responses"]["ArtifactCrossOrigin"];
             404: components["responses"]["ArtifactRecordNotFound"];
-            /** @description The artifact's run is still active (artifact_delete_run_active) */
+            /** @description The artifact's session is still active (artifact_delete_session_active) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -713,12 +709,12 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description ZIP archive with the run title or ID in its filename */
+            /** @description ZIP archive with the session title or ID in its filename */
             200: {
                 headers: {
                     "Content-Disposition": components["headers"]["V1ArtifactDisposition"];
                     "Content-Length": components["headers"]["ArtifactFileLength"];
-                    /** @description Run start time as an HTTP date, when available */
+                    /** @description Session start time as an HTTP date, when available */
                     "Last-Modified"?: string;
                     "Accept-Ranges": components["headers"]["V1ArtifactAcceptRanges"];
                     [name: string]: unknown;
@@ -732,7 +728,7 @@ export interface operations {
                 headers: {
                     "Content-Disposition": components["headers"]["V1ArtifactDisposition"];
                     "Content-Length": components["headers"]["ArtifactFileLength"];
-                    /** @description Run start time as an HTTP date, when available */
+                    /** @description Session start time as an HTTP date, when available */
                     "Last-Modified"?: string;
                     "Accept-Ranges": components["headers"]["V1ArtifactAcceptRanges"];
                     "Content-Range": components["headers"]["ArtifactContentRange"];
@@ -752,7 +748,7 @@ export interface operations {
             };
             401: components["responses"]["ArtifactUnauthorized"];
             403: components["responses"]["ArtifactCrossOrigin"];
-            /** @description Run not found (run_not_found) */
+            /** @description Session not found */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -799,7 +795,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                runId: components["parameters"]["ArtifactRunID"];
+                sessionId: components["parameters"]["ArtifactSessionID"];
             };
             cookie?: never;
         };
@@ -849,7 +845,7 @@ export interface operations {
             };
             path: {
                 sessionId: string;
-                /** @description Reference ID assigned in the authorized run */
+                /** @description Reference ID assigned in the authorized session */
                 refId: string;
             };
             cookie?: never;

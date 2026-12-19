@@ -78,7 +78,7 @@ func newPlatform(h *handlers.Handlers, getConfig func() *config.Config) *gin.Eng
 			strings.HasPrefix(p, "/preview-vnc/") ||
 			strings.HasPrefix(p, "/embed/") ||
 			strings.HasPrefix(p, "/embed-api/") ||
-			isPublicApprovalPath(p) || isRetiredPublicGatePath(p) {
+			strings.HasPrefix(p, "/public/") {
 			// /mcp/ covers every platform MCP host
 			c.String(http.StatusNotFound, "not found: %s", p)
 			return
@@ -248,7 +248,7 @@ func registerSandboxRoutes(api *gin.RouterGroup, h *handlers.Handlers) {
 
 func registerMCPAndEmbedRoutes(r *gin.Engine, h *handlers.Handlers, plugins *pluginRoutes) {
 	// Session-scoped grasp-tool MCP (outside /api): the in-container
-	// Cursor agent connects here via host.docker.internal with a per-run
+	// Cursor agent connects here via host.docker.internal with a per-session
 	// Bearer token. Streamable-HTTP over POST; GET/DELETE are no-ops.
 	r.POST("/mcp/sessions/:sessionId", h.MCPRPC)
 	r.GET("/mcp/sessions/:sessionId", h.MCPRPC)
@@ -258,15 +258,15 @@ func registerMCPAndEmbedRoutes(r *gin.Engine, h *handlers.Handlers, plugins *plu
 
 	// Preview-page chat drawer, artifact modal, and image preview frame (outside /api:
 	// no cf_session, which a cross-site iframe never carries). The ticket is
-	// exchanged for a bearer scoped to the drawer's run and conversation.
-	r.GET("/embed/runs/:runId/nodes/:nodeId/chat", h.EmbedChatPage)
-	r.GET("/embed/runs/:runId/nodes/:nodeId/artifacts", h.EmbedChatPage)
-	r.GET("/embed/runs/:runId/nodes/:nodeId/image", h.EmbedChatPage)
-	r.GET("/embed/runs/:runId/nodes/:nodeId/demo", h.EmbedChatPage)
+	// exchanged for a bearer scoped to the drawer's conversation.
+	r.GET("/embed/sessions/:sessionId/chat", h.EmbedChatPage)
+	r.GET("/embed/sessions/:sessionId/artifacts", h.EmbedChatPage)
+	r.GET("/embed/sessions/:sessionId/image", h.EmbedChatPage)
+	r.GET("/embed/sessions/:sessionId/demo", h.EmbedChatPage)
 	r.POST("/embed-api/session", h.RedeemEmbedSession)
-	r.GET("/embed-api/origin/:runId", h.EmbedTicketOrigin)
-	r.GET("/embed-api/solo/:runId/chat", h.SoloEmbedChat)
-	soloEmbed := r.Group("/embed-api/solo/:runId", h.AuthorizeSoloEmbed)
+	r.GET("/embed-api/origin/:sessionId", h.EmbedTicketOrigin)
+	r.GET("/embed-api/solo/:sessionId/chat", h.SoloEmbedChat)
+	soloEmbed := r.Group("/embed-api/solo/:sessionId", h.AuthorizeSoloEmbed)
 	soloEmbed.GET("", h.GetSoloSession)
 	soloEmbed.GET("/messages", h.ListSoloMessages)
 	soloEmbed.GET("/messages/:messageId/blobs/:blobId", h.SoloEmbedAttachment)
@@ -306,8 +306,8 @@ func registerSandboxTransportRoutes(r *gin.Engine, h *handlers.Handlers) {
 	sandboxRoutes.Any("/sandbox-bridge/:id/*path", h.ProjectSandboxAccess, h.SandboxACPProxy)
 
 	// Preview proxy is intentionally outside SandboxRedirectMiddleware: iframe
-	// requests cannot carry cf_session; runId+nodeId+port acts as the credential.
-	r.Any("/preview/:runId/:nodeId/:port/*path", h.PreviewProxy)
+	// requests cannot carry cf_session; sessionId+port acts as the credential.
+	r.Any("/preview/:sessionId/:port/*path", h.PreviewProxy)
 
 	// Cooperative pick.js for IP-direct iframe preview (public static).
 	r.GET("/preview-pick.js", h.PreviewPickScript)
@@ -381,20 +381,10 @@ func errorLogger() gin.HandlerFunc {
 	}
 }
 
-func isPublicApprovalPath(p string) bool {
-	return strings.HasPrefix(p, "/public/approvals")
-}
-
-// Retired share prefix stays out of the SPA shell and out of wildcard CORS,
-// so every method including OPTIONS is a plain 404.
-func isRetiredPublicGatePath(p string) bool {
-	return strings.HasPrefix(p, "/public/gate-approvals")
-}
-
 func cors() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		p := c.Request.URL.Path
-		if isPublicApprovalPath(p) || isRetiredPublicGatePath(p) || strings.HasPrefix(p, "/embed-api/") || strings.HasPrefix(p, "/embed/") || strings.HasPrefix(p, "/preview/") {
+		if strings.HasPrefix(p, "/public/") || strings.HasPrefix(p, "/embed-api/") || strings.HasPrefix(p, "/embed/") || strings.HasPrefix(p, "/preview/") {
 			c.Next()
 			return
 		}

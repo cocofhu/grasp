@@ -62,37 +62,37 @@ func TestReadReferenceUsesPinnedSnapshotAndOwnCursor(t *testing.T) {
 		{ID: "ref-bob", Kind: models.ReferenceKindSolo, Target: "bobs", Anchor: "b1"},
 		{ID: "ref_%", Kind: models.ReferenceKindSolo, Target: "other"},
 	}
-	seedSoloMessages(t, db, sb.ThreadID, at, models.SoloMessage{ID: "c1", Role: "user", Content: "看 @登录重构", References: refs})
+	seedSoloMessages(t, db, sb.SessionID, at, models.SoloMessage{ID: "c1", Role: "user", Content: "看 @登录重构", References: refs})
 	// A non-user row naming the ref must not attach it.
-	seedSoloMessages(t, db, sb.ThreadID, at.Add(time.Minute), models.SoloMessage{ID: "c2", Role: "assistant", Content: "x", References: []models.MessageReference{{ID: "ref-fake", Kind: models.ReferenceKindSolo, Target: "other"}}})
+	seedSoloMessages(t, db, sb.SessionID, at.Add(time.Minute), models.SoloMessage{ID: "c2", Role: "assistant", Content: "x", References: []models.MessageReference{{ID: "ref-fake", Kind: models.ReferenceKindSolo, Target: "other"}}})
 
-	first, err := svc.ReadReference(sb.RunID, "ref-solo", mcp.ConversationHistoryRequest{View: "messages", Limit: 2})
+	first, err := svc.ReadReference(sb.SessionID, "ref-solo", mcp.ConversationHistoryRequest{View: "messages", Limit: 2})
 	if err != nil || first.Ref != "ref-solo" || first.ConversationID != "other" || len(first.Messages) != 2 || first.Messages[1].ID != "o3" || !first.HasMore {
 		t.Fatalf("first page: %+v %v", first, err)
 	}
-	second, err := svc.ReadReference(sb.RunID, "ref-solo", mcp.ConversationHistoryRequest{View: "summary", Limit: 2, Cursor: first.NextCursor})
+	second, err := svc.ReadReference(sb.SessionID, "ref-solo", mcp.ConversationHistoryRequest{View: "summary", Limit: 2, Cursor: first.NextCursor})
 	if err != nil || len(second.Messages) != 1 || second.Messages[0].ID != "o1" || !strings.Contains(second.Summary, "保留圆角") || strings.Contains(second.Summary, "新消息") {
 		t.Fatalf("second page leaked past the anchor: %+v %v", second, err)
 	}
-	if _, err := svc.ReadReference(sb.RunID, "ref-empty", mcp.ConversationHistoryRequest{Cursor: first.NextCursor}); err == nil {
+	if _, err := svc.ReadReference(sb.SessionID, "ref-empty", mcp.ConversationHistoryRequest{Cursor: first.NextCursor}); err == nil {
 		t.Fatal("cursor reused across references")
 	}
-	own, _ := svc.ReadConversationHistory(sb.RunID, mcp.ConversationHistoryRequest{View: "messages", Limit: 1})
-	if _, err := svc.ReadReference(sb.RunID, "ref-solo", mcp.ConversationHistoryRequest{Cursor: own.HistoryVersion}); err == nil {
+	own, _ := svc.ReadConversationHistory(sb.SessionID, mcp.ConversationHistoryRequest{View: "messages", Limit: 1})
+	if _, err := svc.ReadReference(sb.SessionID, "ref-solo", mcp.ConversationHistoryRequest{Cursor: own.HistoryVersion}); err == nil {
 		t.Fatal("v1 history cursor accepted for a reference")
 	}
-	if _, err := svc.ReadConversationHistory(sb.RunID, mcp.ConversationHistoryRequest{Cursor: first.NextCursor}); err == nil {
+	if _, err := svc.ReadConversationHistory(sb.SessionID, mcp.ConversationHistoryRequest{Cursor: first.NextCursor}); err == nil {
 		t.Fatal("reference cursor accepted for own history")
 	}
-	if empty, err := svc.ReadReference(sb.RunID, "ref-empty", mcp.ConversationHistoryRequest{}); err != nil || len(empty.Messages) != 0 || !strings.Contains(empty.Summary, "尚无历史") {
+	if empty, err := svc.ReadReference(sb.SessionID, "ref-empty", mcp.ConversationHistoryRequest{}); err != nil || len(empty.Messages) != 0 || !strings.Contains(empty.Summary, "尚无历史") {
 		t.Fatalf("empty reference: %+v %v", empty, err)
 	}
 	var hint *mcp.ReferenceHintError
-	if _, err := svc.ReadReference(sb.RunID, "ref-gh", mcp.ConversationHistoryRequest{}); !errors.As(err, &hint) || !strings.Contains(hint.Hint, "gh pr view 7") {
+	if _, err := svc.ReadReference(sb.SessionID, "ref-gh", mcp.ConversationHistoryRequest{}); !errors.As(err, &hint) || !strings.Contains(hint.Hint, "gh pr view 7") {
 		t.Fatalf("github hint: %v", err)
 	}
 	for _, ref := range []string{"ref-bob", "ref-fake", "ref-missing", "", "ref"} {
-		if _, err := svc.ReadReference(sb.RunID, ref, mcp.ConversationHistoryRequest{}); err == nil {
+		if _, err := svc.ReadReference(sb.SessionID, ref, mcp.ConversationHistoryRequest{}); err == nil {
 			t.Fatalf("%q readable", ref)
 		}
 	}
@@ -101,12 +101,12 @@ func TestReadReferenceUsesPinnedSnapshotAndOwnCursor(t *testing.T) {
 	}
 	// A deleted target stops being readable even with a valid handle.
 	db.Delete(&models.SoloSession{ID: "other"})
-	if _, err := svc.ReadReference(sb.RunID, "ref-solo", mcp.ConversationHistoryRequest{}); err == nil || !strings.Contains(err.Error(), "已被删除") {
+	if _, err := svc.ReadReference(sb.SessionID, "ref-solo", mcp.ConversationHistoryRequest{}); err == nil || !strings.Contains(err.Error(), "已被删除") {
 		t.Fatalf("deleted target: %v", err)
 	}
 	// Closed or idle sessions still serve their history to references.
 	db.Model(&models.SoloSession{}).Where("id = ?", "empty").Update("status", models.SoloStatusClosed)
-	if _, err := svc.ReadReference(sb.RunID, "ref-empty", mcp.ConversationHistoryRequest{}); err != nil {
+	if _, err := svc.ReadReference(sb.SessionID, "ref-empty", mcp.ConversationHistoryRequest{}); err != nil {
 		t.Fatalf("closed target: %v", err)
 	}
 }

@@ -89,10 +89,7 @@ func TestNoEnumLiterals(t *testing.T) {
 	}
 }
 
-func (f finding) canAllow() bool {
-	return f.rule == plainBinding ||
-		(f.rule == typedConstant && f.decl == "internal/engine/dialogue_state.go#Engine.buildObserved" && f.value == "interrupted")
-}
+func (f finding) canAllow() bool { return f.rule == plainBinding }
 
 func TestGuardSample(t *testing.T) {
 	root := serverRoot(t)

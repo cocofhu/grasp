@@ -53,14 +53,14 @@ func (s *Service) loadLedgerTokenUsageRows(ctx context.Context, f ledgerRowFilte
 		}
 		for _, ev := range batch {
 			out = append(out, globalTokenUsageRow{
-				id:       ev.ID,
-				ts:       ev.CreatedAt,
-				usage:    ledgerUsage(ev),
-				byModel:  ledgerByModel(ev),
-				threadID: ev.ThreadID,
-				source:   models.TokenLedgerSourceSolo,
-				status:   models.TokenLedgerStatus(orDefault(string(ev.Status), string(models.TokenLedgerStatusOK))),
-				phase:    string(ev.Phase),
+				id:        ev.ID,
+				ts:        ev.CreatedAt,
+				usage:     ledgerUsage(ev),
+				byModel:   ledgerByModel(ev),
+				sessionID: ev.SessionID,
+				source:    models.TokenLedgerSourceSolo,
+				status:    models.TokenLedgerStatus(orDefault(string(ev.Status), string(models.TokenLedgerStatusOK))),
+				phase:     string(ev.Phase),
 			})
 		}
 		if len(batch) < ledgerapi.EventPageSize {

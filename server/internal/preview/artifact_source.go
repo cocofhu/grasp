@@ -8,11 +8,11 @@ import (
 )
 
 // OpenArtifactSource opens a file in the current authorized sandbox.
-func (preview *Service) OpenArtifactSource(ctx context.Context, runID, nodeID, path string) (io.ReadCloser, string, error) {
+func (preview *Service) OpenArtifactSource(ctx context.Context, sessionID, path string) (io.ReadCloser, string, error) {
 	if preview == nil || preview.mgr == nil {
 		return nil, "", errors.New("sandbox file export is unavailable")
 	}
-	row, ok := preview.PreviewSandbox(runID, nodeID)
+	row, ok := preview.PreviewSandbox(sessionID)
 	if !ok || !row.Running {
 		return nil, "", errors.New("authorized sandbox is not active")
 	}
@@ -24,6 +24,5 @@ func (preview *Service) OpenArtifactSource(ctx context.Context, runID, nodeID, p
 		path = guestpath.Join(row.WorkDir, path)
 	}
 	r, err := sb.OpenArtifactFile(ctx, path)
-	session := row.ThreadID
-	return r, session, err
+	return r, row.SessionID, err
 }

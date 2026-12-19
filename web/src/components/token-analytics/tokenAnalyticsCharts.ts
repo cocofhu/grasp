@@ -17,7 +17,7 @@ import {
   formatBucketLabel,
   type TokenPartKey,
 } from '@/components/token-analytics/tokenStatsShared'
-import { fmtCompactTokenCount } from '@/lib/run/tokenUsage'
+import { fmtCompactTokenCount } from '@/lib/conversation/tokenUsage'
 import type {
   GlobalTokenStats,
   TokenStatsBucket,
@@ -40,10 +40,10 @@ const BAR_TOP_RADIUS = 4
 const ZOOM_THRESHOLD = 24
 
 const PART_LABEL_KEYS: Record<TokenPartKey, string> = {
-  input: 'pages.executionTimeline.partInput',
-  output: 'pages.executionTimeline.partOutput',
-  cacheRead: 'pages.executionTimeline.partCacheRead',
-  cacheWrite: 'pages.executionTimeline.partCacheWrite',
+  input: 'pages.tokenBreakdown.partInput',
+  output: 'pages.tokenBreakdown.partOutput',
+  cacheRead: 'pages.tokenBreakdown.partCacheRead',
+  cacheWrite: 'pages.tokenBreakdown.partCacheWrite',
 }
 
 export function partLabel(t: Translate, key: TokenPartKey): string {
@@ -61,7 +61,7 @@ export function statusLabel(t: Translate, key: string): string {
 }
 
 export function phaseLabel(t: Translate, key: string): string {
-  if (key === 'production' || key === 'interactive' || key === 'chat') return t(`pages.tokenAnalytics.phases.${key}`)
+  if (key === 'chat') return t(`pages.tokenAnalytics.phases.${key}`)
   return key
 }
 

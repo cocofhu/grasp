@@ -99,7 +99,7 @@ async function bootstrap() {
       { path: '/dashboard', name: 'dashboard', component: DashboardPage, meta: { titleKey: 'route.dashboard' } },
       { path: '/solo', name: 'solo', component: ChatPage, meta: { titleKey: 'route.solo' } },
       {
-        path: '/embed/runs/test/nodes/solo/chat',
+        path: '/embed/sessions/test/chat',
         component: async () => {
           await new Promise(resolve => setTimeout(resolve, 150))
           return defineComponent({ setup: () => () => h('div', { 'data-testid': 'preview-frame-content' }, 'Preview chat') })
@@ -114,7 +114,7 @@ async function bootstrap() {
   installAuthGuard(router)
 
   const mode = params.get('start')
-  const start = mode === 'solo' ? '/solo' : mode === 'preview-frame' ? '/embed/runs/test/nodes/solo/chat' : '/dashboard'
+  const start = mode === 'solo' ? '/solo' : mode === 'preview-frame' ? '/embed/sessions/test/chat' : '/dashboard'
   const framedTest = mode === 'preview-frame' || mode === 'workspace-frame'
   const app = createApp(App).use(createPinia()).use(i18n)
   if (framedTest) app.use(router)

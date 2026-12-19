@@ -18,6 +18,6 @@ func (s *ConversationHistoryService) references() refapi.Module {
 func (s *ConversationHistoryService) UseReferences(m refapi.Module) { s.referenceSources = m }
 
 // ReadSoloReference reads a referenced Solo session for read_reference.
-func (s *ConversationHistoryService) ReadSoloReference(ctx context.Context, runID string, ref conversationwire.Reference, page conversationwire.ConversationHistoryRequest) (conversationwire.ConversationHistoryPage, error) {
-	return s.readAttachedSolo(ctx, refapi.ReadRequest{RunID: runID, Reference: ref, Page: page})
+func (s *ConversationHistoryService) ReadSoloReference(ctx context.Context, sessionID string, ref conversationwire.Reference, page conversationwire.ConversationHistoryRequest) (conversationwire.ConversationHistoryPage, error) {
+	return s.readAttachedSolo(ctx, refapi.ReadRequest{SessionID: sessionID, Reference: ref, Page: page})
 }

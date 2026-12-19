@@ -229,12 +229,13 @@ CDP `:9222` / noVNC `:6080` **不是**对外 data-plane（无应用层鉴权，�
 
 - `GET /sandbox-vnc/:sandboxId/ws`：每个沙箱只有这一个桌面地址，桌面上就是 Agent 用 chrome-devtools MCP 操作的那个浏览器；当前应用预览显示在这个桌面里，不再有按端口的 VNC 地址。
 
-鉴权始终启用时（`auth` 无开关）该路径 `RequireSession`（仅校验 Session 有效，
-**不**校验沙箱/跑步归属）；`Auth == nil` 的测试形态不 401。
-`/preview/:runId/:nodeId/:port` HTTP 反代**不加** Session（iframe 无法带 cookie）。
-Pick/导航与 RFB 共套，不回退直连 websockify，也不回退 `sandboxIP:9222/6080`
-（有 gateway 命名端点时缺内部地址则失败关闭）。集群外 Grasp 不能拨沙箱
-CDP/noVNC。K8s 存量 LB 在 gateway 启动调和完成前仍可能对外暴露 9222/6080。
+桌面 WebSocket 通过 `ProjectSandboxAccess` 验证登录账号与沙箱所属项目的所有者一致。Pick、导航和 RFB 共用这条连接。有网关命名端点时，缺少内部地址会终止连接。
+
+### 会话预览和内嵌页面
+
+应用预览代理使用 `/preview/:sessionId/:port/*path`。代理按会话和端口解析服务地址，检查对应的沙箱或预览注册。前端应直接使用服务端返回的预览地址。
+
+内嵌聊天、产物列表、图片和演示页使用 `/embed/sessions/:sessionId/` 下的 `chat`、`artifacts`、`image`、`demo`。页面通过 `POST /embed-api/session` 用一次性票据换取绑定该会话的凭据。主站登录态和嵌入页面的凭据分别校验。
 
 ## 初始化数据
 
@@ -254,7 +255,9 @@ go run ./cmd/server
 先在工作区凭据 UI 保存 `acpBackend` 对应的鉴权，可附带 Git 凭据。
 CodeBuddy / Trae 站点等非敏感选项的 env 写法见上文「ACP 后端怎么用」。
 
-手动调用 `POST /api/solo/sessions` 创建空会话。用户发送消息时带上唯一标识，重连后先查回执。
+调用 `POST /api/solo/sessions` 时指定 `projectId`。省略 `spaceId` 会使用项目默认工作区。手动创建的会话从空白开始。发送消息时附上唯一的 `clientMessageId`，重连后通过 `GET /api/solo/sessions/:id/receipts/:clientMessageId` 查询回执。同一请求重试时保留原编号和内容。
+
+产物、预览、嵌入页面和审计事件通过 `sessionId` 关联会话。会话在准备附件或交接任务时，只占用自己的队列锁。项目沙箱的启动和恢复另有独立的保护。
 
 MCP 的 `workspace_create` 只准备工作区，返回 `spaceId` 和 `ready`。`agent_handoff` 使用 `agentName` 和 `prompt`，在当前工作区或同一项目内指定的 `spaceId` 中启动另一个会话。也可传入 `workspace` 新建子工作区，这时需同时具备两项授权。工作区未就绪时不会启动助手。重试时沿用同一 `requestId`，省略时相同输入视为同一请求。
 
@@ -270,7 +273,7 @@ MCP 的 `workspace_create` 只准备工作区，返回 `spaceId` 和 `ready`。`
 
 ```bash
 go test ./...
-go test -race ./internal/chatsession ./internal/projects ./internal/soloflow/session ./internal/mcp
+go test -race ./internal/chatsession ./internal/projects ./internal/soloflow/... ./internal/mcp
 ```
 
 Docker 验收步骤和环境要求见 [共享沙箱集成测试](internal/sandboxops/resident/project_integration_test.go)。

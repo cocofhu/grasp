@@ -9,8 +9,7 @@ import (
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 )
 
-// SetSoloSandboxDestroyHook registers a callback for purpose=solo teardown,
-// so sessions whose sandbox was removed elsewhere stop showing as running.
+// SetSoloSandboxDestroyHook notifies every conversation attached to a removed project sandbox.
 func (s *Service) SetSoloSandboxDestroyHook(fn func(sandboxID uint)) {
 	s.mu.Lock()
 	s.soloOnDestroy = fn
@@ -53,7 +52,7 @@ func (s *Service) invokeSoloDestroyHook(id uint) {
 // its workspace must come from the backup archive.
 var ErrSoloSandboxGone = sandboxapi.ErrSoloSandboxGone
 
-// soloHandle returns an SSH handle to a running Solo sandbox.
+// soloHandle returns an SSH handle to a running project sandbox.
 func (s *Service) soloHandle(ctx context.Context, id uint) (*sandbox.Sandbox, error) {
 	row, err := s.Get(id)
 	if err != nil {

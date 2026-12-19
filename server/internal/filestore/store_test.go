@@ -111,7 +111,7 @@ func TestImageBytesAndVersionsRoundTrip(t *testing.T) {
 	image := []byte("\x89PNG\r\n\x1a\nimage bytes")
 	encoded := base64.StdEncoding.EncodeToString(image)
 	item := models.Artifact{ID: "image", Name: "shot.png", Kind: "image", Content: encoded, Revision: 7, UpdatedAt: at}
-	version := models.ArtifactVersion{ArtifactID: "image", Kind: "image", Content: encoded, Revision: 2, NodeID: "writer", CreatedAt: at}
+	version := models.ArtifactVersion{ArtifactID: "image", SessionID: "writer", Kind: "image", Content: encoded, Revision: 2, CreatedAt: at}
 	for _, value := range []any{&item, &version} {
 		if err := db.Create(value).Error; err != nil {
 			t.Fatal(err)
@@ -127,7 +127,7 @@ func TestImageBytesAndVersionsRoundTrip(t *testing.T) {
 		t.Fatalf("image bytes=%q err=%v", raw, err)
 	}
 	var stored models.ArtifactVersion
-	if err = db.First(&stored).Error; err != nil || stored.Content != encoded || stored.Revision != 2 || stored.NodeID != "writer" || !stored.CreatedAt.Equal(at) {
+	if err = db.First(&stored).Error; err != nil || stored.Content != encoded || stored.Revision != 2 || stored.SessionID != "writer" || !stored.CreatedAt.Equal(at) {
 		t.Fatalf("version=%+v err=%v", stored, err)
 	}
 }

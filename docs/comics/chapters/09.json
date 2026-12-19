@@ -436,7 +436,7 @@
         "dialogue": [
           [["DeepSeek-chan", "My local Cursor feels like home—can I edit the cloud sandbox directly from it?"]],
           [["Claude-chan", "Once admins enable built-in SSH gateway, paste your public key to connect!"]],
-          [["GPT-chan", "Local plugins plus cloud sandbox sharing one folder—dream workflow."]],
+          [["GPT-chan", "My local plugins and the sandbox share one folder!"]],
           [["Claude-chan", "Add your SSH public key to connect—AI does heavy lifting, you polish locally!"]]
         ]
       }

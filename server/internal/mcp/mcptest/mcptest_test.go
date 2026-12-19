@@ -10,15 +10,15 @@ func TestGrantAndEnd(t *testing.T) {
 	h := mcp.NewHost(nil)
 	tok := Grant(h, "r")
 	other := Grant(h, "o")
-	if !h.AuthorizeRun("r", tok) || h.AuthorizeRun("r", other) {
+	if !h.AuthorizeSession("r", tok) || h.AuthorizeSession("r", other) {
 		t.Fatal("granted scope must accept only its own token")
 	}
-	h.SetActiveNode("r", "n", nil, "")
+	h.SetActiveSession("r", nil, "")
 	End(h, "r")
-	if h.AuthorizeRun("r", tok) || h.ActiveNode("r") != "mcp" {
+	if h.AuthorizeSession("r", tok) || h.ActiveCaps("r") != nil {
 		t.Fatal("ended scope must reject its token and drop host state")
 	}
-	if !h.AuthorizeRun("o", other) {
+	if !h.AuthorizeSession("o", other) {
 		t.Fatal("ending one scope affected another")
 	}
 }

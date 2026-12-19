@@ -8,7 +8,7 @@ import (
 )
 
 func (s *Service) prepareRecoveryInputs(row *sandboxrecord.Resident) (sandbox.Spec, error) {
-	if row.ProjectID == nil || row.ProjectOwner == "" {
+	if !row.HasProject() {
 		return sandbox.Spec{}, errors.New("sandbox has no project owner")
 	}
 	spec, err := s.projectSpec(row, true)

@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"maps"
 	"math"
 	"net/http"
 	"path/filepath"
@@ -23,8 +22,8 @@ import (
 )
 
 type artifactKey struct {
-	runID string
-	name  string
+	sessionID string
+	name      string
 }
 
 type revision struct {
@@ -42,32 +41,30 @@ type Fake struct {
 	mu        sync.RWMutex
 	byName    map[artifactKey]*storedArtifact
 	byID      map[string]*storedArtifact
-	runs      map[string]bool
 	fileLimit int64
 	nextID    uint64
 }
 
-// NewFake opens an empty fixture. Known run IDs map to their terminal status.
-func NewFake(fileLimit int64, runs map[string]bool) *Fake {
+// NewFake opens an empty fixture. Known session IDs map to their terminal status.
+func NewFake(fileLimit int64) *Fake {
 	return &Fake{
 		byName:    make(map[artifactKey]*storedArtifact),
 		byID:      make(map[string]*storedArtifact),
-		runs:      maps.Clone(runs),
 		fileLimit: fileLimit,
 	}
 }
 
 var _ Store = (*Fake)(nil)
 
-func (f *Fake) getOrCreate(runID, name string) (*storedArtifact, bool) {
-	key := artifactKey{runID: runID, name: name}
+func (f *Fake) getOrCreate(sessionID, name string) (*storedArtifact, bool) {
+	key := artifactKey{sessionID: sessionID, name: name}
 	if row := f.byName[key]; row != nil {
 		return row, true
 	}
 	f.nextID++
 	id := fmt.Sprintf("art-test-%d", f.nextID)
 	row := &storedArtifact{live: revision{record: api.Artifact{
-		ID: id, RunID: runID, Name: name, Revision: 1, CreatedAt: time.Now(),
+		ID: id, SessionID: sessionID, Name: name, Revision: 1, CreatedAt: time.Now(),
 	}}}
 	f.byName[key], f.byID[id] = row, row
 	return row, false
@@ -78,9 +75,8 @@ func (a *storedArtifact) archiveLive() {
 	a.live.record.Revision++
 }
 
-func (a *storedArtifact) write(nodeID, kind, content, ref, body string, size int) {
+func (a *storedArtifact) write(kind, content, ref, body string, size int) {
 	a.live.body = body
-	a.live.record.NodeID = nodeID
 	a.live.record.Kind = kind
 	a.live.record.Content = content
 	a.live.record.PathRef = ref
@@ -96,7 +92,7 @@ func fileRef(encoding, digest string) string {
 	return filestore.Prefix + encoding + "/" + digest
 }
 
-func (f *Fake) Save(_ context.Context, runID, nodeID, name, kind, content string) (string, error) {
+func (f *Fake) Save(_ context.Context, sessionID, name, kind, content string) (string, error) {
 	body, storedContent, ref := content, content, ""
 	if content != "" {
 		encoding := filestore.Text
@@ -112,11 +108,11 @@ func (f *Fake) Save(_ context.Context, runID, nodeID, name, kind, content string
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	row, exists := f.getOrCreate(runID, name)
+	row, exists := f.getOrCreate(sessionID, name)
 	if exists && (row.live.record.Content != content || row.live.record.Kind != kind) {
 		row.archiveLive()
 	}
-	row.write(nodeID, kind, storedContent, ref, body, len(content))
+	row.write(kind, storedContent, ref, body, len(content))
 	row.live.record.MimeType, row.live.record.SHA256 = "", ""
 	return row.live.record.ID, nil
 }
@@ -167,12 +163,12 @@ func importKind(name, media string) models.ArtifactKind {
 	}
 }
 
-func (f *Fake) SaveFile(ctx context.Context, runID, nodeID, name, sessionID string, reader io.Reader) (api.Artifact, error) {
+func (f *Fake) SaveFile(ctx context.Context, sessionID, name string, reader io.Reader) (api.Artifact, error) {
 	name = strings.TrimSpace(name)
 	if name == "" || strings.ContainsAny(name, "/\\\x00\r\n") || strings.Contains(name, "..") {
 		return api.Artifact{}, errors.New("invalid artifact name")
 	}
-	if runID != sessionID || sessionID == "" {
+	if sessionID == "" {
 		return api.Artifact{}, errors.New("wrong artifact session")
 	}
 	if err := ctx.Err(); err != nil {
@@ -219,7 +215,7 @@ func (f *Fake) SaveFile(ctx context.Context, runID, nodeID, name, sessionID stri
 
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	row, exists := f.getOrCreate(runID, name)
+	row, exists := f.getOrCreate(sessionID, name)
 	if exists {
 		_, previousDigest, _ := filestore.Parse(row.live.record.PathRef)
 		if models.ArtifactKind(row.live.record.Kind) == kind && previousDigest == digest {
@@ -230,7 +226,7 @@ func (f *Fake) SaveFile(ctx context.Context, runID, nodeID, name, sessionID stri
 		}
 		row.archiveLive()
 	}
-	row.write(nodeID, string(kind), content, ref, body, len(data))
+	row.write(string(kind), content, ref, body, len(data))
 	row.live.record.MimeType, row.live.record.SHA256 = media, digest
 	row.live.record.PrivateFile, row.live.record.SessionID = true, sessionID
 	result := row.live.record
@@ -239,25 +235,25 @@ func (f *Fake) SaveFile(ctx context.Context, runID, nodeID, name, sessionID stri
 }
 
 func visible(row *storedArtifact) (api.Artifact, bool) {
-	if row == nil || api.IsFeedbackArtifactName(row.live.record.Name) {
+	if row == nil {
 		return api.Artifact{}, false
 	}
 	return row.live.record, true
 }
 
-func (f *Fake) LookupContent(ctx context.Context, runID, name string) (string, bool, error) {
-	content, found := f.Get(ctx, runID, name)
+func (f *Fake) LookupContent(ctx context.Context, sessionID, name string) (string, bool, error) {
+	content, found := f.Get(ctx, sessionID, name)
 	return content, found, nil
 }
 
-func (f *Fake) GetRecord(_ context.Context, runID, name string) (api.Artifact, bool) {
+func (f *Fake) GetRecord(_ context.Context, sessionID, name string) (api.Artifact, bool) {
 	f.mu.RLock()
 	defer f.mu.RUnlock()
-	return visible(f.byName[artifactKey{runID: runID, name: name}])
+	return visible(f.byName[artifactKey{sessionID: sessionID, name: name}])
 }
 
-func (f *Fake) Get(ctx context.Context, runID, name string) (string, bool) {
-	row, ok := f.GetRecord(ctx, runID, name)
+func (f *Fake) Get(ctx context.Context, sessionID, name string) (string, bool) {
+	row, ok := f.GetRecord(ctx, sessionID, name)
 	return row.Content, ok
 }
 
@@ -267,13 +263,12 @@ func (f *Fake) GetByID(_ context.Context, id string) (api.Artifact, bool) {
 	return visible(f.byID[id])
 }
 
-func (f *Fake) ByRun(_ context.Context, runID string) []api.Artifact {
+func (f *Fake) BySession(_ context.Context, sessionID string) []api.Artifact {
 	f.mu.RLock()
 	defer f.mu.RUnlock()
 	rows := make([]api.Artifact, 0)
 	for key, item := range f.byName {
-		if key.runID != runID || key.name == api.FeedbackIndexArtifactName ||
-			strings.HasPrefix(strings.ToLower(key.name), api.FeedbackArtifactPrefix) {
+		if key.sessionID != sessionID {
 			continue
 		}
 		row := item.live.record
@@ -289,18 +284,18 @@ func (f *Fake) ByRun(_ context.Context, runID string) []api.Artifact {
 	return rows
 }
 
-func (f *Fake) List(ctx context.Context, runID string) []api.Info {
-	rows := f.ByRun(ctx, runID)
+func (f *Fake) List(ctx context.Context, sessionID string) []api.Info {
+	rows := f.BySession(ctx, sessionID)
 	result := make([]api.Info, 0, len(rows))
 	for _, row := range rows {
-		result = append(result, api.Info{Name: row.Name, Node: row.NodeID, Size: row.SizeBytes})
+		result = append(result, api.Info{Name: row.Name, Size: row.SizeBytes})
 	}
 	return result
 }
 
 func archivedVersion(row api.Artifact) api.Version {
 	return api.Version{
-		ArtifactID: row.ID, RunID: row.RunID, NodeID: row.NodeID, Revision: row.Revision,
+		ArtifactID: row.ID, SessionID: row.SessionID, Revision: row.Revision,
 		Kind: row.Kind, SizeBytes: row.SizeBytes, Content: row.Content, PathRef: row.PathRef,
 		MimeType: row.MimeType, SHA256: row.SHA256, CreatedAt: row.UpdatedAt,
 	}
@@ -349,7 +344,7 @@ func (f *Fake) OpenFile(ctx context.Context, ref api.FileRef) (api.File, error) 
 		selected = row.archive[ref.Revision-1]
 		archived := selected.record
 		record.Revision, record.Kind, record.SizeBytes = archived.Revision, archived.Kind, archived.SizeBytes
-		record.MimeType, record.SHA256, record.NodeID = archived.MimeType, archived.SHA256, archived.NodeID
+		record.MimeType, record.SHA256 = archived.MimeType, archived.SHA256
 		record.UpdatedAt = archived.UpdatedAt
 	}
 	record.Content, record.PathRef = "", ""
@@ -369,13 +364,13 @@ type seekableFile struct{ *strings.Reader }
 
 func (seekableFile) Close() error { return nil }
 
-func (f *Fake) Delete(_ context.Context, runID, name string) error {
-	if runID == "" || name == "" {
+func (f *Fake) Delete(_ context.Context, sessionID, name string) error {
+	if sessionID == "" || name == "" {
 		return nil
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	key := artifactKey{runID: runID, name: name}
+	key := artifactKey{sessionID: sessionID, name: name}
 	if row := f.byName[key]; row != nil {
 		delete(f.byID, row.live.record.ID)
 		delete(f.byName, key)
@@ -390,7 +385,7 @@ func (f *Fake) DeleteByID(_ context.Context, id string) error {
 	if !ok {
 		return errors.New("artifact not found")
 	}
-	delete(f.byName, artifactKey{runID: row.RunID, name: row.Name})
+	delete(f.byName, artifactKey{sessionID: row.SessionID, name: row.Name})
 	delete(f.byID, id)
 	return nil
 }

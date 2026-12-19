@@ -117,7 +117,7 @@ func TestProductionSandboxACPClipboardRequiresProjectOwner(t *testing.T) {
 		if err := hn.db.Create(&session).Error; err != nil {
 			t.Fatal(err)
 		}
-		row := models.Sandbox{Name: session.ID, Host: host, ACPPort: port, Status: "running", Purpose: models.SandboxPurposeSolo, ProjectID: new(session.ID), ProjectOwner: owner}
+		row := models.Sandbox{Name: session.ID, Host: host, ACPPort: port, Status: "running", ProjectID: new(session.ID), ProjectOwner: owner}
 		if err := hn.db.Create(&row).Error; err != nil {
 			t.Fatal(err)
 		}
@@ -235,7 +235,7 @@ func TestProductionVNCAuthNilDoesNotRequireSession(t *testing.T) {
 func TestPreviewHTTPProxyDoesNotRequireSession(t *testing.T) {
 	hn := newHarness(t)
 	w := httptest.NewRecorder()
-	hn.r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/preview/r/n/5173/", nil))
+	hn.r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/preview/r/5173/", nil))
 	if w.Code == http.StatusUnauthorized {
 		t.Fatalf("Preview HTTP must not require session, got 401 %s", w.Body.String())
 	}

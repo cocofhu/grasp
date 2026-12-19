@@ -112,7 +112,7 @@ beforeEach(() => {
 })
 
 describe('ModelConfigurationManager', () => {
-  it('offers the named-model workflow without a separate model catalog', async () => {
+  it('offers the named-model session without a separate model catalog', async () => {
     const wrapper = setup()
     await flushPromises()
     expect(wrapper.find('[data-testid="model-catalog-panel"]').exists()).toBe(false)

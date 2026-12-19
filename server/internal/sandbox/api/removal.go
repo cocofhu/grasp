@@ -5,7 +5,6 @@ import "context"
 // Removal describes the Sandbox record and its operations during one deletion.
 type Removal struct {
 	Name             string
-	Solo             bool
 	Busy             func() bool
 	ArchiveWorkspace func(context.Context)
 	BeginCleanup     func() error
@@ -13,7 +12,7 @@ type Removal struct {
 	MarkReleased     func() error
 	Prune            func(context.Context) error
 	CleanupFailure   func(error, bool) error
-	NotifySolo       func()
+	NotifySessions   func()
 	Delete           func() error
 	Complete         func()
 }

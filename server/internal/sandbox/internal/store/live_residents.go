@@ -8,16 +8,19 @@ import (
 	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/record"
 )
 
+// SQL comparisons also exclude an unbound (NULL) project ID.
+const projectBinding = "project_id <> '' AND project_owner <> ''"
+
 func (s *Records) RunningResidents() ([]sandboxrecord.Resident, error) {
-	return readResidents(s.connection().Where("project_id IS NOT NULL AND status = ?", models.SandboxStatusRunning))
+	return readResidents(s.connection().Where(projectBinding).Where("status = ?", models.SandboxStatusRunning))
 }
 
 func (s *Records) IdleSweepResidents() ([]sandboxrecord.Resident, error) {
-	return readResidents(s.connection().Where("project_id IS NOT NULL AND status = ? AND cleanup_pending = ?", models.SandboxStatusRunning, false))
+	return readResidents(s.connection().Where(projectBinding).Where("status = ? AND cleanup_pending = ?", models.SandboxStatusRunning, false))
 }
 
 func (s *Records) StartupResidents() ([]sandboxrecord.Resident, error) {
-	return readResidents(s.connection().Where("project_id IS NOT NULL"))
+	return readResidents(s.connection().Where(projectBinding))
 }
 
 func (s *Records) UpdatePulling(id uint) error {
@@ -39,17 +42,13 @@ func (s *Records) RecordCleanupFailure(id uint, message string, workloadReleased
 	return s.connection().Model(&models.Sandbox{}).Where("id = ?", id).Updates(updates).Error
 }
 
-func (s *Records) SoloRecovering() ([]sandboxrecord.Resident, error) {
-	return readResidents(s.connection().Where("project_id IS NOT NULL AND purpose = ? AND start_state = ? AND status NOT IN ?", models.SandboxPurposeSolo, models.SandboxStartNormal,
+func (s *Records) RecoveringResidents() ([]sandboxrecord.Resident, error) {
+	return readResidents(s.connection().Where(projectBinding).Where("start_state = ? AND status NOT IN ?", models.SandboxStartNormal,
 		[]string{string(models.SandboxStatusRunning), string(models.SandboxStatusCreating), string(models.SandboxStatusPulling)}))
 }
 
-func (s *Records) SoloRunning() ([]sandboxrecord.Resident, error) {
-	return readResidents(s.connection().Where("project_id IS NOT NULL AND purpose = ? AND status = ?", models.SandboxPurposeSolo, models.SandboxStatusRunning))
-}
-
 func (s *Records) PendingStarts() ([]sandboxrecord.Resident, error) {
-	return readResidents(s.db.For(context.Background()).Where("project_id IS NOT NULL AND start_state = ? AND cleanup_pending = ?", models.SandboxStartChecking, false))
+	return readResidents(s.db.For(context.Background()).Where(projectBinding).Where("start_state = ? AND cleanup_pending = ?", models.SandboxStartChecking, false))
 }
 
 func (s *Records) RecordSoloRecovered(id uint, name string, endpoint sandboxapi.ResidentEndpoint) error {

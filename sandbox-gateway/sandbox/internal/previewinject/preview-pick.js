@@ -1768,10 +1768,9 @@ var GraspRuntimeIcons=(function(d){"use strict";const A={"file-audio":{body:'<pa
   function loadPending() {
     try {
       var v = JSON.parse(sessionStorage.getItem(EMBED_PENDING_KEY) || 'null');
-      if (v && v.run && v.node && v.ticket) {
+      if (v && v.sessionId && v.ticket) {
         return {
-          run: String(v.run),
-          node: String(v.node),
+          sessionId: String(v.sessionId),
           ticket: String(v.ticket),
           theme: v.theme === 'light' ? 'light' : 'dark',
           lang: normLang(v.lang),
@@ -1798,13 +1797,12 @@ var GraspRuntimeIcons=(function(d){"use strict";const A={"file-audio":{body:'<pa
     var q = new URLSearchParams(raw);
     if (!q.has(EMBED_HASH)) return null;
     var got = {
-      run: q.get('run') || '',
-      node: q.get('node') || '',
+      sessionId: q.get('sessionId') || '',
       ticket: q.get('ticket') || '',
       theme: q.get('theme') === 'light' ? 'light' : 'dark',
       lang: normLang(q.get('lang')),
     };
-    var ok = !!(got.run && got.node && got.ticket);
+    var ok = !!(got.sessionId && got.ticket);
     if (ok) {
       stashPending(got);
     }
@@ -1818,7 +1816,7 @@ var GraspRuntimeIcons=(function(d){"use strict";const A={"file-audio":{body:'<pa
   function loadEmbed() {
     try {
       var v = JSON.parse(localStorage.getItem(EMBED_STORE_KEY) || 'null');
-      if (v && typeof v.origin === 'string' && typeof v.run === 'string' && typeof v.node === 'string') return v;
+      if (v && typeof v.origin === 'string' && typeof v.sessionId === 'string' && v.sessionId) return v;
     } catch (e) {}
     return null;
   }
@@ -1832,10 +1830,8 @@ var GraspRuntimeIcons=(function(d){"use strict";const A={"file-audio":{body:'<pa
   function chatSrc(e, ticket) {
     var src =
       e.origin +
-      '/embed/runs/' +
-      encodeURIComponent(e.run) +
-      '/nodes/' +
-      encodeURIComponent(e.node) +
+      '/embed/sessions/' +
+      encodeURIComponent(e.sessionId) +
       '/chat';
     var q = new URLSearchParams();
     if (ticket) q.set('ticket', ticket);
@@ -1847,10 +1843,8 @@ var GraspRuntimeIcons=(function(d){"use strict";const A={"file-audio":{body:'<pa
   function artifactsSrc(e) {
     var src =
       e.origin +
-      '/embed/runs/' +
-      encodeURIComponent(e.run) +
-      '/nodes/' +
-      encodeURIComponent(e.node) +
+      '/embed/sessions/' +
+      encodeURIComponent(e.sessionId) +
       '/artifacts';
     var q = new URLSearchParams();
     q.set('theme', e.theme === 'light' ? 'light' : 'dark');
@@ -1876,10 +1870,8 @@ var GraspRuntimeIcons=(function(d){"use strict";const A={"file-audio":{body:'<pa
   function imageSrc(e) {
     var src =
       e.origin +
-      '/embed/runs/' +
-      encodeURIComponent(e.run) +
-      '/nodes/' +
-      encodeURIComponent(e.node) +
+      '/embed/sessions/' +
+      encodeURIComponent(e.sessionId) +
       '/image';
     var q = new URLSearchParams();
     q.set('theme', e.theme === 'light' ? 'light' : 'dark');
@@ -1915,10 +1907,8 @@ var GraspRuntimeIcons=(function(d){"use strict";const A={"file-audio":{body:'<pa
   function demoSrc(e) {
     var src =
       e.origin +
-      '/embed/runs/' +
-      encodeURIComponent(e.run) +
-      '/nodes/' +
-      encodeURIComponent(e.node) +
+      '/embed/sessions/' +
+      encodeURIComponent(e.sessionId) +
       '/demo';
     var q = new URLSearchParams();
     q.set('theme', e.theme === 'light' ? 'light' : 'dark');
@@ -2002,13 +1992,13 @@ var GraspRuntimeIcons=(function(d){"use strict";const A={"file-audio":{body:'<pa
       resumeDrawer();
       return;
     }
-    var q = '?ticket=' + encodeURIComponent(frag.ticket) + '&node=' + encodeURIComponent(frag.node);
+    var q = '?ticket=' + encodeURIComponent(frag.ticket) + '&sessionId=' + encodeURIComponent(frag.sessionId);
     fetch(window.location.origin + EMBED_ORIGIN_PATH + q, { credentials: 'omit', cache: 'no-store' })
       .then(function (res) {
         return res.ok ? res.json() : null;
       })
       .then(function (v) {
-        if (!v || v.runId !== frag.run || v.nodeId !== frag.node ||
+        if (!v || v.sessionId !== frag.sessionId ||
           v.kind !== 'solo' || !/^https?:\/\/[^/?#]+$/.test(v.origin || '')) {
           clearPending();
           return;
@@ -2016,7 +2006,7 @@ var GraspRuntimeIcons=(function(d){"use strict";const A={"file-audio":{body:'<pa
         // Keep the pending ticket until the drawer reports a live session.
         // A login redirect destroys this page before the iframe can redeem it.
         startDrawer(
-          { origin: v.origin, run: frag.run, node: frag.node, open: true, theme: frag.theme, lang: frag.lang },
+          { origin: v.origin, sessionId: frag.sessionId, open: true, theme: frag.theme, lang: frag.lang },
           frag.ticket,
         );
         setDrawerOpen(true);

@@ -2,7 +2,7 @@ import '../src/styles/global.css'
 import { createApp } from 'vue'
 import { i18n } from '../src/lib/shared/i18n'
 import { initLocale, setLocale } from '../src/lib/shared/locale'
-import AppPreviewPanel from '../src/components/run/AppPreviewPanel.vue'
+import AppPreviewPanel from '../src/components/conversation/AppPreviewPanel.vue'
 
 async function syncE2eOpts() {
   const params = new URLSearchParams(window.location.search)
@@ -17,9 +17,18 @@ async function bootstrap() {
   await initLocale()
   await setLocale('zh-CN')
   await syncE2eOpts()
+  const sessionId = 'session-e2e'
   createApp(AppPreviewPanel, {
-    runId: 'run-e2e',
-    nodeId: 'node-e2e',
+    sessionId,
+    residentSandboxId: 42,
+    registeredPreview: {
+      sessionId,
+      kind: 'port',
+      port: 3000,
+      label: '前端',
+      proxyUrl: '/preview/session-e2e/3000/',
+      healthy: true,
+    },
     compact: true,
   })
     .use(i18n)

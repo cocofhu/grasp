@@ -54,14 +54,14 @@ type CredentialView struct {
 	EnvKey         string                    `json:"envKey,omitempty"`
 	KnownHosts     string                    `json:"knownHosts,omitempty"`
 	Masked         string                    `json:"masked,omitempty"`
-	Source         string                    `json:"source,omitempty"`
-	Configured     bool                      `json:"configured"`
-	Enabled        bool                      `json:"enabled"`
-	RevokedAt      *time.Time                `json:"revokedAt,omitempty"`
-	Metadata       map[string]any            `json:"metadata,omitempty"`
-	CreatedAt      time.Time                 `json:"createdAt"`
-	UpdatedAt      time.Time                 `json:"updatedAt"`
-	CodexLogin     *CodexLoginInfo           `json:"codexLogin,omitempty"`
+
+	Configured bool            `json:"configured"`
+	Enabled    bool            `json:"enabled"`
+	RevokedAt  *time.Time      `json:"revokedAt,omitempty"`
+	Metadata   map[string]any  `json:"metadata,omitempty"`
+	CreatedAt  time.Time       `json:"createdAt"`
+	UpdatedAt  time.Time       `json:"updatedAt"`
+	CodexLogin *CodexLoginInfo `json:"codexLogin,omitempty"`
 }
 
 var (

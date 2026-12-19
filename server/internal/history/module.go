@@ -1,4 +1,4 @@
-// Package history reads conversation history and references authorized by the active session or Run.
+// Package history reads conversation history and references authorized by the active session or Session.
 package history
 
 import (

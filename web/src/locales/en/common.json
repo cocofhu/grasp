@@ -42,10 +42,6 @@
       "published": "Published",
       "draft": "Draft"
     },
-    "runTrigger": {
-      "manual": "Manual",
-      "api": "API"
-    },
     "pagination": {
       "rangeSummary": "{from}–{to} / {total}",
       "emptySummary": "0 items",
@@ -72,11 +68,9 @@
       "confirmDestroy": "Destroy",
       "confirmCleanup": "Clean up",
       "save": "Save",
-      "saveRunDraft": "Save run draft",
       "reset": "Reset",
       "refresh": "Refresh",
       "edit": "Edit",
-      "run": "Run",
       "favorite": "Favorite",
       "unfavorite": "Favorited",
       "copy": "Copy",
@@ -85,21 +79,14 @@
       "delete": "Delete",
       "details": "Details",
       "close": "Close",
-      "viewRun": "View run",
       "stayOnPage": "Stay on this page",
-      "startRun": "Start run",
       "newAgent": "New agent",
       "cleanupIdle": "Clean up idle",
       "console": "Console",
       "stop": "Stop",
-      "cancelRun": "Cancel run",
       "confirmCancelRun": "Confirm cancel",
-      "deleteRun": "Delete run",
       "resumeFromFail": "Resume from failure",
-      "resumeFromNode": "Resume from this node",
       "loading": "Loading…",
-      "approving": "Approving…",
-      "rejecting": "Rejecting…",
       "sending": "Sending…",
       "submitting": "Submitting…",
       "refreshing": "Refreshing…",
@@ -130,7 +117,6 @@
       "actionUnavailable": "Action unavailable"
     },
     "table": {
-      "run": "Run",
       "trigger": "Trigger",
       "start": "Started",
       "startTime": "Start time",
@@ -139,8 +125,7 @@
       "actions": "Actions",
       "sandbox": "Sandbox",
       "agent": "Agent",
-      "purpose": "Purpose",
-      "source": "Source",
+      "source": "Project",
       "recycleCountdown": "Recycle in",
       "createdAt": "Created"
     },
@@ -151,12 +136,8 @@
       "permissionDeniedDesc": "You do not have access to this resource. Retry or contact an admin."
     },
     "empty": {
-      "noRuns": "No runs yet",
-      "noMatchingRuns": "No matching runs",
       "noMatchingAgents": "No matching Agents",
-      "noMatchingOptions": "No matching options",
-      "selectNode": "Select a node",
-      "selectNodeDesc": "Click a node on the canvas to view output and logs"
+      "noMatchingOptions": "No matching options"
     },
     "markdown": {
       "copyCode": "Copy code",
@@ -179,21 +160,6 @@
     "optional": "Optional",
     "required": "Required",
     "minutes": "min",
-    "gateBodyLabels": {
-      "plan": "Plan",
-      "clarifiedRequirement": "Clarified requirement",
-      "research": "Research",
-      "rootCause": "Root Cause",
-      "testResult": "Test result",
-      "review": "Review",
-      "implementationResult": "Implementation result",
-      "mergeRequest": "Merge request",
-      "preflight": "Preflight",
-      "pagePreview": "Web preview",
-      "artifact": "Artifact",
-      "textOutput": "Text output",
-      "custom": "Custom · {value}"
-    },
     "bool": {
       "yes": "Yes",
       "no": "No",
@@ -439,6 +405,21 @@
       "officialFamilyMixed": "OpenCode platform models must belong to one family: all opencode/{'<'}model{'>'} or all opencode-go/{'<'}model{'>'}",
       "officialModelInvalid": "OpenCode platform model ID must be opencode/{'<'}model{'>'} or opencode-go/{'<'}model{'>'}",
       "officialFamilyHint": "OpenCode and OpenCode Go are separate subscriptions. Save one OpenCode CLI key for each and tell them apart by alias. One model configuration uses one key, and its main and auxiliary models must belong to the same family. Official mode can use opencode/{'<'}model{'>'} or opencode-go/{'<'}model{'>'}."
+    },
+    "artifactLabels": {
+      "plan": "Plan",
+      "clarifiedRequirement": "Clarified requirement",
+      "research": "Research",
+      "rootCause": "Root Cause",
+      "testResult": "Test result",
+      "review": "Review",
+      "implementationResult": "Implementation result",
+      "mergeRequest": "Merge request",
+      "preflight": "Preflight",
+      "pagePreview": "Web preview",
+      "artifact": "Artifact",
+      "textOutput": "Text output",
+      "custom": "Custom · {value}"
     }
   }
 }

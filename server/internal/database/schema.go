@@ -16,7 +16,7 @@ type schemaBaseline struct {
 	ID uint `gorm:"primaryKey;autoIncrement:false"`
 }
 
-func (schemaBaseline) TableName() string { return "grasp_schema_v4" }
+func (schemaBaseline) TableName() string { return "grasp_schema_v5" }
 
 func schemaReady(db *gorm.DB) (bool, error) {
 	if !db.Migrator().HasTable(&schemaBaseline{}) {

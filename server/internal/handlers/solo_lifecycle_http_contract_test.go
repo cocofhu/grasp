@@ -32,7 +32,7 @@ func TestM4SoloLifecycleHTTPContract(t *testing.T) {
 	project := "project-with-model"
 	sandbox := models.Sandbox{
 		Name: "m4-solo-lifecycle", ProjectID: &project, ProjectOwner: "admin",
-		Profile: "M4Solo", Purpose: models.SandboxPurposeSolo, Status: models.SandboxStatusRunning, CreatedAt: stamp, UpdatedAt: stamp,
+		Profile: "M4Solo", Status: models.SandboxStatusRunning, CreatedAt: stamp, UpdatedAt: stamp,
 	}
 	seedM4HTTPRows(t, hn, &sandbox)
 	hn.fg.Seed(sandbox.Name)

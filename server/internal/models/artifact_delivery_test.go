@@ -26,9 +26,9 @@ func TestDeliveredFilesRehydrateOnlyTheOriginalChatAndTurn(t *testing.T) {
 	second := file
 	second.Revision = 2
 	for _, row := range []models.ArtifactDelivery{
-		{ID: "one", RunID: "session", NodeID: "solo", SessionID: "session", TurnID: "first", ArtifactAttachment: file},
-		{ID: "two", RunID: "session", NodeID: "solo", SessionID: "session", TurnID: "second", ArtifactAttachment: second},
-		{ID: "other", RunID: "other", NodeID: "solo", SessionID: "other", TurnID: "first", ArtifactAttachment: models.ArtifactAttachment{ArtifactID: "unrelated", Revision: 1}},
+		{ID: "one", SessionID: "session", TurnID: "first", ArtifactAttachment: file},
+		{ID: "two", SessionID: "session", TurnID: "second", ArtifactAttachment: second},
+		{ID: "other", SessionID: "other", TurnID: "first", ArtifactAttachment: models.ArtifactAttachment{ArtifactID: "unrelated", Revision: 1}},
 	} {
 		if err = db.Create(&row).Error; err != nil {
 			t.Fatal(err)

@@ -18,10 +18,10 @@ func TestReadSoloTaskTotalsAcrossResidentsExcludeSiblingConversations(t *testing
 		t.Fatal(err)
 	}
 	seedLedger(t, db,
-		ledgertest.Event{ThreadID: "chat", SandboxID: 11, Source: "solo", Status: "ok", Phase: "chat", ModelKey: "priced", InputTokens: 1_000_000, ModelFilled: true},
-		ledgertest.Event{ThreadID: "chat", SandboxID: 15, Source: "solo", Status: "ok", Phase: "chat", ModelKey: "priced", CacheWriteTokens: 500_000},
-		ledgertest.Event{ThreadID: "chat", SandboxID: 15, Source: "solo", Status: "failed", Phase: "chat", ModelKey: "unknown", OutputTokens: 50},
-		ledgertest.Event{ThreadID: "other", SandboxID: 15, Source: "solo", Status: "ok", Phase: "chat", ModelKey: "priced", CacheWriteTokens: 200_000},
+		ledgertest.Event{SessionID: "chat", SandboxID: 11, Source: "solo", Status: "ok", Phase: "chat", ModelKey: "priced", InputTokens: 1_000_000, ModelFilled: true},
+		ledgertest.Event{SessionID: "chat", SandboxID: 15, Source: "solo", Status: "ok", Phase: "chat", ModelKey: "priced", CacheWriteTokens: 500_000},
+		ledgertest.Event{SessionID: "chat", SandboxID: 15, Source: "solo", Status: "failed", Phase: "chat", ModelKey: "unknown", OutputTokens: 50},
+		ledgertest.Event{SessionID: "other", SandboxID: 15, Source: "solo", Status: "ok", Phase: "chat", ModelKey: "priced", CacheWriteTokens: 200_000},
 	)
 	info, err := ReadSoloTask(t.Context(), db, "chat", "owner")
 	if err != nil {

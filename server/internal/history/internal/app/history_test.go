@@ -21,33 +21,34 @@ import (
 	"gorm.io/gorm"
 )
 
-func conversationHistoryFixture(t *testing.T) (*ConversationHistoryService, *gorm.DB, models.Sandbox) {
+func conversationHistoryFixture(t *testing.T) (*ConversationHistoryService, *gorm.DB, sandboxapi.PreviewBinding) {
 	t.Helper()
 	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "svc.db"))
 	if err != nil {
 		t.Fatalf("open db: %v", err)
 	}
 	t.Cleanup(func() { _ = database.Close(db) })
-	sb := models.Sandbox{ID: 901, Name: "history-sandbox", RunID: "current-generation", ThreadID: "current-thread", Profile: "dev", Purpose: models.SandboxPurposeSolo, Status: "running"}
-	session := models.SoloSession{ID: sb.ThreadID, UserID: "alice", AgentName: sb.Profile, SandboxID: sb.ID, Status: models.SoloStatusRunning, Title: "订单页面"}
+	sb := models.Sandbox{ID: 901, Name: "history-sandbox", Profile: "dev", Status: "running"}
+	session := models.SoloSession{ID: "current-generation", UserID: "alice", AgentName: sb.Profile, SandboxID: sb.ID, Status: models.SoloStatusRunning, Title: "订单页面"}
 	if err := db.Create(&sb).Error; err != nil {
 		t.Fatal(err)
 	}
 	if err := db.Create(&session).Error; err != nil {
 		t.Fatal(err)
 	}
-	svc := New(db, func(runID string) (sandboxapi.PreviewBinding, bool) {
-		return sandboxapi.PreviewBinding{ID: sb.ID, RunID: sb.RunID, ThreadID: sb.ThreadID, Profile: sb.Profile, Solo: sb.Purpose == models.SandboxPurposeSolo}, runID == sb.RunID
+	binding := sandboxapi.PreviewBinding{ID: sb.ID, SessionID: session.ID, Profile: sb.Profile}
+	svc := New(db, func(sessionID string) (sandboxapi.PreviewBinding, bool) {
+		return binding, sessionID == session.ID
 	})
 	plugintest.UseReferences(t, db, svc)
-	return svc, db, sb
+	return svc, db, binding
 }
 
 func TestConversationHistoryPagesOriginalMessagesWithinSnapshot(t *testing.T) {
 	svc, db, sb := conversationHistoryFixture(t)
 	at := time.Date(2026, 10, 28, 1, 0, 0, 0, time.UTC)
 	for i := 1; i <= 6; i++ {
-		row := models.SoloMessage{ID: fmt.Sprintf("m%d", i), SessionID: sb.ThreadID, Role: "user", Content: fmt.Sprintf("要求%d", i), CreatedAt: at.Add(time.Duration(i) * time.Second)}
+		row := models.SoloMessage{ID: fmt.Sprintf("m%d", i), SessionID: sb.SessionID, Role: "user", Content: fmt.Sprintf("要求%d", i), CreatedAt: at.Add(time.Duration(i) * time.Second)}
 		if i == 6 {
 			row.Content = strings.Repeat("完整原文", 1000)
 			row.Images = []models.PromptImage{{Data: "inline bytes must not leak", Ref: "blob:attachment", Name: "screen.png", MimeType: "image/png"}}
@@ -56,7 +57,7 @@ func TestConversationHistoryPagesOriginalMessagesWithinSnapshot(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	first, err := svc.ReadConversationHistory(sb.RunID, mcp.ConversationHistoryRequest{View: "messages", Limit: 2})
+	first, err := svc.ReadConversationHistory(sb.SessionID, mcp.ConversationHistoryRequest{View: "messages", Limit: 2})
 	// m6 alone fills the page budget; it is never cut.
 	if err != nil || len(first.Messages) != 1 || first.Messages[0].ID != "m6" || !first.HasMore {
 		t.Fatalf("first page: %+v %v", first, err)
@@ -64,14 +65,14 @@ func TestConversationHistoryPagesOriginalMessagesWithinSnapshot(t *testing.T) {
 	if len([]rune(first.Messages[0].Content)) != 4000 || first.Messages[0].Images[0].Data != "" || first.Messages[0].Images[0].Ref != "blob:attachment" {
 		t.Fatal("message truncated or inline image exposed")
 	}
-	if err := db.Create(&models.SoloMessage{ID: "m7", SessionID: sb.ThreadID, Role: "assistant", Content: "new after snapshot", CreatedAt: at.Add(time.Minute)}).Error; err != nil {
+	if err := db.Create(&models.SoloMessage{ID: "m7", SessionID: sb.SessionID, Role: "assistant", Content: "new after snapshot", CreatedAt: at.Add(time.Minute)}).Error; err != nil {
 		t.Fatal(err)
 	}
-	second, err := svc.ReadConversationHistory(sb.RunID, mcp.ConversationHistoryRequest{View: "messages", Limit: 2, Cursor: first.NextCursor})
+	second, err := svc.ReadConversationHistory(sb.SessionID, mcp.ConversationHistoryRequest{View: "messages", Limit: 2, Cursor: first.NextCursor})
 	if err != nil || second.HistoryVersion != first.HistoryVersion || len(second.Messages) != 2 || second.Messages[0].ID != "m4" || second.Messages[1].ID != "m5" {
 		t.Fatalf("second page drifted: %+v %v", second, err)
 	}
-	last, err := svc.ReadConversationHistory(sb.RunID, mcp.ConversationHistoryRequest{View: "summary", Limit: 3, Cursor: second.NextCursor})
+	last, err := svc.ReadConversationHistory(sb.SessionID, mcp.ConversationHistoryRequest{View: "summary", Limit: 3, Cursor: second.NextCursor})
 	if err != nil || last.HasMore || last.NextCursor != "" || last.Messages[0].ID != "m1" || !strings.Contains(last.Summary, "范围 m1 至 m5") {
 		t.Fatalf("last page: %+v %v", last, err)
 	}
@@ -82,7 +83,7 @@ func TestConversationHistoryPagesFitTheBudget(t *testing.T) {
 	at := time.Date(2026, 10, 28, 1, 0, 0, 0, time.UTC)
 	output := strings.Repeat("测试输出", 1000)
 	for i := 1; i <= 30; i++ {
-		row := models.SoloMessage{ID: fmt.Sprintf("m%02d", i), SessionID: sb.ThreadID, Role: "assistant", Content: fmt.Sprintf("第%d轮完成", i), CreatedAt: at.Add(time.Duration(i) * time.Second)}
+		row := models.SoloMessage{ID: fmt.Sprintf("m%02d", i), SessionID: sb.SessionID, Role: "assistant", Content: fmt.Sprintf("第%d轮完成", i), CreatedAt: at.Add(time.Duration(i) * time.Second)}
 		for j := 0; j < 3; j++ {
 			call := fmt.Sprintf(`{"op":"event","data":{"type":"session_update","update":{"sessionUpdate":"tool_call","toolCallId":"t%d","title":"bash"}}}`, j)
 			status := "completed"
@@ -100,7 +101,7 @@ func TestConversationHistoryPagesFitTheBudget(t *testing.T) {
 	req := mcp.ConversationHistoryRequest{View: "summary", Limit: 50}
 	pages := 0
 	for ; ; pages++ {
-		page, err := svc.ReadConversationHistory(sb.RunID, req)
+		page, err := svc.ReadConversationHistory(sb.SessionID, req)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -125,36 +126,36 @@ func TestConversationHistoryPagesFitTheBudget(t *testing.T) {
 
 func TestConversationHistoryRejectsForeignAndStaleScopes(t *testing.T) {
 	svc, db, sb := conversationHistoryFixture(t)
-	if !svc.CanReadConversationHistory(sb.RunID) || svc.CanReadConversationHistory("other-run") {
+	if !svc.CanReadConversationHistory(sb.SessionID) || svc.CanReadConversationHistory("other-run") {
 		t.Fatal("history discovery crossed a session binding")
 	}
 	if _, err := svc.ReadConversationHistory("other-run", mcp.ConversationHistoryRequest{}); err == nil {
 		t.Fatal("foreign run accepted")
 	}
-	for _, cursor := range []string{"bad", strings.Repeat("x", 4097), base64.RawURLEncoding.EncodeToString([]byte(`{"v":1,"s":"another-thread","h":"m1"}`)), encodeConversationCursor(conversationCursor{Version: 1, SessionID: sb.ThreadID, SnapshotID: "missing"})} {
-		if _, err := svc.ReadConversationHistory(sb.RunID, mcp.ConversationHistoryRequest{Cursor: cursor}); err == nil {
+	for _, cursor := range []string{"bad", strings.Repeat("x", 4097), base64.RawURLEncoding.EncodeToString([]byte(`{"v":1,"s":"another-thread","h":"m1"}`)), encodeConversationCursor(conversationCursor{Version: 1, SessionID: sb.SessionID, SnapshotID: "missing"})} {
+		if _, err := svc.ReadConversationHistory(sb.SessionID, mcp.ConversationHistoryRequest{Cursor: cursor}); err == nil {
 			t.Fatal("foreign, malformed or stale cursor accepted")
 		}
 	}
 	for _, req := range []mcp.ConversationHistoryRequest{{View: "unknown"}, {Limit: -1}, {Limit: 51}} {
-		if _, err := svc.ReadConversationHistory(sb.RunID, req); err == nil {
+		if _, err := svc.ReadConversationHistory(sb.SessionID, req); err == nil {
 			t.Fatal("invalid page request accepted")
 		}
 	}
-	empty, err := svc.ReadConversationHistory(sb.RunID, mcp.ConversationHistoryRequest{})
+	empty, err := svc.ReadConversationHistory(sb.SessionID, mcp.ConversationHistoryRequest{})
 	if err != nil || len(empty.Messages) != 0 || !strings.Contains(empty.Summary, "尚无历史") {
 		t.Fatalf("empty history: %+v %v", empty, err)
 	}
-	if err := db.Model(&models.SoloSession{}).Where("id = ?", sb.ThreadID).Update("sandbox_id", sb.ID+1).Error; err != nil {
+	if err := db.Model(&models.SoloSession{}).Where("id = ?", sb.SessionID).Update("sandbox_id", sb.ID+1).Error; err != nil {
 		t.Fatal(err)
 	}
-	if svc.CanReadConversationHistory(sb.RunID) {
+	if svc.CanReadConversationHistory(sb.SessionID) {
 		t.Fatal("stale sandbox can still discover history")
 	}
-	if _, err := svc.ReadConversationHistory(sb.RunID, mcp.ConversationHistoryRequest{}); err == nil {
+	if _, err := svc.ReadConversationHistory(sb.SessionID, mcp.ConversationHistoryRequest{}); err == nil {
 		t.Fatal("previous sandbox generation retained history access")
 	}
-	if _, err := New(nil, nil).ReadConversationHistory(sb.RunID, mcp.ConversationHistoryRequest{}); err == nil {
+	if _, err := New(nil, nil).ReadConversationHistory(sb.SessionID, mcp.ConversationHistoryRequest{}); err == nil {
 		t.Fatal("unavailable history accepted")
 	}
 }

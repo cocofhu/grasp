@@ -53,7 +53,7 @@
         "overviewHint": "当前筛选范围内已上报的用量",
         "breakdown": "构成与排行",
         "patterns": "时段与执行分析",
-        "details": "模型与运行明细"
+        "details": "模型与会话明细"
       },
       "loading": "正在加载…",
       "loadFailed": "加载失败，请重试",
@@ -80,11 +80,9 @@
       },
       "barDimensions": {
         "model": "模型",
-        "nodeType": "节点类型",
         "source": "来源",
         "status": "状态",
-        "phase": "阶段",
-        "run": "运行"
+        "phase": "阶段"
       },
       "charts": {
         "lines": "用量趋势",
@@ -93,32 +91,29 @@
         "bars": "消耗排行",
         "barsHints": {
           "model": "各模型用量堆叠对比",
-          "nodeType": "各节点类型用量堆叠对比",
           "source": "各来源用量堆叠对比",
           "status": "各状态用量堆叠对比",
-          "phase": "各阶段用量堆叠对比",
-          "run": "各运行用量堆叠对比"
+          "phase": "各阶段用量堆叠对比"
         },
         "area": "用量构成趋势",
         "areaHint": "按时间查看来源、输入/输出/缓存或成功/失败",
         "heat": "模型与工作区对照",
-        "nodeWf": "执行构成",
         "sourcePie": "来源构成",
         "compPie": "输入/输出/缓存构成",
         "projPie": "工作区占比",
         "modelPie": "模型占比",
-        "nodePie": "节点类型",
         "heatHint": "点击单元格查看明细",
         "statusPie": "调用状态",
         "phasePie": "阶段",
         "costRank": "费用排行",
         "costRankHint": "按已配置单价估算",
         "weekHour": "时段分布",
-        "weekHourHint": "星期 × 小时（本地时区）"
+        "weekHourHint": "星期 × 小时（本地时区）",
+        "executionMix": "执行构成"
       },
       "structure": {
         "title": "用量结构",
-        "hint": "按用量排序，点击来源或节点类型查看明细。",
+        "hint": "按用量排序，点击各项查看明细。",
         "showMore": "展开全部（{count}）",
         "showLess": "收起",
         "shareLabel": "占比"
@@ -126,9 +121,6 @@
       "tables": {
         "breakdown": "用量明细",
         "modelsTab": "模型",
-        "visibleRuns": "显示 {shown} / {total} 条",
-        "runs": "消耗最多的运行",
-        "colRun": "运行",
         "colModel": "模型",
         "colTotal": "总量",
         "colInput": "输入",
@@ -141,7 +133,6 @@
         "details": "详情"
       },
       "filterApplied": "已筛选：{name}",
-      "nodeTypeAll": "节点类型：全部",
       "statusAll": "状态：全部",
       "phaseAll": "阶段：全部",
       "statuses": {
@@ -151,8 +142,6 @@
         "failedOrCancelled": "失败 / 取消"
       },
       "phases": {
-        "production": "执行",
-        "interactive": "交互修订",
         "chat": "对话"
       },
       "granularity": {
@@ -175,13 +164,11 @@
       "kpiCacheDetail": "缓存读 {read} · 缓存写 {write}",
       "kpiFailed": "失败 / 取消消耗",
       "kpiFailedShare": "占总量 {pct}",
-      "kpiAvgPerRun": "单次运行平均 {n}",
       "unknownModel": "未知模型",
       "exportCsv": "导出 CSV",
       "fxFilter": "筛选",
       "fxAll": "全部",
       "fxModel": "模型",
-      "fxNodeType": "节点类型",
       "fxStatus": "状态",
       "fxPhase": "阶段",
       "fxClearAll": "清除全部",
@@ -201,11 +188,9 @@
         "title": "用量明细",
         "dims": {
           "model": "模型",
-          "nodeType": "节点类型",
           "source": "来源",
           "status": "状态",
           "phase": "阶段",
-          "run": "运行",
           "bucket": "时间",
           "session": "会话"
         },
@@ -217,7 +202,7 @@
         "calls": "调用记录",
         "nestedHint": "弹窗里的图表元素也可以继续点击下钻；点击顶部路径可返回上一层",
         "apply": "应用到页面筛选",
-        "openRun": "打开运行详情"
+        "openSession": "打开会话"
       },
       "events": {
         "sortBy": "排序",
@@ -228,7 +213,7 @@
         },
         "colTime": "时间",
         "colSource": "来源 / 阶段",
-        "colScope": "运行 / 节点",
+        "colScope": "会话",
         "thread": "会话",
         "empty": "没有调用记录"
       },
@@ -362,7 +347,7 @@
         "editAgents": "管理助手",
         "editAgentsHint": "编辑助手的指令、模型和工具。"
       },
-      "toastOk": "生成成功，未自动开跑",
+      "toastOk": "已创建团队",
       "toastErr": "生成失败",
       "railSub": "配置模型、仓库和助手团队。",
       "railFoot": "所有配置之后都能在工作区设置里修改。",
@@ -422,7 +407,7 @@
         "loadFailed": "加载审计失败",
         "deniedTitle": "无权查看本工作区审计",
         "deniedDesc": "仅系统管理员，或能够更新/管理该工作区配置的用户可访问。查询与导出均被拒绝。",
-        "modeRun": "按 Run 查看",
+        "modeSession": "按会话",
         "modeAll": "全部日志",
         "filterTime": "时间",
         "filterAll": "全部",
@@ -431,7 +416,7 @@
         "time24h": "近 24 小时",
         "time7d": "近 7 天",
         "time30d": "近 30 天",
-        "noRun": "暂无 Run",
+        "noSession": "暂无会话",
         "callerMemberSub": "已登录用户",
         "callerApiKeySub": "外部触发",
         "callerSystemSub": "自动化",
@@ -439,12 +424,11 @@
         "callerApiKey": "用户 API Key",
         "callerSystem": "系统",
         "callerExternal": "外部",
-        "callerExternalSub": "临时审批链接",
+        "callerExternalSub": "外部调用",
         "colTime": "时间",
-        "colNode": "节点",
         "colCaller": "调用者",
         "colResource": "资源",
-        "colRun": "所属 Run",
+        "colSession": "会话",
         "colOutcome": "结果",
         "colSummary": "摘要",
         "export": "导出",
@@ -455,58 +439,28 @@
         "statTotal": "共",
         "statOk": "成功",
         "statFail": "失败",
-        "runCapped": "仅展示前 {n} 条，请用筛选或全部日志",
-        "groupEvents": "{n} 条",
         "filterExpand": "展开筛选",
         "filterCollapse": "收起",
         "cardExpandHint": "点击展开 · 调用方 / 资源",
         "cardCollapseHint": "点击收起详情",
         "emptyTitle": "没有匹配的审计事件",
         "emptyDesc": "试试清除筛选或换个关键词",
-        "emptyRunsTitle": "当前时间范围内暂无 Run",
-        "emptyRunsDesc": "可切换到",
+        "emptySessionsTitle": "当前时段没有会话",
+        "emptySessionsDesc": "可切换到",
         "outcomeOk": "成功",
         "outcomeFail": "失败",
-        "runHasMcp": "含 MCP",
         "mcpActions": {
           "read_artifact": "读取产物 {detail}",
           "write_artifact": "写入产物 {detail}",
           "list_artifacts": "列出产物",
           "ask_question": "提出问题",
           "ask_form": "提出表单",
-          "list_run_history": "读取运行历史",
           "get_history": "读取当前会话历史",
           "read_reference": "读取引用内容 {detail}",
-          "get_history_detail": "读取历史详情 {detail}",
           "set_preview": "注册预览",
           "set_preview_label": "注册预览 · {detail}",
           "set_preview_port": "注册预览 · 端口 {detail}",
-          "page_state": "读取预览页面",
-          "page_click": "点击预览页元素",
-          "page_input": "填写预览页输入框",
-          "page_select": "选择预览页下拉项",
-          "page_scroll": "滚动预览页",
-          "update_plan_status": "更新计划状态",
-          "update_plan_status_value": "更新计划状态 · {detail}",
           "call": "调用 {detail}",
-          "get_research": "读取调研结论",
-          "set_research": "写入调研结论 {detail}",
-          "get_root_cause": "读取问题根因",
-          "set_root_cause": "写入问题根因 {detail}",
-          "get_clarified_requirement": "读取澄清需求结论",
-          "set_clarified_requirement": "写入澄清需求结论 {detail}",
-          "get_plan": "读取计划结论",
-          "set_plan": "写入计划结论 {detail}",
-          "get_test_result": "读取测试结论",
-          "set_test_result": "写入测试结论 {detail}",
-          "get_review": "读取评审结论",
-          "set_review": "写入评审结论 {detail}",
-          "get_implementation_result": "读取实现结论",
-          "set_implementation_result": "写入实现结论 {detail}",
-          "get_merge_request": "读取合并请求",
-          "set_merge_request": "写入合并请求 {detail}",
-          "get_preflight": "读取环境确认",
-          "set_preflight": "写入环境确认 {detail}",
           "workspace_create": "创建工作区 {detail}",
           "agent_handoff": "交接任务 {detail}"
         },
@@ -525,7 +479,7 @@
       "colStatus": "状态",
       "colUpdated": "更新时间",
       "sharedAgent": {
-        "extendHint": "本工作区 Run 与 Solo 会话会先使用共享文件、MCP 和环境变量，再由 Agent 同名覆盖。模型与 Git 授权由 Agent 的继承开关分别决定。",
+        "extendHint": "本工作区的会话会先使用共享文件、MCP 和环境变量，再由 Agent 同名覆盖。模型与 Git 授权由 Agent 的继承开关分别决定。",
         "discard": "放弃修改"
       },
       "credentials": {
@@ -602,7 +556,6 @@
         "accountDeleteConfirm": "删除 API 账号「{alias}」后，使用此 API 账号的模型配置会失效，绑定这些配置的 Agent 将无法运行。确认删除？",
         "accountDeleted": "API 账号已删除",
         "accountDeleteFailed": "删除 API 账号失败",
-        "managedByAdapter": "由 {source} 专用设置管理，此处仅用于工作区范围查看。",
         "updatedAt": "最近更新：{time}",
         "githubDevice": {
           "site": "站点",
@@ -706,22 +659,6 @@
       "nameLabel": "名称",
       "descLabel": "描述（可选）"
     },
-    "runDetail": {
-      "tabs": {
-        "artifacts": "产物"
-      },
-      "sandboxLog": {
-        "title": "沙箱容器日志 · stdout/stderr",
-        "live": "live",
-        "archived": "archived",
-        "errorBadge": "error",
-        "errorTitle": "无法读取沙箱日志",
-        "loadFailed": "无法读取沙箱日志，请重试。",
-        "liveEmpty": "（已连接 · 当前无 stdout/stderr 输出）",
-        "pending": "节点尚未执行,暂无沙箱日志",
-        "empty": "暂无沙箱日志(容器可能尚未创建或已回收且未归档)"
-      }
-    },
     "notifications": {
       "title": "通知",
       "loading": "正在加载通知…",
@@ -747,11 +684,11 @@
       "allSources": "全部来源",
       "total": "{n} 个文件",
       "backToFiles": "文件列表",
-      "runGroups": "{n} 个会话",
       "pageSummary": "第 {page} / {pages} 页",
       "clearSearch": "清除搜索",
       "searchPlaceholder": "搜索产物…",
-      "noMatchingSources": "没有匹配的来源"
+      "noMatchingSources": "没有匹配的来源",
+      "sessionGroups": "{n} 个会话"
     },
     "settings": {
       "title": "常规",
@@ -835,12 +772,8 @@
       "cleanupWarning": "保存空闲沙箱的环境后释放资源，再次使用时自动恢复。正在执行任务或有活动的沙箱会跳过；保存失败时保留环境。",
       "cleanupConfirm": "确认回收当前空闲的沙箱吗？",
       "meta": {
-        "source": "来源",
+        "source": "项目",
         "created": "创建"
-      },
-      "purpose": {
-        "run": "运行",
-        "solo": "Solo"
       },
       "status": {
         "busy": "对话中",
@@ -850,9 +783,6 @@
         "stopped": "已停止",
         "running": "运行中",
         "notFound": "容器丢失"
-      },
-      "source": {
-        "solo": "Solo 会话"
       },
       "ttl": {
         "busy": "运行中(暂停回收)",
@@ -867,7 +797,7 @@
         "sectionEndpointsGateway": "服务端连接端点",
         "gatewayEndpointsHint": "这些本地地址仅供 Grasp 服务端连接沙箱。请使用上方 Grasp 入口打开会话、IDE 和终端。",
         "sectionEndpointsHint": "运维可直连已鉴权服务（session / ide / ssh）。数字端口键已过滤。直连需另行鉴权，请勿当浏览器可打开链接。",
-        "endpointsNotice": "CDP / noVNC 不提供直连。两者无应用层鉴权，仅允许经平台代理 /sandbox-vnc/:sandboxId/ws（每个沙箱一个桌面，应用端口是桌面里的页面；启用平台 Auth 时须 Session；仅校验登录有效，不校验沙箱/跑步归属）。session / ide 各自密码鉴权；ssh 使用 ROOT_PASSWORD 或 SSH_KEY。",
+        "endpointsNotice": "CDP / noVNC 不提供直连。两者无应用层鉴权，仅允许经平台代理 /sandbox-vnc/:sandboxId/ws（每个沙箱一个桌面，应用端口是桌面里的页面；启用平台 Auth 时须 Session；仅校验登录有效，不校验沙箱归属）。session / ide 各自密码鉴权；ssh 使用 ROOT_PASSWORD 或 SSH_KEY。",
         "endpointsEmpty": "暂无可用直连 endpoints（gateway 不可达或未返回命名端口）",
         "loadFailed": "加载沙箱详情失败",
         "copy": "复制",
@@ -877,10 +807,9 @@
           "id": "id",
           "name": "name",
           "profile": "profile",
-          "purpose": "purpose",
           "status": "status",
           "ttl": "空闲回收倒计时",
-          "source": "来源",
+          "source": "项目",
           "repoUrl": "repoUrl",
           "createdAt": "createdAt",
           "error": "error"
@@ -1026,10 +955,9 @@
         "hint": "整份 mcp.json 由你配置,写入 {configRoot}/mcp.json 并在 ACP session 注入。新建 Agent 默认带平台 grasp-tool,可自行增删。",
         "formEdit": "表单编辑",
         "rawJson": "原始 JSON",
-        "runVarsTitle": "运行级变量(运行时替换到 url / headers / args / env)",
-        "runScopeTag": "run",
-        "artifactUrl": "本次运行隔离的产物 MCP 端点",
-        "artifactToken": "绑定该 run 的访问令牌",
+        "sessionVarsTitle": "会话级变量(运行时替换到 url / headers / args / env)",
+        "artifactUrl": "当前会话的产物 MCP 地址",
+        "artifactToken": "绑定当前会话的访问令牌",
         "globalVar": "使用工作区变量，例如 {'${vars.feature}'}",
         "addGraspTool": "+ 添加 Grasp Tool",
         "addBrowser": "+ 浏览器",
@@ -1041,7 +969,7 @@
           "artifact": "Grasp Tool"
         },
         "scopeNote": {
-          "artifact": "本次运行隔离的产物服务。",
+          "artifact": "当前会话的产物服务。",
           "desktopImage": "仅在桌面镜像的沙箱中可用；默认镜像里调用会返回明确提示。"
         },
         "serviceName": "服务名,如 context7",
@@ -1055,10 +983,11 @@
         "env": "环境变量",
         "addEnv": "+ 添加变量",
         "addService": "添加 MCP 服务",
-        "parseError": "MCP JSON 无法解析:"
+        "parseError": "MCP JSON 无法解析:",
+        "sessionScopeTag": "session"
       },
       "env": {
-        "hint": "普通环境变量会注入该 Agent 的沙箱容器；ACP Key、Git Token、SSH 等密钥只能在工作区凭据中配置。值支持运行级变量与全局变量 {'${vars.<名字>}'}。",
+        "hint": "普通环境变量会注入该 Agent 的沙箱容器；ACP Key、Git Token、SSH 等密钥只能在工作区凭据中配置。值支持会话级变量与全局变量 {'${vars.<名字>}'}。",
         "backendAuthIntro": "acpBackend={backend} 时，请在工作区「凭据」中配置对应 Key（值不会在界面明文回显）：",
         "backendAuthMasked": "加密保存在工作区凭据中，运行时注入沙箱",
         "add": "添加环境变量",
@@ -1250,7 +1179,7 @@
           "addHeader": "添加 Header",
           "add": "添加 MCP",
           "restoreArtifact": "恢复 grasp-tool 预设",
-          "runVars": "运行变量：{'${GRASP_ARTIFACT_URL}'} / {'${GRASP_ARTIFACT_TOKEN}'}"
+          "sessionVars": "会话变量：{'${GRASP_ARTIFACT_URL}'} / {'${GRASP_ARTIFACT_TOKEN}'}"
         },
         "env": {
           "meta": "创建工程师时一并写入。"
@@ -1411,15 +1340,8 @@
       }
     },
     "clarify": {
-      "me": "我",
-      "myChoice": "我的选择",
       "choicePrefix": "我的选择:",
-      "skipPrefix": "回答已跳过",
-      "skipUserReplyLabel": "用户回复",
-      "skipInputPlaceholder": "发送即跳过本轮提问，不采用推荐项…",
-      "questionsThisRound": "本轮提问 · {n} 题",
       "recommended": "推荐",
-      "recommendedLabel": "推荐: {label}",
       "single": "单选",
       "multiple": "多选",
       "otherPlaceholder": "其他(可选,自由补充)…",
@@ -1429,17 +1351,11 @@
       "applyRecommendedTitle": "按推荐项(无推荐则第一个)自动填选并提交",
       "submitChoices": "确认选择",
       "formPrefix": "我的填写:",
-      "myForm": "我的填写",
       "formsThisRound": "本轮表单 · {n}",
       "submitForm": "提交表单",
-      "thinking": "Agent 正在思考下一轮…",
-      "thinkingBusy": "思考中…",
       "thought": "思考过程",
-      "thoughtGenerating": "生成中…",
       "thoughtInterrupted": "已中断",
-      "toolsUsed": "使用了 {n} 个工具",
       "explored": "已探索",
-      "exploring": "正在探索",
       "exploreFiles": "{n} 个文件",
       "exploreSearches": "{n} 次搜索",
       "exploreLists": "{n} 次列目录",
@@ -1475,7 +1391,6 @@
       "thoughtDone": "已思考",
       "toolRunning": "运行中",
       "toolFailed": "失败",
-      "toolDone": "完成",
       "toolInput": "入参",
       "toolOutput": "输出",
       "toolOpenArtifact": "查看",
@@ -1502,103 +1417,24 @@
           "read_artifact": "读取产物",
           "list_artifacts": "列出产物",
           "upload_image_artifact": "上传图片产物",
+          "upload_file_artifact": "上传文件",
+          "send_file": "发送文件",
+          "send_artifact": "发送产物",
           "set_artifact_preview": "钉选预览",
           "set_preview": "登记预览",
-          "set_plan": "写入计划",
-          "get_plan": "读取计划",
-          "update_plan_status": "更新计划进度",
-          "set_clarified_requirement": "写入需求规格",
-          "get_clarified_requirement": "读取需求规格",
-          "set_research": "写入调研结论",
-          "get_research": "读取调研结论",
-          "set_root_cause": "写入根因分析",
-          "get_root_cause": "读取根因分析",
-          "set_test_result": "写入测试结果",
-          "get_test_result": "读取测试结果",
-          "set_review": "写入评审结论",
-          "get_review": "读取评审结论",
-          "set_implementation_result": "写入实现结果",
-          "get_implementation_result": "读取实现结果",
-          "set_merge_request": "写入合并请求",
-          "get_merge_request": "读取合并请求",
-          "set_preflight": "写入环境确认",
-          "get_preflight": "读取环境确认",
           "ask_question": "向你提问",
           "ask_form": "请你填写表单",
-          "page_state": "读取页面",
-          "page_click": "点击页面",
-          "page_input": "输入文本",
-          "page_select": "选择选项",
-          "page_scroll": "滚动页面",
-          "list_run_history": "查看历史运行",
-          "get_history_detail": "读取历史详情"
+          "get_history": "读取历史",
+          "read_reference": "读取引用",
+          "workspace_create": "创建子工作区",
+          "agent_handoff": "交接任务"
         }
       },
-      "turnCompleted": "已完成",
       "turnElapsed": "用时 {time}",
       "turnProcess": "本轮过程",
-      "emptyFailTitle": "本轮没有输出",
-      "replyFailTitle": "这一轮没有完成",
-      "emptyFailDesc": "助手本轮没有返回正文，可重试上一轮。",
-      "retry": "重试",
-      "done": "交互已完成，进入下一步",
-      "closed": "该运行已结束，交互已关闭",
-      "connectingInputPlaceholder": "连接中，暂不可输入",
-      "connectingStageTitle": "正在准备会话",
-      "connectingStagePullingTitle": "正在拉取镜像",
-      "connectingStageHint": "产物会在会话就绪后出现在这里",
-      "addImage": "添加附件",
-      "clarifyInputPlaceholder": "请先描述目标…",
-      "clarifyEmptyHint": "先说明本次要做的目标，Agent 会用工具对齐需求；只有真实分歧时才会提问。",
-      "reviewInputPlaceholder": "补充批注或修改说明…",
-      "confirmFlow": "确认并流转",
-      "confirmFlowTitle": "确认需求并让 Agent 完成澄清",
-      "confirmFlowHint": "确认需求并让 Agent 完成澄清",
-      "confirmFlowPrompt": "确认需求并让 Agent 完成澄清",
-      "confirmFlowOverlayTitle": "已确认并流转",
-      "confirmFlowOverlaySub": "进入下一节点",
-      "handoffStep": "流转到下一节点",
-      "handoffStepTo": "流转到「{name}」",
-      "handoffDone": "已确认并流转",
-      "handoffDoneTo": "已流转到「{name}」",
-      "handoffFrom": "「{name}」的交接说明",
-      "handoffFromPlatform": "「{name}」未留交接，平台代写",
-      "segmentChat": "「{name}」· {n} 条消息",
-      "segmentAuto": "「{name}」自动执行",
-      "segmentGate": "「{name}」人工审批",
-      "segmentGateRejected": "「{name}」人工审批 · 已打回",
-      "segmentCurrent": "当前节点",
-      "followAuto": "下一节点正在自动执行",
-      "followAutoTo": "「{name}」正在自动执行",
-      "followAutoBadge": "完成后在此继续",
-      "followWaiting": "等待下一节点开始",
-      "followWaitingTo": "「{name}」准备中",
-      "followWaitingBadge": "就绪后可直接输入",
-      "followEndedFailed": "运行失败",
-      "followEndedCancelled": "运行已取消",
-      "followError": "暂时无法获取运行进度",
-      "followErrorBadge": "重试中…",
-      "segmentAutoGroup": "「{names}」自动执行",
-      "priorRecordLoading": "正在读取执行记录…",
-      "priorRecordEmpty": "没有执行记录",
-      "priorRecordFailed": "执行记录没有加载出来",
-      "followEnded": "运行已完成",
-      "confirmFlowDialogTitle": "确认流转",
-      "confirmFlowDialogDiscardEdits": "未保存的编辑将被丢弃。",
-      "confirmFlowDialogDiscardDraft": "未发送的草稿将被丢弃。",
-      "confirmFlowDialogDiscardBoth": "未保存的编辑和未发送的草稿将被丢弃。",
-      "confirmFlowDialogConfirm": "确认流转",
-      "confirmFlowDialogRetry": "未收到确认回执。请检查网络后，在当前窗口重试。",
-      "confirmFlowDialogDone": "已提交确认",
-      "sandboxBusy": "沙箱中仍有未结束的 Agent 回合，确认会排在它后面。请先中止该回合再确认。",
-      "abortAndConfirm": "中止当前回合并确认",
-      "sandboxOrphanBanner": "沙箱中还有一个平台不再跟踪的回合{op}，沙箱还没结束。",
-      "sandboxOrphanCancel": "中止沙箱回合",
-      "validating": "校验中…",
       "demoEnlarge": "放大",
       "demoSelected": "已选",
       "readonly": "只读",
-      "unreadFab": "有 {n} 条新消息，点击回到底部",
       "queueDragTitle": "拖动排序",
       "queueTitle": "待发送队列 · {n} 条",
       "queueDragAria": "拖动调整顺序",
@@ -1614,24 +1450,10 @@
       "queueSteerQueuedBadge": "本轮结束后处理",
       "queueSteerQueuedTitle": "当前回合没有接收这条消息，它会在本轮结束后发送",
       "steerLabel": "引导",
-      "queueCancelled": "已取消：「{text}」",
-      "queueReordered": "顺序已更新",
-      "queueActionFailed": "排队操作失败：{msg}",
-      "queueEditRefilled": "已回填输入区，修改后再次发送即可入队",
-      "visitEndedResend": "运行已结束，这条消息没有发送；续跑后请重新发送",
-      "visitEndedAutoRetry": "运行已结束，这条消息没有发送；续跑后会自动发送",
-      "draftKept": "运行已结束，草稿已保留；续跑后会回到输入框",
-      "stashImagesDropped": "有 {n} 张图片太大，没能一起保留，续跑后请重新添加",
-      "queueEditLost": "当前草稿已入队，但未能定位要编辑的队列项。请从队列中再次点击铅笔。",
       "queueAttachmentBadge": "附件×{n}",
-      "queueAnnotationBadge": "批注",
-      "observeInputPlaceholder": "自动运行中，停止后可接管对话",
-      "observeStoppingPlaceholder": "正在停止…",
-      "observeStop": "停止并转人工",
-      "observeStopTitle": "停止自动执行，本节点转为人工接管"
+      "queueAnnotationBadge": "批注"
     },
     "reviewComposer": {
-      "alreadyAdded": "已添加",
       "chipField": "整字段",
       "chipQuote": "段落摘录",
       "chipUnbound": "未绑定字段",
@@ -1657,9 +1479,9 @@
       "appCardTitle": "应用预览",
       "appCardMeta": "应用预览 · 可取点标注",
       "readonlyBadge": "只读",
-      "novncMissing": "当前节点没有可用沙箱，无法打开 noVNC。",
-      "ideMissing": "当前节点没有可用沙箱，无法打开 IDE。",
-      "terminalMissing": "当前节点没有可用沙箱，无法打开终端。",
+      "novncMissing": "当前会话没有可用沙箱，无法打开 noVNC。",
+      "ideMissing": "当前会话没有可用沙箱，无法打开 IDE。",
+      "terminalMissing": "当前会话没有可用沙箱，无法打开终端。",
       "terminalReconnecting": "沙箱连接已断开，正在重新连接…",
       "tabBadgeNew": "新",
       "tabBadgeUpdated": "已更新",
@@ -1787,71 +1609,6 @@
       "directChatUnavailable": "预览已打开，但这次没法附带对话抽屉，请回到这里继续对话。",
       "directPopupBlocked": "浏览器拦截了新标签，请点这里打开预览。"
     },
-    "gateApproval": {
-      "loadingArtifact": "加载产物中…",
-      "upstreamContext": "上游上下文",
-      "upstreamEnlarge": "放大上游上下文",
-      "upstreamReadonlyFooter": "只读对照 · 不改变审批对象",
-      "upstreamLoadFailed": "上游上下文读取失败：{error}",
-      "upstreamRetry": "重试",
-      "upstreamViewStructured": "结构化",
-      "upstreamViewRaw": "原始 JSON",
-      "commentPins": {
-        "inspectTitle": "检查 / 标注此元素",
-        "placeholder": "评论此元素…",
-        "savePin": "评论",
-        "sendToChat": "发送到聊天",
-        "noScreenshot": "无截图 · selector 仍保留",
-        "shotPreview": "元素截图预览",
-        "tabComments": "评论",
-        "tabArtifact": "产物",
-        "empty": "没有已保存的评论",
-        "badgeLabel": "标注",
-        "hasShot": "含截图",
-        "noShot": "无截图",
-        "notAgent": "不进 Agent",
-        "edit": "编辑",
-        "delete": "删除",
-        "committedBanner": "已写入产物 · 供下一节点消费（非 Agent）",
-        "metaCommitted": "已写入 · annotations → 下一节点（非 Agent）",
-        "metaDraft": "草稿 · {n} 条标注（写入前可继续增删）",
-        "writeArtifact": "写入产物给下一节点",
-        "writing": "写入中…",
-        "hardScopeHint": "Hard scope 写入产物：仅改标中区域；越界先问。整包交给下游，不经 Agent 聊天。",
-        "savedToast": "已落钉标注 #{n}",
-        "sentToChatToast": "已落钉并写入聊天草稿 #{n}",
-        "deletedToast": "已删标注 #{n}（产物草稿已同步；序号不回收）",
-        "writtenToast": "已写入产物 · 交给下一节点（未发给 Agent）",
-        "writeFailed": "写入标注产物失败",
-        "invalidateFailed": "已取消本地已写入态，但清空服务端产物失败；请重试或再次写入",
-        "screenshotWarn": "元素截图失败，仍可标注（无截图）",
-        "previewEmpty": "（暂无标注）",
-        "previewRouteNote": "不发送 Agent",
-        "previewHardScope": "仅改标中区域；越界先问"
-      },
-      "reviewFeedback": {
-        "title": "评审意见",
-        "placeholder": "请输入评审意见…",
-        "send": "提交评审意见",
-        "record": "记入意见",
-        "sending": "提交中…",
-        "empty": "还没有评审意见。填写后可提交。",
-        "hint": "Ctrl/⌘ + Enter 提交",
-        "attached": "已附带选中元素:",
-        "detach": "移除",
-        "delete": "删除该条",
-        "expandHistory": "展开历史 ({n})",
-        "collapseHistory": "收起历史",
-        "requirePick": "可在预览中点选元素以定位位置（可选）",
-        "mustPick": "请先在预览中点选元素，再提交评审意见",
-        "requireScreenshot": "点选后需自动附带元素截图，截图失败时不可提交",
-        "requireBody": "请填写评审意见后再提交",
-        "status": {
-          "open": "待修订",
-          "resolved": "已解决"
-        }
-      }
-    },
     "clarifyBootLoader": {
       "stepPulling": {
         "title": "正在拉取镜像…",
@@ -1872,22 +1629,6 @@
         "workspace": "准备工作区",
         "agent": "连接 Agent"
       }
-    },
-    "executionTimeline": {
-      "header": "执行时间线 · {n} 次执行(按时间顺序,含重复执行)",
-      "empty": "暂无执行记录",
-      "iterationTitle": "此节点执行过多次，可选择一次执行查看结果。",
-      "duration": "耗时 {time}",
-      "tokensEmpty": "tokens —",
-      "partInput": "输入",
-      "partOutput": "输出",
-      "partCacheRead": "缓存读",
-      "partCacheWrite": "缓存写",
-      "footerLabel": "Run 汇总 · 仅合计有用量环节 · 分母为总耗时",
-      "totalTokens": "总 token",
-      "tokenRate": "token/s",
-      "wallClock": "总耗时",
-      "dash": "—"
     },
     "plan": {
       "defaultTitle": "实施计划",
@@ -1924,18 +1665,18 @@
     },
     "artifactList": {
       "platform": "平台产物",
-      "run": "本次运行产物",
       "emptyPlatform": "平台暂无产物",
-      "emptyRun": "本次运行暂无产物",
-      "artSearchPlaceholder": "搜索产物（文件名 / 节点 / Run）…",
-      "matchCount": "（匹配 {n} 个 Run）",
+      "artSearchPlaceholder": "搜索文件或会话…",
+      "matchCount": "（匹配 {n} 个会话）",
       "noMatchingArtifacts": "无匹配产物",
       "expandAll": "展开",
       "collapseAll": "折叠",
       "pack": "打包",
       "packing": "打包中…",
       "packFailed": "打包失败，请重试",
-      "packEmptyDisabled": "该 Run 暂无产物"
+      "packEmptyDisabled": "当前会话还没有产物",
+      "session": "会话产物",
+      "emptySession": "当前会话还没有产物"
     },
     "artifactPreview": {
       "emptyHint": "选择文件查看内容。",
@@ -1954,7 +1695,6 @@
       "deleteWarning": "此操作不可恢复:将永久删除该产物。",
       "deleteConfirm": "确认删除产物「{name}」？",
       "deleteSuccess": "产物已删除",
-      "deleteErrorRunNotEnded": "运行未结束不可删",
       "deleteErrorNotFound": "产物不存在或已删除",
       "deleteErrorGeneric": "删除失败",
       "loading": "加载产物内容…",
@@ -1966,7 +1706,8 @@
       "fallbackPlainText": "fallback · plain text",
       "modeToggleAria": "预览模式",
       "modeStructured": "结构化 UI",
-      "modeRaw": "原始 JSON"
+      "modeRaw": "原始 JSON",
+      "deleteErrorSessionActive": "会话仍在进行中，暂时无法删除"
     },
     "product": {
       "clarifiedRequirement": {
@@ -2142,7 +1883,8 @@
       "expiredTitle": "产物预览已断开",
       "expiredHint": "请从 Grasp 重新打开预览，以继续查看产物。",
       "networkError": "无法连接 Grasp，请检查网络后重试。",
-      "loadError": "产物加载失败，请稍后重试。"
+      "loadError": "产物加载失败，请稍后重试。",
+      "selectSource": "选择会话，查找要查看的文件。"
     },
     "chatNavigation": {
       "ariaLabel": "对话定位",
@@ -2164,14 +1906,7 @@
       "openArtifactsUnread": "打开产物，{n} 项未查看",
       "openArtifactsUnreadCap": "打开产物，99 项及以上未查看",
       "backToChat": "返回聊天",
-      "resizePanel": "调整产物预览宽度",
-      "chooseArtifact": "在这里查看产物",
-      "chooseArtifactHint": "点击对话中的产物引用，在聊天旁查看文件内容。",
-      "fileSources": "文件来源",
-      "selectSource": "选择要查看的运行记录，确认文件来源。",
-      "noMatchingArtifact": "当前结果页没有同名文件。",
-      "loading": "正在加载产物…",
-      "deletedArtifact": "该产物已删除。"
+      "resizePanel": "调整产物预览宽度"
     },
     "chatMessageInfo": {
       "title": "统计信息",
@@ -2674,7 +2409,6 @@
       "changes": "工作区改动",
       "turn": "本轮改动",
       "sessionTitle": "本次会话改动",
-      "runTitle": "本次运行改动",
       "files": "文件",
       "fileCount": "{n} 个文件",
       "archivedAt": "归档于 {time}",
@@ -2713,20 +2447,30 @@
       "toolbar": "选区操作",
       "add": "添加到聊天"
     },
-    "audit": {
-      "stages": {
-        "input": "输入",
-        "output": "输出",
-        "set_var": "赋值",
-        "branch": "分支",
-        "agent": "Agent",
-        "human_gate": "门禁",
-        "clarify": "需求澄清",
-        "implement": "实现",
-        "test_review": "测试评审",
-        "deliver": "交付"
-      },
-      "system": "系统/未归属"
+    "sandboxLog": {
+      "title": "沙箱容器日志 · stdout/stderr",
+      "live": "live",
+      "archived": "archived",
+      "errorBadge": "error",
+      "errorTitle": "无法读取沙箱日志",
+      "loadFailed": "无法读取沙箱日志，请重试。",
+      "liveEmpty": "（已连接 · 当前无 stdout/stderr 输出）",
+      "pending": "暂无沙箱日志",
+      "empty": "暂无沙箱日志(容器可能尚未创建或已回收且未归档)"
+    },
+    "commentPins": {
+      "inspectTitle": "检查 / 标注此元素",
+      "placeholder": "评论此元素…",
+      "savePin": "评论",
+      "sendToChat": "发送到聊天",
+      "noScreenshot": "无截图 · selector 仍保留",
+      "shotPreview": "元素截图预览"
+    },
+    "tokenBreakdown": {
+      "partInput": "输入",
+      "partOutput": "输出",
+      "partCacheRead": "缓存读",
+      "partCacheWrite": "缓存写"
     }
   }
 }

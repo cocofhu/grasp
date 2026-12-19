@@ -68,8 +68,7 @@ func (r *ChatResult) apply(f frame, usageModel string) bool {
 		if r.doneSeen {
 			return true
 		}
-		// Per-turn usage only — never session CumulativeUsage (cross-node reuse
-		// would otherwise bleed prior nodes into this turn).
+		// Session totals include prior turns. Account only for this turn.
 		r.doneSeen = true
 		r.SessionReset = ev.SessionReset
 		r.UsagePartial = ev.UsagePartial

@@ -1,0 +1,104 @@
+package artifact_test
+
+import (
+	"errors"
+	"testing"
+
+	"github.com/cocofhu/grasp/internal/artifact"
+	artifactapi "github.com/cocofhu/grasp/internal/artifact/api"
+	"github.com/cocofhu/grasp/internal/databasetest"
+	"github.com/cocofhu/grasp/internal/models"
+)
+
+func TestArtifactService(t *testing.T) {
+	db := databasetest.TemporarySQLite(t)
+	db.Create(&models.SoloSession{ID: "r1", UserID: "alice"})
+	s := artifact.New(db, 0).Store
+
+	id, err := s.Save("r1", "doc", "markdown", "hello")
+	if err != nil || id == "" {
+		t.Fatalf("save: %v id=%s", err, id)
+	}
+	// Idempotent replace by name.
+	id2, err := s.Save("r1", "doc", "markdown", "updated")
+	if err != nil || id2 != id {
+		t.Fatalf("replace should keep id: %s vs %s", id2, id)
+	}
+	content, ok := s.Get("r1", "doc")
+	if !ok || content != "updated" {
+		t.Fatalf("get: %q %v", content, ok)
+	}
+	if _, ok := s.Get("r1", "missing"); ok {
+		t.Fatal("missing artifact")
+	}
+
+	if _, err := s.Save("r1", "second", "text", "x"); err != nil {
+		t.Fatal(err)
+	}
+	if len(s.List("r1")) != 2 {
+		t.Fatal("list scoped to session")
+	}
+	if len(s.BySession("r1")) != 2 {
+		t.Fatal("by session")
+	}
+	for _, a := range s.BySession("r1") {
+		if a.Content != "" {
+			t.Fatalf("BySession should omit Content, got %q for %s", a.Content, a.Name)
+		}
+		if a.Name == "" || a.SizeBytes == 0 {
+			t.Fatalf("BySession meta incomplete: %+v", a)
+		}
+	}
+	all, total := s.AllPage(artifactapi.Filter{UserID: "alice"}, 1, 10)
+	if total != 2 || len(all) != 2 {
+		t.Fatal("all")
+	}
+	for _, a := range all {
+		if a.Content != "" {
+			t.Fatalf("All should omit Content, got %q for %s", a.Content, a.Name)
+		}
+		if a.Name == "" || a.SizeBytes == 0 {
+			t.Fatalf("All meta incomplete: %+v", a)
+		}
+	}
+	rec, ok := s.GetByID(id)
+	if !ok || rec.SessionID != "r1" {
+		t.Fatalf("getbyid: %+v %v", rec, ok)
+	}
+	if rec.Content != "updated" {
+		t.Fatalf("GetByID should include Content, got %q", rec.Content)
+	}
+	if _, ok := s.GetByID("ghost"); ok {
+		t.Fatal("missing id")
+	}
+}
+
+func TestArtifactServiceDeleteByID(t *testing.T) {
+	db := databasetest.TemporarySQLite(t)
+	s := artifact.New(db, 0).Store
+
+	if err := s.DeleteByID("ghost"); !errors.Is(err, artifact.ErrNotFound) {
+		t.Fatalf("missing id: %v", err)
+	}
+
+	// Same-name Save after hard delete creates a new id.
+	db.Create(&models.SoloSession{ID: "r-rewrite", UserID: "alice"})
+	oldID, err := s.Save("r-rewrite", "doc", "text", "v1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DeleteByID(oldID); err != nil {
+		t.Fatal(err)
+	}
+	newID, err := s.Save("r-rewrite", "doc", "text", "v2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if newID == oldID {
+		t.Fatal("Save after delete should allocate a new id")
+	}
+	content, ok := s.Get("r-rewrite", "doc")
+	if !ok || content != "v2" {
+		t.Fatalf("rewrite get: %q %v", content, ok)
+	}
+}

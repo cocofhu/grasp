@@ -19,17 +19,17 @@ func NewArtifactFiles(delivery api.Delivery, attachment func(api.Attachment) mod
 	return mcpFiles{delivery: delivery, attachment: attachment}
 }
 
-func (d mcpFiles) Import(ctx context.Context, runID, nodeID, path, name string) (models.ArtifactAttachment, error) {
-	file, err := d.delivery.Import(ctx, runID, nodeID, path, name)
+func (d mcpFiles) Import(ctx context.Context, sessionID, path, name string) (models.ArtifactAttachment, error) {
+	file, err := d.delivery.Import(ctx, sessionID, path, name)
 	return d.attachment(file), err
 }
 
-func (d mcpFiles) SendFile(ctx context.Context, runID, nodeID, path, name, caption string) (models.ArtifactAttachment, error) {
-	file, err := d.delivery.SendFile(ctx, runID, nodeID, path, name, caption)
+func (d mcpFiles) SendFile(ctx context.Context, sessionID, path, name, caption string) (models.ArtifactAttachment, error) {
+	file, err := d.delivery.SendFile(ctx, sessionID, path, name, caption)
 	return d.attachment(file), err
 }
 
-func (d mcpFiles) SendExisting(ctx context.Context, runID, nodeID, id string, revision int, caption string) (models.ArtifactAttachment, error) {
-	file, err := d.delivery.SendExisting(ctx, runID, nodeID, id, revision, caption)
+func (d mcpFiles) SendExisting(ctx context.Context, sessionID, id string, revision int, caption string) (models.ArtifactAttachment, error) {
+	file, err := d.delivery.SendExisting(ctx, sessionID, id, revision, caption)
 	return d.attachment(file), err
 }

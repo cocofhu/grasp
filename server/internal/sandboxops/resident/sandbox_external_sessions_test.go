@@ -162,3 +162,27 @@ func TestDialSSHWaitsForAnIdleSaveHoldingTheRecoveryLock(t *testing.T) {
 	}
 	unlock()
 }
+
+func TestConnectionRequiresProjectBinding(t *testing.T) {
+	db := newTestDB(t)
+	s := newSandboxService(t, db, &dockerState{})
+	for _, row := range []models.Sandbox{
+		{Name: "missing-project", ProjectOwner: "alice"},
+		{Name: "empty-project", ProjectID: new(""), ProjectOwner: "alice"},
+		{Name: "missing-owner", ProjectID: new("shop")},
+		{Name: "cleanup", ProjectID: new("other"), ProjectOwner: "alice", CleanupPending: true},
+	} {
+		row.Status = models.SandboxStatusRunning
+		if err := db.Create(&row).Error; err != nil {
+			t.Fatal(err)
+		}
+		if err := s.AuthorizeSSH("alice", row.ID); err == nil {
+			t.Errorf("allowed SSH to %s", row.Name)
+		}
+		if !row.CleanupPending {
+			if got, err := s.ConnectionRecord(row.ID); err == nil || got != nil {
+				t.Errorf("connection details returned for %s", row.Name)
+			}
+		}
+	}
+}

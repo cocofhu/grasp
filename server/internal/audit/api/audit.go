@@ -10,15 +10,14 @@ type Actor struct {
 }
 
 // Record is an append-only audit event input. The module derives attribution
-// and run or node association when the caller omits them.
+// and session association when the caller omits them.
 type Record struct {
 	Actor        Actor
 	CallerKind   string
 	Action       string
 	ResourceType string
 	ResourceID   string
-	RunID        string
-	NodeID       string
+	SessionID    string
 	Outcome      string
 	Summary      string
 	Payload      map[string]any
@@ -32,14 +31,13 @@ type Event struct {
 	Actor          string         `json:"actor"`
 	CallerKind     string         `json:"callerKind"`
 	ID             string         `json:"id"`
-	NodeID         string         `json:"nodeId"`
 	OccurredAt     time.Time      `json:"occurredAt"`
 	Outcome        string         `json:"outcome"`
 	Payload        map[string]any `json:"payload"`
 	Resource       string         `json:"resource"`
 	ResourceID     string         `json:"resourceId"`
 	ResourceType   string         `json:"resourceType"`
-	RunID          string         `json:"runId"`
+	SessionID      string         `json:"sessionId"`
 	Summary        string         `json:"summary"`
 	Unattributable bool           `json:"unattributable"`
 }
@@ -69,8 +67,7 @@ type Filter struct {
 	CallerKind string // member | apikey | system | external
 	Action     string // exact or prefix (e.g. "mcp" matches mcp.*)
 	Resource   string // substring match on resource_type, resource_id, or summary
-	RunID      string // first-class run association
-	NodeID     string // first-class node association
+	SessionID  string // first-class session association
 	Search     string // substring on summary / resource / action
 	Page       int
 	PageSize   int
@@ -90,25 +87,17 @@ type FacetResource struct {
 	Resource     string `json:"resource"`
 }
 
-// FacetRun is a readable Run option for filtering by Run. Failed and MCP
-// say whether the Run has failed events and MCP calls in the filter.
-type FacetRun struct {
-	RunID  string `json:"runId"`
-	Label  string `json:"label"`
-	Failed bool   `json:"failed"`
-	MCP    bool   `json:"mcp"`
+// FacetSession is a readable Session option for filtering by Session. Failed and MCP
+// say whether the Session has failed events and MCP calls in the filter.
+type FacetSession struct {
+	SessionID string `json:"sessionId"`
+	Label     string `json:"label"`
+	Failed    bool   `json:"failed"`
+	MCP       bool   `json:"mcp"`
 }
 
-// FacetNode is a node option scoped to a selected Run.
-type FacetNode struct {
-	NodeID string `json:"nodeId"`
-	Label  string `json:"label"`
-}
-
-// Facets holds Run / node / resource options for the dual-mode audit UI.
-// Action-namespace cascade is intentionally removed.
+// Facets lists session and resource options for the audit UI.
 type Facets struct {
-	Runs      []FacetRun      `json:"runs"`
-	Nodes     []FacetNode     `json:"nodes"`
+	Sessions  []FacetSession  `json:"sessions"`
 	Resources []FacetResource `json:"resources"`
 }

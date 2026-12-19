@@ -28,27 +28,27 @@ func TestArtifactFileMCPDeliveryAndHTTPRange(t *testing.T) {
 		t.Fatal(err)
 	}
 	project := "deliveries"
-	sb := models.Sandbox{Name: "delivery-sandbox", ProjectID: &project, ProjectOwner: "admin", Status: models.SandboxStatusRunning, Purpose: models.SandboxPurposeSolo}
+	sb := models.Sandbox{Name: "delivery-sandbox", ProjectID: &project, ProjectOwner: "admin", Status: models.SandboxStatusRunning}
 	seedArtifactContractRows(t, h, &sb)
 	token := mcp.NewToken()
 	seedArtifactContractRows(t, h, &models.SoloSession{ID: "solo-files", UserID: "admin", AgentName: "files", ChatID: "chat-files", ToolToken: token,
 		ProjectID: project, SpaceID: "root", Status: models.SoloStatusRunning, SandboxID: sb.ID})
-	arts := artifact.New(h.db, 0).Legacy()
+	arts := artifact.New(h.db, 0).Store
 	arts.LockSession = solo.NewRecords(h.db).LockSession
 	var source *preview.Service
-	delivery := artifact.NewLegacyDelivery(h.db, arts, source.OpenArtifactSource, sandboxops.NewFileDelivery(h.db))
+	delivery := arts.NewDelivery(source.OpenArtifactSource, sandboxops.NewFileDelivery(h.db))
 	body := []byte("%PDF-1.7\noriginal report bytes\n")
-	delivery.OpenSource = func(_ context.Context, runID, nodeID, path string) (io.ReadCloser, string, error) {
-		if runID != "solo-files" || nodeID != "solo" || path != "output/report.pdf" {
-			t.Errorf("unexpected source: %s %s %s", runID, nodeID, path)
+	delivery.OpenSource = func(_ context.Context, sessionID, path string) (io.ReadCloser, string, error) {
+		if sessionID != "solo-files" || path != "output/report.pdf" {
+			t.Errorf("unexpected source: %s %s", sessionID, path)
 		}
 		return io.NopCloser(bytes.NewReader(body)), "solo-files", nil
 	}
-	delivery.CurrentTurn = func(string, string) (artifact.Turn, error) {
+	delivery.CurrentTurn = func(string) (artifact.Turn, error) {
 		return artifact.Turn{SessionID: "solo-files", TurnID: "user-1", SandboxID: sb.ID}, nil
 	}
 	h.host.SetArtifactFiles(delivery)
-	h.host.SetActiveNode("solo-files", "solo", caps, "")
+	h.host.SetActiveSession("solo-files", caps, "")
 	call := func(tool string, args map[string]any, credential string) (models.ArtifactAttachment, bool, int) {
 		t.Helper()
 		request, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": map[string]any{"name": tool, "arguments": args}})

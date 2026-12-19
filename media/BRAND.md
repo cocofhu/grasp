@@ -14,7 +14,7 @@ Grasp 只有一套标识：**幽灵猫 + Fredoka 墨色「Grasp」字标**。本
 | `favicon.svg` | 静态猫矢量源，`web/public/favicon.ico` 由它导出 |
 | `yume-mark.png` | 165×172 透明底位图，由 `logo-mark.svg` 导出 |
 
-`grasp-*.mp4`、`grasp-readme-video-poster.webp` 与 `screenshots/` 是首页插画和 README 演示素材，不属于 Logo。
+`screenshots/` 存放页面截图和演示素材，不属于 Logo。
 
 `web/src/assets/brand/` 中的 `logo-mark.svg`、`logo-light.svg`、`logo-dark.svg` 与本目录同名文件内容保持一致；三份 `favicon.svg`（本目录、`web/src/assets/brand`、`web/public`）保持同步。
 

@@ -86,23 +86,23 @@ func ExecuteTurn[P any](ctx context.Context, q *Turn, steps ExecutionSteps[P]) (
 
 // AgentSteps access the active resident, tool asks, and its streamed reply.
 type AgentSteps struct {
-	AskRunID    func(uint) string
-	TakeAsks    func(string) ([]models.ReactQuestion, []models.ReactForm)
-	Chat        func(context.Context, uint, string, []models.PromptImage) (*models.TokenUsage, models.TokenUsageByModel, error)
-	DrainReply  func() (string, []json.RawMessage)
-	Language    func() lang.Tag
-	FailureText func(error) string
+	AskSessionID func(uint) string
+	TakeAsks     func(string) ([]models.ReactQuestion, []models.ReactForm)
+	Chat         func(context.Context, uint, string, []models.PromptImage) (*models.TokenUsage, models.TokenUsageByModel, error)
+	DrainReply   func() (string, []json.RawMessage)
+	Language     func() lang.Tag
+	FailureText  func(error) string
 }
 
 // RunAgent sends a prepared prompt and collects the reply and tool asks.
 func RunAgent(ctx context.Context, sandboxID uint, in TurnInput, steps AgentSteps) TurnOutput {
 	out := TurnOutput{Err: in.Err}
-	askRunID := steps.AskRunID(sandboxID)
-	steps.TakeAsks(askRunID)
+	askSessionID := steps.AskSessionID(sandboxID)
+	steps.TakeAsks(askSessionID)
 	if out.Err == nil {
 		out.Usage, out.ByModel, out.Err = steps.Chat(ctx, sandboxID, in.Prompt, in.Images)
 	}
-	out.Questions, out.Forms = steps.TakeAsks(askRunID)
+	out.Questions, out.Forms = steps.TakeAsks(askSessionID)
 	out.Text, out.Events = steps.DrainReply()
 
 	out.Status = models.SoloMessageStatusOK

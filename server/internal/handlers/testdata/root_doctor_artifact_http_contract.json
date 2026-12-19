@@ -6,8 +6,8 @@
     "body": {
       "cleanup_token": "\u003cuuid\u003e",
       "id": "\u003cuuid\u003e",
-      "run_a": "doctor-a-\u003cuuid\u003e",
-      "run_b": "doctor-b-\u003cuuid\u003e",
+      "session_a": "doctor-a-\u003cuuid\u003e",
+      "session_b": "doctor-b-\u003cuuid\u003e",
       "token_a": "\u003cmcp-token\u003e",
       "token_b": "\u003cmcp-token\u003e"
     }

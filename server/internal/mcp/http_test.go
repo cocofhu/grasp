@@ -55,7 +55,7 @@ func TestRunHTTPTransportErrorsAndLegacyPOST(t *testing.T) {
 			r.Header.Set(mcpSessionHeader, tc.session)
 			r.Header.Set("Accept", tc.accept)
 			w := httptest.NewRecorder()
-			h.ServeRunHTTP(w, r, "r", token)
+			h.ServeSessionHTTP(w, r, "r", token)
 			if w.Code != tc.status {
 				t.Fatalf("status=%d want=%d body=%s", w.Code, tc.status, w.Body)
 			}
@@ -67,12 +67,12 @@ func TestRunHTTPTransportErrorsAndLegacyPOST(t *testing.T) {
 	w := httptest.NewRecorder()
 	r := httptest.NewRequest(http.MethodPost, "/mcp", nil)
 	r.Body = brokenMCPBody{}
-	h.ServeRunHTTP(w, r, "r", token)
+	h.ServeSessionHTTP(w, r, "r", token)
 	if w.Code != http.StatusBadRequest {
 		t.Fatalf("broken body: %d", w.Code)
 	}
 	w = httptest.NewRecorder()
-	h.ServeRunHTTP(w, r, "r", "wrong")
+	h.ServeSessionHTTP(w, r, "r", "wrong")
 	if w.Code != http.StatusUnauthorized {
 		t.Fatalf("wrong token: %d", w.Code)
 	}
@@ -86,7 +86,7 @@ func TestRunHTTPTransportErrorsAndLegacyPOST(t *testing.T) {
 		r := httptest.NewRequest(http.MethodPost, "https://mcp.example/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"ping"}`))
 		r.Header.Set("Origin", origin)
 		w := httptest.NewRecorder()
-		h.ServeRunHTTP(w, r, "r", token)
+		h.ServeSessionHTTP(w, r, "r", token)
 		want := http.StatusForbidden
 		if origin == "https://mcp.example" {
 			want = http.StatusOK
@@ -98,7 +98,7 @@ func TestRunHTTPTransportErrorsAndLegacyPOST(t *testing.T) {
 }
 
 // A session ID the server forgot (restart, another replica) is re-adopted for
-// a valid token, but never once the scope ended or while another run holds it.
+// a valid token, but never once the scope ended or while another conversation holds it.
 func TestRunHTTPReadoptsUnknownSessionOnlyForBoundToken(t *testing.T) {
 	h := NewHost(&memoryArtifacts{})
 	token := grantScope(h, "r")
@@ -108,7 +108,7 @@ func TestRunHTTPReadoptsUnknownSessionOnlyForBoundToken(t *testing.T) {
 		r := httptest.NewRequest(http.MethodPost, "/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"ping"}`))
 		r.Header.Set(mcpSessionHeader, sid)
 		w := httptest.NewRecorder()
-		h.ServeRunHTTP(w, r, "r", tok)
+		h.ServeSessionHTTP(w, r, "r", tok)
 		return w.Code
 	}
 	if got := ping(token); got != http.StatusOK {
@@ -120,7 +120,7 @@ func TestRunHTTPReadoptsUnknownSessionOnlyForBoundToken(t *testing.T) {
 	grantScope(h, "other")
 	foreign := h.newToolSession("other")
 	if h.adoptToolSession("r", foreign) {
-		t.Fatal("a session live under another run must not be adopted")
+		t.Fatal("a session live under another conversation must not be adopted")
 	}
 	endScope(h, "r")
 	if got := ping(token); got != http.StatusUnauthorized {

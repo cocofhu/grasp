@@ -149,9 +149,9 @@ func checkHTTP(ctx context.Context, url, token string) error {
 
 type artifactSession struct {
 	ID           string `json:"id"`
-	RunA         string `json:"run_a"`
+	SessionA     string `json:"session_a"`
 	TokenA       string `json:"token_a"`
-	RunB         string `json:"run_b"`
+	SessionB     string `json:"session_b"`
 	TokenB       string `json:"token_b"`
 	CleanupToken string `json:"cleanup_token"`
 }
@@ -228,21 +228,21 @@ func verifyArtifactIsolation(ctx context.Context, apiURL, doctorToken string) er
 
 	name := "doctor-" + uuid.NewString() + ".txt"
 	const content = "grasp-doctor"
-	write, status, err := callMCP(ctx, apiURL, session.RunA, session.TokenA, 1, "write_artifact", map[string]any{
+	write, status, err := callMCP(ctx, apiURL, session.SessionA, session.TokenA, 1, "write_artifact", map[string]any{
 		"name": name, "content": content, "kind": "text",
 	})
 	if err != nil || status != http.StatusOK || write.Result.IsError {
 		return fmt.Errorf("same-session write failed")
 	}
-	read, status, err := callMCP(ctx, apiURL, session.RunA, session.TokenA, 2, "read_artifact", map[string]any{"name": name})
+	read, status, err := callMCP(ctx, apiURL, session.SessionA, session.TokenA, 2, "read_artifact", map[string]any{"name": name})
 	if err != nil || status != http.StatusOK || read.Result.IsError || len(read.Result.Content) == 0 || read.Result.Content[0].Text != content {
 		return errors.New("same-session read failed")
 	}
-	_, status, err = callMCP(ctx, apiURL, session.RunB, session.TokenA, 3, "read_artifact", map[string]any{"name": name})
+	_, status, err = callMCP(ctx, apiURL, session.SessionB, session.TokenA, 3, "read_artifact", map[string]any{"name": name})
 	if err != nil || status != http.StatusUnauthorized {
 		return errors.New("cross-session token was not rejected")
 	}
-	read, status, err = callMCP(ctx, apiURL, session.RunB, session.TokenB, 4, "read_artifact", map[string]any{"name": name})
+	read, status, err = callMCP(ctx, apiURL, session.SessionB, session.TokenB, 4, "read_artifact", map[string]any{"name": name})
 	if err != nil || status != http.StatusOK || !read.Result.IsError {
 		return errors.New("artifact was visible in another session")
 	}
@@ -272,7 +272,7 @@ func startArtifactSession(ctx context.Context, apiURL, doctorToken string) (arti
 	if err := json.NewDecoder(io.LimitReader(resp.Body, 64<<10)).Decode(&session); err != nil {
 		return artifactSession{}, err
 	}
-	if session.ID == "" || session.RunA == "" || session.TokenA == "" || session.RunB == "" || session.TokenB == "" || session.CleanupToken == "" {
+	if session.ID == "" || session.SessionA == "" || session.TokenA == "" || session.SessionB == "" || session.TokenB == "" || session.CleanupToken == "" {
 		return artifactSession{}, errors.New("start artifact session returned incomplete credentials")
 	}
 	return session, nil

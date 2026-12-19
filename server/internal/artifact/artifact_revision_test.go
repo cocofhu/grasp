@@ -1,25 +1,21 @@
 package artifact_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/artifact"
+	artifactapi "github.com/cocofhu/grasp/internal/artifact/api"
 	"github.com/cocofhu/grasp/internal/databasetest"
-
 	"github.com/cocofhu/grasp/internal/models"
 )
-
-func countVersions(t *testing.T, s *artifact.LegacyService, artifactID string) int {
-	t.Helper()
-	return len(s.ListVersions(artifactID))
-}
 
 func TestArtifactSaveBumpsRevision(t *testing.T) {
 	db := databasetest.TemporarySQLite(t)
 	db.Create(&models.SoloSession{ID: "r1", UserID: "alice"})
-	s := artifact.NewLegacyService(db)
+	s := artifact.New(db, 0).Store
 
-	id1, err := s.Save("r1", "n1", "page.html", "html", "<p>1</p>")
+	id1, err := s.Save("r1", "page.html", "html", "<p>1</p>")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -27,11 +23,11 @@ func TestArtifactSaveBumpsRevision(t *testing.T) {
 	if !ok || rec.Revision != 1 || rec.ID != id1 {
 		t.Fatalf("first write revision=%d id=%s", rec.Revision, rec.ID)
 	}
-	if countVersions(t, s, rec.ID) != 0 {
+	if len(s.ListVersions(rec.ID)) != 0 {
 		t.Fatalf("first write must not archive a version")
 	}
 
-	id2, err := s.Save("r1", "n1", "page.html", "html", "<p>2</p>")
+	id2, err := s.Save("r1", "page.html", "html", "<p>2</p>")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -44,7 +40,7 @@ func TestArtifactSaveBumpsRevision(t *testing.T) {
 		t.Fatalf("list versions=%+v (content should be omitted)", vers)
 	}
 	archived, ok := s.GetVersion(rec.ID, 1)
-	if !ok || archived.Content != "<p>1</p>" || archived.NodeID != "n1" {
+	if !ok || archived.Content != "<p>1</p>" || archived.SessionID != "r1" {
 		t.Fatalf("archived v1=%+v ok=%v", archived, ok)
 	}
 }
@@ -52,14 +48,14 @@ func TestArtifactSaveBumpsRevision(t *testing.T) {
 func TestArtifactSaveIdenticalContentDoesNotArchive(t *testing.T) {
 	db := databasetest.TemporarySQLite(t)
 	db.Create(&models.SoloSession{ID: "r1", UserID: "alice"})
-	s := artifact.NewLegacyService(db)
+	s := artifact.New(db, 0).Store
 
-	id, err := s.Save("r1", "n1", "page.html", "html", "<p>same</p>")
+	id, err := s.Save("r1", "page.html", "html", "<p>same</p>")
 	if err != nil {
 		t.Fatal(err)
 	}
 	first, _ := s.GetRecord("r1", "page.html")
-	if _, err := s.Save("r1", "n1", "page.html", "html", "<p>same</p>"); err != nil {
+	if _, err := s.Save("r1", "page.html", "html", "<p>same</p>"); err != nil {
 		t.Fatal(err)
 	}
 	rec, ok := s.GetRecord("r1", "page.html")
@@ -69,7 +65,7 @@ func TestArtifactSaveIdenticalContentDoesNotArchive(t *testing.T) {
 	if !rec.UpdatedAt.After(first.UpdatedAt) && !rec.UpdatedAt.Equal(first.UpdatedAt) {
 		// UpdatedAt is always written; equal is acceptable on coarse clocks.
 	}
-	if countVersions(t, s, rec.ID) != 0 {
+	if len(s.ListVersions(rec.ID)) != 0 {
 		t.Fatal("identical content must not create a version row")
 	}
 }
@@ -77,19 +73,19 @@ func TestArtifactSaveIdenticalContentDoesNotArchive(t *testing.T) {
 func TestArtifactSaveThreeDistinctOverwrites(t *testing.T) {
 	db := databasetest.TemporarySQLite(t)
 	db.Create(&models.SoloSession{ID: "r1", UserID: "alice"})
-	s := artifact.NewLegacyService(db)
+	s := artifact.New(db, 0).Store
 
-	if _, err := s.Save("r1", "n1", "plan.json", "json", `{"v":1}`); err != nil {
+	if _, err := s.Save("r1", "plan.json", "json", `{"v":1}`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Save("r1", "n2", "plan.json", "json", `{"v":2}`); err != nil {
+	if _, err := s.Save("r1", "plan.json", "json", `{"v":2}`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Save("r1", "n3", "plan.json", "json", `{"v":3}`); err != nil {
+	if _, err := s.Save("r1", "plan.json", "json", `{"v":3}`); err != nil {
 		t.Fatal(err)
 	}
 	rec, ok := s.GetRecord("r1", "plan.json")
-	if !ok || rec.Revision != 3 || rec.Content != `{"v":3}` || rec.NodeID != "n3" {
+	if !ok || rec.Revision != 3 || rec.Content != `{"v":3}` || rec.SessionID != "r1" {
 		t.Fatalf("live=%+v", rec)
 	}
 	vers := s.ListVersions(rec.ID)
@@ -98,10 +94,10 @@ func TestArtifactSaveThreeDistinctOverwrites(t *testing.T) {
 	}
 	v1, _ := s.GetVersion(rec.ID, 1)
 	v2, _ := s.GetVersion(rec.ID, 2)
-	if v1.Content != `{"v":1}` || v1.NodeID != "n1" {
+	if v1.Content != `{"v":1}` || v1.SessionID != "r1" {
 		t.Fatalf("v1=%+v", v1)
 	}
-	if v2.Content != `{"v":2}` || v2.NodeID != "n2" {
+	if v2.Content != `{"v":2}` || v2.SessionID != "r1" {
 		t.Fatalf("v2=%+v", v2)
 	}
 }
@@ -110,54 +106,91 @@ func TestArtifactDeleteCascadesVersions(t *testing.T) {
 	db := databasetest.TemporarySQLite(t)
 	db.Create(&models.SoloSession{ID: "r1", UserID: "alice"})
 	db.Create(&models.SoloSession{ID: "r2", UserID: "alice"})
-	s := artifact.NewLegacyService(db)
+	s := artifact.New(db, 0).Store
 
-	id1, err := s.Save("r1", "n1", "page.html", "html", "<p>1</p>")
+	id1, err := s.Save("r1", "page.html", "html", "<p>1</p>")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Save("r1", "n1", "page.html", "html", "<p>2</p>"); err != nil {
+	if _, err := s.Save("r1", "page.html", "html", "<p>2</p>"); err != nil {
 		t.Fatal(err)
 	}
-	id2, err := s.Save("r2", "n1", "page.html", "html", "<p>a</p>")
+	id2, err := s.Save("r2", "page.html", "html", "<p>a</p>")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Save("r2", "n1", "page.html", "html", "<p>b</p>"); err != nil {
+	if _, err := s.Save("r2", "page.html", "html", "<p>b</p>"); err != nil {
 		t.Fatal(err)
 	}
 
 	if err := s.DeleteByID(id1); err != nil {
 		t.Fatal(err)
 	}
-	if countVersions(t, s, id1) != 0 {
+	if len(s.ListVersions(id1)) != 0 {
 		t.Fatal("DeleteByID left version rows")
 	}
 	if _, ok := s.GetByID(id1); ok {
 		t.Fatal("live row should be gone")
 	}
-	if countVersions(t, s, id2) != 1 {
+	if len(s.ListVersions(id2)) != 1 {
 		t.Fatal("other run versions should remain")
 	}
 
 	if err := s.Delete("r2", "page.html"); err != nil {
 		t.Fatal(err)
 	}
-	if countVersions(t, s, id2) != 0 {
+	if len(s.ListVersions(id2)) != 0 {
 		t.Fatal("Delete(run,name) left version rows")
 	}
 
-	id3, err := s.Save("r1", "n1", "note.md", "markdown", "x")
+	id3, err := s.Save("r1", "note.md", "markdown", "x")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Save("r1", "n1", "note.md", "markdown", "y"); err != nil {
+	if _, err := s.Save("r1", "note.md", "markdown", "y"); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.DeleteForRuns("r1", "r2"); err != nil {
+	if err := s.DeleteForSessions("r1", "r2"); err != nil {
 		t.Fatal(err)
 	}
-	if countVersions(t, s, id3) != 0 {
-		t.Fatal("DeleteForRuns left version rows")
+	if len(s.ListVersions(id3)) != 0 {
+		t.Fatal("DeleteForSessions left version rows")
+	}
+}
+
+// Repeating a save within one turn is idempotent. Reusing the same bytes in
+// the next turn must keep the revision referenced by the earlier reply.
+func TestSameContentAcrossTurns(t *testing.T) {
+	store := artifact.New(databasetest.TemporarySQLite(t), 0).Store
+	for _, name := range []string{"report.page.html", "report.pdf"} {
+		t.Run(name, func(t *testing.T) {
+			var original string
+			for _, step := range []struct {
+				turn     string
+				revision int
+			}{{"first", 1}, {"first", 1}, {"second", 2}, {"second", 2}} {
+				ctx := artifactapi.WithTurn(t.Context(), step.turn)
+				if name == "report.pdf" {
+					if _, err := store.SaveFile(ctx, "chat", name, strings.NewReader("%PDF-1.7\nreport")); err != nil {
+						t.Fatal(err)
+					}
+				} else if _, err := store.SaveWithContext(ctx, "chat", name, "html", "<p>report</p>"); err != nil {
+					t.Fatal(err)
+				}
+				row, ok := store.GetRecord("chat", name)
+				if !ok || row.Revision != step.revision || row.TurnID != step.turn {
+					t.Fatalf("save in %q: %+v, want revision %d", step.turn, row, step.revision)
+				}
+				if original == "" {
+					original = row.ID
+				} else if original != row.ID {
+					t.Fatalf("artifact ID changed from %q to %q", original, row.ID)
+				}
+			}
+			v, ok := store.GetVersion(original, 1)
+			if !ok || v.TurnID != "first" || v.SessionID != "chat" {
+				t.Fatalf("wrong original revision: %+v", v)
+			}
+		})
 	}
 }

@@ -152,8 +152,8 @@ func TestDeletedSessionDoesNotReuseArtifactNamespace(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	arts := artifact.NewLegacyService(s.db)
-	artifactID, err := arts.Save(opened.ID, models.SoloNodeID, "report", "text", "private")
+	arts := artifact.New(s.db, 0).Store
+	artifactID, err := arts.Save(opened.ID, "report", "text", "private")
 	if err != nil || !arts.Owned(ctx, artifactID, source.UserID) {
 		t.Fatalf("missing initial artifact: %v", err)
 	}

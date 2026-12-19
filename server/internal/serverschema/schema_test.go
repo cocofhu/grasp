@@ -28,7 +28,7 @@ func TestTableRegistrationOrder(t *testing.T) {
     workspace_change_snapshots
     workspace_change_contents
     workspace_change_garbages
-    run_preview_ports
+    session_preview_ports
     preview_issues
     audit_events
     credentials

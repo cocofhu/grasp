@@ -31,7 +31,7 @@ func (s *Service) ensureRunningLocked(ctx context.Context, id uint) (*sandbox.Sa
 	if err != nil {
 		return nil, false, err
 	}
-	if row.ProjectID == nil || row.ProjectOwner == "" {
+	if !row.HasProject() {
 		return nil, false, errors.New("sandbox has no project owner")
 	}
 	if row.StartState != models.SandboxStartNormal {
@@ -66,7 +66,6 @@ func (s *Service) resumeTarget(id uint, row *sandboxrecord.Resident) sandboxapi.
 		SavedFiles:      row.RecoveryKind == models.SandboxRecoveryKindFiles,
 		SavedSnapshot:   row.RecoveryKind == models.SandboxRecoveryKindSnapshot,
 		DetectRecovery:  row.RecoveryKind == models.SandboxRecoveryKindUnset,
-		Solo:            row.Purpose == models.SandboxPurposeSolo,
 		RecoverOriginal: func() error {
 			if err := records.ResumeGuestAfterInterruptedSave(id); err != nil {
 				return err

@@ -19,17 +19,17 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Open the run's MCP tool notification stream
+         * Open the session's MCP tool notification stream
          * @description Send `Accept: text/event-stream` and the MCP session ID. Changes to the available tools can trigger stream notifications.
          */
         get: operations["openMcpSessionEventStream"];
         put?: never;
         /**
-         * Send one JSON-RPC message to the run-scoped MCP server
+         * Send one JSON-RPC message to the session-scoped MCP server
          * @description Sessionless messages are accepted. An initialize response creates a session for stream notifications and termination.
          */
         post: operations["postMcpSessionMessage"];
-        /** End an MCP session for this run */
+        /** End an MCP connection for this session */
         delete: operations["deleteMcpSessionSession"];
         options?: never;
         head?: never;

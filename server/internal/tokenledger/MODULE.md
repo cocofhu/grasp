@@ -19,7 +19,7 @@ The SQL tables are `token_usage_events` and `token_usage_reports`. Their definit
 
 ## Public API
 
-[Writer, Reader, and ThreadReader](api/ledger.go), plus [usage input](api/usage.go). The composition root wires the write side with [`Module`](module.go) and manages its journal. Existing read entry points use [`ReaderFor` and `ThreadReaderFor`](reader.go) to bind a database or the caller's transaction.
+[Writer, Reader, and SessionReader](api/ledger.go), plus [usage input](api/usage.go). The composition root wires the write side with [`Module`](module.go) and manages its journal. Existing read entry points use [`ReaderFor` and `SessionReaderFor`](reader.go) to bind a database or the caller's transaction.
 
 ## Allowed dependencies
 

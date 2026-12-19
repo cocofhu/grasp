@@ -6,37 +6,37 @@ import (
 )
 
 // toolAskQuestion records choice questions for the human.
-func (h *Host) toolAskQuestion(runID, token string, args map[string]any) (string, bool) {
-	if !h.authorize(runID, token) {
-		return "ask_question failed: " + h.message(runID, ErrUnauthorized), true
+func (h *Host) toolAskQuestion(sessionID, token string, args map[string]any) (string, bool) {
+	if !h.authorize(sessionID, token) {
+		return "ask_question failed: " + h.message(sessionID, ErrUnauthorized), true
 	}
-	if !toolAllowed(h.ActiveCaps(runID), models.ToolAskQuestion) {
-		return h.text(runID, prompts.McpAskQuestionUnavailable, nil), true
+	if !toolAllowed(h.ActiveCaps(sessionID), models.ToolAskQuestion) {
+		return h.text(sessionID, prompts.McpAskQuestionUnavailable, nil), true
 	}
 	qs := parseQuestions(args["questions"])
 	if len(qs) == 0 {
-		return h.text(runID, prompts.McpAskQuestionInvalid, nil), true
+		return h.text(sessionID, prompts.McpAskQuestionInvalid, nil), true
 	}
-	h.SetPendingQuestions(runID, h.ActiveNode(runID), qs)
-	return h.text(runID, prompts.McpAskQuestionOk, prompts.Args{"Count": len(qs)}), false
+	h.SetPendingQuestions(sessionID, qs)
+	return h.text(sessionID, prompts.McpAskQuestionOk, prompts.Args{"Count": len(qs)}), false
 }
 
 // toolAskForm records a form for the human to fill.
-func (h *Host) toolAskForm(runID, token string, args map[string]any) (string, bool) {
-	if !h.authorize(runID, token) {
-		return "ask_form failed: " + h.message(runID, ErrUnauthorized), true
+func (h *Host) toolAskForm(sessionID, token string, args map[string]any) (string, bool) {
+	if !h.authorize(sessionID, token) {
+		return "ask_form failed: " + h.message(sessionID, ErrUnauthorized), true
 	}
-	if !toolAllowed(h.ActiveCaps(runID), models.ToolAskForm) {
-		return h.toolDeniedMsg(runID, "ask_form"), true
+	if !toolAllowed(h.ActiveCaps(sessionID), models.ToolAskForm) {
+		return h.toolDeniedMsg(sessionID, "ask_form"), true
 	}
 	forms := parseForms(args)
 	if len(forms) == 0 {
-		return h.text(runID, prompts.McpAskFormInvalid, nil), true
+		return h.text(sessionID, prompts.McpAskFormInvalid, nil), true
 	}
-	h.SetPendingForms(runID, h.ActiveNode(runID), forms)
+	h.SetPendingForms(sessionID, forms)
 	nFields := 0
 	for _, f := range forms {
 		nFields += len(f.Fields)
 	}
-	return h.text(runID, prompts.McpAskFormOk, prompts.Args{"Fields": nFields}), false
+	return h.text(sessionID, prompts.McpAskFormOk, prompts.Args{"Fields": nFields}), false
 }

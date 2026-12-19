@@ -32,21 +32,17 @@ func (s *previewRecords) binding(sessionID, user string) (api.PreviewBinding, so
 		return api.PreviewBinding{}, soloapi.ChatBinding{}, false
 	}
 	sb, err := s.residents.Get(chat.SandboxID)
-	if err != nil || sb.CleanupPending || sb.ProjectID == nil || *sb.ProjectID != chat.ProjectID ||
-		sb.ProjectOwner != chat.UserID || strings.TrimSpace(sb.Name) == "" {
+	if err != nil || sb.CleanupPending || !sb.OwnedBy(chat.UserID) || *sb.ProjectID != chat.ProjectID ||
+		strings.TrimSpace(sb.Name) == "" {
 		return api.PreviewBinding{}, soloapi.ChatBinding{}, false
 	}
 	return api.PreviewBinding{
-		ID: sb.ID, Name: sb.Name, Profile: chat.AgentName, RunID: sessionID, NodeID: models.SoloNodeID,
-		ThreadID: sessionID, Token: sb.Token, WorkDir: chat.WorkDir,
-		Running: sb.Status == models.SandboxStatusRunning, Solo: true,
+		ID: sb.ID, Name: sb.Name, Profile: chat.AgentName, SessionID: sessionID, Token: sb.Token, WorkDir: chat.WorkDir,
+		Running: sb.Status == models.SandboxStatusRunning,
 	}, chat, true
 }
 
-func (s *previewRecords) SoloNode(sessionID, nodeID string) (api.PreviewBinding, lang.Tag, bool) {
-	if nodeID != models.SoloNodeID {
-		return api.PreviewBinding{}, lang.Default, false
-	}
+func (s *previewRecords) Session(sessionID string) (api.PreviewBinding, lang.Tag, bool) {
 	row, chat, ok := s.binding(sessionID, "")
 	return row, lang.OrDefault(chat.Language), ok
 }
@@ -59,9 +55,9 @@ func (s *previewRecords) OwnedSolo(sessionID, user string) (api.PreviewBinding, 
 	return row, ok && row.Running
 }
 
-func (s *previewRecords) PinSoloArtifact(sessionID, nodeID, name string) error {
+func (s *previewRecords) PinSoloArtifact(sessionID, name string) error {
 	row, chat, ok := s.binding(sessionID, "")
-	if nodeID != models.SoloNodeID || !ok || !row.Running {
+	if !ok || !row.Running {
 		return errors.New("session is not active")
 	}
 	return s.sessions.PinPreview(context.Background(), chat, name)

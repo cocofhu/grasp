@@ -14,15 +14,15 @@ import (
 	"gorm.io/gorm"
 )
 
-func TestSoloResourceSandboxUsesOwnedProjectAndConversationNamespace(t *testing.T) {
+func TestSandboxResourcesKeepSessionPinAndCheckLiveProject(t *testing.T) {
 	for _, scenario := range []struct {
 		name         string
 		selected     string
 		user         string
-		namespace    string
+		running      bool
 		wantNotFound bool
 	}{
-		{name: "current project", selected: "current", user: "owner", namespace: "session"},
+		{name: "current project", selected: "current", user: "owner", running: true},
 		{name: "other project", selected: "other", user: "owner", wantNotFound: true},
 		{name: "unowned guest", selected: "unowned", user: "owner", wantNotFound: true},
 		{name: "wrong owner", selected: "foreign", user: "owner", wantNotFound: true},
@@ -41,21 +41,23 @@ func TestSoloResourceSandboxUsesOwnedProjectAndConversationNamespace(t *testing.
 				}
 			})
 			ids := seedResourceProjects(t, db)
-			row := models.SoloSession{ID: "session", UserID: "owner", ProjectID: "project", AgentName: "alice", SandboxID: ids[scenario.selected], Status: models.SoloStatusRunning}
+			row := models.SoloSession{ID: "session", UserID: "owner", ProjectID: "project", AgentName: "alice", PreviewArtifact: "spec.md", SandboxID: ids[scenario.selected], Status: models.SoloStatusRunning}
 			if err := db.Create(&row).Error; err != nil {
 				t.Fatal(err)
 			}
-			got, err := session.NewSoloService(db, nil, nil, nil).ResourceSandbox(row.ID, scenario.user)
+			got, err := session.NewSoloService(db, nil, nil, nil).SandboxResources(row.ID, scenario.user)
 			if scenario.wantNotFound {
 				var coded *apperr.Error
 				if !errors.As(err, &coded) || coded.Code != apperr.SessionNotFound || coded.Status != http.StatusNotFound {
 					t.Fatalf("authorization error = %v", err)
 				}
-			} else if err != nil {
+				return
+			}
+			if err != nil {
 				t.Fatal(err)
 			}
-			if got.RunID != scenario.namespace || (scenario.namespace == "" && got.ID != 0) {
-				t.Fatalf("resident = %d/%q, want namespace %q", got.ID, got.RunID, scenario.namespace)
+			if got.SessionID != row.ID || got.Running != scenario.running || got.PreviewArtifact != row.PreviewArtifact {
+				t.Fatalf("resources = %+v, want session pin and running=%v", got, scenario.running)
 			}
 		})
 	}
@@ -64,7 +66,7 @@ func TestSoloResourceSandboxUsesOwnedProjectAndConversationNamespace(t *testing.
 func seedResourceProjects(t *testing.T, db *gorm.DB) map[string]uint {
 	t.Helper()
 	residents := []models.Sandbox{
-		{ID: 101, Name: "current", ProjectID: new("project"), ProjectOwner: "owner"},
+		{ID: 101, Name: "current", Status: models.SandboxStatusRunning, ProjectID: new("project"), ProjectOwner: "owner"},
 		{ID: 102, Name: "other", ProjectID: new("elsewhere"), ProjectOwner: "owner"},
 		{ID: 103, Name: "unowned"},
 		{ID: 104, Name: "foreign", ProjectID: new("foreign"), ProjectOwner: "other"},

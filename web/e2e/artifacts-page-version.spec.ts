@@ -1,6 +1,5 @@
 /**
  * Browser acceptance: ArtifactPreview page.html version chip (Artifacts page path).
- * Temporary harness for test-node gate; mirrors Approve-stage version UX.
  */
 import { test, expect } from '@playwright/test'
 import path from 'node:path'
@@ -56,7 +55,7 @@ test.describe('Artifacts page.html version switch (browser)', () => {
     await page.waitForTimeout(300)
     await shot('04-back-to-latest.png')
 
-    // --- single version: real gate actions fit 411px; 240px can wrap without overflow ---
+    // --- single version: version actions fit 411px; 240px can wrap without overflow ---
     // The harness has a 1px outer border on each side, leaving a 411px toolbar.
     await page.setViewportSize({ width: 413, height: 800 })
     await page.goto('/artifacts-page-version.html?scenario=single')

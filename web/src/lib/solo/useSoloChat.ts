@@ -4,14 +4,14 @@ import { useI18n } from 'vue-i18n'
 import { api } from '@/lib/api/api'
 import { queueSteerMark, type MessageReference, type SoloMessage, type SoloMessagePage, type SoloSession } from '@/lib/api/apiTypes'
 import type { ChatExecution, ClarifyImage, ReactAnnotation } from '@/lib/shared/types'
-import { createWsReconnectController } from '@/lib/run/wsReconnect'
-import { createReviewStateCursor } from '@/lib/chat/sessionQueue'
+import { createWsReconnectController } from '@/lib/conversation/wsReconnect'
+import { createSessionStateCursor } from '@/lib/chat/sessionQueue'
 import {
   bindTurnIdentity, completedStream, matchSend, mergeQueue, receiptResolved, reconcileTranscript, sendKey, streamHistoryId, interruptedStreamId, subscriptionHistory,
   type LocalSend, type SoloQueueItem,
 } from './soloMessageSync'
 import { newClientMessageId } from '@/lib/chat/clientMessageId'
-import { applyAcp } from '@/lib/run/acpReply'
+import { applyAcp } from '@/lib/conversation/acpReply'
 import { emptyAgentTurn, turnsFromMessages, type SoloTurn } from './acpTurn'
 import { soloErrorText } from './soloErrors'
 import { defaultReasoningEffort, listedEfforts } from './configuredModels'
@@ -122,7 +122,7 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
   })
   const busy = ref(false)
   const steerable = ref(false)
-  const sessionStateCursor = createReviewStateCursor()
+  const sessionStateCursor = createSessionStateCursor()
   const phase = ref<SoloPhase>('')
   const link = ref<SoloLink>('idle')
   const loading = ref(false)
@@ -225,8 +225,7 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
   }
 
   function setSession(v: SoloSession) {
-    // The embed transport is bound to the preview run ID by its bearer.
-    if (!transport.soloChatProtocols && v.id !== sessionId.value) return
+    if (v.id !== sessionId.value) return
     const preserveSelection = pendingSettings > 0 && session.value
     const row = verifyingWaiters ? { ...v, waiting: queued.value.length } : v
     const next = preserveSelection ? { ...row, ...modelSettings(session.value!) } : row
@@ -379,7 +378,7 @@ export function useSoloChat(sessionId: Ref<string>, transport: SoloChatTransport
   async function readReceiptSession(id: string, controller: AbortController, receipts: Set<string>) {
     const keys = [...receipts].slice(0, 32)
     const row = await readWithTimeout(controller, signal => transport.getSoloSession(id, signal, keys))
-    if (!controller.signal.aborted && (transport.soloChatProtocols || row.id === id)) return row
+    if (!controller.signal.aborted && row.id === id) return row
   }
 
   async function checkReceipts(delay: number) {

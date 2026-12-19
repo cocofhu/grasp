@@ -4,7 +4,7 @@ navTitle: Module architecture
 description: Responsibilities and dependency direction of the web front end, each server layer, sandbox-gateway and the in-sandbox backend, module by module.
 section: start
 order: 45
-keywords: [modules, packages, server/internal, engine, runtime, sandbox, gateway, driver, backend, ACP, Vue]
+keywords: [modules, packages, server/internal, soloflow, runtime, sandbox, gateway, driver, backend, ACP, Vue]
 ---
 
 This page walks through Grasp by code module. For the overall split and connection directions, see [Architecture](/en/guide/architecture/). The diagram runs left to right from the web front end through the four server layers to sandbox-gateway and the in-sandbox backend. Solid lines show calls and dependencies; the dashed line shows sandboxes calling back to the control plane.
@@ -41,11 +41,11 @@ Read `SEAM.md` in the definition package for provider and consumer locations, co
 
 ## Web front end {#web}
 
-The code lives in `web/`, built with Vue 3, Vue Router, Pinia, vue-i18n, Vue Flow and ECharts.
+The code lives in `web/`, built with Vue 3, Vue Router, Pinia, vue-i18n and ECharts.
 
 | Directory | Responsibility |
 | --- | --- |
-| `src/data/` | Static data such as the node manifest, sidebar and settings navigation, and MCP presets |
+| `src/data/` | Static data for navigation and MCP presets |
 | `src/router/` | Registers page routes. Embedded previews use short-lived tickets bound to the signed-in session |
 | `src/locales/` | `zh-CN` and `en` copy |
 
@@ -57,7 +57,7 @@ The code lives in `server/`: a Go service using Gin for HTTP and GORM for data a
 
 | Package | Responsibility |
 | --- | --- |
-| `router` | Registers `/api`, `/v1`, `/mcp/runs/:runId`, sandbox proxies and the preview drawer routes |
+| `router` | Registers `/api`, `/v1`, `/mcp/sessions/:sessionId`, sandbox proxies and the preview drawer routes |
 | `share` | Issues one-time tickets for the signed-in preview drawer and manages embedded sessions |
 | `sshgateway` | SSH entry for local IDEs. The `sbx-<id>` user name selects the sandbox and registered public keys authenticate |
 | `browser` | Sandbox desktop preview: dials the sandbox CDP (`9222`) for pick and navigate, and streams websockify (`6080`) to the UI through noVNC |
@@ -72,8 +72,9 @@ The `repositories` module stores Git repository settings. The `projects` module 
 | --- | --- |
 | `chatsession` | Controller shared by every agent conversation: one queue of pending turns, a single worker, cancellation, and the control frames clients use to rebuild dialogue state after reconnecting. A browser disconnect never fails a turn |
 | `chatcmd` | Platform agent chat commands |
+| `mcp` | Issues a tool endpoint and token for each session and limits artifact access to that session |
 | `runtime` | Builds launch configuration, prompts and handoffs, resolves model bindings and prepares Codex and repository credentials |
-| `sandboxops` | Starts, reconnects and reclaims session sandboxes and reads live or archived logs |
+| `sandboxops` | Starts, reconnects and reclaims project sandboxes and reads live or archived logs |
 | `modelrouting` | Tool-independent model connections and bindings. It does not store secrets or run CLIs |
 | `clicatalog`, `opencodecatalog`, `codexoauth` | Model selection helpers: common model lists per CLI, the OpenCode catalog from models.dev, and ChatGPT sign-in and refresh for Codex |
 
@@ -82,7 +83,7 @@ The `repositories` module stores Git repository settings. The `projects` module 
 | Package | Responsibility |
 | --- | --- |
 | `sandboxgw` | Gateway, WSP and SSH clients for the server; see the next table |
-| `workspacechanges` | Read-only view of Solo and run workspaces behind the Changes panel's branches, line counts and per-file diffs |
+| `workspacechanges` | Read-only view of project workspaces behind the Changes panel's branches, line counts and per-file diffs |
 | `solobackup` | Workspace archive storage for stopped sandboxes: an S3-compatible bucket when configured, otherwise a local directory |
 
 The gateway client lives in `internal/sandboxgw`.

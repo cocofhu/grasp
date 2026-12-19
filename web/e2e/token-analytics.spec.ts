@@ -32,9 +32,7 @@ const MOCK_STATS = {
     { key: 'failed', name: 'failed', total: 300 },
   ],
   phases: [
-    { key: 'production', name: 'production', total: 6000 },
-    { key: 'interactive', name: 'interactive', total: 1000 },
-    { key: 'chat', name: 'chat', total: 2000 },
+    { key: 'chat', name: 'chat', total: 9000 },
   ],
   weekHour: Array.from({ length: 7 }, (_, d) => Array.from({ length: 24 }, (_, h) => (d < 5 && h >= 9 && h <= 19 ? (h * 37 + d * 11) % 400 : 0))),
   tree: [
@@ -82,7 +80,7 @@ const MOCK_EVENTS = {
       id: 1,
       at: '2026-07-01T10:00:00Z',
       source: 'solo',
-      phase: 'production',
+      phase: 'chat',
       status: 'ok',
       sessionId: 'r1',
       title: 'Release notes',

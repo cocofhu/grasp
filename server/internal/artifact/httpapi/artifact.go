@@ -16,7 +16,7 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-const artifactGroupingRun = "run"
+const artifactGroupingSession = "session"
 
 type artifactRoutes struct{ transport.Config }
 
@@ -31,8 +31,8 @@ func (h *artifactRoutes) ListArtifacts(c *gin.Context) {
 	if !ok {
 		return
 	}
-	if c.Query("groupBy") == artifactGroupingRun {
-		arts, total := h.Artifacts().AllPageByRun(c.Request.Context(), f, page, size)
+	if c.Query("groupBy") == artifactGroupingSession {
+		arts, total := h.Artifacts().AllPageBySession(c.Request.Context(), f, page, size)
 		c.JSON(http.StatusOK, h.Envelope(arts, int(total), page, size))
 		return
 	}
@@ -55,7 +55,7 @@ func (h *artifactRoutes) authorize(c *gin.Context) {
 }
 
 // ArtifactContent returns a single artifact's full record including its
-// content (the list/run DTOs omit content to stay lightweight).
+// content (the list/session DTOs omit content to stay lightweight).
 func (h *artifactRoutes) ArtifactContent(c *gin.Context) {
 	a, ok := h.Artifacts().GetByID(c.Request.Context(), c.Param("id"))
 	if !ok {
@@ -70,7 +70,7 @@ func (h *artifactRoutes) ArtifactContent(c *gin.Context) {
 	}
 	etag := artifactETag(content, a.SizeBytes, a.UpdatedAt)
 	out := gin.H{
-		"id": a.ID, "runId": a.RunID, "nodeId": a.NodeID, "sessionId": a.SessionID,
+		"id": a.ID, "sessionId": a.SessionID,
 		"name": a.Name, "kind": a.Kind, "sizeBytes": a.SizeBytes,
 		"mimeType": a.MimeType, "sha256": a.SHA256,
 		"createdAt": a.CreatedAt, "content": content, "etag": etag,
@@ -121,7 +121,7 @@ func (h *artifactRoutes) ArtifactVersionContent(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{
 		"artifactId": ver.ArtifactID,
 		"revision":   ver.Revision,
-		"nodeId":     ver.NodeID,
+		"sessionId":  ver.SessionID,
 		"kind":       ver.Kind,
 		"mimeType":   ver.MimeType,
 		"sha256":     ver.SHA256,

@@ -118,7 +118,7 @@ func (h *Handlers) ListSandboxes(c *gin.Context) {
 	}
 	owned := make([]sandboxapi.View, 0, len(views))
 	for _, v := range views {
-		if v.ProjectOwner == user {
+		if v.ProjectID != nil && *v.ProjectID != "" && user != "" && v.ProjectOwner == user {
 			owned = append(owned, v)
 		}
 	}

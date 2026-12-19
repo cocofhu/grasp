@@ -23,7 +23,7 @@ export type GrantableTool = (typeof GRANTABLE_TOOLS)[number]
 type CapabilityIssue = { code: 'tool'; value: string }
 
 export function capabilityIssueKey(issue: CapabilityIssue) {
-  return `nodes.capabilities.errors.${issue.code}`
+  return `agentCapabilities.errors.${issue.code}`
 }
 
 export function validateCapabilities(caps: AgentCapabilities | null | undefined): CapabilityIssue | null {

@@ -137,7 +137,7 @@ func attachImages(msg map[string]any, images []models.PromptImage) {
 // ACPClient is a Go binding for the acp-bridge WebSocket protocol that
 // runs inside a sandbox container (port 8765). It mirrors the auto-coder
 // client but adds mcpServers/cwd injection on connect so approving can wire
-// the per-run grasp-tool MCP into the in-container Cursor agent.
+// the per-session grasp-tool MCP into the in-container Cursor agent.
 type ACPClient struct {
 	host string
 	port int

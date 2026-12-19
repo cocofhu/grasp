@@ -75,7 +75,7 @@ vi.mock('@xterm/addon-fit', () => {
 
 vi.mock('@xterm/xterm/css/xterm.css', () => ({}))
 
-vi.mock('@/components/run/NovncPreviewPanel.vue', () => ({
+vi.mock('@/components/conversation/NovncPreviewPanel.vue', () => ({
   default: {
     name: 'NovncPreviewPanel',
     props: ['sandboxId', 'fill'],
@@ -89,7 +89,6 @@ const MOCK_SANDBOX: SandboxView = {
   id: 42,
   name: 'sb-42',
   profile: 'default',
-  purpose: 'solo',
   status: 'running',
   createdAt: '2026-01-01T00:00:00Z',
   updatedAt: '2026-01-01T00:00:00Z',

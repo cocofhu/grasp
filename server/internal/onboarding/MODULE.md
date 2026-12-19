@@ -6,7 +6,7 @@ Queries and onboarding for first installation and Agent team provisioning.
 
 ## Responsibilities
 
-Configure the built-in Agents, publish the default workflow, create workflows from the baseline, and report provisioning progress for teams.
+Configure built-in Agents and shared MCP settings. The team provisioning service reports progress and supports retries.
 
 ## Owned tables
 
@@ -16,7 +16,7 @@ None.
 
 ## Public API
 
-The [module factory](module.go) wires the [onboarding contract](api/onboarding.go) and [team contract](api/team.go) to the existing Agent, model configuration, workflow, workspace and repository owners.
+The [module factory](module.go) wires the [onboarding contract](api/onboarding.go) and [team contract](api/team.go) to the Agent catalog, model configuration reader and workspace profile.
 
 ## Allowed dependencies
 
@@ -29,11 +29,11 @@ The [module factory](module.go) wires the [onboarding contract](api/onboarding.g
 
 ## Invariants
 
-Repeated setup reuses the existing Agents and workflow. A baseline workflow requires the configured role set. Publication and its compensation retain their original order.
+The service validates the selected roles and model configurations before saving the team. Repeating setup keeps existing team Agents and adds missing ones. The Solo initialization result reports whether the saved language was retained.
 
 ## In-process state
 
-The team service owns provisioning sessions, progress events and retry requests behind its mutex. The Agent and workflow owners persist the resources created during setup.
+The team service owns provisioning sessions, progress events and retry requests behind its mutex. The Agent catalog persists the selected Agents and shared settings.
 
 ## Tests
 

@@ -1,6 +1,5 @@
 /**
- * Browser acceptance: Artifacts page pack-by-run button (platform scope).
- * Temporary harness for test-node gate.
+ * Browser acceptance: Artifacts page pack-by-session button (platform scope).
  */
 import { test, expect } from '@playwright/test'
 import path from 'node:path'
@@ -12,7 +11,7 @@ const shotDir = path.resolve(
   '../../../.tmp-artifacts-pack-shots',
 )
 
-test.describe('Artifacts pack-by-run (browser)', () => {
+test.describe('Artifacts pack-by-session (browser)', () => {
   test.beforeAll(() => {
     fs.mkdirSync(shotDir, { recursive: true })
   })
@@ -27,7 +26,7 @@ test.describe('Artifacts pack-by-run (browser)', () => {
     await page.goto('/artifacts-pack-harness.html?scenario=platform')
     await expect(page.getByTestId('artifacts-pack-harness-root')).toBeVisible({ timeout: 15_000 })
 
-    const packs = page.getByTestId('artifact-run-pack')
+    const packs = page.getByTestId('artifact-session-pack')
     await expect(packs).toHaveCount(2)
     await expect(packs.nth(0)).toBeEnabled()
     await expect(packs.nth(0)).toContainText('打包')
@@ -54,13 +53,13 @@ test.describe('Artifacts pack-by-run (browser)', () => {
     await shot('04-collapsed-still-packable.png')
   })
 
-  test('scope=run has no pack button', async ({ page }) => {
+  test('scope=session has no pack button', async ({ page }) => {
     await page.setViewportSize({ width: 480, height: 720 })
-    await page.goto('/artifacts-pack-harness.html?scenario=run')
+    await page.goto('/artifacts-pack-harness.html?scenario=session')
     await expect(page.getByTestId('artifacts-pack-harness-root')).toBeVisible({ timeout: 15_000 })
-    await expect(page.getByTestId('artifact-run-pack')).toHaveCount(0)
+    await expect(page.getByTestId('artifact-session-pack')).toHaveCount(0)
     await page.screenshot({
-      path: path.join(shotDir, '05-run-scope-no-pack.png'),
+      path: path.join(shotDir, '05-session-scope-no-pack.png'),
       animations: 'disabled',
     })
   })
@@ -69,7 +68,7 @@ test.describe('Artifacts pack-by-run (browser)', () => {
     await page.setViewportSize({ width: 480, height: 720 })
     await page.goto('/artifacts-pack-harness.html?scenario=platform&fail=1')
     await expect(page.getByTestId('artifacts-pack-harness-root')).toBeVisible({ timeout: 15_000 })
-    const pack = page.getByTestId('artifact-run-pack').nth(0)
+    const pack = page.getByTestId('artifact-session-pack').nth(0)
     await pack.click()
     await expect(pack).toContainText('打包中')
     await expect(pack).toContainText('打包', { timeout: 5_000 })

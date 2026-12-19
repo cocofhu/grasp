@@ -13,7 +13,7 @@ import (
 )
 
 // Reclaim saves one successful recovery point before releasing any runtime
-// resource. All purposes/backends share this state transition and retry path.
+// resource. All providers share this state transition and retry path.
 func (s *Service) Reclaim(ctx context.Context, id uint) error {
 	unlock, err := s.lockSoloRecovery(ctx, id)
 	if err != nil {
@@ -100,7 +100,7 @@ func (s *Service) reclaimTarget(id uint, row *sandboxrecord.Resident) sandboxapi
 			}
 			return err
 		},
-		NotifySolo: func(bool) {
+		NotifyPaused: func() {
 			s.invokeSoloPausedHook(id)
 		},
 	}

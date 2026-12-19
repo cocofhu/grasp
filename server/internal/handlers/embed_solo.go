@@ -6,7 +6,6 @@ import (
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/models"
 	shareapi "github.com/cocofhu/grasp/internal/share/api"
 	"github.com/gin-gonic/gin"
 	"github.com/gorilla/websocket"
@@ -31,24 +30,24 @@ func (h *Handlers) CreateSoloEmbedTicket(c *gin.Context) {
 		writeError(c, err)
 		return
 	}
-	if _, active := h.Preview.SoloPreviewSession(sb.RunID, user); !active || h.directPreviewOrigin(sb.RunID, "solo") == "" {
+	if _, active := h.Preview.SoloPreviewSession(sb.SessionID, user); !active || h.directPreviewOrigin(sb.SessionID) == "" {
 		writeError(c, apperr.New(http.StatusConflict, apperr.DirectPreviewUnavailable, "no active direct preview", nil))
 		return
 	}
 	h.issueEmbedTicket(c, shareapi.EmbedClaims{
-		Kind: shareapi.EmbedSolo, RunID: sb.RunID, NodeID: "solo",
+		Kind: shareapi.EmbedSolo, SessionID: sb.SessionID,
 		Username: user, GraspOrigin: h.embedGraspOrigin(c),
 	})
 }
 
 func (h *Handlers) authorizeSoloEmbed(c *gin.Context, token string) (*shareapi.EmbedClaims, sandboxapi.PreviewBinding) {
 	c.Header("Cache-Control", "no-store")
-	runID := c.Param("runId")
+	sessionID := c.Param("sessionId")
 	if h.Solo != nil && h.Embed != nil && h.Preview != nil {
-		if claims, ok := h.Embed.LookupSession(c.Request.Context(), token); ok && claims.Kind == shareapi.EmbedSolo && claims.RunID == runID && claims.NodeID == models.SoloNodeID {
-			if sb, active := h.Preview.SoloPreviewSession(runID, claims.Username); active {
+		if claims, ok := h.Embed.LookupSession(c.Request.Context(), token); ok && claims.Kind == shareapi.EmbedSolo && claims.SessionID == sessionID {
+			if sb, active := h.Preview.SoloPreviewSession(sessionID, claims.Username); active {
 				c.Set(soloEmbedUserKey, claims.Username)
-				c.Params = append(c.Params, gin.Param{Key: "id", Value: sb.ThreadID})
+				c.Params = append(c.Params, gin.Param{Key: "id", Value: sb.SessionID})
 				return claims, sb
 			}
 		}

@@ -28,34 +28,23 @@
       "today": "今日 Token",
       "running": "执行中",
       "cardTokenTitle": "Token",
-      "cardRunTitle": "活跃会话",
       "openStats": "进入统计",
-      "openChats": "进入会话"
+      "openChats": "进入会话",
+      "cardSessionTitle": "活跃会话"
     },
     "notifications": {
       "title": "通知",
       "unreadCount": "{n} 条未读",
       "empty": "暂无通知",
       "emptyHint": "执行完成或失败后才会出现在这里",
-      "emptyRunsHint": "进行中的执行请前往「运行」查看",
       "moreHint": "还有 {n} 条未展示",
       "viewAll": "查看全部通知",
       "markAllRead": "全部已读",
       "beforeBaseline": "基线前·不计未读",
       "clickForDetail": "查看会话",
       "neutralTitle": "{name} · {status}",
-      "outputTitle": "运行产出",
       "markAsRead": "标记已读",
-      "noFinalResults": "暂无最终结果可预览",
-      "noFinalResultsHint": "输出节点未配置「最终结果来源」，或本次未产出结果卡。",
-      "noFinalResultsNote": "不会回退成全量产物列表；排障请打开 Run 详情或查看 Artifacts。",
-      "openRunDetail": "打开 Run 详情",
-      "viewArtifacts": "查看 Artifacts",
-      "focusOutputPrefix": "聚焦输出节点",
-      "focusOutputType": "type: output",
-      "focusOutputSource": "最终结果来源 → 结果卡",
-      "focusOutputAligned": "与 Run 详情一致",
-      "loadingOutputs": "正在加载产出…"
+      "emptySessionsHint": "进行中的任务请前往对应会话查看"
     }
   }
 }

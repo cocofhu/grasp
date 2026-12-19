@@ -3,9 +3,9 @@ import { createApp, defineComponent, h, ref } from 'vue'
 import { i18n } from '../src/lib/shared/i18n'
 import { initLocale } from '../src/lib/shared/locale'
 import { setTheme } from '../src/lib/shared/theme'
-import ClarifyFormCard from '../src/components/run/ClarifyFormCard.vue'
+import ClarifyFormCard from '../src/components/conversation/ClarifyFormCard.vue'
 import { useFormDraft } from '../src/lib/inbox/clarifyAnswers'
-import PreflightView from '../src/components/run/product/PreflightView.vue'
+import PreflightView from '../src/components/conversation/product/PreflightView.vue'
 import type { ClarifyTurn } from '../src/lib/shared/types'
 
 initLocale()

@@ -12,17 +12,17 @@ import (
 )
 
 // TestCallToolErrorBranches exercises the guard/error branches of callTool that
-// the happy-path tests don't reach: auth, node-type gating, empty/invalid args,
+// the happy-path tests don't reach: auth, session tool grants, empty/invalid args,
 // and the update_plan_status state machine.
 func TestCallToolErrorBranches(t *testing.T) {
 	store := &memStore{}
 	h := NewHost(store)
-	runID := "r"
-	tok := grantScope(h, runID)
+	sessionID := "r"
+	tok := grantScope(h, sessionID)
 
 	assertErr := func(body string) {
 		t.Helper()
-		if _, isErr := toolText(t, call(t, h, runID, tok, body)); !isErr {
+		if _, isErr := toolText(t, call(t, h, sessionID, tok, body)); !isErr {
 			t.Fatalf("expected error result for %s", body)
 		}
 	}
@@ -36,14 +36,14 @@ func TestCallToolErrorBranches(t *testing.T) {
 	assertErr(tc(2, "does_not_exist", `{}`))
 
 	// ask_question with a wrong token (tool-level authorize fails).
-	if _, isErr := toolText(t, call(t, h, runID, "wrong-token", tc(3, "ask_question", `{"questions":[{"prompt":"q"}]}`))); !isErr {
+	if _, isErr := toolText(t, call(t, h, sessionID, "wrong-token", tc(3, "ask_question", `{"questions":[{"prompt":"q"}]}`))); !isErr {
 		t.Fatal("ask_question with bad token should error")
 	}
-	// ask_question on a non-react node.
-	h.SetActiveNode(runID, "n", capsPlain, "")
+	// ask_question without a grant.
+	h.SetActiveSession(sessionID, capsPlain, "")
 	assertErr(tc(4, "ask_question", `{"questions":[{"prompt":"q"}]}`))
-	// ask_question on a react node but with empty questions.
-	h.SetActiveNode(runID, "n", capsClarify, "")
+	// ask_question with a grant but empty questions.
+	h.SetActiveSession(sessionID, capsClarify, "")
 	assertErr(tc(5, "ask_question", `{"questions":[]}`))
 
 	// parseQuestions accepts bare-string and object options, fills ids, and
@@ -110,13 +110,13 @@ func TestCallToolErrorBranches(t *testing.T) {
 	}
 
 	// ServeRPC transport branches: parse error, unknown method, notification.
-	if status, _ := h.ServeRPC(runID, tok, []byte(`not json`)); status != 400 {
+	if status, _ := h.ServeRPC(sessionID, tok, []byte(`not json`)); status != 400 {
 		t.Errorf("parse error status = %d", status)
 	}
-	if _, resp := h.ServeRPC(runID, tok, []byte(`{"jsonrpc":"2.0","id":1,"method":"no_such_method"}`)); !strings.Contains(string(resp), "method not found") {
+	if _, resp := h.ServeRPC(sessionID, tok, []byte(`{"jsonrpc":"2.0","id":1,"method":"no_such_method"}`)); !strings.Contains(string(resp), "method not found") {
 		t.Error("unknown method should report method not found")
 	}
-	if status, _ := h.ServeRPC(runID, tok, []byte(`{"jsonrpc":"2.0","method":"notifications/initialized"}`)); status != 202 {
+	if status, _ := h.ServeRPC(sessionID, tok, []byte(`{"jsonrpc":"2.0","method":"notifications/initialized"}`)); status != 202 {
 		t.Errorf("notification status = %d", status)
 	}
 }
@@ -141,12 +141,12 @@ func hanOutsideFixture(md, fixture string) bool {
 // anyone registering or revoking it.
 func TestScopeSourceDecidesAuthorization(t *testing.T) {
 	h := NewHost(&memStore{})
-	if h.AuthorizeRun("run", "tok") {
+	if h.AuthorizeSession("chat", "tok") {
 		t.Fatal("without a scope source no token may authorize")
 	}
 	live := true
-	h.AddScopeSource(func(runID string) (string, bool, bool) {
-		if runID != "run" {
+	h.AddScopeSource(func(sessionID string) (string, bool, bool) {
+		if sessionID != "chat" {
 			return "", false, false
 		}
 		return "tok", live, true
@@ -155,88 +155,79 @@ func TestScopeSourceDecidesAuthorization(t *testing.T) {
 	h.AddScopeSource(func(string) (string, bool, bool) { return "other", true, true })
 
 	for _, tc := range []struct {
-		runID, token, want string
+		sessionID, token, want string
 	}{
-		{"run", "tok", ""},
-		{"run", "wrong", tokenMismatch},
-		{"run", "", tokenMismatch},
+		{"chat", "tok", ""},
+		{"chat", "wrong", tokenMismatch},
+		{"chat", "", tokenMismatch},
 		{"unowned", "other", ""},
 	} {
-		if got := h.checkScope(tc.runID, tc.token); got != tc.want {
-			t.Errorf("checkScope(%q, %q) = %q, want %q", tc.runID, tc.token, got, tc.want)
+		if got := h.checkScope(tc.sessionID, tc.token); got != tc.want {
+			t.Errorf("checkScope(%q, %q) = %q, want %q", tc.sessionID, tc.token, got, tc.want)
 		}
 	}
 	live = false
-	if got := h.checkScope("run", "tok"); got != scopeEnded {
+	if got := h.checkScope("chat", "tok"); got != scopeEnded {
 		t.Errorf("ended owner: %q, want %q", got, scopeEnded)
 	}
 	live = true
-	if got := NewHost(&memStore{}).checkScope("run", "tok"); got != scopeUnknown {
+	if got := NewHost(&memStore{}).checkScope("chat", "tok"); got != scopeUnknown {
 		t.Errorf("no owner: %q, want %q", got, scopeUnknown)
 	}
 }
 
-// TestReleaseRunRefusedWhileScopeLive: releasing a namespace whose owner is
-// still live must not drop the executing node's state.
-func TestReleaseRunRefusedWhileScopeLive(t *testing.T) {
+// TestReleaseSessionRefusedWhileScopeLive: releasing a namespace whose owner is
+// still live must not drop the active session's state.
+func TestReleaseSessionRefusedWhileScopeLive(t *testing.T) {
 	h := NewHost(&memStore{})
 	live := true
-	h.AddScopeSource(func(runID string) (string, bool, bool) { return "tok", live, runID == "run" })
-	h.SetActiveNode("run", "impl", capsPreview, "")
-	sid := h.newToolSession("run")
+	h.AddScopeSource(func(sessionID string) (string, bool, bool) { return "tok", live, sessionID == "chat" })
+	h.SetActiveSession("chat", capsPreview, "")
+	sid := h.newToolSession("chat")
 
-	h.ReleaseRun("run", "test")
-	if h.ActiveNode("run") != "impl" || !h.hasToolSession("run", sid) {
+	h.ReleaseSession("chat", "test")
+	if h.ActiveCaps("chat") != capsPreview || !h.hasToolSession("chat", sid) {
 		t.Fatal("release of a live scope dropped its state")
 	}
 	live = false
-	h.ReleaseRun("run", "test")
-	if h.ActiveNode("run") != "mcp" || h.hasToolSession("run", sid) {
+	h.ReleaseSession("chat", "test")
+	if h.ActiveCaps("chat") != nil || h.hasToolSession("chat", sid) {
 		t.Fatal("release of an ended scope must drop its state")
 	}
 }
 
-// TestActiveNodeSourceFallback covers the capability gate fallback: when the
-// in-memory SetActiveNode registration is gone (server restart / a replica that
-// never executed the node), ActiveNode/ActiveCaps resolve from the persisted
-// source so node-scoped tools (e.g. set_preview) re-gate correctly.
-func TestActiveNodeSourceFallback(t *testing.T) {
+// Stored grants apply after restart and override stale in-memory grants.
+func TestAuthoritativeSessionSource(t *testing.T) {
 	h := NewHost(&memStore{})
 
-	if got := h.ActiveCaps("run"); got != nil {
+	if got := h.ActiveCaps("chat"); got != nil {
 		t.Fatalf("ActiveCaps without state = %+v, want nil", got)
-	}
-	if got := h.ActiveNode("run"); got != "mcp" {
-		t.Fatalf("ActiveNode without state = %q, want \"mcp\"", got)
 	}
 
 	calls := 0
-	h.SetActiveNodeSource(func(runID string) (string, *models.AgentCapabilities, lang.Tag, bool) {
-		if runID != "run" {
-			return "", nil, "", false
+	h.SetSessionSource(func(sessionID string) (*models.AgentCapabilities, lang.Tag, bool) {
+		if sessionID != "chat" {
+			return nil, "", false
 		}
 		calls++
-		return "preview_auz1", capsPreview, lang.EN, true
+		return capsPreview, lang.EN, true
 	})
 
-	if got := h.ActiveCaps("run"); !got.CanPreview() {
-		t.Fatalf("ActiveCaps via fallback = %+v, want preview caps", got)
+	if got := h.ActiveCaps("chat"); !got.CanPreview() {
+		t.Fatalf("ActiveCaps via source = %+v, want preview caps", got)
 	}
-	if got := h.ActiveNode("run"); got != "preview_auz1" {
-		t.Fatalf("ActiveNode via fallback = %q, want preview_auz1", got)
+	if got := h.ActiveLanguage("chat"); got != lang.EN {
+		t.Fatalf("ActiveLanguage via source = %q, want %q", got, lang.EN)
 	}
-	if got := h.ActiveLanguage("run"); got != lang.EN {
-		t.Fatalf("ActiveLanguage via fallback = %q, want %q", got, lang.EN)
-	}
-	if calls != 3 {
+	if calls != 2 {
 		t.Fatalf("expected fresh grants on each lookup, got %d", calls)
 	}
-	h.SetActiveNode("run", "stale", capsClarify, "")
-	if h.ActiveCaps("run").HasTool("ask_question") {
+	h.SetActiveSession("chat", capsClarify, "")
+	if h.ActiveCaps("chat").HasTool("ask_question") {
 		t.Fatal("local grants overrode authoritative source")
 	}
 	if got := h.ActiveCaps("other"); got != nil {
-		t.Fatalf("ActiveCaps for unknown run = %+v, want nil", got)
+		t.Fatalf("ActiveCaps for unknown session = %+v, want nil", got)
 	}
 }
 
@@ -279,9 +270,9 @@ func TestServeRPCEdges(t *testing.T) {
 
 // callRaw is like the existing call helper but does not fail on a JSON-RPC
 // error response (so error branches can be asserted).
-func callRaw(t *testing.T, h *Host, runID, token, body string) map[string]any {
+func callRaw(t *testing.T, h *Host, sessionID, token, body string) map[string]any {
 	t.Helper()
-	_, resp := h.ServeRPC(runID, token, []byte(body))
+	_, resp := h.ServeRPC(sessionID, token, []byte(body))
 	var out map[string]any
 	if err := json.Unmarshal(resp, &out); err != nil {
 		t.Fatalf("bad json: %v (%s)", err, resp)

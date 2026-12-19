@@ -76,10 +76,9 @@
   "connection: internal/solo/internal/store/session_reads.go": "Existing call outside the caller transaction; replace it with Handle.For(ctx) or a named method through #1649 (section 3.2).",
   "connection: internal/workspacechanges/internal/app/baseline.go": "Existing call outside the caller transaction; replace it with Handle.For(ctx) or a named method through #1649 (section 3.2).",
   "connection: internal/workspacechanges/internal/app/cleanup.go": "Existing call outside the caller transaction; replace it with Handle.For(ctx) or a named method through #1649 (section 3.2).",
-  "history -> SoloMessage": "The history query currently assembles persisted session and run rows; use module APIs through #1649 (section 3.5).",
-  "history -> SoloSession": "The history query currently assembles persisted session and run rows; use module APIs through #1649 (section 3.5).",
+  "history -> SoloMessage": "The history query currently assembles persisted sessions and messages; use module APIs through #1649 (section 3.5).",
+  "history -> SoloSession": "The history query currently assembles persisted sessions and messages; use module APIs through #1649 (section 3.5).",
   "platform -> Workspace": "Legacy model helpers and fresh-install seeds still touch persisted rows; move the row types to their owners through #1649 (section 3.5).",
   "root -> Sandbox": "Server composition reads legacy row types during startup and service assembly; use module APIs through #1649 (section 3.5).",
-  "soloflow -> Sandbox": "Solo orchestration still uses project, sandbox and session rows directly; switch to the owning modules' APIs through #1649 (section 3.5).",
-  "soloflow -> SoloSession": "Solo orchestration still uses project, sandbox and session rows directly; switch to the owning modules' APIs through #1649 (section 3.5)."
+  "soloflow -> SoloSession": "Solo orchestration still uses session rows directly; switch to the owning modules' APIs through #1649 (section 3.5)."
 }

@@ -10,6 +10,6 @@ const PageArtifactName = "page.html"
 
 func toolAllowed(caps *models.AgentCapabilities, tool string) bool { return caps.HasTool(tool) }
 
-func (h *Host) toolDeniedMsg(runID, tool string) string {
-	return h.text(runID, prompts.McpToolDenied, prompts.Args{"Tool": tool})
+func (h *Host) toolDeniedMsg(sessionID, tool string) string {
+	return h.text(sessionID, prompts.McpToolDenied, prompts.Args{"Tool": tool})
 }

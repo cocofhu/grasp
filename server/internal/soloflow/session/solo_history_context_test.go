@@ -21,28 +21,29 @@ import (
 	"gorm.io/gorm"
 )
 
-func conversationHistoryFixture(t *testing.T) (*history.Service, *gorm.DB, models.Sandbox) {
+func conversationHistoryFixture(t *testing.T) (*history.Service, *gorm.DB, sandboxapi.PreviewBinding) {
 	t.Helper()
 	db := newTestDB(t)
-	sb := models.Sandbox{ID: 901, Name: "history-sandbox", RunID: "current-generation", ThreadID: "current-thread", Profile: "dev", Purpose: models.SandboxPurposeSolo, Status: "running"}
-	session := models.SoloSession{ID: sb.ThreadID, UserID: "alice", AgentName: sb.Profile, SandboxID: sb.ID, Status: models.SoloStatusRunning, Title: "订单页面"}
+	sb := models.Sandbox{ID: 901, Name: "history-sandbox", Profile: "dev", Status: "running"}
+	session := models.SoloSession{ID: "current-generation", UserID: "alice", AgentName: sb.Profile, SandboxID: sb.ID, Status: models.SoloStatusRunning, Title: "订单页面"}
 	if err := db.Create(&sb).Error; err != nil {
 		t.Fatal(err)
 	}
 	if err := db.Create(&session).Error; err != nil {
 		t.Fatal(err)
 	}
-	svc := history.New(db, func(runID string) (sandboxapi.PreviewBinding, bool) {
-		return sandboxapi.PreviewBinding{ID: sb.ID, RunID: sb.RunID, ThreadID: sb.ThreadID, Profile: sb.Profile, Solo: sb.Purpose == models.SandboxPurposeSolo}, runID == sb.RunID
+	binding := sandboxapi.PreviewBinding{ID: sb.ID, SessionID: session.ID, Profile: sb.Profile}
+	svc := history.New(db, func(sessionID string) (sandboxapi.PreviewBinding, bool) {
+		return binding, sessionID == session.ID
 	})
 	plugintest.UseReferences(t, db, svc)
-	return svc, db, sb
+	return svc, db, binding
 }
 
 func TestContextPreambleKeepsEarlyConstraintsAndRecentFullContent(t *testing.T) {
 	_, db, sb := conversationHistoryFixture(t)
 	for i := 0; i < 42; i++ {
-		row := models.SoloMessage{ID: fmt.Sprintf("msg-%02d", i), SessionID: sb.ThreadID, Role: "assistant", Content: fmt.Sprintf("进度%d", i), CreatedAt: time.Date(2026, 10, 28, 1, 0, i, 0, time.UTC)}
+		row := models.SoloMessage{ID: fmt.Sprintf("msg-%02d", i), SessionID: sb.SessionID, Role: "assistant", Content: fmt.Sprintf("进度%d", i), CreatedAt: time.Date(2026, 10, 28, 1, 0, i, 0, time.UTC)}
 		if i == 0 {
 			row.Role, row.Content = "user", "按钮圆角19px，金额使用人民币"
 		}
@@ -58,7 +59,7 @@ func TestContextPreambleKeepsEarlyConstraintsAndRecentFullContent(t *testing.T) 
 		}
 	}
 	solo := &SoloService{soloRows: newSoloRows(db)}
-	pre := solo.contextPreamble(sb.ThreadID, "msg-41", "工作区保留\n")
+	pre := solo.contextPreamble(sb.SessionID, "msg-41", "工作区保留\n")
 	for _, required := range []string{"圆角19px", "最新进度尾部必须保留", "get_history", "工具异常已有结果"} {
 		if !strings.Contains(pre, required) {
 			t.Fatalf("missing context %q", required)
@@ -78,13 +79,13 @@ func TestContextPreambleResendsRecentAttachments(t *testing.T) {
 		{ID: "now", Role: "user", Content: "你看看图片内容啊", Images: []models.PromptImage{{Ref: "blob:current", Name: "now.png", MimeType: "image/png"}}},
 	}
 	for i := range rows {
-		rows[i].SessionID, rows[i].CreatedAt = sb.ThreadID, at.Add(time.Duration(i)*time.Second)
+		rows[i].SessionID, rows[i].CreatedAt = sb.SessionID, at.Add(time.Duration(i)*time.Second)
 		if err := db.Create(&rows[i]).Error; err != nil {
 			t.Fatal(err)
 		}
 	}
 	solo := &SoloService{soloRows: newSoloRows(db)}
-	pre, history, err := solo.contextPreambleChecked(lang.ZH, sb.ThreadID, "now", "handoff\n", "", false)
+	pre, history, err := solo.contextPreambleChecked(lang.ZH, sb.SessionID, "now", "handoff\n", "", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -100,7 +101,7 @@ func TestContextPreambleResendsRecentAttachments(t *testing.T) {
 	if err := db.Model(&models.SoloMessage{}).Where("id = ?", "big").Update("images", []models.PromptImage{}).Error; err != nil {
 		t.Fatal(err)
 	}
-	_, history, _ = solo.contextPreambleChecked(lang.ZH, sb.ThreadID, "now", "handoff\n", "", false)
+	_, history, _ = solo.contextPreambleChecked(lang.ZH, sb.SessionID, "now", "handoff\n", "", false)
 	if len(history) != 1 || history[0].Ref != "blob:892fe2a4" {
 		t.Fatalf("older attachment should be re-sent once the bound allows: %+v", history)
 	}
@@ -110,19 +111,19 @@ func TestContextPreambleReplaysSteers(t *testing.T) {
 	svc, db, sb := conversationHistoryFixture(t)
 	steer := json.RawMessage(`{"op":"event","data":{"type":"user_steer","text":"顺便加上测试"}}`)
 	rows := []models.SoloMessage{
-		{ID: "u1", SessionID: sb.ThreadID, Role: "user", Content: "实现登录", CreatedAt: time.Date(2026, 10, 28, 1, 0, 0, 0, time.UTC)},
-		{ID: "reply:u1", SessionID: sb.ThreadID, Role: "assistant", Content: "登录和测试都完成了", Events: []json.RawMessage{steer}, CreatedAt: time.Date(2026, 10, 28, 1, 0, 1, 0, time.UTC)},
+		{ID: "u1", SessionID: sb.SessionID, Role: "user", Content: "实现登录", CreatedAt: time.Date(2026, 10, 28, 1, 0, 0, 0, time.UTC)},
+		{ID: "reply:u1", SessionID: sb.SessionID, Role: "assistant", Content: "登录和测试都完成了", Events: []json.RawMessage{steer}, CreatedAt: time.Date(2026, 10, 28, 1, 0, 1, 0, time.UTC)},
 	}
 	for _, row := range rows {
 		if err := db.Create(&row).Error; err != nil {
 			t.Fatal(err)
 		}
 	}
-	pre, _, err := (&SoloService{soloRows: newSoloRows(db)}).contextPreambleChecked(lang.ZH, sb.ThreadID, "", "handoff\n", "", false)
+	pre, _, err := (&SoloService{soloRows: newSoloRows(db)}).contextPreambleChecked(lang.ZH, sb.SessionID, "", "handoff\n", "", false)
 	if err != nil || !strings.Contains(pre, "[用户·回合中补充] 顺便加上测试\n[助手] 登录和测试都完成了") {
 		t.Fatalf("steer missing from the preamble: %s %v", pre, err)
 	}
-	page, err := svc.ReadConversationHistory(sb.RunID, mcp.ConversationHistoryRequest{Language: lang.ZH, View: "messages", Limit: 2})
+	page, err := svc.ReadConversationHistory(sb.SessionID, mcp.ConversationHistoryRequest{Language: lang.ZH, View: "messages", Limit: 2})
 	if err != nil || len(page.Messages) != 2 || page.Messages[1].ID != rows[1].ID {
 		t.Fatalf("expected the persisted reply in history: %+v, %v", page, err)
 	}
@@ -134,7 +135,7 @@ func TestContextPreambleReplaysSteers(t *testing.T) {
 func TestContextPreambleKeepsMidConversationUserCorrections(t *testing.T) {
 	svc, db, sb := conversationHistoryFixture(t)
 	for i := 0; i < 30; i++ {
-		row := models.SoloMessage{ID: fmt.Sprintf("correction-%02d", i), SessionID: sb.ThreadID, Role: "assistant", Content: "后续工具进度", CreatedAt: time.Date(2026, 10, 28, 1, 0, i, 0, time.UTC)}
+		row := models.SoloMessage{ID: fmt.Sprintf("correction-%02d", i), SessionID: sb.SessionID, Role: "assistant", Content: "后续工具进度", CreatedAt: time.Date(2026, 10, 28, 1, 0, i, 0, time.UTC)}
 		if i < 5 {
 			row.Role = "user"
 			row.Content = fmt.Sprintf("早期要求%d，使用 Vue", i)
@@ -148,11 +149,11 @@ func TestContextPreambleKeepsMidConversationUserCorrections(t *testing.T) {
 		}
 	}
 	solo := &SoloService{soloRows: newSoloRows(db)}
-	pre, _, err := solo.contextPreambleChecked(lang.ZH, sb.ThreadID, "", "handoff\n", "", false)
+	pre, _, err := solo.contextPreambleChecked(lang.ZH, sb.SessionID, "", "handoff\n", "", false)
 	if err != nil || !strings.Contains(pre, "改用 React，取消支付功能") || !strings.Contains(pre, "较新的更正优先") || !strings.Contains(pre, "较早的 18 条对话正文") {
 		t.Fatalf("middle correction disappeared: %s %v", pre, err)
 	}
-	page, err := svc.ReadConversationHistory(sb.RunID, mcp.ConversationHistoryRequest{View: "summary", Limit: 2})
+	page, err := svc.ReadConversationHistory(sb.SessionID, mcp.ConversationHistoryRequest{View: "summary", Limit: 2})
 	if err != nil || !strings.Contains(page.Summary, "改用 React，取消支付功能") {
 		t.Fatalf("summary lost correction: %+v %v", page, err)
 	}

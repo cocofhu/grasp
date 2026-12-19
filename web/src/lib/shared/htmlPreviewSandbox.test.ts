@@ -9,7 +9,6 @@ import {
   INSPECT_CANCELED_TYPE,
   SANDBOX_ATTR,
   CONTENT_FIT_PREVIEW_MAX_VH,
-  CONTENT_FIT_REVIEWING_STRIP_PX,
   HTML_PREVIEW_DEFAULT_TOOLBAR_PX,
   contentFitPreviewCapPx,
   createInstanceId,
@@ -73,7 +72,6 @@ describe('htmlPreviewSandbox constants', () => {
 
   it('CONTENT_FIT_PREVIEW_MAX_VH is 60 and cap converts vh to px', () => {
     expect(CONTENT_FIT_PREVIEW_MAX_VH).toBe(60)
-    expect(CONTENT_FIT_REVIEWING_STRIP_PX).toBe(28)
     expect(HTML_PREVIEW_DEFAULT_TOOLBAR_PX).toBe(37)
     expect(contentFitPreviewCapPx(1000)).toBe(600)
     expect(contentFitPreviewCapPx(800)).toBe(480)

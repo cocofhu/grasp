@@ -64,7 +64,7 @@ func TestWriteErrorLogsUncodedFailureAndReturnsSafeCode(t *testing.T) {
 }
 
 func TestWriteErrorStatusAppliesOnlyToUncodedErrors(t *testing.T) {
-	coded := fmt.Errorf("start run: %w", apperr.New(http.StatusConflict, apperr.TurnChanged, "the current reply has changed; retry", nil))
+	coded := fmt.Errorf("start session: %w", apperr.New(http.StatusConflict, apperr.TurnChanged, "the current reply has changed; retry", nil))
 	w := httptest.NewRecorder()
 	ctx, _ := gin.CreateTestContext(w)
 	writeErrorStatus(ctx, http.StatusBadRequest, coded)
@@ -78,12 +78,12 @@ func TestWriteErrorStatusAppliesOnlyToUncodedErrors(t *testing.T) {
 
 	w = httptest.NewRecorder()
 	ctx, _ = gin.CreateTestContext(w)
-	writeErrorStatus(ctx, http.StatusBadRequest, errors.New("仓库 p-1 没有绑定到这个工作流"))
-	var legacy map[string]string
-	if err := json.Unmarshal(w.Body.Bytes(), &legacy); err != nil {
+	writeErrorStatus(ctx, http.StatusBadRequest, errors.New("仓库 p-1 没有绑定到这个项目"))
+	var uncoded map[string]string
+	if err := json.Unmarshal(w.Body.Bytes(), &uncoded); err != nil {
 		t.Fatal(err)
 	}
-	if w.Code != http.StatusBadRequest || legacy["code"] != string(apperr.RequestInvalid) || legacy["message"] != http.StatusText(http.StatusBadRequest) {
+	if w.Code != http.StatusBadRequest || uncoded["code"] != string(apperr.RequestInvalid) || uncoded["message"] != http.StatusText(http.StatusBadRequest) {
 		t.Fatalf("uncoded response: %d %s", w.Code, w.Body)
 	}
 	if len(ctx.Errors) != 0 {

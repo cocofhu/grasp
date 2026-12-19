@@ -15,7 +15,7 @@ const credentialItems = [
   { id: 'model-api', purpose: 'model_api', issuer: 'deepseek', secretKind: 'api_key', type: 'ai', name: 'DeepSeek model', provider: 'deepseek', configured: true, enabled: true, masked: 'model-…5678' },
   { id: 'github-token', purpose: 'git', issuer: 'github', secretKind: 'token', enabled: true, type: 'git', name: 'GitHub team', provider: 'github', envKey: 'GITHUB_TOKEN', configured: false },
   { id: 'ssh-key', purpose: 'ssh', issuer: 'ssh', secretKind: 'ssh_private_key', enabled: true, type: 'ssh', name: 'Repository deploy key', provider: 'ssh', envKey: 'GIT_SSH_PRIVATE_KEY', configured: false },
-  { id: 'vault-token', purpose: 'custom', issuer: 'custom', secretKind: 'token', enabled: true, type: 'custom', name: 'Vault managed token', provider: 'custom', source: 'vault', configured: true, masked: 'vault-…9012' },
+  { id: 'custom-token', purpose: 'custom', issuer: 'custom', secretKind: 'token', enabled: true, type: 'custom', name: 'Custom token', provider: 'custom', configured: true, masked: 'custom-…9012' },
 ]
 
 const modelConnection = {
@@ -140,9 +140,9 @@ test('credential lists separate Agent CLI and API accounts with provider icons a
   await expect(page.getByTestId('connection-model-catalog')).toHaveCount(0)
   await expect(git).toContainText('GitHub team')
   await expect(ssh).toContainText('Repository deploy key')
-  await expect(other).toContainText('Vault managed token')
-  await expect(other.getByTestId('workspace-credential-edit-vault-token')).toHaveCount(0)
-  await expect(other.getByTestId('workspace-credential-delete-vault-token')).toHaveCount(0)
+  await expect(other).toContainText('Custom token')
+  await expect(other.getByTestId('workspace-credential-edit-custom-token')).toBeVisible()
+  await expect(other.getByTestId('workspace-credential-delete-custom-token')).toBeVisible()
 
   const rows = coding.getByTestId('workspace-credential-row').or(accounts.getByTestId('workspace-credential-row'))
   const rowBoxes = await Promise.all((await rows.all()).map((row) => row.boundingBox()))
@@ -281,10 +281,10 @@ test('a model API key can be replaced on a narrow screen while its value stays m
 
 test('the trash button deletes unfilled Agent CLI credentials and API accounts after confirmation', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 })
-  const empty = { id: 'empty-api', purpose: 'model_api', issuer: 'deepseek', secretKind: 'api_key', type: 'ai', name: '1', provider: 'deepseek', configured: false, enabled: true, source: 'workspace' }
-  const kept = { id: 'model-api', purpose: 'model_api', issuer: 'openai', secretKind: 'api_key', type: 'ai', name: 'Shared model key', provider: 'openai', configured: true, enabled: true, masked: 'sk-…9999', source: 'workspace' }
+  const empty = { id: 'empty-api', purpose: 'model_api', issuer: 'deepseek', secretKind: 'api_key', type: 'ai', name: '1', provider: 'deepseek', configured: false, enabled: true }
+  const kept = { id: 'model-api', purpose: 'model_api', issuer: 'openai', secretKind: 'api_key', type: 'ai', name: 'Shared model key', provider: 'openai', configured: true, enabled: true, masked: 'sk-…9999' }
   const cli = { id: 'cursor-api', purpose: 'tool_auth', toolId: 'cursor', secretKind: 'api_key', issuer: 'cursor', enabled: true, type: 'ai', name: 'Cursor team', provider: 'cursor', envKey: 'GRASP_CURSOR_API_KEY', configured: true, masked: 'cursor-…1234' }
-  const unfilled = { id: 'cursor-empty', purpose: 'tool_auth', toolId: 'cursor', secretKind: 'api_key', issuer: 'cursor', enabled: true, type: 'ai', name: '123123', provider: 'cursor', envKey: 'GRASP_CURSOR_API_KEY', configured: false, source: 'workspace' }
+  const unfilled = { id: 'cursor-empty', purpose: 'tool_auth', toolId: 'cursor', secretKind: 'api_key', issuer: 'cursor', enabled: true, type: 'ai', name: '123123', provider: 'cursor', envKey: 'GRASP_CURSOR_API_KEY', configured: false }
   const deletes: string[] = []
   await installWorkspaceApiDefaults(page)
   await routeApi(page, '**/api/workspace/credentials', async (route) => {
@@ -346,7 +346,7 @@ test('an empty Cursor slot does not duplicate the current CursorDefault credenti
   await page.setViewportSize({ width: 390, height: 844 })
   await installWorkspaceApiDefaults(page)
   const rows = [
-    { id: 'Cursor', type: 'ai', provider: 'cursor', name: 'Cursor', source: 'workspace', configured: false },
+    { id: 'Cursor', type: 'ai', provider: 'cursor', name: 'Cursor', configured: false },
     { id: 'opaque-old-empty', type: 'git', provider: 'gitlab', name: 'Old empty GitLab', configured: false },
     { id: 'old-url', type: 'git', provider: 'gitlab', envKey: 'GITLAB_URL', name: 'GitLab URL', configured: true },
     { id: 'cursor-default', purpose: 'tool_auth', toolId: 'cursor', secretKind: 'api_key', type: 'ai', provider: 'cursor', name: 'CursorDefault', configured: true, masked: 'cursor-…1234' },

@@ -19,7 +19,7 @@ func TestSaveKeepsVersionsInSharedStoreAfterCancellation(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = database.Close(db) })
 	service := artifact.New(db, 0).API()
-	id, err := service.Save(t.Context(), "run", "node", "notes.md", "markdown", "first version")
+	id, err := service.Save(t.Context(), "run", "notes.md", "markdown", "first version")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -33,7 +33,7 @@ func TestSaveKeepsVersionsInSharedStoreAfterCancellation(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(archive)
 	cancel()
-	if _, err := service.Save(ctx, "run", "node", "notes.md", "markdown", "updated version"); err != nil {
+	if _, err := service.Save(ctx, "run", "notes.md", "markdown", "updated version"); err != nil {
 		t.Fatal(err)
 	}
 	var ref string

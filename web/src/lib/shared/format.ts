@@ -1,16 +1,5 @@
 import { i18n } from './i18n'
 
-/** Run-state trigger codes → i18n keys (not Triggers product page). */
-const TRIGGER_LABEL_KEYS: Record<string, string> = {
-  manual: 'common.runTrigger.manual',
-  api: 'common.runTrigger.api',
-}
-
-export function formatTrigger(raw: string): string {
-  const labelKey = TRIGGER_LABEL_KEYS[raw]
-  return labelKey ? i18n.global.t(labelKey) : raw
-}
-
 export function fmtTime(iso: string): string {
   if (!iso) return '—'
   const d = new Date(iso)
@@ -54,7 +43,7 @@ export function wallClockSec(start?: string | null, end?: string | null): number
 }
 
 /**
- * Compact duration for Run stats KPI main values (Demo-aligned).
+ * Compact duration for usage KPI main values (Demo-aligned).
  * 0 → "0s"; ≥1h → two decimals + "h" (3703→1.03h); else one decimal + "m" (3458→57.6m).
  */
 export function fmtCompactDuration(sec: number): string {
@@ -63,18 +52,6 @@ export function fmtCompactDuration(sec: number): string {
   if (n === 0) return '0s'
   if (n >= 3600) return `${(n / 3600).toFixed(2)}h`
   return `${(n / 60).toFixed(1)}m`
-}
-
-/**
- * Multi-run「平均总耗时」main value (F2): under 1h → mm:ss; ≥1h → x.xxh; 0 → 00:00.
- * Do not reuse fmtCompactDuration (x.xm / 0s) for this KPI.
- */
-export function fmtMultiAvgDuration(sec: number): string {
-  if (sec == null || !Number.isFinite(sec)) return '00:00'
-  const n = Math.max(0, sec)
-  if (n <= 0) return '00:00'
-  if (n >= 3600) return `${(n / 3600).toFixed(2)}h`
-  return fmtDuration(Math.round(n))
 }
 
 export function truncateText(s: string, maxLen: number): string {

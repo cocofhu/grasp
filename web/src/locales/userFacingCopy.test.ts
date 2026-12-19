@@ -44,20 +44,6 @@ describe('user-facing copy remediation keys', () => {
     expect(en.global.t('common.buttons.saving')).toBe('Saving…')
   })
 
-  it('clarify empty chat asks the user to state the goal first', () => {
-    expect(zh.global.t('pages.clarify.clarifyInputPlaceholder')).toBe('请先描述目标…')
-    expect(en.global.t('pages.clarify.clarifyInputPlaceholder')).toMatch(/goal first/i)
-    expect(zh.global.t('pages.clarify.clarifyEmptyHint')).toContain('先说明本次要做的目标')
-    expect(en.global.t('pages.clarify.clarifyEmptyHint')).toMatch(/goal first/i)
-  })
-
-  it('clarify empty-fail retry copy is user-facing (plan g1.1)', () => {
-    expect(zh.global.t('pages.clarify.emptyFailTitle')).toBe('本轮没有输出')
-    expect(zh.global.t('pages.clarify.retry')).toBe('重试')
-    expect(en.global.t('pages.clarify.emptyFailTitle')).toMatch(/no output/i)
-    expect(en.global.t('pages.clarify.retry')).toBe('Retry')
-  })
-
   it('uses 智能体 for zh-CN agent nav/route/page title and points empty copy at the switcher', () => {
     expect(zhNav.nav.agents).toBe('智能体')
     expect(zhRoute.route.agents).toBe('智能体')

@@ -1,6 +1,5 @@
 /**
- * Temporary browser harness: ArtifactList pack button (platform vs run scope).
- * Mirrors confirmed Demo interaction for test-node gate screenshots.
+ * Temporary browser harness: ArtifactList pack button (platform vs session scope).
  */
 import '../src/styles/global.css'
 import { createApp, defineComponent, h, ref } from 'vue'
@@ -8,7 +7,7 @@ import { i18n } from '../src/lib/shared/i18n'
 import { initLocale } from '../src/lib/shared/locale'
 import { setTheme } from '../src/lib/shared/theme'
 import { installIdleScrollbar } from '../src/lib/shared/idleScrollbar'
-import ArtifactList from '../src/components/run/ArtifactList.vue'
+import ArtifactList from '../src/components/conversation/ArtifactList.vue'
 import ToastHost from '../src/components/ui/ToastHost.vue'
 import type { Artifact } from '../src/lib/shared/types'
 import { api } from '../src/lib/api/api'
@@ -25,8 +24,7 @@ const a1: Artifact = {
   id: 'art-1',
   name: 'plan.json',
   kind: 'json',
-  nodeId: 'plan',
-  runId: 'run-filled',
+  sessionId: 'session-filled',
 
   sizeBytes: 128,
   createdAt: '2026-09-13T12:00:00Z',
@@ -35,20 +33,19 @@ const a2: Artifact = {
   id: 'art-2',
   name: 'page.html',
   kind: 'html',
-  nodeId: 'approve',
-  runId: 'run-filled',
+  sessionId: 'session-filled',
 
   sizeBytes: 4096,
   createdAt: '2026-09-13T12:05:00Z',
 }
 
-;(api as { packRunArtifacts: (runId: string) => Promise<{ blob: Blob; filename: string }> }).packRunArtifacts =
-  async (runId: string) => {
+;(api as { packSessionArtifacts: (sessionId: string) => Promise<{ blob: Blob; filename: string }> }).packSessionArtifacts =
+  async (sessionId: string) => {
     await new Promise((r) => setTimeout(r, 400))
     if (failPack) throw new Error('mock pack failed')
     return {
-      blob: new Blob([`zip-for-${runId}`], { type: 'application/zip' }),
-      filename: `${runId}-artifacts.zip`,
+      blob: new Blob([`zip-for-${sessionId}`], { type: 'application/zip' }),
+      filename: `${sessionId}-artifacts.zip`,
     }
   }
 
@@ -56,20 +53,20 @@ const App = defineComponent({
   name: 'ArtifactsPackHarness',
   setup() {
     const activeId = ref<string | null>(a1.id)
-    const scope = scenario === 'run' ? 'run' : 'platform'
+    const scope = scenario === 'session' ? 'session' : 'platform'
     const artifacts = scenario === 'empty' ? [] : [a1, a2]
-    const runSections =
+    const sessionSections =
       scenario === 'empty'
-        ? [{ runId: 'run-empty', runTitle: '空 Run', items: [] as Artifact[] }]
+        ? [{ sessionId: 'session-empty', sessionTitle: '空会话', items: [] as Artifact[] }]
         : [
             {
-              runId: 'run-filled',
-              runTitle: '给产物页加打包下载',
+              sessionId: 'session-filled',
+              sessionTitle: '给产物页加打包下载',
               items: [a1, a2],
             },
             {
-              runId: 'run-empty',
-              runTitle: '空分段',
+              sessionId: 'session-empty',
+              sessionTitle: '空分段',
               items: [] as Artifact[],
             },
           ]
@@ -87,7 +84,7 @@ const App = defineComponent({
             artifacts,
             scope,
             activeId: activeId.value,
-            runSections: scope === 'platform' ? runSections : undefined,
+            sessionSections: scope === 'platform' ? sessionSections : undefined,
             'onUpdate:activeId': (id: string | null) => {
               activeId.value = id
             },

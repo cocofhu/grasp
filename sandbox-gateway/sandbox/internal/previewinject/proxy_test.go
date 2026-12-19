@@ -318,7 +318,7 @@ func TestProxy_LimitsFrameAndConnectSources(t *testing.T) {
 		t.Fatal(err)
 	}
 	proxy := httptest.NewServer(NewHandlerWithEmbed(u, ScriptPath, EmbedLookup{
-		RunID: "run-1", RuntimeURL: "http://internal.example/sandbox-inject/runtime",
+		RuntimeURL: "http://internal.example/sandbox-inject/runtime",
 	}))
 	defer proxy.Close()
 	req, err := http.NewRequest(http.MethodGet, proxy.URL, nil)
@@ -336,7 +336,7 @@ func TestProxy_LimitsFrameAndConnectSources(t *testing.T) {
 	for _, want := range []string{
 		"script-src 'self'", "child-src 'self'", "frame-ancestors 'none'",
 		"connect-src https://app.preview.example" + EmbedOriginPath,
-		"frame-src 'self' http://*:*/embed/runs/run-1/nodes/",
+		"frame-src 'self' http://*:*/embed/sessions/",
 	} {
 		if !strings.Contains(policy, want) {
 			t.Errorf("policy %q lacks %q", policy, want)

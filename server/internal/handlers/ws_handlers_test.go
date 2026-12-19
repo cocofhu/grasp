@@ -18,7 +18,7 @@ func wsURL(base, path string) string {
 
 func TestSandboxTerminalWS(t *testing.T) {
 	h := newHarness(t)
-	h.db.Create(&models.Sandbox{Name: "grasp-sb-tw", ProjectID: new("terminal"), ProjectOwner: "admin", Purpose: "solo", Status: "stopped"})
+	h.db.Create(&models.Sandbox{Name: "grasp-sb-tw", ProjectID: new("terminal"), ProjectOwner: "admin", Status: "stopped"})
 	var row models.Sandbox
 	h.db.Where("name = ?", "grasp-sb-tw").First(&row)
 

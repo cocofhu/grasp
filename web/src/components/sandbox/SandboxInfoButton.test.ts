@@ -73,7 +73,6 @@ beforeEach(() => {
   gatewayInfo.value = { enabled: false }
   taskInfo.value = {
     usage: { total: 0, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, reported: false, incomplete: false },
-    workflowRuns: [],
   }
   copied.length = 0
   localStorage.clear()
@@ -145,7 +144,7 @@ describe('SandboxInfoButton', () => {
     expect(wrapper.emitted('keepAlive')).toEqual([[true]])
   })
 
-  it('loads task usage only in expanded details and shows linked workflow names and Token breakdowns', async () => {
+  it('loads task usage only in expanded details and shows Token breakdowns', async () => {
     taskInfo.value = {
       usage: {
         total: 1_637_345, inputTokens: 1_012_345, outputTokens: 250_000, cacheReadTokens: 125_000, cacheWriteTokens: 250_000,
@@ -156,7 +155,6 @@ describe('SandboxInfoButton', () => {
           '未知/未分桶': { inputTokens: 12_345, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 },
         },
       },
-      workflowRuns: [{ id: 'linked-run', workflowName: '发布检查' }],
     }
     const wrapper = await render()
     await openPanel(wrapper)

@@ -86,13 +86,13 @@ func TestResolveWriteArtifactKind(t *testing.T) {
 func TestWriteArtifactKindValidation(t *testing.T) {
 	store := &memStore{}
 	h := NewHost(store)
-	runID := "kind-run"
-	tok := grantScope(h, runID)
-	h.SetActiveNode(runID, "solo", &models.AgentCapabilities{Tools: []string{"write_artifact"}}, "")
+	sessionID := "kind-session"
+	tok := grantScope(h, sessionID)
+	h.SetActiveSession(sessionID, &models.AgentCapabilities{Tools: []string{"write_artifact"}}, "")
 
 	assertErrContains := func(t *testing.T, body, substr string) {
 		t.Helper()
-		resp := call(t, h, runID, tok, body)
+		resp := call(t, h, sessionID, tok, body)
 		result := resp["result"].(map[string]any)
 		if result["isError"] != true {
 			t.Fatalf("want isError, got: %v", resp)
@@ -105,12 +105,12 @@ func TestWriteArtifactKindValidation(t *testing.T) {
 
 	assertOK := func(t *testing.T, body, name, wantKind string) {
 		t.Helper()
-		resp := call(t, h, runID, tok, body)
+		resp := call(t, h, sessionID, tok, body)
 		result := resp["result"].(map[string]any)
 		if result["isError"] == true {
 			t.Fatalf("want success, got: %v", resp)
 		}
-		if got := store.kindOf(runID, name); got != wantKind {
+		if got := store.kindOf(sessionID, name); got != wantKind {
 			t.Fatalf("stored kind for %q = %q, want %q", name, got, wantKind)
 		}
 	}
@@ -119,7 +119,7 @@ func TestWriteArtifactKindValidation(t *testing.T) {
 		`{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"write_artifact","arguments":{"name":"page.html","content":"<html/>","kind":"image"}}}`,
 		"artifact-upload",
 	)
-	if _, ok := store.Get(runID, "page.html"); ok {
+	if _, ok := store.Get(sessionID, "page.html"); ok {
 		t.Fatal("page.html must not be stored after kind=image failure")
 	}
 
@@ -141,7 +141,7 @@ func TestWriteArtifactKindValidation(t *testing.T) {
 		`{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"write_artifact","arguments":{"name":"note.md","content":"x","kind":"image"}}}`,
 		"artifact-upload",
 	)
-	if _, ok := store.Get(runID, "shot-1.png"); ok {
+	if _, ok := store.Get(sessionID, "shot-1.png"); ok {
 		t.Fatal("shot-1.png must not be stored via write_artifact")
 	}
 
@@ -169,12 +169,12 @@ func TestValidateImageArtifactUpload(t *testing.T) {
 func TestUploadImageArtifactChannel(t *testing.T) {
 	store := &memStore{}
 	h := NewHost(store)
-	runID := "upload-run"
-	tok := grantScope(h, runID)
-	h.SetActiveNode(runID, "solo", &models.AgentCapabilities{Tools: []string{"write_artifact", "upload_image_artifact"}}, "")
+	sessionID := "upload-session"
+	tok := grantScope(h, sessionID)
+	h.SetActiveSession(sessionID, &models.AgentCapabilities{Tools: []string{"write_artifact", "upload_image_artifact"}}, "")
 
 	// Hidden from agent tool list.
-	list := call(t, h, runID, tok, `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`)
+	list := call(t, h, sessionID, tok, `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`)
 	tools, _ := list["result"].(map[string]any)["tools"].([]any)
 	for _, tool := range tools {
 		m, _ := tool.(map[string]any)
@@ -184,34 +184,34 @@ func TestUploadImageArtifactChannel(t *testing.T) {
 	}
 
 	// write_artifact still rejects images.
-	failResp := call(t, h, runID, tok, `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"write_artifact","arguments":{"name":"shot.png","content":"PNG","kind":"image"}}}`)
+	failResp := call(t, h, sessionID, tok, `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"write_artifact","arguments":{"name":"shot.png","content":"PNG","kind":"image"}}}`)
 	if failResp["result"].(map[string]any)["isError"] != true {
 		t.Fatalf("write_artifact image should fail: %v", failResp)
 	}
 
 	// upload_image_artifact succeeds (simulates artifact-upload CLI).
-	okResp := call(t, h, runID, tok, `{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"upload_image_artifact","arguments":{"name":"shot-e2e.png","content":"`+pngB64()+`"}}}`)
+	okResp := call(t, h, sessionID, tok, `{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"upload_image_artifact","arguments":{"name":"shot-e2e.png","content":"`+pngB64()+`"}}}`)
 	if okResp["result"].(map[string]any)["isError"] == true {
 		t.Fatalf("upload_image_artifact failed: %v", okResp)
 	}
-	if got := store.kindOf(runID, "shot-e2e.png"); got != "image" {
+	if got := store.kindOf(sessionID, "shot-e2e.png"); got != "image" {
 		t.Fatalf("stored kind = %q, want image", got)
 	}
 
 	// The bytes must describe an actual image.
-	invalid := call(t, h, runID, tok, `{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"upload_image_artifact","arguments":{"name":"photo.png","content":"`+htmlB64()+`"}}}`)
+	invalid := call(t, h, sessionID, tok, `{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"upload_image_artifact","arguments":{"name":"photo.png","content":"`+htmlB64()+`"}}}`)
 	if invalid["result"].(map[string]any)["isError"] != true {
 		t.Fatal("non-image upload accepted")
 	}
 
 	// Empty content rejected.
-	empty := call(t, h, runID, tok, `{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"upload_image_artifact","arguments":{"name":"empty.png","content":""}}}`)
+	empty := call(t, h, sessionID, tok, `{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"upload_image_artifact","arguments":{"name":"empty.png","content":""}}}`)
 	if empty["result"].(map[string]any)["isError"] != true {
 		t.Fatalf("empty content upload should fail: %v", empty)
 	}
 
 	// Wrong token rejected.
-	if _, err := h.UploadImageArtifact(runID, "wrong-token", "solo", "nope.png", pngB64()); err == nil {
+	if _, err := h.UploadImageArtifact(sessionID, "wrong-token", "nope.png", pngB64()); err == nil {
 		t.Fatal("unauthorized upload should fail")
 	}
 }

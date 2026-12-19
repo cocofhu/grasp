@@ -4,7 +4,7 @@ import { i18n } from '../src/lib/shared/i18n'
 import { initLocale } from '../src/lib/shared/locale'
 import { setTheme } from '../src/lib/shared/theme'
 import { installIdleScrollbar } from '../src/lib/shared/idleScrollbar'
-import ArtifactPreview from '../src/components/run/ArtifactPreview.vue'
+import ArtifactPreview from '../src/components/conversation/ArtifactPreview.vue'
 import type { Artifact } from '../src/lib/shared/types'
 import { api } from '../src/lib/api/api'
 import { provideReviewAnnotate } from '../src/lib/inbox/reviewAnnotate'
@@ -20,8 +20,7 @@ const livePage: Artifact = {
   id: 'art-page-live',
   name: 'page.html',
   kind: 'html',
-  nodeId: 'visual_1',
-  runId: 'run-version-e2e',
+  sessionId: 'run-version-e2e',
 
   sizeBytes: 64,
   createdAt: '2026-08-21T12:00:00Z',
@@ -33,8 +32,7 @@ const planJson: Artifact = {
   id: 'art-plan',
   name: 'plan.json',
   kind: 'json',
-  nodeId: 'plan_1',
-  runId: 'run-version-e2e',
+  sessionId: 'run-version-e2e',
 
   sizeBytes: 32,
   createdAt: '2026-08-21T12:00:00Z',
@@ -46,7 +44,7 @@ const historicalHtml = '<!doctype html><html><body style="font-family:sans-serif
 api.artifactVersions = async (id) => {
   if (scenario === 'versions-error') throw new Error('Version list unavailable')
   return id === livePage.id && scenario !== 'single'
-    ? [{ artifactId: id, revision: 1, nodeId: livePage.nodeId, sizeBytes: historicalHtml.length, createdAt: '2026-08-20T12:00:00Z' }]
+    ? [{ artifactId: id, revision: 1, sizeBytes: historicalHtml.length, createdAt: '2026-08-20T12:00:00Z' }]
     : []
 }
 api.artifactVersionContent = async (id, revision) => {
@@ -54,7 +52,6 @@ api.artifactVersionContent = async (id, revision) => {
   return {
     artifactId: id,
     revision,
-    nodeId: livePage.nodeId,
     kind: 'html',
     sizeBytes: historicalHtml.length,
     createdAt: '2026-08-20T12:00:00Z',

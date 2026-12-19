@@ -12,7 +12,7 @@ import type { Artifact } from '../src/lib/shared/types'
 const params = new URLSearchParams(location.search)
 const scenario = params.get('scenario') || 'ready'
 const delayMs = Number(params.get('delay') || '2000')
-const sample: Artifact = { id: 'art-1', name: 'notes.md', kind: 'markdown', nodeId: 'deliver', runId: 'run-1', sizeBytes: 120, createdAt: '2026-10-20T09:00:00Z' }
+const sample: Artifact = { id: 'art-1', name: 'notes.md', kind: 'markdown', sessionId: 'run-1', sizeBytes: 120, createdAt: '2026-10-20T09:00:00Z' }
 let treeCalls = 0
 let listCalls = 0
 const delay = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))

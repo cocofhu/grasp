@@ -52,7 +52,6 @@ type SessionView struct {
 	Busy                   bool                                 `json:"busy"`
 	Waiting                int                                  `json:"waiting"`
 	Sandbox                *SandboxView                         `json:"sandbox,omitempty"`
-	ArtifactRunID          string                               `json:"artifactRunId,omitempty"`
 	Capabilities           *agentcapabilities.AgentCapabilities `json:"capabilities,omitempty"`
 	ReasoningEfforts       []string                             `json:"reasoningEfforts"`
 	DefaultReasoningEffort string                               `json:"defaultReasoningEffort,omitempty"`

@@ -13,7 +13,7 @@ import (
 
 func TestConversationHistoryIsolatesCurrentContextAndCursor(t *testing.T) {
 	history, db, scope := conversationHistoryFixture(t)
-	if err := db.Model(&models.SoloSession{}).Where("id = ?", scope.ThreadID).Update("context_id", "current").Error; err != nil {
+	if err := db.Model(&models.SoloSession{}).Where("id = ?", scope.SessionID).Update("context_id", "current").Error; err != nil {
 		t.Fatal(err)
 	}
 	start := time.Date(2026, 10, 28, 1, 0, 0, 0, time.UTC)
@@ -23,14 +23,14 @@ func TestConversationHistoryIsolatesCurrentContextAndCursor(t *testing.T) {
 		{ID: "visible-2", ContextID: "current", Role: "assistant", Content: "current reply", CreatedAt: start.Add(2 * time.Second)},
 	}
 	for i := range rows {
-		rows[i].SessionID = scope.ThreadID
+		rows[i].SessionID = scope.SessionID
 		if err := db.Create(&rows[i]).Error; err != nil {
 			t.Fatal(err)
 		}
 	}
 
 	request := mcp.ConversationHistoryRequest{Language: lang.EN, View: models.ConversationHistoryViewSummary, Limit: 1}
-	first, err := history.ReadConversationHistory(scope.RunID, request)
+	first, err := history.ReadConversationHistory(scope.SessionID, request)
 	if err != nil || len(first.Messages) != 1 || first.Messages[0].ID != "visible-2" || !first.HasMore || first.NextCursor == "" {
 		t.Fatalf("first current-context page: %+v, %v", first, err)
 	}
@@ -39,14 +39,14 @@ func TestConversationHistoryIsolatesCurrentContextAndCursor(t *testing.T) {
 		t.Fatalf("summary crosses the context boundary: %s, %v", body, err)
 	}
 	request.Cursor = first.NextCursor
-	second, err := history.ReadConversationHistory(scope.RunID, request)
+	second, err := history.ReadConversationHistory(scope.SessionID, request)
 	if err != nil || len(second.Messages) != 1 || second.Messages[0].ID != "visible-1" || second.HasMore || second.HistoryVersion != first.HistoryVersion {
 		t.Fatalf("second current-context page: %+v, %v", second, err)
 	}
 	request.Cursor = encodeConversationCursor(conversationCursor{
-		Version: 1, SessionID: scope.ThreadID, SnapshotID: "visible-2", BeforeID: "archived-turn",
+		Version: 1, SessionID: scope.SessionID, SnapshotID: "visible-2", BeforeID: "archived-turn",
 	})
-	if _, err := history.ReadConversationHistory(scope.RunID, request); err == nil || err.Error() != "history cursor unavailable" {
+	if _, err := history.ReadConversationHistory(scope.SessionID, request); err == nil || err.Error() != "history cursor unavailable" {
 		t.Fatalf("cursor from another context returned %v", err)
 	}
 }

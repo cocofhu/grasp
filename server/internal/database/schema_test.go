@@ -281,3 +281,32 @@ func TestRejectsV3ProjectSchema(t *testing.T) {
 		t.Fatalf("v3 project data changed, rows = %d, err = %v", count, err)
 	}
 }
+
+// A pre-session schema has the same table names but incompatible ownership.
+func TestRejectsV4BeforeChangingArtifacts(t *testing.T) {
+	cfg := config.DatabaseConfig{Path: filepath.Join(t.TempDir(), "v4.db")}
+	db, err := database.ConnectForTest(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{"CREATE TABLE grasp_schema_v4 (id INTEGER PRIMARY KEY)", "INSERT INTO grasp_schema_v4 VALUES (1)", "CREATE TABLE artifacts (id TEXT PRIMARY KEY)", "INSERT INTO artifacts VALUES ('keep')"} {
+		if err := db.Exec(q).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := database.Close(db); err != nil {
+		t.Fatal(err)
+	}
+	if opened, err := testSchema.Open(cfg); err == nil || opened != nil {
+		t.Fatal("opened previous schema")
+	}
+	db, err = database.ConnectForTest(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = database.Close(db) }()
+	var id string
+	if err := db.Raw("SELECT id FROM artifacts").Scan(&id).Error; err != nil || id != "keep" || db.Migrator().HasColumn("artifacts", "session_id") || db.Migrator().HasTable(&database.SchemaBaselineForTest{}) {
+		t.Fatalf("changed previous installation: %q, %v", id, err)
+	}
+}

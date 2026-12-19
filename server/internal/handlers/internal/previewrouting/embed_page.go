@@ -38,12 +38,12 @@ func TicketInRealm(ctx context.Context, embed shareapi.Embedding, ticket string)
 	return ok && claims.Kind == shareapi.EmbedSolo && claims.Username != ""
 }
 
-func TicketOrigin(c *gin.Context, embed shareapi.Embedding, runID, nodeID string) (gin.H, bool) {
+func TicketOrigin(c *gin.Context, embed shareapi.Embedding, sessionID string) (gin.H, bool) {
 	claims, ok := embed.PeekTicket(c.Request.Context(), c.Query("ticket"))
-	if !ok || claims.Kind != shareapi.EmbedSolo || claims.Username == "" || claims.RunID != runID || (nodeID != "" && nodeID != claims.NodeID) {
+	if !ok || claims.Kind != shareapi.EmbedSolo || claims.Username == "" || claims.SessionID != sessionID {
 		return nil, false
 	}
-	return gin.H{"origin": claims.GraspOrigin, "runId": claims.RunID, "nodeId": claims.NodeID, "kind": claims.Kind}, true
+	return gin.H{"origin": claims.GraspOrigin, "sessionId": claims.SessionID, "kind": claims.Kind}, true
 }
 
 // ServeEmbedPage renders the drawer with its registered preview framing origin.

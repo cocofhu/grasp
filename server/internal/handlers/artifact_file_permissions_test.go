@@ -21,7 +21,7 @@ func TestFileZIPStreamsOriginalBytesAndRejectsMissingStorage(t *testing.T) {
 		t.Fatal(err)
 	}
 	body := []byte{0, 255, 1, 0, 22, 44}
-	a, err := h.h.Arts.SaveFile(context.Background(), "binary-pack", "writer", "data.bin", "binary-pack", bytes.NewReader(body))
+	a, err := h.h.Arts.SaveFile(context.Background(), "binary-pack", "data.bin", bytes.NewReader(body))
 	if err != nil {
 		t.Fatal(err)
 	}

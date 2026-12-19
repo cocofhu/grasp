@@ -42,8 +42,8 @@ import SandboxListView from './SandboxListView.vue'
 const LIST_ROW: SandboxView = {
   id: 7,
   name: 'sb-7f3a',
+  projectId: 'project-a',
   profile: 'default',
-  purpose: 'solo',
   status: 'running',
   createdAt: '2026-01-01T00:00:00Z',
   updatedAt: '2026-01-01T00:00:00Z',
@@ -139,6 +139,7 @@ describe('SandboxListView detail endpoints (g3)', () => {
 
     const modal = wrapper.get('[data-testid="sandbox-detail-modal"]')
     const text = modal.text()
+    expect(text).toContain('project-a')
     expect(text).toContain('/sandbox-vnc/7/ws')
     expect(text).toContain('/sandbox/7')
     expect(text).toContain('/sandbox-bridge/7')
@@ -211,7 +212,7 @@ describe('SandboxListView loading small-fix lock', () => {
 })
 
 describe('SandboxListView page header copy removal (g1/g2)', () => {
-  const subtitleZh = ['工作流运行时', '所有沙箱容器']
+  const subtitleZh = ['会话运行时', '所有沙箱容器']
   const subtitleEn = ['Run node sandboxes']
   const demoReview = ['副标题已移除', '改前', '改后', 'ghost-sub', 'subtitle removed']
 

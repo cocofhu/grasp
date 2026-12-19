@@ -1,7 +1,6 @@
 package session
 
 import (
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/solo"
 	soloapi "github.com/cocofhu/grasp/internal/solo/api"
 )
@@ -24,14 +23,18 @@ func (s *SoloService) PreviewModelContext(id, user string) (soloapi.SessionRecor
 	return solo.PresentSession(row), s.ServiceTiers(row), nil
 }
 
-// SandboxResources reads the current sandbox namespace of an owned session.
+// SandboxResources keeps the artifact pin scoped to the owned conversation.
 func (s *SoloService) SandboxResources(id, user string) (soloapi.SandboxResources, error) {
-	row, err := s.ResourceSandbox(id, user)
+	row, err := s.Require(id, user)
+	if err != nil {
+		return soloapi.SandboxResources{}, err
+	}
+	running, err := s.sessionSandboxRunning(row)
 	if err != nil {
 		return soloapi.SandboxResources{}, err
 	}
 	return soloapi.SandboxResources{
-		RunID: row.RunID, Running: row.Status == models.SandboxStatusRunning, PreviewArtifact: row.PreviewArtifact,
+		SessionID: row.ID, Running: running, PreviewArtifact: row.PreviewArtifact,
 	}, nil
 }
 

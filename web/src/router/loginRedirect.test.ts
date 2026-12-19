@@ -17,20 +17,20 @@ describe('login redirect query preservation (g3.4)', () => {
     expect(src).not.toMatch(/return \{ path: redirect\.startsWith/)
   })
 
-  it('string replace keeps node/tab query; object path drops it', async () => {
+  it('string replace keeps focus/tab query; object path drops it', async () => {
     const routes = [
       { path: '/login', component: { template: '<div />' } },
-      { path: '/runs/:id', component: { template: '<div />' } },
+      { path: '/solo/:id', component: { template: '<div />' } },
     ]
     const keep = createRouter({ history: createMemoryHistory(), routes })
     await keep.push('/login')
-    await keep.replace(authRedirectPath('/runs/r1?node=end&tab=output'))
-    expect(keep.currentRoute.value.path).toBe('/runs/r1')
-    expect(keep.currentRoute.value.query).toEqual({ node: 'end', tab: 'output' })
+    await keep.replace(authRedirectPath('/solo/r1?focus=reply&tab=artifacts'))
+    expect(keep.currentRoute.value.path).toBe('/solo/r1')
+    expect(keep.currentRoute.value.query).toEqual({ focus: 'reply', tab: 'artifacts' })
 
     const drop = createRouter({ history: createMemoryHistory(), routes })
     await drop.push('/login')
-    await drop.replace({ path: '/runs/r1?node=end&tab=output' })
+    await drop.replace({ path: '/solo/r1?focus=reply&tab=artifacts' })
     expect(drop.currentRoute.value.query).toEqual({})
   })
 })

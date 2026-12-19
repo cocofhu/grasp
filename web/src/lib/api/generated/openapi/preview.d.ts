@@ -61,20 +61,19 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Remove feedback within the specified run and node */
+        /** Remove feedback within the specified session */
         delete: operations["deleteSessionPreviewIssue"];
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/preview/{runId}/{nodeId}/{port}/{path}": {
+    "/preview/{sessionId}/{port}/{path}": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                runId: string;
-                nodeId: string;
+                sessionId: string;
                 port: number;
                 /** @description The remaining upstream path, including nested path segments. */
                 path: string;
@@ -222,7 +221,7 @@ export interface operations {
             };
             400: components["responses"]["PreviewFeedbackInvalid"];
             401: components["responses"]["IdentitySessionUnauthorized"];
-            404: components["responses"]["PreviewFeedbackRunMissing"];
+            404: components["responses"]["PreviewFeedbackSessionMissing"];
             500: components["responses"]["PreviewFeedbackWriteFailed"];
             503: components["responses"]["PreviewFeedbackUnavailable"];
         };
@@ -261,8 +260,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                runId: string;
-                nodeId: string;
+                sessionId: string;
                 port: number;
                 /** @description The remaining upstream path, including nested path segments. */
                 path: string;
@@ -286,8 +284,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                runId: string;
-                nodeId: string;
+                sessionId: string;
                 port: number;
                 /** @description The remaining upstream path, including nested path segments. */
                 path: string;
@@ -315,8 +312,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                runId: string;
-                nodeId: string;
+                sessionId: string;
                 port: number;
                 /** @description The remaining upstream path, including nested path segments. */
                 path: string;
@@ -344,8 +340,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                runId: string;
-                nodeId: string;
+                sessionId: string;
                 port: number;
                 /** @description The remaining upstream path, including nested path segments. */
                 path: string;
@@ -377,8 +372,7 @@ export interface operations {
                 "Access-Control-Request-Headers"?: string;
             };
             path: {
-                runId: string;
-                nodeId: string;
+                sessionId: string;
                 port: number;
                 /** @description The remaining upstream path, including nested path segments. */
                 path: string;
@@ -413,8 +407,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                runId: string;
-                nodeId: string;
+                sessionId: string;
                 port: number;
                 /** @description The remaining upstream path, including nested path segments. */
                 path: string;
@@ -479,8 +472,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                runId: string;
-                nodeId: string;
+                sessionId: string;
                 port: number;
                 /** @description The remaining upstream path, including nested path segments. */
                 path: string;
@@ -508,8 +500,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                runId: string;
-                nodeId: string;
+                sessionId: string;
                 port: number;
                 /** @description The remaining upstream path, including nested path segments. */
                 path: string;

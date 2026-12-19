@@ -6,7 +6,7 @@ Shared platform services.
 
 ## Responsibilities
 
-Identity manages initial installation, accounts, browser sessions, workflow API keys, and user SSH public keys.
+Identity manages initial installation, accounts, browser sessions and user SSH public keys.
 
 ## Owned tables
 
@@ -21,7 +21,7 @@ Identity owns the installations, accounts, sessions, and user_ssh_keys SQL rows.
 
 ## Public API
 
-The composition root uses Identity to assemble installation, session, and account contracts, together with the workflow and SSH key services. HTTP entry points live in httpapi. The workflow Bearer middleware lives in httpapi/apikey.
+The composition root wires installation, session, account and SSH key services into the HTTP adapters in `httpapi`.
 
 ### Callers
 
@@ -44,4 +44,4 @@ Initialization and runtime share the installation identifier. Connection and ses
 
 ## Tests
 
-Run go test ./internal/identity/... from server/. SQLite and the in-memory implementation run the same session contracts. The 40 handler HTTP goldens cover the actual routes and existing Bearer rejection cases. The SQLite, MySQL, and PostgreSQL snapshots in database check the schema and live initialization behavior.
+Run `go test ./internal/identity/...` from `server/`. SQLite and the in-memory implementation share the session contract tests. The database suite checks initialization and schema snapshots for SQLite, MySQL and PostgreSQL.

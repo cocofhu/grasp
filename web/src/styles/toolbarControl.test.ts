@@ -23,7 +23,7 @@ describe('toolbar-control shared sizing (g2.1 g2.2 g4.1 g4.2 g4.4)', () => {
     expect(block).toMatch(/shrink-0/)
   })
 
-  it('ArtifactsView navigates workflow and session resources with ResourceList', () => {
+  it('ArtifactsView navigates session and session resources with ResourceList', () => {
     expect(artifacts).toContain('<ResourceList')
   })
 })

@@ -43,13 +43,13 @@ func TestDeleteAgent(t *testing.T) {
 
 func TestArtifactContentReturnsETag(t *testing.T) {
 	hn := newHarness(t)
-	seedArtifactOwner(t, hn.db, "run-et")
+	seedArtifactOwner(t, hn.db, "chat-et")
 	content := `{"summary":"x"}`
-	if _, err := hn.h.Arts.Save(context.Background(), "run-et", "node", "report.md", "json", content); err != nil {
+	if _, err := hn.h.Arts.Save(context.Background(), "chat-et", "report.md", "json", content); err != nil {
 		t.Fatal(err)
 	}
 	var art models.Artifact
-	if err := hn.db.Where("run_id = ? AND name = ?", "run-et", "report.md").First(&art).Error; err != nil {
+	if err := hn.db.Where("session_id = ? AND name = ?", "chat-et", "report.md").First(&art).Error; err != nil {
 		t.Fatal(err)
 	}
 	w := hn.do(http.MethodGet, "/api/artifacts/"+art.ID+"/content", nil)
@@ -66,15 +66,15 @@ func TestArtifactContentReturnsETag(t *testing.T) {
 
 func TestArtifactVersionListAndContent(t *testing.T) {
 	hn := newHarness(t)
-	seedArtifactOwner(t, hn.db, "run-ver")
-	if _, err := hn.h.Arts.Save(context.Background(), "run-ver", "node", "report.md", "json", `{"v":1}`); err != nil {
+	seedArtifactOwner(t, hn.db, "chat-ver")
+	if _, err := hn.h.Arts.Save(context.Background(), "chat-ver", "report.md", "json", `{"v":1}`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := hn.h.Arts.Save(context.Background(), "run-ver", "node", "report.md", "json", `{"v":2}`); err != nil {
+	if _, err := hn.h.Arts.Save(context.Background(), "chat-ver", "report.md", "json", `{"v":2}`); err != nil {
 		t.Fatal(err)
 	}
 	var art models.Artifact
-	if err := hn.db.Where("run_id = ? AND name = ?", "run-ver", "report.md").First(&art).Error; err != nil {
+	if err := hn.db.Where("session_id = ? AND name = ?", "chat-ver", "report.md").First(&art).Error; err != nil {
 		t.Fatal(err)
 	}
 

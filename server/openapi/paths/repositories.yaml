@@ -60,7 +60,7 @@
     operationId: updateRepository
     tags: [repositories]
     summary: Replace a repository's editable settings
-    description: The updated settings apply to future selections. Existing sessions and runs retain their frozen clone location and branch.
+    description: The updated settings apply to future selections. Existing sessions retain their frozen clone location and branch.
     security: [{WorkspaceSession: []}]
     requestBody:
       required: true
