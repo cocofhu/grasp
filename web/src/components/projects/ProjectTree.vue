@@ -7,6 +7,7 @@ import { useWorkspaceContext } from '@/lib/composables/useWorkspaceContext'
 import { useAuth } from '@/lib/composables/useAuth'
 import { spacePath, useProjects } from '@/lib/solo/useProjects'
 import { useSoloSessions } from '@/lib/solo/useSoloSessions'
+import { projects as defaultLabels } from '@/locales/zh-CN/projects.json'
 import WorkspaceVisibility from './WorkspaceVisibility.vue'
 import ProjectBranch from './ProjectBranch.vue'
 
@@ -18,7 +19,7 @@ const { workspace } = useWorkspaceContext()
 const groupName = computed(() => {
   const name = workspace.value?.name
   // The server stores models.DefaultWorkspaceName before a locale is selected.
-  return name && name !== '工作区' ? name : t('projects.workspace')
+  return name && name !== defaultLabels.workspace ? name : t('projects.workspace')
 })
 const showProjects = ref(true)
 const { refresh, projects, error, manager, reveal } = useProjects()
