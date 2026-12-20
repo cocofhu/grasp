@@ -14,12 +14,12 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/cocofhu/grasp/link"
 	"github.com/rs/zerolog/log"
 
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/previewexpose"
 	"github.com/cocofhu/grasp/internal/prompts"
+	"github.com/cocofhu/grasp/link"
 )
 
 // GatewayClient owns provider-neutral control and data connections. Direct

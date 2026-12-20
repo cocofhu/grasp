@@ -13,12 +13,12 @@ import (
 	"sync"
 	"time"
 
-	"github.com/cocofhu/grasp/link"
 	"github.com/gorilla/websocket"
 	"github.com/rs/zerolog/log"
 
 	"github.com/cocofhu/grasp/internal/previewexpose"
 	"github.com/cocofhu/grasp/internal/shutdown"
+	"github.com/cocofhu/grasp/link"
 )
 
 const gatewayTCPEOF = "eof"
