@@ -114,7 +114,7 @@ func (s *Service) Review(ctx context.Context, user, projectID, spaceID string, i
 	}
 	return api.Review{ReviewInput: in, HeadSHA: view.HeadSHA, TargetSHA: view.TargetSHA,
 		Branch: view.Branch, TargetBranch: view.TargetBranch, Dirty: view.Dirty, TargetDirty: view.TargetDirty,
-		Diff: view.Diff, Truncated: view.Truncated, Conflict: view.Conflict, Mergeable: view.Mergeable}, nil
+		PathBlocked: view.PathBlocked, Diff: view.Diff, Truncated: view.Truncated, Conflict: view.Conflict, Mergeable: view.Mergeable}, nil
 }
 
 func (s *Service) Merge(ctx context.Context, user, projectID, spaceID string, in api.MergeInput) (api.MergeResult, error) {

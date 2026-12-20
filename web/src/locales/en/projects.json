@@ -89,6 +89,8 @@
     "handoffChat": "Handoff chat",
     "mergeChecking": "Checking…",
     "mergeReady": "Ready to merge",
+    "mergePathBlocked": "Local path in the way",
+    "mergePathHelp": "Back up and move the conflicting file or directory in the target, including any ignored files. Then check again.",
     "mergeDirty": "Uncommitted changes",
     "mergeConflict": "Conflicts detected",
     "mergeFailed": "Check failed",

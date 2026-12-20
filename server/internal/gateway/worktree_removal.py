@@ -35,26 +35,49 @@ def removal_plan(data):
         require(UUID.fullmatch(space_id))
         parent = ROOT / SPACES / space_id
         staging = ROOT / SPACES / ".removing" / space_id
-        require(parent.resolve() == parent and staging.resolve() == staging)
+        retained = ROOT / SPACES / ".retained" / space_id
+        require(all(path.resolve() == path for path in (parent, staging, retained)))
         resume = item["allowMissing"]
-        if resume and not parent.exists() and not staging.exists():
-            continue
-        parent = space(space_id)
         members = {row["repo"]: row for row in item["trees"]}
-        live = {p.name for p in parent.iterdir()}
+        live = set()
+        if parent.exists() or not resume:
+            live = {p.name for p in space(space_id).iterdir()}
         staged = set()
         if staging.exists():
             require(resume)
             staged = {p.name for p in directory(staging).iterdir()}
-        require(not live & staged and live | staged <= members.keys(), "dirty")
+        saved = set()
+        if retained.exists():
+            require(resume)
+            saved = {p.name for p in directory(retained).iterdir()}
+        require(not live & staged and not saved & (live | staged)
+                and live | staged | saved <= members.keys(), "dirty")
         trees = []
+        pending = []
         for name, row in members.items():
             require(row["space"] == space_id)
+            if name in saved:
+                base = base_repo(row)
+                linked(base, row, parent=retained, retained=True)
+                pending.append((row, base, retained))
+                continue
             if resume and name not in live | staged:
                 continue
             base, tree = removable_tree(row, data["caches"], staging if name in staged else parent)
             trees.append((row, base, tree))
-        yield parent, staging, trees
+        if trees or pending or parent.exists() or staging.exists():
+            yield parent, staging, trees, pending
+
+
+def detach_retained(row, base, parent):
+    # A crash after "worktree move" leaves HEAD attached. Revalidate the
+    # receipt and both Git links even if the original directory is gone.
+    saved = linked(base, row, parent=parent, retained=True)
+    ref = git(saved, "rev-parse", "--symbolic-full-name", "HEAD")
+    if ref != "HEAD":
+        require(ref == "refs/heads/" + row["branch"])
+        head = commit(saved)
+        git(saved, "update-ref", "--no-deref", "HEAD", head, head)
 
 
 def remove_worktrees(data):
@@ -67,9 +90,12 @@ def remove_worktrees(data):
     # Do not unlink anything until every isolated checkout passes again.
     parked = []
     try:
-        for parent, staging, trees in plan:
-            directory(staging.parent, create=True)
-            directory(staging, create=True)
+        for parent, staging, trees, pending in plan:
+            for row, base, retained in pending:
+                detach_retained(row, base, retained)
+            if trees:
+                directory(staging.parent, create=True)
+                directory(staging, create=True)
             for row, base, tree in trees:
                 target = staging / tree.name
                 if tree != target:
@@ -78,8 +104,8 @@ def remove_worktrees(data):
                 parked.append((row, base, target, parent / tree.name))
         for row, base, target, original in parked:
             removable_tree(row, data["caches"], target.parent)
-        for parent, staging, trees in plan:
-            require(not any(parent.iterdir()), "dirty")
+        for parent, staging, _, _ in plan:
+            require(not parent.exists() or not any(directory(parent).iterdir()), "dirty")
         # A shell can keep writing through its cwd or an open descriptor
         # even after a rename. Keep the entire checkout until the sandbox
         # owner can quiesce writers and inspect it before reclamation.
@@ -91,10 +117,11 @@ def remove_worktrees(data):
             require(not os.path.lexists(saved), "dirty")
             git(base, "worktree", "move", "--", str(target), str(saved))
             # Release the branch without a checkout/reset or touching files.
-            git(saved, "update-ref", "--no-deref", "HEAD", commit(saved))
-        for parent, staging, trees in plan:
-            staging.rmdir()
-            parent.rmdir()
+            detach_retained(row, base, saved.parent)
+        for parent, staging, _, _ in plan:
+            for path in (staging, parent):
+                if path.exists():
+                    directory(path).rmdir()
     except Exception:
         # Never overwrite a concurrently recreated path. If a move back
         # fails, leave the worktree in .removing for recovery or retry.

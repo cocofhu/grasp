@@ -80,6 +80,7 @@ type Review struct {
 	TargetBranch string `json:"targetBranch"`
 	Dirty        bool   `json:"dirty"`
 	TargetDirty  bool   `json:"targetDirty"`
+	PathBlocked  bool   `json:"pathBlocked,omitempty"`
 	Conflict     bool   `json:"conflict"`
 	Mergeable    bool   `json:"mergeable"`
 	Truncated    bool   `json:"truncated"`

@@ -1949,6 +1949,8 @@ export interface components {
             diff: string;
             dirty: boolean;
             targetDirty: boolean;
+            /** @description A local path prevents installing the merged files. */
+            pathBlocked?: boolean;
             summaryOnly?: boolean;
             conflict: boolean;
             mergeable: boolean;

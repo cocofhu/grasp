@@ -138,7 +138,7 @@ def replace_link(path, value):
         os.replace(replacement, path)
 
 
-def linked(base, row, repair=False, receipt=None, parent=None):
+def linked(base, row, repair=False, receipt=None, parent=None, retained=False):
     if not row["space"]:
         return base
     tree = directory((parent or space(row["space"])) / row["repo"])
@@ -168,7 +168,11 @@ def linked(base, row, repair=False, receipt=None, parent=None):
         require(not link_metadata(base, tree)[1])
     require(git(tree, "rev-parse", "--show-toplevel") == str(tree))
     require(git(tree, "rev-parse", "--path-format=absolute", "--git-common-dir") == str(base / ".git"))
-    require(branch(tree) == expected)
+    if retained:
+        require(git(tree, "rev-parse", "--symbolic-full-name", "HEAD") in
+                ("HEAD", "refs/heads/" + expected))
+    else:
+        require(branch(tree) == expected)
     commit(tree)
     if receipt is not None:
         paths = record["skipped"]
@@ -351,7 +355,10 @@ def review_merge(base, target, snapshot):
         try:
             check_new_paths(target, old, tree, repo=repo)
             return True
-        except Failure:
+        except Failure as error:
+            if str(error) != "pathBlocked":
+                raise
+            snapshot["pathBlocked"] = True
             return False
 
     if ancestor == old:
@@ -437,12 +444,12 @@ def check_new_paths(target, old, new, *, repo=None):
             path /= part
             if path in removed or not os.path.lexists(path):
                 break
-            require(not path.is_symlink() and path.is_dir(), "dirty")
+            require(not path.is_symlink() and path.is_dir(), "pathBlocked")
         else:
             # A directory can become a file only if Git will remove every
             # entry. Never follow a link into an unrelated checkout.
             for entry in path.rglob("*"):
-                require(entry in removed or (not entry.is_symlink() and entry.is_dir()), "dirty")
+                require(entry in removed or (not entry.is_symlink() and entry.is_dir()), "pathBlocked")
     return added
 
 
@@ -464,7 +471,6 @@ def install_additions(target, old, new, added):
         require(not dirty(target), "dirty")
         check_new_paths(target, old, new)
         git(target, "read-tree", "-m", "-u", old, middle)
-        placed = []
         try:
             for name in added:
                 dest = target / name
@@ -473,15 +479,12 @@ def install_additions(target, old, new, added):
                 # link(2) is exclusive even if a writer races the last
                 # check. It also preserves executable bits and symlinks.
                 os.link(incoming / name, dest, follow_symlinks=False)
-                placed.append(name)
             git(target, "read-tree", "-i", "-m", middle, new)
         except Exception as error:
-            for name in reversed(placed):
-                dest = target / name
-                if dest.parent.resolve() == dest.parent and os.path.lexists(dest) and os.path.samestat(
-                        dest.lstat(), (incoming / name).lstat()):
-                    dest.unlink()
-            git(target, "read-tree", "-m", "-u", middle, old, allow_failure=True)
+            # A writer can hold an open descriptor to any published link.
+            # Roll back only the index. Unlinking or checking out old paths
+            # (including file/directory swaps) could destroy those edits.
+            git(target, "read-tree", "-i", "-m", middle, old, allow_failure=True)
             raise Failure("dirty") from error
 
 

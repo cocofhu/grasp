@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/cocofhu/grasp/internal/projects/api"
 )
@@ -111,6 +112,9 @@ func TestMergeDoesNotOverwriteIgnoredDestination(t *testing.T) {
 	f.git(source, "commit", "-m", "tracked in child")
 	write(t, filepath.Join(target, ".env"), "local")
 	review := f.review(child, "web")
+	if !review.PathBlocked || review.Mergeable || review.Diff == "" {
+		t.Fatalf("blocked addition misreported: %+v", review)
+	}
 	f.merge(child, review, 409)
 	if read(t, filepath.Join(target, ".env")) != "local" || f.git(target, "rev-parse", "HEAD") != review.TargetSHA {
 		t.Fatal("ignored file or target branch changed on rejection")
@@ -182,5 +186,76 @@ func TestRemovalRetainsWritesAfterLastCheck(t *testing.T) {
 	request(t, f.router, "alice", "POST", f.spaces()+"/"+child.ID+"/delete", "{}", 200, nil)
 	if read(t, filepath.Join(root, ".retained", child.ID, "web", ".env")) != "changed" || read(t, filepath.Join(base, ".env")) != "original" {
 		t.Fatal("concurrent edit lost")
+	}
+}
+
+func TestRemovalRetryDetachesRetainedCheckout(t *testing.T) {
+	f := newFixture(t, "web")
+	f.service.SetWorkspaceSessions(new(sessionRemoval))
+	child := f.create(api.SpaceInput{Name: "Feature"})
+	retained := filepath.Join(f.workspace, ".grasp-spaces", ".retained", child.ID, "web")
+	t.Setenv("RETAINED", retained)
+	interceptGit(t, `if [ "$PWD" = "$RETAINED" ] && [ "$5" = update-ref ] && [ "$6" = --no-deref ]; then exit 1;fi`)
+	route := f.spaces() + "/" + child.ID + "/delete"
+	request(t, f.router, "alice", "POST", route, "{}", 409, nil)
+	t.Setenv("RETAINED", "")
+	write(t, filepath.Join(retained, "price.txt"), "late edit")
+	f.git(retained, "switch", "-c", "different")
+	request(t, f.router, "alice", "POST", route, "{}", 409, nil)
+	f.git(retained, "switch", "feature")
+	request(t, f.router, "alice", "POST", route, "{}", 200, nil)
+	branch := f.git(retained, "branch", "--show-current")
+	if branch != "" || read(t, filepath.Join(retained, "price.txt")) != "late edit" {
+		t.Errorf("delete retry returned 200 but retained worktree still holds branch %q", branch)
+	}
+}
+
+func TestMergeIndexFailurePreservesPublishedFiles(t *testing.T) {
+	f := newFixture(t, "web")
+	child := f.create(api.SpaceInput{Name: "Feature"})
+	source, target := f.path(child.ID, "web"), f.path("", "web")
+	write(t, filepath.Join(source, "new.txt"), "incoming")
+	f.git(source, "add", "new.txt")
+	f.git(source, "commit", "-m", "add file")
+	review := f.review(child, "web")
+	t.Setenv("TARGET", target)
+	interceptGit(t, `if [ "$PWD" = "$TARGET" ] && [ "$5" = read-tree ] && [ "$6" = -i ] && [ ! -f .git/index.lock ]; then
+    printf edited > new.txt
+    touch .git/index.lock .git/editor-saved
+    for i in $(seq 1 500); do
+        if [ -e .git/opened ]; then break; fi
+        sleep 0.01
+    done
+fi`)
+	// Keep a descriptor across the failed publication and scratch cleanup.
+	opened := make(chan *os.File, 1)
+	path := filepath.Join(target, "new.txt")
+	go func() {
+		for range 500 {
+			if _, err := os.Stat(filepath.Join(target, ".git/editor-saved")); err == nil {
+				break
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		fd, err := os.OpenFile(path, os.O_WRONLY|os.O_APPEND, 0)
+		if err != nil {
+			t.Error(err)
+		}
+		if err := os.WriteFile(filepath.Join(target, ".git/opened"), nil, 0600); err != nil {
+			t.Error(err)
+		}
+		opened <- fd
+	}()
+	f.merge(child, review, 409)
+	fd := <-opened
+	if fd == nil {
+		t.Fatal("editor did not open the published file")
+	}
+	defer func() { _ = fd.Close() }()
+	if read(t, path) != "edited" || f.git(target, "rev-parse", "HEAD") != review.TargetSHA {
+		t.Fatal("merge lost an in-place edit or advanced the target")
+	}
+	if _, err := fd.WriteString(" later"); err != nil || read(t, path) != "edited later" {
+		t.Fatalf("lost a write through an open file: %v", err)
 	}
 }
