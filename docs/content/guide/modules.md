@@ -34,7 +34,7 @@ keywords: [模块, modules, 包, package, server/internal, conversationops, runt
 
 表归属检查识别 Go 类型及 GORM `Table(...)` 的常量表名。原生 SQL `Exec`、`Raw` 中的表名需要在审阅时核对。
 
-`serverschema.Tables` 汇集各模块注册的表，架构检查会核对每张表的声明包和所属模块。项目、Git 改动、队列、模型选择、引用查找和交接只能使用各自所需的接口。直接或间接导入网关客户端都会触发检查。
+`serverschema.Tables` 汇集各模块注册的表，架构检查会核对每张表的声明包和所属模块。所有领域包以及队列、模型选择、引用查找和交接都通过接口使用沙箱能力。直接或间接导入网关客户端都会触发检查。
 
 ### HTTP 契约 {#http-contract}
 

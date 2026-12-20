@@ -1,8 +1,13 @@
 package api
 
-import (
-	"github.com/cocofhu/grasp/internal/sandbox/api/previewbinding"
-)
+// PreviewBinding identifies the current resident without its launch configuration.
+type PreviewBinding struct {
+	ID        uint
+	Name      string
+	Profile   string
+	SessionID string
 
-// PreviewBinding describes the sandbox currently selected for a preview.
-type PreviewBinding = previewbinding.Binding
+	WorkDir string
+	Token   string `json:"-"`
+	Running bool
+}

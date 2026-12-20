@@ -4,6 +4,8 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -31,28 +33,20 @@ func TestPreviewServiceCRUD(t *testing.T) {
 		t.Fatal(err)
 	}
 	active, err := svc.ActivePreview("r1")
-	if err != nil || active == nil || active.Port != 3000 || active.Kind != mcp.PreviewKindPort {
+	if err != nil || active == nil || active.Port != 3000 || active.Label != "web" || active.Kind != mcp.PreviewKindPort {
 		t.Fatalf("active: %+v err=%v", active, err)
 	}
 	if none, err := svc.ActivePreview("missing"); err != nil || none != nil {
 		t.Fatalf("missing session: %+v err=%v", none, err)
 	}
-	got, ok := svc.GetPreviewPort("r1", 3000)
-	if !ok || got.Label != "web" {
-		t.Fatalf("get: %+v ok=%v", got, ok)
-	}
-	if _, ok := svc.GetPreviewPort("r1", 9999); ok {
-		t.Fatal("missing port should be false")
-	}
-
 	rec.Label = "web2"
 	rec.Healthy = false
 	if err := svc.ReplacePreview(rec); err != nil {
 		t.Fatal(err)
 	}
-	got, _ = svc.GetPreviewPort("r1", 3000)
-	if got.Label != "web2" {
-		t.Fatalf("replace update label=%q", got.Label)
+	got, err := svc.ActivePreview("r1")
+	if err != nil || got == nil || got.Label != "web2" || got.Healthy {
+		t.Fatalf("replace registration: %+v, %v", got, err)
 	}
 	if err := svc.UpdatePreviewHealth("r1", 3000, true); err != nil {
 		t.Fatal(err)
@@ -60,8 +54,8 @@ func TestPreviewServiceCRUD(t *testing.T) {
 	if err := svc.UpdatePreviewHost("r1", 3000, "http://10.0.0.1:3000"); err != nil {
 		t.Fatal(err)
 	}
-	got, _ = svc.GetPreviewPort("r1", 3000)
-	if !got.Healthy || got.Host != "http://10.0.0.1:3000" {
+	got, err = svc.ActivePreview("r1")
+	if err != nil || got == nil || !got.Healthy || got.Host != "http://10.0.0.1:3000" {
 		t.Fatalf("after updates: %+v", got)
 	}
 }
@@ -214,4 +208,36 @@ func (previewSbxExec) Exec(context.Context, string, time.Duration, ...string) (s
 
 func (previewSbxExec) EndpointAddr(_ context.Context, _, key string) (string, error) {
 	return map[string]string{"cdp": "127.0.0.1:19222", "novnc": "127.0.0.1:16080"}[key], nil
+}
+
+func TestProbeRequiresCurrentSandboxEndpoint(t *testing.T) {
+	var hits atomic.Int32
+	stale := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		hits.Add(1)
+		w.Header().Set("X-Grasp-Upstream", "5173")
+	}))
+	defer stale.Close()
+	current := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("X-Grasp-Upstream", "5173")
+	}))
+	defer current.Close()
+	fg := sandboxtest.New(t)
+	id := sandboxtest.LocalID("preview-probe")
+	mgr := gateway.NewManager(fg.Client(), gateway.ManagerOptions{InstallationID: sandboxtest.InstallationID})
+	svc := previewtest.New(databasetest.TemporarySQLite(t), mgr, preview.Options{})
+	for _, injector := range []int{0, 18081} {
+		rec := mcp.PreviewPort{SandboxName: id, Host: stale.URL, Port: 5173, InjectorPort: injector}
+		if host, ok := svc.ProbeRegisteredPort(t.Context(), rec); ok || host != "" || hits.Load() != 0 {
+			t.Fatalf("missing endpoint used saved registration: %q, healthy=%t hits=%d", host, ok, hits.Load())
+		}
+	}
+	fg.Seed(id)
+	addr := strings.TrimPrefix(current.URL, "http://")
+	fg.SetEndpoints(id, map[string]string{"5173": addr, "18081": addr})
+	for _, injector := range []int{0, 18081} {
+		rec := mcp.PreviewPort{SandboxName: id, Host: stale.URL, Port: 5173, InjectorPort: injector}
+		if host, ok := svc.ProbeRegisteredPort(t.Context(), rec); !ok || host != current.URL || hits.Load() != 0 {
+			t.Fatalf("current endpoint not used: %q, healthy=%t hits=%d", host, ok, hits.Load())
+		}
+	}
 }

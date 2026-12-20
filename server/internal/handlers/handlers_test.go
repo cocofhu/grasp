@@ -90,7 +90,7 @@ func (hn *harness) shutdownCoordinator() *shutdown.Coordinator {
 	return hn.h.Shutdown.(*shutdown.Coordinator)
 }
 
-func newPreviewFixture(db *gorm.DB, mgr *gateway.Manager) *preview.Service {
+func newPreviewFixture(db *gorm.DB, mgr preview.Runtime) *preview.Service {
 	return previewtest.New(db, mgr, preview.Options{})
 }
 

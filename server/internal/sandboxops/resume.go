@@ -11,12 +11,38 @@ import (
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 )
 
+// ResumePoint represents the verified backup source for a workspace.
+type ResumePoint struct {
+	Key     string
+	Verify  func(context.Context) error
+	Restore func(context.Context, func(context.Context, io.Reader) error) error
+}
+
+// ResumeTarget uses the original record under the existing per-resident lock.
+type ResumeTarget struct {
+	Validate        func(context.Context, *gateway.Sandbox) error
+	Name, Password  string
+	RecordedRunning bool
+	InterruptedSave bool
+	SavedFiles      bool
+	SavedSnapshot   bool
+	DetectRecovery  bool
+	RecoverOriginal func() error
+	Touch           func()
+	NotifyPaused    func()
+	LatestPoint     func() (ResumePoint, bool)
+	Reserve         func() (release func(keep bool), err error)
+	Teardown        func()
+	RecordFailure   func(error, bool)
+	RecordRunning   func(sandboxapi.ResidentEndpoint) error
+}
+
 // Resumer reconnects an existing workload or restores the latest saved point.
 type Resumer struct {
 	Gateway func() *gateway.Manager
 }
 
-func (r Resumer) EnsureRunningLocked(ctx context.Context, target sandboxapi.ResumeTarget, prepare func() (gateway.Spec, error)) (*gateway.Sandbox, bool, error) {
+func (r Resumer) EnsureRunningLocked(ctx context.Context, target ResumeTarget, prepare func() (gateway.Spec, error)) (*gateway.Sandbox, bool, error) {
 	status, err := r.Gateway().ProbeStatus(ctx, target.Name)
 	if err != nil {
 		return nil, false, err
@@ -51,7 +77,7 @@ func (r Resumer) EnsureRunningLocked(ctx context.Context, target sandboxapi.Resu
 	return r.resumeSavedOrStopped(ctx, target, status, prepare)
 }
 
-func (r Resumer) resumeSavedOrStopped(ctx context.Context, target sandboxapi.ResumeTarget, status string, prepare func() (gateway.Spec, error)) (*gateway.Sandbox, bool, error) {
+func (r Resumer) resumeSavedOrStopped(ctx context.Context, target ResumeTarget, status string, prepare func() (gateway.Spec, error)) (*gateway.Sandbox, bool, error) {
 	files, snapshot := target.SavedFiles, target.SavedSnapshot
 	if target.DetectRecovery {
 		kind, err := r.Gateway().RecoveryKind(ctx, target.Name)

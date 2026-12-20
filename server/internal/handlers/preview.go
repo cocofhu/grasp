@@ -81,11 +81,8 @@ var (
 // This lets the sandboxed app serve at "/" with zero path/base awareness — the
 // only requirement is that it listens on 0.0.0.0:<port>.
 //
-// The upstream host is read from the persisted registration (SessionPreviewPort.Host)
-// so this handler does not strictly depend on the co-located sandbox manager and
-// can later be split into a standalone proxy service. When the manager is present
-// it additionally enforces liveness/health and self-heals a stale host after a
-// container restart.
+// The registration selects a port and sandbox. Resolve its live endpoint for
+// each request because a saved address can be reassigned across restarts.
 func (h *Handlers) PreviewProxy(c *gin.Context) {
 	sessionID := c.Param("sessionId")
 
@@ -153,40 +150,36 @@ func (h *Handlers) PreviewProxy(c *gin.Context) {
 // the registered upstream host. Writes the HTTP error response and returns
 // ok=false on failure.
 func (h *Handlers) livePreviewUpstream(c *gin.Context, reg mcp.PreviewPort, requireBound bool) (string, bool) {
+	sandboxName := reg.SandboxName
+	if sandboxName == "" {
+		c.String(http.StatusNotFound, "preview not registered")
+		return "", false
+	}
 	if requireBound && !h.privatePreviewBound(reg) {
 		c.String(http.StatusGone, "preview expired")
 		return "", false
 	}
-	host, sandboxName := reg.Host, reg.SandboxName
-	if h.Sbx != nil {
-		if mgr := h.Sbx.Manager(); mgr != nil && sandboxName != "" {
-			ctx, cancel := context.WithTimeout(c.Request.Context(), 5*time.Second)
-			if mgr.Status(ctx, sandboxName) != string(models.SandboxObservationRunning) {
-				cancel()
-				// Restoration can exceed the short upstream health-probe budget.
-				if err := h.Sbx.EnsureRunningByName(c.Request.Context(), sandboxName); err != nil {
-					if errors.Is(err, gorm.ErrRecordNotFound) || errors.Is(err, sandboxapi.ErrConversationSandboxGone) {
-						c.String(http.StatusGone, "sandbox recycled")
-						return "", false
-					}
-					c.String(http.StatusConflict, "sandbox recovery unavailable: %v", err)
-					return "", false
-				}
-				ctx, cancel = context.WithTimeout(c.Request.Context(), 5*time.Second)
-			}
-			defer cancel()
-			h.Sbx.TouchActivityByName(sandboxName)
-			var ok bool
-			if host, ok = h.refreshPreviewHost(ctx, c, reg); !ok {
-				return "", false
-			}
-		}
-	}
-	if host == "" {
-		c.String(http.StatusNotFound, "preview not registered")
+	if h.Sbx == nil || h.Sbx.Manager() == nil || h.Preview == nil {
+		c.String(http.StatusServiceUnavailable, "preview unavailable")
 		return "", false
 	}
-	return host, true
+	ctx, cancel := context.WithTimeout(c.Request.Context(), 5*time.Second)
+	if h.Sbx.Manager().Status(ctx, sandboxName) != string(models.SandboxObservationRunning) {
+		cancel()
+		// Restoration can exceed the short upstream health-probe budget.
+		if err := h.Sbx.EnsureRunningByName(c.Request.Context(), sandboxName); err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) || errors.Is(err, sandboxapi.ErrConversationSandboxGone) {
+				c.String(http.StatusGone, "sandbox recycled")
+				return "", false
+			}
+			c.String(http.StatusConflict, "sandbox recovery unavailable: %v", err)
+			return "", false
+		}
+		ctx, cancel = context.WithTimeout(c.Request.Context(), 5*time.Second)
+	}
+	defer cancel()
+	h.Sbx.TouchActivityByName(sandboxName)
+	return h.refreshPreviewHost(ctx, c, reg)
 }
 
 // refreshPreviewHost probes reg's port in its running sandbox, persists the
@@ -377,27 +370,11 @@ func isRootAbsolute(p string) bool {
 	return strings.HasPrefix(p, "/") && !strings.HasPrefix(p, "//")
 }
 
-// lookupPreviewRegistration finds the upstream host and sandbox name from MCP
-// memory / DB without talking to the sandbox manager.
+// Only an active registration can select a port. Never infer one from the
+// conversation's sandbox or combine fields from different registrations.
 func (h *Handlers) lookupPreviewRegistration(sessionID string, port int) mcp.PreviewPort {
-	reg := mcp.PreviewPort{SessionID: sessionID, Port: port}
-	if active := h.activePreview(sessionID); active != nil && active.Port == port {
-		reg = *active
+	if active := h.activePreview(sessionID); active != nil && active.SessionID == sessionID && active.Port == port {
+		return *active
 	}
-	if (reg.Host == "" || reg.SandboxName == "") && h.Preview != nil {
-		if rec, okRec := h.Preview.GetPreviewPort(sessionID, port); okRec {
-			if reg.Host == "" {
-				reg.Host, reg.InjectorPort = rec.Host, rec.InjectorPort
-			}
-			if reg.SandboxName == "" {
-				reg.SandboxName = rec.SandboxName
-			}
-		}
-	}
-	if reg.SandboxName == "" && h.Preview != nil {
-		if name, okName := h.Preview.SandboxForSession(sessionID); okName {
-			reg.SandboxName = name
-		}
-	}
-	return reg
+	return mcp.PreviewPort{}
 }

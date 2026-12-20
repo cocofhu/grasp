@@ -4,6 +4,7 @@ All notable public-release changes are documented here.
 
 ## Unreleased
 
+- 预览代理只访问当前注册的沙箱端口。未注册的端口返回 404，无法解析当前地址时返回 503，避免访问已分配给其他实例的旧地址。
 - 服务端重启时，已被替换或正在移除的沙箱返回的迟到探测结果不会覆盖当前项目的连接和状态。
 - 创建会话时，全为空白或超过 128 字节的请求编号返回 400 和 `invalid_request_body`。同一个编号用于不同内容时返回 409 和 `request_conflict`。
 - 仓库新建与更新只接受仓库配置字段，遇到未知字段或多段 JSON 会返回 400。查询关联会话失败时会报告错误。平台审计文件使用 `installation-audit` 文件名。

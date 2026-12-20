@@ -13,6 +13,7 @@ import (
 	"strings"
 	"testing"
 
+	hostingapi "github.com/cocofhu/grasp/internal/codehosting/api"
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/lang"
 )
@@ -185,7 +186,7 @@ func TestManagerCreateGitCatalogAndConfigMultiInject(t *testing.T) {
 			"GITLAB_TOKEN":    "gl",
 			BridgePasswordEnv: testBridgePassword,
 		},
-		GitCredentials: []GitCredential{{ID: "gh", Kind: RepoCredentialGitHubHTTPS, Secret: "catalog-token"}},
+		GitCredentials: []hostingapi.GitCredential{{ID: "gh", Kind: hostingapi.CredentialGitHubHTTPS, Secret: "catalog-token"}},
 		Language:       lang.EN,
 	}
 

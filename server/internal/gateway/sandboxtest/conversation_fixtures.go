@@ -7,11 +7,11 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/clicatalog"
+	"github.com/cocofhu/grasp/internal/envauth"
 	"github.com/cocofhu/grasp/internal/gateway"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
 	"github.com/cocofhu/grasp/internal/prompts"
-	"github.com/cocofhu/grasp/internal/runtime"
 )
 
 func WaitFor(t *testing.T, what string, cond func() bool) {
@@ -66,14 +66,14 @@ func ResolveFixtureModel(backend string, binding *modelrouting.AgentBinding) (mo
 	return resolved, nil
 }
 
-func FixtureRepositoryCredential(id string) (runtime.GitCredentialValue, bool) {
+func FixtureRepositoryCredential(id string) (envauth.GitCredentialValue, bool) {
 	const githubCredentialID, gitlabCredentialID = "gh", "gl"
 	switch id {
 	case githubCredentialID:
-		return runtime.GitCredentialValue{EnvKey: "GITHUB_TOKEN", Secret: "selected-gh-token", Host: "https://github.com"}, true
+		return envauth.GitCredentialValue{EnvKey: "GITHUB_TOKEN", Secret: "selected-gh-token", Host: "https://github.com"}, true
 	case gitlabCredentialID:
-		return runtime.GitCredentialValue{EnvKey: "GITLAB_TOKEN", Secret: "selected-gl-token", Host: "https://gitlab.com"}, true
+		return envauth.GitCredentialValue{EnvKey: "GITLAB_TOKEN", Secret: "selected-gl-token", Host: "https://gitlab.com"}, true
 	default:
-		return runtime.GitCredentialValue{}, false
+		return envauth.GitCredentialValue{}, false
 	}
 }

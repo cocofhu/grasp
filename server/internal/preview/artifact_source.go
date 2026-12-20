@@ -16,13 +16,13 @@ func (preview *Service) OpenArtifactSource(ctx context.Context, sessionID, path 
 	if !ok || !row.Running {
 		return nil, "", errors.New("authorized sandbox is not active")
 	}
-	sb, err := preview.mgr.AttachNoEnsure(ctx, row.Name)
+	open, err := preview.mgr.ArtifactReader(ctx, row.Name)
 	if err != nil {
 		return nil, "", err
 	}
 	if !guestpath.IsAbs(path) {
 		path = guestpath.Join(row.WorkDir, path)
 	}
-	r, err := sb.OpenArtifactFile(ctx, path)
+	r, err := open(ctx, path)
 	return r, row.SessionID, err
 }

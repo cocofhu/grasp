@@ -29,7 +29,7 @@ func TestM4InstallationSettingsHTTPContract(t *testing.T) {
 	cfg := &config.Config{
 		Sandbox: config.SandboxConfig{IdleTTLMinutes: 60, MaxSandboxes: 15, MemoryMB: 8192, ChatIdleTimeoutSeconds: 1201},
 	}
-	hn.h.Settings = installation.NewSettingsService(hn.db, nil, func() *config.Config { return cfg })
+	hn.h.Settings = installation.NewSettingsService(hn.db, hn.sandboxService(), func() *config.Config { return cfg })
 	anonymous := httptest.NewRecorder()
 	hn.r.ServeHTTP(anonymous, httptest.NewRequest(http.MethodGet, path, nil))
 	contract.record("anonymous", anonymous, http.StatusUnauthorized)

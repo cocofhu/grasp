@@ -37,8 +37,8 @@ func TestM4PreviewRegistryAndIssues(t *testing.T) {
 		t.Fatal(err)
 	}
 	contract.request("preview_replaced", http.MethodGet, base+"/preview", nil, http.StatusOK)
-	if _, found := preview.GetPreviewPort(sessionID, 3000); found {
-		t.Fatal("replaced port remains registered")
+	if current, err := preview.ActivePreview(sessionID); err != nil || current == nil || current.Port != 3001 {
+		t.Fatalf("replacement did not become active: %+v, %v", current, err)
 	}
 	contract.request("issues_empty", http.MethodGet, issues, nil, http.StatusOK)
 	contract.request("issue_empty", http.MethodPost, issues, map[string]string{"body": "   "}, http.StatusBadRequest)

@@ -13,10 +13,10 @@ import (
 	conversationapi "github.com/cocofhu/grasp/internal/conversation/api"
 	"github.com/cocofhu/grasp/internal/envauth"
 	"github.com/cocofhu/grasp/internal/gateway"
+	installationapi "github.com/cocofhu/grasp/internal/installation/api"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
-	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 	"github.com/cocofhu/grasp/internal/sandboxops"
 	"github.com/cocofhu/grasp/internal/sandboxops/archive"
 	ledgerapi "github.com/cocofhu/grasp/internal/tokenledger/api"
@@ -44,9 +44,9 @@ type Service struct {
 	skills                  agentapi.RuntimeProfiles
 	tools                   sessionScope
 	removeResident          func(context.Context, uint) error
-	reclaimWithGuest        func(context.Context, sandboxapi.ReclaimTarget, bool) error
-	finishSavedGuestRelease func(context.Context, sandboxapi.ReclaimRelease, func(context.Context) error) error
-	resumeGuest             func(context.Context, sandboxapi.ResumeTarget, func() (gateway.Spec, error)) (*gateway.Sandbox, bool, error)
+	reclaimWithGuest        func(context.Context, sandboxops.ReclaimTarget, bool) error
+	finishSavedGuestRelease func(context.Context, sandboxops.ReclaimRelease, func(context.Context) error) error
+	resumeGuest             func(context.Context, sandboxops.ResumeTarget, func() (gateway.Spec, error)) (*gateway.Sandbox, bool, error)
 	ledger                  ledgerapi.Writer
 	mcpEndpoint             string
 	env                     map[string]string
@@ -155,6 +155,14 @@ func (s *Service) MaxSandboxes() int      { return int(s.max.Load()) }
 
 // Manager exposes the underlying sandbox manager for probes and data-plane access.
 func (s *Service) Manager() *gateway.Manager { return s.mgr }
+
+// ApplySandboxLimits updates both admission and the defaults for subsequent guest requests.
+func (s *Service) ApplySandboxLimits(limits installationapi.SandboxLimits) {
+	s.SetIdleTTL(limits.IdleTTL)
+	s.SetMaxSandboxes(limits.MaxSandboxes)
+	gateway.SetDefaultMemoryMB(limits.MemoryMB)
+	gateway.SetAgentIdleTimeout(limits.AgentIdleTimeout)
+}
 
 func (s *Service) SetIdleTTL(ttl time.Duration) {
 	if ttl > 0 {

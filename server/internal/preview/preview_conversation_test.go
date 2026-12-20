@@ -191,9 +191,9 @@ func TestPreviewServiceConversationSetPreview(t *testing.T) {
 	if !switched || !checked {
 		t.Fatalf("preview did not switch injector and check the listener: switched=%v checked=%v", switched, checked)
 	}
-	rec, ok := svc.GetPreviewPort(sessionID, 3080)
-	if !ok || !rec.Healthy || rec.Host != app.URL || rec.SandboxName != sb.Name || rec.KeepalivePID != 4242 || rec.InjectorPort != 18081 {
-		t.Fatalf("persisted preview = %+v, %v", rec, ok)
+	rec, err := svc.ActivePreview(sessionID)
+	if err != nil || rec == nil || rec.Port != 3080 || !rec.Healthy || rec.Host != app.URL || rec.SandboxName != sb.Name || rec.KeepalivePID != 4242 || rec.InjectorPort != 18081 {
+		t.Fatalf("persisted preview = %+v, %v", rec, err)
 	}
 
 	host.SetActiveSession(sessionID, &models.AgentCapabilities{}, "")

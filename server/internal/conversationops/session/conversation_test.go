@@ -22,6 +22,7 @@ import (
 	"github.com/cocofhu/grasp/internal/conversation/api/workspaceowner"
 	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
 	conversationopsapi "github.com/cocofhu/grasp/internal/conversationops/api"
+	"github.com/cocofhu/grasp/internal/envauth"
 	"github.com/cocofhu/grasp/internal/gateway"
 	"github.com/cocofhu/grasp/internal/gateway/sandboxtest"
 	"github.com/cocofhu/grasp/internal/lifecycle"
@@ -36,7 +37,6 @@ import (
 	"github.com/cocofhu/grasp/internal/repositories"
 	repositoryapi "github.com/cocofhu/grasp/internal/repositories/api"
 	"github.com/cocofhu/grasp/internal/repositories/api/reporef"
-	"github.com/cocofhu/grasp/internal/runtime"
 	sandboxschema "github.com/cocofhu/grasp/internal/sandbox/schema"
 	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
 )
@@ -135,11 +135,11 @@ func newConversationFixtureWithManager(t *testing.T, acpPort, maxConversation in
 		ModelBinding: func(backend string, binding *modelrouting.AgentBinding) (modelrouting.Resolved, error) {
 			return fixture.resolve(backend, binding)
 		},
-		GitCredential: func(id string) (runtime.GitCredentialValue, bool) {
+		GitCredential: func(id string) (envauth.GitCredentialValue, bool) {
 			if id == "cred-proj" {
-				return runtime.GitCredentialValue{EnvKey: "GITHUB_TOKEN", Secret: "ghp-repository", Host: "https://github.com"}, true
+				return envauth.GitCredentialValue{EnvKey: "GITHUB_TOKEN", Secret: "ghp-repository", Host: "https://github.com"}, true
 			}
-			return runtime.GitCredentialValue{}, false
+			return envauth.GitCredentialValue{}, false
 		},
 	}, ledgertest.Writer(db))
 	fixture.SandboxService = sbx

@@ -33,7 +33,7 @@ Only the current session binding can set a preview. Agent permissions and langua
 
 ## In-process state
 
-Bindings resolve against the current resident. Preview registrations and feedback survive process restarts.
+Preview registrations and feedback survive process restarts. The proxy uses only the registered sandbox and port. On each request the [runtime interface](registry.go) resolves the live endpoint and checks the upstream marker for switched injectors. A missing resolution returns an error without probing the saved host.
 
 ## Tests
 

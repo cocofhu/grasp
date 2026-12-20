@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"strconv"
 	"strings"
@@ -14,7 +15,6 @@ import (
 
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
 	conversationapi "github.com/cocofhu/grasp/internal/conversation/api"
-	"github.com/cocofhu/grasp/internal/gateway"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	previewapi "github.com/cocofhu/grasp/internal/preview/api"
@@ -23,10 +23,21 @@ import (
 	sandboxstorage "github.com/cocofhu/grasp/internal/sandbox/api/storage"
 )
 
+// Runtime resolves a preview against its current sandbox and reads authorized files.
+type Runtime interface {
+	ContainerIP(context.Context, string) (string, error)
+	ConnectionID(string) (string, error)
+	HostForPort(context.Context, string, int) (string, error)
+	PublishPort(context.Context, string, int) (string, error)
+	Status(context.Context, string) string
+	ExecScript(context.Context, string, time.Duration, string, string) (string, error)
+	ArtifactReader(context.Context, string) (func(context.Context, string) (io.ReadCloser, error), error)
+}
+
 // Service persists active preview registrations and resolves their upstreams.
 type Service struct {
 	db       *gorm.DB
-	mgr      *gateway.Manager
+	mgr      Runtime
 	opts     Options
 	bindings previewRecords
 }
@@ -40,7 +51,7 @@ type Options struct {
 }
 
 // New opens preview registrations on the application's database connection.
-func New(db *gorm.DB, mgr *gateway.Manager, opts Options) *Service {
+func New(db *gorm.DB, mgr Runtime, opts Options) *Service {
 	return &Service{db: db, mgr: mgr, opts: opts, bindings: previewRecords{
 		sessions: opts.Sessions, residents: sandboxstorage.NewRecords(db),
 	}}
@@ -88,12 +99,6 @@ func (s *Service) ActivePreviewForSandbox(sandboxName string) (*previewapi.Previ
 		return nil, nil
 	}
 	return s.findPreview(s.db.Where("sandbox_name = ? AND injector_port > 0", sandboxName))
-}
-
-// GetPreviewPort returns the session's registration when it serves port.
-func (s *Service) GetPreviewPort(sessionID string, port int) (*previewapi.PreviewPort, bool) {
-	rec, err := s.findPreview(s.db.Where("session_id = ? AND port = ?", sessionID, port))
-	return rec, err == nil && rec != nil
 }
 
 // PreviewByExposeKey looks up the active preview registration bound to an inbound expose key.
@@ -297,19 +302,11 @@ func (s *Service) ProbeRegisteredPort(ctx context.Context, rec previewapi.Previe
 	if base, ok := s.PreviewUpstream(ctx, rec.SandboxName, port); ok {
 		return base, probePreviewHTTP(ctx, base, want)
 	}
-	if s.mgr != nil && s.mgr.Gateway() != nil && s.mgr.Gateway().UsesGatewayTransport(rec.SandboxName) {
-		// A saved local port belongs to a previous Grasp process and may now
-		// point at another sandbox. Gateway transport must resolve by ID.
-		return "", false
-	}
-	// Older registrations only saved the injector address. Require its
-	// upstream marker before trusting that it still serves the registered app.
-	return rec.Host, want == 0 && rec.Host != "" && probePreviewHTTP(ctx, rec.Host, rec.Port)
+	return "", false
 }
 
-// injectScript is the runtime bundle's injector script (symlink to the
-// current bundle). Old bundles lack set-upstream and would start a second
-// injector if called with it, hence the marker check.
+// The command marker prevents launching a second injector when the runtime
+// script is missing or does not implement the switch operation.
 const injectScript = "/usr/local/bin/preview-inject.sh"
 
 // SwitchInjectUpstream asks the sandbox injector to serve the app on port

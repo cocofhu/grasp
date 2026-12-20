@@ -6,7 +6,7 @@ Sandbox and execution.
 
 ## Responsibilities
 
-[resident.Service](resident/sandbox.go) owns project admission, startup, guest recovery, external activity and live chat connections. The chat service owns conversations and queued messages. Workspace management owns Git worktree identities and validates them before a restored guest can be used.
+[resident.Service](resident/sandbox.go) owns project admission, startup, guest recovery, external activity and live chat connections. This module defines its own [launch](launch.go), [reclaim](reclaim.go), [resume](resume.go) and [removal](remove.go) inputs. The sandbox domain stores allocation facts independently of the gateway. The chat service owns conversations and queued messages. Workspace management owns Git worktree identities and validates them before a restored guest can be used.
 
 ## Owned tables
 

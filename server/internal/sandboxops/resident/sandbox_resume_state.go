@@ -13,6 +13,7 @@ import (
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/api/record"
 	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox/api/storage"
+	"github.com/cocofhu/grasp/internal/sandboxops"
 )
 
 // EnsureRunning restores the newest successful point before publishing a
@@ -51,9 +52,9 @@ func (s *Service) ensureRunningLocked(ctx context.Context, id uint) (*gateway.Sa
 	})
 }
 
-func (s *Service) resumeTarget(id uint, row *sandboxrecord.Resident) sandboxapi.ResumeTarget {
+func (s *Service) resumeTarget(id uint, row *sandboxrecord.Resident) sandboxops.ResumeTarget {
 	records := sandboxrecords.NewRecords(s.db)
-	return sandboxapi.ResumeTarget{
+	return sandboxops.ResumeTarget{
 		Validate: func(ctx context.Context, sb *gateway.Sandbox) error {
 			if row.ProjectID == nil || s.validateWorkspace == nil {
 				return nil
@@ -75,12 +76,12 @@ func (s *Service) resumeTarget(id uint, row *sandboxrecord.Resident) sandboxapi.
 		},
 		Touch:        func() { s.TouchActivity(id) },
 		NotifyPaused: func() { s.invokeConversationPausedHook(row.ID) },
-		LatestPoint: func() (sandboxapi.ResumePoint, bool) {
+		LatestPoint: func() (sandboxops.ResumePoint, bool) {
 			point, ok := row.LatestRecoveryPoint()
 			if !ok {
-				return sandboxapi.ResumePoint{}, false
+				return sandboxops.ResumePoint{}, false
 			}
-			return sandboxapi.ResumePoint{
+			return sandboxops.ResumePoint{
 				Key: point.Key, Verify: func(ctx context.Context) error { return s.verifyRecoveryPoint(ctx, point) },
 				Restore: func(ctx context.Context, extract func(context.Context, io.Reader) error) error {
 					return s.restoreWorkspace(ctx, extract, point)

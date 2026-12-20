@@ -14,7 +14,6 @@ import (
 	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/runtime"
-	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 )
 
 // LaunchAgent contains the resolved Agent configuration for this preparation.
@@ -38,6 +37,14 @@ type LaunchRequest struct {
 	OnEnv                                              func(map[string]string)
 }
 
+// PreparedLaunch holds one conversation configuration until its worker accepts it.
+type PreparedLaunch struct {
+	Spec                            gateway.Spec
+	MCP                             []gateway.MCPServerSpec
+	Backend                         clicatalog.Backend
+	CodexCredentialID, CodexVersion string
+}
+
 // Launcher prepares the bundle and binding facts for one session.
 type Launcher struct {
 	Env                  map[string]string
@@ -51,7 +58,7 @@ type Launcher struct {
 	InstallCodex  func(clicatalog.Backend, string, string, map[string]string) (string, string, error)
 }
 
-func (p Launcher) Prepare(in LaunchRequest) (*sandboxapi.PreparedLaunch, error) {
+func (p Launcher) Prepare(in LaunchRequest) (*PreparedLaunch, error) {
 	agent := in.Agent
 	specs := residentMCP(agent.MCP, agent.Env, p.CredentialReferences, in.PlatformMCP)
 
@@ -111,7 +118,7 @@ func (p Launcher) Prepare(in LaunchRequest) (*sandboxapi.PreparedLaunch, error) 
 		Language:     in.Language,
 	}
 
-	return &sandboxapi.PreparedLaunch{
+	return &PreparedLaunch{
 		Spec: spec, MCP: specs, Backend: backend,
 		CodexCredentialID: codexCredentialID, CodexVersion: codexVersion,
 	}, nil

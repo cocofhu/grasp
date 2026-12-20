@@ -8,6 +8,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	hostingapi "github.com/cocofhu/grasp/internal/codehosting/api"
 )
 
 func untarRuntime(t *testing.T, data []byte) map[string]string {
@@ -51,7 +53,7 @@ func fingerprintSpec(t *testing.T) Spec {
 }
 
 func TestPersistedGitBindingFingerprintSurvivesLanguageSupport(t *testing.T) {
-	spec := Spec{GitCredentials: []GitCredential{{ID: "repo", Kind: RepoCredentialSSH}}}
+	spec := Spec{GitCredentials: []hostingapi.GitCredential{{ID: "repo", Kind: hostingapi.CredentialSSH}}}
 	// This digest was stored by the version before languages was added to sandbox environments.
 	if got := SpecFingerprint(spec); got != "64c1a9edccd01960b30b10548e18e29cf3777e83685ed27b96d78d277eeb41d5" {
 		t.Fatalf("existing Conversation Git binding would be marked stale: %s", got)

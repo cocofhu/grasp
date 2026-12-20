@@ -7,12 +7,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/lifecycle/lifecycletest"
-	modelcatalog "github.com/cocofhu/grasp/internal/modelconfig/api/catalog"
-
+	"github.com/cocofhu/grasp/internal/codehosting"
 	credentialapi "github.com/cocofhu/grasp/internal/credential/api"
 	"github.com/cocofhu/grasp/internal/credential/credentialtest"
+	"github.com/cocofhu/grasp/internal/lifecycle/lifecycletest"
 	"github.com/cocofhu/grasp/internal/modelconfig"
+	modelcatalog "github.com/cocofhu/grasp/internal/modelconfig/api/catalog"
 	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
 	"github.com/cocofhu/grasp/internal/runtime"
 )
@@ -135,7 +135,7 @@ func TestRemoveCredentialHTTPDeletesGitAndBindingFailsClosed(t *testing.T) {
 		t.Fatalf("git delete=%d %s", removed.Code, removed.Body.String())
 	}
 	assertCredentialNotListed(t, hn, git.ID)
-	if _, err := runtime.ResolveRepoCredentials(repos, credentials.ResolveGitValue); !errors.Is(err, runtime.ErrRepoCredentialMissing) || strings.Contains(err.Error(), "ghp-synthetic") {
+	if _, err := runtime.ResolveRepoCredentials(repos, credentials.ResolveGitValue); !errors.Is(err, codehosting.ErrRepoCredentialMissing) || strings.Contains(err.Error(), "ghp-synthetic") {
 		t.Fatalf("git binding did not fail closed: %v", err)
 	}
 

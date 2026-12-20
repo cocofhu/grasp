@@ -12,15 +12,13 @@ import (
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/config"
-	"github.com/cocofhu/grasp/internal/gateway"
 	"github.com/cocofhu/grasp/internal/installation/api"
 	"github.com/cocofhu/grasp/internal/installation/internal/store"
 )
 
 // SandboxTuner is the slice of the sandbox service the settings layer drives.
 type SandboxTuner interface {
-	SetIdleTTL(time.Duration)
-	SetMaxSandboxes(int)
+	ApplySandboxLimits(api.SandboxLimits)
 }
 
 // SettingsService is the DB override layer for platform scheduling params. It
@@ -193,25 +191,28 @@ func (s *SettingsService) Bind(sbx SandboxTuner) {
 
 // apply computes the effective values and drives the runtime components.
 func (s *SettingsService) apply() {
-	m := map[string]int{}
-	idleFromCfg := true
-	for _, it := range s.Effective() {
-		m[it.Key] = it.Value
-		if it.Key == api.KeyAgentIdleMin {
-			idleFromCfg = it.Source != api.SettingSourceDB
+	if s.sbx == nil {
+		return
+	}
+	cfg := s.getConfig()
+	limits := api.SandboxLimits{AgentIdleTimeout: cfg.ChatIdleTimeout()}
+	for _, k := range knobs() {
+		val, source, _ := s.resolve(k, cfg)
+		switch k.key {
+		case api.KeySandboxIdleTTLMin:
+			limits.IdleTTL = time.Duration(val) * time.Minute
+		case api.KeyMaxSandboxes:
+			limits.MaxSandboxes = val
+		case api.KeySandboxMemoryMB:
+			limits.MemoryMB = val
+		case api.KeyAgentIdleMin:
+			// The config value is in seconds. Only a database override uses minutes.
+			if source == api.SettingSourceDB {
+				limits.AgentIdleTimeout = time.Duration(val) * time.Minute
+			}
 		}
 	}
-	if s.sbx != nil {
-		s.sbx.SetIdleTTL(time.Duration(m[api.KeySandboxIdleTTLMin]) * time.Minute)
-		s.sbx.SetMaxSandboxes(m[api.KeyMaxSandboxes])
-	}
-	gateway.SetDefaultMemoryMB(m[api.KeySandboxMemoryMB])
-	if idleFromCfg {
-		// The config value is in seconds; keep it exact.
-		gateway.SetAgentIdleTimeout(s.getConfig().ChatIdleTimeout())
-	} else {
-		gateway.SetAgentIdleTimeout(time.Duration(m[api.KeyAgentIdleMin]) * time.Minute)
-	}
+	s.sbx.ApplySandboxLimits(limits)
 }
 
 func (s *SettingsService) dbInt(key string) (int, bool) {

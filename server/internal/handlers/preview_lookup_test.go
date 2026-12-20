@@ -56,6 +56,10 @@ func TestLookupPreviewAndResolveDesktop(t *testing.T) {
 		t.Fatalf("lookup = %+v", reg)
 	}
 
+	if reg := h.lookupPreviewRegistration("r1", 3001); reg.SandboxName != "" || reg.Host != "" {
+		t.Fatalf("unregistered port resolved to %+v", reg)
+	}
+
 	ip, code, msg := h.resolveDesktopSandbox(context.Background(), sandboxtest.LocalID("sb1"))
 	if code != 0 || ip == "" {
 		t.Fatalf("resolve = %q %d %s", ip, code, msg)

@@ -5,11 +5,17 @@ import (
 
 	"github.com/cocofhu/grasp/internal/gateway"
 	"github.com/cocofhu/grasp/internal/models"
-	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 )
 
+// TerminalTarget describes the resident whose accessible workspace will be opened.
+type TerminalTarget struct {
+	Name, Token string
+	Resume      func(context.Context) error
+	NotRunning  func(string) error
+}
+
 // OpenTerminal wakes the accessible resident, verifies it and opens its PTY.
-func OpenTerminal(ctx context.Context, target sandboxapi.TerminalTarget, manager *gateway.Manager) (*gateway.SSHTerminal, error) {
+func OpenTerminal(ctx context.Context, target TerminalTarget, manager *gateway.Manager) (*gateway.SSHTerminal, error) {
 	if err := target.Resume(ctx); err != nil {
 		return nil, err
 	}

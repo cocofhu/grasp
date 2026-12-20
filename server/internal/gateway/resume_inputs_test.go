@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	hostingapi "github.com/cocofhu/grasp/internal/codehosting/api"
 )
 
 func TestColdResumeRebuildsConfigurationGitAndRuntimeInputs(t *testing.T) {
@@ -76,7 +78,7 @@ func TestColdResumeRebuildsConfigurationGitAndRuntimeInputs(t *testing.T) {
 	}))
 	defer server.Close()
 	mgr := NewManager(NewGatewayClient(server.URL, ""), ManagerOptions{InstallationID: testInstallationID, WorkspaceDir: "/different/default", InjectStore: store, InjectAdvertise: "http://control", Runtime: NewRuntimeBundle(runtimePath), CreateTimeout: time.Second})
-	sb, err := mgr.ResumePrepared(context.Background(), localID("retained"), Spec{ConfigHome: home, ConfigRoot: "/root/.codex", WorkspaceDir: "/new/profile/workspace", Env: map[string]string{"AGENT_PROVIDER": "codex", "CONFIG_ROOT": "/root/.codex", "WORKSPACE_DIR": "/new/profile/workspace"}, GitCredentials: []GitCredential{{ID: "selected", Kind: RepoCredentialGitHubHTTPS, Secret: "fresh-private-token"}}})
+	sb, err := mgr.ResumePrepared(context.Background(), localID("retained"), Spec{ConfigHome: home, ConfigRoot: "/root/.codex", WorkspaceDir: "/new/profile/workspace", Env: map[string]string{"AGENT_PROVIDER": "codex", "CONFIG_ROOT": "/root/.codex", "WORKSPACE_DIR": "/new/profile/workspace"}, GitCredentials: []hostingapi.GitCredential{{ID: "selected", Kind: hostingapi.CredentialGitHubHTTPS, Secret: "fresh-private-token"}}})
 	if err != nil || started != 1 || sb.WorkspaceDir != "/original/workspace" || sb.ConfigRoot != "/root/.codex" {
 		t.Fatalf("restored=%+v starts=%d err=%v", sb, started, err)
 	}

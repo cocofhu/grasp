@@ -8,10 +8,39 @@ import (
 
 	"github.com/cocofhu/grasp/internal/gateway"
 	"github.com/cocofhu/grasp/internal/models"
-	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 )
 
 const sandboxSaveTimeout = 60 * time.Minute
+
+// ReclaimWorkspace is the attached workspace used to prepare a release.
+type ReclaimWorkspace struct {
+	Activity func(context.Context) (bool, error)
+	Save     func(context.Context) error
+	Archive  func(context.Context)
+	Recheck  func(context.Context, time.Time, bool) error
+}
+
+// ReclaimRelease owns the effects tied to an existing release attempt.
+type ReclaimRelease struct {
+	Name          string
+	RecordFailure func(context.Context, error)
+	RecordStopped func() error
+	Teardown      func()
+	Prune         func(context.Context, int) error
+}
+
+// ReclaimTarget describes the Sandbox state and workspace admitted for saving.
+// The caller holds the per-resident lock for this operation.
+type ReclaimTarget struct {
+	Release       ReclaimRelease
+	IdleSince     time.Time
+	OpenWorkspace func(context.Context) (ReclaimWorkspace, error)
+	MarkActivity  func()
+	HasBackup     func() bool
+	BeginSave     func(kind string) error
+	MarkReleasing func() error
+	NotifyPaused  func()
+}
 
 // Reclaimer prepares and releases a workspace while Sandbox holds its resident lock.
 type Reclaimer struct {
@@ -19,7 +48,7 @@ type Reclaimer struct {
 	Keep    func() int
 }
 
-func (r Reclaimer) ReclaimLocked(ctx context.Context, target sandboxapi.ReclaimTarget, automatic bool) error {
+func (r Reclaimer) ReclaimLocked(ctx context.Context, target ReclaimTarget, automatic bool) error {
 	workspace, err := target.OpenWorkspace(ctx)
 	if err != nil {
 		return err
@@ -78,7 +107,7 @@ func (r Reclaimer) ReclaimLocked(ctx context.Context, target sandboxapi.ReclaimT
 
 // FinishSavedReleaseLocked retries a durable release that may be halfway through
 // deleting a provider workload. It finishes that Stop before freeing capacity.
-func (r Reclaimer) FinishSavedReleaseLocked(ctx context.Context, release sandboxapi.ReclaimRelease, verify func(context.Context) error) error {
+func (r Reclaimer) FinishSavedReleaseLocked(ctx context.Context, release ReclaimRelease, verify func(context.Context) error) error {
 	if err := verify(ctx); err != nil {
 		return err
 	}

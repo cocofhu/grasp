@@ -1,5 +1,15 @@
 package api
 
+import "time"
+
+// SandboxLimits holds the effective settings for project allocation and Agent turns.
+type SandboxLimits struct {
+	IdleTTL          time.Duration
+	MaxSandboxes     int
+	MemoryMB         int
+	AgentIdleTimeout time.Duration
+}
+
 const (
 	KeySandboxIdleTTLMin = "sandbox_idle_ttl_minutes"
 	KeyMaxSandboxes      = "max_sandboxes"

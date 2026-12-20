@@ -17,7 +17,7 @@ This page walks through Grasp by code module. For the overall split and connecti
 
 Cross-module transactions belong in app-layer units of work registered in `server/architecture.json`. Module stores use `database.Handle` to access the caller's transaction. The guard identifies participating modules from table types passed to GORM methods, table struct literals, GORM `Table` names, and calls that pass the transaction or a `database.WithTx` context to another module. Reading fields from a caller-supplied record does not add a participant. The check has two blind spots. It does not expand helpers in the same module or parse table names in `Exec` or `Raw` SQL.
 
-Each module defines and registers its own tables. `serverschema.Tables` collects them at startup. The architecture checks verify the declaring package and reject gateway imports, including indirect paths, from projects, Git comparisons, queue operations, model selection, references and handoff. A session adapter connects these operations to the resident sandbox.
+Each module defines and registers its own tables. `serverschema.Tables` collects them at startup. The architecture checks verify the declaring package and reject gateway imports, including indirect paths, from every domain package and from queue operations, model selection, references and handoff. The session and sandbox adapters supply the runtime operations these packages need.
 
 ### HTTP contracts {#http-contract}
 

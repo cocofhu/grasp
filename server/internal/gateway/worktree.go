@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	hostingapi "github.com/cocofhu/grasp/internal/codehosting/api"
 	"github.com/cocofhu/grasp/internal/worktree"
 )
 
@@ -107,7 +108,7 @@ func (s *Sandbox) MergeWorktree(ctx context.Context, pair worktree.Pair, review 
 
 // RefreshProjectGit installs only the per-repository Git catalog. It does not
 // restart the guest, change chat configuration, or place credentials in a tree.
-func (s *Sandbox) RefreshProjectGit(ctx context.Context, credentials []GitCredential) error {
+func (s *Sandbox) RefreshProjectGit(ctx context.Context, credentials []hostingapi.GitCredential) error {
 	files, err := gitCatalogFiles(credentials)
 	if err != nil {
 		return err

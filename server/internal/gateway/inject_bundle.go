@@ -15,6 +15,8 @@ import (
 	"time"
 
 	"github.com/rs/zerolog/log"
+
+	hostingapi "github.com/cocofhu/grasp/internal/codehosting/api"
 )
 
 // DefaultInjectBundleTTL is how long a published ConfigHome .tgz stays downloadable.
@@ -162,7 +164,7 @@ func PackConfigHomeTarGz(hostDir string) ([]byte, error) {
 
 // packGitInjectBundle carries the Git catalog (an empty one included) as
 // root-only files, so startup.sh never falls back to ambient credentials.
-func packGitInjectBundle(credentials []GitCredential) ([]byte, error) {
+func packGitInjectBundle(credentials []hostingapi.GitCredential) ([]byte, error) {
 	var buf bytes.Buffer
 	gz := gzip.NewWriter(&buf)
 	tw := tar.NewWriter(gz)
@@ -220,7 +222,7 @@ type gitCatalogFile struct {
 
 // gitCatalogFiles validates and normalizes the credential catalog sent to a
 // sandbox.
-func gitCatalogFiles(credentials []GitCredential) ([]gitCatalogFile, error) {
+func gitCatalogFiles(credentials []hostingapi.GitCredential) ([]gitCatalogFile, error) {
 	type catalogEntry struct {
 		Index     int    `json:"index"`
 		ID        string `json:"id"`
@@ -240,7 +242,7 @@ func gitCatalogFiles(credentials []GitCredential) ([]gitCatalogFile, error) {
 	}
 	for i, credential := range credentials {
 		switch credential.Kind {
-		case RepoCredentialGitHubHTTPS, RepoCredentialGitLabHTTPS, RepoCredentialSSH:
+		case hostingapi.CredentialGitHubHTTPS, hostingapi.CredentialGitLabHTTPS, hostingapi.CredentialSSH:
 		default:
 			return nil, fmt.Errorf("invalid git credential kind at index %d", i)
 		}
@@ -249,7 +251,7 @@ func gitCatalogFiles(credentials []GitCredential) ([]gitCatalogFile, error) {
 		}
 		catalog = append(catalog, catalogEntry{i, credential.ID, credential.Name, credential.Kind, credential.Scope, credential.Preferred, credential.Login})
 		secret := credential.Secret
-		if credential.Kind != RepoCredentialSSH {
+		if credential.Kind != hostingapi.CredentialSSH {
 			secret = strings.TrimSpace(secret)
 		}
 		appendFile(fmt.Sprintf("%d.secret", i), secret)

@@ -5,7 +5,6 @@ import (
 	"io"
 
 	"github.com/cocofhu/grasp/internal/gateway"
-	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/api/record"
 )
 
@@ -47,10 +46,6 @@ func (s *Service) invokeConversationDestroyHook(id uint) {
 		fn(id)
 	}
 }
-
-// ErrConversationSandboxGone means the stopped sandbox resource no longer exists, so
-// its workspace must come from the backup archive.
-var ErrConversationSandboxGone = sandboxapi.ErrConversationSandboxGone
 
 // conversationHandle returns an SSH handle to a running project sandbox.
 func (s *Service) conversationHandle(ctx context.Context, id uint) (*gateway.Sandbox, error) {

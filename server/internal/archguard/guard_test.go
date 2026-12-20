@@ -138,7 +138,7 @@ func inspect(t *testing.T, root string, m manifest, tables []tableInfo, patterns
 	findings = append(findings, moduleAPIWidths(root, pkgs)...)
 	findings = append(findings, m.inspectSeams(root, pkgs, files, owners)...)
 	findings = append(findings, m.inspectPluginImports(root, pkgs, plugins)...)
-	findings = append(findings, inspectSessionSandboxBoundary(pkgs)...)
+	findings = append(findings, inspectGatewayBoundary(pkgs, m.packagesInLayer(root, pkgs, owners, "domain"))...)
 	return findings
 }
 
@@ -160,7 +160,7 @@ func (m manifest) inspectPackages(root string, pkgs []*packages.Package, owners 
 	}
 	// A production import of a testkit package is invalid even if it only
 	// imports the package for its side effects.
-	testkits := m.testkitPackages(root, pkgs, owners)
+	testkits := m.packagesInLayer(root, pkgs, owners, "testkit")
 	used := make(usedDependencies)
 	for _, pkg := range pkgs {
 		info := pkg.TypesInfo
@@ -202,17 +202,17 @@ func (m manifest) inspectPackages(root string, pkgs []*packages.Package, owners 
 	return findings
 }
 
-func (m manifest) testkitPackages(root string, pkgs []*packages.Package, owners ownership) map[string]string {
-	testkits := make(map[string]string)
+func (m manifest) packagesInLayer(root string, pkgs []*packages.Package, owners ownership, layer string) map[string]string {
+	inLayer := make(map[string]string)
 	for _, pkg := range pkgs {
 		for _, filename := range pkg.GoFiles {
 			name := owners.files[within(root, filename)]
-			if m.Modules[name].Layer == "testkit" {
-				testkits[pkg.PkgPath] = name
+			if m.Modules[name].Layer == layer {
+				inLayer[pkg.PkgPath] = name
 			}
 		}
 	}
-	return testkits
+	return inLayer
 }
 
 func (m manifest) inspectFileReferences(scan transactionScan, filename string, file *ast.File, report func(finding), used usedDependencies) {

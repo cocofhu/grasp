@@ -6,13 +6,27 @@ import (
 
 	"github.com/cocofhu/grasp/internal/gateway"
 	"github.com/cocofhu/grasp/internal/prompts"
-	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 )
+
+// Removal describes the Sandbox record and its operations during one deletion.
+type Removal struct {
+	Name             string
+	Busy             func() bool
+	ArchiveWorkspace func(context.Context)
+	BeginCleanup     func() error
+	CloseAndArchive  func(context.Context)
+	MarkReleased     func() error
+	Prune            func(context.Context) error
+	CleanupFailure   func(error, bool) error
+	NotifySessions   func()
+	Delete           func() error
+	Complete         func()
+}
 
 // Remover coordinates releasing the workload and removing its Sandbox record.
 type Remover struct {
 	LockResident     func(context.Context, uint) (func(), error)
-	Load             func(uint) (sandboxapi.Removal, error)
+	Load             func(uint) (Removal, error)
 	Gateway          func() *gateway.Manager
 	WorkloadReleased func(string) bool
 }

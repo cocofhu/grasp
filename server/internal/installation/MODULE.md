@@ -13,7 +13,7 @@ Installation owns the singleton profile and the `settings` table. It resolves th
 - [Private store](internal/store) reads and writes Installation and Setting rows with the shared database handle.
 - TokenLedger supplies usage totals. Reporting reads the price table through Installation and owns price validation and calculations.
 
-Environment settings take precedence over stored settings. Invalid or missing stored values fall back to configuration. Updates validate the entire patch before writing all supplied, unlocked settings and brand values in one transaction. Runtime setters run only after a successful commit. The [schema](schema/tables.go) declares the profile and settings tables.
+Environment settings take precedence over stored settings. Invalid or missing stored values fall back to configuration. Updates validate the entire patch before writing all supplied, unlocked settings and brand values in one transaction. After a successful commit the settings service sends the complete [sandbox limits](api/settings.go) to the bound runtime. The runtime applies capacity, memory and timeout settings. The [schema](schema/tables.go) declares the profile and settings tables.
 
 The Gin router owns authorization and drain behavior. The OpenAPI file covers `GET /api/settings`, `PUT /api/settings` and `GET/PUT/PATCH /api/installation`. The profile-reader contract runs against the SQLite implementation and the fixture in [installationtest](installationtest). Run the module tests with `go test ./internal/installation/...`.
 

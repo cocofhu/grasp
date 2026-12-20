@@ -103,3 +103,12 @@ type exportReader struct {
 }
 
 func (r *exportReader) Close() error { r.closeSource(); return r.PipeReader.Close() }
+
+// ArtifactReader binds file reads to an existing sandbox without waking it.
+func (m *Manager) ArtifactReader(ctx context.Context, name string) (func(context.Context, string) (io.ReadCloser, error), error) {
+	sb, err := m.AttachNoEnsure(ctx, name)
+	if err != nil {
+		return nil, err
+	}
+	return sb.OpenArtifactFile, nil
+}

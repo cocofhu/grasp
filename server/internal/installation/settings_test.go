@@ -10,17 +10,14 @@ import (
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/internal/gateway"
 	"github.com/cocofhu/grasp/internal/installation/api"
 )
 
 type fakeSbxTuner struct {
-	idleTTL time.Duration
-	max     int
+	api.SandboxLimits
 }
 
-func (f *fakeSbxTuner) SetIdleTTL(ttl time.Duration) { f.idleTTL = ttl }
-func (f *fakeSbxTuner) SetMaxSandboxes(n int)        { f.max = n }
+func (f *fakeSbxTuner) ApplySandboxLimits(limits api.SandboxLimits) { f.SandboxLimits = limits }
 
 func TestSettingsServiceEffectiveAndUpdate(t *testing.T) {
 	db, err := databasetest.OpenSQLite(":memory:")
@@ -51,13 +48,13 @@ func TestSettingsServiceEffectiveAndUpdate(t *testing.T) {
 	if len(updated) != 4 {
 		t.Fatalf("updated: %d", len(updated))
 	}
-	if sbx.max != 8 || sbx.idleTTL != 45*time.Minute {
+	if sbx.MaxSandboxes != 8 || sbx.IdleTTL != 45*time.Minute {
 		t.Fatalf("apply: sbx=%+v", sbx)
 	}
-	if got := gateway.DefaultMemoryMB(); got != 12288 {
+	if got := sbx.MemoryMB; got != 12288 {
 		t.Fatalf("sandbox memory default: got %d, want 12288", got)
 	}
-	if got := gateway.AgentIdleTimeout(); got != 30*time.Minute {
+	if got := sbx.AgentIdleTimeout; got != 30*time.Minute {
 		t.Fatalf("agent idle: got %s, want 30m", got)
 	}
 	late := NewSettingsService(db, nil, config.GetConfig)
@@ -66,7 +63,7 @@ func TestSettingsServiceEffectiveAndUpdate(t *testing.T) {
 	}
 	lateSbx := &fakeSbxTuner{}
 	late.Bind(lateSbx)
-	if lateSbx.max != 8 || lateSbx.idleTTL != 45*time.Minute {
+	if lateSbx.SandboxLimits != sbx.SandboxLimits {
 		t.Fatalf("bind: sbx=%+v", lateSbx)
 	}
 	svc.apply()
@@ -86,7 +83,7 @@ func TestSettingsServiceEffectiveAndUpdate(t *testing.T) {
 		t.Fatal(err)
 	}
 	svc.apply()
-	if gateway.DefaultMemoryMB() != 0 {
+	if sbx.MemoryMB != 0 {
 		t.Fatal("saved zero did not clear the memory override on update and restart")
 	}
 
@@ -98,10 +95,9 @@ func TestSettingsServiceEnvLocked(t *testing.T) {
 		t.Fatal(err)
 	}
 	config.StoreConfig(&config.Config{Sandbox: config.SandboxConfig{MemoryMB: 4096}})
-	before := gateway.DefaultMemoryMB()
-	t.Cleanup(func() { gateway.SetDefaultMemoryMB(before) })
 	t.Setenv("GRASP_SANDBOX_MEMORY_MB", "4096")
-	svc := NewSettingsService(db, nil, config.GetConfig)
+	sbx := &fakeSbxTuner{}
+	svc := NewSettingsService(db, sbx, config.GetConfig)
 	items := svc.Effective()
 	var locked bool
 	for _, it := range items {
@@ -118,7 +114,7 @@ func TestSettingsServiceEnvLocked(t *testing.T) {
 	if _, err := svc.UpdateWithBrand(map[string]int{api.KeySandboxMemoryMB: 8192}, api.BrandPatch{}); err != nil {
 		t.Fatal(err)
 	}
-	if got := gateway.DefaultMemoryMB(); got != 4096 {
+	if got := sbx.MemoryMB; got != 4096 {
 		t.Fatalf("apply should keep env value, got %d", got)
 	}
 }
@@ -130,14 +126,15 @@ func TestSettingsServiceAgentIdleFromConfigKeepsSeconds(t *testing.T) {
 	}
 	config.StoreConfig(&config.Config{Sandbox: config.SandboxConfig{ChatIdleTimeoutSeconds: 90}})
 	t.Setenv("GRASP_CHAT_IDLE_SEC", "90")
-	svc := NewSettingsService(db, nil, config.GetConfig)
+	sbx := &fakeSbxTuner{}
+	svc := NewSettingsService(db, sbx, config.GetConfig)
 	for _, it := range svc.Effective() {
 		if it.Key == api.KeyAgentIdleMin && (it.Value != 2 || !it.Locked || it.Max != 120) {
 			t.Fatalf("idle item: %+v", it)
 		}
 	}
 	svc.apply()
-	if got := gateway.AgentIdleTimeout(); got != 90*time.Second {
+	if got := sbx.AgentIdleTimeout; got != 90*time.Second {
 		t.Fatalf("agent idle: got %s, want 90s", got)
 	}
 }
@@ -148,14 +145,9 @@ func TestSettingsServiceReadsLiveConfig(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("GRASP_CHAT_IDLE_SEC", "")
-	previousIdle, previousMemory := gateway.AgentIdleTimeout(), gateway.DefaultMemoryMB()
-	t.Cleanup(func() {
-		gateway.SetAgentIdleTimeout(previousIdle)
-		gateway.SetDefaultMemoryMB(previousMemory)
-	})
-
 	current := &config.Config{Sandbox: config.SandboxConfig{ChatIdleTimeoutSeconds: 90}}
-	svc := NewSettingsService(db, nil, func() *config.Config { return current })
+	sbx := &fakeSbxTuner{}
+	svc := NewSettingsService(db, sbx, func() *config.Config { return current })
 	if got := svc.Value(api.KeyAgentIdleMin); got != 2 {
 		t.Fatalf("initial agent idle: got %d minutes, want 2", got)
 	}
@@ -164,7 +156,7 @@ func TestSettingsServiceReadsLiveConfig(t *testing.T) {
 		t.Fatalf("reloaded agent idle: got %d minutes, want 3", got)
 	}
 	svc.apply()
-	if got := gateway.AgentIdleTimeout(); got != 137*time.Second {
+	if got := sbx.AgentIdleTimeout; got != 137*time.Second {
 		t.Fatalf("applied agent idle: got %s, want 137s", got)
 	}
 }

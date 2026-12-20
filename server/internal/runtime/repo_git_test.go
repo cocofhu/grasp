@@ -5,14 +5,15 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/codehosting"
+	hostingapi "github.com/cocofhu/grasp/internal/codehosting/api"
 	"github.com/cocofhu/grasp/internal/envauth"
-	"github.com/cocofhu/grasp/internal/gateway"
 	repositoryapi "github.com/cocofhu/grasp/internal/repositories/api"
 	"github.com/cocofhu/grasp/internal/repositories/api/reporef"
 )
 
-func repoGitTestValue(id string) (GitCredentialValue, bool) {
-	values := map[string]GitCredentialValue{
+func repoGitTestValue(id string) (envauth.GitCredentialValue, bool) {
+	values := map[string]envauth.GitCredentialValue{
 		"gh":      {EnvKey: envauth.EnvGitHubToken, Secret: "gh-secret", Host: "https://github.com", Login: "octocat"},
 		"gl":      {EnvKey: envauth.EnvGitLabToken, Secret: "gl-secret", Host: "https://gitlab.com", Login: "not-github"},
 		"ssh":     {EnvKey: envauth.EnvGitSSHPrivateKey, Secret: "SSH\nPRIVATE KEY", KnownHosts: "github.com ssh-ed25519 AAAA"},
@@ -34,7 +35,7 @@ func TestResolveRepoCredentialsScopesEachRepository(t *testing.T) {
 	if err != nil || len(rows) != 3 {
 		t.Fatalf("rows = %+v, %v", rows, err)
 	}
-	if rows[0].ID != "repo:web" || rows[0].Scope != "https://github.com/team/web" || rows[0].Kind != gateway.RepoCredentialGitHubHTTPS {
+	if rows[0].ID != "repo:web" || rows[0].Scope != "https://github.com/team/web" || rows[0].Kind != hostingapi.CredentialGitHubHTTPS {
 		t.Fatalf("web = %+v", rows[0])
 	}
 	if rows[0].Login != "octocat" || rows[2].Login != "" {
@@ -43,7 +44,7 @@ func TestResolveRepoCredentialsScopesEachRepository(t *testing.T) {
 	if rows[1].ID != "repo:api" || rows[1].Scope != "https://github.com/team/api" || rows[1].Secret != "gh-secret" {
 		t.Fatalf("one credential shared by two repositories = %+v", rows[1])
 	}
-	if rows[2].Kind != gateway.RepoCredentialSSH || rows[2].KnownHosts == "" || !strings.HasPrefix(rows[2].Scope, "ssh://") && !strings.Contains(rows[2].Scope, "github.com") {
+	if rows[2].Kind != hostingapi.CredentialSSH || rows[2].KnownHosts == "" || !strings.HasPrefix(rows[2].Scope, "ssh://") && !strings.Contains(rows[2].Scope, "github.com") {
 		t.Fatalf("ssh = %+v", rows[2])
 	}
 }
@@ -54,14 +55,14 @@ func TestResolveRepoCredentialsFailsClosed(t *testing.T) {
 		repo RepoCredential
 		want error
 	}{
-		{"gone", RepoCredential{Repo: "r", URL: "https://github.com/a/b", CredentialID: "gone"}, ErrRepoCredentialMissing},
-		{"model key", RepoCredential{Repo: "r", URL: "https://github.com/a/b", CredentialID: "model"}, ErrRepoCredentialMissing},
-		{"blank secret", RepoCredential{Repo: "r", URL: "https://github.com/a/b", CredentialID: "empty"}, ErrRepoCredentialMissing},
-		{"token newline", RepoCredential{Repo: "r", URL: "https://github.com/a/b", CredentialID: "newline"}, ErrRepoCredentialToken},
-		{"ssh on https", RepoCredential{Repo: "r", URL: "https://github.com/a/b", CredentialID: "ssh"}, ErrRepoCredentialProtocol},
-		{"token on ssh", RepoCredential{Repo: "r", URL: "git@github.com:a/b.git", CredentialID: "gh"}, ErrRepoCredentialProtocol},
-		{"other host", RepoCredential{Repo: "r", URL: "https://gitlab.com/a/b", CredentialID: "gh"}, ErrRepoCredentialHost},
-		{"downgrade", RepoCredential{Repo: "r", URL: "http://github.com/a/b", CredentialID: "gh"}, ErrRepoCredentialHost},
+		{"gone", RepoCredential{Repo: "r", URL: "https://github.com/a/b", CredentialID: "gone"}, codehosting.ErrRepoCredentialMissing},
+		{"model key", RepoCredential{Repo: "r", URL: "https://github.com/a/b", CredentialID: "model"}, codehosting.ErrRepoCredentialMissing},
+		{"blank secret", RepoCredential{Repo: "r", URL: "https://github.com/a/b", CredentialID: "empty"}, codehosting.ErrRepoCredentialMissing},
+		{"token newline", RepoCredential{Repo: "r", URL: "https://github.com/a/b", CredentialID: "newline"}, codehosting.ErrRepoCredentialToken},
+		{"ssh on https", RepoCredential{Repo: "r", URL: "https://github.com/a/b", CredentialID: "ssh"}, codehosting.ErrRepoCredentialProtocol},
+		{"token on ssh", RepoCredential{Repo: "r", URL: "git@github.com:a/b.git", CredentialID: "gh"}, codehosting.ErrRepoCredentialProtocol},
+		{"other host", RepoCredential{Repo: "r", URL: "https://gitlab.com/a/b", CredentialID: "gh"}, codehosting.ErrRepoCredentialHost},
+		{"downgrade", RepoCredential{Repo: "r", URL: "http://github.com/a/b", CredentialID: "gh"}, codehosting.ErrRepoCredentialHost},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -71,28 +72,28 @@ func TestResolveRepoCredentialsFailsClosed(t *testing.T) {
 			}
 		})
 	}
-	if err := CheckRepoCredential("https://github.com/a/b", "gh", nil); !errors.Is(err, ErrRepoCredentialMissing) {
+	if err := codehosting.CheckRepoCredential("https://github.com/a/b", "gh", nil); !errors.Is(err, codehosting.ErrRepoCredentialMissing) {
 		t.Fatalf("missing resolver = %v", err)
 	}
 }
 
 func TestGitCredentialHostConstrainsRepositoryURL(t *testing.T) {
 	for _, host := range []string{"https://git.internal:8443", "http://git.internal:8080"} {
-		resolve := func(string) (GitCredentialValue, bool) {
-			return GitCredentialValue{EnvKey: envauth.EnvGitLabToken, Secret: "private-token", Host: host}, true
+		resolve := func(string) (envauth.GitCredentialValue, bool) {
+			return envauth.GitCredentialValue{EnvKey: envauth.EnvGitLabToken, Secret: "private-token", Host: host}, true
 		}
-		if err := CheckRepoCredential(host+"/team/repo.git", "gl", resolve); err != nil {
+		if err := codehosting.CheckRepoCredential(host+"/team/repo.git", "gl", resolve); err != nil {
 			t.Fatalf("%s: %v", host, err)
 		}
 		for _, url := range []string{"https://other.example/team/repo", "https://git.internal:8444/team/repo"} {
-			if err := CheckRepoCredential(url, "gl", resolve); err == nil {
+			if err := codehosting.CheckRepoCredential(url, "gl", resolve); err == nil {
 				t.Fatalf("%s escaped the credential host %s", url, host)
 			}
 		}
 	}
 	for _, host := range []string{"", "https://user:token@host"} {
-		if err := CheckRepoCredential("https://host/team/repo", "gl", func(string) (GitCredentialValue, bool) {
-			return GitCredentialValue{EnvKey: envauth.EnvGitLabToken, Secret: "private-token", Host: host}, true
+		if err := codehosting.CheckRepoCredential("https://host/team/repo", "gl", func(string) (envauth.GitCredentialValue, bool) {
+			return envauth.GitCredentialValue{EnvKey: envauth.EnvGitLabToken, Secret: "private-token", Host: host}, true
 		}); err == nil {
 			t.Fatalf("credential host %q accepted", host)
 		}

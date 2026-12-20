@@ -4,14 +4,16 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+
+	hostingapi "github.com/cocofhu/grasp/internal/codehosting/api"
 )
 
-func selectedGitCatalog() []GitCredential {
-	return []GitCredential{
-		{ID: "team", Kind: RepoCredentialGitHubHTTPS, Secret: "synthetic-team-token", Preferred: true, Login: "octocat"},
-		{ID: "repository", Kind: RepoCredentialGitHubHTTPS, Scope: "https://github.com/example/repository.git", Secret: "synthetic-repository-token"},
-		{ID: "gitlab", Kind: RepoCredentialGitLabHTTPS, Scope: "git.example.com", Secret: "synthetic-gitlab-token"},
-		{ID: "ssh", Kind: RepoCredentialSSH, Scope: "ssh.example.com", Secret: "synthetic-private-key\n", KnownHosts: "ssh.example.com ssh-ed25519 SYNTHETIC\n"},
+func selectedGitCatalog() []hostingapi.GitCredential {
+	return []hostingapi.GitCredential{
+		{ID: "team", Kind: hostingapi.CredentialGitHubHTTPS, Secret: "synthetic-team-token", Preferred: true, Login: "octocat"},
+		{ID: "repository", Kind: hostingapi.CredentialGitHubHTTPS, Scope: "https://github.com/example/repository.git", Secret: "synthetic-repository-token"},
+		{ID: "gitlab", Kind: hostingapi.CredentialGitLabHTTPS, Scope: "git.example.com", Secret: "synthetic-gitlab-token"},
+		{ID: "ssh", Kind: hostingapi.CredentialSSH, Scope: "ssh.example.com", Secret: "synthetic-private-key\n", KnownHosts: "ssh.example.com ssh-ed25519 SYNTHETIC\n"},
 	}
 }
 
@@ -80,20 +82,20 @@ func TestGitCatalogEmptySurvivesTransport(t *testing.T) {
 	if len(files) != 1 || strings.TrimSpace(files["git/manifest.json"]) != "[]" {
 		t.Fatal("an empty catalog must still send a clearing manifest")
 	}
-	for _, credential := range []GitCredential{
+	for _, credential := range []hostingapi.GitCredential{
 		{ID: "bad", Kind: "unknown", Secret: "synthetic"},
-		{ID: "empty", Kind: RepoCredentialGitHubHTTPS, Secret: " \n"},
+		{ID: "empty", Kind: hostingapi.CredentialGitHubHTTPS, Secret: " \n"},
 	} {
-		if _, err := packGitInjectBundle([]GitCredential{credential}); err == nil {
+		if _, err := packGitInjectBundle([]hostingapi.GitCredential{credential}); err == nil {
 			t.Fatal("invalid selected credential must not be silently dropped")
 		}
 	}
 }
 
 func TestGitCatalogMetadataCannotChangeFilePaths(t *testing.T) {
-	credentials := []GitCredential{
-		{ID: "../../outside", Name: "../account", Kind: RepoCredentialGitHubHTTPS, Secret: "  selected-token \n"},
-		{ID: "ssh", Kind: RepoCredentialSSH, Secret: "private-key", KnownHosts: "selected-host ssh-ed25519 SYNTHETIC"},
+	credentials := []hostingapi.GitCredential{
+		{ID: "../../outside", Name: "../account", Kind: hostingapi.CredentialGitHubHTTPS, Secret: "  selected-token \n"},
+		{ID: "ssh", Kind: hostingapi.CredentialSSH, Secret: "private-key", KnownHosts: "selected-host ssh-ed25519 SYNTHETIC"},
 	}
 	files, err := gitCatalogFiles(credentials)
 	if err != nil {
@@ -147,14 +149,14 @@ func TestSharedSandboxFingerprintIncludesEveryGitAuthorizationChoice(t *testing.
 	}
 	for name, change := range cases {
 		t.Run(name, func(t *testing.T) {
-			spec := Spec{GitCredentials: append([]GitCredential(nil), base.GitCredentials...)}
+			spec := Spec{GitCredentials: append([]hostingapi.GitCredential(nil), base.GitCredentials...)}
 			change(&spec)
 			if SpecFingerprint(spec) == want {
 				t.Fatal("authorization change must trigger sandbox reinitialization")
 			}
 		})
 	}
-	relabeled := Spec{GitCredentials: append([]GitCredential(nil), base.GitCredentials...)}
+	relabeled := Spec{GitCredentials: append([]hostingapi.GitCredential(nil), base.GitCredentials...)}
 	relabeled.GitCredentials[0].Login = "someone-else"
 	if SpecFingerprint(relabeled) != want {
 		t.Fatal("a GitHub CLI account label alone must not reinitialize the sandbox")

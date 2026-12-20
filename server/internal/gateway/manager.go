@@ -135,7 +135,7 @@ type Spec struct {
 	// GitCredentials is the complete Git catalog for this sandbox, resolved
 	// from the bound repositories. An empty catalog still owns transport: Git
 	// identity never comes from Env.
-	GitCredentials []GitCredential
+	GitCredentials []hostingapi.GitCredential
 	// Language is the language of the Agent the sandbox serves; the runtime
 	// writes its own words for that Agent and its user in it.
 	Language lang.Tag
@@ -156,16 +156,6 @@ func (spec Spec) runtimeEnv() map[string]string {
 	env[EnvAgentLanguage] = string(lang.OrDefault(spec.Language))
 	return env
 }
-
-// Repo credential kinds understood by the Agent Git catalog and startup.sh.
-const (
-	RepoCredentialGitHubHTTPS = hostingapi.CredentialGitHubHTTPS
-	RepoCredentialGitLabHTTPS = hostingapi.CredentialGitLabHTTPS
-	RepoCredentialSSH         = hostingapi.CredentialSSH
-)
-
-// GitCredential is delivered to the Agent as a root-only credential file.
-type GitCredential = hostingapi.GitCredential
 
 // SSHInjectStagingDir is the in-sandbox destination for the SSH file inject
 // bundle. startup.sh applies these files to ~/.ssh before configure_git_credentials.
@@ -588,7 +578,7 @@ type injectPlan struct {
 func (p injectPlan) ok() bool { return len(p.parts) > 0 || p.runtimeURL != "" }
 
 // prepareMultiInject publishes the complete input set under one bearer token.
-func (m *Manager) prepareMultiInject(configHome, configRoot string, gitCredentials []GitCredential, runtime []byte) (plan injectPlan, err error) {
+func (m *Manager) prepareMultiInject(configHome, configRoot string, gitCredentials []hostingapi.GitCredential, runtime []byte) (plan injectPlan, err error) {
 	if m.bundles == nil {
 		return plan, fmt.Errorf("sandbox inject store is unavailable")
 	}

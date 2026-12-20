@@ -7,9 +7,9 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/models"
-	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/api/record"
 	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox/api/storage"
+	"github.com/cocofhu/grasp/internal/sandboxops"
 )
 
 // Reclaim saves one successful recovery point before releasing any runtime
@@ -56,7 +56,7 @@ func (s *Service) reclaimLocked(ctx context.Context, id uint, automatic bool) er
 	return s.reclaimWithGuest(ctx, s.reclaimTarget(id, row), automatic)
 }
 
-func (s *Service) reclaimTarget(id uint, row *sandboxrecord.Resident) sandboxapi.ReclaimTarget {
+func (s *Service) reclaimTarget(id uint, row *sandboxrecord.Resident) sandboxops.ReclaimTarget {
 	records := sandboxrecords.NewRecords(s.db)
 	release := s.reclaimRelease(id, row)
 	release.RecordStopped = func() error {
@@ -66,15 +66,15 @@ func (s *Service) reclaimTarget(id uint, row *sandboxrecord.Resident) sandboxapi
 		row.Status = models.SandboxStatusStopped
 		return nil
 	}
-	return sandboxapi.ReclaimTarget{
+	return sandboxops.ReclaimTarget{
 		Release:   release,
 		IdleSince: s.modelIdleSince(row),
-		OpenWorkspace: func(ctx context.Context) (sandboxapi.ReclaimWorkspace, error) {
+		OpenWorkspace: func(ctx context.Context) (sandboxops.ReclaimWorkspace, error) {
 			sb, err := s.conversationHandle(ctx, id)
 			if err != nil {
-				return sandboxapi.ReclaimWorkspace{}, err
+				return sandboxops.ReclaimWorkspace{}, err
 			}
-			return sandboxapi.ReclaimWorkspace{
+			return sandboxops.ReclaimWorkspace{
 				Activity: sb.RuntimeActivity,
 				Save:     func(ctx context.Context) error { return s.saveWorkspace(ctx, row, sb) },
 				Archive:  func(ctx context.Context) { s.archiveWorkspaceChanges(ctx, row, sb) },
@@ -106,8 +106,8 @@ func (s *Service) reclaimTarget(id uint, row *sandboxrecord.Resident) sandboxapi
 	}
 }
 
-func (s *Service) reclaimRelease(id uint, row *sandboxrecord.Resident) sandboxapi.ReclaimRelease {
-	return sandboxapi.ReclaimRelease{
+func (s *Service) reclaimRelease(id uint, row *sandboxrecord.Resident) sandboxops.ReclaimRelease {
+	return sandboxops.ReclaimRelease{
 		Name:          row.Name,
 		RecordFailure: func(ctx context.Context, err error) { s.recordReclaimFailure(ctx, row, err) },
 		Teardown:      func() { s.teardownLive(id) },

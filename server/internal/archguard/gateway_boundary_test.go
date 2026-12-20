@@ -2,6 +2,7 @@ package archguard
 
 import (
 	"go/ast"
+	"maps"
 	"path"
 	"slices"
 	"strings"
@@ -19,8 +20,8 @@ const (
 	gatewayPackage  = coreImportPrefix + "internal/gateway"
 )
 
-// The session adapter owns gateway integration. Git and conversation use cases need only their specific ports.
-func inspectSessionSandboxBoundary(packages []*packages.Package) []finding {
+// Domain packages and runtime-independent use cases cannot reach the sandbox gateway.
+func inspectGatewayBoundary(packages []*packages.Package, domains map[string]string) []finding {
 	imports := make(map[string][]string)
 	for _, pkg := range packages {
 		for dep := range pkg.Imports {
@@ -39,10 +40,11 @@ func inspectSessionSandboxBoundary(packages []*packages.Package) []finding {
 			}
 		}
 	}
-	for _, start := range []string{
-		projectsPackage, changesPackage, changesPackage + "/api/capture", queuePackage, wirePackage,
-		opsPackage, opsPackage + "/references", opsPackage + "/selection", opsPackage + "/handoff",
-	} {
+	starts := append(slices.Sorted(maps.Keys(domains)),
+		queuePackage, wirePackage,
+		opsPackage, opsPackage+"/references", opsPackage+"/selection", opsPackage+"/handoff",
+	)
+	for _, start := range starts {
 		if route := sandboxGatewayRoute(imports, start); len(route) > 0 {
 			findings = append(findings, finding{location: strings.TrimPrefix(start, coreImportPrefix), detail: "business package reaches sandbox gateway management: " + strings.Join(route, " -> ")})
 		}
@@ -73,10 +75,10 @@ func sandboxGatewayRoute(imports map[string][]string, start string) []string {
 	return nil
 }
 
-func TestSessionSandboxBoundary(t *testing.T) {
+func TestGatewayBoundary(t *testing.T) {
 	runtime := coreImportPrefix + "internal/runtime"
 	port := coreImportPrefix + "internal/conversation/api"
-	preview := coreImportPrefix + "internal/sandbox/api/previewbinding"
+	preview := coreImportPrefix + "internal/sandbox/api"
 	for _, tc := range []struct {
 		name    string
 		start   string
@@ -102,13 +104,31 @@ func TestSessionSandboxBoundary(t *testing.T) {
 }
 
 // A package loaded without packages.NeedImports must not pass the guard.
-func TestSessionBoundaryRequiresLoadedImports(t *testing.T) {
+func TestGatewayBoundaryRequiresLoadedImports(t *testing.T) {
+	domains := map[string]string{projectsPackage: "projects"}
 	p := &packages.Package{PkgPath: projectsPackage, Syntax: []*ast.File{{Imports: []*ast.ImportSpec{{}}}}}
-	if issues := inspectSessionSandboxBoundary([]*packages.Package{p}); len(issues) != 1 || !strings.Contains(issues[0].detail, "did not load") {
+	if issues := inspectGatewayBoundary([]*packages.Package{p}, domains); len(issues) != 1 || !strings.Contains(issues[0].detail, "did not load") {
 		t.Fatalf("expected a missing dependency graph, got %v", issues)
 	}
 	p.Imports = map[string]*packages.Package{gatewayPackage: {}}
-	if issues := inspectSessionSandboxBoundary([]*packages.Package{p}); len(issues) != 1 || !strings.Contains(issues[0].detail, "internal/projects -> internal/gateway") {
+	if issues := inspectGatewayBoundary([]*packages.Package{p}, domains); len(issues) != 1 || !strings.Contains(issues[0].detail, "internal/projects -> internal/gateway") {
 		t.Fatalf("expected a forbidden gateway dependency, got %v", issues)
+	}
+}
+
+// Domain ownership, including subpackages, comes from the manifest rather than a fixed list.
+func TestGatewayBoundaryIncludesNewDomainPackages(t *testing.T) {
+	key := coreImportPrefix + "internal/example/api"
+	adapter := coreImportPrefix + "internal/example/adapter"
+	pkgs := []*packages.Package{
+		{PkgPath: key, Imports: map[string]*packages.Package{adapter: {}}},
+		{PkgPath: adapter, Imports: map[string]*packages.Package{gatewayPackage: {}}},
+	}
+	if issues := inspectGatewayBoundary(pkgs, nil); len(issues) != 0 {
+		t.Fatalf("runtime adapter should be allowed: %v", issues)
+	}
+	issues := inspectGatewayBoundary(pkgs, map[string]string{key: "example"})
+	if len(issues) != 1 || !strings.Contains(issues[0].detail, "internal/example/api -> internal/example/adapter -> internal/gateway") {
+		t.Fatalf("expected a transitive domain dependency: %v", issues)
 	}
 }

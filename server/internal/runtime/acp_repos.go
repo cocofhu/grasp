@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	hostingapi "github.com/cocofhu/grasp/internal/codehosting/api"
+	"github.com/cocofhu/grasp/internal/envauth"
 	"github.com/cocofhu/grasp/internal/gateway"
 	"github.com/cocofhu/grasp/internal/repositories/api/reporef"
 )
@@ -58,7 +59,7 @@ func CloneReposWithRepositoryAuth(repos []reporef.SessionRepo, branches map[stri
 // for owner/repo among the scope's repositories: an exact repository scope
 // beats a host scope; the first equal match wins. A credential that no longer
 // resolves is skipped. Empty means anonymous.
-func GitHubReferenceToken(resolve GitCredentialFunc, repository func(string) (string, string, string, bool), repos []reporef.SessionRepo, owner, repo string) string {
+func GitHubReferenceToken(resolve envauth.GitCredentialFunc, repository func(string) (string, string, string, bool), repos []reporef.SessionRepo, owner, repo string) string {
 	if resolve == nil {
 		return ""
 	}

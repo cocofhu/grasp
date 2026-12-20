@@ -4,8 +4,8 @@ import (
 	"strings"
 
 	"github.com/cocofhu/grasp/internal/codehosting"
+	hostingapi "github.com/cocofhu/grasp/internal/codehosting/api"
 	"github.com/cocofhu/grasp/internal/envauth"
-	"github.com/cocofhu/grasp/internal/gateway"
 	"github.com/cocofhu/grasp/internal/prompts"
 )
 
@@ -20,8 +20,8 @@ type RepoCredential struct {
 // ResolveRepoCredentials resolves each repository's credential, scoped to that
 // repository's URL. A missing or revoked credential is an error; another
 // account is never substituted.
-func ResolveRepoCredentials(repos []RepoCredential, resolve GitCredentialFunc) ([]gateway.GitCredential, error) {
-	out := make([]gateway.GitCredential, 0, len(repos))
+func ResolveRepoCredentials(repos []RepoCredential, resolve envauth.GitCredentialFunc) ([]hostingapi.GitCredential, error) {
+	out := make([]hostingapi.GitCredential, 0, len(repos))
 	for _, repo := range repos {
 		id := strings.TrimSpace(repo.CredentialID)
 		if id == "" {
@@ -36,27 +36,12 @@ func ResolveRepoCredentials(repos []RepoCredential, resolve GitCredentialFunc) (
 	return out, nil
 }
 
-// CheckRepoCredential validates a repository's credential against its URL.
-func CheckRepoCredential(repoURL, credentialID string, resolve GitCredentialFunc) error {
-	return codehosting.CheckRepoCredential(repoURL, credentialID, resolve)
-}
-
-var (
-	ErrRepoCredentialMissing  = codehosting.ErrRepoCredentialMissing
-	ErrRepoCredentialToken    = codehosting.ErrRepoCredentialToken
-	ErrRepoCredentialProtocol = codehosting.ErrRepoCredentialProtocol
-	ErrRepoCredentialHost     = codehosting.ErrRepoCredentialHost
-)
-
-// IsGitAuthorizationEnvKey reports which keys carry global Git authentication.
-func IsGitAuthorizationEnvKey(key string) bool { return envauth.IsGitAuthorizationEnvKey(key) }
-
 // StripGitAuthorizationEnv clears all global Git authentication. Repository
 // credentials reach the sandbox only through its file catalog.
 func StripGitAuthorizationEnv(env, creds map[string]string) {
 	for _, values := range []map[string]string{env, creds} {
 		for key := range values {
-			if IsGitAuthorizationEnvKey(key) {
+			if envauth.IsGitAuthorizationEnvKey(key) {
 				delete(values, key)
 			}
 		}
