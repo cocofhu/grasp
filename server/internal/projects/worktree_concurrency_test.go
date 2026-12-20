@@ -284,20 +284,25 @@ func TestMergeRejectsUninstallableAdditionsBeforePublishing(t *testing.T) {
 				f.git(source, "update-index", "--add", "--cacheinfo", "160000", f.git(source, "rev-parse", "HEAD"), "vendor")
 			}
 			f.git(source, "commit", "-m", "blocked addition")
-			review := f.review(child, "web")
-			if review.Mergeable || !review.PathBlocked || review.Dirty || review.TargetDirty {
-				t.Errorf("blocked addition misreported: %+v", review)
-			}
-			f.merge(child, review, 409)
-			if f.git(target, "rev-parse", "HEAD") != review.TargetSHA || f.git(target, "status", "--porcelain") != "" ||
-				read(t, filepath.Join(target, "price.txt")) != "100\n" {
-				t.Fatal("rejected merge changed target files, index or branch")
-			}
+			f.assertBlockedMerge(child, target)
 			if mode == "empty-directory" {
 				if entries, err := os.ReadDir(filepath.Join(target, "vendor")); err != nil || len(entries) != 0 {
 					t.Fatalf("empty directory changed: %v %v", entries, err)
 				}
 			}
 		})
+	}
+}
+
+func (f *fixture) assertBlockedMerge(child api.Space, target string) {
+	f.t.Helper()
+	review := f.review(child, "web")
+	if review.Mergeable || !review.PathBlocked || review.Dirty || review.TargetDirty {
+		f.t.Errorf("blocked addition misreported: %+v", review)
+	}
+	f.merge(child, review, 409)
+	if f.git(target, "rev-parse", "HEAD") != review.TargetSHA || f.git(target, "status", "--porcelain") != "" ||
+		read(f.t, filepath.Join(target, "price.txt")) != "100\n" {
+		f.t.Fatal("rejected merge changed target files, index or branch")
 	}
 }
