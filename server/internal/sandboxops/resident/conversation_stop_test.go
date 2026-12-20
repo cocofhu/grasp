@@ -11,8 +11,8 @@ import (
 	"gorm.io/gorm"
 
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
-	"github.com/cocofhu/grasp/internal/conversation/api"
-	"github.com/cocofhu/grasp/internal/conversation/api/storage"
+	conversationapi "github.com/cocofhu/grasp/internal/conversation/api"
+	conversationrecords "github.com/cocofhu/grasp/internal/conversation/api/storage"
 	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
 	"github.com/cocofhu/grasp/internal/gateway"
 	"github.com/cocofhu/grasp/internal/gateway/sandboxtest"
@@ -21,8 +21,8 @@ import (
 	"github.com/cocofhu/grasp/internal/sandboxops/archive"
 )
 
-func fixtureBinding(row *conversationschema.Conversation) api.ChatBinding {
-	return storage.BindingFor((*api.Session)(row))
+func fixtureBinding(row *conversationschema.Conversation) conversationapi.ChatBinding {
+	return conversationrecords.BindingFor((*conversationapi.Session)(row))
 }
 
 // workspaceExec stands in for tar inside the guest.

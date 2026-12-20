@@ -7,7 +7,7 @@ import (
 
 	artifactapi "github.com/cocofhu/grasp/internal/artifact/api"
 	conversationapi "github.com/cocofhu/grasp/internal/conversation/api"
-	conversation "github.com/cocofhu/grasp/internal/conversation/api/storage"
+	conversationrecords "github.com/cocofhu/grasp/internal/conversation/api/storage"
 	"github.com/cocofhu/grasp/internal/database"
 )
 
@@ -19,7 +19,7 @@ type FileDelivery struct {
 }
 
 func NewFileDelivery(db *gorm.DB) *FileDelivery {
-	return &FileDelivery{db: database.NewHandle(db), conversation: conversation.NewFileDeliveryReplies(db)}
+	return &FileDelivery{db: database.NewHandle(db), conversation: conversationrecords.NewFileDeliveryReplies(db)}
 }
 
 func (s *FileDelivery) CommitDelivery(ctx context.Context, target artifactapi.DeliveryTarget, file artifactapi.Attachment, receipt artifactapi.DeliveryReceiptWriter) (bool, error) {

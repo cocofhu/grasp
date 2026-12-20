@@ -9,12 +9,12 @@ import (
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
-	"github.com/cocofhu/grasp/internal/sandbox/api/storage"
+	sandboxstorage "github.com/cocofhu/grasp/internal/sandbox/api/storage"
 )
 
 type previewRecords struct {
 	sessions  conversationapi.PreviewSessions
-	residents storage.Inventory
+	residents sandboxstorage.Inventory
 }
 
 func (s *previewRecords) binding(sessionID, user string) (sandboxapi.PreviewBinding, conversationapi.ChatBinding, bool) {

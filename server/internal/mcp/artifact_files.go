@@ -3,19 +3,19 @@ package mcp
 import (
 	"context"
 
-	"github.com/cocofhu/grasp/internal/artifact/api"
+	artifactapi "github.com/cocofhu/grasp/internal/artifact/api"
 	"github.com/cocofhu/grasp/internal/models"
 )
 
 var _ ArtifactFiles = mcpFiles{}
 
 type mcpFiles struct {
-	delivery   api.Delivery
-	attachment func(api.Attachment) models.ArtifactAttachment
+	delivery   artifactapi.Delivery
+	attachment func(artifactapi.Attachment) models.ArtifactAttachment
 }
 
 // NewArtifactFiles adapts artifact delivery to MCP attachment values.
-func NewArtifactFiles(delivery api.Delivery, attachment func(api.Attachment) models.ArtifactAttachment) ArtifactFiles {
+func NewArtifactFiles(delivery artifactapi.Delivery, attachment func(artifactapi.Attachment) models.ArtifactAttachment) ArtifactFiles {
 	return mcpFiles{delivery: delivery, attachment: attachment}
 }
 

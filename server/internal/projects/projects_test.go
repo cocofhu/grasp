@@ -26,7 +26,7 @@ import (
 	"github.com/cocofhu/grasp/internal/gateway"
 	"github.com/cocofhu/grasp/internal/projects"
 	"github.com/cocofhu/grasp/internal/projects/api"
-	"github.com/cocofhu/grasp/internal/projects/schema"
+	projectschema "github.com/cocofhu/grasp/internal/projects/schema"
 	repositoryapi "github.com/cocofhu/grasp/internal/repositories/api"
 	"github.com/cocofhu/grasp/internal/repositories/api/reporef"
 	"github.com/cocofhu/grasp/internal/worktree"
@@ -74,7 +74,7 @@ func projectDB(t *testing.T) *gorm.DB {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = sqlDB.Close() })
-	if err := db.AutoMigrate(schema.Tables()...); err != nil {
+	if err := db.AutoMigrate(projectschema.Tables()...); err != nil {
 		t.Fatal(err)
 	}
 	return db

@@ -12,7 +12,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	conversationapi "github.com/cocofhu/grasp/internal/conversation/api"
-	conversation "github.com/cocofhu/grasp/internal/conversation/api/storage"
+	conversationrecords "github.com/cocofhu/grasp/internal/conversation/api/storage"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
 )
@@ -96,7 +96,7 @@ func (s *Service) finishClose(ctx context.Context, pending *conversationapi.Sess
 		if s.env == nil {
 			return errors.New("project runtime unavailable")
 		}
-		if err := s.env.CloseChat(ctx, conversation.BindingFor(row)); err != nil {
+		if err := s.env.CloseChat(ctx, conversationrecords.BindingFor(row)); err != nil {
 			stored := s.SaveConversationCloseError(row, prompts.StoredFailureText(row.Language(), err))
 			s.publishStatus(row.ID)
 			return errors.Join(err, stored)

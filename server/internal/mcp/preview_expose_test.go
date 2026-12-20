@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/previewexpose"
-	"github.com/cocofhu/grasp/internal/previewexpose/api"
+	previewexposeapi "github.com/cocofhu/grasp/internal/previewexpose/api"
 	"github.com/cocofhu/grasp/internal/previewexpose/origin"
 )
 
@@ -170,7 +170,7 @@ func TestPreviewExposureRequiresMatchingRegistration(t *testing.T) {
 	h.replacePreviewMem(PreviewPort{
 		SessionID: "authorized", Kind: PreviewKindPort, Port: 5173,
 		SandboxName: "sb-direct", Host: "http://10.0.0.5:18080", Healthy: true,
-		ExposeStrategy: api.StrategyDirect, Mode: PreviewModeDirect, DirectURL: "http://stale.invalid/",
+		ExposeStrategy: previewexposeapi.StrategyDirect, Mode: PreviewModeDirect, DirectURL: "http://stale.invalid/",
 	})
 	if got := activePreviewOrFail(t, h, "authorized"); got.DirectURL != "http://10.0.0.5:18080/" {
 		t.Fatalf("direct registration did not use its current upstream: %q", got.DirectURL)
@@ -187,7 +187,7 @@ func TestPreviewExposureRequiresMatchingRegistration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for i, stored := range []api.Binding{{Strategy: api.None}, {Strategy: api.Subdomain, Key: ticket}} {
+	for i, stored := range []previewexposeapi.Binding{{Strategy: previewexposeapi.None}, {Strategy: previewexposeapi.Subdomain, Key: ticket}} {
 		sessionID := "r-switched-" + string(stored.Strategy)
 		h.replacePreviewMem(PreviewPort{
 			SessionID: sessionID, Kind: PreviewKindPort, Port: 5174 + i,
@@ -201,7 +201,7 @@ func TestPreviewExposureRequiresMatchingRegistration(t *testing.T) {
 
 	// Subdomain registrations require the key returned at bind time.
 	h.replacePreviewMem(PreviewPort{
-		SessionID: "r-e2b-incomplete", ExposeStrategy: api.StrategySubdomain, Kind: PreviewKindPort, Port: 5173,
+		SessionID: "r-e2b-incomplete", ExposeStrategy: previewexposeapi.StrategySubdomain, Kind: PreviewKindPort, Port: 5173,
 		SandboxName: "sb-e2b", Host: "http://127.0.0.1:43210", Healthy: true,
 	})
 	if got := activePreviewOrFail(t, h, "r-e2b-incomplete"); got.DirectURL != "" {
@@ -210,7 +210,7 @@ func TestPreviewExposureRequiresMatchingRegistration(t *testing.T) {
 
 	// Unknown connection fails closed to none.
 	h.replacePreviewMem(PreviewPort{
-		SessionID: "r-unk", ExposeStrategy: api.StrategyDirect, Kind: PreviewKindPort, Port: 5173,
+		SessionID: "r-unk", ExposeStrategy: previewexposeapi.StrategyDirect, Kind: PreviewKindPort, Port: 5173,
 		SandboxName: "sb-unknown", Host: "http://10.0.0.9:18080", Healthy: true,
 	})
 	if got := activePreviewOrFail(t, h, "r-unk"); got.DirectURL != "" {

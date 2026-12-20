@@ -8,7 +8,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
-	"github.com/cocofhu/grasp/internal/artifact/api"
+	artifactapi "github.com/cocofhu/grasp/internal/artifact/api"
 	auditapi "github.com/cocofhu/grasp/internal/audit/api"
 	"github.com/cocofhu/grasp/internal/blob"
 	changesapi "github.com/cocofhu/grasp/internal/changes/api"
@@ -20,8 +20,8 @@ import (
 	notificationapi "github.com/cocofhu/grasp/internal/notification/api"
 	onboardingapi "github.com/cocofhu/grasp/internal/onboarding/api"
 	"github.com/cocofhu/grasp/internal/plugin"
-	registryapi "github.com/cocofhu/grasp/internal/preview/api"
-	previewapi "github.com/cocofhu/grasp/internal/previewexpose/api"
+	previewapi "github.com/cocofhu/grasp/internal/preview/api"
+	previewexposeapi "github.com/cocofhu/grasp/internal/previewexpose/api"
 	projectapi "github.com/cocofhu/grasp/internal/projects/api"
 	reportinghttp "github.com/cocofhu/grasp/internal/reporting/httpapi"
 	repositoryapi "github.com/cocofhu/grasp/internal/repositories/api"
@@ -43,7 +43,7 @@ type Handlers struct {
 	Maintenance      func(context.Context, bool) (map[string]any, error)
 	Installation     ports.Installation
 	Reporting        reportinghttp.TokenStats
-	Arts             api.Service
+	Arts             artifactapi.Service
 	Agents           agentapi.Profiles
 	AgentWorkspace   agentapi.Workspace
 	SharedAgent      agentapi.SharedSettings
@@ -55,9 +55,9 @@ type Handlers struct {
 	Repositories     repositoryapi.Repositories
 	Conversation     ports.Conversation
 	ConversationRefs ports.ConversationReferences
-	Preview          registryapi.Access
+	Preview          previewapi.Access
 
-	Issues              registryapi.Feedback
+	Issues              previewapi.Feedback
 	Notifications       notificationapi.Service
 	Settings            installationapi.Settings
 	Shutdown            ports.Shutdown
@@ -75,7 +75,7 @@ type Handlers struct {
 	// PublicAdvertise is the browser-facing base for preview links.
 	PublicAdvertise string
 	// PreviewExpose maps gateway connections to browser preview exposure strategies.
-	PreviewExpose previewapi.Selector
+	PreviewExpose previewexposeapi.Selector
 	// FrameAncestors are the origins allowed to embed application pages.
 	FrameAncestors []string
 	Team           onboardingapi.Team

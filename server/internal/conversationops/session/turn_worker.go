@@ -11,7 +11,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/acpchunk"
 	conversationapi "github.com/cocofhu/grasp/internal/conversation/api"
-	conversation "github.com/cocofhu/grasp/internal/conversation/api/storage"
+	conversationrecords "github.com/cocofhu/grasp/internal/conversation/api/storage"
 	conversationturn "github.com/cocofhu/grasp/internal/conversation/api/turn"
 	"github.com/cocofhu/grasp/internal/conversationops"
 	"github.com/cocofhu/grasp/internal/conversationops/selection"
@@ -256,7 +256,7 @@ func (c *conversationChat) prepareTurn(ctx context.Context, turnID string, start
 			return prep, false, errors.New("no selected session model")
 		}
 		effort := prep.execution.ReasoningEffort
-		sources, err := s.env.BindChat(ctx, conversation.BindingFor(row), a, effort)
+		sources, err := s.env.BindChat(ctx, conversationrecords.BindingFor(row), a, effort)
 		if err != nil {
 			return prep, ctx.Err() != nil, err
 		}
@@ -290,9 +290,9 @@ func (c *conversationChat) runAgent(ctx context.Context, prep conversationTurnPr
 			if err != nil {
 				return nil, nil, err
 			}
-			return s.env.ResumeTurn(ctx, conversation.BindingFor(prep.row), a, prep.resumeID, prep.execution, c.onAcp)
+			return s.env.ResumeTurn(ctx, conversationrecords.BindingFor(prep.row), a, prep.resumeID, prep.execution, c.onAcp)
 		}
-		return s.env.RunChat(ctx, conversation.BindingFor(prep.row), prompt, images, prep.execution, c.onAcp)
+		return s.env.RunChat(ctx, conversationrecords.BindingFor(prep.row), prompt, images, prep.execution, c.onAcp)
 	}
 	askSessionID, takeAsks := func(uint) string { return c.id }, s.takeConversationAsks
 	return conversationops.RunAgent(ctx, prep.sandboxID, in, conversationops.AgentSteps{

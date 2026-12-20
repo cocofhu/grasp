@@ -6,11 +6,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/audit/api"
+	auditapi "github.com/cocofhu/grasp/internal/audit/api"
 )
 
 // formatAuditText renders events as human-readable plain text.
-func formatAuditText(events []api.Event) string {
+func formatAuditText(events []auditapi.Event) string {
 	var b strings.Builder
 	b.WriteString("=== Grasp Audit Export ===\n")
 	b.WriteString(fmt.Sprintf("Exported: %s\n", time.Now().Format(time.RFC3339)))

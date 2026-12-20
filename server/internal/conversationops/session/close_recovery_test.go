@@ -11,7 +11,7 @@ import (
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/artifact"
 	conversationapi "github.com/cocofhu/grasp/internal/conversation/api"
-	conversation "github.com/cocofhu/grasp/internal/conversation/api/storage"
+	conversationrecords "github.com/cocofhu/grasp/internal/conversation/api/storage"
 	conversationopsapi "github.com/cocofhu/grasp/internal/conversationops/api"
 	"github.com/cocofhu/grasp/internal/models"
 	sandboxschema "github.com/cocofhu/grasp/internal/sandbox/schema"
@@ -132,7 +132,7 @@ func TestOldCloseCannotReleaseRestartedConversation(t *testing.T) {
 	if err := s.deleteSessionRows(ctx, closedRow); err == nil {
 		t.Fatal("stale deletion released a restarted session")
 	}
-	if err := s.env.CloseChat(ctx, conversation.BindingFor(old)); err != nil {
+	if err := s.env.CloseChat(ctx, conversationrecords.BindingFor(old)); err != nil {
 		t.Fatal(err)
 	}
 	fresh, err := s.Require(old.ID, old.UserID)

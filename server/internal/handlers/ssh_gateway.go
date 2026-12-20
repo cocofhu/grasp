@@ -5,7 +5,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/cocofhu/grasp/internal/identity/httpapi"
+	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
 )
 
 // SSHGatewayInfo is the connection data users need for the SSH gateway.
@@ -50,6 +50,6 @@ func (h *Handlers) AddSSHKey(c *gin.Context) {
 func (h *Handlers) DeleteSSHKey(c *gin.Context) {
 	h.identityKeyHandlers().DeleteSSHKey(c)
 }
-func (h *Handlers) identityKeyHandlers() httpapi.KeyHandlers {
-	return httpapi.KeyHandlers{SSHKeys: h.SSHKeys, Username: h.notificationUsername, WriteError: writeError, WriteErrorStatus: writeErrorStatus, InvalidRequestBody: errInvalidRequestBody}
+func (h *Handlers) identityKeyHandlers() auth.KeyHandlers {
+	return auth.KeyHandlers{SSHKeys: h.SSHKeys, Username: h.notificationUsername, WriteError: writeError, WriteErrorStatus: writeErrorStatus, InvalidRequestBody: errInvalidRequestBody}
 }

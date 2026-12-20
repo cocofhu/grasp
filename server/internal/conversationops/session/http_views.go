@@ -2,7 +2,7 @@ package session
 
 import (
 	conversationapi "github.com/cocofhu/grasp/internal/conversation/api"
-	conversation "github.com/cocofhu/grasp/internal/conversation/api/storage"
+	conversationrecords "github.com/cocofhu/grasp/internal/conversation/api/storage"
 )
 
 // SessionRecord reads the saved session after checking its owner.
@@ -11,7 +11,7 @@ func (s *Service) SessionRecord(id, user string) (conversationapi.SessionRecord,
 	if err != nil {
 		return conversationapi.SessionRecord{}, err
 	}
-	return conversation.PresentSession(row), nil
+	return conversationrecords.PresentSession(row), nil
 }
 
 // PreviewModelContext reads the saved route and available tiers from one session.
@@ -20,7 +20,7 @@ func (s *Service) PreviewModelContext(id, user string) (conversationapi.SessionR
 	if err != nil {
 		return conversationapi.SessionRecord{}, nil, err
 	}
-	return conversation.PresentSession(row), s.selection.ServiceTiers(row), nil
+	return conversationrecords.PresentSession(row), s.selection.ServiceTiers(row), nil
 }
 
 // SandboxResources keeps the artifact pin scoped to the owned conversation.
@@ -44,7 +44,7 @@ func (s *Service) RenameSession(id, user, title string) (conversationapi.Session
 	if err != nil {
 		return conversationapi.SessionRecord{}, err
 	}
-	return conversation.PresentSession(row), nil
+	return conversationrecords.PresentSession(row), nil
 }
 
 // MessagePage returns a bounded window of saved messages, oldest first.
@@ -53,5 +53,5 @@ func (s *Service) MessagePage(id, user, before string, limit int) (conversationa
 	if err != nil {
 		return conversationapi.MessagePage{}, err
 	}
-	return conversationapi.MessagePage{Messages: conversation.PresentMessages(rows), HasMore: more}, nil
+	return conversationapi.MessagePage{Messages: conversationrecords.PresentMessages(rows), HasMore: more}, nil
 }

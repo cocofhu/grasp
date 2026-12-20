@@ -8,7 +8,7 @@ import (
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/clicatalog"
-	modelapi "github.com/cocofhu/grasp/internal/modelconfig/api"
+	modelconfigapi "github.com/cocofhu/grasp/internal/modelconfig/api"
 	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
 )
 
@@ -34,7 +34,7 @@ func (h *Handlers) writePreviewModelCatalog(c *gin.Context, agent agentapi.Agent
 		return
 	}
 	allowed := make([]modelrouting.Configuration, 0)
-	var connections modelapi.CatalogConnections
+	var connections modelconfigapi.CatalogConnections
 	cli := make(map[string][]clicatalog.Model)
 	efforts := make(map[string]map[string][]string)
 	unavailable := make([]string, 0)
@@ -71,7 +71,7 @@ func (h *Handlers) writePreviewModelCatalog(c *gin.Context, agent agentapi.Agent
 			cli[key] = models
 			cliFailed = cliFailed || err != nil
 		}
-		efforts[config.ID] = modelapi.CatalogEfforts(config, original)
+		efforts[config.ID] = modelconfigapi.CatalogEfforts(config, original)
 		config.Binding.CredentialID = ""
 		config.Binding.ToolSettings = modelrouting.ToolSettings{Site: site}
 		allowed = append(allowed, config)

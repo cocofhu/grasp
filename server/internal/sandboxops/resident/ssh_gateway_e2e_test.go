@@ -16,7 +16,7 @@ import (
 	"github.com/cocofhu/grasp/internal/authtest"
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/identity"
-	"github.com/cocofhu/grasp/internal/identity/api"
+	identityapi "github.com/cocofhu/grasp/internal/identity/api"
 	"github.com/cocofhu/grasp/internal/sshgateway"
 	"github.com/cocofhu/grasp/internal/sshkey"
 )
@@ -74,7 +74,7 @@ func startEchoSSHD(t *testing.T) string {
 }
 
 type testSSHKeyAuthorizer struct {
-	keys api.SSHKeyAuthorizer
+	keys identityapi.SSHKeyAuthorizer
 }
 
 func (a testSSHKeyAuthorizer) AuthorizeKey(key ssh.PublicKey) (sshgateway.Identity, error) {

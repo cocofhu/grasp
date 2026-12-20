@@ -7,15 +7,15 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	registryapi "github.com/cocofhu/grasp/internal/preview/api"
+	previewapi "github.com/cocofhu/grasp/internal/preview/api"
 )
 
 // createPreviewIssueBody is the request payload for CreatePreviewIssue.
 type createPreviewIssueBody struct {
-	Body     string                   `json:"body"`
-	Selector string                   `json:"selector"`
-	Port     int                      `json:"port"`
-	Images   []registryapi.IssueImage `json:"images"`
+	Body     string                  `json:"body"`
+	Selector string                  `json:"selector"`
+	Port     int                     `json:"port"`
+	Images   []previewapi.IssueImage `json:"images"`
 }
 
 // CreatePreviewIssue records feedback within the authenticated chat.

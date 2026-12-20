@@ -8,7 +8,7 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/conversation/api"
+	conversationapi "github.com/cocofhu/grasp/internal/conversation/api"
 	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/turnqueue"
@@ -56,7 +56,7 @@ func checkConversationRestoreFailure(t *testing.T, failure string) {
 			t.Fatal("accepted input before the first successful startup scan")
 		}
 		states, err := svc.TurnStates(t.Context(), row.ID, row.UserID, []string{id})
-		if err != nil || states[id] != api.TurnUnknown {
+		if err != nil || states[id] != conversationapi.TurnUnknown {
 			t.Fatalf("lost recovery state: %v %v", states, err)
 		}
 	}
@@ -72,7 +72,7 @@ func checkConversationRestoreFailure(t *testing.T, failure string) {
 		svc.RestoreQueuedTurns()
 		svc.RestoreQueuedTurns()
 		states, err := svc.TurnStates(t.Context(), row.ID, row.UserID, []string{id})
-		if err != nil || states[id] != api.TurnStopped {
+		if err != nil || states[id] != conversationapi.TurnStopped {
 			t.Fatalf("interrupted turn did not settle: %v %v", states, err)
 		}
 	}

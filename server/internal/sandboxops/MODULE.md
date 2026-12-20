@@ -16,7 +16,9 @@ None.
 
 ## Public API
 
-[ProjectSandbox and AcquireProject](resident/project.go) allocate one shared environment and give Git operations a bounded lease. [BindChat, RunChat and CloseChat](resident/session_bridge.go) resolve the selected Agent and operate on an individual chat. The [launcher](launch.go) prepares the Agent’s own configuration and credentials. The [MCP configuration](launch_mcp.go) binds the platform tools to the authorized conversation. Preview language is read by session ID.
+[ProjectSandbox and AcquireProject](resident/project.go) allocate one shared environment and give Git operations a bounded lease. [BindChat, RunChat and CloseChat](resident/session_bridge.go) resolve the selected Agent and operate on an individual chat. The [launcher](launch.go) prepares the Agent’s own configuration and credentials. The [MCP configuration](launch_mcp.go) binds the platform tools to the authorized conversation. The [resident configuration](resident_config.go) selects the same settings and MCP servers for launch and reconnect. Preview language is read by session ID.
+
+[FileDelivery.CommitDelivery](file_delivery.go) owns the transaction that inserts an artifact receipt and [appends the attachment](../conversation/internal/store/reply_attachments.go) to the corresponding reply. The [conversation contract](../conversation/api/delivery_replies.go) exposes the reply operation through its [storage constructor](../conversation/api/storage/delivery_writer.go).
 
 The [archive store](archive/store.go) saves compressed workspaces on disk or in an S3-compatible bucket. [Recovery](recovery_archive.go) records, verifies and prunes restore points. The size limit counts retained worktrees. Closing one chat never archives its shared sandbox.
 

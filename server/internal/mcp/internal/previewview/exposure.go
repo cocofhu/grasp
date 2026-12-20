@@ -4,18 +4,18 @@ package previewview
 import (
 	"context"
 
-	"github.com/cocofhu/grasp/internal/previewexpose/api"
+	previewexposeapi "github.com/cocofhu/grasp/internal/previewexpose/api"
 )
 
-func StrategyName(exp api.Exposer) string {
+func StrategyName(exp previewexposeapi.Exposer) string {
 	if exp == nil {
-		return api.StrategyNone
+		return previewexposeapi.StrategyNone
 	}
 	return exp.Name()
 }
 
 // RecordURL exposes only registrations bound under the current strategy.
-func RecordURL(ctx context.Context, exp api.Exposer, target api.Target, binding api.Binding) string {
+func RecordURL(ctx context.Context, exp previewexposeapi.Exposer, target previewexposeapi.Target, binding previewexposeapi.Binding) string {
 	if exp == nil || string(binding.Strategy) != exp.Name() {
 		return ""
 	}

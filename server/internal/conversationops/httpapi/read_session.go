@@ -6,19 +6,19 @@ import (
 	"strings"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/conversation/api"
-	"github.com/cocofhu/grasp/internal/conversationops/session"
+	conversationapi "github.com/cocofhu/grasp/internal/conversation/api"
+	sessionapp "github.com/cocofhu/grasp/internal/conversationops/session"
 )
 
 // SessionReader scopes both reads to the same authenticated session.
 type SessionReader interface {
-	Get(context.Context, string, string) (*session.ConversationView, error)
-	TurnStates(context.Context, string, string, []string) (map[string]api.TurnState, error)
+	Get(context.Context, string, string) (*sessionapp.ConversationView, error)
+	TurnStates(context.Context, string, string, []string) (map[string]conversationapi.TurnState, error)
 }
 
 // ReadSession optionally reconciles acknowledged turns without fetching
 // transcript bodies. Older clients omit the query and keep the original view.
-func ReadSession(ctx context.Context, reader SessionReader, id, user string, ids []string) (*api.SessionView, error) {
+func ReadSession(ctx context.Context, reader SessionReader, id, user string, ids []string) (*conversationapi.SessionView, error) {
 	if len(ids) > 32 {
 		return nil, apperr.New(http.StatusBadRequest, apperr.RequestInvalid, "too many turn IDs", nil)
 	}

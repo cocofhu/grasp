@@ -23,7 +23,7 @@ import (
 	"github.com/cocofhu/grasp/internal/lang"
 	toolapi "github.com/cocofhu/grasp/internal/mcp/toolreg/api"
 	"github.com/cocofhu/grasp/internal/models"
-	previewapi "github.com/cocofhu/grasp/internal/previewexpose/api"
+	previewexposeapi "github.com/cocofhu/grasp/internal/previewexpose/api"
 	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/shutdown"
 )
@@ -69,7 +69,7 @@ type Host struct {
 	previewMem            map[string]PreviewPort
 	previewBase           string
 	previewProxyHardening bool
-	previewExpose         previewapi.Selector
+	previewExpose         previewexposeapi.Selector
 	previewStore          PreviewStore
 	previewOps            PreviewSandboxOps
 	// previewLocks serializes preview replacement per session and sandbox. Switching

@@ -9,8 +9,8 @@ import (
 	"gorm.io/gorm"
 
 	artifactapi "github.com/cocofhu/grasp/internal/artifact/api"
-	"github.com/cocofhu/grasp/internal/conversation/api"
-	conversation "github.com/cocofhu/grasp/internal/conversation/api/storage"
+	conversationapi "github.com/cocofhu/grasp/internal/conversation/api"
+	conversationrecords "github.com/cocofhu/grasp/internal/conversation/api/storage"
 	conversationturn "github.com/cocofhu/grasp/internal/conversation/api/turn"
 	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
 	"github.com/cocofhu/grasp/internal/models"
@@ -50,7 +50,7 @@ func checkRestoredDelivery(t *testing.T, finished bool) {
 		t.Fatal(err)
 	}
 	file := artifactapi.Attachment{ArtifactID: "report", Name: "report.pdf", Revision: 3}
-	if err := conversation.NewFileDeliveryReplies(db).AppendDeliveryToReply(t.Context(), row.ID, id, row.ContextID, file); err != nil {
+	if err := conversationrecords.NewFileDeliveryReplies(db).AppendDeliveryToReply(t.Context(), row.ID, id, row.ContextID, file); err != nil {
 		t.Fatal(err)
 	}
 	if finished {
@@ -82,10 +82,10 @@ func checkRestoredDelivery(t *testing.T, finished bool) {
 		t.Fatal(err)
 	}
 	if finished {
-		if states[id] != api.TurnSucceeded || reply.Status != models.ConversationMessageStatusOK || reply.Content != "ready" {
+		if states[id] != conversationapi.TurnSucceeded || reply.Status != models.ConversationMessageStatusOK || reply.Content != "ready" {
 			t.Fatal("recovery overwrote a completed reply")
 		}
-	} else if states[id] != api.TurnStopped || messages[0].Status != models.ConversationMessageStatusStopped || reply.Status != models.ConversationMessageStatusStopped || reply.Error == "" {
+	} else if states[id] != conversationapi.TurnStopped || messages[0].Status != models.ConversationMessageStatusStopped || reply.Status != models.ConversationMessageStatusStopped || reply.Error == "" {
 		t.Fatalf("interrupted file delivery did not settle: %v", states)
 	}
 }

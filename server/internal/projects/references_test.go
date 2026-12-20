@@ -15,13 +15,13 @@ import (
 	catalogmodule "github.com/cocofhu/grasp/internal/repositories"
 	repositoryapi "github.com/cocofhu/grasp/internal/repositories/api"
 	"github.com/cocofhu/grasp/internal/repositories/api/reporef"
-	"github.com/cocofhu/grasp/internal/repositories/schema"
+	repositoryschema "github.com/cocofhu/grasp/internal/repositories/schema"
 )
 
 func TestChildOnlyRepositorySurvivesRepositoryDeletionAttempt(t *testing.T) {
 	f := newFixture(t)
 	ctx := t.Context()
-	if err := f.db.AutoMigrate(schema.Tables()...); err != nil {
+	if err := f.db.AutoMigrate(repositoryschema.Tables()...); err != nil {
 		t.Fatal(err)
 	}
 	catalog := catalogmodule.New(f.db, nil, lifecycle.NewRepositoryLifecycle(f.db, catalogmodule.NewRows(f.db), projects.NewRepositoryReferences(f.db)))

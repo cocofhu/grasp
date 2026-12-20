@@ -4,7 +4,7 @@ import (
 	"context"
 	"strings"
 
-	hostingapi "github.com/cocofhu/grasp/internal/codehosting/api"
+	"github.com/cocofhu/grasp/internal/codehosting/api"
 	"github.com/cocofhu/grasp/internal/codehosting/remote"
 	"github.com/cocofhu/grasp/internal/envauth"
 	"github.com/cocofhu/grasp/internal/models"
@@ -25,7 +25,7 @@ var (
 )
 
 // ResolveRepositoryCredential resolves the authorized Git identity for a single clone.
-func ResolveRepositoryCredential(name, repoURL, id string, resolve envauth.GitCredentialFunc) (hostingapi.GitCredential, error) {
+func ResolveRepositoryCredential(name, repoURL, id string, resolve envauth.GitCredentialFunc) (api.GitCredential, error) {
 	var value envauth.GitCredentialValue
 	ok := false
 	if resolve != nil {
@@ -34,23 +34,23 @@ func ResolveRepositoryCredential(name, repoURL, id string, resolve envauth.GitCr
 	ssh := strings.TrimSpace(value.EnvKey) == envauth.EnvGitSSHPrivateKey
 	provider, hosted := Builtins().ForCredentialEnv(value.EnvKey)
 	if !ok || strings.TrimSpace(value.Secret) == "" || !ssh && !hosted {
-		return hostingapi.GitCredential{}, ErrRepoCredentialMissing
+		return api.GitCredential{}, ErrRepoCredentialMissing
 	}
 	if !ssh && strings.ContainsAny(value.Secret, "\r\n\x00") {
-		return hostingapi.GitCredential{}, ErrRepoCredentialToken
+		return api.GitCredential{}, ErrRepoCredentialToken
 	}
 	scope, err := models.NormalizeGitScope(repoURL)
 	if err != nil || scope == "" || ssh != remote.IsSSHScope(scope) {
-		return hostingapi.GitCredential{}, ErrRepoCredentialProtocol
+		return api.GitCredential{}, ErrRepoCredentialProtocol
 	}
 	if ssh {
-		return hostingapi.GitCredential{ID: "repo:" + name, Kind: hostingapi.CredentialSSH, Scope: scope, Secret: value.Secret, KnownHosts: value.KnownHosts}, nil
+		return api.GitCredential{ID: "repo:" + name, Kind: api.CredentialSSH, Scope: scope, Secret: value.Secret, KnownHosts: value.KnownHosts}, nil
 	}
-	credential, err := provider.MatchRepository(context.Background(), hostingapi.RepositoryCredential{
+	credential, err := provider.MatchRepository(context.Background(), api.RepositoryCredential{
 		Repository: name, Origin: value.Host, Scope: scope, Secret: value.Secret, Login: value.Login,
 	})
 	if err != nil {
-		return hostingapi.GitCredential{}, ErrRepoCredentialHost
+		return api.GitCredential{}, ErrRepoCredentialHost
 	}
 	return credential, nil
 }

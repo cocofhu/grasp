@@ -7,7 +7,7 @@ import (
 
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
 	"github.com/cocofhu/grasp/internal/changes/api/capture"
-	conversation "github.com/cocofhu/grasp/internal/conversation/api/storage"
+	conversationrecords "github.com/cocofhu/grasp/internal/conversation/api/storage"
 	"github.com/cocofhu/grasp/internal/gateway"
 	"github.com/cocofhu/grasp/internal/mcp"
 	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox/api/storage"
@@ -20,7 +20,7 @@ import (
 func New(db *gorm.DB, mgr *gateway.Manager, skills agentapi.RuntimeProfiles, host *mcp.Host, opts Options, ledger ledgerapi.Writer) *Service {
 	s := newSandboxState(db, mgr, skills, opts, ledger)
 	s.SetCodexLogins(nil)
-	s.sessions = conversation.ProjectSessions(db)
+	s.sessions = conversationrecords.ProjectSessions(db)
 	s.admission = sandboxops.NewAdmission(db, s.MaxSandboxes, func(limit int) error { return sandboxops.ErrSandboxLimit{Max: limit} })
 	s.archives = sandboxops.RecoveryArchives{Store: func() archive.Store { return s.backups }}
 	sandboxRows := sandboxrecords.NewRecords(db)

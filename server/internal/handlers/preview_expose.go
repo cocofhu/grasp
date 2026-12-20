@@ -9,7 +9,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/handlers/internal/previewrouting"
 	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
-	previewapi "github.com/cocofhu/grasp/internal/previewexpose/api"
+	previewexposeapi "github.com/cocofhu/grasp/internal/previewexpose/api"
 	"github.com/gin-gonic/gin"
 )
 
@@ -42,7 +42,7 @@ var exposedSecurityHeaders = [...][2]string{
 	{"X-Content-Type-Options", "nosniff"},
 }
 
-func (h *Handlers) serveExposedPreview(c *gin.Context, inb previewapi.Inbound, key string) {
+func (h *Handlers) serveExposedPreview(c *gin.Context, inb previewexposeapi.Inbound, key string) {
 	for _, kv := range exposedSecurityHeaders {
 		c.Header(kv[0], kv[1])
 	}
@@ -62,7 +62,7 @@ func (h *Handlers) serveExposedPreview(c *gin.Context, inb previewapi.Inbound, k
 	connID, known := h.Preview.PreviewConnection(reg.SandboxName)
 	ctx := c.Request.Context()
 	exp := h.PreviewExpose.For(ctx, connID, known)
-	expInb, isInbound := exp.(previewapi.Inbound)
+	expInb, isInbound := exp.(previewexposeapi.Inbound)
 	if !isInbound || expInb != inb || reg.ExposeStrategy != exp.Name() {
 		c.String(http.StatusNotFound, "preview not found")
 		return
@@ -70,8 +70,8 @@ func (h *Handlers) serveExposedPreview(c *gin.Context, inb previewapi.Inbound, k
 
 	publicOrigin := strings.TrimRight(exp.URL(
 		ctx,
-		previewapi.Target{Upstream: reg.Host},
-		previewapi.Binding{Strategy: previewapi.Name(reg.ExposeStrategy), Key: reg.ExposeKey},
+		previewexposeapi.Target{Upstream: reg.Host},
+		previewexposeapi.Binding{Strategy: previewexposeapi.Name(reg.ExposeStrategy), Key: reg.ExposeKey},
 	), "/")
 	if publicOrigin == "" {
 		c.String(http.StatusNotFound, "preview not found")

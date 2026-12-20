@@ -8,7 +8,7 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/conversation/api"
+	conversationapi "github.com/cocofhu/grasp/internal/conversation/api"
 	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/turnqueue"
@@ -22,20 +22,20 @@ func TestHandoffCancelBeforeRecovery(t *testing.T) {
 		name   string
 		marker *string
 		status models.ConversationMessageStatus
-		want   api.TurnState
+		want   conversationapi.TurnState
 	}{
-		{name: "preparing", marker: new(""), want: api.TurnStopped},
-		{name: "dispatched", want: api.TurnRecorded},
-		{name: "already failed", marker: new(""), status: models.ConversationMessageStatusFailed, want: api.TurnFailed},
+		{name: "preparing", marker: new(""), want: conversationapi.TurnStopped},
+		{name: "dispatched", want: conversationapi.TurnRecorded},
+		{name: "already failed", marker: new(""), status: models.ConversationMessageStatusFailed, want: conversationapi.TurnFailed},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			restarted, row, turnID := savedHandoffForCancel(t, tc.marker, tc.status)
-			if tc.want == api.TurnStopped {
+			if tc.want == conversationapi.TurnStopped {
 				restore := injectConversationRestoreFailure(t, restarted.db, "clear")
 				err := restarted.Cancel(row.ID, row.UserID)
 				restore()
 				states, readErr := restarted.SavedTurnStates(t.Context(), row.ID, []string{turnID})
-				if err == nil || readErr != nil || states[turnID] != api.TurnRecorded || !restarted.runtime.Deferred(row.ID) {
+				if err == nil || readErr != nil || states[turnID] != conversationapi.TurnRecorded || !restarted.runtime.Deferred(row.ID) {
 					t.Fatalf("failed clear did not roll back: %v, %v, %v", err, states, readErr)
 				}
 			}
@@ -60,7 +60,7 @@ func TestHandoffCancelBeforeRecovery(t *testing.T) {
 	}
 }
 
-func savedHandoffForCancel(t *testing.T, marker *string, status models.ConversationMessageStatus) (*Service, *api.Session, string) {
+func savedHandoffForCancel(t *testing.T, marker *string, status models.ConversationMessageStatus) (*Service, *conversationapi.Session, string) {
 	t.Helper()
 	s, row := readySource(t)
 	msg := conversationschema.ConversationMessage{ID: "first", SessionID: row.ID, Role: models.ConversationMessageRoleUser, Content: "review", Status: status}
@@ -94,7 +94,7 @@ func TestHandoffCancelBeforeDispatch(t *testing.T) {
 	}
 }
 
-func startBlockedHandoff(t *testing.T, s *Service, source *api.Session) string {
+func startBlockedHandoff(t *testing.T, s *Service, source *conversationapi.Session) string {
 	t.Helper()
 	setGrants(t, s, "agent_handoff")
 	var blocked atomic.Bool
@@ -141,7 +141,7 @@ func checkHandoffCancellation(t *testing.T, remove, failUpdate bool) {
 		t.Fatalf("expected one queued user message: %+v, %v", rows, err)
 	}
 	turnID := rows[0].ID
-	check := func(want api.TurnState, pending int) {
+	check := func(want conversationapi.TurnState, pending int) {
 		t.Helper()
 		states, err := s.TurnStates(t.Context(), id, source.UserID, []string{turnID})
 		total, started := pendingTurnCount(t, s, id)
@@ -149,13 +149,13 @@ func checkHandoffCancellation(t *testing.T, remove, failUpdate bool) {
 			t.Fatalf("want %s, got %v, %v, pending=%d started=%d calls=%v", want, states, err, total, started, chat.seen())
 		}
 	}
-	check(api.TurnQueued, 1)
+	check(conversationapi.TurnQueued, 1)
 	if failUpdate {
 		failStatus.Store(true)
 		if err := s.Cancel(id, source.UserID); err == nil || failStatus.Load() {
 			t.Fatalf("status write failure not reported: %v", err)
 		}
-		check(api.TurnQueued, 1)
+		check(conversationapi.TurnQueued, 1)
 	}
 	if remove {
 		err = s.RemoveQueued(id, source.UserID, turnID)
@@ -166,7 +166,7 @@ func checkHandoffCancellation(t *testing.T, remove, failUpdate bool) {
 		t.Fatal(err)
 	}
 	waitFor(t, "cancelled handoff idle", s.findQueue(id).Idle)
-	check(api.TurnStopped, 0)
+	check(conversationapi.TurnStopped, 0)
 }
 
 func TestStopRetriesFailedRecoveryCleanup(t *testing.T) {
@@ -185,7 +185,7 @@ func TestStopRetriesFailedRecoveryCleanup(t *testing.T) {
 		t.Fatal(err)
 	}
 	states, err := s.SavedTurnStates(t.Context(), row.ID, []string{turnID})
-	if n, _ := pendingTurnCount(t, s, row.ID); n != 0 || err != nil || states[turnID] != api.TurnStopped {
+	if n, _ := pendingTurnCount(t, s, row.ID); n != 0 || err != nil || states[turnID] != conversationapi.TurnStopped {
 		t.Fatalf("remaining=%d, states=%v err=%v", n, states, err)
 	}
 }

@@ -5,12 +5,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/audit/api"
+	auditapi "github.com/cocofhu/grasp/internal/audit/api"
 	"github.com/cocofhu/grasp/internal/textutil"
 )
 
 func TestFormatAuditText(t *testing.T) {
-	txt := formatAuditText([]api.Event{{
+	txt := formatAuditText([]auditapi.Event{{
 		Actor: "alice", Action: "installation.config", ResourceType: "installation", ResourceID: "installation",
 		Outcome: "ok", Summary: "upd", OccurredAt: time.Now(),
 		Payload: map[string]any{"token": textutil.SecretMask},

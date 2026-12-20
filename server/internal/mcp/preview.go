@@ -16,8 +16,8 @@ import (
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp/internal/previewview"
 	"github.com/cocofhu/grasp/internal/models"
-	registryapi "github.com/cocofhu/grasp/internal/preview/api"
-	previewapi "github.com/cocofhu/grasp/internal/previewexpose/api"
+	previewapi "github.com/cocofhu/grasp/internal/preview/api"
+	previewexposeapi "github.com/cocofhu/grasp/internal/previewexpose/api"
 	"github.com/cocofhu/grasp/internal/prompts"
 )
 
@@ -31,7 +31,7 @@ const (
 )
 
 // PreviewPort is the preview registration carried by MCP.
-type PreviewPort = registryapi.PreviewPort
+type PreviewPort = previewapi.PreviewPort
 
 // PreviewStore persists one registration per session.
 type PreviewStore interface {
@@ -55,7 +55,7 @@ type PreviewSandboxOps interface {
 	PreviewUpstream(ctx context.Context, sandboxName string, port int) (string, bool)
 }
 
-type AttachedListenerError = registryapi.AttachedListenerError
+type AttachedListenerError = previewapi.AttachedListenerError
 
 // previewDirectChecker is optionally implemented by PreviewSandboxOps.
 type previewDirectChecker interface {
@@ -149,15 +149,15 @@ func allLoopback(addrs []string) bool {
 }
 
 const (
-	InjectSwitched    = registryapi.InjectSwitched
-	InjectReset       = registryapi.InjectReset
-	InjectBusy        = registryapi.InjectBusy
-	InjectNoListen    = registryapi.InjectNoListen
-	InjectDenied      = registryapi.InjectDenied
-	InjectUnsupported = registryapi.InjectUnsupported
+	InjectSwitched    = previewapi.InjectSwitched
+	InjectReset       = previewapi.InjectReset
+	InjectBusy        = previewapi.InjectBusy
+	InjectNoListen    = previewapi.InjectNoListen
+	InjectDenied      = previewapi.InjectDenied
+	InjectUnsupported = previewapi.InjectUnsupported
 )
 
-type InjectSwitch = registryapi.InjectSwitch
+type InjectSwitch = previewapi.InjectSwitch
 
 // previewInjectSwitcher is optionally implemented by PreviewSandboxOps for
 // IP-direct sandboxes whose injector can serve an app on any port.
@@ -247,7 +247,7 @@ func (h *Host) PreviewProxyHardening() bool {
 }
 
 // SetPreviewExposePolicy wires the per-connection preview exposure policy.
-func (h *Host) SetPreviewExposePolicy(p previewapi.Selector) {
+func (h *Host) SetPreviewExposePolicy(p previewexposeapi.Selector) {
 	h.mu.Lock()
 	h.previewExpose = p
 	h.mu.Unlock()
@@ -580,13 +580,13 @@ func (h *Host) savePreviewPort(ctx context.Context, ops PreviewSandboxOps, sessi
 	previous, found := h.activePreviewRaw(sessionID)
 	exp := h.previewExposer(ctx, sandboxName)
 	strategy := previewview.StrategyName(exp)
-	target := previewapi.Target{Upstream: host}
+	target := previewexposeapi.Target{Upstream: host}
 
-	binding := previewapi.Binding{Strategy: previewapi.None}
+	binding := previewexposeapi.Binding{Strategy: previewexposeapi.None}
 	reused := false
 	if found && previous.SandboxName == sandboxName && previous.Port == port &&
 		previous.ExposeStrategy == strategy && previous.ExposeKey != "" {
-		binding = previewapi.Binding{Strategy: previewapi.Name(previous.ExposeStrategy), Key: previous.ExposeKey}
+		binding = previewexposeapi.Binding{Strategy: previewexposeapi.Name(previous.ExposeStrategy), Key: previous.ExposeKey}
 		reused = true
 	}
 	var bindNote string
@@ -597,7 +597,7 @@ func (h *Host) savePreviewPort(ctx context.Context, ops PreviewSandboxOps, sessi
 			log.Warn().Err(err).Str("session_id", sessionID).
 				Str("sandbox", sandboxName).Str("strategy", strategy).
 				Msg("preview expose bind failed; degrading to none")
-			binding = previewapi.Binding{Strategy: previewapi.None}
+			binding = previewexposeapi.Binding{Strategy: previewexposeapi.None}
 			bindNote = h.text(sessionID, prompts.McpPreviewBindDegraded, nil)
 		}
 	}
@@ -695,7 +695,7 @@ func (h *Host) previewDirect(sessionID string) bool {
 	return ok && c.DirectPreview(sessionID)
 }
 
-func (h *Host) previewExposer(ctx context.Context, sandboxName string) previewapi.Exposer {
+func (h *Host) previewExposer(ctx context.Context, sandboxName string) previewexposeapi.Exposer {
 	h.mu.RLock()
 	policy := h.previewExpose
 	ops := h.previewOps
@@ -720,8 +720,8 @@ func (h *Host) annotatePreviewTransport(p PreviewPort) PreviewPort {
 	p.Mode = PreviewModeDirect
 	ctx := context.Background()
 	exp := h.previewExposer(ctx, p.SandboxName)
-	binding := previewapi.Binding{Strategy: previewapi.Name(p.ExposeStrategy), Key: p.ExposeKey}
-	p.DirectURL = previewview.RecordURL(ctx, exp, previewapi.Target{Upstream: p.Host}, binding)
+	binding := previewexposeapi.Binding{Strategy: previewexposeapi.Name(p.ExposeStrategy), Key: p.ExposeKey}
+	p.DirectURL = previewview.RecordURL(ctx, exp, previewexposeapi.Target{Upstream: p.Host}, binding)
 	return p
 }
 

@@ -10,7 +10,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/artifact/api"
+	artifactapi "github.com/cocofhu/grasp/internal/artifact/api"
 	"github.com/cocofhu/grasp/internal/artifact/httpapi/transport"
 	"github.com/cocofhu/grasp/internal/mcp"
 )
@@ -55,7 +55,7 @@ func (h *Handlers) MCPReferenceArtifact(c *gin.Context) {
 }
 
 func (h *Handlers) serveArtifactVersion(c *gin.Context, id string, rev int, download bool) {
-	file, err := h.Arts.OpenFile(c.Request.Context(), api.FileRef{ID: id, Revision: rev})
+	file, err := h.Arts.OpenFile(c.Request.Context(), artifactapi.FileRef{ID: id, Revision: rev})
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			writeError(c, errArtifactRecordNotFound)
@@ -71,7 +71,7 @@ func (h *Handlers) serveArtifactVersion(c *gin.Context, id string, rev int, down
 // ArtifactRouteConfig reuses the same application dependencies and HTTP writers as the other entry points.
 func (h *Handlers) ArtifactRouteConfig() transport.Config {
 	return transport.Config{
-		Artifacts: func() api.Service { return h.Arts },
+		Artifacts: func() artifactapi.Service { return h.Arts },
 		User:      h.conversationReady,
 		Session: func(c *gin.Context, id string) (string, time.Time, bool) {
 			user, ok := h.conversationReady(c)

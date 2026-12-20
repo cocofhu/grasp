@@ -5,14 +5,14 @@ import (
 
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/installation"
-	"github.com/cocofhu/grasp/internal/installation/api"
+	installationapi "github.com/cocofhu/grasp/internal/installation/api"
 	"github.com/cocofhu/grasp/internal/installation/installationtest"
 	installationschema "github.com/cocofhu/grasp/internal/installation/schema"
 )
 
 func TestInstallationProfileReader(t *testing.T) {
 	t.Run("storage", func(t *testing.T) {
-		installationtest.CheckProfileReader(t, func(t *testing.T, profile *api.Profile) api.ProfileReader {
+		installationtest.CheckProfileReader(t, func(t *testing.T, profile *installationapi.Profile) installationapi.ProfileReader {
 			t.Helper()
 			db, err := databasetest.OpenSQLite(":memory:")
 			if err != nil {
@@ -39,7 +39,7 @@ func TestInstallationProfileReader(t *testing.T) {
 		})
 	})
 	t.Run("fake", func(t *testing.T) {
-		installationtest.CheckProfileReader(t, func(_ *testing.T, profile *api.Profile) api.ProfileReader {
+		installationtest.CheckProfileReader(t, func(_ *testing.T, profile *installationapi.Profile) installationapi.ProfileReader {
 			return installationtest.ProfileReader{Profile: profile}
 		})
 	})

@@ -10,7 +10,7 @@ import (
 	artifactqueries "github.com/cocofhu/grasp/internal/artifact/api/queries"
 	"github.com/cocofhu/grasp/internal/changes/api/capture"
 	conversationapi "github.com/cocofhu/grasp/internal/conversation/api"
-	conversation "github.com/cocofhu/grasp/internal/conversation/api/storage"
+	conversationrecords "github.com/cocofhu/grasp/internal/conversation/api/storage"
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/models"
 	projectapi "github.com/cocofhu/grasp/internal/projects/api"
@@ -22,11 +22,11 @@ import (
 type conversationRows struct {
 	db              *gorm.DB
 	residentRecords sandboxrecords.Records
-	conversation.Records
+	conversationrecords.Records
 }
 
 func newConversationRows(db *gorm.DB) conversationRows {
-	records := conversation.NewGuardedRecords(db, func(tx *gorm.DB, id, turn, claim string) error {
+	records := conversationrecords.NewGuardedRecords(db, func(tx *gorm.DB, id, turn, claim string) error {
 		ok, err := turnqueue.OwnsTurn(tx, id, turn, claim)
 		if err == nil && !ok {
 			err = turnqueue.ErrQueueReplaced
@@ -71,7 +71,7 @@ func (s *conversationRows) deliveredTurnFiles(ctx context.Context, sessionID, tu
 	deliveries, err := artifactqueries.ConversationReads(s.db).ConversationDeliveries(ctx, sessionID, turnID)
 	var out []models.ArtifactAttachment
 	for _, file := range deliveries {
-		out = append(out, conversation.MessageAttachment(file))
+		out = append(out, conversationrecords.MessageAttachment(file))
 	}
 	return out, err
 }

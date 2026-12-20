@@ -4,7 +4,7 @@ import (
 	"gorm.io/gorm"
 
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
-	conversation "github.com/cocofhu/grasp/internal/conversation/api/storage"
+	conversationrecords "github.com/cocofhu/grasp/internal/conversation/api/storage"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox/api/storage"
@@ -12,7 +12,7 @@ import (
 
 // SessionScopeSource verifies the individual bearer and its project on every request.
 func SessionScopeSource(db *gorm.DB, agents agentapi.Getter) mcp.ScopeSource {
-	residents, sessions := sandboxrecords.NewRecords(db), conversation.NewRecords(db)
+	residents, sessions := sandboxrecords.NewRecords(db), conversationrecords.NewRecords(db)
 	return func(sessionID string) (string, bool, bool) {
 		row, err := sessions.Load(sessionID)
 		if err != nil {
