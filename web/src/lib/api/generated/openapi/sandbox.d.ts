@@ -372,7 +372,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Sandbox view and any available public endpoints. */
+            /** @description Sandbox metadata and live status. */
             200: {
                 headers: {
                     [name: string]: unknown;

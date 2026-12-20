@@ -23,7 +23,7 @@ export const sandboxesClient = {
   cleanupSandboxes: () => req<SandboxCleanupResult>('/sandboxes/cleanup', { method: 'POST' }),
   sandboxTerminalWsUrl: (id: number) => wsUrl(`/sandboxes/${id}/terminal`),
   sandboxIdeUrl: (id: number) => `${origin()}/sandbox/${id}/?folder=/root/workspace`,
-  // Reverse-proxy to the in-container acp-bridge native web UI (8765). The
+  // Serve the Runtime session UI through Grasp. The
   // trailing slash matters so the UI resolves its relative assets/WS against
   // this subpath (document.baseURI).
   sandboxBridgeUrl: (id: number) => `${origin()}/sandbox-bridge/${id}/`,

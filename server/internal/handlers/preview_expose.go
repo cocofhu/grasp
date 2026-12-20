@@ -93,19 +93,8 @@ func (h *Handlers) serveExposedPreview(c *gin.Context, inb previewexposeapi.Inbo
 		return
 	}
 
-	if c.Request.Method == http.MethodGet || c.Request.Method == http.MethodHead {
-		switch c.Request.URL.Path {
-		case previewrouting.ScriptPath:
-			c.Data(http.StatusOK, "application/javascript; charset=utf-8", previewPickJS)
-			return
-		case previewrouting.EmbedOriginPath:
-			if c.Query("sessionId") != reg.SessionID {
-				c.Status(http.StatusNotFound)
-				return
-			}
-			h.writeEmbedTicketOrigin(c, reg.SessionID)
-			return
-		}
+	if h.servePreviewEmbedResource(c, reg.SessionID) {
+		return
 	}
 	proxy := &httputil.ReverseProxy{
 		Rewrite: func(pr *httputil.ProxyRequest) {
@@ -148,6 +137,27 @@ func (h *Handlers) serveExposedPreview(c *gin.Context, inb previewexposeapi.Inbo
 		},
 	}
 	proxy.ServeHTTP(c.Writer, c.Request)
+}
+
+// servePreviewEmbedResource handles the two Grasp-owned paths after the
+// preview registration and its upstream have been validated.
+func (h *Handlers) servePreviewEmbedResource(c *gin.Context, sessionID string) bool {
+	if c.Request.Method != http.MethodGet && c.Request.Method != http.MethodHead {
+		return false
+	}
+	switch c.Request.URL.Path {
+	case previewrouting.ScriptPath:
+		c.Data(http.StatusOK, "application/javascript; charset=utf-8", previewPickJS)
+	case previewrouting.EmbedOriginPath:
+		if c.Query("sessionId") != sessionID {
+			c.Status(http.StatusNotFound)
+			return true
+		}
+		h.writeEmbedTicketOrigin(c, sessionID)
+	default:
+		return false
+	}
+	return true
 }
 
 func stripExposedRequestHeaders(req *http.Request) {

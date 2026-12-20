@@ -2114,13 +2114,6 @@ schemas:
       connected: {type: boolean}
       hasCodeServer: {type: boolean}
       hasAcp: {type: boolean}
-      password:
-        type: string
-        description: Direct sandbox login password when configured.
-      endpoints:
-        type: object
-        description: Server-local session, IDE and SSH addresses for the active Runtime.
-        additionalProperties: {type: string}
   SandboxCapacity:
     type: object
     required: [used, limit]

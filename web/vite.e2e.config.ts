@@ -129,7 +129,7 @@ let mockSandboxes = [
   },
 ]
 
-/** Detail modal (getSandbox) includes gateway endpoints; list omits them. */
+/** Inject private fields to verify the UI ignores unexpected connection details. */
 const mockSandboxDetail = {
   ...mockSandbox,
   endpoints: {
@@ -257,7 +257,6 @@ export default defineConfig({
             if (sandboxMatch[2] === 'log') {
               res.end(JSON.stringify({ content: '', live: false, found: false }))
             } else {
-              // getSandbox: include endpoints for detail modal; numeric port keys present for filter checks.
               const sandbox = activeSandboxList.find((item) => item.id === Number(sandboxMatch[1])) || mockSandbox
               res.end(JSON.stringify({ ...mockSandboxDetail, ...sandbox, id: Number(sandboxMatch[1]) }))
             }
@@ -286,7 +285,6 @@ export default defineConfig({
           }
           if (req.url?.startsWith('/api/sandboxes') && req.method === 'GET') {
             res.setHeader('Content-Type', 'application/json')
-            // List path intentionally omits endpoints (no gateway Get per row).
             res.end(JSON.stringify(activeSandboxList))
             return
           }

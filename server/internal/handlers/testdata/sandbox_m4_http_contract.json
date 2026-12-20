@@ -26,11 +26,6 @@
       "connected": false,
       "containerStatus": "running",
       "createdAt": "2025-01-02T11:00:00Z",
-      "endpoints": {
-        "ide": "127.0.0.1:4171",
-        "session": "127.0.0.1:4170",
-        "ssh": "127.0.0.1:4172"
-      },
       "hasAcp": true,
       "hasCodeServer": true,
       "id": 101,

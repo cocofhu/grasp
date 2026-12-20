@@ -7,8 +7,8 @@ test.beforeAll(() => {
   mkdirSync(SHOT_DIR, { recursive: true })
 })
 
-test.describe('Sandbox detail CDP/noVNC isolation', () => {
-  test('zh-CN detail hides direct cdp/novnc and shows proxy + info notice', async ({ page }) => {
+test.describe('Sandbox detail service isolation', () => {
+  test('zh-CN detail shows Grasp service links without private connection details', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 900 })
     await page.goto('/sandbox-list.html')
     await expect(page.getByText('e2e-sandbox')).toBeVisible({ timeout: 10_000 })
@@ -17,22 +17,12 @@ test.describe('Sandbox detail CDP/noVNC isolation', () => {
     await page.getByRole('button', { name: /详情/ }).click()
     const dialog = page.getByRole('dialog')
     await expect(dialog).toBeVisible({ timeout: 10_000 })
-    await expect(dialog.getByText('CDP / noVNC 不提供直连')).toBeVisible()
-    await expect(dialog.getByTestId('sandbox-endpoints-notice')).toBeVisible()
     await expect(dialog.getByText('/sandbox-vnc/42/ws')).toBeVisible()
     await expect(dialog.getByText('/sandbox/42')).toBeVisible()
     await expect(dialog.getByText('/sandbox-bridge/42')).toBeVisible()
     await expect(dialog.getByTestId('sandbox-vnc-open-preview')).toBeVisible()
-    await expect(dialog.getByText('10.8.2.14:30201')).toBeVisible()
-    await expect(dialog.getByText('10.8.2.14:30202')).toBeVisible()
-    await expect(dialog.getByText('10.8.2.14:30222')).toBeVisible()
-
-    const body = await page.locator('body').innerText()
-    expect(body).not.toMatch(/10\.8\.2\.14:30203/)
-    expect(body).not.toMatch(/10\.8\.2\.14:30204/)
-    expect(body).not.toMatch(/10\.8\.2\.14:9222/)
-    expect(body).not.toMatch(/10\.8\.2\.14:6080/)
-    expect(body).not.toContain('10.8.2.14:30880')
+    await expect(dialog).not.toContainText('10.8.2.14')
+    await expect(dialog).not.toContainText('e2e-secret')
 
     await page.screenshot({ path: `${SHOT_DIR}/02-sandbox-detail-zh.png`, fullPage: true })
   })
@@ -52,17 +42,17 @@ test.describe('Sandbox detail CDP/noVNC isolation', () => {
     await page.screenshot({ path: `${SHOT_DIR}/03-open-preview-console.png`, fullPage: true })
   })
 
-  test('en notice covers proxy-only CDP/noVNC and session/ide/ssh auth', async ({ page }) => {
+  test('English detail shows the session, IDE and VNC paths', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 900 })
     await page.goto('/sandbox-list.html?lang=en')
     await expect(page.getByText('e2e-sandbox')).toBeVisible({ timeout: 10_000 })
     await page.getByRole('button', { name: /Details/i }).click()
-    const notice = page.getByTestId('sandbox-endpoints-notice')
-    await expect(notice).toBeVisible({ timeout: 10_000 })
-    await expect(notice).toContainText(/CDP \/ noVNC are not directly reachable/i)
-    await expect(notice).toContainText('/sandbox-vnc/:sandboxId/ws')
-    await expect(notice).not.toContainText('/preview-vnc/')
-    await expect(notice).toContainText(/Session required/i)
+    const dialog = page.getByRole('dialog')
+    await expect(dialog.getByTestId('sandbox-proxy-session')).toContainText('/sandbox-bridge/42/')
+    await expect(dialog.getByTestId('sandbox-proxy-ide')).toContainText('/sandbox/42/?folder=/root/workspace')
+    await expect(dialog.getByTestId('sandbox-proxy-vnc')).toContainText('/sandbox-vnc/42/ws')
+    await expect(dialog).not.toContainText('10.8.2.14')
+    await expect(dialog).not.toContainText('e2e-secret')
     await page.screenshot({ path: `${SHOT_DIR}/04-sandbox-detail-en.png`, fullPage: true })
   })
 })

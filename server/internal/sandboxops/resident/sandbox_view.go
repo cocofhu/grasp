@@ -204,24 +204,13 @@ func (s *Service) ConnectionRecord(id uint) (*sandboxapi.ConnectionRecord, error
 	}, nil
 }
 
-// GetView returns one sandbox with live-derived status (used by the UI to poll
-// a "creating" sandbox until it turns running/error). It also lazily attaches
-// gateway Endpoints for the detail modal; gateway failures degrade to an empty
-// map so the rest of the view still succeeds.
+// GetView returns the live status used while a sandbox starts.
 func (s *Service) GetView(ctx context.Context, id uint) (*sandboxops.ResidentView, error) {
 	record, err := s.Get(id)
 	if err != nil {
 		return nil, err
 	}
 	view := s.view(ctx, record)
-	view.Endpoints = map[string]string{}
-	if gw := s.mgr.Gateway(); gw != nil {
-		if guest, err := gw.Get(ctx, record.Name); err != nil {
-			log.Debug().Err(err).Str("sandbox", record.Name).Msg("sandbox GetView: gateway Get failed; endpoints empty")
-		} else if guest != nil && guest.Endpoints != nil {
-			view.Endpoints = publicSandboxEndpoints(guest.Endpoints)
-		}
-	}
 	return &view, nil
 }
 
@@ -256,40 +245,6 @@ func (s *Service) WaitReady(ctx context.Context, id uint, onStatus func(string))
 		case <-time.After(wait):
 		}
 	}
-}
-
-var userVisibleEndpointKeys = map[string]struct{}{
-	"session": {},
-	"ide":     {},
-	"ssh":     {},
-}
-
-// publicSandboxEndpoints is the user-side GetView whitelist: only session/ide/ssh.
-// Named cdp/novnc, numeric 9222/6080, and host:port values ending in those
-// ports are dropped. VNC WS paths are not written here — the UI builds them.
-func publicSandboxEndpoints(eps map[string]string) map[string]string {
-	out := map[string]string{}
-	if eps == nil {
-		return out
-	}
-	for k, v := range eps {
-		if _, ok := userVisibleEndpointKeys[k]; !ok {
-			continue
-		}
-		if isSensitiveDirectAddr(v) {
-			continue
-		}
-		out[k] = v
-	}
-	return out
-}
-
-func isSensitiveDirectAddr(addr string) bool {
-	addr = strings.TrimSpace(addr)
-	if addr == "" {
-		return false
-	}
-	return strings.HasSuffix(addr, ":9222") || strings.HasSuffix(addr, ":6080")
 }
 
 func (s *Service) view(ctx context.Context, row *sandboxrecord.Resident) sandboxops.ResidentView {
@@ -333,7 +288,6 @@ func (s *Service) viewWithStatus(ctx context.Context, row *sandboxrecord.Residen
 		Connected:       connected,
 		HasCodeServer:   row.CodeServerPort > 0,
 		HasACP:          row.ACPPort > 0,
-		Password:        row.Token,
 	}
 	v.DestroyAt = nil
 	if kind, ok := s.cachedRecoveryKind(row); ok && kind == models.SandboxRecoveryKindSnapshot && row.Status == models.SandboxStatusRunning && !busy && !row.KeepAlive && !s.externalBusy(row.ID) {

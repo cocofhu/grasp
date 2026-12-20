@@ -61,7 +61,7 @@
       - {$ref: '#/components/parameters/SandboxReadID'}
     responses:
       '200':
-        description: Sandbox view and any available public endpoints.
+        description: Sandbox metadata and live status.
         content:
           application/json:
             schema: {$ref: '#/components/schemas/SandboxView'}

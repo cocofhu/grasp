@@ -17,7 +17,6 @@ import { formatRemaining } from '@/components/sandbox/idleCountdown'
 
 const SKELETON_ROWS = 6
 const SKELETON_CARDS = 4
-const NAMED_ENDPOINT_KEYS = ['session', 'ide', 'ssh'] as const
 
 /** Persists across route remounts within the same session. */
 let hasInitialLoaded = false
@@ -154,17 +153,10 @@ function sourceText(s: SandboxView): string {
 
 function proxyPaths(id: number) {
   return [
-    { key: 'session', label: t('pages.sandboxes.detail.proxy.session'), value: `/sandbox/${id}` },
-    { key: 'ide', label: t('pages.sandboxes.detail.proxy.ide'), value: `/sandbox-bridge/${id}` },
+    { key: 'session', label: t('pages.sandboxes.detail.proxy.session'), value: api.sandboxBridgeUrl(id) },
+    { key: 'ide', label: t('pages.sandboxes.detail.proxy.ide'), value: api.sandboxIdeUrl(id) },
     { key: 'vnc', label: t('pages.sandboxes.detail.proxy.vnc'), value: `/sandbox-vnc/${id}/ws`, preview: true },
   ]
-}
-
-function namedEndpoints(endpoints?: Record<string, string>) {
-  if (!endpoints) return []
-  return NAMED_ENDPOINT_KEYS
-    .filter((k) => !!endpoints[k])
-    .map((k) => ({ key: k, label: k, value: endpoints[k] }))
 }
 
 const detailMetaRows = computed(() => {
@@ -191,7 +183,6 @@ const detailProxyRows = computed(() => {
   return proxyPaths(id)
 })
 
-const detailEndpointRows = computed(() => namedEndpoints(detailView.value?.endpoints))
 
 async function openDetail(s: SandboxView) {
   detailListSnapshot.value = s
@@ -641,7 +632,7 @@ onBeforeUnmount(() => {
     </div>
     </section>
 
-    <!-- Sandbox detail (metadata / proxy URLs / named endpoints) -->
+    <!-- Sandbox detail (metadata / proxy URLs) -->
     <AppModal :open="detailOpen" :title="t('pages.sandboxes.detail.title')" :width="560" @close="closeDetail">
       <div v-if="detailLoading" class="flex flex-col gap-2.5 py-1" aria-busy="true">
         <div class="h-3 w-[40%] rounded bg-elevated animate-pulse" />
@@ -684,6 +675,7 @@ onBeforeUnmount(() => {
           <div class="rounded-lg border border-line bg-base">
             <div
               v-for="row in detailProxyRows"
+              :data-testid="`sandbox-proxy-${row.key}`"
               :key="row.key"
               class="grid grid-cols-[110px_1fr_auto] items-start gap-2 border-b border-line px-3 py-2 text-[12px] last:border-0"
             >
@@ -704,35 +696,6 @@ onBeforeUnmount(() => {
                   @click="openSandboxVncPreview(detailView.id)"
                 >{{ t('pages.sandboxes.detail.proxy.openPreview') }}</button>
               </span>
-            </div>
-          </div>
-        </section>
-
-        <section>
-          <h3 class="mb-1 text-[12px] font-semibold uppercase tracking-wider text-txt3">{{ t('pages.sandboxes.detail.sectionEndpoints') }}</h3>
-          <div
-            data-testid="sandbox-endpoints-notice"
-            class="rounded-lg mb-2.5 border border-[rgb(var(--c-info)/0.45)] bg-[rgb(var(--c-info)/0.14)] px-3 py-2 text-[12px] leading-snug text-txt"
-          >{{ t('pages.sandboxes.detail.endpointsNotice') }}</div>
-          <p class="mb-2.5 text-[11px] leading-snug text-txt3">{{ t('pages.sandboxes.detail.sectionEndpointsHint') }}</p>
-          <div
-            v-if="!detailEndpointRows.length"
-            class="rounded-lg border border-dashed border-line-strong bg-base px-3 py-4 text-center text-[12px] text-txt3"
-          >{{ t('pages.sandboxes.detail.endpointsEmpty') }}</div>
-          <div v-else class="rounded-lg border border-line bg-base">
-            <div
-              v-for="row in detailEndpointRows"
-              :key="row.key"
-              class="grid grid-cols-[110px_1fr_auto] items-start gap-2 border-b border-line px-3 py-2 text-[12px] last:border-0"
-            >
-              <div class="pt-px text-txt3">{{ row.label }}</div>
-              <div class="min-w-0 break-all font-mono leading-snug text-txt">{{ row.value }}</div>
-              <button
-                type="button"
-                class="rounded-md shrink-0 self-center border border-line px-2 py-0.5 text-[11px] text-txt2 hover:border-line-strong hover:text-txt"
-                :class="{ 'border-ok/40 text-ok': copiedKey === 'ep-' + row.key }"
-                @click="copyText('ep-' + row.key, row.value)"
-              >{{ copiedKey === 'ep-' + row.key ? t('pages.sandboxes.detail.copied') : t('pages.sandboxes.detail.copy') }}</button>
             </div>
           </div>
         </section>

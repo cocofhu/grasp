@@ -779,12 +779,6 @@ export interface components {
             connected: boolean;
             hasCodeServer: boolean;
             hasAcp: boolean;
-            /** @description Direct sandbox login password when configured. */
-            password?: string;
-            /** @description Server-local session, IDE and SSH addresses for the active Runtime. */
-            endpoints?: {
-                [key: string]: string;
-            };
         };
         SandboxCapacity: {
             used: number;

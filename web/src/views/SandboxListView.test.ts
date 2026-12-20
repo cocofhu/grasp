@@ -56,7 +56,8 @@ const LIST_ROW: SandboxView = {
   hasAcp: true,
 }
 
-const DETAIL: SandboxView = {
+// The UI should ignore unexpected connection details from any data source.
+const DETAIL = {
   ...LIST_ROW,
   password: 's3cret',
   endpoints: {
@@ -153,15 +154,8 @@ describe('SandboxListView cleanup', () => {
   })
 })
 
-describe('SandboxListView detail endpoints (g3)', () => {
-  it('passwordHint is limited to session/ide/ssh (g3.5)', () => {
-    expect(pages.pages.sandboxConsole.passwordHint).toContain('session / ide / ssh')
-    expect(pages.pages.sandboxConsole.passwordHint).toMatch(/CDP|noVNC/)
-    expect(enPages.pages.sandboxConsole.passwordHint).toMatch(/session \/ ide \/ ssh/i)
-    expect(enPages.pages.sandboxConsole.passwordHint).toMatch(/CDP|noVNC/i)
-  })
-
-  it('does not render direct cdp/novnc and shows info notice + VNC preview path', async () => {
+describe('SandboxListView platform links', () => {
+  it('uses the correct Grasp paths and hides private connection details', async () => {
     const { wrapper } = mountList('zh-CN')
     await flushPromises()
     const detailBtns = wrapper.findAll('button').filter((b) => b.text().includes('详情'))
@@ -173,16 +167,11 @@ describe('SandboxListView detail endpoints (g3)', () => {
     const text = modal.text()
     expect(text).toContain('project-a')
     expect(text).toContain('/sandbox-vnc/7/ws')
-    expect(text).toContain('/sandbox/7')
-    expect(text).toContain('/sandbox-bridge/7')
+    expect(modal.get('[data-testid="sandbox-proxy-session"]').text()).toContain('/sandbox-bridge/7/')
+    expect(modal.get('[data-testid="sandbox-proxy-ide"]').text()).toContain('/sandbox/7/?folder=/root/workspace')
     expect(text).toContain('打开预览')
-    expect(text).toContain('CDP / noVNC 不提供直连')
-    expect(text).toContain('203.0.113.10:8765')
-    expect(text).toContain('203.0.113.10:8744')
-    expect(text).toContain('203.0.113.10:22')
-    expect(text).not.toContain('203.0.113.10:9222')
-    expect(text).not.toContain('203.0.113.10:6080')
-    expect(modal.find('[data-testid="sandbox-endpoints-notice"]').exists()).toBe(true)
+    expect(text).not.toContain('203.0.113.10')
+    expect(text).not.toContain(DETAIL.password)
     wrapper.unmount()
   })
 
@@ -198,29 +187,28 @@ describe('SandboxListView detail endpoints (g3)', () => {
     wrapper.unmount()
   })
 
-  it('en notice covers proxy-only CDP/noVNC and session/ide/ssh auth', async () => {
+  it('shows only Grasp links in English', async () => {
     const { wrapper } = mountList('en')
     await flushPromises()
     await wrapper.findAll('button').filter((b) => b.text().includes('Details'))[0]!.trigger('click')
     await flushPromises()
-    const notice = wrapper.get('[data-testid="sandbox-endpoints-notice"]').text()
-    expect(notice).toMatch(/CDP \/ noVNC are not directly reachable/i)
-    expect(notice).toContain('/sandbox-vnc/:sandboxId/ws')
-    expect(notice).not.toContain('/preview-vnc/')
-    expect(notice).toMatch(/Session required/i)
-    expect(notice).toMatch(/session\/ide/i)
+    const text = wrapper.get('[data-testid="sandbox-detail-modal"]').text()
+    expect(text).toContain('/sandbox-vnc/7/ws')
+    expect(text).toContain('/sandbox-bridge/7/')
+    expect(text).toContain('/sandbox/7/')
+    expect(text).not.toContain('203.0.113.10')
+    expect(text).not.toContain(DETAIL.password)
     wrapper.unmount()
   })
 
-  it('explains server-local runtime addresses while retaining the Grasp entry points', async () => {
+  it('keeps server-local addresses out of the detail modal', async () => {
     apiMocks.getSandbox.mockResolvedValue({ ...DETAIL, endpoints: { session: '127.0.0.1:41000', ide: '127.0.0.1:41001', ssh: '127.0.0.1:41002' } })
     const { wrapper } = mountList('zh-CN')
     await flushPromises()
     await wrapper.findAll('button').filter((b) => b.text().includes('详情'))[0]!.trigger('click')
     await flushPromises()
     const text = wrapper.get('[data-testid="sandbox-detail-modal"]').text()
-    expect(text).toContain('服务端连接端点')
-    expect(text).toContain('仅供 Grasp 服务端')
+    expect(text).not.toContain('127.0.0.1')
     expect(text).toContain('打开预览')
     expect(text).not.toContain('运维可直连')
     wrapper.unmount()

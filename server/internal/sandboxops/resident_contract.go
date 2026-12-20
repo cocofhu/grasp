@@ -16,15 +16,6 @@ type ResidentView struct {
 	Connected       bool                            `json:"connected"`
 	HasCodeServer   bool                            `json:"hasCodeServer"`
 	HasACP          bool                            `json:"hasAcp"`
-	// Password is the sandbox Token also injected as ROOT_PASSWORD /
-	// ACP_BRIDGE_PASSWORD. Exposed so operators can log into
-	// code-server / ACP when opening the published host:port directly
-	// Empty when unset.
-	Password string `json:"password,omitempty"`
-	// Endpoints are user-visible host:port addresses. GetView only returns
-	// session/ide/ssh; CDP/noVNC (9222/6080) are internal and never included.
-	// List leaves this nil so JSON omits the field.
-	Endpoints map[string]string `json:"endpoints,omitempty"`
 }
 
 // PublicView projects the public fields of the sandbox record and its live status.
@@ -36,8 +27,7 @@ func (v ResidentView) PublicView() sandboxapi.View {
 		LastActiveAt: v.LastActiveAt, ModelActiveAt: v.ModelActiveAt, RecoveryKind: string(v.RecoveryKind),
 		CleanupPending: v.CleanupPending, DestroyAt: v.DestroyAt, CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt,
 		ContainerStatus: string(v.ContainerStatus), Busy: v.Busy, Connected: v.Connected,
-		HasCodeServer: v.HasCodeServer, HasACP: v.HasACP, Password: v.Password,
-		Endpoints: v.Endpoints,
+		HasCodeServer: v.HasCodeServer, HasACP: v.HasACP,
 	}
 }
 

@@ -13,21 +13,19 @@ type View struct {
 
 	Status string `json:"status"`
 
-	Error           string            `json:"error,omitempty"`
-	LastActiveAt    *time.Time        `json:"lastActiveAt,omitempty"`
-	ModelActiveAt   *time.Time        `json:"modelActiveAt,omitempty"`
-	RecoveryKind    string            `json:"recoveryKind,omitempty"`
-	CleanupPending  bool              `json:"cleanupPending,omitempty"`
-	DestroyAt       *time.Time        `json:"destroyAt,omitempty"`
-	CreatedAt       time.Time         `json:"createdAt"`
-	UpdatedAt       time.Time         `json:"updatedAt"`
-	ContainerStatus string            `json:"containerStatus"`
-	Busy            bool              `json:"busy"`
-	Connected       bool              `json:"connected"`
-	HasCodeServer   bool              `json:"hasCodeServer"`
-	HasACP          bool              `json:"hasAcp"`
-	Password        string            `json:"password,omitempty"`
-	Endpoints       map[string]string `json:"endpoints,omitempty"`
+	Error           string     `json:"error,omitempty"`
+	LastActiveAt    *time.Time `json:"lastActiveAt,omitempty"`
+	ModelActiveAt   *time.Time `json:"modelActiveAt,omitempty"`
+	RecoveryKind    string     `json:"recoveryKind,omitempty"`
+	CleanupPending  bool       `json:"cleanupPending,omitempty"`
+	DestroyAt       *time.Time `json:"destroyAt,omitempty"`
+	CreatedAt       time.Time  `json:"createdAt"`
+	UpdatedAt       time.Time  `json:"updatedAt"`
+	ContainerStatus string     `json:"containerStatus"`
+	Busy            bool       `json:"busy"`
+	Connected       bool       `json:"connected"`
+	HasCodeServer   bool       `json:"hasCodeServer"`
+	HasACP          bool       `json:"hasAcp"`
 }
 
 // Capacity reports the shared admission count and configured limit.

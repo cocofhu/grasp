@@ -13,8 +13,6 @@ import { FitAddon } from '@xterm/addon-fit'
 import '@xterm/xterm/css/xterm.css'
 import { api, type SandboxView } from '@/lib/api/api'
 import { useBreakpoint } from '@/lib/composables/useBreakpoint'
-import { copyToClipboard } from '@/lib/shared/copyToClipboard'
-import { useToast } from '@/lib/composables/useToast'
 import { useDesktopImage } from '@/lib/composables/useDesktopImage'
 import { theme } from '@/lib/shared/theme'
 import { EMBED_THEME_MESSAGE } from '@/lib/inbox/embedChat'
@@ -22,7 +20,6 @@ import { EMBED_THEME_MESSAGE } from '@/lib/inbox/embedChat'
 const route = useRoute()
 const router = useRouter()
 const { t } = useI18n()
-const toast = useToast()
 const { isMobile } = useBreakpoint()
 const showSessionPeek = ref(false)
 const metaLoading = ref(true)
@@ -90,21 +87,6 @@ const tabItems = computed(() => [
 ])
 
 const sandboxTitle = computed(() => sandbox.value?.name || t('pages.sandboxConsole.fallbackName', { id }))
-const showPassword = ref(false)
-const passwordCopied = ref(false)
-
-async function copyPassword() {
-  const pw = sandbox.value?.password
-  if (!pw) return
-  const ok = await copyToClipboard(pw)
-  if (!ok) {
-    toast.error(t('common.toast.copyFailed'))
-    return
-  }
-  passwordCopied.value = true
-  window.setTimeout(() => { passwordCopied.value = false }, 1500)
-}
-
 // Raw container logs (docker logs): live while running, else archived snapshot.
 const { log, logLoading, logError, fetchLog } = useSandboxLog(() => id)
 
@@ -131,7 +113,6 @@ let lastRows = 0
 async function loadMeta() {
   metaLoading.value = true
   try {
-    // Prefer getSandbox so password is available even if list is filtered/cached.
     sandbox.value = await api.getSandbox(id)
   } catch {
     try {
@@ -165,12 +146,6 @@ const sessionUptime = computed(() => {
   const minutes = Math.floor(ms / 60_000)
   if (minutes < 60) return `${minutes}m`
   return `${Math.floor(minutes / 60)}h ${minutes % 60}m`
-})
-
-const endpointPorts = computed(() => {
-  const ep = sandbox.value?.endpoints
-  if (!ep) return ''
-  return Object.keys(ep).filter(Boolean).join(', ')
 })
 
 function initTerminal() {
@@ -364,7 +339,6 @@ onBeforeUnmount(() => {
       >{{ t('pages.sandboxConsole.mobile.name') }}: {{ sandbox.name || sandboxTitle }}
 {{ t('pages.sandboxConsole.mobile.status') }}: {{ sandbox.status }}
 {{ t('pages.sandboxConsole.mobile.containerStatus') }}: {{ sandbox.containerStatus }}
-{{ t('pages.sandboxConsole.mobile.endpoints') }}: {{ endpointPorts || '—' }}
 {{ t('pages.sandboxConsole.mobile.uptime') }}: {{ sessionUptime || '—' }}
 
 {{ t('pages.sandboxConsole.mobile.desktopHint') }}</pre>
@@ -372,27 +346,12 @@ onBeforeUnmount(() => {
   </div>
   <div v-else class="flex h-full flex-col">
     <div class="flex h-12 shrink-0 items-center gap-3 border-b border-line px-4">
-      <button class="flex items-center gap-1 text-[13px] text-txt3 hover:text-txt" @click="router.push('/sandboxes')">
+      <button class="flex shrink-0 items-center gap-1 whitespace-nowrap text-[13px] text-txt3 hover:text-txt" @click="router.push('/sandboxes')">
         <Icon name="arrow-left" :size="15" />{{ t('pages.sandboxConsole.back') }}
       </button>
-      <span class="text-[13px] font-medium text-txt">{{ sandboxTitle }}</span>
-      <span v-if="sandbox" class="chip border-line text-txt3">{{ sandbox.profile }}</span>
-      <div
-        v-if="sandbox?.password"
-        class="ml-2 flex max-w-[min(28rem,50vw)] items-center gap-1.5 rounded border border-line bg-surface px-2 py-0.5 text-[11px] text-txt3"
-        :title="t('pages.sandboxConsole.passwordHint')"
-      >
-        <span class="shrink-0">{{ t('pages.sandboxConsole.password') }}</span>
-        <code class="truncate font-mono text-txt2">{{ showPassword ? sandbox.password : '••••••••' }}</code>
-        <button type="button" class="shrink-0 text-txt3 hover:text-txt" @click="showPassword = !showPassword">
-          {{ showPassword ? t('pages.sandboxConsole.hidePassword') : t('pages.sandboxConsole.showPassword') }}
-        </button>
-        <button type="button" class="shrink-0 text-accent hover:underline" @click="copyPassword">
-          {{ passwordCopied ? t('pages.sandboxConsole.copied') : t('pages.sandboxConsole.copyPassword') }}
-        </button>
-      </div>
-
-      <SlidingTabs :value="tab" class="ml-4 flex gap-1" indicator-class="rounded bg-accent-dim">
+      <span class="min-w-0 truncate text-[13px] font-medium text-txt" :title="sandboxTitle">{{ sandboxTitle }}</span>
+      <span v-if="sandbox?.profile" class="chip shrink-0 border-line text-txt3">{{ sandbox.profile }}</span>
+      <SlidingTabs :value="tab" class="ml-4 flex shrink-0 gap-1 whitespace-nowrap" indicator-class="rounded bg-accent-dim">
         <button
           v-for="item in tabItems"
           :key="item.k"
@@ -402,7 +361,6 @@ onBeforeUnmount(() => {
           @click="tab = item.k as any"
         ><Icon :name="item.i" :size="15" />{{ item.l }}</button>
       </SlidingTabs>
-
 
       <span
         v-if="tab === 'terminal'"
@@ -447,7 +405,7 @@ onBeforeUnmount(() => {
         />
       </div>
 
-      <!-- ACP: in-container acp-bridge web UI (8765) -->
+      <!-- Runtime session UI -->
       <div
         v-show="tab === 'acp'"
         class="relative h-full"
