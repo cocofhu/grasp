@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 运行时包 E2E：沙箱镜像只带环境和 /grasp-bootstrap.sh，逻辑来自运行时包。
-# 用构建好的镜像 + 运行时包验证：正常启动、直连预览注入、热更新、镜像版本不够、
+# 用构建好的镜像 + 运行时包验证：正常启动、Runtime 应用访问、运行包安装、镜像版本不够、
 # 缺少 GRASP_RUNTIME_URL、令牌不进日志。容器参数与平台一致（--privileged）。
 #
 # 用法：scripts/test-runtime-e2e.sh <image> <sandbox-runtime.tgz>

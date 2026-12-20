@@ -167,34 +167,44 @@ class MatrixContracts(unittest.TestCase):
         with tempfile.TemporaryDirectory() as data:
             test = runner.E2E.__new__(runner.E2E)
             test.sessions, test.processes, test.handles = ['test-session'], [], []
-            test.args, test.data, test.gateway = SimpleNamespace(keep_data=True), Path(data), None
+            test.args, test.data, test.pool = SimpleNamespace(keep_data=True), Path(data), None
             def rejected(*_args, **_kwargs):
                 raise ConnectionError('synthetic unavailable server')
             test.request = rejected
             with self.assertRaisesRegex(AssertionError, 'session cleanup failed'):
                 test.close()
 
-    def test_leftover_gateway_sandboxes_are_deleted_or_reported(self):
+    def test_cleanup_only_removes_this_runner_pool_and_reports_failure(self):
         with tempfile.TemporaryDirectory() as data:
             test = runner.E2E.__new__(runner.E2E)
             test.sessions, test.processes, test.handles = [], [], []
             test.args, test.data = SimpleNamespace(keep_data=True), Path(data)
-            test.gateway, test.gateway_key = 'http://gateway', 'key'
-            deleted = []
-            def gateway(path, body=None, method=None, base=None, headers=None):
-                self.assertEqual((base, headers), ('http://gateway', {'Authorization': 'Bearer key'}))
-                if method == 'DELETE':
-                    deleted.append(path)
-                    return None
-                return {'sandboxes': [{'id': 'a'}, {'id': 'b'}]}
-            test.request = gateway
-            test.close()
-            self.assertEqual(deleted, ['/api/v1/sandboxes/a', '/api/v1/sandboxes/b'])
-            def unavailable(*_args, **_kwargs):
-                raise ConnectionError('synthetic unavailable gateway')
-            test.request = unavailable
-            with self.assertRaisesRegex(AssertionError, 'sandbox cleanup failed'):
+            test.pool = 'ci-test'
+            with patch('runner_fixture.subprocess.check_output', return_value='a\nb\n') as listing, \
+                    patch('runner_fixture.subprocess.run') as remove:
                 test.close()
+                listing.assert_called_once_with(
+                    ['docker', 'ps', '-aq', '--filter', 'label=grasp.runner.id=ci-test'], text=True,
+                )
+                remove.assert_called_once_with(['docker', 'rm', '-f', 'a', 'b'], check=True)
+                remove.side_effect = OSError('synthetic cleanup failure')
+                with self.assertRaisesRegex(AssertionError, 'sandbox cleanup failed'):
+                    test.close()
+
+    def test_runner_fixture_binds_the_project_and_server_to_the_same_tls_origin(self):
+        from runner_fixture import runner_environment
+        with tempfile.TemporaryDirectory() as data, \
+                patch('runner_fixture.subprocess.check_output', return_value='172.17.0.1\n'), \
+                patch('runner_fixture.subprocess.run') as generate:
+            env = {}
+            tls = Path(data) / 'link-tls'
+            pool = runner_environment(Path(data), 'synthetic', 18443, env)
+            self.assertEqual(env['GRASP_LINK_TLS_ADDR'], '172.17.0.1:18443')
+            self.assertEqual(env['GRASP_LINK_TLS_DIR'], str(tls))
+            self.assertEqual(pool['GRASP_RUNNER_SERVERS'], 'https://172.17.0.1:18443')
+            self.assertEqual(pool['GRASP_RUNNER_CA_FILE'], str(tls / 'tls.crt'))
+            self.assertRegex(pool['GRASP_RUNNER_ID'], r'^ci-[a-f0-9]{16}$')
+            self.assertEqual(generate.call_args.args[0][-2:], [tls, '172.17.0.1'])
 
 
 spec = importlib.util.spec_from_file_location('bilingual', Path(__file__).with_name('test-bilingual-real-model.py'))
@@ -254,7 +264,9 @@ class BilingualRegressionTests(unittest.TestCase):
         run.args.server, run.args.gateway, run.args.runtime_bundle, run.args.sandbox_image = 'server', 'gateway', 'bundle', 'image'
         run.base = 'http://127.0.0.1:1234'
         run.launch, run.wait, run.req = Mock(), Mock(), Mock()
-        with tempfile.TemporaryDirectory() as directory, patch.object(bilingual.subprocess, 'check_output', return_value='code'):
+        with tempfile.TemporaryDirectory() as directory, \
+                patch.object(bilingual, 'runner_environment', return_value={'GRASP_RUNNER_ID': 'ci-test'}), \
+                patch.object(bilingual.subprocess, 'check_output', return_value='code'):
             run.data = Path(directory)
             run.start_platform()
             run.start_platform()
