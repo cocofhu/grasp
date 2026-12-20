@@ -4,6 +4,8 @@ All notable public-release changes are documented here.
 
 ## Unreleased
 
+- 签出仓库期间，SQLite 仍可处理其他用户的请求。合并遇到同名的忽略文件时会提示先备份，合并中断时会保留已写入目标目录的文件。重试删除工作区时会核对保留目录并释放原分支。
+- 多实例部署中，另一台服务可以取消尚未派发的交接。已派发且无法确认停止时会提示稍后重试。Runner 重启后会继续检查创建中的沙箱，直到资源就绪、停止、报错或超时。
 - 新增独立部署的 Runner 试验模式。资源管理和项目服务分别回连 Grasp。SSH 按连接启动，Web IDE 使用 Unix 套接字。该模式面向 Docker 和 Kubernetes 测试环境，暂不支持 E2B。
 
 - 修复 SSH 转发在等待客户端确认时卡住，或关闭连接时丢失最后一段输入的问题。
