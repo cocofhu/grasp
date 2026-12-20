@@ -1,6 +1,6 @@
 import React from "react";
 import { useCurrentFrame, useVideoConfig } from "remotion";
-import { Badge, Beam, C, Card, FONT, Hud, Icon, Lang, Node, Scene, Step, curve, enter, lit } from "../kit";
+import { Badge, Beam, C, Card, FONT, Hud, Icon, Lang, MONO, Node, Scene, Step, curve, enter, lit } from "../kit";
 
 const T = {
   zh: {
