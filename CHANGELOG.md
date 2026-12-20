@@ -4,6 +4,7 @@ All notable public-release changes are documented here.
 
 ## Unreleased
 
+- 修复 Runner 和 Runtime 在空闲时因心跳与写入超时同时触发而反复断线的问题。
 - Docker 和 Kubernetes 从文件归档重建后，助手可根据当前会话的用户要求和近期消息继续对话。`/new` 清空过的上下文不会带回。
 - Docker、Kubernetes 和 E2B 统一使用 Runner 管理沙箱。项目 Runtime 主动连接 Grasp，会话、终端、编辑器、桌面和应用预览无需发布沙箱端口。控制台和沙箱接口只提供 Grasp 入口及运行状态，移除直连密码和内部地址。部署请使用同版本的 Server、Runner 与 Runtime，配置 `sandbox.runners`，并准备独立的空库和存储。独立预览页面需要配置预览子域名。
 

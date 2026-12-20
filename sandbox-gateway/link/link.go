@@ -38,7 +38,10 @@ func config() *yamux.Config {
 	cfg.AcceptBacklog = 32
 	cfg.MaxStreamWindowSize = 1 << 20
 	cfg.ConnectionWriteTimeout = 15 * time.Second
-	cfg.KeepAliveInterval = 15 * time.Second
+	// Yamux refreshes the WebSocket write deadline only after half the
+	// timeout has elapsed. Send an idle ping well before expiry so a
+	// deadline callback cannot race the first write after a quiet period.
+	cfg.KeepAliveInterval = cfg.ConnectionWriteTimeout / 3
 	cfg.LogOutput = io.Discard
 	return cfg
 }

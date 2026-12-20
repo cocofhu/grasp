@@ -15,6 +15,13 @@ import (
 	"time"
 )
 
+func TestHeartbeatLeavesTimeToRefreshWriteDeadline(t *testing.T) {
+	cfg := config()
+	if !cfg.EnableKeepAlive || cfg.KeepAliveInterval <= 0 || cfg.KeepAliveInterval >= cfg.ConnectionWriteTimeout/2 {
+		t.Fatalf("idle heartbeat %v must run before half of write timeout %v", cfg.KeepAliveInterval, cfg.ConnectionWriteTimeout)
+	}
+}
+
 func TestRegistrationIdentity(t *testing.T) {
 	a := Agent{Pool: "demo", Key: "pool-secret"}
 	for _, u := range []string{"http://example.net", "https://server/a", "https://user@server", "https://s?q", "https://s#f", "http://localhost", "ws://127.0.0.1", "https://"} {
