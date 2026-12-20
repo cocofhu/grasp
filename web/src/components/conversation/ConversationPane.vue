@@ -37,7 +37,7 @@ import ConversationStartupCard from './ConversationStartupCard.vue'
 import ConversationLimitModal from './ConversationLimitModal.vue'
 import ConversationModelSelect from './ConversationModelSelect.vue'
 import type { SandboxAction } from '@/lib/sandbox/sandboxDisplayState'
-import ReferenceChip from './ReferenceChip.vue'
+import ReferenceChipHost from './ReferenceChipHost.vue'
 import { api } from '@/lib/api/api'
 import { githubRepoOf } from '@/lib/conversation/referenceDisplay'
 import { inlineReferences, referenceLabel } from '@/lib/conversation/referenceTokens'
@@ -733,7 +733,7 @@ function turnInterrupted(turn: { status?: string; error?: string; streaming: boo
                   </template>
                 </div>
                 <div v-if="asideReferences(turn).length" class="flex flex-wrap justify-end gap-1.5" data-testid="conversation-turn-references">
-                  <ReferenceChip v-for="r in asideReferences(turn)" :key="r.id || r.target" :reference="r" :default-repo="defaultRepo" link />
+                  <ReferenceChipHost v-for="r in asideReferences(turn)" :key="r.id || r.target" :reference="r" :default-repo="defaultRepo" link />
                 </div>
                 <ChatUserMessage v-if="turn.text || turn.annotations?.length" :text="turn.text" :annotations="turn.annotations" :created-at="turn.createdAt" :references="turn.references" :default-repo="defaultRepo" />
               </div>
@@ -830,7 +830,7 @@ function turnInterrupted(turn: { status?: string; error?: string; streaming: boo
           >
             <template #row-extra="{ index }">
               <span v-if="displayQueued[index]?.references?.length" class="flex shrink-0 gap-1">
-                <ReferenceChip v-for="r in displayQueued[index]!.references" :key="r.target" :reference="r" :default-repo="defaultRepo" />
+                <ReferenceChipHost v-for="r in displayQueued[index]!.references" :key="r.target" :reference="r" :default-repo="defaultRepo" />
               </span>
             </template>
           </PendingSendQueuePanel>

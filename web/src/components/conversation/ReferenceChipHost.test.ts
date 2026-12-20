@@ -5,11 +5,11 @@ import { createI18n } from 'vue-i18n'
 import common from '@/locales/zh-CN/common.json'
 import pages from '@/locales/zh-CN/pages.json'
 import type { MessageReference } from '@/lib/api/apiTypes'
-import ReferenceChip from './ReferenceChip.vue'
+import ReferenceChipHost from './ReferenceChipHost.vue'
 import { withoutReference } from '@/test/plugins'
 
 function render(reference: MessageReference, removable = false) {
-  return mount(ReferenceChip, {
+  return mount(ReferenceChipHost, {
     props: { reference, removable },
     global: { plugins: [createI18n({ legacy: false, locale: 'zh-CN', messages: { 'zh-CN': { ...common, ...pages } } })] },
   })
@@ -24,7 +24,7 @@ function dragStart(el: Element) {
   return JSON.parse(store.get('application/x-grasp-reference') || 'null')
 }
 
-describe('ReferenceChip drag', () => {
+describe('ReferenceChipHost drag', () => {
   it.skipIf(withoutReference)('drags a sent artifact chip with the revision the server pinned', () => {
     const w = render({ kind: 'artifact', target: 'a1', title: 'design.md', anchor: '2', id: 'ref-1' })
     expect(w.attributes('draggable')).toBe('true')
@@ -45,7 +45,7 @@ describe('ReferenceChip drag', () => {
   })
 })
 
-describe('ReferenceChip denied reason', () => {
+describe('ReferenceChipHost denied reason', () => {
   it.skipIf(withoutReference)('translates a stored denial code and keeps an older stored message', () => {
     const denied = (error: string) => render({ kind: 'github_issue', target: 'acme/web#3', title: 'Bug', access: 'denied', error }).attributes('title')
     expect(denied('forbidden')).toBe('无权访问：GitHub 拒绝访问：凭据没有该仓库的读权限')

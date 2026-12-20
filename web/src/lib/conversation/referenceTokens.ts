@@ -1,4 +1,4 @@
-import type { MessageReference } from '@/lib/api/apiTypes'
+import type { MessageReference, ReferenceInput } from '@/lib/api/apiTypes'
 import { defaultGitHubReference, githubReferenceSource, referenceSource } from './referenceSources'
 
 /** A reference and the `@label` span [start, end) it owns in the text. */
@@ -20,7 +20,6 @@ export function parseGitHubReference(text: string): ReferenceInput | null {
   const source = githubReferenceSource(url?.[3]?.toLowerCase())
   return source ? { kind: source.kind, target: `${match[1]}/${match[2]}#${number}` } : null
 }
-type ReferenceInput = Pick<MessageReference, 'kind' | 'target' | 'revision'>
 
 export { toReferenceInput } from '@/lib/api/clients/referenceInput'
 

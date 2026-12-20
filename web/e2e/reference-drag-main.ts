@@ -7,7 +7,7 @@ import ChatUserMessage from '../src/components/conversation/ChatUserMessage.vue'
 import ChatComposer from '../src/components/chat/ChatComposer.vue'
 import { useChatComposerDraft } from '../src/lib/chat/useChatComposerDraft'
 import ArtifactFileAttachments from '../src/components/chat/ArtifactFileAttachments.vue'
-import ReferenceChip from '../src/components/conversation/ReferenceChip.vue'
+import ReferenceChipHost from '../src/components/conversation/ReferenceChipHost.vue'
 import { toReferenceInput } from '../src/lib/conversation/referenceTokens'
 import type { ReferenceInput } from '../src/lib/api/apiTypes'
 
@@ -30,7 +30,7 @@ const App = defineComponent({
           text: '请以 @原始三视图.png 为准',
           references: [{ kind: 'artifact', target: 'art-image', title: '原始三视图.png', anchor: '3' }],
         }),
-        h(ReferenceChip, {
+        h(ReferenceChipHost, {
           link: true,
           reference: { kind: 'artifact', target: 'art-long', title: 'screenshot_2026-12-12_224815_release_preview_final_v1.png', anchor: '1' },
         }),
@@ -38,7 +38,7 @@ const App = defineComponent({
           h(ArtifactFileAttachments, {
             files: [{ artifactId: 'art-1', revision: 2, kind: 'markdown', name: 'design.md', sizeBytes: 48 }],
           }),
-          h(ReferenceChip, { reference: { kind: 'conversation', target: 'sess-other', title: '登录重构', id: 'ref-1', messages: 4 } }),
+          h(ReferenceChipHost, { reference: { kind: 'conversation', target: 'sess-other', title: '登录重构', id: 'ref-1', messages: 4 } }),
         ]),
         h('pre', { class: 'mb-3 rounded border border-line bg-elevated p-2 text-[11px]', 'data-testid': 'reference-drag-last-sent' },
           lastSent.value ? JSON.stringify(lastSent.value) : '(尚未发送)'),

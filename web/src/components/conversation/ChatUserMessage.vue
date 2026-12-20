@@ -8,7 +8,7 @@ import AnnotationChip from './AnnotationChip.vue'
 import Icon from '@/components/ui/Icon.vue'
 import { chatCommandIcons, contextSlashCommand, readSkillCommand } from '@/lib/chat/chatCommands'
 import type { ReactAnnotation } from '@/lib/shared/types'
-import ReferenceChip from '@/components/conversation/ReferenceChip.vue'
+import ReferenceChipHost from '@/components/conversation/ReferenceChipHost.vue'
 import type { MessageReference } from '@/lib/api/apiTypes'
 import { inlineReferences, referenceLabel, rememberReferenceCopy } from '@/lib/conversation/referenceTokens'
 import { renderChatMarkdown } from '@/lib/shared/markdown'
@@ -71,7 +71,7 @@ watch(
     prose.value?.querySelectorAll<HTMLElement>('[data-ref-slot]').forEach((el) => {
       const token = inline.value[Number(el.dataset.refSlot)]
       if (!token) return
-      const vnode = h(ReferenceChip, { reference: token.ref, defaultRepo: props.defaultRepo, link: true })
+      const vnode = h(ReferenceChipHost, { reference: token.ref, defaultRepo: props.defaultRepo, link: true })
       vnode.appContext = appContext
       render(vnode, el)
       next.add(el)

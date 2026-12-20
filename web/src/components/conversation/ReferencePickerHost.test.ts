@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 const search = vi.hoisted(() => vi.fn())
 vi.mock('@/lib/api/api', () => ({ api: { searchConversationReferences: search } }))
 
-import ReferencePicker from './ReferencePicker.vue'
+import ReferencePickerHost from './ReferencePickerHost.vue'
 import errors from '@/locales/zh-CN/errors.json'
 import pages from '@/locales/zh-CN/pages.json'
 import { i18n } from '@/lib/shared/i18n'
@@ -30,7 +30,7 @@ function respond(map: Record<string, (params: any) => object>) {
 }
 
 function mountPicker(props: Partial<{ query: string; taken: string[]; full: boolean; initialTab: any }> = {}) {
-  return mount(ReferencePicker, {
+  return mount(ReferencePickerHost, {
     props: { scope: { sessionId: 'me' }, query: '', taken: [], full: false, ...props },
     global: {
       plugins: [createI18n({ legacy: false, locale: 'zh-CN', missingWarn: false, fallbackWarn: false, messages: { 'zh-CN': pages } })],
@@ -56,7 +56,7 @@ beforeEach(() => {
 })
 afterEach(() => vi.useRealTimers())
 
-describe('ReferencePicker', () => {
+describe('ReferencePickerHost', () => {
   it.skipIf(withoutReference)('groups both lanes in "all", caps each section and hides taken targets', async () => {
     respond({ conversation: () => sessions(7), github: () => gh([issue(1), issue(2, 'github_pr', 'merged')]) })
     const w = mountPicker({ taken: ['s0'] })
@@ -356,7 +356,7 @@ describe('ReferencePicker', () => {
       return rect(0, 0)
     })
     try {
-      const w = mount(ReferencePicker, {
+      const w = mount(ReferencePickerHost, {
         attachTo: document.body,
         props: { scope: { sessionId: 'me' }, query: '', taken: [], full: false },
         global: {

@@ -20,7 +20,7 @@ import {
 import { referenceFeatureEnabled, referenceSource } from './referenceSources'
 import type { ReferenceTab } from './useReferenceSearch'
 
-/** What the composer needs from a mounted ReferencePicker. */
+/** What the composer needs from a mounted ReferencePickerHost. */
 type ReferencePickerHandle = {
   move: (delta: number) => void
   confirm: () => boolean

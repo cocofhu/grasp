@@ -2,14 +2,14 @@
 import { mount } from '@vue/test-utils'
 import { createI18n } from 'vue-i18n'
 import { expect, it } from 'vitest'
-import ReferenceChip from '@/components/conversation/ReferenceChip.vue'
+import ReferenceChipHost from '@/components/conversation/ReferenceChipHost.vue'
 import { withoutReference } from '@/test/plugins'
 
 it.skipIf(withoutReference)('closes an out-of-text preview when its artifact or pinned version changes', async () => {
   const reference = (target: string, anchor: string) => ({
     id: 'ref-1', kind: 'artifact' as const, title: 'design.png', target, anchor,
   })
-  const w = mount(ReferenceChip, {
+  const w = mount(ReferenceChipHost, {
     props: { reference: reference('image', '3'), link: true },
     global: {
       plugins: [createI18n({ legacy: false, locale: 'en', missingWarn: false, fallbackWarn: false, messages: {} })],

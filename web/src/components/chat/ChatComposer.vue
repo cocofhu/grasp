@@ -6,8 +6,8 @@ import { useI18n } from 'vue-i18n'
 import Icon from '@/components/ui/Icon.vue'
 import AnnotationChip from '@/components/conversation/AnnotationChip.vue'
 import ComposerShell from '@/components/conversation/ComposerShell.vue'
-import ComposerReferenceChips from '@/components/conversation/ComposerReferenceChips.vue'
-import ReferencePicker from '@/components/conversation/ReferencePicker.vue'
+import ComposerReferenceChipsHost from '@/components/conversation/ComposerReferenceChipsHost.vue'
+import ReferencePickerHost from '@/components/conversation/ReferencePickerHost.vue'
 import ReferencePlusMenu from '@/components/conversation/ReferencePlusMenu.vue'
 import type { ChatComposerDraft } from '@/lib/chat/useChatComposerDraft'
 import { isComposingKey } from '@/lib/chat/composerKeys'
@@ -136,7 +136,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onPointerDown,
 <template>
   <AttachmentDropZone ref="dropZone" :disabled="disabled" :accept-reference="onDropReference" @files="attach.addFiles">
     <Transition name="ref-pop">
-      <ReferencePicker
+      <ReferencePickerHost
         v-if="trigger && !disabled"
         ref="picker"
         :placement="direction"
@@ -173,7 +173,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onPointerDown,
       <ComposerShell wrap-toolbar :show-footer="false">
         <template #input>
           <input ref="fileInput" type="file" multiple class="hidden" @change="attach.onPickFiles" />
-          <ComposerReferenceChips :composer="mention" :test-id="`${testPrefix}-composer-references`">
+          <ComposerReferenceChipsHost :composer="mention" :test-id="`${testPrefix}-composer-references`">
             <ChatComposerTextarea
               ref="textareaComponent"
               v-model="input"
@@ -190,7 +190,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onPointerDown,
               @compositionend="composing = false; mention.updateTrigger()"
               @paste="onPaste"
             />
-          </ComposerReferenceChips>
+          </ComposerReferenceChipsHost>
         </template>
         <template #toolbar-start>
           <div class="composer-tools flex min-w-0 flex-1 items-center gap-2">

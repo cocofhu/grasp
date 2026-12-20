@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 const search = vi.hoisted(() => vi.fn())
 vi.mock('@/lib/api/api', () => ({ api: { searchConversationReferences: search } }))
 
-import ReferencePicker from './ReferencePicker.vue'
+import ReferencePickerHost from './ReferencePickerHost.vue'
 import pages from '@/locales/zh-CN/pages.json'
 import { withoutReference } from '@/test/plugins'
 
@@ -14,7 +14,7 @@ const session = (i: number) => ({ kind: 'conversation', target: `s${i}`, title: 
 const gh = (kind: string, n: number, state: string) => ({ kind, target: `acme/web#${n}`, title: `T${n}`, state, url: '', repo: 'acme/web', number: n })
 
 function mountPicker(props: Partial<{ query: string }> = {}) {
-  return mount(ReferencePicker, {
+  return mount(ReferencePickerHost, {
     props: { scope: { sessionId: 'me' }, query: '', taken: [], full: false, ...props },
     global: {
       plugins: [createI18n({ legacy: false, locale: 'zh-CN', missingWarn: false, fallbackWarn: false, messages: { 'zh-CN': pages } })],
@@ -51,7 +51,7 @@ afterEach(() => {
   if (offsetHeight) Object.defineProperty(HTMLElement.prototype, 'offsetHeight', offsetHeight)
 })
 
-describe('ReferencePicker motion', () => {
+describe('ReferencePickerHost motion', () => {
   it.skipIf(withoutReference)('keeps the same row element when a refresh returns the same key', async () => {
     search.mockImplementation(async (_id: string, p: any) => (p.lane === 'conversation' ? { lane: 'conversation', items: [session(0), session(1)] } : { lane: 'github', items: [] }))
     const w = mountPicker()
