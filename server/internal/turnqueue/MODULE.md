@@ -10,6 +10,8 @@ Coordinate pending chat turns, steering, cancellation, and reconnectable event s
 
 For queues configured with snapshot persistence, save each edit and the start marker before publishing or dispatching it. A failed edit leaves the previous queue visible. If COMMIT fails after the statements succeed, verify the ordered snapshot before acknowledging it.
 
+PostgreSQL editors take a transaction-scoped advisory lock for the session before reading the FIFO. This also serializes two first submissions when there are no rows to lock. A superseded worker discards its saved expectation only after becoming idle. Its next submission must still verify that the durable queue is empty.
+
 Each submission receipt identifies a turn by its session and client request ID. The receipt survives queue removal, so a client can retry after losing the acknowledgement. A steering attempt with an unknown delivery outcome must never be replayed as a separate turn.
 
 ## Owned tables
