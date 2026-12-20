@@ -187,6 +187,11 @@ func (c *ACPClient) runTurn(ctx context.Context, text string, images []models.Pr
 		msg["op"] = "chat_command"
 	}
 	turnLimitFields(msg, ctx, idle)
+	if check, ok := ctx.Value(dispatchCheckKey{}).(func() error); ok {
+		if err := check(); err != nil {
+			return nil, err
+		}
+	}
 	if err := c.send(msg); err != nil {
 		return nil, fmt.Errorf("%w: send chat: %v", ErrConnClosed, err)
 	}

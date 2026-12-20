@@ -8,6 +8,14 @@ import (
 )
 
 type turnIDKey struct{}
+type dispatchCheckKey struct{}
+
+// WithDispatchCheck rechecks the durable queue after potentially slow image
+// preparation and reader acquisition, just before writing a new operation.
+func WithDispatchCheck(ctx context.Context, check func() error) context.Context {
+	return context.WithValue(ctx, dispatchCheckKey{}, check)
+}
+
 type cancelOnResumeKey struct{}
 
 // WithCancelOnResume retries a saved cancellation only after the gateway
@@ -61,11 +69,11 @@ func (c *ACPClient) ResumeTurn(ctx context.Context, turnID string, onEvent func(
 	}
 	release := c.acquireReader()
 	defer release()
-	snapshot, err := c.observeChat(ctx)
+	opID := "g-" + turnID
+	snapshot, err := c.observeChat(ctx, opID)
 	if err != nil {
 		return nil, err
 	}
-	opID := "g-" + turnID
 	result := &ChatResult{OpID: opID, language: c.language}
 	if c.replayTurn(snapshot.Events, result, onEvent) {
 		return c.finishTurn(result)
@@ -88,11 +96,11 @@ func (c *ACPClient) ResumeTurn(ctx context.Context, turnID string, onEvent func(
 	return result, err
 }
 
-func (c *ACPClient) observeChat(ctx context.Context) (bridgeSnapshot, error) {
+func (c *ACPClient) observeChat(ctx context.Context, opID string) (bridgeSnapshot, error) {
 	var snapshot bridgeSnapshot
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	if err := c.openBridge(ctx); err != nil {
+	if err := c.openBridge(ctx, opID); err != nil {
 		return snapshot, err
 	}
 	for {

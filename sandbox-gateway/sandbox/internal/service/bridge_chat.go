@@ -447,6 +447,20 @@ func (b *Bridge) canQueuePrompt() bool {
 	return sessionUsable(b.sess) || b.reviving
 }
 
+// ObservePrompt closes admission before a recovery snapshot is published.
+// If ChatWithLimits won the race, preserve the accepted operation so the
+// observer can follow its queue entry, running turn or completed events.
+func (b *Bridge) ObservePrompt(opID string) {
+	b.enqueueMu.Lock()
+	defer b.enqueueMu.Unlock()
+	if b.admittedOps == nil {
+		b.admittedOps = make(map[string]bool)
+	}
+	if _, seen := b.admittedOps[opID]; !seen {
+		b.admittedOps[opID] = false
+	}
+}
+
 // ChatWithLimits queues a caller-identified operation. Positive limits
 // override the configured total duration and idle timeout for this turn.
 func (b *Bridge) ChatWithLimits(text, opID, action string, images []PromptImage, maxDuration, idleTimeout time.Duration) error {
@@ -470,8 +484,11 @@ func (b *Bridge) ChatWithLimits(text, opID, action string, images []PromptImage,
 		}
 	}
 
-	if _, ok := b.admittedOps[opID]; ok {
+	if accepted, ok := b.admittedOps[opID]; ok {
 		b.enqueueMu.Unlock()
+		if !accepted {
+			return errors.New("chat operation was retired during recovery")
+		}
 		b.BroadcastQueueState()
 		return nil
 	}
@@ -483,9 +500,9 @@ func (b *Bridge) ChatWithLimits(text, opID, action string, images []PromptImage,
 	}
 	if strings.HasPrefix(opID, "g-") {
 		if b.admittedOps == nil {
-			b.admittedOps = make(map[string]struct{})
+			b.admittedOps = make(map[string]bool)
 		}
-		b.admittedOps[opID] = struct{}{}
+		b.admittedOps[opID] = true
 	}
 	b.promptQueue = append(b.promptQueue, queuedPrompt{Text: t, OpID: opID, Action: action, Images: images, MaxDuration: maxDuration, IdleTimeout: idleTimeout})
 	b.queueMu.Unlock()

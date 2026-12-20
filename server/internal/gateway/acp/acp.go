@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"runtime/debug"
 	"strings"
 	"sync"
@@ -405,8 +406,11 @@ func (c *ACPClient) Connect(ctx context.Context) error {
 
 // openBridge authenticates a new socket. The caller holds a reader before
 // dialing so the bridge's initial state cannot be discarded.
-func (c *ACPClient) openBridge(ctx context.Context) error {
+func (c *ACPClient) openBridge(ctx context.Context, observeID string) error {
 	uri := chatURL("/ws", c.chatID)
+	if observeID != "" {
+		uri += "&observeOp=" + url.QueryEscape(observeID)
+	}
 	url := fmt.Sprintf("ws://%s:%d%s", c.host, c.port, uri)
 	c.lg.Info().Str("url", url).Msg("acp connecting")
 
@@ -448,7 +452,7 @@ func (c *ACPClient) openBridge(ctx context.Context) error {
 func (c *ACPClient) connectOnce(ctx context.Context) error {
 	release := c.acquireReader()
 	defer release()
-	if err := c.openBridge(ctx); err != nil {
+	if err := c.openBridge(ctx, ""); err != nil {
 		return err
 	}
 	c.mu.Lock()

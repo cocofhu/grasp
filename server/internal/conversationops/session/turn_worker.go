@@ -121,7 +121,9 @@ func (c *conversationChat) execute(ctx context.Context, q *conversationTurn) (bo
 				// every dispatch and clear the handoff marker in the same edit.
 				dispatch := *q
 				dispatch.HandoffContextID = nil
-				in.Err = c.sess.CheckpointActive(&dispatch)
+				check := func() error { return c.sess.CheckpointActive(&dispatch) }
+				in.Err = check()
+				ctx = gateway.WithDispatchCheck(ctx, check)
 			}
 			out := c.runAgent(ctx, prep, in)
 			out.NeedsResume = errors.Is(out.Err, gateway.ErrResumePending)

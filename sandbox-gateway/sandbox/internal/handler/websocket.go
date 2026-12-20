@@ -42,6 +42,11 @@ func WebSocket(chats *service.ChatManager) gin.HandlerFunc {
 			c.JSON(http.StatusNotFound, gin.H{"error": "chat not found"})
 			return
 		}
+		observeID := c.Query("observeOp")
+		if observeID != "" && (!strings.HasPrefix(observeID, "g-") || len(observeID) > maxChatClientOpIDLen) {
+			c.AbortWithStatus(http.StatusBadRequest)
+			return
+		}
 		conn, err := upgrader.Upgrade(c.Writer, c.Request, nil)
 		if err != nil {
 			log.Printf("ws: WebSocket upgrade failed remote=%s: %v", c.ClientIP(), err)
@@ -61,6 +66,11 @@ func WebSocket(chats *service.ChatManager) gin.HandlerFunc {
 			}
 		}()
 
+		// Do this before registration, including when there is no active
+		// provider and the first response will be an idle queue snapshot.
+		if observeID != "" {
+			bridge.ObservePrompt(observeID)
+		}
 		if !bridge.RegisterClient(conn) {
 			log.Printf("ws cid=%s chat=%s: the session was deleted, refusing the connection", cid, bridge.ID())
 			return

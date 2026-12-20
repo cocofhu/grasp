@@ -714,6 +714,7 @@ func TestBridgeDeduplicatesDurableTurn(t *testing.T) {
 	}
 	send()
 	awaitPrompt(t, first)
+	b.ObservePrompt("g-turn")
 	send()
 	b.queueMu.Lock()
 	n := len(b.promptQueue)
@@ -722,4 +723,19 @@ func TestBridgeDeduplicatesDurableTurn(t *testing.T) {
 	if n != 0 {
 		t.Fatalf("duplicate deliveries queued: %d", n)
 	}
+}
+
+func TestObservedMissingOperationRejectsLatePrompt(t *testing.T) {
+	b, first := lifeBridge(t, &lifeAgent{transport: provider.LongLived})
+	dialBridge(t, b)
+	defer close(first.release)
+	b.ObservePrompt("g-late")
+	b.ObservePrompt("g-late")
+	if err := b.ChatWithLimits("late", "g-late", "chat", nil, 0, 0); err == nil {
+		t.Fatal("accepted a prompt after its absence was reported")
+	}
+	if err := b.ChatWithLimits("new", "g-next", "chat", nil, 0, 0); err != nil {
+		t.Fatal(err)
+	}
+	awaitPrompt(t, first)
 }

@@ -60,6 +60,11 @@ var (
 // WithCancelOnResume restricts a saved cancellation to its original operation.
 func WithCancelOnResume(ctx context.Context) context.Context { return acp.WithCancelOnResume(ctx) }
 
+// WithDispatchCheck verifies queue ownership at the ACP write boundary.
+func WithDispatchCheck(ctx context.Context, check func() error) context.Context {
+	return acp.WithDispatchCheck(ctx, check)
+}
+
 // WithTurnID correlates a stored user message with its bridge operation.
 func WithTurnID(ctx context.Context, id string) context.Context {
 	return acp.WithTurnID(ctx, id)

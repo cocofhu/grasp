@@ -118,6 +118,7 @@ WebSocket 使用 JSON 帧。用户发送的正文保持原样，浏览器工具�
   进程树 CPU 或 IO),`cpuMs`/`ioBytes` 是这段时间的用量,`idleSec` 是已连续无活动的秒数,
   `limitSec` 是本轮无动作时限。客户端收到过心跳后,可以把「长时间收不到任何帧」直接判定为沙箱失联。
 - `← {op:"error", message, agentExited?}`。
+- 控制器接管时使用 `GET /ws?chat=<id>&observeOp=g-<turnId>`。Runtime 在发送首个快照前按操作编号确认接收状态。已经接收的操作可以继续观察。尚未接收的操作会拒绝旧控制器迟到的派发。普通连接省略 `observeOp`。
 - 历史回放:`GET /api/events?chat=<id>&before=<turn>&limit=<n>` → `{events, hasMore}`。
 - 可选 `usage`:能力声明 `session.tokenUsage=true` 时,事件/连接负载携带用量字段。
 

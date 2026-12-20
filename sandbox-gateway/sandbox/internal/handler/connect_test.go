@@ -35,8 +35,8 @@ func TestConnectedFramesNameTheConnectTheyAnswer(t *testing.T) {
 	t.Cleanup(chats.Close)
 	srv := httptest.NewServer(newChatsEngine(chats))
 	t.Cleanup(srv.Close)
-	dial := func() *websocket.Conn {
-		c, _, err := websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(srv.URL, "http")+"/ws", nil)
+	dial := func(query string) *websocket.Conn {
+		c, _, err := websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(srv.URL, "http")+"/ws"+query, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -57,14 +57,20 @@ func TestConnectedFramesNameTheConnectTheyAnswer(t *testing.T) {
 		}
 	}
 
-	first := dial()
+	first := dial("")
 	if err := first.WriteJSON(map[string]any{"op": "connect", "connectId": "c-1", "cwd": t.TempDir()}); err != nil {
 		t.Fatal(err)
 	}
 	if f := connected(first); f["connectId"] != "c-1" {
 		t.Fatalf("reply to the connect: %v", f["connectId"])
 	}
-	if f := connected(dial()); f["connectId"] != "" {
+	if f := connected(dial("")); f["connectId"] != "" {
 		t.Fatalf("state shown to a new socket: %v", f["connectId"])
+	}
+	// Once the observer sees the connected snapshot, a delayed write from
+	// the first socket must not start that missing operation.
+	connected(dial("?observeOp=g-missing"))
+	if _, err := handleChat(chats.Default(), []byte(`{"op":"chat","opId":"g-missing","text":"late"}`)); err == nil {
+		t.Fatal("recovery snapshot did not close admission for the missing operation")
 	}
 }
