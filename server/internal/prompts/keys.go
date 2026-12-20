@@ -145,6 +145,7 @@ const (
 
 	ConversationAttachment         Key = "conversation.attachment"
 	ConversationAttachmentResent   Key = "conversation.attachment_resent"
+	ConversationRestoreHeader      Key = "conversation.restore_header"
 	ConversationCompactHeader      Key = "conversation.compact_header"
 	ConversationMessage            Key = "conversation.message"
 	ConversationOlderOmitted       Key = "conversation.older_omitted"

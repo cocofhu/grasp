@@ -203,6 +203,8 @@ func TestReattachedTurnConsumesOnlyItsOwnSuccessfulReset(t *testing.T) {
 	}{
 		{"new", models.ContextCommandNew, false, nil, ""},
 		{"compact", models.ContextCommandCompact, false, nil, ""},
+		{"restored", models.ContextRestore, false, nil, ""},
+		{"restore retry", models.ContextRestore, false, gateway.ErrTurnUnavailable, models.ContextRestore},
 		{"failed", models.ContextCommandCompact, false, gateway.ErrTurnUnavailable, models.ContextCommandCompact},
 		{"newer compact", models.ContextCommandCompact, true, nil, models.ContextCommandCompact},
 	} {

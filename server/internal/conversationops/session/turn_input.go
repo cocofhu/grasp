@@ -17,7 +17,8 @@ import (
 	"github.com/cocofhu/grasp/internal/prompts"
 )
 
-// Only explicit references, commands, annotations and attachments enter the prompt.
+// Ordinary turns carry only the requested input. A rebuilt Runtime has no
+// native conversation, so the first successful turn restores its own context.
 func (s *Service) buildTurnInput(sessionID string, q *conversationTurn, refs []models.MessageReference, prep conversationTurnPrep) conversationops.TurnInput {
 	row := prep.row
 	l := row.Language()
@@ -42,8 +43,12 @@ func (s *Service) buildTurnInput(sessionID string, q *conversationTurn, refs []m
 		prompt = chatcmd.WithSkill(l, configRoot, q.Command.Skill, prompt)
 	}
 	in.ResetContext = row.ContextResetPending != ""
-	if row.ContextResetPending == chatcmd.Compact {
-		pre, images, err := s.contextPreambleChecked(l, sessionID, q.ID, prompts.Text(l, prompts.ConversationCompactHeader, nil), row.ContextID, true)
+	if row.ContextResetPending == chatcmd.Compact || row.ContextResetPending == models.ContextRestore {
+		header := prompts.ConversationCompactHeader
+		if row.ContextResetPending == models.ContextRestore {
+			header = prompts.ConversationRestoreHeader
+		}
+		pre, images, err := s.contextPreambleChecked(l, sessionID, q.ID, prompts.Text(l, header, nil), row.ContextID, true)
 		if err != nil {
 			s.RecordConversationPromptFailure(q.ID, prompts.StoredFailureText(l, err))
 			in.Err = err

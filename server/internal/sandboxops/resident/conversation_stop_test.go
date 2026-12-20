@@ -194,6 +194,9 @@ func TestRestoreProjectRetainsDirtyWorkspaceAndUsesNoAgent(t *testing.T) {
 		t.Fatalf("bad save: %+v", saved)
 	}
 	f.resume(t)
+	if got := f.row(t).ContextResetPending; got != models.ContextRestore {
+		t.Fatalf("restored context=%q", got)
+	}
 	if restored := f.exec.restoredArchives(); len(restored) != 1 || restored[0] != f.exec.archive {
 		t.Fatalf("restored=%v", restored)
 	}

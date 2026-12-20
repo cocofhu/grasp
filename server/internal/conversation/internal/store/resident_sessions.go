@@ -1,6 +1,8 @@
 package store
 
 import (
+	"context"
+
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/conversation/api"
@@ -73,4 +75,14 @@ func (s *Records) MarkResidentGone(id string, sandboxID uint, message string) bo
 			[]models.ConversationStatus{models.ConversationStatusStarting, models.ConversationStatusRunning}).
 		Updates(map[string]any{"status": models.ConversationStatusError, "sandbox_id": 0, "error": message})
 	return result.Error == nil && result.RowsAffected != 0
+}
+
+// PrepareRestoredSessions runs before a rebuilt workspace becomes available.
+// Session homes live outside the archive. Keep explicit /new and /compact
+// requests, including their turn ownership, and leave sidebar ordering alone.
+func (s *Records) PrepareRestoredSessions(ctx context.Context, sandboxID uint) error {
+	return s.db.For(ctx).WithContext(ctx).Model(&conversationschema.Conversation{}).
+		Where("sandbox_id = ? AND status = ?", sandboxID, models.ConversationStatusRunning).
+		Where("context_reset_pending = ? OR context_reset_pending IS NULL", "").
+		UpdateColumn("context_reset_pending", models.ContextRestore).Error
 }

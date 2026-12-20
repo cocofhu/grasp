@@ -121,6 +121,7 @@ type Turns interface {
 }
 
 type ResidentBinding interface {
+	PrepareRestoredSessions(context.Context, uint) error
 	ReloadSession(row *api.Session) error
 	SaveOpeningEnvironment(id string, sources map[string]string)
 	MarkResidentReady(id string, sandboxID uint) bool

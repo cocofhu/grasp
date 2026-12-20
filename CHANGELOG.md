@@ -4,6 +4,7 @@ All notable public-release changes are documented here.
 
 ## Unreleased
 
+- Docker 和 Kubernetes 从文件归档重建后，助手可根据当前会话的用户要求和近期消息继续对话。`/new` 清空过的上下文不会带回。
 - Docker、Kubernetes 和 E2B 统一使用 Runner 管理沙箱。项目 Runtime 主动连接 Grasp，会话、终端、编辑器、桌面和应用预览无需发布沙箱端口。控制台和沙箱接口只提供 Grasp 入口及运行状态，移除直连密码和内部地址。部署请使用同版本的 Server、Runner 与 Runtime，配置 `sandbox.runners`，并准备独立的空库和存储。独立预览页面需要配置预览子域名。
 
 - 多实例部署中，PostgreSQL 空队列的并发首条消息不再互相覆盖，取消交接或启动期间任务完成后可继续发送。交接首次派发后断线会按原操作编号取回结果。创建中的项目沙箱保留配额，避免重启时重复分配。

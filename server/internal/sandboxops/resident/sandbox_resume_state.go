@@ -7,6 +7,7 @@ import (
 	"io"
 	"time"
 
+	conversationrecords "github.com/cocofhu/grasp/internal/conversation/api/storage"
 	"github.com/cocofhu/grasp/internal/gateway"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
@@ -84,7 +85,10 @@ func (s *Service) resumeTarget(id uint, row *sandboxrecord.Resident) sandboxops.
 			return sandboxops.ResumePoint{
 				Key: point.Key, Verify: func(ctx context.Context) error { return s.verifyRecoveryPoint(ctx, point) },
 				Restore: func(ctx context.Context, extract func(context.Context, io.Reader) error) error {
-					return s.restoreWorkspace(ctx, extract, point)
+					if err := s.restoreWorkspace(ctx, extract, point); err != nil {
+						return err
+					}
+					return conversationrecords.NewRecords(s.db).PrepareRestoredSessions(ctx, id)
 				},
 			}, true
 		},

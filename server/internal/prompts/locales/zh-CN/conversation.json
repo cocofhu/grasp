@@ -1,6 +1,7 @@
 {
   "attachment": "附件：{{.Name}} ({{.MimeType}}，引用 {{.Ref}})\n",
   "attachment_resent": "附件：{{.Name}} ({{.MimeType}}，引用 {{.Ref}}，沙箱内副本位于 {{.Dir}} 目录，本轮已重新放回)\n",
+  "restore_header": "工作区已在新沙箱中恢复。以下是本会话的历史记录，供处理当前请求时参考。\n\n",
   "compact_header": "（系统提示）用户压缩了对话上下文。请结合以下要求与近期记录继续当前任务：\n\n",
   "message": "[{{.Role}}] {{.Content}}\n（历史消息 ID：{{.ID}}）\n",
   "older_omitted": "（较早的 {{.Count}} 条对话正文未逐字附上；用户要求与更正已单独整理在上方，工具过程与完整原文通过 get_history 回查。）\n\n",

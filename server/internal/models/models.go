@@ -81,6 +81,9 @@ const (
 	ContextCommandNew = "new"
 	// ContextCommandCompact schedules compaction of the current context.
 	ContextCommandCompact = "compact"
+	// ContextRestore rehydrates a session after a file-only sandbox restore.
+	// It is an internal reset reason, never a user command.
+	ContextRestore = "restore"
 )
 
 // ReactAnnotation is one precise reference a user attached to a chat turn.

@@ -166,3 +166,49 @@ func TestContextPreambleKeepsMidConversationUserCorrections(t *testing.T) {
 		t.Fatalf("missing budget disclosure/latest decision: %s", ledger)
 	}
 }
+
+func TestRestoredContextIsScopedAndHonorsExplicitResets(t *testing.T) {
+	_, db, sb := conversationHistoryFixture(t)
+	svc := New(db, nil, nil, nil)
+	if err := db.Model(&conversationschema.Conversation{}).Where("id = ?", sb.SessionID).Update("context_id", "newest").Error; err != nil {
+		t.Fatal(err)
+	}
+	for _, msg := range []conversationschema.ConversationMessage{
+		{ID: "past", SessionID: sb.SessionID, ContextID: "old", Role: "user", Content: "before-new"},
+		{ID: "prior", SessionID: sb.SessionID, ContextID: "newest", Role: "assistant", Content: "saved-answer"},
+		{ID: "peer", SessionID: "peer", ContextID: "newest", Role: "assistant", Content: "other-chat"},
+		{ID: "current", SessionID: sb.SessionID, ContextID: "newest", Role: "user", Content: "only-once"},
+	} {
+		if err := db.Create(&msg).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, reset := range []string{models.ContextCommandNew, models.ContextCommandCompact} {
+		row := conversationschema.Conversation{ID: reset, SandboxID: sb.ID, Status: models.ConversationStatusRunning, ContextResetPending: reset, ContextResetTurnID: "owner-" + reset}
+		if err := db.Create(&row).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := svc.PrepareRestoredSessions(t.Context(), sb.ID+1); err != nil {
+		t.Fatal(err)
+	}
+	if row, err := svc.Load(sb.SessionID); err != nil || row.ContextResetPending != "" {
+		t.Fatal("changed an unrelated sandbox", err)
+	}
+	if err := svc.PrepareRestoredSessions(t.Context(), sb.ID); err != nil {
+		t.Fatal(err)
+	}
+	row, err := svc.Load(sb.SessionID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := svc.buildTurnInput(sb.SessionID, &conversationTurn{ID: "current", Text: "only-once"}, nil, conversationTurnPrep{row: row})
+	if in.Err != nil || !in.ResetContext || !strings.Contains(in.Prompt, "saved-answer") || strings.Count(in.Prompt, "only-once") != 1 || strings.Contains(in.Prompt, "other-chat") || strings.Contains(in.Prompt, "before-new") {
+		t.Fatalf("restored input %q, error %v", in.Prompt, in.Err)
+	}
+	for _, reset := range []string{models.ContextCommandNew, models.ContextCommandCompact} {
+		if r, err := svc.Load(reset); err != nil || r.ContextResetPending != reset || r.ContextResetTurnID != "owner-"+reset {
+			t.Fatalf("lost pending %s", reset)
+		}
+	}
+}
