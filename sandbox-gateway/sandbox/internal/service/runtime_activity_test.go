@@ -6,9 +6,9 @@ import (
 	"github.com/gorilla/websocket"
 )
 
-func TestRuntimeBusy(t *testing.T) {
+func TestRuntimeActivityAcrossChats(t *testing.T) {
 	m := NewChatManager()
-	if busy, reason := m.RuntimeBusy(); busy || reason != "" {
+	if busy, reason := m.RuntimeActivity(); busy || reason != "" {
 		t.Fatalf("fresh manager busy=%v reason=%q", busy, reason)
 	}
 	other, err := m.Create("", "")
@@ -16,20 +16,10 @@ func TestRuntimeBusy(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	other.mu.Lock()
-	other.clients[&websocket.Conn{}] = &wsClient{}
-	other.mu.Unlock()
-	if busy, reason := m.RuntimeBusy(); !busy || reason != "clients:"+other.ID() {
-		t.Fatalf("clients: busy=%v reason=%q", busy, reason)
-	}
-	other.mu.Lock()
-	other.clients = map[*websocket.Conn]*wsClient{}
-	other.mu.Unlock()
-
 	other.queueMu.Lock()
 	other.promptQueue = append(other.promptQueue, queuedPrompt{})
 	other.queueMu.Unlock()
-	if busy, reason := m.RuntimeBusy(); !busy || reason != "queue:"+other.ID() {
+	if busy, reason := m.RuntimeActivity(); !busy || reason != "queue:"+other.ID() {
 		t.Fatalf("queue: busy=%v reason=%q", busy, reason)
 	}
 	other.queueMu.Lock()
@@ -40,13 +30,13 @@ func TestRuntimeBusy(t *testing.T) {
 	def.turnMu.Lock()
 	def.activeTurn = &promptTurn{}
 	def.turnMu.Unlock()
-	if busy, reason := m.RuntimeBusy(); !busy || reason != "turn:"+DefaultChatID {
+	if busy, reason := m.RuntimeActivity(); !busy || reason != "turn:"+DefaultChatID {
 		t.Fatalf("turn: busy=%v reason=%q", busy, reason)
 	}
 	def.turnMu.Lock()
 	def.activeTurn = nil
 	def.turnMu.Unlock()
-	if busy, _ := m.RuntimeBusy(); busy {
+	if busy, _ := m.RuntimeActivity(); busy {
 		t.Fatal("idle again should not be busy")
 	}
 }

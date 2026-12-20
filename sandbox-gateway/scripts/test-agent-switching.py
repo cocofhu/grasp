@@ -412,13 +412,18 @@ class E2E:
             return
         output = self.output/'codex-fast-mode'
         output.mkdir(mode=0o700, exist_ok=True)
+        peer = self.data/'fast-peer'
+        subprocess.run(['bash', str(ROOT/'scripts/runner-tls.sh'), str(peer)], check=True, stderr=subprocess.DEVNULL)
+        subprocess.run(['go', 'build', '-o', str(peer/'host'), './testdata/runtimehost'],
+                       cwd=HERE.parent/'link', env={**os.environ, 'CGO_ENABLED': '0'}, check=True)
         container = 'grasp-codex-fast-probe-'+secrets.token_hex(6)
         argv = ['docker', 'run', '--rm', '--name', container,
                 '-v', str(HERE)+':/probe-scripts:ro',
                 '-v', str(Path(self.args.runtime_bundle).resolve())+':/probe-runtime.tgz:ro',
                 '-v', str(output)+':/probe-output',
+                '-v', str(peer)+':/probe-peer:ro',
                 '--entrypoint', '/bin/bash', self.args.sandbox_image, '-lc',
-                'mkdir -p /probe-runtime && tar -xzf /probe-runtime.tgz -C /probe-runtime && exec node /probe-scripts/codex-fast-mode-probe.mjs /probe-runtime /probe-output']
+                'mkdir -p /probe-runtime && tar -xzf /probe-runtime.tgz -C /probe-runtime && exec node /probe-scripts/codex-fast-mode-probe.mjs /probe-runtime /probe-output /probe-peer']
         try:
             with (output/'probe.log').open('w') as log:
                 subprocess.run(argv, cwd=ROOT, stdout=log, stderr=subprocess.STDOUT, check=True, timeout=240)

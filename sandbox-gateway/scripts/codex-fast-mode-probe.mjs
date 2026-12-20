@@ -3,9 +3,10 @@
 // connection advertises API Fast support even when the CLI catalog does not.
 import {strict as assert} from 'node:assert'
 import {spawn} from 'node:child_process'
+import {randomBytes} from 'node:crypto'
 import {once} from 'node:events'
-import {appendFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs'
-import {createServer} from 'node:net'
+import {appendFileSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs'
+import {connect} from 'node:net'
 import {tmpdir} from 'node:os'
 import {join, resolve} from 'node:path'
 import {setTimeout as delay} from 'node:timers/promises'
@@ -41,11 +42,13 @@ writeFileSync(catalogPath, JSON.stringify({models: [catalogModel(primary), catal
 // background git processes that outlive a runtime restart (#1591).
 writeFileSync(join(home, 'config.toml'), `model_catalog_json = ${JSON.stringify(catalogPath)}\nservice_tier = "fast"\n[features]\nfast_mode = true\nplugins = false\n`)
 const model = await createMockAgentServer({scenarios: [{id: run, turns: labels.map(id => ({id, reply: `FAST_PROBE_PASS_${id}`}))}]})
-const portServer = createServer()
-await new Promise(resolve => portServer.listen(0, '127.0.0.1', resolve))
-const port = portServer.address().port
-await new Promise(resolve => portServer.close(resolve))
-const base = `http://127.0.0.1:${port}`
+// Keep the fixture and the native CLI in the same network namespace.
+// Both runtime starts must register through the real authenticated link.
+const peer = resolve(process.argv[4])
+for (const file of ['tls.crt', 'tls.key']) copyFileSync(join(peer, file), join(scratch, file))
+const key = randomBytes(32).toString('hex')
+const host = spawn(join(peer, 'host'), [scratch, '0'], {env: {GRASP_RUNTIME_KEY: key}, stdio: 'inherit'})
+let base
 const cases = []
 let backend
 
@@ -59,8 +62,14 @@ async function request(path, body) {
 async function waitFor(condition, label) {
   const deadline = Date.now() + 20000
   while (Date.now() < deadline) {
-    if (backend.exitCode !== null || backend.signalCode !== null) throw new Error(`runtime exited during ${label}; see codex-fast-runtime.log`)
-    try { if (await condition()) return } catch (error) { if (error.code !== 'ECONNREFUSED' && error.cause?.code !== 'ECONNREFUSED') throw error }
+    if (host.exitCode !== null || host.signalCode !== null) throw new Error('runtime peer exited')
+    if (backend && (backend.exitCode !== null || backend.signalCode !== null)) throw new Error(`runtime exited during ${label}; see codex-fast-runtime.log`)
+    try {
+      if (await condition()) return
+    } catch (error) {
+      // The peer closes local connections until the Runtime registers.
+      if (!['ECONNREFUSED', 'ECONNRESET', 'UND_ERR_SOCKET'].includes(error.cause?.code ?? error.code)) throw error
+    }
     await delay(100)
   }
   throw new Error(`timed out waiting for ${label}`)
@@ -71,6 +80,9 @@ const tier = fast => fast ? 'fast' : ''
 async function start(restoredFast) {
   const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => ['PATH', 'HOME', 'LANG', 'LC_ALL', 'TMPDIR', 'TZ'].includes(key)))
   Object.assign(env, {AGENT_PROVIDER: 'codex', CONFIG_ROOT: home, CODEX_HOME: home,
+    GRASP_RUNNER_ID: 'ci', GRASP_RUNTIME_INSTANCE: 'ci-guest', GRASP_RUNTIME_KEY: key,
+    GRASP_RUNTIME_SERVERS: 'https://127.0.0.1:' + readFileSync(join(scratch, 'port'), 'utf8'),
+    GRASP_RUNTIME_CA: readFileSync(join(scratch, 'tls.crt'), 'base64'),
     GRASP_MODEL_API_KEY: 'synthetic-local-fast-key', ACP_BRIDGE_MODEL: primary, ACP_BRIDGE_REASONING_EFFORT: 'high', ACP_BRIDGE_SERVICE_TIER: restoredFast ? 'fast' : 'default',
     GRASP_CONFIGURED_MODELS: JSON.stringify([{id: primary, reasoningEfforts: ['low', 'high'], serviceTiers: ['fast']}, {id: standard, reasoningEfforts: ['low', 'high']}]),
     GRASP_MODEL_CONNECTION: JSON.stringify({
@@ -80,7 +92,7 @@ async function start(restoredFast) {
       modelServiceTiers: {[primary]: ['fast']},
     }),
   })
-  backend = spawn(join(runtime, 'bin/backend'), ['-listen', `127.0.0.1:${port}`, '-gin-mode', 'release', '-web', join(runtime, 'share/backend/web')], {cwd, env, stdio: ['ignore', 'pipe', 'pipe']})
+  backend = spawn(join(runtime, 'bin/backend'), ['-gin-mode', 'release', '-web', join(runtime, 'share/backend/web')], {cwd, env, stdio: ['ignore', 'pipe', 'pipe']})
   for (const stream of [backend.stdout, backend.stderr]) stream.on('data', data => appendFileSync(join(output, 'codex-fast-runtime.log'), data))
   await waitFor(async () => (await request('/api/models')).serviceTier === tier(restoredFast), 'runtime readiness and restored speed')
 }
@@ -105,6 +117,17 @@ async function stop() {
   const timer = setTimeout(() => backend.kill('SIGKILL'), 8000)
   try { await exited } finally { clearTimeout(timer) }
   recordCodexProcesses('after runtime stop')
+}
+
+async function idle() {
+  const socket = connect(Number(readFileSync(join(scratch, 'activity'), 'utf8')), '127.0.0.1')
+  socket.setTimeout(5000, () => socket.destroy(new Error('activity timeout')))
+  const chunks = []
+  for await (const chunk of socket) chunks.push(chunk)
+  const status = Buffer.concat(chunks)
+  assert.equal(status.length, 1)
+  assert.ok(status[0] === 0 || status[0] === 1)
+  return status[0] === 0
 }
 
 async function turn(chat, label, fast, effort, expectedModel = primary) {
@@ -133,7 +156,7 @@ async function turn(chat, label, fast, effort, expectedModel = primary) {
       } catch (error) { clearTimeout(timer); ws.close(); reject(error) }
     }
   })
-  await waitFor(async () => !(await request('/api/runtime/activity')).busy, 'turn settlement')
+  await waitFor(idle, 'turn settlement')
   const requests = model.report().requests.filter(request => request.run === run && request.turn === label && !request.auxiliary)
   assert.ok(requests.length > 0, `${label}: no actual model request`)
   const wireTier = expectedModel === primary ? (fast ? 'priority' : 'default') : undefined
@@ -146,6 +169,8 @@ async function turn(chat, label, fast, effort, expectedModel = primary) {
 }
 
 try {
+  await waitFor(() => existsSync(join(scratch, 'port')), 'runtime peer')
+  base = 'http://127.0.0.1:' + readFileSync(join(scratch, 'session'), 'utf8')
   await start(false)
   assert.deepEqual((await request('/api/models')).serviceTiers, ['fast'])
   await turn('default', 'boot-standard', false, 'high')
@@ -184,6 +209,7 @@ try {
     await stop()
     await model.close()
   } finally {
+    host.kill('SIGTERM')
     rmSync(scratch, {recursive: true, force: true})
   }
 }

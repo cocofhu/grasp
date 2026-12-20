@@ -130,8 +130,11 @@ func (w *worker) serve(writer http.ResponseWriter, req *http.Request) {
 	proxy.ServeHTTP(writer, req)
 }
 
-func (w *worker) activity(ctx context.Context, path string) (bool, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://worker"+path, nil)
+// ActivityPath is available only on the authenticated private worker socket.
+const ActivityPath = "/internal/activity"
+
+func (w *worker) activity(ctx context.Context) (bool, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://worker"+ActivityPath, nil)
 	if err != nil {
 		return false, err
 	}

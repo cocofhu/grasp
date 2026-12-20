@@ -13,6 +13,11 @@ import (
 	"golang.design/x/clipboard"
 )
 
+// Runtime reports activity across the chats sharing a desktop.
+type Runtime interface {
+	RuntimeActivity() (bool, string)
+}
+
 // Leave room for the ChangeProperty header in a standard X11 request.
 const desktopClipboardMaxBytes = 128 << 10
 

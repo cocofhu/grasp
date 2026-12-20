@@ -144,19 +144,9 @@ func (m *ChatManager) List() []ChatInfo {
 	return out
 }
 
-// RuntimeBusy 报告是否不宜重启 backend：任一会话有进行中的回合、排队消息或已连接的
-// WebSocket 客户端（重启会断开平台或浏览器的连接）。
-func (m *ChatManager) RuntimeBusy() (busy bool, reason string) {
-	return m.runtimeBusy(true)
-}
-
 // RuntimeActivity ignores idle WebSocket subscribers. Only executing turns or
 // queued prompts prevent recoverable idle suspension.
 func (m *ChatManager) RuntimeActivity() (busy bool, reason string) {
-	return m.runtimeBusy(false)
-}
-
-func (m *ChatManager) runtimeBusy(includeClients bool) (busy bool, reason string) {
 	m.mu.Lock()
 	list := make([]*Bridge, 0, len(m.order))
 	for _, id := range m.order {
@@ -172,12 +162,6 @@ func (m *ChatManager) runtimeBusy(includeClients bool) (busy bool, reason string
 		}
 		if waiting, _, _ := b.PromptQueueInfo(); waiting > 0 {
 			return true, "queue:" + b.id
-		}
-		b.mu.Lock()
-		clients := len(b.clients)
-		b.mu.Unlock()
-		if includeClients && clients > 0 {
-			return true, "clients:" + b.id
 		}
 	}
 	return false, ""

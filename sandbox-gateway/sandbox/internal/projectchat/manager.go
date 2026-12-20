@@ -24,8 +24,6 @@ import (
 const (
 	generationHeader = "X-Grasp-Generation"
 	maxBody          = 64 << 20
-	busyPath         = "/api/runtime/busy"
-	activityPath     = "/api/runtime/activity"
 )
 
 var errBusy = errors.New("chat unavailable")
@@ -109,7 +107,7 @@ func (m *Manager) bind(ctx context.Context, id string, body []byte) (*worker, er
 		}
 		// Don't kill an executing turn during recovery or configuration refresh.
 		probe, cancel := context.WithTimeout(ctx, 2*time.Second)
-		busy, err := prev.activity(probe, activityPath)
+		busy, err := prev.activity(probe)
 		cancel()
 		if err != nil || busy {
 			return nil, errBusy
@@ -242,10 +240,8 @@ func (m *Manager) Proxy(c *gin.Context) {
 	w.serve(c.Writer, req)
 }
 
-func (m *Manager) RuntimeBusy() (bool, string)     { return m.probe(busyPath) }
-func (m *Manager) RuntimeActivity() (bool, string) { return m.probe(activityPath) }
-
-func (m *Manager) probe(path string) (bool, string) {
+// RuntimeActivity protects active workers, binding changes and background jobs.
+func (m *Manager) RuntimeActivity() (bool, string) {
 	if m.changing.Load() {
 		return true, "binding"
 	}
@@ -260,7 +256,7 @@ func (m *Manager) probe(path string) (bool, string) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 	for _, w := range live {
-		busy, err := w.activity(ctx, path)
+		busy, err := w.activity(ctx)
 		if err != nil {
 			return true, "unreachable"
 		}
@@ -268,7 +264,7 @@ func (m *Manager) probe(path string) (bool, string) {
 			return true, "chat"
 		}
 	}
-	if path == activityPath && workspaceJobs(m.workspace, live) {
+	if workspaceJobs(m.workspace, live) {
 		return true, "background"
 	}
 	return false, ""

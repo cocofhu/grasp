@@ -23,7 +23,7 @@
 | 会话 | `GET /ws?chat=<id>` + `GET /api/events?chat=<id>` | Agent 交互通道(对话 + 流式事件 + 历史) |
 | IDE(可选) | IDE 流 | 浏览器内编辑器,纯参考实现 |
 | 预览桌面(可选) | CDP 和桌面流 | 沙箱内 headed 浏览器;见 §5 |
-| 运行时忙闲(参考实现) | `GET /api/runtime/busy` | 仅回环来源、不走登录鉴权;`{"busy","reason"}`,供热更新判断能否重启 backend;见 §4.2 |
+| 运行时忙闲 | Runtime 的 `Activity` 流 | Server 通过已认证的连接读取一个字节，0 表示空闲，1 表示忙碌。见 §4.2 |
 
 ---
 

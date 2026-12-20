@@ -45,10 +45,6 @@ func New(deps *Dependencies) *gin.Engine {
 	if deps.Project != nil {
 		activity = deps.Project
 	}
-	// Registered before the password guard: loopback-only, see handler.RuntimeBusy.
-	r.GET("/api/runtime/busy", handler.RuntimeBusy(activity))
-	r.GET("/api/runtime/activity", handler.RuntimeActivity(activity))
-
 	if deps.Auth != nil && deps.Auth.Enabled() {
 		r.Use(deps.Auth.Middleware())
 		r.GET("/login", deps.Auth.LoginGET(deps.LoginHTMLPath))
@@ -128,7 +124,7 @@ func serve(ln net.Listener, e *gin.Engine) error {
 		errCh <- nil
 	}()
 
-	log.Printf("acp-bridge started at http://%s (web: disk · Ctrl+C exits gracefully)", ln.Addr())
+	log.Printf("chat worker ready on %s", ln.Addr().Network())
 
 	quit := make(chan os.Signal, 1)
 	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)

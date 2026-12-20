@@ -33,7 +33,8 @@ func main() {
 		reg.Serve(w, r, binding)
 	})
 	for name, target := range map[string]link.Target{
-		"session": {Service: link.Session}, "ide": {Service: link.IDE}, "app": {Service: link.Application, Port: 3000}, "vite": {Service: link.Application, Port: 5173},
+		"activity": {Service: link.Activity}, "session": {Service: link.Session}, "ide": {Service: link.IDE},
+		"app": {Service: link.Application, Port: 3000}, "vite": {Service: link.Application, Port: 5173},
 	} {
 		ln, err := net.Listen("tcp", "127.0.0.1:0")
 		if err != nil {
@@ -44,8 +45,15 @@ func main() {
 		}
 		go serve(ln, &reg, binding, target)
 	}
-	srv := http.Server{Addr: ":" + os.Args[2], Handler: mux, ReadHeaderTimeout: 10 * time.Second}
-	log.Fatal(srv.ListenAndServeTLS(filepath.Join(dir, "tls.crt"), filepath.Join(dir, "tls.key")))
+	ln, err := net.Listen("tcp", ":"+os.Args[2])
+	if err != nil {
+		log.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "port"), []byte(strconv.Itoa(ln.Addr().(*net.TCPAddr).Port)), 0600); err != nil {
+		log.Fatal(err)
+	}
+	srv := http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second}
+	log.Fatal(srv.ServeTLS(ln, filepath.Join(dir, "tls.crt"), filepath.Join(dir, "tls.key")))
 }
 func serve(ln net.Listener, r *link.Registry, binding string, target link.Target) {
 	for {

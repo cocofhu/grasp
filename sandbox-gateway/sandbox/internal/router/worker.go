@@ -10,6 +10,7 @@ import (
 	"syscall"
 
 	"backend/internal/handler"
+	"backend/internal/projectchat"
 	"backend/internal/service"
 
 	"github.com/gin-gonic/gin"
@@ -54,11 +55,7 @@ func workerRouter(chats *service.ChatManager, token []byte) *gin.Engine {
 		}
 		c.Next()
 	})
-	r.GET("/api/runtime/busy", func(c *gin.Context) {
-		busy, _ := chats.RuntimeBusy()
-		c.JSON(http.StatusOK, gin.H{"busy": busy})
-	})
-	r.GET("/api/runtime/activity", func(c *gin.Context) {
+	r.GET(projectchat.ActivityPath, func(c *gin.Context) {
 		busy, _ := chats.RuntimeActivity()
 		c.JSON(http.StatusOK, gin.H{"busy": busy})
 	})
