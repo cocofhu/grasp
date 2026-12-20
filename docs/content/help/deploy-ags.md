@@ -7,7 +7,6 @@ order: 18.5
 keywords: [腾讯云, Agent Sandbox, AGS, Agent Runtime, TCR, CCR, CAM, 沙箱工具, prepare-ags-template, tencent-ags, envd]
 ---
 
-![动画：网关 YAML 沿用 E2B 驱动并设置 dialect: tencent-ags、地域 apiURL 和沙箱工具 ID；构建机用 ags.Dockerfile 加入 envd 并推送，prepare-ags-template.py 预热镜像、创建沙箱工具并探针验证；Grasp 与网关同机，网关用 AGS API Key 调用控制 API，经 8081 中继连到沙箱；最后验收创建、暂停恢复和各个连接。](/assets/help/video/deploy-ags-zh.mp4)
 
 腾讯云 Agent Sandbox（AGS，隶属 Agent Runtime 产品）提供与 E2B 兼容的控制接口及私有流量通道。Grasp 可直接复用内置 E2B 网关驱动，只需在网关配置中设置 `e2b.dialect: tencent-ags`，无需额外编写适配网关。沙箱同样支持**保留内存状态的暂停与恢复**，自动空闲回收机制与标准 E2B 一致。
 
@@ -140,7 +139,7 @@ python3 -m venv /tmp/grasp-ags-builder
 脚本按序执行三个阶段：
 
 1. **预热镜像**：使用完整 `tag@digest` 引用发起预热，若 tag 指向变更会被平台直接拒绝；脚本完成后会二次校验预热摘要。
-2. **创建沙箱工具**：沿用同一 `tag@digest`，配置启动命令 `/usr/bin/envd`、`/health` 健康检查、声明端口 `49983`（envd）与 `8081`（网关中继）及公网网络模式，等待进入 `ACTIVE` 后再次核验摘要。
+2. **创建沙箱工具**：沿用同一 `tag@digest`，配置启动命令 `/usr/bin/envd`、`/health` 健康检查、声明端口 `49983`（envd）及公网网络模式，等待进入 `ACTIVE` 后再次核验摘要。
 3. **探针验证**：基于该工具启动一个禁公网出入站、5 分钟自动销毁的临时沙箱，逐项校验引导程序、`IMAGE_LEVEL`、各 Agent CLI、`envd` 版本（不低于 `0.3.0`）及实际可用空间，完成后自动清理。
 
 参考耗时：标准镜像预热约 4 分钟，桌面镜像约 6 分钟，创建工具与探针各约十余秒；同一 tag 重复执行会自动复用已有预热缓存。
@@ -234,7 +233,7 @@ docker compose --env-file /absolute/private/grasp-ags.env -f compose.e2b.yaml ex
 
 - 升级环境镜像时，请构建新 tag（切勿覆盖已有 tag），使用新的 `--tool-name` 重新发布，将网关 YAML 中的 `templateID` 替换为新工具 ID 后重启网关。
 - 保留上一版沙箱工具以便快速回滚：出现异常时将 `templateID` 切回旧值并重启网关即可，运行中的既有沙箱不受影响。
-- 如需灰度放量，可在同一网关下同时登记新旧模板名或部署独立灰度网关，通过 Grasp 命名连接的 `profile` 或 `default_gateway` 切换流量。
+- 灰度验证时可部署独立 Runner，用 `sandbox.default_runner` 指定新沙箱使用的资源池。
 - 多地域部署时，各地域分别完成镜像预热与工具创建，并为每个地域运行独立沙箱网关（配置各自的 `apiURL` 与 `stateDir`）。
 - 废弃的旧工具与预热缓存可在 AGS 控制台删除；仍被活动沙箱引用的预热缓存会被平台保护并拒绝删除。
 

@@ -90,15 +90,15 @@ cd grasp
 
 ## 系统架构
 
-网页通过 HTTP 和 WebSocket 连接 Go 服务。项目服务管理目录和 Git 工作树。沙箱网关负责分配与恢复环境，聊天服务为每个助手会话建立单独的连接和令牌。详见[架构](docs/content/guide/architecture.md)。
+网页通过 HTTP 和 WebSocket 连接 Go 服务。项目服务管理目录和 Git 工作树。Runner 负责分配与恢复环境，Runtime 回连服务端提供项目服务。聊天服务为每个助手会话建立单独的连接和令牌。详见[架构](docs/content/guide/architecture.md)。
 
 ## 部署
 
 | 方式 | 指南 |
 | --- | --- |
 | **Docker** | [Docker 部署指南](sandbox-gateway/deploy/docker/README.md)：生产 Compose 覆盖、鉴权、沙箱回连与备份 |
-| **Kubernetes** | [Kubernetes 部署指南及示例](sandbox-gateway/deploy/k8s/README.md)：命名空间、RBAC、Secret、PVC、Service 和 Ingress。通过 gateway transport 访问 ClusterIP 沙箱，不必为每个沙箱配置 LoadBalancer |
-| **E2B** | [E2B 部署指南](sandbox-gateway/deploy/e2b/README.md)，使用独立的 `compose.e2b.yaml`，连接 E2B Cloud 或兼容的自托管控制面。需要预制环境模板和持久化网关状态；预览走 Grasp 路径代理，无需独立泛域名 |
+| **Kubernetes** | [Kubernetes 部署指南及示例](sandbox-gateway/deploy/k8s/README.md)：命名空间、RBAC、Secret、PVC、Service 和 Ingress。Runner 和 Runtime 通过 WebSocket 回连 Grasp 入口 |
+| **E2B** | [E2B 部署指南](sandbox-gateway/deploy/e2b/README.md)，使用独立的 `compose.e2b.yaml`，连接 E2B Cloud 或兼容的自托管控制面。需要预制环境模板和持久化 Runner 状态，预览走 Grasp 路径代理，无需独立泛域名 |
 
 <details>
 <summary><b>生产环境检查清单</b></summary>

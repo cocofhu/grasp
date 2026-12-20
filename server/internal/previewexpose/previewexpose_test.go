@@ -220,7 +220,7 @@ func TestPolicyEffectiveRulesAndValidation(t *testing.T) {
 				opts: PolicyOptions{GlobalStrategy: "direct", PublicAdvertise: "http://grasp.example.com", Connections: []ConnSpec{{ConnID: ""}}},
 			},
 			{
-				name: "gateway transport with direct",
+				name: "Runner with direct exposure",
 				opts: PolicyOptions{PublicAdvertise: "http://grasp.example.com", Connections: []ConnSpec{{ConnID: "e2b", Strategy: "direct"}}},
 			},
 			{

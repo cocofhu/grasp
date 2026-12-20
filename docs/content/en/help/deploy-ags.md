@@ -7,9 +7,8 @@ order: 18.5
 keywords: [Tencent Cloud, Agent Sandbox, AGS, Agent Runtime, TCR, CCR, CAM, sandbox tool, prepare-ags-template, tencent-ags, envd]
 ---
 
-![Animation: the gateway YAML keeps the E2B driver and sets dialect: tencent-ags, the regional apiURL and the sandbox tool ID. On the build host, ags.Dockerfile adds envd and the image is pushed; prepare-ags-template.py precaches it, creates the sandbox tool and probes it. Grasp and the gateway share a host, and the gateway calls the AGS control API with its API key and reaches sandboxes over the 8081 relay. Finally create, pause and resume, and every connection are checked.](/assets/help/video/deploy-ags-en.mp4)
 
-Tencent Cloud Agent Sandbox (AGS, part of Agent Runtime) exposes an E2B-compatible control API and private relay channel. Grasp connects to it using the built-in E2B gateway driver—simply set `e2b.dialect: tencent-ags` in the gateway YAML with no separate adapter gateway required. Sandboxes retain full **memory-preserving pause and resume** and follow standard E2B idle reclaim rules.
+Tencent Cloud Agent Sandbox (AGS, part of Agent Runtime) exposes an E2B-compatible control API and private management channel. Grasp connects to it using the built-in E2B gateway driver—simply set `e2b.dialect: tencent-ags` in the gateway YAML with no separate adapter gateway required. Sandboxes retain full **memory-preserving pause and resume** and follow standard E2B idle reclaim rules.
 
 This guide covers the complete setup sequence:
 
@@ -140,7 +139,7 @@ python3 -m venv /tmp/grasp-ags-builder
 The script executes three stages sequentially:
 
 1. **Precache the image** using the full `tag@digest` reference; AGS rejects the call if the tag moved, and the script cross-checks the resulting digest.
-2. **Create the sandbox tool** with the same `tag@digest`, start command `/usr/bin/envd`, `/health` probe, ports `49983` (`envd`) and `8081` (gateway relay), and public networking; waits for `ACTIVE` and re-verifies the digest.
+2. **Create the sandbox tool** with the same `tag@digest`, start command `/usr/bin/envd`, `/health` probe, port `49983` (`envd`), and public networking; waits for `ACTIVE` and re-verifies the digest.
 3. **Probe**: launches an isolated temporary sandbox (no public ingress/egress, 5-minute TTL) to validate the bootstrap script, `IMAGE_LEVEL`, every agent CLI, the real `envd` version (`>= 0.3.0`), and usable free space before deleting it.
 
 Typical timings: ~4 minutes to precache the standard image (~6 minutes for desktop), plus seconds each for tool creation and probing. Re-running against the same tag reuses the existing precache.
@@ -234,7 +233,7 @@ The template probe does not replace end-to-end verification. Launch a Conversati
 
 - To upgrade the environment image, push a new tag (never overwrite an existing tag), publish with a new `--tool-name`, update `templateID` in the gateway YAML, and restart the gateway.
 - Retain the previous sandbox tool so rolling back requires only restoring the previous `templateID`; existing sandboxes continue unaffected.
-- For gradual rollouts, register both template names in one gateway (or run a canary gateway) and shift traffic via `profile` or `default_gateway` in Grasp named connections.
+- For a gradual rollout, deploy a separate Runner and select it for new allocations with `sandbox.default_runner`.
 - For multi-region deployments, precache and create tools per region and run one gateway per region with distinct `apiURL` and `stateDir`.
 - Delete retired tools and precaches in the AGS console; precaches still referenced by active sandboxes are protected against deletion.
 

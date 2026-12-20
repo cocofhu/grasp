@@ -92,7 +92,7 @@ sandbox:
 			t.Fatalf("e2b = %s, want subdomain", pol.For(t.Context(), "e2b", true).Name())
 		}
 
-		// Reject gateway transport with explicit direct.
+		// Reject direct exposure for a Runner.
 		badYAML := `
 server:
   public_advertise: http://grasp.example.com
@@ -107,7 +107,7 @@ sandbox:
 			t.Fatal(err)
 		}
 		if _, err := parse(path); err == nil {
-			t.Fatal("expected gateway transport with direct strategy to fail")
+			t.Fatal("expected direct exposure for a Runner to fail")
 		}
 	})
 }

@@ -1,6 +1,6 @@
 # Kubernetes 部署
 
-本目录提供 **Grasp + Kubernetes 驱动 gateway + 独立沙箱命名空间**的新安装示例。单个 gateway 只运行一种驱动。已有 Docker/E2B 部署接入第二个网关时，使用 [GATEWAY.md 的命名连接](../../../GATEWAY.md#gateway-transport-and-multiple-deployments)，不要直接覆盖已有沙箱绑定的网关地址。
+本目录提供 **Grasp + Kubernetes 驱动 gateway + 独立沙箱命名空间**的新安装示例。单个 gateway 只运行一种驱动。已有 Docker/E2B 部署接入第二个网关时，使用 [GATEWAY.md 的命名连接](../../../GATEWAY.md#resource-pools)，不要直接覆盖已有沙箱绑定的网关地址。
 
 本示例使用新的独立后端配置，需配套包含该变更的 Grasp / gateway 镜像；清单中的旧发布 tag 仅作位置示例，部署前必须替换。默认值与字段说明见[配置总览](../../../CONFIGURATION.md)，纯 gateway YAML 见 [Kubernetes 独立示例](../../gateway/config.kubernetes.example.yaml)。
 
@@ -51,7 +51,7 @@ cp sandbox-gateway/deploy/k8s/*.example.yaml "$grasp_k8s_dir/"
 | Grasp `server.mcp_advertise` | `http://grasp.grasp-system.svc.cluster.local:8080`，沙箱 Pod 回连 Grasp；自定义 cluster domain 时修改后缀 |
 | Grasp `sandbox.runners[0].id` | `cluster` |
 | Grasp `sandbox.runners[0].api_key_env` | `GRASP_RUNNER_SECRET` |
-| gateway `kubernetes.enableLoadBalancer` | `false`，沙箱只需要 ClusterIP；此拓扑不依赖 MetalLB，也不为每个沙箱申请外部 IP |
+| Runner `GRASP_RUNNER_SERVERS` | Grasp 的 HTTPS 入口，允许机器连接路径升级为 WebSocket |
 
 gateway 配置通过 `SBGW_CONFIG` 加载，Grasp 配置通过 `CONFIG_PATH` 加载，不能交换变量名。公共配置放 ConfigMap；gateway key 和加密密钥通过 Secret 注入。两端引用同一个 `runner-secret`，避免 key 不一致。
 
@@ -164,7 +164,7 @@ curl --connect-timeout 5 --max-time 15 -I https://git.internal.example.com
 | bootstrap 超时/退出 | 沙箱到 Grasp Service 的 DNS/路由/策略，运行时下载日志与鉴权；不输出整个 Secret 或 Pod 环境 |
 | `LoadBalancer` 地址一直 Pending | 本示例应为 `enableLoadBalancer: false`；只有旧直连拓扑才需要配置 LB controller/地址池并选择 true |
 | 停止一直等待 | Deployment 缩容是否被观察到、Pod 是否退出、终止挂载/节点状态 |
-| UI 通但终端/预览失败 | Ingress WebSocket/Host/超时、gateway 到沙箱端口和应用端口注册 |
+| UI 通但终端/预览失败 | Ingress WebSocket/Host/超时、Runtime 回连状态和应用端口注册 |
 | 多个用户同时登录返回 429 | 核对 `server.trusted_proxies` 和 Ingress 设置的客户端 IP 头 |
 
 ## 5. 数据生命周期、升级和恢复
@@ -180,6 +180,6 @@ gateway **Stop** 会缩容至 0 并等待 Pod 退出，保留 PVC；Start 冷启
 
 升级前等待活动任务结束，停止新任务，在维护窗口暂停写入，对 Grasp/gateway 数据和需要保留的沙箱卷做一致备份，并保存 ConfigMap、原 Secret、镜像 digest 和命名空间绑定。先在独立环境演练恢复，确认附件引用及加密凭据可读。不要只备份数据库却丢掉 blobs 或 `GRASP_SECRETS_KEY`。
 
-更新镜像或配置后 apply 本地清单。Secret/ConfigMap 变化不能保证进程重载，需对受影响的 Deployment 执行 `kubectl rollout restart` 并等待就绪；本示例是单副本，期间会有维护中断。启用 v2 transport 前先升级 gateway；更换依赖新 runtime 的沙箱环境镜像前先升级 Grasp 服务端。已有沙箱的环境镜像不会因修改默认值自动更新，见[镜像与 runtime 契约](../../sandbox/README.md)。
+更新镜像或配置后 apply 本地清单。Secret/ConfigMap 变化不能保证进程重载，需对受影响的 Deployment 执行 `kubectl rollout restart` 并等待就绪；本示例是单副本，期间会有维护中断。Server、Runner 和 Runtime 须使用匹配版本。更换依赖新 runtime 的沙箱环境镜像前先升级 Grasp 服务端。已有沙箱的环境镜像不会因修改默认值自动更新，见[镜像与 runtime 契约](../../sandbox/README.md)。
 
 恢复时使用兼容版本和同一备份集，还原原加密密钥与 gateway 清单，再核对实际沙箱资源。保持 `orphanGC.enabled: false`，直到确认 DB 与资源一致，避免把未恢复元数据的沙箱误作孤儿删除。数据库升级后的回滚应恢复兼容备份，不能仅回滚 Deployment 镜像。完成真实会话验收后再恢复业务。

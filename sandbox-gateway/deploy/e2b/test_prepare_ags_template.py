@@ -186,7 +186,7 @@ class PrepareAGSTemplateTest(unittest.TestCase):
         self.assertEqual(request["NetworkConfiguration"], {"NetworkMode": "PUBLIC"})
         self.assertEqual(custom["Image"], IMAGE)
         self.assertEqual(custom["Command"], ["/usr/bin/envd"])
-        self.assertEqual({p["Port"] for p in custom["Ports"]}, {49983, 8081})
+        self.assertEqual(custom["Ports"], [{"Name": "envd", "Port": 49983, "Protocol": "TCP"}])
         self.assertEqual(custom["Resources"], {"CPU": "4", "Memory": "8Gi", "Storage": "20Gi"})
         self.assertEqual(custom["Probe"]["HttpGet"], {"Path": "/health", "Port": 49983, "Scheme": "HTTP"})
         self.assertEqual(self.sandbox.kwargs["template"], "sdt-abc123")

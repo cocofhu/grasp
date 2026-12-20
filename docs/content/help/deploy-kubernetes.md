@@ -49,7 +49,7 @@ cp sandbox-gateway/deploy/k8s/*.example.yaml "$grasp_k8s_dir/"
 | `server.trusted_proxies` | `192.0.2.0/24` 为占位值，需替换为 Ingress Controller Pod 连接 Grasp 所在的网段（Pod IP 会变化，勿填单个 `/32`）；无代理直连填 `[]` |
 | `sandbox.runners[0].id` | `cluster` |
 | `sandbox.runners[0].api_key_env` | `GRASP_RUNNER_SECRET` |
-| `kubernetes.enableLoadBalancer` | `false`，沙箱仅创建 ClusterIP，不为每个沙箱分配独立外部 IP |
+| `GRASP_RUNNER_SERVERS` | Grasp 的 HTTPS 入口，允许两个机器连接路径升级为 WebSocket |
 
 镜像与资源规格统一在网关侧配置：`kubernetes.image` 及 `kubernetes.resources.default/max`（默认 `2` CPU / `4096` MiB / `25` GiB，上限 `8` CPU / `16384` MiB / `500` GiB）。Grasp 侧不配置镜像，且 `sandbox_memory_mb: 0` 跟随网关配置。
 

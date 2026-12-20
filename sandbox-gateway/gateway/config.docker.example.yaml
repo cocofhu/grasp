@@ -19,7 +19,7 @@ docker:
   # diskGi validates requests; Docker does not enforce a disk quota.
   profiles: {} # optional named environments, e.g. universal: {image: my/image:tag}
 auth:
-  apiKeys: [] # set SBGW_API_KEYS; required for authenticated gateway transport
+  apiKeys: [] # Set SBGW_API_KEYS to the shared Runner secret.
 orphanGC:
   enabled: false
   intervalSeconds: 300

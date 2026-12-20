@@ -11,10 +11,10 @@ E2B 是 sandbox-gateway 的一种独立驱动，适用于 E2B Cloud 或自托管
 ## 部署边界
 
 - Grasp 和 gateway 必须在同一 Linux 宿主机共享网络命名空间。此 Compose 使用 `network_mode: host`；guest 的 SSH、ACP、IDE、CDP、noVNC、应用端口均由 gateway 转成宿主机 `127.0.0.1` TCP 端口。它们不能直接作为用户浏览器地址，也不能直接拆到另一台宿主机。
-- E2B 控制面 API key、envd token、traffic token、relay key 留在 gateway；浏览器只通过 Grasp 的 `/preview/...` 路径代理访问注册预览。guest 保留现有按作用域注入的 MCP、模型和 Git 凭据。
+- E2B 控制面 API key、envd token、traffic token 留在 Runner；浏览器只通过 Grasp 的 `/preview/...` 路径代理访问注册预览。guest 保留现有按作用域注入的 MCP、模型和 Git 凭据。
 - guest 到 Grasp 的专用回连入口只转发 `/mcp/`、`/sandbox-inject/`，以及 **GET `/embed-api/origin/<runID>`**。最后一条只提供按 run/node 和短期 ticket 校验的嵌入聊天来源查询，不能扩展成整个 `/embed-api/`。运行时包和 ConfigHome 通过受保护的 `/sandbox-inject/` 下发。该入口不转发 `/api/`、登录页或整个 Grasp UI；网络策略只放行这一受控入口。provider 默认禁止内网访问时，按下文[内网访问](#内网访问)在 provider 上配置所需的精确规则。
 - 用户平台来源与 guest 回连来源分开配置，例如 `https://grasp.example.com` 和 `https://callback.internal.example.com`。不配置子域名基址时预览仅走 noVNC，不需要额外域名或通配符证书；如需恢复新标签打开、取点、浮动对话与应用分享，可按连接或全局配置 `preview.expose.subdomain.base_url`（或 `GRASP_PREVIEW_EXPOSE_SUBDOMAIN_BASE_URL`），并提供通配 DNS、通配证书及保留原始 `Host` 的入口 TLS 终止（`production` 模式要求 `https` 且与平台分属不同可注册根域）。
-- 只有边缘代理应能访问平台 HTTP listener。用宿主防火墙保护 Grasp 原始端口，gateway 控制面仅监听 loopback；不要把 E2B 管理端口、relay、CDP 或动态本地端口开放到公网。
+- 只有边缘代理应能访问平台 HTTP listener。用宿主防火墙保护 Grasp 原始端口，不要把 E2B 管理端口、CDP 或动态本地端口开放到公网。
 
 未配置子域名时，路径代理与 Docker/Kubernetes 一样在 CSP sandbox 的不透明来源中运行（不提供新标签入口），代理只服务当前沙箱代次的注册端口，并在双向剥离 E2B 路由头。启用 `subdomain` 策略后，每个活动预览获得 128-bit 随机能力子域名（会出现在 DNS 查询与 TLS SNI 中；不随分享链接撤销立即失效，随预览替换或沙箱回收失效），反代剥离所有 `Set-Cookie` 的 `Domain` 属性以隔离同基址下的不同预览，并在 E2B 沙箱暂停时自动唤醒。更换 `base_url` 后，旧基址下的预览链接返回 404、不会进入平台页面；轮换完成后仍应在边缘入口撤掉旧的通配 DNS 与证书。
 
@@ -154,7 +154,7 @@ AGS 提供 E2B 兼容的控制 API 与私有流量，沿用本驱动，在 gatew
 - **上报的 envdVersion 不可信。** AGS 的 API 固定返回 `0.2.10`，与镜像内实际 envd 无关。`tencent-ags` 下 gateway 不再以上报版本作门槛，身份、令牌和所有权校验不变；envd 能力（≥ 0.3.0、`/bin/sh`、`/usr/bin/nice`）改由准备工具在探针里实测镜像内的二进制。
 - **默认工作目录。** 创建时带 `envVars`，AGS 会把 envd 的默认工作目录设为 `/workspace`。gateway 启动引导进程时显式使用 `cwd: /`，镜像不需要该目录。
 - **磁盘上限。** `Resources.Storage` 只有 `1/5/10/20Gi` 四档，20Gi 实测可用约 19.6 GiB，所以 `diskGi` 最多 19。受此限制，AGS 上的桌面模板最低工作区要求是 10 GiB，而不是 E2B 的 30 GiB；Blender 工程、素材等大文件的余量会相应变小。
-- **私有流量。** 沿用 provider 返回的沙箱域名，`sandboxURL` 留空。Tool 必须声明 `49983`（envd）和 `8081`（gateway relay），准备工具已固定这两个端口。
+- **私有流量。** 沿用 provider 返回的沙箱域名，`sandboxURL` 留空。Tool 必须声明 `49983`（envd）。Runtime 通过独立的 WebSocket 回连 Grasp。
 
 ### 准备 AGS 模板
 
@@ -191,7 +191,7 @@ python3 -m venv /tmp/grasp-ags-builder
 工具依次完成：
 
 1. 用完整的 `tag@sha256:` 引用主动预热镜像。标签已指向别的镜像时，AGS 直接拒绝（`does not resolve to the supplied digest`）；工具再核对一次预热结果的摘要。完整镜像冷预热约 4 分钟，每个新标签都会重新预热。
-2. 用同一个 `tag@sha256:` 引用创建新的 Tool：命令 `/usr/bin/envd`，`/health:49983` 健康检查，端口 `49983`、`8081`，存储 `--storage-gib`（默认 20），网络 `PUBLIC`。等待 Tool 进入 `ACTIVE`，并确认 Tool 记录的镜像摘要。Tool 创建时就固定了摘要：实测之后把同一标签覆盖推送成别的镜像，新建的沙箱仍运行原镜像。仍建议每次发布使用新标签，并在 TCR 企业版开启标签不可变。
+2. 用同一个 `tag@sha256:` 引用创建新的 Tool：命令 `/usr/bin/envd`，`/health:49983` 健康检查，端口 `49983`，存储 `--storage-gib`（默认 20），网络 `PUBLIC`。等待 Tool 进入 `ACTIVE`，并确认 Tool 记录的镜像摘要。Tool 创建时就固定了摘要：实测之后把同一标签覆盖推送成别的镜像，新建的沙箱仍运行原镜像。仍建议每次发布使用新标签，并在 TCR 企业版开启标签不可变。
 3. 用 Tool 创建一个禁止公网入站、禁止出网、300 秒后销毁的探针 guest，执行与 E2B 相同的依赖和容量检查，再加上 envd 检查，然后删除 guest。
 
 成功结果包含 `gatewayE2B`（`dialect`、`apiURL`）和 `gatewayTemplates`，直接填入 gateway YAML：
@@ -312,7 +312,7 @@ Grasp 就绪后，使用相同的 Compose 环境文件和配置文件，执行 `
 
 ## 状态与生命周期
 
-`e2b-gateway-data` 保存 Gateway DB 和 `/data/e2b` 私有恢复记录。`e2b-server-data` 保存 Grasp DB。恢复记录包含连接 private guest 所需的 envd、traffic 和 relay 凭据，目录权限是 `0700`、记录是 `0600`，须作为凭据备份与保护。不要公开挂载、提交到仓库、输出内容，或用 `docker compose down -v` 删除后期待恢复。Gateway 重启会恢复同一批 loopback 端口。端口被其他进程占用时会报错。恢复卷与两个数据库应一并保留。
+`e2b-gateway-data` 保存 Gateway DB 和 `/data/e2b` 私有恢复记录。`e2b-server-data` 保存 Grasp DB。恢复记录包含连接 private guest 所需的 envd 和 traffic 凭据，目录权限是 `0700`、记录是 `0600`，须作为凭据备份与保护。不要公开挂载、提交到仓库、输出内容，或用 `docker compose down -v` 删除后期待恢复。Gateway 重启会恢复同一批 loopback 端口。端口被其他进程占用时会报错。恢复卷与两个数据库应一并保留。
 
 gateway 恢复 guest、连接凭据和 Runtime 绑定，Grasp 保留原沙箱记录。等待人工的 workflow 可以释放空闲环境，回复时先恢复最新成功状态再继续；不会因为空闲策略改变工作流的 `waiting_human` 状态。内存快照不等于网络连接快照，终端、模型请求和 Agent 控制连接仍需重建，不承诺正在进行的网络请求无缝继续。
 
@@ -336,6 +336,6 @@ Grasp 的空闲回收与手动「停止环境」使用同一条保存流程，E2
 
 新建 guest 仍默认 `autoPause=true`，provider 租约是 gateway 不可用时的兜底，不是 Grasp 的空闲计时。运行任务期间 gateway 持续续租，自建部署须另行配置足够的最长运行时长或滚动租约策略。provider 自行暂停的历史 guest 直接走原生恢复，不重复调用暂停制造新恢复点。恢复保留原有端口，现存 TCP 连接会断开后重建。
 
-pause/resume 仍需在目标 provider 版本上单独验收。gateway 对恢复阶段的 provider 5xx、临时控制面传输失败和 private relay 发布竞态，会在同一个 provider guest 上做有界重试；启动恢复与显式 start 共用这条路径。仍必须在目标部署检查应用、SSH、IDE、CDP 和 Docker，而不能只看 “provider running”。失败应保留安全状态证据并处理本部署拥有的 guest，不自动降级成新建空白 guest。
+pause/resume 仍需在目标 provider 版本上单独验收。gateway 对恢复阶段的 provider 5xx 和临时控制面传输失败，会在同一个 provider guest 上做有界重试；启动恢复与显式 start 共用这条路径。仍必须在目标部署检查应用、SSH、IDE、CDP 和 Docker，而不能只看 “provider running”。失败应保留安全状态证据并处理本部署拥有的 guest，不自动降级成新建空白 guest。
 
 不支持 `preserveData` 的 reinstall；需要保留数据的重装必须先有明确的快照/迁移流程。普通无保留 reinstall 会销毁后重建。此模式也不接受宿主路径挂载，应使用原有 bundle 注入机制；不要把此限制包装成与 PVC 相同的持久化保证。

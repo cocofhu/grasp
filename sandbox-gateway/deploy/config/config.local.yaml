@@ -1,6 +1,5 @@
 # Docker-only local Compose config. Grasp follows its image/resource defaults.
 driver: docker
-server:
 database:
   driver: sqlite
   path: gateway.db
@@ -11,4 +10,4 @@ docker:
     default: {cpuCores: 0, memoryMB: 0, diskGi: 0}
     max: {cpuCores: 8, memoryMB: 16384, diskGi: 500}
 auth:
-  apiKeys: [] # local demo only; set SBGW_API_KEYS for gateway transport
+  apiKeys: [] # Set SBGW_API_KEYS to the shared Runner secret.

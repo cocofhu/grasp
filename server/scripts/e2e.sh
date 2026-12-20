@@ -28,8 +28,8 @@ docker info >/dev/null 2>&1 || fail "docker daemon is not reachable (is Docker r
 
 [ -n "${GRASP_CURSOR_API_KEY:-}" ] || fail "GRASP_CURSOR_API_KEY is required (a crsr_... Cursor API key)"
 
-# The gateway selected by GRASP_SANDBOX_DEFAULT_GATEWAY owns the image (SBGW_DOCKER_IMAGE).
-# SANDBOX_IMAGE only pre-pulls the image that gateway is configured with.
+# The Runner selected by GRASP_SANDBOX_DEFAULT_RUNNER owns the image (SBGW_DOCKER_IMAGE).
+# SANDBOX_IMAGE only pre-pulls the image that Runner is configured with.
 SANDBOX_IMAGE="${SANDBOX_IMAGE:-approving-sandbox:dev}"
 export GRASP_LIVE=1
 
@@ -44,6 +44,6 @@ if [ "$#" -eq 0 ]; then
   set -- -run TestCursorLiveRunAgent -v -count=1 -timeout 30m
 fi
 
-echo "running live e2e (gateway image=$SANDBOX_IMAGE) ..."
+echo "running live e2e (Runner image=$SANDBOX_IMAGE) ..."
 cd "$SERVER_DIR"
 exec go test ./internal/runtime/ "$@"

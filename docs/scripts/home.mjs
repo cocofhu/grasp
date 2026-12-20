@@ -12,8 +12,8 @@ export const codingTools = [
 // Additional providers registered by the standalone in-sandbox bridge.
 const runtimeAdapters = ["Antigravity", "DevEco", "Gemini CLI", "GitHub Copilot CLI", "Grok", "Hermes", "Kiro", "OpenClaw", "Pi", "Qoder"];
 const connections = [
-  ["e2b-v1", "E2B_GATEWAY_KEY"], ["k8s-v1", "K8S_GATEWAY_KEY"],
-  ["docker-v1", "DOCKER_GATEWAY_KEY"], ["cloud-v1", "CLOUD_GATEWAY_KEY"],
+  ["e2b-v1", "E2B_RUNNER_SECRET"], ["k8s-v1", "K8S_RUNNER_SECRET"],
+  ["docker-v1", "DOCKER_RUNNER_SECRET"], ["cloud-v1", "CLOUD_RUNNER_SECRET"],
 ];
 const storyModes = ["conversation", "preview", "ssh"];
 const copy = {
@@ -35,7 +35,7 @@ const copy = {
       eyebrow: "部署边界", title: "代码、模型与凭据如何部署？",
       items: [
         ["代码与工作区", "代码仓库直接克隆至你的沙箱，编辑、构建和测试都在沙箱内完成。", "仓库与授权", "/help/repositories/"],
-        ["运行环境", "沙箱运行在你的 E2B、腾讯云 Agent Sandbox、Kubernetes 或 Docker 环境中。", "沙箱网关", "/help/gateway/"],
+        ["运行环境", "沙箱运行在你的 E2B、腾讯云 Agent Sandbox、Kubernetes 或 Docker 环境中。", "沙箱 Runner", "/help/gateway/"],
         ["模型调用", "自主配置 API Base URL，所有模型请求直连你指定的服务或内网网关。", "凭据与模型组", "/help/agents-models/#credentials"],
         ["凭据与审计", "凭据使用你的主密钥加密保存。审计日志记录操作者、时间和操作结果。", "审计日志", "/help/tracking/#audit"],
       ],
@@ -56,12 +56,12 @@ const copy = {
     conversationAlt: "Grasp Conversation 界面中的诊断结果和修复选项。", previewAlt: "Grasp 预览中的外观设置和页面标注工具。",
     focus: [["设置页", "检查 Agent 交付的主题设置。"], ["标注", "选中页面上的元素，将意见发回给 Agent。"]],
     ssh: ["本地 IDE", "Grasp SSH 网关", "云端工作区"], close: "关闭大图",
-    integrations: "对接你的运行环境。", bridge: "沙箱网关", control: "控制面", controlRole: "管理项目、会话与预览", choose: "选择运行环境",
-    bridgeRole: "创建、连接、回收沙箱", bridgeNote: "每个网关运行一种驱动，控制面可登记多个",
+    integrations: "对接你的运行环境。", bridge: "沙箱 Runner", control: "控制面", controlRole: "管理项目、会话与预览", choose: "选择运行环境",
+    bridgeRole: "创建、连接、回收沙箱", bridgeNote: "每个 Runner 运行一种驱动，控制面可登记多个",
     drivers: ["E2B 驱动", "Kubernetes 驱动", "Docker 驱动", "厂商适配"], links: ["控制 API", "会话与预览"],
-    config: "配置示例", boot: "启动服务", register: "网关配置", setupTabs: "部署示例",
+    config: "配置示例", boot: "启动服务", register: "Runner 配置", setupTabs: "部署示例",
     switchRuntime: "运行环境", changeRuntime: "更换运行环境",
-    setup: "适用于已安装 Docker 和 Compose 的 Linux 主机。", envNote: "替换为实际网关地址，并在 Grasp 服务环境中设置对应密钥。",
+    setup: "适用于已安装 Docker 和 Compose 的 Linux 主机。", envNote: "为每个 Runner 设置独立密钥，并在 Grasp 服务环境中配置同一密钥。",
     handbook: "帮助中心", openSource: "开源 · MIT 许可证",
     toolsTitle: "接入你常用的编码工具。", closing: ["几分钟内，", "在你的基础设施上启动 Grasp。"], closingNote: "只需一台装好 Docker 与 Compose 的 Linux 主机。快速开始、配置项索引与常见问题都在帮助中心。",
   },
@@ -83,7 +83,7 @@ const copy = {
       eyebrow: "Deployment boundary", title: "Where do code, models, and credentials live?",
       items: [
         ["Code and workspaces", "Repositories clone directly into your sandboxes, where all edits, builds, and tests execute.", "Repositories and access", "/help/repositories/"],
-        ["Sandbox runtimes", "Sandboxes run on your E2B, Tencent Cloud Agent Sandbox, Kubernetes, or Docker infrastructure.", "Sandbox gateway", "/help/gateway/"],
+        ["Sandbox runtimes", "Sandboxes run on your E2B, Tencent Cloud Agent Sandbox, Kubernetes, or Docker infrastructure.", "Sandbox Runner", "/help/gateway/"],
         ["Model requests", "Configure any compatible API base URL; model traffic goes straight to your chosen service or internal gateway.", "Credentials and model groups", "/help/agents-models/#credentials"],
         ["Credentials and audit", "Your master key protects stored credentials. The audit log records who acted, when, and what happened.", "Audit log", "/help/tracking/#audit"],
       ],
@@ -104,12 +104,12 @@ const copy = {
     conversationAlt: "Performance findings and proposed fixes in the Grasp Conversation interface.", previewAlt: "The Appearance settings and annotation tools in Grasp preview.",
     focus: [["Appearance", "Inspect the theme settings delivered by the agent."], ["Annotate", "Select an element on the page to send feedback back to the agent."]],
     ssh: ["Local IDE", "Grasp SSH gateway", "Cloud workspace"], close: "Close image",
-    integrations: "Connect your sandbox runtimes.", bridge: "Sandbox gateway", control: "Control plane", controlRole: "Manages projects, sessions, and previews", choose: "Choose a runtime",
-    bridgeRole: "Creates, connects, and reclaims sandboxes", bridgeNote: "One driver per gateway; register multiple gateways.",
+    integrations: "Connect your sandbox runtimes.", bridge: "Sandbox Runner", control: "Control plane", controlRole: "Manages projects, sessions, and previews", choose: "Choose a runtime",
+    bridgeRole: "Creates, connects, and reclaims sandboxes", bridgeNote: "Each Runner manages a pool with one driver.",
     drivers: ["E2B driver", "Kubernetes driver", "Docker driver", "Vendor adapter"], links: ["Control API", "Sessions and previews"],
-    config: "Configuration examples", boot: "Start Grasp", register: "Gateway settings", setupTabs: "Deployment examples",
+    config: "Configuration examples", boot: "Start Grasp", register: "Runner settings", setupTabs: "Deployment examples",
     switchRuntime: "Runtime", changeRuntime: "Change runtime",
-    setup: "For Linux hosts with Docker and Compose installed.", envNote: "Replace the gateway URL and set the matching key in the Grasp server environment.",
+    setup: "For Linux hosts with Docker and Compose installed.", envNote: "Give each Runner a separate key and configure the matching value in the Grasp server environment.",
     handbook: "Help Center", openSource: "Open source · MIT license",
     toolsTitle: "Bring the coding tools your team already uses.", closing: ["Self-hosted.", "Running on your own infrastructure."], closingNote: "Start with a Linux host running Docker and Compose. Quick start, configuration index, and troubleshooting live in the Help Center.",
   },
@@ -261,12 +261,10 @@ function access(c, href, url) {
 function configurationSample(i) {
   const [id, key] = connections[i];
   return `<pre><code><span class="code-key">sandbox:</span>
-  <span class="code-key">default_gateway:</span> ${id}
-  <span class="code-key">gateways:</span>
+  <span class="code-key">default_runner:</span> ${id}
+  <span class="code-key">runners:</span>
     - <span class="code-key">id:</span> ${id}
-      <span class="code-key">url:</span> https://gateway.example.test
-      <span class="code-key">api_key_env:</span> ${key}
-      <span class="code-key">transport:</span> gateway</code></pre>`;
+      <span class="code-key">api_key_env:</span> ${key}</code></pre>`;
 }
 
 function deployment(c) {

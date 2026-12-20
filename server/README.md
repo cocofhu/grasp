@@ -202,7 +202,7 @@ Grasp、gateway 与箱内运行时的配置项、默认值和 E2B 最小清单�
 server: { port, mcp_advertise }
 database: { driver, path, dsn }
 engine: { profiles_root }
-sandbox: { gateways, default_gateway, env, chat_idle_timeout_seconds, ... }
+sandbox: { runners, default_runner, env, chat_idle_timeout_seconds, ... }
 ```
 
 > GitLab/代码托管**不在**这份服务端配置里：仓库地址和凭据选择走「设置 → 仓库」，凭据本身只走

@@ -49,7 +49,7 @@ Replace the domain, Ingress class, image digests, storage class, and capacity se
 | `server.trusted_proxies` | `192.0.2.0/24` is a placeholder; replace with the CIDR from which Ingress controller Pods connect to Grasp (Pod IPs change, so avoid a single `/32`); use `[]` when accessing directly |
 | `sandbox.runners[0].id` | `cluster` |
 | `sandbox.runners[0].api_key_env` | `GRASP_RUNNER_SECRET` |
-| `kubernetes.enableLoadBalancer` | `false`; sandboxes need only ClusterIP Services rather than external IPs |
+| `GRASP_RUNNER_SERVERS` | Grasp HTTPS ingress with WebSocket support for both machine paths |
 
 Images and compute limits live solely in the gateway configuration: `kubernetes.image` and `kubernetes.resources.default/max` (default `2` CPU / `4096` MiB / `25` GiB; max `8` CPU / `16384` MiB / `500` GiB). Grasp configures no image, and `sandbox_memory_mb: 0` defers to the gateway.
 

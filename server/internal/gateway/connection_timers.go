@@ -7,7 +7,7 @@ type ConnectionTimers struct {
 	ticks shutdown.Tickers
 }
 
-// ConnectionTimers returns the lifetime of the gateway transport's periodic work.
+// ConnectionTimers returns the lifetime of the Runner connection's periodic work.
 func (g *GatewayClient) ConnectionTimers() *ConnectionTimers { return &g.connectionTimers }
 
 func (t *ConnectionTimers) Start() { t.ticks.Start() }

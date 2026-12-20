@@ -16,10 +16,9 @@ The `platform` module owns the `previewexpose` seam in `server/architecture.json
 | Consumer | `mcp` | Bind and present preview registrations |
 | Consumer | `handlers` | Match preview Hosts and verify the registration's owning inbound |
 
-[`module.go`](../module.go) explicitly registers `direct`, `subdomain`, and
-`none`. The policy uses the existing `preview.expose.strategy` setting and
-connection overrides. Auto selection continues to use the gateway transport,
-private endpoints and configured origin. Connections with the same canonical
+[`module.go`](../module.go) registers `subdomain` and `none`. The policy
+uses `preview.expose.strategy` and the owning Runner's overrides.
+Connections with the same canonical
 origin share one inbound provider instance. The composition root supplies the
 same policy to MCP and HTTP.
 

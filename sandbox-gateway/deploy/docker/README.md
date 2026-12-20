@@ -1,10 +1,10 @@
 # Docker 部署
 
-本指南使用根目录的 [compose.release.yaml](../../../compose.release.yaml)，在同一台 Linux 主机运行 Grasp 与 Docker 驱动 gateway。沙箱由 gateway 在宿主 Docker daemon 上创建。标准发布镜像与 runtime bundle 使用 Linux amd64/x86-64；定制架构需提供匹配的镜像和运行时包。
+本指南使用根目录的 [compose.release.yaml](../../../compose.release.yaml)，在同一台 Linux 主机运行 Grasp 与 Docker 驱动的 Runner。沙箱由 Runner 在宿主 Docker daemon 上创建。标准发布镜像与 runtime bundle 使用 Linux amd64/x86-64；定制架构需提供匹配的镜像和运行时包。
 
 本地体验见[快速开始](../../../docs/content/guide/quick-start.md)。下文补齐共享或生产部署的配置、网络、持久化和验收步骤。其他驱动参见 [Kubernetes 指南](../k8s/README.md)与 [E2B 指南](../e2b/README.md)，不要把不同驱动的网络选项混用。
 
-本指南对应当前源码的新配置，Grasp / gateway 必须使用包含本次配置变更的镜像；下方发布 tag 仅作位置示例，部署时替换为对应构建。字段和默认值见[配置总览](../../../CONFIGURATION.md)，gateway YAML 见 [Docker 独立示例](../../gateway/config.docker.example.yaml)。
+本指南对应当前源码的新配置，Grasp / Runner 必须使用包含本次配置变更的镜像；下方发布 tag 仅作位置示例，部署时替换为对应构建。字段和默认值见[配置总览](../../../CONFIGURATION.md)，gateway YAML 见 [Docker 独立示例](../../gateway/config.docker.example.yaml)。
 
 ## 前提与拓扑
 
@@ -12,8 +12,8 @@
 
 - 安装 Git、Docker Engine、Compose v2；部署账号能访问 Docker socket。准备域名、TLS 反向代理及有足够空间的持久磁盘。
 - Server 的应用端口和机器连接端口默认分别为 8080 和 18443。
-- gateway 挂载 `/var/run/docker.sock`，沙箱支持 privileged / DinD。主机应专用于受信任的工作负载；Docker socket 权限等同宿主管理权限。
-- 本指南启用带鉴权的 `gateway` transport，浏览器通过 Grasp 使用终端、IDE、预览和 noVNC。gateway 与沙箱的宿主映射监听 loopback；CDP/noVNC 保留在容器网络中。
+- Runner 挂载 `/var/run/docker.sock`，沙箱支持 privileged / DinD。主机应专用于受信任的工作负载；Docker socket 权限等同宿主管理权限。
+- Runner 管理 Docker 资源。Runtime 独立回连 Grasp，提供终端、IDE、应用预览和远程桌面。沙箱无需发布宿主机端口。
 
 ## 1. 准备独立配置
 
@@ -42,7 +42,7 @@ SANDBOX_GATEWAY_IMAGE=ghcr.io/cocofhu/sandbox-gateway:5.2.0
 SANDBOX_IMAGE=ghcr.io/cocofhu/universal-sandbox:5.2.0
 GRASP_PORT=8080
 GRASP_LINK_TLS_PORT=18443
-GRASP_RUNNER_SECRET=REPLACE_WITH_GENERATED_GATEWAY_KEY
+GRASP_RUNNER_SECRET=REPLACE_WITH_GENERATED_RUNNER_SECRET
 GRASP_SECRETS_KEY=REPLACE_WITH_GENERATED_BASE64_KEY
 GRASP_PUBLIC_ADVERTISE=https://grasp.example.com
 GRASP_TRUSTED_PROXIES=127.0.0.1,::1
@@ -55,9 +55,9 @@ GRASP_MCP_ADVERTISE=http://10.20.30.10:8080
 chmod 600 "$grasp_deploy_dir/production.env"
 ```
 
-`.env` / `--env-file` 只是 Compose 的变量输入，**不会自动把所有变量传进容器**。附带的 override 显式转发回连地址、公开地址、鉴权和 transport，并让 gateway 与 Grasp 使用同一把 key；仅在原 `.env` 中添加 `GRASP_MCP_ADVERTISE` 不会改变原 release Compose 的服务环境。确认当前 shell 没有 export 同名旧值，以免覆盖环境文件。其他配置也须添加到服务 `environment`，或挂载配置文件并设置 `CONFIG_PATH`（Grasp）/ `SBGW_CONFIG`（gateway）。应用实际配置优先级为进程环境 > 配置文件 > 默认值。
+`--env-file` 为 Compose 提供变量。基础文件为 Runner 和 Grasp 注入同一密钥，生产覆盖文件传入公开地址、回连地址和受信任代理。检查当前 shell 的同名环境变量，避免覆盖部署文件。
 
-`SANDBOX_IMAGE` 通过 `SBGW_DOCKER_IMAGE` 只传给 gateway，Grasp 默认省略镜像和资源覆盖。默认不限制 CPU 与内存（不加 `--cpus`/`--memory`，沙箱共享宿主资源）；需要限制时挂载 Docker gateway YAML，在 `docker.resources.default/max` 中配置。Grasp 设置页内存覆盖为 `0` 才会跟随网关；已有保存值不会自动清除。
+`SANDBOX_IMAGE` 通过 `SBGW_DOCKER_IMAGE` 只传给 Runner，Grasp 默认省略镜像和资源覆盖。默认不限制 CPU 与内存（不加 `--cpus`/`--memory`，沙箱共享宿主资源）；需要限制时挂载 Docker gateway YAML，在 `docker.resources.default/max` 中配置。Grasp 设置页内存覆盖为 `0` 才会跟随网关；已有保存值不会自动清除。
 
 ## 2. 配置网络与入口
 
@@ -67,7 +67,6 @@ chmod 600 "$grasp_deploy_dir/production.env"
 | `GRASP_TRUSTED_PROXIES` | 反向代理部署时必须配置实际连接 Grasp 的代理 IP 或专用网段，多个值用逗号分隔。示例适用于通过回环地址连接 Grasp 的代理 |
 | `GRASP_MCP_ADVERTISE` | **沙箱内部**能解析并访问的 Grasp API 基址，用于 runtime/config 下载、MCP、模型和 Git 代理等回连；不能填仅托管 SPA 的前端地址 |
 | Runner / Runtime → Server | `https://host.docker.internal:18443` |
-| gateway → sandbox | 宿主机能访问沙箱 bridge IP 和本地映射端口 |
 | sandbox → 内网/外网 | 容器 DNS、Docker 网络路由、宿主 FORWARD/NAT、防火墙和目标服务 ACL 都允许对应连接 |
 
 `10.20.30.10` 只是示例，替换为沙箱可达的宿主内网地址或受控回连代理地址。容器内 `127.0.0.1` 指向容器自身；宿主 `curl` 成功不能证明沙箱连通。Docker 没有 E2B 的 `ALLOW_SANDBOX_INTERNAL_CIDRS`，内网访问应检查 Docker daemon/DNS、路由、防火墙与 VPN 的转发规则。自定义 Docker network 要先创建，并在 override 中给 gateway 设置 `SBGW_DOCKER_NETWORK`。
@@ -117,9 +116,9 @@ curl --connect-timeout 5 --max-time 15 -I https://git.internal.example.com
 | 现象 | 检查位置 |
 |---|---|
 | Runner | `GRASP_RUNNER_SECRET`, `GRASP_LINK_TLS_PORT`, `tls.crt` |
-| 容器反复退出 / bootstrap 下载失败 | gateway 日志、沙箱日志、沙箱到 `GRASP_MCP_ADVERTISE` 的 DNS/路由/TLS；不要打印含 token 的完整环境 |
+| 容器反复退出 / bootstrap 下载失败 | Runner 日志、沙箱日志、沙箱到 `GRASP_MCP_ADVERTISE` 的 DNS/路由/TLS；不要打印含 token 的完整环境 |
 | Git/模型回连超时 | 在沙箱内检查目标；再核对宿主转发、Docker DNS、代理和目标 ACL |
-| UI 正常，终端/IDE/noVNC 断开 | 反向代理的 WebSocket/超时和 Host；gateway 到容器网络 |
+| UI 正常，终端/IDE/noVNC 断开 | 反向代理的 WebSocket/超时和 Host；Runner 和 Runtime 的回连状态 |
 | 预览空白 | 应用绑定 `0.0.0.0`、端口已注册、路径代理下使用相对 URL；Vite HMR 单独验收 |
 
 ## 5. 持久化、升级与恢复
@@ -128,14 +127,14 @@ curl --connect-timeout 5 --max-time 15 -I https://git.internal.example.com
 |---|---|
 | Grasp SQLite | `.localdata/db/` |
 | 附件 blobs、Agent/工作区配置等应用数据 | `.localdata/app-data/` |
-| gateway 沙箱清单、连接状态 | `.localdata/gateway/` |
-| gateway key、固定加密主密钥和部署参数 | 仓库外 `production.env` 及 override；`start.sh` 部署则还包括原 `.env` |
+| Runner 沙箱清单、连接状态 | `.localdata/gateway/` |
+| Runner 密钥、固定加密主密钥和部署参数 | 仓库外 `production.env` 及 override；`start.sh` 部署则还包括原 `.env` |
 | 沙箱内未提交文件 | 默认在沙箱容器可写层，**不在上述 `.localdata` 中** |
 
-备份前让活动任务结束并阻止新任务，在维护窗口暂停 Grasp/gateway 写入，再成套备份三个数据目录和部署配置。只复制正在写入的 SQLite 单文件不保证一致；也可使用经过验证的 SQLite 在线备份或存储快照流程。自定义附件目录一并备份。`GRASP_SECRETS_KEY` 丢失或改变会使已有加密凭据无法解密；本地非生产模式自动生成的 `secrets.key` 也要保留。
+备份前让活动任务结束并阻止新任务，在维护窗口暂停 Grasp 和 Runner 写入，再成套备份三个数据目录和部署配置。只复制正在写入的 SQLite 单文件不保证一致；也可使用经过验证的 SQLite 在线备份或存储快照流程。自定义附件目录一并备份。`GRASP_SECRETS_KEY` 丢失或改变会使已有加密凭据无法解密；本地非生产模式自动生成的 `secrets.key` 也要保留。
 
 沙箱文件另行通过 Git、文件下载或已配置的备份导出。Docker 驱动的 Stop 保留容器文件层，Destroy/重装可能移除它；Grasp 的停止/回收流程可能调用 Destroy，不能将 UI 停止当成备份。删除 `.localdata` 也不会自动清理所有 gateway 创建的沙箱。
 
 升级前保存可恢复备份及三张镜像的旧 digest。更新配置后执行同一组 `pull` / `up -d`；新增环境变量需重建容器，`docker compose restart` 不会加载新环境。引入新 runtime 时先升级 Grasp 服务端，再切换新的沙箱环境镜像；仅 runtime 逻辑变化通常只发布服务端，见[镜像与运行时契约](../../sandbox/README.md)。
 
-恢复时先还原同一备份集的数据与原加密密钥，再启动匹配版本、核对 gateway 清单和沙箱实际状态。数据库有 schema 变化时不能只降镜像 tag；回滚应同时恢复兼容的数据备份。保留原部署目录、网关绑定和容器清单，完成上述产品验收后再恢复流量。
+恢复时先还原同一备份集的数据与原加密密钥，再启动匹配版本、核对 Runner 清单和沙箱实际状态。数据库有 schema 变化时不能只降镜像 tag；回滚应同时恢复兼容的数据备份。保留原部署目录、网关绑定和容器清单，完成上述产品验收后再恢复流量。
