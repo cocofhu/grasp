@@ -51,7 +51,7 @@ func (s *Store) TransitionStatus(ctx context.Context, id, from, to, reason strin
 func (s *Store) FinishRuntimeRecovery(ctx context.Context, interrupted *models.Sandbox, status, reason string) error {
 	return s.sess(ctx).Model(&models.Sandbox{}).
 		Where("id = ? AND status = ? AND updated_at = ? AND workload_released = ?", interrupted.ID, interrupted.Status, interrupted.UpdatedAt, false).
-		Updates(map[string]any{"status": status, "error": reason, "endpoints": ""}).Error
+		Updates(map[string]any{"status": status, "error": reason}).Error
 }
 
 // Get returns a sandbox by id.

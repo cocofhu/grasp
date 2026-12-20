@@ -3,13 +3,18 @@ package gateway
 import (
 	"context"
 	"crypto/subtle"
+	"crypto/tls"
 	"errors"
 	"net"
 	"net/http"
 	"net/url"
+	"path/filepath"
 	"strings"
 	"time"
 
+	"github.com/rs/zerolog/log"
+
+	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/link"
 )
@@ -28,7 +33,6 @@ func (g *GatewayClient) configureRunner(clients map[string]*GatewayClient) error
 	g.guests = &link.Registry{}
 	// The authority is local to HTTP framing. Dialing never consults DNS,
 	// environment proxies, redirects or a previously published port.
-	g.baseURL = "http://runner.invalid"
 	g.http.Transport = &http.Transport{DisableKeepAlives: true, DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) { return g.control.Open(ctx, g.id) }}
 	return nil
 }
@@ -36,9 +40,6 @@ func (g *GatewayClient) configureRunner(clients map[string]*GatewayClient) error
 // WithMachineLinks keeps machine admission independent of browser sessions.
 // Grasp never forwards either registration header to a user-controlled host.
 func (g *GatewayClient) WithMachineLinks(next http.Handler) http.Handler {
-	if g.control == nil {
-		return next
-	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case link.RunnerPath, link.RuntimePath:
@@ -50,7 +51,7 @@ func (g *GatewayClient) WithMachineLinks(next http.Handler) http.Handler {
 }
 
 func (g *GatewayClient) registerMachine(w http.ResponseWriter, r *http.Request) {
-	child := g.gateways[r.Header.Get(link.PoolHeader)]
+	child := g.runners[r.Header.Get(link.PoolHeader)]
 	token, bearer := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 	instance := r.Header.Get(link.InstanceHeader)
 	if child == nil || child.control == nil || !bearer || len(token) < 32 || len(token) > 512 || r.Header.Get("Origin") != "" || r.URL.RawQuery != "" {
@@ -84,7 +85,7 @@ func (g *GatewayClient) verifyInstance(ctx context.Context, id, key string) (str
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	var sb GWSandbox
-	if err := g.doDirect(ctx, http.MethodGet, "/api/v1/sandboxes/"+url.PathEscape(id), nil, &sb); err != nil {
+	if err := g.requestControl(ctx, http.MethodGet, "/api/v1/sandboxes/"+url.PathEscape(id), nil, &sb); err != nil {
 		return "", err
 	}
 	want := identity.Binding()
@@ -95,10 +96,6 @@ func (g *GatewayClient) verifyInstance(ctx context.Context, id, key string) (str
 }
 
 func (g *GatewayClient) waitPeer(ctx context.Context) error {
-	if g.control == nil {
-		_, err := g.bridge.info(ctx)
-		return err
-	}
 	if !g.control.Connected(g.id) {
 		return link.ErrOffline
 	}
@@ -106,7 +103,7 @@ func (g *GatewayClient) waitPeer(ctx context.Context) error {
 	return err
 }
 
-func (g *GatewayClient) runtimeEndpoints(sb *GWSandbox, native string) (*GWSandbox, error) {
+func (g *GatewayClient) Resolve(sb *GWSandbox, native string) (*GWSandbox, error) {
 	sb.Endpoints = nil
 	if sb.Labels[gatewayBindingLabel] != g.id || sb.RuntimeBinding == "" {
 		return nil, errors.New("missing runtime allocation")
@@ -129,7 +126,7 @@ func (g *GatewayClient) runtimeEndpoints(sb *GWSandbox, native string) (*GWSandb
 	return sb, nil
 }
 
-func (g *GatewayClient) applicationEndpoint(sb *GWSandbox, port int) (string, error) {
+func (g *GatewayClient) Application(_ context.Context, sb *GWSandbox, port int) (string, error) {
 	client, native, err := g.resolveID(sb.ID)
 	if err != nil {
 		return "", err
@@ -142,4 +139,31 @@ func (g *GatewayClient) applicationEndpoint(sb *GWSandbox, port int) (string, er
 		return "", link.ErrService
 	}
 	return client.bridge.listen(native, port, sb.RuntimeBinding, target)
+}
+
+// ServeMachineTLS is for installations without a TLS ingress. The browser
+// application is deliberately absent from this listener.
+func (g *GatewayClient) ServeMachineTLS(parent *http.Server, cfg config.ServerConfig) error {
+	if cfg.LinkTLSAddr == "" && cfg.LinkTLSDir == "" {
+		return nil
+	}
+	if cfg.LinkTLSAddr == "" || cfg.LinkTLSDir == "" {
+		return errors.New("server.link_tls_addr and link_tls_dir must be configured together")
+	}
+	cert, err := tls.LoadX509KeyPair(filepath.Join(cfg.LinkTLSDir, "tls.crt"), filepath.Join(cfg.LinkTLSDir, "tls.key"))
+	if err != nil {
+		return err
+	}
+	ln, err := net.Listen("tcp", cfg.LinkTLSAddr)
+	if err != nil {
+		return err
+	}
+	srv := &http.Server{Handler: g.WithMachineLinks(http.NotFoundHandler()), ReadHeaderTimeout: 10 * time.Second, TLSConfig: &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12}}
+	parent.RegisterOnShutdown(func() { _ = srv.Close() })
+	go func() {
+		if err := srv.ServeTLS(ln, "", ""); err != nil && err != http.ErrServerClosed {
+			log.Fatal().Err(err).Msg("machine link HTTPS exited")
+		}
+	}()
+	return nil
 }

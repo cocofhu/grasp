@@ -9,6 +9,7 @@ import (
 )
 
 const (
+	RuntimeCAEnv       = "GRASP_RUNTIME_CA"
 	PoolEnv            = "GRASP_RUNNER_ID"
 	ServersEnv         = "GRASP_RUNNER_SERVERS"
 	RuntimeServersEnv  = "GRASP_RUNTIME_SERVERS"

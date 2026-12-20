@@ -48,8 +48,7 @@ func TestPreviewPickScript(t *testing.T) {
 	}
 }
 
-// The script is embedded three times: here, in the web dev/static bundle, and
-// in the sandbox injector. Drift means one preview surface silently loses pick.
+// The script is embedded here and in the web dev/static bundle.
 func TestPreviewPickScriptCopiesInSync(t *testing.T) {
 	assertCopiesInSync(t, "preview-pick.js", previewPickJS)
 }
@@ -63,7 +62,6 @@ func assertCopiesInSync(t *testing.T, name string, want []byte) {
 	root := filepath.Join(filepath.Dir(self), "..", "..", "..")
 	for _, rel := range []string{
 		filepath.Join("web", "public", name),
-		filepath.Join("sandbox-gateway", "sandbox", "internal", "previewinject", name),
 	} {
 		copyBytes, err := os.ReadFile(filepath.Join(root, rel))
 		if err != nil {

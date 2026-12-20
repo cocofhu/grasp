@@ -16,6 +16,8 @@ type OptionDescriptor struct {
 // Keep this list in the same change as applyEnvOverrides.
 func OptionDescriptors() []OptionDescriptor {
 	return []OptionDescriptor{
+		{Env: "GRASP_LINK_TLS_ADDR", YAML: "server.link_tls_addr", Type: optionString, Default: "", ZH: "Runner 和 Runtime 专用 HTTPS 监听地址，配合 link_tls_dir 使用", EN: "Optional HTTPS listener for machine links. Set together with link_tls_dir."},
+		{Env: "GRASP_LINK_TLS_DIR", YAML: "server.link_tls_dir", Type: optionString, Default: "", ZH: "专用 HTTPS 证书目录，包含 tls.crt 和 tls.key", EN: "Directory with tls.crt and tls.key for the machine link listener."},
 		{Env: "GRASP_PORT", YAML: "server.port", Type: optionInteger, Default: "8080", ZH: "HTTP 监听端口", EN: "HTTP listen port"},
 		{Env: "GRASP_TRUSTED_PROXIES", YAML: "server.trusted_proxies", Type: optionIPCIDRList, Default: "127.0.0.1, ::1", ZH: "允许转发客户端 IP 的代理地址，环境变量用逗号分隔。YAML 空列表关闭转发头信任", EN: "Proxy IPs or CIDRs trusted to forward client IPs. Separate environment values with commas. An empty YAML list disables forwarded client IP headers"},
 		{Env: "GRASP_DEPLOYMENT_MODE", YAML: "server.deployment_mode", Type: optionString, Default: "development", ZH: "部署信任边界；local-demo 仅限 loopback", EN: "Deployment trust boundary; local-demo is loopback-only"},
@@ -28,9 +30,8 @@ func OptionDescriptors() []OptionDescriptor {
 		{Env: "GRASP_DB_DRIVER", YAML: "database.driver", Type: optionEnum, Default: "sqlite", ZH: "默认使用 sqlite，设置连接串时必须显式选择 mysql 或 postgres", EN: "Defaults to sqlite. A DSN requires an explicit mysql or postgres driver."},
 		{Env: "GRASP_DB_DSN", YAML: "database.dsn", Type: optionString, Sensitive: true, ZH: "MySQL 和 PostgreSQL 必填的连接串，SQLite 禁用", EN: "Required for MySQL and PostgreSQL. Leave unset for SQLite."},
 		{Env: "GRASP_PROFILES_ROOT", YAML: "engine.profiles_root", Type: optionPath, Default: "data/profiles", ZH: "Agent profile 根目录", EN: "Agent profile root"},
-		{Env: "GRASP_SANDBOX_GATEWAYS", YAML: "sandbox.gateways", Type: optionString, Sensitive: true, Default: "local (direct, http://127.0.0.1:8899)", ZH: "网关连接列表，使用 YAML 或 JSON 数组，密钥优先使用 api_key_env", EN: "Gateway connection list as YAML or JSON. Use api_key_env for secrets."},
-		{Env: "GRASP_SANDBOX_DEFAULT_GATEWAY", YAML: "sandbox.default_gateway", Type: optionString, Default: "", ZH: "新沙箱使用的命名网关；已有沙箱保持原绑定", EN: "Named gateway for new sandboxes; existing sandboxes retain their binding"},
-		{Env: "GRASP_SANDBOX_PRIVATE_ENDPOINTS", YAML: "sandbox.private_endpoints", Type: optionBoolean, Default: "false", ZH: "沙箱端点仅服务端可达，影响自动预览策略及启动等待", EN: "Mark sandbox endpoints as server-only for automatic preview routing and startup checks"},
+		{Env: "GRASP_SANDBOX_RUNNERS", YAML: "sandbox.runners", Type: optionString, Sensitive: true, Default: "local (GRASP_RUNNER_SECRET)", ZH: "Runner 资源池列表，使用 YAML 或 JSON 数组，密钥优先使用 api_key_env", EN: "Runner pools as YAML or JSON. Use api_key_env for secrets."},
+		{Env: "GRASP_SANDBOX_DEFAULT_RUNNER", YAML: "sandbox.default_runner", Type: optionString, Default: "", ZH: "新沙箱使用的Runner 资源池；已有沙箱保持原绑定", EN: "Runner pool for new sandboxes; existing sandboxes retain their binding"},
 		{Env: "GRASP_OPENCODE_CATALOG_URL", YAML: "sandbox.opencode_catalog_url", Type: optionURL, Default: "https://models.dev/api.json", ZH: "OpenCode 模型目录地址；出网受限时改指镜像", EN: "OpenCode model catalog URL; point at a mirror when egress is restricted"},
 		{Env: "GRASP_SANDBOX_ENV", YAML: "sandbox.env", Type: optionKeyValueList, Sensitive: true, ZH: "注入所有沙箱的通用环境变量", EN: "Generic environment injected into every sandbox"},
 		{Env: "GRASP_CHAT_IDLE_SEC", YAML: "sandbox.chat_idle_timeout_seconds", Type: optionInteger, Default: "1200", ZH: "Agent 无动作时限秒数：既无输出也无 CPU/IO 活动这么久，先续跑一次，仍无活动则中断本轮；设置后设置页只读", EN: "Agent no-activity limit in seconds: after this long with no output, CPU or IO the turn is resumed once, then stopped; locks the settings page value"},

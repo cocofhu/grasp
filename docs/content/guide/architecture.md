@@ -32,24 +32,13 @@ Grasp 由三层组成：**Grasp 控制面**负责界面、编排与数据持久�
 
 ## 网络与连接方向 {#network}
 
-![动画：direct 模式下 Grasp 直连沙箱端点；gateway 模式下所有数据经网关的 v2 认证通道。](/assets/help/video/transport-zh.mp4)
+在应用就绪之前就要允许 `/_grasp/runner` 和 `/_grasp/runtime` 升级 WebSocket，保留鉴权和机器标识请求头。Runner 处理沙箱生命周期，Runtime 承载会话、终端、IDE、桌面和应用请求。沙箱还需能访问 `server.mcp_advertise` 以下载运行包并调用工具。
 
-| 方向 | 用途 | 说明 |
-| --- | --- | --- |
-| 浏览器 → Grasp | 界面、API、IDE、预览、桌面 | 浏览器只需访问 `server.public_advertise` |
-| 本地 IDE → Grasp | SSH 网关，默认 `2222` | 网关以 root 连到沙箱的 sshd |
-| Grasp → 网关 | 生命周期 API `/api/v1` | 配置了 `auth.apiKeys` 时使用 Bearer key |
-| Grasp → 沙箱 | SSH `22`、会话 `8765`、code-server `8744`、CDP `9222`、noVNC `6080` | `direct` 直连网关返回的端点；`gateway` 经网关的 v2 认证 TCP 通道 |
-| 沙箱 → Grasp | 运行时包、配置包、MCP、回调 | 访问 `server.mcp_advertise`，必须从沙箱内可达，数据通道不替代这条路径 |
+## 资源池与驱动 {#gateways}
 
-CDP 和 noVNC 没有应用层鉴权，只在容器网络或集群内部可达，不映射到宿主或负载均衡。用户始终经 Grasp 的代理访问桌面。网关部署在其他网络时，开启 `gateway` 传输，Grasp 就不需要直接访问沙箱端点。
+Server、Runner 和 Runtime 包使用同一提交构建，首次部署使用独立存储。为每个资源池在 `sandbox.runners` 中填写唯一的 `id` 和 `api_key_env`。默认池 `local` 使用 `GRASP_RUNNER_SECRET`。多个资源池时，使用 `sandbox.default_runner` 指定新建沙箱的资源池。已有项目保持原绑定。
 
-## 多网关与多种后端 {#gateways}
-
-每个 sandbox-gateway 部署只运行一种驱动：`docker`、`kubernetes` 或 `e2b`。同一个 Grasp 可以在 `sandbox.gateways` 里登记多个命名连接，`sandbox.default_gateway` 决定新沙箱用哪一个，已有沙箱保留创建时的绑定。接入其他云厂商时，实现一个满足最小网关契约的适配网关即可。见[网关与预览](/help/gateway/)。
-
-不同驱动的停止语义不同。Docker 和 Kubernetes 是冷停止：Grasp 先保存并校验工作区归档，网关再删除容器或 Pod，下次启动时重建并恢复归档。E2B 用原生快照暂停，恢复时保留进程内存。见[沙箱生命周期](/help/sandbox-lifecycle/)。
-
+Runner 设置 `GRASP_RUNNER_ID`、`SBGW_API_KEYS` 和 `GRASP_RUNNER_SERVERS`。每个池使用一个至少 32 字节的随机密钥，在 Server 与 Runner 分别注入相同值。Server 的 HTTPS 地址必须同时允许 Runner 与沙箱访问。
 ## 镜像与运行时包 {#runtime-bundle}
 
 镜像只放环境，Grasp 的逻辑放在运行时包里，随 Grasp 服务一起发布：

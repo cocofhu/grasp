@@ -33,8 +33,8 @@ func TestPreviewExposeSubdomainLifecycleAndReuse(t *testing.T) {
 		PublicAdvertise: "https://grasp.example.com",
 		Production:      true,
 		Connections: []previewexpose.ConnSpec{
-			{ConnID: "", Transport: "direct"},
-			{ConnID: "e2b", Transport: "gateway", BaseURL: "https://e2b.other-site.com"},
+			{ConnID: ""},
+			{ConnID: "e2b", BaseURL: "https://e2b.other-site.com"},
 		},
 	})
 	if err != nil {
@@ -106,8 +106,8 @@ func TestPreviewExposeSubdomainLifecycleAndReuse(t *testing.T) {
 		PublicAdvertise: "https://grasp.example.com",
 		Production:      true,
 		Connections: []previewexpose.ConnSpec{
-			{ConnID: "", Transport: "direct"},
-			{ConnID: "e2b", Transport: "gateway", BaseURL: "https://moved.third-site.com"},
+			{ConnID: ""},
+			{ConnID: "e2b", BaseURL: "https://moved.third-site.com"},
 		},
 	})
 	if err != nil {
@@ -122,7 +122,7 @@ func TestPreviewExposeSubdomainLifecycleAndReuse(t *testing.T) {
 	// 6. Switching strategy to none fails closed.
 	polNone, _, _ := previewexpose.NewPolicy(previewexpose.PolicyOptions{
 		PublicAdvertise: "https://grasp.example.com",
-		Connections:     []previewexpose.ConnSpec{{ConnID: "e2b", Transport: "gateway", Strategy: previewexpose.StrategyNone}},
+		Connections:     []previewexpose.ConnSpec{{ConnID: "e2b", Strategy: previewexpose.StrategyNone}},
 	})
 	h.SetPreviewExposePolicy(polNone)
 	if pClosed := activePreviewOrFail(t, h, "r1"); pClosed.DirectURL != "" {
@@ -135,8 +135,8 @@ func TestPreviewExposureRequiresMatchingRegistration(t *testing.T) {
 		PublicAdvertise: "https://grasp.example.com",
 		Production:      true,
 		Connections: []previewexpose.ConnSpec{
-			{ConnID: "", Transport: "direct"},
-			{ConnID: "e2b", Transport: "gateway", BaseURL: "https://e2b.other-site.com"},
+			{ConnID: ""},
+			{ConnID: "e2b", BaseURL: "https://e2b.other-site.com"},
 		},
 	})
 	if err != nil {
@@ -170,10 +170,10 @@ func TestPreviewExposureRequiresMatchingRegistration(t *testing.T) {
 	h.replacePreviewMem(PreviewPort{
 		SessionID: "authorized", Kind: PreviewKindPort, Port: 5173,
 		SandboxName: "sb-direct", Host: "http://10.0.0.5:18080", Healthy: true,
-		ExposeStrategy: previewexposeapi.StrategyDirect, Mode: PreviewModeDirect, DirectURL: "http://stale.invalid/",
+		ExposeStrategy: "direct", Mode: PreviewModeDirect, DirectURL: "http://stale.invalid/",
 	})
-	if got := activePreviewOrFail(t, h, "authorized"); got.DirectURL != "http://10.0.0.5:18080/" {
-		t.Fatalf("direct registration did not use its current upstream: %q", got.DirectURL)
+	if got := activePreviewOrFail(t, h, "authorized"); got.DirectURL != "" {
+		t.Fatalf("stale registration exposed a server-local upstream: %q", got.DirectURL)
 	}
 	ops.direct = false
 	if got := activePreviewOrFail(t, h, "authorized"); got.DirectURL != "" || got.Mode == PreviewModeDirect {
@@ -210,7 +210,7 @@ func TestPreviewExposureRequiresMatchingRegistration(t *testing.T) {
 
 	// Unknown connection fails closed to none.
 	h.replacePreviewMem(PreviewPort{
-		SessionID: "r-unk", ExposeStrategy: previewexposeapi.StrategyDirect, Kind: PreviewKindPort, Port: 5173,
+		SessionID: "r-unk", ExposeStrategy: "direct", Kind: PreviewKindPort, Port: 5173,
 		SandboxName: "sb-unknown", Host: "http://10.0.0.9:18080", Healthy: true,
 	})
 	if got := activePreviewOrFail(t, h, "r-unk"); got.DirectURL != "" {
@@ -234,7 +234,7 @@ func TestPreviewExposeBindDegradesToNoneWithNote(t *testing.T) {
 	// Use canceled context to force SubdomainExposer.Bind to fail cleanly.
 	pol, _, err := previewexpose.NewPolicy(previewexpose.PolicyOptions{
 		PublicAdvertise: "http://grasp.example.com",
-		Connections:     []previewexpose.ConnSpec{{ConnID: "", Transport: "gateway", BaseURL: "http://sub.other.test"}},
+		Connections:     []previewexpose.ConnSpec{{ConnID: "", BaseURL: "http://sub.other.test"}},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -243,7 +243,7 @@ func TestPreviewExposeBindDegradesToNoneWithNote(t *testing.T) {
 
 	canceled, cancel := context.WithCancel(context.Background())
 	cancel()
-	reg, err := h.savePreviewPort(canceled, ops, "r1", "sb", 5173, 0, "App", "http://127.0.0.1:43210", 123)
+	reg, err := h.savePreviewPort(canceled, ops, "r1", "sb", 5173, "App", "http://127.0.0.1:43210", 123)
 	if err != nil {
 		t.Fatalf("savePreviewPort must degrade instead of failing: %v", err)
 	}

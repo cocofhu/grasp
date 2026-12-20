@@ -1,6 +1,6 @@
 # Overlay on compose.release.yaml with isolated volumes for restart tests.
 services:
-  gateway:
+  runner:
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - e2e-gateway:/data

@@ -46,9 +46,6 @@ func (c *Config) validate() error {
 	if err := c.validateBackend(); err != nil {
 		return err
 	}
-	if strings.TrimSpace(c.Server.Listen) == "" {
-		return fmt.Errorf("server.listen is required")
-	}
 	if c.Server.FinalizeTimeoutSeconds <= 0 || !validSeconds(c.Server.FinalizeTimeoutSeconds) {
 		return fmt.Errorf("server.finalizeTimeoutSeconds must be positive and fit a duration")
 	}

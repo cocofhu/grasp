@@ -42,14 +42,8 @@ func testRouterWithStore(t *testing.T, apiKeys []string) (*gin.Engine, *fake.Dri
 	t.Cleanup(func() { _ = sqlDB.Close() })
 	st := store.New(db)
 	drv := fake.New()
-	if err := drv.WithSessionListener(8765); err != nil {
-		t.Fatalf("listener: %v", err)
-	}
-	t.Cleanup(drv.Close)
-	svc := service.New(drv, st, service.Config{
+	svc := service.New(drv, st, service.Config{Pool: service.Pool{ID: "local", Servers: "https://server.example", Secret: strings.Repeat("a", 40)},
 		Image:           "test-image:local",
-		Ports:           []int{8765, 22},
-		SessionPort:     8765,
 		WorkspaceDir:    "/root/workspace",
 		FinalizeTimeout: 5 * time.Second,
 		Resources: config.ResourcePolicy{Defaults: config.ResourceDefaults{
@@ -60,12 +54,11 @@ func testRouterWithStore(t *testing.T, apiKeys []string) (*gin.Engine, *fake.Dri
 	// Create/Reinstall return before the driver finishes. A still-running
 	// provision writes sqlite (WAL) into TempDir while RemoveAll runs.
 	t.Cleanup(func() { waitSettled(t, svc) })
-	ports := config.PortsConfig{Session: 8765, CodeServer: 8744, SSH: 22, CDP: 9222, NoVNC: 6080}
-	h := NewHandler(svc, ports)
+	h := NewHandler(svc)
 	cfg := config.Default()
-	cfg.Driver = "fake"
+	cfg.Docker.Profiles = map[string]config.ProfileConfig{"universal": {Image: "approved-environment"}}
 	cfg.Auth.APIKeys = apiKeys
-	return NewRouter(h, cfg), drv, svc, st
+	return NewControlRouter(h, cfg), drv, svc, st
 }
 
 func TestAPIKeyAuthDisabled(t *testing.T) {
@@ -98,7 +91,7 @@ func TestAPIKeyAuthRequired(t *testing.T) {
 	}
 }
 
-func TestCreateAndHost(t *testing.T) {
+func TestCreateAndRejectHostLookup(t *testing.T) {
 	r, _, svc := testRouter(t, nil)
 	body := `{"config":{"bundleUrl":"http://x/b.tgz","configRoot":"/root/.cursor"},"labels":{"t":"api"}}`
 	w := httptest.NewRecorder()
@@ -134,7 +127,7 @@ func TestCreateAndHost(t *testing.T) {
 
 	w = httptest.NewRecorder()
 	r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/v1/sandboxes/"+id+"/hosts/8765", nil))
-	if w.Code != 200 {
+	if w.Code != 404 {
 		t.Fatalf("hosts exposed=%d %s", w.Code, w.Body.String())
 	}
 	w = httptest.NewRecorder()
@@ -237,18 +230,6 @@ func TestCreateBadJSON(t *testing.T) {
 	w := httptest.NewRecorder()
 	r.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/api/v1/sandboxes",
 		bytes.NewBufferString(`{not-json`)))
-	if w.Code != http.StatusBadRequest {
-		t.Fatalf("want 400, got %d %s", w.Code, w.Body.String())
-	}
-}
-
-func TestInvalidHostPort(t *testing.T) {
-	r, _, svc := testRouter(t, nil)
-	id := createSandbox(t, r)
-	waitRunning(t, svc, id)
-
-	w := httptest.NewRecorder()
-	r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/v1/sandboxes/"+id+"/hosts/notaport", nil))
 	if w.Code != http.StatusBadRequest {
 		t.Fatalf("want 400, got %d %s", w.Code, w.Body.String())
 	}
@@ -526,47 +507,6 @@ func TestSandboxExitEndpoint(t *testing.T) {
 	}
 }
 
-func TestPublishPortEndpoint(t *testing.T) {
-	r, _, svc := testRouter(t, nil)
-	id := createSandbox(t, r)
-	waitRunning(t, svc, id)
-
-	w := httptest.NewRecorder()
-	r.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/api/v1/sandboxes/"+id+"/ports",
-		bytes.NewBufferString(`{"port":8765}`)))
-	if w.Code != 200 {
-		t.Fatalf("existing port=%d %s", w.Code, w.Body.String())
-	}
-
-	w = httptest.NewRecorder()
-	r.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/api/v1/sandboxes/"+id+"/ports",
-		bytes.NewBufferString(`{"port":5173}`)))
-	if w.Code != 404 {
-		t.Fatalf("unpublished port want 404 got %d %s", w.Code, w.Body.String())
-	}
-
-	w = httptest.NewRecorder()
-	r.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/api/v1/sandboxes/"+id+"/ports",
-		bytes.NewBufferString(`{"port":0}`)))
-	if w.Code != 400 {
-		t.Fatalf("port 0 want 400 got %d", w.Code)
-	}
-
-	w = httptest.NewRecorder()
-	r.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/api/v1/sandboxes/"+id+"/ports",
-		bytes.NewBufferString(`{`)))
-	if w.Code != 400 {
-		t.Fatalf("bad json want 400 got %d", w.Code)
-	}
-
-	w = httptest.NewRecorder()
-	r.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/api/v1/sandboxes/missing/ports",
-		bytes.NewBufferString(`{"port":80}`)))
-	if w.Code != 404 {
-		t.Fatalf("missing sandbox want 404 got %d", w.Code)
-	}
-}
-
 func TestE2BTemplateErrorsAreClientFaults(t *testing.T) {
 	policy := config.ResourcePolicy{Templates: map[string]config.E2BTemplateConfig{
 		"standard": {TemplateID: "tpl", CPUCores: 2, MemoryMB: 3072, DiskGi: 20},
@@ -578,6 +518,19 @@ func TestE2BTemplateErrorsAreClientFaults(t *testing.T) {
 		_, _, _, err := policy.Resolve(tc.image, 0, tc.memory, 0)
 		if err == nil || !isClientResourceError(err) {
 			t.Fatalf("%s/%d must be a client fault: %v", tc.image, tc.memory, err)
+		}
+	}
+}
+
+func TestControlRejectsDataPlane(t *testing.T) {
+	router, _, _ := testRouter(t, nil)
+	for _, path := range []string{"/api/v2/info", "/api/v2/connect", "/api/v1/sandboxes/id/ports/5173", "/api/v1/sandboxes/id/hosts/5173"} {
+		for _, method := range []string{"GET", "POST"} {
+			w := httptest.NewRecorder()
+			router.ServeHTTP(w, httptest.NewRequest(method, path, nil))
+			if w.Code != 404 {
+				t.Fatalf("unexpected %s %s: %d", method, path, w.Code)
+			}
 		}
 	}
 }

@@ -109,7 +109,7 @@ func TestRetiredTicketHostSparesPlatformHost(t *testing.T) {
 	p, _, err := NewPolicy(PolicyOptions{
 		GlobalStrategy:  StrategyNone,
 		PublicAdvertise: "https://" + platformKey + ".example.com",
-		Connections:     []ConnSpec{{ConnID: "", Transport: "direct"}},
+		Connections:     []ConnSpec{{ConnID: ""}},
 	})
 	if err != nil {
 		t.Fatalf("NewPolicy: %v", err)
@@ -135,24 +135,23 @@ func TestRetiredTicketHostSparesPlatformHost(t *testing.T) {
 func TestPolicyEffectiveRulesAndValidation(t *testing.T) {
 	t.Run("effective rules matrix", func(t *testing.T) {
 		p, warnings, err := NewPolicy(PolicyOptions{
-			GlobalStrategy:   StrategyAuto,
-			GlobalBaseURL:    "https://shared.other-site.com",
-			PrivateEndpoints: false,
-			PublicAdvertise:  "https://grasp.example.com",
-			Production:       true,
+			GlobalStrategy:  StrategyAuto,
+			GlobalBaseURL:   "https://shared.other-site.com",
+			PublicAdvertise: "https://grasp.example.com",
+			Production:      true,
 			Connections: []ConnSpec{
-				{ConnID: "", Transport: "direct"},                                               // auto -> direct
-				{ConnID: "gw-auto", Transport: "gateway"},                                       // auto + global base -> subdomain (shared)
-				{ConnID: "gw-own", Transport: "gateway", BaseURL: "https://e2b.third-site.com"}, // auto + own base -> subdomain (own)
-				{ConnID: "gw-none", Transport: "gateway", Strategy: StrategyNone},               // explicit none
-				{ConnID: "dir-sub", Transport: "direct", Strategy: StrategySubdomain},           // direct explicitly using subdomain (shared)
-				{ConnID: "dir-none", Transport: "direct", Strategy: StrategyNone},               // direct explicitly none
+				{ConnID: ""},        // auto -> direct
+				{ConnID: "gw-auto"}, // auto + global base -> subdomain (shared)
+				{ConnID: "gw-own", BaseURL: "https://e2b.third-site.com"}, // auto + own base -> subdomain (own)
+				{ConnID: "gw-none", Strategy: StrategyNone},               // explicit none
+				{ConnID: "dir-sub", Strategy: StrategySubdomain},          // direct explicitly using subdomain (shared)
+				{ConnID: "dir-none", Strategy: StrategyNone},              // direct explicitly none
 			},
 		})
 		if err != nil || len(warnings) != 0 {
 			t.Fatalf("NewPolicy: warn=%v err=%v", warnings, err)
 		}
-		if p.For(t.Context(), "", true).Name() != StrategyDirect {
+		if p.For(t.Context(), "", true).Name() != StrategySubdomain {
 			t.Fatalf("default connection = %s", p.For(t.Context(), "", true).Name())
 		}
 		if p.For(t.Context(), "gw-auto", true).Name() != StrategySubdomain {
@@ -175,15 +174,13 @@ func TestPolicyEffectiveRulesAndValidation(t *testing.T) {
 		}
 	})
 
-	t.Run("private_endpoints affects auto only and explicit conn auto overrides global none", func(t *testing.T) {
+	t.Run("explicit conn auto overrides global none", func(t *testing.T) {
 		p, _, err := NewPolicy(PolicyOptions{
-			GlobalStrategy:   StrategyNone,
-			PrivateEndpoints: true,
-			PublicAdvertise:  "http://grasp.example.com",
+			GlobalStrategy:  StrategyNone,
+			PublicAdvertise: "http://grasp.example.com",
 			Connections: []ConnSpec{
-				{ConnID: "", Transport: "direct"},                                       // inherits global none
-				{ConnID: "dir-explicit", Transport: "direct", Strategy: StrategyDirect}, // explicit direct overrides private_endpoints
-				{ConnID: "dir-auto", Transport: "direct", Strategy: StrategyAuto},       // explicit auto + private_endpoints + no base -> none
+				{ConnID: ""}, // inherits global none
+				{ConnID: "dir-auto", Strategy: StrategyAuto}, // explicit auto + no base -> none
 			},
 		})
 		if err != nil {
@@ -191,9 +188,6 @@ func TestPolicyEffectiveRulesAndValidation(t *testing.T) {
 		}
 		if p.For(t.Context(), "", true).Name() != StrategyNone {
 			t.Fatalf("default connection = %s", p.For(t.Context(), "", true).Name())
-		}
-		if p.For(t.Context(), "dir-explicit", true).Name() != StrategyDirect {
-			t.Fatalf("dir-explicit = %s", p.For(t.Context(), "dir-explicit", true).Name())
 		}
 		if p.For(t.Context(), "dir-auto", true).Name() != StrategyNone {
 			t.Fatalf("dir-auto = %s", p.For(t.Context(), "dir-auto", true).Name())
@@ -205,7 +199,7 @@ func TestPolicyEffectiveRulesAndValidation(t *testing.T) {
 			GlobalStrategy:  StrategyNone,
 			PublicAdvertise: "http://grasp.example.com",
 			Connections: []ConnSpec{
-				{ConnID: "dir-auto", Transport: "direct", Strategy: StrategyAuto},
+				{ConnID: "dir-auto", Strategy: StrategyAuto},
 			},
 		})
 		if err != nil {
@@ -223,15 +217,15 @@ func TestPolicyEffectiveRulesAndValidation(t *testing.T) {
 		}{
 			{
 				name: "global direct forbidden",
-				opts: PolicyOptions{GlobalStrategy: StrategyDirect, PublicAdvertise: "http://grasp.example.com", Connections: []ConnSpec{{ConnID: "", Transport: "direct"}}},
+				opts: PolicyOptions{GlobalStrategy: "direct", PublicAdvertise: "http://grasp.example.com", Connections: []ConnSpec{{ConnID: ""}}},
 			},
 			{
 				name: "gateway transport with direct",
-				opts: PolicyOptions{PublicAdvertise: "http://grasp.example.com", Connections: []ConnSpec{{ConnID: "e2b", Transport: "gateway", Strategy: StrategyDirect}}},
+				opts: PolicyOptions{PublicAdvertise: "http://grasp.example.com", Connections: []ConnSpec{{ConnID: "e2b", Strategy: "direct"}}},
 			},
 			{
 				name: "subdomain without base_url",
-				opts: PolicyOptions{PublicAdvertise: "http://grasp.example.com", Connections: []ConnSpec{{ConnID: "e2b", Transport: "gateway", Strategy: StrategySubdomain}}},
+				opts: PolicyOptions{PublicAdvertise: "http://grasp.example.com", Connections: []ConnSpec{{ConnID: "e2b", Strategy: StrategySubdomain}}},
 			},
 			{
 				name: "overlapping distinct base_urls",
@@ -239,8 +233,8 @@ func TestPolicyEffectiveRulesAndValidation(t *testing.T) {
 					PublicAdvertise: "https://grasp.example.com",
 					Production:      true,
 					Connections: []ConnSpec{
-						{ConnID: "a", Transport: "gateway", BaseURL: "https://preview.other-site.com"},
-						{ConnID: "b", Transport: "gateway", BaseURL: "https://e2b.preview.other-site.com"},
+						{ConnID: "a", BaseURL: "https://preview.other-site.com"},
+						{ConnID: "b", BaseURL: "https://e2b.preview.other-site.com"},
 					},
 				},
 			},
@@ -275,13 +269,7 @@ func TestSubdomainBindAndDirectExposer(t *testing.T) {
 		t.Fatal("expected canceled context error")
 	}
 
-	if got := registeredExposer(t.Context(), newRegistry(), api.Direct, origin.Base{}).URL(t.Context(), api.Target{Upstream: "http://10.0.0.5:18080/"}, api.Binding{Strategy: api.Direct}); got != "http://10.0.0.5:18080/" {
-		t.Fatalf("Direct().URL = %q", got)
-	}
-	if got := registeredExposer(t.Context(), newRegistry(), api.Direct, origin.Base{}).URL(t.Context(), api.Target{}, api.Binding{Strategy: api.Direct}); got != "" {
-		t.Fatalf("Direct().URL empty upstream = %q", got)
-	}
-	if got := registeredExposer(t.Context(), newRegistry(), api.None, origin.Base{}).URL(t.Context(), api.Target{Upstream: "http://10.0.0.5:18080"}, api.Binding{Strategy: api.Direct}); got != "" {
+	if got := registeredExposer(t.Context(), newRegistry(), api.None, origin.Base{}).URL(t.Context(), api.Target{Upstream: "http://10.0.0.5:18080"}, api.Binding{Strategy: "direct"}); got != "" {
 		t.Fatalf("None().URL = %q", got)
 	}
 }

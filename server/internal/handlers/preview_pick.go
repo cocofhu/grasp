@@ -10,7 +10,7 @@ import (
 //go:embed preview-pick.js
 var previewPickJS []byte
 
-// PreviewPickScript serves the cooperative pick.js for IP-direct app preview.
+// PreviewPickScript serves the cooperative pick.js for registered app previews.
 // The script runs in the app origin (loaded via <script src>) and postMessages
 // selector / URL back to the Grasp parent. No auth: it is public static JS.
 func (h *Handlers) PreviewPickScript(c *gin.Context) {

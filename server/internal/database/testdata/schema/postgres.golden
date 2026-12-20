@@ -413,7 +413,6 @@ table "session_preview_ports"
   column "healthy" type="boolean" nullable=true default=none
   column "host" type="text" nullable=true default=none
   column "id" type="bigint" nullable=false default="nextval('session_preview_ports_id_seq'::regclass)"
-  column "injector_port" type="bigint" nullable=true default=none
   column "keepalive_p_id" type="bigint" nullable=true default=none
   column "kind" type="text" nullable=true default="'port'::text"
   column "label" type="text" nullable=true default=none

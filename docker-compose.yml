@@ -3,7 +3,6 @@
 # 本文件仅给源码开发: `./start.sh dev -d` 或 `HOST_REPO_DIR=$PWD docker compose up --build`。
 #
 # 为什么后端用 network_mode: host(仅 Linux 宿主验证过):
-#   1. 沙箱端口(ACP/code-server/ssh)由网关 publish 在宿主 127.0.0.1,后端要连上
 #      这些 loopback 端口(ACP WebSocket、SSH 数据面),必须与宿主共享网络。
 #   2. 前端 vite dev server 默认代理 /api 到 http://localhost:8080,
 #      同样共享 host 网络后无需再配 host.docker.internal / 端口映射。
@@ -24,6 +23,9 @@ services:
     network_mode: host
     working_dir: /app
     environment:
+      GRASP_RUNNER_SECRET: ${GRASP_RUNNER_SECRET:?Run start.sh or configure a Runner secret}
+      GRASP_LINK_TLS_DIR: /link-tls
+      GRASP_LINK_TLS_ADDR: ":${GRASP_LINK_TLS_PORT:-18443}"
       GRASP_PORT: ${GRASP_PORT:-8080}
       GRASP_TRUSTED_PROXIES: ${GRASP_TRUSTED_PROXIES:-}
       GRASP_DB: /data/grasp.db
@@ -33,9 +35,6 @@ services:
       # 沙箱镜像只由网关决定(下方 SBGW_DOCKER_IMAGE / config.local.yaml),团队内网镜像
       # 在 .env 里设 GRASP_GATEWAY_SANDBOX_IMAGE。
       GRASP_SANDBOX_WORK_DIR: ${HOST_REPO_DIR}/.devdata/sandbox-home
-      # 通过 GRASP_GATEWAY_PORT 同步配置本地网关监听端口和 Grasp 调用地址。
-      GRASP_SANDBOX_GATEWAYS: '[{"id":"local","url":"http://127.0.0.1:${GRASP_GATEWAY_PORT:-8899}","transport":"direct","api_key_env":"SANDBOX_GATEWAY_API_KEY"}]'
-      SANDBOX_GATEWAY_API_KEY: ${SANDBOX_GATEWAY_API_KEY:-grasp-local-demo}
       GRASP_DEPLOYMENT_MODE: ${GRASP_DEPLOYMENT_MODE:-local-demo}
       # 平台凭据 AES 主密钥(也可写在 server/config.yaml 的 security.secrets_key)。
       # .env 里设了就会覆盖 YAML;未设则走配置文件。
@@ -54,7 +53,9 @@ services:
       # 沙箱运行时包(./start.sh dev / ./start.sh runtime 构建),服务端下发给沙箱。
       GRASP_SANDBOX_RUNTIME_BUNDLE: /sandbox-runtime/sandbox-runtime.tgz
     volumes:
+      - "./.devdata/link-tls:/link-tls:ro"
       - ./server:/app
+      - ./sandbox-gateway/link:/sandbox-gateway/link:ro
       - ./plugins:/plugins:ro
       - ./.devdata/sandbox-runtime:/sandbox-runtime:ro
       # data 里放 skill profiles(agent.json 等),UI 保存 Agent 时要写回,故可写。
@@ -64,32 +65,31 @@ services:
       - go-build-cache:/root/.cache/go-build
       # ConfigHome 宿主目录,与宿主保持同一绝对路径供网关 bind-mount,见上方说明。
       - ${HOST_REPO_DIR}/.devdata/sandbox-home:${HOST_REPO_DIR}/.devdata/sandbox-home
-    depends_on:
-      - gateway
     restart: unless-stopped
 
-  # 沙箱网关(本仓库 sandbox-gateway/)。host 网络:沙箱端口 publish 在宿主
-  # 127.0.0.1,后端与网关同机直连。`docker compose up --build` 即启动全栈。
-  gateway:
+  runner:
     build:
       context: ./sandbox-gateway
       dockerfile: Dockerfile
     image: sandbox-gateway:local
     network_mode: host
+    extra_hosts: ["host.docker.internal:host-gateway"]
     environment:
       SBGW_CONFIG: /etc/sandbox-gateway/config.yaml
       # SQLite uses this mounted file. Set SBGW_DB_DRIVER when supplying SBGW_DB_DSN.
       SBGW_DB_PATH: /data/gateway.db
       SBGW_DB_DRIVER: ${SBGW_DB_DRIVER:-}
       SBGW_DB_DSN: ${SBGW_DB_DSN:-}
+      GRASP_RUNNER_ID: local
+      GRASP_RUNNER_SERVERS: https://host.docker.internal:${GRASP_LINK_TLS_PORT:-18443}
+      GRASP_RUNNER_CA_FILE: /runner.crt
+      SBGW_API_KEYS: ${GRASP_RUNNER_SECRET:?Run start.sh or configure a Runner secret}
       SBGW_DRIVER: docker
-      # 监听端口与后端错开;config.local.yaml 默认 :8080,这里用 SBGW_LISTEN 覆盖。
-      SBGW_LISTEN: ":${GRASP_GATEWAY_PORT:-8899}"
       # 留空则用 config.local.yaml 的 docker.image(universal-sandbox:local)。
       SBGW_DOCKER_IMAGE: ${GRASP_GATEWAY_SANDBOX_IMAGE:-}
       # Default local-demo Bearer; overrides empty auth.apiKeys in config.local.yaml.
-      SBGW_API_KEYS: ${SBGW_API_KEYS:-${SANDBOX_GATEWAY_API_KEY:-grasp-local-demo}}
     volumes:
+      - "./.devdata/link-tls/tls.crt:/runner.crt:ro"
       - /var/run/docker.sock:/var/run/docker.sock
       - ./sandbox-gateway/deploy/config/config.local.yaml:/etc/sandbox-gateway/config.yaml:ro
       - gateway-data:/data
@@ -120,7 +120,6 @@ services:
       - ./server/internal/modelconfig/api/toolpolicy/provider_efforts.json:/server/internal/modelconfig/api/toolpolicy/provider_efforts.json:ro
     depends_on:
       - server
-      - gateway
     restart: unless-stopped
 
 volumes:

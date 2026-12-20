@@ -24,8 +24,6 @@ type SessionPreviewPort struct {
 	// a standalone service that only reads the DB (or a control-plane API).
 	Host    string `json:"-"`
 	Healthy bool   `json:"healthy"`
-	// InjectorPort is the published upstream when it differs from the app port.
-	InjectorPort int `json:"-"`
 	// ExposeStrategy records the resolved preview exposure strategy (direct / subdomain / none).
 	ExposeStrategy string `json:"-"`
 	// ExposeKey is the unique opaque route key for inbound strategies (NULL when unused).

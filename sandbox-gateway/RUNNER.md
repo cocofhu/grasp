@@ -1,9 +1,9 @@
 # Outbound Runner deployment
 
-This is an opt-in installation for Docker and Kubernetes validation. Use a new
-database and a dedicated pool. Keep existing installations on their current
-transport until recovery has been verified for their provider. An installation
-cannot mix Runner pools with inbound gateway connections.
+Grasp uses one connection model for Docker, Kubernetes and E2B. Deploy Server,
+Runner and the Runtime bundle from the same commit. Start with separate
+databases, work directories and backup storage. Keep previous installations
+isolated when retaining their data.
 
 ```mermaid
 flowchart LR
@@ -11,7 +11,7 @@ flowchart LR
   ssh[Remote SSH client] -->|SSH| server
   server --- picker[Page Harness for HTML previews]
   runner[Runner] -->|outbound WSS · lifecycle| server
-  runner -->|create and release| provider[Docker or Kubernetes]
+  runner -->|create and release| provider[Docker, Kubernetes or E2B]
   provider --> project
   subgraph project[Project sandbox]
     runtime[Runtime] ---|Unix socket| api[Chat API and workers]
@@ -44,11 +44,10 @@ database, installation secrets and reachable MCP and bundle origins.
 
 ```yaml
 sandbox:
-  gateways:
+  runners:
     - id: west
-      transport: runner
       api_key_env: GRASP_WEST_POOL_SECRET
-  default_gateway: west
+  default_runner: west
 ssh_gateway:
   enabled: true
   listen: ":2222"
@@ -78,7 +77,13 @@ provider. It requires a writable private user cache directory. A successful
 `sandbox-gateway -healthcheck` means at least one Server link is up. Pass the
 same environment and configuration to the probe. The Kubernetes driver uses
 its normal provider configuration. Runner workloads require no ClusterIP
-or LoadBalancer Service. E2B startup is explicitly rejected in this mode.
+or LoadBalancer Service. E2B uses the authenticated provider API for bootstrapping and lifecycle.
+Project traffic uses the guest Runtime link.
+
+For local Docker use `./start.sh dev`. Without a TLS ingress, configure
+`GRASP_LINK_TLS_ADDR` and `GRASP_LINK_TLS_DIR` on Server. The directory contains
+`tls.crt` and `tls.key`. Set `GRASP_RUNNER_CA_FILE` on Runner to a PEM file of
+trusted public certificates for private CAs. Only Server needs the private key.
 
 ## Network and lifecycle
 
@@ -101,7 +106,7 @@ or LoadBalancer Service. E2B startup is explicitly rejected in this mode.
 - Grasp handles path preview HTML and the picker at the HTTP edge. The
   application listens on loopback. Runtime accepts named services and a
   validated local application port. It accepts no target host or socket path.
-  Public direct preview is disabled. Use the existing Server preview path.
+  Use the Server preview path or configure a dedicated wildcard preview domain.
 - Runtime owns the project API and launches code-server on demand. Update
   the bundle through cold recreation. Live service replacement through SSH
   is disabled in Runner installations.

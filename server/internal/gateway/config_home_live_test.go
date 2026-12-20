@@ -15,14 +15,10 @@ import (
 )
 
 // Live smoke: SANDBOX_INJECT inject before start.
-// Requires GRASP_LIVE_GATEWAY (e.g. http://sandbox-gateway.example.com).
 // Serves /sandbox-inject on a host IP reachable from the sandbox (or
 // GRASP_LIVE_INJECT_ADVERTISE).
-func TestLiveGatewayConfigHomeInject(t *testing.T) {
-	base := strings.TrimSpace(os.Getenv("GRASP_LIVE_GATEWAY"))
-	if base == "" {
-		t.Skip("set GRASP_LIVE_GATEWAY to run live gateway inject test")
-	}
+func TestLiveRunnerConfigHomeInject(t *testing.T) {
+	gw := liveRunner(t)
 
 	home := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(home, "rules"), 0o755); err != nil {
@@ -59,9 +55,8 @@ func TestLiveGatewayConfigHomeInject(t *testing.T) {
 	t.Cleanup(func() { config.StoreConfig(prev) })
 	config.StoreConfig(&config.Config{Server: config.ServerConfig{MCPAdvertise: advertise}})
 
-	gw := NewGatewayClient(base, os.Getenv("SANDBOX_GATEWAY_API_KEY"))
 	m := NewManager(gw, ManagerOptions{
-		InstallationID:  testInstallationID,
+		Runtime: NewRuntimeBundle(os.Getenv("GRASP_RUNTIME_BUNDLE")), InstallationID: testInstallationID,
 		WorkspaceDir:    "/root/workspace",
 		InstallHelpers:  true,
 		InjectStore:     store,

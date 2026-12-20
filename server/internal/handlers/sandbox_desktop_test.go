@@ -29,6 +29,7 @@ import (
 )
 
 type desktopFixture struct {
+	fg        *sandboxtest.FakeGateway
 	db        *gorm.DB
 	r         *gin.Engine
 	h         *Handlers
@@ -48,7 +49,7 @@ func newDesktopFixture(t *testing.T) *desktopFixture {
 	mgr := gateway.NewManager(fg.Client(), gateway.ManagerOptions{InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace"})
 	agents := agentcatalogtest.New(t.TempDir())
 	sbx := resident.New(db, mgr, agents, mcp.NewHost(mcp.NewArtifactStore(artifact.New(db, 0).API())), resident.Options{Max: 2, IdleTTL: time.Minute}, ledgertest.Writer(db))
-	f := &desktopFixture{db: db, clipboard: make(chan string, 1)}
+	f := &desktopFixture{fg: fg, db: db, clipboard: make(chan string, 1)}
 	f.h = &Handlers{Sbx: sbx, Agents: agents, Conversation: sessionapp.New(db, nil, agents, nil)}
 	f.r = gin.New()
 	f.r.Use(func(c *gin.Context) {
@@ -103,6 +104,7 @@ func (f *desktopFixture) sandbox(t *testing.T, row sandboxschema.Sandbox) uint {
 	host, port := f.bridge(t)
 	row.ProjectOwner, row.ProjectID = "alice", new("desktop-"+strconv.Itoa(port))
 	row.Name, row.Host, row.ACPPort, row.Token = sandboxtest.LocalID("sb-desktop-"+strconv.Itoa(port)), host, port, "pw"
+	f.fg.SeedSession(row.Name, net.JoinHostPort(host, strconv.Itoa(port)))
 	if row.Status == "" {
 		row.Status = "running"
 	}

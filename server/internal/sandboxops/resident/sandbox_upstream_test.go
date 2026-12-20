@@ -52,7 +52,7 @@ func TestACPAndIDEUpstream(t *testing.T) {
 		t.Fatal("expected no code-server error")
 	}
 
-	// Fallback to persisted Host when gateway has no ide endpoint
+	// Never trust a stale listener after an allocation changes.
 	row3 := sandboxschema.Sandbox{
 		Name: sandboxtest.LocalID("up-sb3"), ProjectID: new("up-sb3"), ProjectOwner: "alice", Status: "running",
 		Host: "192.168.1.9", CodeServerPort: 9090,
@@ -64,7 +64,7 @@ func TestACPAndIDEUpstream(t *testing.T) {
 		"ssh":     "192.168.1.9:22",
 	})
 	ide2, err := s.IDEUpstream(ctx, row3.ID)
-	if err != nil || ide2 == "" {
+	if err == nil || ide2 != "" {
 		t.Fatalf("IDE fallback: %q %v", ide2, err)
 	}
 }

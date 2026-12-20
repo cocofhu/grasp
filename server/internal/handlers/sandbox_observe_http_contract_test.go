@@ -52,6 +52,7 @@ func seedM4Desktop(t *testing.T, hn *harness, id uint, state models.SandboxStatu
 	if err != nil {
 		t.Fatal(err)
 	}
+	hn.fg.SeedSession("m4-desktop-"+strconv.FormatUint(uint64(id), 10), address)
 	seedM4HTTPRows(t, hn, &sandboxschema.Sandbox{
 		ID: id, ProjectID: new("desktop-" + strconv.Itoa(int(id))), ProjectOwner: "admin", Name: sandboxtest.LocalID("m4-desktop-" + strconv.FormatUint(uint64(id), 10)), Host: host, ACPPort: acpPort,
 		Status: state, Token: "m4-desktop-fixture-password",

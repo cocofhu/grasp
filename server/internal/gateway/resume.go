@@ -121,7 +121,7 @@ func (m *Manager) WaitForRunning(ctx context.Context, id string) (*Sandbox, erro
 	if _, err := m.gw.WaitRunning(ctx, id, m.createTimeout); err != nil {
 		return nil, fmt.Errorf("sandbox resume not ready (workspace retained): %w", err)
 	}
-	return m.AttachNoEnsure(ctx, id)
+	return m.Attach(ctx, id)
 }
 
 func runtimeBootstrapScript(data []byte) (string, error) {

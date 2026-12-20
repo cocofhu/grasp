@@ -1,6 +1,4 @@
-// Package previewinject rewrites inbound HTML so Grasp can load
-// preview-pick.js on IP-direct preview without changing the app.
-package previewinject
+package previewrouting
 
 import (
 	"bytes"
@@ -12,23 +10,10 @@ import (
 	"golang.org/x/net/html/atom"
 )
 
-// ListenPort is the in-sandbox forwarder port. It sits below the preview
-// pool (18080–18999) so set_preview's listener check never mistakes this
-// process for the app (the app still binds PREVIEW_PORT).
-const ListenPort = 17980
-
-// ScriptPath is the same-origin URL the forwarder serves and injects.
-// Reviewers load the app at http://IP:PREVIEW_PORT/; a localhost Grasp
-// URL is unreachable from their browser.
-const ScriptPath = "/__grasp/preview-pick.js"
-
-// ResolveScriptURL returns scriptURL, or ScriptPath when empty.
-func ResolveScriptURL(scriptURL string) string {
-	if s := strings.TrimSpace(scriptURL); s != "" {
-		return s
-	}
-	return ScriptPath
-}
+const (
+	ScriptPath      = "/__grasp/preview-pick.js"
+	EmbedOriginPath = "/__grasp/embed-origin"
+)
 
 type htmlTag struct {
 	start, end int
@@ -57,23 +42,7 @@ func scanHTML(doc []byte, origin string) previewHTML {
 			if templates > 0 {
 				continue
 			}
-			switch token.DataAtom {
-			case atom.Meta:
-				equiv := attribute(token, "http-equiv")
-				if equiv >= 0 && strings.EqualFold(token.Attr[equiv].Val, cspHeader) && attribute(token, "content") >= 0 {
-					page.policies = append(page.policies, htmlTag{start, offset, token})
-				}
-			case atom.Script:
-				src := attribute(token, "src")
-				if page.script == nil && src >= 0 {
-					path := strings.TrimSpace(token.Attr[src].Val)
-					path, _, _ = strings.Cut(path, "?")
-					path, _, _ = strings.Cut(path, "#")
-					if path == ScriptPath || path == origin+ScriptPath {
-						page.script = &htmlTag{start, offset, token}
-					}
-				}
-			}
+			page.recordTag(token, start, offset, origin)
 		case html.EndTagToken:
 			switch tokens.Token().DataAtom {
 			case atom.Template:
@@ -84,7 +53,11 @@ func scanHTML(doc []byte, origin string) previewHTML {
 				if templates == 0 && page.insertAt == len(doc) {
 					page.insertAt = start
 				}
+			default:
+				continue
 			}
+		default:
+			continue
 		}
 	}
 	// An incomplete tag is still in the source. Keep the insertion ahead of
@@ -148,4 +121,27 @@ func (p previewHTML) rewrite(doc []byte, scriptURL string, csp previewCSP) []byt
 	}
 	out.Write(doc[at:])
 	return out.Bytes()
+}
+
+func (p *previewHTML) recordTag(token html.Token, start, end int, origin string) {
+	if token.DataAtom == atom.Meta {
+		equiv := attribute(token, "http-equiv")
+		if equiv >= 0 && strings.EqualFold(token.Attr[equiv].Val, cspHeader) && attribute(token, "content") >= 0 {
+			p.policies = append(p.policies, htmlTag{start, end, token})
+		}
+		return
+	}
+	if token.DataAtom != atom.Script || p.script != nil {
+		return
+	}
+	src := attribute(token, "src")
+	if src < 0 {
+		return
+	}
+	path := strings.TrimSpace(token.Attr[src].Val)
+	path, _, _ = strings.Cut(path, "?")
+	path, _, _ = strings.Cut(path, "#")
+	if path == ScriptPath || path == origin+ScriptPath {
+		p.script = &htmlTag{start, end, token}
+	}
 }

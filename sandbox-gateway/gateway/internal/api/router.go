@@ -10,19 +10,9 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
-// NewRouter serves the sandbox control plane and an authenticated,
-// sandbox-scoped TCP transport for clients outside the provider network.
-func NewRouter(h *Handler, cfg *config.Config) *gin.Engine {
-	return newRouter(h, cfg, true)
-}
-
 // NewControlRouter exposes lifecycle operations on authenticated server streams.
 // A Runner does not accept publication or generic data connections.
 func NewControlRouter(h *Handler, cfg *config.Config) *gin.Engine {
-	return newRouter(h, cfg, false)
-}
-
-func newRouter(h *Handler, cfg *config.Config, publish bool) *gin.Engine {
 	h.profiles = cfg.EnvironmentProfiles()
 	gin.SetMode(gin.ReleaseMode)
 	r := gin.New()
@@ -44,20 +34,9 @@ func newRouter(h *Handler, cfg *config.Config, publish bool) *gin.Engine {
 		v1.POST("/sandboxes/:id/reinstall", h.Reinstall)
 		v1.DELETE("/sandboxes/:id", h.Destroy)
 		v1.GET("/sandboxes/:id/status", h.Status)
-		if publish {
-			v1.GET("/sandboxes/:id/hosts/:port", h.Host)
-			v1.POST("/sandboxes/:id/ports", h.PublishPort)
-		}
 		v1.GET("/sandboxes/:id/logs", h.Logs)
 		v1.GET("/sandboxes/:id/exit", h.LastExit)
 	}
-	if !publish {
-		return r
-	}
-	v2 := r.Group("/api/v2")
-	v2.Use(requireTransportAuth(cfg.Auth.APIKeys), APIKeyAuth(cfg.Auth.APIKeys))
-	v2.GET("/info", gatewayInfo(cfg))
-	v2.GET("/sandboxes/:id/connect/:port", h.Connect)
 	return r
 }
 

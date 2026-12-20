@@ -42,8 +42,6 @@ func RunContractTests(t *testing.T, name api.Name, newProvider api.Provider) {
 		cancel()
 
 		switch name {
-		case api.Direct:
-			checkStateless(t, canceled, exposer, target, binding, "http://[2001:db8::1]:18080/")
 		case api.None:
 			checkStateless(t, canceled, exposer, target, binding, "")
 		case api.Subdomain:
@@ -94,7 +92,7 @@ func checkSubdomain(t *testing.T, canceled context.Context, exposer api.Exposer,
 	}
 	for _, b := range []api.Binding{
 		{Key: subdomainKey},
-		{Strategy: api.Direct, Key: subdomainKey},
+		{Strategy: api.None, Key: subdomainKey},
 		{Strategy: api.Subdomain, Key: strings.ToUpper(subdomainKey)},
 	} {
 		if got := exposer.URL(t.Context(), target, b); got != "" {

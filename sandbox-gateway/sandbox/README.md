@@ -11,7 +11,7 @@
 ## 镜像与运行时包
 
 镜像只提供**环境**（系统软件、Agent CLI、工具链、code-server、sshd）和启动器 `/grasp-bootstrap.sh`。
-Grasp 的逻辑——`startup.sh` 等脚本、`backend`、`preview-inject` 和 `web/`——打成**运行时包**，
+Grasp 的逻辑——`startup.sh` 等脚本、`backend` 和 `web/`——打成**运行时包**，
 由 Grasp 服务端下发：
 
 - 构建：仓库根 `scripts/build-sandbox-runtime.sh [OUT_DIR]` 产出 `sandbox-runtime.tgz`（可复现，版本 = 内容 sha256）。
@@ -19,11 +19,9 @@ Grasp 的逻辑——`startup.sh` 等脚本、`backend`、`preview-inject` 和 `
   本地开发 `./start.sh dev` 自动构建到 `.devdata/sandbox-runtime/`，改了逻辑后 `./start.sh runtime` 重建，服务端 30 秒内自动加载。
 - 新沙箱：Grasp 创建时传 `GRASP_RUNTIME_URL`（与 `SANDBOX_INJECT` 共用 `SANDBOX_INJECT_HEADERS` 里的 Bearer 令牌）。
   容器入口 `grasp-bootstrap.sh fetch` 下载、校验并安装到 `/opt/grasp-runtime/<version>`，切换 `current` 软链后 exec `current/scripts/startup.sh`。
-  `/usr/local/bin/backend`、`preview-inject`、`*.sh` 和 `/usr/local/share/backend` 都是指向 `current` 的软链。
+  `/usr/local/bin/backend`、`*.sh` 和 `/usr/local/share/backend` 都是指向 `current` 的软链。
   **没有 `GRASP_RUNTIME_URL` 时容器直接失败退出**：镜像不能脱离 Grasp 单独运行。
-- 运行中的沙箱：Grasp 每次使用沙箱时（`Attach`）后台比对版本，不一致就经 SSH 推送新包（`grasp-bootstrap.sh install-stdin`），
-  再 `services.sh restart preview-inject`、`services.sh restart memory-cap` 和 `services.sh restart backend --if-idle`。backend 有进行中的轮次、排队的 prompt 或已连接的 WebSocket 时返回 busy（退出码 3），下次使用时再重启。
-  热更新**不会**重跑 `startup.sh` 里只执行一次的步骤（凭据、克隆、dockerd、code-server 配置），这类改动只对新沙箱生效。
+- 运行时随新建或冷恢复的沙箱加载。Runner 管理资源，Runtime 主动向 Server 注册。
 - 兼容性：镜像写入 `/etc/grasp-image-level`（来自 `IMAGE_LEVEL`），运行时包 MANIFEST 带 `min_image`。镜像版本不够时 bootstrap 退出码 4，
   日志提示“请重建沙箱镜像”；Grasp 对这类沙箱不再推送。服务端与镜像一起发布，不支持不带 bootstrap 的镜像。
 
@@ -78,10 +76,9 @@ sandbox/
 ├── IMAGE_LEVEL         # 镜像能力版本号，写入 /etc/grasp-image-level；运行时包 MANIFEST 的 min_image
 ├── go.mod / go.sum / .gitignore                       # ACP 桥接服务（module: backend）
 ├── cmd/backend/        # 服务入口
-├── cmd/preview-inject/ # 直连预览 HTML 注入进程（听 17980）
 ├── internal/           # acp(ACP 协议传输层) + backend(...) + previewinject + service/handler/router/...
 ├── web/                # 前端静态资源（进运行时包）
-├── scripts/            # grasp-bootstrap.sh（打进镜像）；startup.sh / services.sh / memory-cap.sh / vnc-preview.sh / preview-inject.sh / claude-env.sh（进运行时包）
+├── scripts/            # grasp-bootstrap.sh（打进镜像）；startup.sh / services.sh / memory-cap.sh / vnc-preview.sh / claude-env.sh（进运行时包）
 ├── docs/               # PROTOCOL.md / ARCHITECTURE.md / BACKEND.md
 └── README.md           # 本文（镜像总览）
 ```
@@ -101,7 +98,6 @@ sandbox/
 
 - 镜像预装 **Playwright Chromium**（`PLAYWRIGHT_BROWSERS_PATH=/ms-playwright`，版本 `1.61.1`）及系统依赖与 CJK 字体，`npx playwright test` / 无头浏览器验收开箱即用；项目 pin 其它版本时 `npx playwright install chromium` 会按需再拉。
 - 沙箱**始终**启动 **headed Chromium on Xvfb + x11vnc + websockify** 预览栈：箱内 CDP `9222`、noVNC `6080`（无应用层鉴权，**不** publish 到宿主/LB），与直连预览共存。用户经 Grasp `/sandbox-vnc/:id/ws` 看这块屏幕（Auth 开启时须 Session），每个沙箱只有这一个地址；MCP 配置里的 chrome-devtools 条目操作的也是这个浏览器。镜像缺预览组件时只记录原因，backend 照常启动。桌面镜像（存在 `/etc/grasp-desktop`）在同一屏幕上另起桌面壳，见[桌面镜像](#桌面镜像可选)。
-- 设 `PREVIEW_DIRECT=1`（且有 `PREVIEW_PORT`）启动 **直连预览 HTML 注入**：应用仍听 `0.0.0.0:$PREVIEW_PORT`，入站经 iptables REDIRECT 到箱内 `17980` 的 `preview-inject`，只给 `text/html` 插入同域 `<script src="/__grasp/preview-pick.js">`（由注入层自己提供，不依赖 Grasp 的 `localhost` 地址）。浏览器 origin 仍是 `http://IP:PREVIEW_PORT/`。无 iptables / 非 privileged 时打日志跳过，不拖垮启动。旧镜像没有该进程时，Agent 仍可手写 script 兜底。注入层同时提供 `/__grasp/page-control.js`（Agent 页面操作执行器），只在用户于抽屉打开「允许 Agent 操作页面」后由 `preview-pick.js` 按需加载；以及 `/__grasp/live-overlay.js`（Live 实时变体覆盖层），开启 Live 时由 `preview-pick.js` 按需加载。注入器保留应用的 CSP，只为 Grasp 脚本、带 nonce 的预览样式、同域票据查询和会话抽屉路径添加许可。响应头含 CSP `sandbox` 时原样转发。仅覆盖 `PREVIEW_PORT`，额外 `set_preview` 口不会注入。HTTPS / 仅 IPv6 不在此层处理。
 
 ## 浏览器 MCP
 
@@ -249,7 +245,6 @@ dsh 的启动 patch 不包含密钥，并关闭托管凭据来源，保证本次
 
 | 变量 | 默认值 | 作用 |
 | --- | --- | --- |
-| `PREVIEW_DIRECT` | 空 | `1` / `true` 启动直连预览 HTML 注入（`preview-inject` 听 `17980` + iptables REDIRECT `$PREVIEW_PORT`）。须同时有 `PREVIEW_PORT` |
 | `PREVIEW_AUTO_INJECT` | `1`（直连时） | `0` / `false` 时不启动注入 |
 | `PREVIEW_PORT` | 空 | 应用监听口（与 Docker/K8s 发布同号）。注入进程**不得**占用此口 |
 | `PREVIEW_PICK_SCRIPT_URL` | 自动注入时为 `/__grasp/preview-pick.js` | Agent 兜底写入 HTML 的 script src。注入层本身始终提供同域该路径，不使用 Grasp 的 `localhost` 绝对地址 |

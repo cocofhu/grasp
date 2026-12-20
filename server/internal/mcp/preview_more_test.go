@@ -41,14 +41,6 @@ func (m *memPreviewStore) ActivePreview(sessionID string) (*PreviewPort, error) 
 	}
 	return nil, nil
 }
-func (m *memPreviewStore) ActivePreviewForSandbox(sandboxName string) (*PreviewPort, error) {
-	for i, p := range m.ports {
-		if p.SandboxName == sandboxName && p.InjectorPort > 0 {
-			return &m.ports[i], nil
-		}
-	}
-	return nil, nil
-}
 
 type fakePreviewOps struct {
 	name    string
@@ -240,7 +232,7 @@ func (f *fakePreviewOps) PreviewConnection(string) (string, bool) { return "", t
 func useDirectExposure(t *testing.T, h *Host) {
 	t.Helper()
 	pol, _, err := previewexpose.NewPolicy(previewexpose.PolicyOptions{
-		Connections: []previewexpose.ConnSpec{{Transport: "direct"}},
+		PublicAdvertise: "https://grasp.example.com", Connections: []previewexpose.ConnSpec{{BaseURL: "https://apps.other.test"}},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -321,7 +313,7 @@ func TestSetPreviewDirectStillShowsDesktopAndSetsDirectURL(t *testing.T) {
 		t.Fatalf("direct mode must still show the app on the desktop: %v", ops.shown)
 	}
 	active, ok := h.ActivePreview("r")
-	if !ok || active.Mode != "direct" || active.DirectURL != "http://10.0.0.8:18081/" {
+	if !ok || active.Mode != "direct" || active.ExposeKey == "" || active.DirectURL != "https://"+active.ExposeKey+".apps.other.test/" {
 		t.Fatalf("active=%+v ok=%v", active, ok)
 	}
 }

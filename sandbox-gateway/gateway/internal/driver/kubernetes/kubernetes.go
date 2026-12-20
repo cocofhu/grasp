@@ -18,7 +18,6 @@ import (
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/labels"
-	"k8s.io/apimachinery/pkg/util/intstr"
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/rest"
 	"k8s.io/client-go/tools/clientcmd"
@@ -46,23 +45,14 @@ type Options struct {
 	PVCAnnotations     map[string]string
 	ImagePullSecret    string
 	ImagePullPolicy    string
-	EnableLoadBalancer bool
 	CPUCores           float64 // default CPU limit fallback
 	MemoryMB           int64   // default memory limit fallback
 	CPURequestCores    float64 // fixed request; >0 preferred over ratio
 	MemoryRequestMB    int64
 	CPURequestRatio    float64
 	MemoryRequestRatio float64
-	// PublicPorts are published on the LoadBalancer (session/ide/ssh/app).
-	// InternalPorts stay on ClusterIP only (cdp/novnc). Both are required for
-	// ConvergePublishSurface so ReconcileOnStartup/Start can heal inventory LBs
-	// without a full Spec.
-	PublicPorts   []int
-	InternalPorts []int
 }
 
-// Driver provisions sandboxes as Deployments in Kubernetes and exposes them via
-// a MetalLB LoadBalancer Service so clients connect directly to the LB IP.
 type Driver struct {
 	cs         kubernetes.Interface
 	opts       Options
@@ -134,12 +124,6 @@ func withDefaults(o Options) Options {
 	if o.MemoryRequestRatio <= 0 {
 		o.MemoryRequestRatio = 0.25
 	}
-	if len(o.PublicPorts) > 0 {
-		o.PublicPorts = append([]int(nil), o.PublicPorts...)
-	}
-	if len(o.InternalPorts) > 0 {
-		o.InternalPorts = append([]int(nil), o.InternalPorts...)
-	}
 	return o
 }
 
@@ -159,7 +143,6 @@ func loadConfig(o Options) (*rest.Config, error) {
 func (d *Driver) Name() string { return "kubernetes" }
 
 func (d *Driver) resourceName(id string) string { return d.opts.NamePrefix + id }
-func (d *Driver) lbName(id string) string       { return d.opts.NamePrefix + id + "-lb" }
 func (d *Driver) secretName(id string) string   { return d.opts.NamePrefix + id + "-env" }
 func (d *Driver) pvcName(id string) string      { return d.opts.NamePrefix + id + "-data" }
 
@@ -180,9 +163,6 @@ func (d *Driver) managedBy() string {
 func (d *Driver) Create(ctx context.Context, spec driver.Spec) (*driver.Handle, error) {
 	ns := d.opts.Namespace
 	id := spec.ID
-	if !spec.Runtime {
-		driver.ApplyK8sPreviewDirect(&spec)
-	}
 	res := d.resolveResources(spec.Resources)
 	step := func(name string, fn func() error) error {
 		start := time.Now()
@@ -211,29 +191,7 @@ func (d *Driver) Create(ctx context.Context, spec driver.Spec) (*driver.Handle, 
 	if err := step("ensure_deployment", func() error { return d.ensureDeployment(ctx, spec, res) }); err != nil {
 		return nil, err
 	}
-	if spec.Runtime {
-		return &driver.Handle{ID: id, Name: d.resourceName(id), Namespace: ns, Status: driver.StatusPending}, nil
-	}
-	if err := step("ensure_clusterip", func() error {
-		return d.ensureClusterIPService(ctx, id, listenPorts(spec))
-	}); err != nil {
-		return nil, err
-	}
-	if d.opts.EnableLoadBalancer {
-		if err := step("ensure_loadbalancer", func() error {
-			return d.ensureLoadBalancer(ctx, id, spec.Ports)
-		}); err != nil {
-			return nil, err
-		}
-	}
-	// Endpoints are backfilled by the service layer once the LB IP is assigned.
-	return &driver.Handle{
-		ID:        id,
-		Name:      d.resourceName(id),
-		Namespace: ns,
-		Status:    driver.StatusPending,
-		Endpoints: map[int]string{},
-	}, nil
+	return &driver.Handle{ID: id, Name: d.resourceName(id), Namespace: ns, Status: driver.StatusPending}, nil
 }
 
 func (d *Driver) resolveResources(r driver.Resources) driver.Resources {
@@ -434,15 +392,6 @@ func (d *Driver) ensureDeployment(ctx context.Context, spec driver.Spec, resLimi
 	name := d.resourceName(id)
 	labels := d.selector(id)
 
-	listen := listenPorts(spec)
-	containerPorts := make([]corev1.ContainerPort, 0, len(listen))
-	for _, p := range listen {
-		if p < 1 || p > 65535 {
-			continue
-		}
-		containerPorts = append(containerPorts, corev1.ContainerPort{ContainerPort: int32(p)})
-	}
-
 	cpuLimit := resource.MustParse(fmt.Sprintf("%.2f", resLimits.CPUCores))
 	cpuReq := resource.MustParse(fmt.Sprintf("%.2f", d.cpuRequest(resLimits.CPUCores)))
 	memLimit := resource.MustParse(fmt.Sprintf("%dMi", resLimits.MemoryMB))
@@ -465,7 +414,6 @@ func (d *Driver) ensureDeployment(ctx context.Context, spec driver.Spec, resLimi
 		Image:           spec.Image,
 		ImagePullPolicy: corev1.PullPolicy(d.opts.ImagePullPolicy),
 		EnvFrom:         []corev1.EnvFromSource{{SecretRef: &corev1.SecretEnvSource{LocalObjectReference: corev1.LocalObjectReference{Name: d.secretName(id)}}}},
-		Ports:           containerPorts,
 		Resources:       res,
 		SecurityContext: &corev1.SecurityContext{Privileged: &privileged},
 		// Persist workspace + tool caches + /tmp on the sandbox PVC (subPaths).
@@ -513,150 +461,8 @@ func (d *Driver) ensureDeployment(ctx context.Context, spec driver.Spec, resLimi
 	return err
 }
 
-func servicePorts(ports []int) []corev1.ServicePort {
-	out := make([]corev1.ServicePort, 0, len(ports))
-	for _, p := range ports {
-		if p < 1 || p > 65535 {
-			continue
-		}
-		out = append(out, corev1.ServicePort{
-			Name:       fmt.Sprintf("p-%d", p),
-			Port:       int32(p),
-			TargetPort: intstr.FromInt32(int32(p)),
-		})
-	}
-	return out
-}
-
-func servicePortSet(ports []corev1.ServicePort) map[int32]struct{} {
-	out := make(map[int32]struct{}, len(ports))
-	for _, p := range ports {
-		out[p.Port] = struct{}{}
-	}
-	return out
-}
-
-func samePortSet(a, b []corev1.ServicePort) bool {
-	sa, sb := servicePortSet(a), servicePortSet(b)
-	if len(sa) != len(sb) {
-		return false
-	}
-	for p := range sa {
-		if _, ok := sb[p]; !ok {
-			return false
-		}
-	}
-	return true
-}
-
-func selectorEqual(a, b map[string]string) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for k, v := range a {
-		if b[k] != v {
-			return false
-		}
-	}
-	return true
-}
-
-func (d *Driver) ensureClusterIPService(ctx context.Context, id string, ports []int) error {
-	labels := d.selector(id)
-	wantPorts := servicePorts(ports)
-	svc := &corev1.Service{
-		ObjectMeta: metav1.ObjectMeta{Name: d.resourceName(id), Namespace: d.opts.Namespace, Labels: labels},
-		Spec: corev1.ServiceSpec{
-			Selector: labels,
-			Ports:    wantPorts,
-		},
-	}
-	_, err := d.cs.CoreV1().Services(d.opts.Namespace).Create(ctx, svc, metav1.CreateOptions{})
-	if err == nil {
-		return nil
-	}
-	if !apierrors.IsAlreadyExists(err) {
-		return err
-	}
-	existing, getErr := d.cs.CoreV1().Services(d.opts.Namespace).Get(ctx, d.resourceName(id), metav1.GetOptions{})
-	if getErr != nil {
-		return getErr
-	}
-	if samePortSet(existing.Spec.Ports, wantPorts) && selectorEqual(existing.Spec.Selector, labels) {
-		return nil
-	}
-	existing.Spec.Ports = wantPorts
-	existing.Spec.Selector = labels
-	_, err = d.cs.CoreV1().Services(d.opts.Namespace).Update(ctx, existing, metav1.UpdateOptions{})
-	return err
-}
-
-func (d *Driver) ensureLoadBalancer(ctx context.Context, id string, ports []int) error {
-	labels := d.selector(id)
-	wantPorts := servicePorts(ports)
-	svc := &corev1.Service{
-		ObjectMeta: metav1.ObjectMeta{Name: d.lbName(id), Namespace: d.opts.Namespace, Labels: labels},
-		Spec: corev1.ServiceSpec{
-			Type:     corev1.ServiceTypeLoadBalancer,
-			Selector: labels,
-			Ports:    wantPorts,
-		},
-	}
-	_, err := d.cs.CoreV1().Services(d.opts.Namespace).Create(ctx, svc, metav1.CreateOptions{})
-	if err == nil {
-		return nil
-	}
-	if !apierrors.IsAlreadyExists(err) {
-		return err
-	}
-	existing, getErr := d.cs.CoreV1().Services(d.opts.Namespace).Get(ctx, d.lbName(id), metav1.GetOptions{})
-	if getErr != nil {
-		return getErr
-	}
-	if existing.Spec.Type == corev1.ServiceTypeLoadBalancer &&
-		samePortSet(existing.Spec.Ports, wantPorts) &&
-		selectorEqual(existing.Spec.Selector, labels) {
-		return nil
-	}
-	existing.Spec.Type = corev1.ServiceTypeLoadBalancer
-	existing.Spec.Ports = wantPorts
-	existing.Spec.Selector = labels
-	_, err = d.cs.CoreV1().Services(d.opts.Namespace).Update(ctx, existing, metav1.UpdateOptions{})
-	return err
-}
-
-// ConvergePublishSurface heals ClusterIP + LoadBalancer Spec.Ports from driver
-// Options (no Spec required). ReconcileOnStartup / Start / Get use this so
-// inventory *-lb drop unauthenticated 9222/6080 after upgrade. Empty Options
-// are a no-op so unit tests without Public/Internal do not wipe Services.
-func (d *Driver) ConvergePublishSurface(ctx context.Context, id string) error {
-	if strings.TrimSpace(id) == "" {
-		return fmt.Errorf("empty sandbox id")
-	}
-	public := append([]int(nil), d.opts.PublicPorts...)
-	internal := append([]int(nil), d.opts.InternalPorts...)
-	listen := listenPorts(driver.Spec{Ports: public, InternalPorts: internal})
-	if len(listen) == 0 {
-		return nil
-	}
-	if err := d.ensureClusterIPService(ctx, id, listen); err != nil {
-		return fmt.Errorf("converge clusterip: %w", err)
-	}
-	if !d.opts.EnableLoadBalancer || len(public) == 0 {
-		return nil
-	}
-	if err := d.ensureLoadBalancer(ctx, id, public); err != nil {
-		return fmt.Errorf("converge loadbalancer: %w", err)
-	}
-	return nil
-}
-
 func (d *Driver) Start(ctx context.Context, id string) error {
 	if err := d.scale(ctx, id, 1); err != nil {
-		return err
-	}
-	if err := d.ConvergePublishSurface(ctx, id); err != nil {
-		log.Warn().Err(err).Str("sandbox_id", id).Msg("k8s start: converge publish surface failed")
 		return err
 	}
 	return nil
@@ -681,13 +487,9 @@ func (d *Driver) scale(ctx context.Context, id string, replicas int32) error {
 }
 
 // Reinstall rebuilds the Deployment (and optionally the data PVC), keeping
-// Services/LB so endpoints stay stable. Shared config bind-mounts are not used
 // on this driver; ConfigInject rides through env/SANDBOX_INJECT on recreate.
 func (d *Driver) Reinstall(ctx context.Context, spec driver.Spec, preserveData bool) error {
 	id := spec.ID
-	if !spec.Runtime {
-		driver.ApplyK8sPreviewDirect(&spec)
-	}
 	res := d.resolveResources(spec.Resources)
 
 	if err := d.deleteDeployment(ctx, id); err != nil {
@@ -708,64 +510,7 @@ func (d *Driver) Reinstall(ctx context.Context, spec driver.Spec, preserveData b
 	if err := d.ensureDeployment(ctx, spec, res); err != nil {
 		return err
 	}
-	// Keep existing Services when present; Update Spec.Ports so a stale LB
-	// that still exposes 9222/6080 is converged (AlreadyExists must not no-op).
-	if spec.Runtime {
-		return nil
-	}
-	if err := d.ensureClusterIPService(ctx, id, listenPorts(spec)); err != nil {
-		return err
-	}
-	if d.opts.EnableLoadBalancer {
-		if err := d.ensureLoadBalancer(ctx, id, spec.Ports); err != nil {
-			return err
-		}
-	}
 	return nil
-}
-
-// PublishPort adds port to ClusterIP and (when enabled) LoadBalancer Services
-// so set_preview can map an app port that was not in the create-time app[] list.
-func (d *Driver) PublishPort(ctx context.Context, id string, port int) error {
-	if strings.TrimSpace(id) == "" {
-		return fmt.Errorf("empty sandbox id")
-	}
-	if port < 1 || port > 65535 {
-		return fmt.Errorf("invalid port %d", port)
-	}
-	cip, err := d.cs.CoreV1().Services(d.opts.Namespace).Get(ctx, d.resourceName(id), metav1.GetOptions{})
-	if err != nil {
-		return err
-	}
-	listen := portsFromService(cip)
-	listen = driver.AppendPort(listen, port)
-	if err := d.ensureClusterIPService(ctx, id, listen); err != nil {
-		return err
-	}
-	if !d.opts.EnableLoadBalancer {
-		return nil
-	}
-	lb, err := d.cs.CoreV1().Services(d.opts.Namespace).Get(ctx, d.lbName(id), metav1.GetOptions{})
-	if err != nil {
-		if apierrors.IsNotFound(err) {
-			return d.ensureLoadBalancer(ctx, id, []int{port})
-		}
-		return err
-	}
-	public := portsFromService(lb)
-	public = driver.AppendPort(public, port)
-	return d.ensureLoadBalancer(ctx, id, public)
-}
-
-func portsFromService(svc *corev1.Service) []int {
-	if svc == nil {
-		return nil
-	}
-	out := make([]int, 0, len(svc.Spec.Ports))
-	for _, p := range svc.Spec.Ports {
-		out = append(out, int(p.Port))
-	}
-	return out
 }
 
 func (d *Driver) deleteDeployment(ctx context.Context, id string) error {
@@ -836,17 +581,7 @@ func (d *Driver) Get(ctx context.Context, id string) (*driver.Handle, error) {
 	if err != nil {
 		return nil, err
 	}
-	switch st {
-	case driver.StatusRunning, driver.StatusStopped, driver.StatusPending:
-		if convErr := d.ConvergePublishSurface(ctx, id); convErr != nil {
-			log.Warn().Err(convErr).Str("sandbox_id", id).Msg("k8s get: converge publish surface failed")
-		}
-	}
 	h := &driver.Handle{ID: id, Name: d.resourceName(id), Namespace: d.opts.Namespace, Status: st}
-	eps, err := d.Endpoints(ctx, id)
-	if err == nil {
-		h.Endpoints = eps
-	}
 	return h, nil
 }
 
@@ -954,78 +689,6 @@ func deploymentStatus(dep *appsv1.Deployment) driver.Status {
 	return driver.StatusPending
 }
 
-func listenPorts(spec driver.Spec) []int {
-	seen := map[int]struct{}{}
-	var out []int
-	for _, p := range append(append([]int{}, spec.Ports...), spec.InternalPorts...) {
-		if p < 1 || p > 65535 {
-			continue
-		}
-		if _, ok := seen[p]; ok {
-			continue
-		}
-		seen[p] = struct{}{}
-		out = append(out, p)
-	}
-	return out
-}
-
-func clusterDNS(svcName, namespace string) string {
-	return fmt.Sprintf("%s.%s.svc.cluster.local", svcName, namespace)
-}
-
-func (d *Driver) Endpoints(ctx context.Context, id string) (map[int]string, error) {
-	out := map[int]string{}
-	clusterHost := clusterDNS(d.resourceName(id), d.opts.Namespace)
-
-	if !d.opts.EnableLoadBalancer {
-		svc, err := d.cs.CoreV1().Services(d.opts.Namespace).Get(ctx, d.resourceName(id), metav1.GetOptions{})
-		if err != nil {
-			return out, err
-		}
-		for _, p := range svc.Spec.Ports {
-			out[int(p.Port)] = fmt.Sprintf("%s:%d", clusterHost, p.Port)
-		}
-		return out, nil
-	}
-
-	lb, err := d.cs.CoreV1().Services(d.opts.Namespace).Get(ctx, d.lbName(id), metav1.GetOptions{})
-	if err != nil {
-		if apierrors.IsNotFound(err) {
-			return out, nil
-		}
-		return out, err
-	}
-	ip := loadBalancerIP(lb)
-	lbPorts := map[int]struct{}{}
-	for _, p := range lb.Spec.Ports {
-		port := int(p.Port)
-		lbPorts[port] = struct{}{}
-		if ip != "" {
-			out[port] = fmt.Sprintf("%s:%d", ip, port)
-		}
-	}
-
-	cip, cipErr := d.cs.CoreV1().Services(d.opts.Namespace).Get(ctx, d.resourceName(id), metav1.GetOptions{})
-	if cipErr != nil {
-		if ip == "" {
-			return out, nil
-		}
-		if apierrors.IsNotFound(cipErr) {
-			return out, nil
-		}
-		return out, cipErr
-	}
-	for _, p := range cip.Spec.Ports {
-		port := int(p.Port)
-		if _, ok := lbPorts[port]; ok {
-			continue
-		}
-		out[port] = fmt.Sprintf("%s:%d", clusterHost, port)
-	}
-	return out, nil
-}
-
 // Logs returns combined sandbox-container stdout/stderr via client-go GetLogs
 // (non-follow). Semantics align with the docker driver: merge streams, honor
 // tail (≤0 → 5000), empty success vs not-found/API failure are distinguishable.
@@ -1084,40 +747,6 @@ func pickPodForLogs(pods []corev1.Pod) *corev1.Pod {
 		}
 	}
 	return best
-}
-
-// WaitLoadBalancerIP polls the LB Service until an ingress IP is assigned.
-func (d *Driver) WaitLoadBalancerIP(ctx context.Context, id string, timeout time.Duration) (string, error) {
-	deadline := time.Now().Add(timeout)
-	for {
-		svc, err := d.cs.CoreV1().Services(d.opts.Namespace).Get(ctx, d.lbName(id), metav1.GetOptions{})
-		if err != nil {
-			return "", err
-		}
-		if ip := loadBalancerIP(svc); ip != "" {
-			return ip, nil
-		}
-		if time.Now().After(deadline) {
-			return "", fmt.Errorf("load balancer IP not assigned for %s", id)
-		}
-		select {
-		case <-ctx.Done():
-			return "", ctx.Err()
-		case <-time.After(2 * time.Second):
-		}
-	}
-}
-
-func loadBalancerIP(svc *corev1.Service) string {
-	for _, ing := range svc.Status.LoadBalancer.Ingress {
-		if ing.IP != "" {
-			return ing.IP
-		}
-		if ing.Hostname != "" {
-			return ing.Hostname
-		}
-	}
-	return ""
 }
 
 func ignoreNotFound(err error) error {

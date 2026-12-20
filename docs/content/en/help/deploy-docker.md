@@ -17,7 +17,7 @@ The Docker driver is designed for a single Linux host: Grasp and the sandbox gat
 
 - A Linux amd64 host with Git, Docker Engine, and Compose v2 installed, plus an operator account with Docker socket access.
 - A domain name, a TLS reverse proxy, and persistent disk storage with adequate capacity.
-- Grasp and the gateway use `network_mode: host`, so default ports `8080` and `8899` must be available.
+- Server uses ports 8080 and 18443 for the application and machine TLS listener.
 - The gateway mounts `/var/run/docker.sock`, and sandboxes run `privileged` to support Docker-in-Docker. Because Docker socket access grants host-root equivalence, run only trusted workloads on this host.
 
 ## 1. Prepare the deployment config {#config}
@@ -35,7 +35,7 @@ umask 077
 On first install, generate the gateway API key and credential master key. Never rotate `GRASP_SECRETS_KEY` once set, or existing encrypted credentials will become unreadable:
 
 ```bash
-openssl rand -hex 32       # SANDBOX_GATEWAY_API_KEY
+openssl rand -hex 32       # GRASP_RUNNER_SECRET
 openssl rand -base64 32    # GRASP_SECRETS_KEY
 ```
 
@@ -46,8 +46,8 @@ GRASP_IMAGE=ghcr.io/cocofhu/grasp:5.2.0
 SANDBOX_GATEWAY_IMAGE=ghcr.io/cocofhu/sandbox-gateway:5.2.0
 SANDBOX_IMAGE=ghcr.io/cocofhu/universal-sandbox:5.2.0
 GRASP_PORT=8080
-GRASP_GATEWAY_PORT=8899
-SANDBOX_GATEWAY_API_KEY=REPLACE_WITH_GENERATED_GATEWAY_KEY
+GRASP_LINK_TLS_PORT=18443
+GRASP_RUNNER_SECRET=REPLACE_WITH_GENERATED_GATEWAY_KEY
 GRASP_SECRETS_KEY=REPLACE_WITH_GENERATED_BASE64_KEY
 GRASP_TRUSTED_PROXIES=127.0.0.1,::1
 GRASP_PUBLIC_ADVERTISE=https://grasp.example.com
@@ -65,7 +65,7 @@ GRASP_MCP_ADVERTISE=http://10.20.30.10:8080
 | --- | --- |
 | `GRASP_PUBLIC_ADVERTISE` | Browser-facing URL for Grasp, including scheme and any non-default port |
 | `GRASP_MCP_ADVERTISE` | Grasp address reachable **from inside sandboxes** for runtime downloads, MCP calls, and callbacks; `127.0.0.1` inside a container refers to the container itself |
-| Grasp → gateway | Local `http://127.0.0.1:8899` with matching API keys |
+| Runner / Runtime → Server | `https://host.docker.internal:18443` |
 | Sandbox → internal network | Container DNS, Docker routes, host forwarding, and target service ACLs must all permit traffic |
 
 Configure the reverse proxy to terminate HTTPS and forward to port `8080`, preserving the original `Host` header with port (for example `proxy_set_header Host $http_host` in Nginx), forwarding WebSocket upgrades, and setting long-lived timeouts. Previews serve under `/preview/...`, so no separate preview domain is required. Restrict host port `8080` via firewall to the reverse proxy and sandbox callbacks, and never expose the Docker socket, gateway, CDP, or noVNC publicly.
@@ -79,12 +79,13 @@ grasp_compose=(docker compose --project-name grasp \
   --env-file "$grasp_deploy_dir/production.env" \
   -f compose.release.yaml -f "$grasp_deploy_dir/compose.production.yaml")
 "${grasp_compose[@]}" config --quiet
+bash scripts/runner-tls.sh .localdata/link-tls
 "${grasp_compose[@]}" pull
 docker pull ghcr.io/cocofhu/universal-sandbox:5.2.0
 "${grasp_compose[@]}" up -d
 "${grasp_compose[@]}" ps
 curl --fail --silent http://127.0.0.1:8080/api/health
-curl --fail --silent http://127.0.0.1:8899/healthz
+"${grasp_compose[@]}" exec -T runner /usr/local/bin/sandbox-gateway -healthcheck
 ```
 
 Once healthy, issue a one-time installation code and create the first administrator on the web login page:
@@ -112,7 +113,7 @@ curl --connect-timeout 5 --max-time 15 -I https://git.internal.example.com
 
 | Symptom | Check first |
 | --- | --- |
-| Gateway returns `401` | API keys on both sides, `gateway` transport setting |
+| Runner | `GRASP_RUNNER_SECRET`, `GRASP_LINK_TLS_PORT`, `tls.crt` |
 | Concurrent logins return `429` | `GRASP_TRUSTED_PROXIES` and the proxy client IP header |
 | Container exits repeatedly or runtime download fails | Gateway and sandbox logs; DNS, routing, and TLS from sandbox to `GRASP_MCP_ADVERTISE` |
 | UI loads, but terminal, IDE, or noVNC drops | Reverse proxy WebSocket upgrade, timeouts, and `Host` forwarding |

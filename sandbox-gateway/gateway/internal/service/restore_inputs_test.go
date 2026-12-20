@@ -24,8 +24,7 @@ func TestColdResumeRefreshesCurrentToolInputsWithoutChangingWorkloadLayout(t *te
 				config = &driver.ConfigInject{ConfigRoot: "/root/.shared", HostPath: "/host/shared-config"}
 			}
 			sb, err := svc.Create(t.Context(), CreateRequest{
-				Image: "retained-image:version", WorkspaceDir: "/data/original-workspace", Ports: []int{5173},
-				Mounts: []string{"/host/shared:/shared:ro"}, Config: config,
+				Image: "retained-image:version", WorkspaceDir: "/data/original-workspace", Mounts: []string{"/host/shared:/shared:ro"}, Config: config,
 				CPUCores: 4, MemoryMB: 8192, DiskGi: 50, Labels: map[string]string{"owner": "restore-test"},
 				Env: map[string]string{"SSH_KEY": "retained-key", "WORKSPACE_DIR": "/data/original-workspace",
 					"AGENT_PROVIDER": "old-tool", "OLD_TOOL_TOKEN": "old-secret", "REMOVED_CUSTOM": "old-value",
@@ -54,7 +53,7 @@ func TestColdResumeRefreshesCurrentToolInputsWithoutChangingWorkloadLayout(t *te
 			waitSvcRunning(t, svc, sb.ID)
 			got := drv.LastCreate()
 			if got.Image != original.Image || got.ID != original.ID || got.WorkspaceDir != original.WorkspaceDir || got.Resources != original.Resources ||
-				!reflect.DeepEqual(got.Mounts, original.Mounts) || !reflect.DeepEqual(got.Ports, original.Ports) || !reflect.DeepEqual(got.Labels, original.Labels) {
+				!reflect.DeepEqual(got.Mounts, original.Mounts) || !reflect.DeepEqual(got.Labels, original.Labels) {
 				t.Fatalf("tool refresh changed the saved workload: before=%+v after=%+v", original, got)
 			}
 			if hostConfig && !reflect.DeepEqual(got.Config, original.Config) || !hostConfig && got.Config != nil {

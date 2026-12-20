@@ -65,7 +65,7 @@ cd grasp
 | --- | --- |
 | Web UI / API | <http://localhost:8080> |
 | API 健康检查 | <http://localhost:8080/api/health> |
-| Gateway 健康检查 | <http://localhost:8899/healthz> |
+| Runner | `docker compose -f compose.release.yaml exec runner /usr/local/bin/sandbox-gateway -healthcheck` |
 
 沙箱镜像会在首次创建沙箱时拉取，也可执行 `./start.sh pull` 提前拉取。
 

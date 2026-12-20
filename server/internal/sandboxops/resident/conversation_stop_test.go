@@ -43,11 +43,6 @@ func (w *workspaceExec) install(t *testing.T) {
 		w.mu.Lock()
 		defer w.mu.Unlock()
 		switch {
-		case strings.Contains(command, "'python3' '-'"):
-			if w.guestBusy {
-				return []byte(`{"busy":true}`), nil
-			}
-			return []byte(`{"busy":false}`), nil
 		case strings.Contains(command, "'sh' '-s' '--'"):
 			w.trims = append(w.trims, command)
 			return []byte(`{"cachedKiB":4194304,"freedKiB":3145728}`), nil
@@ -98,6 +93,7 @@ func newStopFixture(t *testing.T) *stopFixture {
 	sbx.SetBackupStore(store)
 	exec := &workspaceExec{archive: "workspace-archive-v1"}
 	exec.install(t)
+	ds.fg.Busy = func() bool { exec.mu.Lock(); defer exec.mu.Unlock(); return exec.guestBusy }
 	projectID := "project"
 	row := sandboxschema.Sandbox{ProjectID: &projectID, ProjectOwner: "alice", Name: sandboxtest.LocalID("project-sandbox"), Status: models.SandboxStatusRunning, Token: "project-token", ACPPort: 34567}
 	if err := db.Create(&row).Error; err != nil {

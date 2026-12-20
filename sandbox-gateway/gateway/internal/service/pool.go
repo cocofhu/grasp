@@ -9,34 +9,32 @@ import (
 	"sandbox-gateway/internal/models"
 	"sandbox-gateway/internal/store"
 
-	"github.com/cocofhu/grasp/link"
 	"github.com/rs/zerolog/log"
+
+	"github.com/cocofhu/grasp/link"
 )
 
 // Pool describes the replicas that manage this resource pool.
 type Pool struct {
+	RootCA  string
 	ID      string
 	Servers string
 	Secret  string `json:"-"`
 }
 
 func (p Pool) attach(id string, env map[string]string, labels map[string]string) error {
-	if p.ID == "" {
-		for _, name := range []string{link.PoolEnv, link.RuntimeServersEnv, link.RuntimeInstanceEnv, link.RuntimeKeyEnv} {
-			if _, found := env[name]; found {
-				return errors.New("runtime allocation requires a runner")
-			}
-		}
-		return nil
-	}
-	if labels["grasp.gateway.id"] != p.ID || p.Servers == "" || len(p.Secret) < 32 {
+	if p.ID == "" || labels["grasp.gateway.id"] != p.ID || p.Servers == "" || len(p.Secret) < 32 {
 		return errors.New("invalid runner pool assignment")
+	}
+	delete(env, link.RuntimeCAEnv)
+	if p.RootCA != "" {
+		env[link.RuntimeCAEnv] = p.RootCA
 	}
 	env[link.PoolEnv] = p.ID
 	env[link.RuntimeInstanceEnv] = id
 	env[link.RuntimeServersEnv] = p.Servers
 	env[link.RuntimeKeyEnv] = link.Issue(p.Secret, p.ID, id)
-	delete(env, "PREVIEW_DIRECT")
+
 	return nil
 }
 
@@ -54,7 +52,6 @@ func (s *SandboxService) finalizeRuntime(ctx context.Context, id string) {
 			if e != nil {
 				return
 			}
-			sb.SetEndpoints(nil)
 			sb.Status, sb.Error = models.StatusRunning, ""
 			s.persist(sb, "persist workload status")
 			return
@@ -131,6 +128,9 @@ func (s *SandboxService) pollRecovery(attempt *provisioningAttempt) {
 // ValidateStore rejects a mode change before orphan cleanup, reconciliation
 // or start can mutate another installation's workloads.
 func (p Pool) ValidateStore(ctx context.Context, st *store.Store) error {
+	if p.ID == "" || len(p.Secret) < 32 || p.Servers == "" {
+		return errInvalidSpec
+	}
 	rows, err := st.List(ctx, ListFilter{})
 	if err != nil {
 		return err
@@ -143,9 +143,9 @@ func (p Pool) ValidateStore(ctx context.Context, st *store.Store) error {
 		if env[link.PoolEnv] != p.ID {
 			return errInvalidSpec
 		}
-		if p.ID != "" {
+		{
 			agent := link.Agent{Pool: p.ID, Instance: row.ID, Key: env[link.RuntimeKeyEnv]}
-			if !agent.IssuedBy(p.Secret) {
+			if !agent.IssuedBy(p.Secret) || env[link.RuntimeInstanceEnv] != row.ID || env[link.RuntimeServersEnv] != p.Servers {
 				return errInvalidSpec
 			}
 		}

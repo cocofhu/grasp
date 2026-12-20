@@ -413,7 +413,6 @@ table "session_preview_ports"
   column "healthy" type="tinyint(1)" nullable=true default=none
   column "host" type="longtext" nullable=true default=none
   column "id" type="bigint unsigned" nullable=false default=none
-  column "injector_port" type="bigint" nullable=true default=none
   column "keepalive_p_id" type="bigint" nullable=true default=none
   column "kind" type="varchar(191)" nullable=true default="port"
   column "label" type="longtext" nullable=true default=none

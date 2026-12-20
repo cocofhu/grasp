@@ -8,13 +8,9 @@ database:
   driver: sqlite
   path: /data/grasp.db
 sandbox:
-  # Compose supplies the full list through GRASP_SANDBOX_GATEWAYS.
-  gateways:
+  runners:
     - id: local
-      url: http://127.0.0.1:8899
-      transport: direct # Compose shares the Linux host network
-      api_key_env: SANDBOX_GATEWAY_API_KEY
-  private_endpoints: true
+      api_key_env: GRASP_RUNNER_SECRET
   sandbox_memory_mb: 0 # use the selected template's memory
   runtime_bundle: /app/sandbox-runtime/sandbox-runtime.tgz
   sandbox_create_timeout_seconds: 1200

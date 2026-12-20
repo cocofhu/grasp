@@ -265,11 +265,11 @@ func TestProjectReadinessRetryDoesNotReplayArchive(t *testing.T) {
 	if restored := f.exec.restoredArchives(); len(restored) != 1 {
 		t.Fatal("re-extracted archive over newer changes")
 	}
-	if address, ok := f.sbx.attachedIDEAddress(ctx, live.Name); !ok || address == "" {
+	if address, err := f.sbx.mgr.EndpointAddr(ctx, live.Name, "ide"); err != nil || address == "" {
 		t.Fatal("restored guest missing IDE endpoint")
 	}
 	f.fg.SetStatus(live.Name, "")
-	if _, ok := f.sbx.attachedIDEAddress(ctx, live.Name); ok {
+	if _, err := f.sbx.mgr.EndpointAddr(ctx, live.Name, "ide"); err == nil {
 		t.Fatal("offered stale IDE after guest vanished")
 	}
 }

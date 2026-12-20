@@ -2119,9 +2119,8 @@ schemas:
         description: Direct sandbox login password when configured.
       endpoints:
         type: object
-        description: Public session, IDE and SSH endpoints available in the detail response.
+        description: Server-local session, IDE and SSH addresses for the active Runtime.
         additionalProperties: {type: string}
-      endpointTransport: {type: string, enum: [gateway]}
   SandboxCapacity:
     type: object
     required: [used, limit]

@@ -11,7 +11,7 @@ import (
 func TestRegisteredPreviewProvidersRunContract(t *testing.T) {
 	registry := newRegistry()
 	names := registry.Names()
-	want := []api.Name{api.Direct, api.None, api.Subdomain}
+	want := []api.Name{api.None, api.Subdomain}
 	if !slices.Equal(names, want) {
 		t.Fatalf("registered preview providers = %v, want %v", names, want)
 	}

@@ -37,6 +37,7 @@ func TestPreviewProxyUnhealthy(t *testing.T) {
 	preview := newPreviewFixture(hn.db, hn.h.Sbx.Manager())
 	hn.h.Preview = preview
 	hn.host.SetPreviewStore(preview)
+	seedPreviewOwner(t, hn, sandboxtest.LocalID("sb-uh"), "run-u")
 	hn.fg.Seed(sandboxtest.LocalID("sb-uh"))
 	hn.fg.SetEndpoints(sandboxtest.LocalID("sb-uh"), map[string]string{
 		"session": "127.0.0.1:34567",

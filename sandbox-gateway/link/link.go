@@ -4,6 +4,9 @@ package link
 
 import (
 	"context"
+	"crypto/tls"
+	"crypto/x509"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"io"
@@ -43,6 +46,9 @@ func config() *yamux.Config {
 // Agent supplies a single identity to all configured Server replicas.
 // The caller must not allow sandbox input to select a Server.
 type Agent struct {
+	// RootCA is an optional base64-encoded PEM trust bundle for private installations.
+	RootCA   string
+	client   *http.Client
 	Pool     string
 	Instance string
 	Key      string
@@ -78,6 +84,11 @@ func (a Agent) Run(ctx context.Context, origins []string, serve func(context.Con
 	if len(origins) == 0 {
 		return errors.New("no Grasp Server configured")
 	}
+	client, err := a.httpClient()
+	if err != nil {
+		return err
+	}
+	a.client = client
 	endpoints := map[string]bool{}
 	for _, origin := range origins {
 		endpoint, err := a.Endpoint(strings.TrimSpace(origin))
@@ -128,7 +139,7 @@ func (a Agent) connect(ctx context.Context, endpoint string, serve func(context.
 	dialCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	c, res, err := websocket.Dial(dialCtx, endpoint, &websocket.DialOptions{
 		Subprotocols: []string{protocol}, HTTPHeader: headers,
-		HTTPClient: &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
+		HTTPClient: a.client,
 	})
 	cancel()
 	if err != nil {
@@ -153,4 +164,18 @@ func (a Agent) connect(ctx context.Context, endpoint string, serve func(context.
 	go func() { <-session.CloseChan(); stop() }()
 	serve(lifetime, session)
 	return ErrOffline
+}
+
+// Use a dedicated trust store when an installation supplies a CA. Never pass
+// registration credentials through an environment proxy or follow redirects.
+func (a Agent) httpClient() (*http.Client, error) {
+	cfg := &tls.Config{MinVersion: tls.VersionTLS12}
+	if a.RootCA != "" {
+		root, err := base64.StdEncoding.DecodeString(a.RootCA)
+		cfg.RootCAs = x509.NewCertPool()
+		if err != nil || !cfg.RootCAs.AppendCertsFromPEM(root) {
+			return nil, errors.New("invalid Grasp link CA")
+		}
+	}
+	return &http.Client{Transport: &http.Transport{TLSClientConfig: cfg}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}, nil
 }

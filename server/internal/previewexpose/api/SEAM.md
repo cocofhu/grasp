@@ -11,7 +11,6 @@ The `platform` module owns the `previewexpose` seam in `server/architecture.json
 | Role | Package | Responsibility |
 | --- | --- | --- |
 | Definition | [`previewexpose/api`](exposure.go) | Target, binding, selector, exposure interfaces and registry |
-| Provider | [`provider/direct`](../provider/direct/direct.go) | Use the registered upstream address as the browser URL |
 | Provider | [`provider/subdomain`](../provider/subdomain/subdomain.go) | Bind a random key and match incoming requests to the configured origin |
 | Provider | [`provider/none`](../provider/none/none.go) | Leave standalone browser exposure disabled |
 | Consumer | `mcp` | Bind and present preview registrations |

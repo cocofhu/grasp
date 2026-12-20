@@ -6,9 +6,9 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -17,6 +17,9 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/cocofhu/grasp/internal/config"
+	"github.com/cocofhu/grasp/link"
 )
 
 // TestProjectChatNative runs the real sandbox backend and two real coding CLIs
@@ -32,7 +35,7 @@ func TestProjectChatNative(t *testing.T) {
 		t.Fatal(err)
 	}
 	dir := t.TempDir()
-	gateway := os.Getenv("GRASP_LIVE_GATEWAY")
+	gateway := os.Getenv("GRASP_LIVE_RUNNER")
 	spec := nativeTestSpec(t, sandboxRoot, dir, gateway)
 	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Minute)
 	defer cancel()
@@ -40,7 +43,7 @@ func TestProjectChatNative(t *testing.T) {
 	if gateway == "" {
 		sb = startLocalProject(t, sandboxRoot, dir)
 	} else {
-		sb = startGatewayProject(t, ctx, gateway)
+		sb = startRunnerProject(t, ctx)
 	}
 	cwd := sb.WorkspaceDir
 	if err := WaitForACPReady(ctx, sb.Host, sb.Port, sb.Password, time.Minute); err != nil {
@@ -120,7 +123,7 @@ func TestProjectChatNative(t *testing.T) {
 		checkLocalActivity(t, sb, true)
 		return
 	}
-	checkGatewayActivity(t, ctx, sb)
+	checkRunnerActivity(t, ctx, sb)
 }
 
 func nativeTestSpec(t *testing.T, sandboxRoot, dir, gateway string) func(string, string) Spec {
@@ -179,24 +182,63 @@ func startLocalProject(t *testing.T, sandboxRoot, dir string) *Sandbox {
 	if err := os.Mkdir(cwd, 0700); err != nil {
 		t.Fatal(err)
 	}
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	secret := strings.Repeat("s", 32)
+	gw, err := NewConfiguredGatewayClient(config.SandboxConfig{Runners: []config.RunnerConfig{{ID: "local", APIKey: secret}}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	address := ln.Addr().(*net.TCPAddr)
-	if err := ln.Close(); err != nil {
+	t.Cleanup(func() { _ = gw.Close() })
+	identity := link.Agent{Pool: "local", Instance: "native", Key: link.Issue(secret, "local", "native")}
+	binding := identity.Binding()
+	host := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != link.RuntimePath || r.Header.Get("Authorization") != "Bearer "+identity.Key {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		gw.guests.Serve(w, r, binding)
+	}))
+	t.Cleanup(host.Close)
+	addr, err := gw.bridge.listen("native", 0, binding, link.Target{Service: link.Session})
+	if err != nil {
+		t.Fatal(err)
+	}
+	address, err := net.ResolveTCPAddr("tcp", addr)
+	if err != nil {
 		t.Fatal(err)
 	}
 	const password = "test-project-password"
-	runtime := exec.Command(binary, "-web", filepath.Join(sandboxRoot, "web"), "-listen", address.String(), "-gin-mode", "release")
+	runtime := exec.Command(binary, "-web", filepath.Join(sandboxRoot, "web"), "-gin-mode", "release")
 	runtime.Dir = cwd
-	runtime.Env = []string{"HOME=" + dir, "PATH=" + os.Getenv("PATH"), "WORKSPACE_DIR=" + cwd, "GRASP_PROJECT_RUNTIME=1", "ACP_BRIDGE_PASSWORD=" + password}
+	runtime.Env = []string{"HOME=" + dir, "PATH=" + os.Getenv("PATH"), "WORKSPACE_DIR=" + cwd, "GRASP_PROJECT_RUNTIME=1", "ACP_BRIDGE_PASSWORD=" + password, link.PoolEnv + "=" + identity.Pool, link.RuntimeInstanceEnv + "=" + identity.Instance, link.RuntimeKeyEnv + "=" + identity.Key, link.RuntimeServersEnv + "=" + host.URL}
 	runtime.Stdout = os.Stderr
 	startTestService(t, runtime)
-	return &Sandbox{WorkspaceDir: cwd, Host: "127.0.0.1", Port: address.Port, Password: password}
+	return &Sandbox{ID: qualifiedGatewayID("local", "native"), mgr: NewManager(gw, ManagerOptions{InstallationID: testInstallationID}), runtimeBinding: binding, WorkspaceDir: cwd, Host: "127.0.0.1", Port: address.Port, Password: password}
 }
 
-func startGatewayProject(t *testing.T, ctx context.Context, gateway string) *Sandbox {
+func liveRunner(t *testing.T) *GatewayClient {
+	t.Helper()
+	if os.Getenv("GRASP_LIVE_RUNNER") == "" {
+		t.Skip("set GRASP_LIVE_RUNNER for a dedicated local pool")
+	}
+	gw, err := NewConfiguredGatewayClient(config.SandboxConfig{Runners: []config.RunnerConfig{{ID: "local", APIKeyEnv: "GRASP_RUNNER_SECRET"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = gw.Close() })
+	parent := &http.Server{}
+	t.Cleanup(func() { _ = parent.Shutdown(context.Background()) })
+	if err := gw.ServeMachineTLS(parent, config.ServerConfig{LinkTLSDir: os.Getenv("GRASP_LINK_TLS_DIR"), LinkTLSAddr: os.Getenv("GRASP_LINK_TLS_ADDR")}); err != nil {
+		t.Fatal(err)
+	}
+	ctxReady, cancelReady := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancelReady()
+	if err := gw.WaitTransportReady(ctxReady); err != nil {
+		t.Fatal(err)
+	}
+	return gw
+}
+
+func liveOptions(t *testing.T) ManagerOptions {
 	t.Helper()
 	bundle := os.Getenv("GRASP_RUNTIME_BUNDLE")
 	if bundle == "" {
@@ -215,10 +257,15 @@ func startGatewayProject(t *testing.T, ctx context.Context, gateway string) *San
 	go func() { _ = srv.Serve(ln) }()
 	t.Cleanup(func() { _ = srv.Close() })
 	advertise := fmt.Sprintf("http://host.docker.internal:%d", ln.Addr().(*net.TCPAddr).Port)
-	m := NewManager(NewGatewayClient(gateway, os.Getenv("SANDBOX_GATEWAY_API_KEY")), ManagerOptions{
+	return ManagerOptions{
 		InstallationID: testInstallationID, WorkspaceDir: "/root/workspace",
 		Runtime: NewRuntimeBundle(bundle), InjectStore: store, InjectAdvertise: advertise,
-	})
+	}
+}
+
+func startRunnerProject(t *testing.T, ctx context.Context) *Sandbox {
+	t.Helper()
+	m := NewManager(liveRunner(t), liveOptions(t))
 	env := map[string]string{"SKIP_INNER_DOCKER": "1"}
 	ApplyPasswords(env, rand.Text())
 	sb, err := m.Create(ctx, Spec{Name: NewContainerName(), Env: env, Resources: &GWResources{CPUCores: 2, MemoryMB: 4096, DiskGi: 25}}.ForProject())
@@ -226,24 +273,19 @@ func startGatewayProject(t *testing.T, ctx context.Context, gateway string) *San
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { sb.Destroy(context.Background()) })
-	t.Logf("created isolated gateway sandbox %s", sb.ID)
+	t.Logf("created isolated Runner sandbox %s", sb.ID)
 	return sb
 }
 
 func checkLocalActivity(t *testing.T, sb *Sandbox, want bool) {
 	t.Helper()
-	response, err := http.Get(fmt.Sprintf("http://%s:%d/api/runtime/activity", sb.Host, sb.Port))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = response.Body.Close() }()
-	state, err := io.ReadAll(response.Body)
-	if err != nil || !strings.Contains(string(state), fmt.Sprintf(`"busy":%t`, want)) {
-		t.Fatalf("activity = %s, err=%v", state, err)
+	busy, err := sb.RuntimeActivity(t.Context())
+	if err != nil || busy != want {
+		t.Fatalf("activity=%v, want %v, err=%v", busy, want, err)
 	}
 }
 
-func checkGatewayActivity(t *testing.T, ctx context.Context, sb *Sandbox) {
+func checkRunnerActivity(t *testing.T, ctx context.Context, sb *Sandbox) {
 	t.Helper()
 	assertBusy := func(want bool) {
 		t.Helper()

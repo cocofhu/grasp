@@ -67,28 +67,24 @@ func TestInjectConfigEnv(t *testing.T) {
 	})
 }
 
-func testDriver(t *testing.T, enableLB bool) *Driver {
+func testDriver(t *testing.T) *Driver {
 	t.Helper()
 	cs := fake.NewSimpleClientset()
 	return NewFromClient(cs, Options{
-		Namespace:          "sandboxes",
-		NamePrefix:         "sbx-",
-		EnableLoadBalancer: enableLB,
-		StorageClass:       "ugreen-iscsi",
+		Namespace:    "sandboxes",
+		NamePrefix:   "sbx-",
+		StorageClass: "ugreen-iscsi",
 	})
 }
 
 func TestNameAndHelpers(t *testing.T) {
-	d := testDriver(t, true)
+	d := testDriver(t)
 	if d.Name() != "kubernetes" {
 		t.Fatalf("Name=%q", d.Name())
 	}
 	id := "abc"
 	if d.resourceName(id) != "sbx-abc" {
 		t.Fatalf("resourceName=%q", d.resourceName(id))
-	}
-	if d.lbName(id) != "sbx-abc-lb" {
-		t.Fatalf("lbName=%q", d.lbName(id))
 	}
 	if d.pvcName(id) != "sbx-abc-data" {
 		t.Fatalf("pvcName=%q", d.pvcName(id))
@@ -115,7 +111,7 @@ func seedSandboxPod(t *testing.T, d *Driver, id, name string, phase corev1.PodPh
 }
 
 func TestLogsContent(t *testing.T) {
-	d := testDriver(t, true)
+	d := testDriver(t)
 	id := "log1"
 	seedSandboxPod(t, d, id, "sbx-log1-pod", corev1.PodRunning, time.Now())
 	want := "[boot] sandbox container started\nhello\n"
@@ -143,7 +139,7 @@ func TestLogsContent(t *testing.T) {
 }
 
 func TestLogsEmptySuccess(t *testing.T) {
-	d := testDriver(t, true)
+	d := testDriver(t)
 	id := "empty"
 	seedSandboxPod(t, d, id, "sbx-empty-pod", corev1.PodRunning, time.Now())
 	d.getPodLogs = func(_ context.Context, _, _ string, opts *corev1.PodLogOptions) (string, error) {
@@ -162,7 +158,7 @@ func TestLogsEmptySuccess(t *testing.T) {
 }
 
 func TestLogsNotFound(t *testing.T) {
-	d := testDriver(t, true)
+	d := testDriver(t)
 	d.getPodLogs = func(context.Context, string, string, *corev1.PodLogOptions) (string, error) {
 		t.Fatal("getPodLogs must not be called when no pods match")
 		return "", nil
@@ -176,7 +172,7 @@ func TestLogsNotFound(t *testing.T) {
 // TestDefaultGetPodLogsViaFakeClient exercises the real defaultGetPodLogs path
 // (no mock). client-go's fake Pods.GetLogs streams "fake logs".
 func TestDefaultGetPodLogsViaFakeClient(t *testing.T) {
-	d := testDriver(t, true)
+	d := testDriver(t)
 	id := "deflogs"
 	seedSandboxPod(t, d, id, "sbx-deflogs-pod", corev1.PodRunning, time.Now())
 	out, err := d.Logs(context.Background(), id, 50)
@@ -189,7 +185,7 @@ func TestDefaultGetPodLogsViaFakeClient(t *testing.T) {
 }
 
 func TestDefaultGetPodLogsDirect(t *testing.T) {
-	d := testDriver(t, true)
+	d := testDriver(t)
 	tail := int64(10)
 	out, err := d.defaultGetPodLogs(context.Background(), "sandboxes", "any-pod", &corev1.PodLogOptions{
 		Container: sandboxContainer,
@@ -227,7 +223,7 @@ func TestDrainLogStream(t *testing.T) {
 }
 
 func TestLogsGetPodLogsError(t *testing.T) {
-	d := testDriver(t, true)
+	d := testDriver(t)
 	id := "logerr"
 	seedSandboxPod(t, d, id, "sbx-logerr-pod", corev1.PodRunning, time.Now())
 	d.getPodLogs = func(context.Context, string, string, *corev1.PodLogOptions) (string, error) {
@@ -282,13 +278,12 @@ func TestPickPodForLogsPrefersRunning(t *testing.T) {
 	}
 }
 
-func TestCreateWithEnableLoadBalancer(t *testing.T) {
-	d := testDriver(t, true)
+func TestCreateResources(t *testing.T) {
+	d := testDriver(t)
 	ctx := context.Background()
 	spec := driver.Spec{
 		ID:    "c1",
 		Image: "img:v1",
-		Ports: []int{8765, 22},
 		Env:   map[string]string{"FOO": "bar"},
 		Config: &driver.ConfigInject{
 			BundleURL:  "https://ex/b.tgz",
@@ -315,20 +310,6 @@ func TestCreateWithEnableLoadBalancer(t *testing.T) {
 	if _, err := d.cs.CoreV1().PersistentVolumeClaims(ns).Get(ctx, "sbx-c1-data", metav1.GetOptions{}); err != nil {
 		t.Fatalf("pvc: %v", err)
 	}
-	svc, err := d.cs.CoreV1().Services(ns).Get(ctx, "sbx-c1", metav1.GetOptions{})
-	if err != nil {
-		t.Fatalf("clusterip: %v", err)
-	}
-	if svc.Spec.Type != "" && svc.Spec.Type != corev1.ServiceTypeClusterIP {
-		t.Fatalf("clusterip type=%s", svc.Spec.Type)
-	}
-	lb, err := d.cs.CoreV1().Services(ns).Get(ctx, "sbx-c1-lb", metav1.GetOptions{})
-	if err != nil {
-		t.Fatalf("lb svc: %v", err)
-	}
-	if lb.Spec.Type != corev1.ServiceTypeLoadBalancer {
-		t.Fatalf("lb type=%s", lb.Spec.Type)
-	}
 
 	// Names from Get path
 	got, err := d.Get(ctx, "c1")
@@ -353,31 +334,10 @@ func TestCreateWithEnableLoadBalancer(t *testing.T) {
 	}
 }
 
-func TestCreateWithoutLB(t *testing.T) {
-	d := testDriver(t, false)
-	ctx := context.Background()
-	_, err := d.Create(ctx, driver.Spec{ID: "n1", Image: "img", Ports: []int{80}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, err = d.cs.CoreV1().Services("sandboxes").Get(ctx, "sbx-n1-lb", metav1.GetOptions{})
-	if err == nil {
-		t.Fatal("LB service should not exist when disabled")
-	}
-	eps, err := d.Endpoints(ctx, "n1")
-	if err != nil {
-		t.Fatal(err)
-	}
-	wantHost := "sbx-n1.sandboxes.svc.cluster.local"
-	if eps[80] != wantHost+":80" {
-		t.Fatalf("cluster endpoints: %v", eps)
-	}
-}
-
 func TestStartStopDestroy(t *testing.T) {
-	d := testDriver(t, true)
+	d := testDriver(t)
 	ctx := context.Background()
-	_, err := d.Create(ctx, driver.Spec{ID: "s1", Image: "img", Ports: []int{8765}})
+	_, err := d.Create(ctx, driver.Spec{ID: "s1", Image: "img"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -415,7 +375,7 @@ func TestStartStopDestroy(t *testing.T) {
 }
 
 func TestStatusNotFoundAndRunning(t *testing.T) {
-	d := testDriver(t, false)
+	d := testDriver(t)
 	ctx := context.Background()
 	st, err := d.Status(ctx, "missing")
 	if err != nil {
@@ -425,7 +385,7 @@ func TestStatusNotFoundAndRunning(t *testing.T) {
 		t.Fatalf("want not_found, got %s", st)
 	}
 
-	_, err = d.Create(ctx, driver.Spec{ID: "r1", Image: "img", Ports: []int{1}})
+	_, err = d.Create(ctx, driver.Spec{ID: "r1", Image: "img"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -460,118 +420,9 @@ func TestStatusNotFoundAndRunning(t *testing.T) {
 	}
 }
 
-func TestEndpointsLBIngressIP(t *testing.T) {
-	d := testDriver(t, true)
-	ctx := context.Background()
-	_, err := d.Create(ctx, driver.Spec{ID: "e1", Image: "img", Ports: []int{8765, 22}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	eps, err := d.Endpoints(ctx, "e1")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(eps) != 0 {
-		t.Fatalf("no IP yet, want empty: %v", eps)
-	}
-
-	svc, err := d.cs.CoreV1().Services("sandboxes").Get(ctx, "sbx-e1-lb", metav1.GetOptions{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	svc.Status.LoadBalancer.Ingress = []corev1.LoadBalancerIngress{{IP: "10.0.0.9"}}
-	_, err = d.cs.CoreV1().Services("sandboxes").UpdateStatus(ctx, svc, metav1.UpdateOptions{})
-	if err != nil {
-		svc.Status.LoadBalancer.Ingress = []corev1.LoadBalancerIngress{{IP: "10.0.0.9"}}
-		_, err = d.cs.CoreV1().Services("sandboxes").Update(ctx, svc, metav1.UpdateOptions{})
-	}
-	if err != nil {
-		t.Fatalf("update lb status: %v", err)
-	}
-	eps, err = d.Endpoints(ctx, "e1")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if eps[8765] != "10.0.0.9:8765" || eps[22] != "10.0.0.9:22" {
-		t.Fatalf("eps: %v", eps)
-	}
-}
-
-func TestWaitLoadBalancerIPSuccess(t *testing.T) {
-	d := testDriver(t, true)
-	ctx := context.Background()
-	_, err := d.Create(ctx, driver.Spec{ID: "w1", Image: "img", Ports: []int{80}})
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	done := make(chan error, 1)
-	go func() {
-		ip, err := d.WaitLoadBalancerIP(ctx, "w1", 10*time.Second)
-		if err != nil {
-			done <- err
-			return
-		}
-		if ip != "203.0.113.10" {
-			done <- errString("ip=" + ip)
-			return
-		}
-		done <- nil
-	}()
-
-	time.Sleep(50 * time.Millisecond)
-	svc, err := d.cs.CoreV1().Services("sandboxes").Get(ctx, "sbx-w1-lb", metav1.GetOptions{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	svc.Status.LoadBalancer.Ingress = []corev1.LoadBalancerIngress{{IP: "203.0.113.10"}}
-	if _, err := d.cs.CoreV1().Services("sandboxes").UpdateStatus(ctx, svc, metav1.UpdateOptions{}); err != nil {
-		svc.Status.LoadBalancer.Ingress = []corev1.LoadBalancerIngress{{IP: "203.0.113.10"}}
-		if _, err := d.cs.CoreV1().Services("sandboxes").Update(ctx, svc, metav1.UpdateOptions{}); err != nil {
-			t.Fatalf("update status: %v", err)
-		}
-	}
-
-	select {
-	case err := <-done:
-		if err != nil {
-			t.Fatal(err)
-		}
-	case <-time.After(8 * time.Second):
-		t.Fatal("timeout waiting for WaitLoadBalancerIP")
-	}
-}
-
 type errString string
 
 func (e errString) Error() string { return string(e) }
-
-func TestWaitLoadBalancerIPTimeout(t *testing.T) {
-	d := testDriver(t, true)
-	ctx := context.Background()
-	_, err := d.Create(ctx, driver.Spec{ID: "w2", Image: "img", Ports: []int{80}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, err = d.WaitLoadBalancerIP(ctx, "w2", 1*time.Millisecond)
-	if err == nil {
-		t.Fatal("expected timeout error")
-	}
-}
-
-func TestWaitLoadBalancerIPContextCancel(t *testing.T) {
-	d := testDriver(t, true)
-	ctx, cancel := context.WithCancel(context.Background())
-	_, err := d.Create(ctx, driver.Spec{ID: "w3", Image: "img", Ports: []int{80}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	cancel()
-	_, err = d.WaitLoadBalancerIP(ctx, "w3", 30*time.Second)
-	if err == nil {
-		t.Fatal("expected context error")
-	}
-}
 
 func TestResolveResourcesAndRequests(t *testing.T) {
 	d := NewFromClient(fake.NewSimpleClientset(), Options{
@@ -635,10 +486,10 @@ func TestResolveResourcesAndRequests(t *testing.T) {
 	}
 }
 
-func TestListAndLoadBalancerHostname(t *testing.T) {
-	d := testDriver(t, true)
+func TestListSandboxes(t *testing.T) {
+	d := testDriver(t)
 	ctx := context.Background()
-	_, err := d.Create(ctx, driver.Spec{ID: "l1", Image: "img", Ports: []int{443}})
+	_, err := d.Create(ctx, driver.Spec{ID: "l1", Image: "img"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -650,21 +501,6 @@ func TestListAndLoadBalancerHostname(t *testing.T) {
 		t.Fatalf("list: %+v", list)
 	}
 
-	svc, err := d.cs.CoreV1().Services("sandboxes").Get(ctx, "sbx-l1-lb", metav1.GetOptions{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	svc.Status.LoadBalancer.Ingress = []corev1.LoadBalancerIngress{{Hostname: "lb.example.com"}}
-	if _, err := d.cs.CoreV1().Services("sandboxes").Update(ctx, svc, metav1.UpdateOptions{}); err != nil {
-		t.Fatal(err)
-	}
-	eps, err := d.Endpoints(ctx, "l1")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if eps[443] != "lb.example.com:443" {
-		t.Fatalf("hostname eps: %v", eps)
-	}
 }
 
 func TestInventorySeparatesGatewayInstallationsInTheSameNamespace(t *testing.T) {
@@ -684,7 +520,7 @@ func TestInventorySeparatesGatewayInstallationsInTheSameNamespace(t *testing.T) 
 		t.Fatal(err)
 	}
 	for _, d := range []*Driver{first, second} {
-		if _, err := d.Create(ctx, driver.Spec{ID: "shared", Image: "img", Ports: []int{443}}); err != nil {
+		if _, err := d.Create(ctx, driver.Spec{ID: "shared", Image: "img"}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -746,12 +582,11 @@ func TestLoadConfigInClusterAndEmpty(t *testing.T) {
 }
 
 func TestReinstallPreserveAndWipe(t *testing.T) {
-	d := testDriver(t, true)
+	d := testDriver(t)
 	ctx := context.Background()
 	spec := driver.Spec{
 		ID:    "ri1",
 		Image: "img:v2",
-		Ports: []int{8765},
 		Env:   map[string]string{"A": "1"},
 		Config: &driver.ConfigInject{
 			BundleURL:  "https://ex/r.tgz",
@@ -784,9 +619,9 @@ func TestReinstallPreserveAndWipe(t *testing.T) {
 }
 
 func TestCreateIdempotentAlreadyExists(t *testing.T) {
-	d := testDriver(t, false)
+	d := testDriver(t)
 	ctx := context.Background()
-	spec := driver.Spec{ID: "dup", Image: "img", Ports: []int{80}, Env: map[string]string{"X": "1"}}
+	spec := driver.Spec{ID: "dup", Image: "img", Env: map[string]string{"X": "1"}}
 	if _, err := d.Create(ctx, spec); err != nil {
 		t.Fatal(err)
 	}
@@ -798,7 +633,7 @@ func TestCreateIdempotentAlreadyExists(t *testing.T) {
 }
 
 func TestEnsureNamespaceExists(t *testing.T) {
-	d := testDriver(t, false)
+	d := testDriver(t)
 	ctx := context.Background()
 	_, err := d.cs.CoreV1().Namespaces().Create(ctx, &corev1.Namespace{
 		ObjectMeta: metav1.ObjectMeta{Name: "sandboxes"},
@@ -806,7 +641,7 @@ func TestEnsureNamespaceExists(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := d.Create(ctx, driver.Spec{ID: "ns1", Image: "img", Ports: []int{1}}); err != nil {
+	if _, err := d.Create(ctx, driver.Spec{ID: "ns1", Image: "img"}); err != nil {
 		t.Fatal(err)
 	}
 	ns, err := d.cs.CoreV1().Namespaces().Get(ctx, "sandboxes", metav1.GetOptions{})
@@ -875,7 +710,6 @@ func TestCreateImagePullSecretAndWorkspaceDir(t *testing.T) {
 	_, err := d.Create(ctx, driver.Spec{
 		ID:           "ips",
 		Image:        "img",
-		Ports:        []int{80},
 		WorkspaceDir: "/custom/ws",
 	})
 	if err != nil {
@@ -900,9 +734,9 @@ func TestCreateImagePullSecretAndWorkspaceDir(t *testing.T) {
 }
 
 func TestCreatePVCVolumeMounts(t *testing.T) {
-	d := testDriver(t, false)
+	d := testDriver(t)
 	ctx := context.Background()
-	if _, err := d.Create(ctx, driver.Spec{ID: "vm1", Image: "img", Ports: []int{80}}); err != nil {
+	if _, err := d.Create(ctx, driver.Spec{ID: "vm1", Image: "img"}); err != nil {
 		t.Fatal(err)
 	}
 	dep, err := d.cs.AppsV1().Deployments("sandboxes").Get(ctx, "sbx-vm1", metav1.GetOptions{})
@@ -939,16 +773,16 @@ func TestCreateNamespaceGetError(t *testing.T) {
 		return true, nil, fmt.Errorf("apiserver down")
 	})
 	d := NewFromClient(cs, Options{Namespace: "sandboxes", NamePrefix: "sbx-"})
-	_, err := d.Create(context.Background(), driver.Spec{ID: "x", Image: "i", Ports: []int{1}})
+	_, err := d.Create(context.Background(), driver.Spec{ID: "x", Image: "i"})
 	if err == nil {
 		t.Fatal("expected error")
 	}
 }
 
 func TestWaitDeploymentGoneTimeoutAndCancel(t *testing.T) {
-	d := testDriver(t, false)
+	d := testDriver(t)
 	ctx := context.Background()
-	_, err := d.Create(ctx, driver.Spec{ID: "wg1", Image: "img", Ports: []int{1}})
+	_, err := d.Create(ctx, driver.Spec{ID: "wg1", Image: "img"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -967,9 +801,9 @@ func TestWaitDeploymentGoneTimeoutAndCancel(t *testing.T) {
 }
 
 func TestWaitPVCGoneTimeoutAndCancel(t *testing.T) {
-	d := testDriver(t, false)
+	d := testDriver(t)
 	ctx := context.Background()
-	_, err := d.Create(ctx, driver.Spec{ID: "wp1", Image: "img", Ports: []int{1}})
+	_, err := d.Create(ctx, driver.Spec{ID: "wp1", Image: "img"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -986,9 +820,9 @@ func TestWaitPVCGoneTimeoutAndCancel(t *testing.T) {
 }
 
 func TestWaitDeploymentGoneStillPresentThenGone(t *testing.T) {
-	d := testDriver(t, false)
+	d := testDriver(t)
 	ctx := context.Background()
-	_, err := d.Create(ctx, driver.Spec{ID: "wg2", Image: "img", Ports: []int{1}})
+	_, err := d.Create(ctx, driver.Spec{ID: "wg2", Image: "img"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1012,9 +846,9 @@ func TestWaitDeploymentGoneStillPresentThenGone(t *testing.T) {
 }
 
 func TestWaitPVCGoneStillPresentThenGone(t *testing.T) {
-	d := testDriver(t, false)
+	d := testDriver(t)
 	ctx := context.Background()
-	_, err := d.Create(ctx, driver.Spec{ID: "wp2", Image: "img", Ports: []int{1}})
+	_, err := d.Create(ctx, driver.Spec{ID: "wp2", Image: "img"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1037,9 +871,9 @@ func TestWaitPVCGoneStillPresentThenGone(t *testing.T) {
 }
 
 func TestReinstallWipesPVC(t *testing.T) {
-	d := testDriver(t, false)
+	d := testDriver(t)
 	ctx := context.Background()
-	spec := driver.Spec{ID: "wipe1", Image: "img", Ports: []int{80}, Resources: driver.Resources{DiskGi: 5}}
+	spec := driver.Spec{ID: "wipe1", Image: "img", Resources: driver.Resources{DiskGi: 5}}
 	if _, err := d.Create(ctx, spec); err != nil {
 		t.Fatal(err)
 	}
@@ -1063,7 +897,7 @@ func TestReinstallWipesPVC(t *testing.T) {
 }
 
 func TestEnsurePVCAlreadyExists(t *testing.T) {
-	d := testDriver(t, false)
+	d := testDriver(t)
 	ctx := context.Background()
 	if err := d.ensurePVC(ctx, "p1", 10); err != nil {
 		t.Fatal(err)
@@ -1117,7 +951,7 @@ func TestEnsurePVCAnnotations(t *testing.T) {
 }
 
 func TestListSkipsEmptyIDUsesNamePrefix(t *testing.T) {
-	d := testDriver(t, false)
+	d := testDriver(t)
 	ctx := context.Background()
 	replicas := int32(1)
 	_, err := d.cs.AppsV1().Deployments("sandboxes").Create(ctx, &appsv1.Deployment{
@@ -1149,486 +983,17 @@ func TestListSkipsEmptyIDUsesNamePrefix(t *testing.T) {
 	}
 }
 
-func TestCreateLBOmitsInternalPortsClusterIPKeepsThem(t *testing.T) {
-	d := testDriver(t, true)
-	ctx := context.Background()
-	_, err := d.Create(ctx, driver.Spec{
-		ID:            "iso",
-		Image:         "img",
-		Ports:         []int{8765, 8744, 22, 80},
-		InternalPorts: []int{9222, 6080},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	lb, err := d.cs.CoreV1().Services("sandboxes").Get(ctx, "sbx-iso-lb", metav1.GetOptions{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	gotLB := map[int]bool{}
-	for _, p := range lb.Spec.Ports {
-		gotLB[int(p.Port)] = true
-	}
-	if gotLB[9222] || gotLB[6080] {
-		t.Fatalf("LB must not publish 9222/6080: %+v", lb.Spec.Ports)
-	}
-	for _, w := range []int{8765, 8744, 22, 80} {
-		if !gotLB[w] {
-			t.Fatalf("LB missing public port %d: %+v", w, lb.Spec.Ports)
-		}
-	}
-	cip, err := d.cs.CoreV1().Services("sandboxes").Get(ctx, "sbx-iso", metav1.GetOptions{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	gotCIP := map[int]bool{}
-	for _, p := range cip.Spec.Ports {
-		gotCIP[int(p.Port)] = true
-	}
-	for _, w := range []int{8765, 8744, 22, 80, 9222, 6080} {
-		if !gotCIP[w] {
-			t.Fatalf("ClusterIP missing listen port %d: %+v", w, cip.Spec.Ports)
-		}
-	}
-}
-
-func TestCreatePreviewDirectAddsServicePort(t *testing.T) {
-	d := testDriver(t, true)
-	ctx := context.Background()
-	env := map[string]string{driver.EnvPreviewDirect: "1"}
-	_, err := d.Create(ctx, driver.Spec{
-		ID:    "pd1",
-		Image: "img",
-		Ports: []int{8765, 22},
-		Env:   env,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if env[driver.EnvPreviewPort] != "18080" {
-		t.Fatalf("PREVIEW_PORT=%q", env[driver.EnvPreviewPort])
-	}
-	lb, err := d.cs.CoreV1().Services("sandboxes").Get(ctx, "sbx-pd1-lb", metav1.GetOptions{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	found := false
-	for _, p := range lb.Spec.Ports {
-		if int(p.Port) == 18080 && int(p.TargetPort.IntVal) == 18080 {
-			found = true
-		}
-	}
-	if !found {
-		t.Fatalf("LB missing 18080: %+v", lb.Spec.Ports)
-	}
-	sec, err := d.cs.CoreV1().Secrets("sandboxes").Get(ctx, "sbx-pd1-env", metav1.GetOptions{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	gotPort := string(sec.Data["PREVIEW_PORT"])
-	if gotPort == "" {
-		gotPort = sec.StringData["PREVIEW_PORT"]
-	}
-	if gotPort != "18080" {
-		t.Fatalf("secret PREVIEW_PORT=%q data=%v stringData=%v", gotPort, sec.Data, sec.StringData)
-	}
-}
-
-func TestPublishPortAddsToLB(t *testing.T) {
-	d := testDriver(t, true)
-	ctx := context.Background()
-	if _, err := d.Create(ctx, driver.Spec{ID: "pp1", Image: "img", Ports: []int{8765, 22}}); err != nil {
-		t.Fatal(err)
-	}
-	if err := d.PublishPort(ctx, "pp1", 5173); err != nil {
-		t.Fatal(err)
-	}
-	lb, err := d.cs.CoreV1().Services("sandboxes").Get(ctx, "sbx-pp1-lb", metav1.GetOptions{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	found := false
-	for _, p := range lb.Spec.Ports {
-		if int(p.Port) == 5173 {
-			found = true
-		}
-	}
-	if !found {
-		t.Fatalf("LB missing 5173 after PublishPort: %+v", lb.Spec.Ports)
-	}
-}
-
-func TestPublishPortValidationAndMissing(t *testing.T) {
-	d := testDriver(t, true)
-	ctx := context.Background()
-	if err := d.PublishPort(ctx, "", 80); err == nil {
-		t.Fatal("empty id")
-	}
-	if err := d.PublishPort(ctx, "x", 0); err == nil {
-		t.Fatal("port 0")
-	}
-	if err := d.PublishPort(ctx, "x", 70000); err == nil {
-		t.Fatal("port high")
-	}
-	if err := d.PublishPort(ctx, "missing", 80); err == nil {
-		t.Fatal("missing sandbox")
-	}
-}
-
-func TestPublishPortWithoutLBAddsClusterIP(t *testing.T) {
-	d := testDriver(t, false)
-	ctx := context.Background()
-	if _, err := d.Create(ctx, driver.Spec{ID: "nl1", Image: "img", Ports: []int{8765}}); err != nil {
-		t.Fatal(err)
-	}
-	if err := d.PublishPort(ctx, "nl1", 3000); err != nil {
-		t.Fatal(err)
-	}
-	cip, err := d.cs.CoreV1().Services("sandboxes").Get(ctx, "sbx-nl1", metav1.GetOptions{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	found := false
-	for _, p := range cip.Spec.Ports {
-		if int(p.Port) == 3000 {
-			found = true
-		}
-	}
-	if !found {
-		t.Fatalf("ClusterIP missing 3000: %+v", cip.Spec.Ports)
-	}
-}
-
-func TestPublishPortRecreatesMissingLB(t *testing.T) {
-	d := testDriver(t, true)
-	ctx := context.Background()
-	if _, err := d.Create(ctx, driver.Spec{ID: "rl1", Image: "img", Ports: []int{8765}}); err != nil {
-		t.Fatal(err)
-	}
-	if err := d.cs.CoreV1().Services("sandboxes").Delete(ctx, "sbx-rl1-lb", metav1.DeleteOptions{}); err != nil {
-		t.Fatal(err)
-	}
-	if err := d.PublishPort(ctx, "rl1", 5173); err != nil {
-		t.Fatal(err)
-	}
-	lb, err := d.cs.CoreV1().Services("sandboxes").Get(ctx, "sbx-rl1-lb", metav1.GetOptions{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	found := false
-	for _, p := range lb.Spec.Ports {
-		if int(p.Port) == 5173 {
-			found = true
-		}
-	}
-	if !found {
-		t.Fatalf("recreated LB missing 5173: %+v", lb.Spec.Ports)
-	}
-}
-
-func TestPublishPortIdempotent(t *testing.T) {
-	d := testDriver(t, true)
-	ctx := context.Background()
-	if _, err := d.Create(ctx, driver.Spec{ID: "id1", Image: "img", Ports: []int{8765, 5173}}); err != nil {
-		t.Fatal(err)
-	}
-	if err := d.PublishPort(ctx, "id1", 5173); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func TestPortsFromServiceNil(t *testing.T) {
-	if portsFromService(nil) != nil {
-		t.Fatal("nil service")
-	}
-}
-
-func TestReinstallPreviewDirectAddsServicePort(t *testing.T) {
-	d := testDriver(t, true)
-	ctx := context.Background()
-	spec := driver.Spec{ID: "ri-pd", Image: "img", Ports: []int{8765, 22}}
-	if _, err := d.Create(ctx, spec); err != nil {
-		t.Fatal(err)
-	}
-	spec.Env = map[string]string{driver.EnvPreviewDirect: "1"}
-	if err := d.Reinstall(ctx, spec, true); err != nil {
-		t.Fatal(err)
-	}
-	lb, err := d.cs.CoreV1().Services("sandboxes").Get(ctx, "sbx-ri-pd-lb", metav1.GetOptions{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	found := false
-	for _, p := range lb.Spec.Ports {
-		if int(p.Port) == 18080 {
-			found = true
-		}
-	}
-	if !found {
-		t.Fatalf("reinstall LB missing 18080: %+v", lb.Spec.Ports)
-	}
-}
-
-func TestEndpointsMergesInternalClusterDNSWhenLBEnabled(t *testing.T) {
-	d := testDriver(t, true)
-	ctx := context.Background()
-	_, err := d.Create(ctx, driver.Spec{
-		ID: "m1", Image: "img", Ports: []int{8765, 22}, InternalPorts: []int{9222, 6080},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	svc, err := d.cs.CoreV1().Services("sandboxes").Get(ctx, "sbx-m1-lb", metav1.GetOptions{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	svc.Status.LoadBalancer.Ingress = []corev1.LoadBalancerIngress{{IP: "203.0.113.9"}}
-	if _, err := d.cs.CoreV1().Services("sandboxes").UpdateStatus(ctx, svc, metav1.UpdateOptions{}); err != nil {
-		svc.Status.LoadBalancer.Ingress = []corev1.LoadBalancerIngress{{IP: "203.0.113.9"}}
-		if _, err := d.cs.CoreV1().Services("sandboxes").Update(ctx, svc, metav1.UpdateOptions{}); err != nil {
-			t.Fatalf("update lb: %v", err)
-		}
-	}
-	eps, err := d.Endpoints(ctx, "m1")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if eps[8765] != "203.0.113.9:8765" || eps[22] != "203.0.113.9:22" {
-		t.Fatalf("public should use LB IP: %v", eps)
-	}
-	wantHost := "sbx-m1.sandboxes.svc.cluster.local"
-	if eps[9222] != wantHost+":9222" || eps[6080] != wantHost+":6080" {
-		t.Fatalf("internal should use ClusterIP DNS, not LB: %v", eps)
-	}
-}
-
-func isolationDriver(t *testing.T) *Driver {
-	t.Helper()
-	cs := fake.NewSimpleClientset()
-	return NewFromClient(cs, Options{
-		Namespace:          "sandboxes",
-		NamePrefix:         "sbx-",
-		EnableLoadBalancer: true,
-		PublicPorts:        []int{8765, 8744, 22, 80},
-		InternalPorts:      []int{9222, 6080},
-	})
-}
-
-func seedRunningSandboxWithStaleLB(t *testing.T, d *Driver, id, lbIP string) {
-	t.Helper()
-	ctx := context.Background()
-	replicas := int32(1)
-	labels := d.selector(id)
-	_, err := d.cs.AppsV1().Deployments(d.opts.Namespace).Create(ctx, &appsv1.Deployment{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      d.resourceName(id),
-			Namespace: d.opts.Namespace,
-			Labels:    labels,
-		},
-		Spec:   appsv1.DeploymentSpec{Replicas: &replicas},
-		Status: appsv1.DeploymentStatus{ReadyReplicas: 1},
-	}, metav1.CreateOptions{})
-	if err != nil {
-		t.Fatalf("seed deployment: %v", err)
-	}
-	_, err = d.cs.CoreV1().Services(d.opts.Namespace).Create(ctx, &corev1.Service{
-		ObjectMeta: metav1.ObjectMeta{Name: d.resourceName(id), Namespace: d.opts.Namespace, Labels: labels},
-		Spec: corev1.ServiceSpec{
-			Selector: labels,
-			Ports:    servicePorts([]int{8765, 22, 9222, 6080}),
-		},
-	}, metav1.CreateOptions{})
-	if err != nil {
-		t.Fatalf("seed clusterip: %v", err)
-	}
-	lb := &corev1.Service{
-		ObjectMeta: metav1.ObjectMeta{Name: d.lbName(id), Namespace: d.opts.Namespace, Labels: labels},
-		Spec: corev1.ServiceSpec{
-			Type:     corev1.ServiceTypeLoadBalancer,
-			Selector: labels,
-			Ports:    servicePorts([]int{8765, 22, 9222, 6080}),
-		},
-		Status: corev1.ServiceStatus{
-			LoadBalancer: corev1.LoadBalancerStatus{
-				Ingress: []corev1.LoadBalancerIngress{{IP: lbIP}},
-			},
-		},
-	}
-	created, err := d.cs.CoreV1().Services(d.opts.Namespace).Create(ctx, lb, metav1.CreateOptions{})
-	if err != nil {
-		t.Fatalf("seed lb: %v", err)
-	}
-	created.Status.LoadBalancer.Ingress = []corev1.LoadBalancerIngress{{IP: lbIP}}
-	if _, err := d.cs.CoreV1().Services(d.opts.Namespace).UpdateStatus(ctx, created, metav1.UpdateOptions{}); err != nil {
-		created.Status.LoadBalancer.Ingress = []corev1.LoadBalancerIngress{{IP: lbIP}}
-		if _, err := d.cs.CoreV1().Services(d.opts.Namespace).Update(ctx, created, metav1.UpdateOptions{}); err != nil {
-			t.Fatalf("seed lb ingress: %v", err)
-		}
-	}
-}
-
-func assertLBConvergedInternalClusterDNS(t *testing.T, d *Driver, id, lbIP string) {
-	t.Helper()
-	ctx := context.Background()
-	lb, err := d.cs.CoreV1().Services(d.opts.Namespace).Get(ctx, d.lbName(id), metav1.GetOptions{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, p := range lb.Spec.Ports {
-		if p.Port == 9222 || p.Port == 6080 {
-			t.Fatalf("inventory LB still exposes %d: %+v", p.Port, lb.Spec.Ports)
-		}
-	}
-	cip, err := d.cs.CoreV1().Services(d.opts.Namespace).Get(ctx, d.resourceName(id), metav1.GetOptions{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	gotCIP := map[int32]bool{}
-	for _, p := range cip.Spec.Ports {
-		gotCIP[p.Port] = true
-	}
-	for _, w := range []int32{8765, 22, 9222, 6080} {
-		if !gotCIP[w] {
-			t.Fatalf("ClusterIP missing port %d: %+v", w, cip.Spec.Ports)
-		}
-	}
-	eps, err := d.Endpoints(ctx, id)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if eps[8765] != lbIP+":8765" {
-		t.Fatalf("public should stay on LB IP, got %v", eps)
-	}
-	wantHost := clusterDNS(d.resourceName(id), d.opts.Namespace)
-	if eps[9222] != wantHost+":9222" || eps[6080] != wantHost+":6080" {
-		t.Fatalf("internal should use ClusterIP DNS after converge, got %v", eps)
-	}
-}
-
-func TestStartConvergesStaleLoadBalancer(t *testing.T) {
-	d := isolationDriver(t)
-	ctx := context.Background()
-	seedRunningSandboxWithStaleLB(t, d, "inv", "203.0.113.40")
-	if err := d.Start(ctx, "inv"); err != nil {
-		t.Fatalf("Start: %v", err)
-	}
-	assertLBConvergedInternalClusterDNS(t, d, "inv", "203.0.113.40")
-}
-
-func TestGetConvergesStaleLoadBalancer(t *testing.T) {
-	d := isolationDriver(t)
-	ctx := context.Background()
-	seedRunningSandboxWithStaleLB(t, d, "g1", "203.0.113.41")
-	h, err := d.Get(ctx, "g1")
-	if err != nil {
-		t.Fatalf("Get: %v", err)
-	}
-	if h.Status != driver.StatusRunning {
-		t.Fatalf("status=%s", h.Status)
-	}
-	assertLBConvergedInternalClusterDNS(t, d, "g1", "203.0.113.41")
-	wantHost := clusterDNS("sbx-g1", "sandboxes")
-	if h.Endpoints[9222] != wantHost+":9222" || h.Endpoints[6080] != wantHost+":6080" {
-		t.Fatalf("Get endpoints still on publish surface: %v", h.Endpoints)
-	}
-}
-
-func TestConvergePublishSurfaceNoOpWithoutOptions(t *testing.T) {
-	d := testDriver(t, true)
-	ctx := context.Background()
-	seedRunningSandboxWithStaleLB(t, d, "keep", "203.0.113.42")
-	if err := d.ConvergePublishSurface(ctx, "keep"); err != nil {
-		t.Fatal(err)
-	}
-	lb, err := d.cs.CoreV1().Services("sandboxes").Get(ctx, "sbx-keep-lb", metav1.GetOptions{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	got := map[int32]bool{}
-	for _, p := range lb.Spec.Ports {
-		got[p.Port] = true
-	}
-	if !got[9222] || !got[6080] {
-		t.Fatalf("empty Options must not wipe inventory LB: %+v", lb.Spec.Ports)
-	}
-}
-
-func TestEnsureServicesUpdateExistingPorts(t *testing.T) {
-	d := testDriver(t, true)
-	ctx := context.Background()
-	// Seed a stale LB+ClusterIP that still expose 9222/6080 (pre-hardening).
-	labels := d.selector("old")
-	_, err := d.cs.CoreV1().Services("sandboxes").Create(ctx, &corev1.Service{
-		ObjectMeta: metav1.ObjectMeta{Name: "sbx-old", Namespace: "sandboxes", Labels: labels},
-		Spec: corev1.ServiceSpec{
-			Selector: labels,
-			Ports:    servicePorts([]int{8765, 22, 9222, 6080}),
-		},
-	}, metav1.CreateOptions{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, err = d.cs.CoreV1().Services("sandboxes").Create(ctx, &corev1.Service{
-		ObjectMeta: metav1.ObjectMeta{Name: "sbx-old-lb", Namespace: "sandboxes", Labels: labels},
-		Spec: corev1.ServiceSpec{
-			Type:     corev1.ServiceTypeLoadBalancer,
-			Selector: labels,
-			Ports:    servicePorts([]int{8765, 22, 9222, 6080}),
-		},
-	}, metav1.CreateOptions{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := d.ensureClusterIPService(ctx, "old", []int{8765, 22, 9222, 6080}); err != nil {
-		t.Fatalf("update clusterip: %v", err)
-	}
-	if err := d.ensureLoadBalancer(ctx, "old", []int{8765, 22}); err != nil {
-		t.Fatalf("update lb: %v", err)
-	}
-	lb, err := d.cs.CoreV1().Services("sandboxes").Get(ctx, "sbx-old-lb", metav1.GetOptions{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, p := range lb.Spec.Ports {
-		if p.Port == 9222 || p.Port == 6080 {
-			t.Fatalf("stale LB still exposes %d", p.Port)
-		}
-	}
-	cip, err := d.cs.CoreV1().Services("sandboxes").Get(ctx, "sbx-old", metav1.GetOptions{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	got := map[int32]bool{}
-	for _, p := range cip.Spec.Ports {
-		got[p.Port] = true
-	}
-	if !got[9222] || !got[6080] || !got[8765] {
-		t.Fatalf("ClusterIP should keep internal+public: %+v", cip.Spec.Ports)
-	}
-}
-
-func TestEndpointsLBNotFound(t *testing.T) {
-	d := testDriver(t, true)
-	eps, err := d.Endpoints(context.Background(), "missing")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(eps) != 0 {
-		t.Fatalf("want empty, got %v", eps)
-	}
-}
-
 func TestScaleMissingDeployment(t *testing.T) {
-	d := testDriver(t, false)
+	d := testDriver(t)
 	if err := d.Start(context.Background(), "nope"); err == nil {
 		t.Fatal("expected error")
 	}
 }
 
 func TestRuntimeProvisioningCreatesNoService(t *testing.T) {
-	d := testDriver(t, true)
+	d := testDriver(t)
 	ctx := t.Context()
-	spec := driver.Spec{ID: "runtime", Image: "test:runner", Runtime: true}
+	spec := driver.Spec{ID: "runtime", Image: "test:runner"}
 	if _, err := d.Create(ctx, spec); err != nil {
 		t.Fatal(err)
 	}

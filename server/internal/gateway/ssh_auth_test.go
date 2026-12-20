@@ -168,7 +168,7 @@ func TestAttachWithTokenSetsDataPlanePassword(t *testing.T) {
 	fg.seed("gw-a", "running")
 	m := NewManager(gw, ManagerOptions{InstallationID: testInstallationID, WorkspaceDir: "/ws", SSHUser: "root"})
 	const token = "persisted-sandbox-token"
-	sb, err := m.attach(context.Background(), localID("gw-a"), token, true)
+	sb, err := m.attach(context.Background(), localID("gw-a"), token)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -232,30 +232,6 @@ func TestDataPlanePathsCarrySandboxToken(t *testing.T) {
 		if p != "" && p != token {
 			t.Fatal("data-plane dial used a different password")
 		}
-	}
-}
-
-func TestEnsureRuntimeCarriesSandboxToken(t *testing.T) {
-	const token = "runtime-sandbox-token"
-	m, _, _ := newRuntimeManager(t)
-	f := &runtimeSSH{replies: map[string]func() ([]byte, error){"version": reply("old\n", nil)}}
-	installSSH(t, f)
-	var mu sync.Mutex
-	var seen []string
-	restore := SetDataPlaneAuthObserver(func(p string) {
-		mu.Lock()
-		seen = append(seen, p)
-		mu.Unlock()
-	})
-	defer restore()
-	sb := &Sandbox{ID: "sb-rt", SSHHost: "h", SSHPort: 22, Password: token}
-	if err := m.EnsureRuntime(context.Background(), sb); err != nil {
-		t.Fatal(err)
-	}
-	mu.Lock()
-	defer mu.Unlock()
-	if !containsString(seen, token) {
-		t.Fatal("runtime update omitted the sandbox token")
 	}
 }
 

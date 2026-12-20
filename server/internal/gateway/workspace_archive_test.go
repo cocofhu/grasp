@@ -181,7 +181,7 @@ func TestGatewayDriverAndStop(t *testing.T) {
 		}
 	}))
 	defer srv.Close()
-	m := NewManager(NewGatewayClient(srv.URL, ""), ManagerOptions{InstallationID: testInstallationID})
+	m := NewManager(fixtureRunnerClient(srv.URL, ""), ManagerOptions{InstallationID: testInstallationID})
 	if kind, err := m.RecoveryKind(context.Background(), localID("sb-1")); err != nil || kind != "snapshot" {
 		t.Fatal("e2b driver not detected")
 	}

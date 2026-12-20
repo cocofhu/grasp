@@ -116,15 +116,8 @@ func (d *Driver) restoreLatest(ctx context.Context, r *record) error {
 		return err
 	}
 	resumed.Metadata = current.Metadata
-	// Same gateway ID, new provider identity; move the reserved local ports.
-	if r.Provider.ID != resumed.ID {
-		_ = d.tunnels.Close(r.Provider.ID)
-	}
 	r.Provider = *resumed
 	if err := d.save(r); err != nil {
-		return err
-	}
-	if err := d.convergeResumed(ctx, r); err != nil {
 		return err
 	}
 	r.Phase, r.Restore, r.LatestSnapshotID = "running", nil, ""

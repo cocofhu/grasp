@@ -90,7 +90,7 @@ The gateway client lives in `internal/gateway`.
 | --- | --- |
 | `manager.go` | `Manager` creates and destroys sandboxes through sandbox-gateway and defines sandbox specs, repositories and Git credentials |
 | `gateway.go`, `gateway_connections.go` | Gateway client and named connections. Existing sandbox IDs record their connection, so changing the default gateway leaves them bound where they were |
-| `gateway_bridge.go` | Local listeners for the `gateway` transport, so existing HTTP, WebSocket and SSH callers reach sandboxes over the gateway's v2 channel |
+| `gateway_bridge.go` | Adapts local clients to Runtime streams |
 | `acp/` | WSP/1 session client that starts turns, steers messages into a running turn, reattaches to in-flight turns after a restart, and detects dropped connections and unresponsive agents |
 | `ssh.go`, `runtime_ensure.go` | SSH connections; checks the runtime bundle version of running sandboxes and pushes updates, restarting services as needed |
 | `confighome/`, `inject_bundle.go` | Builds the selected CLI's configuration home (MCP, rules, skills and more) and publishes it as a short-lived bundle injected at sandbox start |
@@ -151,7 +151,7 @@ For settings, see [Gateway options](/en/help/gateway-reference/); for the interf
 
 ## In-sandbox backend and runtime {#sandbox}
 
-The code lives in `sandbox-gateway/sandbox/`. Its Go programs ship with the runtime bundle. `cmd/backend` is the ACP bridge listening on `8765`, `cmd/preview-inject` is the HTML injection process for direct previews, and `cmd/desktop` serves the desktop image.
+`sandbox-gateway/sandbox/cmd/backend` starts project services and opens the Runtime connection to Server.
 
 The `backend` call chain, top to bottom:
 

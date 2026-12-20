@@ -239,7 +239,6 @@ bash -n scripts/test-runtime-bootstrap.sh
 bash -n scripts/test-runtime-e2e.sh
 bash -n scripts/test-desktop-e2e.sh
 bash -n scripts/test-inject.sh
-bash -n scripts/test-preview-inject-upstream.sh
 bash -n scripts/test-git-auth.sh
 bash -n scripts/test-agent-connect.sh
 bash -n scripts/test-desktop-session.sh
@@ -256,7 +255,6 @@ node --test scripts/mock-chat-model.test.mjs
 ROOT="$PWD/.."   # if cwd is sandbox-gateway; else set to repo root
 (cd sandbox && golangci-lint run --config "$ROOT/.golangci.yml" ./...)
 (cd sandbox && go vet ./...)
-./scripts/test-preview-inject-upstream.sh   # needs go, python3, curl, ss
 ./scripts/cover-check-sandbox.sh 90
 
 # Docker cli-tools stage (glab/gh) — as in ci-sandbox
@@ -352,9 +350,10 @@ readiness. Measure layout after the assertion succeeds.
 3. **Path-filtered CI blind spot** — Docs-only / root-only / cross-module PRs may
    skip module jobs. The always-on `ci` gate runs actionlint and shellcheck,
    and is still not module proof. Still run local suites for trees you actually touched.
-4. **Runtime hot update skips one-time startup** — Pushing a bundle restarts
-   only `backend` / `preview-inject` / `memory-cap` (`services.sh`); one-time `startup.sh`
-   steps (credentials, clone, dockerd, code-server config) apply to new sandboxes only.
+4. **Runtime updates** — Build Server, Runner and the Runtime bundle together.
+   Existing projects load the new bundle on cold recreation. Test credentials,
+   repository checkout, desktop and IDE startup in a new project.
+
 5. **Page script copies** — After editing `live-overlay.js` (and other page
    scripts) run `npm run build:live-overlay` in `web/`; it syncs the three copies
    and `assertCopiesInSync` checks them.

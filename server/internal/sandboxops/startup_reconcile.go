@@ -150,7 +150,7 @@ func (s StartupReconciler) observe(ctx context.Context, mgr *gateway.Manager, ro
 }
 
 func (s StartupReconciler) attach(ctx context.Context, mgr *gateway.Manager, row *sandboxrecord.Resident, name string) bool {
-	sb, err := mgr.AttachNoEnsure(ctx, name)
+	sb, err := mgr.Attach(ctx, name)
 	if err != nil {
 		return false
 	}

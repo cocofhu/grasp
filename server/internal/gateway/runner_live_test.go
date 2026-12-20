@@ -8,17 +8,9 @@ import (
 	"time"
 )
 
-// TestCompatLiveGatewayCreate verifies create against the deployed gateway:
-// one universal-sandbox image, ACP_BRIDGE_PASSWORD and the always-on preview stack.
-//
-//	GRASP_LIVE_GATEWAY=http://sandbox-gateway.example.com \
-//	GRASP_CURSOR_API_KEY=crsr_… \
-//	go test ./internal/sandbox/ -run TestCompatLiveGatewayCreate -v -timeout 25m
-func TestCompatLiveGatewayCreate(t *testing.T) {
-	base := strings.TrimSpace(os.Getenv("GRASP_LIVE_GATEWAY"))
-	if base == "" {
-		t.Skip("set GRASP_LIVE_GATEWAY (e.g. http://sandbox-gateway.example.com)")
-	}
+// TestLiveRunnerCreate exercises image defaults and authenticated services.
+func TestLiveRunnerCreate(t *testing.T) {
+	gw := liveRunner(t)
 	apiKey := strings.TrimSpace(os.Getenv("GRASP_CURSOR_API_KEY"))
 	if apiKey == "" {
 		t.Fatal("GRASP_CURSOR_API_KEY required")
@@ -28,13 +20,10 @@ func TestCompatLiveGatewayCreate(t *testing.T) {
 		model = "cursor-grok-4.5-high-fast"
 	}
 
-	gw := NewGatewayClient(base, os.Getenv("SANDBOX_GATEWAY_API_KEY"))
-	m := NewManager(gw, ManagerOptions{
-		InstallationID: testInstallationID,
-		WorkspaceDir:   "/root/workspace",
-		InstallHelpers: true,
-		CreateTimeout:  20 * time.Minute,
-	})
+	opts := liveOptions(t)
+	opts.InstallHelpers = true
+	opts.CreateTimeout = 20 * time.Minute
+	m := NewManager(gw, opts)
 
 	env := map[string]string{
 		"SKIP_INNER_DOCKER": "1",
@@ -42,7 +31,7 @@ func TestCompatLiveGatewayCreate(t *testing.T) {
 		"ACP_BRIDGE_MODEL":  model,
 		"CURSOR_API_KEY":    apiKey,
 	}
-	ApplyPasswords(env, "compat-live-token")
+	ApplyPasswords(env, "runner-live-token")
 
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Minute)
 	defer cancel()
@@ -52,7 +41,7 @@ func TestCompatLiveGatewayCreate(t *testing.T) {
 	}
 
 	sb, err := m.Create(ctx, Spec{
-		Name:      "compat-live-" + time.Now().Format("150405"),
+		Name:      "runner-live-" + time.Now().Format("150405"),
 		Env:       env,
 		Resources: &GWResources{CPUCores: 2, MemoryMB: 4096, DiskGi: 25},
 	})

@@ -4,6 +4,8 @@ All notable public-release changes are documented here.
 
 ## Unreleased
 
+- Docker、Kubernetes 和 E2B 统一使用 Runner 管理沙箱。项目 Runtime 主动连接 Grasp，会话、终端、编辑器、桌面和应用预览无需发布沙箱端口。部署请使用同版本的 Server、Runner 与 Runtime，配置 `sandbox.runners`，并准备独立的空库和存储。独立预览页面需要配置预览子域名。
+
 - 多实例部署中，PostgreSQL 空队列的并发首条消息不再互相覆盖，取消交接或启动期间任务完成后可继续发送。交接首次派发后断线会按原操作编号取回结果。创建中的项目沙箱保留配额，避免重启时重复分配。
 - 合并预览会提示同名空目录和新增子模块阻挡合并，确认时会在写入目标文件前再次检查。
 - 签出仓库期间，SQLite 仍可处理其他用户的请求。合并遇到同名的忽略文件时会提示先备份，合并中断时会保留已写入目标目录的文件。重试删除工作区时会核对保留目录并释放原分支。

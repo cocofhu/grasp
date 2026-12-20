@@ -18,7 +18,6 @@ import (
 
 func seedPrivatePathPreview(t *testing.T, hn *harness, upstream string) {
 	t.Helper()
-	hn.host.SetPreviewProxyHardening(true)
 	preview := newPreviewFixture(hn.db, hn.h.Sbx.Manager())
 	hn.h.Preview = preview
 	hn.host.SetPreviewStore(preview)
@@ -33,12 +32,11 @@ func seedPrivatePathPreview(t *testing.T, hn *harness, upstream string) {
 	}
 	hn.fg.Seed(row.Name)
 	hn.fg.SetEndpoints(row.Name, map[string]string{
-		"18080": strings.TrimPrefix(upstream, "http://"),
-		"5174":  "127.0.0.1:1",
+		"5174": strings.TrimPrefix(upstream, "http://"),
 	})
 	if err := preview.ReplacePreview(mcp.PreviewPort{
 		SessionID: "private-session", Kind: mcp.PreviewKindPort, Port: 5174,
-		ProxyURL: "/preview/private-session/5174/", Host: "http://127.0.0.1:9", InjectorPort: 18080,
+		ProxyURL: "/preview/private-session/5174/", Host: "http://127.0.0.1:9",
 		SandboxName: row.Name, Healthy: true, RegisteredAt: time.Now(),
 	}); err != nil {
 		t.Fatal(err)
@@ -47,13 +45,11 @@ func seedPrivatePathPreview(t *testing.T, hn *harness, upstream string) {
 
 func TestPrivatePathPreviewStripsProviderHeadersAndChecksUpstream(t *testing.T) {
 	hn := newHarness(t)
-	upstreamPort := "5174"
 	seen := make(chan *http.Request, 1)
 	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/api/x" {
 			seen <- r.Clone(r.Context())
 		}
-		w.Header().Set("X-Grasp-Upstream", upstreamPort)
 		w.Header().Set("E2b-Traffic-Access-Token", "provider-secret")
 		_, _ = io.WriteString(w, r.URL.Path)
 	}))
@@ -80,12 +76,6 @@ func TestPrivatePathPreviewStripsProviderHeadersAndChecksUpstream(t *testing.T) 
 		t.Fatalf("request headers leaked or app headers lost: %v", got.Header)
 	}
 
-	upstreamPort = "3000"
-	if w := serve(hn, httptest.NewRequest(http.MethodGet, "/preview/private-session/5174/", nil)); w.Code == http.StatusOK {
-		t.Fatal("injector serving another app was proxied")
-	}
-
-	upstreamPort = "5174"
 	if err := hn.db.Model(&sandboxschema.Sandbox{}).Where("name = ?", sandboxtest.LocalID("private-sandbox")).Update("name", sandboxtest.LocalID("next-generation")).Error; err != nil {
 		t.Fatal(err)
 	}

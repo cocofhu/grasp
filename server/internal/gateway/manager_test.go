@@ -31,7 +31,7 @@ func newInlineGW(t *testing.T) (*GatewayClient, *inlineGW) {
 	fg := &inlineGW{recs: map[string]map[string]any{}}
 	srv := httptest.NewServer(http.HandlerFunc(fg.handle))
 	t.Cleanup(srv.Close)
-	return NewGatewayClient(srv.URL, ""), fg
+	return fixtureRunnerClient(srv.URL, ""), fg
 }
 
 func (fg *inlineGW) endpoints() map[string]string {
@@ -111,13 +111,6 @@ func (fg *inlineGW) handle(w http.ResponseWriter, r *http.Request) {
 		}
 		content, _ := rec["logs"].(string)
 		enc(map[string]string{"content": content})
-	case len(parts) == 3 && parts[1] == "hosts" && r.Method == http.MethodGet:
-		rec := fg.recs[parts[0]]
-		if rec == nil {
-			http.Error(w, "not found", http.StatusNotFound)
-			return
-		}
-		enc(map[string]string{"address": "127.0.0.1:" + parts[2]})
 	default:
 		http.NotFound(w, r)
 	}

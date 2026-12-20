@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds the sandbox runtime bundle Grasp serves to every sandbox: the Go
-# programs (backend / ACP bridge, preview-inject, grasp-desktop), the bridge web
+# programs (backend / ACP bridge, grasp-desktop), the bridge web
 # assets, the desktop shell assets and the startup / service scripts. The
 # sandbox image only ships the environment plus
 # /grasp-bootstrap.sh, which fetches and installs this bundle.
@@ -17,7 +17,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 OUT="${1:-$ROOT/.devdata/sandbox-runtime}"
 SRC="${SANDBOX_SRC:-$ROOT/sandbox-gateway/sandbox}"
 ARCH="${GOARCH:-amd64}"
-SCRIPTS=(grasp-bootstrap.sh startup.sh preview-inject.sh vnc-preview.sh services.sh memory-cap.sh desktop-session.sh claude-env.sh git-credentials.py read-github-discussion.py retained-worktrees.py)
+SCRIPTS=(grasp-bootstrap.sh startup.sh vnc-preview.sh services.sh memory-cap.sh desktop-session.sh claude-env.sh git-credentials.py read-github-discussion.py retained-worktrees.py)
 
 STAGE="$(mktemp -d)"
 trap 'rm -rf "$STAGE"' EXIT
@@ -27,7 +27,6 @@ mkdir -p "$STAGE/bin" "$STAGE/share/backend" "$STAGE/scripts"
   cd "$SRC"
   export CGO_ENABLED=0 GOOS=linux GOARCH="$ARCH"
   go build -trimpath -buildvcs=false -ldflags="-s -w" -o "$STAGE/bin/backend" ./cmd/backend
-  go build -trimpath -buildvcs=false -ldflags="-s -w" -o "$STAGE/bin/preview-inject" ./cmd/preview-inject
   go build -trimpath -buildvcs=false -ldflags="-s -w" -o "$STAGE/bin/grasp-desktop" ./cmd/desktop
 )
 cp -R "$SRC/web" "$STAGE/share/backend/web"

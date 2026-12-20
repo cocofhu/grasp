@@ -405,7 +405,6 @@ table "session_preview_ports"
   column "healthy" type="numeric" nullable=true default=none
   column "host" type="TEXT" nullable=true default=none
   column "id" type="INTEGER" nullable=true default=none
-  column "injector_port" type="INTEGER" nullable=true default=none
   column "keepalive_p_id" type="INTEGER" nullable=true default=none
   column "kind" type="TEXT" nullable=true default="\"port\""
   column "label" type="TEXT" nullable=true default=none

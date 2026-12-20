@@ -165,7 +165,6 @@ func (p Launcher) boundEnv(agent LaunchAgent, backend clicatalog.Backend, env ma
 		return nil, err
 	}
 	track.mark(merged, envauth.EnvSourceCredential)
-	runtime.ApplyPreviewEnv(merged, agent.Capabilities)
 	track.mark(merged, envauth.EnvSourceSystem)
 	return merged, nil
 }

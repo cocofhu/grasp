@@ -36,7 +36,6 @@
     "internal/previewexpose",
     "internal/previewexpose/api",
     "internal/previewexpose/origin",
-    "internal/previewexpose/provider/direct",
     "internal/previewexpose/provider/none",
     "internal/previewexpose/provider/subdomain",
     "internal/prompts",

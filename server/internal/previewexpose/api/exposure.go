@@ -15,13 +15,11 @@ import (
 type Name string
 
 const (
-	Direct    Name = "direct"
 	Subdomain Name = "subdomain"
 	None      Name = "none"
 )
 
 const (
-	StrategyDirect    = string(Direct)
 	StrategySubdomain = string(Subdomain)
 	StrategyNone      = string(None)
 )

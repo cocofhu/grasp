@@ -138,36 +138,6 @@ func TestRuntimeBundleCurrentReload(t *testing.T) {
 	}
 }
 
-func TestRuntimeBundleState(t *testing.T) {
-	var nilBundle *RuntimeBundle
-	nilBundle.noteInstalled("x", "v")
-	nilBundle.forget("x")
-
-	r := NewRuntimeBundle("unused")
-	r.noteInstalled("", "v")
-	if r.upToDate("sb", "v") {
-		t.Fatal("unknown sandbox is not up to date")
-	}
-	r.noteInstalled("sb", "v")
-	if !r.upToDate("sb", "v") || r.upToDate("sb", "w") {
-		t.Fatal("upToDate mismatch")
-	}
-	if _, ok := r.begin("sb"); !ok {
-		t.Fatal("first begin should claim")
-	}
-	if _, ok := r.begin("sb"); ok {
-		t.Fatal("second begin should be refused while in flight")
-	}
-	r.end("sb", runtimeState{version: "v", backendPending: true})
-	if r.upToDate("sb", "v") {
-		t.Fatal("pending backend is not up to date")
-	}
-	r.forget("sb")
-	if st, _ := r.begin("sb"); st.version != "" {
-		t.Fatalf("forgotten state should be empty, got %+v", st)
-	}
-}
-
 func TestManagerCreateRuntimeURL(t *testing.T) {
 	prev := config.GetConfig()
 	t.Cleanup(func() { config.StoreConfig(prev) })
@@ -187,7 +157,7 @@ func TestManagerCreateRuntimeURL(t *testing.T) {
 	if m.Runtime() != rt {
 		t.Fatal("Runtime() accessor")
 	}
-	sb, err := m.Create(context.Background(), Spec{Name: "grasp-sb-rt", Env: map[string]string{BridgePasswordEnv: testBridgePassword}})
+	_, err := m.Create(context.Background(), Spec{Name: "grasp-sb-rt", Env: map[string]string{BridgePasswordEnv: testBridgePassword}})
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
@@ -208,10 +178,6 @@ func TestManagerCreateRuntimeURL(t *testing.T) {
 	if !ok || !bytes.Equal(got, data) {
 		t.Fatal("runtime bundle not served under the shared token")
 	}
-	if !rt.upToDate(sb.ID, testVersion('c')) {
-		t.Fatal("created sandbox should be recorded at the served version")
-	}
-
 	// Runtime plus ConfigHome share one token; SANDBOX_INJECT carries the Git catalog and config.
 	home := t.TempDir()
 	_ = os.WriteFile(filepath.Join(home, "mcp.json"), []byte(`{}`), 0o644)
@@ -261,7 +227,7 @@ func TestManagerCreateBootstrapSurvivesLostResponse(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "runtime.tgz")
 	writeRuntime(t, path, testVersion('a'), 1)
 	store := NewBundleStore()
-	mgr := NewManager(NewGatewayClient(server.URL, ""), ManagerOptions{
+	mgr := NewManager(fixtureRunnerClient(server.URL, ""), ManagerOptions{
 		InstallationID: testInstallationID,
 		InjectStore:    store, InjectAdvertise: "http://control", Runtime: NewRuntimeBundle(path),
 	})

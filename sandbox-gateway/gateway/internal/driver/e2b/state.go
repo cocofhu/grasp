@@ -33,11 +33,8 @@ type record struct {
 	Provider       Sandbox         `json:"provider"`
 	EnvdToken      string          `json:"envdToken"`
 	TrafficToken   string          `json:"trafficToken"`
-	RelayKey       string          `json:"relayKey"`
 	Phase          string          `json:"phase"`
 	CreatedAt      time.Time       `json:"createdAt"`
-	Ports          map[int]int     `json:"ports"`
-	Targets        map[int]int     `json:"targets"`
 	Secrets        []string        `json:"secrets"`
 	Profile        TemplateProfile `json:"profile"`
 }
@@ -58,7 +55,7 @@ type entry struct {
 func (d *Driver) statePath(id string) string { return filepath.Join(d.opts.StateDir, id+".json") }
 
 func (d *Driver) save(r *record) error {
-	r.Version, r.Owner = 2, d.opts.OwnerID
+	r.Version, r.Owner = 3, d.opts.OwnerID
 	r.EnvdToken, r.TrafficToken = r.Provider.EnvdAccessToken, r.Provider.TrafficAccessToken
 	data, err := json.Marshal(r)
 	if err != nil {
@@ -133,7 +130,7 @@ func (d *Driver) load() error {
 			return errors.New("cannot read E2B recovery record")
 		}
 		var r record
-		if json.Unmarshal(data, &r) != nil || r.Version != 2 || r.Owner != d.opts.OwnerID || !providerIDPattern.MatchString(r.ID) || f.Name() != r.ID+".json" {
+		if json.Unmarshal(data, &r) != nil || r.Version != 3 || r.Owner != d.opts.OwnerID || !providerIDPattern.MatchString(r.ID) || f.Name() != r.ID+".json" {
 			return errors.New("invalid E2B recovery record or owner mismatch")
 		}
 		if r.Provider.ID != "" && !d.owns(&r.Provider, r.ID) {
@@ -147,27 +144,11 @@ func (d *Driver) load() error {
 		default:
 			return errors.New("invalid E2B recovery phase")
 		}
-		for port, target := range r.Targets {
-			if !validTunnelPort(port) || !validTunnelPort(target) {
-				return errors.New("invalid E2B recovery port mapping")
-			}
-		}
-		for port, local := range r.Ports {
-			if !validTunnelPort(port) || local <= 0 || local > 65535 || r.Targets[port] == 0 {
-				return errors.New("invalid E2B recovery endpoint")
-			}
-		}
-		if (r.Phase == "running" || r.Phase == "paused" || r.Phase == "releasing") && (r.Provider.ID == "" || r.RelayKey == "" || r.TrafficToken == "" || r.EnvdToken == "") {
+		if (r.Phase == "running" || r.Phase == "paused" || r.Phase == "releasing") && (r.Provider.ID == "" || r.TrafficToken == "" || r.EnvdToken == "") {
 			return errors.New("incomplete private E2B recovery credentials")
 		}
 
 		r.Provider.EnvdAccessToken, r.Provider.TrafficAccessToken = r.EnvdToken, r.TrafficToken
-		if r.Ports == nil {
-			r.Ports = map[int]int{}
-		}
-		if r.Targets == nil {
-			r.Targets = map[int]int{}
-		}
 		// An interrupted create never completed gateway readiness. Retire it
 		// rather than exposing a partially configured guest after restart.
 		if r.Phase == "creating" {
@@ -178,6 +159,6 @@ func (d *Driver) load() error {
 	return nil
 }
 
-func handle(r *record, endpoints map[int]string, status driver.Status) *driver.Handle {
-	return &driver.Handle{ID: r.ID, Name: r.Provider.ID, CreatedAt: r.CreatedAt, Status: status, Endpoints: endpoints}
+func handle(r *record, status driver.Status) *driver.Handle {
+	return &driver.Handle{ID: r.ID, Name: r.Provider.ID, CreatedAt: r.CreatedAt, Status: status}
 }

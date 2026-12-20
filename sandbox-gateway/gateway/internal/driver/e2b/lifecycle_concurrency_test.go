@@ -61,9 +61,6 @@ func readLifecycleJournal(t *testing.T, d *Driver, id string) []byte {
 // would observe it. Only the fixture provider and private journal are changed.
 func replaceRetiredEntry(t *testing.T, d *Driver, f *lifecycleProvider, old *entry) *entry {
 	t.Helper()
-	if err := d.tunnels.Close(old.record.Provider.ID); err != nil {
-		t.Fatal(err)
-	}
 	f.mu.Lock()
 	wire := *f.sandboxes[old.record.Provider.ID]
 	delete(f.sandboxes, old.record.Provider.ID)
@@ -75,8 +72,6 @@ func replaceRetiredEntry(t *testing.T, d *Driver, f *lifecycleProvider, old *ent
 	f.mu.Unlock()
 	current := &entry{record: old.record}
 	current.record.Provider = wire.sandbox()
-	current.record.Ports = maps.Clone(old.record.Ports)
-	current.record.Targets = maps.Clone(old.record.Targets)
 	current.record.Phase = "running"
 	current.mu.Lock()
 	defer current.mu.Unlock()

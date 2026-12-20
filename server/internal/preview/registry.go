@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 
@@ -28,7 +27,6 @@ type Runtime interface {
 	ContainerIP(context.Context, string) (string, error)
 	ConnectionID(string) (string, error)
 	HostForPort(context.Context, string, int) (string, error)
-	PublishPort(context.Context, string, int) (string, error)
 	Status(context.Context, string) string
 	ExecScript(context.Context, string, time.Duration, string, string) (string, error)
 	ArtifactReader(context.Context, string) (func(context.Context, string) (io.ReadCloser, error), error)
@@ -44,9 +42,7 @@ type Service struct {
 
 // Options supplies the owners of preview inputs and optional desktop support.
 type Options struct {
-	// ServerProxy handles application routing and HTML injection at the edge.
-	ServerProxy bool
-	Agents      agentapi.Getter
+	Agents agentapi.Getter
 
 	Sessions       conversationapi.PreviewSessions
 	ShowDesktopURL func(ctx context.Context, sandboxName, ip, url string) error
@@ -70,7 +66,7 @@ func (s *Service) ReplacePreview(rec previewapi.PreviewPort) error {
 	row := previewschema.SessionPreviewPort{
 		SessionID: rec.SessionID,
 		Kind:      rec.Kind, Port: rec.Port, ExternalURL: rec.URL, Label: rec.Label,
-		ProxyURL: rec.ProxyURL, SandboxName: rec.SandboxName, Host: rec.Host, InjectorPort: rec.InjectorPort,
+		ProxyURL: rec.ProxyURL, SandboxName: rec.SandboxName, Host: rec.Host,
 		ExposeStrategy: strings.TrimSpace(rec.ExposeStrategy), ExposeKey: exposeKey, Healthy: rec.Healthy,
 		KeepalivePID: rec.KeepalivePID, RegisteredAt: rec.RegisteredAt,
 	}
@@ -93,14 +89,6 @@ func (s *Service) ReplacePreview(rec previewapi.PreviewPort) error {
 // ActivePreview returns the session's registration, or nil when none.
 func (s *Service) ActivePreview(sessionID string) (*previewapi.PreviewPort, error) {
 	return s.findPreview(s.db.Where("session_id = ?", sessionID))
-}
-
-// ActivePreviewForSandbox returns the sole owner of the shared injector.
-func (s *Service) ActivePreviewForSandbox(sandboxName string) (*previewapi.PreviewPort, error) {
-	if strings.TrimSpace(sandboxName) == "" {
-		return nil, nil
-	}
-	return s.findPreview(s.db.Where("sandbox_name = ? AND injector_port > 0", sandboxName))
 }
 
 // PreviewByExposeKey looks up the active preview registration bound to an inbound expose key.
@@ -128,7 +116,7 @@ func (s *Service) findPreview(q *gorm.DB) (*previewapi.PreviewPort, error) {
 	return &previewapi.PreviewPort{
 		SessionID: row.SessionID, Kind: row.Kind,
 		Port: row.Port, URL: row.ExternalURL, Label: row.Label,
-		ProxyURL: row.ProxyURL, SandboxName: row.SandboxName, Host: row.Host, InjectorPort: row.InjectorPort,
+		ProxyURL: row.ProxyURL, SandboxName: row.SandboxName, Host: row.Host,
 		ExposeStrategy: row.ExposeStrategy, ExposeKey: exposeKey, Healthy: row.Healthy,
 		KeepalivePID: row.KeepalivePID, RegisteredAt: row.RegisteredAt,
 	}, nil
@@ -219,10 +207,7 @@ func (s *Service) PreviewConnection(sandboxName string) (string, bool) {
 	return connID, true
 }
 
-// PreviewUpstream resolves the reachable base URL (http://host:hostPort) for an
-// in-sandbox app port via the gateway. The gateway publishes app ports on
-// ephemeral host ports, so the platform must ask it for the address rather than
-// dialing the container port directly. Empty/ok=false when unresolved.
+// PreviewUpstream resolves an application on the current Runtime.
 func (s *Service) PreviewUpstream(ctx context.Context, sandboxName string, port int) (string, bool) {
 	if s.mgr == nil || sandboxName == "" || port <= 0 {
 		return "", false
@@ -241,25 +226,7 @@ func (s *Service) DirectPreview(sessionID string) bool {
 	return ok && caps.CanPreview()
 }
 
-// EnsurePublishedPort asks the gateway to map port onto the K8s Service/LB
-// (no-op / not found on Docker after create). Returns http://host:port.
-func (s *Service) EnsurePublishedPort(ctx context.Context, sandboxName string, port int) (string, bool) {
-	if s.mgr == nil || sandboxName == "" || port <= 0 {
-		return "", false
-	}
-	addr, err := s.mgr.PublishPort(ctx, sandboxName, port)
-	if err != nil || strings.TrimSpace(addr) == "" {
-		return "", false
-	}
-	return "http://" + addr, true
-}
-
-// ProbeHTTPPort reports whether the preview is actually reachable the way the
-// reverse proxy reaches it: an HTTP request from the platform to the gateway-
-// published app address. Probing that path — rather than an in-container curl
-// to 127.0.0.1 — makes "healthy" reflect real reachability: an app bound only
-// to loopback would refuse the proxy's connection, which would otherwise report
-// healthy=true and then 502 with a blank iframe.
+// ProbeHTTPPort checks the application through the current Runtime.
 func (s *Service) ProbeHTTPPort(ctx context.Context, sandboxName string, port int) bool {
 	if s.mgr == nil || sandboxName == "" || port <= 0 {
 		return false
@@ -268,16 +235,16 @@ func (s *Service) ProbeHTTPPort(ctx context.Context, sandboxName string, port in
 		return false
 	}
 	base, ok := s.PreviewUpstream(ctx, sandboxName, port)
-	return ok && probePreviewHTTP(ctx, base, 0)
+	return ok && probePreviewHTTP(ctx, base)
 }
 
 // previewProbeClient judges only the first hop: an app that redirects "/" to
-// a login page is healthy, and the injector marker is on that first response.
+// a login page is healthy.
 var previewProbeClient = &http.Client{
 	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 }
 
-func probePreviewHTTP(ctx context.Context, base string, wantUpstream int) bool {
+func probePreviewHTTP(ctx context.Context, base string) bool {
 	reqCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 	req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, base+"/", nil)
@@ -292,98 +259,17 @@ func probePreviewHTTP(ctx context.Context, base string, wantUpstream int) bool {
 	// Any HTTP response means the proxy's dial will succeed; the proxy passes
 	// non-2xx through unchanged (only a failed dial becomes 502), so a reachable
 	// server — whatever its status — counts as healthy.
-	return wantUpstream == 0 || resp.Header.Get(injectUpstreamHeader) == strconv.Itoa(wantUpstream)
+	return true
 }
 
 // ProbeRegisteredPort checks the registered transport and resolves its current address.
 func (s *Service) ProbeRegisteredPort(ctx context.Context, rec previewapi.PreviewPort) (string, bool) {
-	port, want := rec.Port, 0
-	if rec.InjectorPort > 0 {
-		port, want = rec.InjectorPort, rec.Port
-	}
-	if base, ok := s.PreviewUpstream(ctx, rec.SandboxName, port); ok {
-		return base, probePreviewHTTP(ctx, base, want)
+	if base, ok := s.PreviewUpstream(ctx, rec.SandboxName, rec.Port); ok {
+		return base, probePreviewHTTP(ctx, base)
 	}
 	return "", false
 }
 
-// The command marker prevents launching a second injector when the runtime
-// script is missing or does not implement the switch operation.
-const injectScript = "/usr/local/bin/preview-inject.sh"
-
-// SwitchInjectUpstream asks the sandbox injector to serve the app on port
-// behind PREVIEW_PORT (`preview-inject.sh set-upstream`).
-func (s *Service) SwitchInjectUpstream(ctx context.Context, sandboxName string, port int) (previewapi.InjectSwitch, error) {
-	if s.mgr == nil || sandboxName == "" || port <= 0 {
-		return previewapi.InjectSwitch{}, fmt.Errorf("sandbox not available")
-	}
-	if s.opts.ServerProxy {
-		return previewapi.InjectSwitch{}, nil
-	}
-	script := fmt.Sprintf(`s=%s
-if [ ! -x "$s" ] || ! grep -q '^# grasp:set-upstream' "$s"; then
-  echo result=%s
-  exit 0
-fi
-exec "$s" set-upstream %d
-`, injectScript, previewapi.InjectUnsupported, port)
-	out, err := s.mgr.ExecScript(ctx, sandboxName, 15*time.Second, "bash", script)
-	if err != nil {
-		return previewapi.InjectSwitch{}, fmt.Errorf("set-upstream: %w: %s", err, lastNonEmptyLine(out))
-	}
-	return parseInjectSwitch(out)
-}
-
-// injectResultKey identifies a field in the injector response.
-//
-//grasp:enum
-type injectResultKey string
-
-const (
-	injectResultKeyResult      injectResultKey = "result"
-	injectResultKeyPreviewPort injectResultKey = "preview_port"
-)
-
-// parseInjectSwitch reads the last "result=<status> preview_port=<n>" line.
-func parseInjectSwitch(out string) (previewapi.InjectSwitch, error) {
-	lines := strings.Split(out, "\n")
-	for i := len(lines) - 1; i >= 0; i-- {
-		line := strings.TrimSpace(lines[i])
-		if !strings.HasPrefix(line, "result=") {
-			continue
-		}
-		var res previewapi.InjectSwitch
-		for _, f := range strings.Fields(line) {
-			k, v, _ := strings.Cut(f, "=")
-			switch k {
-			case string(injectResultKeyResult):
-				res.Result = v
-			case string(injectResultKeyPreviewPort):
-				res.PreviewPort, _ = strconv.Atoi(v)
-			}
-		}
-		return res, nil
-	}
-	return previewapi.InjectSwitch{}, fmt.Errorf("set-upstream: no result line: %s", lastNonEmptyLine(out))
-}
-
-// ProbeInjectUpstream requests PREVIEW_PORT the way reviewers do and checks
-// the injector's X-Grasp-Upstream header names want, so a stale app still on
-// PREVIEW_PORT cannot pass for the switched one.
-func (s *Service) ProbeInjectUpstream(ctx context.Context, sandboxName string, previewPort, want int) bool {
-	if s.mgr == nil || sandboxName == "" || previewPort <= 0 || want <= 0 {
-		return false
-	}
-	base, ok := s.PreviewUpstream(ctx, sandboxName, previewPort)
-	return ok && probePreviewHTTP(ctx, base, want)
-}
-
-// injectUpstreamHeader mirrors previewinject.UpstreamHeader in the sandbox.
-const injectUpstreamHeader = "X-Grasp-Upstream"
-
-// ShowPreviewOnDesktop puts the app at http://127.0.0.1:<port>/ on the
-// sandbox desktop in the background, so whoever opens the VNC preview sees it
-// on the same screen the Agent's browser drives.
 func (s *Service) ShowPreviewOnDesktop(sandboxName string, port int) {
 	if s.opts.ShowDesktopURL == nil || sandboxName == "" || port <= 0 {
 		return

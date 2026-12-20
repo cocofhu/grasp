@@ -24,8 +24,7 @@ type ResidentView struct {
 	// Endpoints are user-visible host:port addresses. GetView only returns
 	// session/ide/ssh; CDP/noVNC (9222/6080) are internal and never included.
 	// List leaves this nil so JSON omits the field.
-	Endpoints         map[string]string `json:"endpoints,omitempty"`
-	EndpointTransport string            `json:"endpointTransport,omitempty"`
+	Endpoints map[string]string `json:"endpoints,omitempty"`
 }
 
 // PublicView projects the public fields of the sandbox record and its live status.
@@ -38,7 +37,7 @@ func (v ResidentView) PublicView() sandboxapi.View {
 		CleanupPending: v.CleanupPending, DestroyAt: v.DestroyAt, CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt,
 		ContainerStatus: string(v.ContainerStatus), Busy: v.Busy, Connected: v.Connected,
 		HasCodeServer: v.HasCodeServer, HasACP: v.HasACP, Password: v.Password,
-		Endpoints: v.Endpoints, EndpointTransport: v.EndpointTransport,
+		Endpoints: v.Endpoints,
 	}
 }
 

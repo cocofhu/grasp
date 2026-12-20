@@ -29,12 +29,13 @@ require_digest SANDBOX_IMAGE
 # It is generated automatically and deliberately omitted from smoke evidence.
 GRASP_DOCTOR_TOKEN="${GRASP_DOCTOR_TOKEN:-$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')}"
 export GRASP_DOCTOR_TOKEN
-SANDBOX_GATEWAY_API_KEY="${SANDBOX_GATEWAY_API_KEY:-grasp-local-demo}"
-export SANDBOX_GATEWAY_API_KEY
 
 GRASP_LOCALDATA_DIR="$(mktemp -d /tmp/grasp-smoke-XXXXXXXX)"
 project="$(basename "$GRASP_LOCALDATA_DIR" | tr '[:upper:]' '[:lower:]')"
 export GRASP_LOCALDATA_DIR
+GRASP_RUNNER_SECRET="$(openssl rand -hex 32)"
+export GRASP_RUNNER_SECRET
+bash scripts/runner-tls.sh "$GRASP_LOCALDATA_DIR/link-tls"
 export GRASP_DB_DRIVER=sqlite SBGW_DB_DRIVER=sqlite GRASP_DB_DSN= SBGW_DB_DSN=
 
 compose() {

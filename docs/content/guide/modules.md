@@ -128,7 +128,7 @@ keywords: [模块, modules, 包, package, server/internal, conversationops, runt
 | --- | --- |
 | `manager.go` | `Manager` 通过 sandbox-gateway 创建和销毁沙箱，定义沙箱规格、仓库和 Git 凭据 |
 | `gateway.go`、`gateway_connections.go` | 网关客户端和命名连接。已有沙箱的 ID 记录所属连接，修改默认网关不会改变它们的绑定 |
-| `gateway_bridge.go` | `gateway` 传输模式下的本地监听器，让现有的 HTTP、WebSocket 和 SSH 调用经网关的 v2 通道到达沙箱 |
+| `gateway_bridge.go` | 把本地客户端连接转接到 Runtime 具名流 |
 | `acp/` | WSP/1 会话客户端：发起回合、在回合中插入引导消息、重启后重新接上进行中的回合，识别连接中断和 Agent 长时间无响应 |
 | `ssh.go`、`runtime_ensure.go` | SSH 连接；检查运行中的沙箱的运行时包版本，不一致时推送并按需重启服务 |
 | `confighome/`、`inject_bundle.go` | 为所选 CLI 生成配置目录（MCP、规则、技能等），打成短时可下载的配置包供沙箱启动时注入 |
@@ -192,7 +192,7 @@ keywords: [模块, modules, 包, package, server/internal, conversationops, runt
 
 ## 沙箱内 backend 与运行时 {#sandbox}
 
-代码位于 `sandbox-gateway/sandbox/`，相关 Go 程序随运行时包下发。`cmd/backend` 是监听 `8765` 端口的 ACP 桥接服务；`cmd/preview-inject` 是直连预览的 HTML 注入进程；`cmd/desktop` 用于桌面镜像。
+`sandbox-gateway/sandbox/cmd/backend` 启动项目服务并主动连接 Server。
 
 `backend` 从上到下的调用链：
 

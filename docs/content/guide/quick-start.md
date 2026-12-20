@@ -17,7 +17,7 @@ keywords: [安装, 自托管, start.sh, Docker, 登录, doctor]
 
 ## 启动发布镜像 {#start}
 
-发布版 Compose 配置默认使用宿主机网络，Grasp 服务与 Docker 网关会在所有网络接口上分别监听 `8080` 和 `8899` 端口。仅限本机评估时，请通过防火墙或安全组限制这两个端口的访问来源。
+Server 默认使用 8080 提供网页，以 18443 提供机器连接。请按访问范围限制端口。
 
 ```bash
 git clone https://github.com/cocofhu/grasp.git
@@ -31,7 +31,7 @@ cd grasp
 
 ```bash
 curl -fsS http://localhost:8080/api/health
-curl -fsS http://localhost:8899/healthz
+docker compose -f compose.release.yaml exec -T runner /usr/local/bin/sandbox-gateway -healthcheck
 ```
 
 首次创建沙箱时，网关会按需拉取沙箱镜像；如需提前拉取以缩短首次启动耗时，可执行 `./start.sh pull`。服务就绪后，继续阅读[首次运行](/guide/first-run/)完成模型与 Agent 配置。

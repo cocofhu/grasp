@@ -206,17 +206,13 @@ WebSocket 使用 JSON 帧。用户发送的正文保持原样，浏览器工具�
 
 ### 4.2 运行时包(参考实现)
 
-参考实现的镜像只含环境与启动器 `/grasp-bootstrap.sh`;`startup.sh`、`backend`、`preview-inject`
+参考实现的镜像只含环境与启动器 `/grasp-bootstrap.sh`;`startup.sh`、`backend`
 等逻辑打成运行时包(`scripts/build-sandbox-runtime.sh`),由平台下发:
 
 - 启动:平台设 `GRASP_RUNTIME_URL`(鉴权头复用 `SANDBOX_INJECT_HEADERS`)。容器入口 `grasp-bootstrap.sh fetch`
   下载、校验(MANIFEST 的 `version` = 内容 sha256、`arch`、`min_image` ≤ `/etc/grasp-image-level`)后安装到
   `/opt/grasp-runtime/<version>`,切换 `current` 软链并 exec `current/scripts/startup.sh`。未设置时失败退出。
-- 热更新:平台经 SSH 执行 `grasp-bootstrap.sh install-stdin`(包从 stdin 读),再执行
-  `/opt/grasp-runtime/current/scripts/services.sh restart preview-inject` 与 `restart backend --if-idle`。
-- 退出码契约:`grasp-bootstrap.sh` 0 成功 · 1 失败 · 2 用法错误 · 4 镜像版本不够(需重建镜像);
-  `services.sh` 3 = backend 忙(有进行中的轮次、排队的 prompt 或已连接的 `/ws` 客户端),稍后重试。
-- `GET /api/runtime/busy`:只接受回环来源,注册在登录鉴权之前;返回 `{"busy":bool,"reason":"turn:<chat>|queue:<chat>|clients:<chat>"}`。
+- Runtime 从环境中读取资源池、实例标识、专用凭据和 Server 地址，主动注册。Server 从具名流读取运行状态。
 
 ## 5. 预览桌面能力(可选,应用预览)
 
@@ -279,70 +275,9 @@ http://127.0.0.1:<port>/
 仍须监听 `0.0.0.0:<port>`(不能只绑 loopback),否则代理 502 —— 这与预览桌面的
 loopback 导航是两条路径,互不替代。
 
-### 5.5 直连预览 HTML 注入(可选,`PREVIEW_DIRECT`)
+### 预览页面
 
-IP 直连预览只在新标签页打开 `http://<sandbox-ip>:$PREVIEW_PORT/`,Grasp 页面不再
-iframe 内嵌它。跨源页面无法由 Grasp 注入脚本,参考实现在**沙箱内**做入站 HTML 注入,
-不改网关发布面、不改应用监听口、不加 `<base>`:
-
-- 平台注入 `PREVIEW_DIRECT=1`、`PREVIEW_PORT`。自动注入开启时
-  `PREVIEW_PICK_SCRIPT_URL=/__grasp/preview-pick.js`(同域相对路径)。
-  `PREVIEW_AUTO_INJECT=0` 时不启动注入。
-- `startup.sh` 后台执行 `preview-inject.sh`:先让 `preview-inject` 听 `17980`,
-  再在自有 nat 链 `APPROVING-PREVIEW` 上
-  `REDIRECT --dport $PREVIEW_PORT --to-ports 17980`。
-- 注入层在 `/__grasp/preview-pick.js` 直接返回脚本,HTML 插入同域
-  `<script src="/__grasp/preview-pick.js">`。不得注入
-  `http://localhost:8080/preview-pick.js`:审批人浏览器 origin 是
-  `http://IP:PREVIEW_PORT/`,打不开 Grasp 的 loopback。
-- 注入层同时在 `/__grasp/live-overlay.js` 返回 **Live 实时变体**覆盖层。抽屉就绪后按预览配置发
-  `{type:'grasp-embed:live-caps', enabled}`;`enabled` 时 `preview-pick.js` 从自身目录按需加载它,
-  操作条出现「Live」按钮。页面 ⇄ 抽屉消息:`grasp-embed:live`(页面发起的请求 `{op, sid, reqId, …}`,
-  或视图同步 `{op:'state', sid, current, mode}`)、`grasp-embed:live-ack`、`grasp-embed:live-sessions`、
-  `grasp-embed:live-cmd`(对话卡片驱动页面)。变体由 Agent 写进源码(`data-grasp-live` /
-  `data-grasp-variant` 标记),经 HMR 渲染,注入层不改写任何业务内容。
-- 注入层同时在 `/__grasp/page-control.js` 返回页面操作执行器。用户在抽屉里打开
-  「允许 Agent 操作页面」后,`preview-pick.js` 才按需加载它(与自身同目录),
-  不注入到 HTML。两份脚本都由 `server/internal/handlers` 下的同名文件同步。
-- 脚本在页内画 Pick 操作条(Shadow DOM)。没有对话抽屉时,点选暂存在页内
-  (最多 20 条,存 `sessionStorage`,同标签页整页跳转后仍在)。
-- **对话抽屉**:Grasp 打开预览时在片段里带一次性票据
-  `#__grasp_embed&sessionId=<sessionId>&ticket=<ticket>&theme=<dark|light>&lang=<zh-CN|en>`(票据 60 秒,只能兑换一次;
-  `theme` / `lang` 是打开时 Grasp 的主题和界面语言)。
-  脚本读到后立即从地址栏去掉,再请求同域 `GET /__grasp/embed-origin?ticket=&sessionId=`。
-  注入层通过会话端点的 `/embed-origin` 校验票据。共享项目运行时通过 Grasp 的
-  `GET /embed-api/origin/<sessionId>?ticket=<ticket>` 校验。查询不消耗票据。
-  只在 Grasp 确认票据属于所请求会话时返回 `{origin, sessionId, kind}`。
-  校验失败时返回 404。抽屉只使用平台校验过的
-  结果,不信 URL。
-- 抽屉是 Shadow DOM 里右侧的 iframe:`<origin>/embed/sessions/<sessionId>/chat#ticket=<ticket>&theme=<theme>`。
-  该页用票据换对话凭证后存在自己的 `localStorage`;`{origin, sessionId, open, theme, lang}` 存在应用页的
-  `localStorage`(不含票据)。同一浏览器里整页跳转、新标签和关掉再打开同一地址都会用已存凭证重建抽屉。
-- **直接打开预览地址**:地址栏没有票据、也没有同一浏览器里仍有效的抽屉凭证时,不建抽屉,也不会自己去要票据。
-  右下角「取点」「对话」照常显示但禁用,悬停提示从 Grasp 预览页重新打开。票据只由登录后的 Grasp 在点击地址或
-  「新标签打开」时签发。抽屉凭证失效(过期、撤销)时向页面发 `{type:'grasp-embed:session', ok:false}`,
-  页面同样置灰两个按钮并收起抽屉。
-- 抽屉就绪后发 `grasp-embed:ready`(仅认 `source` 为抽屉 iframe 且 `origin` 相符);之后每次
-  点选以 `{type:'grasp-embed:pick', payload:{selector, tagName, text(≤120), outerHTML(≤1024), url}}`
-  发往抽屉 origin,页内不留列表。就绪前的点选和抽屉出现前暂存的点选排队补发。
-- 抽屉标题栏可切换深/浅色:操作条和抽屉一起换,并向抽屉发 `{type:'grasp-embed:theme', theme}`
-  (就绪时也发一次)。抽屉页只跟随显示,不改用户在 Grasp 里保存的主题。
-- 语言反过来由抽屉决定:就绪时和 Grasp 界面语言变化时,抽屉向页面发 `{type:'grasp-embed:lang', lang}`,
-  操作条和 Live 浮层随之切换中英文。没有收到时依次用片段里的 `lang`、已存的抽屉记录、浏览器语言。
-- 对改写的 HTML,注入层保留 CSP 响应头和页面内的 CSP `<meta>`。新增许可限于预览脚本、
-  带 nonce 的 Grasp 样式、同域 `/__grasp/embed-origin` 和Grasp 的 `/embed/sessions/` iframe 路径。
-  浏览器所用的 Grasp 域由票据校验。应用的 `frame-ancestors` 等指令及报告策略继续生效。
-  CSP 响应头含 `sandbox` 或有效策略明确禁用脚本时,注入层跳过该 HTML。
-- 回环(应用 ← 注入进程)走 OUTPUT,不进 PREROUTING,不会环。
-- 注入进程**不得**听 `PREVIEW_PORT`(平台 `set_preview` 的监听检查按该口找应用进程)。
-- 进程挂了必须拆规则或立刻拉起:箱外 `ProbeHTTPPort` 打的是发布口,会走 REDIRECT;
-  规则在而进程死 = 应用其实活着也会探失败。上游不可达时注入层不写 HTTP 状态
-  (避免探活把 502 当成健康)。
-- 只改 `text/html`; WebSocket `101` / 非 HTML 原样转发;保留 `Host`;不改 `Location`。
-- 已知限制:明文 HTTP; brotli 响应不改写; CSP nonce / `strict-dynamic` 仍可能挡脚本;
-  仅 IPv4 `iptables`; 只覆盖 `PREVIEW_PORT`。无 `iptables` / 非 privileged 时跳过。
-- 注入层未运行时(如 `PREVIEW_AUTO_INJECT=0`),Agent 在 HTML 入口手写
-  `<script src="$PREVIEW_PICK_SCRIPT_URL"></script>` 兜底。
+应用监听沙箱回环端口。Server 校验会话与预览登记，通过 Runtime 访问应用，在页面响应中加入元素选择脚本。独立预览域名由 Server 提供专属的脚本与抽屉票据入口。
 
 ### 5.4 生命周期
 
@@ -377,6 +312,5 @@ browser 模式,并把原因写进 `/run/grasp-desktop/state`。
 | 会话 | ACP agent 经 backend 桥接(ACP/JSON-RPC) |
 | IDE | `code-server`(8744) |
 | 预览桌面 | `vnc-preview.sh`(Xvfb + Chromium + x11vnc + websockify),始终启动;桌面镜像另起 `desktop-session.sh` |
-| 直连预览注入 | `preview-inject` + `preview-inject.sh`;`PREVIEW_DIRECT=1` |
 | 运行时包 | `grasp-bootstrap.sh`(镜像)+ `scripts/build-sandbox-runtime.sh` 产物(平台下发);`services.sh` 管理常驻服务 |
 | 鉴权密钥 | `CURSOR_API_KEY`、`GITLAB_TOKEN` 等仅参考实现需要 |

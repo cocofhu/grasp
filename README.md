@@ -65,7 +65,7 @@ The development command builds the checked-out source. Once it is up, use these 
 | --- | --- |
 | Web UI / API | <http://localhost:8080> |
 | API health | <http://localhost:8080/api/health> |
-| Gateway health | <http://localhost:8899/healthz> |
+| Runner | `docker compose -f compose.release.yaml exec runner /usr/local/bin/sandbox-gateway -healthcheck` |
 
 The sandbox runtime image is pulled when the first sandbox is created, or ahead of time with `./start.sh pull`.
 

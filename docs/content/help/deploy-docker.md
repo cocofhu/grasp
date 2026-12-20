@@ -17,7 +17,7 @@ Docker 驱动适用于单台 Linux 主机：Grasp 与沙箱网关同机运行，
 
 - 一台 Linux amd64 主机，已安装 Git、Docker Engine 与 Compose v2，部署账号具备访问 Docker socket 的权限。
 - 已准备域名、TLS 反向代理及容量充足的持久磁盘。
-- Grasp 与沙箱网关使用 `network_mode: host`，需确保默认端口 `8080` 与 `8899` 未被占用。
+- Server 的应用端口和机器连接端口默认分别为 8080 和 18443。
 - 网关挂载 `/var/run/docker.sock`，沙箱以 `privileged` 权限运行以支持 Docker-in-Docker。由于 Docker socket 权限等同宿主机管理员，该主机仅应运行受信任的工作负载。
 
 ## 1. 准备部署配置 {#config}
@@ -35,7 +35,7 @@ umask 077
 首次部署时生成网关 API Key 与凭据加密主密钥。`GRASP_SECRETS_KEY` 一经设定切勿更换，否则已保存的凭据将无法解密：
 
 ```bash
-openssl rand -hex 32       # SANDBOX_GATEWAY_API_KEY
+openssl rand -hex 32       # GRASP_RUNNER_SECRET
 openssl rand -base64 32    # GRASP_SECRETS_KEY
 ```
 
@@ -46,8 +46,8 @@ GRASP_IMAGE=ghcr.io/cocofhu/grasp:5.2.0
 SANDBOX_GATEWAY_IMAGE=ghcr.io/cocofhu/sandbox-gateway:5.2.0
 SANDBOX_IMAGE=ghcr.io/cocofhu/universal-sandbox:5.2.0
 GRASP_PORT=8080
-GRASP_GATEWAY_PORT=8899
-SANDBOX_GATEWAY_API_KEY=REPLACE_WITH_GENERATED_GATEWAY_KEY
+GRASP_LINK_TLS_PORT=18443
+GRASP_RUNNER_SECRET=REPLACE_WITH_GENERATED_GATEWAY_KEY
 GRASP_SECRETS_KEY=REPLACE_WITH_GENERATED_BASE64_KEY
 GRASP_TRUSTED_PROXIES=127.0.0.1,::1
 GRASP_PUBLIC_ADVERTISE=https://grasp.example.com
@@ -65,7 +65,7 @@ GRASP_MCP_ADVERTISE=http://10.20.30.10:8080
 | --- | --- |
 | `GRASP_PUBLIC_ADVERTISE` | 浏览器访问 Grasp 的对外地址（含协议及非默认端口） |
 | `GRASP_MCP_ADVERTISE` | **沙箱内部**可访问的 Grasp 地址，用于拉取运行时包、调用 MCP 及回连服务；注意容器内的 `127.0.0.1` 指向容器自身 |
-| Grasp → 网关 | 同机访问 `http://127.0.0.1:8899`，两端 API Key 一致 |
+| Runner / Runtime → Server | `https://host.docker.internal:18443` |
 | 沙箱 → 内网 | 容器 DNS、Docker 网络路由、宿主机转发及目标服务 ACL 均需放行 |
 
 反向代理对外终止 HTTPS 并转发至 `8080`，须保留原始 Host（含端口，如 Nginx 中的 `proxy_set_header Host $http_host`）、透传 WebSocket Upgrade 并调大长连接超时。应用预览通过 `/preview/...` 代理，无需额外配置预览域名。请在宿主机防火墙中限制 `8080` 仅允许反向代理与沙箱回连，切勿向公网暴露 Docker socket、沙箱网关、CDP 或 noVNC 端口。
@@ -79,12 +79,13 @@ grasp_compose=(docker compose --project-name grasp \
   --env-file "$grasp_deploy_dir/production.env" \
   -f compose.release.yaml -f "$grasp_deploy_dir/compose.production.yaml")
 "${grasp_compose[@]}" config --quiet
+bash scripts/runner-tls.sh .localdata/link-tls
 "${grasp_compose[@]}" pull
 docker pull ghcr.io/cocofhu/universal-sandbox:5.2.0
 "${grasp_compose[@]}" up -d
 "${grasp_compose[@]}" ps
 curl --fail --silent http://127.0.0.1:8080/api/health
-curl --fail --silent http://127.0.0.1:8899/healthz
+"${grasp_compose[@]}" exec -T runner /usr/local/bin/sandbox-gateway -healthcheck
 ```
 
 服务就绪后签发一次性安装码，在登录页填写安装码、用户名与密码创建首位管理员：
@@ -112,7 +113,7 @@ curl --connect-timeout 5 --max-time 15 -I https://git.internal.example.com
 
 | 现象 | 优先排查 |
 | --- | --- |
-| 网关返回 `401` | 两端 API Key 一致性、`gateway` 传输模式配置 |
+| Runner | `GRASP_RUNNER_SECRET`, `GRASP_LINK_TLS_PORT`, `tls.crt` |
 | 多人并发登录返回 `429` | `GRASP_TRUSTED_PROXIES` 与代理写入的客户端 IP 头 |
 | 容器反复退出、运行时下载失败 | 网关与沙箱日志，以及沙箱至 `GRASP_MCP_ADVERTISE` 的 DNS、路由与 TLS |
 | 页面正常，终端、IDE 或 noVNC 断连 | 反向代理的 WebSocket 透传、长连接超时与 Host 透传 |

@@ -19,6 +19,8 @@ import shutil
 import signal
 import socket
 import subprocess
+
+from runner_fixture import remove_test_guests, runner_environment
 import tempfile
 import time
 import urllib.error
@@ -116,7 +118,7 @@ class E2E:
         self.data = Path(tempfile.mkdtemp(prefix='grasp-agent-e2e-'))
         self.base = f'http://127.0.0.1:{free_port()}'
         self.processes, self.handles, self.sessions, self.cases = [], [], [], []
-        self.gateway, self.gateway_key = None, 'agent-e2e-'+secrets.token_hex(12)
+        self.pool, self.runner_key = None, secrets.token_hex(32)
         self.client = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
         self.tools = json.loads((HERE/'agent-e2e-matrix.json').read_text())['tools']
         self.groups = {}
@@ -172,13 +174,13 @@ class E2E:
         env = {key: value for key, value in os.environ.items() if key in ['PATH', 'HOME', 'LANG', 'LC_ALL', 'TMPDIR', 'TZ', 'DOCKER_HOST']}
         self.launch(['node', str(HERE/'mock-agent-model.mjs'), '--listen', '0.0.0.0', '--port', str(model_port), '--report-file', str(self.output/'model-report.json')], env, 'model')
         self.wait(lambda: self.request('/health', base=self.model), 'mock model')
-        self.gateway = f'http://127.0.0.1:{free_port()}'
-        gateway_env = {**env, 'SBGW_LISTEN': self.gateway.removeprefix('http://'), 'SBGW_DB_PATH': str(self.data/'gateway.db'), 'SBGW_DRIVER': 'docker', 'SBGW_DOCKER_IMAGE': self.args.sandbox_image, 'SBGW_API_KEYS': self.gateway_key}
+        runner = runner_environment(self.data, self.runner_key, free_port(), env)
+        self.pool = runner['GRASP_RUNNER_ID']
+        gateway_env = {**env, **runner, 'SBGW_DB_PATH': str(self.data/'gateway.db'), 'SBGW_DRIVER': 'docker', 'SBGW_DOCKER_IMAGE': self.args.sandbox_image}
         self.launch([str(Path(self.args.gateway).resolve())], gateway_env, 'gateway')
-        self.wait(lambda: self.request('/healthz', base=self.gateway) is not None, 'sandbox gateway')
         env.update({'GRASP_BLOBS_ROOT': str(self.data/'blobs'), 'GIT_ASKPASS': '/bin/false', 'GIT_TERMINAL_PROMPT': '0'})
         port = int(self.base.rsplit(':', 1)[1])
-        config = {'server': {'port': port, 'deployment_mode': 'local-demo', 'mcp_advertise': f'http://host.docker.internal:{port}', 'public_advertise': self.base}, 'database': {'path': str(self.data/'grasp.db')}, 'engine': {'profiles_root': str(self.data/'profiles')}, 'sandbox': {'gateways': [{'id': 'local', 'url': self.gateway, 'api_key': self.gateway_key, 'transport': 'direct'}], 'runtime_bundle': str(Path(self.args.runtime_bundle).resolve()), 'work_dir': str(self.data/'configs'), 'chat_idle_timeout_seconds': 90}}
+        config = {'server': {'port': port, 'deployment_mode': 'local-demo', 'mcp_advertise': f'http://host.docker.internal:{port}', 'public_advertise': self.base}, 'database': {'path': str(self.data/'grasp.db')}, 'engine': {'profiles_root': str(self.data/'profiles')}, 'sandbox': {'runners': [{'id': self.pool, 'api_key': self.runner_key}], 'runtime_bundle': str(Path(self.args.runtime_bundle).resolve()), 'work_dir': str(self.data/'configs'), 'chat_idle_timeout_seconds': 90}}
         config['sandbox_backup'] = {'local_dir': str(self.data/'sandbox-backups')}
         config_path = self.data/'config.json'
         config_path.write_text(json.dumps(config)); config_path.chmod(0o600)
@@ -453,15 +455,10 @@ class E2E:
                     errors.append('session did not close: '+session)
             except Exception as error:
                 errors.append('session cleanup failed: '+str(error))
-        if self.gateway:
-            # Never leave a sandbox container behind, even when Grasp failed
-            # before it could release one.
-            auth = {'Authorization': 'Bearer '+self.gateway_key}
-            try:
-                for sandbox in (self.request('/api/v1/sandboxes', base=self.gateway, headers=auth) or {}).get('sandboxes') or []:
-                    self.request('/api/v1/sandboxes/'+sandbox['id'], method='DELETE', base=self.gateway, headers=auth)
-            except Exception as error:
-                errors.append('sandbox cleanup failed: '+str(error))
+        try:
+            remove_test_guests(self.pool)
+        except Exception as error:
+            errors.append('sandbox cleanup failed: '+str(error))
         for proc in reversed(self.processes):
             if proc.poll() is None:
                 try:

@@ -124,7 +124,7 @@ func TestConversationEmbedHTTPContracts(t *testing.T) {
 	}
 	if err := preview.ReplacePreview(mcp.PreviewPort{
 		SessionID: sessionID, Port: 18080, Label: "Direct", Host: strings.TrimRight(embedDirectURL, "/"),
-		SandboxName: sb.Name, Healthy: true, ExposeStrategy: previewexpose.StrategyDirect,
+		SandboxName: sb.Name, Healthy: true, ExposeStrategy: previewexpose.StrategySubdomain, ExposeKey: embedKey,
 	}); err != nil {
 		t.Fatal(err)
 	}

@@ -352,8 +352,11 @@ jobs:
           npm ci --no-audit --no-fund
           npm run build
           npx playwright install --with-deps chromium
+      - name: Build the Runner
+        working-directory: sandbox-gateway/gateway
+        run: go build -o "$RUNNER_TEMP/grasp-runner" ./cmd/server
       - name: Smoke-test the web app against the real server
-        run: python3 scripts/real-backend-smoke.py --server "$RUNNER_TEMP/grasp-server" --web-dist web/dist --web web --output "$RUNNER_TEMP/real-backend"
+        run: python3 scripts/real-backend-smoke.py --runner "$RUNNER_TEMP/grasp-runner" --server "$RUNNER_TEMP/grasp-server" --web-dist web/dist --web web --output "$RUNNER_TEMP/real-backend"
       - name: Upload the server log and failure screenshots
         if: failure()
         uses: actions/upload-artifact@v7

@@ -53,7 +53,7 @@ func (s *Service) conversationHandle(ctx context.Context, id uint) (*gateway.San
 	if err != nil {
 		return nil, err
 	}
-	sb, err := s.mgr.AttachNoEnsure(ctx, row.Name)
+	sb, err := s.mgr.Attach(ctx, row.Name)
 	if err != nil {
 		return nil, err
 	}

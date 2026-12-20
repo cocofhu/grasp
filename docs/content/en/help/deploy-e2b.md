@@ -14,10 +14,10 @@ The E2B driver connects to E2B Cloud, self-hosted E2B / Embed, and Tencent Cloud
 ## Deployment boundary {#boundary}
 
 - A Linux amd64 host matching the template architecture.
-- Grasp and the sandbox gateway **must share host networking on the same machine** (`network_mode: host`). The gateway forwards each guest's SSH, session, IDE, CDP, noVNC, and app ports onto host `127.0.0.1` ports, so they cannot be split across hosts.
+Runner and project guests need HTTPS and WebSocket access to `GRASP_RUNNER_SERVERS`.
 - The E2B API key and guest access credentials stay strictly inside the gateway; browsers reach previews only through Grasp's `/preview/...` proxy.
 - The guest callback endpoint into Grasp must forward only `/mcp/`, `/sandbox-inject/`, and `GET /embed-api/origin/<sessionId>`—never `/api/` or the web UI. Configure user-facing and callback addresses separately.
-- Keep the gateway control plane on loopback only; never expose E2B admin ports, relays, CDP, or dynamic ports to the internet.
+Runner and project guests need HTTPS and WebSocket access to `GRASP_RUNNER_SERVERS`.
 
 ## 1. Build a template from a pinned image {#template}
 
@@ -83,13 +83,14 @@ Store a permission-restricted env file outside the repository (for example `/abs
 GRASP_CONFIG=/absolute/private/grasp.yaml
 E2B_GATEWAY_CONFIG=/absolute/private/gateway.e2b.yaml
 E2B_API_KEY=replace-with-provider-key
-SANDBOX_GATEWAY_API_KEY=replace-with-shared-gateway-key
+GRASP_RUNNER_SECRET=replace-with-random-32-byte-secret
+GRASP_RUNNER_SERVERS=https://grasp.example.com
 GRASP_SECRETS_KEY=replace-with-stable-encryption-key
 GRASP_PUBLIC_ADVERTISE=https://grasp.example.com
 GRASP_MCP_ADVERTISE=https://grasp.example.com
 ```
 
-Keep the two keys distinct: `E2B_API_KEY` authenticates the gateway to E2B, whereas `SANDBOX_GATEWAY_API_KEY` is shared between Grasp and the gateway.
+Keep the two keys distinct: `E2B_API_KEY` authenticates the gateway to E2B, whereas `GRASP_RUNNER_SECRET` is shared between Grasp and the gateway.
 
 ```bash
 docker compose --env-file /absolute/private/grasp-e2b.env -f compose.e2b.yaml config --quiet
@@ -102,7 +103,7 @@ Once Grasp is ready, issue an installation code using the same env file and crea
 docker compose --env-file /absolute/private/grasp-e2b.env -f compose.e2b.yaml exec -T server /app/grasp-server setup-code
 ```
 
-A fresh deployment expects empty volumes; the gateway tracks E2B resource ownership in its own database. By default the gateway listens on `127.0.0.1:8899` and Grasp listens on `8080`.
+Runner and project guests need HTTPS and WebSocket access to `GRASP_RUNNER_SERVERS`.
 
 ## 3. Internal network access {#internal-network}
 

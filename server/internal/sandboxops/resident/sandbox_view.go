@@ -34,35 +34,19 @@ func (s *Service) acpConnection(ctx context.Context, id uint) (string, int, stri
 	if err != nil {
 		return "", 0, "", err
 	}
-	host, port, password := row.Host, row.ACPPort, row.Token
-	// Gateway listeners are local to this Grasp process. Never trust a saved
-	// loopback port after restart, or fall back to it when the gateway is down.
-	if s.mgr != nil && s.mgr.Gateway() != nil && s.mgr.Gateway().UsesGatewayTransport(row.Name) {
-		addr, err := s.mgr.EndpointAddr(ctx, row.Name, "session")
-		if err != nil {
-			return "", 0, "", err
-		}
-		host, portString, err := net.SplitHostPort(addr)
-		if err != nil {
-			return "", 0, "", err
-		}
-		port, err := strconv.Atoi(portString)
-		return host, port, password, err
+	if s.mgr == nil || s.mgr.Gateway() == nil {
+		return "", 0, "", fmt.Errorf("runner unavailable")
 	}
-	if host == "" || port == 0 {
-		if status := s.mgr.Status(ctx, row.Name); status != string(models.SandboxObservationRunning) {
-			return "", 0, "", errSandboxNotRunning(status)
-		}
-		sb, aerr := s.mgr.Attach(ctx, row.Name)
-		if aerr != nil {
-			return "", 0, "", fmt.Errorf("attach: %w", aerr)
-		}
-		host, port = sb.Host, sb.Port
-		if password == "" {
-			password = sb.Password
-		}
+	addr, err := s.mgr.EndpointAddr(ctx, row.Name, "session")
+	if err != nil {
+		return "", 0, "", err
 	}
-	return host, port, password, nil
+	host, portString, err := net.SplitHostPort(addr)
+	if err != nil {
+		return "", 0, "", err
+	}
+	port, err := strconv.Atoi(portString)
+	return host, port, row.Token, err
 }
 
 func (s *Service) ChatModelSettings(ctx context.Context, id uint) (gateway.ChatModelSettings, error) {
@@ -104,52 +88,17 @@ func (s *Service) IDEUpstream(ctx context.Context, id uint) (string, error) {
 	if err := s.resumeForAccess(ctx, row); err != nil {
 		return "", err
 	}
-	if row.CodeServerPort == 0 {
-		return "", fmt.Errorf("no code-server for this sandbox")
+	if s.mgr == nil || s.mgr.Gateway() == nil {
+		return "", fmt.Errorf("runner unavailable")
 	}
-	if s.mgr != nil && row.Name != "" {
-		if gw := s.mgr.Gateway(); gw != nil && gw.UsesGatewayTransport(row.Name) {
-			addr, err := s.mgr.EndpointAddr(ctx, row.Name, "ide")
-			if err == nil {
-				return addr, nil
-			}
-			if rerr := s.resumeForAccess(ctx, row); rerr != nil {
-				return "", rerr
-			}
-			return s.mgr.EndpointAddr(ctx, row.Name, "ide")
-		}
-		if addr, eerr := s.mgr.EndpointAddr(ctx, row.Name, "ide"); eerr == nil && strings.TrimSpace(addr) != "" {
-			return addr, nil
-		}
-		if addr, herr := s.mgr.HostForPort(ctx, row.Name, row.CodeServerPort); herr == nil && strings.TrimSpace(addr) != "" {
-			return addr, nil
-		}
-		if s.mgr.Status(ctx, row.Name) == string(models.SandboxObservationRunning) {
-			if address, ok := s.attachedIDEAddress(ctx, row.Name); ok {
-				return address, nil
-			}
-		}
+	addr, err := s.mgr.EndpointAddr(ctx, row.Name, "ide")
+	if err == nil {
+		return addr, nil
 	}
-	host := row.Host
-	if host == "" {
-		host = "127.0.0.1"
+	if err := s.resumeForAccess(ctx, row); err != nil {
+		return "", err
 	}
-	return fmt.Sprintf("%s:%d", host, row.CodeServerPort), nil
-}
-
-func (s *Service) attachedIDEAddress(ctx context.Context, name string) (string, bool) {
-	sb, err := s.mgr.Attach(ctx, name)
-	if err != nil || sb == nil || sb.CodeServerPort <= 0 {
-		return "", false
-	}
-	host := sb.Host
-	if host == "" {
-		host = sb.SSHHost
-	}
-	if host == "" {
-		host = "127.0.0.1"
-	}
-	return fmt.Sprintf("%s:%d", host, sb.CodeServerPort), true
+	return s.mgr.EndpointAddr(ctx, row.Name, "ide")
 }
 
 // resumeForAccess restores the project workspace for an explicit IDE or
@@ -267,9 +216,6 @@ func (s *Service) GetView(ctx context.Context, id uint) (*sandboxops.ResidentVie
 	view := s.view(ctx, record)
 	view.Endpoints = map[string]string{}
 	if gw := s.mgr.Gateway(); gw != nil {
-		if gw.UsesGatewayTransport(record.Name) {
-			view.EndpointTransport = "gateway"
-		}
 		if guest, err := gw.Get(ctx, record.Name); err != nil {
 			log.Debug().Err(err).Str("sandbox", record.Name).Msg("sandbox GetView: gateway Get failed; endpoints empty")
 		} else if guest != nil && guest.Endpoints != nil {

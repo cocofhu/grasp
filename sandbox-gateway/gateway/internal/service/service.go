@@ -5,8 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"net"
-	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -24,30 +22,17 @@ import (
 // destroyDriverTimeout bounds best-effort workload teardown on DELETE.
 const destroyDriverTimeout = 2 * time.Minute
 
-// ErrEndpointNotFound is returned by Host when the sandbox exists but the
-// requested port is not exposed. Handlers map it to 404 (not 500).
-var ErrEndpointNotFound = errors.New("no endpoint for port")
-
 // ErrLogsUnsupported is returned when the configured driver cannot retrieve
 // container logs. Handlers map it to 501. Docker and kubernetes implement Logs;
 // the mapping remains for any driver that still returns driver.ErrLogsUnsupported.
 var ErrLogsUnsupported = driver.ErrLogsUnsupported
 
-// lbWaiter is optionally implemented by drivers that expose LoadBalancer-backed
-// endpoints (kubernetes + MetalLB). The service waits for the IP before probing.
-type lbWaiter interface {
-	WaitLoadBalancerIP(ctx context.Context, id string, timeout time.Duration) (string, error)
-}
-
 // Config tunes the service orchestration.
 type Config struct {
-	Pool          Pool
-	Image         string
-	Ports         []int // public ports to publish (gateway ports.Public())
-	InternalPorts []int // cdp/novnc — cluster/container network only
-	SessionPort   int   // port used for the readiness probe (default 8765)
-	WorkspaceDir  string
-	// FinalizeTimeout bounds async readiness (LB IP + session probe).
+	Pool         Pool
+	Image        string
+	WorkspaceDir string
+	// FinalizeTimeout bounds async readiness (provider observation).
 	FinalizeTimeout time.Duration
 	// Resources is the default/max policy for per-sandbox CPU/memory/disk.
 	Resources config.ResourcePolicy
@@ -90,9 +75,6 @@ func New(drv driver.Driver, st *store.Store, cfg Config) *SandboxService {
 	if cfg.WorkspaceDir == "" {
 		cfg.WorkspaceDir = "/root/workspace"
 	}
-	if cfg.SessionPort == 0 {
-		cfg.SessionPort = 8765
-	}
 	if cfg.FinalizeTimeout == 0 {
 		cfg.FinalizeTimeout = 5 * time.Minute
 	}
@@ -109,7 +91,6 @@ type CreateRequest struct {
 	Env          map[string]string
 	Labels       map[string]string
 	WorkspaceDir string
-	Ports        []int // extra ports to expose in addition to image defaults
 	Mounts       []string
 	Config       *driver.ConfigInject
 	Image        string // override image (optional; wins over provider mapping)
@@ -148,7 +129,6 @@ func (s *SandboxService) Create(_ context.Context, req CreateRequest) (*models.S
 	if err != nil {
 		return nil, err
 	}
-	ports := subtractPorts(mergePorts(s.cfg.Ports, req.Ports), s.cfg.InternalPorts)
 
 	sb := &models.Sandbox{
 		ID:       id,
@@ -167,6 +147,13 @@ func (s *SandboxService) Create(_ context.Context, req CreateRequest) (*models.S
 	if env == nil {
 		env = map[string]string{}
 	}
+	req.Labels = maps.Clone(req.Labels)
+	if req.Labels == nil {
+		req.Labels = map[string]string{}
+	}
+	if _, provided := req.Labels["grasp.gateway.id"]; !provided {
+		req.Labels["grasp.gateway.id"] = s.cfg.Pool.ID
+	}
 	if err := s.cfg.Pool.attach(id, env, req.Labels); err != nil {
 		return nil, err
 	}
@@ -183,14 +170,9 @@ func (s *SandboxService) Create(_ context.Context, req CreateRequest) (*models.S
 	sb.SetEnv(env)
 	sb.SetLabels(req.Labels)
 	spec := driver.Spec{
-		ID: id, Image: image, Env: env, Ports: ports, InternalPorts: s.cfg.InternalPorts,
+		ID: id, Image: image, Env: env,
 		WorkspaceDir: workspace, Mounts: req.Mounts, Config: req.Config, Labels: req.Labels,
 		Resources: driver.Resources{CPUCores: cpu, MemoryMB: mem, DiskGi: disk},
-	}
-	if s.cfg.Pool.ID != "" {
-		spec.Runtime = true
-		spec.Ports = nil
-		spec.InternalPorts = nil
 	}
 	if err := saveSpec(sb, spec); err != nil {
 		return nil, err
@@ -243,9 +225,6 @@ func (s *SandboxService) Create(_ context.Context, req CreateRequest) (*models.S
 		}
 		cur.Name = h.Name
 		cur.Namespace = h.Namespace
-		if len(h.Endpoints) > 0 {
-			cur.SetEndpoints(h.Endpoints)
-		}
 		s.persist(cur, "persist create provisional status")
 		s.finalize(id)
 	}()
@@ -318,51 +297,12 @@ func (s *SandboxService) setStatus(id, status, errMsg string) {
 	s.persist(sb, "persist "+status+" status")
 }
 
-// finalize waits for the sandbox to become reachable and backfills endpoints.
+// finalize observes provider readiness independently of Runtime registration.
 func (s *SandboxService) finalize(id string) {
 	ctx, cancel := context.WithTimeout(context.Background(), s.cfg.FinalizeTimeout)
 	defer cancel()
 
-	if s.cfg.Pool.ID != "" {
-		s.finalizeRuntime(ctx, id)
-		return
-	}
-	// For LB-backed drivers, wait for the external IP first.
-	if w, ok := s.drv.(lbWaiter); ok {
-		if _, err := w.WaitLoadBalancerIP(ctx, id, s.cfg.FinalizeTimeout); err != nil {
-			s.fail(id, fmt.Sprintf("wait loadbalancer ip: %v", err))
-			return
-		}
-	}
-
-	eps, err := s.drv.Endpoints(ctx, id)
-	if err != nil {
-		s.fail(id, fmt.Sprintf("resolve endpoints: %v", err))
-		return
-	}
-	addr := eps[s.cfg.SessionPort]
-	if addr == "" {
-		s.fail(id, fmt.Sprintf("no endpoint for session port %d", s.cfg.SessionPort))
-		return
-	}
-	if err := waitTCP(ctx, addr); err != nil {
-		s.fail(id, fmt.Sprintf("session port not ready: %v", err))
-		return
-	}
-
-	sb, err := s.store.Get(context.Background(), id)
-	if err != nil {
-		log.Error().Err(err).Str("sandbox_id", id).Msg("finalize: load sandbox failed")
-		return
-	}
-	sb.SetEndpoints(eps)
-	sb.Status = models.StatusRunning
-	sb.Error = ""
-	s.persist(sb, "persist running status")
-	log.Info().
-		Str("sandbox_id", id).
-		Interface("endpoints", eps).
-		Msg("sandbox ready")
+	s.finalizeRuntime(ctx, id)
 }
 
 func (s *SandboxService) fail(id, msg string) {
@@ -427,12 +367,10 @@ func (s *SandboxService) Reinstall(ctx context.Context, id string, preserveData 
 	if err != nil {
 		return err
 	}
-	if spec.Runtime {
-		if err := s.cfg.Pool.attach(id, spec.Env, spec.Labels); err != nil {
-			return err
-		}
-		sb.SetEnv(spec.Env)
+	if err := s.cfg.Pool.attach(id, spec.Env, spec.Labels); err != nil {
+		return err
 	}
+	sb.SetEnv(spec.Env)
 	sb.Status, sb.Error = models.StatusCreating, ""
 	attempt := s.beginProvisioning(id)
 	if err := s.store.Save(ctx, sb); err != nil {
@@ -554,101 +492,6 @@ func (s *SandboxService) LastExit(ctx context.Context, id string) (*driver.ExitI
 	return r.LastExit(ctx, sb.ID)
 }
 
-// Host returns the client-reachable address for a single port.
-func (s *SandboxService) Host(ctx context.Context, id string, port int) (string, error) {
-	sb, err := s.store.Get(context.Background(), id)
-	if err != nil {
-		return "", err
-	}
-	if addr := sb.Endpoints()[port]; addr != "" {
-		return addr, nil
-	}
-	eps, err := s.drv.Endpoints(ctx, id)
-	if err != nil {
-		return "", err
-	}
-	addr := eps[port]
-	if addr == "" {
-		return "", fmt.Errorf("%w %d", ErrEndpointNotFound, port)
-	}
-	return addr, nil
-}
-
-// portPublisher is implemented by drivers that can add a public port after create (kubernetes).
-type portPublisher interface {
-	PublishPort(ctx context.Context, id string, port int) error
-}
-
-// PublishPort ensures port is on the sandbox publish surface and returns its address.
-// Docker cannot add -p after create; missing ports stay ErrEndpointNotFound.
-func (s *SandboxService) PublishPort(ctx context.Context, id string, port int) (string, error) {
-	unlock := s.lockLifecycle(id)
-	defer unlock()
-	sb, err := s.store.Get(ctx, id)
-	if err != nil {
-		return "", err
-	}
-	if sb.Status == models.StatusDeleting || sb.Status == models.StatusStopping || sb.WorkloadReleased {
-		return "", fmt.Errorf("sandbox is unavailable")
-	}
-	spec, err := loadSpec(sb)
-	if err != nil {
-		return "", err
-	}
-	if port < 1 || port > 65535 || slices.Contains(spec.InternalPorts, port) || slices.Contains(s.cfg.InternalPorts, port) {
-		return "", fmt.Errorf("%w %d", ErrEndpointNotFound, port)
-	}
-
-	// A previous attempt may have published the port but failed to commit
-	// its record. Only the provider can confirm the current mapping.
-	eps, err := s.drv.Endpoints(ctx, id)
-	if err != nil {
-		return "", err
-	}
-	addr := strings.TrimSpace(eps[port])
-	pub, supported := s.drv.(portPublisher)
-	if addr == "" {
-		if !supported {
-			return "", fmt.Errorf("%w %d", ErrEndpointNotFound, port)
-		}
-		if err := pub.PublishPort(ctx, id, port); err != nil {
-			return "", err
-		}
-	} else if !supported || (slices.Contains(spec.Ports, port) && sb.Endpoints()[port] == addr) {
-		return addr, nil
-	}
-
-	// Publication has already taken effect. Persist the new port even if
-	// the requesting client disconnects before receiving its address.
-	writeCtx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
-	defer cancel()
-	if addr == "" {
-		eps, err = s.drv.Endpoints(writeCtx, id)
-		if err != nil {
-			return "", err
-		}
-		addr = strings.TrimSpace(eps[port])
-		if addr == "" {
-			return "", fmt.Errorf("%w %d", ErrEndpointNotFound, port)
-		}
-	}
-	sb, err = s.store.Get(writeCtx, id)
-	if err != nil {
-		return "", err
-	}
-	merged := sb.Endpoints()
-	merged[port] = addr
-	sb.SetEndpoints(merged)
-	spec.Ports = driver.AppendPort(spec.Ports, port)
-	if err := saveSpec(sb, spec); err != nil {
-		return "", err
-	}
-	if err := s.store.Save(writeCtx, sb); err != nil {
-		return "", err
-	}
-	return addr, nil
-}
-
 // SweepOrphans destroys driver workloads that have no matching store record.
 // Workloads younger than OrphanGCMinAge (when set and CreatedAt is known) are
 // skipped to avoid racing create/read-replica lag.
@@ -746,27 +589,6 @@ func (s *SandboxService) RunOrphanGC(ctx context.Context) {
 	}
 }
 
-// publishConverger is optionally implemented by drivers that can heal the
-// external publish surface (kubernetes LB/ClusterIP) without a full Spec.
-// Docker does not implement it: already-running -p mappings are not rewritten.
-type publishConverger interface {
-	ConvergePublishSurface(ctx context.Context, id string) error
-}
-
-func (s *SandboxService) convergePublishSurface(ctx context.Context, id string) {
-	c, ok := s.drv.(publishConverger)
-	if !ok {
-		return
-	}
-	if err := c.ConvergePublishSurface(ctx, id); err != nil {
-		log.Warn().Err(err).Str("sandbox_id", id).Msg("reconcile: converge publish surface failed")
-	}
-}
-
-// ReconcileOnStartup reconciles persisted records against live driver state
-// after a gateway restart: it refreshes statuses/endpoints and marks records
-// whose resources vanished as error. For kubernetes it also converges Service
-// ports so inventory LoadBalancers drop unauthenticated 9222/6080.
 func (s *SandboxService) ReconcileOnStartup(ctx context.Context) {
 	records, err := s.store.List(context.Background(), ListFilter{})
 	if err != nil {
@@ -812,7 +634,7 @@ func (s *SandboxService) reconcileOne(ctx context.Context, id string) {
 		return
 	}
 	st, err := s.drv.Status(ctx, sb.ID)
-	if s.cfg.Pool.ID != "" && (sb.Status == models.StatusCreating || sb.Status == models.StatusPulling) {
+	if sb.Status == models.StatusCreating || sb.Status == models.StatusPulling {
 		attempt := &provisioningAttempt{recovery: sb}
 		s.provisioning.Store(id, attempt)
 		if err != nil || !s.observeRecovery(attempt, st, false) {
@@ -824,35 +646,7 @@ func (s *SandboxService) reconcileOne(ctx context.Context, id string) {
 		log.Warn().Err(err).Str("sandbox_id", sb.ID).Msg("reconcile: driver status failed")
 		return
 	}
-	if s.cfg.Pool.ID != "" {
-		s.syncObservedStatus(sb, st)
-		return
-	}
-	switch st {
-	case driver.StatusNotFound:
-		if sb.Status != models.StatusError {
-			sb.Status = models.StatusError
-			sb.Error = "resource not found on reconcile"
-			s.persist(sb, "reconcile: persist not-found status")
-		}
-	case driver.StatusRunning:
-		s.convergePublishSurface(ctx, sb.ID)
-		eps, epErr := s.drv.Endpoints(ctx, sb.ID)
-		if epErr != nil {
-			logging.WarnErr(epErr, "reconcile: endpoints failed", map[string]any{"sandbox_id": sb.ID})
-		} else if len(eps) > 0 {
-			sb.SetEndpoints(eps)
-		}
-		sb.Status = models.StatusRunning
-		s.persist(sb, "reconcile: persist running status")
-	case driver.StatusStopped:
-		// Scale=0 keeps Services; still drop 9222/6080 from inventory LBs.
-		s.convergePublishSurface(ctx, sb.ID)
-		sb.Status = models.StatusStopped
-		s.persist(sb, "reconcile: persist stopped status")
-	case driver.StatusPending:
-		s.convergePublishSurface(ctx, sb.ID)
-	}
+	s.syncObservedStatus(sb, st)
 }
 
 // configInjectEnv translates a URL config bundle into the SANDBOX_INJECT env
@@ -883,56 +677,4 @@ func mergeEnv(base, extra map[string]string) map[string]string {
 	}
 	maps.Copy(out, extra)
 	return out
-}
-
-func mergePorts(base, extra []int) []int {
-	seen := map[int]struct{}{}
-	var out []int
-	for _, p := range append(append([]int{}, base...), extra...) {
-		if p <= 0 {
-			continue
-		}
-		if _, ok := seen[p]; ok {
-			continue
-		}
-		seen[p] = struct{}{}
-		out = append(out, p)
-	}
-	return out
-}
-
-func subtractPorts(ports, remove []int) []int {
-	if len(remove) == 0 || len(ports) == 0 {
-		return ports
-	}
-	drop := map[int]struct{}{}
-	for _, p := range remove {
-		if p > 0 {
-			drop[p] = struct{}{}
-		}
-	}
-	var out []int
-	for _, p := range ports {
-		if _, ok := drop[p]; ok {
-			continue
-		}
-		out = append(out, p)
-	}
-	return out
-}
-
-func waitTCP(ctx context.Context, addr string) error {
-	dialer := net.Dialer{Timeout: 3 * time.Second}
-	for {
-		conn, err := dialer.DialContext(ctx, "tcp", addr)
-		if err == nil {
-			logging.WarnErr(conn.Close(), "waitTCP: close probe conn", map[string]any{"addr": addr})
-			return nil
-		}
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(2 * time.Second):
-		}
-	}
 }

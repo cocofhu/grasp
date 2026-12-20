@@ -22,7 +22,7 @@ import (
 // sandbox shell nor a later chat may inherit the first Agent's configuration.
 func (spec Spec) ForProject() Spec {
 	env := map[string]string{"GRASP_PROJECT_RUNTIME": "1"}
-	for _, k := range []string{BridgePasswordEnv, "ROOT_PASSWORD", "GIT_REPOS", EnvRepoAuthors, "GIT_USER_NAME", "GIT_USER_EMAIL", "PREVIEW_DIRECT", "SKIP_INNER_DOCKER", "INNER_DOCKER_STORAGE_DRIVER", "DOCKER_INSECURE_REGISTRIES", "SANDBOX_MAX_CHATS", "CODE_SERVER_PORT"} {
+	for _, k := range []string{BridgePasswordEnv, "ROOT_PASSWORD", "GIT_REPOS", EnvRepoAuthors, "GIT_USER_NAME", "GIT_USER_EMAIL", "SKIP_INNER_DOCKER", "INNER_DOCKER_STORAGE_DRIVER", "DOCKER_INSECURE_REGISTRIES", "SANDBOX_MAX_CHATS"} {
 		if value, ok := spec.Env[k]; ok {
 			env[k] = value
 		}

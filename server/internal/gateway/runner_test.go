@@ -15,14 +15,13 @@ import (
 
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/previewexpose"
 	"github.com/cocofhu/grasp/link"
 )
 
 func poolClient(t *testing.T) *GatewayClient {
 	t.Helper()
 	key := rand.Text() + rand.Text()
-	g, err := NewConfiguredGatewayClient(config.SandboxConfig{Gateways: []config.GatewayConnectionConfig{{ID: "pool", Transport: previewexpose.TransportRunner, APIKey: key}}})
+	g, err := NewConfiguredGatewayClient(config.SandboxConfig{Runners: []config.RunnerConfig{{ID: "pool", APIKey: key}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -156,10 +155,10 @@ func TestRuntimeDataIndependentOfControl(t *testing.T) {
 		t.Fatal(err)
 	}
 	m := &Manager{gw: g}
-	if _, err = m.PublishPort(t.Context(), id, 22); err == nil {
+	if _, err = m.HostForPort(t.Context(), id, 22); err == nil {
 		t.Fatal("published reserved port")
 	}
-	app, err := m.PublishPort(t.Context(), id, 5173)
+	app, err := m.HostForPort(t.Context(), id, 5173)
 	if err != nil {
 		t.Fatal(err)
 	}

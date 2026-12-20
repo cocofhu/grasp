@@ -13,15 +13,11 @@ func TestProbePreviewHTTPJudgesFirstHopOnly(t *testing.T) {
 	}))
 	t.Cleanup(login.Close)
 	injector := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set(injectUpstreamHeader, "5173")
 		http.Redirect(w, r, login.URL+"/authorize", http.StatusFound)
 	}))
 	t.Cleanup(injector.Close)
 
-	if !probePreviewHTTP(context.Background(), injector.URL, 5173) {
+	if !probePreviewHTTP(context.Background(), injector.URL) {
 		t.Fatal("app redirecting / to an external login must stay healthy")
-	}
-	if probePreviewHTTP(context.Background(), injector.URL, 3000) {
-		t.Fatal("first-hop marker for another port must not count as healthy")
 	}
 }

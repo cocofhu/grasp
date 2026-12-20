@@ -82,7 +82,7 @@ func (h *Handlers) serveExposedPreview(c *gin.Context, inb previewexposeapi.Inbo
 
 	// Subdomain ingress unconditionally enforces generation binding, wakes paused
 	// sandboxes, touches activity, and refreshes dynamic bridge ports.
-	host, ok := h.livePreviewUpstream(c, reg, true)
+	host, ok := h.livePreviewUpstream(c, reg)
 	if !ok {
 		return
 	}
@@ -93,13 +93,31 @@ func (h *Handlers) serveExposedPreview(c *gin.Context, inb previewexposeapi.Inbo
 		return
 	}
 
-	upstreamPath := c.Request.URL.Path
+	if c.Request.Method == http.MethodGet || c.Request.Method == http.MethodHead {
+		switch c.Request.URL.Path {
+		case previewrouting.ScriptPath:
+			c.Data(http.StatusOK, "application/javascript; charset=utf-8", previewPickJS)
+			return
+		case previewrouting.EmbedOriginPath:
+			if c.Query("sessionId") != reg.SessionID {
+				c.Status(http.StatusNotFound)
+				return
+			}
+			h.writeEmbedTicketOrigin(c, reg.SessionID)
+			return
+		}
+	}
 	proxy := &httputil.ReverseProxy{
 		Rewrite: func(pr *httputil.ProxyRequest) {
 			pr.SetURL(target)
 			// Keep upstream Host local so dev servers like Vite accept the request.
 			pr.Out.Host = target.Host
 			stripExposedRequestHeaders(pr.Out)
+			pr.Out.Header.Set("Accept-Encoding", "identity")
+			if pr.Out.Method == http.MethodGet && pr.Out.Header.Get("Range") == "" {
+				pr.Out.Header.Del("If-None-Match")
+				pr.Out.Header.Del("If-Modified-Since")
+			}
 			// Rewrite Origin only when it matches this registration's public origin
 			// (permits HMR WebSockets while preserving CSWSH rejection for foreign origins).
 			if pr.Out.Header.Get("Origin") == publicOrigin {
@@ -110,9 +128,6 @@ func (h *Handlers) serveExposedPreview(c *gin.Context, inb previewexposeapi.Inbo
 		},
 		FlushInterval: 100 * time.Millisecond,
 		ModifyResponse: func(resp *http.Response) error {
-			if err := checkPrivateInjectorUpstream(reg, upstreamPath, resp); err != nil {
-				return err
-			}
 			stripPrivateReservedHeaders(resp.Header)
 			sanitizeExposedSetCookies(resp.Header)
 			for _, kv := range exposedSecurityHeaders {
@@ -125,7 +140,7 @@ func (h *Handlers) serveExposedPreview(c *gin.Context, inb previewexposeapi.Inbo
 					resp.Header.Set("Location", parsed.String())
 				}
 			}
-			return nil
+			return previewrouting.InjectPicker(resp, publicOrigin, h.PublicAdvertise, reg.SessionID)
 		},
 		ErrorHandler: func(w http.ResponseWriter, _ *http.Request, _ error) {
 			w.WriteHeader(http.StatusBadGateway)

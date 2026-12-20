@@ -13,7 +13,7 @@ func TestDriverContract(t *testing.T) {
 		return drivertest.Fixture{
 			Driver: fake.New(),
 			Name:   "fake",
-			Spec:   driver.Spec{ID: "driver-contract", Image: "contract-image", Ports: []int{drivertest.SessionPort}},
+			Spec:   driver.Spec{ID: "driver-contract", Image: "contract-image"},
 		}
 	})
 }

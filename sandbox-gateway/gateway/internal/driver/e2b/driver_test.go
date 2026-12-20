@@ -8,13 +8,11 @@ import (
 	"fmt"
 	"io"
 	"math"
-	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"reflect"
 	"sort"
-	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -24,31 +22,27 @@ import (
 )
 
 // lifecycleProvider exercises the real HTTP client, envd upload/Connect framing,
-// authenticated relay control and loopback listener implementation. Only the
 // provider and guest service responses are fixtures; no provider API is called.
 type lifecycleProvider struct {
-	getRequests                                                                                                                 int
-	mu                                                                                                                          sync.Mutex
-	server                                                                                                                      *httptest.Server
-	sandboxes                                                                                                                   map[string]*sandboxWire
-	files                                                                                                                       map[string][]byte
-	relayKeys                                                                                                                   map[string]string
-	env                                                                                                                         map[string]string
-	command                                                                                                                     string
-	created, deleted, connected, paused, renewed                                                                                int
-	connectFailures                                                                                                             int
-	publishFailures                                                                                                             int
-	createStatus, getStatus, deleteStatus, uploadStatus, processStatus, pauseStatus, connectStatus, healthStatus, publishStatus int
-	pauseErrorBody                                                                                                              string
-	ready                                                                                                                       bool
-	capacity                                                                                                                    int64
-	marker                                                                                                                      string
-	bootstrapExit                                                                                                               *int
-	healthSeen                                                                                                                  chan struct{}
-	resourceMismatch                                                                                                            bool
-	partialCreate                                                                                                               bool
-	logs                                                                                                                        string
-	beforeRequest                                                                                                               func(*http.Request)
+	getRequests                                                                                    int
+	mu                                                                                             sync.Mutex
+	server                                                                                         *httptest.Server
+	sandboxes                                                                                      map[string]*sandboxWire
+	files                                                                                          map[string][]byte
+	env                                                                                            map[string]string
+	command                                                                                        string
+	created, deleted, connected, paused, renewed                                                   int
+	connectFailures                                                                                int
+	createStatus, getStatus, deleteStatus, uploadStatus, processStatus, pauseStatus, connectStatus int
+	pauseErrorBody                                                                                 string
+	ready                                                                                          bool
+	capacity                                                                                       int64
+	marker                                                                                         string
+	capacitySeen                                                                                   chan struct{}
+	resourceMismatch                                                                               bool
+	partialCreate                                                                                  bool
+	logs                                                                                           string
+	beforeRequest                                                                                  func(*http.Request)
 	// maxEndAt caps renewals like E2B's per-team maximum sandbox length.
 	maxEndAt                                                                    time.Time
 	autoPause                                                                   bool
@@ -67,7 +61,6 @@ type lifecycleSnapshot struct {
 	ID, SourceID, Name string
 	Ready              bool
 	Sandbox            sandboxWire
-	RelayKey           string
 }
 
 func (f *lifecycleProvider) snapshotResponse(point *lifecycleSnapshot) snapshotWire {
@@ -81,7 +74,7 @@ func (f *lifecycleProvider) snapshotResponse(point *lifecycleSnapshot) snapshotW
 
 func newLifecycleProvider(t *testing.T) *lifecycleProvider {
 	t.Helper()
-	f := &lifecycleProvider{snapshots: map[string]*lifecycleSnapshot{}, snapshotAliases: map[string]string{}, deletedSnapshots: map[string]bool{}, sandboxes: map[string]*sandboxWire{}, files: map[string][]byte{}, relayKeys: map[string]string{}, ready: true, capacity: 32 << 30, healthSeen: make(chan struct{}, 1)}
+	f := &lifecycleProvider{snapshots: map[string]*lifecycleSnapshot{}, snapshotAliases: map[string]string{}, deletedSnapshots: map[string]bool{}, sandboxes: map[string]*sandboxWire{}, files: map[string][]byte{}, ready: true, capacity: 32 << 30, capacitySeen: make(chan struct{}, 1)}
 	f.server = httptest.NewServer(http.HandlerFunc(f.serve))
 	t.Cleanup(f.server.Close)
 	return f
@@ -120,7 +113,6 @@ func (f *lifecycleProvider) serve(w http.ResponseWriter, r *http.Request) {
 		s := &sandboxWire{ID: id, TemplateID: request.TemplateID, EnvdVersion: "0.4.6", EnvdAccessToken: "envd-secret", TrafficAccessToken: "traffic-secret", Metadata: request.Metadata, CPUCount: 2, MemoryMB: 3072, State: "running", StartedAt: time.Now().UTC()}
 		if point := f.snapshots[templateID]; point != nil {
 			s.CPUCount, s.MemoryMB = point.Sandbox.CPUCount, point.Sandbox.MemoryMB
-			f.relayKeys[id] = point.RelayKey
 		}
 		f.sandboxes[id] = s
 		f.env = request.EnvVars
@@ -277,7 +269,7 @@ func (f *lifecycleProvider) serve(w http.ResponseWriter, r *http.Request) {
 			if id == "" {
 				id = fmt.Sprintf("snapshot-%d", f.snapshotCreated)
 			}
-			point := &lifecycleSnapshot{ID: id, SourceID: s.ID, Name: name, Ready: !f.snapshotPending, Sandbox: *s, RelayKey: f.relayKeys[s.ID]}
+			point := &lifecycleSnapshot{ID: id, SourceID: s.ID, Name: name, Ready: !f.snapshotPending, Sandbox: *s}
 			f.snapshots[id] = point
 			f.snapshotAliases[name], f.snapshotAliases["team/"+name] = id, id
 			if f.snapshotCreateStatus != 0 {
@@ -338,12 +330,31 @@ func (f *lifecycleProvider) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.URL.Path == "/files" {
-		if f.uploadStatus != 0 {
+		if f.uploadStatus != 0 && r.Method == http.MethodPost {
 			w.WriteHeader(f.uploadStatus)
 			return
 		}
 		if r.Header.Get("E2b-Sandbox-Port") != "49983" || r.Header.Get("X-Access-Token") != s.EnvdAccessToken {
 			w.WriteHeader(403)
+			return
+		}
+		if r.Method == http.MethodGet {
+			switch r.URL.Query().Get("path") {
+			case bootstrapRoot + "/capacity":
+				select {
+				case f.capacitySeen <- struct{}{}:
+				default:
+				}
+				if !f.ready {
+					w.WriteHeader(404)
+					return
+				}
+				_, _ = fmt.Fprint(w, f.capacity)
+			case bootstrapRoot + "/bootstrap.log":
+				_, _ = io.WriteString(w, f.logs)
+			default:
+				w.WriteHeader(404)
+			}
 			return
 		}
 		reader, err := r.MultipartReader()
@@ -363,11 +374,6 @@ func (f *lifecycleProvider) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		path := r.URL.Query().Get("path")
 		f.files[path] = data
-		if strings.HasSuffix(path, "/relay.json") || strings.HasSuffix(path, "-relay.json") {
-			var config struct{ Secret string }
-			_ = json.Unmarshal(data, &config)
-			f.relayKeys[s.ID] = config.Secret
-		}
 		_ = json.NewEncoder(w).Encode([]map[string]string{{"path": path, "type": "file"}})
 		return
 	}
@@ -400,57 +406,18 @@ func (f *lifecycleProvider) serve(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write(processTestFrame(0, `{"event":{"start":{"pid":321}}}`))
 		return
 	}
-	if r.Header.Get("E2b-Sandbox-Port") != "8081" {
-		w.WriteHeader(403)
-		return
-	}
-	if r.Header.Get("X-Grasp-Relay-Key") != f.relayKeys[s.ID] {
-		w.WriteHeader(403)
-		return
-	}
-	switch r.URL.Path {
-	case "/_bridge/health":
-		select {
-		case f.healthSeen <- struct{}{}:
-		default:
-		}
-		if f.healthStatus != 0 {
-			w.WriteHeader(f.healthStatus)
-			return
-		}
-		marker := s.Metadata[idLabel]
-		if f.marker != "" {
-			marker = f.marker
-		}
-		_ = json.NewEncoder(w).Encode(map[string]any{"marker": marker, "bootstrapExit": f.bootstrapExit, "ports": map[string]bool{"22": f.ready, "8765": f.ready, "8744": f.ready}, "workspace": map[string]int64{"availableBytes": f.capacity}})
-	case "/_bridge/ports":
-		if f.publishFailures > 0 {
-			f.publishFailures--
-			w.WriteHeader(http.StatusInternalServerError)
-			return
-		}
-		if f.publishStatus != 0 {
-			w.WriteHeader(f.publishStatus)
-			return
-		}
-		_, _ = io.WriteString(w, `{"ok":true}`)
-	case "/_bridge/logs":
-		_ = json.NewEncoder(w).Encode(map[string]string{"content": f.logs})
-	default:
-		w.WriteHeader(404)
-	}
 }
 
 // lifecycleOptions bounds Create by a generous boot deadline: a whole Create
-// runs under it, and a loaded -race runner can spend seconds before readiness.
-// Tests about the boot deadline expire it themselves (see expiringContext).
+// runs under it, and a loaded -race runner can spend seconds before provisioning.
+
 func lifecycleOptions(t *testing.T, f *lifecycleProvider) Options {
 	t.Helper()
 	return Options{ClientOptions: ClientOptions{APIURL: f.server.URL, SandboxURL: f.server.URL, APIKey: "api-secret"}, OwnerID: "test-owner", StateDir: t.TempDir(), Profiles: []TemplateProfile{{Image: "prepared-image", TemplateID: "template-one", CPUCores: 2, MemoryMB: 3072, DiskGi: 20}}, BootTimeout: time.Minute, Lease: time.Hour, RenewInterval: 10 * time.Minute}
 }
 
 func lifecycleSpec(id string) driver.Spec {
-	return driver.Spec{ID: id, Image: "prepared-image", Resources: driver.Resources{CPUCores: 2, MemoryMB: 3072, DiskGi: 20}, Env: map[string]string{"GRASP_RUNTIME_URL": "http://runtime.invalid/bundle.tgz", "ROOT_PASSWORD": "workspace-password", "PREVIEW_DIRECT": "1", "PREVIEW_PORT": "18080"}, Ports: []int{22, 8765, 8744, 18080}, InternalPorts: []int{9222, 6080}, WorkspaceDir: "/root/workspace", Labels: map[string]string{"test": "lifecycle"}}
+	return driver.Spec{ID: id, Image: "prepared-image", Resources: driver.Resources{CPUCores: 2, MemoryMB: 3072, DiskGi: 20}, Env: map[string]string{"GRASP_RUNTIME_URL": "http://runtime.invalid/bundle.tgz", "ROOT_PASSWORD": "workspace-password"}, WorkspaceDir: "/root/workspace", Labels: map[string]string{"test": "lifecycle"}}
 }
 
 func openLifecycleDriver(t *testing.T, opts Options) *Driver {
@@ -477,13 +444,8 @@ func TestDriverLifecyclePrivateStateAndStableRestart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if d.Name() != "e2b" || h.ID != spec.ID || h.Name != "guest-1" || h.Status != driver.StatusRunning || len(h.Endpoints) != 6 {
+	if d.Name() != "e2b" || h.ID != spec.ID || h.Name != "guest-1" || h.Status != driver.StatusRunning {
 		t.Fatalf("incorrect handle: %+v", h)
-	}
-	for _, endpoint := range h.Endpoints {
-		if !strings.HasPrefix(endpoint, "127.0.0.1:") {
-			t.Fatalf("public endpoint %s", endpoint)
-		}
 	}
 	f.mu.Lock()
 	environment := f.env
@@ -493,7 +455,7 @@ func TestDriverLifecyclePrivateStateAndStableRestart(t *testing.T) {
 		files[p] = b
 	}
 	f.mu.Unlock()
-	if environment["SANDBOX_INJECT"] != spec.Config.BundleURL+"|"+spec.Config.ConfigRoot || environment["CONFIG_ROOT"] != spec.Config.ConfigRoot || environment["WORKSPACE_DIR"] != "/root/workspace" || !strings.Contains(command, "nohup python3") || strings.Contains(command, "workspace-password") {
+	if environment["SANDBOX_INJECT"] != spec.Config.BundleURL+"|"+spec.Config.ConfigRoot || environment["CONFIG_ROOT"] != spec.Config.ConfigRoot || environment["WORKSPACE_DIR"] != "/root/workspace" || !strings.Contains(command, "nohup bash") || len(files) != 2 || strings.Contains(command, "workspace-password") {
 		t.Fatal("bootstrap environment/credential separation failed")
 	}
 	var envFile, bootstrap string
@@ -511,28 +473,11 @@ func TestDriverLifecyclePrivateStateAndStableRestart(t *testing.T) {
 	if _, err := d.Create(t.Context(), spec); err == nil {
 		t.Fatal("duplicate gateway ID created another guest")
 	}
-	if err := d.PublishPort(t.Context(), spec.ID, 18080); err != nil {
-		t.Fatalf("idempotent preview mapping: %v", err)
-	}
-	if err := d.PublishPort(t.Context(), spec.ID, 5174); err != nil {
-		t.Fatal(err)
-	}
-	e, _ := d.lookup(spec.ID)
-	e.mu.Lock()
-	if e.record.Targets[18080] != 17980 {
-		t.Error("preview injector target lost")
-	}
-	localPorts := make(map[int]int)
-	for p, v := range e.record.Ports {
-		localPorts[p] = v
-	}
-	key := e.record.RelayKey
-	e.mu.Unlock()
 	f.mu.Lock()
-	f.logs = "prefix\napi-secret envd-secret traffic-secret " + key + " workspace-password\nlast"
+	f.logs = "prefix\napi-secret envd-secret traffic-secret  workspace-password\nlast"
 	f.mu.Unlock()
 	logs, err := d.Logs(t.Context(), spec.ID, 2)
-	if err != nil || strings.Contains(logs, "secret") || strings.Contains(logs, key) || !strings.HasSuffix(logs, "last") {
+	if err != nil || strings.Contains(logs, "secret") || strings.Contains(logs, "workspace-password") || !strings.HasSuffix(logs, "last") {
 		t.Fatalf("log redaction/tail: %q, %v", logs, err)
 	}
 	if err := d.Stop(t.Context(), spec.ID); err != nil {
@@ -552,23 +497,9 @@ func TestDriverLifecyclePrivateStateAndStableRestart(t *testing.T) {
 	}
 	f.mu.Lock()
 	f.connectFailures = 1
-	f.publishFailures = 1
 	f.mu.Unlock()
-	if _, err := d.Endpoints(t.Context(), spec.ID); err == nil {
-		t.Fatal("paused guest advertised endpoints")
-	}
 	if err := d.Start(t.Context(), spec.ID); err != nil {
 		t.Fatal(err)
-	}
-	endpoints, err := d.Endpoints(t.Context(), spec.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for p, local := range localPorts {
-		_, text, _ := net.SplitHostPort(endpoints[p])
-		if text != strconv.Itoa(local) {
-			t.Fatalf("resume changed endpoint for%d", p)
-		}
 	}
 	if err := d.Start(t.Context(), spec.ID); err != nil {
 		t.Fatalf("running Start is not idempotent: %v", err)
@@ -587,14 +518,7 @@ func TestDriverLifecyclePrivateStateAndStableRestart(t *testing.T) {
 		t.Error("gateway Close destroyed provider guest")
 	}
 	f.mu.Unlock()
-	f.mu.Lock()
-	f.publishFailures = 1
-	f.mu.Unlock()
 	d2 := openLifecycleDriver(t, opts)
-	restored, err := d2.Endpoints(t.Context(), spec.ID)
-	if err != nil || !reflect.DeepEqual(restored, endpoints) {
-		t.Fatalf("restart changed persisted endpoints: %v", err)
-	}
 	listed, err := d2.List(t.Context())
 	if err != nil || len(listed) != 1 {
 		t.Fatalf("owned list: %v %v", listed, err)
@@ -625,7 +549,7 @@ func TestDriverRejectsUnsupportedInputsBeforeProviderCreate(t *testing.T) {
 	d := openLifecycleDriver(t, lifecycleOptions(t, f))
 	for name, mutate := range map[string]func(*driver.Spec){
 		"invalid-id": func(s *driver.Spec) { s.ID = "../bad" }, "image": func(s *driver.Spec) { s.Image = "other" }, "cpu": func(s *driver.Spec) { s.Resources.CPUCores = 1 }, "memory": func(s *driver.Spec) { s.Resources.MemoryMB = 4096 }, "disk": func(s *driver.Spec) { s.Resources.DiskGi = 19 },
-		"mount": func(s *driver.Spec) { s.Mounts = []string{"/host:/guest"} }, "config-path": func(s *driver.Spec) { s.Config = &driver.ConfigInject{HostPath: "/host"} }, "runtime": func(s *driver.Spec) { delete(s.Env, "GRASP_RUNTIME_URL") }, "env-key": func(s *driver.Spec) { s.Env["bad-key"] = "x" }, "env-nul": func(s *driver.Spec) { s.Env["KEY"] = "bad\x00value" }, "management-port": func(s *driver.Spec) { s.Ports = []int{49983} },
+		"mount": func(s *driver.Spec) { s.Mounts = []string{"/host:/guest"} }, "config-path": func(s *driver.Spec) { s.Config = &driver.ConfigInject{HostPath: "/host"} }, "runtime": func(s *driver.Spec) { delete(s.Env, "GRASP_RUNTIME_URL") }, "env-key": func(s *driver.Spec) { s.Env["bad-key"] = "x" }, "env-nul": func(s *driver.Spec) { s.Env["KEY"] = "bad\x00value" },
 	} {
 		t.Run(name, func(t *testing.T) {
 			spec := lifecycleSpec("invalid")
@@ -652,10 +576,7 @@ func TestDriverCreateFailureRetiresOnlyOwnedGuests(t *testing.T) {
 		{"wrong-resources", func(f *lifecycleProvider) { f.resourceMismatch = true }},
 		{"upload", func(f *lifecycleProvider) { f.uploadStatus = 500 }},
 		{"process", func(f *lifecycleProvider) { f.processStatus = 500 }},
-		{"health-identity", func(f *lifecycleProvider) { f.marker = "different-gateway" }},
-		{"bootstrap-exit", func(f *lifecycleProvider) { code := 7; f.bootstrapExit = &code }},
 		{"disk-capacity", func(f *lifecycleProvider) { f.capacity = 19 << 30 }},
-		{"publish", func(f *lifecycleProvider) { f.publishStatus = 500 }},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			f := newLifecycleProvider(t)
@@ -674,33 +595,6 @@ func TestDriverCreateFailureRetiresOnlyOwnedGuests(t *testing.T) {
 	}
 }
 
-func TestDriverBootstrapFailureCarriesRedactedLogTail(t *testing.T) {
-	f := newLifecycleProvider(t)
-	code := 1
-	f.bootstrapExit = &code
-	f.logs = "early line\nCloning wireguard-proxy...\nremote: HTTP Basic: Access denied workspace-password\nstartup.sh: clone wireguard-proxy 失败，fail-fast 1\n"
-	d := openLifecycleDriver(t, lifecycleOptions(t, f))
-	_, err := d.Create(t.Context(), lifecycleSpec("gw-bootstrap-log"))
-	if err == nil {
-		t.Fatal("failed bootstrap succeeded")
-	}
-	msg := err.Error()
-	if !strings.HasPrefix(msg, "E2B bootstrap exited with code 1:\n") || !strings.Contains(msg, "Access denied [redacted]") || !strings.HasSuffix(msg, "fail-fast 1") || strings.Contains(msg, "workspace-password") {
-		t.Fatalf("bootstrap error lacks redacted log tail: %q", msg)
-	}
-}
-
-func TestDriverBootstrapFailureWithoutLogKeepsPlainError(t *testing.T) {
-	f := newLifecycleProvider(t)
-	code := 1
-	f.bootstrapExit = &code
-	f.logs = " \n"
-	d := openLifecycleDriver(t, lifecycleOptions(t, f))
-	if _, err := d.Create(t.Context(), lifecycleSpec("gw-bootstrap-nolog")); err == nil || err.Error() != "E2B bootstrap exited with code 1" {
-		t.Fatalf("empty log changed bootstrap error: %v", err)
-	}
-}
-
 func TestDriverCancelCreateAndCleanupRetry(t *testing.T) {
 	f := newLifecycleProvider(t)
 	f.ready = false
@@ -710,9 +604,9 @@ func TestDriverCancelCreateAndCleanupRetry(t *testing.T) {
 	created := make(chan error, 1)
 	go func() { _, err := d.Create(context.Background(), lifecycleSpec("cancelled")); created <- err }()
 	select {
-	case <-f.healthSeen:
+	case <-f.capacitySeen:
 	case <-time.After(2 * time.Second):
-		t.Fatal("bootstrap did not reach real relay control")
+		t.Fatal("bootstrap did not reach capacity check")
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
 	defer cancel()
@@ -744,9 +638,6 @@ func TestDriverCancelCreateAndCleanupRetry(t *testing.T) {
 	}
 	if status, err := d.Status(t.Context(), "retry"); err != nil || status != driver.StatusRunning {
 		t.Fatal("failed deletion hid the still allocated provider workload")
-	}
-	if endpoints, err := d.Endpoints(t.Context(), "retry"); err != nil || len(endpoints) != 0 {
-		t.Fatal("deleting guest exposed endpoints while cleanup was pending")
 	}
 	if err := d.Stop(t.Context(), "retry"); !errors.Is(err, ErrNotFound) {
 		t.Fatal("deleting guest accepted pause")
@@ -827,33 +718,6 @@ func TestDriverOwnershipExpiryAndStoppedRestart(t *testing.T) {
 	}
 }
 
-func TestDriverRestartRefusesUnavailablePreferredEndpoint(t *testing.T) {
-	f := newLifecycleProvider(t)
-	opts := lifecycleOptions(t, f)
-	d := openLifecycleDriver(t, opts)
-	h, err := d.Create(t.Context(), lifecycleSpec("restart"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := d.Close(); err != nil {
-		t.Fatal(err)
-	}
-	occupied, err := net.Listen("tcp4", h.Endpoints[22])
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = occupied.Close() }()
-	if recovered, err := New(opts); err == nil {
-		_ = recovered.Close()
-		t.Fatal("restart silently changed required local endpoint")
-	}
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if f.deleted != 0 || f.connected != 0 {
-		t.Fatal("failed restoration destroyed or resumed provider guest")
-	}
-}
-
 func TestDriverReinstallAndErrorResponses(t *testing.T) {
 	f := newLifecycleProvider(t)
 	d := openLifecycleDriver(t, lifecycleOptions(t, f))
@@ -882,9 +746,6 @@ func TestDriverReinstallAndErrorResponses(t *testing.T) {
 	if status, err := d.Status(t.Context(), spec.ID); err == nil || status != driver.StatusError {
 		t.Fatal("provider status error hidden")
 	}
-	if _, err := d.Endpoints(t.Context(), spec.ID); err == nil {
-		t.Fatal("provider error advertised endpoints")
-	}
 	if _, err := d.List(t.Context()); err == nil {
 		t.Fatal("provider list error hidden")
 	}
@@ -901,25 +762,19 @@ func TestDriverReinstallAndErrorResponses(t *testing.T) {
 	if err := d.Stop(t.Context(), spec.ID); err != nil {
 		t.Fatal(err)
 	}
-	if err := d.PublishPort(t.Context(), spec.ID, 5174); err == nil {
-		t.Fatal("paused guest accepted a new endpoint")
-	}
 	f.mu.Lock()
 	f.connectStatus = 503
 	f.mu.Unlock()
 	if err := d.Start(t.Context(), spec.ID); err == nil {
 		t.Fatal("connect error hidden")
 	}
-	for _, operation := range []func() error{func() error { return d.Stop(t.Context(), "missing") }, func() error { return d.Start(t.Context(), "missing") }, func() error { return d.PublishPort(t.Context(), "missing", 5174) }} {
+	for _, operation := range []func() error{func() error { return d.Stop(t.Context(), "missing") }, func() error { return d.Start(t.Context(), "missing") }} {
 		if !errors.Is(operation(), ErrNotFound) {
 			t.Fatal("unknown guest lookup did not fail closed")
 		}
 	}
 	if _, err := d.Logs(t.Context(), "missing", 0); !errors.Is(err, ErrNotFound) {
 		t.Fatal("unknown guest logs did not fail closed")
-	}
-	if err := d.PublishPort(t.Context(), spec.ID, 8081); err == nil {
-		t.Fatal("published relay management port")
 	}
 }
 
@@ -1056,82 +911,6 @@ func TestDriverPauseAndResumeCrashWindowsRecover(t *testing.T) {
 	}
 }
 
-func TestDriverHealthRetriesDeadlineAndBootstrapSuccess(t *testing.T) {
-	t.Run("transient-control-error", func(t *testing.T) {
-		f := newLifecycleProvider(t)
-		f.healthStatus = 503
-		d := openLifecycleDriver(t, lifecycleOptions(t, f))
-		result := make(chan error, 1)
-		go func() { _, err := d.Create(context.Background(), lifecycleSpec("retry-health")); result <- err }()
-		select {
-		case <-f.healthSeen:
-		case <-time.After(time.Second):
-			t.Fatal("no relay readiness request")
-		}
-		f.mu.Lock()
-		f.healthStatus = 0
-		code := 0
-		f.bootstrapExit = &code
-		f.mu.Unlock()
-		select {
-		case err := <-result:
-			if err != nil {
-				t.Fatal(err)
-			}
-		case <-time.After(2 * time.Second):
-			t.Fatal("readiness did not retry")
-		}
-	})
-	t.Run("bounded-deadline", func(t *testing.T) {
-		f := newLifecycleProvider(t)
-		f.ready = false
-		opts := lifecycleOptions(t, f)
-		opts.BootTimeout = time.Minute
-		d := openLifecycleDriver(t, opts)
-		// The deadline fires once readiness polling has started, so it cannot
-		// land in provisioning instead.
-		ctx := &expiringContext{Context: t.Context(), done: make(chan struct{})}
-		result := make(chan error, 1)
-		go func() { _, err := d.Create(ctx, lifecycleSpec("deadline")); result <- err }()
-		select {
-		case <-f.healthSeen:
-		case <-time.After(5 * time.Second):
-			t.Fatal("no relay readiness request")
-		}
-		close(ctx.done)
-		select {
-		case err := <-result:
-			if !errors.Is(err, context.DeadlineExceeded) {
-				t.Fatalf("health deadline cause lost: %v", err)
-			}
-		case <-time.After(5 * time.Second):
-			t.Fatal("readiness ignored the boot deadline")
-		}
-		f.mu.Lock()
-		defer f.mu.Unlock()
-		if f.created == 0 || f.deleted != f.created {
-			t.Fatalf("deadline cleanup mismatch: created=%d deleted=%d", f.created, f.deleted)
-		}
-	})
-}
-
-// expiringContext reports context.DeadlineExceeded once done is closed.
-type expiringContext struct {
-	context.Context
-	done chan struct{}
-}
-
-func (c *expiringContext) Done() <-chan struct{} { return c.done }
-
-func (c *expiringContext) Err() error {
-	select {
-	case <-c.done:
-		return context.DeadlineExceeded
-	default:
-		return nil
-	}
-}
-
 func TestDriverDefaultsLockAndPeriodicLeaseRenewal(t *testing.T) {
 	f := newLifecycleProvider(t)
 	opts := lifecycleOptions(t, f)
@@ -1178,9 +957,6 @@ func TestDriverReadAndMutationFailuresDoNotChangeOwnership(t *testing.T) {
 	if _, err := d.Create(t.Context(), lifecycleSpec("access")); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := d.credentials(&record{}); err == nil {
-		t.Fatal("incomplete provider identity generated relay credentials")
-	}
 	if _, err := d.Status(t.Context(), "access"); err != nil {
 		t.Fatal(err)
 	}
@@ -1207,33 +983,20 @@ func TestDriverReadAndMutationFailuresDoNotChangeOwnership(t *testing.T) {
 	if err := d.Stop(t.Context(), "access"); err == nil {
 		t.Fatal("provider Get failure did not block mutation")
 	}
-	if err := d.PublishPort(t.Context(), "access", 5174); err == nil {
-		t.Fatal("provider Get failure did not block port publication")
-	}
 	if _, err := d.Logs(t.Context(), "access", 0); err == nil {
 		t.Fatal("provider Get failure did not block logs")
 	}
 	f.mu.Lock()
 	f.getStatus = 0
-	f.healthStatus = 503
 	f.mu.Unlock()
-	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Millisecond)
-	defer cancel()
-	if _, err := d.Get(ctx, "access"); err == nil {
-		t.Fatal("unhealthy relay advertised running")
-	}
 	if _, err := d.Logs(t.Context(), "access", 0); err != nil {
 		t.Fatal(err)
 	}
 	f.mu.Lock()
-	f.healthStatus = 0
 	f.sandboxes["guest-1"].Metadata[ownerLabel] = "another-owner"
 	f.mu.Unlock()
 	if err := d.Stop(t.Context(), "access"); err == nil {
 		t.Fatal("pause mutated foreign provider guest")
-	}
-	if err := d.PublishPort(t.Context(), "access", 5174); err == nil {
-		t.Fatal("publication mutated foreign provider guest")
 	}
 	if _, err := d.Logs(t.Context(), "access", 0); err == nil {
 		t.Fatal("logs accessed foreign provider guest")
@@ -1288,125 +1051,6 @@ func TestDriverRunningStartNeverImplicitlyResumesUnexpectedPause(t *testing.T) {
 		t.Fatal("incomplete guest accepted Start")
 	}
 	if err := d.Destroy(t.Context(), "explicit-start"); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func TestDriverPreviewIngressDefaultsReachGuestAndPublishedEndpoints(t *testing.T) {
-	for _, test := range []struct {
-		name, enabled, raw string
-		port               int
-	}{
-		{name: "default", enabled: "1", port: 18080},
-		{name: "boolean-enabled", enabled: "true", port: 18080},
-		{name: "explicit-alternative", enabled: "1", raw: "19090", port: 19090},
-		{name: "normalized-alternative", enabled: "1", raw: "019090", port: 19090},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			f := newLifecycleProvider(t)
-			d := openLifecycleDriver(t, lifecycleOptions(t, f))
-			spec := lifecycleSpec("preview-ingress")
-			spec.Env["PREVIEW_DIRECT"] = test.enabled
-			delete(spec.Env, "PREVIEW_PORT")
-			if test.raw != "" {
-				spec.Env["PREVIEW_PORT"] = test.raw
-			}
-			// This is the ordinary product request: only native services have ports
-			// before the E2B driver supplies its private injected preview entry.
-			spec.Ports = []int{22, 8765, 8744}
-			h, err := d.Create(t.Context(), spec)
-			if err != nil {
-				t.Fatal(err)
-			}
-			want := strconv.Itoa(test.port)
-			f.mu.Lock()
-			providerEnv := f.env["PREVIEW_PORT"]
-			guestEnv := string(f.files["/run/grasp-e2b/env.sh"])
-			f.mu.Unlock()
-			if providerEnv != want || !strings.Contains(guestEnv, "export PREVIEW_PORT='"+want+"'\n") {
-				t.Fatal("preview entry did not reach both provider and exact bootstrap environment")
-			}
-			e, err := d.lookup(spec.ID)
-			if err != nil {
-				t.Fatal(err)
-			}
-			e.mu.Lock()
-			target := e.record.Targets[test.port]
-			local := e.record.Ports[test.port]
-			e.mu.Unlock()
-			if target != 17980 || local <= 0 {
-				t.Fatalf("preview entry has target%d/local%d, expected injector17980", target, local)
-			}
-			if h.Endpoints[test.port] != net.JoinHostPort("127.0.0.1", strconv.Itoa(local)) {
-				t.Fatal("preview entry was not published on loopback")
-			}
-			if test.port != 18080 {
-				if _, exists := h.Endpoints[18080]; exists {
-					t.Fatal("explicit alternative also published an unwanted default entry")
-				}
-			}
-			if err := d.PublishPort(t.Context(), spec.ID, test.port); err != nil {
-				t.Fatalf("registered preview entry was not idempotent: %v", err)
-			}
-			if err := d.Destroy(t.Context(), spec.ID); err != nil {
-				t.Fatal(err)
-			}
-		})
-	}
-}
-
-func TestDriverInvalidPreviewEntriesFailBeforeProviderCreate(t *testing.T) {
-	f := newLifecycleProvider(t)
-	d := openLifecycleDriver(t, lifecycleOptions(t, f))
-	for _, port := range []string{"not-a-port", "1.5", "-1", "0", "65536", "999999999999999999999999", "8081", "49983", "22", "8765", "8744", "9222", "6080", "17980"} {
-		t.Run(port, func(t *testing.T) {
-			spec := lifecycleSpec("invalid-preview")
-			spec.Ports = []int{22, 8765, 8744}
-			spec.Env["PREVIEW_PORT"] = port
-			if _, err := d.Create(t.Context(), spec); err == nil {
-				t.Fatal("invalid or reserved preview entry accepted")
-			}
-		})
-	}
-	f.mu.Lock()
-	created := f.created
-	f.mu.Unlock()
-	if created != 0 {
-		t.Fatal("invalid preview configuration reached provider create")
-	}
-	if len(d.entries) != 0 {
-		t.Fatal("invalid preview configuration created recovery records")
-	}
-}
-
-func TestDriverDisabledDirectPreviewDoesNotAddIngress(t *testing.T) {
-	f := newLifecycleProvider(t)
-	d := openLifecycleDriver(t, lifecycleOptions(t, f))
-	spec := lifecycleSpec("no-direct-preview")
-	spec.Env["PREVIEW_DIRECT"] = "0"
-	delete(spec.Env, "PREVIEW_PORT")
-	spec.Ports = []int{22, 8765, 8744, 5174}
-	h, err := d.Create(t.Context(), spec)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, exists := h.Endpoints[18080]; exists {
-		t.Fatal("disabled direct preview added an ingress")
-	}
-	f.mu.Lock()
-	previewPort := f.env["PREVIEW_PORT"]
-	f.mu.Unlock()
-	if previewPort != "" {
-		t.Fatal("disabled direct preview injected PREVIEW_PORT")
-	}
-	e, _ := d.lookup(spec.ID)
-	e.mu.Lock()
-	target := e.record.Targets[5174]
-	e.mu.Unlock()
-	if target != 5174 {
-		t.Fatal("ordinary application port was redirected to injector")
-	}
-	if err := d.Destroy(t.Context(), spec.ID); err != nil {
 		t.Fatal(err)
 	}
 }

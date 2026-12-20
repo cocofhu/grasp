@@ -21,6 +21,7 @@ import (
 	"github.com/cocofhu/grasp/internal/agentcatalog/agentcatalogtest"
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
 	"github.com/cocofhu/grasp/internal/clicatalog"
+	"github.com/cocofhu/grasp/internal/config"
 	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
 	"github.com/cocofhu/grasp/internal/gateway"
 	"github.com/cocofhu/grasp/internal/gateway/sandboxtest"
@@ -61,8 +62,8 @@ func (p integrationRepos) Snapshot(choices []reporef.RepoChoice) ([]reporef.Sess
 // ProjectIntegration starts two real CLI providers through a dedicated Docker
 // gateway. Git and model responses are hosted locally and carry no user data.
 func TestProjectIntegration(t *testing.T) {
-	if os.Getenv("GRASP_PROJECT_E2E") != "1" || os.Getenv("GRASP_LIVE_GATEWAY") == "" {
-		t.Skip("set GRASP_PROJECT_E2E=1, GRASP_LIVE_GATEWAY, SANDBOX_GATEWAY_API_KEY and GRASP_RUNTIME_BUNDLE")
+	if os.Getenv("GRASP_PROJECT_E2E") != "1" || os.Getenv("GRASP_LIVE_RUNNER") == "" {
+		t.Skip("set GRASP_PROJECT_E2E=1, GRASP_LIVE_RUNNER, GRASP_RUNNER_SECRET, GRASP_LINK_TLS_ADDR, GRASP_LINK_TLS_DIR and GRASP_RUNTIME_BUNDLE")
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Minute)
 	defer cancel()
@@ -280,7 +281,21 @@ func projectGateway(t *testing.T) (*gateway.Manager, integrationRepos) {
 	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second}
 	go func() { _ = srv.Serve(ln) }()
 	t.Cleanup(func() { _ = srv.Close() })
-	gw := sandboxtest.Client(os.Getenv("GRASP_LIVE_GATEWAY"), os.Getenv("SANDBOX_GATEWAY_API_KEY"))
+	gw, err := gateway.NewConfiguredGatewayClient(config.SandboxConfig{Runners: []config.RunnerConfig{{ID: "local", APIKeyEnv: "GRASP_RUNNER_SECRET"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = gw.Close() })
+	parent := &http.Server{}
+	t.Cleanup(func() { _ = parent.Shutdown(context.Background()) })
+	if err := gw.ServeMachineTLS(parent, config.ServerConfig{LinkTLSDir: os.Getenv("GRASP_LINK_TLS_DIR"), LinkTLSAddr: os.Getenv("GRASP_LINK_TLS_ADDR")}); err != nil {
+		t.Fatal(err)
+	}
+	ctxReady, cancelReady := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancelReady()
+	if err := gw.WaitTransportReady(ctxReady); err != nil {
+		t.Fatal(err)
+	}
 	mgr := gateway.NewManager(gw, gateway.ManagerOptions{InstallationID: uuid.NewString(), InjectStore: inject, InjectAdvertise: advertise, Runtime: gateway.NewRuntimeBundle(os.Getenv("GRASP_RUNTIME_BUNDLE"))})
 	return mgr, repos
 }

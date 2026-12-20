@@ -14,7 +14,6 @@
     "column cpu_cores numeric YES \u003cnull\u003e",
     "column created_at timestamp with time zone YES \u003cnull\u003e",
     "column disk_gi bigint YES \u003cnull\u003e",
-    "column endpoints text YES \u003cnull\u003e",
     "column env text YES \u003cnull\u003e",
     "column error text YES \u003cnull\u003e",
     "column id text NO \u003cnull\u003e",

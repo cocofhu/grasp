@@ -3,14 +3,16 @@ package handlers_test
 import (
 	"net/http"
 	"net/http/httptest"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
 	"github.com/cocofhu/grasp/internal/gateway/sandboxtest"
 	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
 	"github.com/cocofhu/grasp/internal/mcp"
+	"github.com/cocofhu/grasp/internal/models"
+	sandboxschema "github.com/cocofhu/grasp/internal/sandbox/schema"
 )
 
 // closeNotifyRecorder wraps httptest.ResponseRecorder so httputil.ReverseProxy
@@ -46,6 +48,7 @@ func TestPreviewProxySuccess(t *testing.T) {
 	t.Cleanup(up.Close)
 
 	name := sandboxtest.LocalID("proxy")
+	seedPreviewOwner(t, hn, name, "chat-px")
 	hn.fg.Seed(name)
 	hn.fg.SetEndpoints(name, map[string]string{"9090": up.Listener.Addr().String()})
 	preview := newPreviewFixture(hn.db, hn.h.Sbx.Manager())
@@ -107,46 +110,6 @@ func TestPreviewProxyAnswersOpaqueOriginPreflight(t *testing.T) {
 	}
 }
 
-func TestPreviewProxyUsesRegisteredInjectorPort(t *testing.T) {
-	hn := newHarness(t)
-	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("X-Grasp-Upstream", "8899")
-		_, _ = w.Write([]byte("demo"))
-	}))
-	defer up.Close()
-
-	preview := newPreviewFixture(hn.db, hn.h.Sbx.Manager())
-	hn.h.Preview = preview
-	hn.host.SetPreviewStore(preview)
-	hn.fg.RequirePublishedPort = true
-	hn.fg.Seed(sandboxtest.LocalID("sb-conversation"))
-	hn.fg.SetEndpoints(sandboxtest.LocalID("sb-conversation"), map[string]string{"18081": up.Listener.Addr().String()})
-	for _, tc := range []struct {
-		injector int
-		host     string
-		status   int
-	}{
-		{0, up.URL, http.StatusServiceUnavailable},
-		{18081, "http://127.0.0.1:1", http.StatusOK},
-	} {
-		injectorPort, host := tc.injector, tc.host
-		sessionID := "conversation-session-" + strconv.Itoa(injectorPort)
-		if err := preview.ReplacePreview(mcp.PreviewPort{
-			SessionID: sessionID, Port: 8899, InjectorPort: injectorPort,
-			Host: host, SandboxName: sandboxtest.LocalID("sb-conversation"), Healthy: true,
-		}); err != nil {
-			t.Fatal(err)
-		}
-		w := &closeNotifyRecorder{ResponseRecorder: httptest.NewRecorder(), notify: make(chan bool)}
-		req := httptest.NewRequest(http.MethodGet, "/preview/"+sessionID+"/8899/", nil)
-		req.AddCookie(&http.Cookie{Name: auth.CookieName, Value: hn.cookie})
-		hn.r.ServeHTTP(w, req)
-		if w.Code != tc.status || tc.status == http.StatusOK && w.Body.String() != "demo" {
-			t.Fatalf("proxy with injector port %d: %d %s", injectorPort, w.Code, w.Body)
-		}
-	}
-}
-
 func TestPreviewProxyNotRegistered(t *testing.T) {
 	hn := newHarness(t)
 	preview := newPreviewFixture(hn.db, nil)
@@ -185,6 +148,19 @@ func TestPreviewProxyRejectsIncompleteRegistration(t *testing.T) {
 	}
 	check(http.StatusNotFound)
 	rec.SandboxName = sandboxtest.LocalID("offline")
+	seedPreviewOwner(t, hn, rec.SandboxName, rec.SessionID)
 	hn.h.Sbx = nil
 	check(http.StatusServiceUnavailable)
+}
+
+func seedPreviewOwner(t *testing.T, hn *harness, name, sessionID string) {
+	t.Helper()
+	project := "preview-project"
+	row := sandboxschema.Sandbox{Name: name, ProjectID: &project, ProjectOwner: "admin", Status: "running"}
+	if err := hn.db.Create(&row).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := hn.db.Create(&conversationschema.Conversation{ID: sessionID, UserID: "admin", ProjectID: project, SandboxID: row.ID, Status: models.ConversationStatusRunning}).Error; err != nil {
+		t.Fatal(err)
+	}
 }

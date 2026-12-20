@@ -1,7 +1,6 @@
-package previewinject
+package previewrouting
 
 import (
-	"net/url"
 	"slices"
 	"strings"
 )
@@ -17,48 +16,15 @@ type previewCSP struct {
 	nonce   string
 }
 
-func newPreviewCSP(scriptURL, origin, framePath, nonce string) previewCSP {
+func newPreviewCSP(origin, framePath, nonce string) previewCSP {
 	csp := previewCSP{frames: framePath, nonce: nonce}
 	if origin != "" {
 		csp.lookup = origin + EmbedOriginPath
 	}
-	u, err := url.Parse(scriptURL)
-	if err != nil {
-		return csp
-	}
-	scriptOrigin := origin
-	if u.IsAbs() {
-		scriptOrigin = cspOrigin(u.Scheme, u.Host)
-	}
-	path := u.EscapedPath()
-	if scriptOrigin != "" && u.User == nil && u.Opaque == "" && !strings.HasPrefix(scriptURL, "//") &&
-		strings.HasPrefix(path, "/") && !strings.HasSuffix(path, "/") && !strings.ContainsAny(path, ",;") {
-		csp.scripts = append(csp.scripts, scriptOrigin+path)
+	if origin != "" {
+		csp.scripts = []string{origin + ScriptPath}
 	}
 	return csp
-}
-
-// The ticket's Grasp origin is browser-facing and can differ from the sandbox's
-// configured lookup endpoint. The shared injector serves the project's
-// sessions. A dedicated MCP endpoint can further narrow its frame path.
-func (l EmbedLookup) frameSource() string {
-	endpoint, token := l.endpoint()
-	if endpoint == "" {
-		return ""
-	}
-	const prefix = "http://*:*/embed/sessions/"
-	if token == "" {
-		return prefix
-	}
-	u, err := url.Parse(endpoint)
-	if err != nil {
-		return ""
-	}
-	_, sessionID, _ := strings.Cut(strings.TrimSuffix(u.EscapedPath(), "/embed-origin"), "/mcp/sessions/")
-	if sessionID == "" || sessionID == "." || sessionID == ".." || strings.ContainsAny(sessionID, "/,;") {
-		return ""
-	}
-	return prefix + sessionID + "/"
 }
 
 func cspFields(value string) []string {

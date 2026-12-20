@@ -64,12 +64,11 @@ func TestPreviewServiceKeepsRegistrationsPerChat(t *testing.T) {
 	db := databasetest.TemporarySQLite(t)
 	svc := previewtest.New(db, nil, preview.Options{})
 	first := mcp.PreviewPort{
-		SessionID: "r1", SandboxName: "sb-1", Port: 3000, InjectorPort: 18081,
+		SessionID: "r1", SandboxName: "sb-1", Port: 3000,
 		ProxyURL: "/preview/r1/3000/", Healthy: true, RegisteredAt: time.Now(),
 	}
 	second := first
 	second.SessionID = "r2"
-	second.InjectorPort = 0
 	second.Port = 4000
 	second.ProxyURL = "/preview/r2/4000/"
 	second.RegisteredAt = time.Now().Add(time.Second)
@@ -86,13 +85,6 @@ func TestPreviewServiceKeepsRegistrationsPerChat(t *testing.T) {
 	current, err := svc.ActivePreview("r2")
 	if err != nil || current == nil || current.Port != 4000 {
 		t.Fatalf("current sandbox registration=%+v err=%v", current, err)
-	}
-	active, err := svc.ActivePreviewForSandbox("sb-1")
-	if err != nil || active == nil || active.SessionID != "r1" || active.Port != 3000 {
-		t.Fatalf("active sandbox registration=%+v err=%v", active, err)
-	}
-	if none, err := svc.ActivePreviewForSandbox(""); err != nil || none != nil {
-		t.Fatalf("empty sandbox name: %+v err=%v", none, err)
 	}
 }
 
@@ -225,8 +217,8 @@ func TestProbeRequiresCurrentSandboxEndpoint(t *testing.T) {
 	id := sandboxtest.LocalID("preview-probe")
 	mgr := gateway.NewManager(fg.Client(), gateway.ManagerOptions{InstallationID: sandboxtest.InstallationID})
 	svc := previewtest.New(databasetest.TemporarySQLite(t), mgr, preview.Options{})
-	for _, injector := range []int{0, 18081} {
-		rec := mcp.PreviewPort{SandboxName: id, Host: stale.URL, Port: 5173, InjectorPort: injector}
+	{
+		rec := mcp.PreviewPort{SandboxName: id, Host: stale.URL, Port: 5173}
 		if host, ok := svc.ProbeRegisteredPort(t.Context(), rec); ok || host != "" || hits.Load() != 0 {
 			t.Fatalf("missing endpoint used saved registration: %q, healthy=%t hits=%d", host, ok, hits.Load())
 		}
@@ -234,8 +226,8 @@ func TestProbeRequiresCurrentSandboxEndpoint(t *testing.T) {
 	fg.Seed(id)
 	addr := strings.TrimPrefix(current.URL, "http://")
 	fg.SetEndpoints(id, map[string]string{"5173": addr, "18081": addr})
-	for _, injector := range []int{0, 18081} {
-		rec := mcp.PreviewPort{SandboxName: id, Host: stale.URL, Port: 5173, InjectorPort: injector}
+	{
+		rec := mcp.PreviewPort{SandboxName: id, Host: stale.URL, Port: 5173}
 		if host, ok := svc.ProbeRegisteredPort(t.Context(), rec); !ok || host != current.URL || hits.Load() != 0 {
 			t.Fatalf("current endpoint not used: %q, healthy=%t hits=%d", host, ok, hits.Load())
 		}

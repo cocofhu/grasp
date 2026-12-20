@@ -32,24 +32,13 @@ Projects own workspaces, checkouts and setup status for each repository. Convers
 
 ## Network and connection direction {#network}
 
-![Animation: in direct mode Grasp dials sandbox endpoints; in gateway mode all data goes through the gateway's authenticated v2 channel.](/assets/help/video/transport-en.mp4)
+Allow WebSocket upgrades at `/_grasp/runner` and `/_grasp/runtime` before application readiness. The first connection handles lifecycle and the second carries named project services. Preserve authorization and machine headers. The project must also reach `server.mcp_advertise` for bundles and tools.
 
-| Direction | Purpose | Notes |
-| --- | --- | --- |
-| Browser → Grasp | Interface, API, IDE, preview, desktop | Browsers only need `server.public_advertise` |
-| Local IDE → Grasp | SSH gateway, default `2222` | The gateway connects to the sandbox sshd as root |
-| Grasp → gateway | Lifecycle API `/api/v1` | Bearer key when `auth.apiKeys` is configured |
-| Grasp → sandbox | SSH `22`, session `8765`, code-server `8744`, CDP `9222`, noVNC `6080` | `direct` dials the endpoints the gateway returns; `gateway` uses the gateway's authenticated v2 TCP channel |
-| Sandbox → Grasp | Runtime bundle, configuration bundle, MCP, callbacks | Uses `server.mcp_advertise`, which must be reachable from inside the sandbox. The data channel does not replace it |
+## Resource pools {#gateways}
 
-CDP and noVNC have no application-level authentication. They stay on the container or cluster network and are never published to the host or a load balancer; users always reach the desktop through Grasp's proxy. When the gateway runs on another network, enable the `gateway` transport so Grasp no longer needs direct access to sandbox endpoints.
+Build Grasp Server, Runner and the Runtime bundle from one revision. Give each pool a stable ID in `sandbox.runners` and an independent secret via `api_key_env`. The default pool is `local` using `GRASP_RUNNER_SECRET`. When there is more than one pool, set `sandbox.default_runner`. Existing allocations keep their pool.
 
-## Multiple gateways and backends {#gateways}
-
-Each sandbox-gateway deployment runs exactly one driver: `docker`, `kubernetes` or `e2b`. One Grasp can register several named connections under `sandbox.gateways`. `sandbox.default_gateway` decides which one new sandboxes use; existing sandboxes keep the connection they were created with. To support another cloud provider, implement an adapter gateway that satisfies the minimum gateway contract. See [Gateway and previews](/en/help/gateway/).
-
-Drivers stop sandboxes differently. Docker and Kubernetes stop cold: Grasp first saves and verifies a workspace archive, then the gateway deletes the container or Pod; the next start recreates it and restores the archive. E2B pauses with a native snapshot and keeps process memory on resume. See [Sandbox lifecycle](/en/help/sandbox-lifecycle/).
-
+On Runner, set `GRASP_RUNNER_ID`, the same secret as `SBGW_API_KEYS` and a reachable HTTPS origin as `GRASP_RUNNER_SERVERS`. Both Runner and the projects need access to this origin. Use one random secret of at least 32 bytes per pool. Start with dedicated storage.
 ## Image and runtime bundle {#runtime-bundle}
 
 The image holds only the environment. Grasp's logic ships in the runtime bundle, released with the Grasp server:

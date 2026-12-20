@@ -11,20 +11,18 @@ import (
 
 // ConnSpec describes one gateway connection's preview exposure inputs.
 type ConnSpec struct {
-	ConnID    string           // sandbox.gateways[].id
-	Transport GatewayTransport // "direct" or "gateway"
-	Strategy  string           // Connection-level preview_expose.strategy ("" inherits global)
-	BaseURL   string           // Connection-level preview_expose.subdomain.base_url ("" inherits global)
+	ConnID   string // sandbox.runners[].id
+	Strategy string // Connection-level preview_expose.strategy ("" inherits global)
+	BaseURL  string // Connection-level preview_expose.subdomain.base_url ("" inherits global)
 }
 
 // PolicyOptions configures a Policy across all gateway connections.
 type PolicyOptions struct {
-	GlobalStrategy   string // "" | "auto" | "subdomain" | "none" ("direct" forbidden globally)
-	GlobalBaseURL    string
-	PrivateEndpoints bool // User-explicit sandbox.private_endpoints (affects auto only)
-	PublicAdvertise  string
-	Production       bool
-	Connections      []ConnSpec
+	GlobalStrategy  string // "" | "auto" | "subdomain" | "none" ("direct" forbidden globally)
+	GlobalBaseURL   string
+	PublicAdvertise string
+	Production      bool
+	Connections     []ConnSpec
 }
 
 // ConnSummary records the resolved exposure strategy for startup logging.
@@ -52,8 +50,6 @@ func NewPolicy(opts PolicyOptions) (*Policy, []string, error) {
 	}
 	switch globalStrategy {
 	case StrategyAuto, StrategySubdomain, StrategyNone:
-	case StrategyDirect:
-		return nil, nil, fmt.Errorf("preview.expose.strategy cannot be %q globally; configure it per direct gateway connection instead", StrategyDirect)
 	default:
 		return nil, nil, fmt.Errorf("invalid preview.expose.strategy %q (must be auto, subdomain, or none)", opts.GlobalStrategy)
 	}
@@ -73,16 +69,12 @@ func NewPolicy(opts PolicyOptions) (*Policy, []string, error) {
 
 	for _, conn := range opts.Connections {
 		label := conn.ConnID
-		transport := GatewayTransport(strings.ToLower(strings.TrimSpace(string(conn.Transport))))
-		if transport == TransportUnset {
-			transport = TransportDirect
-		}
 		rawStrategy := strings.ToLower(strings.TrimSpace(conn.Strategy))
 		if rawStrategy == "" || rawStrategy == StrategyAuto {
 			rawStrategy = globalStrategy
 		}
 		switch rawStrategy {
-		case StrategyAuto, StrategyDirect, StrategySubdomain, StrategyNone:
+		case StrategyAuto, StrategySubdomain, StrategyNone:
 		default:
 			return nil, nil, fmt.Errorf("gateway %q: invalid preview_expose.strategy %q", label, conn.Strategy)
 		}
@@ -91,27 +83,14 @@ func NewPolicy(opts PolicyOptions) (*Policy, []string, error) {
 		if baseRaw == "" {
 			baseRaw = globalBase
 		}
-		private := transport == TransportGateway || transport == TransportRunner || opts.PrivateEndpoints
-
 		effective := rawStrategy
 		if effective == StrategyAuto {
-			switch {
-			case private && baseRaw != "":
+			effective = StrategyNone
+			if baseRaw != "" {
 				effective = StrategySubdomain
-			case private:
-				effective = StrategyNone
-			default:
-				effective = StrategyDirect
 			}
 		}
-
 		switch effective {
-		case StrategyDirect:
-			if transport == TransportGateway || transport == TransportRunner {
-				return nil, nil, fmt.Errorf("gateway %q: preview_expose.strategy %q is not allowed on gateway transport", label, StrategyDirect)
-			}
-			p.byConn[conn.ConnID] = registeredExposer(ctx, registry, api.Direct, origin.Base{})
-			p.summaries = append(p.summaries, ConnSummary{ConnID: conn.ConnID, Strategy: StrategyDirect})
 		case StrategyNone:
 			p.byConn[conn.ConnID] = registeredExposer(ctx, registry, api.None, origin.Base{})
 			p.summaries = append(p.summaries, ConnSummary{ConnID: conn.ConnID, Strategy: StrategyNone})

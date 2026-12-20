@@ -15,9 +15,8 @@ import (
 	"golang.org/x/crypto/ssh"
 )
 
-// SSH uses the manager's resolved endpoint, either a direct sandbox address or
-// a local listener backed by the authenticated gateway transport (the universal
-// image runs sshd on :22). The manager injects one shared public key via the
+// SSH uses a local adapter to the current Runtime SSH stream. The manager
+// injects one shared public key through the
 // SSH_KEY env at create time and authenticates with the matching private key.
 // When that key is refused, the dial retries with that sandbox's own token.
 

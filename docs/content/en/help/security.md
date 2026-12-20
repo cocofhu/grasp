@@ -80,4 +80,4 @@ Embedding Grasp inside an iframe is blocked by default. To permit it, list allow
 2. `GRASP_SECRETS_KEY` is configured and backed up; see [Storage and backups](/en/help/storage/#secrets-key).
 3. Grasp and the sandbox gateway share a strong random API key, and the gateway is not exposed to the public internet.
 4. `public_advertise` serves over HTTPS and `mcp_advertise` is reachable from inside sandboxes.
-5. Ports such as `8080` and `8899` are restricted to required networks; open the SSH gateway port separately if enabled.
+5. Ports such as `8080` and `18443` are restricted to required networks; open the SSH gateway port separately if enabled.

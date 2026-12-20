@@ -17,7 +17,7 @@ You need a Linux host with Git, Docker, and Docker Compose installed. The startu
 
 ## Start the published stack {#start}
 
-The release Compose setup uses host networking. By default, Grasp and the Docker gateway listen on all host interfaces on ports `8080` and `8899`. For local evaluation, restrict both ports to localhost with host firewall or security group rules.
+Server listens on 8080 for the web application and 18443 for machine TLS. Restrict those ports to the required networks.
 
 ```bash
 git clone https://github.com/cocofhu/grasp.git
@@ -31,7 +31,7 @@ Verify both health endpoints from the host:
 
 ```bash
 curl -fsS http://localhost:8080/api/health
-curl -fsS http://localhost:8899/healthz
+docker compose -f compose.release.yaml exec -T runner /usr/local/bin/sandbox-gateway -healthcheck
 ```
 
 The gateway pulls the sandbox image on demand when you create your first sandbox. Run `./start.sh pull` ahead of time if you want to pre-pull the image. Once healthy, follow [First run](/en/guide/first-run/) to configure models and agents.

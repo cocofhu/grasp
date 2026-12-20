@@ -2,6 +2,8 @@ package link
 
 import (
 	"context"
+	"encoding/base64"
+	"encoding/pem"
 	"errors"
 	"fmt"
 	"io"
@@ -136,5 +138,32 @@ func TestSeparateReplicas(t *testing.T) {
 	until(t, func() bool { return !first.Connected("pool") && !second.Connected("pool") })
 	if _, err = first.Open(ctx, "pool"); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
+	}
+}
+
+func TestPrivateLinkTrust(t *testing.T) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) }))
+	defer srv.Close()
+	a := Agent{RootCA: "bad"}
+	if _, err := a.httpClient(); err == nil {
+		t.Fatal("invalid trust bundle accepted")
+	}
+	a.RootCA = base64.StdEncoding.EncodeToString(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: srv.Certificate().Raw}))
+	client, err := a.httpClient()
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := client.Get(srv.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	other := httptest.NewTLSServer(http.NotFoundHandler())
+	defer other.Close()
+	a.RootCA = ""
+	untrusted, _ := a.httpClient()
+	if resp, err := untrusted.Get(other.URL); err == nil {
+		resp.Body.Close()
+		t.Fatal("untrusted private origin accepted")
 	}
 }

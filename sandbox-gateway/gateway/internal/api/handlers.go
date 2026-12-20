@@ -22,13 +22,12 @@ import (
 // Handler holds dependencies for the control-plane HTTP handlers.
 type Handler struct {
 	svc      *service.SandboxService
-	ports    config.PortsConfig
 	profiles map[string]config.ProfileConfig
 }
 
 // NewHandler builds a Handler.
-func NewHandler(svc *service.SandboxService, ports config.PortsConfig) *Handler {
-	return &Handler{svc: svc, ports: ports}
+func NewHandler(svc *service.SandboxService) *Handler {
+	return &Handler{svc: svc}
 }
 
 // createSandboxBody is the POST /sandboxes body.
@@ -42,7 +41,6 @@ type createSandboxBody struct {
 	Env          map[string]string `json:"env"`
 	Labels       map[string]string `json:"labels"`
 	WorkspaceDir string            `json:"workspaceDir"`
-	Ports        []int             `json:"ports"`
 	Mounts       []string          `json:"mounts"`
 	Config       *configInject     `json:"config"`
 	Resources    *resourceRequest  `json:"resources"`
@@ -72,7 +70,6 @@ type sandboxDTO struct {
 	Image          string            `json:"image"`
 	Namespace      string            `json:"namespace,omitempty"`
 	Error          string            `json:"error,omitempty"`
-	Endpoints      map[string]string `json:"endpoints"`
 	Labels         map[string]string `json:"labels,omitempty"`
 	Resources      *resourceDTO      `json:"resources,omitempty"`
 	EnvKeys        []string          `json:"envKeys"`
@@ -85,27 +82,11 @@ type resourceDTO struct {
 	DiskGi   int64   `json:"diskGi"`
 }
 
-// toDTO renders a Sandbox with named endpoints (session/ide/ssh/cdp/novnc + raw port keys).
+// toDTO renders a Sandbox with an allocation binding.
 func (h *Handler) toDTO(sb *models.Sandbox) (sandboxDTO, error) {
 	metadata, err := service.SavedMetadata(sb)
 	if err != nil {
 		return sandboxDTO{}, err
-	}
-	eps := sb.Endpoints()
-	named := map[string]string{}
-	for port, addr := range eps {
-		named[strconv.Itoa(port)] = addr
-	}
-	for name, port := range map[string]int{
-		"session": h.ports.Session,
-		"ide":     h.ports.CodeServer,
-		"ssh":     h.ports.SSH,
-		"cdp":     h.ports.CDP,
-		"novnc":   h.ports.NoVNC,
-	} {
-		if addr := eps[port]; addr != "" {
-			named[name] = addr
-		}
 	}
 	dto := sandboxDTO{
 		RuntimeBinding: metadata.RuntimeBinding,
@@ -115,7 +96,6 @@ func (h *Handler) toDTO(sb *models.Sandbox) (sandboxDTO, error) {
 		Image:          sb.Image,
 		Namespace:      sb.Namespace,
 		Error:          sb.Error,
-		Endpoints:      named,
 		Labels:         metadata.Labels,
 		EnvKeys:        metadata.EnvKeys,
 		WorkspaceDir:   metadata.WorkspaceDir,
@@ -156,7 +136,6 @@ func (body createSandboxBody) serviceRequest() service.CreateRequest {
 		Env:          body.Env,
 		Labels:       body.Labels,
 		WorkspaceDir: body.WorkspaceDir,
-		Ports:        body.Ports,
 		Mounts:       body.Mounts,
 		Config:       cfg,
 	}
@@ -367,47 +346,6 @@ func (h *Handler) Status(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"status": string(st)})
 }
 
-// Host handles GET /sandboxes/:id/hosts/:port.
-func (h *Handler) Host(c *gin.Context) {
-	port, err := strconv.Atoi(c.Param("port"))
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid port"})
-		return
-	}
-	addr, err := h.svc.Host(c.Request.Context(), c.Param("id"), port)
-	if err != nil {
-		if errors.Is(err, service.ErrEndpointNotFound) {
-			c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
-			return
-		}
-		h.notFoundOr500(c, err)
-		return
-	}
-	c.JSON(http.StatusOK, gin.H{"port": port, "address": addr})
-}
-
-// PublishPort handles POST /sandboxes/:id/ports {port:N} — k8s Service mapping.
-func (h *Handler) PublishPort(c *gin.Context) {
-	var req struct {
-		Port int `json:"port"`
-	}
-	if err := c.ShouldBindJSON(&req); err != nil || req.Port < 1 || req.Port > 65535 {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid port"})
-		return
-	}
-	addr, err := h.svc.PublishPort(c.Request.Context(), c.Param("id"), req.Port)
-	if err != nil {
-		if errors.Is(err, service.ErrEndpointNotFound) {
-			c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
-			return
-		}
-		h.notFoundOr500(c, err)
-		return
-	}
-	c.JSON(http.StatusOK, gin.H{"port": req.Port, "address": addr})
-}
-
-// Logs handles GET /sandboxes/:id/logs?tail= — synchronous PID1 stdout/stderr.
 func (h *Handler) Logs(c *gin.Context) {
 	tail := 5000
 	if raw := strings.TrimSpace(c.Query("tail")); raw != "" {

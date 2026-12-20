@@ -63,7 +63,7 @@ COPY server/internal/modelconfig/api/toolpolicy/provider_efforts.json /src/serve
 RUN NODE_OPTIONS=--max-old-space-size=4096 npm run build
 
 # --- 沙箱运行时包 ---
-# backend / preview-inject 与 startup.sh 等脚本打成 sandbox-runtime.tgz，随服务端下发给
+# backend 与 startup.sh 等脚本打成 sandbox-runtime.tgz，随服务端下发给
 # 沙箱（沙箱镜像只含环境 + grasp-bootstrap.sh）。见 scripts/build-sandbox-runtime.sh。
 FROM go-base AS sandbox-runtime
 WORKDIR /src

@@ -11,6 +11,8 @@ configured as installation credentials, not in this platform config table.
 
 | Environment variable | YAML path | Type | Default | Property | Description |
 | --- | --- | --- | --- | --- | --- |
+| `GRASP_LINK_TLS_ADDR` | `server.link_tls_addr` | string | `Not set` | Public | Optional HTTPS listener for machine links. Set together with link_tls_dir. |
+| `GRASP_LINK_TLS_DIR` | `server.link_tls_dir` | string | `Not set` | Public | Directory with tls.crt and tls.key for the machine link listener. |
 | `GRASP_PORT` | `server.port` | integer | `8080` | Public | HTTP listen port |
 | `GRASP_TRUSTED_PROXIES` | `server.trusted_proxies` | IP/CIDR list | `127.0.0.1, ::1` | Public | Proxy IPs or CIDRs trusted to forward client IPs. Separate environment values with commas. An empty YAML list disables forwarded client IP headers |
 | `GRASP_DEPLOYMENT_MODE` | `server.deployment_mode` | string | `development` | Public | Deployment trust boundary; local-demo is loopback-only |
@@ -23,9 +25,8 @@ configured as installation credentials, not in this platform config table.
 | `GRASP_DB_DRIVER` | `database.driver` | enum | `sqlite` | Public | Defaults to sqlite. A DSN requires an explicit mysql or postgres driver. |
 | `GRASP_DB_DSN` | `database.dsn` | string | `Not set` | Sensitive | Required for MySQL and PostgreSQL. Leave unset for SQLite. |
 | `GRASP_PROFILES_ROOT` | `engine.profiles_root` | path | `data/profiles` | Public | Agent profile root |
-| `GRASP_SANDBOX_GATEWAYS` | `sandbox.gateways` | string | `local (direct, http://127.0.0.1:8899)` | Sensitive | Gateway connection list as YAML or JSON. Use api_key_env for secrets. |
-| `GRASP_SANDBOX_DEFAULT_GATEWAY` | `sandbox.default_gateway` | string | `Not set` | Public | Named gateway for new sandboxes; existing sandboxes retain their binding |
-| `GRASP_SANDBOX_PRIVATE_ENDPOINTS` | `sandbox.private_endpoints` | boolean | `false` | Public | Mark sandbox endpoints as server-only for automatic preview routing and startup checks |
+| `GRASP_SANDBOX_RUNNERS` | `sandbox.runners` | string | `local (GRASP_RUNNER_SECRET)` | Sensitive | Runner pools as YAML or JSON. Use api_key_env for secrets. |
+| `GRASP_SANDBOX_DEFAULT_RUNNER` | `sandbox.default_runner` | string | `Not set` | Public | Runner pool for new sandboxes; existing sandboxes retain their binding |
 | `GRASP_OPENCODE_CATALOG_URL` | `sandbox.opencode_catalog_url` | URL | `https://models.dev/api.json` | Public | OpenCode model catalog URL; point at a mirror when egress is restricted |
 | `GRASP_SANDBOX_ENV` | `sandbox.env` | key-value list | `Not set` | Sensitive | Generic environment injected into every sandbox |
 | `GRASP_CHAT_IDLE_SEC` | `sandbox.chat_idle_timeout_seconds` | integer | `1200` | Public | Agent no-activity limit in seconds: after this long with no output, CPU or IO the turn is resumed once, then stopped; locks the settings page value |

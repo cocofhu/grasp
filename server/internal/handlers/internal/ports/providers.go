@@ -28,7 +28,6 @@ type MCP interface {
 	AddScopeSource(src mcp.ScopeSource)
 	AuthorizeSession(sessionID string, token string) bool
 	PreviewByExposeKey(key string) (mcp.PreviewPort, bool)
-	PreviewProxyHardening() bool
 	ReleaseSession(sessionID string, reason string)
 	ResolveArtifactReference(sessionID string, token string, refID string) (string, int, error)
 	ServeSessionHTTP(w http.ResponseWriter, r *http.Request, sessionID string, token string)

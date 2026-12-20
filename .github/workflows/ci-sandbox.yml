@@ -61,7 +61,6 @@ jobs:
           bash -n sandbox/scripts/claude-env.sh
           bash -n sandbox/scripts/vnc-preview.sh
           bash -n sandbox/scripts/desktop-session.sh
-          bash -n sandbox/scripts/preview-inject.sh
           bash -n sandbox/scripts/grasp-bootstrap.sh
           bash -n sandbox/scripts/services.sh
           bash -n ../scripts/build-sandbox-runtime.sh
@@ -71,7 +70,6 @@ jobs:
           bash -n scripts/test-runtime-e2e.sh
           bash -n scripts/test-desktop-e2e.sh
           bash -n scripts/test-inject.sh
-          bash -n scripts/test-preview-inject-upstream.sh
           bash -n scripts/test-git-auth.sh
           bash -n scripts/test-agent-connect.sh
           bash -n scripts/test-desktop-session.sh
@@ -125,12 +123,9 @@ jobs:
           grep -qx 'arch=amd64' out/x/MANIFEST
           grep -qx "min_image=$(tr -d '[:space:]' <sandbox-gateway/sandbox/IMAGE_LEVEL)" out/x/MANIFEST
           test -x out/x/bin/backend
-          test -x out/x/bin/preview-inject
           test -f out/x/share/backend/web/index.html
-          for s in startup preview-inject vnc-preview services claude-env; do test -x "out/x/scripts/$s.sh"; done
-          cmp web/public/preview-pick.js sandbox-gateway/sandbox/internal/previewinject/preview-pick.js
-          python3 -c 'import sys; sys.exit(open(sys.argv[1],"rb").read() not in open(sys.argv[2],"rb").read())' \
-            web/public/preview-pick.js out/x/bin/preview-inject
+          cmp web/public/preview-pick.js server/internal/handlers/preview-pick.js
+          for s in startup vnc-preview services claude-env; do test -x "out/x/scripts/$s.sh"; done
       - uses: actions/upload-artifact@v7
         with:
           name: sandbox-runtime
@@ -186,10 +181,6 @@ jobs:
       - name: go vet
         working-directory: sandbox-gateway/sandbox
         run: go vet ./...
-      # Real preview-inject binary + preview-inject.sh set-upstream, no iptables:
-      # switch, no-steal busy, stale fallback, denied ports, reset, saved env.
-      - name: preview-inject set-upstream smoke
-        run: ./scripts/test-preview-inject-upstream.sh
       - name: Sandbox Go coverage gate
         id: cover
         run: ./scripts/cover-check-sandbox.sh 90
@@ -272,6 +263,10 @@ jobs:
             USE_CN_MIRROR=false
           cache-from: type=gha,scope=sandbox-image
           cache-to: type=gha,mode=max,scope=sandbox-image,ignore-error=true
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: sandbox-gateway/link/go.mod
+          cache-dependency-path: sandbox-gateway/link/go.sum
       - uses: actions/setup-node@v7
         with:
           node-version: "24"

@@ -27,10 +27,10 @@ func seedExposedSubdomainHarness(t *testing.T, baseA, baseB string, upstreamURL 
 	t.Helper()
 	hn := newHarness(t)
 	conns := []previewexpose.ConnSpec{
-		{ConnID: "local", Transport: "gateway", BaseURL: baseA},
+		{ConnID: "local", BaseURL: baseA},
 	}
 	if baseB != "" {
-		conns = append(conns, previewexpose.ConnSpec{ConnID: "other", Transport: "gateway", BaseURL: baseB})
+		conns = append(conns, previewexpose.ConnSpec{ConnID: "other", BaseURL: baseB})
 	}
 	pol, _, err := previewexpose.NewPolicy(previewexpose.PolicyOptions{
 		PublicAdvertise: "https://grasp.example.com",
@@ -46,7 +46,6 @@ func seedExposedSubdomainHarness(t *testing.T, baseA, baseB string, upstreamURL 
 	hn.host.SetPreviewStore(preview)
 	hn.host.SetPreviewSandboxOps(preview)
 	hn.host.SetPreviewExposePolicy(pol)
-	hn.host.SetPreviewProxyHardening(true)
 	hn.r = router.New(hn.h, config.GetConfig)
 
 	project := "project"
@@ -59,8 +58,7 @@ func seedExposedSubdomainHarness(t *testing.T, baseA, baseB string, upstreamURL 
 	}
 	hn.fg.Seed(row.Name)
 	hn.fg.SetEndpoints(row.Name, map[string]string{
-		"18080": strings.TrimPrefix(upstreamURL, "http://"),
-		"5173":  "127.0.0.1:1",
+		"5173": strings.TrimPrefix(upstreamURL, "http://"),
 	})
 
 	key, err := origin.NewKey()
@@ -69,7 +67,7 @@ func seedExposedSubdomainHarness(t *testing.T, baseA, baseB string, upstreamURL 
 	}
 	if err := preview.ReplacePreview(mcp.PreviewPort{
 		SessionID: "chat-sub", Kind: mcp.PreviewKindPort, Port: 5173,
-		ProxyURL: "/preview/chat-sub/5173/", Host: upstreamURL, InjectorPort: 18080,
+		ProxyURL: "/preview/chat-sub/5173/", Host: upstreamURL,
 		ExposeStrategy: previewexpose.StrategySubdomain, ExposeKey: key,
 		SandboxName: row.Name, Healthy: true, RegisteredAt: time.Now(),
 	}); err != nil {
@@ -79,7 +77,6 @@ func seedExposedSubdomainHarness(t *testing.T, baseA, baseB string, upstreamURL 
 }
 
 func TestSubdomainInboundProxySecurityAndBehavior(t *testing.T) {
-	upstreamPort := "5173"
 	var gotReq *http.Request
 	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/app/check" || r.URL.Path == "/redirect" {
@@ -90,7 +87,6 @@ func TestSubdomainInboundProxySecurityAndBehavior(t *testing.T) {
 			_, _ = io.WriteString(w, "console.log('pick')")
 			return
 		}
-		w.Header().Set("X-Grasp-Upstream", upstreamPort)
 		w.Header().Set("E2b-Traffic-Access-Token", "secret-token")
 		w.Header().Set("Proxy-Authorization", "Basic leak")
 		w.Header().Add("Set-Cookie", auth.CookieName+"=evil; Path=/")
@@ -214,21 +210,6 @@ func TestSubdomainInboundProxySecurityAndBehavior(t *testing.T) {
 		t.Fatalf("redirect rewrite failed: %d loc=%q", wRedir.Code, wRedir.Header().Get("Location"))
 	}
 
-	// 6. Runtime route is exempt from X-Grasp-Upstream, while app routes reject mismatched upstream.
-	rtReq := httptest.NewRequest(http.MethodGet, "/__grasp/preview-pick.js", nil)
-	rtReq.Host = validHost
-	if wRT := serve(hn, rtReq); wRT.Code != http.StatusOK {
-		t.Fatalf("runtime route got %d, want 200", wRT.Code)
-	}
-	// Mismatched X-Grasp-Upstream is rejected (503 at probe or 502 at ModifyResponse).
-	upstreamPort = "3000"
-	badUpReq := httptest.NewRequest(http.MethodGet, "/app/check", nil)
-	badUpReq.Host = validHost
-	if wBad := serve(hn, badUpReq); wBad.Code != http.StatusServiceUnavailable && wBad.Code != http.StatusBadGateway {
-		t.Fatalf("mismatched injector upstream got %d, want 502 or 503", wBad.Code)
-	}
-	upstreamPort = "5173"
-
 	// 7. Generation mismatch returns 410 Gone.
 	if err := hn.db.Model(&sandboxschema.Sandbox{}).Where("name = ?", sandboxtest.LocalID("e2b-sb-1")).Update("name", sandboxtest.LocalID("e2b-sb-2")).Error; err != nil {
 		t.Fatal(err)
@@ -318,7 +299,7 @@ func TestPlatformHostShapedLikeTicketReachesPlatform(t *testing.T) {
 	platformHost := platformKey + ".example.com"
 	pol, _, err := previewexpose.NewPolicy(previewexpose.PolicyOptions{
 		PublicAdvertise: "https://" + platformHost,
-		Connections:     []previewexpose.ConnSpec{{ConnID: "", Transport: "direct"}},
+		Connections:     []previewexpose.ConnSpec{{ConnID: ""}},
 	})
 	if err != nil {
 		t.Fatalf("NewPolicy: %v", err)
@@ -336,5 +317,35 @@ func TestPlatformHostShapedLikeTicketReachesPlatform(t *testing.T) {
 	req.Host = otherKey + ".example.com"
 	if w := serve(hn, req); w.Code != http.StatusNotFound || w.Body.String() != "preview not found" {
 		t.Fatalf("other ticket host: got %d %q, want 404", w.Code, w.Body.String())
+	}
+}
+
+func TestSubdomainPickerBelongsToRegistration(t *testing.T) {
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/__grasp/") {
+			t.Error("reserved route reached app")
+		}
+		w.Header().Set("Content-Type", "text/html")
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; object-src 'none'")
+		_, _ = io.WriteString(w, "<html><body>app</body></html>")
+	}))
+	defer up.Close()
+	hn, key, _ := seedExposedSubdomainHarness(t, "https://preview-a.other.test", "", up.URL)
+	host := key + ".preview-a.other.test"
+	hn.h.PublicAdvertise = "https://grasp.example.com"
+	get := func(path string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		req.Host = host
+		return serve(hn, req)
+	}
+	w := get("/")
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "https://"+host+"/__grasp/preview-pick.js") || !strings.Contains(w.Header().Get("Content-Security-Policy"), "object-src 'none'") || !strings.Contains(w.Header().Get("Content-Security-Policy"), "https://grasp.example.com/embed/sessions/chat-sub/") {
+		t.Fatalf("picker missing or unscoped %s %s", w.Body.String(), w.Header())
+	}
+	if w = get("/__grasp/preview-pick.js"); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "__graspPreviewPick") {
+		t.Fatal("picker unavailable")
+	}
+	if w = get("/__grasp/embed-origin?sessionId=other&ticket=x"); w.Code != http.StatusNotFound {
+		t.Fatal("foreign conversation")
 	}
 }

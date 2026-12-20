@@ -5,14 +5,12 @@ import (
 
 	"github.com/cocofhu/grasp/internal/previewexpose/api"
 	"github.com/cocofhu/grasp/internal/previewexpose/origin"
-	"github.com/cocofhu/grasp/internal/previewexpose/provider/direct"
 	"github.com/cocofhu/grasp/internal/previewexpose/provider/none"
 	"github.com/cocofhu/grasp/internal/previewexpose/provider/subdomain"
 )
 
 func newRegistry() *api.Registry {
 	registry := &api.Registry{}
-	registry.Register(api.Direct, direct.New)
 	registry.Register(api.Subdomain, subdomain.New)
 	registry.Register(api.None, none.New)
 	return registry

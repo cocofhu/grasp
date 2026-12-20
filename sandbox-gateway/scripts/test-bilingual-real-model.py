@@ -25,6 +25,8 @@ import re
 import secrets
 import socket
 import subprocess
+
+from runner_fixture import remove_test_guests, runner_environment
 import tempfile
 import threading
 import time
@@ -189,14 +191,14 @@ class Run:
 
     def start_platform(self):
         env = {k: v for k, v in os.environ.items() if k in ['PATH', 'HOME', 'LANG', 'LC_ALL', 'TMPDIR', 'TZ', 'DOCKER_HOST']}
-        gw = f'http://127.0.0.1:{free_port()}'
-        key = 'bilingual-'+secrets.token_hex(8)
-        self.launch([str(Path(self.args.gateway).resolve())], {**env, 'SBGW_LISTEN': gw.removeprefix('http://'), 'SBGW_DB_PATH': str(self.data/'gateway.db'), 'SBGW_DRIVER': 'docker', 'SBGW_DOCKER_IMAGE': self.args.sandbox_image, 'SBGW_API_KEYS': key}, 'gateway')
-        self.wait(lambda: self.req_abs(gw+'/healthz'), 'gateway', 60)
+        key = secrets.token_hex(32)
+        runner = runner_environment(self.data, key, free_port(), env)
+        self.pool = runner['GRASP_RUNNER_ID']
+        self.launch([str(Path(self.args.gateway).resolve())], {**env, **runner, 'SBGW_DB_PATH': str(self.data/'gateway.db'), 'SBGW_DRIVER': 'docker', 'SBGW_DOCKER_IMAGE': self.args.sandbox_image}, 'gateway')
         port = int(self.base.rsplit(':', 1)[1])
         config = {'server': {'port': port, 'deployment_mode': 'local-demo', 'mcp_advertise': f'http://host.docker.internal:{port}', 'public_advertise': self.base},
                   'database': {'path': str(self.data/'grasp.db')}, 'engine': {'profiles_root': str(self.data/'profiles')},
-                  'sandbox': {'gateways': [{'id': 'local', 'url': gw, 'api_key': key, 'transport': 'direct'}], 'runtime_bundle': str(Path(self.args.runtime_bundle).resolve()), 'work_dir': str(self.data/'configs')},
+                  'sandbox': {'runners': [{'id': self.pool, 'api_key': key}], 'runtime_bundle': str(Path(self.args.runtime_bundle).resolve()), 'work_dir': str(self.data/'configs')},
                   'sandbox_backup': {'local_dir': str(self.data/'sandbox-backups')}}
         cfg = self.data/'config.json'
         cfg.write_text(json.dumps(config))
@@ -259,6 +261,7 @@ class Run:
                 os.killpg(p.pid, 15)
             except ProcessLookupError:
                 pass
+        remove_test_guests(getattr(self,'pool',None))
         (self.out/'report.json').write_text(json.dumps(self.report, ensure_ascii=False, indent=2))
 
 

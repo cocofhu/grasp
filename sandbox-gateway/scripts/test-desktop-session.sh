@@ -5,7 +5,6 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SESSION="$ROOT/sandbox/scripts/desktop-session.sh"
-SERVICES="$ROOT/sandbox/scripts/services.sh"
 PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s "$ROOT/sandbox/desktop" -p 'test_*.py'
 
 WORK="$(mktemp -d)"
@@ -86,14 +85,14 @@ grep -q "^GTK_IM_MODULE=fcitx$" "$WORK/run/session.env" && grep -q "^DISPLAY=" "
 run "$FAKE" "$WORK/marker" >/dev/null 2>&1 || fail "second start failed"
 [ "$(pgrep -x openbox | wc -l)" = 1 ] || fail "openbox started twice"
 
-# A runtime update fixes existing shortcuts even when direct preview is disabled.
+# A runtime update fixes existing shortcuts.
 for id in grasp-browser grasp-launcher; do
   sed -i 's|^Exec=.*|Exec=/opt/grasp-runtime/old/scripts/desktop-session.sh browser|' "$apps/$id.desktop"
 done
 ln -s "$SESSION" "$FAKE/desktop-session.sh"
 env -i PATH="$FAKE:/usr/bin:/bin" HOME="$WORK/home" \
   GRASP_DESKTOP_MARKER="$WORK/marker" GRASP_RUNTIME_RUN_DIR="$WORK/runtime" \
-  GRASP_RUNTIME_BIN_DIR="$FAKE" bash "$SERVICES" restart preview-inject >/dev/null
+  GRASP_RUNTIME_BIN_DIR="$FAKE" bash "$SESSION" refresh-launchers >/dev/null
 for id in grasp-browser grasp-launcher; do
   grep -Fxq 'Exec=/usr/local/bin/desktop-session.sh browser' "$apps/$id.desktop" || fail "stale $id entry"
 done

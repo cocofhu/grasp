@@ -19,7 +19,8 @@ import (
 	sandboxschema "github.com/cocofhu/grasp/internal/sandbox/schema"
 )
 
-const embedDirectURL = "http://127.0.0.1:18080/"
+const embedKey = "0123456789abcdef0123456789abcdef"
+const embedDirectURL = "https://" + embedKey + ".apps.other.test/"
 
 func (hn *harness) doEmbed(method, path string, body any, headers map[string]string) *httptest.ResponseRecorder {
 	b, _ := json.Marshal(body)
@@ -65,7 +66,7 @@ func TestEmbedChatPageFrameAncestors(t *testing.T) {
 		if w.Code != http.StatusOK {
 			t.Fatalf("%s page: %d", path, w.Code)
 		}
-		if csp := w.Header().Get("Content-Security-Policy"); csp != "frame-ancestors http://127.0.0.1:18080 http://"+publicHost+":18080" {
+		if csp := w.Header().Get("Content-Security-Policy"); csp != "frame-ancestors "+strings.TrimSuffix(embedDirectURL, "/") {
 			t.Fatalf("%s csp: %q", path, csp)
 		}
 		if w.Header().Get("X-Frame-Options") != "" {
@@ -95,7 +96,7 @@ func seedDirectPreview(t *testing.T, hn *harness, sessionID string) {
 	if err := preview.ReplacePreview(mcp.PreviewPort{
 		SessionID: sessionID, Port: 18080, Label: "Direct", SandboxName: sb.Name,
 		Host: strings.TrimRight(embedDirectURL, "/"), Healthy: true, RegisteredAt: time.Now(),
-		ExposeStrategy: previewexpose.StrategyDirect,
+		ExposeStrategy: previewexpose.StrategySubdomain, ExposeKey: embedKey,
 	}); err != nil {
 		t.Fatal(err)
 	}

@@ -11,7 +11,7 @@
 > **本版要求空库和独立存储。** 按项目共享沙箱的版本不迁移旧运行或会话。保留原来的数据库、密钥、附件与卷，使用新目录和独立的网关资源启动。参阅[部署和回退说明](../../../docs/dev/project-release.md)。
 
 - 安装 Git、Docker Engine、Compose v2；部署账号能访问 Docker socket。准备域名、TLS 反向代理及有足够空间的持久磁盘。
-- Grasp 和 gateway 使用 `network_mode: host`。`GRASP_PORT` 默认 8080，gateway 默认 8899；端口不能与已有进程冲突。这里不使用 Compose `ports:` 映射。
+- Server 的应用端口和机器连接端口默认分别为 8080 和 18443。
 - gateway 挂载 `/var/run/docker.sock`，沙箱支持 privileged / DinD。主机应专用于受信任的工作负载；Docker socket 权限等同宿主管理权限。
 - 本指南启用带鉴权的 `gateway` transport，浏览器通过 Grasp 使用终端、IDE、预览和 noVNC。gateway 与沙箱的宿主映射监听 loopback；CDP/noVNC 保留在容器网络中。
 
@@ -30,7 +30,7 @@ umask 077
 首次安装生成一个 Gateway key 和一个固定的加密主密钥。
 
 ```bash
-openssl rand -hex 32       # SANDBOX_GATEWAY_API_KEY
+openssl rand -hex 32       # GRASP_RUNNER_SECRET
 openssl rand -base64 32    # GRASP_SECRETS_KEY，32 字节密钥的 base64 表示
 ```
 
@@ -41,8 +41,8 @@ GRASP_IMAGE=ghcr.io/cocofhu/grasp:5.2.0
 SANDBOX_GATEWAY_IMAGE=ghcr.io/cocofhu/sandbox-gateway:5.2.0
 SANDBOX_IMAGE=ghcr.io/cocofhu/universal-sandbox:5.2.0
 GRASP_PORT=8080
-GRASP_GATEWAY_PORT=8899
-SANDBOX_GATEWAY_API_KEY=REPLACE_WITH_GENERATED_GATEWAY_KEY
+GRASP_LINK_TLS_PORT=18443
+GRASP_RUNNER_SECRET=REPLACE_WITH_GENERATED_GATEWAY_KEY
 GRASP_SECRETS_KEY=REPLACE_WITH_GENERATED_BASE64_KEY
 GRASP_PUBLIC_ADVERTISE=https://grasp.example.com
 GRASP_TRUSTED_PROXIES=127.0.0.1,::1
@@ -66,7 +66,7 @@ chmod 600 "$grasp_deploy_dir/production.env"
 | `GRASP_PUBLIC_ADVERTISE` | 浏览器能访问的 Grasp 基址，含实际协议和非默认端口，不带 `/api` 后缀 |
 | `GRASP_TRUSTED_PROXIES` | 反向代理部署时必须配置实际连接 Grasp 的代理 IP 或专用网段，多个值用逗号分隔。示例适用于通过回环地址连接 Grasp 的代理 |
 | `GRASP_MCP_ADVERTISE` | **沙箱内部**能解析并访问的 Grasp API 基址，用于 runtime/config 下载、MCP、模型和 Git 代理等回连；不能填仅托管 SPA 的前端地址 |
-| Grasp → gateway | 同机 `http://127.0.0.1:8899`，控制面 key 必须匹配 |
+| Runner / Runtime → Server | `https://host.docker.internal:18443` |
 | gateway → sandbox | 宿主机能访问沙箱 bridge IP 和本地映射端口 |
 | sandbox → 内网/外网 | 容器 DNS、Docker 网络路由、宿主 FORWARD/NAT、防火墙和目标服务 ACL 都允许对应连接 |
 
@@ -87,13 +87,14 @@ grasp_compose=(docker compose --project-name grasp \
   --env-file "$grasp_deploy_dir/production.env" \
   -f compose.release.yaml -f "$grasp_deploy_dir/compose.production.yaml")
 "${grasp_compose[@]}" config --quiet
+bash scripts/runner-tls.sh .localdata/link-tls
 "${grasp_compose[@]}" pull
 # 预热沙箱镜像；改为 production.env 中实际选择的 tag 或 digest。
 docker pull ghcr.io/cocofhu/universal-sandbox:5.2.0
 "${grasp_compose[@]}" up -d
 "${grasp_compose[@]}" ps
 curl --fail --silent http://127.0.0.1:8080/api/health
-curl --fail --silent http://127.0.0.1:8899/healthz
+"${grasp_compose[@]}" exec -T runner /usr/local/bin/sandbox-gateway -healthcheck
 ```
 
 服务就绪后，运行 `"${grasp_compose[@]}" exec -T grasp /app/grasp-server setup-code`。在网页输入安装码、用户名和密码创建首位管理员。新实例使用空库、空应用和 Gateway 数据卷，以及独立的沙箱资源范围。
@@ -115,7 +116,7 @@ curl --connect-timeout 5 --max-time 15 -I https://git.internal.example.com
 
 | 现象 | 检查位置 |
 |---|---|
-| gateway 返回 401 / 通道失败 | 两端 API key、`gateway` transport、网关版本是否支持 v2 |
+| Runner | `GRASP_RUNNER_SECRET`, `GRASP_LINK_TLS_PORT`, `tls.crt` |
 | 容器反复退出 / bootstrap 下载失败 | gateway 日志、沙箱日志、沙箱到 `GRASP_MCP_ADVERTISE` 的 DNS/路由/TLS；不要打印含 token 的完整环境 |
 | Git/模型回连超时 | 在沙箱内检查目标；再核对宿主转发、Docker DNS、代理和目标 ACL |
 | UI 正常，终端/IDE/noVNC 断开 | 反向代理的 WebSocket/超时和 Host；gateway 到容器网络 |
@@ -135,6 +136,6 @@ curl --connect-timeout 5 --max-time 15 -I https://git.internal.example.com
 
 沙箱文件另行通过 Git、文件下载或已配置的备份导出。Docker 驱动的 Stop 保留容器文件层，Destroy/重装可能移除它；Grasp 的停止/回收流程可能调用 Destroy，不能将 UI 停止当成备份。删除 `.localdata` 也不会自动清理所有 gateway 创建的沙箱。
 
-升级前保存可恢复备份及三张镜像的旧 digest。更新配置后执行同一组 `pull` / `up -d`；新增环境变量需重建容器，`docker compose restart` 不会加载新环境。引入新 runtime 时先升级 Grasp 服务端，再切换新的沙箱环境镜像；仅 runtime 逻辑变化通常只发布服务端，见[镜像与运行时契约](../../sandbox/README.md)。gateway transport 升级则先确保 gateway 支持 v2，再启用 Grasp 配置。
+升级前保存可恢复备份及三张镜像的旧 digest。更新配置后执行同一组 `pull` / `up -d`；新增环境变量需重建容器，`docker compose restart` 不会加载新环境。引入新 runtime 时先升级 Grasp 服务端，再切换新的沙箱环境镜像；仅 runtime 逻辑变化通常只发布服务端，见[镜像与运行时契约](../../sandbox/README.md)。
 
 恢复时先还原同一备份集的数据与原加密密钥，再启动匹配版本、核对 gateway 清单和沙箱实际状态。数据库有 schema 变化时不能只降镜像 tag；回滚应同时恢复兼容的数据备份。保留原部署目录、网关绑定和容器清单，完成上述产品验收后再恢复流量。

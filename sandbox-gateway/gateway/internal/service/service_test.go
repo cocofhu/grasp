@@ -13,14 +13,8 @@ import (
 	"sandbox-gateway/internal/database"
 	"sandbox-gateway/internal/driver"
 	"sandbox-gateway/internal/driver/fake"
-	k8sdriver "sandbox-gateway/internal/driver/kubernetes"
 	"sandbox-gateway/internal/models"
 	"sandbox-gateway/internal/store"
-
-	appsv1 "k8s.io/api/apps/v1"
-	corev1 "k8s.io/api/core/v1"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	k8sfake "k8s.io/client-go/kubernetes/fake"
 )
 
 func TestConfigInjectEnv(t *testing.T) {
@@ -94,49 +88,13 @@ func testService(t *testing.T) (*SandboxService, *fake.Driver, *store.Store) {
 	t.Helper()
 	st := testDB(t)
 	drv := fake.New()
-	if err := drv.WithSessionListener(8765); err != nil {
-		t.Fatalf("session listener: %v", err)
-	}
-	t.Cleanup(drv.Close)
-	svc := New(drv, st, Config{
+	svc := New(drv, st, Config{Pool: fixturePool(),
 		Image:           "test-image:local",
-		Ports:           []int{8765, 22},
-		SessionPort:     8765,
 		WorkspaceDir:    "/root/workspace",
 		FinalizeTimeout: 2 * time.Second,
 		Resources:       testResources(),
 	})
 	return svc, drv, st
-}
-
-// testServiceNoListener builds a service whose finalize waitTCP fails quickly
-// (endpoints point at closed ports / missing session port).
-func testServiceNoListener(t *testing.T, ports []int, sessionPort int) (*SandboxService, *fake.Driver, *store.Store) {
-	t.Helper()
-	st := testDB(t)
-	drv := fake.New()
-	svc := New(drv, st, Config{
-		Image:           "test-image:local",
-		Ports:           ports,
-		SessionPort:     sessionPort,
-		WorkspaceDir:    "/root/workspace",
-		FinalizeTimeout: 500 * time.Millisecond,
-		Resources:       testResources(),
-	})
-	return svc, drv, st
-}
-
-type lbFake struct {
-	*fake.Driver
-	waitErr error
-	waitIP  string
-}
-
-func (l *lbFake) WaitLoadBalancerIP(ctx context.Context, id string, timeout time.Duration) (string, error) {
-	if l.waitErr != nil {
-		return "", l.waitErr
-	}
-	return l.waitIP, nil
 }
 
 type failCreateDriver struct {
@@ -179,12 +137,6 @@ func (f *failOpsDriver) Reinstall(ctx context.Context, spec driver.Spec, preserv
 		return f.reinstall
 	}
 	return f.Driver.Reinstall(ctx, spec, preserveData)
-}
-func (f *failOpsDriver) Endpoints(ctx context.Context, id string) (map[int]string, error) {
-	if f.endpoints != nil {
-		return nil, f.endpoints
-	}
-	return f.Driver.Endpoints(ctx, id)
 }
 func (f *failOpsDriver) Logs(ctx context.Context, id string, tail int) (string, error) {
 	f.logsTail = tail
@@ -236,31 +188,6 @@ func TestCreatePersistsSANDBOX_INJECT(t *testing.T) {
 	}
 	if created := drv.LastCreate(); created == nil || created.Env["SANDBOX_INJECT"] == "" {
 		t.Fatalf("driver Create never saw SANDBOX_INJECT: %+v", created)
-	}
-}
-
-func TestHostEndpointNotFound(t *testing.T) {
-	svc, _, _ := testService(t)
-	sb, err := svc.Create(context.Background(), CreateRequest{})
-	if err != nil {
-		t.Fatalf("Create: %v", err)
-	}
-	// Wait briefly for finalize to populate session endpoint.
-	deadline := time.Now().Add(3 * time.Second)
-	for time.Now().Before(deadline) {
-		cur, _ := svc.Get(sb.ID)
-		if cur != nil && cur.Status == "running" {
-			break
-		}
-		time.Sleep(50 * time.Millisecond)
-	}
-	_, err = svc.Host(context.Background(), sb.ID, 8765)
-	if err != nil {
-		t.Fatalf("exposed port: %v", err)
-	}
-	_, err = svc.Host(context.Background(), sb.ID, 12345)
-	if !errors.Is(err, ErrEndpointNotFound) {
-		t.Fatalf("want ErrEndpointNotFound, got %v", err)
 	}
 }
 
@@ -508,7 +435,7 @@ func TestReconcileOnStartup(t *testing.T) {
 		t.Fatalf("reconcile stopped: %s", got.Status)
 	}
 
-	// Restart in driver then reconcile → running with endpoints
+	// Restart in driver then reconcile → running with a runtime binding
 	if err := drv.Start(context.Background(), sb.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -517,8 +444,8 @@ func TestReconcileOnStartup(t *testing.T) {
 	if got.Status != "running" {
 		t.Fatalf("reconcile running: %s", got.Status)
 	}
-	if len(got.Endpoints()) == 0 {
-		t.Fatal("endpoints not backfilled")
+	if mustBinding(t, got) == "" {
+		t.Fatal("missing runtime identity")
 	}
 
 	// Destroy driver resource → not found → error status
@@ -536,112 +463,6 @@ func TestReconcileOnStartup(t *testing.T) {
 	got2, _ := st.Get(context.Background(), sb.ID)
 	if got2.Status != "error" {
 		t.Fatalf("%s", got2.Status)
-	}
-}
-
-func TestReconcileOnStartupConvergesStaleK8sLB(t *testing.T) {
-	st := testDB(t)
-	cs := k8sfake.NewSimpleClientset()
-	d := k8sdriver.NewFromClient(cs, k8sdriver.Options{
-		Namespace:          "sandboxes",
-		NamePrefix:         "sbx-",
-		EnableLoadBalancer: true,
-		PublicPorts:        []int{8765, 22},
-		InternalPorts:      []int{9222, 6080},
-	})
-	svc := New(d, st, Config{
-		Image:           "img",
-		Ports:           []int{8765, 22},
-		InternalPorts:   []int{9222, 6080},
-		SessionPort:     8765,
-		FinalizeTimeout: 2 * time.Second,
-		Resources:       testResources(),
-	})
-
-	ctx := context.Background()
-	id := "legacy"
-	replicas := int32(1)
-	labels := map[string]string{
-		"app.kubernetes.io/managed-by": "sandbox-gateway",
-		"sandbox-gateway.io/id":        id,
-	}
-	_, err := cs.AppsV1().Deployments("sandboxes").Create(ctx, &appsv1.Deployment{
-		ObjectMeta: metav1.ObjectMeta{Name: "sbx-legacy", Namespace: "sandboxes", Labels: labels},
-		Spec:       appsv1.DeploymentSpec{Replicas: &replicas},
-		Status:     appsv1.DeploymentStatus{ReadyReplicas: 1},
-	}, metav1.CreateOptions{})
-	if err != nil {
-		t.Fatalf("seed deployment: %v", err)
-	}
-	ports := func(ps []int) []corev1.ServicePort {
-		out := make([]corev1.ServicePort, 0, len(ps))
-		for _, p := range ps {
-			out = append(out, corev1.ServicePort{Name: fmt.Sprintf("p-%d", p), Port: int32(p)})
-		}
-		return out
-	}
-	_, err = cs.CoreV1().Services("sandboxes").Create(ctx, &corev1.Service{
-		ObjectMeta: metav1.ObjectMeta{Name: "sbx-legacy", Namespace: "sandboxes", Labels: labels},
-		Spec:       corev1.ServiceSpec{Selector: labels, Ports: ports([]int{8765, 22, 9222, 6080})},
-	}, metav1.CreateOptions{})
-	if err != nil {
-		t.Fatalf("seed clusterip: %v", err)
-	}
-	lb, err := cs.CoreV1().Services("sandboxes").Create(ctx, &corev1.Service{
-		ObjectMeta: metav1.ObjectMeta{Name: "sbx-legacy-lb", Namespace: "sandboxes", Labels: labels},
-		Spec: corev1.ServiceSpec{
-			Type:     corev1.ServiceTypeLoadBalancer,
-			Selector: labels,
-			Ports:    ports([]int{8765, 22, 9222, 6080}),
-		},
-	}, metav1.CreateOptions{})
-	if err != nil {
-		t.Fatalf("seed lb: %v", err)
-	}
-	lb.Status.LoadBalancer.Ingress = []corev1.LoadBalancerIngress{{IP: "203.0.113.77"}}
-	if _, err := cs.CoreV1().Services("sandboxes").UpdateStatus(ctx, lb, metav1.UpdateOptions{}); err != nil {
-		lb.Status.LoadBalancer.Ingress = []corev1.LoadBalancerIngress{{IP: "203.0.113.77"}}
-		if _, err := cs.CoreV1().Services("sandboxes").Update(ctx, lb, metav1.UpdateOptions{}); err != nil {
-			t.Fatalf("seed lb ingress: %v", err)
-		}
-	}
-
-	rec := &models.Sandbox{ID: id, Name: "sbx-legacy", Status: models.StatusRunning, Image: "img"}
-	rec.SetEndpoints(map[int]string{
-		8765: "203.0.113.77:8765",
-		22:   "203.0.113.77:22",
-		9222: "203.0.113.77:9222",
-		6080: "203.0.113.77:6080",
-	})
-	if err := st.Create(ctx, rec); err != nil {
-		t.Fatalf("store create: %v", err)
-	}
-
-	svc.ReconcileOnStartup(ctx)
-
-	gotLB, err := cs.CoreV1().Services("sandboxes").Get(ctx, "sbx-legacy-lb", metav1.GetOptions{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, p := range gotLB.Spec.Ports {
-		if p.Port == 9222 || p.Port == 6080 {
-			t.Fatalf("ReconcileOnStartup left inventory LB exposing %d", p.Port)
-		}
-	}
-	got, err := st.Get(ctx, id)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got.Status != models.StatusRunning {
-		t.Fatalf("status=%s", got.Status)
-	}
-	eps := got.Endpoints()
-	if eps[8765] != "203.0.113.77:8765" {
-		t.Fatalf("public endpoint: %v", eps)
-	}
-	wantInternal := "sbx-legacy.sandboxes.svc.cluster.local"
-	if eps[9222] != wantInternal+":9222" || eps[6080] != wantInternal+":6080" {
-		t.Fatalf("internal endpoints must be ClusterIP DNS after reconcile, got %v", eps)
 	}
 }
 
@@ -714,18 +535,6 @@ func TestStatusRecordsProviderSideChanges(t *testing.T) {
 	}
 }
 
-func TestNewDefaultSessionPort(t *testing.T) {
-	svc, drv, st := testService(t)
-	_ = svc
-	s2 := New(drv, st, Config{Image: "i", Ports: []int{1}})
-	if s2.cfg.SessionPort != 8765 {
-		t.Fatalf("default session port=%d", s2.cfg.SessionPort)
-	}
-	if s2.cfg.FinalizeTimeout != 5*time.Minute {
-		t.Fatalf("default finalize=%v", s2.cfg.FinalizeTimeout)
-	}
-}
-
 func waitSvcError(t *testing.T, svc *SandboxService, id string) string {
 	t.Helper()
 	deadline := time.Now().Add(3 * time.Second)
@@ -740,75 +549,12 @@ func waitSvcError(t *testing.T, svc *SandboxService, id string) string {
 	return ""
 }
 
-func TestFinalizeSessionPortNotReady(t *testing.T) {
-	// No listener: endpoints land on closed ports → waitTCP fails under short timeout.
-	svc, _, _ := testServiceNoListener(t, []int{8765, 22}, 8765)
-	sb, err := svc.Create(context.Background(), CreateRequest{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	msg := waitSvcError(t, svc, sb.ID)
-	if msg == "" || !strings.Contains(msg, "session port not ready") {
-		t.Fatalf("error=%q", msg)
-	}
-}
-
-func TestFinalizeNoSessionEndpoint(t *testing.T) {
-	// Session port not in published ports and fake has no sessionPort override.
-	svc, _, _ := testServiceNoListener(t, []int{22}, 8765)
-	sb, err := svc.Create(context.Background(), CreateRequest{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	msg := waitSvcError(t, svc, sb.ID)
-	if !strings.Contains(msg, "no endpoint for session port") {
-		t.Fatalf("error=%q", msg)
-	}
-}
-
-func TestFinalizeLBWaitFailure(t *testing.T) {
-	st := testDB(t)
-	base := fake.New()
-	drv := &lbFake{Driver: base, waitErr: errors.New("lb pending")}
-	svc := New(drv, st, Config{
-		Image: "i", Ports: []int{8765}, SessionPort: 8765,
-		FinalizeTimeout: 500 * time.Millisecond, Resources: testResources(),
-	})
-	sb, err := svc.Create(context.Background(), CreateRequest{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	msg := waitSvcError(t, svc, sb.ID)
-	if !strings.Contains(msg, "wait loadbalancer ip") {
-		t.Fatalf("error=%q", msg)
-	}
-}
-
-func TestFinalizeEndpointsError(t *testing.T) {
-	st := testDB(t)
-	base := fake.New()
-	drv := &failOpsDriver{Driver: base, endpoints: errors.New("eps down")}
-	svc := New(drv, st, Config{
-		Image: "i", Ports: []int{8765}, SessionPort: 8765,
-		FinalizeTimeout: 500 * time.Millisecond, Resources: testResources(),
-	})
-	sb, err := svc.Create(context.Background(), CreateRequest{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	msg := waitSvcError(t, svc, sb.ID)
-	if !strings.Contains(msg, "resolve endpoints") {
-		t.Fatalf("error=%q", msg)
-	}
-}
-
 func TestCreateDriverErrorMarksRecord(t *testing.T) {
 	st := testDB(t)
 	base := fake.New()
 	drv := &failCreateDriver{Driver: base, createErr: errors.New("provision failed")}
-	svc := New(drv, st, Config{
-		Image: "i", Ports: []int{8765}, SessionPort: 8765,
-		FinalizeTimeout: 500 * time.Millisecond, Resources: testResources(),
+	svc := New(drv, st, Config{Pool: fixturePool(),
+		Image: "i", FinalizeTimeout: 500 * time.Millisecond, Resources: testResources(),
 	})
 	sb, err := svc.Create(context.Background(), CreateRequest{})
 	if err != nil {
@@ -831,14 +577,9 @@ func TestFailMissingSandbox(t *testing.T) {
 func TestDriverOpErrors(t *testing.T) {
 	st := testDB(t)
 	base := fake.New()
-	if err := base.WithSessionListener(8765); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(base.Close)
 	drv := &failOpsDriver{Driver: base}
-	svc := New(drv, st, Config{
-		Image: "i", Ports: []int{8765}, SessionPort: 8765,
-		FinalizeTimeout: 2 * time.Second, Resources: testResources(),
+	svc := New(drv, st, Config{Pool: fixturePool(),
+		Image: "i", FinalizeTimeout: 2 * time.Second, Resources: testResources(),
 	})
 	sb, err := svc.Create(context.Background(), CreateRequest{})
 	if err != nil {
@@ -919,49 +660,12 @@ func TestReinstallNotFoundAndWorkspaceFromEnv(t *testing.T) {
 	_ = st
 }
 
-func TestHostMissingSandboxAndDriverEndpointsError(t *testing.T) {
-	svc, _, _ := testService(t)
-	if _, err := svc.Host(context.Background(), "missing", 80); err == nil {
-		t.Fatal("expected error")
-	}
-
-	st := testDB(t)
-	base := fake.New()
-	if err := base.WithSessionListener(8765); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(base.Close)
-	drv := &failOpsDriver{Driver: base}
-	svc2 := New(drv, st, Config{
-		Image: "i", Ports: []int{8765}, SessionPort: 8765,
-		FinalizeTimeout: 2 * time.Second, Resources: testResources(),
-	})
-	sb, err := svc2.Create(context.Background(), CreateRequest{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	waitSvcRunning(t, svc2, sb.ID)
-	// Clear stored endpoints so Host must ask the driver.
-	got, _ := st.Get(context.Background(), sb.ID)
-	got.SetEndpoints(nil)
-	_ = st.Save(context.Background(), got)
-	drv.endpoints = errors.New("eps fail")
-	if _, err := svc2.Host(context.Background(), sb.ID, 8765); err == nil {
-		t.Fatal("expected endpoints error")
-	}
-}
-
 func TestLogsDefaultsTailAndPropagatesErrors(t *testing.T) {
 	st := testDB(t)
 	base := fake.New()
-	if err := base.WithSessionListener(8765); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(base.Close)
 	drv := &failOpsDriver{Driver: base}
-	svc := New(drv, st, Config{
-		Image: "i", Ports: []int{8765}, SessionPort: 8765,
-		FinalizeTimeout: 2 * time.Second, Resources: testResources(),
+	svc := New(drv, st, Config{Pool: fixturePool(),
+		Image: "i", FinalizeTimeout: 2 * time.Second, Resources: testResources(),
 	})
 	sb, err := svc.Create(context.Background(), CreateRequest{})
 	if err != nil {
@@ -999,167 +703,10 @@ func TestRunOrphanGCStopsOnCancelAndHandlesSweepError(t *testing.T) {
 
 	st := testDB(t)
 	drv := &failOpsDriver{Driver: fake.New(), listErr: errors.New("list failed")}
-	t.Cleanup(drv.Close)
-	svc = New(drv, st, Config{OrphanGCInterval: time.Hour})
+	svc = New(drv, st, Config{Pool: fixturePool(), OrphanGCInterval: time.Hour})
 	svc.RunOrphanGC(ctx)
 }
 
-func TestMergePortsSkipsNonPositive(t *testing.T) {
-	got := mergePorts([]int{80, 0, -1, 80}, []int{443, 0})
-	if len(got) != 2 || got[0] != 80 || got[1] != 443 {
-		t.Fatalf("%v", got)
-	}
-}
-
-func TestSubtractPorts(t *testing.T) {
-	ports := []int{80, 9222, 443, 6080}
-	got := subtractPorts(ports, []int{9222, 6080, 0, -1})
-	if len(got) != 2 || got[0] != 80 || got[1] != 443 {
-		t.Fatalf("filtered ports=%v", got)
-	}
-	if got := subtractPorts(ports, nil); len(got) != len(ports) {
-		t.Fatalf("nil remove changed ports: %v", got)
-	}
-	if got := subtractPorts(nil, []int{9222}); got != nil {
-		t.Fatalf("nil ports changed: %v", got)
-	}
-}
-
-type publishDriver struct {
-	*fake.Driver
-	publishErr   error
-	skipRegister bool
-	epErr        error
-}
-
-func (p *publishDriver) PublishPort(ctx context.Context, id string, port int) error {
-	if p.publishErr != nil {
-		return p.publishErr
-	}
-	if p.skipRegister {
-		return nil
-	}
-	spec, ok := p.SpecOf(id)
-	if !ok {
-		return fmt.Errorf("not found")
-	}
-	spec.Ports = append(append([]int{}, spec.Ports...), port)
-	return p.Reinstall(ctx, spec, true)
-}
-
-func (p *publishDriver) Endpoints(ctx context.Context, id string) (map[int]string, error) {
-	if p.epErr != nil {
-		return nil, p.epErr
-	}
-	return p.Driver.Endpoints(ctx, id)
-}
-
-func TestPublishPortExistingHost(t *testing.T) {
-	svc, _, _ := testService(t)
-	sb, err := svc.Create(context.Background(), CreateRequest{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	waitSvcRunning(t, svc, sb.ID)
-	addr, err := svc.PublishPort(context.Background(), sb.ID, 8765)
-	if err != nil || strings.TrimSpace(addr) == "" {
-		t.Fatalf("existing host: %v %q", err, addr)
-	}
-}
-
-func TestPublishPortFakeCannotAdd(t *testing.T) {
-	svc, _, _ := testService(t)
-	sb, err := svc.Create(context.Background(), CreateRequest{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	waitSvcRunning(t, svc, sb.ID)
-	_, err = svc.PublishPort(context.Background(), sb.ID, 5173)
-	if !errors.Is(err, ErrEndpointNotFound) {
-		t.Fatalf("want ErrEndpointNotFound, got %v", err)
-	}
-}
-
-func TestPublishPortDriverMapsAndPersists(t *testing.T) {
-	st := testDB(t)
-	base := fake.New()
-	if err := base.WithSessionListener(8765); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(base.Close)
-	drv := &publishDriver{Driver: base}
-	svc := New(drv, st, Config{
-		Image: "test-image:local", Ports: []int{8765, 22}, SessionPort: 8765,
-		WorkspaceDir: "/root/workspace", FinalizeTimeout: 2 * time.Second, Resources: testResources(),
-	})
-	sb, err := svc.Create(context.Background(), CreateRequest{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	waitSvcRunning(t, svc, sb.ID)
-	addr, err := svc.PublishPort(context.Background(), sb.ID, 5173)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(addr, "5173") {
-		t.Fatalf("addr=%q", addr)
-	}
-	got, err := st.Get(context.Background(), sb.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got.Endpoints()[5173] == "" {
-		t.Fatalf("store missing 5173: %v", got.Endpoints())
-	}
-	if err := svc.Stop(t.Context(), sb.ID, 1); err != nil {
-		t.Fatal(err)
-	}
-	if err := svc.StartPrepared(t.Context(), sb.ID, driver.StartOptions{}); err != nil {
-		t.Fatal(err)
-	}
-	waitSvcRunning(t, svc, sb.ID)
-	got, err = svc.Get(sb.ID)
-	if err != nil || got.Endpoints()[5173] == "" {
-		t.Fatalf("recreation lost dynamically published port: %+v %v", got, err)
-	}
-}
-
-func TestPublishPortDriverErrorAndEmptyAddr(t *testing.T) {
-	st := testDB(t)
-	base := fake.New()
-	if err := base.WithSessionListener(8765); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(base.Close)
-	drv := &publishDriver{Driver: base, publishErr: fmt.Errorf("patch failed")}
-	svc := New(drv, st, Config{
-		Image: "test-image:local", Ports: []int{8765}, SessionPort: 8765,
-		WorkspaceDir: "/root/workspace", FinalizeTimeout: 2 * time.Second, Resources: testResources(),
-	})
-	sb, err := svc.Create(context.Background(), CreateRequest{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	waitSvcRunning(t, svc, sb.ID)
-	if _, err := svc.PublishPort(context.Background(), sb.ID, 3000); err == nil {
-		t.Fatal("want publish error")
-	}
-
-	drv.publishErr = nil
-	drv.skipRegister = true
-	_, err = svc.PublishPort(context.Background(), sb.ID, 3000)
-	if !errors.Is(err, ErrEndpointNotFound) {
-		t.Fatalf("empty addr want not found, got %v", err)
-	}
-
-	drv.skipRegister = false
-	drv.epErr = fmt.Errorf("endpoints down")
-	if _, err := svc.PublishPort(context.Background(), sb.ID, 3001); err == nil {
-		t.Fatal("want endpoints error")
-	}
-}
-
-// pullGateDriver wraps fake.Driver with ImagePresent/PullImage for on-demand pull tests.
 type pullGateDriver struct {
 	*fake.Driver
 	mu       sync.Mutex
@@ -1203,14 +750,10 @@ func (p *pullGateDriver) PullImage(ctx context.Context, image string) error {
 func TestCreatePullsMissingImageAndReportsPulling(t *testing.T) {
 	st := testDB(t)
 	base := fake.New()
-	if err := base.WithSessionListener(8765); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(base.Close)
 	gate := &pullGateDriver{Driver: base, present: false, pullSlow: 80 * time.Millisecond}
-	svc := New(gate, st, Config{
-		Image: "ghcr.io/cocofhu/universal-sandbox:test",
-		Ports: []int{8765}, SessionPort: 8765, WorkspaceDir: "/root/workspace",
+	svc := New(gate, st, Config{Pool: fixturePool(),
+		Image:           "ghcr.io/cocofhu/universal-sandbox:test",
+		WorkspaceDir:    "/root/workspace",
 		FinalizeTimeout: 3 * time.Second, Resources: testResources(),
 	})
 
@@ -1259,14 +802,9 @@ func TestCreatePullsMissingImageAndReportsPulling(t *testing.T) {
 func TestCreateSkipsPullWhenImagePresent(t *testing.T) {
 	st := testDB(t)
 	base := fake.New()
-	if err := base.WithSessionListener(8765); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(base.Close)
 	gate := &pullGateDriver{Driver: base, present: true}
-	svc := New(gate, st, Config{
-		Image: "local:tag", Ports: []int{8765}, SessionPort: 8765,
-		WorkspaceDir: "/root/workspace", FinalizeTimeout: 2 * time.Second, Resources: testResources(),
+	svc := New(gate, st, Config{Pool: fixturePool(),
+		Image: "local:tag", WorkspaceDir: "/root/workspace", FinalizeTimeout: 2 * time.Second, Resources: testResources(),
 	})
 	sb, err := svc.Create(context.Background(), CreateRequest{})
 	if err != nil {
@@ -1290,14 +828,9 @@ func TestCreateSkipsPullWhenImagePresent(t *testing.T) {
 func TestConcurrentCreateSharesOnePull(t *testing.T) {
 	st := testDB(t)
 	base := fake.New()
-	if err := base.WithSessionListener(8765); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(base.Close)
 	gate := &pullGateDriver{Driver: base, present: false, pullSlow: 120 * time.Millisecond}
-	svc := New(gate, st, Config{
-		Image: "shared:tag", Ports: []int{8765}, SessionPort: 8765,
-		WorkspaceDir: "/root/workspace", FinalizeTimeout: 5 * time.Second, Resources: testResources(),
+	svc := New(gate, st, Config{Pool: fixturePool(),
+		Image: "shared:tag", WorkspaceDir: "/root/workspace", FinalizeTimeout: 5 * time.Second, Resources: testResources(),
 	})
 	var wg sync.WaitGroup
 	for i := 0; i < 3; i++ {
@@ -1356,4 +889,17 @@ func TestSelectedE2BTemplateDefaultsPersistThroughCreateAndReinstall(t *testing.
 	if err != nil || len(after) != len(before) {
 		t.Fatal("invalid request persisted a sandbox")
 	}
+}
+
+func fixturePool() Pool {
+	return Pool{ID: "local", Servers: "https://grasp.example", Secret: strings.Repeat("x", 40)}
+}
+
+func mustBinding(t *testing.T, row *models.Sandbox) string {
+	t.Helper()
+	metadata, err := SavedMetadata(row)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return metadata.RuntimeBinding
 }

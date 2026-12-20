@@ -3,15 +3,17 @@
 # Setup: sandbox-gateway/deploy/e2b/README.md.
 name: grasp-e2b
 services:
-  gateway:
+  runner:
     build:
       context: ./sandbox-gateway
       dockerfile: Dockerfile
     network_mode: host
     environment:
       SBGW_CONFIG: /etc/sandbox-gateway/config.yaml
+      GRASP_RUNNER_ID: local
+      GRASP_RUNNER_SERVERS: ${GRASP_RUNNER_SERVERS:?Set a TLS origin reachable from E2B guests and Runner}
+      SBGW_API_KEYS: ${GRASP_RUNNER_SECRET:?Set a strong Runner secret}
       SBGW_DRIVER: e2b
-      SBGW_LISTEN: "127.0.0.1:${GRASP_GATEWAY_PORT:-8899}"
       # SQLite uses this mounted file. Set SBGW_DB_DRIVER when supplying SBGW_DB_DSN.
       SBGW_DB_PATH: /data/gateway.db
       SBGW_DB_DRIVER: ${SBGW_DB_DRIVER:-}
@@ -21,7 +23,6 @@ services:
       SBGW_E2B_API_URL: ${E2B_API_URL:-}
       SBGW_E2B_SANDBOX_URL: ${E2B_SANDBOX_URL:-}
       SBGW_E2B_DIALECT: ${E2B_DIALECT:-}
-      SBGW_API_KEYS: ${SANDBOX_GATEWAY_API_KEY:?Set SANDBOX_GATEWAY_API_KEY}
     volumes:
       - ${E2B_GATEWAY_CONFIG:?Set E2B_GATEWAY_CONFIG to the prepared profile YAML}:/etc/sandbox-gateway/config.yaml:ro
       - e2b-gateway-data:/data
@@ -39,6 +40,7 @@ services:
     network_mode: host
     environment:
       CONFIG_PATH: /etc/grasp/grasp.yaml
+      GRASP_RUNNER_SECRET: ${GRASP_RUNNER_SECRET:?Set a strong Runner secret}
       GRASP_PORT: ${GRASP_PORT:-8080}
       GRASP_TRUSTED_PROXIES: ${GRASP_TRUSTED_PROXIES:-}
       GRASP_DB: /data/grasp.db
@@ -48,11 +50,8 @@ services:
       GRASP_SECRETS_KEY: ${GRASP_SECRETS_KEY:?Set GRASP_SECRETS_KEY}
       GRASP_PUBLIC_ADVERTISE: ${GRASP_PUBLIC_ADVERTISE:?Set the browser-facing HTTPS origin}
       GRASP_MCP_ADVERTISE: ${GRASP_MCP_ADVERTISE:?Set the sandbox-reachable callback origin}
-      GRASP_SANDBOX_PRIVATE_ENDPOINTS: "true"
       # Optional: enable wildcard-subdomain new-tab previews (requires wildcard DNS + TLS cert on a separate root domain in production).
       # GRASP_PREVIEW_EXPOSE_SUBDOMAIN_BASE_URL: ${GRASP_PREVIEW_EXPOSE_SUBDOMAIN_BASE_URL:-}
-      GRASP_SANDBOX_GATEWAYS: '[{"id":"local","url":"http://127.0.0.1:${GRASP_GATEWAY_PORT:-8899}","transport":"direct","api_key_env":"SANDBOX_GATEWAY_API_KEY"}]'
-      SANDBOX_GATEWAY_API_KEY: ${SANDBOX_GATEWAY_API_KEY}
       # Optional override; empty means use the gateway/template default.
       GRASP_SANDBOX_MEMORY_MB: ${GRASP_SANDBOX_MEMORY_MB:-}
       GRASP_SANDBOX_RUNTIME_BUNDLE: /app/sandbox-runtime/sandbox-runtime.tgz
@@ -74,9 +73,6 @@ services:
       - ${GRASP_CONFIG:?Set GRASP_CONFIG to your Grasp YAML}:/etc/grasp/grasp.yaml:ro
       - e2b-server-data:/data
       - ${GRASP_DATA_DIR:-./data}:/app/data
-    depends_on:
-      gateway:
-        condition: service_healthy
     restart: unless-stopped
 volumes:
   e2b-gateway-data:

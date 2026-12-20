@@ -47,10 +47,8 @@ Replace the domain, Ingress class, image digests, storage class, and capacity se
 | `server.public_advertise` | `https://grasp.example.com`, the external URL browsers use |
 | `server.mcp_advertise` | `http://grasp.grasp-system.svc.cluster.local:8080`, in-cluster address sandboxes use to call Grasp |
 | `server.trusted_proxies` | `192.0.2.0/24` is a placeholder; replace with the CIDR from which Ingress controller Pods connect to Grasp (Pod IPs change, so avoid a single `/32`); use `[]` when accessing directly |
-| `sandbox.gateways[0].id` | `cluster` |
-| `sandbox.gateways[0].url` | `http://sandbox-gateway.grasp-system.svc.cluster.local:8080` |
-| `sandbox.gateways[0].api_key_env` | `SANDBOX_GATEWAY_API_KEY` |
-| `sandbox.gateways[0].transport` | `gateway`, routing all sandbox traffic through the gateway so nothing dials Pod IPs directly |
+| `sandbox.runners[0].id` | `cluster` |
+| `sandbox.runners[0].api_key_env` | `GRASP_RUNNER_SECRET` |
 | `kubernetes.enableLoadBalancer` | `false`; sandboxes need only ClusterIP Services rather than external IPs |
 
 Images and compute limits live solely in the gateway configuration: `kubernetes.image` and `kubernetes.resources.default/max` (default `2` CPU / `4096` MiB / `25` GiB; max `8` CPU / `16384` MiB / `500` GiB). Grasp configures no image, and `sandbox_memory_mb: 0` defers to the gateway.
@@ -65,7 +63,7 @@ kubectl auth can-i get pods --subresource=log -n grasp-sandboxes \
   --as=system:serviceaccount:grasp-system:sandbox-gateway
 ```
 
-Both checks should return `yes`. The gateway is scoped strictly to managing Deployments, Services, Secrets, and PVCs and reading Pods inside `grasp-sandboxes`; never grant it `cluster-admin`.
+Both checks should return `yes`. The gateway is scoped strictly to managing Deployments, Secrets, and PVCs and reading Pods inside `grasp-sandboxes`; never grant it `cluster-admin`.
 
 Generate secrets for a new deployment with the following commands. When restoring a backup of the same version, use its original encryption key.
 
@@ -73,7 +71,7 @@ Generate secrets for a new deployment with the following commands. When restorin
 (
   set -eC
   umask 077
-  openssl rand -hex 32 | tr -d '\n' > "$grasp_k8s_dir/gateway-api-key"
+  openssl rand -hex 32 | tr -d '\n' > "$grasp_k8s_dir/runner-secret"
   openssl rand -base64 32 | tr -d '\n' > "$grasp_k8s_dir/secrets-key"
 )
 ```
@@ -82,18 +80,20 @@ Verify the key files contain no trailing newline, then create the Secret:
 
 ```bash
 kubectl -n grasp-system create secret generic grasp-secrets \
-  --from-file=gateway-api-key="$grasp_k8s_dir/gateway-api-key" \
+  --from-file=runner-secret="$grasp_k8s_dir/runner-secret" \
   --from-file=secrets-key="$grasp_k8s_dir/secrets-key"
 ```
 
 ## 3. Deploy and expose {#deploy}
 
+Set up TLS and DNS first. The two machine paths use `grasp-links` during startup so Runner can connect before browser readiness. Set `GRASP_RUNNER_SERVERS` to the HTTPS origin of the ingress.
+
 ```bash
 kubectl apply --dry-run=server -f "$grasp_k8s_dir/stack.example.yaml"
 kubectl apply -f "$grasp_k8s_dir/stack.example.yaml"
+kubectl apply -f "$grasp_k8s_dir/ingress.example.yaml"
 kubectl -n grasp-system rollout status deployment/sandbox-gateway --timeout=5m
 kubectl -n grasp-system rollout status deployment/grasp --timeout=5m
-kubectl apply -f "$grasp_k8s_dir/ingress.example.yaml"
 curl --fail --silent https://grasp.example.com/api/health
 ```
 
@@ -110,9 +110,8 @@ A fresh deployment expects empty PVCs, separate databases, and a dedicated sandb
 | Direction | Required access |
 | --- | --- |
 | Ingress → Grasp | TCP `8080` (HTTP and WebSocket) |
-| Grasp → gateway | TCP `8080` (control API and v2 WebSocket) |
+| Runner / Runtime → Grasp | HTTPS 443, WebSocket `/_grasp/runner`, `/_grasp/runtime` |
 | Gateway → Kubernetes API | Cluster API server address (typically `443`) |
-| Gateway → sandbox | SSH `22`, session `8765`, IDE `8744`, CDP `9222`, noVNC `6080`, and registered app ports |
 | Sandbox → Grasp | Port `8080` on `mcp_advertise` |
 | Pods → DNS and upstream services | Cluster DNS `53`, plus Git, model endpoints, and proxies |
 

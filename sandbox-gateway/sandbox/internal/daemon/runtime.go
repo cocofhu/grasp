@@ -16,8 +16,9 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/cocofhu/grasp/link"
 	"github.com/rs/zerolog/log"
+
+	"github.com/cocofhu/grasp/link"
 )
 
 type runtime struct {
@@ -31,9 +32,9 @@ type runtime struct {
 func Run(api http.Handler, activity func() (bool, string)) error {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
-	agent := link.Agent{Pool: os.Getenv(link.PoolEnv), Instance: os.Getenv(link.RuntimeInstanceEnv), Key: os.Getenv(link.RuntimeKeyEnv)}
+	agent := link.Agent{RootCA: os.Getenv(link.RuntimeCAEnv), Pool: os.Getenv(link.PoolEnv), Instance: os.Getenv(link.RuntimeInstanceEnv), Key: os.Getenv(link.RuntimeKeyEnv)}
 	origins := strings.Split(os.Getenv(link.RuntimeServersEnv), ",")
-	for _, key := range []string{link.RuntimeKeyEnv, link.RuntimeInstanceEnv, link.RuntimeServersEnv, link.PoolEnv} {
+	for _, key := range []string{link.RuntimeCAEnv, link.RuntimeKeyEnv, link.RuntimeInstanceEnv, link.RuntimeServersEnv, link.PoolEnv} {
 		if err := os.Unsetenv(key); err != nil {
 			return err
 		}

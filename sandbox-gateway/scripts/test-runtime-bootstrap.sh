@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Unit smoke for the runtime bundle contract: grasp-bootstrap.sh (install,
-# version checks, fetch) and services.sh (start/restart --if-idle/stop).
+# version checks, fetch) and services.sh (memory-cap lifecycle).
 # Needs bash, curl, python3; no Docker, no Go.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -14,7 +14,6 @@ PIDS=()
 cleanup() {
   local p
   for p in "${PIDS[@]}"; do kill "$p" 2>/dev/null || true; done
-  [ -f "$TMP/run/backend.pid" ] && kill "$(cat "$TMP/run/backend.pid")" 2>/dev/null || true
   rm -rf "$TMP"
 }
 trap cleanup EXIT
@@ -67,7 +66,6 @@ make_bundle() {
 export GRASP_RUNTIME_ROOT="$TMP/opt"
 export GRASP_IMAGE_LEVEL_FILE="$TMP/image-level"
 # The skip path is what this smoke asserts. A developer shell may export it.
-unset PREVIEW_DIRECT
 echo 1 >"$GRASP_IMAGE_LEVEL_FILE"
 
 rc=0; bash "$BOOTSTRAP" bogus 2>/dev/null || rc=$?
@@ -159,90 +157,10 @@ GRASP_RUNTIME_URL="http://127.0.0.1:1/expired.tgz" GRASP_BOOTSTRAP_ATTEMPTS=1 \
 [ "$(cat "$TMP/resident-workspace/output.txt")" = "uncommitted output" ] || fail "failed resume damaged workspace"
 pass "invalid cache fails without deleting workspace"
 
-# --- services.sh with a fake backend that answers /api/runtime/busy.
-mkdir -p "$TMP/bin" "$TMP/share/web" "$TMP/run" "$TMP/ws"
-cat >"$TMP/bin/backend" <<'EOF'
-#!/bin/bash
-port=""
-while [ $# -gt 0 ]; do [ "$1" = -listen ] && port="${2##*:}"; shift; done
-exec python3 -c '
-import http.server, sys
-port, busy = int(sys.argv[1]), sys.argv[2]
-class H(http.server.BaseHTTPRequestHandler):
-    def do_GET(self):
-        body = open(busy, "rb").read() if self.path == "/api/runtime/busy" else b"{}"
-        self.send_response(200); self.end_headers(); self.wfile.write(body)
-    def log_message(self, *a): pass
-http.server.HTTPServer(("127.0.0.1", port), H).serve_forever()
-' "$port" "$BUSY_FILE"
-EOF
-chmod +x "$TMP/bin/backend"
-BPORT="$(free_port)"
-export GRASP_RUNTIME_RUN_DIR="$TMP/run" GRASP_RUNTIME_BIN_DIR="$TMP/bin" GRASP_RUNTIME_SHARE_DIR="$TMP/share"
-export GRASP_SERVICES_WAIT=10
-# BUSY_FILE / port / workspace come from the env file, as for an SSH session.
-{
-  echo "declare -x BUSY_FILE=\"$TMP/busy\""
-  echo "declare -x ACP_BRIDGE_PORT=\"$BPORT\""
-  echo "declare -x WORKSPACE_DIR=\"$TMP/ws\""
-} >"$TMP/run/env"
-echo '{"busy":false}' >"$TMP/busy"
+unset E2B_SANDBOX
+export GRASP_SERVICES_SYSTEMD=0 GRASP_RUNTIME_RUN_DIR="$TMP/run"
 svc() { bash "$SERVICES" "$@" >>"$TMP/services.out" 2>&1; }
-
-rc=0; svc bogus backend || rc=$?; [ "$rc" = 2 ] || fail "services usage exit=$rc"
-rc=0; svc start nothing || rc=$?; [ "$rc" = 2 ] || fail "services bad name exit=$rc"
-svc start backend
-wait_port "$BPORT" || fail "backend did not listen"
-[ "$(bash "$SERVICES" status backend)" = "backend: running" ] || fail "status running"
-svc start backend
-grep -q "already running" "$TMP/services.out" || fail "second start should be a no-op"
-PID1="$(cat "$TMP/run/backend.pid")"
-
-echo '{"busy":true,"reason":"turn:default"}' >"$TMP/busy"
-rc=0; svc restart backend --if-idle || rc=$?
-[ "$rc" = 3 ] || fail "busy restart exit=$rc"
-[ "$(cat "$TMP/run/backend.pid")" = "$PID1" ] || fail "busy restart must not restart"
-
-echo '{"busy":false,"reason":""}' >"$TMP/busy"
-svc restart backend --if-idle || fail "idle restart failed: $(cat "$TMP/services.out")"
-PID2="$(cat "$TMP/run/backend.pid")"
-[ "$PID2" != "$PID1" ] || fail "idle restart kept the old pid"
-! kill -0 "$PID1" 2>/dev/null || fail "old backend still alive"
-wait_port "$BPORT" || fail "restarted backend not listening"
-
-svc stop backend
-[ "$(bash "$SERVICES" status backend)" = "backend: stopped" ] || fail "status stopped"
-! kill -0 "$PID2" 2>/dev/null || fail "backend still alive after stop"
-
-# The hot update can retry a transient x11vnc control failure when the backend starts.
-export VNC_PID_DIR="$TMP/vnc"
-mkdir -p "$VNC_PID_DIR"
-echo "$$" >"$VNC_PID_DIR/x11vnc.pid"
-cat >"$TMP/bin/x11vnc" <<'EOF'
-#!/bin/sh
-if [ ! -f "$VNC_PID_DIR/first-attempt" ]; then
-  echo "$*" >"$VNC_PID_DIR/first-attempt"
-  exit 1
-fi
-echo "$*" >"$VNC_PID_DIR/retry"
-EOF
-chmod +x "$TMP/bin/x11vnc"
-PATH="$TMP/bin:$PATH" svc restart preview-inject || fail "preview-inject without PREVIEW_DIRECT should skip"
-vnc_args="-display ${DISPLAY:-:99} -sync -R seldir:recv"
-[ "$(cat "$VNC_PID_DIR/first-attempt")" = "$vnc_args" ] || fail "running x11vnc clipboard direction"
-grep -q "could not update the running x11vnc" "$TMP/services.out" || fail "missing x11vnc warning"
-PATH="$TMP/bin:$PATH" svc restart backend --if-idle || fail "restart of a stopped backend should start it"
-wait_port "$BPORT" || fail "backend not listening after restart from stopped"
-[ "$(cat "$VNC_PID_DIR/retry")" = "$vnc_args" ] || fail "backend did not retry x11vnc clipboard direction"
-svc stop backend
-
-mv "$TMP/bin/backend" "$TMP/bin/backend.off"
-rc=0; svc start backend || rc=$?; [ "$rc" = 1 ] || fail "missing binary exit=$rc"
-mv "$TMP/bin/backend.off" "$TMP/bin/backend"
-
-svc start preview-inject
-grep -q "PREVIEW_DIRECT not set" "$TMP/services.out" || fail "preview-inject skip message"
-[ "$(bash "$SERVICES" status preview-inject)" = "preview-inject: stopped" ] || fail "preview-inject status"
+svc start memory-cap
 [ $((8#$(stat -c %a "$TMP/run") & 8#077)) = 0 ] || fail "run dir must not be group/other accessible"
 
 unset E2B_SANDBOX

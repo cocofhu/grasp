@@ -66,14 +66,12 @@ type Host struct {
 	// When configured, session grants are refreshed from storage on every call.
 	activeSrc SessionSource
 	// The active preview registration for each session.
-	previewMem            map[string]PreviewPort
-	previewBase           string
-	previewProxyHardening bool
-	previewExpose         previewexposeapi.Selector
-	previewStore          PreviewStore
-	previewOps            PreviewSandboxOps
-	// previewLocks serializes preview replacement per session and sandbox. Switching
-	// the injector and writing the single active registration must not interleave.
+	previewMem    map[string]PreviewPort
+	previewBase   string
+	previewExpose previewexposeapi.Selector
+	previewStore  PreviewStore
+	previewOps    PreviewSandboxOps
+	// previewLocks serializes preview replacement per session and sandbox.
 	previewLocks  map[string]*previewLock
 	toolsListGen  map[string]int
 	toolSessions  map[string]map[string]*toolSession // sessionID -> MCP session ID -> subscription

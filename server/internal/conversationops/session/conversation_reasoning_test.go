@@ -69,7 +69,8 @@ func TestConversationFixedModelUsesNegotiatedDSHEffortsWithoutMetadata(t *testin
 	}))
 	defer peer.Close()
 	host, port := reasoningPeerAddr(t, peer)
-	conversation, _, _, _ := newConversationFixture(t, 0, 3)
+	conversation, _, fg, _ := newConversationFixture(t, 0, 3)
+	fg.SeedSession("live-dsh", peer.Listener.Addr().String())
 	connection := modelconfigtest.Connection{ID: "dsh-live", State: "active", Models: []modelrouting.Model{{ID: "kimi"}}}
 	if err := conversation.db.Create(&connection).Error; err != nil {
 		t.Fatal(err)
@@ -146,7 +147,8 @@ func TestConversationTargetDSHGroupDoesNotBorrowAnotherRoutesLiveEfforts(t *test
 			peer := httptest.NewServer(http.HandlerFunc(serveEmptyEffortChoices))
 			defer peer.Close()
 			host, port := reasoningPeerAddr(t, peer)
-			conversation, _, _, db := newConversationFixture(t, 0, 3)
+			conversation, _, fg, db := newConversationFixture(t, 0, 3)
+			fg.SeedSession("old-live-route", peer.Listener.Addr().String())
 			connection := modelconfigtest.Connection{ID: "target-account", State: "active", Models: []modelrouting.Model{{ID: "same-model", ReasoningEfforts: []string{"low", "high"}}}}
 			if err := db.Create(&connection).Error; err != nil {
 				t.Fatal(err)

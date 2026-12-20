@@ -181,7 +181,6 @@ func (s *SandboxService) recreate(id string, attempt *provisioningAttempt) {
 		h, err = s.drv.Create(ctx, spec)
 		if err == nil {
 			sb.Name, sb.Namespace, sb.WorkloadReleased = h.Name, h.Namespace, false
-			sb.SetEndpoints(h.Endpoints)
 			err = s.store.Save(ctx, sb)
 		}
 	}

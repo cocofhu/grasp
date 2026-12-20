@@ -108,7 +108,6 @@ func TestPostgresSandboxPersistence(t *testing.T) {
 
 	st, closeStore := open()
 	sb := &models.Sandbox{ID: "test", Name: "sbx-test", Status: models.StatusCreating}
-	sb.SetEndpoints(map[int]string{22: "127.0.0.1:2222"})
 	sb.SetLabels(map[string]string{"owner": "test"})
 	if err := st.Create(ctx, sb); err != nil {
 		t.Fatal(err)
@@ -123,7 +122,7 @@ func TestPostgresSandboxPersistence(t *testing.T) {
 
 	st, _ = open()
 	rows, err := st.List(ctx, store.ListFilter{Labels: map[string]string{"owner": "test"}})
-	if err != nil || len(rows) != 1 || rows[0].ID != sb.ID || rows[0].Status != models.StatusRunning || rows[0].Endpoints()[22] != "127.0.0.1:2222" {
+	if err != nil || len(rows) != 1 || rows[0].ID != sb.ID || rows[0].Status != models.StatusRunning {
 		t.Fatalf("sandbox metadata after restart: rows=%+v err=%v", rows, err)
 	}
 	if _, err := conn.Exec(ctx, "DROP TABLE gateway_bootstrap"); err != nil {

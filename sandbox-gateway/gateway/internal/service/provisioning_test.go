@@ -31,12 +31,7 @@ func provisioningService(t *testing.T) (*SandboxService, *fake.Driver, *gorm.DB)
 	}
 	t.Cleanup(func() { _ = sqlDB.Close() })
 	drv := fake.New()
-	if err := drv.WithSessionListener(8765); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(drv.Close)
-	svc := New(drv, store.New(db), Config{Image: "test-image:local", Ports: []int{8765, 22},
-		SessionPort: 8765, WorkspaceDir: "/root/workspace", FinalizeTimeout: 2 * time.Second, Resources: testResources()})
+	svc := New(drv, store.New(db), Config{Pool: fixturePool(), Image: "test-image:local", WorkspaceDir: "/root/workspace", FinalizeTimeout: 2 * time.Second, Resources: testResources()})
 	return svc, drv, db
 }
 
@@ -114,13 +109,13 @@ func (d *handoffDriver) Create(ctx context.Context, spec driver.Spec) (*driver.H
 	return d.Driver.Create(ctx, spec)
 }
 
-func (d *handoffDriver) Endpoints(ctx context.Context, id string) (map[int]string, error) {
+func (d *handoffDriver) Status(ctx context.Context, id string) (driver.Status, error) {
 	if d.operation == "retained-start" {
 		if err := d.wait(ctx); err != nil {
-			return nil, err
+			return "", err
 		}
 	}
-	return d.Driver.Endpoints(ctx, id)
+	return d.Driver.Status(ctx, id)
 }
 
 func (d *handoffDriver) Reinstall(ctx context.Context, spec driver.Spec, preserve bool) error {

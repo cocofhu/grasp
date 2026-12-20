@@ -27,9 +27,8 @@ Grasp 默认跟随网关：镜像为空、内存覆盖为 `0`。镜像、模板�
 
 | 项目 | 程序默认值 | 说明 |
 | --- | --- | --- |
-| Grasp 监听 | `8080` | 单独 gateway 默认 `:8080`，同机运行需改端口 |
-| Grasp gateway URL | `http://127.0.0.1:8899` | 与下方成对示例一致 |
-| Grasp transport | `direct` | `gateway` 模式通过鉴权网关转发数据，远程部署可选 |
+| Grasp 监听 | `8080` | 浏览器与机器连接可以共用 HTTPS 入口 |
+| Grasp 资源池 | `local` | Runner 和 Runtime 分别主动连接 Server，资源池使用独立密钥 |
 | Grasp image | 空 | 使用网关默认镜像或模板 |
 | Grasp 内存覆盖 | `0` | 使用所选环境的内存 |
 | Docker/K8s 镜像 | `universal-sandbox:local` | 发布栈通过 `SANDBOX_IMAGE` 给 Docker 网关指定镜像 |
@@ -50,11 +49,9 @@ server:
   port: 8080
   mcp_advertise: http://host.docker.internal:8080
 sandbox:
-  gateways:
+  runners:
     - id: local
-      url: http://127.0.0.1:8899
-      transport: direct
-      api_key_env: SANDBOX_GATEWAY_API_KEY
+      api_key_env: GRASP_RUNNER_SECRET
   sandbox_memory_mb: 0
 ```
 
@@ -62,8 +59,6 @@ sandbox:
 
 ```yaml
 driver: docker
-server:
-  listen: "127.0.0.1:8899"
 docker:
   image: universal-sandbox:local
   resources:
@@ -71,9 +66,11 @@ docker:
     max: {cpuCores: 8, memoryMB: 16384, diskGi: 500}
 ```
 
-使用编译好的程序，分别运行 `grasp /absolute/path/grasp.yaml` 和 `sandbox-gateway -config /absolute/path/gateway.docker.yaml`。两端鉴权 key 分别通过 `SANDBOX_GATEWAY_API_KEY` 与 `SBGW_API_KEYS` 注入相同值。这组配置创建的沙箱**不限 CPU 与内存**，共享宿主资源。
+请使用同一提交构建 Server、Runner 和 Runtime 包。首次部署使用独立数据库和存储目录。Server 设置 `GRASP_RUNNER_SECRET`，Runner 将同一个至少 32 字节的随机密钥设置为 `SBGW_API_KEYS`。Runner 设置 `GRASP_RUNNER_ID=local` 和 `GRASP_RUNNER_SERVERS=https://grasp.example.com`，地址必须同时允许 Runner 和沙箱访问。入口需要转发 `/_grasp/runner` 和 `/_grasp/runtime` 的 WebSocket 升级。机器连接必须在应用就绪前可达。
 
-完整部署步骤见 [Docker](sandbox-gateway/deploy/docker/README.md)、[Kubernetes](sandbox-gateway/deploy/k8s/README.md) 和 [E2B](sandbox-gateway/deploy/e2b/README.md) 指南。K8s 使用 [独立 K8s 文件](sandbox-gateway/gateway/config.kubernetes.example.yaml)，Grasp 仍只连接 gateway。
+本机 Docker 可使用 `./start.sh dev` 自动生成证书。独立部署可在 Server 设置 `GRASP_LINK_TLS_ADDR` 和 `GRASP_LINK_TLS_DIR`，目录中放入 `tls.crt` 和 `tls.key`。私有 CA 通过 Runner 的 `GRASP_RUNNER_CA_FILE` 下发公有证书。私钥仅存放在 Server。
+
+完整部署步骤见 [Docker](sandbox-gateway/deploy/docker/README.md)、[Kubernetes](sandbox-gateway/deploy/k8s/README.md) 和 [E2B](sandbox-gateway/deploy/e2b/README.md) 指南。K8s 使用 [独立 K8s 文件](sandbox-gateway/gateway/config.kubernetes.example.yaml)，由 Runner 访问 Kubernetes API。
 
 ## 使用 PostgreSQL
 
@@ -119,7 +116,7 @@ YAML 中在各自的 `database` 段设置 `driver: postgres` 和 `dsn`。DSN 支
 | `sandbox_backup.max_bytes` | `GRASP_SANDBOX_BACKUP_MAX_BYTES` | `4294967296`（4 GiB） | 单个压缩备份上限 |
 | `sandbox_backup.keep` | `GRASP_SANDBOX_BACKUP_KEEP` | `1` | 每个沙箱保留的成功恢复点，文件备份和 E2B 快照共用；取消运行删除全部 |
 
-`GRASP_PUBLIC_ADVERTISE` 与 `GRASP_MCP_ADVERTISE` 可以不同：前者给浏览器使用，后者给沙箱使用。选择 gateway transport 不会替代沙箱到 Grasp 的 MCP / 运行时下载回连路径。
+`GRASP_PUBLIC_ADVERTISE` 面向浏览器，`GRASP_MCP_ADVERTISE` 面向沙箱。独立预览域名由 Server 通过 `preview_expose.subdomain.base_url` 配置。
 
 ## 首次创建管理员
 
@@ -129,29 +126,18 @@ YAML 中在各自的 `database` 段设置 `driver: postgres` 和 `dsn`。DSN 支
 
 限流窗口为 1 分钟。首次设置、登录和密码修改共用每个来源 IP 的 10 次额度。同一来源对同一账号的登录和密码修改最多 5 次。
 
-### 连接 gateway 与选择环境
+### 配置 Runner 与选择环境
 
 | YAML 路径 | 环境变量 | 程序默认值 | 用途 |
 | --- | --- | --- | --- |
-| `sandbox.gateways` | `GRASP_SANDBOX_GATEWAYS` | `local` 通过 `direct` 连接 `http://127.0.0.1:8899` | 非空命名连接列表。环境变量接受 YAML 或 JSON 数组，整体替换文件中的列表 |
-| `sandbox.default_gateway` | `GRASP_SANDBOX_DEFAULT_GATEWAY` | 单个连接时自动选用，多个连接时必填 | 指定新建沙箱使用的连接 ID。已有沙箱保留原绑定 |
-| `sandbox.private_endpoints` | `GRASP_SANDBOX_PRIVATE_ENDPOINTS` | `false` | 声明沙箱端点仅服务端可达，影响自动预览策略。使用 `gateway` 通道时始终启用预览代理加固 |
+| `sandbox.runners` | `GRASP_SANDBOX_RUNNERS` | `local` 使用 `GRASP_RUNNER_SECRET` | 非空 YAML 或 JSON 数组 |
+| `sandbox.default_runner` | `GRASP_SANDBOX_DEFAULT_RUNNER` | 单池时自动选择 | 多池时必填，已有沙箱保留绑定 |
 | `sandbox.env` | `GRASP_SANDBOX_ENV` | 空 map | 传给沙箱的非敏感环境选项；环境变量入口使用 `K=V,K2=V2` 格式 |
 | `sandbox.acp_env` | — | 空 map | Agent 的非敏感环境选项；配置加载末尾合并到 `sandbox.env`，同名时 `acp_env` 覆盖已有值，建议避免重复键 |
 | `sandbox.work_dir` | `GRASP_SANDBOX_WORK_DIR` | 空，使用系统临时目录 | Grasp 宿主侧暂存配置包的目录，不是沙箱内工作目录 |
 | `sandbox.runtime_bundle` | `GRASP_SANDBOX_RUNTIME_BUNDLE` | `/app/sandbox-runtime/sandbox-runtime.tgz` | Grasp 下发的运行时包；服务端镜像已包含该文件，直接运行二进制时要提供实际构建产物 |
 
-`direct` 和 `gateway` 只决定数据面连接方式，两者都通过 gateway 创建沙箱。`gateway` 要求网关 API key，并使用现有 `/preview/...` 路径代理，无需额外预览域名。命名连接的字段如下：
-
-| `sandbox.gateways[]` 字段 | 默认值 / 要求 | 含义 |
-| --- | --- | --- |
-| `id` | 必填，匹配 `^[a-z][a-z0-9-]{0,31}$` | 部署内唯一，仍有沙箱使用时保留该标识和目标地址 |
-| `url` | 必填，部署内唯一 | 该 gateway 的 HTTP(S) 地址，不能包含凭据、查询参数或片段 |
-| `api_key` / `api_key_env` | 空；gateway transport 或 profile 发现必须提供 key | 直接设置 key，或指定从哪个环境变量取 key；只选一种来源 |
-| `transport` | `gateway` | `gateway` 使用认证通道，`direct` 要求 Grasp 能直连沙箱端点 |
-| `profile` | 空 | 可选环境名，Docker/K8s 在各自的 `profiles` 中声明；E2B 直接使用 `templates` 下的名称 |
-
-连接列表和默认连接修改后重启 Grasp。多网关示例见 [GATEWAY.md](GATEWAY.md#gateway-transport-and-multiple-deployments)。
+每个资源池需要唯一 `id`，密钥由 `api_key_env` 或 `api_key` 指定。可选 `profile` 指定资源环境，`preview_expose` 指定该池的独立预览域名。修改列表后重启 Grasp。更多说明见 [Runner 部署](sandbox-gateway/RUNNER.md)。
 
 **沙箱镜像只在 gateway 配置**：Docker/K8s 用 `image` 与可选 `profiles`，E2B 用 `defaultTemplate` 与 `templates`。Grasp 创建时不传镜像，只在命名连接指定 `profile` 时传环境名；所有 Agent 后端共用同一环境。网关通过 `GET /api/v1/capabilities` 公布 `defaultImage` 和 `profiles`，Grasp 启动日志与 `doctor` 会显示该值。
 
@@ -188,14 +174,13 @@ Docker/K8s 只在手动停止时保存并校验工作区归档，再删除运行
 
 GitHub 设备码登录（`github.oauth_client_id`，默认空）、Codex 登录续期（`codex_login`）和沙箱 S3 备份（`sandbox_backup.s3`）的字段与默认值见 [完整环境变量表](server/CONFIGURATION.md)。OpenCode 模型目录由 `sandbox.opencode_catalog_url` / `GRASP_OPENCODE_CATALOG_URL` 指定，未配置时使用 `https://models.dev/api.json`。
 
-## Gateway 公共配置
+## Runner 公共配置
 
 这些字段可用于任何后端。资源与镜像字段分别位于 `docker`、`kubernetes` 或 `e2b`，不放在公共段。
 
 | YAML 路径 | 环境变量 | 默认值 | 用途 |
 | --- | --- | --- | --- |
 | `driver` | `SBGW_DRIVER` | `docker` | `docker` / `kubernetes` / `e2b`；环境变量与文件不能冲突 |
-| `server.listen` | `SBGW_LISTEN` | `:8080` | 网关 API 监听 |
 | `server.finalizeTimeoutSeconds` | `SBGW_FINALIZE_TIMEOUT_SEC` | `1200` | 创建/重装就绪期限 |
 | `database.driver` | `SBGW_DB_DRIVER` | `sqlite` | 使用 DSN 时显式选择 `mysql` 或 `postgres` |
 | `database.path` | `SBGW_DB_PATH` | `gateway.db` | SQLite 持久化文件 |
@@ -203,13 +188,13 @@ GitHub 设备码登录（`github.oauth_client_id`，默认空）、Codex 登录�
 | `database.host` / `database.port` | `SBGW_DB_HOST` / `SBGW_DB_PORT` | 空 / `0`（连接时用 `3306`） | MySQL 主机和端口 |
 | `database.user` / `database.password` / `database.name` | `SBGW_DB_USER` / `SBGW_DB_PASSWORD` / `SBGW_DB_NAME` | 空 | MySQL 账号及数据库 |
 | `database.params` | — | 空 | MySQL 默认补 `charset=utf8mb4&parseTime=True&loc=Local` |
-| `auth.apiKeys` | `SBGW_API_KEYS` | `[]` | Bearer key，环境变量用逗号分隔；空禁用 v1 鉴权且不能使用 v2 transport |
+| `auth.apiKeys` | `SBGW_API_KEYS` | 必填 | 每个 Runner 只配置一个独立密钥 |
+| — | `GRASP_RUNNER_ID` | 必填 | Server 上登记的资源池 ID |
+| — | `GRASP_RUNNER_SERVERS` | 必填 | 逗号分隔的 Server HTTPS 地址，每个副本一个地址 |
+| — | `GRASP_RUNNER_CA_FILE` | 空 | 私有 CA 证书，PEM 格式 |
 | `orphanGC.enabled` | `SBGW_ORPHAN_GC_ENABLED` | `false` | 清理无数据库记录的本部署工作负载 |
 | `orphanGC.intervalSeconds` | `SBGW_ORPHAN_GC_INTERVAL_SEC` | `300` | 扫描间隔 |
 | `orphanGC.minAgeSeconds` | `SBGW_ORPHAN_GC_MIN_AGE_SEC` | `600` | 最小清理年龄；`0` 无年龄限制 |
-| `ports.session` / `ports.codeServer` / `ports.ssh` | — | `8765` / `8744` / `22` | 会话、IDE、SSH 端口 |
-| `ports.cdp` / `ports.novnc` | — | `9222` / `6080` | 内部端口，不发布到 Docker 主机 / K8s LB |
-| `ports.app` | — | 见各后端示例 | 额外应用端口 |
 | — | `SBGW_LOG_LEVEL` | `info` | 网关日志级别，仅环境变量 |
 | — | `SBGW_LOG_PRETTY` | `false` | 网关日志人类可读格式，仅环境变量 |
 
@@ -222,7 +207,6 @@ GitHub 设备码登录（`github.oauth_client_id`，默认空）、Codex 登录�
 | `docker` 字段 | 环境变量 | 默认值 | 用途 |
 | --- | --- | --- | --- |
 | `image` | `SBGW_DOCKER_IMAGE` | `universal-sandbox:local` | 真实 OCI 镜像 |
-| `bindIP` | `SBGW_DOCKER_BIND_IP` | `127.0.0.1` | 发布端口的宿主地址 |
 | `network` | `SBGW_DOCKER_NETWORK` | 空 | Docker 网络 |
 | `shmSize` | — | `1g` | 沙箱容器共享内存 |
 
@@ -245,7 +229,6 @@ Gateway 首次启动时生成安装 ID 并写入数据库。Docker 容器、Kube
 | `pvcAnnotations` | — | `{}` | 新建 PVC 的注解 |
 | `imagePullSecret` | — | 空 | 私有镜像仓库 Secret |
 | `imagePullPolicy` | `SBGW_K8S_IMAGE_PULL_POLICY` | `IfNotPresent` | `Always` / `IfNotPresent` / `Never` |
-| `enableLoadBalancer` | `SBGW_K8S_ENABLE_LB` | `true` | 是否创建公开端口的 LB Service |
 | `resources.default` / `resources.max` | — | `2/4096/25` / `8/16384/500` | CPU、内存、PVC 容量；字段为 `cpuCores/memoryMB/diskGi` |
 | `cpuRequestCores` / `memoryRequestMB` | — | `0.25` / `512` | 调度 request，固定值优先；填 `0` 才使用对应比例 |
 | `cpuRequestRatio` / `memoryRequestRatio` | — | `0.25` / `0.25` | `request = limit × ratio`，范围 `(0,1]`，驱动应用最小 request 保护 |
@@ -322,7 +305,6 @@ CPU 为正整数核数，内存为 MiB，`diskGi` 是构建探针验证的最低
 | `ACP_BRIDGE_PASSWORD` | 空 | Grasp 创建时注入会话鉴权口令 |
 | `SKIP_INNER_DOCKER` | 按 `0` 处理，启动内层 Docker | 设置 `1` 时跳过内层 dockerd |
 | `INNER_DOCKER_STORAGE_DRIVER` | `vfs` | 内层 Docker 存储驱动 |
-| `PREVIEW_DIRECT` / `PREVIEW_PORT` | 空 | 直连预览注入开关与应用端口，由平台预览配置决定 |
 
 模型 API key、工具登录文件、Git Token 和 SSH 私钥在平台「凭据」中管理。Git 凭据由仓库绑定，模型凭据由具名模型配置选择；它们不属于这份平台部署配置。
 

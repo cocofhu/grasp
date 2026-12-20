@@ -80,4 +80,4 @@ keywords: [账号, 登录, 安装码, setup-code, 管理员, trusted_proxies, �
 2. 已配置并异地备份 `GRASP_SECRETS_KEY`，见[存储与备份](/help/storage/#secrets-key)。
 3. Grasp 与沙箱网关之间配置了高强度随机共享 API Key，且网关未暴露至公网。
 4. `public_advertise` 使用 HTTPS，且 `mcp_advertise` 可从沙箱内部稳定连通。
-5. `8080`、`8899` 等端口仅对必要网络放行；若启用 SSH 网关，单独放行其监听端口。
+5. `8080`、`18443` 等端口仅对必要网络放行；若启用 SSH 网关，单独放行其监听端口。

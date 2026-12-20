@@ -102,8 +102,7 @@ func (h *Handlers) PreviewProxy(c *gin.Context) {
 	}
 
 	reg := h.lookupPreviewRegistration(sessionID, port)
-	private := h.previewProxyHardening()
-	host, ok := h.livePreviewUpstream(c, reg, private)
+	host, ok := h.livePreviewUpstream(c, reg)
 	if !ok {
 		return
 	}
@@ -118,14 +117,8 @@ func (h *Handlers) PreviewProxy(c *gin.Context) {
 	proxy := httputil.NewSingleHostReverseProxy(target)
 	proxy.FlushInterval = 100 * time.Millisecond
 	rewritePreview := h.previewRewriter(prefix)
-	upstreamPath := c.Param("path")
 	proxy.ModifyResponse = func(resp *http.Response) error {
-		if private {
-			if err := checkPrivateInjectorUpstream(reg, upstreamPath, resp); err != nil {
-				return err
-			}
-			stripPrivateReservedHeaders(resp.Header)
-		}
+		stripPrivateReservedHeaders(resp.Header)
 		dropSessionSetCookie(resp.Header)
 		resp.Header.Del("Access-Control-Allow-Origin")
 		resp.Header.Del("Access-Control-Allow-Credentials")
@@ -142,20 +135,20 @@ func (h *Handlers) PreviewProxy(c *gin.Context) {
 	}
 
 	forwardCookiesToUpstream(c.Request)
-	servePreviewUpstream(c, proxy, target, prefix, private)
+	servePreviewUpstream(c, proxy, target, prefix)
 }
 
 // livePreviewUpstream verifies generation binding (when requireBound), wakes
 // a paused sandbox using the request context, touches activity, and refreshes
 // the registered upstream host. Writes the HTTP error response and returns
 // ok=false on failure.
-func (h *Handlers) livePreviewUpstream(c *gin.Context, reg mcp.PreviewPort, requireBound bool) (string, bool) {
+func (h *Handlers) livePreviewUpstream(c *gin.Context, reg mcp.PreviewPort) (string, bool) {
 	sandboxName := reg.SandboxName
 	if sandboxName == "" {
 		c.String(http.StatusNotFound, "preview not registered")
 		return "", false
 	}
-	if requireBound && !h.privatePreviewBound(reg) {
+	if !h.privatePreviewBound(reg) {
 		c.String(http.StatusGone, "preview expired")
 		return "", false
 	}
@@ -208,7 +201,7 @@ func (h *Handlers) refreshPreviewHost(ctx context.Context, c *gin.Context, reg m
 // servePreviewUpstream strips the mount prefix so the app sees root paths,
 // sets the forwarding headers it needs to build public URLs, and proxies the
 // request to target.
-func servePreviewUpstream(c *gin.Context, proxy *httputil.ReverseProxy, target *url.URL, prefix string, private bool) {
+func servePreviewUpstream(c *gin.Context, proxy *httputil.ReverseProxy, target *url.URL, prefix string) {
 	path := c.Param("path")
 	if path == "" {
 		path = "/"
@@ -238,9 +231,7 @@ func servePreviewUpstream(c *gin.Context, proxy *httputil.ReverseProxy, target *
 		c.Request.Header.Set("Origin", target.Scheme+"://"+target.Host)
 	}
 	c.Request.Header.Del("Forwarded")
-	if private {
-		stripPrivateReservedHeaders(c.Request.Header)
-	}
+	stripPrivateReservedHeaders(c.Request.Header)
 	proxy.ServeHTTP(c.Writer, c.Request)
 }
 

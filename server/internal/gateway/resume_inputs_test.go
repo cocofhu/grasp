@@ -77,7 +77,7 @@ func TestColdResumeRebuildsConfigurationGitAndRuntimeInputs(t *testing.T) {
 		_ = json.NewEncoder(w).Encode(GWSandbox{ID: "retained", Status: "running", WorkspaceDir: "/original/workspace", EnvKeys: []string{"OLD_CUSTOM_KEY", "CURSOR_API_KEY", "SANDBOX_INJECT", "SSH_KEY", "WORKSPACE_DIR"}, Endpoints: map[string]string{"session": "127.0.0.1:8765"}})
 	}))
 	defer server.Close()
-	mgr := NewManager(NewGatewayClient(server.URL, ""), ManagerOptions{InstallationID: testInstallationID, WorkspaceDir: "/different/default", InjectStore: store, InjectAdvertise: "http://control", Runtime: NewRuntimeBundle(runtimePath), CreateTimeout: time.Second})
+	mgr := NewManager(fixtureRunnerClient(server.URL, ""), ManagerOptions{InstallationID: testInstallationID, WorkspaceDir: "/different/default", InjectStore: store, InjectAdvertise: "http://control", Runtime: NewRuntimeBundle(runtimePath), CreateTimeout: time.Second})
 	sb, err := mgr.ResumePrepared(context.Background(), localID("retained"), Spec{ConfigHome: home, ConfigRoot: "/root/.codex", WorkspaceDir: "/new/profile/workspace", Env: map[string]string{"AGENT_PROVIDER": "codex", "CONFIG_ROOT": "/root/.codex", "WORKSPACE_DIR": "/new/profile/workspace"}, GitCredentials: []hostingapi.GitCredential{{ID: "selected", Kind: hostingapi.CredentialGitHubHTTPS, Secret: "fresh-private-token"}}})
 	if err != nil || started != 1 || sb.WorkspaceDir != "/original/workspace" || sb.ConfigRoot != "/root/.codex" {
 		t.Fatalf("restored=%+v starts=%d err=%v", sb, started, err)
@@ -101,7 +101,7 @@ func TestColdResumeMissingInputsNeverStartsOrDiscardsSavedGuest(t *testing.T) {
 		_ = json.NewEncoder(w).Encode(GWSandbox{ID: "saved"})
 	}))
 	defer server.Close()
-	mgr := NewManager(NewGatewayClient(server.URL, ""), ManagerOptions{InstallationID: testInstallationID, InjectStore: NewBundleStore(), InjectAdvertise: "http://control"})
+	mgr := NewManager(fixtureRunnerClient(server.URL, ""), ManagerOptions{InstallationID: testInstallationID, InjectStore: NewBundleStore(), InjectAdvertise: "http://control"})
 	for _, home := range []string{"", filepath.Join(t.TempDir(), "missing")} {
 		if _, err := mgr.ResumePrepared(context.Background(), localID("saved"), Spec{ConfigHome: home}); err == nil {
 			t.Fatal("missing configuration was accepted")
@@ -120,7 +120,7 @@ func TestColdResumeRejectsMissingWorkspaceBeforeStart(t *testing.T) {
 		_ = json.NewEncoder(w).Encode(GWSandbox{ID: "retained", EnvKeys: []string{"WORKSPACE_DIR"}})
 	}))
 	defer server.Close()
-	mgr := NewManager(NewGatewayClient(server.URL, ""), ManagerOptions{InstallationID: testInstallationID, WorkspaceDir: "/different"})
+	mgr := NewManager(fixtureRunnerClient(server.URL, ""), ManagerOptions{InstallationID: testInstallationID, WorkspaceDir: "/different"})
 	_, err := mgr.ResumePrepared(t.Context(), localID("retained"), Spec{ConfigHome: t.TempDir(), WorkspaceDir: "/new"})
 	if err == nil || !strings.Contains(err.Error(), "saved workspace directory") {
 		t.Fatalf("missing saved path accepted or detected too late: %v", err)

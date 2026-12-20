@@ -18,20 +18,19 @@ func TestRunnerPoolLifecycle(t *testing.T) {
 	pool := Pool{ID: "west", Servers: "https://server.test", Secret: rand.Text() + rand.Text()}
 	svc.cfg.Pool = pool
 	ctx := t.Context()
-	if _, err := svc.Create(ctx, CreateRequest{}); err == nil {
-		t.Fatal("unbound create")
+	if _, err := svc.Create(ctx, CreateRequest{Labels: map[string]string{"grasp.gateway.id": "east"}}); err == nil {
+		t.Fatal("cross-pool create")
 	}
 	row, err := svc.Create(ctx, CreateRequest{
 		Labels: map[string]string{"grasp.gateway.id": pool.ID},
-		Env:    map[string]string{"PREVIEW_DIRECT": "1", link.RuntimeKeyEnv: "supplied"}, Ports: []int{80, 3010},
-	})
+		Env:    map[string]string{link.RuntimeCAEnv: "untrusted", link.RuntimeKeyEnv: "supplied"}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	waitSvcRunning(t, svc, row.ID)
 	spec := drv.LastCreate()
-	if !spec.Runtime || len(spec.Ports)+len(spec.InternalPorts) != 0 || spec.Env["PREVIEW_DIRECT"] != "" {
-		t.Fatal("published a port")
+	if spec.Env[link.RuntimeCAEnv] != "" {
+		t.Fatal("trusted a user supplied CA")
 	}
 	a := link.Agent{Pool: pool.ID, Instance: row.ID, Key: spec.Env[link.RuntimeKeyEnv]}
 	if !a.IssuedBy(pool.Secret) || spec.Env[link.RuntimeServersEnv] != pool.Servers {
@@ -63,7 +62,7 @@ func TestRunnerPoolLifecycle(t *testing.T) {
 	}
 	waitSvcRunning(t, svc, row.ID)
 	spec, _, _ = drv.LastReinstall()
-	if !spec.Runtime || binding(spec.Env) == saved.RuntimeBinding {
+	if binding(spec.Env) == saved.RuntimeBinding {
 		t.Fatal("reinstall reused runtime credential")
 	}
 	svc.ReconcileOnStartup(ctx)
@@ -101,7 +100,7 @@ func TestRunnerRecoversInterruptedCreate(t *testing.T) {
 			svc, drv, st := testService(t)
 			svc.cfg.Pool.ID = "west"
 			ctx := t.Context()
-			row := &models.Sandbox{ID: "interrupted", Status: models.StatusCreating, Error: "old", EndpointsJSON: `{"80":"old"}`}
+			row := &models.Sandbox{ID: "interrupted", Status: models.StatusCreating, Error: "old"}
 			if tc.name == "poll" {
 				row.Status = models.StatusPulling
 			}
@@ -141,7 +140,7 @@ func TestRunnerRecoversInterruptedCreate(t *testing.T) {
 			if err != nil || got.Status != tc.want {
 				t.Fatalf("wanted %s after restart: %+v, %v", tc.want, got, err)
 			}
-			if tc.want == models.StatusRunning && (got.Error != "" || len(got.Endpoints()) != 0) ||
+			if tc.want == models.StatusRunning && (got.Error != "") ||
 				tc.want == models.StatusError && (got.Error == "" || got.Error == "old") {
 				t.Fatalf("stale recovery state: %+v", got)
 			}

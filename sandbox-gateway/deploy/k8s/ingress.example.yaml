@@ -1,4 +1,4 @@
-# Optional browser entry point. Replace the class, hostname and TLS secret.
+# Browser and machine entry point. Replace the class, hostname and TLS secret.
 # Set server.trusted_proxies in stack.example.yaml to the actual proxy peers.
 # Configure WebSocket support and long-lived connection timeouts on your
 # chosen controller; those settings are controller-specific.
@@ -16,6 +16,20 @@ spec:
     - host: grasp.example.com
       http:
         paths:
+          - path: /_grasp/runner
+            pathType: Exact
+            backend:
+              service:
+                name: grasp-links
+                port:
+                  number: 8080
+          - path: /_grasp/runtime
+            pathType: Exact
+            backend:
+              service:
+                name: grasp-links
+                port:
+                  number: 8080
           - path: /
             pathType: Prefix
             backend:

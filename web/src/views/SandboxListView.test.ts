@@ -212,8 +212,8 @@ describe('SandboxListView detail endpoints (g3)', () => {
     wrapper.unmount()
   })
 
-  it('explains server-local gateway addresses while retaining the Grasp entry points', async () => {
-    apiMocks.getSandbox.mockResolvedValue({ ...DETAIL, endpointTransport: 'gateway', endpoints: { session: '127.0.0.1:41000', ide: '127.0.0.1:41001', ssh: '127.0.0.1:41002' } })
+  it('explains server-local runtime addresses while retaining the Grasp entry points', async () => {
+    apiMocks.getSandbox.mockResolvedValue({ ...DETAIL, endpoints: { session: '127.0.0.1:41000', ide: '127.0.0.1:41001', ssh: '127.0.0.1:41002' } })
     const { wrapper } = mountList('zh-CN')
     await flushPromises()
     await wrapper.findAll('button').filter((b) => b.text().includes('详情'))[0]!.trigger('click')

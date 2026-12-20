@@ -31,9 +31,8 @@ server:
   # DinD/本地请留空以使用 host.docker.internal。
   mcp_advertise: ""
 
-# 浏览器预览暴露策略（全局默认，可在各网关连接上单独覆盖）。
-# strategy: auto（默认）| subdomain | none（direct 仅限直连网关在连接级配置）。
-# 私有网关（gateway 通道或 private_endpoints: true）配置了 subdomain.base_url 后
+# 浏览器预览策略可按资源池覆盖。strategy 可选 auto、subdomain 或 none。
+# 配置 subdomain.base_url 后，Server 验证预览登记并代理当前 Runtime。
 # 会签发随机子域名作为 DirectURL（支持新标签打开、取点、浮动对话与分享）；未配置时
 # 保持仅 noVNC。production 模式要求 https 且与 public_advertise 分属不同根域。
 preview:
@@ -55,22 +54,12 @@ engine:
 sandbox:
   # 沙箱镜像只在 sandbox-gateway 配置（docker/kubernetes 的 image / profiles，
   # E2B 的 defaultTemplate / templates）；Grasp 通过 GET /api/v1/capabilities 读取。
-  # 每个网关都有唯一且稳定的 ID。多网关时必须指定 default_gateway。
-  # 连接变更后重启 Grasp，新默认值只对新建沙箱生效。
-  # 独立 Runner 测试部署使用 transport: runner 和 api_key_env，删除 url。
-  # 详见 sandbox-gateway/RUNNER.md。请勿与其他连接方式混用。
-  gateways:
+  # Runner 与项目 Runtime 分别回连 Grasp。每个资源池使用独立密钥。
+  # 多池部署指定 default_runner，已有项目保留原有绑定。
+  runners:
     - id: local
-      url: http://127.0.0.1:8899
-      transport: direct
-      # 使用带鉴权的网关时，指定保存密钥的环境变量名。
-      # api_key_env: SANDBOX_GATEWAY_API_KEY
-      # preview_expose:
-      #   strategy: subdomain
-      #   subdomain:
-      #     base_url: https://preview.other-site.example.com
-  default_gateway: local
-  private_endpoints: false
+      api_key_env: GRASP_RUNNER_SECRET
+  default_runner: local
   # 通用环境变量透传(厂商无关):逐条注入沙箱容器。
   # 默认 SKIP_INNER_DOCKER=0(启用 DinD);设为 "1" 则不启动内层 dockerd。
   env: {}

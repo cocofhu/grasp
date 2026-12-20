@@ -166,8 +166,8 @@ Grasp、gateway 与箱内运行时的配置项、默认值和 E2B 最小清单�
 | `GRASP_DB` | `grasp.db` | SQLite 路径(`:memory:` 用于测试) |
 | `GRASP_DB_DRIVER` | `sqlite` | 数据库驱动，支持 `sqlite`、`mysql`、`postgres` |
 | `GRASP_DB_DSN` | — | 显式选择 `mysql` 或 `postgres` 时必填。使用 SQLite 时留空 |
-| `GRASP_SANDBOX_GATEWAYS` | `local` 直连 `http://127.0.0.1:8899` | YAML 或 JSON 数组，每项指定 `id`、`url`、`transport`，通过 `api_key_env` 引用密钥环境变量 |
-| `GRASP_SANDBOX_DEFAULT_GATEWAY` | 单个网关时自动选用 | 多网关时必须指定默认 ID，已有沙箱保持原绑定 |
+| `GRASP_SANDBOX_RUNNERS` | `local` | YAML 或 JSON 数组，每项指定 `id` 和 `api_key_env` |
+| `GRASP_SANDBOX_DEFAULT_RUNNER` | 单个网关时自动选用 | 多网关时必须指定默认 ID，已有沙箱保持原绑定 |
 | `GRASP_SANDBOX_MEMORY_MB` | `0`（跟随网关） | 新沙箱内存覆盖；环境变量 > 设置页保存值 > YAML > 默认。E2B 须匹配模板内存 |
 | `GRASP_SANDBOX_ENV` | — | 通用 `K=V,K2=V2` 环境变量,注入每个沙箱(厂商无关;含密钥键时启动失败) |
 | `GRASP_CHAT_IDLE_SEC` | `1200` 秒 | 无输出且无 CPU/IO 活动的时限，续跑一次仍无活动则中断；设置后设置页只读 |
@@ -210,7 +210,7 @@ sandbox: { gateways, default_gateway, env, chat_idle_timeout_seconds, ... }
 
 环境变量覆盖(env 优先级最高,上表对应字段):`GRASP_PORT`、`GRASP_DB`、
 `GRASP_PROFILES_ROOT`、`GRASP_MCP_ADVERTISE`、
-`GRASP_SANDBOX_GATEWAYS`、`GRASP_CHAT_IDLE_SEC` 等。沙箱镜像不在本服务配置，由 sandbox-gateway 决定。
+`GRASP_SANDBOX_RUNNERS`、`GRASP_CHAT_IDLE_SEC` 等。沙箱镜像不在本服务配置，由 sandbox-gateway 决定。
 
 > **ACP 与 Git 鉴权只来自平台凭据**:各后端 API Key 与 Git Token / SSH 从平台凭据解析后按需传给对应的会话或仓库，不进平台配置或镜像。Agent Studio 不继承工作区 env。
 

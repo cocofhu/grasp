@@ -214,11 +214,11 @@ func TestGitHubOAuthClientIDFromYAMLAndEnv(t *testing.T) {
 }
 
 func TestApplyEnvOverridesEmptyDoesNotOverwrite(t *testing.T) {
-	c := &Config{Sandbox: SandboxConfig{DefaultGateway: "keep"}}
-	t.Setenv("GRASP_SANDBOX_DEFAULT_GATEWAY", "")
+	c := &Config{Sandbox: SandboxConfig{DefaultRunner: "keep"}}
+	t.Setenv("GRASP_SANDBOX_DEFAULT_RUNNER", "")
 	applyEnvOverrides(c)
-	if c.Sandbox.DefaultGateway != "keep" {
-		t.Errorf("empty env overwrote default: %q", c.Sandbox.DefaultGateway)
+	if c.Sandbox.DefaultRunner != "keep" {
+		t.Errorf("empty env overwrote default: %q", c.Sandbox.DefaultRunner)
 	}
 }
 
@@ -232,7 +232,7 @@ database:
   path: "/tmp/file.db"
 sandbox:
   max_sandboxes: 9
-  gateways: [{id: file, url: "http://file", api_key: file_key}]
+  runners: [{id: file, api_key: file_key}]
   agent_chat_timeout_seconds: 120
 `
 	if err := os.WriteFile(path, []byte(yamlBody), 0o644); err != nil {
@@ -240,7 +240,7 @@ sandbox:
 	}
 	// env wins over file for port + the gateway secret.
 	t.Setenv("GRASP_PORT", "7777")
-	t.Setenv("GRASP_SANDBOX_GATEWAYS", `[{"id":"env","url":"https://env","api_key":"env_key"}]`)
+	t.Setenv("GRASP_SANDBOX_RUNNERS", `[{"id":"env","api_key":"env_key"}]`)
 
 	if err := Load(path); err != nil {
 		t.Fatalf("Load: %v", err)
@@ -249,8 +249,8 @@ sandbox:
 	if c.Server.Port != 7777 {
 		t.Errorf("env should win for port: %d", c.Server.Port)
 	}
-	if c.Sandbox.Gateways[0].APIKey != "env_key" {
-		t.Errorf("env should win for gateway key: %q", c.Sandbox.Gateways[0].APIKey)
+	if c.Sandbox.Runners[0].APIKey != "env_key" {
+		t.Errorf("env should win for gateway key: %q", c.Sandbox.Runners[0].APIKey)
 	}
 	if c.Database.Path != "/tmp/file.db" {
 		t.Errorf("file value lost: %q", c.Database.Path)

@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"crypto/x509"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"net"
@@ -13,19 +15,17 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/cocofhu/grasp/link"
 	"github.com/rs/zerolog/log"
+
+	"github.com/cocofhu/grasp/link"
 
 	"sandbox-gateway/internal/config"
 	"sandbox-gateway/internal/service"
 )
 
 func runnerConfig(c *config.Config) (service.Pool, error) {
-	id, hasID := os.LookupEnv(link.PoolEnv)
-	hosts, hasHosts := os.LookupEnv(link.ServersEnv)
-	if !hasID && !hasHosts {
-		return service.Pool{}, nil
-	}
+	id := os.Getenv(link.PoolEnv)
+	hosts := os.Getenv(link.ServersEnv)
 	if id == "" || hosts == "" || len(c.Auth.APIKeys) != 1 || len(c.Auth.APIKeys[0]) < 32 || len(c.Auth.APIKeys[0]) > 512 {
 		return service.Pool{}, errors.New("runner requires an ID, Server origins and one strong pool key")
 	}
@@ -35,7 +35,17 @@ func runnerConfig(c *config.Config) (service.Pool, error) {
 			return service.Pool{}, err
 		}
 	}
-	return service.Pool{ID: id, Servers: hosts, Secret: c.Auth.APIKeys[0]}, nil
+	if path := os.Getenv("GRASP_RUNNER_CA_FILE"); path != "" {
+		pem, err := os.ReadFile(path)
+		if err != nil {
+			return service.Pool{}, err
+		}
+		if !x509.NewCertPool().AppendCertsFromPEM(pem) {
+			return service.Pool{}, errors.New("invalid GRASP_RUNNER_CA_FILE")
+		}
+		a.RootCA = base64.StdEncoding.EncodeToString(pem)
+	}
+	return service.Pool{ID: id, Servers: hosts, Secret: c.Auth.APIKeys[0], RootCA: a.RootCA}, nil
 }
 
 func runPool(pool service.Pool, api http.Handler) error {
@@ -45,7 +55,7 @@ func runPool(pool service.Pool, api http.Handler) error {
 	if err := healthListener(ctx, pool.ID, &active); err != nil {
 		return err
 	}
-	a := link.Agent{Pool: pool.ID, Key: pool.Secret}
+	a := link.Agent{Pool: pool.ID, Key: pool.Secret, RootCA: pool.RootCA}
 	serve := func(lifetime context.Context, l net.Listener) {
 		active.Add(1)
 		defer active.Add(-1)

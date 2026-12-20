@@ -15,8 +15,6 @@ import (
 	"backend/internal/router"
 	"backend/internal/service"
 
-	"github.com/cocofhu/grasp/link"
-
 	"github.com/gin-gonic/gin"
 	zlog "github.com/rs/zerolog/log"
 )
@@ -27,7 +25,6 @@ func main() {
 	log.SetPrefix("")
 	log.SetOutput(logging.StdBridge())
 
-	listen := flag.String("listen", "0.0.0.0:8765", "HTTP listen address (use 0.0.0.0:<port> to serve outside; not 0.0.0.1)")
 	ginMode := flag.String("gin-mode", "debug", "Gin mode: debug | release | test")
 	webDir := flag.String("web", "web", "Static web directory containing index.html and static/ (relative to the working directory, or absolute)")
 	password := flag.String("password", "", "Access password; when set, sign-in is required. ACP_BRIDGE_PASSWORD also sets it, with lower priority than this flag")
@@ -46,9 +43,8 @@ func main() {
 	}
 
 	cfg := config.Config{
-		ListenAddr: *listen,
-		GinMode:    *ginMode,
-		Model:      agentModel,
+		GinMode: *ginMode,
+		Model:   agentModel,
 	}
 	gin.SetMode(cfg.GinMode)
 
@@ -104,23 +100,14 @@ func main() {
 		closeRuntime = deps.Chats.Close
 	}
 	engine := router.New(deps)
-	if _, ok := os.LookupEnv(link.RuntimeInstanceEnv); ok {
-		activity := deps.Chats.RuntimeActivity
-		if deps.Project != nil {
-			activity = deps.Project.RuntimeActivity
-		}
-		err = daemon.Run(engine, activity)
-		closeRuntime()
-		if err != nil {
-			zlog.Fatal().Err(err).Msg("project runtime stopped")
-		}
-		return
+	activity := deps.Chats.RuntimeActivity
+	if deps.Project != nil {
+		activity = deps.Project.RuntimeActivity
 	}
-	zlog.Info().Str("listen", cfg.ListenAddr).Msg("acp-bridge listening")
-	err = router.Serve(cfg.ListenAddr, engine)
+	err = daemon.Run(engine, activity)
 	closeRuntime()
 	if err != nil {
-		zlog.Fatal().Err(err).Str("listen", cfg.ListenAddr).Msg("http server failed")
+		zlog.Fatal().Err(err).Msg("project runtime stopped")
 	}
 }
 

@@ -17,7 +17,6 @@ func TestStatelessPreviewExposureBoundaries(t *testing.T) {
 		name    string
 		exposer api.Exposer
 	}{
-		{StrategyDirect, registeredExposer(t.Context(), newRegistry(), api.Direct, origin.Base{})},
 		{StrategyNone, registeredExposer(t.Context(), newRegistry(), api.None, origin.Base{})},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -32,21 +31,6 @@ func TestStatelessPreviewExposureBoundaries(t *testing.T) {
 		})
 	}
 
-	// Old rows can have an empty strategy. The direct formatter ignores the binding.
-	for _, tt := range []struct {
-		upstream string
-		binding  api.Binding
-		want     string
-	}{
-		{"", api.Binding{}, ""},
-		{"  /// \t", api.Binding{Strategy: api.None}, ""},
-		{" \thttp://[2001:db8::1]:18080/// \n", api.Binding{}, "http://[2001:db8::1]:18080/"},
-		{"http://preview.other-site.com:8080", api.Binding{Strategy: api.Subdomain}, "http://preview.other-site.com:8080/"},
-	} {
-		if got := registeredExposer(t.Context(), newRegistry(), api.Direct, origin.Base{}).URL(t.Context(), api.Target{Upstream: tt.upstream}, tt.binding); got != tt.want {
-			t.Errorf("direct URL(%q, %+v) = %q, want %q", tt.upstream, tt.binding, got, tt.want)
-		}
-	}
 }
 
 func TestSubdomainPreviewExposureBoundaries(t *testing.T) {
@@ -91,8 +75,8 @@ func TestPolicyCanonicalOriginSharesInboundInstance(t *testing.T) {
 		PublicAdvertise: "https://grasp.example.com",
 		Production:      true,
 		Connections: []ConnSpec{
-			{ConnID: "first", Transport: TransportGateway, BaseURL: "https://PREVIEW.OTHER-SITE.COM:443/"},
-			{ConnID: "second", Transport: TransportGateway, BaseURL: "https://preview.other-site.com"},
+			{ConnID: "first", BaseURL: "https://PREVIEW.OTHER-SITE.COM:443/"},
+			{ConnID: "second", BaseURL: "https://preview.other-site.com"},
 		},
 	})
 	if err != nil {

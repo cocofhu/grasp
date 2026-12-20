@@ -50,16 +50,22 @@ set +a
 
 # Defaults so a bare clone can start without editing .env.
 : "${GRASP_PORT:=8080}"
-: "${GRASP_GATEWAY_PORT:=8899}"
 : "${GRASP_DEPLOYMENT_MODE:=local-demo}"
 : "${GRASP_IMAGE:=ghcr.io/cocofhu/grasp:5.2.0}"
 : "${SANDBOX_GATEWAY_IMAGE:=ghcr.io/cocofhu/sandbox-gateway:5.2.0}"
-: "${SANDBOX_GATEWAY_API_KEY:=grasp-local-demo}"
 
 # One published sandbox image (coding CLIs inside; runtime AGENT_PROVIDER picks).
 : "${SANDBOX_IMAGE:=ghcr.io/cocofhu/universal-sandbox:5.2.0}"
 # Release compose pins the Docker gateway image; Grasp follows that default.
 
+
+# Keep the resource pool identity stable across restarts.
+: "${GRASP_LINK_TLS_PORT:=18443}"
+if [[ -z "${GRASP_RUNNER_SECRET:-}" ]]; then
+  GRASP_RUNNER_SECRET="$(openssl rand -hex 32)"
+  chmod 600 .env
+  (umask 077; printf '\nGRASP_RUNNER_SECRET=%s\n' "$GRASP_RUNNER_SECRET" >>.env)
+fi
 
 # Credential encryption key: generated once and kept in .env so saved
 # credentials stay readable across restarts.
@@ -73,9 +79,9 @@ if [[ -z "${GRASP_DOCTOR_TOKEN:-}" ]]; then
   GRASP_DOCTOR_TOKEN="$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')"
 fi
 
-export GRASP_PORT GRASP_GATEWAY_PORT
 export GRASP_DEPLOYMENT_MODE GRASP_IMAGE SANDBOX_GATEWAY_IMAGE
-export SANDBOX_IMAGE SANDBOX_GATEWAY_API_KEY GRASP_DOCTOR_TOKEN GRASP_SECRETS_KEY
+export GRASP_PORT GRASP_LINK_TLS_PORT GRASP_RUNNER_SECRET
+export SANDBOX_IMAGE GRASP_DOCTOR_TOKEN GRASP_SECRETS_KEY
 
 # Optional stamp for the source stack (`go run` + Dockerfile.dev ldflags).
 # Unset / failed rev-parse → empty; overview badge stays hidden (allowed).
@@ -116,7 +122,6 @@ wait_for_url() {
 print_release_endpoints() {
   echo "—— UI/API  http://localhost:${GRASP_PORT}"
   echo "—— health  http://localhost:${GRASP_PORT}/api/health"
-  echo "—— gateway http://127.0.0.1:${GRASP_GATEWAY_PORT}/healthz"
   echo "—— first installation: ./start.sh setup-code"
   echo "—— images  ${GRASP_IMAGE}"
   echo "           ${SANDBOX_GATEWAY_IMAGE}"
@@ -154,6 +159,7 @@ ensure_compose_images_if_missing() {
 
 up_release() {
   local detach="${1:-}"
+  bash scripts/runner-tls.sh "${GRASP_LOCALDATA_DIR:-.localdata}/link-tls"
   mkdir -p .localdata/gateway .localdata/db .localdata/app-data
   # On-demand: only Grasp + Gateway when missing. Sandbox runtimes are
   # pulled later by the gateway on first sandbox create (plan g1.1 / g1.2).
@@ -161,7 +167,6 @@ up_release() {
   ensure_compose_images_if_missing
   if [[ "$detach" == "1" ]]; then
     "${COMPOSE[@]}" -f "$RELEASE_COMPOSE_FILE" up -d
-    wait_for_url "http://127.0.0.1:${GRASP_GATEWAY_PORT}/healthz" "gateway"
     wait_for_url "http://127.0.0.1:${GRASP_PORT}/api/health" "api"
     echo "started (GHCR)"
     print_release_endpoints
@@ -219,7 +224,7 @@ ensure_dev_sandbox_image() {
   build_dev_sandbox_image
 }
 
-# Sandbox runtime bundle (backend, preview-inject, startup scripts) the dev
+# Sandbox runtime bundle (backend, desktop, startup scripts) the dev
 # server hands to sandboxes. Uses host Go when present, else a golang container.
 build_dev_runtime() {
   local out=".devdata/sandbox-runtime"
@@ -242,14 +247,14 @@ up_dev() {
     echo "created server/config.yaml from config.example.yaml"
   fi
   mkdir -p .devdata/db .devdata/sandbox-home
+  bash scripts/runner-tls.sh .devdata/link-tls
   build_dev_runtime
   ensure_dev_sandbox_image
   if [[ "$detach" == "1" ]]; then
     "${COMPOSE[@]}" -f "$DEV_COMPOSE_FILE" up --build -d
-    wait_for_url "http://127.0.0.1:${GRASP_GATEWAY_PORT}/healthz" "gateway"
+    wait_for_url "http://127.0.0.1:${GRASP_PORT}/api/health" "api"
     echo "started (dev/source)"
     echo "—— API http://localhost:${GRASP_PORT}/api/health  UI http://localhost:5173"
-    echo "—— gateway http://127.0.0.1:${GRASP_GATEWAY_PORT}/healthz"
     echo "—— first installation: ./start.sh dev setup-code"
   else
     echo "starting dev stack (foreground) — UI http://localhost:5173"
@@ -279,9 +284,9 @@ case "$cmd" in
     ;;
   gw-logs)
     if "${COMPOSE[@]}" -f "$RELEASE_COMPOSE_FILE" ps -q 2>/dev/null | grep -q .; then
-      "${COMPOSE[@]}" -f "$RELEASE_COMPOSE_FILE" logs -f gateway
+      "${COMPOSE[@]}" -f "$RELEASE_COMPOSE_FILE" logs -f runner
     else
-      "${COMPOSE[@]}" -f "$DEV_COMPOSE_FILE" logs -f gateway
+      "${COMPOSE[@]}" -f "$DEV_COMPOSE_FILE" logs -f runner
     fi
     ;;
   down)
@@ -313,7 +318,7 @@ case "$cmd" in
     echo "built ${sandbox_image}"
     ;;
   gateway)
-    "${COMPOSE[@]}" -f "$DEV_COMPOSE_FILE" build gateway
+    "${COMPOSE[@]}" -f "$DEV_COMPOSE_FILE" build runner
     ;;
   runtime)
     # Rebuild the runtime bundle only; the dev server reloads it within ~30s

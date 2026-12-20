@@ -62,7 +62,6 @@ func TestCreatePersistsResolvedWorkspace(t *testing.T) {
 
 func TestInvalidSpecLeavesExistingWorkloadUntouched(t *testing.T) {
 	svc, base, st := testService(t)
-	svc.drv = &publishDriver{Driver: base}
 	sb, err := svc.Create(t.Context(), CreateRequest{Env: map[string]string{"WORKSPACE_DIR": "/saved"}})
 	if err != nil {
 		t.Fatal(err)
@@ -90,7 +89,6 @@ func TestInvalidSpecLeavesExistingWorkloadUntouched(t *testing.T) {
 		{"missing", ""}, {"truncated", "{"}, {"empty", "{}"}, {"null", "null"},
 		{"different sandbox", with(func(s *driver.Spec) { s.ID = "another" })},
 		{"different image", with(func(s *driver.Spec) { s.Image = "another" })},
-		{"missing ports", with(func(s *driver.Spec) { s.Ports = nil })},
 		{"different resources", with(func(s *driver.Spec) { s.Resources.MemoryMB++ })},
 		{"missing workspace", with(func(s *driver.Spec) { s.WorkspaceDir = "" })},
 		{"relative workspace", with(func(s *driver.Spec) { s.WorkspaceDir = "relative" })},
@@ -117,9 +115,6 @@ func TestInvalidSpecLeavesExistingWorkloadUntouched(t *testing.T) {
 			}
 			if err := svc.Reinstall(t.Context(), sb.ID, false); !errors.Is(err, errInvalidSpec) {
 				t.Fatalf("reinstall = %v", err)
-			}
-			if _, err := svc.PublishPort(t.Context(), sb.ID, 5173); !errors.Is(err, errInvalidSpec) {
-				t.Fatalf("publish = %v", err)
 			}
 			if err := svc.StartPrepared(t.Context(), sb.ID, driver.StartOptions{}); !errors.Is(err, errInvalidSpec) {
 				t.Fatalf("retained start = %v", err)

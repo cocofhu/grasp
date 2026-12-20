@@ -9,7 +9,6 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/gateway"
 	"github.com/cocofhu/grasp/internal/gateway/sandboxtest"
 	"github.com/cocofhu/grasp/internal/mcp"
@@ -17,23 +16,16 @@ import (
 	sandboxschema "github.com/cocofhu/grasp/internal/sandbox/schema"
 )
 
-func TestGatewayTransportRefreshesPersistedPortsAndNeverFallsBackWhenUnavailable(t *testing.T) {
+func TestRuntimeRefreshesPersistedPortsAndNeverFallsBackWhenUnavailable(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Bearer synthetic-key" {
 			http.Error(w, "unauthorized", 401)
 			return
 		}
-		if r.URL.Path == "/api/v2/info" {
-			_ = json.NewEncoder(w).Encode(map[string]any{"version": 2, "driver": "e2b", "transport": "grasp-tcp-v1", "ports": map[string]int{"session": 8765, "ide": 8744, "ssh": 22, "cdp": 9222, "novnc": 6080}})
-			return
-		}
-		_ = json.NewEncoder(w).Encode(map[string]any{"id": "retained", "status": "running", "workspaceDir": "/root/workspace", "endpoints": map[string]string{"session": "192.0.2.200:8765", "ide": "192.0.2.200:8744"}})
+		_ = json.NewEncoder(w).Encode(map[string]any{"id": "retained", "status": "running", "workspaceDir": "/root/workspace", "endpoints": map[string]string{"session": "127.0.0.1:8765", "ide": "127.0.0.1:8744"}})
 	}))
 	t.Cleanup(server.Close)
-	g, err := gateway.NewConfiguredGatewayClient(config.SandboxConfig{Gateways: []config.GatewayConnectionConfig{{ID: "local", URL: server.URL, APIKey: "synthetic-key", Transport: "gateway"}}})
-	if err != nil {
-		t.Fatal(err)
-	}
+	g := sandboxtest.Client(server.URL, "synthetic-key")
 	t.Cleanup(func() { _ = g.Close() })
 	s := newSandboxService(t, newTestDB(t), &dockerState{})
 	s.mgr = gateway.NewManager(g, gateway.ManagerOptions{InstallationID: sandboxtest.InstallationID})
@@ -51,7 +43,7 @@ func TestGatewayTransportRefreshesPersistedPortsAndNeverFallsBackWhenUnavailable
 		t.Fatalf("stale IDE retained: %s %v", ide, err)
 	}
 	view, err := s.GetView(context.Background(), row.ID)
-	if err != nil || view.EndpointTransport != "gateway" {
+	if err != nil || view == nil {
 		t.Fatalf("server-local endpoints were not identified: %+v %v", view, err)
 	}
 	server.Close()

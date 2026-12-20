@@ -118,16 +118,13 @@ func TestPreviewServiceConversationSetPreview(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// The real platform probe must reach the published injector, whose header
-	// proves it now serves app port 3080 rather than a previous preview.
 	app := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("X-Grasp-Upstream", "3080")
 		w.WriteHeader(http.StatusOK)
 	}))
 	t.Cleanup(app.Close)
 	fg := sandboxtest.New(t)
 	fg.Seed(sandboxtest.LocalID("sb-conversation"))
-	fg.SetEndpoints(sandboxtest.LocalID("sb-conversation"), map[string]string{"session": "127.0.0.1:34567", "ssh": "127.0.0.1:2222", "18081": app.Listener.Addr().String()})
+	fg.SetEndpoints(sandboxtest.LocalID("sb-conversation"), map[string]string{"session": "127.0.0.1:34567", "ssh": "127.0.0.1:2222", "3080": app.Listener.Addr().String()})
 	mgr := gateway.NewManager(fg.Client(), gateway.ManagerOptions{InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace"})
 	svc := previewtest.New(db, mgr, preview.Options{})
 	svc.SetAgentsForTest(agents)
@@ -135,7 +132,7 @@ func TestPreviewServiceConversationSetPreview(t *testing.T) {
 	host.SetPreviewStore(svc)
 	host.SetPreviewSandboxOps(svc)
 	exposePolicy, _, err := previewexpose.NewPolicy(previewexpose.PolicyOptions{
-		Connections: []previewexpose.ConnSpec{{ConnID: "local", Transport: "direct"}},
+		PublicAdvertise: "https://grasp.example.com", Connections: []previewexpose.ConnSpec{{ConnID: "local", BaseURL: "https://apps.other.test"}},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -153,15 +150,11 @@ func TestPreviewServiceConversationSetPreview(t *testing.T) {
 	if err := db.Create(&conversationschema.Conversation{ID: sessionID, ProjectID: project, UserID: "owner", ToolToken: token, ChatID: "guest-chat", SandboxID: sb.ID, AgentName: agent.Name, Status: models.ConversationStatusRunning}).Error; err != nil {
 		t.Fatal(err)
 	}
-	var switched, checked bool
+	var checked bool
 	t.Cleanup(gateway.SetExecHook(func(_ context.Context, _ string, _ int, _ string, stdin io.Reader) ([]byte, error) {
 		script, err := io.ReadAll(stdin)
 		if err != nil {
 			return nil, err
-		}
-		if strings.Contains(string(script), `exec "$s" set-upstream 3080`) {
-			switched = true
-			return []byte("result=ok preview_port=18081 upstream=3080\n"), nil
 		}
 		if strings.Contains(string(script), "port=3080\n") && strings.Contains(string(script), "ATTACHED pid=") {
 			checked = true
@@ -188,11 +181,11 @@ func TestPreviewServiceConversationSetPreview(t *testing.T) {
 	if isError, text := call(); isError || !strings.Contains(text, "已注入取点脚本") {
 		t.Fatalf("set_preview: isError=%v text=%s", isError, text)
 	}
-	if !switched || !checked {
-		t.Fatalf("preview did not switch injector and check the listener: switched=%v checked=%v", switched, checked)
+	if !checked {
+		t.Fatalf("preview did not check the listener: checked=%v", checked)
 	}
 	rec, err := svc.ActivePreview(sessionID)
-	if err != nil || rec == nil || rec.Port != 3080 || !rec.Healthy || rec.Host != app.URL || rec.SandboxName != sb.Name || rec.KeepalivePID != 4242 || rec.InjectorPort != 18081 {
+	if err != nil || rec == nil || rec.Port != 3080 || !rec.Healthy || rec.Host != app.URL || rec.SandboxName != sb.Name || rec.KeepalivePID != 4242 || rec.ExposeKey == "" {
 		t.Fatalf("persisted preview = %+v, %v", rec, err)
 	}
 

@@ -18,7 +18,7 @@ import (
 )
 
 func TestStopConfirmsControllerAndPodExit(t *testing.T) {
-	d := testDriver(t, false)
+	d := testDriver(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	if _, err := d.Create(ctx, driver.Spec{ID: "stopping", Image: "img"}); err != nil {
@@ -90,7 +90,7 @@ func TestStopConfirmsControllerAndPodExit(t *testing.T) {
 func TestStopDoesNotHideCancellationOrPodReadFailure(t *testing.T) {
 	for _, failure := range []string{"cancel", "pod-read", "deployment-read", "superseded"} {
 		t.Run(failure, func(t *testing.T) {
-			d := testDriver(t, false)
+			d := testDriver(t)
 			ctx := context.Background()
 			if _, err := d.Create(ctx, driver.Spec{ID: "blocked", Image: "img"}); err != nil {
 				t.Fatal(err)

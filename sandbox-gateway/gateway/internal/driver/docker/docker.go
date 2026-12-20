@@ -4,9 +4,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
-	"net"
 	"os/exec"
-	"strconv"
 	"strings"
 	"time"
 
@@ -21,29 +19,21 @@ type cmdRunner func(ctx context.Context, timeout time.Duration, args ...string) 
 // public ports on the host (bindIP:ephemeral). CDP/noVNC stay on the container
 // network and are reported via the container IP (not -p).
 type Driver struct {
-	bindIP          string
-	network         string
-	namePrefix      string
-	shmSize         string
-	internalPorts   []int
-	run             cmdRunner
-	pickPreviewPort func() (int, error)
+	network    string
+	namePrefix string
+	shmSize    string
+	run        cmdRunner
 }
 
 // Options configures the docker driver.
 type Options struct {
-	BindIP        string
-	Network       string
-	NamePrefix    string
-	ShmSize       string
-	InternalPorts []int // cdp/novnc — not published; reported via container IP
+	Network    string
+	NamePrefix string
+	ShmSize    string
 }
 
 // New builds a docker driver.
 func New(o Options) *Driver {
-	if o.BindIP == "" {
-		o.BindIP = "127.0.0.1"
-	}
 	if o.NamePrefix == "" {
 		o.NamePrefix = "sbx-"
 	}
@@ -51,12 +41,10 @@ func New(o Options) *Driver {
 		o.ShmSize = "1g"
 	}
 	return &Driver{
-		bindIP:        o.BindIP,
-		network:       o.Network,
-		namePrefix:    o.NamePrefix,
-		shmSize:       o.ShmSize,
-		internalPorts: append([]int(nil), o.InternalPorts...),
-		run:           run,
+		network:    o.Network,
+		namePrefix: o.NamePrefix,
+		shmSize:    o.ShmSize,
+		run:        run,
 	}
 }
 
@@ -104,11 +92,6 @@ func (d *Driver) containerName(id string) string { return d.namePrefix + id }
 
 func (d *Driver) Create(ctx context.Context, spec driver.Spec) (*driver.Handle, error) {
 	name := d.containerName(spec.ID)
-	if !spec.Runtime {
-		if err := d.applyPreviewDirect(&spec); err != nil {
-			return nil, err
-		}
-	}
 
 	// --privileged is required for the sandbox image's inner dockerd (DinD).
 	// Without it startup.sh fails unless SKIP_INNER_DOCKER=1.
@@ -118,6 +101,9 @@ func (d *Driver) Create(ctx context.Context, spec driver.Spec) (*driver.Handle, 
 		"--add-host", "host.docker.internal:host-gateway",
 		"--shm-size=" + d.shmSize,
 	}
+	if id := spec.Labels["grasp.gateway.id"]; id != "" {
+		args = append(args, "--label", "grasp.runner.id="+id)
+	}
 	if spec.Resources.CPUCores > 0 {
 		args = append(args, "--cpus", fmt.Sprintf("%.2f", spec.Resources.CPUCores))
 	}
@@ -126,19 +112,6 @@ func (d *Driver) Create(ctx context.Context, spec driver.Spec) (*driver.Handle, 
 	}
 	if spec.WorkspaceDir != "" {
 		args = append(args, "-e", "WORKSPACE_DIR="+spec.WorkspaceDir)
-	}
-	// Publish only public ports on bindIP. Internal CDP/noVNC stay unpublished
-	// even when bindIP is 127.0.0.1 (host-side unauthenticated access must fail).
-	// PREVIEW_DIRECT ports use 1:1 host:container mapping so the app origin port
-	// matches what the browser hits. That one port is what a remote browser
-	// opens, so a loopback bindIP must not hide it on 127.0.0.1 only.
-	exact := previewExactPort(spec)
-	for _, p := range spec.Ports {
-		if exact > 0 && p == exact {
-			args = append(args, "-p", fmt.Sprintf("%s:%d:%d", previewPublishHost(d.bindIP), p, p))
-			continue
-		}
-		args = append(args, "-p", fmt.Sprintf("%s::%d", d.bindIP, p))
 	}
 	if d.network != "" {
 		args = append(args, "--network", d.network)
@@ -181,22 +154,11 @@ func (d *Driver) Create(ctx context.Context, spec driver.Spec) (*driver.Handle, 
 		return nil, fmt.Errorf("docker run: %w", err)
 	}
 
-	if spec.Runtime {
-		return &driver.Handle{ID: spec.ID, Name: name, Status: driver.StatusRunning}, nil
+	if failure := d.startFailure(ctx, name); failure != "" {
+		_ = d.Destroy(context.WithoutCancel(ctx), spec.ID)
+		return nil, fmt.Errorf("container failed at startup: %s", failure)
 	}
-	eps, err := d.endpoints(ctx, name, spec.Ports, d.internalPortsFor(spec))
-	if err != nil {
-		logging.WarnErr(d.destroyByName(context.Background(), name, true), "docker create rollback destroy", map[string]any{
-			"container": name,
-		})
-		return nil, err
-	}
-	return &driver.Handle{
-		ID:        spec.ID,
-		Name:      name,
-		Status:    driver.StatusRunning,
-		Endpoints: eps,
-	}, nil
+	return &driver.Handle{ID: spec.ID, Name: name, Status: driver.StatusRunning}, nil
 }
 
 func (d *Driver) Start(ctx context.Context, id string) error {
@@ -254,13 +216,6 @@ func (d *Driver) Get(ctx context.Context, id string) (*driver.Handle, error) {
 		return nil, err
 	}
 	h := &driver.Handle{ID: id, Name: name, Status: st}
-	if st == driver.StatusRunning {
-		// Ports are discovered from docker inspect (published + internal IP).
-		eps, err := d.endpoints(ctx, name, nil, d.internalPorts)
-		if err == nil {
-			h.Endpoints = eps
-		}
-	}
 	return h, nil
 }
 
@@ -331,17 +286,6 @@ func (d *Driver) status(ctx context.Context, name string) (driver.Status, error)
 	return mapState(strings.TrimSpace(out)), nil
 }
 
-func (d *Driver) Endpoints(ctx context.Context, id string) (map[int]string, error) {
-	return d.endpoints(ctx, d.containerName(id), nil, d.internalPorts)
-}
-
-func (d *Driver) internalPortsFor(spec driver.Spec) []int {
-	if len(spec.InternalPorts) > 0 {
-		return spec.InternalPorts
-	}
-	return d.internalPorts
-}
-
 // Logs returns combined PID1 stdout/stderr via `docker logs --tail` (non-follow).
 func (d *Driver) Logs(ctx context.Context, id string, tail int) (string, error) {
 	if tail <= 0 {
@@ -358,55 +302,35 @@ func (d *Driver) Logs(ctx context.Context, id string, tail int) (string, error) 
 	return out, nil
 }
 
-// endpoints returns container-port -> "host:port". Public ports use bindIP:hostPort.
-// Internal ports (cdp/novnc) are filled from the container IP and are never -p published.
-func (d *Driver) endpoints(ctx context.Context, name string, ports, internal []int) (map[int]string, error) {
-	var res map[int]string
-	if len(ports) > 0 {
-		res = map[int]string{}
-		for _, p := range ports {
-			hp, err := d.hostPort(ctx, name, p)
-			if err != nil {
-				if diagnostic := d.startFailure(ctx, name); diagnostic != "" {
-					return nil, fmt.Errorf("sandbox container exited while resolving port %d: %s", p, diagnostic)
-				}
-				return nil, err
-			}
-			res[p] = fmt.Sprintf("%s:%d", d.bindIP, hp)
-		}
-	} else {
-		out, err := d.run(ctx, 10*time.Second, "inspect", "--format",
-			`{{range $p, $conf := .NetworkSettings.Ports}}{{if $conf}}{{$p}}={{(index $conf 0).HostPort}}{{"\n"}}{{end}}{{end}}`, name)
-		if err != nil {
-			return nil, err
-		}
-		res = map[int]string{}
-		for _, line := range strings.Split(out, "\n") {
-			line = strings.TrimSpace(line)
-			if line == "" {
-				continue
-			}
-			portProto, hostPort, ok := strings.Cut(line, "=")
-			if !ok {
-				continue
-			}
-			cportStr, _, _ := strings.Cut(portProto, "/")
-			var cport, hp int
-			if _, err := fmt.Sscanf(strings.TrimSpace(cportStr), "%d", &cport); err != nil {
-				continue
-			}
-			if _, err := fmt.Sscanf(strings.TrimSpace(hostPort), "%d", &hp); err != nil || hp == 0 {
-				continue
-			}
-			res[cport] = fmt.Sprintf("%s:%d", d.bindIP, hp)
-		}
+func mapState(s string) driver.Status {
+	switch s {
+	case "running":
+		return driver.StatusRunning
+	case "created", "restarting", "paused":
+		return driver.StatusPending
+	case "exited", "dead", "stopped":
+		return driver.StatusStopped
+	case "", "not_found":
+		return driver.StatusNotFound
+	default:
+		return driver.StatusStopped
 	}
-	return d.withInternalEndpoints(ctx, name, res, internal)
 }
 
-// startFailure explains the common case where the container exits between
-// docker run and endpoint discovery. Docker removes published port mappings
-// for an exited container, which otherwise produces a misleading port error.
+func run(ctx context.Context, timeout time.Duration, args ...string) (string, error) {
+	cctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	cmd := exec.CommandContext(cctx, "docker", args...)
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err != nil {
+		return strings.TrimSpace(stdout.String()), fmt.Errorf("%w: %s", err, strings.TrimSpace(stderr.String()))
+	}
+	return strings.TrimSpace(stdout.String()), nil
+}
+
+// Capture diagnostics before removing a workload that exited immediately.
 func (d *Driver) startFailure(ctx context.Context, name string) string {
 	status, err := d.status(ctx, name)
 	if err != nil || status != driver.StatusStopped {
@@ -426,169 +350,4 @@ func (d *Driver) startFailure(ctx context.Context, name string) string {
 		return fmt.Sprintf("exit %s", exitCode)
 	}
 	return fmt.Sprintf("exit %s: %s", exitCode, logs)
-}
-
-func (d *Driver) withInternalEndpoints(ctx context.Context, name string, eps map[int]string, internal []int) (map[int]string, error) {
-	if len(internal) == 0 {
-		return eps, nil
-	}
-	if eps == nil {
-		eps = map[int]string{}
-	}
-	missing := false
-	for _, p := range internal {
-		if p <= 0 {
-			continue
-		}
-		if _, ok := eps[p]; !ok {
-			missing = true
-			break
-		}
-	}
-	if !missing {
-		return eps, nil
-	}
-	ip, err := d.containerIP(ctx, name)
-	if err != nil {
-		return nil, err
-	}
-	if ip == "" {
-		return nil, fmt.Errorf("docker inspect: empty container IP for internal ports on %s", name)
-	}
-	for _, p := range internal {
-		if p <= 0 {
-			continue
-		}
-		if _, ok := eps[p]; ok {
-			continue
-		}
-		eps[p] = fmt.Sprintf("%s:%d", ip, p)
-	}
-	return eps, nil
-}
-
-// containerIP reads the address from NetworkSettings.Networks. Docker 29 dropped
-// the top-level NetworkSettings.IPAddress, and naming it fails the whole template.
-func (d *Driver) containerIP(ctx context.Context, name string) (string, error) {
-	if d.network != "" {
-		format := fmt.Sprintf(`{{(index .NetworkSettings.Networks %q).IPAddress}}`, d.network)
-		out, err := d.run(ctx, 10*time.Second, "inspect", "--format", format, name)
-		if err != nil {
-			return "", fmt.Errorf("docker inspect network %q IP: %w", d.network, err)
-		}
-		if ip := strings.TrimSpace(out); ip != "" {
-			return ip, nil
-		}
-	}
-	out, err := d.run(ctx, 10*time.Second, "inspect", "--format",
-		`{{range $n, $v := .NetworkSettings.Networks}}{{if $v.IPAddress}}{{$v.IPAddress}}{{"\n"}}{{end}}{{end}}`, name)
-	if err != nil {
-		return "", fmt.Errorf("docker inspect networks IP: %w", err)
-	}
-	for _, line := range strings.Split(out, "\n") {
-		if ip := strings.TrimSpace(line); ip != "" {
-			return ip, nil
-		}
-	}
-	return "", nil
-}
-
-func (d *Driver) hostPort(ctx context.Context, name string, containerPort int) (int, error) {
-	format := fmt.Sprintf(`{{(index (index .NetworkSettings.Ports "%d/tcp") 0).HostPort}}`, containerPort)
-	out, err := d.run(ctx, 10*time.Second, "inspect", "--format", format, name)
-	if err != nil {
-		return 0, fmt.Errorf("docker inspect port %d: %w", containerPort, err)
-	}
-	var port int
-	if _, err := fmt.Sscanf(strings.TrimSpace(out), "%d", &port); err != nil || port == 0 {
-		return 0, fmt.Errorf("parse host port from %q", out)
-	}
-	return port, nil
-}
-
-func mapState(s string) driver.Status {
-	switch s {
-	case "running":
-		return driver.StatusRunning
-	case "created", "restarting", "paused":
-		return driver.StatusPending
-	case "exited", "dead", "stopped":
-		return driver.StatusStopped
-	case "", "not_found":
-		return driver.StatusNotFound
-	default:
-		return driver.StatusStopped
-	}
-}
-
-// previewPublishHost is the address docker binds the IP-direct preview port on.
-// Other published ports stay on bindIP. Loopback bindIP is for local testing,
-// but the preview port has to accept the host the reviewer's browser uses.
-func previewPublishHost(bindIP string) string {
-	switch strings.ToLower(strings.TrimSpace(bindIP)) {
-	case "", "localhost", "127.0.0.1", "::1":
-		return "0.0.0.0"
-	default:
-		return bindIP
-	}
-}
-
-func previewExactPort(spec driver.Spec) int {
-	if !driver.PreviewDirectEnabled(spec.Env) {
-		return 0
-	}
-	p, _ := strconv.Atoi(strings.TrimSpace(spec.Env[driver.EnvPreviewPort]))
-	if p < 1 || p > 65535 {
-		return 0
-	}
-	return p
-}
-
-func (d *Driver) applyPreviewDirect(spec *driver.Spec) error {
-	if spec == nil || !driver.PreviewDirectEnabled(spec.Env) {
-		return nil
-	}
-	p, _ := strconv.Atoi(strings.TrimSpace(spec.Env[driver.EnvPreviewPort]))
-	if p <= 0 {
-		var err error
-		p, err = d.allocatePreviewPort()
-		if err != nil {
-			return err
-		}
-	}
-	spec.Env[driver.EnvPreviewPort] = strconv.Itoa(p)
-	if strings.TrimSpace(spec.Env[driver.EnvPreviewPublicURL]) == "" {
-		spec.Env[driver.EnvPreviewPublicURL] = fmt.Sprintf("http://%s:%d", d.bindIP, p)
-	}
-	spec.Ports = driver.AppendPort(spec.Ports, p)
-	return nil
-}
-
-func (d *Driver) allocatePreviewPort() (int, error) {
-	if d.pickPreviewPort != nil {
-		return d.pickPreviewPort()
-	}
-	for p := driver.PreviewPortMin; p <= driver.PreviewPortMax; p++ {
-		ln, err := net.Listen("tcp", net.JoinHostPort(previewPublishHost(d.bindIP), strconv.Itoa(p)))
-		if err != nil {
-			continue
-		}
-		_ = ln.Close()
-		return p, nil
-	}
-	return 0, fmt.Errorf("preview port pool exhausted (%d-%d)", driver.PreviewPortMin, driver.PreviewPortMax)
-}
-
-// run executes a docker CLI command with a timeout, returning trimmed stdout.
-func run(ctx context.Context, timeout time.Duration, args ...string) (string, error) {
-	cctx, cancel := context.WithTimeout(ctx, timeout)
-	defer cancel()
-	cmd := exec.CommandContext(cctx, "docker", args...)
-	var stdout, stderr bytes.Buffer
-	cmd.Stdout = &stdout
-	cmd.Stderr = &stderr
-	if err := cmd.Run(); err != nil {
-		return strings.TrimSpace(stdout.String()), fmt.Errorf("%w: %s", err, strings.TrimSpace(stderr.String()))
-	}
-	return strings.TrimSpace(stdout.String()), nil
 }

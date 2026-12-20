@@ -2,13 +2,9 @@
 set -e
 
 # Keep the allocation key out of setup subprocesses, child services and saved env.
-if [[ -v GRASP_RUNTIME_INSTANCE || -v GRASP_RUNTIME_KEY || -v GRASP_RUNTIME_SERVERS ]]; then
-    : "${GRASP_RUNTIME_INSTANCE:?}" "${GRASP_RUNTIME_KEY:?}" "${GRASP_RUNTIME_SERVERS:?}" "${GRASP_RUNNER_ID:?}"
-    export -n GRASP_RUNTIME_KEY
-    unset PREVIEW_DIRECT
-    mkdir -p /run/sshd /run/grasp-runtime
-    touch /run/grasp-runtime/outbound
-fi
+: "${GRASP_RUNTIME_INSTANCE:?}" "${GRASP_RUNTIME_KEY:?}" "${GRASP_RUNTIME_SERVERS:?}" "${GRASP_RUNNER_ID:?}"
+export -n GRASP_RUNTIME_KEY
+mkdir -p /run/sshd /run/grasp-runtime
 
 # 统一通用沙箱启动脚本。整合两份来源：
 #   - 运行环境（DinD + SSH + code-server）来自 ~/sandbox
@@ -21,11 +17,11 @@ fi
 #           自建实例通过 GITHUB_URL / GITLAB_URL 与 repo host 精确匹配）。
 #   SSH   — 单独运行镜像时用 env GIT_SSH_*；id_rsa 600；known_hosts 按行追加。
 #   平台启动时只下发 Git catalog（每个仓库自己的凭据），上面这些 env 不会出现。
-# 主要环境变量：WORKSPACE_DIR, ROOT_PASSWORD, CODE_SERVER_PORT, SSH_KEY, SKIP_INNER_DOCKER,
+# 主要环境变量：WORKSPACE_DIR, ROOT_PASSWORD, SSH_KEY, SKIP_INNER_DOCKER,
 #   GIT_REPOS(多仓 name|url|branch), GIT_REPO_AUTHORS(逐仓提交作者 JSON),
 #   GITHUB_TOKEN, GITHUB_URL, GITLAB_TOKEN, GITLAB_URL, GIT_SSH_PRIVATE_KEY, GIT_SSH_KNOWN_HOSTS（仅单独运行镜像）,
 #   SANDBOX_INJECT（含 Git catalog + ConfigHome，须早于 clone）,
-#   AGENT_PROVIDER, ACP_BRIDGE_PORT, ACP_BRIDGE_PASSWORD, ACP_BRIDGE_MODEL
+#   AGENT_PROVIDER, ACP_BRIDGE_PASSWORD, ACP_BRIDGE_MODEL
 
 # PVC subPath 挂上来的 /tmp 目录默认不是 1777；补 sticky bit，避免 mktemp/多用户写入失败。
 chmod 1777 /tmp 2>/dev/null || true
@@ -69,7 +65,6 @@ echo "root:${PASSWORD}" | chpasswd
 
 # 默认工作目录 / code-server 端口
 WORKSPACE_DIR=${WORKSPACE_DIR:-/root/workspace}
-CODE_SERVER_PORT=${CODE_SERVER_PORT:-8744}
 
 # 提前解析 agent provider 与配置根：契约注入（默认落到 CONFIG_ROOT）与 backend 都要用。
 # 未设置时回落 cursor。运行时 AGENT_PROVIDER 单活。
@@ -550,7 +545,6 @@ fi
 # 配置 code-server：密码登录（默认 ROOT_PASSWORD）
 mkdir -p /root/.config/code-server
 cat > /root/.config/code-server/config.yaml <<EOF
-${GRASP_RUNTIME_INSTANCE:+# }bind-addr: 0.0.0.0:${CODE_SERVER_PORT}
 auth: password
 password: ${PASSWORD}
 cert: false
@@ -631,17 +625,9 @@ if [ -n "$SSH_KEY" ]; then
     echo "SSH key configured successfully"
 fi
 configure_sshd_password_policy
-# Some imported templates already have sshd running. Reload that daemon so the
-# policy also takes effect there; a start alone would keep its old settings.
-if [[ -n "${GRASP_RUNTIME_INSTANCE:-}" ]]; then
-    if service ssh status >/dev/null 2>&1; then service ssh stop; fi
-    ssh-keygen -A
-    /usr/sbin/sshd -t
-elif service ssh status >/dev/null 2>&1; then
-    service ssh reload
-else
-    service ssh start
-fi
+if service ssh status >/dev/null 2>&1; then service ssh stop; fi
+ssh-keygen -A
+/usr/sbin/sshd -t
 
 # 预览栈（headed Chromium + CDP:9222 + vnc-ws:6080 画面与声音；桌面镜像另起桌面壳）始终启动。
 # 浏览器 MCP 等全部 MCP 由平台写入的 $CONFIG_ROOT/mcp.json 决定，这里不改写。
@@ -652,46 +638,10 @@ else
   echo "未找到 vnc-preview.sh，跳过画面预览（backend 照常启动）" >&2
 fi
 
-# backend 与直连预览注入由 services.sh 管理：Grasp 热更新运行时包后经 SSH 调
-# services.sh restart，SSH 会话拿不到 PID1 的环境，所以先把环境落盘（600）。
-export ACP_BRIDGE_PORT=${ACP_BRIDGE_PORT:-8765}
-export WORKSPACE_DIR CODE_SERVER_PORT
-GRASP_RUNTIME_RUN_DIR="${GRASP_RUNTIME_RUN_DIR:-/run/grasp-runtime}"
-_services="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/services.sh"
-mkdir -p "$GRASP_RUNTIME_RUN_DIR"
-chmod 700 "$GRASP_RUNTIME_RUN_DIR"
-if [[ -n "${GRASP_RUNTIME_INSTANCE:-}" ]]; then
-  cd "$WORKSPACE_DIR"
-  export GRASP_RUNTIME_KEY
-  exec "${GRASP_RUNTIME_BIN_DIR:-/usr/local/bin}/backend" -gin-mode release -web "${GRASP_RUNTIME_SHARE_DIR:-/usr/local/share/backend}/web"
-fi
-(
-  umask 077
-  for _v in $(compgen -e); do
-    case "$_v" in PWD|OLDPWD|SHLVL|_) continue ;; esac
-    declare -p "$_v"
-  done >"$GRASP_RUNTIME_RUN_DIR/env"
-)
-unset _v
-
-# E2B 客户机缓存上限：主机按客户机碰过的页计占用，把页面缓存压在约 512 MiB，空闲内存经空闲页上报还给主机。其他驱动直接跳过。
-"$_services" start memory-cap || echo "客户机缓存上限启动失败" >&2
-
-# 直连预览 HTML 注入：应用仍听 PREVIEW_PORT；入站经 iptables REDIRECT 到 17980，与预览栈共存。
-if [ "${PREVIEW_DIRECT:-}" = "1" ] || [ "${PREVIEW_DIRECT:-}" = "true" ]; then
-  echo "启动直连预览 HTML 注入（PREVIEW_DIRECT=1）…"
-  "$_services" start preview-inject || echo "直连预览注入启动失败" >&2
-fi
-
-# backend（网关）：按 AGENT_PROVIDER 单活启动对应 provider，监听 8765（AGENT_PROVIDER / CONFIG_ROOT 已在前面解析）。
-echo "启动 backend (AGENT_PROVIDER=${AGENT_PROVIDER})，监听 0.0.0.0:${ACP_BRIDGE_PORT}，configRoot ${CONFIG_ROOT}，工作目录 ${WORKSPACE_DIR}"
-"$_services" start backend || echo "未找到 backend 可执行文件或 web 资源，跳过 ACP 服务" >&2
-unset _services
-
-# 启动 code-server（root 用户运行，前台），指定工作目录
+# The guest only accepts named service streams over its registered link.
+export WORKSPACE_DIR
+chmod 700 /run/grasp-runtime
+"$(dirname "${BASH_SOURCE[0]}")/services.sh" start memory-cap || echo "memory-cap failed" >&2
 cd "$WORKSPACE_DIR"
-if ! command -v code-server >/dev/null 2>&1; then
-  echo "错误：镜像缺少 code-server（构建不完整），请重新构建或拉取镜像。" >&2
-  exit 1
-fi
-code-server "$WORKSPACE_DIR"
+export GRASP_RUNTIME_KEY
+exec "${GRASP_RUNTIME_BIN_DIR:-/usr/local/bin}/backend" -gin-mode release -web "${GRASP_RUNTIME_SHARE_DIR:-/usr/local/share/backend}/web"

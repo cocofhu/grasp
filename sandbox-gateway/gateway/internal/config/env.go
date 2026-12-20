@@ -11,7 +11,6 @@ import (
 // Empty values do not override YAML, which makes optional Compose values safe.
 func applyEnv(c *Config) error {
 	stringsByKey := map[string]*string{
-		"SBGW_LISTEN":    &c.Server.Listen,
 		"SBGW_DB_DRIVER": &c.Database.Driver, "SBGW_DB_PATH": &c.Database.Path,
 		"SBGW_DB_DSN": &c.Database.DSN, "SBGW_DB_HOST": &c.Database.Host,
 		"SBGW_DB_USER": &c.Database.User, "SBGW_DB_PASSWORD": &c.Database.Password,
@@ -26,7 +25,6 @@ func applyEnv(c *Config) error {
 	boolsByKey := map[string]*bool{"SBGW_ORPHAN_GC_ENABLED": &c.OrphanGC.Enabled}
 	if d := c.Docker; d != nil {
 		stringsByKey["SBGW_DOCKER_IMAGE"] = &d.Image
-		stringsByKey["SBGW_DOCKER_BIND_IP"] = &d.BindIP
 		stringsByKey["SBGW_DOCKER_NETWORK"] = &d.Network
 	}
 	if k := c.Kubernetes; k != nil {
@@ -36,7 +34,6 @@ func applyEnv(c *Config) error {
 		stringsByKey["SBGW_K8S_STORAGE_CLASS"] = &k.StorageClass
 		stringsByKey["SBGW_K8S_IMAGE_PULL_POLICY"] = &k.ImagePullPolicy
 		boolsByKey["SBGW_K8S_IN_CLUSTER"] = &k.InCluster
-		boolsByKey["SBGW_K8S_ENABLE_LB"] = &k.EnableLoadBalancer
 	}
 	if e := c.E2B; e != nil {
 		stringsByKey["SBGW_E2B_DIALECT"] = &e.Dialect

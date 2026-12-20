@@ -23,7 +23,7 @@ func sandboxPod(d *Driver, name string, cs corev1.ContainerStatus) *corev1.Pod {
 
 func TestLastExit(t *testing.T) {
 	ctx := context.Background()
-	d := testDriver(t, false)
+	d := testDriver(t)
 	if e, err := d.LastExit(ctx, "abc"); e != nil || err != nil {
 		t.Fatalf("no pods: e=%+v err=%v", e, err)
 	}

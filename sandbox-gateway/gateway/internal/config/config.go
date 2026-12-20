@@ -43,17 +43,15 @@ func Default() *Config {
 func DefaultForDriver(driver string) (*Config, error) {
 	c := &Config{
 		Driver:   driver,
-		Server:   ServerConfig{Listen: ":8080", FinalizeTimeoutSeconds: 1200},
+		Server:   ServerConfig{FinalizeTimeoutSeconds: 1200},
 		Database: DBConfig{Driver: "sqlite", Path: "gateway.db"},
-		Ports: PortsConfig{Session: 8765, CodeServer: 8744, SSH: 22, CDP: 9222, NoVNC: 6080,
-			App: []int{80, 443, 2222, 3000, 3306, 4200, 5000, 5173, 5432, 5500, 6379, 8000, 8080, 8443, 8888, 9090, 9200, 9229}},
 		OrphanGC: OrphanGCConfig{IntervalSeconds: 300, MinAgeSeconds: 600},
 	}
 	switch driver {
 	case "docker":
-		c.Docker = &DockerConfig{Image: "universal-sandbox:local", BindIP: "127.0.0.1", ShmSize: "1g", Resources: dockerResources()}
+		c.Docker = &DockerConfig{Image: "universal-sandbox:local", ShmSize: "1g", Resources: dockerResources()}
 	case "kubernetes":
-		c.Kubernetes = &KubernetesConfig{Image: "universal-sandbox:local", Namespace: "sandboxes", ImagePullPolicy: "IfNotPresent", EnableLoadBalancer: true,
+		c.Kubernetes = &KubernetesConfig{Image: "universal-sandbox:local", Namespace: "sandboxes", ImagePullPolicy: "IfNotPresent",
 			Resources: defaultResources(), CPURequestCores: 0.25, MemoryRequestMB: 512, CPURequestRatio: 0.25, MemoryRequestRatio: 0.25}
 	case "e2b":
 		c.E2B = &E2BConfig{BootTimeoutSeconds: 600, LeaseSeconds: 3600, RenewIntervalSeconds: 300, AutoPause: true}
@@ -66,6 +64,12 @@ func DefaultForDriver(driver string) (*Config, error) {
 // Load accepts one YAML document and one backend. Unknown keys and inactive
 // backend settings fail before the gateway can create or reconcile sandboxes.
 func Load(path string) (*Config, error) {
+	for _, key := range []string{"SBGW_LISTEN", "SBGW_K8S_ENABLE_LB", "SBGW_DOCKER_BIND_IP"} {
+		if os.Getenv(key) != "" {
+			return nil, fmt.Errorf("%s is not supported by Runner", key)
+		}
+	}
+
 	var data []byte
 	if path != "" {
 		var err error

@@ -4,7 +4,7 @@
 Start the given server binary on SQLite with the given web build, then run
 real-backend-smoke.mjs: first-run setup through the login page, a project
 created twice with the same request ID, and every main page. A 5xx response, a page error or a
-page that does not render fails the check. No sandbox gateway is configured.
+page that does not render fails the check. A standalone Runner reconnects on loopback.
 """
 
 import argparse
@@ -43,7 +43,7 @@ def write_config(work, port):
         "server": {"port": port, "deployment_mode": "local-demo", "public_advertise": url},
         "database": {"driver": "sqlite", "path": str(data / "grasp.db")},
         "security": {"secrets_key": secrets.token_urlsafe(32)},
-        "sandbox": {"gateways": [{"id": "local", "url": "http://127.0.0.1:1", "transport": "direct"}], "opencode_catalog_url": "http://127.0.0.1:1",
+        "sandbox": {"opencode_catalog_url": "http://127.0.0.1:1",
                     "work_dir": str(data / "sandbox")},
         "ssh_gateway": {"enabled": False},
         "storage": {"blobs_root": str(data / "blobs")},
@@ -92,6 +92,7 @@ def check_incompatible_database(server, work):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--runner", required=True, type=Path, help="built Runner binary")
     parser.add_argument("--server", required=True, type=Path, help="built cmd/server binary")
     parser.add_argument("--web-dist", required=True, type=Path, help="built web/dist directory")
     parser.add_argument("--web", required=True, type=Path, help="web directory with Playwright installed")
@@ -109,7 +110,11 @@ def main():
         server = args.server.resolve()
         check_incompatible_database(server, work)
         with (output / "server.log").open("w") as log:
-            process = subprocess.Popen([server, config], cwd=work, env=SAFE_ENV, stdout=log, stderr=subprocess.STDOUT)
+            key = secrets.token_hex(32)
+            runner_env = dict(SAFE_ENV, GRASP_RUNNER_ID="local", GRASP_RUNNER_SERVERS=url,
+                              SBGW_DB_PATH=str(work / "runner.db"), SBGW_API_KEYS=key)
+            runner = subprocess.Popen([args.runner.resolve()], cwd=work, env=runner_env, stdout=log, stderr=subprocess.STDOUT)
+            process = subprocess.Popen([server, config], cwd=work, env=dict(SAFE_ENV, GRASP_RUNNER_SECRET=key), stdout=log, stderr=subprocess.STDOUT)
             try:
                 wait_ready(url, process, args.timeout)
                 setup_code = subprocess.run([server, "setup-code", config], cwd=work, env=SAFE_ENV, check=True,
@@ -126,6 +131,8 @@ def main():
                 print(f"real-backend-smoke: {error}; see {output / 'server.log'}", file=sys.stderr)
                 return 1
             finally:
+                runner.terminate()
+                runner.wait(timeout=20)
                 process.terminate()
                 try:
                     process.wait(timeout=30)

@@ -41,19 +41,19 @@ import (
 const (
 	e2eProject   = "grasp-e2e-restart"
 	e2ePort      = "18081"
-	e2eGateway   = "19899"
+	e2eLinkPort  = "19899"
 	sleepSeconds = 97
 	e2ePassword  = "fixture-restart-test-password"
 )
 
 type stack struct {
-	t          *testing.T
-	root       string
-	api        string
-	env        []string
-	artifact   string
-	client     *http.Client
-	gatewayKey string
+	t        *testing.T
+	root     string
+	api      string
+	env      []string
+	artifact string
+	client   *http.Client
+	pool     string
 }
 
 func TestRestartReattach(t *testing.T) {
@@ -162,17 +162,20 @@ func newStack(t *testing.T) *stack {
 	_ = os.MkdirAll(artifact, 0o755)
 	secret := make([]byte, 32)
 	_, _ = rand.Read(secret)
-	gatewayKey := randHex(32)
+	pool := "restart-" + randHex(6)
+	data := t.TempDir()
+	if out, err := exec.Command("bash", filepath.Join(root, "scripts/runner-tls.sh"), filepath.Join(data, "link-tls")).CombinedOutput(); err != nil {
+		t.Fatalf("link TLS: %s %v", out, err)
+	}
 	s := &stack{
-		gatewayKey: gatewayKey,
-		t:          t, root: root, api: "http://127.0.0.1:" + e2ePort, artifact: artifact,
+		pool: pool,
+		t:    t, root: root, api: "http://127.0.0.1:" + e2ePort, artifact: artifact,
 		env: append(os.Environ(),
 			"COMPOSE_PROJECT_NAME="+e2eProject+"-"+randHex(5),
-			"SBGW_API_KEYS="+gatewayKey,
-			"SANDBOX_GATEWAY_API_KEY="+gatewayKey,
 			"GRASP_IMAGE="+image,
 			"GRASP_PORT="+e2ePort,
-			"GRASP_GATEWAY_PORT="+e2eGateway,
+			"GRASP_LINK_TLS_PORT="+e2eLinkPort,
+			"GRASP_RUNNER_SECRET="+randHex(32), "GRASP_RUNNER_ID="+pool, "GRASP_LOCALDATA_DIR="+data,
 			"GRASP_SECRETS_KEY="+base64.StdEncoding.EncodeToString(secret),
 			"GRASP_DOCTOR_TOKEN="+randHex(32),
 		),
@@ -252,7 +255,7 @@ func (s *stack) down() {
 	}
 	// The gateway knows every sandbox it created, including ones the control
 	// plane already let go of.
-	ids, err := s.gatewaySandboxes()
+	ids, err := s.runnerSandboxes()
 	if err != nil {
 		s.t.Logf("could not list sandboxes during cleanup: %v", err)
 	}
@@ -263,7 +266,6 @@ func (s *stack) down() {
 				_ = os.WriteFile(filepath.Join(s.artifact, "sandbox-"+id+".log"), out, 0o644)
 			}
 		}
-		s.gatewayDelete(id)
 		if c != "" {
 			_ = exec.Command("docker", "rm", "-f", c).Run()
 		}
@@ -273,52 +275,9 @@ func (s *stack) down() {
 	_ = cmd.Run()
 }
 
-const gatewayAPI = "http://127.0.0.1:" + e2eGateway + "/api/v1/sandboxes"
-
-func (s *stack) gatewayRequest(method, url string) (*http.Response, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, method, url, nil)
-	if err != nil {
-		return nil, err
-	}
-	req.Header.Set("Authorization", "Bearer "+s.gatewayKey)
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		return nil, err
-	}
-	raw, _ := io.ReadAll(resp.Body)
-	resp.Body.Close()
-	resp.Body = io.NopCloser(bytes.NewReader(raw))
-	return resp, nil
-}
-
-func (s *stack) gatewaySandboxes() ([]string, error) {
-	resp, err := s.gatewayRequest(http.MethodGet, gatewayAPI)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("list gateway sandboxes: %s", resp.Status)
-	}
-	var out struct {
-		Sandboxes []struct {
-			ID string `json:"id"`
-		} `json:"sandboxes"`
-	}
-	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
-		return nil, err
-	}
-	ids := make([]string, 0, len(out.Sandboxes))
-	for _, sb := range out.Sandboxes {
-		ids = append(ids, sb.ID)
-	}
-	return ids, nil
-}
-
-func (s *stack) gatewayDelete(id string) {
-	_, _ = s.gatewayRequest(http.MethodDelete, gatewayAPI+"/"+id)
+func (s *stack) runnerSandboxes() ([]string, error) {
+	out, err := exec.Command("docker", "ps", "-a", "--filter", "label=grasp.runner.id="+s.pool, "--format", `{{.Label "sandbox-gateway.io/id"}}`).Output()
+	return strings.Fields(string(out)), err
 }
 
 func (s *stack) do(method, path string, body, out any) (int, error) {
@@ -528,25 +487,25 @@ func (s *stack) expectCapacityLimit(other string) {
 
 // compose.release.yaml names the gateway "local". Grasp qualifies each
 // sandbox name with this binding, while Docker labels carry the native ID.
-func nativeSandboxID(name string, ids []string) (string, error) {
+func nativeSandboxID(pool, name string, ids []string) (string, error) {
 	for _, id := range ids {
-		if id != "" && sandboxtest.LocalID(id) == name {
+		if id != "" && "gw_"+pool+"_"+base64.RawURLEncoding.EncodeToString([]byte(id)) == name {
 			return id, nil
 		}
 	}
-	return "", fmt.Errorf("sandbox %q missing from the local gateway inventory", name)
+	return "", fmt.Errorf("sandbox %q missing from the Runner inventory", name)
 }
 
 func TestRestartReattachNativeSandboxID(t *testing.T) {
 	ids := []string{"first", "second"}
 	for _, id := range ids {
-		got, err := nativeSandboxID(sandboxtest.LocalID(id), ids)
+		got, err := nativeSandboxID("local", sandboxtest.LocalID(id), ids)
 		if err != nil || got != id {
 			t.Fatalf("resolved %q to %q: %v", id, got, err)
 		}
 	}
 	for _, name := range []string{"first", sandboxtest.LocalID("missing")} {
-		if _, err := nativeSandboxID(name, ids); err == nil {
+		if _, err := nativeSandboxID("local", name, ids); err == nil {
 			t.Fatalf("matched unbound or unknown sandbox %q", name)
 		}
 	}
@@ -561,11 +520,11 @@ func (s *stack) waitGuest(id string) string {
 			switch view.Status {
 			case "running":
 				if view.Sandbox != nil && view.Sandbox.Name != "" && view.Sandbox.Status == "running" {
-					ids, err := s.gatewaySandboxes()
+					ids, err := s.runnerSandboxes()
 					if err != nil {
 						s.t.Fatalf("chat %s: %v", id, err)
 					}
-					native, err := nativeSandboxID(view.Sandbox.Name, ids)
+					native, err := nativeSandboxID(s.pool, view.Sandbox.Name, ids)
 					if err != nil {
 						s.t.Fatalf("chat %s: %v", id, err)
 					}

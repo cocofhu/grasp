@@ -261,7 +261,9 @@ func (a AuthConfig) SessionTTLDuration() time.Duration {
 }
 
 type ServerConfig struct {
-	Port int `yaml:"port"`
+	LinkTLSAddr string `yaml:"link_tls_addr"`
+	LinkTLSDir  string `yaml:"link_tls_dir"`
+	Port        int    `yaml:"port"`
 	// TrustedProxies are the IP addresses or CIDRs allowed to set forwarded
 	// client IP headers. An explicit empty list disables header trust.
 	TrustedProxies []string `yaml:"trusted_proxies"`
@@ -341,13 +343,10 @@ type EngineConfig struct {
 // SandboxConfig has no image setting: the gateway owns its default image and
 // environment profiles (GET /api/v1/capabilities).
 type SandboxConfig struct {
-	// Gateways are stable, named connections. DefaultGateway affects creates
+	// Runners are stable, named connections. DefaultRunner affects creates
 	// only; existing opaque sandbox IDs retain their original connection.
-	Gateways       []GatewayConnectionConfig `yaml:"gateways"`
-	DefaultGateway string                    `yaml:"default_gateway"`
-	// PrivateEndpoints marks sandbox endpoints as server-only (user intent).
-	// It controls automatic preview exposure and private E2B readiness checks.
-	PrivateEndpoints bool `yaml:"private_endpoints"`
+	Runners       []RunnerConfig `yaml:"runners"`
+	DefaultRunner string         `yaml:"default_runner"`
 	// OpenCodeCatalogURL overrides where the OpenCode model catalog is read from
 	// (models.dev by default). Point it at a mirror when egress is restricted.
 	OpenCodeCatalogURL string `yaml:"opencode_catalog_url"`
@@ -492,9 +491,9 @@ func parse(path string) (*Config, error) {
 	default:
 		return nil, fmt.Errorf("read config %q: %w", path, err)
 	}
-	if value := env("GRASP_SANDBOX_PRIVATE_ENDPOINTS"); value != "" {
-		if _, err := strconv.ParseBool(value); err != nil {
-			return nil, fmt.Errorf("GRASP_SANDBOX_PRIVATE_ENDPOINTS must be a boolean")
+	for _, key := range []string{"GRASP_SANDBOX_GATEWAYS", "GRASP_SANDBOX_DEFAULT_GATEWAY", "GRASP_SANDBOX_PRIVATE_ENDPOINTS"} {
+		if env(key) != "" {
+			return nil, fmt.Errorf("%s has been removed, configure GRASP_SANDBOX_RUNNERS", key)
 		}
 	}
 	if value := env("GRASP_SANDBOX_MEMORY_MB"); value != "" {
@@ -503,12 +502,12 @@ func parse(path string) (*Config, error) {
 		}
 	}
 
-	if value := env("GRASP_SANDBOX_GATEWAYS"); value != "" {
-		var gateways []GatewayConnectionConfig
-		if err := decodeConfig([]byte(value), &gateways); err != nil || len(gateways) == 0 {
-			return nil, fmt.Errorf("GRASP_SANDBOX_GATEWAYS requires a nonempty list of gateway connections")
+	if value := env("GRASP_SANDBOX_RUNNERS"); value != "" {
+		var runners []RunnerConfig
+		if err := decodeConfig([]byte(value), &runners); err != nil || len(runners) == 0 {
+			return nil, fmt.Errorf("GRASP_SANDBOX_RUNNERS requires a nonempty list of runner pools")
 		}
-		c.Sandbox.Gateways = gateways
+		c.Sandbox.Runners = runners
 	}
 	applyEnvOverrides(c)
 	setDefaults(c)
@@ -525,7 +524,7 @@ func parse(path string) (*Config, error) {
 	if c.Sandbox.MemoryMB < 0 || (c.Sandbox.MemoryMB > 0 && c.Sandbox.MemoryMB < 1024) {
 		return nil, fmt.Errorf("sandbox.sandbox_memory_mb must be 0 (follow gateway) or at least 1024 MiB")
 	}
-	if err := c.Sandbox.ValidateGateways(); err != nil {
+	if err := c.Sandbox.ValidateRunners(); err != nil {
 		return nil, err
 	}
 	if err := rejectSandboxSecretEnv(c); err != nil {
@@ -550,27 +549,25 @@ func parse(path string) (*Config, error) {
 
 // buildPreviewExposePolicy validates and resolves per-connection preview exposure strategies.
 func (c *Config) buildPreviewExposePolicy() (*previewexpose.Policy, []string, error) {
-	conns := make([]previewexpose.ConnSpec, 0, len(c.Sandbox.Gateways))
-	for _, g := range c.Sandbox.Gateways {
+	conns := make([]previewexpose.ConnSpec, 0, len(c.Sandbox.Runners))
+	for _, g := range c.Sandbox.Runners {
 		st, base := "", ""
 		if g.PreviewExpose != nil {
 			st = g.PreviewExpose.Strategy
 			base = g.PreviewExpose.Subdomain.BaseURL
 		}
 		conns = append(conns, previewexpose.ConnSpec{
-			ConnID:    g.ID,
-			Transport: g.Transport,
-			Strategy:  st,
-			BaseURL:   base,
+			ConnID:   g.ID,
+			Strategy: st,
+			BaseURL:  base,
 		})
 	}
 	return previewexpose.NewPolicy(previewexpose.PolicyOptions{
-		GlobalStrategy:   c.Preview.Expose.Strategy,
-		GlobalBaseURL:    c.Preview.Expose.Subdomain.BaseURL,
-		PrivateEndpoints: c.Sandbox.PrivateEndpoints,
-		PublicAdvertise:  c.Server.PublicAdvertise,
-		Production:       strings.EqualFold(strings.TrimSpace(c.Server.DeploymentMode), "production"),
-		Connections:      conns,
+		GlobalStrategy:  c.Preview.Expose.Strategy,
+		GlobalBaseURL:   c.Preview.Expose.Subdomain.BaseURL,
+		PublicAdvertise: c.Server.PublicAdvertise,
+		Production:      strings.EqualFold(strings.TrimSpace(c.Server.DeploymentMode), "production"),
+		Connections:     conns,
 	})
 }
 
@@ -622,6 +619,12 @@ func rejectSandboxSecretEnv(c *Config) error {
 // applyEnvOverrides lets explicit env vars win over the file. Secrets such as
 // gateway credentials are injected here from K8s Secret-backed env.
 func applyEnvOverrides(c *Config) {
+	if v := env("GRASP_LINK_TLS_ADDR"); v != "" {
+		c.Server.LinkTLSAddr = v
+	}
+	if v := env("GRASP_LINK_TLS_DIR"); v != "" {
+		c.Server.LinkTLSDir = v
+	}
 	if v := envInt("GRASP_PORT"); v != 0 {
 		c.Server.Port = v
 	}
@@ -656,11 +659,8 @@ func applyEnvOverrides(c *Config) {
 		c.Database.DSN = v
 	}
 	applyEngineEnv(&c.Engine)
-	if v := env("GRASP_SANDBOX_DEFAULT_GATEWAY"); v != "" {
-		c.Sandbox.DefaultGateway = v
-	}
-	if v := env("GRASP_SANDBOX_PRIVATE_ENDPOINTS"); v != "" {
-		c.Sandbox.PrivateEndpoints, _ = strconv.ParseBool(v)
+	if v := env("GRASP_SANDBOX_DEFAULT_RUNNER"); v != "" {
+		c.Sandbox.DefaultRunner = v
 	}
 	if v := env("GRASP_OPENCODE_CATALOG_URL"); v != "" {
 		c.Sandbox.OpenCodeCatalogURL = v
@@ -804,16 +804,11 @@ func setDefaults(c *Config) {
 	if c.Storage.MaxFileBytes <= 0 {
 		c.Storage.MaxFileBytes = 128 << 20
 	}
-	if c.Sandbox.Gateways == nil {
-		c.Sandbox.Gateways = []GatewayConnectionConfig{{ID: "local", URL: "http://127.0.0.1:8899", Transport: previewexpose.TransportDirect}}
+	if c.Sandbox.Runners == nil {
+		c.Sandbox.Runners = []RunnerConfig{{ID: "local", APIKeyEnv: "GRASP_RUNNER_SECRET"}}
 	}
-	if len(c.Sandbox.Gateways) == 1 && c.Sandbox.DefaultGateway == "" {
-		c.Sandbox.DefaultGateway = c.Sandbox.Gateways[0].ID
-	}
-	for i := range c.Sandbox.Gateways {
-		if c.Sandbox.Gateways[i].Transport == previewexpose.TransportUnset {
-			c.Sandbox.Gateways[i].Transport = previewexpose.TransportGateway
-		}
+	if len(c.Sandbox.Runners) == 1 && c.Sandbox.DefaultRunner == "" {
+		c.Sandbox.DefaultRunner = c.Sandbox.Runners[0].ID
 	}
 	mergeAcpEnv(c)
 	if c.Sandbox.ChatIdleTimeoutSeconds == 0 {

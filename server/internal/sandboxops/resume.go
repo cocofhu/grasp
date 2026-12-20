@@ -57,7 +57,7 @@ func (r Resumer) EnsureRunningLocked(ctx context.Context, target ResumeTarget, p
 		wasRunning = true
 	}
 	if wasRunning && status == string(models.SandboxObservationRunning) {
-		sb, err := r.Gateway().AttachNoEnsure(ctx, target.Name)
+		sb, err := r.Gateway().Attach(ctx, target.Name)
 		if err == nil {
 			sb.Password = target.Password
 			target.Touch()
@@ -116,7 +116,7 @@ func (r Resumer) resumeSavedOrStopped(ctx context.Context, target ResumeTarget, 
 	keepReservation = true
 	var sb *gateway.Sandbox
 	if status == string(models.SandboxObservationRunning) {
-		sb, err = r.Gateway().AttachNoEnsure(ctx, target.Name)
+		sb, err = r.Gateway().Attach(ctx, target.Name)
 	} else if prepared != nil {
 		sb, err = r.Gateway().ResumePrepared(ctx, target.Name, *prepared)
 	} else {

@@ -31,8 +31,7 @@ type RuntimeManifest struct {
 }
 
 // RuntimeBundle serves the sandbox runtime bundle (Grasp's scripts and
-// programs, built by scripts/build-sandbox-runtime.sh) and remembers which
-// version each sandbox runs, so EnsureRuntime can push updates.
+// programs, built by scripts/build-sandbox-runtime.sh) for new allocations.
 type RuntimeBundle struct {
 	path string
 	now  func() time.Time
@@ -43,25 +42,13 @@ type RuntimeBundle struct {
 	modTime  time.Time
 	size     int64
 	checked  time.Time
-
-	stateMu  sync.Mutex
-	state    map[string]*runtimeState
-	inflight map[string]bool
-}
-
-type runtimeState struct {
-	version        string
-	backendPending bool
-	skip           string // non-empty: never retry (image too old)
 }
 
 // NewRuntimeBundle reads the bundle lazily from path on first use.
 func NewRuntimeBundle(path string) *RuntimeBundle {
 	return &RuntimeBundle{
-		path:     strings.TrimSpace(path),
-		now:      time.Now,
-		state:    map[string]*runtimeState{},
-		inflight: map[string]bool{},
+		path: strings.TrimSpace(path),
+		now:  time.Now,
 	}
 }
 
@@ -168,53 +155,4 @@ func parseManifestText(s string) (RuntimeManifest, error) {
 	}
 	m.MinImage = n
 	return m, nil
-}
-
-// noteInstalled records the version a sandbox was created with.
-func (r *RuntimeBundle) noteInstalled(id, version string) {
-	if r == nil || id == "" {
-		return
-	}
-	r.stateMu.Lock()
-	r.state[id] = &runtimeState{version: version}
-	r.stateMu.Unlock()
-}
-
-// begin claims the per-sandbox update slot; false when one is already running.
-func (r *RuntimeBundle) begin(id string) (runtimeState, bool) {
-	r.stateMu.Lock()
-	defer r.stateMu.Unlock()
-	if r.inflight[id] {
-		return runtimeState{}, false
-	}
-	r.inflight[id] = true
-	if st := r.state[id]; st != nil {
-		return *st, true
-	}
-	return runtimeState{}, true
-}
-
-func (r *RuntimeBundle) end(id string, st runtimeState) {
-	r.stateMu.Lock()
-	defer r.stateMu.Unlock()
-	delete(r.inflight, id)
-	r.state[id] = &st
-}
-
-// upToDate reports whether a sandbox needs no work, without claiming the slot.
-func (r *RuntimeBundle) upToDate(id, version string) bool {
-	r.stateMu.Lock()
-	defer r.stateMu.Unlock()
-	st := r.state[id]
-	return st != nil && (st.skip != "" || (st.version == version && !st.backendPending))
-}
-
-// forget drops a destroyed sandbox's state.
-func (r *RuntimeBundle) forget(id string) {
-	if r == nil {
-		return
-	}
-	r.stateMu.Lock()
-	delete(r.state, id)
-	r.stateMu.Unlock()
 }

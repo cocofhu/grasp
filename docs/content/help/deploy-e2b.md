@@ -7,7 +7,7 @@ order: 18
 keywords: [E2B, Embed, AGS, 腾讯云, 模板, prepare-template, templateID, compose.e2b.yaml, 暂停, 恢复, 快照, ALLOW_SANDBOX_INTERNAL_CIDRS, 部署]
 ---
 
-![动画：网关 YAML 指向 E2B 并按名称登记模板；用 @sha256 固定的镜像构建模板，临时探针 guest 核对依赖和空间，再用 compose.e2b.yaml 启动；Grasp 与网关同机 host 网络，guest 端口转成宿主 loopback；最后验收创建、暂停恢复和各个连接。](/assets/help/video/deploy-e2b-zh.mp4)
+Runner 和项目沙箱均需通过 HTTPS 与 WebSocket 访问 `GRASP_RUNNER_SERVERS`。
 
 E2B 驱动支持接入 E2B Cloud、自托管 E2B / Embed 以及腾讯云 Agent Sandbox（AGS，见[接入腾讯云 Agent Sandbox](/help/deploy-ags/)）。与 Docker、Kubernetes 后端相比，E2B 沙箱支持**保留内存状态的暂停与恢复**，且自动空闲回收仅对 E2B 生效。端到端完整验证覆盖自托管 E2B / Embed；接入 E2B Cloud 时同样须按下方清单逐项验证。
 
@@ -83,13 +83,14 @@ e2b:
 GRASP_CONFIG=/absolute/private/grasp.yaml
 E2B_GATEWAY_CONFIG=/absolute/private/gateway.e2b.yaml
 E2B_API_KEY=replace-with-provider-key
-SANDBOX_GATEWAY_API_KEY=replace-with-shared-gateway-key
+GRASP_RUNNER_SECRET=replace-with-random-32-byte-secret
+GRASP_RUNNER_SERVERS=https://grasp.example.com
 GRASP_SECRETS_KEY=replace-with-stable-encryption-key
 GRASP_PUBLIC_ADVERTISE=https://grasp.example.com
 GRASP_MCP_ADVERTISE=https://grasp.example.com
 ```
 
-注意区分两把密钥：`E2B_API_KEY` 用于网关调用 E2B 接口，`SANDBOX_GATEWAY_API_KEY` 用于 Grasp 与网关之间的内部鉴权，切勿混用。
+注意区分两把密钥：`E2B_API_KEY` 用于网关调用 E2B 接口，`GRASP_RUNNER_SECRET` 用于 Grasp 与网关之间的内部鉴权，切勿混用。
 
 ```bash
 docker compose --env-file /absolute/private/grasp-e2b.env -f compose.e2b.yaml config --quiet
@@ -102,7 +103,7 @@ Grasp 就绪后，使用同一环境文件签发安装码，并在网页创建�
 docker compose --env-file /absolute/private/grasp-e2b.env -f compose.e2b.yaml exec -T server /app/grasp-server setup-code
 ```
 
-全新部署须使用空数据卷，网关通过自身数据库维护 E2B 资源归属。默认情况下网关监听 `127.0.0.1:8899`，Grasp 监听 `8080`。
+Runner 和项目沙箱均需通过 HTTPS 与 WebSocket 访问 `GRASP_RUNNER_SERVERS`。
 
 ## 3. 内网访问 {#internal-network}
 

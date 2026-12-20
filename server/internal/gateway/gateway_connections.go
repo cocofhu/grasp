@@ -9,23 +9,19 @@ import (
 	"net/url"
 	"os"
 	"sort"
-	"strconv"
 	"strings"
 	"time"
 
 	"github.com/cocofhu/grasp/internal/config"
-	"github.com/cocofhu/grasp/internal/previewexpose"
 )
 
 const gatewayIDPrefix = "gw_"
 const gatewayBindingLabel = "grasp.gateway.id"
 
 type GatewayInfo struct {
-	Version      int            `json:"version"`
-	Driver       string         `json:"driver"`
-	Transport    string         `json:"transport"`
-	DefaultImage string         `json:"defaultImage"`
-	Ports        map[string]int `json:"ports"`
+	Version      int    `json:"version"`
+	Driver       string `json:"driver"`
+	DefaultImage string `json:"defaultImage"`
 	Profiles     map[string]struct {
 		Image string `json:"image"`
 	} `json:"profiles"`
@@ -38,35 +34,31 @@ type GatewayInfo struct {
 // NewConfiguredGatewayClient routes creates through one named connection.
 // Stored sandbox IDs retain their connection when the default changes.
 func NewConfiguredGatewayClient(cfg config.SandboxConfig) (*GatewayClient, error) {
-	if err := cfg.ValidateGateways(); err != nil {
+	if err := cfg.ValidateRunners(); err != nil {
 		return nil, err
 	}
-	clients := make(map[string]*GatewayClient, len(cfg.Gateways))
-	for _, entry := range cfg.Gateways {
+	clients := make(map[string]*GatewayClient, len(cfg.Runners))
+	for _, entry := range cfg.Runners {
 		child, err := configuredConnection(entry, clients)
 		if err != nil {
 			return nil, err
 		}
 		clients[entry.ID] = child
 	}
-	selected := cfg.DefaultGateway
-	if len(cfg.Gateways) == 1 {
-		selected = cfg.Gateways[0].ID
+	selected := cfg.DefaultRunner
+	if len(cfg.Runners) == 1 {
+		selected = cfg.Runners[0].ID
 	}
 	g := clients[selected]
-	g.gateways = clients
+	g.runners = clients
 	for _, client := range g.connections() {
-		if client.transport == previewexpose.TransportGateway || client.profile != "" {
-			client.http.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-		}
-		if client.transport == previewexpose.TransportGateway || client.control != nil {
-			client.bridge = newGatewayBridge(client, &g.connectionTimers.ticks)
-		}
+		client.bridge = newGatewayBridge(client)
+		client.services = client
 	}
 	return g, nil
 }
 
-func configuredConnection(entry config.GatewayConnectionConfig, clients map[string]*GatewayClient) (*GatewayClient, error) {
+func configuredConnection(entry config.RunnerConfig, clients map[string]*GatewayClient) (*GatewayClient, error) {
 	key := entry.APIKey
 	if entry.APIKeyEnv != "" {
 		key = os.Getenv(entry.APIKeyEnv)
@@ -77,28 +69,22 @@ func configuredConnection(entry config.GatewayConnectionConfig, clients map[stri
 	if strings.ContainsAny(key, "\r\n") {
 		return nil, fmt.Errorf("sandbox gateway %q API key is not a valid header value", entry.ID)
 	}
-	child := newConnection(entry.URL, key)
-	child.id, child.transport, child.profile = entry.ID, entry.Transport, entry.Profile
-	if child.transport == previewexpose.TransportUnset {
-		child.transport = previewexpose.TransportGateway
-	}
-	if entry.Transport == previewexpose.TransportRunner {
-		if err := child.configureRunner(clients); err != nil {
-			return nil, err
-		}
+	child := &GatewayClient{id: entry.ID, apiKey: key, profile: entry.Profile, http: &http.Client{Timeout: 60 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
+	if err := child.configureRunner(clients); err != nil {
+		return nil, err
 	}
 	return child, nil
 }
 
 func (g *GatewayClient) connections() []*GatewayClient {
-	clients := make([]*GatewayClient, 0, len(g.gateways))
-	ids := make([]string, 0, len(g.gateways))
-	for id := range g.gateways {
+	clients := make([]*GatewayClient, 0, len(g.runners))
+	ids := make([]string, 0, len(g.runners))
+	for id := range g.runners {
 		ids = append(ids, id)
 	}
 	sort.Strings(ids)
 	for _, id := range ids {
-		clients = append(clients, g.gateways[id])
+		clients = append(clients, g.runners[id])
 	}
 	return clients
 }
@@ -131,7 +117,7 @@ func (g *GatewayClient) resolveID(id string) (*GatewayClient, string, error) {
 	if !ok || err != nil || len(native) == 0 || qualifiedGatewayID(name, string(native)) != id || strings.ContainsAny(string(native), "/\\?#") || string(native) == "." || string(native) == ".." {
 		return nil, "", errors.New("invalid sandbox gateway binding")
 	}
-	client, ok := g.gateways[name]
+	client, ok := g.runners[name]
 	if !ok {
 		return nil, "", fmt.Errorf("sandbox gateway %q is not configured; retain its connection until its sandboxes are retired", name)
 	}
@@ -162,15 +148,7 @@ func (g *GatewayClient) routePath(path string) (*GatewayClient, string, error) {
 }
 
 func (g *GatewayClient) prepareCreate(ctx context.Context, req *GWCreateRequest) error {
-	if g.bridge != nil && g.control == nil {
-		info, err := g.bridge.info(ctx)
-		if err != nil {
-			return err
-		}
-		if g.profile != "" && info.Profiles[g.profile].Image == "" {
-			return fmt.Errorf("gateway does not declare environment profile %q", g.profile)
-		}
-	} else if g.profile != "" {
+	if g.profile != "" {
 		info, err := g.capabilities(ctx)
 		if err != nil {
 			return err
@@ -200,7 +178,7 @@ func (g *GatewayClient) Capabilities(ctx context.Context) (*GatewayInfo, error) 
 
 func (g *GatewayClient) capabilities(ctx context.Context) (*GatewayInfo, error) {
 	var info GatewayInfo
-	err := g.doDirect(ctx, http.MethodGet, "/api/v1/capabilities", nil, &info)
+	err := g.requestControl(ctx, http.MethodGet, "/api/v1/capabilities", nil, &info)
 	if err != nil {
 		return nil, err
 	}
@@ -214,43 +192,16 @@ func (g *GatewayClient) adaptSandbox(ctx context.Context, sb *GWSandbox) (*GWSan
 		return nil, errors.New("invalid gateway sandbox ID")
 	}
 	sb.ID = qualifiedGatewayID(g.id, nativeID)
-	if g.guests != nil {
-		return g.runtimeEndpoints(sb, nativeID)
-	}
-	if g.bridge == nil || len(sb.Endpoints) == 0 {
-		return sb, nil
-	}
-	info, err := g.bridge.info(ctx)
-	if err != nil {
-		return nil, err
-	}
-	for key, addr := range sb.Endpoints {
-		if addr == "" {
-			continue
-		}
-		port, err := strconv.Atoi(key)
-		if err != nil {
-			port = info.Ports[key]
-		}
-		if port < 1 || port > 65535 {
-			return nil, fmt.Errorf("gateway endpoint %q has no valid guest port", key)
-		}
-		local, err := g.bridge.endpoint(nativeID, port)
-		if err != nil {
-			return nil, err
-		}
-		sb.Endpoints[key] = local
-	}
-	return sb, nil
+	return g.services.Resolve(sb, nativeID)
 }
 
-func (g *GatewayClient) listGateways(ctx context.Context, path string) ([]GWSandbox, error) {
+func (g *GatewayClient) listRunners(ctx context.Context, path string) ([]GWSandbox, error) {
 	var result []GWSandbox
 	for _, client := range g.connections() {
 		var out struct {
 			Sandboxes []GWSandbox `json:"sandboxes"`
 		}
-		if err := client.doDirect(ctx, http.MethodGet, path, nil, &out); err != nil {
+		if err := client.requestControl(ctx, http.MethodGet, path, nil, &out); err != nil {
 			return nil, err // incomplete lists must never drive orphan cleanup
 		}
 		for i := range out.Sandboxes {
@@ -268,15 +219,6 @@ func (g *GatewayClient) listGateways(ctx context.Context, path string) ([]GWSand
 	return result, nil
 }
 
-// UsesGatewayTransport allows persisted endpoint consumers to resolve fresh
-// local listeners after restart rather than dialing a stale saved port.
-func (g *GatewayClient) UsesGatewayTransport(id string) bool {
-	client, _, err := g.resolveID(id)
-	// An unavailable binding must fail closed instead of dialing a persisted
-	// loopback port that may now belong to a different sandbox.
-	return err != nil || client.bridge != nil || client.control != nil
-}
-
 // ConnectionID returns the owning gateway connection ID for sandbox id
 // as recorded at creation.
 // Invalid or removed bindings return an error so callers fail closed.
@@ -288,30 +230,10 @@ func (g *GatewayClient) ConnectionID(id string) (string, error) {
 	return client.id, nil
 }
 
-func (g *GatewayClient) endpointForPort(ctx context.Context, id string, port int, fallback string) (string, error) {
-	if port < 1 || port > 65535 {
-		return "", errors.New("invalid sandbox guest port")
-	}
-	client, native, err := g.resolveID(id)
-	if err != nil {
-		return "", err
-	}
-	if client.bridge == nil || fallback == "" {
-		return fallback, nil
-	}
-	if _, err := client.bridge.info(ctx); err != nil {
-		return "", err
-	}
-	return client.bridge.endpoint(native, port)
-}
-
-// WaitTransportReady refuses old gateways instead of falling back to direct
-// dialing with credentials. This runs before startup reconciliation.
+// WaitTransportReady waits for each Runner before reconciling persisted allocations.
 func (g *GatewayClient) WaitTransportReady(ctx context.Context) error {
 	for _, client := range g.connections() {
-		if client.bridge == nil {
-			continue
-		}
+
 		var lastErr error
 		for {
 			if err := client.waitPeer(ctx); err == nil {

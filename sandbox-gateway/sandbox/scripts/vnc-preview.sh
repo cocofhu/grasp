@@ -11,8 +11,7 @@
 set -eu
 
 export DISPLAY="${DISPLAY:-:99}"
-STACK_BIND=0.0.0.0
-if [[ -e /run/grasp-runtime/outbound ]]; then STACK_BIND=127.0.0.1; fi
+STACK_BIND=127.0.0.1
 CDP_LOOPBACK_PORT="${CDP_LOOPBACK_PORT:-9223}"
 CDP_PORT="${CDP_PORT:-9222}"
 VNC_PORT="${VNC_PORT:-5900}"

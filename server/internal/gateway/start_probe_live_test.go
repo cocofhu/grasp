@@ -14,10 +14,7 @@ import (
 )
 
 func TestLiveStartWithPasswordsAndInject(t *testing.T) {
-	base := strings.TrimSpace(os.Getenv("GRASP_LIVE_GATEWAY"))
-	if base == "" {
-		t.Skip("set GRASP_LIVE_GATEWAY")
-	}
+	gw := liveRunner(t)
 	store := NewBundleStore()
 	ln, err := net.Listen("tcp", "0.0.0.0:0")
 	if err != nil {
@@ -45,9 +42,9 @@ func TestLiveStartWithPasswordsAndInject(t *testing.T) {
 	_ = os.WriteFile(filepath.Join(home, "mcp.json"), []byte(`{"mcpServers":{}}`), 0644)
 	_ = os.WriteFile(filepath.Join(home, "rules", "base.md"), []byte("x"), 0644)
 
-	m := NewManager(NewGatewayClient(base, os.Getenv("SANDBOX_GATEWAY_API_KEY")), ManagerOptions{
-		InstallationID: testInstallationID,
-		WorkspaceDir:   "/root/workspace", InstallHelpers: true,
+	m := NewManager(gw, ManagerOptions{
+		Runtime: NewRuntimeBundle(os.Getenv("GRASP_RUNTIME_BUNDLE")), InstallationID: testInstallationID,
+		WorkspaceDir: "/root/workspace", InstallHelpers: true,
 		InjectStore: store, InjectAdvertise: advertise,
 	})
 	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Minute)

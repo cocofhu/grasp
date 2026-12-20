@@ -204,8 +204,8 @@ func TestSandboxGetViewEndpointsDegrade(t *testing.T) {
 	if len(gv.Endpoints) != 0 {
 		t.Fatalf("endpoints should be empty on gateway failure, got %#v", gv.Endpoints)
 	}
-	if gv.ContainerStatus != "running" {
-		t.Fatalf("containerStatus = %q, want running", gv.ContainerStatus)
+	if gv.ContainerStatus != "unknown" {
+		t.Fatalf("containerStatus = %q, want unknown", gv.ContainerStatus)
 	}
 }
 
@@ -416,8 +416,12 @@ func TestSandboxACPConnection(t *testing.T) {
 
 	row := &sandboxschema.Sandbox{Name: sandboxtest.LocalID("grasp-sb-ev"), Status: "running", Host: "127.0.0.1", ACPPort: 8765, Token: "test-password"}
 	db.Create(row)
-	if host, port, token, err := s.acpConnection(ctx, row.ID); err != nil || host != "127.0.0.1" || port != 8765 || token != row.Token {
-		t.Fatalf("persisted connection: %s:%d token-match=%t err=%v", host, port, token == row.Token, err)
+	if _, _, _, err := s.acpConnection(ctx, row.ID); err == nil {
+		t.Fatal("stale persisted connection accepted")
+	}
+	ds.fg.SeedSession(row.Name, "127.0.0.1:48765")
+	if host, port, token, err := s.acpConnection(ctx, row.ID); err != nil || host != "127.0.0.1" || port != 48765 || token != row.Token {
+		t.Fatalf("live connection: %s:%d token-match=%t err=%v", host, port, token == row.Token, err)
 	}
 	// No cached host/port and the container is not running.
 	dead := &sandboxschema.Sandbox{Name: sandboxtest.LocalID("grasp-sb-noconn"), Status: "stopped"}

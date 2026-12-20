@@ -37,14 +37,7 @@ func cleanWorkspaceDir(dir string) (string, error) {
 func matchesRecord(sb *models.Sandbox, spec driver.Spec) bool {
 	resources := driver.Resources{CPUCores: sb.CPUCores, MemoryMB: sb.MemoryMB, DiskGi: sb.DiskGi}
 	return spec.ID != "" && spec.ID == sb.ID && spec.Image != "" && spec.Image == sb.Image &&
-		spec.Resources == resources && validSurface(spec)
-}
-
-func validSurface(spec driver.Spec) bool {
-	if spec.Runtime {
-		return len(spec.Ports) == 0 && len(spec.InternalPorts) == 0
-	}
-	return len(spec.Ports) > 0
+		spec.Resources == resources
 }
 
 func saveSpec(sb *models.Sandbox, spec driver.Spec) error {
@@ -78,7 +71,7 @@ func loadSpec(sb *models.Sandbox) (driver.Spec, error) {
 	if err != nil {
 		return driver.Spec{}, errInvalidSpec
 	}
-	if spec.Runtime && (binding(spec.Env) == "" || spec.Env[link.RuntimeInstanceEnv] != spec.ID || spec.Env[link.PoolEnv] != spec.Labels["grasp.gateway.id"] || spec.Env[link.RuntimeServersEnv] == "") {
+	if binding(spec.Env) == "" || spec.Env[link.RuntimeInstanceEnv] != spec.ID || spec.Env[link.PoolEnv] != spec.Labels["grasp.gateway.id"] || spec.Env[link.RuntimeServersEnv] == "" {
 		return driver.Spec{}, errInvalidSpec
 	}
 	if workspace, supplied := spec.Env["WORKSPACE_DIR"]; supplied && workspace != dir {
@@ -92,7 +85,7 @@ func (s *SandboxService) specForStart(sb *models.Sandbox) (driver.Spec, error) {
 	if err != nil {
 		return driver.Spec{}, err
 	}
-	if spec.Runtime != (s.cfg.Pool.ID != "") || spec.Runtime && spec.Env[link.PoolEnv] != s.cfg.Pool.ID {
+	if spec.Env[link.PoolEnv] != s.cfg.Pool.ID {
 		return driver.Spec{}, errInvalidSpec
 	}
 	if err := s.cfg.Resources.ValidateSaved(sb.Image, sb.CPUCores, sb.MemoryMB, sb.DiskGi); err != nil {
@@ -118,6 +111,10 @@ func SavedMetadata(sb *models.Sandbox) (RecoveryMetadata, error) {
 	}
 	keys := make([]string, 0, len(spec.Env))
 	for key := range spec.Env {
+		switch key {
+		case link.RuntimeCAEnv, link.RuntimeKeyEnv, link.RuntimeServersEnv, link.RuntimeInstanceEnv, link.PoolEnv:
+			continue
+		}
 		keys = append(keys, key)
 	}
 	sort.Strings(keys)

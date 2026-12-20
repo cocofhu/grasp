@@ -303,14 +303,13 @@ RUN mkdir /var/run/sshd && \
     sed -i 's@session\s*required\s*pam_loginuid.so@session optional pam_loginuid.so@g' /etc/pam.d/sshd
 
 # 8744 code-server / 22 SSH / 8765 backend(ACP 桥接) / 9222 Chromium CDP / 6080 noVNC(websockify)
-EXPOSE 8744 22 8765 9222 6080
 
 # 浏览器 MCP（在 MCP 配置中添加 chrome-devtools 条目启用）：chrome-devtools-mcp 经 CDP attach 到沙箱内
 # headed Chromium（vnc-preview 起的那个），把导航/点击/截图/读 DOM 暴露为 MCP 工具。
 # 预装以便离线用全局二进制（mcp.json 里直接 command: chrome-devtools-mcp，不走 npx 拉取）。
 RUN npm install -g chrome-devtools-mcp@1.14.0
 
-# Grasp 运行时（backend/ACP 桥接、preview-inject 与 startup.sh 等脚本）不打进镜像：
+# Grasp 运行时（backend/ACP 桥接 与 startup.sh 等脚本）不打进镜像：
 # 由 Grasp 服务端下发运行时包（scripts/build-sandbox-runtime.sh 构建），
 # grasp-bootstrap.sh 安装到 /opt/grasp-runtime/<version> 并切换 current。
 # 固定路径（/usr/local/bin、/usr/local/share）为指向 current 的软链。
@@ -321,8 +320,7 @@ RUN chmod +x /grasp-bootstrap.sh && \
     mkdir -p /opt/grasp-runtime && \
     cur=/opt/grasp-runtime/current && \
     for b in backend acp-bridge; do ln -sfn "$cur/bin/backend" "/usr/local/bin/$b"; done && \
-    ln -sfn "$cur/bin/preview-inject" /usr/local/bin/preview-inject && \
-    for s in preview-inject.sh vnc-preview.sh services.sh; do ln -sfn "$cur/scripts/$s" "/usr/local/bin/$s"; done && \
+    for s in vnc-preview.sh services.sh; do ln -sfn "$cur/scripts/$s" "/usr/local/bin/$s"; done && \
     for d in backend acp-bridge; do ln -sfn "$cur/share/backend" "/usr/local/share/$d"; done
 
 ENV ACP_BRIDGE_PORT=8765

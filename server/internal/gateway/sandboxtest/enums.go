@@ -10,5 +10,4 @@ const (
 	routeStart  sandboxRoute = "start"
 	routeStop   sandboxRoute = "stop"
 	routeLogs   sandboxRoute = "logs"
-	routeHosts  sandboxRoute = "hosts"
 )

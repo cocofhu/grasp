@@ -25,7 +25,7 @@ func TestBackendDefaultsAndIsolation(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if c.DefaultImage() != "universal-sandbox:local" || c.Server.Listen != ":8080" || c.Database.Driver != "sqlite" || c.Database.Path != "gateway.db" {
+		if c.DefaultImage() != "universal-sandbox:local" || c.Database.Driver != "sqlite" || c.Database.Path != "gateway.db" {
 			t.Fatal("incorrect defaults")
 		}
 		cpu, mem, disk, err := c.ResourcePolicy().Resolve(c.DefaultImage(), 0, 0, 0)
@@ -43,7 +43,7 @@ func TestBackendDefaultsAndIsolation(t *testing.T) {
 		if c.FinalizeTimeout() != 20*time.Minute || c.OrphanGCInterval() != 5*time.Minute || c.OrphanGCMinAge() != 10*time.Minute {
 			t.Fatal("incorrect timeouts")
 		}
-		if driver == "docker" && (c.Kubernetes != nil || c.E2B != nil || c.Docker.BindIP != "127.0.0.1") {
+		if driver == "docker" && (c.Kubernetes != nil || c.E2B != nil) {
 			t.Fatal("backend defaults leaked")
 		}
 		if driver == "kubernetes" && (c.Docker != nil || c.E2B != nil || c.Kubernetes.StorageClass != "") {
@@ -158,10 +158,9 @@ func TestRemovedEnvironmentNamesTheirReplacement(t *testing.T) {
 }
 func TestBackendYAMLAndEnvironment(t *testing.T) {
 	t.Setenv("SBGW_DRIVER", "kubernetes")
-	t.Setenv("SBGW_LISTEN", ":7777")
 	for k, v := range map[string]string{
 		"SBGW_DB_DRIVER": "mysql", "SBGW_DB_PATH": "custom.db", "SBGW_DB_HOST": "db", "SBGW_DB_PORT": "3307", "SBGW_DB_USER": "user", "SBGW_DB_PASSWORD": "test-password", "SBGW_DB_NAME": "name",
-		"SBGW_API_KEYS": "first, second, ,third", "SBGW_K8S_IMAGE": "custom:image", "SBGW_K8S_IN_CLUSTER": "true", "SBGW_K8S_KUBECONFIG": "/kube", "SBGW_K8S_NAMESPACE": "custom", "SBGW_K8S_ENABLE_LB": "false", "SBGW_K8S_STORAGE_CLASS": "fast", "SBGW_K8S_IMAGE_PULL_POLICY": "Always",
+		"SBGW_API_KEYS": "first, second, ,third", "SBGW_K8S_IMAGE": "custom:image", "SBGW_K8S_IN_CLUSTER": "true", "SBGW_K8S_KUBECONFIG": "/kube", "SBGW_K8S_NAMESPACE": "custom", "SBGW_K8S_STORAGE_CLASS": "fast", "SBGW_K8S_IMAGE_PULL_POLICY": "Always",
 		"SBGW_ORPHAN_GC_ENABLED": "true", "SBGW_ORPHAN_GC_INTERVAL_SEC": "60", "SBGW_ORPHAN_GC_MIN_AGE_SEC": "0", "SBGW_FINALIZE_TIMEOUT_SEC": "100", "SBGW_LOG_LEVEL": "info", "SBGW_LOG_PRETTY": "false", "SBGW_CONFIG": "unused",
 	} {
 		t.Setenv(k, v)
@@ -179,13 +178,13 @@ kubernetes:
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.DefaultImage() != "custom:image" || c.Server.Listen != ":7777" || c.Database.Driver != "mysql" || c.Database.Port != 3307 || len(c.Auth.APIKeys) != 3 {
+	if c.DefaultImage() != "custom:image" || c.Database.Driver != "mysql" || c.Database.Port != 3307 || len(c.Auth.APIKeys) != 3 {
 		t.Fatal("environment overlay failed")
 	}
 	if c.Kubernetes.CPURequestCores != 0 || c.Kubernetes.MemoryRequestMB != 0 || c.Kubernetes.Resources.Default.DiskGi != 50 || c.Kubernetes.PVCAnnotations["example.com/owner"] != "gateway" {
 		t.Fatal("YAML overwritten by defaults")
 	}
-	if !c.Kubernetes.InCluster || c.Kubernetes.EnableLoadBalancer || c.Kubernetes.StorageClass != "fast" || c.EnvironmentProfiles()["universal"].Image != "custom:image" {
+	if !c.Kubernetes.InCluster || c.Kubernetes.StorageClass != "fast" || c.EnvironmentProfiles()["universal"].Image != "custom:image" {
 		t.Fatal("backend overlay failed")
 	}
 	if _, err := loadYAML(t, "driver: docker"); err == nil {
@@ -203,66 +202,14 @@ func TestEnvironmentRejectsTyposInactiveBackendsAndBadValues(t *testing.T) {
 	}
 	t.Setenv("SBGW_DOCKER_IMAGE", "custom:image")
 	t.Setenv("SBGW_DOCKER_NETWORK", "test-net")
-	t.Setenv("SBGW_DOCKER_BIND_IP", "0.0.0.0")
 	t.Setenv("SBGW_DB_PORT", "")
 	t.Setenv("SBGW_ORPHAN_GC_ENABLED", "")
 	t.Setenv("SBGW_API_KEYS", "")
 	c, err := Load("")
-	if err != nil || c.DefaultImage() != "custom:image" || c.Docker.Network != "test-net" || c.Docker.BindIP != "0.0.0.0" {
+	if err != nil || c.DefaultImage() != "custom:image" || c.Docker.Network != "test-net" {
 		t.Fatal("docker overrides failed")
 	}
 }
-func TestPortsConfigAll(t *testing.T) {
-	p := PortsConfig{
-		Session: 8765, CodeServer: 8744, SSH: 22, CDP: 9222, NoVNC: 6080,
-		App: []int{80, 80, 0, -1, 443},
-	}
-	assertUnique := func(t *testing.T, got []int, want []int, forbid []int) {
-		t.Helper()
-		seen := map[int]int{}
-		for _, v := range got {
-			seen[v]++
-		}
-		for _, w := range want {
-			if seen[w] != 1 {
-				t.Fatalf("port %d count=%d in %v", w, seen[w], got)
-			}
-		}
-		for _, f := range forbid {
-			if seen[f] != 0 {
-				t.Fatalf("port %d must not be in publish set %v", f, got)
-			}
-		}
-		if len(got) != len(want) {
-			t.Fatalf("len=%d want %d %v", len(got), len(want), got)
-		}
-	}
-
-	// Public is the external publish set: session/ide/ssh/app only.
-	// 9222/6080 must not be treated as host/LB publish ports (g1.1).
-	assertUnique(t, p.Public(), []int{8765, 8744, 22, 80, 443}, []int{9222, 6080})
-
-	internal := p.Internal()
-	seenI := map[int]int{}
-	for _, v := range internal {
-		seenI[v]++
-	}
-	if seenI[9222] != 1 || seenI[6080] != 1 || len(internal) != 2 {
-		t.Fatalf("Internal=%v want 9222 and 6080 once each", internal)
-	}
-
-	listen := p.Listen()
-	seenL := map[int]int{}
-	for _, v := range listen {
-		seenL[v]++
-	}
-	for _, w := range []int{8765, 8744, 22, 80, 443, 9222, 6080} {
-		if seenL[w] != 1 {
-			t.Fatalf("Listen missing %d in %v", w, listen)
-		}
-	}
-}
-
 func TestPublishedBackendExamplesLoad(t *testing.T) {
 	for driver, path := range map[string]string{
 		"docker":     "../../config.docker.example.yaml",
@@ -309,7 +256,7 @@ func TestKubernetesDeploymentConfigLoads(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if c.Driver != "kubernetes" || c.DefaultImage() != "ghcr.io/cocofhu/universal-sandbox:5.2.0" || c.Kubernetes.EnableLoadBalancer {
+		if c.Driver != "kubernetes" || c.DefaultImage() != "ghcr.io/cocofhu/universal-sandbox:5.2.0" {
 			t.Fatal("incorrect deployment configuration")
 		}
 		cpu, memory, disk, err := c.ResourcePolicy().Resolve(c.DefaultImage(), 0, 0, 0)
@@ -317,5 +264,16 @@ func TestKubernetesDeploymentConfigLoads(t *testing.T) {
 			t.Fatal("incorrect deployment resource defaults")
 		}
 		return
+	}
+}
+
+func TestListenerSettingsRejected(t *testing.T) {
+	for _, key := range []string{"SBGW_K8S_ENABLE_LB", "SBGW_DOCKER_BIND_IP", "SBGW_LISTEN"} {
+		t.Run(key, func(t *testing.T) {
+			t.Setenv(key, "1")
+			if _, err := loadYAML(t, "driver: docker"); err == nil {
+				t.Fatal("retired switch accepted")
+			}
+		})
 	}
 }

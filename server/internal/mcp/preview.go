@@ -37,8 +37,6 @@ type PreviewPort = previewapi.PreviewPort
 type PreviewStore interface {
 	ReplacePreview(rec PreviewPort) error
 	ActivePreview(sessionID string) (*PreviewPort, error)
-	// ActivePreviewForSandbox resolves the current injector owner.
-	ActivePreviewForSandbox(sandboxName string) (*PreviewPort, error)
 }
 
 // PreviewSandboxOps resolves session sandboxes and probes in-container HTTP ports.
@@ -148,32 +146,6 @@ func allLoopback(addrs []string) bool {
 	return true
 }
 
-const (
-	InjectSwitched    = previewapi.InjectSwitched
-	InjectReset       = previewapi.InjectReset
-	InjectBusy        = previewapi.InjectBusy
-	InjectNoListen    = previewapi.InjectNoListen
-	InjectDenied      = previewapi.InjectDenied
-	InjectUnsupported = previewapi.InjectUnsupported
-)
-
-type InjectSwitch = previewapi.InjectSwitch
-
-// previewInjectSwitcher is optionally implemented by PreviewSandboxOps for
-// IP-direct sandboxes whose injector can serve an app on any port.
-type previewInjectSwitcher interface {
-	SwitchInjectUpstream(ctx context.Context, sandboxName string, port int) (InjectSwitch, error)
-	// ProbeInjectUpstream reports whether PREVIEW_PORT answers from want.
-	ProbeInjectUpstream(ctx context.Context, sandboxName string, previewPort, want int) bool
-}
-
-func probeInjectUpstream(ctx context.Context, sw previewInjectSwitcher, sandboxName string, previewPort, want int) bool {
-	return retryProbe(ctx, func() bool { return sw.ProbeInjectUpstream(ctx, sandboxName, previewPort, want) })
-}
-
-// reservedPreviewPorts are the sandbox's own services (sshd, VNC, noVNC,
-// code-server, backend, CDP, injector). Behind IP-direct preview they would be
-// public without auth, and keepalive would restart them.
 var reservedPreviewPorts = map[int]bool{22: true, 5900: true, 6080: true, 8744: true, 8765: true, 9222: true, 17980: true}
 
 // Desktop-image services (launcher 6091, Blender MCP add-on 6092, …) only
@@ -189,11 +161,6 @@ func previewPortReserved(port int) bool {
 
 func reservedPreviewPortError(port int) error {
 	return prompts.NewError(prompts.McpPreviewReservedPort, prompts.Args{"Port": port})
-}
-
-// previewPortPublisher is optionally implemented to PATCH k8s Services for unpublished ports.
-type previewPortPublisher interface {
-	EnsurePublishedPort(ctx context.Context, sandboxName string, port int) (string, bool)
 }
 
 // PreviewDesktop optionally puts a registered app port on the sandbox desktop
@@ -229,21 +196,6 @@ func (h *Host) SetPreviewBaseURL(base string) {
 	h.mu.Lock()
 	h.previewBase = strings.TrimRight(strings.TrimSpace(base), "/")
 	h.mu.Unlock()
-}
-
-// SetPreviewProxyHardening enables generation, upstream-port, and reserved-header
-// checks on the path preview proxy and public preview-api proxy.
-func (h *Host) SetPreviewProxyHardening(enabled bool) {
-	h.mu.Lock()
-	h.previewProxyHardening = enabled
-	h.mu.Unlock()
-}
-
-// PreviewProxyHardening reports whether path preview proxy hardening is enabled.
-func (h *Host) PreviewProxyHardening() bool {
-	h.mu.RLock()
-	defer h.mu.RUnlock()
-	return h.previewProxyHardening
 }
 
 // SetPreviewExposePolicy wires the per-connection preview exposure policy.
@@ -332,31 +284,12 @@ func (h *Host) replacePreviewMem(rec PreviewPort) {
 	h.previewMem[rec.SessionID] = rec
 }
 
-// sandboxPreview returns the registration currently owning sandboxName's
-// injector, whichever session registered it.
-func (h *Host) sandboxPreview(sandboxName string) (*PreviewPort, error) {
-	h.mu.RLock()
-	store := h.previewStore
-	for _, candidate := range h.previewMem {
-		if candidate.SandboxName == sandboxName && candidate.InjectorPort > 0 {
-			h.mu.RUnlock()
-			return &candidate, nil
-		}
-	}
-	h.mu.RUnlock()
-	if store == nil {
-		return nil, nil
-	}
-	return store.ActivePreviewForSandbox(sandboxName)
-}
-
 // PreviewRegistration is what a healthy set_preview(port) registered.
 type PreviewRegistration struct {
 	ProxyURL string
-	// PublicURL is the reviewer-facing http://IP:port/ (IP-direct only).
+	// PublicURL is a registered preview origin for a reviewer.
 	PublicURL string
-	// Picked is true when PublicURL goes through the in-sandbox injector, so
-	// the new-tab page carries the pick script.
+	// Picked identifies pages served by the platform picker.
 	Picked bool
 	// Note explains why PublicURL has no pick script, when Agent can fix it.
 	Note string
@@ -436,124 +369,23 @@ func (h *Host) setPreviewPort(sessionID string, port int, label string) (Preview
 	defer h.lockPreviewKey("session:" + sessionID)()
 	defer h.lockPreviewKey("sandbox:" + sandboxName)()
 
-	direct := h.previewDirect(sessionID)
-	switcher, _ := ops.(previewInjectSwitcher)
-	sw, previous, err := h.switchProjectPreview(ctx, switcher, sessionID, sandboxName, port, direct)
-	if err != nil {
-		return PreviewRegistration{}, err
-	}
-	switch sw.Result {
-	case InjectDenied:
-		return PreviewRegistration{}, reservedPreviewPortError(port)
-	case InjectNoListen:
-		return PreviewRegistration{}, prompts.NewError(prompts.McpPreviewNotListeningShort, prompts.Args{"Port": port})
-	case InjectSwitched:
-		return h.registerSwitchedPreview(ctx, ops, switcher, sessionID, sandboxName, port, sw.PreviewPort, label, previous)
-	}
-
-	if direct {
-		if pub, ok := ops.(previewPortPublisher); ok {
-			_, _ = pub.EnsurePublishedPort(ctx, sandboxName, port)
-		}
-	}
 	// Probe first: an unreachable port says why before the detach check.
 	if !probePreviewPort(ctx, ops, sandboxName, port) {
-		if sw.Result == InjectReset {
-			h.restorePreviousInjectUpstream(ctx, switcher, sandboxName, sw.PreviewPort, previous)
-		}
 		return PreviewRegistration{}, previewUnreachableError(ctx, ops, sandboxName, port)
 	}
 	keepalivePID, err := h.detachedPreview(ctx, ops, sessionID, sandboxName, port)
 	if err != nil {
-		if sw.Result == InjectReset {
-			h.restorePreviousInjectUpstream(ctx, switcher, sandboxName, sw.PreviewPort, previous)
-		}
 		return PreviewRegistration{}, err
 	}
 	host := ""
 	if base, ok := ops.PreviewUpstream(ctx, sandboxName, port); ok && base != "" {
 		host = base
 	}
-	reg, err := h.savePreviewPort(ctx, ops, sessionID, sandboxName, port, 0, label, host, keepalivePID)
+	reg, err := h.savePreviewPort(ctx, ops, sessionID, sandboxName, port, label, host, keepalivePID)
 	if err != nil {
-		if sw.Result == InjectReset {
-			h.restorePreviousInjectUpstream(ctx, switcher, sandboxName, sw.PreviewPort, previous)
-		}
 		return PreviewRegistration{}, err
-	}
-	if direct {
-		reg.Picked = sw.Result == InjectReset
-		var injectNote string
-		switch sw.Result {
-		case InjectBusy:
-			injectNote = h.text(sessionID, prompts.McpPreviewSwitchUnavailable, prompts.Args{"PreviewPort": sw.PreviewPort, "Port": port})
-		case InjectUnsupported:
-			injectNote = h.text(sessionID, prompts.McpPreviewSwitchUnsupported, prompts.Args{"Port": port})
-		}
-		if injectNote != "" {
-			if reg.Note != "" {
-				reg.Note = injectNote + "；" + reg.Note
-			} else {
-				reg.Note = injectNote
-			}
-		}
 	}
 	return reg, nil
-}
-
-// registerSwitchedPreview finishes a set_preview whose port now sits behind
-// PREVIEW_PORT's injector: probe through PREVIEW_PORT, keep the app alive, and
-// record PREVIEW_PORT's address as the public one while Port stays the app's
-// own (the VNC desktop opens 127.0.0.1:<Port>, which bypasses the injector).
-func (h *Host) registerSwitchedPreview(ctx context.Context, ops PreviewSandboxOps, sw previewInjectSwitcher, sessionID, sandboxName string, port, previewPort int, label string, previous *PreviewPort) (PreviewRegistration, error) {
-	if pub, ok := ops.(previewPortPublisher); ok {
-		_, _ = pub.EnsurePublishedPort(ctx, sandboxName, previewPort)
-	}
-	if !probeInjectUpstream(ctx, sw, sandboxName, previewPort, port) {
-		h.restorePreviousInjectUpstream(ctx, sw, sandboxName, previewPort, previous)
-		return PreviewRegistration{}, prompts.NewError(prompts.McpPreviewSwitchUnreachable, prompts.Args{"Port": port, "PreviewPort": previewPort})
-	}
-	keepalivePID, err := h.detachedPreview(ctx, ops, sessionID, sandboxName, port)
-	if err != nil {
-		h.restorePreviousInjectUpstream(ctx, sw, sandboxName, previewPort, previous)
-		return PreviewRegistration{}, err
-	}
-	host := ""
-	if base, ok := ops.PreviewUpstream(ctx, sandboxName, previewPort); ok && base != "" {
-		host = base
-	}
-	reg, err := h.savePreviewPort(ctx, ops, sessionID, sandboxName, port, previewPort, label, host, keepalivePID)
-	if err != nil {
-		h.restorePreviousInjectUpstream(ctx, sw, sandboxName, previewPort, previous)
-		return PreviewRegistration{}, err
-	}
-	reg.Picked = true
-	return reg, nil
-}
-
-func (h *Host) resetInjectUpstream(ctx context.Context, sw previewInjectSwitcher, sandboxName string, previewPort int) {
-	if _, err := sw.SwitchInjectUpstream(ctx, sandboxName, previewPort); err != nil {
-		log.Warn().Err(err).Str("sandbox", sandboxName).Msg("preview inject reset failed")
-	}
-}
-
-func (h *Host) restorePreviousInjectUpstream(ctx context.Context, sw previewInjectSwitcher, sandboxName string, previewPort int, previous *PreviewPort) {
-	if previous == nil {
-		h.resetInjectUpstream(ctx, sw, sandboxName, previewPort)
-		return
-	}
-	if previous.InjectorPort != previewPort || previous.Port <= 0 || previous.Port == previewPort {
-		return
-	}
-	result, err := sw.SwitchInjectUpstream(ctx, sandboxName, previous.Port)
-	if err != nil {
-		log.Warn().Err(err).Str("sandbox", sandboxName).Int("port", previous.Port).Msg("preview inject rollback failed")
-		return
-	}
-	if result.Result == InjectDenied || result.Result == InjectNoListen ||
-		!probeInjectUpstream(ctx, sw, sandboxName, previewPort, previous.Port) {
-		log.Warn().Str("sandbox", sandboxName).Int("port", previous.Port).Msg("preview inject rollback probe failed")
-	}
 }
 
 func (h *Host) detachedPreview(ctx context.Context, ops PreviewSandboxOps, sessionID, sandboxName string, port int) (int, error) {
@@ -572,7 +404,7 @@ func (h *Host) detachedPreview(ctx context.Context, ops PreviewSandboxOps, sessi
 	return 0, prompts.NewError(prompts.McpPreviewDetachUnknown, prompts.Args{"Port": port, "Err": err})
 }
 
-func (h *Host) savePreviewPort(ctx context.Context, ops PreviewSandboxOps, sessionID, sandboxName string, port, injectorPort int, label, host string, keepalivePID int) (PreviewRegistration, error) {
+func (h *Host) savePreviewPort(ctx context.Context, ops PreviewSandboxOps, sessionID, sandboxName string, port int, label, host string, keepalivePID int) (PreviewRegistration, error) {
 	h.mu.RLock()
 	store := h.previewStore
 	h.mu.RUnlock()
@@ -606,7 +438,7 @@ func (h *Host) savePreviewPort(ctx context.Context, ops PreviewSandboxOps, sessi
 	rec := PreviewPort{
 		SessionID: sessionID, Kind: models.PreviewPortKindPort,
 		Port: port, Label: strings.TrimSpace(label),
-		ProxyURL: proxyURL, SandboxName: sandboxName, Host: host, InjectorPort: injectorPort,
+		ProxyURL: proxyURL, SandboxName: sandboxName, Host: host,
 		ExposeStrategy: string(binding.Strategy), ExposeKey: binding.Key, Healthy: true,
 		KeepalivePID: keepalivePID, RegisteredAt: time.Now(),
 	}
@@ -619,13 +451,14 @@ func (h *Host) savePreviewPort(ctx context.Context, ops PreviewSandboxOps, sessi
 	h.replacePreviewMem(rec)
 	h.mu.Unlock()
 
-	// IP-direct only adds a new-tab link; the VNC desktop shows the app either way.
+	// An isolated subdomain adds a new-tab link; the VNC desktop shows the app either way.
 	if desk, ok := ops.(PreviewDesktop); ok {
 		desk.ShowPreviewOnDesktop(sandboxName, port)
 	}
 	reg := PreviewRegistration{ProxyURL: proxyURL, Note: bindNote}
 	if h.previewDirect(sessionID) {
 		reg.PublicURL = previewview.RecordURL(ctx, exp, target, binding)
+		reg.Picked = reg.PublicURL != ""
 	}
 	return reg, nil
 }
@@ -723,24 +556,4 @@ func (h *Host) annotatePreviewTransport(p PreviewPort) PreviewPort {
 	binding := previewexposeapi.Binding{Strategy: previewexposeapi.Name(p.ExposeStrategy), Key: p.ExposeKey}
 	p.DirectURL = previewview.RecordURL(ctx, exp, previewexposeapi.Target{Upstream: p.Host}, binding)
 	return p
-}
-
-func (h *Host) switchProjectPreview(ctx context.Context, switcher previewInjectSwitcher, sessionID, sandboxName string, port int, direct bool) (InjectSwitch, *PreviewPort, error) {
-	if !direct || switcher == nil {
-		return InjectSwitch{}, nil, nil
-	}
-	previous, err := h.sandboxPreview(sandboxName)
-	if err != nil {
-		return InjectSwitch{}, nil, err
-	}
-	// Only the owning session can repoint the project's shared injector.
-	if previous != nil && previous.SessionID != sessionID {
-		return InjectSwitch{}, nil, nil
-	}
-	result, err := switcher.SwitchInjectUpstream(ctx, sandboxName, port)
-	if err != nil {
-		log.Warn().Err(err).Str("session_id", sessionID).Int("port", port).Msg("preview inject switch failed")
-		result = InjectSwitch{Result: InjectUnsupported}
-	}
-	return result, previous, nil
 }

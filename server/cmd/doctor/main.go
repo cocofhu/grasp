@@ -19,12 +19,10 @@ import (
 const doctorSubcommand = "doctor"
 
 type options struct {
-	apiURL        string
-	gatewayURL    string
-	gatewayAPIKey string
-	doctorToken   string
-	timeout       time.Duration
-	runDemo       bool
+	apiURL      string
+	doctorToken string
+	timeout     time.Duration
+	runDemo     bool
 }
 
 func main() {
@@ -52,11 +50,6 @@ func run(args []string, out io.Writer) error {
 	if !opts.runDemo {
 		return nil
 	}
-
-	if err := checkHTTP(ctx, opts.gatewayURL+"/healthz", opts.gatewayAPIKey); err != nil {
-		return fmt.Errorf("sandbox gateway: %w", err)
-	}
-	_, _ = fmt.Fprintln(out, "Sandbox gateway .......... healthy")
 
 	created, err := createDemoSandbox(ctx, opts.apiURL, opts.doctorToken)
 	if err != nil {
@@ -94,16 +87,10 @@ func parseOptions(args []string) (options, error) {
 	if port == "" {
 		port = "8080"
 	}
-	gatewayURL := os.Getenv("GRASP_LIVE_GATEWAY")
-	if gatewayURL == "" {
-		gatewayURL = "http://127.0.0.1:8899"
-	}
 	var opts options
 	fs := flag.NewFlagSet("grasp doctor", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	fs.StringVar(&opts.apiURL, "api-url", "http://127.0.0.1:"+port, "Grasp base URL")
-	fs.StringVar(&opts.gatewayURL, "gateway-url", gatewayURL, "sandbox-gateway base URL")
-	fs.StringVar(&opts.gatewayAPIKey, "gateway-api-key", os.Getenv("SANDBOX_GATEWAY_API_KEY"), "sandbox-gateway bearer token")
 	fs.StringVar(&opts.doctorToken, "doctor-token", os.Getenv("GRASP_DOCTOR_TOKEN"), "local doctor control-plane token")
 	fs.DurationVar(&opts.timeout, "timeout", 3*time.Minute, "overall timeout")
 	fs.BoolVar(&opts.runDemo, "run-demo", false, "create a sandbox and verify artifact isolation")
@@ -117,9 +104,8 @@ func parseOptions(args []string) (options, error) {
 		return options{}, errors.New("timeout must be positive")
 	}
 	opts.apiURL = strings.TrimRight(strings.TrimSpace(opts.apiURL), "/")
-	opts.gatewayURL = strings.TrimRight(strings.TrimSpace(opts.gatewayURL), "/")
-	if opts.apiURL == "" || opts.gatewayURL == "" {
-		return options{}, errors.New("api-url and gateway-url must not be empty")
+	if opts.apiURL == "" {
+		return options{}, errors.New("api-url must not be empty")
 	}
 	if opts.runDemo && strings.TrimSpace(opts.doctorToken) == "" {
 		return options{}, errors.New("GRASP_DOCTOR_TOKEN or --doctor-token is required with --run-demo")

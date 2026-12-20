@@ -107,7 +107,7 @@ func newHarness(t *testing.T) *harness {
 	artifactStore := mcp.NewArtifactStore(artifactModule.API())
 	host := mcp.NewHost(artifactStore)
 	exposePolicy, _, err := previewexpose.NewPolicy(previewexpose.PolicyOptions{
-		Connections: []previewexpose.ConnSpec{{ConnID: "local", Transport: "direct"}},
+		PublicAdvertise: "https://grasp.example.com", Connections: []previewexpose.ConnSpec{{ConnID: "local", BaseURL: "https://apps.other.test"}},
 	})
 	if err != nil {
 		t.Fatalf("preview expose policy: %v", err)

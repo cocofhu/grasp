@@ -11,7 +11,6 @@ metadata:
 data:
   config.yaml: |
     server:
-      listen: ":8080"
     driver: kubernetes
     database:
       driver: sqlite
@@ -23,7 +22,6 @@ data:
       storageClass: replace-with-your-storage-class
       imagePullSecret: ""  # optional Secret in grasp-sandboxes
       imagePullPolicy: IfNotPresent
-      enableLoadBalancer: false
       resources:
         default: {cpuCores: 2, memoryMB: 4096, diskGi: 25}
         max: {cpuCores: 8, memoryMB: 16384, diskGi: 500}
@@ -69,22 +67,23 @@ spec:
         - name: gateway
           image: ghcr.io/cocofhu/sandbox-gateway:5.2.0
           env:
+            - name: GRASP_RUNNER_ID
+              value: cluster
+            - name: GRASP_RUNNER_SERVERS
+              value: https://grasp.example.com
             - name: SBGW_CONFIG
               value: /etc/sandbox-gateway/config.yaml
             - name: SBGW_API_KEYS
               valueFrom:
                 secretKeyRef:
                   name: grasp-secrets
-                  key: gateway-api-key
-          ports:
-            - name: http
-              containerPort: 8080
+                  key: runner-secret
           startupProbe:
-            httpGet: {path: /healthz, port: http}
+            exec: {command: ["/usr/local/bin/sandbox-gateway", "-healthcheck"]}
             periodSeconds: 5
             failureThreshold: 120
           readinessProbe:
-            httpGet: {path: /healthz, port: http}
+            exec: {command: ["/usr/local/bin/sandbox-gateway", "-healthcheck"]}
             periodSeconds: 5
           resources:
             requests: {cpu: 100m, memory: 128Mi}
@@ -102,19 +101,6 @@ spec:
         - name: data
           persistentVolumeClaim:
             claimName: sandbox-gateway-data
----
-apiVersion: v1
-kind: Service
-metadata:
-  name: sandbox-gateway
-  namespace: grasp-system
-spec:
-  selector:
-    app: sandbox-gateway
-  ports:
-    - name: http
-      port: 8080
-      targetPort: http
 ---
 apiVersion: v1
 kind: ConfigMap
@@ -135,11 +121,9 @@ data:
     database:
       path: /data/grasp.db
     sandbox:
-      gateways:
+      runners:
         - id: cluster
-          url: http://sandbox-gateway.grasp-system.svc.cluster.local:8080
-          transport: gateway
-          api_key_env: SANDBOX_GATEWAY_API_KEY
+          api_key_env: GRASP_RUNNER_SECRET
       sandbox_memory_mb: 0  # use the gateway's resource defaults
     # Local IDEs (VS Code / Cursor Remote-SSH) open sandboxes over SSH. An
     # Ingress only carries HTTP: enabling this also needs the grasp-ssh
@@ -195,11 +179,11 @@ spec:
                 secretKeyRef:
                   name: grasp-secrets
                   key: secrets-key
-            - name: SANDBOX_GATEWAY_API_KEY
+            - name: GRASP_RUNNER_SECRET
               valueFrom:
                 secretKeyRef:
                   name: grasp-secrets
-                  key: gateway-api-key
+                  key: runner-secret
           ports:
             - name: http
               containerPort: 8080
@@ -239,6 +223,22 @@ metadata:
   name: grasp
   namespace: grasp-system
 spec:
+  selector:
+    app: grasp
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+---
+# Machine links must register before /api/health is ready. Only the two
+# WebSocket paths below use this Service on the TLS ingress.
+apiVersion: v1
+kind: Service
+metadata:
+  name: grasp-links
+  namespace: grasp-system
+spec:
+  publishNotReadyAddresses: true
   selector:
     app: grasp
   ports:

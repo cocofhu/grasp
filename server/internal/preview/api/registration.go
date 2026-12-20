@@ -8,7 +8,7 @@ import (
 	"github.com/cocofhu/grasp/internal/prompts"
 )
 
-// PreviewMode selects direct HTTP access or the remote VNC preview.
+// PreviewMode selects a public preview URL or the remote VNC preview.
 //
 //grasp:enum
 type PreviewMode string
@@ -28,19 +28,15 @@ type PreviewPort struct {
 	Label       string                       `json:"label,omitempty"`
 	ProxyURL    string                       `json:"proxyUrl"`
 	SandboxName string                       `json:"-"`
-	// Host is the resolved upstream base the proxy dials (e.g.
-	// "http://172.17.0.5:9090"), persisted so the proxy needn't re-resolve the
-	// container IP through the sandbox manager on every request.
+	// Host is an internal hint. Each request resolves its current Runtime service.
 	Host string `json:"-"`
-	// InjectorPort is the published upstream when it differs from the app port.
-	InjectorPort int `json:"-"`
 	// ExposeStrategy is the persisted resolved preview exposure strategy (never "auto").
 	ExposeStrategy string `json:"-"`
 	// ExposeKey is the persisted opaque route key for inbound exposure strategies.
 	ExposeKey string `json:"-"`
-	// Mode is "direct" for an IP-direct preview; empty/vnc otherwise.
+	// Mode is "direct" for a registered public origin; empty/vnc otherwise.
 	Mode PreviewMode `json:"mode,omitempty"`
-	// DirectURL is the browser-facing http://IP:port/ when Mode=direct.
+	// DirectURL is the registered browser-facing origin.
 	DirectURL string `json:"directUrl,omitempty"`
 	// Healthy is true when ProbeHTTPPort succeeded at registration time.
 	// set_preview requires a healthy endpoint.
@@ -70,21 +66,4 @@ func (e *AttachedListenerError) Text(l lang.Tag) string {
 		cmd = prompts.Text(l, prompts.McpCommandPlaceholder, nil)
 	}
 	return prompts.Text(l, prompts.McpPreviewAttached, prompts.Args{"Port": e.Port, "PID": e.PID, "Dir": cwd, "Cmd": cmd})
-}
-
-// Results of `preview-inject.sh set-upstream` (see InjectSwitch).
-const (
-	InjectSwitched    = "ok"
-	InjectReset       = "reset"
-	InjectBusy        = "busy"
-	InjectNoListen    = "nolisten"
-	InjectDenied      = "denied"
-	InjectUnsupported = "unsupported"
-)
-
-// InjectSwitch is the outcome of pointing the sandbox's preview injector at
-// an app port. PreviewPort is the sandbox's public PREVIEW_PORT (0 = unknown).
-type InjectSwitch struct {
-	Result      string
-	PreviewPort int
 }

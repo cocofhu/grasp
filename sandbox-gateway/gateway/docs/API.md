@@ -1,92 +1,15 @@
-# Sandbox Gateway API
+# Runner control protocol
 
-The gateway exposes two current APIs with distinct responsibilities.
+Runner registers at `/_grasp/runner` on every configured Server. The only lifecycle
+interface is HTTP framing inside this authenticated connection. There is no Runner
+HTTP listener. The control client sends the pool credential on each request.
+Use `sandbox-gateway -healthcheck` in the service environment for readiness.
 
-- `/api/v1` is the control plane for sandbox creation, lifecycle, inventory,
-  logs and endpoint management.
-- `/api/v2` provides transport discovery and authenticated TCP connections to
-  ports on a named sandbox.
-
-Clients select direct connectivity or the gateway TCP transport in their
-configuration. A failed v2 connection never triggers a direct connection or
-a retry through v1.
-
-**Public ports** include the session bridge (`8765`), code-server (`8744`),
-SSH (`22`) and application ports. Direct clients use the returned host or
-LoadBalancer addresses. Each service authenticates clients independently.
-
-**Internal-only** (container network / ClusterIP, **not** published to host or
-external LB): Chromium CDP (`9222`) and noVNC/websockify (`6080`). These have
-**no application-layer auth**. Grasp dials them in-cluster for Pick/navigate
-and VNC WS proxy. Users must **not** reach them directly — use Grasp
-`/sandbox-vnc/:sandboxId/ws`, one desktop per sandbox
-(Session required when platform Auth is injected). Grasp running outside
-the cluster or Docker network uses the optional v2 transport below for CDP/VNC.
-
-Docker fixes published ports when it creates a container. Kubernetes
-reconciles LoadBalancer services at startup, start and reinstall to keep
-CDP and noVNC on the internal network.
-
-A gateway instance runs one driver, selected from `docker`, `kubernetes` and
-`e2b`. The selected driver determines endpoints and resource limits.
-When `auth.apiKeys` is configured, control-plane requests to `/api/v1`
-require `Authorization: Bearer <apiKey>`. The session bridge speaks
-[WSP/1](../../sandbox/docs/PROTOCOL.md).
-
-## Authenticated TCP transport (v2)
-
-These routes always require a configured API key. An empty or blank
-`auth.apiKeys` list makes v2 requests return `503`.
-
-```
-GET /api/v2/info
-Authorization: Bearer <gateway-key>
-```
-
-Example discovery response:
-
-```json
-{
-  "version": 2,
-  "driver": "docker",
-  "transport": "grasp-tcp-v1",
-  "ports": {"session": 8765, "ide": 8744, "ssh": 22, "cdp": 9222, "novnc": 6080},
-  "profiles": {"universal": {"image": "universal-sandbox:local"}},
-  "capabilities": {"stopMode": "cold", "diskMode": "unlimited"}
-}
-```
-
-`stopMode` is `cold` for Docker/Kubernetes and `pause` for E2B. `diskMode` is
-`unlimited` for Docker (no gateway-enforced quota), `pvc` for Kubernetes and
-`template-minimum-free` for E2B. Grasp saves file archives before cold release; E2B pause uses the standard provider memory-snapshot contract.
-
-```
-GET /api/v2/sandboxes/{nativeSandboxID}/connect/{guestPort}
-Authorization: Bearer <gateway-key>
-Upgrade: websocket
-Sec-WebSocket-Protocol: grasp-tcp-v1
-```
-
-The authenticated server sends only the gateway-native sandbox ID and an
-integer guest port (1–65535). The service verifies its record, checks the live
-driver state and resolves current driver endpoints. Unknown sandboxes/ports
-return `404`; unavailable provider endpoints return `502` before upgrade.
-There is no arbitrary host/URL parameter. Query strings and browser `Origin`
-headers are rejected. A missing/wrong subprotocol returns `400`.
-
-After upgrade, binary WebSocket messages carry ordered TCP bytes. Each message
-must be no larger than 64 KiB; gateway messages are at most 32 KiB. Text `eof` means TCP
-`CloseWrite`; the opposite direction continues until its own EOF, preserving
-output after stdin closes. Other text/data after EOF violates the protocol.
-Ping/Pong keeps long-lived channels alive; close or cancellation tears down
-both streams. TLS termination/reverse proxies must support WebSocket upgrades
-and long-lived connections. No application-specific exec/files endpoints or
-browser tokens are introduced.
-
-Grasp adapts this transport to process-local loopback listeners shared by its
-existing SSH/HTTP/WS clients. They are recreated after restart, never used as
-stable persisted addresses. Browser users continue through Grasp session/IDE/
-terminal/preview routes; gateway keys never enter browser URLs or cookies.
+A project Runtime registers separately at `/_grasp/runtime` with a scoped
+credential. The `runtimeBinding` returned by the control plane identifies that
+allocation. Grasp checks the current pool, instance, running state and binding.
+It opens named streams to the Runtime for all project I/O. Applications are
+selected by validated loopback port. See [Runner configuration](../../RUNNER.md).
 
 ## Environment profiles
 
@@ -104,11 +27,8 @@ selecting the Agent CLI independently of the environment profile.
 
 ## Health
 
-```
-GET /healthz  ->  200 {"status":"ok","driver":"docker"}
-```
-
-No auth. Useful for readiness/liveness checks.
+`GET /healthz` reports the driver inside the control channel. Server uses
+`GET /api/v1/capabilities` to verify the pool and selected profile.
 
 ## Create a sandbox
 
@@ -118,7 +38,7 @@ Content-Type: application/json
 Authorization: Bearer <key>
 ```
 
-Body (all fields optional):
+Example body with a pool binding
 
 ```json
 {
@@ -130,9 +50,8 @@ Body (all fields optional):
     "ROOT_PASSWORD": "toor",
     "ACP_BRIDGE_PASSWORD": "s3cret"
   },
-  "labels": {"owner": "team-a"},
+  "labels": {"owner": "team-a", "grasp.gateway.id": "local"},
   "workspaceDir": "/root/workspace",
-  "ports": [3000, 5173],
   "mounts": ["/host/cache:/root/.cache:rw"],
   "resources": {
     "cpuCores": 2,
@@ -153,14 +72,13 @@ Body (all fields optional):
   `AGENT_PROVIDER` when not already set.
 - `env` is the injection channel to the image (see the sandbox README for the
   full variable reference: `WORKSPACE_DIR`, `GIT_REPOS`, `AGENT_PROVIDER`,
-  `PREVIEW_DIRECT`, `ROOT_PASSWORD`, `SSH_KEY`, etc.).
+  `ROOT_PASSWORD`, `SSH_KEY`, etc.).
 - The gateway resolves the workspace once at creation. It takes the first
   nonempty path from `workspaceDir`, `env.WORKSPACE_DIR` and the default
   `/root/workspace`. The path must be absolute and below the filesystem root.
   The gateway rejects `.` and `..` components and NUL bytes with `400`.
   It removes repeated and trailing slashes before provisioning and saving
   the path. An explicit `workspaceDir` takes precedence over the environment.
-- `ports` adds application ports on top of the gateway `ports` configuration.
 - `resources` sets per-sandbox limits (same knobs as remote-dev UI):
   - `cpuCores` — CPU limit in cores (maps to k8s `limits.cpu` / docker `--cpus`)
   - `memoryMB` — memory limit in MiB (k8s `limits.memory` / docker `--memory`)
@@ -173,9 +91,9 @@ Body (all fields optional):
 - `mounts` is docker-only.
 
 Response `202 Accepted` as soon as the control-plane record is persisted.
-Driver provisioning (k8s Namespace/Secret/PVC/Deployment/LB, or `docker run`)
+Driver provisioning (k8s Namespace/Secret/PVC/Deployment, or `docker run`)
 and session readiness finalize run in the background — poll `GET /sandboxes/:id`
-until `status` is `running` or `error`. Do not treat a slow PVC/LB as an HTTP
+until `status` is `running` or `error`. Do not treat a slow PVC as an HTTP
 timeout on this POST.
 
 `config.hostPath` is **docker-only** (same-host bind-mount). Against a remote
@@ -193,13 +111,11 @@ Response body (initial `status` is usually `creating`):
   "workspaceDir": "/root/workspace",
   "envKeys": ["ACP_BRIDGE_PASSWORD", "AGENT_PROVIDER", "GIT_REPOS", "ROOT_PASSWORD", "SANDBOX_INJECT", "SANDBOX_INJECT_HEADERS"],
   "resources": {"cpuCores": 2, "memoryMB": 4096, "diskGi": 160},
-  "endpoints": {}
+  "runtimeBinding": "<allocation binding>"
 }
 ```
 
-The gateway backfills `endpoints` and flips `status` to `running` once the
-sandbox is reachable (LB IP assigned where applicable, session port accepting
-connections). Poll `GET /sandboxes/:id` until `status == "running"`.
+Server waits for both provider readiness and the Runtime link.
 
 ## List sandboxes
 
@@ -218,56 +134,9 @@ Returns `{"sandboxes":[ {sandbox}, ... ]}` newest first.
 
 ## Get a sandbox
 
-```
-GET /api/v1/sandboxes/:id
-```
-
-```json
-{
-  "id": "a1b2c3d4e5f6",
-  "name": "sbx-a1b2c3d4e5f6",
-  "status": "running",
-  "image": "universal-sandbox:local",
-  "workspaceDir": "/root/workspace",
-  "envKeys": ["ACP_BRIDGE_PASSWORD", "AGENT_PROVIDER", "GIT_REPOS", "ROOT_PASSWORD", "SANDBOX_INJECT", "SANDBOX_INJECT_HEADERS"],
-  "resources": {"cpuCores": 2, "memoryMB": 4096, "diskGi": 160},
-  "endpoints": {
-    "session": "10.0.0.21:8765",
-    "ide": "10.0.0.21:8744",
-    "ssh": "10.0.0.21:22",
-    "cdp": "10.88.0.12:9222",
-    "novnc": "10.88.0.12:6080",
-    "8765": "10.0.0.21:8765",
-    "8744": "10.0.0.21:8744",
-    "22": "10.0.0.21:22"
-  }
-}
-```
-
-`endpoints` carries friendly names and raw port keys. `session`/`ide`/`ssh`
-(and app ports) are **public** host or LB addresses. `cdp`/`novnc` are
-**internal** container IP or ClusterIP DNS (`<svc>.<ns>.svc.cluster.local`)
-for in-cluster Grasp only — not user-facing, not an external LB IP.
-
-Grasp's user `GetView` whitelist returns only `session`/`ide`/`ssh`.
-
-Create, Get and List return the saved `workspaceDir` and a sorted list of
-environment variable names in `envKeys`. Values, credentials and injection
-grants stay private. Changes to deployment defaults leave this path intact.
-
-The gateway requires the saved workload specification, environment and
-labels to be readable. Get and List return `500` if a requested record has
-invalid recovery data. Start, Stop, Reinstall and port publication validate
-the saved inputs before changing the workload. The gateway never recreates
-missing inputs from current defaults or container inspection. Explicit
-deletion remains available.
-
-Start and Reinstall check the saved resource limits against the current
-policy. A saved zero means unlimited. Docker permits this when the configured
-default for that resource is zero. Its maximum still applies to explicit
-requests. If both the default and maximum are positive, the gateway rejects
-a saved unlimited allocation before changing the workload. New creation
-defaults never replace saved limits.
+`GET /api/v1/sandboxes/:id` returns the current allocation, including its identity,
+labels, image, status, resources and Runtime binding. A running provider workload
+also needs its authenticated Runtime connection before it can accept requests.
 
 ## Lifecycle
 
@@ -304,7 +173,7 @@ identify obsolete keys while retaining the existing SSH grant and workspace
 path. `restoreEnv.WORKSPACE_DIR`, if supplied, must match the saved path.
 
 The environment update and accepted creation intent are saved together before
-the new workload starts. The original image, resources, ports, mounts and host
+the new workload starts. The original image, resources, mounts and host
 config bindings remain unchanged. Old URL-based `config` injection is cleared
 when fresh inputs are supplied so expired grants cannot overwrite the new
 injection. Values in `restoreEnv` take precedence over runtime URL and header settings. E2B snapshot
@@ -324,7 +193,7 @@ Authorization: Bearer <key>
 {"preserveData": true}
 ```
 
-Reinstall uses the saved ports, mounts and workspace. It ignores endpoint
+Reinstall uses the saved mounts and workspace. It ignores endpoint
 addresses cached from earlier runs. The request must contain one JSON object
 with exactly one boolean field, `preserveData`. An empty or invalid body,
 a duplicate key or an extra field returns `400 Bad Request` before any
@@ -338,18 +207,12 @@ workload or volume is changed.
 Host configuration mounts remain intact. On `202 Accepted`, poll
 `GET /api/v1/sandboxes/:id` until `running` or `error`.
 
-## Single-port lookup
-
-```
-GET /api/v1/sandboxes/:id/hosts/:port  ->  {"port":8744,"address":"10.0.0.21:8744"}
-```
-
 ## Status values
 
 | status     | meaning                                                    |
 |------------|------------------------------------------------------------|
 | `creating` | record persisted, resource provisioning / not yet ready    |
-| `running`  | ready; `endpoints` populated                               |
+| `running`  | provider workload running                               |
 | `stopped`  | recoverable metadata retained; workload released or paused |
 | `stopping` | save/release accepted; completion still unconfirmed         |
 | `deleting` | deletion pending; durable cleanup intent retained           |
@@ -413,18 +276,10 @@ cannot tell).
   / `lastState.terminated` across the sandbox's pods, or an evicted pod. Needs
   `list` on `pods` (already required by logs).
 
-## What the gateway does NOT do
+## Runtime services
 
-- No `exec` / file / terminal endpoints. Run commands and move files by
-  connecting directly to the sandbox **SSH (`22`)** or the WSP/1 session.
-- No reverse proxy for code-server, session, SSH, or app ports. Clients connect
-  to the returned **public** endpoint addresses directly.
-- CDP / noVNC are not an external data-plane. Users go through Grasp VNC
-  WebSocket proxies; the gateway does not terminate those WS paths.
-- No streaming / follow logs (`?follow=1` / SSE). Clients re-fetch on demand.
-- No previous-container / multi-container log fan-out (single `sandbox` container).
-- code-flow's former `/api/changes` is gone from the image; compute "changes"
-  by running `git` over a direct SSH/exec connection.
+File operations and terminal commands run through the Runtime SSH stream.
+Browser access to the desktop, IDE and previews is mediated by Grasp Server.
 
 ### Saved environment lifecycle
 
@@ -432,9 +287,8 @@ cannot tell).
 empty body defaults to 1). Grasp supplies `sandbox_backup.keep`. Before calling
 Stop on Docker or Kubernetes, the client must commit and verify its workspace
 archive: Stop deletes the container or Deployment/Pods/PVC and exclusive
-services/secrets. The gateway retains the sandbox record and original creation
-specification; Start recreates the workload under the same gateway ID. Returned
-ports may change. The client restores its archive before admitting user work.
+secrets. The gateway retains the sandbox record and original creation
+specification; Start recreates the workload under the same gateway ID. A fresh allocation receives a new binding. The client restores its archive before admitting user work.
 Docker host bind mounts are not removed. Kubernetes PV physical reclamation
 continues to follow the storage class / CSI policy.
 
@@ -452,8 +306,7 @@ cancellation removes the guest first and retries deletion of that base.
 Start prefers the original paused guest. Only a confirmed 404 permits recovery
 from the independent checkpoint committed by the latest save; it does not select
 an older checkpoint or an empty template. A replacement provider ID receives
-fresh traffic/envd credentials while retaining the gateway ID and local port
-bindings. Capture names, immutable IDs and pending operations survive gateway
+fresh traffic/envd credentials while retaining the gateway ID. Capture names, immutable IDs and pending operations survive gateway
 restarts. Ambiguous creates are reconciled before any retry; unresolved outcomes
 remain visible as pending work.
 

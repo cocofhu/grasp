@@ -2,15 +2,9 @@ package main
 
 import (
 	"context"
-	"encoding/json"
-	"errors"
 	"flag"
 	"fmt"
-	"io"
-	"net"
-	"net/http"
 	"os"
-	"strconv"
 	"time"
 
 	"sandbox-gateway/internal/api"
@@ -31,7 +25,7 @@ func main() {
 	logging.Init("sandbox-gateway")
 
 	configPath := flag.String("config", envOr("SBGW_CONFIG", defaultConfigPath(imageConfigPath)), "path to config YAML")
-	healthcheck := flag.Bool("healthcheck", false, "check the configured local gateway and exit without initializing its driver")
+	healthcheck := flag.Bool("healthcheck", false, "check the active Runner link and exit without initializing its driver")
 	flag.Parse()
 
 	cfg, err := config.Load(*configPath)
@@ -45,29 +39,12 @@ func main() {
 	if err != nil {
 		log.Fatal().Err(err).Msg("invalid runner configuration")
 	}
-	if pool.ID != "" {
-		cfg.Server.Listen = ""
-		if cfg.Driver == "e2b" {
-			log.Fatal().Msg("E2B requires the runner-enabled template")
-		}
-	}
-	if len(cfg.Auth.APIKeys) == 0 && !*healthcheck {
-		log.Warn().Msg("auth.apiKeys is empty; /api/v1 accepts unauthenticated requests and /api/v2 transport is disabled")
-	}
-	if *healthcheck && pool.ID != "" {
+	if *healthcheck {
 		if err := probeRunner(pool.ID); err != nil {
 			log.Fatal().Err(err).Msg("runner healthcheck failed")
 		}
 		return
 	}
-	if *healthcheck {
-		if err := checkGatewayHealth(context.Background(), cfg); err != nil {
-			_, _ = fmt.Fprintln(os.Stderr, "gateway healthcheck failed")
-			os.Exit(1)
-		}
-		return
-	}
-
 	log.Info().
 		Str("driver", cfg.Driver).
 		Str("db_driver", cfg.Database.Driver).
@@ -75,8 +52,7 @@ func main() {
 		Str("db_name", cfg.Database.Name).
 		Bool("db_dsn_set", cfg.Database.DSN != "").
 		Str("image", cfg.DefaultImage()).
-		Str("listen", cfg.Server.Listen).
-		Msg("gateway starting")
+		Msg("runner starting")
 
 	var stateDirs []string
 	if cfg.Driver == "e2b" {
@@ -102,9 +78,6 @@ func main() {
 	svc := service.New(drv, st, service.Config{
 		Pool:             pool,
 		Image:            cfg.DefaultImage(),
-		Ports:            cfg.Ports.Public(),
-		InternalPorts:    cfg.Ports.Internal(),
-		SessionPort:      cfg.Ports.Session,
 		FinalizeTimeout:  cfg.FinalizeTimeout(),
 		Resources:        cfg.ResourcePolicy(),
 		OrphanGCInterval: cfg.OrphanGCInterval(),
@@ -122,72 +95,10 @@ func main() {
 		go svc.RunOrphanGC(context.Background())
 	}
 
-	h := api.NewHandler(svc, cfg.Ports)
-	if pool.ID != "" {
-		if err := runPool(pool, api.NewControlRouter(h, cfg)); err != nil {
-			log.Fatal().Err(err).Msg("runner failed")
-		}
-		return
+	h := api.NewHandler(svc)
+	if err := runPool(pool, api.NewControlRouter(h, cfg)); err != nil {
+		log.Fatal().Err(err).Msg("runner failed")
 	}
-	r := api.NewRouter(h, cfg)
-	if err := r.Run(cfg.Server.Listen); err != nil {
-		log.Fatal().Err(err).Str("listen", cfg.Server.Listen).Msg("http server failed")
-	}
-}
-
-// checkGatewayHealth deliberately does not initialize a driver or open its
-// recovery journal. Compose can run it while the main process owns that lock
-// and is restoring private sandbox endpoints before opening the HTTP listener.
-func checkGatewayHealth(ctx context.Context, cfg *config.Config) error {
-	host, port, err := net.SplitHostPort(cfg.Server.Listen)
-	if err != nil {
-		return errors.New("invalid local gateway listener")
-	}
-	number, err := strconv.Atoi(port)
-	if err != nil || number < 1 || number > 65535 {
-		return errors.New("invalid local gateway listener port")
-	}
-	switch host {
-	case "", "0.0.0.0":
-		host = "127.0.0.1"
-	case "::":
-		host = "::1"
-	}
-	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
-	defer cancel()
-	transport := &http.Transport{Proxy: nil, DialContext: (&net.Dialer{Timeout: 3 * time.Second}).DialContext}
-	defer transport.CloseIdleConnections()
-	client := &http.Client{
-		Transport: transport,
-		Timeout:   3 * time.Second,
-		CheckRedirect: func(_ *http.Request, _ []*http.Request) error {
-			return http.ErrUseLastResponse
-		},
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+net.JoinHostPort(host, port)+"/healthz", nil)
-	if err != nil {
-		return errors.New("cannot construct local gateway healthcheck")
-	}
-	response, err := client.Do(req)
-	if err != nil {
-		return errors.New("local gateway healthcheck request failed")
-	}
-	defer func() { _ = response.Body.Close() }()
-	if response.StatusCode != http.StatusOK {
-		return errors.New("local gateway healthcheck status failed")
-	}
-	data, err := io.ReadAll(io.LimitReader(response.Body, 4097))
-	if err != nil || len(data) > 4096 {
-		return errors.New("local gateway healthcheck response is invalid")
-	}
-	var result struct {
-		Status string `json:"status"`
-		Driver string `json:"driver"`
-	}
-	if json.Unmarshal(data, &result) != nil || result.Status != "ok" || result.Driver != cfg.Driver {
-		return errors.New("local gateway healthcheck identity mismatch")
-	}
-	return nil
 }
 
 func buildDriver(cfg *config.Config, installationID string) (driver.Driver, error) {
@@ -195,11 +106,9 @@ func buildDriver(cfg *config.Config, installationID string) (driver.Driver, erro
 	switch cfg.Driver {
 	case "docker":
 		return dockerdriver.New(dockerdriver.Options{
-			BindIP:        cfg.Docker.BindIP,
-			Network:       cfg.Docker.Network,
-			NamePrefix:    prefix,
-			ShmSize:       cfg.Docker.ShmSize,
-			InternalPorts: cfg.Ports.Internal(),
+			Network:    cfg.Docker.Network,
+			NamePrefix: prefix,
+			ShmSize:    cfg.Docker.ShmSize,
 		}), nil
 	case "kubernetes":
 		return k8sdriver.New(k8sdriver.Options{
@@ -213,15 +122,12 @@ func buildDriver(cfg *config.Config, installationID string) (driver.Driver, erro
 			PVCAnnotations:     cfg.Kubernetes.PVCAnnotations,
 			ImagePullSecret:    cfg.Kubernetes.ImagePullSecret,
 			ImagePullPolicy:    cfg.Kubernetes.ImagePullPolicy,
-			EnableLoadBalancer: cfg.Kubernetes.EnableLoadBalancer,
 			CPUCores:           cfg.Kubernetes.Resources.Default.CPUCores,
 			MemoryMB:           cfg.Kubernetes.Resources.Default.MemoryMB,
 			CPURequestCores:    cfg.Kubernetes.CPURequestCores,
 			MemoryRequestMB:    cfg.Kubernetes.MemoryRequestMB,
 			CPURequestRatio:    cfg.Kubernetes.CPURequestRatio,
 			MemoryRequestRatio: cfg.Kubernetes.MemoryRequestRatio,
-			PublicPorts:        cfg.Ports.Public(),
-			InternalPorts:      cfg.Ports.Internal(),
 		})
 	case "e2b":
 		profiles := make([]e2bdriver.TemplateProfile, 0, len(cfg.E2B.Templates))

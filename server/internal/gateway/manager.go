@@ -74,7 +74,7 @@ type Manager struct {
 	hostKeys *hostKeyCache
 
 	// runtime is the sandbox runtime bundle every new sandbox fetches at
-	// start (GRASP_RUNTIME_URL) and running sandboxes get via EnsureRuntime.
+	// start (GRASP_RUNTIME_URL).
 	// Nil only in tests that do not exercise the bundle.
 	runtime *RuntimeBundle
 }
@@ -298,13 +298,13 @@ type Sandbox struct {
 	Image          string // gateway-reported image of the existing container
 	MemoryMB       int64  // gateway-resolved memory limit; 0 when not reported
 	Host           string // session endpoint host
-	Port           int    // session endpoint port (ACP bridge, 8765)
-	CodeServerPort int    // published code-server (ide) port (0 if none)
+	Port           int    // Server-local session adapter port
+	CodeServerPort int    // Server-local IDE adapter port (0 if none)
 	SSHHost        string // ssh endpoint host
 	SSHPort        int    // ssh endpoint port
 	WorkspaceDir   string // resolved WORKSPACE_DIR inside the sandbox
 	ConfigRoot     string // in-sandbox agent config root (e.g. /root/.cursor)
-	// Password is the sandbox token the acp-bridge (8765) requires
+	// Password is the sandbox token the session API requires
 	// (ACP_BRIDGE_PASSWORD). ACP() attaches it so the platform's client logs in
 	// before dialing /ws.
 	Password string
@@ -456,13 +456,12 @@ func (m *Manager) Create(ctx context.Context, spec Spec) (*Sandbox, error) {
 		Resources:    withDefaultMemory(spec.Resources),
 	}
 	var runtimeData []byte
-	var runtimeMan RuntimeManifest
 	if m.runtime != nil {
-		data, man, err := m.runtime.Current()
+		data, _, err := m.runtime.Current()
 		if err != nil {
 			return nil, err
 		}
-		runtimeData, runtimeMan = data, man
+		runtimeData = data
 	}
 	// Pre-start inject: pack the Git catalog (+ ConfigHome) into SANDBOX_INJECT
 	// and the runtime bundle into GRASP_RUNTIME_URL. The catalog must land
@@ -496,9 +495,6 @@ func (m *Manager) Create(ctx context.Context, spec Spec) (*Sandbox, error) {
 		return nil, err
 	}
 	sb.ConfigRoot = configRoot
-	if runtimeData != nil {
-		m.runtime.noteInstalled(sb.ID, runtimeMan.Version)
-	}
 	// Carry the acp-bridge secret so ACP() / WaitForACPReady can log in.
 	sb.Password = bridgePassword
 	// Do NOT Delete inject bundles here. WaitRunning can return before
@@ -646,17 +642,10 @@ func (m *Manager) prepareMultiInject(configHome, configRoot string, gitCredentia
 // When a per-sandbox token lookup is configured, the handle's password is that
 // token so a later data-plane dial can recover a key mismatch.
 func (m *Manager) Attach(ctx context.Context, id string) (*Sandbox, error) {
-	return m.attach(ctx, id, "", true)
+	return m.attach(ctx, id, "")
 }
 
-// AttachNoEnsure is Attach without the runtime bundle update. Use it for a
-// sandbox whose agent turn may still be running or awaiting collection: the
-// update restarts an idle bridge and drops its session and event log.
-func (m *Manager) AttachNoEnsure(ctx context.Context, id string) (*Sandbox, error) {
-	return m.attach(ctx, id, "", false)
-}
-
-func (m *Manager) attach(ctx context.Context, id, token string, ensure bool) (*Sandbox, error) {
+func (m *Manager) attach(ctx context.Context, id, token string) (*Sandbox, error) {
 	if m.gw == nil {
 		return nil, fmt.Errorf("no gateway client")
 	}
@@ -676,9 +665,6 @@ func (m *Manager) attach(ctx context.Context, id, token string, ensure bool) (*S
 	} else if m.dataPlanePassword != nil {
 		out.Password = m.dataPlanePassword(out.ID)
 	}
-	if ensure {
-		m.ensureRuntimeAsync(out)
-	}
 	return out, nil
 }
 
@@ -687,7 +673,6 @@ func (m *Manager) DestroyByName(ctx context.Context, id string) error {
 	if m.gw == nil || strings.TrimSpace(id) == "" {
 		return nil
 	}
-	m.runtime.forget(id)
 	if err := m.gw.Destroy(ctx, id); err != nil {
 		return err
 	}
@@ -810,16 +795,14 @@ func (m *Manager) ListStatuses(ctx context.Context) (map[string]string, error) {
 // using the caller-supplied sandbox token as the SSH password when the
 // persistent public key is not accepted. Caller must Close the terminal.
 func (m *Manager) ExecPTYWithToken(ctx context.Context, id, token string, command []string) (*SSHTerminal, error) {
-	sb, err := m.attach(ctx, id, token, true)
+	sb, err := m.attach(ctx, id, token)
 	if err != nil {
 		return nil, err
 	}
 	return sb.creds().openTerminal(ctx, command)
 }
 
-// ContainerIP returns the reachable host of the sandbox's session endpoint.
-// (Under the docker driver this is the loopback bind address; app ports are
-// resolved separately via HostForPort.)
+// ContainerIP returns the host of the current local session adapter.
 func (m *Manager) ContainerIP(ctx context.Context, id string) (string, error) {
 	sb, err := m.gw.Get(ctx, id)
 	if err != nil {
@@ -840,8 +823,7 @@ func (m *Manager) ConnectionID(id string) (string, error) {
 	return m.gw.ConnectionID(id)
 }
 
-// HostForPort resolves the reachable "host:port" address for an in-sandbox
-// container port (e.g. an app's 3000/5173) via the gateway. Empty when absent.
+// HostForPort resolves a Runtime application through its Server-local adapter.
 func (m *Manager) HostForPort(ctx context.Context, id string, port int) (string, error) {
 	if m.gw == nil {
 		return "", fmt.Errorf("no gateway client")
@@ -850,48 +832,10 @@ func (m *Manager) HostForPort(ctx context.Context, id string, port int) (string,
 	if err != nil {
 		return "", err
 	}
-	if m.gw.guests != nil {
-		return m.gw.applicationEndpoint(sb, port)
-	}
-	if addr := sb.Endpoint(fmt.Sprintf("%d", port)); addr != "" {
-		return addr, nil
-	}
-	// Fall back to the gateway host-resolution endpoint for ports not yet in
-	// the cached endpoints map.
-	var out struct {
-		Address string `json:"address"`
-	}
-	if err := m.gw.do(ctx, "GET", fmt.Sprintf("/api/v1/sandboxes/%s/hosts/%d", id, port), nil, &out); err != nil {
-		return "", err
-	}
-	return m.gw.endpointForPort(ctx, id, port, out.Address)
+	return m.gw.services.Application(ctx, sb, port)
 }
 
-// PublishPort asks the gateway to expose an extra public port (k8s Service mapping).
-func (m *Manager) PublishPort(ctx context.Context, id string, port int) (string, error) {
-	if m.gw == nil {
-		return "", fmt.Errorf("no gateway client")
-	}
-	if strings.TrimSpace(id) == "" || port <= 0 {
-		return "", fmt.Errorf("invalid sandbox or port")
-	}
-	var out struct {
-		Address string `json:"address"`
-	}
-	if m.gw.guests != nil {
-		return m.HostForPort(ctx, id, port)
-	}
-	body := map[string]int{"port": port}
-	if err := m.gw.do(ctx, "POST", fmt.Sprintf("/api/v1/sandboxes/%s/ports", id), body, &out); err != nil {
-		return "", err
-	}
-	return m.gw.endpointForPort(ctx, id, port, out.Address)
-}
-
-// EndpointAddr returns the gateway-published reachable "host:port" for a named
-// endpoint key (session / ide / ssh / …). Prefer this for IDE/ACP reverse
-// proxies so dial targets track gateway endpoints rather than hard-coded
-// 127.0.0.1:<persistedPort>.
+// EndpointAddr resolves a named service on the current Runtime allocation.
 func (m *Manager) EndpointAddr(ctx context.Context, id, key string) (string, error) {
 	if m.gw == nil {
 		return "", fmt.Errorf("no gateway client")

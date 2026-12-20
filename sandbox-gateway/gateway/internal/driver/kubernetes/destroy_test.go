@@ -19,14 +19,12 @@ import (
 func TestDestroyPropagatesResourceCleanupFailuresAndRetries(t *testing.T) {
 	for _, tc := range []struct{ resource, name string }{
 		{"deployments", "sbx-cleanup"},
-		{"services", "sbx-cleanup"},
-		{"services", "sbx-cleanup-lb"},
 		{"secrets", "sbx-cleanup-env"},
 		{"persistentvolumeclaims", "sbx-cleanup-data"},
 	} {
 		t.Run(tc.name+"-"+tc.resource, func(t *testing.T) {
-			drv := testDriver(t, true)
-			if _, err := drv.Create(t.Context(), driver.Spec{ID: "cleanup", Image: "image", Ports: []int{8765}, Env: map[string]string{"TEST": "1"}}); err != nil {
+			drv := testDriver(t)
+			if _, err := drv.Create(t.Context(), driver.Spec{ID: "cleanup", Image: "image", Env: map[string]string{"TEST": "1"}}); err != nil {
 				t.Fatal(err)
 			}
 			client := drv.cs.(*fake.Clientset)
@@ -67,7 +65,7 @@ func TestDestroyPropagatesResourceCleanupFailuresAndRetries(t *testing.T) {
 }
 
 func TestDestroyWaitsForPVCDeletionInsteadOfOnlyAcceptingDeleteRequest(t *testing.T) {
-	drv := testDriver(t, false)
+	drv := testDriver(t)
 	if _, err := drv.Create(t.Context(), driver.Spec{ID: "finalizing", Image: "image"}); err != nil {
 		t.Fatal(err)
 	}
@@ -94,7 +92,7 @@ func TestDestroyWaitsForPVCDeletionInsteadOfOnlyAcceptingDeleteRequest(t *testin
 }
 
 func TestDestroyWaitsForOwnedPodReleaseAndIgnoresOtherSandboxes(t *testing.T) {
-	drv := testDriver(t, false)
+	drv := testDriver(t)
 	if _, err := drv.Create(t.Context(), driver.Spec{ID: "pod-cleanup", Image: "image"}); err != nil {
 		t.Fatal(err)
 	}

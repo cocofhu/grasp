@@ -287,15 +287,16 @@ Grasp **不填写 `image`，内存覆盖保持 `sandbox_memory_mb: 0`**。这样
 GRASP_CONFIG=/absolute/private/grasp.yaml
 E2B_GATEWAY_CONFIG=/absolute/private/gateway.e2b.yaml
 E2B_API_KEY=replace-with-provider-key
-SANDBOX_GATEWAY_API_KEY=replace-with-shared-gateway-key
+GRASP_RUNNER_SECRET=replace-with-random-32-byte-secret
+GRASP_RUNNER_SERVERS=https://grasp.example.com
 GRASP_SECRETS_KEY=replace-with-stable-encryption-key
 GRASP_PUBLIC_ADVERTISE=https://grasp.example.com
 GRASP_MCP_ADVERTISE=https://grasp.example.com
 ```
 
-在 gateway YAML 填好实际 `apiURL`、`sandboxURL` 和模板。Compose 可通过 `E2B_API_URL` / `E2B_SANDBOX_URL` / `E2B_DIALECT` 覆盖文件中的对应值；不设时保留 YAML。上述两个 key 用途不同：`E2B_API_KEY` 用于 gateway 调用 provider，`SANDBOX_GATEWAY_API_KEY` 是 Grasp 和 gateway 共享的鉴权 key。加密密钥的生成见 [Grasp 配置示例](../../../server/config.example.yaml)。不要提交部署文件或密钥。
+在 gateway YAML 填好实际 `apiURL`、`sandboxURL` 和模板。Compose 可通过 `E2B_API_URL` / `E2B_SANDBOX_URL` / `E2B_DIALECT` 覆盖文件中的对应值；不设时保留 YAML。上述两个 key 用途不同：`E2B_API_KEY` 用于 gateway 调用 provider，`GRASP_RUNNER_SECRET` 是 Grasp 和 gateway 共享的鉴权 key。加密密钥的生成见 [Grasp 配置示例](../../../server/config.example.yaml)。不要提交部署文件或密钥。
 
-Compose 固定使用 host network，网关监听 `127.0.0.1:8899`，Grasp 使用 `direct` transport 和 private endpoints。`GRASP_PORT` 默认 `8080`，`GRASP_GATEWAY_PORT` 默认 `8899`，`GRASP_DATA_DIR` 默认 `./data`。`/data/e2b` 与两个服务的数据库由命名卷持久化。沙箱模板只由网关的 `e2b.defaultTemplate` / `e2b.templates` 决定。`GRASP_SANDBOX_MEMORY_MB` 仅作为可选显式覆盖。
+Runner 和项目沙箱均需通过 HTTPS 与 WebSocket 访问 `GRASP_RUNNER_SERVERS`。
 
 ```bash
 docker compose --env-file /absolute/private/grasp-e2b.env -f compose.e2b.yaml config --quiet
@@ -313,7 +314,7 @@ Grasp 就绪后，使用相同的 Compose 环境文件和配置文件，执行 `
 
 `e2b-gateway-data` 保存 Gateway DB 和 `/data/e2b` 私有恢复记录。`e2b-server-data` 保存 Grasp DB。恢复记录包含连接 private guest 所需的 envd、traffic 和 relay 凭据，目录权限是 `0700`、记录是 `0600`，须作为凭据备份与保护。不要公开挂载、提交到仓库、输出内容，或用 `docker compose down -v` 删除后期待恢复。Gateway 重启会恢复同一批 loopback 端口。端口被其他进程占用时会报错。恢复卷与两个数据库应一并保留。
 
-gateway 恢复 guest、连接凭据和本地端口，Grasp 保留原沙箱记录。等待人工的 workflow 可以释放空闲环境，回复时先恢复最新成功状态再继续；不会因为空闲策略改变工作流的 `waiting_human` 状态。内存快照不等于网络连接快照，终端、模型请求和 Agent 控制连接仍需重建，不承诺正在进行的网络请求无缝继续。
+gateway 恢复 guest、连接凭据和 Runtime 绑定，Grasp 保留原沙箱记录。等待人工的 workflow 可以释放空闲环境，回复时先恢复最新成功状态再继续；不会因为空闲策略改变工作流的 `waiting_human` 状态。内存快照不等于网络连接快照，终端、模型请求和 Agent 控制连接仍需重建，不承诺正在进行的网络请求无缝继续。
 
 Grasp 的空闲回收与手动「停止环境」使用同一条保存流程，E2B 不另做文件备份。`sandbox.idle_ttl_minutes`（默认 360，从模型回合结束开始计时）只对 E2B 生效，Docker/K8s 不因空闲回收；`sandbox.max_sandboxes`（默认 15）和 `sandbox_backup.keep`（默认 1）继续作用于所有用途/后端。唯一的 E2B 专用项是 `sandbox.memory_trim_*`：模型回合结束 10 分钟后，Grasp 在 guest 内清理页面缓存并整理内存碎片，让 balloon 的空闲页上报把整块内存还给主机大页池；它不停止 guest，也不影响进程内存。详见 [生命周期说明](../../../docs/content/help/sandbox-lifecycle.md)。
 

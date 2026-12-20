@@ -113,16 +113,6 @@ func corsMiddleware() gin.HandlerFunc {
 	}
 }
 
-// Serve 启动 HTTP；收到 SIGINT/SIGTERM 时优雅关闭（关闭监听并等待已有请求，含 WebSocket 连接）。
-func Serve(addr string, e *gin.Engine) error {
-	ln, err := net.Listen("tcp", addr)
-	if err != nil {
-		return fmt.Errorf("listen on %s: %w", addr, err)
-	}
-
-	return serve(ln, e)
-}
-
 func serve(ln net.Listener, e *gin.Engine) error {
 	srv := &http.Server{
 		Handler: e,

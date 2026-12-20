@@ -61,7 +61,6 @@
     "previewexpose": {
       "definition": "internal/previewexpose/api",
       "providers": [
-        "internal/previewexpose/provider/direct",
         "internal/previewexpose/provider/none",
         "internal/previewexpose/provider/subdomain"
       ],

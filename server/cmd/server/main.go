@@ -148,9 +148,10 @@ func main() {
 		}
 		http.Error(w, "starting", http.StatusServiceUnavailable)
 	}))}
-	if cfg.Sandbox.UsesRunner() {
-		serveHTTP(srv, port)
+	if err := sbxGateway.ServeMachineTLS(srv, cfg.Server); err != nil {
+		log.Fatal().Err(err).Msg("start machine link HTTPS")
 	}
+	serveHTTP(srv, port)
 	waitSandboxGatewayReady(cfg, sbxGateway)
 	go logSandboxGatewayEnvironment(sbxGateway)
 
@@ -191,7 +192,7 @@ func main() {
 	// Shared ConfigHome .tgz registry for gateway config.bundleUrl inject
 	// (startup.sh extracts before agent start). Served at /sandbox-inject/:id.
 	injectStore := gateway.NewBundleStore()
-	// Grasp's in-sandbox runtime (scripts + backend + preview-inject), served
+	// Grasp's in-sandbox runtime (scripts + backend), served
 	// to new sandboxes at start and pushed to running ones (EnsureRuntime).
 	runtimeBundle := gateway.NewRuntimeBundle(cfg.SandboxRuntimeBundle())
 	if _, _, err := runtimeBundle.Current(); err != nil {
@@ -317,8 +318,8 @@ func main() {
 		SSHKeyFile:        sshKeyPath,
 		DataPlanePassword: sandboxrecords.NewRecords(db).DataPlanePassword,
 	})
-	log.Info().Str("default_gateway", cfg.Sandbox.DefaultGateway).
-		Int("gateways", len(cfg.Sandbox.Gateways)).Msg("sandbox connections configured")
+	log.Info().Str("default_runner", cfg.Sandbox.DefaultRunner).
+		Int("runners", len(cfg.Sandbox.Runners)).Msg("sandbox connections configured")
 	trimIdle, trimEvery, trimCache := cfg.SandboxMemoryTrim()
 	sbxSvc := resident.New(db, sbxMgr, agentSvc, host, resident.Options{
 		MCPEndpoint:          cfg.Server.MCPAdvertise,
@@ -410,8 +411,7 @@ func main() {
 	log.Info().Int("max_tabs", cfg.Browser.MaxTabs).Msg("in-sandbox vnc preview enabled")
 
 	previewSvc := preview.New(db, sbxMgr, preview.Options{
-		ServerProxy: cfg.Sandbox.UsesRunner(),
-		Agents:      agentSvc, Sessions: conversation.NewRecords(db),
+		Agents: agentSvc, Sessions: conversation.NewRecords(db),
 		ShowDesktopURL: browserSvc.ShowURL,
 	})
 	previewSvc.Start()
@@ -432,7 +432,6 @@ func main() {
 	host.SetPreviewStore(previewSvc)
 	host.SetPreviewSandboxOps(previewSvc)
 	host.SetPreviewBaseURL(cfg.Server.PublicAdvertise)
-	host.SetPreviewProxyHardening(cfg.Sandbox.PreviewProxyHardening())
 	host.SetPreviewExposePolicy(previewExposePolicy)
 
 	notificationSvc := notification.New(db, conversation.NewRecords(db))
@@ -451,12 +450,8 @@ func main() {
 	onboardingModels := onboarding.NewModelSelection(modelConfigurationSvc, modelConnectionSvc.ResolveConfiguration)
 	authHTTP := authhttp.NewHTTP(authModule.Ports)
 	authHTTP.Start()
-	var pageHarness handlers.PageHarness
-	if cfg.Sandbox.UsesRunner() {
-		pageHarness = handlers.PreviewPicker
-	}
 	h := &handlers.Handlers{
-		PageHarness: pageHarness,
+		PageHarness: handlers.PreviewPicker,
 		Ping: func(ctx context.Context) error {
 			sqlDB, err := db.DB()
 			if err != nil {
@@ -544,9 +539,7 @@ func main() {
 		Str("config_path", cfgPath).Msg("approving server starting")
 
 	app.Store(&public)
-	if !cfg.Sandbox.UsesRunner() {
-		serveHTTP(srv, port)
-	}
+
 	// Resume cold residents only after their bootstrap/MCP URLs are reachable.
 	// Retry pending chat releases after restart and on each recovery sweep.
 	conversationRecovery := conversationops.NewRecoveryProcess(sbxSvc, func() {
@@ -645,28 +638,10 @@ func serveHTTP(srv *http.Server, port string) {
 }
 
 func waitSandboxGatewayReady(cfg *config.Config, gw *gateway.GatewayClient) {
-	if cfg.Sandbox.UsesGatewayTransport() || cfg.Sandbox.UsesRunner() {
-		log.Info().Msg("waiting for sandbox gateway transport readiness")
-		ctx, cancel := context.WithTimeout(context.Background(), cfg.SandboxCreateTimeout())
-		err := gw.WaitTransportReady(ctx)
-		cancel()
-		if err != nil {
-			log.Fatal().Err(err).Msg("sandbox gateway transport not ready; startup reconciliation skipped")
-		}
-		return
-	}
-	if !cfg.Sandbox.PrivateEndpoints {
-		return
-	}
-	// E2B restores private endpoints before the gateway starts listening.
-	// Wait before starting the engine: startup reconciliation must never
-	// mistake an unavailable gateway for destroyed provider guests.
-	log.Info().Msg("waiting for private sandbox gateway readiness")
 	ctx, cancel := context.WithTimeout(context.Background(), cfg.SandboxCreateTimeout())
-	err := gw.WaitReady(ctx, "e2b")
-	cancel()
-	if err != nil {
-		log.Fatal().Err(err).Msg("private sandbox gateway not ready; startup reconciliation skipped")
+	defer cancel()
+	if err := gw.WaitTransportReady(ctx); err != nil {
+		log.Fatal().Err(err).Msg("runner unavailable before startup reconciliation")
 	}
 }
 

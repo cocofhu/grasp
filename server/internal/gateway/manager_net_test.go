@@ -8,8 +8,6 @@ import (
 func TestManagerNetworkHelpers(t *testing.T) {
 	gw, fg := newInlineGW(t)
 	fg.seed("net-1", "running")
-	// Seed a numeric app-port endpoint so HostForPort hits the endpoints map
-	// before the /hosts/ API (not implemented on inlineGW).
 	fg.mu.Lock()
 	if rec := fg.recs["net-1"]; rec != nil {
 		eps := map[string]string{
@@ -72,12 +70,11 @@ func TestManagerNetworkHelpers(t *testing.T) {
 		t.Fatal("nil gw Logs should error")
 	}
 
-	// HostForPort falls back to /hosts/:port when numeric endpoint is absent.
 	gw3, fg3 := newInlineGW(t)
 	fg3.seed("net-2", "running")
 	m3 := NewManager(gw3, ManagerOptions{InstallationID: testInstallationID, WorkspaceDir: "/root/workspace"})
 	addr2, err := m3.HostForPort(ctx, localID("net-2"), 5173)
 	if err != nil || addr2 != "127.0.0.1:5173" {
-		t.Fatalf("hosts fallback: %q %v", addr2, err)
+		t.Fatalf("application service: %q %v", addr2, err)
 	}
 }

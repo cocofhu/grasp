@@ -1,9 +1,16 @@
-package previewinject
+package previewrouting
 
 import (
 	"strings"
 	"testing"
 )
+
+func InjectHTML(doc []byte, src string) []byte {
+	if strings.TrimSpace(src) == "" {
+		src = ScriptPath
+	}
+	return scanHTML(doc, "").rewrite(doc, src, previewCSP{})
+}
 
 const scriptURL = "http://app.example/preview-pick.js"
 
@@ -89,7 +96,7 @@ func TestRewriteHTMLOnlyChangesCSPMetaElements(t *testing.T) {
 	}
 	meta := `<META data-note="a > b" HTTP-EQUIV=content-security&#45;policy content="style-src 'self'; object-src 'none'">`
 	in := []byte("<head>" + strings.Join(unchanged, "") + meta + "</head><body></body>")
-	csp := newPreviewCSP(ScriptPath, "http://127.0.0.1:3000", "", "test-nonce")
+	csp := newPreviewCSP("http://127.0.0.1:3000", "", "test-nonce")
 	got := string(scanHTML(in, "").rewrite(in, ScriptPath, csp))
 	for _, value := range unchanged {
 		if !strings.Contains(got, value) {

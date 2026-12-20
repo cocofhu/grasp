@@ -6,19 +6,20 @@
 package sandboxtest
 
 import (
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/gateway"
-	"github.com/cocofhu/grasp/internal/previewexpose"
 )
 
 const managedLabel = "grasp.managed"
@@ -44,6 +45,7 @@ type record struct {
 // FakeGateway is an httptest-backed stand-in for the sandbox-gateway. Zero
 // value is not usable; construct with New.
 type FakeGateway struct {
+	Busy   func() bool
 	Server *httptest.Server
 
 	mu   sync.Mutex
@@ -68,12 +70,10 @@ type FakeGateway struct {
 	// FailStartTimes makes the next N POST /sandboxes/:id/start calls return 500.
 	FailStartTimes int
 	// Driver is reported by GET /healthz (empty -> "docker").
-	Driver gateway.Driver
-	// RequirePublishedPort makes host resolution return 404 for unmapped ports.
-	RequirePublishedPort bool
-	BeforeCreate         func()
-	OnStart              func(gateway.GWStartOptions)
-	OnStop               func()
+	Driver       gateway.Driver
+	BeforeCreate func()
+	OnStart      func(gateway.GWStartOptions)
+	OnStop       func()
 
 	ListCalls int // number of GET /sandboxes (list) calls served
 }
@@ -89,16 +89,46 @@ func New(t *testing.T) *FakeGateway {
 
 // Client returns a gateway client wired to this fake (no auth).
 func (fg *FakeGateway) Client() *gateway.GatewayClient {
-	return Client(fg.Server.URL, "")
+	return gateway.NewRunnerClient("local", "", fixtureControl(fg.Server.URL), &fixtureServices{owner: fg})
 }
 
-// Client builds a named direct connection for gateway integration tests.
+// Client attaches the test control handler to a synthetic service directory.
 func Client(url, key string) *gateway.GatewayClient {
-	cli, err := gateway.NewConfiguredGatewayClient(config.SandboxConfig{Gateways: []config.GatewayConnectionConfig{{ID: "local", URL: url, APIKey: key, Transport: previewexpose.TransportDirect}}})
+	f := &fixtureServices{}
+	return gateway.NewRunnerClient("local", key, fixtureControl(url), f)
+}
+
+type fixtureControl string
+
+func (base fixtureControl) RoundTrip(req *http.Request) (*http.Response, error) {
+	r := req.Clone(req.Context())
+	u, err := url.Parse(string(base))
 	if err != nil {
-		panic(err)
+		return nil, err
 	}
-	return cli
+	r.URL.Scheme = u.Scheme
+	r.URL.Host = u.Host
+	r.Host = u.Host
+	return http.DefaultTransport.RoundTrip(r)
+}
+
+type fixtureServices struct{ owner *FakeGateway }
+
+func (f *fixtureServices) Resolve(sb *gateway.GWSandbox, _ string) (*gateway.GWSandbox, error) {
+	return sb, nil
+}
+func (f *fixtureServices) Activity(context.Context, string) (bool, error) {
+	return f.owner != nil && f.owner.Busy != nil && f.owner.Busy(), nil
+}
+func (f *fixtureServices) Application(ctx context.Context, sb *gateway.GWSandbox, port int) (string, error) {
+	if a := sb.Endpoint(strconv.Itoa(port)); a != "" {
+		return a, nil
+	}
+	if sb.Endpoints["restrict"] != "" {
+		return "", fmt.Errorf("unregistered application")
+	}
+	return "127.0.0.1:" + strconv.Itoa(port), nil
+
 }
 
 // LocalID is the sandbox identifier stored by Grasp for a test gateway record.
@@ -152,11 +182,12 @@ func (fg *FakeGateway) sshPort() int {
 }
 
 func (fg *FakeGateway) endpointsFor() map[string]string {
-	return map[string]string{
+	eps := map[string]string{
 		"session": fmt.Sprintf("127.0.0.1:%d", fg.acpPort()),
 		"ide":     fmt.Sprintf("127.0.0.1:%d", fg.acpPort()+1),
 		"ssh":     fmt.Sprintf("127.0.0.1:%d", fg.sshPort()),
 	}
+	return eps
 }
 
 // SetStatus registers/updates a sandbox by id with a gateway-vocab status
@@ -210,6 +241,11 @@ func (fg *FakeGateway) Has(id string) bool {
 }
 
 // Seed registers a running sandbox by id (convenience for SetStatus(id,"running")).
+func (fg *FakeGateway) SeedSession(id, addr string) {
+	fg.Seed(id)
+	fg.SetEndpoints(id, map[string]string{"session": addr})
+}
+
 func (fg *FakeGateway) Seed(id string) { fg.SetStatus(id, "running") }
 
 // SetLogs sets canned PID1 logs returned by GET /sandboxes/:id/logs.
@@ -242,8 +278,7 @@ func (fg *FakeGateway) SetEndpoints(id string, endpoints map[string]string) {
 
 func (fg *FakeGateway) handle(w http.ResponseWriter, r *http.Request) {
 	parts := strings.Split(strings.Trim(strings.TrimPrefix(r.URL.Path, "/api/v1/sandboxes"), "/"), "/")
-	// parts: [] for collection, [id], [id, "status"], [id, "stop"|"start"],
-	// [id, "hosts", port].
+	// parts: [] for collection, [id], [id, "status"], [id, "stop"|"start"].
 	switch {
 	case r.URL.Path == "/healthz" && r.Method == http.MethodGet:
 		fg.mu.Lock()
@@ -269,8 +304,6 @@ func (fg *FakeGateway) handle(w http.ResponseWriter, r *http.Request) {
 		fg.stopStart(w, r, parts[0], sandboxRoute(parts[1]))
 	case len(parts) == 2 && sandboxRoute(parts[1]) == routeLogs && r.Method == http.MethodGet:
 		fg.logs(w, parts[0])
-	case len(parts) == 3 && sandboxRoute(parts[1]) == routeHosts && r.Method == http.MethodGet:
-		fg.hostForPort(w, parts[0], parts[2])
 	default:
 		http.NotFound(w, r)
 	}
@@ -437,21 +470,6 @@ func (fg *FakeGateway) stopStart(w http.ResponseWriter, r *http.Request, id stri
 	}
 	fg.mu.Unlock()
 	w.WriteHeader(http.StatusOK)
-}
-
-func (fg *FakeGateway) hostForPort(w http.ResponseWriter, id, port string) {
-	fg.mu.Lock()
-	rec := fg.recs[id]
-	addr := "127.0.0.1:" + port
-	if rec != nil && fg.RequirePublishedPort {
-		addr = rec.endpoints[port]
-	}
-	fg.mu.Unlock()
-	if rec == nil || addr == "" {
-		http.Error(w, "not found", http.StatusNotFound)
-		return
-	}
-	writeJSON(w, map[string]string{"address": addr})
 }
 
 func (fg *FakeGateway) logs(w http.ResponseWriter, id string) {
