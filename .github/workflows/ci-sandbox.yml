@@ -11,6 +11,7 @@ on:
     branches: [main]
     paths:
       - "sandbox-gateway/sandbox/**"
+      - "sandbox-gateway/link/**"
       - "sandbox-gateway/scripts/**"
       - "scripts/build-sandbox-runtime.sh"
       - "server/Dockerfile"
@@ -23,6 +24,7 @@ on:
   pull_request:
     paths:
       - "sandbox-gateway/sandbox/**"
+      - "sandbox-gateway/link/**"
       - "sandbox-gateway/scripts/**"
       - "scripts/build-sandbox-runtime.sh"
       - "server/Dockerfile"

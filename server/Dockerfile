@@ -9,6 +9,7 @@
 # --- 构建时选择 ---
 FROM golang:1.26-bookworm AS feature-selection
 WORKDIR /src/server
+COPY sandbox-gateway/link/ /src/sandbox-gateway/link/
 ENV GOPROXY=https://goproxy.cn,direct \
     GOSUMDB=sum.golang.google.cn
 ARG GRASP_PLUGINS=plugins.yaml
@@ -65,6 +66,7 @@ FROM golang:1.26-bookworm AS sandbox-runtime
 WORKDIR /src
 ENV GOPROXY=https://goproxy.cn,direct \
     GOSUMDB=sum.golang.google.cn
+COPY sandbox-gateway/link/ /src/sandbox-gateway/link/
 COPY sandbox-gateway/sandbox/go.mod sandbox-gateway/sandbox/go.sum sandbox-gateway/sandbox/
 RUN cd sandbox-gateway/sandbox && go mod download
 COPY sandbox-gateway/sandbox/ sandbox-gateway/sandbox/
@@ -78,6 +80,7 @@ COPY --from=sandbox-runtime /out/sandbox-runtime.tgz /
 # --- Go 构建 ---
 FROM golang:1.26-bookworm AS build
 WORKDIR /src/server
+COPY sandbox-gateway/link/ /src/sandbox-gateway/link/
 # 国内直连 proxy.golang.org / sum.golang.org 易超时(与 Dockerfile.dev 一致),
 # 走七牛 goproxy.cn + Google 中国区校验和镜像。
 ENV GOPROXY=https://goproxy.cn,direct \

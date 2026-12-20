@@ -27,7 +27,11 @@ var gatewayIDPattern = regexp.MustCompile(`^[a-z][a-z0-9-]{0,31}$`)
 // preview-api proxy should enforce generation binding, injector upstream
 // verification, and provider header stripping.
 func (s SandboxConfig) PreviewProxyHardening() bool {
-	return s.PrivateEndpoints || s.UsesGatewayTransport()
+	return s.PrivateEndpoints || s.UsesGatewayTransport() || s.UsesRunner()
+}
+
+func (s SandboxConfig) UsesRunner() bool {
+	return len(s.Gateways) > 0 && s.Gateways[0].Transport == previewexpose.TransportRunner
 }
 
 func (s SandboxConfig) UsesGatewayTransport() bool {
@@ -55,6 +59,12 @@ func (s SandboxConfig) ValidateGateways() error {
 		if err := validateGatewayConnection(g.ID, g.URL, g.Transport, g.APIKey, g.APIKeyEnv); err != nil {
 			return err
 		}
+		if (g.Transport == previewexpose.TransportRunner) != s.UsesRunner() {
+			return fmt.Errorf("runner pools require a dedicated installation")
+		}
+		if g.Transport == previewexpose.TransportRunner {
+			continue
+		}
 		u := strings.TrimRight(g.URL, "/")
 		if urls[u] {
 			return fmt.Errorf("sandbox.gateways: duplicate URL for %q", g.ID)
@@ -68,6 +78,12 @@ func (s SandboxConfig) ValidateGateways() error {
 }
 
 func validateGatewayConnection(id, rawURL string, transport previewexpose.GatewayTransport, key, keyEnv string) error {
+	if transport == previewexpose.TransportRunner {
+		if rawURL != "" || (key == "") == (keyEnv == "") || strings.ContainsAny(key, "\r\n\t ") {
+			return fmt.Errorf("runner %q requires one credential and no server-side URL", id)
+		}
+		return nil
+	}
 	u, err := url.Parse(rawURL)
 	if err != nil || u.Host == "" || !previewexpose.HTTPScheme(u.Scheme).Valid() || u.User != nil || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" {
 		return fmt.Errorf("sandbox gateway %q requires an HTTP(S) URL without credentials, query or fragment", id)

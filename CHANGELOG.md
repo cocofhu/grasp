@@ -4,6 +4,8 @@ All notable public-release changes are documented here.
 
 ## Unreleased
 
+- 新增独立部署的 Runner 试验模式。资源管理和项目服务分别回连 Grasp。SSH 按连接启动，Web IDE 使用 Unix 套接字。该模式面向 Docker 和 Kubernetes 测试环境，暂不支持 E2B。
+
 - 修复 SSH 转发在等待客户端确认时卡住，或关闭连接时丢失最后一段输入的问题。
 
 - 预览代理只访问当前注册的沙箱端口。未注册的端口返回 404，无法解析当前地址时返回 503，避免访问已分配给其他实例的旧地址。

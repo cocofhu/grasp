@@ -18,4 +18,5 @@ const (
 	TransportUnset   GatewayTransport = ""
 	TransportDirect  GatewayTransport = "direct"
 	TransportGateway GatewayTransport = "gateway"
+	TransportRunner  GatewayTransport = "runner"
 )

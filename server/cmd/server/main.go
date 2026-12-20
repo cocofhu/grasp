@@ -139,6 +139,18 @@ func main() {
 	defer func() { _ = sbxGateway.Close() }()
 	gatewayTimers := sbxGateway.ConnectionTimers()
 	gatewayTimers.Start()
+	port := strconv.Itoa(cfg.Server.Port)
+	var app atomic.Pointer[http.Handler]
+	srv := &http.Server{Handler: sbxGateway.WithMachineLinks(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		if h := app.Load(); h != nil {
+			(*h).ServeHTTP(w, req)
+			return
+		}
+		http.Error(w, "starting", http.StatusServiceUnavailable)
+	}))}
+	if cfg.Sandbox.UsesRunner() {
+		serveHTTP(srv, port)
+	}
 	waitSandboxGatewayReady(cfg, sbxGateway)
 	go logSandboxGatewayEnvironment(sbxGateway)
 
@@ -398,7 +410,8 @@ func main() {
 	log.Info().Int("max_tabs", cfg.Browser.MaxTabs).Msg("in-sandbox vnc preview enabled")
 
 	previewSvc := preview.New(db, sbxMgr, preview.Options{
-		Agents: agentSvc, Sessions: conversation.NewRecords(db),
+		ServerProxy: cfg.Sandbox.UsesRunner(),
+		Agents:      agentSvc, Sessions: conversation.NewRecords(db),
 		ShowDesktopURL: browserSvc.ShowURL,
 	})
 	previewSvc.Start()
@@ -438,7 +451,12 @@ func main() {
 	onboardingModels := onboarding.NewModelSelection(modelConfigurationSvc, modelConnectionSvc.ResolveConfiguration)
 	authHTTP := authhttp.NewHTTP(authModule.Ports)
 	authHTTP.Start()
+	var pageHarness handlers.PageHarness
+	if cfg.Sandbox.UsesRunner() {
+		pageHarness = handlers.PreviewPicker
+	}
 	h := &handlers.Handlers{
+		PageHarness: pageHarness,
 		Ping: func(ctx context.Context) error {
 			sqlDB, err := db.DB()
 			if err != nil {
@@ -515,27 +533,20 @@ func main() {
 	h.SSHGateway = sshGatewayInfo
 	h.Start()
 	r := router.New(h, config.GetConfig)
-	port := strconv.Itoa(cfg.Server.Port)
-	addr := ":" + port
-	ln, err := net.Listen("tcp", addr)
-	if err != nil {
-		log.Fatal().Err(err).Str("addr", addr).Msg("listen failed")
-	}
 	if err := plugins.Start(context.Background()); err != nil {
 		log.Fatal().Err(err).Msg("start feature plugins")
 	}
-	srv := &http.Server{Handler: r}
+	var public http.Handler = r
 	// Agent MCP clients hold a tool-list SSE stream open for the whole run.
 	srv.RegisterOnShutdown(host.CloseToolStreams)
 
 	log.Info().Str("port", port).
 		Str("config_path", cfgPath).Msg("approving server starting")
 
-	go func() {
-		if err := srv.Serve(ln); err != nil && err != http.ErrServerClosed {
-			log.Fatal().Err(err).Msg("server exited")
-		}
-	}()
+	app.Store(&public)
+	if !cfg.Sandbox.UsesRunner() {
+		serveHTTP(srv, port)
+	}
 	// Resume cold residents only after their bootstrap/MCP URLs are reachable.
 	// Retry pending chat releases after restart and on each recovery sweep.
 	conversationRecovery := conversationops.NewRecoveryProcess(sbxSvc, func() {
@@ -621,10 +632,20 @@ func secretsKeyFallback(cfg *config.Config) string {
 	return key
 }
 
-// logSandboxGatewayEnvironment reports the image the gateway owns, since it is
-// no longer part of the Grasp configuration. Failure is informational only.
+func serveHTTP(srv *http.Server, port string) {
+	ln, err := net.Listen("tcp", ":"+port)
+	if err != nil {
+		log.Fatal().Err(err).Str("port", port).Msg("listen failed")
+	}
+	go func() {
+		if err := srv.Serve(ln); err != nil && err != http.ErrServerClosed {
+			log.Fatal().Err(err).Msg("server exited")
+		}
+	}()
+}
+
 func waitSandboxGatewayReady(cfg *config.Config, gw *gateway.GatewayClient) {
-	if cfg.Sandbox.UsesGatewayTransport() {
+	if cfg.Sandbox.UsesGatewayTransport() || cfg.Sandbox.UsesRunner() {
 		log.Info().Msg("waiting for sandbox gateway transport readiness")
 		ctx, cancel := context.WithTimeout(context.Background(), cfg.SandboxCreateTimeout())
 		err := gw.WaitTransportReady(ctx)
@@ -649,6 +670,8 @@ func waitSandboxGatewayReady(cfg *config.Config, gw *gateway.GatewayClient) {
 	}
 }
 
+// logSandboxGatewayEnvironment reports the image the gateway owns, since it is
+// no longer part of the Grasp configuration. Failure is informational only.
 func logSandboxGatewayEnvironment(gw *gateway.GatewayClient) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()

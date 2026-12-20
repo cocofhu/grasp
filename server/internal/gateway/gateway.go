@@ -14,6 +14,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/cocofhu/grasp/link"
 	"github.com/rs/zerolog/log"
 
 	"github.com/cocofhu/grasp/internal/models"
@@ -25,6 +26,8 @@ import (
 // transport uses the published endpoints. Gateway transport adapts
 // them to private local listeners backed by authenticated gateway TCP channels.
 type GatewayClient struct {
+	control          *link.Registry
+	guests           *link.Registry
 	baseURL          string // e.g. http://127.0.0.1:8899
 	apiKey           string // Authorization: Bearer <key>; empty = no auth header
 	http             *http.Client
@@ -74,17 +77,18 @@ func (g *GatewayClient) BaseURL() string { return g.baseURL }
 // Endpoints maps both named keys (session/ide/ssh/cdp/novnc) and raw port
 // numbers ("8765", "3000", …) to a reachable "host:port" address.
 type GWSandbox struct {
-	ID           string                      `json:"id"`
-	Name         string                      `json:"name"`
-	Status       models.SandboxGatewayStatus `json:"status"`
-	Image        string                      `json:"image"`
-	Namespace    string                      `json:"namespace,omitempty"`
-	Error        string                      `json:"error,omitempty"`
-	Endpoints    map[string]string           `json:"endpoints"`
-	Labels       map[string]string           `json:"labels,omitempty"`
-	Resources    *GWResources                `json:"resources,omitempty"`
-	EnvKeys      []string                    `json:"envKeys,omitempty"`
-	WorkspaceDir string                      `json:"workspaceDir,omitempty"`
+	RuntimeBinding string                      `json:"runtimeBinding,omitempty"`
+	ID             string                      `json:"id"`
+	Name           string                      `json:"name"`
+	Status         models.SandboxGatewayStatus `json:"status"`
+	Image          string                      `json:"image"`
+	Namespace      string                      `json:"namespace,omitempty"`
+	Error          string                      `json:"error,omitempty"`
+	Endpoints      map[string]string           `json:"endpoints"`
+	Labels         map[string]string           `json:"labels,omitempty"`
+	Resources      *GWResources                `json:"resources,omitempty"`
+	EnvKeys        []string                    `json:"envKeys,omitempty"`
+	WorkspaceDir   string                      `json:"workspaceDir,omitempty"`
 }
 
 // GWResources is the optional per-sandbox resource limit block on create/get.
@@ -254,7 +258,13 @@ func (g *GatewayClient) Destroy(ctx context.Context, id string) error {
 // Stop saves and releases a sandbox by gateway id, retaining up to keep restore
 // points. It does not expose or require a provider-private durability receipt.
 func (g *GatewayClient) Stop(ctx context.Context, id string, keep int) error {
-	return g.do(ctx, http.MethodPost, "/api/v1/sandboxes/"+id+"/stop", map[string]int{"backupKeep": keep}, nil)
+	if err := g.do(ctx, http.MethodPost, "/api/v1/sandboxes/"+id+"/stop", map[string]int{"backupKeep": keep}, nil); err != nil {
+		return err
+	}
+	if client, native, err := g.resolveID(id); err == nil && client.guests != nil {
+		client.bridge.remove(native)
+	}
+	return nil
 }
 
 // Start (re)starts a stopped sandbox.
@@ -285,6 +295,15 @@ func (g *GatewayClient) LiveStatus(ctx context.Context, id string) (string, erro
 	}
 	if err := g.do(ctx, http.MethodGet, "/api/v1/sandboxes/"+id+"/status", nil, &out); err != nil {
 		return "", err
+	}
+	if g.guests != nil && out.Status == string(models.SandboxGatewayRunning) {
+		sb, err := g.Get(ctx, id)
+		if err != nil {
+			return "", err
+		}
+		if sb.Status != models.SandboxGatewayRunning {
+			return "", link.ErrOffline
+		}
 	}
 	return out.Status, nil
 }

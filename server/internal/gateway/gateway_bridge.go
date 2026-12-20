@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/cocofhu/grasp/link"
 	"github.com/gorilla/websocket"
 	"github.com/rs/zerolog/log"
 
@@ -44,6 +45,7 @@ type gatewayListener struct {
 	listener net.Listener
 	cancel   context.CancelFunc
 	nativeID string
+	binding  string
 }
 
 func newGatewayBridge(client *GatewayClient, tickers *shutdown.Tickers) *gatewayBridge {
@@ -75,7 +77,11 @@ func (b *gatewayBridge) info(ctx context.Context) (*GatewayInfo, error) {
 }
 
 func (b *gatewayBridge) endpoint(nativeID string, port int) (string, error) {
-	key := nativeID + "/" + strconv.Itoa(port)
+	return b.listen(nativeID, port, "", link.Target{})
+}
+
+func (b *gatewayBridge) listen(nativeID string, port int, binding string, t link.Target) (string, error) {
+	key := nativeID + "/" + binding + "/" + strconv.Itoa(int(t.Service)) + "/" + strconv.Itoa(port)
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if b.closed {
@@ -89,13 +95,13 @@ func (b *gatewayBridge) endpoint(nativeID string, port int) (string, error) {
 		return "", err
 	}
 	ctx, cancel := context.WithCancel(b.ctx)
-	b.listeners[key] = &gatewayListener{listener: ln, cancel: cancel, nativeID: nativeID}
+	b.listeners[key] = &gatewayListener{listener: ln, cancel: cancel, nativeID: nativeID, binding: binding}
 	b.wg.Add(1)
-	go b.accept(ctx, ln, nativeID, port)
+	go b.accept(ctx, ln, nativeID, port, binding, t)
 	return ln.Addr().String(), nil
 }
 
-func (b *gatewayBridge) accept(ctx context.Context, ln net.Listener, nativeID string, port int) {
+func (b *gatewayBridge) accept(ctx context.Context, ln net.Listener, nativeID string, port int, binding string, t link.Target) {
 	defer b.wg.Done()
 	for {
 		tcp, err := ln.Accept()
@@ -113,6 +119,14 @@ func (b *gatewayBridge) accept(ctx context.Context, ln net.Listener, nativeID st
 		go func() {
 			defer b.wg.Done()
 			defer func() { _ = tcp.Close() }()
+			if b.client.guests != nil {
+				stream, err := b.client.guests.Request(ctx, binding, t)
+				if err == nil {
+					defer func() { _ = stream.Close() }()
+					link.Relay(ctx, stream, tcp)
+				}
+				return
+			}
 			ws, err := b.dial(ctx, nativeID, port)
 			if err != nil {
 				if ctx.Err() == nil {
@@ -156,6 +170,9 @@ func (b *gatewayBridge) remove(nativeID string) {
 	defer b.mu.Unlock()
 	for key, ln := range b.listeners {
 		if ln.nativeID == nativeID {
+			if ln.binding != "" {
+				b.client.guests.Disconnect(ln.binding)
+			}
 			ln.cancel()
 			_ = ln.listener.Close()
 			delete(b.listeners, key)

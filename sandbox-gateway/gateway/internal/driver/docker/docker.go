@@ -104,8 +104,10 @@ func (d *Driver) containerName(id string) string { return d.namePrefix + id }
 
 func (d *Driver) Create(ctx context.Context, spec driver.Spec) (*driver.Handle, error) {
 	name := d.containerName(spec.ID)
-	if err := d.applyPreviewDirect(&spec); err != nil {
-		return nil, err
+	if !spec.Runtime {
+		if err := d.applyPreviewDirect(&spec); err != nil {
+			return nil, err
+		}
 	}
 
 	// --privileged is required for the sandbox image's inner dockerd (DinD).
@@ -179,6 +181,9 @@ func (d *Driver) Create(ctx context.Context, spec driver.Spec) (*driver.Handle, 
 		return nil, fmt.Errorf("docker run: %w", err)
 	}
 
+	if spec.Runtime {
+		return &driver.Handle{ID: spec.ID, Name: name, Status: driver.StatusRunning}, nil
+	}
 	eps, err := d.endpoints(ctx, name, spec.Ports, d.internalPortsFor(spec))
 	if err != nil {
 		logging.WarnErr(d.destroyByName(context.Background(), name, true), "docker create rollback destroy", map[string]any{

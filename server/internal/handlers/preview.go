@@ -117,7 +117,7 @@ func (h *Handlers) PreviewProxy(c *gin.Context) {
 
 	proxy := httputil.NewSingleHostReverseProxy(target)
 	proxy.FlushInterval = 100 * time.Millisecond
-	rewritePreview := rewritePreviewResponse(prefix, previewStorageShim)
+	rewritePreview := h.previewRewriter(prefix)
 	upstreamPath := c.Param("path")
 	proxy.ModifyResponse = func(resp *http.Response) error {
 		if private {

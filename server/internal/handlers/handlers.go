@@ -56,6 +56,7 @@ type Handlers struct {
 	Conversation     ports.Conversation
 	ConversationRefs ports.ConversationReferences
 	Preview          previewapi.Access
+	PageHarness      PageHarness
 
 	Issues              previewapi.Feedback
 	Notifications       notificationapi.Service

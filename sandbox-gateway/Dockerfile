@@ -3,7 +3,8 @@
 # The universal sandbox image is built separately from sandbox/Dockerfile.
 
 FROM golang:1.26-bookworm AS build
-WORKDIR /src
+WORKDIR /src/gateway
+COPY link/ /src/link/
 
 # 国内 Go 模块代理
 ENV GOPROXY=https://goproxy.cn,direct \

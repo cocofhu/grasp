@@ -57,6 +57,8 @@ sandbox:
   # E2B 的 defaultTemplate / templates）；Grasp 通过 GET /api/v1/capabilities 读取。
   # 每个网关都有唯一且稳定的 ID。多网关时必须指定 default_gateway。
   # 连接变更后重启 Grasp，新默认值只对新建沙箱生效。
+  # 独立 Runner 测试部署使用 transport: runner 和 api_key_env，删除 url。
+  # 详见 sandbox-gateway/RUNNER.md。请勿与其他连接方式混用。
   gateways:
     - id: local
       url: http://127.0.0.1:8899

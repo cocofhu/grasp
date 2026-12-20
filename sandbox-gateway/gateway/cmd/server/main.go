@@ -41,8 +41,24 @@ func main() {
 	if *configPath == "" && !*healthcheck {
 		log.Warn().Str("driver", cfg.Driver).Msg("no config file; using built-in backend defaults and SBGW_* environment")
 	}
+	pool, err := runnerConfig(cfg)
+	if err != nil {
+		log.Fatal().Err(err).Msg("invalid runner configuration")
+	}
+	if pool.ID != "" {
+		cfg.Server.Listen = ""
+		if cfg.Driver == "e2b" {
+			log.Fatal().Msg("E2B requires the runner-enabled template")
+		}
+	}
 	if len(cfg.Auth.APIKeys) == 0 && !*healthcheck {
 		log.Warn().Msg("auth.apiKeys is empty; /api/v1 accepts unauthenticated requests and /api/v2 transport is disabled")
+	}
+	if *healthcheck && pool.ID != "" {
+		if err := probeRunner(pool.ID); err != nil {
+			log.Fatal().Err(err).Msg("runner healthcheck failed")
+		}
+		return
 	}
 	if *healthcheck {
 		if err := checkGatewayHealth(context.Background(), cfg); err != nil {
@@ -79,8 +95,12 @@ func main() {
 		log.Fatal().Err(err).Str("driver", cfg.Driver).Msg("build driver failed")
 	}
 	st := store.New(db)
+	if err := pool.ValidateStore(context.Background(), st); err != nil {
+		log.Fatal().Err(err).Msg("pool does not own this database")
+	}
 
 	svc := service.New(drv, st, service.Config{
+		Pool:             pool,
 		Image:            cfg.DefaultImage(),
 		Ports:            cfg.Ports.Public(),
 		InternalPorts:    cfg.Ports.Internal(),
@@ -103,6 +123,12 @@ func main() {
 	}
 
 	h := api.NewHandler(svc, cfg.Ports)
+	if pool.ID != "" {
+		if err := runPool(pool, api.NewControlRouter(h, cfg)); err != nil {
+			log.Fatal().Err(err).Msg("runner failed")
+		}
+		return
+	}
 	r := api.NewRouter(h, cfg)
 	if err := r.Run(cfg.Server.Listen); err != nil {
 		log.Fatal().Err(err).Str("listen", cfg.Server.Listen).Msg("http server failed")

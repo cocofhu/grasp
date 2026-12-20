@@ -1,6 +1,15 @@
 #!/bin/bash
 set -e
 
+# Keep the allocation key out of setup subprocesses, child services and saved env.
+if [[ -v GRASP_RUNTIME_INSTANCE || -v GRASP_RUNTIME_KEY || -v GRASP_RUNTIME_SERVERS ]]; then
+    : "${GRASP_RUNTIME_INSTANCE:?}" "${GRASP_RUNTIME_KEY:?}" "${GRASP_RUNTIME_SERVERS:?}" "${GRASP_RUNNER_ID:?}"
+    export -n GRASP_RUNTIME_KEY
+    unset PREVIEW_DIRECT
+    mkdir -p /run/sshd /run/grasp-runtime
+    touch /run/grasp-runtime/outbound
+fi
+
 # 统一通用沙箱启动脚本。整合两份来源：
 #   - 运行环境（DinD + SSH + code-server）来自 ~/sandbox
 #   - 多托管商 git 凭据路由 + 多仓库 PULL（GIT_REPOS）+ 多后端 backend（ACP 桥接）来自 code-flow
@@ -541,7 +550,7 @@ fi
 # 配置 code-server：密码登录（默认 ROOT_PASSWORD）
 mkdir -p /root/.config/code-server
 cat > /root/.config/code-server/config.yaml <<EOF
-bind-addr: 0.0.0.0:${CODE_SERVER_PORT}
+${GRASP_RUNTIME_INSTANCE:+# }bind-addr: 0.0.0.0:${CODE_SERVER_PORT}
 auth: password
 password: ${PASSWORD}
 cert: false
@@ -624,7 +633,11 @@ fi
 configure_sshd_password_policy
 # Some imported templates already have sshd running. Reload that daemon so the
 # policy also takes effect there; a start alone would keep its old settings.
-if service ssh status >/dev/null 2>&1; then
+if [[ -n "${GRASP_RUNTIME_INSTANCE:-}" ]]; then
+    if service ssh status >/dev/null 2>&1; then service ssh stop; fi
+    ssh-keygen -A
+    /usr/sbin/sshd -t
+elif service ssh status >/dev/null 2>&1; then
     service ssh reload
 else
     service ssh start
@@ -647,6 +660,11 @@ GRASP_RUNTIME_RUN_DIR="${GRASP_RUNTIME_RUN_DIR:-/run/grasp-runtime}"
 _services="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/services.sh"
 mkdir -p "$GRASP_RUNTIME_RUN_DIR"
 chmod 700 "$GRASP_RUNTIME_RUN_DIR"
+if [[ -n "${GRASP_RUNTIME_INSTANCE:-}" ]]; then
+  cd "$WORKSPACE_DIR"
+  export GRASP_RUNTIME_KEY
+  exec "${GRASP_RUNTIME_BIN_DIR:-/usr/local/bin}/backend" -gin-mode release -web "${GRASP_RUNTIME_SHARE_DIR:-/usr/local/share/backend}/web"
+fi
 (
   umask 077
   for _v in $(compgen -e); do

@@ -132,3 +132,29 @@ func TestIsRootAbsolute(t *testing.T) {
 		}
 	}
 }
+
+func TestServerPreviewHarness(t *testing.T) {
+	for _, enabled := range []bool{false, true} {
+		h := &Handlers{}
+		if enabled {
+			h.PageHarness = PreviewPicker
+		}
+		r := htmlResponse(`<html><head></head><body><img src="/app.png"></body></html>`)
+		if err := h.previewRewriter("/preview/s/3000/")(r); err != nil {
+			t.Fatal(err)
+		}
+		data, err := io.ReadAll(r.Body)
+		if err != nil || strings.Contains(string(data), PreviewPicker()) != enabled || !strings.Contains(string(data), `src="/preview/s/3000/app.png"`) {
+			t.Fatal("unexpected preview markup", err)
+		}
+		r = htmlResponse("app()")
+		r.Header.Set("Content-Type", "application/javascript")
+		if err := h.previewRewriter("/preview/s/3000/")(r); err != nil {
+			t.Fatal(err)
+		}
+		data, err = io.ReadAll(r.Body)
+		if err != nil || string(data) != "app()" {
+			t.Fatal("asset modified")
+		}
+	}
+}

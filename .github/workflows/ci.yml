@@ -96,6 +96,7 @@ jobs:
         with:
           filters: |
             server:
+              - "sandbox-gateway/link/**"
               - "server/**"
               - "plugins/**"
               - "plugins*.yaml"
@@ -103,12 +104,15 @@ jobs:
               - "web/src/data/**"
               - ".github/workflows/ci.yml"
             gateway:
+              - "sandbox-gateway/link/**"
               - "sandbox-gateway/gateway/**"
               - ".github/workflows/ci.yml"
             sandbox:
+              - "sandbox-gateway/link/**"
               - "sandbox-gateway/sandbox/**"
               - ".github/workflows/ci.yml"
             server_image:
+              - "sandbox-gateway/link/**"
               - "server/**"
               - "plugins/**"
               - "plugins*.yaml"
@@ -138,6 +142,7 @@ jobs:
           - {name: plugin-reference, dir: plugins/reference/server, key: server}
           - {name: plugin-workspace-changes, dir: plugins/workspace-changes/server, key: server}
           - {name: gateway, dir: sandbox-gateway/gateway, key: gateway}
+          - {name: link, dir: sandbox-gateway/link, key: gateway}
           - {name: sandbox, dir: sandbox-gateway/sandbox, key: sandbox}
     defaults:
       run:
@@ -194,6 +199,7 @@ jobs:
           - {name: server-rest, dir: server, key: server, pkgs: "REST"}
           - {name: plugins, dir: plugins, key: server, pkgs: "PLUGINS", sum: "plugins/*/server/go.sum"}
           - {name: gateway, dir: sandbox-gateway/gateway, key: gateway, pkgs: "./..."}
+          - {name: link, dir: sandbox-gateway/link, key: gateway, pkgs: "./..."}
           - {name: sandbox, dir: sandbox-gateway/sandbox, key: sandbox, pkgs: "./..."}
     defaults:
       run:

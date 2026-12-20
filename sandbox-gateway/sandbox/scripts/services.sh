@@ -7,6 +7,10 @@
 # Usage: services.sh <start|stop|restart|status> <backend|preview-inject|memory-cap> [--if-idle]
 # Exit:  0 ok · 1 failed · 2 usage · 3 backend busy (with --if-idle; retry later)
 set -u
+if [[ -e /run/grasp-runtime/outbound && "${2:-}" != memory-cap ]]; then
+  echo "Runtime owns project services" >&2
+  exit 1
+fi
 
 RUN_DIR="${GRASP_RUNTIME_RUN_DIR:-/run/grasp-runtime}"
 ENV_FILE="$RUN_DIR/env"

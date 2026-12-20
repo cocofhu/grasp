@@ -9,10 +9,13 @@ import (
 
 	"backend/internal/auth"
 	"backend/internal/config"
+	"backend/internal/daemon"
 	"backend/internal/logging"
 	"backend/internal/projectchat"
 	"backend/internal/router"
 	"backend/internal/service"
+
+	"github.com/cocofhu/grasp/link"
 
 	"github.com/gin-gonic/gin"
 	zlog "github.com/rs/zerolog/log"
@@ -101,6 +104,18 @@ func main() {
 		closeRuntime = deps.Chats.Close
 	}
 	engine := router.New(deps)
+	if _, ok := os.LookupEnv(link.RuntimeInstanceEnv); ok {
+		activity := deps.Chats.RuntimeActivity
+		if deps.Project != nil {
+			activity = deps.Project.RuntimeActivity
+		}
+		err = daemon.Run(engine, activity)
+		closeRuntime()
+		if err != nil {
+			zlog.Fatal().Err(err).Msg("project runtime stopped")
+		}
+		return
+	}
 	zlog.Info().Str("listen", cfg.ListenAddr).Msg("acp-bridge listening")
 	err = router.Serve(cfg.ListenAddr, engine)
 	closeRuntime()

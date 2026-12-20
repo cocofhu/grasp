@@ -41,6 +41,7 @@ type lbWaiter interface {
 
 // Config tunes the service orchestration.
 type Config struct {
+	Pool          Pool
 	Image         string
 	Ports         []int // public ports to publish (gateway ports.Public())
 	InternalPorts []int // cdp/novnc — cluster/container network only
@@ -163,6 +164,12 @@ func (s *SandboxService) Create(_ context.Context, req CreateRequest) (*models.S
 	// pod recreate must re-seed the same config. Without this, injection would
 	// only survive the very first pod (Config lives in-memory on the request).
 	env := mergeEnv(req.Env, configInjectEnv(req.Config))
+	if env == nil {
+		env = map[string]string{}
+	}
+	if err := s.cfg.Pool.attach(id, env, req.Labels); err != nil {
+		return nil, err
+	}
 	if _, supplied := env["WORKSPACE_DIR"]; supplied {
 		env["WORKSPACE_DIR"] = workspace
 	}
@@ -179,6 +186,11 @@ func (s *SandboxService) Create(_ context.Context, req CreateRequest) (*models.S
 		ID: id, Image: image, Env: env, Ports: ports, InternalPorts: s.cfg.InternalPorts,
 		WorkspaceDir: workspace, Mounts: req.Mounts, Config: req.Config, Labels: req.Labels,
 		Resources: driver.Resources{CPUCores: cpu, MemoryMB: mem, DiskGi: disk},
+	}
+	if s.cfg.Pool.ID != "" {
+		spec.Runtime = true
+		spec.Ports = nil
+		spec.InternalPorts = nil
 	}
 	if err := saveSpec(sb, spec); err != nil {
 		return nil, err
@@ -311,6 +323,10 @@ func (s *SandboxService) finalize(id string) {
 	ctx, cancel := context.WithTimeout(context.Background(), s.cfg.FinalizeTimeout)
 	defer cancel()
 
+	if s.cfg.Pool.ID != "" {
+		s.finalizeRuntime(ctx, id)
+		return
+	}
 	// For LB-backed drivers, wait for the external IP first.
 	if w, ok := s.drv.(lbWaiter); ok {
 		if _, err := w.WaitLoadBalancerIP(ctx, id, s.cfg.FinalizeTimeout); err != nil {
@@ -410,6 +426,12 @@ func (s *SandboxService) Reinstall(ctx context.Context, id string, preserveData 
 	spec, err := s.specForStart(sb)
 	if err != nil {
 		return err
+	}
+	if spec.Runtime {
+		if err := s.cfg.Pool.attach(id, spec.Env, spec.Labels); err != nil {
+			return err
+		}
+		sb.SetEnv(spec.Env)
 	}
 	sb.Status, sb.Error = models.StatusCreating, ""
 	attempt := s.beginProvisioning(id)
@@ -787,6 +809,13 @@ func (s *SandboxService) reconcileOne(ctx context.Context, id string) {
 	st, err := s.drv.Status(ctx, sb.ID)
 	if err != nil {
 		log.Warn().Err(err).Str("sandbox_id", sb.ID).Msg("reconcile: driver status failed")
+		return
+	}
+	if s.cfg.Pool.ID != "" {
+		s.syncObservedStatus(sb, st)
+		if st == driver.StatusRunning && (sb.Status == models.StatusCreating || sb.Status == models.StatusPulling) {
+			s.finalizeRuntime(ctx, sb.ID)
+		}
 		return
 	}
 	switch st {

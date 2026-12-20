@@ -7,6 +7,8 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/cocofhu/grasp/link"
+
 	"sandbox-gateway/internal/driver"
 	"sandbox-gateway/internal/models"
 )
@@ -35,7 +37,14 @@ func cleanWorkspaceDir(dir string) (string, error) {
 func matchesRecord(sb *models.Sandbox, spec driver.Spec) bool {
 	resources := driver.Resources{CPUCores: sb.CPUCores, MemoryMB: sb.MemoryMB, DiskGi: sb.DiskGi}
 	return spec.ID != "" && spec.ID == sb.ID && spec.Image != "" && spec.Image == sb.Image &&
-		spec.Resources == resources && len(spec.Ports) > 0
+		spec.Resources == resources && validSurface(spec)
+}
+
+func validSurface(spec driver.Spec) bool {
+	if spec.Runtime {
+		return len(spec.Ports) == 0 && len(spec.InternalPorts) == 0
+	}
+	return len(spec.Ports) > 0
 }
 
 func saveSpec(sb *models.Sandbox, spec driver.Spec) error {
@@ -69,6 +78,9 @@ func loadSpec(sb *models.Sandbox) (driver.Spec, error) {
 	if err != nil {
 		return driver.Spec{}, errInvalidSpec
 	}
+	if spec.Runtime && (binding(spec.Env) == "" || spec.Env[link.RuntimeInstanceEnv] != spec.ID || spec.Env[link.PoolEnv] != spec.Labels["grasp.gateway.id"] || spec.Env[link.RuntimeServersEnv] == "") {
+		return driver.Spec{}, errInvalidSpec
+	}
 	if workspace, supplied := spec.Env["WORKSPACE_DIR"]; supplied && workspace != dir {
 		return driver.Spec{}, errInvalidSpec
 	}
@@ -80,6 +92,9 @@ func (s *SandboxService) specForStart(sb *models.Sandbox) (driver.Spec, error) {
 	if err != nil {
 		return driver.Spec{}, err
 	}
+	if spec.Runtime != (s.cfg.Pool.ID != "") || spec.Runtime && spec.Env[link.PoolEnv] != s.cfg.Pool.ID {
+		return driver.Spec{}, errInvalidSpec
+	}
 	if err := s.cfg.Resources.ValidateSaved(sb.Image, sb.CPUCores, sb.MemoryMB, sb.DiskGi); err != nil {
 		return driver.Spec{}, err
 	}
@@ -89,9 +104,10 @@ func (s *SandboxService) specForStart(sb *models.Sandbox) (driver.Spec, error) {
 // RecoveryMetadata exposes the saved workspace and labels without exposing
 // credentials from the environment or the configuration bundle.
 type RecoveryMetadata struct {
-	WorkspaceDir string
-	Labels       map[string]string
-	EnvKeys      []string
+	RuntimeBinding string
+	WorkspaceDir   string
+	Labels         map[string]string
+	EnvKeys        []string
 }
 
 // SavedMetadata reads the same validated specification used by lifecycle operations.
@@ -105,5 +121,5 @@ func SavedMetadata(sb *models.Sandbox) (RecoveryMetadata, error) {
 		keys = append(keys, key)
 	}
 	sort.Strings(keys)
-	return RecoveryMetadata{WorkspaceDir: spec.WorkspaceDir, Labels: spec.Labels, EnvKeys: keys}, nil
+	return RecoveryMetadata{RuntimeBinding: binding(spec.Env), WorkspaceDir: spec.WorkspaceDir, Labels: spec.Labels, EnvKeys: keys}, nil
 }

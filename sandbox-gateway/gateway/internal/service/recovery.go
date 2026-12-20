@@ -92,6 +92,9 @@ func (s *SandboxService) StartPrepared(ctx context.Context, id string, opts driv
 		if err := applyColdRestoreOptions(&spec, opts); err != nil {
 			return err
 		}
+		if err := s.cfg.Pool.attach(id, spec.Env, spec.Labels); err != nil {
+			return err
+		}
 		sb.SetEnv(spec.Env)
 		if err := saveSpec(sb, spec); err != nil {
 			return err

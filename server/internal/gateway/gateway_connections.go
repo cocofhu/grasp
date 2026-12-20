@@ -43,20 +43,9 @@ func NewConfiguredGatewayClient(cfg config.SandboxConfig) (*GatewayClient, error
 	}
 	clients := make(map[string]*GatewayClient, len(cfg.Gateways))
 	for _, entry := range cfg.Gateways {
-		key := entry.APIKey
-		if entry.APIKeyEnv != "" {
-			key = os.Getenv(entry.APIKeyEnv)
-			if strings.TrimSpace(key) == "" {
-				return nil, fmt.Errorf("sandbox gateway %q API key environment variable is empty", entry.ID)
-			}
-		}
-		if strings.ContainsAny(key, "\r\n") {
-			return nil, fmt.Errorf("sandbox gateway %q API key is not a valid header value", entry.ID)
-		}
-		child := newConnection(entry.URL, key)
-		child.id, child.transport, child.profile = entry.ID, entry.Transport, entry.Profile
-		if child.transport == previewexpose.TransportUnset {
-			child.transport = previewexpose.TransportGateway
+		child, err := configuredConnection(entry, clients)
+		if err != nil {
+			return nil, err
 		}
 		clients[entry.ID] = child
 	}
@@ -70,11 +59,35 @@ func NewConfiguredGatewayClient(cfg config.SandboxConfig) (*GatewayClient, error
 		if client.transport == previewexpose.TransportGateway || client.profile != "" {
 			client.http.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 		}
-		if client.transport == previewexpose.TransportGateway {
+		if client.transport == previewexpose.TransportGateway || client.control != nil {
 			client.bridge = newGatewayBridge(client, &g.connectionTimers.ticks)
 		}
 	}
 	return g, nil
+}
+
+func configuredConnection(entry config.GatewayConnectionConfig, clients map[string]*GatewayClient) (*GatewayClient, error) {
+	key := entry.APIKey
+	if entry.APIKeyEnv != "" {
+		key = os.Getenv(entry.APIKeyEnv)
+		if strings.TrimSpace(key) == "" {
+			return nil, fmt.Errorf("sandbox gateway %q API key environment variable is empty", entry.ID)
+		}
+	}
+	if strings.ContainsAny(key, "\r\n") {
+		return nil, fmt.Errorf("sandbox gateway %q API key is not a valid header value", entry.ID)
+	}
+	child := newConnection(entry.URL, key)
+	child.id, child.transport, child.profile = entry.ID, entry.Transport, entry.Profile
+	if child.transport == previewexpose.TransportUnset {
+		child.transport = previewexpose.TransportGateway
+	}
+	if entry.Transport == previewexpose.TransportRunner {
+		if err := child.configureRunner(clients); err != nil {
+			return nil, err
+		}
+	}
+	return child, nil
 }
 
 func (g *GatewayClient) connections() []*GatewayClient {
@@ -96,6 +109,10 @@ func (g *GatewayClient) Close() error {
 			client.bridge.close()
 		}
 		client.http.CloseIdleConnections()
+		if client.control != nil {
+			client.control.Close()
+			client.guests.Close()
+		}
 	}
 	g.connectionTimers.Stop()
 	return nil
@@ -145,7 +162,7 @@ func (g *GatewayClient) routePath(path string) (*GatewayClient, string, error) {
 }
 
 func (g *GatewayClient) prepareCreate(ctx context.Context, req *GWCreateRequest) error {
-	if g.bridge != nil {
+	if g.bridge != nil && g.control == nil {
 		info, err := g.bridge.info(ctx)
 		if err != nil {
 			return err
@@ -197,6 +214,9 @@ func (g *GatewayClient) adaptSandbox(ctx context.Context, sb *GWSandbox) (*GWSan
 		return nil, errors.New("invalid gateway sandbox ID")
 	}
 	sb.ID = qualifiedGatewayID(g.id, nativeID)
+	if g.guests != nil {
+		return g.runtimeEndpoints(sb, nativeID)
+	}
 	if g.bridge == nil || len(sb.Endpoints) == 0 {
 		return sb, nil
 	}
@@ -254,7 +274,7 @@ func (g *GatewayClient) UsesGatewayTransport(id string) bool {
 	client, _, err := g.resolveID(id)
 	// An unavailable binding must fail closed instead of dialing a persisted
 	// loopback port that may now belong to a different sandbox.
-	return err != nil || client.bridge != nil
+	return err != nil || client.bridge != nil || client.control != nil
 }
 
 // ConnectionID returns the owning gateway connection ID for sandbox id
@@ -294,7 +314,7 @@ func (g *GatewayClient) WaitTransportReady(ctx context.Context) error {
 		}
 		var lastErr error
 		for {
-			if _, err := client.bridge.info(ctx); err == nil {
+			if err := client.waitPeer(ctx); err == nil {
 				break
 			} else {
 				lastErr = err

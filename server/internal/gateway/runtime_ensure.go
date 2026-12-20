@@ -37,7 +37,7 @@ func exitStatus(err error) (int, bool) {
 // ensureRuntimeAsync updates a running sandbox's runtime in the background so
 // callers of Attach are never slowed down.
 func (m *Manager) ensureRuntimeAsync(sb *Sandbox) {
-	if m == nil || m.runtime == nil || sb == nil || sb.ID == "" {
+	if m == nil || m.runtime == nil || sb == nil || sb.ID == "" || (m.gw != nil && m.gw.guests != nil) {
 		return
 	}
 	_, man, err := m.runtime.Current()
@@ -58,7 +58,7 @@ func (m *Manager) ensureRuntimeAsync(sb *Sandbox) {
 // preview-inject and memory-cap, and restart backend once it is idle. Sandboxes from images
 // too old for the bundle are skipped for good.
 func (m *Manager) EnsureRuntime(ctx context.Context, sb *Sandbox) error {
-	if m == nil || m.runtime == nil || sb == nil || sb.ID == "" {
+	if m == nil || m.runtime == nil || sb == nil || sb.ID == "" || (m.gw != nil && m.gw.guests != nil) {
 		return nil
 	}
 	data, man, err := m.runtime.Current()

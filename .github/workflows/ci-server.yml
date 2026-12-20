@@ -5,6 +5,7 @@ on:
     branches: [main, "release/modules"]
     paths:
       - "server/**"
+      - "sandbox-gateway/link/**"
       - "plugins/**/server/**"
       - "plugins/**/plugin.yaml"
       - "plugins*.yaml"
@@ -19,6 +20,7 @@ on:
   pull_request:
     paths:
       - "server/**"
+      - "sandbox-gateway/link/**"
       - "plugins/**/server/**"
       - "plugins/**/plugin.yaml"
       - "plugins*.yaml"

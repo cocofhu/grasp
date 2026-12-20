@@ -1624,3 +1624,23 @@ func TestScaleMissingDeployment(t *testing.T) {
 		t.Fatal("expected error")
 	}
 }
+
+func TestRuntimeProvisioningCreatesNoService(t *testing.T) {
+	d := testDriver(t, true)
+	ctx := t.Context()
+	spec := driver.Spec{ID: "runtime", Image: "test:runner", Runtime: true}
+	if _, err := d.Create(ctx, spec); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Reinstall(ctx, spec, true); err != nil {
+		t.Fatal(err)
+	}
+	services, err := d.cs.CoreV1().Services("sandboxes").List(ctx, metav1.ListOptions{})
+	if err != nil || len(services.Items) != 0 {
+		t.Fatal("published a service", err)
+	}
+	pod, err := d.cs.AppsV1().Deployments("sandboxes").Get(ctx, "sbx-runtime", metav1.GetOptions{})
+	if err != nil || len(pod.Spec.Template.Spec.Containers[0].Ports) != 0 {
+		t.Fatal("published container ports", err)
+	}
+}

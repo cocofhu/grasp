@@ -44,7 +44,9 @@ type Service struct {
 
 // Options supplies the owners of preview inputs and optional desktop support.
 type Options struct {
-	Agents agentapi.Getter
+	// ServerProxy handles application routing and HTML injection at the edge.
+	ServerProxy bool
+	Agents      agentapi.Getter
 
 	Sessions       conversationapi.PreviewSessions
 	ShowDesktopURL func(ctx context.Context, sandboxName, ip, url string) error
@@ -314,6 +316,9 @@ const injectScript = "/usr/local/bin/preview-inject.sh"
 func (s *Service) SwitchInjectUpstream(ctx context.Context, sandboxName string, port int) (previewapi.InjectSwitch, error) {
 	if s.mgr == nil || sandboxName == "" || port <= 0 {
 		return previewapi.InjectSwitch{}, fmt.Errorf("sandbox not available")
+	}
+	if s.opts.ServerProxy {
+		return previewapi.InjectSwitch{}, nil
 	}
 	script := fmt.Sprintf(`s=%s
 if [ ! -x "$s" ] || ! grep -q '^# grasp:set-upstream' "$s"; then

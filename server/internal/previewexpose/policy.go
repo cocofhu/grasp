@@ -91,7 +91,7 @@ func NewPolicy(opts PolicyOptions) (*Policy, []string, error) {
 		if baseRaw == "" {
 			baseRaw = globalBase
 		}
-		private := transport == TransportGateway || opts.PrivateEndpoints
+		private := transport == TransportGateway || transport == TransportRunner || opts.PrivateEndpoints
 
 		effective := rawStrategy
 		if effective == StrategyAuto {
@@ -107,7 +107,7 @@ func NewPolicy(opts PolicyOptions) (*Policy, []string, error) {
 
 		switch effective {
 		case StrategyDirect:
-			if transport == TransportGateway {
+			if transport == TransportGateway || transport == TransportRunner {
 				return nil, nil, fmt.Errorf("gateway %q: preview_expose.strategy %q is not allowed on gateway transport", label, StrategyDirect)
 			}
 			p.byConn[conn.ConnID] = registeredExposer(ctx, registry, api.Direct, origin.Base{})

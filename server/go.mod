@@ -34,6 +34,12 @@ require (
 )
 
 require (
+	github.com/coder/websocket v1.8.17 // indirect
+	github.com/libp2p/go-buffer-pool v0.0.2 // indirect
+	github.com/libp2p/go-yamux/v5 v5.1.0 // indirect
+)
+
+require (
 	dario.cat/mergo v1.0.0 // indirect
 	filippo.io/edwards25519 v1.1.1 // indirect
 	github.com/Microsoft/go-winio v0.6.2 // indirect
@@ -51,6 +57,7 @@ require (
 	github.com/bytedance/sonic/loader v0.5.0 // indirect
 	github.com/cloudflare/circl v1.6.3 // indirect
 	github.com/cloudwego/base64x v0.1.6 // indirect
+	github.com/cocofhu/grasp/link v0.0.0
 	github.com/cocofhu/grasp/plugins/reference v0.0.0
 	github.com/cocofhu/grasp/plugins/workspace-changes v0.0.0
 	github.com/cyphar/filepath-securejoin v0.6.1 // indirect
@@ -104,3 +111,5 @@ require (
 replace github.com/cocofhu/grasp/plugins/reference => ../plugins/reference/server
 
 replace github.com/cocofhu/grasp/plugins/workspace-changes => ../plugins/workspace-changes/server
+
+replace github.com/cocofhu/grasp/link => ../sandbox-gateway/link

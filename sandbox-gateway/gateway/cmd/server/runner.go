@@ -1,0 +1,63 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net"
+	"net/http"
+	"os"
+	"os/signal"
+	"strings"
+	"sync/atomic"
+	"syscall"
+	"time"
+
+	"github.com/cocofhu/grasp/link"
+	"github.com/rs/zerolog/log"
+
+	"sandbox-gateway/internal/config"
+	"sandbox-gateway/internal/service"
+)
+
+func runnerConfig(c *config.Config) (service.Pool, error) {
+	id, hasID := os.LookupEnv(link.PoolEnv)
+	hosts, hasHosts := os.LookupEnv(link.ServersEnv)
+	if !hasID && !hasHosts {
+		return service.Pool{}, nil
+	}
+	if id == "" || hosts == "" || len(c.Auth.APIKeys) != 1 || len(c.Auth.APIKeys[0]) < 32 || len(c.Auth.APIKeys[0]) > 512 {
+		return service.Pool{}, errors.New("runner requires an ID, Server origins and one strong pool key")
+	}
+	a := link.Agent{Pool: id, Key: c.Auth.APIKeys[0]}
+	for _, s := range strings.Split(hosts, ",") {
+		if _, err := a.Endpoint(strings.TrimSpace(s)); err != nil {
+			return service.Pool{}, err
+		}
+	}
+	return service.Pool{ID: id, Servers: hosts, Secret: c.Auth.APIKeys[0]}, nil
+}
+
+func runPool(pool service.Pool, api http.Handler) error {
+	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
+	defer cancel()
+	var active atomic.Int32
+	if err := healthListener(ctx, pool.ID, &active); err != nil {
+		return err
+	}
+	a := link.Agent{Pool: pool.ID, Key: pool.Secret}
+	serve := func(lifetime context.Context, l net.Listener) {
+		active.Add(1)
+		defer active.Add(-1)
+		server := &http.Server{Handler: api, ReadHeaderTimeout: 10 * time.Second, BaseContext: func(net.Listener) context.Context { return lifetime }}
+		defer func() { _ = server.Close() }()
+		if err := server.Serve(l); err != nil && lifetime.Err() == nil && !errors.Is(err, net.ErrClosed) {
+			log.Debug().Err(err).Msg("runner control stream closed")
+		}
+	}
+	err := a.Run(ctx, strings.Split(pool.Servers, ","), serve, func(err error) { log.Warn().Err(err).Str("pool", pool.ID).Msg("runner reconnecting") })
+	if errors.Is(err, context.Canceled) {
+		return nil
+	}
+	return fmt.Errorf("runner stopped: %w", err)
+}

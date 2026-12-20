@@ -180,7 +180,9 @@ func (d *Driver) managedBy() string {
 func (d *Driver) Create(ctx context.Context, spec driver.Spec) (*driver.Handle, error) {
 	ns := d.opts.Namespace
 	id := spec.ID
-	driver.ApplyK8sPreviewDirect(&spec)
+	if !spec.Runtime {
+		driver.ApplyK8sPreviewDirect(&spec)
+	}
 	res := d.resolveResources(spec.Resources)
 	step := func(name string, fn func() error) error {
 		start := time.Now()
@@ -208,6 +210,9 @@ func (d *Driver) Create(ctx context.Context, spec driver.Spec) (*driver.Handle, 
 	}
 	if err := step("ensure_deployment", func() error { return d.ensureDeployment(ctx, spec, res) }); err != nil {
 		return nil, err
+	}
+	if spec.Runtime {
+		return &driver.Handle{ID: id, Name: d.resourceName(id), Namespace: ns, Status: driver.StatusPending}, nil
 	}
 	if err := step("ensure_clusterip", func() error {
 		return d.ensureClusterIPService(ctx, id, listenPorts(spec))
@@ -656,6 +661,7 @@ func (d *Driver) Start(ctx context.Context, id string) error {
 	}
 	return nil
 }
+
 func (d *Driver) Stop(ctx context.Context, id string) error {
 	if err := d.scale(ctx, id, 0); err != nil {
 		return err
@@ -679,7 +685,9 @@ func (d *Driver) scale(ctx context.Context, id string, replicas int32) error {
 // on this driver; ConfigInject rides through env/SANDBOX_INJECT on recreate.
 func (d *Driver) Reinstall(ctx context.Context, spec driver.Spec, preserveData bool) error {
 	id := spec.ID
-	driver.ApplyK8sPreviewDirect(&spec)
+	if !spec.Runtime {
+		driver.ApplyK8sPreviewDirect(&spec)
+	}
 	res := d.resolveResources(spec.Resources)
 
 	if err := d.deleteDeployment(ctx, id); err != nil {
@@ -702,6 +710,9 @@ func (d *Driver) Reinstall(ctx context.Context, spec driver.Spec, preserveData b
 	}
 	// Keep existing Services when present; Update Spec.Ports so a stale LB
 	// that still exposes 9222/6080 is converged (AlreadyExists must not no-op).
+	if spec.Runtime {
+		return nil
+	}
 	if err := d.ensureClusterIPService(ctx, id, listenPorts(spec)); err != nil {
 		return err
 	}

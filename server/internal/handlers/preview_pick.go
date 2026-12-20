@@ -19,3 +19,17 @@ func (h *Handlers) PreviewPickScript(c *gin.Context) {
 	c.Header("Cross-Origin-Resource-Policy", "cross-origin")
 	c.Data(http.StatusOK, "application/javascript; charset=utf-8", previewPickJS)
 }
+
+// PageHarness contributes trusted markup to proxied preview documents. It
+// executes at the HTTP edge, outside the resource pool and the project.
+type PageHarness func() string
+
+func PreviewPicker() string { return `<script defer src="/preview-pick.js"></script>` }
+
+func (h *Handlers) previewRewriter(prefix string) func(*http.Response) error {
+	head := previewStorageShim
+	if h.PageHarness != nil {
+		head += h.PageHarness()
+	}
+	return rewritePreviewResponse(prefix, head)
+}

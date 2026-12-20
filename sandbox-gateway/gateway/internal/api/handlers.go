@@ -65,17 +65,18 @@ type configInject struct {
 
 // sandboxDTO is the API representation of a sandbox.
 type sandboxDTO struct {
-	ID           string            `json:"id"`
-	Name         string            `json:"name"`
-	Status       string            `json:"status"`
-	Image        string            `json:"image"`
-	Namespace    string            `json:"namespace,omitempty"`
-	Error        string            `json:"error,omitempty"`
-	Endpoints    map[string]string `json:"endpoints"`
-	Labels       map[string]string `json:"labels,omitempty"`
-	Resources    *resourceDTO      `json:"resources,omitempty"`
-	EnvKeys      []string          `json:"envKeys"`
-	WorkspaceDir string            `json:"workspaceDir"`
+	RuntimeBinding string            `json:"runtimeBinding,omitempty"`
+	ID             string            `json:"id"`
+	Name           string            `json:"name"`
+	Status         string            `json:"status"`
+	Image          string            `json:"image"`
+	Namespace      string            `json:"namespace,omitempty"`
+	Error          string            `json:"error,omitempty"`
+	Endpoints      map[string]string `json:"endpoints"`
+	Labels         map[string]string `json:"labels,omitempty"`
+	Resources      *resourceDTO      `json:"resources,omitempty"`
+	EnvKeys        []string          `json:"envKeys"`
+	WorkspaceDir   string            `json:"workspaceDir"`
 }
 
 type resourceDTO struct {
@@ -107,16 +108,17 @@ func (h *Handler) toDTO(sb *models.Sandbox) (sandboxDTO, error) {
 		}
 	}
 	dto := sandboxDTO{
-		ID:           sb.ID,
-		Name:         sb.Name,
-		Status:       sb.Status,
-		Image:        sb.Image,
-		Namespace:    sb.Namespace,
-		Error:        sb.Error,
-		Endpoints:    named,
-		Labels:       metadata.Labels,
-		EnvKeys:      metadata.EnvKeys,
-		WorkspaceDir: metadata.WorkspaceDir,
+		RuntimeBinding: metadata.RuntimeBinding,
+		ID:             sb.ID,
+		Name:           sb.Name,
+		Status:         sb.Status,
+		Image:          sb.Image,
+		Namespace:      sb.Namespace,
+		Error:          sb.Error,
+		Endpoints:      named,
+		Labels:         metadata.Labels,
+		EnvKeys:        metadata.EnvKeys,
+		WorkspaceDir:   metadata.WorkspaceDir,
 	}
 	if sb.CPUCores > 0 || sb.MemoryMB > 0 || sb.DiskGi > 0 {
 		dto.Resources = &resourceDTO{

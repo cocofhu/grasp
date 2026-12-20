@@ -293,6 +293,7 @@ func DecodeRepos(s string) []RepoSpec {
 // endpoint (8765) the gateway published; SSHHost/SSHPort at the sshd endpoint
 // (22) used for the data plane.
 type Sandbox struct {
+	runtimeBinding string
 	ID             string // gateway sandbox id (authoritative handle)
 	Image          string // gateway-reported image of the existing container
 	MemoryMB       int64  // gateway-resolved memory limit; 0 when not reported
@@ -381,7 +382,7 @@ func (m *Manager) sandboxFromGW(sb *GWSandbox) (*Sandbox, error) {
 	if sshHost == "" {
 		sshHost = sh
 	}
-	out := &Sandbox{
+	out := &Sandbox{runtimeBinding: sb.RuntimeBinding,
 		ID: sb.ID, Image: sb.Image, Host: sh, Port: sp, CodeServerPort: ide,
 		SSHHost: sshHost, SSHPort: sshPort, WorkspaceDir: sb.WorkspaceDir, mgr: m, Blobs: m.blobs,
 	}
@@ -849,6 +850,9 @@ func (m *Manager) HostForPort(ctx context.Context, id string, port int) (string,
 	if err != nil {
 		return "", err
 	}
+	if m.gw.guests != nil {
+		return m.gw.applicationEndpoint(sb, port)
+	}
 	if addr := sb.Endpoint(fmt.Sprintf("%d", port)); addr != "" {
 		return addr, nil
 	}
@@ -873,6 +877,9 @@ func (m *Manager) PublishPort(ctx context.Context, id string, port int) (string,
 	}
 	var out struct {
 		Address string `json:"address"`
+	}
+	if m.gw.guests != nil {
+		return m.HostForPort(ctx, id, port)
 	}
 	body := map[string]int{"port": port}
 	if err := m.gw.do(ctx, "POST", fmt.Sprintf("/api/v1/sandboxes/%s/ports", id), body, &out); err != nil {

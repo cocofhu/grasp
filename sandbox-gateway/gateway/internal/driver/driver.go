@@ -51,6 +51,7 @@ type Resources struct {
 // all integration behavior rides through Env (e.g. GIT_REPOS, AGENT_PROVIDER,
 // ROOT_PASSWORD, SSH_KEY, ACP_BRIDGE_PASSWORD). The gateway stays kind-agnostic.
 type Spec struct {
+	Runtime       bool              `json:"runtime,omitempty"` // work with registered services only
 	ID            string            // gateway-assigned id (also seeds the resource name)
 	Image         string            // container image ref
 	Env           map[string]string // environment injected into the container
