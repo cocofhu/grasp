@@ -112,6 +112,7 @@ func (g *GatewayClient) Resolve(sb *GWSandbox, native string) (*GWSandbox, error
 		return sb, nil
 	}
 	if !g.guests.Connected(sb.RuntimeBinding) {
+		sb.RuntimeOffline = true
 		sb.Status = models.SandboxGatewayCreating
 		return sb, nil
 	}

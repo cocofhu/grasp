@@ -118,7 +118,9 @@ func (s StartupReconciler) observe(ctx context.Context, mgr *gateway.Manager, ro
 		changed, err := s.Records.FailStart(row.ID, row.Name, reason, true)
 		return err == nil && changed
 	}
-	if guest.Status == models.SandboxGatewayPulling || guest.Status == models.SandboxGatewayCreating {
+	// A disconnected Runtime also appears to be starting. The provider
+	// may have stopped since the Runner last refreshed its inventory.
+	if guest.Status == models.SandboxGatewayPulling || (guest.Status == models.SandboxGatewayCreating && !guest.RuntimeOffline) {
 		return false
 	}
 	status, err := mgr.ProbeStatus(ctx, guest.ID)

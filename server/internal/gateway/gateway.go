@@ -73,6 +73,9 @@ func NewRunnerClient(id, key string, control http.RoundTripper, services Runtime
 // GWSandbox mirrors the gateway's sandboxDTO (see gateway internal/api/handlers.go).
 // Endpoints contains only Server-local listeners allocated by RuntimeServices.
 type GWSandbox struct {
+	// RuntimeOffline distinguishes a running provider awaiting its Runtime
+	// from a guest the provider is still creating.
+	RuntimeOffline bool                        `json:"-"`
 	RuntimeBinding string                      `json:"runtimeBinding,omitempty"`
 	ID             string                      `json:"id"`
 	Name           string                      `json:"name"`

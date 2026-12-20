@@ -1,0 +1,97 @@
+package resident
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/json"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/cocofhu/grasp/internal/config"
+	"github.com/cocofhu/grasp/internal/gateway"
+	"github.com/cocofhu/grasp/internal/models"
+	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/api/record"
+	"github.com/cocofhu/grasp/link"
+)
+
+func TestInterruptedCreateProbesOfflineRuntime(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 12*time.Second)
+	defer cancel()
+	key := rand.Text() + rand.Text()
+	g, err := gateway.NewConfiguredGatewayClient(config.SandboxConfig{Runners: []config.RunnerConfig{{ID: "p", APIKey: key}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer g.Close()
+	svc := newSandboxService(t, newTestDB(t), &dockerState{})
+	svc.mgr = gateway.NewManager(g, gateway.ManagerOptions{InstallationID: "test"})
+	svc.SetMaxSandboxes(1)
+	row := sandboxrecord.Resident{
+		Name: "reserve-original", ProjectOwner: "alice", ProjectID: new("shop"),
+		Status: models.SandboxStatusCreating, StartState: models.SandboxStartChecking,
+	}
+	if err := svc.createSandboxRow(&row); err != nil {
+		t.Fatal(err)
+	}
+	// The provider briefly ran, then stopped before its Runtime connected.
+	// List returns the last recorded state until someone calls /status.
+	var stopped atomic.Bool
+	guest := gateway.GWSandbox{
+		ID: "original", RuntimeBinding: "binding", Status: models.SandboxGatewayRunning,
+		Labels: map[string]string{
+			"grasp.gateway.id": "p", "grasp.managed": "test", gateway.CorrelationNameKey(): row.Name,
+		},
+	}
+	api := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/v1/capabilities":
+			json.NewEncoder(w).Encode(gateway.GatewayInfo{Driver: "docker"})
+		case "/api/v1/sandboxes":
+			json.NewEncoder(w).Encode(map[string]any{"sandboxes": []gateway.GWSandbox{guest}})
+		case "/api/v1/sandboxes/original/status":
+			if stopped.Load() {
+				json.NewEncoder(w).Encode(map[string]string{"status": "stopped"})
+				return
+			}
+			json.NewEncoder(w).Encode(map[string]string{"status": "running"})
+		case "/api/v1/sandboxes/original":
+			json.NewEncoder(w).Encode(guest)
+		default:
+			http.NotFound(w, r)
+		}
+	})
+	public := httptest.NewServer(g.WithMachineLinks(http.NotFoundHandler()))
+	defer public.Close()
+	runner := link.Agent{Pool: "p", Key: key}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		_ = runner.Run(ctx, []string{public.URL}, func(_ context.Context, l net.Listener) { _ = http.Serve(l, api) }, nil)
+	}()
+	defer func() { cancel(); <-done }()
+	if err := g.WaitTransportReady(ctx); err != nil {
+		t.Fatal(err)
+	}
+	svc.ReconcileOnStartup(ctx)
+	pending, err := svc.Get(row.ID)
+	if err != nil || pending.StartState != models.SandboxStartChecking {
+		t.Fatalf("temporary disconnect released reservation: %+v %v", pending, err)
+	}
+	stopped.Store(true)
+	svc.RecoverProjectSandboxes(ctx)
+	got, err := svc.Get(row.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	capacity, err := svc.Capacity()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if capacity.Used != 0 || got.Status != models.SandboxStatusStopped || got.StartState != models.SandboxStartNormal || got.Name == row.Name {
+		t.Fatalf("stopped instance not adopted: status=%s start=%s name=%s used=%d", got.Status, got.StartState, got.Name, capacity.Used)
+	}
+}
