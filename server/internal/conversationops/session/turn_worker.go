@@ -125,6 +125,7 @@ func (c *conversationChat) execute(ctx context.Context, q *conversationTurn) (bo
 			}
 			return c.runAgent(ctx, prep, in)
 		},
+		ResumeDispatched: c.resumeDispatched,
 		SaveResult: func(id string, started time.Time, prep conversationTurnPrep, in conversationops.TurnInput, out conversationops.TurnOutput) error {
 			if errors.Is(out.Err, turnqueue.ErrQueueReplaced) {
 				return out.Err
@@ -142,6 +143,24 @@ func (c *conversationChat) saveResult(turnID string, started time.Time, prep con
 		Questions: out.Questions, Forms: out.Forms, Status: out.Status, ErrorText: out.ErrorText,
 		Failed: out.Err != nil, ResetContext: in.ResetContext,
 	}, c.svc.deliveredTurnFiles)
+}
+
+// resumeDispatched switches the live queue to the same observation and
+// cancellation protocol as a worker recovered after a controller restart.
+func (c *conversationChat) resumeDispatched(ctx context.Context, q *conversationTurn, started time.Time) (bool, error) {
+	observer := *q
+	observer.HandoffContextID = nil
+	observer.ResumeStartedAt = started
+	for {
+		err := c.sess.CheckpointActive(&observer)
+		if !errors.Is(err, turnqueue.ErrPendingSave) {
+			if err != nil && !errors.Is(err, context.Canceled) {
+				return false, err
+			}
+			return c.resumeTurn(ctx, &observer)
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
 }
 
 // resumeTurn observes one durable operation on the existing bridge. It must

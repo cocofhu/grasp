@@ -5,7 +5,6 @@ import (
 	"crypto/rand"
 	"errors"
 	"net/http"
-	"sync/atomic"
 
 	"github.com/cocofhu/grasp/internal/acpchunk"
 	"github.com/cocofhu/grasp/internal/apperr"
@@ -72,7 +71,6 @@ func (s *Service) clearDeferredQueue(id string) {
 
 func (s *Service) newChat(id string) *conversationChat {
 	c := &conversationChat{svc: s, id: id, streamID: rand.Text()}
-	var observing atomic.Bool
 	hooks := conversationops.QueueHooks{
 		BeforeCancel: func(q *conversationTurn) error {
 			if !q.ResumeStartedAt.IsZero() {
@@ -97,7 +95,6 @@ func (s *Service) newChat(id string) *conversationChat {
 		Publish: c.publish,
 		BeforeTurn: func(q *conversationTurn, _ <-chan struct{}) {
 			c.mu.Lock()
-			observing.Store(!q.ResumeStartedAt.IsZero())
 			c.turnID = q.ID
 			c.phase = ConversationPhasePreparing
 			c.reply = gateway.Reply{}
@@ -108,7 +105,7 @@ func (s *Service) newChat(id string) *conversationChat {
 		CancelTurn: func() {
 			// The resumed ACP reader handles cancellation through its context,
 			// with the exact operation ID and the normal acknowledgement wait.
-			if observing.Load() {
+			if active, ok := c.sess.Active(); ok && !active.ResumeStartedAt.IsZero() {
 				return
 			}
 			if s.env != nil && s.chat == nil {

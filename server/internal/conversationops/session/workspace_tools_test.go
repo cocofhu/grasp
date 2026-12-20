@@ -23,6 +23,11 @@ func readySource(t *testing.T) (*Service, *conversationapi.Session) {
 	t.Helper()
 	acp, port := fakeACPServer(t)
 	t.Cleanup(acp.Close)
+	return readySourceAt(t, port)
+}
+
+func readySourceAt(t *testing.T, port int) (*Service, *conversationapi.Session) {
+	t.Helper()
 	s, _, _, _ := newConversationFixture(t, port, 1)
 	v, err := s.Create(t.Context(), "alice", conversationopsapi.CreateInput{ProjectID: testProject(t, s, nil), RequestID: uuid.NewString(), AgentName: "agentA"})
 	if err != nil {

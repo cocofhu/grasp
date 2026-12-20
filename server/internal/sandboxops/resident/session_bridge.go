@@ -204,10 +204,17 @@ func (s *Service) RunChat(ctx context.Context, row conversationapi.ChatBinding, 
 	} else {
 		result, err = send()
 	}
-	return chatUsageResult(ctx, client, result, err)
+	usage, byModel, err := chatUsageResult(ctx, client, result, err)
+	// A result with an operation ID exists only after the prompt was sent.
+	// Release this connection before observing the same operation again.
+	if result != nil && result.OpID != "" && errors.Is(err, gateway.ErrConnClosed) {
+		s.detachSession(row.ID, client)
+		return usage, byModel, errors.Join(gateway.ErrResumePending, err)
+	}
+	return usage, byModel, err
 }
 
-// ResumeTurn observes the exact operation submitted before a server restart.
+// ResumeTurn observes the exact operation submitted before a disconnect.
 // It never provisions a CLI, sends another prompt or retries a login failure.
 func (s *Service) ResumeTurn(ctx context.Context, row conversationapi.ChatBinding, agent agentapi.Agent, turnID string, execution *models.ChatExecution, onEvent func(json.RawMessage)) (*models.TokenUsage, models.TokenUsageByModel, error) {
 	if turnID == "" {

@@ -3,8 +3,10 @@ package conversationops
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/gateway"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
@@ -47,6 +49,7 @@ type ExecutionSteps[P any] struct {
 	BuildInput        func(*Turn, []models.MessageReference, P) TurnInput
 	BeginChanges      func(context.Context, P, string) func(bool)
 	RunAgent          func(context.Context, P, TurnInput) TurnOutput
+	ResumeDispatched  func(context.Context, *Turn, time.Time) (bool, error)
 	SaveResult        func(string, time.Time, P, TurnInput, TurnOutput) error
 }
 
@@ -74,6 +77,13 @@ func ExecuteTurn[P any](ctx context.Context, q *Turn, steps ExecutionSteps[P]) (
 	in := steps.BuildInput(q, user.References, prep)
 	finishChanges := steps.BeginChanges(ctx, prep, q.ID)
 	out := steps.RunAgent(ctx, prep, in)
+	if errors.Is(out.Err, gateway.ErrResumePending) {
+		// Recovery owns the only terminal write. Keep the workspace capture
+		// open while the original operation can still change files.
+		stopped, err := steps.ResumeDispatched(ctx, q, started)
+		finishChanges(stopped || err != nil)
+		return stopped, err
+	}
 	finishChanges(out.Err != nil || ctx.Err() != nil)
 	if saveErr := steps.SaveResult(q.ID, started, prep, in, out); saveErr != nil {
 		return ctx.Err() != nil, saveErr
