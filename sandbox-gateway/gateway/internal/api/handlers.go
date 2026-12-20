@@ -31,8 +31,8 @@ func NewHandler(svc *service.SandboxService, ports config.PortsConfig) *Handler 
 	return &Handler{svc: svc, ports: ports}
 }
 
-// createRequest is the POST /sandboxes body.
-type createRequest struct {
+// createSandboxBody is the POST /sandboxes body.
+type createSandboxBody struct {
 	Profile string `json:"profile"`
 	Image   string `json:"image"`
 	// Provider selects the agent CLI (e.g. "cursor", "claude_code", "opencode").
@@ -137,50 +137,55 @@ func (h *Handler) writeSandbox(c *gin.Context, status int, sb *models.Sandbox) {
 	c.JSON(status, dto)
 }
 
+// serviceRequest flattens the resource limits after profile resolution.
+func (body createSandboxBody) serviceRequest() service.CreateRequest {
+	var cfg *driver.ConfigInject
+	if body.Config != nil {
+		cfg = &driver.ConfigInject{
+			ConfigRoot: body.Config.ConfigRoot,
+			HostPath:   body.Config.HostPath,
+			BundleURL:  body.Config.BundleURL,
+			Headers:    body.Config.Headers,
+		}
+	}
+	create := service.CreateRequest{
+		Image:        body.Image,
+		Provider:     body.Provider,
+		Env:          body.Env,
+		Labels:       body.Labels,
+		WorkspaceDir: body.WorkspaceDir,
+		Ports:        body.Ports,
+		Mounts:       body.Mounts,
+		Config:       cfg,
+	}
+	if body.Resources != nil {
+		create.CPUCores = body.Resources.CPUCores
+		create.MemoryMB = body.Resources.MemoryMB
+		create.DiskGi = body.Resources.DiskGi
+	}
+	return create
+}
+
 // Create handles POST /sandboxes.
 func (h *Handler) Create(c *gin.Context) {
-	var req createRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
+	var body createSandboxBody
+	if err := c.ShouldBindJSON(&body); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	if req.Profile != "" {
-		profile, ok := h.profiles[req.Profile]
+	if body.Profile != "" {
+		profile, ok := h.profiles[body.Profile]
 		if !ok || strings.TrimSpace(profile.Image) == "" {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "unknown sandbox environment profile"})
 			return
 		}
-		if req.Image != "" && req.Image != profile.Image {
+		if body.Image != "" && body.Image != profile.Image {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "image conflicts with sandbox environment profile"})
 			return
 		}
-		req.Image = profile.Image
+		body.Image = profile.Image
 	}
-	var cfg *driver.ConfigInject
-	if req.Config != nil {
-		cfg = &driver.ConfigInject{
-			ConfigRoot: req.Config.ConfigRoot,
-			HostPath:   req.Config.HostPath,
-			BundleURL:  req.Config.BundleURL,
-			Headers:    req.Config.Headers,
-		}
-	}
-	create := service.CreateRequest{
-		Image:        req.Image,
-		Provider:     req.Provider,
-		Env:          req.Env,
-		Labels:       req.Labels,
-		WorkspaceDir: req.WorkspaceDir,
-		Ports:        req.Ports,
-		Mounts:       req.Mounts,
-		Config:       cfg,
-	}
-	if req.Resources != nil {
-		create.CPUCores = req.Resources.CPUCores
-		create.MemoryMB = req.Resources.MemoryMB
-		create.DiskGi = req.Resources.DiskGi
-	}
-	sb, err := h.svc.Create(c.Request.Context(), create)
+	record, err := h.svc.Create(c.Request.Context(), body.serviceRequest())
 	if err != nil {
 		// Input validation errors are client faults.
 		status := http.StatusInternalServerError
@@ -193,8 +198,8 @@ func (h *Handler) Create(c *gin.Context) {
 		c.JSON(status, gin.H{"error": err.Error()})
 		return
 	}
-	log.Info().Str("sandbox_id", sb.ID).Str("image", sb.Image).Msg("sandbox create accepted")
-	h.writeSandbox(c, http.StatusAccepted, sb)
+	log.Info().Str("sandbox_id", record.ID).Str("image", record.Image).Msg("sandbox create accepted")
+	h.writeSandbox(c, http.StatusAccepted, record)
 }
 
 func isClientResourceError(err error) bool {
