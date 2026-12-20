@@ -93,55 +93,64 @@ func TestSoloInterruptedRestartIsRetryable(t *testing.T) {
 	})
 }
 
+func closedWorkflowForRestart(t *testing.T) (*SoloService, *SandboxService, models.SoloSession) {
+	t.Helper()
+	acp, port := fakeACPServer(t)
+	t.Cleanup(acp.Close)
+	s, residents, _, _ := newSoloFixture(t, port, 1)
+	row := openReadyWorkflow(t, s, "workflow-restart")
+	if _, err := s.Close(t.Context(), row.ID, row.UserID); err != nil {
+		t.Fatal(err)
+	}
+	return s, residents, row
+}
+
 func TestWorkflowRestartRequiresBindingBeforeLaunch(t *testing.T) {
-	for _, cause := range []string{"closed", "write failure"} {
-		t.Run(cause, func(t *testing.T) {
-			acp, port := fakeACPServer(t)
-			t.Cleanup(acp.Close)
-			s, residents, _, db := newSoloFixture(t, port, 1)
-			ctx := t.Context()
-			row := openReadyWorkflow(t, s, "workflow-restart")
+	t.Run("closed", func(t *testing.T) {
+		s, residents, row := closedWorkflowForRestart(t)
+		ctx := t.Context()
+		s.sbx = &beforeSoloOperation{SoloResidents: s.sbx, beforeOpen: func() {
 			if _, err := s.Close(ctx, row.ID, row.UserID); err != nil {
 				t.Fatal(err)
 			}
-			want := models.SoloStatusClosed
-			if cause == "closed" {
-				s.sbx = &beforeSoloOperation{SoloResidents: s.sbx, beforeOpen: func() {
-					if _, err := s.Close(ctx, row.ID, row.UserID); err != nil {
-						t.Fatal(err)
-					}
-				}}
-			} else {
-				want = models.SoloStatusError
-				if err := db.Exec("CREATE TRIGGER reject_binding BEFORE UPDATE OF sandbox_id ON solo_sessions WHEN NEW.sandbox_id <> 0 BEGIN SELECT RAISE(ABORT, 'offline'); END").Error; err != nil {
-					t.Fatal(err)
-				}
-			}
-			_, err := s.Restart(ctx, row.ID, row.UserID)
-			if err == nil {
-				t.Fatal("unbound restart succeeded")
-			}
-			if cause == "closed" {
-				requireLifecycleConflict(t, err)
-			} else if err := db.Exec("DROP TRIGGER reject_binding").Error; err != nil {
-				t.Fatal(err)
-			}
-			current, err := s.Load(row.ID)
-			if err != nil || current.Status != want || current.SandboxID != 0 || current.Restarts != 1 {
-				t.Fatalf("unexpected restart state: %+v, %v", current, err)
-			}
-			if list, err := residents.List(ctx); err != nil || len(list) != 0 {
-				t.Fatalf("failed binding retained a reservation: %+v, %v", list, err)
-			}
-			if _, err := s.Restart(ctx, row.ID, row.UserID); err != nil {
-				t.Fatal(err)
-			}
-			waitFor(t, "retry after binding failure", func() bool {
-				current, err := s.Load(row.ID)
-				return err == nil && current.Status == models.SoloStatusRunning && current.SandboxID != 0
-			})
-		})
+		}}
+		_, err := s.Restart(ctx, row.ID, row.UserID)
+		requireLifecycleConflict(t, err)
+		checkWorkflowRestartRetry(t, s, residents, row, models.SoloStatusClosed)
+	})
+
+	t.Run("write failure", func(t *testing.T) {
+		s, residents, row := closedWorkflowForRestart(t)
+		if err := s.db.Exec("CREATE TRIGGER reject_binding BEFORE UPDATE OF sandbox_id ON solo_sessions WHEN NEW.sandbox_id <> 0 BEGIN SELECT RAISE(ABORT, 'offline'); END").Error; err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.Restart(t.Context(), row.ID, row.UserID); err == nil {
+			t.Fatal("unbound restart succeeded")
+		}
+		if err := s.db.Exec("DROP TRIGGER reject_binding").Error; err != nil {
+			t.Fatal(err)
+		}
+		checkWorkflowRestartRetry(t, s, residents, row, models.SoloStatusError)
+	})
+}
+
+func checkWorkflowRestartRetry(t *testing.T, s *SoloService, residents *SandboxService, row models.SoloSession, want models.SoloStatus) {
+	t.Helper()
+	ctx := t.Context()
+	current, err := s.Load(row.ID)
+	if err != nil || current.Status != want || current.SandboxID != 0 || current.Restarts != 1 {
+		t.Fatalf("unexpected restart state: %+v, %v", current, err)
 	}
+	if list, err := residents.List(ctx); err != nil || len(list) != 0 {
+		t.Fatalf("failed binding retained a reservation: %+v, %v", list, err)
+	}
+	if _, err := s.Restart(ctx, row.ID, row.UserID); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "retry after binding failure", func() bool {
+		current, err := s.Load(row.ID)
+		return err == nil && current.Status == models.SoloStatusRunning && current.SandboxID != 0
+	})
 }
 
 func TestWorkflowConcurrentOpenerOnlyAdoptsSameGeneration(t *testing.T) {
