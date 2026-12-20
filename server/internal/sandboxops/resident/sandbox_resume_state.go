@@ -42,6 +42,9 @@ func (s *Service) ensureRunningLocked(ctx context.Context, id uint) (*gateway.Sa
 	if row.CleanupPending || row.Status == models.SandboxStatusDeleting {
 		return nil, false, errors.New("sandbox cancellation cleanup is in progress")
 	}
+	if row.WorkspaceLeases.Releasing(time.Now()) {
+		return nil, false, errors.New("sandbox save is in progress")
+	}
 	if row.RecoveryPhase == models.SandboxRecoveryPhaseReleasing {
 		if err := s.finishSavedRelease(ctx, row); err != nil {
 			return nil, false, fmt.Errorf("complete saved sandbox release: %w", err)

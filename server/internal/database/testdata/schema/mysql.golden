@@ -399,6 +399,7 @@ table "sandboxes"
   column "status" type="longtext" nullable=true default=none
   column "token" type="longtext" nullable=true default=none
   column "updated_at" type="datetime(3)" nullable=true default=none
+  column "workspace_leases" type="longtext" nullable=true default=none
   primary key ("id")
   index "PRIMARY" ("id") unique=true
   index "idx_sandboxes_cleanup_pending" ("cleanup_pending") unique=false

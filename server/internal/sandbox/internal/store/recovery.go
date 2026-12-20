@@ -4,40 +4,76 @@ import (
 	"errors"
 	"time"
 
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
+
 	"github.com/cocofhu/grasp/internal/models"
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/api/record"
 	sandboxschema "github.com/cocofhu/grasp/internal/sandbox/schema"
 )
 
-func (s *Records) SaveRecoveryPoints(id uint, points []sandboxrecord.RecoveryPoint) error {
-	return s.connection().Model(&sandboxschema.Sandbox{ID: id}).Select("recovery_points").Updates(&sandboxschema.Sandbox{RecoveryPoints: points}).Error
+// Check the writer and mutate the row in one short transaction. A delayed
+// archive result must not overwrite a newer writer's recovery points, even
+// when both operations reached the same phase.
+func (s *Records) withSaveOwner(id uint, owner string, update func(*gorm.DB) error) error {
+	return s.connection().Transaction(func(tx *gorm.DB) error {
+		var row sandboxschema.Sandbox
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("workspace_leases").First(&row, id).Error; err != nil {
+			return err
+		}
+		if row.WorkspaceLeases.Writer != owner || !row.WorkspaceLeases.Releasing(time.Now()) {
+			return errLeaseLost
+		}
+		return update(tx.Model(&sandboxschema.Sandbox{ID: id}))
+	})
 }
 
-func (s *Records) BeginSave(id uint, kind models.SandboxRecoveryKind) error {
-	result := s.connection().Model(&sandboxschema.Sandbox{}).Where("id = ? AND status = ? AND cleanup_pending = ?", id, models.SandboxStatusRunning, false).
-		Updates(map[string]any{
-			"status": models.SandboxStatusSaving, "recovery_kind": kind,
-			"recovery_phase": models.SandboxRecoveryPhaseArchiving, "error": "",
-		})
+func (s *Records) SaveRecoveryPoints(id uint, owner string, points []sandboxrecord.RecoveryPoint) error {
+	update := func(q *gorm.DB) error {
+		return q.Select("recovery_points").Updates(&sandboxschema.Sandbox{RecoveryPoints: points}).Error
+	}
+	if owner == "" {
+		// Standalone retention cleanup does not start a new save.
+		return update(s.connection().Model(&sandboxschema.Sandbox{ID: id}))
+	}
+	return s.withSaveOwner(id, owner, update)
+}
+
+func savedTransition(result *gorm.DB) error {
 	if result.Error != nil {
 		return result.Error
 	}
 	if result.RowsAffected != 1 {
-		return errors.New("sandbox changed before it could be saved")
+		return errors.New("sandbox changed during save")
 	}
 	return nil
 }
 
-func (s *Records) MarkReleasing(id uint) error {
-	return s.connection().Model(&sandboxschema.Sandbox{}).Where("id = ? AND status = ?", id, models.SandboxStatusSaving).
-		Update("recovery_phase", models.SandboxRecoveryPhaseReleasing).Error
+func (s *Records) BeginSave(id uint, owner string, kind models.SandboxRecoveryKind) error {
+	return s.withSaveOwner(id, owner, func(q *gorm.DB) error {
+		return savedTransition(q.Where("status = ? AND cleanup_pending = ?", models.SandboxStatusRunning, false).
+			Updates(map[string]any{
+				"status": models.SandboxStatusSaving, "recovery_kind": kind,
+				"recovery_phase": models.SandboxRecoveryPhaseArchiving, "error": "",
+			}))
+	})
 }
 
-func (s *Records) StopAfterSave(id uint, kind models.SandboxRecoveryKind, at time.Time) error {
-	return s.connection().Model(&sandboxschema.Sandbox{}).Where("id = ? AND status = ?", id, models.SandboxStatusSaving).Updates(map[string]any{
-		"status": models.SandboxStatusStopped, "recovery_kind": kind, "recovery_phase": "", "error": "", "updated_at": at,
-	}).Error
+func (s *Records) MarkReleasing(id uint, owner string) error {
+	return s.withSaveOwner(id, owner, func(q *gorm.DB) error {
+		return savedTransition(q.Where("status = ? AND recovery_phase = ? AND cleanup_pending = ?", models.SandboxStatusSaving, models.SandboxRecoveryPhaseArchiving, false).
+			Update("recovery_phase", models.SandboxRecoveryPhaseReleasing))
+	})
+}
+
+func (s *Records) StopAfterSave(id uint, owner string, kind models.SandboxRecoveryKind, at time.Time) error {
+	return s.withSaveOwner(id, owner, func(q *gorm.DB) error {
+		return savedTransition(q.Where("status = ? AND recovery_phase = ?", models.SandboxStatusSaving, models.SandboxRecoveryPhaseReleasing).
+			Updates(map[string]any{
+				"status": models.SandboxStatusStopped, "recovery_kind": kind, "recovery_phase": "", "error": "", "updated_at": at,
+			}))
+	})
 }
 
 func (s *Records) StopAfterRelease(id uint) error {
@@ -45,14 +81,21 @@ func (s *Records) StopAfterRelease(id uint) error {
 		Updates(map[string]any{"status": models.SandboxStatusStopped, "recovery_phase": "", "error": ""}).Error
 }
 
-func (s *Records) RecordReclaimFailure(id uint, phase models.SandboxRecoveryPhase, status, message string) error {
-	return s.connection().Model(&sandboxschema.Sandbox{}).Where("id = ? AND recovery_phase = ? AND cleanup_pending = ?", id, phase, false).
-		Updates(map[string]any{"status": status, "error": message}).Error
+func (s *Records) RecordReclaimFailure(id uint, owner string, phase models.SandboxRecoveryPhase, status, message string) error {
+	update := func(q *gorm.DB) error {
+		return q.Where("recovery_phase = ? AND cleanup_pending = ?", phase, false).
+			Updates(map[string]any{"status": status, "error": message}).Error
+	}
+	if owner == "" {
+		return update(s.connection().Model(&sandboxschema.Sandbox{ID: id}))
+	}
+	return s.withSaveOwner(id, owner, update)
 }
 
 func (s *Records) ResumeGuestAfterInterruptedSave(id uint) error {
-	return s.connection().Model(&sandboxschema.Sandbox{}).Where("id = ? AND status = ?", id, models.SandboxStatusSaving).
-		Updates(map[string]any{"status": models.SandboxStatusRunning, "error": ""}).Error
+	return savedTransition(s.connection().Model(&sandboxschema.Sandbox{}).
+		Where("id = ? AND status = ? AND recovery_phase <> ?", id, models.SandboxStatusSaving, models.SandboxRecoveryPhaseReleasing).
+		Updates(map[string]any{"status": models.SandboxStatusRunning, "error": ""}))
 }
 
 func (s *Records) RecordResumeFailure(id uint, status, message string) error {

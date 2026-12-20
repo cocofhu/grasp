@@ -24,6 +24,11 @@ func (s *Service) Reclaim(ctx context.Context, id uint) error {
 }
 
 func (s *Service) reclaimLocked(ctx context.Context, id uint, automatic bool) error {
+	owner, release, err := s.holdWorkspace(ctx, id, true)
+	if err != nil {
+		return err
+	}
+	defer release()
 	row, err := s.Get(id)
 	if err != nil {
 		return err
@@ -53,14 +58,14 @@ func (s *Service) reclaimLocked(ctx context.Context, id uint, automatic bool) er
 	if automatic && !s.idleDue(row, time.Now()) {
 		return errors.New("sandbox has recent model activity")
 	}
-	return s.reclaimWithGuest(ctx, s.reclaimTarget(id, row), automatic)
+	return s.reclaimWithGuest(ctx, s.reclaimTarget(id, row, owner), automatic)
 }
 
-func (s *Service) reclaimTarget(id uint, row *sandboxrecord.Resident) sandboxops.ReclaimTarget {
+func (s *Service) reclaimTarget(id uint, row *sandboxrecord.Resident, owner string) sandboxops.ReclaimTarget {
 	records := sandboxrecords.NewRecords(s.db)
 	release := s.reclaimRelease(id, row)
 	release.RecordStopped = func() error {
-		if err := records.StopAfterSave(id, row.RecoveryKind, time.Now()); err != nil {
+		if err := records.StopAfterSave(id, owner, row.RecoveryKind, time.Now()); err != nil {
 			return err
 		}
 		row.Status = models.SandboxStatusStopped
@@ -87,14 +92,14 @@ func (s *Service) reclaimTarget(id uint, row *sandboxrecord.Resident) sandboxops
 		HasBackup:    func() bool { return s.backups != nil },
 		BeginSave: func(value string) error {
 			kind := models.SandboxRecoveryKind(value)
-			if err := records.BeginSave(id, kind); err != nil {
+			if err := records.BeginSave(id, owner, kind); err != nil {
 				return err
 			}
 			row.RecoveryKind, row.RecoveryPhase = kind, models.SandboxRecoveryPhaseArchiving
 			return nil
 		},
 		MarkReleasing: func() error {
-			err := records.MarkReleasing(id)
+			err := records.MarkReleasing(id, owner)
 			if err == nil {
 				row.RecoveryPhase = models.SandboxRecoveryPhaseReleasing
 			}

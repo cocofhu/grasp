@@ -27,18 +27,19 @@ type Resident struct {
 	ACPPort        int                      `json:"-"`
 	CodeServerPort int                      `json:"-"`
 
-	Repos          []reporef.SessionRepo       `json:"-"`
-	Token          string                      `json:"-"`
-	Error          string                      `json:"error,omitempty"`
-	LastActiveAt   *time.Time                  `json:"lastActiveAt,omitempty"`
-	ModelActiveAt  *time.Time                  `json:"modelActiveAt,omitempty"`
-	RecoveryKind   models.SandboxRecoveryKind  `json:"recoveryKind,omitempty"`
-	RecoveryPhase  models.SandboxRecoveryPhase `json:"-"`
-	RecoveryPoints []RecoveryPoint             `json:"-"`
-	CleanupPending bool                        `json:"cleanupPending,omitempty"`
-	DestroyAt      *time.Time                  `json:"destroyAt,omitempty"`
-	CreatedAt      time.Time                   `json:"createdAt"`
-	UpdatedAt      time.Time                   `json:"updatedAt"`
+	Repos           []reporef.SessionRepo       `json:"-"`
+	Token           string                      `json:"-"`
+	Error           string                      `json:"error,omitempty"`
+	LastActiveAt    *time.Time                  `json:"lastActiveAt,omitempty"`
+	ModelActiveAt   *time.Time                  `json:"modelActiveAt,omitempty"`
+	RecoveryKind    models.SandboxRecoveryKind  `json:"recoveryKind,omitempty"`
+	RecoveryPhase   models.SandboxRecoveryPhase `json:"-"`
+	RecoveryPoints  []RecoveryPoint             `json:"-"`
+	WorkspaceLeases WorkspaceLeases             `json:"-"`
+	CleanupPending  bool                        `json:"cleanupPending,omitempty"`
+	DestroyAt       *time.Time                  `json:"destroyAt,omitempty"`
+	CreatedAt       time.Time                   `json:"createdAt"`
+	UpdatedAt       time.Time                   `json:"updatedAt"`
 }
 
 // HasProject requires both pieces of the persistent project binding.
@@ -70,4 +71,16 @@ type RecoveryPoint struct {
 	Size      int64     `json:"size"`
 	CreatedAt time.Time `json:"createdAt"`
 	Deleting  bool      `json:"deleting,omitempty"`
+}
+
+// WorkspaceLeases belongs to one resident. Multiple project operations may
+// run together, but none can overlap the save and release of their guest.
+type WorkspaceLeases struct {
+	Users  map[string]time.Time `json:"users,omitempty"`
+	Writer string               `json:"writer,omitempty"`
+	Until  time.Time            `json:"until"`
+}
+
+func (l WorkspaceLeases) Releasing(now time.Time) bool {
+	return l.Writer != "" && l.Until.After(now)
 }

@@ -399,6 +399,7 @@ table "sandboxes"
   column "status" type="text" nullable=true default=none
   column "token" type="text" nullable=true default=none
   column "updated_at" type="timestamp with time zone" nullable=true default=none
+  column "workspace_leases" type="text" nullable=true default=none
   primary key ("id")
   index "idx_sandboxes_cleanup_pending" ("cleanup_pending") unique=false
   index "idx_sandboxes_last_active_at" ("last_active_at") unique=false

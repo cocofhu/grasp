@@ -200,9 +200,14 @@ func (s *Service) AcquireProject(ctx context.Context, user, projectID string, re
 	if err != nil {
 		return nil, nil, err
 	}
+	defer release()
+	_, unpin, err := s.holdWorkspace(ctx, row.ID, false)
+	if err != nil {
+		return nil, nil, err
+	}
 	sb, _, err := s.ensureRunningLocked(ctx, row.ID)
 	if err != nil {
-		release()
+		unpin()
 		return nil, nil, fmt.Errorf("open project environment: %w", err)
 	}
 	s.mu.Lock()
@@ -211,8 +216,8 @@ func (s *Service) AcquireProject(ctx context.Context, user, projectID string, re
 	}
 	s.projectUses[row.ID]++
 	s.mu.Unlock()
-	release()
 	return sb, sync.OnceFunc(func() {
+		defer unpin()
 		s.MarkModelActivity(row.ID)
 		s.mu.Lock()
 		defer s.mu.Unlock()

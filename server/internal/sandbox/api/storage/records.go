@@ -72,18 +72,25 @@ type Startup interface {
 	PendingStarts() ([]sandboxrecord.Resident, error)
 }
 
+type WorkspaceLeases interface {
+	AcquireWorkspace(ctx context.Context, id uint, owner string, exclusive bool, ttl time.Duration) error
+	RenewWorkspace(ctx context.Context, id uint, owner string, ttl time.Duration) error
+	ReleaseWorkspace(ctx context.Context, id uint, owner string) error
+}
+
 type Archives interface {
 	ReadArchive(name string) (string, error)
 	SaveArchive(name, content string) error
-	SaveRecoveryPoints(id uint, points []sandboxrecord.RecoveryPoint) error
-	BeginSave(id uint, kind models.SandboxRecoveryKind) error
-	MarkReleasing(id uint) error
-	StopAfterSave(id uint, kind models.SandboxRecoveryKind, at time.Time) error
+	SaveRecoveryPoints(id uint, owner string, points []sandboxrecord.RecoveryPoint) error
+	BeginSave(id uint, owner string, kind models.SandboxRecoveryKind) error
+	MarkReleasing(id uint, owner string) error
+	StopAfterSave(id uint, owner string, kind models.SandboxRecoveryKind, at time.Time) error
 	StopAfterRelease(id uint) error
-	RecordReclaimFailure(id uint, phase models.SandboxRecoveryPhase, status, message string) error
+	RecordReclaimFailure(id uint, owner string, phase models.SandboxRecoveryPhase, status, message string) error
 }
 
 type Recovery interface {
+	WorkspaceLeases
 	ResumeGuestAfterInterruptedSave(id uint) error
 	RecordResumeFailure(id uint, status, message string) error
 	RecordResumed(id uint, endpoint sandboxapi.ResidentEndpoint, gitFingerprint string, at time.Time) error

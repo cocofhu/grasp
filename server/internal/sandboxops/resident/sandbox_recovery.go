@@ -31,21 +31,21 @@ func (s *Service) keepRecoveryPoints() int {
 }
 
 func (s *Service) saveWorkspace(ctx context.Context, row *sandboxrecord.Resident, sb *gateway.Sandbox) error {
-	return s.archives.Save(ctx, row.ID, &row.RecoveryPoints, sb.ArchiveWorkspace, s.writeRecoveryPoints(row.ID))
+	return s.archives.Save(ctx, row.ID, &row.RecoveryPoints, sb.ArchiveWorkspace, s.writeRecoveryPoints(row.ID, row.WorkspaceLeases.Writer))
 }
 
 func (s *Service) verifyRecoveryPoint(ctx context.Context, point sandboxrecord.RecoveryPoint) error {
 	return s.archives.Verify(ctx, point)
 }
 
-func (s *Service) writeRecoveryPoints(id uint) func([]sandboxrecord.RecoveryPoint) error {
+func (s *Service) writeRecoveryPoints(id uint, owner string) func([]sandboxrecord.RecoveryPoint) error {
 	return func(points []sandboxrecord.RecoveryPoint) error {
-		return sandboxrecords.NewRecords(s.db).SaveRecoveryPoints(id, points)
+		return sandboxrecords.NewRecords(s.db).SaveRecoveryPoints(id, owner, points)
 	}
 }
 
 func (s *Service) pruneRecoveryPoints(ctx context.Context, row *sandboxrecord.Resident, keep int) error {
-	return s.archives.Prune(ctx, &row.RecoveryPoints, keep, s.writeRecoveryPoints(row.ID))
+	return s.archives.Prune(ctx, &row.RecoveryPoints, keep, s.writeRecoveryPoints(row.ID, row.WorkspaceLeases.Writer))
 }
 
 func (s *Service) recordReclaimFailure(ctx context.Context, row *sandboxrecord.Resident, cause error) {
@@ -65,7 +65,7 @@ func (s *Service) recordReclaimFailure(ctx context.Context, row *sandboxrecord.R
 	// has stopped. Releasing quota is not a claim that its backup cleanup or
 	// physical storage reclamation has completed; wake must finish this intent.
 	message := prompts.StoredFailureText(s.Language(row.ID), prompts.NewError(prompts.StatusReclaimIncomplete, prompts.Args{"Detail": cause}))
-	_ = sandboxrecords.NewRecords(s.db).RecordReclaimFailure(row.ID, row.RecoveryPhase, next, message)
+	_ = sandboxrecords.NewRecords(s.db).RecordReclaimFailure(row.ID, row.WorkspaceLeases.Writer, row.RecoveryPhase, next, message)
 }
 
 func (s *Service) restoreWorkspace(ctx context.Context, extract func(context.Context, io.Reader) error, point sandboxrecord.RecoveryPoint) error {
@@ -113,6 +113,11 @@ func (s *Service) RetryRecoveryCleanup(ctx context.Context) {
 }
 
 func (s *Service) pruneRecoveredResident(ctx context.Context, id uint) {
+	_, release, err := s.holdWorkspace(ctx, id, true)
+	if err != nil {
+		return
+	}
+	defer release()
 	if fresh, err := s.Get(id); err == nil {
 		_ = s.pruneRecoveryPoints(ctx, fresh, s.keepRecoveryPoints())
 	}

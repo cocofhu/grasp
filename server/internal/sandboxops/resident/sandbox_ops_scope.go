@@ -2,6 +2,8 @@ package resident
 
 import (
 	"context"
+	"errors"
+	"time"
 
 	"gorm.io/gorm"
 
@@ -41,7 +43,7 @@ func New(db *gorm.DB, mgr *gateway.Manager, skills agentapi.RuntimeProfiles, hos
 		Records: sandboxRows, Gateway: s.Manager, Ready: s.waitProjectBridge, Settled: s.invokeConversationRecoveredHook,
 	}
 	s.removeResident = (sandboxops.Remover{
-		LockResident: s.lockSandboxRecovery, Load: s.loadRemoval,
+		LockResident: s.lockRemoval, Load: s.loadRemoval,
 		Gateway: s.Manager, WorkloadReleased: workloadReleasedStatus,
 	}).Remove
 	reclaimer := sandboxops.Reclaimer{Gateway: s.Manager, Keep: s.keepRecoveryPoints}
@@ -59,6 +61,9 @@ func (s *Service) loadRecoveryState(id uint) (sandboxops.RecoveryState, error) {
 	row, err := s.Get(id)
 	if err != nil {
 		return sandboxops.RecoveryState{}, err
+	}
+	if row.WorkspaceLeases.Releasing(time.Now()) {
+		return sandboxops.RecoveryState{}, errors.New("sandbox save is in progress")
 	}
 	_, hasArchive := row.LatestRecoveryPoint()
 	return sandboxops.RecoveryState{

@@ -2,7 +2,11 @@ package resident
 
 import (
 	"context"
+	"errors"
+	"net/http"
 
+	"github.com/cocofhu/grasp/internal/prompts"
+	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox/api/storage"
 	"github.com/cocofhu/grasp/internal/sandboxops"
 )
@@ -10,6 +14,22 @@ import (
 // Destroy removes the workload and all recovery points through the resident removal use case.
 func (s *Service) Destroy(ctx context.Context, id uint) error {
 	return s.removeResident(ctx, id)
+}
+
+func (s *Service) lockRemoval(ctx context.Context, id uint) (func(), error) {
+	unlock, err := s.lockSandboxRecovery(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	_, release, err := s.holdWorkspace(ctx, id, true)
+	if err != nil {
+		unlock()
+		if errors.Is(err, sandboxapi.ErrWorkspaceBusy) {
+			return nil, prompts.APIError(http.StatusConflict, prompts.ErrorsSandboxDestroyBusy, nil)
+		}
+		return nil, err
+	}
+	return func() { release(); unlock() }, nil
 }
 
 func (s *Service) loadRemoval(id uint) (sandboxops.Removal, error) {

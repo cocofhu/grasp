@@ -46,12 +46,13 @@ type Sandbox struct {
 	RecoveryKind models.SandboxRecoveryKind `json:"recoveryKind,omitempty"`
 	// RecoveryPhase distinguishes an unfinished archive from a verified save
 	// whose workload release must be retried idempotently after a restart.
-	RecoveryPhase  models.SandboxRecoveryPhase   `json:"-"`
-	RecoveryPoints []sandboxrecord.RecoveryPoint `gorm:"serializer:json" json:"-"`
-	CleanupPending bool                          `gorm:"index;not null;default:false" json:"cleanupPending,omitempty"`
-	DestroyAt      *time.Time                    `gorm:"-" json:"destroyAt,omitempty"`
-	CreatedAt      time.Time                     `json:"createdAt"`
-	UpdatedAt      time.Time                     `json:"updatedAt"`
+	RecoveryPhase   models.SandboxRecoveryPhase   `json:"-"`
+	RecoveryPoints  []sandboxrecord.RecoveryPoint `gorm:"serializer:json" json:"-"`
+	WorkspaceLeases sandboxrecord.WorkspaceLeases `gorm:"serializer:json" json:"-"`
+	CleanupPending  bool                          `gorm:"index;not null;default:false" json:"cleanupPending,omitempty"`
+	DestroyAt       *time.Time                    `gorm:"-" json:"destroyAt,omitempty"`
+	CreatedAt       time.Time                     `json:"createdAt"`
+	UpdatedAt       time.Time                     `json:"updatedAt"`
 }
 
 // SandboxLog is an archived snapshot of a sandbox container's stdout/stderr

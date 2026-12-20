@@ -11,3 +11,6 @@ type ResidentEndpoint struct {
 	ACPPort        int
 	CodeServerPort int
 }
+
+// ErrWorkspaceBusy reports an incompatible project use or release on any controller.
+var ErrWorkspaceBusy = errors.New("sandbox workspace is in use")

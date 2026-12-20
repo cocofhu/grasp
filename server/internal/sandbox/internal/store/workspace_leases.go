@@ -1,0 +1,79 @@
+package store
+
+import (
+	"context"
+	"errors"
+	"maps"
+	"time"
+
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
+
+	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
+	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/api/record"
+	sandboxschema "github.com/cocofhu/grasp/internal/sandbox/schema"
+)
+
+var errLeaseLost = errors.New("sandbox workspace lease expired")
+
+// Lock only for the read/modify/write. No database connection is held over
+// Git, a setup command or the archive stream. Lease heartbeats must not
+// change UpdatedAt, which also drives allocation recovery.
+func (s *Records) editWorkspace(ctx context.Context, id uint, edit func(*sandboxrecord.WorkspaceLeases, time.Time) error) error {
+	return s.db.For(ctx).WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var row sandboxschema.Sandbox
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("id", "workspace_leases").First(&row, id).Error; err != nil {
+			return err
+		}
+		now := time.Now().UTC()
+		leases := &row.WorkspaceLeases
+		maps.DeleteFunc(leases.Users, func(_ string, until time.Time) bool { return !until.After(now) })
+		if !leases.Releasing(now) {
+			leases.Writer, leases.Until = "", time.Time{}
+		}
+		if err := edit(leases, now); err != nil {
+			return err
+		}
+		return tx.Model(&row).Select("workspace_leases").UpdateColumns(&row).Error
+	})
+}
+
+func (s *Records) AcquireWorkspace(ctx context.Context, id uint, owner string, exclusive bool, ttl time.Duration) error {
+	return s.editWorkspace(ctx, id, func(l *sandboxrecord.WorkspaceLeases, now time.Time) error {
+		if l.Writer != "" || exclusive && len(l.Users) > 0 {
+			return sandboxapi.ErrWorkspaceBusy
+		}
+		if exclusive {
+			l.Writer, l.Until = owner, now.Add(ttl)
+			return nil
+		}
+		if l.Users == nil {
+			l.Users = make(map[string]time.Time)
+		}
+		l.Users[owner] = now.Add(ttl)
+		return nil
+	})
+}
+
+func (s *Records) RenewWorkspace(ctx context.Context, id uint, owner string, ttl time.Duration) error {
+	return s.editWorkspace(ctx, id, func(l *sandboxrecord.WorkspaceLeases, now time.Time) error {
+		if l.Writer == owner {
+			l.Until = now.Add(ttl)
+		} else if _, ok := l.Users[owner]; ok {
+			l.Users[owner] = now.Add(ttl)
+		} else {
+			return errLeaseLost
+		}
+		return nil
+	})
+}
+
+func (s *Records) ReleaseWorkspace(ctx context.Context, id uint, owner string) error {
+	return s.editWorkspace(ctx, id, func(l *sandboxrecord.WorkspaceLeases, _ time.Time) error {
+		if l.Writer == owner {
+			l.Writer, l.Until = "", time.Time{}
+		}
+		delete(l.Users, owner)
+		return nil
+	})
+}

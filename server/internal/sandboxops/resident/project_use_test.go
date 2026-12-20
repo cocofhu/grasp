@@ -1,0 +1,148 @@
+package resident
+
+import (
+	"context"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/cocofhu/grasp/internal/config"
+	"github.com/cocofhu/grasp/internal/database"
+	"github.com/cocofhu/grasp/internal/databasetest"
+	"github.com/cocofhu/grasp/internal/models"
+	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/api/record"
+	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox/api/storage"
+	"github.com/cocofhu/grasp/internal/sandboxops"
+)
+
+func TestReclaimDuringRemoteProjectUse(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	db := newTestDB(t)
+	a := newSandboxService(t, db, &dockerState{})
+	b := newSandboxService(t, db, &dockerState{})
+	b.mgr = a.mgr
+	installRecoveryStorage(t, a)
+	_, unpin, err := b.AcquireProject(ctx, "alice", "shop", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unpin()
+	row, err := a.ProjectSandbox(ctx, "alice", "shop", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a.Reclaim(ctx, row.ID) == nil || a.Destroy(ctx, row.ID) == nil {
+		t.Fatal("controller released another controller's active project")
+	}
+	if live, err := a.mgr.ProbeStatus(ctx, row.Name); err != nil || live != string(models.SandboxObservationRunning) {
+		t.Fatalf("pinned guest %s: %v", live, err)
+	}
+	unpin()
+
+	// Try to enter during the gap between the last activity probe and Stop.
+	reclaim := a.reclaimWithGuest
+	var attempted bool
+	a.reclaimWithGuest = func(ctx context.Context, target sandboxops.ReclaimTarget, automatic bool) error {
+		mark := target.MarkReleasing
+		target.MarkReleasing = func() error {
+			attempted = true
+			if _, release, err := b.AcquireProject(ctx, "alice", "shop", nil); err == nil {
+				release()
+				t.Fatal("second controller admitted a project during release")
+			}
+			if b.Wake(ctx, row.ID) == nil {
+				t.Fatal("treated an active save as interrupted")
+			}
+			return mark()
+		}
+		return reclaim(ctx, target, automatic)
+	}
+	if err := a.Reclaim(ctx, row.ID); err != nil || !attempted {
+		t.Fatalf("reclaim after last use: attempted=%t err=%v", attempted, err)
+	}
+	got, err := a.Get(row.ID)
+	if err != nil || got.Status != models.SandboxStatusStopped || got.RecoveryPhase != models.SandboxRecoveryPhaseUnset {
+		t.Fatalf("release did not complete: %+v %v", got, err)
+	}
+}
+
+func TestWorkspaceLeaseOwnership(t *testing.T) {
+	for _, driver := range []config.DatabaseDriver{config.DatabaseDriverSQLite, config.DatabaseDriverPostgres, config.DatabaseDriverMySQL} {
+		t.Run(string(driver), func(t *testing.T) {
+			cfg := config.DatabaseConfig{Driver: driver}
+			switch driver {
+			case config.DatabaseDriverSQLite:
+				cfg.Path = filepath.Join(t.TempDir(), "lease.db")
+			case config.DatabaseDriverMySQL:
+				cfg.DSN = databasetest.MySQLDSN(t)
+			case config.DatabaseDriverPostgres:
+				cfg.DSN = databasetest.PostgresDSN(t)
+			}
+			root := filepath.Join(t.TempDir(), "payloads")
+			open := func() sandboxrecords.Records {
+				db, err := databasetest.OpenWithFiles(cfg, root)
+				if err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() { _ = database.Close(db) })
+				return sandboxrecords.NewRecords(db)
+			}
+			checkWorkspaceLeaseOwnership(t, open(), open())
+		})
+	}
+}
+
+func checkWorkspaceLeaseOwnership(t *testing.T, a, b sandboxrecords.Records) {
+	t.Helper()
+	ctx := t.Context()
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	row := &sandboxrecord.Resident{Name: "shared", Status: models.SandboxStatusRunning}
+	must(a.InsertAdmitted(ctx, row))
+	id := row.ID
+	must(a.AcquireWorkspace(ctx, id, "one", false, workspaceLease))
+	must(b.AcquireWorkspace(ctx, id, "two", false, workspaceLease))
+	must(a.RenewWorkspace(ctx, id, "one", workspaceLease))
+	must(b.ReleaseWorkspace(ctx, id, "two"))
+	if b.AcquireWorkspace(ctx, id, "save", true, workspaceLease) == nil {
+		t.Fatal("lost the other reader")
+	}
+	must(a.ReleaseWorkspace(ctx, id, "one"))
+	// A crashed writer expires. Its late heartbeat, cleanup and conditional
+	// updates must leave the next writer's lease and state intact.
+	must(a.AcquireWorkspace(ctx, id, "expired", true, -time.Minute))
+	must(b.AcquireWorkspace(ctx, id, "save", true, workspaceLease))
+	must(b.RenewWorkspace(ctx, id, "save", workspaceLease))
+	if a.RenewWorkspace(ctx, id, "expired", workspaceLease) == nil {
+		t.Fatal("revived expired owner")
+	}
+	must(a.ReleaseWorkspace(ctx, id, "expired"))
+	if a.AcquireWorkspace(ctx, id, "reader", false, workspaceLease) == nil {
+		t.Fatal("stale unlock removed successor")
+	}
+	if b.MarkReleasing(id, "save") == nil || b.StopAfterSave(id, "save", models.SandboxRecoveryKindFiles, time.Now()) == nil {
+		t.Fatal("accepted a transition without a save")
+	}
+	must(b.BeginSave(id, "save", models.SandboxRecoveryKindFiles))
+	must(b.SaveRecoveryPoints(id, "save", []sandboxrecord.RecoveryPoint{{Key: "new"}}))
+	if a.SaveRecoveryPoints(id, "expired", nil) == nil || a.RecordReclaimFailure(id, "expired", models.SandboxRecoveryPhaseArchiving, "running", "late") == nil {
+		t.Fatal("stale writer could change the current save")
+	}
+	if a.MarkReleasing(id, "expired") == nil {
+		t.Fatal("stale writer could stop the guest")
+	}
+	must(b.MarkReleasing(id, "save"))
+	if a.ResumeGuestAfterInterruptedSave(id) == nil {
+		t.Fatal("reopened a guest after release began")
+	}
+	if a.StopAfterSave(id, "expired", models.SandboxRecoveryKindFiles, time.Now()) == nil {
+		t.Fatal("stale writer could finalize a newer save")
+	}
+	must(b.StopAfterSave(id, "save", models.SandboxRecoveryKindFiles, time.Now()))
+	must(b.ReleaseWorkspace(ctx, id, "save"))
+}
