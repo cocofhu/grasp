@@ -24,7 +24,7 @@ type SessionPreviewPort struct {
 	// a standalone service that only reads the DB (or a control-plane API).
 	Host    string `json:"-"`
 	Healthy bool   `json:"healthy"`
-	// ExposeStrategy records the resolved preview exposure strategy (direct / subdomain / none).
+	// ExposeStrategy records the resolved preview exposure strategy (subdomain or none).
 	ExposeStrategy string `json:"-"`
 	// ExposeKey is the unique opaque route key for inbound strategies (NULL when unused).
 	ExposeKey *string `gorm:"size:191;uniqueIndex:idx_preview_expose_key" json:"-"`

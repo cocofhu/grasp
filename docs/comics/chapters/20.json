@@ -284,9 +284,9 @@
       "id": "393",
       "zh-CN": {
         "title": "严禁混用一库",
-        "summary": "Grasp与网关均有sandboxes表，严禁混用！",
+        "summary": "Grasp与 Runner 均有sandboxes表，严禁混用！",
         "dialogue": [
-          [["DeepSeek娘", "申一个库省事，让Grasp和网关共用`grasp`库行吧？"]],
+          [["DeepSeek娘", "申一个库省事，让Grasp和 Runner 共用`grasp`库行吧？"]],
           [["Grok娘", "绝对禁止！俩服务各自都有同名`sandboxes`表，结构不同混用必炸！"]],
           [["DeepSeek娘", "嘶——表名撞车结构还不同，放一库直接把对方干废呀！"]],
           [["Kimi娘", "死守铁律：Grasp与Gateway必须建两独立库加两独立账号！"]]
@@ -294,12 +294,12 @@
       },
       "en": {
         "title": "Never Share One Database",
-        "summary": "Both Grasp and gateway have sandboxes tables—always use two separate DBs and accounts!",
+        "summary": "Both Grasp and Runner have sandboxes tables—always use two separate DBs and accounts!",
         "dialogue": [
-          [["DeepSeek-chan", "One database ticket is simpler—can Grasp and gateway share the same grasp DB?"]],
+          [["DeepSeek-chan", "One database ticket is simpler—can Grasp and Runner share the same grasp DB?"]],
           [["Grok-chan", "Hard no! Both services own a sandboxes table with different schemas—sharing blows up!"]],
           [["DeepSeek-chan", "Yikes—same table name, totally different columns? They'd wreck each other instantly!"]],
-          [["Kimi-chan", "Iron rule: give Grasp and Gateway two separate databases with two separate accounts!"]]
+          [["Kimi-chan", "Iron rule: give Grasp and Runner two separate databases with two separate accounts!"]]
         ]
       }
     },
@@ -330,7 +330,7 @@
       "id": "395",
       "zh-CN": {
         "title": "救命备份六件",
-        "summary": "库、附件、归档、主密钥、配置与网关六件必齐备！",
+        "summary": "库、附件、归档、主密钥、配置与 Runner 六件必齐备！",
         "dialogue": [
           [["DeepSeek娘", "万一机房真起火，手里必须攥哪几样，才能在新机100%满血复活？"]],
           [["Kimi娘", "先收上层三件数据：Grasp库、`blobs_root`和本地或S3工作区归档！"]],
@@ -340,7 +340,7 @@
       },
       "en": {
         "title": "The 6 Lifesaving Backups",
-        "summary": "Keep all 6: DB, blobs, archives, master key, profiles_root, and gateway DB & configs!",
+        "summary": "Keep all 6: DB, blobs, archives, master key, profiles_root, and Runner DB & configs!",
         "dialogue": [
           [["DeepSeek-chan", "If the datacenter burns down, what exact backups guarantee 100% full recovery?"]],
           [["Kimi-chan", "Top tray holds three data pillars: Grasp DB, blobs_root, and local or S3 archives!"]],

@@ -5,21 +5,21 @@ import { Badge, Beam, C, Caret, Card, Cursor, FONT, Hud, Icon, Lang, Logo, MONO,
 const T = {
   zh: {
     label: "Grasp · 快速开始", term: "终端 · Linux 主机", browser: "localhost:8080", code: "安装码", user: "用户名", pass: "密码", login: "创建管理员", setupTitle: "创建首位管理员", codeNote: "30 分钟内有效", welcome: "让 Coding Agent 在自己的云上运行。", signed: "已登录",
-    healthy: "健康", firewall: "先用防火墙限制 8080 与 8899",
+    healthy: "健康", firewall: "先用防火墙限制 8080 与 18443",
     steps: [
       ["准备主机", "一台装好 Git、Docker 和 Docker Compose 的 Linux 主机。", "准备"],
       ["克隆仓库", "从 GitHub 克隆 Grasp。", "克隆"],
-      ["启动发布镜像", "./start.sh -d 拉取镜像，启动沙箱网关和 Grasp。", "启动"],
+      ["启动发布镜像", "./start.sh -d 拉取镜像，启动 Runner 和 Grasp。", "启动"],
       ["创建首位管理员", "./start.sh setup-code 签发一次性安装码，在 localhost:8080 用它创建管理员。", "登录"],
     ],
   },
   en: {
     label: "Grasp · Quick start", term: "Terminal · Linux host", browser: "localhost:8080", code: "Installation code", user: "Username", pass: "Password", login: "Create admin", setupTitle: "Create the first admin", codeNote: "valid for 30 minutes", welcome: "Coding agents, on your own cloud.", signed: "Signed in",
-    healthy: "healthy", firewall: "Firewall 8080 and 8899 first",
+    healthy: "healthy", firewall: "Firewall 8080 and 18443 first",
     steps: [
       ["Prepare the host", "A Linux host with Git, Docker and Docker Compose.", "Prepare"],
       ["Clone the repository", "Clone Grasp from GitHub.", "Clone"],
-      ["Start the release images", "./start.sh -d pulls the images and starts the gateway and Grasp.", "Start"],
+      ["Start the release images", "./start.sh -d pulls the images and starts Runner and Grasp.", "Start"],
       ["Create the first admin", "./start.sh setup-code issues a one-time code; use it at localhost:8080 to create the admin.", "Sign in"],
     ],
   },
@@ -56,7 +56,7 @@ export const QuickStart: React.FC<{ lang: Lang }> = ({ lang }) => {
           {line(S[1] + 56, <span style={{ color: "#8f8ab8" }}>Receiving objects: {Math.round(ramp(f, S[1] + 56, S[1] + 90) * 100)}%</span>, "recv")}
           {f >= S[2] && <div><span style={{ color: "#8ee6b5" }}>$</span> {f < S[2] + 28 ? <>{typed(f, start, S[2] + 2, 40)}<Caret color="#b8a6ff" h={24} /></> : start}</div>}
           {line(S[2] + 34, <span style={{ color: "#8f8ab8" }}>Pulling ghcr.io/cocofhu/grasp …</span>, "pull")}
-          {line(S[2] + 60, <span style={{ color: "#8ee6b5" }}>✓ gateway  {t.healthy}  :8899</span>, "gw")}
+          {line(S[2] + 60, <span style={{ color: "#8ee6b5" }}>✓ Runner   {t.healthy}  WSS</span>, "gw")}
           {line(S[2] + 78, <span style={{ color: "#8ee6b5" }}>✓ grasp    {t.healthy}  :8080</span>, "gr")}
           {line(S[2] + 96, <span style={{ color: "#ffd479" }}>! {t.firewall}</span>, "fw")}
           {line(S[3] + 2, <><span style={{ color: "#8ee6b5" }}>$</span> ./start.sh setup-code</>, "sc")}
@@ -68,7 +68,7 @@ export const QuickStart: React.FC<{ lang: Lang }> = ({ lang }) => {
       <Card x={1260} y={400} w={560} h={150} start={S[2] + 54} exit={S[3] + 4} glow={lit(f, S[2] + 60, S[3])}>
         <div style={{ display: "flex", alignItems: "center", gap: 18, padding: "28px 28px" }}>
           <Icon name="gateway" size={46} />
-          <div><div style={{ fontFamily: FONT, fontSize: 28, fontWeight: 600, color: C.ink }}>sandbox-gateway</div><div style={{ fontFamily: MONO, fontSize: 18, color: C.sub }}>:8899 · /healthz</div></div>
+          <div><div style={{ fontFamily: FONT, fontSize: 28, fontWeight: 600, color: C.ink }}>Runner</div><div style={{ fontFamily: MONO, fontSize: 18, color: C.sub }}>WSS · /_grasp/runner</div></div>
           <Badge style={{ marginLeft: "auto" }} color="#13795b" bg="#dff6ec">● {t.healthy}</Badge>
         </div>
       </Card>

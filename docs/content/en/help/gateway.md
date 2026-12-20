@@ -1,6 +1,6 @@
 ---
 title: Connect a Runner
-navTitle: Gateway and previews
+navTitle: Runner and previews
 description: Configure Runner pools, backend drivers, and preview exposure policies, and diagnose sandbox startup issues.
 section: deploy
 order: 30

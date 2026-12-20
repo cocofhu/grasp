@@ -19,7 +19,7 @@ configured as installation credentials, not in this platform config table.
 | `GRASP_MCP_ADVERTISE` | `server.mcp_advertise` | URL | `derived` | Public | API base URL used by sandboxes for grasp-tool MCP |
 | `GRASP_PUBLIC_ADVERTISE` | `server.public_advertise` | URL | `derived` | Public | Public base URL for the browser preview proxy |
 | `GRASP_FRAME_ANCESTORS` | `server.frame_ancestors` | origin list | `Not set` | Public | Origins allowed to embed workspace pages in an iframe (space or comma separated, e.g. https://portal.example.com); empty forbids embedding |
-| `GRASP_PREVIEW_EXPOSE_STRATEGY` | `preview.expose.strategy` | enum | `auto` | Public | Global default preview exposure strategy: auto, subdomain, or none (direct is connection-level only in YAML) |
+| `GRASP_PREVIEW_EXPOSE_STRATEGY` | `preview.expose.strategy` | enum | `auto` | Public | Standalone preview strategy (auto, subdomain, or none). Auto provides a link only with a configured subdomain. |
 | `GRASP_PREVIEW_EXPOSE_SUBDOMAIN_BASE_URL` | `preview.expose.subdomain.base_url` | URL | `Not set` | Public | Wildcard subdomain preview base origin (HTTP(S) DNS hostname, no IP literals; production requires https and a separate registrable site) |
 | `GRASP_DB` | `database.path` | path | `grasp.db` | Public | SQLite database file |
 | `GRASP_DB_DRIVER` | `database.driver` | enum | `sqlite` | Public | Defaults to sqlite. A DSN requires an explicit mysql or postgres driver. |

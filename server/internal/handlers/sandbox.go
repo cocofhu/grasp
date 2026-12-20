@@ -247,13 +247,8 @@ func (h *Handlers) SandboxTerminal(c *gin.Context) {
 	}
 }
 
-// SandboxProxy reverse-proxies /sandbox/:id/* to the sandbox's in-container
-// code-server (best effort; requires the image to ship code-server).
-// Upstream is the runtime-reachable ide host:port from the gateway (never a
-// hard-coded 127.0.0.1); Docker loopback endpoints keep working unchanged.
-// When the sandbox row has a Token (injected as PASSWORD into the container),
-// the proxy auto-logs into code-server so the browser never sees the password
-// form — same approach as remote-dev's SandboxProxy.
+// SandboxProxy serves the project IDE through a local adapter for the
+// Runtime's IDE stream. Grasp handles code-server sign-in on the user's behalf.
 func (h *Handlers) SandboxProxy(c *gin.Context) {
 	id, ok := parseUintParam(c, "id")
 	if !ok {

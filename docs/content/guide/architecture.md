@@ -1,13 +1,13 @@
 ---
 title: Grasp 系统架构
 navTitle: 系统架构
-description: 控制面、沙箱网关、沙箱和浏览器各自负责什么，数据怎样在它们之间流动。
+description: 浏览器、Grasp 服务端、Runner 和项目 Runtime 各自负责什么，如何通信。
 section: start
 order: 40
 keywords: [架构, architecture, 控制面, sandbox-gateway, 沙箱, WSP, ACP, MCP, 运行时包, 网络]
 ---
 
-Grasp 由三层组成：**Grasp 控制面**负责界面、编排与数据持久化；**sandbox-gateway** 负责创建和回收沙箱；**沙箱**负责运行 Agent CLI 与开发环境。用户仅访问控制面，IDE、应用预览和远程桌面均经由控制面代理转发。各代码包的详细职责见[模块架构](/guide/modules/)。
+**Grasp 服务端**负责界面、编排与数据持久化。**Runner** 管理沙箱资源。每个沙箱内的 **Runtime** 单独连接 Grasp，传输会话、IDE、应用预览与远程桌面的数据。各代码包的详细职责见[模块架构](/guide/modules/)。
 
 
 ## 组件 {#components}
@@ -15,9 +15,9 @@ Grasp 由三层组成：**Grasp 控制面**负责界面、编排与数据持久�
 | 组件 | 代码位置 | 职责 |
 | --- | --- | --- |
 | Web 界面 | `web/` | 基于 Vue 3 的项目和会话界面。发布镜像由 Grasp 服务直接提供，和 API 共用 `8080` 端口 |
-| sandbox-gateway | `sandbox-gateway/gateway/` | 沙箱控制面。创建、停止、启动、重装和删除沙箱，返回各端口地址。每个部署运行一种驱动 |
+| Runner | `sandbox-gateway/gateway/` | 创建、停止、恢复和删除沙箱，每个资源池使用一种驱动 |
 | 沙箱镜像 | `sandbox-gateway/sandbox/` | 只提供环境：系统软件、Agent CLI、工具链、code-server、sshd、预览栈和启动器 `grasp-bootstrap.sh` |
-| 运行时包 | `sandbox-gateway/sandbox/` 下的 `scripts/`、`cmd/`、`internal/`、`web/` | Grasp 在沙箱内的逻辑：`startup.sh`、ACP 桥接服务 `backend`、预览注入等，由 Grasp 服务下发 |
+| 运行时包 | `sandbox-gateway/sandbox/` | Grasp 下发启动脚本、Agent 桥接服务，以及连接项目与 Grasp 的 Runtime |
 
 ## 控制面内部 {#control-plane}
 
@@ -57,7 +57,7 @@ Runner 设置 `GRASP_RUNNER_ID`、`SBGW_API_KEYS` 和 `GRASP_RUNNER_SERVERS`。�
 | 附件与产物文件 | `storage.blobs_root` |
 | 已停止沙箱的工作区归档 | `sandbox_backup.local_dir`，或配置的 S3 兼容存储 |
 | 智能体配置 | `engine.profiles_root` |
-| 沙箱记录与创建规格 | 网关自己的数据库，Docker 示例为 `gateway.db` |
+| 沙箱记录与创建规格 | Runner 独立的数据库，Docker 示例为 `gateway.db` |
 | 工作区文件与未提交的改动 | 沙箱内。停止时进入归档或快照 |
 
 备份时把 Grasp 数据库、加密主密钥和 `storage.blobs_root` 一起备份。完整配置见[部署配置](/help/configuration/)。

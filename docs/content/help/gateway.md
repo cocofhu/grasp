@@ -1,7 +1,7 @@
 ---
 title: 连接沙箱 Runner
-navTitle: 网关与预览
-description: 配置沙箱网关连接、后端驱动与预览暴露策略，并排查沙箱启动与网络连通性问题。
+navTitle: Runner 与预览
+description: 配置 Runner 资源池、后端驱动与预览暴露策略，并排查沙箱启动与网络连通性问题。
 section: deploy
 order: 30
 keywords: [Gateway, 网关, preview, 预览, Runner, Runtime, subdomain, E2B, healthz]

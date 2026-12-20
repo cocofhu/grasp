@@ -7,23 +7,23 @@
     {
       "id": "361",
       "zh-CN": {
-        "title": "K8s 资源清单",
-        "summary": "控制面常规三件，每间K8s沙箱独立一套四件资源！",
+        "title": "集群资源清单",
+        "summary": "Grasp 有共享入口，每个项目有独立工作负载。",
         "dialogue": [
-          [["DeepSeek娘", "运维老大问把Grasp装进K8s集群，到底会建哪些资源对象？"]],
-          [["Kimi娘", "控制面就三样：Deployment、Service和Ingress！"]],
-          [["DeepSeek娘", "那每次同事新开一间沙箱，集群里又会建哪几样？"]],
-          [["GPT娘", "每间沙箱建Deployment、Pod、ClusterIP和PVC！"]]
+          [["DeepSeek娘", "在 Kubernetes 里怎么访问 Grasp？"]],
+          [["Kimi娘", "用服务和入口转发网页和机器连接。"]],
+          [["DeepSeek娘", "每个项目又会创建什么？"]],
+          [["GPT娘", "Runner 创建 Deployment 和 PVC，由集群调度 Pod。"]]
         ]
       },
       "en": {
-        "title": "Grasp's Kubernetes Object List",
-        "summary": "Three standard objects for Grasp; four dedicated K8s objects per sandbox!",
+        "title": "Cluster resources",
+        "summary": "Grasp has shared endpoints and each project has its own workload.",
         "dialogue": [
-          [["DeepSeek-chan", "Ops wants the exact list—what Kubernetes resources does Grasp actually create?"]],
-          [["Kimi-chan", "Control plane is just three standard pieces: Deployment, Service, and Ingress!"]],
-          [["DeepSeek-chan", "And what gets spawned in the cluster each time a dev opens a sandbox?"]],
-          [["GPT-chan", "Each sandbox gets its own Deployment, Pod, ClusterIP Service, and PVC."]]
+          [["DeepSeek-chan", "How do we reach Grasp in Kubernetes?"]],
+          [["Kimi-chan", "Services and ingress carry web and machine traffic."]],
+          [["DeepSeek-chan", "What does each project get?"]],
+          [["GPT-chan", "Runner creates a Deployment and a PVC. Kubernetes schedules the Pod."]]
         ]
       }
     },
@@ -54,21 +54,21 @@
       "id": "363",
       "zh-CN": {
         "title": "最小集群权限",
-        "summary": "严禁给网关cluster-admin，只配沙箱最小权限！",
+        "summary": "严禁给 Runner cluster-admin，只配沙箱最小权限！",
         "dialogue": [
-          [["DeepSeek娘", "RBAC调得头秃！直接给网关绑个`cluster-admin`一劳永逸行吧？"]],
-          [["Claude娘", "千万别拿核按钮当门禁卡！网关出漏洞全集群都要陪葬！"]],
-          [["DeepSeek娘", "不敢了不敢了！那给网关最小权限该放哪几项？"], ["Grok娘", "老实写最小集吧！"]],
+          [["DeepSeek娘", "RBAC调得头秃！直接给 Runner 绑个`cluster-admin`一劳永逸行吧？"]],
+          [["Claude娘", "千万别拿核按钮当门禁卡！Runner 出漏洞全集群都要陪葬！"]],
+          [["DeepSeek娘", "不敢了不敢了！那给 Runner 最小权限该放哪几项？"], ["Grok娘", "老实写最小集吧！"]],
           [["Claude娘", "仅在`grasp-sandboxes`给管四件的最小`RoleBinding`！"]]
         ]
       },
       "en": {
         "title": "Least-Privilege K8s RBAC",
-        "summary": "Never grant cluster-admin—scope gateway to minimal RoleBinding inside grasp-sandboxes!",
+        "summary": "Never grant cluster-admin—scope Runner to minimal RoleBinding inside grasp-sandboxes!",
         "dialogue": [
-          [["DeepSeek-chan", "RBAC is driving me bald—can't I just bind cluster-admin to gateway once?"]],
-          [["Claude-chan", "Never hand out nuclear keys! If gateway gets compromised, the whole cluster falls!"]],
-          [["DeepSeek-chan", "Okay, okay! What minimal permissions does gateway actually need?"], ["Grok-chan", "Write the tight least-privilege set!"]],
+          [["DeepSeek-chan", "RBAC is driving me bald—can't I just bind cluster-admin to Runner once?"]],
+          [["Claude-chan", "Never hand out nuclear keys! If Runner gets compromised, the whole cluster falls!"]],
+          [["DeepSeek-chan", "Okay, okay! What minimal permissions does Runner actually need?"], ["Grok-chan", "Write the tight least-privilege set!"]],
           [["Claude-chan", "Bind a minimal RoleBinding inside grasp-sandboxes for just Pod, Deployment, Service, PVC!"]]
         ]
       }
@@ -99,23 +99,23 @@
     {
       "id": "365",
       "zh-CN": {
-        "title": "沙箱四件套",
-        "summary": "沙箱四件套守活运行、指路与25G PVC存工作区！",
+        "title": "沙箱工作负载",
+        "summary": "Runtime 从 Pod 内连接 Grasp。",
         "dialogue": [
-          [["DeepSeek娘", "一间K8s沙箱就跑个容器，干嘛每次同时建四个资源对象呀？"]],
-          [["Gemini娘", "各司其职！Deployment吹哨守活，Pod就是真正干活的外壳喵！"]],
-          [["DeepSeek娘", "那后面两位Service和PVC小跟班又管啥呀？"]],
-          [["Gemini娘", "ClusterIP给稳固内网门牌喵！"], ["Kimi娘", "25G的PVC专门装`/root/workspace`代码！"]]
+          [["DeepSeek娘", "一个沙箱里有哪些资源？"]],
+          [["Gemini娘", "Deployment 管理运行沙箱的 Pod。"]],
+          [["DeepSeek娘", "项目代码放在哪里？"]],
+          [["Gemini娘", "工作区挂载 PVC。"], ["Kimi娘", "Runtime 主动连接 Grasp。"]]
         ]
       },
       "en": {
-        "title": "Inside Every K8s Sandbox 4-Pack",
-        "summary": "Deployment keeps it up, Pod runs, ClusterIP routes, and 25 GiB PVC stores code!",
+        "title": "Sandbox workloads",
+        "summary": "Runtime connects to Grasp from the Pod.",
         "dialogue": [
-          [["DeepSeek-chan", "One K8s sandbox just runs one container—why spawn four objects every time?"]],
-          [["Gemini-chan", "Deployment keeps it alive, and Pod is the actual working container shell!"]],
-          [["DeepSeek-chan", "And what do the other two buddies—Service and PVC—handle?"]],
-          [["Gemini-chan", "ClusterIP gives a steady internal address!"], ["Kimi-chan", "And the 25 GiB PVC stores /root/workspace code!"]]
+          [["DeepSeek-chan", "What runs a sandbox?"]],
+          [["Gemini-chan", "A Deployment manages the sandbox Pod."]],
+          [["DeepSeek-chan", "Where do the files go?"]],
+          [["Gemini-chan", "The workspace uses a PVC."], ["Kimi-chan", "Runtime connects to Grasp."]]
         ]
       }
     },
@@ -145,23 +145,23 @@
     {
       "id": "367",
       "zh-CN": {
-        "title": "免买负载均衡",
-        "summary": "关LB走网关转发，零公网负载均衡照用终端预览！",
+        "title": "共享 Grasp 入口",
+        "summary": "无需为每个沙箱申请负载均衡器。",
         "dialogue": [
-          [["DeepSeek娘", "同时开50间K8s沙箱，难道要买50个公网LoadBalancer看预览？！"]],
-          [["GLM娘", "关掉`enableLoadBalancer`免买公网LB！"], ["GPT娘", "再切到`transport: gateway`全转发！"]],
-          [["DeepSeek娘", "真零公网LB，免费内网`ClusterIP`照样丝滑看预览敲终端？"]],
-          [["GPT娘", "关LB开网关转发，50间沙箱省下50份负载均衡费，真会过日子～"]]
+          [["DeepSeek娘", "开 50 个沙箱得买 50 个负载均衡器？"]],
+          [["GLM娘", "不用。"], ["GPT娘", "让 Pod 访问 Grasp。"]],
+          [["DeepSeek娘", "那终端和预览走哪里？"]],
+          [["GPT娘", "走各自的 Runtime 连接，按项目区分。"]]
         ]
       },
       "en": {
-        "title": "Zero LoadBalancer Bills",
-        "summary": "Disable public LBs and use gateway transport—full terminal and preview at zero LB cost!",
+        "title": "Shared Grasp endpoint",
+        "summary": "Sandboxes need no individual load balancers.",
         "dialogue": [
-          [["DeepSeek-chan", "Running 50 K8s sandboxes means paying for 50 public LoadBalancers for previews?!"]],
-          [["GLM-chan", "Disable enableLoadBalancer to skip buying public LBs!"], ["GPT-chan", "Then switch to transport: gateway to tunnel all traffic!"]],
-          [["DeepSeek-chan", "Zero public LBs, and free ClusterIP still streams terminals and previews smoothly?!"]],
-          [["GPT-chan", "Off goes LB, on goes gateway tunnel—50 LoadBalancer fees saved just like that."]]
+          [["DeepSeek-chan", "Do I need 50 load balancers for 50 sandboxes?"]],
+          [["GLM-chan", "No."], ["GPT-chan", "Let Pods reach Grasp."]],
+          [["DeepSeek-chan", "How do terminals and previews work?"]],
+          [["GPT-chan", "Each project uses its own Runtime connection."]]
         ]
       }
     },
@@ -191,23 +191,23 @@
     {
       "id": "369",
       "zh-CN": {
-        "title": "放通四条动脉",
-        "summary": "K8s网络策略只放四条最小动脉，安全可用兼得！",
+        "title": "集群网络方向",
+        "summary": "部署前核对入口、集群 API 和沙箱出口。",
         "dialogue": [
-          [["DeepSeek娘", "集群上了全拒绝NetworkPolicy，该放通哪几条路？"]],
-          [["Gemini娘", "只开四条！先放Ingress→Grasp和Grasp↔网关喵！"]],
-          [["DeepSeek娘", "后两条肯定是管沙箱进出流量的吧？"], ["Claude娘", "一点不错，看后两条动脉！"]],
-          [["Claude娘", "网关到沙箱，沙箱到`mcp_advertise`及模型Git，四脉贯通！"]]
+          [["DeepSeek娘", "集群默认拒绝所有流量，怎么配？"]],
+          [["Gemini娘", "先让用户、Runner 和 Runtime 能访问 Grasp。"]],
+          [["DeepSeek娘", "Runner 还需要什么？"], ["Claude娘", "访问集群 API。"]],
+          [["Claude娘", "检查沙箱的 DNS、MCP、模型与 Git 出口。"]]
         ]
       },
       "en": {
-        "title": "Open Just 4 Network Arteries",
-        "summary": "Allow just 4 minimal NetworkPolicy arteries—zero-trust security and full uptime!",
+        "title": "Cluster traffic",
+        "summary": "Check ingress, Kubernetes API access and sandbox egress.",
         "dialogue": [
-          [["DeepSeek-chan", "Cluster turned on default-deny NetworkPolicy—which exact paths must we allow?"]],
-          [["Gemini-chan", "Just four arteries! Start with Ingress to Grasp and Grasp to Gateway!"]],
-          [["DeepSeek-chan", "And the other two must handle traffic in and out of sandboxes?"], ["Claude-chan", "Spot on—here are the last two arteries!"]],
-          [["Claude-chan", "Gateway to Sandbox, and Sandbox to mcp_advertise plus Model and Git—four arteries done!"]]
+          [["DeepSeek-chan", "Our cluster denies traffic by default. What do we allow?"]],
+          [["Gemini-chan", "Users, Runner and Runtime must reach Grasp."]],
+          [["DeepSeek-chan", "What else does Runner need?"], ["Claude-chan", "The Kubernetes API."]],
+          [["Claude-chan", "Check DNS, MCP, model and Git access for sandboxes."]]
         ]
       }
     },
@@ -261,20 +261,20 @@
       "id": "372",
       "zh-CN": {
         "title": "K8s 停与删",
-        "summary": "网关Stop留PVC、Destroy删盘，网页停先归档！",
+        "summary": "Runner Stop留PVC、Destroy删盘，网页停先归档！",
         "dialogue": [
-          [["DeepSeek娘", "K8s里网关`Stop`、`Destroy`和网页停止，到底哪个留PVC哪个删盘？"]],
-          [["Kimi娘", "分两层看！网关API里`Stop`缩0副本留PVC，`Destroy`连盘全删！"]],
+          [["DeepSeek娘", "K8s里 Runner `Stop`、`Destroy`和网页停止，到底哪个留PVC哪个删盘？"]],
+          [["Kimi娘", "分两层看！Runner API里`Stop`缩0副本留PVC，`Destroy`连盘全删！"]],
           [["DeepSeek娘", "那在Grasp网页点停止，云盘不会一直占着扣钱吧？"]],
           [["GPT娘", "网页停止先归档再释盘，代码留归档、集群不养闲盘～"]]
         ]
       },
       "en": {
         "title": "K8s Stop vs. Destroy",
-        "summary": "Gateway Stop keeps PVC, Destroy removes it; Web Stop archives first then frees disk!",
+        "summary": "Runner Stop keeps PVC, Destroy removes it; Web Stop archives first then frees disk!",
         "dialogue": [
-          [["DeepSeek-chan", "Gateway Stop, Destroy, and Web Stop—which ones keep PVCs and which delete them?"]],
-          [["Kimi-chan", "Gateway Stop scales to 0 keeping PVC; Destroy wipes the PVC too!"]],
+          [["DeepSeek-chan", "Runner Stop, Destroy, and Web Stop—which ones keep PVCs and which delete them?"]],
+          [["Kimi-chan", "Runner Stop scales to 0 keeping PVC; Destroy wipes the PVC too!"]],
           [["DeepSeek-chan", "So clicking Stop in Grasp's web UI won't leave idle K8s disks charging forever?"]],
           [["GPT-chan", "Web Stop archives first then frees storage—code stays safe, cluster holds zero idle disks."]]
         ]
@@ -311,8 +311,8 @@
         "dialogue": [
           [["DeepSeek娘", "不是说AGS兼容E2B协议吗，照普通E2B配咋报版本解析错？！"]],
           [["海螺娘", "大方向兼容但口音不同，AGS汇报的`envdVersion`带自家方言呢～"]],
-          [["DeepSeek娘", "那网关配哪两招，才能立刻听懂AGS方言呀？"]],
-          [["千问娘", "网关先配`e2b.dialect: tencent-ags`方言！"], ["海螺娘", "再把`sandboxURL`留空，方言秒通～"]]
+          [["DeepSeek娘", "那 Runner 配哪两招，才能立刻听懂AGS方言呀？"]],
+          [["千问娘", "Runner 先配`e2b.dialect: tencent-ags`方言！"], ["海螺娘", "再把`sandboxURL`留空，方言秒通～"]]
         ]
       },
       "en": {
@@ -321,8 +321,8 @@
         "dialogue": [
           [["DeepSeek-chan", "Isn't AGS E2B-compatible? Why does standard E2B config fail parsing envdVersion?!"]],
           [["MiniMax-chan", "Same protocol family, slightly different accent—AGS formats envdVersion its own way!"]],
-          [["DeepSeek-chan", "Which two gateway tweaks make it speak fluent AGS dialect right away?"]],
-          [["Qwen-chan", "Set e2b.dialect: tencent-ags in gateway!"], ["MiniMax-chan", "And leave sandboxURL blank—instant smooth handshake!"]]
+          [["DeepSeek-chan", "Which two Runner tweaks make it speak fluent AGS dialect right away?"]],
+          [["Qwen-chan", "Set e2b.dialect: tencent-ags in Runner!"], ["MiniMax-chan", "And leave sandboxURL blank—instant smooth handshake!"]]
         ]
       }
     },
@@ -421,23 +421,23 @@
     {
       "id": "379",
       "zh-CN": {
-        "title": "把自家私有云也接进来",
-        "summary": "实现极简兼容云网关契约，自家私有云无缝接入Grasp！",
+        "title": "接入新的驱动",
+        "summary": "新后端实现 Runner 驱动，并运行统一的 Runtime。",
         "dialogue": [
-          [["DeepSeek娘", "公司只准用自研私有云沙箱，不在内置列表里，跟Grasp无缘了吗？"]],
-          [["千问娘", "大有戏！套层极简兼容云网关契约，私有云秒变官方驱动！"]],
-          [["DeepSeek娘", "这么薄的适配层就行？具体还要实现哪几个接口？"]],
-          [["GLM娘", "写`/healthz`、增删查含标签交集和`/logs`！"], ["千问娘", "加Bearer鉴权与可选v2通道即成！"]]
+          [["DeepSeek娘", "怎样接入自家的私有云？"]],
+          [["千问娘", "先在 Runner 中实现新的驱动。"]],
+          [["DeepSeek娘", "除了创建、停止和清理，还要测什么？"]],
+          [["GLM娘", "验证恢复和日志。"], ["千问娘", "再测 Runtime 注册和会话。"]]
         ]
       },
       "en": {
-        "title": "Plug In Your Private Cloud",
-        "summary": "Implement the minimal compatible gateway contract to plug any private cloud into Grasp!",
+        "title": "Adding a driver",
+        "summary": "Use a Runner driver and the shared Runtime.",
         "dialogue": [
-          [["DeepSeek-chan", "We must use our internal cloud—not built-in, so can't we run Grasp?"]],
-          [["Qwen-chan", "Totally possible! Wrap it in the tiny compatible cloud-gateway contract and plug right in!"]],
-          [["DeepSeek-chan", "Just a thin adapter? Which exact endpoints do I need to implement?"]],
-          [["GLM-chan", "Build /healthz, sandbox CRUD with label intersection, and /logs!"], ["Qwen-chan", "Add Bearer auth plus optional v2 tunnel—done!"]]
+          [["DeepSeek-chan", "How do we use our private cloud?"]],
+          [["Qwen-chan", "Implement its driver in Runner."]],
+          [["DeepSeek-chan", "What do we test beyond creation, stop and cleanup?"]],
+          [["GLM-chan", "Recovery and logs."], ["Qwen-chan", "Then Runtime registration and chat."]]
         ]
       }
     },
@@ -447,17 +447,17 @@
         "title": "一键体检命令",
         "summary": "doctor --run-demo全绿，再验云台0残留！",
         "dialogue": [
-          [["DeepSeek娘", "兼容网关写完了，咋验没漏边界且云机器删干净？"]],
+          [["DeepSeek娘", "Runner 驱动写完了，咋验没漏边界且云机器删干净？"]],
           [["Gemini娘", "跑`grasp doctor --run-demo`自动拷打全流程喵！"]],
           [["DeepSeek娘", "连真创建带销毁一条龙全绿啦！这下能直接下班交付了吧？"]],
           [["GPT娘", "再去云控制台亲眼验0实例残留，全绿才算完工～"]]
         ]
       },
       "en": {
-        "title": "One-Command Gateway Checkup",
+        "title": "One-Command Runner Checkup",
         "summary": "Pass grasp doctor --run-demo, then verify 0 leaked instances in your cloud console!",
         "dialogue": [
-          [["DeepSeek-chan", "My custom gateway is ready—how do I verify edge cases and zero leaked VMs?"]],
+          [["DeepSeek-chan", "My custom Runner is ready—how do I verify edge cases and zero leaked VMs?"]],
           [["Gemini-chan", "Run grasp doctor --run-demo to stress-test the entire lifecycle automatically!"]],
           [["DeepSeek-chan", "Real create-to-destroy passed green! Ready to call it a night and ship?"]],
           [["GPT-chan", "Verify zero leftover instances in your cloud console too—then you're truly done."]]

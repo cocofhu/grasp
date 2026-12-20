@@ -77,22 +77,22 @@
       "id": "344",
       "zh-CN": {
         "title": "模板三名字",
-        "summary": "别名打包、云ID落地、网关做映射，换模板只改一行！",
+        "summary": "别名打包、云ID落地、Runner 做映射，换模板只改一行！",
         "dialogue": [
           [["DeepSeek娘", "E2B配个模板冒出三个名字，这不是绕口令吗？"]],
           [["Gemini娘", "构建别名是打包外号，服务商模板ID是云端真身份证号喵！"]],
-          [["DeepSeek娘", "那网关配置里填的模板名，就是翻译对照表咯？"]],
-          [["千问娘", "网关负责把Grasp名字映射到云端真ID，换底图改一行映射就行！"]]
+          [["DeepSeek娘", "那 Runner 配置里填的模板名，就是翻译对照表咯？"]],
+          [["千问娘", "Runner 负责把Grasp名字映射到云端真ID，换底图改一行映射就行！"]]
         ]
       },
       "en": {
         "title": "Untangling 3 Template Names",
-        "summary": "Alias builds, cloud ID runs, gateway maps—swap templates in one line!",
+        "summary": "Alias builds, cloud ID runs, Runner maps—swap templates in one line!",
         "dialogue": [
           [["DeepSeek-chan", "Configuring one E2B template needs three different names—is this a riddle?"]],
           [["Gemini-chan", "Build alias is its build nickname; provider template ID is its real cloud ID!"]],
-          [["DeepSeek-chan", "So the template name inside gateway config is basically a lookup map?"]],
-          [["Qwen-chan", "Gateway maps Grasp names to cloud IDs—swapping templates takes one line!"]]
+          [["DeepSeek-chan", "So the template name inside Runner config is basically a lookup map?"]],
+          [["Qwen-chan", "Runner maps Grasp names to cloud IDs—swapping templates takes one line!"]]
         ]
       }
     },
@@ -100,10 +100,10 @@
       "id": "345",
       "zh-CN": {
         "title": "轻量与云桌面",
-        "summary": "网关按profile分流轻量与云桌面，省钱不误重活！",
+        "summary": "Runner 按profile分流轻量与云桌面，省钱不误重活！",
         "dialogue": [
           [["DeepSeek娘", "云桌面要4核8G和30G盘，和轻量模板咋配才不烧钱？"]],
-          [["Gemini娘", "别一刀切！在网关按名字和`profile`同时挂好两份模板喵！"]],
+          [["Gemini娘", "别一刀切！在 Runner 按名字和`profile`同时挂好两份模板喵！"]],
           [["DeepSeek娘", "纯写代码走省钱轻量房，跑桌面重活自动进`desktop`？"]],
           [["GPT娘", "轻量编码省预算，GUI重活进桌面，每分钱花在刀刃上！"]]
         ]
@@ -113,7 +113,7 @@
         "summary": "Split lightweight and desktop templates by profile—save money without slowing GUI work!",
         "dialogue": [
           [["DeepSeek-chan", "Cloud desktop takes 4 vCPU, 8G RAM, 30G disk—how do we avoid burning cash?"]],
-          [["Gemini-chan", "Don't go one-size-fits-all! Register both templates by name and profile in gateway!"]],
+          [["Gemini-chan", "Don't go one-size-fits-all! Register both templates by name and profile in Runner!"]],
           [["DeepSeek-chan", "So pure coding rides cheap light rooms, and GUI work auto-routes to desktop?"]],
           [["GPT-chan", "Light coding saves budget, GUI tasks get full desktops—every dollar well spent!"]]
         ]
@@ -149,7 +149,7 @@
         "summary": "探针验单机健康，真人网页跑对话加预览验全链路！",
         "dialogue": [
           [["DeepSeek娘", "探针全绿啦！我现在就通知全公司切进E2B开干！"]],
-          [["Claude娘", "慢着！探针只验小电脑自身，网关鉴权和MCP回连还没验！"]],
+          [["Claude娘", "慢着！探针只验小电脑自身，Runner 鉴权和MCP回连还没验！"]],
           [["DeepSeek娘", "好险，跑预览真揪出漏配反代头！"], ["Gemini娘", "网页实跑才验得全喵！"]],
           [["Claude娘", "上线两段验：探针验机器，真人跑对话加预览！"]]
         ]
@@ -159,7 +159,7 @@
         "summary": "Probes check the VM; live web chat and preview verify the whole chain!",
         "dialogue": [
           [["DeepSeek-chan", "Probe passed 100%! Ready to tell the whole company to switch to E2B!"]],
-          [["Claude-chan", "Hold on! The probe only tests the VM—not gateway auth or MCP callbacks!"]],
+          [["Claude-chan", "Hold on! The probe only tests the VM—not Runner auth or MCP callbacks!"]],
           [["DeepSeek-chan", "Whoa, testing preview actually caught a missing reverse-proxy header!"], ["Gemini-chan", "Real browser runs catch what probes can't!"]],
           [["Claude-chan", "Two-stage sign-off: probe tests the VM, real chat plus preview proves the full chain!"]]
         ]
@@ -192,45 +192,45 @@
       "id": "349",
       "zh-CN": {
         "title": "两把钥匙别填反了",
-        "summary": "对内网关密钥、对外E2B Key，填反双双401！",
+        "summary": "对内 Runner 密钥、对外E2B Key，填反双双401！",
         "dialogue": [
           [["DeepSeek娘", "两串密钥我都没抄错呀，怎么Grasp和E2B两边全报401？！"]],
           [["Grok娘", "把酒店房卡当对讲机暗号念咯！E2B API Key是对外跟云要机器的！"]],
-          [["DeepSeek娘", "那网关共享密钥，是Grasp和自家网关之间的内部暗号？"]],
-          [["Claude娘", "各管一段路：对内认网关共享密钥，对外云端认E2B API Key！"]]
+          [["DeepSeek娘", "那 Runner 共享密钥，是Grasp和自家 Runner 之间的内部暗号？"]],
+          [["Claude娘", "各管一段路：对内认 Runner 共享密钥，对外云端认E2B API Key！"]]
         ]
       },
       "en": {
         "title": "Don't Swap Your Two Secrets",
-        "summary": "Gateway secret for internal auth, E2B API Key for cloud—swap them and both 401!",
+        "summary": "Runner secret for internal auth, E2B API Key for cloud—swap them and both 401!",
         "dialogue": [
           [["DeepSeek-chan", "Zero typos in either key—why are both Grasp and E2B throwing 401?!"]],
           [["Grok-chan", "You mixed up hotel keycard and walkie-talkie! E2B API Key calls the cloud!"]],
-          [["DeepSeek-chan", "So the gateway shared secret is strictly the private handshake with Grasp?"]],
-          [["Claude-chan", "One key per hop: gateway secret internally, E2B API Key out to the cloud!"]]
+          [["DeepSeek-chan", "So the Runner shared secret is strictly the private handshake with Grasp?"]],
+          [["Claude-chan", "One key per hop: Runner secret internally, E2B API Key out to the cloud!"]]
         ]
       }
     },
     {
       "id": "350",
       "zh-CN": {
-        "title": "同机共享网络",
-        "summary": "E2B网关映本机回环，控制面须同机host直连！",
+        "title": "E2B 的连接方向",
+        "summary": "云端沙箱的 Runtime 主动连接 Grasp。",
         "dialogue": [
-          [["DeepSeek娘", "`compose.e2b.yaml`干嘛非要控制面和网关同机还用`host`网络？"]],
-          [["Kimi娘", "看插排！E2B网关把远端微虚机端口映射到了本机`127.0.0.1`！"]],
-          [["DeepSeek娘", "拆到别台机或网桥，控制面就够不到本机映射口啦！"]],
-          [["GPT娘", "同机共享宿主机网络才直达映射口，别乱拆这对黄金搭档～"]]
+          [["DeepSeek娘", "E2B 实例在云上，终端怎么接进来？"]],
+          [["Kimi娘", "Runtime 主动建立到 Grasp 的加密连接。"]],
+          [["DeepSeek娘", "每个实例都要做端口映射吗？"]],
+          [["GPT娘", "不用。确认云端能访问机器连接入口。"]]
         ]
       },
       "en": {
-        "title": "Same Host, Shared Network",
-        "summary": "E2B gateway maps ports onto 127.0.0.1—keep Grasp on the same host in host mode!",
+        "title": "Connecting E2B",
+        "summary": "Runtime connects to Grasp from the cloud sandbox.",
         "dialogue": [
-          [["DeepSeek-chan", "Why does compose.e2b.yaml force Grasp and gateway onto one host in host mode?"]],
-          [["Kimi-chan", "Check the power strip! E2B gateway maps remote microVM ports onto local 127.0.0.1!"]],
-          [["DeepSeek-chan", "Split them onto another box or bridge, and Grasp can't reach those local ports!"]],
-          [["GPT-chan", "Sharing host networking reaches those local mapped ports—don't break up the duo."]]
+          [["DeepSeek-chan", "How does the E2B terminal connect?"]],
+          [["Kimi-chan", "Runtime opens an encrypted connection to Grasp."]],
+          [["DeepSeek-chan", "Do I have to map each instance's ports?"]],
+          [["GPT-chan", "No. Check access to the machine endpoint from the cloud."]]
         ]
       }
     },
@@ -260,23 +260,23 @@
     {
       "id": "352",
       "zh-CN": {
-        "title": "回连只开窄门",
-        "summary": "公网反代只开3条回连窄门，绝不裸露/api/后台！",
+        "title": "云端回连",
+        "summary": "分别配置机器连接、工具和运行包下载入口。",
         "dialogue": [
-          [["DeepSeek娘", "云端E2B要回连`mcp_advertise`，我把整个`8080`挂公网行吧？"]],
-          [["Claude娘", "绝不能让`/api/`和登录后台裸奔！反代只开3条窄门！"]],
-          [["DeepSeek娘", "哪三条窄路径？我赶紧一字不差抄下来！"], ["Claude娘", "反代只放这三条窄门！"]],
-          [["Claude娘", "反代只放行`/mcp/`与`/sandbox-inject/`！"], ["GPT娘", "加embed-api源校验，其余全封死～"]]
+          [["DeepSeek娘", "云上沙箱要访问哪些路径？"]],
+          [["Claude娘", "Runtime 需要 /_grasp/runtime 的 WebSocket 升级。"]],
+          [["DeepSeek娘", "工具呢？"], ["Claude娘", "放行 /mcp/。"]],
+          [["Claude娘", "运行包走 /sandbox-inject/。"], ["GPT娘", "Runner 用 /_grasp/runner。"]]
         ]
       },
       "en": {
-        "title": "Open Only 3 Narrow Doors",
-        "summary": "Expose only 3 callback paths on your public reverse proxy—never expose /api/!",
+        "title": "Cloud access",
+        "summary": "Configure machine links, tools and runtime downloads.",
         "dialogue": [
-          [["DeepSeek-chan", "Cloud E2B needs mcp_advertise—can I just expose all of port 8080 publicly?"]],
-          [["Claude-chan", "Never expose /api/ or admin login! Open only three narrow proxy routes!"]],
-          [["DeepSeek-chan", "Which exact three routes? Let me copy them character for character!"], ["Claude-chan", "Allow ONLY these three narrow paths on your proxy!"]],
-          [["Claude-chan", "Reverse proxy allows only /mcp/ and /sandbox-inject/!"], ["GPT-chan", "Plus embed-api origin check—seal everything else shut."]]
+          [["DeepSeek-chan", "What does my cloud sandbox need?"]],
+          [["Claude-chan", "Enable WebSocket upgrades at /_grasp/runtime."]],
+          [["DeepSeek-chan", "And tools?"], ["Claude-chan", "Allow /mcp/."]],
+          [["Claude-chan", "Bundles use /sandbox-inject/."], ["GPT-chan", "Runner uses /_grasp/runner."]]
         ]
       }
     },

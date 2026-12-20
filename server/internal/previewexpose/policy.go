@@ -18,7 +18,7 @@ type ConnSpec struct {
 
 // PolicyOptions configures a Policy across all gateway connections.
 type PolicyOptions struct {
-	GlobalStrategy  string // "" | "auto" | "subdomain" | "none" ("direct" forbidden globally)
+	GlobalStrategy  string // "" | "auto" | "subdomain" | "none"
 	GlobalBaseURL   string
 	PublicAdvertise string
 	Production      bool

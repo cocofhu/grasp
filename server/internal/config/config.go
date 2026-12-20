@@ -295,7 +295,7 @@ type PreviewConfig struct {
 
 // PreviewExposeConfig selects how previews are exposed to browsers.
 type PreviewExposeConfig struct {
-	// Strategy is auto (default), direct (connection-level only), subdomain, or none.
+	// Strategy is auto (default), subdomain, or none.
 	Strategy  string                 `yaml:"strategy"`
 	Subdomain PreviewSubdomainConfig `yaml:"subdomain"`
 }

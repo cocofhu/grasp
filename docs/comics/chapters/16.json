@@ -2,74 +2,74 @@
   "number": 16,
   "season": 4,
   "title": {"zh-CN": "系统架构", "en": "System architecture"},
-  "description": {"zh-CN": "沿浏览器、Grasp 服务端、网关和沙箱理解请求路径。", "en": "Trace a request from the browser through the Grasp server and gateway to the sandbox."},
+  "description": {"zh-CN": "了解浏览器、Runner 和 Runtime 各自如何连接 Grasp。", "en": "See how the browser, Runner and Runtime each connect to Grasp."},
   "episodes": [
     {
       "id": "301",
       "zh-CN": {
-        "title": "架构四大件",
-        "summary": "Web、控制面、网关、沙箱四大件，各司其职不串岗！",
+        "title": "架构四件套",
+        "summary": "Web、Grasp、Runner 和 Runtime 各管一件事。",
         "dialogue": [
-          [["DeepSeek娘", "部署架构听着就困，Grasp到底有几个零件呀？"]],
-          [["Gemini娘", "就四件！Web前台、Grasp大脑、网关物业和沙箱工位！"]],
-          [["DeepSeek娘", "我发消息找谁，开沙箱房间又找谁？"], ["GPT娘", "别乱揉团，各干各的才好扩展～"]],
-          [["Gemini娘", "前台下单、大脑调度、物业开房、沙箱写代码，绝不串岗！"]]
+          [["DeepSeek娘", "我在网页发消息，谁来处理？"]],
+          [["Gemini娘", "Web 把消息交给 Grasp 保存和调度。"]],
+          [["DeepSeek娘", "那谁来开沙箱？"], ["GPT娘", "Runner 负责创建和回收。"]],
+          [["Gemini娘", "沙箱里的 Runtime 连接 Grasp，收发会话消息。"]]
         ]
       },
       "en": {
-        "title": "The 4 Core Components",
-        "summary": "Web, Control Plane, Gateway, and Sandbox—four roles, zero overlap!",
+        "title": "Four components",
+        "summary": "Web, Grasp, Runner and Runtime each have a role.",
         "dialogue": [
-          [["DeepSeek-chan", "Deploy diagrams make me sleepy—how many pieces does Grasp actually have?"]],
-          [["Gemini-chan", "Just four! Web UI, Grasp brain, Gateway property manager, and Sandbox desks!"]],
-          [["DeepSeek-chan", "Wait—who handles my messages, and who spins up sandbox rooms?"], ["GPT-chan", "Don't mash them together; separate roles scale way cleaner."]],
-          [["Gemini-chan", "UI orders, brain routes, gateway opens rooms, sandbox codes—zero overlap!"]]
+          [["DeepSeek-chan", "Who gets my message?"]],
+          [["Gemini-chan", "Web sends it to Grasp to save and route."]],
+          [["DeepSeek-chan", "Who starts my sandbox?"], ["GPT-chan", "Runner handles its lifecycle."]],
+          [["Gemini-chan", "Runtime connects to Grasp to exchange messages."]]
         ]
       }
     },
     {
       "id": "303",
       "zh-CN": {
-        "title": "一条消息的奇幻漂流",
-        "summary": "控制面落库、WSP/1达8765、桥接喂工具，三跳直达！",
+        "title": "会话消息",
+        "summary": "Grasp 保存消息，通过 Runtime 交给编码工具。",
         "dialogue": [
-          [["DeepSeek娘", "网页敲回车发指令，倒几趟车才能送到Claude Code？"]],
-          [["Gemini娘", "三跳直达！先进Grasp落库，再走`WSP/1`奔`8765`！"]],
-          [["DeepSeek娘", "到了`backend`端口就算送到嘴边啦？"], ["Kimi娘", "还差最后一步协议翻译呢。"]],
-          [["Kimi娘", "由`backend`走ACP或原生桥接投喂，状态落库不迷路！"]]
+          [["DeepSeek娘", "按下回车后，消息怎么到达编码工具？"]],
+          [["Gemini娘", "Grasp 先保存消息，再通过 Runtime 连接发送。"]],
+          [["DeepSeek娘", "到沙箱就算送达了？"], ["Kimi娘", "还要交给对应会话。"]],
+          [["Kimi娘", "桥接服务调用 CLI，回复沿原连接返回。"]]
         ]
       },
       "en": {
-        "title": "One Message's 3-Hop Journey",
-        "summary": "Save in control plane, ride WSP/1 to 8765, bridge to tool—three clean hops!",
+        "title": "A message in transit",
+        "summary": "Grasp saves the message and sends it through Runtime.",
         "dialogue": [
-          [["DeepSeek-chan", "When I hit Enter in chat, how many hops reach Claude Code?"]],
-          [["Gemini-chan", "Three hops! Save in Grasp DB, then ride WSP/1 straight to port 8765!"]],
-          [["DeepSeek-chan", "Once it hits backend on 8765, is it already inside the tool?"], ["Kimi-chan", "Almost—one last protocol translation step first."]],
-          [["Kimi-chan", "Backend feeds the tool via ACP or native bridge, keeping state safely logged!"]]
+          [["DeepSeek-chan", "How does my message reach the coding tool?"]],
+          [["Gemini-chan", "Grasp saves it and sends it over the Runtime link."]],
+          [["DeepSeek-chan", "Does that reach the tool?"], ["Kimi-chan", "It still needs the right chat."]],
+          [["Kimi-chan", "The bridge calls the CLI and sends the reply back."]]
         ]
       }
     },
     {
       "id": "304",
       "zh-CN": {
-        "title": "沙箱网关",
-        "summary": "sandbox-gateway解耦底座，换云像换插头！",
+        "title": "Runner 的职责",
+        "summary": "每个 Runner 用一种驱动管理资源。",
         "dialogue": [
-          [["DeepSeek娘", "Grasp自己调Docker不行吗，干嘛多塞个网关赚差价？"]],
-          [["千问娘", "这叫解耦！大脑只喊开房，底层四类云全由网关按驱动搞定！"]],
-          [["DeepSeek娘", "那将来从Docker搬到K8s或E2B，控制面不用重写？"]],
-          [["GPT娘", "大脑管调度，网关专开房，换底层云就像换插头～"]]
+          [["DeepSeek娘", "Grasp 怎么知道该去哪里创建沙箱？"]],
+          [["千问娘", "它把创建请求交给所属资源池的 Runner。"]],
+          [["DeepSeek娘", "换成 Kubernetes 呢？"]],
+          [["GPT娘", "给新资源池配置 Kubernetes 驱动就行。"]]
         ]
       },
       "en": {
-        "title": "Why Use a Sandbox Gateway?",
-        "summary": "sandbox-gateway decouples infrastructure—switching clouds is just swapping a plug!",
+        "title": "What Runner does",
+        "summary": "Each Runner manages resources with one driver.",
         "dialogue": [
-          [["DeepSeek-chan", "Why can't Grasp call Docker directly instead of adding a gateway middleman?"]],
-          [["Qwen-chan", "Decoupling! The brain just asks for a room; gateway drivers handle all four clouds!"]],
-          [["DeepSeek-chan", "So moving from Docker to K8s or E2B won't require rewriting Grasp?"]],
-          [["GPT-chan", "Brain schedules, gateway provisions—swapping clouds is easy as swapping a plug."]]
+          [["DeepSeek-chan", "Where does Grasp create the sandbox?"]],
+          [["Qwen-chan", "It asks the Runner for the assigned pool."]],
+          [["DeepSeek-chan", "What if we switch to Kubernetes?"]],
+          [["GPT-chan", "Set up a pool with the Kubernetes driver."]]
         ]
       }
     },
@@ -260,184 +260,184 @@
     {
       "id": "313",
       "zh-CN": {
-        "title": "预览暴露四件套",
-        "summary": "预览四件套：路径、子域名、直连与禁用按需挑！",
+        "title": "独立预览链接",
+        "summary": "auto、subdomain 和 none 控制独立预览链接。",
         "dialogue": [
-          [["DeepSeek娘", "沙箱网页预览居然有四种暴露策略，到底该怎么选呀？"]],
-          [["Gemini娘", "`auto`默认路径代理最省事，`subdomain`子域名专治404！"]],
-          [["DeepSeek娘", "那`direct`和`none`又是啥场景用？"]],
-          [["Gemini娘", "内网求快选`direct`直连～"], ["Claude娘", "安全红线禁预览就选`none`！"]]
+          [["DeepSeek娘", "项目预览怎么单独打开？"]],
+          [["Gemini娘", "设好通配子域名和 HTTPS，选 subdomain。"]],
+          [["DeepSeek娘", "默认的 auto 呢？"]],
+          [["Gemini娘", "配了域名就会用它。"], ["Claude娘", "none 关闭独立链接。"]]
         ]
       },
       "en": {
-        "title": "4 Preview Exposure Modes",
-        "summary": "Four preview modes—auto, subdomain, direct, or none—match your exact network!",
+        "title": "Preview links",
+        "summary": "Choose auto, subdomain or none for standalone links.",
         "dialogue": [
-          [["DeepSeek-chan", "Sandbox web previews have four exposure modes—which one do I pick?"]],
-          [["Gemini-chan", "auto path proxy is easiest, and subdomain cures stubborn 404 asset bugs!"]],
-          [["DeepSeek-chan", "And when would you ever use direct or none?"]],
-          [["Gemini-chan", "Need raw intranet speed? Go direct!"], ["Claude-chan", "Strict security policy banning previews? Lock it to none!"]]
+          [["DeepSeek-chan", "How do I open a preview in a tab?"]],
+          [["Gemini-chan", "Set up wildcard DNS and HTTPS, then use subdomain."]],
+          [["DeepSeek-chan", "What does auto do?"]],
+          [["Gemini-chan", "It uses a configured domain."], ["Claude-chan", "None disables links."]]
         ]
       }
     },
     {
       "id": "314",
       "zh-CN": {
-        "title": "直连模式",
-        "summary": "同机同网用direct直连模式，零网关中转更丝滑！",
+        "title": "同机部署也用 Runner",
+        "summary": "沙箱服务无需向宿主机发布端口。",
         "dialogue": [
-          [["DeepSeek娘", "控制面和Docker沙箱都在同一台机子，怎么连延迟最低？"]],
-          [["GPT娘", "配`transport: direct`，直连沙箱端点！"]],
-          [["豆包娘", "哇！连网关中转那一步都省掉了，速度快一截！"]],
-          [["GPT娘", "同机同网就图直截了当，能直连别绕路，稳又快！"]]
+          [["DeepSeek娘", "Docker 和 Grasp 在同一台主机上，怎么接？"]],
+          [["GPT娘", "让 Runner 和 Runtime 都连到 Grasp。"]],
+          [["豆包娘", "要给每个沙箱映射端口吗？"]],
+          [["GPT娘", "不用，打开终端和 IDE 都走 Runtime 连接。"]]
         ]
       },
       "en": {
-        "title": "Direct Transport Mode",
-        "summary": "Use direct mode on the same host or network for zero-relay speed!",
+        "title": "Runner on one host",
+        "summary": "Sandbox services need no published ports.",
         "dialogue": [
-          [["DeepSeek-chan", "Control plane and Docker live on one box—what gives lowest latency?"]],
-          [["GPT-chan", "Set transport: direct to connect straight to sandbox endpoints."]],
-          [["Doubao-chan", "Whoa! It skips the gateway relay hop completely—way snappier!"]],
-          [["GPT-chan", "Same host, same network—go straight, skip detours, stay fast and steady."]]
+          [["DeepSeek-chan", "Docker and Grasp share a host. How do they connect?"]],
+          [["GPT-chan", "Runner and Runtime both connect to Grasp."]],
+          [["Doubao-chan", "Do I map ports for every sandbox?"]],
+          [["GPT-chan", "No. The terminal and IDE use the Runtime link."]]
         ]
       }
     },
     {
       "id": "315",
       "zh-CN": {
-        "title": "网关穿墙转发",
-        "summary": "跨网切gateway走v2通道，零公网IP畅连私网！",
+        "title": "私网沙箱怎么连",
+        "summary": "Runtime 主动连接 Grasp，沙箱无需公网 IP。",
         "dialogue": [
-          [["DeepSeek娘", "控制面直连不到私网沙箱IP，难道每间房都要买公网IP？"]],
-          [["千问娘", "别花冤枉钱！切`gateway`模式，流量全走网关v2认证TCP通道！"]],
-          [["DeepSeek娘", "控制面只要认得网关这扇门，就能通吃后面全部私网沙箱？"]],
-          [["GPT娘", "沙箱安心躲私网，零公网IP照样畅用终端、IDE和预览！"]]
+          [["DeepSeek娘", "从 Grasp 访问不到沙箱 IP 怎么办？"]],
+          [["千问娘", "沙箱里的 Runtime 会主动连接 Grasp。"]],
+          [["DeepSeek娘", "私网需要放通什么？"]],
+          [["GPT娘", "允许访问 Grasp 的 HTTPS 地址和 WebSocket。"]]
         ]
       },
       "en": {
-        "title": "Gateway Wall-Tunneling",
-        "summary": "Switch to gateway v2 tunnel across networks—reach private sandboxes with zero public IPs!",
+        "title": "Private sandboxes",
+        "summary": "Runtime connects out to Grasp from a private network.",
         "dialogue": [
-          [["DeepSeek-chan", "Control plane can't reach private sandbox IPs—buy public IPs for every room?!"]],
-          [["Qwen-chan", "Save your cash! Switch to gateway mode and ride the v2 authenticated TCP tunnel!"]],
-          [["DeepSeek-chan", "So Grasp only needs to reach the gateway to access every private sandbox?"]],
-          [["GPT-chan", "Sandboxes stay hidden in private subnets—zero public IPs, full terminal and IDE."]]
+          [["DeepSeek-chan", "Grasp cannot reach the sandbox IP. What now?"]],
+          [["Qwen-chan", "Runtime opens the connection to Grasp."]],
+          [["DeepSeek-chan", "What should the network allow?"]],
+          [["GPT-chan", "Allow HTTPS and WebSocket access to Grasp."]]
         ]
       }
     },
     {
       "id": "316",
       "zh-CN": {
-        "title": "开了转发也要通回连",
-        "summary": "网关转发只管去路，归路必通mcp_advertise！",
+        "title": "单独检查 MCP",
+        "summary": "终端和 MCP 用途不同，都需要验证。",
         "dialogue": [
-          [["DeepSeek娘", "开了`gateway`终端都能敲，怎么交产物还报连不上`grasp-tool`？"]],
-          [["Grok娘", "经典坑！`gateway`通道只管控制面去沙箱，不管沙箱回来！"]],
-          [["DeepSeek娘", "合着沙箱交产物，还得自己主动回连控制面？"]],
-          [["Claude娘", "切记双向验通：去路走网关，归路必须直达`mcp_advertise`！"]]
+          [["DeepSeek娘", "终端能用，为什么交付文件还报错？"]],
+          [["Grok娘", "终端使用 Runtime 连接，工具还要访问 MCP。"]],
+          [["DeepSeek娘", "该从哪里检查呢？"]],
+          [["Claude娘", "在沙箱里确认能访问 mcp_advertise 指定的地址。"]]
         ]
       },
       "en": {
-        "title": "Forwarding Isn't a Return Path",
-        "summary": "Gateway tunneling only covers outbound—return callbacks must reach mcp_advertise!",
+        "title": "Check MCP separately",
+        "summary": "Test the terminal and tool access separately.",
         "dialogue": [
-          [["DeepSeek-chan", "Gateway mode fixed my terminal—why does submitting artifacts fail on grasp-tool?"]],
-          [["Grok-chan", "Classic trap! The gateway tunnel only goes control plane to sandbox, not back!"]],
-          [["DeepSeek-chan", "Wait—sandboxes still have to dial back to Grasp themselves to upload?"]],
-          [["Claude-chan", "Always verify both directions: outbound via gateway, return via mcp_advertise!"]]
+          [["DeepSeek-chan", "My terminal works. Why did the file upload fail?"]],
+          [["Grok-chan", "Tools need MCP access as well as the Runtime link."]],
+          [["DeepSeek-chan", "Where do I check that?"]],
+          [["Claude-chan", "From the sandbox, check the host in mcp_advertise."]]
         ]
       }
     },
     {
       "id": "317",
       "zh-CN": {
-        "title": "一管多朵云",
-        "summary": "登记sandbox.gateways，一套界面管多云！",
+        "title": "多个资源池",
+        "summary": "在 sandbox.runners 里登记资源池。",
         "dialogue": [
-          [["DeepSeek娘", "单个网关只能挂一种驱动，本地Docker和云端E2B咋兼得？"]],
-          [["GLM娘", "多起几个网关实例，在`sandbox.gateways`里按名全登记就行！"]],
-          [["千问娘", "一套界面同管多朵云，开发者根本不用切来切去！"]],
-          [["GLM娘", "网关各专一门，大脑海纳百川，一套平台通管八方算力！"]]
+          [["DeepSeek娘", "想同时用 Docker 和 E2B，怎么配？"]],
+          [["GLM娘", "为每种驱动各启动一个 Runner。"]],
+          [["千问娘", "Grasp 怎么区分它们？"]],
+          [["GLM娘", "在 sandbox.runners 里给每个资源池独立的 ID 和密钥。"]]
         ]
       },
       "en": {
-        "title": "One Console, Many Clouds",
-        "summary": "Register multiple entries in sandbox.gateways to manage multi-cloud from one UI!",
+        "title": "Multiple pools",
+        "summary": "Register each pool under sandbox.runners.",
         "dialogue": [
-          [["DeepSeek-chan", "One gateway only takes one driver—how do I mix local Docker and E2B?"]],
-          [["GLM-chan", "Run separate gateway instances and register them all under sandbox.gateways!"]],
-          [["Qwen-chan", "One console commands every cloud—devs never have to jump between tools!"]],
-          [["GLM-chan", "Each gateway masters one backend; one Grasp brain rules them all!"]]
+          [["DeepSeek-chan", "Can we use Docker and E2B together?"]],
+          [["GLM-chan", "Run a separate Runner for each driver."]],
+          [["Qwen-chan", "How does Grasp tell them apart?"]],
+          [["GLM-chan", "Give each pool its own ID and key in sandbox.runners."]]
         ]
       }
     },
     {
       "id": "318",
       "zh-CN": {
-        "title": "标签分派工位",
-        "summary": "默认网关配profile标签，轻量与云桌面精准分流！",
+        "title": "按配置分配资源",
+        "summary": "给资源池标注 profile，并选好默认池。",
         "dialogue": [
-          [["豆包娘", "我想跑云桌面19款软件，怎么老被分进普通轻量房呀？"]],
-          [["GLM娘", "没贴房型标签哪分得清！桌面打`profile`，轻量设默认！"]],
-          [["Gemini娘", "以后任务按`profile`自动对号入座，没标就走默认网关喵！"]],
-          [["GLM娘", "轻量省钱走默认，重活认准`profile`标，绝不跑错片场！"]]
+          [["豆包娘", "轻量编码和云桌面怎么分开？"]],
+          [["GLM娘", "给桌面资源池配置对应的 profile。"]],
+          [["Gemini娘", "没有指定类型的任务呢？"]],
+          [["GLM娘", "在 sandbox.default_runner 中选择默认池。"]]
         ]
       },
       "en": {
-        "title": "Routing Desks by Profile",
-        "summary": "Pair default_gateway with profile tags to split lightweight coding and heavy desktops!",
+        "title": "Routing by profile",
+        "summary": "Set pool profiles and choose a default.",
         "dialogue": [
-          [["Doubao-chan", "I want the 19-app cloud desktop—why keep putting me in a bare code room?"]],
-          [["GLM-chan", "No room tags! Tag the desktop gateway with profile, leave light as default!"]],
-          [["Gemini-chan", "Tasks now route by profile automatically—untagged jobs go to default!"]],
-          [["GLM-chan", "Light tasks save money on default, heavy jobs hit profile—no wrong rooms!"]]
+          [["Doubao-chan", "Can I separate coding and desktop workloads?"]],
+          [["GLM-chan", "Give the desktop pool a matching profile."]],
+          [["Gemini-chan", "Where do other jobs go?"]],
+          [["GLM-chan", "Choose a pool with sandbox.default_runner."]]
         ]
       }
     },
     {
       "id": "319",
       "zh-CN": {
-        "title": "换默认网关别动老房牌",
-        "summary": "已建沙箱终身认旧连接ID，切默认网关绝不改老房牌！",
+        "title": "保留资源池 ID",
+        "summary": "改默认池只影响新的分配。",
         "dialogue": [
-          [["DeepSeek娘", "我只给旧Docker网关换了个洋气ID，老会话咋全失联了？！"]],
-          [["Grok娘", "活该！每间已建沙箱终身认准创建时那块连接ID门牌！"]],
-          [["DeepSeek娘", "吓死鲸了！切新默认时旧网关到底该咋安置？"]],
-          [["GLM娘", "切默认只管新沙箱，只要老沙箱还在，旧ID地址一根毛别动！"]]
+          [["DeepSeek娘", "我想把新沙箱都放到另一个池。"]],
+          [["Grok娘", "改默认池，保留已有资源池的 ID。"]],
+          [["DeepSeek娘", "已经运行的项目呢？"]],
+          [["GLM娘", "它们仍绑定原来的池，要保留对应的 Runner。"]]
         ]
       },
       "en": {
-        "title": "Never Rename Old Gateway IDs",
-        "summary": "Existing sandboxes stay bound to their creation gateway ID—never alter old IDs!",
+        "title": "Keep pool IDs stable",
+        "summary": "A new default applies to new allocations.",
         "dialogue": [
-          [["DeepSeek-chan", "I just gave the old Docker gateway a cooler ID—why did old sessions break?!"]],
-          [["Grok-chan", "Serves you right! Every existing sandbox remembers its birth gateway ID for life!"]],
-          [["DeepSeek-chan", "Heart attack! How should I keep the old gateway when switching defaults?"]],
-          [["GLM-chan", "New default only affects new sandboxes—never touch an active old ID or URL!"]]
+          [["DeepSeek-chan", "Can I put new sandboxes in a different pool?"]],
+          [["Grok-chan", "Change the default. Keep existing pool IDs."]],
+          [["DeepSeek-chan", "What about running projects?"]],
+          [["GLM-chan", "Keep their Runner available. Those projects stay bound to it."]]
         ]
       }
     },
     {
       "id": "320",
       "zh-CN": {
-        "title": "白板三条线讲懂架构",
-        "summary": "人→控制面、控制面↔网关→沙箱、沙箱→MCP与模型！",
+        "title": "三条连接",
+        "summary": "浏览器、Runner、Runtime 分别连接 Grasp。",
         "dialogue": [
-          [["DeepSeek娘", "大佬只给1分钟讲Grasp架构，几十个端口画不完呀！"]],
-          [["Gemini娘", "别慌，画三条线就够！先画人到控制面，再经网关到沙箱喵！"]],
-          [["DeepSeek娘", "快快快，第三条线指向哪里？"]],
-          [["GPT娘", "第三条连回控制面MCP和模型API，三线闭环一分钟拿捏！"]]
+          [["DeepSeek娘", "能用三条线画出架构吗？"]],
+          [["Gemini娘", "第一条从浏览器到 Grasp。"]],
+          [["DeepSeek娘", "剩下的两条呢？"]],
+          [["GPT娘", "Runner 报告资源状态，Runtime 传输会话和终端数据。"]]
         ]
       },
       "en": {
-        "title": "Architecture in 3 Lines",
-        "summary": "User -> Grasp, Grasp <-> Gateway -> Sandbox, Sandbox -> MCP & Model API!",
+        "title": "Three connections",
+        "summary": "The browser, Runner and Runtime connect to Grasp.",
         "dialogue": [
-          [["DeepSeek-chan", "One minute for the architecture review—I can't draw fifty ports in time!"]],
-          [["Gemini-chan", "Relax, three lines are plenty! First User to Grasp, then via Gateway to Sandbox!"]],
-          [["DeepSeek-chan", "Quick, quick—where does the third line point?"]],
-          [["GPT-chan", "Third line loops back to MCP and Model API—three lines, one minute flat!"]]
+          [["DeepSeek-chan", "Can we sketch this in three lines?"]],
+          [["Gemini-chan", "Start with the browser connecting to Grasp."]],
+          [["DeepSeek-chan", "And the other two?"]],
+          [["GPT-chan", "Runner reports resources. Runtime carries chat and terminal data."]]
         ]
       }
     }

@@ -1,13 +1,13 @@
 ---
 title: Grasp architecture
 navTitle: Architecture
-description: What the control plane, sandbox gateway, sandboxes and browser each do, and how data moves between them.
+description: How the browser, Grasp server, Runner and project Runtime communicate.
 section: start
 order: 40
 keywords: [architecture, control plane, sandbox-gateway, sandbox, WSP, ACP, MCP, runtime bundle, network]
 ---
 
-Grasp has three layers. The **Grasp control plane** serves the interface, runs orchestration and keeps the data. **sandbox-gateway** creates and reclaims sandboxes. **Sandboxes** run the agent CLIs and the development environment. Users only reach the control plane; IDEs, previews and remote desktops are proxied through it. For a package-by-package breakdown, see [Module architecture](/en/guide/modules/).
+The **Grasp server** serves the interface, orchestrates work and stores data. **Runner** manages sandbox resources. The **Runtime** in each sandbox connects to Grasp to carry chat, IDE, application preview and desktop traffic. See [Module architecture](/en/guide/modules/) for package responsibilities.
 
 
 ## Components {#components}
@@ -15,9 +15,9 @@ Grasp has three layers. The **Grasp control plane** serves the interface, runs o
 | Component | Source | Responsibility |
 | --- | --- | --- |
 | Web interface | `web/` | Vue 3 project and conversation views. The release image serves it from the Grasp server on the same `8080` port as the API |
-| sandbox-gateway | `sandbox-gateway/gateway/` | Sandbox control plane. Creates, stops, starts, reinstalls and deletes sandboxes and returns their port addresses. Each deployment runs one driver |
+| Runner | `sandbox-gateway/gateway/` | Creates, stops, restores and removes sandboxes using one driver per pool |
 | Sandbox image | `sandbox-gateway/sandbox/` | Environment only: system packages, agent CLIs, toolchains, code-server, sshd, the preview stack and the `grasp-bootstrap.sh` launcher |
-| Runtime bundle | `scripts/`, `cmd/`, `internal/`, and `web/` under `sandbox-gateway/sandbox/` | Grasp's in-sandbox logic: `startup.sh`, the ACP bridge `backend`, preview injection, and more, served by the Grasp server |
+| Runtime bundle | `sandbox-gateway/sandbox/` | The server delivers startup scripts, the agent bridge and the services that connect the project to Grasp |
 
 ## Control plane {#control-plane}
 
@@ -57,7 +57,7 @@ As a result, the image only needs updating when system packages, agent CLIs, too
 | Attachments and artifact files | `storage.blobs_root` |
 | Workspace archives of stopped sandboxes | `sandbox_backup.local_dir` or the configured S3-compatible store |
 | Agent configuration | `engine.profiles_root` |
-| Sandbox records and creation specs | The gateway's own database, `gateway.db` in the Docker example |
+| Sandbox records and creation specs | Runner’s own database, `gateway.db` in the Docker example |
 | Workspace files and uncommitted changes | Inside the sandbox; archived or snapshotted on stop |
 
 Back up the Grasp database, the encryption master key and `storage.blobs_root` together. For all settings, see [Deployment configuration](/en/help/configuration/).

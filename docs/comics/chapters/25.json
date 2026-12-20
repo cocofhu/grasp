@@ -105,7 +105,7 @@
           [["DeepSeek娘", "出新版啦！直接`pull`最新镜像原地重启，三分钟收工！"]],
           [["Kimi娘", "停！升级第一件事永远先翻`CHANGELOG.md`，防破坏性变更！"]],
           [["DeepSeek娘", "这版要全新安装。数据目录怎么准备？"]],
-          [["GPT娘", "Grasp 和网关各用空库和新目录，保留原部署以便回退！"]]
+          [["GPT娘", "Grasp 和 Runner 各用空库和新目录，保留原部署以便回退！"]]
         ]
       },
       "en": {
@@ -115,7 +115,7 @@
           [["DeepSeek-chan", "New release dropped! Just pull the latest image and restart—done in 3 minutes!"]],
           [["Kimi-chan", "Halt! Step one of every upgrade is reading CHANGELOG.md for breaking changes!"]],
           [["DeepSeek-chan", "This version needs a fresh install. What data directories should I use?"]],
-          [["GPT-chan", "Give Grasp and the gateway separate empty databases and directories. Keep the old stack for rollback!"]]
+          [["GPT-chan", "Give Grasp and the Runner separate empty databases and directories. Keep the old stack for rollback!"]]
         ]
       }
     },
@@ -260,23 +260,23 @@
     {
       "id": "496",
       "zh-CN": {
-        "title": "WSP 与 ACP 分界",
-        "summary": "外走WSP/1连8765，内走ACP接各家CLI！",
+        "title": "会话协议与编码工具",
+        "summary": "会话经 Runtime 到达桥接服务，再交给 CLI。",
         "dialogue": [
-          [["DeepSeek娘", "读底层源码一会WSP一会ACP，它俩到底谁管哪一段路啊？！"]],
-          [["Kimi娘", "认准沙箱那堵墙就秒懂！一段管进门前，一段管进门后！"]],
-          [["DeepSeek娘", "通透啦！跨界连`8765`归`WSP/1`，屋内接CLI归ACP和桥接！"]],
-          [["GPT娘", "外`WSP/1`连`8765`，内ACP桥接CLI，秒读透！"]]
+          [["DeepSeek娘", "会话和编码工具是怎么连起来的？"]],
+          [["Kimi娘", "Grasp 通过 Runtime 连接发送会话消息。"]],
+          [["DeepSeek娘", "接下来就到 CLI 了吗？"]],
+          [["GPT娘", "桥接服务用 ACP 或工具原生协议调用它。"]]
         ]
       },
       "en": {
-        "title": "WSP vs ACP Boundary Line",
-        "summary": "Use WSP/1 to sandbox port 8765 outside, and ACP bridges to CLIs inside!",
+        "title": "Chat and coding tools",
+        "summary": "Runtime carries chat messages to the agent bridge.",
         "dialogue": [
-          [["DeepSeek-chan", "Reading agent code—WSP here, ACP there! Which one handles which leg?!"]],
-          [["Kimi-chan", "Look at the sandbox wall! One crosses into the box, one talks inside!"]],
-          [["DeepSeek-chan", "Crystal clear! WSP/1 crosses to port 8765, and ACP bridges CLIs inside!"]],
-          [["GPT-chan", "Outside uses WSP/1 to port 8765; inside uses ACP to each CLI—mastered!"]]
+          [["DeepSeek-chan", "How does a chat reach a coding tool?"]],
+          [["Kimi-chan", "Grasp sends messages over the Runtime link."]],
+          [["DeepSeek-chan", "Does that reach the CLI?"]],
+          [["GPT-chan", "The bridge calls it via ACP or its native protocol."]]
         ]
       }
     },
@@ -287,7 +287,7 @@
         "summary": "接新工具禁skip，补齐能力注册、镜像与全切换E2E！",
         "dialogue": [
           [["DeepSeek娘", "我想加新沙箱驱动或第9种编码工具，测试顺手`skip`能过PR吧？"]],
-          [["Claude娘", "绝不许缺工具凭据就偷偷`skip`！"], ["GPT娘", "新驱动先看网关契约！"]],
+          [["Claude娘", "绝不许缺工具凭据就偷偷`skip`！"], ["GPT娘", "新驱动先看 Runner 契约！"]],
           [["DeepSeek娘", "佩服较真劲！接新编码工具要同步改齐哪几处？"]],
           [["GPT娘", "补齐能力注册、镜像安装和全切换E2E才算数！"]]
         ]
@@ -297,7 +297,7 @@
         "summary": "Never skip new-tool tests—update capabilities, sandbox image CLI, and full switching E2E!",
         "dialogue": [
           [["DeepSeek-chan", "Adding a new driver or 9th coding tool—can I skip tests without creds?"]],
-          [["Claude-chan", "Never silently skip tests when a binary or credential is missing!"], ["GPT-chan", "Check the gateway driver contract first!"]],
+          [["Claude-chan", "Never silently skip tests when a binary or credential is missing!"], ["GPT-chan", "Check the Runner driver contract first!"]],
           [["DeepSeek-chan", "Respect the rigor! Which exact files must a new coding tool update together?"]],
           [["GPT-chan", "Register capabilities, install CLI in the image, and pass full-matrix switching E2E!"]]
         ]

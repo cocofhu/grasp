@@ -4,7 +4,7 @@ GRASP_DEPLOYMENT_MODE: "部署信任边界；local-demo 仅限 loopback，共享
 GRASP_MCP_ADVERTISE: "沙箱回连 grasp-tool MCP 的 API 地址（Base URL）"
 GRASP_PUBLIC_ADVERTISE: "浏览器预览代理的公开地址（不用于生成门禁分享链接）"
 GRASP_FRAME_ANCESTORS: "允许以 iframe 嵌入工作区页面的来源（空格或逗号分隔，如 https://portal.example.com）；留空则禁止嵌入"
-GRASP_PREVIEW_EXPOSE_STRATEGY: "全局默认预览暴露策略：auto、subdomain 或 none（direct 仅限直连网关在 YAML 连接级配置）"
+GRASP_PREVIEW_EXPOSE_STRATEGY: "独立预览页面使用 auto、subdomain 或 none。auto 仅在配置了子域名时提供独立链接。"
 GRASP_PREVIEW_EXPOSE_SUBDOMAIN_BASE_URL: "通配子域名预览基址（HTTP(S) 域名 origin，拒绝 IP；production 模式要求 HTTPS 且与平台不同根域）"
 GRASP_DB: "SQLite 数据库文件路径"
 GRASP_DB_DRIVER: "默认使用 sqlite，设置连接串时必须显式选择 mysql 或 postgres"

@@ -215,22 +215,22 @@
       "id": "410",
       "zh-CN": {
         "title": "四把机密钥匙分楼层管",
-        "summary": "模型与Git进凭据库，主钥与网关钥留部署层Secret！",
+        "summary": "模型与Git进凭据库，主钥与 Runner 钥留部署层Secret！",
         "dialogue": [
           [["DeepSeek娘", "四把机密全塞进`.env`一锅端，记起来多省事！"]],
           [["Claude娘", "全拴一根绳上，漏一份文件等于全家抄底！"]],
           [["DeepSeek娘", "那这四把钥匙到底该怎么分楼层锁才规范呀？"]],
-          [["GPT娘", "模型和Git进网页凭据库，主钥网关钥留部署层Secret！"]]
+          [["GPT娘", "模型和Git进网页凭据库，主钥 Runner 钥留部署层Secret！"]]
         ]
       },
       "en": {
         "title": "Two Floors for Four Secrets",
-        "summary": "Keep LLM and Git keys in Web Credentials; master and gateway keys in Secrets!",
+        "summary": "Keep LLM and Git keys in Web Credentials; master and Runner keys in Secrets!",
         "dialogue": [
           [["DeepSeek-chan", "Stuffing all four secrets into one .env file is so easy to remember!"]],
           [["Claude-chan", "Tie them all on one string, and one leaked file wipes out everything!"]],
           [["DeepSeek-chan", "Then which floor does each of these four secret keys belong on?"]],
-          [["GPT-chan", "LLM and Git go in Web Credentials; master and gateway keys stay in Secrets!"]]
+          [["GPT-chan", "LLM and Git go in Web Credentials; master and Runner keys stay in Secrets!"]]
         ]
       }
     },
