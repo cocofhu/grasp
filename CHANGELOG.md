@@ -4,6 +4,8 @@ All notable public-release changes are documented here.
 
 ## Unreleased
 
+- 多个控制器接管同一会话时，已确认停止的交接任务不会因旧控制器迟到派发而再次运行。项目在执行 Git 操作或初始化脚本期间，其他控制器不能回收或删除它的沙箱。
+- 项目创建中断后，服务端会核对离线实例的实际状态，确认已停机后释放预留名额。文件归档保留与依赖目录同名的文件和 Git 引用，避免 `fix/node_modules` 等分支阻塞项目恢复。
 - 修复 Runner 和 Runtime 在空闲时因心跳与写入超时同时触发而反复断线的问题。
 - Docker 和 Kubernetes 从文件归档重建后，助手可根据当前会话的用户要求和近期消息继续对话。`/new` 清空过的上下文不会带回。
 - Docker、Kubernetes 和 E2B 统一使用 Runner 管理沙箱。项目 Runtime 主动连接 Grasp，会话、终端、编辑器、桌面和应用预览无需发布沙箱端口。控制台和沙箱接口只提供 Grasp 入口及运行状态，移除直连密码和内部地址。部署请使用同版本的 Server、Runner 与 Runtime，配置 `sandbox.runners`，并准备独立的空库和存储。独立预览页面需要配置预览子域名。
