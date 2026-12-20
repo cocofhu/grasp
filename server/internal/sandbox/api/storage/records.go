@@ -18,7 +18,6 @@ type Records interface {
 	Inventory
 	Activity
 	Capacity
-	StartLeases
 	Startup
 	Archives
 	Recovery
@@ -63,6 +62,7 @@ type StartLeases interface {
 }
 
 type Startup interface {
+	StartLeases
 	AdoptPausedStart(id uint, reservation, name string) bool
 	CheckStart(id uint, reservation, message string) error
 	FailStart(id uint, reservation, message string, released bool) (bool, error)
