@@ -427,17 +427,26 @@ def merge_candidate(base, target_sha, source_sha):
                    "-m", "Merge commit " + source_sha)
 
 
-def delta(target, old, new, kind):
-    limit = 4 * 1024 * 1024
-    raw = git(target, "diff-tree", "-r", "-z", "--no-renames", "--name-only",
-              "--diff-filter=" + kind, old, new, "--", limit=limit)
-    require(len(raw) <= limit, "dirty")
-    return [os.fsdecode(p) for p in raw.split(b"\0") if p]
-
-
 def check_new_paths(target, old, new, *, repo=None):
-    added = delta(repo or target, old, new, "A")
-    removed = {target / p for p in delta(repo or target, old, new, "D")} if added else set()
+    # Raw, NUL-delimited records pair the destination mode with each path.
+    # A gitlink cannot be published with link(2), even on a clean checkout.
+    limit = 4 * 1024 * 1024
+    raw = git(repo or target, "diff-tree", "-r", "-z", "--no-renames", "--raw",
+              "--diff-filter=ADT", old, new, "--", limit=limit)
+    require(len(raw) <= limit, "dirty")
+    added, removed, removed_dirs = [], set(), set()
+    records = iter(raw.split(b"\0"))
+    for header in records:
+        if not header:
+            break
+        name = os.fsdecode(next(records))
+        before, after, _, _, kind = header.split()
+        require(after != b"160000", "pathBlocked")
+        if kind == b"A":
+            added.append(name)
+        elif kind == b"D" and before != b":160000":
+            removed.add(target / name)
+            removed_dirs.update(target / parent for parent in Path(name).parents)
     for name in added:
         path = target
         for part in Path(name).parts:
@@ -448,8 +457,12 @@ def check_new_paths(target, old, new, *, repo=None):
         else:
             # A directory can become a file only if Git will remove every
             # entry. Never follow a link into an unrelated checkout.
+            # Git leaves untracked empty directories in place, including
+            # empty siblings of tracked files about to be removed.
+            require(path in removed_dirs, "pathBlocked")
             for entry in path.rglob("*"):
-                require(entry in removed or (not entry.is_symlink() and entry.is_dir()), "pathBlocked")
+                require(entry in removed or (entry in removed_dirs and not entry.is_symlink()
+                                             and entry.is_dir()), "pathBlocked")
     return added
 
 

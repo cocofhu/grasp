@@ -259,3 +259,45 @@ fi`)
 		t.Fatalf("lost a write through an open file: %v", err)
 	}
 }
+
+func TestMergeRejectsUninstallableAdditionsBeforePublishing(t *testing.T) {
+	for _, mode := range []string{"empty-directory", "gitlink"} {
+		t.Run(mode, func(t *testing.T) {
+			f := newFixture(t, "web")
+			child := f.create(api.SpaceInput{Name: "Incoming"})
+			source, target := f.path(child.ID, "web"), f.path("", "web")
+			write(t, filepath.Join(source, "price.txt"), "changed")
+			write(t, filepath.Join(source, "added.txt"), "new")
+			if mode == "empty-directory" {
+				write(t, filepath.Join(source, "vendor"), "file")
+				if err := os.Mkdir(filepath.Join(target, "vendor"), 0700); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				write(t, filepath.Join(source, ".gitmodules"), "[submodule \"vendor\"]\n\tpath = vendor\n\turl = ./vendor\n")
+			}
+			f.git(source, "add", ".")
+			if mode == "gitlink" {
+				if err := os.Mkdir(filepath.Join(source, "vendor"), 0700); err != nil {
+					t.Fatal(err)
+				}
+				f.git(source, "update-index", "--add", "--cacheinfo", "160000", f.git(source, "rev-parse", "HEAD"), "vendor")
+			}
+			f.git(source, "commit", "-m", "blocked addition")
+			review := f.review(child, "web")
+			if review.Mergeable || !review.PathBlocked || review.Dirty || review.TargetDirty {
+				t.Errorf("blocked addition misreported: %+v", review)
+			}
+			f.merge(child, review, 409)
+			if f.git(target, "rev-parse", "HEAD") != review.TargetSHA || f.git(target, "status", "--porcelain") != "" ||
+				read(t, filepath.Join(target, "price.txt")) != "100\n" {
+				t.Fatal("rejected merge changed target files, index or branch")
+			}
+			if mode == "empty-directory" {
+				if entries, err := os.ReadDir(filepath.Join(target, "vendor")); err != nil || len(entries) != 0 {
+					t.Fatalf("empty directory changed: %v %v", entries, err)
+				}
+			}
+		})
+	}
+}
