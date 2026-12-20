@@ -117,7 +117,7 @@ curl --connect-timeout 5 --max-time 15 -I https://git.internal.example.com
 | 多人并发登录返回 `429` | `GRASP_TRUSTED_PROXIES` 与代理写入的客户端 IP 头 |
 | 容器反复退出、运行时下载失败 | 网关与沙箱日志，以及沙箱至 `GRASP_MCP_ADVERTISE` 的 DNS、路由与 TLS |
 | 页面正常，终端、IDE 或 noVNC 断连 | 反向代理的 WebSocket 透传、长连接超时与 Host 透传 |
-| 应用预览空白 | 应用是否监听 `0.0.0.0`、端口是否已登记、前端资源是否采用相对路径 |
+| 应用预览空白 | 沙箱内能否通过 `127.0.0.1` 访问应用、端口是否已登记、前端资源是否采用相对路径 |
 
 ## 数据、升级与恢复 {#data}
 

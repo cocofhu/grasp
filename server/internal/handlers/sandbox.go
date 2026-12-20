@@ -275,11 +275,8 @@ func (h *Handlers) SandboxProxy(c *gin.Context) {
 	h.serveSandboxUpstream(c, id, "IDE", dialAddr, row.Token)
 }
 
-// SandboxACPProxy reverse-proxies /sandbox-bridge/:id/* to the sandbox's in-container acp-bridge server (port 8765). This exposes the
-// native ACP web UI (and its /ws + /api/* endpoints) directly in the browser.
-// The mount prefix is stripped
-// so acp-bridge sees root paths; its web UI resolves assets/WS against
-// document.baseURI, so it works transparently behind this subpath.
+// SandboxACPProxy serves the Runtime session UI under /sandbox-bridge/:id/.
+// The mount is stripped before forwarding requests to the session stream.
 func (h *Handlers) SandboxACPProxy(c *gin.Context) {
 	id, ok := parseUintParam(c, "id")
 	if !ok {

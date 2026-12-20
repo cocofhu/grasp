@@ -119,7 +119,7 @@ curl --connect-timeout 5 --max-time 15 -I https://git.internal.example.com
 | 容器反复退出 / bootstrap 下载失败 | Runner 日志、沙箱日志、沙箱到 `GRASP_MCP_ADVERTISE` 的 DNS/路由/TLS；不要打印含 token 的完整环境 |
 | Git/模型回连超时 | 在沙箱内检查目标；再核对宿主转发、Docker DNS、代理和目标 ACL |
 | UI 正常，终端/IDE/noVNC 断开 | 反向代理的 WebSocket/超时和 Host；Runner 和 Runtime 的回连状态 |
-| 预览空白 | 应用绑定 `0.0.0.0`、端口已注册、路径代理下使用相对 URL；Vite HMR 单独验收 |
+| 预览空白 | 沙箱内可通过 `127.0.0.1` 访问应用、端口已注册、路径代理下使用相对 URL；Vite HMR 单独验收 |
 
 ## 5. 持久化、升级与恢复
 

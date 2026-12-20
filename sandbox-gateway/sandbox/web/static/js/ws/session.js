@@ -104,8 +104,7 @@ export class BrowserSession {
             } catch (_) {
             }
             this._status(
-                '无法连接 WebSocket（超时）。请用浏览器打开运行 acp-bridge 的地址（例如 http://127.0.0.1:8765 ），不要双击本地 HTML；若走反向代理需转发 WebSocket 到与页面同前缀的 /ws。当前尝试: ' +
-                url,
+                '连接超时。请从 Grasp 沙箱控制台重新打开会话，并检查入口是否允许 WebSocket 连接。',
                 false
             );
             this._setConn(false);

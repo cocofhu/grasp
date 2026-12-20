@@ -2,8 +2,6 @@ package handler
 
 import (
 	"net/http"
-	"os"
-	"strconv"
 
 	"backend/internal/agents"
 	"backend/internal/desktop"
@@ -53,12 +51,9 @@ func BuildCapabilities(bridge *service.Bridge) gin.H {
 		},
 		"ide": gin.H{
 			"codeServer": true,
-			"port":       envInt("CODE_SERVER_PORT", 8744),
 		},
 		"preview": gin.H{
-			"vnc":            true,
-			"cdpPort":        9222,
-			"websockifyPort": 6080,
+			"vnc": true,
 		},
 		"desktop": gin.H{
 			"available":   desktop.DefaultPaths().Available(),
@@ -73,13 +68,4 @@ func BuildCapabilities(bridge *service.Bridge) gin.H {
 			"env":    gin.H{"via": "container-env"},
 		},
 	}
-}
-
-func envInt(key string, def int) int {
-	if v := os.Getenv(key); v != "" {
-		if n, err := strconv.Atoi(v); err == nil {
-			return n
-		}
-	}
-	return def
 }

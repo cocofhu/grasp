@@ -117,7 +117,7 @@ curl --connect-timeout 5 --max-time 15 -I https://git.internal.example.com
 | Concurrent logins return `429` | `GRASP_TRUSTED_PROXIES` and the proxy client IP header |
 | Container exits repeatedly or runtime download fails | Gateway and sandbox logs; DNS, routing, and TLS from sandbox to `GRASP_MCP_ADVERTISE` |
 | UI loads, but terminal, IDE, or noVNC drops | Reverse proxy WebSocket upgrade, timeouts, and `Host` forwarding |
-| Blank preview | App binds to `0.0.0.0`, port is registered, front-end uses relative asset paths |
+| Blank preview | App accepts connections on `127.0.0.1`, port is registered, front-end uses relative asset paths |
 
 ## Data, upgrades, and recovery {#data}
 

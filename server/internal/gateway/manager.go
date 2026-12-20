@@ -289,9 +289,8 @@ func DecodeRepos(s string) []RepoSpec {
 	return out
 }
 
-// Sandbox is a running sandbox handle. Host/Port point at the ACP session
-// endpoint (8765) the gateway published; SSHHost/SSHPort at the sshd endpoint
-// (22) used for the data plane.
+// Sandbox identifies a live allocation. Its local endpoints carry session
+// and SSH streams over the authenticated Runtime connection.
 type Sandbox struct {
 	runtimeBinding string
 	ID             string // gateway sandbox id (authoritative handle)

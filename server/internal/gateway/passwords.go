@@ -14,8 +14,8 @@ const BridgePasswordEnv = envauth.BridgePasswordEnv
 // recognizes so direct host:port access (not via the platform proxy) requires
 // the same secret everywhere:
 //
-//   - ROOT_PASSWORD         → root shell / SSH and code-server (port 8744) login
-//   - ACP_BRIDGE_PASSWORD   → acp-bridge (port 8765) /ws + UI login
+//   - ROOT_PASSWORD         → root shell / SSH and code-server login
+//   - ACP_BRIDGE_PASSWORD   → acp-bridge /ws + UI login
 //
 // Auth is unified: every exposed service requires the sandbox token. The
 // platform's own ACP client (see ACPClient.WithPassword) and WaitForACPReady

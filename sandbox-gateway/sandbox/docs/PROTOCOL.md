@@ -8,7 +8,7 @@
 
 ## 0. 传输与端点
 
-- 沙箱在容器内监听一个 HTTP/WebSocket 端口(参考实现:`8765`,可由 `ACP_BRIDGE_PORT` 覆盖)。
+- Runtime 主动连接 Server，使用 session 流将 HTTP 和 WebSocket 请求交给本地套接字。
 - Grasp 服务端经沙箱的会话端点访问后端。浏览器使用平台鉴权的会话接口。
 - 所有 `/api/*` 端点与 `/ws` 同源同端口。
 - 鉴权:口令只从 `ACP_BRIDGE_PASSWORD` 读取。Grasp 创建的沙箱**总会**设置该口令,并且
@@ -21,8 +21,8 @@
 | --- | --- | --- |
 | 能力发现 | `GET /api/capabilities?chat=<id>` | 绑定后返回对应助手的能力描述符 |
 | 会话 | `GET /ws?chat=<id>` + `GET /api/events?chat=<id>` | Agent 交互通道(对话 + 流式事件 + 历史) |
-| IDE(可选) | code-server 端口 | 浏览器内编辑器,纯参考实现 |
-| 预览桌面(可选) | CDP `:9222` + websockify `:6080` | 沙箱内 headed 浏览器;见 §5 |
+| IDE(可选) | IDE 流 | 浏览器内编辑器,纯参考实现 |
+| 预览桌面(可选) | CDP 和桌面流 | 沙箱内 headed 浏览器;见 §5 |
 | 运行时忙闲(参考实现) | `GET /api/runtime/busy` | 仅回环来源、不走登录鉴权;`{"busy","reason"}`,供热更新判断能否重启 backend;见 §4.2 |
 
 ---
@@ -37,12 +37,8 @@
   "protocol": "wsp/1",
   "agent":   { "runtime": "cursor-sdk", "name": "...", "version": "..." },
   "session": { "ws": "/ws", "events": "/api/events", "tokenUsage": true, "steer": true, "resume": true },
-  "ide":     { "codeServer": true, "port": 8744 },
-  "preview": {
-    "vnc": true,
-    "cdpPort": 9222,
-    "websockifyPort": 6080
-  },
+  "ide":     { "codeServer": true },
+  "preview": { "vnc": true },
   "desktop": {
     "available": true,
     "statusPath": "/api/desktop/status",
@@ -232,31 +228,13 @@ WebSocket 使用 JSON 帧。用户发送的正文保持原样，浏览器工具�
 > 按 §4 的配置注入契约生成 `configRoot/mcp.json`;沙箱脚本不改写该文件。agent 与人看到的是同一个浏览器。
 > 写入时该命令经 `grasp-desktop browser-mcp` 代理启动,Agent 操作的标签页会被切到前台(用户接管桌面时除外)。
 
-### 5.2 端口与可达性契约
+### 5.2 桌面和浏览器连接
 
-沙箱在**容器网 / ClusterIP** 上监听 CDP/noVNC(平台侧 dial 容器 IP 或
-`<svc>.<ns>.svc.cluster.local`,**不得** publish 到宿主机或外部 LoadBalancer)。
-用户/不可信网络不可直连;无应用层鉴权(`socat` + `x11vnc -nopw`)。
+CDP 和桌面进程仅在沙箱的回环地址监听。Server 在 Runtime 已认证的连接上打开对应的服务流。经平台会话和项目权限检查后，用户可访问以下路径。
 
-| 端口 | 协议 | 用途 | 可达面 |
-| --- | --- | --- | --- |
-| `9222` | HTTP CDP (`/json/version` + DevTools) | Pick / navigate / 开隔离 tab | 仅集群内 / 容器网;Grasp 拨号 |
-| `6080` | WebSocket(`grasp-desktop vnc-ws`:`/audio` 为桌面声音,其余路径 → RFB) | 前端 noVNC 画面与声音 | 仅集群内 / 容器网;用户经 Grasp WS |
+- `/sandbox-vnc/:sandboxId/ws` 提供桌面画面。
+- `/sandbox-audio/:sandboxId/ws` 提供同一桌面的声音，格式为 s16le 交错立体声 48 kHz，每帧 20 ms，静音帧不发送。
 
-用户只走平台代理:
-
-- `/sandbox-vnc/:sandboxId/ws`（每个沙箱一个桌面；应用端口是桌面里的页面）
-- `/sandbox-audio/:sandboxId/ws`（同一桌面的声音：s16le 交错立体声 48 kHz，每帧 20 ms；静音帧不发送）
-
-启用平台 Auth 时这两个 WS **须有效 Session**（仅校验登录有效，不校验沙箱/跑步归属）。
-集群外 Grasp 不能拨 CDP/noVNC,不是支持的拓扑。旧书签 `host:9222` /
-`host:6080` 不可达为预期破坏性变更。Docker 已运行容器的 `-p` 须 TTL/Reinstall；
-K8s 存量 `*-lb` 在网关启动调和 / Start / Reinstall 完成前仍可能对外暴露这两口。
-
-参考实现细节(可替换,只要对**平台**契约不变;勿改 `vnc-preview.sh` 监听与 `-nopw`):
-
-- Chromium remote-debugging 绑 loopback(如 `:9223`),再经 `socat` 转到 `0.0.0.0:9222`。
-- `x11vnc` 只听 localhost RFB,`grasp-desktop vnc-ws` 把 `:6080` 转到该 RFB(运行时缺该二进制时回退 `websockify`)。
 - 声音:`pulseaudio` 加载 null sink `grasp`(socket `/tmp/grasp-pulse/native`,经 `PULSE_SERVER` 给 Chromium 与桌面应用),`vnc-ws` 每个 `/audio` 连接用 `parec` 录 `grasp.monitor`。镜像无 `pulseaudio` 时桌面无声,`/audio` 返回 503。
 - 建议 `--shm-size≥1g`,避免 Chromium `/dev/shm` 耗尽。
 - 不做传统 VNC 8 字符密码;隔离靠发布面 + 平台 Session,不靠 RFB 鉴权。
@@ -271,10 +249,6 @@ http://127.0.0.1:<port>/
 
 其中 `<port>` 为 Agent 经 `set_preview(port)` 注册的应用端口。流量不出沙箱网络命名空间。
 
-对照:iframe `PreviewProxy` 仍反代容器网桥 IP(`http://<sandbox-ip>:<port>/`),应用进程
-仍须监听 `0.0.0.0:<port>`(不能只绑 loopback),否则代理 502 —— 这与预览桌面的
-loopback 导航是两条路径,互不替代。
-
 ### 预览页面
 
 应用监听沙箱回环端口。Server 校验会话与预览登记，通过 Runtime 访问应用，在页面响应中加入元素选择脚本。独立预览域名由 Server 提供专属的脚本与抽屉票据入口。
@@ -283,7 +257,7 @@ loopback 导航是两条路径,互不替代。
 
 - 预览桌面随沙箱 Create/Destroy;销毁后 CDP/websockify 不可达,平台应断开预览 WS。
 - 同一沙箱默认**一个 X 桌面**;多 viewer 共享同一显示(约定单人审批,或自行串行)。
-- `capabilities.preview` 声明本镜像是否具备该能力及端口号;缺省视为不支持。
+- `capabilities.preview` 声明本镜像是否具备该能力;缺省视为不支持。
 
 ### 5.6 桌面变体(可选)
 
@@ -310,7 +284,7 @@ browser 模式,并把原因写进 `/run/grasp-desktop/state`。
 | 协议能力 | 本目录参考实现 |
 | --- | --- |
 | 会话 | ACP agent 经 backend 桥接(ACP/JSON-RPC) |
-| IDE | `code-server`(8744) |
+| IDE | `code-server`（Unix 套接字） |
 | 预览桌面 | `vnc-preview.sh`(Xvfb + Chromium + x11vnc + websockify),始终启动;桌面镜像另起 `desktop-session.sh` |
 | 运行时包 | `grasp-bootstrap.sh`(镜像)+ `scripts/build-sandbox-runtime.sh` 产物(平台下发);`services.sh` 管理常驻服务 |
 | 鉴权密钥 | `CURSOR_API_KEY`、`GITLAB_TOKEN` 等仅参考实现需要 |

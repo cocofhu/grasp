@@ -110,7 +110,14 @@ func TestDesktopStatusBrowserImageAndWriteFailure(t *testing.T) {
 
 func TestCapabilitiesDeclareDesktopWithoutPreviewEnvSwitch(t *testing.T) {
 	caps := BuildCapabilities(nil)
+	ide := caps["ide"].(gin.H)
+	if _, published := ide["port"]; published || ide["codeServer"] != true {
+		t.Fatalf("IDE must advertise availability without an address: %v", ide)
+	}
 	preview := caps["preview"].(gin.H)
+	if preview["vnc"] != true || preview["cdpPort"] != nil || preview["websockifyPort"] != nil {
+		t.Fatalf("preview must advertise availability without addresses: %v", preview)
+	}
 	if _, ok := preview["enableEnv"]; ok {
 		t.Fatalf("preview must not name an enable switch: %v", preview)
 	}

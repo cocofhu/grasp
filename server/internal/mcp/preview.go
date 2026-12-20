@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net"
 	"net/url"
 	"strconv"
 	"strings"
@@ -19,10 +18,6 @@ import (
 	previewapi "github.com/cocofhu/grasp/internal/preview/api"
 	previewexposeapi "github.com/cocofhu/grasp/internal/previewexpose/api"
 	"github.com/cocofhu/grasp/internal/prompts"
-)
-
-const (
-	loopbackHostLocalhost = "localhost"
 )
 
 const (
@@ -119,34 +114,13 @@ func previewUnreachableError(ctx context.Context, ops PreviewSandboxOps, sandbox
 		return prompts.NewError(prompts.McpPreviewNotListening, prompts.Args{"Port": port})
 	}
 	list := strings.Join(addrs, ", ")
-	if allLoopback(addrs) {
-		return prompts.NewError(prompts.McpPreviewLoopbackOnly, prompts.Args{"Port": port, "Addresses": list})
-	}
 	if _, ok := ops.PreviewUpstream(ctx, sandboxName, port); !ok {
-		return prompts.NewError(prompts.McpPreviewNoMapping, prompts.Args{"Port": port, "Addresses": list})
+		return prompts.NewError(prompts.McpPreviewRuntimeUnavailable, prompts.Args{"Port": port, "Addresses": list})
 	}
 	return prompts.NewError(prompts.McpPreviewNoResponse, prompts.Args{"Port": port, "Addresses": list})
 }
 
-func allLoopback(addrs []string) bool {
-	for _, a := range addrs {
-		host := a
-		if h, _, err := net.SplitHostPort(a); err == nil {
-			host = h
-		}
-		host = strings.Trim(host, "[]")
-		if i := strings.IndexByte(host, '%'); i >= 0 {
-			host = host[:i]
-		}
-		ip := net.ParseIP(host)
-		if host != loopbackHostLocalhost && (ip == nil || !ip.IsLoopback()) {
-			return false
-		}
-	}
-	return true
-}
-
-var reservedPreviewPorts = map[int]bool{22: true, 5900: true, 6080: true, 8744: true, 8765: true, 9222: true, 17980: true}
+var reservedPreviewPorts = map[int]bool{22: true, 5900: true, 6080: true, 8744: true, 8765: true, 9222: true, 9223: true, 17980: true}
 
 // Desktop-image services (launcher 6091, Blender MCP add-on 6092, …) only
 // take ports from this loopback range, so the whole range is refused.

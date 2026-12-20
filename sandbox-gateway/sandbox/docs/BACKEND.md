@@ -87,24 +87,7 @@
 
 ### 5) 端到端示例
 
-```bash
-# 直接 docker run：universal-sandbox + 环境变量密钥 + 锁定模型
-docker run --rm -p 8765:8765 \
-  -e AGENT_PROVIDER=gemini \
-  -e GEMINI_API_KEY=xxxxx \
-  -e ACP_BRIDGE_MODEL=gemini-2.5-pro \
-  universal-sandbox:latest
-```
-
-```bash
-# 经网关：provider 选镜像并注入 AGENT_PROVIDER，密钥/模型走 env 透传
-curl -X POST https://<gateway>/api/v1/sandboxes \
-  -H 'Content-Type: application/json' \
-  -d '{
-        "provider": "gemini",
-        "env": { "GEMINI_API_KEY": "xxxxx", "ACP_BRIDGE_MODEL": "gemini-2.5-pro" }
-      }'
-```
+在 Grasp 中配置助手和对应的模型连接。将助手加入项目会话后，Runner 创建环境，Runtime 连接 Grasp 并按会话启动助手。
 
 > **token 用量**：会话若上报用量，`prompt_done` / `connected` 帧会按模型带上累计量；不上报的 provider
 > 直接省略该字段（帧结构不变，`capabilities.session.tokenUsage=false`）。无需上游额外配置。
@@ -117,12 +100,7 @@ curl -X POST https://<gateway>/api/v1/sandboxes \
 
 ## 快速开始
 
-```bash
-go build -o backend ./cmd/backend
-./backend
-```
-
-在终端输出的地址用浏览器打开（默认监听 **0.0.0.0:8765**，本机一般为 **http://127.0.0.1:8765**）。页面加载后通过 WebSocket 与后端通信；后端按会话（chat）维护 Agent，默认会话为 `default`，页面顶栏可新增 Tab。
+在仓库根目录执行 `./start.sh dev`，新建项目后从沙箱控制台打开 Agent。独立的 Runtime 集成测试可使用 `sandbox-gateway/scripts/test-runtime-e2e.sh` 及其测试服务。
 
 ### Agent、刷新与聊天记录
 
@@ -139,7 +117,6 @@ go build -o backend ./cmd/backend
 
 | 参数          | 默认值            | 说明 |
 |---------------|-------------------|------|
-| `-listen`     | `0.0.0.0:8765`    | HTTP 监听地址。需要局域网其它设备访问时勿只绑 `127.0.0.1`。 |
 | `-gin-mode`   | `debug`           | `debug` / `release` / `test`。 |
 | `-web`        | `web`             | 静态资源根目录，须含 `index.html` 与 `static/`（相对当前工作目录或绝对路径）。 |
 | `-model`      | *(空，即 auto)*   | 默认 Agent 模型。也可通过环境变量 `ACP_BRIDGE_MODEL` 设置（优先级低于本参数）。各 Tab 可另选。 |
@@ -183,29 +160,15 @@ go build -o backend ./cmd/backend
 
 具体字段以 `internal/handler/websocket.go` 与前端 `web/static/js/ws/session.js` 为准。
 
-### 自定义 WebSocket 地址（反代 / 非默认路径）
+### WebSocket 与访问控制
 
-默认逻辑：与当前页面 **同主机、同协议**（`https` → `wss`），路径为 **`/ws`**。若页面是 **`file://`** 打开或没有 `host`，则回退 **`ws://127.0.0.1:8765/ws`**。
-
-部署在反向代理、子路径或独立 WS 域名时，可在 `web/index.html` 中设置：
-
-```html
-<meta name="acp-bridge-ws" content="wss://你的域名/ws" />
-```
-
-**反代须正确转发 WebSocket**（`Upgrade`、`Connection` 等），否则会出现连接超时或异常断开（如 close code **1006**）。
-
-## 安全与访问控制（重要）
-
-- 本服务**默认不对浏览器做登录鉴权**；能访问 HTTP 端口的客户端一般都能连 **`/ws`** 并驱动本机 Agent（视所选 Agent 的配置而定）。
-- **不要将未加防护的实例暴露到公网**；若必须远程使用，请配合 VPN、SSH 隧道、或前置带鉴权与 TLS 的反向代理。
-- 服务端对浏览器响应带有较宽松的 **CORS**（`*`），设计取向是本地/受信网络工具页；面向公网时请自行收紧策略。
+会话页面和 WebSocket 使用 Grasp 的同一入口及路径前缀。反向代理应保留 Host 和 WebSocket Upgrade 头。用户通过 Grasp 登录并接受项目权限检查。平台向 Runtime 转发请求时使用内部凭据。
 
 ## 常见问题
 
 | 现象 | 可能原因与处理 |
 |------|----------------|
-| 一直连不上 / 超时文案里带了尝试的 WS URL | 未通过本服务提供的 **http(s)/** 打开页面（例如双击本地 **file://** HTML），或反代未转发 **WebSocket**。请用终端打印的地址访问，并检查代理配置。 |
+| 会话连接超时 | 检查 Runtime 注册状态以及入口是否支持 WebSocket 升级。 |
 | **1006** 异常断开 | 多为代理不支持 **Upgrade**、网络中断或中间设备断开长连接。 |
 | Agent 立刻退出 / 聊天报错 | 确认本机能运行所选 Agent（`cursor` 需 `@cursor/sdk` 已安装并设置 `CURSOR_API_KEY`），且已完成 **login** 或 API 密钥配置，并在运行 `acp-bridge` 的终端查看日志。 |
 | 修改前端不生效 | 浏览器强刷或清缓存；确认 `-web` 指向你正在编辑的 `web` 目录。 |
@@ -336,7 +299,6 @@ web/                  # 前端（ESM + 静态资源）
 ```bash
 go build ./...
 go test ./...
-go run ./cmd/backend -listen 127.0.0.1:8765
 ```
 
 前端为原生 **ESM**，修改 `web/static/` 后刷新页面即可（无需单独打包步骤）。

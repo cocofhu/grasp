@@ -83,16 +83,9 @@ sandbox/
 └── README.md           # 本文（镜像总览）
 ```
 
-## 暴露端口
+## 服务连接
 
-| 端口 | 用途 |
-| --- | --- |
-| `8765` | backend（ACP 桥接）：agent 会话 `/ws` + `/api/capabilities` / `/api/events` 等（多后端） |
-| `8744` | code-server：浏览器 IDE（密码 = `ROOT_PASSWORD`；刻意避开常用的 8080） |
-| `22`   | SSH（密码同上；或用 `SSH_KEY` 免密）— 可对外发布 |
-| `9222` | Chromium CDP（预览栈始终启动）— **仅容器网/ClusterIP**，不映射宿主 |
-| `6080` | noVNC websockify（预览栈始终启动）— **仅容器网/ClusterIP**，不映射宿主 |
-| `6090`–`6099` | 桌面镜像内部服务保留段（启动台 launcher `6091`、Blender MCP 插件 `6092`）— **仅回环**，`set_preview` 登记会被拒绝 |
+Runner 将资源池和分配信息传给沙箱。Runtime 通过认证 WebSocket 回连 Grasp，按服务名称接收请求。会话和 IDE 使用 Unix 套接字，SSH 按连接启动，桌面和浏览器组件只在本机监听。无需给容器发布端口。
 
 ## Playwright + noVNC 预览
 
@@ -124,22 +117,7 @@ sandbox/
 
 ## 快速运行
 
-正常由 Grasp 经 sandbox-gateway 创建。手动运行时需要自己提供运行时包（参考 `sandbox-gateway/scripts/test-runtime-e2e.sh`），
-并以 **特权模式** 启动容器内 `dockerd`（DinD）：
-
-```bash
-docker build -t universal-sandbox:local sandbox-gateway/sandbox/
-scripts/build-sandbox-runtime.sh /tmp/rt
-sandbox-gateway/scripts/runtime-server.sh /tmp/rt/sandbox-runtime.tgz 18765 my-token &
-docker run --privileged -d --add-host host.docker.internal:host-gateway \
-  -e GRASP_RUNTIME_URL=http://host.docker.internal:18765/sandbox-inject/rt.tgz \
-  -e SANDBOX_INJECT_HEADERS='Authorization: Bearer my-token' \
-  -e ROOT_PASSWORD='你的密码' \
-  -p 8744:8744 -p 22:22 -p 8765:8765 \
-  universal-sandbox:local
-```
-
-不需要容器内 Docker：加 `-e SKIP_INNER_DOCKER=1`。
+在仓库根目录运行 `./start.sh dev`，通过 Grasp 新建项目和会话，从沙箱控制台打开终端、IDE 或桌面。机器连接、运行包与密钥配置见 [Runner 部署](../RUNNER.md)。
 
 ## 多仓库 PULL
 
@@ -162,7 +140,6 @@ docker run --privileged -d --add-host host.docker.internal:host-gateway \
 | --- | --- | --- |
 | `ROOT_PASSWORD` | `toor` | root 账户密码，同时作为 code-server 与 SSH 登录密码 |
 | `WORKSPACE_DIR` | `/root/workspace` | 工作目录；代码 clone 到此、code-server 与 backend 均以它为 cwd |
-| `CODE_SERVER_PORT` | `8744` | code-server（浏览器 IDE）监听端口（默认避开常用的 8080） |
 | `SSH_KEY` | 空 | 一行 SSH 公钥，追加到 `~/.ssh/authorized_keys` 以免密登录（不设则用密码登录） |
 
 ### 2. 容器内 Docker（DinD）
@@ -202,7 +179,6 @@ docker run --privileged -d --add-host host.docker.internal:host-gateway \
 | 变量 | 默认值 | 作用 |
 | --- | --- | --- |
 | `AGENT_PROVIDER` | `cursor` | agent 后端，单活：`cursor` / `claude_code` / `codebuddy` / `trae` / `opencode` / `codex` / `deepseek_harness` |
-| `ACP_BRIDGE_PORT` | `8765` | backend 监听端口 |
 | `ACP_BRIDGE_PASSWORD` | 空 | backend 登录口令（`POST /api/login` 下发 `agentchat_session` cookie）。Grasp 创建的沙箱总会设置；留空仅用于本地脚本调试 |
 | `ACP_BRIDGE_MODEL` | 空 | 默认 agent 模型（不设则用后端默认）；AgentChat 各 Tab 可另选 |
 | `ACP_BRIDGE_REASONING_EFFORT` | 空 | 仅 `codex`：思考强度，透传为 `-c model_reasoning_effort=<值>`（`minimal` / `low` / `medium` / `high`，视模型而定）；空或 `auto` 用 codex 默认 |
@@ -245,11 +221,8 @@ dsh 的启动 patch 不包含密钥，并关闭托管凭据来源，保证本次
 
 | 变量 | 默认值 | 作用 |
 | --- | --- | --- |
-| `PREVIEW_AUTO_INJECT` | `1`（直连时） | `0` / `false` 时不启动注入 |
-| `PREVIEW_PORT` | 空 | 应用监听口（与 Docker/K8s 发布同号）。注入进程**不得**占用此口 |
-| `PREVIEW_PICK_SCRIPT_URL` | 自动注入时为 `/__grasp/preview-pick.js` | Agent 兜底写入 HTML 的 script src。注入层本身始终提供同域该路径，不使用 Grasp 的 `localhost` 绝对地址 |
-| `CDP_PORT` | `9222` | 箱内 Chromium CDP 监听端口（浏览器 MCP attach 目标；仅容器网可达，不对外发布） |
-| `WS_PORT` | `6080` | 箱内 noVNC websockify 端口（仅容器网可达；用户走平台 VNC WS） |
+| `CDP_PORT` | `9222` | 箱内 Chromium CDP 监听端口（浏览器 MCP attach 目标；仅本机回环可达，不对外发布） |
+| `WS_PORT` | `6080` | 箱内 noVNC websockify 端口（仅本机回环可达；用户走平台 VNC WS） |
 | `VNC_PID_DIR` | `/tmp/sandbox-vnc` | 预览栈各进程 PID / 锁文件目录 |
 
 ### 8.1 E2B 客户机缓存上限
@@ -312,7 +285,6 @@ backend（ACP 桥接）对外协议（`/api/capabilities`、会话 `/ws`、`/api
 
 > 「本次会话产生了什么代码变化」不由沙箱提供：业务方在需要时经 `docker exec` / `kubectl exec` 进沙箱用 git 命令自取。
 
-## 与沙箱网关的关系
+## 资源管理
 
-本镜像是 sandbox-gateway 服务默认拉起的沙箱。网关负责生命周期编排（Docker/K8s）与 API 暴露，
-镜像负责提供环境、IDE、agent 会话与代码拉取能力。
+Runner 使用所选驱动创建和管理沙箱。镜像提供环境，Runtime 负责会话、IDE、桌面和项目文件操作。

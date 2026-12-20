@@ -10,38 +10,14 @@ export function apiPath(relative) {
     }
 }
 
-/**
- * WebSocket URL。
- * - 默认：相对 `document.baseURI` 解析路径 `ws`（与当前页同路径前缀，便于子路径反代）。
- * - 再将协议换为 ws / wss（与页面 http/https 一致）。
- * - file:// 或无 host 时回退 ws://127.0.0.1:8765/ws。
- * - 可写 <meta name="acp-bridge-ws" content="wss://example.com/acp/ws" /> 覆盖。
- * - chatId 非空时追加 ?chat=<id>（不带则为 default 会话）。
- * @param {string} [chatId]
- */
+/** Use the authenticated Grasp mount for each chat WebSocket. */
 export function wsURL(chatId) {
-    return withChatQuery(baseWsURL(), chatId);
-}
-
-function baseWsURL() {
-    const meta = document.querySelector('meta[name="acp-bridge-ws"]');
-    const override = meta?.getAttribute('content')?.trim();
-    if (override) {
-        return override;
+    const url = new URL('ws', document.baseURI);
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+        throw new Error('请从 Grasp 沙箱控制台打开会话。');
     }
-
-    if (!location.host || location.protocol === 'file:') {
-        return 'ws://127.0.0.1:8765/ws';
-    }
-
-    try {
-        const u = new URL('ws', document.baseURI);
-        u.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
-        return u.href;
-    } catch (_) {
-        const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
-        return `${proto}//${location.host}/ws`;
-    }
+    url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
+    return withChatQuery(url.href, chatId);
 }
 
 /**

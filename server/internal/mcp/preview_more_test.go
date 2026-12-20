@@ -124,7 +124,7 @@ func TestSetPreviewUnreachableSkipsDetachCheck(t *testing.T) {
 	if ops.probes != previewProbeAttempts {
 		t.Fatalf("probes=%d want %d", ops.probes, previewProbeAttempts)
 	}
-	if !strings.Contains(err.Error(), "0.0.0.0:3000") {
+	if !strings.Contains(err.Error(), "127.0.0.1:3000") {
 		t.Fatalf("error should say how to bind: %v", err)
 	}
 }
@@ -138,11 +138,11 @@ func TestSetPreviewUnreachableNamesListenAddress(t *testing.T) {
 		up    string
 		want  []string
 	}{
-		{"loopback", []string{"127.0.0.1:3000", "[::1]:3000"}, nil, "", []string{"只监听在 127.0.0.1:3000, [::1]:3000", "0.0.0.0:3000"}},
+		{"loopback", []string{"127.0.0.1:3000", "[::1]:3000"}, nil, "http://127.0.0.1:45000", []string{"已在 127.0.0.1:3000, [::1]:3000 监听", "没有响应"}},
 		{"none", nil, nil, "", []string{"没有进程在监听"}},
 		{"wildcard", []string{"0.0.0.0:3000"}, nil, "http://example.test:3000", []string{"已在 0.0.0.0:3000 监听", "没有响应"}},
-		{"unpublished", []string{"0.0.0.0:3000"}, nil, "", []string{"网关没有可用的端口映射"}},
-		{"inspect error", nil, errors.New("ssh down"), "", []string{"不可达", "0.0.0.0:3000"}},
+		{"runtime disconnected", []string{"0.0.0.0:3000"}, nil, "", []string{"Runtime 连接不可用"}},
+		{"inspect error", nil, errors.New("ssh down"), "", []string{"不可达", "127.0.0.1:3000"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -196,26 +196,6 @@ func TestSetPreviewRefusesListenerAttachedToAgent(t *testing.T) {
 	}
 }
 
-func TestAllLoopback(t *testing.T) {
-	cases := map[string]bool{
-		"127.0.0.1:3000":   true,
-		"[::1]:3000":       true,
-		"localhost:3000":   true,
-		"0.0.0.0:3000":     false,
-		"*:3000":           false,
-		"[::]:3000":        false,
-		"10.0.0.5:3000":    false,
-		"[fe80::1%eth0]:3": false,
-	}
-	for in, want := range cases {
-		if got := allLoopback([]string{in}); got != want {
-			t.Fatalf("allLoopback(%q)=%v want %v", in, got, want)
-		}
-	}
-	if allLoopback([]string{"127.0.0.1:1", "0.0.0.0:1"}) {
-		t.Fatal("mixed list is not loopback-only")
-	}
-}
 func (f *fakePreviewOps) PreviewUpstream(context.Context, string, int) (string, bool) {
 	if f.up == "" {
 		return "", false

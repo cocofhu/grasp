@@ -183,7 +183,7 @@ check_provider() {
   while :; do
     code="$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$ide/" || true)"
     [ "$code" -ge 200 ] && [ "$code" -lt 400 ] && break
-    [ "$SECONDS" -lt "$deadline" ] || die "provider=$provider: code-server 端口 8744 无响应（HTTP $code）"
+    [ "$SECONDS" -lt "$deadline" ] || die "provider=$provider: Runtime 的 IDE 服务无响应（HTTP $code）"
     sleep 2
   done
   log "provider=$provider: code-server 可访问（HTTP $code）"

@@ -299,9 +299,7 @@ CPU 为正整数核数，内存为 MiB，`diskGi` 是构建探针验证的最低
 | `WORKSPACE_DIR` | `/root/workspace` | 沙箱内的代码目录；与 Grasp 的 `sandbox.work_dir` 不同 |
 | `ROOT_PASSWORD` | `toor` | Grasp 为沙箱注入密码；不要按独立脚本默认值推断平台沙箱密码 |
 | `SSH_KEY` | 空 | 可选 SSH 公钥 |
-| `CODE_SERVER_PORT` | `8744` | IDE 监听端口 |
 | `AGENT_PROVIDER` | `cursor` | Grasp 按所选编码工具设置，与 gateway `driver` 无关 |
-| `ACP_BRIDGE_PORT` | `8765` | Agent 会话服务端口 |
 | `ACP_BRIDGE_PASSWORD` | 空 | Grasp 创建时注入会话鉴权口令 |
 | `SKIP_INNER_DOCKER` | 按 `0` 处理，启动内层 Docker | 设置 `1` 时跳过内层 dockerd |
 | `INNER_DOCKER_STORAGE_DRIVER` | `vfs` | 内层 Docker 存储驱动 |

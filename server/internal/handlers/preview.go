@@ -79,7 +79,7 @@ var (
 // prefix so the app is dialed at its own root, then rewrites HTML responses so
 // the browser re-anchors relative and root-absolute URLs under the sub-path.
 // This lets the sandboxed app serve at "/" with zero path/base awareness — the
-// only requirement is that it listens on 0.0.0.0:<port>.
+// Runtime reaches it at 127.0.0.1:<port> inside the sandbox.
 //
 // The registration selects a port and sandbox. Resolve its live endpoint for
 // each request because a saved address can be reassigned across restarts.
