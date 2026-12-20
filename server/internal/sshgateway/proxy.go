@@ -62,21 +62,34 @@ func pipeChannels(down ssh.Channel, downReqs <-chan *ssh.Request, up ssh.Channel
 		defer output.Done()
 		_, _ = io.Copy(down.Stderr(), up.Stderr())
 	}()
+	inputDone := make(chan struct{})
 	go func() {
+		defer close(inputDone)
 		_, _ = io.Copy(up, down)
 		_ = up.CloseWrite()
+	}()
+	// EOF closes only the output direction. A forwarded service may still
+	// be waiting for a reply from the client before closing its channel.
+	outputDone := make(chan struct{})
+	go func() {
+		defer close(outputDone)
+		output.Wait()
+		order.Lock()
+		_ = down.CloseWrite()
+		order.Unlock()
 	}()
 	upDone := make(chan struct{})
 	go func() {
 		defer close(upDone)
 		forwardRequests(upReqs, down, nil, &order)
-		output.Wait()
+		<-outputDone
 		order.Lock()
-		_ = down.CloseWrite()
 		_ = down.Close()
 		order.Unlock()
 	}()
 	forwardRequests(downReqs, up, blockedRequests, &order)
+	// The request stream can close before the last client bytes are copied.
+	<-inputDone
 	_ = up.Close()
 	<-upDone
 }

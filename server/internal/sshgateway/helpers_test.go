@@ -96,38 +96,61 @@ func (f *fakeSandbox) serve(nc net.Conn, cfg *ssh.ServerConfig) {
 			if err == nil {
 				go f.session(ch, reqs)
 			}
-		case "direct-tcpip":
-			var target struct {
-				Host       string
-				Port       uint32
-				OriginHost string
-				OriginPort uint32
-			}
-			if err := ssh.Unmarshal(nch.ExtraData(), &target); err != nil {
-				_ = nch.Reject(ssh.ConnectionFailed, "bad payload")
-				continue
-			}
-			conn, err := net.Dial("tcp", net.JoinHostPort(target.Host, strconv.Itoa(int(target.Port))))
-			if err != nil {
-				_ = nch.Reject(ssh.ConnectionFailed, err.Error())
-				continue
-			}
-			ch, reqs, err := nch.Accept()
-			if err != nil {
-				_ = conn.Close()
-				continue
-			}
-			go ssh.DiscardRequests(reqs)
-			go func() {
-				defer func() { _ = ch.Close() }()
-				go func() { _, _ = io.Copy(conn, ch); _ = conn.(*net.TCPConn).CloseWrite() }()
-				_, _ = io.Copy(ch, conn)
-				_ = conn.Close()
-			}()
+		case "direct-tcpip", "direct-streamlocal@openssh.com":
+			go forwardTestChannel(nch)
 		default:
 			_ = nch.Reject(ssh.UnknownChannelType, "unsupported")
 		}
 	}
+}
+
+func forwardTestChannel(nch ssh.NewChannel) {
+	var network, address string
+	if nch.ChannelType() == "direct-tcpip" {
+		var target struct {
+			Host       string
+			Port       uint32
+			OriginHost string
+			OriginPort uint32
+		}
+		if err := ssh.Unmarshal(nch.ExtraData(), &target); err != nil {
+			_ = nch.Reject(ssh.ConnectionFailed, "bad payload")
+			return
+		}
+		network, address = "tcp", net.JoinHostPort(target.Host, strconv.Itoa(int(target.Port)))
+	} else {
+		var target struct {
+			Path     string
+			Reserved string
+			Flags    uint32
+		}
+		if err := ssh.Unmarshal(nch.ExtraData(), &target); err != nil {
+			_ = nch.Reject(ssh.ConnectionFailed, "bad payload")
+			return
+		}
+		network, address = "unix", target.Path
+	}
+	conn, err := net.DialTimeout(network, address, 3*time.Second)
+	if err != nil {
+		_ = nch.Reject(ssh.ConnectionFailed, err.Error())
+		return
+	}
+	defer conn.Close()
+	ch, reqs, err := nch.Accept()
+	if err != nil {
+		return
+	}
+	defer ch.Close()
+	go ssh.DiscardRequests(reqs)
+	sent := make(chan struct{})
+	go func() {
+		defer close(sent)
+		_, _ = io.Copy(conn, ch)
+		_ = conn.(interface{ CloseWrite() error }).CloseWrite()
+	}()
+	_, _ = io.Copy(ch, conn)
+	_ = ch.CloseWrite()
+	<-sent
 }
 
 func exitStatus(ch ssh.Channel, code uint32) {
