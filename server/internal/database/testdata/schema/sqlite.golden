@@ -437,6 +437,7 @@ table "settings"
   index "sqlite_autoindex_settings_1" ("key") unique=true
 
 table "task_spaces"
+  column "checkout_until" type="INTEGER" nullable=false default="0"
   column "created_at" type="datetime" nullable=true default=none
   column "deleted_at" type="datetime" nullable=true default=none
   column "digest" type="TEXT" nullable=false default=none

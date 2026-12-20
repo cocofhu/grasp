@@ -53,7 +53,7 @@ After file copying, the script runs in the new worktree using Bash with `-e` and
 - **Branch name taken**. If the client is ready but the API checkout failed, change the API branch and choose **Retry failed repositories only**. The client worktree and its edits stay in place. Choose **Exclude** to drop a failed repository you no longer need. You cannot exclude the last repository.
 - **Optional checkout failed**. Agents creating workspaces over MCP can set `required: false` on individual repositories. If all required checkouts are ready, continue in the successful repositories and fix the optional one later. If every checkout failed, recover at least one first.
 - **Missing or ambiguous base**. Enter a commit ID or a full reference such as `refs/heads/main`. For clone failures, check the URL and credentials.
-- **Connection lost during checkout**. Retry with the original base and branch to recover an existing checkout. Changing either conflicts with a worktree that was already created. Create another workspace if you need a different starting point.
+- **Connection lost during checkout**. Retry with the original base and branch to recover an existing checkout. If the server exited during checkout, you may need to wait until 16 minutes after checkout began. Changing the base or branch conflicts with a worktree that was already created. Create another workspace if you need a different starting point.
 - **Unsafe directory**. Preserve the files and inspect the Git links. After a restore, run `git worktree list`, `git branch --show-current` and `git status --short` in the affected repository to verify paths, branches and local changes.
 - **Setup script or copy failed**. Check the log, the include file, and any files the script already created. Correct the issue and choose **Retry setup**. This repeats copying and the configured commands in the existing worktree.
 
@@ -63,6 +63,8 @@ After file copying, the script runs in the new worktree using Bash with `-e` and
 2. Check the repository’s status. Clean up local changes on both sides. If a conflict is predicted, reconcile the branches and review again. A conflict check leaves both worktrees untouched.
 3. Select **Review changes**. Check both branch names and commit IDs. The diff shows committed source changes since the common ancestor. If the diff is truncated, inspect it with `git diff TARGET...SOURCE` using the displayed commit IDs. The web client requires a complete review to enable merging.
 4. Choose **Confirm merge** for this repository. Review again if either branch or commit changed. The merge updates the local target branch and may create a merge commit. Push separately when ready.
+
+If a local path blocks the merge, check for a file or directory with the same name in the target, including files ignored by Git. Back it up and move it aside, then check again. An interrupted merge can leave new files and other local edits in the target. Run `git status --short --ignored` and save any work you need before retrying.
 
 If Git encounters a conflict during the merge itself, run `git status` in the **target repository**. For a merge in progress, resolve conflicts, stage the files and run `git merge --continue`. To abandon the merge, check for others’ work in the target before using `git merge --abort`.
 

@@ -81,7 +81,7 @@ func (s *Store) SaveSelection(ctx context.Context, project *Project, t *TaskSpac
 	var updated Project
 	next := *t
 	err := s.dbFor(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := saveProgress(tx, &next); err != nil {
+		if err := saveProgress(available(tx), &next); err != nil {
 			return err
 		}
 		var err error
@@ -105,7 +105,7 @@ func (s *Store) BeginRemoval(ctx context.Context, project *Project, spaces []Tas
 			return err
 		}
 		for _, space := range spaces {
-			change := tx.Model(&TaskSpace{}).
+			change := available(tx).Model(&TaskSpace{}).
 				Where("project_id = ? AND id = ? AND revision = ? AND removal_id = ?", project.ID, space.ID, space.Revision, "").
 				Updates(map[string]any{"removal_id": plan, "revision": space.Revision + 1})
 			if err := requireChanged(change, 1); err != nil {

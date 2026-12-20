@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"time"
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -99,20 +100,20 @@ func (s *Store) AddSpace(ctx context.Context, project *Project, t *TaskSpace) er
 }
 
 func (s *Store) SaveProgress(ctx context.Context, t *TaskSpace) error {
-	return saveProgress(s.dbFor(ctx), t)
+	return saveProgress(available(s.dbFor(ctx)), t)
 }
 
 func saveProgress(db *gorm.DB, t *TaskSpace) error {
 	next := t.Revision + 1
 	change := db.Model(&TaskSpace{}).Where("id = ? AND project_id = ? AND revision = ? AND removal_id = ?", t.ID, t.ProjectID, t.Revision, "").
-		Select("Repos", "Revision", "Ready").Updates(&TaskSpace{Repos: t.Repos, Revision: next, Ready: t.Ready})
+		Select("Repos", "Revision", "Ready", "CheckoutUntil").Updates(&TaskSpace{Repos: t.Repos, Revision: next, Ready: t.Ready})
 	if change.Error != nil {
 		return change.Error
 	}
 	if change.RowsAffected != 1 {
 		return changed()
 	}
-	t.Revision = next
+	t.Revision, t.CheckoutUntil = next, 0
 	return nil
 }
 
@@ -122,28 +123,42 @@ func (s *Store) Existing(ctx context.Context, user, requestID string) (Project, 
 	return row, r.RowsAffected == 1, r.Error
 }
 
-// Checkout serializes one checkout with exclusion and removal. Wait for the
-// resident and resolve credentials before reserving the workspace. A stale
-// caller must lose before it can create any files, even on SQLite.
-func (s *Store) Checkout(ctx context.Context, t *TaskSpace, apply func()) error {
-	next := *t
-	err := s.dbFor(ctx).Transaction(func(tx *gorm.DB) error {
-		current, err := s.LockSessionSpace(database.WithTx(ctx, tx), t.ProjectID, t.ID)
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return changed()
-		}
-		if err != nil {
-			return err
-		}
-		if current.RemovalID != "" || current.Revision != t.Revision {
-			return changed()
-		}
-		apply()
-		next = *t
-		return saveProgress(tx, &next)
-	})
-	if err == nil {
-		t.Revision = next.Revision
+func available(db *gorm.DB) *gorm.DB {
+	return db.Where("checkout_until <= ?", time.Now().Unix())
+}
+
+// Allow for prepare, receipt recovery and population (five minutes each).
+// The reservation outlives the I/O deadline, even if cleanup cannot reach DB.
+const checkoutTimeout = 15 * time.Minute
+
+// Checkout reserves one revision with a short conditional update. Neither
+// the connection nor a row lock is held during sandbox I/O. A replacement
+// after expiry always has a newer revision, so a late receipt cannot win.
+func (s *Store) Checkout(ctx context.Context, t *TaskSpace, apply func(context.Context)) error {
+	work, cancel := context.WithTimeout(ctx, checkoutTimeout)
+	defer cancel()
+	until := time.Now().Add(checkoutTimeout + time.Minute).Unix()
+	claim := t.Revision + 1
+	reserve := available(s.dbFor(work)).Model(&TaskSpace{}).
+		Where("project_id = ? AND id = ? AND revision = ? AND removal_id = ?", t.ProjectID, t.ID, t.Revision, "").
+		Updates(map[string]any{"revision": claim, "checkout_until": until})
+	if err := requireChanged(reserve, 1); err != nil {
+		return err
 	}
-	return err
+	apply(work)
+	next := *t
+	next.Revision = claim
+	err := saveProgress(s.dbFor(work).Where("checkout_until = ?", until), &next)
+	if err == nil {
+		*t = next
+		return nil
+	}
+	// Leave the unconfirmed selection intact for receipt recovery, including
+	// when the request was cancelled after the sandbox created the checkout.
+	cleanup, stop := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer stop()
+	release := s.dbFor(cleanup).Model(&TaskSpace{}).
+		Where("project_id = ? AND id = ? AND revision = ? AND checkout_until = ?", t.ProjectID, t.ID, claim, until).
+		Updates(map[string]any{"revision": claim + 1, "checkout_until": 0})
+	return errors.Join(err, release.Error)
 }

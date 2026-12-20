@@ -209,7 +209,7 @@ func (s *Service) Retry(ctx context.Context, user, projectID, spaceID string, in
 		return api.Space{}, err
 	}
 	// Invalidate old failures before Git can create a worktree. If the
-	// checkout transaction then rolls back, a subsequent exclusion or
+	// checkout then fails to save its receipt, a subsequent exclusion or
 	// change must check the sandbox for a receipt, even on a retry of all.
 	if len(in.Exclude) == 0 || len(retry) > 0 {
 		markUnconfirmed(&t, retry)
@@ -394,7 +394,7 @@ func (s *Service) prepare(ctx context.Context, project store.Project, parent sto
 	}
 	defer release()
 	if len(t.Repos) == 0 {
-		err := s.store.Checkout(ctx, t, func() {
+		err := s.store.Checkout(ctx, t, func(ctx context.Context) {
 			result, err := sb.PrepareWorktree(ctx, worktree.CheckoutInput{Tree: worktree.Tree{SpaceID: t.ID}})
 			t.Ready = err == nil && result.Error == ""
 		})
@@ -416,7 +416,7 @@ func (s *Service) prepare(ctx context.Context, project store.Project, parent sto
 			input.AllowClone = true
 			err = s.refreshGit(ctx, project, sb, ready, r.RepositoryID)
 		}
-		if err := s.store.Checkout(ctx, t, func() {
+		if err := s.store.Checkout(ctx, t, func(ctx context.Context) {
 			var result worktree.CheckoutResult
 			if err == nil {
 				result, err = sb.PrepareWorktree(ctx, input)

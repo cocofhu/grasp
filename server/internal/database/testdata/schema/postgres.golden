@@ -446,6 +446,7 @@ table "settings"
   index "settings_pkey" ("key") unique=true
 
 table "task_spaces"
+  column "checkout_until" type="bigint" nullable=false default="0"
   column "created_at" type="timestamp with time zone" nullable=true default=none
   column "deleted_at" type="timestamp with time zone" nullable=true default=none
   column "digest" type="character varying(64)" nullable=false default=none

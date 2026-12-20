@@ -29,7 +29,9 @@ type Project struct {
 // TaskSpace contains no sandbox path. ParentID establishes UI lineage only.
 // Repos records progress after every checkout so retry never resets its peers.
 type TaskSpace struct {
-	Hidden bool `gorm:"not null;default:false"`
+	// CheckoutUntil bounds a checkout reservation after a controller crash.
+	CheckoutUntil int64 `gorm:"not null;default:0"`
+	Hidden        bool  `gorm:"not null;default:false"`
 	// RemovalID pins the exact workspaces and choices across interrupted cleanup.
 	RemovalID string `gorm:"size:64;not null;default:''"`
 	// A tombstone reserves the create request key after removal.

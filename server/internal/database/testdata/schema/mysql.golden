@@ -446,6 +446,7 @@ table "settings"
   index "PRIMARY" ("key") unique=true
 
 table "task_spaces"
+  column "checkout_until" type="bigint" nullable=false default="0"
   column "created_at" type="datetime(3)" nullable=true default=none
   column "deleted_at" type="datetime(3)" nullable=true default=none
   column "digest" type="varchar(64)" nullable=false default=none

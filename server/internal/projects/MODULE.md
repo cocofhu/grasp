@@ -55,11 +55,15 @@ The sandbox owner supplies a temporary lease for Git operations.
   names come from the workspace name and avoid collisions.
 - Retries preserve successful checkouts. Before each retry, invalidate the
   previous failure so an interrupted attempt must be checked for a Git
-  receipt before changing the selection.
+  receipt before changing the selection. A time-limited checkout reservation
+  blocks selection changes and removal without holding a database connection
+  across sandbox operations. Only its revision can publish the result.
 - A merge targets one repository and the exact source and destination
   branches and commits shown for review. For divergent histories, review
   checks additions against the computed merge tree in a private repository.
-  Both review and publication use the same merge strategy.
+  Both review and publication use the same merge strategy. Review reports
+  blocking paths separately. A failed publication leaves new files in place
+  because other writers may already hold open descriptors.
   Only a completed merge containing the reviewed source counts as success.
 - The project's clone catalog includes descendant repositories. A repository
   cannot be deleted while any project still references it.
@@ -77,7 +81,8 @@ The sandbox owner supplies a temporary lease for Git operations.
   before the first worktree is moved.
 - An interrupted removal reserves the selected workspaces and options for
   retry. If chat deletion already committed, a retry can finish with the
-  original confirmation. A deleted workspace keeps its creation request key
+  original confirmation. Retry checks retained worktrees and detaches any
+  that still hold the recorded branch. A deleted workspace keeps its creation request key
   so a delayed retry cannot recreate it.
 
 ## In-process state

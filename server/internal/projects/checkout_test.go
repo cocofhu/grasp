@@ -8,12 +8,14 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
 	"github.com/cocofhu/grasp/internal/gateway"
 	"github.com/cocofhu/grasp/internal/projects"
 	"github.com/cocofhu/grasp/internal/projects/api"
+	"github.com/cocofhu/grasp/internal/projects/internal/store"
 	"github.com/cocofhu/grasp/internal/worktree"
 )
 
@@ -247,5 +249,78 @@ func TestInterruptedRetryCannotOrphanCheckout(t *testing.T) {
 				t.Fatalf("lost the checkout on recovery: %+v", ready)
 			}
 		})
+	}
+}
+
+func TestCheckoutReservationReleasesSQLiteAndFencesOtherControllers(t *testing.T) {
+	f := newFixture(t, "web")
+	child := f.create(api.SpaceInput{Name: "Feature"})
+	db, err := f.db.DB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	db.SetMaxOpenConns(1)
+	first, other := store.New(f.db), store.New(f.db)
+	ctx := t.Context()
+	space, err := first.Space(ctx, f.root.ID, child.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	original := space.Revision
+	err = first.Checkout(ctx, &space, func(context.Context) {
+		query, cancel := context.WithTimeout(ctx, 2*time.Second)
+		defer cancel()
+		if _, err := f.service.List(query, "bob"); err != nil {
+			t.Fatalf("another user's query blocked during checkout: %v", err)
+		}
+		current, err := other.Space(query, f.root.ID, child.ID)
+		if err != nil || current.Revision == original {
+			t.Fatalf("reservation not published: %+v, %v", current, err)
+		}
+		project, err := other.Project(query, "alice", f.root.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		status(t, other.Checkout(query, &current, func(context.Context) { t.Fatal("duplicate checkout") }), 409)
+		status(t, other.SaveSelection(query, &project, &current), 409)
+		status(t, other.BeginRemoval(query, &project, []store.TaskSpace{current}, "plan", func(context.Context) error {
+			t.Fatal("removal raced checkout")
+			return nil
+		}), 409)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	current, err := other.Space(ctx, f.root.ID, child.ID)
+	if err != nil || current.CheckoutUntil != 0 || current.Revision != space.Revision {
+		t.Fatalf("reservation not released: %+v, %v", current, err)
+	}
+}
+
+func TestExpiredCheckoutCannotPublishOverReplacement(t *testing.T) {
+	f := newFixture(t, "web")
+	child := f.create(api.SpaceInput{Name: "Feature"})
+	first, other := store.New(f.db), store.New(f.db)
+	ctx := t.Context()
+	space, err := first.Space(ctx, f.root.ID, child.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = first.Checkout(ctx, &space, func(context.Context) {
+		if err := f.db.Model(&space).UpdateColumn("checkout_until", 1).Error; err != nil {
+			t.Fatal(err)
+		}
+		current, err := other.Space(ctx, f.root.ID, child.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := other.Checkout(ctx, &current, func(context.Context) { current.Ready = false }); err != nil {
+			t.Fatal(err)
+		}
+	})
+	status(t, err, 409)
+	current, err := other.Space(ctx, f.root.ID, child.ID)
+	if err != nil || current.Ready || current.CheckoutUntil != 0 {
+		t.Fatalf("late checkout replaced the new result: %+v, %v", current, err)
 	}
 }
