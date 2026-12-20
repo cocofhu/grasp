@@ -33,13 +33,13 @@ web: true
 
 插件通过扩展点在定义包中声明的 `plugin.Slot` 提供实现，例如 `@ 引用` 用 `refapi.Implementation.Provide(host, factory)`。槽按 Go 值区分而非字符串键，插件、扩展点和组合根都导入同一个定义包，依赖关系对静态检查可见。同一个槽只允许一个插件提供，重复提供时启动失败。需要随服务启停的工作通过 `Host.OnStart` 与 `Host.OnStop` 登记。
 
-组合根为每种贡献只构造一个实例。`@ 引用` 的五类来源都只读核心能力槽，组合根用 `refapi.Bind` 构造一次，再注入 会话和会话历史。测试用 `plugintest.UseReferences` 按同样方式装配：Conversation 服务提供 GitHub 能力和会话摘要，会话历史服务提供被引用会话的读取，没有传入的部分以不可用的替身代替。
+组合根为每种贡献只构造一个实例。`@ 引用` 的五类来源都只读核心能力槽，组合根用 `refapi.Bind` 构造一次，再注入会话和会话历史。测试用 `plugintest.UseReferences` 按同样方式装配：Conversation 服务提供 GitHub 能力和会话摘要，会话历史服务提供被引用会话的读取，没有传入的部分以不可用的替身代替。
 
 ### 路由
 
 插件用 `Host.Handle(method, path, handler)` 登记 HTTP 处理器，处理器是标准库的 `http.Handler`，路径参数用 `Request.PathValue` 读取。路由有两种：
 
-- 认领核心路由：路径与核心在 `server/internal/router` 中注册的路由一致，且属于插件实现的模块（见 `server/modules/<模块>.json` 的 `routes`）。核心在原位置注册它，保留路径、方法、中间件和注册顺序，先运行自己的处理器完成鉴权和作用域解析，再用 `plugin.WithClaim` 把结果和错误输出方式交给插件；插件用 `plugin.ClaimFrom[T]` 读取。`@ 引用` 的 7 条 `references/search` 路由即如此，`T` 为 `refapi.Scope`。
+- 认领核心路由：路径与核心在 `server/internal/router` 中注册的路由一致，且属于插件实现的模块（见 `server/modules/<模块>.json` 的 `routes`）。核心在原位置注册它，保留路径、方法、中间件和注册顺序，先运行自己的处理器完成鉴权和作用域解析，再用 `plugin.WithClaim` 把结果和错误输出方式交给插件；插件用 `plugin.ClaimFrom[T]` 读取。`@ 引用` 的 3 条 `references/search` 路由即如此，`T` 为 `refapi.Scope`。
 - 新路由：放在 `/api/plugins/<插件名>/` 下，挂在 `/api` 分组上，沿用登录校验。新路由同样要在所属模块的 `server/modules/<模块>.json` 中登记、在 `server/openapi/paths/<模块>.yaml` 中登记操作。
 
 其他路径会让服务启动失败。插件未被选中时，核心不注册它认领的路由；路由契约测试据此检查，只由插件实现的模块（核心中只有 `api` 包）在未选中插件的构建中没有路由。
@@ -92,10 +92,18 @@ web: true
 | --- | --- |
 | `registry.registerReference(feature)` | 提供 `@ 引用` 的选择器、标签和来源 |
 | `registry.registerConversationWidget(placement, widget)` | 在对话工具栏（`toolbar`）或输入框上方（`composer`）加入组件。`surfaces` 选择出现的界面，`order` 决定与核心按钮的先后，`bindings(context)` 从宿主上下文生成组件属性，返回 `undefined` 时不显示 |
-| `ConversationWidgetContext` | 宿主传给组件的界面类型和会话工作区范围（`workspace`：Run 或 Conversation、节点、迭代、轮次） |
+| `ConversationWidgetContext` | 宿主通过 `surface` 指定会话界面，通过 `workspace.target` 传入会话 ID 和可选的轮次 ID |
 | `featureHttp.request` | 带核心凭据与错误处理的 API 请求 |
 | `renderMarkdown`、`codeHighlighter` | 核心的 Markdown 渲染和代码高亮，插件共用同一份依赖 |
 | `ApiSchemas` | `server/openapi/components.yaml` 生成的数据结构类型 |
+
+引用组件的宿主在 `web/src/components/conversation/`，交互实现在 `plugins/reference/web/`。宿主通过插件注册表选择组件。
+
+| 宿主 | 插件实现 | 关闭引用插件时 |
+| --- | --- | --- |
+| `ReferencePickerHost.vue` | `ReferencePicker.vue` | 不显示选择器 |
+| `ReferenceChipHost.vue` | `ReferenceChip.vue` | 保留消息中的 `@标签` 文字 |
+| `ComposerReferenceChipsHost.vue` | `ComposerReferenceChips.vue` | 保留默认插槽中的输入框 |
 
 插件目录没有自己的 `package.json`，需要的第三方库由核心通过 `web/src/plugins/api` 转出。插件的前端单测放在插件自己的 `web/` 目录中，以 `.test.ts` 结尾，随前端测试一起运行。
 
@@ -121,4 +129,4 @@ export GRASP_PLUGINS=plugins.minimal.yaml
 docker build -f server/Dockerfile --build-arg GRASP_PLUGINS=plugins.minimal.yaml .
 ```
 
-CI 的最小构建运行全部服务端测试，检查 Go 服务端依赖和前端产物的源码来源。依赖某个插件的服务端测试在开头调用 `plugintest.Requires(t, "<插件名>")`，在未选中该插件的构建中跳过并说明原因。前端在最小构建下运行类型检查、构建和全部单测；依赖插件的用例用 `web/src/test/plugins.ts` 中的 `withoutReference`、`withoutWorkspaceChanges` 写成 `it.skipIf(...)`，在未选中对应插件的构建中跳过。最小构建另跑 `npm run test:e2e:minimal`：登录、Run、Conversation 与产物的 Playwright 冒烟用例；需要插件的端到端用例用 `e2e/helpers/plugins.ts` 的 `withoutReference` 写成 `test.skip(...)`。默认构建保留功能契约、已有端到端用例和界面测试。 [引用插件示例](../../plugins/reference/README.md) · [工作区改动插件示例](../../plugins/workspace-changes/README.md)
+CI 的最小构建运行全部服务端测试，检查 Go 服务端依赖和前端产物的源码来源。依赖某个插件的服务端测试在开头调用 `plugintest.Requires(t, "<插件名>")`，在未选中该插件的构建中跳过并说明原因。前端在最小构建下运行类型检查、构建和全部单测；依赖插件的用例用 `web/src/test/plugins.ts` 中的 `withoutReference`、`withoutWorkspaceChanges` 写成 `it.skipIf(...)`，在未选中对应插件的构建中跳过。最小构建另跑 `npm run test:e2e:minimal`：登录、项目、会话与产物的 Playwright 冒烟用例；需要插件的端到端用例用 `e2e/helpers/plugins.ts` 的 `withoutReference` 写成 `test.skip(...)`。默认构建保留功能契约、已有端到端用例和界面测试。 [引用插件示例](../../plugins/reference/README.md) · [工作区改动插件示例](../../plugins/workspace-changes/README.md)
