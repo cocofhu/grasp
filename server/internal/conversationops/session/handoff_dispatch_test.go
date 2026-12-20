@@ -3,10 +3,12 @@ package session
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"sync"
 	"sync/atomic"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/models"
 )
 
@@ -208,4 +210,91 @@ func TestOverlappingControllersDispatchOnce(t *testing.T) {
 	resumed()
 	waitFor(t, "winner completed", restarted.findQueue(id).Idle)
 	assertCompletedHandoff(t, restarted, id, source.UserID, "review", after.seen())
+}
+
+func TestOtherControllerCancelsOnlyBeforeHandoffDispatch(t *testing.T) {
+	for _, mode := range []string{"absent", "idle", "dispatched"} {
+		t.Run(mode, func(t *testing.T) {
+			checkOtherControllerCancel(t, mode)
+		})
+	}
+}
+
+func checkOtherControllerCancel(t *testing.T, mode string) {
+	t.Helper()
+	s, source := readySource(t)
+	setGrants(t, s, "agent_handoff")
+	gate := &pausedHandoff{s.sbx, make(chan struct{}), make(chan struct{})}
+	owner := New(s.db, gate, s.agents, s.repositories)
+	owner.SetProjects(s.projects, s.env)
+	chat := newRestoreChat(true)
+	owner.SetChatterForTest(chat)
+	other := New(s.db, s.sbx, s.agents, s.repositories)
+	other.SetProjects(s.projects, s.env)
+	other.RestoreQueuedTurns()
+
+	release := sync.OnceFunc(func() { close(gate.release) })
+	finish := sync.OnceFunc(func() { close(chat.release) })
+	defer release()
+	defer finish()
+	target := runWorkspaceTool(t, owner, source, "agent_handoff", map[string]any{"agentName": source.AgentName, "prompt": "review"})
+	id := target.TargetSessionID
+	waitFor(t, "owner preparing", func() bool {
+		select {
+		case <-gate.entered:
+			return true
+		default:
+			return false
+		}
+	})
+	if mode == "idle" {
+		other.runtime.Acquire(id)
+		checkRejectedCancel(t, other, id, source.UserID)
+	}
+	if mode == "dispatched" {
+		release()
+		waitFor(t, "owner dispatched", func() bool { return len(chat.seen()) == 1 })
+		var failure *apperr.Error
+		if err := other.Cancel(id, source.UserID); !errors.As(err, &failure) || failure.Code != apperr.SessionRecovering {
+			t.Fatalf("acknowledged cancellation without an attached worker: %v", err)
+		}
+		if n, active := pendingTurnCount(t, other, id); n != 1 || active != 1 {
+			t.Fatalf("discarded a dispatched turn: %d/%d", n, active)
+		}
+		finish()
+		waitFor(t, "owner finished", owner.findQueue(id).Idle)
+		return
+	}
+	if err := other.Cancel(id, source.UserID); err != nil {
+		t.Fatal(err)
+	}
+	if n, _ := pendingTurnCount(t, other, id); n != 0 {
+		t.Fatalf("cancel left %d pending turns", n)
+	}
+	release()
+	finish()
+	waitFor(t, "stale owner retired", owner.findQueue(id).Idle)
+	rows, err := other.Messages(id, source.UserID)
+	if err != nil || len(rows) == 0 || rows[0].Status != models.ConversationMessageStatusStopped || len(chat.seen()) != 0 {
+		t.Fatalf("cancelled input was dispatched or not stopped: %v, %+v, %v", chat.seen(), rows, err)
+	}
+}
+
+func checkRejectedCancel(t *testing.T, other *Service, id, user string) {
+	t.Helper()
+	if err := other.db.Exec(`CREATE TRIGGER skip_cancel BEFORE DELETE ON chat_pending_turns
+					BEGIN SELECT RAISE(IGNORE); END`).Error; err != nil {
+		t.Fatal(err)
+	}
+	err := other.Cancel(id, user)
+	if dropErr := other.db.Exec("DROP TRIGGER skip_cancel").Error; dropErr != nil {
+		t.Fatal(dropErr)
+	}
+	if err == nil {
+		t.Fatal("acknowledged an uncommitted cancellation")
+	}
+	rows, err := other.Messages(id, user)
+	if err != nil || len(rows) == 0 || rows[0].Status == models.ConversationMessageStatusStopped {
+		t.Fatalf("failed cancellation changed the transcript: %+v, %v", rows, err)
+	}
 }

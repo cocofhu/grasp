@@ -153,8 +153,16 @@ func (p *PendingStore) save(key string, turns []PendingTurn, policy ClearPolicy)
 		if err := p.discardWaiters(database.WithTx(tx.Statement.Context, tx), key, existing, turns, policy); err != nil {
 			return err
 		}
-		if err := replacePendingTurns(tx, key, existing, turns); err != nil {
-			return err
+		// A policy-based clear must not delete a concurrent admission when
+		// the locking read found no rows. Confirm the queue really is empty
+		// before acknowledging cancellation or committing transcript changes.
+		if policy == nil || len(existing) != 0 {
+			if err := replacePendingTurns(tx, key, existing, turns); err != nil {
+				return err
+			}
+		}
+		if policy != nil && !NewPendingStore(tx).matches(key, nil) {
+			return ErrPendingSave
 		}
 		staged = true
 		return nil

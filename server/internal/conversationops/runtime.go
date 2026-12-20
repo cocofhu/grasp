@@ -470,20 +470,25 @@ func recoveringTurn() error {
 func (r *Runtime[C]) CancelDeferred(id string) error {
 	_, unlock := r.lockSession(id)
 	defer unlock()
-	if !r.recoveryPendingLocked(id) {
+	if r.recoveryPendingLocked(id) {
+		if r.ports.CanResume != nil && !r.ports.CanResume() {
+			return r.clearDeferredLocked(id, stopUnfinished, nil)
+		}
+	} else if chat := r.Lookup(id); chat != nil && !r.ports.QueueOf(chat).Ready() {
+		// The local worker handles its own cancellation under the pump gate.
 		return nil
 	}
-	if r.ports.CanResume == nil || r.ports.CanResume() {
-		return r.clearDeferredLocked(id, func(started bool, payload []byte) (bool, error) {
-			var q Turn
-			if json.Unmarshal(payload, &q) != nil || !q.ResumeStartedAt.IsZero() ||
-				started && q.HandoffContextID == nil {
-				return false, recoveringTurn()
-			}
-			return true, nil
-		}, nil)
-	}
-	return r.clearDeferredLocked(id, stopUnfinished, nil)
+	// A different controller may have admitted work since our startup scan.
+	// Removing an undispatched handoff fences its owner's dispatch checkpoint.
+	// If dispatch won the race, only the attached worker can confirm a stop.
+	return r.clearDeferredLocked(id, func(started bool, payload []byte) (bool, error) {
+		var q Turn
+		if json.Unmarshal(payload, &q) != nil || !q.ResumeStartedAt.IsZero() ||
+			started && q.HandoffContextID == nil {
+			return false, recoveringTurn()
+		}
+		return true, nil
+	}, nil)
 }
 
 // ClearStopped also checks disk after the startup scan: another process
