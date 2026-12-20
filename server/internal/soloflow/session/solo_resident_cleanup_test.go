@@ -6,11 +6,12 @@ import (
 	"net/http"
 	"testing"
 
+	"gorm.io/gorm"
+
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
-	"gorm.io/gorm"
 )
 
 func stoppedSolo(t *testing.T) (*SoloService, *SandboxService, *sandboxtest.FakeGateway, *gorm.DB, models.SoloSession, models.Sandbox) {
@@ -186,4 +187,29 @@ func TestSoloSweepRequiresExactClosedBinding(t *testing.T) {
 		t.Fatal(err)
 	}
 	check()
+}
+
+func TestSoloSweepDiscardsPartialCloseLookup(t *testing.T) {
+	_, residents, gateway, db, row, box := stoppedSolo(t)
+	if err := db.Model(&row).Update("status", models.SoloStatusClosed).Error; err != nil {
+		t.Fatal(err)
+	}
+	// Fail after scanning the rows so a partial result contains a matching ID.
+	failed := false
+	if err := db.Callback().Query().After("gorm:query").Register("fail-close-lookup", func(tx *gorm.DB) {
+		if rows, ok := tx.Statement.Dest.(*[]models.SoloSession); ok && len(*rows) > 0 && !failed {
+			failed = true
+			_ = tx.AddError(errors.New("interrupted close lookup"))
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	residents.RetryRecoveryCleanup(t.Context())
+	if live, err := residents.Get(box.ID); !failed || err != nil || live.CleanupPending || !gateway.Has(box.Name) {
+		t.Fatalf("partial lookup authorized cleanup: failed=%v, resident=%+v, err=%v", failed, live, err)
+	}
+	residents.RetryRecoveryCleanup(t.Context())
+	if gateway.Has(box.Name) {
+		t.Fatal("next successful lookup did not release the closed guest")
+	}
 }

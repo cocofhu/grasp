@@ -38,15 +38,7 @@ func (s RecoverySweep) Retry(ctx context.Context) {
 	if err != nil {
 		return
 	}
-	var soloIDs []uint
-	for _, row := range rows {
-		if row.Purpose == models.SandboxPurposeSolo && !row.CleanupPending {
-			soloIDs = append(soloIDs, row.ID)
-		}
-	}
-	// A failed lookup gives no authority to cancel. Already pending cleanup
-	// and unrelated recovery can still proceed.
-	closed, _ := s.Solo.ClosedSandboxBindings(ctx, soloIDs)
+	closed := s.closedSoloBindings(ctx, rows)
 	cancelledRuns := make(map[string]bool)
 	for _, row := range rows {
 		if ctx.Err() != nil {
@@ -66,16 +58,8 @@ func (s RecoverySweep) Retry(ctx context.Context) {
 			_ = s.Destroy(ctx, row.ID)
 			continue
 		}
-		if row.Purpose == models.SandboxPurposeSolo {
-			// Close may have committed just before saving cleanup_pending failed.
-			// Retry through the normal intent-first cancellation path.
-			if id, ok := closed[row.ThreadID]; ok && id == row.ID {
-				_ = s.CancelSandbox(ctx, row.ID)
-				continue
-			}
-			if s.recoverSoloStop(ctx, row) {
-				continue
-			}
+		if row.Purpose == models.SandboxPurposeSolo && s.retrySolo(ctx, row, closed) {
+			continue
 		}
 		if row.Status == models.SandboxStatusSaving || row.Status == models.SandboxStatusResuming || row.Phase == models.SandboxRecoveryPhaseReleasing {
 			s.reconcile(ctx, row)
@@ -93,7 +77,31 @@ func (s RecoverySweep) Retry(ctx context.Context) {
 	}
 }
 
-func (s RecoverySweep) recoverSoloStop(ctx context.Context, row sandboxrecord.RecoveryCandidate) bool {
+// closedSoloBindings collects close decisions in a single query per sweep.
+func (s RecoverySweep) closedSoloBindings(ctx context.Context, rows []sandboxrecord.RecoveryCandidate) map[string]uint {
+	var ids []uint
+	for _, row := range rows {
+		if row.Purpose == models.SandboxPurposeSolo && !row.CleanupPending {
+			ids = append(ids, row.ID)
+		}
+	}
+	closed, err := s.Solo.ClosedSandboxBindings(ctx, ids)
+	if err != nil {
+		// A failed lookup cannot authorize cancellation. Already pending
+		// cleanup and unrelated recovery can still proceed.
+		return nil
+	}
+	return closed
+}
+
+// retrySolo repairs interrupted closes and manual stops.
+func (s RecoverySweep) retrySolo(ctx context.Context, row sandboxrecord.RecoveryCandidate, closed map[string]uint) bool {
+	// Close may have committed before saving cleanup_pending failed.
+	// Retry through the same cancellation path that first records intent.
+	if id, ok := closed[row.ThreadID]; ok && id == row.ID {
+		_ = s.CancelSandbox(ctx, row.ID)
+		return true
+	}
 	switch row.Status {
 	case models.SandboxStatusStopped:
 		// A crash or failed prune may leave the session side of a

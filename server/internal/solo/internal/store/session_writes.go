@@ -3,9 +3,10 @@ package store
 import (
 	"context"
 
-	"github.com/cocofhu/grasp/internal/models"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
+
+	"github.com/cocofhu/grasp/internal/models"
 )
 
 // Tables lists the two Solo tables in production migration order.
