@@ -30,7 +30,7 @@ func (s *SoloService) openSandbox(ctx context.Context, row *models.SoloSession) 
 			if runID != "" {
 				return nil
 			}
-			return s.BindOpeningResident(sid, sandboxID, configuration, model, row.CurrentReasoningEffort, row.CurrentServiceTier)
+			return s.BindOpeningResident(ctx, row, sandboxID, configuration, model)
 		},
 		OnEnv: func(sources map[string]string) {
 			s.SaveOpeningEnvironment(sid, sources)

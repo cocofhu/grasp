@@ -45,7 +45,7 @@ func New(db *gorm.DB, mgr *sandbox.Manager, skills *agentcatalog.Service, host *
 	}
 	s.sweepRecovery = (sandboxops.RecoverySweep{
 		Records: sandboxRows, Runs: runRows, Solo: soloRows,
-		CancelRun: s.CancelRunSandboxes, Destroy: s.Destroy, Reclaim: s.Reclaim, Paused: s.invokeSoloPausedHook,
+		CancelRun: s.CancelRunSandboxes, CancelSandbox: s.CancelSandbox, Destroy: s.Destroy, Reclaim: s.Reclaim, Paused: s.invokeSoloPausedHook,
 		Lock: s.lockSoloRecovery, Prune: s.pruneRecoveredResident, Load: s.loadRecoveryState,
 		Gateway: s.Manager, Language: s.recoveryLanguage, Keep: s.keepRecoveryPoints,
 	}).Retry

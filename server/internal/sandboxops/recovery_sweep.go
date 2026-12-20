@@ -20,16 +20,17 @@ type RecoverySweep struct {
 	Runs    *sandboxrecovery.Reader
 	Solo    *solo.Records
 
-	CancelRun func(context.Context, string) error
-	Destroy   func(context.Context, uint) error
-	Reclaim   func(context.Context, uint) error
-	Paused    func(uint)
-	Load      func(uint) (RecoveryState, error)
-	Gateway   func() *sandbox.Manager
-	Language  func(sandboxrecord.RecoveryCandidate) lang.Tag
-	Keep      func() int
-	Lock      func(context.Context, uint) (func(), error)
-	Prune     func(context.Context, uint)
+	CancelRun     func(context.Context, string) error
+	CancelSandbox func(context.Context, uint) error
+	Destroy       func(context.Context, uint) error
+	Reclaim       func(context.Context, uint) error
+	Paused        func(uint)
+	Load          func(uint) (RecoveryState, error)
+	Gateway       func() *sandbox.Manager
+	Language      func(sandboxrecord.RecoveryCandidate) lang.Tag
+	Keep          func() int
+	Lock          func(context.Context, uint) (func(), error)
+	Prune         func(context.Context, uint)
 }
 
 func (s RecoverySweep) Retry(ctx context.Context) {
@@ -37,6 +38,15 @@ func (s RecoverySweep) Retry(ctx context.Context) {
 	if err != nil {
 		return
 	}
+	var soloIDs []uint
+	for _, row := range rows {
+		if row.Purpose == models.SandboxPurposeSolo && !row.CleanupPending {
+			soloIDs = append(soloIDs, row.ID)
+		}
+	}
+	// A failed lookup gives no authority to cancel. Already pending cleanup
+	// and unrelated recovery can still proceed.
+	closed, _ := s.Solo.ClosedSandboxBindings(ctx, soloIDs)
 	cancelledRuns := make(map[string]bool)
 	for _, row := range rows {
 		if ctx.Err() != nil {
@@ -56,8 +66,16 @@ func (s RecoverySweep) Retry(ctx context.Context) {
 			_ = s.Destroy(ctx, row.ID)
 			continue
 		}
-		if row.Purpose == models.SandboxPurposeSolo && s.recoverSoloStop(ctx, row) {
-			continue
+		if row.Purpose == models.SandboxPurposeSolo {
+			// Close may have committed just before saving cleanup_pending failed.
+			// Retry through the normal intent-first cancellation path.
+			if id, ok := closed[row.ThreadID]; ok && id == row.ID {
+				_ = s.CancelSandbox(ctx, row.ID)
+				continue
+			}
+			if s.recoverSoloStop(ctx, row) {
+				continue
+			}
 		}
 		if row.Status == models.SandboxStatusSaving || row.Status == models.SandboxStatusResuming || row.Phase == models.SandboxRecoveryPhaseReleasing {
 			s.reconcile(ctx, row)

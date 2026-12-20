@@ -94,7 +94,7 @@ func (s *SoloService) Close(ctx context.Context, id, user string) (*SoloSessionV
 		return nil, err
 	}
 	err = soloflow.CloseSession(ctx, soloLifecycleTarget(row), soloflow.CloseSteps{
-		MarkClosed: func(now time.Time) error { return s.MarkSoloClosed(id, now) },
+		MarkClosed: func(now time.Time) error { return s.MarkSoloClosed(ctx, row, now) },
 		CancelQueue: func() {
 			if c := s.lookup(id); c != nil {
 				c.sess.Cancel(true)
@@ -109,7 +109,7 @@ func (s *SoloService) Close(ctx context.Context, id, user string) (*SoloSessionV
 			return err == nil && resident.CleanupPending && (row.RunID == nil || resident.Status == models.SandboxStatusStopped)
 		},
 		RecordFailure: func(err error) {
-			s.SaveSoloCloseError(id, prompts.StoredFailureText(row.Language(), prompts.NewError(prompts.StatusCloseCleanupPending, prompts.Args{"Detail": err})))
+			s.SaveSoloCloseError(row, prompts.StoredFailureText(row.Language(), prompts.NewError(prompts.StatusCloseCleanupPending, prompts.Args{"Detail": err})))
 		},
 		AppendNotice: func(key prompts.Key) { s.AppendSystem(id, key, nil) },
 		Publish:      func() { s.publishStatus(id) },
@@ -130,12 +130,16 @@ func (s *SoloService) Restart(ctx context.Context, id, user string) (*SoloSessio
 		CheckAgent:  func() error { return s.checkLifecycleAgent(row.AgentName) },
 		Destroy:     s.destroySandbox,
 		HasDialogue: func() bool { return s.HasDialogue(id) },
-		RecordRestart: func(now time.Time, hasDialogue bool) {
-			s.SaveSoloRestart(id, row.Restarts+1, hasDialogue, now)
+		RecordRestart: func(now time.Time, hasDialogue bool) error {
+			if err := s.SaveSoloRestart(ctx, row, hasDialogue, now); err != nil {
+				return err
+			}
 			row.Restarts++
+			row.SandboxID, row.Status = 0, models.SoloStatusStarting
+			return nil
 		},
 		Open:          func(ctx context.Context) error { return s.openSandbox(ctx, row) },
-		RecordFailure: func(err error) { s.SaveSoloRestartError(id, prompts.StoredFailureText(row.Language(), err)) },
+		RecordFailure: func(err error) { s.SaveSoloRestartError(row, prompts.StoredFailureText(row.Language(), err)) },
 		OpenError: func(err error) error {
 			var limit sandboxops.ErrSandboxLimit
 			if errors.As(err, &limit) {

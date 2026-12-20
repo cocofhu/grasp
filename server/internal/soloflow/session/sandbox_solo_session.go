@@ -458,7 +458,7 @@ func (s *SoloService) Create(ctx context.Context, user string, in SoloCreateInpu
 		return nil, err
 	}
 	if err := s.openSandbox(ctx, row); err != nil {
-		s.RemoveFailedStart(row.ID)
+		s.RemoveFailedStart(row)
 		var lim sandboxops.ErrSandboxLimit
 		if errors.As(err, &lim) {
 			return nil, sandboxLimit(lim)
@@ -566,8 +566,11 @@ func (s *SoloService) Delete(ctx context.Context, id, user string) error {
 	if err := s.destroySandbox(ctx, row.SandboxID); err != nil {
 		return err
 	}
-	s.runtime.Forget(id)
-	return s.deleteSessionRows(ctx, id)
+	if err := s.deleteSessionRows(ctx, row); err != nil {
+		return err
+	}
+	s.runtime.Forget(row.ID)
+	return nil
 }
 
 // PreviewTranscript combines saved messages with the current turn for the

@@ -4,6 +4,7 @@ All notable public-release changes are documented here.
 
 ## Unreleased
 
+- 修复并发删除和重启 Solo 会话可能导致会话记录丢失、新沙箱无人清理的问题。关闭会话时若清理标记写入失败，后台会自动重试，保留仍可恢复的休眠会话。
 - 修复 Codex 在重建 Agent 进程时可能因一次返回过多对话历史而无法恢复原会话的问题。
 
 ## 5.2.0 — 2026-12-16

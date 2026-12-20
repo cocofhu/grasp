@@ -154,7 +154,7 @@ type RestartSteps struct {
 	CheckAgent    func() error
 	Destroy       func(context.Context, uint) error
 	HasDialogue   func() bool
-	RecordRestart func(time.Time, bool)
+	RecordRestart func(time.Time, bool) error
 	Open          func(context.Context) error
 	RecordFailure func(error)
 	OpenError     func(error) error
@@ -174,7 +174,9 @@ func RestartSession(ctx context.Context, target SessionTarget, steps RestartStep
 		return err
 	}
 	hasDialogue := steps.HasDialogue()
-	steps.RecordRestart(time.Now(), hasDialogue)
+	if err := steps.RecordRestart(time.Now(), hasDialogue); err != nil {
+		return err
+	}
 	if err := steps.Open(ctx); err != nil {
 		steps.RecordFailure(err)
 		steps.Publish()

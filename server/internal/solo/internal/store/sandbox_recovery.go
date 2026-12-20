@@ -1,9 +1,29 @@
 package store
 
 import (
+	"context"
+
 	"github.com/cocofhu/grasp/internal/models"
 	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/record"
 )
+
+// ClosedSandboxBindings returns only explicit close decisions for the given
+// residents. The caller must also match the resident's thread ID.
+func (s *Records) ClosedSandboxBindings(ctx context.Context, ids []uint) (map[string]uint, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	var rows []models.SoloSession
+	if err := s.db.For(ctx).Select("id", "sandbox_id").
+		Where("sandbox_id IN ? AND status = ?", ids, models.SoloStatusClosed).Find(&rows).Error; err != nil {
+		return nil, err
+	}
+	bindings := make(map[string]uint, len(rows))
+	for _, row := range rows {
+		bindings[row.ID] = row.SandboxID
+	}
+	return bindings, nil
+}
 
 // CompleteSandboxStop finishes the session side of a manual stop after release.
 func (s *Records) CompleteSandboxStop(id uint) bool {

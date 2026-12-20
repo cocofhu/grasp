@@ -1,12 +1,33 @@
 package store
 
 import (
+	"context"
+	"net/http"
 	"time"
 
 	"gorm.io/gorm"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/models"
 )
+
+// sessionVersion matches the binding seen before a lifecycle operation called
+// the gateway. Restarts distinguishes successive attempts with no resident.
+func sessionVersion(db *gorm.DB, row *models.SoloSession) *gorm.DB {
+	return db.Model(&models.SoloSession{}).
+		Where("id = ? AND user_id = ? AND status = ? AND sandbox_id = ? AND restarts = ?",
+			row.ID, row.UserID, row.Status, row.SandboxID, row.Restarts)
+}
+
+func requireSessionMatch(result *gorm.DB) error {
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected == 0 {
+		return apperr.New(http.StatusConflict, apperr.RequestConflict, "session changed during the operation", nil)
+	}
+	return nil
+}
 
 func (s *Records) MarkSoloStopping(id string) (bool, error) {
 	result := s.connection().Model(&models.SoloSession{}).Where("id = ? AND status = ?", id, models.SoloStatusRunning).
@@ -20,27 +41,29 @@ func (s *Records) MarkSoloStarting(id string, now time.Time) (bool, error) {
 	return result.RowsAffected != 0, result.Error
 }
 
-func (s *Records) MarkSoloClosed(id string, now time.Time) error {
-	result := s.connection().Model(&models.SoloSession{}).Where("id = ?", id).
-		Updates(map[string]any{"status": models.SoloStatusClosed, "closed_at": &now, "error": ""})
-	if result.Error == nil && result.RowsAffected == 0 {
-		return gorm.ErrRecordNotFound
-	}
-	return result.Error
+// MarkSoloClosed authorizes cleanup only for the session that was loaded.
+func (s *Records) MarkSoloClosed(ctx context.Context, row *models.SoloSession, now time.Time) error {
+	return requireSessionMatch(sessionVersion(s.db.For(ctx), row).
+		Updates(map[string]any{"status": models.SoloStatusClosed, "closed_at": &now, "error": ""}))
 }
 
-func (s *Records) SaveSoloCloseError(id, message string) {
-	s.connection().Model(&models.SoloSession{}).Where("id = ?", id).Update("error", message)
+// SaveSoloCloseError leaves a replacement session's error state intact.
+func (s *Records) SaveSoloCloseError(row *models.SoloSession, message string) {
+	closed := *row
+	closed.Status = models.SoloStatusClosed
+	sessionVersion(s.connection(), &closed).Update("error", message)
 }
 
-func (s *Records) SaveSoloRestart(id string, restarts int, needsPreamble bool, now time.Time) {
-	s.connection().Model(&models.SoloSession{}).Where("id = ?", id).Updates(map[string]any{
-		"restarts": restarts, "needs_preamble": needsPreamble, "closed_at": nil, "last_active_at": &now, "sandbox_id": 0,
-	})
+// SaveSoloRestart claims the next generation before admitting a replacement.
+func (s *Records) SaveSoloRestart(ctx context.Context, row *models.SoloSession, needsPreamble bool, now time.Time) error {
+	return requireSessionMatch(sessionVersion(s.db.For(ctx), row).Updates(map[string]any{
+		"restarts": row.Restarts + 1, "needs_preamble": needsPreamble, "closed_at": nil, "last_active_at": &now,
+		"sandbox_id": 0, "status": models.SoloStatusStarting, "error": "",
+	}))
 }
 
-func (s *Records) SaveSoloRestartError(id, message string) {
-	s.connection().Model(&models.SoloSession{}).Where("id = ?", id).
+func (s *Records) SaveSoloRestartError(row *models.SoloSession, message string) {
+	sessionVersion(s.connection(), row).
 		Updates(map[string]any{"status": models.SoloStatusError, "error": message})
 }
 

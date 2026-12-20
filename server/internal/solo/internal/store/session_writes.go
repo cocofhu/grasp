@@ -5,6 +5,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/models"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 // Tables lists the two Solo tables in production migration order.
@@ -16,8 +17,8 @@ func (s *Records) CreateSession(row *models.SoloSession) error {
 }
 
 // RemoveFailedStart removes the opening record when sandbox admission fails.
-func (s *Records) RemoveFailedStart(id string) {
-	s.connection().Delete(&models.SoloSession{}, "id = ?", id)
+func (s *Records) RemoveFailedStart(row *models.SoloSession) {
+	sessionVersion(s.connection(), row).Delete(&models.SoloSession{})
 }
 
 // UpdateTitle persists the validated title for the owned session.
@@ -49,16 +50,21 @@ func (s *Records) DeleteWorkflowSessions(ctx context.Context, runIDs []string, d
 	return db.Where("id IN ?", ids).Delete(&models.SoloSession{}).Error
 }
 
-// DeleteSessionRows deletes the transcript and session in the original order,
-// with the caller's workspace changes cleanup between them in the same transaction.
-func (s *Records) DeleteSessionRows(ctx context.Context, id string, deleteChanges func(context.Context, *gorm.DB, string) error) error {
-	return s.connection().Transaction(func(tx *gorm.DB) error {
-		if err := tx.Delete(&models.SoloMessage{}, "session_id = ?", id).Error; err != nil {
+// DeleteSessionRows rechecks the owner and binding after gateway cleanup and
+// holds the session lock through transcript and workspace deletion.
+func (s *Records) DeleteSessionRows(ctx context.Context, row *models.SoloSession, deleteChanges func(context.Context, *gorm.DB, string) error) error {
+	return s.db.For(ctx).Transaction(func(tx *gorm.DB) error {
+		locked := sessionVersion(tx, row).Clauses(clause.Locking{Strength: "UPDATE"}).
+			Select("id").Find(&models.SoloSession{})
+		if err := requireSessionMatch(locked); err != nil {
 			return err
 		}
-		if err := deleteChanges(ctx, tx, id); err != nil {
+		if err := tx.Delete(&models.SoloMessage{}, "session_id = ?", row.ID).Error; err != nil {
 			return err
 		}
-		return tx.Delete(&models.SoloSession{}, "id = ?", id).Error
+		if err := deleteChanges(ctx, tx, row.ID); err != nil {
+			return err
+		}
+		return requireSessionMatch(sessionVersion(tx, row).Delete(&models.SoloSession{}))
 	})
 }
