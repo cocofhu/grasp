@@ -46,9 +46,9 @@ func (w *workspaceExec) install(t *testing.T) {
 		case strings.Contains(command, "'sh' '-s' '--'"):
 			w.trims = append(w.trims, command)
 			return []byte(`{"cachedKiB":4194304,"freedKiB":3145728}`), nil
-		case strings.Contains(command, "-czf"):
+		case strings.Contains(command, "'bash' '-s' '--'"):
 			w.archives++
-			if !strings.Contains(command, "--exclude=node_modules") {
+			if !strings.Contains(command, "'node_modules'") {
 				return nil, errors.New("dependency directories were archived")
 			}
 			if w.failTar {

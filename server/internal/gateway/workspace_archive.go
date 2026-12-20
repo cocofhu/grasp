@@ -19,13 +19,8 @@ var WorkspaceArchiveExcludes = []string{"node_modules", ".venv", "__pycache__", 
 
 const workspaceRestoreTimeout = 30 * time.Minute
 
-func archiveArgs(workspace string) []string {
-	args := []string{"tar", "-C", workspace, "-czf", "-"}
-	for _, name := range WorkspaceArchiveExcludes {
-		args = append(args, "--exclude="+name)
-	}
-	return append(args, ".")
-}
+//go:embed archive_workspace.sh
+var archiveWorkspaceScript string
 
 // ArchiveWorkspace streams the guest workspace as a gzip tar. The reader
 // returns the command's error at the end of a failed stream, so a store only
@@ -35,11 +30,12 @@ func (s *Sandbox) ArchiveWorkspace(ctx context.Context) (io.ReadCloser, error) {
 	if strings.TrimSpace(workspace) == "" {
 		return nil, errors.New("sandbox workspace is unavailable")
 	}
-	cmd, err := newSafeCmd(archiveArgs(workspace)...)
+	args := append([]string{"bash", "-s", "--", workspace}, WorkspaceArchiveExcludes...)
+	cmd, err := newSafeCmd(args...)
 	if err != nil {
 		return nil, err
 	}
-	return s.creds().streamOutput(ctx, cmd, nil)
+	return s.creds().streamOutput(ctx, cmd, strings.NewReader(archiveWorkspaceScript))
 }
 
 func (c sshCreds) streamOutput(ctx context.Context, cmd safeCmd, input io.Reader) (io.ReadCloser, error) {

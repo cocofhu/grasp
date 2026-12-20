@@ -25,7 +25,11 @@ func TestWorkspaceArchiveCommands(t *testing.T) {
 			b, _ := io.ReadAll(stdin)
 			restored = string(b)
 		}
-		if strings.Contains(command, "-czf") {
+		if strings.Contains(command, "'bash' '-s' '--'") {
+			script, err := io.ReadAll(stdin)
+			if err != nil || !strings.Contains(string(script), "tar -czf") {
+				t.Fatalf("archive script: %q %v", script, err)
+			}
 			return []byte("archive"), nil
 		}
 		return nil, nil
@@ -48,7 +52,7 @@ func TestWorkspaceArchiveCommands(t *testing.T) {
 		t.Fatalf("commands %q restored %q", commands, restored)
 	}
 	archive := commands[0]
-	for _, want := range []string{"tar", "/root/workspace", "-czf", "--exclude=node_modules", "--exclude=.venv"} {
+	for _, want := range []string{"bash", "/root/workspace", "node_modules", ".venv"} {
 		if !strings.Contains(archive, want) {
 			t.Fatalf("archive command %q lacks %q", archive, want)
 		}
@@ -142,7 +146,7 @@ func TestWorkspaceArchiveFailures(t *testing.T) {
 		if strings.Contains(command, "-xzf") {
 			return []byte("noise\ntar: unexpected end of file"), errors.New("exit 2")
 		}
-		if strings.Contains(command, "-czf") {
+		if strings.Contains(command, "'bash' '-s' '--'") {
 			return nil, errors.New("tar failed")
 		}
 		return nil, nil
@@ -211,7 +215,7 @@ func TestArchiveWorkspaceSSHRejectsPartialOutput(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			creds := startSSHOutputServer(t, func(ch ssh.Channel, command string, _ []byte) uint32 {
-				if !strings.Contains(command, "-czf") || !strings.Contains(command, "/root/workspace") {
+				if !strings.Contains(command, "'bash' '-s' '--'") || !strings.Contains(command, "/root/workspace") {
 					t.Errorf("unexpected command %q", command)
 				}
 				if _, err := ch.Write(payload); err != nil {
