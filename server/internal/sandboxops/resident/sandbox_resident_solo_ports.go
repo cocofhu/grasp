@@ -91,6 +91,7 @@ type soloRecovery interface {
 }
 
 type soloResidentRecords interface {
+	ClaimStoppedRelease(context.Context, uint) error
 	SandboxSessionStatus(uint) (models.SoloStatus, error)
 	OwnsSandbox(uint, string) bool
 	RecoverSandboxSession(string, uint) (sandboxrecord.SoloRecoverySession, error)

@@ -152,7 +152,7 @@ func CloseSession(ctx context.Context, target SessionTarget, steps CloseSteps) e
 // RestartSteps update the retained session before opening a new resident.
 type RestartSteps struct {
 	CheckAgent    func() error
-	Destroy       func(context.Context, uint) error
+	Destroy       func(context.Context) error
 	HasDialogue   func() bool
 	RecordRestart func(time.Time, bool) error
 	Open          func(context.Context) error
@@ -170,7 +170,7 @@ func RestartSession(ctx context.Context, target SessionTarget, steps RestartStep
 	if err := steps.CheckAgent(); err != nil {
 		return err
 	}
-	if err := steps.Destroy(ctx, target.SandboxID); err != nil {
+	if err := steps.Destroy(ctx); err != nil {
 		return err
 	}
 	hasDialogue := steps.HasDialogue()

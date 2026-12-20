@@ -9,6 +9,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/solo/api"
 )
 
 // sessionVersion matches the binding seen before a lifecycle operation called
@@ -35,10 +36,28 @@ func (s *Records) MarkSoloStopping(id string) (bool, error) {
 	return result.RowsAffected != 0, result.Error
 }
 
-func (s *Records) MarkSoloStarting(id string, now time.Time) (bool, error) {
-	result := s.connection().Model(&models.SoloSession{}).Where("id = ? AND status = ?", id, models.SoloStatusStopped).
+func (s *Records) MarkSoloStarting(row *models.SoloSession, now time.Time) (bool, error) {
+	stopped := *row
+	stopped.Status = models.SoloStatusStopped
+	result := sessionVersion(s.connection(), &stopped).
 		Updates(map[string]any{"status": models.SoloStatusStarting, "error": "", "last_active_at": &now})
 	return result.RowsAffected != 0, result.Error
+}
+
+// ClaimStoppedRelease competes with Resume on the same saved generation.
+// Once closed, the cleanup sweep can finish a release interrupted at any point.
+func (s *Records) ClaimStoppedRelease(ctx context.Context, sandboxID uint) error {
+	release, ok := api.StoppedReleaseFromContext(ctx)
+	if !ok {
+		return nil
+	}
+	if release.SandboxID != sandboxID {
+		return apperr.New(http.StatusConflict, apperr.RequestConflict, "sandbox changed during the operation", nil)
+	}
+	return s.MarkSoloClosed(ctx, &models.SoloSession{
+		ID: release.SessionID, UserID: release.UserID, Status: models.SoloStatusStopped,
+		SandboxID: sandboxID, Restarts: release.Restarts,
+	}, time.Now())
 }
 
 // MarkSoloClosed authorizes cleanup only for the session that was loaded.

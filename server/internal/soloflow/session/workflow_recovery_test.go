@@ -251,7 +251,7 @@ func TestWorkflowSessionRestoresDeferredQueueOnceAfterResume(t *testing.T) {
 	waitForWorkflowStatus(t, restarted, row.ID, "waiting-for-resume", models.WorkflowTurnQueued)
 
 	// The resident owner signals readiness after restoring a stopped workspace.
-	if marked, err := restarted.MarkSoloStarting(row.ID, time.Now()); err != nil || !marked {
+	if marked, err := restarted.MarkSoloStarting(&row, time.Now()); err != nil || !marked {
 		t.Fatalf("mark resuming: %t, %v", marked, err)
 	}
 	restarted.onSandboxRecovered(row.SandboxID)

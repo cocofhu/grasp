@@ -30,7 +30,7 @@ func TestWorkflowResidentAdmissionReusesOneReservationAcrossConnections(t *testi
 	for i, service := range services {
 		wg.Go(func() {
 			row := workflowReservation(i)
-			prior, err := service.admitSoloOpening(row, true)
+			prior, err := service.admitSoloOpening(row, true, nil)
 			results[i] = workflowAdmissionResult{row: row, prior: prior, err: err}
 		})
 	}
@@ -38,7 +38,7 @@ func TestWorkflowResidentAdmissionReusesOneReservationAcrossConnections(t *testi
 	id := singleWorkflowReservation(t, results[:])
 
 	services[1].SetMaxSandboxes(1)
-	prior, err := services[1].admitSoloOpening(workflowReservation(2), true)
+	prior, err := services[1].admitSoloOpening(workflowReservation(2), true, nil)
 	if err != nil || prior == nil || prior.ID != id {
 		t.Fatalf("reattach when all slots are occupied: %+v, %v", prior, err)
 	}

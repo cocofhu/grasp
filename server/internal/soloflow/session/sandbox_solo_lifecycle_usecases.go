@@ -10,6 +10,7 @@ import (
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
+	soloapi "github.com/cocofhu/grasp/internal/solo/api"
 	"github.com/cocofhu/grasp/internal/soloflow"
 )
 
@@ -60,7 +61,7 @@ func (s *SoloService) Resume(ctx context.Context, id, user string) (*SoloSession
 	err = soloflow.ResumeSession(row.Status, soloflow.ResumeSteps{
 		ServicesAvailable: s.sbx != nil && s.agents != nil,
 		CheckAgent:        func() error { return s.checkLifecycleAgent(row.AgentName) },
-		MarkStarting:      func(now time.Time) (bool, error) { return s.MarkSoloStarting(id, now) },
+		MarkStarting:      func(now time.Time) (bool, error) { return s.MarkSoloStarting(row, now) },
 		Publish:           func() { s.publishStatus(id) },
 		Finish:            func() { s.finishResume(snapshot) },
 	})
@@ -120,6 +121,22 @@ func (s *SoloService) Close(ctx context.Context, id, user string) (*SoloSessionV
 	return s.Get(ctx, id, user)
 }
 
+// releaseInactive requires cancellation to claim a stopped workspace before
+// setting cleanup_pending. A resumed workspace must never receive that flag.
+func (s *SoloService) releaseInactive(ctx context.Context, row *models.SoloSession) error {
+	if row.Status != models.SoloStatusStopped || row.SandboxID == 0 || s.sbx == nil {
+		return s.destroySandbox(ctx, row.SandboxID)
+	}
+	ctx = soloapi.WithStoppedRelease(ctx, soloapi.StoppedRelease{
+		SessionID: row.ID, UserID: row.UserID, SandboxID: row.SandboxID, Restarts: row.Restarts,
+	})
+	if err := s.destroySandbox(ctx, row.SandboxID); err != nil {
+		return err
+	}
+	row.Status = models.SoloStatusClosed
+	return nil
+}
+
 // Restart opens a fresh resident and retains the conversation for its next turn.
 func (s *SoloService) Restart(ctx context.Context, id, user string) (*SoloSessionView, error) {
 	row, err := s.Require(id, user)
@@ -128,7 +145,7 @@ func (s *SoloService) Restart(ctx context.Context, id, user string) (*SoloSessio
 	}
 	err = soloflow.RestartSession(ctx, soloLifecycleTarget(row), soloflow.RestartSteps{
 		CheckAgent:  func() error { return s.checkLifecycleAgent(row.AgentName) },
-		Destroy:     s.destroySandbox,
+		Destroy:     func(ctx context.Context) error { return s.releaseInactive(ctx, row) },
 		HasDialogue: func() bool { return s.HasDialogue(id) },
 		RecordRestart: func(now time.Time, hasDialogue bool) error {
 			if err := s.SaveSoloRestart(ctx, row, hasDialogue, now); err != nil {

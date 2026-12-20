@@ -1,6 +1,8 @@
 package soloflow
 
 import (
+	"context"
+
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	projectapi "github.com/cocofhu/grasp/internal/project/api"
@@ -22,9 +24,10 @@ type SoloSandboxOptions struct {
 	InitialConfigurationID string
 	ReasoningEffort        string
 	ServiceTier            string
-	// BeforeStart binds the newly admitted resident before any startup callbacks can run.
-	BeforeStart func(sandboxID uint) error
-	OnEnv       func(sources map[string]string)
-	OnReady     func(sandboxID uint)
-	OnFail      func(sandboxID uint, err error)
+	// Bind runs in the admission transaction for a new resident. Reusing a
+	// workflow reservation must also verify its session before returning.
+	Bind    func(context.Context, uint) error
+	OnEnv   func(sources map[string]string)
+	OnReady func(sandboxID uint)
+	OnFail  func(sandboxID uint, err error)
 }

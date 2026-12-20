@@ -124,6 +124,9 @@ func (s *Service) CancelSandbox(ctx context.Context, id uint) error {
 	if id == 0 {
 		return nil
 	}
+	if err := s.soloResident.records.ClaimStoppedRelease(ctx, id); err != nil {
+		return err
+	}
 	pending, err := sandboxrecords.NewRecords(s.db).MarkCleanupPending(id)
 	if err != nil {
 		return err

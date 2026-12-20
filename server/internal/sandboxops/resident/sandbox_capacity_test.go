@@ -194,3 +194,9 @@ func TestSharedCapacityHandoffDoesNotPublishRunning(t *testing.T) {
 		t.Fatalf("capacity rejection does not match the runtime sentinel: %v", err)
 	}
 }
+
+// createSandboxRow exercises the reservation without a session binding.
+func (s *Service) createSandboxRow(row *sandboxrecord.Resident) error {
+	_, err := s.admitSoloOpening(row, false, nil)
+	return err
+}

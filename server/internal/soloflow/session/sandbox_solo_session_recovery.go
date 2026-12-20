@@ -25,12 +25,8 @@ func (s *SoloService) openSandbox(ctx context.Context, row *models.SoloSession) 
 		InitialConfigurationID: configuration,
 		ReasoningEffort:        row.CurrentReasoningEffort,
 		ServiceTier:            row.CurrentServiceTier,
-		BeforeStart: func(sandboxID uint) error {
-			// Workflows also bind reused reservations below, guarded by the expected state.
-			if runID != "" {
-				return nil
-			}
-			return s.BindOpeningResident(ctx, row, sandboxID, configuration, model)
+		Bind: func(admission context.Context, sandboxID uint) error {
+			return s.BindOpeningResident(admission, row, sandboxID, configuration, model)
 		},
 		OnEnv: func(sources map[string]string) {
 			s.SaveOpeningEnvironment(sid, sources)
@@ -51,10 +47,6 @@ func (s *SoloService) openSandbox(ctx context.Context, row *models.SoloSession) 
 	}
 	row.SandboxID = sb.ID
 	if runID != "" {
-		bound, err := s.BindWorkflowResident(ctx, sid, sb.ID, row.Status)
-		if err != nil || !bound {
-			return err
-		}
 		// A concurrent opener or a restarted process may have reused an
 		// already-running reservation without receiving its ready callback.
 		if current, err := s.sbx.Get(sb.ID); err == nil {
@@ -66,7 +58,6 @@ func (s *SoloService) openSandbox(ctx context.Context, row *models.SoloSession) 
 			default:
 			}
 		}
-		return s.RememberAppliedRoute(sid, configuration, model, row.CurrentReasoningEffort, row.CurrentServiceTier)
 	}
 	return nil
 }
@@ -144,8 +135,21 @@ func (s *SoloService) onSandboxGone(sandboxID uint) {
 // ReconcileSandboxReferences repairs dangling bindings left by older startup
 // reconciliation, even when there is no sandbox row left to invoke its hook.
 func (s *SoloService) ReconcileSandboxReferences() {
-	rows := s.StartingOrRunningWithResident()
-	for _, row := range rows {
+	for _, row := range s.StartupSessions() {
+		if row.SandboxID == 0 {
+			if row.RunID != nil {
+				// OpenWorkflow can still adopt a reservation left by an older
+				// server. A failed lookup cannot rule out that reservation.
+				prior, err := s.residentRecords.WorkflowResident(context.Background(), *row.RunID, row.ID)
+				if err != nil || prior != nil {
+					continue
+				}
+			}
+			// No resident can send the ready or failure callback. Match the
+			// interrupted generation only, in case admission has since won.
+			s.SaveSoloRestartError(&row, prompts.Text(row.Language(), prompts.SoloSandboxStartFailed, nil))
+			continue
+		}
 		exists, err := s.residentRecords.HasResident(row.SandboxID)
 		if err == nil && !exists {
 			s.onSandboxGone(row.SandboxID)

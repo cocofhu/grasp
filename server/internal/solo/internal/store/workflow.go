@@ -51,15 +51,6 @@ func (s *Records) OpenWorkflowSession(ctx context.Context, row *models.SoloSessi
 	return s.WorkflowSession(ctx, *row.RunID)
 }
 
-// BindWorkflowResident leaves an existing binding and its session status
-// intact when another opener reaches the same resident reservation.
-func (s *Records) BindWorkflowResident(ctx context.Context, id string, sandboxID uint, expected models.SoloStatus) (bool, error) {
-	result := s.db.For(ctx).Model(&models.SoloSession{}).
-		Where("id = ? AND run_id IS NOT NULL AND sandbox_id = ? AND status = ?", id, 0, expected).
-		Updates(map[string]any{"sandbox_id": sandboxID, "status": models.SoloStatusStarting, "error": ""})
-	return result.RowsAffected != 0, result.Error
-}
-
 // WorkflowReply reads an exact terminal reply, including one saved just
 // before a process lost its opportunity to settle the delivery receipt.
 func (s *Records) WorkflowReply(ctx context.Context, sessionID, turnID string) (*models.SoloMessage, error) {

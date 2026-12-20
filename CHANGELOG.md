@@ -4,6 +4,7 @@ All notable public-release changes are documented here.
 
 ## Unreleased
 
+- 修复 Solo 会话刚恢复就被旧请求销毁、重启中断后无法重试，以及工作流会话关闭或绑定失败后仍启动新沙箱的问题。
 - 修复并发删除和重启 Solo 会话可能导致会话记录丢失、新沙箱无人清理的问题。关闭会话时若清理标记写入失败，后台会自动重试，保留仍可恢复的休眠会话。
 - 修复 Codex 在重建 Agent 进程时可能因一次返回过多对话历史而无法恢复原会话的问题。
 

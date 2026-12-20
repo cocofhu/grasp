@@ -27,32 +27,30 @@ type sandboxAdmission interface {
 	Reserve(id uint) (func(bool), error)
 }
 
-// createSandboxRow reserves capacity before any asynchronous provisioning.
-func (s *Service) createSandboxRow(row *sandboxrecord.Resident) error {
-	return s.admitSandbox(func(ctx context.Context) error {
-		return sandboxrecords.NewRecords(s.db).InsertAdmitted(ctx, row)
-	})
-}
-
-func (s *Service) admitSoloOpening(row *sandboxrecord.Resident, workflow bool) (*sandboxrecord.Resident, error) {
-	if !workflow {
-		return nil, s.createSandboxRow(row)
-	}
+// admitSoloOpening reserves capacity and binds a new sandbox in one transaction.
+func (s *Service) admitSoloOpening(row *sandboxrecord.Resident, workflow bool, bind func(context.Context, uint) error) (*sandboxrecord.Resident, error) {
 	records := sandboxrecords.NewRecords(s.db)
 	var prior *sandboxrecord.Resident
 	err := s.admitSandbox(func(ctx context.Context) error {
-		var err error
-		prior, err = records.WorkflowResident(ctx, row.RunID, row.ThreadID)
-		if err != nil || prior != nil {
+		if workflow {
+			var err error
+			prior, err = records.WorkflowResident(ctx, row.RunID, row.ThreadID)
+			if err != nil || prior != nil {
+				return err
+			}
+		}
+		// Roll back the reservation if the session changed or the binding
+		// write failed. The gateway only sees committed reservations.
+		if err := records.InsertAdmitted(ctx, row); err != nil || bind == nil {
 			return err
 		}
-		return records.InsertAdmitted(ctx, row)
+		return bind(ctx, row.ID)
 	})
 	if err == nil {
 		return prior, nil
 	}
 	var limit sandboxops.ErrSandboxLimit
-	if !errors.As(err, &limit) {
+	if !workflow || !errors.As(err, &limit) {
 		return nil, err
 	}
 	// A simultaneous opener can claim the last available slot. The

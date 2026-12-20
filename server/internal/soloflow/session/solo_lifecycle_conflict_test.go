@@ -1,0 +1,177 @@
+package session
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"github.com/cocofhu/grasp/internal/models"
+	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/record"
+	"github.com/cocofhu/grasp/internal/soloflow"
+)
+
+// Interleave a second request at the entry to a real resident operation.
+type beforeSoloOperation struct {
+	SoloResidents
+	beforeCancel func()
+	beforeOpen   func()
+}
+
+func (r *beforeSoloOperation) CancelSandbox(ctx context.Context, id uint) error {
+	if f := r.beforeCancel; f != nil {
+		r.beforeCancel = nil
+		f()
+	}
+	return r.SoloResidents.CancelSandbox(ctx, id)
+}
+
+func (r *beforeSoloOperation) OpenSoloSandbox(ctx context.Context, opts soloflow.SoloSandboxOptions) (*sandboxrecord.Resident, error) {
+	if f := r.beforeOpen; f != nil {
+		r.beforeOpen = nil
+		f()
+	}
+	return r.SoloResidents.OpenSoloSandbox(ctx, opts)
+}
+
+func TestSoloResumeWinsBeforeRelease(t *testing.T) {
+	for _, op := range []string{"delete", "restart"} {
+		t.Run(op, func(t *testing.T) {
+			s, residents, gateway, _, row, box := stoppedSolo(t)
+			ctx := t.Context()
+			s.sbx = &beforeSoloOperation{SoloResidents: s.sbx, beforeCancel: func() {
+				if _, err := s.Resume(ctx, row.ID, row.UserID); err != nil {
+					t.Fatal(err)
+				}
+				waitFor(t, "resume finished", func() bool {
+					current, err := s.Load(row.ID)
+					return err == nil && current.Status == models.SoloStatusRunning && current.SandboxID == box.ID
+				})
+			}}
+			var err error
+			if op == "delete" {
+				err = s.Delete(ctx, row.ID, row.UserID)
+			} else {
+				_, err = s.Restart(ctx, row.ID, row.UserID)
+			}
+			requireLifecycleConflict(t, err)
+			residents.RetryRecoveryCleanup(ctx)
+			current, err := s.Load(row.ID)
+			if err != nil || current.Status != models.SoloStatusRunning || current.SandboxID != box.ID || current.Restarts != row.Restarts {
+				t.Fatalf("lost the resumed session: %+v, %v", current, err)
+			}
+			live, err := residents.Get(box.ID)
+			if err != nil || live.CleanupPending || !gateway.Has(box.Name) {
+				t.Fatalf("resumed sandbox was cancelled: %+v, %v", live, err)
+			}
+		})
+	}
+}
+
+func TestSoloInterruptedRestartIsRetryable(t *testing.T) {
+	s, residents, _, db, row, _ := stoppedSolo(t)
+	ctx := t.Context()
+	if err := s.releaseInactive(ctx, &row); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SaveSoloRestart(ctx, &row, false, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	// Lose the process before any reservation or startup callback exists.
+	recovered := NewSoloService(db, s.sbx, s.agents, s.projects)
+	residents.ReconcileOnStartup(ctx, nil)
+	recovered.ReconcileSandboxReferences()
+	current, err := recovered.Load(row.ID)
+	if err != nil || current.Status != models.SoloStatusError || current.SandboxID != 0 || current.Error == "" {
+		t.Fatalf("interrupted restart was not settled: %+v, %v", current, err)
+	}
+	if _, err := recovered.Restart(ctx, row.ID, row.UserID); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "replacement after interrupted restart", func() bool {
+		current, err := recovered.Load(row.ID)
+		return err == nil && current.Status == models.SoloStatusRunning && current.Restarts == 2 && current.SandboxID != 0
+	})
+}
+
+func TestWorkflowRestartRequiresBindingBeforeLaunch(t *testing.T) {
+	for _, cause := range []string{"closed", "write failure"} {
+		t.Run(cause, func(t *testing.T) {
+			acp, port := fakeACPServer(t)
+			t.Cleanup(acp.Close)
+			s, residents, _, db := newSoloFixture(t, port, 1)
+			ctx := t.Context()
+			row := openReadyWorkflow(t, s, "workflow-restart")
+			if _, err := s.Close(ctx, row.ID, row.UserID); err != nil {
+				t.Fatal(err)
+			}
+			want := models.SoloStatusClosed
+			if cause == "closed" {
+				s.sbx = &beforeSoloOperation{SoloResidents: s.sbx, beforeOpen: func() {
+					if _, err := s.Close(ctx, row.ID, row.UserID); err != nil {
+						t.Fatal(err)
+					}
+				}}
+			} else {
+				want = models.SoloStatusError
+				if err := db.Exec("CREATE TRIGGER reject_binding BEFORE UPDATE OF sandbox_id ON solo_sessions WHEN NEW.sandbox_id <> 0 BEGIN SELECT RAISE(ABORT, 'offline'); END").Error; err != nil {
+					t.Fatal(err)
+				}
+			}
+			_, err := s.Restart(ctx, row.ID, row.UserID)
+			if err == nil {
+				t.Fatal("unbound restart succeeded")
+			}
+			if cause == "closed" {
+				requireLifecycleConflict(t, err)
+			} else if err := db.Exec("DROP TRIGGER reject_binding").Error; err != nil {
+				t.Fatal(err)
+			}
+			current, err := s.Load(row.ID)
+			if err != nil || current.Status != want || current.SandboxID != 0 || current.Restarts != 1 {
+				t.Fatalf("unexpected restart state: %+v, %v", current, err)
+			}
+			if list, err := residents.List(ctx); err != nil || len(list) != 0 {
+				t.Fatalf("failed binding retained a reservation: %+v, %v", list, err)
+			}
+			if _, err := s.Restart(ctx, row.ID, row.UserID); err != nil {
+				t.Fatal(err)
+			}
+			waitFor(t, "retry after binding failure", func() bool {
+				current, err := s.Load(row.ID)
+				return err == nil && current.Status == models.SoloStatusRunning && current.SandboxID != 0
+			})
+		})
+	}
+}
+
+func TestWorkflowConcurrentOpenerOnlyAdoptsSameGeneration(t *testing.T) {
+	acp, port := fakeACPServer(t)
+	t.Cleanup(acp.Close)
+	s, residents, gateway, _ := newSoloFixture(t, port, 1)
+	ctx := t.Context()
+	row := openReadyWorkflow(t, s, "workflow-adoption")
+	// A second opener read the original unbound row before the first one
+	// claimed the last slot. It may adopt the same running sandbox.
+	unbound := row
+	unbound.SandboxID, unbound.Status = 0, models.SoloStatusStarting
+	other := unbound
+	if err := s.openSandbox(ctx, &other); err != nil || other.SandboxID != row.SandboxID {
+		t.Fatalf("same-generation opener: sandbox=%d, err=%v", other.SandboxID, err)
+	}
+	if _, err := s.Close(ctx, row.ID, row.UserID); err != nil {
+		t.Fatal(err)
+	}
+	next, err := s.Restart(ctx, row.ID, row.UserID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "new workflow generation", func() bool {
+		current, err := s.Load(row.ID)
+		return err == nil && current.Status == models.SoloStatusRunning && current.SandboxID == next.SandboxID
+	})
+	requireLifecycleConflict(t, s.openSandbox(ctx, &unbound))
+	live, err := residents.Get(next.SandboxID)
+	if err != nil || live.CleanupPending || !gateway.Has(live.Name) {
+		t.Fatalf("stale opener released replacement: %+v, %v", live, err)
+	}
+}
