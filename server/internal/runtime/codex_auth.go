@@ -10,7 +10,6 @@ import (
 	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/codexoauth"
 	"github.com/cocofhu/grasp/internal/envauth"
-	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
 )
@@ -110,22 +109,6 @@ func InstallCodexLoginCopy(ctx context.Context, hub *CodexLoginHub, backend clic
 		return "", "", err
 	}
 	return credentialID, version, nil
-}
-
-// CodexLoginCredentialForBinding is the installation Codex login a reattached
-// sandbox runs on, or "" when the binding does not use one.
-func CodexLoginCredentialForBinding(backend clicatalog.Backend, binding *modelrouting.AgentBinding, resolve ModelBindingResolver) string {
-	if NormalizeBackend(string(backend)) != clicatalog.BackendCodex || binding == nil {
-		return ""
-	}
-	env := map[string]string{}
-	if err := ApplyModelBinding(env, string(backend), binding, resolve); err != nil {
-		return ""
-	}
-	if env[EnvModelConnection] != "" || strings.TrimSpace(CodexLoginFileFromEnv(backend, env)) == "" {
-		return ""
-	}
-	return CodexLoginCredentialID(env)
 }
 
 // mergeCodexAuthEnv drops the login-file slot and any API-key env that would

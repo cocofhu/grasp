@@ -1,3 +1,4 @@
+// Package workspaceowner reports which sessions still hold a repository.
 package workspaceowner
 
 import (

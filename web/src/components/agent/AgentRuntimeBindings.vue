@@ -26,7 +26,7 @@ const props = withDefaults(defineProps<{
   disabled?: boolean
 }>(), { inheritance: false, collapseInherited: false, disabled: false })
 const emit = defineEmits<{ modelValidity: [value: boolean]; defaultsLoaded: [value: SharedAgentConfig] }>()
-const { t, locale } = useI18n()
+const { t } = useI18n()
 const shared = ref<SharedAgentConfig>()
 const loading = ref(false)
 const error = ref('')

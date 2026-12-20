@@ -15,7 +15,7 @@ import {
 } from '@/lib/onboarding/firstInstall'
 import { useAuth } from '@/lib/composables/useAuth'
 import { useDelayedBusy } from '@/lib/composables/useDelayedBusy'
-import { routeViewTransition, useRoutePending } from '@/lib/shared/routePending'
+import { useRoutePending } from '@/lib/shared/routePending'
 import { useLoadingAnnouncer } from '@/lib/shared/loadingAnnouncer'
 import { isFramed } from '@/lib/shared/authGuard'
 
@@ -64,9 +64,7 @@ watch(
     <AppSkeleton v-if="showShellSkeleton" />
     <router-view v-else-if="canShowProtected" v-slot="{ Component }">
       <div class="route-view-wrap">
-        <transition :name="routeViewTransition || undefined">
-          <component :is="Component" :key="String(route.name || route.path)" />
-        </transition>
+        <component :is="Component" :key="String(route.name || route.path)" />
       </div>
     </router-view>
   </AppShell>

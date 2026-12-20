@@ -1,7 +1,5 @@
 {
   "internal/config/descriptor.go": "Configuration reference data: every setting carries both its ZH and EN description.",
-  "internal/models/models.go#ChoiceReplyPrefixZH": "Current clarify clients and FormatChoiceReply still write this prefix. Remove after all supported writers send a structured choice kind and every readable or replayable prefix-only reply has been migrated or expired.",
-  "internal/models/models.go#SkipReplyPrefixZH": "Current clarify clients still write this skip envelope. Remove after all supported writers send a structured skip kind and retained prefix-only replies can no longer be replayed or restored.",
   "internal/models/token_usage_by_model.go#TokenUsageModelUnknown": "Persistent key for unattributed usage. Remove once all writers, stored buckets and supported imports use a language-independent key.",
   "internal/models/token_usage_by_model.go#TokenUsageModelUnknownDisplay": "Clients and stored aliases use this default label to mean unset. Remove once supported clients and saved aliases use an explicit unset value.",
   "internal/onboarding/internal/app/onboarding_names.go#onboardingLocaleZH": "Chinese copy of the onboarding names; onboardingLocaleEN holds the English.",

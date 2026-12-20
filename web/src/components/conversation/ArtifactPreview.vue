@@ -39,7 +39,6 @@ const {
   loadErr,
   copying,
   structuredMode,
-  contentCache,
   imageSrc,
   imageDownloadLoading,
   imageDownloadError,

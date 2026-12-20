@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import Icon from '@/components/ui/Icon.vue'
 import AppSelect from '@/components/ui/AppSelect.vue'
 import CredentialProviderLogo from '@/components/installation/CredentialProviderLogo.vue'
 import type { AgentCapabilities, ModelConfiguration } from '@/lib/api/apiTypes'

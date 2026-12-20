@@ -237,6 +237,5 @@
   "server/internal/handlers/chat_subscription.go#8c2e8ee06383973ab084585173f418bb2fd6dbcb38a08ca18dbcf23c66d2d2ab": "1: Existing Chinese Go comment.",
   "server/internal/handlers/chat_subscription.go#cd97faa85c3f124a1c1cecaf3644483b60628c83a03d7227569acca0d1d74941": "1: Existing Chinese Go comment.",
   "server/internal/handlers/chat_subscription.go#e868c6d279db02a1eebf4a3994dfa7e9e3817e55bc235de3023a610a30a00462": "1: Existing Chinese Go comment.",
-  "server/internal/models/models.go#cdba78b8fb3e7b88704cea82590adc66811f1a09110653aa58ae5fde382af9e8": "1: Existing Chinese Go comment.",
   "server/internal/textutil/truncate_test.go#d5de1530f3ce51ba71cd3c133bead0889c1370816720a10ff323182cce0943f0": "1: Existing Chinese Go comment."
 }

@@ -192,9 +192,6 @@ func configuredModelsJSON(resolved modelrouting.Resolved) (string, error) {
 // ClearModelRoutingEnv removes coding authentication and model routing values.
 func ClearModelRoutingEnv(env map[string]string) { envauth.ClearModelRoutingEnv(env) }
 
-// ModelRoutingEnvKeys lists tool authentication and model-derived variables.
-func ModelRoutingEnvKeys() []string { return envauth.ModelRoutingEnvKeys() }
-
 // PrepareBoundAuth keeps the existing platform login contract and delegates
 // explicit model connections to the in-sandbox adapter, which supports their
 // protocol-specific authentication without pretending they are platform keys.

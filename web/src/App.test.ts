@@ -26,12 +26,12 @@ vi.mock('@/lib/shared/locale', async () => {
 
 import App from '@/App.vue'
 import { getAuthState, useAuth } from '@/lib/composables/useAuth'
-import { resetRoutePending } from '@/lib/shared/routePending'
+import { endRoutePending } from '@/lib/shared/routePending'
 
 describe('App', () => {
   it('mounts shell layout with router-view stub when auth is ready', () => {
     useAuth().setUser({ username: 't', expiresAt: 't' })
-    resetRoutePending()
+    endRoutePending()
     const i18n = createI18n({
       legacy: false,
       locale: 'zh-CN',
@@ -60,7 +60,7 @@ describe('App', () => {
     const authState = getAuthState()
     authState.user = null
     authState.ready = false
-    resetRoutePending()
+    endRoutePending()
     const i18n = createI18n({
       legacy: false,
       locale: 'zh-CN',

@@ -28,13 +28,3 @@ func ParseServiceTierEnv(value string) string {
 	}
 	return ""
 }
-
-// ModelIndependentEnv copies environment values excluding model routing/auth.
-func ModelIndependentEnv(env map[string]string) map[string]string {
-	return envauth.ModelIndependentEnv(env)
-}
-
-// ApplyInheritedModelEnv replaces the saved routing site with the installation default.
-func ApplyInheritedModelEnv(env, shared map[string]string) {
-	envauth.ApplyInheritedModelEnv(env, shared)
-}

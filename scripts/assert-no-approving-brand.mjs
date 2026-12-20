@@ -3,15 +3,6 @@
  * Brand clear guard: fail CI when product protocol/storage identifiers
  * reintroduce Approving brand strings outside the allowlist.
  *
- * Allowed (plan constraints):
- * - CHANGELOG.md historical text
- * - github.com/cocofhu/approving* / approving-pages / approving-ai.com
- * - buttons.approving / i18n verb "Approving…"
- * - migrateBrandStorage LEGACY_* tables and approving-* as migration sources
- * - LEGACY_PRODUCT_NAME / BrandLogo stored Approving → display Grasp
- * - comments documenting the old onboarding-dismiss key
- * - node type=approve / Approve node concept
- *
  * Uses a Node walk (not ripgrep) so GitHub-hosted runners without `rg` still pass.
  */
 import { readdirSync, readFileSync } from 'node:fs'
@@ -67,47 +58,6 @@ const skipExt = new Set([
   '.gz', '.tgz', '.wasm', '.bin', '.lock',
 ])
 
-const allowPathSubstrings = [
-  'CHANGELOG.md',
-  'migrateBrandStorage.ts',
-  'migrateBrandStorage.test.ts',
-  'useBrandSettings.ts',
-  'BrandLogo.test.ts',
-  'scripts/assert-no-approving-brand.mjs',
-  'web/index.html', // boot script may read legacy once
-  'docs/site/js/locale.js', // may read legacy once
-  'theme.test.ts',
-  'locale.test.ts',
-  'useWorkflowFavorites.ts', // legacyFavoritesKeyForUser migration source
-]
-
-const allowLineRegexes = [
-  /github\.com\/cocofhu\/approving/,
-  /approving-pages/,
-  /approving-ai\.com/,
-  /buttons\.approving/,
-  /LEGACY_PRODUCT_NAME/,
-  /LEGACY_STORAGE_KEYS/,
-  /LEGACY_DRAFT_IDB_NAME/,
-  /LEGACY_KEY/,
-  /approving-onboarding-dismiss:/,
-  /"approving":\s*"Approving/,
-  /product_name:\s*'Approving'/,
-  /migrate from approving-/,
-  /copy stores from approving-drafts/,
-  /localStorage\.getItem\('approving-locale'\)/,
-  /localStorage\.getItem\("approving-locale"\)/,
-  /removeItem\('approving-locale'\)/,
-  /removeItem\("approving-locale"\)/,
-  /setItem\('approving-theme'/, // migration unit tests
-  /setItem\('approving-locale'/,
-  /setItem\("approving-locale"/,
-  /approving\.workflowFavorites\.alice/, // migration unit tests
-  /approving\.gateShareUrl\.r1/,
-  /notifications\.prefs/,
-  /runTerminalNotifications\.readIds/,
-]
-
 const hitRe = new RegExp(patterns.join('|'))
 
 function walk(dir, acc) {
@@ -144,7 +94,7 @@ function main() {
   const offenders = []
   for (const abs of files) {
     const rel = path.relative(root, abs).split(path.sep).join('/')
-    if (allowPathSubstrings.some((s) => rel.includes(s))) continue
+    if (rel === 'scripts/assert-no-approving-brand.mjs') continue
     let text
     try {
       text = readFileSync(abs, 'utf8')
@@ -157,7 +107,6 @@ function main() {
       const line = lines[i]
       if (!hitRe.test(line)) continue
       const rec = `${rel}:${i + 1}:${line}`
-      if (allowLineRegexes.some((re) => re.test(rec))) continue
       offenders.push(rec)
     }
   }

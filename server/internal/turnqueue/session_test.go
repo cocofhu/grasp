@@ -7,6 +7,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/cocofhu/grasp/internal/models"
 )
 
 type testItem struct {
@@ -727,5 +729,34 @@ func TestRegistry(t *testing.T) {
 	r.DropIfIdle("k")
 	if _, ok := r.Get("k"); ok {
 		t.Fatal("idle session must drop")
+	}
+}
+
+func TestSessionViewAndActiveOnlyLiveEvents(t *testing.T) {
+	h := newHarness()
+	gate := h.hold("a")
+	s := New(h.config())
+	if s.SetLiveEventsIfActive([]models.AcpEvent{{Kind: "message", Text: "stale"}}) {
+		t.Fatal("an idle session took a stream")
+	}
+	if _, err := s.Enqueue(&testItem{"a", "first"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, func() bool { _, ok := s.Active(); return ok })
+	if _, err := s.Enqueue(&testItem{"b", "second"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if !s.SetLiveEventsIfActive([]models.AcpEvent{{Kind: "message", Text: "live"}}) {
+		t.Fatal("active session refused its stream")
+	}
+	v := s.View()
+	if !v.HasActive || v.Active.id != "a" || len(v.Pending) != 1 || v.Pending[0].id != "b" ||
+		len(v.LiveEvents) != 1 || v.LiveEvents[0].Text != "live" {
+		t.Fatalf("view=%+v", v)
+	}
+	close(gate)
+	h.waitIdle(t)
+	if v := s.View(); v.HasActive || len(v.Pending) != 0 || v.LiveEvents != nil {
+		t.Fatalf("idle view=%+v", v)
 	}
 }

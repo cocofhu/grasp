@@ -8,7 +8,6 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/models"
 )
 
 const (
@@ -107,34 +106,4 @@ func paginatedResponse(items any, total, page, pageSize int) gin.H {
 		"pageSize": pageSize,
 		"hasMore":  pageHasMore(page, pageSize, total),
 	}
-}
-
-// pagePersistedEvents slices a persisted event array for cursor/limit pagination.
-// Events are chronological; the first page returns the most recent limit items.
-func pagePersistedEvents(events []models.AcpEvent, cursor string, limit int) ([]models.AcpEvent, string, bool) {
-	total := len(events)
-	if total == 0 {
-		return nil, "", false
-	}
-	if cursor == "" {
-		start := total - limit
-		if start < 0 {
-			start = 0
-		}
-		page := events[start:]
-		return page, strconv.Itoa(start), start > 0
-	}
-	end, err := strconv.Atoi(cursor)
-	if err != nil || end <= 0 {
-		return nil, "", false
-	}
-	if end > total {
-		end = total
-	}
-	start := end - limit
-	if start < 0 {
-		start = 0
-	}
-	page := events[start:end]
-	return page, strconv.Itoa(start), start > 0
 }

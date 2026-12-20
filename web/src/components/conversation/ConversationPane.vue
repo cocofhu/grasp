@@ -4,7 +4,6 @@ import OptionsMenu from '@/components/projects/OptionsMenu.vue'
 import { useDraftDelivery } from '@/lib/conversation/useDraftDelivery'
 import ArtifactFileAttachments from '@/components/chat/ArtifactFileAttachments.vue'
 import ChatFileAttachment from '@/components/chat/ChatFileAttachment.vue'
-import ConversationToolbarWidgets from '@/components/chat/ConversationToolbarWidgets.vue'
 import { sandboxInfoToolbarEntry } from '@/components/sandbox/sandboxInfoToolbar'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowReactive, toRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -293,7 +292,7 @@ const messageRailItems = computed(() => {
     return [{ id: turn.id, title, preview }]
   })
 })
-function onMessageNavigate(id: string) {
+function onMessageNavigate() {
   followBottom.value = false
 }
 watch(

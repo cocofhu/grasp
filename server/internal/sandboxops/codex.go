@@ -30,7 +30,7 @@ func (c *CodexResidents) Install(backend clicatalog.Backend, home, body string, 
 	return runtime.InstallCodexLoginCopy(context.Background(), c.hub, backend, home, body, env)
 }
 
-// RegisterApplied records the installed copy for pushes from the original Hub.
+// register records the installed login for updates from the hub.
 // An empty version means the sandbox's copy is unknown.
 func (c *CodexResidents) register(key string, sb *gateway.Sandbox, credentialID string, backend clicatalog.Backend, configRoot, version string) {
 	path := codexLiveAuthPath(backend, configRoot)
@@ -41,7 +41,7 @@ func (c *CodexResidents) register(key string, sb *gateway.Sandbox, credentialID 
 	c.hub.Register(credentialID, key, sb, path, version)
 }
 
-// AfterAttach binds a known registration or derives the login for a cold attach.
+// turn aligns the login before sending and retries once after a rejected login.
 func (c *CodexResidents) turn(ctx context.Context, key string, send func() (*gateway.ChatResult, error)) (*gateway.ChatResult, error) {
 	hub := c.hub
 	if !hub.Registered(key) {

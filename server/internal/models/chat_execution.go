@@ -17,22 +17,3 @@ type ChatExecution struct {
 	ServiceTier     string             `json:"serviceTier,omitempty"`
 	StartedAt       time.Time          `json:"startedAt"`
 }
-
-// ReplyMetadata is what one assistant reply reports about itself: the route it
-// ran on, its own token delta and how long it took.
-type ReplyMetadata struct {
-	Execution    *ChatExecution    `json:"execution,omitempty"`
-	Usage        *TokenUsage       `json:"usage,omitempty"`
-	UsageByModel TokenUsageByModel `json:"usageByModel,omitempty"`
-	DurationMs   int64             `json:"durationMs,omitempty"`
-}
-
-// NewReplyMetadata deep-copies its inputs so the reply never aliases them.
-func NewReplyMetadata(execution *ChatExecution, usage *TokenUsage, byModel TokenUsageByModel, durationMs int64) ReplyMetadata {
-	out := ReplyMetadata{Usage: CloneTokenUsage(usage), UsageByModel: CloneTokenUsageByModel(byModel), DurationMs: durationMs}
-	if execution != nil {
-		cp := *execution
-		out.Execution = &cp
-	}
-	return out
-}

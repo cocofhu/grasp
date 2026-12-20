@@ -116,16 +116,3 @@ func resolveOne(ctx context.Context, store Store, ref string, im models.PromptIm
 		History:   im.History,
 	}, nil
 }
-
-// StripData clears inline Data before persist; images are always Ref-backed.
-func StripData(images []models.PromptImage) []models.PromptImage {
-	if len(images) == 0 {
-		return images
-	}
-	out := make([]models.PromptImage, len(images))
-	for i, im := range images {
-		out[i] = im
-		out[i].Data = ""
-	}
-	return out
-}

@@ -18,7 +18,7 @@ import {
 } from '@/lib/agent/agentStudioDraft'
 
 const props = defineProps<{ draft: AgentStudioDraft }>()
-const emit = defineEmits<{ toast: [msg: string] }>()
+defineEmits<{ toast: [msg: string] }>()
 
 const { t } = useI18n()
 

@@ -268,27 +268,6 @@ type ReactOption struct {
 	DemoHtml string `json:"demoHtml,omitempty"`
 }
 
-// Choice-summary prefixes emitted by the clarify UI (zh-CN + en) and
-// FormatChoiceReply. Used to recognize a structured "我的选择" human turn.
-const (
-	ChoiceReplyPrefixZH = "我的选择:"
-	ChoiceReplyPrefixEN = "My choices:"
-)
-
-// Skip-envelope first lines (zh-CN + en). Composer send while ask_question is
-// unanswered wraps human.text as three lines: skip label / user-reply label /
-// original body. Must not be treated as IsChoiceReply.
-const (
-	SkipReplyPrefixZH = "回答已跳过"
-	SkipReplyPrefixEN = "Answers skipped"
-)
-
-// IsChoiceReply reports whether text is a structured choice-card summary
-// (not free-text). Prefix match is exact at the start — same as the UI.
-func IsChoiceReply(text string) bool {
-	return strings.HasPrefix(text, ChoiceReplyPrefixZH) || strings.HasPrefix(text, ChoiceReplyPrefixEN)
-}
-
 // PromptImage is a chat attachment. New persistence uses Ref (blob:{id})
 // with bytes in BlobStore; Data is base64 only on inbound requests and when
 // hydrating for ACP wire format. Name is optional; when empty the Bridge falls

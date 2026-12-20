@@ -4,9 +4,6 @@ import {
   beginRoutePending,
   endRoutePending,
   installRoutePendingGuards,
-  isHomeToGatesNav,
-  resetRoutePending,
-  routeViewTransition,
   useRoutePending,
 } from './routePending'
 import { resetLoadingAnnouncer, useLoadingAnnouncer } from './loadingAnnouncer'
@@ -14,7 +11,7 @@ import { resetLoadingAnnouncer, useLoadingAnnouncer } from './loadingAnnouncer'
 describe('routePending engine', () => {
   it('does not show UI before 200ms and reset collapses immediately', async () => {
     vi.useFakeTimers()
-    resetRoutePending()
+    endRoutePending()
     beginRoutePending()
     const rp = useRoutePending()
     expect(rp.pending.value).toBe(true)
@@ -28,7 +25,7 @@ describe('routePending engine', () => {
   })
 
   it('afterEach clears pending after navigation completes', async () => {
-    resetRoutePending()
+    endRoutePending()
     const router = createRouter({
       history: createMemoryHistory(),
       routes: [
@@ -46,7 +43,7 @@ describe('routePending engine', () => {
 
   it('announces polite loading when delayed UI shows, not before', async () => {
     vi.useFakeTimers()
-    resetRoutePending()
+    endRoutePending()
     resetLoadingAnnouncer()
     beginRoutePending()
     expect(useLoadingAnnouncer().liveMessage.value).toBe('')
@@ -57,24 +54,17 @@ describe('routePending engine', () => {
     vi.useRealTimers()
   })
 
-  it('skips the skeleton and names the transition for dashboard → gates', async () => {
-    resetRoutePending()
+  it('keeps the current page visible on a query-only navigation', async () => {
     const router = createRouter({
       history: createMemoryHistory(),
-      routes: [
-        { path: '/dashboard', name: 'dashboard', component: { template: '<div />' } },
-        { path: '/gates', name: 'gates', component: { template: '<div />' } },
-        { path: '/other', name: 'other', component: { template: '<div />' } },
-      ],
+      routes: [{ path: '/dashboard', name: 'dashboard', component: { template: '<div />' } }],
     })
     installRoutePendingGuards(router)
+    const pendingAtResolve: boolean[] = []
+    router.beforeResolve(() => { pendingAtResolve.push(useRoutePending().pending.value) })
     await router.push('/dashboard')
-    expect(isHomeToGatesNav('gates', 'dashboard')).toBe(true)
-    await router.push('/gates')
-    expect(routeViewTransition.value).toBe('home-to-gates')
+    await router.push('/dashboard?new=1')
+    expect(pendingAtResolve).toEqual([true, false])
     expect(useRoutePending().pending.value).toBe(false)
-    expect(useRoutePending().showUi.value).toBe(false)
-    await router.push('/other')
-    expect(routeViewTransition.value).toBe('')
   })
 })

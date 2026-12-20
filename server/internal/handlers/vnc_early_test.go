@@ -15,7 +15,6 @@ import (
 	"github.com/cocofhu/grasp/internal/gateway"
 	"github.com/cocofhu/grasp/internal/gateway/sandboxtest"
 	"github.com/cocofhu/grasp/internal/mcp"
-	"github.com/cocofhu/grasp/internal/models"
 	sandboxschema "github.com/cocofhu/grasp/internal/sandbox/schema"
 	"github.com/cocofhu/grasp/internal/sandboxops/resident"
 	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
@@ -65,24 +64,4 @@ func stringsForUint(u uint) string {
 		u /= 10
 	}
 	return string(b[i:])
-}
-
-func TestPagePersistedEvents(t *testing.T) {
-	ev := []models.AcpEvent{{Kind: "a"}, {Kind: "b"}, {Kind: "c"}, {Kind: "d"}}
-	page, cur, more := pagePersistedEvents(ev, "", 2)
-	if len(page) != 2 || cur == "" || !more {
-		t.Fatalf("first: %+v cur=%s more=%v", page, cur, more)
-	}
-	page, cur, more = pagePersistedEvents(ev, cur, 2)
-	if len(page) != 2 {
-		t.Fatalf("second: %+v cur=%s more=%v", page, cur, more)
-	}
-	page, _, more = pagePersistedEvents(ev, "bad", 2)
-	if page != nil || more {
-		t.Fatal("bad cursor")
-	}
-	page, _, more = pagePersistedEvents(nil, "", 2)
-	if page != nil || more {
-		t.Fatal("empty")
-	}
 }
