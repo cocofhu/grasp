@@ -170,8 +170,12 @@ type pausedHandoff struct {
 }
 
 func (g *pausedHandoff) Wake(ctx context.Context, id uint) error {
-	close(g.entered)
-	<-g.release
+	select {
+	case <-g.release:
+	default:
+		close(g.entered)
+		<-g.release
+	}
 	return g.ConversationResidents.Wake(ctx, id)
 }
 
@@ -206,6 +210,9 @@ func TestOverlappingControllersDispatchOnce(t *testing.T) {
 	waitFor(t, "superseded controller retired", old.findQueue(id).Idle)
 	if n, active := pendingTurnCount(t, restarted, id); n != 1 || active != 1 || len(before.seen()) != 0 {
 		t.Fatalf("stale dispatch %v, remaining %d/%d", before.seen(), n, active)
+	}
+	if _, err := old.SendWithReferences(id, source.UserID, "must not replace winner", nil, nil); err == nil {
+		t.Fatal("old controller overwrote the winning controller's active turn")
 	}
 	resumed()
 	waitFor(t, "winner completed", restarted.findQueue(id).Idle)
@@ -277,6 +284,13 @@ func checkOtherControllerCancel(t *testing.T, mode string) {
 	rows, err := other.Messages(id, source.UserID)
 	if err != nil || len(rows) == 0 || rows[0].Status != models.ConversationMessageStatusStopped || len(chat.seen()) != 0 {
 		t.Fatalf("cancelled input was dispatched or not stopped: %v, %+v, %v", chat.seen(), rows, err)
+	}
+	if _, err := owner.SendWithReferences(id, source.UserID, "follow up", nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "follow up completed", owner.findQueue(id).Idle)
+	if got := chat.seen(); len(got) != 1 {
+		t.Fatalf("follow up dispatches: %v", got)
 	}
 }
 

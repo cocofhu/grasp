@@ -179,6 +179,7 @@ type Session[T any] struct {
 
 	persistMu    sync.Mutex
 	persistedRev uint64
+	snapshotLost bool
 }
 
 // persistState is the unfinished set at one revision.
@@ -843,6 +844,7 @@ func (s *Session[T]) persist(st persistState[T]) error {
 		return ErrPendingSave
 	}
 	if errors.Is(saveErr, ErrQueueReplaced) {
+		s.snapshotLost = true
 		return saveErr
 	}
 	if saveErr != nil {
@@ -871,6 +873,16 @@ func (s *Session[T]) pumpExit() {
 	s.mu.Lock()
 	restart := s.hasActive || len(s.queue) > 0
 	s.pumping = restart
+	if !restart && s.cfg.ExpectSnapshot != nil {
+		// Only an idle pump may forget a superseded snapshot. The next
+		// admission still requires an empty FIFO in the same transaction.
+		s.persistMu.Lock()
+		if s.snapshotLost {
+			s.cfg.ExpectSnapshot(nil)
+			s.snapshotLost = false
+		}
+		s.persistMu.Unlock()
+	}
 	s.mu.Unlock()
 	if restart {
 		// Items arrived while the last turn was finishing.

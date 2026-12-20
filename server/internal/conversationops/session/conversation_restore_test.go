@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -238,5 +239,37 @@ func TestConversationStartupRestoreDoesNotInterruptNewTurns(t *testing.T) {
 	}
 	if c := conversation.lookup(view.ID); c != nil {
 		c.sess.Cancel(true)
+	}
+}
+
+func TestConversationFinishedBetweenStartupScans(t *testing.T) {
+	owner, row := readySource(t)
+	first := newRestoreChat(true)
+	release := sync.OnceFunc(func() { close(first.release) })
+	defer release()
+	owner.SetChatterForTest(first)
+	if _, err := owner.SendWithReferences(row.ID, row.UserID, "first", nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "first turn started", func() bool { return len(first.seen()) == 1 })
+	next := New(owner.db, owner.sbx, owner.agents, owner.repositories)
+	next.SetProjects(owner.projects, owner.env)
+	chat := newRestoreChat(false)
+	next.SetChatterForTest(chat)
+	if !next.runtime.Deferred(row.ID) {
+		t.Fatal("startup scan missed active turn")
+	}
+	release()
+	waitFor(t, "owner finished", owner.findQueue(row.ID).Idle)
+	next.RestoreQueuedTurns()
+	if next.runtime.ConversationRecoveryPending(row.ID) {
+		t.Fatal("finished queue still gates admission")
+	}
+	if _, err := next.SendWithReferences(row.ID, row.UserID, "second", nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "new turn finished", next.findQueue(row.ID).Idle)
+	if got := chat.seen(); len(got) != 1 || !strings.Contains(got[0], "second") {
+		t.Fatalf("unexpected dispatch: %v", got)
 	}
 }

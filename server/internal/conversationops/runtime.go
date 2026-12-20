@@ -325,6 +325,15 @@ func (r *Runtime[C]) restoreConversationQueues(allowed map[string]bool) {
 		return
 	}
 	r.publishScan(keys)
+	// A previous controller may have drained a queue since the first scan.
+	// Keep FIFO recovery order and recheck missing sessions under their locks.
+	r.restoreMu.Lock()
+	for id := range r.deferredRestores {
+		if _, present := sessions[id]; !present {
+			keys = append(keys, id)
+		}
+	}
+	r.restoreMu.Unlock()
 	for _, id := range keys {
 		if (allowed == nil || allowed[id]) && r.Deferred(id) {
 			r.restoreSession(id, sessions[id])
@@ -348,6 +357,14 @@ func (r *Runtime[C]) restoreSession(id string, stored []turnqueue.PendingTurn) {
 	defer unlock()
 	// A concurrent recovery or cancellation can win after the snapshot.
 	if !r.Deferred(id) {
+		return
+	}
+	if len(stored) == 0 {
+		if pending, err := r.pending.HasPending(id); err != nil {
+			log.Warn().Err(err).Str("session", id).Msg("conversation: recheck missing queue")
+		} else if !pending {
+			r.finishRecovery(id)
+		}
 		return
 	}
 	target, err := r.ports.LoadSession(id)

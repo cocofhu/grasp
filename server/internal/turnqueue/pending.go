@@ -11,6 +11,7 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
+	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/database"
 	turnqueueschema "github.com/cocofhu/grasp/internal/turnqueue/schema"
 )
@@ -132,6 +133,13 @@ func (p *PendingStore) save(key string, turns []PendingTurn, policy ClearPolicy)
 	}
 	var staged bool
 	err := p.db.Transaction(func(tx *gorm.DB) error {
+		// PostgreSQL cannot row-lock an empty FIFO. Serialize all editors
+		// before reading, including the first enqueue and a concurrent clear.
+		if tx.Name() == string(config.DatabaseDriverPostgres) {
+			if err := tx.Exec("SELECT pg_advisory_xact_lock(hashtext('grasp.turnqueue'), hashtext(?))", key).Error; err != nil {
+				return err
+			}
+		}
 		var existing []turnqueueschema.ChatPendingTurn
 		query := tx.Select(fields).Where("session_id = ?", key)
 		if policy != nil || p.fenced {
