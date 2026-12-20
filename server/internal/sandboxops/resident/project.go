@@ -8,6 +8,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/rs/zerolog/log"
+
 	"github.com/cocofhu/grasp/internal/gateway"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
@@ -16,6 +18,7 @@ import (
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/api/record"
 	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox/api/storage"
+	"github.com/cocofhu/grasp/internal/sandboxops"
 	"github.com/cocofhu/grasp/internal/worktree"
 )
 
@@ -48,7 +51,7 @@ func (s *Service) ProjectSandbox(ctx context.Context, user, projectID string, re
 		return row, nil
 	}
 	if row == nil {
-		row = &sandboxrecord.Resident{ProjectID: &projectID, ProjectOwner: user, Name: gateway.NewContainerName(), Token: mcp.NewToken(), Repos: repos, Status: models.SandboxStatusCreating}
+		row = &sandboxrecord.Resident{ProjectID: &projectID, ProjectOwner: user, Name: gateway.NewContainerName(), Token: mcp.NewToken(), Repos: repos, Status: models.SandboxStatusCreating, StartState: models.SandboxStartAllocating}
 		if err := s.createSandboxRow(row); err != nil {
 			if existing, getErr := records.ProjectResident(ctx, user, projectID); getErr == nil && existing != nil {
 				return existing, nil
@@ -58,7 +61,7 @@ func (s *Service) ProjectSandbox(ctx context.Context, user, projectID string, re
 	} else {
 		previous := row.Name
 		row.Name, row.Token, row.Status = gateway.NewContainerName(), mcp.NewToken(), models.SandboxStatusCreating
-		row.StartState, row.Error = models.SandboxStartNormal, ""
+		row.StartState, row.Error = models.SandboxStartAllocating, ""
 		if err := s.admitSandbox(func(txCtx context.Context) error {
 			return records.RetryProjectStart(txCtx, previous, row)
 		}); err != nil {
@@ -93,6 +96,9 @@ func (s *Service) startProject(row sandboxrecord.Resident) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Minute)
 	defer cancel()
 	records := sandboxrecords.NewRecords(s.db)
+	if row.StartState == models.SandboxStartAllocating {
+		go renewAllocation(ctx, records, row.ID, row.Name)
+	}
 	fail := func(cause error) {
 		if changed, err := records.FailStart(row.ID, row.Name, truncErr(cause), true); err == nil && changed {
 			s.invokeConversationRecoveredHook(row.ID)
@@ -130,6 +136,51 @@ func (s *Service) startProject(row sandboxrecord.Resident) {
 	}
 	if saved {
 		s.invokeConversationRecoveredHook(row.ID)
+		return
+	}
+	s.reclaimLateAllocation(records, row.Name, sb.ID)
+}
+
+func renewAllocation(ctx context.Context, records sandboxrecords.StartLeases, id uint, reservation string) {
+	ticker := time.NewTicker(sandboxops.ProjectStartLease / 3)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			if err := records.RenewStartLease(ctx, id, reservation); err != nil && ctx.Err() == nil {
+				log.Warn().Err(err).Uint("sandbox", id).Msg("renew project allocation")
+			}
+		}
+	}
+}
+
+// A late success can race adoption, release or replacement. Reclaim only
+// the exact guest we created, after verifying both inventory and ownership.
+func (s *Service) reclaimLateAllocation(records sandboxrecords.StartLeases, reservation, id string) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	guests, err := s.mgr.ListManaged(ctx)
+	if err != nil {
+		log.Warn().Err(err).Str("guest", id).Msg("verify late project allocation")
+		return
+	}
+	for _, guest := range guests {
+		if guest.ID != id || guest.Labels[gateway.CorrelationNameKey()] != reservation {
+			continue
+		}
+		claimed, err := records.StartClaimed(ctx, reservation, id)
+		if err != nil {
+			log.Warn().Err(err).Str("guest", id).Msg("check late project allocation owner")
+			return
+		}
+		if !claimed {
+			if err := s.mgr.DestroyByName(ctx, id); err != nil {
+				log.Warn().Err(err).Str("guest", id).Msg("release unclaimed project allocation")
+			}
+		}
+		return
 	}
 }
 

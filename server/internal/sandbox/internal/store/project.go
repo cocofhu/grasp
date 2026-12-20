@@ -25,7 +25,7 @@ func (s *Records) ProjectResident(ctx context.Context, user, projectID string) (
 // running guest must go through recovery, never through a fresh clone.
 func (s *Records) RetryProjectStart(ctx context.Context, reservation string, row *sandboxrecord.Resident) error {
 	r := s.db.For(ctx).Model(&sandboxschema.Sandbox{}).Where("id = ? AND name = ? AND status = ? AND acp_port = 0 AND cleanup_pending = ? AND start_state = ?", row.ID, reservation, models.SandboxStatusError, false, models.SandboxStartReleased).
-		Updates(map[string]any{"status": models.SandboxStatusCreating, "start_state": models.SandboxStartNormal, "name": row.Name, "token": row.Token, "error": "", "created_at": time.Now()})
+		Updates(map[string]any{"status": models.SandboxStatusCreating, "start_state": row.StartState, "name": row.Name, "token": row.Token, "error": "", "created_at": time.Now()})
 	if r.Error == nil && r.RowsAffected != 1 {
 		return errors.New("guest allocation changed")
 	}

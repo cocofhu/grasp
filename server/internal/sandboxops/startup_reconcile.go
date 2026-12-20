@@ -11,6 +11,10 @@ import (
 	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox/api/storage"
 )
 
+// ProjectStartLease spans three renewal intervals. An abandoned allocation
+// returns to the regular inventory check even without a further restart.
+const ProjectStartLease = 90 * time.Second
+
 // StartupReconciler observes project-owned guests. A process restart is never
 // authority to delete a checkout or to wake a sleeping project.
 type StartupReconciler struct {
@@ -21,6 +25,9 @@ type StartupReconciler struct {
 }
 
 func (s StartupReconciler) ReconcileOnStartup(ctx context.Context) {
+	if err := s.Records.ExpireStartLeases(time.Now().Add(-ProjectStartLease)); err != nil {
+		return
+	}
 	rows, err := s.Records.StartupResidents()
 	if err != nil {
 		return
@@ -29,7 +36,7 @@ func (s StartupReconciler) ReconcileOnStartup(ctx context.Context) {
 	// strand an interrupted allocation or include a later, live create.
 	for i := range rows {
 		row := &rows[i]
-		if row.CleanupPending || row.RecoveryPhase != models.SandboxRecoveryPhaseUnset {
+		if row.StartState == models.SandboxStartAllocating || row.CleanupPending || row.RecoveryPhase != models.SandboxRecoveryPhaseUnset {
 			continue
 		}
 		if row.Status == models.SandboxStatusCreating || row.Status == models.SandboxStatusPulling {
@@ -53,6 +60,9 @@ func (s StartupReconciler) CheckAllocation(ctx context.Context, row sandboxrecor
 
 // RetryStarts reports whether any uncertain reservations needed a recheck.
 func (s StartupReconciler) RetryStarts(ctx context.Context) bool {
+	if err := s.Records.ExpireStartLeases(time.Now().Add(-ProjectStartLease)); err != nil {
+		return false
+	}
 	rows, err := s.Records.PendingStarts()
 	if err != nil || len(rows) == 0 {
 		return false

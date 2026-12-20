@@ -71,6 +71,7 @@ type FakeGateway struct {
 	Driver gateway.Driver
 	// RequirePublishedPort makes host resolution return 404 for unmapped ports.
 	RequirePublishedPort bool
+	BeforeCreate         func()
 	OnStart              func(gateway.GWStartOptions)
 	OnStop               func()
 
@@ -293,6 +294,9 @@ func (fg *FakeGateway) create(w http.ResponseWriter, r *http.Request) {
 	}
 	body, _ := json.Marshal(raw)
 	_ = json.Unmarshal(body, &req)
+	if fg.BeforeCreate != nil {
+		fg.BeforeCreate()
+	}
 	fg.mu.Lock()
 	fg.seq++
 	id := fmt.Sprintf("gw-sb-%03d", fg.seq)

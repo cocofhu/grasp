@@ -18,6 +18,7 @@ type Records interface {
 	Inventory
 	Activity
 	Capacity
+	StartLeases
 	Startup
 	Archives
 	Recovery
@@ -53,6 +54,12 @@ type Capacity interface {
 	ReserveRecovery(id uint) error
 	ReserveRecoveryInTransaction(ctx context.Context, id uint) error
 	ReleaseRecovery(id uint) error
+}
+
+type StartLeases interface {
+	RenewStartLease(ctx context.Context, id uint, reservation string) error
+	ExpireStartLeases(before time.Time) error
+	StartClaimed(ctx context.Context, reservation, name string) (bool, error)
 }
 
 type Startup interface {

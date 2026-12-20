@@ -19,6 +19,32 @@ func (s *Records) initialStart(id uint, reservation string) *gorm.DB {
 		Where("status IN ? OR (status = ? AND start_state = ?)", []models.SandboxStatus{models.SandboxStatusCreating, models.SandboxStatusPulling}, models.SandboxStatusError, models.SandboxStartChecking)
 }
 
+// RenewStartLease can only extend the current reservation. A replacement
+// may keep the project row ID but always uses a different reservation name.
+func (s *Records) RenewStartLease(ctx context.Context, id uint, reservation string) error {
+	return s.db.For(ctx).WithContext(ctx).Model(&sandboxschema.Sandbox{}).
+		Where("id = ? AND name = ? AND start_state = ?", id, reservation, models.SandboxStartAllocating).
+		UpdateColumn("updated_at", time.Now()).Error
+}
+
+// Expiration and renewal compete on the same row. Once checking starts,
+// a delayed heartbeat cannot reclaim ownership from the reconciler.
+func (s *Records) ExpireStartLeases(before time.Time) error {
+	return s.connection().Model(&sandboxschema.Sandbox{}).
+		Where("start_state = ? AND updated_at < ? AND cleanup_pending = ?", models.SandboxStartAllocating, before, false).
+		Where("status IN ?", []models.SandboxStatus{models.SandboxStatusCreating, models.SandboxStatusPulling}).
+		Update("start_state", models.SandboxStartChecking).Error
+}
+
+// StartClaimed covers both the original reservation and an adopted gateway ID.
+func (s *Records) StartClaimed(ctx context.Context, reservation, name string) (bool, error) {
+	var n int64
+	err := s.db.For(ctx).WithContext(ctx).Model(&sandboxschema.Sandbox{}).
+		Where("name IN ? AND start_state <> ?", []string{reservation, name}, models.SandboxStartReleased).
+		Count(&n).Error
+	return n > 0, err
+}
+
 // AdoptPausedStart keeps a confirmed, stopped guest under its gateway ID.
 // It must reserve capacity again before resuming the original workspace.
 func (s *Records) AdoptPausedStart(id uint, reservation, name string) bool {

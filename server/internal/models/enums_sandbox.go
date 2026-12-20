@@ -47,16 +47,18 @@ const (
 	SandboxStatusDeleting SandboxStatus = "deleting"
 )
 
-// SandboxStartState tracks initial reservations outside the normal create path.
+// SandboxStartState tracks initial project reservations. Allocating is a
+// renewable lease held by the controller performing the gateway request.
 // Checking retains capacity until an authoritative gateway lookup settles the start.
 //
 //grasp:enum
 type SandboxStartState string
 
 const (
-	SandboxStartNormal   SandboxStartState = ""
-	SandboxStartChecking SandboxStartState = "checking"
-	SandboxStartReleased SandboxStartState = "released"
+	SandboxStartNormal     SandboxStartState = ""
+	SandboxStartAllocating SandboxStartState = "allocating"
+	SandboxStartChecking   SandboxStartState = "checking"
+	SandboxStartReleased   SandboxStartState = "released"
 )
 
 // SandboxRecoveryKind describes the backup format in Sandbox.RecoveryKind.
