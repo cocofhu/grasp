@@ -7,11 +7,15 @@
 # 需要 CGO(go-sqlite3)。运行阶段用 node:24-bookworm-slim:既有 glibc/SQLite
 # 运行时依赖,也提供 node 供 set_plan 做 Mermaid 11.x 语法校验。
 
-# --- 构建时选择 ---
-FROM golang:1.26-bookworm AS feature-selection
-WORKDIR /src/server
-ENV GOPROXY=https://goproxy.cn,direct \
+# Keep the regional proxy first. A pipe lets Go try the official proxy
+# on transient errors such as HTTP 502 as well as missing modules.
+FROM golang:1.26-bookworm AS go-base
+ENV GOPROXY="https://goproxy.cn|https://proxy.golang.org,direct" \
     GOSUMDB=sum.golang.google.cn
+
+# --- 构建时选择 ---
+FROM go-base AS feature-selection
+WORKDIR /src/server
 ARG GRASP_PLUGINS=plugins.yaml
 COPY ${GRASP_PLUGINS} /src/${GRASP_PLUGINS}
 COPY plugins/ /src/plugins/
@@ -62,10 +66,8 @@ RUN NODE_OPTIONS=--max-old-space-size=4096 npm run build
 # --- 沙箱运行时包 ---
 # backend / preview-inject 与 startup.sh 等脚本打成 sandbox-runtime.tgz，随服务端下发给
 # 沙箱（沙箱镜像只含环境 + grasp-bootstrap.sh）。见 scripts/build-sandbox-runtime.sh。
-FROM golang:1.26-bookworm AS sandbox-runtime
+FROM go-base AS sandbox-runtime
 WORKDIR /src
-ENV GOPROXY=https://goproxy.cn,direct \
-    GOSUMDB=sum.golang.google.cn
 COPY sandbox-gateway/sandbox/go.mod sandbox-gateway/sandbox/go.sum sandbox-gateway/sandbox/
 RUN cd sandbox-gateway/sandbox && go mod download
 COPY sandbox-gateway/sandbox/ sandbox-gateway/sandbox/
@@ -77,12 +79,8 @@ FROM scratch AS sandbox-runtime-export
 COPY --from=sandbox-runtime /out/sandbox-runtime.tgz /
 
 # --- Go 构建 ---
-FROM golang:1.26-bookworm AS build
+FROM go-base AS build
 WORKDIR /src/server
-# 国内直连 proxy.golang.org / sum.golang.org 易超时(与 Dockerfile.dev 一致),
-# 走七牛 goproxy.cn + Google 中国区校验和镜像。
-ENV GOPROXY=https://goproxy.cn,direct \
-    GOSUMDB=sum.golang.google.cn
 COPY server/go.mod server/go.sum ./
 COPY plugins/ /src/plugins/
 RUN go mod download
