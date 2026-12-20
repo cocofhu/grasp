@@ -3,10 +3,8 @@ package conversationops
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/gateway"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
@@ -38,6 +36,8 @@ type TurnOutput struct {
 	Status    models.ConversationMessageStatus
 	ErrorText string
 	Err       error
+	// NeedsResume means the prompt was sent but the terminal reply is unknown.
+	NeedsResume bool
 }
 
 // ExecutionSteps keep a single prepared turn with its existing record owner.
@@ -77,7 +77,7 @@ func ExecuteTurn[P any](ctx context.Context, q *Turn, steps ExecutionSteps[P]) (
 	in := steps.BuildInput(q, user.References, prep)
 	finishChanges := steps.BeginChanges(ctx, prep, q.ID)
 	out := steps.RunAgent(ctx, prep, in)
-	if errors.Is(out.Err, gateway.ErrResumePending) {
+	if out.NeedsResume {
 		// Recovery owns the only terminal write. Keep the workspace capture
 		// open while the original operation can still change files.
 		stopped, err := steps.ResumeDispatched(ctx, q, started)

@@ -123,7 +123,9 @@ func (c *conversationChat) execute(ctx context.Context, q *conversationTurn) (bo
 				dispatch.HandoffContextID = nil
 				in.Err = c.sess.CheckpointActive(&dispatch)
 			}
-			return c.runAgent(ctx, prep, in)
+			out := c.runAgent(ctx, prep, in)
+			out.NeedsResume = errors.Is(out.Err, gateway.ErrResumePending)
+			return out
 		},
 		ResumeDispatched: c.resumeDispatched,
 		SaveResult: func(id string, started time.Time, prep conversationTurnPrep, in conversationops.TurnInput, out conversationops.TurnOutput) error {
