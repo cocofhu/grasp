@@ -10,7 +10,6 @@ import (
 	"testing"
 
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
-
 	"github.com/cocofhu/grasp/internal/clicatalog"
 	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
 )
