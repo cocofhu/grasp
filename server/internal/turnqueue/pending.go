@@ -150,19 +150,8 @@ func (p *PendingStore) save(key string, turns []PendingTurn, policy ClearPolicy)
 				return nil
 			}
 		}
-		if err := p.discardWaiters(database.WithTx(tx.Statement.Context, tx), key, existing, turns, policy); err != nil {
+		if err := p.applyQueueEdit(tx, key, existing, turns, policy); err != nil {
 			return err
-		}
-		// A policy-based clear must not delete a concurrent admission when
-		// the locking read found no rows. Confirm the queue really is empty
-		// before acknowledging cancellation or committing transcript changes.
-		if policy == nil || len(existing) != 0 {
-			if err := replacePendingTurns(tx, key, existing, turns); err != nil {
-				return err
-			}
-		}
-		if policy != nil && !NewPendingStore(tx).matches(key, nil) {
-			return ErrPendingSave
 		}
 		staged = true
 		return nil
@@ -177,6 +166,25 @@ func (p *PendingStore) save(key string, turns []PendingTurn, policy ClearPolicy)
 		p.expected = turns
 	}
 	return err
+}
+
+// Settle discarded inputs and update the FIFO in the same transaction.
+func (p *PendingStore) applyQueueEdit(tx *gorm.DB, key string, existing []turnqueueschema.ChatPendingTurn, turns []PendingTurn, policy ClearPolicy) error {
+	if err := p.discardWaiters(database.WithTx(tx.Statement.Context, tx), key, existing, turns, policy); err != nil {
+		return err
+	}
+	// A policy-based clear must not delete a concurrent admission when
+	// the locking read found no rows. Confirm the queue really is empty
+	// before acknowledging cancellation or committing transcript changes.
+	if policy == nil || len(existing) != 0 {
+		if err := replacePendingTurns(tx, key, existing, turns); err != nil {
+			return err
+		}
+	}
+	if policy != nil && !NewPendingStore(tx).matches(key, nil) {
+		return ErrPendingSave
+	}
+	return nil
 }
 
 // replacePendingTurns preserves enqueue times and creates receipts only for
